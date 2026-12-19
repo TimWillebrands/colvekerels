@@ -1,0 +1,250 @@
+extends "res://core/module.gd"
+## Player bodies. Each client simulates its own kolver and streams it up; the
+## host relays everyone's state down.
+##
+## Service "kolvers":
+##   local_kolver() -> Node3D or null
+##   position_of(peer_id) -> Vector3 or null   (newest known, on any peer)
+##   local_aim() -> {origin, dir, yaw, pitch} or {}
+##   launch_local(velocity_change)
+##   set_local_brain(brain)                    (bots and tests)
+##   kolver_count() -> int
+## Bus: emits "kolver.spawned" {peer, local}; reacts to "world.blast".
+
+const HumanBrain = preload("res://modules/kolvers/human_brain.gd")
+const InputUtil = preload("res://core/input_util.gd")
+const Kolver = preload("res://modules/kolvers/kolver.gd")
+const ReplicatedSet = preload("res://core/net/replicated_set.gd")
+
+const COAT_COLORS: Array[Color] = [
+	Color("b5482f"), Color("2f6fb5"), Color("3f8f4f"),
+	Color("c79a2b"), Color("7a4fa3"), Color("3fa3a3"),
+]
+
+var _set: ReplicatedSet
+var _kolvers: Dictionary = {}  # peer id -> Kolver
+var _set_ids: Dictionary = {}  # peer id -> id in the set
+var _brain: RefCounted
+var _spawned := 0
+
+
+func _module_setup() -> void:
+	InputUtil.ensure_key(&"move_forward", KEY_W)
+	InputUtil.ensure_key(&"move_back", KEY_S)
+	InputUtil.ensure_key(&"move_left", KEY_A)
+	InputUtil.ensure_key(&"move_right", KEY_D)
+	InputUtil.ensure_key(&"jump", KEY_SPACE)
+	_set = ctx.net.create_set(&"kolvers", _on_spawn, _on_despawn)
+	var hz := cfg.num("send_hz", 30.0)
+	ctx.net.stream_up(&"kolvers.up", hz, _encode_own, _decode_from_client)
+	ctx.net.stream_down(&"kolvers.down", hz, _encode_all, _decode_all)
+	ctx.bus.on(&"world.blast", _on_blast)
+	ctx.provide(&"kolvers", self)
+
+
+func _module_start() -> void:
+	if not ctx.net.is_host():
+		return
+	ctx.net.peer_joined.connect(_host_add)
+	ctx.net.peer_left.connect(_host_remove)
+	for peer_id in ctx.net.ready_peers():
+		_host_add(peer_id)
+
+
+func _module_teardown() -> void:
+	if ctx.net.peer_joined.is_connected(_host_add):
+		ctx.net.peer_joined.disconnect(_host_add)
+		ctx.net.peer_left.disconnect(_host_remove)
+
+
+# --- service ---------------------------------------------------------------
+
+func local_kolver() -> Kolver:
+	return _kolvers.get(ctx.net.local_id()) as Kolver
+
+
+func position_of(peer_id: int) -> Variant:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	if kolver == null:
+		return null
+	return kolver.known_position()
+
+
+func local_aim() -> Dictionary:
+	var kolver := local_kolver()
+	if kolver == null:
+		return {}
+	return kolver.aim()
+
+
+func launch_local(velocity_change: Vector3) -> void:
+	var kolver := local_kolver()
+	if kolver != null:
+		kolver.launch(velocity_change)
+
+
+func set_local_brain(brain: RefCounted) -> void:
+	_brain = brain
+	var kolver := local_kolver()
+	if kolver != null:
+		kolver.brain = brain
+
+
+func kolver_count() -> int:
+	return _kolvers.size()
+
+
+func debug_text() -> String:
+	var kolver := local_kolver()
+	if kolver == null:
+		return "kolvers: %d" % _kolvers.size()
+	var speed := Vector2(kolver.velocity.x, kolver.velocity.z).length()
+	return "kolvers: %d, speed %.1f m/s" % [_kolvers.size(), speed]
+
+
+# --- spawning --------------------------------------------------------------
+
+func _host_add(peer_id: int) -> void:
+	if _set_ids.has(peer_id):
+		return
+	var at := Vector3(0, 2.5, 0)
+	var arena := ctx.service(&"arena")
+	if arena != null and arena.has_method("spawn_point"):
+		at = arena.spawn_point(_spawned)
+	_set.spawn({"peer": peer_id, "pos": at, "slot": _spawned})
+	_spawned += 1
+
+
+func _host_remove(peer_id: int) -> void:
+	if _set_ids.has(peer_id):
+		_set.despawn(_set_ids[peer_id])
+
+
+func _on_spawn(set_id: int, data: Dictionary) -> void:
+	var peer_id: int = data["peer"]
+	var slot: int = data.get("slot", 0)
+	var is_local := peer_id == ctx.net.local_id()
+	var kolver := Kolver.new()
+	kolver.name = "Kolver%d" % peer_id
+	kolver.setup(peer_id, is_local, cfg, ctx.net, ctx.headless, COAT_COLORS[slot % COAT_COLORS.size()])
+	kolver.position = data["pos"]
+	kolver.spawn_position = data["pos"]
+	if is_local:
+		if _brain == null:
+			var human := HumanBrain.new()
+			human.sensitivity = cfg.num("mouse_sensitivity", 0.0025)
+			_brain = human
+		kolver.brain = _brain
+	add_child(kolver)
+	_kolvers[peer_id] = kolver
+	_set_ids[peer_id] = set_id
+	ctx.bus.emit(&"kolver.spawned", {"peer": peer_id, "local": is_local})
+
+
+func _on_despawn(set_id: int) -> void:
+	for peer_id: int in _set_ids.keys():
+		if _set_ids[peer_id] == set_id:
+			var kolver := _kolvers.get(peer_id) as Kolver
+			if kolver != null:
+				kolver.queue_free()
+			_kolvers.erase(peer_id)
+			_set_ids.erase(peer_id)
+
+
+# --- streams ---------------------------------------------------------------
+
+func _encode_own() -> PackedByteArray:
+	var kolver := local_kolver()
+	if kolver == null:
+		return PackedByteArray()
+	var buffer := StreamPeerBuffer.new()
+	_put_state(buffer, kolver.global_position, kolver.velocity, kolver.yaw, kolver.pitch)
+	return buffer.data_array
+
+
+func _decode_from_client(peer_id: int, bytes: PackedByteArray, _client_tick: int) -> void:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	if kolver == null or kolver.is_local or bytes.size() < 32:
+		return
+	var buffer := StreamPeerBuffer.new()
+	buffer.data_array = bytes
+	_read_state_into(buffer, kolver, float(ctx.net.tick()))
+
+
+func _encode_all() -> PackedByteArray:
+	var buffer := StreamPeerBuffer.new()
+	for peer_id: int in _kolvers:
+		var kolver: Kolver = _kolvers[peer_id]
+		if kolver.is_local:
+			buffer.put_u32(peer_id)
+			_put_state(buffer, kolver.global_position, kolver.velocity, kolver.yaw, kolver.pitch)
+		elif not kolver.net_state.is_empty():
+			var state := kolver.net_state
+			buffer.put_u32(peer_id)
+			_put_state(buffer, state["pos"], state["vel"], state["yaw"], state["pitch"])
+	return buffer.data_array
+
+
+func _decode_all(bytes: PackedByteArray, host_tick: int) -> void:
+	var buffer := StreamPeerBuffer.new()
+	buffer.data_array = bytes
+	while buffer.get_available_bytes() >= 36:
+		var peer_id := buffer.get_u32()
+		var kolver := _kolvers.get(peer_id) as Kolver
+		_read_state_into(buffer, kolver, float(host_tick))
+
+
+func _put_state(buffer: StreamPeerBuffer, at: Vector3, moving: Vector3, facing: float, looking: float) -> void:
+	buffer.put_float(at.x)
+	buffer.put_float(at.y)
+	buffer.put_float(at.z)
+	buffer.put_float(moving.x)
+	buffer.put_float(moving.y)
+	buffer.put_float(moving.z)
+	buffer.put_float(facing)
+	buffer.put_float(looking)
+
+
+## Always consumes one state from the buffer; applies it to remote kolvers only.
+func _read_state_into(buffer: StreamPeerBuffer, kolver: Kolver, tick: float) -> void:
+	var px := buffer.get_float()
+	var py := buffer.get_float()
+	var pz := buffer.get_float()
+	var vx := buffer.get_float()
+	var vy := buffer.get_float()
+	var vz := buffer.get_float()
+	var facing := buffer.get_float()
+	var looking := buffer.get_float()
+	if kolver != null and not kolver.is_local:
+		kolver.receive_state(tick, Vector3(px, py, pz), Vector3(vx, vy, vz), facing, looking)
+
+
+# --- reactions -------------------------------------------------------------
+
+func _on_blast(data: Dictionary) -> void:
+	var kolver := local_kolver()
+	if kolver == null:
+		return
+	var origin: Vector3 = data["pos"]
+	var radius: float = data["radius"]
+	var speed: float = data["speed"]
+	var offset := kolver.global_position + Vector3.UP * Kolver.CENTER_HEIGHT - origin
+	var distance := offset.length()
+	if distance > radius:
+		return
+	var direction := offset / distance if distance > 0.01 else Vector3.UP
+	var falloff := 1.0 - distance / radius
+	kolver.launch(direction * speed * lerpf(0.35, 1.0, falloff) * cfg.num("blast_gain", 1.0))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var kolver := local_kolver()
+	if kolver == null or ctx.headless:
+		return
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_cancel"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		kolver.brain.look(event.relative)

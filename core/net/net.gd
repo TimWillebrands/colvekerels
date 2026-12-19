@@ -1,0 +1,352 @@
+extends Node
+## Session, named events, state streams and replicated sets.
+##
+## This is the only script that touches the multiplayer API. Modules register
+## names here and never declare RPCs, so a module can be replaced without
+## touching the network code, and the transport can be replaced without
+## touching a module.
+##
+## Model: one host has authority over the world. Each client talks only to the
+## host. Traffic comes in two kinds:
+##   events   reliable, named, rare      (a strike, a spawn, a build)
+##   streams  unreliable, batched, timed (positions, many times per second)
+
+const ReplicatedSet = preload("res://core/net/replicated_set.gd")
+const EnetTransport = preload("res://core/net/enet_transport.gd")
+
+const HOST_ID := 1
+const JOIN_TIMEOUT_SECONDS := 8.0
+const EV_WELCOME := &"net:welcome"
+const EV_READY := &"net:ready"
+
+signal session_started
+signal session_ended(reason: String)
+## Client: the host told us which ruleset to load.
+signal welcomed(info: Dictionary)
+## Host: a client finished loading and has received the state of every set.
+signal peer_joined(peer_id: int)
+signal peer_left(peer_id: int)
+
+var transport: RefCounted = EnetTransport.new()
+## Host: what a newcomer is told before it loads anything.
+var welcome_info: Dictionary = {}
+
+var _events: Dictionary = {}  # StringName -> Callable(sender_id, data)
+var _down: Dictionary = {}    # StringName -> stream record, host to clients
+var _up: Dictionary = {}      # StringName -> stream record, client to host
+var _sets: Dictionary = {}    # StringName -> ReplicatedSet
+var _ready_peers: Array[int] = [HOST_ID]
+var _ready_sent := false
+var _joining := false
+var _join_elapsed := 0.0
+var _tick := 0
+var _offset := 0.0
+var _have_offset := false
+
+
+func _ready() -> void:
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
+
+
+# --- session ---------------------------------------------------------------
+
+func host_session(port: int, max_peers: int = 6) -> bool:
+	var peer: MultiplayerPeer = transport.host(port, max_peers)
+	if peer == null:
+		return false
+	multiplayer.multiplayer_peer = peer
+	_ready_peers = [HOST_ID]
+	session_started.emit()
+	return true
+
+
+func join_session(address: String, port: int) -> bool:
+	var peer: MultiplayerPeer = transport.join(address, port)
+	if peer == null:
+		return false
+	multiplayer.multiplayer_peer = peer
+	_ready_sent = false
+	_have_offset = false
+	_joining = true
+	_join_elapsed = 0.0
+	return true
+
+
+func leave() -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer != null and not (peer is OfflineMultiplayerPeer):
+		peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	_ready_peers = [HOST_ID]
+	_ready_sent = false
+	_have_offset = false
+	_joining = false
+
+
+## Client: call once the match is loaded. The host then replays every set.
+func mark_ready() -> void:
+	if is_host():
+		return
+	_ready_sent = true
+	_rx_event.rpc_id(HOST_ID, String(EV_READY), null)
+
+
+## True for the host and also when playing offline.
+func is_host() -> bool:
+	return multiplayer.is_server()
+
+
+func is_networked() -> bool:
+	var peer := multiplayer.multiplayer_peer
+	if peer == null or peer is OfflineMultiplayerPeer:
+		return false
+	return peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
+func local_id() -> int:
+	return multiplayer.get_unique_id()
+
+
+## Host: every peer that has finished loading, the host included.
+func ready_peers() -> Array[int]:
+	return _ready_peers.duplicate()
+
+
+## Physics ticks counted locally.
+func tick() -> int:
+	return _tick
+
+
+## The host's tick as best this peer knows it. Use it to place remote state in time.
+func host_tick() -> float:
+	if is_host():
+		return float(_tick)
+	return float(_tick) + _offset
+
+
+# --- events ----------------------------------------------------------------
+
+func on_event(event_name: StringName, handler: Callable) -> void:
+	_events[event_name] = handler
+
+
+func off_event(event_name: StringName) -> void:
+	_events.erase(event_name)
+
+
+## Any peer: ask the host. On the host this is delivered at once.
+func send_to_host(event_name: StringName, data: Variant = null) -> void:
+	if is_host():
+		_dispatch(event_name, local_id(), data)
+	else:
+		_rx_event.rpc_id(HOST_ID, String(event_name), data)
+
+
+## Host: tell one peer.
+func send_to(peer_id: int, event_name: StringName, data: Variant = null) -> void:
+	if not is_host():
+		push_error("[net] send_to is host-only")
+		return
+	if peer_id == local_id():
+		_dispatch(event_name, HOST_ID, data)
+	else:
+		_rx_event.rpc_id(peer_id, String(event_name), data)
+
+
+## Host: tell every loaded peer, and by default the host itself.
+func broadcast(event_name: StringName, data: Variant = null, include_local: bool = true) -> void:
+	if not is_host():
+		push_error("[net] broadcast is host-only")
+		return
+	for peer_id in _ready_peers:
+		if peer_id != local_id():
+			_rx_event.rpc_id(peer_id, String(event_name), data)
+	if include_local:
+		_dispatch(event_name, HOST_ID, data)
+
+
+# --- streams ---------------------------------------------------------------
+
+## Host to clients. `encode() -> PackedByteArray` (or an Array of them, one per
+## packet) runs on the host; `decode(bytes, host_tick)` runs on each client.
+func stream_down(stream_name: StringName, hz: float, encode: Callable, decode: Callable) -> void:
+	_down[stream_name] = {
+		"encode": encode, "decode": decode,
+		"interval": 1.0 / maxf(hz, 1.0), "accum": 0.0, "last_tick": -1,
+	}
+
+
+## Client to host. `encode() -> PackedByteArray` runs on each client;
+## `decode(peer_id, bytes, client_tick)` runs on the host.
+func stream_up(stream_name: StringName, hz: float, encode: Callable, decode: Callable) -> void:
+	_up[stream_name] = {
+		"encode": encode, "decode": decode,
+		"interval": 1.0 / maxf(hz, 1.0), "accum": 0.0, "last": {},
+	}
+
+
+# --- sets ------------------------------------------------------------------
+
+## A host-owned collection that exists on every peer. `on_spawn(id, data)` and
+## `on_despawn(id)` run on every peer. `refresh(id, data) -> Dictionary` lets
+## the host send current state, not spawn-time state, to a late joiner.
+func create_set(set_name: StringName, on_spawn: Callable, on_despawn: Callable, refresh: Callable = Callable()) -> ReplicatedSet:
+	var created := ReplicatedSet.new(self, set_name, on_spawn, on_despawn, refresh)
+	_sets[set_name] = created
+	return created
+
+
+## Called when a match ends: forget everything modules registered.
+func clear_registrations() -> void:
+	_events.clear()
+	_down.clear()
+	_up.clear()
+	_sets.clear()
+
+
+func debug_text() -> String:
+	if not is_networked():
+		return "net: offline, tick %d" % _tick
+	if is_host():
+		return "net: host, %d peer(s), tick %d" % [_ready_peers.size(), _tick]
+	return "net: client %d, host tick %d" % [local_id(), int(host_tick())]
+
+
+# --- internals -------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	_tick += 1
+	if _joining:
+		# ENet keeps trying for half a minute; nobody waits that long.
+		_join_elapsed += delta
+		if _join_elapsed > JOIN_TIMEOUT_SECONDS:
+			_end_session("no answer from the host")
+		return
+	if not is_networked():
+		return
+	if is_host():
+		var targets: Array[int] = []
+		for peer_id in _ready_peers:
+			if peer_id != HOST_ID:
+				targets.append(peer_id)
+		if targets.is_empty():
+			return
+		for stream_name: StringName in _down:
+			_pump(_down[stream_name], stream_name, delta, targets)
+	elif _ready_sent:
+		var host_only: Array[int] = [HOST_ID]
+		for stream_name: StringName in _up:
+			_pump(_up[stream_name], stream_name, delta, host_only)
+
+
+func _pump(stream: Dictionary, stream_name: StringName, delta: float, targets: Array[int]) -> void:
+	stream["accum"] += delta
+	if stream["accum"] < stream["interval"]:
+		return
+	stream["accum"] = fmod(stream["accum"], stream["interval"])
+	var encode: Callable = stream["encode"]
+	var out: Variant = encode.call()
+	var packets: Array = out if out is Array else [out]
+	for packet: PackedByteArray in packets:
+		if packet.is_empty():
+			continue
+		for peer_id in targets:
+			_rx_stream.rpc_id(peer_id, String(stream_name), _tick, packet)
+
+
+func _dispatch(event_name: StringName, sender: int, data: Variant) -> void:
+	if event_name == EV_WELCOME:
+		if not is_host():
+			_joining = false
+			var info: Dictionary = data
+			_offset = float(info.get("tick", 0)) - float(_tick)
+			_have_offset = true
+			welcomed.emit(info)
+		return
+	if event_name == EV_READY:
+		if is_host() and not _ready_peers.has(sender):
+			_ready_peers.append(sender)
+			for set_name: StringName in _sets:
+				var replicated: ReplicatedSet = _sets[set_name]
+				replicated.replay_to(sender)
+			peer_joined.emit(sender)
+		return
+	var handler: Callable = _events.get(event_name, Callable())
+	if handler.is_valid():
+		handler.call(sender, data)
+	else:
+		push_warning("[net] no handler for event '%s'" % event_name)
+
+
+func _observe_host_tick(host_tick_seen: int) -> void:
+	var sample := float(host_tick_seen - _tick)
+	if not _have_offset or absf(sample - _offset) > 30.0:
+		_offset = sample
+		_have_offset = true
+	else:
+		_offset = lerpf(_offset, sample, 0.05)
+
+
+@rpc("any_peer", "call_remote", "reliable", 0)
+func _rx_event(event_name: String, data: Variant) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if not is_host() and sender != HOST_ID:
+		return
+	_dispatch(StringName(event_name), sender, data)
+
+
+@rpc("any_peer", "call_remote", "unreliable", 1)
+func _rx_stream(stream_name: String, sent_tick: int, bytes: PackedByteArray) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	var key := StringName(stream_name)
+	if is_host():
+		if not _ready_peers.has(sender) or not _up.has(key):
+			return
+		var up: Dictionary = _up[key]
+		var last: Dictionary = up["last"]
+		if sent_tick < int(last.get(sender, -1)):
+			return
+		last[sender] = sent_tick
+		var decode_up: Callable = up["decode"]
+		decode_up.call(sender, bytes, sent_tick)
+	elif sender == HOST_ID:
+		_observe_host_tick(sent_tick)
+		if not _down.has(key):
+			return
+		var down: Dictionary = _down[key]
+		if sent_tick < int(down["last_tick"]):
+			return
+		down["last_tick"] = sent_tick
+		var decode_down: Callable = down["decode"]
+		decode_down.call(bytes, sent_tick)
+
+
+func _on_peer_connected(peer_id: int) -> void:
+	if not is_host():
+		return
+	var info := welcome_info.duplicate()
+	info["tick"] = _tick
+	_rx_event.rpc_id(peer_id, String(EV_WELCOME), info)
+
+
+func _on_peer_disconnected(peer_id: int) -> void:
+	if is_host() and _ready_peers.has(peer_id):
+		_ready_peers.erase(peer_id)
+		peer_left.emit(peer_id)
+
+
+func _on_connection_failed() -> void:
+	if _joining:
+		_end_session.call_deferred("connection failed")
+
+
+func _on_server_disconnected() -> void:
+	_end_session.call_deferred("host left")
+
+
+func _end_session(reason: String) -> void:
+	leave()
+	session_ended.emit(reason)
