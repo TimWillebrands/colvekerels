@@ -54,7 +54,7 @@ var _wave_seen := 0
 var _phase_seen := &""
 var _done := false
 var _cheeses_at_wave := 0
-var _stats := {"hits": 0, "kills": 0, "leaks": 0, "built": 0, "strikes": 0, "picked": 0, "damage_ball": 0.0, "damage_tower": 0.0}
+var _stats := {"hits": 0, "kills": 0, "leaks": 0, "built": 0, "strikes": 0, "picked": 0, "damage_ball": 0.0, "damage_impact": 0.0, "damage_tower": 0.0}
 var _wave_stats := {}
 var _bad_spots: Array[Vector3] = []  # spots that turned out not to take a tower
 
@@ -330,8 +330,11 @@ func _photo(moment: float) -> void:
 
 func _on_hit(data: Dictionary) -> void:
 	_stats["hits"] += 1
-	if String(data.get("source", &"")) == "bal":
+	var source := String(data.get("source", &""))
+	if source == "bal":
 		_stats["damage_ball"] += float(data.get("amount", 0.0))
+	elif source == "slag.inslag":
+		_stats["damage_impact"] += float(data.get("amount", 0.0))
 	else:
 		_stats["damage_tower"] += float(data.get("amount", 0.0))
 
