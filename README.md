@@ -60,6 +60,7 @@ Almost everything is a scene or a property. Code is for behaviour.
 | A level | `levels/proefbaan.tscn` | Move, turn, size and add pieces. |
 | How a kolver looks | `modules/kolvers/kolver.tscn` | The nodes under `Rig/Lijf`. |
 | How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
+| How the bog holds a kolver | `rulesets/kaasmarkt.tscn`, node `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |
 | A ball: mass, bounce, size, look | `modules/ballen/bal_klei.tscn` | The RigidBody3D and its children. |
 | A pin | `modules/kegels/kegel.tscn` | The same. |
 | The strokes: loft, speed, spin, how many | `rulesets/speelgoed.tscn`, node `slag` | The `kinds` list. |
@@ -112,9 +113,33 @@ the `config` property of `kolver.tscn`. The presets put the camera at 2 m; set
 `third_person_distance` for more. The mouse settings in a config do nothing
 here; use `mouse_sensitivity` on the `kolvers` module.
 
+`max_air_speed` is 0.762, as in the Quake and Source presets. It caps how
+fast strafing in the air adds speed, and so how fast holding strafe climbs a
+surf face. At 1.2 most lines down a glijbaan climbed into its ridge and fell
+off; `tests/surf_module.gd` measures it.
+
+**The bog.** Ground in group `drassig` (a `Veld` with `boggy` on) holds a
+kolver fast, except where a piece in group `vaste_grond` covers it (a `Plein`,
+a `Straat` with `firm` on). Each tick the local kolver looks at what is under
+its feet. In the bog it keeps `bog_speed` of its run speed and `bog_jump` of
+its jump height, and a landing from the air keeps `bog_landing_keep` of its
+horizontal speed, so holding jump does not hop across. Houses, models, blocks
+and built pieces are firm. A blast still throws a kolver out. `kolver.gd`
+derives its config in one place, from the base tuning, the bonuses
+(`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales
+`stop_speed` with the bog too: below it Quake friction takes a fixed bite
+each tick, and a slow run could not win that back.
+
+**Built pieces move a kolver** through the `kolvers` service: a launcher
+calls `launch_local(change, cancel_fall)`, a zipline hands the kolver to a
+carrier with `carry_local`. While carried, SUCC rests, the kolver goes where
+the carrier says and stops at anything solid, and other peers see it in the
+air.
+
 Do not edit `addons/SUCC/`, so it can be replaced by a newer release. Its demo
-folder is left out. `kolver.gd` overrides three of its internals, marked with
-the reason; run the movement test after an update.
+folder is left out. `kolver.gd` overrides three of its internals and, while
+carried, clears its floor contact and keeps its view blending, each marked
+with the reason; run the movement tests after an update.
 
 ### Building a level
 
@@ -133,9 +158,9 @@ Create Node dialog:
 | `Pad` | The road the spirits take: a Path3D with a `width`, drawn on the ground. No tower stands on it. |
 | `Kaasmarkt` | Where the road ends: the cheeses on it are the team's lives. |
 | `Bouwverbod` | A circle where nothing may be built. |
-| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. |
+| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast. |
 | `Sloot`, `Water` | A stream or ditch drawn like a road, and the sheet of water that fills it. |
-| `Straat`, `Plein` | Cobbles along a `Pad`, and a cobbled square. Paint only. |
+| `Straat`, `Plein` | Cobbles along a `Pad`, and a cobbled square. Paint only. `firm` makes a boggy `Veld` under them firm: on for a `Plein`, off for a `Straat`. |
 | `Strooisel` | Strews one model over a circle: grass, flowers, bushes. Keeps off roads and water. |
 
 The box pieces build themselves from their properties, for blocking out.
@@ -306,7 +331,7 @@ Modules set up and start in the order they have in the ruleset scene.
 | Service | Provided by | Offers |
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
-| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(velocity)`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `gesture(peer, name)` |
+| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `gesture(peer, name)` |
 | `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_ids()`, `ball_count()` |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
 | `stroke` | slag | `request_strike(kind, power)`, `kind_ids()`, `current_kind()` |
@@ -327,6 +352,8 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | --- | --- | --- |
 | `startplek` | `Startplek` | `global_position` |
 | `kegelveld` | `Kegelveld` | `positions()` |
+| `drassig` | `Veld` with `boggy` on | nothing: it is the body a kolver stands on |
+| `vaste_grond` | `Plein`, `Straat` | `covers(point, margin)`: true where it makes the ground firm |
 
 ### Contracts in the kaasmarkt ruleset
 
@@ -395,7 +422,11 @@ godot --headless --path . -- --solo --ruleset=speelgoed --with=loop:res://tests/
 ```
 
 Checks movement: speeds, jump height, bunnyhopping, stairs, crouching under a
-ceiling and being launched.
+ceiling and being launched. `--with=dras:res://tests/dras_module.gd` checks the
+bog, `loop.dras`, a blast out of it, a carrier and `launch_local`;
+`--with=surf:res://tests/surf_module.gd` measures surfing a glijbaan. All
+three build their own blocks far above the level. `tests/alles.sh` runs
+every test.
 
 ```sh
 godot --path . -- --solo --with=shot:res://tests/shot_module.gd --shot=/tmp/shot.png
