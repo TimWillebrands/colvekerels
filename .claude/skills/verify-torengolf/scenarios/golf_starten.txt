@@ -1,0 +1,14 @@
+# Kaasmarkt: start the first wave with G and see spirits come down the road.
+wait 3
+tap 1                       # choose Stoker; this also captures the mouse (G needs a captured mouse)
+wait 1
+state before
+expect before phase == wacht
+expect before mobs == 0
+tap G                       # "Laat de eerste golf komen"
+wait 6
+state during
+shot 01_wave
+expect during phase != wacht
+expect during mobs > 0
+quit

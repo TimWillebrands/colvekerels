@@ -1,0 +1,53 @@
+# Torengolf verification map
+
+This folder is the maintained list of what a player can do in Torengolf and
+how to prove each thing with `drive.sh`. Read this index before driving, then
+use the matching feature file as the recipe.
+
+## Baseline preconditions
+
+- `.claude/skills/verify-torengolf/doctor.sh` prints only `ok` lines (or the import `warn`).
+- Every run is started by `drive.sh` in solo mode, in its own virtual display. Never drive the
+  user's own editor or game window.
+- The default ruleset is `kaasmarkt` on `levels/kaasmarkt.tscn`. The toy ruleset needs
+  `--ruleset=speelgoed` (level `proefbaan`).
+- A kaasmarkt run starts at wave 1 in phase `wacht`, 150 coins, 20 cheeses, no class, the class
+  picker open and the mouse free.
+
+## Driving conventions
+
+- Start every scenario with `wait 3`.
+- In kaasmarkt, pick a class (`tap 1`) before anything else. That captures the mouse; without
+  it the game ignores G, tower keys, strikes and blasts.
+- In speelgoed, `click left` once to capture the mouse before the first strike.
+- Move with `walkto X Z` over known waypoints, not with timed `hold W`, so a scenario survives
+  movement tuning.
+- Use only scenario steps. Never change the game through a service from the driver.
+
+## Proof and skip reporting
+
+- Take `state` and `shot` before the action and after it, and put the result in `expect` lines.
+- Name the evidence folder, the verdict line and the screenshots you opened.
+- A feature reached through one entry point is not proven for its other entry points. Say which
+  one you drove.
+- If a precondition is missing (a tower locked, too few coins), report the failure and its
+  reason. Do not change the journey to get a pass.
+
+## Feature entry contract
+
+Each feature file starts with an H1 title and one paragraph that says what the player sees. It
+then has exactly four H2 sections, in this order:
+
+1. `Sub-features`: short IDs, one line each.
+2. `How to get to it (user POV)`: every way a player gets there.
+3. `Driving it with drive.sh`: begins with `Preconditions:`, then labelled steps that pair the
+   player action with the scenario lines and what to observe.
+4. `Gotchas`: traps that waste a run or make it prove nothing.
+
+## Features
+
+- [Choose a class](./ambacht-kiezen.md): the picker at the start, and C between waves. Proven inside `toren_bouwen`.
+- [Build and sell a tower](./toren-bouwen.md): 1/2/3, place with left mouse, sell with X. Proven: `scenarios/toren_bouwen.txt`.
+- [Start a wave](./golven.md): G begins the first wave and calls the next one early. Proven: `scenarios/golf_starten.txt`.
+- [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, R and the wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt` (speelgoed).
+- [The book](./boek.md): Tab opens it, points are spent there. Not yet proven.

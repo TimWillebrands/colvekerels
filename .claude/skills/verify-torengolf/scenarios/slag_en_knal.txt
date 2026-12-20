@@ -1,0 +1,28 @@
+# Speelgoed (run with --ruleset=speelgoed): strike a ball with a wind-up,
+# change stroke with R, blast-jump with the right mouse while looking at your feet.
+wait 3
+click left                  # the first click only captures the mouse
+wait 0.5
+state start
+expect start mouse_captured == true
+expect start balls == 0
+mouse left down             # wind up
+wait 0.8
+shot 01_windup              # the wind-up bar and the predicted path show
+mouse left up               # strike
+wait 2
+state struck
+shot 02_struck
+expect struck balls > 0
+tap R                       # next stroke
+wait 0.3
+state cycled
+expect cycled stroke != start.stroke
+look 0 900                  # look straight down at your feet
+wait 0.2
+click right                 # blast
+wait 0.3
+state blasted
+shot 03_blast
+expect blasted kolver_y > start.kolver_y
+quit

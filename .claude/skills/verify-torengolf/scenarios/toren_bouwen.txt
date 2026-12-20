@@ -1,0 +1,35 @@
+# Kaasmarkt: pick a class with 1, walk off the market square (no building there),
+# build an arrow tower with 1 + left mouse, sell it with X.
+wait 3
+state start
+expect start class == ""
+shot 01_class_picker
+tap 1                       # first class card (Stoker)
+wait 1
+state class_chosen
+expect class_chosen class != ""
+expect class_chosen mouse_captured == true
+walkto 27 10                # over the bridge west of the market
+walkto 20 10                # along the road
+walkto 6 -4                 # across the road (x 12) to the open meadow west of it
+face 6 -14                  # look north over the meadow
+look 0 70                   # a little down: the ghost lands ~5 m ahead (too far down and it lands on you)
+tap 1                       # arrow tower: the ghost follows the crosshair
+wait 0.5
+state selected
+expect selected tower_selected == pijltoren
+shot 02_ghost               # the ghost is white/green where it may stand, red where not
+click left                  # build
+wait 5
+state built
+shot 03_built
+expect built towers == 1
+expect built coins < start.coins
+expect built tower_selected == ""   # building leaves build mode by itself
+tap X                       # sell the tower in the crosshair
+wait 1.5
+state sold
+shot 04_sold
+expect sold towers == 0
+expect sold coins > built.coins
+quit

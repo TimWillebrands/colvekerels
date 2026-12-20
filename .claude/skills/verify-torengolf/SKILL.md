@@ -1,0 +1,180 @@
+---
+name: verify-torengolf
+description: Drive the real Torengolf game (Godot 4.8) the way a player does, with real key and mouse events in a virtual display, and capture proof (screenshots, state snapshots, a step log). Use to prove a gameplay, HUD, tower, wave, class, stroke or movement change works in the running game, not just in the module tests; to reproduce a bug a player would see; or when asked to "run", "play" or "screenshot" the game.
+---
+
+# Verify Torengolf
+
+Torengolf is a co-op golf and tower-defence game in Godot 4.8. A player touches
+it through a 3D window: WASD, mouse look, left mouse to strike or build, number
+keys, G, X, Tab, C. This skill starts the game solo in a virtual X display
+(`xvfb-run`) and plays a **scenario** through `Input.parse_input_event`, the
+same input path a keyboard and mouse take. Every action and its result go into
+an evidence folder.
+
+Everything lives in `.claude/skills/verify-torengolf/`:
+
+| File | What it is |
+| --- | --- |
+| `doctor.sh` | Read-only readiness check. Run it first and whenever something looks off. |
+| `drive.sh SCENARIO [GAME_ARG ...]` | Launches one isolated run, plays the scenario, writes evidence, exits with the verdict. |
+| `cleanup.sh` | Stops runs that drive.sh started (and only those). Keeps evidence. |
+| `drive_module.gd` | The driver, added to the match with `--with`. Its header lists every scenario step. |
+| `scenarios/*.txt` | Proven scenarios. Copy one to start a new one. |
+| `features/` | The feature map: what to verify and how. Read `features/README.md` before driving. |
+
+Paths below are from the repo root, `/home/tim/torengolf`.
+
+## Doctor
+
+```sh
+.claude/skills/verify-torengolf/doctor.sh
+```
+
+Every line must say `ok` (a `warn` about import is fine; drive.sh imports).
+It checks: the Godot binary exists and is 4.8 (default
+`~/Downloads/Godot_v4.8-stable_linux.x86_64/Godot_v4.8-stable_linux.x86_64`,
+override with `GODOT=`; there is no `godot` on PATH), `xvfb-run` exists, the
+project has been imported (`.godot/global_script_class_cache.cfg`), which
+commit and how many changed files you are on, and that no earlier run is
+still alive. Exit 0 means drive.
+
+## Launch
+
+There is no long-lived instance. Each `drive.sh` call is one launch, one
+scenario and one teardown:
+
+```sh
+.claude/skills/verify-torengolf/drive.sh toren_bouwen                       # kaasmarkt (default ruleset)
+.claude/skills/verify-torengolf/drive.sh slag_en_knal --ruleset=speelgoed   # the toy ruleset
+.claude/skills/verify-torengolf/drive.sh my_check --level=proefbaan         # any game argument passes through
+```
+
+What it runs (also saved as `command` in the evidence folder):
+
+```
+xvfb-run -a -s "-screen 0 1600x900x24" $GODOT --path . --resolution 1600x900 -- \
+  --solo --with=drive:res://.claude/skills/verify-torengolf/drive_module.gd \
+  --drive=<scenario> --drive-out=<evidence dir> --quit-after=120 [GAME_ARG ...]
+```
+
+- `--solo` is an offline host: no port, no network, nothing shared, so any
+  number of runs can go side by side.
+- On a fresh clone it first runs `$GODOT --headless --import` (needed so
+  Godot knows the classes); that takes a minute.
+- **Ready** is the line `[drive] ready` in `godot.log`: the match has started
+  and every module is set up. The first scenario step should still be
+  `wait 3`: the level, the HUD and (in kaasmarkt) the class picker need a
+  moment to appear.
+- If `[drive] ready` does not show within 60 s (a script parse error, a
+  missing module), drive.sh stops the run and exits 143 or 137. Look for
+  `SCRIPT ERROR` in `godot.log`.
+- `VERIFY_TIMEOUT=SECONDS` changes the overall limit (default 120). Reaching
+  it exits 2 with no verdict.
+- Do not use `--headless`: the gameplay modules ignore input without a
+  window, and the driver refuses to run.
+
+Exit codes: `0` every `expect` held, `1` an `expect` failed (the line
+`[drive] FAIL ...` names each one), `2` timed out, anything else is a crash.
+
+Teardown is automatic: the scenario's `quit` step ends Godot, and Xvfb goes
+with it. drive.sh puts each run in its own process group (`pgid` in the
+evidence folder while it runs) so `cleanup.sh` can stop a stuck one.
+
+## Drive
+
+A scenario is a text file, one step per line, `#` starts a comment. The full
+list is in the header of `drive_module.gd`. The ones you need most:
+
+| Step | User action |
+| --- | --- |
+| `wait 2` | Let the game run 2 s. |
+| `tap G` / `tap 1` / `tap X` / `tap TAB` / `tap ESC` | Press and release a key (by physical key: letters, digits, SPACE, TAB, ESC, ENTER, CTRL, SHIFT, F3). |
+| `hold W 1.5` / `down SHIFT` / `up SHIFT` | Hold keys. |
+| `click left` / `click right` | Mouse click at the window centre (the crosshair). |
+| `mouse left down` / `wait 0.8` / `mouse left up` | Wind up and strike. |
+| `wheel up` | Change stroke with the wheel. |
+| `look DX DY` | Move the mouse. 0.0025 rad per pixel: 1257 px is half a turn, +DY looks down. |
+| `face X Z` | One mouse motion that turns toward world point X, Z. |
+| `walkto X Z` | Hold W and steer with the mouse until there. Fails the run if it gets stuck; give waypoints around walls and water. |
+| `shot NAME` | Save `NAME.png` of the window. |
+| `state NAME` | Save `NAME.json`: phase, wave, cheeses, coins, towers, tower_selected, class, mobs, balls, pins_standing, stroke, kolver_x/y/z, mouse_captured. |
+| `expect NAME KEY OP VALUE` | Check a snapshot key. `""` is empty; `start.coins` compares with another snapshot. |
+| `quit` | End the run with the verdict. |
+
+Rules for the user path:
+
+- **Kaasmarkt opens with the class picker** and the mouse free. `tap 1` (or
+  `tap 2`) picks a class, closes the picker and captures the mouse. Until the
+  mouse is captured, G, tower keys, strikes and blasts are ignored.
+- **Speelgoed has no picker**: the first `click left` only captures the
+  mouse; strike after that.
+- The only places the driver reads game state are `state` and the aim math
+  in `face`/`walkto`. It never calls `request_*` or other setters. Do not add
+  any: a scenario that changes the game through a service skips the user path
+  and proves nothing.
+- Known coordinates in `levels/kaasmarkt.tscn`: the kolver starts at about
+  (33, 6.2) on the market square. Nothing may be built within 10.5 m of
+  (38, 11). The bridge west of the market is at (27, 10). The spirits' road
+  runs (20, 10) → (12, 2) → north along x = 12. Open meadow for building is
+  at about (6, -4).
+- A run is 15 to 30 s of game time. Change one thing at a time and re-run;
+  a scenario that walks somewhere takes a few attempts to get right. Look at
+  the screenshots: the HUD's red toasts say why something was refused
+  (`Daar staat iets in de weg`, `Er staat iemand in de weg`, `Te steil`).
+
+## Evidence
+
+Each run writes to `.verify/<scenario>-<YYYYmmdd-HHMMSS>/` in the repo.
+`.verify/` is listed in `.git/info/exclude` and Godot skips dot folders, so it
+never shows in git or in the editor.
+
+| File | Content |
+| --- | --- |
+| `log.txt` | Every step with game time, every snapshot as JSON, every `expect` as `ok` or `FAIL`, the verdict. |
+| `*.png` | Screenshots from `shot`. |
+| `*.json` | Snapshots from `state`. |
+| `godot.log` | Full engine output. The `ERROR: ... leaked at exit` lines at the end are normal for this project. |
+| `command`, `revision`, `exit_code` | Exactly what ran, on which commit with which changed files, and how it ended. |
+
+Proof standards:
+
+- Drive the real user path: keys and mouse as the player uses them. The
+  module tests in `tests/*_module.gd` call services directly; they are good
+  tests but not proof that a player can do it.
+- Capture the action and the result: a `state` and a `shot` before the
+  action, and again after. One final screenshot is not proof.
+- Check the side effects, not only the picture: coins spent, a tower counted,
+  a wave phase changed, the kolver's height. Use `expect` so the verdict is in
+  the log.
+- When reporting, give the evidence folder, the verdict line, and the
+  screenshots that show the change. Open the PNGs yourself before claiming
+  what they show.
+- Multiplayer (host plus clients) is not driven by this skill. For that, the
+  repo's own `tests/kaasmarkt_net.sh` and `tests/*_net.sh` run bots across
+  real network sessions (`GODOT=<binary> tests/kaasmarkt_net.sh`); say they
+  are bot runs, not player runs.
+
+## Cleanup
+
+```sh
+.claude/skills/verify-torengolf/cleanup.sh
+```
+
+This stops any run whose `pgid` file is still in `.verify/` (a run you
+interrupted or that hung), by its process group only. It never kills by name,
+so the user's own editor or game keeps running. It removes nothing else: the
+evidence stays in `.verify/`. To clear old evidence, the user can delete
+`.verify/` themselves. Run cleanup after every failed or interrupted
+attempt.
+
+## Writing a new scenario
+
+1. Find the feature in `features/` and follow its recipe. If it is not
+   there, add a file for it (see `features/README.md`).
+2. Copy the closest file in `scenarios/` to `scenarios/<name>.txt`. Start with
+   `wait 3`, take a `state` and a `shot` before the action, act, wait for the
+   game to react, then `state`, `shot` and `expect`.
+3. Run it, open the screenshots, fix, and repeat until `[drive] PASS`.
+4. Keep scenarios that prove a lasting feature in `scenarios/`. Put one-off
+   checks in your scratch directory and pass their full path to drive.sh.
