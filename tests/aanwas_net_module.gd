@@ -1,0 +1,147 @@
+extends "res://core/module.gd"
+## Host, client and late joiner agree on classes, levels, steps and team
+## nodes. Run by tests/aanwas_net.sh, with the ambachten and aanwas modules.
+##
+## Host:   --aanwas-net=host    picks Stoker and a bouw step; on the client's
+##                              word it stands in for the game: damage by the
+##                              client and a flawless wave. It compares every
+##                              report with what it knows itself, prints
+##                              AANWAS NET PASS or FAIL after two reports.
+## Client: --aanwas-net=client  picks Dijker, steps on loop and slag, buys the
+##                              windmolen for the team, reports, stays.
+## Late:   --aanwas-net=late    joins afterwards and reports what it was sent.
+
+var _role := "host"
+var _reports := 0
+var _failed := false
+
+
+func _module_setup() -> void:
+	_role = str(ctx.args.get("aanwas-net", "host"))
+	ctx.net.on_event(&"aanwasnet:feed", _host_on_feed)
+	ctx.net.on_event(&"aanwasnet:report", _host_on_report)
+	ctx.net.on_event(&"aanwasnet:done", _on_done)
+
+
+func _module_start() -> void:
+	if _role == "host":
+		_run_host()
+	elif _role == "client":
+		_run_client()
+	else:
+		_run_late()
+
+
+func _run_host() -> void:
+	var classes := ctx.service(&"classes")
+	var progress := ctx.service(&"progress")
+	await _ticks(5)
+	classes.request_class("stoker")
+	progress.request_step("bouw")
+	print("[aanwasnet] host ready")
+
+
+func _host_on_feed(sender: int, _data: Variant) -> void:
+	ctx.bus.emit(&"mob.hit", {"id": 1, "kind": "kaasdief", "pos": Vector3.ZERO, "amount": 600.0, "by": sender, "source": &"bal", "left": 0.0})
+	ctx.bus.emit(&"waves.cleared", {"wave": 1, "of": 6, "flawless": true})
+
+
+func _host_on_report(sender: int, data: Variant) -> void:
+	var mine := _summary()
+	var theirs := str(data)
+	var same := mine == theirs
+	print("[aanwasnet] report from %d %s" % [sender, "agrees" if same else "DIFFERS"])
+	print("[aanwasnet]   host: %s" % mine)
+	if not same:
+		print("[aanwasnet]   them: %s" % theirs)
+		_failed = true
+	_reports += 1
+	if _reports >= 2:
+		print("AANWAS NET FAIL" if _failed else "AANWAS NET PASS")
+		# One at a time, and quit once they have gone: a peer that is leaving
+		# while another one is told about it makes ENet complain.
+		for peer_id in ctx.net.ready_peers():
+			if peer_id == ctx.net.local_id():
+				continue
+			ctx.net.send_to(peer_id, &"aanwasnet:done")
+			for tick in 120:
+				if not ctx.net.ready_peers().has(peer_id):
+					break
+				await get_tree().physics_frame
+			await _ticks(10)
+		get_tree().quit(1 if _failed else 0)
+
+
+func _run_client() -> void:
+	var classes := ctx.service(&"classes")
+	var progress := ctx.service(&"progress")
+	var kolvers := ctx.service(&"kolvers")
+	while kolvers.local_kolver() == null:
+		await get_tree().physics_frame
+	await _ticks(10)
+	var me := ctx.net.local_id()
+	classes.request_class("dijker")
+	progress.request_step("loop")
+	ctx.net.send_to_host(&"aanwasnet:feed")
+	while progress.level(me) < 2 or progress.team_points() < 2:
+		await get_tree().physics_frame
+	progress.request_step("slag")
+	progress.request_team_node("windmolen")
+	while progress.step(me, "slag") < 1 or not progress.tower_unlocked("windmolen"):
+		await get_tree().physics_frame
+	await _ticks(10)
+	var speed: float = kolvers.local_kolver().config.max_speed
+	print("[aanwasnet] client run speed %.2f (base 7, loop step 1 gives 15%%)" % speed)
+	if absf(speed - 8.05) > 0.01:
+		print("[aanwasnet] client run speed is wrong")
+		_failed = true
+	_report()
+	print("[aanwasnet] REPORTED")
+
+
+func _run_late() -> void:
+	var kolvers := ctx.service(&"kolvers")
+	while kolvers.local_kolver() == null:
+		await get_tree().physics_frame
+	await _ticks(30)
+	_report()
+
+
+func _report() -> void:
+	var summary := _summary()
+	if _failed:
+		summary += " (client saw a problem)"
+	print("[aanwasnet] %s reports: %s" % [_role, summary])
+	ctx.net.send_to_host(&"aanwasnet:report", summary)
+
+
+func _on_done(_sender: int, _data: Variant) -> void:
+	get_tree().quit(1 if _failed else 0)
+
+
+## Everything the peers should agree on, for every peer with a kolver.
+func _summary() -> String:
+	var classes := ctx.service(&"classes")
+	var progress := ctx.service(&"progress")
+	var mods := ctx.service(&"mods")
+	var kolvers := ctx.service(&"kolvers")
+	var ids: Array = kolvers.peer_ids()
+	ids.sort()
+	var parts: Array[String] = []
+	for peer_id: int in ids:
+		parts.append("%s L%d P%d slag%d bouw%d loop%d korting%.2f snelheid%.2f" % [
+			classes.class_of(peer_id), progress.level(peer_id), progress.points(peer_id),
+			progress.step(peer_id, "slag"), progress.step(peer_id, "bouw"), progress.step(peer_id, "loop"),
+			mods.total(peer_id, &"bouw.korting"), mods.total(peer_id, &"loop.snelheid"),
+		])
+	var bought: Array[String] = []
+	for node: Dictionary in progress.team_nodes():
+		if node["bought"]:
+			bought.append(node["id"])
+	parts.append("team %d %s" % [progress.team_points(), ",".join(bought)])
+	return " | ".join(parts)
+
+
+func _ticks(count: int) -> void:
+	for tick in count:
+		await get_tree().physics_frame

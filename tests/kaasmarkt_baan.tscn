@@ -1,0 +1,233 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://bouwdoos/baan.gd" id="1_n8h66"]
+[ext_resource type="Script" path="res://bouwdoos/blok.gd" id="2_by8r4"]
+[ext_resource type="Script" path="res://bouwdoos/pad.gd" id="3_lmg3f"]
+[ext_resource type="Script" path="res://bouwdoos/kaasmarkt.gd" id="4_v6tih"]
+[ext_resource type="Script" path="res://bouwdoos/bouwverbod.gd" id="5_prmjm"]
+[ext_resource type="Script" path="res://bouwdoos/startplek.gd" id="6_1rctd"]
+
+[sub_resource type="Environment" id="Environment_wu1v2"]
+background_mode = 1
+background_color = Color(0.55, 0.68, 0.82, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.78, 0.85, 1)
+ambient_light_energy = 0.7
+tonemap_mode = 2
+
+[sub_resource type="Curve3D" id="Curve3D_pevwd"]
+_data = {
+"points": PackedVector3Array(-6.6, 0, 0, 6.6, 0, 0, -45, 0, -35, -11, 0, -3.3, 11, 0, 3.3, -15, 0, -35, 2.2, 0, -6.6, -2.2, 0, 6.6, 5, 0, -20, 6.6, 0, -8.8, -6.6, 0, 8.8, -25, 0, -5, -6.6, 0, -6.6, 6.6, 0, 6.6, -25, 0, 20, -9.9, 0, 3.3, 9.9, 0, -3.3, 5, 0, 25, -7.7, 0, 1.1, 7.7, 0, -1.1, 20, 0, 5, -4.4, 0, -3.3, 4.4, 0, 3.3, 40, 0, 20),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 8
+
+[node name="KaasmarktTestbaan" type="Node3D" unique_id=2040889498]
+script = ExtResource("1_n8h66")
+ruleset = "res://tests/kaasmarkt_kaal.tscn"
+
+[node name="Lucht" type="WorldEnvironment" parent="." unique_id=494691197]
+environment = SubResource("Environment_wu1v2")
+
+[node name="Zon" type="DirectionalLight3D" parent="." unique_id=765126716]
+transform = Transform3D(0.81915206, -0.43938506, 0.36868784, 0, 0.64278764, 0.76604444, -0.57357645, -0.62750685, 0.5265408, 0, 0, 0)
+light_color = Color(1, 0.9, 0.75, 1)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Veld" type="StaticBody3D" parent="." unique_id=450143180]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+script = ExtResource("2_by8r4")
+size = Vector3(120, 1, 120)
+color = Color(0.36, 0.52, 0.27, 1)
+
+[node name="WalN" type="StaticBody3D" parent="." unique_id=728119511]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -60.5)
+script = ExtResource("2_by8r4")
+size = Vector3(122, 5, 1)
+color = Color(0.35, 0.27, 0.21, 1)
+
+[node name="WalZ" type="StaticBody3D" parent="." unique_id=2054881195]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 60.5)
+script = ExtResource("2_by8r4")
+size = Vector3(122, 5, 1)
+color = Color(0.35, 0.27, 0.21, 1)
+
+[node name="WalO" type="StaticBody3D" parent="." unique_id=1057915327]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60.5, 2, 0)
+script = ExtResource("2_by8r4")
+size = Vector3(1, 5, 120)
+color = Color(0.35, 0.27, 0.21, 1)
+
+[node name="WalW" type="StaticBody3D" parent="." unique_id=496623107]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60.5, 2, 0)
+script = ExtResource("2_by8r4")
+size = Vector3(1, 5, 120)
+color = Color(0.35, 0.27, 0.21, 1)
+
+[node name="Schuur" type="StaticBody3D" parent="." unique_id=881553]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 2, 5)
+script = ExtResource("2_by8r4")
+size = Vector3(6, 4, 5)
+color = Color(0.6, 0.3, 0.2, 1)
+
+[node name="Pad" type="Path3D" parent="." unique_id=54784316]
+curve = SubResource("Curve3D_pevwd")
+script = ExtResource("3_lmg3f")
+
+[node name="Kaasmarkt" type="Marker3D" parent="." unique_id=1129699051]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 20)
+script = ExtResource("4_v6tih")
+
+[node name="Kazen" type="Node3D" parent="Kaasmarkt" unique_id=1402519444]
+
+[node name="Kaas1" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=909572575]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.15, -1)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas2" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=1433659266]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.7, 0.15, -1)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas3" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=421658018]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.4, 0.15, -1)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas4" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=789732354]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.1, 0.15, -1)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas5" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=651854760]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.15, -1)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas6" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=403146283]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.15, -0.3)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas7" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=1927926916]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.7, 0.15, -0.3)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas8" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=737903510]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.4, 0.15, -0.3)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas9" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=11842113]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.1, 0.15, -0.3)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas10" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=244241153]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.15, -0.3)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas11" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=1323643053]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.45, -1)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas12" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=517218998]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.7, 0.45, -1)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas13" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=1052032546]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.4, 0.45, -1)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas14" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=1375576721]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.1, 0.45, -1)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas15" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=1862947226]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.45, -1)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas16" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=1450775643]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.45, -0.3)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas17" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=731837740]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.7, 0.45, -0.3)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas18" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=1491538690]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.4, 0.45, -0.3)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas19" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=646226989]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.1, 0.45, -0.3)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Kaas20" type="StaticBody3D" parent="Kaasmarkt/Kazen" unique_id=1912060130]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.8, 0.45, -0.3)
+script = ExtResource("2_by8r4")
+size = Vector3(0.6, 0.3, 0.6)
+color = Color(0.95, 0.76, 0.19, 1)
+
+[node name="Marktplein" type="Marker3D" parent="." unique_id=372492621]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 20)
+script = ExtResource("5_prmjm")
+radius = 7.0
+
+[node name="Startplekken" type="Node3D" parent="." unique_id=2006651255]
+
+[node name="Start1" type="Marker3D" parent="Startplekken" unique_id=2142318229]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26, 0.2, -6)
+script = ExtResource("6_1rctd")
+
+[node name="Start2" type="Marker3D" parent="Startplekken" unique_id=50553851]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.2, -6)
+script = ExtResource("6_1rctd")
+
+[node name="Start3" type="Marker3D" parent="Startplekken" unique_id=168997727]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0.2, -6)
+script = ExtResource("6_1rctd")
+
+[node name="Start4" type="Marker3D" parent="Startplekken" unique_id=993490295]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26, 0.2, -8)
+script = ExtResource("6_1rctd")
+
+[node name="Start5" type="Marker3D" parent="Startplekken" unique_id=217779244]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.2, -8)
+script = ExtResource("6_1rctd")
+
+[node name="Start6" type="Marker3D" parent="Startplekken" unique_id=219324513]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0.2, -8)
+script = ExtResource("6_1rctd")

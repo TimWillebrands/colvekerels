@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="GeestSoort" format=3]
+
+[ext_resource type="Script" path="res://modules/geesten/geest_soort.gd" id="1_soort"]
+[ext_resource type="PackedScene" path="res://modules/geesten/geest_dwaallicht.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_soort")
+id = "dwaallicht"
+label = "Dwaallicht"
+scene = ExtResource("2_scene")
+icon = "res://modellen/plaatjes/geest_dwaallicht.png"
+hp = 14.0
+speed = 5.0
+reward = 1
+steals = 1
+toughness = 20.0
+push_resistance = 0.0
+hover_height = 0.0
+spread = 0.9
+sway = 0.55
+sway_speed = 0.6
+erratic = 0.85
+surge = 0.45
+turn_rate = 12.0
+bob_height = 0.12
+bob_speed = 2.6
+waddle_deg = 0.0
+lean_deg = 14.0

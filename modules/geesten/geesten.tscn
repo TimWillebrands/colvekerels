@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/geesten/geesten.gd" id="1_geesten"]
+[ext_resource type="Script" path="res://modules/geesten/geest_soort.gd" id="2_soort"]
+[ext_resource type="Resource" path="res://modules/geesten/soorten/kaasdief.tres" id="3_kaasdief"]
+[ext_resource type="Resource" path="res://modules/geesten/soorten/dwaallicht.tres" id="4_dwaallicht"]
+[ext_resource type="Resource" path="res://modules/geesten/soorten/bullebak.tres" id="5_bullebak"]
+
+[node name="geesten" type="Node3D"]
+script = ExtResource("1_geesten")
+soorten = Array[ExtResource("2_soort")]([ExtResource("3_kaasdief"), ExtResource("4_dwaallicht"), ExtResource("5_bullebak")])

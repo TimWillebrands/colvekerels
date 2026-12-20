@@ -14,6 +14,8 @@ extends SUCC
 ##   Rig/Lijf     everything visible goes in here; it is squashed to crouch
 ##   Rig/Lijf/Jas takes the player's colour (optional)
 ##   CameraRig    the camera; removed for other players
+## set_look() swaps what is under Rig/Lijf for another figure (a class's
+## model) and adds a small marker in the player's colour above the head.
 
 const Layers = preload("res://core/layers.gd")
 const Net = preload("res://core/net/net.gd")
@@ -37,6 +39,9 @@ var net_state: Dictionary = {}
 var track := Track.new()
 
 var _lijf: Node3D
+var _color := Color.GRAY
+## The tuning this kolver started with; `config` is a copy that bonuses change.
+var _base_config: SUCCConfig
 
 
 ## Called before the kolver enters the tree.
@@ -51,6 +56,11 @@ func setup(p_peer: int, p_local: bool, p_net: Net, headless: bool, color: Color)
 	if not is_local:
 		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_lijf = get_node("Rig/Lijf")
+	_color = color
+	# Our own copy, so bonuses for one kolver never touch the shared resource.
+	if config != null:
+		_base_config = config
+		config = config.duplicate() as SUCCConfig
 
 	var coat := _lijf.get_node_or_null("Jas") as MeshInstance3D
 	if coat != null:
@@ -68,6 +78,49 @@ func _ready() -> void:
 	super()
 	if camera_rig != null and camera_rig.camera != null:
 		camera_rig.camera.current = true
+
+
+## Local: run speed and jump height as fractions on top of the base tuning.
+func apply_bonuses(speed_bonus: float, jump_bonus: float) -> void:
+	if _base_config == null or config == null:
+		return
+	config.max_speed = _base_config.max_speed * (1.0 + clampf(speed_bonus, -0.5, 2.0))
+	config.jump_height = _base_config.jump_height * (1.0 + clampf(jump_bonus, -0.5, 2.0))
+
+
+## Replace the figure under Rig/Lijf with an instance of `scene` (a model that
+## faces +Z, feet at its origin), with a marker in the seat colour above it.
+## `marker_height` is where the marker floats. A null scene keeps the figure.
+func set_look(scene: PackedScene, marker_height: float = 2.05) -> void:
+	if scene == null or _lijf == null:
+		return
+	var made := scene.instantiate() as Node3D
+	if made == null:
+		return
+	for child in _lijf.get_children():
+		_lijf.remove_child(child)
+		child.queue_free()
+	made.name = "Figuur"
+	# Models face +Z; a kolver looks along -Z.
+	made.rotation.y = PI
+	_lijf.add_child(made)
+	var marker := MeshInstance3D.new()
+	marker.name = "Kenteken"
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.09
+	mesh.height = 0.18
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	var material := StandardMaterial3D.new()
+	material.albedo_color = _color
+	material.roughness = 0.6
+	mesh.material = material
+	marker.mesh = mesh
+	marker.position = Vector3(0.0, marker_height, 0.0)
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Others need to see whose figure this is; your own marker would sit in your view.
+	marker.visible = not is_local
+	_lijf.add_child(marker)
 
 
 ## Local: add velocity from outside, such as a blast.

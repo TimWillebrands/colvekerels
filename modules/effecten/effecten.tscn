@@ -1,0 +1,576 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/effecten.gd" id="1_e"]
+[ext_resource type="Script" path="res://modules/effecten/uitwerking.gd" id="2_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/sfeer.wav" id="3_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/spoor.tscn" id="4_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/zwiep.tscn" id="5_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/slag_zacht.wav" id="6_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/slag_hard.wav" id="7_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/raak.tscn" id="8_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/bal_raak.wav" id="9_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/ijsscherven.tscn" id="10_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/ijs_raak.wav" id="11_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/vervliegen.tscn" id="12_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/geest_weg.wav" id="13_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/bullebak_weg.wav" id="14_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/verschijnen.tscn" id="15_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/windvlagen.tscn" id="16_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/kaasroof.tscn" id="17_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/kaas_weg.wav" id="18_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/pijl.wav" id="19_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/windvlaag.wav" id="20_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/ijspegel_schot.wav" id="21_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/stof.tscn" id="22_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/toren_bouw.wav" id="23_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/vonkels.tscn" id="24_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/toren_klaar.wav" id="25_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/toren_verkocht.wav" id="26_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/fout.wav" id="27_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/klik.wav" id="28_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/glinster.tscn" id="29_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/duit.wav" id="30_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/lichtring.tscn" id="31_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/niveau.wav" id="32_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/ontgrendeld.wav" id="33_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/golf_1.wav" id="34_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/golf_2.wav" id="35_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/golf_3.wav" id="36_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/golf_4.wav" id="37_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/golf_5.wav" id="38_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/golf_6.wav" id="39_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/gewonnen.wav" id="40_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/verloren.wav" id="41_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/golf_klaar.wav" id="42_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/knal.wav" id="43_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/open.wav" id="44_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/dicht.wav" id="45_e"]
+
+[sub_resource type="Resource" id="u1"]
+script = ExtResource("2_e")
+event = &"stroke.struck"
+label = "slag zacht"
+range_key = "power"
+range_max = 0.6
+anchor = 2
+anchor_key = "ball"
+scene = ExtResource("5_e")
+scale = 0.6
+sounds = Array[AudioStream]([ExtResource("6_e")])
+volume_db = -4.0
+min_seconds = 0.03
+
+[sub_resource type="Resource" id="u2"]
+script = ExtResource("2_e")
+event = &"stroke.struck"
+label = "slag hard"
+range_key = "power"
+range_min = 0.6
+anchor = 2
+anchor_key = "ball"
+scene = ExtResource("5_e")
+scale = 1.0
+sounds = Array[AudioStream]([ExtResource("7_e")])
+volume_db = -2.0
+min_seconds = 0.03
+
+[sub_resource type="Resource" id="u3"]
+script = ExtResource("2_e")
+event = &"mob.hit"
+label = "bal raakt geest"
+filter_key = "source"
+filter_values = PackedStringArray("bal")
+strength_key = "amount"
+strength_reference = 30.0
+strength_min = 0.5
+strength_max = 2.2
+scene = ExtResource("8_e")
+scale = 1.0
+scale_by_strength = 0.7
+max_alive = 12
+sounds = Array[AudioStream]([ExtResource("9_e")])
+volume_db = -5.0
+volume_by_strength_db = 3.0
+min_seconds = 0.04
+
+[sub_resource type="Resource" id="u4"]
+script = ExtResource("2_e")
+event = &"mob.hit"
+label = "schade van mij"
+filter_key = "source"
+filter_values = PackedStringArray("bal")
+local_key = "by"
+strength_key = "amount"
+strength_reference = 30.0
+strength_min = 0.6
+strength_max = 2.5
+offset = Vector3(0, 0.6, 0)
+text = "{amount}"
+text_color = Color(1, 0.8784314, 0.627451, 1)
+text_big_color = Color(1, 0.72156864, 0.2901961, 1)
+text_big_at = 1.6
+
+[sub_resource type="Resource" id="u5"]
+script = ExtResource("2_e")
+event = &"mob.hit"
+label = "pijl raakt"
+filter_key = "source"
+filter_values = PackedStringArray("toren.pijltoren")
+scene = ExtResource("8_e")
+scale = 0.45
+scale_by_strength = 0.0
+max_alive = 10
+sounds = Array[AudioStream]([ExtResource("9_e")])
+pitch = 1.6
+volume_db = -16.0
+min_seconds = 0.08
+
+[sub_resource type="Resource" id="u6"]
+script = ExtResource("2_e")
+event = &"mob.hit"
+label = "ijspegel raakt"
+filter_key = "source"
+filter_values = PackedStringArray("toren.ijspegeltoren")
+scene = ExtResource("10_e")
+scale = 1.0
+scale_by_strength = 0.0
+max_alive = 6
+sounds = Array[AudioStream]([ExtResource("11_e")])
+volume_db = -5.0
+min_seconds = 0.06
+
+[sub_resource type="Resource" id="u7"]
+script = ExtResource("2_e")
+event = &"mob.hit"
+label = "andere toren raakt"
+filter_key = "source"
+filter_values = PackedStringArray("bal", "toren.pijltoren", "toren.ijspegeltoren", "toren.windmolen")
+filter_negate = true
+scene = ExtResource("8_e")
+scale = 0.5
+scale_by_strength = 0.0
+max_alive = 6
+
+[sub_resource type="Resource" id="u8"]
+script = ExtResource("2_e")
+event = &"mob.died"
+label = "geest vervliegt"
+filter_key = "kind"
+filter_values = PackedStringArray("bullebak")
+filter_negate = true
+scene = ExtResource("12_e")
+scale = 1.3
+max_alive = 10
+sounds = Array[AudioStream]([ExtResource("13_e")])
+volume_db = -5.0
+min_seconds = 0.05
+
+[sub_resource type="Resource" id="u9"]
+script = ExtResource("2_e")
+event = &"mob.died"
+label = "bullebak vervliegt"
+filter_key = "kind"
+filter_values = PackedStringArray("bullebak")
+scene = ExtResource("12_e")
+scale = 2.4
+max_alive = 3
+sounds = Array[AudioStream]([ExtResource("14_e")])
+volume_db = -1.0
+min_seconds = 0.1
+
+[sub_resource type="Resource" id="u10"]
+script = ExtResource("2_e")
+event = &"mob.spawned"
+label = "geest verschijnt"
+scene = ExtResource("15_e")
+scale = 1.0
+max_alive = 8
+
+[sub_resource type="Resource" id="u11"]
+script = ExtResource("2_e")
+event = &"mob.pushed"
+label = "geest weggeblazen"
+along_road = true
+scene = ExtResource("16_e")
+strength_key = "metres"
+strength_reference = 5.0
+strength_min = 0.6
+strength_max = 1.4
+max_alive = 12
+
+[sub_resource type="Resource" id="u12"]
+script = ExtResource("2_e")
+event = &"mob.leaked"
+label = "kaas gestolen"
+scene = ExtResource("17_e")
+scale = 1.0
+max_alive = 4
+offset = Vector3(0, 0, 0)
+text = "-{steals} kaas"
+text_color = Color(0.78431374, 0.21568628, 0.1764706, 1)
+text_big_color = Color(0.78431374, 0.21568628, 0.1764706, 1)
+text_size = 1.3
+text_big_at = 99.0
+sounds = Array[AudioStream]([ExtResource("18_e")])
+volume_db = -3.0
+positional = false
+min_seconds = 0.25
+
+[sub_resource type="Resource" id="u13"]
+script = ExtResource("2_e")
+event = &"waves.cheese"
+label = "kaas van de stapel"
+range_key = "lost"
+range_min = 1.0
+scene = ExtResource("15_e")
+scale = 0.7
+max_alive = 4
+
+[sub_resource type="Resource" id="u14"]
+script = ExtResource("2_e")
+event = &"tower.fired"
+label = "pijl schiet"
+filter_key = "kind"
+filter_values = PackedStringArray("pijltoren")
+sounds = Array[AudioStream]([ExtResource("19_e")])
+volume_db = -9.0
+min_seconds = 0.06
+pitch_spread = 0.08
+
+[sub_resource type="Resource" id="u15"]
+script = ExtResource("2_e")
+event = &"tower.fired"
+label = "windvlaag"
+filter_key = "kind"
+filter_values = PackedStringArray("windmolen")
+sounds = Array[AudioStream]([ExtResource("20_e")])
+volume_db = -5.0
+min_seconds = 0.3
+
+[sub_resource type="Resource" id="u16"]
+script = ExtResource("2_e")
+event = &"tower.fired"
+label = "ijspegel schiet"
+filter_key = "kind"
+filter_values = PackedStringArray("ijspegeltoren")
+sounds = Array[AudioStream]([ExtResource("21_e")])
+volume_db = -6.0
+min_seconds = 0.15
+
+[sub_resource type="Resource" id="u17"]
+script = ExtResource("2_e")
+event = &"tower.built"
+label = "toren gezet"
+scene = ExtResource("22_e")
+scale = 1.0
+max_alive = 4
+sounds = Array[AudioStream]([ExtResource("23_e")])
+volume_db = -3.0
+min_seconds = 0.1
+
+[sub_resource type="Resource" id="u18"]
+script = ExtResource("2_e")
+event = &"tower.ready"
+label = "toren klaar"
+scene = ExtResource("24_e")
+scale = 1.0
+max_alive = 4
+sounds = Array[AudioStream]([ExtResource("25_e")])
+volume_db = -6.0
+min_seconds = 0.1
+pitch_spread = 0.02
+
+[sub_resource type="Resource" id="u19"]
+script = ExtResource("2_e")
+event = &"tower.sold"
+label = "toren verkocht"
+scene = ExtResource("22_e")
+scale = 0.8
+max_alive = 3
+offset = Vector3(0, 0, 0)
+text = "+{refund}"
+text_color = Color(1, 0.8784314, 0.47843137, 1)
+text_big_color = Color(1, 0.8784314, 0.47843137, 1)
+text_size = 1.2
+sounds = Array[AudioStream]([ExtResource("26_e")])
+volume_db = -4.0
+
+[sub_resource type="Resource" id="u20"]
+script = ExtResource("2_e")
+event = &"tower.denied"
+label = "toren mag niet"
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("27_e")])
+volume_db = -8.0
+positional = false
+bus = &"Scherm"
+min_seconds = 0.2
+
+[sub_resource type="Resource" id="u21"]
+script = ExtResource("2_e")
+event = &"towers.mode"
+label = "bouwen aan"
+filter_key = "kind"
+filter_values = PackedStringArray("")
+filter_negate = true
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("28_e")])
+volume_db = -10.0
+positional = false
+bus = &"Scherm"
+
+[sub_resource type="Resource" id="u22"]
+script = ExtResource("2_e")
+event = &"treasury.dropped"
+label = "duit valt"
+scene = ExtResource("29_e")
+scale = 0.6
+max_alive = 8
+
+[sub_resource type="Resource" id="u23"]
+script = ExtResource("2_e")
+event = &"treasury.picked"
+label = "duit opgeraapt"
+filter_key = "peer"
+filter_values = PackedStringArray("0")
+filter_negate = true
+scene = ExtResource("29_e")
+scale = 1.0
+max_alive = 8
+offset = Vector3(0, 0.4, 0)
+text = "+{amount}"
+text_color = Color(1, 0.8784314, 0.47843137, 1)
+text_big_color = Color(1, 0.8784314, 0.47843137, 1)
+text_size = 0.9
+sounds = Array[AudioStream]([ExtResource("30_e")])
+volume_db = -9.0
+min_seconds = 0.04
+pitch_spread = 0.01
+climb_semitones = 1.0
+climb_window = 0.7
+climb_steps = 10
+
+[sub_resource type="Resource" id="u24"]
+script = ExtResource("2_e")
+event = &"treasury.picked"
+label = "duiten opgeveegd"
+filter_key = "peer"
+filter_values = PackedStringArray("0")
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("30_e")])
+volume_db = -16.0
+positional = false
+min_seconds = 0.07
+pitch_spread = 0.01
+climb_semitones = 1.0
+climb_window = 0.5
+climb_steps = 12
+
+[sub_resource type="Resource" id="u25"]
+script = ExtResource("2_e")
+event = &"progress.levelup"
+label = "hoger niveau"
+anchor = 1
+anchor_key = "peer"
+follow_seconds = 1.6
+scene = ExtResource("31_e")
+scale = 1.0
+max_alive = 4
+offset = Vector3(0, 0.05, 0)
+sounds = Array[AudioStream]([ExtResource("32_e")])
+volume_db = -6.0
+min_seconds = 0.2
+pitch_spread = 0.0
+
+[sub_resource type="Resource" id="u26"]
+script = ExtResource("2_e")
+event = &"progress.levelup"
+label = "hoger niveau tekst"
+anchor = 1
+anchor_key = "peer"
+offset = Vector3(0, 1.2, 0)
+text = "Niveau {level}"
+text_color = Color(1, 0.8784314, 0.627451, 1)
+text_big_color = Color(1, 0.72156864, 0.2901961, 1)
+text_size = 1.2
+
+[sub_resource type="Resource" id="u27"]
+script = ExtResource("2_e")
+event = &"progress.unlocked"
+label = "toren ontgrendeld"
+filter_key = "tower"
+filter_values = PackedStringArray("")
+filter_negate = true
+anchor = 3
+follow_seconds = 1.6
+scene = ExtResource("31_e")
+scale = 1.6
+max_alive = 2
+sounds = Array[AudioStream]([ExtResource("33_e")])
+volume_db = -3.0
+positional = false
+bus = &"Muziek"
+pitch_spread = 0.0
+
+[sub_resource type="Resource" id="u28"]
+script = ExtResource("2_e")
+event = &"progress.unlocked"
+label = "gilde gekocht"
+filter_key = "tower"
+filter_values = PackedStringArray("")
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("32_e")])
+volume_db = -6.0
+positional = false
+bus = &"Muziek"
+pitch_spread = 0.0
+
+[sub_resource type="Resource" id="u29"]
+script = ExtResource("2_e")
+event = &"class.changed"
+label = "ambacht gekozen"
+local_key = "peer"
+anchor = 1
+anchor_key = "peer"
+follow_seconds = 1.0
+scene = ExtResource("31_e")
+scale = 0.7
+max_alive = 2
+sounds = Array[AudioStream]([ExtResource("25_e")])
+pitch = 0.75
+volume_db = -8.0
+positional = false
+bus = &"Scherm"
+pitch_spread = 0.0
+
+[sub_resource type="Resource" id="u30"]
+script = ExtResource("2_e")
+event = &"waves.phase"
+label = "golf begint"
+filter_key = "phase"
+filter_values = PackedStringArray("vloed")
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("34_e"), ExtResource("35_e"), ExtResource("36_e"), ExtResource("37_e"), ExtResource("38_e"), ExtResource("39_e")])
+sound_key = "wave"
+volume_db = -3.0
+positional = false
+bus = &"Muziek"
+pitch_spread = 0.0
+min_seconds = 1.0
+
+[sub_resource type="Resource" id="u31"]
+script = ExtResource("2_e")
+event = &"waves.phase"
+label = "gewonnen"
+filter_key = "phase"
+filter_values = PackedStringArray("gewonnen")
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("40_e")])
+volume_db = -2.0
+positional = false
+bus = &"Muziek"
+pitch_spread = 0.0
+min_seconds = 1.0
+
+[sub_resource type="Resource" id="u32"]
+script = ExtResource("2_e")
+event = &"waves.phase"
+label = "verloren"
+filter_key = "phase"
+filter_values = PackedStringArray("verloren")
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("41_e")])
+volume_db = -2.0
+positional = false
+bus = &"Muziek"
+pitch_spread = 0.0
+min_seconds = 1.0
+
+[sub_resource type="Resource" id="u33"]
+script = ExtResource("2_e")
+event = &"waves.cleared"
+label = "golf geslagen"
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("42_e")])
+volume_db = -3.0
+positional = false
+bus = &"Muziek"
+pitch_spread = 0.0
+min_seconds = 1.0
+
+[sub_resource type="Resource" id="u34"]
+script = ExtResource("2_e")
+event = &"world.blast"
+label = "knal"
+strength_key = "radius"
+strength_reference = 5.0
+strength_min = 0.5
+strength_max = 2.0
+scene = ExtResource("22_e")
+scale = 0.8
+max_alive = 4
+sounds = Array[AudioStream]([ExtResource("43_e")])
+volume_db = -4.0
+min_seconds = 0.05
+
+[sub_resource type="Resource" id="u35"]
+script = ExtResource("2_e")
+event = &"ui.sound"
+label = "scherm klik"
+filter_key = "name"
+filter_values = PackedStringArray("klik")
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("28_e")])
+volume_db = -8.0
+positional = false
+bus = &"Scherm"
+pitch_spread = 0.02
+min_seconds = 0.03
+
+[sub_resource type="Resource" id="u36"]
+script = ExtResource("2_e")
+event = &"ui.sound"
+label = "scherm open"
+filter_key = "name"
+filter_values = PackedStringArray("open")
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("44_e")])
+volume_db = -6.0
+positional = false
+bus = &"Scherm"
+pitch_spread = 0.02
+min_seconds = 0.03
+
+[sub_resource type="Resource" id="u37"]
+script = ExtResource("2_e")
+event = &"ui.sound"
+label = "scherm dicht"
+filter_key = "name"
+filter_values = PackedStringArray("dicht")
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("45_e")])
+volume_db = -6.0
+positional = false
+bus = &"Scherm"
+pitch_spread = 0.02
+min_seconds = 0.03
+
+[sub_resource type="Resource" id="u38"]
+script = ExtResource("2_e")
+event = &"ui.sound"
+label = "scherm fout"
+filter_key = "name"
+filter_values = PackedStringArray("fout")
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("27_e")])
+volume_db = -6.0
+positional = false
+bus = &"Scherm"
+pitch_spread = 0.02
+min_seconds = 0.03
+
+[node name="effecten" type="Node3D"]
+script = ExtResource("1_e")
+effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38")])
+ambience = ExtResource("3_e")
+trail_scene = ExtResource("4_e")

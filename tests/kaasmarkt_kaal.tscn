@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://core/match.gd" id="1_match"]
+[ext_resource type="PackedScene" path="res://modules/arena/arena.tscn" id="2_arena"]
+[ext_resource type="PackedScene" path="res://tests/kaasmarkt_baan.tscn" id="3_baan"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/kolvers.tscn" id="4_kolvers"]
+[ext_resource type="PackedScene" path="res://modules/ballen/ballen.tscn" id="5_ballen"]
+[ext_resource type="PackedScene" path="res://modules/slag/slag.tscn" id="6_slag"]
+[ext_resource type="PackedScene" path="res://modules/knal/knal.tscn" id="7_knal"]
+[ext_resource type="PackedScene" path="res://modules/waarden/waarden.tscn" id="8_waarden"]
+[ext_resource type="PackedScene" path="res://modules/hud/hud.tscn" id="9_hud"]
+
+[node name="Kaasmarkt" type="Node3D"]
+script = ExtResource("1_match")
+description = "The cheese market: spirits come down the road for the cheese. Kolvers strike balls at them and build towers; the team unlocks more towers and every kolver grows along three paths."
+
+[node name="arena" parent="." instance=ExtResource("2_arena")]
+level = ExtResource("3_baan")
+
+[node name="kolvers" parent="." instance=ExtResource("4_kolvers")]
+
+[node name="ballen" parent="." instance=ExtResource("5_ballen")]
+
+[node name="slag" parent="." instance=ExtResource("6_slag")]
+
+[node name="knal" parent="." instance=ExtResource("7_knal")]
+
+[node name="waarden" parent="." instance=ExtResource("8_waarden")]
+
+[node name="hud" parent="." instance=ExtResource("9_hud")]

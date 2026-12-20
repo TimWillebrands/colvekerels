@@ -1,0 +1,446 @@
+extends "res://core/module.gd"
+## Growth. Every player earns experience from what they do, climbs levels and
+## spends the points those give on three paths: "slag" (dealing damage),
+## "bouw" (building) and "loop" (getting around). The team earns team points
+## by beating waves and spends them on guild nodes that unlock towers and make
+## them better. Paths, steps and nodes are resources in `groeipaden` and
+## `gildeknopen`.
+##
+## Everything a step or node gives goes through the "mods" service: sources
+## "pad.slag", "pad.bouw", "pad.loop" per peer (the sum of the steps taken) and
+## "gilde.<node id>" on owner 0. The host decides; every peer knows everything.
+##
+## Experience (all numbers exported), counted on the host from bus events:
+##   mob.hit         by a player's ball: xp_per_damage per point of damage;
+##                   by a player's tower (source "toren.*"): xp_per_tower_damage
+##   mob.died        xp_per_kill, or xp_per_tower_kill for a tower's kill
+##   tower.built     xp_per_tower_built to the builder
+##   treasury.picked xp_per_coin per coin, to the one who picked it up
+##   waves.cleared   xp_per_wave to everyone; team_points_per_wave to the team,
+##                   team_points_flawless more when no cheese was lost
+## Level 2 takes first_level_xp; every next level takes level_xp_growth more
+## than the one before (50, 120, 210, 320 ...). Each level gives
+## points_per_level; a player starts with start_points.
+##
+## Uses services "mods" (set_source) and nothing else; without it the numbers
+## still grow but grant nothing.
+## Service "progress":
+##   level(peer) -> int, level_progress(peer) -> float, points(peer) -> int,
+##   xp_of(peer) -> float
+##   paths() -> Array[Dictionary]  [{id, label, description, steps: [{label, description}]}]
+##   step(peer, path) -> int,  request_step(path)
+##   team_points() -> int
+##   team_nodes() -> Array[Dictionary]  [{id, label, description, cost, requires,
+##       bought, available, tower}]; available: can be bought right now
+##   request_team_node(id),  tower_unlocked(kind) -> bool
+## Bus: emits "progress.xp" {peer, amount, pos}, "progress.levelup" {peer,
+## level}, "progress.changed" {peer} (0 = the team), "progress.unlocked"
+## {node, tower} on every peer. Reacts to the events above and "match.reset"
+## (back to nothing; the host clears its mod sources).
+## Net: "aanwas:step" and "aanwas:node" (to the host), "aanwas:player"
+## [peer, record, gained, pos], "aanwas:team" [record, bought node id],
+## "aanwas:all" {players, team} (late joiners and resets).
+
+const Groei = preload("res://modules/aanwas/groeipad.gd")
+const Knoop = preload("res://modules/aanwas/gildeknoop.gd")
+const Stap = preload("res://modules/aanwas/groeistap.gd")
+
+const TEAM := 0
+
+## The paths a player grows along, in the order the book shows them.
+@export var groeipaden: Array[Groei] = []
+## The team's guild tree, in the order the book shows it.
+@export var gildeknopen: Array[Knoop] = []
+
+@export_group("Levels")
+## Experience to reach level 2.
+@export var first_level_xp := 50.0
+## How much more each next level takes than the one before.
+@export var level_xp_growth := 20.0
+## Points a player has before the first level.
+@export var start_points := 1
+@export var points_per_level := 1
+## Points one step costs.
+@export var step_cost := 1
+
+@export_group("Experience")
+## Per point of damage a player's ball deals.
+@export var xp_per_damage := 0.1
+## Per point of damage a player's tower deals.
+@export var xp_per_tower_damage := 0.04
+@export var xp_per_kill := 3.0
+@export var xp_per_tower_kill := 1.0
+## When a player's tower is up as a scaffold.
+@export var xp_per_tower_built := 8.0
+## Per coin a player picks up for the team.
+@export var xp_per_coin := 0.4
+## To every player when a wave is beaten.
+@export var xp_per_wave := 15.0
+## Experience is sent to everyone at most this often, in seconds.
+@export var xp_send_seconds := 0.25
+
+@export_group("Team")
+@export var team_points_per_wave := 1
+## Extra when a wave is beaten without losing cheese.
+@export var team_points_flawless := 1
+
+var _players: Dictionary = {}  # peer id -> {xp: float, spent: int, steps: {path: int}}
+var _team: Dictionary = {"earned": 0, "spent": 0, "bought": []}
+var _pending: Dictionary = {}  # host: peer id -> [amount, pos]
+var _send_clock := 0.0
+
+
+func _module_setup() -> void:
+	ctx.net.on_event(&"aanwas:step", _host_on_step)
+	ctx.net.on_event(&"aanwas:node", _host_on_node)
+	ctx.net.on_event(&"aanwas:player", _on_player)
+	ctx.net.on_event(&"aanwas:team", _on_team)
+	ctx.net.on_event(&"aanwas:all", _on_all)
+	ctx.bus.on(&"mob.hit", _on_mob_hit)
+	ctx.bus.on(&"mob.died", _on_mob_died)
+	ctx.bus.on(&"tower.built", _on_tower_built)
+	ctx.bus.on(&"treasury.picked", _on_picked)
+	ctx.bus.on(&"waves.cleared", _on_cleared)
+	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.provide(&"progress", self)
+
+
+func _module_start() -> void:
+	if ctx.net.is_host():
+		ctx.net.peer_joined.connect(_host_on_joined)
+		ctx.net.peer_left.connect(_host_on_left)
+
+
+func _module_teardown() -> void:
+	if ctx.net.peer_joined.is_connected(_host_on_joined):
+		ctx.net.peer_joined.disconnect(_host_on_joined)
+	if ctx.net.peer_left.is_connected(_host_on_left):
+		ctx.net.peer_left.disconnect(_host_on_left)
+
+
+# --- service: the player ---------------------------------------------------
+
+func level(peer_id: int) -> int:
+	return _level_for(xp_of(peer_id))
+
+
+func level_progress(peer_id: int) -> float:
+	var xp := xp_of(peer_id)
+	var at := _level_for(xp)
+	var low := _xp_for(at)
+	var high := _xp_for(at + 1)
+	return clampf((xp - low) / maxf(high - low, 0.001), 0.0, 1.0)
+
+
+func xp_of(peer_id: int) -> float:
+	return float(_record(peer_id).get("xp", 0.0))
+
+
+func points(peer_id: int) -> int:
+	var earned := start_points + (level(peer_id) - 1) * points_per_level
+	return maxi(earned - int(_record(peer_id).get("spent", 0)), 0)
+
+
+func paths() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for pad in groeipaden:
+		if pad == null:
+			continue
+		var steps: Array[Dictionary] = []
+		for stap in pad.steps:
+			if stap != null:
+				steps.append({"label": stap.label, "description": stap.description})
+		out.append({"id": pad.id, "label": pad.label, "description": pad.description, "steps": steps})
+	return out
+
+
+func step(peer_id: int, path: String) -> int:
+	var steps: Dictionary = _record(peer_id).get("steps", {})
+	return int(steps.get(path, 0))
+
+
+func request_step(path: String) -> void:
+	ctx.net.send_to_host(&"aanwas:step", path)
+
+
+# --- service: the team -----------------------------------------------------
+
+func team_points() -> int:
+	return maxi(int(_team["earned"]) - int(_team["spent"]), 0)
+
+
+func team_nodes() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for knoop in gildeknopen:
+		if knoop == null:
+			continue
+		var bought := _bought(knoop.id)
+		out.append({
+			"id": knoop.id, "label": knoop.label, "description": knoop.description,
+			"cost": knoop.cost, "requires": knoop.requires, "bought": bought,
+			"available": _can_buy(knoop), "tower": knoop.tower,
+		})
+	return out
+
+
+func request_team_node(id: String) -> void:
+	ctx.net.send_to_host(&"aanwas:node", id)
+
+
+## A tower kind no node unlocks is always unlocked.
+func tower_unlocked(kind: String) -> bool:
+	for knoop in gildeknopen:
+		if knoop != null and knoop.tower == kind and _bought(knoop.id):
+			return true
+	for knoop in gildeknopen:
+		if knoop != null and knoop.tower == kind:
+			return false
+	return true
+
+
+func debug_text() -> String:
+	var me := ctx.net.local_id()
+	return "progress: level %d (%d xp), %d point(s), team %d point(s), %d node(s)" % [
+		level(me), int(xp_of(me)), points(me), team_points(), (_team["bought"] as Array).size(),
+	]
+
+
+# --- host: requests --------------------------------------------------------
+
+func _host_on_step(sender: int, data: Variant) -> void:
+	var pad := _find_path(str(data))
+	if pad == null:
+		return
+	var taken := step(sender, pad.id)
+	if taken >= pad.steps.size() or points(sender) < step_cost:
+		return
+	var record := _record(sender).duplicate(true)
+	record["spent"] = int(record.get("spent", 0)) + step_cost
+	var steps: Dictionary = record.get("steps", {})
+	steps[pad.id] = taken + 1
+	record["steps"] = steps
+	var mods := ctx.service(&"mods")
+	if mods != null and mods.has_method("set_source"):
+		mods.set_source(sender, StringName("pad." + pad.id), _sum_steps(pad, taken + 1))
+	ctx.net.broadcast(&"aanwas:player", [sender, record, 0.0, null])
+
+
+func _host_on_node(_sender: int, data: Variant) -> void:
+	var knoop := _find_node(str(data))
+	if knoop == null or not _can_buy(knoop):
+		return
+	var team := _team.duplicate(true)
+	team["spent"] = int(team["spent"]) + knoop.cost
+	(team["bought"] as Array).append(knoop.id)
+	var mods := ctx.service(&"mods")
+	if mods != null and mods.has_method("set_source") and not knoop.mods.is_empty():
+		mods.set_source(TEAM, StringName("gilde." + knoop.id), knoop.mods.duplicate())
+	ctx.net.broadcast(&"aanwas:team", [team, knoop.id])
+
+
+# --- host: experience ------------------------------------------------------
+
+func _on_mob_hit(data: Dictionary) -> void:
+	var by := int(data.get("by", 0))
+	if not ctx.net.is_host() or by <= 0:
+		return
+	var rate := xp_per_tower_damage if _by_tower(data) else xp_per_damage
+	_give(by, float(data.get("amount", 0.0)) * rate, data.get("pos"))
+
+
+func _on_mob_died(data: Dictionary) -> void:
+	var by := int(data.get("by", 0))
+	if not ctx.net.is_host() or by <= 0:
+		return
+	_give(by, xp_per_tower_kill if _by_tower(data) else xp_per_kill, data.get("pos"))
+
+
+func _on_tower_built(data: Dictionary) -> void:
+	var by := int(data.get("by", 0))
+	if ctx.net.is_host() and by > 0:
+		_give(by, xp_per_tower_built, data.get("pos"))
+
+
+func _on_picked(data: Dictionary) -> void:
+	var by := int(data.get("peer", 0))
+	if ctx.net.is_host() and by > 0:
+		_give(by, float(data.get("amount", 0)) * xp_per_coin, data.get("pos"))
+
+
+func _on_cleared(data: Dictionary) -> void:
+	if not ctx.net.is_host():
+		return
+	var team := _team.duplicate(true)
+	team["earned"] = int(team["earned"]) + team_points_per_wave
+	if bool(data.get("flawless", false)):
+		team["earned"] = int(team["earned"]) + team_points_flawless
+	ctx.net.broadcast(&"aanwas:team", [team, ""])
+	for peer_id in ctx.net.ready_peers():
+		_give(peer_id, xp_per_wave, null)
+
+
+func _give(peer_id: int, amount: float, pos: Variant) -> void:
+	if amount <= 0.0:
+		return
+	var waiting: Array = _pending.get(peer_id, [0.0, null])
+	waiting[0] = float(waiting[0]) + amount
+	if pos is Vector3:
+		waiting[1] = pos
+	_pending[peer_id] = waiting
+
+
+func _process(delta: float) -> void:
+	if ctx == null or _pending.is_empty() or not ctx.net.is_host():
+		return
+	_send_clock += delta
+	if _send_clock < xp_send_seconds:
+		return
+	_send_clock = 0.0
+	_flush()
+
+
+## Host: send the experience gathered since last time.
+func _flush() -> void:
+	var waiting := _pending
+	_pending = {}
+	for peer_id: int in waiting:
+		var gained := float(waiting[peer_id][0])
+		var record := _record(peer_id).duplicate(true)
+		record["xp"] = float(record.get("xp", 0.0)) + gained
+		ctx.net.broadcast(&"aanwas:player", [peer_id, record, gained, waiting[peer_id][1]])
+
+
+# --- host: joining, leaving, starting over ---------------------------------
+
+func _host_on_joined(peer_id: int) -> void:
+	ctx.net.send_to(peer_id, &"aanwas:all", {"players": _players.duplicate(true), "team": _team.duplicate(true)})
+
+
+func _host_on_left(peer_id: int) -> void:
+	_pending.erase(peer_id)
+	if not _players.has(peer_id):
+		return
+	var mods := ctx.service(&"mods")
+	if mods != null and mods.has_method("set_source"):
+		for pad in groeipaden:
+			if pad != null and step(peer_id, pad.id) > 0:
+				mods.set_source(peer_id, StringName("pad." + pad.id), {})
+	ctx.net.broadcast(&"aanwas:player", [peer_id, {}, 0.0, null])
+
+
+func _on_reset(_data: Dictionary) -> void:
+	if not ctx.net.is_host():
+		return
+	_pending.clear()
+	var mods := ctx.service(&"mods")
+	if mods != null and mods.has_method("set_source"):
+		for peer_id: int in _players:
+			for pad in groeipaden:
+				if pad != null and step(peer_id, pad.id) > 0:
+					mods.set_source(peer_id, StringName("pad." + pad.id), {})
+		for id: String in _team["bought"]:
+			var knoop := _find_node(id)
+			if knoop != null and not knoop.mods.is_empty():
+				mods.set_source(TEAM, StringName("gilde." + id), {})
+	ctx.net.broadcast(&"aanwas:all", {"players": {}, "team": {"earned": 0, "spent": 0, "bought": []}})
+
+
+# --- every peer ------------------------------------------------------------
+
+func _on_player(_sender: int, payload: Variant) -> void:
+	var peer_id: int = payload[0]
+	var record: Dictionary = payload[1]
+	var gained: float = payload[2]
+	var before := level(peer_id)
+	if record.is_empty():
+		_players.erase(peer_id)
+	else:
+		_players[peer_id] = record
+	if gained > 0.0:
+		ctx.bus.emit(&"progress.xp", {"peer": peer_id, "amount": gained, "pos": payload[3]})
+	var after := level(peer_id)
+	if after > before and not record.is_empty():
+		ctx.bus.emit(&"progress.levelup", {"peer": peer_id, "level": after})
+	ctx.bus.emit(&"progress.changed", {"peer": peer_id})
+
+
+func _on_team(_sender: int, payload: Variant) -> void:
+	_team = payload[0]
+	var bought: String = payload[1]
+	if bought != "":
+		var knoop := _find_node(bought)
+		ctx.bus.emit(&"progress.unlocked", {"node": bought, "tower": knoop.tower if knoop != null else ""})
+	ctx.bus.emit(&"progress.changed", {"peer": TEAM})
+
+
+func _on_all(_sender: int, payload: Variant) -> void:
+	var all: Dictionary = payload
+	var before := _players.keys()
+	_players = (all.get("players", {}) as Dictionary).duplicate(true)
+	_team = (all.get("team", {"earned": 0, "spent": 0, "bought": []}) as Dictionary).duplicate(true)
+	for peer_id: int in before:
+		if not _players.has(peer_id):
+			ctx.bus.emit(&"progress.changed", {"peer": peer_id})
+	for peer_id: int in _players:
+		ctx.bus.emit(&"progress.changed", {"peer": peer_id})
+	ctx.bus.emit(&"progress.changed", {"peer": TEAM})
+
+
+# --- helpers ---------------------------------------------------------------
+
+func _record(peer_id: int) -> Dictionary:
+	return _players.get(peer_id, {})
+
+
+## Experience needed to reach a level; level 1 needs none.
+func _xp_for(at: int) -> float:
+	var n := at - 1
+	if n <= 0:
+		return 0.0
+	return first_level_xp * n + level_xp_growth * n * (n - 1) * 0.5
+
+
+func _level_for(xp: float) -> int:
+	var at := 1
+	while _xp_for(at + 1) <= xp and at < 999:
+		at += 1
+	return at
+
+
+func _sum_steps(pad: Groei, count: int) -> Dictionary:
+	var sum := {}
+	for index in mini(count, pad.steps.size()):
+		var stap: Stap = pad.steps[index]
+		if stap == null:
+			continue
+		for key: Variant in stap.mods:
+			sum[key] = float(sum.get(key, 0.0)) + float(stap.mods[key])
+	return sum
+
+
+func _bought(id: String) -> bool:
+	return (_team["bought"] as Array).has(id)
+
+
+func _can_buy(knoop: Knoop) -> bool:
+	if _bought(knoop.id) or team_points() < knoop.cost:
+		return false
+	return knoop.requires == "" or _bought(knoop.requires)
+
+
+func _by_tower(data: Dictionary) -> bool:
+	return str(data.get("source", "")).begins_with("toren")
+
+
+func _find_path(id: String) -> Groei:
+	for pad in groeipaden:
+		if pad != null and pad.id == id:
+			return pad
+	return null
+
+
+func _find_node(id: String) -> Knoop:
+	for knoop in gildeknopen:
+		if knoop != null and knoop.id == id:
+			return knoop
+	return null

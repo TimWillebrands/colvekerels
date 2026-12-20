@@ -1,0 +1,92 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/vonk.gd" id="1_bog2h"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/ster.tres" id="2_4ennr"]
+
+[sub_resource type="Gradient" id="Gradient_lqlr6"]
+offsets = PackedFloat32Array(0, 0.3, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 0.8784314, 0.47843137, 1, 0.9490196, 0.7607843, 0.1882353, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_5whcs"]
+gradient = SubResource("Gradient_lqlr6")
+width = 64
+
+[sub_resource type="Curve" id="Curve_5s7hp"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_gjmb3"]
+width = 64
+curve = SubResource("Curve_5s7hp")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_updsa"]
+spread = 180.0
+initial_velocity_min = 0.8
+initial_velocity_max = 2.0
+gravity = Vector3(0, 1, 0)
+damping_min = 3.0
+damping_max = 4.0
+scale_min = 0.5
+scale_curve = SubResource("CurveTexture_gjmb3")
+color_ramp = SubResource("GradientTexture1D_5whcs")
+
+[sub_resource type="QuadMesh" id="QuadMesh_usqef"]
+material = ExtResource("2_4ennr")
+size = Vector2(0.4, 0.4)
+
+[sub_resource type="Gradient" id="Gradient_g1p26"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 0.8784314, 0.47843137, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_h24x6"]
+gradient = SubResource("Gradient_g1p26")
+width = 64
+
+[sub_resource type="Curve" id="Curve_yvekj"]
+_data = [Vector2(0, 0.2), 0.0, 0.0, 0, 0, Vector2(0.25, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_iopmd"]
+width = 64
+curve = SubResource("Curve_yvekj")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_npd0f"]
+angular_velocity_min = 90.0
+angular_velocity_max = 90.0
+gravity = Vector3(0, 0, 0)
+scale_curve = SubResource("CurveTexture_iopmd")
+color_ramp = SubResource("GradientTexture1D_h24x6")
+
+[sub_resource type="QuadMesh" id="QuadMesh_vdec6"]
+material = ExtResource("2_4ennr")
+size = Vector2(1.5, 1.5)
+
+[node name="Glinster" type="Node3D" unique_id=218846787]
+script = ExtResource("1_bog2h")
+seconds = 0.8
+glow_seconds = 0.35
+grow_from = 0.2
+grow_to = 1.0
+
+[node name="Sterretjes" type="GPUParticles3D" parent="." unique_id=1010366599]
+cast_shadow = 0
+emitting = false
+amount = 6
+lifetime = 0.6
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_updsa")
+draw_pass_1 = SubResource("QuadMesh_usqef")
+
+[node name="Ster" type="GPUParticles3D" parent="." unique_id=1258186388]
+cast_shadow = 0
+emitting = false
+amount = 1
+lifetime = 0.45
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_npd0f")
+draw_pass_1 = SubResource("QuadMesh_vdec6")

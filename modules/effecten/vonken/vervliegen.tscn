@@ -1,0 +1,127 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/vonk.gd" id="1_g2uaj"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/gloed.tres" id="2_5atce"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/ster.tres" id="3_q1bws"]
+[ext_resource type="Texture2D" path="res://modules/effecten/vonken/zacht.tres" id="4_j6p7t"]
+
+[sub_resource type="Gradient" id="Gradient_k2s5d"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(0.72156864, 1, 0.95686275, 1, 0.30980393, 0.8392157, 0.78431374, 1, 0.16470589, 0.6039216, 0.5803922, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_eq3ds"]
+gradient = SubResource("Gradient_k2s5d")
+width = 64
+
+[sub_resource type="Curve" id="Curve_phao7"]
+_data = [Vector2(0, 0.4), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.1), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_ub213"]
+width = 64
+curve = SubResource("Curve_phao7")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_lxmj4"]
+emission_shape = 1
+emission_sphere_radius = 0.4
+direction = Vector3(0, 1, 0)
+spread = 40.0
+initial_velocity_min = 0.8
+initial_velocity_max = 2.2
+gravity = Vector3(0, 1.8, 0)
+damping_min = 0.5
+damping_max = 1.0
+scale_min = 0.7
+scale_max = 1.3
+scale_curve = SubResource("CurveTexture_ub213")
+color_ramp = SubResource("GradientTexture1D_eq3ds")
+turbulence_enabled = true
+turbulence_noise_strength = 2.0
+turbulence_noise_scale = 1.5
+turbulence_influence_min = 0.05
+turbulence_influence_max = 0.15
+
+[sub_resource type="QuadMesh" id="QuadMesh_ar3ay"]
+material = ExtResource("2_5atce")
+size = Vector2(0.85, 0.85)
+
+[sub_resource type="Gradient" id="Gradient_ustxu"]
+colors = PackedColorArray(0.72156864, 1, 0.95686275, 1, 0.30980393, 0.8392157, 0.78431374, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_la1dg"]
+gradient = SubResource("Gradient_ustxu")
+width = 64
+
+[sub_resource type="Curve" id="Curve_5s4ca"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_esvl8"]
+width = 64
+curve = SubResource("Curve_5s4ca")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_3k1c5"]
+spread = 180.0
+initial_velocity_min = 2.5
+initial_velocity_max = 4.5
+gravity = Vector3(0, 0.8, 0)
+damping_min = 3.0
+damping_max = 4.0
+scale_min = 0.5
+scale_curve = SubResource("CurveTexture_esvl8")
+color_ramp = SubResource("GradientTexture1D_la1dg")
+
+[sub_resource type="QuadMesh" id="QuadMesh_ogh72"]
+material = ExtResource("3_q1bws")
+size = Vector2(0.5, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_02np1"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+depth_draw_mode = 2
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(0.30980393, 0.8392157, 0.78431374, 0.45)
+albedo_texture = ExtResource("4_j6p7t")
+disable_receive_shadows = true
+billboard_mode = 1
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_4tw7u"]
+size = Vector2(2, 2)
+
+[node name="Vervliegen" type="Node3D" unique_id=2021355156]
+script = ExtResource("1_g2uaj")
+seconds = 1.8
+grow_from = 0.5
+grow_to = 2.0
+
+[node name="Slierten" type="GPUParticles3D" parent="." unique_id=135921772]
+cast_shadow = 0
+emitting = false
+amount = 18
+lifetime = 1.4
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_lxmj4")
+draw_pass_1 = SubResource("QuadMesh_ar3ay")
+
+[node name="Spatten" type="GPUParticles3D" parent="." unique_id=1479027769]
+cast_shadow = 0
+emitting = false
+amount = 10
+lifetime = 0.9
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_3k1c5")
+draw_pass_1 = SubResource("QuadMesh_ogh72")
+
+[node name="Flits" type="MeshInstance3D" parent="." unique_id=579476230]
+material_override = SubResource("StandardMaterial3D_02np1")
+cast_shadow = 0
+mesh = SubResource("QuadMesh_4tw7u")

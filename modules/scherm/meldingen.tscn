@@ -1,0 +1,130 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/scherm/meldingen.gd" id="1_script"]
+[ext_resource type="Theme" path="res://modules/scherm/thema.tres" id="2_thema"]
+[ext_resource type="PackedScene" path="res://modules/scherm/plaatje.tscn" id="3_plaatje"]
+
+[sub_resource type="Gradient" id="rood_verloop"]
+offsets = PackedFloat32Array(0.45, 1)
+colors = PackedColorArray(0.78, 0.22, 0.18, 0, 0.62, 0.12, 0.09, 0.55)
+
+[sub_resource type="GradientTexture2D" id="rood"]
+gradient = SubResource("rood_verloop")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 1)
+
+[node name="Meldingen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_thema")
+script = ExtResource("1_script")
+
+[node name="Rood" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("rood")
+expand_mode = 1
+
+[node name="Banier" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -500.0
+offset_top = 196.0
+offset_right = 500.0
+offset_bottom = 330.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Lint" type="PanelContainer" parent="Banier"]
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_type_variation = &"Lint"
+
+[node name="Rij" type="HBoxContainer" parent="Banier/Lint"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="BanierPlaatje" parent="Banier/Lint/Rij" instance=ExtResource("3_plaatje")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="BanierTitel" type="Label" parent="Banier/Lint/Rij"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"LintTekst"
+text = "Golf 3 van 6"
+horizontal_alignment = 1
+
+[node name="BanierOnder" type="Label" parent="Banier"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Zweef"
+theme_override_font_sizes/font_size = 25
+text = "De vloed komt!"
+horizontal_alignment = 1
+
+[node name="Alarm" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -400.0
+offset_top = 340.0
+offset_right = 400.0
+offset_bottom = 450.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="AlarmTitel" type="Label" parent="Alarm"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"ZweefGevaar"
+theme_override_font_sizes/font_size = 52
+text = "Kaas gestolen!"
+horizontal_alignment = 1
+
+[node name="AlarmOnder" type="Label" parent="Alarm"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Zweef"
+text = "Nog 17 van de 20 over"
+horizontal_alignment = 1
+
+[node name="Berichten" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -420.0
+offset_top = 140.0
+offset_right = -24.0
+offset_bottom = 460.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 0

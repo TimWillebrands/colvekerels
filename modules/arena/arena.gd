@@ -4,6 +4,7 @@ extends "res://core/module.gd"
 ##
 ## Service "arena":
 ##   spawn_point(index) -> Vector3
+##   spawn_yaw(index) -> float                  the way that start spot faces
 ##   markers(group) -> Array of nodes in the level that are in that group
 ##   open(path)                                 (host) change level for all
 ## Bus: emits "arena.loaded" {path} on every peer when a level is in place.
@@ -53,6 +54,15 @@ func spawn_point(index: int) -> Vector3:
 		return Vector3(0, 2.5, 0)
 	var spot: Node3D = spots[index % spots.size()]
 	return spot.global_position
+
+
+## Radians around Y. A start spot looks along its own -Z, like a kolver.
+func spawn_yaw(index: int) -> float:
+	var spots := markers(SPAWN_GROUP)
+	if spots.is_empty():
+		return 0.0
+	var spot: Node3D = spots[index % spots.size()]
+	return spot.global_rotation.y
 
 
 func markers(group: StringName) -> Array:

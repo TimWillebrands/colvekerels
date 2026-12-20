@@ -1,0 +1,105 @@
+extends "res://core/module.gd"
+## The screens with the real game: presses the keys a player would and takes a
+## screenshot after each, to see that scherm reads the real modules right.
+##
+##   xvfb-run -a godot --path . --resolution 1920x1080 -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
+##       --level=res://tests/kaasmarkt_baan.tscn --with=ambachten:... (every module) \
+##       --with=scherm:res://modules/scherm/scherm.tscn --with=echt:res://tests/scherm_echt.gd
+##
+##   --echt-map=DIR   where the PNGs go (default /tmp/tg/scherm/echt)
+##
+## Prints SCHERM ECHT PASS, or FAIL with what was missing.
+
+class StillBrain extends RefCounted:
+	var yaw := deg_to_rad(150.0)
+	var pitch := deg_to_rad(-12.0)
+
+	func look(_relative: Vector2) -> void:
+		pass
+
+	func sample() -> Dictionary:
+		return {"move": Vector2.ZERO, "jump": false}
+
+
+var _folder := ""
+var _failed := false
+
+
+func _module_start() -> void:
+	if ctx.headless:
+		print("SCHERM ECHT PASS (headless: nothing to look at)")
+		get_tree().quit(0)
+		return
+	_folder = str(ctx.args.get("echt-map", "/tmp/tg/scherm/echt"))
+	DirAccess.make_dir_recursive_absolute(_folder)
+	var kolvers: Object = ctx.service(&"kolvers")
+	if kolvers != null:
+		kolvers.set_local_brain(StillBrain.new())
+	_run()
+
+
+func _run() -> void:
+	await _wait(2.5)
+	_expect("picker opens by itself", _modal() == "Ambachtkeuze")
+	await _shot("01_keuze")
+	_press(KEY_2)
+	await _wait(0.8)
+	var classes: Object = ctx.service(&"classes")
+	_expect("class chosen through the real service", classes != null and str(classes.class_of(ctx.net.local_id())) == "dijker")
+	await _shot("02_wacht")
+	# Under xvfb the mouse cannot be captured, so gameplay keys are ignored;
+	# ask the services directly.
+	var towers: Object = ctx.service(&"towers")
+	if towers != null:
+		towers.select("pijltoren")
+	await _wait(0.5)
+	await _shot("03_bouw")
+	if towers != null:
+		towers.select("")
+	var waves: Object = ctx.service(&"waves")
+	if waves != null:
+		waves.request_next()
+	await _wait(6.0)
+	await _shot("04_vloed")
+	_press(KEY_TAB)
+	await _wait(0.6)
+	_expect("book opens", _modal() == "Boek")
+	await _shot("05_boek")
+	_press(KEY_TAB)
+	await _wait(0.4)
+	print("SCHERM ECHT FAIL" if _failed else "SCHERM ECHT PASS")
+	get_tree().quit(1 if _failed else 0)
+
+
+func _modal() -> String:
+	var scherm: Node = get_parent().get_node_or_null(^"scherm")
+	if scherm == null:
+		return "?"
+	var open: Variant = scherm.get(&"_open")
+	return (open as Node).name if open is Node else ""
+
+
+func _press(key: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = key
+		event.keycode = key
+		event.pressed = pressed
+		Input.parse_input_event(event)
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func _shot(state: String) -> void:
+	await RenderingServer.frame_post_draw
+	var path := "%s/%s.png" % [_folder, state]
+	get_viewport().get_texture().get_image().save_png(path)
+	print("[echt] %s" % path)
+
+
+func _expect(what: String, good: bool) -> void:
+	print("[echt] %s %s" % ["ok  " if good else "FAIL", what])
+	if not good:
+		_failed = true

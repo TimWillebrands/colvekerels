@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="GeestSoort" format=3]
+
+[ext_resource type="Script" path="res://modules/geesten/geest_soort.gd" id="1_soort"]
+[ext_resource type="PackedScene" path="res://modules/geesten/geest_bullebak.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_soort")
+id = "bullebak"
+label = "Bullebak"
+scene = ExtResource("2_scene")
+icon = "res://modellen/plaatjes/geest_bullebak.png"
+hp = 240.0
+speed = 1.5
+reward = 10
+steals = 4
+toughness = 400.0
+push_resistance = 0.25
+hover_height = 0.0
+spread = 0.4
+sway = 0.12
+sway_speed = 0.18
+erratic = 0.0
+surge = 0.0
+turn_rate = 2.5
+bob_height = 0.05
+bob_speed = 0.75
+waddle_deg = 7.0
+lean_deg = 4.0

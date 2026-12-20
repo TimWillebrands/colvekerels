@@ -1,0 +1,715 @@
+extends "res://core/module.gd"
+## The cheese-stealing spirits. They come down a road (a Pad in the level)
+## toward the market. The host simulates them; every peer sees them.
+##
+## A spirit is a distance along its road plus a sideways offset within the
+## road's width: no physics body moves it. Kinds are GeestSoort resources in
+## `soorten`, each with a scene for its looks.
+##
+## Service "mobs":
+##   kinds() -> Array[String]           info(kind) -> {id, label, hp, speed, reward, steals, icon,
+##                                      toughness, push_resistance}
+##   spawn(kind, lane = 0, hp_scale = 1.0) -> id, or -1        (host)
+##   ids() -> Array[int]                alive_count() -> int
+##   position_of(id) -> Vector3 (middle of its body) or null
+##   progress_of(id) -> float           metres along its road, -1.0 when unknown
+##   hp_of(id), max_hp_of(id) -> float
+##   in_range(center, radius) -> Array[int]      seen from above
+##   first_in_range(center, radius) -> id        furthest along its road, or -1
+##   damage(id, amount, by = 0, source = &"")    (host)
+##   push(id, metres, by = 0)                    (host) back down the road; negative pulls forward
+##   slow(id, factor, seconds)                   (host) strongest wins
+##   clear()                                     (host) no rewards, no events
+## Uses services "arena" (the pads), "balls" (ball hits, host) and "mods"
+## ("slag.schade", "slag.doorslag").
+## Bus: emits "mob.spawned" {id, kind, pos}, "mob.hit" {id, kind, pos, amount,
+## by, source, left}, "mob.died" {id, kind, pos, by, source, reward},
+## "mob.leaked" {id, kind, pos, steals}, "mob.pushed" {id, pos, metres} on
+## every peer. Listens to "arena.loaded", "stroke.struck" (who struck which
+## ball) and "match.reset" (the host clears).
+## Net: set "geesten" (spawn and despawn, current state for late joiners),
+## stream "geesten.state" (id, distance, offset, hp, flags for every spirit),
+## events "geesten:fx" (hits and pushes, batched) and "geesten:end" (died or
+## leaked, just before the despawn).
+##
+## Ball hits (host): every ball that moves fast enough is swept against every
+## spirit's Raak cylinder (road to head, so rolling balls bowl), and the Raak
+## area reports what touches it. smak =
+## mass * speed. Damage = smak * damage_per_smak * (1 + slag.schade of the
+## striker). With more smak than the spirit's toughness the ball goes on
+## through, losing some speed, and bowls the spirit back; otherwise it bounces
+## off. One ball hits one spirit at most once per hit_cooldown.
+
+const Layers = preload("res://core/layers.gd")
+const Geest = preload("res://modules/geesten/geest.gd")
+const Soort = preload("res://modules/geesten/geest_soort.gd")
+
+const END_DIED := 0
+const END_LEAKED := 1
+const FX_HIT := 0
+const FX_PUSH := 1
+const PER_PACKET := 64
+
+## The kinds of spirit (named soorten because kinds() is the service call).
+## Waves ask for them by id.
+@export var soorten: Array[Soort] = []
+## No more spirits than this at once; spawn returns -1 past it.
+@export var max_spirits := 300
+
+@export_group("Ball hits")
+## Damage per unit of smak (ball mass times speed). A full clay drive is about 192 smak.
+@export var damage_per_smak := 0.3
+## Balls slower than this, in m/s, do nothing.
+@export var min_hit_speed := 4.0
+## Share of a spirit's toughness, in smak, that a ball loses going through it.
+## With 0.5 a full drive goes through five kaasdieven in a row.
+@export_range(0.0, 2.0, 0.05) var pass_cost := 1.0
+## Share of its speed a ball keeps when it bounces off.
+@export_range(0.0, 1.0, 0.05) var bounce := 0.45
+## Metres a spirit is bowled back per unit of smak of a ball that goes through.
+@export var knock_per_smak := 0.012
+## Metres a spirit staggers back per unit of smak of a ball that bounces off.
+@export var stagger_per_smak := 0.004
+## Seconds before the same ball can hit the same spirit again.
+@export var hit_cooldown := 0.3
+## Radius of a ball for the sweep test, in metres.
+@export var ball_radius := 0.16
+## Mass used when a ball's body cannot be found.
+@export var default_ball_mass := 4.0
+
+@export_group("Pushes")
+## A push or a knock slides the spirit over roughly this many seconds.
+@export var slide_seconds := 0.22
+## Pushes take back at most this share of the road a spirit has walked on its
+## own since it was last pushed. Mills side by side, or a mill and a chill,
+## slow a file down; they cannot hold it in place.
+@export_range(0.05, 1.0, 0.05) var push_share := 0.4
+
+@export_group("Network")
+## State updates per second. Read once, when the match starts.
+@export var send_hz := 20.0
+## Clients draw spirits this many host ticks in the past.
+@export var delay_ticks := 7.0
+## Hits and pushes are sent to clients this often, batched.
+@export var fx_hz := 20.0
+
+var _by_id: Dictionary = {}     # kind id -> Soort
+var _geesten: Dictionary = {}   # id -> Geest, alive only
+var _pads: Array[Node] = []
+var _set: RefCounted
+var _striker: Dictionary = {}   # host: ball id -> peer who struck it last
+var _ball_last: Dictionary = {} # host: ball id -> position last tick
+var _cooldown: Dictionary = {}  # host: Vector2i(ball, spirit) -> seconds when it may hit again
+var _fx_out: Array = []
+# Where every spirit is, packed for the range queries towers make every tick.
+# Refilled on the first query after anything moved, spawned or went.
+var _cache_dirty := true
+var _cache_ids := PackedInt32Array()
+var _cache_x := PackedFloat32Array()
+var _cache_z := PackedFloat32Array()
+var _cache_d := PackedFloat32Array()
+var _fx_accum := 0.0
+var _clock := 0.0
+
+
+func _module_setup() -> void:
+	for soort in soorten:
+		if soort != null and soort.id != "":
+			_by_id[soort.id] = soort
+	_set = ctx.net.create_set(&"geesten", _on_spawn, _on_despawn, _refresh)
+	ctx.net.stream_down(&"geesten.state", send_hz, _encode, _decode)
+	ctx.net.on_event(&"geesten:fx", _on_fx)
+	ctx.net.on_event(&"geesten:end", _on_end)
+	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
+	ctx.bus.on(&"stroke.struck", _on_struck)
+	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.provide(&"mobs", self)
+
+
+func _module_start() -> void:
+	_find_pads()
+
+
+# --- service ---------------------------------------------------------------
+
+func kinds() -> Array[String]:
+	var found: Array[String] = []
+	for soort in soorten:
+		if soort != null:
+			found.append(soort.id)
+	return found
+
+
+func info(kind: String) -> Dictionary:
+	var soort: Soort = _by_id.get(kind)
+	if soort == null:
+		return {}
+	return {
+		"id": soort.id, "label": soort.label, "hp": soort.hp, "speed": soort.speed,
+		"reward": soort.reward, "steals": soort.steals, "icon": soort.icon,
+		"toughness": soort.toughness, "push_resistance": soort.push_resistance,
+	}
+
+
+func spawn(kind: String, lane: int = 0, hp_scale: float = 1.0) -> int:
+	if not ctx.net.is_host() or _geesten.size() >= max_spirits:
+		return -1
+	var soort: Soort = _by_id.get(kind)
+	var pad := _pad(lane)
+	if soort == null or soort.scene == null or pad == null:
+		return -1
+	var half: float = pad.width * 0.5 * soort.spread
+	var health := maxf(soort.hp * hp_scale, 1.0)
+	return _set.spawn({
+		"k": kind, "l": lane, "d": 0.0, "o": randf_range(-half, half),
+		"hp": health, "mhp": health, "s": randf() * TAU,
+	})
+
+
+func ids() -> Array[int]:
+	var found: Array[int] = []
+	found.assign(_geesten.keys())
+	return found
+
+
+func alive_count() -> int:
+	return _geesten.size()
+
+
+func position_of(id: int) -> Variant:
+	var geest: Geest = _geesten.get(id)
+	return geest.centre if geest != null and geest.pad != null else null
+
+
+func progress_of(id: int) -> float:
+	var geest: Geest = _geesten.get(id)
+	return geest.d if geest != null else -1.0
+
+
+func hp_of(id: int) -> float:
+	var geest: Geest = _geesten.get(id)
+	return geest.hp if geest != null else 0.0
+
+
+func max_hp_of(id: int) -> float:
+	var geest: Geest = _geesten.get(id)
+	return geest.max_hp if geest != null else 0.0
+
+
+func in_range(center: Vector3, radius: float) -> Array[int]:
+	_fill_cache()
+	var found: Array[int] = []
+	var reach := radius * radius
+	for index in _cache_ids.size():
+		var dx := _cache_x[index] - center.x
+		var dz := _cache_z[index] - center.z
+		if dx * dx + dz * dz <= reach:
+			found.append(_cache_ids[index])
+	return found
+
+
+func first_in_range(center: Vector3, radius: float) -> int:
+	_fill_cache()
+	var best := -1
+	var best_d := -INF
+	var reach := radius * radius
+	for index in _cache_ids.size():
+		var dx := _cache_x[index] - center.x
+		var dz := _cache_z[index] - center.z
+		if dx * dx + dz * dz <= reach and _cache_d[index] > best_d:
+			best_d = _cache_d[index]
+			best = _cache_ids[index]
+	return best
+
+
+func damage(id: int, amount: float, by: int = 0, source: StringName = &"") -> void:
+	if not ctx.net.is_host() or amount <= 0.0:
+		return
+	var geest: Geest = _geesten.get(id)
+	if geest == null or geest.ending:
+		return
+	geest.hp = maxf(geest.hp - amount, 0.0)
+	geest.hit_fx(amount)
+	_fx_out.append([FX_HIT, id, amount, by, String(source), geest.hp])
+	ctx.bus.emit(&"mob.hit", {
+		"id": id, "kind": geest.soort.id, "pos": geest.centre, "amount": amount,
+		"by": by, "source": source, "left": geest.hp,
+	})
+	if geest.hp <= 0.0 and not geest.ending:
+		_end(geest, END_DIED, by, source)
+
+
+func push(id: int, metres: float, _by: int = 0) -> void:
+	if not ctx.net.is_host():
+		return
+	var geest: Geest = _geesten.get(id)
+	if geest == null or geest.ending:
+		return
+	var taken := metres * (1.0 - geest.soort.push_resistance)
+	if metres >= 0.0:
+		taken = minf(taken, geest.walked * push_share)
+		if taken < 0.05:
+			return
+		geest.walked = 0.0
+	# A negative push pulls forward, uncapped. No game rule does that; tests
+	# use it to bring a spirit to the market without waiting.
+	geest.slide_d += taken
+	_fx_out.append([FX_PUSH, id, taken])
+	ctx.bus.emit(&"mob.pushed", {"id": id, "pos": geest.centre, "metres": taken})
+
+
+func slow(id: int, factor: float, seconds: float) -> void:
+	if not ctx.net.is_host():
+		return
+	var geest: Geest = _geesten.get(id)
+	factor = clampf(factor, 0.0, 1.0)
+	if geest == null or factor >= 1.0 or seconds <= 0.0:
+		return
+	if geest.slow_left <= 0.0 or factor < geest.slow_factor - 0.001:
+		geest.slow_factor = factor
+		geest.slow_left = seconds
+	elif absf(factor - geest.slow_factor) <= 0.001:
+		geest.slow_left = maxf(geest.slow_left, seconds)
+	geest.cold = true
+
+
+func clear() -> void:
+	if not ctx.net.is_host():
+		return
+	_fx_out.clear()
+	for id: int in _geesten.keys():
+		_set.despawn(id)
+
+
+func debug_text() -> String:
+	return "geesten: %d" % _geesten.size()
+
+
+func _fill_cache() -> void:
+	if not _cache_dirty:
+		return
+	_cache_dirty = false
+	var count := _geesten.size()
+	_cache_ids.resize(count)
+	_cache_x.resize(count)
+	_cache_z.resize(count)
+	_cache_d.resize(count)
+	var index := 0
+	for id: int in _geesten:
+		var geest: Geest = _geesten[id]
+		_cache_ids[index] = id
+		_cache_x[index] = geest.centre.x
+		_cache_z[index] = geest.centre.z
+		_cache_d[index] = geest.d
+		index += 1
+
+
+# --- host simulation -------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if ctx == null or not ctx.net.is_host():
+		return
+	_clock += delta
+	_cache_dirty = true
+	var leaked: Array[Geest] = []
+	for id: int in _geesten:
+		var geest: Geest = _geesten[id]
+		if geest.pad == null:
+			geest.pad = _pad(geest.lane)
+			if geest.pad == null:
+				continue
+		_step(geest, delta)
+		if geest.d >= geest.pad.length():
+			leaked.append(geest)
+	for geest in leaked:
+		if not geest.ending:
+			_end(geest, END_LEAKED, 0, &"")
+	_test_balls()
+	_fx_accum += delta
+	if _fx_accum >= 1.0 / maxf(fx_hz, 1.0):
+		_fx_accum = 0.0
+		_flush_fx()
+
+
+func _step(geest: Geest, delta: float) -> void:
+	var soort := geest.soort
+	geest.prev_d = geest.d
+	geest.prev_o = geest.o
+	geest.t += delta
+	if geest.slow_left > 0.0:
+		geest.slow_left -= delta
+		if geest.slow_left <= 0.0:
+			geest.slow_factor = 1.0
+			geest.cold = false
+	var stride := soort.speed * geest.slow_factor * geest.surge_at(geest.t) * delta
+	geest.d += stride
+	geest.walked += stride
+	# A push slides it back smoothly: each tick a share of what is left.
+	var share := 1.0 - exp(-delta / maxf(slide_seconds, 0.01))
+	if absf(geest.slide_d) > 0.0005:
+		var back := geest.slide_d * share
+		geest.d -= back
+		geest.slide_d -= back
+	var half: float = maxf(geest.pad.width * 0.5 - geest.radius * 0.6, 0.0)
+	if absf(geest.slide_o) > 0.0005:
+		var aside := geest.slide_o * share
+		geest.base_o = clampf(geest.base_o + aside, -half, half)
+		geest.slide_o -= aside
+	geest.d = maxf(geest.d, 0.0)
+	geest.o = clampf(geest.base_o + geest.sway_at(geest.t), -half, half)
+	geest.centre = geest.origin_at(geest.d, geest.o) + Vector3.UP * geest.centre_height
+
+
+func _end(geest: Geest, how: int, by: int, source: StringName) -> void:
+	var id := geest.id
+	_flush_fx()
+	_geesten.erase(id)
+	_cache_dirty = true
+	var payload := [id, how, by, String(source)]
+	ctx.net.broadcast(&"geesten:end", payload, false)
+	# Drawn a fraction of a tick behind; go where it really is before going.
+	geest.place(geest.d, geest.o, 0.0, false)
+	_announce_end(geest, how, by, source)
+	_set.despawn(id)
+
+
+func _test_balls() -> void:
+	var balls := ctx.service(&"balls")
+	if balls == null or not balls.has_method("ball_ids") or not balls.has_method("ball_position"):
+		return
+	var seen := {}
+	var fast := min_hit_speed / float(Engine.physics_ticks_per_second)
+	for ball_id: int in balls.ball_ids():
+		var found: Variant = balls.ball_position(ball_id)
+		if found == null:
+			continue
+		var now: Vector3 = found
+		var before: Vector3 = _ball_last.get(ball_id, now)
+		_ball_last[ball_id] = now
+		seen[ball_id] = true
+		if before.distance_squared_to(now) < fast * fast:
+			continue
+		var middle := (before + now) * 0.5
+		var half_span := before.distance_to(now) * 0.5
+		for id: int in _geesten.keys():
+			var geest: Geest = _geesten.get(id)
+			if geest == null or geest.ending:
+				continue
+			var reach := geest.radius + ball_radius
+			# Cheap rejection from above before the exact test.
+			var dx := geest.centre.x - middle.x
+			var dz := geest.centre.z - middle.z
+			if dx * dx + dz * dz > (half_span + reach) * (half_span + reach):
+				continue
+			var closest := Geometry3D.get_closest_points_between_segments(before, now, geest.axis_bottom(), geest.axis_top())
+			if closest[0].distance_squared_to(closest[1]) <= reach * reach:
+				_ball_touch(geest, ball_id, null)
+	for ball_id: int in _ball_last.keys():
+		if not seen.has(ball_id):
+			_ball_last.erase(ball_id)
+			_striker.erase(ball_id)
+	if _cooldown.size() > 512:
+		for key: Vector2i in _cooldown.keys():
+			if float(_cooldown[key]) < _clock:
+				_cooldown.erase(key)
+
+
+## Host: a ball touched a spirit. Decides through or off, damage and knock.
+func _ball_touch(geest: Geest, ball_id: int, body: RigidBody3D) -> void:
+	if geest.ending or geest.pad == null:
+		return
+	var key := Vector2i(ball_id, geest.id)
+	if float(_cooldown.get(key, -1.0)) > _clock:
+		return
+	if body == null:
+		body = _ball_body(ball_id)
+	var balls := ctx.service(&"balls")
+	var velocity := Vector3.ZERO
+	if body != null:
+		velocity = body.linear_velocity
+	elif balls != null and balls.has_method("ball_velocity"):
+		var found: Variant = balls.ball_velocity(ball_id)
+		velocity = found if found is Vector3 else Vector3.ZERO
+	var speed := velocity.length()
+	if speed < min_hit_speed:
+		return
+	_cooldown[key] = _clock + hit_cooldown
+	var mass := body.mass if body != null else default_ball_mass
+	var smak := mass * speed
+	var striker: int = _striker.get(ball_id, 0)
+	var mods := ctx.service(&"mods")
+	var bonus := 0.0
+	var spared := 0.0
+	if mods != null and mods.has_method("total"):
+		bonus = float(mods.total(striker, &"slag.schade"))
+		spared = clampf(float(mods.total(striker, &"slag.doorslag")), 0.0, 1.0)
+	var amount := smak * damage_per_smak * maxf(1.0 + bonus, 0.1)
+	var direction := velocity / speed
+	var soort := geest.soort
+	var knock: float
+	if smak > soort.toughness:
+		var left := smak - soort.toughness * pass_cost * (1.0 - spared)
+		velocity = direction * maxf(left / mass, min_hit_speed * 0.5)
+		knock = smak * knock_per_smak
+	else:
+		var ball_at: Vector3 = body.global_position if body != null else geest.centre - direction * geest.radius
+		# Off the side of the cylinder: away from the nearest point of its axis.
+		var axis := Geometry3D.get_closest_point_to_segment(ball_at, geest.axis_bottom(), geest.axis_top())
+		var normal := (ball_at - axis)
+		normal = normal.normalized() if normal.length_squared() > 0.0001 else -direction
+		if velocity.dot(normal) < 0.0:
+			velocity = (velocity - 2.0 * velocity.dot(normal) * normal) * bounce
+		knock = smak * stagger_per_smak
+	knock *= 1.0 - soort.push_resistance
+	var forward: Vector3 = geest.pad.forward_at(geest.d)
+	var side: Vector3 = geest.pad.side_at(geest.d)
+	geest.slide_d -= direction.dot(forward) * knock
+	geest.slide_o += direction.dot(side) * knock * 0.6
+	if body != null:
+		body.linear_velocity = velocity
+	elif balls != null and balls.has_method("strike_ball"):
+		balls.strike_ball(ball_id, velocity, 0.0)
+	damage(geest.id, amount, striker, &"bal")
+
+
+func _ball_body(ball_id: int) -> RigidBody3D:
+	var balls := ctx.service(&"balls")
+	if balls == null:
+		return null
+	var found: Variant = balls.ball_position(ball_id)
+	if found == null:
+		return null
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.6
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = sphere
+	query.transform = Transform3D(Basis.IDENTITY, found)
+	query.collision_mask = Layers.BODY
+	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(query, 8):
+		var collider: Object = hit.get("collider")
+		if collider is RigidBody3D and int(collider.get_meta(&"ball_id", -1)) == ball_id:
+			return collider
+	return null
+
+
+func _on_raak(body: Node3D, geest: Geest) -> void:
+	if ctx == null or not ctx.net.is_host() or not (body is RigidBody3D) or not body.has_meta(&"ball_id"):
+		return
+	_ball_touch(geest, int(body.get_meta(&"ball_id")), body)
+
+
+func _flush_fx() -> void:
+	if _fx_out.is_empty():
+		return
+	ctx.net.broadcast(&"geesten:fx", _fx_out, false)
+	_fx_out = []
+
+
+# --- every peer ------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if ctx == null:
+		return
+	if ctx.net.is_host():
+		var fraction := Engine.get_physics_interpolation_fraction()
+		for id: int in _geesten:
+			var geest: Geest = _geesten[id]
+			geest.place(lerpf(geest.prev_d, geest.d, fraction), lerpf(geest.prev_o, geest.o, fraction), delta, false)
+		return
+	var render_tick := ctx.net.host_tick() - delay_ticks
+	_cache_dirty = true
+	for id: int in _geesten:
+		var geest: Geest = _geesten[id]
+		if geest.pad == null:
+			geest.pad = _pad(geest.lane)
+			if geest.pad == null:
+				continue
+		var at := geest.sample(render_tick)
+		geest.d = at.x
+		geest.o = at.y
+		geest.place(at.x, at.y, delta, true)
+
+
+func _on_spawn(id: int, data: Dictionary) -> void:
+	var kind := str(data.get("k", ""))
+	var soort: Soort = _by_id.get(kind)
+	if soort == null or soort.scene == null:
+		push_error("[geesten] unknown kind '%s'" % kind)
+		return
+	var geest := soort.scene.instantiate() as Geest
+	if geest == null:
+		push_error("[geesten] the scene of '%s' needs modules/geesten/geest.gd on its root" % kind)
+		return
+	geest.id = id
+	geest.soort = soort
+	geest.lane = int(data.get("l", 0))
+	geest.phase = float(data.get("s", 0.0))
+	geest.visuals = not ctx.headless
+	geest.d = float(data.get("d", 0.0))
+	geest.o = float(data.get("o", 0.0))
+	geest.base_o = geest.o
+	geest.prev_d = geest.d
+	geest.prev_o = geest.o
+	geest.hp = float(data.get("hp", soort.hp))
+	geest.max_hp = float(data.get("mhp", soort.hp))
+	geest.pad = _pad(geest.lane)
+	geest.visible = false
+	geest.name = "Geest%d" % id
+	add_child(geest)
+	var raak := geest.raak
+	raak.collision_layer = Layers.MOB
+	raak.collision_mask = Layers.BODY
+	raak.monitoring = ctx.net.is_host()
+	if ctx.net.is_host():
+		raak.body_entered.connect(_on_raak.bind(geest))
+	else:
+		geest.push_sample(ctx.net.host_tick(), geest.d, geest.o)
+	_geesten[id] = geest
+	_cache_dirty = true
+	if geest.pad != null:
+		geest.centre = geest.origin_at(geest.d, geest.o) + Vector3.UP * geest.centre_height
+		geest.place(geest.d, geest.o, 0.0, false)
+	ctx.bus.emit(&"mob.spawned", {"id": id, "kind": kind, "pos": geest.centre})
+
+
+func _on_despawn(id: int) -> void:
+	var geest: Geest = _geesten.get(id)
+	_geesten.erase(id)
+	_cache_dirty = true
+	if geest != null and not geest.ending:
+		geest.queue_free()
+
+
+func _refresh(id: int, data: Dictionary) -> Dictionary:
+	var geest: Geest = _geesten.get(id)
+	if geest == null:
+		return data
+	var fresh := data.duplicate()
+	fresh["d"] = geest.d
+	fresh["o"] = geest.o
+	fresh["hp"] = geest.hp
+	return fresh
+
+
+func _on_fx(_sender: int, payload: Variant) -> void:
+	for entry: Array in payload:
+		var geest: Geest = _geesten.get(int(entry[1]))
+		if geest == null:
+			continue
+		if int(entry[0]) == FX_HIT:
+			geest.hp = float(entry[5])
+			geest.hit_fx(float(entry[2]))
+			ctx.bus.emit(&"mob.hit", {
+				"id": geest.id, "kind": geest.soort.id, "pos": geest.centre, "amount": float(entry[2]),
+				"by": int(entry[3]), "source": StringName(entry[4]), "left": geest.hp,
+			})
+		else:
+			ctx.bus.emit(&"mob.pushed", {"id": geest.id, "pos": geest.centre, "metres": float(entry[2])})
+
+
+func _on_end(_sender: int, payload: Variant) -> void:
+	var geest: Geest = _geesten.get(int(payload[0]))
+	if geest == null:
+		return
+	_geesten.erase(geest.id)
+	_cache_dirty = true
+	if int(payload[1]) == END_DIED:
+		geest.hp = 0.0
+	_announce_end(geest, int(payload[1]), int(payload[2]), StringName(payload[3]))
+
+
+func _announce_end(geest: Geest, how: int, by: int, source: StringName) -> void:
+	if how == END_DIED:
+		ctx.bus.emit(&"mob.died", {
+			"id": geest.id, "kind": geest.soort.id, "pos": geest.centre,
+			"by": by, "source": source, "reward": geest.soort.reward,
+		})
+		geest.die_fx()
+	else:
+		ctx.bus.emit(&"mob.leaked", {
+			"id": geest.id, "kind": geest.soort.id, "pos": geest.centre, "steals": geest.soort.steals,
+		})
+		geest.leak_fx()
+
+
+func _on_arena_loaded(_data: Dictionary) -> void:
+	_find_pads()
+
+
+func _on_struck(data: Dictionary) -> void:
+	if ctx.net.is_host():
+		_striker[int(data.get("ball", -1))] = int(data.get("peer", 0))
+
+
+func _on_reset(_data: Dictionary) -> void:
+	clear()
+	_striker.clear()
+	_cooldown.clear()
+
+
+func _find_pads() -> void:
+	_pads.clear()
+	var arena := ctx.service(&"arena")
+	if arena == null or not arena.has_method("markers"):
+		return
+	for node: Variant in arena.markers(&"pad"):
+		if node is Node and node.has_method("point_at"):
+			_pads.append(node)
+	_pads.sort_custom(func(a: Node, b: Node) -> bool: return int(a.get("lane")) < int(b.get("lane")))
+	for id: int in _geesten:
+		var geest: Geest = _geesten[id]
+		if geest.pad == null or not is_instance_valid(geest.pad):
+			geest.pad = _pad(geest.lane)
+
+
+func _pad(lane: int) -> Node:
+	for pad in _pads:
+		if not is_instance_valid(pad):
+			_find_pads()
+			break
+	if _pads.is_empty():
+		_find_pads()
+	for pad in _pads:
+		if int(pad.get("lane")) == lane:
+			return pad
+	return _pads[0] if not _pads.is_empty() else null
+
+
+# --- stream ----------------------------------------------------------------
+
+func _encode() -> Array:
+	var packets: Array = []
+	var buffer := StreamPeerBuffer.new()
+	var count := 0
+	for id: int in _geesten:
+		var geest: Geest = _geesten[id]
+		buffer.put_u32(id)
+		buffer.put_float(geest.d)
+		buffer.put_16(int(clampf(geest.o * 1000.0, -32000.0, 32000.0)))
+		buffer.put_float(geest.hp)
+		buffer.put_u8(1 if geest.cold else 0)
+		count += 1
+		if count == PER_PACKET:
+			packets.append(buffer.data_array)
+			buffer = StreamPeerBuffer.new()
+			count = 0
+	if count > 0:
+		packets.append(buffer.data_array)
+	return packets
+
+
+func _decode(bytes: PackedByteArray, host_tick: int) -> void:
+	var buffer := StreamPeerBuffer.new()
+	buffer.data_array = bytes
+	while buffer.get_available_bytes() >= 15:
+		var id := buffer.get_u32()
+		var at_d := buffer.get_float()
+		var at_o := buffer.get_16() / 1000.0
+		var health := buffer.get_float()
+		var flags := buffer.get_u8()
+		var geest: Geest = _geesten.get(id)
+		if geest == null:
+			continue
+		geest.push_sample(float(host_tick), at_d, at_o)
+		geest.hp = health
+		geest.cold = (flags & 1) != 0

@@ -1,0 +1,139 @@
+extends "res://core/module.gd"
+## Checks the classes module on its own (offline host):
+##
+##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
+##       --level=res://tests/kaasmarkt_baan.tscn \
+##       --with=ambachten:res://modules/ambachten/ambachten.tscn \
+##       --with=test:res://tests/ambachten_module.gd
+##
+## Choosing and switching a class grants and replaces the right mods, a
+## Stoker's ball flies faster than a Dijker's, wind-up and blast charges
+## follow, and a stand-in waves service closes the choice during a wave.
+## Prints AMBACHTEN PASS or AMBACHTEN FAIL and exits 0 or 1.
+
+class StandInWaves extends RefCounted:
+	var now := &"vloed"
+
+	func phase() -> StringName:
+		return now
+
+
+var _failed := false
+var _struck: Array[Dictionary] = []
+var _changes := 0
+
+
+func _module_setup() -> void:
+	ctx.bus.on(&"stroke.struck", func(data: Dictionary) -> void: _struck.append(data))
+	ctx.bus.on(&"class.changed", func(_data: Dictionary) -> void: _changes += 1)
+
+
+func _module_start() -> void:
+	_run()
+
+
+func _run() -> void:
+	var classes := ctx.service(&"classes")
+	var mods := ctx.service(&"mods")
+	var kolvers := ctx.service(&"kolvers")
+	var stroke := ctx.service(&"stroke")
+	var blast := ctx.service(&"blast")
+	if classes == null or mods == null or kolvers == null or stroke == null or blast == null:
+		_finish("a service is missing")
+		return
+	while kolvers.local_kolver() == null:
+		await get_tree().physics_frame
+	var me := ctx.net.local_id()
+
+	var kinds: Array = classes.kinds()
+	_expect("two classes", kinds.size() == 2, kinds.size())
+	for kind: Dictionary in kinds:
+		_expect("%s has text" % kind["id"], str(kind["motto"]) != "" and str(kind["description"]).length() > 40, kind["label"])
+		for key in ["id", "label", "motto", "description", "color", "icon"]:
+			_expect("%s has %s" % [kind["id"], key], kind.has(key), kind.keys())
+	_expect("may change without waves", classes.can_change(), classes.can_change())
+	_expect("default class without waves", classes.class_of(me) == "stoker", classes.class_of(me))
+
+	classes.request_class("dijker")
+	await _ticks(2)
+	_expect("now a dijker", classes.class_of(me) == "dijker", classes.class_of(me))
+	# The class's own numbers are its resource's to say; the test follows them.
+	var dijker: Resource = load("res://modules/ambachten/dijker.tres")
+	_near("dijker korting", mods.total(me, &"bouw.korting"), float((dijker.get("mods") as Dictionary).get("bouw.korting", -1.0)))
+	_near("dijker tempo", mods.total(me, &"bouw.tempo"), 1.0)
+	_near("dijker toren_bereik", mods.total(me, &"bouw.toren_bereik"), 0.1)
+	_near("dijker schade", mods.total(me, &"slag.schade"), -0.25)
+	_near("dijker has no kracht", mods.total(me, &"slag.kracht"), 0.0)
+	_expect("dijker holds 4 blasts", blast.max_charges_of_local() == 4, blast.max_charges_of_local())
+	var dijker_windup: float = stroke.call("_windup")
+	var dijker_speed := await _strike_speed(stroke)
+
+	classes.request_class("stoker")
+	await _ticks(2)
+	_expect("a stoker again", classes.class_of(me) == "stoker", classes.class_of(me))
+	_near("stoker schade", mods.total(me, &"slag.schade"), 0.5)
+	_near("stoker kracht", mods.total(me, &"slag.kracht"), 0.15)
+	_near("stoker opwinden", mods.total(me, &"slag.opwinden"), -0.2)
+	_near("dijker korting is gone", mods.total(me, &"bouw.korting"), 0.0)
+	_expect("stoker holds 3 blasts", blast.max_charges_of_local() == 3, blast.max_charges_of_local())
+	var stoker_windup: float = stroke.call("_windup")
+	_near("stoker winds up slower", stoker_windup, dijker_windup / 0.8)
+	var stoker_speed := await _strike_speed(stroke)
+	_expect("stoker's ball flies faster", stoker_speed > dijker_speed * 1.3,
+			"%.1f vs %.1f m/s" % [stoker_speed, dijker_speed])
+	_near("full swing: kracht and vol", stoker_speed / dijker_speed, 1.0 + 0.15 + 0.2)
+
+	var looked := kolvers.local_kolver().get_node_or_null("Rig/Lijf/Figuur") != null
+	print("[ambachten] stoker look on the kolver: %s" % looked)
+
+	# During a wave the choice is closed.
+	var waves := StandInWaves.new()
+	ctx.provide(&"waves", waves)
+	_expect("closed during a wave", not classes.can_change(), classes.can_change())
+	classes.request_class("dijker")
+	await _ticks(2)
+	_expect("still a stoker", classes.class_of(me) == "stoker", classes.class_of(me))
+	waves.now = &"eb"
+	_expect("open between waves", classes.can_change(), classes.can_change())
+	ctx.withdraw(&"waves")
+
+	ctx.bus.emit(&"match.reset", {})
+	await _ticks(2)
+	_expect("class kept on reset", classes.class_of(me) == "stoker", classes.class_of(me))
+	_expect("class.changed was told", _changes >= 3, _changes)
+	_finish("")
+
+
+func _strike_speed(stroke: Object) -> float:
+	_struck.clear()
+	stroke.request_strike(stroke.current_kind(), 1.0)
+	await _ticks(1)
+	if _struck.is_empty():
+		_expect("a stroke happened", false, "none")
+		return 1.0
+	var balls := ctx.service(&"balls")
+	var found: Variant = balls.ball_velocity(int(_struck[0]["ball"]))
+	return (found as Vector3).length() if found != null else 1.0
+
+
+func _ticks(count: int) -> void:
+	for tick in count:
+		await get_tree().physics_frame
+
+
+func _near(what: String, found: float, wanted: float) -> void:
+	_expect(what, absf(found - wanted) < 0.02, "%.3f, wanted %.3f" % [found, wanted])
+
+
+func _expect(what: String, good: bool, found: Variant) -> void:
+	print("[ambachten] %s %s: %s" % ["ok  " if good else "FAIL", what, found])
+	if not good:
+		_failed = true
+
+
+func _finish(problem: String) -> void:
+	if problem != "":
+		print("[ambachten] %s" % problem)
+		_failed = true
+	print("AMBACHTEN FAIL" if _failed else "AMBACHTEN PASS")
+	get_tree().quit(1 if _failed else 0)

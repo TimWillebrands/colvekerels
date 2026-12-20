@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="GeestSoort" format=3]
+
+[ext_resource type="Script" path="res://modules/geesten/geest_soort.gd" id="1_soort"]
+[ext_resource type="PackedScene" path="res://modules/geesten/geest_kaasdief.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_soort")
+id = "kaasdief"
+label = "Kaasdief"
+scene = ExtResource("2_scene")
+icon = "res://modellen/plaatjes/geest_kaasdief.png"
+hp = 30.0
+speed = 2.6
+reward = 2
+steals = 1
+toughness = 60.0
+push_resistance = 0.0
+hover_height = 0.0
+spread = 0.4
+sway = 0.2
+sway_speed = 0.3
+erratic = 0.15
+surge = 0.12
+turn_rate = 6.0
+bob_height = 0.08
+bob_speed = 0.9
+waddle_deg = 4.0
+lean_deg = 8.0

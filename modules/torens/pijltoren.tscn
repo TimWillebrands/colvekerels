@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/torens/schiettoren.gd" id="1_schiet"]
+[ext_resource type="PackedScene" path="res://modellen/pijltoren.glb" id="2_basis"]
+[ext_resource type="PackedScene" path="res://modellen/pijltoren_kop.glb" id="3_kop"]
+[ext_resource type="PackedScene" path="res://modules/torens/pijl.tscn" id="4_pijl"]
+
+[sub_resource type="BoxShape3D" id="vorm"]
+size = Vector3(2, 3.6, 2)
+
+[node name="Pijltoren" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_schiet")
+damage = 8.0
+rate = 1.25
+turn_speed = 9.0
+projectile_scene = ExtResource("4_pijl")
+projectile_speed = 42.0
+arc_height = 0.25
+impact_size = 0.45
+impact_color = Color(0.9098039, 0.8627451, 0.7529412, 1)
+recoil = 0.12
+reload_show_seconds = 0.25
+id = "pijltoren"
+label = "Pijltoren"
+description = "Een houten wachttoren met een grote kruisboog. Goedkoop, snel en altijd raak."
+icon = "res://modellen/plaatjes/pijltoren.png"
+unlocked_from_start = true
+cost = 75
+build_seconds = 4.0
+footprint_radius = 1.1
+height = 3.6
+attack_range = 11.0
+
+[node name="Vorm" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+shape = SubResource("vorm")
+
+[node name="Basis" type="Node3D" parent="."]
+
+[node name="Model" parent="Basis" instance=ExtResource("2_basis")]
+
+[node name="Kop" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.6, 0)
+
+[node name="Model" parent="Kop" instance=ExtResource("3_kop")]
+
+[node name="Lading" parent="Kop" instance=ExtResource("4_pijl")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.35)
+
+[node name="Loop" type="Marker3D" parent="Kop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.9)

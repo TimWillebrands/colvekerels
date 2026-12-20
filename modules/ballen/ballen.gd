@@ -11,8 +11,13 @@ extends "res://core/module.gd"
 ##          -1: backspin, bites and stops
 ##   nearest_ball(position, radius) -> id, or -1
 ##   ball_position(id) -> Vector3 or null
+##   ball_velocity(id) -> Vector3 or null                          (host)
+##   remove_ball(id)                                               (host)
 ##   ball_ids() -> Array, ball_count() -> int
 ## Bus: reacts to "world.blast" on the host.
+##
+## Every ball body carries the meta "ball_id", so whatever a ball touches can
+## tell which ball it was without knowing this module.
 
 const SyncedBodies = preload("res://core/net/synced_bodies.gd")
 
@@ -86,6 +91,19 @@ func ball_position(id: int) -> Variant:
 	return _sync.position_of(id)
 
 
+func ball_velocity(id: int) -> Variant:
+	var ball := _sync.body(id) as RigidBody3D
+	if ball == null:
+		return null
+	return ball.linear_velocity
+
+
+func remove_ball(id: int) -> void:
+	if ctx.net.is_host() and _sync.bodies.has(id):
+		_order.erase(id)
+		_sync.despawn(id)
+
+
 func ball_ids() -> Array:
 	return _sync.bodies.keys()
 
@@ -149,7 +167,7 @@ func _spin_for(ball: RigidBody3D, velocity: Vector3, spin: float) -> Vector3:
 
 # --- factory ---------------------------------------------------------------
 
-func _make(_id: int, data: Dictionary) -> Node3D:
+func _make(id: int, data: Dictionary) -> Node3D:
 	var scene: PackedScene = kinds.get(str(data.get("kind", "")))
 	if scene == null and not kinds.is_empty():
 		scene = kinds.values()[0]
@@ -157,6 +175,7 @@ func _make(_id: int, data: Dictionary) -> Node3D:
 		push_error("[ballen] no ball scenes set in 'kinds'")
 		return null
 	var ball := scene.instantiate() as Node3D
+	ball.set_meta(&"ball_id", id)
 	var rigid := ball as RigidBody3D
 	if rigid != null:
 		# Remember what the scene says, since damping changes as a ball slows.

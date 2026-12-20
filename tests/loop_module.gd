@@ -1,7 +1,7 @@
 extends "res://core/module.gd"
 ## Checks how a kolver moves, on blocks built far above the level:
 ##
-##   godot --headless --path . -- --solo --with=loop:res://tests/loop_module.gd
+##   godot --headless --path . -- --solo --ruleset=speelgoed --with=loop:res://tests/loop_module.gd
 ##
 ## Expectations follow the kolver's config, so tuning it does not break them.
 ## Prints LOOP PASS or LOOP FAIL and exits 0 or 1.

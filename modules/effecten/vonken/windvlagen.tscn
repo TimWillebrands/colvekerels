@@ -1,0 +1,56 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/vonk.gd" id="1_rt5ii"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/streep.tres" id="2_ix836"]
+
+[sub_resource type="Gradient" id="Gradient_tatrd"]
+offsets = PackedFloat32Array(0, 0.25, 1)
+colors = PackedColorArray(0.95686275, 0.9254902, 0.8392157, 0, 0.95686275, 0.9254902, 0.8392157, 0.9, 0.95686275, 0.9254902, 0.8392157, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_v3lbh"]
+gradient = SubResource("Gradient_tatrd")
+width = 64
+
+[sub_resource type="Curve" id="Curve_3xvoa"]
+_data = [Vector2(0, 0.3), 0.0, 0.0, 0, 0, Vector2(0.3, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.4), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_tptr3"]
+width = 64
+curve = SubResource("Curve_3xvoa")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_g8q1s"]
+particle_flag_align_y = true
+emission_shape = 3
+emission_box_extents = Vector3(0.7, 0.6, 0.5)
+direction = Vector3(0, 0, -1)
+spread = 6.0
+initial_velocity_min = 6.0
+initial_velocity_max = 10.0
+gravity = Vector3(0, 0, 0)
+damping_min = 4.0
+damping_max = 6.0
+scale_min = 0.6
+scale_max = 1.2
+scale_curve = SubResource("CurveTexture_tptr3")
+color_ramp = SubResource("GradientTexture1D_v3lbh")
+
+[sub_resource type="QuadMesh" id="QuadMesh_irujp"]
+material = ExtResource("2_ix836")
+size = Vector2(0.12, 1.6)
+
+[node name="Windvlagen" type="Node3D" unique_id=1192065221]
+script = ExtResource("1_rt5ii")
+seconds = 0.7
+
+[node name="Strepen" type="GPUParticles3D" parent="." unique_id=1342348094]
+cast_shadow = 0
+emitting = false
+amount = 14
+lifetime = 0.5
+one_shot = true
+explosiveness = 0.7
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_g8q1s")
+draw_pass_1 = SubResource("QuadMesh_irujp")

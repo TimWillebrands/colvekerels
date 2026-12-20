@@ -10,7 +10,15 @@ extends "res://core/module.gd"
 ##   launch_local(velocity_change)
 ##   set_local_brain(brain)                    (bots and tests)
 ##   kolver_count() -> int
-## Bus: emits "kolver.spawned" {peer, local}; reacts to "world.blast".
+##   peer_ids() -> Array[int]                  peers that have a kolver
+##   set_look(peer_id, scene)                  this peer only: swap the figure
+##                                             under Rig/Lijf for `scene` (a
+##                                             model facing +Z, feet at the
+##                                             origin); kept for a later respawn
+## Bus: emits "kolver.spawned" {peer, local}; reacts to "world.blast" and to
+## "mods.changed": the local kolver's run speed and jump height read the
+## "mods" service keys "loop.snelheid" and "loop.sprong" (fractions). Without
+## a "mods" service nothing changes.
 
 const HumanBrain = preload("res://modules/kolvers/human_brain.gd")
 const InputUtil = preload("res://core/input_util.gd")
@@ -39,6 +47,7 @@ var _kolvers: Dictionary = {}  # peer id -> Kolver
 var _set_ids: Dictionary = {}  # peer id -> id in the set
 var _brain: RefCounted
 var _spawned := 0
+var _looks: Dictionary = {}  # peer id -> PackedScene
 
 
 func _module_setup() -> void:
@@ -53,6 +62,7 @@ func _module_setup() -> void:
 	ctx.net.stream_up(&"kolvers.up", send_hz, _encode_own, _decode_from_client)
 	ctx.net.stream_down(&"kolvers.down", send_hz, _encode_all, _decode_all)
 	ctx.bus.on(&"world.blast", _on_blast)
+	ctx.bus.on(&"mods.changed", _on_mods_changed)
 	ctx.provide(&"kolvers", self)
 
 
@@ -115,6 +125,23 @@ func kolver_count() -> int:
 	return _kolvers.size()
 
 
+func peer_ids() -> Array[int]:
+	var ids: Array[int] = []
+	for peer_id: int in _kolvers:
+		ids.append(peer_id)
+	return ids
+
+
+func set_look(peer_id: int, scene: PackedScene) -> void:
+	if scene == null:
+		_looks.erase(peer_id)
+		return
+	_looks[peer_id] = scene
+	var kolver := _kolvers.get(peer_id) as Kolver
+	if kolver != null:
+		kolver.set_look(scene)
+
+
 func debug_text() -> String:
 	var kolver := local_kolver()
 	if kolver == null:
@@ -132,7 +159,10 @@ func _host_add(peer_id: int) -> void:
 	var arena := ctx.service(&"arena")
 	if arena != null and arena.has_method("spawn_point"):
 		at = arena.spawn_point(_spawned)
-	_set.spawn({"peer": peer_id, "pos": at, "slot": _spawned})
+	var facing := 0.0
+	if arena != null and arena.has_method("spawn_yaw"):
+		facing = arena.spawn_yaw(_spawned)
+	_set.spawn({"peer": peer_id, "pos": at, "slot": _spawned, "yaw": facing})
 	_spawned += 1
 
 
@@ -164,10 +194,16 @@ func _on_spawn(set_id: int, data: Dictionary) -> void:
 	if is_local:
 		if _brain == null:
 			_brain = HumanBrain.new()
+			# Look the way the start spot faces.
+			_brain.set("yaw", float(data.get("yaw", 0.0)))
 		kolver.brain = _brain
 	add_child(kolver)
 	_kolvers[peer_id] = kolver
 	_set_ids[peer_id] = set_id
+	if _looks.has(peer_id):
+		kolver.set_look(_looks[peer_id])
+	if is_local:
+		_apply_loop_bonuses()
 	ctx.bus.emit(&"kolver.spawned", {"peer": peer_id, "local": is_local})
 
 
@@ -179,6 +215,7 @@ func _on_despawn(set_id: int) -> void:
 				kolver.queue_free()
 			_kolvers.erase(peer_id)
 			_set_ids.erase(peer_id)
+			_looks.erase(peer_id)
 
 
 # --- streams ---------------------------------------------------------------
@@ -267,6 +304,21 @@ func _on_blast(data: Dictionary) -> void:
 	var direction := offset / distance if distance > 0.01 else Vector3.UP
 	var falloff := 1.0 - distance / radius
 	kolver.launch(direction * speed * lerpf(0.35, 1.0, falloff) * blast_gain)
+
+
+func _on_mods_changed(data: Dictionary) -> void:
+	var owner_id := int(data.get("owner", -1))
+	if owner_id == 0 or owner_id == ctx.net.local_id():
+		_apply_loop_bonuses()
+
+
+func _apply_loop_bonuses() -> void:
+	var kolver := local_kolver()
+	var mods := ctx.service(&"mods")
+	if kolver == null or mods == null or not mods.has_method("total"):
+		return
+	var me := ctx.net.local_id()
+	kolver.apply_bonuses(float(mods.total(me, &"loop.snelheid")), float(mods.total(me, &"loop.sprong")))
 
 
 func _unhandled_input(event: InputEvent) -> void:

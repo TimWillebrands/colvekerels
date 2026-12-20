@@ -1,0 +1,85 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/vonk.gd" id="1_57vmx"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/ster.tres" id="2_5xyyr"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rixyd"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+depth_draw_mode = 2
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(1, 0.72156864, 0.2901961, 1)
+disable_receive_shadows = true
+
+[sub_resource type="TorusMesh" id="TorusMesh_dvvf8"]
+inner_radius = 0.46
+outer_radius = 0.5
+rings = 40
+ring_segments = 4
+
+[sub_resource type="Gradient" id="Gradient_w5yuo"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 0.8784314, 0.627451, 1, 1, 0.72156864, 0.2901961, 1, 1, 0.72156864, 0.2901961, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_s8kd6"]
+gradient = SubResource("Gradient_w5yuo")
+width = 64
+
+[sub_resource type="Curve" id="Curve_qt0sg"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_a08td"]
+width = 64
+curve = SubResource("Curve_qt0sg")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_i37l1"]
+emission_shape = 6
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_height = 0.1
+emission_ring_radius = 0.8
+emission_ring_inner_radius = 0.6
+emission_ring_cone_angle = 90.0
+direction = Vector3(0, 1, 0)
+spread = 5.0
+initial_velocity_min = 1.5
+initial_velocity_max = 3.0
+gravity = Vector3(0, 0, 0)
+damping_min = 1.0
+damping_max = 1.5
+scale_min = 0.6
+scale_curve = SubResource("CurveTexture_a08td")
+color_ramp = SubResource("GradientTexture1D_s8kd6")
+
+[sub_resource type="QuadMesh" id="QuadMesh_36jy3"]
+material = ExtResource("2_5xyyr")
+size = Vector2(0.35, 0.35)
+
+[node name="Lichtring" type="Node3D" unique_id=1181253780]
+script = ExtResource("1_57vmx")
+seconds = 1.6
+glow_seconds = 1.0
+grow_from = 0.3
+grow_to = 2.0
+rise = 1.6
+
+[node name="Ring" type="MeshInstance3D" parent="." unique_id=1695326950]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+material_override = SubResource("StandardMaterial3D_rixyd")
+cast_shadow = 0
+mesh = SubResource("TorusMesh_dvvf8")
+
+[node name="Motten" type="GPUParticles3D" parent="." unique_id=1057205866]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+cast_shadow = 0
+emitting = false
+amount = 20
+lifetime = 1.2
+one_shot = true
+explosiveness = 0.7
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_i37l1")
+draw_pass_1 = SubResource("QuadMesh_36jy3")

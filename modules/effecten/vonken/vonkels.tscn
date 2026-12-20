@@ -1,0 +1,82 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/vonk.gd" id="1_enpih"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/ster.tres" id="2_0cvhl"]
+[ext_resource type="Texture2D" path="res://modules/effecten/vonken/zacht.tres" id="3_dh8ab"]
+
+[sub_resource type="Gradient" id="Gradient_kd3s2"]
+offsets = PackedFloat32Array(0, 0.6, 1)
+colors = PackedColorArray(1, 0.8784314, 0.627451, 1, 1, 0.72156864, 0.2901961, 1, 1, 0.72156864, 0.2901961, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_pa8ve"]
+gradient = SubResource("Gradient_kd3s2")
+width = 64
+
+[sub_resource type="Curve" id="Curve_s1u7j"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.2, 1), 0.0, 0.0, 0, 0, Vector2(0.5, 0.5), 0.0, 0.0, 0, 0, Vector2(0.7, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 5
+
+[sub_resource type="CurveTexture" id="CurveTexture_fjf3e"]
+width = 64
+curve = SubResource("Curve_s1u7j")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_awgpy"]
+emission_shape = 3
+emission_box_extents = Vector3(1, 1.6, 1)
+angle_min = -45.0
+angle_max = 45.0
+direction = Vector3(0, 1, 0)
+spread = 20.0
+initial_velocity_min = 0.4
+initial_velocity_max = 1.2
+gravity = Vector3(0, 0, 0)
+scale_min = 0.5
+scale_max = 1.2
+scale_curve = SubResource("CurveTexture_fjf3e")
+color_ramp = SubResource("GradientTexture1D_pa8ve")
+
+[sub_resource type="QuadMesh" id="QuadMesh_s3240"]
+material = ExtResource("2_0cvhl")
+size = Vector2(0.7, 0.7)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3gb5u"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+depth_draw_mode = 2
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(1, 0.72156864, 0.2901961, 0.6)
+albedo_texture = ExtResource("3_dh8ab")
+disable_receive_shadows = true
+billboard_mode = 1
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_cas2w"]
+size = Vector2(2.5, 2.5)
+
+[node name="Vonkels" type="Node3D" unique_id=1452690855]
+script = ExtResource("1_enpih")
+seconds = 1.8
+glow_seconds = 0.6
+grow_from = 0.5
+grow_to = 2.2
+
+[node name="Twinkels" type="GPUParticles3D" parent="." unique_id=1792155498]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+cast_shadow = 0
+emitting = false
+amount = 24
+lifetime = 1.3
+one_shot = true
+explosiveness = 0.5
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_awgpy")
+draw_pass_1 = SubResource("QuadMesh_s3240")
+
+[node name="Gloed" type="MeshInstance3D" parent="." unique_id=1919315311]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.4, 0)
+material_override = SubResource("StandardMaterial3D_3gb5u")
+cast_shadow = 0
+mesh = SubResource("QuadMesh_cas2w")

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="Ambacht" format=3]
+
+[ext_resource type="Script" path="res://modules/ambachten/ambacht.gd" id="1_amb"]
+[ext_resource type="PackedScene" path="res://modellen/kolver_dijker.glb" id="2_look"]
+
+[resource]
+resource_name = "Dijker"
+script = ExtResource("1_amb")
+id = "dijker"
+label = "Dijker"
+motto = "Wat ik leg, dat ligt."
+description = "Bouwt met de spade. Torens kosten jou 15% minder, staan in de helft van de tijd overeind en reiken 10% verder. Je hebt een knal extra, die ook sneller terugkomt, zodat je vlug bij de volgende bouwplek bent. Je ballen doen wel een kwart minder schade."
+color = Color(0.18431373, 0.43529412, 0.70980394, 1)
+icon = "res://modellen/plaatjes/kolver_dijker.png"
+mods = {
+"bouw.korting": 0.15,
+"bouw.tempo": 1.0,
+"bouw.toren_bereik": 0.1,
+"knal.herladen": 0.25,
+"knal.ladingen": 1.0,
+"slag.schade": -0.25
+}
+look = ExtResource("2_look")

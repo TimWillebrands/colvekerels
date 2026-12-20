@@ -19,7 +19,7 @@ const MenuScene = preload("res://core/shell/menu.tscn")
 const Net = preload("res://core/net/net.gd")
 
 const DEFAULT_PORT := 24565
-const DEFAULT_RULESET := "speelgoed"
+const DEFAULT_RULESET := "kaasmarkt"
 ## What the menu shows for the reasons core/net/net.gd gives.
 const REASONS := {
 	"host left": "De waard is vertrokken.",

@@ -1,0 +1,284 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/golven/golven.gd" id="1_golven"]
+[ext_resource type="Script" path="res://modules/golven/golf.gd" id="2_golf"]
+[ext_resource type="Script" path="res://modules/golven/golf_groep.gd" id="3_groep"]
+
+[sub_resource type="Resource" id="Groep_1_1"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 6
+interval = 1.0
+delay = 0.0
+
+[sub_resource type="Resource" id="Groep_1_2"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 6
+interval = 0.9
+delay = 15.0
+
+[sub_resource type="Resource" id="Golf_1"]
+script = ExtResource("2_golf")
+label = "De eerste dieven"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_1_1"), SubResource("Groep_1_2")])
+
+[sub_resource type="Resource" id="Groep_2_1"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 8
+interval = 0.8
+delay = 0.0
+
+[sub_resource type="Resource" id="Groep_2_2"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 8
+interval = 0.7
+delay = 12.0
+
+[sub_resource type="Resource" id="Groep_2_3"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 10
+interval = 0.6
+delay = 24.0
+
+[sub_resource type="Resource" id="Golf_2"]
+script = ExtResource("2_golf")
+label = "Meer dieven"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_2_1"), SubResource("Groep_2_2"), SubResource("Groep_2_3")])
+hp_scale = 1.2
+
+[sub_resource type="Resource" id="Groep_3_1"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 10
+interval = 0.6
+delay = 0.0
+
+[sub_resource type="Resource" id="Groep_3_2"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 10
+interval = 0.45
+delay = 7.0
+
+[sub_resource type="Resource" id="Groep_3_3"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 12
+interval = 0.55
+delay = 18.0
+
+[sub_resource type="Resource" id="Groep_3_4"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 12
+interval = 0.4
+delay = 28.0
+
+[sub_resource type="Resource" id="Groep_3_5"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 8
+interval = 0.5
+delay = 36.0
+
+[sub_resource type="Resource" id="Golf_3"]
+script = ExtResource("2_golf")
+label = "Dwaallichten"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_3_1"), SubResource("Groep_3_2"), SubResource("Groep_3_3"), SubResource("Groep_3_4"), SubResource("Groep_3_5")])
+hp_scale = 1.5
+
+[sub_resource type="Resource" id="Groep_4_1"]
+script = ExtResource("3_groep")
+kind = "bullebak"
+count = 1
+interval = 1.0
+delay = 0.0
+
+[sub_resource type="Resource" id="Groep_4_2"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 16
+interval = 0.5
+delay = 2.0
+
+[sub_resource type="Resource" id="Groep_4_3"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 14
+interval = 0.4
+delay = 12.0
+
+[sub_resource type="Resource" id="Groep_4_4"]
+script = ExtResource("3_groep")
+kind = "bullebak"
+count = 2
+interval = 4.0
+delay = 22.0
+
+[sub_resource type="Resource" id="Groep_4_5"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 18
+interval = 0.5
+delay = 24.0
+
+[sub_resource type="Resource" id="Groep_4_6"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 14
+interval = 0.35
+delay = 36.0
+
+[sub_resource type="Resource" id="Groep_4_7"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 12
+interval = 0.45
+delay = 44.0
+
+[sub_resource type="Resource" id="Golf_4"]
+script = ExtResource("2_golf")
+label = "De bullebak"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_4_1"), SubResource("Groep_4_2"), SubResource("Groep_4_3"), SubResource("Groep_4_4"), SubResource("Groep_4_5"), SubResource("Groep_4_6"), SubResource("Groep_4_7")])
+hp_scale = 2.1
+
+[sub_resource type="Resource" id="Groep_5_1"]
+script = ExtResource("3_groep")
+kind = "bullebak"
+count = 2
+interval = 3.0
+delay = 0.0
+
+[sub_resource type="Resource" id="Groep_5_2"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 22
+interval = 0.45
+delay = 2.0
+
+[sub_resource type="Resource" id="Groep_5_3"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 18
+interval = 0.35
+delay = 10.0
+
+[sub_resource type="Resource" id="Groep_5_4"]
+script = ExtResource("3_groep")
+kind = "bullebak"
+count = 2
+interval = 5.0
+delay = 22.0
+
+[sub_resource type="Resource" id="Groep_5_5"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 24
+interval = 0.45
+delay = 24.0
+
+[sub_resource type="Resource" id="Groep_5_6"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 20
+interval = 0.3
+delay = 36.0
+
+[sub_resource type="Resource" id="Groep_5_7"]
+script = ExtResource("3_groep")
+kind = "bullebak"
+count = 2
+interval = 3.0
+delay = 46.0
+
+[sub_resource type="Resource" id="Groep_5_8"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 16
+interval = 0.4
+delay = 48.0
+
+[sub_resource type="Resource" id="Golf_5"]
+script = ExtResource("2_golf")
+label = "Drukte op de weg"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_5_1"), SubResource("Groep_5_2"), SubResource("Groep_5_3"), SubResource("Groep_5_4"), SubResource("Groep_5_5"), SubResource("Groep_5_6"), SubResource("Groep_5_7"), SubResource("Groep_5_8")])
+hp_scale = 3.2
+
+[sub_resource type="Resource" id="Groep_6_1"]
+script = ExtResource("3_groep")
+kind = "bullebak"
+count = 2
+interval = 3.0
+delay = 0.0
+
+[sub_resource type="Resource" id="Groep_6_2"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 28
+interval = 0.4
+delay = 2.0
+
+[sub_resource type="Resource" id="Groep_6_3"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 22
+interval = 0.3
+delay = 10.0
+
+[sub_resource type="Resource" id="Groep_6_4"]
+script = ExtResource("3_groep")
+kind = "bullebak"
+count = 3
+interval = 4.0
+delay = 22.0
+
+[sub_resource type="Resource" id="Groep_6_5"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 30
+interval = 0.4
+delay = 24.0
+
+[sub_resource type="Resource" id="Groep_6_6"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 24
+interval = 0.3
+delay = 36.0
+
+[sub_resource type="Resource" id="Groep_6_7"]
+script = ExtResource("3_groep")
+kind = "bullebak"
+count = 3
+interval = 3.0
+delay = 48.0
+
+[sub_resource type="Resource" id="Groep_6_8"]
+script = ExtResource("3_groep")
+kind = "kaasdief"
+count = 24
+interval = 0.35
+delay = 50.0
+
+[sub_resource type="Resource" id="Groep_6_9"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 16
+interval = 0.25
+delay = 60.0
+
+[sub_resource type="Resource" id="Golf_6"]
+script = ExtResource("2_golf")
+label = "De grote kaasroof"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_6_1"), SubResource("Groep_6_2"), SubResource("Groep_6_3"), SubResource("Groep_6_4"), SubResource("Groep_6_5"), SubResource("Groep_6_6"), SubResource("Groep_6_7"), SubResource("Groep_6_8"), SubResource("Groep_6_9")])
+hp_scale = 4.5
+
+[node name="golven" type="Node3D"]
+script = ExtResource("1_golven")
+wave_bonus_base = 40
+wave_bonus_per_wave = 10
+waves = Array[ExtResource("2_golf")]([SubResource("Golf_1"), SubResource("Golf_2"), SubResource("Golf_3"), SubResource("Golf_4"), SubResource("Golf_5"), SubResource("Golf_6")])

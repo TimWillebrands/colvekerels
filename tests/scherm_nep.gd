@@ -1,0 +1,527 @@
+extends "res://core/module.gd"
+## Stand-ins for the services the scherm module reads, shaped as the contract
+## says, and a scripted little match that walks them through every state the
+## screens have, taking a screenshot of each:
+##
+##   xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --resolution 1920x1080 -- --solo \
+##       --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
+##       --with=scherm:res://modules/scherm/scherm.tscn --with=nep:res://tests/scherm_nep.gd \
+##       --nep-map=/tmp/tg/scherm/shots
+##
+##   --nep-map=DIR     where the PNGs go (default /tmp/tg/scherm/shots)
+##   --nep-alleen=a,b  only these states, by name
+##   --nep-echt        keep the services real modules offer and stand in only
+##                     for missing ones (to try the screens with the real game)
+##
+## Without --nep-echt every stand-in replaces the real service, so the script
+## controls the whole match. Prints SCHERM PASS or SCHERM FAIL.
+
+class StillBrain extends RefCounted:
+	var yaw := deg_to_rad(120.0)
+	var pitch := deg_to_rad(-8.0)
+
+	func look(_relative: Vector2) -> void:
+		pass
+
+	func sample() -> Dictionary:
+		return {"move": Vector2.ZERO, "jump": false}
+
+
+class NepWaves extends RefCounted:
+	var ctx: RefCounted
+	var _phase := &"wacht"
+	var _wave := 1
+	var _left := 0.0
+	var _cheeses := 20
+	var eb_seconds := 25.0
+
+	func phase() -> StringName:
+		return _phase
+
+	func wave() -> int:
+		return _wave
+
+	func wave_count() -> int:
+		return 6
+
+	func seconds_left() -> float:
+		return _left if _phase == &"eb" else 0.0
+
+	func preview() -> Array[Dictionary]:
+		var groups: Array[Dictionary] = [{"kind": "kaasdief", "count": 4 + _wave * 2}]
+		if _wave >= 2:
+			groups.append({"kind": "dwaallicht", "count": 3 * _wave})
+		if _wave >= 4:
+			groups.append({"kind": "bullebak", "count": _wave - 3})
+		return groups
+
+	func cheeses() -> int:
+		return _cheeses
+
+	func cheeses_max() -> int:
+		return 20
+
+	func request_next() -> void:
+		if _phase == &"wacht":
+			set_phase(&"eb", eb_seconds)
+		elif _phase == &"eb":
+			set_phase(&"vloed")
+
+	func request_restart() -> void:
+		ctx.bus.emit(&"match.reset", {})
+		_wave = 1
+		_cheeses = 20
+		set_phase(&"wacht")
+
+	func set_phase(next: StringName, seconds := 0.0) -> void:
+		_phase = next
+		_left = seconds
+		ctx.bus.emit(&"waves.phase", {"phase": next, "wave": _wave, "of": 6, "seconds": seconds})
+
+	func steal(count: int) -> void:
+		_cheeses = maxi(0, _cheeses - count)
+		ctx.bus.emit(&"waves.cheese", {"left": _cheeses, "max": 20, "lost": count, "pos": Vector3.ZERO})
+
+	func clear(flawless: bool) -> void:
+		ctx.bus.emit(&"waves.cleared", {"wave": _wave, "of": 6, "flawless": flawless})
+		_wave += 1
+		set_phase(&"eb", eb_seconds)
+
+	func tick(delta: float) -> void:
+		if _phase == &"eb":
+			_left = maxf(0.0, _left - delta)
+
+
+class NepTreasury extends RefCounted:
+	var ctx: RefCounted
+	var _coins := 150
+
+	func coins() -> int:
+		return _coins
+
+	func add(amount: int, reason: StringName = &"", _pos: Variant = null) -> void:
+		_coins += amount
+		ctx.bus.emit(&"treasury.changed", {"coins": _coins, "delta": amount, "reason": reason})
+
+	func spend(amount: int) -> bool:
+		if amount > _coins:
+			return false
+		add(-amount, &"bouw")
+		return true
+
+	func drop(_pos: Vector3, _amount: int) -> void:
+		pass
+
+
+class NepTowers extends RefCounted:
+	var ctx: RefCounted
+	var _selected := ""
+	var _ids: Array[int] = []
+
+	func kinds() -> Array[Dictionary]:
+		var progress: Object = ctx.service(&"progress")
+		var discount := 0.0
+		var mods: Object = ctx.service(&"mods")
+		if mods != null:
+			discount = clampf(mods.total(ctx.net.local_id(), &"bouw.korting"), 0.0, 0.9)
+		var list: Array[Dictionary] = []
+		for entry: Array in [["pijltoren", "Pijltoren", "Snel en goedkoop. Schiet pijlen op de dichtstbijzijnde geest.", 60, 11.0],
+				["windmolen", "Windmolen", "Blaast geesten terug de weg op.", 110, 9.0],
+				["ijspegeltoren", "IJspegeltoren", "Traag, maar een ijspegel doet pijn en koelt af.", 150, 15.0]]:
+			var unlocked: bool = progress == null or entry[0] == "pijltoren" or progress.tower_unlocked(entry[0])
+			list.append({"id": entry[0], "label": entry[1], "description": entry[2], "cost": int(entry[3] * (1.0 - discount)),
+					"base_cost": entry[3], "range": entry[4], "unlocked": unlocked, "icon": entry[0]})
+		return list
+
+	func request_build(kind: String, _pos: Vector3, _yaw: float) -> void:
+		ctx.bus.emit(&"tower.built", {"id": _ids.size() + 1, "kind": kind, "pos": Vector3.ZERO, "by": ctx.net.local_id()})
+		_ids.append(_ids.size() + 1)
+
+	func request_sell(_id: int) -> void:
+		pass
+
+	func can_place(_kind: String, _pos: Vector3) -> Dictionary:
+		return {"ok": true, "reason": ""}
+
+	func select(kind: String) -> void:
+		_selected = kind
+		ctx.bus.emit(&"towers.mode", {"kind": kind})
+
+	func selected() -> String:
+		return _selected
+
+	func ids() -> Array[int]:
+		return _ids
+
+	func count() -> int:
+		return _ids.size()
+
+	func info(id: int) -> Dictionary:
+		return {"id": id, "kind": "pijltoren", "pos": Vector3.ZERO, "by": 1, "ready": true, "kills": 0, "damage": 0.0}
+
+
+class NepClasses extends RefCounted:
+	var ctx: RefCounted
+	var _chosen: Dictionary = {}
+
+	func kinds() -> Array[Dictionary]:
+		return [
+			{"id": "stoker", "label": "Stoker", "motto": "Wie hard slaat, hoeft niet te mikken.",
+				"description": "Sterk in slaan. Ballen gaan harder en doen de helft meer schade; het opwinden gaat vlugger.",
+				"color": Color("#b5482f"), "icon": "kolver_stoker"},
+			{"id": "dijker", "label": "Dijker", "motto": "Eerst de dijk, dan de rest.",
+				"description": "Sterk in bouwen. Torens kosten een derde minder, staan twee keer zo snel en reiken verder. Slaat wat zachter.",
+				"color": Color("#2f6fb5"), "icon": "kolver_dijker"},
+		]
+
+	func class_of(peer: int) -> String:
+		return str(_chosen.get(peer, ""))
+
+	func request_class(kind: String) -> void:
+		_chosen[ctx.net.local_id()] = kind
+		ctx.bus.emit(&"class.changed", {"peer": ctx.net.local_id(), "kind": kind})
+
+	func can_change() -> bool:
+		var waves: Object = ctx.service(&"waves")
+		return waves == null or waves.phase() in [&"wacht", &"eb"]
+
+
+class NepProgress extends RefCounted:
+	var ctx: RefCounted
+	var _level := 1
+	var _xp := 0.3
+	var _points := 0
+	var _steps: Dictionary = {"slag": 0, "bouw": 0, "loop": 0}
+	var _team := 0
+	var _bought: Dictionary = {}
+
+	const PATHS: Array = [
+		["slag", "Slag", "Harder raken.", [["Vaste hand", "Ballen doen 15% meer schade."], ["Lange zwaai", "Ballen gaan 10% harder."],
+			["Doorslag", "Een bal verliest een kwart minder vaart in een geest."], ["Mokerslag", "Ballen doen nog eens 25% meer schade."]]],
+		["bouw", "Bouw", "Beter en goedkoper bouwen.", [["Zuinig", "Torens kosten 10% minder."], ["Vlijt", "Je bouwt 30% sneller."],
+			["Scherp oog", "Jouw torens reiken 10% verder."], ["Meesterwerk", "Jouw torens doen 20% meer schade."]]],
+		["loop", "Loop", "Vlugger over de markt.", [["Klompen uit", "Je loopt 8% harder."], ["Veerkracht", "Je springt 15% hoger."],
+			["Lange arm", "Je raapt duiten van 50% verder op."], ["Extra lading", "Een knal meer."]]],
+	]
+	const NODES: Array = [
+		["windmolen", "Windmolen", "Vrij te bouwen: een molen die geesten terugblaast.", 1, "", "windmolen"],
+		["wieken", "Stevige wieken", "Windmolens blazen 25% verder terug.", 1, "windmolen", ""],
+		["ijspegeltoren", "IJspegeltoren", "Vrij te bouwen: traag, maar hard en koud.", 2, "windmolen", "ijspegeltoren"],
+		["pijlpunten", "Ijzeren punten", "Alle torens doen 15% meer schade.", 2, "", ""],
+	]
+
+	func level(_peer: int) -> int:
+		return _level
+
+	func level_progress(_peer: int) -> float:
+		return _xp
+
+	func points(_peer: int) -> int:
+		return _points
+
+	func paths() -> Array[Dictionary]:
+		var list: Array[Dictionary] = []
+		for path: Array in PATHS:
+			var steps: Array[Dictionary] = []
+			for step: Array in path[3]:
+				steps.append({"label": step[0], "description": step[1]})
+			list.append({"id": path[0], "label": path[1], "description": path[2], "steps": steps})
+		return list
+
+	func step(_peer: int, path: String) -> int:
+		return int(_steps.get(path, 0))
+
+	func request_step(path: String) -> void:
+		if _points <= 0 or int(_steps.get(path, 0)) >= 4:
+			return
+		_points -= 1
+		_steps[path] = int(_steps[path]) + 1
+		ctx.bus.emit(&"progress.changed", {"peer": ctx.net.local_id()})
+
+	func team_points() -> int:
+		return _team
+
+	func team_nodes() -> Array[Dictionary]:
+		var list: Array[Dictionary] = []
+		for node: Array in NODES:
+			list.append({"id": node[0], "label": node[1], "description": node[2], "cost": node[3], "requires": node[4],
+					"bought": _bought.has(node[0]), "available": (node[4] == "" or _bought.has(node[4])) and _team >= int(node[3]), "tower": node[5]})
+		return list
+
+	func request_team_node(id: String) -> void:
+		for node: Dictionary in team_nodes():
+			if node["id"] == id and node["available"] and not node["bought"] and _team >= int(node["cost"]):
+				_team -= int(node["cost"])
+				_bought[id] = true
+				ctx.bus.emit(&"progress.changed", {"peer": 0})
+				ctx.bus.emit(&"progress.unlocked", {"node": id, "tower": node["tower"]})
+
+	func tower_unlocked(kind: String) -> bool:
+		return kind == "pijltoren" or _bought.has(kind)
+
+	func level_up() -> void:
+		_level += 1
+		_points += 1
+		_xp = 0.1
+		ctx.bus.emit(&"progress.levelup", {"peer": ctx.net.local_id(), "level": _level})
+		ctx.bus.emit(&"progress.changed", {"peer": ctx.net.local_id()})
+
+	func give_team(amount: int) -> void:
+		_team += amount
+		ctx.bus.emit(&"progress.changed", {"peer": 0})
+
+	func reset() -> void:
+		_level = 1
+		_xp = 0.0
+		_points = 0
+		_team = 0
+		_bought.clear()
+		for key: String in _steps:
+			_steps[key] = 0
+
+
+class NepMobs extends RefCounted:
+	var alive := 0
+
+	func kinds() -> Array[String]:
+		return ["kaasdief", "dwaallicht", "bullebak"]
+
+	func info(kind: String) -> Dictionary:
+		var labels := {"kaasdief": "Kaasdief", "dwaallicht": "Dwaallicht", "bullebak": "Bullebak"}
+		return {"id": kind, "label": labels.get(kind, kind), "hp": 30.0, "speed": 2.6, "reward": 5, "steals": 1, "icon": "geest_" + kind}
+
+	func alive_count() -> int:
+		return alive
+
+
+class NepStroke extends RefCounted:
+	var windup := 0.0
+
+	func charge() -> float:
+		return windup
+
+	func current_label() -> String:
+		return "Drijfslag"
+
+	func current_kind() -> String:
+		return "drijf"
+
+	func kind_ids() -> Array:
+		return ["drijf", "boog", "rol"]
+
+	func request_strike(_kind: String, _power: float) -> void:
+		pass
+
+
+class NepBlast extends RefCounted:
+	var left := 2.4
+
+	func charges() -> float:
+		return left
+
+	func max_charges_of_local() -> int:
+		return 3
+
+	func request_blast() -> void:
+		pass
+
+
+var _waves: NepWaves
+var _progress: NepProgress
+var _stroke: NepStroke
+var _folder := ""
+var _only: PackedStringArray = []
+var _failed := false
+var _shots := 0
+
+
+func _module_setup() -> void:
+	var real := ctx.args.has("nep-echt")
+	_waves = NepWaves.new()
+	_progress = NepProgress.new()
+	_stroke = NepStroke.new()
+	var stand_ins: Dictionary = {
+		&"waves": _waves, &"treasury": NepTreasury.new(), &"towers": NepTowers.new(),
+		&"classes": NepClasses.new(), &"progress": _progress, &"mobs": NepMobs.new(),
+	}
+	for service_name: StringName in stand_ins:
+		var stand_in: RefCounted = stand_ins[service_name]
+		if &"ctx" in stand_in:
+			stand_in.set(&"ctx", ctx)
+		if ctx.service(service_name) == null or not real:
+			ctx.provide(service_name, stand_in)
+		else:
+			print("[nep] using the real '%s'" % service_name)
+	# The stroke and blast stand in too, so the script can show a wind-up.
+	for service_name: StringName in [&"stroke", &"blast"]:
+		if ctx.service(service_name) == null or not real:
+			ctx.provide(service_name, _stroke if service_name == &"stroke" else NepBlast.new())
+	ctx.bus.on(&"match.reset", func(_data: Dictionary) -> void: _progress.reset())
+
+
+func _module_start() -> void:
+	_folder = str(ctx.args.get("nep-map", "/tmp/tg/scherm/shots"))
+	_only = str(ctx.args.get("nep-alleen", "")).split(",", false)
+	DirAccess.make_dir_recursive_absolute(_folder)
+	var kolvers: Object = ctx.service(&"kolvers")
+	if kolvers != null:
+		kolvers.set_local_brain(StillBrain.new())
+	if ctx.headless:
+		_headless_check()
+		return
+	_run()
+
+
+func _process(delta: float) -> void:
+	if _waves != null:
+		_waves.tick(delta)
+
+
+## Without a window there is nothing to look at; check that scherm is quiet.
+func _headless_check() -> void:
+	await get_tree().create_timer(1.0).timeout
+	_waves.request_next()
+	_waves.set_phase(&"vloed")
+	_waves.steal(2)
+	_progress.level_up()
+	_waves.clear(true)
+	await get_tree().create_timer(0.5).timeout
+	print("SCHERM PASS (headless)")
+	get_tree().quit(0)
+
+
+func _run() -> void:
+	var treasury: Object = ctx.service(&"treasury")
+	var towers: Object = ctx.service(&"towers")
+	var mobs: Object = ctx.service(&"mobs")
+	await _wait(2.0)
+	_expect("picker opens by itself", _modal() == "Ambachtkeuze" and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
+	await _shot("01_keuze")
+	_press(KEY_1)
+	await _wait(0.6)
+	_expect("picking a class closes the picker", _modal() == "")
+	_expect("class chosen", str(ctx.service(&"classes").class_of(ctx.net.local_id())) != "")
+	await _shot("02_wacht")
+
+	_waves.request_next()
+	treasury.add(25, &"golf")
+	await _wait(0.3)
+	await _shot("03_eb")
+
+	towers.select("pijltoren")
+	await _wait(0.3)
+	await _shot("04_bouw")
+	ctx.bus.emit(&"tower.denied", {"kind": "pijltoren", "reason": "Te dicht bij de weg."})
+	await _wait(0.15)
+	await _shot("05_geweigerd")
+	towers.select("")
+	treasury.spend(60)
+	towers.request_build("pijltoren", Vector3.ZERO, 0.0)
+
+	_waves.set_phase(&"vloed")
+	if mobs is NepMobs:
+		(mobs as NepMobs).alive = 9
+	_stroke.windup = 0.65
+	await _wait(0.5)
+	await _shot("06_vloed")
+	await _wait(2.6)
+	_waves.steal(1)
+	await _wait(0.25)
+	await _shot("07_kaas_gestolen")
+	_stroke.windup = 0.0
+	for index in 3:
+		ctx.bus.emit(&"mob.died", {"id": index, "kind": "kaasdief", "pos": Vector3.ZERO, "by": ctx.net.local_id(), "source": &"bal", "reward": 5})
+		treasury.add(5, &"raap")
+	await _wait(1.6)
+
+	_waves.clear(false)
+	_progress.give_team(1)
+	await _wait(0.5)
+	await _shot("08_golf_af")
+	await _wait(2.6)
+	_progress.level_up()
+	await _wait(0.5)
+	await _shot("09_niveau")
+	await _wait(2.7)
+
+	_press(KEY_TAB)
+	await _wait(0.5)
+	_expect("Tab opens the book", _modal() == "Boek" and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
+	await _shot("10_boek")
+	_progress.request_step("slag")
+	_progress.request_team_node("windmolen")
+	await _wait(0.5)
+	await _shot("11_boek_gekocht")
+	_press(KEY_TAB)
+	await _wait(0.4)
+	_expect("Tab closes the book", _modal() == "")
+	await _shot("12_vrijgespeeld")
+	await _wait(2.8)
+
+	_press(KEY_C)
+	await _wait(0.4)
+	await _shot("13_keuze_wissel")
+	_press(KEY_ESCAPE)
+	await _wait(0.3)
+
+	_waves.set_phase(&"vloed")
+	_press(KEY_C)
+	await _wait(0.3)
+	_expect("no picker during the flood", _modal() == "")
+	await _shot("14_geen_wissel")
+	_waves.steal(18)
+	_waves.set_phase(&"verloren")
+	await _wait(1.6)
+	_expect("losing opens the end screen", _modal() == "Einde")
+	await _shot("15_verloren")
+
+	_waves.request_restart()
+	await _wait(0.6)
+	_expect("restart closes the end screen", _modal() == "")
+	await _shot("16_herstart")
+	_waves.set_phase(&"gewonnen")
+	await _wait(1.6)
+	await _shot("17_gewonnen")
+
+	print("SCHERM FAIL" if _failed else "SCHERM PASS (%d shots in %s)" % [_shots, _folder])
+	get_tree().quit(1 if _failed else 0)
+
+
+## The name of the screen scherm has open, or "". The mouse cannot be
+## captured under xvfb, so the tests look at the screens instead.
+func _modal() -> String:
+	var scherm: Node = get_parent().get_node_or_null(^"scherm")
+	if scherm == null:
+		return "?"
+	var open: Variant = scherm.get(&"_open")
+	return (open as Node).name if open is Node else ""
+
+
+func _press(key: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = key
+		event.keycode = key
+		event.pressed = pressed
+		Input.parse_input_event(event)
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func _shot(state: String) -> void:
+	if not _only.is_empty() and not _only.has(state):
+		return
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var path := "%s/%s.png" % [_folder, state]
+	image.save_png(path)
+	_shots += 1
+	print("[nep] %s" % path)
+
+
+func _expect(what: String, good: bool) -> void:
+	print("[nep] %s %s" % ["ok  " if good else "FAIL", what])
+	if not good:
+		_failed = true

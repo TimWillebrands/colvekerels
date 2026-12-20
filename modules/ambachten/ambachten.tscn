@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/ambachten/ambachten.gd" id="1_mod"]
+[ext_resource type="Script" path="res://modules/ambachten/ambacht.gd" id="2_amb"]
+[ext_resource type="Resource" path="res://modules/ambachten/stoker.tres" id="3_stoker"]
+[ext_resource type="Resource" path="res://modules/ambachten/dijker.tres" id="4_dijker"]
+
+[node name="ambachten" type="Node3D"]
+script = ExtResource("1_mod")
+ambachten = Array[ExtResource("2_amb")]([ExtResource("3_stoker"), ExtResource("4_dijker")])

@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://modules/effecten/vonken/nevel.tres" id="1_vkodp"]
+
+[sub_resource type="Gradient" id="Gradient_nwvhd"]
+colors = PackedColorArray(0.95686275, 0.9254902, 0.8392157, 0.75, 0.95686275, 0.9254902, 0.8392157, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_qmo0b"]
+gradient = SubResource("Gradient_nwvhd")
+width = 64
+
+[sub_resource type="Curve" id="Curve_ixj7n"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_qh3jt"]
+width = 64
+curve = SubResource("Curve_ixj7n")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_r6vwe"]
+gravity = Vector3(0, 0, 0)
+scale_curve = SubResource("CurveTexture_qh3jt")
+color_ramp = SubResource("GradientTexture1D_qmo0b")
+
+[sub_resource type="QuadMesh" id="QuadMesh_6pac3"]
+material = ExtResource("1_vkodp")
+size = Vector2(0.4, 0.4)
+
+[node name="Spoor" type="Node3D" unique_id=1657133253]
+
+[node name="Lucht" type="GPUParticles3D" parent="." unique_id=66852280]
+cast_shadow = 0
+emitting = false
+amount = 160
+lifetime = 0.35
+visibility_aabb = AABB(-20, -20, -20, 40, 40, 40)
+process_material = SubResource("ParticleProcessMaterial_r6vwe")
+draw_pass_1 = SubResource("QuadMesh_6pac3")

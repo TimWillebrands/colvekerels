@@ -1,12 +1,19 @@
 # Torengolf
 
 Co-op golf and tower defence for up to six players, in a steam-age Netherlands
-that never drowned. The design is in [docs/design.md](docs/design.md).
+that never drowned. The ideas are in [docs/rough-ideas.md](docs/rough-ideas.md).
 
 This repository is at the first milestone, **Speelgoed** (the toy): a test
 course, kolvers that run and blast-jump, balls, a block of pins, and a network
 session that keeps all of it in step. It exists to answer one question: is
 hitting things with a ball fun?
+
+On top of it stands the second milestone, **Kaasmarkt** (the cheese market):
+one getting-started level to try the systems together. Spirits come down the
+road to a hamlet's cheese market in six waves. The team strikes balls at them,
+builds three kinds of tower anywhere beside the road, picks one of two classes
+and grows along the way. It is the ruleset the game starts with; the toy is
+still there as `--ruleset=speelgoed`.
 
 ## Run
 
@@ -26,6 +33,7 @@ From a shell:
 godot --path . -- --solo                     # straight into an offline match
 godot --path . -- --host                     # open a session on port 24565
 godot --path . -- --join=192.168.1.20        # join one (address[:port])
+godot --path . -- --solo --ruleset=speelgoed # the toy: a test course and pins
 godot --path . -- --solo --level=proefbaan   # another level than the ruleset's
 godot --headless --path . -- --host          # dedicated host, no window
 ```
@@ -35,6 +43,13 @@ hop), `Ctrl` crouch, `Shift` sprint, hold left mouse to wind up and release to
 strike, `R` or the wheel to change stroke, right mouse for a blast (aim at
 your feet to jump with it), `T` to stand the pins up again, `Esc` to free the
 mouse. Rebind them in Project Settings, Input Map.
+
+In the cheese market: `G` begins the first wave and calls the next one early
+(that pays), `1` `2` `3` pick a tower to place (left mouse builds, right mouse
+leaves), `X` sells the tower you look at, `C` chooses a class between waves,
+`Tab` opens the book where points are spent, `F3` shows the debug overlay.
+Walk over the coins that spirits drop; what is left lying is swept up for half
+when the wave is beaten.
 
 ## Where to change what
 
@@ -52,6 +67,24 @@ Almost everything is a scene or a property. Code is for behaviour.
 | Which systems are in the game | `rulesets/speelgoed.tscn` | Add, remove or swap child nodes. |
 | The HUD, the wind-up bar, the menu | `modules/hud/hud.tscn`, `modules/slag/slag.tscn`, `core/shell/menu.tscn` | The `Scherm` layer and its controls. |
 | Keys and buttons | Project Settings | Input Map. |
+
+For the cheese market:
+
+| To change | Open | And edit |
+| --- | --- | --- |
+| The waves: which spirits, how many, how close, how tough | `modules/golven/golven.tscn` | The `waves` list. A wave has groups (kind, count, interval, delay) and an `hp_scale`. `difficulty` makes the whole match harder or easier. |
+| What a wave pays, the pause between waves, more players | The same | `wave_bonus_*`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player`. |
+| A kind of spirit: hp, speed, reward, cheeses it steals, gait | `modules/geesten/soorten/*.tres` | Its properties. |
+| A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
+| What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. |
+| A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
+| Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `sell_refund`. |
+| A class: bonuses, text, look | `modules/ambachten/stoker.tres`, `dijker.tres` | `mods`, `look`, the texts. |
+| The growth paths and the guild's tree | `modules/aanwas/aanwas.tscn` | `groeipaden` and `gildeknopen`; experience and points under Levels, Experience and Team. |
+| The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
+| The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. |
+| The screens: play, class choice, book, end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. |
+| Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
 
 A property changed on a module inside a ruleset scene is kept in that ruleset
 only; the module's own scene holds the defaults.
@@ -94,6 +127,13 @@ Create Node dialog:
 | `Model` | A model made in Crocotile, from `modellen/`. `solid` off lets things through. |
 | `Startplek` | Where a kolver appears. Up to six, used in tree order. |
 | `Kegelveld` | A block of pins; shows ghost pins in the editor. |
+| `Pad` | The road the spirits take: a Path3D with a `width`, drawn on the ground. No tower stands on it. |
+| `Kaasmarkt` | Where the road ends: the cheeses on it are the team's lives. |
+| `Bouwverbod` | A circle where nothing may be built. |
+| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. |
+| `Sloot`, `Water` | A stream or ditch drawn like a road, and the sheet of water that fills it. |
+| `Straat`, `Plein` | Cobbles along a `Pad`, and a cobbled square. Paint only. |
+| `Strooisel` | Strews one model over a circle: grass, flowers, bushes. Keeps off roads and water. |
 
 The box pieces build themselves from their properties, for blocking out.
 Anything else Godot offers can go in a level too:
@@ -117,6 +157,11 @@ its MCP server.
    `modellen/NAME.glb`. Add the name of a Theatre act to bake its animation.
 3. Put a `Model` piece in a level and pick the `.glb`.
 
+`tools/toon_model.sh NAME` photographs a published model in the game's light
+beside a 1.8 m post, to check its size and colours. `tools/maak_plaatje.sh
+NAME` renders its picture for the screens into `modellen/plaatjes/`.
+`tools/maak_geluid.py` makes the sounds in `modules/effecten/geluid/`.
+
 Publishing and the MCP server need Crocbrain once per machine:
 
 ```sh
@@ -134,7 +179,7 @@ core/        the kernel: small, and meant to stay small
   context.gd   what a module is handed: net, bus, services
   bus.gd       local events between modules
   net/         session, named events, state streams, replicated sets,
-               host-simulated bodies mirrored on clients
+			   host-simulated bodies mirrored on clients
   shell/       the menu
 addons/SUCC/ the movement controller, unmodified
 bouwdoos/    the building kit: pieces and markers for levels
@@ -146,11 +191,21 @@ modules/     gameplay: every folder can be deleted or replaced
   kolvers/     player bodies and movement
   ballen/      balls
   kegels/      pins, standing in for enemies
-  slag/        the stroke
+  slag/        the stroke, and the path a ball will take while winding up
   knal/        the blast
-  hud/         debug overlay
+  hud/         debug overlay (F3 in the cheese market)
+  waarden/     bonuses by name, per player and for the team ("mods")
+  ambachten/   the classes: Stoker and Dijker
+  aanwas/      experience, levels, growth paths and the guild's tree
+  schatkist/   the team's purse and the coins on the road
+  geesten/     the spirits: kinds, walking the road, being hit
+  golven/      the waves, the cheeses, winning and losing
+  torens/      towers: placing, building, shooting, selling
+  effecten/    what you see and hear when something happens
+  scherm/      the screens of the cheese market
 rulesets/    ruleset scenes: which modules make up a match
 tests/       modules that test and inspect, added with --with
+tools/       publishing models, pictures and sounds
 ```
 
 ## The seam
@@ -233,6 +288,36 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | `startplek` | `Startplek` | `global_position` |
 | `kegelveld` | `Kegelveld` | `positions()` |
 
+### Contracts in the kaasmarkt ruleset
+
+The cheese market adds these. The header of each module's script is the full
+contract: its service, bus events, net names and the bonuses it reads.
+
+| Service | Provided by | Offers, in short |
+| --- | --- | --- |
+| `mods` | waarden | `total(owner, key)`, `set_source(owner, source, values)`; owner 0 is the team |
+| `classes` | ambachten | `kinds()`, `class_of(peer)`, `request_class(kind)`, `can_change()` |
+| `progress` | aanwas | `level(peer)`, `points(peer)`, `paths()`, `request_step(path)`, `team_nodes()`, `request_team_node(id)`, `tower_unlocked(kind)` |
+| `treasury` | schatkist | `coins()`, `add(amount)`, `spend(amount)`, `drop(pos, amount)`, `pickups()` |
+| `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `slow(...)` |
+| `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
+| `towers` | torens | `kinds()`, `can_place(kind, pos)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
+
+The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
+`mob.leaked`, `mob.pushed`, `waves.phase`, `waves.cleared`, `waves.cheese`,
+`match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
+`treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
+`mods.changed`. Effecten and scherm only listen; take either out and the game
+still plays.
+
+A bonus is a named number in `mods`, such as `slag.schade`, `bouw.korting`,
+`loop.snelheid` or `toren.pijltoren.tempo`. Classes, growth steps and guild
+nodes grant them; the module that owns the thing reads them. A new upgrade is
+a new entry in a list, not new code, as long as its key is one a module reads.
+
+Level groups: `pad` (`Pad`), `kaasmarkt` (`Kaasmarkt`), `bouwverbod`
+(`Bouwverbod`).
+
 `world.blast` shows the pattern for anything that touches several systems:
 knal owns no bodies. It announces the blast, and each module moves what it has
 authority over: kolvers launches the local kolver, ballen pushes the balls.
@@ -266,7 +351,7 @@ plays on its own frozen level, `tests/smoke_baan.tscn`, so the real levels
 can change freely.
 
 ```sh
-godot --headless --path . -- --solo --with=loop:res://tests/loop_module.gd
+godot --headless --path . -- --solo --ruleset=speelgoed --with=loop:res://tests/loop_module.gd
 ```
 
 Checks movement: speeds, jump height, bunnyhopping, stairs, crouching under a
@@ -278,9 +363,43 @@ godot --path . -- --solo --with=shot:res://tests/shot_module.gd --shot=/tmp/shot
 
 Saves one screenshot and quits; see `tests/shot_module.gd` for the options.
 
+The cheese market's modules each have a test that adds the module to a bare
+ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
+`tests/kaasmarkt_baan.tscn`); the command is at the top of each file:
+`geesten_module.gd`, `golven_module.gd`, `schatkist_module.gd`,
+`torens_module.gd`, `ambachten_module.gd`, `aanwas_module.gd`,
+`aanwas_boog_module.gd`, `effecten_module.gd` and `baan_module.gd`. Their
+expectations follow the scenes' numbers, so tuning does not break them.
+`geesten_net.sh`, `golven_net.sh`, `torens_net.sh` and `aanwas_net.sh` run a
+host, a client and a late joiner for one module each.
+
+```sh
+GODOT=/path/to/godot tests/kaasmarkt_net.sh
+```
+
+The whole cheese market over the network: a bot plays on a headless host, one
+client joins and picks the other class, one joins late. It passes when all
+three see the same wave, cheeses, coins, towers and classes at the same
+moments.
+
+```sh
+godot --headless --path . -- --solo --with=speel:res://tests/speel_module.gd --speel-tempo=8
+```
+
+A bot plays a whole match and prints how each wave went: for checking that
+the systems hold together, and for balancing. It can play towers only
+(`--speel-slaan=0`), balls only (`--speel-torens=0`), either class, better or
+worse aim, with or without picking up coins; `--golven-difficulty=1.5` tries
+a harder match without editing a scene. See the top of the file.
+
 ## Not there yet
 
 - No internet play without port forwarding or a VPN. `core/net/transport.gd`
   is where a relay or Steam transport goes.
 - No host migration: when the host leaves, the session ends.
-- Everything in the design document past the toy.
+- The cheese market is balanced with the bot only, which aims and builds
+  better than a new player. With it, towers alone lose as a Stoker, balls
+  alone lose, and both together win; a Dijker can still win on towers alone.
+  `difficulty` on the `golven` node is the first thing to turn.
+- The sounds are synthesised placeholders.
+- Everything in the ideas document past these two milestones.

@@ -1,0 +1,126 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/vonk.gd" id="1_81bkn"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/gloed.tres" id="2_yg032"]
+
+[sub_resource type="Gradient" id="Gradient_u71ew"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(0.72156864, 1, 0.95686275, 1, 0.30980393, 0.8392157, 0.78431374, 1, 0.16470589, 0.6039216, 0.5803922, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_8f6vu"]
+gradient = SubResource("Gradient_u71ew")
+width = 64
+
+[sub_resource type="Curve" id="Curve_gk4id"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.2), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_s6mt0"]
+width = 64
+curve = SubResource("Curve_gk4id")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_r71o0"]
+emission_shape = 6
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_height = 0.1
+emission_ring_radius = 0.7
+emission_ring_inner_radius = 0.5
+emission_ring_cone_angle = 90.0
+direction = Vector3(0, 1, 0)
+spread = 8.0
+initial_velocity_min = 3.0
+initial_velocity_max = 6.0
+gravity = Vector3(0, 0, 0)
+radial_accel_min = -2.0
+radial_accel_max = -1.0
+scale_curve = SubResource("CurveTexture_s6mt0")
+color_ramp = SubResource("GradientTexture1D_8f6vu")
+
+[sub_resource type="QuadMesh" id="QuadMesh_p85ru"]
+material = ExtResource("2_yg032")
+size = Vector2(0.7, 0.7)
+
+[sub_resource type="Gradient" id="Gradient_6d2i4"]
+offsets = PackedFloat32Array(0, 0.8, 1)
+colors = PackedColorArray(1, 0.8784314, 0.47843137, 1, 0.9490196, 0.7607843, 0.1882353, 1, 0.9490196, 0.7607843, 0.1882353, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_s0mgu"]
+gradient = SubResource("Gradient_6d2i4")
+width = 64
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_5hf32"]
+angle_min = -180.0
+angle_max = 180.0
+direction = Vector3(0, 1, 0)
+spread = 35.0
+initial_velocity_min = 4.0
+initial_velocity_max = 7.0
+angular_velocity_min = -300.0
+angular_velocity_max = 300.0
+gravity = Vector3(0, -14, 0)
+scale_min = 0.6
+scale_max = 1.2
+color_ramp = SubResource("GradientTexture1D_s0mgu")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_smhjl"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_24n43"]
+material = SubResource("StandardMaterial3D_smhjl")
+size = Vector2(0.28, 0.28)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_38d4u"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+depth_draw_mode = 2
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(0.30980393, 0.8392157, 0.78431374, 0.9)
+disable_receive_shadows = true
+
+[sub_resource type="TorusMesh" id="TorusMesh_6g8uy"]
+inner_radius = 0.42
+outer_radius = 0.5
+rings = 32
+ring_segments = 4
+
+[node name="Kaasroof" type="Node3D" unique_id=468368788]
+script = ExtResource("1_81bkn")
+seconds = 1.8
+glow_seconds = 0.8
+grow_from = 0.3
+grow_to = 3.0
+
+[node name="Zuil" type="GPUParticles3D" parent="." unique_id=100203919]
+cast_shadow = 0
+emitting = false
+amount = 30
+one_shot = true
+explosiveness = 0.6
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_r71o0")
+draw_pass_1 = SubResource("QuadMesh_p85ru")
+
+[node name="Kruimels" type="GPUParticles3D" parent="." unique_id=913670757]
+cast_shadow = 0
+emitting = false
+amount = 14
+lifetime = 1.1
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_5hf32")
+draw_pass_1 = SubResource("QuadMesh_24n43")
+
+[node name="Ring" type="MeshInstance3D" parent="." unique_id=784499099]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+material_override = SubResource("StandardMaterial3D_38d4u")
+cast_shadow = 0
+mesh = SubResource("TorusMesh_6g8uy")

@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/torens/windmolen.gd" id="1_molen"]
+[ext_resource type="PackedScene" path="res://modellen/windmolen.glb" id="2_basis"]
+[ext_resource type="PackedScene" path="res://modellen/windmolen_wieken.glb" id="3_wieken"]
+
+[sub_resource type="BoxShape3D" id="vorm"]
+size = Vector3(2.3, 5.0, 2.3)
+
+[node name="Windmolen" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_molen")
+interval = 3.0
+push_metres = 4.5
+damage = 2.0
+windup_seconds = 0.6
+gust_slow_factor = 0.8
+gust_slow_seconds = 1.0
+id = "windmolen"
+label = "Windmolen"
+description = "Een standerdmolen die de geesten met een windvlaag terugblaast over de weg. Houdt ze op voor de andere torens."
+icon = "res://modellen/plaatjes/windmolen.png"
+cost = 130
+build_seconds = 4.0
+footprint_radius = 1.3
+height = 5.2
+attack_range = 9.0
+
+[node name="Vorm" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)
+shape = SubResource("vorm")
+
+[node name="Basis" type="Node3D" parent="."]
+
+[node name="Model" parent="Basis" instance=ExtResource("2_basis")]
+
+[node name="Wieken" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.2, 1.35)
+
+[node name="Model" parent="Wieken" instance=ExtResource("3_wieken")]

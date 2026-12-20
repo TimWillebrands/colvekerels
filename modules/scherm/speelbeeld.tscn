@@ -1,0 +1,345 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/scherm/speelbeeld.gd" id="1_script"]
+[ext_resource type="Theme" path="res://modules/scherm/thema.tres" id="2_thema"]
+[ext_resource type="Texture2D" path="res://modules/scherm/beelden/kaas.png" id="3_kaas"]
+[ext_resource type="Texture2D" path="res://modules/scherm/beelden/duit.png" id="4_duit"]
+[ext_resource type="PackedScene" path="res://modules/scherm/plaatje.tscn" id="5_plaatje"]
+[ext_resource type="Script" path="res://modules/scherm/vizier.gd" id="6_vizier"]
+[ext_resource type="Script" path="res://modules/scherm/knallen.gd" id="7_knallen"]
+
+[node name="Speelbeeld" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_thema")
+script = ExtResource("1_script")
+
+[node name="Kaasbord" type="PanelContainer" parent="."]
+layout_mode = 1
+offset_left = 24.0
+offset_top = 20.0
+offset_right = 330.0
+offset_bottom = 86.0
+mouse_filter = 2
+theme_type_variation = &"Paneel"
+
+[node name="Rij" type="HBoxContainer" parent="Kaasbord"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="KaasIcoon" type="TextureRect" parent="Kaasbord/Rij"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("3_kaas")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Kazen" type="Label" parent="Kaasbord/Rij"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+theme_type_variation = &"Getal"
+text = "20"
+horizontal_alignment = 2
+
+[node name="KaasMax" type="Label" parent="Kaasbord/Rij"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 1
+theme_type_variation = &"Klein"
+text = "/ 20"
+vertical_alignment = 2
+
+[node name="Ruimte" type="Control" parent="Kaasbord/Rij"]
+custom_minimum_size = Vector2(18, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="DuitIcoon" type="TextureRect" parent="Kaasbord/Rij"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("4_duit")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Duiten" type="Label" parent="Kaasbord/Rij"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+theme_type_variation = &"Getal"
+text = "150"
+
+[node name="Muntregen" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 210.0
+offset_top = 92.0
+offset_right = 330.0
+offset_bottom = 132.0
+mouse_filter = 2
+
+[node name="Golfbord" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -240.0
+offset_top = 16.0
+offset_right = 240.0
+offset_bottom = 140.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"Paneel"
+
+[node name="Lijst" type="VBoxContainer" parent="Golfbord"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Golf" type="Label" parent="Golfbord/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 30
+text = "Golf 1 van 6"
+horizontal_alignment = 1
+
+[node name="Fase" type="Label" parent="Golfbord/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "De markt is nog rustig"
+horizontal_alignment = 1
+
+[node name="Klok" type="ProgressBar" parent="Golfbord/Lijst"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"Balk"
+max_value = 1.0
+value = 0.6
+show_percentage = false
+
+[node name="Komt" type="Label" parent="Golfbord/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Klein"
+text = "Hierna: 8 × kaasdief"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Vraag" type="HBoxContainer" parent="Golfbord/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="Kap" type="PanelContainer" parent="Golfbord/Lijst/Vraag"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"Toets"
+
+[node name="Toets" type="Label" parent="Golfbord/Lijst/Vraag/Kap"]
+layout_mode = 2
+theme_type_variation = &"ToetsTekst"
+text = "G"
+horizontal_alignment = 1
+
+[node name="VraagTekst" type="Label" parent="Golfbord/Lijst/Vraag"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+text = "Laat de eerste golf komen"
+
+[node name="Spelerbord" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -380.0
+offset_top = 20.0
+offset_right = -24.0
+offset_bottom = 120.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_type_variation = &"Paneel"
+
+[node name="Rij" type="HBoxContainer" parent="Spelerbord"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Ambacht" parent="Spelerbord/Rij" instance=ExtResource("5_plaatje")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(76, 76)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Lijst" type="VBoxContainer" parent="Spelerbord/Rij"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Naam" type="HBoxContainer" parent="Spelerbord/Rij/Lijst"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Ambachtnaam" type="Label" parent="Spelerbord/Rij/Lijst/Naam"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 26
+text = "Stoker"
+
+[node name="Niveau" type="Label" parent="Spelerbord/Rij/Lijst/Naam"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Klein"
+text = "niveau 1"
+vertical_alignment = 2
+
+[node name="Ervaring" type="ProgressBar" parent="Spelerbord/Rij/Lijst"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BalkKaas"
+max_value = 1.0
+value = 0.35
+show_percentage = false
+
+[node name="Punten" type="HBoxContainer" parent="Spelerbord/Rij/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Kap" type="PanelContainer" parent="Spelerbord/Rij/Lijst/Punten"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"Toets"
+
+[node name="Toets" type="Label" parent="Spelerbord/Rij/Lijst/Punten/Kap"]
+layout_mode = 2
+theme_type_variation = &"ToetsTekst"
+text = "Tab"
+horizontal_alignment = 1
+
+[node name="PuntenTekst" type="Label" parent="Spelerbord/Rij/Lijst/Punten"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+theme_override_font_sizes/font_size = 19
+text = "1 punt te besteden"
+
+[node name="Midden" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Vizier" type="Control" parent="Midden"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = -24.0
+offset_top = -24.0
+offset_right = 24.0
+offset_bottom = 24.0
+mouse_filter = 2
+script = ExtResource("6_vizier")
+
+[node name="Slag" type="VBoxContainer" parent="Midden"]
+layout_mode = 0
+offset_left = -110.0
+offset_top = 34.0
+offset_right = 110.0
+offset_bottom = 100.0
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="Slagnaam" type="Label" parent="Midden/Slag"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Zweef"
+theme_override_font_sizes/font_size = 19
+text = "Drijfslag"
+horizontal_alignment = 1
+
+[node name="Opwind" type="ProgressBar" parent="Midden/Slag"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 10)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_type_variation = &"Balk"
+max_value = 1.0
+value = 0.5
+show_percentage = false
+
+[node name="Knallen" type="Control" parent="Midden/Slag"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("7_knallen")
+
+[node name="Regel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -640.0
+offset_top = -262.0
+offset_right = 640.0
+offset_bottom = -222.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"Zweef"
+text = "LMB plaatsen, RMB terug"
+horizontal_alignment = 1
+vertical_alignment = 2
+
+[node name="Bouwbalk" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -300.0
+offset_top = -204.0
+offset_right = 300.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 16
+alignment = 1

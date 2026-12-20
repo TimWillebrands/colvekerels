@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/geesten/geest.gd" id="1_geest"]
+[ext_resource type="PackedScene" path="res://modellen/geest_bullebak.glb" id="2_model"]
+
+[sub_resource type="CylinderShape3D" id="Shape_raak"]
+height = 2.45
+radius = 0.95
+
+[node name="GeestBullebak" type="Node3D"]
+script = ExtResource("1_geest")
+glow = 1.2
+eye_glow = 4.0
+
+[node name="Lijf" type="Node3D" parent="."]
+
+[node name="Model" parent="Lijf" instance=ExtResource("2_model")]
+
+[node name="Midden" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+
+[node name="Raak" type="Area3D" parent="."]
+collision_layer = 8
+collision_mask = 4
+monitoring = false
+
+[node name="Vorm" type="CollisionShape3D" parent="Raak"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.225, 0)
+shape = SubResource("Shape_raak")

@@ -1,0 +1,77 @@
+@tool
+class_name Plein
+extends Node3D
+## A cobbled square or yard: a rectangle of cobbles, size x by z, with a
+## ragged edge. Its origin is its middle. Only paint: the ground carries the
+## feet. It lies a hair above a `Straat`, so it wins where they meet.
+
+const SHADER := preload("res://bouwdoos/keien.gdshader")
+
+@export var size := Vector2(16, 12):
+	set(value):
+		size = Vector2(maxf(value.x, 0.5), maxf(value.y, 0.5))
+		_rebuild()
+## The ragged part of the edge, in metres.
+@export_range(0.0, 3.0, 0.05) var margin := 0.6:
+	set(value):
+		margin = value
+		_rebuild()
+@export_range(0.0, 0.3, 0.005) var lift := 0.045:
+	set(value):
+		lift = value
+		_rebuild()
+@export var cobble := Vector2(0.375, 0.375):
+	set(value):
+		cobble = value
+		_rebuild()
+@export var stone := Color("948d80"):
+	set(value):
+		stone = value
+		_rebuild()
+@export var stone_shade := Color("6f6c64"):
+	set(value):
+		stone_shade = value
+		_rebuild()
+@export var stone_light := Color("b0a796"):
+	set(value):
+		stone_light = value
+		_rebuild()
+
+var _visual: MeshInstance3D
+var _material: ShaderMaterial
+
+
+func _ready() -> void:
+	_rebuild()
+
+
+func _rebuild() -> void:
+	if not is_inside_tree():
+		return
+	if _visual == null:
+		_visual = MeshInstance3D.new()
+		_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_visual, false, Node.INTERNAL_MODE_BACK)
+		_material = ShaderMaterial.new()
+		_material.shader = SHADER
+	var hx := size.x * 0.5
+	var hz := size.y * 0.5
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-hx, lift, -hz), Vector3(hx, lift, -hz), Vector3(-hx, lift, hz), Vector3(hx, lift, hz)])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(size.x, 0), Vector2(0, size.y), Vector2(size.x, size.y)])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 1, 3, 2])
+	var quad := ArrayMesh.new()
+	quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	quad.surface_set_material(0, _material)
+	_visual.mesh = quad
+	_material.set_shader_parameter(&"width", size.x)
+	_material.set_shader_parameter(&"length_", size.y)
+	_material.set_shader_parameter(&"margin", margin)
+	_material.set_shader_parameter(&"kerb", 0.0)
+	_material.set_shader_parameter(&"square_pattern", 1.0)
+	_material.set_shader_parameter(&"cobble", cobble)
+	_material.set_shader_parameter(&"stone", stone)
+	_material.set_shader_parameter(&"stone_shade", stone_shade)
+	_material.set_shader_parameter(&"stone_light", stone_light)

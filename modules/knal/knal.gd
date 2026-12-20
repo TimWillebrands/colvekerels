@@ -6,13 +6,18 @@ extends "res://core/module.gd"
 ## This module owns no bodies. It announces "world.blast" on every peer and
 ## each module moves what it has authority over.
 ##
-## Uses service "kolvers". Service "blast": request_blast(), charges().
+## Uses service "kolvers", and "mods" when there is one, per peer:
+##   knal.ladingen  extra charges (a whole number, added to max_charges)
+##   knal.herladen  recharge speed: recharge_seconds / (1 + v)
+## Service "blast": request_blast(), charges(), max_charges_of_local() -> int.
 ## Bus: emits "world.blast" {pos, radius, speed, by}.
 
 const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
 
 @export var max_charges := 3
+## Show this module's own charge counter. Off when another HUD draws it.
+@export var show_display := true
 ## Seconds to win one charge back.
 @export var recharge_seconds := 8.0
 @export_group("Blast")
@@ -35,6 +40,7 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"knal:boom", _on_boom)
 	ctx.provide(&"blast", self)
 	_local_charges = max_charges
+	_label.visible = show_display
 
 
 # --- service ---------------------------------------------------------------
@@ -53,6 +59,29 @@ func charges() -> float:
 	return _local_charges
 
 
+func max_charges_of_local() -> int:
+	return _max_of(ctx.net.local_id())
+
+
+## Most charges a peer can hold, with their bonus.
+func _max_of(peer_id: int) -> int:
+	var extra := int(roundf(_mod(peer_id, &"knal.ladingen")))
+	return maxi(max_charges + extra, 1)
+
+
+## Charges a peer wins back per second.
+func _gain_of(peer_id: int) -> float:
+	var seconds := maxf(recharge_seconds, 0.1) / maxf(1.0 + _mod(peer_id, &"knal.herladen"), 0.25)
+	return 1.0 / seconds
+
+
+func _mod(peer_id: int, key: StringName) -> float:
+	var mods := ctx.service(&"mods")
+	if mods == null or not mods.has_method("total"):
+		return 0.0
+	return float(mods.total(peer_id, key))
+
+
 # --- host ------------------------------------------------------------------
 
 func _host_on_request(sender: int, data: Variant) -> void:
@@ -62,7 +91,7 @@ func _host_on_request(sender: int, data: Variant) -> void:
 	var found: Variant = kolvers.eye_of(sender)
 	if found == null:
 		return
-	var left: float = _host_charges.get(sender, float(max_charges))
+	var left: float = _host_charges.get(sender, float(_max_of(sender)))
 	if left < 1.0:
 		return
 	left -= 1.0
@@ -87,12 +116,13 @@ func _host_on_request(sender: int, data: Variant) -> void:
 func _physics_process(delta: float) -> void:
 	if ctx == null:
 		return
-	var gain := delta / maxf(recharge_seconds, 0.1)
-	_local_charges = minf(_local_charges + gain, max_charges)
+	var me := ctx.net.local_id()
+	_local_charges = minf(_local_charges + delta * _gain_of(me), _max_of(me))
 	if ctx.net.is_host():
 		for peer_id: int in _host_charges:
-			_host_charges[peer_id] = minf(float(_host_charges[peer_id]) + gain, max_charges)
-	_label.text = "Knal: %d" % int(_local_charges)
+			_host_charges[peer_id] = minf(float(_host_charges[peer_id]) + delta * _gain_of(peer_id), _max_of(peer_id))
+	if show_display:
+		_label.text = "Knal: %d" % int(_local_charges)
 
 
 # --- every peer ------------------------------------------------------------

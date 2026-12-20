@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/vonk.gd" id="1_xme27"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/ster.tres" id="2_dbcj0"]
+[ext_resource type="Texture2D" path="res://modules/effecten/vonken/zacht.tres" id="3_xpfnj"]
+
+[sub_resource type="Gradient" id="Gradient_7bea3"]
+colors = PackedColorArray(0.72156864, 1, 0.95686275, 1, 0.30980393, 0.8392157, 0.78431374, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_yuaea"]
+gradient = SubResource("Gradient_7bea3")
+width = 64
+
+[sub_resource type="Curve" id="Curve_0xhsu"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_0noik"]
+width = 64
+curve = SubResource("Curve_0xhsu")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rwfy8"]
+emission_shape = 1
+emission_sphere_radius = 0.5
+direction = Vector3(0, 1, 0)
+spread = 15.0
+initial_velocity_min = 1.0
+initial_velocity_max = 2.5
+gravity = Vector3(0, 0, 0)
+scale_curve = SubResource("CurveTexture_0noik")
+color_ramp = SubResource("GradientTexture1D_yuaea")
+
+[sub_resource type="QuadMesh" id="QuadMesh_tpq6e"]
+material = ExtResource("2_dbcj0")
+size = Vector2(0.45, 0.45)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stwax"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+depth_draw_mode = 2
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(0.30980393, 0.8392157, 0.78431374, 0.6)
+albedo_texture = ExtResource("3_xpfnj")
+disable_receive_shadows = true
+billboard_mode = 1
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_v5kp8"]
+size = Vector2(1.4, 1.4)
+
+[node name="Verschijnen" type="Node3D" unique_id=719758938]
+script = ExtResource("1_xme27")
+glow_seconds = 0.4
+grow_from = 0.2
+grow_to = 1.5
+
+[node name="Glinsters" type="GPUParticles3D" parent="." unique_id=463034073]
+cast_shadow = 0
+emitting = false
+amount = 12
+lifetime = 0.7
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_rwfy8")
+draw_pass_1 = SubResource("QuadMesh_tpq6e")
+
+[node name="Gloed" type="MeshInstance3D" parent="." unique_id=366624860]
+material_override = SubResource("StandardMaterial3D_stwax")
+cast_shadow = 0
+mesh = SubResource("QuadMesh_v5kp8")
