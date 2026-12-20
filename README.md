@@ -56,6 +56,11 @@ middle and the next one stacks, at open ground and it lands on a grid. Left
 mouse places it (and keeps the piece picked), `R` turns it, the wheel tries
 the other ways it fits, right mouse steps back; a zipline takes two clicks,
 one per pole. `X` removes the piece you look at.
+Jump under a zipline's rope (from a deck or firm ground; the bog holds you)
+and you catch it: you slide downhill, keep the speed you came with, and fly
+on past the far pole. `Space` jumps off, `Ctrl` lets go. With the guild's
+Stoomhaak, `W` and `S` drive you along the rope, uphill too. Run onto a
+launcher and it throws you about 6 m up, high enough to catch a rope above it.
 In the book, click a glowing node to take it (or walk the web with the arrow
 keys and press `Enter`), drag to pan a page, use the wheel (or `+` and `-`)
 to zoom, and hover a node to read what it gives.
@@ -92,6 +97,8 @@ For the cheese market:
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
 | Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `sell_refund`. |
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `tokkelbaan.tscn`, `springplank.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
+| How a zipline ride feels: catching, hanging, sliding, letting go, the hook | `modules/bouwsels/tokkelbaan.tscn` | The root's Grabbing, Hanging, Sliding and Hook groups (`grab_below`, `grab_reach`, `hang`, `slide_gravity`, `drag`, `release_hop`, `hook_speed`, ...). |
+| How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` area is where it fires. |
 | How pieces join | The same scenes | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits` and `twists`. |
 | Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order of keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | A class: bonuses, text, look, colour | `modules/ambachten/mepper.tres`, `bouwkundige.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
@@ -154,6 +161,10 @@ calls `launch_local(change, cancel_fall)`, a zipline hands the kolver to a
 carrier with `carry_local`. While carried, SUCC rests, the kolver goes where
 the carrier says and stops at anything solid, and other peers see it in the
 air.
+The bouwsels module decides when: a kolver in the air catches a rope on its
+way up from as far as `grab_below` under it, otherwise only when its hands
+pass the rope, and `modules/bouwsels/rit.gd` carries it. A launcher fires
+when the local kolver is in its `Veer` area, once per `relaunch_seconds`.
 
 Do not edit `addons/SUCC/`, so it can be replaced by a newer release. Its demo
 folder is left out. `kolver.gd` overrides three of its internals and, while
@@ -390,19 +401,20 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
-| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)`, `can_place(kind, xf, xf2)`, `request_build(kind, xf, xf2)`, `request_remove(id)`, `info(id)`, `line(id)` |
+| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)`, `can_place(kind, xf, xf2)`, `request_build(kind, xf, xf2)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.cheese`,
 `match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
-`structure.built`, `structure.removed`, `treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
+`structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
 `progress.unlocked`, `mods.changed`. Effecten and scherm only listen; take
 either out and the game still plays.
 
 A bonus is a named number in `mods`, such as `slag.schade`, `bouw.korting`,
 `loop.snelheid` or `toren.pijltoren.tempo`. Classes, web nodes and guild
 nodes grant them; the module that owns the thing reads them. Bouwsels reads
-`bouwsel.korting` and `bouwsel.bereik`. A new upgrade is
+`bouwsel.korting`, `bouwsel.bereik`, `tokkel.haak`, `tokkel.snelheid` and
+`springplank.kracht`. A new upgrade is
 a new entry in a list, not new code, as long as its key is one a module reads.
 
 Level groups: `pad` (`Pad`), `kaasmarkt` (`Kaasmarkt`), `bouwverbod`
@@ -470,10 +482,14 @@ ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
 `geesten_module.gd`, `golven_module.gd`, `schatkist_module.gd`,
 `torens_module.gd`, `bouwsels_module.gd`, `ambachten_module.gd`,
 `aanwas_module.gd`, `aanwas_boog_module.gd`, `effecten_module.gd`,
-`inslag_module.gd` (the impact of a struck ball) and `baan_module.gd`. Their
+`inslag_module.gd` (the impact of a struck ball), `ritten_module.gd` (riding
+a zipline and being thrown by a launcher, with measured speeds and heights)
+and `baan_module.gd`. Their
 expectations follow the scenes' numbers, so tuning does not break them.
 `geesten_net.sh`, `golven_net.sh`, `torens_net.sh`, `bouwsels_net.sh` and
-`aanwas_net.sh` run a host, a client and a late joiner for one module each.
+`aanwas_net.sh` run a host, a client and a late joiner for one module each;
+`ritten_net.sh` has a host and a client that each must see the other's grab,
+release and launch.
 
 ```sh
 godot --headless --path . -- --solo --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd
@@ -517,6 +533,6 @@ a harder match without editing a scene. See the top of the file.
 - The sounds are synthesised placeholders.
 - The figures' movements were judged from pictures, not from playing. The
   box figure of the speelgoed ruleset does not move its limbs.
-- The zipline and the launcher stand but do not carry anyone yet; the ride
-  comes on top of `structures.line(id)` and the launcher's `Veer` area.
+- A zipline rider keeps the figure's in-the-air pose; there is no hanging
+  pose, so the strap to the rope ends above the head, not in the hands.
 - Everything in the ideas document past these two milestones.

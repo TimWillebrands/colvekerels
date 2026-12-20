@@ -26,6 +26,12 @@ to deck and jump onto a stacked one.
 - `piece-remove`: X on a piece removes it and refunds half; "Er staat iets op" when a piece or a
   tower stands on it.
 - `piece-walk`: decks carry a kolver; a hop gets onto the first one (its top is 0.5 m up).
+- `piece-ride`: jumping under a zipline's rope (from a deck; the bog allows no jump) catches it; the
+  rider hangs 2.5 m below it by a short strap, slides downhill, keeps its incoming speed, flies on
+  past the far pole; Space jumps off, Ctrl lets go; the hint line says "Spring om de kabel te
+  grijpen" under a rope and the keys while riding. With "tokkel.haak" W/S drive along it.
+- `piece-launch`: walking or running into a launcher throws the kolver about 6 m up; under a rope it
+  catches the rope on the way up. The board squashes and springs back; a dust puff and a boing.
 
 ## How to get to it (user POV)
 
@@ -36,6 +42,13 @@ to deck and jump onto a stacked one.
 - Look at a piece (outside build mode) and press `X`.
 
 ## Driving it with drive.sh
+
+Riding and launching: `scenarios/tokkelen_en_springen.txt`, run with `--bouwsels-unlocked` (the
+guild unlocks the zipline and the launcher only after a wave; the flag opens every piece). It
+builds a deck, a zipline from the deck's top 14 to 16 m into the bog and a launcher against the
+deck's north edge, runs from the deck into the launcher, rides the rope past the far pole, then
+catches the rope again with a jump from a second deck. `riding` in a snapshot is the zipline the
+kolver hangs from, or -1.
 
 Preconditions:
 
@@ -55,6 +68,15 @@ Preconditions:
 - **Proof.** `06_van_opzij.png` from (1, -8): three decks in a row and one on the middle one.
 
 ## Gotchas
+
+- `aim` is not exact: the first aim after a click can land 0.8 m off, and even a second one can
+  miss by about 1 m. Aim twice, and pick targets that tolerate it (a grid cell, a pole onto a
+  deck's top); stacking a deck (within 0.4 m of the middle) and a zipline's far pole 20 m away
+  are not reliable. `aim_hit` in a snapshot says where the build aim meets the world.
+- From a 1.5 m eye the ground just past a deck is out of sight: an aim there lands on the deck's
+  near edge. Place a piece beyond a deck from the other side, or from on top of the deck.
+- The bog holds a kolver to about 0.5 m/s and allows no jump. Give `walkto` across the meadow
+  30 s or more, and jump from a deck.
 
 - Aim with `aim X Y Z`, not with `look`: `walkto` stops up to 0.8 m off, and a ghost on a 2 m
   grid then lands a whole cell elsewhere.

@@ -24,7 +24,7 @@ extends "res://modules/bouwsels/bouwstuk.gd"
 ## Metres the rider hangs beside the rope, so the body passes the poles.
 @export_range(0.0, 1.5, 0.05) var side_offset := 0.55
 ## Height of the rider's hands above the feet; the strap runs from there to the rope.
-@export_range(0.5, 3.0, 0.05) var hand_height := 2.0
+@export_range(0.5, 3.0, 0.05) var hand_height := 1.85
 ## How fast a rider is drawn to hanging height after the grab, in metres per second.
 @export_range(1.0, 40.0, 0.5) var pull_speed := 10.0
 

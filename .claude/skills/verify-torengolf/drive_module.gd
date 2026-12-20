@@ -31,7 +31,8 @@ extends "res://core/module.gd"
 ##   state NAME                   save NAME.json with what the services report (book_open, and
 ##                                book_choosing: the book offers the class starts; structures:
 ##                                pieces standing, structure_selected, structure_top_y: the highest
-##                                piece's origin, structure_spots: kind@x,y,z of each, riding: the
+##                                piece's origin, structure_spots: kind@x,y,z of each, >x,y,z for a
+##                                zipline's second pole, riding: the
 ##                                zipline the kolver hangs from or -1, aim_hit: where the build aim
 ##                                from the eyes meets the world)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=); a miss fails the run.
@@ -293,7 +294,11 @@ func _snapshot() -> Dictionary:
 		for id: int in structures.ids():
 			var at: Vector3 = (structures.info(id)["xf"] as Transform3D).origin
 			top = maxf(top, at.y)
-			spots.append("%s@%.1f,%.1f,%.1f" % [structures.info(id)["kind"], at.x, at.y, at.z])
+			var spot := "%s@%.1f,%.1f,%.1f" % [structures.info(id)["kind"], at.x, at.y, at.z]
+			var far: Variant = structures.info(id).get("xf2")
+			if far is Transform3D:
+				spot += ">%.1f,%.1f,%.1f" % [far.origin.x, far.origin.y, far.origin.z]
+			spots.append(spot)
 		s["structure_top_y"] = snappedf(top, 0.01)
 		s["structure_spots"] = " ".join(spots)
 		if structures.has_method("riding"):
