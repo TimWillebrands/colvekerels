@@ -9,7 +9,8 @@ extends "res://core/module.gd"
 ## rules with stand-in "treasury" and "progress" that come and go, removing
 ## and the refund, the support rule, the two-point piece, a real kolver
 ## walking from deck to deck and jumping onto a stacked one, building out of a
-## square's edge, and the two build modes leaving each other. Prints BOUWSELS PASS or BOUWSELS FAIL and exits
+## square's edge, looking out over a deck's edges from anywhere on it, and the
+## two build modes leaving each other. Prints BOUWSELS PASS or BOUWSELS FAIL and exits
 ## 0 or 1.
 ##
 ## Network (tests/bouwsels_net.sh): --bouwsels-net=host|client|late. The host
@@ -128,6 +129,7 @@ func _run_solo() -> void:
 	await _two_points(structures, kolvers, open)
 	await _walking(structures, kolvers, open)
 	await _square_edges(structures, kolvers, arena, pad, open)
+	await _looking_out(structures, kolvers, open)
 	await _modes_exclude(structures)
 
 	# Reset.
@@ -521,6 +523,55 @@ func _square_edges(structures: Object, kolvers: Object, arena: Object, pad: Node
 	plein.queue_free()
 	await _ticks(2)
 	ctx.bus.emit(&"arena.loaded", {"path": "plein"})
+
+
+## A real kolver stands on a deck stacked on another, so every edge of the top
+## deck is free and the ground past it lies 1.5 m lower, with the lower deck's
+## free edges just under it. From nine spots across the top deck it looks out
+## over each edge, anywhere along it: every look lays the next deck flush
+## against that edge and level with it. A look at the middle stacks.
+func _looking_out(structures: Object, kolvers: Object, open: Vector3) -> void:
+	_stand(kolvers, open + Vector3(3, 0, -2))
+	await _ticks(3)
+	var low := await _build(structures, "vlonder", _at(open))
+	var top_xf := Transform3D(Basis.IDENTITY, open + Vector3(0, 1, 0))
+	var high := await _build(structures, "vlonder", top_xf)
+	var me: Node = kolvers.local_kolver()
+	var planks := top_xf.origin.y + 0.5
+	var outs: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
+	var looks := 0
+	var misses: Array[String] = []
+	var stacked := 0
+	for u: float in [-0.7, 0.0, 0.7]:
+		for v: float in [-0.7, 0.0, 0.7]:
+			var spot := top_xf.origin + Vector3(u, 0, v)
+			me.velocity = Vector3.ZERO
+			me.teleport(Transform3D(Basis.IDENTITY, spot + Vector3.UP * 0.6))
+			await _ticks(12)
+			var eye: Vector3 = kolvers.local_aim()["origin"]
+			for out in outs:
+				var along := Vector3.UP.cross(out)
+				var wanted := top_xf.origin + out * 2.0
+				for side: float in [-0.85, -0.4, 0.0, 0.4, 0.85]:
+					for over: float in [0.4, 1.0]:
+						var crossing := top_xf.origin + out + along * side + Vector3.UP * (0.5 + over)
+						var found: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (crossing - eye).normalized(), "yaw": 0.0})
+						looks += 1
+						var at: Vector3 = (found["xf"] as Transform3D).origin
+						if not found["on_socket"] or at.distance_to(wanted) > 0.01:
+							misses.append("from %s over %s at %.2f,%.1f -> %s" % [Vector2(u, v), out, side, over, at])
+			var middle: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (Vector3(open.x + 0.2, planks, open.z - 0.1) - eye).normalized(), "yaw": 0.0})
+			if middle["on_socket"] and (middle["xf"] as Transform3D).origin.distance_to(top_xf.origin + Vector3.UP) < 0.01:
+				stacked += 1
+	_expect("from anywhere on a deck, a look out over any free edge joins it flush and level (%d looks)" % looks,
+		misses.is_empty(), "%d missed: %s" % [misses.size(), misses.slice(0, 6)])
+	_expect("from anywhere on it, a look at its middle stacks", stacked == 9, "%d of 9" % stacked)
+	_stand(kolvers, open + Vector3(3, 0, -2))
+	await _ticks(3)
+	structures.request_remove(high)
+	await _ticks(3)
+	structures.request_remove(low)
+	await _ticks(3)
 
 
 func _modes_exclude(structures: Object) -> void:
