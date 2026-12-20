@@ -20,7 +20,10 @@ extends "res://core/module.gd"
 ## `arc_length` metres of that path as fading amber dots, with a ring where
 ## it lands. It simulates the ball like the physics engine does: gravity, then
 ## damping, then a step, one physics tick at a time.
-## Bus: emits "stroke.struck" {peer, ball, kind, power} on every peer.
+## Bus: emits "stroke.struck" {peer, ball, kind, power} on every peer. For the
+## local player only, and before the host has answered: "stroke.windup"
+## {peer, charge} whenever the wind-up changes, and "stroke.swung" {peer,
+## kind, power} the moment a stroke is asked for.
 
 const InputUtil = preload("res://core/input_util.gd")
 const Soort = preload("res://modules/slag/slag_soort.gd")
@@ -70,6 +73,8 @@ const Layers = preload("res://core/layers.gd")
 var _kind_index := 0
 var _charging := false
 var _charge := 0.0
+## The wind-up last told on the bus.
+var _told_charge := 0.0
 var _dots: MultiMeshInstance3D
 var _ring: MeshInstance3D
 
@@ -133,6 +138,7 @@ func request_strike(kind: String, power: float) -> void:
 	var aim: Dictionary = kolvers.local_aim()
 	if aim.is_empty():
 		return
+	ctx.bus.emit(&"stroke.swung", {"peer": ctx.net.local_id(), "kind": kind, "power": power})
 	ctx.net.send_to_host(&"slag:strike", {
 		"kind": kind, "power": power, "yaw": aim["yaw"], "pitch": aim["pitch"],
 	})
@@ -269,6 +275,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if _charging:
 		_charge = minf(_charge + delta / _windup(), 1.0)
+	if not is_equal_approx(_charge, _told_charge):
+		_told_charge = _charge
+		ctx.bus.emit(&"stroke.windup", {"peer": ctx.net.local_id(), "charge": _charge})
 	if show_display:
 		_label.text = current_label()
 		_bar.value = _charge

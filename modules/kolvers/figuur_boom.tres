@@ -1,0 +1,91 @@
+[gd_resource type="AnimationNodeBlendTree" format=3]
+
+[sub_resource type="AnimationNodeOneShot" id="AnimationNodeOneShot_qgxpf"]
+filter_enabled = true
+filters = ["Kolver/Heup/Rug", "Kolver/Heup/Rug/Nek", "Kolver/Heup/Rug/Schort", "Kolver/Heup/Rug/SchouderL", "Kolver/Heup/Rug/SchouderL/ElleboogL", "Kolver/Heup/Rug/SchouderL/ElleboogL/PolsL", "Kolver/Heup/Rug/SchouderR", "Kolver/Heup/Rug/SchouderR/ElleboogR", "Kolver/Heup/Rug/SchouderR/ElleboogR/PolsR"]
+fadein_time = 0.1
+fadeout_time = 0.25
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_bk5q3"]
+animation = &"bouw"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_00cp2"]
+animation = &"hurk"
+
+[sub_resource type="AnimationNodeBlend2" id="AnimationNodeBlend2_imcm2"]
+
+[sub_resource type="AnimationNodeBlend2" id="AnimationNodeBlend2_cx24v"]
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_l5p1y"]
+animation = &"lucht"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_rajm1"]
+animation = &"opwinden"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_8xnj7"]
+animation = &"ren"
+
+[sub_resource type="AnimationNodeOneShot" id="AnimationNodeOneShot_yijh3"]
+filter_enabled = true
+filters = ["Kolver/Heup/Rug", "Kolver/Heup/Rug/Nek", "Kolver/Heup/Rug/Schort", "Kolver/Heup/Rug/SchouderL", "Kolver/Heup/Rug/SchouderL/ElleboogL", "Kolver/Heup/Rug/SchouderL/ElleboogL/PolsL", "Kolver/Heup/Rug/SchouderR", "Kolver/Heup/Rug/SchouderR/ElleboogR", "Kolver/Heup/Rug/SchouderR/ElleboogR/PolsR"]
+fadein_time = 0.05
+fadeout_time = 0.26
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_4l4qe"]
+animation = &"slag"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_ogoyj"]
+animation = &"sluip"
+
+[sub_resource type="AnimationNodeBlend2" id="AnimationNodeBlend2_06x83"]
+
+[sub_resource type="AnimationNodeTimeScale" id="AnimationNodeTimeScale_q7h7m"]
+
+[sub_resource type="AnimationNodeBlend2" id="AnimationNodeBlend2_6rs2y"]
+filter_enabled = true
+filters = ["Kolver/Heup/Rug", "Kolver/Heup/Rug/Nek", "Kolver/Heup/Rug/Schort", "Kolver/Heup/Rug/SchouderL", "Kolver/Heup/Rug/SchouderL/ElleboogL", "Kolver/Heup/Rug/SchouderL/ElleboogL/PolsL", "Kolver/Heup/Rug/SchouderR", "Kolver/Heup/Rug/SchouderR/ElleboogR", "Kolver/Heup/Rug/SchouderR/ElleboogR/PolsR"]
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_i2ciq"]
+animation = &"sta"
+
+[sub_resource type="AnimationNodeTimeScale" id="AnimationNodeTimeScale_62a54"]
+
+[sub_resource type="AnimationNodeBlend2" id="AnimationNodeBlend2_ywirk"]
+
+[resource]
+nodes/output/position = Vector2(460, 220)
+nodes/sta/node = SubResource("AnimationNodeAnimation_i2ciq")
+nodes/sta/position = Vector2(-1100, -260)
+nodes/ren/node = SubResource("AnimationNodeAnimation_8xnj7")
+nodes/ren/position = Vector2(-1320, -100)
+nodes/hurk/node = SubResource("AnimationNodeAnimation_00cp2")
+nodes/hurk/position = Vector2(-1100, 120)
+nodes/sluip/node = SubResource("AnimationNodeAnimation_ogoyj")
+nodes/sluip/position = Vector2(-1320, 280)
+nodes/lucht/node = SubResource("AnimationNodeAnimation_l5p1y")
+nodes/lucht/position = Vector2(-640, 200)
+nodes/opwinden/node = SubResource("AnimationNodeAnimation_rajm1")
+nodes/opwinden/position = Vector2(-420, 260)
+nodes/slag_clip/node = SubResource("AnimationNodeAnimation_4l4qe")
+nodes/slag_clip/position = Vector2(-200, 320)
+nodes/bouw_clip/node = SubResource("AnimationNodeAnimation_bk5q3")
+nodes/bouw_clip/position = Vector2(20, 380)
+nodes/tempo/node = SubResource("AnimationNodeTimeScale_62a54")
+nodes/tempo/position = Vector2(-1100, -100)
+nodes/sluiptempo/node = SubResource("AnimationNodeTimeScale_q7h7m")
+nodes/sluiptempo/position = Vector2(-1100, 280)
+nodes/lopen/node = SubResource("AnimationNodeBlend2_cx24v")
+nodes/lopen/position = Vector2(-880, -200)
+nodes/sluipen/node = SubResource("AnimationNodeBlend2_06x83")
+nodes/sluipen/position = Vector2(-880, 160)
+nodes/hurken/node = SubResource("AnimationNodeBlend2_imcm2")
+nodes/hurken/position = Vector2(-640, -40)
+nodes/zweven/node = SubResource("AnimationNodeBlend2_ywirk")
+nodes/zweven/position = Vector2(-420, 40)
+nodes/spannen/node = SubResource("AnimationNodeBlend2_6rs2y")
+nodes/spannen/position = Vector2(-200, 100)
+nodes/slag/node = SubResource("AnimationNodeOneShot_yijh3")
+nodes/slag/position = Vector2(20, 160)
+nodes/bouw/node = SubResource("AnimationNodeOneShot_qgxpf")
+nodes/bouw/position = Vector2(240, 220)
+node_connections = [&"output", 0, &"bouw", &"tempo", 0, &"ren", &"sluiptempo", 0, &"sluip", &"lopen", 0, &"sta", &"lopen", 1, &"tempo", &"sluipen", 0, &"hurk", &"sluipen", 1, &"sluiptempo", &"hurken", 0, &"lopen", &"hurken", 1, &"sluipen", &"zweven", 0, &"hurken", &"zweven", 1, &"lucht", &"spannen", 0, &"zweven", &"spannen", 1, &"opwinden", &"slag", 0, &"spannen", &"slag", 1, &"slag_clip", &"bouw", 0, &"slag", &"bouw", 1, &"bouw_clip"]

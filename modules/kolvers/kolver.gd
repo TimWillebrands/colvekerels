@@ -16,6 +16,10 @@ extends SUCC
 ##   CameraRig    the camera; removed for other players
 ## set_look() swaps what is under Rig/Lijf for another figure (a class's
 ## model) and adds a small marker in the player's colour above the head.
+##
+## A figure that moves has show_motion() and gesture(), like figuur.gd: the
+## kolver tells it every frame how it moves, on every peer. A figure without
+## them stands still and is only squashed to crouch.
 
 const Layers = preload("res://core/layers.gd")
 const Net = preload("res://core/net/net.gd")
@@ -38,7 +42,15 @@ var spawn_position := Vector3.ZERO
 var net_state: Dictionary = {}
 var track := Track.new()
 
+## How far a stroke is wound up, 0 to 1. Local: set by the kolvers module.
+## Remote: received with the state.
+var windup := 0.0
+## Remote only: whether the kolver stood on something in the newest state.
+var net_on_floor := true
+
 var _lijf: Node3D
+## The figure under Rig/Lijf when it can move, or null.
+var _figure: Node3D
 var _color := Color.GRAY
 ## The tuning this kolver started with; `config` is a copy that bonuses change.
 var _base_config: SUCCConfig
@@ -104,6 +116,7 @@ func set_look(scene: PackedScene, marker_height: float = 2.05) -> void:
 	# Models face +Z; a kolver looks along -Z.
 	made.rotation.y = PI
 	_lijf.add_child(made)
+	_figure = made if made.has_method(&"show_motion") and made.has_method(&"gesture") else null
 	var marker := MeshInstance3D.new()
 	marker.name = "Kenteken"
 	var mesh := SphereMesh.new()
@@ -121,6 +134,21 @@ func set_look(scene: PackedScene, marker_height: float = 2.05) -> void:
 	# Others need to see whose figure this is; your own marker would sit in your view.
 	marker.visible = not is_local
 	_lijf.add_child(marker)
+
+
+## Make the figure do something once, such as "slag". False when it cannot.
+func gesture(gesture_name: StringName) -> bool:
+	return _figure != null and bool(_figure.gesture(gesture_name))
+
+
+## The figure when it can move, or null (tests and tools).
+func figure() -> Node3D:
+	return _figure
+
+
+## Whether the kolver stands on something, on any peer.
+func on_floor() -> bool:
+	return floor_type != FloorType.NONE if is_local else net_on_floor
 
 
 ## Local: add velocity from outside, such as a blast.
@@ -147,9 +175,11 @@ func center_height() -> float:
 
 
 ## Remote: a state arrived for this kolver, stamped in host ticks.
-func receive_state(tick: float, at: Vector3, moving: Vector3, facing: float, looking: float, crouching: bool) -> void:
+func receive_state(tick: float, at: Vector3, moving: Vector3, facing: float, looking: float, crouching: bool, standing: bool = true, wound: float = 0.0) -> void:
 	net_state = {"pos": at, "vel": moving, "yaw": facing, "pitch": looking}
 	crouched = crouching
+	net_on_floor = standing
+	windup = wound
 	track.push(tick, at, Quaternion(Vector3.UP, facing), moving)
 
 
@@ -253,11 +283,28 @@ func _process(delta: float) -> void:
 			global_position = found[0]
 			basis = Basis(found[1] as Quaternion)
 	_squash(delta)
+	_move_figure(delta)
 	super(delta)
+
+
+## Tell the figure how the kolver moves, in the kolver's own frame.
+func _move_figure(delta: float) -> void:
+	if _figure == null:
+		return
+	var moving: Vector3 = velocity
+	var looking := pitch
+	if not is_local:
+		moving = net_state.get("vel", Vector3.ZERO)
+		looking = net_state.get("pitch", 0.0)
+	var own := global_transform.basis.inverse() * moving
+	_figure.show_motion(Vector2(own.x, -own.z), on_floor(), crouched, looking, windup, delta)
 
 
 func _squash(delta: float) -> void:
 	var target := config.crouch_height / config.stand_height if crouched else 1.0
+	# A figure that crouches by itself is squashed only as far as it asks.
+	if crouched and _figure != null and "crouch_squash" in _figure:
+		target = clampf(float(_figure.get("crouch_squash")), target, 1.0)
 	# A crouch in the air lifts the feet at once, so the body shrinks at once.
 	var airborne := is_local and floor_type != FloorType.FLOOR
 	_lijf.scale.y = target if airborne else move_toward(_lijf.scale.y, target, SQUASH_SPEED * delta)

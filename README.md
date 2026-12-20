@@ -79,7 +79,10 @@ For the cheese market:
 | What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. |
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
 | Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `sell_refund`. |
-| A class: bonuses, text, look | `modules/ambachten/stoker.tres`, `dijker.tres` | `mods`, `look`, the texts. |
+| A class: bonuses, text, look | `modules/ambachten/stoker.tres`, `dijker.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), the texts. |
+| How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/stoker.tscn`, `dijker.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. Both share `figuur_boom.tres`. |
+| The movements themselves | `art/kolver_stoker-NN.crocotile`, `kolver_dijker-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
+| What makes a kolver swing or hammer | `rulesets/kaasmarkt.tscn`, node `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
 | The growth paths and the guild's tree | `modules/aanwas/aanwas.tscn` | `groeipaden` and `gildeknopen`; experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
 | The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. |
@@ -154,13 +157,48 @@ its MCP server.
 1. Save the model as `art/NAME-01.crocotile`; each later version gets the next
    number. One unit is one metre, and the origin is on the ground.
 2. Run `tools/publish_model.sh NAME`. It checks the newest revision and writes
-   `modellen/NAME.glb`. Add the name of a Theatre act to bake its animation.
+   `modellen/NAME.glb`, with every Theatre act of the model baked in as an
+   animation of that name. Name acts after `NAME` to bake only those.
 3. Put a `Model` piece in a level and pick the `.glb`.
 
 `tools/toon_model.sh NAME` photographs a published model in the game's light
 beside a 1.8 m post, to check its size and colours. `tools/maak_plaatje.sh
 NAME` renders its picture for the screens into `modellen/plaatjes/`.
 `tools/maak_geluid.py` makes the sounds in `modules/effecten/geluid/`.
+
+### A figure that moves
+
+The two kolvers, `kolver_stoker` and `kolver_dijker`, are built from rigid
+parts hung on empty joints (the `gewricht` prefab): `Heup` carries `DijL`,
+`DijR` and `Rug`; a `Dij` carries its `Knie`; `Rug` carries `Nek` and each
+`Schouder`, then `Elleboog`, then `Pols`, which holds the hand and the tool.
+A joint has no turn at rest, so a key on it is the turn away from the rest
+pose.
+
+Each movement is a Theatre act that keys those joints: `sta-loop`, `ren-loop`,
+`hurk-loop`, `sluip-loop`, `lucht-loop`, `opwinden-loop`, `slag` and `bouw`.
+Godot loops an animation whose name ends in `-loop` and drops that ending, so
+the game knows them as `sta`, `ren` and so on. The acts hold a key for every
+frame, 30 a second, so in Crocotile a movement is easier to replace than to
+nudge.
+
+A figure scene in `modules/kolvers/figuren/` inherits the `.glb` and adds an
+`AnimationTree`, `Beweging`, that mixes the clips; `figuur.gd` on its root
+feeds the tree. Open the scene to play the clips and change the mix. The
+kolver tells the figure how it moves on every peer: speed, crouch, on the
+ground or not, the look up or down and the wind-up travel with its state.
+
+- Another class: make its model with the same joints and acts and publish
+  it. Make a New Inherited Scene of the `.glb`, put `figuur.gd` on its root
+  and add an `AnimationTree` named `Beweging` with `figuur_boom.tres` as its
+  tree and the model's `AnimationPlayer` as its player. Set that scene as the
+  class's `look`.
+- Another gesture: add the act, publish, add a OneShot node with the
+  gesture's name to the tree, and an entry in `gestures` on the `kolvers`
+  module for the bus event that sets it off.
+- A figure without `show_motion()` and `gesture()`, such as the box figure in
+  `kolver.tscn` or a plain `.glb`, still works: it stands still and is
+  squashed to crouch.
 
 Publishing and the MCP server need Crocbrain once per machine:
 
@@ -188,7 +226,7 @@ art/         Crocotile sources, numbered revisions
 modellen/    models the game loads, made from art/ by tools/
 modules/     gameplay: every folder can be deleted or replaced
   arena/       opens the level on every peer
-  kolvers/     player bodies and movement
+  kolvers/     player bodies and movement; figuren/ are the figures that move
   ballen/      balls
   kegels/      pins, standing in for enemies
   slag/        the stroke, and the path a ball will take while winding up
@@ -268,7 +306,7 @@ Modules set up and start in the order they have in the ruleset scene.
 | Service | Provided by | Offers |
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
-| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(velocity)`, `set_local_brain(brain)`, `kolver_count()` |
+| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(velocity)`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `gesture(peer, name)` |
 | `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_ids()`, `ball_count()` |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
 | `stroke` | slag | `request_strike(kind, power)`, `kind_ids()`, `current_kind()` |
@@ -281,6 +319,8 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | `arena.loaded` | arena, on every peer | `path` |
 | `kolver.spawned` | kolvers | `peer`, `local` |
 | `stroke.struck` | slag, on every peer | `peer`, `ball`, `kind`, `power` |
+| `stroke.windup` | slag, for the local player | `peer`, `charge` |
+| `stroke.swung` | slag, for the local player, before the host answers | `peer`, `kind`, `power` |
 | `world.blast` | knal, on every peer | `pos`, `radius`, `speed`, `by` |
 
 | Level group | Added by | A module may call |
@@ -374,6 +414,17 @@ expectations follow the scenes' numbers, so tuning does not break them.
 host, a client and a late joiner for one module each.
 
 ```sh
+godot --headless --path . -- --solo --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd
+GODOT=/path/to/godot tests/figuur_net.sh
+```
+
+The first checks that both classes' figures have their clips and follow the
+kolver: standing, running, sideways, backwards, in the air, crouched, winding
+up, striking and gestures. The second runs a host and a client that each must
+see the other's figure do it. `tests/figuur_shot.gd` saves a picture of every
+movement, to check by eye.
+
+```sh
 GODOT=/path/to/godot tests/kaasmarkt_net.sh
 ```
 
@@ -402,4 +453,6 @@ a harder match without editing a scene. See the top of the file.
   alone lose, and both together win; a Dijker can still win on towers alone.
   `difficulty` on the `golven` node is the first thing to turn.
 - The sounds are synthesised placeholders.
+- The figures' movements were judged from pictures, not from playing. The
+  box figure of the speelgoed ruleset does not move its limbs.
 - Everything in the ideas document past these two milestones.

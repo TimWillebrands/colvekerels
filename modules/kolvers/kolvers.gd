@@ -15,18 +15,28 @@ extends "res://core/module.gd"
 ##                                             under Rig/Lijf for `scene` (a
 ##                                             model facing +Z, feet at the
 ##                                             origin); kept for a later respawn
+##   gesture(peer_id, name) -> bool            this peer only: that kolver's
+##                                             figure does `name` once
 ## Bus: emits "kolver.spawned" {peer, local}; reacts to "world.blast" and to
 ## "mods.changed": the local kolver's run speed and jump height read the
 ## "mods" service keys "loop.snelheid" and "loop.sprong" (fractions). Without
 ## a "mods" service nothing changes.
+##
+## Figures that move (figuur.gd, the scenes in figuren/) follow the kolver's
+## state, which every peer has: speed, crouch, on the ground or not, look and
+## wind-up. The wind-up comes from "stroke.windup" {peer, charge} for the local
+## kolver and travels with its state. `gestures` says which bus events make a
+## kolver do something once, such as "stroke.struck" -> "slag".
 
 const HumanBrain = preload("res://modules/kolvers/human_brain.gd")
 const InputUtil = preload("res://core/input_util.gd")
 const Kolver = preload("res://modules/kolvers/kolver.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 
-## Bytes in one kolver state: eight floats and the crouch flag.
-const STATE_BYTES := 33
+## Bytes in one kolver state: eight floats, the flags and the wind-up.
+const STATE_BYTES := 34
+const FLAG_CROUCHED := 1
+const FLAG_ON_FLOOR := 2
 
 ## The scene every player gets. Its root must extend kolver.gd.
 @export var kolver_scene: PackedScene
@@ -41,6 +51,14 @@ const STATE_BYTES := 33
 @export var blast_gain := 1.0
 ## Position updates per second. Read once, when the match starts.
 @export var send_hz := 30.0
+## Bus events that make a kolver's figure do something once:
+## event -> [the key in the event that holds the peer, the gesture].
+## Read once, when the match starts.
+@export var gestures: Dictionary[String, PackedStringArray] = {
+	"stroke.swung": PackedStringArray(["peer", "slag"]),
+	"stroke.struck": PackedStringArray(["peer", "slag"]),
+	"tower.built": PackedStringArray(["by", "bouw"]),
+}
 
 var _set: ReplicatedSet
 var _kolvers: Dictionary = {}  # peer id -> Kolver
@@ -63,6 +81,11 @@ func _module_setup() -> void:
 	ctx.net.stream_down(&"kolvers.down", send_hz, _encode_all, _decode_all)
 	ctx.bus.on(&"world.blast", _on_blast)
 	ctx.bus.on(&"mods.changed", _on_mods_changed)
+	ctx.bus.on(&"stroke.windup", _on_windup)
+	for event: String in gestures:
+		var how := gestures[event]
+		if how.size() >= 2:
+			ctx.bus.on(StringName(event), _on_gesture_event.bind(how[0], StringName(how[1])))
 	ctx.provide(&"kolvers", self)
 
 
@@ -140,6 +163,11 @@ func set_look(peer_id: int, scene: PackedScene) -> void:
 	var kolver := _kolvers.get(peer_id) as Kolver
 	if kolver != null:
 		kolver.set_look(scene)
+
+
+func gesture(peer_id: int, gesture_name: StringName) -> bool:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	return kolver != null and kolver.gesture(gesture_name)
 
 
 func debug_text() -> String:
@@ -225,7 +253,7 @@ func _encode_own() -> PackedByteArray:
 	if kolver == null:
 		return PackedByteArray()
 	var buffer := StreamPeerBuffer.new()
-	_put_state(buffer, kolver.global_position, kolver.velocity, kolver.yaw, kolver.pitch, kolver.crouched)
+	_put_state(buffer, kolver.global_position, kolver.velocity, kolver.yaw, kolver.pitch, kolver)
 	return buffer.data_array
 
 
@@ -244,11 +272,11 @@ func _encode_all() -> PackedByteArray:
 		var kolver: Kolver = _kolvers[peer_id]
 		if kolver.is_local:
 			buffer.put_u32(peer_id)
-			_put_state(buffer, kolver.global_position, kolver.velocity, kolver.yaw, kolver.pitch, kolver.crouched)
+			_put_state(buffer, kolver.global_position, kolver.velocity, kolver.yaw, kolver.pitch, kolver)
 		elif not kolver.net_state.is_empty():
 			var state := kolver.net_state
 			buffer.put_u32(peer_id)
-			_put_state(buffer, state["pos"], state["vel"], state["yaw"], state["pitch"], kolver.crouched)
+			_put_state(buffer, state["pos"], state["vel"], state["yaw"], state["pitch"], kolver)
 	return buffer.data_array
 
 
@@ -261,7 +289,7 @@ func _decode_all(bytes: PackedByteArray, host_tick: int) -> void:
 		_read_state_into(buffer, kolver, float(host_tick))
 
 
-func _put_state(buffer: StreamPeerBuffer, at: Vector3, moving: Vector3, facing: float, looking: float, crouching: bool) -> void:
+func _put_state(buffer: StreamPeerBuffer, at: Vector3, moving: Vector3, facing: float, looking: float, kolver: Kolver) -> void:
 	buffer.put_float(at.x)
 	buffer.put_float(at.y)
 	buffer.put_float(at.z)
@@ -270,7 +298,13 @@ func _put_state(buffer: StreamPeerBuffer, at: Vector3, moving: Vector3, facing: 
 	buffer.put_float(moving.z)
 	buffer.put_float(facing)
 	buffer.put_float(looking)
-	buffer.put_u8(1 if crouching else 0)
+	var flags := 0
+	if kolver.crouched:
+		flags |= FLAG_CROUCHED
+	if kolver.on_floor():
+		flags |= FLAG_ON_FLOOR
+	buffer.put_u8(flags)
+	buffer.put_u8(roundi(clampf(kolver.windup, 0.0, 1.0) * 255.0))
 
 
 ## Always consumes one state from the buffer; applies it to remote kolvers only.
@@ -283,9 +317,11 @@ func _read_state_into(buffer: StreamPeerBuffer, kolver: Kolver, tick: float) -> 
 	var vz := buffer.get_float()
 	var facing := buffer.get_float()
 	var looking := buffer.get_float()
-	var crouching := buffer.get_u8() != 0
+	var flags := buffer.get_u8()
+	var wound := buffer.get_u8() / 255.0
 	if kolver != null and not kolver.is_local:
-		kolver.receive_state(tick, Vector3(px, py, pz), Vector3(vx, vy, vz), facing, looking, crouching)
+		kolver.receive_state(tick, Vector3(px, py, pz), Vector3(vx, vy, vz), facing, looking,
+				flags & FLAG_CROUCHED != 0, flags & FLAG_ON_FLOOR != 0, wound)
 
 
 # --- reactions -------------------------------------------------------------
@@ -304,6 +340,17 @@ func _on_blast(data: Dictionary) -> void:
 	var direction := offset / distance if distance > 0.01 else Vector3.UP
 	var falloff := 1.0 - distance / radius
 	kolver.launch(direction * speed * lerpf(0.35, 1.0, falloff) * blast_gain)
+
+
+## The local player winds up a stroke; the others get it with the state.
+func _on_windup(data: Dictionary) -> void:
+	var kolver := local_kolver()
+	if kolver != null and int(data.get("peer", 0)) == kolver.peer_id:
+		kolver.windup = clampf(float(data.get("charge", 0.0)), 0.0, 1.0)
+
+
+func _on_gesture_event(data: Dictionary, peer_key: String, gesture_name: StringName) -> void:
+	gesture(int(data.get(peer_key, 0)), gesture_name)
 
 
 func _on_mods_changed(data: Dictionary) -> void:
