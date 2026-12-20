@@ -1,10 +1,10 @@
 # Kaasmarkt: open the book with Tab, walk the web with the arrow keys and take
 # a node with Enter; then close the book.
 wait 3
-tap 1                       # choose Stoker: its start node is held for free
+tap 1                       # choose Mepper: its start node is held for free
 wait 1
 state before
-expect before class == stoker
+expect before class == mepper
 expect before points == 1
 expect before web_held == 1
 tap TAB

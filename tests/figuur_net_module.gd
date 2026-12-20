@@ -8,7 +8,7 @@ extends "res://core/module.gd"
 ## have, each prints FIGUUR NET PASS and quits. After `--figuur-net-seconds`
 ## (default 40) without that it prints FIGUUR NET FAIL and what it missed.
 ##
-##   --figuur-net=stoker|dijker   the class this peer picks
+##   --figuur-net=mepper|bouwkundige   the class this peer picks
 
 class ScriptedBrain extends RefCounted:
 	var yaw := 0.0
@@ -43,7 +43,7 @@ func _module_start() -> void:
 		await get_tree().physics_frame
 	_brain.yaw = kolvers.local_kolver().yaw
 	kolvers.set_local_brain(_brain)
-	classes.request_class(str(ctx.args.get("figuur-net", "stoker")))
+	classes.request_class(str(ctx.args.get("figuur-net", "mepper")))
 	_give_up_after(float(str(ctx.args.get("figuur-net-seconds", 40.0))))
 
 	while not _over:

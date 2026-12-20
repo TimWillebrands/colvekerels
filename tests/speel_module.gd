@@ -4,7 +4,7 @@ extends "res://core/module.gd"
 ##
 ##   godot --headless --path . -- --solo --ruleset=kaasmarkt --with=speel:res://tests/speel_module.gd
 ##
-##   --speel-ambacht=stoker|dijker|hardrijder   the class it picks (default stoker)
+##   --speel-ambacht=mepper|bouwkundige|hardrijder   the class it picks (default mepper)
 ##   --speel-slaan=0                 never strikes a ball
 ##   --speel-torens=0                never builds
 ##   --speel-aanwas=0                never spends points; otherwise it walks the
@@ -39,7 +39,7 @@ var _brain := BotBrain.new()
 var _strikes := true
 var _builds := true
 var _spends := true
-var _class := "stoker"
+var _class := "mepper"
 var _max_waves := 0
 var _max_towers := 999
 var _skill := 0.6
@@ -64,7 +64,7 @@ func _module_setup() -> void:
 	_strikes = str(ctx.args.get("speel-slaan", "1")) != "0"
 	_builds = str(ctx.args.get("speel-torens", "1")) != "0"
 	_spends = str(ctx.args.get("speel-aanwas", "1")) != "0"
-	_class = str(ctx.args.get("speel-ambacht", "stoker"))
+	_class = str(ctx.args.get("speel-ambacht", "mepper"))
 	_max_waves = int(str(ctx.args.get("speel-golven", "0")))
 	_max_towers = int(str(ctx.args.get("speel-torens-max", "999")))
 	_skill = float(str(ctx.args.get("speel-raak", "0.6")))
@@ -162,10 +162,10 @@ func _spend() -> void:
 
 ## The node to take next on the way to the best node for its class: the
 ## closest "groot" node that grants a key of its class's kind (slag for a
-## Stoker, bouw for a Dijker, loop for a Hardrijder), else any node that does,
+## Mepper, bouw for a Bouwkundige, loop for a Hardrijder), else any node that does,
 ## else the first it can take at all. "" when nothing can be taken.
 func _next_web_node(web: Array) -> String:
-	var prefix: String = {"stoker": "slag.", "dijker": "bouw.", "hardrijder": "loop."}.get(_class, "slag.")
+	var prefix: String = {"mepper": "slag.", "bouwkundige": "bouw.", "hardrijder": "loop."}.get(_class, "slag.")
 	var aanwas: Node = get_parent().get_node_or_null(^"aanwas")
 	var grants := {}  # id -> mods, read from the module's resource
 	if aanwas != null and aanwas.get(&"web") != null:

@@ -40,12 +40,17 @@ func _module_start() -> void:
 
 func _run() -> void:
 	await _wait(2.5)
-	_expect("picker opens by itself", _modal() == "Ambachtkeuze")
+	_expect("the book opens by itself, to choose a start", _modal() == "Boek" and _choosing())
 	await _shot("01_keuze")
-	_press(KEY_2)
+	var progress: Object = ctx.service(&"progress")
+	var starts: Array = progress.web_nodes(ctx.net.local_id()).filter(
+			func(n: Dictionary) -> bool: return n["start_for"] == "bouwkundige") if progress != null else []
+	if not starts.is_empty():
+		_click(_find(&"Web"), str(starts[0]["id"]))
 	await _wait(0.8)
 	var classes: Object = ctx.service(&"classes")
-	_expect("class chosen through the real service", classes != null and str(classes.class_of(ctx.net.local_id())) == "dijker")
+	_expect("clicking a start chose its class", classes != null and str(classes.class_of(ctx.net.local_id())) == "bouwkundige")
+	_expect("and closed the book", _modal() == "")
 	await _shot("02_wacht")
 	# Under xvfb the mouse cannot be captured, so gameplay keys are ignored;
 	# ask the services directly.
@@ -142,6 +147,11 @@ func _wheel(map: Control, id: String) -> void:
 		event.position = at
 		event.global_position = at
 		Input.parse_input_event(event)
+
+
+func _choosing() -> bool:
+	var book := _find(&"Boek")
+	return book != null and book.visible and book.call(&"is_choosing")
 
 
 func _modal() -> String:

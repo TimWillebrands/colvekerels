@@ -4,9 +4,9 @@ extends Resource
 ## add, remove or change them in the inspector.
 
 ## What code and other players' games call it. Keep it short and stable.
-@export var id := "stoker"
+@export var id := "mepper"
 ## What the player reads.
-@export var label := "Stoker"
+@export var label := "Mepper"
 ## One line the class lives by.
 @export var motto := ""
 ## What the player gets, in plain Dutch, for the class picker.

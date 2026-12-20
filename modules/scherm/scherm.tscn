@@ -3,7 +3,6 @@
 [ext_resource type="Script" path="res://modules/scherm/scherm.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://modules/scherm/speelbeeld.tscn" id="2_speelbeeld"]
 [ext_resource type="PackedScene" path="res://modules/scherm/meldingen.tscn" id="3_meldingen"]
-[ext_resource type="PackedScene" path="res://modules/scherm/ambachtkeuze.tscn" id="4_ambachtkeuze"]
 [ext_resource type="PackedScene" path="res://modules/scherm/boek.tscn" id="5_boek"]
 [ext_resource type="PackedScene" path="res://modules/scherm/einde.tscn" id="6_einde"]
 
@@ -18,10 +17,6 @@ unique_name_in_owner = true
 
 [node name="Meldingen" parent="Scherm" instance=ExtResource("3_meldingen")]
 unique_name_in_owner = true
-
-[node name="Ambachtkeuze" parent="Scherm" instance=ExtResource("4_ambachtkeuze")]
-unique_name_in_owner = true
-visible = false
 
 [node name="Boek" parent="Scherm" instance=ExtResource("5_boek")]
 unique_name_in_owner = true

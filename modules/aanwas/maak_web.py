@@ -35,8 +35,8 @@ OUTER_DEG = (45, 60, 75)
 # what the node gives.
 ARMS = [
     {
-        "class": "stoker", "angle": -90,
-        "start": ("ketelhuis", "Ketelhuis", "Hier begint de Stoker. Je ballen doen 5% meer schade.", {"slag.schade": 0.05}),
+        "class": "mepper", "angle": -90,
+        "start": ("eerste_klap", "Eerste klap", "Hier begint de Mepper. Je ballen doen 5% meer schade.", {"slag.schade": 0.05}),
         "trunk": ("vaste_hand", "Vaste hand", "Je ballen doen 8% meer schade.", {"slag.schade": 0.08}),
         "flank_next": ("aanloop", "Aanloop", "Je loopt 4% harder en je ballen vliegen 3% harder.", {"loop.snelheid": 0.04, "slag.kracht": 0.03}),
         "flank_prev": ("smidsvuur", "Smidsvuur", "Je ballen vliegen 5% harder.", {"slag.kracht": 0.05}),
@@ -75,8 +75,8 @@ ARMS = [
         ],
     },
     {
-        "class": "dijker", "angle": 150,
-        "start": ("dijkpost", "Dijkpost", "Hier begint de Dijker. Torens kosten jou 5% minder.", {"bouw.korting": 0.05}),
+        "class": "bouwkundige", "angle": 150,
+        "start": ("tekentafel", "Tekentafel", "Hier begint de Bouwkundige. Torens kosten jou 5% minder.", {"bouw.korting": 0.05}),
         "trunk": ("vlijt", "Vlijt", "Je torens staan 15% sneller overeind.", {"bouw.tempo": 0.15}),
         "flank_next": ("eelt", "Eelt", "Torens die jij bouwt doen 5% meer schade.", {"bouw.toren_schade": 0.05}),
         "flank_prev": ("lichte_planken", "Lichte planken", "Bouwstukken zoals vlonders kosten jou 5% minder.", {"bouwsel.korting": 0.05}),
