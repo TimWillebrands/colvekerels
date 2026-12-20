@@ -174,7 +174,7 @@ class NepClasses extends RefCounted:
 				"color": Color("#2f6fb5"), "icon": "kolver_dijker"},
 			{"id": "hardrijder", "label": "Hardrijder", "motto": "Glad is goed.",
 				"description": "Sterk in lopen. Je loopt harder, springt hoger en komt vlot door het moeras. Slaat wat zachter.",
-				"color": Color("#2c8978"), "icon": "kolver_dijker"},
+				"color": Color("#2c8978"), "icon": "kolver_hardrijder"},
 		]
 
 	func class_of(peer: int) -> String:
