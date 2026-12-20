@@ -342,7 +342,7 @@ func _ride(delta: float) -> void:
 			"jump": command.jump, "crouch": command.crouch,
 			"yaw": yaw, "pitch": pitch,
 		}, delta)
-	if not answer is Dictionary:
+	if not (answer is Dictionary):
 		carrier = null
 		return
 	var target: Vector3 = answer.get("pos", global_position)
