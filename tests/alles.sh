@@ -6,6 +6,10 @@
 #   GODOT=/path/to/godot tests/alles.sh loop torens # only the tests named
 #   tests/alles.sh --lijst                          # the names
 #
+# It first lets Godot import new and changed assets, because a sound or model
+# that is not imported yet fails a test for the wrong reason. ALLES_IMPORT=0
+# skips that.
+#
 # A test is one line in the table below: a name, then the command. A module
 # test is a headless solo match with the test added with --with; a net test is
 # its own script. Add a line when you add a test.
@@ -47,6 +51,11 @@ TESTS=(
 if [ "${1:-}" = "--lijst" ]; then
 	for entry in "${TESTS[@]}"; do echo "${entry%%|*}"; done
 	exit 0
+fi
+
+if [ "${ALLES_IMPORT:-1}" != "0" ]; then
+	timeout 600 "$GODOT" --headless --path . --import >"$LOGS/import.log" 2>&1 \
+		|| echo "WARN import exited $? (see $LOGS/import.log)"
 fi
 
 failed=0
