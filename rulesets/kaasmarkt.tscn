@@ -17,6 +17,7 @@
 [ext_resource type="PackedScene" path="res://modules/effecten/effecten.tscn" id="15_effecten"]
 [ext_resource type="PackedScene" path="res://modules/scherm/scherm.tscn" id="16_scherm"]
 [ext_resource type="PackedScene" path="res://modules/hud/hud.tscn" id="17_hud"]
+[ext_resource type="PackedScene" path="res://modules/bouwsels/bouwsels.tscn" id="18_bouwsels"]
 
 [node name="Kaasmarkt" type="Node3D"]
 script = ExtResource("1_match")
@@ -26,6 +27,12 @@ description = "The cheese market: spirits come down the road for the cheese. Kol
 level = ExtResource("3_baan")
 
 [node name="kolvers" parent="." instance=ExtResource("4_kolvers")]
+gestures = Dictionary[String, PackedStringArray]({
+"stroke.struck": PackedStringArray("peer", "slag"),
+"stroke.swung": PackedStringArray("peer", "slag"),
+"structure.built": PackedStringArray("by", "bouw"),
+"tower.built": PackedStringArray("by", "bouw")
+})
 
 [node name="ballen" parent="." instance=ExtResource("5_ballen")]
 
@@ -49,6 +56,8 @@ show_display = false
 [node name="golven" parent="." instance=ExtResource("13_golven")]
 
 [node name="torens" parent="." instance=ExtResource("14_torens")]
+
+[node name="bouwsels" parent="." instance=ExtResource("18_bouwsels")]
 
 [node name="effecten" parent="." instance=ExtResource("15_effecten")]
 

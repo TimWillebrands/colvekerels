@@ -569,8 +569,56 @@ bus = &"Scherm"
 pitch_spread = 0.02
 min_seconds = 0.03
 
+[sub_resource type="Resource" id="u39"]
+script = ExtResource("2_e")
+event = &"structure.built"
+label = "bouwsel gezet"
+scene = ExtResource("22_e")
+scale = 0.7
+max_alive = 4
+sounds = Array[AudioStream]([ExtResource("23_e")])
+volume_db = -6.0
+min_seconds = 0.08
+
+[sub_resource type="Resource" id="u40"]
+script = ExtResource("2_e")
+event = &"structure.removed"
+label = "bouwsel weg"
+scene = ExtResource("22_e")
+scale = 0.6
+max_alive = 3
+text = "+{refund}"
+text_color = Color(1, 0.8784314, 0.47843137, 1)
+text_big_color = Color(1, 0.8784314, 0.47843137, 1)
+sounds = Array[AudioStream]([ExtResource("26_e")])
+volume_db = -6.0
+
+[sub_resource type="Resource" id="u41"]
+script = ExtResource("2_e")
+event = &"structure.denied"
+label = "bouwsel mag niet"
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("27_e")])
+volume_db = -8.0
+positional = false
+bus = &"Scherm"
+min_seconds = 0.2
+
+[sub_resource type="Resource" id="u42"]
+script = ExtResource("2_e")
+event = &"structures.mode"
+label = "bouwsel kiezen"
+filter_key = "kind"
+filter_values = PackedStringArray("")
+filter_negate = true
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("28_e")])
+volume_db = -10.0
+positional = false
+bus = &"Scherm"
+
 [node name="effecten" type="Node3D"]
 script = ExtResource("1_e")
-effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38")])
+effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42")])
 ambience = ExtResource("3_e")
 trail_scene = ExtResource("4_e")
