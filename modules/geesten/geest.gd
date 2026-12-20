@@ -303,13 +303,13 @@ func axis_top() -> Vector3:
 	return centre + Vector3.UP * (hit_top - centre_height)
 
 
-# Lit versions of model materials, shared by every spirit of a kind:
-# "material id/glow/eye_glow" -> StandardMaterial3D.
+# Lit copies of model materials, shared by every spirit of a kind:
+# "material id/glow/eye_glow" -> ShaderMaterial.
 static var _lit: Dictionary = {}
-const INNER_LIGHT := Color(0.165, 0.604, 0.580)  # zeevonk shade #2a9a94
 
 ## Makes the model light itself from its own texture: its cyan parts bright,
-## the grey of its body as a faint cyan inner light. Done on shared copies; the model is untouched.
+## the grey of its body a faint cyan inner light (sfeer/model.gdshader). Done
+## on shared copies; the model is untouched.
 func _light_up() -> void:
 	if glow <= 0.0 and eye_glow <= 0.0:
 		return
@@ -318,43 +318,19 @@ func _light_up() -> void:
 		if mesh == null or mesh.mesh == null:
 			continue
 		for surface in mesh.mesh.get_surface_count():
-			var source := mesh.get_active_material(surface) as StandardMaterial3D
-			if source == null or source.albedo_texture == null:
+			var source := mesh.get_active_material(surface) as ShaderMaterial
+			if source == null:
 				continue
 			mesh.set_surface_override_material(surface, _lit_material(source))
 
 
-func _lit_material(source: StandardMaterial3D) -> StandardMaterial3D:
+func _lit_material(source: ShaderMaterial) -> ShaderMaterial:
 	var key := "%d/%.2f/%.2f" % [source.get_instance_id(), glow, eye_glow]
 	if _lit.has(key):
 		return _lit[key]
-	var lit := source.duplicate() as StandardMaterial3D
-	var image := source.albedo_texture.get_image()
-	if image != null:
-		image = image.duplicate() as Image
-		if image.is_compressed():
-			image.decompress()
-		image.convert(Image.FORMAT_RGBA8)
-		var top := maxf(eye_glow, glow)
-		var rest := glow / top if top > 0.0 else 0.0
-		for y in image.get_height():
-			for x in image.get_width():
-				var c := image.get_pixel(x, y)
-				# Zeevonk: bright, and much more green-blue than red.
-				var cyan := clampf((minf(c.g, c.b) - c.r - 0.12) / 0.2, 0.0, 1.0)
-				cyan *= clampf((maxf(c.g, c.b) - 0.4) / 0.25, 0.0, 1.0)
-				# The rest gives off a faint zeevonk inner light, so the
-				# body reads as a spirit from afar; saturated parts
-				# (a stolen cheese, red wax) keep their own colour.
-				var grey := 1.0 - clampf((maxf(c.r, maxf(c.g, c.b)) - minf(c.r, minf(c.g, c.b))) * 2.5, 0.0, 1.0)
-				var inner := INNER_LIGHT * ((0.35 + c.get_luminance()) * grey * rest)
-				var own := c * (rest * (1.0 - grey) * 0.5)
-				var body := Color(inner.r + own.r, inner.g + own.g, inner.b + own.b)
-				image.set_pixel(x, y, body.lerp(c, cyan))
-		lit.emission_enabled = true
-		lit.emission = Color.BLACK  # added to the texture, not multiplied
-		lit.emission_texture = ImageTexture.create_from_image(image)
-		lit.emission_energy_multiplier = top
+	var lit := source.duplicate() as ShaderMaterial
+	lit.set_shader_parameter("spirit_glow", glow)
+	lit.set_shader_parameter("spirit_eye_glow", eye_glow)
 	_lit[key] = lit
 	return lit
 

@@ -1,4 +1,4 @@
-# Torengolf
+# Colvekerels
 
 Co-op golf and tower defence for up to six players, in a steam-age Netherlands
 that never drowned. The ideas are in [docs/rough-ideas.md](docs/rough-ideas.md).
@@ -107,6 +107,11 @@ For the cheese market:
 | The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
 | The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. |
+| The look of a level: sky, sun, fog, bounce light, glow, colour grade | `sfeer/ochtend.tscn` | `Lucht` holds the Environment and the sky. `Zon` is the sun. `Grondnevel` is the mist that lies on the ground. |
+| A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
+| The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
+| How bright windows and lamps glow, how matte the models are | `sfeer/model.gdshader` | The defaults of `lamp_glow`, `roughness` and `specular`. `lamp_color` is the texture colour that glows. |
+| The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
 
@@ -216,6 +221,36 @@ beside a 1.8 m post, to check its size and colours. `tools/maak_plaatje.sh
 NAME` renders its picture for the screens into `modellen/plaatjes/`.
 `tools/maak_geluid.py` makes the sounds in `modules/effecten/geluid/`.
 
+### The look
+
+The look is low-poly models under smooth modern light, on a cold morning.
+
+`sfeer/ochtend.tscn` is the look of a level in one scene. `Lucht` holds the
+sky, the fog, the bounce light (SDFGI), the tonemap, the glow and the colour
+grade. `Zon` is a low, pale sun. The fog is volumetric, so the shadows of
+houses and trees cut the sunlight in it into shafts. `Grondnevel` is a wide
+fog volume that lies on the ground. A level instances the scene as one node.
+To turn the sun for one level only, turn on Editable Children on that node.
+
+A model gets its material when Godot imports it. `sfeer/model_import.gd`
+gives every surface `sfeer/model.gdshader` with the atlas of the model.
+`project.godot` names that script under `[importer_defaults]`, so a new
+`.glb` gets it too. In that material a texel of the lamp colour `#ffb84a`
+glows: paint a window or a lamp in that colour and it is lit. Amber is the
+only friendly glow. The cyan parts of a spirit glow through `glow` and
+`eye_glow` on its scene.
+
+A prop that gives light is a small scene with the model and its lights, such
+as `sfeer/lantaarn.tscn` or `sfeer/huis_scheef.tscn`. Pick that scene in the
+`Model` piece instead of the `.glb`. The lights of a house sit just outside
+its window panes and have no shadow, so they warm the wall, the street and
+the fog.
+
+The water (`bouwdoos/water.gdshader`) is a calm surface of flat triangles.
+The shader works the triangles out per fragment, so the sheet needs no mesh.
+It mirrors the scene by marching the reflected ray across the screen, and
+falls back to the sky where the ray finds nothing.
+
 ### A figure that moves
 
 The three kolvers, `kolver_stoker` (the Mepper), `kolver_dijker` (the
@@ -276,6 +311,8 @@ bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
 modellen/    models the game loads, made from art/ by tools/
+sfeer/       the look: the morning scene, the material of the models,
+			 props that give light
 modules/     gameplay: every folder can be deleted or replaced
   arena/       opens the level on every peer
   kolvers/     player bodies and movement; figuren/ are the figures that move
@@ -529,4 +566,10 @@ a harder match without editing a scene. See the top of the file.
   box figure of the speelgoed ruleset does not move its limbs.
 - The zipline and the launcher stand but do not carry anyone yet; the ride
   comes on top of `structures.line(id)` and the launcher's `Veer` area.
+- The look was tuned from pictures on one machine (RTX 4070). Its cost on a
+  weaker one is not measured. SDFGI on `Lucht` is the first thing to turn
+  off, then the volumetric fog. `levels/proefbaan.tscn` and the test
+  levels keep their own plain light.
+- Sun shafts read best from above and toward the sun. From eye height they
+  are a soft glow.
 - Everything in the ideas document past these two milestones.

@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://c7rri5bivst8j" path="res://modellen/geestenpoort.glb" id="1_poort"]
+
+[sub_resource type="FogMaterial" id="Nevel_mat"]
+density = 0.6
+albedo = Color(0.55, 0.85, 0.85, 1)
+emission = Color(0.06, 0.32, 0.3, 1)
+height_falloff = 1.2
+edge_fade = 0.6
+
+[node name="Geestenpoort" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_poort")]
+
+[node name="Licht" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+light_color = Color(0.3, 0.85, 0.8, 1)
+light_energy = 3.0
+light_volumetric_fog_energy = 3.0
+light_specular = 0.6
+shadow_enabled = true
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 20.0
+omni_range = 9.0
+omni_attenuation = 1.0
+
+[node name="Nevel" type="FogVolume" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+size = Vector3(6, 1.6, 6.5)
+material = SubResource("Nevel_mat")

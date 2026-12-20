@@ -38,7 +38,7 @@ func _process(delta: float) -> void:
 		return
 	_elapsed = 0.0
 	var lines: Array[String] = [
-		"TORENGOLF  %d fps" % Engine.get_frames_per_second(),
+		"COLVEKERELS  %d fps" % Engine.get_frames_per_second(),
 		ctx.net.debug_text(),
 	]
 	for service_name: StringName in ctx.service_names():

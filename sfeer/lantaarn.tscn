@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://d3kdlqg2t2tfu" path="res://modellen/lantaarn.glb" id="1_lantaarn"]
+
+[node name="Lantaarn" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_lantaarn")]
+
+[node name="Licht" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0.6)
+light_color = Color(1, 0.7216, 0.2902, 1)
+light_energy = 4.0
+light_volumetric_fog_energy = 3.0
+light_size = 0.15
+light_specular = 0.8
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 9.0
+omni_attenuation = 1.5
