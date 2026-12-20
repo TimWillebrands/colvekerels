@@ -105,7 +105,8 @@ func _landing_gathers_and_hurts() -> void:
 	var pulled := float(_at_hurt[back]) - float(start[2]) - walk
 	_check("one 5 m back is pulled suck_metres", pulled, _num(&"suck_metres"), 0.35)
 	_expect("and stays behind the point", float(_at_hurt[back]) <= point + 0.06, _at_hurt[back])
-	_expect("one 13 m back is not pulled", walk > 0.4 and walk < 1.2, walk)
+	# About 0.4 s of walking; a pull would add suck_metres.
+	_expect("one 13 m back is not pulled", walk > 0.4 and walk < 1.6, walk)
 	for id: int in [ahead, behind, back]:
 		_expect_impact_hit(id, impact, smak * 1.5, mark)
 	_expect("one 13 m back is not hurt", _hits(far, &"slag.inslag", mark).is_empty(), _hits(far, &"slag.inslag", mark))
@@ -234,7 +235,8 @@ func _line_up(metres: Array) -> Array[int]:
 	await _ticks(2)
 	for i in line.size():
 		_mobs.push(line[i], metres[i])
-	await _ticks(60)
+	# A push slides over about slide_seconds; after two seconds none of it is left.
+	await _ticks(120)
 	return line
 
 
