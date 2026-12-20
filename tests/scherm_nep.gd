@@ -172,6 +172,9 @@ class NepClasses extends RefCounted:
 			{"id": "dijker", "label": "Dijker", "motto": "Eerst de dijk, dan de rest.",
 				"description": "Sterk in bouwen. Torens kosten een derde minder, staan twee keer zo snel en reiken verder. Slaat wat zachter.",
 				"color": Color("#2f6fb5"), "icon": "kolver_dijker"},
+			{"id": "hardrijder", "label": "Hardrijder", "motto": "Glad is goed.",
+				"description": "Sterk in lopen. Je loopt harder, springt hoger en komt vlot door het moeras. Slaat wat zachter.",
+				"color": Color("#2c8978"), "icon": "kolver_dijker"},
 		]
 
 	func class_of(peer: int) -> String:
@@ -191,17 +194,25 @@ class NepProgress extends RefCounted:
 	var _level := 1
 	var _xp := 0.3
 	var _points := 0
-	var _steps: Dictionary = {"slag": 0, "bouw": 0, "loop": 0}
+	var _held: Dictionary = {}
 	var _team := 0
 	var _bought: Dictionary = {}
 
-	const PATHS: Array = [
-		["slag", "Slag", "Harder raken.", [["Vaste hand", "Ballen doen 15% meer schade."], ["Lange zwaai", "Ballen gaan 10% harder."],
-			["Doorslag", "Een bal verliest een kwart minder vaart in een geest."], ["Mokerslag", "Ballen doen nog eens 25% meer schade."]]],
-		["bouw", "Bouw", "Beter en goedkoper bouwen.", [["Zuinig", "Torens kosten 10% minder."], ["Vlijt", "Je bouwt 30% sneller."],
-			["Scherp oog", "Jouw torens reiken 10% verder."], ["Meesterwerk", "Jouw torens doen 20% meer schade."]]],
-		["loop", "Loop", "Vlugger over de markt.", [["Klompen uit", "Je loopt 8% harder."], ["Veerkracht", "Je springt 15% hoger."],
-			["Lange arm", "Je raapt duiten van 50% verder op."], ["Extra lading", "Een knal meer."]]],
+	## A small web: [id, label, description, position, links, size, start_for].
+	const WEB: Array = [
+		["ketel", "Ketelhuis", "Hier begint de Stoker. Ballen doen 5% meer schade.", Vector2(0, -120), [], "start", "stoker"],
+		["dijk", "Dijkpost", "Hier begint de Dijker. Torens kosten 5% minder.", Vector2(-104, 60), [], "start", "dijker"],
+		["ijs", "IJsbaan", "Hier begint de Hardrijder. Je loopt 5% harder.", Vector2(104, 60), [], "start", "hardrijder"],
+		["hand", "Vaste hand", "Je ballen doen 8% meer schade.", Vector2(0, -220), ["ketel"], "klein", ""],
+		["moker", "Stoommoker", "Je ballen doen 30% meer schade.", Vector2(0, -320), ["hand"], "groot", ""],
+		["smids", "Smidsvuur", "Je ballen vliegen 5% harder.", Vector2(-90, -150), ["ketel"], "klein", ""],
+		["aambeeld", "Aambeeld", "Je torens staan 10% sneller overeind.", Vector2(-130, -40), ["smids", "dijk"], "klein", ""],
+		["vlijt", "Vlijt", "Je torens staan 15% sneller overeind.", Vector2(-190, 110), ["dijk"], "klein", ""],
+		["meester", "Meesterhand", "Torens die jij bouwt doen 30% meer schade.", Vector2(-280, 160), ["vlijt"], "groot", ""],
+		["aanloop", "Aanloop", "Je loopt 4% harder.", Vector2(90, -150), ["ketel"], "klein", ""],
+		["lont", "Korte lont", "Je knallen laden 8% sneller op.", Vector2(130, -40), ["aanloop", "ijs"], "klein", ""],
+		["benen", "Rappe benen", "Je loopt 6% harder.", Vector2(190, 110), ["ijs"], "klein", ""],
+		["elfsteden", "Elfstedenbenen", "Je loopt 20% harder.", Vector2(280, 160), ["benen"], "groot", ""],
 	]
 	const NODES: Array = [
 		["windmolen", "Windmolen", "Vrij te bouwen: een molen die geesten terugblaast.", 1, "", "windmolen"],
@@ -219,24 +230,29 @@ class NepProgress extends RefCounted:
 	func points(_peer: int) -> int:
 		return _points
 
-	func paths() -> Array[Dictionary]:
+	func web_nodes(_peer: int) -> Array[Dictionary]:
+		var kind := str(ctx.service(&"classes").class_of(ctx.net.local_id()))
+		var held := _held.duplicate()
+		for node: Array in WEB:
+			if node[6] == kind and kind != "":
+				held[node[0]] = true
 		var list: Array[Dictionary] = []
-		for path: Array in PATHS:
-			var steps: Array[Dictionary] = []
-			for step: Array in path[3]:
-				steps.append({"label": step[0], "description": step[1]})
-			list.append({"id": path[0], "label": path[1], "description": path[2], "steps": steps})
+		for node: Array in WEB:
+			var near := false
+			for other: Array in WEB:
+				if held.has(other[0]) and ((node[4] as Array).has(other[0]) or (other[4] as Array).has(node[0])):
+					near = true
+			list.append({"id": node[0], "label": node[1], "description": node[2], "pos": node[3], "links": node[4],
+					"size": node[5], "start_for": node[6], "taken": held.has(node[0]),
+					"available": not held.has(node[0]) and node[5] != "start" and near and _points > 0})
 		return list
 
-	func step(_peer: int, path: String) -> int:
-		return int(_steps.get(path, 0))
-
-	func request_step(path: String) -> void:
-		if _points <= 0 or int(_steps.get(path, 0)) >= 4:
-			return
-		_points -= 1
-		_steps[path] = int(_steps[path]) + 1
-		ctx.bus.emit(&"progress.changed", {"peer": ctx.net.local_id()})
+	func request_web_node(id: String) -> void:
+		for node: Dictionary in web_nodes(ctx.net.local_id()):
+			if node["id"] == id and node["available"]:
+				_points -= 1
+				_held[id] = true
+				ctx.bus.emit(&"progress.changed", {"peer": ctx.net.local_id()})
 
 	func team_points() -> int:
 		return _team
@@ -276,8 +292,7 @@ class NepProgress extends RefCounted:
 		_points = 0
 		_team = 0
 		_bought.clear()
-		for key: String in _steps:
-			_steps[key] = 0
+		_held.clear()
 
 
 class NepMobs extends RefCounted:
@@ -448,7 +463,7 @@ func _run() -> void:
 	await _wait(0.5)
 	_expect("Tab opens the book", _modal() == "Boek" and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
 	await _shot("10_boek")
-	_progress.request_step("slag")
+	_progress.request_web_node("hand")
 	_progress.request_team_node("windmolen")
 	await _wait(0.5)
 	await _shot("11_boek_gekocht")

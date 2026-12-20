@@ -226,16 +226,6 @@ def seal():
     save(img, "zegel.png")
 
 
-def branch():
-    """The elbow that hangs a guild node under the one it needs."""
-    w, h = 24, 64
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.line([(6, 0), (6, 30), (8, 34), (12, 35), (22, 35)], fill=INK + (200,), width=3, joint="curve")
-    d.polygon([(23, 35), (17, 31), (17, 39)], fill=INK + (200,))
-    save(img, "tak.png")
-
-
 def main():
     save(framed(128, 128, PARCH, 11, border=3, inset=4), "perkament.png")
     save(framed(128, 128, PARCH_LIGHT, 12, border=4, inset=5, double=True), "perkament_rand.png")
@@ -249,7 +239,6 @@ def main():
     icon_lock()
     icon_star()
     seal()
-    branch()
 
 
 if __name__ == "__main__":

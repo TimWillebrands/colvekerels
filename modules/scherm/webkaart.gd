@@ -1,0 +1,462 @@
+extends Control
+## A map of linked nodes for the book: the player's growth web and the guild's
+## tree. Nodes stand at their positions, links are drawn between them, and
+## each node shows its state: held, open to take now, or out of reach. Drag to
+## pan, the wheel zooms, hovering or keyboard focus (arrow keys) shows the
+## full text, and a click or Enter asks to take the node.
+##
+## It knows nothing of the services. show_nodes() gets a list of entries:
+##   {id, label, description, pos: Vector2, links: [ids], state, size,
+##    tint: Color, note: String, icon: Texture2D or null, cost: int}
+##   state  "held", "open" (can be taken now), "next" (joins what is held,
+##          but cannot be paid for now) or "closed"
+##   size   "klein", "groot" or "start"
+##   tint   the colour of a start node (its class), or of a node's ring
+##   note   one line under the description: why it can or cannot be taken
+##   cost   drawn as a small badge when above 0 and not held
+## and optionally caption (the name drawn under it, when not the label),
+## glyph (a letter drawn inside when there is no icon) and name_always (draw
+## the name of a small node at every zoom).
+
+signal picked(id: String)
+
+## Node radii in pixels at zoom 1.
+@export var radius_small := 13.0
+@export var radius_big := 20.0
+@export var radius_start := 26.0
+## How far the zoom goes in and out.
+@export var zoom_min := 0.35
+@export var zoom_max := 2.4
+## Each wheel step zooms by this factor.
+@export var zoom_step := 1.12
+## Free pixels around the nodes when the map is fitted.
+@export var fit_margin := 36.0
+## Labels of small nodes show from this zoom on; big and start nodes always.
+@export var small_labels_from := 1.15
+## Pixels the pointer may move before a press counts as a drag.
+@export var drag_slop := 6.0
+## Labels wrap at this width, in pixels.
+@export var label_width := 150.0
+@export var label_size := 17
+
+@export_group("Colours")
+@export var ink := Color(0.169, 0.129, 0.094)
+@export var held_fill := Color(0.93, 0.68, 0.24)
+@export var open_fill := Color(0.98, 0.95, 0.86)
+@export var open_ring := Color(0.8, 0.45, 0.08)
+@export var closed_fill := Color(0.6, 0.56, 0.5, 0.5)
+@export var closed_ink := Color(0.353, 0.239, 0.157, 0.45)
+@export var link_held := Color(0.45, 0.28, 0.1, 0.95)
+@export var link_open := Color(0.55, 0.36, 0.16, 0.75)
+@export var link_closed := Color(0.353, 0.239, 0.157, 0.22)
+
+## Legend entries, in order: [state, text]. state "held", "open", "closed" or
+## "start". Empty hides the legend.
+var legend: Array = []
+
+var _nodes: Array[Dictionary] = []
+var _by_id: Dictionary = {}
+var _zoom := 1.0
+var _pan := Vector2.ZERO
+var _hovered := ""
+var _focused := ""
+var _pressed := false
+var _press_at := Vector2.ZERO
+var _dragging := false
+var _clock := 0.0
+var _moved := false  # the player panned or zoomed since the last fit
+
+@onready var _tip: PanelContainer = %Uitleg
+@onready var _tip_name: Label = %Naam
+@onready var _tip_text: Label = %Over
+@onready var _tip_note: Label = %Staat
+
+
+func _ready() -> void:
+	_tip.visible = false
+	# Until the player moves the map, it keeps fitting its size.
+	resized.connect(func() -> void:
+		if not _moved:
+			fit())
+	focus_exited.connect(func() -> void:
+		_focused = ""
+		_update_tip())
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	queue_redraw()
+
+
+## Replaces what is shown. Keeps the view, the hover and the focus.
+func show_nodes(nodes: Array[Dictionary]) -> void:
+	_nodes = nodes
+	_by_id.clear()
+	for node in _nodes:
+		_by_id[str(node.get("id", ""))] = node
+	if not _by_id.has(_hovered):
+		_hovered = ""
+	if not _by_id.has(_focused):
+		_focused = ""
+	_update_tip()
+	queue_redraw()
+
+
+## Zooms and pans so every node is in view, and keeps doing so when the
+## control changes size until the player pans or zooms.
+func fit() -> void:
+	_moved = false
+	if _nodes.is_empty() or size.x < 10.0 or size.y < 10.0:
+		return
+	var low := Vector2(INF, INF)
+	var high := Vector2(-INF, -INF)
+	for node in _nodes:
+		var at: Vector2 = node.get("pos", Vector2.ZERO)
+		low = low.min(at)
+		high = high.max(at)
+	var span := (high - low).max(Vector2.ONE)
+	var room := size - Vector2.ONE * (fit_margin * 2.0 + radius_start * 2.0)
+	_zoom = clampf(minf(room.x / span.x, room.y / span.y), zoom_min, zoom_max)
+	_pan = size * 0.5 - (low + high) * 0.5 * _zoom
+	_update_tip()
+	queue_redraw()
+
+
+func zoom() -> float:
+	return _zoom
+
+
+## Where a node is drawn, in this control's pixels. For tests and drivers.
+func screen_position(id: String) -> Vector2:
+	var node: Dictionary = _by_id.get(id, {})
+	return _to_screen(node.get("pos", Vector2.ZERO))
+
+
+# --- drawing -----------------------------------------------------------------
+
+func _draw() -> void:
+	var font := get_theme_font(&"font", &"Label")
+	var heading := get_theme_font(&"font", &"Kop")
+	var drawn := {}
+	for node in _nodes:
+		var id := str(node.get("id", ""))
+		for other: Variant in node.get("links", []):
+			var far: Dictionary = _by_id.get(str(other), {})
+			var key := [id, str(other)] if id < str(other) else [str(other), id]
+			if far.is_empty() or drawn.has(key):
+				continue
+			drawn[key] = true
+			_draw_link(node, far)
+	var pulse := 0.5 + 0.5 * sin(_clock * 4.0)
+	for node in _nodes:
+		_draw_node(node, pulse, heading)
+	for node in _nodes:
+		_draw_label(node, font, heading)
+	if not legend.is_empty():
+		_draw_legend(font)
+
+
+func _draw_link(a: Dictionary, b: Dictionary) -> void:
+	var states := [str(a.get("state", "")), str(b.get("state", ""))]
+	var colour := link_closed
+	var width := 2.0
+	if states == ["held", "held"]:
+		colour = link_held
+		width = 5.0
+	elif states.has("held") and (states.has("open") or states.has("next")):
+		colour = link_open
+		width = 3.0
+	draw_line(_to_screen(a.get("pos", Vector2.ZERO)), _to_screen(b.get("pos", Vector2.ZERO)), colour, width * _scale(), true)
+
+
+func _draw_node(node: Dictionary, pulse: float, heading: Font) -> void:
+	var id := str(node.get("id", ""))
+	var at := _to_screen(node.get("pos", Vector2.ZERO))
+	var radius := _radius(node)
+	var state := str(node.get("state", "closed"))
+	var kind := str(node.get("size", "klein"))
+	var tint: Color = node.get("tint", ink)
+	var lit := id == _hovered or id == _focused
+	if state == "open":
+		# A soft halo that breathes: this one can be taken now.
+		draw_circle(at, radius + (5.0 + 4.0 * pulse) * _scale(), Color(open_ring, 0.18 + 0.2 * pulse))
+	var fill := closed_fill
+	var edge := closed_ink
+	var edge_width := 2.0
+	match state:
+		"held":
+			fill = held_fill
+			edge = ink
+			edge_width = 2.5
+		"open":
+			fill = open_fill
+			edge = open_ring
+			edge_width = 3.0
+		"next":
+			fill = open_fill
+			edge = Color(open_ring, 0.55)
+			edge_width = 2.0
+	if kind == "start":
+		fill = tint if state == "held" else Color(tint, 0.35)
+		edge = tint.darkened(0.45) if state == "held" else Color(tint.darkened(0.2), 0.85)
+		edge_width = 3.5
+	draw_circle(at, radius, fill)
+	draw_circle(at, radius, edge, false, edge_width * _scale(), true)
+	if kind == "groot" or kind == "start":
+		draw_circle(at, radius - 4.5 * _scale(), Color(edge, edge.a * 0.6), false, 1.5 * _scale(), true)
+	var icon: Variant = node.get("icon")
+	if icon is Texture2D:
+		var side := radius * 1.45
+		draw_texture_rect(icon, Rect2(at - Vector2.ONE * side * 0.5, Vector2.ONE * side), false,
+				Color.WHITE if state != "closed" else Color(1, 1, 1, 0.5))
+	elif str(node.get("glyph", "")) != "":
+		var glyph := str(node["glyph"])
+		var glyph_size := int(radius * 1.1)
+		var glyph_width := heading.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size).x
+		draw_string(heading, at + Vector2(-glyph_width * 0.5, glyph_size * 0.36), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				glyph_size, Color(edge, 0.9) if state != "held" else ink)
+	var cost := int(node.get("cost", 0))
+	if cost > 0 and state != "held":
+		var badge := at + Vector2(radius * 0.75, -radius * 0.75)
+		var badge_radius := maxf(10.0, 11.0 * _scale())
+		draw_circle(badge, badge_radius, ink if state == "open" else closed_ink)
+		var text := str(cost)
+		var font_size := int(badge_radius * 1.3)
+		var width := heading.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		draw_string(heading, badge + Vector2(-width * 0.5, font_size * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, open_fill)
+	if lit:
+		draw_circle(at, radius + 7.0 * _scale(), ink, false, 2.0, true)
+
+
+func _draw_label(node: Dictionary, font: Font, heading: Font) -> void:
+	var kind := str(node.get("size", "klein"))
+	var id := str(node.get("id", ""))
+	if kind == "klein" and _zoom < small_labels_from and id != _hovered and id != _focused \
+			and not bool(node.get("name_always", false)):
+		return
+	var at := _to_screen(node.get("pos", Vector2.ZERO))
+	var state := str(node.get("state", "closed"))
+	var text := str(node.get("caption", node.get("label", "")))
+	var use := heading if kind != "klein" else font
+	var font_size := label_size + (2 if kind != "klein" else 0)
+	var colour := ink if state != "closed" else Color(ink, 0.6)
+	if bool(node.get("name_always", false)) and kind == "klein":
+		use = font
+		font_size = label_size - 1
+	if kind == "start":
+		colour = (node.get("tint", ink) as Color).darkened(0.5)
+	# One long word does not wrap: shrink it until it fits.
+	var longest := 0.0
+	for word in text.split(" "):
+		longest = maxf(longest, use.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	if longest > label_width:
+		font_size = maxi(11, int(font_size * label_width / longest))
+	var top := at + Vector2(-label_width * 0.5, _radius(node) + 4.0 + font_size)
+	draw_multiline_string_outline(use, top, text, HORIZONTAL_ALIGNMENT_CENTER, label_width, font_size, 2, 5,
+			Color(open_fill, 0.85), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+	draw_multiline_string(use, top, text, HORIZONTAL_ALIGNMENT_CENTER, label_width, font_size, 2, colour,
+			TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+
+
+func _draw_legend(font: Font) -> void:
+	var font_size := 16
+	var row := 24.0
+	var at := Vector2(14.0, size.y - 12.0 - row * legend.size())
+	var widest := 0.0
+	for entry: Array in legend:
+		widest = maxf(widest, font.get_string_size(str(entry[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	draw_rect(Rect2(at - Vector2(8, 8), Vector2(widest + 48, row * legend.size() + 8)), Color(open_fill, 0.7))
+	for index in legend.size():
+		var entry: Array = legend[index]
+		var middle := at + Vector2(10, row * index + 8)
+		var fake := {"state": entry[0], "size": "start" if entry[0] == "start" else "klein",
+				"tint": entry[2] if entry.size() > 2 else ink}
+		if fake["state"] == "start":
+			fake["state"] = "held"
+		_draw_swatch(middle, fake)
+		draw_string(font, middle + Vector2(18, 6), str(entry[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
+
+
+func _draw_swatch(at: Vector2, node: Dictionary) -> void:
+	var state := str(node["state"])
+	var fill := closed_fill
+	var edge := closed_ink
+	if state == "held":
+		fill = held_fill
+		edge = ink
+	elif state == "open":
+		fill = open_fill
+		edge = open_ring
+	elif state == "next":
+		fill = open_fill
+		edge = Color(open_ring, 0.55)
+	if node["size"] == "start":
+		fill = node["tint"]
+		edge = (node["tint"] as Color).darkened(0.45)
+	draw_circle(at, 7.0, fill)
+	draw_circle(at, 7.0, edge, false, 2.0, true)
+
+
+# --- input -------------------------------------------------------------------
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_WHEEL_UP or button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if button.pressed:
+				_zoom_at(button.position, zoom_step if button.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / zoom_step)
+			accept_event()
+		elif button.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+			if button.pressed:
+				_pressed = true
+				_dragging = false
+				_press_at = button.position
+				grab_focus()
+			else:
+				if _pressed and not _dragging and button.button_index == MOUSE_BUTTON_LEFT:
+					var hit := _node_at(button.position)
+					if hit != "":
+						picked.emit(hit)
+				_pressed = false
+				_dragging = false
+			accept_event()
+	elif event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		if _pressed and (_dragging or motion.position.distance_to(_press_at) > drag_slop):
+			_dragging = true
+			_moved = true
+			_pan += motion.relative
+			_hovered = ""
+		else:
+			_hovered = _node_at(motion.position)
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _hovered != "" else Control.CURSOR_ARROW
+		_update_tip()
+		accept_event()
+	elif event is InputEventKey and event.pressed:
+		var key := event as InputEventKey
+		var directions := {KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT, KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN}
+		if directions.has(key.keycode):
+			_move_focus(directions[key.keycode])
+			accept_event()
+		elif key.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and _focused != "":
+			picked.emit(_focused)
+			accept_event()
+		elif key.keycode in [KEY_PLUS, KEY_EQUAL, KEY_KP_ADD]:
+			_zoom_at(size * 0.5, zoom_step)
+			accept_event()
+		elif key.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
+			_zoom_at(size * 0.5, 1.0 / zoom_step)
+			accept_event()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_MOUSE_EXIT:
+		_hovered = ""
+		_update_tip()
+
+
+func _zoom_at(point: Vector2, factor: float) -> void:
+	var before := _zoom
+	_moved = true
+	_zoom = clampf(_zoom * factor, zoom_min, zoom_max)
+	_pan = point - (point - _pan) * (_zoom / before)
+	_update_tip()
+
+
+## Keyboard: the nearest node roughly in that direction.
+func _move_focus(direction: Vector2) -> void:
+	if _focused == "":
+		_focused = _first_focus()
+	else:
+		var from: Vector2 = _by_id[_focused].get("pos", Vector2.ZERO)
+		var best := ""
+		var best_score := INF
+		for node in _nodes:
+			var offset: Vector2 = (node.get("pos", Vector2.ZERO) as Vector2) - from
+			var along := offset.dot(direction)
+			if along <= 1.0:
+				continue
+			var score := along + (offset - direction * along).length() * 2.0
+			if score < best_score:
+				best_score = score
+				best = str(node.get("id", ""))
+		if best != "":
+			_focused = best
+	_keep_in_view(_focused)
+	_update_tip()
+
+
+## The node a keyboard starts on: the first that can be taken, else the first held.
+func _first_focus() -> String:
+	for state in ["open", "held", "next", "closed"]:
+		for node in _nodes:
+			if str(node.get("state", "")) == state:
+				return str(node.get("id", ""))
+	return ""
+
+
+func _keep_in_view(id: String) -> void:
+	if id == "":
+		return
+	var at := screen_position(id)
+	var inside := Rect2(Vector2.ONE * 60.0, size - Vector2.ONE * 120.0)
+	if not inside.has_point(at):
+		_moved = true
+		_pan += size * 0.5 - at
+
+
+# --- the tip -----------------------------------------------------------------
+
+func _update_tip() -> void:
+	if not is_node_ready():
+		return
+	var id := _hovered if _hovered != "" else _focused
+	var node: Dictionary = _by_id.get(id, {})
+	_tip.visible = not node.is_empty()
+	if node.is_empty():
+		return
+	_tip_name.text = str(node.get("label", id))
+	_tip_text.text = str(node.get("description", ""))
+	_tip_note.text = str(node.get("note", ""))
+	_tip_note.visible = _tip_note.text != ""
+	_tip.reset_size()
+	var at := screen_position(id)
+	var gap := _radius(node) + 14.0
+	var spot := at + Vector2(gap, -_tip.size.y * 0.5)
+	if spot.x + _tip.size.x > size.x - 6.0:
+		spot.x = at.x - gap - _tip.size.x
+	spot.x = clampf(spot.x, 6.0, maxf(size.x - _tip.size.x - 6.0, 6.0))
+	spot.y = clampf(spot.y, 6.0, maxf(size.y - _tip.size.y - 6.0, 6.0))
+	_tip.position = spot
+
+
+# --- helpers -----------------------------------------------------------------
+
+func _to_screen(pos: Vector2) -> Vector2:
+	return pos * _zoom + _pan
+
+
+## Nodes and lines grow more slowly than the map, so they stay readable when
+## zoomed out.
+func _scale() -> float:
+	return clampf(sqrt(_zoom), 0.7, 1.4)
+
+
+func _radius(node: Dictionary) -> float:
+	match str(node.get("size", "klein")):
+		"groot":
+			return radius_big * _scale()
+		"start":
+			return radius_start * _scale()
+	return radius_small * _scale()
+
+
+func _node_at(point: Vector2) -> String:
+	var best := ""
+	var best_gap := INF
+	for node in _nodes:
+		var gap := point.distance_to(_to_screen(node.get("pos", Vector2.ZERO)))
+		if gap <= _radius(node) + 6.0 and gap < best_gap:
+			best_gap = gap
+			best = str(node.get("id", ""))
+	return best

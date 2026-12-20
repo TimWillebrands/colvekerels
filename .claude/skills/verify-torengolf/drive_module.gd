@@ -10,7 +10,8 @@ extends "res://core/module.gd"
 ##
 ## Scenario steps, one per line, `#` starts a comment:
 ##   wait SECONDS                 let the game run
-##   tap KEY                      press and release a key (W, G, 1, SPACE, TAB, ESC, F3, CTRL, SHIFT, ...)
+##   tap KEY                      press and release a key (W, G, 1, SPACE, TAB, ESC, F3, CTRL, SHIFT,
+##                                LEFT, RIGHT, UP, DOWN, ENTER, ...)
 ##   down KEY / up KEY            hold or let go of a key
 ##   hold KEY SECONDS             down, wait, up
 ##   click left|right             press and release a mouse button
@@ -33,6 +34,7 @@ extends "res://core/module.gd"
 const KEYS := {
 	"SPACE": KEY_SPACE, "TAB": KEY_TAB, "ESC": KEY_ESCAPE, "ENTER": KEY_ENTER,
 	"CTRL": KEY_CTRL, "SHIFT": KEY_SHIFT, "F3": KEY_F3,
+	"LEFT": KEY_LEFT, "RIGHT": KEY_RIGHT, "UP": KEY_UP, "DOWN": KEY_DOWN,
 }
 
 var _out := ""
@@ -228,6 +230,13 @@ func _snapshot() -> Dictionary:
 	var classes := ctx.service(&"classes")
 	if classes != null:
 		s["class"] = classes.class_of(me)
+	var progress := ctx.service(&"progress")
+	if progress != null:
+		s["level"] = progress.level(me)
+		s["points"] = progress.points(me)
+		s["team_points"] = progress.team_points()
+		if progress.has_method("web_nodes"):
+			s["web_held"] = progress.web_nodes(me).filter(func(n: Dictionary) -> bool: return n["taken"]).size()
 	var mobs := ctx.service(&"mobs")
 	if mobs != null:
 		s["mobs"] = mobs.alive_count()
