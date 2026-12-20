@@ -1,0 +1,62 @@
+# Kaasmarkt: pick a class, walk over the bridge to the meadow west of the road,
+# lay a row of three decks with 4 + left mouse (each one flush against the last),
+# stack one on the middle deck, leave with right mouse, jump onto the first deck
+# and look at the row from the side. The decks lie on the 2 m grid at x = 6,
+# z = -6, -8 and -10; `aim` puts the crosshair where a player would point.
+wait 3
+tap 1                       # first class card: closes the picker, captures the mouse
+wait 1
+state start
+walkto 27 10                # over the bridge west of the market
+walkto 20 10                # along the road
+walkto 6 -3                 # across the road to the open meadow
+face 6 -14                  # look north over the meadow (-Z)
+tap 4                       # vlonder: the ghost follows the crosshair
+aim 6 0 -6                  # open ground: the grid cell at (6, -6)
+wait 0.6
+state gekozen
+expect gekozen structure_selected == vlonder
+shot 01_ghost               # green ghost on the grid, "Vlonder · 5 duiten"
+click left                  # first deck
+wait 0.4
+aim 6 0.3 -7.6              # just past its far edge: the next one lies flush
+wait 0.5
+shot 02_ghost_tweede        # the ghost glides to the edge; the socket it joins lights up
+click left
+wait 0.4
+aim 6 0.3 -9.6              # past the second deck's far edge
+wait 0.5
+click left
+wait 0.4
+state rij
+expect rij structures == 3
+expect rij structure_top_y == 0
+aim 6 0.5 -8                # the middle of the second deck: the ghost stacks
+wait 0.5
+shot 03_stapel_ghost
+click left
+wait 0.4
+state stapel
+shot 04_stapel              # the kolver hammers (gesture "bouw")
+expect stapel structures == 4
+expect stapel structure_top_y == 1
+expect stapel coins < start.coins
+expect stapel structure_selected == vlonder   # placing stays in build mode
+click right                 # leave build mode
+wait 0.3
+state uit
+expect uit structure_selected == ""
+face 6 -6
+down W                      # a short hop onto the first deck (its top is 0.5 m up)
+tap SPACE
+wait 0.3
+up W
+wait 0.8
+state op_vlonder
+shot 05_op_vlonder          # standing on the deck; "X: weghalen voor 3" over the one aimed at
+expect op_vlonder kolver_y >= 0.45
+walkto 1 -8                 # off to the side of the row
+aim 6 0.5 -8
+wait 0.5
+shot 06_van_opzij           # three decks in a row, one stacked on the middle one
+quit
