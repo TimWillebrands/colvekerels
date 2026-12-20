@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://modules/bouwsels/bouwstuk.gd" id="1_stuk"]
 [ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="2_aan"]
+[ext_resource type="PackedScene" path="res://modellen/glijbaan.glb" id="3_model"]
 
 [sub_resource type="ConvexPolygonShape3D" id="links"]
 points = PackedVector3Array(0, 3.5, -4, 0, 1.5, 4, -0.9445, 2.0832, -4, -0.9445, 0.0832, 4, 0.0666, 3.4556, -4, 0.0666, 1.4556, 4, -0.8779, 2.0388, -4, -0.8779, 0.0388, 4)
@@ -16,6 +17,8 @@ id = "glijbaan"
 label = "Glijbaan"
 description = "Een steile nok van acht meter met twee schuine vlakken. Spring erop en surf langs de zijkant naar beneden."
 cost = 20
+
+[node name="Model" parent="." instance=ExtResource("3_model")]
 
 [node name="VlakLinks" type="CollisionShape3D" parent="."]
 shape = SubResource("links")

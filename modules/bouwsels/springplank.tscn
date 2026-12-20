@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://modules/bouwsels/bouwstuk.gd" id="1_stuk"]
 [ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="2_aan"]
+[ext_resource type="PackedScene" path="res://modellen/springplank.glb" id="3_model"]
 
 [sub_resource type="BoxShape3D" id="dek"]
 size = Vector3(2, 0.15, 2)
@@ -17,6 +18,8 @@ label = "Springplank"
 description = "Een vlonder met een veer erop die je de lucht in gooit. Zet hem aan een rand en spring over het veen."
 cost = 35
 unlocked_from_start = false
+
+[node name="Model" parent="." instance=ExtResource("3_model")]
 
 [node name="Dek" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.425, 0)
