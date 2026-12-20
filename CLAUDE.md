@@ -4,6 +4,8 @@ Game, blend of gold-with-friends, bloons td6, with specs of mindustry and moveme
 
 Inspiration and ideas can be found in ./docs/rough-ideas.md
 
+Systems and assets should be usable/changable from the editor so make parameters and placement available in the editor.
+
 ## 3D models: Crocotile first
 
 Crocotile is the primary way to make any 3D model here. Use the `crocotile`
