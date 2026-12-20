@@ -45,7 +45,7 @@ func _run() -> void:
 	_press(KEY_2)
 	await _wait(0.8)
 	var classes: Object = ctx.service(&"classes")
-	_expect("class chosen through the real service", classes != null and str(classes.class_of(ctx.net.local_id())) == "dijker")
+	_expect("class chosen through the real service", classes != null and str(classes.class_of(ctx.net.local_id())) == "bouwkundige")
 	await _shot("02_wacht")
 	# Under xvfb the mouse cannot be captured, so gameplay keys are ignored;
 	# ask the services directly.

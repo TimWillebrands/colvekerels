@@ -94,7 +94,7 @@ For the cheese market:
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `tokkelbaan.tscn`, `springplank.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
 | How pieces join | The same scenes | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits` and `twists`. |
 | Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order of keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
-| A class: bonuses, text, look, colour | `modules/ambachten/stoker.tres`, `dijker.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
+| A class: bonuses, text, look, colour | `modules/ambachten/mepper.tres`, `bouwkundige.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/stoker.tscn`, `dijker.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. Both share `figuur_boom.tres`. |
 | The movements themselves | `art/kolver_stoker-NN.crocotile`, `kolver_dijker-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
 | What makes a kolver swing or hammer | `rulesets/kaasmarkt.tscn`, node `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
@@ -273,7 +273,7 @@ modules/     gameplay: every folder can be deleted or replaced
   knal/        the blast
   hud/         debug overlay (F3 in the cheese market)
   waarden/     bonuses by name, per player and for the team ("mods")
-  ambachten/   the classes: Stoker, Dijker and Hardrijder
+  ambachten/   the classes: Mepper, Bouwkundige and Hardrijder
   aanwas/      experience, levels, the growth web and the guild's tree
   schatkist/   the team's purse and the coins on the road
   geesten/     the spirits: kinds, walking the road, being hit
@@ -380,7 +380,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | Service | Provided by | Offers, in short |
 | --- | --- | --- |
 | `mods` | waarden | `total(owner, key)`, `set_source(owner, source, values)`; owner 0 is the team |
-| `classes` | ambachten | `kinds()` (Stoker, Dijker, Hardrijder), `class_of(peer)`, `request_class(kind)`, `can_change()` |
+| `classes` | ambachten | `kinds()` (Mepper, Bouwkundige, Hardrijder), `class_of(peer)`, `request_class(kind)`, `can_change()` |
 | `progress` | aanwas | `level(peer)`, `points(peer)`, `web_nodes(peer)`, `request_web_node(id)`, `team_nodes()`, `request_team_node(id)`, `unlocked(id)` (a tower or building piece) |
 | `treasury` | schatkist | `coins()`, `add(amount)`, `spend(amount)`, `drop(pos, amount)`, `pickups()` |
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
@@ -505,8 +505,8 @@ a harder match without editing a scene. See the top of the file.
   is where a relay or Steam transport goes.
 - No host migration: when the host leaves, the session ends.
 - The cheese market is balanced with the bot only, which aims and builds
-  better than a new player. With it, towers alone lose as a Stoker, balls
-  alone lose, and both together win; a Dijker can still win on towers alone.
+  better than a new player. With it, towers alone lose as a Mepper, balls
+  alone lose, and both together win; a Bouwkundige can still win on towers alone.
   `difficulty` on the `golven` node is the first thing to turn.
 - The sounds are synthesised placeholders.
 - The figures' movements were judged from pictures, not from playing. The

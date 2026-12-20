@@ -7,7 +7,7 @@ extends "res://core/module.gd"
 ##       --with=test:res://tests/ambachten_module.gd
 ##
 ## There are three classes. Choosing and switching a class grants and
-## replaces the right mods, a Stoker's ball flies faster than a Dijker's, a
+## replaces the right mods, a Mepper's ball flies faster than a Bouwkundige's, a
 ## Hardrijder runs faster than both, wind-up and blast charges follow, and a
 ## stand-in waves service closes the choice during a wave.
 ## Prints AMBACHTEN PASS or AMBACHTEN FAIL and exits 0 or 1.
@@ -47,27 +47,27 @@ func _run() -> void:
 	var me := ctx.net.local_id()
 
 	var kinds: Array = classes.kinds()
-	_expect("three classes", kinds.map(func(k: Dictionary) -> String: return k["id"]) == ["stoker", "dijker", "hardrijder"], kinds.size())
+	_expect("three classes", kinds.map(func(k: Dictionary) -> String: return k["id"]) == ["mepper", "bouwkundige", "hardrijder"], kinds.size())
 	for kind: Dictionary in kinds:
 		_expect("%s has text" % kind["id"], str(kind["motto"]) != "" and str(kind["description"]).length() > 40, kind["label"])
 		for key in ["id", "label", "motto", "description", "color", "icon"]:
 			_expect("%s has %s" % [kind["id"], key], kind.has(key), kind.keys())
 	_expect("may change without waves", classes.can_change(), classes.can_change())
-	_expect("default class without waves", classes.class_of(me) == "stoker", classes.class_of(me))
+	_expect("default class without waves", classes.class_of(me) == "mepper", classes.class_of(me))
 
-	classes.request_class("dijker")
+	classes.request_class("bouwkundige")
 	await _ticks(2)
-	_expect("now a dijker", classes.class_of(me) == "dijker", classes.class_of(me))
+	_expect("now a bouwkundige", classes.class_of(me) == "bouwkundige", classes.class_of(me))
 	# The class's own numbers are its resource's to say; the test follows them.
-	var dijker: Resource = load("res://modules/ambachten/dijker.tres")
-	_near("dijker korting", mods.total(me, &"bouw.korting"), float((dijker.get("mods") as Dictionary).get("bouw.korting", -1.0)))
-	_near("dijker tempo", mods.total(me, &"bouw.tempo"), 1.0)
-	_near("dijker toren_bereik", mods.total(me, &"bouw.toren_bereik"), 0.1)
-	_near("dijker schade", mods.total(me, &"slag.schade"), -0.25)
-	_near("dijker has no kracht", mods.total(me, &"slag.kracht"), 0.0)
-	_expect("dijker holds 4 blasts", blast.max_charges_of_local() == 4, blast.max_charges_of_local())
-	var dijker_windup: float = stroke.call("_windup")
-	var dijker_speed := await _strike_speed(stroke)
+	var bouwkundige: Resource = load("res://modules/ambachten/bouwkundige.tres")
+	_near("bouwkundige korting", mods.total(me, &"bouw.korting"), float((bouwkundige.get("mods") as Dictionary).get("bouw.korting", -1.0)))
+	_near("bouwkundige tempo", mods.total(me, &"bouw.tempo"), 1.0)
+	_near("bouwkundige toren_bereik", mods.total(me, &"bouw.toren_bereik"), 0.1)
+	_near("bouwkundige schade", mods.total(me, &"slag.schade"), -0.25)
+	_near("bouwkundige has no kracht", mods.total(me, &"slag.kracht"), 0.0)
+	_expect("bouwkundige holds 4 blasts", blast.max_charges_of_local() == 4, blast.max_charges_of_local())
+	var bouwkundige_windup: float = stroke.call("_windup")
+	var bouwkundige_speed := await _strike_speed(stroke)
 	var base_run: float = kolvers.local_kolver().config.max_speed
 
 	classes.request_class("hardrijder")
@@ -77,45 +77,45 @@ func _run() -> void:
 	var granted: Dictionary = hardrijder.get("mods")
 	for key: String in ["loop.snelheid", "loop.sprong", "loop.dras", "slag.schade"]:
 		_near("hardrijder %s" % key, mods.total(me, StringName(key)), float(granted.get(key, -1.0)))
-	_near("dijker korting is gone for the hardrijder", mods.total(me, &"bouw.korting"), 0.0)
-	_expect("the hardrijder looks like the dijker", hardrijder.get("look") == dijker.get("look") and hardrijder.get("icon") == dijker.get("icon"), hardrijder.get("icon"))
-	_expect("in its own colour", hardrijder.get("color") != dijker.get("color"), hardrijder.get("color"))
+	_near("bouwkundige korting is gone for the hardrijder", mods.total(me, &"bouw.korting"), 0.0)
+	_expect("the hardrijder looks like the bouwkundige", hardrijder.get("look") == bouwkundige.get("look") and hardrijder.get("icon") == bouwkundige.get("icon"), hardrijder.get("icon"))
+	_expect("in its own colour", hardrijder.get("color") != bouwkundige.get("color"), hardrijder.get("color"))
 	await _ticks(2)
 	_near("hardrijder runs faster", kolvers.local_kolver().config.max_speed / base_run, 1.0 + float(granted["loop.snelheid"]))
 	_expect("hardrijder holds 3 blasts", blast.max_charges_of_local() == 3, blast.max_charges_of_local())
 
-	classes.request_class("stoker")
+	classes.request_class("mepper")
 	await _ticks(2)
-	_expect("a stoker again", classes.class_of(me) == "stoker", classes.class_of(me))
-	_near("stoker schade", mods.total(me, &"slag.schade"), 0.5)
-	_near("stoker kracht", mods.total(me, &"slag.kracht"), 0.15)
-	_near("stoker opwinden", mods.total(me, &"slag.opwinden"), -0.2)
-	_near("dijker korting is gone", mods.total(me, &"bouw.korting"), 0.0)
-	_expect("stoker holds 3 blasts", blast.max_charges_of_local() == 3, blast.max_charges_of_local())
-	var stoker_windup: float = stroke.call("_windup")
-	_near("stoker winds up slower", stoker_windup, dijker_windup / 0.8)
-	var stoker_speed := await _strike_speed(stroke)
-	_expect("stoker's ball flies faster", stoker_speed > dijker_speed * 1.3,
-			"%.1f vs %.1f m/s" % [stoker_speed, dijker_speed])
-	_near("full swing: kracht and vol", stoker_speed / dijker_speed, 1.0 + 0.15 + 0.2)
+	_expect("a mepper again", classes.class_of(me) == "mepper", classes.class_of(me))
+	_near("mepper schade", mods.total(me, &"slag.schade"), 0.5)
+	_near("mepper kracht", mods.total(me, &"slag.kracht"), 0.15)
+	_near("mepper opwinden", mods.total(me, &"slag.opwinden"), -0.2)
+	_near("bouwkundige korting is gone", mods.total(me, &"bouw.korting"), 0.0)
+	_expect("mepper holds 3 blasts", blast.max_charges_of_local() == 3, blast.max_charges_of_local())
+	var mepper_windup: float = stroke.call("_windup")
+	_near("mepper winds up slower", mepper_windup, bouwkundige_windup / 0.8)
+	var mepper_speed := await _strike_speed(stroke)
+	_expect("mepper's ball flies faster", mepper_speed > bouwkundige_speed * 1.3,
+			"%.1f vs %.1f m/s" % [mepper_speed, bouwkundige_speed])
+	_near("full swing: kracht and vol", mepper_speed / bouwkundige_speed, 1.0 + 0.15 + 0.2)
 
 	var looked := kolvers.local_kolver().get_node_or_null("Rig/Lijf/Figuur") != null
-	print("[ambachten] stoker look on the kolver: %s" % looked)
+	print("[ambachten] mepper look on the kolver: %s" % looked)
 
 	# During a wave the choice is closed.
 	var waves := StandInWaves.new()
 	ctx.provide(&"waves", waves)
 	_expect("closed during a wave", not classes.can_change(), classes.can_change())
-	classes.request_class("dijker")
+	classes.request_class("bouwkundige")
 	await _ticks(2)
-	_expect("still a stoker", classes.class_of(me) == "stoker", classes.class_of(me))
+	_expect("still a mepper", classes.class_of(me) == "mepper", classes.class_of(me))
 	waves.now = &"eb"
 	_expect("open between waves", classes.can_change(), classes.can_change())
 	ctx.withdraw(&"waves")
 
 	ctx.bus.emit(&"match.reset", {})
 	await _ticks(2)
-	_expect("class kept on reset", classes.class_of(me) == "stoker", classes.class_of(me))
+	_expect("class kept on reset", classes.class_of(me) == "mepper", classes.class_of(me))
 	_expect("class.changed was told", _changes >= 3, _changes)
 	_finish("")
 

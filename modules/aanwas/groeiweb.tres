@@ -3,19 +3,19 @@
 [ext_resource type="Script" path="res://modules/aanwas/groeiweb.gd" id="1_web"]
 [ext_resource type="Script" path="res://modules/aanwas/webknoop.gd" id="2_knoop"]
 
-[sub_resource type="Resource" id="Knoop_ketelhuis"]
-resource_name = "Ketelhuis"
+[sub_resource type="Resource" id="Knoop_eerste_klap"]
+resource_name = "Eerste klap"
 script = ExtResource("2_knoop")
-id = "ketelhuis"
-label = "Ketelhuis"
-description = "Hier begint de Stoker. Je ballen doen 5% meer schade."
+id = "eerste_klap"
+label = "Eerste klap"
+description = "Hier begint de Mepper. Je ballen doen 5% meer schade."
 mods = {
 "slag.schade": 0.05
 }
 position = Vector2(0, -150)
 links = PackedStringArray()
 size = "start"
-start_for = "stoker"
+start_for = "mepper"
 
 [sub_resource type="Resource" id="Knoop_smidsvuur"]
 resource_name = "Smidsvuur"
@@ -27,7 +27,7 @@ mods = {
 "slag.kracht": 0.05
 }
 position = Vector2(-115, -164)
-links = PackedStringArray("ketelhuis", "hamerslag")
+links = PackedStringArray("eerste_klap", "hamerslag")
 size = "klein"
 start_for = ""
 
@@ -42,7 +42,7 @@ mods = {
 "slag.kracht": 0.03
 }
 position = Vector2(115, -164)
-links = PackedStringArray("ketelhuis")
+links = PackedStringArray("eerste_klap")
 size = "klein"
 start_for = ""
 
@@ -56,7 +56,7 @@ mods = {
 "slag.schade": 0.08
 }
 position = Vector2(0, -250)
-links = PackedStringArray("ketelhuis")
+links = PackedStringArray("eerste_klap")
 size = "klein"
 start_for = ""
 
@@ -312,19 +312,19 @@ links = PackedStringArray("gesmeerde_katrol")
 size = "groot"
 start_for = ""
 
-[sub_resource type="Resource" id="Knoop_dijkpost"]
-resource_name = "Dijkpost"
+[sub_resource type="Resource" id="Knoop_tekentafel"]
+resource_name = "Tekentafel"
 script = ExtResource("2_knoop")
-id = "dijkpost"
-label = "Dijkpost"
-description = "Hier begint de Dijker. Torens kosten jou 5% minder."
+id = "tekentafel"
+label = "Tekentafel"
+description = "Hier begint de Bouwkundige. Torens kosten jou 5% minder."
 mods = {
 "bouw.korting": 0.05
 }
 position = Vector2(-130, 75)
 links = PackedStringArray()
 size = "start"
-start_for = "dijker"
+start_for = "bouwkundige"
 
 [sub_resource type="Resource" id="Knoop_lichte_planken"]
 resource_name = "Lichte planken"
@@ -336,7 +336,7 @@ mods = {
 "bouwsel.korting": 0.05
 }
 position = Vector2(-85, 181)
-links = PackedStringArray("dijkpost", "plankier")
+links = PackedStringArray("tekentafel", "plankier")
 size = "klein"
 start_for = ""
 
@@ -350,7 +350,7 @@ mods = {
 "bouw.toren_schade": 0.05
 }
 position = Vector2(-199, -17)
-links = PackedStringArray("dijkpost")
+links = PackedStringArray("tekentafel")
 size = "klein"
 start_for = ""
 
@@ -364,7 +364,7 @@ mods = {
 "bouw.tempo": 0.15
 }
 position = Vector2(-217, 125)
-links = PackedStringArray("dijkpost")
+links = PackedStringArray("tekentafel")
 size = "klein"
 start_for = ""
 
@@ -681,4 +681,4 @@ start_for = ""
 
 [resource]
 script = ExtResource("1_web")
-nodes = Array[ExtResource("2_knoop")]([SubResource("Knoop_ketelhuis"), SubResource("Knoop_smidsvuur"), SubResource("Knoop_aanloop"), SubResource("Knoop_vaste_hand"), SubResource("Knoop_zware_kop"), SubResource("Knoop_dwars_erdoor"), SubResource("Knoop_stoommoker"), SubResource("Knoop_losse_pols"), SubResource("Knoop_volle_zwaai"), SubResource("Knoop_plof"), SubResource("Knoop_kanonskogel"), SubResource("Knoop_ijsbaan"), SubResource("Knoop_kruitzak"), SubResource("Knoop_raapnet"), SubResource("Knoop_rappe_benen"), SubResource("Knoop_wijde_streek"), SubResource("Knoop_klompen_uit"), SubResource("Knoop_elfstedenbenen"), SubResource("Knoop_trippen"), SubResource("Knoop_wadloper"), SubResource("Knoop_gesmeerde_katrol"), SubResource("Knoop_kermisvlucht"), SubResource("Knoop_dijkpost"), SubResource("Knoop_lichte_planken"), SubResource("Knoop_eelt"), SubResource("Knoop_vlijt"), SubResource("Knoop_scherp_gesteld"), SubResource("Knoop_hoge_kijk"), SubResource("Knoop_meesterhand"), SubResource("Knoop_vlonderwerk"), SubResource("Knoop_lange_arm"), SubResource("Knoop_zuinig"), SubResource("Knoop_koopmansgeest"), SubResource("Knoop_korte_lont"), SubResource("Knoop_bokkesprong"), SubResource("Knoop_buskruit"), SubResource("Knoop_kanonnier"), SubResource("Knoop_polsstok"), SubResource("Knoop_loopplank"), SubResource("Knoop_plankier"), SubResource("Knoop_glijlijn"), SubResource("Knoop_steigerloper"), SubResource("Knoop_timmerwerf"), SubResource("Knoop_aambeeld"), SubResource("Knoop_hamerslag"), SubResource("Knoop_vestingbouw"), SubResource("Knoop_geschutgieterij"), SubResource("Knoop_gietijzer")])
+nodes = Array[ExtResource("2_knoop")]([SubResource("Knoop_eerste_klap"), SubResource("Knoop_smidsvuur"), SubResource("Knoop_aanloop"), SubResource("Knoop_vaste_hand"), SubResource("Knoop_zware_kop"), SubResource("Knoop_dwars_erdoor"), SubResource("Knoop_stoommoker"), SubResource("Knoop_losse_pols"), SubResource("Knoop_volle_zwaai"), SubResource("Knoop_plof"), SubResource("Knoop_kanonskogel"), SubResource("Knoop_ijsbaan"), SubResource("Knoop_kruitzak"), SubResource("Knoop_raapnet"), SubResource("Knoop_rappe_benen"), SubResource("Knoop_wijde_streek"), SubResource("Knoop_klompen_uit"), SubResource("Knoop_elfstedenbenen"), SubResource("Knoop_trippen"), SubResource("Knoop_wadloper"), SubResource("Knoop_gesmeerde_katrol"), SubResource("Knoop_kermisvlucht"), SubResource("Knoop_tekentafel"), SubResource("Knoop_lichte_planken"), SubResource("Knoop_eelt"), SubResource("Knoop_vlijt"), SubResource("Knoop_scherp_gesteld"), SubResource("Knoop_hoge_kijk"), SubResource("Knoop_meesterhand"), SubResource("Knoop_vlonderwerk"), SubResource("Knoop_lange_arm"), SubResource("Knoop_zuinig"), SubResource("Knoop_koopmansgeest"), SubResource("Knoop_korte_lont"), SubResource("Knoop_bokkesprong"), SubResource("Knoop_buskruit"), SubResource("Knoop_kanonnier"), SubResource("Knoop_polsstok"), SubResource("Knoop_loopplank"), SubResource("Knoop_plankier"), SubResource("Knoop_glijlijn"), SubResource("Knoop_steigerloper"), SubResource("Knoop_timmerwerf"), SubResource("Knoop_aambeeld"), SubResource("Knoop_hamerslag"), SubResource("Knoop_vestingbouw"), SubResource("Knoop_geschutgieterij"), SubResource("Knoop_gietijzer")])
