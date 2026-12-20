@@ -76,7 +76,7 @@ For the cheese market:
 | What a wave pays, the pause between waves, more players | The same | `wave_bonus_*`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player`. |
 | A kind of spirit: hp, speed, reward, cheeses it steals, gait | `modules/geesten/soorten/*.tres` | Its properties. |
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
-| What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. |
+| What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. |
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
 | Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `sell_refund`. |
 | A class: bonuses, text, look | `modules/ambachten/stoker.tres`, `dijker.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), the texts. |
@@ -307,7 +307,7 @@ Modules set up and start in the order they have in the ruleset scene.
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
 | `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(velocity)`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `gesture(peer, name)` |
-| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_ids()`, `ball_count()` |
+| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`. A struck ball is live until it first touches something solid. |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
 | `stroke` | slag | `request_strike(kind, power)`, `kind_ids()`, `current_kind()` |
 | `blast` | knal | `request_blast()`, `charges()` |
@@ -322,6 +322,7 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | `stroke.windup` | slag, for the local player | `peer`, `charge` |
 | `stroke.swung` | slag, for the local player, before the host answers | `peer`, `kind`, `power` |
 | `world.blast` | knal, on every peer | `pos`, `radius`, `speed`, `by` |
+| `ball.landed` | ballen, on the host, once per stroke | `ball`, `pos`, `vel` (just before the touch), `mass` |
 
 | Level group | Added by | A module may call |
 | --- | --- | --- |
@@ -339,12 +340,12 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `classes` | ambachten | `kinds()`, `class_of(peer)`, `request_class(kind)`, `can_change()` |
 | `progress` | aanwas | `level(peer)`, `points(peer)`, `paths()`, `request_step(path)`, `team_nodes()`, `request_team_node(id)`, `tower_unlocked(kind)` |
 | `treasury` | schatkist | `coins()`, `add(amount)`, `spend(amount)`, `drop(pos, amount)`, `pickups()` |
-| `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `slow(...)` |
+| `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
-`mob.leaked`, `mob.pushed`, `waves.phase`, `waves.cleared`, `waves.cheese`,
+`mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.cheese`,
 `match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
 `treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
 `mods.changed`. Effecten and scherm only listen; take either out and the game
@@ -408,7 +409,8 @@ ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
 `tests/kaasmarkt_baan.tscn`); the command is at the top of each file:
 `geesten_module.gd`, `golven_module.gd`, `schatkist_module.gd`,
 `torens_module.gd`, `ambachten_module.gd`, `aanwas_module.gd`,
-`aanwas_boog_module.gd`, `effecten_module.gd` and `baan_module.gd`. Their
+`aanwas_boog_module.gd`, `effecten_module.gd`, `inslag_module.gd` (the impact
+of a struck ball) and `baan_module.gd`. Their
 expectations follow the scenes' numbers, so tuning does not break them.
 `geesten_net.sh`, `golven_net.sh`, `torens_net.sh` and `aanwas_net.sh` run a
 host, a client and a late joiner for one module each.

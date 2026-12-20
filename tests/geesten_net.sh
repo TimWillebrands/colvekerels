@@ -2,7 +2,8 @@
 # Spirits over the network: a headless host spawns a mixed wave, hurts and
 # pushes some, a client watches from the start and another joins late. Passes
 # when both clients see the same spirits as the host, in about the same place,
-# with the same health.
+# with the same health, and the same impacts of struck balls dropped among
+# them afterwards.
 #
 #   GODOT=/path/to/godot tests/geesten_net.sh
 set -u

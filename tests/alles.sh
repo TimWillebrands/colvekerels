@@ -26,6 +26,7 @@ TESTS=(
 	"baan|$SOLO --level=res://levels/kaasmarkt.tscn --with=baan:res://tests/baan_module.gd"
 	"figuur|$SOLO --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd"
 	"geesten|$SOLO $KAAL --with=geesten:res://modules/geesten/geesten.tscn --with=test:res://tests/geesten_module.gd"
+	"inslag|$SOLO $KAAL --with=geesten:res://modules/geesten/geesten.tscn --with=test:res://tests/inslag_module.gd"
 	"golven|$SOLO $KAAL --with=schatkist:res://modules/schatkist/schatkist.tscn --with=golven:res://modules/golven/golven.tscn --with=test:res://tests/golven_module.gd"
 	"schatkist|$SOLO $KAAL --with=schatkist:res://modules/schatkist/schatkist.tscn --with=test:res://tests/schatkist_module.gd"
 	"torens|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=test:res://tests/torens_module.gd"

@@ -5,7 +5,8 @@ extends Node3D
 ## itself when done.
 ##
 ## Children that take part:
-##   GPUParticles3D   restarted on play; set them one_shot in the scene.
+##   GPUParticles3D   restarted on play, or particles_delay seconds later; set
+##                    them one_shot in the scene.
 ##   MeshInstance3D   a glow that grows from grow_from to grow_to times its
 ##                    size, rises by rise metres and fades, over glow_seconds.
 ##                    Give it a StandardMaterial3D with alpha in
@@ -18,6 +19,13 @@ extends Node3D
 @export var grow_from := 0.4
 @export var grow_to := 1.4
 @export var rise := 0.0
+## How the glow goes from grow_from to grow_to: below 1 fast then slow (the
+## default, 1/3, is a cubic ease-out), above 1 slow then fast.
+@export_exp_easing var glow_easing := 1.0 / 3.0
+## Off: a glow keeps its alpha until it ends, for a ring that closes in.
+@export var glows_fade := true
+## Seconds after play before the particles start, for a burst after a glow.
+@export var particles_delay := 0.0
 ## Play once when the scene enters the tree by itself (for trying it alone).
 @export var autoplay := false
 
@@ -27,6 +35,7 @@ var pooled := false
 var busy := false
 
 var _left := 0.0
+var _burst_left := 0.0
 var _particles: Array[GPUParticles3D] = []
 var _glows: Array[MeshInstance3D] = []
 var _glow_scale: Array[Vector3] = []
@@ -64,8 +73,9 @@ func play(_strength: float = 1.0) -> void:
 	visible = true
 	busy = true
 	_left = seconds
-	for emitter in _particles:
-		emitter.restart()
+	_burst_left = particles_delay
+	if particles_delay <= 0.0:
+		_burst()
 	for glow in _glows:
 		glow.visible = true
 	_animate_glows(0.0)
@@ -77,11 +87,16 @@ func stop() -> void:
 	for emitter in _particles:
 		emitter.emitting = false
 	_left = 0.0
+	_burst_left = 0.0
 	_finish()
 
 
 func _process(delta: float) -> void:
 	_left -= delta
+	if _burst_left > 0.0:
+		_burst_left -= delta
+		if _burst_left <= 0.0:
+			_burst()
 	_animate_glows(seconds - _left)
 	if _left <= 0.0:
 		_finish()
@@ -91,7 +106,7 @@ func _animate_glows(elapsed: float) -> void:
 	if _glows.is_empty():
 		return
 	var t := clampf(elapsed / maxf(glow_seconds, 0.01), 0.0, 1.0)
-	var grown := lerpf(grow_from, grow_to, 1.0 - pow(1.0 - t, 3.0))
+	var grown := lerpf(grow_from, grow_to, ease(t, glow_easing))
 	for i in _glows.size():
 		var glow := _glows[i]
 		glow.visible = t < 1.0
@@ -99,7 +114,12 @@ func _animate_glows(elapsed: float) -> void:
 		glow.position.y = _glow_y[i] + rise * t
 		var material := glow.material_override as StandardMaterial3D
 		if material != null:
-			material.albedo_color.a = _glow_alpha[i] * (1.0 - t) * (1.0 - t)
+			material.albedo_color.a = _glow_alpha[i] * ((1.0 - t) * (1.0 - t) if glows_fade else 1.0)
+
+
+func _burst() -> void:
+	for emitter in _particles:
+		emitter.restart()
 
 
 func _finish() -> void:

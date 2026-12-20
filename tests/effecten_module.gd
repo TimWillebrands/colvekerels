@@ -102,6 +102,8 @@ func _shots(dir: String) -> void:
 		["zwiep", 0.05, func() -> void: _strike(air, Vector3.ZERO)],
 		["spoor", 0.35, func() -> void: _strike(_front - _right * 8.0 + Vector3.UP * 1.5, _right * 38.0 + Vector3.UP * 4.0)],
 		["knal", 0.15, func() -> void: _bus(&"world.blast", {"pos": kaas, "radius": 5.0, "speed": 15.0, "by": _me})],
+		["inslag_zuig", 0.15, func() -> void: _bus(&"mob.impact", {"pos": kaas, "radius": 3.5, "by": _me, "smak": 120.0})],
+		["inslag_barst", 0.55, func() -> void: _bus(&"mob.impact", {"pos": kaas, "radius": 3.5, "by": _me, "smak": 120.0})],
 		["drukte", 0.2, func() -> void:
 			for i in 6:
 				var at := air + _right * randf_range(-5, 5) + _ahead * randf_range(-1, 6)
@@ -190,6 +192,8 @@ func _storm(at: Vector3, weight: int) -> void:
 			_bus(&"tower.fired", {"id": 1, "kind": [&"pijltoren", &"windmolen", &"ijspegeltoren"].pick_random(), "pos": at, "target": at})
 		if randf() < 0.17:
 			_bus(&"mob.pushed", {"id": 2, "pos": at, "metres": 5.0})
+		if randf() < 0.05:
+			_bus(&"mob.impact", {"pos": at, "radius": 3.5, "by": _me, "smak": 100.0})
 		if randf() < 0.05:
 			_bus(&"mob.leaked", {"id": 3, "kind": &"kaasdief", "pos": at, "steals": 1})
 			_bus(&"waves.cheese", {"left": 10, "max": 20, "lost": 1, "pos": at})
