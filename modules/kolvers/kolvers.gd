@@ -26,6 +26,11 @@ extends "res://core/module.gd"
 ##                                             kolver or one holds it already
 ##   release_local(carrier)                    give it back; keeps its velocity
 ##   carried_local() -> bool
+##   motion_local() -> {pos, vel, on_floor} or {}   the local kolver's feet,
+##                                             velocity and whether it stands
+##   drawn_position_of(peer_id) -> Vector3 or null   where this peer draws
+##                                             that kolver now: a remote one is
+##                                             drawn a little in the past
 ## A carrier is any object with carry(state, delta) -> {pos, vel, done},
 ## asked once per physics tick instead of the kolver's own movement, with
 ## state {pos (feet), vel, move (x right, y forward), jump, crouch, yaw,
@@ -210,6 +215,18 @@ func release_local(carrier: Object) -> void:
 func carried_local() -> bool:
 	var kolver := local_kolver()
 	return kolver != null and kolver.carrier != null
+
+
+func motion_local() -> Dictionary:
+	var kolver := local_kolver()
+	if kolver == null:
+		return {}
+	return {"pos": kolver.global_position, "vel": kolver.velocity, "on_floor": kolver.on_floor()}
+
+
+func drawn_position_of(peer_id: int) -> Variant:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	return kolver.global_position if kolver != null else null
 
 
 func on_bog_local() -> bool:

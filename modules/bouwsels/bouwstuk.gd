@@ -130,15 +130,20 @@ func set_second(relative: Variant) -> void:
 		node.visible = true
 		node.transform = at * (entry["rest"] as Transform3D)
 	_rope.visible = true
-	_rope.mesh = _rope_mesh(line_point, at * line_point)
+	_rope.mesh = rope_mesh(line_point, at * line_point)
 	if is_ghost:
 		_ghostly(_rope, _ghost_material)
 	elif _rope.material_override == null:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = rope_color
-		material.roughness = 1.0
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_rope.material_override = material
+		_rope.material_override = rope_material()
+
+
+## The rope's look: its colour, matte.
+func rope_material() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = rope_color
+	material.roughness = 1.0
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
 
 
 func _ghostly(node: Node, material: Material) -> void:
@@ -156,8 +161,9 @@ func _ghostly(node: Node, material: Material) -> void:
 		_ghostly(child, material)
 
 
-## A thin tube from a to b that hangs a little in the middle.
-func _rope_mesh(a: Vector3, b: Vector3) -> ArrayMesh:
+## A thin tube from a to b that hangs a little in the middle, in the rope's
+## thickness. Also the strap from a zipline rider's hands to the rope.
+func rope_mesh(a: Vector3, b: Vector3) -> ArrayMesh:
 	const SEGMENTS := 24
 	const SIDES := 6
 	var sag := a.distance_to(b) * rope_sag

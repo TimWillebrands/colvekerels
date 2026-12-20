@@ -345,7 +345,7 @@ func _standing_hint() -> String:
 		return ""
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not ctx.headless:
 		return "Klik om verder te spelen"
-	return ""
+	return str(Dienst.ask(ctx, &"structures", &"hint", [], ""))
 
 
 # --- bus ---------------------------------------------------------------------
