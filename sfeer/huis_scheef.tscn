@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://modellen/huis_scheef.glb" id="1_model"]
+
+[node name="HuisScheef" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Ramen" type="Node3D" parent="."]
+
+[node name="Raamlicht1" type="OmniLight3D" parent="Ramen"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.26, 1.29, 3.70)
+light_color = Color(1, 0.66, 0.3, 1)
+light_energy = 1.31
+light_indirect_energy = 0.5
+light_volumetric_fog_energy = 2.5
+light_specular = 0.2
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 4.1
+omni_attenuation = 1.6
+
+[node name="Raamlicht2" type="OmniLight3D" parent="Ramen"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 3.77, 4.19)
+light_color = Color(1, 0.66, 0.3, 1)
+light_energy = 1.16
+light_indirect_energy = 0.5
+light_volumetric_fog_energy = 2.5
+light_specular = 0.2
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 3.9
+omni_attenuation = 1.6
+
+[node name="Raamlicht3" type="OmniLight3D" parent="Ramen"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.03, 5.47, 4.34)
+light_color = Color(1, 0.66, 0.3, 1)
+light_energy = 1.00
+light_indirect_energy = 0.5
+light_volumetric_fog_energy = 2.5
+light_specular = 0.2
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 3.5
+omni_attenuation = 1.6
+
+[node name="Raamlicht4" type="OmniLight3D" parent="Ramen"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.60, 1.37, 3.60)
+light_color = Color(1, 0.66, 0.3, 1)
+light_energy = 1.00
+light_indirect_energy = 0.5
+light_volumetric_fog_energy = 2.5
+light_specular = 0.2
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 3.5
+omni_attenuation = 1.6
+
+[node name="Raamlicht5" type="OmniLight3D" parent="Ramen"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.63, 3.69, -3.69)
+light_color = Color(1, 0.66, 0.3, 1)
+light_energy = 1.12
+light_indirect_energy = 0.5
+light_volumetric_fog_energy = 2.5
+light_specular = 0.2
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 3.8
+omni_attenuation = 1.6

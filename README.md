@@ -86,11 +86,11 @@ For the cheese market:
 | The growth paths and the guild's tree | `modules/aanwas/aanwas.tscn` | `groeipaden` and `gildeknopen`; experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
 | The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. |
-| The look of a level: sky, sun, mist, glow, colour grade, ink line | `sfeer/avondschemer.tscn` | `Lucht` holds the Environment and the parameters of the sky. `Zon` is the sun. `Inkt` is the ink line, the vignette and the grain. |
+| The look of a level: sky, sun, fog, bounce light, glow, colour grade | `sfeer/ochtend.tscn` | `Lucht` holds the Environment and the sky. `Zon` is the sun. `Grondnevel` is the mist that lies on the ground. |
 | A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
-| How light breaks into bands and dither | `sfeer/pixellicht.gdshaderinc` | The defaults of `light_bands` and `light_dither`. |
-| How bright windows and lamps glow | `sfeer/model.gdshader` | The default of `lamp_glow`. `lamp_color` is the texture colour that glows. |
-| The water | The `Water` piece in the level | Its colours, `diffuse`, the glints and `sparkle`. |
+| The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
+| How bright windows and lamps glow, how matte the models are | `sfeer/model.gdshader` | The defaults of `lamp_glow`, `roughness` and `specular`. `lamp_color` is the texture colour that glows. |
+| The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
 | The screens: play, class choice, book, end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
 
@@ -173,19 +173,14 @@ NAME` renders its picture for the screens into `modellen/plaatjes/`.
 
 ### The look
 
-`sfeer/avondschemer.tscn` is the look of a level in one scene. It holds the
-dusk sky (`sfeer/lucht.gdshader`), the low sun, the mist, the glow and the
-colour grade. Its `Inkt` node is a quad over the whole screen that draws an
-ink line where depth or facing jumps (`sfeer/inkt.gdshader`). A level
-instances the scene as one node. To turn the sun for one level only, turn on
-Editable Children on that node.
+The look is low-poly models under smooth modern light, on a cold morning.
 
-Every lit surface shares one light function, `sfeer/pixellicht.gdshaderinc`.
-It cuts light into `light_bands` steps and dithers the step edges on the
-texel grid of the surface, so the pool of a lantern breaks into rings of
-pixels. Under the sun it cuts only the shadow edge, because a flat face has
-one angle to the sun. A new ground shader includes the file and calls
-`PIXEL_LIGHT_TEXEL` in `fragment()` with its position in texels.
+`sfeer/ochtend.tscn` is the look of a level in one scene. `Lucht` holds the
+sky, the fog, the bounce light (SDFGI), the tonemap, the glow and the colour
+grade. `Zon` is a low, pale sun. The fog is volumetric, so the shadows of
+houses and trees cut the sunlight in it into shafts. `Grondnevel` is a wide
+fog volume that lies on the ground. A level instances the scene as one node.
+To turn the sun for one level only, turn on Editable Children on that node.
 
 A model gets its material when Godot imports it. `sfeer/model_import.gd`
 gives every surface `sfeer/model.gdshader` with the atlas of the model.
@@ -195,9 +190,16 @@ glows: paint a window or a lamp in that colour and it is lit. Amber is the
 only friendly glow. The cyan parts of a spirit glow through `glow` and
 `eye_glow` on its scene.
 
-A prop that gives light is a small scene with the model and its light, such
-as `sfeer/lantaarn.tscn`. Pick that scene in the `Model` piece instead of
-the `.glb`.
+A prop that gives light is a small scene with the model and its lights, such
+as `sfeer/lantaarn.tscn` or `sfeer/huis_scheef.tscn`. Pick that scene in the
+`Model` piece instead of the `.glb`. The lights of a house sit just outside
+its window panes and have no shadow, so they warm the wall, the street and
+the fog.
+
+The water (`bouwdoos/water.gdshader`) is a calm surface of flat triangles.
+The shader works the triangles out per fragment, so the sheet needs no mesh.
+It mirrors the scene by marching the reflected ray across the screen, and
+falls back to the sky where the ray finds nothing.
 
 ### A figure that moves
 
@@ -257,8 +259,8 @@ bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
 modellen/    models the game loads, made from art/ by tools/
-sfeer/       the look: the dusk scene, the sky, ink and model shaders,
-			 the light every surface shares, props that give light
+sfeer/       the look: the morning scene, the material of the models,
+			 props that give light
 modules/     gameplay: every folder can be deleted or replaced
   arena/       opens the level on every peer
   kolvers/     player bodies and movement; figuren/ are the figures that move
@@ -491,6 +493,9 @@ a harder match without editing a scene. See the top of the file.
 - The figures' movements were judged from pictures, not from playing. The
   box figure of the speelgoed ruleset does not move its limbs.
 - The look was tuned from pictures on one machine (RTX 4070). Its cost on a
-  weaker one is not measured. `levels/proefbaan.tscn` and the test levels
-  keep their own plain light.
+  weaker one is not measured. SDFGI on `Lucht` is the first thing to turn
+  off, then the volumetric fog. `levels/proefbaan.tscn` and the test
+  levels keep their own plain light.
+- Sun shafts read best from above and toward the sun. From eye height they
+  are a soft glow.
 - Everything in the ideas document past these two milestones.

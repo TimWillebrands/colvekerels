@@ -1,0 +1,61 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://modellen/huis_trapgevel.glb" id="1_model"]
+
+[node name="HuisTrapgevel" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Ramen" type="Node3D" parent="."]
+
+[node name="Raamlicht1" type="OmniLight3D" parent="Ramen"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.26, 1.34, 4.57)
+light_color = Color(1, 0.66, 0.3, 1)
+light_energy = 1.26
+light_indirect_energy = 0.5
+light_volumetric_fog_energy = 2.5
+light_specular = 0.2
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 4.0
+omni_attenuation = 1.6
+
+[node name="Raamlicht2" type="OmniLight3D" parent="Ramen"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.44, 3.67, 4.72)
+light_color = Color(1, 0.66, 0.3, 1)
+light_energy = 1.12
+light_indirect_energy = 0.5
+light_volumetric_fog_energy = 2.5
+light_specular = 0.2
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 3.8
+omni_attenuation = 1.6
+
+[node name="Raamlicht3" type="OmniLight3D" parent="Ramen"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 5.74, 4.91)
+light_color = Color(1, 0.66, 0.3, 1)
+light_energy = 1.12
+light_indirect_energy = 0.5
+light_volumetric_fog_energy = 2.5
+light_specular = 0.2
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 3.8
+omni_attenuation = 1.6
+
+[node name="Raamlicht4" type="OmniLight3D" parent="Ramen"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.31, 3.59, -4.57)
+light_color = Color(1, 0.66, 0.3, 1)
+light_energy = 1.12
+light_indirect_energy = 0.5
+light_volumetric_fog_energy = 2.5
+light_specular = 0.2
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 3.8
+omni_attenuation = 1.6
