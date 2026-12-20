@@ -13,8 +13,8 @@ one getting-started level to try the systems together. Spirits come down the
 road to a hamlet's cheese market in six waves. The team strikes balls at them,
 builds three kinds of tower anywhere beside the road, builds out from the
 market with decks, ramps, ziplines and launchers that join at their edges,
-picks one of three classes and grows along the way: each player on a web of
-linked nodes that starts at their class, the team on the guild's tree. It is the ruleset the game starts with; the toy is
+picks one of three classes by taking its start on a web of linked nodes, and
+grows along the way: each player on that web, the team on the guild's tree. It is the ruleset the game starts with; the toy is
 still there as `--ruleset=speelgoed`.
 
 ## Run
@@ -48,7 +48,7 @@ mouse. Rebind them in Project Settings, Input Map.
 
 In the cheese market: `G` begins the first wave and calls the next one early
 (that pays), `1` `2` `3` pick a tower to place (left mouse builds, right mouse
-leaves), `X` sells the tower you look at, `C` chooses a class between waves,
+leaves), `X` sells the tower you look at, `C` opens the book to change class between waves,
 `Tab` opens the book where points are spent, `F3` shows the debug overlay.
 `4` `5` `6` `7` pick a piece to build with: a deck, a surf ramp, a zipline
 and a launcher. Aim at a deck's edge and the next one lies against it, at its
@@ -102,7 +102,7 @@ For the cheese market:
 | The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
 | The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. |
-| The screens: play, class choice, book, end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
+| The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
 
 A property changed on a module inside a ruleset scene is kept in that ruleset

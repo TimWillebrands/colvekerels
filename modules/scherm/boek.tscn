@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://modules/scherm/boek.gd" id="1_script"]
 [ext_resource type="Theme" path="res://modules/scherm/thema.tres" id="2_thema"]
 [ext_resource type="PackedScene" path="res://modules/scherm/webkaart.tscn" id="3_kaart"]
+[ext_resource type="PackedScene" path="res://modules/scherm/plaatje.tscn" id="4_plaatje"]
 
 [node name="Boek" type="Control"]
 layout_mode = 3
@@ -79,6 +80,7 @@ layout_mode = 2
 theme_type_variation = &"Cursief"
 text = "Je hebt 2 punten te besteden."
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="Web" parent="Bladen/Jij/Lijst" instance=ExtResource("3_kaart")]
 unique_name_in_owner = true
@@ -94,6 +96,7 @@ text = "Hier staat nog geen web in."
 horizontal_alignment = 1
 
 [node name="Gilde" type="PanelContainer" parent="Bladen"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"Blad"
@@ -139,7 +142,82 @@ theme_type_variation = &"Cursief"
 text = "Het gilde heeft nog niets te koop."
 horizontal_alignment = 1
 
+[node name="Keuze" type="PanelContainer" parent="Bladen"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Blad"
+
+[node name="Lijst" type="VBoxContainer" parent="Bladen/Keuze"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Plaatje" parent="Bladen/Keuze/Lijst" instance=ExtResource("4_plaatje")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 300)
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="Ambachtnaam" type="Label" parent="Bladen/Keuze/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 50
+text = "Mepper"
+horizontal_alignment = 1
+
+[node name="Motto" type="Label" parent="Bladen/Keuze/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+theme_override_font_sizes/font_size = 25
+text = "Eén mep zegt genoeg."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Lijn" type="HSeparator" parent="Bladen/Keuze/Lijst"]
+modulate = Color(0.35, 0.24, 0.16, 0.6)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Ambachtuitleg" type="Label" parent="Bladen/Keuze/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 23
+text = "Mept met een stoommoker. Je ballen doen de helft meer schade."
+autowrap_mode = 3
+
+[node name="Begin" type="Label" parent="Bladen/Keuze/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+text = "Je begint op Eerste klap: je ballen doen 5% meer schade."
+autowrap_mode = 3
+
+[node name="Ruimte" type="Control" parent="Bladen/Keuze/Lijst"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Kosten" type="Label" parent="Bladen/Keuze/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Gevaar"
+text = "Je 3 genomen knopen vallen weg; de punten ervoor krijg je terug."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Kies" type="Button" parent="Bladen/Keuze/Lijst"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+focus_mode = 0
+text = "Word mepper  (1)"
+
 [node name="Hint" type="Label" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 7
 anchor_left = 0.5

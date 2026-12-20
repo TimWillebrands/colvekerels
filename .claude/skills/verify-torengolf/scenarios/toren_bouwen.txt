@@ -1,10 +1,11 @@
-# Kaasmarkt: pick a class with 1, walk off the market square (no building there),
-# build an arrow tower with 1 + left mouse, sell it with X.
+# Kaasmarkt: pick a class with 1 (the Mepper's start in the web), walk off the
+# market square (no building there), build an arrow tower with 1 + left mouse,
+# sell it with X.
 wait 3
 state start
 expect start class == ""
-shot 01_class_picker
-tap 1                       # first class card (Mepper)
+shot 01_kiezen              # the book in choose mode
+tap 1                       # take the first start (Mepper)
 wait 1
 state class_chosen
 expect class_chosen class != ""

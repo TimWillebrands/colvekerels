@@ -410,12 +410,13 @@ func _run() -> void:
 	var towers: Object = ctx.service(&"towers")
 	var mobs: Object = ctx.service(&"mobs")
 	await _wait(2.0)
-	_expect("picker opens by itself", _modal() == "Ambachtkeuze" and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
+	_expect("the book opens by itself, to choose a start", _modal() == "Boek" and _choosing() \
+			and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
 	await _shot("01_keuze")
 	_press(KEY_1)
 	await _wait(0.6)
-	_expect("picking a class closes the picker", _modal() == "")
-	_expect("class chosen", str(ctx.service(&"classes").class_of(ctx.net.local_id())) != "")
+	_expect("1 takes the first start and closes the book", _modal() == "")
+	_expect("class chosen", _class() == "mepper")
 	await _shot("02_wacht")
 
 	_waves.request_next()
@@ -475,14 +476,20 @@ func _run() -> void:
 
 	_press(KEY_C)
 	await _wait(0.4)
+	_expect("C opens the book to choose", _modal() == "Boek" and _choosing())
 	await _shot("13_keuze_wissel")
+	_press(KEY_2)
+	await _wait(0.3)
+	_expect("a node would be lost: 2 only asks", _modal() == "Boek" and _class() == "mepper")
+	await _shot("13b_keuze_vraag")
 	_press(KEY_ESCAPE)
 	await _wait(0.3)
+	_expect("Esc keeps the class", _modal() == "" and _class() == "mepper")
 
 	_waves.set_phase(&"vloed")
 	_press(KEY_C)
 	await _wait(0.3)
-	_expect("no picker during the flood", _modal() == "")
+	_expect("C does not open the book during the flood", _modal() == "")
 	await _shot("14_geen_wissel")
 	_waves.steal(18)
 	_waves.set_phase(&"verloren")
@@ -504,6 +511,15 @@ func _run() -> void:
 
 ## The name of the screen scherm has open, or "". The mouse cannot be
 ## captured under xvfb, so the tests look at the screens instead.
+func _choosing() -> bool:
+	var book: Node = get_parent().get_node(^"scherm").find_child("Boek", true, false)
+	return book != null and book.visible and book.call(&"is_choosing")
+
+
+func _class() -> String:
+	return str(ctx.service(&"classes").class_of(ctx.net.local_id()))
+
+
 func _modal() -> String:
 	var scherm: Node = get_parent().get_node_or_null(^"scherm")
 	if scherm == null:

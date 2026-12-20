@@ -1,0 +1,41 @@
+# Kaasmarkt: pick the Mepper with 1, take a node in the book, then change class
+# with C between waves. The change drops that node, so the first press of 2
+# only asks; the second makes the change and gives the point back.
+wait 3
+tap 1                       # Mepper
+wait 1
+state mepper
+expect mepper class == mepper
+expect mepper book_open == false
+tap TAB
+wait 0.6
+tap RIGHT                   # first node that can be taken
+tap ENTER                   # take it
+wait 0.5
+tap ESC
+wait 0.5
+state gegroeid
+expect gegroeid points == 0
+expect gegroeid web_held == 2
+tap C                       # change class: the book in choose mode
+wait 0.6
+state wissel
+expect wissel book_choosing == true
+expect wissel class == mepper
+shot 01_wissel
+tap 2                       # Bouwkundige: asks first, because a node would be lost
+wait 0.5
+state gevraagd
+expect gevraagd class == mepper
+expect gevraagd book_open == true
+expect gevraagd web_held == 2
+shot 02_gevraagd            # the right page names the cost and says "Ja, word bouwkundige"
+tap 2                       # yes
+wait 1
+state gewisseld
+expect gewisseld class == bouwkundige
+expect gewisseld book_open == false
+expect gewisseld web_held == 1
+expect gewisseld points == 1
+shot 03_gewisseld
+quit
