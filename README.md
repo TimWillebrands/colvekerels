@@ -136,9 +136,10 @@ off; `tests/surf_module.gd` measures it.
 **The bog.** Ground in group `drassig` (a `Veld` with `boggy` on) holds a
 kolver fast, except where a piece in group `vaste_grond` covers it (a `Plein`,
 a `Straat` with `firm` on). Each tick the local kolver looks at what is under
-its feet. In the bog it keeps `bog_speed` of its run speed and `bog_jump` of
-its jump height, and a landing from the air keeps `bog_landing_keep` of its
-horizontal speed, so holding jump does not hop across. Houses, models, blocks
+its feet. In the bog it keeps `bog_speed` of its run speed (0.08, about half a
+metre a second) and `bog_jump` of its jump height (0: the jump key does
+nothing there, or holding it would hop across faster than wading), and a
+landing from the air keeps `bog_landing_keep` of its horizontal speed. Houses, models, blocks
 and built pieces are firm. A blast still throws a kolver out. `kolver.gd`
 derives its config in one place, from the base tuning, the bonuses
 (`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales

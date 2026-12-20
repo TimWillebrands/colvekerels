@@ -331,6 +331,11 @@ func _physics_process(delta: float) -> void:
 	if not _is_simulating():
 		return
 	command = _command_from(brain.sample())
+	# Glue: with no jump height left, the jump key does nothing in the bog. A
+	# jump of zero height would still lift the feet each tick, and the kolver
+	# would skate over the bog on air speed.
+	if in_bog and config.jump_height <= 0.0:
+		command.jump = false
 	yaw = command.yaw
 	pitch = command.pitch
 	if carrier != null:
