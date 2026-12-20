@@ -26,7 +26,9 @@ extends "res://core/module.gd"
 ##   shot NAME                    save NAME.png of the window
 ##   state NAME                   save NAME.json with what the services report (structures:
 ##                                pieces standing, structure_selected, structure_top_y: the highest
-##                                piece's origin, structure_spots: kind@x,y,z of each)
+##                                piece's origin, structure_spots: kind@x,y,z of each, riding: the
+##                                zipline the kolver hangs from or -1, aim_hit: where the build aim
+##                                from the eyes meets the world)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
 ##   quit                         exit 0 if every expect held, else 1
@@ -262,6 +264,8 @@ func _snapshot() -> Dictionary:
 			spots.append("%s@%.1f,%.1f,%.1f" % [structures.info(id)["kind"], at.x, at.y, at.z])
 		s["structure_top_y"] = snappedf(top, 0.01)
 		s["structure_spots"] = " ".join(spots)
+		if structures.has_method("riding"):
+			s["riding"] = structures.riding()
 	var classes := ctx.service(&"classes")
 	if classes != null:
 		s["class"] = classes.class_of(me)
@@ -291,6 +295,14 @@ func _snapshot() -> Dictionary:
 			s["kolver_x"] = snappedf(pos.x, 0.01)
 			s["kolver_y"] = snappedf(pos.y, 0.01)
 			s["kolver_z"] = snappedf(pos.z, 0.01)
+		var aim: Dictionary = kolvers.local_aim()
+		if not aim.is_empty():
+			var from: Vector3 = aim["origin"]
+			var hit := get_world_3d().direct_space_state.intersect_ray(
+				PhysicsRayQueryParameters3D.create(from, from + (aim["dir"] as Vector3) * 80.0, 1))
+			if not hit.is_empty():
+				var at: Vector3 = hit["position"]
+				s["aim_hit"] = "%.2f,%.2f,%.2f" % [at.x, at.y, at.z]
 	return s
 
 
