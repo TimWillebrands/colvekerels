@@ -143,7 +143,10 @@ and built pieces are firm. A blast still throws a kolver out. `kolver.gd`
 derives its config in one place, from the base tuning, the bonuses
 (`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales
 `stop_speed` with the bog too: below it Quake friction takes a fixed bite
-each tick, and a slow run could not win that back.
+each tick, and a slow run could not win that back. A deck's top is 0.5 m up
+and `step_height` in `kolver_loop.tres` is 0.55, so a kolver walks onto a
+deck from the square and wades back onto one out of the bog; a stacked deck
+(1 m more) takes a jump from a deck and is out of reach from the bog.
 
 **Built pieces move a kolver** through the `kolvers` service: a launcher
 calls `launch_local(change, cancel_fall)`, a zipline hands the kolver to a
@@ -448,8 +451,10 @@ godot --headless --path . -- --solo --ruleset=speelgoed --with=loop:res://tests/
 Checks movement: speeds, jump height, bunnyhopping, stairs, crouching under a
 ceiling and being launched. `--with=dras:res://tests/dras_module.gd` checks the
 bog, `loop.dras`, a blast out of it, a carrier and `launch_local`;
+`--with=opstap:res://tests/opstap_module.gd` checks which decks a kolver can
+get onto from the square, from the bog and from another deck;
 `--with=surf:res://tests/surf_module.gd` measures surfing a glijbaan. All
-three build their own blocks far above the level. `tests/alles.sh` runs
+four build their own blocks far above the level. `tests/alles.sh` runs
 every test.
 
 ```sh
