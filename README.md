@@ -1,4 +1,4 @@
-# Torengolf
+# Colvekerels
 
 Co-op golf and tower defence for up to six players, in a steam-age Netherlands
 that never drowned. The ideas are in [docs/rough-ideas.md](docs/rough-ideas.md).
