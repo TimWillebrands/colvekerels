@@ -1,0 +1,119 @@
+# Kaasmarkt: build a zipline and a launcher on the meadow west of the road and
+# ride them with real keys. The guild unlocks the zipline and the launcher only
+# after a wave, so run it with every piece open:
+#   drive.sh tokkelen_en_springen --bouwsels-unlocked
+# A deck at (6, -8) carries the high pole (rope 4.3 m up); the low pole stands
+# in the bog about 16 m north at (6, -24) (rope 3.8 m up; the aim that far
+# can put it a grid cell short). A launcher lies against
+# the deck's north edge at (6, -10), under the rope. Run from the deck into the
+# launcher: it throws you into the rope, which you catch and slide down past
+# the far pole. The bog holds you fast and you cannot jump in it, so a second
+# deck under the rope at (6, -18) is where a jump catches it; another jump
+# lets go.
+# Aims here tolerate the driver's aim error (up to about 1 m, see
+# features/bouwsels.md): grid cells, the pole's snap to a deck's top, and
+# ground that is in view (from a 1.5 m eye the ground just past a deck is not).
+wait 3
+tap 1                       # picks a class and starts playing
+wait 1
+state start
+walkto 27 10                # over the bridge west of the market
+walkto 20 10                # along the road
+walkto 12 2                 # to the road's bend
+walkto 12 -4                # north along the road, clear of the lamp posts at its edges
+walkto 6.6 -3 30            # onto the meadow: bog, slow
+face 6 -14
+tap 4                       # vlonder
+aim 6 0 -8
+wait 0.2
+aim 6 0 -8
+wait 0.5
+click left                  # a deck at (6, -8)
+wait 0.4
+tap 6                       # tokkelbaan
+aim 6 0.5 -8                # the deck's top: the pole stands on it
+wait 0.2
+aim 6 0.5 -8
+wait 0.6
+shot 01_eerste_paal
+click left                  # first pole
+wait 0.4
+aim 6 0 -24                 # the second pole, 16 m north in the bog
+wait 0.2
+aim 6 0 -24
+wait 0.8
+shot 02_tweede_paal         # the rope runs from the deck to the ghost
+click left
+wait 0.4
+tap 6                       # leave build mode
+walkto 6.6 -7.3 20          # up onto the deck (one step), beside the pole
+face 6.6 -12
+tap 7                       # springplank
+aim 6 0 -10.2               # the ground north of the deck, in view from on top
+wait 0.2
+aim 6 0 -10.2
+wait 0.6
+shot 03_springplank_ghost   # lies flush against the deck's north edge
+click left
+wait 0.4
+tap 7                       # leave build mode
+wait 0.2
+state gebouwd
+expect gebouwd structures == 3
+expect gebouwd structure_selected == ""
+expect gebouwd coins < start.coins
+expect gebouwd riding == -1
+face 6.6 -16
+shot 04_voor_de_plank
+down W                      # run from the deck into the launcher
+wait 0.5
+up W
+wait 0.2
+state gegrepen
+shot 05_aan_de_kabel        # thrown up into the rope, hanging from it by a strap
+expect gegrepen riding != -1
+expect gegrepen kolver_y > 1
+wait 0.8
+state glijden
+shot 06_glijden
+expect glijden riding != -1
+expect glijden kolver_z < gegrepen.kolver_z
+wait 4
+state voorbij
+shot 07_voorbij_de_paal     # flung past the far pole, down in the bog
+expect voorbij riding == -1
+expect voorbij kolver_z < -21   # the far pole's spot is in voorbij.structure_spots
+face 6 -18
+tap 4                       # a deck under the rope, short of the far pole
+aim 6 0 -18
+wait 0.2
+aim 6 0 -18
+wait 0.5
+click left
+wait 0.4
+tap 4
+state dek2
+expect dek2 structures == 4
+walkto 6.6 -18 40           # through the bog and up onto it
+state onder_laag
+shot 08_onder_de_kabel      # the hint line: "Spring om de kabel te grijpen"
+expect onder_laag riding == -1
+expect onder_laag kolver_y >= 0.45
+tap SPACE                   # a jump from the deck catches the rope
+wait 0.5
+state hangen
+shot 09_hangen
+look 0 -350                 # look up from under the rider: the strap to the rope
+wait 0.1
+shot 09b_hengsel
+look 0 350
+expect hangen riding != -1
+tap SPACE                   # jump lets go
+wait 0.4
+state los
+expect los riding == -1
+wait 1.5
+look -500 0
+wait 0.5
+shot 10_terug               # back along the rope: the deck, the pole, the launcher
+quit

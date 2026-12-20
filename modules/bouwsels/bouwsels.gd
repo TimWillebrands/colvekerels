@@ -18,6 +18,15 @@ extends "res://core/module.gd"
 ## Pieces are a host-owned set that every peer and late joiner sees. Any peer
 ## asks; the host checks again and builds or denies.
 ##
+## Riding (local, each peer for its own kolver): a kolver in the air catches a
+## zipline's rope when the rope is within reach (on its way up from up to
+## `grab_below` under it, otherwise when its hands pass the rope) and hangs
+## from it while rit.gd carries it (kolvers.carry_local). Walking under a rope
+## does not catch it. A kolver that comes into a launcher's `Veer` area is
+## thrown up (kolvers.launch_local, cancel_fall). The numbers are on the
+## pieces: tokkelbaan.gd and springplank.gd. Every peer draws a strap from
+## each rider's hands to the rope and makes the launcher's board kick.
+##
 ## Uses "kolvers" (aim, positions), "arena" (markers pad, bouwverbod with
 ## forbids_pieces, aanleg with sockets()), "mods"
 ## (bonuses), "treasury" (coins, spend, add) and "progress" (unlocked). Every
@@ -37,15 +46,26 @@ extends "res://core/module.gd"
 ##   ids() -> Array[int], count() -> int
 ##   info(id) -> {id, kind, xf, xf2, by, paid}
 ##   line(id) -> {a: Vector3, b: Vector3}   the rope of a two-point piece, top to top; {} otherwise
+##   riding() -> int                the line the local kolver rides, or -1
+##   hint() -> String               a short Dutch line for the screen about
+##                                  riding (under a rope, on a rope), or ""
 ## Bus, every peer: emits "structure.built" {id, kind, pos, by},
-##   "structure.removed" {id, kind, pos, refund, by}. Local only:
+##   "structure.removed" {id, kind, pos, refund, by},
+##   "structure.grabbed" {id, by} and "structure.released" {id, by} (a rider
+##   caught or left a rope), "structure.launched" {id, pos, by}. Local only:
 ##   "structure.denied" {kind, reason}, "structures.mode" {kind}. Leaves build
 ##   mode on "towers.mode" with a kind. Reacts to "match.reset" (the host
 ##   removes every piece; no refund).
 ## Mods read, owner = the builder: bouwsel.korting (fraction off the cost),
-##   bouwsel.bereik (fraction more reach).
+##   bouwsel.bereik (fraction more reach). Owner = the rider: tokkel.haak
+##   (above 0: forward and back drive you along the rope), tokkel.snelheid
+##   (fraction on the hook's speed), springplank.kracht (fraction on the
+##   launch speed).
 ## Net: set "bouwsels"; events bouwsels:build, bouwsels:remove (to the host),
-##   bouwsels:denied (to one peer), bouwsels:removed (to everyone).
+##   bouwsels:denied (to one peer), bouwsels:removed (to everyone);
+##   bouwsels:grab, bouwsels:let_go, bouwsels:launch (to the host) and
+##   bouwsels:grabbed, bouwsels:released, bouwsels:launched (to everyone).
+## --bouwsels-unlocked treats every piece as unlocked (verification runs).
 ## Every piece body carries meta "structure_id".
 ## Keys: 4 5 6 7 (bouwsels_1..4), X (bouwsels_weg), and in build mode left
 ##   and right mouse (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and
@@ -56,6 +76,9 @@ const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
 const Passen = preload("res://modules/bouwsels/passen.gd")
+const Rit = preload("res://modules/bouwsels/rit.gd")
+const Springplank = preload("res://modules/bouwsels/springplank.gd")
+const Tokkelbaan = preload("res://modules/bouwsels/tokkelbaan.gd")
 
 ## Where the local player is in placing a piece.
 enum Stap {
@@ -136,6 +159,19 @@ var _spot_lights: Array[MeshInstance3D] = []
 var _lit := 0  # how many of _spot_lights show now
 var _open_spots: Dictionary = {}  # "kind index" -> whether a piece of kind fits on level socket index
 
+var _all_unlocked := false
+## Seconds of physics since the start: what cooldowns count in.
+var _clock := 0.0
+## The local kolver's ride, or null.
+var _rit: Rit
+## Line id -> _clock when the local kolver may catch that rope again.
+var _regrab: Dictionary = {}
+## _clock when the local kolver may be launched again.
+var _launch_ready := 0.0
+## Every peer: who rides which line, peer id -> line id.
+var _riders: Dictionary = {}
+var _straps: Dictionary = {}  # peer id -> MeshInstance3D
+
 
 func _module_setup() -> void:
 	for index in 4:
@@ -162,6 +198,13 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"bouwsels:remove", _host_on_remove)
 	ctx.net.on_event(&"bouwsels:denied", _on_denied)
 	ctx.net.on_event(&"bouwsels:removed", _on_removed)
+	ctx.net.on_event(&"bouwsels:grab", _host_on_ride.bind(&"bouwsels:grabbed"))
+	ctx.net.on_event(&"bouwsels:let_go", _host_on_ride.bind(&"bouwsels:released"))
+	ctx.net.on_event(&"bouwsels:launch", _host_on_launch)
+	ctx.net.on_event(&"bouwsels:grabbed", _on_grabbed)
+	ctx.net.on_event(&"bouwsels:released", _on_released)
+	ctx.net.on_event(&"bouwsels:launched", _on_launched)
+	_all_unlocked = ctx.args.has("bouwsels-unlocked")
 	ctx.bus.on(&"match.reset", _on_reset)
 	ctx.bus.on(&"arena.loaded", func(_data: Dictionary) -> void: _sockets_dirty = true)
 	ctx.bus.on(&"towers.mode", func(data: Dictionary) -> void:
@@ -268,6 +311,26 @@ func line(id: int) -> Dictionary:
 	return {"a": (data["xf"] as Transform3D) * proto.line_point, "b": (data["xf2"] as Transform3D) * proto.line_point}
 
 
+func riding() -> int:
+	return _rit.id if _rit != null else -1
+
+
+func hint() -> String:
+	if _rit != null:
+		var keys := "Spatie: afspringen  ·  Ctrl: loslaten"
+		return keys + "  ·  W/S: haak" if _rit.hook > 0.0 else keys
+	var kolvers := ctx.service(&"kolvers")
+	if kolvers == null or not kolvers.has_method("motion_local"):
+		return ""
+	var motion: Dictionary = kolvers.motion_local()
+	if motion.is_empty() or not motion["on_floor"] or kolvers.carried_local():
+		return ""
+	var near := _rope_near(motion["pos"])
+	if not near.is_empty() and float(near["gap"]) <= (near["piece"] as Tokkelbaan).grab_below:
+		return "Spring om de kabel te grijpen"
+	return ""
+
+
 ## What a kind costs this peer, after their discount.
 func cost_for(kind: String, peer: int) -> int:
 	var proto := _proto(kind)
@@ -350,7 +413,7 @@ func _unlocked(kind: String) -> bool:
 	var proto := _proto(kind)
 	if proto == null:
 		return false
-	if proto.unlocked_from_start:
+	if proto.unlocked_from_start or _all_unlocked:
 		return true
 	var progress := ctx.service(&"progress")
 	if progress == null or not progress.has_method("unlocked"):
@@ -635,6 +698,11 @@ func _on_despawn(id: int) -> void:
 		piece.queue_free()
 	if _aimed == id:
 		_aimed = -1
+	if _rit != null and _rit.id == id:
+		_end_ride()
+	for peer: int in _riders.keys():
+		if _riders[peer] == id:
+			_drop_rider(peer)
 
 
 func _on_removed(_sender: int, data: Variant) -> void:
@@ -643,6 +711,188 @@ func _on_removed(_sender: int, data: Variant) -> void:
 
 func _on_denied(_sender: int, data: Variant) -> void:
 	ctx.bus.emit(&"structure.denied", data as Dictionary)
+
+
+# --- riding and launching ----------------------------------------------------
+
+## Host: a rider caught or left a rope; tell everyone as `relay`.
+func _host_on_ride(sender: int, data: Variant, relay: StringName) -> void:
+	if not (data is Dictionary):
+		return
+	var id := int((data as Dictionary).get("id", -1))
+	if relay == &"bouwsels:grabbed" and not (_pieces.get(id) is Tokkelbaan):
+		return
+	ctx.net.broadcast(relay, {"id": id, "by": sender})
+
+
+## Host: a kolver went off a launcher; tell everyone.
+func _host_on_launch(sender: int, data: Variant) -> void:
+	if not (data is Dictionary):
+		return
+	var id := int((data as Dictionary).get("id", -1))
+	var pos: Variant = (data as Dictionary).get("pos")
+	if not (_pieces.get(id) is Springplank) or not (pos is Vector3):
+		return
+	ctx.net.broadcast(&"bouwsels:launched", {"id": id, "pos": pos, "by": sender})
+
+
+func _on_grabbed(_sender: int, data: Variant) -> void:
+	var by := int((data as Dictionary)["by"])
+	_riders[by] = int((data as Dictionary)["id"])
+	ctx.bus.emit(&"structure.grabbed", data as Dictionary)
+
+
+func _on_released(_sender: int, data: Variant) -> void:
+	var by := int((data as Dictionary)["by"])
+	if _riders.get(by, -1) == int((data as Dictionary)["id"]):
+		_drop_rider(by)
+	ctx.bus.emit(&"structure.released", data as Dictionary)
+
+
+func _on_launched(_sender: int, data: Variant) -> void:
+	var piece := _pieces.get(int((data as Dictionary)["id"])) as Springplank
+	if piece != null and not ctx.headless:
+		piece.kick()
+	ctx.bus.emit(&"structure.launched", data as Dictionary)
+
+
+func _drop_rider(peer: int) -> void:
+	_riders.erase(peer)
+	var strap: Node = _straps.get(peer)
+	_straps.erase(peer)
+	if strap != null:
+		strap.queue_free()
+
+
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	if ctx == null:
+		return
+	var kolvers := ctx.service(&"kolvers")
+	if kolvers == null or not kolvers.has_method("motion_local"):
+		return
+	if _rit != null:
+		# The ride ended by itself: a pole, a jump or crouch, or something solid.
+		if not kolvers.carried_local():
+			_end_ride()
+		return
+	if kolvers.carried_local():
+		return
+	var motion: Dictionary = kolvers.motion_local()
+	if motion.is_empty():
+		return
+	_try_launch(kolvers, motion)
+	if not motion["on_floor"]:
+		_try_grab(kolvers, motion)
+
+
+## The local kolver in a launcher's Veer is thrown up. Only the local kolver
+## is on the KOLVER layer, so anything in the area is it.
+func _try_launch(kolvers: Object, motion: Dictionary) -> void:
+	if _clock < _launch_ready:
+		return
+	for id: int in _pieces:
+		var piece := _pieces[id] as Springplank
+		if piece == null:
+			continue
+		var veer := piece.get_node_or_null(^"Veer") as Area3D
+		if veer == null or not veer.has_overlapping_bodies():
+			continue
+		var boost := piece.launch_speed * maxf(1.0 + _mod(ctx.net.local_id(), &"springplank.kracht"), 0.0)
+		kolvers.launch_local(Vector3.UP * boost, true)
+		_launch_ready = _clock + piece.relaunch_seconds
+		ctx.net.send_to_host(&"bouwsels:launch", {"id": id, "pos": motion["pos"]})
+		return
+
+
+## The nearest rope above the feet, seen from above: {id, piece, a, b, gap
+## (rope height over the feet), side (metres beside it)}, or {}. Only where
+## the rope may be caught: within grab_side, away from the poles.
+func _rope_near(feet: Vector3) -> Dictionary:
+	var best := {}
+	for id: int in _pieces:
+		var piece := _pieces[id] as Tokkelbaan
+		if piece == null:
+			continue
+		var rope := line(id)
+		if rope.is_empty():
+			continue
+		var a: Vector3 = rope["a"]
+		var b: Vector3 = rope["b"]
+		var flat := Vector2(b.x - a.x, b.z - a.z)
+		if flat.length_squared() < 0.01:
+			continue
+		var t := Vector2(feet.x - a.x, feet.z - a.z).dot(flat) / flat.length_squared()
+		var margin := piece.end_margin / a.distance_to(b)
+		if t < margin or t > 1.0 - margin:
+			continue
+		var over := a.lerp(b, t)
+		var side := Vector2(feet.x - over.x, feet.z - over.z).length()
+		var gap := over.y - feet.y
+		if side > piece.grab_side or gap < 0.0 or (not best.is_empty() and side >= float(best["side"])):
+			continue
+		best = {"id": id, "piece": piece, "a": a, "b": b, "gap": gap, "side": side}
+	return best
+
+
+func _try_grab(kolvers: Object, motion: Dictionary) -> void:
+	var feet: Vector3 = motion["pos"]
+	var vel: Vector3 = motion["vel"]
+	var near := _rope_near(feet)
+	if near.is_empty() or _clock < float(_regrab.get(near["id"], 0.0)):
+		return
+	var piece: Tokkelbaan = near["piece"]
+	var gap := float(near["gap"])
+	if gap > piece.grab_reach and not (vel.y > 0.0 and gap <= piece.grab_below):
+		return
+	var me := ctx.net.local_id()
+	var hook := 0.0
+	if _mod(me, &"tokkel.haak") > 0.0:
+		hook = piece.hook_speed * maxf(1.0 + _mod(me, &"tokkel.snelheid"), 0.0)
+	var rit := Rit.new(near["id"], near["a"], near["b"], feet, vel, piece, hook)
+	if kolvers.carry_local(rit):
+		_rit = rit
+		ctx.net.send_to_host(&"bouwsels:grab", {"id": rit.id})
+
+
+## The local ride is over: give the kolver back (it keeps its speed) and tell
+## the others.
+func _end_ride() -> void:
+	var rit := _rit
+	_rit = null
+	_regrab[rit.id] = _clock + rit.tuning.regrab_seconds
+	var kolvers := ctx.service(&"kolvers")
+	if kolvers != null:
+		kolvers.release_local(rit)
+	ctx.net.send_to_host(&"bouwsels:let_go", {"id": rit.id})
+
+
+## Every peer: a strap from each rider's hands to the rope, in the rope's look.
+func _draw_straps() -> void:
+	var kolvers := ctx.service(&"kolvers")
+	for peer: int in _riders:
+		var piece := _pieces.get(_riders[peer]) as Tokkelbaan
+		var at: Variant = kolvers.drawn_position_of(peer) if kolvers != null and kolvers.has_method("drawn_position_of") else null
+		var strap := _straps.get(peer) as MeshInstance3D
+		if piece == null or not (at is Vector3):
+			if strap != null:
+				strap.visible = false
+			continue
+		if strap == null:
+			strap = MeshInstance3D.new()
+			strap.name = "Hengsel%d" % peer
+			strap.top_level = true
+			strap.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			strap.material_override = piece.rope_material()
+			add_child(strap)
+			_straps[peer] = strap
+		var rope := line(_riders[peer])
+		var hands: Vector3 = at + Vector3.UP * piece.hand_height
+		var a: Vector3 = rope["a"]
+		var b: Vector3 = rope["b"]
+		var grip := a.lerp(b, clampf((hands - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0))
+		strap.mesh = piece.rope_mesh(hands, grip)
+		strap.visible = true
 
 
 # --- local: aiming -----------------------------------------------------------
@@ -834,6 +1084,7 @@ func _update_pick() -> void:
 func _process(delta: float) -> void:
 	if ctx == null or ctx.headless:
 		return
+	_draw_straps()
 	if _stap == Stap.UIT or _ghost == null:
 		_show_aimed(_find_aimed())
 		_light_spots(false)

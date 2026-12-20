@@ -448,6 +448,35 @@ def inslag(rng):
 	return room(x, rng, 0.4, 0.15, tone=3000)
 
 
+def tokkel_grijp(rng):
+	# Hands on the zipline: the trolley's iron clanks onto the rope and its
+	# wheel starts to hum along it.
+	x = 0.8 * metal(1150, 0.3, rng)
+	x = place(x, 0.5 * wood(320, 0.15, rng, hard=0.8), 0.0)
+	hum = swept_noise(rng, 0.55, lambda t: 420 + 900 * (t / 0.55), 0.5) * envelope(count(0.55), 0.06, 0.2)
+	x = place(x, 0.35 * hum, 0.03)
+	return room(x, rng, 0.3, 0.12)
+
+
+def tokkel_los(rng):
+	# Letting go of the zipline: the rope twangs back and the trolley ticks.
+	x = 0.7 * pluck(146.8, 0.6, rng, damping=0.993)
+	x = place(x, 0.4 * wood(900, 0.06, rng, hard=0.7), 0.01)
+	return room(x, rng, 0.3, 0.12)
+
+
+def springplank(rng):
+	# A launcher fires: a thump of the board and the spring's boing under it.
+	d = 0.55
+	t = times(d)
+	pitch = 95 + 140 * (1 - np.exp(-t / 0.06)) * (1 + 0.12 * np.sin(2 * np.pi * 11 * t) * np.exp(-t / 0.2))
+	boing = np.sin(2 * np.pi * np.cumsum(pitch) / SR) * envelope(len(t), 0.004, 0.16)
+	x = 0.9 * wood(150, 0.25, rng, hard=0.9)
+	x = place(x, 0.7 * boing, 0.01)
+	x = place(x, 0.25 * lowpass(noise(rng, 0.3), 900) * envelope(count(0.3), 0.002, 0.04), 0.0)
+	return room(x, rng, 0.35, 0.15)
+
+
 def klik(rng):
 	# A small dry tick of a wooden button.
 	return wood(1700, 0.05, rng, hard=0.6) * 0.8
@@ -528,7 +557,7 @@ SOUNDS = [
 	slag_zacht, slag_hard, bal_raak, geest_weg, bullebak_weg, pijl, windvlaag,
 	ijspegel_schot, ijs_raak, toren_bouw, toren_klaar, toren_verkocht, duit,
 	kaas_weg, *[golf(i) for i in range(len(GOLF_PHRASES))], golf_klaar, niveau,
-	ontgrendeld, gewonnen, verloren, knal, inslag, klik, open_, dicht, fout, sfeer,
+	ontgrendeld, gewonnen, verloren, knal, inslag, tokkel_grijp, tokkel_los, springplank, klik, open_, dicht, fout, sfeer,
 ]
 LOOPS = {"sfeer"}
 
