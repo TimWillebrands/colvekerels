@@ -415,10 +415,11 @@ func _count(event: StringName) -> int:
 	return n
 
 
+## Direct ball hits only: a struck ball's impact hurts too (tests/inslag_module.gd).
 func _count_hits(id: int) -> int:
 	var n := 0
 	for entry in _events:
-		if entry["event"] == &"mob.hit" and entry.get("id") == id:
+		if entry["event"] == &"mob.hit" and entry.get("id") == id and entry.get("source") == &"bal":
 			n += 1
 	return n
 

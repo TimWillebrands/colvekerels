@@ -18,19 +18,23 @@ extends "res://core/module.gd"
 ##   first_in_range(center, radius) -> id        furthest along its road, or -1
 ##   damage(id, amount, by = 0, source = &"")    (host)
 ##   push(id, metres, by = 0)                    (host) back down the road; negative pulls forward
+##   pull(center, radius, metres, by = 0)        (host) every spirit within radius, seen from
+##                                               above, toward center over suck_seconds
 ##   slow(id, factor, seconds)                   (host) strongest wins
 ##   clear()                                     (host) no rewards, no events
 ## Uses services "arena" (the pads), "balls" (ball hits, host) and "mods"
-## ("slag.schade", "slag.doorslag").
+## ("slag.schade", "slag.doorslag", "slag.inslag" a fraction on the impact
+## radius, "slag.zuig" a fraction on the pull of an impact; owner the striker).
 ## Bus: emits "mob.spawned" {id, kind, pos}, "mob.hit" {id, kind, pos, amount,
 ## by, source, left}, "mob.died" {id, kind, pos, by, source, reward},
-## "mob.leaked" {id, kind, pos, steals}, "mob.pushed" {id, pos, metres} on
-## every peer. Listens to "arena.loaded", "stroke.struck" (who struck which
-## ball) and "match.reset" (the host clears).
+## "mob.leaked" {id, kind, pos, steals}, "mob.pushed" {id, pos, metres} and
+## "mob.impact" {pos, radius, by, smak} on every peer. Listens to
+## "arena.loaded", "stroke.struck" (who struck which ball), "ball.landed"
+## (host) and "match.reset" (the host clears).
 ## Net: set "geesten" (spawn and despawn, current state for late joiners),
 ## stream "geesten.state" (id, distance, offset, hp, flags for every spirit),
-## events "geesten:fx" (hits and pushes, batched) and "geesten:end" (died or
-## leaked, just before the despawn).
+## events "geesten:fx" (hits and pushes, batched), "geesten:end" (died or
+## leaked, just before the despawn) and "geesten:impact".
 ##
 ## Ball hits (host): every ball that moves fast enough is swept against every
 ## spirit's Raak cylinder (road to head, so rolling balls bowl), and the Raak
@@ -39,6 +43,15 @@ extends "res://core/module.gd"
 ## striker). With more smak than the spirit's toughness the ball goes on
 ## through, losing some speed, and bowls the spirit back; otherwise it bounces
 ## off. One ball hits one spirit at most once per hit_cooldown.
+##
+## Impact (host): each stroke of a ball makes one impact, at the first of a
+## direct hit on a spirit or "ball.landed", with the smak of that moment. At or
+## above min_impact_smak it pulls every spirit within suck_radius toward the
+## point for suck_seconds: along its road toward the road point nearest the
+## impact and sideways toward it, never past it. Then it hurts every spirit
+## within impact_radius: smak * damage_per_smak * (1 + slag.schade) *
+## impact_share, falling off to impact_edge of that at the rim, source
+## "slag.inslag". A spirit hit directly is not hurt again by its own impact.
 
 const Layers = preload("res://core/layers.gd")
 const Geest = preload("res://modules/geesten/geest.gd")
@@ -77,6 +90,26 @@ const PER_PACKET := 64
 ## Mass used when a ball's body cannot be found.
 @export var default_ball_mass := 4.0
 
+@export_group("Impact")
+## Metres around the impact, seen from above, within which spirits are hurt.
+## slag.inslag of the striker adds a fraction.
+@export var impact_radius := 3.5
+## Share of a direct hit's damage that the impact does at its middle.
+@export_range(0.0, 2.0, 0.05) var impact_share := 0.6
+## Share of the impact's damage left at its rim; it falls off linearly.
+@export_range(0.0, 1.0, 0.05) var impact_edge := 0.3
+## Metres around the impact, seen from above, within which spirits are pulled in.
+@export var suck_radius := 6.0
+## Metres a spirit is pulled toward the impact, before its kind's push
+## resistance; never past the impact. slag.zuig of the striker adds a fraction.
+@export var suck_metres := 3.0
+## Seconds the pull takes; the impact hurts when it is over.
+@export var suck_seconds := 0.3
+## Below this smak (ball mass times speed) a stroke makes no impact. 40 is a
+## clay ball at 10 m/s: well above a ball that trickles off the tee, well
+## below a kaasdief's toughness.
+@export var min_impact_smak := 40.0
+
 @export_group("Pushes")
 ## A push or a knock slides the spirit over roughly this many seconds.
 @export var slide_seconds := 0.22
@@ -98,6 +131,8 @@ var _geesten: Dictionary = {}   # id -> Geest, alive only
 var _pads: Array[Node] = []
 var _set: RefCounted
 var _striker: Dictionary = {}   # host: ball id -> peer who struck it last
+var _armed: Dictionary = {}     # host: ball id -> true while its stroke has not made its impact
+var _impacts: Array[Dictionary] = []  # host: pulled in, not yet hurt: {pos, radius, amount, by, skip, at}
 var _ball_last: Dictionary = {} # host: ball id -> position last tick
 var _cooldown: Dictionary = {}  # host: Vector2i(ball, spirit) -> seconds when it may hit again
 var _fx_out: Array = []
@@ -120,8 +155,10 @@ func _module_setup() -> void:
 	ctx.net.stream_down(&"geesten.state", send_hz, _encode, _decode)
 	ctx.net.on_event(&"geesten:fx", _on_fx)
 	ctx.net.on_event(&"geesten:end", _on_end)
+	ctx.net.on_event(&"geesten:impact", _on_impact)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
 	ctx.bus.on(&"stroke.struck", _on_struck)
+	ctx.bus.on(&"ball.landed", _on_landed)
 	ctx.bus.on(&"match.reset", _on_reset)
 	ctx.provide(&"mobs", self)
 
@@ -258,6 +295,21 @@ func push(id: int, metres: float, _by: int = 0) -> void:
 	ctx.bus.emit(&"mob.pushed", {"id": id, "pos": geest.centre, "metres": taken})
 
 
+func pull(center: Vector3, radius: float, metres: float, _by: int = 0) -> void:
+	if not ctx.net.is_host() or metres <= 0.0:
+		return
+	var seconds := maxf(suck_seconds, 0.01)
+	for id in in_range(center, radius):
+		var geest: Geest = _geesten.get(id)
+		if geest == null or geest.ending or geest.pad == null:
+			continue
+		var at: float = geest.pad.nearest_offset(center)
+		geest.pull_d = at
+		geest.pull_o = (center - geest.pad.point_at(at)).dot(geest.pad.side_at(at))
+		geest.pull_left = seconds
+		geest.pull_rate = metres * (1.0 - geest.soort.push_resistance) / seconds
+
+
 func slow(id: int, factor: float, seconds: float) -> void:
 	if not ctx.net.is_host():
 		return
@@ -277,6 +329,7 @@ func clear() -> void:
 	if not ctx.net.is_host():
 		return
 	_fx_out.clear()
+	_impacts.clear()
 	for id: int in _geesten.keys():
 		_set.despawn(id)
 
@@ -324,6 +377,7 @@ func _physics_process(delta: float) -> void:
 	for geest in leaked:
 		if not geest.ending:
 			_end(geest, END_LEAKED, 0, &"")
+	_hurt_due()
 	_test_balls()
 	_fx_accum += delta
 	if _fx_accum >= 1.0 / maxf(fx_hz, 1.0):
@@ -355,6 +409,14 @@ func _step(geest: Geest, delta: float) -> void:
 		var aside := geest.slide_o * share
 		geest.base_o = clampf(geest.base_o + aside, -half, half)
 		geest.slide_o -= aside
+	if geest.pull_left > 0.0:
+		# Toward the impact at an even pace; walking on does not carry it past.
+		var reach := geest.pull_rate * minf(delta, geest.pull_left)
+		geest.pull_left -= delta
+		var to := Vector2(geest.pull_d - geest.d, clampf(geest.pull_o, -half, half) - geest.base_o)
+		var step := to if to.length() <= reach else to.normalized() * reach
+		geest.d += step.x
+		geest.base_o += step.y
 	geest.d = maxf(geest.d, 0.0)
 	geest.o = clampf(geest.base_o + geest.sway_at(geest.t), -half, half)
 	geest.centre = geest.origin_at(geest.d, geest.o) + Vector3.UP * geest.centre_height
@@ -408,6 +470,7 @@ func _test_balls() -> void:
 		if not seen.has(ball_id):
 			_ball_last.erase(ball_id)
 			_striker.erase(ball_id)
+			_armed.erase(ball_id)
 	if _cooldown.size() > 512:
 		for key: Vector2i in _cooldown.keys():
 			if float(_cooldown[key]) < _clock:
@@ -470,6 +533,47 @@ func _ball_touch(geest: Geest, ball_id: int, body: RigidBody3D) -> void:
 	elif balls != null and balls.has_method("strike_ball"):
 		balls.strike_ball(ball_id, velocity, 0.0)
 	damage(geest.id, amount, striker, &"bal")
+	if _armed.erase(ball_id):
+		var road: Vector3 = geest.pad.point_at(geest.d)
+		var at: Vector3 = body.global_position if body != null else geest.centre
+		_impact(Vector3(at.x, road.y, at.z), smak, striker, geest.id)
+
+
+## Host: the one impact of a stroke. Pulls now, hurts when the pull is over.
+func _impact(at: Vector3, smak: float, by: int, skip: int) -> void:
+	if smak < min_impact_smak:
+		return
+	var mods := ctx.service(&"mods")
+	var wider := 0.0
+	var harder := 0.0
+	var stronger := 0.0
+	if mods != null and mods.has_method("total"):
+		wider = float(mods.total(by, &"slag.inslag"))
+		harder = float(mods.total(by, &"slag.schade"))
+		stronger = float(mods.total(by, &"slag.zuig"))
+	var radius := impact_radius * maxf(1.0 + wider, 0.1)
+	pull(at, suck_radius, suck_metres * maxf(1.0 + stronger, 0.0), by)
+	_impacts.append({
+		"pos": at, "radius": radius, "by": by, "skip": skip, "at": _clock + maxf(suck_seconds, 0.0),
+		"amount": smak * damage_per_smak * maxf(1.0 + harder, 0.1) * impact_share,
+	})
+	ctx.net.broadcast(&"geesten:impact", [at, radius, by, smak])
+
+
+func _hurt_due() -> void:
+	for index in range(_impacts.size() - 1, -1, -1):
+		var impact: Dictionary = _impacts[index]
+		if float(impact["at"]) > _clock:
+			continue
+		_impacts.remove_at(index)
+		var at: Vector3 = impact["pos"]
+		var radius: float = impact["radius"]
+		for id in in_range(at, radius):
+			var geest: Geest = _geesten.get(id)
+			if id == int(impact["skip"]) or geest == null:
+				continue
+			var off := Vector2(geest.centre.x - at.x, geest.centre.z - at.z).length() / radius
+			damage(id, float(impact["amount"]) * lerpf(1.0, impact_edge, clampf(off, 0.0, 1.0)), int(impact["by"]), &"slag.inslag")
 
 
 func _ball_body(ball_id: int) -> RigidBody3D:
@@ -607,6 +711,10 @@ func _on_fx(_sender: int, payload: Variant) -> void:
 			ctx.bus.emit(&"mob.pushed", {"id": geest.id, "pos": geest.centre, "metres": float(entry[2])})
 
 
+func _on_impact(_sender: int, payload: Variant) -> void:
+	ctx.bus.emit(&"mob.impact", {"pos": payload[0], "radius": payload[1], "by": payload[2], "smak": payload[3]})
+
+
 func _on_end(_sender: int, payload: Variant) -> void:
 	var geest: Geest = _geesten.get(int(payload[0]))
 	if geest == null:
@@ -638,12 +746,23 @@ func _on_arena_loaded(_data: Dictionary) -> void:
 
 func _on_struck(data: Dictionary) -> void:
 	if ctx.net.is_host():
-		_striker[int(data.get("ball", -1))] = int(data.get("peer", 0))
+		var ball := int(data.get("ball", -1))
+		_striker[ball] = int(data.get("peer", 0))
+		_armed[ball] = true
+
+
+func _on_landed(data: Dictionary) -> void:
+	var ball := int(data.get("ball", -1))
+	if not ctx.net.is_host() or not _armed.erase(ball):
+		return
+	var velocity: Vector3 = data.get("vel", Vector3.ZERO)
+	_impact(data.get("pos", Vector3.ZERO), float(data.get("mass", default_ball_mass)) * velocity.length(), _striker.get(ball, 0), -1)
 
 
 func _on_reset(_data: Dictionary) -> void:
 	clear()
 	_striker.clear()
+	_armed.clear()
 	_cooldown.clear()
 
 
