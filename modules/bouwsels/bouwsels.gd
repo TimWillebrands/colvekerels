@@ -4,7 +4,9 @@ extends "res://core/module.gd"
 ## it glides to where it would go, green where it may stand, red with the
 ## reason where not, and the socket it would join lights up. Aim at a deck's
 ## edge and the next deck lies flush against it; aim at its middle and the next
-## one stacks on top; aim at open ground and it lands on a grid. Left mouse
+## one stacks on top; aim near the edge of a square (or any level piece in
+## group "aanleg") and it stands on the spot there, ready to build out from;
+## aim at open ground and it lands on a grid. Left mouse
 ## places (and stays in build mode), R turns, the wheel tries the other ways
 ## it fits, right mouse steps back. X removes the piece you look at.
 ##
@@ -16,7 +18,8 @@ extends "res://core/module.gd"
 ## Pieces are a host-owned set that every peer and late joiner sees. Any peer
 ## asks; the host checks again and builds or denies.
 ##
-## Uses "kolvers" (aim, positions), "arena" (markers pad, bouwverbod), "mods"
+## Uses "kolvers" (aim, positions), "arena" (markers pad, bouwverbod with
+## forbids_pieces, aanleg with sockets()), "mods"
 ## (bonuses), "treasury" (coins, spend, add) and "progress" (unlocked). Every
 ## one of them may be missing.
 ##
@@ -68,6 +71,13 @@ enum Stap {
 @export_group("Joining")
 ## How close to a free socket the aimed spot must be to join it, in metres.
 @export_range(0.2, 5.0, 0.05) var snap_radius := 1.5
+## How close the line of sight must pass a free socket to join it, in
+## metres. Of the sockets it passes, the one furthest along wins.
+@export_range(0.0, 3.0, 0.05) var sight_radius := 0.75
+## A look that crosses out over a free edge joins it when it passes no more
+## than this many metres above the edge (and within sight_radius of its
+## middle, along the edge).
+@export_range(0.0, 10.0, 0.1) var sight_height := 2.5
 ## Away from sockets a piece lands on a world grid of this many metres.
 @export_range(0.25, 8.0, 0.25) var grid := 2.0
 
@@ -95,6 +105,9 @@ enum Stap {
 @export var bad_color := Color("c8372d")
 ## The socket the ghost would join.
 @export var socket_color := Color("ffe08a")
+## In build mode, free spots the level offers (along a square's edge) within
+## this many metres light up softly: where a way out can start. 0 shows none.
+@export_range(0.0, 60.0, 0.5) var spot_light_range := 14.0
 
 var _set: ReplicatedSet
 var _kinds: Dictionary = {}  # id -> {scene, proto, sockets, shapes, points}
@@ -119,6 +132,9 @@ var _pick: Dictionary = {}     # the candidate the ghost shows: {xf, on_socket, 
 var _verdict: Dictionary = {}  # {ok, reason} for _pick
 var _aimed := -1
 var _aimed_label: Label3D
+var _spot_lights: Array[MeshInstance3D] = []
+var _lit := 0  # how many of _spot_lights show now
+var _open_spots: Dictionary = {}  # "kind index" -> whether a piece of kind fits on level socket index
 
 
 func _module_setup() -> void:
@@ -147,6 +163,7 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"bouwsels:denied", _on_denied)
 	ctx.net.on_event(&"bouwsels:removed", _on_removed)
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.bus.on(&"arena.loaded", func(_data: Dictionary) -> void: _sockets_dirty = true)
 	ctx.bus.on(&"towers.mode", func(data: Dictionary) -> void:
 		if str(data.get("kind", "")) != "":
 			select(""))
@@ -265,11 +282,13 @@ func reach_for(peer: int) -> float:
 	return reach * maxf(1.0 + _mod(peer, &"bouwsel.bereik"), 0.1)
 
 
-## The free sockets of placed pieces, in the world (see passen.gd).
+## The sockets of placed pieces and of the level, in the world, each marked
+## taken or not (see passen.gd).
 func sockets() -> Array[Dictionary]:
 	if _sockets_dirty:
 		_sockets_dirty = false
-		_sockets.clear()
+		_sockets = _level_sockets()
+		_open_spots.clear()
 		for id: int in _pieces:
 			var data: Dictionary = _set.items.get(id, {})
 			if data.is_empty():
@@ -285,6 +304,27 @@ func sockets() -> Array[Dictionary]:
 					})
 		Passen.mark_taken(_sockets)
 	return _sockets
+
+
+## The spots level pieces in group "aanleg" offer. Each piece counts as a
+## piece of its own, with a negative id.
+func _level_sockets() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var arena := ctx.service(&"arena")
+	if arena == null:
+		return out
+	var offering: Array = arena.markers(&"aanleg")
+	for index in offering.size():
+		var node: Object = offering[index]
+		if not node.has_method("sockets"):
+			continue
+		for socket: Dictionary in node.sockets():
+			var found := socket.duplicate()
+			found["piece"] = -1 - index
+			if not found.has("base"):
+				found["base"] = (socket["xf"] as Transform3D).basis
+			out.append(found)
+	return out
 
 
 func debug_text() -> String:
@@ -339,9 +379,9 @@ func _evaluate(kind: String, xf: Transform3D, xf2: Variant, peer: int, slack: fl
 		var seen: Variant = kolvers.position_of(peer)
 		if seen is Vector3 and _nearest(entry, xf, seen) > reach_for(peer) + slack:
 			return _no("Te ver weg")
-	var reason := _spot(entry, xf)
+	var reason := _spot(entry, xf, peer)
 	if reason == "" and xf2 != null:
-		reason = _spot(entry, xf2)
+		reason = _spot(entry, xf2, peer)
 	if reason != "":
 		return _no(reason)
 	if xf2 != null and proto.points >= 2:
@@ -362,8 +402,9 @@ func _no(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
 
 
-## A Dutch reason when one end of a piece may not stand at xf, or "".
-func _spot(entry: Dictionary, xf: Transform3D) -> String:
+## A Dutch reason when one end of a piece built by `peer` may not stand at
+## xf, or "".
+func _spot(entry: Dictionary, xf: Transform3D, peer: int) -> String:
 	var arena := ctx.service(&"arena")
 	if arena != null:
 		var points: Array[Vector3] = []
@@ -375,16 +416,17 @@ func _spot(entry: Dictionary, xf: Transform3D) -> String:
 					if pad.covers(point):
 						return "Niet op de weg"
 		for verbod: Node in arena.markers(&"bouwverbod"):
-			if verbod.has_method("contains"):
+			if verbod.has_method("contains") and verbod.get(&"forbids_pieces") == true:
 				for point in points:
 					if verbod.contains(point):
 						return "Hier mag niet gebouwd worden"
-	return _blocked(entry, xf)
+	return _blocked(entry, xf, peer)
 
 
 ## A Dutch reason when level geometry, a piece or a kolver stands where the
-## piece's shapes (shrunk by overlap_margin) would be, or "".
-func _blocked(entry: Dictionary, xf: Transform3D) -> String:
+## piece's shapes (shrunk by overlap_margin) would be, or "". When it is the
+## builder's own kolver, the reason says to step aside.
+func _blocked(entry: Dictionary, xf: Transform3D, peer: int) -> String:
 	var space := get_world_3d().direct_space_state
 	var reason := ""
 	for test: Dictionary in entry["tests"]:
@@ -395,7 +437,8 @@ func _blocked(entry: Dictionary, xf: Transform3D) -> String:
 		for hit in space.intersect_shape(query, 8):
 			var collider: Object = hit["collider"]
 			if collider is CollisionObject3D and ((collider as CollisionObject3D).collision_layer & Layers.KOLVER) != 0:
-				reason = "Er staat iemand in de weg"
+				if reason == "":
+					reason = "Je staat er zelf op: stap opzij" if collider.get(&"peer_id") == peer else "Er staat iemand in de weg"
 			else:
 				return "Daar staat iets in de weg"
 	return reason
@@ -607,7 +650,7 @@ func _on_denied(_sender: int, data: Variant) -> void:
 ## The best place for a piece of `kind` for an aim {origin, dir, yaw}, or {}.
 ## `within_reach` keeps the aimed spot within the local player's reach.
 func _candidate(kind: String, aim: Dictionary, turns: int, variant: int, within_reach: bool) -> Dictionary:
-	var spot: Variant = _aimed_spot(aim, within_reach)
+	var spot: Variant = _aimed_spot(aim, within_reach, (_kinds[kind] as Dictionary)["sockets"])
 	if spot == null:
 		return {}
 	var found := Passen.candidates((_kinds[kind] as Dictionary)["sockets"], sockets(),
@@ -616,8 +659,9 @@ func _candidate(kind: String, aim: Dictionary, turns: int, variant: int, within_
 	return found[0] if not found.is_empty() else {}
 
 
-## Where an aim {origin, dir} meets something to build on, or null.
-func _aimed_spot(aim: Dictionary, within_reach: bool) -> Variant:
+## Where an aim {origin, dir} meets something to build on, or null; or
+## the free socket the look passes that the `own` sockets fit (_past_edge).
+func _aimed_spot(aim: Dictionary, within_reach: bool, own: Array[Dictionary]) -> Variant:
 	var origin: Vector3 = aim["origin"]
 	var direction: Vector3 = (aim["dir"] as Vector3).normalized()
 	var hit := get_world_3d().direct_space_state.intersect_ray(
@@ -629,6 +673,7 @@ func _aimed_spot(aim: Dictionary, within_reach: bool) -> Variant:
 		point = origin + direction * (origin.y / -direction.y)
 	else:
 		return null
+	point = _past_edge(origin, point, own)
 	if not within_reach:
 		return point
 	var kolvers := ctx.service(&"kolvers")
@@ -640,6 +685,56 @@ func _aimed_spot(aim: Dictionary, within_reach: bool) -> Variant:
 			out = out.normalized() * limit
 			point = Vector3(feet.x + out.x, point.y, feet.z + out.y)
 	return point
+
+
+## Of the free sockets that one of `own` fits and that the line of sight
+## from `origin` to `hit` passes, the one furthest along it, as the spot to
+## snap from; `hit` when there is none. The look passes a socket when it
+## comes within sight_radius of it, or, for an edge, when it crosses out over
+## the edge within sight_radius of its middle and no more than
+## sight_height above it. So looking past a deck's far edge joins that edge,
+## whether the look lands on water, a sunken bank or the deck's own planks,
+## and looking at its middle stacks.
+func _past_edge(origin: Vector3, hit: Vector3, own: Array[Dictionary]) -> Vector3:
+	var best := hit
+	var best_along := -INF
+	var best_gap := INF
+	for socket: Dictionary in sockets():
+		var at := (socket["xf"] as Transform3D)
+		if bool(socket["taken"]) or at.basis.z.y < -0.7 or not own.any(func(mine: Dictionary) -> bool: return Passen.fit(mine, socket)):
+			continue
+		var passing := Geometry3D.get_closest_point_to_segment(at.origin, origin, hit)
+		var gap := passing.distance_to(at.origin)
+		if gap > sight_radius:
+			passing = _over_edge(at, origin, hit)
+			if passing == Vector3.INF:
+				continue
+			gap = sight_radius
+		var along := origin.distance_to(passing)
+		if along > best_along + 0.05 or (along > best_along - 0.05 and gap < best_gap):
+			best = at.origin
+			best_along = along
+			best_gap = gap
+	return best
+
+
+## Where the look from `origin` to `hit` crosses out over the edge socket
+## `at` (its +Z level, pointing out), when that is within sight_radius of the
+## socket along the edge and up to sight_height above it; else Vector3.INF.
+func _over_edge(at: Transform3D, origin: Vector3, hit: Vector3) -> Vector3:
+	var out := at.basis.z
+	if absf(out.y) > 0.3:
+		return Vector3.INF
+	var inside := (origin - at.origin).dot(out)
+	var beyond := (hit - at.origin).dot(out)
+	if inside >= 0.0 or beyond <= 0.0:
+		return Vector3.INF
+	var crossing := origin.lerp(hit, inside / (inside - beyond))
+	var offset := crossing - at.origin
+	var height := offset.dot(at.basis.y)
+	if absf(offset.dot(at.basis.x)) > sight_radius or height < -0.25 or height > sight_height:
+		return Vector3.INF
+	return crossing
 
 
 ## The height of the ground under (x, z), near `near` in height; pieces do
@@ -732,6 +827,8 @@ func _update_pick() -> void:
 		_verdict = _evaluate(_kind, _first, _pick["xf"], ctx.net.local_id(), 0.0)
 	else:
 		_verdict = _evaluate(_kind, _pick["xf"], null, ctx.net.local_id(), 0.0)
+	if not _verdict["ok"] and _lit > 0 and not bool(_pick.get("on_socket", false)):
+		_verdict["reason"] = "%s  ·  richt op een gele ring" % _verdict["reason"]
 
 
 func _process(delta: float) -> void:
@@ -739,8 +836,10 @@ func _process(delta: float) -> void:
 		return
 	if _stap == Stap.UIT or _ghost == null:
 		_show_aimed(_find_aimed())
+		_light_spots(false)
 		return
 	_show_aimed(-1)
+	_light_spots(true)
 	_update_pick()
 	var ok: bool = _verdict.get("ok", false)
 	var glide := 1.0 - exp(-ghost_glide * delta)
@@ -848,6 +947,67 @@ func _show_aimed(id: int) -> void:
 	_aimed_label.global_position = (data["xf"] as Transform3D).origin + Vector3.UP * 2.0
 	_aimed_label.text = "%s\nX: weghalen voor %d" % [proto.label, roundi(int(data.get("paid", 0)) * refund)]
 	_aimed_label.modulate = Color("f4ecd6")
+
+
+## Softly lights the free level spots near the local kolver that the chosen
+## kind fits, or puts every light out.
+func _light_spots(on: bool) -> void:
+	_lit = 0
+	var kolvers := ctx.service(&"kolvers")
+	var feet: Variant = kolvers.position_of(ctx.net.local_id()) if kolvers != null and on else null
+	if feet is Vector3 and spot_light_range > 0.0:
+		var all := sockets()
+		for index in all.size():
+			var socket: Dictionary = all[index]
+			var at: Vector3 = (socket["xf"] as Transform3D).origin
+			if int(socket["piece"]) >= 0 or bool(socket["taken"]) or at.distance_to(feet) > spot_light_range \
+					or not _open_spot(index):
+				continue
+			if _lit == _spot_lights.size():
+				_spot_lights.append(_make_spot_ring())
+			_spot_lights[_lit].global_position = at + Vector3.UP * 0.08
+			_lit += 1
+	for index in _spot_lights.size():
+		_spot_lights[index].visible = index < _lit
+
+
+## Whether a piece of the chosen kind may stand on level socket `index`, as
+## far as the level and other pieces go (kolvers move; they do not count).
+func _open_spot(index: int) -> bool:
+	var key := "%s %d" % [_kind, index]
+	if not _open_spots.has(key):
+		var entry: Dictionary = _kinds[_kind]
+		var socket: Dictionary = sockets()[index]
+		var open := false
+		for mine: Dictionary in entry["sockets"]:
+			if Passen.fit(mine, socket):
+				var reason := _spot(entry, Passen.mate(mine, socket, 0), -1)
+				open = reason == "" or reason == "Er staat iemand in de weg"
+				break
+		_open_spots[key] = open
+	return _open_spots[key]
+
+
+## A soft ring lying on a free spot of the level.
+func _make_spot_ring() -> MeshInstance3D:
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.28
+	ring.outer_radius = 0.4
+	ring.rings = 24
+	ring.ring_segments = 4
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(socket_color, 0.7)
+	var light := MeshInstance3D.new()
+	light.name = "Plek"
+	light.mesh = ring
+	light.material_override = material
+	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	light.top_level = true
+	light.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(light)
+	return light
 
 
 ## A small glowing ball on the socket the ghost would join.

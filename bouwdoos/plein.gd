@@ -7,12 +7,34 @@ extends Node3D
 ##
 ## In group "vaste_grond": while `firm`, a boggy `Veld` under it is firm
 ## ground. A module asks covers(point, margin).
+##
+## In group "aanleg": while `build_from_edges`, a row of spots runs just inside
+## each edge where a build piece may stand, facing out, so players can build
+## out of the square. A module asks sockets(), as for an `Aanleg`. The editor
+## shows the spots as yellow dots.
 
 const SHADER := preload("res://bouwdoos/keien.gdshader")
 const FIRM_GROUP := &"vaste_grond"
 
 ## On: the ground under the square is firm, even on a boggy `Veld`.
 @export var firm := true
+## On: pieces may stand on a row of spots along each edge, the first piece of
+## a way out of the square.
+@export var build_from_edges := true:
+	set(value):
+		build_from_edges = value
+		_rebuild()
+## Metres between the spots along an edge: the width of a deck.
+@export_range(0.5, 20.0, 0.25) var spot_spacing := 2.0:
+	set(value):
+		spot_spacing = value
+		_rebuild()
+## How far in from the edge the spots lie. Half a deck puts the deck's outer
+## edge on the square's edge, where the ground under the square is still firm.
+@export_range(0.0, 10.0, 0.05) var spot_inset := 1.0:
+	set(value):
+		spot_inset = value
+		_rebuild()
 @export var size := Vector2(16, 12):
 	set(value):
 		size = Vector2(maxf(value.x, 0.5), maxf(value.y, 0.5))
@@ -45,10 +67,12 @@ const FIRM_GROUP := &"vaste_grond"
 
 var _visual: MeshInstance3D
 var _material: ShaderMaterial
+var _spots: Node3D
 
 
 func _enter_tree() -> void:
 	add_to_group(FIRM_GROUP)
+	add_to_group(Aanleg.GROUP)
 
 
 func _ready() -> void:
@@ -62,6 +86,22 @@ func covers(point: Vector3, slack: float = 0.0) -> bool:
 		return false
 	var local := global_transform.affine_inverse() * point
 	return absf(local.x) <= size.x * 0.5 + slack and absf(local.z) <= size.y * 0.5 + slack
+
+
+## The spots along the four edges, in the world (see `Aanleg`). The rows along
+## x stop short of the corners, which the rows along z already fill.
+func sockets() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not build_from_edges:
+		return out
+	var hx := size.x * 0.5 - spot_inset
+	var hz := size.y * 0.5 - spot_inset
+	var short := maxf(size.x - 4.0 * spot_inset, spot_spacing)
+	for edge: Array in [[Vector3(-hx, 0, 0), -PI / 2.0, size.y], [Vector3(hx, 0, 0), PI / 2.0, size.y],
+			[Vector3(0, 0, -hz), PI, short], [Vector3(0, 0, hz), 0.0, short]]:
+		var at := global_transform * Transform3D(Basis(Vector3.UP, edge[1]), edge[0])
+		out.append_array(Aanleg.row(at, edge[2], spot_spacing))
+	return out
 
 
 func _rebuild() -> void:
@@ -94,3 +134,8 @@ func _rebuild() -> void:
 	_material.set_shader_parameter(&"stone", stone)
 	_material.set_shader_parameter(&"stone_shade", stone_shade)
 	_material.set_shader_parameter(&"stone_light", stone_light)
+	if Engine.is_editor_hint():
+		if _spots != null:
+			_spots.queue_free()
+		_spots = Aanleg.preview(sockets(), global_transform)
+		add_child(_spots, false, Node.INTERNAL_MODE_BACK)

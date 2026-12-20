@@ -345,7 +345,18 @@ func _standing_hint() -> String:
 		return ""
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not ctx.headless:
 		return "Klik om verder te spelen"
+	if Dienst.ask(ctx, &"kolvers", &"on_bog_local", [], false) == true:
+		return _bog_hint()
 	return ""
+
+
+## What to do in the bog: build the first kind of piece (the deck) across.
+func _bog_hint() -> String:
+	var kinds: Variant = Dienst.ask(ctx, &"structures", &"kinds", [], [])
+	if not (kinds is Array) or (kinds as Array).is_empty():
+		return "Je zakt weg in het veen"
+	var first: Dictionary = kinds[0]
+	return "Je zakt weg in het veen  ·  leg %ss (%s) om erover te lopen" % [str(first.get("label", "")).to_lower(), first.get("key", "")]
 
 
 # --- bus ---------------------------------------------------------------------
