@@ -8,17 +8,21 @@ extends "res://core/module.gd"
 ##
 ## Prints GEESTEN PASS or GEESTEN FAIL and exits 0 or 1.
 ## Networked (tests/geesten_net.sh): --geesten=host waits for two reports and
-## compares; --geesten=client and --geesten=late report what they see.
+## compares; --geesten=client and --geesten=late report what they see. Then
+## the host drops three struck balls among the spirits and both must have
+## seen the same three mob.impact events.
 
 var _failed := false
 var _events: Array[Dictionary] = []
 var _reports: Array = []
+var _impact_reports: Array = []
 
 
 func _module_setup() -> void:
-	for event: StringName in [&"mob.spawned", &"mob.hit", &"mob.died", &"mob.leaked", &"mob.pushed"]:
+	for event: StringName in [&"mob.spawned", &"mob.hit", &"mob.died", &"mob.leaked", &"mob.pushed", &"mob.impact"]:
 		ctx.bus.on(event, _record.bind(event))
 	ctx.net.on_event(&"geestentest:report", _host_on_report)
+	ctx.net.on_event(&"geestentest:impacts", func(_s: int, data: Variant) -> void: _impact_reports.append(data))
 
 
 func _module_start() -> void:
@@ -347,12 +351,55 @@ func _run_host() -> void:
 		print("[geesten] %s sees %d of %d, %d extra, worst gap %.2f m, %d far, %d hp off" % [
 			report["role"], mine.size() - missing, mine.size(), extra, worst, far, hp_off])
 		_expect("%s agrees" % report["role"], missing == 0 and extra == 0 and far == 0 and hp_off == 0 and mine.size() > 10, "")
+	await _host_impacts(mobs)
 	ctx.net.broadcast(&"geestentest:done", {}, false)
 	_finish()
 
 
+## Struck balls dropped on the road among the spirits; every peer must hear
+## each impact with the same point, radius, striker and smak.
+func _host_impacts(mobs: Object) -> void:
+	var balls := ctx.service(&"balls")
+	var pad: Node = ctx.service(&"arena").markers(&"pad")[0]
+	var ids: Array[int] = mobs.ids()
+	for i in 3:
+		var at: Vector3 = pad.point_at(mobs.progress_of(ids[i * 3]) + 1.0)
+		var ball: int = balls.spawn_ball(at + Vector3.UP * 2.0, Vector3.DOWN * 20.0, "klei")
+		ctx.bus.emit(&"stroke.struck", {"peer": 1, "ball": ball, "kind": "drijf", "power": 1.0})
+		await _ticks(20)
+	await _ticks(30)
+	var mine := _impacts()
+	ctx.net.broadcast(&"geestentest:impacts?", {}, false)
+	var waited := 0
+	while _impact_reports.size() < 2 and waited < 600:
+		await _ticks(6)
+		waited += 6
+	_expect("the host made three impacts", mine.size() == 3, mine.size())
+	_expect("both clients told what they saw", _impact_reports.size() == 2, _impact_reports.size())
+	for report: Dictionary in _impact_reports:
+		var theirs: Array = report["impacts"]
+		var same := theirs.size() == mine.size()
+		for index in mini(theirs.size(), mine.size()):
+			same = same and (theirs[index][0] as Vector3).is_equal_approx(mine[index][0])
+			same = same and is_equal_approx(float(theirs[index][1]), float(mine[index][1])) and theirs[index][2] == mine[index][2]
+			same = same and is_equal_approx(float(theirs[index][3]), float(mine[index][3]))
+		print("[geesten] %s saw %d impact(s): %s" % [report["role"], theirs.size(), theirs])
+		_expect("%s sees the same impacts" % report["role"], same, "")
+
+
+## [pos, radius, by, smak] of every mob.impact so far.
+func _impacts() -> Array:
+	var found := []
+	for entry in _events:
+		if entry["event"] == &"mob.impact":
+			found.append([entry["pos"], entry["radius"], entry["by"], entry["smak"]])
+	return found
+
+
 func _run_client() -> void:
 	ctx.net.on_event(&"geestentest:done", func(_s: int, _d: Variant) -> void: get_tree().quit(0))
+	ctx.net.on_event(&"geestentest:impacts?", func(_s: int, _d: Variant) -> void:
+		ctx.net.send_to_host(&"geestentest:impacts", {"role": str(ctx.args.get("geesten")), "impacts": _impacts()}))
 	var mobs := await _wait_for_mobs()
 	if mobs == null:
 		return
