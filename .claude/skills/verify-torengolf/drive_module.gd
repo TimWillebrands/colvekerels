@@ -19,10 +19,13 @@ extends "res://core/module.gd"
 ##   look DX DY                   move the mouse by DX, DY pixels (turns the camera when captured;
 ##                                0.0025 rad per pixel by default, so 1257 px is half a turn; +DY looks down)
 ##   face X Z                     one mouse motion that turns the kolver toward world point X, Z
+##   aim X Y Z                    one mouse motion that puts the crosshair on world point X, Y, Z
 ##   walkto X Z [SECONDS]         hold W and steer with the mouse until within 0.8 m (default 20 s);
 ##                                not arriving within 1.5 m fails the run. Walls stop it: give waypoints.
 ##   shot NAME                    save NAME.png of the window
-##   state NAME                   save NAME.json with what the services report
+##   state NAME                   save NAME.json with what the services report (structures:
+##                                pieces standing, structure_selected, structure_top_y: the highest
+##                                piece's origin, structure_spots: kind@x,y,z of each)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
 ##   quit                         exit 0 if every expect held, else 1
@@ -116,6 +119,8 @@ func _step(line: String) -> void:
 			await _frames(3)
 		"face":
 			await _face(Vector2(float(w[1]), float(w[2])))
+		"aim":
+			await _aim_at(Vector3(float(w[1]), float(w[2]), float(w[3])))
 		"walkto":
 			var target := Vector2(float(w[1]), float(w[2]))
 			var limit := Time.get_ticks_msec() + int(float(w[3]) * 1000.0 if w.size() > 3 else 20000)
@@ -196,6 +201,24 @@ func _face(target: Vector2) -> void:
 	await _frames(2)
 
 
+## Puts the crosshair on a world point with one real mouse motion. Reads the
+## aim only to compute how far to move the mouse.
+func _aim_at(target: Vector3) -> void:
+	var kolvers := ctx.service(&"kolvers")
+	var aim: Dictionary = kolvers.local_aim() if kolvers != null else {}
+	if aim.is_empty():
+		return
+	var d: Vector3 = target - (aim["origin"] as Vector3)
+	var wanted_yaw := atan2(-d.x, -d.z)
+	var wanted_pitch := atan2(d.y, Vector2(d.x, d.z).length())
+	var sensitivity := float(kolvers.get(&"mouse_sensitivity"))
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(-wrapf(wanted_yaw - float(aim["yaw"]), -PI, PI), -(wanted_pitch - float(aim["pitch"]))) / sensitivity
+	motion.screen_relative = motion.relative
+	Input.parse_input_event(motion)
+	await _frames(2)
+
+
 func _kolver_xz() -> Variant:
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null:
@@ -225,6 +248,18 @@ func _snapshot() -> Dictionary:
 	if towers != null:
 		s["towers"] = towers.count()
 		s["tower_selected"] = towers.selected()
+	var structures := ctx.service(&"structures")
+	if structures != null:
+		s["structures"] = structures.count()
+		s["structure_selected"] = structures.selected()
+		var top := 0.0
+		var spots: Array[String] = []
+		for id: int in structures.ids():
+			var at: Vector3 = (structures.info(id)["xf"] as Transform3D).origin
+			top = maxf(top, at.y)
+			spots.append("%s@%.1f,%.1f,%.1f" % [structures.info(id)["kind"], at.x, at.y, at.z])
+		s["structure_top_y"] = snappedf(top, 0.01)
+		s["structure_spots"] = " ".join(spots)
 	var classes := ctx.service(&"classes")
 	if classes != null:
 		s["class"] = classes.class_of(me)

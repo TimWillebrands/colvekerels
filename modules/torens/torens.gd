@@ -33,7 +33,8 @@ extends "res://core/module.gd"
 ##   "tower.ready" {id, kind, pos, by}, "tower.sold" {id, kind, pos, refund, by},
 ##   "tower.fired" {id, kind, pos, target}. Local only: "tower.denied"
 ##   {kind, reason}, "towers.mode" {kind}. Reacts to "match.reset" (the host
-##   removes every tower; no refund).
+##   removes every tower; no refund). Leaves build mode on "structures.mode"
+##   with a kind.
 ## Mods read per tower, owner = its builder: bouw.korting, bouw.tempo,
 ##   bouw.toren_schade/_bereik/_tempo, toren.schade/.bereik/.tempo,
 ##   toren.<kind>.schade/.bereik/.tempo/.kracht.
@@ -133,6 +134,9 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"torens:act", _on_act)
 	ctx.net.on_event(&"torens:sold", _on_sold)
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.bus.on(&"structures.mode", func(data: Dictionary) -> void:
+		if str(data.get("kind", "")) != "":
+			select(""))
 	ctx.provide(&"towers", self)
 
 

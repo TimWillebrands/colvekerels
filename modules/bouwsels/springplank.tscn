@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/bouwsels/bouwstuk.gd" id="1_stuk"]
+[ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="2_aan"]
+[ext_resource type="PackedScene" path="res://modellen/springplank.glb" id="3_model"]
+
+[sub_resource type="BoxShape3D" id="dek"]
+size = Vector3(2, 0.15, 2)
+
+[sub_resource type="BoxShape3D" id="veer"]
+size = Vector3(1.8, 1, 1.8)
+
+[node name="Springplank" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_stuk")
+id = "springplank"
+label = "Springplank"
+description = "Een vlonder met een veer erop die je de lucht in gooit. Zet hem aan een rand en spring over het veen."
+cost = 35
+unlocked_from_start = false
+
+[node name="Model" parent="." instance=ExtResource("3_model")]
+
+[node name="Dek" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.425, 0)
+shape = SubResource("dek")
+
+[node name="Veer" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+
+[node name="Vorm" type="CollisionShape3D" parent="Veer"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("veer")
+
+[node name="RandVoor" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 1)
+script = ExtResource("2_aan")
+
+[node name="RandAchter" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.5, -1)
+script = ExtResource("2_aan")
+
+[node name="RandLinks" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -1, 0.5, 0)
+script = ExtResource("2_aan")
+
+[node name="RandRechts" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 1, 0.5, 0)
+script = ExtResource("2_aan")
+
+[node name="Voet" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+script = ExtResource("2_aan")
+kind = &"voet"
+fits = Array[StringName]([&"top"])
+twists = true

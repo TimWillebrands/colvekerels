@@ -11,8 +11,9 @@ hitting things with a ball fun?
 On top of it stands the second milestone, **Kaasmarkt** (the cheese market):
 one getting-started level to try the systems together. Spirits come down the
 road to a hamlet's cheese market in six waves. The team strikes balls at them,
-builds three kinds of tower anywhere beside the road, picks one of two classes
-and grows along the way. It is the ruleset the game starts with; the toy is
+builds three kinds of tower anywhere beside the road, builds out from the
+market with decks, ramps, ziplines and launchers that join at their edges,
+picks one of two classes and grows along the way. It is the ruleset the game starts with; the toy is
 still there as `--ruleset=speelgoed`.
 
 ## Run
@@ -48,6 +49,12 @@ In the cheese market: `G` begins the first wave and calls the next one early
 (that pays), `1` `2` `3` pick a tower to place (left mouse builds, right mouse
 leaves), `X` sells the tower you look at, `C` chooses a class between waves,
 `Tab` opens the book where points are spent, `F3` shows the debug overlay.
+`4` `5` `6` `7` pick a piece to build with: a deck, a surf ramp, a zipline
+and a launcher. Aim at a deck's edge and the next one lies against it, at its
+middle and the next one stacks, at open ground and it lands on a grid. Left
+mouse places it (and keeps the piece picked), `R` turns it, the wheel tries
+the other ways it fits, right mouse steps back; a zipline takes two clicks,
+one per pole. `X` removes the piece you look at.
 Walk over the coins that spirits drop; what is left lying is swept up for half
 when the wave is beaten.
 
@@ -80,6 +87,9 @@ For the cheese market:
 | What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. |
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
 | Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `sell_refund`. |
+| A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `tokkelbaan.tscn`, `springplank.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
+| How pieces join | The same scenes | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits` and `twists`. |
+| Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order of keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | A class: bonuses, text, look | `modules/ambachten/stoker.tres`, `dijker.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), the texts. |
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/stoker.tscn`, `dijker.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. Both share `figuur_boom.tres`. |
 | The movements themselves | `art/kolver_stoker-NN.crocotile`, `kolver_dijker-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
@@ -264,6 +274,7 @@ modules/     gameplay: every folder can be deleted or replaced
   geesten/     the spirits: kinds, walking the road, being hit
   golven/      the waves, the cheeses, winning and losing
   torens/      towers: placing, building, shooting, selling
+  bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers
   effecten/    what you see and hear when something happens
   scherm/      the screens of the cheese market
 rulesets/    ruleset scenes: which modules make up a match
@@ -370,21 +381,28 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
+| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)`, `can_place(kind, xf, xf2)`, `request_build(kind, xf, xf2)`, `request_remove(id)`, `info(id)`, `line(id)` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.cheese`,
 `match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
-`treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
+`structure.built`, `structure.removed`, `treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
 `mods.changed`. Effecten and scherm only listen; take either out and the game
 still plays.
 
 A bonus is a named number in `mods`, such as `slag.schade`, `bouw.korting`,
 `loop.snelheid` or `toren.pijltoren.tempo`. Classes, growth steps and guild
-nodes grant them; the module that owns the thing reads them. A new upgrade is
+nodes grant them; the module that owns the thing reads them. Bouwsels reads
+`bouwsel.korting` and `bouwsel.bereik`. A new upgrade is
 a new entry in a list, not new code, as long as its key is one a module reads.
 
 Level groups: `pad` (`Pad`), `kaasmarkt` (`Kaasmarkt`), `bouwverbod`
-(`Bouwverbod`).
+(`Bouwverbod`). Towers and pieces both keep off every `pad` and out of every
+`bouwverbod`.
+
+The two build modes, towers and pieces, leave each other on the bus: picking
+one sends `towers.mode` or `structures.mode` with a kind, and the other steps
+out.
 
 `world.blast` shows the pattern for anything that touches several systems:
 knal owns no bodies. It announces the blast, and each module moves what it has
@@ -439,12 +457,12 @@ The cheese market's modules each have a test that adds the module to a bare
 ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
 `tests/kaasmarkt_baan.tscn`); the command is at the top of each file:
 `geesten_module.gd`, `golven_module.gd`, `schatkist_module.gd`,
-`torens_module.gd`, `ambachten_module.gd`, `aanwas_module.gd`,
-`aanwas_boog_module.gd`, `effecten_module.gd`, `inslag_module.gd` (the impact
-of a struck ball) and `baan_module.gd`. Their
+`torens_module.gd`, `bouwsels_module.gd`, `ambachten_module.gd`,
+`aanwas_module.gd`, `aanwas_boog_module.gd`, `effecten_module.gd`,
+`inslag_module.gd` (the impact of a struck ball) and `baan_module.gd`. Their
 expectations follow the scenes' numbers, so tuning does not break them.
-`geesten_net.sh`, `golven_net.sh`, `torens_net.sh` and `aanwas_net.sh` run a
-host, a client and a late joiner for one module each.
+`geesten_net.sh`, `golven_net.sh`, `torens_net.sh`, `bouwsels_net.sh` and
+`aanwas_net.sh` run a host, a client and a late joiner for one module each.
 
 ```sh
 godot --headless --path . -- --solo --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd
@@ -488,4 +506,6 @@ a harder match without editing a scene. See the top of the file.
 - The sounds are synthesised placeholders.
 - The figures' movements were judged from pictures, not from playing. The
   box figure of the speelgoed ruleset does not move its limbs.
+- The zipline and the launcher stand but do not carry anyone yet; the ride
+  comes on top of `structures.line(id)` and the launcher's `Veer` area.
 - Everything in the ideas document past these two milestones.
