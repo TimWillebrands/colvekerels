@@ -122,10 +122,6 @@ func fit() -> void:
 	queue_redraw()
 
 
-func zoom() -> float:
-	return _zoom
-
-
 ## Where a node is drawn, in this control's pixels. For tests and drivers.
 func screen_position(id: String) -> Vector2:
 	var node: Dictionary = _by_id.get(id, {})
