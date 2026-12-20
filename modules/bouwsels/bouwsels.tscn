@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/bouwsels/bouwsels.gd" id="1_bouwsels"]
+[ext_resource type="PackedScene" path="res://modules/bouwsels/vlonder.tscn" id="2_vlonder"]
+[ext_resource type="PackedScene" path="res://modules/bouwsels/glijbaan.tscn" id="3_glijbaan"]
+[ext_resource type="PackedScene" path="res://modules/bouwsels/tokkelbaan.tscn" id="4_tokkelbaan"]
+[ext_resource type="PackedScene" path="res://modules/bouwsels/springplank.tscn" id="5_springplank"]
+
+[node name="bouwsels" type="Node3D"]
+script = ExtResource("1_bouwsels")
+pieces = Array[PackedScene]([ExtResource("2_vlonder"), ExtResource("3_glijbaan"), ExtResource("4_tokkelbaan"), ExtResource("5_springplank")])

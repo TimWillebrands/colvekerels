@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/bouwsels/bouwstuk.gd" id="1_stuk"]
+[ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="2_aan"]
+[ext_resource type="PackedScene" path="res://modellen/tokkelpaal.glb" id="3_model"]
+
+[sub_resource type="BoxShape3D" id="paal"]
+size = Vector3(0.2, 4, 0.2)
+
+[node name="Tokkelbaan" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_stuk")
+id = "tokkelbaan"
+label = "Tokkelbaan"
+description = "Twee palen met een kabel ertussen. Zet de eerste paal, dan de tweede, tot veertig meter verder."
+cost = 50
+icon = "tokkelpaal"
+unlocked_from_start = false
+points = 2
+
+[node name="Model" parent="." instance=ExtResource("3_model")]
+
+[node name="Paal" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+shape = SubResource("paal")
+
+[node name="Voet" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.5, 0)
+script = ExtResource("2_aan")
+kind = &"voet"
+fits = Array[StringName]([&"top"])
+twists = true
