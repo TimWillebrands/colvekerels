@@ -71,8 +71,19 @@ Preconditions:
 
 - A kaasmarkt run with 150 coins and a class chosen (`tap 1`).
 - Proven scenarios: `scenarios/uitbouwen.txt` (out of the square, over the brook, into the bog and
-  back, a tower from the end of the row) and `scenarios/vlonders_bouwen.txt` (row and stack on the
-  square).
+  back, a tower from the end of the row), `scenarios/vlonders_bouwen.txt` (row and stack on the
+  square) and `scenarios/glijbaan_bouwen.txt` (a stack three high at the square's west edge, a
+  staircase up to it, a glijbaan joined to its top edge over the brook and a second one joined to
+  the first one's end on the meadow; `expect ... structure_spots has glijbaan@25.5,0.0,15.0`).
+
+A surf line (`glijbaan_bouwen.txt`):
+
+- **Up a staircase.** Columns one, two and three decks high in a row: walk onto the low one,
+  `face` the next, `hold W 0.8` into its planks (they stop you 1 m above your feet), then
+  `down W`, `tap SPACE`, `wait 0.6`, `up W`. From the top of the low column the middle of a stack
+  two high is in view, so the third deck goes on from there.
+- **The second glijbaan.** A glijbaan is 8 m long and the reach is 7 m, so aim it from beside the
+  first one's far end (the road west of the bridge), at the face near that end.
 
 Out of the square (`uitbouwen.txt`):
 
