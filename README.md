@@ -41,7 +41,7 @@ Almost everything is a scene or a property. Code is for behaviour.
 | --- | --- | --- |
 | A level | `levels/proefbaan.tscn` | Move, turn, size and add pieces. |
 | How a kolver looks, its camera, how it moves | `modules/kolvers/kolver.tscn` | The nodes, and the root's Ground, Air and Body properties. |
-| A ball: mass, bounce, size, look | `modules/kloten/kloot_klei.tscn` | The RigidBody3D and its children. |
+| A ball: mass, bounce, size, look | `modules/ballen/bal_klei.tscn` | The RigidBody3D and its children. |
 | A pin | `modules/kegels/kegel.tscn` | The same. |
 | The strokes: loft, speed, spin, how many | `rulesets/speelgoed.tscn`, node `slag` | The `kinds` list. |
 | The blast, the wind-up time, ball limits | `rulesets/speelgoed.tscn` | The module node's properties. |
@@ -122,7 +122,7 @@ modellen/    models the game loads, made from art/ by tools/
 modules/     gameplay: every folder can be deleted or replaced
   arena/       opens the level on every peer
   kolvers/     player bodies and movement
-  kloten/      balls
+  ballen/      balls
   kegels/      pins, standing in for enemies
   slag/        the stroke
   knal/        the blast
@@ -192,7 +192,7 @@ Modules set up and start in the order they have in the ruleset scene.
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
 | `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(velocity)`, `set_local_brain(brain)`, `kolver_count()` |
-| `balls` | kloten | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_ids()`, `ball_count()` |
+| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_ids()`, `ball_count()` |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
 | `stroke` | slag | `request_strike(kind, power)`, `kind_ids()`, `current_kind()` |
 | `blast` | knal | `request_blast()`, `charges()` |
@@ -213,7 +213,7 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 
 `world.blast` shows the pattern for anything that touches several systems:
 knal owns no bodies. It announces the blast, and each module moves what it has
-authority over: kolvers launches the local kolver, kloten pushes the balls.
+authority over: kolvers launches the local kolver, ballen pushes the balls.
 
 ## Network model
 

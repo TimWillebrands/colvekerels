@@ -84,7 +84,7 @@ You are a **zestal**, a six of guild kolvers, walking the **Elfstedenomgang**: a
 
 - Team Fortress swagger inside an Anton Pieck Christmas card. Never grim, never gory.
 - Defeat is slapstick. A downed kolver wakes up at the koek-en-zopie stall with a mug in hand.
-- The humour is deadpan. Pompous, purist vocabulary is applied to absurd violence and played completely straight. The ball is called a *kloot* and nobody in this world finds that funny.
+- The humour is deadpan. Pompous, purist vocabulary is applied to absurd violence and played completely straight. Game concepts keep plain, recognisable names: a ball is a *bal*. The colourful old words, such as *kloot*, belong in story text, signboards and lore, where nobody in this world finds them funny.
 
 ### Real history the fiction leans on
 
@@ -220,7 +220,7 @@ Golf names its scores after birds. So does the tally stick, with birds of the po
 
 ### The ball bag
 
-Each kolver carries six balls in a *klotentas*. Walking over an idle ball picks it up. Stalls and the ball works refill the bag. Running dry in mid-wave is a real state: you go out and play the balls that lie in the field.
+Each kolver carries six balls in a *ballentas*. Walking over an idle ball picks it up. Stalls and the ball works refill the bag. Running dry in mid-wave is a real state: you go out and play the balls that lie in the field.
 
 ## Movement
 
@@ -232,7 +232,7 @@ Each kolver carries six balls in a *klotentas*. Walking over an idle ball picks 
 | --- | --- | --- |
 | *Knalsprong* (blast jump) | Drop a blast ball at your feet and strike down | The blast launches you, nearby allies and nearby enemies. Three charges, 8 seconds each to refill, a small health cost. |
 | *Meeslag* (buddy launch) | An ally crouches into a ball and you strike them | They fly the arc of your stroke with full air control. Their landing bowls enemies over. |
-| *Klootrijden* (ball riding) | Jump as you strike, or grab a ball that passes | You ride the ball along its flight, steer a little and hop off anywhere. You go where the ball goes, including into the enemy. |
+| *Balrijden* (ball riding) | Jump as you strike, or grab a ball that passes | You ride the ball along its flight, steer a little and hop off anywhere. You go where the ball goes, including into the enemy. |
 
 The skill ceiling is in the chains: a jump timed on the blast for height, a blast off a wall, a ride that ends in a blast jump, a second stroke on the ball you are riding.
 
@@ -408,12 +408,12 @@ The team decides, mill by mill, how much of its supply line is also its firing l
 
 | Ball | Made from | Behaviour |
 | --- | --- | --- |
-| *Kleikloot* | Klei and turf, fired | Light. Shatters into shrapnel on its third impact. |
-| *IJzerkloot* | Oer and turf | Heavy, high smak, never breaks. The lane bowler. |
-| *Turfkloot* | Turf | Fuel. Once lit it is a slow fireball. |
-| *Glaskloot* | The Glas mix, or the late ball works | Holds an element charge until it breaks. |
-| *Knalkloot* | Turf and a little oer | The blast ball, for jumping and for clearing. |
-| *Kaaskloot* | Bought at the stall | An Edam cheese. Bounces high and heals the ally it hits. |
+| *Kleibal* | Klei and turf, fired | Light. Shatters into shrapnel on its third impact. |
+| *IJzerbal* | Oer and turf | Heavy, high smak, never breaks. The lane bowler. |
+| *Turfbal* | Turf | Fuel. Once lit it is a slow fireball. |
+| *Glasbal* | The Glas mix, or the late ball works | Holds an element charge until it breaks. |
+| *Knalbal* | Turf and a little oer | The blast ball, for jumping and for clearing. |
+| *Kaasbal* | Bought at the stall | An Edam cheese. Bounces high and heals the ally it hits. |
 
 ### Structures
 
@@ -423,7 +423,7 @@ Structures are placed freely on a grid of one *roede* (3.77 m) and cost klei and
 | --- | --- | --- |
 | *Gemaal* (pump house) | Core | The heart of the town. Pumps the peil down with steam. Enemies that reach it leak. |
 | *Turfsteek*, *oerput*, *kleiput* | Production | Dig turf, oer and klei as balls |
-| *Klotenbakkerij* (ball works) | Production | Turns klei, oer and turf into balls |
+| *Ballenbakkerij* (ball works) | Production | Turns klei, oer and turf into balls |
 | *Ketel* (boiler) | Production | Burns turf balls into team steam. More boilers mean a bigger gauge and more doors to aim at. |
 | *Kolfmolen*, *goot* | Logistics | Relay and gutter, as above |
 | *Fuik* (catch net) | Logistics | Catches balls that land in its area and drops them into a gutter. At the end of a lane it returns your drives. |
@@ -522,7 +522,7 @@ Golven 3 and 6 add one elite to whatever the daughter brings.
 | Shelf | Sells | Paid by |
 | --- | --- | --- |
 | *Kolf* (club) | Three paths per class, four steps each | The kolver |
-| *Kloten* (balls) | Ball traits: weight, bounce, split, return to sender | The kolver |
+| *Ballen* (balls) | Ball traits: weight, bounce, split, return to sender | The kolver |
 | *Klompen* (clogs) | Movement: air control, a fourth blast charge, landing shock, longer rides | The kolver |
 | *Kruiken* (jugs) | Single-use charges. Three carried. | The kolver |
 | *Gildegaven* (guild gifts) | New structures, second elements, town-wide perks | The team, from pooled amber |
@@ -547,7 +547,7 @@ Each class has one path for the stroke, one for travel and one for the team.
 | *Bierkruik* | Fills the grootslag at once |
 | *Stoomkruik* | Raises the nearest structure one level for 30 seconds |
 | *Thuiskruik* | Returns the drinker to the gemaal instantly |
-| *Klotenkruik* | Refills the ball bag of every kolver nearby |
+| *Ballenkruik* | Refills the ball bag of every kolver nearby |
 
 ### Guild gifts
 
@@ -612,7 +612,7 @@ The first release holds three courses: Medemblik, Haarlem and Wiron.
 ### Five rules
 
 1. **Alles is blokjes.** All geometry is axis-aligned voxels. A world voxel is one *voet* (0.31 m), and a tile is twelve of them. Characters and props use a voxel one third that size.
-2. **Alleen de kloot is rond.** Balls are true spheres with a highlight nothing else has. The eye finds them at once.
+2. **Alleen de bal is rond.** Balls are true spheres with a highlight nothing else has. The eye finds them at once.
 3. **Amber is ours, zeevonk is theirs.** Friendly light is one warm amber. Enemy light is one cold cyan. Nothing else glows. Elements are told apart by shape and surface colour.
 4. **The blue hour.** A match runs from late afternoon into deep night. Golf 1 has long golden light and golf 9 is storm-dark. The town’s glow gains weight as the sky loses it.
 5. **The diorama view.** From above, the world looks like a model: tilt-shift blur, a flat backdrop sky, crisp edges. Build mode, spectating, the ball camera and photo mode use this view. The action camera uses a mild form of it.
@@ -679,7 +679,7 @@ The word *erventrouw* is itself a coinage for “traditional”, first proposed 
 1. **The 838 rule.** Words the language had by 838 stay, including old Latin loans such as *molen*, *muur*, *straat* and *toren*. Anything borrowed later is rebuilt from native stock. This cutoff is our fiction’s own.
 2. **Sport words go home.** Golf’s English and Scots terms are replaced one for one.
 3. **Cases for ceremony, plain speech for play.** Titles, banners and lore use the genitive: *der Lage Landen*, *des Waters*. Barks and HUD labels stay short.
-4. **Compounds before coinages.** New things get transparent compounds: *barnkracht*, *slagtoren*, *klotenbakkerij*.
+4. **Compounds before coinages.** New things get transparent compounds: *barnkracht*, *slagtoren*, *ballenbakkerij*.
 5. **Runes are ornament.** They appear on guild seals and door lintels, never in text a player must read.
 6. **Every Diets term has a hover gloss** in modern Dutch and in English. The language is flavour and never a barrier.
 
@@ -690,7 +690,7 @@ The etymology behind these choices is stated from memory. Check each against the
 | English | Everyday Dutch | Diets |
 | --- | --- | --- |
 | golf, golfer | golf, golfer | kolf, kolver |
-| ball | bal | kloot |
+| ball | bal | bal (*kloot* in story text only) |
 | stroke | slag | slag |
 | drive, lob, putt | drive, chip, putt | drijfslag, boogslag, rolslag |
 | tee | tee | afslag |

@@ -39,7 +39,7 @@ func _module_setup() -> void:
 	_sync = SyncedBodies.new()
 	_sync.name = "Sync"
 	add_child(_sync)
-	_sync.configure(ctx.net, self, &"kloten", _make, send_hz, false)
+	_sync.configure(ctx.net, self, &"ballen", _make, send_hz, false)
 	ctx.bus.on(&"world.blast", _on_blast)
 	ctx.provide(&"balls", self)
 
@@ -154,7 +154,7 @@ func _make(_id: int, data: Dictionary) -> Node3D:
 	if scene == null and not kinds.is_empty():
 		scene = kinds.values()[0]
 	if scene == null:
-		push_error("[kloten] no ball scenes set in 'kinds'")
+		push_error("[ballen] no ball scenes set in 'kinds'")
 		return null
 	var ball := scene.instantiate() as Node3D
 	var rigid := ball as RigidBody3D
