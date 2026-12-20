@@ -35,7 +35,8 @@ extends "res://core/module.gd"
 ##                                zipline's second pole, riding: the
 ##                                zipline the kolver hangs from or -1, aim_hit: where the build aim
 ##                                from the eyes meets the world)
-##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=); a miss fails the run.
+##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
+##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
 ##   quit                         exit 0 if every expect held, else 1
 ##
@@ -294,6 +295,7 @@ func _snapshot() -> Dictionary:
 		for id: int in structures.ids():
 			var at: Vector3 = (structures.info(id)["xf"] as Transform3D).origin
 			top = maxf(top, at.y)
+			at = at.snappedf(0.1) + Vector3.ZERO  # no "-0.0"
 			var spot := "%s@%.1f,%.1f,%.1f" % [structures.info(id)["kind"], at.x, at.y, at.z]
 			var far: Variant = structures.info(id).get("xf2")
 			if far is Transform3D:
@@ -363,7 +365,10 @@ func _expect(w: PackedStringArray) -> void:
 	var ok := false
 	if got is String or got is bool:
 		var a := str(got).to_lower()
-		ok = (a == want.to_lower()) if w[3] == "==" else (a != want.to_lower()) if w[3] == "!=" else false
+		match w[3]:
+			"==": ok = a == want.to_lower()
+			"!=": ok = a != want.to_lower()
+			"has": ok = a.contains(want.to_lower())
 	else:
 		var a := float(got)
 		var b := float(want)

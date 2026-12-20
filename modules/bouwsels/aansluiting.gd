@@ -14,3 +14,6 @@ extends Marker3D
 ## On: a piece joined here may turn in quarter turns around this socket's
 ## axis (R while placing). Off: the join fixes how the piece stands.
 @export var twists := false
+## For an edge: how long it is, in metres. A look that crosses out over the
+## edge anywhere along this length joins it, so it should match the piece.
+@export_range(0.0, 20.0, 0.05) var width := 2.0

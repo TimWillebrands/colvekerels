@@ -1,59 +1,117 @@
-# Kaasmarkt: on the meadow west of the road lay a row of three decks (as in
-# vlonders_bouwen) and stack one two high (top 1.5 m). Then lay a glijbaan on
-# the open grid beside the row, running north. Joining a second glijbaan to
-# its end is checked headless (tests/surf_module.gd builds a line of three
-# through the structures service); aimed from here the driver did not land
-# the crosshair on the end socket.
-# The meadow is bog: a kolver cannot hop onto a deck from it, so the crosshair
-# cannot look down on a stack two high; a third deck (top 2.5 m, where a
-# glijbaan joins by socket) is out of reach here.
+# Kaasmarkt: from the square's west edge, at z = 15, stack three decks (top
+# 2.5 m), climb up to it, join a glijbaan to its top edge out over the brook
+# (its ridge level with the deck) and a second glijbaan to the first one's end
+# on the meadow: one surf line 16 m long.
+# The way up is a staircase of three columns, one, two and three decks high
+# at x = 34.5, 32.5 and 30.5: walk onto the low one, walk into the next one's
+# planks (1 m above your feet, they stop you) and jump. A glijbaan is 8 m long and the build reach is 7 m, so the
+# second one is aimed from the road west of the bridge, at the first one's
+# face near its far end.
 wait 3
-tap 1                       # first class card: closes the picker, captures the mouse
+tap 1                       # take the first class start: closes the book, captures the mouse
 wait 1
 state start
-walkto 27 10                # over the bridge west of the market
-walkto 20 10                # along the road
-walkto 8 -4                 # across the road to the open meadow
-walkto 6 -2
-face 6 -14                  # look north over the meadow (-Z)
+walkto 33 10                # onto the square
+walkto 37 15                # east of where the decks go
+face 20 15                  # look west, over the brook
 tap 4                       # vlonder
-aim 6 0 -6                  # open ground: the grid cell at (6, -6)
-wait 0.6
-click left
-wait 0.4
-aim 6 0.3 -7.6              # just past its far edge: the next one lies flush
+aim 30.5 0 15               # the ring at the square's west edge
+wait 0.2
+aim 30.5 0 15
 wait 0.5
-click left
+click left                  # A1 (30.5, 0, 15)
 wait 0.4
-aim 6 0.3 -9.6
+aim 32.3 0 15               # the ground just past A1's east edge: B1 lies flush
+wait 0.2
+aim 32.3 0 15
 wait 0.5
-click left
+click left                  # B1 (32.5, 0, 15)
 wait 0.4
-aim 6 0.5 -10               # the middle of the far deck: stack one higher
+aim 34.3 0 15               # past B1's east edge: C1
+wait 0.2
+aim 34.3 0 15
 wait 0.5
-click left
+click left                  # C1 (34.5, 0, 15)
+wait 0.4
+aim 30.5 0.5 15             # A1's middle: stack
+wait 0.2
+aim 30.5 0.5 15
+wait 0.5
+click left                  # A2 (30.5, 1, 15)
+wait 0.4
+aim 32.5 0.5 15             # B1's middle: stack
+wait 0.2
+aim 32.5 0.5 15
+wait 0.5
+click left                  # B2 (32.5, 1, 15)
+wait 0.4
+state vijf
+expect vijf structures == 5
+expect vijf structure_top_y == 1
+walkto 34.8 15              # up onto C1: one step
+face 20 15
+aim 30.5 1.5 15             # from up here A2's middle is in view: stack the third
+wait 0.2
+aim 30.5 1.5 15
+wait 0.5
+shot 01_derde_ghost
+click left                  # A3 (30.5, 2, 15)
 wait 0.4
 state stapel
-expect stapel structures == 4
-expect stapel structure_top_y == 1
-tap 5                       # glijbaan
-walkto 2 -1                 # south of where it goes, out of its way
-face 2 -14                  # facing north it runs north-south
-aim 2 0 -8                  # open ground beside the row: the grid cell at (2, -8)
+expect stapel structures == 6
+expect stapel structure_top_y == 2
+expect stapel structure_spots has vlonder@30.5,2.0,15.0
+click right                 # leave build mode
+wait 0.3
+face 20 15
+hold W 0.8                  # into B2's planks: they stop you at C1's west end
+down W
+tap SPACE                   # jump up onto B2
 wait 0.6
-shot 01_glijbaan_ghost
+up W
+wait 0.5
+face 20 15
+hold W 0.8                  # into A3's planks
+down W
+tap SPACE                   # and up onto A3
+wait 0.6
+up W
+wait 0.5
+state boven
+expect boven kolver_y >= 2.45
+face 20 15
+tap 5                       # glijbaan
+aim 24 0 15                 # out past A3's west edge, over the brook
+wait 0.2
+aim 24 0 15
+wait 0.5
+shot 02_glijbaan_ghost      # flush against the top edge, its ridge level with the deck
 click left
 wait 0.4
 state eerste
-expect eerste structures == 5
-expect eerste coins < start.coins
+expect eerste structures == 7
+expect eerste structure_spots has glijbaan@25.5,0.0,15.0
 click right
-walkto 9 -2
-aim 2 1 -10
+wait 0.3
+walkto 36 15                # down the staircase
+walkto 33 10
+walkto 27 10                # over the bridge
+walkto 22 10.5              # on the road, beside the glijbaan's far end
+tap 5
+aim 21.7 2.1 14.6           # its south face, near the far end
+wait 0.2
+aim 21.7 2.1 14.6
 wait 0.5
-shot 02_naast_de_stapel     # the glijbaan beside the two-high stack, from the south-east
-walkto 9 -13
-aim 2 1.2 -8
+shot 03_tweede_ghost        # the second one continues the line on the meadow
+click left
+wait 0.4
+state tweede
+expect tweede structures == 8
+expect tweede structure_spots has glijbaan@17.5,0.0,15.0
+expect tweede coins < start.coins
+click right
+wait 0.3
+aim 25 1.5 15
 wait 0.5
-shot 03_van_opzij           # its north gable and +X face from the north-east
+shot 04_lijn                # from the road: the long side of the line
 quit
