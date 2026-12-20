@@ -1,35 +1,44 @@
-# Kaasmarkt: pick a class with 1, walk off the market square (no building there),
-# build an arrow tower with 1 + left mouse, sell it with X.
+# Kaasmarkt: pick a class with 1, then build an arrow tower with 1 + left mouse.
+# The market's middle is a no-build circle for towers and refuses it; the
+# square's firm east edge, outside the circle, takes it. Sell it with X. No
+# walking in the bog: the square is firm.
 wait 3
 state start
 expect start class == ""
 shot 01_class_picker
-tap 1                       # first class card (Stoker)
+tap 1                       # first class card: closes the picker, captures the mouse
 wait 1
 state class_chosen
 expect class_chosen class != ""
 expect class_chosen mouse_captured == true
-walkto 27 10                # over the bridge west of the market
-walkto 20 10                # along the road
-walkto 6 -4                 # across the road (x 12) to the open meadow west of it
-face 6 -14                  # look north over the meadow
-look 0 70                   # a little down: the ghost lands ~5 m ahead (too far down and it lands on you)
+walkto 33.5 1.6             # to the north edge of the square, past the barrels
+walkto 44.5 1.6             # east along it, north of the stalls
 tap 1                       # arrow tower: the ghost follows the crosshair
+aim 39 0 9                  # the middle of the market: inside the no-build circle
+wait 0.5
+state verbod
+shot 02_verbod              # red ghost, "Hier mag niet gebouwd worden"
+expect verbod tower_selected == pijltoren
+click left                  # refused: nothing is built, nothing is paid
+wait 0.5
+state geweigerd
+expect geweigerd towers == 0
+expect geweigerd coins == start.coins
+aim 48 0 3.5                # the east edge of the square, outside the circle
 wait 0.5
 state selected
-expect selected tower_selected == pijltoren
-shot 02_ghost               # the ghost is white/green where it may stand, red where not
+shot 03_ghost               # the ghost stands where it may
 click left                  # build
 wait 5
 state built
-shot 03_built
+shot 04_built
 expect built towers == 1
 expect built coins < start.coins
 expect built tower_selected == ""   # building leaves build mode by itself
 tap X                       # sell the tower in the crosshair
 wait 1.5
 state sold
-shot 04_sold
+shot 05_sold
 expect sold towers == 0
 expect sold coins > built.coins
 quit
