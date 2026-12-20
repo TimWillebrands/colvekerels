@@ -286,7 +286,7 @@ func _unlock_text(kind: String) -> String:
 	var nodes: Variant = Dienst.ask(ctx, &"progress", &"team_nodes", [], [])
 	if nodes is Array:
 		for node: Variant in nodes:
-			if node is Dictionary and str(node.get("tower", "")) == kind:
+			if node is Dictionary and str(node.get("unlocks", "")) == kind:
 				return "Gilde, %s" % Dienst.count(int(node.get("cost", 0)), "punt", "punten")
 	return "Op slot"
 

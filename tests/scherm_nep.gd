@@ -128,7 +128,7 @@ class NepTowers extends RefCounted:
 		for entry: Array in [["pijltoren", "Pijltoren", "Snel en goedkoop. Schiet pijlen op de dichtstbijzijnde geest.", 60, 11.0],
 				["windmolen", "Windmolen", "Blaast geesten terug de weg op.", 110, 9.0],
 				["ijspegeltoren", "IJspegeltoren", "Traag, maar een ijspegel doet pijn en koelt af.", 150, 15.0]]:
-			var unlocked: bool = progress == null or entry[0] == "pijltoren" or progress.tower_unlocked(entry[0])
+			var unlocked: bool = progress == null or entry[0] == "pijltoren" or progress.unlocked(entry[0])
 			list.append({"id": entry[0], "label": entry[1], "description": entry[2], "cost": int(entry[3] * (1.0 - discount)),
 					"base_cost": entry[3], "range": entry[4], "unlocked": unlocked, "icon": entry[0]})
 		return list
@@ -245,7 +245,7 @@ class NepProgress extends RefCounted:
 		var list: Array[Dictionary] = []
 		for node: Array in NODES:
 			list.append({"id": node[0], "label": node[1], "description": node[2], "cost": node[3], "requires": node[4],
-					"bought": _bought.has(node[0]), "available": (node[4] == "" or _bought.has(node[4])) and _team >= int(node[3]), "tower": node[5]})
+					"bought": _bought.has(node[0]), "available": (node[4] == "" or _bought.has(node[4])) and _team >= int(node[3]), "unlocks": node[5]})
 		return list
 
 	func request_team_node(id: String) -> void:
@@ -254,10 +254,10 @@ class NepProgress extends RefCounted:
 				_team -= int(node["cost"])
 				_bought[id] = true
 				ctx.bus.emit(&"progress.changed", {"peer": 0})
-				ctx.bus.emit(&"progress.unlocked", {"node": id, "tower": node["tower"]})
+				ctx.bus.emit(&"progress.unlocked", {"node": id, "unlocks": node["unlocks"]})
 
-	func tower_unlocked(kind: String) -> bool:
-		return kind == "pijltoren" or _bought.has(kind)
+	func unlocked(id: String) -> bool:
+		return id == "pijltoren" or _bought.has(id)
 
 	func level_up() -> void:
 		_level += 1

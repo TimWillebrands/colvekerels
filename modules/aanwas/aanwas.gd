@@ -31,11 +31,11 @@ extends "res://core/module.gd"
 ##   step(peer, path) -> int,  request_step(path)
 ##   team_points() -> int
 ##   team_nodes() -> Array[Dictionary]  [{id, label, description, cost, requires,
-##       bought, available, tower}]; available: can be bought right now
-##   request_team_node(id),  tower_unlocked(kind) -> bool
+##       bought, available, unlocks}]; available: can be bought right now
+##   request_team_node(id),  unlocked(id) -> bool
 ## Bus: emits "progress.xp" {peer, amount, pos}, "progress.levelup" {peer,
 ## level}, "progress.changed" {peer} (0 = the team), "progress.unlocked"
-## {node, tower} on every peer. Reacts to the events above and "match.reset"
+## {node, unlocks} on every peer. Reacts to the events above and "match.reset"
 ## (back to nothing; the host clears its mod sources).
 ## Net: "aanwas:step" and "aanwas:node" (to the host), "aanwas:player"
 ## [peer, record, gained, pos], "aanwas:team" [record, bought node id],
@@ -178,7 +178,7 @@ func team_nodes() -> Array[Dictionary]:
 		out.append({
 			"id": knoop.id, "label": knoop.label, "description": knoop.description,
 			"cost": knoop.cost, "requires": knoop.requires, "bought": bought,
-			"available": _can_buy(knoop), "tower": knoop.tower,
+			"available": _can_buy(knoop), "unlocks": knoop.unlocks,
 		})
 	return out
 
@@ -187,13 +187,14 @@ func request_team_node(id: String) -> void:
 	ctx.net.send_to_host(&"aanwas:node", id)
 
 
-## A tower kind no node unlocks is always unlocked.
-func tower_unlocked(kind: String) -> bool:
+## Whether the team may use a tower or piece of this id. One that no node
+## unlocks is always unlocked.
+func unlocked(id: String) -> bool:
 	for knoop in gildeknopen:
-		if knoop != null and knoop.tower == kind and _bought(knoop.id):
+		if knoop != null and knoop.unlocks == id and _bought(knoop.id):
 			return true
 	for knoop in gildeknopen:
-		if knoop != null and knoop.tower == kind:
+		if knoop != null and knoop.unlocks == id:
 			return false
 	return true
 
@@ -369,7 +370,7 @@ func _on_team(_sender: int, payload: Variant) -> void:
 	var bought: String = payload[1]
 	if bought != "":
 		var knoop := _find_node(bought)
-		ctx.bus.emit(&"progress.unlocked", {"node": bought, "tower": knoop.tower if knoop != null else ""})
+		ctx.bus.emit(&"progress.unlocked", {"node": bought, "unlocks": knoop.unlocks if knoop != null else ""})
 	ctx.bus.emit(&"progress.changed", {"peer": TEAM})
 
 

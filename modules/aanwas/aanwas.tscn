@@ -152,7 +152,7 @@ label = "Molenaarsgilde"
 description = "Ontgrendelt de windmolen. Hij blaast geesten met elke windvlaag een stuk terug de weg op."
 cost = 1
 requires = ""
-tower = "windmolen"
+unlocks = "windmolen"
 mods = {}
 
 [sub_resource type="Resource" id="Knoop_ijspegeltoren"]
@@ -163,7 +163,7 @@ label = "IJsmeestersgilde"
 description = "Ontgrendelt de ijspegeltoren. Hij schiet traag, maar elke ijspegel doet veel schade en laat de geest even bevriezen."
 cost = 2
 requires = ""
-tower = "ijspegeltoren"
+unlocks = "ijspegeltoren"
 mods = {}
 
 [sub_resource type="Resource" id="Knoop_scherpe_punten"]
@@ -174,7 +174,7 @@ label = "Scherpe punten"
 description = "Pijltorens doen 30% meer schade."
 cost = 1
 requires = ""
-tower = ""
+unlocks = ""
 mods = {
 "toren.pijltoren.schade": 0.3
 }
@@ -187,7 +187,7 @@ label = "Strakke pees"
 description = "Pijltorens schieten 30% sneller."
 cost = 2
 requires = "scherpe_punten"
-tower = ""
+unlocks = ""
 mods = {
 "toren.pijltoren.tempo": 0.3
 }
@@ -200,7 +200,7 @@ label = "Stormwieken"
 description = "Windmolens blazen geesten 40% verder terug."
 cost = 1
 requires = "windmolen"
-tower = ""
+unlocks = ""
 mods = {
 "toren.windmolen.kracht": 0.4
 }
@@ -213,7 +213,7 @@ label = "Brede wieken"
 description = "Windmolens reiken 25% verder en draaien 20% sneller."
 cost = 2
 requires = "stormwieken"
-tower = ""
+unlocks = ""
 mods = {
 "toren.windmolen.bereik": 0.25,
 "toren.windmolen.tempo": 0.2
@@ -227,7 +227,7 @@ label = "Strenge vorst"
 description = "IJspegels laten geesten 50% langer en harder bevriezen."
 cost = 1
 requires = "ijspegeltoren"
-tower = ""
+unlocks = ""
 mods = {
 "toren.ijspegeltoren.kracht": 0.5
 }
@@ -240,7 +240,7 @@ label = "Zware pegels"
 description = "IJspegeltorens doen 35% meer schade."
 cost = 2
 requires = "strenge_vorst"
-tower = ""
+unlocks = ""
 mods = {
 "toren.ijspegeltoren.schade": 0.35
 }
@@ -253,7 +253,7 @@ label = "Hoge uitkijk"
 description = "Alle torens reiken 15% verder."
 cost = 2
 requires = ""
-tower = ""
+unlocks = ""
 mods = {
 "toren.bereik": 0.15
 }
@@ -266,7 +266,7 @@ label = "Gildeproef"
 description = "Alle torens doen 15% meer schade."
 cost = 2
 requires = "hoge_uitkijk"
-tower = ""
+unlocks = ""
 mods = {
 "toren.schade": 0.15
 }

@@ -87,7 +87,7 @@ func _run_client() -> void:
 		await get_tree().physics_frame
 	progress.request_step("slag")
 	progress.request_team_node("windmolen")
-	while progress.step(me, "slag") < 1 or not progress.tower_unlocked("windmolen"):
+	while progress.step(me, "slag") < 1 or not progress.unlocked("windmolen"):
 		await get_tree().physics_frame
 	await _ticks(10)
 	var speed: float = kolvers.local_kolver().config.max_speed

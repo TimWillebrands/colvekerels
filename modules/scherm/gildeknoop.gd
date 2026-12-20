@@ -30,7 +30,7 @@ func _ready() -> void:
 func show_node(info: Dictionary, depth: int, needs_label: String, points: int) -> void:
 	node_id = str(info.get("id", ""))
 	var label := str(info.get("label", node_id.capitalize()))
-	var tower := str(info.get("tower", ""))
+	var tower := str(info.get("unlocks", ""))
 	var cost := int(info.get("cost", 0))
 	var bought := bool(info.get("bought", false))
 	var available := bool(info.get("available", true))

@@ -41,7 +41,7 @@ var _unlocked: Array[String] = []
 func _module_setup() -> void:
 	ctx.bus.on(&"progress.xp", func(_data: Dictionary) -> void: _xp_events += 1)
 	ctx.bus.on(&"progress.levelup", func(data: Dictionary) -> void: _levelups.append(int(data["level"])))
-	ctx.bus.on(&"progress.unlocked", func(data: Dictionary) -> void: _unlocked.append(str(data["tower"])))
+	ctx.bus.on(&"progress.unlocked", func(data: Dictionary) -> void: _unlocked.append(str(data["unlocks"])))
 
 
 func _module_start() -> void:
@@ -72,7 +72,7 @@ func _run() -> void:
 			_expect("step %s is described" % step["label"], str(step["description"]).length() > 20, step["description"])
 	var nodes: Array = progress.team_nodes()
 	_expect("a team tree", nodes.size() >= 6, nodes.size())
-	for key in ["id", "label", "description", "cost", "requires", "bought", "available", "tower"]:
+	for key in ["id", "label", "description", "cost", "requires", "bought", "available", "unlocks"]:
 		_expect("nodes have %s" % key, (nodes[0] as Dictionary).has(key), nodes[0].keys())
 
 	_expect("starts at level 1", progress.level(me) == 1, progress.level(me))
@@ -130,11 +130,11 @@ func _run() -> void:
 
 	# The team: points from waves, nodes in order and within the purse.
 	_expect("no team points yet", progress.team_points() == 0, progress.team_points())
-	_expect("windmolen locked", not progress.tower_unlocked("windmolen"), progress.tower_unlocked("windmolen"))
-	_expect("pijltoren open", progress.tower_unlocked("pijltoren"), progress.tower_unlocked("pijltoren"))
+	_expect("windmolen locked", not progress.unlocked("windmolen"), progress.unlocked("windmolen"))
+	_expect("pijltoren open", progress.unlocked("pijltoren"), progress.unlocked("pijltoren"))
 	progress.request_team_node("windmolen")
 	await _ticks(2)
-	_expect("cannot buy without points", not progress.tower_unlocked("windmolen"), progress.team_points())
+	_expect("cannot buy without points", not progress.unlocked("windmolen"), progress.team_points())
 	ctx.bus.emit(&"waves.cleared", {"wave": 1, "of": 6, "flawless": true})
 	await _ticks(2)
 	_expect("flawless wave gives 2", progress.team_points() == 2, progress.team_points())
@@ -144,7 +144,7 @@ func _run() -> void:
 	_expect("stormwieken not available", not _node(progress, "stormwieken")["available"], "")
 	progress.request_team_node("windmolen")
 	await _ticks(2)
-	_expect("windmolen unlocked", progress.tower_unlocked("windmolen"), progress.team_points())
+	_expect("windmolen unlocked", progress.unlocked("windmolen"), progress.team_points())
 	_expect("progress.unlocked told", _unlocked == ["windmolen"], _unlocked)
 	_expect("one team point left", progress.team_points() == 1, progress.team_points())
 	_expect("stormwieken available now", _node(progress, "stormwieken")["available"], "")
@@ -157,7 +157,7 @@ func _run() -> void:
 	_expect("plain wave gives 1", progress.team_points() == 1, progress.team_points())
 	progress.request_team_node("ijspegeltoren")
 	await _ticks(2)
-	_expect("ijspegeltoren costs 2", not progress.tower_unlocked("ijspegeltoren"), progress.team_points())
+	_expect("ijspegeltoren costs 2", not progress.unlocked("ijspegeltoren"), progress.team_points())
 	progress.request_team_node("windmolen")
 	await _ticks(2)
 	_expect("cannot buy twice", progress.team_points() == 1, progress.team_points())
@@ -165,7 +165,7 @@ func _run() -> void:
 	await _ticks(2)
 	progress.request_team_node("ijspegeltoren")
 	await _ticks(2)
-	_expect("ijspegeltoren unlocked", progress.tower_unlocked("ijspegeltoren"), progress.team_points())
+	_expect("ijspegeltoren unlocked", progress.unlocked("ijspegeltoren"), progress.team_points())
 	_near("waves gave everyone xp", progress.xp_of(me), 520.0 + 3.0 * 15.0)
 
 	# Starting over.
@@ -173,7 +173,7 @@ func _run() -> void:
 	await _ticks(3)
 	_expect("reset level", progress.level(me) == 1 and progress.points(me) == 1, progress.level(me))
 	_expect("reset steps", progress.step(me, "loop") == 0, progress.step(me, "loop"))
-	_expect("reset team", progress.team_points() == 0 and not progress.tower_unlocked("windmolen"), progress.team_points())
+	_expect("reset team", progress.team_points() == 0 and not progress.unlocked("windmolen"), progress.team_points())
 	_near("reset mods", mods.total(me, &"slag.schade") + mods.total(me, &"toren.windmolen.kracht") + mods.total(me, &"loop.snelheid"), 0.0)
 	_near("reset run speed", await _run_speed(), speed_before)
 	_expect("reset blasts", blast.max_charges_of_local() == charges_before, blast.max_charges_of_local())

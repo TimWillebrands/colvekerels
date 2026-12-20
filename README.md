@@ -337,7 +337,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | --- | --- | --- |
 | `mods` | waarden | `total(owner, key)`, `set_source(owner, source, values)`; owner 0 is the team |
 | `classes` | ambachten | `kinds()`, `class_of(peer)`, `request_class(kind)`, `can_change()` |
-| `progress` | aanwas | `level(peer)`, `points(peer)`, `paths()`, `request_step(path)`, `team_nodes()`, `request_team_node(id)`, `tower_unlocked(kind)` |
+| `progress` | aanwas | `level(peer)`, `points(peer)`, `paths()`, `request_step(path)`, `team_nodes()`, `request_team_node(id)`, `unlocked(id)` |
 | `treasury` | schatkist | `coins()`, `add(amount)`, `spend(amount)`, `drop(pos, amount)`, `pickups()` |
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `slow(...)` |
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |

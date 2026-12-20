@@ -160,7 +160,7 @@ func _on_levelup(data: Dictionary) -> void:
 
 
 func _on_unlocked(data: Dictionary) -> void:
-	var tower := str(data.get("tower", ""))
+	var tower := str(data.get("unlocks", ""))
 	var node := str(data.get("node", ""))
 	if tower != "":
 		var label := tower.capitalize()
