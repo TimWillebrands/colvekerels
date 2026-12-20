@@ -44,6 +44,8 @@ extends "res://core/module.gd"
 ## again on every "arena.loaded"). There the local kolver keeps `bog_speed` of
 ## its run speed and `bog_jump` of its jump height, and landing there keeps
 ## `bog_landing_keep` of its horizontal speed. A blast still throws it out.
+## On every peer a kolver in the bog sinks `bog_sink` into it (its state
+## carries a flag), so you see who is stuck.
 ##
 ## Figures that move (figuur.gd, the scenes in figuren/) follow the kolver's
 ## state, which every peer has: speed, crouch, on the ground or not, look and
@@ -60,6 +62,7 @@ const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const STATE_BYTES := 34
 const FLAG_CROUCHED := 1
 const FLAG_ON_FLOOR := 2
+const FLAG_IN_BOG := 4
 ## The level group of pieces that make ground firm (Plein, Straat).
 const FIRM_GROUP := &"vaste_grond"
 
@@ -91,6 +94,13 @@ const FIRM_GROUP := &"vaste_grond"
 	set(value):
 		bog_landing_keep = value
 		_retune_local()
+## Metres a kolver's figure sinks into the bog, on every peer's screen: how
+## you see that someone is stuck. Looks only.
+@export_range(0.0, 0.6, 0.01) var bog_sink := 0.22:
+	set(value):
+		bog_sink = value
+		for peer_id: int in _kolvers:
+			(_kolvers[peer_id] as Kolver).bog_sink = value
 @export_group("")
 ## Position updates per second. Read once, when the match starts.
 @export var send_hz := 30.0
@@ -295,6 +305,7 @@ func _on_spawn(set_id: int, data: Dictionary) -> void:
 			# Look the way the start spot faces.
 			_brain.set("yaw", float(data.get("yaw", 0.0)))
 		kolver.brain = _brain
+	kolver.bog_sink = bog_sink
 	add_child(kolver)
 	_kolvers[peer_id] = kolver
 	_set_ids[peer_id] = set_id
@@ -374,6 +385,8 @@ func _put_state(buffer: StreamPeerBuffer, at: Vector3, moving: Vector3, facing: 
 		flags |= FLAG_CROUCHED
 	if kolver.on_floor():
 		flags |= FLAG_ON_FLOOR
+	if kolver.in_bog_now():
+		flags |= FLAG_IN_BOG
 	buffer.put_u8(flags)
 	buffer.put_u8(roundi(clampf(kolver.windup, 0.0, 1.0) * 255.0))
 
@@ -392,7 +405,7 @@ func _read_state_into(buffer: StreamPeerBuffer, kolver: Kolver, tick: float) -> 
 	var wound := buffer.get_u8() / 255.0
 	if kolver != null and not kolver.is_local:
 		kolver.receive_state(tick, Vector3(px, py, pz), Vector3(vx, vy, vz), facing, looking,
-				flags & FLAG_CROUCHED != 0, flags & FLAG_ON_FLOOR != 0, wound)
+				flags & FLAG_CROUCHED != 0, flags & FLAG_ON_FLOOR != 0, wound, flags & FLAG_IN_BOG != 0)
 
 
 # --- reactions -------------------------------------------------------------

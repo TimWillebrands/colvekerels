@@ -150,6 +150,7 @@ func _check_bog(bog_run: float) -> void:
 	_brain.move = Vector2(0, 1)
 	await _ticks(60)
 	_check("run speed in the bog", _speed(), bog_run, 0.05)
+	_check("the figure sinks into the bog", -(_me.get_node("Rig/Lijf") as Node3D).position.y, float(_kolvers.get("bog_sink")), 0.01)
 
 	await _place(Vector3(5, 0, 5))
 	var peak := await _jump_peak()
@@ -198,6 +199,7 @@ func _check_firm_again() -> void:
 	await _ticks(90)
 	_expect("onto the Plein is firm", not _kolvers.on_bog_local(), _me.global_position - BASE)
 	_check("full speed again on the Plein", _speed(), _run_speed, 0.2)
+	_check("the figure stands up out of it on the Plein", (_me.get_node("Rig/Lijf") as Node3D).position.y, 0.0, 0.01)
 
 	await _place(BLOCK_AT + Vector3(0, BLOCK_SIZE.y * 0.5, 0))
 	_expect("a block in the bog is firm", not _kolvers.on_bog_local(), _kolvers.on_bog_local())

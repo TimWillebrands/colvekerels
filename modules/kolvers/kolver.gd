@@ -39,6 +39,8 @@ const Track = preload("res://core/net/track.gd")
 const DELAY_TICKS := 6.0
 ## How fast the body squashes on the ground, in whole heights per second.
 const SQUASH_SPEED := 6.0
+## How fast the figure sinks into the bog and comes out, in metres per second.
+const SINK_SPEED := 1.2
 const VOID_Y := -30.0
 const BOG_GROUP := &"drassig"
 ## How far above and below the feet the ground is looked for.
@@ -81,6 +83,11 @@ var track := Track.new()
 var windup := 0.0
 ## Remote only: whether the kolver stood on something in the newest state.
 var net_on_floor := true
+## Remote only: whether the kolver stood in the bog in the newest state.
+var net_in_bog := false
+## Metres the figure sinks into the bog, so everyone sees who is stuck. Looks
+## only; set by the kolvers module on every peer.
+var bog_sink := 0.0
 
 ## Local: bonuses and bog shares; see retune().
 var tuning := Tuning.new()
@@ -214,6 +221,11 @@ func on_floor() -> bool:
 	return net_on_floor
 
 
+## Whether the kolver stands in the bog, on any peer.
+func in_bog_now() -> bool:
+	return in_bog if is_local else net_in_bog
+
+
 ## Local: add velocity from outside, such as a blast. With `cancel_fall` a
 ## downward speed is zeroed first, so a launch throws as high however fast
 ## the kolver came down.
@@ -242,10 +254,11 @@ func center_height() -> float:
 
 
 ## Remote: a state arrived for this kolver, stamped in host ticks.
-func receive_state(tick: float, at: Vector3, moving: Vector3, facing: float, looking: float, crouching: bool, standing: bool = true, wound: float = 0.0) -> void:
+func receive_state(tick: float, at: Vector3, moving: Vector3, facing: float, looking: float, crouching: bool, standing: bool = true, wound: float = 0.0, sunk: bool = false) -> void:
 	net_state = {"pos": at, "vel": moving, "yaw": facing, "pitch": looking}
 	crouched = crouching
 	net_on_floor = standing
+	net_in_bog = sunk
 	windup = wound
 	track.push(tick, at, Quaternion(Vector3.UP, facing), moving)
 
@@ -442,3 +455,5 @@ func _squash(delta: float) -> void:
 	# A crouch in the air lifts the feet at once, so the body shrinks at once.
 	var airborne := is_local and floor_type != FloorType.FLOOR
 	_lijf.scale.y = target if airborne else move_toward(_lijf.scale.y, target, SQUASH_SPEED * delta)
+	var sunk := -bog_sink if in_bog_now() else 0.0
+	_lijf.position.y = move_toward(_lijf.position.y, sunk, SINK_SPEED * delta)
