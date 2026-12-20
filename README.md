@@ -147,8 +147,11 @@ here; use `mouse_sensitivity` on the `kolvers` module.
 
 `max_air_speed` is 0.762, as in the Quake and Source presets. It caps how
 fast strafing in the air adds speed, and so how fast holding strafe climbs a
-surf face. At 1.2 most lines down a glijbaan climbed into its ridge and fell
-off; `tests/surf_module.gd` measures it.
+surf face: 0.76 m/s up the face. A glijbaan's ridge is level, so a kolver
+that only holds strafe reaches the ridge in about a second. A surfer feathers
+the strafe key and looks along their speed; then the strafe turns the speed
+instead of cancelling it, and the height given up on the face comes back as
+speed. `tests/surf_module.gd` measures all three ways.
 
 **The bog.** Ground in group `drassig` (a `Veld` with `boggy` on) holds a
 kolver fast, except where a piece in group `vaste_grond` covers it (a `Plein`,
@@ -513,8 +516,10 @@ ceiling and being launched. `--with=dras:res://tests/dras_module.gd` checks the
 bog, `loop.dras`, a blast out of it, a carrier and `launch_local`;
 `--with=opstap:res://tests/opstap_module.gd` checks which decks a kolver can
 get onto from the square, from the bog and from another deck;
-`--with=surf:res://tests/surf_module.gd` measures surfing a glijbaan. All
-four build their own blocks far above the level. `tests/alles.sh` runs
+`--with=surf:res://tests/surf_module.gd` measures surfing a line of three
+glijbanen built through the `structures` service (it needs the bouwsels
+module and runs with `--fixed-fps 60`; see its header). All four build their
+own blocks far above the level. `tests/alles.sh` runs
 every test.
 
 ```sh
