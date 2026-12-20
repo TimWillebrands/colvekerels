@@ -4,8 +4,16 @@ extends Node3D
 ## Cobbles along a road: put it under a `Pad` (or any Path3D) and it lays a
 ## cobbled strip as wide as the road, with kerbstones and a ragged edge. It
 ## follows when the road is redrawn. Only paint: the ground carries the feet.
+##
+## In group "vaste_grond": while `firm`, a boggy `Veld` under the cobbles is
+## firm ground. A module asks covers(point, margin).
 
 const SHADER := preload("res://bouwdoos/keien.gdshader")
+const FIRM_GROUP := &"vaste_grond"
+
+## On: the ground under the cobbles is firm, even on a boggy `Veld`. Off, the
+## road is as boggy as the field beside it.
+@export var firm := false
 
 ## Cobbles beyond the road's width on each side, in metres. The outer part is
 ## the ragged edge.
@@ -54,7 +62,18 @@ func _ready() -> void:
 	_rebuild()
 
 
+## True when the cobbles are firm and the point lies on them, seen from
+## above, or within `slack` metres of their edge. Asks the road under it.
+func covers(point: Vector3, slack: float = 0.0) -> bool:
+	if not firm or _path == null:
+		return false
+	if _path.has_method(&"covers"):
+		return bool(_path.call(&"covers", point, extra + slack))
+	return false
+
+
 func _enter_tree() -> void:
+	add_to_group(FIRM_GROUP)
 	_path = get_parent() as Path3D
 	if _path != null and not _path.curve_changed.is_connected(_queue_rebuild):
 		_path.curve_changed.connect(_queue_rebuild)

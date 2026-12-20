@@ -8,9 +8,14 @@ extends StaticBody3D
 ##
 ## Grass, earth and mud are painted by a shader, in the 16 pixels per metre
 ## of the models.
+##
+## A `boggy` field is in group "drassig": a kolver that stands on it sinks in,
+## except where a piece in group "vaste_grond" (a `Plein`, a firm `Straat`)
+## covers it.
 
 const PAD_GROUP := &"pad"
 const SLOOT_GROUP := &"sloot"
+const BOG_GROUP := &"drassig"
 const SHADER := preload("res://bouwdoos/veld.gdshader")
 
 ## Width (x) and depth (z) of the field, in whole metres.
@@ -46,6 +51,14 @@ const SHADER := preload("res://bouwdoos/veld.gdshader")
 	set(value):
 		solid = value
 		_queue_rebuild()
+## On: the field is a bog that holds a kolver fast, outside the firm pieces.
+@export var boggy := false:
+	set(value):
+		boggy = value
+		if boggy:
+			add_to_group(BOG_GROUP)
+		elif is_in_group(BOG_GROUP):
+			remove_from_group(BOG_GROUP)
 ## Rebuilds the field after a road or stream was moved, should it miss it.
 @export_tool_button("Opnieuw bouwen") var rebuild_button := _rebuild
 
