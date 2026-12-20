@@ -166,10 +166,10 @@ class NepClasses extends RefCounted:
 
 	func kinds() -> Array[Dictionary]:
 		return [
-			{"id": "stoker", "label": "Stoker", "motto": "Wie hard slaat, hoeft niet te mikken.",
+			{"id": "mepper", "label": "Mepper", "motto": "Eén mep zegt genoeg.",
 				"description": "Sterk in slaan. Ballen gaan harder en doen de helft meer schade; het opwinden gaat vlugger.",
 				"color": Color("#b5482f"), "icon": "kolver_stoker"},
-			{"id": "dijker", "label": "Dijker", "motto": "Eerst de dijk, dan de rest.",
+			{"id": "bouwkundige", "label": "Bouwkundige", "motto": "Wat ik bouw, dat staat.",
 				"description": "Sterk in bouwen. Torens kosten een derde minder, staan twee keer zo snel en reiken verder. Slaat wat zachter.",
 				"color": Color("#2f6fb5"), "icon": "kolver_dijker"},
 			{"id": "hardrijder", "label": "Hardrijder", "motto": "Glad is goed.",
@@ -200,16 +200,16 @@ class NepProgress extends RefCounted:
 
 	## A small web: [id, label, description, position, links, size, start_for].
 	const WEB: Array = [
-		["ketel", "Ketelhuis", "Hier begint de Stoker. Ballen doen 5% meer schade.", Vector2(0, -120), [], "start", "stoker"],
-		["dijk", "Dijkpost", "Hier begint de Dijker. Torens kosten 5% minder.", Vector2(-104, 60), [], "start", "dijker"],
+		["klap", "Eerste klap", "Hier begint de Mepper. Ballen doen 5% meer schade.", Vector2(0, -120), [], "start", "mepper"],
+		["tafel", "Tekentafel", "Hier begint de Bouwkundige. Torens kosten 5% minder.", Vector2(-104, 60), [], "start", "bouwkundige"],
 		["ijs", "IJsbaan", "Hier begint de Hardrijder. Je loopt 5% harder.", Vector2(104, 60), [], "start", "hardrijder"],
-		["hand", "Vaste hand", "Je ballen doen 8% meer schade.", Vector2(0, -220), ["ketel"], "klein", ""],
+		["hand", "Vaste hand", "Je ballen doen 8% meer schade.", Vector2(0, -220), ["klap"], "klein", ""],
 		["moker", "Stoommoker", "Je ballen doen 30% meer schade.", Vector2(0, -320), ["hand"], "groot", ""],
-		["smids", "Smidsvuur", "Je ballen vliegen 5% harder.", Vector2(-90, -150), ["ketel"], "klein", ""],
-		["aambeeld", "Aambeeld", "Je torens staan 10% sneller overeind.", Vector2(-130, -40), ["smids", "dijk"], "klein", ""],
-		["vlijt", "Vlijt", "Je torens staan 15% sneller overeind.", Vector2(-190, 110), ["dijk"], "klein", ""],
+		["smids", "Smidsvuur", "Je ballen vliegen 5% harder.", Vector2(-90, -150), ["klap"], "klein", ""],
+		["aambeeld", "Aambeeld", "Je torens staan 10% sneller overeind.", Vector2(-130, -40), ["smids", "tafel"], "klein", ""],
+		["vlijt", "Vlijt", "Je torens staan 15% sneller overeind.", Vector2(-190, 110), ["tafel"], "klein", ""],
 		["meester", "Meesterhand", "Torens die jij bouwt doen 30% meer schade.", Vector2(-280, 160), ["vlijt"], "groot", ""],
-		["aanloop", "Aanloop", "Je loopt 4% harder.", Vector2(90, -150), ["ketel"], "klein", ""],
+		["aanloop", "Aanloop", "Je loopt 4% harder.", Vector2(90, -150), ["klap"], "klein", ""],
 		["lont", "Korte lont", "Je knallen laden 8% sneller op.", Vector2(130, -40), ["aanloop", "ijs"], "klein", ""],
 		["benen", "Rappe benen", "Je loopt 6% harder.", Vector2(190, 110), ["ijs"], "klein", ""],
 		["elfsteden", "Elfstedenbenen", "Je loopt 20% harder.", Vector2(280, 160), ["benen"], "groot", ""],
@@ -410,12 +410,13 @@ func _run() -> void:
 	var towers: Object = ctx.service(&"towers")
 	var mobs: Object = ctx.service(&"mobs")
 	await _wait(2.0)
-	_expect("picker opens by itself", _modal() == "Ambachtkeuze" and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
+	_expect("the book opens by itself, to choose a start", _modal() == "Boek" and _choosing() \
+			and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
 	await _shot("01_keuze")
 	_press(KEY_1)
 	await _wait(0.6)
-	_expect("picking a class closes the picker", _modal() == "")
-	_expect("class chosen", str(ctx.service(&"classes").class_of(ctx.net.local_id())) != "")
+	_expect("1 takes the first start and closes the book", _modal() == "")
+	_expect("class chosen", _class() == "mepper")
 	await _shot("02_wacht")
 
 	_waves.request_next()
@@ -475,14 +476,20 @@ func _run() -> void:
 
 	_press(KEY_C)
 	await _wait(0.4)
+	_expect("C opens the book to choose", _modal() == "Boek" and _choosing())
 	await _shot("13_keuze_wissel")
+	_press(KEY_2)
+	await _wait(0.3)
+	_expect("a node would be lost: 2 only asks", _modal() == "Boek" and _class() == "mepper")
+	await _shot("13b_keuze_vraag")
 	_press(KEY_ESCAPE)
 	await _wait(0.3)
+	_expect("Esc keeps the class", _modal() == "" and _class() == "mepper")
 
 	_waves.set_phase(&"vloed")
 	_press(KEY_C)
 	await _wait(0.3)
-	_expect("no picker during the flood", _modal() == "")
+	_expect("C does not open the book during the flood", _modal() == "")
 	await _shot("14_geen_wissel")
 	_waves.steal(18)
 	_waves.set_phase(&"verloren")
@@ -504,6 +511,15 @@ func _run() -> void:
 
 ## The name of the screen scherm has open, or "". The mouse cannot be
 ## captured under xvfb, so the tests look at the screens instead.
+func _choosing() -> bool:
+	var book: Node = get_parent().get_node(^"scherm").find_child("Boek", true, false)
+	return book != null and book.visible and book.call(&"is_choosing")
+
+
+func _class() -> String:
+	return str(ctx.service(&"classes").class_of(ctx.net.local_id()))
+
+
 func _modal() -> String:
 	var scherm: Node = get_parent().get_node_or_null(^"scherm")
 	if scherm == null:

@@ -3,14 +3,14 @@ extends "res://core/module.gd"
 ## team nodes. Run by tests/aanwas_net.sh, with the ambachten and aanwas
 ## modules.
 ##
-## Host:   --aanwas-net=host    picks Stoker and takes a node of the web; on
+## Host:   --aanwas-net=host    picks Mepper and takes a node of the web; on
 ##                              the client's word it stands in for the game:
 ##                              damage by the client and a flawless wave. It
 ##                              compares every report with what it knows
 ##                              itself, prints AANWAS NET PASS or FAIL after
 ##                              two reports.
-## Client: --aanwas-net=client  picks Dijker, takes two nodes, buys the
-##                              windmolen for the team, then becomes a Stoker
+## Client: --aanwas-net=client  picks Bouwkundige, takes two nodes, buys the
+##                              windmolen for the team, then becomes a Mepper
 ##                              (every point back, the start moves) and takes
 ##                              the node that makes it run faster. Checks its
 ##                              own run speed, reports, stays.
@@ -41,7 +41,7 @@ func _run_host() -> void:
 	var classes := ctx.service(&"classes")
 	var progress := ctx.service(&"progress")
 	await _ticks(5)
-	classes.request_class("stoker")
+	classes.request_class("mepper")
 	await _ticks(2)
 	progress.request_web_node(_first_available(progress, ctx.net.local_id()))
 	print("[aanwasnet] host ready")
@@ -87,8 +87,8 @@ func _run_client() -> void:
 	await _ticks(10)
 	var me := ctx.net.local_id()
 	var mods := ctx.service(&"mods")
-	classes.request_class("dijker")
-	while _held(progress, me) != [_start(progress, me, "dijker")]:
+	classes.request_class("bouwkundige")
+	while _held(progress, me) != [_start(progress, me, "bouwkundige")]:
 		await get_tree().physics_frame
 	progress.request_web_node(_first_available(progress, me))
 	ctx.net.send_to_host(&"aanwasnet:feed")
@@ -99,8 +99,8 @@ func _run_client() -> void:
 	while _held(progress, me).size() < 3 or not progress.unlocked("windmolen"):
 		await get_tree().physics_frame
 	var earned: int = progress.points(me) + 2
-	classes.request_class("stoker")
-	while _held(progress, me) != [_start(progress, me, "stoker")]:
+	classes.request_class("mepper")
+	while _held(progress, me) != [_start(progress, me, "mepper")]:
 		await get_tree().physics_frame
 	if progress.points(me) != earned:
 		print("[aanwasnet] the class change did not give every point back: %d, wanted %d" % [progress.points(me), earned])

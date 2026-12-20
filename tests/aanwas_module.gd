@@ -114,9 +114,9 @@ func _run() -> void:
 		_expect("nodes have %s" % key, (nodes[0] as Dictionary).has(key), nodes[0].keys())
 
 	# The class's start is held for free.
-	_expect("a stoker by default", classes.class_of(me) == "stoker", classes.class_of(me))
-	var start := _start(progress, me, "stoker")
-	_expect("holds the stoker's start", _held(progress, me) == [start], _held(progress, me))
+	_expect("a mepper by default", classes.class_of(me) == "mepper", classes.class_of(me))
+	var start := _start(progress, me, "mepper")
+	_expect("holds the mepper's start", _held(progress, me) == [start], _held(progress, me))
 	_expect("starts at level 1", progress.level(me) == 1, progress.level(me))
 	_expect("the start was free: one point", progress.points(me) == 1, progress.points(me))
 	_same_mods("start grants its mods", mods.sources(me).get("web", {}), _web_mods(start))
@@ -163,18 +163,18 @@ func _run() -> void:
 	var built_xp: float = aanwas.get(&"xp_per_tower_built") + aanwas.get(&"xp_per_structure_built")
 	_near("xp from kills, towers, pieces and coins", progress.xp_of(me), 50.0 + 3.0 + 1.0 + 4.0 + built_xp + 4.0)
 
-	# A Stoker cannot take another class's start, even when next to it.
+	# A Mepper cannot take another class's start, even when next to it.
 	ctx.bus.emit(&"mob.hit", {"id": 5, "kind": "bullebak", "pos": Vector3.ZERO, "amount": 30000.0, "by": me, "source": &"bal", "left": 0.0})
 	await _seconds(0.5)
-	var dijker_start := _start(progress, me, "dijker")
-	var road := _path(links, next, dijker_start, {start: true})
+	var bouwkundige_start := _start(progress, me, "bouwkundige")
+	var road := _path(links, next, bouwkundige_start, {start: true})
 	for id: String in road.slice(1, road.size() - 1):
 		progress.request_web_node(id)
 		await _ticks(2)
-	_expect("walked to the dijker's start", road.size() > 2 and road.slice(0, road.size() - 1).all(func(id: String) -> bool: return _held(progress, me).has(id)), road)
-	progress.request_web_node(dijker_start)
+	_expect("walked to the bouwkundige's start", road.size() > 2 and road.slice(0, road.size() - 1).all(func(id: String) -> bool: return _held(progress, me).has(id)), road)
+	progress.request_web_node(bouwkundige_start)
 	await _ticks(2)
-	_expect("never another class's start", not _held(progress, me).has(dijker_start), _held(progress, me))
+	_expect("never another class's start", not _held(progress, me).has(bouwkundige_start), _held(progress, me))
 	var spent_before: int = progress.points(me)
 
 	# A class change gives every point back and moves the start.
@@ -183,11 +183,11 @@ func _run() -> void:
 	var snelheid_before: float = mods.total(me, &"loop.snelheid")
 	var sprong_before: float = mods.total(me, &"loop.sprong")
 	var earned: int = spent_before + road.size() - 1
-	classes.request_class("dijker")
+	classes.request_class("bouwkundige")
 	await _ticks(2)
-	_expect("holds only the dijker's start", _held(progress, me) == [dijker_start], _held(progress, me))
+	_expect("holds only the bouwkundige's start", _held(progress, me) == [bouwkundige_start], _held(progress, me))
 	_expect("every point back", progress.points(me) == earned, "%d, wanted %d" % [progress.points(me), earned])
-	_same_mods("only the new start's mods", mods.sources(me).get("web", {}), _web_mods(dijker_start))
+	_same_mods("only the new start's mods", mods.sources(me).get("web", {}), _web_mods(bouwkundige_start))
 	var running := _best_toward(progress, me, links, &"loop.snelheid", &"loop.sprong")
 	for id: String in running:
 		progress.request_web_node(id)
@@ -265,8 +265,8 @@ func _run() -> void:
 	ctx.bus.emit(&"match.reset", {})
 	await _ticks(3)
 	_expect("reset level", progress.level(me) == 1 and progress.points(me) == 1, progress.level(me))
-	_expect("reset web: the dijker's start only", _held(progress, me) == [dijker_start], _held(progress, me))
-	_same_mods("reset mods: the start's", mods.sources(me).get("web", {}), _web_mods(dijker_start))
+	_expect("reset web: the bouwkundige's start only", _held(progress, me) == [bouwkundige_start], _held(progress, me))
+	_same_mods("reset mods: the start's", mods.sources(me).get("web", {}), _web_mods(bouwkundige_start))
 	_expect("reset team", progress.team_points() == 0 and not progress.unlocked("windmolen"), progress.team_points())
 	_near("reset team mods", mods.total(me, &"toren.windmolen.kracht") + mods.total(me, &"tokkel.haak"), 0.0)
 	_expect("reset unlocks", not progress.unlocked("tokkelbaan"), "")

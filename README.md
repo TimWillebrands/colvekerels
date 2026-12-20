@@ -13,8 +13,8 @@ one getting-started level to try the systems together. Spirits come down the
 road to a hamlet's cheese market in six waves. The team strikes balls at them,
 builds three kinds of tower anywhere beside the road, builds out from the
 market with decks, ramps, ziplines and launchers that join at their edges,
-picks one of three classes and grows along the way: each player on a web of
-linked nodes that starts at their class, the team on the guild's tree. It is the ruleset the game starts with; the toy is
+picks one of three classes by taking its start on a web of linked nodes, and
+grows along the way: each player on that web, the team on the guild's tree. It is the ruleset the game starts with; the toy is
 still there as `--ruleset=speelgoed`.
 
 ## Run
@@ -48,7 +48,7 @@ mouse. Rebind them in Project Settings, Input Map.
 
 In the cheese market: `G` begins the first wave and calls the next one early
 (that pays), `1` `2` `3` pick a tower to place (left mouse builds, right mouse
-leaves), `X` sells the tower you look at, `C` chooses a class between waves,
+leaves), `X` sells the tower you look at, `C` opens the book to change class between waves,
 `Tab` opens the book where points are spent, `F3` shows the debug overlay.
 `4` `5` `6` `7` pick a piece to build with: a deck, a surf ramp, a zipline
 and a launcher. Aim at a deck's edge and the next one lies against it, at its
@@ -94,7 +94,7 @@ For the cheese market:
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `tokkelbaan.tscn`, `springplank.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
 | How pieces join | The same scenes | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits` and `twists`. |
 | Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order of keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
-| A class: bonuses, text, look, colour | `modules/ambachten/stoker.tres`, `dijker.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
+| A class: bonuses, text, look, colour | `modules/ambachten/mepper.tres`, `bouwkundige.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/stoker.tscn`, `dijker.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. Both share `figuur_boom.tres`. |
 | The movements themselves | `art/kolver_stoker-NN.crocotile`, `kolver_dijker-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
 | What makes a kolver swing or hammer | `rulesets/kaasmarkt.tscn`, node `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
@@ -102,7 +102,7 @@ For the cheese market:
 | The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
 | The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. |
-| The screens: play, class choice, book, end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
+| The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
 
 A property changed on a module inside a ruleset scene is kept in that ruleset
@@ -136,14 +136,18 @@ off; `tests/surf_module.gd` measures it.
 **The bog.** Ground in group `drassig` (a `Veld` with `boggy` on) holds a
 kolver fast, except where a piece in group `vaste_grond` covers it (a `Plein`,
 a `Straat` with `firm` on). Each tick the local kolver looks at what is under
-its feet. In the bog it keeps `bog_speed` of its run speed and `bog_jump` of
-its jump height, and a landing from the air keeps `bog_landing_keep` of its
-horizontal speed, so holding jump does not hop across. Houses, models, blocks
+its feet. In the bog it keeps `bog_speed` of its run speed (0.08, about half a
+metre a second) and `bog_jump` of its jump height (0: the jump key does
+nothing there, or holding it would hop across faster than wading), and a
+landing from the air keeps `bog_landing_keep` of its horizontal speed. Houses, models, blocks
 and built pieces are firm. A blast still throws a kolver out. `kolver.gd`
 derives its config in one place, from the base tuning, the bonuses
 (`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales
 `stop_speed` with the bog too: below it Quake friction takes a fixed bite
-each tick, and a slow run could not win that back.
+each tick, and a slow run could not win that back. A deck's top is 0.5 m up
+and `step_height` in `kolver_loop.tres` is 0.55, so a kolver walks onto a
+deck from the square and wades back onto one out of the bog; a stacked deck
+(1 m more) takes a jump from a deck and is out of reach from the bog.
 
 **Built pieces move a kolver** through the `kolvers` service: a launcher
 calls `launch_local(change, cancel_fall)`, a zipline hands the kolver to a
@@ -273,7 +277,7 @@ modules/     gameplay: every folder can be deleted or replaced
   knal/        the blast
   hud/         debug overlay (F3 in the cheese market)
   waarden/     bonuses by name, per player and for the team ("mods")
-  ambachten/   the classes: Stoker, Dijker and Hardrijder
+  ambachten/   the classes: Mepper, Bouwkundige and Hardrijder
   aanwas/      experience, levels, the growth web and the guild's tree
   schatkist/   the team's purse and the coins on the road
   geesten/     the spirits: kinds, walking the road, being hit
@@ -380,7 +384,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | Service | Provided by | Offers, in short |
 | --- | --- | --- |
 | `mods` | waarden | `total(owner, key)`, `set_source(owner, source, values)`; owner 0 is the team |
-| `classes` | ambachten | `kinds()` (Stoker, Dijker, Hardrijder), `class_of(peer)`, `request_class(kind)`, `can_change()` |
+| `classes` | ambachten | `kinds()` (Mepper, Bouwkundige, Hardrijder), `class_of(peer)`, `request_class(kind)`, `can_change()` |
 | `progress` | aanwas | `level(peer)`, `points(peer)`, `web_nodes(peer)`, `request_web_node(id)`, `team_nodes()`, `request_team_node(id)`, `unlocked(id)` (a tower or building piece) |
 | `treasury` | schatkist | `coins()`, `add(amount)`, `spend(amount)`, `drop(pos, amount)`, `pickups()` |
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
@@ -448,8 +452,10 @@ godot --headless --path . -- --solo --ruleset=speelgoed --with=loop:res://tests/
 Checks movement: speeds, jump height, bunnyhopping, stairs, crouching under a
 ceiling and being launched. `--with=dras:res://tests/dras_module.gd` checks the
 bog, `loop.dras`, a blast out of it, a carrier and `launch_local`;
+`--with=opstap:res://tests/opstap_module.gd` checks which decks a kolver can
+get onto from the square, from the bog and from another deck;
 `--with=surf:res://tests/surf_module.gd` measures surfing a glijbaan. All
-three build their own blocks far above the level. `tests/alles.sh` runs
+four build their own blocks far above the level. `tests/alles.sh` runs
 every test.
 
 ```sh
@@ -505,8 +511,8 @@ a harder match without editing a scene. See the top of the file.
   is where a relay or Steam transport goes.
 - No host migration: when the host leaves, the session ends.
 - The cheese market is balanced with the bot only, which aims and builds
-  better than a new player. With it, towers alone lose as a Stoker, balls
-  alone lose, and both together win; a Dijker can still win on towers alone.
+  better than a new player. With it, towers alone lose as a Mepper, balls
+  alone lose, and both together win; a Bouwkundige can still win on towers alone.
   `difficulty` on the `golven` node is the first thing to turn.
 - The sounds are synthesised placeholders.
 - The figures' movements were judged from pictures, not from playing. The

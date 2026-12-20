@@ -14,7 +14,11 @@ extends "res://core/module.gd"
 ##                                LEFT, RIGHT, UP, DOWN, ENTER, ...)
 ##   down KEY / up KEY            hold or let go of a key
 ##   hold KEY SECONDS             down, wait, up
-##   click left|right             press and release a mouse button
+##   click left|right             press and release a mouse button, where the pointer is (the window
+##                                centre until a `point` step moves it)
+##   point X Y                    move the pointer to window pixel X, Y (hovers what is there)
+##   point web ID                 move the pointer over node ID of the book's growth web, where it is
+##                                drawn now (reads the map only to find that spot, like `aim`)
 ##   mouse left|right down|up     hold or let go of a mouse button
 ##   wheel up|down                one wheel notch
 ##   look DX DY                   move the mouse by DX, DY pixels (turns the camera when captured;
@@ -24,7 +28,8 @@ extends "res://core/module.gd"
 ##   walkto X Z [SECONDS]         hold W and steer with the mouse until within 0.8 m (default 20 s);
 ##                                not arriving within 1.5 m fails the run. Walls stop it: give waypoints.
 ##   shot NAME                    save NAME.png of the window
-##   state NAME                   save NAME.json with what the services report (structures:
+##   state NAME                   save NAME.json with what the services report (book_open, and
+##                                book_choosing: the book offers the class starts; structures:
 ##                                pieces standing, structure_selected, structure_top_y: the highest
 ##                                piece's origin, structure_spots: kind@x,y,z of each, riding: the
 ##                                zipline the kolver hangs from or -1, aim_hit: where the build aim
@@ -46,6 +51,7 @@ var _out := ""
 var _log: FileAccess
 var _states := {}
 var _failures: Array[String] = []
+var _pointer: Variant = null  # window pixels; null is the window centre
 
 
 func _module_start() -> void:
@@ -115,6 +121,19 @@ func _step(line: String) -> void:
 				e.pressed = pressed
 				Input.parse_input_event(e)
 			await _frames(3)
+		"point":
+			var spot: Variant = _web_spot(w[2]) if w[1] == "web" else Vector2(float(w[1]), float(w[2]))
+			if spot == null:
+				_failures.append("point: no web node '%s' on screen" % w[2])
+				_note("  FAIL no such node on screen")
+			else:
+				_pointer = spot
+				var motion := InputEventMouseMotion.new()
+				motion.position = spot
+				motion.global_position = spot
+				Input.parse_input_event(motion)
+				_note("  pointer at %s" % [spot])
+				await _frames(3)
 		"look":
 			var motion := InputEventMouseMotion.new()
 			motion.relative = Vector2(float(w[1]), float(w[2]))
@@ -181,7 +200,7 @@ func _button(which: String, pressed: bool) -> void:
 	var e := InputEventMouseButton.new()
 	e.button_index = MOUSE_BUTTON_RIGHT if which == "right" else MOUSE_BUTTON_LEFT
 	e.pressed = pressed
-	e.position = get_viewport().get_visible_rect().size / 2.0
+	e.position = _pointer if _pointer != null else Vector2(get_window().size) / 2.0
 	e.global_position = e.position
 	Input.parse_input_event(e)
 
@@ -223,6 +242,16 @@ func _aim_at(target: Vector3) -> void:
 	await _frames(2)
 
 
+## Where node ID of the visible growth web is drawn, in window pixels.
+func _web_spot(id: String) -> Variant:
+	for map: Node in get_tree().root.find_children("Web", "Control", true, false):
+		var control := map as Control
+		if control.is_visible_in_tree() and control.has_method("screen_position"):
+			var canvas: Vector2 = control.get_global_transform_with_canvas() * control.screen_position(id)
+			return get_viewport().get_final_transform() * canvas
+	return null
+
+
 func _kolver_xz() -> Variant:
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null:
@@ -240,6 +269,9 @@ func _frames(count: int) -> void:
 func _snapshot() -> Dictionary:
 	var me := ctx.net.local_id()
 	var s := {"mouse_captured": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED}
+	for book: Node in get_tree().root.find_children("Boek", "Control", true, false):
+		s["book_open"] = (book as Control).is_visible_in_tree()
+		s["book_choosing"] = s["book_open"] and book.has_method("is_choosing") and book.is_choosing()
 	var waves := ctx.service(&"waves")
 	if waves != null:
 		s["phase"] = str(waves.phase())

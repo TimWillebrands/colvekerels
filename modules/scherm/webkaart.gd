@@ -1,6 +1,6 @@
 extends Control
-## A map of linked nodes for the book: the player's growth web and the guild's
-## tree. Nodes stand at their positions, links are drawn between them, and
+## A map of linked nodes for the book: the player's growth web (where a class
+## is also chosen, by taking a start) and the guild's tree. Nodes stand at their positions, links are drawn between them, and
 ## each node shows its state: held, open to take now, or out of reach. Drag to
 ## pan, the wheel zooms, hovering or keyboard focus (arrow keys) shows the
 ## full text, and a click or Enter asks to take the node.
@@ -15,10 +15,13 @@ extends Control
 ##   note   one line under the description: why it can or cannot be taken
 ##   cost   drawn as a small badge when above 0 and not held
 ## and optionally caption (the name drawn under it, when not the label),
-## glyph (a letter drawn inside when there is no icon) and name_always (draw
-## the name of a small node at every zoom).
+## glyph (a letter drawn inside when there is no icon), name_always (draw
+## the name of a small node at every zoom) and no_tip (show no text box for it,
+## when the page says it elsewhere).
 
 signal picked(id: String)
+## The node under the pointer, else the one with keyboard focus, else "".
+signal pointed(id: String)
 
 ## Node radii in pixels at zoom 1.
 @export var radius_small := 13.0
@@ -53,6 +56,8 @@ signal picked(id: String)
 ## Legend entries, in order: [state, text]. state "held", "open", "closed" or
 ## "start". Empty hides the legend.
 var legend: Array = []
+## The arrow keys walk only between nodes that can be taken now.
+var walk_open_only := false
 
 var _nodes: Array[Dictionary] = []
 var _by_id: Dictionary = {}
@@ -65,6 +70,7 @@ var _press_at := Vector2.ZERO
 var _dragging := false
 var _clock := 0.0
 var _moved := false  # the player panned or zoomed since the last fit
+var _pointed := ""
 
 @onready var _tip: PanelContainer = %Uitleg
 @onready var _tip_name: Label = %Naam
@@ -120,6 +126,14 @@ func fit() -> void:
 	_pan = size * 0.5 - (low + high) * 0.5 * _zoom
 	_update_tip()
 	queue_redraw()
+
+
+## Gives a node the keyboard focus without moving the map.
+func focus_node(id: String) -> void:
+	if not _by_id.has(id):
+		return
+	_focused = id
+	_update_tip()
 
 
 ## Where a node is drawn, in this control's pixels. For tests and drivers.
@@ -193,8 +207,9 @@ func _draw_node(node: Dictionary, pulse: float, heading: Font) -> void:
 			edge = Color(open_ring, 0.55)
 			edge_width = 2.0
 	if kind == "start":
-		fill = tint if state == "held" else Color(tint, 0.35)
-		edge = tint.darkened(0.45) if state == "held" else Color(tint.darkened(0.2), 0.85)
+		var full := state == "held" or state == "open"
+		fill = tint if full else Color(tint, 0.35)
+		edge = tint.darkened(0.45) if full else Color(tint.darkened(0.2), 0.85)
 		edge_width = 3.5
 	draw_circle(at, radius, fill)
 	draw_circle(at, radius, edge, false, edge_width * _scale(), true)
@@ -209,8 +224,11 @@ func _draw_node(node: Dictionary, pulse: float, heading: Font) -> void:
 		var glyph := str(node["glyph"])
 		var glyph_size := int(radius * 1.1)
 		var glyph_width := heading.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size).x
+		var glyph_ink := ink if state == "held" else Color(edge, 0.9)
+		if kind == "start":
+			glyph_ink = open_fill
 		draw_string(heading, at + Vector2(-glyph_width * 0.5, glyph_size * 0.36), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1,
-				glyph_size, Color(edge, 0.9) if state != "held" else ink)
+				glyph_size, glyph_ink)
 	var cost := int(node.get("cost", 0))
 	if cost > 0 and state != "held":
 		var badge := at + Vector2(radius * 0.75, -radius * 0.75)
@@ -368,6 +386,8 @@ func _move_focus(direction: Vector2) -> void:
 		var best := ""
 		var best_score := INF
 		for node in _nodes:
+			if walk_open_only and str(node.get("state", "")) != "open":
+				continue
 			var offset: Vector2 = (node.get("pos", Vector2.ZERO) as Vector2) - from
 			var along := offset.dot(direction)
 			if along <= 1.0:
@@ -407,9 +427,12 @@ func _update_tip() -> void:
 	if not is_node_ready():
 		return
 	var id := _hovered if _hovered != "" else _focused
+	if id != _pointed:
+		_pointed = id
+		pointed.emit(id)
 	var node: Dictionary = _by_id.get(id, {})
-	_tip.visible = not node.is_empty()
-	if node.is_empty():
+	_tip.visible = not node.is_empty() and not bool(node.get("no_tip", false))
+	if not _tip.visible:
 		return
 	_tip_name.text = str(node.get("label", id))
 	_tip_text.text = str(node.get("description", ""))

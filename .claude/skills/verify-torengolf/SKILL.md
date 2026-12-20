@@ -64,7 +64,7 @@ xvfb-run -a -s "-screen 0 1600x900x24" $GODOT --path . --resolution 1600x900 -- 
   Godot knows the classes); that takes a minute.
 - **Ready** is the line `[drive] ready` in `godot.log`: the match has started
   and every module is set up. The first scenario step should still be
-  `wait 3`: the level, the HUD and (in kaasmarkt) the class picker need a
+  `wait 3`: the level, the HUD and (in kaasmarkt) the book in choose mode need a
   moment to appear.
 - If `[drive] ready` does not show within 60 s (a script parse error, a
   missing module), drive.sh stops the run and exits 143 or 137. Look for
@@ -91,7 +91,8 @@ list is in the header of `drive_module.gd`. The ones you need most:
 | `wait 2` | Let the game run 2 s. |
 | `tap G` / `tap 1` / `tap X` / `tap TAB` / `tap ESC` | Press and release a key (by physical key: letters, digits, SPACE, TAB, ESC, ENTER, CTRL, SHIFT, F3). |
 | `hold W 1.5` / `down SHIFT` / `up SHIFT` | Hold keys. |
-| `click left` / `click right` | Mouse click at the window centre (the crosshair). |
+| `click left` / `click right` | Mouse click where the pointer is: the window centre (the crosshair) until a `point` step moves it. |
+| `point web ID` / `point X Y` | Move the pointer over a node of the book's growth web, or to a window pixel. |
 | `mouse left down` / `wait 0.8` / `mouse left up` | Wind up and strike. |
 | `wheel up` | Change stroke with the wheel. |
 | `look DX DY` | Move the mouse. 0.0025 rad per pixel: 1257 px is half a turn, +DY looks down. |
@@ -99,16 +100,17 @@ list is in the header of `drive_module.gd`. The ones you need most:
 | `aim X Y Z` | One mouse motion that puts the crosshair on world point X, Y, Z. |
 | `walkto X Z` | Hold W and steer with the mouse until there. Fails the run if it gets stuck; give waypoints around walls and water. |
 | `shot NAME` | Save `NAME.png` of the window. |
-| `state NAME` | Save `NAME.json`: phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, class, mobs, balls, pins_standing, stroke, kolver_x/y/z, mouse_captured. |
+| `state NAME` | Save `NAME.json`: book_open, book_choosing, phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, class, mobs, balls, pins_standing, stroke, kolver_x/y/z, mouse_captured. |
 | `expect NAME KEY OP VALUE` | Check a snapshot key. `""` is empty; `start.coins` compares with another snapshot. |
 | `quit` | End the run with the verdict. |
 
 Rules for the user path:
 
-- **Kaasmarkt opens with the class picker** and the mouse free. `tap 1` (or
-  `tap 2`) picks a class, closes the picker and captures the mouse. Until the
+- **Kaasmarkt opens the book in choose mode** (the growth web, where a class
+  is chosen by taking its start) and the mouse free. `tap 1` (or `tap 2`,
+  `tap 3`) takes a start, closes the book and captures the mouse. Until the
   mouse is captured, G, tower keys, strikes and blasts are ignored.
-- **Speelgoed has no picker**: the first `click left` only captures the
+- **Speelgoed has no classes**: the first `click left` only captures the
   mouse; strike after that.
 - The only places the driver reads game state are `state` and the aim math
   in `face`/`walkto`. It never calls `request_*` or other setters. Do not add
