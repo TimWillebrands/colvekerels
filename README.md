@@ -10,7 +10,9 @@ hitting things with a ball fun?
 
 ## Run
 
-Godot 4.8, no export templates or plugins needed.
+Godot 4.8, no export templates needed. The one addon, SUCC, is in the
+repository and needs no enabling. After a fresh clone, open the project in the
+editor once, or run `godot --headless --import`, so Godot knows its classes.
 
 | In the editor | What it does |
 | --- | --- |
@@ -28,7 +30,8 @@ godot --path . -- --solo --level=proefbaan   # another level than the ruleset's
 godot --headless --path . -- --host          # dedicated host, no window
 ```
 
-Controls: `WASD` move, `Space` jump, hold left mouse to wind up and release to
+Controls: `WASD` move, `Space` jump (hold it to keep your speed from hop to
+hop), `Ctrl` crouch, `Shift` sprint, hold left mouse to wind up and release to
 strike, `R` or the wheel to change stroke, right mouse for a blast (aim at
 your feet to jump with it), `T` to stand the pins up again, `Esc` to free the
 mouse. Rebind them in Project Settings, Input Map.
@@ -40,7 +43,8 @@ Almost everything is a scene or a property. Code is for behaviour.
 | To change | Open | And edit |
 | --- | --- | --- |
 | A level | `levels/proefbaan.tscn` | Move, turn, size and add pieces. |
-| How a kolver looks, its camera, how it moves | `modules/kolvers/kolver.tscn` | The nodes, and the root's Ground, Air and Body properties. |
+| How a kolver looks | `modules/kolvers/kolver.tscn` | The nodes under `Rig/Lijf`. |
+| How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
 | A ball: mass, bounce, size, look | `modules/ballen/bal_klei.tscn` | The RigidBody3D and its children. |
 | A pin | `modules/kegels/kegel.tscn` | The same. |
 | The strokes: loft, speed, spin, how many | `rulesets/speelgoed.tscn`, node `slag` | The `kinds` list. |
@@ -58,6 +62,23 @@ loft in the editor and the running game follows. The Remote tab of the scene
 dock does the same for anything, without saving. Properties marked "read
 once" in their tooltip apply from the next match. Nodes added while running
 may need a restart to show.
+
+### Movement
+
+Kolvers move with [SUCC](https://bearlikelion.github.io/SUCC/) 0.2.0 (MIT), a
+Quake and Source style controller: bunnyhopping, air strafing, surfing on steep
+slopes, stairs and crouch-jumping. `kolver.gd` extends it and feeds it from the
+brain and our own network streams.
+
+`kolver_loop.tres` is our tuning. To try another feel, put a preset from
+`addons/SUCC/resources/` (Quake, Half-Life, Quake 2, Half-Life 2, SurfsUp) in
+the `config` property of `kolver.tscn`. The presets put the camera at 2 m; set
+`third_person_distance` for more. The mouse settings in a config do nothing
+here; use `mouse_sensitivity` on the `kolvers` module.
+
+Do not edit `addons/SUCC/`, so it can be replaced by a newer release. Its demo
+folder is left out. `kolver.gd` overrides three of its internals, marked with
+the reason; run the movement test after an update.
 
 ### Building a level
 
@@ -115,6 +136,7 @@ core/        the kernel: small, and meant to stay small
   net/         session, named events, state streams, replicated sets,
                host-simulated bodies mirrored on clients
   shell/       the menu
+addons/SUCC/ the movement controller, unmodified
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
@@ -242,6 +264,13 @@ drives a second one down the lane and blast-jumps, and a client that joins
 afterwards. It passes when all three agree on where everything ended up. It
 plays on its own frozen level, `tests/smoke_baan.tscn`, so the real levels
 can change freely.
+
+```sh
+godot --headless --path . -- --solo --with=loop:res://tests/loop_module.gd
+```
+
+Checks movement: speeds, jump height, bunnyhopping, stairs, crouching under a
+ceiling and being launched.
 
 ```sh
 godot --path . -- --solo --with=shot:res://tests/shot_module.gd --shot=/tmp/shot.png

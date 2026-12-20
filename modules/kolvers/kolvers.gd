@@ -17,6 +17,9 @@ const InputUtil = preload("res://core/input_util.gd")
 const Kolver = preload("res://modules/kolvers/kolver.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 
+## Bytes in one kolver state: eight floats and the crouch flag.
+const STATE_BYTES := 33
+
 ## The scene every player gets. Its root must extend kolver.gd.
 @export var kolver_scene: PackedScene
 ## One coat colour per seat at the table.
@@ -44,6 +47,8 @@ func _module_setup() -> void:
 	InputUtil.ensure_key(&"move_left", KEY_A)
 	InputUtil.ensure_key(&"move_right", KEY_D)
 	InputUtil.ensure_key(&"jump", KEY_SPACE)
+	InputUtil.ensure_key(&"crouch", KEY_CTRL)
+	InputUtil.ensure_key(&"sprint", KEY_SHIFT)
 	_set = ctx.net.create_set(&"kolvers", _on_spawn, _on_despawn)
 	ctx.net.stream_up(&"kolvers.up", send_hz, _encode_own, _decode_from_client)
 	ctx.net.stream_down(&"kolvers.down", send_hz, _encode_all, _decode_all)
@@ -83,7 +88,7 @@ func eye_of(peer_id: int) -> Variant:
 	var kolver := _kolvers.get(peer_id) as Kolver
 	if kolver == null:
 		return null
-	return kolver.known_position() + Vector3.UP * kolver.eye_height
+	return kolver.known_position() + Vector3.UP * kolver.eye_height()
 
 
 func local_aim() -> Dictionary:
@@ -183,13 +188,13 @@ func _encode_own() -> PackedByteArray:
 	if kolver == null:
 		return PackedByteArray()
 	var buffer := StreamPeerBuffer.new()
-	_put_state(buffer, kolver.global_position, kolver.velocity, kolver.yaw, kolver.pitch)
+	_put_state(buffer, kolver.global_position, kolver.velocity, kolver.yaw, kolver.pitch, kolver.crouched)
 	return buffer.data_array
 
 
 func _decode_from_client(peer_id: int, bytes: PackedByteArray, _client_tick: int) -> void:
 	var kolver := _kolvers.get(peer_id) as Kolver
-	if kolver == null or kolver.is_local or bytes.size() < 32:
+	if kolver == null or kolver.is_local or bytes.size() < STATE_BYTES:
 		return
 	var buffer := StreamPeerBuffer.new()
 	buffer.data_array = bytes
@@ -202,24 +207,24 @@ func _encode_all() -> PackedByteArray:
 		var kolver: Kolver = _kolvers[peer_id]
 		if kolver.is_local:
 			buffer.put_u32(peer_id)
-			_put_state(buffer, kolver.global_position, kolver.velocity, kolver.yaw, kolver.pitch)
+			_put_state(buffer, kolver.global_position, kolver.velocity, kolver.yaw, kolver.pitch, kolver.crouched)
 		elif not kolver.net_state.is_empty():
 			var state := kolver.net_state
 			buffer.put_u32(peer_id)
-			_put_state(buffer, state["pos"], state["vel"], state["yaw"], state["pitch"])
+			_put_state(buffer, state["pos"], state["vel"], state["yaw"], state["pitch"], kolver.crouched)
 	return buffer.data_array
 
 
 func _decode_all(bytes: PackedByteArray, host_tick: int) -> void:
 	var buffer := StreamPeerBuffer.new()
 	buffer.data_array = bytes
-	while buffer.get_available_bytes() >= 36:
+	while buffer.get_available_bytes() >= 4 + STATE_BYTES:
 		var peer_id := buffer.get_u32()
 		var kolver := _kolvers.get(peer_id) as Kolver
 		_read_state_into(buffer, kolver, float(host_tick))
 
 
-func _put_state(buffer: StreamPeerBuffer, at: Vector3, moving: Vector3, facing: float, looking: float) -> void:
+func _put_state(buffer: StreamPeerBuffer, at: Vector3, moving: Vector3, facing: float, looking: float, crouching: bool) -> void:
 	buffer.put_float(at.x)
 	buffer.put_float(at.y)
 	buffer.put_float(at.z)
@@ -228,6 +233,7 @@ func _put_state(buffer: StreamPeerBuffer, at: Vector3, moving: Vector3, facing: 
 	buffer.put_float(moving.z)
 	buffer.put_float(facing)
 	buffer.put_float(looking)
+	buffer.put_u8(1 if crouching else 0)
 
 
 ## Always consumes one state from the buffer; applies it to remote kolvers only.
@@ -240,8 +246,9 @@ func _read_state_into(buffer: StreamPeerBuffer, kolver: Kolver, tick: float) -> 
 	var vz := buffer.get_float()
 	var facing := buffer.get_float()
 	var looking := buffer.get_float()
+	var crouching := buffer.get_u8() != 0
 	if kolver != null and not kolver.is_local:
-		kolver.receive_state(tick, Vector3(px, py, pz), Vector3(vx, vy, vz), facing, looking)
+		kolver.receive_state(tick, Vector3(px, py, pz), Vector3(vx, vy, vz), facing, looking, crouching)
 
 
 # --- reactions -------------------------------------------------------------
@@ -253,7 +260,7 @@ func _on_blast(data: Dictionary) -> void:
 	var origin: Vector3 = data["pos"]
 	var radius: float = data["radius"]
 	var speed: float = data["speed"]
-	var offset := kolver.global_position + Vector3.UP * kolver.center_height - origin
+	var offset := kolver.global_position + Vector3.UP * kolver.center_height() - origin
 	var distance := offset.length()
 	if distance > radius:
 		return

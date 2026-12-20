@@ -16,4 +16,6 @@ func sample() -> Dictionary:
 	return {
 		"move": Input.get_vector(&"move_left", &"move_right", &"move_back", &"move_forward"),
 		"jump": Input.is_action_pressed(&"jump"),
+		"crouch": Input.is_action_pressed(&"crouch"),
+		"sprint": Input.is_action_pressed(&"sprint"),
 	}

@@ -14,12 +14,13 @@ class ScriptedBrain extends RefCounted:
 	var pitch := 0.0
 	var move := Vector2.ZERO
 	var jump := false
+	var crouch := false
 
 	func look(_relative: Vector2) -> void:
 		pass
 
 	func sample() -> Dictionary:
-		return {"move": move, "jump": jump}
+		return {"move": move, "jump": jump, "crouch": crouch}
 
 
 var _brain := ScriptedBrain.new()
@@ -93,13 +94,16 @@ func _run_striker() -> void:
 	for step in 30:
 		await _sleep(0.05)
 		peak = maxf(peak, me.global_position.y)
-	await _sleep(2.5)  # come down and stand still
+	await _sleep(2.0)  # come down and stand still
+	_brain.crouch = true
+	await _sleep(0.5)
 
 	ctx.net.send_to_host(&"smoke:report", {
 		"role": "striker", "ball": _struck_ball, "ball_pos": driven,
 		"bowled": bowled_ball, "bowled_pos": bowled,
 		"pins_standing": pins.standing_count() if pins != null else -1,
 		"kolver_pos": me.global_position, "walked": walked, "blast_rise": peak - floor_y,
+		"eye": (kolvers.local_aim()["origin"] as Vector3).y - me.global_position.y,
 	})
 
 
@@ -243,6 +247,10 @@ func _host_on_report(sender: int, data: Variant) -> void:
 				problems.append("the bowled ball knocked no pin over")
 			if absi(int(report.get("pins_standing", -1)) - standing) > 1:
 				problems.append("standing pins %s, host has %d" % [report.get("pins_standing"), standing])
+		var eye_here := 0.0 if seen == null else (kolvers.eye_of(sender) as Vector3).y - (seen as Vector3).y
+		print("[smoke] striker: crouched with eyes at %.2f m, host has %.2f m" % [float(report.get("eye", 0.0)), eye_here])
+		if eye_here > 1.0 or absf(eye_here - float(report.get("eye", 0.0))) > 0.01:
+			problems.append("crouch did not reach the host")
 		if walked < 1.0:
 			problems.append("kolver barely moved (%.2f m)" % walked)
 		if rise < 1.0:
