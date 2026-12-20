@@ -4,9 +4,15 @@ extends Node3D
 ## A cobbled square or yard: a rectangle of cobbles, size x by z, with a
 ## ragged edge. Its origin is its middle. Only paint: the ground carries the
 ## feet. It lies a hair above a `Straat`, so it wins where they meet.
+##
+## In group "vaste_grond": while `firm`, a boggy `Veld` under it is firm
+## ground. A module asks covers(point, margin).
 
 const SHADER := preload("res://bouwdoos/keien.gdshader")
+const FIRM_GROUP := &"vaste_grond"
 
+## On: the ground under the square is firm, even on a boggy `Veld`.
+@export var firm := true
 @export var size := Vector2(16, 12):
 	set(value):
 		size = Vector2(maxf(value.x, 0.5), maxf(value.y, 0.5))
@@ -41,8 +47,21 @@ var _visual: MeshInstance3D
 var _material: ShaderMaterial
 
 
+func _enter_tree() -> void:
+	add_to_group(FIRM_GROUP)
+
+
 func _ready() -> void:
 	_rebuild()
+
+
+## True when the square is firm and the point lies on it, seen from above,
+## or within `slack` metres of its edge.
+func covers(point: Vector3, slack: float = 0.0) -> bool:
+	if not firm:
+		return false
+	var local := global_transform.affine_inverse() * point
+	return absf(local.x) <= size.x * 0.5 + slack and absf(local.z) <= size.y * 0.5 + slack
 
 
 func _rebuild() -> void:
