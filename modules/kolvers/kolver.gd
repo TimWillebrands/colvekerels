@@ -26,6 +26,11 @@ extends SUCC
 ## run speed and jump height drop, and a landing keeps only a share of the
 ## run-up. `config` is derived in one place, _derive_config(), from the base
 ## tuning, the `Tuning` the kolvers module hands over and the ground.
+##
+## A carrier (a zipline, say) can take the local kolver over: anything with
+## carry(state, delta) -> {pos, vel, done}, asked once per tick instead of
+## SUCC. The kolver moves to `pos` and stops at solid things; being blocked or
+## `done` gives it back to SUCC with `vel`. While carried it is in the air.
 
 const Layers = preload("res://core/layers.gd")
 const Net = preload("res://core/net/net.gd")
@@ -39,6 +44,9 @@ const BOG_GROUP := &"drassig"
 ## How far above and below the feet the ground is looked for.
 const GROUND_PROBE_UP := 0.25
 const GROUND_PROBE_DOWN := 0.3
+## Metres a carried kolver may fall short of where it is taken before it
+## counts as blocked.
+const CARRY_SLACK := 0.01
 
 ## What the kolvers module sets on top of the base tuning. Bonuses are
 ## fractions ("mods"); the bog shares say what is left in the bog.
@@ -80,6 +88,8 @@ var tuning := Tuning.new()
 var firm_ground: Array = []
 ## Local: the kolver stands in the bog now.
 var in_bog := false
+## Local: what carries the kolver now, or null.
+var carrier: Object
 
 var _lijf: Node3D
 ## The figure under Rig/Lijf when it can move, or null.
@@ -197,13 +207,19 @@ func figure() -> Node3D:
 	return _figure
 
 
-## Whether the kolver stands on something, on any peer.
+## Whether the kolver stands on something, on any peer. Carried is in the air.
 func on_floor() -> bool:
-	return floor_type != FloorType.NONE if is_local else net_on_floor
+	if is_local:
+		return carrier == null and floor_type != FloorType.NONE
+	return net_on_floor
 
 
-## Local: add velocity from outside, such as a blast.
-func launch(velocity_change: Vector3) -> void:
+## Local: add velocity from outside, such as a blast. With `cancel_fall` a
+## downward speed is zeroed first, so a launch throws as high however fast
+## the kolver came down.
+func launch(velocity_change: Vector3, cancel_fall: bool = false) -> void:
+	if cancel_fall and velocity.y < 0.0:
+		velocity.y = 0.0
 	add_impulse(velocity_change)
 
 
@@ -304,12 +320,48 @@ func _physics_process(delta: float) -> void:
 	command = _command_from(brain.sample())
 	yaw = command.yaw
 	pitch = command.pitch
-	var was_standing := floor_type == FloorType.FLOOR
-	super(delta)
-	_feel_ground(was_standing)
+	if carrier != null:
+		_ride(delta)
+	else:
+		var was_standing := floor_type == FloorType.FLOOR
+		super(delta)
+		_feel_ground(was_standing)
 	if global_position.y < VOID_Y:
+		carrier = null
 		velocity = Vector3.ZERO
 		teleport(Transform3D(basis, spawn_position))
+
+
+## One tick in the hands of the carrier, instead of SUCC.
+func _ride(delta: float) -> void:
+	var answer: Variant = null
+	if is_instance_valid(carrier) and carrier.has_method(&"carry"):
+		answer = carrier.call(&"carry", {
+			"pos": global_position, "vel": velocity,
+			"move": Vector2(command.move.x, -command.move.y),
+			"jump": command.jump, "crouch": command.crouch,
+			"yaw": yaw, "pitch": pitch,
+		}, delta)
+	if not answer is Dictionary:
+		carrier = null
+		return
+	var target: Vector3 = answer.get("pos", global_position)
+	velocity = answer.get("vel", velocity)
+	# Clear the floor contact, so SUCC takes over in the air.
+	_restore_floor_contact(false)
+	floor_type = FloorType.NONE
+	was_on_floor = false
+	var blocked := false
+	var hit := move_and_collide(target - global_position)
+	if hit != null and hit.get_remainder().length() > CARRY_SLACK:
+		blocked = true
+		velocity = velocity.slide(hit.get_normal())
+	if blocked or bool(answer.get("done", false)):
+		carrier = null
+	_feel_ground(false)
+	# SUCC blends its view between its own ticks only; keep that going.
+	_previous_physics_position = _current_physics_position
+	_current_physics_position = global_position
 
 
 ## After a tick: whether the feet are in the bog now. Landing in it from the

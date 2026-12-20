@@ -7,7 +7,9 @@ extends "res://core/module.gd"
 ##   position_of(peer_id) -> Vector3 or null   (newest known, on any peer)
 ##   eye_of(peer_id) -> Vector3 or null
 ##   local_aim() -> {origin, dir, yaw, pitch} or {}
-##   launch_local(velocity_change)
+##   launch_local(velocity_change, cancel_fall := false)
+##                                             cancel_fall: a downward speed
+##                                             is zeroed first
 ##   set_local_brain(brain)                    (bots and tests)
 ##   kolver_count() -> int
 ##   peer_ids() -> Array[int]                  peers that have a kolver
@@ -19,6 +21,17 @@ extends "res://core/module.gd"
 ##                                             figure does `name` once
 ##   on_bog_local() -> bool                    the local kolver stands in the
 ##                                             bog now
+##   carry_local(carrier) -> bool              hand the local kolver to a
+##                                             carrier; false when there is no
+##                                             kolver or one holds it already
+##   release_local(carrier)                    give it back; keeps its velocity
+##   carried_local() -> bool
+## A carrier is any object with carry(state, delta) -> {pos, vel, done},
+## asked once per physics tick instead of the kolver's own movement, with
+## state {pos (feet), vel, move (x right, y forward), jump, crouch, yaw,
+## pitch}. The kolver moves to `pos`, stopping at solid things (that also
+## ends the ride), takes `vel`, and on `done` moves by itself again with
+## `vel`. A carried kolver streams as in the air.
 ## Bus: emits "kolver.spawned" {peer, local}; reacts to "world.blast", to
 ## "arena.loaded" and to "mods.changed": the local kolver's run speed and jump
 ## height read the "mods" service keys "loop.snelheid" and "loop.sprong"
@@ -164,10 +177,29 @@ func local_aim() -> Dictionary:
 	return kolver.aim()
 
 
-func launch_local(velocity_change: Vector3) -> void:
+func launch_local(velocity_change: Vector3, cancel_fall: bool = false) -> void:
 	var kolver := local_kolver()
 	if kolver != null:
-		kolver.launch(velocity_change)
+		kolver.launch(velocity_change, cancel_fall)
+
+
+func carry_local(carrier: Object) -> bool:
+	var kolver := local_kolver()
+	if kolver == null or kolver.carrier != null or carrier == null or not carrier.has_method(&"carry"):
+		return false
+	kolver.carrier = carrier
+	return true
+
+
+func release_local(carrier: Object) -> void:
+	var kolver := local_kolver()
+	if kolver != null and kolver.carrier == carrier:
+		kolver.carrier = null
+
+
+func carried_local() -> bool:
+	var kolver := local_kolver()
+	return kolver != null and kolver.carrier != null
 
 
 func on_bog_local() -> bool:

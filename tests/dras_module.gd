@@ -44,6 +44,26 @@ class ModsStandIn extends RefCounted:
 		return float(values.get(key, 0.0))
 
 
+## Carries the kolver in a straight line to `to` at `speed`, then lets go
+## with `throw`. `ticks` counts how often it was asked.
+class LineCarrier extends RefCounted:
+	var to := Vector3.ZERO
+	var speed := 6.0
+	var throw := Vector3.ZERO
+	var ticks := 0
+	var last_state: Dictionary = {}
+
+	func carry(state: Dictionary, delta: float) -> Dictionary:
+		ticks += 1
+		last_state = state
+		var at: Vector3 = state["pos"]
+		var left := to - at
+		if left.length() <= speed * delta:
+			return {"pos": to, "vel": throw, "done": true}
+		var step := left.normalized() * speed
+		return {"pos": at + step * delta, "vel": step, "done": false}
+
+
 ## The real "arena" service, whose markers() also finds pieces built here.
 class ArenaStandIn extends RefCounted:
 	var real: Object
@@ -111,6 +131,8 @@ func _run() -> void:
 	await _check_firm_again()
 	await _check_bonuses()
 	await _check_blast()
+	await _check_carry()
+	await _check_launch()
 
 	print("DRAS FAIL" if _failed else "DRAS PASS")
 	get_tree().quit(1 if _failed else 0)
@@ -234,6 +256,87 @@ func _check_blast() -> void:
 	var on_plein := absf(_me.global_position.x - plein.x) <= PLEIN_SIZE.x * 0.5
 	_expect("a blast throws you out of the bog", on_plein and not _kolvers.on_bog_local() and peak > 1.0,
 		"%.1f m up, landed at %s" % [peak, _me.global_position - BASE])
+
+
+func _check_carry() -> void:
+	# Up and along a line over the Plein, then thrown on.
+	await _place(PLEIN_AT + Vector3(-4, 0, 0))
+	var from := _me.global_position
+	var carrier := LineCarrier.new()
+	carrier.to = from + Vector3(6, 2, 0)
+	carrier.throw = Vector3(4, 3, 0)
+	_expect("a carrier takes the kolver", _kolvers.carry_local(carrier), _kolvers.carried_local())
+	_expect("one carrier at a time", not _kolvers.carry_local(LineCarrier.new()), "")
+	var off_line := 0.0
+	var airborne := true
+	var line := carrier.to - from
+	for tick in 120:
+		await _ticks(1)
+		if not _kolvers.carried_local():
+			break
+		airborne = airborne and not _me.on_floor()
+		var along := clampf((_me.global_position - from).dot(line) / line.length_squared(), 0.0, 1.0)
+		off_line = maxf(off_line, _me.global_position.distance_to(from + line * along))
+	_expect("the carrier gets state", carrier.last_state.has("move") and carrier.last_state.has("yaw"), carrier.last_state.keys())
+	_expect("carried along the line", off_line < 0.02, "%.3f m off" % off_line)
+	_expect("carried is in the air", airborne, airborne)
+	_expect("the ride ends where the carrier let go", _me.global_position.distance_to(carrier.to) < 0.05,
+		_me.global_position - carrier.to)
+	var vel := _me.velocity
+	await _ticks(1)
+	_expect("let go with the carrier's velocity", Vector2(vel.x - 4.0, vel.z).length() < 0.05 and absf(vel.y - 3.0) < 0.05, vel)
+	_expect("and flies on by itself", _me.velocity.x > 3.9 and _me.velocity.y < 3.0, _me.velocity)
+
+	# A line through the block ends at the block.
+	await _place(BLOCK_AT + Vector3(-5, -0.5, 0))
+	carrier = LineCarrier.new()
+	carrier.to = _me.global_position + Vector3(10, 0.3, 0)
+	_kolvers.carry_local(carrier)
+	for tick in 120:
+		await _ticks(1)
+		if not _kolvers.carried_local():
+			break
+	var face := BASE.x + BLOCK_AT.x - BLOCK_SIZE.x * 0.5
+	_expect("a block ends the ride", not _kolvers.carried_local() and _me.global_position.x < face,
+		"x %.2f, the block starts at %.2f" % [_me.global_position.x, face])
+
+	# Let go by the carrier before the end: the kolver keeps its speed.
+	await _place(PLEIN_AT + Vector3(-4, 0, 0))
+	carrier = LineCarrier.new()
+	carrier.to = _me.global_position + Vector3(20, 3, 0)
+	_kolvers.carry_local(carrier)
+	await _ticks(20)
+	var held := _me.velocity
+	_kolvers.release_local(carrier)
+	_expect("released", not _kolvers.carried_local(), _kolvers.carried_local())
+	await _ticks(1)
+	_expect("released keeps its velocity", Vector2(_me.velocity.x - held.x, _me.velocity.z - held.z).length() < 0.05,
+		"%s, had %s" % [_me.velocity, held])
+	await _ticks(60)
+
+
+func _check_launch() -> void:
+	var lift := Vector3(0, 10, 0)
+	var rise := lift.length_squared() / (2.0 * _me.config.gravity)
+	for cancel: bool in [true, false]:
+		await _place(PLEIN_AT + Vector3(0, 8, 0))
+		await _ticks(20)
+		var falling := _me.velocity.y
+		var from := _height()
+		_kolvers.launch_local(lift, cancel)
+		await _ticks(1)
+		var going := _me.velocity.y
+		var peak := from
+		for tick in 60:
+			await _ticks(1)
+			peak = maxf(peak, _height())
+		var gravity_tick: float = _me.config.gravity / Engine.physics_ticks_per_second
+		if cancel:
+			_check("launch with cancel_fall rises", peak - from, rise, 0.25)
+			_check("launch with cancel_fall: speed up", going, lift.y - gravity_tick, 0.05)
+		else:
+			_check("launch adds to the fall", going, falling + lift.y - gravity_tick, 0.05)
+			_expect("launch without cancel_fall rises less", peak - from < rise * 0.5, "%.2f m" % (peak - from))
 
 
 func _set_mods(me: int, values: Dictionary) -> void:
