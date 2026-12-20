@@ -6,9 +6,10 @@ extends "res://core/module.gd"
 ##       --with=ambachten:res://modules/ambachten/ambachten.tscn \
 ##       --with=test:res://tests/ambachten_module.gd
 ##
-## Choosing and switching a class grants and replaces the right mods, a
-## Stoker's ball flies faster than a Dijker's, wind-up and blast charges
-## follow, and a stand-in waves service closes the choice during a wave.
+## There are three classes. Choosing and switching a class grants and
+## replaces the right mods, a Stoker's ball flies faster than a Dijker's, a
+## Hardrijder runs faster than both, wind-up and blast charges follow, and a
+## stand-in waves service closes the choice during a wave.
 ## Prints AMBACHTEN PASS or AMBACHTEN FAIL and exits 0 or 1.
 
 class StandInWaves extends RefCounted:
@@ -46,7 +47,7 @@ func _run() -> void:
 	var me := ctx.net.local_id()
 
 	var kinds: Array = classes.kinds()
-	_expect("two classes", kinds.size() == 2, kinds.size())
+	_expect("three classes", kinds.map(func(k: Dictionary) -> String: return k["id"]) == ["stoker", "dijker", "hardrijder"], kinds.size())
 	for kind: Dictionary in kinds:
 		_expect("%s has text" % kind["id"], str(kind["motto"]) != "" and str(kind["description"]).length() > 40, kind["label"])
 		for key in ["id", "label", "motto", "description", "color", "icon"]:
@@ -67,6 +68,21 @@ func _run() -> void:
 	_expect("dijker holds 4 blasts", blast.max_charges_of_local() == 4, blast.max_charges_of_local())
 	var dijker_windup: float = stroke.call("_windup")
 	var dijker_speed := await _strike_speed(stroke)
+	var base_run: float = kolvers.local_kolver().config.max_speed
+
+	classes.request_class("hardrijder")
+	await _ticks(2)
+	_expect("now a hardrijder", classes.class_of(me) == "hardrijder", classes.class_of(me))
+	var hardrijder: Resource = load("res://modules/ambachten/hardrijder.tres")
+	var granted: Dictionary = hardrijder.get("mods")
+	for key: String in ["loop.snelheid", "loop.sprong", "loop.dras", "slag.schade"]:
+		_near("hardrijder %s" % key, mods.total(me, StringName(key)), float(granted.get(key, -1.0)))
+	_near("dijker korting is gone for the hardrijder", mods.total(me, &"bouw.korting"), 0.0)
+	_expect("the hardrijder looks like the dijker", hardrijder.get("look") == dijker.get("look") and hardrijder.get("icon") == dijker.get("icon"), hardrijder.get("icon"))
+	_expect("in its own colour", hardrijder.get("color") != dijker.get("color"), hardrijder.get("color"))
+	await _ticks(2)
+	_near("hardrijder runs faster", kolvers.local_kolver().config.max_speed / base_run, 1.0 + float(granted["loop.snelheid"]))
+	_expect("hardrijder holds 3 blasts", blast.max_charges_of_local() == 3, blast.max_charges_of_local())
 
 	classes.request_class("stoker")
 	await _ticks(2)

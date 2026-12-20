@@ -1,16 +1,19 @@
 extends "res://core/module.gd"
-## Classes. Every kolver is a Stoker or a Dijker (or whatever `ambachten`
-## holds). A class is an Ambacht resource: its text, its colour, its look and
+## Classes. Every kolver is a Stoker, a Dijker or a Hardrijder (or whatever
+## `ambachten` holds). A class is an Ambacht resource: its text, its colour, its look and
 ## the bonuses it grants through the "mods" service, under source "ambacht" of
 ## that peer. The host decides; every peer knows everyone's class.
 ##
-## The two in ambachten.tscn and the "mods" keys they grant:
+## The three in ambachten.tscn and the "mods" keys they grant:
 ##   stoker  slag.schade, slag.kracht, slag.opwinden (a heavy, slow swing),
 ##           and its signature slag.vol: extra ball speed for a stroke at full
 ##           wind-up (read by slag). Strong at striking balls at spirits.
 ##   dijker  bouw.korting, bouw.tempo, bouw.toren_bereik, slag.schade (less),
 ##           and its signature knal.ladingen + knal.herladen: one more blast,
 ##           sooner back, to get to where the next tower goes.
+##   hardrijder  loop.snelheid, loop.sprong, slag.schade (less), and its
+##           signature loop.dras: much faster through the bog (read by
+##           kolvers). For crossing the map and reaching what is built.
 ##
 ## Uses services "waves" (phase(), to know when classes may change; without
 ## it they always may), "mods" (set_source) and "kolvers" (set_look), all
