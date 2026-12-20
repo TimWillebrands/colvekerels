@@ -8,8 +8,8 @@ extends "res://core/module.gd"
 ## The layout is in scherm.tscn and the scenes next to it; the look is one
 ## Theme, thema.tres (fonts in letters/, textures in beelden/).
 ##
-## Uses services (all optional): "waves", "treasury", "towers", "classes",
-## "progress", "stroke", "blast", "mobs", "kolvers".
+## Uses services (all optional): "waves", "treasury", "towers", "structures",
+## "classes", "progress", "stroke", "blast", "mobs", "kolvers".
 ## Provides no service and registers no net names.
 ## Bus: listens to waves.phase, waves.cleared, waves.cheese, match.reset,
 ##   treasury.changed, tower.built, tower.denied, towers.mode, mob.died,

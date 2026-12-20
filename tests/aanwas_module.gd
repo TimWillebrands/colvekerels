@@ -241,6 +241,26 @@ func _run() -> void:
 	await _ticks(2)
 	_expect("ijspegeltoren unlocked", progress.unlocked("ijspegeltoren"), progress.team_points())
 
+	# The guild unlocks building pieces the same way.
+	_expect("tokkelbaan locked", not progress.unlocked("tokkelbaan") and not progress.unlocked("springplank"), "")
+	_expect("vlonder open", progress.unlocked("vlonder"), "")
+	ctx.bus.emit(&"waves.cleared", {"wave": 4, "of": 6, "flawless": true})
+	ctx.bus.emit(&"waves.cleared", {"wave": 5, "of": 6, "flawless": true})
+	await _ticks(2)
+	progress.request_team_node("tokkelhaak")
+	await _ticks(2)
+	_expect("tokkelhaak needs the tokkelbaan", not _node(progress, "tokkelhaak")["bought"], progress.team_points())
+	progress.request_team_node("tokkelbaan")
+	await _ticks(2)
+	_expect("tokkelbaan unlocked", progress.unlocked("tokkelbaan"), progress.team_points())
+	_expect("progress.unlocked says what", _unlocked.back() == "tokkelbaan", _unlocked)
+	progress.request_team_node("tokkelhaak")
+	await _ticks(2)
+	_near("the hook for everyone", mods.total(me, &"tokkel.haak"), 1.0)
+	progress.request_team_node("veerkracht")
+	await _ticks(2)
+	_expect("veerkracht needs the springplank", not _node(progress, "veerkracht")["bought"], progress.team_points())
+
 	# Starting over keeps the class and its start, nothing else.
 	ctx.bus.emit(&"match.reset", {})
 	await _ticks(3)
@@ -248,7 +268,8 @@ func _run() -> void:
 	_expect("reset web: the dijker's start only", _held(progress, me) == [dijker_start], _held(progress, me))
 	_same_mods("reset mods: the start's", mods.sources(me).get("web", {}), _web_mods(dijker_start))
 	_expect("reset team", progress.team_points() == 0 and not progress.unlocked("windmolen"), progress.team_points())
-	_near("reset team mods", mods.total(me, &"toren.windmolen.kracht"), 0.0)
+	_near("reset team mods", mods.total(me, &"toren.windmolen.kracht") + mods.total(me, &"tokkel.haak"), 0.0)
+	_expect("reset unlocks", not progress.unlocked("tokkelbaan"), "")
 	_finish("")
 
 

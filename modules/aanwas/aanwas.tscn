@@ -131,7 +131,55 @@ mods = {
 "toren.schade": 0.15
 }
 
+[sub_resource type="Resource" id="Knoop_tokkelbaan"]
+resource_name = "Touwslagersgilde"
+script = ExtResource("4_knoop")
+id = "tokkelbaan"
+label = "Touwslagersgilde"
+description = "Ontgrendelt de tokkelbaan: zet twee palen neer en glij langs de kabel over het moeras."
+cost = 1
+requires = ""
+unlocks = "tokkelbaan"
+mods = {}
+
+[sub_resource type="Resource" id="Knoop_tokkelhaak"]
+resource_name = "Stoomhaak"
+script = ExtResource("4_knoop")
+id = "tokkelhaak"
+label = "Stoomhaak"
+description = "Een haak met een stoommotortje trekt iedereen zelf langs de kabel van de tokkelbaan, ook bergop."
+cost = 2
+requires = "tokkelbaan"
+unlocks = ""
+mods = {
+"tokkel.haak": 1.0
+}
+
+[sub_resource type="Resource" id="Knoop_springplank"]
+resource_name = "Kermisgilde"
+script = ExtResource("4_knoop")
+id = "springplank"
+label = "Kermisgilde"
+description = "Ontgrendelt de springplank: een verende plank die je hoog en ver de lucht in gooit."
+cost = 1
+requires = ""
+unlocks = "springplank"
+mods = {}
+
+[sub_resource type="Resource" id="Knoop_veerkracht"]
+resource_name = "Veerkracht"
+script = ExtResource("4_knoop")
+id = "veerkracht"
+label = "Veerkracht"
+description = "Springplanken gooien iedereen 25% harder weg."
+cost = 1
+requires = "springplank"
+unlocks = ""
+mods = {
+"springplank.kracht": 0.25
+}
+
 [node name="aanwas" type="Node3D"]
 script = ExtResource("1_mod")
 web = ExtResource("2_web")
-gildeknopen = Array[ExtResource("4_knoop")]([SubResource("Knoop_windmolen"), SubResource("Knoop_ijspegeltoren"), SubResource("Knoop_scherpe_punten"), SubResource("Knoop_strakke_pees"), SubResource("Knoop_stormwieken"), SubResource("Knoop_brede_wieken"), SubResource("Knoop_strenge_vorst"), SubResource("Knoop_zware_pegels"), SubResource("Knoop_hoge_uitkijk"), SubResource("Knoop_gildeproef")])
+gildeknopen = Array[ExtResource("4_knoop")]([SubResource("Knoop_windmolen"), SubResource("Knoop_ijspegeltoren"), SubResource("Knoop_scherpe_punten"), SubResource("Knoop_strakke_pees"), SubResource("Knoop_stormwieken"), SubResource("Knoop_brede_wieken"), SubResource("Knoop_strenge_vorst"), SubResource("Knoop_zware_pegels"), SubResource("Knoop_hoge_uitkijk"), SubResource("Knoop_gildeproef"), SubResource("Knoop_tokkelbaan"), SubResource("Knoop_tokkelhaak"), SubResource("Knoop_springplank"), SubResource("Knoop_veerkracht")])
