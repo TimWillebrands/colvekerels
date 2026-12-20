@@ -161,23 +161,24 @@ func _joining() -> void:
 	found = Passen.candidates(deck, placed, {"point": Vector3(1.2, 0.45, 0.1), "yaw": 0.0}, 3, 0, flat)
 	_expect_xf("R does not turn a piece on an edge", found, Transform3D(Basis.IDENTITY, Vector3(2, 0, 0)), true)
 
-	# A ramp on the +Z edge of a deck one high: the low end joins, the ramp
-	# stands on the ground; the next variant joins the high end.
-	var high_deck := _placed(deck, Transform3D(Basis.IDENTITY, Vector3(0, 1, 0)), 2)
-	found = Passen.candidates(ramp, high_deck, {"point": Vector3(0.1, 1.5, 1.3), "yaw": 0.0}, 0, 0, flat)
-	_expect_xf("a ramp's low end joins a deck edge", found, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 5)), true)
-	_expect("two ways a ramp fits an edge", found.size() == 2, found.size())
-	found = Passen.candidates(ramp, high_deck, {"point": Vector3(0.1, 1.5, 1.3), "yaw": 0.0}, 0, 1, flat)
-	_expect_xf("the next variant joins the high end", found, Transform3D(Basis.IDENTITY, Vector3(0, -2, 5)), true)
-	found = Passen.candidates(ramp, high_deck, {"point": Vector3(0.1, 1.5, 1.3), "yaw": 0.0}, 0, 2, flat)
-	_expect_xf("variants wrap around", found, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 5)), true)
+	# A ramp on the +Z edge of the top of a stack three high: its ridge is
+	# level with the deck and it stands on the ground. Both ends are the same,
+	# so there is one way it fits.
+	var high_deck := _placed(deck, Transform3D(Basis.IDENTITY, Vector3(0, 2, 0)), 2)
+	found = Passen.candidates(ramp, high_deck, {"point": Vector3(0.1, 2.5, 1.3), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a ramp's end joins a deck edge on the ground", found, Transform3D(Basis.IDENTITY, Vector3(0, 0, 5)), true)
+	_expect("one way a ramp fits an edge", found.size() == 1, found.size())
 
-	# A deck on a ramp's low end has its top at the ridge.
+	# A ramp on a ramp's end continues the line on the ground.
 	var ramp_placed := _placed(ramp, Transform3D.IDENTITY, 3)
-	found = Passen.candidates(deck, ramp_placed, {"point": Vector3(0.2, 1.4, 4.4), "yaw": 0.0}, 0, 0, flat)
-	_expect_xf("a deck on a ramp's low end has its top at the ridge", found, Transform3D(Basis.IDENTITY, Vector3(0, 1, 5)), true)
-	found = Passen.candidates(deck, ramp_placed, {"point": Vector3(0.2, 3.4, -4.4), "yaw": 0.0}, 0, 0, flat)
-	_expect_xf("a deck on a ramp's high end has its top at the ridge", found, Transform3D(Basis.IDENTITY, Vector3(0, 3, -5)), true)
+	found = Passen.candidates(ramp, ramp_placed, {"point": Vector3(0.2, 2.4, 4.4), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a ramp joins a ramp end to end on the ground", found, Transform3D(Basis.IDENTITY, Vector3(0, 0, 8)), true)
+
+	# A deck on either end of a ramp has its top at the ridge.
+	found = Passen.candidates(deck, ramp_placed, {"point": Vector3(0.2, 2.4, 4.4), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a deck on a ramp's front end has its top at the ridge", found, Transform3D(Basis.IDENTITY, Vector3(0, 2, 5)), true)
+	found = Passen.candidates(deck, ramp_placed, {"point": Vector3(0.2, 2.4, -4.4), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a deck on a ramp's back end has its top at the ridge", found, Transform3D(Basis.IDENTITY, Vector3(0, 2, -5)), true)
 
 	# A pole stands on a deck's top, its foot on the planks.
 	found = Passen.candidates(pole, placed, {"point": Vector3(0.0, 0.5, 0.0), "yaw": 0.0}, 0, 0, flat)

@@ -17,7 +17,11 @@ to deck and jump onto a stacked one.
   R turns it a quarter.
 - `piece-edge`: aimed past a deck's edge the next deck lies flush against it.
 - `piece-stack`: aimed at a deck's middle the next deck stands 1 m higher; R turns it.
-- `piece-variant`: the wheel tries the other ways a piece fits (a ramp's low or high end on an edge).
+- `piece-variant`: the wheel tries the other ways a piece fits.
+- `piece-ramp`: Glijbaan is a level ridge 8 m long and 2.5 m up with two steep faces down to the
+  ground, 4 m wide. Its sockets sit at the two ends of the ridge: aimed at the edge of a stack three
+  high (top 2.5 m) it lies flush against it on the ground, and aimed at the end of another glijbaan
+  it continues the line on flat ground. Both ends are the same, so there is one way it fits.
 - `piece-refuse`: red ghost with a reason: "Niet op de weg", "Hier mag niet gebouwd worden" (market
   square), "Daar staat iets in de weg", "Er staat iemand in de weg", "Te ver weg", "Te weinig
   duiten", "Nog op slot".
