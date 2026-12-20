@@ -4,13 +4,18 @@ extends "res://core/module.gd"
 ##
 ##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
 ##       --level=res://tests/kaasmarkt_baan.tscn \
+##       --with=ambachten:res://modules/ambachten/ambachten.tscn \
 ##       --with=aanwas:res://modules/aanwas/aanwas.tscn \
 ##       --with=test:res://tests/aanwas_module.gd
 ##
-## Experience gives levels and points, steps cost points and grant their
-## mods, the loop path really makes the kolver faster and jump higher and
-## gives a blast charge, waves give team points, team nodes respect cost and
-## order and unlock towers, and match.reset puts it all back.
+## The web is whole (every node reachable, every key one a module reads, one
+## start per class). Experience gives levels and points. The start node of
+## the class is held for free; only nodes joined to a held one can be taken,
+## each for a point, never another class's start; what they give reaches the
+## mods and really makes the kolver faster and jump higher. A class change
+## gives every point back and moves the start. Waves give team points, team
+## nodes respect cost and order and unlock towers, and match.reset puts it
+## all back but the class's start.
 ## Prints AANWAS PASS or AANWAS FAIL and exits 0 or 1.
 
 const Layers = preload("res://core/layers.gd")
@@ -37,6 +42,14 @@ var _xp_events := 0
 var _levelups: Array[int] = []
 var _unlocked: Array[String] = []
 
+## Every mod key some module reads. A web node with another key gives nothing.
+const KNOWN_KEYS: Array[String] = [
+	"slag.schade", "slag.kracht", "slag.opwinden", "slag.vol", "slag.doorslag", "slag.inslag", "slag.zuig",
+	"bouw.korting", "bouw.tempo", "bouw.toren_schade", "bouw.toren_bereik", "bouw.toren_tempo",
+	"bouwsel.korting", "bouwsel.bereik", "tokkel.haak", "tokkel.snelheid", "springplank.kracht",
+	"loop.snelheid", "loop.sprong", "loop.raap", "loop.dras", "knal.herladen", "knal.ladingen",
+]
+
 
 func _module_setup() -> void:
 	ctx.bus.on(&"progress.xp", func(_data: Dictionary) -> void: _xp_events += 1)
@@ -53,8 +66,8 @@ func _run() -> void:
 	var progress := ctx.service(&"progress")
 	var mods := ctx.service(&"mods")
 	var kolvers := ctx.service(&"kolvers")
-	var blast := ctx.service(&"blast")
-	if progress == null or mods == null or kolvers == null or blast == null:
+	var classes := ctx.service(&"classes")
+	if progress == null or mods == null or kolvers == null or classes == null:
 		_finish("a service is missing")
 		return
 	kolvers.set_local_brain(_brain)
@@ -62,21 +75,72 @@ func _run() -> void:
 		await get_tree().physics_frame
 	_me = kolvers.local_kolver()
 	var me := ctx.net.local_id()
+	await _ticks(2)
 
-	# The shapes the book is built from.
-	var paths: Array = progress.paths()
-	_expect("three paths", paths.size() == 3, paths.size())
-	for path: Dictionary in paths:
-		_expect("path %s has four steps" % path["id"], (path["steps"] as Array).size() == 4, path["label"])
-		for step: Dictionary in path["steps"]:
-			_expect("step %s is described" % step["label"], str(step["description"]).length() > 20, step["description"])
+	# The web the book is drawn from.
+	var web: Array = progress.web_nodes(me)
+	_expect("about fifty nodes", web.size() >= 40, web.size())
+	for key in ["id", "label", "description", "pos", "links", "size", "start_for", "taken", "available"]:
+		_expect("web nodes have %s" % key, (web[0] as Dictionary).has(key), web[0].keys())
+	var links := _links(web)
+	var by_id := {}
+	for node: Dictionary in web:
+		by_id[node["id"]] = node
+	var odd: Array[String] = []
+	for node: Dictionary in web:
+		if str(node["description"]).length() < 15 or str(node["label"]) == "":
+			odd.append("%s: text" % node["id"])
+		for other: String in node["links"]:
+			if not by_id.has(other):
+				odd.append("%s: link to %s" % [node["id"], other])
+		var granted: Dictionary = _web_mods(node["id"])
+		if granted.is_empty():
+			odd.append("%s: grants nothing" % node["id"])
+		for key: String in granted:
+			if not KNOWN_KEYS.has(key):
+				odd.append("%s: key %s" % [node["id"], key])
+	_expect("every node described, linked and granting known keys", odd.is_empty(), odd)
+	_expect("the web holds together", _path(links, web[0]["id"], web[-1]["id"], {}).size() > 0 \
+			and _spread(links, web[0]["id"]) == web.size(), _spread(links, web[0]["id"]))
+	for kind: Dictionary in classes.kinds():
+		var starts := web.filter(func(n: Dictionary) -> bool: return n["start_for"] == kind["id"])
+		_expect("one start for %s" % kind["id"], starts.size() == 1 and starts[0]["size"] == "start", starts.size())
+	var groot := web.filter(func(n: Dictionary) -> bool: return n["size"] == "groot")
+	_expect("a few groot nodes", groot.size() >= 3 and groot.size() <= web.size() / 3, groot.size())
+
 	var nodes: Array = progress.team_nodes()
 	_expect("a team tree", nodes.size() >= 6, nodes.size())
 	for key in ["id", "label", "description", "cost", "requires", "bought", "available", "unlocks"]:
 		_expect("nodes have %s" % key, (nodes[0] as Dictionary).has(key), nodes[0].keys())
 
+	# The class's start is held for free.
+	_expect("a stoker by default", classes.class_of(me) == "stoker", classes.class_of(me))
+	var start := _start(progress, me, "stoker")
+	_expect("holds the stoker's start", _held(progress, me) == [start], _held(progress, me))
 	_expect("starts at level 1", progress.level(me) == 1, progress.level(me))
-	_expect("starts with one point", progress.points(me) == 1, progress.points(me))
+	_expect("the start was free: one point", progress.points(me) == 1, progress.points(me))
+	_same_mods("start grants its mods", mods.sources(me).get("web", {}), _web_mods(start))
+
+	# Only nodes joined to a held one, a point each.
+	var far: String = groot.filter(func(n: Dictionary) -> bool: return _path(links, start, n["id"], {}).size() > 3)[0]["id"]
+	_expect("a far node is not available", not _node_in(progress.web_nodes(me), far)["available"], far)
+	progress.request_web_node(far)
+	await _ticks(2)
+	_expect("a far node cannot be taken", _held(progress, me) == [start] and progress.points(me) == 1, _held(progress, me))
+	var next: String = links[start][0]
+	_expect("a joined node is available", _node_in(progress.web_nodes(me), next)["available"], next)
+	progress.request_web_node(next)
+	await _ticks(2)
+	_expect("a joined node is taken", _held(progress, me).has(next), _held(progress, me))
+	_expect("for one point", progress.points(me) == 0, progress.points(me))
+	_same_mods("it grants its mods on top", mods.sources(me).get("web", {}), _sum_mods([start, next]))
+	var after: String = links[start].filter(func(id: String) -> bool: return id != next)[0]
+	progress.request_web_node(after)
+	await _ticks(2)
+	_expect("no point, no node", not _held(progress, me).has(after), _held(progress, me))
+	_expect("nothing available without a point", progress.web_nodes(me).all(func(n: Dictionary) -> bool: return not n["available"]), "")
+	progress.request_web_node("nergens")
+	await _ticks(2)
 
 	# Experience: 500 damage by a ball is 50 xp, level 2.
 	ctx.bus.emit(&"mob.hit", {"id": 1, "kind": "kaasdief", "pos": Vector3.ZERO, "amount": 500.0, "by": me, "source": &"bal", "left": 0.0})
@@ -85,48 +149,58 @@ func _run() -> void:
 	_expect("level 2", progress.level(me) == 2, progress.level(me))
 	_expect("levelup told", _levelups == [2], _levelups)
 	_expect("progress.xp told", _xp_events >= 1, _xp_events)
-	_expect("two points", progress.points(me) == 2, progress.points(me))
+	_expect("a point again", progress.points(me) == 1, progress.points(me))
 	ctx.bus.emit(&"mob.died", {"id": 1, "kind": "kaasdief", "pos": Vector3.ZERO, "by": me, "source": &"bal", "reward": 5})
 	ctx.bus.emit(&"mob.died", {"id": 2, "kind": "kaasdief", "pos": Vector3.ZERO, "by": me, "source": &"toren.pijltoren", "reward": 5})
 	ctx.bus.emit(&"mob.hit", {"id": 3, "kind": "kaasdief", "pos": Vector3.ZERO, "amount": 100.0, "by": me, "source": &"toren.pijltoren", "left": 0.0})
 	ctx.bus.emit(&"tower.built", {"id": 1, "kind": "pijltoren", "pos": Vector3.ZERO, "by": me})
+	ctx.bus.emit(&"structure.built", {"id": 1, "kind": "vlonder", "pos": Vector3.ZERO, "by": me})
 	ctx.bus.emit(&"treasury.picked", {"pos": Vector3.ZERO, "amount": 10, "peer": me})
 	ctx.bus.emit(&"treasury.picked", {"pos": Vector3.ZERO, "amount": 10, "peer": 0})
 	ctx.bus.emit(&"mob.hit", {"id": 4, "kind": "kaasdief", "pos": Vector3.ZERO, "amount": 100.0, "by": 0, "source": &"toren.pijltoren", "left": 0.0})
 	await _seconds(0.5)
-	_near("xp from kills, towers and coins", progress.xp_of(me), 50.0 + 3.0 + 1.0 + 4.0 + 8.0 + 4.0)
+	var aanwas: Node = get_parent().get_node(^"aanwas")
+	var built_xp: float = aanwas.get(&"xp_per_tower_built") + aanwas.get(&"xp_per_structure_built")
+	_near("xp from kills, towers, pieces and coins", progress.xp_of(me), 50.0 + 3.0 + 1.0 + 4.0 + built_xp + 4.0)
 
-	# Steps cost points and grant their mods.
-	progress.request_step("slag")
-	progress.request_step("slag")
-	progress.request_step("slag")
+	# A Stoker cannot take another class's start, even when next to it.
+	ctx.bus.emit(&"mob.hit", {"id": 5, "kind": "bullebak", "pos": Vector3.ZERO, "amount": 30000.0, "by": me, "source": &"bal", "left": 0.0})
+	await _seconds(0.5)
+	var dijker_start := _start(progress, me, "dijker")
+	var road := _path(links, next, dijker_start, {start: true})
+	for id: String in road.slice(1, road.size() - 1):
+		progress.request_web_node(id)
+		await _ticks(2)
+	_expect("walked to the dijker's start", road.size() > 2 and road.slice(0, road.size() - 1).all(func(id: String) -> bool: return _held(progress, me).has(id)), road)
+	progress.request_web_node(dijker_start)
 	await _ticks(2)
-	_expect("two slag steps, no more", progress.step(me, "slag") == 2, progress.step(me, "slag"))
-	_expect("no points left", progress.points(me) == 0, progress.points(me))
-	_near("slag schade", mods.total(me, &"slag.schade"), 0.2)
-	_near("slag kracht", mods.total(me, &"slag.kracht"), 0.1)
-	_near("slag opwinden", mods.total(me, &"slag.opwinden"), 0.25)
-	progress.request_step("nergens")
-	await _ticks(2)
+	_expect("never another class's start", not _held(progress, me).has(dijker_start), _held(progress, me))
+	var spent_before: int = progress.points(me)
 
-	# The loop path changes how the kolver moves.
+	# A class change gives every point back and moves the start.
 	var speed_before := await _run_speed()
 	var jump_before := await _jump_height()
-	var charges_before: int = blast.max_charges_of_local()
-	ctx.bus.emit(&"mob.hit", {"id": 5, "kind": "bullebak", "pos": Vector3.ZERO, "amount": 4500.0, "by": me, "source": &"bal", "left": 0.0})
-	await _seconds(0.5)
-	_expect("level 6 after 520 xp", progress.level(me) == 6, progress.level(me))
-	_expect("four points", progress.points(me) == 4, progress.points(me))
-	for i in 3:
-		progress.request_step("loop")
+	var snelheid_before: float = mods.total(me, &"loop.snelheid")
+	var sprong_before: float = mods.total(me, &"loop.sprong")
+	var earned: int = spent_before + road.size() - 1
+	classes.request_class("dijker")
 	await _ticks(2)
-	_expect("three loop steps", progress.step(me, "loop") == 3, progress.step(me, "loop"))
+	_expect("holds only the dijker's start", _held(progress, me) == [dijker_start], _held(progress, me))
+	_expect("every point back", progress.points(me) == earned, "%d, wanted %d" % [progress.points(me), earned])
+	_same_mods("only the new start's mods", mods.sources(me).get("web", {}), _web_mods(dijker_start))
+	var running := _best_toward(progress, me, links, &"loop.snelheid", &"loop.sprong")
+	for id: String in running:
+		progress.request_web_node(id)
+		await _ticks(2)
+	_expect("took the nodes toward speed", running.all(func(id: String) -> bool: return _held(progress, me).has(id)), running)
+	var snelheid_after: float = mods.total(me, &"loop.snelheid")
+	var sprong_after: float = mods.total(me, &"loop.sprong")
+	_expect("the web made it faster", snelheid_after > snelheid_before and sprong_after > sprong_before, "%.2f %.2f" % [snelheid_after, sprong_after])
 	var speed_after := await _run_speed()
 	var jump_after := await _jump_height()
-	_near("runs 15% faster", speed_after / speed_before, 1.15)
-	_expect("jumps 35% higher", absf(jump_after / jump_before - 1.35) < 0.08, "%.2f m vs %.2f m" % [jump_after, jump_before])
-	_expect("one blast more", blast.max_charges_of_local() == charges_before + 1, blast.max_charges_of_local())
-	_near("raap radius", mods.total(me, &"loop.raap"), 0.5)
+	_near("runs as fast as the mods say", speed_after / speed_before, (1.0 + snelheid_after) / (1.0 + snelheid_before))
+	_expect("jumps as high as the mods say", absf(jump_after / jump_before - (1.0 + sprong_after) / (1.0 + sprong_before)) < 0.08,
+			"%.2f m vs %.2f m" % [jump_after, jump_before])
 
 	# The team: points from waves, nodes in order and within the purse.
 	_expect("no team points yet", progress.team_points() == 0, progress.team_points())
@@ -166,18 +240,126 @@ func _run() -> void:
 	progress.request_team_node("ijspegeltoren")
 	await _ticks(2)
 	_expect("ijspegeltoren unlocked", progress.unlocked("ijspegeltoren"), progress.team_points())
-	_near("waves gave everyone xp", progress.xp_of(me), 520.0 + 3.0 * 15.0)
 
-	# Starting over.
+	# Starting over keeps the class and its start, nothing else.
 	ctx.bus.emit(&"match.reset", {})
 	await _ticks(3)
 	_expect("reset level", progress.level(me) == 1 and progress.points(me) == 1, progress.level(me))
-	_expect("reset steps", progress.step(me, "loop") == 0, progress.step(me, "loop"))
+	_expect("reset web: the dijker's start only", _held(progress, me) == [dijker_start], _held(progress, me))
+	_same_mods("reset mods: the start's", mods.sources(me).get("web", {}), _web_mods(dijker_start))
 	_expect("reset team", progress.team_points() == 0 and not progress.unlocked("windmolen"), progress.team_points())
-	_near("reset mods", mods.total(me, &"slag.schade") + mods.total(me, &"toren.windmolen.kracht") + mods.total(me, &"loop.snelheid"), 0.0)
-	_near("reset run speed", await _run_speed(), speed_before)
-	_expect("reset blasts", blast.max_charges_of_local() == charges_before, blast.max_charges_of_local())
+	_near("reset team mods", mods.total(me, &"toren.windmolen.kracht"), 0.0)
 	_finish("")
+
+
+## id -> every id joined to it, both ways.
+func _links(web: Array) -> Dictionary:
+	var links := {}
+	for node: Dictionary in web:
+		if not links.has(node["id"]):
+			links[node["id"]] = []
+		for other: String in node["links"]:
+			links[node["id"]].append(other)
+			if not links.has(other):
+				links[other] = []
+			links[other].append(node["id"])
+	return links
+
+
+## The shortest way from one id to another, both ends included; [] when none.
+## `avoid` holds ids the way may not pass through.
+func _path(links: Dictionary, from: String, to: String, avoid: Dictionary) -> Array:
+	var came := {from: ""}
+	var todo := [from]
+	while not todo.is_empty():
+		var here: String = todo.pop_front()
+		if here == to:
+			var way := [here]
+			while came[way[0]] != "":
+				way.push_front(came[way[0]])
+			return way
+		for other: String in links.get(here, []):
+			if not came.has(other) and not avoid.has(other):
+				came[other] = here
+				todo.append(other)
+	return []
+
+
+func _spread(links: Dictionary, from: String) -> int:
+	var seen := {from: true}
+	var todo := [from]
+	while not todo.is_empty():
+		for other: String in links.get(todo.pop_front(), []):
+			if not seen.has(other):
+				seen[other] = true
+				todo.append(other)
+	return seen.size()
+
+
+## The nodes to take, in order, to reach the closest node granting `key`
+## (and then one granting `also`).
+func _best_toward(progress: Object, me: int, links: Dictionary, key: StringName, also: StringName) -> Array:
+	var starts := {}
+	for node: Dictionary in progress.web_nodes(me):
+		if node["size"] == "start":
+			starts[node["id"]] = true
+	var way: Array = []
+	for wanted: StringName in [key, also]:
+		var held := _held(progress, me) + way
+		var best: Array = []
+		for node: Dictionary in progress.web_nodes(me):
+			if held.has(node["id"]) or node["size"] == "start" or not _web_mods(node["id"]).has(String(wanted)):
+				continue
+			for from: String in held:
+				var road := _path(links, from, node["id"], starts)
+				if road.size() > 1 and (best.is_empty() or road.size() < best.size()):
+					best = road
+		way += best.slice(1)
+	return way
+
+
+func _start(progress: Object, me: int, kind: String) -> String:
+	for node: Dictionary in progress.web_nodes(me):
+		if node["start_for"] == kind:
+			return node["id"]
+	return ""
+
+
+func _held(progress: Object, me: int) -> Array:
+	return progress.web_nodes(me).filter(func(n: Dictionary) -> bool: return n["taken"]).map(func(n: Dictionary) -> String: return n["id"])
+
+
+func _node_in(web: Array, id: String) -> Dictionary:
+	for node: Dictionary in web:
+		if node["id"] == id:
+			return node
+	return {}
+
+
+## What a web node grants, read from the module's resource (the service does
+## not hand out mods).
+func _web_mods(id: String) -> Dictionary:
+	var aanwas: Node = get_parent().get_node(^"aanwas")
+	for knoop: Resource in aanwas.get(&"web").get(&"nodes"):
+		if knoop.get(&"id") == id:
+			return knoop.get(&"mods")
+	return {}
+
+
+func _sum_mods(ids: Array) -> Dictionary:
+	var sum := {}
+	for id: String in ids:
+		var granted := _web_mods(id)
+		for key: String in granted:
+			sum[key] = float(sum.get(key, 0.0)) + float(granted[key])
+	return sum
+
+
+func _same_mods(what: String, found: Dictionary, wanted: Dictionary) -> void:
+	var good := found.size() == wanted.size()
+	for key: String in wanted:
+		good = good and absf(float(found.get(key, -99.0)) - float(wanted[key])) < 0.001
+	_expect(what, good, "%s, wanted %s" % [found, wanted])
 
 
 func _node(progress: Object, id: String) -> Dictionary:

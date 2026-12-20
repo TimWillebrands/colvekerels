@@ -30,7 +30,7 @@ TESTS=(
 	"schatkist|$SOLO $KAAL --with=schatkist:res://modules/schatkist/schatkist.tscn --with=test:res://tests/schatkist_module.gd"
 	"torens|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=test:res://tests/torens_module.gd"
 	"ambachten|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=test:res://tests/ambachten_module.gd"
-	"aanwas|$SOLO $KAAL --with=aanwas:res://modules/aanwas/aanwas.tscn --with=test:res://tests/aanwas_module.gd"
+	"aanwas|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=aanwas:res://modules/aanwas/aanwas.tscn --with=test:res://tests/aanwas_module.gd"
 	"aanwas_boog|$SOLO $KAAL --with=test:res://tests/aanwas_boog_module.gd"
 	"effecten|$SOLO $KAAL --with=effecten:res://modules/effecten/effecten.tscn --with=test:res://tests/effecten_module.gd"
 	"smoke|tests/smoke.sh"

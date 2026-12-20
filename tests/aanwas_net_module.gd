@@ -1,14 +1,19 @@
 extends "res://core/module.gd"
-## Host, client and late joiner agree on classes, levels, steps and team
-## nodes. Run by tests/aanwas_net.sh, with the ambachten and aanwas modules.
+## Host, client and late joiner agree on classes, levels, web nodes, mods and
+## team nodes. Run by tests/aanwas_net.sh, with the ambachten and aanwas
+## modules.
 ##
-## Host:   --aanwas-net=host    picks Stoker and a bouw step; on the client's
-##                              word it stands in for the game: damage by the
-##                              client and a flawless wave. It compares every
-##                              report with what it knows itself, prints
-##                              AANWAS NET PASS or FAIL after two reports.
-## Client: --aanwas-net=client  picks Dijker, steps on loop and slag, buys the
-##                              windmolen for the team, reports, stays.
+## Host:   --aanwas-net=host    picks Stoker and takes a node of the web; on
+##                              the client's word it stands in for the game:
+##                              damage by the client and a flawless wave. It
+##                              compares every report with what it knows
+##                              itself, prints AANWAS NET PASS or FAIL after
+##                              two reports.
+## Client: --aanwas-net=client  picks Dijker, takes two nodes, buys the
+##                              windmolen for the team, then becomes a Stoker
+##                              (every point back, the start moves) and takes
+##                              the node that makes it run faster. Checks its
+##                              own run speed, reports, stays.
 ## Late:   --aanwas-net=late    joins afterwards and reports what it was sent.
 
 var _role := "host"
@@ -37,7 +42,8 @@ func _run_host() -> void:
 	var progress := ctx.service(&"progress")
 	await _ticks(5)
 	classes.request_class("stoker")
-	progress.request_step("bouw")
+	await _ticks(2)
+	progress.request_web_node(_first_available(progress, ctx.net.local_id()))
 	print("[aanwasnet] host ready")
 
 
@@ -80,19 +86,33 @@ func _run_client() -> void:
 		await get_tree().physics_frame
 	await _ticks(10)
 	var me := ctx.net.local_id()
+	var mods := ctx.service(&"mods")
 	classes.request_class("dijker")
-	progress.request_step("loop")
-	ctx.net.send_to_host(&"aanwasnet:feed")
-	while progress.level(me) < 2 or progress.team_points() < 2:
+	while _held(progress, me) != [_start(progress, me, "dijker")]:
 		await get_tree().physics_frame
-	progress.request_step("slag")
+	progress.request_web_node(_first_available(progress, me))
+	ctx.net.send_to_host(&"aanwasnet:feed")
+	while progress.level(me) < 2 or progress.team_points() < 2 or _held(progress, me).size() != 2:
+		await get_tree().physics_frame
+	progress.request_web_node(_first_available(progress, me))
 	progress.request_team_node("windmolen")
-	while progress.step(me, "slag") < 1 or not progress.unlocked("windmolen"):
+	while _held(progress, me).size() < 3 or not progress.unlocked("windmolen"):
+		await get_tree().physics_frame
+	var earned: int = progress.points(me) + 2
+	classes.request_class("stoker")
+	while _held(progress, me) != [_start(progress, me, "stoker")]:
+		await get_tree().physics_frame
+	if progress.points(me) != earned:
+		print("[aanwasnet] the class change did not give every point back: %d, wanted %d" % [progress.points(me), earned])
+		_failed = true
+	progress.request_web_node("aanloop")
+	while not _held(progress, me).has("aanloop"):
 		await get_tree().physics_frame
 	await _ticks(10)
 	var speed: float = kolvers.local_kolver().config.max_speed
-	print("[aanwasnet] client run speed %.2f (base 7, loop step 1 gives 15%%)" % speed)
-	if absf(speed - 8.05) > 0.01:
+	var wanted: float = 7.0 * (1.0 + mods.total(me, &"loop.snelheid"))
+	print("[aanwasnet] client run speed %.2f, wanted %.2f (base 7 with the web's loop.snelheid)" % [speed, wanted])
+	if absf(speed - wanted) > 0.01 or mods.total(me, &"loop.snelheid") <= 0.0:
 		print("[aanwasnet] client run speed is wrong")
 		_failed = true
 	_report()
@@ -129,10 +149,11 @@ func _summary() -> String:
 	ids.sort()
 	var parts: Array[String] = []
 	for peer_id: int in ids:
-		parts.append("%s L%d P%d slag%d bouw%d loop%d korting%.2f snelheid%.2f" % [
-			classes.class_of(peer_id), progress.level(peer_id), progress.points(peer_id),
-			progress.step(peer_id, "slag"), progress.step(peer_id, "bouw"), progress.step(peer_id, "loop"),
-			mods.total(peer_id, &"bouw.korting"), mods.total(peer_id, &"loop.snelheid"),
+		var held := _held(progress, peer_id)
+		held.sort()
+		parts.append("%s L%d P%d [%s] schade%.2f korting%.2f snelheid%.2f" % [
+			classes.class_of(peer_id), progress.level(peer_id), progress.points(peer_id), ",".join(held),
+			mods.total(peer_id, &"slag.schade"), mods.total(peer_id, &"bouw.korting"), mods.total(peer_id, &"loop.snelheid"),
 		])
 	var bought: Array[String] = []
 	for node: Dictionary in progress.team_nodes():
@@ -140,6 +161,24 @@ func _summary() -> String:
 			bought.append(node["id"])
 	parts.append("team %d %s" % [progress.team_points(), ",".join(bought)])
 	return " | ".join(parts)
+
+
+func _held(progress: Object, peer_id: int) -> Array:
+	return progress.web_nodes(peer_id).filter(func(n: Dictionary) -> bool: return n["taken"]).map(func(n: Dictionary) -> String: return n["id"])
+
+
+func _start(progress: Object, peer_id: int, kind: String) -> String:
+	for node: Dictionary in progress.web_nodes(peer_id):
+		if node["start_for"] == kind:
+			return node["id"]
+	return ""
+
+
+func _first_available(progress: Object, peer_id: int) -> String:
+	for node: Dictionary in progress.web_nodes(peer_id):
+		if node["available"]:
+			return node["id"]
+	return ""
 
 
 func _ticks(count: int) -> void:
