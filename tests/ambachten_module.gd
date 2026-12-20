@@ -78,7 +78,7 @@ func _run() -> void:
 	for key: String in ["loop.snelheid", "loop.sprong", "loop.dras", "slag.schade"]:
 		_near("hardrijder %s" % key, mods.total(me, StringName(key)), float(granted.get(key, -1.0)))
 	_near("bouwkundige korting is gone for the hardrijder", mods.total(me, &"bouw.korting"), 0.0)
-	_expect("the hardrijder looks like the bouwkundige", hardrijder.get("look") == bouwkundige.get("look") and hardrijder.get("icon") == bouwkundige.get("icon"), hardrijder.get("icon"))
+	_expect("the hardrijder has a figure and picture of its own", hardrijder.get("look") != bouwkundige.get("look") and hardrijder.get("icon") != bouwkundige.get("icon"), hardrijder.get("icon"))
 	_expect("in its own colour", hardrijder.get("color") != bouwkundige.get("color"), hardrijder.get("color"))
 	await _ticks(2)
 	_near("hardrijder runs faster", kolvers.local_kolver().config.max_speed / base_run, 1.0 + float(granted["loop.snelheid"]))
