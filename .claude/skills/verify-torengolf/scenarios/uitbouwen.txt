@@ -1,0 +1,57 @@
+# Kaasmarkt: the ground outside the market square is a bog. Pick a class, lay
+# a row of decks west out of the square's corner and over the brook with
+# 4 + left mouse, walk out over them, step off into the bog, wade back on, and
+# build a tower from the end of the row.
+wait 3
+tap 1                       # pick the first class: captures the mouse
+wait 1
+state start
+walkto 33 1.5               # the north-west corner of the square
+face 20 1.5                 # look west, out over the brook
+tap 4                       # vlonder
+aim 30.5 0 1.8              # the corner of the square, outside the no-build circle
+wait 0.6
+state gekozen
+shot 01_ghost_op_plein
+expect gekozen structure_selected == vlonder
+click left
+wait 0.4
+state een
+expect een structures == 1
+aim 28.8 0.4 2              # just past its west edge: the next one lies flush, out over the bank
+wait 0.5
+shot 02_ghost_over_beek
+click left
+wait 0.4
+aim 26.8 0.4 2
+wait 0.5
+click left
+wait 0.4
+aim 24.8 0.4 2
+wait 0.5
+click left
+wait 0.4
+aim 22.8 0.4 2
+wait 0.5
+click left
+wait 0.4
+state rij
+shot 03_rij
+expect rij structures == 5
+click right                 # leave build mode
+wait 0.3
+walkto 30 2                 # up onto the first deck: no jump
+state op
+expect op kolver_y >= 0.45
+walkto 22 2                 # out over the brook to the far end
+state overkant
+shot 04_overkant
+expect overkant kolver_y >= 0.45
+walkto 19.5 2 8             # step off: the meadow is a bog
+state dras
+shot 05_in_dras
+expect dras kolver_y < 0.2
+walkto 22 2 8               # wade back and step up
+state terug
+expect terug kolver_y >= 0.45
+quit
