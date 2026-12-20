@@ -1,15 +1,16 @@
 // The material of every Crocotile model (given by sfeer/model_import.gd):
 // the nearest-filtered atlas, cut out at alpha_scissor, both sides drawn, in
-// the pixel light. Texels of the kit's lamp colour glow amber; a spirit's
+// Godot's own physically based light, matte like painted wood. Texels of the kit's lamp colour glow amber; a spirit's
 // cyan parts and grey body glow zeevonk when spirit_glow/spirit_eye_glow are set.
 shader_type spatial;
 render_mode cull_disabled;
 
-#include "res://sfeer/pixellicht.gdshaderinc"
-
 uniform sampler2D albedo_texture : source_color, filter_nearest, repeat_disable;
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.5;
+// Matte painted surfaces: a broad, faint sheen, no mirror highlights.
+uniform float roughness : hint_range(0.0, 1.0) = 0.85;
+uniform float specular : hint_range(0.0, 1.0) = 0.3;
 
 group_uniforms lamp;
 // Texels within lamp_tolerance (per channel, 0..1) of lamp_color emit
@@ -57,8 +58,8 @@ void fragment() {
 	ALBEDO = albedo;
 	ALPHA = texel.a * albedo_color.a * COLOR.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
-	ROUGHNESS = 1.0;
-	PIXEL_LIGHT_TEXEL(UV * vec2(textureSize(albedo_texture, 0)));
+	ROUGHNESS = roughness;
+	SPECULAR = specular;
 
 	vec3 srgb = to_srgb(texel.rgb);
 	vec3 off = abs(srgb - to_srgb(lamp_color));
