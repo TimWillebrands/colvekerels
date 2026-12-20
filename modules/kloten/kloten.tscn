@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/kloten/kloten.gd" id="1_pne67"]
+[ext_resource type="PackedScene" path="res://modules/kloten/kloot_klei.tscn" id="2_kv7e5"]
+[ext_resource type="PackedScene" path="res://modules/kloten/kloot_ijzer.tscn" id="3_ws0dq"]
+
+[node name="kloten" type="Node3D" unique_id=1282228058]
+script = ExtResource("1_pne67")
+kinds = Dictionary[String, PackedScene]({
+"ijzer": ExtResource("3_ws0dq"),
+"klei": ExtResource("2_kv7e5")
+})

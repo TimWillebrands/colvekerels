@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end smoke test: a headless host, a client that strikes a ball and
 # blast-jumps, and a client that joins late. Passes when all three agree.
+# It plays on tests/smoke_baan.tscn, a frozen copy of the first test course,
+# so that the real levels can change freely.
 #
 #   GODOT=/path/to/godot tests/smoke.sh
 set -u
@@ -11,7 +13,7 @@ cd "$(dirname "$0")/.." || exit 1
 LOGS="$(mktemp -d)"
 WITH="--with=smoke:res://tests/smoke_module.gd"
 
-"$GODOT" --headless --path . -- --host --port="$PORT" "$WITH" --smoke-reports=2 --quit-after=110 >"$LOGS/host.log" 2>&1 &
+"$GODOT" --headless --path . -- --host --port="$PORT" --level=res://tests/smoke_baan.tscn "$WITH" --smoke-reports=2 --quit-after=110 >"$LOGS/host.log" 2>&1 &
 HOST_PID=$!
 sleep 2
 

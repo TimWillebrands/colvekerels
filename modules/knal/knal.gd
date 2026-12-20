@@ -12,11 +12,21 @@ extends "res://core/module.gd"
 const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
 
-const EYE_HEIGHT := 1.5
+@export var max_charges := 3
+## Seconds to win one charge back.
+@export var recharge_seconds := 8.0
+@export_group("Blast")
+## How far the blast reaches, in metres.
+@export var radius := 5.0
+## The speed it gives to something right next to it, in m/s.
+@export var speed := 15.0
+## How far from the eye a blast can be set off.
+@export var ray_length := 3.0
 
 var _host_charges: Dictionary = {}  # host: peer id -> float
 var _local_charges := 0.0
-var _label: Label
+
+@onready var _label: Label = %Lading
 
 
 func _module_setup() -> void:
@@ -24,9 +34,7 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"knal:request", _host_on_request)
 	ctx.net.on_event(&"knal:boom", _on_boom)
 	ctx.provide(&"blast", self)
-	_local_charges = cfg.num("max_charges", 3.0)
-	if not ctx.headless:
-		_build_ui()
+	_local_charges = max_charges
 
 
 # --- service ---------------------------------------------------------------
@@ -51,11 +59,10 @@ func _host_on_request(sender: int, data: Variant) -> void:
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null or not (data is Dictionary):
 		return
-	var found: Variant = kolvers.position_of(sender)
+	var found: Variant = kolvers.eye_of(sender)
 	if found == null:
 		return
-	var max_charges := cfg.num("max_charges", 3.0)
-	var left: float = _host_charges.get(sender, max_charges)
+	var left: float = _host_charges.get(sender, float(max_charges))
 	if left < 1.0:
 		return
 	left -= 1.0
@@ -66,29 +73,26 @@ func _host_on_request(sender: int, data: Variant) -> void:
 	if direction.length_squared() < 0.01:
 		direction = Vector3.DOWN
 	direction = direction.normalized()
-	var at: Vector3 = found
-	var eye := at + Vector3.UP * EYE_HEIGHT
-	var reach := cfg.num("ray_length", 3.0)
-	var point := eye + direction * reach
+	var eye: Vector3 = found
+	var point := eye + direction * ray_length
 	var query := PhysicsRayQueryParameters3D.create(eye, point, Layers.WORLD)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		point = hit["position"]
 	ctx.net.broadcast(&"knal:boom", {
-		"pos": point, "radius": cfg.num("radius", 5.0), "speed": cfg.num("speed", 15.0),
-		"by": sender, "left": left,
+		"pos": point, "radius": radius, "speed": speed, "by": sender, "left": left,
 	})
 
 
 func _physics_process(delta: float) -> void:
-	var max_charges := cfg.num("max_charges", 3.0)
-	var gain := delta / maxf(cfg.num("recharge_seconds", 8.0), 0.1)
+	if ctx == null:
+		return
+	var gain := delta / maxf(recharge_seconds, 0.1)
 	_local_charges = minf(_local_charges + gain, max_charges)
 	if ctx.net.is_host():
 		for peer_id: int in _host_charges:
 			_host_charges[peer_id] = minf(float(_host_charges[peer_id]) + gain, max_charges)
-	if _label != null:
-		_label.text = "Knal: %d" % int(_local_charges)
+	_label.text = "Knal: %d" % int(_local_charges)
 
 
 # --- every peer ------------------------------------------------------------
@@ -103,13 +107,13 @@ func _on_boom(_sender: int, data: Variant) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if ctx.headless or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if ctx == null or ctx.headless or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	if event.is_action_pressed(&"knal_blast"):
 		request_blast()
 
 
-func _flash(at: Vector3, radius: float) -> void:
+func _flash(at: Vector3, reach: float) -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.5
 	mesh.height = 1.0
@@ -125,19 +129,6 @@ func _flash(at: Vector3, radius: float) -> void:
 	add_child(flash)
 	var tween := create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(flash, "scale", Vector3.ONE * radius, 0.25)
+	tween.tween_property(flash, "scale", Vector3.ONE * reach, 0.25)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.25)
 	tween.chain().tween_callback(flash.queue_free)
-
-
-func _build_ui() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	_label = Label.new()
-	_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_label.position += Vector2(-16, -10)
-	_label.add_theme_font_size_override("font_size", 20)
-	_label.add_theme_color_override("font_color", Color("ffb84d"))
-	layer.add_child(_label)

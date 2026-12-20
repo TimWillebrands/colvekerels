@@ -1,15 +1,15 @@
 extends RefCounted
 ## Turns keyboard and mouse into movement intent. A brain is anything with
-## `yaw`, `pitch`, `look(relative)` and `sample()`; bots supply their own.
+## `yaw`, `pitch`, `look(turn)` and `sample()`; bots supply their own.
 
 var yaw := 0.0
 var pitch := -0.15
-var sensitivity := 0.0025
 
 
-func look(relative: Vector2) -> void:
-	yaw = wrapf(yaw - relative.x * sensitivity, -PI, PI)
-	pitch = clampf(pitch - relative.y * sensitivity, -1.45, 1.45)
+## `turn` is in radians: x to the right, y down.
+func look(turn: Vector2) -> void:
+	yaw = wrapf(yaw - turn.x, -PI, PI)
+	pitch = clampf(pitch - turn.y, -1.45, 1.45)
 
 
 func sample() -> Dictionary:

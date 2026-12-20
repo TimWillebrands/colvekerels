@@ -1,14 +1,12 @@
 extends RefCounted
-## Everything a module may touch outside its own folder.
+## Everything a module may touch outside its own scene.
 ## Modules receive one of these; they never reach for globals or each other.
 
 const Net = preload("res://core/net/net.gd")
 const Bus = preload("res://core/bus.gd")
-const Tuning = preload("res://core/tuning.gd")
 
 var net: Net
 var bus: Bus
-var tuning: Tuning
 var args: Dictionary = {}
 var headless: bool = false
 

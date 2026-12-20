@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://core/shell/menu.gd" id="1_hkht2"]
+
+[node name="Menu" type="Control" unique_id=56157115]
+layout_mode = 3
+anchors_preset = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_hkht2")
+
+[node name="Achtergrond" type="ColorRect" parent="." unique_id=704461271]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.105882354, 0.16078432, 0.2509804, 1)
+
+[node name="Midden" type="CenterContainer" parent="." unique_id=1459849144]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Kolom" type="VBoxContainer" parent="Midden" unique_id=1875194861]
+custom_minimum_size = Vector2(380, 0)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Titel" type="Label" parent="Midden/Kolom" unique_id=271360837]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+theme_override_colors/font_color = Color(1, 0.72156864, 0.3019608, 1)
+text = "TORENGOLF"
+horizontal_alignment = 1
+
+[node name="Ondertitel" type="Label" parent="Midden/Kolom" unique_id=428592229]
+layout_mode = 2
+text = "Speelgoed: de eerste slag"
+horizontal_alignment = 1
+
+[node name="Solo" type="Button" parent="Midden/Kolom" unique_id=1501201049]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Alleen kolven  (solo)"
+
+[node name="Host" type="Button" parent="Midden/Kolom" unique_id=1620510587]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Omgang openen  (host)"
+
+[node name="Rij" type="HBoxContainer" parent="Midden/Kolom" unique_id=793584941]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Adres" type="LineEdit" parent="Midden/Kolom/Rij" unique_id=1461500310]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "127.0.0.1"
+placeholder_text = "adres[:poort]"
+
+[node name="Join" type="Button" parent="Midden/Kolom/Rij" unique_id=799311082]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Aansluiten  (join)"
+
+[node name="Status" type="Label" parent="Midden/Kolom" unique_id=1811651115]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3

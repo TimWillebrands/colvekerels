@@ -5,8 +5,9 @@ extends Node
 ##   --solo                 play offline
 ##   --host [--port=N]      open a session
 ##   --join=ADDRESS[:PORT]  join a session
-##   --ruleset=NAME         rulesets/NAME.json (host decides; clients follow)
-##   --with=NAME:SCRIPT     add a module to the ruleset on this peer; repeatable
+##   --ruleset=NAME         rulesets/NAME.tscn (host decides; clients follow)
+##   --level=NAME           levels/NAME.tscn instead of the ruleset's own level
+##   --with=NAME:PATH       add a module (script or scene) on this peer; repeatable
 ##   --quit-after=SECONDS   exit with code 2 after a while (for tests)
 
 const Args = preload("res://core/args.gd")
@@ -14,9 +15,8 @@ const Bus = preload("res://core/bus.gd")
 const Context = preload("res://core/context.gd")
 const Match = preload("res://core/match.gd")
 const Menu = preload("res://core/shell/menu.gd")
+const MenuScene = preload("res://core/shell/menu.tscn")
 const Net = preload("res://core/net/net.gd")
-const Ruleset = preload("res://core/ruleset.gd")
-const Tuning = preload("res://core/tuning.gd")
 
 const DEFAULT_PORT := 24565
 const DEFAULT_RULESET := "speelgoed"
@@ -28,24 +28,36 @@ const REASONS := {
 }
 
 var args: Dictionary = {}
+## Arguments from a scene that started the game around itself; see launch_from.
+var forced_args: Dictionary = {}
 var headless := false
 var net: Net
-var tuning: Tuning
 
 var _match: Match
 var _menu: Menu
 
 
+## A ruleset or level scene that is run on its own (F6 in the editor) calls
+## this to get the whole game around it.
+static func launch_from(scene_root: Node, forced: Dictionary) -> void:
+	var tree := scene_root.get_tree()
+	var script: GDScript = load("res://core/boot.gd")
+	var boot: Node = script.new()
+	boot.name = "Boot"
+	boot.set("forced_args", forced)
+	scene_root.process_mode = Node.PROCESS_MODE_DISABLED
+	scene_root.queue_free()
+	tree.root.add_child.call_deferred(boot)
+
+
 func _ready() -> void:
 	args = Args.parse(OS.get_cmdline_user_args())
+	args.merge(forced_args, true)
 	headless = DisplayServer.get_name() == "headless"
 
 	net = Net.new()
 	net.name = "Net"
 	add_child(net)
-	tuning = Tuning.new()
-	tuning.name = "Tuning"
-	add_child(tuning)
 	net.welcomed.connect(_on_welcomed)
 	net.session_ended.connect(_on_session_ended)
 
@@ -66,15 +78,15 @@ func _ready() -> void:
 func _host(open_port: bool) -> void:
 	_stop_match()
 	net.leave()
-	var ruleset_name := str(args.get("ruleset", DEFAULT_RULESET))
+	var ruleset := str(args.get("ruleset", DEFAULT_RULESET))
 	if open_port:
 		var port := int(str(args.get("port", DEFAULT_PORT)))
 		if not net.host_session(port):
 			_fail("Kan poort %d niet openen." % port)
 			return
 		print("[boot] hosting on port %d" % port)
-	net.welcome_info = {"ruleset": ruleset_name}
-	_start_match(ruleset_name)
+	net.welcome_info = {"ruleset": ruleset}
+	_start_match(ruleset)
 
 
 func _join(target: String) -> void:
@@ -100,23 +112,34 @@ func _on_welcomed(info: Dictionary) -> void:
 	net.mark_ready()
 
 
-func _start_match(ruleset_name: String) -> void:
+## `ruleset` is a name in rulesets/ or the path of a ruleset scene.
+func _start_match(ruleset: String) -> void:
 	_hide_menu()
-	var ruleset := Ruleset.load_ruleset(ruleset_name)
-	ruleset = Ruleset.with_extra(ruleset, Args.list(args, "with"))
+	var path := ruleset if ruleset.begins_with("res://") else "res://rulesets/%s.tscn" % ruleset
+	var scene: PackedScene = null
+	if ResourceLoader.exists(path):
+		scene = load(path) as PackedScene
+	var root: Node = null
+	if scene != null:
+		root = scene.instantiate()
+	if not (root is Match):
+		if root != null:
+			root.free()
+		_fail("Regelstel '%s' ontbreekt of is geen regelstel." % ruleset)
+		return
+
 	var ctx := Context.new()
 	ctx.net = net
 	ctx.bus = Bus.new()
-	ctx.tuning = tuning
 	ctx.args = args
 	ctx.headless = headless
-	_match = Match.new()
-	_match.name = "Match"
+	_match = root
+	_match.attach(ctx, Args.list(args, "with"))
 	add_child(_match)
-	if not _match.start(ctx, ruleset):
-		_fail("Regelstel '%s' heeft geen stelsels." % ruleset_name)
+	if not _match.start():
+		_fail("Regelstel '%s' heeft geen stelsels." % ruleset)
 		return
-	print("[boot] match '%s' started as %s, id %d" % [ruleset_name, "host" if net.is_host() else "client", net.local_id()])
+	print("[boot] match '%s' started as %s, id %d" % [ruleset, "host" if net.is_host() else "client", net.local_id()])
 
 
 func _stop_match() -> void:
@@ -152,8 +175,7 @@ func _on_quit_after() -> void:
 
 func _show_menu(status: String) -> void:
 	if _menu == null:
-		_menu = Menu.new()
-		_menu.name = "Menu"
+		_menu = MenuScene.instantiate()
 		add_child(_menu)
 		_menu.solo_requested.connect(_host.bind(false))
 		_menu.host_requested.connect(_host.bind(true))

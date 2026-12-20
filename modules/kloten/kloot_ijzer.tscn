@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_fysf2"]
+friction = 0.7
+bounce = 0.45
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_85tvo"]
+radius = 0.16
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5y3u6"]
+albedo_color = Color(0.35686275, 0.3764706, 0.40784314, 1)
+roughness = 0.25
+
+[sub_resource type="SphereMesh" id="SphereMesh_c1s2a"]
+material = SubResource("StandardMaterial3D_5y3u6")
+radius = 0.16
+height = 0.32
+radial_segments = 16
+rings = 8
+
+[node name="KlootIJzer" type="RigidBody3D" unique_id=1603687799]
+collision_layer = 4
+collision_mask = 5
+mass = 10.0
+physics_material_override = SubResource("PhysicsMaterial_fysf2")
+continuous_cd = true
+linear_damp = 0.12
+angular_damp = 0.4
+
+[node name="Vorm" type="CollisionShape3D" parent="." unique_id=225614330]
+shape = SubResource("SphereShape3D_85tvo")
+
+[node name="Bol" type="MeshInstance3D" parent="." unique_id=1745254568]
+mesh = SubResource("SphereMesh_c1s2a")

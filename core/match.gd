@@ -1,34 +1,41 @@
 extends Node3D
-## One running match: the modules of a ruleset, set up in two phases.
+## A running match, and the root of every ruleset scene. The children that
+## extend core/module.gd are the game: add, remove or swap one in the editor
+## and the game is a different game.
+##
+## Run a ruleset scene on its own (F6) to play it offline.
 
 const Context = preload("res://core/context.gd")
 const GameModule = preload("res://core/module.gd")
+
+## What this ruleset is for. Shown nowhere yet; it is a note to ourselves.
+@export_multiline var description := ""
 
 var ctx: Context
 var modules: Array[GameModule] = []
 
 
-func start(context: Context, ruleset: Dictionary) -> bool:
+func _ready() -> void:
+	if get_tree().current_scene == self:
+		var boot: GDScript = load("res://core/boot.gd")
+		boot.launch_from(self, {"solo": true, "ruleset": scene_file_path})
+
+
+## Before entering the tree: hand every module its context. `extras` are
+## modules to add on this peer, as "name:res://module.gd" or "name:res://module.tscn".
+func attach(context: Context, extras: Array = []) -> void:
 	ctx = context
-	var entries: Array = ruleset.get("modules", [])
-	for entry: Dictionary in entries:
-		var path := str(entry.get("script", ""))
-		var script := load(path) as GDScript
-		if script == null:
-			push_error("[match] cannot load module script '%s'" % path)
-			continue
-		var instance: Variant = script.new()
-		if not (instance is GameModule):
-			push_error("[match] '%s' does not extend core/module.gd" % path)
-			continue
-		var module: GameModule = instance
-		var module_name := str(entry.get("name", path.get_file().get_basename()))
-		var settings: Dictionary = entry.get("settings", {})
-		module.name = module_name
-		module.ctx = ctx
-		module.cfg = ctx.tuning.section(module_name, path.get_base_dir().path_join("tuning.json"), settings)
-		modules.append(module)
-		add_child(module)
+	for extra: Variant in extras:
+		_add_extra(str(extra))
+	for child in get_children():
+		if child is GameModule:
+			var module: GameModule = child
+			module.ctx = ctx
+			modules.append(module)
+
+
+## After entering the tree. Returns false when there is nothing to run.
+func start() -> bool:
 	for module in modules:
 		module._module_setup()
 	for module in modules:
@@ -40,7 +47,29 @@ func stop() -> void:
 	for index in range(modules.size() - 1, -1, -1):
 		modules[index]._module_teardown()
 	modules.clear()
-	ctx.bus.clear()
-	ctx.net.clear_registrations()
-	ctx.tuning.clear()
+	if ctx != null:
+		ctx.bus.clear()
+		ctx.net.clear_registrations()
 	queue_free()
+
+
+func _add_extra(text: String) -> void:
+	var split := text.find(":")
+	if split <= 0:
+		push_error("[match] --with expects name:path, got '%s'" % text)
+		return
+	var path := text.substr(split + 1)
+	var loaded: Resource = load(path)
+	var made: Variant = null
+	if loaded is PackedScene:
+		made = (loaded as PackedScene).instantiate()
+	elif loaded is GDScript:
+		made = (loaded as GDScript).new()
+	if not (made is GameModule):
+		push_error("[match] '%s' is not a module" % path)
+		if made is Node:
+			(made as Node).free()
+		return
+	var module: GameModule = made
+	module.name = text.substr(0, split)
+	add_child(module)

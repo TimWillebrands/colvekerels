@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fu43n"]
+size = Vector3(0.4, 1.2, 0.4)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2rays"]
+albedo_color = Color(0.17254902, 0.23137255, 0.26666668, 1)
+emission_enabled = true
+emission = Color(0.30980393, 0.8392157, 0.78431374, 1)
+emission_energy_multiplier = 0.6
+
+[sub_resource type="BoxMesh" id="BoxMesh_nbhp1"]
+material = SubResource("StandardMaterial3D_2rays")
+size = Vector3(0.4, 1.2, 0.4)
+
+[node name="Kegel" type="RigidBody3D" unique_id=603439170]
+collision_layer = 4
+collision_mask = 5
+mass = 0.3
+angular_damp = 0.6
+
+[node name="Vorm" type="CollisionShape3D" parent="." unique_id=856898322]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("BoxShape3D_fu43n")
+
+[node name="Lijf" type="MeshInstance3D" parent="." unique_id=112093260]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+mesh = SubResource("BoxMesh_nbhp1")

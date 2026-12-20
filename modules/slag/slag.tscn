@@ -1,0 +1,78 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/slag/slag.gd" id="1_vi8wk"]
+[ext_resource type="Script" path="res://modules/slag/slag_soort.gd" id="2_aklgq"]
+
+[sub_resource type="Resource" id="Resource_wotrj"]
+resource_name = "Drijfslag"
+script = ExtResource("2_aklgq")
+spin = 1.0
+
+[sub_resource type="Resource" id="Resource_p3tp8"]
+resource_name = "Boogslag"
+script = ExtResource("2_aklgq")
+id = "boog"
+label = "Boogslag"
+loft_deg = 48.0
+min_speed = 6.0
+max_speed = 30.0
+spin = -0.6
+
+[sub_resource type="Resource" id="Resource_7gr35"]
+resource_name = "Rolslag"
+script = ExtResource("2_aklgq")
+id = "rol"
+label = "Rolslag"
+loft_deg = 0.0
+min_speed = 3.0
+max_speed = 22.0
+spin = 1.0
+
+[node name="slag" type="Node3D" unique_id=1324162660]
+script = ExtResource("1_vi8wk")
+kinds = Array[ExtResource("2_aklgq")]([SubResource("Resource_wotrj"), SubResource("Resource_p3tp8"), SubResource("Resource_7gr35")])
+
+[node name="Scherm" type="CanvasLayer" parent="." unique_id=1593365334]
+
+[node name="Stip" type="ColorRect" parent="Scherm" unique_id=1786873936]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -2.0
+offset_top = -2.0
+offset_right = 2.0
+offset_bottom = 2.0
+mouse_filter = 2
+color = Color(1, 1, 1, 0.8)
+
+[node name="Balk" type="VBoxContainer" parent="Scherm" unique_id=140289783]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -120.0
+offset_top = -88.0
+offset_right = 120.0
+offset_bottom = -40.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="Naam" type="Label" parent="Scherm/Balk" unique_id=441896626]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Drijfslag"
+horizontal_alignment = 1
+
+[node name="Kracht" type="ProgressBar" parent="Scherm/Balk" unique_id=275693013]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 14)
+layout_mode = 2
+mouse_filter = 2
+max_value = 1.0
+step = 0.0
+show_percentage = false

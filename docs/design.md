@@ -646,7 +646,7 @@ This is not brass and goggles. It is wood, canvas, brick, wrought iron and coppe
 
 ### Geometry from code: de bouwdoos
 
-- **Every asset is a function.** `huis(breedte, diepte, lagen, gevel, zaad)` returns a voxel grid. The kit holds house, mill, tower, dike, bridge, stall, ship and tree.
+- **Every asset is a function.** `huis(breedte, diepte, lagen, gevel, zaad)` returns a voxel grid, wrapped in a piece with parameters that builds itself in the editor and in the game alike. Levels are laid out by hand: a level is a scene of such pieces, plus markers that tell the game where things go. The kit holds house, mill, tower, dike, bridge, stall, ship and tree.
 - **One pipeline.** Generator, voxel grid, greedy mesh, vertex colours from the palette, ambient occlusion baked per vertex, and an emissive mask in vertex alpha.
 - **No textures and no imported models.** The art is text. It diffs, it reviews and it regenerates.
 - **Windows switch per building at run time.** This is how the town shows the peil.
@@ -742,15 +742,15 @@ A ruleset picks the modules. Each module reaches the kernel only through the sea
 
 ### Kernel, modules, rulesets
 
-- **The kernel** is small and stable: boot, network session, replication, a local event bus, the module loader and tuning data. It knows nothing about golf.
-- **A module** is one gameplay system in one folder: kolvers, balls, the stroke, the blast, the test course. It can be deleted without breaking the build.
-- **A ruleset** is a list of modules and their settings. A match loads one ruleset. Trying another stroke system, another enemy model or no economy at all means writing a new ruleset, not a branch.
+- **The kernel** is small and stable: boot, network session, replication, a local event bus and the module loader. It knows nothing about golf.
+- **A module** is one gameplay system: a scene in its own folder. Kolvers, balls, the stroke, the blast and the level loader are modules. Any of them can be deleted without breaking the build.
+- **A ruleset** is a scene whose children are the modules, with their settings in the inspector. A match loads one ruleset. Trying another stroke system, another enemy model or no economy at all means writing a new ruleset, not a branch.
 
 Four rules guard the seam.
 
 1. A module never refers to another module’s code. It speaks through named events on the bus and through services looked up by name. A missing service is a normal case.
 2. A module never declares its own network calls. It registers named events and snapshot channels with the kernel.
-3. Numbers live in tuning files, and tuning reloads while the game runs.
+3. Numbers are properties in the inspector, not constants in code, and the editor can change them while the game runs.
 4. Replacing a module must never require a change in the kernel. If it does, the kernel was wrong.
 
 ### Physics and simulation
@@ -795,7 +795,7 @@ The world is held in three grids. The voxel grid (one voet) is visual only. The 
 
 The first build is the foundation and nothing else.
 
-- The kernel: session, replication, bus, module loader, tuning.
+- The kernel: session, replication, bus, module loader.
 - Five modules: a test course built from boxes, kolvers, balls, the stroke and the blast.
 - Two players over the network, and the headless smoke test.
 

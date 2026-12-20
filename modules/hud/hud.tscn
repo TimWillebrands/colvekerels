@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/hud/hud.gd" id="1_lqyyi"]
+
+[node name="hud" type="Node3D" unique_id=701699240]
+script = ExtResource("1_lqyyi")
+
+[node name="Scherm" type="CanvasLayer" parent="." unique_id=1966978808]
+
+[node name="Regels" type="Label" parent="Scherm" unique_id=1895415066]
+unique_name_in_owner = true
+offset_left = 12.0
+offset_top = 8.0
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+
+[node name="Hulp" type="Label" parent="Scherm" unique_id=1196817712]
+modulate = Color(1, 1, 1, 0.7)
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -30.0
+offset_bottom = -8.0
+grow_vertical = 0
+theme_override_font_sizes/font_size = 12
+text = "WASD move   Space jump   hold LMB wind up, release to strike   R or wheel: stroke   RMB blast   T reset pins   Esc free mouse"

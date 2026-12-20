@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://core/match.gd" id="1_wawag"]
+[ext_resource type="PackedScene" path="res://modules/arena/arena.tscn" id="2_8ebd2"]
+[ext_resource type="PackedScene" path="res://levels/proefbaan.tscn" id="3_hi4gh"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/kolvers.tscn" id="4_irrww"]
+[ext_resource type="PackedScene" path="res://modules/kloten/kloten.tscn" id="5_ad2q6"]
+[ext_resource type="PackedScene" path="res://modules/kegels/kegels.tscn" id="6_w1jsp"]
+[ext_resource type="PackedScene" path="res://modules/slag/slag.tscn" id="7_onlg4"]
+[ext_resource type="PackedScene" path="res://modules/knal/knal.tscn" id="8_ipee1"]
+[ext_resource type="PackedScene" path="res://modules/hud/hud.tscn" id="9_gk7hd"]
+
+[node name="Speelgoed" type="Node3D" unique_id=1270259521]
+script = ExtResource("1_wawag")
+description = "The toy: one test course, kolvers, balls, pins, the stroke and the blast."
+
+[node name="arena" parent="." unique_id=1763887534 instance=ExtResource("2_8ebd2")]
+level = ExtResource("3_hi4gh")
+
+[node name="kolvers" parent="." unique_id=991403845 instance=ExtResource("4_irrww")]
+
+[node name="kloten" parent="." unique_id=1282228058 instance=ExtResource("5_ad2q6")]
+
+[node name="kegels" parent="." unique_id=2086463762 instance=ExtResource("6_w1jsp")]
+
+[node name="slag" parent="." unique_id=1324162660 instance=ExtResource("7_onlg4")]
+
+[node name="knal" parent="." unique_id=130293549 instance=ExtResource("8_ipee1")]
+
+[node name="hud" parent="." unique_id=701699240 instance=ExtResource("9_gk7hd")]

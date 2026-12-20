@@ -1,10 +1,11 @@
 extends "res://core/module.gd"
 ## Player bodies. Each client simulates its own kolver and streams it up; the
-## host relays everyone's state down.
+## host relays everyone's state down. What a kolver is lives in kolver.tscn.
 ##
 ## Service "kolvers":
 ##   local_kolver() -> Node3D or null
 ##   position_of(peer_id) -> Vector3 or null   (newest known, on any peer)
+##   eye_of(peer_id) -> Vector3 or null
 ##   local_aim() -> {origin, dir, yaw, pitch} or {}
 ##   launch_local(velocity_change)
 ##   set_local_brain(brain)                    (bots and tests)
@@ -16,10 +17,19 @@ const InputUtil = preload("res://core/input_util.gd")
 const Kolver = preload("res://modules/kolvers/kolver.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 
-const COAT_COLORS: Array[Color] = [
+## The scene every player gets. Its root must extend kolver.gd.
+@export var kolver_scene: PackedScene
+## One coat colour per seat at the table.
+@export var coat_colors: Array[Color] = [
 	Color("b5482f"), Color("2f6fb5"), Color("3f8f4f"),
 	Color("c79a2b"), Color("7a4fa3"), Color("3fa3a3"),
 ]
+## Radians of turn per pixel of mouse travel.
+@export var mouse_sensitivity := 0.0025
+## How hard a blast throws a kolver, as a factor on the blast's own speed.
+@export var blast_gain := 1.0
+## Position updates per second. Read once, when the match starts.
+@export var send_hz := 30.0
 
 var _set: ReplicatedSet
 var _kolvers: Dictionary = {}  # peer id -> Kolver
@@ -35,9 +45,8 @@ func _module_setup() -> void:
 	InputUtil.ensure_key(&"move_right", KEY_D)
 	InputUtil.ensure_key(&"jump", KEY_SPACE)
 	_set = ctx.net.create_set(&"kolvers", _on_spawn, _on_despawn)
-	var hz := cfg.num("send_hz", 30.0)
-	ctx.net.stream_up(&"kolvers.up", hz, _encode_own, _decode_from_client)
-	ctx.net.stream_down(&"kolvers.down", hz, _encode_all, _decode_all)
+	ctx.net.stream_up(&"kolvers.up", send_hz, _encode_own, _decode_from_client)
+	ctx.net.stream_down(&"kolvers.down", send_hz, _encode_all, _decode_all)
 	ctx.bus.on(&"world.blast", _on_blast)
 	ctx.provide(&"kolvers", self)
 
@@ -68,6 +77,13 @@ func position_of(peer_id: int) -> Variant:
 	if kolver == null:
 		return null
 	return kolver.known_position()
+
+
+func eye_of(peer_id: int) -> Variant:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	if kolver == null:
+		return null
+	return kolver.known_position() + Vector3.UP * kolver.eye_height
 
 
 func local_aim() -> Dictionary:
@@ -121,19 +137,28 @@ func _host_remove(peer_id: int) -> void:
 
 
 func _on_spawn(set_id: int, data: Dictionary) -> void:
+	var made: Node = null
+	if kolver_scene != null:
+		made = kolver_scene.instantiate()
+	var kolver := made as Kolver
+	if kolver == null:
+		push_error("[kolvers] kolver_scene is not set, or its root does not extend kolver.gd")
+		if made != null:
+			made.free()
+		return
 	var peer_id: int = data["peer"]
 	var slot: int = data.get("slot", 0)
 	var is_local := peer_id == ctx.net.local_id()
-	var kolver := Kolver.new()
+	var color := Color.GRAY
+	if not coat_colors.is_empty():
+		color = coat_colors[slot % coat_colors.size()]
 	kolver.name = "Kolver%d" % peer_id
-	kolver.setup(peer_id, is_local, cfg, ctx.net, ctx.headless, COAT_COLORS[slot % COAT_COLORS.size()])
+	kolver.setup(peer_id, is_local, ctx.net, ctx.headless, color)
 	kolver.position = data["pos"]
 	kolver.spawn_position = data["pos"]
 	if is_local:
 		if _brain == null:
-			var human := HumanBrain.new()
-			human.sensitivity = cfg.num("mouse_sensitivity", 0.0025)
-			_brain = human
+			_brain = HumanBrain.new()
 		kolver.brain = _brain
 	add_child(kolver)
 	_kolvers[peer_id] = kolver
@@ -228,18 +253,20 @@ func _on_blast(data: Dictionary) -> void:
 	var origin: Vector3 = data["pos"]
 	var radius: float = data["radius"]
 	var speed: float = data["speed"]
-	var offset := kolver.global_position + Vector3.UP * Kolver.CENTER_HEIGHT - origin
+	var offset := kolver.global_position + Vector3.UP * kolver.center_height - origin
 	var distance := offset.length()
 	if distance > radius:
 		return
 	var direction := offset / distance if distance > 0.01 else Vector3.UP
 	var falloff := 1.0 - distance / radius
-	kolver.launch(direction * speed * lerpf(0.35, 1.0, falloff) * cfg.num("blast_gain", 1.0))
+	kolver.launch(direction * speed * lerpf(0.35, 1.0, falloff) * blast_gain)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if ctx == null or ctx.headless:
+		return
 	var kolver := local_kolver()
-	if kolver == null or ctx.headless:
+	if kolver == null:
 		return
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -247,4 +274,4 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		kolver.brain.look(event.relative)
+		kolver.brain.look(event.relative * mouse_sensitivity)

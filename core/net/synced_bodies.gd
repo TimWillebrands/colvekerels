@@ -1,7 +1,10 @@
 extends Node
 ## Rigid bodies simulated by the host and mirrored on clients as interpolated
-## puppets. A module supplies two factories and adds this node as a child;
+## puppets. A module supplies one factory and adds this node as a child;
 ## spawning, late-join replay, snapshots and interpolation are handled here.
+##
+## The same scene is used on every peer. On the host it simulates; on a
+## client it is frozen, stripped of collision and moved along its track.
 ##
 ## Awake bodies are streamed. A body that falls asleep gets one reliable
 ## "rest" event, so clients settle on the exact resting place.
@@ -13,28 +16,26 @@ const Track = preload("res://core/net/track.gd")
 const BODIES_PER_PACKET := 40
 const DELAY_TICKS := 6.0  # clients draw this far in the past
 
-## id -> Node3D. RigidBody3D on the host, puppet on clients.
+## id -> Node3D. Simulated on the host, a puppet on clients.
 var bodies: Dictionary = {}
 
 var _net: Net
 var _set: ReplicatedSet
 var _parent: Node
-var _make_body: Callable
-var _make_puppet: Callable
+var _make: Callable
 var _with_rotation := false
 var _tracks: Dictionary = {}  # client: id -> Track
 var _awake: Dictionary = {}   # host: id -> bool
 var _rest_event: StringName
 
 
-## make_body(id, data) -> RigidBody3D runs on the host.
-## make_puppet(id, data) -> Node3D runs on clients.
-## Spawn data may hold "pos", "rot" (Quaternion) and "vel".
-func configure(net: Net, parent: Node, set_name: StringName, make_body: Callable, make_puppet: Callable, hz: float, with_rotation: bool) -> void:
+## make(id, data) -> Node3D runs on every peer; return a RigidBody3D for
+## something that should move. Spawn data may hold "pos", "rot" (Quaternion)
+## and "vel".
+func configure(net: Net, parent: Node, set_name: StringName, make: Callable, hz: float, with_rotation: bool) -> void:
 	_net = net
 	_parent = parent
-	_make_body = make_body
-	_make_puppet = make_puppet
+	_make = make
 	_with_rotation = with_rotation
 	_set = net.create_set(set_name, _on_spawn, _on_despawn, _refresh)
 	_rest_event = StringName("%s:rest" % set_name)
@@ -70,16 +71,22 @@ func position_of(id: int) -> Variant:
 
 
 func _on_spawn(id: int, data: Dictionary) -> void:
-	var node: Node3D
+	var node: Node3D = _make.call(id, data)
+	if node == null:
+		return
 	var position: Vector3 = data.get("pos", Vector3.ZERO)
 	var rotation: Quaternion = data.get("rot", Quaternion.IDENTITY)
 	var velocity: Vector3 = data.get("vel", Vector3.ZERO)
+	var rigid := node as RigidBody3D
 	if _net.is_host():
-		var rigid: RigidBody3D = _make_body.call(id, data)
-		rigid.linear_velocity = velocity
-		node = rigid
+		if rigid != null:
+			rigid.linear_velocity = velocity
 	else:
-		node = _make_puppet.call(id, data)
+		if rigid != null:
+			rigid.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+			rigid.freeze = true
+			rigid.collision_layer = 0
+			rigid.collision_mask = 0
 		# Placed every frame from the track, so not by the engine's interpolation.
 		node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		var track := Track.new()
