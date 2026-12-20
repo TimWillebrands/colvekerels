@@ -47,6 +47,9 @@
 [ext_resource type="AudioStream" path="res://modules/effecten/geluid/dicht.wav" id="45_e"]
 [ext_resource type="PackedScene" path="res://modules/effecten/vonken/inslag.tscn" id="46_e"]
 [ext_resource type="AudioStream" path="res://modules/effecten/geluid/inslag.wav" id="47_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/tokkel_grijp.wav" id="48_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/tokkel_los.wav" id="49_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/springplank.wav" id="50_e"]
 
 [sub_resource type="Resource" id="u1"]
 script = ExtResource("2_e")
@@ -632,8 +635,45 @@ sounds = Array[AudioStream]([ExtResource("23_e")])
 volume_db = -6.0
 min_seconds = 0.08
 
+[sub_resource type="Resource" id="u44"]
+script = ExtResource("2_e")
+event = &"structure.grabbed"
+label = "kabel gegrepen"
+anchor = 1
+anchor_key = "by"
+offset = Vector3(0, 2.2, 0)
+scene = ExtResource("22_e")
+scale = 0.35
+max_alive = 4
+sounds = Array[AudioStream]([ExtResource("48_e")])
+volume_db = -6.0
+min_seconds = 0.1
+
+[sub_resource type="Resource" id="u45"]
+script = ExtResource("2_e")
+event = &"structure.released"
+label = "kabel los"
+anchor = 1
+anchor_key = "by"
+offset = Vector3(0, 2.2, 0)
+sounds = Array[AudioStream]([ExtResource("49_e")])
+volume_db = -8.0
+min_seconds = 0.1
+
+[sub_resource type="Resource" id="u46"]
+script = ExtResource("2_e")
+event = &"structure.launched"
+label = "springplank"
+offset = Vector3(0, 0.6, 0)
+scene = ExtResource("22_e")
+scale = 0.8
+max_alive = 4
+sounds = Array[AudioStream]([ExtResource("50_e")])
+volume_db = -4.0
+min_seconds = 0.1
+
 [node name="effecten" type="Node3D"]
 script = ExtResource("1_e")
-effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42"), SubResource("u43")])
+effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42"), SubResource("u43"), SubResource("u44"), SubResource("u45"), SubResource("u46")])
 ambience = ExtResource("3_e")
 trail_scene = ExtResource("4_e")
