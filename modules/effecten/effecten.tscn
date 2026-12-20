@@ -45,6 +45,8 @@
 [ext_resource type="AudioStream" path="res://modules/effecten/geluid/knal.wav" id="43_e"]
 [ext_resource type="AudioStream" path="res://modules/effecten/geluid/open.wav" id="44_e"]
 [ext_resource type="AudioStream" path="res://modules/effecten/geluid/dicht.wav" id="45_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/inslag.tscn" id="46_e"]
+[ext_resource type="AudioStream" path="res://modules/effecten/geluid/inslag.wav" id="47_e"]
 
 [sub_resource type="Resource" id="u1"]
 script = ExtResource("2_e")
@@ -569,8 +571,21 @@ bus = &"Scherm"
 pitch_spread = 0.02
 min_seconds = 0.03
 
+[sub_resource type="Resource" id="u39"]
+script = ExtResource("2_e")
+event = &"mob.impact"
+label = "inslag"
+strength_key = "radius"
+strength_min = 0.5
+strength_max = 12.0
+scene = ExtResource("46_e")
+max_alive = 6
+sounds = Array[AudioStream]([ExtResource("47_e")])
+volume_db = -3.0
+min_seconds = 0.05
+
 [node name="effecten" type="Node3D"]
 script = ExtResource("1_e")
-effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38")])
+effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u39")])
 ambience = ExtResource("3_e")
 trail_scene = ExtResource("4_e")

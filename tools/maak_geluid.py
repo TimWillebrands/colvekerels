@@ -435,6 +435,19 @@ def knal(rng):
 	return room(x, rng, 0.5, 0.2, tone=2500)
 
 
+def inslag(rng):
+	# A struck ball into the bog: air drawn in for as long as the spirits are
+	# pulled, then a deep wet thump and a slap of mud.
+	pull = count(0.3)
+	x = 0.45 * swept_noise(rng, 0.3, lambda t: 250 + 2600 * (t / 0.3) ** 2, 0.8) * np.linspace(0.05, 1.0, pull) ** 2
+	thump = sine_sweep(105, 38, 0.6, curve=5.0) * envelope(count(0.6), 0.002, 0.15)
+	thump += 0.7 * lowpass(noise(rng, 0.6), 350, order=4) * envelope(count(0.6), 0.001, 0.06)
+	x = place(x, thump, 0.3)
+	mud = bandpass(noise(rng, 0.45), 600, 2800) * envelope(count(0.45), 0.008, 0.1)
+	x = place(x, 0.3 * mud, 0.31)
+	return room(x, rng, 0.4, 0.15, tone=3000)
+
+
 def klik(rng):
 	# A small dry tick of a wooden button.
 	return wood(1700, 0.05, rng, hard=0.6) * 0.8
@@ -515,7 +528,7 @@ SOUNDS = [
 	slag_zacht, slag_hard, bal_raak, geest_weg, bullebak_weg, pijl, windvlaag,
 	ijspegel_schot, ijs_raak, toren_bouw, toren_klaar, toren_verkocht, duit,
 	kaas_weg, *[golf(i) for i in range(len(GOLF_PHRASES))], golf_klaar, niveau,
-	ontgrendeld, gewonnen, verloren, knal, klik, open_, dicht, fout, sfeer,
+	ontgrendeld, gewonnen, verloren, knal, inslag, klik, open_, dicht, fout, sfeer,
 ]
 LOOPS = {"sfeer"}
 

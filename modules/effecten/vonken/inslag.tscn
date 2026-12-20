@@ -1,0 +1,162 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/vonk.gd" id="1_vonk"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/ster.tres" id="2_ster"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/nevel.tres" id="3_nevel"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_ring"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+depth_draw_mode = 2
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(1, 0.72156864, 0.2901961, 1)
+disable_receive_shadows = true
+
+[sub_resource type="StandardMaterial3D" id="Mat_binnen"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+depth_draw_mode = 2
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(0.30980393, 0.8392157, 0.78431374, 0.85)
+disable_receive_shadows = true
+
+[sub_resource type="TorusMesh" id="Torus_ring"]
+inner_radius = 0.9
+outer_radius = 1.0
+rings = 48
+ring_segments = 4
+
+[sub_resource type="TorusMesh" id="Torus_binnen"]
+inner_radius = 0.62
+outer_radius = 0.68
+rings = 40
+ring_segments = 4
+
+[sub_resource type="Gradient" id="Grad_vonk"]
+offsets = PackedFloat32Array(0, 0.4, 1)
+colors = PackedColorArray(1, 0.9411765, 0.78431374, 1, 1, 0.72156864, 0.2901961, 1, 1, 0.72156864, 0.2901961, 0)
+
+[sub_resource type="GradientTexture1D" id="GradTex_vonk"]
+gradient = SubResource("Grad_vonk")
+width = 64
+
+[sub_resource type="Curve" id="Curve_krimp"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTex_krimp"]
+width = 64
+curve = SubResource("Curve_krimp")
+
+[sub_resource type="ParticleProcessMaterial" id="Proc_vonken"]
+emission_shape = 1
+emission_sphere_radius = 0.08
+direction = Vector3(0, 1, 0)
+spread = 80.0
+flatness = 0.4
+initial_velocity_min = 2.0
+initial_velocity_max = 3.6
+gravity = Vector3(0, -1.2, 0)
+damping_min = 2.5
+damping_max = 3.5
+scale_min = 0.5
+scale_curve = SubResource("CurveTex_krimp")
+color_ramp = SubResource("GradTex_vonk")
+
+[sub_resource type="QuadMesh" id="Quad_vonk"]
+material = ExtResource("2_ster")
+size = Vector2(0.09, 0.09)
+
+[sub_resource type="Gradient" id="Grad_modder"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(0.4, 0.33, 0.24, 0.9, 0.33, 0.27, 0.2, 0.6, 0.33, 0.27, 0.2, 0)
+
+[sub_resource type="GradientTexture1D" id="GradTex_modder"]
+gradient = SubResource("Grad_modder")
+width = 64
+
+[sub_resource type="Curve" id="Curve_groei"]
+_data = [Vector2(0, 0.4), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTex_groei"]
+width = 64
+curve = SubResource("Curve_groei")
+
+[sub_resource type="ParticleProcessMaterial" id="Proc_modder"]
+emission_shape = 6
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_height = 0.02
+emission_ring_radius = 0.15
+emission_ring_inner_radius = 0.05
+emission_ring_cone_angle = 90.0
+angle_min = -180.0
+angle_max = 180.0
+direction = Vector3(0, 1, 0)
+spread = 70.0
+initial_velocity_min = 0.3
+initial_velocity_max = 0.7
+gravity = Vector3(0, -0.6, 0)
+radial_accel_min = 1.2
+radial_accel_max = 2.2
+damping_min = 1.5
+damping_max = 2.5
+scale_min = 0.7
+scale_curve = SubResource("CurveTex_groei")
+color_ramp = SubResource("GradTex_modder")
+
+[sub_resource type="QuadMesh" id="Quad_modder"]
+material = ExtResource("3_nevel")
+size = Vector2(0.4, 0.4)
+
+[node name="Inslag" type="Node3D"]
+script = ExtResource("1_vonk")
+seconds = 1.3
+glow_seconds = 0.3
+grow_from = 1.5
+grow_to = 0.05
+glow_easing = 2.0
+glows_fade = false
+particles_delay = 0.3
+
+[node name="Ring" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+material_override = SubResource("Mat_ring")
+cast_shadow = 0
+mesh = SubResource("Torus_ring")
+
+[node name="Binnenring" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+material_override = SubResource("Mat_binnen")
+cast_shadow = 0
+mesh = SubResource("Torus_binnen")
+
+[node name="Vonken" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+cast_shadow = 0
+emitting = false
+amount = 64
+lifetime = 0.8
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-2, -1, -2, 4, 3, 4)
+local_coords = true
+process_material = SubResource("Proc_vonken")
+draw_pass_1 = SubResource("Quad_vonk")
+
+[node name="Modder" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+cast_shadow = 0
+emitting = false
+amount = 18
+lifetime = 1.0
+one_shot = true
+explosiveness = 0.9
+visibility_aabb = AABB(-2, -1, -2, 4, 3, 4)
+local_coords = true
+process_material = SubResource("Proc_modder")
+draw_pass_1 = SubResource("Quad_modder")
