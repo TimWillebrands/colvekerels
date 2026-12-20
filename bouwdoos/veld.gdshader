@@ -4,6 +4,8 @@
 shader_type spatial;
 render_mode specular_schlick_ggx;
 
+#include "res://sfeer/pixellicht.gdshaderinc"
+
 uniform vec3 grass : source_color = vec3(0.416, 0.604, 0.235);
 uniform vec3 grass_shade : source_color = vec3(0.247, 0.431, 0.2);
 uniform vec3 grass_light : source_color = vec3(0.561, 0.722, 0.29);
@@ -47,6 +49,7 @@ void fragment() {
 	// Snap to the texel grid of the models, fading the finest detail out with
 	// distance so it does not shimmer.
 	vec2 texel = floor(world_pos.xz * pixels_per_metre) / pixels_per_metre;
+	PIXEL_LIGHT_TEXEL(world_pos.xz * pixels_per_metre);
 	float fine_fade = 1.0 - clamp(length(fwidth(world_pos.xz)) * pixels_per_metre * 0.5 - 0.5, 0.0, 1.0);
 
 	// Big soft patches of darker and lighter grass, then clumps, then blades.

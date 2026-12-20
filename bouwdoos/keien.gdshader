@@ -4,6 +4,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://sfeer/pixellicht.gdshaderinc"
+
 uniform vec3 stone : source_color = vec3(0.553, 0.541, 0.502);
 uniform vec3 stone_shade : source_color = vec3(0.435, 0.424, 0.392);
 uniform vec3 stone_light : source_color = vec3(0.663, 0.651, 0.608);
@@ -32,6 +34,7 @@ float hash(vec2 p) {
 void fragment() {
 	vec2 uv = UV;
 	vec2 texel = (floor(uv * pixels_per_metre) + 0.5) / pixels_per_metre;
+	PIXEL_LIGHT_TEXEL(uv * pixels_per_metre);
 	float fade = clamp(length(fwidth(uv)) * pixels_per_metre * 0.4 - 0.3, 0.0, 1.0);
 
 	// Which stone this texel is in, and where in it.
