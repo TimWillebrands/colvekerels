@@ -644,11 +644,11 @@ This is not brass and goggles. It is wood, canvas, brick, wrought iron and coppe
 - **From Anton Pieck:** crooked houses with each storey a voxel or two out of line, overhanging upper floors, stepped gables, small-paned windows, hanging signboards, snow caps, bare trees, arched bridges and market stalls.
 - **From the steam age:** copper pipes along the facades, pressure gauges, flywheels in the mill caps and chimney smoke in voxel puffs.
 
-### Geometry from code: de bouwdoos
+### Models from Crocotile, levels from de bouwdoos
 
-- **Every asset is a function.** `huis(breedte, diepte, lagen, gevel, zaad)` returns a voxel grid, wrapped in a piece with parameters that builds itself in the editor and in the game alike. Levels are laid out by hand: a level is a scene of such pieces, plus markers that tell the game where things go. The kit holds house, mill, tower, dike, bridge, stall, ship and tree.
-- **One pipeline.** Generator, voxel grid, greedy mesh, vertex colours from the palette, ambient occlusion baked per vertex, and an emissive mask in vertex alpha.
-- **No textures and no imported models.** The art is text. It diffs, it reviews and it regenerates.
+- **Crocotile is where models are made.** House, mill, tower, bridge, stall, ship, tree and props are Crocotile scenes: tiles on a grid with a small painted pixel atlas. People edit them in Crocotile and agents through its MCP server, on the same files.
+- **One pipeline.** A numbered `.crocotile` revision in `art/`, a check against a triangle budget, a `.glb` in `modellen/`, and a `Model` piece in a level. The `.crocotile` file is the source; the `.glb` is always made from it.
+- **Levels are laid out by hand.** A level is a scene of pieces, plus markers that tell the game where things go. The box pieces of the bouwdoos remain for blocking out and for ground, walls and dikes.
 - **Windows switch per building at run time.** This is how the town shows the peil.
 - **Seeds, not meshes, cross the network.** A town is identical for all six players from one number plus the edits made to it.
 

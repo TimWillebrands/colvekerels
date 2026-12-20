@@ -70,11 +70,12 @@ Create Node dialog:
 | `Blok` | One box: ground, wall, dike, ramp, kerb. `solid` off makes it paint. |
 | `Huis` | Walls, a stepped gable and lit windows on its +X side. |
 | `Toren` | A hollow tower with a door on its +Z side. |
+| `Model` | A model made in Crocotile, from `modellen/`. `solid` off lets things through. |
 | `Startplek` | Where a kolver appears. Up to six, used in tree order. |
 | `Kegelveld` | A block of pins; shows ghost pins in the editor. |
 
-Pieces build their boxes from their properties, so there is nothing to model
-and nothing to import. Anything else Godot offers can go in a level too:
+The box pieces build themselves from their properties, for blocking out.
+Anything else Godot offers can go in a level too:
 lights, a WorldEnvironment, CSG, your own scenes. Things on physics layer
 `world` are solid for kolvers and balls.
 
@@ -82,6 +83,25 @@ A new kind of piece is a `@tool` script in `bouwdoos/` that builds itself with
 `bouwdoos/kit.gd`; `blok.gd` is the shortest example. A new kind of marker is
 a node that adds itself to a group; a module finds it with
 `arena.markers(group)`.
+
+### Making a model
+
+Models are made in [Crocotile 3D](https://crocotile3d.com), by hand or by an
+agent through [Crocbrain](https://github.com/AleisterCodely/Crocbrain-Crocotile-3D-MCP),
+its MCP server.
+
+1. Save the model as `art/NAME-01.crocotile`; each later version gets the next
+   number. One unit is one metre, and the origin is on the ground.
+2. Run `tools/publish_model.sh NAME`. It checks the newest revision and writes
+   `modellen/NAME.glb`. Add the name of a Theatre act to bake its animation.
+3. Put a `Model` piece in a level and pick the `.glb`.
+
+Publishing and the MCP server need Crocbrain once per machine:
+
+```sh
+uv tool install --python 3.12 "git+https://github.com/AleisterCodely/Crocbrain-Crocotile-3D-MCP@7691c5ec17536b39e28f612479cfde4cc1973e3f"
+claude mcp add crocotile -- "$(command -v crocbrain)" --workspace "$PWD/art"
+```
 
 ## Layout
 
@@ -97,6 +117,8 @@ core/        the kernel: small, and meant to stay small
   shell/       the menu
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
+art/         Crocotile sources, numbered revisions
+modellen/    models the game loads, made from art/ by tools/
 modules/     gameplay: every folder can be deleted or replaced
   arena/       opens the level on every peer
   kolvers/     player bodies and movement
