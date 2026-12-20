@@ -19,8 +19,9 @@ to deck and jump onto a stacked one.
   them after the towers with key, cost and lock; the same key again or right mouse leaves.
 - `piece-grid`: on open ground the ghost lands on the 2 m grid, turned from where the player faces;
   R turns it a quarter.
-- `piece-edge`: aimed past a deck's edge the next deck lies flush against it, level, whatever the
-  look lands on beyond (water, a sunken bank, the bog).
+- `piece-edge`: looking out past a free edge of a deck, from anywhere on the deck and anywhere
+  along the edge, lays the next deck flush against it, level, whatever the look lands on beyond
+  (water, a sunken bank, the bog, a deck lower down). On a stack it joins the top deck's edge.
 - `piece-out-of-square`: in build mode yellow rings mark the free spots along the square's edges
   (not where a lamp, barrel or the road is in the way); a deck aimed at one stands on the square
   with its outer edge on the edge. From there the row goes over the brook to the meadow.

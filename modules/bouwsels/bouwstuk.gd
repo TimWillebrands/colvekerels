@@ -66,7 +66,7 @@ func sockets() -> Array[Dictionary]:
 			var socket := child as Aansluiting
 			out.append({
 				"kind": socket.kind, "fits": socket.fits.duplicate(),
-				"xf": socket.transform, "twists": socket.twists,
+				"xf": socket.transform, "twists": socket.twists, "width": socket.width,
 			})
 	return out
 

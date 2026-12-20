@@ -2,7 +2,7 @@ extends RefCounted
 ## Where a piece goes. Pure functions of plain data, so a test can call them
 ## without a scene: no physics, no nodes.
 ##
-## A socket is a Dictionary {kind, fits, xf, twists}; xf's +Z points out of
+## A socket is a Dictionary {kind, fits, xf, twists, width}; xf's +Z points out of
 ## its piece. Sockets of placed pieces also carry `piece` (its id), `base`
 ## (its piece's Basis) and `taken`.
 ##
