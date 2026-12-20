@@ -8,8 +8,8 @@ extends "res://core/module.gd"
 ## First how pieces join (passen.gd on its own, no scene), then the host's
 ## rules with stand-in "treasury" and "progress" that come and go, removing
 ## and the refund, the support rule, the two-point piece, a real kolver
-## walking from deck to deck and jumping onto a stacked one, and the two build
-## modes leaving each other. Prints BOUWSELS PASS or BOUWSELS FAIL and exits
+## walking from deck to deck and jumping onto a stacked one, building out of a
+## square's edge, and the two build modes leaving each other. Prints BOUWSELS PASS or BOUWSELS FAIL and exits
 ## 0 or 1.
 ##
 ## Network (tests/bouwsels_net.sh): --bouwsels-net=host|client|late. The host
@@ -127,6 +127,7 @@ func _run_solo() -> void:
 	await _support(structures, kolvers, open)
 	await _two_points(structures, kolvers, open)
 	await _walking(structures, kolvers, open)
+	await _square_edges(structures, kolvers, arena, pad, open)
 	await _modes_exclude(structures)
 
 	# Reset.
@@ -264,14 +265,21 @@ func _rules(structures: Object, kolvers: Object, arena: Object, pad: Node, mods:
 	var in_verbod := _spot_in_verbod(verbod, pad)
 	_stand(kolvers, in_verbod + Vector3(0, 0, 3))
 	await _ticks(5)
-	_reason(structures, "in the no-build circle", "vlonder", _at(in_verbod), "Hier mag niet gebouwd worden")
+	_reason(structures, "in the no-build circle", "vlonder", _at(in_verbod), "")
+	var towers := ctx.service(&"towers")
+	if towers != null:
+		var tower_verdict: Dictionary = towers.can_place("pijltoren", in_verbod)
+		_expect("a tower is still refused in the no-build circle", not tower_verdict["ok"] and tower_verdict["reason"] == "Hier mag niet gebouwd worden", tower_verdict)
+	verbod.set("forbids_pieces", true)
+	_reason(structures, "in a no-build circle that forbids pieces", "vlonder", _at(in_verbod), "Hier mag niet gebouwd worden")
+	verbod.set("forbids_pieces", false)
 	_stand(kolvers, Vector3(-5, 0, 10.5))
 	await _ticks(5)
 	_reason(structures, "in the shed", "vlonder", _at(Vector3(-5, 0, 7)), "Daar staat iets in de weg")
 	_stand(kolvers, open + Vector3(3, 0, 0))
 	await _ticks(5)
 	_reason(structures, "too far away", "vlonder", _at(open + Vector3(-12, 0, 0)), "Te ver weg")
-	_reason(structures, "on the builder", "vlonder", _at(open + Vector3(3, 0, 0)), "Er staat iemand in de weg")
+	_reason(structures, "on the builder", "vlonder", _at(open + Vector3(3, 0, 0)), "Je staat er zelf op: stap opzij")
 	mods.set_source(me, &"test", {"bouwsel.bereik": 1.0})
 	_reason(structures, "bouwsel.bereik reaches further", "vlonder", _at(open + Vector3(-9, 0, 0)), "")
 	mods.set_source(me, &"test", {})
@@ -472,6 +480,46 @@ func _walking(structures: Object, kolvers: Object, open: Vector3) -> void:
 	for id in row:
 		structures.request_remove(id)
 	await _ticks(3)
+
+
+## A square 1 m above the ground offers spots along its edges: a deck aimed
+## at the west edge stands on the square, its outer edge on the square's edge,
+## at the square's height; a look past its far edge onto the lower ground
+## lays the next one flush and level. Off, the square offers nothing.
+func _square_edges(structures: Object, kolvers: Object, arena: Object, pad: Node, open: Vector3) -> void:
+	var plein := Plein.new()
+	plein.size = Vector2(6, 6)
+	plein.position = open + Vector3(0, 1, 0)
+	var level: Node = pad.owner if pad.owner != null else pad.get_parent()
+	level.add_child(plein)
+	ctx.bus.emit(&"arena.loaded", {"path": "plein"})
+	_expect("the square is an aanleg marker", arena.markers(&"aanleg").has(plein), arena.markers(&"aanleg").size())
+	_stand(kolvers, open + Vector3(1, 0, 4))
+	await _ticks(3)
+	var edge := open + Vector3(-3, 1, 0)
+	var eye := open + Vector3(1, 3, 0)
+	var first: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (edge + Vector3(1, 0, 0.2) - eye).normalized(), "yaw": 0.0})
+	var first_xf: Transform3D = first["xf"]
+	_expect("aimed at the edge, a deck stands on the square's spot", first["ok"] and first["on_socket"]
+		and first_xf.origin.distance_to(open + Vector3(-2, 1, 0)) < 0.01, first)
+	_expect("it faces out, its front edge on the square's edge", (first_xf * Vector3(0, 0, 1)).distance_to(edge) < 0.01, first_xf)
+	var one := await _build(structures, "vlonder", first_xf)
+	var below := open + Vector3(-5.5, 0, 0)
+	var past: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (below - eye).normalized(), "yaw": 0.0})
+	_expect("a look past its far edge onto lower ground lays the next one flush and level", past["ok"] and past["on_socket"]
+		and (past["xf"] as Transform3D).origin.distance_to(open + Vector3(-4, 1, 0)) < 0.01, past)
+	var two := await _build(structures, "vlonder", past["xf"])
+	structures.request_remove(two)
+	await _ticks(3)
+	structures.request_remove(one)
+	await _ticks(3)
+	plein.build_from_edges = false
+	ctx.bus.emit(&"arena.loaded", {"path": "plein"})
+	var none: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (edge + Vector3(1, 0, 0.2) - eye).normalized(), "yaw": 0.0})
+	_expect("with build_from_edges off the square offers no spot", not none["on_socket"], none)
+	plein.queue_free()
+	await _ticks(2)
+	ctx.bus.emit(&"arena.loaded", {"path": "plein"})
 
 
 func _modes_exclude(structures: Object) -> void:

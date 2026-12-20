@@ -74,6 +74,10 @@ enum Stap {
 ## How close the line of sight must pass a free socket to join it, in
 ## metres. Of the sockets it passes, the one furthest along wins.
 @export_range(0.0, 3.0, 0.05) var sight_radius := 0.75
+## A look that crosses out over a free edge joins it when it passes no more
+## than this many metres above the edge (and within sight_radius of its
+## middle, along the edge).
+@export_range(0.0, 10.0, 0.1) var sight_height := 2.5
 ## Away from sockets a piece lands on a world grid of this many metres.
 @export_range(0.25, 8.0, 0.25) var grid := 2.0
 
@@ -684,10 +688,13 @@ func _aimed_spot(aim: Dictionary, within_reach: bool, own: Array[Dictionary]) ->
 
 
 ## Of the free sockets that one of `own` fits and that the line of sight
-## from `origin` to `hit` passes within sight_radius of, the one furthest
-## along it, as the spot to snap from; `hit` when there is none. So looking
-## past a deck's far edge joins that edge, whether the look lands on water,
-## a sunken bank or the deck's own planks, and looking at its middle stacks.
+## from `origin` to `hit` passes, the one furthest along it, as the spot to
+## snap from; `hit` when there is none. The look passes a socket when it
+## comes within sight_radius of it, or, for an edge, when it crosses out over
+## the edge within sight_radius of its middle and no more than
+## sight_height above it. So looking past a deck's far edge joins that edge,
+## whether the look lands on water, a sunken bank or the deck's own planks,
+## and looking at its middle stacks.
 func _past_edge(origin: Vector3, hit: Vector3, own: Array[Dictionary]) -> Vector3:
 	var best := hit
 	var best_along := -INF
@@ -699,13 +706,35 @@ func _past_edge(origin: Vector3, hit: Vector3, own: Array[Dictionary]) -> Vector
 		var passing := Geometry3D.get_closest_point_to_segment(at.origin, origin, hit)
 		var gap := passing.distance_to(at.origin)
 		if gap > sight_radius:
-			continue
+			passing = _over_edge(at, origin, hit)
+			if passing == Vector3.INF:
+				continue
+			gap = sight_radius
 		var along := origin.distance_to(passing)
 		if along > best_along + 0.05 or (along > best_along - 0.05 and gap < best_gap):
 			best = at.origin
 			best_along = along
 			best_gap = gap
 	return best
+
+
+## Where the look from `origin` to `hit` crosses out over the edge socket
+## `at` (its +Z level, pointing out), when that is within sight_radius of the
+## socket along the edge and up to sight_height above it; else Vector3.INF.
+func _over_edge(at: Transform3D, origin: Vector3, hit: Vector3) -> Vector3:
+	var out := at.basis.z
+	if absf(out.y) > 0.3:
+		return Vector3.INF
+	var inside := (origin - at.origin).dot(out)
+	var beyond := (hit - at.origin).dot(out)
+	if inside >= 0.0 or beyond <= 0.0:
+		return Vector3.INF
+	var crossing := origin.lerp(hit, inside / (inside - beyond))
+	var offset := crossing - at.origin
+	var height := offset.dot(at.basis.y)
+	if absf(offset.dot(at.basis.x)) > sight_radius or height < -0.25 or height > sight_height:
+		return Vector3.INF
+	return crossing
 
 
 ## The height of the ground under (x, z), near `near` in height; pieces do

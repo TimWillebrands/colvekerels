@@ -117,10 +117,12 @@ Rules for the user path:
   any: a scenario that changes the game through a service skips the user path
   and proves nothing.
 - Known coordinates in `levels/kaasmarkt.tscn`: the kolver starts at about
-  (33, 6.2) on the market square. Nothing may be built within 10.5 m of
-  (38, 11). The bridge west of the market is at (27, 10). The spirits' road
-  runs (20, 10) → (12, 2) → north along x = 12. Open meadow for building is
-  at about (6, -4).
+  (33, 6.2) on the market square. No tower may be built within 10.5 m of
+  (38, 11); decks may. Outside the square the ground is a bog (about
+  0.56 m/s, no jump): build out with decks from the yellow rings at the
+  square's west edge, such as (30.5, 5), over the brook (x 25 to 31). The
+  road runs (36, 10) west over a dam at (27, 10), then (20, 10) → (12, 2) →
+  north along x = 12, and refuses pieces and towers.
 - A run is 15 to 30 s of game time. Change one thing at a time and re-run;
   a scenario that walks somewhere takes a few attempts to get right. Look at
   the screenshots: the HUD's red toasts say why something was refused

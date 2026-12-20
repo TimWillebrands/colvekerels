@@ -51,8 +51,13 @@ In the cheese market: `G` begins the first wave and calls the next one early
 leaves), `X` sells the tower you look at, `C` opens the book to change class between waves,
 `Tab` opens the book where points are spent, `F3` shows the debug overlay.
 `4` `5` `6` `7` pick a piece to build with: a deck, a surf ramp, a zipline
-and a launcher. Aim at a deck's edge and the next one lies against it, at its
-middle and the next one stacks, at open ground and it lands on a grid. Left
+and a launcher. The ground outside the market square is a bog, so the way out
+starts at the square's edge: in build mode yellow rings mark the free spots
+along it, and a deck aimed at one stands there with its outer edge on the
+square's edge. Look past a deck's far edge (over water, a bank or the bog) and
+the next one lies against it, level; look at its middle and the next one
+stacks; at open ground it lands on a grid. Standing in the bog, the line under
+the crosshair says so and names the deck's key. Left
 mouse places it (and keeps the piece picked), `R` turns it, the wheel tries
 the other ways it fits, right mouse steps back; a zipline takes two clicks,
 one per pole. `X` removes the piece you look at.
@@ -176,10 +181,11 @@ Create Node dialog:
 | `Kegelveld` | A block of pins; shows ghost pins in the editor. |
 | `Pad` | The road the spirits take: a Path3D with a `width`, drawn on the ground. No tower stands on it. |
 | `Kaasmarkt` | Where the road ends: the cheeses on it are the team's lives. |
-| `Bouwverbod` | A circle where nothing may be built. |
+| `Bouwverbod` | A circle where no tower may be built. Decks and other pieces may, unless `forbids_pieces` is on. |
+| `Aanleg` | A row of spots where a build piece may stand: the start of a way out from a quay, a platform, a jetty. Its +Z points away from the firm side; `length` and `spacing` set the row. Shows yellow dots in the editor. |
 | `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast. |
 | `Sloot`, `Water` | A stream or ditch drawn like a road, and the sheet of water that fills it. |
-| `Straat`, `Plein` | Cobbles along a `Pad`, and a cobbled square. Paint only. `firm` makes a boggy `Veld` under them firm: on for a `Plein`, off for a `Straat`. |
+| `Straat`, `Plein` | Cobbles along a `Pad`, and a cobbled square. Paint only. `firm` makes a boggy `Veld` under them firm: on for a `Plein`, off for a `Straat`. A `Plein` with `build_from_edges` on offers a row of spots just inside each edge, like an `Aanleg` (`spot_spacing`, `spot_inset`). |
 | `Strooisel` | Strews one model over a circle: grass, flowers, bushes. Keeps off roads and water. |
 
 The box pieces build themselves from their properties, for blocking out.
@@ -375,6 +381,7 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | `kegelveld` | `Kegelveld` | `positions()` |
 | `drassig` | `Veld` with `boggy` on | nothing: it is the body a kolver stands on |
 | `vaste_grond` | `Plein`, `Straat` | `covers(point, margin)`: true where it makes the ground firm |
+| `aanleg` | `Aanleg`, `Plein` | `sockets()`: spots in the world where a piece's foot fits, `[{kind: "top", fits: ["voet"], xf, twists, base}]`; read when a level loads |
 
 ### Contracts in the kaasmarkt ruleset
 
@@ -406,8 +413,9 @@ nodes grant them; the module that owns the thing reads them. Bouwsels reads
 a new entry in a list, not new code, as long as its key is one a module reads.
 
 Level groups: `pad` (`Pad`), `kaasmarkt` (`Kaasmarkt`), `bouwverbod`
-(`Bouwverbod`). Towers and pieces both keep off every `pad` and out of every
-`bouwverbod`.
+(`Bouwverbod`), `aanleg` (`Aanleg`, `Plein`). Towers and pieces both keep off
+every `pad`. Towers keep out of every `bouwverbod`; pieces only out of one
+with `forbids_pieces` on. Pieces may start on the spots of an `aanleg`.
 
 The two build modes, towers and pieces, leave each other on the bus: picking
 one sends `towers.mode` or `structures.mode` with a kind, and the other steps
