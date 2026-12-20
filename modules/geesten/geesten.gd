@@ -45,7 +45,9 @@ extends "res://core/module.gd"
 ## off. One ball hits one spirit at most once per hit_cooldown.
 ##
 ## Impact (host): each stroke of a ball makes one impact, at the first of a
-## direct hit on a spirit or "ball.landed", with the smak of that moment. At or
+## direct hit on a spirit or a "ball.landed" with a spirit in reach, with the
+## smak of that moment. A landing that reaches no spirit, or is too weak,
+## leaves the impact for the first spirit the ball hits. At or
 ## above min_impact_smak it pulls every spirit within suck_radius toward the
 ## point for suck_seconds: along its road toward the road point nearest the
 ## impact and sideways toward it, never past it. Then it hurts every spirit
@@ -540,9 +542,11 @@ func _ball_touch(geest: Geest, ball_id: int, body: RigidBody3D) -> void:
 
 
 ## Host: the one impact of a stroke. Pulls now, hurts when the pull is over.
-func _impact(at: Vector3, smak: float, by: int, skip: int) -> void:
+## False when it made none: too little smak, or a landing (skip -1) with no
+## spirit in reach.
+func _impact(at: Vector3, smak: float, by: int, skip: int) -> bool:
 	if smak < min_impact_smak:
-		return
+		return false
 	var mods := ctx.service(&"mods")
 	var wider := 0.0
 	var harder := 0.0
@@ -552,12 +556,15 @@ func _impact(at: Vector3, smak: float, by: int, skip: int) -> void:
 		harder = float(mods.total(by, &"slag.schade"))
 		stronger = float(mods.total(by, &"slag.zuig"))
 	var radius := impact_radius * maxf(1.0 + wider, 0.1)
+	if skip < 0 and in_range(at, maxf(radius, suck_radius)).is_empty():
+		return false
 	pull(at, suck_radius, suck_metres * maxf(1.0 + stronger, 0.0), by)
 	_impacts.append({
 		"pos": at, "radius": radius, "by": by, "skip": skip, "at": _clock + maxf(suck_seconds, 0.0),
 		"amount": smak * damage_per_smak * maxf(1.0 + harder, 0.1) * impact_share,
 	})
 	ctx.net.broadcast(&"geesten:impact", [at, radius, by, smak])
+	return true
 
 
 func _hurt_due() -> void:
@@ -753,10 +760,13 @@ func _on_struck(data: Dictionary) -> void:
 
 func _on_landed(data: Dictionary) -> void:
 	var ball := int(data.get("ball", -1))
-	if not ctx.net.is_host() or not _armed.erase(ball):
+	if not ctx.net.is_host() or not _armed.has(ball):
 		return
 	var velocity: Vector3 = data.get("vel", Vector3.ZERO)
-	_impact(data.get("pos", Vector3.ZERO), float(data.get("mass", default_ball_mass)) * velocity.length(), _striker.get(ball, 0), -1)
+	# A landing that makes no impact leaves it for the first spirit the ball
+	# hits, so a rolled stroke is not spent where it leaves the tee.
+	if _impact(data.get("pos", Vector3.ZERO), float(data.get("mass", default_ball_mass)) * velocity.length(), _striker.get(ball, 0), -1):
+		_armed.erase(ball)
 
 
 func _on_reset(_data: Dictionary) -> void:

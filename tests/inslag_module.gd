@@ -50,6 +50,7 @@ func _module_start() -> void:
 	await _direct_hit()
 	await _weak_roll()
 	await _bounces()
+	await _empty_landing_keeps_it()
 	await _pull_mod()
 	await _radius_mod()
 	_finish()
@@ -171,8 +172,11 @@ func _weak_roll() -> void:
 ## A ball bounces on after its first landing: no second impact until it is
 ## struck again.
 func _bounces() -> void:
+	var line := await _line_up([-18.0])
+	# Held in place, so it is still in reach when the ball comes down again.
+	_mobs.slow(line[0], 0.0, 60.0)
 	var mark := _events.size()
-	var ball := _drop(Vector3(-40.0, 0.0, 30.0), 20.0, STRIKER)
+	var ball := _drop(_pad.point_at(_mobs.progress_of(line[0]) + 2.5), 20.0, STRIKER)
 	await _ticks(150)
 	_expect("bouncing on lands once and makes one impact", _landings(ball, mark) == 1 and _count(&"mob.impact", mark) == 1,
 			"%d landing(s), %d impact(s)" % [_landings(ball, mark), _count(&"mob.impact", mark)])
@@ -181,6 +185,39 @@ func _bounces() -> void:
 	await _ticks(240)
 	_expect("struck again, it lands and makes an impact once more", _landings(ball, mark) == 2 and _count(&"mob.impact", mark) == 2,
 			"%d landing(s), %d impact(s)" % [_landings(ball, mark), _count(&"mob.impact", mark)])
+	await _clean()
+
+
+## A ball that lands where no spirit is in reach keeps its impact for the
+## first spirit it hits: a rolled stroke is not spent at the tee.
+func _empty_landing_keeps_it() -> void:
+	var line := await _line_up([-18.0, -16.5])
+	var target: int = line[1]
+	var mark := _events.size()
+	var d: float = _mobs.progress_of(target)
+	var side: Vector3 = _pad.side_at(d)
+	var reach := maxf(_num(&"suck_radius"), _num(&"impact_radius"))
+	# Teed beside the road, out of reach of both, and driven low at the spirit.
+	var from: Vector3 = _mobs.position_of(target) + _pad.forward_at(d) * 0.5 + side * (reach + 6.0)
+	var ball: int = _balls.spawn_ball(Vector3(from.x, _pad.point_at(d).y + 0.3, from.z), -side * 30.0, "klei")
+	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "rol", "power": 1.0})
+	await _ticks(90)
+	var landed := _first(&"ball.landed", mark)
+	var impact := _first(&"mob.impact", mark)
+	_expect("the rolled ball lands out of reach of every spirit", not landed.is_empty()
+			and _mobs.in_range(landed.get("pos", Vector3.ZERO), reach).is_empty(), landed.get("pos"))
+	_expect("that landing makes no impact, the hit on the spirit makes the one", _count(&"mob.impact", mark) == 1
+			and _hits(target, &"bal", mark).size() == 1, "%d impact(s), %d hit(s)" % [_count(&"mob.impact", mark), _hits(target, &"bal", mark).size()])
+	if not impact.is_empty():
+		var at: Vector3 = impact["pos"]
+		var seen: Vector3 = _mobs.position_of(target) if _mobs.position_of(target) is Vector3 else at
+		var touched: Vector3 = landed.get("pos", at)
+		var from_landing := Vector2(at.x - touched.x, at.z - touched.z).length()
+		var from_spirit := Vector2(at.x - seen.x, at.z - seen.z).length()
+		# The spirit was bowled back since, so "at the spirit" is a few metres wide.
+		_expect("the impact is at the spirit, not at the landing", from_spirit < 4.0 and from_landing > reach * 0.5,
+				"%.1f m from the spirit, %.1f m from the landing" % [from_spirit, from_landing])
+		_expect("the neighbour takes impact damage", _hits(line[0], &"slag.inslag", mark).size() == 1, _hits(line[0], &"slag.inslag", mark).size())
 	await _clean()
 
 
