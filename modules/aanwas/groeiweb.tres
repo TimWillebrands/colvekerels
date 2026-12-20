@@ -1,0 +1,684 @@
+[gd_resource type="Resource" script_class="Groeiweb" format=3]
+
+[ext_resource type="Script" path="res://modules/aanwas/groeiweb.gd" id="1_web"]
+[ext_resource type="Script" path="res://modules/aanwas/webknoop.gd" id="2_knoop"]
+
+[sub_resource type="Resource" id="Knoop_ketelhuis"]
+resource_name = "Ketelhuis"
+script = ExtResource("2_knoop")
+id = "ketelhuis"
+label = "Ketelhuis"
+description = "Hier begint de Stoker. Je ballen doen 5% meer schade."
+mods = {
+"slag.schade": 0.05
+}
+position = Vector2(0, -150)
+links = PackedStringArray()
+size = "start"
+start_for = "stoker"
+
+[sub_resource type="Resource" id="Knoop_smidsvuur"]
+resource_name = "Smidsvuur"
+script = ExtResource("2_knoop")
+id = "smidsvuur"
+label = "Smidsvuur"
+description = "Je ballen vliegen 5% harder."
+mods = {
+"slag.kracht": 0.05
+}
+position = Vector2(-115, -164)
+links = PackedStringArray("ketelhuis", "hamerslag")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_aanloop"]
+resource_name = "Aanloop"
+script = ExtResource("2_knoop")
+id = "aanloop"
+label = "Aanloop"
+description = "Je loopt 4% harder en je ballen vliegen 3% harder."
+mods = {
+"loop.snelheid": 0.04,
+"slag.kracht": 0.03
+}
+position = Vector2(115, -164)
+links = PackedStringArray("ketelhuis")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vaste_hand"]
+resource_name = "Vaste hand"
+script = ExtResource("2_knoop")
+id = "vaste_hand"
+label = "Vaste hand"
+description = "Je ballen doen 8% meer schade."
+mods = {
+"slag.schade": 0.08
+}
+position = Vector2(0, -250)
+links = PackedStringArray("ketelhuis")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_zware_kop"]
+resource_name = "Zware kop"
+script = ExtResource("2_knoop")
+id = "zware_kop"
+label = "Zware kop"
+description = "Je ballen doen 10% meer schade."
+mods = {
+"slag.schade": 0.1
+}
+position = Vector2(0, -340)
+links = PackedStringArray("vaste_hand")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_dwars_erdoor"]
+resource_name = "Dwars erdoor"
+script = ExtResource("2_knoop")
+id = "dwars_erdoor"
+label = "Dwars erdoor"
+description = "Een bal die door een geest heen gaat, verliest 30% minder vaart."
+mods = {
+"slag.doorslag": 0.3
+}
+position = Vector2(0, -430)
+links = PackedStringArray("zware_kop")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_stoommoker"]
+resource_name = "Stoommoker"
+script = ExtResource("2_knoop")
+id = "stoommoker"
+label = "Stoommoker"
+description = "Je ballen doen 30% meer schade."
+mods = {
+"slag.schade": 0.3
+}
+position = Vector2(0, -530)
+links = PackedStringArray("dwars_erdoor")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_losse_pols"]
+resource_name = "Losse pols"
+script = ExtResource("2_knoop")
+id = "losse_pols"
+label = "Losse pols"
+description = "Je windt 12% sneller op."
+mods = {
+"slag.opwinden": 0.12
+}
+position = Vector2(-127, -315)
+links = PackedStringArray("vaste_hand", "smidsvuur")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_volle_zwaai"]
+resource_name = "Volle zwaai"
+script = ExtResource("2_knoop")
+id = "volle_zwaai"
+label = "Volle zwaai"
+description = "Een slag die helemaal is opgewonden, geeft de bal 25% extra vaart."
+mods = {
+"slag.vol": 0.25
+}
+position = Vector2(-207, -388)
+links = PackedStringArray("losse_pols", "gietijzer")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_plof"]
+resource_name = "Plof"
+script = ExtResource("2_knoop")
+id = "plof"
+label = "Plof"
+description = "Waar je bal neerkomt, raakt hij geesten in een 15% wijdere kring."
+mods = {
+"slag.inslag": 0.15
+}
+position = Vector2(127, -315)
+links = PackedStringArray("vaste_hand", "aanloop")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kanonskogel"]
+resource_name = "Kanonskogel"
+script = ExtResource("2_knoop")
+id = "kanonskogel"
+label = "Kanonskogel"
+description = "Waar je bal neerkomt, trekt hij geesten 50% harder naar zich toe."
+mods = {
+"slag.zuig": 0.5
+}
+position = Vector2(207, -388)
+links = PackedStringArray("plof")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_ijsbaan"]
+resource_name = "IJsbaan"
+script = ExtResource("2_knoop")
+id = "ijsbaan"
+label = "IJsbaan"
+description = "Hier begint de Hardrijder. Je loopt 5% harder."
+mods = {
+"loop.snelheid": 0.05
+}
+position = Vector2(130, 75)
+links = PackedStringArray()
+size = "start"
+start_for = "hardrijder"
+
+[sub_resource type="Resource" id="Knoop_kruitzak"]
+resource_name = "Kruitzak"
+script = ExtResource("2_knoop")
+id = "kruitzak"
+label = "Kruitzak"
+description = "Je knallen laden 10% sneller op."
+mods = {
+"knal.herladen": 0.1
+}
+position = Vector2(199, -17)
+links = PackedStringArray("ijsbaan", "bokkesprong")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_raapnet"]
+resource_name = "Raapnet"
+script = ExtResource("2_knoop")
+id = "raapnet"
+label = "Raapnet"
+description = "Je raapt duiten op van 30% verder weg."
+mods = {
+"loop.raap": 0.3
+}
+position = Vector2(85, 181)
+links = PackedStringArray("ijsbaan")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_rappe_benen"]
+resource_name = "Rappe benen"
+script = ExtResource("2_knoop")
+id = "rappe_benen"
+label = "Rappe benen"
+description = "Je loopt 6% harder."
+mods = {
+"loop.snelheid": 0.06
+}
+position = Vector2(217, 125)
+links = PackedStringArray("ijsbaan")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_wijde_streek"]
+resource_name = "Wijde streek"
+script = ExtResource("2_knoop")
+id = "wijde_streek"
+label = "Wijde streek"
+description = "Je loopt 6% harder."
+mods = {
+"loop.snelheid": 0.06
+}
+position = Vector2(294, 170)
+links = PackedStringArray("rappe_benen")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_klompen_uit"]
+resource_name = "Klompen uit"
+script = ExtResource("2_knoop")
+id = "klompen_uit"
+label = "Klompen uit"
+description = "Je springt 10% hoger."
+mods = {
+"loop.sprong": 0.1
+}
+position = Vector2(372, 215)
+links = PackedStringArray("wijde_streek")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_elfstedenbenen"]
+resource_name = "Elfstedenbenen"
+script = ExtResource("2_knoop")
+id = "elfstedenbenen"
+label = "Elfstedenbenen"
+description = "Je loopt 20% harder."
+mods = {
+"loop.snelheid": 0.2
+}
+position = Vector2(459, 265)
+links = PackedStringArray("klompen_uit")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_trippen"]
+resource_name = "Trippen onder"
+script = ExtResource("2_knoop")
+id = "trippen"
+label = "Trippen onder"
+description = "In het moeras loop je 25% sneller."
+mods = {
+"loop.dras": 0.25
+}
+position = Vector2(337, 47)
+links = PackedStringArray("rappe_benen", "kruitzak")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_wadloper"]
+resource_name = "Wadloper"
+script = ExtResource("2_knoop")
+id = "wadloper"
+label = "Wadloper"
+description = "In het moeras loop je 60% sneller."
+mods = {
+"loop.dras": 0.6
+}
+position = Vector2(440, 15)
+links = PackedStringArray("trippen", "polsstok")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_gesmeerde_katrol"]
+resource_name = "Gesmeerde katrol"
+script = ExtResource("2_knoop")
+id = "gesmeerde_katrol"
+label = "Gesmeerde katrol"
+description = "Aan de tokkelbaan glijd je 20% sneller."
+mods = {
+"tokkel.snelheid": 0.2
+}
+position = Vector2(209, 268)
+links = PackedStringArray("rappe_benen", "raapnet")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kermisvlucht"]
+resource_name = "Kermisvlucht"
+script = ExtResource("2_knoop")
+id = "kermisvlucht"
+label = "Kermisvlucht"
+description = "Een springplank gooit je 35% harder weg."
+mods = {
+"springplank.kracht": 0.35
+}
+position = Vector2(233, 373)
+links = PackedStringArray("gesmeerde_katrol")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_dijkpost"]
+resource_name = "Dijkpost"
+script = ExtResource("2_knoop")
+id = "dijkpost"
+label = "Dijkpost"
+description = "Hier begint de Dijker. Torens kosten jou 5% minder."
+mods = {
+"bouw.korting": 0.05
+}
+position = Vector2(-130, 75)
+links = PackedStringArray()
+size = "start"
+start_for = "dijker"
+
+[sub_resource type="Resource" id="Knoop_lichte_planken"]
+resource_name = "Lichte planken"
+script = ExtResource("2_knoop")
+id = "lichte_planken"
+label = "Lichte planken"
+description = "Bouwstukken zoals vlonders kosten jou 5% minder."
+mods = {
+"bouwsel.korting": 0.05
+}
+position = Vector2(-85, 181)
+links = PackedStringArray("dijkpost", "plankier")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_eelt"]
+resource_name = "Eelt"
+script = ExtResource("2_knoop")
+id = "eelt"
+label = "Eelt"
+description = "Torens die jij bouwt doen 5% meer schade."
+mods = {
+"bouw.toren_schade": 0.05
+}
+position = Vector2(-199, -17)
+links = PackedStringArray("dijkpost")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vlijt"]
+resource_name = "Vlijt"
+script = ExtResource("2_knoop")
+id = "vlijt"
+label = "Vlijt"
+description = "Je torens staan 15% sneller overeind."
+mods = {
+"bouw.tempo": 0.15
+}
+position = Vector2(-217, 125)
+links = PackedStringArray("dijkpost")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_scherp_gesteld"]
+resource_name = "Scherp gesteld"
+script = ExtResource("2_knoop")
+id = "scherp_gesteld"
+label = "Scherp gesteld"
+description = "Torens die jij bouwt schieten 8% sneller."
+mods = {
+"bouw.toren_tempo": 0.08
+}
+position = Vector2(-294, 170)
+links = PackedStringArray("vlijt")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_hoge_kijk"]
+resource_name = "Hoge kijk"
+script = ExtResource("2_knoop")
+id = "hoge_kijk"
+label = "Hoge kijk"
+description = "Torens die jij bouwt reiken 10% verder."
+mods = {
+"bouw.toren_bereik": 0.1
+}
+position = Vector2(-372, 215)
+links = PackedStringArray("scherp_gesteld")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_meesterhand"]
+resource_name = "Meesterhand"
+script = ExtResource("2_knoop")
+id = "meesterhand"
+label = "Meesterhand"
+description = "Torens die jij bouwt doen 30% meer schade."
+mods = {
+"bouw.toren_schade": 0.3
+}
+position = Vector2(-459, 265)
+links = PackedStringArray("hoge_kijk")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vlonderwerk"]
+resource_name = "Vlonderwerk"
+script = ExtResource("2_knoop")
+id = "vlonderwerk"
+label = "Vlonderwerk"
+description = "Bouwstukken zoals vlonders kosten jou 10% minder."
+mods = {
+"bouwsel.korting": 0.1
+}
+position = Vector2(-209, 268)
+links = PackedStringArray("vlijt", "lichte_planken")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_lange_arm"]
+resource_name = "Lange arm"
+script = ExtResource("2_knoop")
+id = "lange_arm"
+label = "Lange arm"
+description = "Je zet bouwstukken 50% verder weg neer."
+mods = {
+"bouwsel.bereik": 0.5
+}
+position = Vector2(-233, 373)
+links = PackedStringArray("vlonderwerk", "timmerwerf")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_zuinig"]
+resource_name = "Zuinig"
+script = ExtResource("2_knoop")
+id = "zuinig"
+label = "Zuinig"
+description = "Torens kosten jou 8% minder."
+mods = {
+"bouw.korting": 0.08
+}
+position = Vector2(-337, 47)
+links = PackedStringArray("vlijt", "eelt")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_koopmansgeest"]
+resource_name = "Koopmansgeest"
+script = ExtResource("2_knoop")
+id = "koopmansgeest"
+label = "Koopmansgeest"
+description = "Torens kosten jou 15% minder."
+mods = {
+"bouw.korting": 0.15
+}
+position = Vector2(-440, 15)
+links = PackedStringArray("zuinig")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_korte_lont"]
+resource_name = "Korte lont"
+script = ExtResource("2_knoop")
+id = "korte_lont"
+label = "Korte lont"
+description = "Je knallen laden 8% sneller op."
+mods = {
+"knal.herladen": 0.08
+}
+position = Vector2(197, -154)
+links = PackedStringArray("aanloop")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_bokkesprong"]
+resource_name = "Bokkesprong"
+script = ExtResource("2_knoop")
+id = "bokkesprong"
+label = "Bokkesprong"
+description = "Je springt 6% hoger."
+mods = {
+"loop.sprong": 0.06
+}
+position = Vector2(232, -94)
+links = PackedStringArray("korte_lont")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_buskruit"]
+resource_name = "Buskruit"
+script = ExtResource("2_knoop")
+id = "buskruit"
+label = "Buskruit"
+description = "Je knallen laden 10% sneller op."
+mods = {
+"knal.herladen": 0.1
+}
+position = Vector2(339, -339)
+links = PackedStringArray("kanonskogel")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kanonnier"]
+resource_name = "Kanonnier"
+script = ExtResource("2_knoop")
+id = "kanonnier"
+label = "Kanonnier"
+description = "Waar je bal neerkomt, raakt hij geesten in een 8% wijdere kring, en je springt 5% hoger."
+mods = {
+"loop.sprong": 0.05,
+"slag.inslag": 0.08
+}
+position = Vector2(433, -250)
+links = PackedStringArray("buskruit")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_polsstok"]
+resource_name = "Polsstok"
+script = ExtResource("2_knoop")
+id = "polsstok"
+label = "Polsstok"
+description = "Je springt 8% hoger."
+mods = {
+"loop.sprong": 0.08
+}
+position = Vector2(464, -124)
+links = PackedStringArray("kanonnier")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_loopplank"]
+resource_name = "Loopplank"
+script = ExtResource("2_knoop")
+id = "loopplank"
+label = "Loopplank"
+description = "Een springplank gooit je 10% harder weg."
+mods = {
+"springplank.kracht": 0.1
+}
+position = Vector2(35, 248)
+links = PackedStringArray("raapnet")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_plankier"]
+resource_name = "Plankier"
+script = ExtResource("2_knoop")
+id = "plankier"
+label = "Plankier"
+description = "Je zet bouwstukken 15% verder weg neer."
+mods = {
+"bouwsel.bereik": 0.15
+}
+position = Vector2(-35, 248)
+links = PackedStringArray("loopplank")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_glijlijn"]
+resource_name = "Glijlijn"
+script = ExtResource("2_knoop")
+id = "glijlijn"
+label = "Glijlijn"
+description = "Aan de tokkelbaan glijd je 15% sneller."
+mods = {
+"tokkel.snelheid": 0.15
+}
+position = Vector2(124, 464)
+links = PackedStringArray("kermisvlucht")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_steigerloper"]
+resource_name = "Steigerloper"
+script = ExtResource("2_knoop")
+id = "steigerloper"
+label = "Steigerloper"
+description = "Je loopt 4% harder en je zet bouwstukken 10% verder weg neer."
+mods = {
+"bouwsel.bereik": 0.1,
+"loop.snelheid": 0.04
+}
+position = Vector2(0, 500)
+links = PackedStringArray("glijlijn")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_timmerwerf"]
+resource_name = "Timmerwerf"
+script = ExtResource("2_knoop")
+id = "timmerwerf"
+label = "Timmerwerf"
+description = "Bouwstukken zoals vlonders kosten jou 8% minder."
+mods = {
+"bouwsel.korting": 0.08
+}
+position = Vector2(-124, 464)
+links = PackedStringArray("steigerloper")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_aambeeld"]
+resource_name = "Aambeeld"
+script = ExtResource("2_knoop")
+id = "aambeeld"
+label = "Aambeeld"
+description = "Je torens staan 10% sneller overeind."
+mods = {
+"bouw.tempo": 0.1
+}
+position = Vector2(-232, -94)
+links = PackedStringArray("eelt")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_hamerslag"]
+resource_name = "Hamerslag"
+script = ExtResource("2_knoop")
+id = "hamerslag"
+label = "Hamerslag"
+description = "Je ballen doen 6% meer schade."
+mods = {
+"slag.schade": 0.06
+}
+position = Vector2(-197, -154)
+links = PackedStringArray("aambeeld")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vestingbouw"]
+resource_name = "Vestingbouw"
+script = ExtResource("2_knoop")
+id = "vestingbouw"
+label = "Vestingbouw"
+description = "Torens die jij bouwt reiken 6% verder."
+mods = {
+"bouw.toren_bereik": 0.06
+}
+position = Vector2(-464, -124)
+links = PackedStringArray("koopmansgeest")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_geschutgieterij"]
+resource_name = "Geschutgieterij"
+script = ExtResource("2_knoop")
+id = "geschutgieterij"
+label = "Geschutgieterij"
+description = "Torens die jij bouwt en je ballen doen allebei 6% meer schade."
+mods = {
+"bouw.toren_schade": 0.06,
+"slag.schade": 0.06
+}
+position = Vector2(-433, -250)
+links = PackedStringArray("vestingbouw")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_gietijzer"]
+resource_name = "Gietijzer"
+script = ExtResource("2_knoop")
+id = "gietijzer"
+label = "Gietijzer"
+description = "Een bal die door een geest heen gaat, verliest 15% minder vaart."
+mods = {
+"slag.doorslag": 0.15
+}
+position = Vector2(-339, -339)
+links = PackedStringArray("geschutgieterij")
+size = "klein"
+start_for = ""
+
+[resource]
+script = ExtResource("1_web")
+nodes = Array[ExtResource("2_knoop")]([SubResource("Knoop_ketelhuis"), SubResource("Knoop_smidsvuur"), SubResource("Knoop_aanloop"), SubResource("Knoop_vaste_hand"), SubResource("Knoop_zware_kop"), SubResource("Knoop_dwars_erdoor"), SubResource("Knoop_stoommoker"), SubResource("Knoop_losse_pols"), SubResource("Knoop_volle_zwaai"), SubResource("Knoop_plof"), SubResource("Knoop_kanonskogel"), SubResource("Knoop_ijsbaan"), SubResource("Knoop_kruitzak"), SubResource("Knoop_raapnet"), SubResource("Knoop_rappe_benen"), SubResource("Knoop_wijde_streek"), SubResource("Knoop_klompen_uit"), SubResource("Knoop_elfstedenbenen"), SubResource("Knoop_trippen"), SubResource("Knoop_wadloper"), SubResource("Knoop_gesmeerde_katrol"), SubResource("Knoop_kermisvlucht"), SubResource("Knoop_dijkpost"), SubResource("Knoop_lichte_planken"), SubResource("Knoop_eelt"), SubResource("Knoop_vlijt"), SubResource("Knoop_scherp_gesteld"), SubResource("Knoop_hoge_kijk"), SubResource("Knoop_meesterhand"), SubResource("Knoop_vlonderwerk"), SubResource("Knoop_lange_arm"), SubResource("Knoop_zuinig"), SubResource("Knoop_koopmansgeest"), SubResource("Knoop_korte_lont"), SubResource("Knoop_bokkesprong"), SubResource("Knoop_buskruit"), SubResource("Knoop_kanonnier"), SubResource("Knoop_polsstok"), SubResource("Knoop_loopplank"), SubResource("Knoop_plankier"), SubResource("Knoop_glijlijn"), SubResource("Knoop_steigerloper"), SubResource("Knoop_timmerwerf"), SubResource("Knoop_aambeeld"), SubResource("Knoop_hamerslag"), SubResource("Knoop_vestingbouw"), SubResource("Knoop_geschutgieterij"), SubResource("Knoop_gietijzer")])

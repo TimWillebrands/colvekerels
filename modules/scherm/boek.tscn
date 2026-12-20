@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://modules/scherm/boek.gd" id="1_script"]
 [ext_resource type="Theme" path="res://modules/scherm/thema.tres" id="2_thema"]
+[ext_resource type="PackedScene" path="res://modules/scherm/webkaart.tscn" id="3_kaart"]
 
 [node name="Boek" type="Control"]
 layout_mode = 3
@@ -79,19 +80,17 @@ theme_type_variation = &"Cursief"
 text = "Je hebt 2 punten te besteden."
 horizontal_alignment = 1
 
-[node name="Paden" type="VBoxContainer" parent="Bladen/Jij/Lijst"]
+[node name="Web" parent="Bladen/Jij/Lijst" instance=ExtResource("3_kaart")]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_vertical = 3
-mouse_filter = 2
-theme_override_constants/separation = 22
 
-[node name="GeenPaden" type="Label" parent="Bladen/Jij/Lijst"]
+[node name="GeenWeb" type="Label" parent="Bladen/Jij/Lijst"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+size_flags_vertical = 6
 theme_type_variation = &"Cursief"
-text = "Hier staan nog geen paden in."
+text = "Hier staat nog geen web in."
 horizontal_alignment = 1
 
 [node name="Gilde" type="PanelContainer" parent="Bladen"]
@@ -124,16 +123,13 @@ text = "Het hele team deelt ze. Elke afgeslagen golf geeft er een, zonder kaasve
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="Rol" type="ScrollContainer" parent="Bladen/Gilde/Lijst"]
-layout_mode = 2
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="Knopen" type="VBoxContainer" parent="Bladen/Gilde/Lijst/Rol"]
+[node name="Boom" parent="Bladen/Gilde/Lijst" instance=ExtResource("3_kaart")]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
+radius_small = 15.0
+radius_big = 27.0
+label_width = 130.0
+label_size = 18
 
 [node name="GeenGilde" type="Label" parent="Bladen/Gilde/Lijst"]
 unique_name_in_owner = true
@@ -150,13 +146,13 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -400.0
-offset_top = -90.0
-offset_right = 400.0
-offset_bottom = -50.0
+offset_left = -600.0
+offset_top = -48.0
+offset_right = 600.0
+offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_type_variation = &"Zweef"
 theme_override_font_sizes/font_size = 19
-text = "Tab of Esc sluit het boek"
+text = "Klik een knoop om hem te nemen  ·  slepen schuift, het wiel zoomt  ·  Tab of Esc sluit het boek"
 horizontal_alignment = 1

@@ -98,7 +98,7 @@ func _shots(dir: String) -> void:
 			_bus(&"treasury.dropped", {"id": 3, "pos": kaas + _right * 1.5 + Vector3.UP * 0.3, "amount": 5})
 			_bus(&"treasury.picked", {"pos": kaas + Vector3.UP * 0.3, "amount": 5, "peer": _me})],
 		["niveau", 0.45, func() -> void: _bus(&"progress.levelup", {"peer": _me, "level": 3})],
-		["ontgrendeld", 0.6, func() -> void: _bus(&"progress.unlocked", {"node": &"molenaars", "tower": &"windmolen"})],
+		["ontgrendeld", 0.6, func() -> void: _bus(&"progress.unlocked", {"node": &"molenaars", "unlocks": &"windmolen"})],
 		["zwiep", 0.05, func() -> void: _strike(air, Vector3.ZERO)],
 		["spoor", 0.35, func() -> void: _strike(_front - _right * 8.0 + Vector3.UP * 1.5, _right * 38.0 + Vector3.UP * 4.0)],
 		["knal", 0.15, func() -> void: _bus(&"world.blast", {"pos": kaas, "radius": 5.0, "speed": 15.0, "by": _me})],

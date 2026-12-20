@@ -4,10 +4,11 @@ extends "res://core/module.gd"
 ##
 ##   godot --headless --path . -- --solo --ruleset=kaasmarkt --with=speel:res://tests/speel_module.gd
 ##
-##   --speel-ambacht=stoker|dijker   the class it picks (default stoker)
+##   --speel-ambacht=stoker|dijker|hardrijder   the class it picks (default stoker)
 ##   --speel-slaan=0                 never strikes a ball
 ##   --speel-torens=0                never builds
-##   --speel-aanwas=0                never spends points
+##   --speel-aanwas=0                never spends points; otherwise it walks the
+##                                   web toward the big nodes of its class
 ##   --speel-tempo=N                 runs the game N times as fast (default 4)
 ##   --speel-golven=N                stops after N waves (default: all)
 ##   --speel-torens-max=N            builds at most N towers
@@ -147,19 +148,70 @@ func _spend() -> void:
 		return
 	var me := ctx.net.local_id()
 	if int(progress.points(me)) > 0:
-		var order := ["slag", "loop", "bouw"] if _class == "stoker" else ["bouw", "slag", "loop"]
-		var paths: Array = progress.paths()
-		for path_id: String in order:
-			for path: Dictionary in paths:
-				if str(path.get("id", "")) == path_id and int(progress.step(me, path_id)) < (path.get("steps", []) as Array).size():
-					progress.request_step(path_id)
-					return
+		var next := _next_web_node(progress.web_nodes(me))
+		if next != "":
+			progress.request_web_node(next)
+			return
 	if int(progress.team_points()) > 0:
 		for node: Dictionary in progress.team_nodes():
 			if bool(node.get("available", false)) and not bool(node.get("bought", false)) \
 					and int(node.get("cost", 99)) <= int(progress.team_points()):
 				progress.request_team_node(str(node.get("id", "")))
 				return
+
+
+## The node to take next on the way to the best node for its class: the
+## closest "groot" node that grants a key of its class's kind (slag for a
+## Stoker, bouw for a Dijker, loop for a Hardrijder), else any node that does,
+## else the first it can take at all. "" when nothing can be taken.
+func _next_web_node(web: Array) -> String:
+	var prefix: String = {"stoker": "slag.", "dijker": "bouw.", "hardrijder": "loop."}.get(_class, "slag.")
+	var aanwas: Node = get_parent().get_node_or_null(^"aanwas")
+	var grants := {}  # id -> mods, read from the module's resource
+	if aanwas != null and aanwas.get(&"web") != null:
+		for knoop: Resource in aanwas.get(&"web").get(&"nodes"):
+			grants[knoop.get(&"id")] = knoop.get(&"mods")
+	var links := {}
+	var held: Array = []
+	var by_id := {}
+	for node: Dictionary in web:
+		by_id[node["id"]] = node
+		if node["taken"]:
+			held.append(node["id"])
+		for other: String in node["links"]:
+			links[node["id"]] = links.get(node["id"], []) + [other]
+			links[other] = links.get(other, []) + [node["id"]]
+	if held.is_empty():
+		return ""
+	# Breadth first from everything held, never through a start.
+	var came := {}
+	var todo: Array = []
+	for id: String in held:
+		came[id] = ""
+		todo.append(id)
+	var order: Array = []
+	while not todo.is_empty():
+		var here: String = todo.pop_front()
+		order.append(here)
+		for other: String in links.get(here, []):
+			if not came.has(other) and by_id.has(other) and by_id[other]["size"] != "start":
+				came[other] = here
+				todo.append(other)
+	var suits := func(id: String) -> bool:
+		return (grants.get(id, {}) as Dictionary).keys().any(func(key: String) -> bool: return key.begins_with(prefix))
+	for wanted: Callable in [
+			func(id: String) -> bool: return by_id[id]["size"] == "groot" and suits.call(id),
+			suits,
+			func(_id: String) -> bool: return true]:
+		for id: String in order:
+			if held.has(id) or not wanted.call(id):
+				continue
+			var step := id
+			while not held.has(came[step]):
+				step = came[step]
+			if by_id[step]["available"]:
+				return step
+	return ""
 
 
 ## Goes and stands on the dearest coin lying on the road. Returns true when there was one.
@@ -384,6 +436,9 @@ func _finish(ended: bool, how: String) -> void:
 	print("SPEEL RESULT %s after %.0f s: cheeses %s, level %s, %s" % [
 		how, _clock, str(waves.cheeses()) if waves != null else "?",
 		str(progress.level(me)) if progress != null else "?", str(_stats)])
+	if progress != null and progress.has_method("web_nodes"):
+		var held: Array = progress.web_nodes(me).filter(func(n: Dictionary) -> bool: return n["taken"]).map(func(n: Dictionary) -> String: return n["id"])
+		print("SPEEL WEB %s" % ", ".join(held))
 	var towers := ctx.service(&"towers")
 	if towers != null:
 		var by_kind := {}

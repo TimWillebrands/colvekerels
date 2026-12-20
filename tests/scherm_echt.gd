@@ -65,10 +65,83 @@ func _run() -> void:
 	await _wait(0.6)
 	_expect("book opens", _modal() == "Boek")
 	await _shot("05_boek")
+	await _grow_and_buy()
 	_press(KEY_TAB)
 	await _wait(0.4)
 	print("SCHERM ECHT FAIL" if _failed else "SCHERM ECHT PASS")
 	get_tree().quit(1 if _failed else 0)
+
+
+## Earns levels and team points the way the game would (bus events on the
+## host), takes nodes and buys one for the guild by clicking them in the
+## book, and photographs the book and a node's text.
+func _grow_and_buy() -> void:
+	var progress: Object = ctx.service(&"progress")
+	var me := ctx.net.local_id()
+	if progress == null:
+		return
+	ctx.bus.emit(&"mob.hit", {"id": 1, "kind": "kaasdief", "pos": Vector3.ZERO, "amount": 1800.0, "by": me, "source": &"bal", "left": 0.0})
+	ctx.bus.emit(&"waves.cleared", {"wave": 1, "of": 6, "flawless": true})
+	await _wait(0.8)
+	var web: Control = _find(&"Web")
+	var tree: Control = _find(&"Boom")
+	for round in 3:
+		var open: Array = progress.web_nodes(me).filter(func(n: Dictionary) -> bool: return n["available"])
+		if open.is_empty():
+			break
+		_click(web, str(open[0]["id"]))
+		await _wait(0.4)
+	var held: Array = progress.web_nodes(me).filter(func(n: Dictionary) -> bool: return n["taken"])
+	_expect("clicking the web took nodes", held.size() >= 3)
+	_click(tree, "windmolen")
+	await _wait(0.4)
+	_expect("clicking the tree bought the windmolen", progress.unlocked("windmolen"))
+	await _wait(2.0)
+	await _shot("06_boek_gegroeid")
+	var groot: Array = progress.web_nodes(me).filter(func(n: Dictionary) -> bool: return n["size"] == "groot")
+	_hover(tree, "")
+	_hover(web, str(groot[0]["id"]))
+	await _wait(0.3)
+	await _shot("07_boek_uitleg")
+	for step in 6:
+		_wheel(web, str(held[0]["id"]))
+	await _wait(0.3)
+	await _shot("08_boek_dichtbij")
+
+
+func _find(node_name: StringName) -> Control:
+	return get_parent().get_node(^"scherm").find_child(String(node_name), true, false) as Control
+
+
+func _click(map: Control, id: String) -> void:
+	var at: Vector2 = map.get_global_transform() * map.call(&"screen_position", id)
+	_hover(map, id)
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = at
+		event.global_position = at
+		Input.parse_input_event(event)
+
+
+func _hover(map: Control, id: String) -> void:
+	var at: Vector2 = map.get_global_transform() * map.call(&"screen_position", id) if id != "" else Vector2(5, 5)
+	var event := InputEventMouseMotion.new()
+	event.position = at
+	event.global_position = at
+	Input.parse_input_event(event)
+
+
+func _wheel(map: Control, id: String) -> void:
+	var at: Vector2 = map.get_global_transform() * map.call(&"screen_position", id)
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_WHEEL_UP
+		event.pressed = pressed
+		event.position = at
+		event.global_position = at
+		Input.parse_input_event(event)
 
 
 func _modal() -> String:

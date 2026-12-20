@@ -1,0 +1,28 @@
+# Kaasmarkt: open the book with Tab, walk the web with the arrow keys and take
+# a node with Enter; then close the book.
+wait 3
+tap 1                       # choose Stoker: its start node is held for free
+wait 1
+state before
+expect before class == stoker
+expect before points == 1
+expect before web_held == 1
+tap TAB
+wait 0.6
+state open
+expect open mouse_captured == false
+shot 01_book
+tap RIGHT                   # the first node that can be taken gets the focus and shows its text
+wait 0.3
+shot 02_focus
+tap ENTER                   # take it
+wait 0.5
+state taken
+expect taken points == 0
+expect taken web_held == 2
+shot 03_taken
+tap ESC
+wait 0.5
+state closed
+expect closed mouse_captured == true
+quit

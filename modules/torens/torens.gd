@@ -18,7 +18,7 @@ extends "res://core/module.gd"
 ##
 ## Uses "kolvers" (aim, positions), "arena" (markers pad, bouwverbod), "mobs"
 ## (targets, damage, push, slow), "mods" (bonuses), "treasury" (spend, add)
-## and "progress" (tower_unlocked). Every one of them may be missing.
+## and "progress" (unlocked). Every one of them may be missing.
 ##
 ## Service "towers":
 ##   kinds() -> Array[Dictionary]  [{id, label, description, cost, base_cost, range, unlocked, icon}]
@@ -279,9 +279,9 @@ func _unlocked(kind: String) -> bool:
 	if proto.unlocked_from_start:
 		return true
 	var progress := ctx.service(&"progress")
-	if progress == null or not progress.has_method("tower_unlocked"):
+	if progress == null or not progress.has_method("unlocked"):
 		return true
-	return bool(progress.tower_unlocked(kind))
+	return bool(progress.unlocked(kind))
 
 
 # --- where a tower may stand -------------------------------------------------

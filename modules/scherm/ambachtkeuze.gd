@@ -54,8 +54,18 @@ func _fill() -> void:
 		_cards.add_child(card)
 		card.call(&"show_class", info, index + 1, str(info.get("id", "")) == mine)
 		card.connect(&"chosen", _choose)
-	_hint.text = "Klik op een kaart of druk op 1 of %d  ·  Esc sluit" % _cards.get_child_count() \
+	_hint.text = "Klik op een kaart of druk op %s  ·  Esc sluit" % _keys_text(_cards.get_child_count()) \
 			if mine == "" else "Esc: ik blijf %s" % str(scherm.call(&"find_class", mine).get("label", mine)).to_lower()
+
+
+## "1", "1 of 2", "1, 2 of 3" ...
+func _keys_text(count: int) -> String:
+	var keys: Array[String] = []
+	for index in count:
+		keys.append(str(index + 1))
+	if keys.size() < 2:
+		return "".join(keys)
+	return "%s of %s" % [", ".join(keys.slice(0, keys.size() - 1)), keys[-1]]
 
 
 func _choose(kind: String) -> void:

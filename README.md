@@ -13,7 +13,8 @@ one getting-started level to try the systems together. Spirits come down the
 road to a hamlet's cheese market in six waves. The team strikes balls at them,
 builds three kinds of tower anywhere beside the road, builds out from the
 market with decks, ramps, ziplines and launchers that join at their edges,
-picks one of two classes and grows along the way. It is the ruleset the game starts with; the toy is
+picks one of three classes and grows along the way: each player on a web of
+linked nodes that starts at their class, the team on the guild's tree. It is the ruleset the game starts with; the toy is
 still there as `--ruleset=speelgoed`.
 
 ## Run
@@ -55,6 +56,9 @@ middle and the next one stacks, at open ground and it lands on a grid. Left
 mouse places it (and keeps the piece picked), `R` turns it, the wheel tries
 the other ways it fits, right mouse steps back; a zipline takes two clicks,
 one per pole. `X` removes the piece you look at.
+In the book, click a glowing node to take it (or walk the web with the arrow
+keys and press `Enter`), drag to pan a page, use the wheel (or `+` and `-`)
+to zoom, and hover a node to read what it gives.
 Walk over the coins that spirits drop; what is left lying is swept up for half
 when the wave is beaten.
 
@@ -90,14 +94,15 @@ For the cheese market:
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `tokkelbaan.tscn`, `springplank.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
 | How pieces join | The same scenes | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits` and `twists`. |
 | Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order of keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
-| A class: bonuses, text, look | `modules/ambachten/stoker.tres`, `dijker.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), the texts. |
+| A class: bonuses, text, look, colour | `modules/ambachten/stoker.tres`, `dijker.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/stoker.tscn`, `dijker.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. Both share `figuur_boom.tres`. |
 | The movements themselves | `art/kolver_stoker-NN.crocotile`, `kolver_dijker-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
 | What makes a kolver swing or hammer | `rulesets/kaasmarkt.tscn`, node `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
-| The growth paths and the guild's tree | `modules/aanwas/aanwas.tscn` | `groeipaden` and `gildeknopen`; experience and points under Levels, Experience and Team. |
+| The growth web: nodes, bonuses, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `links`, `position`, `size` and `start_for`. `maak_web.py` beside it lays out a new web from its tables (and overwrites edits). |
+| The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
 | The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. |
-| The screens: play, class choice, book, end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. |
+| The screens: play, class choice, book, end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
 
 A property changed on a module inside a ruleset scene is kept in that ruleset
@@ -268,8 +273,8 @@ modules/     gameplay: every folder can be deleted or replaced
   knal/        the blast
   hud/         debug overlay (F3 in the cheese market)
   waarden/     bonuses by name, per player and for the team ("mods")
-  ambachten/   the classes: Stoker and Dijker
-  aanwas/      experience, levels, growth paths and the guild's tree
+  ambachten/   the classes: Stoker, Dijker and Hardrijder
+  aanwas/      experience, levels, the growth web and the guild's tree
   schatkist/   the team's purse and the coins on the road
   geesten/     the spirits: kinds, walking the road, being hit
   golven/      the waves, the cheeses, winning and losing
@@ -375,8 +380,8 @@ contract: its service, bus events, net names and the bonuses it reads.
 | Service | Provided by | Offers, in short |
 | --- | --- | --- |
 | `mods` | waarden | `total(owner, key)`, `set_source(owner, source, values)`; owner 0 is the team |
-| `classes` | ambachten | `kinds()`, `class_of(peer)`, `request_class(kind)`, `can_change()` |
-| `progress` | aanwas | `level(peer)`, `points(peer)`, `paths()`, `request_step(path)`, `team_nodes()`, `request_team_node(id)`, `tower_unlocked(kind)` |
+| `classes` | ambachten | `kinds()` (Stoker, Dijker, Hardrijder), `class_of(peer)`, `request_class(kind)`, `can_change()` |
+| `progress` | aanwas | `level(peer)`, `points(peer)`, `web_nodes(peer)`, `request_web_node(id)`, `team_nodes()`, `request_team_node(id)`, `unlocked(id)` (a tower or building piece) |
 | `treasury` | schatkist | `coins()`, `add(amount)`, `spend(amount)`, `drop(pos, amount)`, `pickups()` |
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
@@ -387,11 +392,11 @@ The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.cheese`,
 `match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
 `structure.built`, `structure.removed`, `treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
-`mods.changed`. Effecten and scherm only listen; take either out and the game
-still plays.
+`progress.unlocked`, `mods.changed`. Effecten and scherm only listen; take
+either out and the game still plays.
 
 A bonus is a named number in `mods`, such as `slag.schade`, `bouw.korting`,
-`loop.snelheid` or `toren.pijltoren.tempo`. Classes, growth steps and guild
+`loop.snelheid` or `toren.pijltoren.tempo`. Classes, web nodes and guild
 nodes grant them; the module that owns the thing reads them. Bouwsels reads
 `bouwsel.korting` and `bouwsel.bereik`. A new upgrade is
 a new entry in a list, not new code, as long as its key is one a module reads.
@@ -490,7 +495,7 @@ godot --headless --path . -- --solo --with=speel:res://tests/speel_module.gd --s
 
 A bot plays a whole match and prints how each wave went: for checking that
 the systems hold together, and for balancing. It can play towers only
-(`--speel-slaan=0`), balls only (`--speel-torens=0`), either class, better or
+(`--speel-slaan=0`), balls only (`--speel-torens=0`), any class, better or
 worse aim, with or without picking up coins; `--golven-difficulty=1.5` tries
 a harder match without editing a scene. See the top of the file.
 

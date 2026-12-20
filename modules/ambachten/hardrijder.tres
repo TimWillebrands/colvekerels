@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="Ambacht" format=3]
+
+[ext_resource type="Script" path="res://modules/ambachten/ambacht.gd" id="1_amb"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/dijker.tscn" id="2_look"]
+
+[resource]
+resource_name = "Hardrijder"
+script = ExtResource("1_amb")
+id = "hardrijder"
+label = "Hardrijder"
+motto = "Glad is goed."
+description = "Rijdt over sloot en veen. Je loopt 15% harder en springt 10% hoger, en in het moeras kom je de helft sneller vooruit dan een ander. Je ballen doen wel 15% minder schade."
+color = Color(0.17254902, 0.5372549, 0.47058824, 1)
+icon = "res://modellen/plaatjes/kolver_dijker.png"
+mods = {
+"loop.dras": 0.5,
+"loop.snelheid": 0.15,
+"loop.sprong": 0.1,
+"slag.schade": -0.15
+}
+look = ExtResource("2_look")

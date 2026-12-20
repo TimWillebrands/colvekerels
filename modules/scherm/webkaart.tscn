@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/scherm/webkaart.gd" id="1_script"]
+
+[node name="Webkaart" type="Control"]
+clip_contents = true
+custom_minimum_size = Vector2(200, 200)
+layout_mode = 3
+anchors_preset = 0
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+script = ExtResource("1_script")
+
+[node name="Uitleg" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 0
+offset_right = 300.0
+offset_bottom = 80.0
+mouse_filter = 2
+theme_type_variation = &"Paneel"
+
+[node name="Lijst" type="VBoxContainer" parent="Uitleg"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Naam" type="Label" parent="Uitleg/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 24
+text = "Stoommoker"
+
+[node name="Over" type="Label" parent="Uitleg/Lijst"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(270, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Je ballen doen 30% meer schade."
+autowrap_mode = 3
+
+[node name="Staat" type="Label" parent="Uitleg/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+theme_override_font_sizes/font_size = 18
+text = "Klik om te nemen  ·  1 punt"
+autowrap_mode = 3
