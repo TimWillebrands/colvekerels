@@ -11,10 +11,10 @@ cd "$(dirname "$0")/.." || exit 1
 LOGS="$(mktemp -d)"
 COMMON=(--level=res://tests/kaasmarkt_baan.tscn --with=figuurnet:res://tests/figuur_net_module.gd)
 
-timeout 90 "$GODOT" --headless --path . -- --host --port="$PORT" "${COMMON[@]}" --figuur-net=stoker >"$LOGS/host.log" 2>&1 &
+timeout 90 "$GODOT" --headless --path . -- --host --port="$PORT" "${COMMON[@]}" --figuur-net=mepper >"$LOGS/host.log" 2>&1 &
 HOST_PID=$!
 sleep 2
-timeout 90 "$GODOT" --headless --path . -- --join="127.0.0.1:$PORT" "${COMMON[@]}" --figuur-net=dijker >"$LOGS/client.log" 2>&1
+timeout 90 "$GODOT" --headless --path . -- --join="127.0.0.1:$PORT" "${COMMON[@]}" --figuur-net=bouwkundige >"$LOGS/client.log" 2>&1
 CLIENT=$?
 wait "$HOST_PID"
 HOST=$?

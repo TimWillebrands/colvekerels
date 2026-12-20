@@ -1,26 +1,36 @@
 # Choose a class
 
-At the start of a kaasmarkt match a picker shows one card per class: Stoker
-(damage), Dijker (building) and Hardrijder (getting around, fast through the
-bog). The Hardrijder wears the Dijker's figure for now, in its own green. The
-player picks one; the top-right panel then shows the class, its level and
-points, and a toast says "Je bent nu stoker." The class decides where the
-player starts on the growth web in the book. Between waves the player can
-open the picker again and switch; switching gives every web point back and
-moves the start to the new class.
+A class is chosen in the growth web, the same web the player grows on later.
+At the start of a kaasmarkt match the book opens by itself in choose mode:
+the left page is the web with the three class starts in colour and numbered
+(1 Mepper, 2 Bouwkundige, 3 Hardrijder), the rest of the web grey; the right
+page shows the class of the start the pointer or keyboard is on (picture,
+name, motto, what it gives, the start's own bonus, a "Word ..." button). The
+line under the title says "Kies waar je begint" and names the three classes.
+Taking a start gives that class, closes the book and captures the mouse; a
+toast says "Je bent nu bouwkundige." The Hardrijder wears the Bouwkundige's
+figure for now, in its own green.
+
+Between waves C opens the book in choose mode again. A change gives every web
+point back and drops the nodes taken, so when there are any, the first take
+only asks (the right page says what is lost, the button reads "Ja, word
+..."); the second take of the same start makes the change. With nothing
+taken yet one take is enough.
 
 ## Sub-features
 
-- `class-start`: the picker opens by itself while the player has no class.
-- `class-key`: a number key (1, 2 or 3) picks the matching card.
-- `class-click`: clicking a card picks it.
-- `class-change`: C opens the picker again between waves; Esc keeps the current class.
-- `class-refund`: after a switch the book shows only the new class's start held, and the points back.
+- `class-start`: the book opens by itself in choose mode while the player has no class.
+- `class-key`: 1, 2 or 3 takes the matching start.
+- `class-click`: clicking a start (or the "Word ..." button) takes it.
+- `class-keyboard`: the arrow keys walk between the starts, Enter takes one.
+- `class-change`: C opens choose mode between waves; Esc keeps the current class.
+- `class-confirm`: with nodes taken, a change needs a second take of the same start.
+- `class-refund`: after a change the player holds only the new start, and the points are back.
 
 ## How to get to it (user POV)
 
-- Start a kaasmarkt match: the picker is already open.
-- Press `1`, `2` or `3`, or click a card.
+- Start a kaasmarkt match: the book is already open on the web.
+- Press `1`, `2` or `3`, or click a coloured start.
 - Between waves, press `C`.
 
 ## Driving it with drive.sh
@@ -29,23 +39,26 @@ Preconditions:
 
 - A kaasmarkt run (no `--ruleset`), at the start.
 
-- **Picker is open.** `wait 3`, `state start`, `shot 01_class_picker`. `start.class` is `""`,
-  `start.mouse_captured` is `false`, and the screenshot shows three cards.
-- **Pick by key.** `tap 1`, `wait 1`, `state class_chosen`. `class_chosen.class` is `stoker`
-  (`tap 2` gives `dijker`, `tap 3` `hardrijder`), `mouse_captured` is `true`, and the top-right
-  panel names the class. `web_held` is 1: the class's start.
-- **Change between waves.** `tap C`, `wait 0.5`, `state picker`: `mouse_captured` is `false`.
-  `tap 3`, `wait 1`, `state changed`: `changed.class` is `hardrijder` and `changed.points`
-  equals the points earned so far. Not yet run.
-- **Proof.** `expect start class == ""`, `expect class_chosen class != ""`, and the before and
-  after screenshots.
+Proven scenarios: `scenarios/ambacht_kiezen.txt` (click) and
+`scenarios/ambacht_wisselen.txt` (key 1, then C, ask, confirm). Both passed
+on 2026-12-20.
+
+- **Choose mode is open.** `wait 3`, `state start`, `shot 01_kiezen`. `start.class` is `""`,
+  `start.book_open` and `start.book_choosing` are `true`, `start.mouse_captured` is `false`.
+- **Pick by click.** `point web tekentafel` (the Bouwkundige's start; `eerste_klap` is the
+  Mepper's, `ijsbaan` the Hardrijder's), `click left`, `wait 1`, `state gekozen`:
+  `class` is `bouwkundige`, `book_open` is `false`, `web_held` is 1.
+- **Pick by key.** `tap 1` gives `mepper` (`tap 2` `bouwkundige`, `tap 3` `hardrijder`).
+- **Change between waves.** Take a node first (`tap TAB`, `tap RIGHT`, `tap ENTER`, `tap ESC`).
+  `tap C`: `book_choosing` is `true`. `tap 2`: still `mepper`, book still open. `tap 2` again:
+  `bouwkundige`, book closed, `web_held` 1, `points` back to 1.
 
 ## Gotchas
 
-- Clicking a card needs a click at the card's screen position; the driver clicks only at the
-  window centre, which is the middle (Dijker) card. Use number keys, and report `class-click` as
-  not driven unless the middle card is what you want.
-- During a wave the classes module may refuse a change (`can_change()`); try C in phase `wacht`
-  or between waves.
-- The picker frees the mouse. Any step that needs a captured mouse fails silently until a class
-  is chosen or the picker is closed.
+- `point web ID` reads where the map draws the node; it needs the book open.
+- During a wave the classes module refuses a change (`can_change()`); C then says so in a red
+  toast and the book stays shut.
+- Choose mode frees the mouse. Any step that needs a captured mouse fails silently until a class
+  is chosen or the book is closed.
+- Two drive.sh runs started in the same second can share an X display and kill each other
+  ("X connection to :99 broken"). Start them a few seconds apart.

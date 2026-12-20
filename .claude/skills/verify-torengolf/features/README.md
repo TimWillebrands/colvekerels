@@ -11,8 +11,8 @@ use the matching feature file as the recipe.
   user's own editor or game window.
 - The default ruleset is `kaasmarkt` on `levels/kaasmarkt.tscn`. The toy ruleset needs
   `--ruleset=speelgoed` (level `proefbaan`).
-- A kaasmarkt run starts at wave 1 in phase `wacht`, 150 coins, 20 cheeses, no class, the class
-  picker open and the mouse free.
+- A kaasmarkt run starts at wave 1 in phase `wacht`, 150 coins, 20 cheeses, no class, the book
+  open on the growth web in choose mode and the mouse free.
 
 ## Driving conventions
 
@@ -46,7 +46,7 @@ then has exactly four H2 sections, in this order:
 
 ## Features
 
-- [Choose a class](./ambacht-kiezen.md): the picker at the start (three classes), and C between waves. Proven inside `toren_bouwen`.
+- [Choose a class](./ambacht-kiezen.md): take a class's start in the web, at the start and with C between waves. Proven: `scenarios/ambacht_kiezen.txt`, `scenarios/ambacht_wisselen.txt`.
 - [Build and sell a tower](./toren-bouwen.md): 1/2/3, place with left mouse, sell with X. Proven: `scenarios/toren_bouwen.txt`.
 - [Build decks and other pieces](./bouwsels.md): 4/5/6/7, edge, stack and grid, X removes. Proven: `scenarios/vlonders_bouwen.txt`.
 - [Start a wave](./golven.md): G begins the first wave and calls the next one early. Proven: `scenarios/golf_starten.txt`.

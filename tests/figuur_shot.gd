@@ -3,7 +3,7 @@ extends "res://core/module.gd"
 ## Needs a window (use xvfb-run):
 ##
 ##   godot --path . --resolution 1600x900 -- --solo \
-##     --with=shot:res://tests/figuur_shot.gd --figuur-shot=/tmp/figuur --figuur-ambacht=dijker
+##     --with=shot:res://tests/figuur_shot.gd --figuur-shot=/tmp/figuur --figuur-ambacht=bouwkundige
 ##
 ## Saves PREFIX_<beat>.png for every beat: sta, ren, zij (running sideways),
 ## terug (backwards), lucht, hurk, sluip, span (wound up), slag1..3, bouw1..2,
@@ -48,7 +48,7 @@ func _module_start() -> void:
 	_brain.yaw = _me.yaw
 	kolvers.set_local_brain(_brain)
 	if classes != null:
-		classes.request_class(str(ctx.args.get("figuur-ambacht", "stoker")))
+		classes.request_class(str(ctx.args.get("figuur-ambacht", "mepper")))
 	while _me.figure() == null:
 		await get_tree().physics_frame
 	_own = get_viewport().get_camera_3d()

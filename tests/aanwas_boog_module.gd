@@ -5,7 +5,7 @@ extends "res://core/module.gd"
 ##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
 ##       --level=res://tests/kaasmarkt_baan.tscn --with=test:res://tests/aanwas_boog_module.gd
 ##
-## For every stroke kind, two charges, and with and without the Stoker's
+## For every stroke kind, two charges, and with and without the Mepper's
 ## slag.kracht and slag.vol, the point where the preview lands must be within
 ## `tolerance` metres of where the struck ball first touches the floor.
 ## Prints BOOG PASS or BOOG FAIL and exits 0 or 1.
@@ -62,8 +62,8 @@ func _run() -> void:
 	var me: SUCC = kolvers.local_kolver()
 	var id := ctx.net.local_id()
 
-	for stoker: bool in [false, true]:
-		mods.set_source(id, &"test", {"slag.kracht": 0.15, "slag.vol": 0.2} if stoker else {})
+	for mepper: bool in [false, true]:
+		mods.set_source(id, &"test", {"slag.kracht": 0.15, "slag.vol": 0.2} if mepper else {})
 		for kind: String in stroke.kind_ids():
 			for power: float in [0.45, 1.0]:
 				for pitch: float in [0.0, 0.25]:
@@ -80,7 +80,7 @@ func _run() -> void:
 					stroke.request_strike(kind, power)
 					await _ticks(1)
 					var touched: Variant = await _first_touch(balls, _struck)
-					var what := "%s %s power %.2f pitch %.2f" % ["stoker" if stoker else "plain", kind, power, pitch]
+					var what := "%s %s power %.2f pitch %.2f" % ["mepper" if mepper else "plain", kind, power, pitch]
 					if landing == null or touched == null:
 						_expect(what, false, "predicted %s, touched %s" % [landing, touched])
 						continue

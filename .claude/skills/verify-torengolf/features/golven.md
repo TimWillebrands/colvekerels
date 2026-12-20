@@ -31,7 +31,7 @@ Preconditions:
 
 ## Gotchas
 
-- G is ignored while the mouse is free, so it does nothing with the class picker open.
+- G is ignored while the mouse is free, so it does nothing while the book is open to choose a class.
 - Phase names are Dutch and come from the module: `wacht` (waiting), `vloed` (wave running).
   Check `log.txt` for others before writing an `expect` on them.
 - Waves are long. For a cleared wave, raise `VERIFY_TIMEOUT` and expect several minutes.

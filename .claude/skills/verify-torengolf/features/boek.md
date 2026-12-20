@@ -10,6 +10,10 @@ each node under the one it needs; it unlocks the Windmolen, the IJspegeltoren,
 the tokkelbaan and the springplank and makes them better. Esc or Tab closes
 the book.
 
+Without a class, or after C, the web is in choose mode: only the class starts
+can be taken and the right page shows a class instead of the guild. See
+[Choose a class](./ambacht-kiezen.md).
+
 Both pages read the same way: gold is held or bought, a glowing ring can be
 taken or bought now, a pale ring joins what you hold but needs a point, grey
 is out of reach. A legend in the bottom-left corner says so. Hovering a node,

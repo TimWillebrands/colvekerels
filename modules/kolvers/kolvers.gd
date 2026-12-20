@@ -80,12 +80,14 @@ const FIRM_GROUP := &"vaste_grond"
 
 @export_group("Bog")
 ## Share of run speed left in the bog. The "mods" key "loop.dras" raises it.
-@export_range(0.0, 1.0, 0.01) var bog_speed := 0.15:
+@export_range(0.0, 1.0, 0.01) var bog_speed := 0.08:
 	set(value):
 		bog_speed = value
 		_retune_local()
-## Share of jump height left in the bog.
-@export_range(0.0, 1.0, 0.01) var bog_jump := 0.3:
+## Share of jump height left in the bog. At 0 the jump key does nothing
+## there. Above 0, holding jump hops through the bog at about 0.8 m/s
+## whatever `bog_speed` is, because the air gives speed the bog does not.
+@export_range(0.0, 1.0, 0.01) var bog_jump := 0.0:
 	set(value):
 		bog_jump = value
 		_retune_local()

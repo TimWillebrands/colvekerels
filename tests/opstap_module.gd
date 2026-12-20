@@ -100,7 +100,7 @@ func _run() -> void:
 	var waded := await _reaches(Vector3(0.0, 0.0, -5.0), DECK_IN_BOG, false, 600)
 	_expect("wades out of the bog onto a deck without a jump", waded, _where())
 	var hopped := await _reaches(Vector3(0.0, 0.0, -5.0), DECK_IN_BOG, true, 600)
-	_expect("gets out of the bog onto a deck with a jump", hopped, _where())
+	_expect("gets out of the bog onto a deck with the jump held too", hopped, _where())
 	var stepped := await _reaches(STAIR_LOW + Vector3.UP * DECK_TOP, STAIR_HIGH, false, 180)
 	_expect("a stacked deck is too high to walk onto", not stepped, _where())
 	var climbed := await _reaches(STAIR_LOW + Vector3.UP * DECK_TOP, STAIR_HIGH, true, 180)

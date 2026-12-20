@@ -5,8 +5,8 @@
 wait 3
 state start
 expect start class == ""
-shot 01_class_picker
-tap 1                       # first class card: closes the picker, captures the mouse
+shot 01_kiezen              # the book in choose mode
+tap 1                       # take the first start in the web
 wait 1
 state class_chosen
 expect class_chosen class != ""

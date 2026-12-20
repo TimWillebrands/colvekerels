@@ -19,7 +19,7 @@ KIJK="--with=kijk:res://tests/kijk_module.gd"
 	"$KIJK" --quit-after=100 >"$LOGS/host.log" 2>&1 &
 HOST_PID=$!
 sleep 3
-"$GODOT" --headless --path . -- --join="127.0.0.1:$PORT" "$KIJK" --kijk-ambacht=dijker --quit-after=92 >"$LOGS/client.log" 2>&1 &
+"$GODOT" --headless --path . -- --join="127.0.0.1:$PORT" "$KIJK" --kijk-ambacht=bouwkundige --quit-after=92 >"$LOGS/client.log" 2>&1 &
 CLIENT_PID=$!
 sleep 45
 "$GODOT" --headless --path . -- --join="127.0.0.1:$PORT" "$KIJK" --quit-after=45 >"$LOGS/late.log" 2>&1 &
