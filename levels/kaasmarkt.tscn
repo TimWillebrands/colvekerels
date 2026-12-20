@@ -22,62 +22,18 @@
 [ext_resource type="PackedScene" path="res://modellen/huis_trapgevel.glb" id="20_huis_trapg"]
 [ext_resource type="PackedScene" path="res://modellen/huis_scheef.glb" id="21_huis_schee"]
 [ext_resource type="PackedScene" path="res://modellen/huis_klein.glb" id="22_huis_klein"]
-[ext_resource type="PackedScene" path="res://modellen/geestenpoort.glb" id="23_geestenpoo"]
+[ext_resource type="PackedScene" path="res://sfeer/geestenpoort.tscn" id="23_geestenpoo"]
 [ext_resource type="PackedScene" path="res://modellen/wegwijzer.glb" id="24_wegwijzer"]
 [ext_resource type="PackedScene" path="res://modellen/brug.glb" id="25_brug"]
 [ext_resource type="PackedScene" path="res://modellen/hek.glb" id="26_hek"]
-[ext_resource type="PackedScene" path="res://modellen/lantaarn.glb" id="27_lantaarn"]
+[ext_resource type="PackedScene" path="res://sfeer/lantaarn.tscn" id="27_lantaarn"]
 [ext_resource type="PackedScene" path="res://modellen/boom.glb" id="28_boom"]
 [ext_resource type="PackedScene" path="res://modellen/knotwilg.glb" id="29_knotwilg"]
 [ext_resource type="PackedScene" path="res://modellen/struik.glb" id="30_struik"]
 [ext_resource type="PackedScene" path="res://modellen/graspol.glb" id="31_graspol"]
 [ext_resource type="Script" path="res://bouwdoos/strooisel.gd" id="32_strooisel"]
 [ext_resource type="PackedScene" path="res://modellen/bloemen.glb" id="33_bloemen"]
-
-[sub_resource type="ProceduralSkyMaterial" id="Lucht_mat"]
-sky_top_color = Color(0.36, 0.52, 0.76, 1)
-sky_horizon_color = Color(0.96, 0.7, 0.5, 1)
-sky_curve = 0.12
-sky_energy_multiplier = 1.0
-ground_bottom_color = Color(0.66, 0.6, 0.5, 1)
-ground_horizon_color = Color(0.9, 0.72, 0.55, 1)
-sun_angle_max = 18.0
-sun_curve = 0.08
-
-[sub_resource type="Sky" id="Lucht_sky"]
-sky_material = SubResource("Lucht_mat")
-
-[sub_resource type="Environment" id="Lucht_env"]
-background_mode = 2
-sky = SubResource("Lucht_sky")
-ambient_light_source = 3
-ambient_light_color = Color(0.56, 0.62, 0.8, 1)
-ambient_light_sky_contribution = 0.55
-ambient_light_energy = 0.6
-reflected_light_source = 2
-tonemap_mode = 2
-tonemap_exposure = 1.05
-tonemap_white = 6.0
-ssao_enabled = true
-ssao_radius = 1.4
-ssao_intensity = 1.6
-ssao_light_affect = 0.15
-glow_enabled = true
-glow_intensity = 0.7
-glow_strength = 1.0
-glow_bloom = 0.02
-glow_blend_mode = 1
-glow_hdr_threshold = 1.0
-fog_enabled = true
-fog_light_color = Color(0.86, 0.72, 0.58, 1)
-fog_light_energy = 0.9
-fog_sun_scatter = 0.25
-fog_density = 0.0022
-fog_aerial_perspective = 0.15
-fog_sky_affect = 0.12
-adjustment_enabled = true
-adjustment_saturation = 1.08
-adjustment_contrast = 1.04
+[ext_resource type="PackedScene" path="res://sfeer/avondschemer.tscn" id="sfeer_avondschemer"]
 
 [sub_resource type="Curve3D" id="Weg_curve"]
 _data = {
@@ -110,23 +66,7 @@ size = Vector3(1, 60, 82)
 script = ExtResource("1_baan")
 ruleset = "kaasmarkt"
 
-[node name="Licht" type="Node3D" parent="."]
-
-[node name="Lucht" type="WorldEnvironment" parent="Licht"]
-environment = SubResource("Lucht_env")
-
-[node name="Zon" type="DirectionalLight3D" parent="Licht"]
-transform = Transform3D(0.7071, -0.2067, 0.6762, 0, 0.9563, 0.2924, -0.7071, -0.2067, 0.6762, 0, 30, 0)
-light_color = Color(1, 0.74, 0.48, 1)
-light_energy = 1.9
-light_angular_distance = 1.0
-shadow_enabled = true
-shadow_bias = 0.04
-shadow_blur = 1.2
-directional_shadow_max_distance = 140.0
-directional_shadow_split_1 = 0.08
-directional_shadow_split_2 = 0.22
-directional_shadow_split_3 = 0.5
+[node name="Licht" parent="." instance=ExtResource("sfeer_avondschemer")]
 
 [node name="Weg" type="Node3D" parent="."]
 
@@ -659,34 +599,6 @@ model = ExtResource("27_lantaarn")
 script = ExtResource("10_model")
 transform = Transform3D(0.9987, 0, -0.0507, 0, 1, 0, 0.0507, 0, 0.9987, 30.5, 0, 7.4)
 model = ExtResource("27_lantaarn")
-
-[node name="Gloed1" type="OmniLight3D" parent="Lantaarns"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.5, 2.7, 7.4)
-light_color = Color(1, 0.7216, 0.2902, 1)
-light_energy = 1.4
-omni_range = 7.0
-omni_attenuation = 1.4
-
-[node name="Gloed2" type="OmniLight3D" parent="Lantaarns"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23.5, 2.7, 7.4)
-light_color = Color(1, 0.7216, 0.2902, 1)
-light_energy = 1.4
-omni_range = 7.0
-omni_attenuation = 1.4
-
-[node name="Gloed3" type="OmniLight3D" parent="Lantaarns"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 36, 2.7, 7)
-light_color = Color(1, 0.7216, 0.2902, 1)
-light_energy = 1.4
-omni_range = 7.0
-omni_attenuation = 1.4
-
-[node name="Gloed4" type="OmniLight3D" parent="Lantaarns"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 36, 2.7, 15)
-light_color = Color(1, 0.7216, 0.2902, 1)
-light_energy = 1.4
-omni_range = 7.0
-omni_attenuation = 1.4
 
 [node name="Groen" type="Node3D" parent="."]
 
