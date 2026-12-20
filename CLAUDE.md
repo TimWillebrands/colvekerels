@@ -1,7 +1,8 @@
 # Torengolf
 
-Read `README.md` for how the code is organised and `docs/design.md` for the
-game and its look.
+Game, blend of gold-with-friends, bloons td6, with specs of mindustry and movement-/class-shooters (tf2)
+
+Inspiration and ideas can be found in ./docs/rough-ideas.md
 
 ## 3D models: Crocotile first
 

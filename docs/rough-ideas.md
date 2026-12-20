@@ -15,13 +15,13 @@ The title is a three-way pun. In Dutch, *golf* means wave: the wave of water, th
 |  |  |
 | --- | --- |
 | Players | 1 to 6, co-op, drop-in |
-| Session | One town, nine waves, about 40 minutes |
+| Session | One town, nine waves, about 25 minutes |
 | Camera | Third person with shooter-tight controls |
 | Core verb | The stroke (*slag*): wind up and strike in under one second |
 | Genre mix | Golf, tower defence, light factory logistics, class-based movement shooter |
 | Progression | Per match only. Nothing carries over. |
 | Look | Voxel diorama built entirely in code. Amber light on dusk blue. |
-| Voertaal | *Diets*: Dutch that never took its later loanwords |
+| Voertaal | *Diets*: Dutch that never took its later loanwords but did modernize |
 | Engine (proposed) | Godot 4 |
 
 ### Three things no other game does
