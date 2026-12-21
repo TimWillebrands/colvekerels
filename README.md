@@ -107,8 +107,8 @@ For the cheese market:
 | How pieces join | The same scenes | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits` and `twists`. |
 | Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order of keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | A class: bonuses, text, look, colour | `modules/ambachten/mepper.tres`, `bouwkundige.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
-| How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/stoker.tscn`, `dijker.tscn`, `hardrijder.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
-| The movements themselves | `art/kolver_stoker-NN.crocotile`, `kolver_dijker-NN.crocotile`, `kolver_hardrijder-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
+| How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/mepper.tscn`, `bouwkundige.tscn`, `hardrijder.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
+| The movements themselves | `art/kolver_mepper-NN.crocotile`, `kolver_bouwkundige-NN.crocotile`, `kolver_hardrijder-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
 | What makes a kolver swing or hammer | `rulesets/kaasmarkt.tscn`, node `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
 | The growth web: nodes, bonuses, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `links`, `position`, `size` and `start_for`. `maak_web.py` beside it lays out a new web from its tables (and overwrites edits). |
 | The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
@@ -267,9 +267,9 @@ falls back to the sky where the ray finds nothing.
 
 ### A figure that moves
 
-The three kolvers, `kolver_stoker` (the Mepper), `kolver_dijker` (the
-Bouwkundige) and `kolver_hardrijder` (the Hardrijder, made from a copy of the
-dijker), are built from rigid parts hung on empty joints (the `gewricht`
+The three kolvers, `kolver_mepper`, `kolver_bouwkundige` and
+`kolver_hardrijder` (made from a copy of the bouwkundige), are built from
+rigid parts hung on empty joints (the `gewricht`
 prefab): `Heup` carries `DijL`, `DijR` and `Rug`; a `Dij` carries its
 `Knie`; `Rug` carries `Nek` and each `Schouder`, then `Elleboog`, then
 `Pols`, which holds the hand and the tool.

@@ -37,7 +37,7 @@ The title is a three-way pun. In Dutch, *golf* means wave: the wave of water, th
 
 ### One minute of play
 
-The carillon plays the tune for a surf wave. The Stoker vents her boiler, sails over the harbour wall and lands on the mudflat. One full drive sends an iron ball through fourteen mud-walkers. It skips twice on the shallows and dies in the silt.
+The carillon plays the tune for a surf wave. The Mepper vents her boiler, sails over the harbour wall and lands on the mudflat. One full drive sends an iron ball through fourteen mud-walkers. It skips twice on the shallows and dies in the silt.
 
 The Hardrijder is already skating toward it, laying a ribbon of ice. One tap sends the ball down the ribbon and through the door of a tower 90 metres back. The tower levels up and starts driving frozen balls down the same lane. Somewhere behind them, a teammate is flying across the lake, because someone hit him with a club and he asked for it.
 
@@ -267,16 +267,16 @@ The travel target: any point on the map to any other in under 12 seconds for a s
 
 | Ambacht | Element | Club | Travels by | Job in the team |
 | --- | --- | --- | --- | --- |
-| **Stoker** | Vuur (fire) | *De Moker*, a steam-piston sledge | Venting the boiler | Opens: the longest, heaviest drives |
+| **Mepper** | Vuur (fire) | *De Moker*, a steam-piston sledge | Venting the boiler | Opens: the longest, heaviest drives |
 | **Molenaar** | Wind | *De Wiek*, a sail-bladed club | Canvas sail-wings | Routes: bends flight and keeps balls in the air |
-| **Dijker** | Klei (clay) | *De Spade* | A vaulting pole | Builds: shapes ground and raises structures |
+| **Bouwkundige** | Klei (clay) | *De Spade* | A vaulting pole | Builds: shapes ground and raises structures |
 | **Zijlwachter** | Water | *De Peilstok*, a sounding rod | Surfing a wave of their own making | Controls: pushes, floods and mends |
 | **Hardrijder** | Vorst (frost) | *De Prikstok*, a spiked ice stick | Skates that lay their own ice | Finishes: fastest, most precise, collects amber |
 | **Bakenaar** | Barn (amber-lightning) | *De Ontsteker*, a lamplighter’s pole | Sparking along wires | Connects: lights, links and powers |
 
 Each class has a stroke trait, a way to travel, one skill on a cooldown and a **grootslag**, the big stroke that charges through team play.
 
-### De Stoker: “Wie stookt, die slaat.”
+### De Mepper: “Wie stookt, die slaat.”
 
 - **Stroke.** 50% more smak. Slowest wind-up, at 1.2 seconds.
 - **Stoomsprong.** Vents the boiler downward: a blast jump that needs no ball and works in mid-air. The gauge holds three vents and refills at any steam structure.
@@ -290,10 +290,10 @@ Each class has a stroke trait, a way to travel, one skill on a cooldown and a **
 - **Windhoos.** Plants a whirlwind for 8 seconds. It catches any ball that enters and flings it on toward a chosen point: a portable relay.
 - **Grootslag: Storm naar wens.** Sets the wind for the whole map for 20 seconds. Balls flying downwind carry twice as far, enemies walking upwind slow, and every mill turns double.
 
-### De Dijker: “Wat ik leg, dat ligt.”
+### De Bouwkundige: “Wat ik leg, dat ligt.”
 
 - **Stroke.** The spade strikes balls or cuts sods. It raises or lowers the ground one step at a time.
-- **Polsstok.** Plant, swing, vault: 20 metres over a canal or up a wall. At the top of the pole the Dijker can perch and strike from height.
+- **Polsstok.** Plant, swing, vault: 20 metres over a canal or up a wall. At the top of the pole the Bouwkundige can perch and strike from height.
 - **Kade leggen.** Raises a clay bank at once. It is a wall for enemies and a rail or ramp for balls.
 - **Builder.** Places structures at 70% cost and repairs them with strokes.
 - **Grootslag: Terp.** Raises a mound under a chosen area for 30 seconds. Allies and structures ride above the water, enemies tumble off, and balls roll outward at speed.
@@ -363,7 +363,7 @@ Each class has a stroke trait, a way to travel, one skill on a cooldown and a **
 - **Nothing is hidden.** A charged ball shows its elements as coloured rings, and the aim line names the mix it will make.
 - **Small teams are not locked out.** A structure can stamp an element on passing balls, and the guild house sells a second element. Both are described below.
 
-A typical chain: the Zijlwachter soaks a file of brutes, the Hardrijder freezes them, and the Stoker drives a glowing ball down the file. Ice, then crack, then nine statues falling like skittles.
+A typical chain: the Zijlwachter soaks a file of brutes, the Hardrijder freezes them, and the Mepper drives a glowing ball down the file. Ice, then crack, then nine statues falling like skittles.
 
 Three-element mixes are parked until the fifteen pairs are proven in play.
 
@@ -538,9 +538,9 @@ Each class has one path for the stroke, one for travel and one for the team.
 
 | Class | Stroke path | Travel path | Team path |
 | --- | --- | --- | --- |
-| Stoker | *Moker*: smak and piercing | *Ketel*: more vents, scalding vents | *Gloed*: fire spread, every ball lit |
+| Mepper | *Moker*: smak and piercing | *Ketel*: more vents, scalding vents | *Gloed*: fire spread, every ball lit |
 | Molenaar | *Wiek*: stronger gusts | *Zeil*: longer glides, a second dash | *Hoos*: more and longer whirlwinds |
-| Dijker | *Spade*: faster digging, bigger banks | *Stok*: longer vaults, perch strikes | *Werk*: cheaper, tougher structures |
+| Bouwkundige | *Spade*: faster digging, bigger banks | *Stok*: longer vaults, perch strikes | *Werk*: cheaper, tougher structures |
 | Zijlwachter | *Vloed*: stronger flush and push | *Golf*: faster, longer waves | *Bron*: healing and peil control |
 | Hardrijder | *Prik*: putt precision, better raak payouts | *IJzers*: speed and ribbon length | *Jut*: amber range and bonus |
 | Bakenaar | *Draad*: thread damage and length | *Vonk*: faster, further sparks | *Licht*: lantern radius and tower boost |

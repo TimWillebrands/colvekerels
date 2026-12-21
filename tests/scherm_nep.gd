@@ -168,10 +168,10 @@ class NepClasses extends RefCounted:
 		return [
 			{"id": "mepper", "label": "Mepper", "motto": "Eén mep zegt genoeg.",
 				"description": "Sterk in slaan. Ballen gaan harder en doen de helft meer schade; het opwinden gaat vlugger.",
-				"color": Color("#b5482f"), "icon": "kolver_stoker"},
+				"color": Color("#b5482f"), "icon": "kolver_mepper"},
 			{"id": "bouwkundige", "label": "Bouwkundige", "motto": "Wat ik bouw, dat staat.",
 				"description": "Sterk in bouwen. Torens kosten een derde minder, staan twee keer zo snel en reiken verder. Slaat wat zachter.",
-				"color": Color("#2f6fb5"), "icon": "kolver_dijker"},
+				"color": Color("#2f6fb5"), "icon": "kolver_bouwkundige"},
 			{"id": "hardrijder", "label": "Hardrijder", "motto": "Glad is goed.",
 				"description": "Sterk in lopen. Je loopt harder, springt hoger en komt vlot door het moeras. Slaat wat zachter.",
 				"color": Color("#2c8978"), "icon": "kolver_hardrijder"},
