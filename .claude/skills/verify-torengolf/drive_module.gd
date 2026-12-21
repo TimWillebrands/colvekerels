@@ -10,20 +10,33 @@ extends "res://core/module.gd"
 ##
 ## Scenario steps, one per line, `#` starts a comment:
 ##   wait SECONDS                 let the game run
-##   tap KEY                      press and release a key (W, G, 1, SPACE, TAB, ESC, F3, CTRL, SHIFT, ...)
+##   tap KEY                      press and release a key (W, G, 1, SPACE, TAB, ESC, F3, CTRL, SHIFT,
+##                                LEFT, RIGHT, UP, DOWN, ENTER, ...)
 ##   down KEY / up KEY            hold or let go of a key
 ##   hold KEY SECONDS             down, wait, up
-##   click left|right             press and release a mouse button
+##   click left|right             press and release a mouse button, where the pointer is (the window
+##                                centre until a `point` step moves it)
+##   point X Y                    move the pointer to window pixel X, Y (hovers what is there)
+##   point web ID                 move the pointer over node ID of the book's growth web, where it is
+##                                drawn now (reads the map only to find that spot, like `aim`)
 ##   mouse left|right down|up     hold or let go of a mouse button
 ##   wheel up|down                one wheel notch
 ##   look DX DY                   move the mouse by DX, DY pixels (turns the camera when captured;
 ##                                0.0025 rad per pixel by default, so 1257 px is half a turn; +DY looks down)
 ##   face X Z                     one mouse motion that turns the kolver toward world point X, Z
+##   aim X Y Z                    one mouse motion that puts the crosshair on world point X, Y, Z
 ##   walkto X Z [SECONDS]         hold W and steer with the mouse until within 0.8 m (default 20 s);
 ##                                not arriving within 1.5 m fails the run. Walls stop it: give waypoints.
 ##   shot NAME                    save NAME.png of the window
-##   state NAME                   save NAME.json with what the services report
-##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=); a miss fails the run.
+##   state NAME                   save NAME.json with what the services report (book_open, and
+##                                book_choosing: the book offers the class starts; structures:
+##                                pieces standing, structure_selected, structure_top_y: the highest
+##                                piece's origin, structure_spots: kind@x,y,z of each, >x,y,z for a
+##                                zipline's second pole, riding: the
+##                                zipline the kolver hangs from or -1, aim_hit: where the build aim
+##                                from the eyes meets the world)
+##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
+##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
 ##   quit                         exit 0 if every expect held, else 1
 ##
@@ -33,12 +46,14 @@ extends "res://core/module.gd"
 const KEYS := {
 	"SPACE": KEY_SPACE, "TAB": KEY_TAB, "ESC": KEY_ESCAPE, "ENTER": KEY_ENTER,
 	"CTRL": KEY_CTRL, "SHIFT": KEY_SHIFT, "F3": KEY_F3,
+	"LEFT": KEY_LEFT, "RIGHT": KEY_RIGHT, "UP": KEY_UP, "DOWN": KEY_DOWN,
 }
 
 var _out := ""
 var _log: FileAccess
 var _states := {}
 var _failures: Array[String] = []
+var _pointer: Variant = null  # window pixels; null is the window centre
 
 
 func _module_start() -> void:
@@ -108,6 +123,19 @@ func _step(line: String) -> void:
 				e.pressed = pressed
 				Input.parse_input_event(e)
 			await _frames(3)
+		"point":
+			var spot: Variant = _web_spot(w[2]) if w[1] == "web" else Vector2(float(w[1]), float(w[2]))
+			if spot == null:
+				_failures.append("point: no web node '%s' on screen" % w[2])
+				_note("  FAIL no such node on screen")
+			else:
+				_pointer = spot
+				var motion := InputEventMouseMotion.new()
+				motion.position = spot
+				motion.global_position = spot
+				Input.parse_input_event(motion)
+				_note("  pointer at %s" % [spot])
+				await _frames(3)
 		"look":
 			var motion := InputEventMouseMotion.new()
 			motion.relative = Vector2(float(w[1]), float(w[2]))
@@ -116,6 +144,8 @@ func _step(line: String) -> void:
 			await _frames(3)
 		"face":
 			await _face(Vector2(float(w[1]), float(w[2])))
+		"aim":
+			await _aim_at(Vector3(float(w[1]), float(w[2]), float(w[3])))
 		"walkto":
 			var target := Vector2(float(w[1]), float(w[2]))
 			var limit := Time.get_ticks_msec() + int(float(w[3]) * 1000.0 if w.size() > 3 else 20000)
@@ -172,7 +202,7 @@ func _button(which: String, pressed: bool) -> void:
 	var e := InputEventMouseButton.new()
 	e.button_index = MOUSE_BUTTON_RIGHT if which == "right" else MOUSE_BUTTON_LEFT
 	e.pressed = pressed
-	e.position = get_viewport().get_visible_rect().size / 2.0
+	e.position = _pointer if _pointer != null else Vector2(get_window().size) / 2.0
 	e.global_position = e.position
 	Input.parse_input_event(e)
 
@@ -196,6 +226,34 @@ func _face(target: Vector2) -> void:
 	await _frames(2)
 
 
+## Puts the crosshair on a world point with one real mouse motion. Reads the
+## aim only to compute how far to move the mouse.
+func _aim_at(target: Vector3) -> void:
+	var kolvers := ctx.service(&"kolvers")
+	var aim: Dictionary = kolvers.local_aim() if kolvers != null else {}
+	if aim.is_empty():
+		return
+	var d: Vector3 = target - (aim["origin"] as Vector3)
+	var wanted_yaw := atan2(-d.x, -d.z)
+	var wanted_pitch := atan2(d.y, Vector2(d.x, d.z).length())
+	var sensitivity := float(kolvers.get(&"mouse_sensitivity"))
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(-wrapf(wanted_yaw - float(aim["yaw"]), -PI, PI), -(wanted_pitch - float(aim["pitch"]))) / sensitivity
+	motion.screen_relative = motion.relative
+	Input.parse_input_event(motion)
+	await _frames(2)
+
+
+## Where node ID of the visible growth web is drawn, in window pixels.
+func _web_spot(id: String) -> Variant:
+	for map: Node in get_tree().root.find_children("Web", "Control", true, false):
+		var control := map as Control
+		if control.is_visible_in_tree() and control.has_method("screen_position"):
+			var canvas: Vector2 = control.get_global_transform_with_canvas() * control.screen_position(id)
+			return get_viewport().get_final_transform() * canvas
+	return null
+
+
 func _kolver_xz() -> Variant:
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null:
@@ -213,6 +271,9 @@ func _frames(count: int) -> void:
 func _snapshot() -> Dictionary:
 	var me := ctx.net.local_id()
 	var s := {"mouse_captured": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED}
+	for book: Node in get_tree().root.find_children("Boek", "Control", true, false):
+		s["book_open"] = (book as Control).is_visible_in_tree()
+		s["book_choosing"] = s["book_open"] and book.has_method("is_choosing") and book.is_choosing()
 	var waves := ctx.service(&"waves")
 	if waves != null:
 		s["phase"] = str(waves.phase())
@@ -225,9 +286,35 @@ func _snapshot() -> Dictionary:
 	if towers != null:
 		s["towers"] = towers.count()
 		s["tower_selected"] = towers.selected()
+	var structures := ctx.service(&"structures")
+	if structures != null:
+		s["structures"] = structures.count()
+		s["structure_selected"] = structures.selected()
+		var top := 0.0
+		var spots: Array[String] = []
+		for id: int in structures.ids():
+			var at: Vector3 = (structures.info(id)["xf"] as Transform3D).origin
+			top = maxf(top, at.y)
+			at = at.snappedf(0.1) + Vector3.ZERO  # no "-0.0"
+			var spot := "%s@%.1f,%.1f,%.1f" % [structures.info(id)["kind"], at.x, at.y, at.z]
+			var far: Variant = structures.info(id).get("xf2")
+			if far is Transform3D:
+				spot += ">%.1f,%.1f,%.1f" % [far.origin.x, far.origin.y, far.origin.z]
+			spots.append(spot)
+		s["structure_top_y"] = snappedf(top, 0.01)
+		s["structure_spots"] = " ".join(spots)
+		if structures.has_method("riding"):
+			s["riding"] = structures.riding()
 	var classes := ctx.service(&"classes")
 	if classes != null:
 		s["class"] = classes.class_of(me)
+	var progress := ctx.service(&"progress")
+	if progress != null:
+		s["level"] = progress.level(me)
+		s["points"] = progress.points(me)
+		s["team_points"] = progress.team_points()
+		if progress.has_method("web_nodes"):
+			s["web_held"] = progress.web_nodes(me).filter(func(n: Dictionary) -> bool: return n["taken"]).size()
 	var mobs := ctx.service(&"mobs")
 	if mobs != null:
 		s["mobs"] = mobs.alive_count()
@@ -247,6 +334,14 @@ func _snapshot() -> Dictionary:
 			s["kolver_x"] = snappedf(pos.x, 0.01)
 			s["kolver_y"] = snappedf(pos.y, 0.01)
 			s["kolver_z"] = snappedf(pos.z, 0.01)
+		var aim: Dictionary = kolvers.local_aim()
+		if not aim.is_empty():
+			var from: Vector3 = aim["origin"]
+			var hit := get_world_3d().direct_space_state.intersect_ray(
+				PhysicsRayQueryParameters3D.create(from, from + (aim["dir"] as Vector3) * 80.0, 1))
+			if not hit.is_empty():
+				var at: Vector3 = hit["position"]
+				s["aim_hit"] = "%.2f,%.2f,%.2f" % [at.x, at.y, at.z]
 	return s
 
 
@@ -270,7 +365,10 @@ func _expect(w: PackedStringArray) -> void:
 	var ok := false
 	if got is String or got is bool:
 		var a := str(got).to_lower()
-		ok = (a == want.to_lower()) if w[3] == "==" else (a != want.to_lower()) if w[3] == "!=" else false
+		match w[3]:
+			"==": ok = a == want.to_lower()
+			"!=": ok = a != want.to_lower()
+			"has": ok = a.contains(want.to_lower())
 	else:
 		var a := float(got)
 		var b := float(want)

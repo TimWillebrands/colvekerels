@@ -2,7 +2,7 @@ extends "res://core/module.gd"
 ## Prints what this peer sees of a match every few seconds, to compare a host
 ## with its clients by eye or with a script (tests/kaasmarkt_net.sh):
 ##
-##   --with=kijk:res://tests/kijk_module.gd [--kijk-elke=5] [--kijk-ambacht=dijker]
+##   --with=kijk:res://tests/kijk_module.gd [--kijk-elke=5] [--kijk-ambacht=bouwkundige]
 ##
 ## One line per look, in the same wall-clock seconds on every peer: KIJK t=<Unix seconds> wave=...
 ## phase=... cheeses=... coins=... towers=... spirits=... kolvers=... A client

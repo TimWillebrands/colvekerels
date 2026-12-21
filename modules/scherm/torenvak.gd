@@ -1,6 +1,6 @@
 extends PanelContainer
-## One tower in the build bar: its key, picture, name and what it costs this
-## player, or how the team unlocks it.
+## One tower or piece in the build bar: its key, picture, name and what it
+## costs this player, or how the team unlocks it.
 
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
@@ -25,15 +25,16 @@ func _ready() -> void:
 	resized.connect(func() -> void: pivot_offset = Vector2(size.x * 0.5, size.y))
 
 
-## `info` is one entry of towers.kinds(). `unlock` says how to unlock it.
-func show_kind(info: Dictionary, key: int, coins: int, selected: bool, unlock: String) -> void:
+## `info` is one entry of towers.kinds() or structures.kinds(). `unlock` says
+## how to unlock it.
+func show_kind(info: Dictionary, key: String, coins: int, selected: bool, unlock: String) -> void:
 	var first := kind != str(info.get("id", ""))
 	kind = str(info.get("id", ""))
 	var label := str(info.get("label", kind.capitalize()))
 	var cost := int(info.get("cost", 0))
 	var unlocked := bool(info.get("unlocked", true))
 	var dear := unlocked and coins < cost
-	_key.text = str(key)
+	_key.text = key
 	_name.text = label
 	if first:
 		_picture.show_for(info.get("icon"), [kind], label, Color(0.76, 0.6, 0.38))
@@ -60,7 +61,7 @@ func show_kind(info: Dictionary, key: int, coins: int, selected: bool, unlock: S
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## A short shake when this tower was refused.
+## A short shake when this kind was refused.
 func nudge() -> void:
 	var tween := create_tween()
 	for offset: float in [-3.0, 3.0, -2.0, 0.0]:

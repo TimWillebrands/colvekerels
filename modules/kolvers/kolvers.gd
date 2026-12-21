@@ -7,7 +7,9 @@ extends "res://core/module.gd"
 ##   position_of(peer_id) -> Vector3 or null   (newest known, on any peer)
 ##   eye_of(peer_id) -> Vector3 or null
 ##   local_aim() -> {origin, dir, yaw, pitch} or {}
-##   launch_local(velocity_change)
+##   launch_local(velocity_change, cancel_fall := false)
+##                                             cancel_fall: a downward speed
+##                                             is zeroed first
 ##   set_local_brain(brain)                    (bots and tests)
 ##   kolver_count() -> int
 ##   peer_ids() -> Array[int]                  peers that have a kolver
@@ -17,10 +19,38 @@ extends "res://core/module.gd"
 ##                                             origin); kept for a later respawn
 ##   gesture(peer_id, name) -> bool            this peer only: that kolver's
 ##                                             figure does `name` once
-## Bus: emits "kolver.spawned" {peer, local}; reacts to "world.blast" and to
-## "mods.changed": the local kolver's run speed and jump height read the
-## "mods" service keys "loop.snelheid" and "loop.sprong" (fractions). Without
-## a "mods" service nothing changes.
+##   on_bog_local() -> bool                    the local kolver stands in the
+##                                             bog now
+##   carry_local(carrier) -> bool              hand the local kolver to a
+##                                             carrier; false when there is no
+##                                             kolver or one holds it already
+##   release_local(carrier)                    give it back; keeps its velocity
+##   carried_local() -> bool
+##   motion_local() -> {pos, vel, on_floor} or {}   the local kolver's feet,
+##                                             velocity and whether it stands
+##   drawn_position_of(peer_id) -> Vector3 or null   where this peer draws
+##                                             that kolver now: a remote one is
+##                                             drawn a little in the past
+## A carrier is any object with carry(state, delta) -> {pos, vel, done},
+## asked once per physics tick instead of the kolver's own movement, with
+## state {pos (feet), vel, move (x right, y forward), jump, crouch, yaw,
+## pitch}. The kolver moves to `pos`, stopping at solid things (that also
+## ends the ride), takes `vel`, and on `done` moves by itself again with
+## `vel`. A carried kolver streams as in the air.
+## Bus: emits "kolver.spawned" {peer, local}; reacts to "world.blast", to
+## "arena.loaded" and to "mods.changed": the local kolver's run speed and jump
+## height read the "mods" service keys "loop.snelheid" and "loop.sprong"
+## (fractions), and "loop.dras" raises the bog's share of run speed:
+## bog_speed * (1 + loop.dras), at most all of it. Without a "mods" service
+## no bonus applies.
+##
+## The bog: ground in level group "drassig" (a boggy Veld) that no piece in
+## group "vaste_grond" covers (asked through the "arena" service's markers(),
+## again on every "arena.loaded"). There the local kolver keeps `bog_speed` of
+## its run speed and `bog_jump` of its jump height, and landing there keeps
+## `bog_landing_keep` of its horizontal speed. A blast still throws it out.
+## On every peer a kolver in the bog sinks `bog_sink` into it (its state
+## carries a flag), so you see who is stuck.
 ##
 ## Figures that move (figuur.gd, the scenes in figuren/) follow the kolver's
 ## state, which every peer has: speed, crouch, on the ground or not, look and
@@ -37,6 +67,9 @@ const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const STATE_BYTES := 34
 const FLAG_CROUCHED := 1
 const FLAG_ON_FLOOR := 2
+const FLAG_IN_BOG := 4
+## The level group of pieces that make ground firm (Plein, Straat).
+const FIRM_GROUP := &"vaste_grond"
 
 ## The scene every player gets. Its root must extend kolver.gd.
 @export var kolver_scene: PackedScene
@@ -49,6 +82,33 @@ const FLAG_ON_FLOOR := 2
 @export var mouse_sensitivity := 0.0025
 ## How hard a blast throws a kolver, as a factor on the blast's own speed.
 @export var blast_gain := 1.0
+
+@export_group("Bog")
+## Share of run speed left in the bog. The "mods" key "loop.dras" raises it.
+@export_range(0.0, 1.0, 0.01) var bog_speed := 0.08:
+	set(value):
+		bog_speed = value
+		_retune_local()
+## Share of jump height left in the bog. At 0 the jump key does nothing
+## there. Above 0, holding jump hops through the bog at about 0.8 m/s
+## whatever `bog_speed` is, because the air gives speed the bog does not.
+@export_range(0.0, 1.0, 0.01) var bog_jump := 0.0:
+	set(value):
+		bog_jump = value
+		_retune_local()
+## Share of horizontal speed kept when a kolver lands in the bog from the air.
+@export_range(0.0, 1.0, 0.01) var bog_landing_keep := 0.15:
+	set(value):
+		bog_landing_keep = value
+		_retune_local()
+## Metres a kolver's figure sinks into the bog, on every peer's screen: how
+## you see that someone is stuck. Looks only.
+@export_range(0.0, 0.6, 0.01) var bog_sink := 0.22:
+	set(value):
+		bog_sink = value
+		for peer_id: int in _kolvers:
+			(_kolvers[peer_id] as Kolver).bog_sink = value
+@export_group("")
 ## Position updates per second. Read once, when the match starts.
 @export var send_hz := 30.0
 ## Bus events that make a kolver's figure do something once:
@@ -66,6 +126,8 @@ var _set_ids: Dictionary = {}  # peer id -> id in the set
 var _brain: RefCounted
 var _spawned := 0
 var _looks: Dictionary = {}  # peer id -> PackedScene
+## Pieces of the level that make ground firm, from the arena.
+var _firm_ground: Array = []
 
 
 func _module_setup() -> void:
@@ -80,6 +142,7 @@ func _module_setup() -> void:
 	ctx.net.stream_up(&"kolvers.up", send_hz, _encode_own, _decode_from_client)
 	ctx.net.stream_down(&"kolvers.down", send_hz, _encode_all, _decode_all)
 	ctx.bus.on(&"world.blast", _on_blast)
+	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
 	ctx.bus.on(&"mods.changed", _on_mods_changed)
 	ctx.bus.on(&"stroke.windup", _on_windup)
 	for event: String in gestures:
@@ -131,10 +194,46 @@ func local_aim() -> Dictionary:
 	return kolver.aim()
 
 
-func launch_local(velocity_change: Vector3) -> void:
+func launch_local(velocity_change: Vector3, cancel_fall: bool = false) -> void:
 	var kolver := local_kolver()
 	if kolver != null:
-		kolver.launch(velocity_change)
+		kolver.launch(velocity_change, cancel_fall)
+
+
+func carry_local(carrier: Object) -> bool:
+	var kolver := local_kolver()
+	if kolver == null or kolver.carrier != null or carrier == null or not carrier.has_method(&"carry"):
+		return false
+	kolver.carrier = carrier
+	return true
+
+
+func release_local(carrier: Object) -> void:
+	var kolver := local_kolver()
+	if kolver != null and kolver.carrier == carrier:
+		kolver.carrier = null
+
+
+func carried_local() -> bool:
+	var kolver := local_kolver()
+	return kolver != null and kolver.carrier != null
+
+
+func motion_local() -> Dictionary:
+	var kolver := local_kolver()
+	if kolver == null:
+		return {}
+	return {"pos": kolver.global_position, "vel": kolver.velocity, "on_floor": kolver.on_floor()}
+
+
+func drawn_position_of(peer_id: int) -> Variant:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	return kolver.global_position if kolver != null else null
+
+
+func on_bog_local() -> bool:
+	var kolver := local_kolver()
+	return kolver != null and kolver.in_bog
 
 
 func set_local_brain(brain: RefCounted) -> void:
@@ -225,13 +324,15 @@ func _on_spawn(set_id: int, data: Dictionary) -> void:
 			# Look the way the start spot faces.
 			_brain.set("yaw", float(data.get("yaw", 0.0)))
 		kolver.brain = _brain
+	kolver.bog_sink = bog_sink
 	add_child(kolver)
 	_kolvers[peer_id] = kolver
 	_set_ids[peer_id] = set_id
 	if _looks.has(peer_id):
 		kolver.set_look(_looks[peer_id])
 	if is_local:
-		_apply_loop_bonuses()
+		kolver.firm_ground = _firm_ground
+		_retune_local()
 	ctx.bus.emit(&"kolver.spawned", {"peer": peer_id, "local": is_local})
 
 
@@ -303,6 +404,8 @@ func _put_state(buffer: StreamPeerBuffer, at: Vector3, moving: Vector3, facing: 
 		flags |= FLAG_CROUCHED
 	if kolver.on_floor():
 		flags |= FLAG_ON_FLOOR
+	if kolver.in_bog_now():
+		flags |= FLAG_IN_BOG
 	buffer.put_u8(flags)
 	buffer.put_u8(roundi(clampf(kolver.windup, 0.0, 1.0) * 255.0))
 
@@ -321,7 +424,7 @@ func _read_state_into(buffer: StreamPeerBuffer, kolver: Kolver, tick: float) -> 
 	var wound := buffer.get_u8() / 255.0
 	if kolver != null and not kolver.is_local:
 		kolver.receive_state(tick, Vector3(px, py, pz), Vector3(vx, vy, vz), facing, looking,
-				flags & FLAG_CROUCHED != 0, flags & FLAG_ON_FLOOR != 0, wound)
+				flags & FLAG_CROUCHED != 0, flags & FLAG_ON_FLOOR != 0, wound, flags & FLAG_IN_BOG != 0)
 
 
 # --- reactions -------------------------------------------------------------
@@ -356,16 +459,39 @@ func _on_gesture_event(data: Dictionary, peer_key: String, gesture_name: StringN
 func _on_mods_changed(data: Dictionary) -> void:
 	var owner_id := int(data.get("owner", -1))
 	if owner_id == 0 or owner_id == ctx.net.local_id():
-		_apply_loop_bonuses()
+		_retune_local()
 
 
-func _apply_loop_bonuses() -> void:
-	var kolver := local_kolver()
-	var mods := ctx.service(&"mods")
-	if kolver == null or mods == null or not mods.has_method("total"):
+## The local kolver's bonuses and bog shares, from the "mods" service (when
+## there is one) and the bog exports.
+func _retune_local() -> void:
+	if ctx == null:
 		return
-	var me := ctx.net.local_id()
-	kolver.apply_bonuses(float(mods.total(me, &"loop.snelheid")), float(mods.total(me, &"loop.sprong")))
+	var kolver := local_kolver()
+	if kolver == null:
+		return
+	var tuning := Kolver.Tuning.new()
+	tuning.bog_speed = bog_speed
+	tuning.bog_jump = bog_jump
+	tuning.bog_landing_keep = bog_landing_keep
+	var mods := ctx.service(&"mods")
+	if mods != null and mods.has_method("total"):
+		var me := ctx.net.local_id()
+		tuning.speed_bonus = float(mods.total(me, &"loop.snelheid"))
+		tuning.jump_bonus = float(mods.total(me, &"loop.sprong"))
+		tuning.bog_bonus = float(mods.total(me, &"loop.dras"))
+	kolver.retune(tuning)
+
+
+## The level changed: find the pieces that make ground firm again.
+func _on_arena_loaded(_data: Dictionary) -> void:
+	var arena := ctx.service(&"arena")
+	_firm_ground = []
+	if arena != null and arena.has_method("markers"):
+		_firm_ground = arena.markers(FIRM_GROUP)
+	var kolver := local_kolver()
+	if kolver != null:
+		kolver.firm_ground = _firm_ground
 
 
 func _unhandled_input(event: InputEvent) -> void:

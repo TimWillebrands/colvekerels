@@ -13,9 +13,9 @@ extends Resource
 @export_range(0, 10) var cost := 1
 ## The id of the node that must be bought first, or empty.
 @export var requires := ""
-## The tower kind this node unlocks, or empty. A tower kind that some node
-## unlocks is locked until that node is bought.
-@export var tower := ""
+## The tower or building piece this node unlocks (its id), or empty. A tower
+## or piece that some node unlocks is locked until that node is bought.
+@export var unlocks := ""
 ## What the node grants the whole team through the "mods" service, as
 ## key -> bonus.
 @export var mods: Dictionary = {}

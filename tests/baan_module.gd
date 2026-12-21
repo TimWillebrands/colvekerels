@@ -69,6 +69,30 @@ func _on_loaded(_data: Dictionary) -> void:
 			"%s not on the ground" % spot.name)
 		_expect(not _solid_at(space, spot.global_position + Vector3.UP * 1.0, 0.4), "%s is inside something" % spot.name)
 
+	# The open ground is a bog; a kolver must start on firm ground.
+	var bogs: Array = arena.markers(&"drassig")
+	var firm_pieces: Array = arena.markers(&"vaste_grond")
+	print("[baan] %d boggy ground, %d firm pieces" % [bogs.size(), firm_pieces.size()])
+	_expect(not bogs.is_empty(), "no boggy ground")
+	for spot: Node3D in spots:
+		var query := PhysicsRayQueryParameters3D.create(spot.global_position + Vector3.UP * 0.5,
+				spot.global_position + Vector3.DOWN * 2.0, Layers.WORLD)
+		var hit := space.intersect_ray(query)
+		var under: Object = hit.get("collider")
+		var boggy := under is Node and (under as Node).is_in_group(&"drassig")
+		var covered := false
+		for piece in firm_pieces:
+			if not hit.is_empty() and piece.covers(hit.position):
+				covered = true
+		var firm := not boggy or covered
+		var verdict := "bog"
+		if not boggy:
+			verdict = "firm: %s" % (under as Node).name if under is Node else "firm: nothing under it"
+		elif covered:
+			verdict = "firm: a firm piece covers the bog"
+		print("[baan] %s at %s: %s" % [spot.name, spot.global_position, verdict])
+		_expect(firm, "%s stands in the bog" % spot.name)
+
 	# Open ground to build on: points within 12 m of the road that are not on
 	# it, not in a no-build circle or water, level, and with nothing solid there.
 	var buildable := 0

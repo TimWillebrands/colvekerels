@@ -1,0 +1,771 @@
+extends "res://core/module.gd"
+## Checks the building module on the frozen test level:
+##
+##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
+##       --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn \
+##       --with=test:res://tests/bouwsels_module.gd
+##
+## First how pieces join (passen.gd on its own, no scene), then the host's
+## rules with stand-in "treasury" and "progress" that come and go, removing
+## and the refund, the support rule, the two-point piece, a real kolver
+## walking from deck to deck and jumping onto a stacked one, building out of a
+## square's edge, looking out over a deck's edges from anywhere on it, and the
+## two build modes leaving each other. Prints BOUWSELS PASS or BOUWSELS FAIL and exits
+## 0 or 1.
+##
+## Network (tests/bouwsels_net.sh): --bouwsels-net=host|client|late. The host
+## builds a row and a stack; a client builds a deck (and one the host must
+## refuse); every peer reports the pieces it sees and the host compares them.
+
+const Passen = preload("res://modules/bouwsels/passen.gd")
+
+class StillBrain extends RefCounted:
+	var yaw := 0.0
+	var pitch := -0.3
+	var move := Vector2.ZERO
+	var jump := false
+
+	func look(_relative: Vector2) -> void:
+		pass
+
+	func sample() -> Dictionary:
+		return {"move": move, "jump": jump}
+
+
+class NepSchatkist extends RefCounted:
+	var purse := 1000
+	var spent: Array[int] = []
+	var added: Array[int] = []
+
+	func coins() -> int:
+		return purse
+
+	func spend(amount: int) -> bool:
+		if amount > purse:
+			return false
+		purse -= amount
+		spent.append(amount)
+		return true
+
+	func add(amount: int, _reason: StringName = &"", _pos: Variant = null) -> void:
+		purse += amount
+		added.append(amount)
+
+
+class NepAanwas extends RefCounted:
+	var open := false
+
+	func unlocked(_id: String) -> bool:
+		return open
+
+
+var _failed := false
+var _brain := StillBrain.new()
+var _built: Array[int] = []
+var _removed: Array[Dictionary] = []
+var _denied: Array[String] = []
+var _modes: Array[String] = []
+var _reports: Array = []
+var _expected_reports := 2
+
+
+func _module_setup() -> void:
+	ctx.bus.on(&"structure.built", func(data: Dictionary) -> void: _built.append(int(data["id"])))
+	ctx.bus.on(&"structure.removed", func(data: Dictionary) -> void: _removed.append(data))
+	ctx.bus.on(&"structure.denied", func(data: Dictionary) -> void: _denied.append(str(data["reason"])))
+	ctx.bus.on(&"structures.mode", func(data: Dictionary) -> void: _modes.append(str(data["kind"])))
+	ctx.net.on_event(&"bouwsels_test:report", _host_on_report)
+	ctx.net.on_event(&"bouwsels_test:done", func(_sender: int, data: Variant) -> void:
+		print("[bouwsels] host says: %s" % data)
+		get_tree().quit(0 if str(data) == "PASS" else 1))
+
+
+func _module_start() -> void:
+	var mode := str(ctx.args.get("bouwsels-net", ""))
+	if mode == "":
+		_run_solo()
+	elif mode == "host":
+		_run_net_host()
+	else:
+		_run_net_client(mode)
+
+
+# --- solo ----------------------------------------------------------------------
+
+func _run_solo() -> void:
+	var structures := ctx.service(&"structures")
+	var kolvers := ctx.service(&"kolvers")
+	var arena := ctx.service(&"arena")
+	var mods := ctx.service(&"mods")
+	if structures == null or kolvers == null or arena == null or mods == null:
+		_finish("a service is missing")
+		return
+	kolvers.set_local_brain(_brain)
+	while kolvers.local_kolver() == null or arena.markers(&"pad").is_empty():
+		await get_tree().physics_frame
+	await _ticks(10)
+
+	# The kinds, in key order, with their scenes' numbers.
+	var kinds: Array = structures.kinds()
+	var ids: Array = kinds.map(func(k: Dictionary) -> String: return k["id"])
+	_expect("four kinds in key order", ids == ["vlonder", "glijbaan", "tokkelbaan", "springplank"], ids)
+	_expect("keys 4 to 7", kinds.map(func(k: Dictionary) -> String: return k["key"]) == ["4", "5", "6", "7"], kinds.map(func(k: Dictionary) -> String: return k["key"]))
+	var costs := {}
+	for kind: Dictionary in kinds:
+		costs[kind["id"]] = _scene_number(kind["id"], "cost")
+		_expect("%s costs what its scene says" % kind["id"], kind["cost"] == costs[kind["id"]] and kind["base_cost"] == costs[kind["id"]], kind)
+
+	_joining()
+
+	var pad: Node = arena.markers(&"pad")[0]
+	var open := _open_spot(pad, structures, kolvers)
+	_expect("found open ground", open != Vector3.INF, open)
+	if open == Vector3.INF:
+		_finish("")
+		return
+	await _rules(structures, kolvers, arena, pad, mods, open, costs)
+	await _removing(structures, kolvers, open, costs)
+	await _support(structures, kolvers, open)
+	await _two_points(structures, kolvers, open)
+	await _walking(structures, kolvers, open)
+	await _square_edges(structures, kolvers, arena, pad, open)
+	await _looking_out(structures, kolvers, open)
+	await _modes_exclude(structures)
+
+	# Reset.
+	await _build(structures, "vlonder", _at(open))
+	_expect("a piece stands before the reset", structures.count() > 0, structures.count())
+	ctx.bus.emit(&"match.reset", {})
+	await _ticks(3)
+	_expect("match.reset removes every piece", structures.count() == 0, structures.count())
+	_finish("")
+
+
+# --- how pieces join, without a scene ------------------------------------------
+
+func _joining() -> void:
+	var deck := _sockets_of("vlonder")
+	var ramp := _sockets_of("glijbaan")
+	var pole := _sockets_of("tokkelbaan")
+	var flat := {"snap_radius": 1.5, "grid": 2.0, "ground": func(_x: float, _z: float) -> float: return 0.0}
+
+	# Edge to edge: aim just past the +X edge of a deck at the origin.
+	var placed := _placed(deck, Transform3D.IDENTITY, 1)
+	var found := Passen.candidates(deck, placed, {"point": Vector3(1.2, 0.45, 0.1), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a deck lies flush against an edge", found, Transform3D(Basis.IDENTITY, Vector3(2, 0, 0)), true)
+
+	# Stack: aim at the middle of the deck.
+	found = Passen.candidates(deck, placed, {"point": Vector3(0.1, 0.5, -0.2), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a deck stacks one higher", found, Transform3D(Basis.IDENTITY, Vector3(0, 1, 0)), true)
+
+	# Quarter turns on a stack, and none on an edge.
+	found = Passen.candidates(deck, placed, {"point": Vector3(0.1, 0.5, -0.2), "yaw": 0.0}, 1, 0, flat)
+	_expect_xf("R turns a stacked deck a quarter", found, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0, 1, 0)), true)
+	found = Passen.candidates(deck, placed, {"point": Vector3(1.2, 0.45, 0.1), "yaw": 0.0}, 3, 0, flat)
+	_expect_xf("R does not turn a piece on an edge", found, Transform3D(Basis.IDENTITY, Vector3(2, 0, 0)), true)
+
+	# A ramp on the +Z edge of the top of a stack three high: its ridge is
+	# level with the deck and it stands on the ground. Both ends are the same,
+	# so there is one way it fits.
+	var high_deck := _placed(deck, Transform3D(Basis.IDENTITY, Vector3(0, 2, 0)), 2)
+	found = Passen.candidates(ramp, high_deck, {"point": Vector3(0.1, 2.5, 1.3), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a ramp's end joins a deck edge on the ground", found, Transform3D(Basis.IDENTITY, Vector3(0, 0, 5)), true)
+	_expect("one way a ramp fits an edge", found.size() == 1, found.size())
+
+	# A ramp on a ramp's end continues the line on the ground.
+	var ramp_placed := _placed(ramp, Transform3D.IDENTITY, 3)
+	found = Passen.candidates(ramp, ramp_placed, {"point": Vector3(0.2, 2.4, 4.4), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a ramp joins a ramp end to end on the ground", found, Transform3D(Basis.IDENTITY, Vector3(0, 0, 8)), true)
+
+	# A deck on either end of a ramp has its top at the ridge.
+	found = Passen.candidates(deck, ramp_placed, {"point": Vector3(0.2, 2.4, 4.4), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a deck on a ramp's front end has its top at the ridge", found, Transform3D(Basis.IDENTITY, Vector3(0, 2, 5)), true)
+	found = Passen.candidates(deck, ramp_placed, {"point": Vector3(0.2, 2.4, -4.4), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a deck on a ramp's back end has its top at the ridge", found, Transform3D(Basis.IDENTITY, Vector3(0, 2, -5)), true)
+
+	# A pole stands on a deck's top, its foot on the planks.
+	found = Passen.candidates(pole, placed, {"point": Vector3(0.0, 0.5, 0.0), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a pole stands on a deck", found, Transform3D(Basis.IDENTITY, Vector3(0, 0.5, 0)), true)
+
+	# Taken sockets are skipped: with a deck already at +X, aiming at that
+	# edge does not offer the same place again.
+	var two := _placed(deck, Transform3D.IDENTITY, 1)
+	two.append_array(_placed(deck, Transform3D(Basis.IDENTITY, Vector3(2, 0, 0)), 4))
+	Passen.mark_taken(two)
+	var taken := two.filter(func(s: Dictionary) -> bool: return s["taken"])
+	_expect("the shared edge is taken on both decks", taken.size() == 2, taken.size())
+	found = Passen.candidates(deck, two, {"point": Vector3(1.2, 0.45, 0.1), "yaw": 0.0}, 0, 0, flat)
+	var again := found.filter(func(c: Dictionary) -> bool: return (c["xf"] as Transform3D).origin.distance_to(Vector3(2, 0, 0)) < 0.05)
+	_expect("a taken socket is skipped", again.is_empty() and not found.is_empty(), found.map(func(c: Dictionary) -> Vector3: return (c["xf"] as Transform3D).origin))
+	var stacked := _placed(deck, Transform3D.IDENTITY, 1)
+	stacked.append_array(_placed(deck, Transform3D(Basis.IDENTITY, Vector3(0, 1, 0)), 5))
+	Passen.mark_taken(stacked)
+	found = Passen.candidates(deck, stacked, {"point": Vector3(0.1, 0.55, 0.1), "yaw": 0.0}, 0, 0, flat)
+	_expect("a taken top is not offered again", found.all(func(c: Dictionary) -> bool: return (c["xf"] as Transform3D).origin.distance_to(Vector3(0, 1, 0)) > 0.05), found.map(func(c: Dictionary) -> Vector3: return (c["xf"] as Transform3D).origin))
+
+	# Away from sockets: the grid, turned from where the player faces.
+	var none: Array[Dictionary] = []
+	found = Passen.candidates(deck, none, {"point": Vector3(3.1, 0.0, -4.9), "yaw": 0.3}, 0, 0, flat)
+	_expect_xf("open ground snaps to the grid", found, Transform3D(Basis.IDENTITY, Vector3(4, 0, -4)), false)
+	found = Passen.candidates(deck, none, {"point": Vector3(3.1, 0.0, -4.9), "yaw": 1.4}, 1, 0, flat)
+	_expect_xf("grid yaw: facing in quarter turns plus R", found, Transform3D(Basis(Vector3.UP, PI), Vector3(4, 0, -4)), false)
+	var hilly := {"snap_radius": 1.5, "grid": 2.0, "ground": func(x: float, _z: float) -> float: return 0.3 if x > 5.0 else 0.0}
+	found = Passen.candidates(deck, none, {"point": Vector3(6.2, 0.3, 0.4), "yaw": 0.0}, 0, 0, hilly)
+	_expect_xf("grid height from the ground under the cell", found, Transform3D(Basis.IDENTITY, Vector3(6, 0.3, 0)), false)
+	var fine := {"snap_radius": 1.5, "grid": 0.5, "ground": flat["ground"]}
+	found = Passen.candidates(deck, none, {"point": Vector3(6.2, 0.0, 0.4), "yaw": 0.0}, 0, 0, fine)
+	_expect_xf("the grid follows its size", found, Transform3D(Basis.IDENTITY, Vector3(6, 0, 0.5)), false)
+	var nowhere := {"snap_radius": 1.5, "grid": 2.0, "ground": func(_x: float, _z: float) -> float: return NAN}
+	found = Passen.candidates(deck, none, {"point": Vector3(6.2, 0.0, 0.4), "yaw": 0.0}, 0, 0, nowhere)
+	_expect("no ground, no place", found.is_empty(), found)
+	found = Passen.candidates(deck, placed, {"point": Vector3(4.0, 0.0, 0.0), "yaw": 0.0}, 0, 0, flat)
+	_expect_xf("a socket out of snap_radius is ignored", found, Transform3D(Basis.IDENTITY, Vector3(4, 0, 0)), false)
+
+
+func _sockets_of(kind: String) -> Array[Dictionary]:
+	var piece: Node = (load("res://modules/bouwsels/%s.tscn" % kind) as PackedScene).instantiate()
+	var out: Array[Dictionary] = piece.sockets()
+	piece.free()
+	return out
+
+
+func _placed(own: Array[Dictionary], xf: Transform3D, id: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for socket in own:
+		out.append({
+			"kind": socket["kind"], "fits": socket["fits"], "twists": socket["twists"],
+			"xf": xf * (socket["xf"] as Transform3D), "piece": id, "base": xf.basis, "taken": false,
+		})
+	return out
+
+
+func _expect_xf(what: String, found: Array[Dictionary], wanted: Transform3D, on_socket: bool) -> void:
+	if found.is_empty():
+		_expect(what, false, "no candidate")
+		return
+	var xf: Transform3D = found[0]["xf"]
+	var good := xf.origin.distance_to(wanted.origin) < 0.01 and _same_basis(xf.basis, wanted.basis) \
+		and bool(found[0]["on_socket"]) == on_socket
+	_expect(what, good, "%s, on socket %s" % [xf, found[0]["on_socket"]])
+
+
+func _same_basis(a: Basis, b: Basis) -> bool:
+	return a.x.distance_to(b.x) < 0.01 and a.y.distance_to(b.y) < 0.01 and a.z.distance_to(b.z) < 0.01
+
+
+# --- the host's rules ------------------------------------------------------------
+
+func _rules(structures: Object, kolvers: Object, arena: Object, pad: Node, mods: Object, open: Vector3, costs: Dictionary) -> void:
+	var me := ctx.net.local_id()
+	_stand(kolvers, open + Vector3(3, 0, 0))
+	await _ticks(5)
+	_reason(structures, "open ground", "vlonder", _at(open), "")
+	var on_road: Vector3 = pad.point_at(pad.length() * 0.5)
+	_stand(kolvers, on_road + pad.side_at(pad.length() * 0.5) * (pad.width * 0.5 + 2.0))
+	await _ticks(5)
+	_reason(structures, "on the road", "vlonder", _at(Vector3(on_road.x, 0, on_road.z)), "Niet op de weg")
+	var verbod: Node3D = arena.markers(&"bouwverbod")[0]
+	var in_verbod := _spot_in_verbod(verbod, pad)
+	_stand(kolvers, in_verbod + Vector3(0, 0, 3))
+	await _ticks(5)
+	_reason(structures, "in the no-build circle", "vlonder", _at(in_verbod), "")
+	var towers := ctx.service(&"towers")
+	if towers != null:
+		var tower_verdict: Dictionary = towers.can_place("pijltoren", in_verbod)
+		_expect("a tower is still refused in the no-build circle", not tower_verdict["ok"] and tower_verdict["reason"] == "Hier mag niet gebouwd worden", tower_verdict)
+	verbod.set("forbids_pieces", true)
+	_reason(structures, "in a no-build circle that forbids pieces", "vlonder", _at(in_verbod), "Hier mag niet gebouwd worden")
+	verbod.set("forbids_pieces", false)
+	_stand(kolvers, Vector3(-5, 0, 10.5))
+	await _ticks(5)
+	_reason(structures, "in the shed", "vlonder", _at(Vector3(-5, 0, 7)), "Daar staat iets in de weg")
+	_stand(kolvers, open + Vector3(3, 0, 0))
+	await _ticks(5)
+	_reason(structures, "too far away", "vlonder", _at(open + Vector3(-12, 0, 0)), "Te ver weg")
+	_reason(structures, "on the builder", "vlonder", _at(open + Vector3(3, 0, 0)), "Je staat er zelf op: stap opzij")
+	mods.set_source(me, &"test", {"bouwsel.bereik": 1.0})
+	_reason(structures, "bouwsel.bereik reaches further", "vlonder", _at(open + Vector3(-9, 0, 0)), "")
+	mods.set_source(me, &"test", {})
+
+	# Purse.
+	var purse := NepSchatkist.new()
+	purse.purse = costs["vlonder"] - 1
+	ctx.provide(&"treasury", purse)
+	_reason(structures, "purse short", "vlonder", _at(open), "Te weinig duiten")
+	purse.purse = 1000
+
+	# Locked kinds.
+	var progress := NepAanwas.new()
+	ctx.provide(&"progress", progress)
+	_reason(structures, "tokkelbaan locked", "tokkelbaan", _at(open), "Nog op slot")
+	_reason(structures, "springplank locked", "springplank", _at(open), "Nog op slot")
+	_reason(structures, "vlonder never locked", "vlonder", _at(open), "")
+	var kinds: Array = structures.kinds()
+	_expect("kinds() says which are locked", kinds[0]["unlocked"] and kinds[1]["unlocked"] and not kinds[2]["unlocked"] and not kinds[3]["unlocked"], kinds.map(func(k: Dictionary) -> bool: return k["unlocked"]))
+	structures.select("springplank")
+	_expect("selecting a locked kind is refused", structures.selected() == "" and _denied.has("Nog op slot"), _denied)
+	progress.open = true
+	_reason(structures, "springplank unlocked", "springplank", _at(open), "")
+	ctx.withdraw(&"progress")
+
+	# Discount.
+	mods.set_source(me, &"test", {"bouwsel.korting": 0.5})
+	var discounted := roundi(costs["glijbaan"] * 0.5)
+	_expect("bouwsel.korting lowers the cost", structures.kinds()[1]["cost"] == discounted, structures.kinds()[1])
+	var ramp_at := Transform3D(Basis.IDENTITY, open + Vector3(0, 0, -6))
+	_stand(kolvers, open + Vector3(3, 0, -6))
+	await _ticks(3)
+	var ramp := await _build(structures, "glijbaan", ramp_at)
+	_expect("building spends the discounted cost", purse.spent == [discounted], purse.spent)
+	mods.set_source(me, &"test", {})
+
+	# The host checks a request again and says why it refuses.
+	_denied.clear()
+	structures.request_build("vlonder", ramp_at.translated(Vector3(0, 1.2, 0)))
+	await _ticks(3)
+	_expect("the host refuses a piece through another", _denied == ["Daar staat iets in de weg"], _denied)
+	_denied.clear()
+	structures.request_build("vlonder", _at(open + Vector3(-15, 0, 0)))
+	await _ticks(3)
+	_expect("the host refuses a piece out of reach", _denied == ["Te ver weg"], _denied)
+	var most: int = structures.get("max_pieces")
+	structures.set("max_pieces", structures.count())
+	_reason(structures, "too many pieces", "vlonder", _at(open), "Er staan al genoeg bouwsels")
+	structures.set("max_pieces", most)
+	structures.request_remove(ramp)
+	await _ticks(3)
+	ctx.withdraw(&"treasury")
+
+
+func _removing(structures: Object, kolvers: Object, open: Vector3, costs: Dictionary) -> void:
+	var purse := NepSchatkist.new()
+	ctx.provide(&"treasury", purse)
+	_stand(kolvers, open + Vector3(3, 0, -6))
+	await _ticks(3)
+	var ramp := await _build(structures, "glijbaan", Transform3D(Basis.IDENTITY, open + Vector3(0, 0, -6)))
+	var before: int = structures.count()
+	_removed.clear()
+	structures.request_remove(ramp)
+	await _ticks(3)
+	var back: int = roundi(costs["glijbaan"] * float(structures.get("refund")))
+	_expect("removing refunds its share of what was paid", purse.added == [back] and structures.count() == before - 1, purse.added)
+	_expect("structure.removed says the refund", _removed.size() == 1 and int(_removed[0]["refund"]) == back and str(_removed[0]["kind"]) == "glijbaan", _removed)
+	_stand(kolvers, open + Vector3(30, 0, 0))
+	await _ticks(3)
+	var deck := await _build_from(structures, kolvers, "vlonder", _at(open), open + Vector3(3, 0, 0))
+	_stand(kolvers, open + Vector3(-14, 0, 0))
+	await _ticks(3)
+	_denied.clear()
+	structures.request_remove(deck)
+	await _ticks(3)
+	_expect("removing from afar is refused", _denied == ["Te ver weg"] and structures.info(deck).size() > 0, _denied)
+	_stand(kolvers, open + Vector3(3, 0, 0))
+	await _ticks(3)
+	structures.request_remove(deck)
+	await _ticks(3)
+	_expect("then it goes", structures.info(deck).is_empty(), structures.count())
+	ctx.withdraw(&"treasury")
+
+
+func _support(structures: Object, kolvers: Object, open: Vector3) -> void:
+	_stand(kolvers, open + Vector3(3, 0, 0))
+	await _ticks(3)
+	var low := await _build(structures, "vlonder", _at(open))
+	var aim := {"origin": open + Vector3(3, 2.5, 0), "dir": (open + Vector3(0, 0.5, 0) - (open + Vector3(3, 2.5, 0))).normalized(), "yaw": 0.0}
+	var snapped: Dictionary = structures.snap("vlonder", aim)
+	_expect("aiming at a deck's middle offers a stack", snapped["ok"] and snapped["on_socket"]
+		and (snapped["xf"] as Transform3D).origin.distance_to(open + Vector3(0, 1, 0)) < 0.01, snapped)
+	var high := await _build(structures, "vlonder", snapped["xf"])
+	_denied.clear()
+	structures.request_remove(low)
+	await _ticks(3)
+	_expect("a deck that carries another stays", _denied == ["Er staat iets op"] and structures.info(low).size() > 0, _denied)
+	structures.request_remove(high)
+	await _ticks(3)
+	structures.request_remove(low)
+	await _ticks(3)
+	_expect("the top one goes, then the bottom one", structures.info(low).is_empty() and structures.info(high).is_empty(), structures.ids())
+
+	var towers := ctx.service(&"towers")
+	if towers == null:
+		return
+	var deck := await _build(structures, "vlonder", _at(open))
+	var tower_before: int = towers.count()
+	towers.request_build("pijltoren", open + Vector3(0, 0.5, 0), 0.0)
+	await _ticks(3)
+	_expect("a tower stands on a deck", towers.count() == tower_before + 1, towers.can_place("pijltoren", open + Vector3(0, 0.5, 0)))
+	_denied.clear()
+	structures.request_remove(deck)
+	await _ticks(3)
+	_expect("a deck under a tower stays", _denied == ["Er staat iets op"], _denied)
+	for id: int in towers.ids():
+		towers.request_sell(id)
+	await _ticks(3)
+	structures.request_remove(deck)
+	await _ticks(3)
+	_expect("without the tower it goes", structures.info(deck).is_empty(), structures.ids())
+
+
+func _two_points(structures: Object, kolvers: Object, open: Vector3) -> void:
+	var pole_top: float = _scene_number("tokkelbaan", "line_point").y
+	var first := _at(open)
+	_stand(kolvers, open + Vector3(3, 0, 0))
+	await _ticks(3)
+	_reason(structures, "the first pole alone", "tokkelbaan", first, "")
+	_reason2(structures, "poles too close", first, _at(open + Vector3(0, 0, -2)), "Te kort")
+	_reason2(structures, "poles too far apart", first, _at(open + Vector3(0, 0, -45)), "Te lang")
+	_reason2(structures, "second pole on the road", first, _at(Vector3(5, 0, -20)), "Niet op de weg")
+	_stand(kolvers, Vector3(-5, 0, 11))
+	await _ticks(3)
+	_reason2(structures, "the shed in the way", _at(Vector3(-5, 0, 9)), _at(Vector3(-5, 0, 1)), "Lijn geblokkeerd")
+	_stand(kolvers, open + Vector3(3, 0, 0))
+	await _ticks(3)
+	_denied.clear()
+	structures.request_build("tokkelbaan", first)
+	await _ticks(3)
+	_expect("one pole alone is refused", _denied == ["Zet ook de tweede paal"], _denied)
+	var second := _at(open + Vector3(0, 0, -12))
+	var before := _built.size()
+	structures.request_build("tokkelbaan", first, second)
+	await _ticks(3)
+	_expect("a zipline is built", _built.size() == before + 1, _denied)
+	if _built.size() == before:
+		return
+	var id: int = _built.back()
+	var rope: Dictionary = structures.line(id)
+	_expect("line() runs top to top", not rope.is_empty() and (rope["a"] as Vector3).distance_to(first.origin + Vector3.UP * pole_top) < 0.01
+		and (rope["b"] as Vector3).distance_to(second.origin + Vector3.UP * pole_top) < 0.01, rope)
+	var space := get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(second.origin + Vector3(0, 2, 2), second.origin + Vector3(0, 2, -2), 1))
+	_expect("the far pole is solid", not hit.is_empty() and (hit["collider"] as Object).has_meta(&"structure_id"), hit)
+	structures.request_remove(id)
+	await _ticks(3)
+	_expect("the zipline goes as one", structures.info(id).is_empty(), structures.ids())
+
+
+## A real kolver walks from deck to deck along -Z and jumps onto a stacked one.
+func _walking(structures: Object, kolvers: Object, open: Vector3) -> void:
+	_stand(kolvers, open + Vector3(3, 0, -2))
+	await _ticks(3)
+	var row: Array[int] = []
+	for index in 3:
+		row.append(await _build(structures, "vlonder", _at(open + Vector3(0, 0, -2.0 * index))))
+	var stack := await _build(structures, "vlonder", Transform3D(Basis.IDENTITY, open + Vector3(0, 1, -4)))
+	var me: Node = kolvers.local_kolver()
+	me.velocity = Vector3.ZERO
+	me.teleport(Transform3D(Basis.IDENTITY, open + Vector3(0, 0.6, 0.4)))
+	_brain.yaw = 0.0
+	await _ticks(20)
+	_check("standing on the first deck", me.global_position.y, 0.5, 0.06)
+	_brain.move = Vector2(0, 1)
+	var walked := 0
+	while me.global_position.z > open.z - 1.9 and walked < 240:
+		await get_tree().physics_frame
+		walked += 1
+	_brain.move = Vector2.ZERO
+	await _ticks(30)
+	_check("walked onto the second deck", me.global_position.y, 0.5, 0.06)
+	_expect("and is over it", absf(me.global_position.z - (open.z - 2.0)) < 1.0, me.global_position)
+	_brain.move = Vector2(0, 1)
+	_brain.jump = true
+	walked = 0
+	while me.global_position.z > open.z - 3.6 and walked < 240:
+		await get_tree().physics_frame
+		walked += 1
+	_brain.jump = false
+	_brain.move = Vector2.ZERO
+	await _ticks(40)
+	_check("jumped onto the stacked deck", me.global_position.y, 1.5, 0.06)
+	_stand(kolvers, open + Vector3(3, 0, -2))
+	await _ticks(3)
+	structures.request_remove(stack)
+	await _ticks(3)
+	for id in row:
+		structures.request_remove(id)
+	await _ticks(3)
+
+
+## A square 1 m above the ground offers spots along its edges: a deck aimed
+## at the west edge stands on the square, its outer edge on the square's edge,
+## at the square's height; a look past its far edge onto the lower ground
+## lays the next one flush and level. Off, the square offers nothing.
+func _square_edges(structures: Object, kolvers: Object, arena: Object, pad: Node, open: Vector3) -> void:
+	var plein := Plein.new()
+	plein.size = Vector2(6, 6)
+	plein.position = open + Vector3(0, 1, 0)
+	var level: Node = pad.owner if pad.owner != null else pad.get_parent()
+	level.add_child(plein)
+	ctx.bus.emit(&"arena.loaded", {"path": "plein"})
+	_expect("the square is an aanleg marker", arena.markers(&"aanleg").has(plein), arena.markers(&"aanleg").size())
+	_stand(kolvers, open + Vector3(1, 0, 4))
+	await _ticks(3)
+	var edge := open + Vector3(-3, 1, 0)
+	var eye := open + Vector3(1, 3, 0)
+	var first: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (edge + Vector3(1, 0, 0.2) - eye).normalized(), "yaw": 0.0})
+	var first_xf: Transform3D = first["xf"]
+	_expect("aimed at the edge, a deck stands on the square's spot", first["ok"] and first["on_socket"]
+		and first_xf.origin.distance_to(open + Vector3(-2, 1, 0)) < 0.01, first)
+	_expect("it faces out, its front edge on the square's edge", (first_xf * Vector3(0, 0, 1)).distance_to(edge) < 0.01, first_xf)
+	var one := await _build(structures, "vlonder", first_xf)
+	var below := open + Vector3(-5.5, 0, 0)
+	var past: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (below - eye).normalized(), "yaw": 0.0})
+	_expect("a look past its far edge onto lower ground lays the next one flush and level", past["ok"] and past["on_socket"]
+		and (past["xf"] as Transform3D).origin.distance_to(open + Vector3(-4, 1, 0)) < 0.01, past)
+	var two := await _build(structures, "vlonder", past["xf"])
+	structures.request_remove(two)
+	await _ticks(3)
+	structures.request_remove(one)
+	await _ticks(3)
+	plein.build_from_edges = false
+	ctx.bus.emit(&"arena.loaded", {"path": "plein"})
+	var none: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (edge + Vector3(1, 0, 0.2) - eye).normalized(), "yaw": 0.0})
+	_expect("with build_from_edges off the square offers no spot", not none["on_socket"], none)
+	plein.queue_free()
+	await _ticks(2)
+	ctx.bus.emit(&"arena.loaded", {"path": "plein"})
+
+
+## A real kolver stands on a deck stacked on another, so every edge of the top
+## deck is free and the ground past it lies 1.5 m lower, with the lower deck's
+## free edges just under it. From nine spots across the top deck it looks out
+## over each edge, anywhere along it: every look lays the next deck flush
+## against that edge and level with it. A look at the middle stacks.
+func _looking_out(structures: Object, kolvers: Object, open: Vector3) -> void:
+	_stand(kolvers, open + Vector3(3, 0, -2))
+	await _ticks(3)
+	var low := await _build(structures, "vlonder", _at(open))
+	var top_xf := Transform3D(Basis.IDENTITY, open + Vector3(0, 1, 0))
+	var high := await _build(structures, "vlonder", top_xf)
+	var me: Node = kolvers.local_kolver()
+	var planks := top_xf.origin.y + 0.5
+	var outs: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
+	var looks := 0
+	var misses: Array[String] = []
+	var stacked := 0
+	for u: float in [-0.7, 0.0, 0.7]:
+		for v: float in [-0.7, 0.0, 0.7]:
+			var spot := top_xf.origin + Vector3(u, 0, v)
+			me.velocity = Vector3.ZERO
+			me.teleport(Transform3D(Basis.IDENTITY, spot + Vector3.UP * 0.6))
+			await _ticks(12)
+			var eye: Vector3 = kolvers.local_aim()["origin"]
+			for out in outs:
+				var along := Vector3.UP.cross(out)
+				var wanted := top_xf.origin + out * 2.0
+				for side: float in [-0.85, -0.4, 0.0, 0.4, 0.85]:
+					for over: float in [0.4, 1.0]:
+						var crossing := top_xf.origin + out + along * side + Vector3.UP * (0.5 + over)
+						var found: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (crossing - eye).normalized(), "yaw": 0.0})
+						looks += 1
+						var at: Vector3 = (found["xf"] as Transform3D).origin
+						if not found["on_socket"] or at.distance_to(wanted) > 0.01:
+							misses.append("from %s over %s at %.2f,%.1f -> %s" % [Vector2(u, v), out, side, over, at])
+			var middle: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (Vector3(open.x + 0.2, planks, open.z - 0.1) - eye).normalized(), "yaw": 0.0})
+			if middle["on_socket"] and (middle["xf"] as Transform3D).origin.distance_to(top_xf.origin + Vector3.UP) < 0.01:
+				stacked += 1
+	_expect("from anywhere on a deck, a look out over any free edge joins it flush and level (%d looks)" % looks,
+		misses.is_empty(), "%d missed: %s" % [misses.size(), misses.slice(0, 6)])
+	_expect("from anywhere on it, a look at its middle stacks", stacked == 9, "%d of 9" % stacked)
+	_stand(kolvers, open + Vector3(3, 0, -2))
+	await _ticks(3)
+	structures.request_remove(high)
+	await _ticks(3)
+	structures.request_remove(low)
+	await _ticks(3)
+
+
+func _modes_exclude(structures: Object) -> void:
+	structures.select("vlonder")
+	_expect("select enters build mode", structures.selected() == "vlonder" and _modes.back() == "vlonder", _modes)
+	structures.select("")
+	_expect("select('') leaves it", structures.selected() == "" and _modes.back() == "", _modes)
+	var towers := ctx.service(&"towers")
+	if towers == null:
+		_expect("towers is there for the mode check", false, null)
+		return
+	towers.select("pijltoren")
+	structures.select("vlonder")
+	_expect("picking a piece leaves tower mode", towers.selected() == "" and structures.selected() == "vlonder", [towers.selected(), structures.selected()])
+	towers.select("pijltoren")
+	_expect("picking a tower leaves build mode", towers.selected() == "pijltoren" and structures.selected() == "", [towers.selected(), structures.selected()])
+	towers.select("")
+
+
+# --- helpers -------------------------------------------------------------------
+
+func _scene_number(kind: String, property: String) -> Variant:
+	var piece: Node = (load("res://modules/bouwsels/%s.tscn" % kind) as PackedScene).instantiate()
+	var value: Variant = piece.get(property)
+	piece.free()
+	return value
+
+
+func _at(spot: Vector3) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, Vector3(spot.x, 0.0, spot.z))
+
+
+func _open_spot(pad: Node, structures: Object, kolvers: Object) -> Vector3:
+	for x in range(14, 50, 4):
+		for z in range(-44, 0, 4):
+			var spot := Vector3(x, 0, z)
+			if pad.distance_to(spot) < 14.0 or pad.distance_to(spot + Vector3(0, 0, -12)) < 10.0:
+				continue
+			_stand(kolvers, spot + Vector3(3, 0, 0))
+			if structures.can_place("vlonder", _at(spot))["ok"] and structures.can_place("glijbaan", _at(spot + Vector3(0, 0, -6)))["ok"]:
+				return spot
+	return Vector3.INF
+
+
+func _spot_in_verbod(verbod: Node3D, pad: Node) -> Vector3:
+	var radius := float(verbod.get("radius"))
+	for step in 16:
+		var angle := TAU * step / 16.0
+		var spot := verbod.global_position + Vector3(sin(angle), 0, cos(angle)) * radius * 0.5
+		if pad.distance_to(spot) > pad.width * 0.5 + 2.0:
+			return spot
+	return verbod.global_position
+
+
+func _stand(kolvers: Object, at: Vector3) -> void:
+	var me: Node = kolvers.local_kolver()
+	me.velocity = Vector3.ZERO
+	me.teleport(Transform3D(Basis.IDENTITY, Vector3(at.x, 0.1, at.z)))
+
+
+func _build(structures: Object, kind: String, xf: Transform3D, xf2: Variant = null) -> int:
+	var before := _built.size()
+	structures.request_build(kind, xf, xf2)
+	await _ticks(2)
+	if _built.size() == before:
+		_expect("build %s at %s" % [kind, xf.origin], false, structures.can_place(kind, xf, xf2))
+		return -1
+	return _built.back()
+
+
+func _build_from(structures: Object, kolvers: Object, kind: String, xf: Transform3D, from: Vector3) -> int:
+	_stand(kolvers, from)
+	await _ticks(3)
+	return await _build(structures, kind, xf)
+
+
+func _reason(structures: Object, what: String, kind: String, xf: Transform3D, wanted: String) -> void:
+	var verdict: Dictionary = structures.can_place(kind, xf)
+	var good: bool = (wanted == "" and verdict["ok"]) or (wanted != "" and not verdict["ok"] and verdict["reason"] == wanted)
+	_expect("placement %s" % what, good, verdict)
+
+
+func _reason2(structures: Object, what: String, xf: Transform3D, xf2: Transform3D, wanted: String) -> void:
+	var verdict: Dictionary = structures.can_place("tokkelbaan", xf, xf2)
+	var good: bool = (wanted == "" and verdict["ok"]) or (wanted != "" and not verdict["ok"] and verdict["reason"] == wanted)
+	_expect("zipline %s" % what, good, verdict)
+
+
+# --- network -------------------------------------------------------------------
+
+## Pieces the host builds: a row of three along -Z and one stacked on the
+## last, from a spot well away from the road.
+const NET_SPOT := Vector3(30, 0, -30)
+
+
+func _run_net_host() -> void:
+	_expected_reports = int(str(ctx.args.get("bouwsels-reports", 2)))
+	var structures := ctx.service(&"structures")
+	var kolvers := ctx.service(&"kolvers")
+	kolvers.set_local_brain(_brain)
+	while kolvers.local_kolver() == null:
+		await get_tree().physics_frame
+	await _ticks(10)
+	_stand(kolvers, NET_SPOT + Vector3(3, 0, -2))
+	await _ticks(3)
+	for index in 3:
+		await _build(structures, "vlonder", _at(NET_SPOT + Vector3(0, 0, -2.0 * index)))
+	await _build(structures, "vlonder", Transform3D(Basis(Vector3.UP, PI / 2.0), NET_SPOT + Vector3(0, 1, -4)))
+	_stand(kolvers, NET_SPOT + Vector3(-12, 0, 0))
+	print("[bouwsels] host built %s, waits for %d report(s)" % [_describe(), _expected_reports])
+
+
+func _host_on_report(sender: int, data: Variant) -> void:
+	var mine := _describe()
+	var theirs: Dictionary = data
+	print("[bouwsels] report from %d: %s, denied %s; host sees %s" % [sender, theirs["pieces"], theirs["denied"], mine])
+	_expect("peer %d sees the same pieces" % sender, theirs["pieces"] == mine and mine.size() == 5, theirs["pieces"])
+	if str(theirs["mode"]) == "client":
+		_expect("the host refused the client's piece on the road", theirs["denied"] == ["Niet op de weg"], theirs["denied"])
+	_reports.append(sender)
+	ctx.net.send_to(sender, &"bouwsels_test:done", "PASS" if not _failed else "FAIL")
+	if _reports.size() >= _expected_reports:
+		await _seconds(0.5)
+		_finish("")
+
+
+func _run_net_client(mode: String) -> void:
+	var structures := ctx.service(&"structures")
+	var kolvers := ctx.service(&"kolvers")
+	var arena := ctx.service(&"arena")
+	kolvers.set_local_brain(_brain)
+	var waited := 0
+	while (kolvers.local_kolver() == null or arena.markers(&"pad").is_empty()) and waited < 600:
+		await get_tree().physics_frame
+		waited += 1
+	await _seconds(0.5)
+	if mode == "client":
+		var pad: Node = arena.markers(&"pad")[0]
+		var road: Vector3 = pad.point_at(pad.length() * 0.5)
+		_stand(kolvers, road + pad.side_at(pad.length() * 0.5) * (pad.width * 0.5 + 2.0))
+		await _seconds(0.5)
+		# Asked without looking first: the host must say no.
+		structures.request_build("vlonder", _at(road))
+		_stand(kolvers, NET_SPOT + Vector3(-3, 0, 0))
+		await _seconds(0.5)
+		var before: int = structures.count()
+		structures.request_build("vlonder", _at(NET_SPOT + Vector3(-2, 0, 0)))
+		waited = 0
+		while structures.count() == before and waited < 300:
+			await get_tree().physics_frame
+			waited += 1
+	waited = 0
+	while structures.count() < 5 and waited < 600:
+		await get_tree().physics_frame
+		waited += 1
+	await _seconds(0.5)
+	print("[bouwsels] %s sees %s, denied %s" % [mode, _describe(), _denied])
+	ctx.net.send_to_host(&"bouwsels_test:report", {"pieces": _describe(), "denied": _denied, "mode": mode})
+
+
+## Every piece as text: kind, where (to 0.01 m) and which way its front faces.
+func _describe() -> Array:
+	var structures := ctx.service(&"structures")
+	var out: Array = []
+	for id: int in structures.ids():
+		var data: Dictionary = structures.info(id)
+		var xf: Transform3D = data["xf"]
+		out.append("%d:%s@%.2f,%.2f,%.2f>%.2f,%.2f" % [id, data["kind"], xf.origin.x, xf.origin.y, xf.origin.z, xf.basis.z.x, xf.basis.z.z])
+	out.sort()
+	return out
+
+
+func _ticks(count: int) -> void:
+	for tick in count:
+		await get_tree().physics_frame
+
+
+func _seconds(seconds: float) -> void:
+	await _ticks(int(round(seconds * Engine.physics_ticks_per_second)))
+
+
+func _check(what: String, found: float, wanted: float, margin: float) -> void:
+	_expect(what, absf(found - wanted) <= margin, "%.2f, wanted %.2f" % [found, wanted])
+
+
+func _expect(what: String, good: bool, found: Variant) -> void:
+	print("[bouwsels] %s %s: %s" % ["ok  " if good else "FAIL", what, found])
+	if not good:
+		_failed = true
+
+
+func _finish(why: String) -> void:
+	if why != "":
+		_failed = true
+		print("[bouwsels] %s" % why)
+	print("BOUWSELS FAIL" if _failed else "BOUWSELS PASS")
+	get_tree().quit(1 if _failed else 0)

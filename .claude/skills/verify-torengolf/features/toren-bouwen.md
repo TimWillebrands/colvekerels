@@ -18,7 +18,9 @@ the tower in the crosshair and gives part of the cost back.
 ## How to get to it (user POV)
 
 - In kaasmarkt, after picking a class, press `1` (Pijltoren, 75 coins).
-- Aim at open ground beside the road, outside the market, and click left.
+- Towers keep out of the no-build circle in the market's middle and off the road. On the square,
+  the firm east edge outside the circle takes one; across the brook, decks get you there (see
+  `bouwsels.md`, `uitbouwen.txt`).
 - Look at a built tower and press `X`.
 
 ## Driving it with drive.sh
@@ -26,31 +28,26 @@ the tower in the crosshair and gives part of the cost back.
 Preconditions:
 
 - A kaasmarkt run with 150 coins and a class chosen (`tap 1`).
-- Proven scenario: `scenarios/toren_bouwen.txt`.
+- Proven scenario: `scenarios/toren_bouwen.txt`. It stays on the square: no bog.
 
-- **Walk to open ground.** `walkto 27 10`, `walkto 20 10`, `walkto 6 -4`. Each prints `arrived`
-  in `log.txt`.
-- **Select.** `face 6 -14`, `look 0 70`, `tap 1`, `wait 0.5`, `state selected`, `shot 02_ghost`.
-  `selected.tower_selected` is `pijltoren` and the screenshot shows the ghost and
-  "Pijltoren bouwen · LMB plaatsen, RMB terug".
-- **Build.** `click left`, `wait 5`, `state built`, `shot 03_built`. `built.towers` is `1`,
-  `built.coins` is `75` (150 − 75), `built.tower_selected` is `""`.
-- **Sell.** `tap X`, `wait 1.5`, `state sold`, `shot 04_sold`. `sold.towers` is `0` and
-  `sold.coins` is higher than `built.coins` (128 at the current refund).
-- **Refused spot.** From the start position (on the market square), `tap 1`, `click left`,
-  `state refused`: `towers` is `0` and `coins` is unchanged; the shot shows the red ghost.
-- **Proof.** The four screenshots and `expect` lines on `towers` and `coins`.
+- **Walk.** `walkto 33.5 1.6`, `walkto 44.5 1.6`: along the north edge of the square, past the
+  barrels and north of the stalls.
+- **Refused spot.** `tap 1`, `aim 39 0 9`, `state verbod`, `shot 02_verbod`: red ghost, "Hier mag
+  niet gebouwd worden". `click left`, `state geweigerd`: `towers` 0, `coins` unchanged.
+- **Build.** `aim 48 0 3.5`, `click left`, `wait 5`, `state built`: `towers` 1, `coins` below
+  `start.coins`, `tower_selected` `""`.
+- **Sell.** `tap X`, `wait 1.5`, `state sold`: `towers` 0 and `coins` above `built.coins`.
+- **Proof.** The screenshots and `expect` lines on `towers` and `coins`.
 
 ## Gotchas
 
 - Building ends build mode by itself. Pressing `1` again to "leave" it turns build mode back on,
   and then X does nothing.
-- Looking too far down puts the ghost on the kolver: "Er staat iemand in de weg". `look 0 70`
-  after `face` puts it about 5 m ahead.
-- Everything within 10.5 m of (38, 11) is the market square, where nothing may be built. The
-  start position is inside it.
-- Seen once: a tower could be built over the water of the ditch south of the market (near
-  x 26, z 25), with a green ghost. That may be a bug in the placement rules. Do not use it as a
-  build spot in a scenario.
+- X sells only within `sell_reach` (9 m) of the kolver; building reaches 14 m. A tower built across
+  the brook from the square's edge is too far to sell from the square.
+- Everything within 10.5 m of (38, 11) is the market's no-build circle for towers. Decks may stand
+  there.
+- Towers can be built in the brook's bed west of the square (around x 28, z -1 to 5) with a green
+  ghost. That looks like a gap in the placement rules. Do not use it as a build spot in a scenario.
 - Coin amounts follow the scene numbers (`start_coins`, tower `cost`, `sell_refund`). Compare
   with another snapshot (`< start.coins`), not fixed numbers.

@@ -69,6 +69,8 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	ctx.bus.on(&"waves.cheese", _on_cheese)
 	ctx.bus.on(&"tower.denied", _on_denied)
 	ctx.bus.on(&"towers.mode", _on_mode)
+	ctx.bus.on(&"structure.denied", _on_denied)
+	ctx.bus.on(&"structures.mode", _on_mode)
 	ctx.bus.on(&"match.reset", _on_reset)
 	_class_name.text = ""
 	_refresh()
@@ -102,7 +104,8 @@ func _process(delta: float) -> void:
 # --- every frame: the things that move quickly ------------------------------
 
 func _frame() -> void:
-	var building := str(Dienst.ask(ctx, &"towers", &"selected", [], "")) != ""
+	var building := str(Dienst.ask(ctx, &"towers", &"selected", [], "")) != "" \
+			or str(Dienst.ask(ctx, &"structures", &"selected", [], "")) != ""
 	var charge := float(Dienst.ask(ctx, &"stroke", &"charge", [], 0.0))
 	_windup.value = charge
 	_windup.modulate.a = 1.0 if charge > 0.01 else 0.0
@@ -261,32 +264,42 @@ func find_class(kind: String) -> Dictionary:
 	return {}
 
 
+## The towers, then the pieces to build with, each with its key.
 func _refresh_build_bar() -> void:
-	var kinds: Variant = Dienst.ask(ctx, &"towers", &"kinds", [], [])
-	if not (kinds is Array):
-		kinds = []
-	_build_bar.visible = not (kinds as Array).is_empty()
-	while _slots.size() < (kinds as Array).size():
+	var kinds: Array = []
+	var keys: Array[String] = []
+	var towers: Variant = Dienst.ask(ctx, &"towers", &"kinds", [], [])
+	if towers is Array:
+		for index in (towers as Array).size():
+			kinds.append(towers[index])
+			keys.append(str(index + 1))
+	var pieces: Variant = Dienst.ask(ctx, &"structures", &"kinds", [], [])
+	if pieces is Array:
+		for entry: Variant in pieces:
+			kinds.append(entry)
+			keys.append(str((entry as Dictionary).get("key", "")) if entry is Dictionary else "")
+	_build_bar.visible = not kinds.is_empty()
+	while _slots.size() < kinds.size():
 		var slot: Torenvak = TORENVAK.instantiate()
 		slot.size_flags_vertical = Control.SIZE_SHRINK_END
 		_build_bar.add_child(slot)
 		_slots.append(slot)
-	while _slots.size() > (kinds as Array).size():
+	while _slots.size() > kinds.size():
 		_slots.pop_back().queue_free()
 	var coins := int(Dienst.ask(ctx, &"treasury", &"coins", [], 1 << 30))
-	var chosen := str(Dienst.ask(ctx, &"towers", &"selected", [], ""))
+	var chosen := [str(Dienst.ask(ctx, &"towers", &"selected", [], "")), str(Dienst.ask(ctx, &"structures", &"selected", [], ""))]
 	for index in _slots.size():
 		var info: Dictionary = kinds[index] if kinds[index] is Dictionary else {}
 		var id := str(info.get("id", ""))
-		_slots[index].show_kind(info, index + 1, coins, id == chosen and id != "", _unlock_text(id))
+		_slots[index].show_kind(info, keys[index], coins, id != "" and chosen.has(id), _unlock_text(id))
 
 
-## How the team unlocks this tower, short enough for the build bar.
+## How the team unlocks this tower or piece, short enough for the build bar.
 func _unlock_text(kind: String) -> String:
 	var nodes: Variant = Dienst.ask(ctx, &"progress", &"team_nodes", [], [])
 	if nodes is Array:
 		for node: Variant in nodes:
-			if node is Dictionary and str(node.get("tower", "")) == kind:
+			if node is Dictionary and str(node.get("unlocks", "")) == kind:
 				return "Gilde, %s" % Dienst.count(int(node.get("cost", 0)), "punt", "punten")
 	return "Op slot"
 
@@ -315,20 +328,38 @@ func _update_line() -> void:
 
 ## What the line says when nothing happened: build help, or how to get going.
 func _standing_hint() -> String:
-	var chosen := str(Dienst.ask(ctx, &"towers", &"selected", [], ""))
-	if chosen != "":
+	for service: StringName in [&"towers", &"structures"]:
+		var chosen := str(Dienst.ask(ctx, service, &"selected", [], ""))
+		if chosen == "":
+			continue
 		var label := chosen.capitalize()
-		var kinds: Variant = Dienst.ask(ctx, &"towers", &"kinds", [], [])
+		var kinds: Variant = Dienst.ask(ctx, service, &"kinds", [], [])
 		if kinds is Array:
 			for entry: Variant in kinds:
 				if entry is Dictionary and str(entry.get("id", "")) == chosen:
 					label = str(entry.get("label", label))
+		if service == &"structures":
+			return "%s bouwen  ·  LMB plaatsen, R draaien, wiel: anders passen, RMB terug" % label
 		return "%s bouwen  ·  LMB plaatsen, RMB terug" % label
 	if scherm != null and scherm.call(&"is_modal_open"):
 		return ""
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not ctx.headless:
 		return "Klik om verder te spelen"
+	var hint := str(Dienst.ask(ctx, &"structures", &"hint", [], ""))
+	if hint != "":
+		return hint
+	if Dienst.ask(ctx, &"kolvers", &"on_bog_local", [], false) == true:
+		return _bog_hint()
 	return ""
+
+
+## What to do in the bog: build the first kind of piece (the deck) across.
+func _bog_hint() -> String:
+	var kinds: Variant = Dienst.ask(ctx, &"structures", &"kinds", [], [])
+	if not (kinds is Array) or (kinds as Array).is_empty():
+		return "Je zakt weg in het veen"
+	var first: Dictionary = kinds[0]
+	return "Je zakt weg in het veen  ·  leg %ss (%s) om erover te lopen" % [str(first.get("label", "")).to_lower(), first.get("key", "")]
 
 
 # --- bus ---------------------------------------------------------------------

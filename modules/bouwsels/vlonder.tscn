@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/bouwsels/bouwstuk.gd" id="1_stuk"]
+[ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="2_aan"]
+[ext_resource type="PackedScene" path="res://modellen/vlonder.glb" id="3_model"]
+
+[sub_resource type="BoxShape3D" id="dek"]
+size = Vector3(2, 0.15, 2)
+
+[node name="Vlonder" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_stuk")
+id = "vlonder"
+label = "Vlonder"
+description = "Een plankier van twee bij twee meter op palen in het veen. Leg ze aan elkaar of op elkaar."
+cost = 5
+
+[node name="Model" parent="." instance=ExtResource("3_model")]
+
+[node name="Dek" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.425, 0)
+shape = SubResource("dek")
+
+[node name="RandVoor" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 1)
+script = ExtResource("2_aan")
+
+[node name="RandAchter" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.5, -1)
+script = ExtResource("2_aan")
+
+[node name="RandLinks" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -1, 0.5, 0)
+script = ExtResource("2_aan")
+
+[node name="RandRechts" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 1, 0.5, 0)
+script = ExtResource("2_aan")
+
+[node name="Top" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0)
+script = ExtResource("2_aan")
+kind = &"top"
+fits = Array[StringName]([&"voet"])
+twists = true
+
+[node name="Voet" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+script = ExtResource("2_aan")
+kind = &"voet"
+fits = Array[StringName]([&"top"])
+twists = true

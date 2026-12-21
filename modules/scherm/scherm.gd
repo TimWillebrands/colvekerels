@@ -1,6 +1,7 @@
 extends "res://core/module.gd"
-## Everything the player sees on screen for a match: the play HUD, the class
-## picker, the progression book, banners and toasts, and the end of the match.
+## Everything the player sees on screen for a match: the play HUD, the
+## progression book (where a class is chosen too), banners and toasts, and the
+## end of the match.
 ## It provides no gameplay. It only reads other modules' services, listens to
 ## their bus events and calls their request_* methods, so every one of those
 ## may be missing; what cannot be shown is hidden.
@@ -8,22 +9,23 @@ extends "res://core/module.gd"
 ## The layout is in scherm.tscn and the scenes next to it; the look is one
 ## Theme, thema.tres (fonts in letters/, textures in beelden/).
 ##
-## Uses services (all optional): "waves", "treasury", "towers", "classes",
-## "progress", "stroke", "blast", "mobs", "kolvers".
+## Uses services (all optional): "waves", "treasury", "towers", "structures",
+## "classes", "progress", "stroke", "blast", "mobs", "kolvers".
 ## Provides no service and registers no net names.
 ## Bus: listens to waves.phase, waves.cleared, waves.cheese, match.reset,
 ##   treasury.changed, tower.built, tower.denied, towers.mode, mob.died,
 ##   class.changed, progress.levelup, progress.changed, progress.unlocked.
 ##   Emits "ui.sound" {name}: klik, open, dicht, fout (local only).
-## Keys: Tab (scherm_boek) the progression book, C (scherm_ambacht) the class
-## picker, Esc closes either. A screen that needs the pointer frees the mouse
-## and captures it again when it closes.
+## Keys: Tab (scherm_boek) the progression book, C (scherm_ambacht) the book
+## in choose mode, to change class; Esc closes it. A screen that needs the
+## pointer frees the mouse and captures it again when it closes.
 
 const InputUtil = preload("res://core/input_util.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
-## Open the class picker by itself while the local player has no class.
+## Open the book by itself, to choose where to start, while the local player
+## has no class.
 @export var pick_class_at_start := true
 
 var _open: Control = null
@@ -32,7 +34,6 @@ var _asked_for_class := false
 @onready var _layer: CanvasLayer = $Scherm
 @onready var _hud: Control = %Speelbeeld
 @onready var _notes: Control = %Meldingen
-@onready var _picker: Control = %Ambachtkeuze
 @onready var _book: Control = %Boek
 @onready var _end: Control = %Einde
 
@@ -46,7 +47,7 @@ func _module_setup() -> void:
 		set_process(false)
 		set_process_input(false)
 		return
-	for screen: Control in [_hud, _notes, _picker, _book, _end]:
+	for screen: Control in [_hud, _notes, _book, _end]:
 		screen.call(&"setup", ctx, self)
 	ctx.bus.on(&"waves.phase", _on_phase)
 	ctx.bus.on(&"match.reset", _on_reset)
@@ -113,13 +114,14 @@ func toggle_book() -> void:
 		open_screen(_book)
 
 
-func toggle_picker() -> void:
-	if _open == _picker:
+## C: the book in choose mode, to take another class's start. Again closes it.
+func toggle_choice() -> void:
+	if _open == _book and _book.call(&"is_choosing"):
 		close_screen()
 		return
 	if _open == _end:
 		return
-	if not Dienst.has(ctx, &"classes", &"kinds"):
+	if not _can_choose():
 		say("Er zijn geen ambachten in dit spel.", true)
 		sound("fout")
 		return
@@ -127,7 +129,8 @@ func toggle_picker() -> void:
 		say("Van ambacht wissel je alleen tussen de golven.", true)
 		sound("fout")
 		return
-	open_screen(_picker)
+	_book.call(&"choose")
+	open_screen(_book)
 
 
 # --- input and the start -----------------------------------------------------
@@ -139,7 +142,7 @@ func _input(event: InputEvent) -> void:
 		toggle_book()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"scherm_ambacht"):
-		toggle_picker()
+		toggle_choice()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"ui_cancel") and _open != null and _open != _end:
 		close_screen()
@@ -153,16 +156,21 @@ func _process(_delta: float) -> void:
 	if _asked_for_class or not pick_class_at_start:
 		return
 	# Wait until the classes are known and the local kolver stands in the
-	# world, so a late joiner sees the picker over the game and not over grey.
-	var kinds: Variant = Dienst.ask(ctx, &"classes", &"kinds", [], [])
-	if not (kinds is Array) or (kinds as Array).is_empty():
+	# world, so a late joiner sees the book over the game and not over grey.
+	if not _can_choose():
 		return
 	if Dienst.has(ctx, &"kolvers", &"local_kolver") and Dienst.ask(ctx, &"kolvers", &"local_kolver") == null:
 		return
 	_asked_for_class = true
 	var mine := str(Dienst.ask(ctx, &"classes", &"class_of", [Dienst.local_id(ctx)], ""))
 	if mine == "" and _open == null and bool(Dienst.ask(ctx, &"classes", &"can_change", [], true)):
-		open_screen(_picker)
+		open_screen(_book)
+
+
+## A class is chosen by taking its start in the web: that needs both.
+func _can_choose() -> bool:
+	var kinds: Variant = Dienst.ask(ctx, &"classes", &"kinds", [], [])
+	return kinds is Array and not (kinds as Array).is_empty() and Dienst.has(ctx, &"progress", &"web_nodes")
 
 
 func _on_phase(data: Dictionary) -> void:
@@ -171,7 +179,7 @@ func _on_phase(data: Dictionary) -> void:
 		open_screen(_end)
 	elif _open == _end:
 		close_screen()
-	elif phase == "vloed" and _open == _picker:
+	elif phase == "vloed" and _open == _book and _book.call(&"is_choosing"):
 		# Classes are fixed while a wave runs.
 		close_screen()
 

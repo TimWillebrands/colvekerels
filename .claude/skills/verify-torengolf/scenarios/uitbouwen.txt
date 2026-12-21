@@ -1,0 +1,79 @@
+# Kaasmarkt: the ground outside the market square is a bog. Pick a class,
+# start a row of decks on the spot at the square's west edge with 4 + left
+# mouse, lay it on over the brook by looking past its far end, walk out over
+# it without a jump, step off into the bog, wade back on, and build a tower
+# from the end of the row beside the road, far out of reach from the square.
+wait 3
+tap 1                       # pick a class: captures the mouse
+wait 1
+state start
+walkto 32.2 7.6             # north of the start, near the square's west edge
+face 20 5                   # look west, over the brook
+tap 4                       # vlonder: yellow rings mark the free spots along the edge
+wait 0.6
+shot 01_ringen
+aim 30.5 0 5                # a ring at the edge: the deck stands there, its outer edge on the square's edge
+wait 0.6
+state gekozen
+shot 02_ghost_aan_rand      # green ghost flush with the edge
+expect gekozen structure_selected == vlonder
+click left
+wait 0.4
+state een
+expect een structures == 1
+walkto 30.5 5               # up onto the deck: no jump
+state op
+expect op kolver_y >= 0.45
+face 20 5
+aim 27.5 0 5                # past its far end, over the water: the next deck lies flush, level
+wait 0.5
+shot 03_ghost_over_beek
+click left
+wait 0.4
+aim 25.5 0 5
+wait 0.5
+click left
+wait 0.4
+aim 23.5 0 5
+wait 0.5
+click left
+wait 0.4
+state vier
+expect vier structures == 4
+walkto 26.5 5               # out over the brook
+aim 21.5 0 5
+wait 0.5
+click left
+wait 0.4
+state rij
+shot 04_rij
+expect rij structures == 5
+expect rij structure_top_y == 0
+click right                 # leave build mode
+wait 0.3
+walkto 22.5 5               # to the far end
+state overkant
+shot 05_overkant
+expect overkant kolver_y >= 0.45
+walkto 19.5 5 8             # step off: the meadow is a bog
+wait 0.5
+state dras
+shot 06_in_dras             # the hint line: the bog, and decks (4) to get across
+expect dras kolver_y < 0.2
+walkto 22.5 5 8             # wade back and step up
+state terug
+expect terug kolver_y >= 0.45
+face 10.5 9.5
+tap 1                       # arrow tower
+aim 10.5 0 9.5              # across the road, 13 m from here and 21 m from the square's edge
+wait 0.5
+state toren_gekozen
+shot 07_toren_ghost
+expect toren_gekozen tower_selected == pijltoren
+click left
+wait 5
+state toren
+shot 08_toren
+expect toren towers == 1
+expect toren coins < start.coins
+quit

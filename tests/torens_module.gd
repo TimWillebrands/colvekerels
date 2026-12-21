@@ -49,7 +49,7 @@ class NepSchatkist extends RefCounted:
 class NepAanwas extends RefCounted:
 	var open := false
 
-	func tower_unlocked(_kind: String) -> bool:
+	func unlocked(_id: String) -> bool:
 		return open
 
 

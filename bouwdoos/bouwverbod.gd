@@ -1,11 +1,13 @@
 @tool
 class_name Bouwverbod
 extends Marker3D
-## A circle of ground where nothing may be built: the market square, a
+## A circle of ground where no tower may be built: the market square, a
 ## doorstep, the place where kolvers appear. Roads keep themselves clear and
-## need none.
+## need none. Decks and other build pieces may go here, so players can build
+## out of the square, unless `forbids_pieces` is on.
 ##
-## Modules find it with arena.markers("bouwverbod") and ask contains(point).
+## Modules find it with arena.markers("bouwverbod") and ask contains(point);
+## the building module also reads forbids_pieces.
 
 const GROUP := &"bouwverbod"
 
@@ -15,6 +17,8 @@ const PREVIEW_MARK := &"bouwsel"
 	set(value):
 		radius = value
 		_refresh()
+## On: build pieces (decks, ramps, ...) may not stand here either.
+@export var forbids_pieces := false
 
 
 func _enter_tree() -> void:

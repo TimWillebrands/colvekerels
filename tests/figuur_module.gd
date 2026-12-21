@@ -41,7 +41,7 @@ func _module_start() -> void:
 	_brain.yaw = _me.yaw
 	kolvers.set_local_brain(_brain)
 
-	for kind: String in ["dijker", "stoker"]:
+	for kind: String in ["hardrijder", "bouwkundige", "mepper"]:
 		classes.request_class(kind)
 		await _until(func() -> bool: return classes.class_of(me) == kind and _me.figure() != null, 3.0)
 		_figure = _me.figure()
