@@ -2,7 +2,7 @@ extends "res://core/module.gd"
 ## Checks the glijbaan pieces (afdaling, bocht, aanloop) through the real
 ## "structures" service, far above the frozen test level:
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
 ##       --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/glijbanen_module.gd
 ##
 ## Joining: each new kind joins a glijbaan's end flush by either of its ends
@@ -16,6 +16,13 @@ extends "res://core/module.gd"
 ## at a socket the wheel picks the way it fits instead; a glijbaan joined to
 ## the end of a turned one carries the line on at that angle.
 ##
+## Surfing: a stack five high, an aanloop on its top edge, a glijbaan, an
+## afdaling down to the ground and a bocht; a scripted kolver runs off the
+## stack over the aanloop and feathers the strafe into the face. Every start
+## line from SURF_GOOD_FROM out stays on the faces over every joint (the
+## pieces' and the bocht's own), loses little at each and leaves faster than
+## it landed. Each ride prints its speed and energy (J/kg) over every joint.
+##
 ## Prints GLIJBANEN PASS or GLIJBANEN FAIL and exits 0 or 1.
 
 const Kolver = preload("res://modules/kolvers/kolver.gd")
@@ -23,6 +30,37 @@ const Layers = preload("res://core/layers.gd")
 
 const BASE := Vector3(400.0, 500.0, 400.0)
 const NEW_KINDS := ["glijbaan_afdaling", "glijbaan_bocht", "glijbaan_aanloop"]
+## The ridge (or the aanloop's middle line) of each kind, in piece space, end to end.
+const RIDGES := {
+	"glijbaan_aanloop": [Vector3(0, 2.5, -2), Vector3(0, 2.5, 2)],
+	"glijbaan": [Vector3(0, 2.5, -4), Vector3(0, 2.5, 4)],
+	"glijbaan_afdaling": [Vector3(0, 4.5, -4), Vector3(0, 2.5, 4)],
+	"glijbaan_bocht": [Vector3(0, 2.5, -3), Vector3(0.27259, 2.5, -0.92945), Vector3(1.0718, 2.5, 1), Vector3(2.34315, 2.5, 2.65685)],
+}
+## How high a face is, from its foot to the ridge.
+const RIDGE_HEIGHT := 2.5
+## The surf line's stack of five decks stands on this cell; the line runs along +Z.
+const SURF_STACK := Vector3(-30, 0, 20)
+## Start lines on the top deck, metres to the +X side of the ridge.
+const SURF_FIRST := 0.2
+const SURF_STEP := 0.1
+const SURF_LINES := 8
+## From this start line out every ride must pass every joint and leave
+## faster. Closer in, the kolver runs along the ridge's top instead.
+const SURF_GOOD_FROM := 0.4
+## Off the faces this many ticks in a row ends the ride (fallen off).
+const SURF_OFF_TICKS := 60
+## The most ticks in a row a ride that passes may spend off the faces. Where
+## the level glijbaan tips into the afdaling the kolver flies 4 to 7 ticks.
+const SURF_OFF_MOST := 12
+## Metres per second a ride must gain from landing to the end of the line
+## (measured 4.3 to 5.5: the 2 m drop and the face given up).
+const SURF_GAIN := 3.0
+## Joules per kilogram (speed and height together) a ride may lose over one
+## joint (measured at most 4.6, where the afdaling meets the bocht).
+const JOINT_LOSS_MOST := 8.0
+## Speed at a joint is taken this many metres before and after it.
+const JOINT_WINDOW := 0.5
 
 class StillBrain extends RefCounted:
 	var yaw := 0.0
@@ -65,6 +103,7 @@ func _module_start() -> void:
 	_kinds()
 	await _joining()
 	await _fine_turning()
+	await _surf_line()
 	_finish()
 
 
@@ -186,6 +225,233 @@ func _fine_turning() -> void:
 		and absf(next_xf.basis.z.dot(along)) > 0.9999 and _socket_on("glijbaan", next_xf, end, along) >= 0, next)
 
 
+# --- surfing over the joints -------------------------------------------------------
+
+## Builds a stack five high, an aanloop on its top edge (standing 2 m up), a
+## glijbaan, an afdaling down to the ground and a bocht bending to the +X
+## side, then rides it from several start lines on the top deck.
+func _surf_line() -> void:
+	var stack := SURF_STACK
+	for level in 5:
+		if await _place("vlonder", stack + Vector3(0, level + 3.0, 0), Vector3.DOWN) < 0:
+			return
+	var pieces: Array[Dictionary] = []  # {kind, xf}
+	var run_up := await _join("glijbaan_aanloop", stack + Vector3(0, 4.5, 1), Vector3.BACK, 0)
+	if run_up.is_empty():
+		return
+	pieces.append(run_up)
+	var ramp := await _join("glijbaan", stack + Vector3(0, 4.5, 5), Vector3.BACK, -1)
+	if ramp.is_empty():
+		return
+	pieces.append(ramp)
+	var drop := await _join("glijbaan_afdaling", stack + Vector3(0, 4.5, 13), Vector3.BACK, 1)
+	if drop.is_empty():
+		return
+	pieces.append(drop)
+	var low := stack + Vector3(0, 2.5, 21)
+	var bend := {}
+	for variant in 2:
+		var tried := await _join("glijbaan_bocht", low, Vector3.BACK, -1, variant, false)
+		var far := (tried["xf"] as Transform3D) * Vector3(2.34315, 2.5, 2.65685) - BASE
+		var near := (tried["xf"] as Transform3D) * Vector3(0, 2.5, -3) - BASE
+		var other_end := far if near.distance_to(low) < 0.01 else near
+		if other_end.x > low.x + 1.0:
+			bend = await _join("glijbaan_bocht", low, Vector3.BACK, -1, variant)
+			break
+	_expect("a bocht bends to the +X side on the afdaling's low end", not bend.is_empty(), bend)
+	if bend.is_empty():
+		return
+	pieces.append(bend)
+	var ridge := _ridge(pieces)
+	print("[glijbanen] line: %.1f m along the ridge, joints at %s" % [ridge["length"], ridge["joints"]])
+
+	var rides: Array[Dictionary] = []
+	for step in SURF_LINES:
+		var line := SURF_FIRST + step * SURF_STEP
+		var ride := await _ride(line, ridge)
+		rides.append(ride)
+		var joints := ""
+		for joint: Dictionary in ride["joints"]:
+			joints += "  %.1f m %.2f>%.2f m/s (%+.1f J/kg)" % [joint["at"], joint["before"], joint["after"], -float(joint["lost"])]
+		var offs := ""
+		for off: Dictionary in ride["offs"]:
+			offs += " %d at %.1f m" % [off["ticks"], off["at"]]
+		print("[glijbanen] ride x %.1f: %s, landed %.2f m/s at %.1f m, %.2f s on the faces, %+.1f J/kg landing to end, off the faces (ticks)%s; joints%s" % [
+			line, "end %.2f m/s" % ride["exit"] if ride["reached"] else "fell off at %.1f m" % ride["left_s"],
+			ride["entry"], ride["touch"], ride["seconds"], -float(ride["lost"]), offs, joints])
+	for ride in rides:
+		if ride["line"] < SURF_GOOD_FROM - 0.001:
+			continue
+		var ahead := (ridge["joints"] as Array).filter(func(joint: float) -> bool: return joint > float(ride["touch"]) + JOINT_WINDOW)
+		var worst := 0.0
+		for joint: Dictionary in ride["joints"]:
+			worst = maxf(worst, joint["lost"])
+		_expect("ride x %.1f stays on the faces over every joint to the end" % ride["line"],
+			ride["reached"] and ride["joints"].size() >= ahead.size() and ride["off_most"] <= SURF_OFF_MOST,
+			"%s, %d of %d joints, longest off the faces %d ticks" % [
+				"end" if ride["reached"] else "fell at %.1f m" % ride["left_s"], ride["joints"].size(), ahead.size(), ride["off_most"]])
+		_expect("ride x %.1f loses at most %.0f J/kg at any joint" % [ride["line"], JOINT_LOSS_MOST], worst <= JOINT_LOSS_MOST, "%.1f J/kg" % worst)
+		_expect("ride x %.1f leaves the line %.0f m/s faster than it landed" % [ride["line"], SURF_GAIN],
+			ride["reached"] and ride["exit"] >= ride["entry"] + SURF_GAIN, "%.2f -> %.2f m/s" % [ride["entry"], ride["exit"]])
+
+
+## Aims at the free socket at `at` (relative to BASE, its +Z along `out`) the
+## way a player looks back at it, and builds `kind` there. `own` is the
+## kind's socket that must sit on it (the wheel turns until it does; -1:
+## any), `variant` the wheel notch to start from. Returns {kind, xf}, or {}
+## after a failed check.
+func _join(kind: String, at: Vector3, out: Vector3, own: int, variant := 0, build := true) -> Dictionary:
+	_stand(at + out * 3.0 + Vector3(4, -at.y, 0))
+	await _ticks(3)
+	var verdict: Dictionary
+	var mine := -1
+	for notch in 2:
+		verdict = _structures.snap(kind, {"origin": BASE + at + out * 4.4 + Vector3.DOWN * 0.1, "dir": -out}, 0, variant + notch)
+		mine = _socket_on(kind, verdict["xf"], BASE + at, out)
+		if own < 0 or mine == own:
+			break
+	if not build:
+		return {"kind": kind, "xf": verdict["xf"]}
+	var good: bool = verdict["ok"] and mine >= 0 and (own < 0 or mine == own)
+	_expect("%s joins the line by its socket %d" % [kind, mine], good, verdict)
+	if not good or await _build(kind, verdict["xf"]) < 0:
+		return {}
+	return {"kind": kind, "xf": verdict["xf"]}
+
+
+## The ridge of the line as one polyline in the world, and where along it the
+## ridge kinks (where pieces meet, and the bocht's 15 degree joints):
+## {points, length, joints: [metres]}.
+func _ridge(pieces: Array[Dictionary]) -> Dictionary:
+	var points: Array[Vector3] = []
+	var joints: Array[float] = []
+	for piece in pieces:
+		var own: Array = RIDGES[piece["kind"]]
+		var placed: Array[Vector3] = []
+		for point: Vector3 in own:
+			placed.append((piece["xf"] as Transform3D) * point)
+		if not points.is_empty() and placed.back().distance_to(points.back()) < placed[0].distance_to(points.back()):
+			placed.reverse()
+		if not points.is_empty():
+			placed.remove_at(0)
+		points.append_array(placed)
+	for index in range(1, points.size() - 1):
+		joints.append(_length(points.slice(0, index + 1)))
+	return {"points": points, "length": _length(points), "joints": joints}
+
+
+func _length(points: Array[Vector3]) -> float:
+	var total := 0.0
+	for index in range(1, points.size()):
+		total += _flat(points[index] - points[index - 1]).length()
+	return total
+
+
+func _flat(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
+
+
+## Where `at` is along the ridge, seen from above: {along (metres), height
+## (the ridge's there)}.
+func _along(at: Vector3, points: Array[Vector3]) -> Dictionary:
+	var best := {"along": 0.0, "height": points[0].y, "gap": INF}
+	var walked := 0.0
+	for index in range(1, points.size()):
+		var a := points[index - 1]
+		var b := points[index]
+		var span := _flat(b - a)
+		var t := clampf(_flat(at - a).dot(span) / span.length_squared(), 0.0, 1.0)
+		var gap := _flat(at - a.lerp(b, t)).length()
+		if gap < float(best["gap"]):
+			best = {"along": walked + t * span.length(), "height": lerpf(a.y, b.y, t), "gap": gap}
+		walked += span.length()
+	return best
+
+
+## One ride: stand on the top deck `line` metres to the +X side of the ridge,
+## run off along +Z over the aanloop, then feather the strafe into the +X
+## face looking along the velocity (surf_module.gd's "veer"), aiming to come
+## down from where it landed to 0.6 m above the foot of the face at the end.
+func _ride(line: float, ridge: Dictionary) -> Dictionary:
+	var points: Array[Vector3] = ridge["points"]
+	var total: float = ridge["length"]
+	var joints: Array = ridge["joints"]
+	_brain.yaw = PI
+	_brain.move = Vector2.ZERO
+	_brain.jump = false
+	_me.velocity = Vector3.ZERO
+	_me.teleport(Transform3D(Basis.IDENTITY, BASE + SURF_STACK + Vector3(line, 4.55, -0.65)))
+	await _ticks(20)
+	_brain.move = Vector2(0, 1)
+	var ride := {"line": line, "entry": -1.0, "exit": 0.0, "reached": false, "seconds": 0.0, "left_s": 0.0,
+		"off_most": 0, "joints": [], "offs": [], "touch": 0.0, "entry_energy": 0.0, "lost": 0.0}
+	var on_face := 0
+	var off_face := 0
+	var touch_s := 0.0
+	var touch_depth := 0.0
+	var pending: Array[Dictionary] = []  # joints crossed whose speed after is still to come
+	var last_s := 0.0
+	var off_from := 0.0
+	for tick in 900:
+		await _ticks(1)
+		var at := _me.global_position
+		var where := _along(at, points)
+		var s: float = where["along"]
+		var depth: float = float(where["height"]) - at.y
+		var speed := _me.velocity.length()
+		var riding := _me.floor_type == SUCC.FloorType.RAMP
+		var started: bool = ride["entry"] >= 0.0
+		if riding and not started:
+			ride["entry"] = speed
+			ride["entry_energy"] = _energy()
+			touch_s = s
+			ride["touch"] = s
+			touch_depth = depth
+			started = true
+		if started and _me.floor_type != SUCC.FloorType.FLOOR:
+			var aim := lerpf(touch_depth, RIDGE_HEIGHT - 0.6, clampf((s - touch_s) / maxf(total - touch_s, 1.0), 0.0, 1.0))
+			_brain.move = Vector2(1, 0) if depth - aim - 0.25 * _me.velocity.y > 0.0 else Vector2.ZERO
+			if Vector2(_me.velocity.x, _me.velocity.z).length() > 1.0:
+				_brain.yaw = atan2(-_me.velocity.x, -_me.velocity.z)
+		if started:
+			for joint: float in joints:
+				if last_s < joint - JOINT_WINDOW and s >= joint - JOINT_WINDOW:
+					pending.append({"at": joint, "before": speed, "energy": _energy(), "after": -1.0, "lost": 0.0})
+			for entry in pending.duplicate():
+				if s >= float(entry["at"]) + JOINT_WINDOW:
+					entry["after"] = speed
+					entry["lost"] = float(entry["energy"]) - _energy()
+					(ride["joints"] as Array).append(entry)
+					pending.erase(entry)
+		last_s = s
+		if riding:
+			if off_face > 0:
+				(ride["offs"] as Array).append({"at": off_from, "ticks": off_face})
+			on_face += 1
+			off_face = 0
+			ride["left_s"] = s
+		elif started:
+			if off_face == 0:
+				off_from = s
+			off_face += 1
+			ride["off_most"] = maxi(ride["off_most"], off_face)
+		if (started and off_face >= SURF_OFF_TICKS) or at.y < BASE.y + 0.1:
+			break
+		if riding and s >= total - 0.5:
+			ride["reached"] = true
+			ride["exit"] = speed
+			ride["lost"] = float(ride["entry_energy"]) - _energy()
+			break
+	ride["seconds"] = on_face / float(Engine.physics_ticks_per_second)
+	return ride
+
+
+## The kolver's speed and height as one number, joules per kilogram: what
+## a ride over the faces keeps when nothing bleeds speed.
+func _energy() -> float:
+	return 0.5 * _me.velocity.length_squared() + _me.config.gravity * _me.global_position.y
+
+
 ## Which of the kind's sockets, for a piece at xf, sits on the socket at `at`
 ## whose +Z is `out` (so its own +Z points back along -out); -1 for none.
 func _socket_on(kind: String, xf: Transform3D, at: Vector3, out: Vector3) -> int:
@@ -251,7 +517,7 @@ func _finish() -> void:
 
 func _floor() -> void:
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(80, 1, 120)
+	shape.size = Vector3(100, 1, 120)
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	var body := StaticBody3D.new()
