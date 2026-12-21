@@ -18,35 +18,36 @@ extends Node
 
 enum State { WAITING, PLAYING, GONE }
 
-## One client on the host's roster.
-class Peer:
+class RosterEntry:
 	var name := ""
-	## Plays from this tick of the host, or from the tick `after` leaves.
-	var at := 0
-	var after := ""
+	var start_tick := 0
+	var start_after := ""
 	var stream: StreamPeerTCP
 	var state := State.WAITING
 
 const CONNECT_SECONDS := 20.0
 
+## Client: its place on the host's roster, from 0, once join() has returned.
+var roster_place := -1
+
 var _turn := PackedByteArray([1])
 var _tick := 0
-var _roster: Array[Peer] = []  # host
+var _roster: Array[RosterEntry] = []
 var _server: TCPServer
-var _host: StreamPeerTCP  # client
+var _host_stream: StreamPeerTCP
 
 
 ## Host: blocks until everyone on the roster has reported.
 func host(port: int, roster: String) -> bool:
 	for entry in roster.split(",", false):
 		var parts := entry.split("@")
-		var peer := Peer.new()
-		peer.name = parts[0]
+		var entry_made := RosterEntry.new()
+		entry_made.name = parts[0]
 		if parts.size() > 1 and parts[1].is_valid_int():
-			peer.at = int(parts[1])
+			entry_made.start_tick = int(parts[1])
 		elif parts.size() > 1:
-			peer.after = parts[1]
-		_roster.append(peer)
+			entry_made.start_after = parts[1]
+		_roster.append(entry_made)
 	_server = TCPServer.new()
 	if _server.listen(port, "127.0.0.1") != OK:
 		return false
@@ -61,9 +62,11 @@ func host(port: int, roster: String) -> bool:
 		var stream := _server.take_connection()
 		stream.set_no_delay(true)
 		var peer_name := stream.get_utf8_string()
-		for peer in _roster:
+		for place in _roster.size():
+			var peer := _roster[place]
 			if peer.name == peer_name and peer.stream == null:
 				peer.stream = stream
+				stream.put_u8(place)
 				missing -= 1
 	return true
 
@@ -72,48 +75,54 @@ func host(port: int, roster: String) -> bool:
 func join(address: String, port: int, peer_name: String) -> bool:
 	var deadline := Time.get_ticks_msec() + int(CONNECT_SECONDS * 1000.0)
 	while true:
-		_host = StreamPeerTCP.new()
-		if _host.connect_to_host(address, port) == OK:
-			while _host.get_status() == StreamPeerTCP.STATUS_CONNECTING:
-				_host.poll()
+		_host_stream = StreamPeerTCP.new()
+		if _host_stream.connect_to_host(address, port) == OK:
+			while _host_stream.get_status() == StreamPeerTCP.STATUS_CONNECTING:
+				_host_stream.poll()
 				OS.delay_msec(1)
-			if _host.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+			if _host_stream.get_status() == StreamPeerTCP.STATUS_CONNECTED:
 				break
 		if Time.get_ticks_msec() > deadline:
-			_host = null
+			_host_stream = null
 			return false
 		OS.delay_msec(10)
-	_host.set_no_delay(true)
-	_host.put_utf8_string(peer_name)
-	return _await_turn()
+	_host_stream.set_no_delay(true)
+	_host_stream.put_utf8_string(peer_name)
+	roster_place = _host_stream.get_u8()
+	return _host_gave_turn()
 
 
 func _physics_process(_delta: float) -> void:
-	if _host != null:
-		if _host.put_data(_turn) != OK or not _await_turn():
-			_host = null  # the host left; play on alone
+	if _host_stream != null:
+		if _host_stream.put_data(_turn) != OK or not _host_gave_turn():
+			_play_on_without_host()
 		return
 	for peer in _roster:
 		if peer.state == State.WAITING and _is_due(peer):
 			peer.state = State.PLAYING
-		if peer.state == State.PLAYING and not _give_turn(peer.stream):
+		if peer.state == State.PLAYING and not _client_took_turn(peer.stream):
 			peer.state = State.GONE
 	_tick += 1
 
 
-func _is_due(peer: Peer) -> bool:
-	if peer.after == "":
-		return _tick >= peer.at
+func _is_due(peer: RosterEntry) -> bool:
+	if peer.start_after == "":
+		return _tick >= peer.start_tick
 	for other in _roster:
-		if other.name == peer.after:
+		if other.name == peer.start_after:
 			return other.state == State.GONE
 	return false
 
 
-## False when the client has left: its process ended, so its end closed.
-func _give_turn(stream: StreamPeerTCP) -> bool:
-	return stream.put_data(_turn) == OK and stream.get_data(1)[0] == OK
+func _client_took_turn(stream: StreamPeerTCP) -> bool:
+	var still_connected: bool = stream.put_data(_turn) == OK and stream.get_data(1)[0] == OK
+	return still_connected
 
 
-func _await_turn() -> bool:
-	return _host.get_data(1)[0] == OK
+func _host_gave_turn() -> bool:
+	var still_connected: bool = _host_stream.get_data(1)[0] == OK
+	return still_connected
+
+
+func _play_on_without_host() -> void:
+	_host_stream = null

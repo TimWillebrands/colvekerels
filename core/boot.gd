@@ -114,9 +114,11 @@ func _join(target: String) -> void:
 	if address == "":
 		address = "127.0.0.1"
 	_stop_match()
-	if _lockstep != null and not _lockstep.join(address, port, str(args["lockstep"])):
-		_fail("Geen beurt gekregen van de waard op %s:%d." % [address, port])
-		return
+	if _lockstep != null:
+		if not _lockstep.join(address, port, str(args["lockstep"])):
+			_fail("Geen beurt gekregen van de waard op %s:%d." % [address, port])
+			return
+		net.transport.roster_place = _lockstep.roster_place
 	if not net.join_session(address, port):
 		_fail("Kan %s:%d niet bereiken." % [address, port])
 		return
