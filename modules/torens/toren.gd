@@ -22,6 +22,8 @@ const Layers = preload("res://core/layers.gd")
 @export var label := "Toren"
 ## One or two plain sentences for the build menu.
 @export_multiline var description := ""
+## The group of the build menu this kind is listed under.
+@export var category: StringName = &"torens"
 ## A picture for the HUD, 256 x 256. May be missing; the HUD shows text then.
 @export_file("*.png") var icon := ""
 ## On: can be built from the first minute. Off: the team must unlock it

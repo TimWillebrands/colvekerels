@@ -42,6 +42,11 @@ echo >> "$OUT/command"
 git -C "$REPO" rev-parse --short HEAD > "$OUT/revision" 2>/dev/null
 git -C "$REPO" status --porcelain >> "$OUT/revision" 2>/dev/null
 
+# One run at a time on this machine, also from other checkouts: two runs side
+# by side lose the mouse grab ("NO GRAB") and one of them ends early.
+exec 9>"${TMPDIR:-/tmp}/torengolf-drive.lock"
+flock 9
+
 # Own process group, so cleanup.sh can stop exactly this run (xvfb-run, Xvfb, Godot).
 setsid xvfb-run -a -s "-screen 0 1600x900x24" "${CMD[@]}" > "$OUT/godot.log" 2>&1 &
 PG=$!

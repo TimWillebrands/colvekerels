@@ -33,7 +33,7 @@ extends "res://core/module.gd"
 ## one of them may be missing.
 ##
 ## Service "structures":
-##   kinds() -> Array[Dictionary]   [{id, label, description, cost, base_cost, unlocked, icon, key}]
+##   kinds() -> Array[Dictionary]   [{id, label, description, category, cost, base_cost, unlocked, icon, key}]
 ##                                  cost: what the local player pays; key: the key that picks it
 ##   select(kind) / selected()      local build mode; "" leaves it
 ##   snap(kind, aim, turns := 0, variant := 0) -> {xf, on_socket, ok, reason}
@@ -230,6 +230,7 @@ func kinds() -> Array[Dictionary]:
 			"id": kind,
 			"label": proto.label,
 			"description": proto.description,
+			"category": proto.category,
 			"cost": cost_for(kind, me),
 			"base_cost": proto.cost,
 			"unlocked": _unlocked(kind),

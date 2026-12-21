@@ -25,6 +25,9 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 @export var label := "Bouwstuk"
 ## One or two plain sentences for the build bar.
 @export_multiline var description := ""
+## The group of the build menu this kind is listed under, such as "basis",
+## "glijbanen" or "navigatie".
+@export var category: StringName = &"basis"
 ## Duiten, before the builder's discount (bouwsel.korting).
 @export var cost := 5
 ## A picture for the build bar, 256 x 256. May be missing; the bar shows text then.

@@ -21,7 +21,7 @@ extends "res://core/module.gd"
 ## and "progress" (unlocked). Every one of them may be missing.
 ##
 ## Service "towers":
-##   kinds() -> Array[Dictionary]  [{id, label, description, cost, base_cost, range, unlocked, icon}]
+##   kinds() -> Array[Dictionary]  [{id, label, description, category, cost, base_cost, range, unlocked, icon}]
 ##                                 cost: what the local player pays; range: with their bonuses
 ##   request_build(kind, pos, yaw)   any peer; the host checks again and builds or denies
 ##   request_sell(id)                any peer; refunds sell_refund of what was paid
@@ -157,6 +157,7 @@ func kinds() -> Array[Dictionary]:
 			"id": kind,
 			"label": proto.label,
 			"description": proto.description,
+			"category": proto.category,
 			"cost": cost_for(kind, me),
 			"base_cost": proto.cost,
 			"range": proto.attack_range * maxf(1.0 + _bonus(me, kind, "bereik"), 0.1),
