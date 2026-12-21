@@ -761,6 +761,7 @@ func _on_despawn(id: int) -> void:
 	var piece: Bouwstuk = _pieces.get(id)
 	_pieces.erase(id)
 	if piece != null:
+		Aansluiting.strip(piece)  # its joins end now, not when the frame does
 		piece.queue_free()
 	if _aimed == id:
 		_aimed = -1

@@ -53,6 +53,7 @@ extends "res://core/module.gd"
 ##   right mouse (torens_plaats, torens_terug), which it swallows so no stroke
 ##   or blast goes off.
 
+const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
@@ -605,6 +606,7 @@ func _on_despawn(id: int) -> void:
 	var tower: TorenBasis = _towers.get(id)
 	_towers.erase(id)
 	if tower != null:
+		Aansluiting.strip(tower)  # its joins end now, not when the frame does
 		tower.queue_free()
 	if _aimed == id:
 		_aimed = -1
