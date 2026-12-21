@@ -43,13 +43,11 @@ join() {
 	_peer "$name" --join="127.0.0.1:$PORT" --lockstep="$name" "$@"
 }
 
-# Every peer gets its own seed: with the same one, a random number a client
-# rolled for itself would look as if the host had sent it.
 _peer() {
-	local name="$1"
+	local name="$1" seed_no_other_peer_has=$((${#NAMES[@]} + 1))
 	shift
 	timeout "${NET_LIMIT:-120}" "$GODOT" --headless --fixed-fps 60 --path . -- \
-		--seed=$((${#NAMES[@]} + 1)) "$@" >"$LOGS/$name.log" 2>&1 &
+		--seed="$seed_no_other_peer_has" "$@" >"$LOGS/$name.log" 2>&1 &
 	NAMES+=("$name")
 	PIDS+=("$!")
 }

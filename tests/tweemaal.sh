@@ -15,7 +15,6 @@ cd "$(dirname "$0")/.." || exit 1
 LOGS="${TWEEMAAL_LOGS:-$(mktemp -d)}"
 mkdir -p "$LOGS"
 
-# A copy of one run's logs without what differs per run.
 normalise() {
 	local dir="$LOGS/$1" out="$LOGS/n$1" log id test_name peer
 	rm -rf "$out"

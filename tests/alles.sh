@@ -6,6 +6,9 @@
 #   GODOT=/path/to/godot tests/alles.sh loop torens # only the tests named
 #   tests/alles.sh --lijst                          # the names
 #
+# A test whose log has a script error fails with exit 70, whatever the test
+# itself concluded: Godot runs on past a script that does not compile.
+#
 # The tests run side by side, ALLES_JOBS at a time (default: one per core).
 # Each runs at a fixed 60 frames per second with a fixed seed, so it does not
 # wait for the wall clock and plays the same way every time, however busy the
@@ -29,6 +32,7 @@ export XDG_DATA_HOME="$PWD/tests/thuis"
 LOGS="${ALLES_LOGS:-$(mktemp -d)}"
 mkdir -p "$LOGS"
 LIMIT="${ALLES_LIMIT:-60}"
+SCRIPT_ERROR=70
 JOBS="${ALLES_JOBS:-$(nproc)}"
 
 KAAL="--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn"
@@ -69,14 +73,16 @@ if [ "${1:-}" = "--lijst" ]; then
 	exit 0
 fi
 
-# Anything outside the dot folders that is newer than the last import?
 STAMP=.godot/alles_import
+changed_since_last_import() {
+	[ ! -e "$STAMP" ] || [ -n "$(find . -path './.*' -prune -o -newer "$STAMP" -print -quit)" ]
+}
 case "${ALLES_IMPORT:-}" in
-	0) stale="" ;;
-	1) stale=yes ;;
-	*) stale=yes; [ -e "$STAMP" ] && stale="$(find . -path './.*' -prune -o -newer "$STAMP" -print -quit)" ;;
+	0) import=no ;;
+	1) import=yes ;;
+	*) import=no; changed_since_last_import && import=yes ;;
 esac
-if [ -n "$stale" ]; then
+if [ "$import" = yes ]; then
 	if timeout 600 "$GODOT" --headless --path . --import >"$LOGS/import.log" 2>&1; then
 		touch "$STAMP"
 	else
@@ -89,13 +95,15 @@ now_ms() {
 	echo $(($(date +%s%N) / 1000000))
 }
 
-# One test: its output goes to NAME.log, its exit code and milliseconds to NAME.exit.
 run_test() {
 	local name="$1" command="$2" started code
 	started="$(now_ms)"
 	# shellcheck disable=SC2086
 	LOGS="$LOGS/$name" timeout "$LIMIT" $command >"$LOGS/$name.log" 2>&1
 	code=$?
+	if [ "$code" -eq 0 ] && grep -rqs "SCRIPT ERROR\|Parse Error" "$LOGS/$name.log" "$LOGS/$name"; then
+		code=$SCRIPT_ERROR
+	fi
 	echo "$code $(($(now_ms) - started))" >"$LOGS/$name.exit"
 }
 
