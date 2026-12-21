@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
-## Building out over the bog: decks, ramps, ziplines and launchers that join
-## at their sockets. Press 4, 5, 6 or 7 to pick a piece: a see-through ghost of
+## Building out over the bog: decks, ramps, ziplines, launchers, stairs and
+## ladders that join at their sockets. Press 4, 5, 6 or 7 to pick a piece: a see-through ghost of
 ## it glides to where it would go, green where it may stand, red with the
 ## reason where not, and the socket it would join lights up. Aim at a deck's
 ## edge and the next deck lies flush against it; aim at its middle and the next
@@ -13,8 +13,8 @@ extends "res://core/module.gd"
 ##
 ## The kinds are scenes in `pieces` (vlonder.tscn, glijbaan.tscn,
 ## tokkelbaan.tscn, springplank.tscn on keys 4 to 7, then glijbaan_afdaling,
-## glijbaan_bocht and glijbaan_aanloop, which have no key); each root
-## extends bouwstuk.gd and holds its sockets (aansluiting.gd). How pieces join
+## glijbaan_bocht, glijbaan_aanloop, trap and ladder, which have no key); each
+## root extends bouwstuk.gd and holds its sockets (aansluiting.gd). How pieces join
 ## is in passen.gd. A piece appears at once; there is no build time.
 ##
 ## Pieces are a host-owned set that every peer and late joiner sees. Any peer
@@ -28,6 +28,11 @@ extends "res://core/module.gd"
 ## thrown up (kolvers.launch_local, cancel_fall). The numbers are on the
 ## pieces: tokkelbaan.gd and springplank.gd. Every peer draws a strap from
 ## each rider's hands to the rope and makes the launcher's board kick.
+## A kolver in a ladder's `Klim` area takes hold when it walks toward the
+## ladder, or is in the air looking at it, and klim.gd carries it up and down
+## the ladders hung in one column (kolvers.carry_local; numbers in ladder.gd).
+## Others see a climber through the kolvers' own position sync; climbing
+## sends nothing. A trap is a ramp to walk on and needs no code.
 ##
 ## Uses "kolvers" (aim, positions), "arena" (markers pad, bouwverbod with
 ## forbids_pieces, aanleg with sockets()), "mods"
@@ -51,7 +56,8 @@ extends "res://core/module.gd"
 ##   line(id) -> {a: Vector3, b: Vector3}   the rope of a two-point piece, top to top; {} otherwise
 ##   riding() -> int                the line the local kolver rides, or -1
 ##   hint() -> String               a short Dutch line for the screen about
-##                                  riding (under a rope, on a rope), or ""
+##                                  riding (under a rope, on a rope) or the
+##                                  keys on a ladder, or ""
 ## Bus, every peer: emits "structure.built" {id, kind, pos, by},
 ##   "structure.removed" {id, kind, pos, refund, by},
 ##   "structure.grabbed" {id, by} and "structure.released" {id, by} (a rider
@@ -69,7 +75,8 @@ extends "res://core/module.gd"
 ##   bouwsels:grab, bouwsels:let_go, bouwsels:launch (to the host) and
 ##   bouwsels:grabbed, bouwsels:released, bouwsels:launched (to everyone).
 ## --bouwsels-unlocked treats every piece as unlocked (verification runs).
-## Every piece body carries meta "structure_id".
+## Every piece body carries meta "structure_id", and so does a ladder's Klim
+## area, which lies on the WORLD layer: X looks for areas too.
 ## Keys: 4 5 6 7 (bouwsels_1..4), X (bouwsels_weg), and in build mode left
 ##   and right mouse (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and
 ##   the wheel (at a socket the other ways the piece fits, on open ground
@@ -80,6 +87,8 @@ const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
+const Klim = preload("res://modules/bouwsels/klim.gd")
+const Ladder = preload("res://modules/bouwsels/ladder.gd")
 const Passen = preload("res://modules/bouwsels/passen.gd")
 const Rit = preload("res://modules/bouwsels/rit.gd")
 const Springplank = preload("res://modules/bouwsels/springplank.gd")
@@ -173,6 +182,10 @@ var _rit: Rit
 var _regrab: Dictionary = {}
 ## _clock when the local kolver may be launched again.
 var _launch_ready := 0.0
+## The local kolver's climb, or null.
+var _klim: Klim
+## _clock when the local kolver may take hold of a ladder again.
+var _climb_ready := 0.0
 ## Every peer: who rides which line, peer id -> line id.
 var _riders: Dictionary = {}
 var _straps: Dictionary = {}  # peer id -> MeshInstance3D
@@ -323,6 +336,8 @@ func riding() -> int:
 
 
 func hint() -> String:
+	if _klim != null:
+		return "W: omhoog  ·  S: omlaag  ·  Spatie: afspringen  ·  Ctrl: loslaten"
 	if _rit != null:
 		var keys := "Spatie: afspringen  ·  Ctrl: loslaten"
 		return keys + "  ·  W/S: haak" if _rit.hook > 0.0 else keys
@@ -797,12 +812,22 @@ func _physics_process(delta: float) -> void:
 		if not kolvers.carried_local():
 			_end_ride()
 		return
+	if _klim != null:
+		# The climb ended by itself (the top, a jump or crouch, the ground), or
+		# a ladder of its column was removed.
+		if not kolvers.carried_local() or not _klim.ids.all(func(id: int) -> bool: return _pieces.has(id)):
+			kolvers.release_local(_klim)
+			_climb_ready = _clock + _klim.tuning.regrab_seconds
+			_klim = null
+		return
 	if kolvers.carried_local():
 		return
 	var motion: Dictionary = kolvers.motion_local()
 	if motion.is_empty():
 		return
 	_try_launch(kolvers, motion)
+	if _try_climb(kolvers, motion):
+		return
 	if not motion["on_floor"]:
 		_try_grab(kolvers, motion)
 
@@ -824,6 +849,37 @@ func _try_launch(kolvers: Object, motion: Dictionary) -> void:
 		_launch_ready = _clock + piece.relaunch_seconds
 		ctx.net.send_to_host(&"bouwsels:launch", {"id": id, "pos": motion["pos"]})
 		return
+
+
+## The local kolver in a ladder's Klim area takes hold and climbs (klim.gd)
+## when it moves toward the ladder, or when it is in the air looking at it:
+## stepping backward off the edge the ladder hangs from. Only the local kolver
+## is on the KOLVER layer.
+func _try_climb(kolvers: Object, motion: Dictionary) -> bool:
+	if _clock < _climb_ready:
+		return false
+	var look: Vector3 = kolvers.local_aim().get("dir", Vector3.FORWARD)
+	for id: int in _pieces:
+		var ladder := _pieces[id] as Ladder
+		if ladder == null:
+			continue
+		var klim := ladder.get_node_or_null(^"Klim") as Area3D
+		if klim == null or not klim.has_overlapping_bodies():
+			continue
+		var toward := -ladder.global_basis.z
+		var walks_in := (motion["vel"] as Vector3).dot(toward) >= ladder.grab_speed
+		var looks_in: bool = not motion["on_floor"] and Vector2(look.x, look.z).normalized().dot(Vector2(toward.x, toward.z)) >= 0.5
+		if not walks_in and not looks_in:
+			continue
+		var ladders: Dictionary = {}  # id -> Transform3D, for the climb's column
+		for other: int in _pieces:
+			if _pieces[other] is Ladder:
+				ladders[other] = (_pieces[other] as Node3D).global_transform
+		var climb := Klim.new(id, ladders, ladder)
+		if kolvers.carry_local(climb):
+			_klim = climb
+			return true
+	return false
 
 
 ## The nearest rope above the feet, seen from above: {id, piece, a, b, gap
@@ -1211,6 +1267,7 @@ func _find_aimed() -> int:
 		return -1
 	var origin: Vector3 = aim["origin"]
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + (aim["dir"] as Vector3) * (reach_for(ctx.net.local_id()) + 6.0), Layers.WORLD)
+	query.collide_with_areas = true  # a ladder is only its Klim area
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return -1

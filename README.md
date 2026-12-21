@@ -51,8 +51,9 @@ In the cheese market: `G` begins the first wave and calls the next one early
 leaves), `X` sells the tower you look at, `C` opens the book to change class between waves,
 `Tab` opens the book where points are spent, `F3` shows the debug overlay.
 `4` `5` `6` `7` pick a piece to build with: a deck, a surf ramp, a zipline
-and a launcher (the drop, the bend and the run-up of the glijbanen have no
-key yet). The ground outside the market square is a bog, so the way out
+and a launcher (the drop, the bend and the run-up of the glijbanen, the
+stairs and the ladder have no key yet). The ground outside the market square
+is a bog, so the way out
 starts at the square's edge: in build mode yellow rings mark the free spots
 along it, and a deck aimed at one stands there with its outer edge on the
 square's edge. Look past a deck's far edge (over water, a bank or the bog) and
@@ -69,6 +70,11 @@ and you catch it: you slide downhill, keep the speed you came with, and fly
 on past the far pole. `Space` jumps off, `Ctrl` lets go. With the guild's
 Stoomhaak, `W` and `S` drive you along the rope, uphill too. Run onto a
 launcher and it throws you about 6 m up, high enough to catch a rope above it.
+Stairs (Trap) rise one deck level and chain into a staircase; you walk up
+them. Walk toward a ladder and you take hold: `W` climbs, `S` goes down,
+`Space` lets go with a hop away, `Ctrl` drops, and at the top `W` steps onto
+the deck. It works from the bog. To climb down, step backward off the edge
+it hangs from.
 In the book, click a glowing node to take it (or walk the web with the arrow
 keys and press `Enter`), drag to pan a page, use the wheel (or `+` and `-`)
 to zoom, and hover a node to read what it gives.
@@ -107,10 +113,11 @@ For the cheese market:
 | What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. |
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
 | Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `sell_refund`. |
-| A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
+| A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn`, `trap.tscn`, `ladder.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
 | How finely the wheel turns a piece on open ground | The same scenes | `turn_step` on the root, in degrees (15 on the glijbanen, 90 elsewhere: quarter turns only). |
 | How a zipline ride feels: catching, hanging, sliding, letting go, the hook | `modules/bouwsels/tokkelbaan.tscn` | The root's Grabbing, Hanging, Sliding and Hook groups (`grab_below`, `grab_reach`, `hang`, `slide_gravity`, `drag`, `release_hop`, `hook_speed`, ...). |
 | How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` area is where it fires. |
+| How a ladder climbs: taking hold, speeds, the step over the top, letting go | `modules/bouwsels/ladder.tscn` | The root's Climb, Over the top and Letting go groups (`climb_speed`, `descend_speed`, `grab_speed`, `hold_distance`, `over_height`, `release_away`, `regrab_seconds`, ...); the `Klim` area is where a kolver takes hold. |
 | How pieces join | The same scenes | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits` and `twists`. |
 | Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (the first four on keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | A class: bonuses, text, look, colour | `modules/ambachten/mepper.tres`, `bouwkundige.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
@@ -188,7 +195,13 @@ air.
 The bouwsels module decides when: a kolver in the air catches a rope on its
 way up from as far as `grab_below` under it, otherwise only when its hands
 pass the rope, and `modules/bouwsels/rit.gd` carries it. A launcher fires
-when the local kolver is in its `Veer` area, once per `relaunch_seconds`.
+when the local kolver is in its `Veer` area, once per `relaunch_seconds`. A
+kolver in a ladder's `Klim` area takes hold when it walks toward the ladder
+(at least `grab_speed`, slow enough for the bog) or is in the air looking at
+it, and `modules/bouwsels/klim.gd` carries it along the ladders hung in one
+column, with no gravity. A ladder has no solid collision, so its `Klim` area
+lies on the WORLD layer for X to find it. A trap is only a sloped slab under
+its steps (26.6 degrees, a walkable floor for SUCC), so it needs no code.
 
 Do not edit `addons/SUCC/`, so it can be replaced by a newer release. Its demo
 folder is left out. `kolver.gd` overrides three of its internals and, while
@@ -354,7 +367,7 @@ modules/     gameplay: every folder can be deleted or replaced
   geesten/     the spirits: kinds, walking the road, being hit
   golven/      the waves, the cheeses, winning and losing
   torens/      towers: placing, building, shooting, selling
-  bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers
+  bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers, stairs, ladders
   effecten/    what you see and hear when something happens
   scherm/      the screens of the cheese market
 rulesets/    ruleset scenes: which modules make up a match
@@ -533,7 +546,9 @@ glijbanen built through the `structures` service (it needs the bouwsels
 module and runs with `--fixed-fps 60`; see its header), and
 `tests/glijbanen_module.gd` checks how the afdaling, bocht and aanloop join,
 fine turning on open ground and a surf line over all of them, with the
-speed and energy over every joint. All five build their own blocks far
+speed and energy over every joint, and
+`--with=navigatie:res://tests/navigatie_module.gd` builds stairs and ladders
+the same way and walks and climbs them. All six build their own blocks far
 above the level. `tests/alles.sh` runs
 every test.
 

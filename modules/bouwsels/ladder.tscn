@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/bouwsels/ladder.gd" id="1_stuk"]
+[ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="2_aan"]
+[ext_resource type="PackedScene" path="res://modellen/ladder.glb" id="3_model"]
+
+[sub_resource type="BoxShape3D" id="klim"]
+size = Vector3(1, 2, 0.6)
+
+[node name="Ladder" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_stuk")
+id = "ladder"
+label = "Ladder"
+description = "Een ladder van één verdieping. Hang hem aan de rand van een vlonder, of onder een andere ladder, en klim omhoog."
+category = &"navigatie"
+cost = 4
+icon = "res://modellen/plaatjes/ladder.png"
+
+[node name="Model" parent="." instance=ExtResource("3_model")]
+
+[node name="Klim" type="Area3D" parent="."]
+collision_mask = 2
+
+[node name="Vorm" type="CollisionShape3D" parent="Klim"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0.4)
+shape = SubResource("klim")
+
+[node name="RandBoven" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 1, -0.1)
+script = ExtResource("2_aan")
+fits = Array[StringName]([&"rand", &"ladder"])
+
+[node name="Onder" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.1)
+script = ExtResource("2_aan")
+kind = &"ladder"
+width = 1.0

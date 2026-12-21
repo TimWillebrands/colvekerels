@@ -45,6 +45,7 @@ TESTS=(
 	"effecten|$SOLO $KAAL --with=effecten:res://modules/effecten/effecten.tscn --with=test:res://tests/effecten_module.gd"
 	"bouwsels|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/bouwsels_module.gd"
 	"ritten|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/ritten_module.gd"
+	"navigatie|$GODOT --headless --fixed-fps 60 --path . -- --solo --ruleset=speelgoed --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=navigatie:res://tests/navigatie_module.gd"
 	"smoke|tests/smoke.sh"
 	"geesten_net|tests/geesten_net.sh"
 	"golven_net|tests/golven_net.sh"
