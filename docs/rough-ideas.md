@@ -4,6 +4,11 @@ Dec 19, 2026
 
 Live version with diagrams and reference images: https://claude.ai/artifact/KU7YuRmdRk8Wisg3opR396
 
+### Title ideas
+
+- **Colvekerels**: fun, because it is a real word from the Dutch Middle Ages.
+- **Golfmakkers**: a bit more normie-friendly, closer to what indie games are usually called.
+
 ## The pitch
 
 **Torengolf is a six-player co-op game where you defend a lantern-lit, steam-age Dutch town by playing golf at the sea.**
