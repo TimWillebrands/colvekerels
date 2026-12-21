@@ -4,7 +4,8 @@ extends StaticBody3D
 ##   the model, an instance of modellen/NAME.glb (looks only; legs that sink
 ##     into the bog have no collision),
 ##   CollisionShape3D nodes: what kolvers and balls stand on and bump into,
-##   sockets: Marker3D nodes with aansluiting.gd, where other pieces join.
+##   sockets: Marker3D nodes with aansluiting.gd, where other pieces join
+##     (a placed piece offers them; the ghost drops them).
 ## One unit is one metre, Y up, the front faces +Z, the origin is the middle of
 ## the footprint on the ground.
 ##
@@ -64,17 +65,9 @@ var _ghost_material: Material
 
 
 ## The sockets of this kind, in the scene's order, in piece space:
-## [{kind, fits, xf, twists}].
+## [{kind, fits, xf, twists, width}].
 func sockets() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for child in get_children():
-		if child is Aansluiting:
-			var socket := child as Aansluiting
-			out.append({
-				"kind": socket.kind, "fits": socket.fits.duplicate(),
-				"xf": socket.transform, "twists": socket.twists, "width": socket.width,
-			})
-	return out
+	return Aansluiting.of(self)
 
 
 ## The collision shapes of this kind, in piece space: [{shape, xf}].
@@ -103,11 +96,13 @@ func make_ghost(material: Material) -> void:
 	collision_mask = 0
 	process_mode = Node.PROCESS_MODE_DISABLED
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	Aansluiting.strip(self)
 	_ghostly(self, material)
 
 
 ## Shows the second end at `relative` (a Transform3D from this end), or hides
-## it with null. Copies the model and shapes the first time.
+## it with null. Copies the model, shapes and sockets the first time, so the
+## second end offers the same joins as the first.
 func set_second(relative: Variant) -> void:
 	if points < 2:
 		return
@@ -119,7 +114,7 @@ func set_second(relative: Variant) -> void:
 		return
 	if _far.is_empty():
 		for child in get_children():
-			if child is Aansluiting or not (child is Node3D):
+			if not (child is Node3D):
 				continue
 			var copy := child.duplicate() as Node3D
 			copy.name = String(child.name) + "Ver"

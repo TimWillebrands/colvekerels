@@ -8,12 +8,16 @@ extends StaticBody3D
 ##   Vorm    CollisionShape3D: the simple shape kolvers and balls bump into
 ##   Basis   Node3D: the part that stands still (the model, or stand-ins)
 ##   and a moving part at its pivot (Kop or Wieken), used by the behaviour.
+##   Rand*  sockets (modules/bouwsels/aansluiting.gd) of kind "rand" on the
+##           faces of Vorm at deck height, so a deck lies flush against a side.
+##           A built tower offers them, also while in the scaffold.
 ##
 ## The torens module instantiates the scene for a built tower, for the ghost
 ## shown while placing, and once as a template to read the numbers from.
 ## Bonuses from "mods" are applied by the module (see stat()), never here.
 
 const Layers = preload("res://core/layers.gd")
+const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 
 @export_group("Kind")
 ## What code and other players' games call this kind. Keep it short and stable.
@@ -81,7 +85,7 @@ func _ready() -> void:
 	if is_ghost or torens == null:
 		return
 	for child in get_children():
-		if child is Node3D and not (child is CollisionShape3D):
+		if child is Node3D and not (child is CollisionShape3D or child is Aansluiting):
 			_visual_rest[child] = (child as Node3D).position
 	if not is_ready and not torens.ctx.headless:
 		var scene: PackedScene = torens.scaffold_scene
@@ -92,12 +96,18 @@ func _ready() -> void:
 	_show_build()
 
 
+## The sockets on this kind's sides, in tower space (see aansluiting.gd).
+func sockets() -> Array[Dictionary]:
+	return Aansluiting.of(self)
+
+
 ## Turns this instance into the see-through preview used while placing.
 func make_ghost(material: Material) -> void:
 	is_ghost = true
 	collision_layer = 0
 	collision_mask = 0
 	process_mode = Node.PROCESS_MODE_DISABLED
+	Aansluiting.strip(self)
 	for child in get_children():
 		if child is CollisionShape3D:
 			(child as CollisionShape3D).disabled = true

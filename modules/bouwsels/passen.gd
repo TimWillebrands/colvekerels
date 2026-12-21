@@ -3,8 +3,9 @@ extends RefCounted
 ## without a scene: no physics, no nodes.
 ##
 ## A socket is a Dictionary {kind, fits, xf, twists, width}; xf's +Z points out of
-## its piece. Sockets of placed pieces also carry `piece` (its id), `base`
-## (its piece's Basis) and `taken`.
+## its owner. Sockets in the world also carry `piece` (whose it is: a placed
+## piece's id, or a negative number of its own for a tower, a house, a level
+## piece), `base` (its owner's Basis), `taken` and `mate` (the `piece` on it).
 ##
 ## Mating puts a socket of the new piece on a free socket with the two +Z
 ## axes opposed and the two +Y axes agreeing. When either socket twists, the
@@ -20,7 +21,7 @@ const SAME := 0.05
 ## -1 on the grid. `variant` steps through the other candidates: it moves the
 ## variant-th one to the front.
 ##   own     the kind's sockets, in piece space
-##   placed  sockets of placed pieces, in the world; taken ones are skipped
+##   placed  sockets in the world (bouwsels sockets()); taken ones are skipped
 ##   aim     {point: Vector3 (the aimed spot), yaw: float (where the player faces)}
 ##   options {snap_radius: float, grid: float, ground: Callable(x, z) -> float, NAN for none,
 ##            points: Array[Vector3], the corners of the kind's shapes in piece space}
@@ -135,7 +136,7 @@ static func _same_place(a: Transform3D, b: Transform3D, points: Array) -> bool:
 	return true
 
 
-## Sets `taken` on every socket that has a socket of another piece on it:
+## Sets `taken` on every socket that has a socket of another owner on it:
 ## the same place, +Z axes opposed, and the two fit.
 static func mark_taken(sockets: Array[Dictionary]) -> void:
 	var cells: Dictionary = {}  # Vector3i -> Array[int]

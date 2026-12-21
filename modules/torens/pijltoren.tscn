@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://modellen/pijltoren.glb" id="2_basis"]
 [ext_resource type="PackedScene" path="res://modellen/pijltoren_kop.glb" id="3_kop"]
 [ext_resource type="PackedScene" path="res://modules/torens/pijl.tscn" id="4_pijl"]
+[ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="9_aan"]
 
 [sub_resource type="BoxShape3D" id="vorm"]
 size = Vector3(2, 3.6, 2)
@@ -50,3 +51,19 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.35)
 
 [node name="Loop" type="Marker3D" parent="Kop"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.9)
+
+[node name="RandVoor" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 1)
+script = ExtResource("9_aan")
+
+[node name="RandAchter" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.5, -1)
+script = ExtResource("9_aan")
+
+[node name="RandLinks" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -1, 0.5, 0)
+script = ExtResource("9_aan")
+
+[node name="RandRechts" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 1, 0.5, 0)
+script = ExtResource("9_aan")

@@ -6,16 +6,20 @@ extends "res://core/module.gd"
 ## edge and the next deck lies flush against it; aim at its middle and the next
 ## one stacks on top; aim near the edge of a square (or any level piece in
 ## group "aanleg") and it stands on the spot there, ready to build out from;
-## aim at open ground and it lands on a grid. Left mouse places (and stays in
-## build mode), R turns a quarter, the wheel tries the other ways it fits (on
-## open ground, where there is one, it turns the piece by the kind's
+## aim at a tower's side or a house's door and it lies flush against that;
+## aim at open ground and it lands on a grid. In build mode the free spots
+## and edges near you that are not on a piece light up. Left mouse places (and
+## stays in build mode), R turns a quarter, the wheel tries the other ways it
+## fits (on open ground, where there is one, it turns the piece by the kind's
 ## turn_step instead), right mouse steps back. X removes the piece you look at.
 ##
 ## The kinds are scenes in `pieces` (vlonder.tscn, glijbaan.tscn,
 ## tokkelbaan.tscn, springplank.tscn on keys 4 to 7, then glijbaan_afdaling,
 ## glijbaan_bocht, glijbaan_aanloop, trap and ladder, which have no key); each
-## root extends bouwstuk.gd and holds its sockets (aansluiting.gd). How pieces join
-## is in passen.gd. A piece appears at once; there is no build time.
+## root extends bouwstuk.gd and holds its sockets (aansluiting.gd). Any node in
+## the scene tree with a socket under it offers a join the same way: a placed
+## piece, a tower, a house, a level node (sockets()). How pieces join is in
+## passen.gd. A piece appears at once; there is no build time.
 ##
 ## Pieces are a host-owned set that every peer and late joiner sees. Any peer
 ## asks; the host checks again and builds or denies.
@@ -47,6 +51,9 @@ extends "res://core/module.gd"
 ##                                  where the piece would go for an aim {origin, dir}
 ##                                  (from kolvers.local_aim()), judged for the local player;
 ##                                  variant: wheel notches at a socket, fine: on open ground
+##   join(own, aim) -> {xf, target} or {}   where something with sockets `own`
+##                                  (in its own space; a tower) joins the free
+##                                  socket near an aim; {} when none is near
 ##   request_build(kind, xf, xf2 = null)   any peer; xf2 is the second end of a
 ##                                  two-point piece; the host checks again
 ##   request_remove(id)             any peer; refunds `refund` of what was paid
@@ -86,6 +93,7 @@ extends "res://core/module.gd"
 const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
+const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
 const Klim = preload("res://modules/bouwsels/klim.gd")
 const Ladder = preload("res://modules/bouwsels/ladder.gd")
@@ -141,8 +149,10 @@ enum Stap {
 @export var bad_color := Color("c8372d")
 ## The socket the ghost would join.
 @export var socket_color := Color("ffe08a")
-## In build mode, free spots the level offers (along a square's edge) within
-## this many metres light up softly: where a way out can start. 0 shows none.
+## In build mode, free sockets within this many metres that are not on a
+## piece (the spots along a square's edge, the sides of towers, a house's
+## door) light up softly where the chosen kind fits: where a way out can
+## start. A spot shows as a ring, an edge as a bar along it. 0 shows none.
 @export_range(0.0, 60.0, 0.5) var spot_light_range := 14.0
 
 var _set: ReplicatedSet
@@ -150,7 +160,8 @@ var _kinds: Dictionary = {}  # id -> {scene, proto, sockets, shapes, points}
 var _order: Array[String] = []
 var _pieces: Dictionary = {}  # id -> Bouwstuk
 var _sockets: Array[Dictionary] = []
-var _sockets_dirty := true
+## The Aansluiting.revision _sockets was gathered at; -1 gathers again.
+var _sockets_at := -1
 
 var _stap := Stap.UIT
 var _kind := ""
@@ -171,6 +182,8 @@ var _aimed := -1
 var _aimed_label: Label3D
 var _spot_lights: Array[MeshInstance3D] = []
 var _lit := 0  # how many of _spot_lights show now
+var _ring_mesh: TorusMesh  # what a lit spot looks like
+var _bar_mesh: BoxMesh     # what a lit edge looks like, one metre long
 var _open_spots: Dictionary = {}  # "kind index" -> whether a piece of kind fits on level socket index
 
 var _all_unlocked := false
@@ -224,7 +237,7 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"bouwsels:launched", _on_launched)
 	_all_unlocked = ctx.args.has("bouwsels-unlocked")
 	ctx.bus.on(&"match.reset", _on_reset)
-	ctx.bus.on(&"arena.loaded", func(_data: Dictionary) -> void: _sockets_dirty = true)
+	ctx.bus.on(&"arena.loaded", func(_data: Dictionary) -> void: _sockets_at = -1)
 	ctx.bus.on(&"towers.mode", func(data: Dictionary) -> void:
 		if str(data.get("kind", "")) != "":
 			select(""))
@@ -288,6 +301,26 @@ func snap(kind: String, aim: Dictionary, turns := 0, variant := 0, fine := 0) ->
 		return {"xf": Transform3D(), "on_socket": false, "ok": false, "reason": "Hier is geen grond"}
 	var verdict := _evaluate(kind, pick["xf"], null, ctx.net.local_id(), 0.0)
 	return {"xf": pick["xf"], "on_socket": pick["on_socket"], "ok": verdict["ok"], "reason": verdict["reason"]}
+
+
+## Where something with sockets `own` (in its own space, such as a tower's)
+## joins for an aim {origin, dir, yaw}: {xf, target}, with one of `own` on the
+## free socket within snap_radius of the aimed spot that it fits, or {} when
+## no socket is near. Only the aimed spot counts: a look out over a deck's
+## edge to somewhere far beyond does not join it (that is for pieces). Not
+## held to the reach for pieces; the asker judges where it may stand.
+func join(own: Array[Dictionary], aim: Dictionary) -> Dictionary:
+	if own.is_empty() or aim.is_empty():
+		return {}
+	var no_edges: Array[Dictionary] = []
+	var spot: Variant = _aimed_spot(aim, false, no_edges)
+	if spot == null:
+		return {}
+	var found := Passen.candidates(own, sockets(), {"point": spot, "yaw": float(aim.get("yaw", 0.0))}, 0, 0,
+		{"snap_radius": snap_radius, "ground": func(_x: float, _z: float) -> float: return NAN})
+	if found.is_empty() or not found[0]["on_socket"]:
+		return {}
+	return {"xf": found[0]["xf"], "target": found[0]["target"]}
 
 
 func request_build(kind: String, xf: Transform3D, xf2: Variant = null) -> void:
@@ -367,49 +400,48 @@ func reach_for(peer: int) -> float:
 	return reach * maxf(1.0 + _mod(peer, &"bouwsel.bereik"), 0.1)
 
 
-## The sockets of placed pieces and of the level, in the world, each marked
-## taken or not (see passen.gd).
+## Every socket in the world, each marked taken or not (see passen.gd): the
+## spots of level pieces in group "aanleg" and every Aansluiting in the scene
+## tree, under a placed piece, a tower, scenery or a level node. `piece` says
+## whose it is: a placed piece's id, or a negative number of its own for any
+## other owner (an aanleg node, or the socket's parent). Gathered again when
+## a socket enters or leaves the tree, or a level loads.
 func sockets() -> Array[Dictionary]:
-	if _sockets_dirty:
-		_sockets_dirty = false
-		_sockets = _level_sockets()
-		_open_spots.clear()
-		for id: int in _pieces:
-			var data: Dictionary = _set.items.get(id, {})
-			if data.is_empty():
-				continue
-			var ends: Array = [data["xf"]]
-			if data.get("xf2") != null:
-				ends.append(data["xf2"])
-			for end: Transform3D in ends:
-				for socket: Dictionary in (_kinds[str(data["kind"])] as Dictionary)["sockets"]:
-					_sockets.append({
-						"kind": socket["kind"], "fits": socket["fits"], "twists": socket["twists"],
-						"width": socket["width"], "xf": end * (socket["xf"] as Transform3D), "piece": id, "base": end.basis,
-					})
-		Passen.mark_taken(_sockets)
-	return _sockets
-
-
-## The spots level pieces in group "aanleg" offer. Each piece counts as a
-## piece of its own, with a negative id.
-func _level_sockets() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
+	if _sockets_at == Aansluiting.revision:
+		return _sockets
+	_sockets_at = Aansluiting.revision
+	_sockets = []
+	_open_spots.clear()
+	var owners: Dictionary = {}  # owner node -> its negative key
 	var arena := ctx.service(&"arena")
-	if arena == null:
-		return out
-	var offering: Array = arena.markers(&"aanleg")
-	for index in offering.size():
-		var node: Object = offering[index]
+	for node: Node in (arena.markers(&"aanleg") if arena != null else []):
 		if not node.has_method("sockets"):
 			continue
+		owners[node] = -1 - owners.size()
 		for socket: Dictionary in node.sockets():
 			var found := socket.duplicate()
-			found["piece"] = -1 - index
+			found["piece"] = owners[node]
 			if not found.has("base"):
 				found["base"] = (socket["xf"] as Transform3D).basis
-			out.append(found)
-	return out
+			_sockets.append(found)
+	for node in get_tree().get_nodes_in_group(Aansluiting.GROUP):
+		var socket := node as Aansluiting
+		var holder := socket.get_parent() as Node3D
+		if holder == null:
+			continue
+		var key: int
+		if holder is Bouwstuk and (holder as Bouwstuk).structure_id >= 0:
+			key = (holder as Bouwstuk).structure_id
+		else:
+			if not owners.has(holder):
+				owners[holder] = -1 - owners.size()
+			key = owners[holder]
+		var found := socket.describe(socket.global_transform)
+		found["piece"] = key
+		found["base"] = holder.global_basis
+		_sockets.append(found)
+	Passen.mark_taken(_sockets)
+	return _sockets
 
 
 func debug_text() -> String:
@@ -721,7 +753,6 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	piece.transform = xf
 	add_child(piece)
 	_pieces[id] = piece
-	_sockets_dirty = true
 	if not bool(data.get("late", false)):
 		ctx.bus.emit(&"structure.built", {"id": id, "kind": kind, "pos": xf.origin, "by": int(data.get("by", 0))})
 
@@ -729,7 +760,6 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 func _on_despawn(id: int) -> void:
 	var piece: Bouwstuk = _pieces.get(id)
 	_pieces.erase(id)
-	_sockets_dirty = true
 	if piece != null:
 		piece.queue_free()
 	if _aimed == id:
@@ -1297,8 +1327,10 @@ func _show_aimed(id: int) -> void:
 	_aimed_label.modulate = Color("f4ecd6")
 
 
-## Softly lights the free level spots near the local kolver that the chosen
-## kind fits, or puts every light out.
+## Softly lights the free sockets near the local kolver that are not on a
+## piece (the level's, towers', scenery's) and that the chosen kind fits, or
+## puts every light out. A spot gets a ring lying on it; an edge (a socket
+## pointing sideways) a bar along its width, just outside it.
 func _light_spots(on: bool) -> void:
 	_lit = 0
 	var kolvers := ctx.service(&"kolvers")
@@ -1307,13 +1339,20 @@ func _light_spots(on: bool) -> void:
 		var all := sockets()
 		for index in all.size():
 			var socket: Dictionary = all[index]
-			var at: Vector3 = (socket["xf"] as Transform3D).origin
-			if int(socket["piece"]) >= 0 or bool(socket["taken"]) or at.distance_to(feet) > spot_light_range \
+			var xf: Transform3D = socket["xf"]
+			if int(socket["piece"]) >= 0 or bool(socket["taken"]) or xf.origin.distance_to(feet) > spot_light_range \
 					or not _open_spot(index):
 				continue
 			if _lit == _spot_lights.size():
-				_spot_lights.append(_make_spot_ring())
-			_spot_lights[_lit].global_position = at + Vector3.UP * 0.08
+				_spot_lights.append(_make_spot_light())
+			var light := _spot_lights[_lit]
+			if absf(xf.basis.z.y) < 0.3:
+				light.mesh = _bar_mesh
+				var along := xf.basis.orthonormalized() * Basis.from_scale(Vector3(maxf(float(socket.get("width", 1.0)), 0.2), 1.0, 1.0))
+				light.global_transform = Transform3D(along, xf.origin + xf.basis.z.normalized() * 0.04)
+			else:
+				light.mesh = _ring_mesh
+				light.global_transform = Transform3D(Basis.IDENTITY, xf.origin + Vector3.UP * 0.08)
 			_lit += 1
 	for index in _spot_lights.size():
 		_spot_lights[index].visible = index < _lit
@@ -1336,20 +1375,23 @@ func _open_spot(index: int) -> bool:
 	return _open_spots[key]
 
 
-## A soft ring lying on a free spot of the level.
-func _make_spot_ring() -> MeshInstance3D:
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.28
-	ring.outer_radius = 0.4
-	ring.rings = 24
-	ring.ring_segments = 4
+## A soft light for a free socket; _light_spots gives it a ring or a bar.
+func _make_spot_light() -> MeshInstance3D:
+	if _ring_mesh == null:
+		_ring_mesh = TorusMesh.new()
+		_ring_mesh.inner_radius = 0.28
+		_ring_mesh.outer_radius = 0.4
+		_ring_mesh.rings = 24
+		_ring_mesh.ring_segments = 4
+		_bar_mesh = BoxMesh.new()
+		_bar_mesh.size = Vector3(1.0, 0.07, 0.07)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.albedo_color = Color(socket_color, 0.7)
 	var light := MeshInstance3D.new()
 	light.name = "Plek"
-	light.mesh = ring
+	light.mesh = _ring_mesh
 	light.material_override = material
 	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	light.top_level = true

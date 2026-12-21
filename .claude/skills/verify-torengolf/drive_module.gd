@@ -33,7 +33,9 @@ extends "res://core/module.gd"
 ##                                pieces standing, structure_selected, structure_top_y: the highest
 ##                                piece's origin, structure_spots: kind@x,y,z of each, >x,y,z for a
 ##                                zipline's second pole, riding: the
-##                                zipline the kolver hangs from or -1, aim_hit: where the build aim
+##                                zipline the kolver hangs from or -1, world_joins: how many sockets
+##                                not on a piece (the level's spots, a tower's or a house's sides)
+##                                have a piece joined flush to them, aim_hit: where the build aim
 ##                                from the eyes meets the world)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
 ##                                contains VALUE); a miss fails the run.
@@ -305,6 +307,12 @@ func _snapshot() -> Dictionary:
 		s["structure_spots"] = " ".join(spots)
 		if structures.has_method("riding"):
 			s["riding"] = structures.riding()
+		if structures.has_method("sockets"):
+			var joins := 0
+			for socket: Dictionary in structures.sockets():
+				if int(socket["piece"]) < 0 and bool(socket["taken"]):
+					joins += 1
+			s["world_joins"] = joins
 	var classes := ctx.service(&"classes")
 	if classes != null:
 		s["class"] = classes.class_of(me)
