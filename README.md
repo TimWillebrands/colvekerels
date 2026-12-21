@@ -51,15 +51,18 @@ In the cheese market: `G` begins the first wave and calls the next one early
 leaves), `X` sells the tower you look at, `C` opens the book to change class between waves,
 `Tab` opens the book where points are spent, `F3` shows the debug overlay.
 `4` `5` `6` `7` pick a piece to build with: a deck, a surf ramp, a zipline
-and a launcher. The ground outside the market square is a bog, so the way out
+and a launcher (the drop, the bend and the run-up of the glijbanen have no
+key yet). The ground outside the market square is a bog, so the way out
 starts at the square's edge: in build mode yellow rings mark the free spots
 along it, and a deck aimed at one stands there with its outer edge on the
 square's edge. Look past a deck's far edge (over water, a bank or the bog) and
 the next one lies against it, level; look at its middle and the next one
 stacks; at open ground it lands on a grid. Standing in the bog, the line under
 the crosshair says so and names the deck's key. Left
-mouse places it (and keeps the piece picked), `R` turns it, the wheel tries
-the other ways it fits, right mouse steps back; a zipline takes two clicks,
+mouse places it (and keeps the piece picked), `R` turns it a quarter, the
+wheel tries the other ways it fits (a bend bends the other way, a drop rises
+instead) and on open ground turns it finely (15 degrees a notch for the
+glijbanen), right mouse steps back; a zipline takes two clicks,
 one per pole. `X` removes the piece you look at.
 Jump under a zipline's rope (from a deck or firm ground; the bog holds you)
 and you catch it: you slide downhill, keep the speed you came with, and fly
@@ -101,11 +104,12 @@ For the cheese market:
 | What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. |
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
 | Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `sell_refund`. |
-| A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `tokkelbaan.tscn`, `springplank.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
+| A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
+| How finely the wheel turns a piece on open ground | The same scenes | `turn_step` on the root, in degrees (15 on the glijbanen, 90 elsewhere: quarter turns only). |
 | How a zipline ride feels: catching, hanging, sliding, letting go, the hook | `modules/bouwsels/tokkelbaan.tscn` | The root's Grabbing, Hanging, Sliding and Hook groups (`grab_below`, `grab_reach`, `hang`, `slide_gravity`, `drag`, `release_hop`, `hook_speed`, ...). |
 | How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` area is where it fires. |
 | How pieces join | The same scenes | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits` and `twists`. |
-| Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order of keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
+| Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (the first four on keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | A class: bonuses, text, look, colour | `modules/ambachten/mepper.tres`, `bouwkundige.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/mepper.tscn`, `bouwkundige.tscn`, `hardrijder.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
 | The movements themselves | `art/kolver_mepper-NN.crocotile`, `kolver_bouwkundige-NN.crocotile`, `kolver_hardrijder-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
@@ -518,8 +522,11 @@ bog, `loop.dras`, a blast out of it, a carrier and `launch_local`;
 get onto from the square, from the bog and from another deck;
 `--with=surf:res://tests/surf_module.gd` measures surfing a line of three
 glijbanen built through the `structures` service (it needs the bouwsels
-module and runs with `--fixed-fps 60`; see its header). All four build their
-own blocks far above the level. `tests/alles.sh` runs
+module and runs with `--fixed-fps 60`; see its header), and
+`tests/glijbanen_module.gd` checks how the afdaling, bocht and aanloop join,
+fine turning on open ground and a surf line over all of them, with the
+speed and energy over every joint. All five build their own blocks far
+above the level. `tests/alles.sh` runs
 every test.
 
 ```sh

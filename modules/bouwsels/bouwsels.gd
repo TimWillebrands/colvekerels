@@ -6,13 +6,14 @@ extends "res://core/module.gd"
 ## edge and the next deck lies flush against it; aim at its middle and the next
 ## one stacks on top; aim near the edge of a square (or any level piece in
 ## group "aanleg") and it stands on the spot there, ready to build out from;
-## aim at open ground and it lands on a grid. Left mouse
-## places (and stays in build mode), R turns a quarter, the wheel tries the
-## other ways it fits (on open ground, where there is one, it turns the piece
-## by the kind's turn_step instead), right mouse steps back. X removes the piece you look at.
+## aim at open ground and it lands on a grid. Left mouse places (and stays in
+## build mode), R turns a quarter, the wheel tries the other ways it fits (on
+## open ground, where there is one, it turns the piece by the kind's
+## turn_step instead), right mouse steps back. X removes the piece you look at.
 ##
 ## The kinds are scenes in `pieces` (vlonder.tscn, glijbaan.tscn,
-## tokkelbaan.tscn, springplank.tscn), in the order of keys 4 to 7; each root
+## tokkelbaan.tscn, springplank.tscn on keys 4 to 7, then glijbaan_afdaling,
+## glijbaan_bocht and glijbaan_aanloop, which have no key); each root
 ## extends bouwstuk.gd and holds its sockets (aansluiting.gd). How pieces join
 ## is in passen.gd. A piece appears at once; there is no build time.
 ##
@@ -35,7 +36,7 @@ extends "res://core/module.gd"
 ##
 ## Service "structures":
 ##   kinds() -> Array[Dictionary]   [{id, label, description, category, cost, base_cost, unlocked, icon, key}]
-##                                  cost: what the local player pays; key: the key that picks it
+##                                  cost: what the local player pays; key: the key that picks it, or ""
 ##   select(kind) / selected()      local build mode; "" leaves it
 ##   snap(kind, aim, turns := 0, variant := 0, fine := 0) -> {xf, on_socket, ok, reason}
 ##                                  where the piece would go for an aim {origin, dir}
@@ -71,7 +72,9 @@ extends "res://core/module.gd"
 ## Every piece body carries meta "structure_id".
 ## Keys: 4 5 6 7 (bouwsels_1..4), X (bouwsels_weg), and in build mode left
 ##   and right mouse (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and
-##   the wheel, which it swallows so no stroke, blast or stroke change goes off.
+##   the wheel (at a socket the other ways the piece fits, on open ground
+##   turn_step degrees a notch), which it swallows so no stroke, blast or
+##   stroke change goes off.
 
 const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
@@ -89,8 +92,8 @@ enum Stap {
 	TWEEDE,   ## aiming the second end; the first stands at _first
 }
 
-## The piece kinds, in the order of keys 4, 5, 6, 7. Each is a scene whose
-## root extends bouwstuk.gd.
+## The piece kinds; the first four are on keys 4, 5, 6, 7. Each is a scene
+## whose root extends bouwstuk.gd.
 @export var pieces: Array[PackedScene] = []
 
 @export_group("Joining")

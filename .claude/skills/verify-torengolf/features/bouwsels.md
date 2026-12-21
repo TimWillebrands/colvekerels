@@ -19,6 +19,12 @@ to deck and jump onto a stacked one.
   them after the towers with key, cost and lock; the same key again or right mouse leaves.
 - `piece-grid`: on open ground the ghost lands on the 2 m grid, turned from where the player faces;
   R turns it a quarter.
+- `piece-fine-turn`: on open ground (no socket in reach, so one way to fit) the wheel turns the
+  ghost by the kind's `turn_step`, both ways, on top of R's quarter turns: 15 degrees a notch for
+  the four glijbaan kinds, a quarter turn for the others. The ghost's label adds "wiel: 15°
+  draaien" (or 90°). At a socket the wheel picks the way it fits instead, and the fine notches are
+  kept for the next time the ghost is on open ground. A glijbaan joined to the end of a turned one
+  carries the line on at that angle.
 - `piece-edge`: looking out past a free edge of a deck, from anywhere on the deck and anywhere
   along the edge, lays the next deck flush against it, level, whatever the look lands on beyond
   (water, a sunken bank, the bog, a deck lower down). On a stack it joins the top deck's edge.
@@ -33,6 +39,21 @@ to deck and jump onto a stacked one.
   ground, 4 m wide. Its sockets sit at the two ends of the ridge: aimed at the edge of a stack three
   high (top 2.5 m) it lies flush against it on the ground, and aimed at the end of another glijbaan
   it continues the line on flat ground. Both ends are the same, so there is one way it fits.
+- `piece-drop`: Afdaling (glijbanen, 25) is a glijbaan whose ridge drops 2 m over its 8 m: from
+  4.5 m to 2.5 m, the faces as steep, its end faces upright. Joined by its low end to a ridge it
+  rises away from it (a ramp to fly off) and stands on the ground with its high end on stilts;
+  the wheel turns it so it drops, which on a ridge on the ground is refused ("Daar staat iets in
+  de weg": it would sink 2 m into the ground). Hung by its high end from a raised ridge (an aanloop
+  on a stack five high) it brings the line down to the ground. A glijbaan on its high end stands
+  2 m up.
+- `piece-bend`: Bocht (glijbanen, 20) bends the line 45 degrees in three straight parts of 15
+  degrees, along an arc 8 m around a point 8 m to one side. Joined by one end it bends one way,
+  by the other the other way (the wheel flips). The face on the inside of the bend is the one to
+  surf: it leans into the turn.
+- `piece-run-up`: Aanloop (glijbanen, 15) takes a kolver from a deck onto a ridge: a flat top 2 m
+  wide at the deck end (2.5 m up, level with the top of a stack three high) that narrows over 4 m
+  to a ridge point, so a kolver running along it runs out onto a face. Aimed at a deck's edge its
+  wide end joins (the wheel offers the narrow end there too); its point takes a glijbaan.
 - `piece-refuse`: red ghost with a reason: "Niet op de weg", "Hier mag niet gebouwd worden" (only
   in a no-build circle with `forbids_pieces` on; kaasmarkt has none), "Daar staat iets in de weg",
   "Er staat iemand in de weg", "Je staat er zelf op: stap opzij", "Te ver weg", "Te weinig duiten",
@@ -110,6 +131,18 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
 - **Leave and stand on it.** `click right`, `walkto 34 14`: `kolver_y` 0.5.
 
 ## Gotchas
+
+- The afdaling, bocht and aanloop have no number key (keys 4 to 7 reach four kinds); until the
+  build wheel is in, a driven run cannot pick them. `structures.select("glijbaan_bocht")` does.
+- Raised pieces float: a glijbaan piece's collision never reaches below its 2.5 m cross-section, so
+  one joined 2 m up (on an afdaling's high end, or an aanloop on a stack five high) has nothing
+  under it but the model's posts, which have no collision. A kolver can walk under it.
+- The aanloop's two ends are both `rand` sockets and it looks the same to the sockets turned
+  around, so pieces joined in one spot count as the same only when their collision corners land on
+  each other too (`points` in passen.gd); otherwise the wheel would offer one of its two ends only.
+- Surfing the line (tests/glijbanen_module.gd): where a level ridge tips into an afdaling a fast
+  kolver leaves the face for 4 to 7 ticks and lands back on it. The bocht's joints each cost about
+  3 J/kg (0.25 m/s at 12 m/s) and the afdaling-to-bocht joint about 4.5; nothing snags.
 
 - `aim` is not exact: the first aim after a click can land 0.8 m off, and even a second one can
   miss by about 1 m. Aim twice, and pick targets that tolerate it (a grid cell, a pole onto a
