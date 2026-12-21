@@ -4,6 +4,9 @@
 # the clients, which differ per run and are taken out first. Prints SAME or
 # DIFFERS per test. Exits 0 when every test passed twice and wrote the same.
 #
+# One warning is taken out too: Jolt says so when its one worker thread falls
+# behind on a busy machine. It then waits, and the physics come out the same.
+#
 #   GODOT=/path/to/godot tests/tweemaal.sh             # everything
 #   GODOT=/path/to/godot tests/tweemaal.sh smoke loop   # only the tests named
 #
@@ -14,6 +17,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 LOGS="${TWEEMAAL_LOGS:-$(mktemp -d)}"
 mkdir -p "$LOGS"
+JOLT_FELL_BEHIND="Jolt Physics job system exceeded the maximum number of jobs"
 
 normalise() {
 	local dir="$LOGS/$1" out="$LOGS/n$1" log id test_name peer
@@ -22,7 +26,7 @@ normalise() {
 	find "$out" -name '*.exit' -delete
 	rm -f "$out/import.log"
 	find "$out" -name '*.log' -exec sed -i -E \
-		"s#$dir#LOGS#g; s/port [0-9]+/port P/g; s/127\.0\.0\.1:[0-9]+/127.0.0.1:P/g" {} +
+		"/$JOLT_FELL_BEHIND/,+1d; s#$dir#LOGS#g; s/port [0-9]+/port P/g; s/127\.0\.0\.1:[0-9]+/127.0.0.1:P/g" {} +
 	for log in "$out"/*/*.log; do
 		[ -e "$log" ] || continue
 		id="$(sed -n -E 's/.*started as client, id ([0-9]+).*/\1/p' "$log" | head -1)"

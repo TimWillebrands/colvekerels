@@ -75,6 +75,11 @@ func join_session(address: String, port: int) -> bool:
 	return true
 
 
+## A peer that quits tells the others before anything else of it closes.
+func _exit_tree() -> void:
+	leave()
+
+
 func leave() -> void:
 	var peer := multiplayer.multiplayer_peer
 	if peer != null and not (peer is OfflineMultiplayerPeer):
