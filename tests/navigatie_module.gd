@@ -12,9 +12,19 @@ extends "res://core/module.gd"
 ## deck up both traps onto the deck two levels higher without leaving the
 ## ground for more than a moment, and back down.
 ##
+## Ladders: a deck floats two levels up with nothing under it. Aimed at its
+## edge a ladder hangs from it, and aimed at that ladder's foot a second one
+## hangs under it, down to just above the bog. A look at a ladder finds it
+## (for X). The kolver wades out of the bog into the ladder, climbs both and
+## ends standing on the deck. It steps backward off the deck's edge onto the
+## ladder and goes down with back to the bog. Jump lets go with a hop away and
+## no grab again at once; a ladder removed under the climber drops it.
+##
 ## Prints NAVIGATIE PASS or NAVIGATIE FAIL and exits 0 or 1.
 
 const Kolver = preload("res://modules/kolvers/kolver.gd")
+const Layers = preload("res://core/layers.gd")
+const Ladder = preload("res://modules/bouwsels/ladder.gd")
 
 const BASE := Vector3(0.0, 450.0, 0.0)
 ## A deck's top above its origin, and one level of stacking.
@@ -24,6 +34,8 @@ const LEVEL := 1.0
 const STAIRS_AT := Vector3(0.0, 0.0, -6.0)
 ## Ticks in a row in the air that still count as walking, not hopping.
 const MOMENT := 3
+## The deck the ladders hang from: two levels up, nothing under it.
+const LADDER_DECK := Vector3(8.0, 2.0, -6.0)
 
 class ScriptedBrain extends RefCounted:
 	var yaw := 0.0
@@ -67,6 +79,7 @@ func _module_start() -> void:
 	_me = _kolvers.local_kolver()
 	await _ticks(5)
 	await _stairs()
+	await _ladders()
 	_finish()
 
 
@@ -107,7 +120,106 @@ func _stairs() -> void:
 	_expect("without leaving the ground on the way down", back["air"] <= MOMENT, "%d ticks in the air at most" % back["air"])
 
 
+# --- ladders -------------------------------------------------------------------
+
+func _ladders() -> void:
+	var deck_at := LADDER_DECK
+	await _stand(deck_at + Vector3(3, -deck_at.y, 3))
+	var deck := await _build("vlonder", Transform3D(Basis.IDENTITY, BASE + deck_at))
+	if deck < 0:
+		return
+	var edge := deck_at + Vector3(0, DECK_TOP, 1)
+	var upper: Dictionary = _snap("ladder", edge, Vector3.BACK)
+	var upper_at := deck_at + Vector3(0, DECK_TOP - Ladder.HEIGHT, 1.1)
+	_expect_at("aimed at a deck's edge, a ladder hangs from it, its top level with the deck", upper, upper_at, Basis.IDENTITY)
+	var top := await _build("ladder", upper["xf"])
+	if top < 0:
+		return
+	var lower: Dictionary = _snap("ladder", upper_at + Vector3(0, 0, -0.1), Vector3.BACK)
+	var lower_at := upper_at + Vector3.DOWN * Ladder.HEIGHT
+	_expect_at("aimed at that ladder's foot, a second one hangs under it", lower, lower_at, Basis.IDENTITY)
+	var bottom := await _build("ladder", lower["xf"])
+	if bottom < 0:
+		return
+	var eye := BASE + lower_at + Vector3(0.2, 1.6, 4.0)
+	var look := PhysicsRayQueryParameters3D.create(eye, BASE + lower_at + Vector3(0, 0.6, 0.3), Layers.WORLD)
+	look.collide_with_areas = true
+	var seen: Dictionary = get_world_3d().direct_space_state.intersect_ray(look)
+	var seen_id: Variant = (seen["collider"] as Object).get_meta(&"structure_id", -1) if not seen.is_empty() else null
+	_expect("a look at a ladder finds it, to remove it", seen_id == bottom, seen_id)
+
+	# Wade out of the bog into the ladder and climb to the deck.
+	var front := Vector3(deck_at.x, 0, upper_at.z + 3.0)
+	await _stand(front)
+	_expect("starts in the bog", _kolvers.on_bog_local(), _where())
+	_brain.yaw = 0.0
+	_brain.move = Vector2(0, 1)
+	var took := await _until(func() -> bool: return _kolvers.carried_local(), 600)
+	_expect("wades out of the bog into the ladder and takes hold", took, _where())
+	_expect("the hint names the keys", _structures.hint().begins_with("W: omhoog"), _structures.hint())
+	var hold_y := _me.global_position.y
+	await _ticks(10)
+	_expect("forward climbs", _me.global_position.y > hold_y + 0.2, "%.2f m up" % (_me.global_position.y - hold_y))
+	var onto := await _until(func() -> bool: return _on_deck(deck_at), 300)
+	_brain.move = Vector2.ZERO
+	await _ticks(30)
+	_expect("climbs both ladders and ends standing on the deck", onto and _on_deck(deck_at) and not _kolvers.carried_local(), _where())
+
+	# Step backward off the deck's edge onto the ladder; back goes down.
+	await _stand(deck_at + Vector3(0, DECK_TOP, 0.4))
+	_brain.yaw = 0.0
+	_brain.move = Vector2(0, -1)
+	var back_on := await _until(func() -> bool: return _kolvers.carried_local(), 120)
+	_expect("stepping backward off the edge takes hold of the ladder", back_on, _where())
+	var down := await _until(func() -> bool: return not _kolvers.carried_local(), 240)
+	await _ticks(10)
+	_brain.move = Vector2.ZERO
+	await _ticks(10)
+	var at := _me.global_position - BASE
+	_expect("back goes down both ladders to the bog", down and _me.on_floor() and absf(at.y) < 0.1 and at.z > upper_at.z, _where())
+
+	# Jump lets go with a hop away from the ladder.
+	await _climb_in(front, 20)
+	_expect("holding on again", _kolvers.carried_local(), _where())
+	var held_y := _me.global_position.y
+	await _ticks(30)
+	_expect("holding on, gravity does not pull", absf(_me.global_position.y - held_y) < 0.01, "%.3f m" % (_me.global_position.y - held_y))
+	_brain.jump = true
+	await _ticks(2)
+	_brain.jump = false
+	_expect("jump lets go with a hop away", not _kolvers.carried_local() and _me.velocity.z > 1.0 and _me.velocity.y > 1.0, _me.velocity)
+	await _ticks(20)
+	_expect("and does not take hold again at once", not _kolvers.carried_local(), _where())
+
+	# A ladder removed under the climber drops it.
+	await _climb_in(front, 20)
+	_structures.request_remove(top)
+	await _ticks(3)
+	_expect("removing a ladder of the column drops the climber", not _kolvers.carried_local() and _structures.info(top).is_empty(), _where())
+
+
+## Wade from `front` into the ladder, take hold and climb for `ticks`, then
+## hold still.
+func _climb_in(front: Vector3, ticks: int) -> void:
+	await _stand(front)
+	_brain.yaw = 0.0
+	_brain.move = Vector2(0, 1)
+	await _until(func() -> bool: return _kolvers.carried_local(), 600)
+	await _ticks(ticks)
+	_brain.move = Vector2.ZERO
+	await _ticks(2)
+
+
 # --- helpers -------------------------------------------------------------------
+
+## Waits up to `ticks` for `done` to say true; whether it did.
+func _until(done: Callable, ticks: int) -> bool:
+	for tick in ticks:
+		if done.call():
+			return true
+		await _ticks(1)
+	return bool(done.call())
+
 
 ## Aims at `target` (relative to BASE) from three metres out along `out` and
 ## one and a half up, the way a player looks at a free socket, and snaps.

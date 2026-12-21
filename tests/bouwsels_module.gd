@@ -108,8 +108,8 @@ func _run_solo() -> void:
 	# The kinds, in key order, with their scenes' numbers.
 	var kinds: Array = structures.kinds()
 	var ids: Array = kinds.map(func(k: Dictionary) -> String: return k["id"])
-	_expect("the kinds in key order", ids == ["vlonder", "glijbaan", "tokkelbaan", "springplank", "trap"], ids)
-	_expect("keys 4 to 7, none for the rest", kinds.map(func(k: Dictionary) -> String: return k["key"]) == ["4", "5", "6", "7", ""], kinds.map(func(k: Dictionary) -> String: return k["key"]))
+	_expect("the kinds in key order", ids == ["vlonder", "glijbaan", "tokkelbaan", "springplank", "trap", "ladder"], ids)
+	_expect("keys 4 to 7, none for the rest", kinds.map(func(k: Dictionary) -> String: return k["key"]) == ["4", "5", "6", "7", "", ""], kinds.map(func(k: Dictionary) -> String: return k["key"]))
 	var costs := {}
 	for kind: Dictionary in kinds:
 		costs[kind["id"]] = _scene_number(kind["id"], "cost")

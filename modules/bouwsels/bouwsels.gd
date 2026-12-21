@@ -75,6 +75,8 @@ const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
+const Klim = preload("res://modules/bouwsels/klim.gd")
+const Ladder = preload("res://modules/bouwsels/ladder.gd")
 const Passen = preload("res://modules/bouwsels/passen.gd")
 const Rit = preload("res://modules/bouwsels/rit.gd")
 const Springplank = preload("res://modules/bouwsels/springplank.gd")
@@ -167,6 +169,10 @@ var _rit: Rit
 var _regrab: Dictionary = {}
 ## _clock when the local kolver may be launched again.
 var _launch_ready := 0.0
+## The local kolver's climb, or null.
+var _klim: Klim
+## _clock when the local kolver may take hold of a ladder again.
+var _climb_ready := 0.0
 ## Every peer: who rides which line, peer id -> line id.
 var _riders: Dictionary = {}
 var _straps: Dictionary = {}  # peer id -> MeshInstance3D
@@ -316,6 +322,8 @@ func riding() -> int:
 
 
 func hint() -> String:
+	if _klim != null:
+		return "W: omhoog  ·  S: omlaag  ·  Spatie: afspringen  ·  Ctrl: loslaten"
 	if _rit != null:
 		var keys := "Spatie: afspringen  ·  Ctrl: loslaten"
 		return keys + "  ·  W/S: haak" if _rit.hook > 0.0 else keys
@@ -776,12 +784,22 @@ func _physics_process(delta: float) -> void:
 		if not kolvers.carried_local():
 			_end_ride()
 		return
+	if _klim != null:
+		# The climb ended by itself (the top, a jump or crouch, the ground), or
+		# a ladder of its column was removed.
+		if not kolvers.carried_local() or not _klim.ids.all(func(id: int) -> bool: return _pieces.has(id)):
+			kolvers.release_local(_klim)
+			_climb_ready = _clock + _klim.tuning.regrab_seconds
+			_klim = null
+		return
 	if kolvers.carried_local():
 		return
 	var motion: Dictionary = kolvers.motion_local()
 	if motion.is_empty():
 		return
 	_try_launch(kolvers, motion)
+	if _try_climb(kolvers, motion):
+		return
 	if not motion["on_floor"]:
 		_try_grab(kolvers, motion)
 
@@ -803,6 +821,37 @@ func _try_launch(kolvers: Object, motion: Dictionary) -> void:
 		_launch_ready = _clock + piece.relaunch_seconds
 		ctx.net.send_to_host(&"bouwsels:launch", {"id": id, "pos": motion["pos"]})
 		return
+
+
+## The local kolver in a ladder's Klim area takes hold and climbs (klim.gd)
+## when it moves toward the ladder, or when it is in the air looking at it:
+## stepping backward off the edge the ladder hangs from. Only the local kolver
+## is on the KOLVER layer.
+func _try_climb(kolvers: Object, motion: Dictionary) -> bool:
+	if _clock < _climb_ready:
+		return false
+	var look: Vector3 = kolvers.local_aim().get("dir", Vector3.FORWARD)
+	for id: int in _pieces:
+		var ladder := _pieces[id] as Ladder
+		if ladder == null:
+			continue
+		var klim := ladder.get_node_or_null(^"Klim") as Area3D
+		if klim == null or not klim.has_overlapping_bodies():
+			continue
+		var toward := -ladder.global_basis.z
+		var walks_in := (motion["vel"] as Vector3).dot(toward) >= ladder.grab_speed
+		var looks_in: bool = not motion["on_floor"] and Vector2(look.x, look.z).normalized().dot(Vector2(toward.x, toward.z)) >= 0.5
+		if not walks_in and not looks_in:
+			continue
+		var ladders: Dictionary = {}  # id -> Transform3D, for the climb's column
+		for other: int in _pieces:
+			if _pieces[other] is Ladder:
+				ladders[other] = (_pieces[other] as Node3D).global_transform
+		var climb := Klim.new(id, ladders, ladder)
+		if kolvers.carry_local(climb):
+			_klim = climb
+			return true
+	return false
 
 
 ## The nearest rope above the feet, seen from above: {id, piece, a, b, gap
@@ -1183,6 +1232,7 @@ func _find_aimed() -> int:
 		return -1
 	var origin: Vector3 = aim["origin"]
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + (aim["dir"] as Vector3) * (reach_for(ctx.net.local_id()) + 6.0), Layers.WORLD)
+	query.collide_with_areas = true  # a ladder is only its Klim area
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return -1
