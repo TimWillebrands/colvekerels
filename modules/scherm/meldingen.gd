@@ -164,20 +164,18 @@ func _on_unlocked(data: Dictionary) -> void:
 	var node := str(data.get("node", ""))
 	if tower != "":
 		var label := tower.capitalize()
-		var key := ""
 		var icon: Variant = null
-		# A tower (keys 1 2 3 in order) or a building piece (its own key).
+		# A tower or a building piece.
 		for service_name: StringName in [&"towers", &"structures"]:
 			var kinds: Variant = Dienst.ask(ctx, service_name, &"kinds", [], [])
 			if not (kinds is Array):
 				continue
-			for index in (kinds as Array).size():
-				var entry: Variant = kinds[index]
+			for entry: Variant in kinds:
 				if entry is Dictionary and str(entry.get("id", "")) == tower:
 					label = str(entry.get("label", label))
 					icon = entry.get("icon")
-					key = str(entry.get("key", index + 1))
-		banner("%s vrijgespeeld" % label, "Druk op %s om er een te bouwen." % key if key != "" else "", icon, [tower])
+		var key := str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
+		banner("%s vrijgespeeld" % label, "Kies het in het bouwwiel (%s)." % key if key != "" else "", icon, [tower])
 	else:
 		var label := node.capitalize()
 		var nodes: Variant = Dienst.ask(ctx, &"progress", &"team_nodes", [], [])

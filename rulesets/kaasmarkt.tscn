@@ -18,6 +18,7 @@
 [ext_resource type="PackedScene" path="res://modules/scherm/scherm.tscn" id="16_scherm"]
 [ext_resource type="PackedScene" path="res://modules/hud/hud.tscn" id="17_hud"]
 [ext_resource type="PackedScene" path="res://modules/bouwsels/bouwsels.tscn" id="18_bouwsels"]
+[ext_resource type="PackedScene" path="res://modules/bouwmenu/bouwmenu.tscn" id="19_bouwmenu"]
 
 [node name="Kaasmarkt" type="Node3D"]
 script = ExtResource("1_match")
@@ -58,6 +59,8 @@ show_display = false
 [node name="torens" parent="." instance=ExtResource("14_torens")]
 
 [node name="bouwsels" parent="." instance=ExtResource("18_bouwsels")]
+
+[node name="bouwmenu" parent="." instance=ExtResource("19_bouwmenu")]
 
 [node name="effecten" parent="." instance=ExtResource("15_effecten")]
 

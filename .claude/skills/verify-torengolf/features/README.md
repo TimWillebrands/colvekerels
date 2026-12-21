@@ -47,6 +47,7 @@ then has exactly four H2 sections, in this order:
 ## Features
 
 - [Choose a class](./ambacht-kiezen.md): take a class's start in the web, at the start and with C between waves. Proven: `scenarios/ambacht_kiezen.txt`, `scenarios/ambacht_wisselen.txt`.
+- [Choose what to build: the build wheel](./bouwwiel.md): hold Q, steer, let go; tap Q and number keys without the mouse. Proven: `scenarios/bouwwiel.txt`.
 - [Build and sell a tower](./toren-bouwen.md): 1/2/3, place with left mouse, sell with X. Proven: `scenarios/toren_bouwen.txt`.
 - [Build decks and other pieces](./bouwsels.md): 4/5/6/7, edge, stack and grid, the glijbaan drop, bend and run-up, fine turning on open ground, X removes. Proven: `scenarios/vlonders_bouwen.txt`.
 - [Start a wave](./golven.md): G begins the first wave and calls the next one early. Proven: `scenarios/golf_starten.txt`.

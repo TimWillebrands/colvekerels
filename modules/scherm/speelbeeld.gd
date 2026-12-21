@@ -3,6 +3,11 @@ extends Control
 ## crosshair with the stroke under it, the build bar and one line for hints.
 ## It reads services every few frames, so it is right for late joiners and
 ## after a restart without replaying events; bus events only add the bumps.
+##
+## The build bar shows the build menu's current group: its kinds with the
+## number keys that take them, the groups as tabs above them, and the key
+## that opens the wheel. While the wheel is open the bar, the hint line and
+## the crosshair make room for it.
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
@@ -11,6 +16,7 @@ const Vizier = preload("res://modules/scherm/vizier.gd")
 const Knallen = preload("res://modules/scherm/knallen.gd")
 
 const TORENVAK := preload("res://modules/scherm/torenvak.tscn")
+const GROEPVAK := preload("res://modules/scherm/groepvak.tscn")
 
 ## Seconds between reading the services.
 @export var refresh_seconds := 0.1
@@ -32,6 +38,7 @@ var _message_urgent := false
 var _message_left := 0.0
 var _pulse := 0.0
 var _slots: Array[Torenvak] = []
+var _tabs: Array[PanelContainer] = []
 
 @onready var _cheese_box: Control = %KaasIcoon
 @onready var _cheeses: Label = %Kazen
@@ -57,7 +64,11 @@ var _slots: Array[Torenvak] = []
 @onready var _stroke_name: Label = %Slagnaam
 @onready var _windup: ProgressBar = %Opwind
 @onready var _blasts: Knallen = %Knallen
+@onready var _aim: Control = %Midden
 @onready var _line: Label = %Regel
+@onready var _build: Control = %Bouw
+@onready var _group_row: HBoxContainer = %Groepen
+@onready var _wheel_key: Label = %WielToets
 @onready var _build_bar: HBoxContainer = %Bouwbalk
 
 
@@ -71,6 +82,7 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	ctx.bus.on(&"towers.mode", _on_mode)
 	ctx.bus.on(&"structure.denied", _on_denied)
 	ctx.bus.on(&"structures.mode", _on_mode)
+	ctx.bus.on(&"buildmenu.group", _on_mode)
 	ctx.bus.on(&"match.reset", _on_reset)
 	_class_name.text = ""
 	_refresh()
@@ -106,6 +118,10 @@ func _process(delta: float) -> void:
 func _frame() -> void:
 	var building := str(Dienst.ask(ctx, &"towers", &"selected", [], "")) != "" \
 			or str(Dienst.ask(ctx, &"structures", &"selected", [], "")) != ""
+	var wheel_open := bool(Dienst.ask(ctx, &"buildmenu", &"wheel_open", [], false))
+	_aim.visible = not wheel_open
+	_line.visible = not wheel_open
+	_build.modulate.a = 0.0 if wheel_open else 1.0
 	var charge := float(Dienst.ask(ctx, &"stroke", &"charge", [], 0.0))
 	_windup.value = charge
 	_windup.modulate.a = 1.0 if charge > 0.01 else 0.0
@@ -264,21 +280,34 @@ func find_class(kind: String) -> Dictionary:
 	return {}
 
 
-## The towers, then the pieces to build with, each with its key.
+## What the "buildmenu" service says of itself, or {} without one.
+func _build_state() -> Dictionary:
+	var state: Variant = Dienst.ask(ctx, &"buildmenu", &"state", [], {})
+	return state if state is Dictionary else {}
+
+
+## The build menu's groups as tabs, and under them the kinds of the current
+## group, each with the number key that takes it.
 func _refresh_build_bar() -> void:
+	var found: Variant = Dienst.ask(ctx, &"buildmenu", &"groups", [], [])
+	var groups: Array = found if found is Array else []
+	var state := _build_state()
+	_build.visible = not groups.is_empty()
+	_wheel_key.text = str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
+	while _tabs.size() < groups.size():
+		var tab: PanelContainer = GROEPVAK.instantiate()
+		_group_row.add_child(tab)
+		_tabs.append(tab)
+	while _tabs.size() > groups.size():
+		_tabs.pop_back().queue_free()
 	var kinds: Array = []
-	var keys: Array[String] = []
-	var towers: Variant = Dienst.ask(ctx, &"towers", &"kinds", [], [])
-	if towers is Array:
-		for index in (towers as Array).size():
-			kinds.append(towers[index])
-			keys.append(str(index + 1))
-	var pieces: Variant = Dienst.ask(ctx, &"structures", &"kinds", [], [])
-	if pieces is Array:
-		for entry: Variant in pieces:
-			kinds.append(entry)
-			keys.append(str((entry as Dictionary).get("key", "")) if entry is Dictionary else "")
-	_build_bar.visible = not kinds.is_empty()
+	for index in groups.size():
+		var group: Dictionary = groups[index] if groups[index] is Dictionary else {}
+		var current := str(group.get("id", "")) == str(state.get("group", ""))
+		_tabs[index].theme_type_variation = &"VakGekozen" if current else &"Vak"
+		(_tabs[index].get_node(^"Naam") as Label).text = str(group.get("label", ""))
+		if current:
+			kinds = group.get("kinds", [])
 	while _slots.size() < kinds.size():
 		var slot: Torenvak = TORENVAK.instantiate()
 		slot.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -287,21 +316,11 @@ func _refresh_build_bar() -> void:
 	while _slots.size() > kinds.size():
 		_slots.pop_back().queue_free()
 	var coins := int(Dienst.ask(ctx, &"treasury", &"coins", [], 1 << 30))
-	var chosen := [str(Dienst.ask(ctx, &"towers", &"selected", [], "")), str(Dienst.ask(ctx, &"structures", &"selected", [], ""))]
+	var chosen := str(state.get("selected", ""))
 	for index in _slots.size():
 		var info: Dictionary = kinds[index] if kinds[index] is Dictionary else {}
 		var id := str(info.get("id", ""))
-		_slots[index].show_kind(info, keys[index], coins, id != "" and chosen.has(id), _unlock_text(id))
-
-
-## How the team unlocks this tower or piece, short enough for the build bar.
-func _unlock_text(kind: String) -> String:
-	var nodes: Variant = Dienst.ask(ctx, &"progress", &"team_nodes", [], [])
-	if nodes is Array:
-		for node: Variant in nodes:
-			if node is Dictionary and str(node.get("unlocks", "")) == kind:
-				return "Gilde, %s" % Dienst.count(int(node.get("cost", 0)), "punt", "punten")
-	return "Op slot"
+		_slots[index].show_kind(info, str(info.get("key", "")), coins, id != "" and id == chosen, Dienst.unlock_text(ctx, id))
 
 
 func _refresh_stroke() -> void:
@@ -353,13 +372,18 @@ func _standing_hint() -> String:
 	return ""
 
 
-## What to do in the bog: build the first kind of piece (the deck) across.
+## What to do in the bog: build the first kind of piece (the deck) across,
+## with the key that takes it now: its number, or else the wheel's.
 func _bog_hint() -> String:
 	var kinds: Variant = Dienst.ask(ctx, &"structures", &"kinds", [], [])
 	if not (kinds is Array) or (kinds as Array).is_empty():
 		return "Je zakt weg in het veen"
 	var first: Dictionary = kinds[0]
-	return "Je zakt weg in het veen  ·  leg %ss (%s) om erover te lopen" % [str(first.get("label", "")).to_lower(), first.get("key", "")]
+	var key := str(Dienst.ask(ctx, &"buildmenu", &"key_of", [str(first.get("id", ""))], ""))
+	if key == "":
+		key = str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
+	var how := " (%s)" % key if key != "" else ""
+	return "Je zakt weg in het veen  ·  leg %ss%s om erover te lopen" % [str(first.get("label", "")).to_lower(), how]
 
 
 # --- bus ---------------------------------------------------------------------

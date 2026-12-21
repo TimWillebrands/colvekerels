@@ -36,7 +36,11 @@ extends "res://core/module.gd"
 ##                                zipline the kolver hangs from or -1, world_joins: how many sockets
 ##                                not on a piece (the level's spots, a tower's or a house's sides)
 ##                                have a piece joined flush to them, aim_hit: where the build aim
-##                                from the eyes meets the world)
+##                                from the eyes meets the world; build_group: the group the build
+##                                bar shows, wheel_open, wheel_group and wheel_hover: the group and
+##                                the kind the build wheel points at; view_yaw and view_pitch: where
+##                                the kolver looks, in radians; stroke_charge: the wind-up, 0 to 1;
+##                                blast_charges)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
 ##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
@@ -313,6 +317,13 @@ func _snapshot() -> Dictionary:
 				if int(socket["piece"]) < 0 and bool(socket["taken"]):
 					joins += 1
 			s["world_joins"] = joins
+	var menu := ctx.service(&"buildmenu")
+	if menu != null:
+		var wheel: Dictionary = menu.state()
+		s["build_group"] = wheel["group"]
+		s["wheel_open"] = wheel["open"]
+		s["wheel_group"] = wheel["hover_group"]
+		s["wheel_hover"] = wheel["hover"]
 	var classes := ctx.service(&"classes")
 	if classes != null:
 		s["class"] = classes.class_of(me)
@@ -335,6 +346,10 @@ func _snapshot() -> Dictionary:
 	var stroke := ctx.service(&"stroke")
 	if stroke != null:
 		s["stroke"] = str(stroke.current_kind())
+		s["stroke_charge"] = snappedf(stroke.charge(), 0.01)
+	var blast := ctx.service(&"blast")
+	if blast != null:
+		s["blast_charges"] = snappedf(blast.charges(), 0.01)
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers != null:
 		var pos: Variant = kolvers.position_of(me)
@@ -344,6 +359,8 @@ func _snapshot() -> Dictionary:
 			s["kolver_z"] = snappedf(pos.z, 0.01)
 		var aim: Dictionary = kolvers.local_aim()
 		if not aim.is_empty():
+			s["view_yaw"] = snappedf(aim["yaw"], 0.001)
+			s["view_pitch"] = snappedf(aim["pitch"], 0.001)
 			var from: Vector3 = aim["origin"]
 			var hit := get_world_3d().direct_space_state.intersect_ray(
 				PhysicsRayQueryParameters3D.create(from, from + (aim["dir"] as Vector3) * 80.0, 1))

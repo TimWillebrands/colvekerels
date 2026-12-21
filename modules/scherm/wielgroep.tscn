@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[node name="Wielgroep" type="VBoxContainer"]
+mouse_filter = 2
+theme_override_constants/separation = -2
+alignment = 1
+
+[node name="Beeld" type="TextureRect" parent="."]
+custom_minimum_size = Vector2(46, 46)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Naam" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 21
+text = "Torens"
+horizontal_alignment = 1

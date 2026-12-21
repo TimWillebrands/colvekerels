@@ -1,6 +1,7 @@
 """Draws the textures of the scherm theme: parchment, ribbon, bars, little icons.
 
 Run from anywhere:  python3 -I modules/scherm/beelden/maak_beelden.py
+Name pictures to draw only those:  ... maak_beelden.py wiel.png
 It writes the PNGs next to itself. Godot imports them; thema.tres uses them.
 Colours follow the palette in the contract / docs (no pure black or white).
 """
@@ -8,6 +9,7 @@ Colours follow the palette in the contract / docs (no pure black or white).
 import math
 import os
 import random
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -108,6 +110,8 @@ def framed(w, h, base, seed, border=3, inset=4, amp=0.8, double=False, hatch=Tru
 
 
 def save(img, name):
+    if len(sys.argv) > 1 and name not in sys.argv[1:]:
+        return
     img.save(os.path.join(HERE, name))
     print("wrote", name)
 
@@ -226,6 +230,41 @@ def seal():
     save(img, "zegel.png")
 
 
+def wheel():
+    """The round sheet of the build wheel: parchment with an inked, wobbly rim."""
+    s = 384
+    mid = (s - 1) / 2.0
+    rnd = random.Random(21)
+    fill = np.asarray(paper(s, s, PARCH, 21)).astype(np.float32)
+    # darker toward the rim, as the square sheets are toward their edges
+    yy, xx = np.mgrid[0:s, 0:s]
+    out_of = np.hypot(xx - mid, yy - mid)
+    fill *= (0.86 + 0.14 * np.clip((180.0 - out_of) / 26.0, 0.0, 1.0))[..., None]
+    sheet = Image.fromarray(np.clip(fill, 0, 255).astype(np.uint8))
+
+    def ring(radius, amp, steps=120):
+        return [(mid + math.cos(i * math.tau / steps) * (radius + rnd.uniform(-amp, amp)),
+                 mid + math.sin(i * math.tau / steps) * (radius + rnd.uniform(-amp, amp))) for i in range(steps)]
+
+    rim = ring(182, 1.1)
+    mask = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(mask).polygon(rim, fill=255)
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    img.paste(sheet, (0, 0), mask)
+    d = ImageDraw.Draw(img)
+    # woodcut hatching just inside the lower right of the rim
+    for i in range(150):
+        a = math.radians(-35 + i * 1.0)
+        r = 176
+        x, y = mid + math.cos(a) * r, mid + math.sin(a) * r
+        ln = rnd.uniform(3, 7)
+        d.line([(x, y), (x - ln, y - ln)], fill=INK + (90,), width=1)
+    d.line(rim + [rim[0]], fill=INK + (255,), width=4, joint="curve")
+    inner = ring(172, 0.7)
+    d.line(inner + [inner[0]], fill=INK + (200,), width=1)
+    save(img, "wiel.png")
+
+
 def main():
     save(framed(128, 128, PARCH, 11, border=3, inset=4), "perkament.png")
     save(framed(128, 128, PARCH_LIGHT, 12, border=4, inset=5, double=True), "perkament_rand.png")
@@ -239,6 +278,7 @@ def main():
     icon_lock()
     icon_star()
     seal()
+    wheel()
 
 
 if __name__ == "__main__":

@@ -43,3 +43,13 @@ static func colour(value: Variant, fallback: Color) -> Color:
 ## "1 punt", "3 punten" and the like.
 static func count(amount: int, one: String, many: String) -> String:
 	return "%d %s" % [amount, one if amount == 1 else many]
+
+
+## How the team unlocks this tower or piece, short enough for a build slot.
+static func unlock_text(ctx: RefCounted, kind: String) -> String:
+	var nodes: Variant = ask(ctx, &"progress", &"team_nodes", [], [])
+	if nodes is Array:
+		for node: Variant in nodes:
+			if node is Dictionary and str(node.get("unlocks", "")) == kind:
+				return "Gilde, %s" % count(int(node.get("cost", 0)), "punt", "punten")
+	return "Op slot"
