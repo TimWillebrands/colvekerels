@@ -480,6 +480,16 @@ func _tower_joins(structures: Object, kolvers: Object, open: Vector3) -> void:
 	for id: int in towers.ids():
 		towers.request_sell(id)
 	await _ticks(3)
+	var me: Node = kolvers.local_kolver()
+	me.velocity = Vector3.ZERO
+	me.teleport(Transform3D(Basis.IDENTITY, open + Vector3(0.3, 0.6, 0)))
+	await _ticks(12)
+	eye = kolvers.local_aim()["origin"]
+	var beyond: Dictionary = towers.snap("pijltoren", {"origin": eye, "dir": (open + Vector3(-9, 0, 0.5) - eye).normalized()})
+	_expect("from on the deck, a look out over its edge to far beyond places the tower there, not on the edge", not beyond["on_socket"]
+		and (beyond["pos"] as Vector3).distance_to(open + Vector3(-9, 0, 0.5)) < 0.5, beyond)
+	_stand(kolvers, open + Vector3(7, 0, 4))
+	await _ticks(3)
 	structures.request_remove(deck)
 	await _ticks(3)
 

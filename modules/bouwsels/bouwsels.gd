@@ -6,14 +6,18 @@ extends "res://core/module.gd"
 ## edge and the next deck lies flush against it; aim at its middle and the next
 ## one stacks on top; aim near the edge of a square (or any level piece in
 ## group "aanleg") and it stands on the spot there, ready to build out from;
-## aim at open ground and it lands on a grid. Left mouse
+## aim at a tower's side or a house's door and it lies flush against that;
+## aim at open ground and it lands on a grid. In build mode the free spots
+## and edges near you that are not on a piece light up. Left mouse
 ## places (and stays in build mode), R turns, the wheel tries the other ways
 ## it fits, right mouse steps back. X removes the piece you look at.
 ##
 ## The kinds are scenes in `pieces` (vlonder.tscn, glijbaan.tscn,
 ## tokkelbaan.tscn, springplank.tscn), in the order of keys 4 to 7; each root
-## extends bouwstuk.gd and holds its sockets (aansluiting.gd). How pieces join
-## is in passen.gd. A piece appears at once; there is no build time.
+## extends bouwstuk.gd and holds its sockets (aansluiting.gd). Any node in the
+## scene tree with a socket under it offers a join the same way: a placed
+## piece, a tower, a house, a level node (sockets()). How pieces join is in
+## passen.gd. A piece appears at once; there is no build time.
 ##
 ## Pieces are a host-owned set that every peer and late joiner sees. Any peer
 ## asks; the host checks again and builds or denies.
@@ -281,12 +285,15 @@ func snap(kind: String, aim: Dictionary, turns := 0, variant := 0) -> Dictionary
 
 ## Where something with sockets `own` (in its own space, such as a tower's)
 ## joins for an aim {origin, dir, yaw}: {xf, target}, with one of `own` on the
-## free socket near the aim that it fits, or {} when no socket is near. Not
+## free socket within snap_radius of the aimed spot that it fits, or {} when
+## no socket is near. Only the aimed spot counts: a look out over a deck's
+## edge to somewhere far beyond does not join it (that is for pieces). Not
 ## held to the reach for pieces; the asker judges where it may stand.
 func join(own: Array[Dictionary], aim: Dictionary) -> Dictionary:
 	if own.is_empty() or aim.is_empty():
 		return {}
-	var spot: Variant = _aimed_spot(aim, false, own)
+	var no_edges: Array[Dictionary] = []
+	var spot: Variant = _aimed_spot(aim, false, no_edges)
 	if spot == null:
 		return {}
 	var found := Passen.candidates(own, sockets(), {"point": spot, "yaw": float(aim.get("yaw", 0.0))}, 0, 0,
