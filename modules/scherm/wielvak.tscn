@@ -1,0 +1,88 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/scherm/torenvak.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://modules/scherm/plaatje.tscn" id="2_plaatje"]
+[ext_resource type="Texture2D" path="res://modules/scherm/beelden/duit.png" id="3_duit"]
+
+[node name="Wielvak" type="PanelContainer"]
+custom_minimum_size = Vector2(150, 0)
+mouse_filter = 2
+theme_type_variation = &"Vak"
+script = ExtResource("1_script")
+selected_scale = 1.12
+grow_from = 0.5
+price_size = 22
+unlock_size = 18
+
+[node name="Inhoud" type="VBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Naam" type="Label" parent="Inhoud"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 22
+text = "Pijltoren"
+horizontal_alignment = 1
+
+[node name="Beeld" type="Control" parent="Inhoud"]
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Plaatje" parent="Inhoud/Beeld" instance=ExtResource("2_plaatje")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 54)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -27.0
+offset_top = -27.0
+offset_right = 27.0
+offset_bottom = 27.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Kap" type="PanelContainer" parent="Inhoud/Beeld"]
+layout_mode = 0
+offset_top = 2.0
+offset_right = 26.0
+offset_bottom = 28.0
+mouse_filter = 2
+theme_type_variation = &"Toets"
+
+[node name="Toets" type="Label" parent="Inhoud/Beeld/Kap"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"ToetsTekst"
+text = "1"
+horizontal_alignment = 1
+
+[node name="Prijs" type="HBoxContainer" parent="Inhoud"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="Munt" type="TextureRect" parent="Inhoud/Prijs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("3_duit")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Bedrag" type="Label" parent="Inhoud/Prijs"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 22
+text = "60"

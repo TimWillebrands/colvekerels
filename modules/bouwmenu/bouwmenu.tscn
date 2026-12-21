@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/bouwmenu/bouwmenu.gd" id="1_bouwmenu"]
+[ext_resource type="Script" path="res://modules/bouwmenu/bouwgroep.gd" id="2_groep"]
+[ext_resource type="Texture2D" path="res://modellen/plaatjes/pijltoren.png" id="3_torens"]
+[ext_resource type="Texture2D" path="res://modellen/plaatjes/vlonder.png" id="4_basis"]
+[ext_resource type="Texture2D" path="res://modellen/plaatjes/glijbaan.png" id="5_glijbanen"]
+[ext_resource type="Texture2D" path="res://modellen/plaatjes/tokkelpaal.png" id="6_navigatie"]
+
+[sub_resource type="Resource" id="groep_torens"]
+resource_name = "Torens"
+script = ExtResource("2_groep")
+id = &"torens"
+label = "Torens"
+icon = ExtResource("3_torens")
+
+[sub_resource type="Resource" id="groep_basis"]
+resource_name = "Basis"
+script = ExtResource("2_groep")
+id = &"basis"
+label = "Basis"
+icon = ExtResource("4_basis")
+
+[sub_resource type="Resource" id="groep_glijbanen"]
+resource_name = "Glijbanen"
+script = ExtResource("2_groep")
+id = &"glijbanen"
+label = "Glijbanen"
+icon = ExtResource("5_glijbanen")
+
+[sub_resource type="Resource" id="groep_navigatie"]
+resource_name = "Navigatie"
+script = ExtResource("2_groep")
+id = &"navigatie"
+label = "Navigatie"
+icon = ExtResource("6_navigatie")
+
+[sub_resource type="Resource" id="groep_overig"]
+resource_name = "Overig"
+script = ExtResource("2_groep")
+id = &"overig"
+label = "Overig"
+
+[node name="bouwmenu" type="Node3D"]
+script = ExtResource("1_bouwmenu")
+wheel_groups = Array[ExtResource("2_groep")]([SubResource("groep_torens"), SubResource("groep_basis"), SubResource("groep_glijbanen"), SubResource("groep_navigatie")])
+rest_group = SubResource("groep_overig")

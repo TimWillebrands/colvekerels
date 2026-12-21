@@ -1,8 +1,9 @@
 extends "res://core/module.gd"
 ## Building out over the bog: decks, ramps, ziplines and launchers that join
-## at their sockets. Press 4, 5, 6 or 7 to pick a piece: a see-through ghost of
-## it glides to where it would go, green where it may stand, red with the
-## reason where not, and the socket it would join lights up. Aim at a deck's
+## at their sockets. Take up a piece (select(), which the build menu calls): a
+## see-through ghost of it glides to where it would go, green where it may
+## stand, red with the reason where not, and the socket it would join lights
+## up. Aim at a deck's
 ## edge and the next deck lies flush against it; aim at its middle and the next
 ## one stacks on top; aim near the edge of a square (or any level piece in
 ## group "aanleg") and it stands on the spot there, ready to build out from;
@@ -11,8 +12,8 @@ extends "res://core/module.gd"
 ## it fits, right mouse steps back. X removes the piece you look at.
 ##
 ## The kinds are scenes in `pieces` (vlonder.tscn, glijbaan.tscn,
-## tokkelbaan.tscn, springplank.tscn), in the order of keys 4 to 7; each root
-## extends bouwstuk.gd and holds its sockets (aansluiting.gd). How pieces join
+## tokkelbaan.tscn, springplank.tscn), in the order the build menu lists them;
+## each root extends bouwstuk.gd and holds its sockets (aansluiting.gd). How pieces join
 ## is in passen.gd. A piece appears at once; there is no build time.
 ##
 ## Pieces are a host-owned set that every peer and late joiner sees. Any peer
@@ -33,8 +34,8 @@ extends "res://core/module.gd"
 ## one of them may be missing.
 ##
 ## Service "structures":
-##   kinds() -> Array[Dictionary]   [{id, label, description, category, cost, base_cost, unlocked, icon, key}]
-##                                  cost: what the local player pays; key: the key that picks it
+##   kinds() -> Array[Dictionary]   [{id, label, description, category, cost, base_cost, unlocked, icon}]
+##                                  cost: what the local player pays
 ##   select(kind) / selected()      local build mode; "" leaves it
 ##   snap(kind, aim, turns := 0, variant := 0) -> {xf, on_socket, ok, reason}
 ##                                  where the piece would go for an aim {origin, dir}
@@ -67,9 +68,10 @@ extends "res://core/module.gd"
 ##   bouwsels:grabbed, bouwsels:released, bouwsels:launched (to everyone).
 ## --bouwsels-unlocked treats every piece as unlocked (verification runs).
 ## Every piece body carries meta "structure_id".
-## Keys: 4 5 6 7 (bouwsels_1..4), X (bouwsels_weg), and in build mode left
-##   and right mouse (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and
-##   the wheel, which it swallows so no stroke, blast or stroke change goes off.
+## Keys: X (bouwsels_weg), and in build mode left and right mouse
+##   (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and the wheel, which
+##   it swallows so no stroke, blast or stroke change goes off. Choosing a
+##   kind is the build menu's.
 
 const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
@@ -87,8 +89,8 @@ enum Stap {
 	TWEEDE,   ## aiming the second end; the first stands at _first
 }
 
-## The piece kinds, in the order of keys 4, 5, 6, 7. Each is a scene whose
-## root extends bouwstuk.gd.
+## The piece kinds, in the order the build menu lists them. Each is a scene
+## whose root extends bouwstuk.gd.
 @export var pieces: Array[PackedScene] = []
 
 @export_group("Joining")
@@ -173,8 +175,6 @@ var _straps: Dictionary = {}  # peer id -> MeshInstance3D
 
 
 func _module_setup() -> void:
-	for index in 4:
-		InputUtil.ensure_key(StringName("bouwsels_%d" % (index + 1)), (KEY_4 + index) as Key)
 	InputUtil.ensure_key(&"bouwsels_weg", KEY_X)
 	InputUtil.ensure_key(&"bouwsels_draai", KEY_R)
 	InputUtil.ensure_mouse(&"bouwsels_plaats", MOUSE_BUTTON_LEFT)
@@ -223,8 +223,7 @@ func _module_teardown() -> void:
 func kinds() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var me := ctx.net.local_id()
-	for index in _order.size():
-		var kind := _order[index]
+	for kind in _order:
 		var proto := _proto(kind)
 		out.append({
 			"id": kind,
@@ -235,7 +234,6 @@ func kinds() -> Array[Dictionary]:
 			"base_cost": proto.cost,
 			"unlocked": _unlocked(kind),
 			"icon": proto.icon,
-			"key": str(4 + index),
 		})
 	return out
 
@@ -1016,13 +1014,6 @@ func _ground_at(x: float, z: float, near: float) -> float:
 func _unhandled_input(event: InputEvent) -> void:
 	if ctx == null or ctx.headless or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
-	for index in 4:
-		if event.is_action_pressed(StringName("bouwsels_%d" % (index + 1))):
-			if index < _order.size():
-				var kind := _order[index]
-				select("" if _kind == kind else kind)
-			get_viewport().set_input_as_handled()
-			return
 	if _stap != Stap.UIT:
 		if event.is_action_pressed(&"bouwsels_plaats"):
 			_place()

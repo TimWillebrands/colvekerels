@@ -1,14 +1,15 @@
 extends "res://core/module.gd"
-## Towers: built anywhere on open ground, not on a grid. Press 1, 2 or 3 to
-## place a kind: a see-through ghost of it follows the ground you aim at, with
-## its reach as a ring, green where it may stand and red with the reason where
-## not. Left mouse builds, right mouse or the same key leaves. X sells the
-## tower you look at. A new tower stands in a scaffold for a few seconds, then
-## works on its own.
+## Towers: built anywhere on open ground, not on a grid. Take up a kind
+## (select(), which the build menu calls): a see-through ghost of it follows
+## the ground you aim at, with its reach as a ring, green where it may stand
+## and red with the reason where not. Left mouse builds, right mouse leaves. X
+## sells the tower you look at. A new tower stands in a scaffold for a few
+## seconds, then works on its own.
 ##
 ## The kinds are scenes in `tower_scenes` (pijltoren.tscn, windmolen.tscn,
-## ijspegeltoren.tscn), in the order of keys 1, 2, 3; each scene holds its
-## numbers. The rules of where a tower may stand are the exports below.
+## ijspegeltoren.tscn), in the order the build menu lists them; each scene
+## holds its numbers. The rules of where a tower may stand are the exports
+## below.
 ##
 ## Towers are a host-owned set that every peer and late joiner sees. Only the
 ## host deals damage. Every peer aims the heads from its own view of the
@@ -41,17 +42,17 @@ extends "res://core/module.gd"
 ## Net: set "torens"; events torens:build, torens:sell (to the host),
 ##   torens:denied (to one peer), torens:ready, torens:act, torens:sold
 ##   (to everyone).
-## Keys: 1 2 3 (torens_1..3), X (torens_verkoop), and in build mode left and
-##   right mouse (torens_plaats, torens_terug), which it swallows so no stroke
-##   or blast goes off.
+## Keys: X (torens_verkoop), and in build mode left and right mouse
+##   (torens_plaats, torens_terug), which it swallows so no stroke or blast
+##   goes off. Choosing a kind is the build menu's.
 
 const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const TorenBasis = preload("res://modules/torens/toren.gd")
 
-## The tower kinds, in the order of keys 1, 2, 3. Each is a scene whose root
-## extends toren.gd.
+## The tower kinds, in the order the build menu lists them. Each is a scene
+## whose root extends toren.gd.
 @export var tower_scenes: Array[PackedScene] = []
 ## Shown around a tower while it is being built. Scaled to the tower's size.
 @export var scaffold_scene: PackedScene
@@ -110,9 +111,6 @@ var _aimed_label: Label3D
 
 
 func _module_setup() -> void:
-	InputUtil.ensure_key(&"torens_1", KEY_1)
-	InputUtil.ensure_key(&"torens_2", KEY_2)
-	InputUtil.ensure_key(&"torens_3", KEY_3)
 	InputUtil.ensure_key(&"torens_verkoop", KEY_X)
 	InputUtil.ensure_mouse(&"torens_plaats", MOUSE_BUTTON_LEFT)
 	InputUtil.ensure_mouse(&"torens_terug", MOUSE_BUTTON_RIGHT)
@@ -705,13 +703,6 @@ func _puff(at: Vector3, size: float, color: Color) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if ctx == null or ctx.headless or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
-	for index in 3:
-		if event.is_action_pressed(StringName("torens_%d" % (index + 1))):
-			if index < _order.size():
-				var kind := _order[index]
-				select("" if _selected == kind else kind)
-			get_viewport().set_input_as_handled()
-			return
 	if _selected != "":
 		if event.is_action_pressed(&"torens_plaats"):
 			_place()

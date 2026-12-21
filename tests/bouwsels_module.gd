@@ -105,11 +105,11 @@ func _run_solo() -> void:
 		await get_tree().physics_frame
 	await _ticks(10)
 
-	# The kinds, in key order, with their scenes' numbers.
+	# The kinds, in the order of `pieces`, with their scenes' numbers.
 	var kinds: Array = structures.kinds()
 	var ids: Array = kinds.map(func(k: Dictionary) -> String: return k["id"])
-	_expect("four kinds in key order", ids == ["vlonder", "glijbaan", "tokkelbaan", "springplank"], ids)
-	_expect("keys 4 to 7", kinds.map(func(k: Dictionary) -> String: return k["key"]) == ["4", "5", "6", "7"], kinds.map(func(k: Dictionary) -> String: return k["key"]))
+	_expect("four kinds in order", ids == ["vlonder", "glijbaan", "tokkelbaan", "springplank"], ids)
+	_expect("every kind names its group of the build menu", kinds.all(func(k: Dictionary) -> bool: return str(k["category"]) != "" and not k.has("key")), kinds.map(func(k: Dictionary) -> String: return str(k["category"])))
 	var costs := {}
 	for kind: Dictionary in kinds:
 		costs[kind["id"]] = _scene_number(kind["id"], "cost")

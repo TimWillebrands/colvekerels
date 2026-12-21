@@ -12,6 +12,7 @@ extends "res://core/module.gd"
 ##   slag.opwinden  wind-up: windup_seconds / (1 + v)             (local)
 ## Service "stroke": request_strike(kind, power), kind_ids(), current_kind(),
 ##   charge() -> float (0..1, the local wind-up), current_label() -> String,
+##   cancel(): puts down a stroke that is being wound up, without striking,
 ##   predict(kind, power) -> {points: PackedVector3Array, landing: Vector3 or
 ##     null}: where a stroke along the local aim would go now, until it first
 ##     touches something on layer WORLD (bots and tests use it too).
@@ -114,6 +115,11 @@ func current_kind() -> String:
 
 func charge() -> float:
 	return _charge
+
+
+func cancel() -> void:
+	_charging = false
+	_charge = 0.0
 
 
 func current_label() -> String:
