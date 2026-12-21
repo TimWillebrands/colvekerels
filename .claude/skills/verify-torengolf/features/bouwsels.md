@@ -11,12 +11,14 @@ bog) lays the next deck flush against it, level; aimed at a deck's middle it
 stacks one higher; on open ground it lands on a 2 m grid. Left mouse places
 it, spends its cost and stays in build mode; right mouse leaves. X removes the
 piece in the crosshair for half of what was paid. A kolver can walk from deck
-to deck and jump onto a stacked one.
+to deck and jump onto a stacked one, walk up stairs (Trap) one level at a
+time, and climb a ladder hung from an edge.
 
 ## Sub-features
 
 - `piece-select`: 4/5/6/7 picks Vlonder, Glijbaan, Tokkelbaan, Springplank; the build bar shows
-  them after the towers with key, cost and lock; the same key again or right mouse leaves.
+  them after the towers with key, cost and lock; the same key again or right mouse leaves. Trap
+  and Ladder follow in the bar with no key: no key picks them until the build wheel comes.
 - `piece-grid`: on open ground the ghost lands on the 2 m grid, turned from where the player faces;
   R turns it a quarter.
 - `piece-edge`: looking out past a free edge of a deck, from anywhere on the deck and anywhere
@@ -49,6 +51,18 @@ to deck and jump onto a stacked one.
   grijpen" under a rope and the keys while riding. With "tokkel.haak" W/S drive along it.
 - `piece-launch`: walking or running into a launcher throws the kolver about 6 m up; under a rope it
   catches the rope on the way up. The board squashes and springs back; a dust puff and a boing.
+- `piece-stairs`: Trap (6 duiten) is 2 x 2 m and rises one deck level, from 0.5 m at its low end to
+  1.5 m at its high end. Aimed at a deck's edge it joins with its low end and rises away from the
+  deck; the wheel's next way turns it to go down from the edge. Aimed at its high end the next trap
+  continues the staircase, and a deck joins there one level up. A kolver walks up and down it
+  without a jump and without leaving the ground.
+- `piece-ladder`: Ladder (4 duiten) is one level, 1 m wide. Aimed at a deck's edge it hangs from it,
+  its top level with the deck; aimed at a ladder's foot the next one hangs under it. Walking toward
+  it (from the bog too) takes hold: the line under the crosshair reads "W: omhoog · S: omlaag ·
+  Spatie: afspringen · Ctrl: loslaten". W climbs, S goes down to the ground, Space lets go with a hop
+  away, Ctrl drops; gravity does not pull while holding on. Ladders one under the other climb as
+  one, and at the top W steps onto the deck. Stepping backward (S) off the deck's edge takes hold
+  to climb down. X on a ladder removes it.
 
 ## How to get to it (user POV)
 
@@ -139,3 +153,11 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
   unlocks in, Tokkelbaan and Springplank show a lock in the bar until bought.
 - Coin amounts follow the scenes (`cost` on each piece, `refund` on the module). Compare with
   another snapshot, not fixed numbers.
+- Keys 4 to 7 do not reach Trap and Ladder. A driven scenario for them waits for the build wheel.
+- A ladder has no solid collision: the ball and the build aim go through it, and only X (which
+  looks for areas too) and climbing notice its `Klim` area, 0.6 m deep in front of it and 2 m high.
+  You take hold by walking toward the ladder; walking past it or away from it does nothing.
+- A ladder hung from the edge of the middle deck of a stack leads under the top deck, where a
+  kolver does not fit. Hang ladders from each deck of a stack in one column: they climb as one, to
+  the top deck.
+- A ladder takes the whole edge it hangs from: no deck joins that edge any more.

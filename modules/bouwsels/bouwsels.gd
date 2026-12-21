@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
-## Building out over the bog: decks, ramps, ziplines and launchers that join
-## at their sockets. Press 4, 5, 6 or 7 to pick a piece: a see-through ghost of
+## Building out over the bog: decks, ramps, ziplines, launchers, stairs and
+## ladders that join at their sockets. Press 4, 5, 6 or 7 to pick a piece: a see-through ghost of
 ## it glides to where it would go, green where it may stand, red with the
 ## reason where not, and the socket it would join lights up. Aim at a deck's
 ## edge and the next deck lies flush against it; aim at its middle and the next
@@ -11,8 +11,8 @@ extends "res://core/module.gd"
 ## it fits, right mouse steps back. X removes the piece you look at.
 ##
 ## The kinds are scenes in `pieces` (vlonder.tscn, glijbaan.tscn,
-## tokkelbaan.tscn, springplank.tscn), in the order of keys 4 to 7; each root
-## extends bouwstuk.gd and holds its sockets (aansluiting.gd). How pieces join
+## tokkelbaan.tscn, springplank.tscn, trap.tscn, ladder.tscn); keys 4 to 7
+## pick the first four, the rest have no key yet. Each root extends bouwstuk.gd and holds its sockets (aansluiting.gd). How pieces join
 ## is in passen.gd. A piece appears at once; there is no build time.
 ##
 ## Pieces are a host-owned set that every peer and late joiner sees. Any peer
@@ -26,6 +26,11 @@ extends "res://core/module.gd"
 ## thrown up (kolvers.launch_local, cancel_fall). The numbers are on the
 ## pieces: tokkelbaan.gd and springplank.gd. Every peer draws a strap from
 ## each rider's hands to the rope and makes the launcher's board kick.
+## A kolver in a ladder's `Klim` area takes hold when it walks toward the
+## ladder, or is in the air looking at it, and klim.gd carries it up and down
+## the ladders hung in one column (kolvers.carry_local; numbers in ladder.gd).
+## Others see a climber through the kolvers' own position sync; climbing
+## sends nothing. A trap is a ramp to walk on and needs no code.
 ##
 ## Uses "kolvers" (aim, positions), "arena" (markers pad, bouwverbod with
 ## forbids_pieces, aanleg with sockets()), "mods"
@@ -48,7 +53,8 @@ extends "res://core/module.gd"
 ##   line(id) -> {a: Vector3, b: Vector3}   the rope of a two-point piece, top to top; {} otherwise
 ##   riding() -> int                the line the local kolver rides, or -1
 ##   hint() -> String               a short Dutch line for the screen about
-##                                  riding (under a rope, on a rope), or ""
+##                                  riding (under a rope, on a rope) or the
+##                                  keys on a ladder, or ""
 ## Bus, every peer: emits "structure.built" {id, kind, pos, by},
 ##   "structure.removed" {id, kind, pos, refund, by},
 ##   "structure.grabbed" {id, by} and "structure.released" {id, by} (a rider
@@ -66,7 +72,8 @@ extends "res://core/module.gd"
 ##   bouwsels:grab, bouwsels:let_go, bouwsels:launch (to the host) and
 ##   bouwsels:grabbed, bouwsels:released, bouwsels:launched (to everyone).
 ## --bouwsels-unlocked treats every piece as unlocked (verification runs).
-## Every piece body carries meta "structure_id".
+## Every piece body carries meta "structure_id", and so does a ladder's Klim
+## area, which lies on the WORLD layer: X looks for areas too.
 ## Keys: 4 5 6 7 (bouwsels_1..4), X (bouwsels_weg), and in build mode left
 ##   and right mouse (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and
 ##   the wheel, which it swallows so no stroke, blast or stroke change goes off.
