@@ -26,6 +26,8 @@ class RosterEntry:
 	var state := State.WAITING
 
 const CONNECT_SECONDS := 20.0
+## EnetTransport has a range of ids for this many roster places.
+const MOST_CLIENTS := 16
 
 ## Client: its place on the host's roster, from 0, once join() has returned.
 var roster_place := -1
@@ -48,6 +50,10 @@ func host(port: int, roster: String) -> bool:
 		elif parts.size() > 1:
 			entry_made.start_after = parts[1]
 		_roster.append(entry_made)
+	var fault := _roster_fault()
+	if fault != "":
+		push_error("[lockstep] %s" % fault)
+		return false
 	_server = TCPServer.new()
 	if _server.listen(port, "127.0.0.1") != OK:
 		return false
@@ -69,6 +75,16 @@ func host(port: int, roster: String) -> bool:
 				stream.put_u8(place)
 				missing -= 1
 	return true
+
+
+func _roster_fault() -> String:
+	if _roster.size() > MOST_CLIENTS:
+		return "the roster has %d clients, and there are ids for %d" % [_roster.size(), MOST_CLIENTS]
+	var names := _roster.map(func(entry: RosterEntry) -> String: return entry.name)
+	for entry in _roster:
+		if entry.start_after != "" and entry.start_after not in names:
+			return "%s waits for %s, who is not on the roster" % [entry.name, entry.start_after]
+	return ""
 
 
 ## Client: blocks until the host gives it its first turn.

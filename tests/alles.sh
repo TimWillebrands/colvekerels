@@ -7,7 +7,8 @@
 #   tests/alles.sh --lijst                          # the names
 #
 # A test whose log has a script error fails with exit 70, whatever the test
-# itself concluded: Godot runs on past a script that does not compile.
+# itself concluded: Godot runs on past a script that does not compile. A test
+# that was killed before it could say how it ended fails with exit 71.
 #
 # The tests run side by side, ALLES_JOBS at a time (default: one per core).
 # Each runs at a fixed 60 frames per second with a fixed seed, so it does not
@@ -33,6 +34,7 @@ LOGS="${ALLES_LOGS:-$(mktemp -d)}"
 mkdir -p "$LOGS"
 LIMIT="${ALLES_LIMIT:-60}"
 SCRIPT_ERROR=70
+NO_VERDICT=71
 JOBS="${ALLES_JOBS:-$(nproc)}"
 
 KAAL="--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn"
@@ -124,7 +126,8 @@ wait
 
 failed=0
 for name in "${names[@]}"; do
-	read -r code took <"$LOGS/$name.exit"
+	code=$NO_VERDICT took=0
+	[ -f "$LOGS/$name.exit" ] && read -r code took <"$LOGS/$name.exit"
 	verdict=PASS
 	if [ "$code" -ne 0 ]; then
 		verdict=FAIL

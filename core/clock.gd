@@ -1,7 +1,7 @@
 extends RefCounted
 ## The time of the game, in seconds. It counts physics ticks, so it follows
-## --fixed-fps and Engine.time_scale; the wall clock follows neither. Use it
-## for anything the game times: a cooldown, a pause between sounds, a sway.
+## --fixed-fps; the wall clock does not. Use it for anything the game times:
+## a cooldown, a pause between sounds, a sway.
 
 
 ## Whole ticks while the physics run, and between two frames the point the
