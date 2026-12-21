@@ -128,8 +128,10 @@ enum Stap {
 @export var bad_color := Color("c8372d")
 ## The socket the ghost would join.
 @export var socket_color := Color("ffe08a")
-## In build mode, free spots the level offers (along a square's edge) within
-## this many metres light up softly: where a way out can start. 0 shows none.
+## In build mode, free sockets within this many metres that are not on a
+## piece (the spots along a square's edge, the sides of towers, a house's
+## door) light up softly where the chosen kind fits: where a way out can
+## start. A spot shows as a ring, an edge as a bar along it. 0 shows none.
 @export_range(0.0, 60.0, 0.5) var spot_light_range := 14.0
 
 var _set: ReplicatedSet
@@ -158,6 +160,8 @@ var _aimed := -1
 var _aimed_label: Label3D
 var _spot_lights: Array[MeshInstance3D] = []
 var _lit := 0  # how many of _spot_lights show now
+var _ring_mesh: TorusMesh  # what a lit spot looks like
+var _bar_mesh: BoxMesh     # what a lit edge looks like, one metre long
 var _open_spots: Dictionary = {}  # "kind index" -> whether a piece of kind fits on level socket index
 
 var _all_unlocked := false
@@ -1211,8 +1215,10 @@ func _show_aimed(id: int) -> void:
 	_aimed_label.modulate = Color("f4ecd6")
 
 
-## Softly lights the free level spots near the local kolver that the chosen
-## kind fits, or puts every light out.
+## Softly lights the free sockets near the local kolver that are not on a
+## piece (the level's, towers', scenery's) and that the chosen kind fits, or
+## puts every light out. A spot gets a ring lying on it; an edge (a socket
+## pointing sideways) a bar along its width, just outside it.
 func _light_spots(on: bool) -> void:
 	_lit = 0
 	var kolvers := ctx.service(&"kolvers")
@@ -1221,13 +1227,20 @@ func _light_spots(on: bool) -> void:
 		var all := sockets()
 		for index in all.size():
 			var socket: Dictionary = all[index]
-			var at: Vector3 = (socket["xf"] as Transform3D).origin
-			if int(socket["piece"]) >= 0 or bool(socket["taken"]) or at.distance_to(feet) > spot_light_range \
+			var xf: Transform3D = socket["xf"]
+			if int(socket["piece"]) >= 0 or bool(socket["taken"]) or xf.origin.distance_to(feet) > spot_light_range \
 					or not _open_spot(index):
 				continue
 			if _lit == _spot_lights.size():
-				_spot_lights.append(_make_spot_ring())
-			_spot_lights[_lit].global_position = at + Vector3.UP * 0.08
+				_spot_lights.append(_make_spot_light())
+			var light := _spot_lights[_lit]
+			if absf(xf.basis.z.y) < 0.3:
+				light.mesh = _bar_mesh
+				var along := xf.basis.orthonormalized() * Basis.from_scale(Vector3(maxf(float(socket.get("width", 1.0)), 0.2), 1.0, 1.0))
+				light.global_transform = Transform3D(along, xf.origin + xf.basis.z.normalized() * 0.04)
+			else:
+				light.mesh = _ring_mesh
+				light.global_transform = Transform3D(Basis.IDENTITY, xf.origin + Vector3.UP * 0.08)
 			_lit += 1
 	for index in _spot_lights.size():
 		_spot_lights[index].visible = index < _lit
@@ -1250,20 +1263,23 @@ func _open_spot(index: int) -> bool:
 	return _open_spots[key]
 
 
-## A soft ring lying on a free spot of the level.
-func _make_spot_ring() -> MeshInstance3D:
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.28
-	ring.outer_radius = 0.4
-	ring.rings = 24
-	ring.ring_segments = 4
+## A soft light for a free socket; _light_spots gives it a ring or a bar.
+func _make_spot_light() -> MeshInstance3D:
+	if _ring_mesh == null:
+		_ring_mesh = TorusMesh.new()
+		_ring_mesh.inner_radius = 0.28
+		_ring_mesh.outer_radius = 0.4
+		_ring_mesh.rings = 24
+		_ring_mesh.ring_segments = 4
+		_bar_mesh = BoxMesh.new()
+		_bar_mesh.size = Vector3(1.0, 0.07, 0.07)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.albedo_color = Color(socket_color, 0.7)
 	var light := MeshInstance3D.new()
 	light.name = "Plek"
-	light.mesh = ring
+	light.mesh = _ring_mesh
 	light.material_override = material
 	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	light.top_level = true

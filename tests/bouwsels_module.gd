@@ -7,7 +7,8 @@ extends "res://core/module.gd"
 ##
 ## First how pieces join (passen.gd on its own, no scene), then the host's
 ## rules with stand-in "treasury" and "progress" that come and go, removing
-## and the refund, the support rule, the two-point piece, a real kolver
+## and the refund, the support rule, decks against a tower's sides, the
+## two-point piece, a real kolver
 ## walking from deck to deck and jumping onto a stacked one, building out of a
 ## square's edge, looking out over a deck's edges from anywhere on it, and the
 ## two build modes leaving each other. Prints BOUWSELS PASS or BOUWSELS FAIL and exits
@@ -18,6 +19,7 @@ extends "res://core/module.gd"
 ## refuse); every peer reports the pieces it sees and the host compares them.
 
 const Passen = preload("res://modules/bouwsels/passen.gd")
+const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 
 class StillBrain extends RefCounted:
 	var yaw := 0.0
@@ -126,6 +128,7 @@ func _run_solo() -> void:
 	await _rules(structures, kolvers, arena, pad, mods, open, costs)
 	await _removing(structures, kolvers, open, costs)
 	await _support(structures, kolvers, open)
+	await _tower_sides(structures, kolvers, open)
 	await _two_points(structures, kolvers, open)
 	await _walking(structures, kolvers, open)
 	await _square_edges(structures, kolvers, arena, pad, open)
@@ -404,6 +407,64 @@ func _support(structures: Object, kolvers: Object, open: Vector3) -> void:
 	structures.request_remove(deck)
 	await _ticks(3)
 	_expect("without the tower it goes", structures.info(deck).is_empty(), structures.ids())
+
+
+## A tower offers an edge on each side: a deck asked for with an aim at its
+## side lies flush against it and may stand there. That deck can be removed
+## while the tower stands, and selling the tower frees the deck's edge again.
+func _tower_sides(structures: Object, kolvers: Object, open: Vector3) -> void:
+	var towers := ctx.service(&"towers")
+	if towers == null:
+		_expect("towers is there for the tower sides", false, null)
+		return
+	_stand(kolvers, open + Vector3(6, 0, 0.5))
+	await _ticks(3)
+	var before: int = towers.count()
+	towers.request_build("pijltoren", open, 0.0)
+	await _ticks(3)
+	_expect("a tower to build against", towers.count() == before + 1, towers.can_place("pijltoren", open))
+	if towers.count() == before:
+		return
+	var tower: int = towers.ids().back()
+	var at: Vector3 = towers.info(tower)["pos"]
+	var face := _side_of("pijltoren", Vector3.RIGHT)
+	var wanted := Transform3D(Basis.IDENTITY, at + Vector3(face.x + 1.0, 0, 0))
+	var eye: Vector3 = kolvers.local_aim()["origin"]
+	var aim := {"origin": eye, "dir": (at + Vector3(face.x, 0.8, 0.3) - eye).normalized(), "yaw": 0.0}
+	var snapped: Dictionary = structures.snap("vlonder", aim)
+	_expect("a deck aimed at a tower's side lies flush against it", snapped["on_socket"]
+		and (snapped["xf"] as Transform3D).origin.distance_to(wanted.origin) < 0.01, snapped)
+	_expect("and may stand there", snapped["ok"], snapped)
+	var deck := await _build(structures, "vlonder", snapped["xf"])
+	_expect("the tower's side is taken by the deck", _edge_at(structures, at + face, deck) == "taken", _edge_at(structures, at + face, deck))
+	structures.request_remove(deck)
+	await _ticks(3)
+	_expect("a deck against a tower can be removed", structures.info(deck).is_empty(), structures.ids())
+	deck = await _build(structures, "vlonder", wanted)
+	towers.request_sell(tower)
+	await _ticks(3)
+	_expect("selling the tower frees the deck's edge", towers.info(tower).is_empty() and _edge_at(structures, at + face, deck) == "free", _edge_at(structures, at + face, deck))
+	structures.request_remove(deck)
+	await _ticks(3)
+
+
+## Where the socket on a tower kind's side facing `out` sits, from its middle.
+func _side_of(kind: String, out: Vector3) -> Vector3:
+	var tower: Node = (load("res://modules/torens/%s.tscn" % kind) as PackedScene).instantiate()
+	var found := Vector3.INF
+	for socket: Dictionary in Aansluiting.of(tower):
+		if (socket["xf"] as Transform3D).basis.z.dot(out) > 0.99:
+			found = (socket["xf"] as Transform3D).origin
+	tower.free()
+	return found
+
+
+## "taken" or "free" for the socket of piece `id` at `spot`, or "none".
+func _edge_at(structures: Object, spot: Vector3, id: int) -> String:
+	for socket: Dictionary in structures.sockets():
+		if int(socket["piece"]) == id and (socket["xf"] as Transform3D).origin.distance_to(spot) < 0.05:
+			return "taken" if socket["taken"] else "free"
+	return "none"
 
 
 func _two_points(structures: Object, kolvers: Object, open: Vector3) -> void:

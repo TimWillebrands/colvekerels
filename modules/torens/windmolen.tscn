@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://modules/torens/windmolen.gd" id="1_molen"]
 [ext_resource type="PackedScene" path="res://modellen/windmolen.glb" id="2_basis"]
 [ext_resource type="PackedScene" path="res://modellen/windmolen_wieken.glb" id="3_wieken"]
+[ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="9_aan"]
 
 [sub_resource type="BoxShape3D" id="vorm"]
 size = Vector3(2.3, 5.0, 2.3)
@@ -38,3 +39,23 @@ shape = SubResource("vorm")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.2, 1.35)
 
 [node name="Model" parent="Wieken" instance=ExtResource("3_wieken")]
+
+[node name="RandVoor" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 1.15)
+script = ExtResource("9_aan")
+width = 2.3
+
+[node name="RandAchter" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.5, -1.15)
+script = ExtResource("9_aan")
+width = 2.3
+
+[node name="RandLinks" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -1.15, 0.5, 0)
+script = ExtResource("9_aan")
+width = 2.3
+
+[node name="RandRechts" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 1.15, 0.5, 0)
+script = ExtResource("9_aan")
+width = 2.3

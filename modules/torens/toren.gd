@@ -8,6 +8,9 @@ extends StaticBody3D
 ##   Vorm    CollisionShape3D: the simple shape kolvers and balls bump into
 ##   Basis   Node3D: the part that stands still (the model, or stand-ins)
 ##   and a moving part at its pivot (Kop or Wieken), used by the behaviour.
+##   Rand*  sockets (modules/bouwsels/aansluiting.gd) of kind "rand" on the
+##           faces of Vorm at deck height, so a deck lies flush against a side.
+##           A built tower offers them, also while in the scaffold.
 ##
 ## The torens module instantiates the scene for a built tower, for the ghost
 ## shown while placing, and once as a template to read the numbers from.
@@ -82,7 +85,7 @@ func _ready() -> void:
 	if is_ghost or torens == null:
 		return
 	for child in get_children():
-		if child is Node3D and not (child is CollisionShape3D):
+		if child is Node3D and not (child is CollisionShape3D or child is Aansluiting):
 			_visual_rest[child] = (child as Node3D).position
 	if not is_ready and not torens.ctx.headless:
 		var scene: PackedScene = torens.scaffold_scene
