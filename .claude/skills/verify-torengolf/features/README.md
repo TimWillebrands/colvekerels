@@ -51,4 +51,5 @@ then has exactly four H2 sections, in this order:
 - [Build decks and other pieces](./bouwsels.md): 4/5/6/7, edge, stack and grid, the glijbaan drop, bend and run-up, fine turning on open ground, X removes. Proven: `scenarios/vlonders_bouwen.txt`.
 - [Start a wave](./golven.md): G begins the first wave and calls the next one early. Proven: `scenarios/golf_starten.txt`.
 - [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, R and the wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt` (speelgoed).
+- [The mist on the bog](./veennevel.md): a low mist on the bog, none on the square, a cloud at a wading kolver's feet. Proven: `scenarios/veennevel.txt` (screenshots).
 - [The book](./boek.md): Tab opens it: the growth web and the guild tree, where points are spent. Proven by `boek`.

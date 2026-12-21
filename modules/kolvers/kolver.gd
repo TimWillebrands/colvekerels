@@ -13,6 +13,8 @@ extends SUCC
 ##   Rig          follows the body, smoothed between ticks and on stairs
 ##   Rig/Lijf     everything visible goes in here; it is squashed to crouch
 ##   Rig/Lijf/Jas takes the player's colour (optional)
+##   Rig/Voetnevel mist that swirls around the feet while the kolver wades in
+##                the bog, on every peer (optional; gone on a headless peer)
 ##   CameraRig    the camera; removed for other players
 ## set_look() swaps what is under Rig/Lijf for another figure (a class's
 ## model) and adds a small marker in the player's colour above the head.
@@ -99,6 +101,8 @@ var in_bog := false
 var carrier: Object
 
 var _lijf: Node3D
+## Rig/Voetnevel, or null.
+var _voetnevel: GPUParticles3D
 ## The figure under Rig/Lijf when it can move, or null.
 var _figure: Node3D
 var _color := Color.GRAY
@@ -119,6 +123,10 @@ func setup(p_peer: int, p_local: bool, p_net: Net, headless: bool, color: Color)
 	if not is_local:
 		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_lijf = get_node("Rig/Lijf")
+	_voetnevel = get_node_or_null("Rig/Voetnevel") as GPUParticles3D
+	if _voetnevel != null and headless:
+		_voetnevel.free()
+		_voetnevel = null
 	_color = color
 	# Our own copy, so bonuses for one kolver never touch the shared resource.
 	if config != null:
@@ -436,6 +444,8 @@ func _process(delta: float) -> void:
 			basis = Basis(found[1] as Quaternion)
 	_squash(delta)
 	_move_figure(delta)
+	if _voetnevel != null:
+		_voetnevel.emitting = in_bog_now()
 	super(delta)
 
 

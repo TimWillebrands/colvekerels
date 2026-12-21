@@ -5,8 +5,12 @@ extends Node3D
 ## little below the ground: it shows only where a `Sloot` lowers the ground
 ## beneath it. Not solid; what lies under it is the bed. It looks like a mesh
 ## of flat triangles that rise and fall gently and mirror the scene.
+##
+## In group "water": a boggy `Veld` lays no mist where the sheet lies above
+## its ground.
 
 const SHADER := preload("res://bouwdoos/water.gdshader")
+const GROUP := &"water"
 
 @export var size := Vector2(200, 200):
 	set(value):
@@ -48,6 +52,10 @@ const SHADER := preload("res://bouwdoos/water.gdshader")
 
 var _visual: MeshInstance3D
 var _material: ShaderMaterial
+
+
+func _enter_tree() -> void:
+	add_to_group(GROUP)
 
 
 func _ready() -> void:

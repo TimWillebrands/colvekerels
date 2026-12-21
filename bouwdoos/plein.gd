@@ -6,7 +6,8 @@ extends Node3D
 ## feet. It lies a hair above a `Straat`, so it wins where they meet.
 ##
 ## In group "vaste_grond": while `firm`, a boggy `Veld` under it is firm
-## ground. A module asks covers(point, margin).
+## ground. A module asks covers(point, margin). It sends ground_changed when
+## the ground it covers changes, so the `Veld` lays its mist again.
 ##
 ## In group "aanleg": while `build_from_edges`, a row of spots runs just inside
 ## each edge where a build piece may stand, facing out, so players can build
@@ -16,8 +17,14 @@ extends Node3D
 const SHADER := preload("res://bouwdoos/keien.gdshader")
 const FIRM_GROUP := &"vaste_grond"
 
+## The square moved, changed size or turned firm or not.
+signal ground_changed
+
 ## On: the ground under the square is firm, even on a boggy `Veld`.
-@export var firm := true
+@export var firm := true:
+	set(value):
+		firm = value
+		ground_changed.emit()
 ## On: pieces may stand on a row of spots along each edge, the first piece of
 ## a way out of the square.
 @export var build_from_edges := true:
@@ -76,7 +83,13 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	set_notify_transform(Engine.is_editor_hint())
 	_rebuild()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED:
+		ground_changed.emit()
 
 
 ## True when the square is firm and the point lies on it, seen from above,
@@ -139,3 +152,4 @@ func _rebuild() -> void:
 			_spots.queue_free()
 		_spots = Aanleg.preview(sockets(), global_transform)
 		add_child(_spots, false, Node.INTERNAL_MODE_BACK)
+	ground_changed.emit()

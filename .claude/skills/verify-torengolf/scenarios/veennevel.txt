@@ -1,0 +1,58 @@
+# Kaasmarkt: the mist on the bog. A low mist lies on the bog and stops where the
+# ground is firm. Pick a class, stand at the square's west edge looking out over
+# the bog, build a row of decks over the brook and look from its end, then step
+# off into the bog (mist curls round the feet) and look back at the square.
+wait 3
+tap 1                       # pick a class: captures the mouse
+wait 1
+walkto 32.2 7.6             # near the square's west edge
+face 20 5                   # look west, over the brook and the bog
+wait 1.5
+state rand
+shot 01_rand_van_plein
+expect rand kolver_y < 0.2
+tap 4                       # vlonder
+wait 0.6
+aim 30.5 0 5
+wait 0.6
+click left
+wait 0.4
+walkto 30.5 5               # onto the deck
+face 20 5
+aim 27.5 0 5
+wait 0.5
+click left
+wait 0.4
+aim 25.5 0 5
+wait 0.5
+click left
+wait 0.4
+aim 23.5 0 5
+wait 0.5
+click left
+wait 0.4
+walkto 26.5 5
+aim 21.5 0 5
+wait 0.5
+click left
+wait 0.4
+state rij
+expect rij structures == 5
+click right                 # leave build mode
+wait 0.3
+walkto 22.5 5               # the end of the row, over the bog
+face 10 5
+wait 1.5
+state vlonder
+shot 02_vanaf_vlonder
+expect vlonder kolver_y >= 0.45
+walkto 19.5 5 8             # step off into the bog
+face 10 8
+wait 2
+state dras
+shot 03_in_dras
+expect dras kolver_y < 0.2
+face 36 10                  # look back at the square: the edge of the bog
+wait 1.5
+shot 04_terug_naar_plein
+quit
