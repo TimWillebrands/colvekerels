@@ -34,7 +34,7 @@ extends "res://core/module.gd"
 ##
 ## Service "structures":
 ##   kinds() -> Array[Dictionary]   [{id, label, description, category, cost, base_cost, unlocked, icon, key}]
-##                                  cost: what the local player pays; key: the key that picks it
+##                                  cost: what the local player pays; key: the key that picks it, "" for none
 ##   select(kind) / selected()      local build mode; "" leaves it
 ##   snap(kind, aim, turns := 0, variant := 0) -> {xf, on_socket, ok, reason}
 ##                                  where the piece would go for an aim {origin, dir}
@@ -235,7 +235,7 @@ func kinds() -> Array[Dictionary]:
 			"base_cost": proto.cost,
 			"unlocked": _unlocked(kind),
 			"icon": proto.icon,
-			"key": str(4 + index),
+			"key": str(4 + index) if index < 4 else "",
 		})
 	return out
 
