@@ -1,6 +1,6 @@
 shader_type spatial;
-// One puff of the mist on a boggy `Veld`: a soft, wispy blob that faces the
-// camera. A puff fades out where it touches the ground or anything standing
+// One puff of the mist on a boggy `Veld`, or at the feet of a kolver that
+// wades in it: a soft, wispy blob that faces the camera. A puff fades out where it touches the ground or anything standing
 // in it, above the top of the mist, close to the camera and wherever the
 // ground under it is not bog (the field's bog mask). `veld.gd` sets the
 // uniforms; the look is edited in the Mist group of the `Veld`.
@@ -18,8 +18,9 @@ uniform float soft_contact = 0.5;
 uniform vec2 clear_near = vec2(1.5, 5.0);
 // Which way the wisps inside a puff creep.
 uniform vec2 drift = vec2(0.1, 0.05);
-// 1 where the ground is bog, 0 where it is firm or open water.
-uniform sampler2D bog : filter_linear, repeat_disable;
+// 1 where the ground is bog, 0 where it is firm or open water. Without one
+// (the mist at a wading kolver's feet) the puff shows everywhere.
+uniform sampler2D bog : hint_default_white, filter_linear, repeat_disable;
 // World to the bog mask: uv in x and z, height above the field in y.
 uniform mat4 bog_from_world;
 uniform sampler2D depth : hint_depth_texture, filter_nearest;
