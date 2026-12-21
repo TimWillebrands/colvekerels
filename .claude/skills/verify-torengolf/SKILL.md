@@ -71,6 +71,8 @@ xvfb-run -a -s "-screen 0 1600x900x24" $GODOT --path . --resolution 1600x900 -- 
   `SCRIPT ERROR` in `godot.log`.
 - `VERIFY_TIMEOUT=SECONDS` changes the overall limit (default 120). Reaching
   it exits 2 with no verdict.
+- `VERIFY_SIZE=1280x720` changes the size of the window and the virtual
+  screen (default 1600x900).
 - Do not use `--headless`: the gameplay modules ignore input without a
   window, and the driver refuses to run.
 
@@ -100,7 +102,7 @@ list is in the header of `drive_module.gd`. The ones you need most:
 | `aim X Y Z` | One mouse motion that puts the crosshair on world point X, Y, Z. |
 | `walkto X Z` | Hold W and steer with the mouse until there. Fails the run if it gets stuck; give waypoints around walls and water. |
 | `shot NAME` | Save `NAME.png` of the window. |
-| `state NAME` | Save `NAME.json`: book_open, book_choosing, phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, class, mobs, balls, pins_standing, stroke, kolver_x/y/z, mouse_captured. |
+| `state NAME` | Save `NAME.json`: book_open, book_choosing, phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, build_group, wheel_open, wheel_group, wheel_hover, class, mobs, balls, pins_standing, stroke, stroke_charge, blast_charges, kolver_x/y/z, view_yaw, view_pitch, mouse_captured. |
 | `expect NAME KEY OP VALUE` | Check a snapshot key. `""` is empty; `start.coins` compares with another snapshot. |
 | `quit` | End the run with the verdict. |
 

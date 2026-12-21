@@ -10,12 +10,14 @@
 #   log.txt (every step and check), godot.log, *.png, *.json, exit_code, command
 # Exit: 0 PASS, 1 a check failed, 2 timed out (VERIFY_TIMEOUT, default 120 s),
 #       143/137 driver never got ready (see godot.log for SCRIPT ERROR), other = crash.
-# GODOT overrides the binary. The game runs solo: no port, no shared data.
+# GODOT overrides the binary. VERIFY_SIZE (default 1600x900) is the size of the
+# window and of the virtual screen. The game runs solo: no port, no shared data.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 GODOT="${GODOT:-$HOME/Downloads/Godot_v4.8-stable_linux.x86_64/Godot_v4.8-stable_linux.x86_64}"
+SIZE="${VERIFY_SIZE:-1600x900}"
 SCENARIO="${1:-}"
 if [[ -z "$SCENARIO" ]]; then
 	echo "usage: drive.sh SCENARIO [GAME_ARG ...]; scenarios: $(ls "$HERE/scenarios")" >&2
@@ -34,10 +36,10 @@ if [[ ! -f "$REPO/.godot/global_script_class_cache.cfg" ]]; then
 	"$GODOT" --headless --path "$REPO" --import > "$OUT/import.log" 2>&1
 fi
 
-CMD=("$GODOT" --path "$REPO" --resolution 1600x900 --
+CMD=("$GODOT" --path "$REPO" --resolution "$SIZE" --
 	--solo "--with=drive:res://.claude/skills/verify-torengolf/drive_module.gd"
 	"--drive=$SCENARIO" "--drive-out=$OUT" "--quit-after=${VERIFY_TIMEOUT:-120}" "$@")
-printf '%q ' xvfb-run -a -s "-screen 0 1600x900x24" "${CMD[@]}" > "$OUT/command"
+printf '%q ' xvfb-run -a -s "-screen 0 ${SIZE}x24" "${CMD[@]}" > "$OUT/command"
 echo >> "$OUT/command"
 git -C "$REPO" rev-parse --short HEAD > "$OUT/revision" 2>/dev/null
 git -C "$REPO" status --porcelain >> "$OUT/revision" 2>/dev/null
@@ -48,7 +50,7 @@ exec 9>"${TMPDIR:-/tmp}/torengolf-drive.lock"
 flock 9
 
 # Own process group, so cleanup.sh can stop exactly this run (xvfb-run, Xvfb, Godot).
-setsid xvfb-run -a -s "-screen 0 1600x900x24" "${CMD[@]}" > "$OUT/godot.log" 2>&1 &
+setsid xvfb-run -a -s "-screen 0 ${SIZE}x24" "${CMD[@]}" > "$OUT/godot.log" 2>&1 &
 PG=$!
 echo $PG > "$OUT/pgid"
 # A driver that never starts (parse error, missing class) would otherwise sit until the timeout.

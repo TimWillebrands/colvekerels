@@ -1,0 +1,136 @@
+# Kaasmarkt: choose what to build from the build wheel. Hold Q, steer with the
+# mouse, let go: one gesture, with the mouse captured all the while. First a
+# vlonder (the group Basis, to the right) and one built on the square, then a
+# pijltoren (the group Torens, on top; the first of its three kinds stands up
+# and a little to the left) and one built on the square's east edge. While the
+# wheel is open the view stays where it was, so what is built lands where the
+# crosshair was before it opened. After that: the wheel with a kind the purse
+# cannot pay, leaving with right mouse (no blast), a stroke being wound up when
+# the wheel opens (put down, not struck), and the keys alone: a tap of Q for
+# the next group, a number key for a kind of the group the bar shows.
+# `look DX DY` steers the wheel: 280 pixels is the way out to the ring of kinds.
+# Runs at 1280x720 too (VERIFY_SIZE=1280x720).
+wait 3
+tap 1                       # take the first class start: closes the book, captures the mouse
+wait 1
+state start
+expect start build_group == torens
+expect start wheel_open == false
+shot 01_balk                # the build bar: "Q houden: bouwwiel", the groups, the towers on keys 1 to 3
+walkto 31.8 14.2            # across the road to the square's south-west part
+wait 0.6                    # the kolver slides on a little, away from the spot
+face 44 14                  # look east over the square (+X)
+aim 34 0 14                 # the crosshair on open ground: the grid cell at (34, 14)
+aim 34 0 14                 # (one motion turns a little too far, more so in a small
+aim 34 0 14                 # window; three settle on the spot)
+wait 0.3
+down Q                      # the wheel opens
+wait 0.4
+state open
+shot 02_wiel_open           # four groups around the seal "Niets"; the towers, the current group, fanned out
+expect open wheel_open == true
+expect open wheel_hover == ""
+look 200 0                  # steer right: Basis, and its one kind
+wait 0.3
+state op_vlonder
+shot 03_wiel_vlonder        # Basis lit, the Vlonder card chosen: name, key 1, 5 duiten
+expect op_vlonder wheel_group == basis
+expect op_vlonder wheel_hover == vlonder
+expect op_vlonder view_yaw == open.view_yaw       # the mouse steered the wheel, not the view
+expect op_vlonder view_pitch == open.view_pitch
+up Q                        # let go: the vlonder is taken up
+wait 0.4
+state vlonder_gekozen
+shot 04_vlonder_ghost       # the wheel is gone, the ghost lies where the crosshair was
+expect vlonder_gekozen wheel_open == false
+expect vlonder_gekozen structure_selected == vlonder
+expect vlonder_gekozen build_group == basis
+expect vlonder_gekozen structures == 0            # letting go placed nothing
+click left                  # build it
+wait 0.4
+state vlonder_gebouwd
+expect vlonder_gebouwd structures == 1
+expect vlonder_gebouwd structure_spots has vlonder@34.0,0.0,14.0
+expect vlonder_gebouwd coins < start.coins
+click right                 # leave build mode
+wait 0.3
+walkto 33.5 1.6             # to the north edge of the square, past the barrels
+walkto 42.5 1.6             # east along it, north of the stalls; the kolver slides on and
+wait 0.6                    # must stop short of the lantern post at x 46, which hides the spot
+aim 48 0 3.5                # the east edge of the square, outside the no-build circle
+aim 48 0 3.5
+aim 48 0 3.5
+wait 0.3
+down Q                      # the wheel again: it opens on Basis now
+wait 0.4
+look -100 -173              # up and a little left: Torens, its first kind
+wait 0.3
+state op_toren
+shot 05_wiel_pijltoren      # Torens lit; Pijltoren chosen, the two locked towers say how the guild unlocks them
+expect op_toren wheel_group == torens
+expect op_toren wheel_hover == pijltoren
+up Q
+wait 0.4
+state toren_gekozen
+shot 06_toren_ghost
+expect toren_gekozen tower_selected == pijltoren
+expect toren_gekozen build_group == torens
+expect toren_gekozen towers == 0
+click left                  # build it
+wait 5
+state toren_gebouwd
+shot 07_gebouwd
+expect toren_gebouwd towers == 1
+expect toren_gebouwd coins < vlonder_gebouwd.coins
+expect toren_gebouwd tower_selected == ""         # building a tower leaves build mode by itself
+down Q
+wait 0.4
+look -100 -173              # the pijltoren again: the purse no longer holds its price
+wait 0.3
+state te_duur
+shot 08_wiel_te_duur        # its price in red
+expect te_duur wheel_hover == pijltoren
+mouse right down            # right mouse: leave without choosing
+wait 0.2
+state weg
+expect weg wheel_open == false
+mouse right up
+up Q
+wait 0.4
+state niets
+expect niets tower_selected == ""
+expect niets structure_selected == ""
+expect niets towers == 1
+expect niets blast_charges >= toren_gebouwd.blast_charges   # the right mouse set off no blast
+mouse left down             # wind up a stroke
+wait 0.4
+state haalt_uit
+expect haalt_uit stroke_charge > 0
+down Q                      # opening the wheel puts the stroke down
+wait 0.4
+state wiel_en_slag
+expect wiel_en_slag wheel_open == true
+expect wiel_en_slag stroke_charge == 0
+mouse left up               # the wheel's now: no stroke goes off
+up Q                        # let go in the middle: nothing is chosen
+wait 0.3
+state rustig
+expect rustig wheel_open == false
+expect rustig stroke_charge == 0
+expect rustig tower_selected == ""
+expect rustig structure_selected == ""
+hold Q 0.05                 # keys only: a short tap is the next group
+wait 0.3
+state tik
+expect tik wheel_open == false
+expect tik build_group == basis
+tap 1                       # key 1 of the group the bar shows
+wait 0.4
+state toets
+shot 09_toetsen             # the bar shows Basis, the vlonder in hand
+expect toets structure_selected == vlonder
+tap 1                       # the same key puts it away
+wait 0.3
+state uit
+expect uit structure_selected == ""
+quit
