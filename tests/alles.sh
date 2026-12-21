@@ -28,6 +28,7 @@ SOLO="$GODOT --headless --path . -- --solo"
 TESTS=(
 	"loop|$SOLO --ruleset=speelgoed --with=loop:res://tests/loop_module.gd"
 	"dras|$SOLO --ruleset=speelgoed --with=dras:res://tests/dras_module.gd"
+	"veennevel|$SOLO --ruleset=speelgoed --with=veennevel:res://tests/veennevel_module.gd"
 	"opstap|$SOLO --ruleset=speelgoed --with=opstap:res://tests/opstap_module.gd"
 	"surf|$GODOT --headless --fixed-fps 60 --path . -- --solo --ruleset=speelgoed --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd"
 	"baan|$SOLO --level=res://levels/kaasmarkt.tscn --with=baan:res://tests/baan_module.gd"
