@@ -82,6 +82,9 @@ Almost everything is a scene or a property. Code is for behaviour.
 | How a kolver looks | `modules/kolvers/kolver.tscn` | The nodes under `Rig/Lijf`. |
 | How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
 | How the bog holds a kolver | `rulesets/kaasmarkt.tscn`, node `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |
+| The mist on the bog: on or off, thickness, height, colour, drift, puff size | The level, its boggy `Veld` (`levels/kaasmarkt.tscn`, node `Grond/Veld`) | The Mist group: `mist`, `mist_thickness`, `mist_height`, `mist_colour`, `mist_drift`, `mist_puff_size`, `mist_spacing`, `mist_max_puffs` (the bound on its cost), `mist_clear_near`. |
+| The mist at the feet of a kolver that wades | `modules/kolvers/voetnevel.tscn` | `amount`, `lifetime`, the process material (ring, swirl), the material's `colour` and `thickness`. |
+| How a puff of mist looks: shape, wisps, soft edges | `bouwdoos/veennevel.gdshader` | The shader; both mists use it. |
 | A ball: mass, bounce, size, look | `modules/ballen/bal_klei.tscn` | The RigidBody3D and its children. |
 | A pin | `modules/kegels/kegel.tscn` | The same. |
 | The strokes: loft, speed, spin, how many | `rulesets/speelgoed.tscn`, node `slag` | The `kinds` list. |
@@ -160,7 +163,11 @@ its feet. In the bog it keeps `bog_speed` of its run speed (0.08, about half a
 metre a second) and `bog_jump` of its jump height (0: the jump key does
 nothing there, or holding it would hop across faster than wading), and a
 landing from the air keeps `bog_landing_keep` of its horizontal speed. Houses, models, blocks
-and built pieces are firm. A blast still throws a kolver out. `kolver.gd`
+and built pieces are firm. A low mist lies on the bog, so a player sees where it is: the boggy
+`Veld` builds it from a mask of the places a kolver would sink in (the field, minus what a firm
+piece covers, minus ground under a `Water` sheet), as GPU particles born only there, and builds
+it again with the field; in the editor also when a `Plein` or a `Straat` changes. A headless host
+builds none. A kolver in the bog has a cloud of mist at its feet on every peer (`in_bog_now()`). A blast still throws a kolver out. `kolver.gd`
 derives its config in one place, from the base tuning, the bonuses
 (`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales
 `stop_speed` with the bog too: below it Quake friction takes a fixed bite
@@ -202,7 +209,7 @@ Create Node dialog:
 | `Kaasmarkt` | Where the road ends: the cheeses on it are the team's lives. |
 | `Bouwverbod` | A circle where no tower may be built. Decks and other pieces may, unless `forbids_pieces` is on. |
 | `Aanleg` | A row of spots where a build piece may stand: the start of a way out from a quay, a platform, a jetty. Its +Z points away from the firm side; `length` and `spacing` set the row. Shows yellow dots in the editor. |
-| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast. |
+| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast, under a low mist (the Mist group) that stops at firm pieces and open water. |
 | `Sloot`, `Water` | A stream or ditch drawn like a road, and the sheet of water that fills it. |
 | `Straat`, `Plein` | Cobbles along a `Pad`, and a cobbled square. Paint only. `firm` makes a boggy `Veld` under them firm: on for a `Plein`, off for a `Straat`. A `Plein` with `build_from_edges` on offers a row of spots just inside each edge, like an `Aanleg` (`spot_spacing`, `spot_inset`). |
 | `Strooisel` | Strews one model over a circle: grass, flowers, bushes. Keeps off roads and water. |
@@ -243,7 +250,8 @@ The look is low-poly models under smooth modern light, on a cold morning.
 sky, the fog, the bounce light (SDFGI), the tonemap, the glow and the colour
 grade. `Zon` is a low, pale sun. The fog is volumetric, so the shadows of
 houses and trees cut the sunlight in it into shafts. `Grondnevel` is a wide
-fog volume that lies on the ground. A level instances the scene as one node.
+fog volume that lies on the ground. The thicker, lower mist that lies only on
+the bog is not part of the look scene; it belongs to the boggy `Veld`. A level instances the scene as one node.
 To turn the sun for one level only, turn on Editable Children on that node.
 
 A model gets its material when Godot imports it. `sfeer/model_import.gd`
