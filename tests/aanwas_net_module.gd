@@ -8,7 +8,8 @@ extends "res://core/module.gd"
 ##                              damage by the client and a flawless wave. It
 ##                              compares every report with what it knows
 ##                              itself, prints AANWAS NET PASS or FAIL after
-##                              two reports.
+##                              two reports. The second report must come from
+##                              a peer that joined after the first.
 ## Client: --aanwas-net=client  picks Bouwkundige, takes two nodes, buys the
 ##                              windmolen for the team, then becomes a Mepper
 ##                              (every point back, the start moves) and takes
@@ -19,6 +20,7 @@ extends "res://core/module.gd"
 var _role := "host"
 var _reports := 0
 var _failed := false
+var _joined_after_report: Array[int] = []  # host: peers that joined after the first report
 
 
 func _module_setup() -> void:
@@ -26,6 +28,9 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"aanwasnet:feed", _host_on_feed)
 	ctx.net.on_event(&"aanwasnet:report", _host_on_report)
 	ctx.net.on_event(&"aanwasnet:done", _on_done)
+	ctx.net.peer_joined.connect(func(peer: int) -> void:
+		if _reports > 0:
+			_joined_after_report.append(peer))
 
 
 func _module_start() -> void:
@@ -60,6 +65,9 @@ func _host_on_report(sender: int, data: Variant) -> void:
 	print("[aanwasnet]   host: %s" % mine)
 	if not same:
 		print("[aanwasnet]   them: %s" % theirs)
+		_failed = true
+	if _reports > 0 and not _joined_after_report.has(sender):
+		print("[aanwasnet] report from %d, which joined before the client reported: it is no late joiner" % sender)
 		_failed = true
 	_reports += 1
 	if _reports >= 2:
@@ -116,7 +124,7 @@ func _run_client() -> void:
 		print("[aanwasnet] client run speed is wrong")
 		_failed = true
 	_report()
-	print("[aanwasnet] REPORTED")
+	print("[aanwasnet] REPORTED at host tick %d" % int(ctx.net.host_tick()))
 
 
 func _run_late() -> void:
