@@ -27,9 +27,10 @@ const SAME := 0.05
 ## With no free socket within snap_radius of the aimed spot that fits, the
 ## one candidate is the grid: the spot snapped to a world grid of `grid`
 ## metres, turned in quarter turns from where the player faces plus `turns`,
-## standing on the ground under the cell.
+## then `fine` radians more (the wheel's fine steps), standing on the ground
+## under the cell.
 static func candidates(own: Array[Dictionary], placed: Array[Dictionary], aim: Dictionary,
-		turns: int, variant: int, options: Dictionary) -> Array[Dictionary]:
+		turns: int, variant: int, options: Dictionary, fine := 0.0) -> Array[Dictionary]:
 	var point: Vector3 = aim["point"]
 	var radius := float(options.get("snap_radius", 1.5))
 	var found: Array[Dictionary] = []
@@ -78,7 +79,7 @@ static func candidates(own: Array[Dictionary], placed: Array[Dictionary], aim: D
 		candidate.erase("gap")
 		candidate.erase("align")
 	if kept.is_empty():
-		var cell: Variant = on_grid(point, float(aim.get("yaw", 0.0)), turns, float(options.get("grid", 2.0)), options.get("ground"))
+		var cell: Variant = on_grid(point, float(aim.get("yaw", 0.0)), turns, float(options.get("grid", 2.0)), options.get("ground"), fine)
 		if cell != null:
 			kept.append({"xf": cell, "on_socket": false, "target": -1, "own": -1})
 	if kept.size() > 1 and posmod(variant, kept.size()) != 0:
@@ -107,7 +108,9 @@ static func mate(mine: Dictionary, target: Dictionary, turns: int) -> Transform3
 
 
 ## The grid cell under a spot, or null when `ground` finds nothing there.
-static func on_grid(point: Vector3, yaw: float, turns: int, size: float, ground: Variant) -> Variant:
+## The piece faces where the player does in quarter turns, plus `turns`
+## quarter turns and `fine` radians.
+static func on_grid(point: Vector3, yaw: float, turns: int, size: float, ground: Variant, fine := 0.0) -> Variant:
 	size = maxf(size, 0.1)
 	var x := snappedf(point.x, size)
 	var z := snappedf(point.z, size)
@@ -116,7 +119,7 @@ static func on_grid(point: Vector3, yaw: float, turns: int, size: float, ground:
 		y = float((ground as Callable).call(x, z))
 	if is_nan(y):
 		return null
-	var turned := snappedf(yaw, QUARTER) + turns * QUARTER
+	var turned := snappedf(yaw, QUARTER) + turns * QUARTER + fine
 	return Transform3D(Basis(Vector3.UP, turned), Vector3(x, y, z))
 
 

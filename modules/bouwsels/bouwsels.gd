@@ -7,8 +7,9 @@ extends "res://core/module.gd"
 ## one stacks on top; aim near the edge of a square (or any level piece in
 ## group "aanleg") and it stands on the spot there, ready to build out from;
 ## aim at open ground and it lands on a grid. Left mouse
-## places (and stays in build mode), R turns, the wheel tries the other ways
-## it fits, right mouse steps back. X removes the piece you look at.
+## places (and stays in build mode), R turns a quarter, the wheel tries the
+## other ways it fits (on open ground, where there is one, it turns the piece
+## by the kind's turn_step instead), right mouse steps back. X removes the piece you look at.
 ##
 ## The kinds are scenes in `pieces` (vlonder.tscn, glijbaan.tscn,
 ## tokkelbaan.tscn, springplank.tscn), in the order of keys 4 to 7; each root
@@ -36,9 +37,10 @@ extends "res://core/module.gd"
 ##   kinds() -> Array[Dictionary]   [{id, label, description, category, cost, base_cost, unlocked, icon, key}]
 ##                                  cost: what the local player pays; key: the key that picks it
 ##   select(kind) / selected()      local build mode; "" leaves it
-##   snap(kind, aim, turns := 0, variant := 0) -> {xf, on_socket, ok, reason}
+##   snap(kind, aim, turns := 0, variant := 0, fine := 0) -> {xf, on_socket, ok, reason}
 ##                                  where the piece would go for an aim {origin, dir}
-##                                  (from kolvers.local_aim()), judged for the local player
+##                                  (from kolvers.local_aim()), judged for the local player;
+##                                  variant: wheel notches at a socket, fine: on open ground
 ##   request_build(kind, xf, xf2 = null)   any peer; xf2 is the second end of a
 ##                                  two-point piece; the host checks again
 ##   request_remove(id)             any peer; refunds `refund` of what was paid
@@ -142,7 +144,8 @@ var _stap := Stap.UIT
 var _kind := ""
 var _first := Transform3D()
 var _turns := 0
-var _variant := 0
+var _variant := 0  # wheel notches while the piece joins a socket
+var _fine := 0     # wheel notches while it stands on open ground: turn_step each
 
 var _ghost: Bouwstuk
 var _ghost_material: StandardMaterial3D
@@ -252,6 +255,7 @@ func select(kind: String) -> void:
 	_stap = Stap.RICHTEN if kind != "" else Stap.UIT
 	_turns = 0
 	_variant = 0
+	_fine = 0
 	_rebuild_ghost()
 	ctx.bus.emit(&"structures.mode", {"kind": _kind})
 
@@ -260,10 +264,10 @@ func selected() -> String:
 	return _kind
 
 
-func snap(kind: String, aim: Dictionary, turns := 0, variant := 0) -> Dictionary:
+func snap(kind: String, aim: Dictionary, turns := 0, variant := 0, fine := 0) -> Dictionary:
 	if not _kinds.has(kind) or aim.is_empty():
 		return {"xf": Transform3D(), "on_socket": false, "ok": false, "reason": "Onbekend bouwsel"}
-	var pick := _candidate(kind, aim, turns, variant, true)
+	var pick := _candidate(kind, aim, turns, variant, fine, true)
 	if pick.is_empty():
 		return {"xf": Transform3D(), "on_socket": false, "ok": false, "reason": "Hier is geen grond"}
 	var verdict := _evaluate(kind, pick["xf"], null, ctx.net.local_id(), 0.0)
@@ -912,15 +916,16 @@ func _draw_straps() -> void:
 # --- local: aiming -----------------------------------------------------------
 
 ## The best place for a piece of `kind` for an aim {origin, dir, yaw}, or {}.
-## `within_reach` keeps the aimed spot within the local player's reach.
-func _candidate(kind: String, aim: Dictionary, turns: int, variant: int, within_reach: bool) -> Dictionary:
+## `fine` turns it that many of its turn_steps on open ground. `within_reach`
+## keeps the aimed spot within the local player's reach.
+func _candidate(kind: String, aim: Dictionary, turns: int, variant: int, fine: int, within_reach: bool) -> Dictionary:
 	var spot: Variant = _aimed_spot(aim, within_reach, (_kinds[kind] as Dictionary)["sockets"])
 	if spot == null:
 		return {}
 	var found := Passen.candidates((_kinds[kind] as Dictionary)["sockets"], sockets(),
 		{"point": spot, "yaw": float(aim.get("yaw", 0.0))}, turns, variant,
 		{"snap_radius": snap_radius, "grid": grid, "ground": _ground_at.bind(float(spot.y)),
-			"points": (_kinds[kind] as Dictionary)["points"]})
+			"points": (_kinds[kind] as Dictionary)["points"]}, deg_to_rad(_proto(kind).turn_step) * fine)
 	return found[0] if not found.is_empty() else {}
 
 
@@ -1045,10 +1050,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_back()
 		elif event.is_action_pressed(&"bouwsels_draai"):
 			_turns += 1
-		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_variant -= 1
-		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_variant += 1
+		elif event is InputEventMouseButton and event.pressed \
+				and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var notch := -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1
+			if bool(_pick.get("on_socket", false)):
+				_variant += notch
+			else:
+				_fine += notch
 		elif not (event.is_action_released(&"bouwsels_plaats") or event.is_action_released(&"bouwsels_terug")
 				or event.is_action_released(&"bouwsels_draai") or event is InputEventMouseButton):
 			return
@@ -1097,7 +1105,7 @@ func _back() -> void:
 func _update_pick() -> void:
 	var kolvers := ctx.service(&"kolvers")
 	var aim: Dictionary = kolvers.local_aim() if kolvers != null else {}
-	_pick = {} if aim.is_empty() else _candidate(_kind, aim, _turns, _variant, _stap == Stap.RICHTEN)
+	_pick = {} if aim.is_empty() else _candidate(_kind, aim, _turns, _variant, _fine, _stap == Stap.RICHTEN)
 	if _pick.is_empty():
 		_verdict = _no("Hier is geen grond")
 	elif _stap == Stap.TWEEDE:
@@ -1151,6 +1159,8 @@ func _process(delta: float) -> void:
 		_ghost_label.text = text
 	else:
 		_ghost_label.text = str(_verdict.get("reason", ""))
+	if not _pick.is_empty() and not bool(_pick["on_socket"]):
+		_ghost_label.text += "\nwiel: %d° draaien" % roundi(proto.turn_step)
 	_ghost_label.modulate = Color("f4ecd6") if ok else Color("ff9b8a")
 	var target_socket := int(_pick.get("target", -1)) if not _pick.is_empty() else -1
 	var all := sockets()

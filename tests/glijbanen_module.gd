@@ -11,6 +11,11 @@ extends "res://core/module.gd"
 ## glijbaan on the high end of an afdaling stands 2 m up; the aanloop's wide
 ## end joins the top edge of a stack three high.
 ##
+## Fine turning: on open ground the wheel turns a glijbaan kind 15 degrees a
+## notch either way, on top of R's quarter turns, and a vlonder a quarter;
+## at a socket the wheel picks the way it fits instead; a glijbaan joined to
+## the end of a turned one carries the line on at that angle.
+##
 ## Prints GLIJBANEN PASS or GLIJBANEN FAIL and exits 0 or 1.
 
 const Kolver = preload("res://modules/kolvers/kolver.gd")
@@ -59,6 +64,7 @@ func _module_start() -> void:
 	await _ticks(5)
 	_kinds()
 	await _joining()
+	await _fine_turning()
 	_finish()
 
 
@@ -135,6 +141,49 @@ func _joining() -> void:
 	var mine := _socket_on("glijbaan_aanloop", run_up["xf"], edge, Vector3.BACK)
 	_expect("the aanloop's wide end joins the top edge of a stack three high",
 		run_up["ok"] and mine == 0 and ((run_up["xf"] as Transform3D).origin - BASE).distance_to(stack + Vector3(0, 0, 3)) < 0.01, run_up)
+
+
+# --- fine turning ----------------------------------------------------------------
+
+func _fine_turning() -> void:
+	var cell := Vector3(14, 0, 0)
+	_stand(cell + Vector3(5, 0, 0))
+	await _ticks(3)
+	var down := {"origin": BASE + cell + Vector3(0.3, 3, 0.4), "dir": Vector3.DOWN, "yaw": 0.0}
+	for case: Array in [["glijbaan", 0, 1, 15.0], ["glijbaan", 0, -2, -30.0], ["glijbaan", 1, 1, 105.0],
+			["glijbaan_bocht", 0, 3, 45.0], ["vlonder", 0, 1, 90.0]]:
+		var kind: String = case[0]
+		var verdict: Dictionary = _structures.snap(kind, down, case[1], 0, case[2])
+		var xf: Transform3D = verdict["xf"]
+		var wanted := Basis(Vector3.UP, deg_to_rad(case[3]))
+		_expect("%s with R %d and %d wheel notches on open ground turns %.0f degrees on the grid cell" % case,
+			verdict["ok"] and not verdict["on_socket"] and (xf.origin - BASE).distance_to(cell) < 0.01
+			and xf.basis.is_equal_approx(wanted), verdict)
+
+	# At a socket (the afdaling's free high end) the fine notches do nothing.
+	var at_end := {"origin": BASE + Vector3(0, 4.4, 16.4), "dir": Vector3.FORWARD}
+	_stand(Vector3(5, 0, 14))
+	await _ticks(3)
+	var plain: Dictionary = _structures.snap("glijbaan_bocht", at_end, 0, 1, 0)
+	var notched: Dictionary = _structures.snap("glijbaan_bocht", at_end, 0, 1, 3)
+	_expect("fine notches do not turn a piece that joins a socket",
+		plain["on_socket"] and (plain["xf"] as Transform3D).is_equal_approx(notched["xf"]), [plain, notched])
+
+	# Build a glijbaan turned 15 degrees; the next one carries the line on.
+	_stand(cell + Vector3(5, 0, 0))
+	await _ticks(3)
+	var turned: Dictionary = _structures.snap("glijbaan", down, 0, 0, 1)
+	if await _build("glijbaan", turned["xf"]) < 0:
+		return
+	var along := Vector3(sin(deg_to_rad(15.0)), 0, cos(deg_to_rad(15.0)))
+	var end := BASE + cell + Vector3(0, 2.5, 0) + along * 4.0
+	_stand(cell + along * 6.0 + Vector3(4, 0, 0))
+	await _ticks(3)
+	var next: Dictionary = _structures.snap("glijbaan", {"origin": end + along * 4.4 + Vector3.DOWN * 0.1, "dir": -along})
+	var next_xf: Transform3D = next["xf"]
+	_expect("a glijbaan joined to a turned one carries the line on at its angle",
+		next["ok"] and next_xf.origin.distance_to(BASE + cell + along * 8.0) < 0.01
+		and absf(next_xf.basis.z.dot(along)) > 0.9999 and _socket_on("glijbaan", next_xf, end, along) >= 0, next)
 
 
 ## Which of the kind's sockets, for a piece at xf, sits on the socket at `at`

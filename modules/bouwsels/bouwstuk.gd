@@ -37,6 +37,9 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 @export var unlocked_from_start := true
 ## 1: one click places it. 2: the first click sets one end, the second the other.
 @export_range(1, 2) var points := 1
+## On open ground the wheel turns the piece this many degrees a notch, either
+## way. 90 keeps it to quarter turns, like R.
+@export_range(1.0, 90.0, 1.0) var turn_step := 90.0
 
 @export_group("Two points")
 ## Where the rope leaves an end, from that end's origin.
