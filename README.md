@@ -100,11 +100,11 @@ For the cheese market:
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
 | What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. |
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
-| Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `sell_refund`. |
+| Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `tokkelbaan.tscn`, `springplank.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
 | How a zipline ride feels: catching, hanging, sliding, letting go, the hook | `modules/bouwsels/tokkelbaan.tscn` | The root's Grabbing, Hanging, Sliding and Hook groups (`grab_below`, `grab_reach`, `hang`, `slide_gravity`, `drag`, `release_hop`, `hook_speed`, ...). |
 | How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` area is where it fires. |
-| How pieces join | The same scenes | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits` and `twists`. |
+| How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
 | Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order of keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | A class: bonuses, text, look, colour | `modules/ambachten/mepper.tres`, `bouwkundige.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/mepper.tscn`, `bouwkundige.tscn`, `hardrijder.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
@@ -435,6 +435,7 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | `drassig` | `Veld` with `boggy` on | nothing: it is the body a kolver stands on |
 | `vaste_grond` | `Plein`, `Straat` | `covers(point, margin)`: true where it makes the ground firm |
 | `aanleg` | `Aanleg`, `Plein` | `sockets()`: spots in the world where a piece's foot fits, `[{kind: "top", fits: ["voet"], xf, twists, base}]`; read when a level loads |
+| `aansluiting` | every socket node (`aansluiting.gd`) in the tree: under a piece, a tower, a house or any level node | its `kind`, `fits`, `twists`, `width` and `global_transform`; its parent is the owner. `Aansluiting.revision` changes when one enters or leaves the tree. A ghost has none. |
 
 ### Contracts in the kaasmarkt ruleset
 
@@ -449,8 +450,8 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `treasury` | schatkist | `coins()`, `add(amount)`, `spend(amount)`, `drop(pos, amount)`, `pickups()` |
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
-| `towers` | torens | `kinds()`, `can_place(kind, pos)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
-| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)`, `can_place(kind, xf, xf2)`, `request_build(kind, xf, xf2)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
+| `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
+| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)`, `join(own, aim)`, `can_place(kind, xf, xf2)`, `request_build(kind, xf, xf2)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.cheese`,
@@ -469,7 +470,9 @@ a new entry in a list, not new code, as long as its key is one a module reads.
 Level groups: `pad` (`Pad`), `kaasmarkt` (`Kaasmarkt`), `bouwverbod`
 (`Bouwverbod`), `aanleg` (`Aanleg`, `Plein`). Towers and pieces both keep off
 every `pad`. Towers keep out of every `bouwverbod`; pieces only out of one
-with `forbids_pieces` on. Pieces may start on the spots of an `aanleg`.
+with `forbids_pieces` on. Pieces may start on the spots of an `aanleg`, and
+join any socket node in the tree: the sides of a tower, the door of a house. A
+tower being placed joins a free edge of a deck the same way.
 
 The two build modes, towers and pieces, leave each other on the bus: picking
 one sends `towers.mode` or `structures.mode` with a kind, and the other steps

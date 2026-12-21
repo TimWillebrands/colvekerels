@@ -8,7 +8,8 @@ the square's edge: in build mode soft yellow rings mark the free spots just
 inside it, and a deck aimed at a ring stands there, its outer edge on the
 square's edge. Looking past a deck's far edge (over the brook, a bank or the
 bog) lays the next deck flush against it, level; aimed at a deck's middle it
-stacks one higher; on open ground it lands on a 2 m grid. Left mouse places
+stacks one higher; aimed at a tower's side or a house's front door it lies
+flush against it; on open ground it lands on a 2 m grid. Left mouse places
 it, spends its cost and stays in build mode; right mouse leaves. X removes the
 piece in the crosshair for half of what was paid. A kolver can walk from deck
 to deck and jump onto a stacked one.
@@ -25,6 +26,14 @@ to deck and jump onto a stacked one.
 - `piece-out-of-square`: in build mode yellow rings mark the free spots along the square's edges
   (not where a lamp, barrel or the road is in the way); a deck aimed at one stands on the square
   with its outer edge on the edge. From there the row goes over the brook to the meadow.
+- `piece-tower-side`: every tower offers an edge on each side of its `Vorm` at deck height. A deck
+  aimed low at a tower's side lies flush against it (the yellow ball sits on the tower's side);
+  in build mode the tower's free sides show as yellow bars at deck height, like the rings. A deck
+  against a tower can be removed with X; selling the tower frees the deck's edge. `world_joins`
+  in a snapshot counts sockets off pieces (tower sides, square spots, doors) with a piece on them.
+- `piece-door`: the three house scenes (`huis_klein`, `huis_scheef`, `huis_trapgevel`) offer an
+  edge at the front door: a deck aimed at the door lies flush in front of it. In kaasmarkt 20 of 29
+  doors are free; the rest are blocked by a neighbour, barrels, a cart or the level's edge.
 - `bog-hint`: standing in the bog (not building), the line under the crosshair reads
   "Je zakt weg in het veen · leg vlonders (4) om erover te lopen".
 - `piece-stack`: aimed at a deck's middle the next deck stands 1 m higher; R turns it.
@@ -41,6 +50,7 @@ to deck and jump onto a stacked one.
   kort", "Te lang", "Lijn geblokkeerd"; right mouse after the first pole steps back to it.
 - `piece-remove`: X on a piece removes it and refunds half; "Er staat iets op" when a piece or a
   tower stands on it.
+- `tower-joins-deck`: the other way round, see `toren-bouwen.md`.
 - `piece-walk`: decks carry a kolver; it walks onto one from the square and wades back onto one out
   of the bog without a jump (its top is 0.5 m up).
 - `piece-ride`: jumping under a zipline's rope (from a deck; the bog allows no jump) catches it; the
@@ -71,10 +81,23 @@ Preconditions:
 
 - A kaasmarkt run with 150 coins and a class chosen (`tap 1`).
 - Proven scenarios: `scenarios/uitbouwen.txt` (out of the square, over the brook, into the bog and
-  back, a tower from the end of the row), `scenarios/vlonders_bouwen.txt` (row and stack on the
+  back, a tower from the end of the row), `scenarios/vlonder_aan_toren.txt` (a deck flush against a
+  tower's side, walked onto), `scenarios/vlonders_bouwen.txt` (row and stack on the
   square) and `scenarios/glijbaan_bouwen.txt` (a stack three high at the square's west edge, a
   staircase up to it, a glijbaan joined to its top edge over the brook and a second one joined to
   the first one's end on the meadow; `expect ... structure_spots has glijbaan@25.5,0.0,15.0`).
+
+A deck against a tower (`vlonder_aan_toren.txt`):
+
+- **Tower.** `walkto 33.5 1.6`, `walkto 44.5 1.6`, `walkto 44.5 3.5`, `tap 1`, `aim 48 0 3.5`
+  (twice), `click left`, `wait 5`: `towers` 1, `world_joins` 0. The tower turns to face the builder,
+  so its sides are a little off the axes.
+- **Lit sides.** `walkto 44.5 1.6` (out from under the stall's awning, which the camera hits),
+  `tap 4`: the tower's free west side shows a yellow bar along its plinth at deck height.
+- **Deck.** `aim 48 0.3 2.2` (twice; low on the tower's north side), `click left`: `structures` 1,
+  `world_joins` 1, the deck at about (48.6, 0, 1.8).
+- **On it.** `click right`, `walkto 45.5 1.0` (round the lamp post), `walkto 48 1.5`: `kolver_y` 0.5;
+  `aim 48 0.5 3.2` shows the planks meeting the tower.
 
 A surf line (`glijbaan_bouwen.txt`):
 
@@ -134,6 +157,12 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
   firm ground.
 - The bog holds a kolver at about 0.56 m/s and the jump does nothing there; give `walkto` in the
   bog a time limit (`walkto 19.5 5 8`) and short distances.
+- The tower spot at (48, 3.5) is in a narrow alley: next to the stall the third-person camera
+  can end up under the awning or low behind it, and a shot shows cloth. Stand in the alley
+  (z 1.6) before a shot.
+- Only the sockets where a deck may stand light up, but an aim within `snap_radius` (1.5 m) of
+  any free socket (a tower's side, a house's door) takes that socket, even where the deck is
+  blocked there and the grid cell beside it was free: the ghost turns red. Aim further away.
 - Run one drive.sh at a time: two Xvfb runs side by side ended one run early ("NO GRAB").
 - Without a "progress" service that has `unlocked(id)` every piece is unlocked. With the guild's
   unlocks in, Tokkelbaan and Springplank show a lock in the bar until bought.

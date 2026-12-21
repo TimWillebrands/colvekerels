@@ -100,7 +100,7 @@ list is in the header of `drive_module.gd`. The ones you need most:
 | `aim X Y Z` | One mouse motion that puts the crosshair on world point X, Y, Z. |
 | `walkto X Z` | Hold W and steer with the mouse until there. Fails the run if it gets stuck; give waypoints around walls and water. |
 | `shot NAME` | Save `NAME.png` of the window. |
-| `state NAME` | Save `NAME.json`: book_open, book_choosing, phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, class, mobs, balls, pins_standing, stroke, kolver_x/y/z, mouse_captured. |
+| `state NAME` | Save `NAME.json`: book_open, book_choosing, phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, world_joins, class, mobs, balls, pins_standing, stroke, kolver_x/y/z, mouse_captured. |
 | `expect NAME KEY OP VALUE` | Check a snapshot key. `""` is empty; `start.coins` compares with another snapshot. |
 | `quit` | End the run with the verdict. |
 

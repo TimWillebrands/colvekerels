@@ -1,0 +1,60 @@
+# Kaasmarkt: build an arrow tower on the square's firm east edge, then lay a
+# deck flush against the tower's north side by aiming at that side, and walk
+# onto the deck. In deck build mode the tower's free sides glow as yellow bars.
+# world_joins counts sockets off pieces (here: the tower's sides) with a piece
+# joined flush to them: 0 before the deck, 1 after.
+wait 3
+tap 1                       # take the first class start: closes the book, captures the mouse
+wait 1
+state start
+walkto 33.5 1.6             # to the north edge of the square, past the barrels
+walkto 44.5 1.6             # east along it, north of the stalls
+walkto 44.5 3.5             # west of the tower spot: the tower turns to face the builder
+tap 1                       # arrow tower
+aim 48 0 3.5
+wait 0.5
+aim 48 0 3.5
+wait 0.5
+state toren_ghost
+shot 01_toren_ghost
+expect toren_ghost tower_selected == pijltoren
+click left
+wait 5
+state toren
+shot 02_toren
+expect toren towers == 1
+expect toren coins < start.coins
+expect toren world_joins == 0
+walkto 44.5 1.6             # back into the alley, clear of the stall's awning
+tap 4                       # vlonder: the tower's free sides light up as bars
+aim 45.8 0 1.4              # away from the tower: the ghost takes the square's edge ring there
+wait 0.6
+shot 03_randen              # the tower's free west side shows as a yellow bar at deck height
+aim 48 0.3 2.2              # low on the tower's north side
+wait 0.5
+aim 48 0.3 2.2
+wait 0.5
+state deck_ghost
+shot 04_deck_ghost          # green ghost flush against the tower's north side
+expect deck_ghost structure_selected == vlonder
+click left
+wait 0.5
+state deck
+shot 05_deck
+expect deck structures == 1
+expect deck coins < toren.coins
+expect deck world_joins == 1     # the deck's edge sits on the tower's north side
+click right                 # leave build mode
+wait 0.3
+walkto 45.5 1.0             # round the lamp post
+walkto 48 1.5               # onto the deck: its top is 0.5 m up, a step
+state op_vlonder
+expect op_vlonder kolver_y >= 0.45
+aim 48 0.5 3.2              # look down at where the planks meet the tower
+wait 0.5
+shot 06_op_vlonder
+walkto 44 0                 # back off to the north-west to see deck and tower side by side
+aim 48 0.5 2.5
+wait 0.5
+shot 07_van_opzij
+quit
