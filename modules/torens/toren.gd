@@ -14,6 +14,7 @@ extends StaticBody3D
 ## Bonuses from "mods" are applied by the module (see stat()), never here.
 
 const Layers = preload("res://core/layers.gd")
+const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 
 @export_group("Kind")
 ## What code and other players' games call this kind. Keep it short and stable.
@@ -98,6 +99,7 @@ func make_ghost(material: Material) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	process_mode = Node.PROCESS_MODE_DISABLED
+	Aansluiting.strip(self)
 	for child in get_children():
 		if child is CollisionShape3D:
 			(child as CollisionShape3D).disabled = true

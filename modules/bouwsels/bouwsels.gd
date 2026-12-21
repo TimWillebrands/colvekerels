@@ -74,6 +74,7 @@ extends "res://core/module.gd"
 const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
+const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
 const Passen = preload("res://modules/bouwsels/passen.gd")
 const Rit = preload("res://modules/bouwsels/rit.gd")
@@ -136,7 +137,8 @@ var _kinds: Dictionary = {}  # id -> {scene, proto, sockets, shapes, points}
 var _order: Array[String] = []
 var _pieces: Dictionary = {}  # id -> Bouwstuk
 var _sockets: Array[Dictionary] = []
-var _sockets_dirty := true
+## The Aansluiting.revision _sockets was gathered at; -1 gathers again.
+var _sockets_at := -1
 
 var _stap := Stap.UIT
 var _kind := ""
@@ -205,7 +207,7 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"bouwsels:launched", _on_launched)
 	_all_unlocked = ctx.args.has("bouwsels-unlocked")
 	ctx.bus.on(&"match.reset", _on_reset)
-	ctx.bus.on(&"arena.loaded", func(_data: Dictionary) -> void: _sockets_dirty = true)
+	ctx.bus.on(&"arena.loaded", func(_data: Dictionary) -> void: _sockets_at = -1)
 	ctx.bus.on(&"towers.mode", func(data: Dictionary) -> void:
 		if str(data.get("kind", "")) != "":
 			select(""))
@@ -345,49 +347,48 @@ func reach_for(peer: int) -> float:
 	return reach * maxf(1.0 + _mod(peer, &"bouwsel.bereik"), 0.1)
 
 
-## The sockets of placed pieces and of the level, in the world, each marked
-## taken or not (see passen.gd).
+## Every socket in the world, each marked taken or not (see passen.gd): the
+## spots of level pieces in group "aanleg" and every Aansluiting in the scene
+## tree, under a placed piece, a tower, scenery or a level node. `piece` says
+## whose it is: a placed piece's id, or a negative number of its own for any
+## other owner (an aanleg node, or the socket's parent). Gathered again when
+## a socket enters or leaves the tree, or a level loads.
 func sockets() -> Array[Dictionary]:
-	if _sockets_dirty:
-		_sockets_dirty = false
-		_sockets = _level_sockets()
-		_open_spots.clear()
-		for id: int in _pieces:
-			var data: Dictionary = _set.items.get(id, {})
-			if data.is_empty():
-				continue
-			var ends: Array = [data["xf"]]
-			if data.get("xf2") != null:
-				ends.append(data["xf2"])
-			for end: Transform3D in ends:
-				for socket: Dictionary in (_kinds[str(data["kind"])] as Dictionary)["sockets"]:
-					_sockets.append({
-						"kind": socket["kind"], "fits": socket["fits"], "twists": socket["twists"],
-						"width": socket["width"], "xf": end * (socket["xf"] as Transform3D), "piece": id, "base": end.basis,
-					})
-		Passen.mark_taken(_sockets)
-	return _sockets
-
-
-## The spots level pieces in group "aanleg" offer. Each piece counts as a
-## piece of its own, with a negative id.
-func _level_sockets() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
+	if _sockets_at == Aansluiting.revision:
+		return _sockets
+	_sockets_at = Aansluiting.revision
+	_sockets = []
+	_open_spots.clear()
+	var owners: Dictionary = {}  # owner node -> its negative key
 	var arena := ctx.service(&"arena")
-	if arena == null:
-		return out
-	var offering: Array = arena.markers(&"aanleg")
-	for index in offering.size():
-		var node: Object = offering[index]
+	for node: Node in (arena.markers(&"aanleg") if arena != null else []):
 		if not node.has_method("sockets"):
 			continue
+		owners[node] = -1 - owners.size()
 		for socket: Dictionary in node.sockets():
 			var found := socket.duplicate()
-			found["piece"] = -1 - index
+			found["piece"] = owners[node]
 			if not found.has("base"):
 				found["base"] = (socket["xf"] as Transform3D).basis
-			out.append(found)
-	return out
+			_sockets.append(found)
+	for node in get_tree().get_nodes_in_group(Aansluiting.GROUP):
+		var socket := node as Aansluiting
+		var holder := socket.get_parent() as Node3D
+		if holder == null:
+			continue
+		var key: int
+		if holder is Bouwstuk and (holder as Bouwstuk).structure_id >= 0:
+			key = (holder as Bouwstuk).structure_id
+		else:
+			if not owners.has(holder):
+				owners[holder] = -1 - owners.size()
+			key = owners[holder]
+		var found := socket.describe(socket.global_transform)
+		found["piece"] = key
+		found["base"] = holder.global_basis
+		_sockets.append(found)
+	Passen.mark_taken(_sockets)
+	return _sockets
 
 
 func debug_text() -> String:
@@ -685,7 +686,6 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	piece.transform = xf
 	add_child(piece)
 	_pieces[id] = piece
-	_sockets_dirty = true
 	if not bool(data.get("late", false)):
 		ctx.bus.emit(&"structure.built", {"id": id, "kind": kind, "pos": xf.origin, "by": int(data.get("by", 0))})
 
@@ -693,7 +693,6 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 func _on_despawn(id: int) -> void:
 	var piece: Bouwstuk = _pieces.get(id)
 	_pieces.erase(id)
-	_sockets_dirty = true
 	if piece != null:
 		piece.queue_free()
 	if _aimed == id:
