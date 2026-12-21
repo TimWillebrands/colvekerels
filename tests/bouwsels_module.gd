@@ -7,8 +7,8 @@ extends "res://core/module.gd"
 ##
 ## First how pieces join (passen.gd on its own, no scene), then the host's
 ## rules with stand-in "treasury" and "progress" that come and go, removing
-## and the refund, the support rule, decks against a tower's sides, the
-## two-point piece, a real kolver
+## and the refund, the support rule, decks against a tower's sides, a tower
+## placed against a deck's edge, the two-point piece, a real kolver
 ## walking from deck to deck and jumping onto a stacked one, building out of a
 ## square's edge, looking out over a deck's edges from anywhere on it, and the
 ## two build modes leaving each other. Prints BOUWSELS PASS or BOUWSELS FAIL and exits
@@ -129,6 +129,7 @@ func _run_solo() -> void:
 	await _removing(structures, kolvers, open, costs)
 	await _support(structures, kolvers, open)
 	await _tower_sides(structures, kolvers, open)
+	await _tower_joins(structures, kolvers, open)
 	await _two_points(structures, kolvers, open)
 	await _walking(structures, kolvers, open)
 	await _square_edges(structures, kolvers, arena, pad, open)
@@ -444,6 +445,41 @@ func _tower_sides(structures: Object, kolvers: Object, open: Vector3) -> void:
 	towers.request_sell(tower)
 	await _ticks(3)
 	_expect("selling the tower frees the deck's edge", towers.info(tower).is_empty() and _edge_at(structures, at + face, deck) == "free", _edge_at(structures, at + face, deck))
+	structures.request_remove(deck)
+	await _ticks(3)
+
+
+## A tower being placed with an aim near a deck's free edge stands flush
+## against it, its own socket on that one, turned with it; the host agrees
+## from kind, place and yaw alone. Away from sockets it is placed freely.
+func _tower_joins(structures: Object, kolvers: Object, open: Vector3) -> void:
+	var towers := ctx.service(&"towers")
+	if towers == null:
+		return
+	_stand(kolvers, open + Vector3(7, 0, 4))
+	await _ticks(3)
+	var deck := await _build(structures, "vlonder", _at(open))
+	var eye: Vector3 = kolvers.local_aim()["origin"]
+	var found: Dictionary = towers.snap("pijltoren", {"origin": eye, "dir": (open + Vector3(1.6, 0, 0.2) - eye).normalized()})
+	var side := _side_of("pijltoren", Vector3.LEFT)
+	var wanted := open + Vector3(1.0 - side.x, 0, 0)
+	var facing := Basis(Vector3.UP, float(found["yaw"])) * side
+	_expect("a tower aimed near a deck's edge stands flush against it", found["on_socket"]
+		and (found["pos"] as Vector3).distance_to(wanted) < 0.01, found)
+	_expect("with its own side on the deck's edge", (wanted + facing).distance_to(open + Vector3(1, 0.5, 0)) < 0.01, wanted + facing)
+	_expect("and may stand there", found["ok"], found)
+	var verdict: Dictionary = towers.can_place("pijltoren", found["pos"], found["yaw"])
+	_expect("the host agrees from kind, place and yaw alone", verdict["ok"], verdict)
+	var before: int = towers.count()
+	towers.request_build("pijltoren", found["pos"], found["yaw"])
+	await _ticks(3)
+	_expect("the tower is built against the deck", towers.count() == before + 1, _denied)
+	_expect("the deck's edge is taken by the tower", _edge_at(structures, open + Vector3(1, 0.5, 0), deck) == "taken", _edge_at(structures, open + Vector3(1, 0.5, 0), deck))
+	var free: Dictionary = towers.snap("pijltoren", {"origin": eye, "dir": (open + Vector3(8, 0, -7) - eye).normalized()})
+	_expect("away from sockets a tower is placed freely", not free["on_socket"] and free["ok"], free)
+	for id: int in towers.ids():
+		towers.request_sell(id)
+	await _ticks(3)
 	structures.request_remove(deck)
 	await _ticks(3)
 

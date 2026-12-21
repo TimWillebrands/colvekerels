@@ -39,6 +39,9 @@ extends "res://core/module.gd"
 ##   snap(kind, aim, turns := 0, variant := 0) -> {xf, on_socket, ok, reason}
 ##                                  where the piece would go for an aim {origin, dir}
 ##                                  (from kolvers.local_aim()), judged for the local player
+##   join(own, aim) -> {xf, target} or {}   where something with sockets `own`
+##                                  (in its own space; a tower) joins the free
+##                                  socket near an aim; {} when none is near
 ##   request_build(kind, xf, xf2 = null)   any peer; xf2 is the second end of a
 ##                                  two-point piece; the host checks again
 ##   request_remove(id)             any peer; refunds `refund` of what was paid
@@ -274,6 +277,23 @@ func snap(kind: String, aim: Dictionary, turns := 0, variant := 0) -> Dictionary
 		return {"xf": Transform3D(), "on_socket": false, "ok": false, "reason": "Hier is geen grond"}
 	var verdict := _evaluate(kind, pick["xf"], null, ctx.net.local_id(), 0.0)
 	return {"xf": pick["xf"], "on_socket": pick["on_socket"], "ok": verdict["ok"], "reason": verdict["reason"]}
+
+
+## Where something with sockets `own` (in its own space, such as a tower's)
+## joins for an aim {origin, dir, yaw}: {xf, target}, with one of `own` on the
+## free socket near the aim that it fits, or {} when no socket is near. Not
+## held to the reach for pieces; the asker judges where it may stand.
+func join(own: Array[Dictionary], aim: Dictionary) -> Dictionary:
+	if own.is_empty() or aim.is_empty():
+		return {}
+	var spot: Variant = _aimed_spot(aim, false, own)
+	if spot == null:
+		return {}
+	var found := Passen.candidates(own, sockets(), {"point": spot, "yaw": float(aim.get("yaw", 0.0))}, 0, 0,
+		{"snap_radius": snap_radius, "ground": func(_x: float, _z: float) -> float: return NAN})
+	if found.is_empty() or not found[0]["on_socket"]:
+		return {}
+	return {"xf": found[0]["xf"], "target": found[0]["target"]}
 
 
 func request_build(kind: String, xf: Transform3D, xf2: Variant = null) -> void:

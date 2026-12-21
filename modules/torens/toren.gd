@@ -96,6 +96,11 @@ func _ready() -> void:
 	_show_build()
 
 
+## The sockets on this kind's sides, in tower space (see aansluiting.gd).
+func sockets() -> Array[Dictionary]:
+	return Aansluiting.of(self)
+
+
 ## Turns this instance into the see-through preview used while placing.
 func make_ghost(material: Material) -> void:
 	is_ghost = true
