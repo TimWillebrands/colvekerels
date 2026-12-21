@@ -19,6 +19,8 @@ extends "res://core/module.gd"
 ## ends standing on the deck. It steps backward off the deck's edge onto the
 ## ladder and goes down with back to the bog. Jump lets go with a hop away and
 ## no grab again at once; a ladder removed under the climber drops it.
+## A stack three decks high gets a ladder from each deck's edge; they climb as
+## one, from the bog to the top deck.
 ##
 ## Prints NAVIGATIE PASS or NAVIGATIE FAIL and exits 0 or 1.
 
@@ -36,6 +38,8 @@ const STAIRS_AT := Vector3(0.0, 0.0, -6.0)
 const MOMENT := 3
 ## The deck the ladders hang from: two levels up, nothing under it.
 const LADDER_DECK := Vector3(8.0, 2.0, -6.0)
+## The foot of a stack three decks high, with a ladder from each deck.
+const STACK_AT := Vector3(-8.0, 0.0, -6.0)
 
 class ScriptedBrain extends RefCounted:
 	var yaw := 0.0
@@ -80,6 +84,7 @@ func _module_start() -> void:
 	await _ticks(5)
 	await _stairs()
 	await _ladders()
+	await _stack_ladders()
 	_finish()
 
 
@@ -196,6 +201,31 @@ func _ladders() -> void:
 	_structures.request_remove(top)
 	await _ticks(3)
 	_expect("removing a ladder of the column drops the climber", not _kolvers.carried_local() and _structures.info(top).is_empty(), _where())
+
+
+func _stack_ladders() -> void:
+	await _stand(STACK_AT + Vector3(3, 0, 3))
+	var hung := 0
+	for level in 3:
+		var deck_at := STACK_AT + Vector3.UP * level * LEVEL
+		if await _build("vlonder", Transform3D(Basis.IDENTITY, BASE + deck_at)) < 0:
+			return
+	for level in [2, 1, 0]:
+		var edge := STACK_AT + Vector3(0, level * LEVEL + DECK_TOP, 1)
+		var snapped: Dictionary = _snap("ladder", edge, Vector3.BACK)
+		var wanted := edge + Vector3(0, -Ladder.HEIGHT, 0.1)
+		_expect_at("a ladder hangs from the edge of deck %d of the stack" % (level + 1), snapped, wanted, Basis.IDENTITY)
+		if snapped["on_socket"] and await _build("ladder", snapped["xf"]) >= 0:
+			hung += 1
+	if hung < 3:
+		return
+	var top_at := STACK_AT + Vector3.UP * 2 * LEVEL
+	await _climb_in(Vector3(STACK_AT.x, 0, STACK_AT.z + 5.0), 0)
+	_brain.move = Vector2(0, 1)
+	var onto := await _until(func() -> bool: return _on_deck(top_at), 300)
+	_brain.move = Vector2.ZERO
+	await _ticks(30)
+	_expect("the three ladders climb as one, from the bog to the top deck", onto and _on_deck(top_at), _where())
 
 
 ## Wade from `front` into the ladder, take hold and climb for `ticks`, then
