@@ -18,11 +18,20 @@ extends Node
 
 enum State { WAITING, PLAYING, GONE }
 
-const TURN := [1]
+## One client on the host's roster.
+class Peer:
+	var name := ""
+	## Plays from this tick of the host, or from the tick `after` leaves.
+	var at := 0
+	var after := ""
+	var stream: StreamPeerTCP
+	var state := State.WAITING
+
 const CONNECT_SECONDS := 20.0
 
+var _turn := PackedByteArray([1])
 var _tick := 0
-var _roster: Array[Dictionary] = []  # host: name, at, after, stream, state
+var _roster: Array[Peer] = []  # host
 var _server: TCPServer
 var _host: StreamPeerTCP  # client
 
@@ -31,12 +40,13 @@ var _host: StreamPeerTCP  # client
 func host(port: int, roster: String) -> bool:
 	for entry in roster.split(",", false):
 		var parts := entry.split("@")
-		var when := parts[1] if parts.size() > 1 else "0"
-		_roster.append({
-			"name": parts[0], "stream": null, "state": State.WAITING,
-			"at": int(when) if when.is_valid_int() else 0,
-			"after": "" if when.is_valid_int() else when,
-		})
+		var peer := Peer.new()
+		peer.name = parts[0]
+		if parts.size() > 1 and parts[1].is_valid_int():
+			peer.at = int(parts[1])
+		elif parts.size() > 1:
+			peer.after = parts[1]
+		_roster.append(peer)
 	_server = TCPServer.new()
 	if _server.listen(port, "127.0.0.1") != OK:
 		return false
@@ -52,8 +62,8 @@ func host(port: int, roster: String) -> bool:
 		stream.set_no_delay(true)
 		var peer_name := stream.get_utf8_string()
 		for peer in _roster:
-			if peer["name"] == peer_name and peer["stream"] == null:
-				peer["stream"] = stream
+			if peer.name == peer_name and peer.stream == null:
+				peer.stream = stream
 				missing -= 1
 	return true
 
@@ -80,29 +90,29 @@ func join(address: String, port: int, peer_name: String) -> bool:
 
 func _physics_process(_delta: float) -> void:
 	if _host != null:
-		if _host.put_data(TURN) != OK or not _await_turn():
+		if _host.put_data(_turn) != OK or not _await_turn():
 			_host = null  # the host left; play on alone
 		return
 	for peer in _roster:
-		if peer["state"] == State.WAITING and _is_due(peer):
-			peer["state"] = State.PLAYING
-		if peer["state"] == State.PLAYING and not _give_turn(peer["stream"]):
-			peer["state"] = State.GONE
+		if peer.state == State.WAITING and _is_due(peer):
+			peer.state = State.PLAYING
+		if peer.state == State.PLAYING and not _give_turn(peer.stream):
+			peer.state = State.GONE
 	_tick += 1
 
 
-func _is_due(peer: Dictionary) -> bool:
-	if peer["after"] == "":
-		return _tick >= int(peer["at"])
+func _is_due(peer: Peer) -> bool:
+	if peer.after == "":
+		return _tick >= peer.at
 	for other in _roster:
-		if other["name"] == peer["after"]:
-			return other["state"] == State.GONE
+		if other.name == peer.after:
+			return other.state == State.GONE
 	return false
 
 
 ## False when the client has left: its process ended, so its end closed.
 func _give_turn(stream: StreamPeerTCP) -> bool:
-	return stream.put_data(TURN) == OK and stream.get_data(1)[0] == OK
+	return stream.put_data(_turn) == OK and stream.get_data(1)[0] == OK
 
 
 func _await_turn() -> bool:
