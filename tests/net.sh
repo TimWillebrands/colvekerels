@@ -17,12 +17,16 @@
 # with its own verdict calls `wait_peers` and reads ${EXIT[NAME]}.
 #
 # PORT picks the port; by default it follows the process id, so tests can
-# run side by side. NET_LIMIT is the seconds a peer may take on the wall clock.
+# run side by side. LOGS picks the folder of the logs. NET_LIMIT is the
+# seconds a peer may take on the wall clock.
 
 GODOT="${GODOT:-godot}"
 PORT="${PORT:-$((20000 + $$ % 12000))}"
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
-LOGS="$(mktemp -d)"
+# The settings for test runs: tests/thuis/godot/app_userdata/*/override.cfg.
+export XDG_DATA_HOME="$PWD/tests/thuis"
+LOGS="${LOGS:-$(mktemp -d)}"
+mkdir -p "$LOGS"
 NAMES=()
 PIDS=()
 declare -A EXIT
