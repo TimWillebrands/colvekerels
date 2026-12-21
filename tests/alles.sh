@@ -30,6 +30,7 @@ TESTS=(
 	"dras|$SOLO --ruleset=speelgoed --with=dras:res://tests/dras_module.gd"
 	"opstap|$SOLO --ruleset=speelgoed --with=opstap:res://tests/opstap_module.gd"
 	"surf|$GODOT --headless --fixed-fps 60 --path . -- --solo --ruleset=speelgoed --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd"
+	"glijbanen|$GODOT --headless --fixed-fps 60 --path . -- --solo $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/glijbanen_module.gd"
 	"baan|$SOLO --level=res://levels/kaasmarkt.tscn --with=baan:res://tests/baan_module.gd"
 	"figuur|$SOLO --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd"
 	"geesten|$SOLO $KAAL --with=geesten:res://modules/geesten/geesten.tscn --with=test:res://tests/geesten_module.gd"

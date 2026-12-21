@@ -5,7 +5,10 @@
 [ext_resource type="PackedScene" path="res://modules/bouwsels/glijbaan.tscn" id="3_glijbaan"]
 [ext_resource type="PackedScene" path="res://modules/bouwsels/tokkelbaan.tscn" id="4_tokkelbaan"]
 [ext_resource type="PackedScene" path="res://modules/bouwsels/springplank.tscn" id="5_springplank"]
+[ext_resource type="PackedScene" path="res://modules/bouwsels/glijbaan_afdaling.tscn" id="6_afdaling"]
+[ext_resource type="PackedScene" path="res://modules/bouwsels/glijbaan_bocht.tscn" id="7_bocht"]
+[ext_resource type="PackedScene" path="res://modules/bouwsels/glijbaan_aanloop.tscn" id="8_aanloop"]
 
 [node name="bouwsels" type="Node3D"]
 script = ExtResource("1_bouwsels")
-pieces = Array[PackedScene]([ExtResource("2_vlonder"), ExtResource("3_glijbaan"), ExtResource("4_tokkelbaan"), ExtResource("5_springplank")])
+pieces = Array[PackedScene]([ExtResource("2_vlonder"), ExtResource("3_glijbaan"), ExtResource("4_tokkelbaan"), ExtResource("5_springplank"), ExtResource("6_afdaling"), ExtResource("7_bocht"), ExtResource("8_aanloop")])

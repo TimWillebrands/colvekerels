@@ -22,7 +22,8 @@ const SAME := 0.05
 ##   own     the kind's sockets, in piece space
 ##   placed  sockets of placed pieces, in the world; taken ones are skipped
 ##   aim     {point: Vector3 (the aimed spot), yaw: float (where the player faces)}
-##   options {snap_radius: float, grid: float, ground: Callable(x, z) -> float, NAN for none}
+##   options {snap_radius: float, grid: float, ground: Callable(x, z) -> float, NAN for none,
+##            points: Array[Vector3], the corners of the kind's shapes in piece space}
 ## With no free socket within snap_radius of the aimed spot that fits, the
 ## one candidate is the grid: the spot snapped to a world grid of `grid`
 ## metres, turned in quarter turns from where the player faces plus `turns`,
@@ -54,7 +55,10 @@ static func candidates(own: Array[Dictionary], placed: Array[Dictionary], aim: D
 			})
 	# Nearest socket first, then in the order of the kind's own sockets. Of
 	# candidates in the same place (a square deck joins with any edge) the one
-	# turned most like the piece it joins stays.
+	# turned most like the piece it joins stays. The same place means the
+	# kind's shape lands on itself: an aanloop joined by its wide end or by its
+	# narrow end has its middle in one spot but stands two ways.
+	var points: Array = options.get("points", [Vector3.ZERO])
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if not is_equal_approx(a["gap"], b["gap"]):
 			return a["gap"] < b["gap"]
@@ -63,7 +67,7 @@ static func candidates(own: Array[Dictionary], placed: Array[Dictionary], aim: D
 	for candidate in found:
 		var twin := -1
 		for index in kept.size():
-			if (kept[index]["xf"] as Transform3D).origin.distance_to((candidate["xf"] as Transform3D).origin) < SAME:
+			if _same_place(kept[index]["xf"], candidate["xf"], points):
 				twin = index
 				break
 		if twin < 0:
@@ -114,6 +118,18 @@ static func on_grid(point: Vector3, yaw: float, turns: int, size: float, ground:
 		return null
 	var turned := snappedf(yaw, QUARTER) + turns * QUARTER
 	return Transform3D(Basis(Vector3.UP, turned), Vector3(x, y, z))
+
+
+## Whether a piece at a and one at b fill the same space: each of its
+## `points` (piece space) at a lands on one of them at b.
+static func _same_place(a: Transform3D, b: Transform3D, points: Array) -> bool:
+	if a.origin.distance_to(b.origin) >= SAME:
+		return false
+	for point: Vector3 in points:
+		var here := a * point
+		if not points.any(func(other: Vector3) -> bool: return (b * other).distance_to(here) < SAME):
+			return false
+	return true
 
 
 ## Sets `taken` on every socket that has a socket of another piece on it:

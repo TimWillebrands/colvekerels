@@ -189,7 +189,7 @@ func _module_setup() -> void:
 		var shapes := made.shapes()
 		_kinds[made.id] = {
 			"scene": scene, "proto": made, "sockets": made.sockets(), "shapes": shapes,
-			"tests": _shrunk_shapes(shapes), "corners": _corners(shapes),
+			"tests": _shrunk_shapes(shapes), "corners": _corners(shapes), "points": _shape_points(shapes),
 		}
 		_order.append(made.id)
 	_set = ctx.net.create_set(&"bouwsels", _on_spawn, _on_despawn, _refresh)
@@ -235,7 +235,7 @@ func kinds() -> Array[Dictionary]:
 			"base_cost": proto.cost,
 			"unlocked": _unlocked(kind),
 			"icon": proto.icon,
-			"key": str(4 + index),
+			"key": str(4 + index) if index < 4 else "",
 		})
 	return out
 
@@ -596,6 +596,20 @@ func _corners(shapes: Array[Dictionary]) -> Array[Vector3]:
 	return out
 
 
+## The corners of a kind's shapes, in piece space, each once: how pieces
+## joined in the same spot tell whether they stand the same way (passen.gd).
+func _shape_points(shapes: Array[Dictionary]) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for entry in shapes:
+		var mesh := (entry["shape"] as Shape3D).get_debug_mesh()
+		for surface in mesh.get_surface_count():
+			for vertex: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				var at: Vector3 = (entry["xf"] as Transform3D) * vertex
+				if not out.any(func(seen: Vector3) -> bool: return seen.distance_to(at) < 0.01):
+					out.append(at)
+	return out
+
+
 # --- host --------------------------------------------------------------------
 
 func _host_on_build(sender: int, data: Variant) -> void:
@@ -905,7 +919,8 @@ func _candidate(kind: String, aim: Dictionary, turns: int, variant: int, within_
 		return {}
 	var found := Passen.candidates((_kinds[kind] as Dictionary)["sockets"], sockets(),
 		{"point": spot, "yaw": float(aim.get("yaw", 0.0))}, turns, variant,
-		{"snap_radius": snap_radius, "grid": grid, "ground": _ground_at.bind(float(spot.y))})
+		{"snap_radius": snap_radius, "grid": grid, "ground": _ground_at.bind(float(spot.y)),
+			"points": (_kinds[kind] as Dictionary)["points"]})
 	return found[0] if not found.is_empty() else {}
 
 
