@@ -325,6 +325,7 @@ func _rx_stream(stream_name: String, sent_tick: int, bytes: PackedByteArray) -> 
 
 
 func _on_peer_connected(peer_id: int) -> void:
+	transport.connected(multiplayer.multiplayer_peer, peer_id)
 	if not is_host():
 		return
 	var info := welcome_info.duplicate()
