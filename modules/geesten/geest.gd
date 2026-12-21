@@ -10,6 +10,7 @@ extends Node3D
 ## tested against. Its cylinder should reach from the road to the top of the
 ## head, so a rolling ball bowls the spirit, and be a little generous sideways.
 
+const Clock = preload("res://core/clock.gd")
 const Soort = preload("res://modules/geesten/geest_soort.gd")
 
 ## Seconds the hit flash lasts.
@@ -204,7 +205,7 @@ func place(at_d: float, at_o: float, delta: float, set_centre: bool) -> void:
 func _process(delta: float) -> void:
 	if not visuals or ending:
 		return
-	var now := Time.get_ticks_msec() * 0.001
+	var now := Clock.now()
 	var bob := sin(now * TAU * soort.bob_speed + phase) * soort.bob_height
 	lijf.position.y = bob
 	var roll := deg_to_rad(soort.waddle_deg) * sin(now * TAU * soort.bob_speed * 0.5 + phase)
