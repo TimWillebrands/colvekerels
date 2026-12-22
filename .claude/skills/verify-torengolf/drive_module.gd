@@ -22,7 +22,8 @@ extends "res://core/module.gd"
 ##   mouse left|right down|up     hold or let go of a mouse button
 ##   wheel up|down                one wheel notch
 ##   look DX DY                   move the mouse by DX, DY pixels (turns the camera when captured;
-##                                0.0025 rad per pixel by default, so 1257 px is half a turn; +DY looks down)
+##                                0.0025 rad per pixel by default at every window size, so 1257 px
+##                                is half a turn; +DY looks down)
 ##   face X Z                     one mouse motion that turns the kolver toward world point X, Z
 ##   aim X Y Z                    one mouse motion that puts the crosshair on world point X, Y, Z
 ##   walkto X Z [SECONDS]         hold W and steer with the mouse until within 0.8 m (default 20 s);
@@ -40,7 +41,8 @@ extends "res://core/module.gd"
 ##                                bar shows, wheel_open, wheel_group and wheel_hover: the group and
 ##                                the kind the build wheel points at; view_yaw and view_pitch: where
 ##                                the kolver looks, in radians; stroke_charge: the wind-up, 0 to 1;
-##                                blast_charges)
+##                                strokes: how many strokes the local player has swung since the
+##                                run began; blast_charges)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
 ##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
@@ -60,6 +62,11 @@ var _log: FileAccess
 var _states := {}
 var _failures: Array[String] = []
 var _pointer: Variant = null  # window pixels; null is the window centre
+var _strokes := 0  # strokes the local player has swung since the run began
+
+
+func _module_setup() -> void:
+	ctx.bus.on(&"stroke.swung", func(_data: Dictionary) -> void: _strokes += 1)
 
 
 func _module_start() -> void:
@@ -347,6 +354,7 @@ func _snapshot() -> Dictionary:
 	if stroke != null:
 		s["stroke"] = str(stroke.current_kind())
 		s["stroke_charge"] = snappedf(stroke.charge(), 0.01)
+		s["strokes"] = _strokes
 	var blast := ctx.service(&"blast")
 	if blast != null:
 		s["blast_charges"] = snappedf(blast.charges(), 0.01)

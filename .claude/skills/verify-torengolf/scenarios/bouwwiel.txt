@@ -6,9 +6,11 @@
 # wheel is open the view stays where it was, so what is built lands where the
 # crosshair was before it opened. After that: the wheel with a kind the purse
 # cannot pay, leaving with right mouse (no blast), a stroke being wound up when
-# the wheel opens (put down, not struck), and the keys alone: a tap of Q for
-# the next group, a number key for a kind of the group the bar shows.
-# `look DX DY` steers the wheel: 280 pixels is the way out to the ring of kinds.
+# the wheel opens (put down, not struck), Tab, C and G while it is open (none
+# acts), a twitch of the mouse (chooses nothing), and the keys alone: a tap of
+# Q for the next group, a number key for a kind of the group the bar shows.
+# `look DX DY` steers the wheel: 320 pixels is the way out to the ring of kinds,
+# and the first 80 are the seal, where nothing is chosen.
 # Runs at 1280x720 too (VERIFY_SIZE=1280x720).
 wait 3
 tap 1                       # take the first class start: closes the book, captures the mouse
@@ -21,8 +23,6 @@ walkto 31.8 14.2            # across the road to the square's south-west part
 wait 0.6                    # the kolver slides on a little, away from the spot
 face 44 14                  # look east over the square (+X)
 aim 34 0 14                 # the crosshair on open ground: the grid cell at (34, 14)
-aim 34 0 14                 # (one motion turns a little too far, more so in a small
-aim 34 0 14                 # window; three settle on the spot)
 wait 0.3
 down Q                      # the wheel opens
 wait 0.4
@@ -58,8 +58,6 @@ walkto 33.5 1.6             # to the north edge of the square, past the barrels
 walkto 42.5 1.6             # east along it, north of the stalls; the kolver slides on and
 wait 0.6                    # must stop short of the lantern post at x 46, which hides the spot
 aim 48 0 3.5                # the east edge of the square, outside the no-build circle
-aim 48 0 3.5
-aim 48 0 3.5
 wait 0.3
 down Q                      # the wheel again: it opens on Basis now
 wait 0.4
@@ -117,8 +115,32 @@ wait 0.3
 state rustig
 expect rustig wheel_open == false
 expect rustig stroke_charge == 0
+expect rustig strokes == haalt_uit.strokes          # no stroke was swung: the wind-up was put down
+expect rustig balls == haalt_uit.balls
 expect rustig tower_selected == ""
 expect rustig structure_selected == ""
+down Q                      # Tab, C and G while the wheel is open: none acts behind it
+wait 0.4
+tap TAB
+tap C
+tap G
+wait 0.3
+state toetsen_achter
+expect toetsen_achter wheel_open == true
+expect toetsen_achter book_open == false
+expect toetsen_achter phase == rustig.phase
+expect toetsen_achter mouse_captured == true
+look 50 50                  # a twitch of 71 pixels: still on the seal
+wait 0.4
+state trilling
+expect trilling wheel_hover == ""
+up Q                        # and the wheel is not stuck: letting go closes it, choosing nothing
+wait 0.3
+state niet_vast
+expect niet_vast wheel_open == false
+expect niet_vast tower_selected == ""
+expect niet_vast structure_selected == ""
+expect niet_vast build_group == rustig.build_group
 hold Q 0.05                 # keys only: a short tap is the next group
 wait 0.3
 state tik

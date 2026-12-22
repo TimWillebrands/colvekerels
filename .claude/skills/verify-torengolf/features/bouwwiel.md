@@ -56,8 +56,8 @@ Preconditions:
   on top). A new kind in a group moves the others.
 - Steering adds up from the middle and stops at the ring; `look` twice moves twice.
 - Aim before opening the wheel: the ghost appears where the crosshair was.
-- One `aim` motion turns a little too far, more in a small window. Repeat it three times when the
-  spot matters at 1280x720.
+- One `aim` lands on its spot at every window size: the view turns by screen pixels, not by the
+  stretched canvas's (it used to turn 1.2 times too far at 1600x900 and 1.5 times at 1280x720).
 - After `walkto` the kolver slides on in the way it was going, one to two metres and further when
   the machine is busy. Leave that room: from x 46 on the square's north edge the lantern post
   hides the tower spot at (48, 3.5), so the scenario walks to x 42.5; and a second `walkto` to the

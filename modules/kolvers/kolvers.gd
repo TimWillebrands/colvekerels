@@ -78,7 +78,7 @@ const FIRM_GROUP := &"vaste_grond"
 	Color("b5482f"), Color("2f6fb5"), Color("3f8f4f"),
 	Color("c79a2b"), Color("7a4fa3"), Color("3fa3a3"),
 ]
-## Radians of turn per pixel of mouse travel.
+## Radians of turn per pixel of mouse travel, at every window size.
 @export var mouse_sensitivity := 0.0025
 ## How hard a blast throws a kolver, as a factor on the blast's own speed.
 @export var blast_gain := 1.0
@@ -506,4 +506,5 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		kolver.brain.look(event.relative * mouse_sensitivity)
+		# Screen pixels, not the stretched canvas's: the same turn at every window size.
+		kolver.brain.look(event.screen_relative * mouse_sensitivity)
