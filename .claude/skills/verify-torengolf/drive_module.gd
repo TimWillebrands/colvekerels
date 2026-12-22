@@ -27,6 +27,11 @@ extends "res://core/module.gd"
 ##   aim X Y Z                    one mouse motion that puts the crosshair on world point X, Y, Z
 ##   walkto X Z [SECONDS]         hold W and steer with the mouse until within 0.8 m (default 20 s);
 ##                                not arriving within 1.5 m fails the run. Walls stop it: give waypoints.
+##   surf KEY [SECONDS]           ride a glijbaan face the way a surfer does: feather the strafe key
+##                                KEY (A or D, the one toward the ridge) to hold the feet about 1 m
+##                                below the ridge, and turn the view with the way the kolver moves so
+##                                the strafe takes hold; ends when it has been off the faces for
+##                                0.25 s, or after SECONDS (default 10). Step onto the face first.
 ##   shot NAME                    save NAME.png of the window
 ##   state NAME                   save NAME.json with what the services report (book_open, and
 ##                                book_choosing: the book offers the class starts; structures:
@@ -40,10 +45,14 @@ extends "res://core/module.gd"
 ##                                bar shows, wheel_open, wheel_group and wheel_hover: the group and
 ##                                the kind the build wheel points at; view_yaw and view_pitch: where
 ##                                the kolver looks, in radians; stroke_charge: the wind-up, 0 to 1;
-##                                blast_charges)
+##                                blast_charges; kolver_speed: m/s; kolver_ground: floor, ramp (a
+##                                face too steep to stand on: surfing) or air)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
 ##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
+##   until KEY OP VALUE [SECONDS] let the game run until a key of the snapshot holds, as in expect
+##                                (default 20 s); not holding by then fails the run. Times a `state`
+##                                to a moment in a ride: `until kolver_ground == ramp 5`.
 ##   quit                         exit 0 if every expect held, else 1
 ##
 ## Prints "[drive] ready" when the match has started, "[drive] PASS" or
@@ -54,6 +63,17 @@ const KEYS := {
 	"CTRL": KEY_CTRL, "SHIFT": KEY_SHIFT, "F3": KEY_F3,
 	"LEFT": KEY_LEFT, "RIGHT": KEY_RIGHT, "UP": KEY_UP, "DOWN": KEY_DOWN,
 }
+## `surf` holds the feet this many metres below the ridge (a face is 2.5 m high).
+const SURF_DEPTH := 1.0
+## `surf` turns the view this many radians further toward the ridge than square to the strafe:
+## the strafe then brakes a little and always takes hold, even with the view a tick behind.
+const SURF_TURN_IN := 0.15
+## `surf` acts on the depth this many seconds ahead, at the rate it changes now.
+const SURF_LEAD := 0.25
+## `surf` presses the key once the depth passes SURF_DEPTH + SURF_BAND, lets go under SURF_DEPTH - SURF_BAND.
+const SURF_BAND := 0.1
+## `surf` keeps the key down or up at least this many ticks: a key press takes a frame to arrive.
+const SURF_HOLD_TICKS := 3
 
 var _out := ""
 var _log: FileAccess
@@ -170,6 +190,8 @@ func _step(line: String) -> void:
 				_note("  FAIL stuck at %s" % [at])
 			else:
 				_note("  arrived at %s" % [at])
+		"surf":
+			await _surf(w[1], float(w[2]) if w.size() > 2 else 10.0)
 		"shot":
 			await RenderingServer.frame_post_draw
 			var path := _out.path_join(w[1] + ".png")
@@ -184,6 +206,17 @@ func _step(line: String) -> void:
 			_note("  " + JSON.stringify(state))
 		"expect":
 			_expect(w)
+		"until":
+			var limit := Time.get_ticks_msec() + int(float(w[4]) * 1000.0 if w.size() > 4 else 20000)
+			var held := false
+			while not held and Time.get_ticks_msec() < limit:
+				await get_tree().physics_frame
+				held = _holds(_snapshot().get(w[1]), w[2], w[3])
+			if held:
+				_note("  held")
+			else:
+				_failures.append("until %s never held" % " ".join(w.slice(1)))
+				_note("  FAIL never held")
 		"quit":
 			var passed := _failures.is_empty()
 			_note("PASS" if passed else "FAIL " + "; ".join(_failures))
@@ -248,6 +281,100 @@ func _aim_at(target: Vector3) -> void:
 	motion.screen_relative = motion.relative
 	Input.parse_input_event(motion)
 	await _frames(2)
+
+
+## Feathers the strafe key the way a surfer holds a line on a face: pressed
+## while the feet are, or are about to be, more than SURF_DEPTH below the
+## ridge, let go above that. Turns the view with one mouse motion a tick so the
+## strafe, slid onto the face, points up it across the way the kolver moves
+## (and SURF_TURN_IN further): air strafing only takes hold square to the
+## motion. Ends when the kolver has been off the faces for a quarter second.
+## Reads the velocity, the face's normal, the yaw and the height of the faces
+## beside the kolver only to decide the key and how far to move the mouse.
+func _surf(key: String, seconds: float) -> void:
+	var kolvers := ctx.service(&"kolvers")
+	var kolver: Object = kolvers.local_kolver() if kolvers != null else null
+	if kolver == null:
+		return
+	var left := key.to_upper() == "A"
+	var sensitivity := float(kolvers.get(&"mouse_sensitivity"))
+	var limit := Time.get_ticks_msec() + int(seconds * 1000.0)
+	var off := 0
+	var on_ticks := 0
+	var fastest := 0.0
+	var pressed := false
+	var held := 0
+	var last_depth := NAN
+	var sinking := 0.0  # metres a second the feet go down from the ridge, smoothed
+	# The view as the mouse motions sent so far leave it: a motion takes a
+	# frame to arrive, and a tick may come before it.
+	var yaw := float(kolver.brain.yaw)
+	while Time.get_ticks_msec() < limit:
+		await get_tree().physics_frame
+		var ramp := int(kolver.floor_type) == SUCC.FloorType.RAMP
+		off = 0 if ramp else off + 1
+		if on_ticks > 0 and off > Engine.physics_ticks_per_second / 4:
+			break
+		var velocity: Vector3 = kolver.velocity
+		if not ramp or Vector2(velocity.x, velocity.z).length() < 1.0:
+			last_depth = NAN
+			continue
+		on_ticks += 1
+		fastest = maxf(fastest, velocity.length())
+		var normal: Vector3 = kolver.ground_normal
+		var depth := _below_ridge(kolver.global_position, -Vector3(normal.x, 0.0, normal.z).normalized())
+		if not is_nan(last_depth):
+			sinking = lerpf(sinking, (depth - last_depth) * Engine.physics_ticks_per_second, 0.5)
+		last_depth = depth
+		var coming := depth + sinking * SURF_LEAD
+		held += 1
+		var want := coming > SURF_DEPTH + (SURF_BAND if not pressed else -SURF_BAND)
+		if want != pressed and held >= SURF_HOLD_TICKS:
+			pressed = want
+			held = 0
+			_key(key, pressed)
+		var uphill := normal.cross(velocity).normalized()
+		if uphill.y < 0.0:
+			uphill = -uphill
+		var strafe := uphill - normal * (uphill.y / normal.y)  # level, slides onto the face as `uphill`
+		var ahead := Vector3(-strafe.z, 0.0, strafe.x) if left else Vector3(strafe.z, 0.0, -strafe.x)
+		var turn := wrapf(atan2(-ahead.x, -ahead.z) + (SURF_TURN_IN if left else -SURF_TURN_IN) - yaw, -PI, PI)
+		yaw += turn
+		var motion := InputEventMouseMotion.new()
+		motion.relative = Vector2(-turn / sensitivity, 0.0)
+		motion.screen_relative = motion.relative
+		Input.parse_input_event(motion)
+	if pressed:
+		_key(key, false)
+	_note("  left the faces at %s after %.2f s on them, at most %.2f m/s" % [
+		_kolver_xz(), float(on_ticks) / Engine.physics_ticks_per_second, fastest])
+	await _frames(2)
+
+
+## How far `feet` lie below the top of the face they are on: the highest
+## point of the faces found going `uphill` (level, toward the ridge) from them.
+func _below_ridge(feet: Vector3, uphill: Vector3) -> float:
+	var top := -INF
+	var top_at := 0.0
+	for step in 40:
+		var y := _face_height(feet + uphill * 0.1 * step)
+		if is_nan(y) or y < top - 0.05:
+			break
+		if y > top:
+			top = y
+			top_at = 0.1 * step
+	for step in range(-5, 6):
+		var y := _face_height(feet + uphill * (top_at + 0.02 * step))
+		if not is_nan(y):
+			top = maxf(top, y)
+	return top - feet.y
+
+
+## The height of the world under `at`, NAN for nothing within 4 m.
+func _face_height(at: Vector3) -> float:
+	var hit := get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(at + Vector3.UP * 4.0, at + Vector3.DOWN * 4.0, 1))
+	return (hit["position"] as Vector3).y if not hit.is_empty() else NAN
 
 
 ## Where node ID of the visible growth web is drawn, in window pixels.
@@ -357,6 +484,10 @@ func _snapshot() -> Dictionary:
 			s["kolver_x"] = snappedf(pos.x, 0.01)
 			s["kolver_y"] = snappedf(pos.y, 0.01)
 			s["kolver_z"] = snappedf(pos.z, 0.01)
+		var kolver: Object = kolvers.local_kolver()
+		if kolver != null:
+			s["kolver_speed"] = snappedf((kolver.velocity as Vector3).length(), 0.01)
+			s["kolver_ground"] = ["air", "floor", "ramp"][int(kolver.floor_type)]
 		var aim: Dictionary = kolvers.local_aim()
 		if not aim.is_empty():
 			s["view_yaw"] = snappedf(aim["yaw"], 0.001)
@@ -380,33 +511,46 @@ func _expect(w: PackedStringArray) -> void:
 		_note("  FAIL missing")
 		return
 	var got: Variant = state[w[2]]
-	var want: String = w[4]
-	if want == "\"\"":
-		want = ""
-	elif "." in want and _states.has(want.split(".")[0]):
-		# VALUE may name another snapshot's key: start.coins
-		var other: Dictionary = _states[want.split(".")[0]]
-		want = str(other.get(want.split(".")[1], ""))
-	var ok := false
-	if got is String or got is bool:
-		var a := str(got).to_lower()
-		match w[3]:
-			"==": ok = a == want.to_lower()
-			"!=": ok = a != want.to_lower()
-			"has": ok = a.contains(want.to_lower())
-	else:
-		var a := float(got)
-		var b := float(want)
-		match w[3]:
-			"==": ok = is_equal_approx(a, b)
-			"!=": ok = not is_equal_approx(a, b)
-			">": ok = a > b
-			"<": ok = a < b
-			">=": ok = a >= b
-			"<=": ok = a <= b
+	var want := _value(w[4])
+	var ok := _holds(got, w[3], w[4])
 	_note("  %s %s.%s = %s %s %s" % ["ok" if ok else "FAIL", w[1], w[2], got, w[3], want])
 	if not ok:
 		_failures.append("%s.%s = %s, wanted %s %s" % [w[1], w[2], got, w[3], want])
+
+
+## VALUE of an expect or until: "" is the empty string, OTHER.KEY another
+## snapshot's key (start.coins), anything else itself.
+func _value(word: String) -> String:
+	if word == "\"\"":
+		return ""
+	if "." in word and _states.has(word.split(".")[0]):
+		var other: Dictionary = _states[word.split(".")[0]]
+		return str(other.get(word.split(".")[1], ""))
+	return word
+
+
+## Whether a snapshot value `got` stands in relation `op` to VALUE `word`.
+func _holds(got: Variant, op: String, word: String) -> bool:
+	if got == null:
+		return false
+	var want := _value(word)
+	if got is String or got is bool:
+		var a := str(got).to_lower()
+		match op:
+			"==": return a == want.to_lower()
+			"!=": return a != want.to_lower()
+			"has": return a.contains(want.to_lower())
+		return false
+	var a := float(got)
+	var b := float(want)
+	match op:
+		"==": return is_equal_approx(a, b)
+		"!=": return not is_equal_approx(a, b)
+		">": return a > b
+		"<": return a < b
+		">=": return a >= b
+		"<=": return a <= b
+	return false
 
 
 func _note(text: String) -> void:

@@ -1,0 +1,197 @@
+# Kaasmarkt: build a surf line from the market square and ride it, with the
+# keys and the mouse only. Four stairs (Trap) climb west from the yellow ring at
+# (30.5, 15) over the brook to 4.5 m, a deck (Vlonder) on top, then an Aanloop
+# off the deck's far edge, an Afdaling hung by its high end (the wheel turns it
+# from rising to dropping), a Bocht that bends the line 45 degrees north (the
+# wheel flips it south and back) and a Glijbaan: one line 26 m long.
+# A first ride down the aanloop and the afdaling is the way out to their end,
+# where the bocht and the glijbaan are built from the bog. Then back up the
+# stairs for the whole ride: run west along the deck 0.7 m north of the ridge,
+# along the aanloop past its point onto the afdaling's north face, and surf
+# (`surf A`: the ridge is to the left) over every joint to the far end, faster
+# than when the run began. Side shots from 9 m north show the ridge whole.
+# Choosing goes by the keys: a tap of Q steps the build bar's group (Torens,
+# Basis, Glijbanen, Navigatie), a number takes a kind of the group shown.
+wait 3
+tap 1                       # take the first class start: closes the book, captures the mouse
+wait 1
+state start
+walkto 33 10                # onto the square
+walkto 35 15                # east of the ring at the west edge
+face 20 15                  # look west, over the brook
+hold Q 0.05                 # Torens > Basis
+hold Q 0.05                 # > Glijbanen
+hold Q 0.05                 # > Navigatie
+tap 3                       # Trap
+wait 0.3
+state trap_gekozen
+expect trap_gekozen build_group == navigatie
+expect trap_gekozen structure_selected == trap
+aim 30.5 0 15               # the ring at the square's west edge
+wait 0.2
+aim 30.5 0 15
+wait 0.5
+shot 01_trap_op_ring        # green stairs on the ring, rising away to the west
+click left
+wait 0.4
+aim 28.8 1.4 15             # the first trap's high end, from below
+wait 0.2
+aim 28.8 1.4 15
+wait 0.5
+click left
+wait 0.4
+walkto 31.5 15              # onto the foot of the stairs
+face 20 15
+aim 26.8 2.4 15             # the second trap's high end
+wait 0.2
+aim 26.8 2.4 15
+wait 0.5
+click left
+wait 0.4
+aim 24.8 3.4 15             # the third trap's high end
+wait 0.2
+aim 24.8 3.4 15
+wait 0.5
+click left
+wait 0.4
+state trappen
+expect trappen structures == 4
+expect trappen structure_spots has trap@30.5,0.0,15.0
+expect trappen structure_spots has trap@28.5,1.0,15.0
+expect trappen structure_spots has trap@26.5,2.0,15.0
+expect trappen structure_spots has trap@24.5,3.0,15.0
+walkto 27.2 15              # up the stairs: no jump
+face 15 15
+state op_de_trap
+expect op_de_trap kolver_y >= 2.3
+hold Q 0.05                 # Navigatie > Torens
+hold Q 0.05                 # > Basis
+tap 1                       # Vlonder
+wait 0.3
+aim 22.8 4.4 15             # past the top trap's high end
+wait 0.2
+aim 22.8 4.4 15
+wait 0.5
+click left
+wait 0.4
+state dek
+expect dek structure_spots has vlonder@22.5,4.0,15.0
+walkto 23 15                # onto the deck, 4.5 m up
+face 10 15
+hold Q 0.05                 # Basis > Glijbanen
+tap 4                       # Aanloop
+wait 0.3
+aim 20.8 4.3 15             # past the deck's west edge
+wait 0.2
+aim 20.8 4.3 15
+wait 0.5
+shot 02_aanloop_ghost       # its wide end flush with the deck, narrowing to a ridge point
+click left
+wait 0.4
+state aanloop
+expect aanloop structure_spots has glijbaan_aanloop@19.5,2.0,15.0
+tap 2                       # Afdaling
+wait 0.3
+aim 16.8 4.2 15             # past the aanloop's point
+wait 0.2
+aim 16.8 4.2 15
+wait 0.5
+shot 03_afdaling_stijgt     # joined by its low end it rises: a ramp to fly off
+wheel up                    # the other way it fits
+wait 0.4
+shot 04_afdaling_daalt      # hung by its high end it drops to the ground
+click left
+wait 0.4
+state afdaling
+expect afdaling structure_spots has glijbaan_afdaling@13.5,0.0,15.0
+click right                 # leave build mode
+wait 0.3
+walkto 27.5 14.3            # back onto the stairs, then line up 0.7 m north of the ridge
+walkto 24.3 14.3
+wait 0.5
+face 0 14.3
+wait 0.3
+face 0 14.3
+wait 0.3
+down W                      # first ride: the way out to the afdaling's end
+until kolver_x < 17.3 8
+until kolver_ground == ramp 5
+up W
+surf A 6
+wait 1.5
+state geland
+walkto 9 11 10              # north of the afdaling's end, inside where the bend goes
+wait 0.5
+face 9.5 15
+tap 3                       # Bocht
+wait 0.3
+aim 9.8 1.5 14.2            # the afdaling's north face, near its low end
+wait 0.2
+aim 9.8 1.5 14.2
+wait 0.5
+shot 05_bocht_noord         # the bend goes north
+wheel up
+wait 0.4
+shot 06_bocht_zuid          # the wheel flips it south
+wheel up
+wait 0.4
+shot 07_bocht_terug         # and north again
+click left
+wait 0.4
+state bocht
+expect bocht structure_spots has glijbaan_bocht@6.0,0.0,14.8
+tap 1                       # Glijbaan
+wait 0.3
+aim 4.6 1.75 12.6           # the bocht's inner face, near its far end
+wait 0.2
+aim 4.6 1.75 12.6
+wait 0.5
+click left
+wait 0.4
+state lijn
+expect lijn structures == 9
+expect lijn structure_spots has glijbaan@1.0,0.0,9.8
+expect lijn coins < start.coins
+click right
+wait 0.3
+walkto 13 6 20              # 9 m north of the line, for the side shots
+face 15 15
+wait 0.3
+aim 16 2.5 15               # side on: deck, aanloop and afdaling on their posts
+wait 0.5
+shot 08_zijkant_afdaling
+aim 3 1 11                  # the bocht and the glijbaan
+wait 0.5
+shot 09_zijkant_bocht
+walkto 20.5 10 40           # back through the bog to the road
+aim 12 3 15
+wait 0.5
+shot 10_lijn_van_de_weg     # the whole line from the north-east
+walkto 27 10                # over the dam
+walkto 32 10
+walkto 33 14.6
+walkto 30 14.3              # up the stairs, lined up 0.7 m north of the ridge
+walkto 24.3 14.3
+wait 0.5
+face 0 14.3
+wait 0.3
+face 0 14.3
+wait 0.3
+state start_rit
+expect start_rit kolver_y >= 4.2
+down W                      # run west along the deck
+until kolver_x < 21.5 5
+state op_aanloop            # steps onto the aanloop
+until kolver_x < 17.3 5     # past its point: the kolver's edge may graze its narrowing face first
+until kolver_ground == ramp 5
+state op_vlak               # runs out onto the afdaling's north face
+up W
+surf A 8
+state eind                  # flying off the glijbaan's far end
+shot 11_eind
+expect eind kolver_x < -1.8
+expect eind kolver_z < 7
+expect eind kolver_speed > op_aanloop.kolver_speed
+expect eind kolver_speed > op_vlak.kolver_speed
+wait 1.5
+quit
