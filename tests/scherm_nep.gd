@@ -5,6 +5,7 @@ extends "res://core/module.gd"
 ##
 ##   xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --resolution 1920x1080 -- --solo \
 ##       --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
+##       --with=bouwmenu:res://modules/bouwmenu/bouwmenu.tscn \
 ##       --with=scherm:res://modules/scherm/scherm.tscn --with=nep:res://tests/scherm_nep.gd \
 ##       --nep-map=/tmp/tg/scherm/shots
 ##
@@ -15,6 +16,11 @@ extends "res://core/module.gd"
 ##
 ## Without --nep-echt every stand-in replaces the real service, so the script
 ## controls the whole match. Prints SCHERM PASS or SCHERM FAIL.
+##
+## Headless it plays the same match with the same checks and takes no pictures;
+## leave --with=scherm out then, it brings its own (scherm_los.gd).
+
+const Los = preload("res://tests/scherm_los.gd")
 
 class StillBrain extends RefCounted:
 	var yaw := deg_to_rad(120.0)
@@ -158,6 +164,27 @@ class NepTowers extends RefCounted:
 
 	func info(id: int) -> Dictionary:
 		return {"id": id, "kind": "pijltoren", "pos": Vector3.ZERO, "by": 1, "ready": true, "kills": 0, "damage": 0.0}
+
+
+## Two pieces, for the hand panel: one to turn and fit, one too dear.
+class NepStructures extends RefCounted:
+	var ctx: RefCounted
+	var _selected := ""
+
+	func kinds() -> Array[Dictionary]:
+		return [
+			{"id": "vlonder", "label": "Vlonder", "description": "Een vlonder om over te lopen.", "category": &"basis",
+				"cost": 5, "unlocked": true, "icon": "vlonder"},
+			{"id": "glijbaan", "label": "Glijbaan", "description": "Een baan om van af te surfen.", "category": &"glijbanen",
+				"cost": 900, "unlocked": true, "icon": "glijbaan"},
+		]
+
+	func select(kind: String) -> void:
+		_selected = kind
+		ctx.bus.emit(&"structures.mode", {"kind": kind})
+
+	func selected() -> String:
+		return _selected
 
 
 class NepClasses extends RefCounted:
@@ -309,23 +336,68 @@ class NepMobs extends RefCounted:
 		return alive
 
 
+## The stroke as the contract has it: the kinds with a hint, a picture for one
+## of them, and a rest after a stroke that the script starts with strike().
 class NepStroke extends RefCounted:
+	const KINDS: Array[Dictionary] = [
+		{"id": "drijf", "label": "Drijfslag", "hint": "Vlak en ver. Wie scherp mikt, raakt scherp.", "icon": null, "cooldown": 1.8},
+		{"id": "boog", "label": "Boogslag", "hint": "Hoog over alles heen; ontploft waar hij neerkomt.", "icon": null, "cooldown": 3.0},
+		{"id": "rol", "label": "Rolslag", "hint": "Rolt over de grond en wint onderweg aan gewicht.", "icon": null, "cooldown": 1.2},
+	]
 	var windup := 0.0
+	var left := 0.0
+	var chosen := "drijf"
+
+	func kinds() -> Array[Dictionary]:
+		return KINDS
 
 	func charge() -> float:
 		return windup
 
 	func current_label() -> String:
-		return "Drijfslag"
+		return str(_current()["label"])
 
 	func current_kind() -> String:
-		return "drijf"
+		return chosen
+
+	func select(id: String) -> bool:
+		if not KINDS.any(func(kind: Dictionary) -> bool: return kind["id"] == id):
+			return false
+		chosen = id
+		return true
+
+	func cooldown() -> Dictionary:
+		return {"left": left, "total": float(_current()["cooldown"])}
+
+	func strike() -> void:
+		left = float(_current()["cooldown"])
+
+	func tick(delta: float) -> void:
+		left = maxf(left - delta, 0.0)
+
+	func cancel() -> void:
+		windup = 0.0
 
 	func kind_ids() -> Array:
 		return ["drijf", "boog", "rol"]
 
 	func request_strike(_kind: String, _power: float) -> void:
 		pass
+
+	func _current() -> Dictionary:
+		return KINDS.filter(func(kind: Dictionary) -> bool: return kind["id"] == chosen)[0]
+
+
+## A stroke module from before the contract: no kinds, no rest, no select.
+class OudeStroke extends RefCounted:
+	func charge() -> float:
+		return 0.0
+
+	func current_kind() -> String:
+		return "drijf"
+
+	func current_label() -> String:
+		return "Drijfslag"
 
 
 class NepBlast extends RefCounted:
@@ -341,6 +413,7 @@ class NepBlast extends RefCounted:
 		pass
 
 
+var _los: Los  # the screens' own context, when headless
 var _waves: NepWaves
 var _progress: NepProgress
 var _stroke: NepStroke
@@ -357,6 +430,7 @@ func _module_setup() -> void:
 	_stroke = NepStroke.new()
 	var stand_ins: Dictionary = {
 		&"waves": _waves, &"treasury": NepTreasury.new(), &"towers": NepTowers.new(),
+		&"structures": NepStructures.new(),
 		&"classes": NepClasses.new(), &"progress": _progress, &"mobs": NepMobs.new(),
 	}
 	for service_name: StringName in stand_ins:
@@ -382,27 +456,15 @@ func _module_start() -> void:
 	if kolvers != null:
 		kolvers.set_local_brain(StillBrain.new())
 	if ctx.headless:
-		_headless_check()
-		return
+		_los = Los.new(get_parent(), ctx)
 	_run()
 
 
 func _process(delta: float) -> void:
 	if _waves != null:
 		_waves.tick(delta)
-
-
-## Without a window there is nothing to look at; check that scherm is quiet.
-func _headless_check() -> void:
-	await get_tree().create_timer(1.0).timeout
-	_waves.request_next()
-	_waves.set_phase(&"vloed")
-	_waves.steal(2)
-	_progress.level_up()
-	_waves.clear(true)
-	await get_tree().create_timer(0.5).timeout
-	print("SCHERM PASS (headless)")
-	get_tree().quit(0)
+	if _stroke != null:
+		_stroke.tick(delta)
 
 
 func _run() -> void:
@@ -418,6 +480,7 @@ func _run() -> void:
 	_expect("1 takes the first start and closes the book", _modal() == "")
 	_expect("class chosen", _class() == "mepper")
 	await _shot("02_wacht")
+	await _hand_panel(treasury, towers)
 
 	_waves.request_next()
 	treasury.add(25, &"golf")
@@ -509,6 +572,74 @@ func _run() -> void:
 	get_tree().quit(1 if _failed else 0)
 
 
+## The hand panel through every state it has.
+func _hand_panel(treasury: Object, towers: Object) -> void:
+	_expect("the stroke in hand: its name, ready, the other two beside it", _reads("Naam") == "Drijfslag"
+			and _reads("RustTekst") == "Slagvaardig" and _strokes_beside() == ["2 Boogslag", "3 Rolslag"])
+	_stroke.select("boog")
+	_stroke.strike()
+	await _wait(0.9)
+	_expect("a resting club says for how long", _reads("Naam") == "Boogslag" and _reads("RustTekst").begins_with("De kolf rust nog 2,")
+			and _strokes_beside() == ["1 Drijfslag", "3 Rolslag"])
+	await _shot("hand_1_rust")
+	await _wait(2.3)
+	_expect("and then it is ready again", _reads("RustTekst") == "Slagvaardig")
+	_stroke.select("drijf")
+	var structures: Object = ctx.service(&"structures")
+	structures.select("vlonder")
+	await _wait(0.2)
+	_expect("a piece in hand: its price, and how to turn and fit it", _reads("Naam") == "Vlonder" and _reads("Bedrag") == "5"
+			and _shown("Draaien") and _shown("Passen") and not _shown("Tekort") and not _shown("Kolf") and _strokes_beside().is_empty())
+	await _shot("hand_2_stuk")
+	structures.select("glijbaan")
+	await _wait(0.2)
+	_expect("the purse is short: by how much", _shown("Tekort") and _reads("Tekort") == "·  %d duiten te kort" % (900 - int(treasury.coins())))
+	await _shot("hand_3_te_duur")
+	structures.select("")
+	towers.select("pijltoren")
+	await _wait(0.2)
+	_expect("a tower in hand: nothing to turn", _reads("Naam") == "Pijltoren" and not _shown("Draaien") and _shown("Doen"))
+	towers.select("")
+	_offer_stroke(OudeStroke.new())
+	await _wait(0.2)
+	_expect("a stroke service with only a label: the label, always ready", _shown("Hand") and _reads("Naam") == "Drijfslag"
+			and _reads("RustTekst") == "Slagvaardig" and not _shown("Hint") and _strokes_beside().is_empty())
+	await _shot("hand_4_oude_slag")
+	_offer_stroke(null)
+	await _wait(0.2)
+	_expect("no stroke service and empty hands: no panel", not _shown("Hand"))
+	await _shot("hand_5_geen_slag")
+	_offer_stroke(_stroke)
+	await _wait(0.2)
+
+
+## Another stroke service for the screens; null: none.
+func _offer_stroke(service: Object) -> void:
+	for each: RefCounted in [ctx, _los.ctx if _los != null else null]:
+		if each != null:
+			each.provide(&"stroke", service)
+
+
+## The hand panel, or a part of it by its unique name.
+func _part(part: String) -> Control:
+	var hand: Node = get_parent().get_node(^"scherm").find_child("Hand", true, false)
+	return hand as Control if part == "Hand" else hand.get_node("%" + part) as Control
+
+
+func _reads(part: String) -> String:
+	return (_part(part) as Label).text
+
+
+func _shown(part: String) -> bool:
+	return _part(part).is_visible_in_tree()
+
+
+## The other strokes beside the one in hand, as "key name".
+func _strokes_beside() -> Array:
+	return _part("Slagen").get_children().map(func(row: Node) -> String:
+		return "%s %s" % [(row.get_node(^"%Toets") as Label).text, (row.get_node(^"%Naam") as Label).text])
+
+
 ## The name of the screen scherm has open, or "". The mouse cannot be
 ## captured under xvfb, so the tests look at the screens instead.
 func _choosing() -> bool:
@@ -542,7 +673,7 @@ func _wait(seconds: float) -> void:
 
 
 func _shot(state: String) -> void:
-	if not _only.is_empty() and not _only.has(state):
+	if ctx.headless or not _only.is_empty() and not _only.has(state):
 		return
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()

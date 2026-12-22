@@ -1,23 +1,19 @@
 extends PanelContainer
-## One tower or piece in the build bar or on the build wheel: its key,
-## picture, name and what it costs this player, or how the team unlocks it.
-## torenvak.tscn is the slot of the bar, wielvak.tscn the smaller card of the
-## build wheel; both hold the same named parts.
+## One tower or piece on the build wheel: its key, picture, name and what it
+## costs this player, or how the team unlocks it. The parts are in
+## wielvak.tscn.
 
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
 const COIN := preload("res://modules/scherm/beelden/duit.png")
 const LOCK := preload("res://modules/scherm/beelden/slot.png")
 
-## How much a chosen tower grows.
-@export var selected_scale := 1.08
-## Where it grows from, down its height: 1 is its bottom edge (a slot standing
-## on the bar), 0.5 its middle (a card on the build wheel).
-@export_range(0.0, 1.0, 0.05) var grow_from := 1.0
+## How much the card pointed at grows.
+@export var selected_scale := 1.12
 @export var too_dear_colour := Color(0.62, 0.15, 0.12)
 ## The size of the price, and of the line that says how to unlock it.
 @export var price_size := 22
-@export var unlock_size := 16
+@export var unlock_size := 18
 
 var kind := ""
 var _selected := false
@@ -30,7 +26,7 @@ var _selected := false
 
 
 func _ready() -> void:
-	resized.connect(func() -> void: pivot_offset = Vector2(size.x * 0.5, size.y * grow_from))
+	resized.connect(func() -> void: pivot_offset = Vector2(size.x * 0.5, size.y * 0.5))
 
 
 ## `info` is one kind of buildmenu.groups(), with how to unlock it in
@@ -71,9 +67,3 @@ func show_kind(info: Dictionary, key: String, coins: int, selected: bool) -> voi
 		create_tween().tween_property(self, "scale", Vector2.ONE * (selected_scale if selected else 1.0), 0.12) \
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-
-## A short shake when this kind was refused.
-func nudge() -> void:
-	var tween := create_tween()
-	for offset: float in [-3.0, 3.0, -2.0, 0.0]:
-		tween.tween_property(self, "rotation", deg_to_rad(offset), 0.04)

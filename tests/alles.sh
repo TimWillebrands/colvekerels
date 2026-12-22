@@ -62,6 +62,8 @@ TESTS=(
 	"ritten|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/ritten_module.gd"
 	"navigatie|$SOLO --ruleset=speelgoed --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=navigatie:res://tests/navigatie_module.gd"
 	"bouwmenu|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=bouwmenu:res://modules/bouwmenu/bouwmenu.tscn --with=test:res://tests/bouwmenu_module.gd"
+	"scherm|$SOLO $KAAL --with=bouwmenu:res://modules/bouwmenu/bouwmenu.tscn --with=nep:res://tests/scherm_nep.gd"
+	"gildetafel|$SOLO --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/gildetafel_baan.tscn --with=test:res://tests/gildetafel_module.gd"
 	"smoke|tests/smoke.sh"
 	"geesten_net|tests/geesten_net.sh"
 	"golven_net|tests/golven_net.sh"

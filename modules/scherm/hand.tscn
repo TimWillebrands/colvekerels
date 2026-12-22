@@ -1,0 +1,248 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/scherm/hand.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://modules/scherm/plaatje.tscn" id="2_plaatje"]
+[ext_resource type="Texture2D" path="res://modules/scherm/beelden/duit.png" id="3_duit"]
+
+[node name="Hand" type="PanelContainer"]
+mouse_filter = 2
+theme_type_variation = &"Paneel"
+script = ExtResource("1_script")
+
+[node name="Rij" type="HBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="Plaatje" parent="Rij" instance=ExtResource("2_plaatje")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 84)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Midden" type="VBoxContainer" parent="Rij"]
+custom_minimum_size = Vector2(330, 84)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="Boven" type="HBoxContainer" parent="Rij/Midden"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="Naam" type="Label" parent="Rij/Midden/Boven"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 26
+text = "Drijfslag"
+
+[node name="Prijs" type="HBoxContainer" parent="Rij/Midden/Boven"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Munt" type="TextureRect" parent="Rij/Midden/Boven/Prijs"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("3_duit")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Bedrag" type="Label" parent="Rij/Midden/Boven/Prijs"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 26
+text = "75"
+
+[node name="Tekort" type="Label" parent="Rij/Midden/Boven/Prijs"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"Gevaar"
+theme_override_font_sizes/font_size = 18
+text = "12 duiten te kort"
+
+[node name="Hint" type="Label" parent="Rij/Midden"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Klein"
+theme_override_font_sizes/font_size = 17
+text = "Vlak en ver."
+autowrap_mode = 3
+max_lines_visible = 2
+
+[node name="Doen" type="HBoxContainer" parent="Rij/Midden"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="Plaatsen" type="HBoxContainer" parent="Rij/Midden/Doen"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Kap" type="PanelContainer" parent="Rij/Midden/Doen/Plaatsen"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"Toets"
+
+[node name="Toets" type="Label" parent="Rij/Midden/Doen/Plaatsen/Kap"]
+layout_mode = 2
+theme_type_variation = &"ToetsTekst"
+text = "LMB"
+horizontal_alignment = 1
+
+[node name="Tekst" type="Label" parent="Rij/Midden/Doen/Plaatsen"]
+layout_mode = 2
+theme_type_variation = &"Klein"
+text = "plaatsen"
+
+[node name="Draaien" type="HBoxContainer" parent="Rij/Midden/Doen"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Kap" type="PanelContainer" parent="Rij/Midden/Doen/Draaien"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"Toets"
+
+[node name="Toets" type="Label" parent="Rij/Midden/Doen/Draaien/Kap"]
+layout_mode = 2
+theme_type_variation = &"ToetsTekst"
+text = "R"
+horizontal_alignment = 1
+
+[node name="Tekst" type="Label" parent="Rij/Midden/Doen/Draaien"]
+layout_mode = 2
+theme_type_variation = &"Klein"
+text = "draaien"
+
+[node name="Passen" type="HBoxContainer" parent="Rij/Midden/Doen"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Kap" type="PanelContainer" parent="Rij/Midden/Doen/Passen"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"Toets"
+
+[node name="Toets" type="Label" parent="Rij/Midden/Doen/Passen/Kap"]
+layout_mode = 2
+theme_type_variation = &"ToetsTekst"
+text = "Wiel"
+horizontal_alignment = 1
+
+[node name="Tekst" type="Label" parent="Rij/Midden/Doen/Passen"]
+layout_mode = 2
+theme_type_variation = &"Klein"
+text = "anders passen"
+
+[node name="Wegleggen" type="HBoxContainer" parent="Rij/Midden/Doen"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Kap" type="PanelContainer" parent="Rij/Midden/Doen/Wegleggen"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"Toets"
+
+[node name="Toets" type="Label" parent="Rij/Midden/Doen/Wegleggen/Kap"]
+layout_mode = 2
+theme_type_variation = &"ToetsTekst"
+text = "RMB"
+horizontal_alignment = 1
+
+[node name="Tekst" type="Label" parent="Rij/Midden/Doen/Wegleggen"]
+layout_mode = 2
+theme_type_variation = &"Klein"
+text = "wegleggen"
+
+[node name="Kolf" type="HBoxContainer" parent="Rij/Midden"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Rustbalk" type="ProgressBar" parent="Rij/Midden/Kolf"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 12)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"BalkKaas"
+max_value = 1.0
+step = 0.0
+value = 1.0
+show_percentage = false
+
+[node name="RustTekst" type="Label" parent="Rij/Midden/Kolf"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+theme_override_font_sizes/font_size = 18
+text = "Slagvaardig"
+
+[node name="Naast" type="HBoxContainer" parent="Rij"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="Streep" type="VSeparator" parent="Rij/Naast"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Lijst" type="VBoxContainer" parent="Rij/Naast"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Slagen" type="VBoxContainer" parent="Rij/Naast/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Bouwen" type="HBoxContainer" parent="Rij/Naast/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 9
+
+[node name="Kap" type="PanelContainer" parent="Rij/Naast/Lijst/Bouwen"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"Toets"
+
+[node name="WielToets" type="Label" parent="Rij/Naast/Lijst/Bouwen/Kap"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"ToetsTekst"
+text = "Q"
+horizontal_alignment = 1
+
+[node name="Tekst" type="Label" parent="Rij/Naast/Lijst/Bouwen"]
+layout_mode = 2
+theme_type_variation = &"Klein"
+text = "houden: bouwwiel"

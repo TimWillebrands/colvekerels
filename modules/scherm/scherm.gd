@@ -9,15 +9,22 @@ extends "res://core/module.gd"
 ## The layout is in scherm.tscn and the scenes next to it; the look is one
 ## Theme, thema.tres (fonts in letters/, textures in beelden/).
 ##
+## The book and the guild table. In a level with a `Gildetafel` (level group
+## "gildetafel", covers(point)) the book lies on that table: walking up to it
+## opens the book, once per visit, unless a wave runs or the player's hands are
+## busy; Tab and C open it there at any time, and anywhere else they only say
+## where it lies. In a level without one Tab and C open it everywhere. The book
+## that opens at the start to choose a class opens wherever the player stands.
+##
 ## Uses services (all optional): "waves", "treasury", "towers", "structures",
-## "buildmenu" (the build bar and the build wheel are drawn from it; without it
-## there is neither), "classes", "progress", "stroke", "blast", "mobs",
-## "kolvers".
+## "buildmenu" (the build wheel is drawn from it; without it there is none),
+## "classes", "progress", "stroke", "blast", "mobs", "kolvers" (position_of:
+## without it nobody can walk up to a table, so there is none), "arena".
 ## Provides no service and registers no net names.
 ## Bus: listens to waves.phase, waves.cleared, waves.cheese, match.reset,
 ##   treasury.changed, tower.built, tower.denied, towers.mode, mob.died,
 ##   class.changed, progress.levelup, progress.changed, progress.unlocked,
-##   buildmenu.opened, buildmenu.closed, buildmenu.group.
+##   buildmenu.opened, buildmenu.closed.
 ##   Emits "ui.sound" {name}: klik, open, dicht, fout (local only).
 ## Keys: Tab (scherm_boek) the progression book, C (scherm_ambacht) the book
 ## in choose mode, to change class; Esc closes it. None of them while the
@@ -31,8 +38,21 @@ const Plaatje = preload("res://modules/scherm/plaatje.gd")
 ## Open the book by itself, to choose where to start, while the local player
 ## has no class.
 @export var pick_class_at_start := true
+@export_group("Guild table")
+## Walking up to a guild table opens the book by itself.
+@export var table_opens_book := true
+## A visit to the table ends after this many seconds away from it. Coming back
+## after that opens the book again; a step back and forth does not.
+@export_range(0.0, 10.0, 0.1) var table_visit_ends_seconds := 1.0
+## The line for a player who asks for the book away from the table.
+@export var table_text := "Het gildeboek ligt op de gildetafel. Daar slaat men het open."
+
+const TABLES := &"gildetafel"
 
 var _open: Control = null
+## The player is at a guild table, or was less than table_visit_ends_seconds ago.
+var _visiting := false
+var _away_seconds := 0.0
 var _asked_for_class := false
 
 @onready var _layer: CanvasLayer = $Scherm
@@ -115,8 +135,19 @@ func close_screen() -> void:
 func toggle_book() -> void:
 	if _open == _book:
 		close_screen()
-	elif _open != _end:
+	elif _open != _end and _book_in_reach():
 		open_screen(_book)
+
+
+## This level keeps the book on a guild table.
+func has_table() -> bool:
+	return not _tables().is_empty() and Dienst.has(ctx, &"kolvers", &"position_of")
+
+
+## The local player stands at a guild table.
+func at_table() -> bool:
+	var at: Variant = Dienst.ask(ctx, &"kolvers", &"position_of", [Dienst.local_id(ctx)])
+	return at is Vector3 and _tables().any(func(table: Object) -> bool: return table.call(&"covers", at))
 
 
 ## C: the book in choose mode, to take another class's start. Again closes it.
@@ -124,7 +155,7 @@ func toggle_choice() -> void:
 	if _open == _book and _book.call(&"is_choosing"):
 		close_screen()
 		return
-	if _open == _end:
+	if _open == _end or (_open != _book and not _book_in_reach()):
 		return
 	if not _can_choose():
 		say("Er zijn geen ambachten in dit spel.", true)
@@ -160,7 +191,12 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_ask_for_class()
+	_watch_table(delta)
+
+
+func _ask_for_class() -> void:
 	if _asked_for_class or not pick_class_at_start:
 		return
 	# Wait until the classes are known and the local kolver stands in the
@@ -173,6 +209,45 @@ func _process(_delta: float) -> void:
 	var mine := str(Dienst.ask(ctx, &"classes", &"class_of", [Dienst.local_id(ctx)], ""))
 	if mine == "" and _open == null and bool(Dienst.ask(ctx, &"classes", &"can_change", [], true)):
 		open_screen(_book)
+
+
+## Opens the book when the player walks up to a guild table: at the first
+## moment of a visit, or not at all during that visit.
+func _watch_table(delta: float) -> void:
+	if not at_table():
+		_away_seconds += delta
+		if _away_seconds >= table_visit_ends_seconds:
+			_visiting = false
+		return
+	_away_seconds = 0.0
+	if _visiting:
+		return
+	_visiting = true
+	var flood := str(Dienst.ask(ctx, &"waves", &"phase", [], "")) == "vloed"
+	if table_opens_book and not flood and _open == null and _hands_free() and has_table():
+		open_screen(_book)
+
+
+## Nothing is taken up, no stroke is being wound up, the build wheel is closed.
+func _hands_free() -> bool:
+	return str(Dienst.ask(ctx, &"towers", &"selected", [], "")) == "" \
+			and str(Dienst.ask(ctx, &"structures", &"selected", [], "")) == "" \
+			and float(Dienst.ask(ctx, &"stroke", &"charge", [], 0.0)) <= 0.0 \
+			and not Dienst.ask(ctx, &"buildmenu", &"wheel_open", [], false)
+
+
+## Whether the player may open the book here; says where it lies when not.
+func _book_in_reach() -> bool:
+	if not has_table() or at_table():
+		return true
+	say(table_text, true)
+	sound("fout")
+	return false
+
+
+func _tables() -> Array:
+	var found: Variant = Dienst.ask(ctx, &"arena", &"markers", [TABLES], [])
+	return (found as Array).filter(func(table: Object) -> bool: return table.has_method(&"covers")) if found is Array else []
 
 
 ## A class is chosen by taking its start in the web: that needs both.
