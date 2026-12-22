@@ -4,17 +4,18 @@ extends "res://core/module.gd"
 ##
 ##   --with=kijk:res://tests/kijk_module.gd [--kijk-elke=5] [--kijk-ambacht=bouwkundige]
 ##
-## One line per look, in the same wall-clock seconds on every peer: KIJK t=<Unix seconds> wave=...
+## One line per look, at the same tick of the host on every peer: KIJK t=<host seconds> wave=...
 ## phase=... cheeses=... coins=... towers=... spirits=... kolvers=... A client
 ## may pick a class with --kijk-ambacht, to see that it reaches everyone.
 
 var _every := 5
-var _last := 0
+var _last := 0  # the last look, in host seconds
 var _ask_wait := 0.0
 
 
 func _module_setup() -> void:
 	_every = maxi(int(str(ctx.args.get("kijk-elke", "5"))), 1)
+	_last = _look_second()
 
 
 func _process(delta: float) -> void:
@@ -29,9 +30,9 @@ func _process(delta: float) -> void:
 			and str(classes.class_of(ctx.net.local_id())) != wanted:
 		_ask_wait = 1.0
 		classes.request_class(wanted)
-	# Every peer looks in the same seconds of the wall clock, so the lines compare.
-	var now := int(Time.get_unix_time_from_system())
-	if now == _last or now % _every != 0:
+	# Every peer looks at the same tick of the host, so the lines compare.
+	var now := _look_second()
+	if now <= _last:
 		return
 	_last = now
 	var waves := ctx.service(&"waves")
@@ -40,9 +41,10 @@ func _process(delta: float) -> void:
 	var mobs := ctx.service(&"mobs")
 	var who: Array = []
 	if kolvers != null and classes != null:
-		for peer: int in kolvers.peer_ids():
+		var peers: Array[int] = kolvers.peer_ids()
+		peers.sort()
+		for peer in peers:
 			who.append("%d:%s" % [peer, str(classes.class_of(peer))])
-		who.sort()
 	print("KIJK t=%d wave=%s phase=%s cheeses=%s coins=%s towers=%s spirits=%s kolvers=%s" % [
 		now,
 		str(waves.wave()) if waves != null else "?",
@@ -52,3 +54,8 @@ func _process(delta: float) -> void:
 		str(towers.count()) if towers != null else "?",
 		str(mobs.alive_count()) if mobs != null and mobs.has_method("alive_count") else "?",
 		",".join(who)])
+
+
+## The second of the host this peer last passed a look at.
+func _look_second() -> int:
+	return int(ctx.net.host_tick()) / Engine.physics_ticks_per_second / _every * _every
