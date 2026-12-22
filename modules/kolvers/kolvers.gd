@@ -56,7 +56,9 @@ extends "res://core/module.gd"
 ## its run speed and `bog_jump` of its jump height, and landing there keeps
 ## `bog_landing_keep` of its horizontal speed. A blast still throws it out.
 ## On every peer a kolver in the bog sinks `bog_sink` into it (its state
-## carries a flag), so you see who is stuck.
+## carries a flag), so you see who is stuck, and every frame each body in group
+## "drassig" that has stir(points) is told where kolvers wade, so its mist
+## reacts.
 ##
 ## Figures that move (figuur.gd, the scenes in figuren/) follow the kolver's
 ## state, which every peer has: speed, crouch, on the ground or not, look and
@@ -76,6 +78,7 @@ const FLAG_ON_FLOOR := 2
 const FLAG_IN_BOG := 4
 ## The level group of pieces that make ground firm (Plein, Straat).
 const FIRM_GROUP := &"vaste_grond"
+const BOG_GROUP := &"drassig"
 
 ## The scene every player gets. Its root must extend kolver.gd.
 @export var kolver_scene: PackedScene
@@ -171,6 +174,11 @@ func _module_teardown() -> void:
 	if ctx.net.peer_joined.is_connected(_host_add):
 		ctx.net.peer_joined.disconnect(_host_add)
 		ctx.net.peer_left.disconnect(_host_remove)
+
+
+func _process(_delta: float) -> void:
+	if ctx != null and not ctx.headless:
+		_stir_bogs()
 
 
 # --- service ---------------------------------------------------------------
@@ -509,6 +517,18 @@ func _on_arena_loaded(_data: Dictionary) -> void:
 	var kolver := local_kolver()
 	if kolver != null:
 		kolver.firm_ground = _firm_ground
+
+
+## Tell the bogs where kolvers wade, so the mist parts there.
+func _stir_bogs() -> void:
+	var wading := PackedVector3Array()
+	for peer_id: int in _kolvers:
+		var kolver: Kolver = _kolvers[peer_id]
+		if kolver.in_bog_now():
+			wading.append(kolver.global_position)
+	for bog in get_tree().get_nodes_in_group(BOG_GROUP):
+		if bog.has_method(&"stir"):
+			bog.call(&"stir", wading)
 
 
 func _unhandled_input(event: InputEvent) -> void:
