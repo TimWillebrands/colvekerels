@@ -8,9 +8,10 @@ extends "res://core/module.gd"
 ##
 ## Stairs: aimed at a deck's edge a trap joins it rising away from the deck
 ## (the wheel's next way goes down instead), a second trap joins the top of
-## the first and a deck the top of the second. The kolver walks from the low
-## deck up both traps onto the deck two levels higher without leaving the
-## ground for more than a moment, and back down.
+## the first, also in a look that ends in the sky, and a deck the top of the
+## second. The kolver walks from the low deck up both traps onto the deck two
+## levels higher without leaving the ground for more than a moment, and back
+## down.
 ##
 ## Ladders: a deck floats two levels up with nothing under it. Aimed at its
 ## edge a ladder hangs from it, and aimed at that ladder's foot a second one
@@ -108,6 +109,9 @@ func _stairs() -> void:
 	await _stand(low + Vector3(3, 0, 5))
 	var next: Dictionary = _snap("trap", low + Vector3(0, DECK_TOP + LEVEL, 3), Vector3.BACK)
 	_expect_at("the next trap joins the top of the first", next, low + Vector3(0, LEVEL, 4), Basis.IDENTITY)
+	var end := BASE + low + Vector3(0, DECK_TOP + LEVEL, 3)
+	var level_look: Dictionary = _structures.snap("trap", {"origin": end + Vector3(0, 0.2, -4), "dir": Vector3(0, 0.02, 1).normalized(), "yaw": PI})
+	_expect_at("and so in a level look up the stairs with only sky behind them", level_look, low + Vector3(0, LEVEL, 4), Basis.IDENTITY)
 	var second := await _build("trap", next["xf"])
 	if second < 0:
 		return

@@ -1093,20 +1093,26 @@ func _candidate(kind: String, aim: Dictionary, turns: int, variant: int, fine: i
 
 
 ## Where an aim {origin, dir} meets something to build on, or null; or
-## the free socket the look passes that the `own` sockets fit (_past_edge).
+## the free socket the look passes that the `own` sockets fit (_past_edge),
+## also when the look ends in the sky.
 func _aimed_spot(aim: Dictionary, within_reach: bool, own: Array[Dictionary]) -> Variant:
 	var origin: Vector3 = aim["origin"]
 	var direction: Vector3 = (aim["dir"] as Vector3).normalized()
 	var hit := get_world_3d().direct_space_state.intersect_ray(
 		PhysicsRayQueryParameters3D.create(origin, origin + direction * aim_distance, Layers.WORLD))
+	var sky := false
 	var point: Vector3
 	if not hit.is_empty():
 		point = hit["position"]
 	elif direction.y < -0.01:
 		point = origin + direction * (origin.y / -direction.y)
 	else:
+		sky = true
+		point = origin + direction * aim_distance
+	var end := point
+	point = _past_edge(origin, end, own)
+	if sky and point == end:
 		return null
-	point = _past_edge(origin, point, own)
 	if not within_reach:
 		return point
 	var kolvers := ctx.service(&"kolvers")
