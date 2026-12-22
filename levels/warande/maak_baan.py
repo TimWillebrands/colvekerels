@@ -236,12 +236,12 @@ cheeses = [(-1.6, 0, 1.9), (-1.6, 0.22, 1.9), (1.6, 0, 1.9), (1.6, 0.22, 1.9)]
 cheeses += ring(7, 0.68, 0, 0) + ring(5, 0.4, 0.22, 0.3) + ring(3, 0.18, 0.44, 0.9) + [(0, 0.66, 0)]
 for i, (x, y, z) in enumerate(cheeses):
     prop(KO + "/Kaasmarkt/Kazen", "kaas", x, z, rng.uniform(0, 360), solid=False, y=y, name="Kaas%d" % (i + 1), clear=None)
-prop(KO, "kaasberrie", 34.2, 16, 65, name="Berrie")
-prop(KO, "kar", 25.4, 15.2, 200, name="Kar")
+prop(KO, "kaasberrie", 37, 14.8, 65, name="Berrie")
+prop(KO, "kar", 22.6, 15, 200, name="Kar")
 for x, z, y in [(36.6, 23.4, 0), (37.4, 23.7, 0), (37.0, 23.5, 0.8)]:
     prop(KO, "kist", x, z, rng.uniform(-15, 15), y=y)
 ST = group("Start", KO)
-for i, (x, z) in enumerate([(27, 18.4), (33, 18.4), (25.4, 19.4), (34.6, 19.4), (23.8, 20.4), (36.2, 20.4)]):
+for i, (x, z) in enumerate([(27, 16.4), (33, 16.4), (25.2, 17.2), (34.8, 17.2), (23.4, 18), (36.6, 18)]):
     node("Startplek%d" % (i + 1), "Marker3D", ST, {"transform": xform(x, 0.3, z)}, "startplek")
 # Kept open for the guild table (west) and the gate to the guild's yard (east):
 # firm, level and no tower on it.

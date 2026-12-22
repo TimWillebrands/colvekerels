@@ -15,6 +15,8 @@ extends "res://core/module.gd"
 ##   --speel-raak=F                  share of its strokes that are aimed well (default 0.6)
 ##   --speel-ritme=SECONDS           seconds between its strokes (default 2.0)
 ##   --speel-rapen=SECONDS           goes to a coin on the road every so many seconds (default 0: never)
+##   --speel-geduld=SECONDS          gives up as stuck after so much play (default 900);
+##                                   a longer level played by towers alone needs more
 ##   --speel-foto=DIR --speel-foto-op=30,90   saves pictures at those seconds of play (needs a window)
 ##
 ## It knows the other modules only through their services. Prints one SPEEL
@@ -22,7 +24,6 @@ extends "res://core/module.gd"
 ## (won or lost) without script errors, 1 when it got stuck.
 
 const THINK_SECONDS := 0.2
-const STUCK_SECONDS := 900.0
 
 class BotBrain extends RefCounted:
 	var yaw := 0.0
@@ -43,6 +44,7 @@ var _class := "mepper"
 var _max_waves := 0
 var _max_towers := 999
 var _skill := 0.6
+var _patience := 900.0
 var _rhythm := 2.0
 var _collect_every := 0.0
 var _collect_wait := 0.0
@@ -70,6 +72,7 @@ func _module_setup() -> void:
 	_skill = float(str(ctx.args.get("speel-raak", "0.6")))
 	_rhythm = float(str(ctx.args.get("speel-ritme", "2.0")))
 	_collect_every = float(str(ctx.args.get("speel-rapen", "0")))
+	_patience = float(str(ctx.args.get("speel-geduld", "900")))
 	_photo_dir = str(ctx.args.get("speel-foto", ""))
 	for moment in str(ctx.args.get("speel-foto-op", "")).split(",", false):
 		_photo_times.append(float(moment))
@@ -97,8 +100,8 @@ func _physics_process(delta: float) -> void:
 	_thinking += delta
 	if _photo_dir != "" and not _photo_times.is_empty() and _clock >= _photo_times[0]:
 		_photo(_photo_times.pop_front())
-	if _clock > STUCK_SECONDS:
-		_finish(false, "stuck: no end after %d s of play" % int(STUCK_SECONDS))
+	if _clock > _patience:
+		_finish(false, "stuck: no end after %d s of play" % int(_patience))
 		return
 	if _thinking < THINK_SECONDS:
 		return
