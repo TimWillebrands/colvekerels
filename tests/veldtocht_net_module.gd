@@ -3,7 +3,10 @@ extends "res://core/module.gd"
 ## chooses a class and asks for a chapter, a third peer joins while the
 ## countdown runs, the host wins the chapter and everyone is brought back.
 ## Every peer writes down what it sees of the campaign at the same moments;
-## the host compares.
+## the host compares. Before it asks, the client also says what only the host
+## may say (a chapter won, a journey to a locked chapter) and asks for a
+## chapter that is none: the host must hear none of it, or the peers no longer
+## see the same.
 ##
 ##   --veldtocht-net=host|client|late
 
@@ -36,6 +39,11 @@ func _physics_process(_delta: float) -> void:
 	if _role == "client" and _legs["count"] == 1:
 		if _elapsed == 20:
 			ctx.service(&"classes").request_class("bouwkundige")
+		elif _elapsed == 30:
+			ctx.net.send_to_host(&"veldtocht:progress", {"twee": {"cheeses": 99, "max": 99}})
+			ctx.net.send_to_host(&"veldtocht:countdown", ["twee", 0.0, 0.0, "won"])
+			ctx.net.send_to_host(&"veldtocht:denied", ["een", "Dit zei de waard niet."])
+			ctx.net.send_to_host(&"veldtocht:ask", ["start", "bestaat-niet"])
 		elif _elapsed == 60:
 			campaign.request_start("een")
 	if not ctx.net.is_host():

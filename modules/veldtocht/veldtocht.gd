@@ -117,9 +117,9 @@ func _module_setup() -> void:
 		if entry != null:
 			_faults[entry.id] = campaign.fault_of(entry.id)
 	ctx.net.on_event(&"veldtocht:ask", _host_on_ask)
-	ctx.net.on_event(&"veldtocht:progress", _on_progress)
-	ctx.net.on_event(&"veldtocht:countdown", _on_countdown)
-	ctx.net.on_event(&"veldtocht:denied", _on_denied)
+	ctx.net.on_host_event(&"veldtocht:progress", _on_progress)
+	ctx.net.on_host_event(&"veldtocht:countdown", _on_countdown)
+	ctx.net.on_host_event(&"veldtocht:denied", _on_denied)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
 	ctx.bus.on(&"stroke.struck", func(data: Dictionary) -> void: _ball_spent.erase(int(data.get("ball", -1))))
 	ctx.bus.on(&"waves.phase", _on_phase)
@@ -208,13 +208,15 @@ func debug_text() -> String:
 
 # --- host: asking ----------------------------------------------------------
 
-func _host_on_ask(_sender: int, data: Variant) -> void:
+func _host_on_ask(sender: int, data: Variant) -> void:
 	if not (data is Array) or (data as Array).size() != 2:
 		return
 	if str(data[0]) == "cancel":
 		_host_cancel()
 	elif str(data[0]) == "start" and _to == null:
-		_host_begin(str(data[1]))
+		var to := str(data[1])
+		if to == HUB or campaign.chapter(to) != null:
+			_host_begin(to, sender)
 
 
 ## Someone struck through a gate or stood in it.
@@ -228,12 +230,18 @@ func _host_gate_used(gate: Node) -> void:
 		_host_begin(str(gate.get(&"chapter")))
 
 
-func _host_begin(to: String) -> void:
+## `asker` is the peer that asked for it; 0 when a gate was used, which
+## everyone saw. A refusal is told to the asker alone, or to all at a gate.
+func _host_begin(to: String, asker := 0) -> void:
 	if _ending != "":
 		return  # the way back is under way already, or this match is started over
 	var state := _state_of(to)
 	if state != "open" and state != "won":
-		ctx.net.broadcast(&"veldtocht:denied", [to, "%s. %s." % [_title_of(to), _line_of(to, state)]])
+		var refusal := [to, "%s. %s." % [_title_of(to), _line_of(to, state)]]
+		if asker == 0:
+			ctx.net.broadcast(&"veldtocht:denied", refusal)
+		else:
+			ctx.net.send_to(asker, &"veldtocht:denied", refusal)
 		return
 	_host_count_down(to, leave_seconds if to == HUB else start_seconds, "gate")
 
@@ -250,8 +258,9 @@ func _host_count_down(to: String, seconds: float, why: String) -> void:
 
 func _host_depart() -> void:
 	var to := str(_to)
-	var path := campaign.hub if to == HUB else campaign.chapter(to).ruleset
-	if ctx.travel(path):
+	var there := campaign.chapter(to)
+	var path := campaign.hub if to == HUB else (there.ruleset if there != null else "")
+	if path != "" and ctx.travel(path):
 		set_physics_process(false)
 		return
 	# Never again by itself: whoever wants to go asks once more.

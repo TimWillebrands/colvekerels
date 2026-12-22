@@ -54,7 +54,7 @@ extends "res://core/module.gd"
 ## local player only: "stroke.windup" {peer, charge} whenever the wind-up
 ## changes, "stroke.swung" {peer, kind, power} the moment a stroke is asked
 ## for, before the host answers, "stroke.denied" {peer, left} when they try too
-## soon, and "stroke.selected" {peer, kind}.
+## soon or the host did not take the stroke, and "stroke.selected" {peer, kind}.
 ## Keys: left mouse (slag_strike), R (slag_cycle), the mouse wheel, and 1 to 9
 ## (slag_kies_1 and on) for as many kinds as there are.
 
@@ -142,7 +142,8 @@ func _module_setup() -> void:
 	for index in mini(soorten.size(), 9):
 		InputUtil.ensure_key(_number_action(index), (KEY_1 + index) as Key)
 	ctx.net.on_event(&"slag:strike", _host_on_strike)
-	ctx.net.on_event(&"slag:struck", _on_struck)
+	ctx.net.on_host_event(&"slag:struck", _on_struck)
+	ctx.net.on_host_event(&"slag:refused", _on_refused)
 	# From the bus, as the spirits module does, so a stroke counts whoever tells it.
 	ctx.bus.on(&"stroke.struck", _remember)
 	ctx.provide(&"stroke", self)
@@ -325,8 +326,12 @@ func _host_on_strike(sender: int, data: Variant) -> void:
 		return
 	var found: Variant = kolvers.position_of(sender)
 	if found == null:
+		ctx.net.send_to(sender, &"slag:refused", 0.0)
 		return
 	if not _take_turn(sender, soort):
+		# Their clock said the club had rested; mine does not yet. They began
+		# a rest for a stroke that never was: tell them how long is really left.
+		ctx.net.send_to(sender, &"slag:refused", float(_due.get(sender, 0.0)) - _now)
 		return
 	var at: Vector3 = found
 	var power := clampf(float(request.get("power", 0.0)), 0.05, 1.0)
@@ -419,6 +424,13 @@ func _local_aim() -> Dictionary:
 func _on_struck(_sender: int, data: Variant) -> void:
 	var struck: Dictionary = data
 	ctx.bus.emit(&"stroke.struck", struck)
+
+
+## The host did not take the stroke this player swung: the rest that began
+## for it ends when the host says the club is ready.
+func _on_refused(_sender: int, left: Variant) -> void:
+	_ready_at = _now + maxf(float(left), 0.0)
+	_deny()
 
 
 # --- local input and display -----------------------------------------------

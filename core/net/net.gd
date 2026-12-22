@@ -44,6 +44,7 @@ var transport: RefCounted = EnetTransport.new()
 var welcome_info: Dictionary = {}
 
 var _events: Dictionary = {}  # StringName -> Callable(sender_id, data)
+var _host_tells: Dictionary = {}  # StringName -> true: an event only the host sends
 var _down: Dictionary = {}    # StringName -> stream record, host to clients
 var _up: Dictionary = {}      # StringName -> stream record, client to host
 var _sets: Dictionary = {}    # StringName -> ReplicatedSet
@@ -134,6 +135,7 @@ func end_match() -> void:
 	_phase = Phase.CLOSED
 	_unsent.clear()
 	_events.clear()
+	_host_tells.clear()
 	_down.clear()
 	_up.clear()
 	_sets.clear()
@@ -174,12 +176,23 @@ func host_tick() -> float:
 
 # --- events ----------------------------------------------------------------
 
+## For what a peer asks of the host, and for what may come from either side.
 func on_event(event_name: StringName, handler: Callable) -> void:
 	_events[event_name] = handler
+	_host_tells.erase(event_name)
+
+
+## For what only the host tells: a broadcast, an answer to one peer. Every
+## peer hears it from the host, the host itself too; the host does not hear it
+## from a client, so no client can speak for the host.
+func on_host_event(event_name: StringName, handler: Callable) -> void:
+	_events[event_name] = handler
+	_host_tells[event_name] = true
 
 
 func off_event(event_name: StringName) -> void:
 	_events.erase(event_name)
+	_host_tells.erase(event_name)
 
 
 ## Any peer: ask the host. On the host this is delivered at once. What a
@@ -343,6 +356,8 @@ func _rx_event(match_no: int, event_name: String, data: Variant) -> void:
 	if is_host():
 		if match_no != _match_no or not (key == EV_READY or _ready_peers.has(sender)):
 			return
+		if _host_tells.has(key):
+			return  # a client that speaks for the host is not heard
 	elif sender != HOST_ID:
 		return
 	elif key == EV_WELCOME:

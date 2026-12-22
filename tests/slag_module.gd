@@ -140,8 +140,12 @@ func _host_refuses() -> void:
 	var early := float(_stroke.get(&"early_seconds"))
 	_ask("rol")
 	await _ticks(3)
+	_denied = 0
 	_ask("drijf")
-	await _ticks(int((total - early) * 60.0) - 10)
+	await _ticks(1)
+	_near("a refused player is told how long the club still rests", float(_stroke.cooldown()["left"]), total - 4.0 / 60.0, 0.05)
+	_expect("and hears it as a refusal", _denied == 1, _denied)
+	await _ticks(int((total - early) * 60.0) - 11)
 	_ask("rol")
 	await _ticks(3)
 	_expect("the host refuses strokes that come too soon", _struck.size() == 1, _struck.size())

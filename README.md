@@ -526,6 +526,7 @@ ctx.session                                    # what outlives a match, on this 
 ctx.net.is_host()
 ctx.net.on_event(&"slag:strike", handler)      # handler(sender_id, data)
 ctx.net.send_to_host(&"slag:strike", data)     # any peer asks the host
+ctx.net.on_host_event(&"slag:struck", handler) # only the host tells this: a client who sends it is not heard
 ctx.net.broadcast(&"slag:struck", data)        # the host tells everyone
 ctx.net.stream_down(name, hz, encode, decode)  # host to clients, unreliable
 ctx.net.stream_up(name, hz, encode, decode)    # client to host, unreliable
