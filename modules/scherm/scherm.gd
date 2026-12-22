@@ -20,7 +20,8 @@ extends "res://core/module.gd"
 ##   buildmenu.opened, buildmenu.closed, buildmenu.group.
 ##   Emits "ui.sound" {name}: klik, open, dicht, fout (local only).
 ## Keys: Tab (scherm_boek) the progression book, C (scherm_ambacht) the book
-## in choose mode, to change class; Esc closes it. A screen that needs the
+## in choose mode, to change class; Esc closes it. None of them while the
+## build wheel is open: it holds every key. A screen that needs the
 ## pointer frees the mouse and captures it again when it closes.
 
 const InputUtil = preload("res://core/input_util.gd")
@@ -141,6 +142,9 @@ func toggle_choice() -> void:
 
 func _input(event: InputEvent) -> void:
 	if ctx == null or not (event is InputEventKey) or event.is_echo():
+		return
+	# The open build wheel holds every key; it reads them after this.
+	if Dienst.ask(ctx, &"buildmenu", &"wheel_open", [], false):
 		return
 	if event.is_action_pressed(&"scherm_boek"):
 		toggle_book()

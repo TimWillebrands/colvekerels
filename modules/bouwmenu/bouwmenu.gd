@@ -99,14 +99,17 @@ const SLOT_KEYS := 9
 
 @export_group("Wheel")
 ## How far the mouse travels from the middle of the wheel to the ring of
-## kinds, in pixels of mouse movement. Lower is a quicker wheel.
-@export_range(60.0, 1200.0, 10.0) var steer_pixels := 280.0
+## kinds, in pixels of mouse movement (screen pixels, the same at every
+## window size). Lower is a quicker wheel. 320 is about a centimetre at
+## 800 dpi: a flick is enough.
+@export_range(60.0, 1200.0, 10.0) var steer_pixels := 320.0
 ## The middle of the wheel, as a share of the way to the ring of kinds.
-## Inside it nothing is pointed at: letting go there chooses nothing.
-@export_range(0.05, 0.45, 0.01) var dead_zone := 0.17
+## Inside it nothing is pointed at: letting go there chooses nothing. 0.25 of
+## 320 is 80 pixels, so the twitch of a hand pressing Q chooses nothing.
+@export_range(0.05, 0.45, 0.01) var dead_zone := 0.25
 ## From this share of the way out the pointer holds on to its group and
 ## chooses between that group's kinds. Nearer the middle it changes group.
-@export_range(0.2, 0.95, 0.01) var kinds_from := 0.56
+@export_range(0.2, 0.95, 0.01) var kinds_from := 0.6
 ## The least angle between two kinds on the ring, in degrees. A group with
 ## many kinds fans out wider than its own part of the wheel.
 @export_range(10.0, 90.0, 1.0) var kind_step_deg := 30.0
