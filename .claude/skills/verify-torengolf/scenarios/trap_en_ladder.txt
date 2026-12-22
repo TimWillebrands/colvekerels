@@ -4,8 +4,9 @@
 # stair's high end (level two, top 1.5 m), a second deck flush east of that one
 # and a third deck stacked on the second (level three, top 2.5 m). A Ladder
 # hangs from the third deck's west edge, over the level-two deck. The kolver
-# walks up the stair, walks into the ladder (it takes hold), climbs with W and
-# at the top steps over onto the third deck. No jump anywhere.
+# walks up the stair and already stands against the third deck when the ladder
+# comes; W takes hold, climbs and steps over the top onto that deck. No jump
+# anywhere: heights 0.5, 1.5 and 2.5 m.
 # Choosing goes by the keys: a tap of Q steps the build bar's group (Torens,
 # Basis, Glijbanen, Navigatie), a number takes a kind of the group shown.
 wait 3
@@ -48,50 +49,73 @@ wait 0.5
 click left
 wait 0.4
 state dek2
+expect dek2 structure_spots has trap@36.0,0.0,14.0
+expect dek2 structure_spots has vlonder@38.0,1.0,14.0
 walkto 34 14                # onto the first deck
 face 44 14
+walkto 38.3 14              # up the stair onto the level-two deck: no jump
+face 44 14
+wait 0.3
+state boven_trap
+shot 02_boven_trap
+expect boven_trap kolver_y >= 1.45
+expect boven_trap kolver_y <= 1.55
 aim 39.6 1.3 14             # past the level-two deck's east edge
 wait 0.2
 aim 39.6 1.3 14
 wait 0.5
 click left
 wait 0.4
-state dek2b
-walkto 37.5 14 8            # up the stair onto the level-two deck: no jump
-face 44 14
-wait 0.3
-state boven_trap
-aim 40 1.5 14               # the middle of the second level-two deck: stacks
+state dek3
+expect dek3 structure_spots has vlonder@40.0,1.0,14.0
+aim 40 1.5 14               # its middle: the next deck stacks
 wait 0.2
 aim 40 1.5 14
 wait 0.5
-shot 02_stapel_ghost
+shot 03_stapel_ghost
 click left
 wait 0.4
-state dek3
+state dek4
+expect dek4 structure_spots has vlonder@40.0,2.0,14.0
+hold W 0.8                  # up against the high deck, before the ladder is there
 hold Q 0.05                 # Basis > Glijbanen
 hold Q 0.05                 # > Navigatie
 tap 4                       # Ladder
 wait 0.3
-aim 39.1 2.1 14             # the third deck's west side
+aim 39 2.42 14              # the high deck's west edge
 wait 0.2
-aim 39.1 2.1 14
+aim 39 2.42 14
 wait 0.5
-shot 03_ladder_ghost        # hangs from the third deck's edge down to the level-two deck
+shot 04_ladder_ghost        # hangs from the high deck down to the level-two deck
 click left
 wait 0.4
 state ladder
+expect ladder structures == 6
+expect ladder structure_spots has ladder@38.9,1.5,14.0
 click right                 # leave build mode
 wait 0.3
 face 44 14
 wait 0.3
-down W                      # walk into the ladder: takes hold, climbs
-wait 0.5
-state klimt
-shot 04_klimt               # on the ladder, the hint line shows the keys
-until kolver_x > 39.2 6
+state voor_ladder
+expect voor_ladder kolver_y <= 1.55
+down W                      # push at the ladder: takes hold and climbs
+until kolver_y > 1.9 3
+shot 05_klimt               # on the ladder, the hint line names the keys
+until kolver_x > 39.3 6     # over the top, onto the third level
 up W
 wait 1
 state boven
-shot 05_boven
+shot 06_boven
+expect boven kolver_y >= 2.45
+expect boven kolver_y <= 2.55
+expect boven kolver_ground == floor
+expect boven kolver_x > 39
+walkto 40.5 14 3
+aim 36 0.8 14
+wait 0.5
+shot 07_naar_beneden        # back down the way up: ladder's edge, deck, stair, first deck
+walkto 39.5 9.5 6           # off the side, to see the three levels from the north
+aim 37.5 1.3 14
+wait 0.5
+shot 08_van_opzij
 quit

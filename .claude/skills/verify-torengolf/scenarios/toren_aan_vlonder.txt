@@ -1,0 +1,110 @@
+# Kaasmarkt: decks and what they join. First a deck (Vlonder) against the front
+# door of the stepped-gable house north of the square, and onto it. Then a row
+# of four decks from the yellow ring at (30.5, 5) west over the brook, and an
+# arrow tower from the row: aimed at the row's free edge its ghost stands flush
+# against it, turned with it (away from an edge a tower turns to its builder).
+# The kolver walks along the row up to the tower's side. X at the last deck
+# takes that deck away and leaves the tower beside it.
+# world_joins counts sockets off pieces with a piece on them: the door, the
+# ring and the tower's side.
+wait 3
+tap 1                       # take the first class start: closes the book, captures the mouse
+wait 1
+state start
+expect start world_joins == 0
+walkto 33.5 4
+face 33 -4
+hold Q 0.05                 # Torens > Basis
+tap 1                       # Vlonder
+wait 0.3
+aim 33 0.6 -0.1             # the front door
+wait 0.2
+aim 33 0.6 -0.1
+wait 0.5
+shot 01_deur_ghost          # green ghost, flush in front of the door
+click left
+wait 0.4
+state deur
+expect deur structures == 1
+expect deur world_joins == 1
+click right                 # leave build mode
+walkto 33 1.2               # up onto it: no jump
+state op_stoep
+shot 02_op_stoep
+expect op_stoep kolver_y >= 0.45
+walkto 31.8 4.8             # west of the stall, for a look at the door
+aim 33 0.4 0.8
+wait 0.5
+shot 03_deur_van_opzij      # the planks meet the doorstep
+walkto 32.2 7.6
+face 20 5
+tap 1                       # Vlonder again: the bar still shows Basis
+wait 0.3
+aim 30.5 0 5                # the ring
+wait 0.2
+aim 30.5 0 5
+wait 0.5
+click left
+wait 0.4
+walkto 30.5 5
+face 20 5
+aim 27.5 0 5                # past the far end, over the water
+wait 0.5
+click left
+wait 0.4
+aim 25.5 0 5
+wait 0.5
+click left
+wait 0.4
+aim 23.5 0 5
+wait 0.5
+click left
+wait 0.4
+state rij
+expect rij structures == 5
+expect rij structure_spots has vlonder@24.5,0.0,5.0
+expect rij world_joins == 2
+click right
+walkto 27.5 5
+face 20 5
+hold Q 0.05                 # Basis > Glijbanen
+hold Q 0.05                 # > Navigatie
+hold Q 0.05                 # > Torens
+tap 1                       # Pijltoren
+wait 0.3
+aim 23.5 0.45 5             # the row's free edge
+wait 0.2
+aim 23.5 0.45 5
+wait 0.5
+state toren_gekozen
+shot 04_toren_ghost         # flush against the row's end, square with it
+expect toren_gekozen tower_selected == pijltoren
+click left
+wait 5
+state toren
+shot 05_toren
+expect toren towers == 1
+expect toren world_joins == 3
+expect toren structure_stretched == 0
+expect toren coins < rij.coins
+walkto 24.2 5               # along the row to the tower's side
+state bij_toren
+expect bij_toren kolver_y >= 0.45
+expect bij_toren kolver_x < 25.2
+aim 23.4 0.5 5
+wait 0.5
+shot 06_bij_toren           # the planks meet the tower's side
+walkto 25.5 8.5 14          # off the row, for a look from the side
+aim 23.5 0.5 5
+wait 0.5
+shot 07_van_opzij
+aim 24.2 0.5 5.6            # the last deck, right beside the tower
+wait 0.5
+shot 08_x_op_vlonder        # one label: X takes the deck, not the tower
+tap X
+wait 1
+state weg
+expect weg towers == 1
+expect weg structures == 4
+expect weg coins > toren.coins
+quit
