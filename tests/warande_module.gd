@@ -3,7 +3,7 @@ extends "res://core/module.gd"
 ## pavilion, level and clear, dry where it crosses the stream; six start spots
 ## on firm ground; twenty cheeses at the lane's end; bends that lie so close
 ## that one tower covers the lane more than once, with real room for the towers
-## there; and the open corner beside the start for the guild table and the gate.
+## there; and the ground before the guild table and before the gate back.
 ## Prints WARANDE PASS or WARANDE FAIL: why, and quits.
 ##
 ##   --level=res://levels/warande.tscn --with=torens:res://modules/torens/torens.tscn --with=warande:res://tests/warande_module.gd

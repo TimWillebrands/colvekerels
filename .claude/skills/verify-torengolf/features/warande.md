@@ -9,6 +9,7 @@ forth, and over the stream three times, to the pavilion in the south-east.
 - `warande-start`: six start spots on the forecourt, facing north up the lane; 400 coins, 3 points,
   2 guild points, 8 waves.
 - `warande-between`: a tower on the lawn between two stretches of the lane covers both.
+- `warande-table`: the guild table left of the start; the gate back beside the pavilion.
 - `warande-refuse`: no tower on the lane, on the forecourt, by the gate or in the guild's corner.
 - `warande-water`: bridges, a footbridge, and a stream one can wade through.
 - `warande-bog`: two patches of bog; the rest of the park is firm.
@@ -40,7 +41,8 @@ Known coordinates (x east, z south):
 | Towers between two stretches | (-10, -21), (-26.5, -9), (21.5, -20), (23.6, -4.5), (22.2, 2.6) |
 | No tower | within 8.5 m of (30, 19), 5 m of the gate, 4.5 m of (18.5, 28), 3 m of (37.2, 29) |
 | Bog | x -38 to -18, z 8 to 26 outside the water; round the pond's banks |
-| Kept open | (18.5, 28), 8 by 6 m, and (37.2, 29): for the guild table and the gate to the yard |
+| Guild table | (22.4, 14.8), read from (24, 16.2) |
+| Gate to the Gildehof | (37.2, 29), reached by (36.8, 17) |
 
 ## Gotchas
 

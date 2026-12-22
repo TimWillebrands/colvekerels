@@ -17,8 +17,9 @@ picks one of three classes by taking its start on a web of linked nodes, and
 grows along the way: each player on that web, the team on the guild's tree. The toy is still there as `--ruleset=speelgoed`.
 
 The game starts in the **proefbaan**, the test range, which is also the hub of
-a campaign: the Kaasnacht. Its gates lead to the chapters, of which the cheese
-market is the first. See "A campaign" below.
+a campaign, the Kaasnacht: there it is called de Gildehof, the practice yard of
+the kolfgilde of Veenwoude. Its gates lead to the chapters: the cheese market,
+and after that the park De Warande. See "A campaign" below.
 
 ## Run
 
@@ -63,7 +64,9 @@ that explodes: it pulls spirits together where it lands and hurts them all. The
 Rolslag grows as it rolls: the ball colours, then glows, then throws sparks,
 and each time it hits harder and goes through more spirits.
 
-In the proefbaan: a ball struck through a gate, or a kolver standing still in
+In the proefbaan you start between the story board and the guild table (which
+holds the book: points, and `C` for another class), with a gate on either side:
+the village on the left, the park on the right. A ball struck through a gate, or a kolver standing still in
 it, sends everyone to that chapter after a countdown. Using a gate while the
 countdown runs calls it off. A gate in the chapter leads back the same way,
 and after a win or a loss everyone is brought back.
@@ -128,6 +131,8 @@ Almost everything is a scene or a property. Code is for behaviour.
 | --- | --- | --- |
 | A level | `levels/proefbaan.tscn` | Move, turn, size and add pieces. |
 | The test range: dummies, spirit sources, pieces that stand from the start | `levels/proefbaan.tscn` | `Oefenpop` is a spirit that stands still and comes back (kind, health, board). `Geestenbron` sends walkers down its lane while G is on. `Bouwwerk` is a build piece placed in the level. Add them from `bouwdoos/`. |
+| The Gildehof: the gates, the story board, the guild table | `levels/proefbaan.tscn`, node `Tocht` | Move and turn them. Keep x -5 to 5 before the strike range clear. The size of the board's letters is `title_size` and `text_size` on `Kroniek`. |
+| The Gildehof's dressing: banners, pennants, feast table; the village and the park in the distance | `levels/proefbaan.tscn`, nodes `Feest` and `Verte` | Move them. The models are `vaandel`, `slinger` and `feesttafel`. |
 | The test range's purse, points, boards and meter | `rulesets/proefbaan.tscn` | Nodes `schatkist`, `aanwas` and `proef`. |
 | A campaign: its story, its chapters, their order | `veldtochten/kaasnacht.tres` | `prologue`, `hub`, `chapters`; each chapter's `ruleset`, `requires` and texts. See "A campaign". |
 | How long a countdown to a journey runs, the words on the gates | `modules/veldtocht/veldtocht.tscn`, or the node `veldtocht` in a ruleset | `start_seconds`, `leave_seconds`, `return_seconds`, `gate_rest_seconds`, the Words group. |
@@ -178,7 +183,9 @@ For the cheese market:
 | The growth web: nodes, bonuses, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `links`, `position`, `size` and `start_for`. `maak_web.py` beside it lays out a new web from its tables (and overwrites edits). |
 | The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
-| The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. |
+| The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. The scene is the source: `levels/kaasmarkt/maak_baan.py` only wrote its first version, and would lose what was added since. |
+| The guild table and the gate back; the banners and pennants | `levels/kaasmarkt.tscn`, nodes `Tocht` and `Feest` | Move them. The table's `reach` is 2.6 m here, so the book stays shut for who builds at the square's west edge. |
+| What the team may spend before the first wave | `rulesets/kaasmarkt.tscn` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
 | The look of a level: sky, sun, fog, bounce light, glow, colour grade | `sfeer/ochtend.tscn` | `Lucht` holds the Environment and the sky. `Zon` is the sun. `Grondnevel` is the mist that lies on the ground. |
 | A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
 | The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
@@ -193,6 +200,7 @@ For the park, De Warande (chapter 2):
 | --- | --- | --- |
 | The waves of the chapter | `rulesets/warande.tscn`, node `golven` | The `waves` list, kept in this scene; `difficulty` for the whole chapter. |
 | What the team may spend before the first wave | `rulesets/warande.tscn` | `start_coins` on `schatkist`, `start_points` and `start_team_points` on `aanwas`. |
+| The guild table and the gate back | `levels/warande.tscn`, node `Tocht` | Move them. |
 | The lane | `levels/warande.tscn`, `Laan/Pad` | Draw the curve. Keep about 12 m between stretches that run side by side, so a tower between them reaches both. Where the lane meets the stream, move a `Bruggen/Brug*` along: the lawn makes no dam (`dam_under_roads` is off). |
 | The stream and the pond | `Grond/BeekIn`, `Vijver`, `BeekUit` | Their curves, `width`, `depth`, `bank`. A bank under 50 degrees can be walked out of. |
 | Where the ground is bog | `Grond/VijverMoeras`, `Grond/Rietland` | Two boggy fields 3 cm above the lawn: move, turn or size them. The rest of the park is firm. |

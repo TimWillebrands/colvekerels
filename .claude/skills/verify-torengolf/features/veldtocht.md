@@ -18,7 +18,8 @@ everyone is back in the hub, where the gate's sign shows the result.
 
 ## How to get to it (user POV)
 
-- Start the game and choose solo or host: you stand in the proefbaan, between the gates.
+- Start the game and choose solo or host: you stand in the proefbaan (the Gildehof), the story board
+  and the guild table before you, a gate on either side.
 - In the cheese market, turn to the gate at the south side of the square for the way back.
 - Win or lose the chapter for the way back by the end tally.
 
@@ -28,6 +29,9 @@ Preconditions: `drive.sh` starts in kaasmarkt and gives `--veldtocht-terug=0` an
 `--veldtocht-bestand=geen` (nobody brought back, nothing saved). A campaign scenario sets
 `--ruleset=proefbaan` or `--veldtocht-terug=1` on its `# args:` line; the last one counts.
 
+- The whole evening: `drive.sh veldtocht_avond` goes from the board and the table in the hub through
+  the market (a point spent, the chapter won) and back, through the second gate into the Warande, and
+  out by its gate (VT1, VT2, VT3, VT6, VT7, VT8).
 - By ball: `drive.sh veldtocht_bal` strikes through the gate, checks the countdown
   (`campaign_to == kaasmarkt`), calls it off with a second ball, asks again and arrives with the class kept
   (VT1, VT2, VT6).
@@ -46,4 +50,9 @@ Preconditions: `drive.sh` starts in kaasmarkt and gives `--veldtocht-terug=0` an
 - After arriving, wait with `until ruleset == NAME SECONDS`, then `wait 1`, before the next step.
 - `tap` of the class you already have does not close the book. Take another one.
 - The book holds the time of the story; the sheet starts to count when the book closes.
-- A gate rests 1.5 s after use, so a second ball right behind the first does nothing.
+- A gate rests 1.5 s after use, so a second ball right behind the first does nothing. The club rests
+  longer: `until stroke_cooldown == 0 5` before the next ball.
+- In the hub the book opens at the guild table only: `walkto 5 -2.4`, and `tap C` there for a class.
+- Known coordinates in the hub: start (-1, 3); gates (-12.1, -5.3) and (12.1, -5.3), struck at from
+  (-7.8, -1) and (7.8, -1); table (6.2, -4.6); board (-6.2, -4.8), read from (-5, -1.8). Go by
+  (0, 0) between them. In the market the gate back is at (39.5, 20), in the Warande at (37.2, 29).

@@ -12,7 +12,7 @@ use the matching feature file as the recipe.
 - `drive.sh` starts in `kaasmarkt` on `levels/kaasmarkt.tscn`, with the campaign's way back
   switched off. The game itself starts in `proefbaan`, the hub of the campaign. The toy ruleset needs
   `--ruleset=speelgoed` (level `proefbaan`).
-- A kaasmarkt run starts at wave 1 in phase `wacht`, 150 coins, 20 cheeses, no class, the book
+- A kaasmarkt run starts at wave 1 in phase `wacht`, 150 coins, 2 points, 1 guild point, 20 cheeses, no class, the book
   open on the growth web in choose mode and the mouse free.
 
 ## Driving conventions
@@ -54,6 +54,6 @@ then has exactly four H2 sections, in this order:
 - [Start a wave](./golven.md): G begins the first wave and calls the next one early. Proven: `scenarios/golf_starten.txt`.
 - [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, the cooldown, the three strokes, keys 1 to 3, R and the mouse wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt`, `slag_herstel.txt`, `slag_drijven.txt`, `slag_rollen.txt`, `slag_boog.txt` (speelgoed).
 - [The mist on the bog](./veennevel.md): a low mist on the bog, none on the square, a cloud at a wading kolver's feet. Proven: `scenarios/veennevel.txt` (screenshots).
-- [The campaign](./veldtocht.md): gates in the proefbaan and the market, the countdown, the journey, the story, the end tally that brings everyone back. Proven: `scenarios/veldtocht_bal.txt`, `scenarios/veldtocht_lopen.txt`, `scenarios/veldtocht_einde.txt`.
+- [The campaign](./veldtocht.md): gates in the proefbaan and the market, the countdown, the journey, the story, the end tally that brings everyone back. Proven: `scenarios/veldtocht_avond.txt` (all of it, as one path), `scenarios/veldtocht_bal.txt`, `scenarios/veldtocht_lopen.txt`, `scenarios/veldtocht_einde.txt`.
 - [The book](./boek.md): it lies on the guild table where a level has one, else Tab opens it anywhere: the growth web and the guild tree, where points are spent. Proven: `scenarios/gildetafel.txt`, `scenarios/boek.txt`.
 - [De Warande, the park level](./warande.md): `--ruleset=warande`: the lane, bridges, bog, where towers go. Proven: `scenarios/warande.txt`, `scenarios/warande_rondje.txt`, `scenarios/warande_moeras.txt`.

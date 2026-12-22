@@ -139,7 +139,8 @@ Rules for the user path:
   any: a scenario that changes the game through a service skips the user path
   and proves nothing.
 - Known coordinates in `levels/kaasmarkt.tscn`: the kolver starts at about
-  (33, 6.2) on the market square. No tower may be built within 10.5 m of
+  (33, 6.2) on the market square, looking west and a little south, the guild table at (31, 18) in view
+  (its book opens within 2.6 m: (31.2, 15.8)). No tower may be built within 10.5 m of
   (38, 11); decks may. Outside the square the ground is a bog (about
   0.56 m/s, no jump): build out with decks from the yellow rings at the
   square's west edge, such as (30.5, 5), over the brook (x 25 to 31). The
