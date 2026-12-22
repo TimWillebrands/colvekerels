@@ -36,6 +36,7 @@ godot --path . -- --solo                     # straight into an offline match
 godot --path . -- --host                     # open a session on port 24565
 godot --path . -- --join=192.168.1.20        # join one (address[:port])
 godot --path . -- --solo --ruleset=speelgoed # the toy: a test course and pins
+godot --path . -- --solo --ruleset=proefbaan # the test range: every system, no waves
 godot --path . -- --solo --level=proefbaan   # another level than the ruleset's
 godot --headless --path . -- --host          # dedicated host, no window
 ```
@@ -98,6 +99,8 @@ Almost everything is a scene or a property. Code is for behaviour.
 | To change | Open | And edit |
 | --- | --- | --- |
 | A level | `levels/proefbaan.tscn` | Move, turn, size and add pieces. |
+| The test range: dummies, spirit sources, pieces that stand from the start | `levels/proefbaan.tscn` | `Oefenpop` is a spirit that stands still and comes back (kind, health, board). `Geestenbron` sends walkers down its lane while G is on. `Bouwwerk` is a build piece placed in the level. Add them from `bouwdoos/`. |
+| The test range's purse, points, boards and meter | `rulesets/proefbaan.tscn` | Nodes `schatkist`, `aanwas` and `proef`. |
 | How a kolver looks | `modules/kolvers/kolver.tscn` | The nodes under `Rig/Lijf`. |
 | How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
 | How the bog holds a kolver | `rulesets/kaasmarkt.tscn`, node `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |

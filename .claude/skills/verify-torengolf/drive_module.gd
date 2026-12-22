@@ -53,7 +53,11 @@ extends "res://core/module.gd"
 ##                                the kolver looks, in radians; stroke_charge: the wind-up, 0 to 1;
 ##                                strokes: how many strokes the local player has swung since the
 ##                                run began; blast_charges; kolver_speed: m/s; kolver_ground:
-##                                floor, ramp (a face too steep to stand on: surfing) or air)
+##                                floor, ramp (a face too steep to stand on: surfing) or air;
+##                                on the proefbaan ruleset range_sources: the spirit sources
+##                                run, range_top_speed, range_jump_height and range_jump_length:
+##                                the meter, range_damage and range_hits: what the dummies'
+##                                boards count together)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
 ##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
@@ -561,6 +565,20 @@ func _snapshot() -> Dictionary:
 	var blast := ctx.service(&"blast")
 	if blast != null:
 		s["blast_charges"] = snappedf(blast.charges(), 0.01)
+	var keeper := ctx.service(&"range")
+	if keeper != null:
+		s["range_sources"] = keeper.sources_running()
+		var meter: Dictionary = keeper.meter()
+		s["range_top_speed"] = snappedf(meter["top"], 0.01)
+		s["range_jump_height"] = snappedf(meter["jump_height"], 0.01)
+		s["range_jump_length"] = snappedf(meter["jump_length"], 0.01)
+		var damage := 0.0
+		var hits := 0
+		for post: Dictionary in keeper.posts():
+			damage += float(post["total"])
+			hits += int(post["hits"])
+		s["range_damage"] = snappedf(damage, 0.01)
+		s["range_hits"] = hits
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers != null:
 		var pos: Variant = kolvers.position_of(me)

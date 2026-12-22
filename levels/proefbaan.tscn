@@ -1,185 +1,1705 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://bf2o0f8ny66ud"]
 
-[ext_resource type="Script" path="res://bouwdoos/baan.gd" id="1_ihr3f"]
-[ext_resource type="Script" path="res://bouwdoos/blok.gd" id="2_nrttf"]
-[ext_resource type="Script" path="res://bouwdoos/huis.gd" id="3_lsa0q"]
-[ext_resource type="Script" path="res://bouwdoos/toren.gd" id="4_18ipo"]
-[ext_resource type="Script" path="res://bouwdoos/startplek.gd" id="5_3ggfg"]
-[ext_resource type="Script" path="res://bouwdoos/kegelveld.gd" id="6_11jcn"]
+[ext_resource type="Script" uid="uid://by83p0pypejng" path="res://bouwdoos/baan.gd" id="1_baan"]
+[ext_resource type="PackedScene" path="res://sfeer/ochtend.tscn" id="2_ochtend"]
+[ext_resource type="Script" uid="uid://c73kla2qxejwi" path="res://bouwdoos/sloot.gd" id="3_sloot"]
+[ext_resource type="Script" uid="uid://cl2ef7gxd3hvo" path="res://bouwdoos/veld.gd" id="4_veld"]
+[ext_resource type="Script" uid="uid://cvw8q3ojaduir" path="res://bouwdoos/water.gd" id="5_water"]
+[ext_resource type="Script" uid="uid://bxi8heqjeicjm" path="res://bouwdoos/plein.gd" id="6_plein"]
+[ext_resource type="Script" uid="uid://bjr61v0ykq7kg" path="res://bouwdoos/startplek.gd" id="7_startplek"]
+[ext_resource type="PackedScene" uid="uid://dbhf70k67t7ui" path="res://modellen/wegwijzer.glb" id="8_m_wegwijzer"]
+[ext_resource type="Script" uid="uid://dpbmrxvlt4s3w" path="res://bouwdoos/model.gd" id="9_model"]
+[ext_resource type="PackedScene" path="res://sfeer/lantaarn.tscn" id="10_lantaarn"]
+[ext_resource type="Script" uid="uid://bkltljnoicapg" path="res://bouwdoos/pad.gd" id="11_pad"]
+[ext_resource type="Script" uid="uid://bvy6uqd6i8wov" path="res://bouwdoos/oefenpop.gd" id="12_oefenpop"]
+[ext_resource type="Script" uid="uid://bq48wnpsbllbt" path="res://bouwdoos/blok.gd" id="13_blok"]
+[ext_resource type="Script" uid="uid://b5k16piu8yyg" path="res://bouwdoos/kegelveld.gd" id="14_kegelveld"]
+[ext_resource type="Script" uid="uid://te6p6sbm6k7w" path="res://bouwdoos/straat.gd" id="15_straat"]
+[ext_resource type="PackedScene" path="res://sfeer/geestenpoort.tscn" id="16_geestenpoort"]
+[ext_resource type="Script" uid="uid://c65cmcn6bhvj7" path="res://bouwdoos/geestenbron.gd" id="17_geestenbron"]
+[ext_resource type="Script" uid="uid://b6qtlt0qy2ai7" path="res://bouwdoos/bouwwerk.gd" id="18_bouwwerk"]
+[ext_resource type="PackedScene" uid="uid://c3w1n3gwivrvf" path="res://modellen/tokkelpaal.glb" id="19_m_tokkelpaal"]
+[ext_resource type="PackedScene" path="res://sfeer/huis_klein.tscn" id="20_huis_klein"]
+[ext_resource type="PackedScene" uid="uid://chvkbgjllsbpe" path="res://modellen/boom.glb" id="21_m_boom"]
+[ext_resource type="PackedScene" uid="uid://dqeb1h0d07v8r" path="res://modellen/knotwilg.glb" id="22_m_knotwilg"]
+[ext_resource type="PackedScene" uid="uid://beh76hinljquu" path="res://modellen/bloemen.glb" id="23_m_bloemen"]
+[ext_resource type="PackedScene" uid="uid://dblae05vn1qck" path="res://modellen/graspol.glb" id="24_m_graspol"]
+[ext_resource type="PackedScene" uid="uid://bovm3f6tl53bp" path="res://modellen/struik.glb" id="25_m_struik"]
+[ext_resource type="Script" uid="uid://byaweoc2pl6j7" path="res://bouwdoos/strooisel.gd" id="26_strooisel"]
 
-[sub_resource type="Environment" id="Environment_kq6cd"]
-background_mode = 1
-background_color = Color(0.19607843, 0.28235295, 0.41960785, 1)
-ambient_light_source = 2
-ambient_light_color = Color(0.56078434, 0.6392157, 0.78431374, 1)
-ambient_light_energy = 0.7
-tonemap_mode = 2
-glow_enabled = true
-fog_enabled = true
-fog_light_color = Color(0.23137255, 0.32156864, 0.47058824, 1)
-fog_density = 0.004
+[sub_resource type="Curve3D" id="Sloot_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -96, 0, 70, 0, 0, 0, 0, 0, 0, 76, 0, 70),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
 
-[node name="Proefbaan" type="Node3D" unique_id=1388311801]
-script = ExtResource("1_ihr3f")
-ruleset = "speelgoed"
+[sub_resource type="BoxShape3D" id="Wand_ns"]
+size = Vector3(172, 60, 1)
 
-[node name="Lucht" type="WorldEnvironment" parent="." unique_id=1748842299]
-environment = SubResource("Environment_kq6cd")
+[sub_resource type="BoxShape3D" id="Wand_ow"]
+size = Vector3(1, 60, 204)
 
-[node name="Zon" type="DirectionalLight3D" parent="." unique_id=804239459]
-transform = Transform3D(-0.76604444, -0.26144528, 0.5872157, 0, 0.9135454, 0.40673664, -0.64278764, 0.31157833, -0.6998164, 0, 0, 0)
-light_color = Color(1, 0.8235294, 0.627451, 1)
-light_energy = 1.3
-shadow_enabled = true
+[sub_resource type="Curve3D" id="Schietbaan_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, -62, 0, 0, 0, 0, 0, 0, 0, 0, -12),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
 
-[node name="Grond" type="Node3D" parent="." unique_id=842476115]
+[sub_resource type="Curve3D" id="Torenbaan_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 64, 0, -56, 0, 0, 0, 0, 0, 5.5, 64, 0, -18, 5.5, 0, 0, 0, 0, 0, 54, 0, -8, 0, 0, 0, -5.5, 0, 0, 40, 0, -8, 0, 0, 5.5, 0, 0, 0, 30, 0, -18, 0, 0, 0, 0, 0, 0, 30, 0, -56),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0)
+}
+point_count = 6
 
-[node name="Veld" type="StaticBody3D" parent="Grond" unique_id=878824276]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, -110)
-script = ExtResource("2_nrttf")
-size = Vector3(240, 1, 300)
-color = Color(0.3019608, 0.4509804, 0.2509804, 1)
+[node name="Proefbaan" type="Node3D" unique_id=115126445]
+script = ExtResource("1_baan")
+ruleset = "proefbaan"
 
-[node name="WalZuid" type="StaticBody3D" parent="Grond" unique_id=1003897817]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 40.5)
-script = ExtResource("2_nrttf")
-size = Vector3(242, 5, 1)
-color = Color(0.3529412, 0.27450982, 0.21176471, 1)
+[node name="Licht" parent="." unique_id=1663339274 instance=ExtResource("2_ochtend")]
 
-[node name="WalNoord" type="StaticBody3D" parent="Grond" unique_id=193564958]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -260.5)
-script = ExtResource("2_nrttf")
-size = Vector3(242, 5, 1)
-color = Color(0.3529412, 0.27450982, 0.21176471, 1)
+[node name="Grond" type="Node3D" parent="." unique_id=1462796698]
 
-[node name="WalOost" type="StaticBody3D" parent="Grond" unique_id=313384676]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 120.5, 2, -110)
-script = ExtResource("2_nrttf")
-size = Vector3(1, 5, 300)
-color = Color(0.3529412, 0.27450982, 0.21176471, 1)
+[node name="Sloot" type="Path3D" parent="Grond" unique_id=1576049358]
+curve = SubResource("Sloot_curve")
+script = ExtResource("3_sloot")
 
-[node name="WalWest" type="StaticBody3D" parent="Grond" unique_id=1893646427]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -120.5, 2, -110)
-script = ExtResource("2_nrttf")
-size = Vector3(1, 5, 300)
-color = Color(0.3529412, 0.27450982, 0.21176471, 1)
+[node name="Veld" type="StaticBody3D" parent="Grond" unique_id=2087812263]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, -39)
+script = ExtResource("4_veld")
+size = Vector2i(170, 162)
 
-[node name="Dijk" type="Node3D" parent="." unique_id=845887302]
+[node name="Veen" type="StaticBody3D" parent="Grond" unique_id=163255799]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, 62)
+script = ExtResource("4_veld")
+size = Vector2i(170, 40)
+boggy = true
 
-[node name="Kruin" type="StaticBody3D" parent="Dijk" unique_id=1886873716]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 9)
-script = ExtResource("2_nrttf")
-size = Vector3(30, 2, 10)
-color = Color(0.3529412, 0.27450982, 0.21176471, 1)
-
-[node name="Oprit" type="StaticBody3D" parent="Dijk" unique_id=1717330197]
-transform = Transform3D(1, 0, 0, 0, 0.9701425, 0.24253564, 0, -0.24253564, 0.9701425, 0, 0.8059715, 0.048507124)
-script = ExtResource("2_nrttf")
-size = Vector3(12, 0.4, 8.246211)
-
-[node name="Laan" type="Node3D" parent="." unique_id=1118646672]
-
-[node name="Baan" type="StaticBody3D" parent="Laan" unique_id=1515969288]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, -77)
-script = ExtResource("2_nrttf")
-size = Vector3(12, 0.02, 146)
+[node name="Verte" type="StaticBody3D" parent="Grond" unique_id=1124308859]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, -0.06, -19)
+script = ExtResource("4_veld")
+size = Vector2i(520, 520)
+cell = 4.0
+wear_width = 0.0
+hole = Vector2(166, 198)
 solid = false
 
-[node name="StoepOost" type="StaticBody3D" parent="Laan" unique_id=1989690358]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 0.3, -77)
-script = ExtResource("2_nrttf")
-size = Vector3(1, 0.6, 146)
-color = Color(0.49019608, 0.49803922, 0.52156866, 1)
+[node name="Water" type="Node3D" parent="Grond" unique_id=208499748]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, -0.45, 62)
+script = ExtResource("5_water")
+size = Vector2(170, 40)
 
-[node name="StoepWest" type="StaticBody3D" parent="Laan" unique_id=507616004]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0.3, -77)
-script = ExtResource("2_nrttf")
-size = Vector3(1, 0.6, 146)
-color = Color(0.49019608, 0.49803922, 0.52156866, 1)
+[node name="Rand" type="Node3D" parent="Grond" unique_id=1994166123]
 
-[node name="Schans" type="StaticBody3D" parent="Laan" unique_id=602995109]
-transform = Transform3D(1, 0, 0, 0, 0.9701425, -0.24253564, 0, 0.24253564, 0.9701425, 3, 0.35447863, -70.03638)
-script = ExtResource("2_nrttf")
-size = Vector3(4, 0.3, 4.1231055)
-color = Color(0.49019608, 0.49803922, 0.52156866, 1)
+[node name="Noord" type="StaticBody3D" parent="Grond/Rand" unique_id=753326259]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 29, -120.5)
 
-[node name="Huizen" type="Node3D" parent="." unique_id=424132048]
+[node name="Vorm" type="CollisionShape3D" parent="Grond/Rand/Noord" unique_id=764327676]
+shape = SubResource("Wand_ns")
 
-[node name="HuisOost1" type="StaticBody3D" parent="Huizen" unique_id=1100467101]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 14, 0, -20)
-script = ExtResource("3_lsa0q")
+[node name="Zuid" type="StaticBody3D" parent="Grond/Rand" unique_id=65179420]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 29, 82.5)
 
-[node name="HuisWest1" type="StaticBody3D" parent="Huizen" unique_id=1024996690]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -32)
-script = ExtResource("3_lsa0q")
-wall_color = Color(0.84705883, 0.8039216, 0.7058824, 1)
+[node name="Vorm" type="CollisionShape3D" parent="Grond/Rand/Zuid" unique_id=212445046]
+shape = SubResource("Wand_ns")
 
-[node name="HuisOost2" type="StaticBody3D" parent="Huizen" unique_id=1377382550]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 14, 0, -45)
-script = ExtResource("3_lsa0q")
-wall_color = Color(0.84705883, 0.8039216, 0.7058824, 1)
+[node name="West" type="StaticBody3D" parent="Grond/Rand" unique_id=416053966]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -95.5, 29, -19)
 
-[node name="HuisWest2" type="StaticBody3D" parent="Huizen" unique_id=2021396231]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -57)
-script = ExtResource("3_lsa0q")
+[node name="Vorm" type="CollisionShape3D" parent="Grond/Rand/West" unique_id=1283408924]
+shape = SubResource("Wand_ow")
 
-[node name="HuisOost3" type="StaticBody3D" parent="Huizen" unique_id=1437955647]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 14, 0, -70)
-script = ExtResource("3_lsa0q")
+[node name="Oost" type="StaticBody3D" parent="Grond/Rand" unique_id=364563255]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 75.5, 29, -19)
 
-[node name="HuisWest3" type="StaticBody3D" parent="Huizen" unique_id=1589510546]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -82)
-script = ExtResource("3_lsa0q")
-wall_color = Color(0.84705883, 0.8039216, 0.7058824, 1)
+[node name="Vorm" type="CollisionShape3D" parent="Grond/Rand/Oost" unique_id=1376910106]
+shape = SubResource("Wand_ow")
 
-[node name="HuisOost4" type="StaticBody3D" parent="Huizen" unique_id=756241097]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 14, 0, -95)
-script = ExtResource("3_lsa0q")
-wall_color = Color(0.84705883, 0.8039216, 0.7058824, 1)
+[node name="Plein" type="Node3D" parent="." unique_id=714653440]
 
-[node name="HuisWest4" type="StaticBody3D" parent="Huizen" unique_id=1733558059]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -107)
-script = ExtResource("3_lsa0q")
+[node name="Keien" type="Node3D" parent="Plein" unique_id=1834219061]
+script = ExtResource("6_plein")
+size = Vector2(22, 14)
 
-[node name="HuisOost5" type="StaticBody3D" parent="Huizen" unique_id=529933672]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 14, 0, -120)
-script = ExtResource("3_lsa0q")
+[node name="Start" type="Node3D" parent="Plein" unique_id=860455427]
 
-[node name="HuisWest5" type="StaticBody3D" parent="Huizen" unique_id=1438669603]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -132)
-script = ExtResource("3_lsa0q")
-wall_color = Color(0.84705883, 0.8039216, 0.7058824, 1)
+[node name="Startplek1" type="Marker3D" parent="Plein/Start" unique_id=1907402470]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.3, 3)
+script = ExtResource("7_startplek")
 
-[node name="Toren" type="StaticBody3D" parent="." unique_id=1891856428]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -143)
-script = ExtResource("4_18ipo")
+[node name="Startplek2" type="Marker3D" parent="Plein/Start" unique_id=1219409023]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.3, 3)
+script = ExtResource("7_startplek")
 
-[node name="Start" type="Node3D" parent="." unique_id=281824965]
+[node name="Startplek3" type="Marker3D" parent="Plein/Start" unique_id=1631238832]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.3, 3)
+script = ExtResource("7_startplek")
 
-[node name="Start1" type="Marker3D" parent="Start" unique_id=403851175]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 2.3, 9)
-script = ExtResource("5_3ggfg")
+[node name="Startplek4" type="Marker3D" parent="Plein/Start" unique_id=1933789109]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.3, 3)
+script = ExtResource("7_startplek")
 
-[node name="Start2" type="Marker3D" parent="Start" unique_id=1566017077]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 2.3, 9)
-script = ExtResource("5_3ggfg")
+[node name="Startplek5" type="Marker3D" parent="Plein/Start" unique_id=513709402]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.3, 3)
+script = ExtResource("7_startplek")
 
-[node name="Start3" type="Marker3D" parent="Start" unique_id=2035147897]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 2.3, 9)
-script = ExtResource("5_3ggfg")
+[node name="Startplek6" type="Marker3D" parent="Plein/Start" unique_id=763358300]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.3, 3)
+script = ExtResource("7_startplek")
 
-[node name="Start4" type="Marker3D" parent="Start" unique_id=1476985631]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2.3, 9)
-script = ExtResource("5_3ggfg")
+[node name="Wegwijzer" type="StaticBody3D" parent="Plein" unique_id=1809835066]
+transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -9.5, 0, -5.5)
+script = ExtResource("9_model")
+model = ExtResource("8_m_wegwijzer")
 
-[node name="Start5" type="Marker3D" parent="Start" unique_id=1062175850]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 2.3, 9)
-script = ExtResource("5_3ggfg")
+[node name="LantaarnWest" type="StaticBody3D" parent="Plein" unique_id=531359543]
+transform = Transform3D(0.7071, 0, 0.7071, 0, 1, 0, -0.7071, 0, 0.7071, -10.2, 0, 6.2)
+script = ExtResource("9_model")
+model = ExtResource("10_lantaarn")
 
-[node name="Start6" type="Marker3D" parent="Start" unique_id=952805367]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 2.3, 9)
-script = ExtResource("5_3ggfg")
+[node name="LantaarnOost" type="StaticBody3D" parent="Plein" unique_id=1468269032]
+transform = Transform3D(0.7071, 0, -0.7071, 0, 1, 0, 0.7071, 0, 0.7071, 10.2, 0, 6.2)
+script = ExtResource("9_model")
+model = ExtResource("10_lantaarn")
 
-[node name="Kegelveld" type="Marker3D" parent="." unique_id=1942896264]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -22)
-script = ExtResource("6_11jcn")
+[node name="Bord" type="Node3D" parent="Plein" unique_id=1723137140]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.5, 3.9, -5.5)
+
+[node name="Titel" type="Label3D" parent="Plein/Bord" unique_id=7492511]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "PROEFBAAN"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Plein/Bord" unique_id=646355222]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "alles om te proberen, zonder golven"
+outline_size = 6
+
+[node name="Schietbaan" type="Node3D" parent="." unique_id=283672771]
+
+[node name="Pad" type="Path3D" parent="Schietbaan" unique_id=736453149]
+curve = SubResource("Schietbaan_curve")
+script = ExtResource("11_pad")
+width = 10.0
+
+[node name="Poppen" type="Node3D" parent="Schietbaan" unique_id=503206520]
+
+[node name="TaaieKaasdief" type="Marker3D" parent="Schietbaan/Poppen" unique_id=1225543304]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, -22)
+script = ExtResource("12_oefenpop")
+hp_scale = 50.0
+board_offset = Vector3(0, 2.8, 0)
+
+[node name="Bullebak" type="Marker3D" parent="Schietbaan/Poppen" unique_id=121818011]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, -34)
+script = ExtResource("12_oefenpop")
+kind = "bullebak"
+board_offset = Vector3(0, 7, 0)
+
+[node name="Rij1" type="Marker3D" parent="Schietbaan/Poppen" unique_id=1219172639]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -27)
+script = ExtResource("12_oefenpop")
+board = false
+
+[node name="Rij2" type="Marker3D" parent="Schietbaan/Poppen" unique_id=1034889603]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -28.5)
+script = ExtResource("12_oefenpop")
+board = false
+
+[node name="Rij3" type="Marker3D" parent="Schietbaan/Poppen" unique_id=1504794376]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -30)
+script = ExtResource("12_oefenpop")
+board = false
+
+[node name="Rij4" type="Marker3D" parent="Schietbaan/Poppen" unique_id=52185216]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -31.5)
+script = ExtResource("12_oefenpop")
+board = false
+
+[node name="Rij5" type="Marker3D" parent="Schietbaan/Poppen" unique_id=1005046531]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -33)
+script = ExtResource("12_oefenpop")
+board = false
+
+[node name="Rij6" type="Marker3D" parent="Schietbaan/Poppen" unique_id=134114044]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -34.5)
+script = ExtResource("12_oefenpop")
+board = false
+
+[node name="Dwaallicht" type="Marker3D" parent="Schietbaan/Poppen" unique_id=215789931]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, -22)
+script = ExtResource("12_oefenpop")
+kind = "dwaallicht"
+board_offset = Vector3(0, 2.8, 0)
+
+[node name="Kaasdief" type="Marker3D" parent="Schietbaan/Poppen" unique_id=1942598048]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, -34)
+script = ExtResource("12_oefenpop")
+board_offset = Vector3(0, 7, 0)
+
+[node name="Strepen" type="Node3D" parent="Schietbaan" unique_id=252501271]
+
+[node name="Streep0" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=315411230]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -10)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat0" type="Label3D" parent="Schietbaan/Strepen" unique_id=1488696103]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -10)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "0 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep10" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=748891253]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -20)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat10" type="Label3D" parent="Schietbaan/Strepen" unique_id=1815384800]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -20)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "10 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep20" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=119228482]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -30)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat20" type="Label3D" parent="Schietbaan/Strepen" unique_id=250246957]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -30)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "20 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep30" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=1144218240]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -40)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat30" type="Label3D" parent="Schietbaan/Strepen" unique_id=1422805236]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -40)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "30 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep40" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=240977709]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -50)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat40" type="Label3D" parent="Schietbaan/Strepen" unique_id=1699543702]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -50)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "40 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep50" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=678237130]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -60)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat50" type="Label3D" parent="Schietbaan/Strepen" unique_id=711899519]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -60)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "50 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep60" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=1612298669]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -70)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat60" type="Label3D" parent="Schietbaan/Strepen" unique_id=1900966252]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -70)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "60 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep70" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=525711052]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -80)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat70" type="Label3D" parent="Schietbaan/Strepen" unique_id=1897542441]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -80)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "70 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep80" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=69288221]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -90)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat80" type="Label3D" parent="Schietbaan/Strepen" unique_id=1958517731]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -90)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "80 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep90" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=942509893]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -100)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat90" type="Label3D" parent="Schietbaan/Strepen" unique_id=696809314]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -100)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "90 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep100" type="StaticBody3D" parent="Schietbaan/Strepen" unique_id=1825290132]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -110)
+script = ExtResource("13_blok")
+size = Vector3(10, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat100" type="Label3D" parent="Schietbaan/Strepen" unique_id=1175156550]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 1.1, -110)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "100 m"
+font_size = 40
+outline_size = 8
+
+[node name="Bord" type="Node3D" parent="Schietbaan" unique_id=309596416]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 3.2, -16)
+
+[node name="Titel" type="Label3D" parent="Schietbaan/Bord" unique_id=1880180035]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "SCHIETBAAN"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Schietbaan/Bord" unique_id=743069765]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "de poppen blijven staan en komen terug"
+outline_size = 6
+
+[node name="Kegels" type="Node3D" parent="." unique_id=485116034]
+
+[node name="Kegelveld" type="Marker3D" parent="Kegels" unique_id=1620178115]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0, -18)
+script = ExtResource("14_kegelveld")
+files = 6
+per_file = 5
+
+[node name="Bord" type="Node3D" parent="Kegels" unique_id=32924372]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 3.2, -27)
+
+[node name="Titel" type="Label3D" parent="Kegels/Bord" unique_id=1073456399]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "KEGELS"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Kegels/Bord" unique_id=1134966665]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "T zet ze weer recht"
+outline_size = 6
+
+[node name="Torenbaan" type="Node3D" parent="." unique_id=913485982]
+
+[node name="Pad" type="Path3D" parent="Torenbaan" unique_id=1855618865]
+curve = SubResource("Torenbaan_curve")
+script = ExtResource("11_pad")
+width = 3.5
+lane = 1
+
+[node name="Keien" type="Node3D" parent="Torenbaan/Pad" unique_id=635698032]
+script = ExtResource("15_straat")
+
+[node name="Geestenpoort" type="StaticBody3D" parent="Torenbaan" unique_id=700439083]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, -57.6)
+script = ExtResource("9_model")
+model = ExtResource("16_geestenpoort")
+
+[node name="Bronnen" type="Node3D" parent="Torenbaan" unique_id=762935487]
+
+[node name="Kaasdieven" type="Marker3D" parent="Torenbaan/Bronnen" unique_id=283227901]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, -55)
+script = ExtResource("17_geestenbron")
+interval = 2.0
+
+[node name="Dwaallichten" type="Marker3D" parent="Torenbaan/Bronnen" unique_id=1606348220]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62.5, 0, -55)
+script = ExtResource("17_geestenbron")
+kind = "dwaallicht"
+interval = 5.0
+
+[node name="Bullebakken" type="Marker3D" parent="Torenbaan/Bronnen" unique_id=2093615752]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 65.5, 0, -55)
+script = ExtResource("17_geestenbron")
+kind = "bullebak"
+interval = 12.0
+
+[node name="Bord" type="Node3D" parent="Torenbaan" unique_id=1880136763]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 47, 4.2, -4)
+
+[node name="Titel" type="Label3D" parent="Torenbaan/Bord" unique_id=396809027]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "TORENBAAN"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Torenbaan/Bord" unique_id=182018917]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "G laat de geesten komen · bouw ernaast"
+outline_size = 6
+
+[node name="Einde" type="Label3D" parent="Torenbaan" unique_id=576097]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 2.4, -57.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "einde: hier gaan ze weg"
+font_size = 40
+outline_size = 8
+
+[node name="Loopbaan" type="Node3D" parent="." unique_id=2096563069]
+
+[node name="Sprint" type="Node3D" parent="Loopbaan" unique_id=1456971841]
+
+[node name="Baan" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=1662118494]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.02, -10)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.04, 100)
+color = Color(0.78, 0.7, 0.52, 1)
+solid = false
+
+[node name="Streep0" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=625783187]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, 40)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat0" type="Label3D" parent="Loopbaan/Sprint" unique_id=514410789]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, 40)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "0 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep10" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=1682915642]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, 30)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat10" type="Label3D" parent="Loopbaan/Sprint" unique_id=804644122]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, 30)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "10 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep20" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=483324683]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, 20)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat20" type="Label3D" parent="Loopbaan/Sprint" unique_id=1423762190]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, 20)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "20 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep30" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=2137290433]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, 10)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat30" type="Label3D" parent="Loopbaan/Sprint" unique_id=543730084]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, 10)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "30 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep40" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=1226861740]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, 0)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat40" type="Label3D" parent="Loopbaan/Sprint" unique_id=2086583780]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "40 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep50" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=1129319024]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, -10)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat50" type="Label3D" parent="Loopbaan/Sprint" unique_id=1424213109]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, -10)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "50 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep60" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=820432895]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, -20)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat60" type="Label3D" parent="Loopbaan/Sprint" unique_id=1476446222]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, -20)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "60 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep70" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=611921416]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, -30)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat70" type="Label3D" parent="Loopbaan/Sprint" unique_id=1256439041]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, -30)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "70 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep80" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=215974157]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, -40)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat80" type="Label3D" parent="Loopbaan/Sprint" unique_id=493144534]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, -40)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "80 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep90" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=2115720660]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, -50)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat90" type="Label3D" parent="Loopbaan/Sprint" unique_id=1969063855]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, -50)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "90 m"
+font_size = 40
+outline_size = 8
+
+[node name="Streep100" type="StaticBody3D" parent="Loopbaan/Sprint" unique_id=1908888153]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.04, -60)
+script = ExtResource("13_blok")
+size = Vector3(5, 0.05, 0.3)
+color = Color(0.93, 0.9, 0.82, 1)
+solid = false
+
+[node name="Maat100" type="Label3D" parent="Loopbaan/Sprint" unique_id=876574257]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.6, 1.1, -60)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "100 m"
+font_size = 40
+outline_size = 8
+
+[node name="Bord" type="Node3D" parent="Loopbaan/Sprint" unique_id=1999736823]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 3.4, 42.5)
+
+[node name="Titel" type="Label3D" parent="Loopbaan/Sprint/Bord" unique_id=100207772]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "SPRINTBAAN"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Loopbaan/Sprint/Bord" unique_id=404048288]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "honderd meter, de meter staat linksonder"
+outline_size = 6
+
+[node name="Opstapjes" type="Node3D" parent="Loopbaan" unique_id=986248759]
+
+[node name="Trede1" type="StaticBody3D" parent="Loopbaan/Opstapjes" unique_id=742110324]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0.125, 30)
+script = ExtResource("13_blok")
+size = Vector3(3, 0.25, 3)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat1" type="Label3D" parent="Loopbaan/Opstapjes" unique_id=1579051932]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 1.25, 30)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "0.25 m"
+font_size = 40
+outline_size = 8
+
+[node name="Trede2" type="StaticBody3D" parent="Loopbaan/Opstapjes" unique_id=270523780]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0.25, 26)
+script = ExtResource("13_blok")
+size = Vector3(3, 0.5, 3)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat2" type="Label3D" parent="Loopbaan/Opstapjes" unique_id=2021922744]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 1.5, 26)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "0.5 m"
+font_size = 40
+outline_size = 8
+
+[node name="Trede3" type="StaticBody3D" parent="Loopbaan/Opstapjes" unique_id=467200185]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0.275, 22)
+script = ExtResource("13_blok")
+size = Vector3(3, 0.55, 3)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat3" type="Label3D" parent="Loopbaan/Opstapjes" unique_id=883769324]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 1.55, 22)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "0.55 m"
+font_size = 40
+outline_size = 8
+
+[node name="Trede4" type="StaticBody3D" parent="Loopbaan/Opstapjes" unique_id=1875121401]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0.3, 18)
+script = ExtResource("13_blok")
+size = Vector3(3, 0.6, 3)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat4" type="Label3D" parent="Loopbaan/Opstapjes" unique_id=90402891]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 1.6, 18)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "0.6 m"
+font_size = 40
+outline_size = 8
+
+[node name="Trede5" type="StaticBody3D" parent="Loopbaan/Opstapjes" unique_id=361585173]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0.375, 14)
+script = ExtResource("13_blok")
+size = Vector3(3, 0.75, 3)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat5" type="Label3D" parent="Loopbaan/Opstapjes" unique_id=1010446574]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 1.75, 14)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "0.75 m"
+font_size = 40
+outline_size = 8
+
+[node name="Trede6" type="StaticBody3D" parent="Loopbaan/Opstapjes" unique_id=530051555]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0.5, 10)
+script = ExtResource("13_blok")
+size = Vector3(3, 1, 3)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat6" type="Label3D" parent="Loopbaan/Opstapjes" unique_id=583758968]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 2, 10)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "1 m"
+font_size = 40
+outline_size = 8
+
+[node name="Trede7" type="StaticBody3D" parent="Loopbaan/Opstapjes" unique_id=1284125581]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0.585, 6)
+script = ExtResource("13_blok")
+size = Vector3(3, 1.17, 3)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat7" type="Label3D" parent="Loopbaan/Opstapjes" unique_id=1136449551]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 2.17, 6)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "1.17 m"
+font_size = 40
+outline_size = 8
+
+[node name="Trede8" type="StaticBody3D" parent="Loopbaan/Opstapjes" unique_id=1975349137]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0.625, 2)
+script = ExtResource("13_blok")
+size = Vector3(3, 1.25, 3)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat8" type="Label3D" parent="Loopbaan/Opstapjes" unique_id=105842073]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 2.25, 2)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "1.25 m"
+font_size = 40
+outline_size = 8
+
+[node name="Trede9" type="StaticBody3D" parent="Loopbaan/Opstapjes" unique_id=279176190]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0.75, -2)
+script = ExtResource("13_blok")
+size = Vector3(3, 1.5, 3)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat9" type="Label3D" parent="Loopbaan/Opstapjes" unique_id=18670273]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 2.5, -2)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "1.5 m"
+font_size = 40
+outline_size = 8
+
+[node name="Trede10" type="StaticBody3D" parent="Loopbaan/Opstapjes" unique_id=326242549]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 1, -6)
+script = ExtResource("13_blok")
+size = Vector3(3, 2, 3)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat10" type="Label3D" parent="Loopbaan/Opstapjes" unique_id=2022675036]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 3, -6)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "2 m"
+font_size = 40
+outline_size = 8
+
+[node name="Bord" type="Node3D" parent="Loopbaan/Opstapjes" unique_id=154836339]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 3.6, 34)
+
+[node name="Titel" type="Label3D" parent="Loopbaan/Opstapjes/Bord" unique_id=1125976430]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "OPSTAPJES"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Loopbaan/Opstapjes/Bord" unique_id=1807257211]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "wat loop je op, wat spring je op"
+outline_size = 6
+
+[node name="Sprongen" type="Node3D" parent="Loopbaan" unique_id=1964494975]
+
+[node name="Aanloop" type="StaticBody3D" parent="Loopbaan/Sprongen" unique_id=265082684]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 0.5, 35)
+script = ExtResource("13_blok")
+size = Vector3(4, 1, 6)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat2" type="Label3D" parent="Loopbaan/Sprongen" unique_id=1575676171]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 2.3, 31)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "2 m"
+font_size = 40
+outline_size = 8
+
+[node name="Na2" type="StaticBody3D" parent="Loopbaan/Sprongen" unique_id=1046854893]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 0.5, 27.5)
+script = ExtResource("13_blok")
+size = Vector3(4, 1, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat3" type="Label3D" parent="Loopbaan/Sprongen" unique_id=443275124]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 2.3, 23.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "3 m"
+font_size = 40
+outline_size = 8
+
+[node name="Na3" type="StaticBody3D" parent="Loopbaan/Sprongen" unique_id=2018150425]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 0.5, 19.5)
+script = ExtResource("13_blok")
+size = Vector3(4, 1, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat4" type="Label3D" parent="Loopbaan/Sprongen" unique_id=867932352]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 2.3, 15)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "4 m"
+font_size = 40
+outline_size = 8
+
+[node name="Na4" type="StaticBody3D" parent="Loopbaan/Sprongen" unique_id=776740901]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 0.5, 10.5)
+script = ExtResource("13_blok")
+size = Vector3(4, 1, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat5" type="Label3D" parent="Loopbaan/Sprongen" unique_id=1849176409]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 2.3, 5.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "5 m"
+font_size = 40
+outline_size = 8
+
+[node name="Na5" type="StaticBody3D" parent="Loopbaan/Sprongen" unique_id=7380474]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 0.5, 0.5)
+script = ExtResource("13_blok")
+size = Vector3(4, 1, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat6" type="Label3D" parent="Loopbaan/Sprongen" unique_id=1075499145]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 2.3, -5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "6 m"
+font_size = 40
+outline_size = 8
+
+[node name="Na6" type="StaticBody3D" parent="Loopbaan/Sprongen" unique_id=78148121]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 0.5, -10.5)
+script = ExtResource("13_blok")
+size = Vector3(4, 1, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat7" type="Label3D" parent="Loopbaan/Sprongen" unique_id=1234562916]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 2.3, -16.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "7 m"
+font_size = 40
+outline_size = 8
+
+[node name="Na7" type="StaticBody3D" parent="Loopbaan/Sprongen" unique_id=1110756027]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 0.5, -22.5)
+script = ExtResource("13_blok")
+size = Vector3(4, 1, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat8" type="Label3D" parent="Loopbaan/Sprongen" unique_id=525798479]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 2.3, -29)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "8 m"
+font_size = 40
+outline_size = 8
+
+[node name="Na8" type="StaticBody3D" parent="Loopbaan/Sprongen" unique_id=645265331]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 0.5, -35.5)
+script = ExtResource("13_blok")
+size = Vector3(4, 1, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Bord" type="Node3D" parent="Loopbaan/Sprongen" unique_id=732633932]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 4, 40.5)
+
+[node name="Titel" type="Label3D" parent="Loopbaan/Sprongen/Bord" unique_id=1391570241]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "SPRONGEN"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Loopbaan/Sprongen/Bord" unique_id=1807404092]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "steeds een meter verder"
+outline_size = 6
+
+[node name="Hellingen" type="Node3D" parent="Loopbaan" unique_id=1471071970]
+
+[node name="Plateau" type="StaticBody3D" parent="Loopbaan/Hellingen" unique_id=614947482]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -73.5, 2, -55)
+script = ExtResource("13_blok")
+size = Vector3(30, 4, 6)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Helling15" type="StaticBody3D" parent="Loopbaan/Hellingen" unique_id=1980979069]
+transform = Transform3D(1, 0, 0, 0, 0.9659, -0.2588, 0, 0.2588, 0.9659, -61, 1.8068, -44.5877)
+script = ExtResource("13_blok")
+size = Vector3(4, 0.4, 15.4548)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat15" type="Label3D" parent="Loopbaan/Hellingen" unique_id=193449630]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -61, 5.2, -52)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "15°"
+font_size = 40
+outline_size = 8
+
+[node name="Helling25" type="StaticBody3D" parent="Loopbaan/Hellingen" unique_id=1411131682]
+transform = Transform3D(1, 0, 0, 0, 0.9063, -0.4226, 0, 0.4226, 0.9063, -66, 1.8187, -47.7955)
+script = ExtResource("13_blok")
+size = Vector3(4, 0.4, 9.4648)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat25" type="Label3D" parent="Loopbaan/Hellingen" unique_id=1987053331]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -66, 5.2, -52)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "25°"
+font_size = 40
+outline_size = 8
+
+[node name="Helling35" type="StaticBody3D" parent="Loopbaan/Hellingen" unique_id=837045076]
+transform = Transform3D(1, 0, 0, 0, 0.8192, -0.5736, 0, 0.5736, 0.8192, -71, 1.8362, -49.2584)
+script = ExtResource("13_blok")
+size = Vector3(4, 0.4, 6.9738)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat35" type="Label3D" parent="Loopbaan/Hellingen" unique_id=373999410]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -71, 5.2, -52)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "35°"
+font_size = 40
+outline_size = 8
+
+[node name="Helling45" type="StaticBody3D" parent="Loopbaan/Hellingen" unique_id=610666051]
+transform = Transform3D(1, 0, 0, 0, 0.7071, -0.7071, 0, 0.7071, 0.7071, -76, 1.8586, -50.1414)
+script = ExtResource("13_blok")
+size = Vector3(4, 0.4, 5.6569)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat45" type="Label3D" parent="Loopbaan/Hellingen" unique_id=1574623097]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -76, 5.2, -52)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "45°"
+font_size = 40
+outline_size = 8
+
+[node name="Helling55" type="StaticBody3D" parent="Loopbaan/Hellingen" unique_id=1412080032]
+transform = Transform3D(1, 0, 0, 0, 0.5736, -0.8192, 0, 0.8192, 0.5736, -81, 1.8853, -50.7634)
+script = ExtResource("13_blok")
+size = Vector3(4, 0.4, 4.8831)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat55" type="Label3D" parent="Loopbaan/Hellingen" unique_id=303920743]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -81, 5.2, -52)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "55°"
+font_size = 40
+outline_size = 8
+
+[node name="Helling65" type="StaticBody3D" parent="Loopbaan/Hellingen" unique_id=1105080561]
+transform = Transform3D(1, 0, 0, 0, 0.4226, -0.9063, 0, 0.9063, 0.4226, -86, 1.9155, -51.2486)
+script = ExtResource("13_blok")
+size = Vector3(4, 0.4, 4.4135)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat65" type="Label3D" parent="Loopbaan/Hellingen" unique_id=546511062]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -86, 5.2, -52)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "65°"
+font_size = 40
+outline_size = 8
+
+[node name="Bord" type="Node3D" parent="Loopbaan/Hellingen" unique_id=2045543299]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -73.5, 7.2, -55)
+
+[node name="Titel" type="Label3D" parent="Loopbaan/Hellingen/Bord" unique_id=1927684831]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "HELLINGEN"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Loopbaan/Hellingen/Bord" unique_id=1152709354]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "lopen, glijden, surfen"
+outline_size = 6
+
+[node name="Kruipgang" type="Node3D" parent="Loopbaan" unique_id=327279109]
+
+[node name="WandWest" type="StaticBody3D" parent="Loopbaan/Kruipgang" unique_id=1395842367]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -61.7, 1.2, 20)
+script = ExtResource("13_blok")
+size = Vector3(0.4, 2.4, 20)
+color = Color(0.62, 0.36, 0.28, 1)
+
+[node name="WandOost" type="StaticBody3D" parent="Loopbaan/Kruipgang" unique_id=785275253]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -58.3, 1.2, 20)
+script = ExtResource("13_blok")
+size = Vector3(0.4, 2.4, 20)
+color = Color(0.62, 0.36, 0.28, 1)
+
+[node name="Dak1" type="StaticBody3D" parent="Loopbaan/Kruipgang" unique_id=805358859]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 2.05, 27.5)
+script = ExtResource("13_blok")
+size = Vector3(3.8, 0.3, 5)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat1" type="Label3D" parent="Loopbaan/Kruipgang" unique_id=598850200]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 3.1, 27.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "1.9 m"
+font_size = 40
+outline_size = 8
+
+[node name="Dak2" type="StaticBody3D" parent="Loopbaan/Kruipgang" unique_id=1460387725]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 1.65, 22.5)
+script = ExtResource("13_blok")
+size = Vector3(3.8, 0.3, 5)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat2" type="Label3D" parent="Loopbaan/Kruipgang" unique_id=1096308026]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 2.7, 22.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "1.5 m"
+font_size = 40
+outline_size = 8
+
+[node name="Dak3" type="StaticBody3D" parent="Loopbaan/Kruipgang" unique_id=415437801]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 1.35, 17.5)
+script = ExtResource("13_blok")
+size = Vector3(3.8, 0.3, 5)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat3" type="Label3D" parent="Loopbaan/Kruipgang" unique_id=886613417]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 2.4, 17.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "1.2 m"
+font_size = 40
+outline_size = 8
+
+[node name="Dak4" type="StaticBody3D" parent="Loopbaan/Kruipgang" unique_id=1566115582]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 1.1, 12.5)
+script = ExtResource("13_blok")
+size = Vector3(3.8, 0.3, 5)
+color = Color(0.6, 0.48, 0.35, 1)
+
+[node name="Maat4" type="Label3D" parent="Loopbaan/Kruipgang" unique_id=2117189179]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 2.15, 12.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "0.95 m"
+font_size = 40
+outline_size = 8
+
+[node name="Bord" type="Node3D" parent="Loopbaan/Kruipgang" unique_id=1543970274]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 4.4, 32)
+
+[node name="Titel" type="Label3D" parent="Loopbaan/Kruipgang/Bord" unique_id=1684667538]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "KRUIPGANG"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Loopbaan/Kruipgang/Bord" unique_id=194045326]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "het dak zakt"
+outline_size = 6
+
+[node name="Knalsprong" type="Node3D" parent="Loopbaan" unique_id=1571176704]
+
+[node name="Richel3" type="StaticBody3D" parent="Loopbaan/Knalsprong" unique_id=1306320227]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -74, 1.5, 27.5)
+script = ExtResource("13_blok")
+size = Vector3(6, 3, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat3" type="Label3D" parent="Loopbaan/Knalsprong" unique_id=1348249580]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -74, 4.1, 27.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "3 m"
+font_size = 40
+outline_size = 8
+
+[node name="Richel5" type="StaticBody3D" parent="Loopbaan/Knalsprong" unique_id=1614181299]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -74, 2.5, 22.5)
+script = ExtResource("13_blok")
+size = Vector3(6, 5, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat5" type="Label3D" parent="Loopbaan/Knalsprong" unique_id=1632856365]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -74, 6.1, 22.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "5 m"
+font_size = 40
+outline_size = 8
+
+[node name="Richel7" type="StaticBody3D" parent="Loopbaan/Knalsprong" unique_id=295765536]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -74, 3.5, 17.5)
+script = ExtResource("13_blok")
+size = Vector3(6, 7, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat7" type="Label3D" parent="Loopbaan/Knalsprong" unique_id=1231873166]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -74, 8.1, 17.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "7 m"
+font_size = 40
+outline_size = 8
+
+[node name="Richel9" type="StaticBody3D" parent="Loopbaan/Knalsprong" unique_id=1961733464]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -74, 4.5, 12.5)
+script = ExtResource("13_blok")
+size = Vector3(6, 9, 5)
+color = Color(0.49, 0.5, 0.52, 1)
+
+[node name="Maat9" type="Label3D" parent="Loopbaan/Knalsprong" unique_id=1317431685]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -74, 10.1, 12.5)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "9 m"
+font_size = 40
+outline_size = 8
+
+[node name="Bord" type="Node3D" parent="Loopbaan/Knalsprong" unique_id=1565014990]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -74, 5.6, 32)
+
+[node name="Titel" type="Label3D" parent="Loopbaan/Knalsprong/Bord" unique_id=662412151]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "KNALSPRONG"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Loopbaan/Knalsprong/Bord" unique_id=1210600705]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "rechtermuis aan je voeten"
+outline_size = 6
+
+[node name="Speeltuin" type="Node3D" parent="." unique_id=963513121]
+
+[node name="Glijbaan" type="Node3D" parent="Speeltuin" unique_id=1953518462]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 12, 0, 16)
+
+[node name="VlonderOnder" type="Marker3D" parent="Speeltuin/Glijbaan" unique_id=1971559723]
+script = ExtResource("18_bouwwerk")
+
+[node name="Trap1" type="Marker3D" parent="Speeltuin/Glijbaan" unique_id=518372530]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+script = ExtResource("18_bouwwerk")
+kind = "trap"
+
+[node name="Trap2" type="Marker3D" parent="Speeltuin/Glijbaan" unique_id=1681851577]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 4)
+script = ExtResource("18_bouwwerk")
+kind = "trap"
+
+[node name="Stapel1" type="Marker3D" parent="Speeltuin/Glijbaan" unique_id=442080040]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6)
+script = ExtResource("18_bouwwerk")
+
+[node name="Stapel2" type="Marker3D" parent="Speeltuin/Glijbaan" unique_id=228153504]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 6)
+script = ExtResource("18_bouwwerk")
+
+[node name="Stapel3" type="Marker3D" parent="Speeltuin/Glijbaan" unique_id=1758819454]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 6)
+script = ExtResource("18_bouwwerk")
+
+[node name="Aanloop" type="Marker3D" parent="Speeltuin/Glijbaan" unique_id=266040299]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
+script = ExtResource("18_bouwwerk")
+kind = "glijbaan_aanloop"
+
+[node name="Glijbaan1" type="Marker3D" parent="Speeltuin/Glijbaan" unique_id=1835379806]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 15)
+script = ExtResource("18_bouwwerk")
+kind = "glijbaan"
+
+[node name="Glijbaan2" type="Marker3D" parent="Speeltuin/Glijbaan" unique_id=1946427321]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 23)
+script = ExtResource("18_bouwwerk")
+kind = "glijbaan"
+
+[node name="Glijbaan3" type="Marker3D" parent="Speeltuin/Glijbaan" unique_id=420952874]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 31)
+script = ExtResource("18_bouwwerk")
+kind = "glijbaan"
+
+[node name="Bord" type="Node3D" parent="Speeltuin" unique_id=1010722112]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 4.6, 12.5)
+
+[node name="Titel" type="Label3D" parent="Speeltuin/Bord" unique_id=649152328]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "GLIJBAAN"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Speeltuin/Bord" unique_id=522727537]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "de trap op en surf de nok langs"
+outline_size = 6
+
+[node name="Titel2" type="Label3D" parent="Speeltuin/Bord" unique_id=691109300]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "TOKKELBAAN"
+font_size = 64
+
+[node name="Uitleg2" type="Label3D" parent="Speeltuin/Bord" unique_id=2036499928]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "de ladder op en spring, of neem de springplank"
+outline_size = 6
+
+[node name="Tokkelbaan" type="Node3D" parent="Speeltuin" unique_id=30424666]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 44, 0, 30)
+
+[node name="Stapel1" type="Marker3D" parent="Speeltuin/Tokkelbaan" unique_id=1617672827]
+script = ExtResource("18_bouwwerk")
+
+[node name="Ladder1" type="Marker3D" parent="Speeltuin/Tokkelbaan" unique_id=1251295877]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 1.1)
+script = ExtResource("18_bouwwerk")
+kind = "ladder"
+
+[node name="Stapel2" type="Marker3D" parent="Speeltuin/Tokkelbaan" unique_id=1787316800]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("18_bouwwerk")
+
+[node name="Ladder2" type="Marker3D" parent="Speeltuin/Tokkelbaan" unique_id=1525262718]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 1.1)
+script = ExtResource("18_bouwwerk")
+kind = "ladder"
+
+[node name="Stapel3" type="Marker3D" parent="Speeltuin/Tokkelbaan" unique_id=587180471]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+script = ExtResource("18_bouwwerk")
+
+[node name="Ladder3" type="Marker3D" parent="Speeltuin/Tokkelbaan" unique_id=1357075263]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 1.1)
+script = ExtResource("18_bouwwerk")
+kind = "ladder"
+
+[node name="Kabel" type="Marker3D" parent="Speeltuin/Tokkelbaan" unique_id=1839961727]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)
+script = ExtResource("18_bouwwerk")
+kind = "tokkelbaan"
+far = Vector3(-30, -2.5, 0)
+editor_model = ExtResource("19_m_tokkelpaal")
+
+[node name="Springplank" type="Marker3D" parent="Speeltuin/Tokkelbaan" unique_id=2047955806]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, 0)
+script = ExtResource("18_bouwwerk")
+kind = "springplank"
+
+[node name="Bord2" type="Node3D" parent="Speeltuin" unique_id=1007389450]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 44, 8.2, 30)
+
+[node name="Veenkant" type="Node3D" parent="." unique_id=1325462255]
+
+[node name="Kade" type="Node3D" parent="Veenkant" unique_id=1154940477]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 46)
+script = ExtResource("6_plein")
+size = Vector2(24, 8)
+
+[node name="Huis" type="StaticBody3D" parent="Veenkant" unique_id=988818314]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28.5, 0, 45.4)
+script = ExtResource("9_model")
+model = ExtResource("20_huis_klein")
+
+[node name="Bord" type="Node3D" parent="Veenkant" unique_id=1251330542]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 3.6, 43)
+
+[node name="Titel" type="Label3D" parent="Veenkant/Bord" unique_id=21259019]
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "VEEN"
+font_size = 64
+
+[node name="Uitleg" type="Label3D" parent="Veenkant/Bord" unique_id=943783001]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.4256, 0)
+pixel_size = 0.007
+billboard = 2
+modulate = Color(0.953, 0.918, 0.824, 1)
+outline_modulate = Color(0.169, 0.165, 0.2, 1)
+text = "bouw uit vanaf de kade, het veen houdt je vast"
+outline_size = 6
+
+[node name="Groen" type="Node3D" parent="." unique_id=1453909608]
+
+[node name="Boom1" type="StaticBody3D" parent="Groen" unique_id=1177514442]
+transform = Transform3D(0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, 0.9397, -90, 0, -110)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom2" type="StaticBody3D" parent="Groen" unique_id=1624985880]
+transform = Transform3D(-0.766, 0, 0.6428, 0, 1, 0, -0.6428, 0, -0.766, -70, 0, -112)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom3" type="StaticBody3D" parent="Groen" unique_id=314513202]
+transform = Transform3D(0.1736, 0, 0.9848, 0, 1, 0, -0.9848, 0, 0.1736, -40, 0, -114)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom4" type="StaticBody3D" parent="Groen" unique_id=359960678]
+transform = Transform3D(-0.9397, 0, -0.342, 0, 1, 0, 0.342, 0, -0.9397, -12, 0, -113)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom5" type="StaticBody3D" parent="Groen" unique_id=1563599403]
+transform = Transform3D(0.6428, 0, -0.766, 0, 1, 0, 0.766, 0, 0.6428, 22, 0, -112)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom6" type="StaticBody3D" parent="Groen" unique_id=2072771328]
+transform = Transform3D(0.7071, 0, 0.7071, 0, 1, 0, -0.7071, 0, 0.7071, 50, 0, -110)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom7" type="StaticBody3D" parent="Groen" unique_id=1280165147]
+transform = Transform3D(-0.5, 0, 0.866, 0, 1, 0, -0.866, 0, -0.5, 70, 0, -100)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom8" type="StaticBody3D" parent="Groen" unique_id=788006668]
+transform = Transform3D(-0.1736, 0, -0.9848, 0, 1, 0, 0.9848, 0, -0.1736, 71, 0, -70)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom9" type="StaticBody3D" parent="Groen" unique_id=691716639]
+transform = Transform3D(0.9659, 0, 0.2588, 0, 1, 0, -0.2588, 0, 0.9659, 71, 0, -30)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom10" type="StaticBody3D" parent="Groen" unique_id=499661942]
+transform = Transform3D(-0.9848, 0, 0.1736, 0, 1, 0, -0.1736, 0, -0.9848, 70, 0, 5)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom11" type="StaticBody3D" parent="Groen" unique_id=1686368532]
+transform = Transform3D(-0.0872, 0, 0.9962, 0, 1, 0, -0.9962, 0, -0.0872, 71, 0, 30)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom12" type="StaticBody3D" parent="Groen" unique_id=664660583]
+transform = Transform3D(-0.6428, 0, -0.766, 0, 1, 0, 0.766, 0, -0.6428, -91, 0, -80)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom13" type="StaticBody3D" parent="Groen" unique_id=1440143230]
+transform = Transform3D(0.5, 0, 0.866, 0, 1, 0, -0.866, 0, 0.5, -91, 0, -20)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom14" type="StaticBody3D" parent="Groen" unique_id=1946355639]
+transform = Transform3D(0.5, 0, -0.866, 0, 1, 0, 0.866, 0, 0.5, -90, 0, 36)
+script = ExtResource("9_model")
+model = ExtResource("21_m_boom")
+
+[node name="Boom15" type="StaticBody3D" parent="Groen" unique_id=74133624]
+transform = Transform3D(0.9848, 0, 0.1736, 0, 1, 0, -0.1736, 0, 0.9848, -84, 0, 44)
+script = ExtResource("9_model")
+model = ExtResource("22_m_knotwilg")
+
+[node name="Boom16" type="StaticBody3D" parent="Groen" unique_id=534323871]
+transform = Transform3D(-0.6428, 0, 0.766, 0, 1, 0, -0.766, 0, -0.6428, -52, 0, 48)
+script = ExtResource("9_model")
+model = ExtResource("22_m_knotwilg")
+
+[node name="Boom17" type="StaticBody3D" parent="Groen" unique_id=546941959]
+transform = Transform3D(-0.342, 0, -0.9397, 0, 1, 0, 0.9397, 0, -0.342, -22, 0, 52)
+script = ExtResource("9_model")
+model = ExtResource("22_m_knotwilg")
+
+[node name="Boom18" type="StaticBody3D" parent="Groen" unique_id=10292897]
+transform = Transform3D(0.342, 0, 0.9397, 0, 1, 0, -0.9397, 0, 0.342, 52, 0, 52)
+script = ExtResource("9_model")
+model = ExtResource("22_m_knotwilg")
+
+[node name="Boom19" type="StaticBody3D" parent="Groen" unique_id=1089374723]
+transform = Transform3D(-0.9848, 0, -0.1736, 0, 1, 0, 0.1736, 0, -0.9848, 66, 0, 46)
+script = ExtResource("9_model")
+model = ExtResource("22_m_knotwilg")
+
+[node name="Boom20" type="StaticBody3D" parent="Groen" unique_id=1919455985]
+transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -6, 0, 78)
+script = ExtResource("9_model")
+model = ExtResource("22_m_knotwilg")
+
+[node name="Boom21" type="StaticBody3D" parent="Groen" unique_id=331795811]
+transform = Transform3D(-0.766, 0, -0.6428, 0, 1, 0, 0.6428, 0, -0.766, 40, 0, 77)
+script = ExtResource("9_model")
+model = ExtResource("22_m_knotwilg")
+
+[node name="BloemenNoord" type="Node3D" parent="Groen" unique_id=136183424]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, -86)
+script = ExtResource("26_strooisel")
+model = ExtResource("23_m_bloemen")
+count = 70
+radius = 16.0
+random_seed = 3
+
+[node name="BloemenOost" type="Node3D" parent="Groen" unique_id=151386268]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48, 0, -30)
+script = ExtResource("26_strooisel")
+model = ExtResource("23_m_bloemen")
+radius = 9.0
+random_seed = 4
+
+[node name="GrasWest" type="Node3D" parent="Groen" unique_id=938437589]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -70, 0, -20)
+script = ExtResource("26_strooisel")
+model = ExtResource("24_m_graspol")
+count = 90
+radius = 18.0
+random_seed = 5
+
+[node name="GrasZuid" type="Node3D" parent="Groen" unique_id=328341019]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -40, 0, 20)
+script = ExtResource("26_strooisel")
+model = ExtResource("24_m_graspol")
+radius = 7.0
+random_seed = 6
+
+[node name="StruikenNoord" type="Node3D" parent="Groen" unique_id=463172220]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -40, 0, -96)
+script = ExtResource("26_strooisel")
+model = ExtResource("25_m_struik")
+count = 16
+radius = 14.0
+random_seed = 7
