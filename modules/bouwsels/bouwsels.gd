@@ -8,8 +8,12 @@ extends "res://core/module.gd"
 ## one stacks on top; aim near the edge of a square (or any level piece in
 ## group "aanleg") and it stands on the spot there, ready to build out from;
 ## aim at a tower's side or a house's door and it lies flush against that;
-## aim at open ground and it lands on a grid. In build mode the free spots
-## and edges near you that are not on a piece light up. Left mouse places (and
+## aim at open ground and it lands on a grid. A kind that may stretch (the
+## vlonder) placed between two things that almost fit, such as a row built
+## toward a tower off the grid, stretches a little to join both (`rek`,
+## passen.gd): its ghost says "op maat gemaakt" and both sockets light up.
+## In build mode the free spots and edges near you that are not on a piece
+## light up. Left mouse places (and
 ## stays in build mode), R turns a quarter, the wheel tries the other ways it
 ## fits (on open ground, where there is one, it turns the piece by the kind's
 ## turn_step instead), right mouse steps back. X removes the piece you look at.
@@ -24,7 +28,8 @@ extends "res://core/module.gd"
 ## there is no build time.
 ##
 ## Pieces are a host-owned set that every peer and late joiner sees. Any peer
-## asks; the host checks again and builds or denies.
+## asks; the host checks again and builds or denies. A set item holds kind,
+## xf, xf2, rek, by and paid.
 ##
 ## Riding (local, each peer for its own kolver): a kolver in the air catches a
 ## zipline's rope when the rope is within reach (on its way up from up to

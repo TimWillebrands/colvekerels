@@ -1,0 +1,94 @@
+# Kaasmarkt: a deck stretches a little to close a gap that almost fits. From
+# the square's west edge, build an arrow tower out in the meadow, off the grid;
+# it turns to face the builder, who stands north of its line, so it stands
+# about 12 degrees turned. Then lay a row of decks from the ring at the
+# square's edge over the brook toward it. The row ends 2.4 m short of the
+# tower's side and a little aside of it: the next deck's ghost stretches to
+# reach the side ("op maat gemaakt", both sockets it joins lit), is built
+# stretched, and the kolver walks over it to the tower.
+# world_joins counts sockets off pieces with a piece on them: the ring, then
+# the ring and the tower's side.
+wait 3
+tap 1                       # take the first class start: closes the book, captures the mouse
+wait 1
+state start
+expect start build_group == torens
+walkto 32.2 7.6             # north of the start, near the square's west edge
+face 20 5                   # look west, over the brook to the meadow
+tap 1                       # the bar shows Torens: key 1 is the arrow tower
+aim 20.1 0 5
+aim 20.1 0 5
+aim 20.1 0 5
+wait 0.3
+state toren_ghost
+shot 01_toren_ghost
+expect toren_ghost tower_selected == pijltoren
+click left
+wait 5
+state toren
+shot 02_toren
+expect toren towers == 1
+hold Q 0.05                 # the bar steps to Basis
+wait 0.3
+tap 1                       # vlonder
+wait 0.3
+aim 30.5 0 5                # a ring at the edge: the first deck stands there
+wait 0.6
+state gekozen
+expect gekozen structure_selected == vlonder
+click left
+wait 0.4
+walkto 30.5 5               # up onto the deck
+face 20 5
+aim 27.5 0 5                # past its far end, over the water
+wait 0.5
+click left
+wait 0.4
+aim 25.5 0 5
+wait 0.5
+click left
+wait 0.4
+aim 23.5 0 5
+wait 0.5
+click left
+wait 0.4
+state rij
+shot 03_rij
+expect rij structures == 4
+expect rij world_joins == 1
+expect rij structure_stretched == 0
+walkto 27.5 5               # out over the brook, a deck back so the ghost is in view
+face 20 5
+aim 22.9 0.3 5              # just past the row's end: the gap to the tower is 2.4 m
+wait 0.5
+aim 22.9 0.3 5
+wait 0.5
+state rek_ghost
+shot 04_rek_ghost           # the ghost reaches the tower's side, "op maat gemaakt", both ends lit
+click left
+wait 0.4
+state rek
+expect rek structures == 5
+expect rek structure_stretched == 1
+expect rek world_joins == 2        # the ring and the tower's side
+expect rek coins < rij.coins
+click right                 # leave build mode: no ghost in the way
+wait 0.3
+aim 22.3 0.3 5
+wait 0.5
+shot 05_rek                 # the stretched deck closes the gap to the tower
+walkto 22.2 5               # over the stretched deck to the tower
+state bij_toren
+expect bij_toren kolver_y >= 0.45
+aim 21 0.5 5
+wait 0.5
+shot 06_bij_toren           # the planks meet the tower's side
+walkto 23.5 5
+walkto 23.5 8.5 12          # off the row into the meadow (a bog: slow)
+aim 22.5 0.3 5
+wait 0.5
+shot 07_van_opzij           # from the side: the stretched deck beside a plain one, legs and all
+aim 21.5 0.3 5
+wait 0.5
+shot 08_aansluiting         # where its far edge meets the turned tower
+quit

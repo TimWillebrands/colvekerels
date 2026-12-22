@@ -32,7 +32,8 @@ extends "res://core/module.gd"
 ##                                book_choosing: the book offers the class starts; structures:
 ##                                pieces standing, structure_selected, structure_top_y: the highest
 ##                                piece's origin, structure_spots: kind@x,y,z of each, >x,y,z for a
-##                                zipline's second pole, riding: the
+##                                zipline's second pole, structure_stretched: how many pieces stand
+##                                stretched to close a gap, riding: the
 ##                                zipline the kolver hangs from or -1, world_joins: how many sockets
 ##                                not on a piece (the level's spots, a tower's or a house's sides)
 ##                                have a piece joined flush to them, aim_hit: where the build aim
@@ -298,7 +299,10 @@ func _snapshot() -> Dictionary:
 		s["structure_selected"] = structures.selected()
 		var top := 0.0
 		var spots: Array[String] = []
+		var stretched := 0
 		for id: int in structures.ids():
+			if structures.info(id).get("rek") != null:
+				stretched += 1
 			var at: Vector3 = (structures.info(id)["xf"] as Transform3D).origin
 			top = maxf(top, at.y)
 			at = at.snappedf(0.1) + Vector3.ZERO  # no "-0.0"
@@ -309,6 +313,7 @@ func _snapshot() -> Dictionary:
 			spots.append(spot)
 		s["structure_top_y"] = snappedf(top, 0.01)
 		s["structure_spots"] = " ".join(spots)
+		s["structure_stretched"] = stretched
 		if structures.has_method("riding"):
 			s["riding"] = structures.riding()
 		if structures.has_method("sockets"):

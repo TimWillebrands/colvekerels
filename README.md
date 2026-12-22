@@ -124,6 +124,7 @@ For the cheese market:
 | How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` area is where it fires. |
 | How a ladder climbs: taking hold, speeds, the step over the top, letting go | `modules/bouwsels/ladder.tscn` | The root's Climb, Over the top and Letting go groups (`climb_speed`, `descend_speed`, `grab_speed`, `hold_distance`, `over_height`, `release_away`, `regrab_seconds`, ...); the `Klim` area is where a kolver takes hold. |
 | How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
+| How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; `rulesets/kaasmarkt.tscn`, node `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1, 1, 0.4, 0.4). On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
 | Which pieces, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels`, `dead_zone`, `kinds_from`, `kind_step_deg`, `tap_seconds`. A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
 | The build wheel's look and motion, the build bar | `modules/scherm/bouwwiel.tscn`, `wielvak.tscn` (a card), `wielgroep.tscn` (a group's name), `speelbeeld.tscn` (node `Bouw`) | The root's Size, Colours and Motion groups (`radius`, `open_seconds`, `fan_seconds`, ...), the nodes. |
@@ -484,7 +485,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
-| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)`, `join(own, aim)`, `can_place(kind, xf, xf2)`, `request_build(kind, xf, xf2)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
+| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds), `state()` (wheel open, current group, what is pointed at), `pick(id)`, `pick_slot(slot)`, `set_group(id)`, `step_group()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `wheel_key()` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
@@ -507,7 +508,10 @@ Level groups: `pad` (`Pad`), `kaasmarkt` (`Kaasmarkt`), `bouwverbod`
 every `pad`. Towers keep out of every `bouwverbod`; pieces only out of one
 with `forbids_pieces` on. Pieces may start on the spots of an `aanleg`, and
 join any socket node in the tree: the sides of a tower, the door of a house. A
-tower being placed joins a free edge of a deck the same way.
+tower being placed joins a free edge of a deck the same way. A piece that may
+stretch (the vlonder) placed between two things that almost fit stretches a
+little to join both; it carries a `rek` in the set, which the host checks
+against the kind's limits, and it may touch what it joins.
 
 The two build modes, towers and pieces, leave each other on the bus: picking
 one sends `towers.mode` or `structures.mode` with a kind, and the other steps
