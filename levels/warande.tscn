@@ -1,42 +1,86 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://bouwdoos/baan.gd" id="1_baan"]
+
 [ext_resource type="PackedScene" path="res://sfeer/schemer.tscn" id="2_schemer"]
+
 [ext_resource type="Script" path="res://bouwdoos/pad.gd" id="3_pad"]
+
 [ext_resource type="Script" path="res://bouwdoos/straat.gd" id="4_straat"]
+
 [ext_resource type="Script" path="res://bouwdoos/sloot.gd" id="5_sloot"]
+
 [ext_resource type="Script" path="res://bouwdoos/veld.gd" id="6_veld"]
+
 [ext_resource type="Script" path="res://bouwdoos/water.gd" id="7_water"]
+
 [ext_resource type="Script" path="res://bouwdoos/plein.gd" id="8_plein"]
+
 [ext_resource type="Script" path="res://bouwdoos/bouwverbod.gd" id="9_bouwverbod"]
+
 [ext_resource type="PackedScene" path="res://sfeer/koepel.tscn" id="10_koepel"]
+
 [ext_resource type="Script" path="res://bouwdoos/model.gd" id="11_model"]
+
 [ext_resource type="Script" path="res://bouwdoos/kaasmarkt.gd" id="12_kaasmarkt"]
+
 [ext_resource type="PackedScene" path="res://modellen/kaas.glb" id="13_kaas"]
+
 [ext_resource type="PackedScene" path="res://modellen/kaasberrie.glb" id="14_kaasberrie"]
+
 [ext_resource type="PackedScene" path="res://modellen/kar.glb" id="15_kar"]
+
 [ext_resource type="PackedScene" path="res://modellen/kist.glb" id="16_kist"]
+
 [ext_resource type="Script" path="res://bouwdoos/startplek.gd" id="17_startplek"]
+
 [ext_resource type="PackedScene" path="res://sfeer/geestenpoort.tscn" id="18_geestenpoort"]
+
 [ext_resource type="PackedScene" path="res://modellen/wegwijzer.glb" id="19_wegwijzer"]
+
 [ext_resource type="PackedScene" path="res://modellen/parkbrug.glb" id="20_parkbrug"]
+
 [ext_resource type="PackedScene" path="res://modellen/brug.glb" id="21_brug"]
+
 [ext_resource type="PackedScene" path="res://modellen/standbeeld.glb" id="22_standbeeld"]
+
 [ext_resource type="PackedScene" path="res://modellen/fontein.glb" id="23_fontein"]
+
 [ext_resource type="PackedScene" path="res://modellen/parkbank.glb" id="24_parkbank"]
+
 [ext_resource type="PackedScene" path="res://modellen/heg.glb" id="25_heg"]
+
 [ext_resource type="PackedScene" path="res://modellen/hek.glb" id="26_hek"]
+
 [ext_resource type="PackedScene" path="res://sfeer/lantaarn.tscn" id="27_lantaarn"]
+
 [ext_resource type="PackedScene" path="res://modellen/boom.glb" id="28_boom"]
+
 [ext_resource type="PackedScene" path="res://modellen/knotwilg.glb" id="29_knotwilg"]
+
 [ext_resource type="PackedScene" path="res://modellen/graspol.glb" id="30_graspol"]
+
 [ext_resource type="Script" path="res://bouwdoos/strooisel.gd" id="31_strooisel"]
+
 [ext_resource type="PackedScene" path="res://modellen/bloemen.glb" id="32_bloemen"]
+
 [ext_resource type="PackedScene" path="res://modellen/struik.glb" id="33_struik"]
+
 [ext_resource type="PackedScene" path="res://modellen/riet.glb" id="34_riet"]
+
 [ext_resource type="PackedScene" path="res://sfeer/huis_trapgevel.tscn" id="35_huis_trapgevel"]
+
 [ext_resource type="PackedScene" path="res://sfeer/huis_scheef.tscn" id="36_huis_scheef"]
+
 [ext_resource type="PackedScene" path="res://sfeer/huis_klein.tscn" id="37_huis_klein"]
+
+[ext_resource type="Script" path="res://bouwdoos/gildetafel.gd" id="a_gildetafel"]
+
+[ext_resource type="FontFile" path="res://modules/scherm/letters/IMFellEnglish-Regular.ttf" id="a_IMFellEnglish-Regular"]
+
+[ext_resource type="Script" path="res://bouwdoos/tochtpoort.gd" id="a_tochtpoort"]
+
+[ext_resource type="PackedScene" path="res://modellen/tochtpoort.glb" id="a_tochtpoort_glb"]
 
 [sub_resource type="Curve3D" id="Laan_curve"]
 _data = {
@@ -352,22 +396,22 @@ model = ExtResource("14_kaasberrie")
 
 [node name="Kar" type="StaticBody3D" parent="Koepelhof"]
 script = ExtResource("11_model")
-transform = Transform3D(-0.9397, 0, -0.342, 0, 1, 0, 0.342, 0, -0.9397, 22.6, 0, 15)
+transform = Transform3D(-0.9397, 0, -0.342, 0, 1, 0, 0.342, 0, -0.9397, 18.2, 0, 28.6)
 model = ExtResource("15_kar")
 
 [node name="Kist1" type="StaticBody3D" parent="Koepelhof"]
 script = ExtResource("11_model")
-transform = Transform3D(0.9901, 0, 0.1404, 0, 1, 0, -0.1404, 0, 0.9901, 36.6, 0, 23.4)
+transform = Transform3D(0.9903, 0, 0.1392, 0, 1, 0, -0.1392, 0, 0.9903, 39, 0, 22.3)
 model = ExtResource("16_kist")
 
 [node name="Kist2" type="StaticBody3D" parent="Koepelhof"]
 script = ExtResource("11_model")
-transform = Transform3D(0.9995, 0, -0.0318, 0, 1, 0, 0.0318, 0, 0.9995, 37.4, 0, 23.7)
+transform = Transform3D(0.9994, 0, -0.0349, 0, 1, 0, 0.0349, 0, 0.9994, 39.1, 0, 23.2)
 model = ExtResource("16_kist")
 
 [node name="Kist3" type="StaticBody3D" parent="Koepelhof"]
 script = ExtResource("11_model")
-transform = Transform3D(0.9999, 0, 0.0141, 0, 1, 0, -0.0141, 0, 0.9999, 37, 0.8, 23.5)
+transform = Transform3D(0.9998, 0, 0.0175, 0, 1, 0, -0.0175, 0, 0.9998, 39.05, 0.8, 22.8)
 model = ExtResource("16_kist")
 
 [node name="Start" type="Node3D" parent="Koepelhof"]
@@ -1881,3 +1925,16 @@ script = ExtResource("11_model")
 transform = Transform3D(-0.8127, 0, 0.6693, 0, 1.0529, 0, -0.6693, 0, -0.8127, 52.3635, 0, -5.7914)
 model = ExtResource("28_boom")
 solid = false
+
+[node name="Tocht" type="Node3D" parent="."]
+
+[node name="Gildetafel" type="StaticBody3D" parent="Tocht"]
+transform = Transform3D(0.7071, 0, 0.7071, 0, 1, 0, -0.7071, 0, 0.7071, 22.4, 0, 14.8)
+script = ExtResource("a_gildetafel")
+reach = 2.6
+
+[node name="PoortTerug" type="StaticBody3D" parent="Tocht"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 37.2, 0, 29)
+script = ExtResource("a_tochtpoort")
+font = ExtResource("a_IMFellEnglish-Regular")
+model = ExtResource("a_tochtpoort_glb")

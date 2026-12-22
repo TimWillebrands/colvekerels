@@ -1,42 +1,84 @@
 [gd_scene format=3 uid="uid://n1c1c08egkav"]
 
 [ext_resource type="Script" uid="uid://by83p0pypejng" path="res://bouwdoos/baan.gd" id="1_baan"]
+
 [ext_resource type="Script" uid="uid://bkltljnoicapg" path="res://bouwdoos/pad.gd" id="2_pad"]
+
 [ext_resource type="Script" uid="uid://te6p6sbm6k7w" path="res://bouwdoos/straat.gd" id="3_straat"]
+
 [ext_resource type="Script" uid="uid://c73kla2qxejwi" path="res://bouwdoos/sloot.gd" id="4_sloot"]
+
 [ext_resource type="Script" uid="uid://cl2ef7gxd3hvo" path="res://bouwdoos/veld.gd" id="5_veld"]
+
 [ext_resource type="Script" uid="uid://cvw8q3ojaduir" path="res://bouwdoos/water.gd" id="6_water"]
+
 [ext_resource type="Script" uid="uid://bxi8heqjeicjm" path="res://bouwdoos/plein.gd" id="7_plein"]
+
 [ext_resource type="Script" uid="uid://cgbxnqjf72byn" path="res://bouwdoos/bouwverbod.gd" id="8_bouwverbod"]
+
 [ext_resource type="PackedScene" path="res://sfeer/waag.tscn" id="9_waag"]
+
 [ext_resource type="Script" uid="uid://dpbmrxvlt4s3w" path="res://bouwdoos/model.gd" id="10_model"]
+
 [ext_resource type="PackedScene" uid="uid://cltjrtr7y1vfa" path="res://modellen/marktkraam.glb" id="11_marktkraam"]
+
 [ext_resource type="PackedScene" uid="uid://co18fe3oftgnc" path="res://modellen/kaasberrie.glb" id="12_kaasberrie"]
+
 [ext_resource type="PackedScene" uid="uid://dudcdx6wsm6w8" path="res://modellen/kar.glb" id="13_kar"]
+
 [ext_resource type="PackedScene" uid="uid://bkk10gm2g42ou" path="res://modellen/ton.glb" id="14_ton"]
+
 [ext_resource type="PackedScene" uid="uid://cf118g1rnm2oi" path="res://modellen/kist.glb" id="15_kist"]
+
 [ext_resource type="PackedScene" uid="uid://bn4b0m1w7qlrf" path="res://modellen/put.glb" id="16_put"]
+
 [ext_resource type="Script" uid="uid://iaa0p08jwg1p" path="res://bouwdoos/kaasmarkt.gd" id="17_kaasmarkt"]
+
 [ext_resource type="PackedScene" uid="uid://dytcc4ys4gx7b" path="res://modellen/kaas.glb" id="18_kaas"]
+
 [ext_resource type="Script" uid="uid://bjr61v0ykq7kg" path="res://bouwdoos/startplek.gd" id="19_startplek"]
+
 [ext_resource type="PackedScene" path="res://sfeer/huis_trapgevel.tscn" id="20_huis_trapg"]
+
 [ext_resource type="PackedScene" path="res://sfeer/huis_scheef.tscn" id="21_huis_schee"]
+
 [ext_resource type="PackedScene" path="res://sfeer/huis_klein.tscn" id="22_huis_klein"]
+
 [ext_resource type="PackedScene" path="res://sfeer/geestenpoort.tscn" id="23_geestenpoo"]
+
 [ext_resource type="PackedScene" uid="uid://dbhf70k67t7ui" path="res://modellen/wegwijzer.glb" id="24_wegwijzer"]
+
 [ext_resource type="PackedScene" uid="uid://bycooyganvch0" path="res://modellen/brug.glb" id="25_brug"]
+
 [ext_resource type="PackedScene" uid="uid://ey5rta7unqk1" path="res://modellen/hek.glb" id="26_hek"]
+
 [ext_resource type="PackedScene" path="res://sfeer/lantaarn.tscn" id="27_lantaarn"]
+
 [ext_resource type="PackedScene" uid="uid://chvkbgjllsbpe" path="res://modellen/boom.glb" id="28_boom"]
+
 [ext_resource type="PackedScene" uid="uid://dqeb1h0d07v8r" path="res://modellen/knotwilg.glb" id="29_knotwilg"]
+
 [ext_resource type="PackedScene" uid="uid://bovm3f6tl53bp" path="res://modellen/struik.glb" id="30_struik"]
+
 [ext_resource type="PackedScene" uid="uid://dblae05vn1qck" path="res://modellen/graspol.glb" id="31_graspol"]
+
 [ext_resource type="Script" uid="uid://byaweoc2pl6j7" path="res://bouwdoos/strooisel.gd" id="32_strooisel"]
+
 [ext_resource type="PackedScene" uid="uid://beh76hinljquu" path="res://modellen/bloemen.glb" id="33_bloemen"]
+
 [ext_resource type="PackedScene" path="res://sfeer/ochtend.tscn" id="sfeer_avondschemer"]
+
 [ext_resource type="Script" path="res://bouwdoos/tochtpoort.gd" id="t_poort"]
+
 [ext_resource type="PackedScene" path="res://modellen/tochtpoort.glb" id="t_m_poort"]
+
 [ext_resource type="FontFile" path="res://modules/scherm/letters/IMFellEnglish-Regular.ttf" id="t_letter"]
+
+[ext_resource type="Script" path="res://bouwdoos/gildetafel.gd" id="a_gildetafel"]
+
+[ext_resource type="PackedScene" path="res://modellen/slinger.glb" id="a_slinger"]
+
+[ext_resource type="PackedScene" path="res://modellen/vaandel.glb" id="a_vaandel"]
 
 [sub_resource type="Curve3D" id="Weg_curve"]
 _data = {
@@ -163,7 +205,7 @@ script = ExtResource("10_model")
 model = ExtResource("9_waag")
 
 [node name="KraamNoord" type="StaticBody3D" parent="Markt" unique_id=2029495050]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35.5, 0, 4.5)
+transform = Transform3D(0.9986, 0, -0.0523, 0, 1, 0, 0.0523, 0, 0.9986, 39, 0, 3.4)
 script = ExtResource("10_model")
 model = ExtResource("11_marktkraam")
 
@@ -173,7 +215,7 @@ script = ExtResource("10_model")
 model = ExtResource("11_marktkraam")
 
 [node name="KraamOost" type="StaticBody3D" parent="Markt" unique_id=953231862]
-transform = Transform3D(0.9962, 0, 0.0872, 0, 1, 0, -0.0872, 0, 0.9962, 41, 0, 3.5)
+transform = Transform3D(0.9962, 0, 0.0872, 0, 1, 0, -0.0872, 0, 0.9962, 42.4, 0, 3.5)
 script = ExtResource("10_model")
 model = ExtResource("11_marktkraam")
 
@@ -203,7 +245,7 @@ script = ExtResource("10_model")
 model = ExtResource("14_ton")
 
 [node name="Ton3" type="StaticBody3D" parent="Markt" unique_id=1645470543]
-transform = Transform3D(0.9108, 0, 0.4129, 0, 1, 0, -0.4129, 0, 0.9108, 31.8, 0, 19.8)
+transform = Transform3D(0.9135, 0, 0.4067, 0, 1, 0, -0.4067, 0, 0.9135, 34.9, 0, 20.1)
 script = ExtResource("10_model")
 model = ExtResource("14_ton")
 
@@ -218,22 +260,22 @@ script = ExtResource("10_model")
 model = ExtResource("14_ton")
 
 [node name="Kist1" type="StaticBody3D" parent="Markt" unique_id=2026445781]
-transform = Transform3D(0.9999, 0, 0.0109, 0, 1, 0, -0.0109, 0, 0.9999, 30.5, 0, 18.8)
+transform = Transform3D(0.9998, 0, 0.0175, 0, 1, 0, -0.0175, 0, 0.9998, 35.5, 0, 21)
 script = ExtResource("10_model")
 model = ExtResource("15_kist")
 
 [node name="Kist2" type="StaticBody3D" parent="Markt" unique_id=1826433409]
-transform = Transform3D(0.9929, 0, -0.1192, 0, 1, 0, 0.1192, 0, 0.9929, 30.6, 0.8, 18.9)
+transform = Transform3D(0.9925, 0, -0.1219, 0, 1, 0, 0.1219, 0, 0.9925, 35.6, 0.8, 21.1)
 script = ExtResource("10_model")
 model = ExtResource("15_kist")
 
 [node name="Kist3" type="StaticBody3D" parent="Markt" unique_id=686493654]
-transform = Transform3D(0.9787, 0, 0.2055, 0, 1, 0, -0.2055, 0, 0.9787, 43.6, 0, 3.2)
+transform = Transform3D(0.9781, 0, 0.2079, 0, 1, 0, -0.2079, 0, 0.9781, 44.8, 0, 3.4)
 script = ExtResource("10_model")
 model = ExtResource("15_kist")
 
 [node name="Kist4" type="StaticBody3D" parent="Markt" unique_id=54832166]
-transform = Transform3D(0.9737, 0, 0.2278, 0, 1, 0, -0.2278, 0, 0.9737, 44.4, 0, 3.4)
+transform = Transform3D(0.9744, 0, 0.225, 0, 1, 0, -0.225, 0, 0.9744, 45.7, 0, 3.7)
 script = ExtResource("10_model")
 model = ExtResource("15_kist")
 
@@ -371,7 +413,7 @@ solid = false
 [node name="Start" type="Node3D" parent="Markt" unique_id=572878116]
 
 [node name="Startplek1" type="Marker3D" parent="Markt/Start" unique_id=1414497259]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 33, 0.3, 6.2)
+transform = Transform3D(-0.3746, 0, 0.9272, 0, 1, 0, -0.9272, 0, -0.3746, 33, 0.3, 6.2)
 script = ExtResource("19_startplek")
 
 [node name="Startplek2" type="Marker3D" parent="Markt/Start" unique_id=260146839]
@@ -379,7 +421,7 @@ transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 33, 0.3, 13.8)
 script = ExtResource("19_startplek")
 
 [node name="Startplek3" type="Marker3D" parent="Markt/Start" unique_id=932766591]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 35, 0.3, 5.6)
+transform = Transform3D(-0.3746, 0, 0.9272, 0, 1, 0, -0.9272, 0, -0.3746, 35, 0.3, 5.6)
 script = ExtResource("19_startplek")
 
 [node name="Startplek4" type="Marker3D" parent="Markt/Start" unique_id=210598570]
@@ -387,7 +429,7 @@ transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 35, 0.3, 14.4)
 script = ExtResource("19_startplek")
 
 [node name="Startplek5" type="Marker3D" parent="Markt/Start" unique_id=250718884]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 31, 0.3, 6.8)
+transform = Transform3D(-0.3746, 0, 0.9272, 0, 1, 0, -0.9272, 0, -0.3746, 31, 0.3, 6.8)
 script = ExtResource("19_startplek")
 
 [node name="Startplek6" type="Marker3D" parent="Markt/Start" unique_id=1510761646]
@@ -1598,3 +1640,26 @@ transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 39.5, 0, 20)
 script = ExtResource("t_poort")
 font = ExtResource("t_letter")
 model = ExtResource("t_m_poort")
+
+[node name="Gildetafel" type="StaticBody3D" parent="Tocht"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 31, 0, 18)
+script = ExtResource("a_gildetafel")
+reach = 2.6
+
+[node name="Feest" type="Node3D" parent="."]
+
+[node name="SlingerWeg" type="StaticBody3D" parent="Feest"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 29.9, 0, 10)
+script = ExtResource("10_model")
+model = ExtResource("a_slinger")
+solid = false
+
+[node name="VaandelNoord" type="StaticBody3D" parent="Feest"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 41.6, 0, 6.2)
+script = ExtResource("10_model")
+model = ExtResource("a_vaandel")
+
+[node name="VaandelZuid" type="StaticBody3D" parent="Feest"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 42.6, 0, 17.2)
+script = ExtResource("10_model")
+model = ExtResource("a_vaandel")

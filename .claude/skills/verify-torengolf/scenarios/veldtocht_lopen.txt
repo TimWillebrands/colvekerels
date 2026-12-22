@@ -3,21 +3,25 @@
 # args: --ruleset=proefbaan
 wait 2
 click left
-tap C                       # the hub made the kolver a Mepper; choose another class
+walkto 5 -2.4               # the guild table: the book opens there, and there only
+until book_open == true 5
+tap ESC
+wait 0.3
+tap C
 wait 0.5
 tap 3
 wait 0.5
-walkto 7.6 -3.6             # against the doors of the Warande
-face 9.3 -5.2
+walkto 7.8 -1               # against the doors of the Warande
+face 12.1 -5.3
 hold W 1.5
 wait 1.2
 state dicht
 shot 01_dicht               # the doors are shut and a note says so
 expect dicht campaign_to == ""
 expect dicht ruleset == proefbaan
-walkto 0 -3
-walkto -4.5 -4
-walkto -7.3 -8.9            # in the doorway of the cheese market, and stand
+walkto 0 0
+walkto -7.8 -1
+walkto -11.9 -5.1            # in the doorway of the cheese market, and stand
 until campaign_to == kaasmarkt 5
 until ruleset == kaasmarkt 12
 wait 2
