@@ -126,6 +126,10 @@ enum Stap {
 @export_range(0.0, 10.0, 0.1) var sight_height := 2.5
 ## Away from sockets a piece lands on a world grid of this many metres.
 @export_range(0.25, 8.0, 0.25) var grid := 2.0
+## A kind that may stretch (bouwstuk.gd, Stretching) reaches a free socket
+## past its far side only when that socket faces back at it within this many
+## degrees: a tower turned a little still takes a deck's far edge.
+@export_range(0.0, 45.0, 1.0) var stretch_angle := 20.0
 
 @export_group("Where a piece may stand")
 ## How far from the builder a piece may be placed, in metres.
@@ -176,6 +180,8 @@ var _ghost: Bouwstuk
 var _ghost_material: StandardMaterial3D
 var _ghost_label: Label3D
 var _ghost_socket: MeshInstance3D
+var _ghost_socket_far: MeshInstance3D  # the socket a stretched ghost's far end reaches
+var _ghost_rek: Variant = null  # the rek the ghost is stretched by now
 var _ghost_far := Transform3D()
 var _ghost_fresh := true
 var _pick: Dictionary = {}     # the candidate the ghost shows: {xf, on_socket, target, own}
@@ -1013,7 +1019,8 @@ func _candidate(kind: String, aim: Dictionary, turns: int, variant: int, fine: i
 	var found := Passen.candidates((_kinds[kind] as Dictionary)["sockets"], sockets(),
 		{"point": spot, "yaw": float(aim.get("yaw", 0.0))}, turns, variant,
 		{"snap_radius": snap_radius, "grid": grid, "ground": _ground_at.bind(float(spot.y)),
-			"points": (_kinds[kind] as Dictionary)["points"]}, deg_to_rad(_proto(kind).turn_step) * fine)
+			"points": (_kinds[kind] as Dictionary)["points"], "stretch": _proto(kind).stretch_limits(),
+			"stretch_angle": stretch_angle}, deg_to_rad(_proto(kind).turn_step) * fine)
 	return found[0] if not found.is_empty() else {}
 
 
@@ -1214,6 +1221,10 @@ func _process(delta: float) -> void:
 	var label_at: Vector3
 	if not _pick.is_empty():
 		var target: Transform3D = _pick["xf"]
+		var rek: Variant = _pick.get("rek")
+		if typeof(rek) != typeof(_ghost_rek) or rek != _ghost_rek:
+			_ghost.stretch(rek)
+			_ghost_rek = rek
 		if _stap == Stap.TWEEDE:
 			_ghost.global_transform = _first
 			_ghost_far = _ghost_far.interpolate_with(target, glide)
@@ -1237,6 +1248,8 @@ func _process(delta: float) -> void:
 		var text := "%s · %d duiten" % [proto.label, cost_for(_kind, ctx.net.local_id())]
 		if proto.points >= 2:
 			text = ("Tweede paal · %s" if _stap == Stap.TWEEDE else "Eerste paal · %s") % text
+		if _pick.has("rek"):
+			text += "\nop maat gemaakt"
 		_ghost_label.text = text
 	else:
 		_ghost_label.text = str(_verdict.get("reason", ""))
@@ -1245,10 +1258,13 @@ func _process(delta: float) -> void:
 	_ghost_label.modulate = Color("f4ecd6") if ok else Color("ff9b8a")
 	var target_socket := int(_pick.get("target", -1)) if not _pick.is_empty() else -1
 	var all := sockets()
-	_ghost_socket.visible = target_socket >= 0 and target_socket < all.size()
-	if _ghost_socket.visible:
-		_ghost_socket.global_position = ((all[target_socket] as Dictionary)["xf"] as Transform3D).origin
-		(_ghost_socket.material_override as StandardMaterial3D).albedo_color = Color(socket_color if ok else bad_color, 0.9)
+	var far_socket := int(_pick.get("far", -1)) if not _pick.is_empty() else -1
+	for light: Array in [[_ghost_socket, target_socket], [_ghost_socket_far, far_socket]]:
+		var ball: MeshInstance3D = light[0]
+		ball.visible = light[1] >= 0 and light[1] < all.size()
+		if ball.visible:
+			ball.global_position = ((all[light[1]] as Dictionary)["xf"] as Transform3D).origin
+			(ball.material_override as StandardMaterial3D).albedo_color = Color(socket_color if ok else bad_color, 0.9)
 
 
 func _rebuild_ghost() -> void:
@@ -1264,11 +1280,14 @@ func _rebuild_ghost() -> void:
 		_ghost_material.roughness = 1.0
 		_ghost_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_ghost_socket = _make_socket_light()
+		_ghost_socket_far = _make_socket_light()
 	_pick = {}
 	_verdict = {}
+	_ghost_rek = null
 	var showing := _kind != ""
 	_ghost_label.visible = showing
 	_ghost_socket.visible = false
+	_ghost_socket_far.visible = false
 	if not showing:
 		return
 	_ghost = ((_kinds[_kind] as Dictionary)["scene"] as PackedScene).instantiate() as Bouwstuk

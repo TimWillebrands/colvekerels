@@ -119,6 +119,7 @@ func _run_solo() -> void:
 
 	_joining()
 	_stretching()
+	_stretched_instance()
 
 	var pad: Node = arena.markers(&"pad")[0]
 	var open := _open_spot(pad, structures, kolvers)
@@ -286,6 +287,41 @@ func _stretching() -> void:
 			{"a": 2, "b": 3}, "rek"]:
 		_expect("the host refuses rek %s" % [bad], not Passen.rek_ok(bad, deck, limits), bad)
 	_expect("the host refuses any rek for a kind that does not stretch", not Passen.rek_ok(good, deck, still["stretch"]), good)
+
+
+## A deck instance stretched 0.4 m longer and 0.2 m aside at its +X edge:
+## its far socket and the far side of its planks move there, its near side
+## stays, the model follows, and stretch(null) gives the deck its own shape
+## back. A ghost (no sockets) stretches the same way.
+func _stretched_instance() -> void:
+	var rek := {"a": 2, "b": 3, "d": Vector3(0.4, 0, 0.2)}
+	var deck: Node = (load("res://modules/bouwsels/vlonder.tscn") as PackedScene).instantiate()
+	var box: Shape3D = (deck.get_node(^"Dek") as CollisionShape3D).shape
+	deck.stretch(rek)
+	var far := deck.get_node(^"RandRechts") as Node3D
+	var near := deck.get_node(^"RandLinks") as Node3D
+	_expect("the far socket of a stretched deck moves by d and keeps its heading", far.position.distance_to(Vector3(1.4, 0.5, 0.2)) < 0.001
+		and _same_basis(far.basis, Basis(Vector3.UP, PI / 2.0)), far.transform)
+	_expect("its near socket stays", near.position.distance_to(Vector3(-1, 0.5, 0)) < 0.001, near.transform)
+	var dek := deck.get_node(^"Dek") as CollisionShape3D
+	var points := (dek.shape as ConvexPolygonShape3D).points if dek.shape is ConvexPolygonShape3D else PackedVector3Array()
+	var xs := Array(points).map(func(p: Vector3) -> float: return p.x)
+	var far_corners := Array(points).filter(func(p: Vector3) -> bool: return p.x > 1.3)
+	_expect("its planks reach from the near edge to the stretched far edge", not points.is_empty() and is_equal_approx(xs.min(), -1.0)
+		and is_equal_approx(xs.max(), 1.4) and far_corners.all(func(p: Vector3) -> bool: return absf(absf(p.z - 0.2) - 1.0) < 0.001), points)
+	var model := deck.get_node(^"Model") as Node3D
+	_expect("its model is stretched the same way", (model.transform * Vector3(1, 0.5, 0)).distance_to(Vector3(1.4, 0.5, 0.2)) < 0.001
+		and (model.transform * Vector3(-1, 0.3, 0.7)).distance_to(Vector3(-1, 0.3, 0.7)) < 0.001, model.transform)
+	deck.stretch(null)
+	_expect("stretch(null) gives the deck its own shape back", dek.shape == box and dek.position.is_equal_approx(Vector3(0, 0.425, 0))
+		and far.position.is_equal_approx(Vector3(1, 0.5, 0)) and model.transform.is_equal_approx(Transform3D.IDENTITY), [dek.shape, far.position, model.transform])
+	deck.free()
+	var ghost: Node = (load("res://modules/bouwsels/vlonder.tscn") as PackedScene).instantiate()
+	ghost.make_ghost(StandardMaterial3D.new())
+	ghost.stretch(rek)
+	_expect("a ghost stretches too", ((ghost.get_node(^"Model") as Node3D).transform * Vector3(1, 0.5, 0)).distance_to(Vector3(1.4, 0.5, 0.2)) < 0.001
+		and (ghost.get_node(^"Dek") as CollisionShape3D).shape is ConvexPolygonShape3D, ghost.get_node(^"Model").transform)
+	ghost.free()
 
 
 ## An edge socket of a wall (another owner) at `at`, facing -X turned
