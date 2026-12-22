@@ -3,7 +3,7 @@ extends "res://core/module.gd"
 ## says, and a scripted little match that walks them through every state the
 ## screens have, taking a screenshot of each:
 ##
-##   xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --resolution 1920x1080 -- --solo \
+##   xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --resolution 1920x1080 -- --solo --ruleset=kaasmarkt \
 ##       --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
 ##       --with=scherm:res://modules/scherm/scherm.tscn --with=nep:res://tests/scherm_nep.gd \
 ##       --nep-map=/tmp/tg/scherm/shots

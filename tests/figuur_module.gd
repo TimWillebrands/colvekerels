@@ -1,7 +1,7 @@
 extends "res://core/module.gd"
 ## Checks that a kolver's figure moves with the kolver:
 ##
-##   godot --headless --path . -- --solo --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=kaasmarkt --level=res://tests/kaasmarkt_baan.tscn \
 ##     --with=figuur:res://tests/figuur_module.gd
 ##
 ## It drives the local kolver with a scripted brain and reads what the figure

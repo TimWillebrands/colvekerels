@@ -9,8 +9,26 @@ var net: Net
 var bus: Bus
 var args: Dictionary = {}
 var headless: bool = false
+## The scene file of the ruleset this match was made from.
+var ruleset := ""
+## What this peer remembers from one match of a session to the next. The same
+## Dictionary is handed to every match, and nothing in it crosses the network.
+## Put your things under a key with your module's name.
+var session: Dictionary = {}
+
+## Set by the entry point; see travel().
+var on_travel: Callable
 
 var _services: Dictionary = {}  # StringName -> Object
+
+
+## Host: end this match and play another ruleset with everyone in the session.
+## `next_ruleset` is a name in rulesets/ or the path of a ruleset scene. False,
+## and nothing changes, when it is missing or no ruleset, when a journey is
+## already under way, and on a client. After true this match is played until
+## the next physics tick, and then every module gets its teardown.
+func travel(next_ruleset: String) -> bool:
+	return on_travel.is_valid() and bool(on_travel.call(next_ruleset))
 
 
 ## Offer an object under a name. Other modules look it up and duck-type it.

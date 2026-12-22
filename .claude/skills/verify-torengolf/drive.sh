@@ -13,6 +13,8 @@
 #       143/137 driver never got ready (see godot.log for SCRIPT ERROR), other = crash.
 # A scenario may name game arguments of its own on lines "# args: ARG ...", such
 # as a stand-in module to add; they come before the ones on the command line.
+# When neither names a --ruleset, it plays kaasmarkt, not the hub the game itself
+# starts in.
 # GODOT overrides the binary. VERIFY_SIZE (default 1600x900) is the size of the
 # window and of the virtual screen. The game runs solo: no port, no shared data.
 #
@@ -49,6 +51,10 @@ if [[ ! -f "$REPO/.godot/global_script_class_cache.cfg" ]]; then
 fi
 
 read -r -a OWN <<< "$(sed -n 's/^# args: //p' "$SCENARIO" | tr '\n' ' ')"
+RULESET=(--ruleset=kaasmarkt)
+for arg in "${OWN[@]}" "$@"; do
+	[[ "$arg" == --ruleset=* ]] && RULESET=()
+done
 STEP=(--fixed-fps 60)
 SEED=(--seed=1)
 if [[ "${VERIFY_REALTIME:-0}" == 1 ]]; then
@@ -59,7 +65,8 @@ else
 fi
 CMD=("$GODOT" "${STEP[@]}" --path "$REPO" --resolution "$SIZE" --
 	--solo "${SEED[@]}" "--with=drive:res://.claude/skills/verify-torengolf/drive_module.gd"
-	"--drive=$SCENARIO" "--drive-out=$OUT" "--quit-after=${VERIFY_TIMEOUT:-120}" "${OWN[@]}" "$@")
+	"--drive=$SCENARIO" "--drive-out=$OUT" "--quit-after=${VERIFY_TIMEOUT:-120}"
+	"${RULESET[@]}" "${OWN[@]}" "$@")
 git -C "$REPO" rev-parse --short HEAD > "$OUT/revision" 2>/dev/null
 git -C "$REPO" status --porcelain >> "$OUT/revision" 2>/dev/null
 

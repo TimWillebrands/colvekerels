@@ -2,7 +2,7 @@ extends "res://core/module.gd"
 ## Pictures of a kolver's figure doing everything it can, to check by eye.
 ## Needs a window (use xvfb-run):
 ##
-##   godot --path . --resolution 1600x900 -- --solo \
+##   godot --path . --resolution 1600x900 -- --solo --ruleset=kaasmarkt \
 ##     --with=shot:res://tests/figuur_shot.gd --figuur-shot=/tmp/figuur --figuur-ambacht=bouwkundige
 ##
 ## Saves PREFIX_<beat>.png for every beat: sta, ren, zij (running sideways),
