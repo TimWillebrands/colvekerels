@@ -47,6 +47,14 @@ const Passen = preload("res://modules/bouwsels/passen.gd")
 ## way. 90 keeps it to quarter turns, like R.
 @export_range(1.0, 90.0, 1.0) var turn_step := 90.0
 
+@export_group("Joining")
+## On open ground, an end of the piece this close to a free end that faces it
+## joins it, in metres. For a long piece: you aim at the ground under its
+## middle, far from its ends. 0: only what you aim at is joined.
+@export_range(0.0, 5.0, 0.05) var pull := 0.0
+## How far the two ends may face off for that, in degrees.
+@export_range(0.0, 80.0, 1.0) var pull_angle := 45.0
+
 @export_group("Two points")
 ## Where the rope leaves an end, from that end's origin.
 @export var line_point := Vector3(0.0, 3.8, 0.0)

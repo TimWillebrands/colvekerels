@@ -34,6 +34,11 @@ time, and climb a ladder hung from an edge.
 - `piece-edge`: looking out past a free edge of a deck, from anywhere on the deck and anywhere
   along the edge, lays the next deck flush against it, level, whatever the look lands on beyond
   (water, a sunken bank, the bog, a deck lower down, or nothing but sky). On a stack it joins the top deck's edge.
+- `piece-pull`: a glijbaan kind aimed at open ground joins a free end (a ridge, a raised deck's edge)
+  when one of its own ends, as it would stand on the grid, comes within `pull` (1.5 m) of it and faces
+  it within `pull_angle` (45 degrees). R turns it across the line and so off the end; the wheel offers
+  its other end. Proven by `scenarios/glijbaan_trekt_aan.txt` on the proefbaan, whose line ends off
+  the grid.
 - `piece-out-of-square`: in build mode yellow rings mark the free spots along the square's edges
   (not where a lamp, barrel or the road is in the way); a deck aimed at one stands on the square
   with its outer edge on the edge. From there the row goes over the brook to the meadow.

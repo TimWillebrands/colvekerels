@@ -1,0 +1,29 @@
+# args: --ruleset=proefbaan
+# Proefbaan: the level's surf line runs along z = 16 and ends at x = 47, off the
+# 2 m grid. An Afdaling aimed at the open ground where its middle would go, with
+# its low end about a metre from the line's end, joins the line. Further out it
+# lands on the grid as before.
+wait 3
+click left                  # no book here: captures the mouse
+wait 0.5
+walkto 20 9 8
+walkto 40 9 6
+walkto 52 11 5
+state start
+hold Q 0.05                 # the bar steps from Torens to Basis
+wait 0.3
+hold Q 0.05                 # and on to Glijbanen
+wait 0.3
+tap 2                       # Afdaling
+wait 0.3
+tap R                       # a quarter turn: its ridge along the line
+wait 0.2
+aim 52 0 16                 # open ground, 5 m from the line's end
+wait 0.6
+shot 01_dichtbij
+click left
+wait 0.5
+state gebouwd
+shot 02_gebouwd
+expect gebouwd structure_spots has glijbaan_afdaling@51.0,0.0,16.0
+quit

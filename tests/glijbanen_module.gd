@@ -11,6 +11,10 @@ extends "res://core/module.gd"
 ## glijbaan on the high end of an afdaling stands 2 m up; the aanloop's wide
 ## end joins the top edge of a stack three high.
 ##
+## Pulling: a piece set down on open ground with an end near a free end that
+## faces it joins that end, though the aim is at the ground under the piece's
+## middle; further off, or standing across the line, it stays on the grid.
+##
 ## Fine turning: on open ground the wheel turns a glijbaan kind 15 degrees a
 ## notch either way, on top of R's quarter turns, and a vlonder a quarter;
 ## at a socket the wheel picks the way it fits instead; a glijbaan joined to
@@ -102,6 +106,7 @@ func _module_start() -> void:
 	await _ticks(5)
 	_kinds()
 	await _joining()
+	await _pulling()
 	await _fine_turning()
 	await _surf_line()
 	_finish()
@@ -180,6 +185,33 @@ func _joining() -> void:
 	var mine := _socket_on("glijbaan_aanloop", run_up["xf"], edge, Vector3.BACK)
 	_expect("the aanloop's wide end joins the top edge of a stack three high",
 		run_up["ok"] and mine == 0 and ((run_up["xf"] as Transform3D).origin - BASE).distance_to(stack + Vector3(0, 0, 3)) < 0.01, run_up)
+
+
+# --- pulling ---------------------------------------------------------------------
+
+func _pulling() -> void:
+	# A glijbaan off the 2 m grid: its free end at z 3, a metre short of where
+	# the end of a piece on the grid lands.
+	var line := Vector3(-24, 0, 0)
+	_stand(line + Vector3(5, 0, 6))
+	await _ticks(3)
+	if await _build("glijbaan", Transform3D(Basis.IDENTITY, BASE + line + Vector3(0, 0, -1))) < 0:
+		return
+	var end := BASE + line + Vector3(0, 2.5, 3)
+	var down := func(at: Vector3, yaw: float) -> Dictionary:
+		return {"origin": BASE + line + at + Vector3.UP * 3.0, "dir": Vector3.DOWN, "yaw": yaw}
+	var near: Dictionary = _structures.snap("glijbaan_afdaling", down.call(Vector3(0, 0, 8), PI))
+	_expect("an afdaling with its low end a metre from a free end joins it",
+		near["ok"] and near["on_socket"] and _socket_on("glijbaan_afdaling", near["xf"], end, Vector3.BACK) == 0
+		and ((near["xf"] as Transform3D).origin - BASE).distance_to(line + Vector3(0, 0, 7)) < 0.01, near)
+	var other: Dictionary = _structures.snap("glijbaan_afdaling", down.call(Vector3(0, 0, 8), PI), 0, 1)
+	_expect("there the wheel offers its other end", other["on_socket"]
+		and _socket_on("glijbaan_afdaling", other["xf"], end, Vector3.BACK) == 1, other)
+	for case: Array in [["three metres further out", Vector3(0, 0, 10), PI], ["two metres aside", Vector3(2, 0, 8), PI],
+			["across the line", Vector3(4, 0, 4), PI / 2.0]]:
+		var free: Dictionary = _structures.snap("glijbaan", down.call(case[1], case[2]))
+		_expect("a glijbaan %s stays on the grid" % case[0], not free["on_socket"]
+			and ((free["xf"] as Transform3D).origin - BASE).distance_to(line + case[1]) < 0.01, free)
 
 
 # --- fine turning ----------------------------------------------------------------

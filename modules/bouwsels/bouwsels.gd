@@ -8,7 +8,8 @@ extends "res://core/module.gd"
 ## one stacks on top; aim near the edge of a square (or any level piece in
 ## group "aanleg") and it stands on the spot there, ready to build out from;
 ## aim at a tower's side or a house's door and it lies flush against that;
-## aim at open ground and it lands on a grid. A kind that may stretch (the
+## aim at open ground and it lands on a grid, or, for a kind with `pull` (the
+## glijbanen), joins a free end that one of its own ends would nearly touch. A kind that may stretch (the
 ## vlonder) placed between two things that almost fit, such as a row built
 ## toward a tower off the grid, stretches a little to join both (`rek`,
 ## passen.gd): its ghost says "op maat gemaakt" and both sockets light up.
@@ -1136,7 +1137,7 @@ func _candidate(kind: String, aim: Dictionary, turns: int, variant: int, fine: i
 		{"point": spot, "yaw": float(aim.get("yaw", 0.0))}, turns, variant,
 		{"snap_radius": snap_radius, "grid": grid, "ground": _ground_at.bind(float(spot.y)),
 			"points": (_kinds[kind] as Dictionary)["points"], "stretch": _proto(kind).stretch_limits(),
-			"stretch_angle": stretch_angle}, deg_to_rad(_proto(kind).turn_step) * fine)
+			"stretch_angle": stretch_angle, "pull": _proto(kind).pull, "pull_angle": _proto(kind).pull_angle}, deg_to_rad(_proto(kind).turn_step) * fine)
 	return found[0] if not found.is_empty() else {}
 
 

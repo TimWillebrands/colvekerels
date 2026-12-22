@@ -37,9 +37,13 @@ const LIMIT_SLACK := 0.001
 ##   options {snap_radius: float, grid: float, ground: Callable(x, z) -> float, NAN for none,
 ##            points: Array[Vector3], the corners of the kind's shapes in piece space,
 ##            stretch: {shorter, longer, aside, rise} the kind's limits in metres (none: it
-##            does not stretch), stretch_angle: degrees a far socket may face off}
+##            does not stretch), stretch_angle: degrees a far socket may face off,
+##            pull: metres an end of the piece on the grid may be from a free socket to join it
+##            (0: never), pull_angle: degrees the two may face off}
 ## With no free socket within snap_radius of the aimed spot that fits, the
-## one candidate is the grid: the spot snapped to a world grid of `grid`
+## piece goes on the grid, unless that puts one of its ends within `pull` of a
+## free socket that faces it: then it joins that socket, by that end first.
+## The grid is one candidate: the spot snapped to a world grid of `grid`
 ## metres, turned in quarter turns from where the player faces plus `turns`,
 ## then `fine` radians more (the wheel's fine steps), standing on the ground
 ## under the cell.
@@ -61,18 +65,19 @@ static func candidates(own: Array[Dictionary], placed: Array[Dictionary], aim: D
 		if gap > radius:
 			continue
 		for mine_index in own.size():
-			var mine: Dictionary = own[mine_index]
-			if not fit(mine, target):
-				continue
-			var xf := mate(mine, target, turns)
-			var base: Basis = target.get("base", Basis.IDENTITY)
-			var candidate := {
-				"xf": xf, "on_socket": true, "target": index, "own": mine_index,
-				"gap": gap, "align": xf.basis.z.dot(base.z) + xf.basis.x.dot(base.x),
-			}
-			if stretches(limits):
-				candidate.merge(_far_end(own, mine_index, xf, placed, target.get("piece"), limits, facing_off))
-			found.append(candidate)
+			if fit(own[mine_index], target):
+				found.append(_joining(own, mine_index, placed, index, turns, gap, limits, facing_off))
+	var cell: Variant = null
+	if found.is_empty():
+		cell = on_grid(point, float(aim.get("yaw", 0.0)), turns, float(options.get("grid", 2.0)), options.get("ground"), fine)
+		var pulled := {} if cell == null else _pulled(own, placed, cell, float(options.get("pull", 0.0)),
+			cos(deg_to_rad(float(options.get("pull_angle", 45.0)))))
+		if not pulled.is_empty():
+			var index: int = pulled["target"]
+			for mine_index in own.size():
+				if fit(own[mine_index], placed[index]):
+					var order := 0.0 if mine_index == pulled["own"] else 1.0
+					found.append(_joining(own, mine_index, placed, index, turns, order, limits, facing_off))
 	# Nearest socket first, then in the order of the kind's own sockets. Of
 	# candidates in the same place (a square deck joins with any edge) the one
 	# turned most like the piece it joins stays. The same place means the
@@ -97,10 +102,8 @@ static func candidates(own: Array[Dictionary], placed: Array[Dictionary], aim: D
 	for candidate in kept:
 		candidate.erase("gap")
 		candidate.erase("align")
-	if kept.is_empty():
-		var cell: Variant = on_grid(point, float(aim.get("yaw", 0.0)), turns, float(options.get("grid", 2.0)), options.get("ground"), fine)
-		if cell != null:
-			kept.append({"xf": cell, "on_socket": false, "target": -1, "own": -1})
+	if kept.is_empty() and cell != null:
+		kept.append({"xf": cell, "on_socket": false, "target": -1, "own": -1})
 	if kept.size() > 1 and posmod(variant, kept.size()) != 0:
 		var first := posmod(variant, kept.size())
 		var turned: Array[Dictionary] = []
@@ -108,6 +111,44 @@ static func candidates(own: Array[Dictionary], placed: Array[Dictionary], aim: D
 			turned.append(kept[(first + index) % kept.size()])
 		return turned
 	return kept
+
+
+## The candidate that puts own socket `mine_index` on placed[index]. `gap` and
+## `align` only rank it: the nearest first, and of twins the best aligned.
+static func _joining(own: Array[Dictionary], mine_index: int, placed: Array[Dictionary], index: int,
+		turns: int, gap: float, limits: Dictionary, facing_off: float) -> Dictionary:
+	var target: Dictionary = placed[index]
+	var xf := mate(own[mine_index], target, turns)
+	var base: Basis = target.get("base", Basis.IDENTITY)
+	var candidate := {
+		"xf": xf, "on_socket": true, "target": index, "own": mine_index,
+		"gap": gap, "align": xf.basis.z.dot(base.z) + xf.basis.x.dot(base.x),
+	}
+	if stretches(limits):
+		candidate.merge(_far_end(own, mine_index, xf, placed, target.get("piece"), limits, facing_off))
+	return candidate
+
+
+## For a piece standing at `xf`: the closest pair of one of its sockets and a
+## free socket that fits, at most `pull` metres apart and facing each other
+## within acos(facing), as {target, own}; {} when there is none.
+static func _pulled(own: Array[Dictionary], placed: Array[Dictionary], xf: Transform3D, pull: float, facing: float) -> Dictionary:
+	if pull <= 0.0:
+		return {}
+	var best := {}
+	var best_gap := pull
+	for mine_index in own.size():
+		var mine: Transform3D = xf * (own[mine_index]["xf"] as Transform3D)
+		for index in placed.size():
+			var target: Dictionary = placed[index]
+			var target_xf: Transform3D = target["xf"]
+			var gap := target_xf.origin.distance_to(mine.origin)
+			if gap > best_gap or bool(target.get("taken", false)) or target_xf.basis.z.y < -0.7 \
+					or not fit(own[mine_index], target) or target_xf.basis.z.dot(mine.basis.z) > -facing + 0.001:
+				continue
+			best_gap = gap
+			best = {"target": index, "own": mine_index}
+	return best
 
 
 ## Do these two sockets join?
