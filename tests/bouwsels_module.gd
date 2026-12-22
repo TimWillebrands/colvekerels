@@ -118,6 +118,7 @@ func _run_solo() -> void:
 		_expect("%s costs what its scene says" % kind["id"], kind["cost"] == costs[kind["id"]] and kind["base_cost"] == costs[kind["id"]], kind)
 
 	_joining()
+	_stretching()
 
 	var pad: Node = arena.markers(&"pad")[0]
 	var open := _open_spot(pad, structures, kolvers)
@@ -224,6 +225,81 @@ func _joining() -> void:
 	_expect("no ground, no place", found.is_empty(), found)
 	found = Passen.candidates(deck, placed, {"point": Vector3(4.0, 0.0, 0.0), "yaw": 0.0}, 0, 0, flat)
 	_expect_xf("a socket out of snap_radius is ignored", found, Transform3D(Basis.IDENTITY, Vector3(4, 0, 0)), false)
+
+
+## A deck joined to the +X edge of a deck at the origin, with a wall (one
+## edge socket of another owner) facing back at it somewhere past its far
+## edge: the deck stretches to reach the wall within the vlonder's limits.
+func _stretching() -> void:
+	var deck := _sockets_of("vlonder")
+	var placed := _placed(deck, Transform3D.IDENTITY, 1)
+	var proto: Node = (load("res://modules/bouwsels/vlonder.tscn") as PackedScene).instantiate()
+	var limits: Dictionary = proto.stretch_limits()
+	proto.free()
+	_expect("the vlonder may get 1 m shorter or longer and move 0.4 m aside or up", limits == {"shorter": 1.0, "longer": 1.0, "aside": 0.4, "rise": 0.4}, limits)
+	var options := {"snap_radius": 1.5, "grid": 2.0, "ground": func(_x: float, _z: float) -> float: return 0.0,
+		"stretch": limits, "stretch_angle": 20.0}
+	var aim := {"point": Vector3(1.2, 0.45, 0.1), "yaw": 0.0}
+	# The far edge of the new deck lands at x 3; each wall stands somewhere else.
+	for case: Array in [
+			["a gap of 2.3 m", Vector3(3.3, 0.5, 0), 0.0, 0.3],
+			["a gap of 1.6 m", Vector3(2.6, 0.5, 0), 0.0, -0.4],
+			["0.3 m aside", Vector3(3.0, 0.5, 0.3), 0.0, 0.0],
+			["0.3 m up and 0.2 m further", Vector3(3.2, 0.8, 0), 0.0, 0.2],
+			["a wall turned 15 degrees", Vector3(3.4, 0.5, 0.1), 15.0, 0.4]]:
+		var wall := _wall(case[1], case[2])
+		var found := Passen.candidates(deck, _with(placed, wall), aim, 0, 0, options)
+		var what := "with %s the last deck stretches" % case[0]
+		if found.is_empty() or not found[0].has("rek"):
+			_expect(what, false, found)
+			continue
+		var rek: Dictionary = found[0]["rek"]
+		var p_a: Vector3 = (deck[rek["a"]]["xf"] as Transform3D).origin
+		var p_b: Vector3 = (deck[rek["b"]]["xf"] as Transform3D).origin
+		var xf: Transform3D = found[0]["xf"]
+		var reaches := (xf * Passen.stretch(p_a, p_b, rek["d"]) * p_b).distance_to(case[1])
+		var stays := (xf * Passen.stretch(p_a, p_b, rek["d"]) * p_a).distance_to(Vector3(1, 0.5, 0))
+		var along: float = (rek["d"] as Vector3).dot((p_b - p_a).normalized())
+		_expect(what, xf.origin.distance_to(Vector3(2, 0, 0)) < 0.01 and reaches < 0.001 and stays < 0.001
+			and absf(along - case[3]) < 0.001 and found[0]["far"] == placed.size(),
+			"%s: far end %.3f m off the wall, near end %.3f m off the edge, %.2f m along" % [rek, reaches, stays, along])
+	for case: Array in [
+			["a gap of 3.2 m", Vector3(4.2, 0.5, 0), 0.0],
+			["a gap of 0.9 m", Vector3(1.9, 0.5, 0), 0.0],
+			["0.5 m aside", Vector3(3.0, 0.5, 0.5), 0.0],
+			["0.5 m up", Vector3(3.0, 1.0, 0), 0.0],
+			["a wall turned 25 degrees", Vector3(3.2, 0.5, 0), 25.0]]:
+		var found := Passen.candidates(deck, _with(placed, _wall(case[1], case[2])), aim, 0, 0, options)
+		_expect("with %s the deck does not stretch" % case[0], not found.is_empty() and not found[0].has("rek")
+			and (found[0]["xf"] as Transform3D).origin.distance_to(Vector3(2, 0, 0)) < 0.01, found.slice(0, 1))
+	var exact := Passen.candidates(deck, _with(placed, _wall(Vector3(3, 0.5, 0), 0.0)), aim, 0, 0, options)
+	_expect("a far edge that already fits does not stretch", not exact.is_empty() and not exact[0].has("rek"), exact.slice(0, 1))
+	var still := options.duplicate()
+	still["stretch"] = {"shorter": 0.0, "longer": 0.0, "aside": 0.0, "rise": 0.0}
+	var stiff := Passen.candidates(deck, _with(placed, _wall(Vector3(3.3, 0.5, 0), 0.0)), aim, 0, 0, still)
+	_expect("a kind with no stretch does not stretch", not stiff.is_empty() and not stiff[0].has("rek"), stiff.slice(0, 1))
+	# What the host accepts from a peer.
+	var good := {"a": 2, "b": 3, "d": Vector3(0.3, 0, 0)}
+	_expect("the host takes a rek within the limits", Passen.rek_ok(good, deck, limits), good)
+	for bad: Variant in [{"a": 2, "b": 3, "d": Vector3(1.3, 0, 0)}, {"a": 2, "b": 3, "d": Vector3(0, 0, 0.5)},
+			{"a": 2, "b": 2, "d": Vector3.ZERO}, {"a": 0, "b": 2, "d": Vector3.ZERO}, {"a": 2, "b": 9, "d": Vector3.ZERO},
+			{"a": 2, "b": 3}, "rek"]:
+		_expect("the host refuses rek %s" % [bad], not Passen.rek_ok(bad, deck, limits), bad)
+	_expect("the host refuses any rek for a kind that does not stretch", not Passen.rek_ok(good, deck, still["stretch"]), good)
+
+
+## An edge socket of a wall (another owner) at `at`, facing -X turned
+## `degrees` around Y.
+func _wall(at: Vector3, degrees: float) -> Dictionary:
+	var basis := Basis(Vector3.UP, deg_to_rad(degrees)) * Basis(Vector3.UP, -PI / 2.0)
+	return {"kind": &"rand", "fits": [&"rand"], "twists": false, "width": 2.0, "xf": Transform3D(basis, at),
+		"piece": -1, "base": basis, "taken": false}
+
+
+func _with(placed: Array[Dictionary], socket: Dictionary) -> Array[Dictionary]:
+	var out := placed.duplicate()
+	out.append(socket)
+	return out
 
 
 func _sockets_of(kind: String) -> Array[Dictionary]:

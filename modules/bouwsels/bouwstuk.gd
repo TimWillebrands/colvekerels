@@ -56,6 +56,21 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 @export_range(0.005, 0.3, 0.005) var rope_thickness := 0.05
 @export var rope_color := Color("5a4632")
 
+@export_group("Stretching")
+## A piece placed between two things that almost fit (a row of decks built
+## toward a tower that stands off the grid) stretches a little to join both:
+## once one socket is joined, the socket opposite it may reach a free socket
+## near where it lands. These are how far, in metres. All zero: this kind
+## does not stretch.
+## How much shorter the piece may get along the line between the two sockets.
+@export_range(0.0, 4.0, 0.05) var stretch_shorter := 0.0
+## How much longer the piece may get along the line between the two sockets.
+@export_range(0.0, 4.0, 0.05) var stretch_longer := 0.0
+## How far its far end may move sideways.
+@export_range(0.0, 2.0, 0.05) var stretch_aside := 0.0
+## How far its far end may move up or down.
+@export_range(0.0, 2.0, 0.05) var stretch_rise := 0.0
+
 var structure_id := -1
 var is_ghost := false
 
@@ -68,6 +83,11 @@ var _ghost_material: Material
 ## [{kind, fits, xf, twists, width}].
 func sockets() -> Array[Dictionary]:
 	return Aansluiting.of(self)
+
+
+## How far this kind may stretch, for passen.gd: {shorter, longer, aside, rise}.
+func stretch_limits() -> Dictionary:
+	return {"shorter": stretch_shorter, "longer": stretch_longer, "aside": stretch_aside, "rise": stretch_rise}
 
 
 ## The collision shapes of this kind, in piece space: [{shape, xf}].
