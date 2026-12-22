@@ -245,7 +245,7 @@ func _stand_ins(menu: Object, real_towers: Object, real_structures: Object) -> v
 	var fan: Array = groups[0]["kinds"].map(func(kind: Dictionary) -> float: return rad_to_deg(angle_difference(0.0, kind["angle"])))
 	_expect("six kinds fan out wider than their quarter", _near(fan, [-75.0, -45.0, -15.0, 15.0, 45.0, 75.0]), fan)
 	var pair: Array = groups[2]["kinds"].map(func(kind: Dictionary) -> float: return rad_to_deg(kind["angle"]))
-	_expect("two kinds share their quarter", _near(pair, [157.5, 202.5]), pair)
+	_expect("two kinds share their quarter, key 1 on the left like the build bar", _near(pair, [202.5, 157.5]) and groups[2]["turn"] == -1 and groups[0]["turn"] == 1, pair)
 
 	# Opening, the middle, and leaving without choosing.
 	menu.set_group("basis")

@@ -34,8 +34,6 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_top = 40.0
-offset_bottom = 40.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
@@ -52,6 +50,11 @@ texture = ExtResource("3_wiel")
 expand_mode = 1
 
 [node name="Taart" type="Control" parent="Wiel"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+
+[node name="Wijzer" type="Control" parent="Wiel"]
 unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 2
@@ -87,11 +90,6 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Vakken" type="Control" parent="Wiel"]
-unique_name_in_owner = true
-layout_mode = 0
-mouse_filter = 2
-
-[node name="Wijzer" type="Control" parent="Wiel"]
 unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 2

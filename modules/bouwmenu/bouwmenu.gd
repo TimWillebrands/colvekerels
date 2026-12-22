@@ -22,7 +22,8 @@ extends "res://core/module.gd"
 ## its group the current one.
 ##
 ## The groups are the resources in `wheel_groups`, in wheel order: the first at the
-## top, then clockwise. A group without kinds is left out, so the wheel has
+## top, then clockwise. A group's kinds fan out in the order of their number
+## keys, read like the build bar: left to right, or top to bottom. A group without kinds is left out, so the wheel has
 ## as many parts as there is to choose from. The wheel is described in units
 ## of its own size (see state()), so whoever draws it draws what is steered.
 ## This module draws nothing; the scherm module shows the wheel and the bar.
@@ -34,10 +35,13 @@ extends "res://core/module.gd"
 ##
 ## Service "buildmenu":
 ##   groups() -> Array[Dictionary]   the groups that have kinds, in wheel order:
-##       [{id, label, icon, angle, half, step, kinds}]
+##       [{id, label, icon, angle, half, step, turn, kinds}]
 ##       angle: the middle of its part of the wheel, in radians, 0 is up,
 ##       clockwise; half: half the width of that part; step: the angle
-##       between two of its kinds. kinds: the entries of
+##       between two of its kinds; turn: 1 when its kinds follow the clock,
+##       -1 when they run against it, so that they read like the build bar:
+##       left to right over the top and the bottom, top to bottom down the
+##       sides. kinds: the entries of
 ##       towers.kinds() and structures.kinds() with, added: source ("towers"
 ##       or "structures"), group (the id of the group it is listed under), key
 ##       (the number key that takes it in its group, "" beyond the ninth),
@@ -353,7 +357,7 @@ func _retarget() -> void:
 		group = all[wrapi(roundi(angle / (TAU / all.size())), 0, all.size())]
 	var kinds: Array = group["kinds"]
 	var off := angle_difference(float(group["angle"]), angle)
-	var slot := clampi(roundi(off / float(group["step"]) + (kinds.size() - 1) * 0.5), 0, kinds.size() - 1)
+	var slot := clampi(roundi(off / float(group["step"]) * float(group["turn"]) + (kinds.size() - 1) * 0.5), 0, kinds.size() - 1)
 	_hover_group = str(group["id"])
 	_shown = _hover_group
 	_hover = str((kinds[slot] as Dictionary)["id"])
@@ -446,14 +450,19 @@ func _collect() -> Array[Dictionary]:
 		var group := out[index]
 		var kinds: Array = group["kinds"]
 		var step := clampf(part / kinds.size(), deg_to_rad(kind_step_deg), deg_to_rad(maxf(kind_step_max_deg, kind_step_deg)))
-		group["angle"] = index * part
+		var angle := index * part
+		# Following the clock reads left to right over the top and top to
+		# bottom down the right; on the bottom and the left it reads backward.
+		var turn := -1 if angle > deg_to_rad(135.0) + 0.001 and angle < deg_to_rad(315.0) + 0.001 else 1
+		group["angle"] = angle
 		group["half"] = part * 0.5
 		group["step"] = step
+		group["turn"] = turn
 		for slot in kinds.size():
 			var kind: Dictionary = kinds[slot]
 			kind["group"] = group["id"]
 			kind["key"] = str(slot + 1) if slot < SLOT_KEYS else ""
-			kind["angle"] = wrapf(index * part + (slot - (kinds.size() - 1) * 0.5) * step, 0.0, TAU)
+			kind["angle"] = wrapf(angle + turn * (slot - (kinds.size() - 1) * 0.5) * step, 0.0, TAU)
 	return out
 
 

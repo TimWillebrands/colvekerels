@@ -27,14 +27,19 @@ const SEAL_RIM := 0.9
 @export_group("Size")
 ## Pixels, at 1080p, from the middle to the ring of kinds: one unit of the
 ## service's wheel.
-@export_range(120.0, 520.0, 5.0) var radius := 340.0
+@export_range(120.0, 520.0, 5.0) var radius := 360.0
 ## Where a group's name stands between the seal (0) and the disc's rim (1).
 @export_range(0.0, 1.0, 0.01) var group_at := 0.5
+## How far short of the ring of kinds the needle stops, in pixels at 1080p,
+## so that it never runs onto a card. It lies under the names of the groups.
+@export_range(0.0, 200.0, 5.0) var needle_short := 120.0
+## How clear the names of the groups not pointed at stand on the disc.
+@export_range(0.0, 1.0, 0.01) var group_alpha := 0.88
 ## How much the group and the seal that are pointed at grow.
 @export_range(1.0, 1.5, 0.01) var pointed_scale := 1.1
 ## Pixels, at 1080p, from the ring of kinds to the text block on its right:
 ## room for a card standing on the ring there.
-@export_range(0.0, 400.0, 5.0) var caption_gap := 110.0
+@export_range(0.0, 400.0, 5.0) var caption_gap := 125.0
 
 @export_group("Colours")
 @export var ink := Color(0.169, 0.129, 0.094)
@@ -151,7 +156,7 @@ func _lay_out() -> void:
 		node.position = _at(float(group.get("angle", 0.0)), lerpf(seal_radius, rim, group_at)) - node.size * 0.5
 		node.pivot_offset = node.size * 0.5
 		node.scale = Vector2.ONE * (pointed_scale if id == hover_group else 1.0)
-		node.modulate.a = 1.0 if id == hover_group or id == shown else 0.7
+		node.modulate.a = 1.0 if id == hover_group or id == shown else group_alpha
 		if id == shown:
 			kinds = group.get("kinds", [])
 
@@ -264,6 +269,7 @@ func _part(angle: float, half: float, inner: float, outer: float) -> PackedVecto
 func _draw_needle() -> void:
 	var pointer: Variant = _seen.get("pointer", Vector2.ZERO)
 	var at: Vector2 = (pointer as Vector2) * radius if pointer is Vector2 else Vector2.ZERO
+	at = at.limit_length(radius - needle_short)
 	var seal_radius := float(_seen.get("dead", 0.17)) * radius
 	if at.length() <= seal_radius:
 		# On the seal a ring, and none in the very middle, so its word stays readable.

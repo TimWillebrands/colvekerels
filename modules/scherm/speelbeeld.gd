@@ -6,8 +6,8 @@ extends Control
 ##
 ## The build bar shows the build menu's current group: its kinds with the
 ## number keys that take them, the groups as tabs above them, and the key
-## that opens the wheel. While the wheel is open the bar, the hint line and
-## the crosshair make room for it.
+## that opens the wheel. While the wheel is open the bar, the hint line, the
+## crosshair and the wave board make room for it.
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
@@ -122,6 +122,7 @@ func _frame() -> void:
 	_aim.visible = not wheel_open
 	_line.visible = not wheel_open
 	_build.modulate.a = 0.0 if wheel_open else 1.0
+	_wave_board.modulate.a = 0.0 if wheel_open else 1.0
 	var charge := float(Dienst.ask(ctx, &"stroke", &"charge", [], 0.0))
 	_windup.value = charge
 	_windup.modulate.a = 1.0 if charge > 0.01 else 0.0
