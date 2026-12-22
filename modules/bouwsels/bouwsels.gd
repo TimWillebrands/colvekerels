@@ -14,7 +14,7 @@ extends "res://core/module.gd"
 ## passen.gd): its ghost says "op maat gemaakt" and both sockets light up.
 ## In build mode the free spots and edges near you that are not on a piece
 ## light up. Left mouse places (and
-## stays in build mode), R turns a quarter, the wheel tries the other ways it
+## stays in build mode), R turns a quarter, the mouse wheel tries the other ways it
 ## fits (on open ground, where there is one, it turns the piece by the kind's
 ## turn_step instead), right mouse steps back. X removes the piece you look at.
 ##
@@ -57,7 +57,7 @@ extends "res://core/module.gd"
 ##   snap(kind, aim, turns := 0, variant := 0, fine := 0) -> {xf, on_socket, ok, reason, rek}
 ##                                  where the piece would go for an aim {origin, dir}
 ##                                  (from kolvers.local_aim()), judged for the local player;
-##                                  variant: wheel notches at a socket, fine: on open ground;
+##                                  variant: mouse wheel notches at a socket, fine: on open ground;
 ##                                  rek: how it stretches to close a gap (passen.gd), or null
 ##   join(own, aim) -> {xf, target} or {}   where something with sockets `own`
 ##                                  (in its own space; a tower) joins the free
@@ -93,7 +93,7 @@ extends "res://core/module.gd"
 ## Every piece body carries meta "structure_id", and so does a ladder's Klim
 ## area, which lies on the WORLD layer: X looks for areas too.
 ## Keys: X (bouwsels_weg), and in build mode left and right mouse
-##   (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and the wheel (at a
+##   (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and the mouse wheel (at a
 ##   socket the other ways the piece fits, on open ground turn_step degrees a
 ##   notch), which it swallows so no stroke, blast or stroke change goes off.
 ##   Choosing a kind is the build menu's.
@@ -1320,7 +1320,7 @@ func _process(delta: float) -> void:
 	else:
 		_ghost_label.text = str(_verdict.get("reason", ""))
 	if not _pick.is_empty() and not bool(_pick["on_socket"]):
-		_ghost_label.text += "\nwiel: %d° draaien" % roundi(proto.turn_step)
+		_ghost_label.text += "\nmuiswiel: %d° draaien" % roundi(proto.turn_step)
 	_ghost_label.modulate = Color("f4ecd6") if ok else Color("ff9b8a")
 	var target_socket := int(_pick.get("target", -1)) if not _pick.is_empty() else -1
 	var all := sockets()
