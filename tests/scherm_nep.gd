@@ -481,6 +481,7 @@ func _run() -> void:
 	_expect("class chosen", _class() == "mepper")
 	await _shot("02_wacht")
 	await _hand_panel(treasury, towers)
+	await _story_sheet()
 
 	_waves.request_next()
 	treasury.add(25, &"golf")
@@ -621,6 +622,31 @@ func _offer_stroke(service: Object) -> void:
 
 
 ## The hand panel, or a part of it by its unique name.
+## The sheet with the story lies over the sight: it stays while the player
+## reads, and goes as soon as they wind up a stroke.
+func _story_sheet() -> void:
+	var sheet := get_parent().get_node(^"scherm").find_child("Verhaal", true, false) as Control
+	var notes := sheet.get_parent()
+	var told := {"kind": "intro", "title": "De Kaasmarkt", "place": "Veenwoude", "text": "Lang genoeg om te lezen. ".repeat(12)}
+	ctx.bus.emit(&"campaign.story", told)
+	await _wait(1.2)
+	_expect("the story lies on its sheet", sheet.modulate.a > 0.9)
+	_stroke.windup = 0.3
+	await _wait(1.0)
+	_expect("a wind-up sends the story away", sheet.modulate.a < 0.1)
+	_stroke.windup = 0.0
+	notes.set(&"story_makes_room", false)
+	ctx.bus.emit(&"campaign.story", told)
+	await _wait(0.8)
+	_stroke.windup = 0.3
+	await _wait(1.0)
+	_expect("unless it is set to stay", sheet.modulate.a > 0.9)
+	notes.set(&"story_makes_room", true)
+	await _wait(1.0)
+	_stroke.windup = 0.0
+	_expect("the sheet is gone before the test goes on", sheet.modulate.a < 0.1)
+
+
 func _part(part: String) -> Control:
 	var hand: Node = get_parent().get_node(^"scherm").find_child("Hand", true, false)
 	return hand as Control if part == "Hand" else hand.get_node("%" + part) as Control

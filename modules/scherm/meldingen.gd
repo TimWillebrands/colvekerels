@@ -6,7 +6,9 @@ extends Control
 ## by themselves.
 ##
 ## The story stays as long as its text takes to read and goes by itself; a wave
-## that starts sends it away, and so does a countdown to the next journey.
+## that starts sends it away, and so does a countdown to the next journey. It
+## also makes room for play: it lies over the sight, so it goes when the player
+## winds up a stroke or opens the build wheel.
 ## While a screen covers the notes (the book at the start of a match) the time
 ## to read does not run. Banners wait for it.
 
@@ -29,6 +31,8 @@ const STAR := "res://modules/scherm/beelden/ster.png"
 ## It stays at least this long, in seconds.
 @export_range(1.0, 60.0, 0.5) var story_seconds_least := 5.0
 @export_range(0.0, 3.0, 0.05) var story_fade_seconds := 0.5
+## The story goes at once when the player winds up a stroke or opens the build wheel.
+@export var story_makes_room := true
 ## The countdown clicks during its last seconds, this many.
 @export_range(0, 10) var countdown_clicks := 3
 @export var countdown_text := "Naar %s over %d"
@@ -166,9 +170,15 @@ func _process(delta: float) -> void:
 		return
 	if _reading > 0.0 and is_visible_in_tree():
 		_reading -= delta
-		if _reading <= 0.0:
+		if _reading <= 0.0 or (story_makes_room and _at_play()):
 			_end_story()
 	_show_countdown()
+
+
+## The player is striking or choosing what to build: the middle of the screen is theirs.
+func _at_play() -> bool:
+	return float(Dienst.ask(ctx, &"stroke", &"charge", [], 0.0)) > 0.0 \
+			or bool(Dienst.ask(ctx, &"buildmenu", &"wheel_open", [], false))
 
 
 ## The service is read every frame: it holds the seconds.
