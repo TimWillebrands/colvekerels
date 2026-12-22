@@ -49,7 +49,7 @@ then has exactly four H2 sections, in this order:
 - [Choose a class](./ambacht-kiezen.md): take a class's start in the web, at the start and with C between waves. Proven: `scenarios/ambacht_kiezen.txt`, `scenarios/ambacht_wisselen.txt`.
 - [Choose what to build: the build wheel](./bouwwiel.md): hold Q, steer, let go, with a text block that says what letting go does; tap Q and number keys without the mouse. Proven: `scenarios/bouwwiel.txt`, `scenarios/bouwwiel_zes.txt` (a group of six, with a stand-in).
 - [Build and sell a tower](./toren-bouwen.md): the group Torens (1 is the arrow tower), place with left mouse, sell with X. Proven: `scenarios/toren_bouwen.txt`.
-- [Build decks and other pieces](./bouwsels.md): the groups Basis, Glijbanen and Navigatie, edge, stack and grid, the glijbaan drop, bend and run-up, fine turning on open ground, X removes. Proven: `scenarios/vlonders_bouwen.txt`.
+- [Build decks and other pieces](./bouwsels.md): the groups Basis, Glijbanen and Navigatie, edge, stack and grid, the glijbaan drop, bend and run-up, fine turning on open ground, X removes. Proven: `scenarios/vlonders_bouwen.txt`, `scenarios/trap_en_ladder.txt`, `scenarios/surflijn_bouwen.txt`, `scenarios/toren_aan_vlonder.txt`.
 - [Start a wave](./golven.md): G begins the first wave and calls the next one early. Proven: `scenarios/golf_starten.txt`.
 - [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, R and the mouse wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt` (speelgoed).
 - [The mist on the bog](./veennevel.md): a low mist on the bog, none on the square, a cloud at a wading kolver's feet. Proven: `scenarios/veennevel.txt` (screenshots).

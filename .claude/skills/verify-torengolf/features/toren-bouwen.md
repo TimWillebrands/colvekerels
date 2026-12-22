@@ -17,7 +17,7 @@ the tower in the crosshair and gives part of the cost back.
 - `tower-joins-deck`: with an aim near a free edge of a deck (or any free "rand" socket) the ghost
   stands flush against it, its own side on the deck's edge, turned with it; away from sockets it
   is placed freely, facing the builder. The host judges the build from kind, place and turn
-  alone. Proven in `tests/bouwsels_module.gd` (`_tower_joins`), not yet in a driven scenario.
+  alone. Proven in `tests/bouwsels_module.gd` (`_tower_joins`) and `scenarios/toren_aan_vlonder.txt`.
 - `tower-sides`: a built tower offers an edge on each side for decks (`bouwsels.md`,
   `piece-tower-side`, `scenarios/vlonder_aan_toren.txt`).
 - `tower-sell`: X on a built tower removes it and refunds part of the cost.

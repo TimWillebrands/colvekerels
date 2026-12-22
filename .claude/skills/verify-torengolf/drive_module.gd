@@ -26,8 +26,11 @@ extends "res://core/module.gd"
 ##                                is half a turn; +DY looks down)
 ##   face X Z                     one mouse motion that turns the kolver toward world point X, Z
 ##   aim X Y Z                    one mouse motion that puts the crosshair on world point X, Y, Z
-##   walkto X Z [SECONDS]         hold W and steer with the mouse until within 0.8 m (default 20 s);
-##                                not arriving within 1.5 m fails the run. Walls stop it: give waypoints.
+##   walkto X Z [SECONDS]         hold W and steer with the mouse, let go in time to stop there, and step
+##                                again if it stopped short or went past; ends at rest, as a rule within
+##                                0.3 m (it may then look back at X, Z: `face` next). Not at rest within
+##                                0.8 m by the time limit (default 20 s) fails the run. Walls stop it:
+##                                give waypoints.
 ##   surf KEY [SECONDS]           ride a glijbaan face the way a surfer does: KEY is the strafe key
 ##                                toward the ridge (A or D). Feathers it, and the other one when the
 ##                                line throws the kolver up, to hold the feet about 1 m below the
@@ -68,6 +71,16 @@ const KEYS := {
 	"CTRL": KEY_CTRL, "SHIFT": KEY_SHIFT, "F3": KEY_F3,
 	"LEFT": KEY_LEFT, "RIGHT": KEY_RIGHT, "UP": KEY_UP, "DOWN": KEY_DOWN,
 }
+## `walkto` stops this many metres from its target, or nearer.
+const WALK_GOAL := 0.3
+## `walkto` has arrived when something stops the kolver within this many metres of the target.
+const WALK_WITHIN := 0.8
+## After this many tries at WALK_GOAL, `walkto` settles for WALK_WITHIN.
+const WALK_STEPS := 5
+## `walkto` steers up to this many metres from the target; from there it walks straight on.
+const WALK_STEER := 1.5
+## Metres per second under which the kolver is at rest.
+const WALK_REST := 0.05
 ## `surf` holds the feet this many metres below the ridge (a face is 2.5 m high).
 const SURF_DEPTH := 1.0
 ## `surf` steers away from the ridge once the feet are about to be less than this many metres below it.
@@ -185,23 +198,7 @@ func _step(line: String) -> void:
 		"aim":
 			await _aim_at(Vector3(float(w[1]), float(w[2]), float(w[3])))
 		"walkto":
-			var target := Vector2(float(w[1]), float(w[2]))
-			var limit := Time.get_ticks_msec() + int(float(w[3]) * 1000.0 if w.size() > 3 else 20000)
-			_key("W", true)
-			while Time.get_ticks_msec() < limit:
-				var here: Variant = _kolver_xz()
-				if here == null or here.distance_to(target) < 0.8:
-					break
-				await _face(target)
-				await get_tree().create_timer(0.1).timeout
-			_key("W", false)
-			await _frames(5)
-			var at: Variant = _kolver_xz()
-			if at == null or at.distance_to(target) >= 1.5:
-				_failures.append("walkto %s stopped at %s" % [target, at])
-				_note("  FAIL stuck at %s" % [at])
-			else:
-				_note("  arrived at %s" % [at])
+			await _walk_to(Vector2(float(w[1]), float(w[2])), float(w[3]) if w.size() > 3 else 20.0)
 		"surf":
 			await _surf(w[1], float(w[2]) if w.size() > 2 else 10.0)
 		"shot":
@@ -275,6 +272,67 @@ func _face(target: Vector2) -> void:
 	motion.screen_relative = motion.relative
 	Input.parse_input_event(motion)
 	await _frames(2)
+
+
+## Walks to `target` with W and the mouse and stops there. Lets go of W when
+## the way the kolver still slides (_stopping_way) covers what is left, waits
+## until it is at rest, and steps again when that was not near enough: a slow
+## frame lands the key late. Reads place and speed only to time the key.
+func _walk_to(target: Vector2, seconds: float) -> void:
+	var kolvers := ctx.service(&"kolvers")
+	var kolver: Object = kolvers.local_kolver() if kolvers != null else null
+	if kolver == null:
+		_failures.append("walkto %s: no kolver" % target)
+		return
+	var limit := Clock.now() + seconds
+	var walking := false
+	var blocked := false  # near the target, and something stands in the way
+	var steps := 0
+	var gap := INF
+	var nearest := INF
+	var nearer_at := Clock.now()  # when it last came nearer
+	while true:
+		gap = (_kolver_xz() as Vector2).distance_to(target)
+		var speed := (kolver.velocity as Vector3).length()
+		if gap < nearest - 0.02:
+			nearest = gap
+			nearer_at = Clock.now()
+		var late := Clock.now() >= limit
+		if walking and gap < WALK_WITHIN and Clock.now() - nearer_at > 0.5:
+			blocked = true
+		if walking and (late or blocked or gap <= _stopping_way(kolver, speed)):
+			_key("W", false)
+			walking = false
+			await _frames(2)
+		elif not walking and speed < WALK_REST:
+			if gap <= WALK_GOAL or late or blocked or (gap < WALK_WITHIN and steps >= WALK_STEPS):
+				break
+			steps += 1
+			await _face(target)
+			_key("W", true)
+			walking = true
+			nearest = gap
+			nearer_at = Clock.now()
+		elif not walking and Clock.now() >= limit + 2.0:
+			break
+		if walking and gap > WALK_STEER:
+			await _face(target)
+		else:
+			await get_tree().physics_frame
+	if gap > WALK_WITHIN:
+		_failures.append("walkto %s stopped at %s" % [target, _kolver_xz()])
+		_note("  FAIL stuck at %s" % [_kolver_xz()])
+	else:
+		_note("  arrived at %s" % [_kolver_xz()])
+
+
+## Metres a kolver at `speed` still goes once W is let go: a frame for the key
+## to land, then the ground's friction, which bites at stop_speed at least.
+func _stopping_way(kolver: Object, speed: float) -> float:
+	var friction: float = kolver.config.friction
+	var slow := minf(speed, kolver.config.stop_speed)
+	var way := speed * get_process_delta_time() + (speed - slow) / friction
+	return way + slow * slow / (2.0 * friction * maxf(kolver.config.stop_speed, 0.01))
 
 
 ## Puts the crosshair on a world point with one real mouse motion. Reads the

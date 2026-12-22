@@ -105,9 +105,11 @@ list is in the header of `drive_module.gd`. The ones you need most:
 | `look DX DY` | Move the mouse. 0.0025 rad per pixel: 1257 px is half a turn, +DY looks down. |
 | `face X Z` | One mouse motion that turns toward world point X, Z. |
 | `aim X Y Z` | One mouse motion that puts the crosshair on world point X, Y, Z. |
-| `walkto X Z` | Hold W and steer with the mouse until there. Fails the run if it gets stuck; give waypoints around walls and water. |
+| `walkto X Z` | Hold W, steer with the mouse and stop there: at rest, as a rule within 0.3 m, at any frame rate. Fails the run when it is not within 0.8 m by the time limit; give waypoints around walls, posts and water. It may end looking back at the spot: `face` next. |
+| `until KEY OP VALUE [SECONDS]` | Wait until a snapshot key holds, as in `expect` (default 20 s); fails the run if it never does. `until kolver_ground == ramp 5`. |
+| `surf A` / `surf D` | Ride a glijbaan's face to its end with the strafe keys and the mouse. The letter is the key toward the ridge. Step onto the face first and let go of W. |
 | `shot NAME` | Save `NAME.png` of the window. |
-| `state NAME` | Save `NAME.json`: book_open, book_choosing, phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, world_joins, aim_hit, build_group, wheel_open, wheel_group, wheel_hover (the build wheel), class, mobs, balls, pins_standing, stroke, stroke_charge, strokes (swung since the start), blast_charges, kolver_x/y/z, view_yaw, view_pitch, mouse_captured. |
+| `state NAME` | Save `NAME.json`: book_open, book_choosing, phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, world_joins, aim_hit, build_group, wheel_open, wheel_group, wheel_hover (the build wheel), class, mobs, balls, pins_standing, stroke, stroke_charge, strokes (swung since the start), blast_charges, kolver_x/y/z, kolver_speed, kolver_ground (floor, ramp or air), view_yaw, view_pitch, mouse_captured. |
 | `expect NAME KEY OP VALUE` | Check a snapshot key. `""` is empty; `start.coins` compares with another snapshot. |
 | `quit` | End the run with the verdict. |
 
