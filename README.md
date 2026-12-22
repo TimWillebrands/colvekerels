@@ -135,9 +135,8 @@ Almost everything is a scene or a property. Code is for behaviour.
 | How a kolver looks | `modules/kolvers/kolver.tscn` | The nodes under `Rig/Lijf`. |
 | How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
 | How the bog holds a kolver | `rulesets/kaasmarkt.tscn`, node `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |
-| The mist on the bog: on or off, thickness, height, colour, drift, puff size | The level, its boggy `Veld` (`levels/kaasmarkt.tscn`, node `Grond/Veld`) | The Mist group: `mist`, `mist_thickness`, `mist_height`, `mist_colour`, `mist_drift`, `mist_puff_size`, `mist_spacing`, `mist_max_puffs` (the bound on its cost), `mist_clear_near`. |
-| The mist at the feet of a kolver that wades | `modules/kolvers/voetnevel.tscn` | `amount`, `lifetime`, the process material (ring, swirl), the material's `colour` and `thickness`. |
-| How a puff of mist looks: shape, wisps, soft edges | `bouwdoos/veennevel.gdshader` | The shader; both mists use it. |
+| The mist on the bog: on or off, thickness, height, colours, glow, drift, how it reacts to a kolver | The level, its boggy `Veld` (`levels/kaasmarkt.tscn`, node `Grond/Veld`) | The Mist group: `mist`, `mist_colour`, `mist_deep_colour`, `mist_thickness`, `mist_height`, `mist_edge`, `mist_clear_near`; Glow: `mist_glow_colour`, `mist_glow`, `mist_glow_wisps` (the wandering lights); Veils: `mist_veil_size`, `mist_veil_speed`, `mist_drift`; Stir: `mist_stir`, `mist_stir_reach`, `mist_stir_settle`. All work live in the editor. |
+| How the veils of the mist are drawn, and the clouds they are drawn from | `bouwdoos/veennevel.gdshader`, `bouwdoos/veennevel_ruis.tres` | The shader (`VEILS` is how many lie above each other: fewer is cheaper); the noise's `frequency`, octaves and warp. |
 | A ball: mass, bounce, size, look | `modules/ballen/bal_klei.tscn` | The RigidBody3D and its children. |
 | A pin | `modules/kegels/kegel.tscn` | The same. |
 | The strokes: cooldown, loft, speed, damage, impact, growth, zoom, preview line, how many | `modules/slag/slag.tscn` | The `soorten` list; each kind's groups are Flight, Hitting spirits, Growth with distance flown, Growth with distance rolled and Aiming. |
@@ -244,10 +243,14 @@ metre a second) and `bog_jump` of its jump height (0: the jump key does
 nothing there, or holding it would hop across faster than wading), and a
 landing from the air keeps `bog_landing_keep` of its horizontal speed. Houses, models, blocks
 and built pieces are firm. A low mist lies on the bog, so a player sees where it is: the boggy
-`Veld` builds it from a mask of the places a kolver would sink in (the field, minus what a firm
-piece covers, minus ground under a `Water` sheet), as GPU particles born only there, and builds
-it again with the field; in the editor also when a `Plein` or a `Straat` changes. A headless host
-builds none. A kolver in the bog has a cloud of mist at its feet on every peer (`in_bog_now()`). A blast still throws a kolver out. `kolver.gd`
+`Veld` lays one flat sheet over itself, and its shader draws a few thin, glowing veils above
+each other in it. The sheet reads a map the `Veld` makes of the places a kolver would sink in (the
+field, minus its hole, minus what a firm piece covers, minus ground under a `Water` sheet), as the
+distance to the edge, so the mist ends softly there; `mist_at(point)` tells how much may lie at a
+place. The map is made again with the field; in the editor also when a `Plein` or a `Straat`
+changes. A headless host builds none. Where a kolver wades, on every peer (`in_bog_now()`), the
+kolvers module tells the bog with `stir(points)`: the veils twist, part and light up there and
+close behind it. A blast still throws a kolver out. `kolver.gd`
 derives its config in one place, from the base tuning, the bonuses
 (`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales
 `stop_speed` with the bog too: below it Quake friction takes a fixed bite
@@ -296,7 +299,7 @@ Create Node dialog:
 | `Gildetafel` | The guild table with the guild's book: in a level that has one the book opens there and nowhere else. Put it near the start places, its +Z side toward the reader. `reach` is how near a kolver must stand; a yellow disc shows it in the editor. |
 | `Bouwverbod` | A circle where no tower may be built. Decks and other pieces may, unless `forbids_pieces` is on. |
 | `Aanleg` | A row of spots where a build piece may stand: the start of a way out from a quay, a platform, a jetty. Its +Z points away from the firm side; `length` and `spacing` set the row. Shows yellow dots in the editor. |
-| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast, under a low mist (the Mist group) that stops at firm pieces and open water. |
+| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast, under a low, glowing mist (the Mist group) that stops at firm pieces and open water. |
 | `Sloot`, `Water` | A stream or ditch drawn like a road, and the sheet of water that fills it. |
 | `Straat`, `Plein` | Cobbles along a `Pad`, and a cobbled square. Paint only. `firm` makes a boggy `Veld` under them firm: on for a `Plein`, off for a `Straat`. A `Plein` with `build_from_edges` on offers a row of spots just inside each edge, like an `Aanleg` (`spot_spacing`, `spot_inset`). |
 | `Tochtpoort` | A gate to a chapter of the campaign, or back to the hub when `chapter` is empty. Its +Z is the side you come from. Shows its sign and its doorway in the editor. |
@@ -573,7 +576,7 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | --- | --- | --- |
 | `startplek` | `Startplek` | `global_position` |
 | `kegelveld` | `Kegelveld` | `positions()` |
-| `drassig` | `Veld` with `boggy` on | nothing: it is the body a kolver stands on |
+| `drassig` | `Veld` with `boggy` on | nothing for the ground: it is the body a kolver stands on. `stir(points)`: where kolvers wade this frame, so its mist reacts; the kolvers module calls it every frame on a peer with a window |
 | `vaste_grond` | `Plein`, `Straat` | `covers(point, margin)`: true where it makes the ground firm |
 | `aanleg` | `Aanleg`, `Plein` | `sockets()`: spots in the world where a piece's foot fits, `[{kind: "top", fits: ["voet"], xf, twists, base}]`; read when a level loads |
 | `aansluiting` | every socket node (`aansluiting.gd`) in the tree: under a piece, a tower, a house or any level node | its `kind`, `fits`, `twists`, `width` and `global_transform`; its parent is the owner. `Aansluiting.revision` changes when one enters or leaves the tree. A ghost has none. |

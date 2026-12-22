@@ -14,11 +14,17 @@ extends StaticBody3D
 ## covers it.
 ##
 ## A boggy field also lays a low mist over the bog, so a player sees where
-## walking is slow: GPU particles born only on bog, faded by a mask of the bog
-## at the firm ground and over open water (a `Water` sheet above the ground).
-## The mist is built with the field and follows when a road, a stream or a
-## firm piece moves in the editor. A headless host builds none. Its look is
-## the Mist group.
+## walking is slow: one flat sheet that looks like a few thin veils above each
+## other, drawn by veennevel.gdshader. It reads a map of the bog (how far each
+## place lies from firm ground and open water), so it ends softly there. The
+## map is made with the field and follows when a road, a stream or a firm
+## piece moves in the editor. A headless host builds none. Its look is the
+## Mist group.
+##
+##   stir(points)   where kolvers wade this frame (world places): the mist
+##                  twists, parts and lights up there and closes behind them.
+##                  Call it every frame; without a call it settles.
+##   mist_at(point) -> float   how much mist may lie there: 0 none, 1 all
 
 const PAD_GROUP := &"pad"
 const SLOOT_GROUP := &"sloot"
@@ -27,10 +33,27 @@ const FIRM_GROUP := &"vaste_grond"
 const WATER_GROUP := &"water"
 const SHADER := preload("res://bouwdoos/veld.gdshader")
 const MIST_SHADER := preload("res://bouwdoos/veennevel.gdshader")
-## Metres between the points of the bog mask the mist is built from.
+## The clouds the veils are drawn from: a resource to tune in the editor.
+const MIST_NOISE := preload("res://bouwdoos/veennevel_ruis.tres")
+## Metres between the points of the map of the bog.
 const MIST_PITCH := 1.0
-## Seconds one puff lives: it swells in, drifts and fades out.
-const MIST_LIFETIME := 16.0
+## The map tells the distance to the edge of the bog up to this many metres.
+const MIST_METRES := 8.0
+## Metres from the last place without mist at which the mist begins.
+const MIST_MARGIN := 0.6
+## As many kolvers stir the mist at once as the shader has room for.
+const MAX_STIRS := 8
+## Two places further apart than this are not the same kolver a frame later.
+const STIR_JUMP := 2.0
+
+## One kolver in the mist, seen from above, in the world.
+class Stir:
+	var at := Vector2.ZERO
+	## The end of its wake, dragged along behind.
+	var tail := Vector2.ZERO
+	var strength := 0.0
+	## Whether it still wades this frame.
+	var wading := false
 
 ## Width (x) and depth (z) of the field, in whole metres.
 @export var size := Vector2i(140, 120):
@@ -84,49 +107,84 @@ const MIST_LIFETIME := 16.0
 	set(value):
 		mist = value
 		_queue_mist()
-## The colour of the mist where the sun lights it.
-@export var mist_colour := Color("e4eaee"):
+## The colour of the veils on top, where the sky lights them.
+@export var mist_colour := Color("9496ae"):
 	set(value):
 		mist_colour = value
 		_apply_mist()
-## How thick the mist is: 0 clear, 1 milk.
-@export_range(0.0, 1.0, 0.01) var mist_thickness := 0.5:
+## The colour of the veils low down, in the folds.
+@export var mist_deep_colour := Color("55527c"):
+	set(value):
+		mist_deep_colour = value
+		_apply_mist()
+## How much the mist hides: 0 clear, 1 milk.
+@export_range(0.0, 1.0, 0.01) var mist_thickness := 0.42:
 	set(value):
 		mist_thickness = value
 		_apply_mist()
-## How high the mist reaches above the field, in metres. It is thickest low
-## down and thins to nothing at this height. A deck's top is 0.5 m up.
+## How high the top veil floats above the field, in metres. A deck's top is
+## 0.5 m up.
 @export_range(0.1, 3.0, 0.05) var mist_height := 0.7:
 	set(value):
 		mist_height = value
 		_queue_mist()
-## How wide one puff is, in metres. Its height is half that.
-@export_range(0.5, 10.0, 0.1) var mist_puff_size := 6.0:
+## Metres over which the mist comes up from the edge of the bog.
+@export_range(0.1, 7.0, 0.1) var mist_edge := 3.5:
 	set(value):
-		mist_puff_size = value
-		_queue_mist()
-## Metres between puffs, on average. Wider is thinner and cheaper.
-@export_range(1.0, 10.0, 0.1) var mist_spacing := 2.2:
+		mist_edge = value
+		_apply_mist()
+## Metres from the camera within which the mist thins, so it never blinds a
+## player who wades in it.
+@export_range(0.0, 20.0, 0.1) var mist_clear_near := 3.0:
 	set(value):
-		mist_spacing = value
-		_queue_mist()
-## The most puffs this field shows, however much bog it has: the bound on the
-## mist's cost.
-@export_range(16, 8000, 1) var mist_max_puffs := 2500:
+		mist_clear_near = value
+		_apply_mist()
+@export_subgroup("Glow")
+## The colour of the light in the mist. Amber is the kolvers' and cyan the
+## spirits'; keep it off both.
+@export var mist_glow_colour := Color("9288f0"):
 	set(value):
-		mist_max_puffs = value
-		_queue_mist()
+		mist_glow_colour = value
+		_apply_mist()
+## How strongly the mist gives light. Keep it dimmer than a spirit.
+@export_range(0.0, 4.0, 0.01) var mist_glow := 0.25:
+	set(value):
+		mist_glow = value
+		_apply_mist()
+## How bright the lights are that wander underneath, next to the glow.
+@export_range(0.0, 4.0, 0.05) var mist_glow_wisps := 1.0:
+	set(value):
+		mist_glow_wisps = value
+		_apply_mist()
+@export_subgroup("Veils")
+## Metres from one fold of a veil to the next.
+@export_range(1.0, 40.0, 0.5) var mist_veil_size := 12.0:
+	set(value):
+		mist_veil_size = value
+		_apply_mist()
+## How fast the veils fold through each other: 0 still, 1 slow.
+@export_range(0.0, 10.0, 0.1) var mist_veil_speed := 1.0:
+	set(value):
+		mist_veil_speed = value
+		_apply_mist()
 ## Which way the mist drifts and how fast, in metres per second (x, z).
 @export var mist_drift := Vector2(0.12, 0.05):
 	set(value):
 		mist_drift = value
 		_apply_mist()
-## Metres from the camera within which the mist thins away, so it never
-## blinds a player who wades in it.
-@export_range(0.0, 20.0, 0.1) var mist_clear_near := 4.0:
+@export_subgroup("Stir")
+## How strongly the mist reacts to a kolver that wades: 0 not at all.
+@export_range(0.0, 2.0, 0.05) var mist_stir := 1.0:
 	set(value):
-		mist_clear_near = value
+		mist_stir = value
 		_apply_mist()
+## How far around a kolver the mist reacts, in metres.
+@export_range(0.2, 5.0, 0.1) var mist_stir_reach := 1.3:
+	set(value):
+		mist_stir_reach = value
+		_apply_mist()
+## Seconds the mist takes to close behind a kolver.
+@export_range(0.1, 20.0, 0.1) var mist_stir_settle := 3.0
 
 @export_group("Colours")
 @export var grass := Color("6a9a3c"):
@@ -165,12 +223,19 @@ var _watched_firm: Array[Node] = []
 ## points there are along x and z.
 var _ground := PackedFloat32Array()
 var _grid := Vector2i.ZERO
-var _mist: GPUParticles3D
+var _mist: MeshInstance3D
 var _mist_material: ShaderMaterial
 var _mist_pending := false
+## The map of the bog as it was last made, kept for mist_at(); null until asked.
+var _bog: Image
+## What stirs the mist, at most MAX_STIRS, and the places told for the coming
+## frame.
+var _stirs: Array[Stir] = []
+var _wading := PackedVector3Array()
 
 
 func _ready() -> void:
+	set_process(false)
 	_rebuild()
 
 
@@ -246,17 +311,41 @@ func _rebuild() -> void:
 		_build_collision(nx, nz, origin, heights)
 	_ground = heights
 	_grid = Vector2i(nx, nz)
+	_bog = null
 	_build_mist()
 
 
-## Where the puffs of the mist are born, in the world: about one point per
-## square metre of bog that is bog all round, at the height of a puff's
-## middle. Empty unless the field is boggy with `mist` on.
-func mist_sources() -> PackedVector3Array:
-	var points := PackedVector3Array()
-	for point in _mist_sources(_bog_mask()):
-		points.append(global_transform * point)
-	return points
+## How much mist may lie at a place in the world, seen from above: 0 where the
+## ground is firm, under open water or off the field, 1 well inside the bog.
+## The veils drift within that. 0 unless the field is boggy with `mist` on.
+func mist_at(point: Vector3) -> float:
+	if _bog == null:
+		var mask := _bog_mask()
+		if mask == null:
+			return 0.0
+		_bog = _bog_map(mask)
+	var uv := _map_from_field() * (global_transform.affine_inverse() * point)
+	if uv.x < 0.0 or uv.x > 1.0 or uv.z < 0.0 or uv.z > 1.0:
+		return 0.0
+	# Between four texels, as the shader reads it.
+	var x := clampf(uv.x * _bog.get_width() - 0.5, 0.0, _bog.get_width() - 1.0)
+	var y := clampf(uv.z * _bog.get_height() - 0.5, 0.0, _bog.get_height() - 1.0)
+	var x0 := int(x)
+	var y0 := int(y)
+	var x1 := mini(x0 + 1, _bog.get_width() - 1)
+	var y1 := mini(y0 + 1, _bog.get_height() - 1)
+	var near := lerpf(_bog.get_pixel(x0, y0).r, _bog.get_pixel(x1, y0).r, x - x0)
+	var far := lerpf(_bog.get_pixel(x0, y1).r, _bog.get_pixel(x1, y1).r, x - x0)
+	return smoothstep(0.0, mist_edge, lerpf(near, far, y - y0) * MIST_METRES - MIST_MARGIN)
+
+
+## Where kolvers wade this frame, in the world. The mist reacts there; places
+## off this field are left alone.
+func stir(points: PackedVector3Array) -> void:
+	if _mist == null or (points.is_empty() and _stirs.is_empty()):
+		return
+	_wading = points
+	set_process(true)
 
 
 ## The bog seen from above, one texel per `MIST_PITCH`: white where a kolver
@@ -307,28 +396,49 @@ func _under_water(point: Vector3, waters: Array[Array]) -> bool:
 	return false
 
 
-## The birth points of the puffs in the field's space: a jittered point in
-## every texel of the mask that is bog with its four neighbours, so a puff is
-## born at least a metre inside the bog.
-func _mist_sources(mask: Image) -> PackedVector3Array:
-	var points := PackedVector3Array()
-	if mask == null:
-		return points
-	var pitch := maxi(int(round(MIST_PITCH / cell)), 1) * cell
-	var origin := Vector2(-size.x * 0.5, -size.y * 0.5)
+## The mask as distances: for each texel how far it lies from the nearest place
+## without mist, 0 to 1 over MIST_METRES. Off the field counts as without.
+func _bog_map(mask: Image) -> Image:
 	var width := mask.get_width()
 	var depth := mask.get_height()
-	var data := mask.get_data()
-	var random := RandomNumberGenerator.new()
-	random.seed = 7
-	for j in range(1, depth - 1):
-		for i in range(1, width - 1):
-			var at := j * width + i
-			if data[at] == 0 or data[at - 1] == 0 or data[at + 1] == 0 or data[at - width] == 0 or data[at + width] == 0:
-				continue
-			points.append(Vector3(origin.x + (i + random.randf_range(-0.5, 0.5)) * pitch, mist_height * 0.3,
-					origin.y + (j + random.randf_range(-0.5, 0.5)) * pitch))
-	return points
+	var bog := mask.get_data()
+	var row := width + 2
+	var steps := PackedFloat32Array()
+	steps.resize(row * (depth + 2))
+	for j in depth:
+		for i in width:
+			if bog[j * width + i] != 0:
+				steps[(j + 1) * row + i + 1] = INF
+	# Two sweeps, each reaching for the neighbours already done.
+	for j in range(1, depth + 1):
+		for i in range(1, width + 1):
+			var at := j * row + i
+			if steps[at] > 0.0:
+				steps[at] = minf(minf(steps[at - 1], steps[at - row]) + 1.0,
+						minf(steps[at - row - 1], steps[at - row + 1]) + 1.41421)
+	var share := _mist_pitch() / MIST_METRES * 255.0
+	for j in range(depth, 0, -1):
+		for i in range(width, 0, -1):
+			var at := j * row + i
+			if steps[at] > 0.0:
+				steps[at] = minf(steps[at], minf(minf(steps[at + 1], steps[at + row]) + 1.0,
+						minf(steps[at + row + 1], steps[at + row - 1]) + 1.41421))
+			bog[(j - 1) * width + i - 1] = int(minf(steps[at] * share, 255.0))
+	return Image.create_from_data(width, depth, false, Image.FORMAT_L8, bog)
+
+
+func _mist_pitch() -> float:
+	return maxi(int(round(MIST_PITCH / cell)), 1) * cell
+
+
+## The field's own space to the map of the bog: uv in x and z.
+func _map_from_field() -> Transform3D:
+	var pitch := _mist_pitch()
+	var step := maxi(int(round(MIST_PITCH / cell)), 1)
+	var width := (_grid.x - 1) / step + 1
+	var depth := (_grid.y - 1) / step + 1
+	return Transform3D(Basis.from_scale(Vector3(1.0 / (pitch * width), 1.0, 1.0 / (pitch * depth))),
+			Vector3((0.5 + size.x * 0.5 / pitch) / width, 0.0, (0.5 + size.y * 0.5 / pitch) / depth))
 
 
 func _queue_mist() -> void:
@@ -338,102 +448,134 @@ func _queue_mist() -> void:
 	_build_mist.call_deferred()
 
 
-## Builds the mist anew from the bog: one GPUParticles3D, born at the sources,
-## at most `mist_max_puffs` puffs, no shadows, no collision.
+## Lays the mist anew, unless nobody looks at it here.
 func _build_mist() -> void:
 	_mist_pending = false
 	if _mist != null:
 		remove_child(_mist)
 		_mist.queue_free()
 		_mist = null
-	if DisplayServer.get_name() == "headless":
-		return
+	_bog = null
+	_stirs.clear()
+	if DisplayServer.get_name() != "headless":
+		lay_mist()
+
+
+## Makes the sheet over the bog: one flat rectangle that throws no shadow. Its
+## shader does the rest. (Tests call it on a headless host.)
+func lay_mist() -> void:
 	var mask := _bog_mask()
-	var sources := _mist_sources(mask)
-	if sources.is_empty():
+	if mask == null:
 		return
-	var pitch := maxi(int(round(MIST_PITCH / cell)), 1) * cell
-	var count := sources.size()
-	var columns := mini(count, 4096)
-	var rows := ceili(float(count) / columns)
-	var floats := PackedFloat32Array()
-	floats.resize(columns * rows * 3)
-	for index in count:
-		floats[index * 3] = sources[index].x
-		floats[index * 3 + 1] = sources[index].y
-		floats[index * 3 + 2] = sources[index].z
-	var points := ImageTexture.create_from_image(
-			Image.create_from_data(columns, rows, false, Image.FORMAT_RGBF, floats.to_byte_array()))
-
-	var process := ParticleProcessMaterial.new()
-	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
-	process.emission_point_texture = points
-	process.emission_point_count = count
-	process.gravity = Vector3.ZERO
-	process.flatness = 1.0
-	process.spread = 30.0
-	process.angle_min = -180.0
-	process.angle_max = 180.0
-	process.scale_min = 0.75
-	process.scale_max = 1.25
-	process.lifetime_randomness = 0.3
-	var swell := Curve.new()
-	swell.add_point(Vector2(0.0, 0.7))
-	swell.add_point(Vector2(1.0, 1.15))
-	process.scale_curve = CurveTexture.new()
-	process.scale_curve.curve = swell
-	var fade := Gradient.new()
-	fade.offsets = PackedFloat32Array([0.0, 0.3, 0.7, 1.0])
-	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
-	var ramp := GradientTexture1D.new()
-	ramp.gradient = fade
-	process.color_ramp = ramp
-
+	_bog = _bog_map(mask)
 	if _mist_material == null:
 		_mist_material = ShaderMaterial.new()
 		_mist_material.shader = MIST_SHADER
-	var mask_texture := ImageTexture.create_from_image(mask)
-	_mist_material.set_shader_parameter(&"bog", mask_texture)
-	var origin := Vector2(-size.x * 0.5, -size.y * 0.5)
-	var to_mask := Transform3D(
-			Basis.from_scale(Vector3(1.0 / (pitch * mask.get_width()), 1.0, 1.0 / (pitch * mask.get_height()))),
-			Vector3((0.5 - origin.x / pitch) / mask.get_width(), 0.0, (0.5 - origin.y / pitch) / mask.get_height()))
-	_mist_material.set_shader_parameter(&"bog_from_world", Projection(to_mask * global_transform.affine_inverse()))
+		_mist_material.set_shader_parameter(&"noise", MIST_NOISE)
+	_mist_material.set_shader_parameter(&"bog", ImageTexture.create_from_image(_bog))
+	_mist_material.set_shader_parameter(&"bog_metres", MIST_METRES)
+	_mist_material.set_shader_parameter(&"bog_margin", MIST_MARGIN)
+	_mist_material.set_shader_parameter(&"bog_from_world",
+			Projection(_map_from_field() * global_transform.affine_inverse()))
 
-	_mist = GPUParticles3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(size)
+	_mist = MeshInstance3D.new()
 	_mist.name = "Veennevel"
-	_mist.amount = clampi(int(count * pitch * pitch / (mist_spacing * mist_spacing)), 1, mist_max_puffs)
-	_mist.lifetime = MIST_LIFETIME
-	_mist.preprocess = MIST_LIFETIME
-	_mist.local_coords = false
-	_mist.process_material = process
-	_mist.draw_pass_1 = QuadMesh.new()
+	_mist.mesh = plane
 	_mist.material_override = _mist_material
 	_mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mist.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	var reach := mist_puff_size * 1.5
-	_mist.visibility_aabb = AABB(Vector3(origin.x - reach, -2.0, origin.y - reach),
-			Vector3(size.x + reach * 2.0, mist_height + 4.0, size.y + reach * 2.0))
+	# The shader places the sheet's height.
+	_mist.custom_aabb = AABB(Vector3(-size.x * 0.5, 0.0, -size.y * 0.5), Vector3(size.x, mist_height, size.y))
+	# Both see-through: the mist is drawn after the water, from any side.
+	for water in _level_nodes(WATER_GROUP):
+		_mist.sorting_offset = maxf(_mist.sorting_offset,
+				(water as Node3D).global_position.distance_to(global_position) + mist_height + 1.0)
 	_mist.set_meta(&"bouwsel", true)
 	add_child(_mist, false, Node.INTERNAL_MODE_BACK)
 	_apply_mist()
+	_apply_stirs()
 
 
-## Puts the Mist group's look on the mist that is built.
+## Puts the Mist group's look on the mist that is laid.
 func _apply_mist() -> void:
 	if _mist == null:
 		return
-	(_mist.draw_pass_1 as QuadMesh).size = Vector2(mist_puff_size, mist_puff_size * 0.5)
-	var process := _mist.process_material as ParticleProcessMaterial
-	var speed := mist_drift.length()
-	process.direction = Vector3(mist_drift.x, 0.0, mist_drift.y).normalized() if speed > 0.0 else Vector3.RIGHT
-	process.initial_velocity_min = speed * 0.6
-	process.initial_velocity_max = speed * 1.4
 	_mist_material.set_shader_parameter(&"colour", mist_colour)
+	_mist_material.set_shader_parameter(&"deep", mist_deep_colour)
+	_mist_material.set_shader_parameter(&"glow_colour", mist_glow_colour)
+	_mist_material.set_shader_parameter(&"glow", mist_glow)
+	_mist_material.set_shader_parameter(&"wisps", mist_glow_wisps)
 	_mist_material.set_shader_parameter(&"thickness", mist_thickness)
 	_mist_material.set_shader_parameter(&"top", mist_height)
+	_mist_material.set_shader_parameter(&"edge", mist_edge)
+	_mist_material.set_shader_parameter(&"clear_near", mist_clear_near)
+	_mist_material.set_shader_parameter(&"veil_size", mist_veil_size)
+	_mist_material.set_shader_parameter(&"veil_speed", mist_veil_speed)
 	_mist_material.set_shader_parameter(&"drift", mist_drift)
-	_mist_material.set_shader_parameter(&"clear_near", Vector2(mist_clear_near * 0.3, mist_clear_near))
+	_mist_material.set_shader_parameter(&"stir_amount", mist_stir)
+	_mist_material.set_shader_parameter(&"stir_reach", mist_stir_reach)
+
+
+## Runs only while something stirs the mist: carries each stir along with its
+## kolver, drags the wake after it and lets go of what no longer wades.
+func _process(delta: float) -> void:
+	var to_field := global_transform.affine_inverse()
+	var settle := 1.0 - exp(-delta * 3.0 / mist_stir_settle)
+	for one in _stirs:
+		one.wading = false
+	for point in _wading:
+		var local := to_field * point
+		if absf(local.x) > size.x * 0.5 or absf(local.z) > size.y * 0.5:
+			continue
+		var one := _stir_near(Vector2(point.x, point.z))
+		if one != null:
+			one.at = Vector2(point.x, point.z)
+			one.wading = true
+	_wading = PackedVector3Array()
+	for index in range(_stirs.size() - 1, -1, -1):
+		var one := _stirs[index]
+		one.tail = one.tail.lerp(one.at, settle)
+		one.strength = move_toward(one.strength, 1.0, delta * 2.0) if one.wading \
+				else move_toward(one.strength, 0.0, delta / mist_stir_settle)
+		if one.strength <= 0.0:
+			_stirs.remove_at(index)
+	_apply_stirs()
+	if _stirs.is_empty():
+		set_process(false)
+
+
+## The stir that was nearest to a place and is not taken this frame, or a new
+## one. Null when there is no room for another.
+func _stir_near(place: Vector2) -> Stir:
+	var found: Stir = null
+	var nearest := STIR_JUMP
+	for one in _stirs:
+		if not one.wading and place.distance_to(one.at) < nearest:
+			found = one
+			nearest = place.distance_to(one.at)
+	if found == null and _stirs.size() < MAX_STIRS:
+		found = Stir.new()
+		found.tail = place
+		_stirs.append(found)
+	return found
+
+
+func _apply_stirs() -> void:
+	if _mist == null:
+		return
+	var places := PackedVector4Array()
+	places.resize(MAX_STIRS)
+	var strengths := PackedFloat32Array()
+	strengths.resize(MAX_STIRS)
+	for index in _stirs.size():
+		var one := _stirs[index]
+		places[index] = Vector4(one.at.x, one.at.y, one.tail.x, one.tail.y)
+		strengths[index] = one.strength
+	_mist_material.set_shader_parameter(&"stir_place", places)
+	_mist_material.set_shader_parameter(&"stir_strength", strengths)
+	_mist_material.set_shader_parameter(&"stirs", _stirs.size())
 
 
 ## Every grid point within `reach` of the path's middle line, seen from
