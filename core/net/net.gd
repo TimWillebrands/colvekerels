@@ -10,6 +10,12 @@ extends Node
 ## host. Traffic comes in two kinds:
 ##   events   reliable, named, rare      (a strike, a spawn, a build)
 ##   streams  unreliable, batched, timed (positions, many times per second)
+##
+## A session plays one match after another. The host numbers them, and every
+## packet carries the number of the match it was sent in: a packet of another
+## match is dropped where it arrives, however late it comes. The host tells
+## every peer about the next match with a welcome, and from then on hears a
+## peer only once that peer has loaded it.
 
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const EnetTransport = preload("res://core/net/enet_transport.gd")
@@ -19,9 +25,15 @@ const JOIN_TIMEOUT_SECONDS := 8.0
 const EV_WELCOME := &"net:welcome"
 const EV_READY := &"net:ready"
 
+## Where this peer is with the match of now. CLOSED: there is none, and what
+## is sent goes nowhere. LOADING: modules register; what a client sends waits
+## until the host can hear it. PLAYING: traffic flows.
+enum Phase { CLOSED, LOADING, PLAYING }
+
 signal session_started
 signal session_ended(reason: String)
-## Client: the host told us which ruleset to load.
+## Client: the host told us which ruleset to load. It comes again for every
+## match of the session.
 signal welcomed(info: Dictionary)
 ## Host: a client finished loading and has received the state of every set.
 signal peer_joined(peer_id: int)
@@ -36,7 +48,10 @@ var _down: Dictionary = {}    # StringName -> stream record, host to clients
 var _up: Dictionary = {}      # StringName -> stream record, client to host
 var _sets: Dictionary = {}    # StringName -> ReplicatedSet
 var _ready_peers: Array[int] = [HOST_ID]
-var _ready_sent := false
+var _phase := Phase.CLOSED
+## The host's count of the matches of this session; 0 before the first.
+var _match_no := 0
+var _unsent: Array[Array] = []  # client: [event name, data] sent while loading
 var _joining := false
 var _join_elapsed := 0.0
 var _tick := 0
@@ -68,7 +83,6 @@ func join_session(address: String, port: int) -> bool:
 	if peer == null:
 		return false
 	multiplayer.multiplayer_peer = peer
-	_ready_sent = false
 	_have_offset = false
 	_joining = true
 	_join_elapsed = 0.0
@@ -86,17 +100,43 @@ func leave() -> void:
 		peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_ready_peers = [HOST_ID]
-	_ready_sent = false
+	_match_no = 0
 	_have_offset = false
 	_joining = false
 
 
-## Client: call once the match is loaded. The host then replays every set.
-func mark_ready() -> void:
+## A match is about to be loaded. On the host a new match begins with nobody
+## in it but the host.
+func begin_match() -> void:
+	end_match()
+	_phase = Phase.LOADING
 	if is_host():
+		_match_no += 1
+		_ready_peers = [HOST_ID]
+
+
+## The match is loaded. The host now welcomes everyone who is connected into
+## it; a client tells the host, which then replays every set.
+func mark_ready() -> void:
+	_phase = Phase.PLAYING
+	if is_host():
+		for peer_id in multiplayer.get_peers():
+			_welcome(peer_id)
 		return
-	_ready_sent = true
-	_rx_event.rpc_id(HOST_ID, String(EV_READY), null)
+	_rx_event.rpc_id(HOST_ID, _match_no, String(EV_READY), null)
+	for waiting: Array in _unsent:
+		_rx_event.rpc_id(HOST_ID, _match_no, String(waiting[0]), waiting[1])
+	_unsent.clear()
+
+
+## The match ends: forget everything modules registered.
+func end_match() -> void:
+	_phase = Phase.CLOSED
+	_unsent.clear()
+	_events.clear()
+	_down.clear()
+	_up.clear()
+	_sets.clear()
 
 
 ## True for the host and also when playing offline.
@@ -142,12 +182,17 @@ func off_event(event_name: StringName) -> void:
 	_events.erase(event_name)
 
 
-## Any peer: ask the host. On the host this is delivered at once.
+## Any peer: ask the host. On the host this is delivered at once. What a
+## client asks while it is still loading goes out when it is ready.
 func send_to_host(event_name: StringName, data: Variant = null) -> void:
+	if _phase == Phase.CLOSED:
+		return
 	if is_host():
 		_dispatch(event_name, local_id(), data)
+	elif _phase == Phase.LOADING:
+		_unsent.append([event_name, data])
 	else:
-		_rx_event.rpc_id(HOST_ID, String(event_name), data)
+		_rx_event.rpc_id(HOST_ID, _match_no, String(event_name), data)
 
 
 ## Host: tell one peer.
@@ -155,10 +200,12 @@ func send_to(peer_id: int, event_name: StringName, data: Variant = null) -> void
 	if not is_host():
 		push_error("[net] send_to is host-only")
 		return
+	if _phase == Phase.CLOSED:
+		return
 	if peer_id == local_id():
 		_dispatch(event_name, HOST_ID, data)
 	else:
-		_rx_event.rpc_id(peer_id, String(event_name), data)
+		_rx_event.rpc_id(peer_id, _match_no, String(event_name), data)
 
 
 ## Host: tell every loaded peer, and by default the host itself.
@@ -166,9 +213,11 @@ func broadcast(event_name: StringName, data: Variant = null, include_local: bool
 	if not is_host():
 		push_error("[net] broadcast is host-only")
 		return
+	if _phase == Phase.CLOSED:
+		return
 	for peer_id in _ready_peers:
 		if peer_id != local_id():
-			_rx_event.rpc_id(peer_id, String(event_name), data)
+			_rx_event.rpc_id(peer_id, _match_no, String(event_name), data)
 	if include_local:
 		_dispatch(event_name, HOST_ID, data)
 
@@ -204,14 +253,6 @@ func create_set(set_name: StringName, on_spawn: Callable, on_despawn: Callable, 
 	return created
 
 
-## Called when a match ends: forget everything modules registered.
-func clear_registrations() -> void:
-	_events.clear()
-	_down.clear()
-	_up.clear()
-	_sets.clear()
-
-
 func debug_text() -> String:
 	if not is_networked():
 		return "net: offline, tick %d" % _tick
@@ -230,7 +271,7 @@ func _physics_process(delta: float) -> void:
 		if _join_elapsed > JOIN_TIMEOUT_SECONDS:
 			_end_session("no answer from the host")
 		return
-	if not is_networked():
+	if not is_networked() or _phase != Phase.PLAYING:
 		return
 	if is_host():
 		var targets: Array[int] = []
@@ -241,7 +282,7 @@ func _physics_process(delta: float) -> void:
 			return
 		for stream_name: StringName in _down:
 			_pump(_down[stream_name], stream_name, delta, targets)
-	elif _ready_sent:
+	else:
 		var host_only: Array[int] = [HOST_ID]
 		for stream_name: StringName in _up:
 			_pump(_up[stream_name], stream_name, delta, host_only)
@@ -259,7 +300,7 @@ func _pump(stream: Dictionary, stream_name: StringName, delta: float, targets: A
 		if packet.is_empty():
 			continue
 		for peer_id in targets:
-			_rx_stream.rpc_id(peer_id, String(stream_name), _tick, packet)
+			_rx_stream.rpc_id(peer_id, _match_no, String(stream_name), _tick, packet)
 
 
 func _dispatch(event_name: StringName, sender: int, data: Variant) -> void:
@@ -296,17 +337,31 @@ func _observe_host_tick(host_tick_seen: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable", 0)
-func _rx_event(event_name: String, data: Variant) -> void:
+func _rx_event(match_no: int, event_name: String, data: Variant) -> void:
 	var sender := multiplayer.get_remote_sender_id()
-	if not is_host() and sender != HOST_ID:
+	var key := StringName(event_name)
+	if is_host():
+		if match_no != _match_no or not (key == EV_READY or _ready_peers.has(sender)):
+			return
+	elif sender != HOST_ID:
 		return
-	_dispatch(StringName(event_name), sender, data)
+	elif key == EV_WELCOME:
+		if match_no <= _match_no:
+			return
+		_match_no = match_no
+	elif match_no != _match_no:
+		return
+	if _phase == Phase.CLOSED and key != EV_WELCOME:
+		return  # sent before its sender heard that this match is over
+	_dispatch(key, sender, data)
 
 
 @rpc("any_peer", "call_remote", "unreliable", 1)
-func _rx_stream(stream_name: String, sent_tick: int, bytes: PackedByteArray) -> void:
+func _rx_stream(match_no: int, stream_name: String, sent_tick: int, bytes: PackedByteArray) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	var key := StringName(stream_name)
+	if match_no != _match_no:
+		return
 	if is_host():
 		if not _ready_peers.has(sender) or not _up.has(key):
 			return
@@ -331,11 +386,16 @@ func _rx_stream(stream_name: String, sent_tick: int, bytes: PackedByteArray) -> 
 
 func _on_peer_connected(peer_id: int) -> void:
 	transport.connected(multiplayer.multiplayer_peer, peer_id)
-	if not is_host():
-		return
+	# Between two matches there is nothing to be welcomed into yet;
+	# mark_ready() then does it.
+	if is_host() and _phase == Phase.PLAYING:
+		_welcome(peer_id)
+
+
+func _welcome(peer_id: int) -> void:
 	var info := welcome_info.duplicate()
 	info["tick"] = _tick
-	_rx_event.rpc_id(peer_id, String(EV_WELCOME), info)
+	_rx_event.rpc_id(peer_id, _match_no, String(EV_WELCOME), info)
 
 
 func _on_peer_disconnected(peer_id: int) -> void:

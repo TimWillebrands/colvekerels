@@ -49,7 +49,9 @@ func stop() -> void:
 	modules.clear()
 	if ctx != null:
 		ctx.bus.clear()
-		ctx.net.clear_registrations()
+		ctx.net.end_match()
+	# What is left of it until it is freed must not act in the next match.
+	process_mode = Node.PROCESS_MODE_DISABLED
 	queue_free()
 
 

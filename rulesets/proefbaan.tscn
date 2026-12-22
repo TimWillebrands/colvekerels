@@ -20,6 +20,7 @@
 [ext_resource type="PackedScene" path="res://modules/effecten/effecten.tscn" id="18_effecten"]
 [ext_resource type="PackedScene" path="res://modules/scherm/scherm.tscn" id="19_scherm"]
 [ext_resource type="PackedScene" path="res://modules/hud/hud.tscn" id="20_hud"]
+[ext_resource type="PackedScene" path="res://modules/veldtocht/veldtocht.tscn" id="21_veldtocht"]
 
 [node name="Proefbaan" type="Node3D"]
 script = ExtResource("1_match")
@@ -68,6 +69,8 @@ start_coins = 100000
 [node name="bouwsels" parent="." instance=ExtResource("16_bouwsels")]
 
 [node name="bouwmenu" parent="." instance=ExtResource("17_bouwmenu")]
+
+[node name="veldtocht" parent="." instance=ExtResource("21_veldtocht")]
 
 [node name="effecten" parent="." instance=ExtResource("18_effecten")]
 

@@ -1,0 +1,64 @@
+[gd_resource type="Resource" script_class="Veldtocht" format=3]
+
+[ext_resource type="Script" path="res://modules/veldtocht/veldtocht_verhaal.gd" id="1"]
+[ext_resource type="Script" path="res://modules/veldtocht/hoofdstuk.gd" id="2"]
+
+[sub_resource type="Resource" id="een"]
+script = ExtResource("2")
+id = "een"
+title = "Een"
+place = "ergens"
+ruleset = "res://tests/veldtocht_een.tscn"
+intro = "Intro van een."
+won_text = "Gewonnen: een."
+lost_text = "Verloren: een."
+
+[sub_resource type="Resource" id="twee"]
+script = ExtResource("2")
+id = "twee"
+title = "Twee"
+place = "ergens"
+ruleset = "res://tests/veldtocht_twee.tscn"
+requires = PackedStringArray("een")
+intro = "Intro van twee."
+won_text = "Gewonnen: twee."
+lost_text = "Verloren: twee."
+
+[sub_resource type="Resource" id="weg"]
+script = ExtResource("2")
+id = "weg"
+title = "Weg"
+place = "ergens"
+ruleset = "res://tests/bestaat_niet.tscn"
+intro = "Intro van weg."
+won_text = "Gewonnen: weg."
+lost_text = "Verloren: weg."
+
+[sub_resource type="Resource" id="dicht"]
+script = ExtResource("2")
+id = "dicht"
+title = "Dicht"
+place = "ergens"
+ruleset = "res://tests/kaasmarkt_kaal.tscn"
+intro = "Intro van dicht."
+won_text = "Gewonnen: dicht."
+lost_text = "Verloren: dicht."
+
+[sub_resource type="Resource" id="kring"]
+script = ExtResource("2")
+id = "kring"
+title = "Kring"
+place = "ergens"
+ruleset = "res://tests/veldtocht_een_b.tscn"
+requires = PackedStringArray("kring")
+intro = "Intro van kring."
+won_text = "Gewonnen: kring."
+lost_text = "Verloren: kring."
+
+[resource]
+script = ExtResource("1")
+id = "proef"
+title = "De Proef"
+prologue = "Proloog."
+hub = "res://tests/veldtocht_hub.tscn"
+chapters = Array[ExtResource("2")]([SubResource("een"), SubResource("twee"), SubResource("weg"), SubResource("dicht"), SubResource("kring")])

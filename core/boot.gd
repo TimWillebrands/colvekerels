@@ -7,10 +7,15 @@ extends Node
 ##   --join=ADDRESS[:PORT]  join a session
 ##   --ruleset=NAME         rulesets/NAME.tscn (host decides; clients follow)
 ##   --level=NAME           levels/NAME.tscn instead of the ruleset's own level
+##                          Both are for the first match; travel goes elsewhere.
 ##   --with=NAME:PATH       add a module (script or scene) on this peer; repeatable
 ##   --quit-after=SECONDS   exit with code 2 after a while (for tests)
 ##   --seed=N               the same random numbers every run (for tests)
 ##   --lockstep=...         play a session in turns; see core/net/lockstep.gd
+##
+## A session is one match after another. A module on the host asks for the next
+## one with ctx.travel(); the old match is stopped and freed first, then the
+## next one is loaded, and the host's welcome takes the clients along.
 
 const Args = preload("res://core/args.gd")
 const Bus = preload("res://core/bus.gd")
@@ -22,7 +27,9 @@ const MenuScene = preload("res://core/shell/menu.tscn")
 const Net = preload("res://core/net/net.gd")
 
 const DEFAULT_PORT := 24565
-const DEFAULT_RULESET := "kaasmarkt"
+const DEFAULT_RULESET := "proefbaan"
+## Arguments that say what the first match of a session is.
+const FIRST_MATCH_ARGS := ["ruleset", "level"]
 ## What the menu shows for the reasons core/net/net.gd gives.
 const REASONS := {
 	"host left": "De waard is vertrokken.",
@@ -38,6 +45,11 @@ var net: Net
 
 var _lockstep: Lockstep
 var _match: Match
+## The match that starts as soon as the one before it is gone, or null.
+var _next: Match
+## Handed to every match of the session; see core/context.gd.
+var _session: Dictionary = {}
+var _first_match := true
 var _menu: Menu
 
 
@@ -87,9 +99,19 @@ func _ready() -> void:
 		_show_menu("")
 
 
+## The old match is freed at the end of a tick; the next one starts in the tick
+## after it, so nothing of the one stands in the world of the other.
+func _physics_process(_delta: float) -> void:
+	if _next == null:
+		return
+	if _match != null:
+		_stop_match()
+	else:
+		_start_next()
+
+
 func _host(open_port: bool) -> void:
-	_stop_match()
-	net.leave()
+	_leave_session()
 	var ruleset := str(args.get("ruleset", DEFAULT_RULESET))
 	if open_port:
 		var port := int(str(args.get("port", DEFAULT_PORT)))
@@ -100,8 +122,9 @@ func _host(open_port: bool) -> void:
 			_fail("Niet iedereen van --lockstep heeft zich gemeld.")
 			return
 		print("[boot] hosting on port %d" % port)
-	net.welcome_info = {"ruleset": ruleset}
-	_start_match(ruleset)
+	_next = _make_match(ruleset)
+	if _next != null:
+		_start_next()
 
 
 func _join(target: String) -> void:
@@ -113,7 +136,7 @@ func _join(target: String) -> void:
 		port = int(target.substr(colon + 1))
 	if address == "":
 		address = "127.0.0.1"
-	_stop_match()
+	_leave_session()
 	if _lockstep != null:
 		if not _lockstep.join(address, port, str(args["lockstep"])):
 			_fail("Geen beurt gekregen van de waard op %s:%d." % [address, port])
@@ -127,39 +150,82 @@ func _join(target: String) -> void:
 		_menu.set_status("Verbinden met %s:%d..." % [address, port])
 
 
+## The host plays another match; a client that was still on its way to one
+## forgets that one.
 func _on_welcomed(info: Dictionary) -> void:
-	_start_match(str(info.get("ruleset", DEFAULT_RULESET)))
-	net.mark_ready()
+	var clear_first := _match != null or _next != null
+	_stop_match()
+	_drop_next()
+	_next = _make_match(str(info.get("ruleset", DEFAULT_RULESET)))
+	if _next != null and not clear_first:
+		_start_next()
 
 
-## `ruleset` is a name in rulesets/ or the path of a ruleset scene.
-func _start_match(ruleset: String) -> void:
-	_hide_menu()
-	var path := ruleset if ruleset.begins_with("res://") else "res://rulesets/%s.tscn" % ruleset
+## See travel() in core/context.gd.
+func _travel(ruleset: String) -> bool:
+	if not net.is_host() or _match == null or _next != null:
+		return false
+	_next = _instantiate(ruleset)
+	if _next == null:
+		push_warning("[boot] no journey: '%s' is missing or no ruleset" % ruleset)
+		return false
+	print("[boot] travelling to '%s'" % ruleset)
+	return true
+
+
+static func ruleset_path(ruleset: String) -> String:
+	return ruleset if ruleset.begins_with("res://") else "res://rulesets/%s.tscn" % ruleset
+
+
+## A ruleset that is loaded but does not play yet. When there is none the
+## session ends and this returns null.
+func _make_match(ruleset: String) -> Match:
+	var made := _instantiate(ruleset)
+	if made == null:
+		_fail("Regelstel '%s' ontbreekt of is geen regelstel." % ruleset)
+		return null
+	return made
+
+
+func _instantiate(ruleset: String) -> Match:
+	var path := ruleset_path(ruleset)
 	var scene: PackedScene = null
 	if ResourceLoader.exists(path):
 		scene = load(path) as PackedScene
-	var root: Node = null
-	if scene != null:
-		root = scene.instantiate()
-	if not (root is Match):
-		if root != null:
-			root.free()
-		_fail("Regelstel '%s' ontbreekt of is geen regelstel." % ruleset)
-		return
+	var root: Node = scene.instantiate() if scene != null else null
+	if root != null and not (root is Match):
+		root.free()
+		return null
+	return root
 
+
+func _start_next() -> void:
+	_hide_menu()
+	var path := _next.scene_file_path
 	var ctx := Context.new()
 	ctx.net = net
 	ctx.bus = Bus.new()
-	ctx.args = args
+	ctx.args = args.duplicate()
+	if not _first_match:
+		for key: String in FIRST_MATCH_ARGS:
+			ctx.args.erase(key)
+	_first_match = false
 	ctx.headless = headless
-	_match = root
+	ctx.ruleset = path
+	ctx.session = _session
+	ctx.on_travel = _travel
+	net.welcome_info = {"ruleset": path}
+	net.begin_match()
+	_match = _next
+	_next = null
 	_match.attach(ctx, Args.list(args, "with"))
 	add_child(_match)
 	if not _match.start():
-		_fail("Regelstel '%s' heeft geen stelsels." % ruleset)
+		_fail("Regelstel '%s' heeft geen stelsels." % path)
 		return
-	print("[boot] match '%s' started as %s, id %d" % [ruleset, "host" if net.is_host() else "client", net.local_id()])
+	print("[boot] match '%s' started as %s, id %d" % [
+		path.get_file().get_basename(), "host" if net.is_host() else "client", net.local_id()])
+	net.mark_ready()
 
 
 func _stop_match() -> void:
@@ -168,9 +234,23 @@ func _stop_match() -> void:
 		_match = null
 
 
+func _drop_next() -> void:
+	if _next != null:
+		_next.free()
+		_next = null
+
+
+func _leave_session() -> void:
+	_stop_match()
+	_drop_next()
+	net.leave()
+	_session = {}
+	_first_match = true
+
+
 func _on_session_ended(reason: String) -> void:
 	print("[boot] session ended: ", reason)
-	_stop_match()
+	_leave_session()
 	if headless:
 		get_tree().quit(1)
 	else:
@@ -180,8 +260,7 @@ func _on_session_ended(reason: String) -> void:
 
 func _fail(message: String) -> void:
 	push_warning("[boot] " + message)
-	_stop_match()
-	net.leave()
+	_leave_session()
 	if headless:
 		get_tree().quit(3)
 	else:

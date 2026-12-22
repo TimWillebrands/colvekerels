@@ -1,0 +1,52 @@
+# The campaign: the hub, a ball through the gate of the cheese market, called
+# off by a second ball, struck again; arrival with the class kept and the
+# intro on its sheet; the gate back to the hub.
+# args: --ruleset=proefbaan
+wait 2
+click left                  # captures the mouse
+state hub
+expect hub campaign_at == hub
+expect hub campaign_gates has kaasmarkt=open
+expect hub campaign_gates has warande=
+expect hub campaign_story == true
+expect hub campaign_to == ""
+shot 01_hub                 # the prologue, two gates, the board
+tap C                       # choose a class here: it must travel along
+wait 0.5
+tap 2
+wait 0.5
+state ambacht
+expect ambacht class == bouwkundige
+walkto -4.5 -4              # before the gate, on its axis
+aim -7.4 1.2 -9.2
+mouse left down
+wait 0.5
+mouse left up
+until campaign_to == kaasmarkt 5
+wait 0.8                    # the sheet with the prologue makes room
+shot 02_aftelling           # the line that counts, and the sign of the gate
+wait 1.5                    # the gates rest a moment after they were used
+aim -7.4 1.2 -9.2
+mouse left down
+wait 0.5
+mouse left up
+until campaign_to == "" 4   # called off
+state gebleven
+expect gebleven ruleset == proefbaan
+wait 2
+aim -7.4 1.2 -9.2
+mouse left down
+wait 0.5
+mouse left up
+until campaign_to == kaasmarkt 5
+until ruleset == kaasmarkt 12
+wait 1.5
+state aankomst
+shot 03_aankomst            # the intro on its sheet; no book: the class came along
+expect aankomst campaign_at == kaasmarkt
+expect aankomst campaign_story == true
+expect aankomst class == bouwkundige
+expect aankomst book_open == false
+expect aankomst mouse_captured == true
+expect aankomst phase == wacht
+quit

@@ -38,7 +38,8 @@ NO_VERDICT=71
 JOBS="${ALLES_JOBS:-$(nproc)}"
 
 KAAL="--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn"
-SOLO="$GODOT --headless --fixed-fps 60 --path . -- --solo --seed=1"
+# A campaign must not take a test elsewhere when it wins, nor remember it.
+SOLO="$GODOT --headless --fixed-fps 60 --path . -- --solo --seed=1 --veldtocht-terug=0 --veldtocht-bestand=geen"
 # The toy on a frozen level, so the real levels can change freely.
 SPEELGOED="--ruleset=speelgoed --level=res://tests/smoke_baan.tscn"
 
@@ -49,8 +50,8 @@ TESTS=(
 	"opstap|$SOLO $SPEELGOED --with=opstap:res://tests/opstap_module.gd"
 	"surf|$SOLO $SPEELGOED --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd"
 	"glijbanen|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/glijbanen_module.gd"
-	"baan|$SOLO --level=res://levels/kaasmarkt.tscn --with=baan:res://tests/baan_module.gd"
-	"figuur|$SOLO --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd"
+	"baan|$SOLO --ruleset=kaasmarkt --level=res://levels/kaasmarkt.tscn --with=baan:res://tests/baan_module.gd"
+	"figuur|$SOLO --ruleset=kaasmarkt --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd"
 	"geesten|$SOLO $KAAL --with=geesten:res://modules/geesten/geesten.tscn --with=test:res://tests/geesten_module.gd"
 	"inslag|$SOLO $KAAL --with=geesten:res://modules/geesten/geesten.tscn --with=test:res://tests/inslag_module.gd"
 	"slag|$SOLO $KAAL --with=geesten:res://modules/geesten/geesten.tscn --with=test:res://tests/slag_module.gd"
@@ -78,6 +79,9 @@ TESTS=(
 	"figuur_net|tests/figuur_net.sh"
 	"kaasmarkt_net|tests/kaasmarkt_net.sh"
 	"speel|$SOLO --ruleset=kaasmarkt --with=speel:res://tests/speel_module.gd --speel-tempo=8"
+	"reis_net|tests/reis_net.sh"
+	"veldtocht_net|tests/veldtocht_net.sh"
+	"veldtocht|$SOLO --ruleset=res://tests/veldtocht_hub.tscn --with=test:res://tests/veldtocht_module.gd --veldtocht-terug=1 --veldtocht-bestand=user://veldtocht-toets.json"
 )
 
 if [ "${1:-}" = "--lijst" ]; then

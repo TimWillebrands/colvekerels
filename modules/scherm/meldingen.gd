@@ -1,7 +1,14 @@
 extends Control
-## Banners, the cheese alarm and small toasts. Banners queue and show one at a
-## time on a red ribbon; the cheese alarm interrupts at once, briefly; toasts
-## stack under the player's board and fade by themselves.
+## Banners, the cheese alarm, small toasts, and what the campaign tells: its
+## story on a sheet of parchment and the countdown to the next journey as a
+## line. Banners queue and show one at a time on a red ribbon; the cheese alarm
+## interrupts at once, briefly; toasts stack under the player's board and fade
+## by themselves.
+##
+## The story stays as long as its text takes to read and goes by itself; a wave
+## that starts sends it away, and so does a countdown to the next journey.
+## While a screen covers the notes (the book at the start of a match) the time
+## to read does not run. Banners wait for it.
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
@@ -16,11 +23,24 @@ const STAR := "res://modules/scherm/beelden/ster.png"
 ## Banners older than this many in the queue are dropped, so they never lag.
 @export var max_queued := 3
 
+@export_group("Story")
+## How fast the story is taken to be read, in letters per second.
+@export_range(5.0, 60.0, 1.0) var story_letters_per_second := 17.0
+## It stays at least this long, in seconds.
+@export_range(1.0, 60.0, 0.5) var story_seconds_least := 5.0
+@export_range(0.0, 3.0, 0.05) var story_fade_seconds := 0.5
+## The countdown clicks during its last seconds, this many.
+@export_range(0, 10) var countdown_clicks := 3
+@export var countdown_text := "Naar %s over %d"
+@export var countdown_hub_text := "%s over %d"
+
 var ctx: RefCounted
 var scherm: Node
 
 var _queue: Array[Dictionary] = []
 var _showing := false
+var _reading := 0.0  # seconds left to read the story; 0: none is shown
+var _clicked := 0    # the second of the countdown that clicked last
 
 @onready var _banner: Control = %Banier
 @onready var _banner_picture: Plaatje = %BanierPlaatje
@@ -31,6 +51,13 @@ var _showing := false
 @onready var _alarm_sub: Label = %AlarmOnder
 @onready var _glow: Control = %Rood
 @onready var _toasts: VBoxContainer = %Berichten
+@onready var _story: Control = %Verhaal
+@onready var _story_title: Label = %VerhaalTitel
+@onready var _story_place: Label = %VerhaalPlaats
+@onready var _story_text: Label = %VerhaalTekst
+@onready var _countdown: Control = %Aftelling
+@onready var _countdown_line: Label = %AftellingTekst
+@onready var _countdown_help: Label = %AftellingUitleg
 
 
 func setup(context: RefCounted, owner_module: Node) -> void:
@@ -39,6 +66,8 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	_banner.modulate.a = 0.0
 	_alarm.modulate.a = 0.0
 	_glow.modulate.a = 0.0
+	_story.modulate.a = 0.0
+	_countdown.visible = false
 	ctx.bus.on(&"waves.phase", _on_phase)
 	ctx.bus.on(&"waves.cleared", _on_cleared)
 	ctx.bus.on(&"waves.cheese", _on_cheese)
@@ -46,6 +75,8 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	ctx.bus.on(&"progress.unlocked", _on_unlocked)
 	ctx.bus.on(&"class.changed", _on_class)
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.bus.on(&"campaign.story", _on_story)
+	ctx.bus.on(&"campaign.denied", _on_denied)
 
 
 ## A banner: a title on the ribbon, a line under it, optionally a picture.
@@ -53,7 +84,7 @@ func banner(title: String, sub := "", icon: Variant = null, names: Array = []) -
 	_queue.append({"title": title, "sub": sub, "icon": icon, "names": names})
 	while _queue.size() > max_queued:
 		_queue.pop_front()
-	if not _showing:
+	if not _showing and _reading <= 0.0:
 		_next_banner()
 
 
@@ -101,6 +132,64 @@ func _next_banner() -> void:
 	tween.chain().tween_callback(_next_banner)
 
 
+# --- the campaign --------------------------------------------------------------
+
+func _on_story(data: Dictionary) -> void:
+	if str(data.get("kind", "")) in ["won", "lost"]:
+		return  # the end screen tells that
+	var text := str(data.get("text", ""))
+	_story_title.text = str(data.get("title", ""))
+	_story_place.text = str(data.get("place", ""))
+	_story_place.visible = _story_place.text != ""
+	_story_text.text = text
+	_reading = maxf(text.length() / story_letters_per_second, story_seconds_least)
+	_story.create_tween().tween_property(_story, "modulate:a", 1.0, story_fade_seconds)
+	scherm.call(&"sound", "open")
+
+
+func _end_story() -> void:
+	if _reading <= 0.0 and _story.modulate.a <= 0.0:
+		return
+	_reading = 0.0
+	_story.create_tween().tween_property(_story, "modulate:a", 0.0, story_fade_seconds)
+	if not _showing:
+		_next_banner()
+
+
+func _on_denied(data: Dictionary) -> void:
+	toast(str(data.get("line", "")))
+	scherm.call(&"sound", "fout")
+
+
+func _process(delta: float) -> void:
+	if ctx == null:
+		return
+	if _reading > 0.0 and is_visible_in_tree():
+		_reading -= delta
+		if _reading <= 0.0:
+			_end_story()
+	_show_countdown()
+
+
+## The service is read every frame: it holds the seconds.
+func _show_countdown() -> void:
+	var going: Dictionary = Dienst.ask(ctx, &"campaign", &"countdown", [], {})
+	if not going.is_empty() and not _countdown.visible:
+		_end_story()
+	_countdown.visible = not going.is_empty()
+	_countdown.modulate.a = 1.0 - _story.modulate.a  # they share a place on the screen
+	if going.is_empty():
+		_clicked = 0
+		return
+	var left := ceili(float(going.get("seconds", 0.0)))
+	var title := str(going.get("title", ""))
+	_countdown_line.text = (countdown_hub_text if str(going.get("to", "")) == "" else countdown_text) % [title, left]
+	_countdown_help.visible = str(going.get("why", "")) == "gate"
+	if left != _clicked and left > 0 and left <= countdown_clicks:
+		scherm.call(&"sound", "klik")
+	_clicked = left
+
+
 # --- bus ---------------------------------------------------------------------
 
 func _on_phase(data: Dictionary) -> void:
@@ -113,6 +202,7 @@ func _on_phase(data: Dictionary) -> void:
 		return
 	if phase != "vloed":
 		return
+	_end_story()
 	var wave := int(data.get("wave", 0))
 	var count := int(data.get("of", 0))
 	var title := "Golf %d van %d" % [wave, count] if count > 0 else "Golf %d" % wave

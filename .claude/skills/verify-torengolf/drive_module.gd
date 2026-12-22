@@ -69,7 +69,14 @@ extends "res://core/module.gd"
 ##   until KEY OP VALUE [SECONDS] let the game run until a key of the snapshot holds, as in expect
 ##                                (default 20 s); not holding by then fails the run. Times a `state`
 ##                                to a moment in a ride: `until kolver_ground == ramp 5`.
+##   (veldtocht: a campaign adds campaign_at: hub or the chapter's id, campaign_won: the chapters
+##   won, campaign_to: where the countdown leads, "hub", a chapter or "", campaign_seconds,
+##   campaign_gates: id=state of each, campaign_story: the story sheet is in sight; and ruleset)
 ##   quit                         exit 0 if every expect held, else 1
+##
+## A scenario goes on when the game travels to another ruleset (ctx.travel):
+## the driver of the next match takes up where this one was. An `until` that
+## was waiting then waits on there; any other step that was cut off is over.
 ##
 ## Prints "[drive] ready" when the match has started, "[drive] PASS" or
 ## "[drive] FAIL ..." at the end.
@@ -149,18 +156,32 @@ func _module_start() -> void:
 		get_tree().quit(4)
 		return
 	DirAccess.make_dir_recursive_absolute(_out)
-	_log = FileAccess.open(_out.path_join("log.txt"), FileAccess.WRITE)
+	var before: Dictionary = ctx.session.get_or_add("drive", {})
+	var log_path := _out.path_join("log.txt")
+	_log = FileAccess.open(log_path, FileAccess.WRITE if before.is_empty() else FileAccess.READ_WRITE)
+	_log.seek_end()
 	var file := FileAccess.open(scenario, FileAccess.READ)
 	if file == null:
 		push_error("[drive] cannot read %s" % scenario)
 		get_tree().quit(4)
 		return
 	var lines := file.get_as_text().split("\n")
-	_note("ready: scenario %s, out %s" % [scenario, _out])
-	print("[drive] ready")
-	await get_tree().create_timer(0.5).timeout
-	for raw in lines:
-		var line := raw.split("#")[0].strip_edges()
+	var first := 0
+	if before.is_empty():
+		_note("ready: scenario %s, out %s" % [scenario, _out])
+		print("[drive] ready")
+		await get_tree().create_timer(0.5).timeout
+	else:
+		_states = before["states"]
+		_failures = before["failures"]
+		first = int(before["at"])
+		if not lines[first].strip_edges().begins_with("until"):
+			first += 1
+		_note("travelled to %s" % ctx.ruleset)
+	before.merge({"states": _states, "failures": _failures}, true)
+	for index in range(first, lines.size()):
+		before["at"] = index
+		var line := lines[index].split("#")[0].strip_edges()
 		if line == "":
 			continue
 		await _step(line)
@@ -516,6 +537,20 @@ func _snapshot() -> Dictionary:
 	for book: Node in get_tree().root.find_children("Boek", "Control", true, false):
 		s["book_open"] = (book as Control).is_visible_in_tree()
 		s["book_choosing"] = s["book_open"] and book.has_method("is_choosing") and book.is_choosing()
+	# --- veldtocht: the campaign ---
+	s["ruleset"] = ctx.ruleset.get_file().get_basename()
+	var campaign := ctx.service(&"campaign")
+	if campaign != null:
+		var going: Dictionary = campaign.countdown()
+		s["campaign_at"] = "hub" if campaign.in_hub() else str(campaign.current().get("id", ""))
+		s["campaign_to"] = "" if going.is_empty() else ("hub" if going["to"] == "" else str(going["to"]))
+		s["campaign_seconds"] = snappedf(going.get("seconds", 0.0), 0.1)
+		var gates: Array = campaign.chapters().map(func(c: Dictionary) -> String: return "%s=%s" % [c["id"], c["state"]])
+		s["campaign_gates"] = " ".join(gates)
+		s["campaign_won"] = " ".join(campaign.chapters().filter(func(c: Dictionary) -> bool: return c["state"] == "won").map(func(c: Dictionary) -> String: return c["id"]))
+		for sheet: Node in get_tree().root.find_children("Verhaal", "Control", true, false):
+			s["campaign_story"] = (sheet as Control).is_visible_in_tree() and (sheet as Control).modulate.a > 0.5
+	# --- end of veldtocht ---
 	var waves := ctx.service(&"waves")
 	if waves != null:
 		s["phase"] = str(waves.phase())

@@ -14,8 +14,11 @@ road to a hamlet's cheese market in six waves. The team strikes balls at them,
 builds three kinds of tower anywhere beside the road, builds out from the
 market with decks, ramps, ziplines and launchers that join at their edges,
 picks one of three classes by taking its start on a web of linked nodes, and
-grows along the way: each player on that web, the team on the guild's tree. It is the ruleset the game starts with; the toy is
-still there as `--ruleset=speelgoed`.
+grows along the way: each player on that web, the team on the guild's tree. The toy is still there as `--ruleset=speelgoed`.
+
+The game starts in the **proefbaan**, the test range, which is also the hub of
+a campaign: the Kaasnacht. Its gates lead to the chapters, of which the cheese
+market is the first. See "A campaign" below.
 
 ## Run
 
@@ -36,11 +39,15 @@ godot --path . -- --solo                     # straight into an offline match
 godot --path . -- --host                     # open a session on port 24565
 godot --path . -- --join=192.168.1.20        # join one (address[:port])
 godot --path . -- --solo --ruleset=speelgoed # the toy: a test course and pins
-godot --path . -- --solo --ruleset=proefbaan # the test range: every system, no waves
+godot --path . -- --solo --ruleset=kaasmarkt # straight into the cheese market
 godot --path . -- --solo --ruleset=warande   # chapter 2: the park, a winding lane at dusk
 godot --path . -- --solo --level=proefbaan   # another level than the ruleset's
 godot --headless --path . -- --host          # dedicated host, no window
 ```
+
+Without `--ruleset` a session starts in `proefbaan`: every system, no waves,
+and the gates of the campaign. `--ruleset` and `--level` count for the first
+match only; a journey through a gate brings its own.
 
 Controls: `WASD` move, `Space` jump (hold it to keep your speed from hop to
 hop), `Ctrl` crouch, `Shift` sprint, hold left mouse to wind up and release to
@@ -55,6 +62,11 @@ hits one spirit harder the farther it has flown. The Boogslag is the only one
 that explodes: it pulls spirits together where it lands and hurts them all. The
 Rolslag grows as it rolls: the ball colours, then glows, then throws sparks,
 and each time it hits harder and goes through more spirits.
+
+In the proefbaan: a ball struck through a gate, or a kolver standing still in
+it, sends everyone to that chapter after a countdown. Using a gate while the
+countdown runs calls it off. A gate in the chapter leads back the same way,
+and after a win or a loss everyone is brought back.
 
 In the cheese market: `G` begins the first wave and calls the next one early
 (that pays), `X` sells the tower you look at, `F3` shows the debug overlay.
@@ -117,6 +129,9 @@ Almost everything is a scene or a property. Code is for behaviour.
 | A level | `levels/proefbaan.tscn` | Move, turn, size and add pieces. |
 | The test range: dummies, spirit sources, pieces that stand from the start | `levels/proefbaan.tscn` | `Oefenpop` is a spirit that stands still and comes back (kind, health, board). `Geestenbron` sends walkers down its lane while G is on. `Bouwwerk` is a build piece placed in the level. Add them from `bouwdoos/`. |
 | The test range's purse, points, boards and meter | `rulesets/proefbaan.tscn` | Nodes `schatkist`, `aanwas` and `proef`. |
+| A campaign: its story, its chapters, their order | `veldtochten/kaasnacht.tres` | `prologue`, `hub`, `chapters`; each chapter's `ruleset`, `requires` and texts. See "A campaign". |
+| How long a countdown to a journey runs, the words on the gates | `modules/veldtocht/veldtocht.tscn`, or the node `veldtocht` in a ruleset | `start_seconds`, `leave_seconds`, `return_seconds`, `gate_rest_seconds`, the Words group. |
+| A gate: where it leads, its doorway, its sign | The `Tochtpoort` in a level | `chapter`, `doorway`, `doorstep`, `hold_seconds`, the sign's size, place and colours. |
 | How a kolver looks | `modules/kolvers/kolver.tscn` | The nodes under `Rig/Lijf`. |
 | How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
 | How the bog holds a kolver | `rulesets/kaasmarkt.tscn`, node `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |
@@ -284,6 +299,8 @@ Create Node dialog:
 | `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast, under a low mist (the Mist group) that stops at firm pieces and open water. |
 | `Sloot`, `Water` | A stream or ditch drawn like a road, and the sheet of water that fills it. |
 | `Straat`, `Plein` | Cobbles along a `Pad`, and a cobbled square. Paint only. `firm` makes a boggy `Veld` under them firm: on for a `Plein`, off for a `Straat`. A `Plein` with `build_from_edges` on offers a row of spots just inside each edge, like an `Aanleg` (`spot_spacing`, `spot_inset`). |
+| `Tochtpoort` | A gate to a chapter of the campaign, or back to the hub when `chapter` is empty. Its +Z is the side you come from. Shows its sign and its doorway in the editor. |
+| `Kroniek` | A board that shows the campaign's story. |
 | `Strooisel` | Strews one model over a circle: grass, flowers, bushes. Keeps off roads and water. |
 
 The box pieces build themselves from their properties, for blocking out.
@@ -295,6 +312,33 @@ A new kind of piece is a `@tool` script in `bouwdoos/` that builds itself with
 `bouwdoos/kit.gd`; `blok.gd` is the shortest example. A new kind of marker is
 a node that adds itself to a group; a module finds it with
 `arena.markers(group)`.
+
+### A campaign
+
+A campaign (a *veldtocht*) is a hub, a row of chapters and a story. The hub
+and every chapter are ordinary rulesets, and the module `veldtocht` takes the
+whole session from one to the other. Everything is made in the editor:
+
+1. **A chapter.** Make a ruleset with the module
+   `modules/veldtocht/veldtocht.tscn` in it and the campaign's file in its
+   `campaign`. Without that module nobody would come back, so the gate stays
+   shut. A chapter is won or lost when its waves are (`waves.phase`).
+2. **Its place in the story.** Open the campaign (`veldtochten/*.tres`), add a
+   `Hoofdstuk` to `chapters` and fill in its `id`, `title`, `place`, `ruleset`,
+   what it `requires` (ids of chapters to win first) and its texts. While the
+   ruleset does not exist yet the gate says that the road is not built.
+3. **A gate.** Put a `Tochtpoort` in the hub's level and pick the chapter in
+   its inspector. Put one with an empty `chapter` in the chapter's own level:
+   that one leads back. Keep it out of the way of the balls people play with.
+4. **A new campaign.** Make a new resource of type `Veldtocht` in
+   `veldtochten/`, set its `id` and `hub`, and give the hub's `veldtocht` node
+   and those of the chapters that file.
+
+The host keeps the progress: which chapters are won, and with how many cheeses
+at best. It is saved in `user://veldtocht-ID.json`; guests see the progress of
+the host they play with. `--veldtocht-bestand=PATH` uses another file, and
+`--veldtocht-bestand=geen` none. `--veldtocht-terug=0` leaves everyone in the
+chapter after a win or a loss, with the button to play again; the tests use it.
 
 ### Making a model
 
@@ -405,6 +449,7 @@ bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
 modellen/    models the game loads, made from art/ by tools/
+veldtochten/ campaigns: a story, its chapters and the hub
 sfeer/       the look: the morning scene, the material of the models,
 			 props that give light
 modules/     gameplay: every folder can be deleted or replaced
@@ -426,6 +471,7 @@ modules/     gameplay: every folder can be deleted or replaced
   bouwmenu/    choosing what to build: the groups and the build wheel
   effecten/    what you see and hear when something happens
   scherm/      the screens of the cheese market
+  veldtocht/   the campaign: gates, the countdown, progress, the story
 rulesets/    ruleset scenes: which modules make up a match
 tests/       modules that test and inspect, added with --with
 tools/       publishing models, pictures and sounds
@@ -471,6 +517,9 @@ ctx.bus.emit(&"stroke.struck", {...})
 ctx.provide(&"balls", self)                    # offer a service
 ctx.service(&"balls")                          # use one; may be null
 
+ctx.travel("kaasmarkt")                        # the host takes everyone to another ruleset
+ctx.session                                    # what outlives a match, on this peer
+
 ctx.net.is_host()
 ctx.net.on_event(&"slag:strike", handler)      # handler(sender_id, data)
 ctx.net.send_to_host(&"slag:strike", data)     # any peer asks the host
@@ -483,6 +532,15 @@ ctx.net.create_set(name, on_spawn, on_despawn) # host-owned things on all peers
 `core/net/synced_bodies.gd` wraps a set and a stream for the common case of
 rigid bodies that the host simulates and clients see: give it one factory
 that instantiates a scene. On clients the same scene is frozen and moved.
+
+`ctx.travel(ruleset)` ends the match and starts one with another ruleset (a
+name from `rulesets/` or a path) for the whole session. Only the host can; it
+returns false when it cannot (a client, no such scene, or a journey already
+begun). The connections stay and every module is made anew. What must outlive
+the match goes in `ctx.session`, a Dictionary that lasts until the session is
+left. Each peer has its own and nothing in it is sent, so send what others must
+know. Use one key per module (`ctx.session["ambachten"]`), and keep plain values
+in it: nodes and resources of a match are gone after it.
 
 Modules set up and start in the order they have in the ruleset scene.
 
@@ -535,6 +593,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
+| `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, the line on its gate and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `request_start(chapter)`, `request_return()`, `request_cancel()` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`,
@@ -542,7 +601,9 @@ The modules meet on the bus: `mob.spawned`, `mob.hit`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.cheese`,
 `match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
 `structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
-`progress.unlocked`, `mods.changed`, `buildmenu.opened`, `buildmenu.closed`. Effecten and scherm only listen; take
+`progress.unlocked`, `mods.changed`, `buildmenu.opened`, `buildmenu.closed`,
+`campaign.story`, `campaign.countdown`, `campaign.changed`,
+`campaign.denied`. Effecten and scherm only listen; take
 either out and the game still plays.
 
 A bonus is a named number in `mods`, such as `slag.schade`, `slag.herstel`
@@ -557,7 +618,9 @@ Level groups: `pad` (`Pad`), `kaasmarkt` (`Kaasmarkt`), `bouwverbod`
 (`Bouwverbod`), `aanleg` (`Aanleg`, `Plein`), `gildetafel` (`Gildetafel`,
 `covers(point)`: scherm opens the book there). Towers and pieces both keep off
 every `pad`. Towers keep out of every `bouwverbod`; pieces only out of one
-with `forbids_pieces` on. Pieces may start on the spots of an `aanleg`, and
+with `forbids_pieces` on. The campaign adds `tochtpoort` (`Tochtpoort`:
+`crossed(from, to)`, `covers(point)`, `show_sign(title, line, state)`) and
+`kroniek` (`Kroniek`: `show_story(title, text)`). Pieces may start on the spots of an `aanleg`, and
 join any socket node in the tree: the sides of a tower, the door of a house. A
 tower being placed joins a free edge of a deck the same way. A piece that may
 stretch (the vlonder) placed between two things that almost fit stretches a
@@ -585,6 +648,13 @@ them down; clients draw them 100 ms in the past and interpolate. A body that
 comes to rest is confirmed with one reliable message, so every peer agrees on
 where it stopped. Someone who joins late receives every set in its current
 state, the level included.
+
+A session can hold several matches, one after the other (`ctx.travel`). The
+host numbers them, and every packet carries the number of the match it was
+sent in. A packet of another match is dropped, so nothing left over from the
+old one reaches the new. What a client sends while it still loads is kept and
+goes out when it is ready. Someone who joins, or who loads slowly, gets the
+current match in its current state.
 
 Every peer must have the same scenes. Live edits from the editor reach only
 the game that editor started.
@@ -652,7 +722,7 @@ above the level.
 godot --path . -- --solo --with=shot:res://tests/shot_module.gd --shot=/tmp/shot.png
 ```
 
-Saves one screenshot and quits; see `tests/shot_module.gd` for the options.
+Saves one screenshot (of the proefbaan, or of the `--ruleset` you add) and quits; see `tests/shot_module.gd` for the options.
 
 The cheese market's modules each have a test that adds the module to a bare
 ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
@@ -675,7 +745,7 @@ towers have room between the bends.
 release and launch.
 
 ```sh
-godot --headless --fixed-fps 60 --path . -- --solo --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd
+godot --headless --fixed-fps 60 --path . -- --solo --ruleset=kaasmarkt --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd
 GODOT=/path/to/godot tests/figuur_net.sh
 ```
 
@@ -694,8 +764,15 @@ client joins and picks the other class, one joins late. It passes when all
 three see the same wave, cheeses, coins, towers and classes at the same
 moments.
 
+`tests/reis_net.sh` takes a host, a client and a late joiner through several
+journeys and checks that no packet of one match reaches another.
+`tests/veldtocht_module.gd` plays a small campaign alone: shut gates, a ball
+through a gate, calling a journey off, winning, losing, the save file.
+`tests/veldtocht_net.sh` does it with three peers, which must see the same
+campaign at the same moments. `tests/alles.sh` runs all three.
+
 ```sh
-godot --headless --fixed-fps 60 --path . -- --solo --with=speel:res://tests/speel_module.gd
+godot --headless --fixed-fps 60 --path . -- --solo --ruleset=kaasmarkt --veldtocht-terug=0 --with=speel:res://tests/speel_module.gd
 ```
 
 A bot plays a whole match and prints how each wave went: for checking that

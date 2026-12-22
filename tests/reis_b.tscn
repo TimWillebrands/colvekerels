@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://core/match.gd" id="1_match"]
+[ext_resource type="PackedScene" path="res://modules/arena/arena.tscn" id="2_arena"]
+[ext_resource type="PackedScene" path="res://tests/kaasmarkt_baan.tscn" id="3_baan"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/kolvers.tscn" id="4_kolvers"]
+[ext_resource type="PackedScene" path="res://modules/ballen/ballen.tscn" id="5_ballen"]
+
+[node name="ReisB" type="Node3D"]
+script = ExtResource("1_match")
+description = "The other end of the journey in tests/reis_net.sh."
+
+[node name="arena" parent="." instance=ExtResource("2_arena")]
+level = ExtResource("3_baan")
+
+[node name="kolvers" parent="." instance=ExtResource("4_kolvers")]
+
+[node name="ballen" parent="." instance=ExtResource("5_ballen")]

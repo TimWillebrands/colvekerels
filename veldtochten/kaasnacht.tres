@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="Veldtocht" format=3]
+
+[ext_resource type="Script" path="res://modules/veldtocht/veldtocht_verhaal.gd" id="1_veldtocht"]
+[ext_resource type="Script" path="res://modules/veldtocht/hoofdstuk.gd" id="2_hoofdstuk"]
+
+[sub_resource type="Resource" id="kaasmarkt"]
+script = ExtResource("2_hoofdstuk")
+id = "kaasmarkt"
+title = "De Kaasmarkt"
+place = "Veenwoude, bij de waag"
+ruleset = "res://rulesets/kaasmarkt.tscn"
+intro = "Het eerste licht. Op de markt liggen twintig feestkazen, geteld, gewogen en in het register bijgeschreven. Van het veen komt mist, en in de mist komt bezoek dat niet op de lijst staat. Het gilde wordt verzocht de kazen te behouden, alle twintig, en het bezoek uit te laten."
+won_text = "De waagmeester heeft nageteld en is niet ontevreden. Wat er nog ligt, kan hier niet blijven liggen: de mist weet nu waar de markt is. De kazen gaan vanavond op de berrie naar de Warande, waar een kelder is met een slot erop."
+lost_text = "De markt is leeg. De waagmeester heeft een nul in het register geschreven en die onderstreept. Er is gelukkig meer kaas in Veenwoude, en morgenochtend is het weer eerste licht."
+
+[sub_resource type="Resource" id="warande"]
+script = ExtResource("2_hoofdstuk")
+id = "warande"
+title = "De Warande"
+place = "de lusthof van de heer"
+ruleset = "res://rulesets/warande.tscn"
+requires = PackedStringArray("kaasmarkt")
+intro = "De geredde kazen liggen in de kelder onder de koepel. Het schemert. De geesten komen binnen door de parkpoort en houden zich keurig aan het tuinpad, want het zijn dieven en geen barbaren. De tuinman vraagt of men het gazon wil ontzien."
+won_text = "De koepel staat, de kelder is dicht en het gazon is naar omstandigheden redelijk. De Waterwolf heeft een brief laten bezorgen waarin hij zich op zijn rechten beroept. Het gilde heeft hem voor kennisgeving aangenomen."
+lost_text = "De kelder staat open en er hangt een zeer nette kwijting aan de deur, voor ontvangen kaas. De tuinman wijst erop dat het tuinpad in elk geval onbeschadigd is."
+
+[resource]
+script = ExtResource("1_veldtocht")
+id = "kaasnacht"
+title = "De Kaasnacht"
+prologue = "Winter 1338, drie dagen voor het vijfhonderdste Keringsfeest. Naar oud dijkrecht legt ieder dorp twintig kazen op de feesttafel: wie kaas brengt, houdt de eed, en wie de eed houdt, houdt de dijk. Dat weet de Waterwolf ook. Hij stuurt geen water maar geesten, en die komen om de kaas. Het kolfgilde van Veenwoude is het dijkleger. Een ander is er niet."
+hub = "res://rulesets/proefbaan.tscn"
+chapters = Array[ExtResource("2_hoofdstuk")]([SubResource("kaasmarkt"), SubResource("warande")])
