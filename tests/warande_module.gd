@@ -18,8 +18,8 @@ const TOWER_SPOTS: Array[Vector3] = [
 ## Metres of lane an arrow tower covers when it stands between two stretches.
 ## Beside one straight stretch it is about 20.
 const DOUBLE_COVER := 28.0
-## Firm, level places kept free beside the start.
-const OPEN_SPOTS: Array[Vector3] = [Vector3(18.5, 0.0, 28.0), Vector3(37.2, 0.0, 29.0)]
+## The guild table and the gate to the hub, and how far before each somebody stands to use it.
+const USED_FROM := {&"gildetafel": 1.6, &"tochtpoort": 2.5}
 
 var _problems: PackedStringArray = []
 
@@ -91,12 +91,15 @@ func _check_firm(arena: Object) -> void:
 		_expect(not hit.is_empty() and absf(spot.global_position.y - float(hit.position.y)) < 1.0, "%s not on the ground" % spot.name)
 		_expect(not _solid_at(spot.global_position + Vector3.UP * 1.0, 0.4), "%s is inside something" % spot.name)
 		_expect(not _boggy(hit, arena), "%s stands in the bog" % spot.name)
-	for at in OPEN_SPOTS:
-		for angle in 8:
-			var rim := at + Vector3.FORWARD.rotated(Vector3.UP, TAU * angle / 8.0) * 1.6
-			var hit := _down(rim)
-			_expect(not hit.is_empty() and absf(float(hit.position.y)) < 0.1 and not _boggy(hit, arena), "the open corner at %s is not level and firm" % at)
-		_expect(not _solid_at(at + Vector3.UP * 1.9, 1.7), "something stands in the open corner at %s" % at)
+	for group: StringName in USED_FROM:
+		var pieces: Array = arena.markers(group)
+		_expect(pieces.size() == 1, "%d of %s" % [pieces.size(), group])
+		for piece: Node3D in pieces:
+			var at := piece.global_transform * Vector3(0.0, 0.0, USED_FROM[group])
+			for angle in 8:
+				var hit := _down(at + Vector3.FORWARD.rotated(Vector3.UP, TAU * angle / 8.0) * 0.5)
+				_expect(not hit.is_empty() and absf(float(hit.position.y)) < 0.1 and not _boggy(hit, arena), "the ground before %s is not level and firm" % piece.name)
+			_expect(not _solid_at(at + Vector3.UP * 1.0, 0.6), "something stands before %s" % piece.name)
 	_expect(arena.markers(&"drassig").size() == 2, "boggy fields %d" % arena.markers(&"drassig").size())
 	_expect(_boggy(_down(Vector3(-32.0, 0.0, 11.0)), arena), "the reed land is not boggy")
 
