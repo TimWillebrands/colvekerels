@@ -13,6 +13,7 @@ extends "res://core/module.gd"
 ## and a client each build a tower; every peer reports the towers it sees
 ## and the host compares them.
 
+const Clock = preload("res://core/clock.gd")
 const NepGeesten = preload("res://tests/torens_nep_geesten.gd")
 
 class StillBrain extends RefCounted:
@@ -69,10 +70,10 @@ var _expected_reports := 2
 func _module_setup() -> void:
 	ctx.bus.on(&"tower.built", func(data: Dictionary) -> void:
 		_built.append(int(data["id"]))
-		_built_at[int(data["id"])] = _now())
+		_built_at[int(data["id"])] = Clock.now())
 	ctx.bus.on(&"tower.ready", func(data: Dictionary) -> void:
 		_ready_ids.append(int(data["id"]))
-		_ready_at[int(data["id"])] = _now())
+		_ready_at[int(data["id"])] = Clock.now())
 	ctx.bus.on(&"tower.fired", func(data: Dictionary) -> void:
 		_fired[str(data["kind"])] = int(_fired.get(str(data["kind"]), 0)) + 1)
 	ctx.bus.on(&"tower.denied", func(data: Dictionary) -> void:
@@ -98,10 +99,6 @@ func _module_start() -> void:
 func _physics_process(delta: float) -> void:
 	if _mobs != null:
 		_mobs.tick(delta)
-
-
-func _now() -> float:
-	return Time.get_ticks_msec() / 1000.0
 
 
 # --- solo ----------------------------------------------------------------------
@@ -427,12 +424,12 @@ func _build(towers: Object, kolvers: Object, kind: String, at: Vector3) -> int:
 
 
 func _until_ready(id: int, limit: float) -> float:
-	var start: float = _built_at.get(id, _now())
+	var start: float = _built_at.get(id, Clock.now())
 	var waited := 0.0
 	while not _ready_ids.has(id) and waited < limit:
 		await get_tree().physics_frame
 		waited += get_physics_process_delta_time()
-	return float(_ready_at.get(id, _now())) - start
+	return float(_ready_at.get(id, Clock.now())) - start
 
 
 func _reason(towers: Object, what: String, kind: String, at: Vector3, wanted: String) -> void:

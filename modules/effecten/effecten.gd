@@ -15,6 +15,7 @@ extends "res://core/module.gd"
 ## Audio buses: makes "Effecten", "Muziek" and "Scherm" under Master when
 ## they do not exist, and removes the ones it made at teardown.
 
+const Clock = preload("res://core/clock.gd")
 const Vonk = preload("res://modules/effecten/vonk.gd")
 
 ## The reactions. Order does not matter; every one that matches plays.
@@ -287,7 +288,7 @@ func _show(effect: Uitwerking, at: Vector3, strength: float, data: Dictionary) -
 	stats["scenes"] += 1
 	if effect.follow_seconds > 0.0 and effect.anchor in [Uitwerking.Anker.SPELER, Uitwerking.Anker.IKZELF]:
 		var peer: Variant = _local_id if effect.anchor == Uitwerking.Anker.IKZELF else data.get(effect.anchor_key)
-		_follows.append({"node": node, "peer": peer, "until": _now() + effect.follow_seconds, "offset": effect.offset})
+		_follows.append({"node": node, "peer": peer, "until": Clock.now() + effect.follow_seconds, "offset": effect.offset})
 
 
 func _unfollow(node: Node3D) -> void:
@@ -375,7 +376,7 @@ func _sound(effect: Uitwerking, data: Dictionary, at: Variant, strength: float) 
 	var stream := effect.sound_for(data)
 	if stream == null:
 		return
-	var now := _now()
+	var now := Clock.now()
 	var last: float = _last_sound.get(effect, -1000.0)
 	if now - last < effect.min_seconds:
 		return
@@ -453,10 +454,6 @@ func _set_bus_volume(bus_name: StringName, volume: float) -> void:
 		AudioServer.set_bus_volume_db(index, volume)
 
 
-func _now() -> float:
-	return Time.get_ticks_msec() / 1000.0
-
-
 # --- every frame -------------------------------------------------------------
 
 func _process(delta: float) -> void:
@@ -470,7 +467,7 @@ func _process(delta: float) -> void:
 func _update_follows() -> void:
 	if _follows.is_empty():
 		return
-	var now := _now()
+	var now := Clock.now()
 	for i in range(_follows.size() - 1, -1, -1):
 		var follow: Dictionary = _follows[i]
 		var node: Node3D = follow["node"]

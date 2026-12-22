@@ -86,6 +86,7 @@ extends "res://core/module.gd"
 ##   open both mouse buttons, the mouse wheel, Esc and every other key press.
 
 const InputUtil = preload("res://core/input_util.gd")
+const Clock = preload("res://core/clock.gd")
 
 ## The services whose kinds the menu lists, in this order.
 const SOURCES: Array[StringName] = [&"towers", &"structures"]
@@ -139,7 +140,7 @@ var _hover_group := ""
 var _hover := ""
 ## The pointer left the middle or a number key was used since it opened.
 var _steered := false
-var _opened_msec := 0
+var _opened_at := 0.0
 ## Mouse buttons pressed while the wheel was open: their release is not for
 ## anyone else either.
 var _swallow: Dictionary = {}
@@ -285,7 +286,7 @@ func open_wheel() -> bool:
 	_hover_group = ""
 	_hover = ""
 	_steered = false
-	_opened_msec = Time.get_ticks_msec()
+	_opened_at = Clock.now()
 	_rest_stroke()
 	ctx.bus.emit(&"buildmenu.opened", {"group": _shown})
 	return true
@@ -320,7 +321,7 @@ func release_wheel() -> String:
 
 ## Letting go now would be a short tap: soon after opening, without steering.
 func _is_tap() -> bool:
-	return not _steered and Time.get_ticks_msec() - _opened_msec < int(tap_seconds * 1000.0)
+	return not _steered and Clock.now() - _opened_at < tap_seconds
 
 
 func _let_go(aimed: Dictionary) -> String:

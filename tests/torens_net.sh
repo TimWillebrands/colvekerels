@@ -5,27 +5,11 @@
 #
 #   GODOT=/path/to/godot tests/torens_net.sh
 set -u
-
-GODOT="${GODOT:-godot}"
-PORT="${PORT:-24613}"
-cd "$(dirname "$0")/.." || exit 1
-LOGS="$(mktemp -d)"
+. "$(dirname "$0")/net.sh"
 COMMON=(--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn
 	--with=torens:res://modules/torens/torens.tscn --with=test:res://tests/torens_module.gd)
 
-"$GODOT" --headless --path . -- --host --port="$PORT" "${COMMON[@]}" --torens-net=host --torens-reports=2 --quit-after=60 >"$LOGS/host.log" 2>&1 &
-HOST_PID=$!
-sleep 2
-"$GODOT" --headless --path . -- --join="127.0.0.1:$PORT" "${COMMON[@]}" --torens-net=client --quit-after=40 >"$LOGS/client.log" 2>&1
-CLIENT=$?
-"$GODOT" --headless --path . -- --join="127.0.0.1:$PORT" "${COMMON[@]}" --torens-net=late --quit-after=30 >"$LOGS/late.log" 2>&1
-LATE=$?
-wait "$HOST_PID"
-HOST=$?
-
-for name in host client late; do
-	echo "--- $name"
-	grep -E "^\[torens\]|^TORENS|SCRIPT ERROR|Parse Error|ERROR: \[" "$LOGS/$name.log" | head -40
-done
-echo "--- exit codes: host=$HOST client=$CLIENT late=$LATE (logs in $LOGS)"
-[ "$HOST" -eq 0 ] && [ "$CLIENT" -eq 0 ] && [ "$LATE" -eq 0 ]
+host client@120,late@client "${COMMON[@]}" --torens-net=host --torens-reports=2 --quit-after=60
+join client "${COMMON[@]}" --torens-net=client --quit-after=40
+join late "${COMMON[@]}" --torens-net=late --quit-after=30
+finish "^\[torens\]|^TORENS"
