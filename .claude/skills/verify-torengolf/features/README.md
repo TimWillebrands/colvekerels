@@ -51,6 +51,6 @@ then has exactly four H2 sections, in this order:
 - [Build and sell a tower](./toren-bouwen.md): the group Torens (1 is the arrow tower), place with left mouse, sell with X. Proven: `scenarios/toren_bouwen.txt`.
 - [Build decks and other pieces](./bouwsels.md): the groups Basis, Glijbanen and Navigatie, edge, stack and grid, the glijbaan drop, bend and run-up, fine turning on open ground, X removes. Proven: `scenarios/vlonders_bouwen.txt`, `scenarios/trap_en_ladder.txt`, `scenarios/surflijn_bouwen.txt`, `scenarios/toren_aan_vlonder.txt`.
 - [Start a wave](./golven.md): G begins the first wave and calls the next one early. Proven: `scenarios/golf_starten.txt`.
-- [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, R and the mouse wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt` (speelgoed).
+- [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, the cooldown, the three strokes, keys 1 to 3, R and the mouse wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt`, `slag_herstel.txt`, `slag_drijven.txt`, `slag_rollen.txt`, `slag_boog.txt` (speelgoed).
 - [The mist on the bog](./veennevel.md): a low mist on the bog, none on the square, a cloud at a wading kolver's feet. Proven: `scenarios/veennevel.txt` (screenshots).
 - [The book](./boek.md): Tab opens it: the growth web and the guild tree, where points are spent. Proven by `boek`.

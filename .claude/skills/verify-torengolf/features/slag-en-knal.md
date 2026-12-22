@@ -1,14 +1,21 @@
 # Strike, change stroke, blast
 
 The player holds left mouse to wind up (a bar fills and the ball's path is
-drawn) and lets go to strike a ball. R or the mouse wheel changes the stroke
-(Drijfslag, Boogslag, ...), named under the crosshair. Right mouse sets off a
+drawn) and lets go to strike a ball. After that the stroke has to recover. 1, 2
+and 3 choose a stroke, R or the mouse wheel goes to the next; its name is under
+the crosshair. The Drijfslag zooms and hits harder from far, the Boogslag
+explodes, the Rolslag grows as it rolls. Right mouse sets off a
 blast that pushes balls and, aimed at the feet, launches the kolver upward.
 
 ## Sub-features
 
 - `strike-windup`: holding left mouse shows the wind-up bar and the path.
 - `strike-release`: letting go strikes; a ball appears and flies.
+- `stroke-cooldown`: striking too soon does nothing; the display says how long is left, in red.
+- `stroke-choose`: 1, 2 or 3 chooses a stroke, with the same cooldown running.
+- `drive-snipe`: the Drijfslag zooms the view while winding up and hits harder from farther.
+- `roll-grow`: the Rolslag's ball colours, glows, then throws sparks.
+- `arc-explode`: only the Boogslag pulls spirits together and hurts them all.
 - `stroke-cycle`: R or the mouse wheel changes the stroke.
 - `blast-jump`: right mouse at your feet launches you.
 - `pins-reset`: T stands the pins up again (speelgoed).
@@ -24,13 +31,20 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 Preconditions:
 
 - A speelgoed run: `drive.sh slag_en_knal` (its `# args:` line says `--ruleset=speelgoed`).
-- Proven scenario: `scenarios/slag_en_knal.txt`.
+- Proven scenarios: `scenarios/slag_en_knal.txt`, and `slag_herstel.txt`, `slag_drijven.txt`,
+  `slag_rollen.txt` and `slag_boog.txt` for the strokes.
 
 - **Capture.** `click left`, `wait 0.5`, `state start`: `mouse_captured` is `true`, `balls` is `0`.
 - **Wind up and strike.** `mouse left down`, `wait 0.8`, `shot 01_windup`, `mouse left up`,
   `wait 2`, `state struck`, `shot 02_struck`. `struck.balls` is above 0.
 - **Change stroke.** `tap R`, `wait 0.3`, `state cycled`: `cycled.stroke` differs from
   `start.stroke` (`drijf` to `boog`).
+- **Cooldown.** `drive.sh slag_herstel`: `stroke_cooldown` is above 0 after a strike,
+  `strokes_denied` goes up on a second click, also after choosing another stroke.
+- **Drive.** `drive.sh slag_drijven`: `view_zoom` goes to 2.5 while winding up; `last_hit` is
+  higher from 25 m (`last_hit_flown`) than from 7 m, and `impacts` stays 0.
+- **Roll.** `drive.sh slag_rollen`: `ball_heat` climbs through 1, 2 and 3; look at the pictures.
+- **Arc.** `drive.sh slag_boog`: `impacts` goes up and the shot shows the ring.
 - **Blast-jump.** `look 0 900`, `wait 0.2`, `click right`, `wait 0.3`, `state blasted`,
   `shot 03_blast`: `blasted.kolver_y` is above `start.kolver_y` (5.7 against 2.0 when proven).
 - **Pins.** `tap T`, `wait 1`, `state reset`: `pins_standing` is back at its start value. Not yet run.
@@ -39,6 +53,8 @@ Preconditions:
 ## Gotchas
 
 - The first click with a free mouse only captures it; it does not strike.
+- A strike within the cooldown (2 to 4 s) is refused. Wait, or expect `strokes_denied`.
+- The number keys choose strokes in speelgoed. Where the build menu runs it may still take them.
 - A wind-up shorter than about 0.3 s is a weak strike. Use `wait 0.8` or more.
 - The kolver's height after a blast peaks and falls; take `state` about 0.3 s after the click.
 - In kaasmarkt a strike also hits spirits. Use speelgoed to test the stroke on its own.
