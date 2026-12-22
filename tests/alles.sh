@@ -56,6 +56,7 @@ TESTS=(
 	"slag|$SOLO $KAAL --with=geesten:res://modules/geesten/geesten.tscn --with=test:res://tests/slag_module.gd"
 	"golven|$SOLO $KAAL --with=schatkist:res://modules/schatkist/schatkist.tscn --with=golven:res://modules/golven/golven.tscn --with=test:res://tests/golven_module.gd"
 	"schatkist|$SOLO $KAAL --with=schatkist:res://modules/schatkist/schatkist.tscn --with=test:res://tests/schatkist_module.gd"
+	"warande|$SOLO --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://levels/warande.tscn --with=torens:res://modules/torens/torens.tscn --with=warande:res://tests/warande_module.gd"
 	"torens|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=test:res://tests/torens_module.gd"
 	"ambachten|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=test:res://tests/ambachten_module.gd"
 	"aanwas|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=aanwas:res://modules/aanwas/aanwas.tscn --with=test:res://tests/aanwas_module.gd"

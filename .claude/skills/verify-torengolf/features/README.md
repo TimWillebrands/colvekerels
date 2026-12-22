@@ -54,3 +54,4 @@ then has exactly four H2 sections, in this order:
 - [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, the cooldown, the three strokes, keys 1 to 3, R and the mouse wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt`, `slag_herstel.txt`, `slag_drijven.txt`, `slag_rollen.txt`, `slag_boog.txt` (speelgoed).
 - [The mist on the bog](./veennevel.md): a low mist on the bog, none on the square, a cloud at a wading kolver's feet. Proven: `scenarios/veennevel.txt` (screenshots).
 - [The book](./boek.md): it lies on the guild table where a level has one, else Tab opens it anywhere: the growth web and the guild tree, where points are spent. Proven: `scenarios/gildetafel.txt`, `scenarios/boek.txt`.
+- [De Warande, the park level](./warande.md): `--ruleset=warande`: the lane, bridges, bog, where towers go. Proven: `scenarios/warande.txt`, `scenarios/warande_rondje.txt`, `scenarios/warande_moeras.txt`.

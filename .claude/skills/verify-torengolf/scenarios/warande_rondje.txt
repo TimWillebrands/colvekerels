@@ -1,0 +1,48 @@
+# args: --ruleset=warande
+# De Warande on foot: up the pavilion's stair, over the footbridge, down into
+# the stream and out again, and a deck on the lawn.
+wait 3
+tap 1
+wait 1
+state start
+walkto 22.6 19              # past the pavilion's west corner
+walkto 22.4 25              # to the foot of the stair
+walkto 26.6 25              # up onto the terrace
+state terras
+shot 01_terras
+expect terras kolver_y > 1.4
+walkto 22.4 25
+walkto 21.5 18
+walkto 17.6 12              # past the statue and its hedges
+walkto 17.6 2
+walkto 22.6 1.6
+walkto 22.3 -4.4
+walkto 21.5 -9.4            # the top of the footbridge
+state voetbrug
+shot 02_voetbrug
+expect voetbrug kolver_y > 0.6
+walkto 21.3 -14.6
+walkto 24.6 -14.6
+walkto 24.6 -10.2           # down into the stream
+state beek
+shot 03_beek
+expect beek kolver_y < -0.5
+walkto 24.6 -4.6            # and out on the other side: water is not a wall
+state overkant
+expect overkant kolver_y > -0.2
+walkto 24.6 -2
+face 22 1.4                 # the bank itself is hemmed in by the bridges
+aim 22.4 0 1.4
+down Q
+wait 0.4
+look 200 0                  # Basis, the deck
+wait 0.3
+up Q
+wait 0.4
+shot 04_vlonder_ghost
+click left
+wait 0.6
+state vlonder
+shot 05_vlonder
+expect vlonder structures == 1
+quit

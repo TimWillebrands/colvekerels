@@ -37,6 +37,7 @@ godot --path . -- --host                     # open a session on port 24565
 godot --path . -- --join=192.168.1.20        # join one (address[:port])
 godot --path . -- --solo --ruleset=speelgoed # the toy: a test course and pins
 godot --path . -- --solo --ruleset=proefbaan # the test range: every system, no waves
+godot --path . -- --solo --ruleset=warande   # chapter 2: the park, a winding lane at dusk
 godot --path . -- --solo --level=proefbaan   # another level than the ruleset's
 godot --headless --path . -- --host          # dedicated host, no window
 ```
@@ -170,6 +171,24 @@ For the cheese market:
 | The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
+
+For the park, De Warande (chapter 2):
+
+| To change | Open | And edit |
+| --- | --- | --- |
+| The waves of the chapter | `rulesets/warande.tscn`, node `golven` | The `waves` list, kept in this scene; `difficulty` for the whole chapter. |
+| What the team may spend before the first wave | `rulesets/warande.tscn` | `start_coins` on `schatkist`, `start_points` and `start_team_points` on `aanwas`. |
+| The lane | `levels/warande.tscn`, `Laan/Pad` | Draw the curve. Keep about 12 m between stretches that run side by side, so a tower between them reaches both. Where the lane meets the stream, move a `Bruggen/Brug*` along: the lawn makes no dam (`dam_under_roads` is off). |
+| The stream and the pond | `Grond/BeekIn`, `Vijver`, `BeekUit` | Their curves, `width`, `depth`, `bank`. A bank under 50 degrees can be walked out of. |
+| Where the ground is bog | `Grond/VijverMoeras`, `Grond/Rietland` | Two boggy fields 3 cm above the lawn: move, turn or size them. The rest of the park is firm. |
+| Trees, hedges, lanterns, benches, reed | `Groen`, `Tuin`, `Lantaarns` | Move them. `RietVijver*` stands sunk with its `water_margin` at -1, so it grows in the water. |
+| The dusk: sky, sun, fog, colour | `sfeer/schemer.tscn` | As `sfeer/ochtend.tscn`. |
+| The light of the pavilion | `sfeer/koepel.tscn` | The lights under `Ramen`. |
+
+`levels/warande/maak_baan.py` wrote the first version of the level; running it
+again overwrites edits made in the editor. The park's own models are `koepel`,
+`parkbrug` (a level bridge for a lane), `parkbank`, `heg`, `standbeeld`,
+`fontein` and `riet`.
 
 A property changed on a module inside a ruleset scene is kept in that ruleset
 only; the module's own scene holds the defaults.
@@ -648,6 +667,8 @@ cooldown, what each stroke does, keys 1 to 3, on `speelgoed`), `ritten_module.gd
 a zipline and being thrown by a launcher, with measured speeds and heights)
 and `baan_module.gd`. Their
 expectations follow the scenes' numbers, so tuning does not break them.
+`warande_module.gd` checks the park level: lane, bridges, start, and that
+towers have room between the bends.
 `geesten_net.sh`, `golven_net.sh`, `torens_net.sh`, `bouwsels_net.sh` and
 `aanwas_net.sh` run a host, a client and a late joiner for one module each;
 `ritten_net.sh` has a host and a client that each must see the other's grab,

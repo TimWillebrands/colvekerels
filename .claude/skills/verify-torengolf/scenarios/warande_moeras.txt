@@ -1,0 +1,31 @@
+# args: --ruleset=warande
+# De Warande: from the pavilion west along the lane, over the western bridge,
+# into the bog of the reed land. The park is firm but for the reed land and the
+# pond's banks; there a kolver sinks in and hardly moves.
+wait 3
+tap 1
+wait 1
+walkto 22 12
+walkto 15 14
+walkto 9 21
+walkto -7 21
+walkto -13 14
+walkto -13 3                # over the western bridge
+walkto -19 -3
+walkto -28 0.6
+down W
+wait 0.4
+state gazon
+up W
+expect gazon kolver_speed > 3.0
+walkto -28.4 6
+face -28.4 40
+hold W 2.5                  # into the reed land
+down W
+wait 0.5
+state moeras
+shot 06_moeras
+up W
+expect moeras kolver_speed < 1.0
+expect moeras kolver_z > 7.5
+quit
