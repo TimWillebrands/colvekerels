@@ -61,6 +61,10 @@ var pull_left := 0.0     # seconds of pull left
 var pull_rate := 0.0     # metres a second
 var slow_factor := 1.0
 var slow_left := 0.0
+var stands := false      # it stands at a post instead of walking its road
+var post_d := 0.0        # the post: distance along the road
+var post_o := 0.0        # and offset
+var rest_left := 0.0     # seconds it still stays where it was moved to
 var prev_d := 0.0
 var prev_o := 0.0
 

@@ -10,6 +10,12 @@ extends "res://core/module.gd"
 ##   kinds() -> Array[String]           info(kind) -> {id, label, hp, speed, reward, steals, icon,
 ##                                      toughness, push_resistance}
 ##   spawn(kind, lane = 0, hp_scale = 1.0) -> id, or -1        (host)
+##   stand(kind, lane, distance, offset = 0.0, hp_scale = 1.0) -> id, or -1   (host)
+##                                      a spirit that stands at that place of its road (metres
+##                                      along it, metres right of its middle) and does not walk
+##                                      it: a target for a training ground. Knocked, pushed or
+##                                      pulled away it rests `post_rest_seconds` and walks back.
+##                                      It does not sway and never reaches the market.
 ##   ids() -> Array[int]                alive_count() -> int
 ##   position_of(id) -> Vector3 (middle of its body) or null
 ##   progress_of(id) -> float           metres along its road, -1.0 when unknown
@@ -120,6 +126,11 @@ const PER_PACKET := 64
 ## slow a file down; they cannot hold it in place.
 @export_range(0.05, 1.0, 0.05) var push_share := 0.4
 
+@export_group("Standing")
+## Seconds a spirit that stands at a post (stand()) stays where a knock, a
+## push or a pull left it, before it walks back.
+@export_range(0.0, 10.0, 0.1) var post_rest_seconds := 1.0
+
 @export_group("Network")
 ## State updates per second. Read once, when the match starts.
 @export var send_hz := 20.0
@@ -205,6 +216,22 @@ func spawn(kind: String, lane: int = 0, hp_scale: float = 1.0) -> int:
 	})
 
 
+func stand(kind: String, lane: int, distance: float, offset: float = 0.0, hp_scale: float = 1.0) -> int:
+	if not ctx.net.is_host() or _geesten.size() >= max_spirits:
+		return -1
+	var soort: Soort = _by_id.get(kind)
+	var pad := _pad(lane)
+	if soort == null or soort.scene == null or pad == null:
+		return -1
+	var health := maxf(soort.hp * hp_scale, 1.0)
+	# Short of the road's end: the end is where a spirit leaves with a cheese.
+	var at := clampf(distance, 0.0, maxf(pad.length() - 0.5, 0.0))
+	return _set.spawn({
+		"k": kind, "l": lane, "d": at, "o": offset, "hp": health, "mhp": health,
+		"s": randf() * TAU, "post": true,
+	})
+
+
 func ids() -> Array[int]:
 	var found: Array[int] = []
 	found.assign(_geesten.keys())
@@ -286,7 +313,9 @@ func push(id: int, metres: float, _by: int = 0) -> void:
 		return
 	var taken := metres * (1.0 - geest.soort.push_resistance)
 	if metres >= 0.0:
-		taken = minf(taken, geest.walked * push_share)
+		# One that stands takes the push in full: it walks back by itself.
+		if not geest.stands:
+			taken = minf(taken, geest.walked * push_share)
 		if taken < 0.05:
 			return
 		geest.walked = 0.0
@@ -374,7 +403,7 @@ func _physics_process(delta: float) -> void:
 			if geest.pad == null:
 				continue
 		_step(geest, delta)
-		if geest.d >= geest.pad.length():
+		if geest.d >= geest.pad.length() and not geest.stands:
 			leaked.append(geest)
 	for geest in leaked:
 		if not geest.ending:
@@ -397,9 +426,12 @@ func _step(geest: Geest, delta: float) -> void:
 		if geest.slow_left <= 0.0:
 			geest.slow_factor = 1.0
 			geest.cold = false
-	var stride := soort.speed * geest.slow_factor * geest.surge_at(geest.t) * delta
+	var pace := soort.speed * geest.slow_factor * delta
+	var stride := pace * geest.surge_at(geest.t)
+	if geest.stands:
+		stride = _to_post(geest, pace, delta)
 	geest.d += stride
-	geest.walked += stride
+	geest.walked += absf(stride)
 	# A push slides it back smoothly: each tick a share of what is left.
 	var share := 1.0 - exp(-delta / maxf(slide_seconds, 0.01))
 	if absf(geest.slide_d) > 0.0005:
@@ -420,8 +452,23 @@ func _step(geest: Geest, delta: float) -> void:
 		geest.d += step.x
 		geest.base_o += step.y
 	geest.d = maxf(geest.d, 0.0)
-	geest.o = clampf(geest.base_o + geest.sway_at(geest.t), -half, half)
+	var sway := 0.0 if geest.stands else geest.sway_at(geest.t)
+	geest.o = clampf(geest.base_o + sway, -half, half)
 	geest.centre = geest.origin_at(geest.d, geest.o) + Vector3.UP * geest.centre_height
+
+
+## Host: how far a spirit that stands walks along its road this tick: toward
+## its post and no further, once nothing moves it and it has rested. Brings it
+## back sideways too.
+func _to_post(geest: Geest, pace: float, delta: float) -> float:
+	if absf(geest.slide_d) > 0.01 or absf(geest.slide_o) > 0.01 or geest.pull_left > 0.0:
+		geest.rest_left = post_rest_seconds
+		return 0.0
+	if geest.rest_left > 0.0:
+		geest.rest_left -= delta
+		return 0.0
+	geest.base_o = move_toward(geest.base_o, geest.post_o, pace)
+	return clampf(geest.post_d - geest.d, -pace, pace)
 
 
 func _end(geest: Geest, how: int, by: int, source: StringName) -> void:
@@ -663,6 +710,9 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	geest.prev_o = geest.o
 	geest.hp = float(data.get("hp", soort.hp))
 	geest.max_hp = float(data.get("mhp", soort.hp))
+	geest.stands = bool(data.get("post", false))
+	geest.post_d = geest.d
+	geest.post_o = geest.o
 	geest.pad = _pad(geest.lane)
 	geest.visible = false
 	geest.name = "Geest%d" % id
