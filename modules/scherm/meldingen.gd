@@ -244,7 +244,8 @@ func _on_levelup(data: Dictionary) -> void:
 	var peer := int(data.get("peer", 0))
 	var level := int(data.get("level", 0))
 	if peer == Dienst.local_id(ctx):
-		banner("Niveau %d" % level, "Een punt erbij. Besteed het in het boek (Tab).", STAR)
+		var where := "aan de gildetafel" if scherm != null and scherm.call(&"has_table") else "in het boek (Tab)"
+		banner("Niveau %d" % level, "Een punt erbij. Besteed het %s." % where, STAR)
 	else:
 		toast("Kolver %d is nu niveau %d" % [peer, level])
 

@@ -47,8 +47,8 @@ extends "res://core/module.gd"
 ##                                zipline the kolver hangs from or -1, world_joins: how many sockets
 ##                                not on a piece (the level's spots, a tower's or a house's sides)
 ##                                have a piece joined flush to them, aim_hit: where the build aim
-##                                from the eyes meets the world; build_group: the group the build
-##                                bar shows, wheel_open, wheel_group and wheel_hover: the group and
+##                                from the eyes meets the world; build_group: the group of the kind
+##                                taken up last, wheel_open, wheel_group and wheel_hover: the group and
 ##                                the kind the build wheel points at; view_yaw and view_pitch: where
 ##                                the kolver looks, in radians; stroke_charge: the wind-up, 0 to 1;
 ##                                strokes: how many strokes the local player has swung since the
