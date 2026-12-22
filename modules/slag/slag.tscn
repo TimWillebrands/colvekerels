@@ -2,11 +2,15 @@
 
 [ext_resource type="Script" path="res://modules/slag/slag.gd" id="1_vi8wk"]
 [ext_resource type="Script" path="res://modules/slag/slag_soort.gd" id="2_aklgq"]
+[ext_resource type="Texture2D" path="res://modules/slag/beelden/slag_drijf.png" id="3_drijf"]
+[ext_resource type="Texture2D" path="res://modules/slag/beelden/slag_boog.png" id="4_boog"]
+[ext_resource type="Texture2D" path="res://modules/slag/beelden/slag_rol.png" id="5_rol"]
 
 [sub_resource type="Resource" id="Resource_wotrj"]
 resource_name = "Drijfslag"
 script = ExtResource("2_aklgq")
 hint = "Eén geest, van verre. Hoe langer de vlucht, hoe harder de klap."
+icon = ExtResource("3_drijf")
 cooldown = 3.0
 spin = 1.0
 loft_deg = 5.5
@@ -30,6 +34,7 @@ script = ExtResource("2_aklgq")
 id = "boog"
 label = "Boogslag"
 hint = "Hoog erover en met een plof ertussen. Laden kost geduld."
+icon = ExtResource("4_boog")
 cooldown = 4.0
 loft_deg = 48.0
 min_speed = 6.0
@@ -44,6 +49,7 @@ script = ExtResource("2_aklgq")
 id = "rol"
 label = "Rolslag"
 hint = "Gun hem een aanloop: wie lang rolt, wordt heet en rolt door."
+icon = ExtResource("5_rol")
 cooldown = 2.2
 loft_deg = 0.0
 pitch_gain = 0.0
