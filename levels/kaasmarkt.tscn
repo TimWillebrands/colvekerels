@@ -34,6 +34,9 @@
 [ext_resource type="Script" uid="uid://byaweoc2pl6j7" path="res://bouwdoos/strooisel.gd" id="32_strooisel"]
 [ext_resource type="PackedScene" uid="uid://beh76hinljquu" path="res://modellen/bloemen.glb" id="33_bloemen"]
 [ext_resource type="PackedScene" path="res://sfeer/ochtend.tscn" id="sfeer_avondschemer"]
+[ext_resource type="Script" path="res://bouwdoos/tochtpoort.gd" id="t_poort"]
+[ext_resource type="PackedScene" path="res://modellen/tochtpoort.glb" id="t_m_poort"]
+[ext_resource type="FontFile" path="res://modules/scherm/letters/IMFellEnglish-Regular.ttf" id="t_letter"]
 
 [sub_resource type="Curve3D" id="Weg_curve"]
 _data = {
@@ -1587,3 +1590,11 @@ transform = Transform3D(-0.9919, 0, 0.1271, 0, 1, 0, -0.1271, 0, -0.9919, 58, 0,
 script = ExtResource("10_model")
 model = ExtResource("29_knotwilg")
 solid = false
+
+[node name="Tocht" type="Node3D" parent="."]
+
+[node name="PoortTerug" type="StaticBody3D" parent="Tocht"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 39.5, 0, 20)
+script = ExtResource("t_poort")
+font = ExtResource("t_letter")
+model = ExtResource("t_m_poort")

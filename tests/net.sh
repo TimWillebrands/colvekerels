@@ -16,6 +16,9 @@
 # log lines that match PATTERN and exits 0 when every peer exited 0. A test
 # with its own verdict calls `wait_peers` and reads ${EXIT[NAME]}.
 #
+# A campaign (modules/veldtocht) brings nobody back to the hub and keeps no
+# file, unless ARGS say otherwise: the last argument of a name counts.
+#
 # PORT picks the port; by default it is one that no other test holds, so
 # tests can run side by side. LOGS picks the folder of the logs. NET_LIMIT is the
 # seconds a peer may take on the wall clock.
@@ -54,7 +57,7 @@ _peer() {
 	local name="$1" seed_no_other_peer_has=$((${#NAMES[@]} + 1))
 	shift
 	timeout --foreground "${NET_LIMIT:-120}" "$GODOT" --headless --fixed-fps 60 --path . -- \
-		--seed="$seed_no_other_peer_has" "$@" >"$LOGS/$name.log" 2>&1 &
+		--seed="$seed_no_other_peer_has" --veldtocht-terug=0 --veldtocht-bestand=geen "$@" >"$LOGS/$name.log" 2>&1 &
 	NAMES+=("$name")
 	PIDS+=("$!")
 }

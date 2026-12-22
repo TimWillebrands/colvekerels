@@ -26,6 +26,11 @@
 [ext_resource type="PackedScene" uid="uid://dblae05vn1qck" path="res://modellen/graspol.glb" id="24_m_graspol"]
 [ext_resource type="PackedScene" uid="uid://bovm3f6tl53bp" path="res://modellen/struik.glb" id="25_m_struik"]
 [ext_resource type="Script" uid="uid://byaweoc2pl6j7" path="res://bouwdoos/strooisel.gd" id="26_strooisel"]
+[ext_resource type="Script" path="res://bouwdoos/tochtpoort.gd" id="t_poort"]
+[ext_resource type="Script" path="res://bouwdoos/kroniek.gd" id="t_kroniek"]
+[ext_resource type="PackedScene" path="res://modellen/tochtpoort.glb" id="t_m_poort"]
+[ext_resource type="PackedScene" path="res://modellen/kroniek.glb" id="t_m_kroniek"]
+[ext_resource type="FontFile" path="res://modules/scherm/letters/IMFellEnglish-Regular.ttf" id="t_letter"]
 
 [sub_resource type="Curve3D" id="Sloot_curve"]
 _data = {
@@ -1703,3 +1708,25 @@ model = ExtResource("25_m_struik")
 count = 16
 radius = 14.0
 random_seed = 7
+
+[node name="Tocht" type="Node3D" parent="."]
+
+[node name="PoortKaasmarkt" type="StaticBody3D" parent="Tocht"]
+transform = Transform3D(0.8554, 0, 0.518, 0, 1, 0, -0.518, 0, 0.8554, -7.4, 0, -9.2)
+script = ExtResource("t_poort")
+chapter = "kaasmarkt"
+font = ExtResource("t_letter")
+model = ExtResource("t_m_poort")
+
+[node name="PoortWarande" type="StaticBody3D" parent="Tocht"]
+transform = Transform3D(0.6613, 0, -0.7501, 0, 1, 0, 0.7501, 0, 0.6613, 9.3, 0, -5.2)
+script = ExtResource("t_poort")
+chapter = "warande"
+font = ExtResource("t_letter")
+model = ExtResource("t_m_poort")
+
+[node name="Kroniek" type="StaticBody3D" parent="Tocht"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 9.8, 0, 1.2)
+script = ExtResource("t_kroniek")
+font = ExtResource("t_letter")
+model = ExtResource("t_m_kroniek")

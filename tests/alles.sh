@@ -38,7 +38,8 @@ NO_VERDICT=71
 JOBS="${ALLES_JOBS:-$(nproc)}"
 
 KAAL="--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn"
-SOLO="$GODOT --headless --fixed-fps 60 --path . -- --solo --seed=1"
+# A campaign must not take a test elsewhere when it wins, nor remember it.
+SOLO="$GODOT --headless --fixed-fps 60 --path . -- --solo --seed=1 --veldtocht-terug=0 --veldtocht-bestand=geen"
 
 TESTS=(
 	"loop|$SOLO --ruleset=speelgoed --with=loop:res://tests/loop_module.gd"
@@ -73,6 +74,8 @@ TESTS=(
 	"kaasmarkt_net|tests/kaasmarkt_net.sh"
 	"speel|$SOLO --ruleset=kaasmarkt --with=speel:res://tests/speel_module.gd --speel-tempo=8"
 	"reis_net|tests/reis_net.sh"
+	"veldtocht_net|tests/veldtocht_net.sh"
+	"veldtocht|$SOLO --ruleset=res://tests/veldtocht_hub.tscn --with=test:res://tests/veldtocht_module.gd --veldtocht-terug=1 --veldtocht-bestand=user://veldtocht-toets.json"
 )
 
 if [ "${1:-}" = "--lijst" ]; then

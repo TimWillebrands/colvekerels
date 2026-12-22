@@ -27,9 +27,12 @@ extends "res://core/module.gd"
 ## leaves). Reacts to "waves.phase" and "kolver.spawned".
 ## Net: "ambachten:ask" (to the host), "ambachten:set" [peer, kind] and
 ## "ambachten:all" {peer: kind} (late joiners).
-## Classes survive "match.reset".
+## Classes survive "match.reset". The class the local player asked for and got
+## is kept in ctx.session and asked for again in the next match; the default
+## class is not, so a player who never chose still gets to choose there.
 
 const Soort = preload("res://modules/ambachten/ambacht.gd")
+const SESSION_KEY := "ambachten"
 
 ## The classes to choose from, in the order the picker shows them.
 @export var ambachten: Array[Soort] = []
@@ -43,6 +46,7 @@ const Soort = preload("res://modules/ambachten/ambacht.gd")
 @export var default_without_waves := true
 
 var _classes: Dictionary = {}  # peer id -> class id
+var _asked := ""  # what the local player asked for last
 
 
 func _module_setup() -> void:
@@ -55,6 +59,10 @@ func _module_setup() -> void:
 
 
 func _module_start() -> void:
+	# Before the defaults are handed out: the class chosen in an earlier match.
+	var kept := str(ctx.session.get(SESSION_KEY, ""))
+	if kept != "":
+		request_class(kept)
 	if not ctx.net.is_host():
 		return
 	ctx.net.peer_joined.connect(_host_on_joined)
@@ -88,6 +96,7 @@ func class_of(peer_id: int) -> String:
 
 
 func request_class(kind: String) -> void:
+	_asked = kind
 	ctx.net.send_to_host(&"ambachten:ask", kind)
 
 
@@ -165,6 +174,8 @@ func _on_set(_sender: int, payload: Variant) -> void:
 	else:
 		_classes[peer_id] = kind
 		_show_look(peer_id)
+		if peer_id == ctx.net.local_id() and kind == _asked:
+			ctx.session[SESSION_KEY] = kind
 	ctx.bus.emit(&"class.changed", {"peer": peer_id, "kind": kind})
 
 

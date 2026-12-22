@@ -1,0 +1,76 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://bouwdoos/baan.gd" id="1"]
+[ext_resource type="Script" path="res://bouwdoos/blok.gd" id="2"]
+[ext_resource type="Script" path="res://bouwdoos/startplek.gd" id="3"]
+[ext_resource type="Script" path="res://bouwdoos/tochtpoort.gd" id="4"]
+[ext_resource type="Script" path="res://bouwdoos/kroniek.gd" id="5"]
+[ext_resource type="PackedScene" path="res://modellen/tochtpoort.glb" id="6"]
+[ext_resource type="PackedScene" path="res://modellen/kroniek.glb" id="7"]
+
+[node name="Plein" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Vloer" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+script = ExtResource("2")
+size = Vector3(80, 1, 60)
+
+[node name="Startplek1" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.3, 12)
+script = ExtResource("3")
+
+[node name="Startplek2" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 12)
+script = ExtResource("3")
+
+[node name="Startplek3" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.3, 12)
+script = ExtResource("3")
+
+[node name="Poort_een" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 0, 0)
+script = ExtResource("4")
+chapter = "een"
+hold_seconds = 0.5
+model = ExtResource("6")
+
+[node name="Poort_twee" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0, 0)
+script = ExtResource("4")
+chapter = "twee"
+hold_seconds = 0.5
+model = ExtResource("6")
+
+[node name="Poort_weg" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0, 0)
+script = ExtResource("4")
+chapter = "weg"
+hold_seconds = 0.5
+model = ExtResource("6")
+
+[node name="Poort_dicht" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+script = ExtResource("4")
+chapter = "dicht"
+hold_seconds = 0.5
+model = ExtResource("6")
+
+[node name="Poort_kring" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0)
+script = ExtResource("4")
+chapter = "kring"
+hold_seconds = 0.5
+model = ExtResource("6")
+
+[node name="Poort_onzin" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0, 0)
+script = ExtResource("4")
+chapter = "onzin"
+hold_seconds = 0.5
+model = ExtResource("6")
+
+[node name="Kroniek" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 20)
+script = ExtResource("5")
+model = ExtResource("7")
