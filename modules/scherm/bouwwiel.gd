@@ -2,10 +2,13 @@ extends Control
 ## The build wheel on screen. It draws what the "buildmenu" service says is
 ## open: the groups as parts of a parchment disc around a wax seal (letting go
 ## there chooses nothing), the kinds of the group pointed at as cards fanned
-## out beyond the disc, each with its name, its cost and its lock, and a needle
-## where the mouse has steered. It takes no input: the bouwmenu module owns
-## the pointer and what it points at, and describes the wheel in units of its
-## own size, which `radius` turns into pixels.
+## out beyond the disc, each with its name, its cost and its lock, a needle
+## where the mouse has steered, and beside the wheel one block of text: the
+## kind pointed at, its price, why it cannot be built if so, what it does, and
+## what letting go of the wheel key does now. It takes no input and decides
+## nothing: the bouwmenu module owns the pointer and what it points at, says
+## what letting go does, and describes the wheel in units of its own size,
+## which `radius` turns into pixels.
 ##
 ## The parts are in bouwwiel.tscn; a card is wielvak.tscn, a group's name on
 ## the disc wielgroep.tscn.
@@ -29,6 +32,9 @@ const SEAL_RIM := 0.9
 @export_range(0.0, 1.0, 0.01) var group_at := 0.5
 ## How much the group and the seal that are pointed at grow.
 @export_range(1.0, 1.5, 0.01) var pointed_scale := 1.1
+## Pixels, at 1080p, from the ring of kinds to the text block on its right:
+## room for a card standing on the ring there.
+@export_range(0.0, 400.0, 5.0) var caption_gap := 110.0
 
 @export_group("Colours")
 @export var ink := Color(0.169, 0.129, 0.094)
@@ -68,7 +74,11 @@ var _cards: Array[Torenvak] = []
 @onready var _seal: Control = %Naaf
 @onready var _card_layer: Control = %Vakken
 @onready var _needle: Control = %Wijzer
-@onready var _help: Label = %Uitleg
+@onready var _caption: Control = %Uitleg
+@onready var _title: Label = %Naam
+@onready var _why: Label = %Waarom
+@onready var _text: Label = %Tekst
+@onready var _deed: Label = %Doen
 
 
 func setup(context: RefCounted, owner_module: Node) -> void:
@@ -160,17 +170,63 @@ func _lay_out() -> void:
 		var kind: Dictionary = kinds[slot]
 		var id := str(kind.get("id", ""))
 		var card := _cards[slot]
-		card.show_kind(kind, str(kind.get("key", "")), coins, id == hover, Dienst.unlock_text(ctx, id))
+		card.show_kind(kind, str(kind.get("key", "")), coins, id == hover)
 		card.size = card.get_combined_minimum_size()
 		card.position = _at(float(kind.get("angle", 0.0)), radius * lerpf(fan_from, 1.0, out)) - card.size * 0.5
 		card.modulate.a = out
 		card.z_index = 1 if id == hover else 0
 
-	var key := str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
-	var let_go := "Laat %s los om te kiezen" % key if key != "" else "Laat los om te kiezen"
-	_help.text = "%s  ·  in het midden of met RMB: niets  ·  cijfertoets: kies uit deze groep" % let_go
+	_write_caption(kinds)
 	_pie.queue_redraw()
 	_needle.queue_redraw()
+
+
+## The text block, from what the service says: the kind pointed at, or with
+## nothing pointed at the group whose kinds show (`kinds`), and what letting
+## go of the wheel key does now.
+func _write_caption(kinds: Array) -> void:
+	var aimed: Variant = _seen.get("aimed", {})
+	var kind: Dictionary = aimed if aimed is Dictionary else {}
+	var wheel_key := str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
+	var release := "Laat %s los" % wheel_key if wheel_key != "" else "Laat los"
+	var why := ""
+	var number := ""
+	if not kind.is_empty():
+		var id := str(kind.get("id", ""))
+		_title.text = "%s  ·  %s" % [str(kind.get("label", id)), Dienst.count(int(kind.get("cost", 0)), "duit", "duiten")]
+		if not bool(kind.get("unlocked", true)):
+			var unlock := str(kind.get("unlock", ""))
+			why = "Op slot  ·  %s" % unlock if unlock != "" else "Op slot"
+		elif not bool(kind.get("affordable", true)):
+			why = "Te weinig duiten"
+		_text.text = str(kind.get("description", ""))
+		number = str(Dienst.ask(ctx, &"buildmenu", &"key_of", [id], ""))
+	else:
+		_title.text = ""
+		for group: Variant in _groups:
+			if group is Dictionary and str(group.get("id", "")) == str(_seen.get("shown", "")):
+				_title.text = str(group.get("label", ""))
+		var keys: Array = kinds.map(func(entry: Dictionary) -> String: return str(entry.get("key", ""))).filter(func(key: String) -> bool: return key != "")
+		var press := ""
+		if keys.size() == 1:
+			press = ", of druk %s" % keys[0]
+		elif keys.size() > 1:
+			press = ", of druk %s tot\u00a0%s" % [keys[0], keys[-1]]
+		_text.text = "Stuur de wijzer naar een kaart%s." % press
+	_why.text = why
+	_why.visible = why != ""
+	_text.visible = _text.text != ""
+	match str(_seen.get("let_go", "")):
+		"take":
+			_deed.text = "%s om te kiezen%s" % [release, ", of druk %s" % number if number != "" else ""]
+		"refuse":
+			_deed.text = "%s: niets, het is nog op slot" % release
+		"step":
+			_deed.text = "%s: volgende groep" % release
+		_:
+			_deed.text = "%s: niets  ·  RMB of Esc: dicht" % release
+	_caption.reset_size()
+	_caption.position = Vector2(radius + caption_gap, -_caption.size.y * 0.5)
 
 
 ## The parts of the disc: the one pointed at coloured in, a line between each.

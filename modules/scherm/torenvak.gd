@@ -33,10 +33,9 @@ func _ready() -> void:
 	resized.connect(func() -> void: pivot_offset = Vector2(size.x * 0.5, size.y * grow_from))
 
 
-## `info` is one kind of the build menu (an entry of towers.kinds() or
-## structures.kinds()). `key` is the key that takes it, or "" for none.
-## `unlock` says how to unlock it.
-func show_kind(info: Dictionary, key: String, coins: int, selected: bool, unlock: String) -> void:
+## `info` is one kind of buildmenu.groups(), with how to unlock it in
+## `unlock`. `key` is the key that takes it, or "" for none.
+func show_kind(info: Dictionary, key: String, coins: int, selected: bool) -> void:
 	var first := kind != str(info.get("id", ""))
 	kind = str(info.get("id", ""))
 	var label := str(info.get("label", kind.capitalize()))
@@ -60,7 +59,9 @@ func show_kind(info: Dictionary, key: String, coins: int, selected: bool, unlock
 			_price.remove_theme_color_override(&"font_color")
 	else:
 		_coin.texture = LOCK
-		_price.text = unlock
+		_price.text = str(info.get("unlock", ""))
+		if _price.text == "":
+			_price.text = "Op slot"
 		_price.theme_type_variation = &"Klein"
 		_price.add_theme_font_size_override(&"font_size", unlock_size)
 		_price.remove_theme_color_override(&"font_color")

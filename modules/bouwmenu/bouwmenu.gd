@@ -28,25 +28,34 @@ extends "res://core/module.gd"
 ## This module draws nothing; the scherm module shows the wheel and the bar.
 ##
 ## Uses "towers" and "structures" (kinds, select, selected), "treasury"
-## (coins) and "stroke" (cancel). Every one of them may be missing: a missing
-## source leaves its kinds out.
+## (coins), "progress" (team_nodes, for how a locked kind is unlocked) and
+## "stroke" (cancel). Every one of them may be missing: a missing source
+## leaves its kinds out.
 ##
 ## Service "buildmenu":
 ##   groups() -> Array[Dictionary]   the groups that have kinds, in wheel order:
 ##       [{id, label, icon, angle, half, step, kinds}]
 ##       angle: the middle of its part of the wheel, in radians, 0 is up,
 ##       clockwise; half: half the width of that part; step: the angle
-##       between two of its kinds. kinds: the entries of towers.kinds() and
-##       structures.kinds() with, added: source ("towers" or "structures"),
-##       group (the id of the group it is listed under), key (the number key
-##       that takes it in its group, "" beyond the ninth), angle (where it
-##       stands on the ring) and affordable (the purse holds its cost).
-##   state() -> {open, group, shown, hover_group, hover, pointer, selected, dead, ring}
+##       between two of its kinds. kinds: the entries of
+##       towers.kinds() and structures.kinds() with, added: source ("towers"
+##       or "structures"), group (the id of the group it is listed under), key
+##       (the number key that takes it in its group, "" beyond the ninth),
+##       angle (where it stands on the ring), affordable (the purse holds its
+##       cost) and unlock (how the guild unlocks it, such as "Gilde, 2
+##       punten"; "" when it is unlocked or no node of the guild unlocks it).
+##       The dictionaries are the menu's own, made again once a frame: read
+##       them, do not change them.
+##   state() -> {open, group, shown, hover_group, hover, aimed, let_go, pointer, selected, dead, ring}
 ##       group: the current group. With the wheel open: shown: the group whose
 ##       kinds fan out; hover_group and hover: the group and kind pointed at,
-##       "" in the middle; pointer: a Vector2, 1 long at the ring of kinds,
-##       +y down. selected: the kind in hand, or "". dead and ring: the
-##       exports dead_zone and kinds_from.
+##       "" in the middle; aimed: the entry of that kind, {} in the middle;
+##       let_go: what letting go of the wheel key does now: "take" (takes up
+##       the kind pointed at), "refuse" (it is locked: nothing is taken),
+##       "step" (a tap: the next group), "nothing", or "" while it is closed;
+##       pointer: a Vector2, 1 long at the ring of kinds, +y down. selected:
+##       the kind in hand, or "". dead and ring: the exports dead_zone and
+##       kinds_from.
 ##   pick(id) -> bool                take up a kind by its id; "" puts away
 ##                                   what is in hand. False when it is unknown,
 ##                                   locked or its module is gone.
@@ -58,8 +67,9 @@ extends "res://core/module.gd"
 ##   release_wheel() -> String       the wheel, as the keys and the mouse
 ##                                   drive it; steer() takes wheel units
 ##   wheel_key() -> String           what is printed on the key that opens it
-##   key_of(id) -> String            the number key that takes this kind now,
-##                                   "" when its group is not the current one
+##   key_of(id) -> String            the number key that takes this kind now:
+##                                   "" when its group is not the current one,
+##                                   or while the wheel is open the one it shows
 ## Bus, local only: emits "buildmenu.opened" {group}, "buildmenu.closed"
 ##   {picked, tap} (picked: the kind taken up or ""; tap: it was a short tap)
 ##   and "buildmenu.group" {group} when the current group changes. Follows
@@ -146,10 +156,11 @@ func groups() -> Array[Dictionary]:
 
 
 func state() -> Dictionary:
+	var aimed := _find_kind(_hover) if _open else {}
 	return {
 		"open": _open, "group": _current(), "shown": _shown if _open else "",
-		"hover_group": _hover_group, "hover": _hover, "pointer": _pointer,
-		"selected": selected(), "dead": dead_zone, "ring": kinds_from,
+		"hover_group": _hover_group, "hover": _hover, "aimed": aimed, "let_go": _let_go(aimed),
+		"pointer": _pointer, "selected": selected(), "dead": dead_zone, "ring": kinds_from,
 	}
 
 
@@ -233,7 +244,7 @@ func wheel_key() -> String:
 
 func key_of(id: String) -> String:
 	var kind := _find_kind(id)
-	if kind.is_empty() or str(kind["group"]) != _current():
+	if kind.is_empty() or str(kind["group"]) != (_shown if _open else _current()):
 		return ""
 	return str(kind["key"])
 
@@ -291,12 +302,24 @@ func close_wheel(choose := true) -> String:
 func release_wheel() -> String:
 	if not _open:
 		return ""
-	var tap := not _steered and Time.get_ticks_msec() - _opened_msec < int(tap_seconds * 1000.0)
-	if not tap:
+	if not _is_tap():
 		return close_wheel(true)
 	_close("", true)
 	step_group(1)
 	return ""
+
+
+## Letting go now would be a short tap: soon after opening, without steering.
+func _is_tap() -> bool:
+	return not _steered and Time.get_ticks_msec() - _opened_msec < int(tap_seconds * 1000.0)
+
+
+func _let_go(aimed: Dictionary) -> String:
+	if not _open:
+		return ""
+	if not aimed.is_empty():
+		return "take" if bool(aimed["unlocked"]) else "refuse"
+	return "step" if _is_tap() else "nothing"
 
 
 func _close(target: String, tap := false) -> String:
@@ -374,6 +397,8 @@ func _collect() -> Array[Dictionary]:
 	var treasury := ctx.service(&"treasury")
 	if treasury != null and treasury.has_method("coins"):
 		coins = int(treasury.coins())
+	var progress := ctx.service(&"progress")
+	var guild: Variant = progress.team_nodes() if progress != null and progress.has_method("team_nodes") else []
 	var listed: Array[Bouwgroep] = []
 	var sorted := {}  # group id -> Array of kinds
 	for group in wheel_groups:
@@ -395,6 +420,7 @@ func _collect() -> Array[Dictionary]:
 			kind["source"] = String(source)
 			kind["unlocked"] = bool(kind.get("unlocked", true))
 			kind["affordable"] = coins < 0 or coins >= int(kind.get("cost", 0))
+			kind["unlock"] = "" if kind["unlocked"] else _unlock_text(str(kind["id"]), guild)
 			var category := StringName(str(kind.get("category", "")))
 			if sorted.has(category):
 				(sorted[category] as Array).append(kind)
@@ -429,6 +455,17 @@ func _collect() -> Array[Dictionary]:
 			kind["key"] = str(slot + 1) if slot < SLOT_KEYS else ""
 			kind["angle"] = wrapf(index * part + (slot - (kinds.size() - 1) * 0.5) * step, 0.0, TAU)
 	return out
+
+
+## How the guild unlocks this kind, short enough for a card: the price of
+## the node of progress.team_nodes() that unlocks it, or "" when none does.
+func _unlock_text(id: String, guild: Variant) -> String:
+	if guild is Array:
+		for node: Variant in guild:
+			if node is Dictionary and str(node.get("unlocks", "")) == id:
+				var cost := int(node.get("cost", 0))
+				return "Gilde, %d %s" % [cost, "punt" if cost == 1 else "punten"]
+	return ""
 
 
 func _warn_once(id: String, category: StringName) -> void:

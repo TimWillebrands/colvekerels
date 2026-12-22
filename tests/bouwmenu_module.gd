@@ -25,9 +25,13 @@ class NepSchatkist extends RefCounted:
 
 class NepAanwas extends RefCounted:
 	var open := false
+	var nodes: Array[Dictionary] = []
 
 	func unlocked(_id: String) -> bool:
 		return open
+
+	func team_nodes() -> Array[Dictionary]:
+		return nodes
 
 
 ## A source of kinds with nothing behind it: what "towers" and "structures"
@@ -158,6 +162,22 @@ func _real(menu: Object, towers: Object, structures: Object, purse: NepSchatkist
 	_expect("a locked kind is refused, with the reason", not menu.pick(locked[0]["id"]) and menu.selected() == "" and _denied == ["Nog op slot"], _denied)
 	_expect("and its group does not become current", menu.state()["group"] == before or locked[0]["category"] == before, menu.state()["group"])
 
+	# What the wheel's text needs: how a locked kind is unlocked, and what
+	# letting go does with the pointer on it.
+	_expect("a locked kind without a guild node to unlock it says nothing more", _kind(menu, locked[0]["id"])["unlock"] == "", _kind(menu, locked[0]["id"]))
+	progress.nodes = [{"id": "knoop", "unlocks": locked[0]["id"], "cost": 2}]
+	await _frame()
+	_expect("with one it names the guild and its price", _kind(menu, locked[0]["id"])["unlock"] == "Gilde, 2 punten"
+			and _kind(menu, open[0]["id"])["unlock"] == "", [_kind(menu, locked[0]["id"])["unlock"], _kind(menu, open[0]["id"])["unlock"]])
+	_point_at(menu, locked[0]["id"])
+	state = menu.state()
+	_expect("pointed at, a locked kind is aimed and letting go is refused", state["aimed"].get("id") == locked[0]["id"] and state["let_go"] == "refuse", [state["aimed"].get("id"), state["let_go"]])
+	_point_at(menu, open[0]["id"])
+	state = menu.state()
+	_expect("an unlocked one is taken up", state["aimed"].get("id") == open[0]["id"] and state["let_go"] == "take", [state["aimed"].get("id"), state["let_go"]])
+	menu.close_wheel(false)
+	_expect("closed, nothing is aimed and letting go does nothing", menu.state()["aimed"].is_empty() and menu.state()["let_go"] == "", menu.state())
+
 	# The number keys: the kinds of the current group.
 	menu.set_group(tower["category"])
 	var slot := int(_kind(menu, tower["id"])["key"]) - 1
@@ -186,10 +206,7 @@ func _real(menu: Object, towers: Object, structures: Object, purse: NepSchatkist
 	groups = menu.groups()
 	for group: Dictionary in groups:
 		for kind: Dictionary in group["kinds"]:
-			menu.open_wheel()
-			_steer_to(menu, _at(group["angle"], 0.3))
-			var inner: Dictionary = menu.state()
-			_steer_to(menu, _at(kind["angle"], 1.0))
+			var inner: Dictionary = _point_at(menu, kind["id"])
 			var outer: Dictionary = menu.state()
 			_expect("the wheel reaches %s by way of %s" % [kind["id"], group["id"]],
 					inner["hover_group"] == group["id"] and outer["hover_group"] == group["id"] and outer["hover"] == kind["id"] and outer["shown"] == group["id"], [inner["hover_group"], outer["hover"]])
@@ -236,6 +253,7 @@ func _stand_ins(menu: Object, real_towers: Object, real_structures: Object) -> v
 	_expect("the wheel opens on the current group, pointing at nothing", menu.open_wheel() and menu.wheel_open()
 			and menu.state()["shown"] == "basis" and menu.state()["hover"] == "" and menu.state()["pointer"] == Vector2.ZERO, menu.state())
 	_expect("it does not open twice", not menu.open_wheel(), _events)
+	_expect("letting go at once would be a tap", menu.state()["let_go"] == "step" and menu.state()["aimed"].is_empty(), menu.state()["let_go"])
 	menu.steer(Vector2(0.1, 0.05))
 	_expect("the middle points at nothing", menu.state()["hover"] == "" and menu.state()["hover_group"] == "", menu.state())
 	menu.steer(Vector2(0.0, -0.4))
@@ -243,6 +261,7 @@ func _stand_ins(menu: Object, real_towers: Object, real_structures: Object) -> v
 	_steer_to(menu, Vector2.ZERO)
 	_expect("back in the middle nothing is pointed at; the group's kinds still show", menu.state()["hover"] == "" and menu.state()["shown"] == "torens", menu.state())
 	await get_tree().create_timer(float(menu.get(&"tap_seconds")) + 0.15).timeout
+	_expect("after a while letting go there does nothing", menu.state()["let_go"] == "nothing", menu.state()["let_go"])
 	_expect("letting go there chooses nothing", menu.release_wheel() == "" and menu.selected() == "" and not menu.state()["open"], menu.selected())
 	_expect("and the current group stays", menu.state()["group"] == "basis" and _events == ["opened basis", "closed "], _events)
 
@@ -271,6 +290,7 @@ func _stand_ins(menu: Object, real_towers: Object, real_structures: Object) -> v
 			and _events == ["opened torens", "closed  tap", "group basis"], _events)
 	menu.open_wheel()
 	_steer_to(menu, _at(PI, 0.3))
+	_expect("the keys are those of the group the wheel shows", menu.key_of("n2") == "2" and menu.key_of("b1") == "", [menu.key_of("n2"), menu.key_of("b1")])
 	_expect("a number key takes from the group the wheel shows, and closes it", menu.pick_slot(1) and pieces.chosen == "n2" and not menu.state()["open"] and menu.state()["group"] == "navigatie", pieces.chosen)
 	menu.pick("")
 
@@ -309,6 +329,18 @@ func _stand_ins(menu: Object, real_towers: Object, real_structures: Object) -> v
 ## The point `distance` wheel units out at `angle` (0 up, clockwise).
 func _at(angle: float, distance: float) -> Vector2:
 	return Vector2(sin(angle), -cos(angle)) * distance
+
+
+## Opens the wheel and steers to the kind `id`: toward its group, then out
+## to its card. Returns the state on the way, near the middle.
+func _point_at(menu: Object, id: String) -> Dictionary:
+	var kind := _kind(menu, id)
+	var group: Dictionary = menu.groups().filter(func(entry: Dictionary) -> bool: return entry["id"] == kind["group"])[0]
+	menu.open_wheel()
+	_steer_to(menu, _at(group["angle"], 0.3))
+	var inner: Dictionary = menu.state()
+	_steer_to(menu, _at(kind["angle"], 1.0))
+	return inner
 
 
 ## Moves the wheel's pointer to `point` in one motion.

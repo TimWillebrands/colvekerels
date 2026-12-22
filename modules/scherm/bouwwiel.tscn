@@ -96,21 +96,43 @@ unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 2
 
-[node name="Uitleg" type="Label" parent="."]
+[node name="Uitleg" type="PanelContainer" parent="Wiel"]
 unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -700.0
-offset_top = -76.0
-offset_right = 700.0
-offset_bottom = -36.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_type_variation = &"Zweef"
-text = "Laat Q los om te kiezen  ·  in het midden of met RMB: niets  ·  cijfertoets: kies uit deze groep"
-horizontal_alignment = 1
-vertical_alignment = 2
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 0
+mouse_filter = 2
+theme_type_variation = &"Vak"
+
+[node name="Regels" type="VBoxContainer" parent="Wiel/Uitleg"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Naam" type="Label" parent="Wiel/Uitleg/Regels"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 28
+text = "Pijltoren  ·  75 duiten"
+
+[node name="Waarom" type="Label" parent="Wiel/Uitleg/Regels"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Gevaar"
+theme_override_font_sizes/font_size = 22
+text = "Te weinig duiten"
+autowrap_mode = 3
+
+[node name="Tekst" type="Label" parent="Wiel/Uitleg/Regels"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "Schiet pijlen op de dichtstbijzijnde geest."
+autowrap_mode = 3
+
+[node name="Doen" type="Label" parent="Wiel/Uitleg/Regels"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+text = "Laat Q los om te kiezen, of druk 1"
+autowrap_mode = 3

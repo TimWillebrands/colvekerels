@@ -320,7 +320,7 @@ func _refresh_build_bar() -> void:
 	for index in _slots.size():
 		var info: Dictionary = kinds[index] if kinds[index] is Dictionary else {}
 		var id := str(info.get("id", ""))
-		_slots[index].show_kind(info, str(info.get("key", "")), coins, id != "" and id == chosen, Dienst.unlock_text(ctx, id))
+		_slots[index].show_kind(info, str(info.get("key", "")), coins, id != "" and id == chosen)
 
 
 func _refresh_stroke() -> void:
