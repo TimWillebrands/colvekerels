@@ -36,7 +36,7 @@ Known coordinates (x east, z south):
 | Start | (27, 16.4), looking north |
 | Cheeses, pavilion | (30, 18), (30, 25); its stair rises from (22.4, 25), its terrace is 1.5 m up |
 | Lane | gate (-37, -27), east to (-8, -27), bend, west along z = -15, bend, (-19, -3), south along x = -13, east along z = 21, north along x = 15, bend at (21.5, -25.5), south along x = 28, end (30, 15.5) |
-| Bridges in the lane | (-13, 9), (15, -8), (28, -11); the footbridge (21.5, -9.4) runs north-south, 1.6 m high |
+| Bridges in the lane | (-13, 9), (15, -8), (28, -11); the footbridge (21.5, -9.4) runs north-south, its middle about 0.7 m up |
 | Towers between two stretches | (-10, -21), (-26.5, -9), (21.5, -20), (23.6, -4.5), (22.2, 2.6) |
 | No tower | within 8.5 m of (30, 19), 5 m of the gate, 4.5 m of (18.5, 28), 3 m of (37.2, 29) |
 | Bog | x -38 to -18, z 8 to 26 outside the water; round the pond's banks |
