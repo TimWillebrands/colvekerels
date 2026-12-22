@@ -9,6 +9,7 @@ extends "res://core/module.gd"
 ##
 ## Prints INSLAG PASS or INSLAG FAIL and exits 0 or 1.
 
+## The stroke that makes an impact; what it is worth is asked from the stroke service.
 const STRIKER := 5    # slag.schade 0.5
 const SUCKER := 6     # slag.zuig 0.25
 const WIDENER := 7    # slag.inslag 0.5
@@ -114,8 +115,8 @@ func _landing_gathers_and_hurts() -> void:
 	await _clean()
 
 
-## A ball straight through a spirit: it takes its ball hit and no impact hit;
-## its neighbour takes the impact by the area rule, with the smak of the hit.
+## A ball straight through a spirit: it takes its ball hit and what the impact
+## is worth above that; its neighbour takes the impact by the area rule, with the smak of the hit.
 func _direct_hit() -> void:
 	var line := await _line_up([-18.0, -16.0, -5.0])
 	var neighbour: int = line[0]
@@ -127,17 +128,17 @@ func _direct_hit() -> void:
 	# Lead it by the 0.1 s the ball needs to get there.
 	var aim: Vector3 = _mobs.position_of(target) + _pad.forward_at(d) * 0.26
 	var ball: int = _balls.spawn_ball(aim + side * 3.0, -side * 30.0 + Vector3.UP * 0.6, "klei")
-	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "drijf", "power": 1.0})
+	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "boog", "power": 1.0})
 	await _ticks(90)
 	var direct := _hits(target, &"bal", mark)
 	_expect("the spirit hit takes one ball hit", direct.size() == 1, direct.size())
-	_expect("and no impact hit", _hits(target, &"slag.inslag", mark).is_empty(), _hits(target, &"slag.inslag", mark))
 	_expect("one mob.impact", _count(&"mob.impact", mark) == 1, _count(&"mob.impact", mark))
 	if direct.size() == 1:
-		var smak := float(direct[0]["amount"]) / (_num(&"damage_per_smak") * 1.5)
+		var smak := float(direct[0]["amount"]) / (_num(&"damage_per_smak") * 1.5 * _boog("damage"))
 		var impact := _first(&"mob.impact", mark)
 		_check("the impact has the smak of the hit", float(impact.get("smak", 0.0)), smak, 0.5)
 		_expect_impact_hit(neighbour, impact, smak * 1.5, mark)
+		_expect_impact_hit(target, impact, smak * 1.5, mark, float(direct[0]["amount"]))
 	_expect("the far one is not hurt", _hits(far, &"slag.inslag", mark).is_empty(), "")
 	await _ticks(60)
 	var landings := 0
@@ -157,7 +158,7 @@ func _weak_roll() -> void:
 	var d: float = _mobs.progress_of(near)
 	var start := _progress(line)
 	var ball: int = _balls.spawn_ball(_pad.point_at(d + 1.5) + Vector3.UP * 0.3, _pad.forward_at(d) * 2.0, "klei")
-	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "rol", "power": 0.05})
+	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "boog", "power": 0.05})
 	await _ticks(40)
 	var landed := _first(&"ball.landed", mark)
 	var vel: Vector3 = landed.get("vel", Vector3.ZERO)
@@ -181,7 +182,7 @@ func _bounces() -> void:
 	_expect("bouncing on lands once and makes one impact", _landings(ball, mark) == 1 and _count(&"mob.impact", mark) == 1,
 			"%d landing(s), %d impact(s)" % [_landings(ball, mark), _count(&"mob.impact", mark)])
 	_balls.strike_ball(ball, Vector3.UP * 14.0)
-	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "hoog", "power": 1.0})
+	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "boog", "power": 1.0})
 	await _ticks(240)
 	_expect("struck again, it lands and makes an impact once more", _landings(ball, mark) == 2 and _count(&"mob.impact", mark) == 2,
 			"%d landing(s), %d impact(s)" % [_landings(ball, mark), _count(&"mob.impact", mark)])
@@ -200,7 +201,7 @@ func _empty_landing_keeps_it() -> void:
 	# Teed beside the road, out of reach of both, and driven low at the spirit.
 	var from: Vector3 = _mobs.position_of(target) + _pad.forward_at(d) * 0.5 + side * (reach + 6.0)
 	var ball: int = _balls.spawn_ball(Vector3(from.x, _pad.point_at(d).y + 0.3, from.z), -side * 30.0, "klei")
-	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "rol", "power": 1.0})
+	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "boog", "power": 1.0})
 	await _ticks(90)
 	var landed := _first(&"ball.landed", mark)
 	var impact := _first(&"mob.impact", mark)
@@ -280,7 +281,7 @@ func _line_up(metres: Array) -> Array[int]:
 ## A ball straight down onto a point on the ground, from 2 m above it.
 func _drop(at: Vector3, speed: float, striker: int) -> int:
 	var ball: int = _balls.spawn_ball(Vector3(at.x, at.y + 2.0, at.z), Vector3.DOWN * speed, "klei")
-	ctx.bus.emit(&"stroke.struck", {"peer": striker, "ball": ball, "kind": "drijf", "power": 1.0})
+	ctx.bus.emit(&"stroke.struck", {"peer": striker, "ball": ball, "kind": "boog", "power": 1.0})
 	return ball
 
 
@@ -294,7 +295,8 @@ func _until_hurt() -> void:
 
 ## One impact hit on a spirit, of smak * damage_per_smak * (1 + slag.schade)
 ## * impact_share at the middle, falling off linearly to impact_edge at the rim.
-func _expect_impact_hit(id: int, impact: Dictionary, scaled_smak: float, mark: int) -> void:
+## `had` is what a direct hit already did to it, which the impact leaves off.
+func _expect_impact_hit(id: int, impact: Dictionary, scaled_smak: float, mark: int, had: float = 0.0) -> void:
 	var hits := _hits(id, &"slag.inslag", mark)
 	if hits.size() != 1:
 		_expect("spirit %d takes one impact hit" % id, false, hits.size())
@@ -303,7 +305,7 @@ func _expect_impact_hit(id: int, impact: Dictionary, scaled_smak: float, mark: i
 	var where: Vector3 = hits[0]["pos"]
 	var radius := float(impact["radius"])
 	var off := Vector2(where.x - at.x, where.z - at.z).length() / radius
-	var wanted := scaled_smak * _num(&"damage_per_smak") * _num(&"impact_share") * lerpf(1.0, _num(&"impact_edge"), clampf(off, 0.0, 1.0))
+	var wanted := scaled_smak * _num(&"damage_per_smak") * _num(&"impact_share") * _boog("impact") * lerpf(1.0, _num(&"impact_edge"), clampf(off, 0.0, 1.0)) - had
 	_check("spirit %d takes one impact hit by the formula (%.1f m out)" % [id, off * radius], float(hits[0]["amount"]), wanted, wanted * 0.01 + 0.01)
 	_expect("by the striker", hits[0].get("by") == impact.get("by"), hits[0].get("by"))
 
@@ -320,6 +322,14 @@ func _progress(ids: Array) -> Array[float]:
 	for id: int in ids:
 		found.append(_mobs.progress_of(id))
 	return found
+
+
+## A factor of the boogslag, from its resource.
+func _boog(property: String) -> float:
+	for soort: Resource in ctx.service(&"stroke").get(&"soorten"):
+		if soort.get(&"id") == "boog":
+			return float(soort.get(property))
+	return NAN
 
 
 func _num(property: StringName) -> float:

@@ -251,6 +251,17 @@ func aim() -> Dictionary:
 	}
 
 
+## Local: bring the view this many times nearer; 1 is as it was.
+func zoom_to(times: float) -> void:
+	if camera_rig != null and camera_rig.has_method(&"zoom_to"):
+		camera_rig.zoom_to(times)
+
+
+## How many times nearer the view is now.
+func zoom() -> float:
+	return camera_rig.zoom if camera_rig != null and "zoom" in camera_rig else 1.0
+
+
 ## Height of the eyes above the feet: where aiming starts.
 func eye_height() -> float:
 	return config.crouch_view_offset if crouched else config.standing_view_offset

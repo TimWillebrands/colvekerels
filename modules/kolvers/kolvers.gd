@@ -30,6 +30,10 @@ extends "res://core/module.gd"
 ##                                             velocity, whether it stands, and
 ##                                             where its player pushes (level,
 ##                                             zero with no key held)
+##   set_local_zoom(times)                     bring the local view this many
+##                                             times nearer; 1 is as it was. The
+##                                             mouse turns it as much slower
+##   local_zoom() -> float                     how many times nearer it is now
 ##   drawn_position_of(peer_id) -> Vector3 or null   where this peer draws
 ##                                             that kolver now: a remote one is
 ##                                             drawn a little in the past
@@ -226,6 +230,17 @@ func motion_local() -> Dictionary:
 	if kolver == null:
 		return {}
 	return {"pos": kolver.global_position, "vel": kolver.velocity, "on_floor": kolver.on_floor(), "wish": kolver.move_dir}
+
+
+func set_local_zoom(times: float) -> void:
+	var kolver := local_kolver()
+	if kolver != null:
+		kolver.zoom_to(times)
+
+
+func local_zoom() -> float:
+	var kolver := local_kolver()
+	return kolver.zoom() if kolver != null else 1.0
 
 
 func drawn_position_of(peer_id: int) -> Variant:
@@ -509,4 +524,4 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Screen pixels, not the stretched canvas's: the same turn at every window size.
-		kolver.brain.look(event.screen_relative * mouse_sensitivity)
+		kolver.brain.look(event.screen_relative * mouse_sensitivity / kolver.zoom())

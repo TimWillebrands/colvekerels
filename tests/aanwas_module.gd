@@ -44,7 +44,7 @@ var _unlocked: Array[String] = []
 
 ## Every mod key some module reads. A web node with another key gives nothing.
 const KNOWN_KEYS: Array[String] = [
-	"slag.schade", "slag.kracht", "slag.opwinden", "slag.vol", "slag.doorslag", "slag.inslag", "slag.zuig",
+	"slag.schade", "slag.kracht", "slag.opwinden", "slag.vol", "slag.doorslag", "slag.inslag", "slag.zuig", "slag.herstel",
 	"bouw.korting", "bouw.tempo", "bouw.toren_schade", "bouw.toren_bereik", "bouw.toren_tempo",
 	"bouwsel.korting", "bouwsel.bereik", "tokkel.haak", "tokkel.snelheid", "springplank.kracht",
 	"loop.snelheid", "loop.sprong", "loop.raap", "loop.dras", "knal.herladen", "knal.ladingen",

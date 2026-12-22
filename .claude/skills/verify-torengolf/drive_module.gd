@@ -57,7 +57,12 @@ extends "res://core/module.gd"
 ##                                on the proefbaan ruleset range_sources: the spirit sources
 ##                                run, range_top_speed, range_jump_height and range_jump_length:
 ##                                the meter, range_damage and range_hits: what the dummies'
-##                                boards count together)
+##                                boards count together);
+##                                stroke_cooldown: seconds until the next stroke, strokes_denied:
+##                                tries that came too soon, view_zoom: 1 is the plain view,
+##                                ball_heat and ball_rolled: of the hottest and the farthest ball
+##                                in play, impacts: explosions of a stroke, direct_hits, last_hit,
+##                                best_hit (damage), last_hit_flown, last_hit_rolled (metres))
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
 ##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
@@ -106,9 +111,30 @@ var _failures: Array[String] = []
 var _pointer: Variant = null  # window pixels; null is the window centre
 var _strokes := 0  # strokes the local player has swung since the run began
 
+# WAPENS: direct hits of struck balls, impacts and refused strokes since the run began
+var _denied := 0
+var _impacts := 0
+var _direct_hits := 0
+var _best_hit := 0.0
+var _last_hit := 0.0
+var _last_flown := 0.0
+var _last_rolled := 0.0
+
 
 func _module_setup() -> void:
 	ctx.bus.on(&"stroke.swung", func(_data: Dictionary) -> void: _strokes += 1)
+	# WAPENS
+	ctx.bus.on(&"stroke.denied", func(_data: Dictionary) -> void: _denied += 1)
+	ctx.bus.on(&"mob.impact", func(_data: Dictionary) -> void: _impacts += 1)
+	ctx.bus.on(&"mob.struck", _on_direct_hit)
+
+
+func _on_direct_hit(data: Dictionary) -> void:
+	_direct_hits += 1
+	_last_hit = data["amount"]
+	_best_hit = maxf(_best_hit, _last_hit)
+	_last_flown = data["flown"]
+	_last_rolled = data["rolled"]
 
 
 func _module_start() -> void:
@@ -562,6 +588,28 @@ func _snapshot() -> Dictionary:
 		s["stroke"] = str(stroke.current_kind())
 		s["stroke_charge"] = snappedf(stroke.charge(), 0.01)
 		s["strokes"] = _strokes
+	# WAPENS: the strokes' cooldown, the view's zoom, the balls and what they did.
+	if stroke != null and stroke.has_method("cooldown"):
+		s["stroke_cooldown"] = snappedf(stroke.cooldown()["left"], 0.01)
+	s["strokes_denied"] = _denied
+	s["impacts"] = _impacts
+	s["best_hit"] = snappedf(_best_hit, 0.1)
+	s["last_hit"] = snappedf(_last_hit, 0.1)
+	s["last_hit_flown"] = snappedf(_last_flown, 0.1)
+	s["last_hit_rolled"] = snappedf(_last_rolled, 0.1)
+	s["direct_hits"] = _direct_hits
+	if balls != null and balls.has_method("ball_heat"):
+		var hottest := 0.0
+		var rolled := 0.0
+		for id: int in balls.ball_ids():
+			hottest = maxf(hottest, balls.ball_heat(id))
+			rolled = maxf(rolled, balls.ball_rolled(id))
+		s["ball_heat"] = snappedf(hottest, 0.01)
+		s["ball_rolled"] = snappedf(rolled, 0.1)
+	var watcher := ctx.service(&"kolvers")
+	if watcher != null and watcher.has_method("local_zoom"):
+		s["view_zoom"] = snappedf(watcher.local_zoom(), 0.01)
+	# end WAPENS
 	var blast := ctx.service(&"blast")
 	if blast != null:
 		s["blast_charges"] = snappedf(blast.charges(), 0.01)

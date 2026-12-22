@@ -1,0 +1,23 @@
+# Proefbaan: only the boogslag explodes. It lands among the row of kaasdieven.
+# args: --ruleset=proefbaan
+wait 3
+click left
+wait 0.5
+walkto 0 5
+face 0 -30
+tap R
+wait 0.2
+state start
+expect start stroke == boog
+mouse left down
+wait 0.72
+shot 01_boog
+mouse left up
+until impacts > 0 6
+wait 0.3
+shot 02_plof
+wait 1
+state geploft
+expect geploft impacts == 1
+expect geploft range_damage > 0
+quit

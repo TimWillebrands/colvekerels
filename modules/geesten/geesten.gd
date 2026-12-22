@@ -28,13 +28,16 @@ extends "res://core/module.gd"
 ##                                               above, toward center over suck_seconds
 ##   slow(id, factor, seconds)                   (host) strongest wins
 ##   clear()                                     (host) no rewards, no events
-## Uses services "arena" (the pads), "balls" (ball hits, host) and "mods"
+## Uses services "arena" (the pads), "balls" (ball hits, host), "stroke"
+## (boost, host) and "mods"
 ## ("slag.schade", "slag.doorslag", "slag.inslag" a fraction on the impact
 ## radius, "slag.zuig" a fraction on the pull of an impact; owner the striker).
 ## Bus: emits "mob.spawned" {id, kind, pos}, "mob.hit" {id, kind, pos, amount,
 ## by, source, left}, "mob.died" {id, kind, pos, by, source, reward},
 ## "mob.leaked" {id, kind, pos, steals}, "mob.pushed" {id, pos, metres} and
-## "mob.impact" {pos, radius, by, smak} on every peer. Listens to
+## "mob.impact" {pos, radius, by, smak} and, for a direct hit of a struck ball
+## and just before its "mob.hit", "mob.struck" {id, pos, by, stroke, amount,
+## flown, rolled, heat} on every peer. Listens to
 ## "arena.loaded", "stroke.struck" (who struck which ball), "ball.landed"
 ## (host) and "match.reset" (the host clears).
 ## Net: set "geesten" (spawn and despawn, current state for late joiners),
@@ -46,11 +49,17 @@ extends "res://core/module.gd"
 ## spirit's Raak cylinder (road to head, so rolling balls bowl), and the Raak
 ## area reports what touches it. smak =
 ## mass * speed. Damage = smak * damage_per_smak * (1 + slag.schade of the
-## striker). With more smak than the spirit's toughness the ball goes on
-## through, losing some speed, and bowls the spirit back; otherwise it bounces
-## off. One ball hits one spirit at most once per hit_cooldown.
+## striker) * boost.damage. With more smak than the spirit's toughness *
+## boost.pass the ball goes on through, losing some speed, and bowls the spirit
+## back; otherwise it bounces off, keeping bounce * boost.rebound of its speed.
+## One ball hits one spirit at most once per hit_cooldown. A ball that comes
+## off a spirit slower than min_hit_speed is spent: falling on, it hurts
+## nothing until it is struck again.
 ##
-## Impact (host): each stroke of a ball makes one impact, at the first of a
+## The boost is what the stroke makes of the ball, asked from service "stroke"
+## (boost(ball)) at every hit. Without that service every factor is 1.
+##
+## Impact (host): each stroke whose boost.impact is above 0 makes one impact, at the first of a
 ## direct hit on a spirit or a "ball.landed" with a spirit in reach, with the
 ## smak of that moment. A landing that reaches no spirit, or is too weak,
 ## leaves the impact for the first spirit the ball hits. At or
@@ -58,8 +67,9 @@ extends "res://core/module.gd"
 ## point for suck_seconds: along its road toward the road point nearest the
 ## impact and sideways toward it, never past it. Then it hurts every spirit
 ## within impact_radius: smak * damage_per_smak * (1 + slag.schade) *
-## impact_share, falling off to impact_edge of that at the rim, source
-## "slag.inslag". A spirit hit directly is not hurt again by its own impact.
+## impact_share * boost.impact, falling off to impact_edge of that at the rim,
+## source "slag.inslag". A spirit hit directly takes the greater of the hit and
+## its impact, not both: the impact only adds what the hit fell short of it.
 
 const Layers = preload("res://core/layers.gd")
 const Geest = preload("res://modules/geesten/geest.gd")
@@ -69,6 +79,10 @@ const END_DIED := 0
 const END_LEAKED := 1
 const FX_HIT := 0
 const FX_PUSH := 1
+const FX_STRUCK := 2
+## What a ball does when no stroke says otherwise.
+const PLAIN_BOOST := {"kind": "", "damage": 1.0, "pass": 1.0, "rebound": 1.0, "impact": 1.0,
+		"flown": 0.0, "rolled": 0.0, "heat": 0.0}
 const PER_PACKET := 64
 
 ## The kinds of spirit (named soorten because kinds() is the service call).
@@ -145,7 +159,8 @@ var _pads: Array[Node] = []
 var _set: RefCounted
 var _striker: Dictionary = {}   # host: ball id -> peer who struck it last
 var _armed: Dictionary = {}     # host: ball id -> true while its stroke has not made its impact
-var _impacts: Array[Dictionary] = []  # host: pulled in, not yet hurt: {pos, radius, amount, by, skip, at}
+var _spent: Dictionary = {}     # host: ball id -> true once a spirit stopped it
+var _impacts: Array[Dictionary] = []  # host: pulled in, not yet hurt: {pos, radius, amount, by, struck, had, at}
 var _ball_last: Dictionary = {} # host: ball id -> position last tick
 var _cooldown: Dictionary = {}  # host: Vector2i(ball, spirit) -> seconds when it may hit again
 var _fx_out: Array = []
@@ -520,6 +535,7 @@ func _test_balls() -> void:
 			_ball_last.erase(ball_id)
 			_striker.erase(ball_id)
 			_armed.erase(ball_id)
+			_spent.erase(ball_id)
 	if _cooldown.size() > 512:
 		for key: Vector2i in _cooldown.keys():
 			if float(_cooldown[key]) < _clock:
@@ -528,7 +544,7 @@ func _test_balls() -> void:
 
 ## Host: a ball touched a spirit. Decides through or off, damage and knock.
 func _ball_touch(geest: Geest, ball_id: int, body: RigidBody3D) -> void:
-	if geest.ending or geest.pad == null:
+	if geest.ending or geest.pad == null or _spent.has(ball_id):
 		return
 	var key := Vector2i(ball_id, geest.id)
 	if float(_cooldown.get(key, -1.0)) > _clock:
@@ -555,12 +571,14 @@ func _ball_touch(geest: Geest, ball_id: int, body: RigidBody3D) -> void:
 	if mods != null and mods.has_method("total"):
 		bonus = float(mods.total(striker, &"slag.schade"))
 		spared = clampf(float(mods.total(striker, &"slag.doorslag")), 0.0, 1.0)
-	var amount := smak * damage_per_smak * maxf(1.0 + bonus, 0.1)
+	var boost := _boost(ball_id)
+	var amount := smak * damage_per_smak * maxf(1.0 + bonus, 0.1) * float(boost["damage"])
 	var direction := velocity / speed
 	var soort := geest.soort
+	var toughness := soort.toughness * float(boost["pass"])
 	var knock: float
-	if smak > soort.toughness:
-		var left := smak - soort.toughness * pass_cost * (1.0 - spared)
+	if smak > toughness:
+		var left := smak - toughness * pass_cost * (1.0 - spared)
 		velocity = direction * maxf(left / mass, min_hit_speed * 0.5)
 		knock = smak * knock_per_smak
 	else:
@@ -570,7 +588,9 @@ func _ball_touch(geest: Geest, ball_id: int, body: RigidBody3D) -> void:
 		var normal := (ball_at - axis)
 		normal = normal.normalized() if normal.length_squared() > 0.0001 else -direction
 		if velocity.dot(normal) < 0.0:
-			velocity = (velocity - 2.0 * velocity.dot(normal) * normal) * bounce
+			velocity = (velocity - 2.0 * velocity.dot(normal) * normal) * bounce * float(boost["rebound"])
+		if velocity.length() < min_hit_speed:
+			_spent[ball_id] = true
 		knock = smak * stagger_per_smak
 	knock *= 1.0 - soort.push_resistance
 	var forward: Vector3 = geest.pad.forward_at(geest.d)
@@ -579,20 +599,25 @@ func _ball_touch(geest: Geest, ball_id: int, body: RigidBody3D) -> void:
 	geest.slide_o += direction.dot(side) * knock * 0.6
 	if body != null:
 		body.linear_velocity = velocity
-	elif balls != null and balls.has_method("strike_ball"):
-		balls.strike_ball(ball_id, velocity, 0.0)
+	elif balls != null and balls.has_method("deflect_ball"):
+		balls.deflect_ball(ball_id, velocity)
+	if str(boost["kind"]) != "":
+		var told := [FX_STRUCK, geest.id, striker, boost["kind"], amount, boost["flown"], boost["rolled"], boost["heat"]]
+		_fx_out.append(told)
+		_tell_struck(geest, told)
 	damage(geest.id, amount, striker, &"bal")
 	if _armed.erase(ball_id):
 		var road: Vector3 = geest.pad.point_at(geest.d)
 		var at: Vector3 = body.global_position if body != null else geest.centre
-		_impact(Vector3(at.x, road.y, at.z), smak, striker, geest.id)
+		_impact(Vector3(at.x, road.y, at.z), smak, striker, float(boost["impact"]), geest.id, amount)
 
 
 ## Host: the one impact of a stroke. Pulls now, hurts when the pull is over.
-## False when it made none: too little smak, or a landing (skip -1) with no
-## spirit in reach.
-func _impact(at: Vector3, smak: float, by: int, skip: int) -> bool:
-	if smak < min_impact_smak:
+## `factor` is the stroke's boost.impact; `struck` the spirit it hit directly,
+## for `had` damage, or -1 for a landing. False when it made none: too little
+## smak, a stroke without one, or a landing with no spirit in reach.
+func _impact(at: Vector3, smak: float, by: int, factor: float, struck: int = -1, had: float = 0.0) -> bool:
+	if smak < min_impact_smak or factor <= 0.0:
 		return false
 	var mods := ctx.service(&"mods")
 	var wider := 0.0
@@ -603,12 +628,12 @@ func _impact(at: Vector3, smak: float, by: int, skip: int) -> bool:
 		harder = float(mods.total(by, &"slag.schade"))
 		stronger = float(mods.total(by, &"slag.zuig"))
 	var radius := impact_radius * maxf(1.0 + wider, 0.1)
-	if skip < 0 and in_range(at, maxf(radius, suck_radius)).is_empty():
+	if struck < 0 and in_range(at, maxf(radius, suck_radius)).is_empty():
 		return false
 	pull(at, suck_radius, suck_metres * maxf(1.0 + stronger, 0.0), by)
 	_impacts.append({
-		"pos": at, "radius": radius, "by": by, "skip": skip, "at": _clock + maxf(suck_seconds, 0.0),
-		"amount": smak * damage_per_smak * maxf(1.0 + harder, 0.1) * impact_share,
+		"pos": at, "radius": radius, "by": by, "struck": struck, "had": had, "at": _clock + maxf(suck_seconds, 0.0),
+		"amount": smak * damage_per_smak * maxf(1.0 + harder, 0.1) * impact_share * factor,
 	})
 	ctx.net.broadcast(&"geesten:impact", [at, radius, by, smak])
 	return true
@@ -624,10 +649,29 @@ func _hurt_due() -> void:
 		var radius: float = impact["radius"]
 		for id in in_range(at, radius):
 			var geest: Geest = _geesten.get(id)
-			if id == int(impact["skip"]) or geest == null:
+			if geest == null:
 				continue
 			var off := Vector2(geest.centre.x - at.x, geest.centre.z - at.z).length() / radius
-			damage(id, float(impact["amount"]) * lerpf(1.0, impact_edge, clampf(off, 0.0, 1.0)), int(impact["by"]), &"slag.inslag")
+			var amount := float(impact["amount"]) * lerpf(1.0, impact_edge, clampf(off, 0.0, 1.0))
+			if id == int(impact["struck"]):
+				amount -= float(impact["had"])
+			damage(id, amount, int(impact["by"]), &"slag.inslag")
+
+
+## Host: what the stroke this ball is in makes of it.
+func _boost(ball_id: int) -> Dictionary:
+	var stroke := ctx.service(&"stroke")
+	if stroke == null or not stroke.has_method("boost"):
+		return PLAIN_BOOST
+	return (stroke.boost(ball_id) as Dictionary).merged(PLAIN_BOOST)
+
+
+## Every peer: a struck ball hit this spirit; `told` is an FX_STRUCK entry.
+func _tell_struck(geest: Geest, told: Array) -> void:
+	ctx.bus.emit(&"mob.struck", {
+		"id": geest.id, "pos": geest.centre, "by": int(told[2]), "stroke": str(told[3]),
+		"amount": float(told[4]), "flown": float(told[5]), "rolled": float(told[6]), "heat": float(told[7]),
+	})
 
 
 func _ball_body(ball_id: int) -> RigidBody3D:
@@ -764,6 +808,8 @@ func _on_fx(_sender: int, payload: Variant) -> void:
 				"id": geest.id, "kind": geest.soort.id, "pos": geest.centre, "amount": float(entry[2]),
 				"by": int(entry[3]), "source": StringName(entry[4]), "left": geest.hp,
 			})
+		elif int(entry[0]) == FX_STRUCK:
+			_tell_struck(geest, entry)
 		else:
 			ctx.bus.emit(&"mob.pushed", {"id": geest.id, "pos": geest.centre, "metres": float(entry[2])})
 
@@ -806,6 +852,7 @@ func _on_struck(data: Dictionary) -> void:
 		var ball := int(data.get("ball", -1))
 		_striker[ball] = int(data.get("peer", 0))
 		_armed[ball] = true
+		_spent.erase(ball)
 
 
 func _on_landed(data: Dictionary) -> void:
@@ -815,7 +862,8 @@ func _on_landed(data: Dictionary) -> void:
 	var velocity: Vector3 = data.get("vel", Vector3.ZERO)
 	# A landing that makes no impact leaves it for the first spirit the ball
 	# hits, so a rolled stroke is not spent where it leaves the tee.
-	if _impact(data.get("pos", Vector3.ZERO), float(data.get("mass", default_ball_mass)) * velocity.length(), _striker.get(ball, 0), -1):
+	if _impact(data.get("pos", Vector3.ZERO), float(data.get("mass", default_ball_mass)) * velocity.length(), _striker.get(ball, 0),
+			float(_boost(ball)["impact"])):
 		_armed.erase(ball)
 
 
@@ -823,6 +871,7 @@ func _on_reset(_data: Dictionary) -> void:
 	clear()
 	_striker.clear()
 	_armed.clear()
+	_spent.clear()
 	_cooldown.clear()
 
 
