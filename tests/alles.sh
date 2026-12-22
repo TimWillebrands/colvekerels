@@ -6,30 +6,45 @@
 #   GODOT=/path/to/godot tests/alles.sh loop torens # only the tests named
 #   tests/alles.sh --lijst                          # the names
 #
+# A test whose log has a script error fails with exit 70, whatever the test
+# itself concluded: Godot runs on past a script that does not compile. A test
+# that was killed before it could say how it ended fails with exit 71.
+#
+# The tests run side by side, ALLES_JOBS at a time (default: one per core).
+# Each runs at a fixed 60 frames per second with a fixed seed, so it does not
+# wait for the wall clock and plays the same way every time, however busy the
+# machine is. tests/tweemaal.sh checks that.
+#
 # It first lets Godot import new and changed assets, because a sound or model
-# that is not imported yet fails a test for the wrong reason. ALLES_IMPORT=0
-# skips that.
+# that is not imported yet fails a test for the wrong reason. It skips that
+# when no file changed since the last time. ALLES_IMPORT=0 always skips it,
+# ALLES_IMPORT=1 never does.
 #
 # A test is one line in the table below: a name, then the command. A module
 # test is a headless solo match with the test added with --with; a net test is
-# its own script. Add a line when you add a test.
+# its own script, built on tests/net.sh. Add a line when you add a test.
 set -u
 
 GODOT="${GODOT:-godot}"
 export GODOT
 cd "$(dirname "$0")/.." || exit 1
+# The settings for test runs: tests/thuis/godot/app_userdata/*/override.cfg.
+export XDG_DATA_HOME="$PWD/tests/thuis"
 LOGS="${ALLES_LOGS:-$(mktemp -d)}"
 mkdir -p "$LOGS"
-LIMIT="${ALLES_LIMIT:-240}"
+LIMIT="${ALLES_LIMIT:-60}"
+SCRIPT_ERROR=70
+NO_VERDICT=71
+JOBS="${ALLES_JOBS:-$(nproc)}"
 
 KAAL="--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn"
-SOLO="$GODOT --headless --path . -- --solo"
+SOLO="$GODOT --headless --fixed-fps 60 --path . -- --solo --seed=1"
 
 TESTS=(
 	"loop|$SOLO --ruleset=speelgoed --with=loop:res://tests/loop_module.gd"
 	"dras|$SOLO --ruleset=speelgoed --with=dras:res://tests/dras_module.gd"
 	"opstap|$SOLO --ruleset=speelgoed --with=opstap:res://tests/opstap_module.gd"
-	"surf|$GODOT --headless --fixed-fps 60 --path . -- --solo --ruleset=speelgoed --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd"
+	"surf|$SOLO --ruleset=speelgoed --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd"
 	"baan|$SOLO --level=res://levels/kaasmarkt.tscn --with=baan:res://tests/baan_module.gd"
 	"figuur|$SOLO --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd"
 	"geesten|$SOLO $KAAL --with=geesten:res://modules/geesten/geesten.tscn --with=test:res://tests/geesten_module.gd"
@@ -60,33 +75,67 @@ if [ "${1:-}" = "--lijst" ]; then
 	exit 0
 fi
 
-if [ "${ALLES_IMPORT:-1}" != "0" ]; then
-	timeout 600 "$GODOT" --headless --path . --import >"$LOGS/import.log" 2>&1 \
-		|| echo "WARN import exited $? (see $LOGS/import.log)"
+STAMP=.godot/alles_import
+changed_since_last_import() {
+	[ ! -e "$STAMP" ] || [ -n "$(find . -path './.*' -prune -o -newer "$STAMP" -print -quit)" ]
+}
+case "${ALLES_IMPORT:-}" in
+	0) import=no ;;
+	1) import=yes ;;
+	*) import=no; changed_since_last_import && import=yes ;;
+esac
+if [ "$import" = yes ]; then
+	if timeout 600 "$GODOT" --headless --path . --import >"$LOGS/import.log" 2>&1; then
+		touch "$STAMP"
+	else
+		echo "WARN import exited $? (see $LOGS/import.log)"
+	fi
 fi
 
-failed=0
-ran=0
+# Milliseconds; EPOCHREALTIME would follow the locale's decimal comma.
+now_ms() {
+	echo $(($(date +%s%N) / 1000000))
+}
+
+run_test() {
+	local name="$1" command="$2" started code
+	started="$(now_ms)"
+	# shellcheck disable=SC2086
+	LOGS="$LOGS/$name" timeout "$LIMIT" $command >"$LOGS/$name.log" 2>&1
+	code=$?
+	if [ "$code" -eq 0 ] && grep -rqs "SCRIPT ERROR\|Parse Error" "$LOGS/$name.log" "$LOGS/$name"; then
+		code=$SCRIPT_ERROR
+	fi
+	echo "$code $(($(now_ms) - started))" >"$LOGS/$name.exit"
+}
+
+names=()
+suite_started="$(now_ms)"
 for entry in "${TESTS[@]}"; do
 	name="${entry%%|*}"
-	command="${entry#*|}"
 	if [ "$#" -gt 0 ]; then
 		wanted=0
 		for pick in "$@"; do [ "$pick" = "$name" ] && wanted=1; done
 		[ "$wanted" -eq 1 ] || continue
 	fi
-	ran=$((ran + 1))
-	started=$(date +%s)
-	# shellcheck disable=SC2086
-	timeout "$LIMIT" $command >"$LOGS/$name.log" 2>&1
-	code=$?
-	took=$(( $(date +%s) - started ))
+	while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n; done
+	run_test "$name" "${entry#*|}" &
+	names+=("$name")
+done
+wait
+
+failed=0
+for name in "${names[@]}"; do
+	code=$NO_VERDICT took=0
+	[ -f "$LOGS/$name.exit" ] && read -r code took <"$LOGS/$name.exit"
 	verdict=PASS
 	if [ "$code" -ne 0 ]; then
 		verdict=FAIL
 		failed=$((failed + 1))
 	fi
-	printf '%-4s %-14s %4ss  exit %-3s %s\n' "$verdict" "$name" "$took" "$code" "$LOGS/$name.log"
+	printf '%-4s %-14s %3d.%ds  exit %-3s %s\n' "$verdict" "$name" "$((took / 1000))" "$((took % 1000 / 100))" "$code" "$LOGS/$name.log"
 done
-echo "--- $((ran - failed)) of $ran passed (logs in $LOGS)"
+ran=${#names[@]}
+took=$(($(now_ms) - suite_started))
+printf -- '--- %d of %d passed in %d.%d s (logs in %s)\n' "$((ran - failed))" "$ran" "$((took / 1000))" "$((took % 1000 / 100))" "$LOGS"
 [ "$failed" -eq 0 ] && [ "$ran" -gt 0 ]

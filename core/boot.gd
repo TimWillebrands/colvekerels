@@ -9,10 +9,13 @@ extends Node
 ##   --level=NAME           levels/NAME.tscn instead of the ruleset's own level
 ##   --with=NAME:PATH       add a module (script or scene) on this peer; repeatable
 ##   --quit-after=SECONDS   exit with code 2 after a while (for tests)
+##   --seed=N               the same random numbers every run (for tests)
+##   --lockstep=...         play a session in turns; see core/net/lockstep.gd
 
 const Args = preload("res://core/args.gd")
 const Bus = preload("res://core/bus.gd")
 const Context = preload("res://core/context.gd")
+const Lockstep = preload("res://core/net/lockstep.gd")
 const Match = preload("res://core/match.gd")
 const Menu = preload("res://core/shell/menu.gd")
 const MenuScene = preload("res://core/shell/menu.tscn")
@@ -33,6 +36,7 @@ var forced_args: Dictionary = {}
 var headless := false
 var net: Net
 
+var _lockstep: Lockstep
 var _match: Match
 var _menu: Menu
 
@@ -54,12 +58,20 @@ func _ready() -> void:
 	args = Args.parse(OS.get_cmdline_user_args())
 	args.merge(forced_args, true)
 	headless = DisplayServer.get_name() == "headless"
+	if args.has("seed"):
+		seed(int(str(args["seed"])))
 
+	if args.has("lockstep"):
+		_lockstep = Lockstep.new()
+		_lockstep.name = "Lockstep"
+		add_child(_lockstep)
 	net = Net.new()
 	net.name = "Net"
 	add_child(net)
 	net.welcomed.connect(_on_welcomed)
 	net.session_ended.connect(_on_session_ended)
+	if _lockstep != null:
+		net.transport.keep_every_packet = true
 
 	if args.has("quit-after"):
 		var seconds := float(str(args["quit-after"]))
@@ -84,6 +96,9 @@ func _host(open_port: bool) -> void:
 		if not net.host_session(port):
 			_fail("Kan poort %d niet openen." % port)
 			return
+		if _lockstep != null and not _lockstep.host(port, str(args["lockstep"])):
+			_fail("Niet iedereen van --lockstep heeft zich gemeld.")
+			return
 		print("[boot] hosting on port %d" % port)
 	net.welcome_info = {"ruleset": ruleset}
 	_start_match(ruleset)
@@ -99,6 +114,11 @@ func _join(target: String) -> void:
 	if address == "":
 		address = "127.0.0.1"
 	_stop_match()
+	if _lockstep != null:
+		if not _lockstep.join(address, port, str(args["lockstep"])):
+			_fail("Geen beurt gekregen van de waard op %s:%d." % [address, port])
+			return
+		net.transport.roster_place = _lockstep.roster_place
 	if not net.join_session(address, port):
 		_fail("Kan %s:%d niet bereiken." % [address, port])
 		return
