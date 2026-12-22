@@ -47,25 +47,39 @@ your feet to jump with it), `T` to stand the pins up again, `Esc` to free the
 mouse. Rebind them in Project Settings, Input Map.
 
 In the cheese market: `G` begins the first wave and calls the next one early
-(that pays), `1` `2` `3` pick a tower to place (left mouse builds, right mouse
-leaves), `X` sells the tower you look at, `C` opens the book to change class between waves,
+(that pays), `X` sells the tower you look at, `C` opens the book to change class between waves,
 `Tab` opens the book where points are spent, `F3` shows the debug overlay.
-`4` `5` `6` `7` pick a piece to build with: a deck, a surf ramp, a zipline
-and a launcher. The ground outside the market square is a bog, so the way out
+Hold `Q` for the build wheel: the groups (Torens, Basis, Glijbanen and
+Navigatie) lie around its middle, the kinds of the group you steer the mouse
+toward fan out beyond it, and letting go takes up the kind the needle points
+at. Only the direction counts, so a flick does it. Letting go in the middle,
+right mouse or `Esc` chooses nothing; left mouse chooses at once. While the
+wheel is open the view stays still and nothing is struck, blasted or placed.
+Without the mouse: the build bar shows one group, a tap of `Q` steps to the
+next, and the number keys take its kinds (the same key puts it away). With a
+tower in hand left mouse builds and right mouse leaves.
+The ground outside the market square is a bog, so the way out
 starts at the square's edge: in build mode yellow rings mark the free spots
 along it, and a deck aimed at one stands there with its outer edge on the
 square's edge. Look past a deck's far edge (over water, a bank or the bog) and
 the next one lies against it, level; look at its middle and the next one
 stacks; at open ground it lands on a grid. Standing in the bog, the line under
-the crosshair says so and names the deck's key. Left
-mouse places it (and keeps the piece picked), `R` turns it, the wheel tries
-the other ways it fits, right mouse steps back; a zipline takes two clicks,
+the crosshair says so and names the key that gets you a deck. Left
+mouse places it (and keeps the piece picked), `R` turns it a quarter, the
+mouse wheel tries the other ways it fits (a bend bends the other way, a drop
+rises instead) and on open ground turns it finely (15 degrees a notch for the
+glijbanen), right mouse steps back; a zipline takes two clicks,
 one per pole. `X` removes the piece you look at.
 Jump under a zipline's rope (from a deck or firm ground; the bog holds you)
 and you catch it: you slide downhill, keep the speed you came with, and fly
 on past the far pole. `Space` jumps off, `Ctrl` lets go. With the guild's
 Stoomhaak, `W` and `S` drive you along the rope, uphill too. Run onto a
 launcher and it throws you about 6 m up, high enough to catch a rope above it.
+Stairs (Trap) rise one deck level and chain into a staircase; you walk up
+them. Walk toward a ladder and you take hold: `W` climbs, `S` goes down,
+`Space` lets go with a hop away, `Ctrl` drops, and at the top `W` steps onto
+the deck. It works from the bog. To climb down, step backward off the edge
+it hangs from.
 In the book, click a glowing node to take it (or walk the web with the arrow
 keys and press `Enter`), drag to pan a page, use the wheel (or `+` and `-`)
 to zoom, and hover a node to read what it gives.
@@ -82,6 +96,9 @@ Almost everything is a scene or a property. Code is for behaviour.
 | How a kolver looks | `modules/kolvers/kolver.tscn` | The nodes under `Rig/Lijf`. |
 | How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
 | How the bog holds a kolver | `rulesets/kaasmarkt.tscn`, node `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |
+| The mist on the bog: on or off, thickness, height, colour, drift, puff size | The level, its boggy `Veld` (`levels/kaasmarkt.tscn`, node `Grond/Veld`) | The Mist group: `mist`, `mist_thickness`, `mist_height`, `mist_colour`, `mist_drift`, `mist_puff_size`, `mist_spacing`, `mist_max_puffs` (the bound on its cost), `mist_clear_near`. |
+| The mist at the feet of a kolver that wades | `modules/kolvers/voetnevel.tscn` | `amount`, `lifetime`, the process material (ring, swirl), the material's `colour` and `thickness`. |
+| How a puff of mist looks: shape, wisps, soft edges | `bouwdoos/veennevel.gdshader` | The shader; both mists use it. |
 | A ball: mass, bounce, size, look | `modules/ballen/bal_klei.tscn` | The RigidBody3D and its children. |
 | A pin | `modules/kegels/kegel.tscn` | The same. |
 | The strokes: loft, speed, spin, how many | `rulesets/speelgoed.tscn`, node `slag` | The `kinds` list. |
@@ -100,12 +117,17 @@ For the cheese market:
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
 | What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. |
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
-| Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `sell_refund`. |
-| A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `tokkelbaan.tscn`, `springplank.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
+| Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
+| A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn`, `trap.tscn`, `ladder.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
+| How finely the wheel turns a piece on open ground | The same scenes | `turn_step` on the root, in degrees (15 on the glijbanen, 90 elsewhere: quarter turns only). |
 | How a zipline ride feels: catching, hanging, sliding, letting go, the hook | `modules/bouwsels/tokkelbaan.tscn` | The root's Grabbing, Hanging, Sliding and Hook groups (`grab_below`, `grab_reach`, `hang`, `slide_gravity`, `drag`, `release_hop`, `hook_speed`, ...). |
 | How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` area is where it fires. |
-| How pieces join | The same scenes | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits` and `twists`. |
-| Which pieces, their keys, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order of keys 4 to 7), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
+| How a ladder climbs: taking hold, speeds, the step over the top, letting go | `modules/bouwsels/ladder.tscn` | The root's Climb, Over the top and Letting go groups (`climb_speed`, `descend_speed`, `grab_speed`, `hold_distance`, `over_height`, `release_away`, `regrab_seconds`, ...); the `Klim` area is where a kolver takes hold. |
+| How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
+| How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; `rulesets/kaasmarkt.tscn`, node `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1, 1, 0.4, 0.4). On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
+| Which pieces, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
+| The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels`, `dead_zone`, `kinds_from`, `kind_step_deg`, `tap_seconds`. A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
+| The build wheel's look and motion, the build bar | `modules/scherm/bouwwiel.tscn`, `wielvak.tscn` (a card), `wielgroep.tscn` (a group's name), `speelbeeld.tscn` (node `Bouw`) | The root's Size, Colours and Motion groups (`radius`, `open_seconds`, `fan_seconds`, ...), the nodes. |
 | A class: bonuses, text, look, colour | `modules/ambachten/mepper.tres`, `bouwkundige.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/mepper.tscn`, `bouwkundige.tscn`, `hardrijder.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
 | The movements themselves | `art/kolver_mepper-NN.crocotile`, `kolver_bouwkundige-NN.crocotile`, `kolver_hardrijder-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
@@ -160,7 +182,11 @@ its feet. In the bog it keeps `bog_speed` of its run speed (0.08, about half a
 metre a second) and `bog_jump` of its jump height (0: the jump key does
 nothing there, or holding it would hop across faster than wading), and a
 landing from the air keeps `bog_landing_keep` of its horizontal speed. Houses, models, blocks
-and built pieces are firm. A blast still throws a kolver out. `kolver.gd`
+and built pieces are firm. A low mist lies on the bog, so a player sees where it is: the boggy
+`Veld` builds it from a mask of the places a kolver would sink in (the field, minus what a firm
+piece covers, minus ground under a `Water` sheet), as GPU particles born only there, and builds
+it again with the field; in the editor also when a `Plein` or a `Straat` changes. A headless host
+builds none. A kolver in the bog has a cloud of mist at its feet on every peer (`in_bog_now()`). A blast still throws a kolver out. `kolver.gd`
 derives its config in one place, from the base tuning, the bonuses
 (`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales
 `stop_speed` with the bog too: below it Quake friction takes a fixed bite
@@ -177,7 +203,13 @@ air.
 The bouwsels module decides when: a kolver in the air catches a rope on its
 way up from as far as `grab_below` under it, otherwise only when its hands
 pass the rope, and `modules/bouwsels/rit.gd` carries it. A launcher fires
-when the local kolver is in its `Veer` area, once per `relaunch_seconds`.
+when the local kolver is in its `Veer` area, once per `relaunch_seconds`. A
+kolver in a ladder's `Klim` area takes hold when it walks toward the ladder
+(at least `grab_speed`, slow enough for the bog) or is in the air looking at
+it, and `modules/bouwsels/klim.gd` carries it along the ladders hung in one
+column, with no gravity. A ladder has no solid collision, so its `Klim` area
+lies on the WORLD layer for X to find it. A trap is only a sloped slab under
+its steps (26.6 degrees, a walkable floor for SUCC), so it needs no code.
 
 Do not edit `addons/SUCC/`, so it can be replaced by a newer release. Its demo
 folder is left out. `kolver.gd` overrides three of its internals and, while
@@ -202,7 +234,7 @@ Create Node dialog:
 | `Kaasmarkt` | Where the road ends: the cheeses on it are the team's lives. |
 | `Bouwverbod` | A circle where no tower may be built. Decks and other pieces may, unless `forbids_pieces` is on. |
 | `Aanleg` | A row of spots where a build piece may stand: the start of a way out from a quay, a platform, a jetty. Its +Z points away from the firm side; `length` and `spacing` set the row. Shows yellow dots in the editor. |
-| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast. |
+| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast, under a low mist (the Mist group) that stops at firm pieces and open water. |
 | `Sloot`, `Water` | A stream or ditch drawn like a road, and the sheet of water that fills it. |
 | `Straat`, `Plein` | Cobbles along a `Pad`, and a cobbled square. Paint only. `firm` makes a boggy `Veld` under them firm: on for a `Plein`, off for a `Straat`. A `Plein` with `build_from_edges` on offers a row of spots just inside each edge, like an `Aanleg` (`spot_spacing`, `spot_inset`). |
 | `Strooisel` | Strews one model over a circle: grass, flowers, bushes. Keeps off roads and water. |
@@ -243,7 +275,8 @@ The look is low-poly models under smooth modern light, on a cold morning.
 sky, the fog, the bounce light (SDFGI), the tonemap, the glow and the colour
 grade. `Zon` is a low, pale sun. The fog is volumetric, so the shadows of
 houses and trees cut the sunlight in it into shafts. `Grondnevel` is a wide
-fog volume that lies on the ground. A level instances the scene as one node.
+fog volume that lies on the ground. The thicker, lower mist that lies only on
+the bog is not part of the look scene; it belongs to the boggy `Veld`. A level instances the scene as one node.
 To turn the sun for one level only, turn on Editable Children on that node.
 
 A model gets its material when Godot imports it. `sfeer/model_import.gd`
@@ -342,7 +375,8 @@ modules/     gameplay: every folder can be deleted or replaced
   geesten/     the spirits: kinds, walking the road, being hit
   golven/      the waves, the cheeses, winning and losing
   torens/      towers: placing, building, shooting, selling
-  bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers
+  bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers, stairs, ladders
+  bouwmenu/    choosing what to build: the groups, the wheel, the number keys
   effecten/    what you see and hear when something happens
   scherm/      the screens of the cheese market
 rulesets/    ruleset scenes: which modules make up a match
@@ -435,6 +469,7 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | `drassig` | `Veld` with `boggy` on | nothing: it is the body a kolver stands on |
 | `vaste_grond` | `Plein`, `Straat` | `covers(point, margin)`: true where it makes the ground firm |
 | `aanleg` | `Aanleg`, `Plein` | `sockets()`: spots in the world where a piece's foot fits, `[{kind: "top", fits: ["voet"], xf, twists, base}]`; read when a level loads |
+| `aansluiting` | every socket node (`aansluiting.gd`) in the tree: under a piece, a tower, a house or any level node | its `kind`, `fits`, `twists`, `width` and `global_transform`; its parent is the owner. `Aansluiting.revision` changes when one enters or leaves the tree. A ghost has none. |
 
 ### Contracts in the kaasmarkt ruleset
 
@@ -449,14 +484,16 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `treasury` | schatkist | `coins()`, `add(amount)`, `spend(amount)`, `drop(pos, amount)`, `pickups()` |
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
-| `towers` | torens | `kinds()`, `can_place(kind, pos)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
-| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)`, `can_place(kind, xf, xf2)`, `request_build(kind, xf, xf2)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
+| `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
+| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
+| `buildmenu` | bouwmenu | `groups()` (each with its kinds), `state()` (wheel open, current group, what is pointed at), `pick(id)`, `pick_slot(slot)`, `set_group(id)`, `step_group()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `wheel_key()` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.cheese`,
 `match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
 `structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
-`progress.unlocked`, `mods.changed`. Effecten and scherm only listen; take
+`progress.unlocked`, `mods.changed`, `buildmenu.opened`, `buildmenu.closed`,
+`buildmenu.group`. Effecten and scherm only listen; take
 either out and the game still plays.
 
 A bonus is a named number in `mods`, such as `slag.schade`, `bouw.korting`,
@@ -469,11 +506,20 @@ a new entry in a list, not new code, as long as its key is one a module reads.
 Level groups: `pad` (`Pad`), `kaasmarkt` (`Kaasmarkt`), `bouwverbod`
 (`Bouwverbod`), `aanleg` (`Aanleg`, `Plein`). Towers and pieces both keep off
 every `pad`. Towers keep out of every `bouwverbod`; pieces only out of one
-with `forbids_pieces` on. Pieces may start on the spots of an `aanleg`.
+with `forbids_pieces` on. Pieces may start on the spots of an `aanleg`, and
+join any socket node in the tree: the sides of a tower, the door of a house. A
+tower being placed joins a free edge of a deck the same way. A piece that may
+stretch (the vlonder) placed between two things that almost fit stretches a
+little to join both; it carries a `rek` in the set, which the host checks
+against the kind's limits, and it may touch what it joins.
 
 The two build modes, towers and pieces, leave each other on the bus: picking
 one sends `towers.mode` or `structures.mode` with a kind, and the other steps
-out.
+out. Neither has keys for choosing a kind: the bouwmenu module reads both
+lists of kinds, sorts them into its groups by `category` and calls `select`.
+A kind whose category no group has is listed under the rest group, with a
+warning in the log. Without bouwmenu nothing can be chosen by hand; without
+towers or structures the wheel shows what is left.
 
 `world.blast` shows the pattern for anything that touches several systems:
 knal owns no bodies. It announces the blast, and each module moves what it has
@@ -543,7 +589,13 @@ bog, `loop.dras`, a blast out of it, a carrier and `launch_local`;
 get onto from the square, from the bog and from another deck;
 `--with=surf:res://tests/surf_module.gd` measures surfing a line of three
 glijbanen built through the `structures` service (it needs the bouwsels
-module; see its header). All four build their own blocks far above the level.
+module; see its header), and
+`tests/glijbanen_module.gd` checks how the afdaling, bocht and aanloop join,
+fine turning on open ground and a surf line over all of them, with the
+speed and energy over every joint, and
+`--with=navigatie:res://tests/navigatie_module.gd` builds stairs and ladders
+the same way and walks and climbs them. All six build their own blocks far
+above the level.
 
 ```sh
 godot --path . -- --solo --with=shot:res://tests/shot_module.gd --shot=/tmp/shot.png
@@ -555,7 +607,7 @@ The cheese market's modules each have a test that adds the module to a bare
 ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
 `tests/kaasmarkt_baan.tscn`); the command is at the top of each file:
 `geesten_module.gd`, `golven_module.gd`, `schatkist_module.gd`,
-`torens_module.gd`, `bouwsels_module.gd`, `ambachten_module.gd`,
+`torens_module.gd`, `bouwsels_module.gd`, `bouwmenu_module.gd`, `ambachten_module.gd`,
 `aanwas_module.gd`, `aanwas_boog_module.gd`, `effecten_module.gd`,
 `inslag_module.gd` (the impact of a struck ball), `ritten_module.gd` (riding
 a zipline and being thrown by a launcher, with measured speeds and heights)

@@ -6,14 +6,21 @@ extends Node3D
 ## follows when the road is redrawn. Only paint: the ground carries the feet.
 ##
 ## In group "vaste_grond": while `firm`, a boggy `Veld` under the cobbles is
-## firm ground. A module asks covers(point, margin).
+## firm ground. A module asks covers(point, margin). It sends ground_changed
+## when the ground it covers changes, so the `Veld` lays its mist again.
 
 const SHADER := preload("res://bouwdoos/keien.gdshader")
 const FIRM_GROUP := &"vaste_grond"
 
+## The cobbles turned firm or not, or their width changed.
+signal ground_changed
+
 ## On: the ground under the cobbles is firm, even on a boggy `Veld`. Off, the
 ## road is as boggy as the field beside it.
-@export var firm := false
+@export var firm := false:
+	set(value):
+		firm = value
+		ground_changed.emit()
 
 ## Cobbles beyond the road's width on each side, in metres. The outer part is
 ## the ragged edge.
@@ -148,6 +155,7 @@ func _rebuild() -> void:
 	strip.surface_set_material(0, _material)
 	_visual.mesh = strip
 	_apply()
+	ground_changed.emit()
 
 
 func _apply() -> void:

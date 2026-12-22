@@ -1,0 +1,33 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/bouwsels/bouwstuk.gd" id="1_stuk"]
+[ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="2_aan"]
+[ext_resource type="PackedScene" path="res://modellen/glijbaan_aanloop.glb" id="3_model"]
+
+[sub_resource type="ConvexPolygonShape3D" id="loop"]
+points = PackedVector3Array(-1, 2.5, -2, 1, 2.5, -2, 0, 2.5, 2, -3, 0, -2, 3, 0, -2, -2, 0, 2, 2, 0, 2)
+
+[node name="GlijbaanAanloop" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_stuk")
+id = "glijbaan_aanloop"
+label = "Aanloop"
+description = "Van een vlonder de nok op: een plat pad dat smal uitloopt op de twee vlakken. Leg de brede kant aan de rand van een stapel en een glijbaan aan de punt."
+category = &"glijbanen"
+cost = 15
+icon = "res://modellen/plaatjes/glijbaan_aanloop.png"
+turn_step = 15.0
+
+[node name="Model" parent="." instance=ExtResource("3_model")]
+
+[node name="Loop" type="CollisionShape3D" parent="."]
+shape = SubResource("loop")
+
+[node name="RandBreed" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 2.5, -2)
+script = ExtResource("2_aan")
+width = 2.0
+
+[node name="RandPunt" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 2)
+script = ExtResource("2_aan")

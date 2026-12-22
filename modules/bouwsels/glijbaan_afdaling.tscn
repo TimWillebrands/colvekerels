@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/bouwsels/bouwstuk.gd" id="1_stuk"]
+[ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="2_aan"]
+[ext_resource type="PackedScene" path="res://modellen/glijbaan_afdaling.glb" id="3_model"]
+
+[sub_resource type="ConvexPolygonShape3D" id="nok"]
+points = PackedVector3Array(0, 4.5, -4, 0, 2.5, 4, -2, 2, -4, 2, 2, -4, -2, 0, 4, 2, 0, 4)
+
+[node name="GlijbaanAfdaling" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_stuk")
+id = "glijbaan_afdaling"
+label = "Afdaling"
+description = "Een nok van acht meter die twee meter zakt. Aan de lage kant vast stijgt hij: een schans om af te vliegen. Het wiel draait hem om."
+category = &"glijbanen"
+cost = 25
+icon = "res://modellen/plaatjes/glijbaan_afdaling.png"
+turn_step = 15.0
+
+[node name="Model" parent="." instance=ExtResource("3_model")]
+
+[node name="Nok" type="CollisionShape3D" parent="."]
+shape = SubResource("nok")
+
+[node name="RandLaag" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 4)
+script = ExtResource("2_aan")
+
+[node name="RandHoog" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 4.5, -4)
+script = ExtResource("2_aan")

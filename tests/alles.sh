@@ -43,8 +43,10 @@ SOLO="$GODOT --headless --fixed-fps 60 --path . -- --solo --seed=1"
 TESTS=(
 	"loop|$SOLO --ruleset=speelgoed --with=loop:res://tests/loop_module.gd"
 	"dras|$SOLO --ruleset=speelgoed --with=dras:res://tests/dras_module.gd"
+	"veennevel|$SOLO --ruleset=speelgoed --with=veennevel:res://tests/veennevel_module.gd"
 	"opstap|$SOLO --ruleset=speelgoed --with=opstap:res://tests/opstap_module.gd"
 	"surf|$SOLO --ruleset=speelgoed --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd"
+	"glijbanen|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/glijbanen_module.gd"
 	"baan|$SOLO --level=res://levels/kaasmarkt.tscn --with=baan:res://tests/baan_module.gd"
 	"figuur|$SOLO --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd"
 	"geesten|$SOLO $KAAL --with=geesten:res://modules/geesten/geesten.tscn --with=test:res://tests/geesten_module.gd"
@@ -58,6 +60,8 @@ TESTS=(
 	"effecten|$SOLO $KAAL --with=effecten:res://modules/effecten/effecten.tscn --with=test:res://tests/effecten_module.gd"
 	"bouwsels|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/bouwsels_module.gd"
 	"ritten|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/ritten_module.gd"
+	"navigatie|$SOLO --ruleset=speelgoed --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=navigatie:res://tests/navigatie_module.gd"
+	"bouwmenu|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=bouwmenu:res://modules/bouwmenu/bouwmenu.tscn --with=test:res://tests/bouwmenu_module.gd"
 	"smoke|tests/smoke.sh"
 	"geesten_net|tests/geesten_net.sh"
 	"golven_net|tests/golven_net.sh"
@@ -76,8 +80,17 @@ if [ "${1:-}" = "--lijst" ]; then
 fi
 
 STAMP=.godot/alles_import
+# Every file with its size and change time, and the Godot that imports them.
+# The change time also moves when a file is put back with an old date.
+fingerprint() {
+	{
+		command -v "$GODOT"
+		find . -path './.*' -prune -o -type f -printf '%p %s %C@\n' | sort
+	} | sha256sum
+}
+FOUND="$(fingerprint)"
 changed_since_last_import() {
-	[ ! -e "$STAMP" ] || [ -n "$(find . -path './.*' -prune -o -newer "$STAMP" -print -quit)" ]
+	[ "$(cat "$STAMP" 2>/dev/null)" != "$FOUND" ]
 }
 case "${ALLES_IMPORT:-}" in
 	0) import=no ;;
@@ -86,7 +99,7 @@ case "${ALLES_IMPORT:-}" in
 esac
 if [ "$import" = yes ]; then
 	if timeout 600 "$GODOT" --headless --path . --import >"$LOGS/import.log" 2>&1; then
-		touch "$STAMP"
+		echo "$FOUND" >"$STAMP"
 	else
 		echo "WARN import exited $? (see $LOGS/import.log)"
 	fi

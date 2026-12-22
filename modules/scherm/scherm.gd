@@ -1,7 +1,7 @@
 extends "res://core/module.gd"
-## Everything the player sees on screen for a match: the play HUD, the
-## progression book (where a class is chosen too), banners and toasts, and the
-## end of the match.
+## Everything the player sees on screen for a match: the play HUD, the build
+## wheel, the progression book (where a class is chosen too), banners and
+## toasts, and the end of the match.
 ## It provides no gameplay. It only reads other modules' services, listens to
 ## their bus events and calls their request_* methods, so every one of those
 ## may be missing; what cannot be shown is hidden.
@@ -10,11 +10,14 @@ extends "res://core/module.gd"
 ## Theme, thema.tres (fonts in letters/, textures in beelden/).
 ##
 ## Uses services (all optional): "waves", "treasury", "towers", "structures",
-## "classes", "progress", "stroke", "blast", "mobs", "kolvers".
+## "buildmenu" (the build bar and the wheel are drawn from it; without it
+## there is neither), "classes", "progress", "stroke", "blast", "mobs",
+## "kolvers".
 ## Provides no service and registers no net names.
 ## Bus: listens to waves.phase, waves.cleared, waves.cheese, match.reset,
 ##   treasury.changed, tower.built, tower.denied, towers.mode, mob.died,
-##   class.changed, progress.levelup, progress.changed, progress.unlocked.
+##   class.changed, progress.levelup, progress.changed, progress.unlocked,
+##   buildmenu.opened, buildmenu.closed, buildmenu.group.
 ##   Emits "ui.sound" {name}: klik, open, dicht, fout (local only).
 ## Keys: Tab (scherm_boek) the progression book, C (scherm_ambacht) the book
 ## in choose mode, to change class; Esc closes it. A screen that needs the
@@ -34,6 +37,7 @@ var _asked_for_class := false
 @onready var _layer: CanvasLayer = $Scherm
 @onready var _hud: Control = %Speelbeeld
 @onready var _notes: Control = %Meldingen
+@onready var _wheel: Control = %Bouwwiel
 @onready var _book: Control = %Boek
 @onready var _end: Control = %Einde
 
@@ -47,7 +51,7 @@ func _module_setup() -> void:
 		set_process(false)
 		set_process_input(false)
 		return
-	for screen: Control in [_hud, _notes, _book, _end]:
+	for screen: Control in [_hud, _notes, _wheel, _book, _end]:
 		screen.call(&"setup", ctx, self)
 	ctx.bus.on(&"waves.phase", _on_phase)
 	ctx.bus.on(&"match.reset", _on_reset)

@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://modules/torens/ijspegel.tscn" id="2_ijspegel"]
 [ext_resource type="PackedScene" path="res://modellen/ijspegeltoren.glb" id="3_basis"]
 [ext_resource type="PackedScene" path="res://modellen/ijspegeltoren_kop.glb" id="4_kop"]
+[ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="9_aan"]
 
 [sub_resource type="CylinderShape3D" id="vorm"]
 height = 4.0
@@ -53,3 +54,19 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.0, 0)
 
 [node name="Loop" type="Marker3D" parent="Kop"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 1.0)
+
+[node name="RandVoor" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 1.15)
+script = ExtResource("9_aan")
+
+[node name="RandAchter" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.5, -1.15)
+script = ExtResource("9_aan")
+
+[node name="RandLinks" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -1.15, 0.5, 0)
+script = ExtResource("9_aan")
+
+[node name="RandRechts" type="Marker3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 1.15, 0.5, 0)
+script = ExtResource("9_aan")

@@ -4,7 +4,8 @@ extends StaticBody3D
 ##   the model, an instance of modellen/NAME.glb (looks only; legs that sink
 ##     into the bog have no collision),
 ##   CollisionShape3D nodes: what kolvers and balls stand on and bump into,
-##   sockets: Marker3D nodes with aansluiting.gd, where other pieces join.
+##   sockets: Marker3D nodes with aansluiting.gd, where other pieces join
+##     (a placed piece offers them; the ghost drops them).
 ## One unit is one metre, Y up, the front faces +Z, the origin is the middle of
 ## the footprint on the ground.
 ##
@@ -14,9 +15,14 @@ extends StaticBody3D
 ## A piece with `points` 2 is placed with two clicks: this scene is one end
 ## (such as a pole) and the game copies its model and shapes to the other end,
 ## then draws a rope between the two `line_point`s.
+##
+## A kind with Stretching limits may be placed a little longer, shorter,
+## shifted or sloped to close a gap that almost fits (`rek`, passen.gd): the
+## module calls stretch() on the placed piece and on the ghost.
 
 const Layers = preload("res://core/layers.gd")
 const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Passen = preload("res://modules/bouwsels/passen.gd")
 
 @export_group("Kind")
 ## What code and other players' games call this kind. Keep it short and stable.
@@ -25,6 +31,9 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 @export var label := "Bouwstuk"
 ## One or two plain sentences for the build bar.
 @export_multiline var description := ""
+## The group of the build menu this kind is listed under, such as "basis",
+## "glijbanen" or "navigatie".
+@export var category: StringName = &"basis"
 ## Duiten, before the builder's discount (bouwsel.korting).
 @export var cost := 5
 ## A picture for the build bar, 256 x 256. May be missing; the bar shows text then.
@@ -34,6 +43,9 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 @export var unlocked_from_start := true
 ## 1: one click places it. 2: the first click sets one end, the second the other.
 @export_range(1, 2) var points := 1
+## On open ground the wheel turns the piece this many degrees a notch, either
+## way. 90 keeps it to quarter turns, like R.
+@export_range(1.0, 90.0, 1.0) var turn_step := 90.0
 
 @export_group("Two points")
 ## Where the rope leaves an end, from that end's origin.
@@ -49,35 +61,121 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 @export_range(0.005, 0.3, 0.005) var rope_thickness := 0.05
 @export var rope_color := Color("5a4632")
 
+@export_group("Stretching")
+## A piece placed between two things that almost fit (a row of decks built
+## toward a tower that stands off the grid) stretches a little to join both:
+## once one socket is joined, the socket opposite it may reach a free socket
+## near where it lands. These are how far, in metres. All zero: this kind
+## does not stretch.
+## How much shorter the piece may get along the line between the two sockets.
+@export_range(0.0, 4.0, 0.05) var stretch_shorter := 0.0
+## How much longer the piece may get along the line between the two sockets.
+@export_range(0.0, 4.0, 0.05) var stretch_longer := 0.0
+## How far its far end may move sideways.
+@export_range(0.0, 2.0, 0.05) var stretch_aside := 0.0
+## How far its far end may move up or down.
+@export_range(0.0, 2.0, 0.05) var stretch_rise := 0.0
+
 var structure_id := -1
 var is_ghost := false
 
 var _far: Array[Dictionary] = []  # copies for the second end: {node, rest}
 var _rope: MeshInstance3D
 var _ghost_material: Material
+## Each child as the scene made it, before stretch() changed it: node -> {xf, shape}.
+var _rest: Dictionary = {}
+## The sockets as the scene placed them, read once: a ghost drops its sockets
+## but still stretches by them.
+var _own_sockets: Array[Dictionary] = []
+var _own_sockets_read := false
 
 
 ## The sockets of this kind, in the scene's order, in piece space:
-## [{kind, fits, xf, twists}].
-func sockets() -> Array[Dictionary]:
+## [{kind, fits, xf, twists, width}]. With a `rek` (passen.gd) each socket
+## stands where the stretched piece has it: moved, still facing the same way.
+func sockets(rek: Variant = null) -> Array[Dictionary]:
+	if not _own_sockets_read:
+		_own_sockets = Aansluiting.of(self)
+		_own_sockets_read = true
+	if rek == null:
+		return _own_sockets.duplicate(true)
+	var by := deformation(rek)
 	var out: Array[Dictionary] = []
-	for child in get_children():
-		if child is Aansluiting:
-			var socket := child as Aansluiting
-			out.append({
-				"kind": socket.kind, "fits": socket.fits.duplicate(),
-				"xf": socket.transform, "twists": socket.twists, "width": socket.width,
-			})
+	for socket in _own_sockets:
+		var moved := socket.duplicate(true)
+		var rest: Transform3D = socket["xf"]
+		moved["xf"] = Transform3D(rest.basis, by * rest.origin)
+		out.append(moved)
 	return out
 
 
-## The collision shapes of this kind, in piece space: [{shape, xf}].
-func shapes() -> Array[Dictionary]:
+## How far this kind may stretch, for passen.gd: {shorter, longer, aside, rise}.
+func stretch_limits() -> Dictionary:
+	return {"shorter": stretch_shorter, "longer": stretch_longer, "aside": stretch_aside, "rise": stretch_rise}
+
+
+## The collision shapes of this kind, in piece space: [{shape, xf}]. With a
+## `rek` each is a convex shape of its stretched corners, at the origin:
+## physics takes no skewed or scaled body, so the shape itself is bent.
+func shapes(rek: Variant = null) -> Array[Dictionary]:
+	var by := deformation(rek) if rek != null else Transform3D.IDENTITY
 	var out: Array[Dictionary] = []
 	for child in get_children():
-		if child is CollisionShape3D and (child as CollisionShape3D).shape != null:
-			out.append({"shape": (child as CollisionShape3D).shape, "xf": (child as CollisionShape3D).transform})
+		if not (child is CollisionShape3D):
+			continue
+		var rest: Dictionary = _rest_of(child)
+		if rest["shape"] == null:
+			continue
+		if rek == null:
+			out.append({"shape": rest["shape"], "xf": rest["xf"]})
+			continue
+		var points := PackedVector3Array()
+		var mesh := (rest["shape"] as Shape3D).get_debug_mesh()
+		for surface in mesh.get_surface_count():
+			for vertex: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				points.append(by * ((rest["xf"] as Transform3D) * vertex))
+		var bent := ConvexPolygonShape3D.new()
+		bent.points = points
+		out.append({"shape": bent, "xf": Transform3D.IDENTITY})
 	return out
+
+
+## The deformation a `rek` {a, b, d} stands for, in piece space (passen.gd
+## stretch()), from where sockets a and b stand in the scene.
+func deformation(rek: Dictionary) -> Transform3D:
+	var own := sockets()
+	return Passen.stretch((own[rek["a"]]["xf"] as Transform3D).origin, (own[rek["b"]]["xf"] as Transform3D).origin, rek["d"])
+
+
+## Stretches this instance as `rek` says, or gives it back its own shape with
+## null; a placed piece and the ghost both use it. Its collision shapes are
+## bent (shapes()), its model and any other look take the deformation as
+## their transform, and its sockets move with it and keep their heading, so
+## the far one lands on the socket it reaches. The body itself keeps its
+## plain turn and place.
+func stretch(rek: Variant) -> void:
+	var by := deformation(rek) if rek != null else Transform3D.IDENTITY
+	var bent := shapes(rek)
+	for child in get_children():
+		if not (child is Node3D):
+			continue
+		var rest: Dictionary = _rest_of(child)
+		_rest[child] = rest
+		if child is CollisionShape3D:
+			if rest["shape"] != null:
+				var shape: Dictionary = bent.pop_front()
+				(child as CollisionShape3D).shape = shape["shape"]
+				(child as CollisionShape3D).transform = shape["xf"]
+		elif child is Aansluiting:
+			(child as Node3D).transform = Transform3D((rest["xf"] as Transform3D).basis, by * (rest["xf"] as Transform3D).origin)
+		else:
+			(child as Node3D).transform = by * (rest["xf"] as Transform3D)
+
+
+func _rest_of(child: Node) -> Dictionary:
+	if _rest.has(child):
+		return _rest[child]
+	return {"xf": (child as Node3D).transform, "shape": (child as CollisionShape3D).shape if child is CollisionShape3D else null}
 
 
 ## The module calls this before adding a placed piece to the tree. `second` is
@@ -97,11 +195,14 @@ func make_ghost(material: Material) -> void:
 	collision_mask = 0
 	process_mode = Node.PROCESS_MODE_DISABLED
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	sockets()  # read them before they go: the ghost stretches by them
+	Aansluiting.strip(self)
 	_ghostly(self, material)
 
 
 ## Shows the second end at `relative` (a Transform3D from this end), or hides
-## it with null. Copies the model and shapes the first time.
+## it with null. Copies the model, shapes and sockets the first time, so the
+## second end offers the same joins as the first.
 func set_second(relative: Variant) -> void:
 	if points < 2:
 		return
@@ -113,7 +214,7 @@ func set_second(relative: Variant) -> void:
 		return
 	if _far.is_empty():
 		for child in get_children():
-			if child is Aansluiting or not (child is Node3D):
+			if not (child is Node3D):
 				continue
 			var copy := child.duplicate() as Node3D
 			copy.name = String(child.name) + "Ver"

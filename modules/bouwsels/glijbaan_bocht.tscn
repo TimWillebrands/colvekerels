@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/bouwsels/bouwstuk.gd" id="1_stuk"]
+[ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="2_aan"]
+[ext_resource type="PackedScene" path="res://modellen/glijbaan_bocht.glb" id="3_model"]
+
+[sub_resource type="ConvexPolygonShape3D" id="deel1"]
+points = PackedVector3Array(0, 2.5, -3, 0.27259, 2.5, -0.92945, 2, 0, -3, 2.20445, 0, -1.44709, -2, 0, -3, -1.65926, 0, -0.41181)
+
+[sub_resource type="ConvexPolygonShape3D" id="deel2"]
+points = PackedVector3Array(0.27259, 2.5, -0.92945, 1.0718, 2.5, 1, 2.20445, 0, -1.44709, 2.80385, 0, 0, -1.65926, 0, -0.41181, -0.66025, 0, 2)
+
+[sub_resource type="ConvexPolygonShape3D" id="deel3"]
+points = PackedVector3Array(1.0718, 2.5, 1, 2.34315, 2.5, 2.65685, 2.80385, 0, 0, 3.75736, 0, 1.24264, -0.66025, 0, 2, 0.92893, 0, 4.07107)
+
+[node name="GlijbaanBocht" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_stuk")
+id = "glijbaan_bocht"
+label = "Bocht"
+description = "Een hellende bocht van 45 graden in drie stukken. Surf langs de binnenkant de bocht door. Het wiel laat hem de andere kant op buigen."
+category = &"glijbanen"
+cost = 20
+icon = "res://modellen/plaatjes/glijbaan_bocht.png"
+turn_step = 15.0
+
+[node name="Model" parent="." instance=ExtResource("3_model")]
+
+[node name="Deel1" type="CollisionShape3D" parent="."]
+shape = SubResource("deel1")
+
+[node name="Deel2" type="CollisionShape3D" parent="."]
+shape = SubResource("deel2")
+
+[node name="Deel3" type="CollisionShape3D" parent="."]
+shape = SubResource("deel3")
+
+[node name="RandVoor" type="Marker3D" parent="."]
+transform = Transform3D(0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, 0.70710677, 2.34315, 2.5, 2.65685)
+script = ExtResource("2_aan")
+
+[node name="RandAchter" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 2.5, -3)
+script = ExtResource("2_aan")

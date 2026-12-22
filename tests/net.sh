@@ -16,12 +16,19 @@
 # log lines that match PATTERN and exits 0 when every peer exited 0. A test
 # with its own verdict calls `wait_peers` and reads ${EXIT[NAME]}.
 #
-# PORT picks the port; by default it follows the process id, so tests can
-# run side by side. LOGS picks the folder of the logs. NET_LIMIT is the
+# PORT picks the port; by default it is one that no other test holds, so
+# tests can run side by side. LOGS picks the folder of the logs. NET_LIMIT is the
 # seconds a peer may take on the wall clock.
 
 GODOT="${GODOT:-godot}"
-PORT="${PORT:-$((20000 + $$ % 12000))}"
+if [ -z "${PORT:-}" ]; then
+	PORT=$((20000 + $$ % 12000))
+	# The lock is free again once this script and its peers have ended.
+	while exec {PORT_LOCK}>"${TMPDIR:-/tmp}/colvekerels-poort-$PORT" && ! flock -n "$PORT_LOCK"; do
+		exec {PORT_LOCK}>&-
+		PORT=$((20000 + (PORT - 20000 + 1) % 12000))
+	done
+fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 # The settings for test runs: tests/thuis/godot/app_userdata/*/override.cfg.
 export XDG_DATA_HOME="$PWD/tests/thuis"

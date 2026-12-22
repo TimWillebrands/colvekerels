@@ -1,14 +1,16 @@
 extends "res://core/module.gd"
-## Towers: built anywhere on open ground, not on a grid. Press 1, 2 or 3 to
-## place a kind: a see-through ghost of it follows the ground you aim at, with
-## its reach as a ring, green where it may stand and red with the reason where
-## not. Left mouse builds, right mouse or the same key leaves. X sells the
-## tower you look at. A new tower stands in a scaffold for a few seconds, then
-## works on its own.
+## Towers: built anywhere on open ground, not on a grid. Take up a kind
+## (select(), which the build menu calls): a see-through ghost of it follows
+## the ground you aim at, with its reach as a ring, green where it may stand
+## and red with the reason where not. Aim at a free edge of a deck (or any
+## free "rand" socket) and the tower stands flush against it, turned with it.
+## Left mouse builds, right mouse leaves. X sells the tower you look at. A new
+## tower stands in a scaffold for a few seconds, then works on its own.
 ##
 ## The kinds are scenes in `tower_scenes` (pijltoren.tscn, windmolen.tscn,
-## ijspegeltoren.tscn), in the order of keys 1, 2, 3; each scene holds its
-## numbers. The rules of where a tower may stand are the exports below.
+## ijspegeltoren.tscn), in the order the build menu lists them; each scene
+## holds its numbers and the sockets on its sides (toren.gd). The rules of
+## where a tower may stand are the exports below.
 ##
 ## Towers are a host-owned set that every peer and late joiner sees. Only the
 ## host deals damage. Every peer aims the heads from its own view of the
@@ -16,16 +18,22 @@ extends "res://core/module.gd"
 ## flies the projectile or blows the gust. Projectiles are visuals; the damage
 ## lands on the host when its own copy arrives.
 ##
-## Uses "kolvers" (aim, positions), "arena" (markers pad, bouwverbod), "mobs"
+## Uses "kolvers" (aim, positions), "arena" (markers pad, bouwverbod),
+## "structures" (join, to stand flush against a socket), "mobs"
 ## (targets, damage, push, slow), "mods" (bonuses), "treasury" (spend, add)
 ## and "progress" (unlocked). Every one of them may be missing.
 ##
 ## Service "towers":
-##   kinds() -> Array[Dictionary]  [{id, label, description, cost, base_cost, range, unlocked, icon}]
+##   kinds() -> Array[Dictionary]  [{id, label, description, category, cost, base_cost, range, unlocked, icon}]
 ##                                 cost: what the local player pays; range: with their bonuses
 ##   request_build(kind, pos, yaw)   any peer; the host checks again and builds or denies
 ##   request_sell(id)                any peer; refunds sell_refund of what was paid
-##   can_place(kind, pos) -> {ok, reason}   for the local player; reason is Dutch
+##   can_place(kind, pos, yaw = 0) -> {ok, reason}   for the local player; reason is Dutch
+##   snap(kind, aim) -> {pos, yaw, on_socket, ok, reason}   where a tower would go
+##                                 for an aim {origin, dir} (kolvers.local_aim()):
+##                                 flush against a free socket near it, or on
+##                                 the ground, facing the builder; judged for
+##                                 the local player
 ##   select(kind) / selected()       local build mode; "" leaves it
 ##   ids() -> Array[int], count() -> int
 ##   info(id) -> {id, kind, pos, by, ready, kills, damage}
@@ -41,17 +49,18 @@ extends "res://core/module.gd"
 ## Net: set "torens"; events torens:build, torens:sell (to the host),
 ##   torens:denied (to one peer), torens:ready, torens:act, torens:sold
 ##   (to everyone).
-## Keys: 1 2 3 (torens_1..3), X (torens_verkoop), and in build mode left and
-##   right mouse (torens_plaats, torens_terug), which it swallows so no stroke
-##   or blast goes off.
+## Keys: X (torens_verkoop), and in build mode left and right mouse
+##   (torens_plaats, torens_terug), which it swallows so no stroke or blast
+##   goes off. Choosing a kind is the build menu's.
 
+const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const TorenBasis = preload("res://modules/torens/toren.gd")
 
-## The tower kinds, in the order of keys 1, 2, 3. Each is a scene whose root
-## extends toren.gd.
+## The tower kinds, in the order the build menu lists them. Each is a scene
+## whose root extends toren.gd.
 @export var tower_scenes: Array[PackedScene] = []
 ## Shown around a tower while it is being built. Scaled to the tower's size.
 @export var scaffold_scene: PackedScene
@@ -71,6 +80,10 @@ const TorenBasis = preload("res://modules/torens/toren.gd")
 @export_range(0.0, 2.0, 0.05) var max_step := 0.35
 ## Ground higher than this above the road is a roof or a wall top, in metres.
 @export_range(0.0, 20.0, 0.1) var max_ground_height := 1.2
+## A tower's Vorm is shrunk by this many metres on its sides and top before
+## checking that nothing stands where it would, so a deck may lie flush
+## against it.
+@export_range(0.0, 0.3, 0.005) var overlap_margin := 0.05
 
 @export_group("Selling")
 ## The share of what was paid that selling gives back.
@@ -92,6 +105,7 @@ var _set: ReplicatedSet
 var _towers: Dictionary = {}  # id -> TorenBasis
 var _protos: Dictionary = {}  # kind id -> TorenBasis, never in the tree
 var _scenes: Dictionary = {}  # kind id -> PackedScene
+var _bodies: Dictionary = {}  # kind id -> {shape, xf}: the space it takes (_body_of)
 var _order: Array[String] = []
 var _shots: Array[Dictionary] = []
 
@@ -110,9 +124,6 @@ var _aimed_label: Label3D
 
 
 func _module_setup() -> void:
-	InputUtil.ensure_key(&"torens_1", KEY_1)
-	InputUtil.ensure_key(&"torens_2", KEY_2)
-	InputUtil.ensure_key(&"torens_3", KEY_3)
 	InputUtil.ensure_key(&"torens_verkoop", KEY_X)
 	InputUtil.ensure_mouse(&"torens_plaats", MOUSE_BUTTON_LEFT)
 	InputUtil.ensure_mouse(&"torens_terug", MOUSE_BUTTON_RIGHT)
@@ -125,6 +136,7 @@ func _module_setup() -> void:
 			continue
 		_protos[made.id] = made
 		_scenes[made.id] = scene
+		_bodies[made.id] = _body_of(made)
 		_order.append(made.id)
 	_set = ctx.net.create_set(&"torens", _on_spawn, _on_despawn, _refresh)
 	ctx.net.on_event(&"torens:build", _host_on_build)
@@ -157,6 +169,7 @@ func kinds() -> Array[Dictionary]:
 			"id": kind,
 			"label": proto.label,
 			"description": proto.description,
+			"category": proto.category,
 			"cost": cost_for(kind, me),
 			"base_cost": proto.cost,
 			"range": proto.attack_range * maxf(1.0 + _bonus(me, kind, "bereik"), 0.1),
@@ -174,9 +187,33 @@ func request_sell(id: int) -> void:
 	ctx.net.send_to_host(&"torens:sell", {"id": id})
 
 
-func can_place(kind: String, pos: Vector3) -> Dictionary:
-	var verdict := _evaluate(kind, pos, ctx.net.local_id(), 0.0)
+func can_place(kind: String, pos: Vector3, yaw := 0.0) -> Dictionary:
+	var verdict := _evaluate(kind, pos, yaw, ctx.net.local_id(), 0.0)
 	return {"ok": verdict["ok"], "reason": verdict["reason"]}
+
+
+func snap(kind: String, aim: Dictionary) -> Dictionary:
+	var proto: TorenBasis = _protos.get(kind)
+	var kolvers := ctx.service(&"kolvers")
+	var feet: Variant = kolvers.position_of(ctx.net.local_id()) if kolvers != null else null
+	if proto == null or aim.is_empty() or not (feet is Vector3):
+		return {"pos": Vector3.ZERO, "yaw": 0.0, "on_socket": false, "ok": false, "reason": ""}
+	var joined := _join(proto, aim)
+	var on_socket := not joined.is_empty()
+	var point: Vector3
+	var yaw := 0.0
+	if on_socket:
+		var xf: Transform3D = joined["xf"]
+		point = xf.origin
+		yaw = atan2(xf.basis.z.x, xf.basis.z.z)
+	else:
+		point = _aimed_ground(aim, feet)
+		var toward: Vector3 = (feet as Vector3) - point
+		if Vector2(toward.x, toward.z).length_squared() > 0.01:
+			yaw = atan2(toward.x, toward.z)
+	var verdict := _evaluate(kind, point, yaw, ctx.net.local_id(), 0.0)
+	var pos: Vector3 = verdict["pos"] if verdict["ok"] else point
+	return {"pos": pos, "yaw": yaw, "on_socket": on_socket, "ok": verdict["ok"], "reason": verdict["reason"]}
 
 
 func select(kind: String) -> void:
@@ -286,8 +323,9 @@ func _unlocked(kind: String) -> bool:
 
 # --- where a tower may stand -------------------------------------------------
 
-## {ok, reason, pos}: pos is set on the ground when ok. `slack` widens the reach.
-func _evaluate(kind: String, pos: Vector3, peer: int, slack: float) -> Dictionary:
+## {ok, reason, pos} for a tower of `kind` at pos, turned `yaw` around Y:
+## pos is set on the ground when ok. `slack` widens the reach.
+func _evaluate(kind: String, pos: Vector3, yaw: float, peer: int, slack: float) -> Dictionary:
 	var proto: TorenBasis = _protos.get(kind)
 	if proto == null:
 		return _no("Onbekende toren")
@@ -319,7 +357,7 @@ func _evaluate(kind: String, pos: Vector3, peer: int, slack: float) -> Dictionar
 	if not ground["ok"]:
 		return ground
 	var at: Vector3 = ground["pos"]
-	var blocked := _blocked(at, proto)
+	var blocked := _blocked(kind, Transform3D(Basis(Vector3.UP, yaw), at))
 	if blocked != "":
 		return _no(blocked)
 	return {"ok": true, "reason": "", "pos": at}
@@ -378,14 +416,13 @@ func _ground(pos: Vector3, radius: float, pads: Array) -> Dictionary:
 	return {"ok": true, "reason": "", "pos": Vector3(pos.x, middle_y, pos.z)}
 
 
-## A Dutch reason when level geometry or a kolver stands where the tower would.
-func _blocked(at: Vector3, proto: TorenBasis) -> String:
-	var shape := CylinderShape3D.new()
-	shape.radius = proto.footprint_radius
-	shape.height = maxf(proto.height - 0.3, 0.2)
+## A Dutch reason when level geometry, a piece or a kolver stands where a
+## tower of `kind` at xf would.
+func _blocked(kind: String, xf: Transform3D) -> String:
+	var body: Dictionary = _bodies[kind]
 	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.transform = Transform3D(Basis.IDENTITY, at + Vector3.UP * (0.25 + shape.height * 0.5))
+	query.shape = body["shape"]
+	query.transform = xf * (body["xf"] as Transform3D)
 	query.collision_mask = Layers.WORLD | Layers.KOLVER
 	var hits := get_world_3d().direct_space_state.intersect_shape(query, 8)
 	var reason := ""
@@ -396,6 +433,40 @@ func _blocked(at: Vector3, proto: TorenBasis) -> String:
 		else:
 			return "Daar staat iets in de weg"
 	return reason
+
+
+## The space a tower takes, in tower space, for _blocked: its Vorm (a box
+## or a cylinder) overlap_margin smaller on its sides and top, with its
+## bottom 0.25 m up so the ground under it does not count. Without such a
+## Vorm, an upright cylinder of footprint_radius and height. {shape, xf}.
+func _body_of(proto: TorenBasis) -> Dictionary:
+	const LIFT := 0.25
+	var margin := overlap_margin
+	var vorm := proto.get_node_or_null(^"Vorm") as CollisionShape3D
+	var shape: Shape3D = vorm.shape if vorm != null else null
+	if shape is BoxShape3D:
+		var size := (shape as BoxShape3D).size
+		var box := BoxShape3D.new()
+		box.size = Vector3(size.x - margin * 2.0, size.y - LIFT - margin, size.z - margin * 2.0).max(Vector3.ONE * 0.05)
+		return {"shape": box, "xf": vorm.transform * Transform3D(Basis.IDENTITY, Vector3.UP * (LIFT - margin) * 0.5)}
+	if shape is CylinderShape3D:
+		var cylinder := CylinderShape3D.new()
+		cylinder.radius = maxf((shape as CylinderShape3D).radius - margin, 0.05)
+		cylinder.height = maxf((shape as CylinderShape3D).height - LIFT - margin, 0.05)
+		return {"shape": cylinder, "xf": vorm.transform * Transform3D(Basis.IDENTITY, Vector3.UP * (LIFT - margin) * 0.5)}
+	var stand_in := CylinderShape3D.new()
+	stand_in.radius = proto.footprint_radius
+	stand_in.height = maxf(proto.height - 0.3, 0.2)
+	return {"shape": stand_in, "xf": Transform3D(Basis.IDENTITY, Vector3.UP * (LIFT + stand_in.height * 0.5))}
+
+
+## Where a tower with `proto`'s sockets joins a free socket near the aim
+## ("structures".join), {xf, target}; {} when there is none or no service.
+func _join(proto: TorenBasis, aim: Dictionary) -> Dictionary:
+	var structures := ctx.service(&"structures")
+	if structures == null or not structures.has_method("join"):
+		return {}
+	return structures.join(proto.sockets(), aim)
 
 
 # --- host --------------------------------------------------------------------
@@ -409,7 +480,8 @@ func _host_on_build(sender: int, data: Variant) -> void:
 	if not (pos is Vector3):
 		return
 	var slack := reach_slack if sender != ctx.net.local_id() else 0.0
-	var verdict := _evaluate(kind, pos, sender, slack)
+	var yaw := float(request.get("yaw", 0.0))
+	var verdict := _evaluate(kind, pos, yaw, sender, slack)
 	var cost := cost_for(kind, sender)
 	if verdict["ok"]:
 		var treasury := ctx.service(&"treasury")
@@ -420,7 +492,7 @@ func _host_on_build(sender: int, data: Variant) -> void:
 		return
 	var seconds := build_seconds_for(kind, sender)
 	_set.spawn({
-		"kind": kind, "pos": verdict["pos"], "yaw": float(request.get("yaw", 0.0)),
+		"kind": kind, "pos": verdict["pos"], "yaw": yaw,
 		"by": sender, "paid": cost, "total": seconds, "left": seconds, "ready": false,
 	})
 
@@ -531,6 +603,7 @@ func _on_despawn(id: int) -> void:
 	var tower: TorenBasis = _towers.get(id)
 	_towers.erase(id)
 	if tower != null:
+		Aansluiting.strip(tower)  # its joins end now, not when the frame does
 		tower.queue_free()
 	if _aimed == id:
 		_aimed = -1
@@ -704,13 +777,6 @@ func _puff(at: Vector3, size: float, color: Color) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if ctx == null or ctx.headless or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
-	for index in 3:
-		if event.is_action_pressed(StringName("torens_%d" % (index + 1))):
-			if index < _order.size():
-				var kind := _order[index]
-				select("" if _selected == kind else kind)
-			get_viewport().set_input_as_handled()
-			return
 	if _selected != "":
 		if event.is_action_pressed(&"torens_plaats"):
 			_place()
@@ -768,17 +834,20 @@ func _process(delta: float) -> void:
 		_show_aimed(_find_aimed())
 
 
-## Where the local player aims: the ground point, within reach.
+## Where the ghost goes for the local player's aim (snap()).
 func _update_target() -> void:
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null or _selected == "":
 		_ghost_verdict = _no("")
 		return
-	var aim: Dictionary = kolvers.local_aim()
-	var feet: Variant = kolvers.position_of(ctx.net.local_id())
-	if aim.is_empty() or not (feet is Vector3):
-		_ghost_verdict = _no("")
-		return
+	var found := snap(_selected, kolvers.local_aim())
+	_ghost_verdict = {"ok": found["ok"], "reason": found["reason"], "pos": found["pos"]}
+	_ghost_target = found["pos"]
+	_ghost_yaw = found["yaw"]
+
+
+## The ground point an aim {origin, dir} meets, within reach of `feet`.
+func _aimed_ground(aim: Dictionary, feet: Vector3) -> Vector3:
 	var origin: Vector3 = aim["origin"]
 	var direction: Vector3 = aim["dir"]
 	var space := get_world_3d().direct_space_state
@@ -797,15 +866,11 @@ func _update_target() -> void:
 		out = out.normalized() * limit
 		point = Vector3(feet.x + out.x, point.y, feet.z + out.z)
 		var down := PhysicsRayQueryParameters3D.create(
-			Vector3(point.x, (feet as Vector3).y + 6.0, point.z), Vector3(point.x, (feet as Vector3).y - 20.0, point.z), Layers.WORLD)
+			Vector3(point.x, feet.y + 6.0, point.z), Vector3(point.x, feet.y - 20.0, point.z), Layers.WORLD)
 		var ground := space.intersect_ray(down)
 		if not ground.is_empty():
 			point.y = (ground["position"] as Vector3).y
-	_ghost_verdict = _evaluate(_selected, point, ctx.net.local_id(), 0.0)
-	_ghost_target = _ghost_verdict["pos"] if _ghost_verdict["ok"] else point
-	var toward: Vector3 = (feet as Vector3) - _ghost_target
-	if Vector2(toward.x, toward.z).length_squared() > 0.01:
-		_ghost_yaw = atan2(toward.x, toward.z)
+	return point
 
 
 func _proto_range(kind: String, peer: int) -> float:
