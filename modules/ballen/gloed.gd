@@ -7,8 +7,9 @@ extends Node3D
 ## Which distance belongs to which stage is said by the kind of stroke
 ## (SlagSoort). Looks only: nothing here changes what the ball does.
 ##
-## Nodes it uses, both optional: `Licht`, a light whose own energy is the
-## brightest it gets, and `Vonken`, the sparks. To look at a stage, set `heat` in
+## Nodes it uses, all optional: `Licht`, a light whose own energy is the
+## brightest it gets, `Halo`, a soft disc around the ball that shows the glow
+## from far off, and `Vonken`, the sparks. To look at a stage, set `heat` in
 ## the ball's scene and run that scene (F6), or in the Remote tab of a match.
 
 ## 0 cold, 1 coloured, 2 glowing, 3 blazing.
@@ -28,6 +29,9 @@ extends Node3D
 @export var glow_to := Color(1.0, 0.5, 0.12)
 ## How bright it glows after the second stage. Above 1 the scene's glow blooms.
 @export_range(0.0, 20.0, 0.1) var glow_energy := 5.0
+## How strong the halo is after the second and after the third stage.
+@export_range(0.0, 1.0, 0.01) var halo_glowing := 0.45
+@export_range(0.0, 1.0, 0.01) var halo_blazing := 0.9
 @export_group("Cooling")
 ## Stages a ball cools down per second once its run is over.
 @export_range(0.1, 20.0, 0.1) var cool_rate := 3.0
@@ -36,8 +40,10 @@ var _wanted := 0.0
 var _material: StandardMaterial3D
 var _cold_colour := Color.WHITE
 var _light_energy := 0.0
+var _halo_material: StandardMaterial3D
 
 @onready var _light := get_node_or_null(^"Licht") as Light3D
+@onready var _halo := get_node_or_null(^"Halo") as MeshInstance3D
 @onready var _sparks := get_node_or_null(^"Vonken") as GPUParticles3D
 
 
@@ -50,6 +56,9 @@ func _ready() -> void:
 		_material = shown.duplicate()
 		_cold_colour = _material.albedo_color
 		ball_mesh.material_override = _material
+	if _halo != null and _halo.material_override is StandardMaterial3D:
+		_halo_material = _halo.material_override.duplicate()
+		_halo.material_override = _halo_material
 	_wanted = heat
 	_show()
 
@@ -79,6 +88,11 @@ func _show() -> void:
 		_light.visible = glow > 0.0
 		_light.light_color = glow_from.lerp(glow_to, glow)
 		_light.light_energy = _light_energy * glow
+	if _halo_material != null:
+		_halo.visible = glow > 0.0
+		var strength := halo_glowing * glow + (halo_blazing - halo_glowing) * sparks
+		_halo_material.albedo_color = Color(glow_from.lerp(glow_to, glow), strength)
+		_halo.scale = Vector3.ONE * lerpf(0.6, 1.0, (glow + sparks) * 0.5)
 	if _sparks != null:
 		_sparks.emitting = sparks > 0.0
 		# The first sparks should show, so not from nothing.

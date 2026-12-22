@@ -3,19 +3,21 @@
 wait 3
 click left
 wait 0.5
-walkto 0 5
+walkto 0 -6
 face 0 -30
 tap R
 wait 0.2
 state start
 expect start stroke == boog
 mouse left down
-wait 0.72
+until stroke_charge >= 0.3 5
 shot 01_boog
 mouse left up
 until impacts > 0 6
-wait 0.3
-shot 02_plof
+wait 0.12
+shot 02_zuigt
+wait 0.27
+shot 03_plof
 wait 1
 state geploft
 expect geploft impacts == 1

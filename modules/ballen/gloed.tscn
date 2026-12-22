@@ -24,9 +24,9 @@ emission_shape = 1
 emission_sphere_radius = 0.16
 direction = Vector3(0, 1, 0)
 spread = 70.0
-initial_velocity_min = 0.8
-initial_velocity_max = 3.2
-gravity = Vector3(0, -3.5, 0)
+initial_velocity_min = 1.0
+initial_velocity_max = 4.2
+gravity = Vector3(0, -2.5, 0)
 damping_min = 0.5
 damping_max = 1.5
 scale_min = 0.5
@@ -48,21 +48,50 @@ billboard_keep_scale = true
 
 [sub_resource type="QuadMesh" id="Vonk"]
 material = SubResource("Vonkverf")
-size = Vector2(0.09, 0.09)
+size = Vector2(0.17, 0.17)
+
+[sub_resource type="Gradient" id="Schijn"]
+interpolation_mode = 2
+offsets = PackedFloat32Array(0, 0.25, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.35, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="SchijnTex"]
+gradient = SubResource("Schijn")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="Halowaas"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+disable_fog = true
+albedo_texture = SubResource("SchijnTex")
+billboard_mode = 1
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="Halovorm"]
+size = Vector2(1.7, 1.7)
 
 [node name="Gloed" type="Node3D"]
 script = ExtResource("1_gloed")
 
 [node name="Licht" type="OmniLight3D" parent="."]
 visible = false
-light_energy = 2.5
-omni_range = 4.5
+light_energy = 5.0
+omni_range = 6.0
+
+[node name="Halo" type="MeshInstance3D" parent="."]
+visible = false
+material_override = SubResource("Halowaas")
+cast_shadow = 0
+mesh = SubResource("Halovorm")
 
 [node name="Vonken" type="GPUParticles3D" parent="."]
 cast_shadow = 0
 emitting = false
-amount = 140
-lifetime = 0.8
+amount = 220
+lifetime = 1.1
 visibility_aabb = AABB(-25, -5, -25, 50, 15, 50)
 process_material = SubResource("Vonkgedrag")
 draw_pass_1 = SubResource("Vonk")

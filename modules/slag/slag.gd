@@ -58,7 +58,6 @@ extends "res://core/module.gd"
 ## Keys: left mouse (slag_strike), R (slag_cycle), the mouse wheel, and 1 to 9
 ## (slag_kies_1 and on) for as many kinds as there are.
 
-const Clock = preload("res://core/clock.gd")
 const InputUtil = preload("res://core/input_util.gd")
 const Soort = preload("res://modules/slag/slag_soort.gd")
 const Layers = preload("res://core/layers.gd")
@@ -111,7 +110,10 @@ var _charging := false
 var _charge := 0.0
 ## The wind-up last told on the bus.
 var _told_charge := 0.0
-## Local: when the next stroke may begin, by the game's clock, and how long
+## Seconds of play, summed from the physics steps: core/clock.gd counts steps
+## and would make every cooldown longer when the game runs at another speed.
+var _now := 0.0
+## Local: when the next stroke may begin, by `_now`, and how long
 ## that wait is in all.
 var _ready_at := 0.0
 var _wait := 0.0
@@ -183,7 +185,7 @@ func select(id: String) -> bool:
 
 
 func cooldown() -> Dictionary:
-	return {"left": maxf(_ready_at - Clock.now(), 0.0), "total": _wait}
+	return {"left": maxf(_ready_at - _now, 0.0), "total": _wait}
 
 
 func charge() -> float:
@@ -219,11 +221,11 @@ func request_strike(kind: String, power: float) -> bool:
 	var aim: Dictionary = kolvers.local_aim()
 	if aim.is_empty():
 		return false
-	if Clock.now() < _ready_at:
+	if _now < _ready_at:
 		_deny()
 		return false
 	_wait = _cooldown_of(soort, ctx.net.local_id())
-	_ready_at = Clock.now() + _wait
+	_ready_at = _now + _wait
 	ctx.bus.emit(&"stroke.swung", {"peer": ctx.net.local_id(), "kind": kind, "power": power})
 	ctx.net.send_to_host(&"slag:strike", {
 		"kind": kind, "power": power, "yaw": aim["yaw"], "pitch": aim["pitch"],
@@ -260,7 +262,7 @@ func _cooldown_of(soort: Soort, peer_id: int) -> float:
 ## The next is counted from when this one was due, so a peer that is always
 ## early gains nothing by it.
 func _take_turn(peer_id: int, soort: Soort) -> bool:
-	var now := Clock.now()
+	var now := _now
 	var due: float = _due.get(peer_id, 0.0)
 	if now < due - early_seconds:
 		return false
@@ -270,8 +272,8 @@ func _take_turn(peer_id: int, soort: Soort) -> bool:
 
 ## Local: they tried too soon.
 func _deny() -> void:
-	_denied_at = Clock.now()
-	ctx.bus.emit(&"stroke.denied", {"peer": ctx.net.local_id(), "left": _ready_at - Clock.now()})
+	_denied_at = _now
+	ctx.bus.emit(&"stroke.denied", {"peer": ctx.net.local_id(), "left": _ready_at - _now})
 
 
 # --- which ball was struck with what, on every peer ---------------------------
@@ -430,7 +432,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			cancel()
 		return
 	if event.is_action_pressed(&"slag_strike"):
-		if Clock.now() < _ready_at:
+		if _now < _ready_at:
 			_deny()
 		else:
 			_charging = true
@@ -453,6 +455,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.is_action_pressed(_number_action(index)) and not _wheel_open():
 				_choose(index)
 				get_viewport().set_input_as_handled()
+
+
+func _physics_process(delta: float) -> void:
+	_now += delta
 
 
 func _process(delta: float) -> void:
@@ -493,7 +499,7 @@ func _draw_display() -> void:
 		_label.text += "  ·  nog %s s" % ("%.1f" % float(wait["left"])).replace(".", ",")
 	_hint.text = soort.hint if soort != null else ""
 	_bar.value = 1.0 - float(wait["left"]) / maxf(float(wait["total"]), 0.01) if cooling else _charge
-	var denied := Clock.now() - _denied_at < denied_seconds
+	var denied := _now - _denied_at < denied_seconds
 	_bar.modulate = denied_color if denied else (cooling_color if cooling else charge_color)
 	_label.modulate = denied_color.lightened(0.3) if denied else Color.WHITE
 
