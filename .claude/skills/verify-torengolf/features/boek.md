@@ -26,7 +26,7 @@ and why it can or cannot be taken.
 - `book-close`: Esc or Tab closes it and captures the mouse again.
 - `book-read`: hover or arrow keys show a node's full text.
 - `book-spend`: clicking a glowing node, or Enter on it, takes it (web) or buys it (guild).
-- `book-move`: dragging pans a page, the wheel zooms it (`+` and `-` with the keyboard).
+- `book-move`: dragging pans a page, the mouse wheel zooms it (`+` and `-` with the keyboard).
 
 ## How to get to it (user POV)
 

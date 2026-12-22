@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Building over the network: a headless host builds a row of decks and a
-# stack; a client builds a deck and asks for one on the road, which the host
-# must refuse; a second client joins late. Every client reports the pieces it
-# sees, where and turned which way; the host compares. See
-# tests/bouwsels_module.gd.
+# Building over the network: a headless host builds a row of decks, a stack
+# and a deck stretched to close a gap; a client builds a deck and asks for one
+# on the road and one stretched too far, which the host must refuse; a second
+# client joins late. Every client reports the pieces it sees, where, turned
+# which way and how stretched; the host compares. See tests/bouwsels_module.gd.
 #
 #   GODOT=/path/to/godot tests/bouwsels_net.sh
 set -u

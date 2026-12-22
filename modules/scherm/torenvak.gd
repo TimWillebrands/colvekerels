@@ -2,7 +2,7 @@ extends PanelContainer
 ## One tower or piece in the build bar or on the build wheel: its key,
 ## picture, name and what it costs this player, or how the team unlocks it.
 ## torenvak.tscn is the slot of the bar, wielvak.tscn the smaller card of the
-## wheel; both hold the same named parts.
+## build wheel; both hold the same named parts.
 
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
@@ -12,7 +12,7 @@ const LOCK := preload("res://modules/scherm/beelden/slot.png")
 ## How much a chosen tower grows.
 @export var selected_scale := 1.08
 ## Where it grows from, down its height: 1 is its bottom edge (a slot standing
-## on the bar), 0.5 its middle (a card on the wheel).
+## on the bar), 0.5 its middle (a card on the build wheel).
 @export_range(0.0, 1.0, 0.05) var grow_from := 1.0
 @export var too_dear_colour := Color(0.62, 0.15, 0.12)
 ## The size of the price, and of the line that says how to unlock it.
@@ -33,10 +33,9 @@ func _ready() -> void:
 	resized.connect(func() -> void: pivot_offset = Vector2(size.x * 0.5, size.y * grow_from))
 
 
-## `info` is one kind of the build menu (an entry of towers.kinds() or
-## structures.kinds()). `key` is the key that takes it, or "" for none.
-## `unlock` says how to unlock it.
-func show_kind(info: Dictionary, key: String, coins: int, selected: bool, unlock: String) -> void:
+## `info` is one kind of buildmenu.groups(), with how to unlock it in
+## `unlock`. `key` is the key that takes it, or "" for none.
+func show_kind(info: Dictionary, key: String, coins: int, selected: bool) -> void:
 	var first := kind != str(info.get("id", ""))
 	kind = str(info.get("id", ""))
 	var label := str(info.get("label", kind.capitalize()))
@@ -60,7 +59,9 @@ func show_kind(info: Dictionary, key: String, coins: int, selected: bool, unlock
 			_price.remove_theme_color_override(&"font_color")
 	else:
 		_coin.texture = LOCK
-		_price.text = unlock
+		_price.text = str(info.get("unlock", ""))
+		if _price.text == "":
+			_price.text = "Op slot"
 		_price.theme_type_variation = &"Klein"
 		_price.add_theme_font_size_override(&"font_size", unlock_size)
 		_price.remove_theme_color_override(&"font_color")

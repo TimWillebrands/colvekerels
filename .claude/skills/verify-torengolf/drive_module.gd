@@ -22,7 +22,8 @@ extends "res://core/module.gd"
 ##   mouse left|right down|up     hold or let go of a mouse button
 ##   wheel up|down                one wheel notch
 ##   look DX DY                   move the mouse by DX, DY pixels (turns the camera when captured;
-##                                0.0025 rad per pixel by default, so 1257 px is half a turn; +DY looks down)
+##                                0.0025 rad per pixel by default at every window size, so 1257 px
+##                                is half a turn; +DY looks down)
 ##   face X Z                     one mouse motion that turns the kolver toward world point X, Z
 ##   aim X Y Z                    one mouse motion that puts the crosshair on world point X, Y, Z
 ##   walkto X Z [SECONDS]         hold W and steer with the mouse until within 0.8 m (default 20 s);
@@ -37,7 +38,8 @@ extends "res://core/module.gd"
 ##                                book_choosing: the book offers the class starts; structures:
 ##                                pieces standing, structure_selected, structure_top_y: the highest
 ##                                piece's origin, structure_spots: kind@x,y,z of each, >x,y,z for a
-##                                zipline's second pole, riding: the
+##                                zipline's second pole, structure_stretched: how many pieces stand
+##                                stretched to close a gap, riding: the
 ##                                zipline the kolver hangs from or -1, world_joins: how many sockets
 ##                                not on a piece (the level's spots, a tower's or a house's sides)
 ##                                have a piece joined flush to them, aim_hit: where the build aim
@@ -45,8 +47,9 @@ extends "res://core/module.gd"
 ##                                bar shows, wheel_open, wheel_group and wheel_hover: the group and
 ##                                the kind the build wheel points at; view_yaw and view_pitch: where
 ##                                the kolver looks, in radians; stroke_charge: the wind-up, 0 to 1;
-##                                blast_charges; kolver_speed: m/s; kolver_ground: floor, ramp (a
-##                                face too steep to stand on: surfing) or air)
+##                                strokes: how many strokes the local player has swung since the
+##                                run began; blast_charges; kolver_speed: m/s; kolver_ground:
+##                                floor, ramp (a face too steep to stand on: surfing) or air)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
 ##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
@@ -80,6 +83,11 @@ var _log: FileAccess
 var _states := {}
 var _failures: Array[String] = []
 var _pointer: Variant = null  # window pixels; null is the window centre
+var _strokes := 0  # strokes the local player has swung since the run began
+
+
+func _module_setup() -> void:
+	ctx.bus.on(&"stroke.swung", func(_data: Dictionary) -> void: _strokes += 1)
 
 
 func _module_start() -> void:
@@ -425,7 +433,10 @@ func _snapshot() -> Dictionary:
 		s["structure_selected"] = structures.selected()
 		var top := 0.0
 		var spots: Array[String] = []
+		var stretched := 0
 		for id: int in structures.ids():
+			if structures.info(id).get("rek") != null:
+				stretched += 1
 			var at: Vector3 = (structures.info(id)["xf"] as Transform3D).origin
 			top = maxf(top, at.y)
 			at = at.snappedf(0.1) + Vector3.ZERO  # no "-0.0"
@@ -436,6 +447,7 @@ func _snapshot() -> Dictionary:
 			spots.append(spot)
 		s["structure_top_y"] = snappedf(top, 0.01)
 		s["structure_spots"] = " ".join(spots)
+		s["structure_stretched"] = stretched
 		if structures.has_method("riding"):
 			s["riding"] = structures.riding()
 		if structures.has_method("sockets"):
@@ -474,6 +486,7 @@ func _snapshot() -> Dictionary:
 	if stroke != null:
 		s["stroke"] = str(stroke.current_kind())
 		s["stroke_charge"] = snappedf(stroke.charge(), 0.01)
+		s["strokes"] = _strokes
 	var blast := ctx.service(&"blast")
 	if blast != null:
 		s["blast_charges"] = snappedf(blast.charges(), 0.01)

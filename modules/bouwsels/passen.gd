@@ -10,21 +10,34 @@ extends RefCounted
 ## Mating puts a socket of the new piece on a free socket with the two +Z
 ## axes opposed and the two +Y axes agreeing. When either socket twists, the
 ## new piece turns `turns` quarter turns around the target's +Z first.
+##
+## A kind that may stretch (bouwstuk.gd, group Stretching) closes a gap that
+## almost fits: once one of its sockets is mated, a socket on its far side may
+## reach a free socket a little off where it lands. The piece then carries a
+## `rek` {a, b, d}: `a` the index of its own socket that joined, `b` the index
+## of its own socket at the far end, `d` how far socket b moves, in piece
+## space. stretch() is the one deformation that rek stands for.
 
 const QUARTER := PI / 2.0
 ## Metres: sockets this close are in the same place.
 const SAME := 0.05
+## Metres a stretch may go past a limit, so a rek sent over the network and
+## read back still passes.
+const LIMIT_SLACK := 0.001
 
 
 ## Where a piece of a kind may go for an aim, best first: [{xf, on_socket,
-## target, own}]. `target` and `own` are indices into `placed` and `own`, or
-## -1 on the grid. `variant` steps through the other candidates: it moves the
-## variant-th one to the front.
+## target, own}], and on a candidate that stretches also `rek` and `far` (the
+## index into `placed` of the socket its far end reaches). `target` and `own`
+## are indices into `placed` and `own`, or -1 on the grid. `variant` steps
+## through the other candidates: it moves the variant-th one to the front.
 ##   own     the kind's sockets, in piece space
 ##   placed  sockets in the world (bouwsels sockets()); taken ones are skipped
 ##   aim     {point: Vector3 (the aimed spot), yaw: float (where the player faces)}
 ##   options {snap_radius: float, grid: float, ground: Callable(x, z) -> float, NAN for none,
-##            points: Array[Vector3], the corners of the kind's shapes in piece space}
+##            points: Array[Vector3], the corners of the kind's shapes in piece space,
+##            stretch: {shorter, longer, aside, rise} the kind's limits in metres (none: it
+##            does not stretch), stretch_angle: degrees a far socket may face off}
 ## With no free socket within snap_radius of the aimed spot that fits, the
 ## one candidate is the grid: the spot snapped to a world grid of `grid`
 ## metres, turned in quarter turns from where the player faces plus `turns`,
@@ -34,6 +47,8 @@ static func candidates(own: Array[Dictionary], placed: Array[Dictionary], aim: D
 		turns: int, variant: int, options: Dictionary, fine := 0.0) -> Array[Dictionary]:
 	var point: Vector3 = aim["point"]
 	var radius := float(options.get("snap_radius", 1.5))
+	var limits: Dictionary = options.get("stretch", {})
+	var facing_off := cos(deg_to_rad(float(options.get("stretch_angle", 20.0))))
 	var found: Array[Dictionary] = []
 	for index in placed.size():
 		var target: Dictionary = placed[index]
@@ -51,10 +66,13 @@ static func candidates(own: Array[Dictionary], placed: Array[Dictionary], aim: D
 				continue
 			var xf := mate(mine, target, turns)
 			var base: Basis = target.get("base", Basis.IDENTITY)
-			found.append({
+			var candidate := {
 				"xf": xf, "on_socket": true, "target": index, "own": mine_index,
 				"gap": gap, "align": xf.basis.z.dot(base.z) + xf.basis.x.dot(base.x),
-			})
+			}
+			if stretches(limits):
+				candidate.merge(_far_end(own, mine_index, xf, placed, target.get("piece"), limits, facing_off))
+			found.append(candidate)
 	# Nearest socket first, then in the order of the kind's own sockets. Of
 	# candidates in the same place (a square deck joins with any edge) the one
 	# turned most like the piece it joins stays. The same place means the
@@ -108,6 +126,91 @@ static func mate(mine: Dictionary, target: Dictionary, turns: int) -> Transform3
 	return xf
 
 
+## Whether a kind with these limits {shorter, longer, aside, rise} stretches
+## at all.
+static func stretches(limits: Dictionary) -> bool:
+	return limits.values().any(func(metres: Variant) -> bool: return float(metres) > 0.0)
+
+
+## The deformation of a stretched piece, in piece space, as an affine
+## transform: with p_a and p_b the origins of its sockets a and b, L their
+## distance and u the unit vector from a to b, it takes a point p to
+## p + d * ((p - p_a).dot(u) / L). The near end stays, p_b lands on p_b + d,
+## and the part of d along u lengthens the piece while the rest shifts or
+## slopes it.
+static func stretch(p_a: Vector3, p_b: Vector3, d: Vector3) -> Transform3D:
+	var line := p_b - p_a
+	var per := line / line.length_squared()  # u / L
+	var basis := Basis(Vector3.RIGHT + d * per.x, Vector3.UP + d * per.y, Vector3.BACK + d * per.z)
+	return Transform3D(basis, -d * per.dot(p_a))
+
+
+## Whether moving the far socket at p_b by d (piece space) keeps to the
+## limits {shorter, longer, aside, rise}: along the line from p_a, at most
+## `shorter` back and `longer` on; across it, at most `aside` sideways and
+## `rise` up or down.
+static func within(d: Vector3, p_a: Vector3, p_b: Vector3, limits: Dictionary) -> bool:
+	var u := (p_b - p_a).normalized()
+	var side := u.cross(Vector3.UP)
+	side = side.normalized() if side.length_squared() > 0.0001 else Vector3.RIGHT
+	var up := side.cross(u)
+	var along := d.dot(u)
+	return along >= -float(limits.get("shorter", 0.0)) - LIMIT_SLACK \
+		and along <= float(limits.get("longer", 0.0)) + LIMIT_SLACK \
+		and absf(d.dot(side)) <= float(limits.get("aside", 0.0)) + LIMIT_SLACK \
+		and absf(d.dot(up)) <= float(limits.get("rise", 0.0)) + LIMIT_SLACK
+
+
+## Whether `rek` (anything a peer sent) is a stretch a kind with sockets
+## `own` and these limits may have: null, or {a, b, d} with a and b two of
+## its sockets facing opposite ways and d within the limits.
+static func rek_ok(rek: Variant, own: Array[Dictionary], limits: Dictionary) -> bool:
+	if rek == null:
+		return true
+	if not (rek is Dictionary) or not stretches(limits):
+		return false
+	var a: Variant = (rek as Dictionary).get("a")
+	var b: Variant = (rek as Dictionary).get("b")
+	var d: Variant = (rek as Dictionary).get("d")
+	if not (a is int and b is int and d is Vector3) or a == b or a < 0 or b < 0 or a >= own.size() or b >= own.size():
+		return false
+	var at_a: Transform3D = own[a]["xf"]
+	var at_b: Transform3D = own[b]["xf"]
+	return _opposite(at_a, at_b) and within(d, at_a.origin, at_b.origin, limits)
+
+
+## For a piece at xf whose own socket `a` is mated: of its sockets facing the
+## other way, the nearest reach to a free socket of an owner other than
+## `skip` that fits it, faces back at it within acos(facing_off) and lies
+## within `limits` of where it is. {rek: {a, b, d}, far: index into placed},
+## or {} when there is none or the far end already sits on one.
+static func _far_end(own: Array[Dictionary], a: int, xf: Transform3D, placed: Array[Dictionary],
+		skip: Variant, limits: Dictionary, facing_off: float) -> Dictionary:
+	var at_a: Transform3D = own[a]["xf"]
+	var best := {}
+	var best_gap := INF
+	for b in own.size():
+		var at_b: Transform3D = own[b]["xf"]
+		if b == a or not _opposite(at_a, at_b):
+			continue
+		var world_b := xf * at_b
+		for index in placed.size():
+			var other: Dictionary = placed[index]
+			var other_xf: Transform3D = other["xf"]
+			if bool(other.get("taken", false)) or other_xf.basis.z.y < -0.7 or other.get("piece") == skip \
+					or not fit(own[b], other) or other_xf.basis.z.dot(world_b.basis.z) > -facing_off:
+				continue
+			var d := xf.basis.inverse() * (other_xf.origin - world_b.origin)
+			if d.length() < best_gap and within(d, at_a.origin, at_b.origin, limits):
+				best_gap = d.length()
+				best = {"rek": {"a": a, "b": b, "d": d}, "far": index}
+	return best if best_gap >= 0.001 else {}
+
+
+static func _opposite(a: Transform3D, b: Transform3D) -> bool:
+	return a.basis.z.dot(b.basis.z) < -0.9
+
+
 ## The grid cell under a spot, or null when `ground` finds nothing there.
 ## The piece faces where the player does in quarter turns, plus `turns`
 ## quarter turns and `fine` radians.
@@ -155,13 +258,30 @@ static func mark_taken(sockets: Array[Dictionary]) -> void:
 				for dz in range(-1, 2):
 					for other_index: int in cells.get(key + Vector3i(dx, dy, dz), []):
 						var other: Dictionary = sockets[other_index]
-						if other.get("piece") == socket.get("piece"):
-							continue
-						var other_xf: Transform3D = other["xf"]
-						if other_xf.origin.distance_to(xf.origin) < SAME \
-								and other_xf.basis.z.dot(xf.basis.z) < -0.9 and fit(socket, other):
+						if other.get("piece") != socket.get("piece") and lands(socket, other):
 							socket["taken"] = true
 							socket["mate"] = other.get("piece")
+
+
+## Whether socket `mine` sits on `other`: the same place, +Z axes opposed,
+## and the two fit.
+static func lands(mine: Dictionary, other: Dictionary) -> bool:
+	var xf: Transform3D = mine["xf"]
+	var other_xf: Transform3D = other["xf"]
+	return other_xf.origin.distance_to(xf.origin) < SAME and other_xf.basis.z.dot(xf.basis.z) < -0.9 and fit(mine, other)
+
+
+## The owners (`piece`) of the sockets in `placed` that a socket of a piece
+## lands on; `mine` are its sockets in the world, `me` its own `piece` (null
+## for a piece not built yet). What the piece joins, and so may touch.
+static func joined(mine: Array[Dictionary], placed: Array[Dictionary], me: Variant = null) -> Array:
+	var out: Array = []
+	for other in placed:
+		if other.get("piece") == me or out.has(other.get("piece")):
+			continue
+		if mine.any(func(socket: Dictionary) -> bool: return lands(socket, other)):
+			out.append(other.get("piece"))
+	return out
 
 
 static func _cell(at: Vector3) -> Vector3i:

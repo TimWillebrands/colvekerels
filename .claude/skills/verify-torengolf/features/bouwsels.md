@@ -1,6 +1,8 @@
 # Build decks and other pieces
 
-The player picks a piece with 4, 5, 6 or 7: a see-through ghost of it glides to
+The player picks a piece from the build wheel (hold Q, steer, let go) or with
+the build bar's keys (tap Q to its group, then its number; see bouwwiel.md):
+a see-through ghost of it glides to
 where it would go, green with "Vlonder · 5 duiten" where it may stand, red with
 the reason where not, and a small light shows the socket it would join. In
 kaasmarkt the ground outside the market square is a bog, so a way out starts at
@@ -17,15 +19,16 @@ time, and climb a ladder hung from an edge.
 
 ## Sub-features
 
-- `piece-select`: 4/5/6/7 picks Vlonder, Glijbaan, Tokkelbaan, Springplank; the build bar shows
-  them after the towers with key, cost and lock; the same key again or right mouse leaves. Trap
-  and Ladder follow in the bar with no key: no key picks them until the build wheel comes.
+- `piece-select`: the build wheel's groups hold the pieces: Basis (1 Vlonder), Glijbanen
+  (1 Glijbaan, 2 Afdaling, 3 Bocht, 4 Aanloop) and Navigatie (1 Tokkelbaan, 2 Springplank, 3 Trap,
+  4 Ladder). With the build bar on a group its number keys take them, with cost and lock; the
+  same key again or right mouse leaves.
 - `piece-grid`: on open ground the ghost lands on the 2 m grid, turned from where the player faces;
   R turns it a quarter.
-- `piece-fine-turn`: on open ground (no socket in reach, so one way to fit) the wheel turns the
+- `piece-fine-turn`: on open ground (no socket in reach, so one way to fit) the mouse wheel turns the
   ghost by the kind's `turn_step`, both ways, on top of R's quarter turns: 15 degrees a notch for
-  the four glijbaan kinds, a quarter turn for the others. The ghost's label adds "wiel: 15°
-  draaien" (or 90°). At a socket the wheel picks the way it fits instead, and the fine notches are
+  the four glijbaan kinds, a quarter turn for the others. The ghost's label adds "muiswiel:
+  15° draaien" (or 90°). At a socket the mouse wheel picks the way it fits instead, and the fine notches are
   kept for the next time the ghost is on open ground. A glijbaan joined to the end of a turned one
   carries the line on at that angle.
 - `piece-edge`: looking out past a free edge of a deck, from anywhere on the deck and anywhere
@@ -39,13 +42,21 @@ time, and climb a ladder hung from an edge.
   in build mode the tower's free sides show as yellow bars at deck height, like the rings. A deck
   against a tower can be removed with X; selling the tower frees the deck's edge. `world_joins`
   in a snapshot counts sockets off pieces (tower sides, square spots, doors) with a piece on them.
+- `piece-stretch`: a vlonder placed between two things that almost fit stretches a little to join
+  both: 1 m shorter or longer, its far end up to 0.4 m aside or up or down, to a socket facing back
+  within 20 degrees (a tower turned a little). The ghost bends to reach, its label adds "op maat
+  gemaakt", and both sockets it joins light up. The built deck's planks run onto the tower's side;
+  its far corner may tuck a few centimetres into a turned tower's plinth, which is allowed (a piece
+  may touch what it joins). `structure_stretched` in a snapshot counts stretched pieces. The host
+  refuses a stretch beyond the limits: "Zo ver rekt het niet".
 - `piece-door`: the three house scenes (`huis_klein`, `huis_scheef`, `huis_trapgevel`) offer an
   edge at the front door: a deck aimed at the door lies flush in front of it. In kaasmarkt 20 of 29
   doors are free; the rest are blocked by a neighbour, barrels, a cart or the level's edge.
 - `bog-hint`: standing in the bog (not building), the line under the crosshair reads
-  "Je zakt weg in het veen · leg vlonders (4) om erover te lopen".
+  "Je zakt weg in het veen · leg vlonders (Q) om erover te lopen", with the key that takes a deck
+  now: 1 while the build bar shows Basis, else the build wheel's key.
 - `piece-stack`: aimed at a deck's middle the next deck stands 1 m higher; R turns it.
-- `piece-variant`: the wheel tries the other ways a piece fits.
+- `piece-variant`: the mouse wheel tries the other ways a piece fits.
 - `piece-ramp`: Glijbaan is a level ridge 8 m long and 2.5 m up with two steep faces down to the
   ground, 4 m wide. Its sockets sit at the two ends of the ridge: aimed at the edge of a stack three
   high (top 2.5 m) it lies flush against it on the ground, and aimed at the end of another glijbaan
@@ -53,18 +64,18 @@ time, and climb a ladder hung from an edge.
 - `piece-drop`: Afdaling (glijbanen, 25) is a glijbaan whose ridge drops 2 m over its 8 m: from
   4.5 m to 2.5 m, the faces as steep, its end faces upright. Joined by its low end to a ridge it
   rises away from it (a ramp to fly off) and stands on the ground with its high end on stilts;
-  the wheel turns it so it drops, which on a ridge on the ground is refused ("Daar staat iets in
+  the mouse wheel turns it so it drops, which on a ridge on the ground is refused ("Daar staat iets in
   de weg": it would sink 2 m into the ground). Hung by its high end from a raised ridge (an aanloop
   on a stack five high) it brings the line down to the ground. A glijbaan on its high end stands
   2 m up.
 - `piece-bend`: Bocht (glijbanen, 20) bends the line 45 degrees in three straight parts of 15
   degrees, along an arc 8 m around a point 8 m to one side. Joined by one end it bends one way,
-  by the other the other way (the wheel flips). The face on the inside of the bend is the one to
+  by the other the other way (the mouse wheel flips). The face on the inside of the bend is the one to
   surf: it leans into the turn.
 - `piece-run-up`: Aanloop (glijbanen, 15) takes a kolver from a deck onto a ridge: a flat top 2 m
   wide at the deck end (2.5 m up, level with the top of a stack three high) that narrows over 4 m
   to a ridge point, so a kolver running along it runs out onto a face. Aimed at a deck's edge its
-  wide end joins (the wheel offers the narrow end there too); its point takes a glijbaan.
+  wide end joins (the mouse wheel offers the narrow end there too); its point takes a glijbaan.
 - `piece-refuse`: red ghost with a reason: "Niet op de weg", "Hier mag niet gebouwd worden" (only
   in a no-build circle with `forbids_pieces` on; kaasmarkt has none), "Daar staat iets in de weg",
   "Er staat iemand in de weg", "Je staat er zelf op: stap opzij", "Te ver weg", "Te weinig duiten",
@@ -84,7 +95,7 @@ time, and climb a ladder hung from an edge.
   catches the rope on the way up. The board squashes and springs back; a dust puff and a boing.
 - `piece-stairs`: Trap (6 duiten) is 2 x 2 m and rises one deck level, from 0.5 m at its low end to
   1.5 m at its high end. Aimed at a deck's edge it joins with its low end and rises away from the
-  deck; the wheel's next way turns it to go down from the edge. Aimed at its high end the next trap
+  deck; the mouse wheel's next way turns it to go down from the edge. Aimed at its high end the next trap
   continues the staircase, and a deck joins there one level up. A kolver walks up and down it
   without a jump and without leaving the ground.
 - `piece-ladder`: Ladder (4 duiten) is one level, 1 m wide. Aimed at a deck's edge it hangs from it,
@@ -97,7 +108,8 @@ time, and climb a ladder hung from an edge.
 
 ## How to get to it (user POV)
 
-- In kaasmarkt, after picking a class, press `4` (Vlonder, 5 coins) on the square. Decks may stand
+- In kaasmarkt, after picking a class, hold `Q`, steer right to Basis and let go (or tap `Q` once
+  and press `1`): Vlonder, 5 coins. Decks may stand
   anywhere on the square; the road refuses them.
 - Out of the square: look at a yellow ring at the west edge, click left, then look past the deck's
   far edge over the brook and click again.
@@ -105,8 +117,9 @@ time, and climb a ladder hung from an edge.
 
 ## Driving it with drive.sh
 
-Riding and launching: `scenarios/tokkelen_en_springen.txt`, run with `--bouwsels-unlocked` (the
-guild unlocks the zipline and the launcher only after a wave; the flag opens every piece). It
+Riding and launching: `scenarios/tokkelen_en_springen.txt`, which runs with `--bouwsels-unlocked`
+from its `# args:` line (the guild unlocks the zipline and the launcher only after a wave; the flag
+opens every piece). It takes its pieces from the build wheel with the mouse. It
 builds a deck, a zipline from the deck's top 14 to 16 m into the bog and a launcher against the
 deck's north edge, runs from the deck into the launcher, rides the rope past the far pole, then
 catches the rope again with a jump from a second deck. `riding` in a snapshot is the zipline the
@@ -116,11 +129,24 @@ Preconditions:
 
 - A kaasmarkt run with 150 coins and a class chosen (`tap 1`).
 - Proven scenarios: `scenarios/uitbouwen.txt` (out of the square, over the brook, into the bog and
-  back, a tower from the end of the row), `scenarios/vlonder_aan_toren.txt` (a deck flush against a
+  back, a tower from the end of the row), `scenarios/vlonder_rekken.txt` (a row toward a turned tower
+  off the grid, closed by a stretched deck, walked over), `scenarios/vlonder_aan_toren.txt` (a deck flush against a
   tower's side, walked onto), `scenarios/vlonders_bouwen.txt` (row and stack on the
   square) and `scenarios/glijbaan_bouwen.txt` (a stack three high at the square's west edge, a
   staircase up to it, a glijbaan joined to its top edge over the brook and a second one joined to
   the first one's end on the meadow; `expect ... structure_spots has glijbaan@25.5,0.0,15.0`).
+
+A row closed by a stretched deck (`vlonder_rekken.txt`):
+
+- **Tower off the grid.** `walkto 32.2 7.6`, `face 20 5`, `tap 1` (the bar shows Torens), `aim 20.1 0 5`
+  three times, `click left`: the tower stands in the meadow, about 12 degrees turned to face the
+  builder. Further out than x 20 at z 5 keeps its corners off the road.
+- **The row.** `hold Q 0.05`, `tap 1` (Vlonder), the ring at (30.5, 5) and three decks over the brook
+  as in `uitbouwen.txt`: the row ends at x 23.5, 2.4 m short of the tower's side.
+- **The stretched deck.** `walkto 27.5 5` (a deck back, so the kolver does not hide the ghost),
+  `aim 22.9 0.3 5` twice: the ghost reaches the tower, "op maat gemaakt". `click left`:
+  `structure_stretched` 1, `world_joins` 2 (the ring and the tower's side). `walkto 22.2 5` walks over
+  it at `kolver_y` 0.5. From the meadow at (23.5, 8.5) it shows from the side.
 
 A deck against a tower (`vlonder_aan_toren.txt`):
 
@@ -128,7 +154,7 @@ A deck against a tower (`vlonder_aan_toren.txt`):
   (twice), `click left`, `wait 5`: `towers` 1, `world_joins` 0. The tower turns to face the builder,
   so its sides are a little off the axes.
 - **Lit sides.** `walkto 44.5 1.6` (out from under the stall's awning, which the camera hits),
-  `tap 4`: the tower's free west side shows a yellow bar along its plinth at deck height.
+  `hold Q 0.05` (the bar steps from Torens to Basis), `tap 1`: the tower's free west side shows a yellow bar along its plinth at deck height.
 - **Deck.** `aim 48 0.3 2.2` (twice; low on the tower's north side), `click left`: `structures` 1,
   `world_joins` 1, the deck at about (48.6, 0, 1.8).
 - **On it.** `click right`, `walkto 45.5 1.0` (round the lamp post), `walkto 48 1.5`: `kolver_y` 0.5;
@@ -145,7 +171,7 @@ A surf line (`glijbaan_bouwen.txt`):
 
 Out of the square (`uitbouwen.txt`):
 
-- **Rings.** `walkto 32.2 7.6`, `face 20 5`, `tap 4`, `shot 01_ringen`: yellow rings along the edge.
+- **Rings.** `walkto 32.2 7.6`, `face 20 5`, `hold Q 0.05`, `tap 1`, `shot 01_ringen`: yellow rings along the edge.
 - **First deck.** `aim 30.5 0 5`, `state gekozen`, `shot 02_ghost_aan_rand`, `click left`: the deck
   stands at (30.5, 0, 5), its west edge on the square's edge at x 29.5.
 - **Over the brook.** `walkto 30.5 5` (onto the deck, `kolver_y` 0.5), `face 20 5`, `aim 27.5 0 5`,
@@ -154,12 +180,14 @@ Out of the square (`uitbouwen.txt`):
   (`structure_top_y` 0).
 - **Bog and back.** `click right`, `walkto 22.5 5`, `walkto 19.5 5 8` (`kolver_y` below 0.2, the bog
   hint shows), `walkto 22.5 5 8` (`kolver_y` 0.5 again).
-- **Tower from the row.** `face 10.5 9.5`, `tap 1`, `aim 10.5 0 9.5`, `click left`, `wait 5`:
+- **Tower from the row.** `face 10.5 9.5`, three times `hold Q 0.05` (Basis on round to Torens),
+  `tap 1`, `aim 10.5 0 9.5`, `click left`, `wait 5`:
   `towers` 1. The spot is 21 m from the square's edge; tower reach is 14 m.
 
 A row and a stack on the square (`vlonders_bouwen.txt`):
 
-- **Select.** `walkto 31.8 14.2`, `face 44 14`, `tap 4`, `aim 34 0 14`: green ghost on the grid
+- **Select.** `walkto 31.8 14.2`, `face 44 14`, with the build wheel: `down Q`, `look 200 0`
+  (Basis), `up Q`; then `aim 34 0 14`: green ghost on the grid
   cell at (34, 14).
 - **A row.** `click left`, `aim 35.6 0.3 14`, `click left`, `aim 37.6 0.3 14`, `click left`:
   `structures` 3, `structure_top_y` 0.
@@ -169,22 +197,22 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
 
 ## Gotchas
 
-- The afdaling, bocht and aanloop have no number key (keys 4 to 7 reach four kinds); until the
-  build wheel is in, a driven run cannot pick them. `structures.select("glijbaan_bocht")` does.
+- The order of the kinds in a group, and so their number keys, follows `pieces` on the bouwsels
+  node. A new piece in Glijbanen or Navigatie can move the keys of the others.
 - Raised pieces float: a glijbaan piece's collision never reaches below its 2.5 m cross-section, so
   one joined 2 m up (on an afdaling's high end, or an aanloop on a stack five high) has nothing
   under it but the model's posts, which have no collision. A kolver can walk under it.
 - The aanloop's two ends are both `rand` sockets and it looks the same to the sockets turned
   around, so pieces joined in one spot count as the same only when their collision corners land on
-  each other too (`points` in passen.gd); otherwise the wheel would offer one of its two ends only.
+  each other too (`points` in passen.gd); otherwise the mouse wheel would offer one of its two ends only.
 - Surfing the line (tests/glijbanen_module.gd): where a level ridge tips into an afdaling a fast
   kolver leaves the face for 4 to 7 ticks and lands back on it. The bocht's joints each cost about
   3 J/kg (0.25 m/s at 12 m/s) and the afdaling-to-bocht joint about 4.5; nothing snags.
 
-- `aim` is not exact: the first aim after a click can land 0.8 m off, and even a second one can
-  miss by about 1 m. Aim twice, and pick targets that tolerate it (a grid cell, a pole onto a
-  deck's top); stacking a deck (within 0.4 m of the middle) and a zipline's far pole 20 m away
-  are not reliable. `aim_hit` in a snapshot says where the build aim meets the world.
+- One `aim` puts the crosshair on its point at every window size (it used to overshoot, 1.2 times
+  at 1600x900, so older scenarios aim twice). The ghost still goes no further than the 7 m build
+  reach: aim at a spot within it, or the piece lands short along the aim. `aim_hit` in a snapshot
+  says where the build aim meets the world.
 - From a 1.5 m eye the ground just past a deck is out of sight: an aim there lands on the deck's
   near edge. Place a piece beyond a deck from the other side, or from on top of the deck.
 - The bog holds a kolver to about 0.5 m/s and allows no jump. Give `walkto` across the meadow
@@ -215,7 +243,6 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
   unlocks in, Tokkelbaan and Springplank show a lock in the bar until bought.
 - Coin amounts follow the scenes (`cost` on each piece, `refund` on the module). Compare with
   another snapshot, not fixed numbers.
-- Keys 4 to 7 do not reach Trap and Ladder. A driven scenario for them waits for the build wheel.
 - A ladder has no solid collision: the ball and the build aim go through it, and only X (which
   looks for areas too) and climbing notice its `Klim` area, 0.6 m deep in front of it and 2 m high.
   You take hold by walking toward the ladder; walking past it or away from it does nothing.
