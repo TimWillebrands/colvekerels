@@ -271,7 +271,8 @@ func _start_note(id: String, starts_for: String, owner_label: String, kind: Stri
 	if starts_for == kind:
 		return "Hier begin jij, gratis."
 	if not choosing:
-		return "Hier begint de %s. Een ander ambacht kies je met C, tussen de golven." % owner_label
+		var where := "aan de gildetafel, " if scherm.call(&"has_table") else ""
+		return "Hier begint de %s. Een ander ambacht kies je met C, %stussen de golven." % [owner_label, where]
 	if kind == "" or _taken == 0:
 		return "Klik of druk op %d: word %s." % [_start_key(id), owner_label]
 	if _armed == id:

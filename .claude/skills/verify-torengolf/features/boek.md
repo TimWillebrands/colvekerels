@@ -1,10 +1,16 @@
 # The book
 
-Tab opens the book. The left page, "Jij", is the player's growth web: about
+In a level with a guild table (`Gildetafel`) the book lies on it: walking up
+to the table opens the book by itself, once per visit, and Tab opens it there
+again. Anywhere else Tab and C only say "Het gildeboek ligt op de gildetafel.
+Daar slaat men het open." While a wave runs it does not open by itself, but Tab
+opens it at the table. In a level without a table Tab opens the book anywhere.
+The left page, "Jij", is the player's growth web: about
 fifty linked nodes, with the start node of each class in that class's colour.
 The player holds their own start for free and takes the other nodes one point
 each, always next to one they hold already (points come from levelling up;
-the top-right panel says "[Tab] 1 punt te besteden"). The right page, "Het
+the top-right panel says "1 punt: naar de gildetafel", or at the table and in
+a level without one "[Tab] 1 punt te besteden"). The right page, "Het
 gilde", is the team's guild tree: what the guild can buy with team points,
 each node under the one it needs; it unlocks the Windmolen, the IJspegeltoren,
 the tokkelbaan and the springplank and makes them better. Esc or Tab closes
@@ -22,6 +28,10 @@ and why it can or cannot be taken.
 
 ## Sub-features
 
+- `book-table`: walking up to the guild table opens the book, once per visit (a visit ends one
+  second after walking away), not while a wave runs and not with something in hand.
+- `book-refuse`: away from the table Tab and C open nothing and say where the book lies.
+- `book-reminder`: before the first wave the wave board says how many points wait at the table.
 - `book-open`: Tab opens the book, frees the mouse and gives the web the keyboard.
 - `book-close`: Esc or Tab closes it and captures the mouse again.
 - `book-read`: hover or arrow keys show a node's full text.
@@ -30,7 +40,8 @@ and why it can or cannot be taken.
 
 ## How to get to it (user POV)
 
-- In kaasmarkt, after picking a class, press `Tab`.
+- In a level with a guild table, walk up to it; or press `Tab` there.
+- In a level without one, after picking a class, press `Tab`.
 
 ## Driving it with drive.sh
 
@@ -38,7 +49,11 @@ Preconditions:
 
 - A kaasmarkt run with a class chosen. The player starts with 1 point and holds their start.
 
-Proven scenario: `scenarios/boek.txt` (passed on the `bouwen` web, 2026-12-20).
+Proven scenarios: `scenarios/gildetafel.txt` (the table, on `tests/gildetafel_baan.tscn`) and
+`scenarios/boek.txt` (no table, on `tests/kaasmarkt_baan.tscn`).
+
+- **At the table.** `face` it, `down W`, `until book_open == true 5`, `up W`. After `tap ESC` the
+  book stays closed; `walkto` away, `wait 1` and come back opens it again.
 
 - **Open.** `tap TAB`, `wait 0.6`, `state open`, `shot 01_book`. `open.mouse_captured` is
   `false` and the screenshot shows both pages.

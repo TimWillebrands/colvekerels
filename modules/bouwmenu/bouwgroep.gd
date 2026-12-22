@@ -7,7 +7,7 @@ extends Resource
 
 ## What a kind's `category` names. Keep it short and stable.
 @export var id: StringName = &"basis"
-## The name the player reads on the build wheel and on the build bar.
+## The name the player reads on the build wheel.
 @export var label := "Basis"
 ## A picture for the group's part of the wheel. May be empty; the wheel
 ## shows the name alone then.

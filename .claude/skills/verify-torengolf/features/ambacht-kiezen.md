@@ -11,7 +11,8 @@ Taking a start gives that class, closes the book and captures the mouse; a
 toast says "Je bent nu bouwkundige." The Hardrijder wears the Bouwkundige's
 figure for now, in its own green.
 
-Between waves C opens the book in choose mode again. A change gives every web
+Between waves C opens the book in choose mode again (in a level with a guild
+table only at the table, see [The book](./boek.md)). A change gives every web
 point back and drops the nodes taken, so when there are any, the first take
 only asks (the right page says what is lost, the button reads "Ja, word
 ..."); the second take of the same start makes the change. With nothing
@@ -31,7 +32,7 @@ taken yet one take is enough.
 
 - Start a kaasmarkt match: the book is already open on the web.
 - Press `1`, `2` or `3`, or click a coloured start.
-- Between waves, press `C`.
+- Between waves, press `C`; in a level with a guild table, at the table.
 
 ## Driving it with drive.sh
 

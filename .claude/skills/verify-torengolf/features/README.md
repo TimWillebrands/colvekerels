@@ -18,7 +18,7 @@ use the matching feature file as the recipe.
 
 - Start every scenario with `wait 3`.
 - In kaasmarkt, pick a class (`tap 1`) before anything else. That captures the mouse; without
-  it the game ignores G, the build keys (Q and the numbers), strikes and blasts.
+  it the game ignores G, the build wheel (Q), strikes and blasts.
 - In speelgoed, `click left` once to capture the mouse before the first strike.
 - Move with `walkto X Z` over known waypoints, not with timed `hold W`, so a scenario survives
   movement tuning.
@@ -47,10 +47,10 @@ then has exactly four H2 sections, in this order:
 ## Features
 
 - [Choose a class](./ambacht-kiezen.md): take a class's start in the web, at the start and with C between waves. Proven: `scenarios/ambacht_kiezen.txt`, `scenarios/ambacht_wisselen.txt`.
-- [Choose what to build: the build wheel](./bouwwiel.md): hold Q, steer, let go, with a text block that says what letting go does; tap Q and number keys without the mouse. Proven: `scenarios/bouwwiel.txt`, `scenarios/bouwwiel_zes.txt` (a group of six, with a stand-in).
-- [Build and sell a tower](./toren-bouwen.md): the group Torens (1 is the arrow tower), place with left mouse, sell with X. Proven: `scenarios/toren_bouwen.txt`.
+- [Choose what to build: the build wheel](./bouwwiel.md): hold Q, steer, let go, with a text block that says what letting go does; number keys while it is open; a tap of Q puts away; the hand panel shows what is in hand. Proven: `scenarios/bouwwiel.txt`, `scenarios/bouwwiel_zes.txt` (a group of six, with a stand-in).
+- [Build and sell a tower](./toren-bouwen.md): the group Torens on the build wheel (1 is the arrow tower), place with left mouse, sell with X. Proven: `scenarios/toren_bouwen.txt`.
 - [Build decks and other pieces](./bouwsels.md): the groups Basis, Glijbanen and Navigatie, edge, stack and grid, the glijbaan drop, bend and run-up, fine turning on open ground, X removes. Proven: `scenarios/vlonders_bouwen.txt`, `scenarios/trap_en_ladder.txt`, `scenarios/surflijn_bouwen.txt`, `scenarios/toren_aan_vlonder.txt`.
 - [Start a wave](./golven.md): G begins the first wave and calls the next one early. Proven: `scenarios/golf_starten.txt`.
 - [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, the cooldown, the three strokes, keys 1 to 3, R and the mouse wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt`, `slag_herstel.txt`, `slag_drijven.txt`, `slag_rollen.txt`, `slag_boog.txt` (speelgoed).
 - [The mist on the bog](./veennevel.md): a low mist on the bog, none on the square, a cloud at a wading kolver's feet. Proven: `scenarios/veennevel.txt` (screenshots).
-- [The book](./boek.md): Tab opens it: the growth web and the guild tree, where points are spent. Proven by `boek`.
+- [The book](./boek.md): it lies on the guild table where a level has one, else Tab opens it anywhere: the growth web and the guild tree, where points are spent. Proven: `scenarios/gildetafel.txt`, `scenarios/boek.txt`.

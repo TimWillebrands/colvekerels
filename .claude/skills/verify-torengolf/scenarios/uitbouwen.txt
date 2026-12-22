@@ -1,6 +1,6 @@
 # Kaasmarkt: the ground outside the market square is a bog. Pick a class,
-# start a row of decks on the spot at the square's west edge (keys only: a tap
-# of Q steps the build bar to Basis, 1 takes the deck, left mouse lays it), lay
+# start a row of decks on the spot at the square's west edge (hold Q for the
+# build wheel, right is Basis, 1 takes the deck, left mouse lays it), lay
 # it on over the brook by looking past its far end, walk out over it without a
 # jump, step off into the bog, wade back on, and build a tower from the end of
 # the row beside the road, far out of reach from the square.
@@ -10,9 +10,10 @@ wait 1
 state start
 walkto 32.2 7.6             # north of the start, near the square's west edge
 face 20 5                   # look west, over the brook
-hold Q 0.05                 # keys only: the build bar steps from Torens to Basis
-wait 0.3
-tap 1                       # vlonder: yellow rings mark the free spots along the edge
+down Q                      # the build wheel: right is Basis, its key 1 the vlonder
+look 150 0
+tap 1
+up Q
 wait 0.6
 shot 01_ringen
 aim 30.5 0 5                # a ring at the edge: the deck stands there, its outer edge on the square's edge
@@ -61,19 +62,16 @@ expect overkant kolver_y >= 0.45
 walkto 19.5 5 8             # step off: the meadow is a bog
 wait 0.5
 state dras
-shot 06_in_dras             # the hint line: the bog, and decks (1, the bar shows Basis) to get across
+shot 06_in_dras             # the hint line: the bog, and decks (Q, the build wheel) to get across
 expect dras kolver_y < 0.2
 walkto 22.5 5 8             # wade back and step up
 state terug
 expect terug kolver_y >= 0.45
 face 10.5 9.5
-hold Q 0.05                 # the bar steps from Basis on round to Torens: three taps
-wait 0.3
-hold Q 0.05
-wait 0.3
-hold Q 0.05
-wait 0.3
-tap 1                       # arrow tower
+down Q                      # the build wheel: up is Torens, its key 1 the pijltoren
+look 0 -150
+tap 1
+up Q
 aim 10.5 0 9.5              # across the road, 13 m from here and 21 m from the square's edge
 wait 0.5
 state toren_gekozen

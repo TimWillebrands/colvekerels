@@ -1,0 +1,33 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://modules/scherm/plaatje.tscn" id="1_plaatje"]
+
+[node name="Slagvak" type="HBoxContainer"]
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Kap" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"Toets"
+
+[node name="Toets" type="Label" parent="Kap"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"ToetsTekst"
+text = "2"
+horizontal_alignment = 1
+
+[node name="Plaatje" parent="." instance=ExtResource("1_plaatje")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Naam" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Klein"
+text = "Boogslag"

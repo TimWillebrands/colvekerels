@@ -16,19 +16,19 @@ extends "res://core/module.gd"
 ## or other key goes off (scherm leaves Tab and C to it). Walking goes on.
 ## Beside it the scherm module shows what letting go would do, from state().
 ##
-## Keys only. One group is the current one, the one the build bar shows. The
-## number keys take its kinds (1 is the first); the key of the kind in hand
-## puts it away. A short tap of Q steps to the next group. With the wheel open
-## the number keys take the kinds of the group it shows. Taking a kind makes
-## its group the current one.
+## The build wheel opens on the group of the kind that was taken up last. With
+## it open the number keys take the kinds of the group it shows (1 is the
+## first). A short tap of Q puts away what is in hand; with empty hands it does
+## nothing. With the build wheel closed this module has no other key: the
+## number keys are then the stroke's.
 ##
 ## The groups are the resources in `wheel_groups`, in wheel order: the first
 ## at the top, then clockwise. A group's kinds fan out in the order of their
-## number keys, read like the build bar: left to right, or top to bottom. A
-## group without kinds is left out, so the wheel has as many parts as there is
-## to choose from. The wheel is described in units of its own size (see
+## number keys: left to right, or top to bottom. A group without kinds is left
+## out, so the wheel has as many parts as there is to choose from. The wheel is described in units of its own size (see
 ## state()), so whoever draws it draws what is steered.
-## This module draws nothing; the scherm module shows the wheel and the bar.
+## This module draws nothing; the scherm module shows the build wheel and what
+## is in hand.
 ##
 ## Uses "towers" and "structures" (kinds, select, selected), "treasury"
 ## (coins), "progress" (team_nodes, for how a locked kind is unlocked) and
@@ -41,10 +41,9 @@ extends "res://core/module.gd"
 ##       angle: the middle of its part of the wheel, in radians, 0 is up,
 ##       clockwise; half: half the width of that part; step: the angle
 ##       between two of its kinds; turn: 1 when its kinds follow the clock,
-##       -1 when they run against it, so that they read like the build bar:
-##       left to right over the top and the bottom, top to bottom down the
-##       sides. kinds: the entries of
-##       towers.kinds() and structures.kinds() with, added: source ("towers"
+##       -1 when they run against it, so that they read left to right over
+##       the top and the bottom, top to bottom down the sides. kinds: the
+##       entries of towers.kinds() and structures.kinds() with, added: source ("towers"
 ##       or "structures"), group (the id of the group it is listed under), key
 ##       (the number key that takes it in its group, "" beyond the ninth),
 ##       angle (where it stands on the ring), affordable (the purse holds its
@@ -53,37 +52,38 @@ extends "res://core/module.gd"
 ##       The dictionaries are the menu's own, made again once a frame: read
 ##       them, do not change them.
 ##   state() -> {open, group, shown, hover_group, hover, aimed, let_go, pointer, selected, dead, ring}
-##       group: the current group. With the wheel open: shown: the group whose
-##       kinds fan out; hover_group and hover: the group and kind pointed at,
+##       group: the group the wheel opens on. With it open: shown: the group
+##       whose kinds fan out; hover_group and hover: the group and kind pointed at,
 ##       "" in the middle; aimed: the entry of that kind, {} in the middle;
 ##       let_go: what letting go of the wheel key does now: "take" (takes up
 ##       the kind pointed at), "refuse" (it is locked: nothing is taken),
-##       "step" (a tap: the next group), "nothing", or "" while it is closed;
+##       "put_away" (a tap: what is in hand), "nothing", or "" while it is
+##       closed;
 ##       pointer: a Vector2, 1 long at the ring of kinds, +y down. selected:
 ##       the kind in hand, or "". dead and ring: the exports dead_zone and
 ##       kinds_from.
 ##   pick(id) -> bool                take up a kind by its id; "" puts away
 ##                                   what is in hand. False when it is unknown,
 ##                                   locked or its module is gone.
-##   pick_slot(slot) -> bool         what a number key does (0 is key 1)
+##   pick_slot(slot) -> bool         what a number key does (0 is key 1): takes
+##                                   a kind of the group the open wheel shows;
+##                                   false while the wheel is closed
 ##   selected() -> String            the kind in hand, or ""
-##   set_group(id) -> bool, step_group(by := 1)   change the current group
 ##   wheel_open() -> bool            the cheap part of state(), for every frame
 ##   open_wheel() -> bool, steer(delta), close_wheel(choose := true) -> String,
 ##   release_wheel() -> String       the wheel, as the keys and the mouse
 ##                                   drive it; steer() takes wheel units
 ##   wheel_key() -> String           what is printed on the key that opens it
 ##   key_of(id) -> String            the number key that takes this kind now:
-##                                   "" when its group is not the current one,
-##                                   or while the wheel is open the one it shows
+##                                   "" while the wheel is closed or shows
+##                                   another group
 ## Bus, local only: emits "buildmenu.opened" {group}, "buildmenu.closed"
-##   {picked, tap} (picked: the kind taken up or ""; tap: it was a short tap)
-##   and "buildmenu.group" {group} when the current group changes. Follows
-##   "towers.mode" and "structures.mode": a kind taken up by any other way
-##   makes its group current too.
+##   {picked, tap} (picked: the kind taken up or ""; tap: it was a short
+##   tap). Follows "towers.mode" and "structures.mode": the wheel also opens on
+##   the group of a kind taken up by any other way.
 ## Net: nothing. Choosing is local; building goes through the kind's module.
-## Keys: Q (bouwmenu_wiel), 1 to 9 (bouwmenu_1..9), and while the wheel is
-##   open both mouse buttons, the mouse wheel, Esc and every other key press.
+## Keys: Q (bouwmenu_wiel), and while the wheel is open 1 to 9
+##   (bouwmenu_1..9), both mouse buttons, the mouse wheel, Esc and every other key press.
 
 const InputUtil = preload("res://core/input_util.gd")
 const Clock = preload("res://core/clock.gd")
@@ -120,10 +120,10 @@ const SLOT_KEYS := 9
 ## spreads them over its part of the wheel, up to this.
 @export_range(10.0, 180.0, 1.0) var kind_step_max_deg := 45.0
 ## Letting go of the wheel key within this many seconds, without steering,
-## is a tap: it steps to the next group.
+## is a tap: it puts away what is in hand.
 @export_range(0.0, 1.0, 0.01) var tap_seconds := 0.25
 
-## The current group: the one the build bar shows.
+## The group the wheel opens on: the one of the kind taken up last.
 var _group := ""
 ## Kind id -> true: its unknown category has been reported.
 var _warned: Dictionary = {}
@@ -201,41 +201,19 @@ func pick(id: String) -> bool:
 	service.select(id)
 	if service.has_method("selected") and str(service.selected()) != id:
 		return false
-	set_group(str(kind["group"]))
+	_group = str(kind["group"])
 	return true
 
 
 func pick_slot(slot: int) -> bool:
-	var group := _find_group(_shown if _open else _current())
-	var kinds: Array = group.get("kinds", [])
+	if not _open:
+		return false
+	var kinds: Array = _find_group(_shown).get("kinds", [])
 	if slot < 0 or slot >= kinds.size():
 		return false
 	var id := str((kinds[slot] as Dictionary)["id"])
-	if _open:
-		_steered = true
-		return _close(id) == id
-	return pick("" if selected() == id else id)
-
-
-func set_group(id: String) -> bool:
-	if _find_group(id).is_empty():
-		return false
-	var changed := id != _current()
-	_group = id
-	if changed:
-		ctx.bus.emit(&"buildmenu.group", {"group": id})
-	return true
-
-
-func step_group(by := 1) -> void:
-	var all := groups()
-	if all.is_empty():
-		return
-	var index := 0
-	for at in all.size():
-		if str(all[at]["id"]) == _current():
-			index = at
-	set_group(str(all[wrapi(index + by, 0, all.size())]["id"]))
+	_steered = true
+	return _close(id) == id
 
 
 func wheel_key() -> String:
@@ -254,7 +232,7 @@ func wheel_key() -> String:
 
 func key_of(id: String) -> String:
 	var kind := _find_kind(id)
-	if kind.is_empty() or str(kind["group"]) != (_shown if _open else _current()):
+	if not _open or kind.is_empty() or str(kind["group"]) != _shown:
 		return ""
 	return str(kind["key"])
 
@@ -267,7 +245,7 @@ func debug_text() -> String:
 	var wheel := ""
 	if _open:
 		wheel = ", wheel open on %s" % (_hover if _hover != "" else "nothing")
-	return "buildmenu: %d kinds in %d groups, group %s%s" % [count, all.size(), _current(), wheel]
+	return "buildmenu: %d kinds in %d groups, opens on %s%s" % [count, all.size(), _current(), wheel]
 
 
 # --- service: the wheel ------------------------------------------------------
@@ -307,15 +285,15 @@ func close_wheel(choose := true) -> String:
 	return _close(_hover if choose else "")
 
 
-## What letting go of the wheel key does: a short tap without steering steps
-## to the next group, anything else chooses what is pointed at.
+## What letting go of the wheel key does: a short tap without steering puts
+## away what is in hand, anything else chooses what is pointed at.
 func release_wheel() -> String:
 	if not _open:
 		return ""
 	if not _is_tap():
 		return close_wheel(true)
 	_close("", true)
-	step_group(1)
+	pick("")
 	return ""
 
 
@@ -329,7 +307,7 @@ func _let_go(aimed: Dictionary) -> String:
 		return ""
 	if not aimed.is_empty():
 		return "take" if bool(aimed["unlocked"]) else "refuse"
-	return "step" if _is_tap() else "nothing"
+	return "put_away" if _is_tap() and selected() != "" else "nothing"
 
 
 func _close(target: String, tap := false) -> String:
@@ -491,11 +469,11 @@ func _warn_once(id: String, category: StringName) -> void:
 	push_warning("[bouwmenu] kind '%s' has category '%s', which no group of the wheel has; it is listed under '%s'" % [id, category, other])
 
 
-## A kind taken up by any way makes its group the current one.
+## The wheel opens on the group of a kind taken up by any way.
 func _on_mode(data: Dictionary) -> void:
 	var kind := _find_kind(str(data.get("kind", "")))
 	if not kind.is_empty():
-		set_group(str(kind["group"]))
+		_group = str(kind["group"])
 
 
 ## Puts down a stroke that is being wound up: the hands are needed.
@@ -523,11 +501,6 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"bouwmenu_wiel"):
 		_by_key = open_wheel()
 		get_viewport().set_input_as_handled()
-	else:
-		var slot := _slot_pressed(event)
-		if slot >= 0:
-			pick_slot(slot)
-			get_viewport().set_input_as_handled()
 
 
 ## With the wheel open every mouse event and every key press is the wheel's.

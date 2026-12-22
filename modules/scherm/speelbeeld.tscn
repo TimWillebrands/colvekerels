@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://modules/scherm/plaatje.tscn" id="5_plaatje"]
 [ext_resource type="Script" path="res://modules/scherm/vizier.gd" id="6_vizier"]
 [ext_resource type="Script" path="res://modules/scherm/knallen.gd" id="7_knallen"]
+[ext_resource type="PackedScene" path="res://modules/scherm/hand.tscn" id="8_hand"]
 
 [node name="Speelbeeld" type="Control"]
 layout_mode = 3
@@ -120,7 +121,7 @@ horizontal_alignment = 1
 [node name="Fase" type="Label" parent="Golfbord/Lijst"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "De markt is nog rustig"
+text = "Nog is alles rustig"
 horizontal_alignment = 1
 
 [node name="Klok" type="ProgressBar" parent="Golfbord/Lijst"]
@@ -138,6 +139,15 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Klein"
 text = "Hierna: 8 × kaasdief"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Tafel" type="Label" parent="Golfbord/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Kop"
+theme_override_font_sizes/font_size = 18
+text = "Eerst naar de gildetafel: 3 punten te besteden."
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -232,13 +242,15 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="Kap" type="PanelContainer" parent="Spelerbord/Rij/Lijst/Punten"]
+[node name="PuntenKap" type="PanelContainer" parent="Spelerbord/Rij/Lijst/Punten"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_type_variation = &"Toets"
 
-[node name="Toets" type="Label" parent="Spelerbord/Rij/Lijst/Punten/Kap"]
+[node name="PuntenToets" type="Label" parent="Spelerbord/Rij/Lijst/Punten/PuntenKap"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"ToetsTekst"
 text = "Tab"
@@ -282,14 +294,6 @@ offset_bottom = 100.0
 mouse_filter = 2
 theme_override_constants/separation = 3
 
-[node name="Slagnaam" type="Label" parent="Midden/Slag"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"Zweef"
-theme_override_font_sizes/font_size = 19
-text = "Drijfslag"
-horizontal_alignment = 1
-
 [node name="Opwind" type="ProgressBar" parent="Midden/Slag"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(120, 10)
@@ -317,9 +321,9 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -640.0
-offset_top = -262.0
+offset_top = -200.0
 offset_right = 640.0
-offset_bottom = -222.0
+offset_bottom = -160.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_type_variation = &"Zweef"
@@ -327,7 +331,7 @@ text = "LMB plaatsen, RMB terug"
 horizontal_alignment = 1
 vertical_alignment = 2
 
-[node name="Bouw" type="VBoxContainer" parent="."]
+[node name="Hand" parent="." instance=ExtResource("8_hand")]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 7
@@ -335,45 +339,7 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -560.0
-offset_top = -224.0
-offset_right = 560.0
+offset_top = -24.0
 offset_bottom = -24.0
 grow_horizontal = 2
 grow_vertical = 0
-mouse_filter = 2
-theme_override_constants/separation = 8
-alignment = 2
-
-[node name="Groepen" type="HBoxContainer" parent="Bouw"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 8
-alignment = 1
-
-[node name="Kap" type="PanelContainer" parent="Bouw/Groepen"]
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-theme_type_variation = &"Toets"
-
-[node name="WielToets" type="Label" parent="Bouw/Groepen/Kap"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"ToetsTekst"
-text = "Q"
-horizontal_alignment = 1
-
-[node name="WielTekst" type="Label" parent="Bouw/Groepen"]
-layout_mode = 2
-theme_type_variation = &"Zweef"
-theme_override_font_sizes/font_size = 20
-text = "houden: bouwwiel  ·  tikken: volgende groep "
-
-[node name="Bouwbalk" type="HBoxContainer" parent="Bouw"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 16
-alignment = 1
