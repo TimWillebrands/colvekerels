@@ -96,6 +96,12 @@ const WEB_SOURCE := &"web"
 @export var xp_send_seconds := 0.25
 
 @export_group("Team")
+## Team points the team has before it beats a wave.
+@export var start_team_points := 0
+## On: every tower and piece may be built without the guild node that unlocks
+## it. The nodes can still be bought, for what else they give. For a ruleset
+## that tries things out instead of playing a match.
+@export var everything_unlocked := false
 @export var team_points_per_wave := 1
 ## Extra when a wave is beaten without losing cheese.
 @export var team_points_flawless := 1
@@ -186,7 +192,7 @@ func request_web_node(id: String) -> void:
 # --- service: the team -----------------------------------------------------
 
 func team_points() -> int:
-	return maxi(int(_team["earned"]) - int(_team["spent"]), 0)
+	return maxi(start_team_points + int(_team["earned"]) - int(_team["spent"]), 0)
 
 
 func team_nodes() -> Array[Dictionary]:
@@ -210,6 +216,8 @@ func request_team_node(id: String) -> void:
 ## Whether the team may use a tower or piece of this id. One that no node
 ## unlocks is always unlocked.
 func unlocked(id: String) -> bool:
+	if everything_unlocked:
+		return true
 	for knoop in gildeknopen:
 		if knoop != null and knoop.unlocks == id and _bought(knoop.id):
 			return true
