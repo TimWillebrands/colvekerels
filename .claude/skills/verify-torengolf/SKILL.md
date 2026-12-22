@@ -18,6 +18,7 @@ Everything lives in `.claude/skills/verify-torengolf/`:
 | --- | --- |
 | `doctor.sh` | Read-only readiness check. Run it first and whenever something looks off. |
 | `drive.sh SCENARIO [GAME_ARG ...]` | Launches one isolated run, plays the scenario, writes evidence, exits with the verdict. |
+| `alles.sh [SCENARIO ...]` | Drives every scenario (or the ones named) side by side, `VERIFY_JOBS` at a time (default 4), and prints PASS or FAIL per scenario. About four minutes for all of them. |
 | `cleanup.sh` | Stops runs that drive.sh started (and only those). Keeps evidence. |
 | `drive_module.gd` | The driver, added to the match with `--with`. Its header lists every scenario step. |
 | `scenarios/*.txt` | Proven scenarios. Copy one to start a new one. |
@@ -32,9 +33,8 @@ Paths below are from the repo root, `/home/tim/torengolf`.
 ```
 
 Every line must say `ok` (a `warn` about import is fine; drive.sh imports).
-It checks: the Godot binary exists and is 4.8 (default
-`~/Downloads/Godot_v4.8-stable_linux.x86_64/Godot_v4.8-stable_linux.x86_64`,
-override with `GODOT=`; there is no `godot` on PATH), `xvfb-run` exists, the
+It checks: the Godot binary exists and is 4.8 (default: `godot` on PATH,
+override with `GODOT=`), `xvfb-run` exists, the
 project has been imported (`.godot/global_script_class_cache.cfg`), which
 commit and how many changed files you are on, and that no earlier run is
 still alive. Exit 0 means drive.
@@ -42,7 +42,13 @@ still alive. Exit 0 means drive.
 ## Launch
 
 There is no long-lived instance. Each `drive.sh` call is one launch, one
-scenario and one teardown:
+scenario and one teardown. A run plays at a fixed 60 frames per second with
+a fixed seed, on the game's own clock, so it plays the same way every time,
+however busy the machine is: runs may go side by side, and one passing run
+is proof. Game time passes slower than the wall clock, because drawing a
+frame takes longer than the 1/60 s it stands for. `VERIFY_REALTIME=1` plays
+on the wall clock instead, as on a player's machine, and then waits until it
+runs alone; use it for what depends on the real frame rate.
 
 ```sh
 .claude/skills/verify-torengolf/drive.sh toren_bouwen                       # kaasmarkt (default ruleset)
