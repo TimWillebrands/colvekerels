@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## Everything the player sees on screen for a match: the play HUD, the build
-## wheel, the progression book (where a class is chosen too), banners and
+## wheel (bouwwiel.gd), the progression book (where a class is chosen too), banners and
 ## toasts, and the end of the match.
 ## It provides no gameplay. It only reads other modules' services, listens to
 ## their bus events and calls their request_* methods, so every one of those
@@ -10,7 +10,7 @@ extends "res://core/module.gd"
 ## Theme, thema.tres (fonts in letters/, textures in beelden/).
 ##
 ## Uses services (all optional): "waves", "treasury", "towers", "structures",
-## "buildmenu" (the build bar and the wheel are drawn from it; without it
+## "buildmenu" (the build bar and the build wheel are drawn from it; without it
 ## there is neither), "classes", "progress", "stroke", "blast", "mobs",
 ## "kolvers".
 ## Provides no service and registers no net names.

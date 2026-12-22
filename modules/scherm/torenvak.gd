@@ -2,7 +2,7 @@ extends PanelContainer
 ## One tower or piece in the build bar or on the build wheel: its key,
 ## picture, name and what it costs this player, or how the team unlocks it.
 ## torenvak.tscn is the slot of the bar, wielvak.tscn the smaller card of the
-## wheel; both hold the same named parts.
+## build wheel; both hold the same named parts.
 
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
@@ -12,7 +12,7 @@ const LOCK := preload("res://modules/scherm/beelden/slot.png")
 ## How much a chosen tower grows.
 @export var selected_scale := 1.08
 ## Where it grows from, down its height: 1 is its bottom edge (a slot standing
-## on the bar), 0.5 its middle (a card on the wheel).
+## on the bar), 0.5 its middle (a card on the build wheel).
 @export_range(0.0, 1.0, 0.05) var grow_from := 1.0
 @export var too_dear_colour := Color(0.62, 0.15, 0.12)
 ## The size of the price, and of the line that says how to unlock it.

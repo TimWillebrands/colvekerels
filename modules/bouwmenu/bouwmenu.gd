@@ -4,7 +4,7 @@ extends "res://core/module.gd"
 ## that owns the kind (towers, structures) to take it up, and that module
 ## shows the ghost and places it.
 ##
-## The wheel. Hold Q and a wheel opens around the crosshair: the groups lie
+## The build wheel. Hold Q and it opens around the crosshair: the groups lie
 ## in a ring around the middle, the kinds of the group pointed at fan out
 ## beyond it. Steer with the mouse and let go: the kind pointed at is taken
 ## up. Only the direction counts, so a flick is enough. Near the middle the
@@ -13,7 +13,8 @@ extends "res://core/module.gd"
 ## middle, right mouse or Esc chooses nothing; left mouse chooses at once.
 ## While the wheel is open the mouse steers the wheel only: the view does not
 ## turn, a stroke being wound up is put down, and no stroke, blast, placement
-## or other key goes off. Walking goes on.
+## or other key goes off (scherm leaves Tab and C to it). Walking goes on.
+## Beside it the scherm module shows what letting go would do, from state().
 ##
 ## Keys only. One group is the current one, the one the build bar shows. The
 ## number keys take its kinds (1 is the first); the key of the kind in hand
@@ -21,11 +22,12 @@ extends "res://core/module.gd"
 ## the number keys take the kinds of the group it shows. Taking a kind makes
 ## its group the current one.
 ##
-## The groups are the resources in `wheel_groups`, in wheel order: the first at the
-## top, then clockwise. A group's kinds fan out in the order of their number
-## keys, read like the build bar: left to right, or top to bottom. A group without kinds is left out, so the wheel has
-## as many parts as there is to choose from. The wheel is described in units
-## of its own size (see state()), so whoever draws it draws what is steered.
+## The groups are the resources in `wheel_groups`, in wheel order: the first
+## at the top, then clockwise. A group's kinds fan out in the order of their
+## number keys, read like the build bar: left to right, or top to bottom. A
+## group without kinds is left out, so the wheel has as many parts as there is
+## to choose from. The wheel is described in units of its own size (see
+## state()), so whoever draws it draws what is steered.
 ## This module draws nothing; the scherm module shows the wheel and the bar.
 ##
 ## Uses "towers" and "structures" (kinds, select, selected), "treasury"

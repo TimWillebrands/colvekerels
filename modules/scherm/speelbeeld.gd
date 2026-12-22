@@ -6,7 +6,7 @@ extends Control
 ##
 ## The build bar shows the build menu's current group: its kinds with the
 ## number keys that take them, the groups as tabs above them, and the key
-## that opens the wheel. While the wheel is open the bar, the hint line, the
+## that opens the build wheel. While it is open the bar, the hint line, the
 ## crosshair and the wave board make room for it.
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
@@ -359,7 +359,7 @@ func _standing_hint() -> String:
 				if entry is Dictionary and str(entry.get("id", "")) == chosen:
 					label = str(entry.get("label", label))
 		if service == &"structures":
-			return "%s bouwen  ·  LMB plaatsen, R draaien, wiel: anders passen, RMB terug" % label
+			return "%s bouwen  ·  LMB plaatsen, R draaien, muiswiel: anders passen, RMB terug" % label
 		return "%s bouwen  ·  LMB plaatsen, RMB terug" % label
 	if scherm != null and scherm.call(&"is_modal_open"):
 		return ""
@@ -374,7 +374,7 @@ func _standing_hint() -> String:
 
 
 ## What to do in the bog: build the first kind of piece (the deck) across,
-## with the key that takes it now: its number, or else the wheel's.
+## with the key that takes it now: its number, or else the build wheel's.
 func _bog_hint() -> String:
 	var kinds: Variant = Dienst.ask(ctx, &"structures", &"kinds", [], [])
 	if not (kinds is Array) or (kinds as Array).is_empty():

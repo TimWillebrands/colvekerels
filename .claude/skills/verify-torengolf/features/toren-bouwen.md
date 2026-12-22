@@ -1,14 +1,16 @@
 # Build and sell a tower
 
-The player picks a tower with 1, 2 or 3. A ghost of the tower follows the
+The player picks a tower from the group Torens: on the build wheel (hold Q,
+steer up, let go) or with its number keys while the build bar shows Torens,
+which it does at the start (1 Pijltoren, 2 Windmolen, 3 IJspegeltoren). A ghost of the tower follows the
 crosshair, white or green where it may stand and red where it may not, with
 the reason in a red toast. Left mouse builds it and spends its cost; X sells
 the tower in the crosshair and gives part of the cost back.
 
 ## Sub-features
 
-- `tower-select`: 1/2/3 picks a tower and shows the ghost and the build bar; the same key again
-  or right mouse leaves build mode.
+- `tower-select`: with the build bar on Torens, 1/2/3 picks a tower and shows the ghost; the same
+  key again or right mouse leaves build mode. See bouwwiel.md for the build wheel.
 - `tower-refuse`: the ghost turns red with a reason (on the market square, against a house, on a
   steep bank, on yourself).
 - `tower-build`: left mouse on a free spot builds; coins drop by the cost.
@@ -23,7 +25,8 @@ the tower in the crosshair and gives part of the cost back.
 
 ## How to get to it (user POV)
 
-- In kaasmarkt, after picking a class, press `1` (Pijltoren, 75 coins).
+- In kaasmarkt, after picking a class, press `1` (Pijltoren, 75 coins): the build bar starts on
+  Torens. Once it shows another group, tap `Q` until it is back, or hold `Q` and steer up.
 - Towers keep out of the no-build circle in the market's middle and off the road. On the square,
   the firm east edge outside the circle takes one; across the brook, decks get you there (see
   `bouwsels.md`, `uitbouwen.txt`).
