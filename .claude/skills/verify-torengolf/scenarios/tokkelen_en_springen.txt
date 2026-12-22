@@ -1,18 +1,19 @@
 # Kaasmarkt: build a zipline and a launcher on the meadow west of the road and
-# ride them with real keys. The guild unlocks the zipline and the launcher only
-# after a wave, so run it with every piece open:
-#   drive.sh tokkelen_en_springen --bouwsels-unlocked
+# ride them with real keys. The pieces are chosen from the build wheel with the
+# mouse (hold Q, steer, let go) and with the number keys of the group it left
+# on the build bar. The guild unlocks the zipline and the launcher only after a
+# wave, so it runs with every piece open:
+# args: --bouwsels-unlocked
 # A deck at (6, -8) carries the high pole (rope 4.3 m up); the low pole stands
-# in the bog about 16 m north at (6, -24) (rope 3.8 m up; the aim that far
-# can put it a grid cell short). A launcher lies against
+# in the bog about 16 m north at (6, -24) (rope 3.8 m up). A launcher lies against
 # the deck's north edge at (6, -10), under the rope. Run from the deck into the
 # launcher: it throws you into the rope, which you catch and slide down past
 # the far pole. The bog holds you fast and you cannot jump in it, so a second
 # deck under the rope at (6, -18) is where a jump catches it; another jump
 # lets go.
-# Aims here tolerate the driver's aim error (up to about 1 m, see
-# features/bouwsels.md): grid cells, the pole's snap to a deck's top, and
-# ground that is in view (from a 1.5 m eye the ground just past a deck is not).
+# Aims here are at what a player can point at: grid cells, the pole's snap to
+# a deck's top, and ground that is in view and within the 7 m build reach
+# (from a 1.5 m eye the ground just past a deck is not in view).
 wait 3
 tap 1                       # picks a class and starts playing
 wait 1
@@ -23,14 +24,29 @@ walkto 12 2                 # to the road's bend
 walkto 12 -4                # north along the road, clear of the lamp posts at its edges
 walkto 6.6 -3 30            # onto the meadow: bog, slow
 face 6 -14
-tap 4                       # vlonder
+down Q                      # the build wheel: steer right to Basis and let go, the vlonder
+wait 0.4
+look 200 0
+wait 0.2
+up Q
+wait 0.3
 aim 6 0 -8
 wait 0.2
 aim 6 0 -8
 wait 0.5
 click left                  # a deck at (6, -8)
 wait 0.4
-tap 6                       # tokkelbaan
+down Q                      # the build wheel: left toward Navigatie, then out and up to its first card
+wait 0.4
+look -150 0
+wait 0.1
+look -80 -230
+wait 0.2
+state op_tokkelbaan
+expect op_tokkelbaan wheel_group == navigatie
+expect op_tokkelbaan wheel_hover == tokkelbaan
+up Q                        # let go: the tokkelbaan, and the build bar shows Navigatie
+wait 0.3
 aim 6 0.5 -8                # the deck's top: the pole stands on it
 wait 0.2
 aim 6 0.5 -8
@@ -45,10 +61,10 @@ wait 0.8
 shot 02_tweede_paal         # the rope runs from the deck to the ghost
 click left
 wait 0.4
-tap 6                       # leave build mode
+tap 1                       # the tokkelbaan's own key (1 of Navigatie) leaves build mode
 walkto 6.6 -7.3 20          # up onto the deck (one step), beside the pole
 face 6.6 -12
-tap 7                       # springplank
+tap 2                       # springplank, key 2 of Navigatie
 aim 6 0 -10.2               # the ground north of the deck, in view from on top
 wait 0.2
 aim 6 0 -10.2
@@ -56,7 +72,7 @@ wait 0.6
 shot 03_springplank_ghost   # lies flush against the deck's north edge
 click left
 wait 0.4
-tap 7                       # leave build mode
+tap 2                       # leave build mode
 wait 0.2
 state gebouwd
 expect gebouwd structures == 3
@@ -83,15 +99,21 @@ state voorbij
 shot 07_voorbij_de_paal     # flung past the far pole, down in the bog
 expect voorbij riding == -1
 expect voorbij kolver_z < -21   # the far pole's spot is in voorbij.structure_spots
+walkto 7.2 -23.5 20         # back through the bog beside the far pole: (6, -18) is within the 7 m reach from here
 face 6 -18
-tap 4                       # a deck under the rope, short of the far pole
+down Q                      # a deck under the rope, short of the far pole: Basis on the build wheel
+wait 0.4
+look 200 0
+wait 0.2
+up Q
+wait 0.3
 aim 6 0 -18
 wait 0.2
 aim 6 0 -18
 wait 0.5
 click left
 wait 0.4
-tap 4
+tap 1                       # the vlonder's own key (1 of Basis) leaves build mode
 state dek2
 expect dek2 structures == 4
 walkto 6.6 -18 40           # through the bog and up onto it
