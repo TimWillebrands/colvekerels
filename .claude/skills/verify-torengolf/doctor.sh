@@ -3,7 +3,7 @@
 #   .claude/skills/verify-torengolf/doctor.sh
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
-GODOT="${GODOT:-$HOME/Downloads/Godot_v4.8-stable_linux.x86_64/Godot_v4.8-stable_linux.x86_64}"
+GODOT="${GODOT:-$(command -v godot)}"
 bad=0
 ok()   { echo "ok    $*"; }
 fail() { echo "FAIL  $*"; bad=1; }

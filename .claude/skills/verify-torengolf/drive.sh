@@ -18,7 +18,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
-GODOT="${GODOT:-$HOME/Downloads/Godot_v4.8-stable_linux.x86_64/Godot_v4.8-stable_linux.x86_64}"
+GODOT="${GODOT:-$(command -v godot)}"
 SIZE="${VERIFY_SIZE:-1600x900}"
 SCENARIO="${1:-}"
 if [[ -z "$SCENARIO" ]]; then

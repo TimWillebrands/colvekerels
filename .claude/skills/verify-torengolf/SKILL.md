@@ -32,9 +32,8 @@ Paths below are from the repo root, `/home/tim/torengolf`.
 ```
 
 Every line must say `ok` (a `warn` about import is fine; drive.sh imports).
-It checks: the Godot binary exists and is 4.8 (default
-`~/Downloads/Godot_v4.8-stable_linux.x86_64/Godot_v4.8-stable_linux.x86_64`,
-override with `GODOT=`; there is no `godot` on PATH), `xvfb-run` exists, the
+It checks: the Godot binary exists and is 4.8 (default: `godot` on PATH,
+override with `GODOT=`), `xvfb-run` exists, the
 project has been imported (`.godot/global_script_class_cache.cfg`), which
 commit and how many changed files you are on, and that no earlier run is
 still alive. Exit 0 means drive.
