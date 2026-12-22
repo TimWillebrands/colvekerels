@@ -9,3 +9,9 @@ func host(_port: int, _max_peers: int) -> MultiplayerPeer:
 
 func join(_address: String, _port: int) -> MultiplayerPeer:
 	return null
+
+
+## A peer of `session` has connected; on a client that is the host. A place
+## to tune the link to it.
+func connected(_session: MultiplayerPeer, _peer_id: int) -> void:
+	pass

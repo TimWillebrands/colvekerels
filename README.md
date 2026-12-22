@@ -544,6 +544,31 @@ would have to change for anything competitive.
 ## Tests
 
 ```sh
+GODOT=/path/to/godot tests/alles.sh             # every test, side by side
+GODOT=/path/to/godot tests/alles.sh loop smoke  # only the tests named
+GODOT=/path/to/godot tests/tweemaal.sh          # twice, and compare the logs
+```
+
+`tests/alles.sh` runs every test and prints one line per test. The suite
+takes a few seconds, because no test waits for the wall clock:
+
+- Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
+  per frame, as fast as the machine computes it. So the game must time
+  things with `core/clock.gd`, never with `Time.get_ticks_msec()`.
+- `--seed=1` gives the same random numbers every run.
+- The peers of a network test take turns, so they stay on the same tick.
+  `tests/net.sh` starts them with `--lockstep`; `core/net/lockstep.gd` says
+  how the turns go.
+- `tests/thuis` holds the settings for test runs: one worker thread and no
+  log file. `project.godot` reads `user://override.cfg`, and the test
+  scripts make `tests/thuis` the home of `user://`.
+
+A test therefore plays the same way every time, however busy the machine
+is. `tests/tweemaal.sh` checks that: it runs the tests twice and compares
+the logs. Leave `--fixed-fps 60` off a command below to watch the same test
+play in real time.
+
+```sh
 GODOT=/path/to/godot tests/smoke.sh
 ```
 
@@ -554,7 +579,7 @@ plays on its own frozen level, `tests/smoke_baan.tscn`, so the real levels
 can change freely.
 
 ```sh
-godot --headless --path . -- --solo --ruleset=speelgoed --with=loop:res://tests/loop_module.gd
+godot --headless --fixed-fps 60 --path . -- --solo --ruleset=speelgoed --with=loop:res://tests/loop_module.gd
 ```
 
 Checks movement: speeds, jump height, bunnyhopping, stairs, crouching under a
@@ -564,14 +589,13 @@ bog, `loop.dras`, a blast out of it, a carrier and `launch_local`;
 get onto from the square, from the bog and from another deck;
 `--with=surf:res://tests/surf_module.gd` measures surfing a line of three
 glijbanen built through the `structures` service (it needs the bouwsels
-module and runs with `--fixed-fps 60`; see its header), and
+module; see its header), and
 `tests/glijbanen_module.gd` checks how the afdaling, bocht and aanloop join,
 fine turning on open ground and a surf line over all of them, with the
 speed and energy over every joint, and
 `--with=navigatie:res://tests/navigatie_module.gd` builds stairs and ladders
 the same way and walks and climbs them. All six build their own blocks far
-above the level. `tests/alles.sh` runs
-every test.
+above the level.
 
 ```sh
 godot --path . -- --solo --with=shot:res://tests/shot_module.gd --shot=/tmp/shot.png
@@ -595,7 +619,7 @@ expectations follow the scenes' numbers, so tuning does not break them.
 release and launch.
 
 ```sh
-godot --headless --path . -- --solo --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd
+godot --headless --fixed-fps 60 --path . -- --solo --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd
 GODOT=/path/to/godot tests/figuur_net.sh
 ```
 
@@ -615,7 +639,7 @@ three see the same wave, cheeses, coins, towers and classes at the same
 moments.
 
 ```sh
-godot --headless --path . -- --solo --with=speel:res://tests/speel_module.gd --speel-tempo=8
+godot --headless --fixed-fps 60 --path . -- --solo --with=speel:res://tests/speel_module.gd --speel-tempo=8
 ```
 
 A bot plays a whole match and prints how each wave went: for checking that
