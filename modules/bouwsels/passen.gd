@@ -258,13 +258,30 @@ static func mark_taken(sockets: Array[Dictionary]) -> void:
 				for dz in range(-1, 2):
 					for other_index: int in cells.get(key + Vector3i(dx, dy, dz), []):
 						var other: Dictionary = sockets[other_index]
-						if other.get("piece") == socket.get("piece"):
-							continue
-						var other_xf: Transform3D = other["xf"]
-						if other_xf.origin.distance_to(xf.origin) < SAME \
-								and other_xf.basis.z.dot(xf.basis.z) < -0.9 and fit(socket, other):
+						if other.get("piece") != socket.get("piece") and lands(socket, other):
 							socket["taken"] = true
 							socket["mate"] = other.get("piece")
+
+
+## Whether socket `mine` sits on `other`: the same place, +Z axes opposed,
+## and the two fit.
+static func lands(mine: Dictionary, other: Dictionary) -> bool:
+	var xf: Transform3D = mine["xf"]
+	var other_xf: Transform3D = other["xf"]
+	return other_xf.origin.distance_to(xf.origin) < SAME and other_xf.basis.z.dot(xf.basis.z) < -0.9 and fit(mine, other)
+
+
+## The owners (`piece`) of the sockets in `placed` that a socket of a piece
+## lands on; `mine` are its sockets in the world, `me` its own `piece` (null
+## for a piece not built yet). What the piece joins, and so may touch.
+static func joined(mine: Array[Dictionary], placed: Array[Dictionary], me: Variant = null) -> Array:
+	var out: Array = []
+	for other in placed:
+		if other.get("piece") == me or out.has(other.get("piece")):
+			continue
+		if mine.any(func(socket: Dictionary) -> bool: return lands(socket, other)):
+			out.append(other.get("piece"))
+	return out
 
 
 static func _cell(at: Vector3) -> Vector3i:
