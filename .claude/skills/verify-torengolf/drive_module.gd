@@ -52,6 +52,7 @@ extends "res://core/module.gd"
 ## Prints "[drive] ready" when the match has started, "[drive] PASS" or
 ## "[drive] FAIL ..." at the end.
 
+const Clock = preload("res://core/clock.gd")
 const KEYS := {
 	"SPACE": KEY_SPACE, "TAB": KEY_TAB, "ESC": KEY_ESCAPE, "ENTER": KEY_ENTER,
 	"CTRL": KEY_CTRL, "SHIFT": KEY_SHIFT, "F3": KEY_F3,
@@ -162,9 +163,9 @@ func _step(line: String) -> void:
 			await _aim_at(Vector3(float(w[1]), float(w[2]), float(w[3])))
 		"walkto":
 			var target := Vector2(float(w[1]), float(w[2]))
-			var limit := Time.get_ticks_msec() + int(float(w[3]) * 1000.0 if w.size() > 3 else 20000)
+			var limit := Clock.now() + (float(w[3]) if w.size() > 3 else 20.0)
 			_key("W", true)
-			while Time.get_ticks_msec() < limit:
+			while Clock.now() < limit:
 				var here: Variant = _kolver_xz()
 				if here == null or here.distance_to(target) < 0.8:
 					break
