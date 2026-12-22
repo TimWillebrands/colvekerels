@@ -1,9 +1,9 @@
 extends "res://modules/bouwsels/bouwstuk.gd"
 ## One level of ladder. It hangs from a deck's edge, a ridge's end or the
 ## lower end of the ladder above, and has no solid collision. The local
-## kolver in its `Klim` area takes hold and climbs when it walks toward the
-## ladder, or when it is in the air looking at it (stepping backward off the
-## edge above, to climb down). The bouwsels module starts the climb and
+## kolver in its `Klim` area takes hold and climbs when it walks or pushes
+## toward the ladder, or when it is in the air looking at it (stepping backward
+## off the edge above, to climb down). The bouwsels module starts the climb and
 ## klim.gd carries the kolver. Ladders hung one under the other climb as one.
 ## Change the numbers in ladder.tscn.
 ##
@@ -20,7 +20,8 @@ const HEIGHT := 1.0
 ## Metres per second down while back is held.
 @export_range(0.5, 10.0, 0.1) var descend_speed := 3.0
 ## A kolver in the Klim area takes hold when it moves toward the ladder at
-## least this fast, in metres per second. Keep it under the bog's wade.
+## least this fast, in metres per second. Keep it under the bog's wade. Pushing
+## at the ladder takes hold at any speed.
 @export_range(0.0, 3.0, 0.05) var grab_speed := 0.2
 ## Metres in front of the ladder where the feet are held while climbing.
 @export_range(0.35, 0.7, 0.01) var hold_distance := 0.45

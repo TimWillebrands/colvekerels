@@ -26,8 +26,10 @@ extends "res://core/module.gd"
 ##                                             kolver or one holds it already
 ##   release_local(carrier)                    give it back; keeps its velocity
 ##   carried_local() -> bool
-##   motion_local() -> {pos, vel, on_floor} or {}   the local kolver's feet,
-##                                             velocity and whether it stands
+##   motion_local() -> {pos, vel, on_floor, wish} or {}   the local kolver's feet,
+##                                             velocity, whether it stands, and
+##                                             where its player pushes (level,
+##                                             zero with no key held)
 ##   drawn_position_of(peer_id) -> Vector3 or null   where this peer draws
 ##                                             that kolver now: a remote one is
 ##                                             drawn a little in the past
@@ -223,7 +225,7 @@ func motion_local() -> Dictionary:
 	var kolver := local_kolver()
 	if kolver == null:
 		return {}
-	return {"pos": kolver.global_position, "vel": kolver.velocity, "on_floor": kolver.on_floor()}
+	return {"pos": kolver.global_position, "vel": kolver.velocity, "on_floor": kolver.on_floor(), "wish": kolver.move_dir}
 
 
 func drawn_position_of(peer_id: int) -> Variant:

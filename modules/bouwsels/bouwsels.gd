@@ -39,9 +39,9 @@ extends "res://core/module.gd"
 ## thrown up (kolvers.launch_local, cancel_fall). The numbers are on the
 ## pieces: tokkelbaan.gd and springplank.gd. Every peer draws a strap from
 ## each rider's hands to the rope and makes the launcher's board kick.
-## A kolver in a ladder's `Klim` area takes hold when it walks toward the
-## ladder, or is in the air looking at it, and klim.gd carries it up and down
-## the ladders hung in one column (kolvers.carry_local; numbers in ladder.gd).
+## A kolver in a ladder's `Klim` area takes hold when it walks or pushes
+## toward the ladder, or is in the air looking at it, and klim.gd carries it up
+## and down the ladders hung in one column (kolvers.carry_local; numbers in ladder.gd).
 ## Others see a climber through the kolvers' own position sync; climbing
 ## sends nothing. A trap is a ramp to walk on and needs no code.
 ##
@@ -953,9 +953,10 @@ func _try_launch(kolvers: Object, motion: Dictionary) -> void:
 
 
 ## The local kolver in a ladder's Klim area takes hold and climbs (klim.gd)
-## when it moves toward the ladder, or when it is in the air looking at it:
-## stepping backward off the edge the ladder hangs from. Only the local kolver
-## is on the KOLVER layer.
+## when it moves toward the ladder, when it pushes toward it (what the ladder
+## hangs against may stop it from moving), or when it is in the air looking at
+## it: stepping backward off the edge the ladder hangs from. Only the local
+## kolver is on the KOLVER layer.
 func _try_climb(kolvers: Object, motion: Dictionary) -> bool:
 	if _clock < _climb_ready:
 		return false
@@ -970,7 +971,8 @@ func _try_climb(kolvers: Object, motion: Dictionary) -> bool:
 		var toward := -ladder.global_basis.z
 		var walks_in := (motion["vel"] as Vector3).dot(toward) >= ladder.grab_speed
 		var looks_in: bool = not motion["on_floor"] and Vector2(look.x, look.z).normalized().dot(Vector2(toward.x, toward.z)) >= 0.5
-		if not walks_in and not looks_in:
+		var pushes_in := (motion["wish"] as Vector3).normalized().dot(toward) >= 0.5
+		if not walks_in and not pushes_in and not looks_in:
 			continue
 		var ladders: Dictionary = {}  # id -> Transform3D, for the climb's column
 		for other: int in _pieces:

@@ -19,8 +19,9 @@ extends "res://core/module.gd"
 ## ends standing on the deck. It steps backward off the deck's edge onto the
 ## ladder and goes down with back to the bog. Jump lets go with a hop away and
 ## no grab again at once; a ladder removed under the climber drops it.
-## A stack three decks high gets a ladder from each deck's edge; they climb as
-## one, from the bog to the top deck.
+## A stack three decks high gets a ladder from each deck's edge. A kolver that
+## already stands against the stack takes hold by pushing forward, and the
+## ladders climb as one, from the bog to the top deck.
 ##
 ## Prints NAVIGATIE PASS or NAVIGATIE FAIL and exits 0 or 1.
 
@@ -210,6 +211,13 @@ func _stack_ladders() -> void:
 		var deck_at := STACK_AT + Vector3.UP * level * LEVEL
 		if await _build("vlonder", Transform3D(Basis.IDENTITY, BASE + deck_at)) < 0:
 			return
+	# Walk up against the stack before the ladders hang there.
+	await _stand(STACK_AT + Vector3(0, 0, 1.5))
+	_brain.yaw = 0.0
+	_brain.move = Vector2(0, 1)
+	await _ticks(60)
+	_brain.move = Vector2.ZERO
+	await _ticks(20)
 	for level in [2, 1, 0]:
 		var edge := STACK_AT + Vector3(0, level * LEVEL + DECK_TOP, 1)
 		var snapped: Dictionary = _snap("ladder", edge, Vector3.BACK)
@@ -220,6 +228,9 @@ func _stack_ladders() -> void:
 	if hung < 3:
 		return
 	var top_at := STACK_AT + Vector3.UP * 2 * LEVEL
+	_brain.move = Vector2(0, 1)
+	var took := await _until(func() -> bool: return _kolvers.carried_local(), 30)
+	_expect("pressed against the stack when the ladders come, forward takes hold", took, _where())
 	await _climb_in(Vector3(STACK_AT.x, 0, STACK_AT.z + 5.0), 0)
 	_brain.move = Vector2(0, 1)
 	var onto := await _until(func() -> bool: return _on_deck(top_at), 300)
