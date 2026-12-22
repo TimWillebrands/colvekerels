@@ -28,10 +28,11 @@ extends "res://core/module.gd"
 ##   aim X Y Z                    one mouse motion that puts the crosshair on world point X, Y, Z
 ##   walkto X Z [SECONDS]         hold W and steer with the mouse until within 0.8 m (default 20 s);
 ##                                not arriving within 1.5 m fails the run. Walls stop it: give waypoints.
-##   surf KEY [SECONDS]           ride a glijbaan face the way a surfer does: feather the strafe key
-##                                KEY (A or D, the one toward the ridge) to hold the feet about 1 m
-##                                below the ridge, and turn the view with the way the kolver moves so
-##                                the strafe takes hold; ends when it has been off the faces for
+##   surf KEY [SECONDS]           ride a glijbaan face the way a surfer does: KEY is the strafe key
+##                                toward the ridge (A or D). Feathers it, and the other one when the
+##                                line throws the kolver up, to hold the feet about 1 m below the
+##                                ridge, and turns the view with the way the kolver moves so the
+##                                strafe takes hold; ends when it has been off the faces for
 ##                                0.25 s, or after SECONDS (default 10). Step onto the face first.
 ##   shot NAME                    save NAME.png of the window
 ##   state NAME                   save NAME.json with what the services report (book_open, and
@@ -61,6 +62,7 @@ extends "res://core/module.gd"
 ## Prints "[drive] ready" when the match has started, "[drive] PASS" or
 ## "[drive] FAIL ..." at the end.
 
+const Clock = preload("res://core/clock.gd")
 const KEYS := {
 	"SPACE": KEY_SPACE, "TAB": KEY_TAB, "ESC": KEY_ESCAPE, "ENTER": KEY_ENTER,
 	"CTRL": KEY_CTRL, "SHIFT": KEY_SHIFT, "F3": KEY_F3,
@@ -68,12 +70,14 @@ const KEYS := {
 }
 ## `surf` holds the feet this many metres below the ridge (a face is 2.5 m high).
 const SURF_DEPTH := 1.0
-## `surf` turns the view this many radians further toward the ridge than square to the strafe:
+## `surf` steers away from the ridge once the feet are about to be less than this many metres below it.
+const SURF_SHALLOW := 0.5
+## `surf` turns the view this many radians further toward the key it holds than square to the strafe:
 ## the strafe then brakes a little and always takes hold, even with the view a tick behind.
 const SURF_TURN_IN := 0.15
 ## `surf` acts on the depth this many seconds ahead, at the rate it changes now.
 const SURF_LEAD := 0.25
-## `surf` presses the key once the depth passes SURF_DEPTH + SURF_BAND, lets go under SURF_DEPTH - SURF_BAND.
+## `surf` presses a key once the depth is SURF_BAND past its limit, and lets go SURF_BAND within it.
 const SURF_BAND := 0.1
 ## `surf` keeps the key down or up at least this many ticks: a key press takes a frame to arrive.
 const SURF_HOLD_TICKS := 3
@@ -215,9 +219,9 @@ func _step(line: String) -> void:
 		"expect":
 			_expect(w)
 		"until":
-			var limit := Time.get_ticks_msec() + int(float(w[4]) * 1000.0 if w.size() > 4 else 20000)
+			var limit := Clock.now() + (float(w[4]) if w.size() > 4 else 20.0)
 			var held := false
-			while not held and Time.get_ticks_msec() < limit:
+			while not held and Clock.now() < limit:
 				await get_tree().physics_frame
 				held = _holds(_snapshot().get(w[1]), w[2], w[3])
 			if held:
@@ -291,12 +295,13 @@ func _aim_at(target: Vector3) -> void:
 	await _frames(2)
 
 
-## Feathers the strafe key the way a surfer holds a line on a face: pressed
-## while the feet are, or are about to be, more than SURF_DEPTH below the
-## ridge, let go above that. Turns the view with one mouse motion a tick so the
-## strafe, slid onto the face, points up it across the way the kolver moves
-## (and SURF_TURN_IN further): air strafing only takes hold square to the
-## motion. Ends when the kolver has been off the faces for a quarter second.
+## Feathers the strafe keys the way a surfer holds a line on a face: `key`,
+## toward the ridge, while the feet are, or are about to be, more than
+## SURF_DEPTH below it, and the other one while they are about to be less than
+## SURF_SHALLOW below it: a joint that levels out or bends throws the kolver up
+## the face. Turns the view with one mouse motion a tick so the strafe, slid
+## onto the face, points along it across the way the kolver moves (and
+## SURF_TURN_IN further): air strafing only takes hold square to the motion. Ends when the kolver has been off the faces for a quarter second.
 ## Reads the velocity, the face's normal, the yaw and the height of the faces
 ## beside the kolver only to decide the key and how far to move the mouse.
 func _surf(key: String, seconds: float) -> void:
@@ -306,18 +311,19 @@ func _surf(key: String, seconds: float) -> void:
 		return
 	var left := key.to_upper() == "A"
 	var sensitivity := float(kolvers.get(&"mouse_sensitivity"))
-	var limit := Time.get_ticks_msec() + int(seconds * 1000.0)
+	var limit := Clock.now() + seconds
 	var off := 0
 	var on_ticks := 0
 	var fastest := 0.0
-	var pressed := false
+	var other := "D" if left else "A"
+	var steer := 0  # 1: toward the ridge, -1: away from it, 0: neither key
 	var held := 0
 	var last_depth := NAN
 	var sinking := 0.0  # metres a second the feet go down from the ridge, smoothed
 	# The view as the mouse motions sent so far leave it: a motion takes a
 	# frame to arrive, and a tick may come before it.
 	var yaw := float(kolver.brain.yaw)
-	while Time.get_ticks_msec() < limit:
+	while Clock.now() < limit:
 		await get_tree().physics_frame
 		var ramp := int(kolver.floor_type) == SUCC.FloorType.RAMP
 		off = 0 if ramp else off + 1
@@ -336,24 +342,31 @@ func _surf(key: String, seconds: float) -> void:
 		last_depth = depth
 		var coming := depth + sinking * SURF_LEAD
 		held += 1
-		var want := coming > SURF_DEPTH + (SURF_BAND if not pressed else -SURF_BAND)
-		if want != pressed and held >= SURF_HOLD_TICKS:
-			pressed = want
+		var want := 0
+		if coming > SURF_DEPTH + (-SURF_BAND if steer == 1 else SURF_BAND):
+			want = 1
+		elif coming < SURF_SHALLOW + (SURF_BAND if steer == -1 else -SURF_BAND):
+			want = -1
+		if want != steer and held >= SURF_HOLD_TICKS:
+			if steer != 0:
+				_key(key if steer == 1 else other, false)
+			if want != 0:
+				_key(key if want == 1 else other, true)
+			steer = want
 			held = 0
-			_key(key, pressed)
 		var uphill := normal.cross(velocity).normalized()
 		if uphill.y < 0.0:
 			uphill = -uphill
 		var strafe := uphill - normal * (uphill.y / normal.y)  # level, slides onto the face as `uphill`
 		var ahead := Vector3(-strafe.z, 0.0, strafe.x) if left else Vector3(strafe.z, 0.0, -strafe.x)
-		var turn := wrapf(atan2(-ahead.x, -ahead.z) + (SURF_TURN_IN if left else -SURF_TURN_IN) - yaw, -PI, PI)
+		var turn := wrapf(atan2(-ahead.x, -ahead.z) + (SURF_TURN_IN if left != (steer == -1) else -SURF_TURN_IN) - yaw, -PI, PI)
 		yaw += turn
 		var motion := InputEventMouseMotion.new()
 		motion.relative = Vector2(-turn / sensitivity, 0.0)
 		motion.screen_relative = motion.relative
 		Input.parse_input_event(motion)
-	if pressed:
-		_key(key, false)
+	if steer != 0:
+		_key(key if steer == 1 else other, false)
 	_note("  left the faces at %s after %.2f s on them, at most %.2f m/s" % [
 		_kolver_xz(), float(on_ticks) / Engine.physics_ticks_per_second, fastest])
 	await _frames(2)
