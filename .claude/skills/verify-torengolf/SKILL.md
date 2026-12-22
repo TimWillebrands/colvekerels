@@ -51,7 +51,7 @@ on the wall clock instead, as on a player's machine, and then waits until it
 runs alone; use it for what depends on the real frame rate.
 
 ```sh
-.claude/skills/verify-torengolf/drive.sh toren_bouwen                       # kaasmarkt (default ruleset)
+.claude/skills/verify-torengolf/drive.sh toren_bouwen                       # kaasmarkt (drive.sh's default; the game starts in proefbaan)
 .claude/skills/verify-torengolf/drive.sh slag_en_knal                       # the toy ruleset, from its "# args:" line
 .claude/skills/verify-torengolf/drive.sh my_check --level=proefbaan         # any game argument passes through
 ```

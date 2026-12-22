@@ -9,7 +9,8 @@ use the matching feature file as the recipe.
 - `.claude/skills/verify-torengolf/doctor.sh` prints only `ok` lines (or the import `warn`).
 - Every run is started by `drive.sh` in solo mode, in its own virtual display. Never drive the
   user's own editor or game window.
-- The default ruleset is `kaasmarkt` on `levels/kaasmarkt.tscn`. The toy ruleset needs
+- `drive.sh` starts in `kaasmarkt` on `levels/kaasmarkt.tscn`, with the campaign's way back
+  switched off. The game itself starts in `proefbaan`, the hub of the campaign. The toy ruleset needs
   `--ruleset=speelgoed` (level `proefbaan`).
 - A kaasmarkt run starts at wave 1 in phase `wacht`, 150 coins, 20 cheeses, no class, the book
   open on the growth web in choose mode and the mouse free.
@@ -53,4 +54,5 @@ then has exactly four H2 sections, in this order:
 - [Start a wave](./golven.md): G begins the first wave and calls the next one early. Proven: `scenarios/golf_starten.txt`.
 - [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, R and the mouse wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt` (speelgoed).
 - [The mist on the bog](./veennevel.md): a low mist on the bog, none on the square, a cloud at a wading kolver's feet. Proven: `scenarios/veennevel.txt` (screenshots).
+- [The campaign](./veldtocht.md): gates in the proefbaan and the market, the countdown, the journey, the story, the end tally that brings everyone back. Proven: `scenarios/veldtocht_bal.txt`, `scenarios/veldtocht_lopen.txt`, `scenarios/veldtocht_einde.txt`.
 - [The book](./boek.md): Tab opens it: the growth web and the guild tree, where points are spent. Proven by `boek`.

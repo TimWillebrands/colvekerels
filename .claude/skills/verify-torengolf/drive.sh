@@ -14,7 +14,8 @@
 # A scenario may name game arguments of its own on lines "# args: ARG ...", such
 # as a stand-in module to add; they come before the ones on the command line.
 # When neither names a --ruleset, it plays kaasmarkt, not the hub the game itself
-# starts in.
+# starts in. The campaign keeps no save file and brings nobody back to the hub after
+# a win, unless they say otherwise (--veldtocht-terug=1): the last one counts.
 # GODOT overrides the binary. VERIFY_SIZE (default 1600x900) is the size of the
 # window and of the virtual screen. The game runs solo: no port, no shared data.
 #
@@ -43,7 +44,9 @@ SCENARIO="$(realpath "$SCENARIO")"
 NAME="$(basename "$SCENARIO" .txt)"
 OUT="$REPO/.verify/$NAME-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
-grep -qxF '/.verify/' "$REPO/.git/info/exclude" 2>/dev/null || echo '/.verify/' >> "$REPO/.git/info/exclude"
+# In a worktree .git is a file; git knows where the list is.
+EXCLUDE="$(git -C "$REPO" rev-parse --path-format=absolute --git-path info/exclude)"
+grep -qxF '/.verify/' "$EXCLUDE" 2>/dev/null || echo '/.verify/' >> "$EXCLUDE"
 
 if [[ ! -f "$REPO/.godot/global_script_class_cache.cfg" ]]; then
 	echo "[drive.sh] first run: importing the project" >&2
@@ -66,7 +69,7 @@ fi
 CMD=("$GODOT" "${STEP[@]}" --path "$REPO" --resolution "$SIZE" --
 	--solo "${SEED[@]}" "--with=drive:res://.claude/skills/verify-torengolf/drive_module.gd"
 	"--drive=$SCENARIO" "--drive-out=$OUT" "--quit-after=${VERIFY_TIMEOUT:-120}"
-	"${RULESET[@]}" "${OWN[@]}" "$@")
+	--veldtocht-terug=0 --veldtocht-bestand=geen "${RULESET[@]}" "${OWN[@]}" "$@")
 git -C "$REPO" rev-parse --short HEAD > "$OUT/revision" 2>/dev/null
 git -C "$REPO" status --porcelain >> "$OUT/revision" 2>/dev/null
 
