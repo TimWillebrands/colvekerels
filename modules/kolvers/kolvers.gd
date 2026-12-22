@@ -26,8 +26,10 @@ extends "res://core/module.gd"
 ##                                             kolver or one holds it already
 ##   release_local(carrier)                    give it back; keeps its velocity
 ##   carried_local() -> bool
-##   motion_local() -> {pos, vel, on_floor} or {}   the local kolver's feet,
-##                                             velocity and whether it stands
+##   motion_local() -> {pos, vel, on_floor, wish} or {}   the local kolver's feet,
+##                                             velocity, whether it stands, and
+##                                             where its player pushes (level,
+##                                             zero with no key held)
 ##   drawn_position_of(peer_id) -> Vector3 or null   where this peer draws
 ##                                             that kolver now: a remote one is
 ##                                             drawn a little in the past
@@ -78,7 +80,7 @@ const FIRM_GROUP := &"vaste_grond"
 	Color("b5482f"), Color("2f6fb5"), Color("3f8f4f"),
 	Color("c79a2b"), Color("7a4fa3"), Color("3fa3a3"),
 ]
-## Radians of turn per pixel of mouse travel.
+## Radians of turn per pixel of mouse travel, at every window size.
 @export var mouse_sensitivity := 0.0025
 ## How hard a blast throws a kolver, as a factor on the blast's own speed.
 @export var blast_gain := 1.0
@@ -223,7 +225,7 @@ func motion_local() -> Dictionary:
 	var kolver := local_kolver()
 	if kolver == null:
 		return {}
-	return {"pos": kolver.global_position, "vel": kolver.velocity, "on_floor": kolver.on_floor()}
+	return {"pos": kolver.global_position, "vel": kolver.velocity, "on_floor": kolver.on_floor(), "wish": kolver.move_dir}
 
 
 func drawn_position_of(peer_id: int) -> Variant:
@@ -506,4 +508,5 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		kolver.brain.look(event.relative * mouse_sensitivity)
+		# Screen pixels, not the stretched canvas's: the same turn at every window size.
+		kolver.brain.look(event.screen_relative * mouse_sensitivity)

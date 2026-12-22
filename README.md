@@ -42,7 +42,7 @@ godot --headless --path . -- --host          # dedicated host, no window
 
 Controls: `WASD` move, `Space` jump (hold it to keep your speed from hop to
 hop), `Ctrl` crouch, `Shift` sprint, hold left mouse to wind up and release to
-strike, `R` or the wheel to change stroke, right mouse for a blast (aim at
+strike, `R` or the mouse wheel to change stroke, right mouse for a blast (aim at
 your feet to jump with it), `T` to stand the pins up again, `Esc` to free the
 mouse. Rebind them in Project Settings, Input Map.
 
@@ -51,13 +51,18 @@ In the cheese market: `G` begins the first wave and calls the next one early
 `Tab` opens the book where points are spent, `F3` shows the debug overlay.
 Hold `Q` for the build wheel: the groups (Torens, Basis, Glijbanen and
 Navigatie) lie around its middle, the kinds of the group you steer the mouse
-toward fan out beyond it, and letting go takes up the kind the needle points
-at. Only the direction counts, so a flick does it. Letting go in the middle,
-right mouse or `Esc` chooses nothing; left mouse chooses at once. While the
-wheel is open the view stays still and nothing is struck, blasted or placed.
-Without the mouse: the build bar shows one group, a tap of `Q` steps to the
-next, and the number keys take its kinds (the same key puts it away). With a
-tower in hand left mouse builds and right mouse leaves.
+toward fan out beyond it as cards (key 1 on the left, or on top), and letting
+go takes up the kind the needle points at. Only the direction counts, so a
+flick does it; a twitch stays on the seal in the middle, where letting go,
+right mouse or `Esc` chooses nothing. Left mouse chooses at once. Beside the
+build wheel a block of text names the kind under the needle and its price,
+says in red when the purse is short or how the guild unlocks it, and says
+what letting go of `Q` does. While the build wheel is open the view stays
+still and nothing is struck, blasted or placed, and no other key acts (`Tab`,
+`C`, `G` wait until it closes). Without the mouse: the build bar shows one
+group, a tap of `Q` steps to the next, and the number keys take its kinds
+(the same key puts it away). With a tower in hand left mouse builds and right
+mouse leaves.
 The ground outside the market square is a bog, so the way out
 starts at the square's edge: in build mode yellow rings mark the free spots
 along it, and a deck aimed at one stands there with its outer edge on the
@@ -81,7 +86,7 @@ them. Walk toward a ladder and you take hold: `W` climbs, `S` goes down,
 the deck. It works from the bog. To climb down, step backward off the edge
 it hangs from.
 In the book, click a glowing node to take it (or walk the web with the arrow
-keys and press `Enter`), drag to pan a page, use the wheel (or `+` and `-`)
+keys and press `Enter`), drag to pan a page, use the mouse wheel (or `+` and `-`)
 to zoom, and hover a node to read what it gives.
 Walk over the coins that spirits drop; what is left lying is swept up for half
 when the wave is beaten.
@@ -119,15 +124,15 @@ For the cheese market:
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
 | Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn`, `trap.tscn`, `ladder.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
-| How finely the wheel turns a piece on open ground | The same scenes | `turn_step` on the root, in degrees (15 on the glijbanen, 90 elsewhere: quarter turns only). |
+| How finely the mouse wheel turns a piece on open ground | The same scenes | `turn_step` on the root, in degrees (15 on the glijbanen, 90 elsewhere: quarter turns only). |
 | How a zipline ride feels: catching, hanging, sliding, letting go, the hook | `modules/bouwsels/tokkelbaan.tscn` | The root's Grabbing, Hanging, Sliding and Hook groups (`grab_below`, `grab_reach`, `hang`, `slide_gravity`, `drag`, `release_hop`, `hook_speed`, ...). |
 | How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` area is where it fires. |
 | How a ladder climbs: taking hold, speeds, the step over the top, letting go | `modules/bouwsels/ladder.tscn` | The root's Climb, Over the top and Letting go groups (`climb_speed`, `descend_speed`, `grab_speed`, `hold_distance`, `over_height`, `release_away`, `regrab_seconds`, ...); the `Klim` area is where a kolver takes hold. |
 | How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
 | How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; `rulesets/kaasmarkt.tscn`, node `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1, 1, 0.4, 0.4). On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
 | Which pieces, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
-| The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels`, `dead_zone`, `kinds_from`, `kind_step_deg`, `tap_seconds`. A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
-| The build wheel's look and motion, the build bar | `modules/scherm/bouwwiel.tscn`, `wielvak.tscn` (a card), `wielgroep.tscn` (a group's name), `speelbeeld.tscn` (node `Bouw`) | The root's Size, Colours and Motion groups (`radius`, `open_seconds`, `fan_seconds`, ...), the nodes. |
+| The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels` (mouse pixels from the middle to the cards), `dead_zone` (the seal, where a twitch chooses nothing), `kinds_from`, `kind_step_deg`, `kind_step_max_deg`, `tap_seconds`. A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
+| The build wheel's look and motion, the build bar | `modules/scherm/bouwwiel.tscn`, `wielvak.tscn` (a card), `wielgroep.tscn` (a group's name), `speelbeeld.tscn` (node `Bouw`) | The root's Size, Colours and Motion groups (`radius`, `caption_gap` for the text block beside it, `needle_short`, `group_alpha`, `open_seconds`, `fan_seconds`, ...), the nodes (`Uitleg` is the text block). |
 | A class: bonuses, text, look, colour | `modules/ambachten/mepper.tres`, `bouwkundige.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/mepper.tscn`, `bouwkundige.tscn`, `hardrijder.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
 | The movements themselves | `art/kolver_mepper-NN.crocotile`, `kolver_bouwkundige-NN.crocotile`, `kolver_hardrijder-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
@@ -376,7 +381,7 @@ modules/     gameplay: every folder can be deleted or replaced
   golven/      the waves, the cheeses, winning and losing
   torens/      towers: placing, building, shooting, selling
   bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers, stairs, ladders
-  bouwmenu/    choosing what to build: the groups, the wheel, the number keys
+  bouwmenu/    choosing what to build: the groups, the build wheel, the number keys
   effecten/    what you see and hear when something happens
   scherm/      the screens of the cheese market
 rulesets/    ruleset scenes: which modules make up a match
@@ -486,7 +491,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
-| `buildmenu` | bouwmenu | `groups()` (each with its kinds), `state()` (wheel open, current group, what is pointed at), `pick(id)`, `pick_slot(slot)`, `set_group(id)`, `step_group()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `wheel_key()` |
+| `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, current group, what is pointed at, what letting go does), `pick(id)`, `pick_slot(slot)`, `selected()`, `set_group(id)`, `step_group()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.cheese`,
@@ -519,7 +524,7 @@ out. Neither has keys for choosing a kind: the bouwmenu module reads both
 lists of kinds, sorts them into its groups by `category` and calls `select`.
 A kind whose category no group has is listed under the rest group, with a
 warning in the log. Without bouwmenu nothing can be chosen by hand; without
-towers or structures the wheel shows what is left.
+towers or structures the build wheel shows what is left.
 
 `world.blast` shows the pattern for anything that touches several systems:
 knal owns no bodies. It announces the blast, and each module moves what it has

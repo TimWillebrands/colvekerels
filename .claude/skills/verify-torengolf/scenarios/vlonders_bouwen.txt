@@ -1,7 +1,8 @@
 # Kaasmarkt: pick a class and, on the firm market square, lay a row of three
-# decks with 4 + left mouse (each one flush against the last), stack one on
-# the middle deck, leave with right mouse, walk onto the first deck and look at
-# the row from the side. The no-build circle keeps towers out, not decks. The
+# decks (the vlonder taken from the build wheel with the mouse: hold Q, steer
+# right to Basis, let go; then left mouse, each one flush against the last),
+# stack one on the middle deck, leave with right mouse, walk onto the first
+# deck and look at the row from the side. The no-build circle keeps towers out, not decks. The
 # decks lie on the 2 m grid at z = 14, x = 34, 36 and 38; `aim` puts the
 # crosshair where a player would point.
 wait 3
@@ -10,7 +11,14 @@ wait 1
 state start
 walkto 31.8 14.2            # across the road to the square's south-west part
 face 44 14                  # look east over the square (+X)
-tap 4                       # vlonder: the ghost follows the crosshair
+down Q                      # the build wheel opens on Torens, the build bar's group
+wait 0.4
+look 200 0                  # steer right: Basis, its one kind
+wait 0.2
+state op_basis
+expect op_basis wheel_hover == vlonder
+up Q                        # let go: the vlonder; the ghost follows the crosshair
+wait 0.3
 aim 34 0 14                 # open ground: the grid cell at (34, 14)
 wait 0.6
 state gekozen

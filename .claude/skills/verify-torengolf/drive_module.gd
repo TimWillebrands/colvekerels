@@ -22,11 +22,21 @@ extends "res://core/module.gd"
 ##   mouse left|right down|up     hold or let go of a mouse button
 ##   wheel up|down                one wheel notch
 ##   look DX DY                   move the mouse by DX, DY pixels (turns the camera when captured;
-##                                0.0025 rad per pixel by default, so 1257 px is half a turn; +DY looks down)
+##                                0.0025 rad per pixel by default at every window size, so 1257 px
+##                                is half a turn; +DY looks down)
 ##   face X Z                     one mouse motion that turns the kolver toward world point X, Z
 ##   aim X Y Z                    one mouse motion that puts the crosshair on world point X, Y, Z
-##   walkto X Z [SECONDS]         hold W and steer with the mouse until within 0.8 m (default 20 s);
-##                                not arriving within 1.5 m fails the run. Walls stop it: give waypoints.
+##   walkto X Z [SECONDS]         hold W and steer with the mouse, let go in time to stop there, and step
+##                                again if it stopped short or went past; ends at rest, as a rule within
+##                                0.3 m (it may then look back at X, Z: `face` next). Not at rest within
+##                                0.8 m by the time limit (default 20 s) fails the run. Walls stop it:
+##                                give waypoints.
+##   surf KEY [SECONDS]           ride a glijbaan face the way a surfer does: KEY is the strafe key
+##                                toward the ridge (A or D). Feathers it, and the other one when the
+##                                line throws the kolver up, to hold the feet about 1 m below the
+##                                ridge, and turns the view with the way the kolver moves so the
+##                                strafe takes hold; ends when it has been off the faces for
+##                                0.25 s, or after SECONDS (default 10). Step onto the face first.
 ##   shot NAME                    save NAME.png of the window
 ##   state NAME                   save NAME.json with what the services report (book_open, and
 ##                                book_choosing: the book offers the class starts; structures:
@@ -41,26 +51,60 @@ extends "res://core/module.gd"
 ##                                bar shows, wheel_open, wheel_group and wheel_hover: the group and
 ##                                the kind the build wheel points at; view_yaw and view_pitch: where
 ##                                the kolver looks, in radians; stroke_charge: the wind-up, 0 to 1;
-##                                blast_charges)
+##                                strokes: how many strokes the local player has swung since the
+##                                run began; blast_charges; kolver_speed: m/s; kolver_ground:
+##                                floor, ramp (a face too steep to stand on: surfing) or air)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
 ##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
+##   until KEY OP VALUE [SECONDS] let the game run until a key of the snapshot holds, as in expect
+##                                (default 20 s); not holding by then fails the run. Times a `state`
+##                                to a moment in a ride: `until kolver_ground == ramp 5`.
 ##   quit                         exit 0 if every expect held, else 1
 ##
 ## Prints "[drive] ready" when the match has started, "[drive] PASS" or
 ## "[drive] FAIL ..." at the end.
 
+const Clock = preload("res://core/clock.gd")
 const KEYS := {
 	"SPACE": KEY_SPACE, "TAB": KEY_TAB, "ESC": KEY_ESCAPE, "ENTER": KEY_ENTER,
 	"CTRL": KEY_CTRL, "SHIFT": KEY_SHIFT, "F3": KEY_F3,
 	"LEFT": KEY_LEFT, "RIGHT": KEY_RIGHT, "UP": KEY_UP, "DOWN": KEY_DOWN,
 }
+## `walkto` stops this many metres from its target, or nearer.
+const WALK_GOAL := 0.3
+## `walkto` has arrived when something stops the kolver within this many metres of the target.
+const WALK_WITHIN := 0.8
+## After this many tries at WALK_GOAL, `walkto` settles for WALK_WITHIN.
+const WALK_STEPS := 5
+## `walkto` steers up to this many metres from the target; from there it walks straight on.
+const WALK_STEER := 1.5
+## Metres per second under which the kolver is at rest.
+const WALK_REST := 0.05
+## `surf` holds the feet this many metres below the ridge (a face is 2.5 m high).
+const SURF_DEPTH := 1.0
+## `surf` steers away from the ridge once the feet are about to be less than this many metres below it.
+const SURF_SHALLOW := 0.5
+## `surf` turns the view this many radians further toward the key it holds than square to the strafe:
+## the strafe then brakes a little and always takes hold, even with the view a tick behind.
+const SURF_TURN_IN := 0.15
+## `surf` acts on the depth this many seconds ahead, at the rate it changes now.
+const SURF_LEAD := 0.25
+## `surf` presses a key once the depth is SURF_BAND past its limit, and lets go SURF_BAND within it.
+const SURF_BAND := 0.1
+## `surf` keeps the key down or up at least this many ticks: a key press takes a frame to arrive.
+const SURF_HOLD_TICKS := 3
 
 var _out := ""
 var _log: FileAccess
 var _states := {}
 var _failures: Array[String] = []
 var _pointer: Variant = null  # window pixels; null is the window centre
+var _strokes := 0  # strokes the local player has swung since the run began
+
+
+func _module_setup() -> void:
+	ctx.bus.on(&"stroke.swung", func(_data: Dictionary) -> void: _strokes += 1)
 
 
 func _module_start() -> void:
@@ -154,23 +198,9 @@ func _step(line: String) -> void:
 		"aim":
 			await _aim_at(Vector3(float(w[1]), float(w[2]), float(w[3])))
 		"walkto":
-			var target := Vector2(float(w[1]), float(w[2]))
-			var limit := Time.get_ticks_msec() + int(float(w[3]) * 1000.0 if w.size() > 3 else 20000)
-			_key("W", true)
-			while Time.get_ticks_msec() < limit:
-				var here: Variant = _kolver_xz()
-				if here == null or here.distance_to(target) < 0.8:
-					break
-				await _face(target)
-				await get_tree().create_timer(0.1).timeout
-			_key("W", false)
-			await _frames(5)
-			var at: Variant = _kolver_xz()
-			if at == null or at.distance_to(target) >= 1.5:
-				_failures.append("walkto %s stopped at %s" % [target, at])
-				_note("  FAIL stuck at %s" % [at])
-			else:
-				_note("  arrived at %s" % [at])
+			await _walk_to(Vector2(float(w[1]), float(w[2])), float(w[3]) if w.size() > 3 else 20.0)
+		"surf":
+			await _surf(w[1], float(w[2]) if w.size() > 2 else 10.0)
 		"shot":
 			await RenderingServer.frame_post_draw
 			var path := _out.path_join(w[1] + ".png")
@@ -185,6 +215,17 @@ func _step(line: String) -> void:
 			_note("  " + JSON.stringify(state))
 		"expect":
 			_expect(w)
+		"until":
+			var limit := Clock.now() + (float(w[4]) if w.size() > 4 else 20.0)
+			var held := false
+			while not held and Clock.now() < limit:
+				await get_tree().physics_frame
+				held = _holds(_snapshot().get(w[1]), w[2], w[3])
+			if held:
+				_note("  held")
+			else:
+				_failures.append("until %s never held" % " ".join(w.slice(1)))
+				_note("  FAIL never held")
 		"quit":
 			var passed := _failures.is_empty()
 			_note("PASS" if passed else "FAIL " + "; ".join(_failures))
@@ -233,6 +274,67 @@ func _face(target: Vector2) -> void:
 	await _frames(2)
 
 
+## Walks to `target` with W and the mouse and stops there. Lets go of W when
+## the way the kolver still slides (_stopping_way) covers what is left, waits
+## until it is at rest, and steps again when that was not near enough: a slow
+## frame lands the key late. Reads place and speed only to time the key.
+func _walk_to(target: Vector2, seconds: float) -> void:
+	var kolvers := ctx.service(&"kolvers")
+	var kolver: Object = kolvers.local_kolver() if kolvers != null else null
+	if kolver == null:
+		_failures.append("walkto %s: no kolver" % target)
+		return
+	var limit := Clock.now() + seconds
+	var walking := false
+	var blocked := false  # near the target, and something stands in the way
+	var steps := 0
+	var gap := INF
+	var nearest := INF
+	var nearer_at := Clock.now()  # when it last came nearer
+	while true:
+		gap = (_kolver_xz() as Vector2).distance_to(target)
+		var speed := (kolver.velocity as Vector3).length()
+		if gap < nearest - 0.02:
+			nearest = gap
+			nearer_at = Clock.now()
+		var late := Clock.now() >= limit
+		if walking and gap < WALK_WITHIN and Clock.now() - nearer_at > 0.5:
+			blocked = true
+		if walking and (late or blocked or gap <= _stopping_way(kolver, speed)):
+			_key("W", false)
+			walking = false
+			await _frames(2)
+		elif not walking and speed < WALK_REST:
+			if gap <= WALK_GOAL or late or blocked or (gap < WALK_WITHIN and steps >= WALK_STEPS):
+				break
+			steps += 1
+			await _face(target)
+			_key("W", true)
+			walking = true
+			nearest = gap
+			nearer_at = Clock.now()
+		elif not walking and Clock.now() >= limit + 2.0:
+			break
+		if walking and gap > WALK_STEER:
+			await _face(target)
+		else:
+			await get_tree().physics_frame
+	if gap > WALK_WITHIN:
+		_failures.append("walkto %s stopped at %s" % [target, _kolver_xz()])
+		_note("  FAIL stuck at %s" % [_kolver_xz()])
+	else:
+		_note("  arrived at %s" % [_kolver_xz()])
+
+
+## Metres a kolver at `speed` still goes once W is let go: a frame for the key
+## to land, then the ground's friction, which bites at stop_speed at least.
+func _stopping_way(kolver: Object, speed: float) -> float:
+	var friction: float = kolver.config.friction
+	var slow := minf(speed, kolver.config.stop_speed)
+	var way := speed * get_process_delta_time() + (speed - slow) / friction
+	return way + slow * slow / (2.0 * friction * maxf(kolver.config.stop_speed, 0.01))
+
+
 ## Puts the crosshair on a world point with one real mouse motion. Reads the
 ## aim only to compute how far to move the mouse.
 func _aim_at(target: Vector3) -> void:
@@ -249,6 +351,109 @@ func _aim_at(target: Vector3) -> void:
 	motion.screen_relative = motion.relative
 	Input.parse_input_event(motion)
 	await _frames(2)
+
+
+## Feathers the strafe keys the way a surfer holds a line on a face: `key`,
+## toward the ridge, while the feet are, or are about to be, more than
+## SURF_DEPTH below it, and the other one while they are about to be less than
+## SURF_SHALLOW below it: a joint that levels out or bends throws the kolver up
+## the face. Turns the view with one mouse motion a tick so the strafe, slid
+## onto the face, points along it across the way the kolver moves (and
+## SURF_TURN_IN further): air strafing only takes hold square to the motion. Ends when the kolver has been off the faces for a quarter second.
+## Reads the velocity, the face's normal, the yaw and the height of the faces
+## beside the kolver only to decide the key and how far to move the mouse.
+func _surf(key: String, seconds: float) -> void:
+	var kolvers := ctx.service(&"kolvers")
+	var kolver: Object = kolvers.local_kolver() if kolvers != null else null
+	if kolver == null:
+		return
+	var left := key.to_upper() == "A"
+	var sensitivity := float(kolvers.get(&"mouse_sensitivity"))
+	var limit := Clock.now() + seconds
+	var off := 0
+	var on_ticks := 0
+	var fastest := 0.0
+	var other := "D" if left else "A"
+	var steer := 0  # 1: toward the ridge, -1: away from it, 0: neither key
+	var held := 0
+	var last_depth := NAN
+	var sinking := 0.0  # metres a second the feet go down from the ridge, smoothed
+	# The view as the mouse motions sent so far leave it: a motion takes a
+	# frame to arrive, and a tick may come before it.
+	var yaw := float(kolver.brain.yaw)
+	while Clock.now() < limit:
+		await get_tree().physics_frame
+		var ramp := int(kolver.floor_type) == SUCC.FloorType.RAMP
+		off = 0 if ramp else off + 1
+		if on_ticks > 0 and off > Engine.physics_ticks_per_second / 4:
+			break
+		var velocity: Vector3 = kolver.velocity
+		if not ramp or Vector2(velocity.x, velocity.z).length() < 1.0:
+			last_depth = NAN
+			continue
+		on_ticks += 1
+		fastest = maxf(fastest, velocity.length())
+		var normal: Vector3 = kolver.ground_normal
+		var depth := _below_ridge(kolver.global_position, -Vector3(normal.x, 0.0, normal.z).normalized())
+		if not is_nan(last_depth):
+			sinking = lerpf(sinking, (depth - last_depth) * Engine.physics_ticks_per_second, 0.5)
+		last_depth = depth
+		var coming := depth + sinking * SURF_LEAD
+		held += 1
+		var want := 0
+		if coming > SURF_DEPTH + (-SURF_BAND if steer == 1 else SURF_BAND):
+			want = 1
+		elif coming < SURF_SHALLOW + (SURF_BAND if steer == -1 else -SURF_BAND):
+			want = -1
+		if want != steer and held >= SURF_HOLD_TICKS:
+			if steer != 0:
+				_key(key if steer == 1 else other, false)
+			if want != 0:
+				_key(key if want == 1 else other, true)
+			steer = want
+			held = 0
+		var uphill := normal.cross(velocity).normalized()
+		if uphill.y < 0.0:
+			uphill = -uphill
+		var strafe := uphill - normal * (uphill.y / normal.y)  # level, slides onto the face as `uphill`
+		var ahead := Vector3(-strafe.z, 0.0, strafe.x) if left else Vector3(strafe.z, 0.0, -strafe.x)
+		var turn := wrapf(atan2(-ahead.x, -ahead.z) + (SURF_TURN_IN if left != (steer == -1) else -SURF_TURN_IN) - yaw, -PI, PI)
+		yaw += turn
+		var motion := InputEventMouseMotion.new()
+		motion.relative = Vector2(-turn / sensitivity, 0.0)
+		motion.screen_relative = motion.relative
+		Input.parse_input_event(motion)
+	if steer != 0:
+		_key(key if steer == 1 else other, false)
+	_note("  left the faces at %s after %.2f s on them, at most %.2f m/s" % [
+		_kolver_xz(), float(on_ticks) / Engine.physics_ticks_per_second, fastest])
+	await _frames(2)
+
+
+## How far `feet` lie below the top of the face they are on: the highest
+## point of the faces found going `uphill` (level, toward the ridge) from them.
+func _below_ridge(feet: Vector3, uphill: Vector3) -> float:
+	var top := -INF
+	var top_at := 0.0
+	for step in 40:
+		var y := _face_height(feet + uphill * 0.1 * step)
+		if is_nan(y) or y < top - 0.05:
+			break
+		if y > top:
+			top = y
+			top_at = 0.1 * step
+	for step in range(-5, 6):
+		var y := _face_height(feet + uphill * (top_at + 0.02 * step))
+		if not is_nan(y):
+			top = maxf(top, y)
+	return top - feet.y
+
+
+## The height of the world under `at`, NAN for nothing within 4 m.
+func _face_height(at: Vector3) -> float:
+	var hit := get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(at + Vector3.UP * 4.0, at + Vector3.DOWN * 4.0, 1))
+	return (hit["position"] as Vector3).y if not hit.is_empty() else NAN
 
 
 ## Where node ID of the visible growth web is drawn, in window pixels.
@@ -352,6 +557,7 @@ func _snapshot() -> Dictionary:
 	if stroke != null:
 		s["stroke"] = str(stroke.current_kind())
 		s["stroke_charge"] = snappedf(stroke.charge(), 0.01)
+		s["strokes"] = _strokes
 	var blast := ctx.service(&"blast")
 	if blast != null:
 		s["blast_charges"] = snappedf(blast.charges(), 0.01)
@@ -362,6 +568,10 @@ func _snapshot() -> Dictionary:
 			s["kolver_x"] = snappedf(pos.x, 0.01)
 			s["kolver_y"] = snappedf(pos.y, 0.01)
 			s["kolver_z"] = snappedf(pos.z, 0.01)
+		var kolver: Object = kolvers.local_kolver()
+		if kolver != null:
+			s["kolver_speed"] = snappedf((kolver.velocity as Vector3).length(), 0.01)
+			s["kolver_ground"] = ["air", "floor", "ramp"][int(kolver.floor_type)]
 		var aim: Dictionary = kolvers.local_aim()
 		if not aim.is_empty():
 			s["view_yaw"] = snappedf(aim["yaw"], 0.001)
@@ -385,33 +595,46 @@ func _expect(w: PackedStringArray) -> void:
 		_note("  FAIL missing")
 		return
 	var got: Variant = state[w[2]]
-	var want: String = w[4]
-	if want == "\"\"":
-		want = ""
-	elif "." in want and _states.has(want.split(".")[0]):
-		# VALUE may name another snapshot's key: start.coins
-		var other: Dictionary = _states[want.split(".")[0]]
-		want = str(other.get(want.split(".")[1], ""))
-	var ok := false
-	if got is String or got is bool:
-		var a := str(got).to_lower()
-		match w[3]:
-			"==": ok = a == want.to_lower()
-			"!=": ok = a != want.to_lower()
-			"has": ok = a.contains(want.to_lower())
-	else:
-		var a := float(got)
-		var b := float(want)
-		match w[3]:
-			"==": ok = is_equal_approx(a, b)
-			"!=": ok = not is_equal_approx(a, b)
-			">": ok = a > b
-			"<": ok = a < b
-			">=": ok = a >= b
-			"<=": ok = a <= b
+	var want := _value(w[4])
+	var ok := _holds(got, w[3], w[4])
 	_note("  %s %s.%s = %s %s %s" % ["ok" if ok else "FAIL", w[1], w[2], got, w[3], want])
 	if not ok:
 		_failures.append("%s.%s = %s, wanted %s %s" % [w[1], w[2], got, w[3], want])
+
+
+## VALUE of an expect or until: "" is the empty string, OTHER.KEY another
+## snapshot's key (start.coins), anything else itself.
+func _value(word: String) -> String:
+	if word == "\"\"":
+		return ""
+	if "." in word and _states.has(word.split(".")[0]):
+		var other: Dictionary = _states[word.split(".")[0]]
+		return str(other.get(word.split(".")[1], ""))
+	return word
+
+
+## Whether a snapshot value `got` stands in relation `op` to VALUE `word`.
+func _holds(got: Variant, op: String, word: String) -> bool:
+	if got == null:
+		return false
+	var want := _value(word)
+	if got is String or got is bool:
+		var a := str(got).to_lower()
+		match op:
+			"==": return a == want.to_lower()
+			"!=": return a != want.to_lower()
+			"has": return a.contains(want.to_lower())
+		return false
+	var a := float(got)
+	var b := float(want)
+	match op:
+		"==": return is_equal_approx(a, b)
+		"!=": return not is_equal_approx(a, b)
+		">": return a > b
+		"<": return a < b
+		">=": return a >= b
+		"<=": return a <= b
+	return false
 
 
 func _note(text: String) -> void:

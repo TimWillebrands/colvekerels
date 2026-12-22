@@ -9,8 +9,8 @@ wait 1
 state start
 walkto 33.5 1.6             # to the north edge of the square, past the barrels
 walkto 44.5 1.6             # east along it, north of the stalls
-walkto 44.5 3.5             # west of the tower spot: the tower turns to face the builder
-tap 1                       # arrow tower
+walkto 44.5 2.7             # west of the tower spot: the tower turns to face the builder
+tap 1                       # arrow tower, key 1 of Torens (the build bar's group at the start)
 aim 48 0 3.5
 wait 0.5
 aim 48 0 3.5
@@ -26,7 +26,9 @@ expect toren towers == 1
 expect toren coins < start.coins
 expect toren world_joins == 0
 walkto 44.5 1.6             # back into the alley, clear of the stall's awning
-tap 4                       # vlonder: the tower's free sides light up as bars
+hold Q 0.05                 # keys only: a tap of Q steps the build bar from Torens to Basis
+wait 0.3
+tap 1                       # vlonder: the tower's free sides light up as bars
 aim 45.8 0 1.4              # away from the tower: the ghost takes the square's edge ring there
 wait 0.6
 shot 03_randen              # the tower's free west side shows as a yellow bar at deck height

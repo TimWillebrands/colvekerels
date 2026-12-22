@@ -14,7 +14,7 @@ extends "res://core/module.gd"
 ## passen.gd): its ghost says "op maat gemaakt" and both sockets light up.
 ## In build mode the free spots and edges near you that are not on a piece
 ## light up. Left mouse places (and
-## stays in build mode), R turns a quarter, the wheel tries the other ways it
+## stays in build mode), R turns a quarter, the mouse wheel tries the other ways it
 ## fits (on open ground, where there is one, it turns the piece by the kind's
 ## turn_step instead), right mouse steps back. X removes the piece you look at.
 ##
@@ -39,9 +39,9 @@ extends "res://core/module.gd"
 ## thrown up (kolvers.launch_local, cancel_fall). The numbers are on the
 ## pieces: tokkelbaan.gd and springplank.gd. Every peer draws a strap from
 ## each rider's hands to the rope and makes the launcher's board kick.
-## A kolver in a ladder's `Klim` area takes hold when it walks toward the
-## ladder, or is in the air looking at it, and klim.gd carries it up and down
-## the ladders hung in one column (kolvers.carry_local; numbers in ladder.gd).
+## A kolver in a ladder's `Klim` area takes hold when it walks or pushes
+## toward the ladder, or is in the air looking at it, and klim.gd carries it up
+## and down the ladders hung in one column (kolvers.carry_local; numbers in ladder.gd).
 ## Others see a climber through the kolvers' own position sync; climbing
 ## sends nothing. A trap is a ramp to walk on and needs no code.
 ##
@@ -57,7 +57,7 @@ extends "res://core/module.gd"
 ##   snap(kind, aim, turns := 0, variant := 0, fine := 0) -> {xf, on_socket, ok, reason, rek}
 ##                                  where the piece would go for an aim {origin, dir}
 ##                                  (from kolvers.local_aim()), judged for the local player;
-##                                  variant: wheel notches at a socket, fine: on open ground;
+##                                  variant: mouse wheel notches at a socket, fine: on open ground;
 ##                                  rek: how it stretches to close a gap (passen.gd), or null
 ##   join(own, aim) -> {xf, target} or {}   where something with sockets `own`
 ##                                  (in its own space; a tower) joins the free
@@ -93,7 +93,7 @@ extends "res://core/module.gd"
 ## Every piece body carries meta "structure_id", and so does a ladder's Klim
 ## area, which lies on the WORLD layer: X looks for areas too.
 ## Keys: X (bouwsels_weg), and in build mode left and right mouse
-##   (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and the wheel (at a
+##   (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and the mouse wheel (at a
 ##   socket the other ways the piece fits, on open ground turn_step degrees a
 ##   notch), which it swallows so no stroke, blast or stroke change goes off.
 ##   Choosing a kind is the build menu's.
@@ -953,9 +953,10 @@ func _try_launch(kolvers: Object, motion: Dictionary) -> void:
 
 
 ## The local kolver in a ladder's Klim area takes hold and climbs (klim.gd)
-## when it moves toward the ladder, or when it is in the air looking at it:
-## stepping backward off the edge the ladder hangs from. Only the local kolver
-## is on the KOLVER layer.
+## when it moves toward the ladder, when it pushes toward it (what the ladder
+## hangs against may stop it from moving), or when it is in the air looking at
+## it: stepping backward off the edge the ladder hangs from. Only the local
+## kolver is on the KOLVER layer.
 func _try_climb(kolvers: Object, motion: Dictionary) -> bool:
 	if _clock < _climb_ready:
 		return false
@@ -970,7 +971,8 @@ func _try_climb(kolvers: Object, motion: Dictionary) -> bool:
 		var toward := -ladder.global_basis.z
 		var walks_in := (motion["vel"] as Vector3).dot(toward) >= ladder.grab_speed
 		var looks_in: bool = not motion["on_floor"] and Vector2(look.x, look.z).normalized().dot(Vector2(toward.x, toward.z)) >= 0.5
-		if not walks_in and not looks_in:
+		var pushes_in := (motion["wish"] as Vector3).normalized().dot(toward) >= 0.5
+		if not walks_in and not pushes_in and not looks_in:
 			continue
 		var ladders: Dictionary = {}  # id -> Transform3D, for the climb's column
 		for other: int in _pieces:
@@ -1091,20 +1093,26 @@ func _candidate(kind: String, aim: Dictionary, turns: int, variant: int, fine: i
 
 
 ## Where an aim {origin, dir} meets something to build on, or null; or
-## the free socket the look passes that the `own` sockets fit (_past_edge).
+## the free socket the look passes that the `own` sockets fit (_past_edge),
+## also when the look ends in the sky.
 func _aimed_spot(aim: Dictionary, within_reach: bool, own: Array[Dictionary]) -> Variant:
 	var origin: Vector3 = aim["origin"]
 	var direction: Vector3 = (aim["dir"] as Vector3).normalized()
 	var hit := get_world_3d().direct_space_state.intersect_ray(
 		PhysicsRayQueryParameters3D.create(origin, origin + direction * aim_distance, Layers.WORLD))
+	var sky := false
 	var point: Vector3
 	if not hit.is_empty():
 		point = hit["position"]
 	elif direction.y < -0.01:
 		point = origin + direction * (origin.y / -direction.y)
 	else:
+		sky = true
+		point = origin + direction * aim_distance
+	var end := point
+	point = _past_edge(origin, end, own)
+	if sky and point == end:
 		return null
-	point = _past_edge(origin, point, own)
 	if not within_reach:
 		return point
 	var kolvers := ctx.service(&"kolvers")
@@ -1320,7 +1328,7 @@ func _process(delta: float) -> void:
 	else:
 		_ghost_label.text = str(_verdict.get("reason", ""))
 	if not _pick.is_empty() and not bool(_pick["on_socket"]):
-		_ghost_label.text += "\nwiel: %d° draaien" % roundi(proto.turn_step)
+		_ghost_label.text += "\nmuiswiel: %d° draaien" % roundi(proto.turn_step)
 	_ghost_label.modulate = Color("f4ecd6") if ok else Color("ff9b8a")
 	var target_socket := int(_pick.get("target", -1)) if not _pick.is_empty() else -1
 	var all := sockets()

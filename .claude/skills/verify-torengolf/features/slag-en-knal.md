@@ -9,7 +9,7 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 
 - `strike-windup`: holding left mouse shows the wind-up bar and the path.
 - `strike-release`: letting go strikes; a ball appears and flies.
-- `stroke-cycle`: R or the wheel changes the stroke.
+- `stroke-cycle`: R or the mouse wheel changes the stroke.
 - `blast-jump`: right mouse at your feet launches you.
 - `pins-reset`: T stands the pins up again (speelgoed).
 
@@ -23,7 +23,7 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 
 Preconditions:
 
-- A speelgoed run: `drive.sh slag_en_knal --ruleset=speelgoed`.
+- A speelgoed run: `drive.sh slag_en_knal` (its `# args:` line says `--ruleset=speelgoed`).
 - Proven scenario: `scenarios/slag_en_knal.txt`.
 
 - **Capture.** `click left`, `wait 0.5`, `state start`: `mouse_captured` is `true`, `balls` is `0`.

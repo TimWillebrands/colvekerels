@@ -6,8 +6,8 @@ description: Drive the real Torengolf game (Godot 4.8) the way a player does, wi
 # Verify Torengolf
 
 Torengolf is a co-op golf and tower-defence game in Godot 4.8. A player touches
-it through a 3D window: WASD, mouse look, left mouse to strike or build, number
-keys, G, X, Tab, C. This skill starts the game solo in a virtual X display
+it through a 3D window: WASD, mouse look, left mouse to strike or build, Q for
+the build wheel and number keys to choose what to build, G, X, Tab, C. This skill starts the game solo in a virtual X display
 (`xvfb-run`) and plays a **scenario** through `Input.parse_input_event`, the
 same input path a keyboard and mouse take. Every action and its result go into
 an evidence folder.
@@ -18,6 +18,7 @@ Everything lives in `.claude/skills/verify-torengolf/`:
 | --- | --- |
 | `doctor.sh` | Read-only readiness check. Run it first and whenever something looks off. |
 | `drive.sh SCENARIO [GAME_ARG ...]` | Launches one isolated run, plays the scenario, writes evidence, exits with the verdict. |
+| `alles.sh [SCENARIO ...]` | Drives every scenario (or the ones named) side by side, `VERIFY_JOBS` at a time (default 4), and prints PASS or FAIL per scenario. About four minutes for all of them. |
 | `cleanup.sh` | Stops runs that drive.sh started (and only those). Keeps evidence. |
 | `drive_module.gd` | The driver, added to the match with `--with`. Its header lists every scenario step. |
 | `scenarios/*.txt` | Proven scenarios. Copy one to start a new one. |
@@ -32,9 +33,8 @@ Paths below are from the repo root, `/home/tim/torengolf`.
 ```
 
 Every line must say `ok` (a `warn` about import is fine; drive.sh imports).
-It checks: the Godot binary exists and is 4.8 (default
-`~/Downloads/Godot_v4.8-stable_linux.x86_64/Godot_v4.8-stable_linux.x86_64`,
-override with `GODOT=`; there is no `godot` on PATH), `xvfb-run` exists, the
+It checks: the Godot binary exists and is 4.8 (default: `godot` on PATH,
+override with `GODOT=`), `xvfb-run` exists, the
 project has been imported (`.godot/global_script_class_cache.cfg`), which
 commit and how many changed files you are on, and that no earlier run is
 still alive. Exit 0 means drive.
@@ -42,13 +42,24 @@ still alive. Exit 0 means drive.
 ## Launch
 
 There is no long-lived instance. Each `drive.sh` call is one launch, one
-scenario and one teardown:
+scenario and one teardown. A run plays at a fixed 60 frames per second with
+a fixed seed, on the game's own clock, so it plays the same way every time,
+however busy the machine is: runs may go side by side, and one passing run
+is proof. Game time passes slower than the wall clock, because drawing a
+frame takes longer than the 1/60 s it stands for. `VERIFY_REALTIME=1` plays
+on the wall clock instead, as on a player's machine, and then waits until it
+runs alone; use it for what depends on the real frame rate.
 
 ```sh
 .claude/skills/verify-torengolf/drive.sh toren_bouwen                       # kaasmarkt (default ruleset)
-.claude/skills/verify-torengolf/drive.sh slag_en_knal --ruleset=speelgoed   # the toy ruleset
+.claude/skills/verify-torengolf/drive.sh slag_en_knal                       # the toy ruleset, from its "# args:" line
 .claude/skills/verify-torengolf/drive.sh my_check --level=proefbaan         # any game argument passes through
 ```
+
+A scenario can carry its own game arguments on lines that start with
+`# args: ` (for example `# args: --ruleset=speelgoed`, or a stand-in module
+with `--with=`); drive.sh puts them before the ones on its command line, so
+every scenario in `scenarios/` runs with its name alone.
 
 What it runs (also saved as `command` in the evidence folder):
 
@@ -96,13 +107,15 @@ list is in the header of `drive_module.gd`. The ones you need most:
 | `click left` / `click right` | Mouse click where the pointer is: the window centre (the crosshair) until a `point` step moves it. |
 | `point web ID` / `point X Y` | Move the pointer over a node of the book's growth web, or to a window pixel. |
 | `mouse left down` / `wait 0.8` / `mouse left up` | Wind up and strike. |
-| `wheel up` | Change stroke with the wheel. |
+| `wheel up` | Change stroke with the mouse wheel (or turn a ghost; the build wheel is `down Q`, `look`, `up Q`). |
 | `look DX DY` | Move the mouse. 0.0025 rad per pixel: 1257 px is half a turn, +DY looks down. |
 | `face X Z` | One mouse motion that turns toward world point X, Z. |
 | `aim X Y Z` | One mouse motion that puts the crosshair on world point X, Y, Z. |
-| `walkto X Z` | Hold W and steer with the mouse until there. Fails the run if it gets stuck; give waypoints around walls and water. |
+| `walkto X Z` | Hold W, steer with the mouse and stop there: at rest, as a rule within 0.3 m, at any frame rate. Fails the run when it is not within 0.8 m by the time limit; give waypoints around walls, posts and water. It may end looking back at the spot: `face` next. |
+| `until KEY OP VALUE [SECONDS]` | Wait until a snapshot key holds, as in `expect` (default 20 s); fails the run if it never does. `until kolver_ground == ramp 5`. |
+| `surf A` / `surf D` | Ride a glijbaan's face to its end with the strafe keys and the mouse. The letter is the key toward the ridge. Step onto the face first and let go of W. |
 | `shot NAME` | Save `NAME.png` of the window. |
-| `state NAME` | Save `NAME.json`: book_open, book_choosing, phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, world_joins, build_group, wheel_open, wheel_group, wheel_hover, class, mobs, balls, pins_standing, stroke, stroke_charge, blast_charges, kolver_x/y/z, view_yaw, view_pitch, mouse_captured. |
+| `state NAME` | Save `NAME.json`: book_open, book_choosing, phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, world_joins, aim_hit, build_group, wheel_open, wheel_group, wheel_hover (the build wheel), class, mobs, balls, pins_standing, stroke, stroke_charge, strokes (swung since the start), blast_charges, kolver_x/y/z, kolver_speed, kolver_ground (floor, ramp or air), view_yaw, view_pitch, mouse_captured. |
 | `expect NAME KEY OP VALUE` | Check a snapshot key. `""` is empty; `start.coins` compares with another snapshot. |
 | `quit` | End the run with the verdict. |
 
@@ -111,7 +124,12 @@ Rules for the user path:
 - **Kaasmarkt opens the book in choose mode** (the growth web, where a class
   is chosen by taking its start) and the mouse free. `tap 1` (or `tap 2`,
   `tap 3`) takes a start, closes the book and captures the mouse. Until the
-  mouse is captured, G, tower keys, strikes and blasts are ignored.
+  mouse is captured, G, the build keys, strikes and blasts are ignored.
+- **Choosing what to build** goes through the build wheel or the build bar's
+  keys: the bar starts on the group Torens (`tap 1` is the arrow tower);
+  `hold Q 0.05` steps it to the next group (Basis, Glijbanen, Navigatie), and
+  `tap N` takes the group's Nth kind. With the mouse: `down Q`, `look DX DY`,
+  `up Q`. See `features/bouwwiel.md`.
 - **Speelgoed has no classes**: the first `click left` only captures the
   mouse; strike after that.
 - The only places the driver reads game state are `state` and the aim math

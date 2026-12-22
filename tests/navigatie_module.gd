@@ -8,9 +8,10 @@ extends "res://core/module.gd"
 ##
 ## Stairs: aimed at a deck's edge a trap joins it rising away from the deck
 ## (the wheel's next way goes down instead), a second trap joins the top of
-## the first and a deck the top of the second. The kolver walks from the low
-## deck up both traps onto the deck two levels higher without leaving the
-## ground for more than a moment, and back down.
+## the first, also in a look that ends in the sky, and a deck the top of the
+## second. The kolver walks from the low deck up both traps onto the deck two
+## levels higher without leaving the ground for more than a moment, and back
+## down.
 ##
 ## Ladders: a deck floats two levels up with nothing under it. Aimed at its
 ## edge a ladder hangs from it, and aimed at that ladder's foot a second one
@@ -19,8 +20,9 @@ extends "res://core/module.gd"
 ## ends standing on the deck. It steps backward off the deck's edge onto the
 ## ladder and goes down with back to the bog. Jump lets go with a hop away and
 ## no grab again at once; a ladder removed under the climber drops it.
-## A stack three decks high gets a ladder from each deck's edge; they climb as
-## one, from the bog to the top deck.
+## A stack three decks high gets a ladder from each deck's edge. A kolver that
+## already stands against the stack takes hold by pushing forward, and the
+## ladders climb as one, from the bog to the top deck.
 ##
 ## Prints NAVIGATIE PASS or NAVIGATIE FAIL and exits 0 or 1.
 
@@ -107,6 +109,9 @@ func _stairs() -> void:
 	await _stand(low + Vector3(3, 0, 5))
 	var next: Dictionary = _snap("trap", low + Vector3(0, DECK_TOP + LEVEL, 3), Vector3.BACK)
 	_expect_at("the next trap joins the top of the first", next, low + Vector3(0, LEVEL, 4), Basis.IDENTITY)
+	var end := BASE + low + Vector3(0, DECK_TOP + LEVEL, 3)
+	var level_look: Dictionary = _structures.snap("trap", {"origin": end + Vector3(0, 0.2, -4), "dir": Vector3(0, 0.02, 1).normalized(), "yaw": PI})
+	_expect_at("and so in a level look up the stairs with only sky behind them", level_look, low + Vector3(0, LEVEL, 4), Basis.IDENTITY)
 	var second := await _build("trap", next["xf"])
 	if second < 0:
 		return
@@ -210,6 +215,13 @@ func _stack_ladders() -> void:
 		var deck_at := STACK_AT + Vector3.UP * level * LEVEL
 		if await _build("vlonder", Transform3D(Basis.IDENTITY, BASE + deck_at)) < 0:
 			return
+	# Walk up against the stack before the ladders hang there.
+	await _stand(STACK_AT + Vector3(0, 0, 1.5))
+	_brain.yaw = 0.0
+	_brain.move = Vector2(0, 1)
+	await _ticks(60)
+	_brain.move = Vector2.ZERO
+	await _ticks(20)
 	for level in [2, 1, 0]:
 		var edge := STACK_AT + Vector3(0, level * LEVEL + DECK_TOP, 1)
 		var snapped: Dictionary = _snap("ladder", edge, Vector3.BACK)
@@ -220,6 +232,9 @@ func _stack_ladders() -> void:
 	if hung < 3:
 		return
 	var top_at := STACK_AT + Vector3.UP * 2 * LEVEL
+	_brain.move = Vector2(0, 1)
+	var took := await _until(func() -> bool: return _kolvers.carried_local(), 30)
+	_expect("pressed against the stack when the ladders come, forward takes hold", took, _where())
 	await _climb_in(Vector3(STACK_AT.x, 0, STACK_AT.z + 5.0), 0)
 	_brain.move = Vector2(0, 1)
 	var onto := await _until(func() -> bool: return _on_deck(top_at), 300)
