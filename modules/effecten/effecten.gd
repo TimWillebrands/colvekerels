@@ -9,7 +9,7 @@ extends "res://core/module.gd"
 ## Ball trails and the ambience are separate properties below.
 ##
 ## No service. Uses services "kolvers" (position_of), "balls" (ball_ids,
-## ball_position) and "arena" (markers "pad"), all optional.
+## ball_position, ball_heat) and "arena" (markers "pad"), all optional.
 ## Bus: listens to every event named in `effects`, plus "arena.loaded" and
 ## "match.reset". Emits nothing.
 ## Audio buses: makes "Effecten", "Muziek" and "Scherm" under Master when
@@ -79,6 +79,9 @@ const Vonk = preload("res://modules/effecten/vonk.gd")
 @export var trail_scene: PackedScene
 ## Balls faster than this, in m/s, leave a trail.
 @export var trail_speed := 16.0
+## A ball hotter than this (balls.ball_heat: 1 coloured, 2 glowing, 3 blazing)
+## leaves no puffs: they would hide its glow, and it throws its own sparks.
+@export_range(0.0, 3.0, 0.1) var trail_max_heat := 0.5
 ## Metres between the puffs of a trail.
 @export var trail_spacing := 0.15
 ## Most trails at once.
@@ -517,7 +520,8 @@ func _update_trails(delta: float) -> void:
 		if slot == -1:
 			continue
 		_trails[slot].global_position = at
-		if speed_squared > slow_limit:
+		var hot: bool = balls.has_method(&"ball_heat") and float(balls.ball_heat(id)) > trail_max_heat
+		if speed_squared > slow_limit and not hot:
 			_trail_idle[slot] = 0.0
 			_lay_trail(_emitter_of(_trails[slot]), before, at)
 		else:

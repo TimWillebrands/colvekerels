@@ -1,0 +1,32 @@
+# Proefbaan: a rolled ball heats up in three stages and hurts more, without an
+# explosion. From the south end of the square down the strike range, seen from
+# behind the ball.
+# args: --ruleset=proefbaan
+wait 3
+click left
+wait 0.5
+walkto 0 5.5
+face 0 -30
+tap R
+tap R                       # drijf, boog, rol
+wait 0.5
+state start
+expect start stroke == rol
+mouse left down
+until stroke_charge >= 1 5
+mouse left up
+until ball_rolled > 3 5
+shot 00_koud
+until ball_heat > 0.7 5
+shot 01_kleur
+until ball_heat > 1.8 5
+shot 02_gloed
+until ball_heat > 2.5 5
+shot 03_vonken
+wait 0.35
+shot 04_door_de_rij
+wait 2
+state geraakt
+expect geraakt direct_hits > 3
+expect geraakt impacts == 0
+quit

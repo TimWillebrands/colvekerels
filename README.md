@@ -43,9 +43,17 @@ godot --headless --path . -- --host          # dedicated host, no window
 
 Controls: `WASD` move, `Space` jump (hold it to keep your speed from hop to
 hop), `Ctrl` crouch, `Shift` sprint, hold left mouse to wind up and release to
-strike, `R` or the mouse wheel to change stroke, right mouse for a blast (aim at
-your feet to jump with it), `T` to stand the pins up again, `Esc` to free the
-mouse. Rebind them in Project Settings, Input Map.
+strike, `1`, `2` and `3` to choose a stroke (`R` or the mouse wheel goes to the
+next one), right mouse for a blast (aim at your feet to jump with it), `T` to
+stand the pins up again, `Esc` to free the mouse. Rebind them in Project
+Settings, Input Map.
+
+The three strokes each want time to recover, and changing stroke does not get
+around that. The Drijfslag flies flat and fast, zooms in while you wind up and
+hits one spirit harder the farther it has flown. The Boogslag is the only one
+that explodes: it pulls spirits together where it lands and hurts them all. The
+Rolslag grows as it rolls: the ball colours, then glows, then throws sparks,
+and each time it hits harder and goes through more spirits.
 
 In the cheese market: `G` begins the first wave and calls the next one early
 (that pays), `X` sells the tower you look at, `C` opens the book to change class between waves,
@@ -109,7 +117,8 @@ Almost everything is a scene or a property. Code is for behaviour.
 | How a puff of mist looks: shape, wisps, soft edges | `bouwdoos/veennevel.gdshader` | The shader; both mists use it. |
 | A ball: mass, bounce, size, look | `modules/ballen/bal_klei.tscn` | The RigidBody3D and its children. |
 | A pin | `modules/kegels/kegel.tscn` | The same. |
-| The strokes: loft, speed, spin, how many | `rulesets/speelgoed.tscn`, node `slag` | The `kinds` list. |
+| The strokes: cooldown, loft, speed, damage, impact, growth, zoom, preview line, how many | `modules/slag/slag.tscn` | The `soorten` list; each kind's groups are Flight, Hitting spirits, Growth with distance flown, Growth with distance rolled and Aiming. |
+| How a rolling ball colours, glows and throws sparks | `modules/ballen/gloed.tscn` | The root's colours and energies, `heat` (0 to 3) to look at a stage in the editor, and the nodes `Licht`, `Halo` and `Vonken`. |
 | The blast, the wind-up time, ball limits | `rulesets/speelgoed.tscn` | The module node's properties. |
 | Which systems are in the game | `rulesets/speelgoed.tscn` | Add, remove or swap child nodes. |
 | The HUD, the wind-up bar, the menu | `modules/hud/hud.tscn`, `modules/slag/slag.tscn`, `core/shell/menu.tscn` | The `Scherm` layer and its controls. |
@@ -123,7 +132,7 @@ For the cheese market:
 | What a wave pays, the pause between waves, more players | The same | `wave_bonus_*`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player`. |
 | A kind of spirit: hp, speed, reward, cheeses it steals, gait | `modules/geesten/soorten/*.tres` | Its properties. |
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
-| What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. |
+| What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. What each stroke makes of these is on the stroke itself (`modules/slag/slag.tscn`). |
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
 | Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn`, `trap.tscn`, `ladder.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
@@ -453,10 +462,10 @@ Modules set up and start in the order they have in the ruleset scene.
 | Service | Provided by | Offers |
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
-| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `gesture(peer, name)` |
-| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`. A struck ball is live until it first touches something solid. |
+| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `gesture(peer, name)`, `set_local_zoom(times)`, `local_zoom()` |
+| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`, `deflect_ball(id, velocity)` (a spirit turns it; the stroke goes on), `ball_in_play(id)`, `ball_flown(id)` and `ball_rolled(id)` (metres since the stroke), `set_heat(id, heat)`, `ball_heat(id)`. A struck ball is live until it first touches something solid. |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
-| `stroke` | slag | `request_strike(kind, power)`, `kind_ids()`, `current_kind()` |
+| `stroke` | slag | `kinds()`, `kind_ids()`, `current_kind()`, `current_label()`, `select(id)`, `cooldown()`, `charge()`, `cancel()`, `request_strike(kind, power)` (false while it recovers), `predict(kind, power)`, `boost(ball)` (on the host: what the stroke makes of that ball's hit now) |
 | `blast` | knal | `request_blast()`, `charges()` |
 
 Any service may offer `debug_text()`; the HUD shows what it finds.
@@ -468,6 +477,8 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | `stroke.struck` | slag, on every peer | `peer`, `ball`, `kind`, `power` |
 | `stroke.windup` | slag, for the local player | `peer`, `charge` |
 | `stroke.swung` | slag, for the local player, before the host answers | `peer`, `kind`, `power` |
+| `stroke.denied` | slag, for the local player who strikes too soon | `peer`, `left` (seconds) |
+| `stroke.selected` | slag, for the local player | `peer`, `kind` |
 | `world.blast` | knal, on every peer | `pos`, `radius`, `speed`, `by` |
 | `ball.landed` | ballen, on the host, once per stroke | `ball`, `pos`, `vel` (just before the touch), `mass` |
 
@@ -497,7 +508,8 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, current group, what is pointed at, what letting go does), `pick(id)`, `pick_slot(slot)`, `selected()`, `set_group(id)`, `step_group()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
 
-The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
+The modules meet on the bus: `mob.spawned`, `mob.hit`,
+`mob.struck` (a ball hit it: which stroke, how far flown and rolled), `mob.died`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.cheese`,
 `match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
 `structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
@@ -505,7 +517,8 @@ The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
 `buildmenu.group`. Effecten and scherm only listen; take
 either out and the game still plays.
 
-A bonus is a named number in `mods`, such as `slag.schade`, `bouw.korting`,
+A bonus is a named number in `mods`, such as `slag.schade`, `slag.herstel`
+(how much sooner a stroke is ready), `bouw.korting`,
 `loop.snelheid` or `toren.pijltoren.tempo`. Classes, web nodes and guild
 nodes grant them; the module that owns the thing reads them. Bouwsels reads
 `bouwsel.korting`, `bouwsel.bereik`, `tokkel.haak`, `tokkel.snelheid` and
@@ -618,7 +631,8 @@ ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
 `geesten_module.gd`, `golven_module.gd`, `schatkist_module.gd`,
 `torens_module.gd`, `bouwsels_module.gd`, `bouwmenu_module.gd`, `ambachten_module.gd`,
 `aanwas_module.gd`, `aanwas_boog_module.gd`, `effecten_module.gd`,
-`inslag_module.gd` (the impact of a struck ball), `ritten_module.gd` (riding
+`inslag_module.gd` (the impact of a struck ball), `slag_module.gd` (the
+cooldown, what each stroke does, keys 1 to 3, on `speelgoed`), `ritten_module.gd` (riding
 a zipline and being thrown by a launcher, with measured speeds and heights)
 and `baan_module.gd`. Their
 expectations follow the scenes' numbers, so tuning does not break them.
@@ -648,14 +662,16 @@ three see the same wave, cheeses, coins, towers and classes at the same
 moments.
 
 ```sh
-godot --headless --fixed-fps 60 --path . -- --solo --with=speel:res://tests/speel_module.gd --speel-tempo=8
+godot --headless --fixed-fps 60 --path . -- --solo --with=speel:res://tests/speel_module.gd
 ```
 
 A bot plays a whole match and prints how each wave went: for checking that
 the systems hold together, and for balancing. It can play towers only
 (`--speel-slaan=0`), balls only (`--speel-torens=0`), any class, better or
 worse aim, with or without picking up coins; `--golven-difficulty=1.5` tries
-a harder match without editing a scene. See the top of the file.
+a harder match without editing a scene. `--speel-tempo=8` is quicker but coarse
+(a ball moves metres per tick), so judge the balance without it. See the top of
+the file.
 
 ## Not there yet
 

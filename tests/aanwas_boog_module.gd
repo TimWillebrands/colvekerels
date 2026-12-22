@@ -73,6 +73,8 @@ func _run() -> void:
 					me.velocity = Vector3.ZERO
 					me.teleport(Transform3D(Basis.IDENTITY, BASE + Vector3(randf_range(-200, 200), 0.05, 250)))
 					await _ticks(15)
+					while float(stroke.cooldown()["left"]) > 0.0:
+						await _ticks(1)
 					var predicted: Dictionary = stroke.predict(kind, power)
 					var landing: Variant = predicted["landing"]
 					var start: Vector3 = (predicted["points"] as PackedVector3Array)[0]

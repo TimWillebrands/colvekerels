@@ -12,9 +12,19 @@ extends "res://core/module.gd"
 ##   nearest_ball(position, radius) -> id, or -1
 ##   ball_position(id) -> Vector3 or null
 ##   ball_velocity(id) -> Vector3 or null                          (host)
+##   deflect_ball(id, velocity)                                    (host)
+##     changes its course without a new stroke: it bounced off or went through
 ##   remove_ball(id)                                               (host)
 ##   ball_ids() -> Array, ball_count() -> int
-## Bus: reacts to "world.blast" on the host. Emits "ball.landed" {ball, pos,
+##   ball_in_play(id) -> bool     struck, and not come to rest since
+##   ball_flown(id) -> float      metres through the air since its last stroke
+##   ball_rolled(id) -> float     metres over the ground since its last stroke
+##   set_heat(id, heat)           looks, on this peer only: 0 cold, 1 coloured,
+##                                2 glowing, 3 blazing; the ball's node `Gloed`
+##                                says how that looks
+##   ball_heat(id) -> float
+## Bus: reacts to "world.blast" on the host, and to "stroke.struck" {ball} on
+## a client, which is how it knows that a ball starts anew. Emits "ball.landed" {ball, pos,
 ## vel, mass} on the host when a live ball first touches something solid: vel
 ## is its velocity just before the touch.
 ##
@@ -22,9 +32,15 @@ extends "res://core/module.gd"
 ## until that first touch. Rolling or bouncing on after it does not count
 ## again; the next stroke makes it live once more.
 ##
+## A ball is in play from a stroke until it has lain still for
+## `rest_seconds`. Meanwhile every peer measures how far it flew and rolled:
+## it rolls when layer WORLD is within `ground_margin` under it. A client
+## measures the positions it sees, so its numbers are only for looks.
+##
 ## Every ball body carries the meta "ball_id", so whatever a ball touches can
 ## tell which ball it was without knowing this module.
 
+const Layers = preload("res://core/layers.gd")
 const SyncedBodies = preload("res://core/net/synced_bodies.gd")
 
 ## Ball scenes by name. The first one is used when a kind is not known.
@@ -35,6 +51,12 @@ const SyncedBodies = preload("res://core/net/synced_bodies.gd")
 ## Below this speed a ball on the ground is braked, so it stops instead of creeping.
 @export var rest_speed := 0.7
 @export var rest_damp := 2.5
+## A struck ball slower than this for `rest_seconds` is no longer in play.
+@export var still_speed := 0.15
+@export var rest_seconds := 0.4
+@export_group("Distance")
+## A ball with ground within this many metres under it rolls; higher up it flies.
+@export_range(0.0, 0.5, 0.01) var ground_margin := 0.08
 @export_group("Reactions")
 ## How hard a blast throws a ball, as a factor on the blast's own speed.
 @export var blast_gain := 1.3
@@ -45,6 +67,18 @@ const SyncedBodies = preload("res://core/net/synced_bodies.gd")
 var _sync: SyncedBodies
 var _order: Array[int] = []  # host: spawn order, oldest first
 var _live: Dictionary = {}     # host: id -> velocity last tick, for balls not yet landed
+var _runs: Dictionary = {}     # id -> Run, for balls in play
+
+
+## What a ball did since its last stroke.
+class Run:
+	var last: Vector3
+	var flown := 0.0
+	var rolled := 0.0
+	var still := 0.0
+
+	func _init(at: Vector3) -> void:
+		last = at
 
 
 func _module_setup() -> void:
@@ -53,6 +87,7 @@ func _module_setup() -> void:
 	add_child(_sync)
 	_sync.configure(ctx.net, self, &"ballen", _make, send_hz, false)
 	ctx.bus.on(&"world.blast", _on_blast)
+	ctx.bus.on(&"stroke.struck", _on_struck)
 	ctx.provide(&"balls", self)
 
 
@@ -68,6 +103,7 @@ func spawn_ball(at: Vector3, velocity: Vector3, kind: String = "", spin: float =
 	ball.angular_velocity = _spin_for(ball, velocity, spin)
 	if velocity != Vector3.ZERO:
 		_live[id] = velocity
+		_runs[id] = Run.new(at)
 	_order.append(id)
 	while _order.size() > max_balls:
 		_forget(_order[0])
@@ -82,6 +118,47 @@ func strike_ball(id: int, velocity: Vector3, spin: float = 0.0) -> void:
 	ball.linear_velocity = velocity
 	ball.angular_velocity = _spin_for(ball, velocity, spin)
 	_live[id] = velocity
+	_runs[id] = Run.new(ball.global_position)
+
+
+func deflect_ball(id: int, velocity: Vector3) -> void:
+	var ball := _sync.body(id) as RigidBody3D
+	if ball == null or not ctx.net.is_host():
+		return
+	ball.sleeping = false
+	ball.linear_velocity = velocity
+
+
+func ball_in_play(id: int) -> bool:
+	return _runs.has(id)
+
+
+func ball_flown(id: int) -> float:
+	var run: Run = _runs.get(id)
+	return run.flown if run != null else 0.0
+
+
+func ball_rolled(id: int) -> float:
+	var run: Run = _runs.get(id)
+	return run.rolled if run != null else 0.0
+
+
+func set_heat(id: int, heat: float) -> void:
+	var look := _look_of(id)
+	if look != null:
+		look.call(&"set_heat", heat)
+
+
+func ball_heat(id: int) -> float:
+	var look := _look_of(id)
+	return float(look.get(&"heat")) if look != null else 0.0
+
+
+## The node of a ball that shows its heat, or null.
+func _look_of(id: int) -> Node:
+	var ball := _sync.body(id)
+	var look := ball.get_node_or_null(^"Gloed") if ball != null else null
+	return look if look != null and look.has_method(&"set_heat") else null
 
 
 func nearest_ball(at: Vector3, radius: float) -> int:
@@ -124,10 +201,46 @@ func debug_text() -> String:
 	return "balls: %d" % ball_count()
 
 
+# --- every peer: how far a struck ball came ---------------------------------
+
+func _measure(delta: float) -> void:
+	if _runs.is_empty() or delta <= 0.0:
+		return
+	var space := get_world_3d().direct_space_state
+	for id: int in _runs.keys():
+		var ball := _sync.body(id)
+		if ball == null:
+			_runs.erase(id)
+			continue
+		var run: Run = _runs[id]
+		var at := ball.global_position
+		var way := run.last.distance_to(at)
+		run.last = at
+		var down := Vector3.DOWN * (float(ball.get_meta(&"radius", 0.16)) + ground_margin)
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + down, Layers.WORLD)).is_empty():
+			run.flown += way
+		else:
+			run.rolled += way
+		run.still = run.still + delta if way < still_speed * delta else 0.0
+		if run.still >= rest_seconds:
+			_runs.erase(id)
+
+
+## A client learns here that a ball starts anew; the host knew when it struck.
+func _on_struck(data: Dictionary) -> void:
+	var id := int(data.get("ball", -1))
+	var ball := _sync.body(id)
+	if not ctx.net.is_host() and ball != null:
+		_runs[id] = Run.new(ball.global_position)
+
+
 # --- host simulation -------------------------------------------------------
 
-func _physics_process(_delta: float) -> void:
-	if ctx == null or not ctx.net.is_host():
+func _physics_process(delta: float) -> void:
+	if ctx == null:
+		return
+	_measure(delta)
+	if not ctx.net.is_host():
 		return
 	var lost: Array[int] = []
 	for id: int in _sync.bodies:
@@ -151,6 +264,7 @@ func _physics_process(_delta: float) -> void:
 func _forget(id: int) -> void:
 	_order.erase(id)
 	_live.erase(id)
+	_runs.erase(id)
 	_sync.despawn(id)
 
 

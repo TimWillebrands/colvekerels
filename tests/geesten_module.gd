@@ -164,6 +164,8 @@ func _run_solo() -> void:
 	_finish()
 
 
+## The spirits' own rules, with a ball that is in no kind of stroke (kind ""):
+## what each stroke makes of them is for tests/slag_module.gd.
 func _ball_hits(mobs: Object) -> void:
 	var balls := ctx.service(&"balls")
 	var mods := ctx.service(&"mods")
@@ -274,7 +276,7 @@ func _shoot_at(mobs: Object, balls: Object, target: int, speed: float, striker: 
 	var from := lead + Vector3(3.0, 0.0, 0.0)
 	_last_shot_dir = (lead - from).normalized()
 	var ball: int = balls.spawn_ball(from, _last_shot_dir * speed + Vector3.UP * 0.6, "klei")
-	ctx.bus.emit(&"stroke.struck", {"peer": striker, "ball": ball, "kind": "drijf", "power": 1.0})
+	ctx.bus.emit(&"stroke.struck", {"peer": striker, "ball": ball, "kind": "", "power": 1.0})
 	await _ticks(20)
 	return ball
 
@@ -292,7 +294,7 @@ func _roll_at(mobs: Object, balls: Object, target: int, height: float, speed: fl
 	if height > 0.3:
 		lift = 9.8 * (2.0 / speed) * 0.5
 	var ball: int = balls.spawn_ball(from, -forward * speed + Vector3.UP * lift, "klei")
-	ctx.bus.emit(&"stroke.struck", {"peer": striker, "ball": ball, "kind": "rol", "power": 0.5})
+	ctx.bus.emit(&"stroke.struck", {"peer": striker, "ball": ball, "kind": "", "power": 0.5})
 	await _ticks(30)
 	return ball
 
@@ -311,7 +313,7 @@ func _shoot_along_file(mobs: Object, balls: Object, file: Array[int], speed: flo
 		from.y = height
 		lift = Vector3.ZERO
 	var ball: int = balls.spawn_ball(from, direction * speed + lift, "klei")
-	ctx.bus.emit(&"stroke.struck", {"peer": striker, "ball": ball, "kind": "drijf", "power": 1.0})
+	ctx.bus.emit(&"stroke.struck", {"peer": striker, "ball": ball, "kind": "", "power": 1.0})
 
 
 # --- networked -------------------------------------------------------------
@@ -365,7 +367,7 @@ func _host_impacts(mobs: Object) -> void:
 	for i in 3:
 		var at: Vector3 = pad.point_at(mobs.progress_of(ids[i * 3]) + 1.0)
 		var ball: int = balls.spawn_ball(at + Vector3.UP * 2.0, Vector3.DOWN * 20.0, "klei")
-		ctx.bus.emit(&"stroke.struck", {"peer": 1, "ball": ball, "kind": "drijf", "power": 1.0})
+		ctx.bus.emit(&"stroke.struck", {"peer": 1, "ball": ball, "kind": "boog", "power": 1.0})
 		await _ticks(20)
 	await _ticks(30)
 	var mine := _impacts()

@@ -121,6 +121,8 @@ func _run() -> void:
 
 
 func _strike_speed(stroke: Object) -> float:
+	while float(stroke.cooldown()["left"]) > 0.0:
+		await _ticks(1)
 	_struck.clear()
 	stroke.request_strike(stroke.current_kind(), 1.0)
 	await _ticks(1)

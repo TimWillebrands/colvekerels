@@ -1,0 +1,41 @@
+# Proefbaan: the drijfslag as a sniper. The view comes nearer while winding
+# up, and a hit from far does more than one from near. No explosion.
+# args: --ruleset=proefbaan
+wait 3
+click left
+wait 0.5
+walkto -3.5 -14
+aim -3.5 1.2 -22            # the tough kaasdief, 8 m away
+wait 0.3
+state start
+expect start view_zoom == 1
+mouse left down
+until stroke_charge >= 1 5
+mouse left up
+wait 1
+state dichtbij
+shot 01_dichtbij
+expect dichtbij direct_hits == 1
+walkto -3.5 5
+aim -3.5 1.2 -22            # the same one, 27 m away
+wait 0.2
+shot 02_voor_het_richten
+until stroke_cooldown == 0 5
+mouse left down
+until stroke_charge >= 1 5
+wait 0.3
+state gericht
+shot 03_ingezoomd
+expect gericht view_zoom > 2
+mouse left up
+until direct_hits > 1 3
+wait 0.08
+shot 04_voltreffer
+wait 0.6
+state ver
+shot 05_uitgezoomd
+expect ver last_hit > dichtbij.last_hit
+expect ver last_hit_flown > 24
+expect ver impacts == 0
+expect ver view_zoom == 1
+quit

@@ -2,36 +2,72 @@ extends "res://core/module.gd"
 ## The stroke. Hold to wind up, release to strike. The client asks; the host
 ## decides which ball is hit, or tees a new one, and sets its velocity.
 ##
-## The kinds of stroke are resources in `kinds`; the wind-up display is the
+## The kinds of stroke are resources in `soorten`; the wind-up display is the
 ## Scherm node of slag.tscn.
 ##
-## Uses services "kolvers" (aim, position) and "balls" (find, strike, spawn),
-## and "mods" when there is one (all fractions, per striking peer):
+## One stroke at a time: after a stroke its kind's `cooldown` must pass before
+## the next, of any kind, so changing kind does not dodge it. The local player
+## cannot begin a wind-up before that; the host keeps its own clock per peer and
+## refuses a stroke that comes sooner. `early_seconds` lets a stroke through
+## that latency brought a little too soon, without making the average faster.
+##
+## A struck ball counts as its stroke until it comes to rest or is struck
+## again. What it does to a spirit follows from the kind and from how far it
+## flew and rolled since; the spirits module asks for it with boost(). Every
+## peer shows how hot a rolling ball is.
+##
+## Uses services "kolvers" (aim, position, set_local_zoom), "balls" (find,
+## strike, spawn, how far a ball came, set_heat), "buildmenu" when there is one
+## (choosing a stroke puts away what is in hand; the number keys rest while the
+## build wheel is open), and "mods" when there is one (all fractions, per
+## striking peer):
 ##   slag.kracht    ball speed: speed * (1 + v)                    (host)
 ##   slag.vol       extra ball speed for a stroke at full wind-up  (host)
-##   slag.opwinden  wind-up: windup_seconds / (1 + v)             (local)
-## Service "stroke": request_strike(kind, power), kind_ids(), current_kind(),
-##   charge() -> float (0..1, the local wind-up), current_label() -> String,
-##   cancel(): puts down a stroke that is being wound up, without striking,
+##   slag.opwinden  wind-up: windup_seconds / (1 + v)              (local)
+##   slag.herstel   cooldown: cooldown / (1 + v)            (local and host)
+## Service "stroke":
+##   kinds() -> Array[Dictionary]   [{id, label, hint, icon, cooldown}] in the
+##                          order they cycle; icon is a Texture2D or null,
+##                          cooldown the local player's, in seconds
+##   kind_ids() -> Array[String], current_kind() -> String, current_label()
+##   select(id) -> bool     choose a kind; puts away a building in hand
+##   cooldown() -> {left, total}   seconds, of the local player; left is 0
+##                          when a stroke may begin
+##   charge() -> float      0..1, the local wind-up
+##   cancel()               puts down a stroke that is being wound up
+##   request_strike(kind, power) -> bool   ask the host; false while cooling down
 ##   predict(kind, power) -> {points: PackedVector3Array, landing: Vector3 or
 ##     null}: where a stroke along the local aim would go now, until it first
-##     touches something on layer WORLD (bots and tests use it too).
+##     touches something on layer WORLD (bots and tests use it too)
+##   boost(ball) -> {kind, damage, pass, rebound, impact, flown, rolled, heat}
+##     (host) what the stroke makes of this ball now: factors on the damage of
+##     a direct hit, on a spirit's toughness, on the bounce and on the damage
+##     of the impact (0: it makes none); metres flown and rolled; heat 0..3.
+##     A ball in nobody's stroke has kind "" and makes no impact.
 ##
-## While the local player winds up, the arc preview shows the first
-## `arc_length` metres of that path as fading amber dots, with a ring where
-## it lands. It simulates the ball like the physics engine does: gravity, then
+## While the local player winds up, the arc preview shows the first metres of
+## that path (the kind's `preview_length`) as fading amber dots, with a ring
+## where it lands, and the view comes nearer for a kind with `zoom`. The
+## preview simulates the ball like the physics engine does: gravity, then
 ## damping, then a step, one physics tick at a time.
 ## Bus: emits "stroke.struck" {peer, ball, kind, power} on every peer. For the
-## local player only, and before the host has answered: "stroke.windup"
-## {peer, charge} whenever the wind-up changes, and "stroke.swung" {peer,
-## kind, power} the moment a stroke is asked for.
+## local player only: "stroke.windup" {peer, charge} whenever the wind-up
+## changes, "stroke.swung" {peer, kind, power} the moment a stroke is asked
+## for, before the host answers, "stroke.denied" {peer, left} when they try too
+## soon, and "stroke.selected" {peer, kind}.
+## Keys: left mouse (slag_strike), R (slag_cycle), the mouse wheel, and 1 to 9
+## (slag_kies_1 and on) for as many kinds as there are.
 
 const InputUtil = preload("res://core/input_util.gd")
 const Soort = preload("res://modules/slag/slag_soort.gd")
 const Layers = preload("res://core/layers.gd")
 
-## The strokes a kolver can choose from, in the order they cycle.
-@export var kinds: Array[Soort] = []
+## The strokes a kolver can choose from, in the order they cycle (named soorten
+## because kinds() is the service call).
+@export var soorten: Array[Soort] = []
+## A stroke that reaches the host this many seconds too soon still counts: the
+## way there takes longer one time than the other.
+@export_range(0.0, 1.0, 0.01) var early_seconds := 0.2
 ## Seconds of holding for a full stroke.
 @export var windup_seconds := 0.9
 ## Show this module's own wind-up bar and stroke name. Off when another HUD
@@ -48,18 +84,9 @@ const Layers = preload("res://core/layers.gd")
 @export var tee_up := 0.3
 ## The kind of ball that is teed, by its name in the balls module.
 @export var tee_ball := "klei"
-@export_group("Aim")
-## How much looking up or down adds to the loft: radians per radian.
-@export var pitch_loft_gain := 0.5
 @export_group("Arc preview")
 ## Show the path the ball would take while winding up.
 @export var show_arc := true
-## Metres of path shown. The rest is judgment.
-@export var arc_length := 30.0
-## Metres between two dots.
-@export var arc_dot_spacing := 0.8
-## Radius of a dot, in metres.
-@export var arc_dot_radius := 0.07
 ## Colour of the first dot; later dots fade to `arc_fade` of its alpha.
 @export var arc_color := Color(1.0, 0.72, 0.29, 0.95)
 @export_range(0.0, 1.0, 0.05) var arc_fade := 0.2
@@ -70,16 +97,37 @@ const Layers = preload("res://core/layers.gd")
 @export var ball_radius := 0.16
 ## Longest flight predict() follows, in seconds.
 @export var predict_seconds := 8.0
+@export_group("Own display")
+## The bar's colour while the stroke is wound up, and while it cools down.
+@export var charge_color := Color(1.0, 0.72, 0.29)
+@export var cooling_color := Color(0.62, 0.64, 0.68)
+## Its colour for a moment when the player tries too soon.
+@export var denied_color := Color(0.85, 0.25, 0.18)
+@export var denied_seconds := 0.35
 
 var _kind_index := 0
 var _charging := false
 var _charge := 0.0
 ## The wind-up last told on the bus.
 var _told_charge := 0.0
+## Seconds of play, summed from the physics steps: core/clock.gd counts steps
+## and would make every cooldown longer when the game runs at another speed.
+var _now := 0.0
+## Local: when the next stroke may begin, by `_now`, and how long
+## that wait is in all.
+var _ready_at := 0.0
+var _wait := 0.0
+var _denied_at := -100.0
+## Host: peer -> when its next stroke is due.
+var _due: Dictionary = {}
+## Ball id -> the kind of stroke it was last struck with, while in play.
+var _shots: Dictionary = {}
+var _zoom := 1.0
 var _dots: MultiMeshInstance3D
 var _ring: MeshInstance3D
 
 @onready var _label: Label = %Naam
+@onready var _hint: Label = %Wenk
 @onready var _bar: ProgressBar = %Kracht
 
 
@@ -91,8 +139,12 @@ func _ready() -> void:
 func _module_setup() -> void:
 	InputUtil.ensure_mouse(&"slag_strike", MOUSE_BUTTON_LEFT)
 	InputUtil.ensure_key(&"slag_cycle", KEY_R)
+	for index in mini(soorten.size(), 9):
+		InputUtil.ensure_key(_number_action(index), (KEY_1 + index) as Key)
 	ctx.net.on_event(&"slag:strike", _host_on_strike)
 	ctx.net.on_event(&"slag:struck", _on_struck)
+	# From the bus, as the spirits module does, so a stroke counts whoever tells it.
+	ctx.bus.on(&"stroke.struck", _remember)
 	ctx.provide(&"stroke", self)
 	if not ctx.headless and show_arc:
 		_make_arc()
@@ -100,9 +152,20 @@ func _module_setup() -> void:
 
 # --- service ---------------------------------------------------------------
 
+func kinds() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for soort in soorten:
+		if soort != null:
+			found.append({
+				"id": soort.id, "label": soort.label, "hint": soort.hint, "icon": soort.icon,
+				"cooldown": _cooldown_of(soort, ctx.net.local_id()),
+			})
+	return found
+
+
 func kind_ids() -> Array[String]:
 	var ids: Array[String] = []
-	for soort in kinds:
+	for soort in soorten:
 		if soort != null:
 			ids.append(soort.id)
 	return ids
@@ -111,6 +174,18 @@ func kind_ids() -> Array[String]:
 func current_kind() -> String:
 	var soort := _current()
 	return soort.id if soort != null else ""
+
+
+func select(id: String) -> bool:
+	for index in soorten.size():
+		if soorten[index] != null and soorten[index].id == id:
+			_choose(index)
+			return true
+	return false
+
+
+func cooldown() -> Dictionary:
+	return {"left": maxf(_ready_at - _now, 0.0), "total": _wait}
 
 
 func charge() -> float:
@@ -137,17 +212,104 @@ func predict(kind: String, power: float) -> Dictionary:
 
 
 ## Ask the host for a stroke along the local kolver's aim. `power` is 0 to 1.
-func request_strike(kind: String, power: float) -> void:
+## False when the last stroke still cools down, or there is no kolver to strike.
+func request_strike(kind: String, power: float) -> bool:
 	var kolvers := ctx.service(&"kolvers")
-	if kolvers == null:
-		return
+	var soort := _find(kind)
+	if kolvers == null or soort == null:
+		return false
 	var aim: Dictionary = kolvers.local_aim()
 	if aim.is_empty():
-		return
+		return false
+	if _now < _ready_at:
+		_deny()
+		return false
+	_wait = _cooldown_of(soort, ctx.net.local_id())
+	_ready_at = _now + _wait
 	ctx.bus.emit(&"stroke.swung", {"peer": ctx.net.local_id(), "kind": kind, "power": power})
 	ctx.net.send_to_host(&"slag:strike", {
 		"kind": kind, "power": power, "yaw": aim["yaw"], "pitch": aim["pitch"],
 	})
+	return true
+
+
+func boost(ball: int) -> Dictionary:
+	var balls := ctx.service(&"balls")
+	var soort := _shot(ball, balls)
+	if soort == null:
+		return {"kind": "", "damage": 1.0, "pass": 1.0, "rebound": 1.0, "impact": 0.0,
+				"flown": 0.0, "rolled": 0.0, "heat": 0.0}
+	var flown := _metres(balls, &"ball_flown", ball)
+	var rolled := _metres(balls, &"ball_rolled", ball)
+	return {
+		"kind": soort.id, "damage": soort.damage_after(flown, rolled), "pass": soort.resistance_after(rolled),
+		"rebound": soort.rebound, "impact": soort.impact,
+		"flown": flown, "rolled": rolled, "heat": soort.heat_after(rolled),
+	}
+
+
+# --- the cooldown ------------------------------------------------------------
+
+func _cooldown_of(soort: Soort, peer_id: int) -> float:
+	var faster := 0.0
+	var mods := ctx.service(&"mods")
+	if mods != null and mods.has_method("total"):
+		faster = float(mods.total(peer_id, &"slag.herstel"))
+	return soort.cooldown / maxf(1.0 + faster, 0.25)
+
+
+## Host: whether this peer may strike now, and if so when its next one is due.
+## The next is counted from when this one was due, so a peer that is always
+## early gains nothing by it.
+func _take_turn(peer_id: int, soort: Soort) -> bool:
+	var now := _now
+	var due: float = _due.get(peer_id, 0.0)
+	if now < due - early_seconds:
+		return false
+	_due[peer_id] = maxf(now, due) + _cooldown_of(soort, peer_id)
+	return true
+
+
+## Local: they tried too soon.
+func _deny() -> void:
+	_denied_at = _now
+	ctx.bus.emit(&"stroke.denied", {"peer": ctx.net.local_id(), "left": _ready_at - _now})
+
+
+# --- which ball was struck with what, on every peer ---------------------------
+
+func _remember(data: Dictionary) -> void:
+	var soort := _find(str(data.get("kind", "")))
+	var ball := int(data.get("ball", -1))
+	if soort != null:
+		_shots[ball] = soort
+	else:
+		_shots.erase(ball)
+
+
+## The stroke this ball is still in, or null.
+func _shot(ball: int, balls: Object) -> Soort:
+	if balls == null or not balls.has_method(&"ball_in_play") or not balls.ball_in_play(ball):
+		return null
+	return _shots.get(ball)
+
+
+func _metres(balls: Object, method: StringName, ball: int) -> float:
+	return float(balls.call(method, ball)) if balls.has_method(method) else 0.0
+
+
+## Show how hot every ball in play is, and forget the ones that came to rest.
+func _show_heat() -> void:
+	if _shots.is_empty():
+		return
+	var balls := ctx.service(&"balls")
+	var shows := balls != null and balls.has_method(&"set_heat")
+	for ball: int in _shots.keys():
+		var soort := _shot(ball, balls)
+		if soort == null:
+			_shots.erase(ball)
+		if shows and not ctx.headless:
+			balls.set_heat(ball, soort.heat_after(_metres(balls, &"ball_rolled", ball)) if soort != null else 0.0)
 
 
 # --- host ------------------------------------------------------------------
@@ -163,6 +325,8 @@ func _host_on_strike(sender: int, data: Variant) -> void:
 		return
 	var found: Variant = kolvers.position_of(sender)
 	if found == null:
+		return
+	if not _take_turn(sender, soort):
 		return
 	var at: Vector3 = found
 	var power := clampf(float(request.get("power", 0.0)), 0.05, 1.0)
@@ -184,7 +348,7 @@ func _host_on_strike(sender: int, data: Variant) -> void:
 ## preview both use this, so they agree.
 func _launch(soort: Soort, power: float, at: Vector3, yaw: float, pitch: float, peer_id: int, on_host: bool) -> Dictionary:
 	# Loft comes from the stroke kind; looking up or down trims it.
-	var loft := clampf(deg_to_rad(soort.loft_deg) + pitch * pitch_loft_gain, 0.0, 1.4)
+	var loft := clampf(deg_to_rad(soort.loft_deg) + pitch * soort.pitch_gain, deg_to_rad(soort.lowest_deg), 1.4)
 	var speed := lerpf(soort.min_speed, soort.max_speed, power)
 	var mods := ctx.service(&"mods")
 	if mods != null and mods.has_method("total"):
@@ -260,35 +424,84 @@ func _on_struck(_sender: int, data: Variant) -> void:
 # --- local input and display -----------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if ctx == null or ctx.headless or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if ctx == null or ctx.headless:
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		# The mouse was let go of mid-swing (a screen opened): no stroke.
+		if _charging and event.is_action_released(&"slag_strike"):
+			cancel()
 		return
 	if event.is_action_pressed(&"slag_strike"):
-		_charging = true
-		_charge = 0.0
+		if _now < _ready_at:
+			_deny()
+		else:
+			_charging = true
+			_charge = 0.0
 	elif event.is_action_released(&"slag_strike") and _charging:
 		_charging = false
 		request_strike(current_kind(), clampf(_charge, 0.05, 1.0))
 		_charge = 0.0
 	elif event.is_action_pressed(&"slag_cycle"):
 		_cycle(1)
+	elif event.is_action_pressed(&"ui_cancel"):
+		cancel()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_cycle(1)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_cycle(-1)
+	elif event is InputEventKey and not event.echo:
+		for index in mini(soorten.size(), 9):
+			if event.is_action_pressed(_number_action(index)) and not _wheel_open():
+				_choose(index)
+				get_viewport().set_input_as_handled()
+
+
+func _physics_process(delta: float) -> void:
+	_now += delta
 
 
 func _process(delta: float) -> void:
+	if ctx == null:
+		return
 	if _charging:
 		_charge = minf(_charge + delta / _windup(), 1.0)
 	if not is_equal_approx(_charge, _told_charge):
 		_told_charge = _charge
 		ctx.bus.emit(&"stroke.windup", {"peer": ctx.net.local_id(), "charge": _charge})
+	_show_heat()
+	_aim_view()
 	if show_display:
-		_label.text = current_label()
-		_bar.value = _charge
+		_draw_display()
 	if _dots != null:
 		_draw_arc()
+
+
+## The view comes nearer with the wind-up, for a kind that zooms.
+func _aim_view() -> void:
+	var soort := _current()
+	var wanted := lerpf(1.0, soort.zoom, _charge) if _charging and soort != null else 1.0
+	if is_equal_approx(wanted, _zoom):
+		return
+	var kolvers := ctx.service(&"kolvers")
+	if kolvers != null and kolvers.has_method(&"set_local_zoom"):
+		_zoom = wanted
+		kolvers.set_local_zoom(wanted)
+
+
+## The bar fills with the wind-up, or fills again while the stroke cools down.
+func _draw_display() -> void:
+	var soort := _current()
+	var wait := cooldown()
+	var cooling: bool = wait["left"] > 0.0
+	_label.text = current_label()
+	if cooling:
+		_label.text += "  ·  nog %s s" % ("%.1f" % float(wait["left"])).replace(".", ",")
+	_hint.text = soort.hint if soort != null else ""
+	_bar.value = 1.0 - float(wait["left"]) / maxf(float(wait["total"]), 0.01) if cooling else _charge
+	var denied := _now - _denied_at < denied_seconds
+	_bar.modulate = denied_color if denied else (cooling_color if cooling else charge_color)
+	_label.modulate = denied_color.lightened(0.3) if denied else Color.WHITE
 
 
 ## Seconds for a full wind-up for the local player.
@@ -314,8 +527,9 @@ func _make_arc() -> void:
 	material.no_depth_test = true
 	material.render_priority = 10
 	var dot := SphereMesh.new()
-	dot.radius = arc_dot_radius
-	dot.height = arc_dot_radius * 2.0
+	# One metre in radius; each dot is scaled to its kind's preview_dot.
+	dot.radius = 1.0
+	dot.height = 2.0
 	dot.radial_segments = 8
 	dot.rings = 4
 	dot.material = material
@@ -323,7 +537,11 @@ func _make_arc() -> void:
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
 	multimesh.mesh = dot
-	multimesh.instance_count = int(ceilf(arc_length / maxf(arc_dot_spacing, 0.1))) + 2
+	var most := 0
+	for soort in soorten:
+		if soort != null:
+			most = maxi(most, int(ceilf(soort.preview_length / maxf(soort.preview_spacing, 0.1))))
+	multimesh.instance_count = most + 2
 	multimesh.visible_instance_count = 0
 	_dots = MultiMeshInstance3D.new()
 	_dots.name = "Boog"
@@ -364,11 +582,11 @@ func _draw_arc() -> void:
 		_ring.visible = false
 		return
 	var launch := _launch(soort, clampf(_charge, 0.05, 1.0), aim["at"], aim["yaw"], aim["pitch"], ctx.net.local_id(), false)
-	var flight := _fly(launch["from"], launch["velocity"], arc_length, predict_seconds)
+	var flight := _fly(launch["from"], launch["velocity"], soort.preview_length, predict_seconds)
 	var points: PackedVector3Array = flight["points"]
 
 	# Dots at even distances along the path, fading towards its end.
-	var spacing := maxf(arc_dot_spacing, 0.1)
+	var spacing := maxf(soort.preview_spacing, 0.1)
 	var count := 0
 	var next_dot := spacing
 	var walked := 0.0
@@ -378,10 +596,10 @@ func _draw_arc() -> void:
 		var piece := a.distance_to(b)
 		while walked + piece >= next_dot and count < multimesh.instance_count:
 			var spot := a.lerp(b, (next_dot - walked) / maxf(piece, 0.0001))
-			var along := clampf(next_dot / maxf(arc_length, 0.1), 0.0, 1.0)
+			var along := clampf(next_dot / maxf(soort.preview_length, 0.1), 0.0, 1.0)
 			var color := arc_color
 			color.a *= lerpf(1.0, arc_fade, along)
-			multimesh.set_instance_transform(count, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * lerpf(1.0, 0.7, along)), spot))
+			multimesh.set_instance_transform(count, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * soort.preview_dot * lerpf(1.0, 0.7, along)), spot))
 			multimesh.set_instance_color(count, color)
 			count += 1
 			next_dot += spacing
@@ -400,18 +618,36 @@ func _draw_arc() -> void:
 
 
 func _cycle(step: int) -> void:
-	if not kinds.is_empty():
-		_kind_index = posmod(_kind_index + step, kinds.size())
+	if not soorten.is_empty():
+		_choose(posmod(_kind_index + step, soorten.size()))
+
+
+## Every way of choosing a stroke ends here. Puts away a building in hand.
+func _choose(index: int) -> void:
+	_kind_index = index
+	var menu := ctx.service(&"buildmenu")
+	if menu != null and menu.has_method(&"pick") and menu.has_method(&"selected") and str(menu.selected()) != "":
+		menu.pick("")
+	ctx.bus.emit(&"stroke.selected", {"peer": ctx.net.local_id(), "kind": current_kind()})
+
+
+func _wheel_open() -> bool:
+	var menu := ctx.service(&"buildmenu")
+	return menu != null and menu.has_method(&"wheel_open") and bool(menu.wheel_open())
+
+
+func _number_action(index: int) -> StringName:
+	return StringName("slag_kies_%d" % (index + 1))
 
 
 func _current() -> Soort:
-	if kinds.is_empty():
+	if soorten.is_empty():
 		return null
-	return kinds[posmod(_kind_index, kinds.size())]
+	return soorten[posmod(_kind_index, soorten.size())]
 
 
 func _find(id: String) -> Soort:
-	for soort in kinds:
+	for soort in soorten:
 		if soort != null and soort.id == id:
 			return soort
 	return null
