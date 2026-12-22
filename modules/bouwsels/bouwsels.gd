@@ -31,6 +31,13 @@ extends "res://core/module.gd"
 ## asks; the host checks again and builds or denies. A set item holds kind,
 ## xf, xf2, rek, by and paid.
 ##
+## A level can hold pieces that stand from the start: for every node in level
+## group "bouwwerk" (a `Bouwwerk`: its `kind`, its place and, for a two-point
+## piece, its far_end()) the host stands that piece when the level loads and
+## again after "match.reset". Nobody built it (by 0, paid 0), so it is not
+## announced, costs nothing, needs no unlock and is held to no rule of where
+## a piece may stand. Players join theirs to it and may remove it.
+##
 ## Riding (local, each peer for its own kolver): a kolver in the air catches a
 ## zipline's rope when the rope is within reach (on its way up from up to
 ## `grab_below` under it, otherwise when its hands pass the rope) and hangs
@@ -110,6 +117,9 @@ const Rit = preload("res://modules/bouwsels/rit.gd")
 const Springplank = preload("res://modules/bouwsels/springplank.gd")
 const Tokkelbaan = preload("res://modules/bouwsels/tokkelbaan.gd")
 
+## The level group of pieces that stand from the start (`Bouwwerk`).
+const LEVEL_GROUP := &"bouwwerk"
+
 ## Where the local player is in placing a piece.
 enum Stap {
 	UIT,      ## not building
@@ -171,6 +181,7 @@ var _set: ReplicatedSet
 var _kinds: Dictionary = {}  # id -> {scene, proto, sockets, shapes, points}
 var _order: Array[String] = []
 var _pieces: Dictionary = {}  # id -> Bouwstuk
+var _from_level: Array[int] = []  # host: the pieces the level asked for
 var _sockets: Array[Dictionary] = []
 var _holders: Dictionary = {}  # a socket's `piece` -> the node that owns it
 ## The Aansluiting.revision _sockets was gathered at; -1 gathers again.
@@ -250,7 +261,9 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"bouwsels:launched", _on_launched)
 	_all_unlocked = ctx.args.has("bouwsels-unlocked")
 	ctx.bus.on(&"match.reset", _on_reset)
-	ctx.bus.on(&"arena.loaded", func(_data: Dictionary) -> void: _sockets_at = -1)
+	ctx.bus.on(&"arena.loaded", func(_data: Dictionary) -> void:
+		_sockets_at = -1
+		_stand_level_pieces())
 	ctx.bus.on(&"towers.mode", func(data: Dictionary) -> void:
 		if str(data.get("kind", "")) != "":
 			select(""))
@@ -804,6 +817,39 @@ func _on_reset(_data: Dictionary) -> void:
 	if ctx.net.is_host():
 		for id: int in _set.items.keys():
 			_set.despawn(id)
+		_stand_level_pieces()
+
+
+## Host: stands the pieces the level holds (group "bouwwerk"), in place of the
+## ones it stood before.
+func _stand_level_pieces() -> void:
+	if not ctx.net.is_host():
+		return
+	for id in _from_level:
+		_set.despawn(id)
+	_from_level.clear()
+	var arena := ctx.service(&"arena")
+	if arena == null or not arena.has_method("markers"):
+		return
+	for node: Variant in arena.markers(LEVEL_GROUP):
+		if not (node is Node3D):
+			continue
+		var kind := str(node.get(&"kind"))
+		var proto := _proto(kind)
+		if proto == null:
+			push_warning("[bouwsels] %s asks for a piece '%s' this ruleset does not have" % [node.name, kind])
+			continue
+		var xf2: Variant = null
+		if proto.points >= 2:
+			xf2 = node.call(&"far_end") if node.has_method(&"far_end") else null
+			if not (xf2 is Transform3D):
+				push_warning("[bouwsels] %s is a '%s' without a far end" % [node.name, kind])
+				continue
+			xf2 = _upright(xf2)
+		_from_level.append(_set.spawn({
+			"kind": kind, "xf": _upright((node as Node3D).global_transform), "xf2": xf2,
+			"rek": null, "by": 0, "paid": 0,
+		}))
 
 
 # --- every peer --------------------------------------------------------------
@@ -823,8 +869,10 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	piece.transform = xf
 	add_child(piece)
 	_pieces[id] = piece
-	if not bool(data.get("late", false)):
-		ctx.bus.emit(&"structure.built", {"id": id, "kind": kind, "pos": xf.origin, "by": int(data.get("by", 0))})
+	# A piece the level holds has no builder and is not announced.
+	var by := int(data.get("by", 0))
+	if by != 0 and not bool(data.get("late", false)):
+		ctx.bus.emit(&"structure.built", {"id": id, "kind": kind, "pos": xf.origin, "by": by})
 
 
 func _on_despawn(id: int) -> void:
