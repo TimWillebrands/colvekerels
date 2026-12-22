@@ -80,8 +80,17 @@ if [ "${1:-}" = "--lijst" ]; then
 fi
 
 STAMP=.godot/alles_import
+# Every file with its size and change time, and the Godot that imports them.
+# The change time also moves when a file is put back with an old date.
+fingerprint() {
+	{
+		command -v "$GODOT"
+		find . -path './.*' -prune -o -type f -printf '%p %s %C@\n' | sort
+	} | sha256sum
+}
+FOUND="$(fingerprint)"
 changed_since_last_import() {
-	[ ! -e "$STAMP" ] || [ -n "$(find . -path './.*' -prune -o -newer "$STAMP" -print -quit)" ]
+	[ "$(cat "$STAMP" 2>/dev/null)" != "$FOUND" ]
 }
 case "${ALLES_IMPORT:-}" in
 	0) import=no ;;
@@ -90,7 +99,7 @@ case "${ALLES_IMPORT:-}" in
 esac
 if [ "$import" = yes ]; then
 	if timeout 600 "$GODOT" --headless --path . --import >"$LOGS/import.log" 2>&1; then
-		touch "$STAMP"
+		echo "$FOUND" >"$STAMP"
 	else
 		echo "WARN import exited $? (see $LOGS/import.log)"
 	fi
