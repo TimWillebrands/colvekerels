@@ -15,7 +15,10 @@ state start
 expect start build_group == torens
 walkto 32.2 7.6             # north of the start, near the square's west edge
 face 20 5                   # look west, over the brook to the meadow
-tap 1                       # the bar shows Torens: key 1 is the arrow tower
+down Q                      # the build wheel: up is Torens, its key 1 the pijltoren
+look 0 -150
+tap 1
+up Q
 aim 20.1 0 5
 aim 20.1 0 5
 aim 20.1 0 5
@@ -28,9 +31,10 @@ wait 5
 state toren
 shot 02_toren
 expect toren towers == 1
-hold Q 0.05                 # the bar steps to Basis
-wait 0.3
-tap 1                       # vlonder
+down Q                      # the build wheel: right is Basis, its key 1 the vlonder
+look 150 0
+tap 1
+up Q
 wait 0.3
 aim 30.5 0 5                # a ring at the edge: the first deck stands there
 wait 0.6

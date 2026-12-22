@@ -10,11 +10,10 @@ walkto 20 9 8
 walkto 40 9 6
 walkto 52 11 5
 state start
-hold Q 0.05                 # the bar steps from Torens to Basis
-wait 0.3
-hold Q 0.05                 # and on to Glijbanen
-wait 0.3
-tap 2                       # Afdaling
+down Q                      # the build wheel: down is Glijbanen, its key 2 the afdaling
+look 0 150
+tap 2
+up Q
 wait 0.3
 tap R                       # a quarter turn: its ridge along the line
 wait 0.2

@@ -1,0 +1,77 @@
+# The guild table: in a level that has one the book opens there, by itself,
+# once per visit, and not elsewhere. Away from it Tab and C say where it lies.
+# While a wave runs it does not open by itself, but Tab opens it.
+# args: --level=res://tests/gildetafel_baan.tscn
+wait 3
+state start
+expect start book_choosing == true                # no class yet: the book opens where you stand
+tap 1
+wait 1
+state begin
+shot 01_begin               # the wave board and the player board send you to the table; it stands ahead
+expect begin book_open == false
+expect begin points == 1
+tap TAB
+wait 0.4
+state tab_weg
+shot 02_tab_weg             # "Het gildeboek ligt op de gildetafel. Daar slaat men het open."
+expect tab_weg book_open == false
+expect tab_weg mouse_captured == true
+tap C
+wait 0.4
+state c_weg
+expect c_weg book_open == false
+face 26 -15
+down W                      # walk up to the table
+until book_open == true 5   # it opens before you bump into it
+up W
+wait 0.6
+state open
+shot 03_open
+expect open mouse_captured == false
+expect open book_choosing == false
+tap RIGHT                   # spend the point: the first node that can be taken
+tap ENTER
+wait 0.5
+state besteed
+expect besteed points == 0
+expect besteed web_held == 2
+tap ESC
+wait 1.5
+state dicht
+shot 04_dicht               # still at the table: it stays closed, the line names Tab
+expect dicht book_open == false
+expect dicht mouse_captured == true
+tap TAB
+wait 0.4
+state weer_open
+expect weer_open book_open == true
+tap TAB
+wait 0.4
+state weer_dicht
+expect weer_dicht book_open == false
+expect weer_dicht mouse_captured == true
+walkto 26 -8                # walk away and come back: a new visit
+wait 1
+face 26 -15
+down W
+until book_open == true 5
+up W
+tap ESC
+wait 0.4
+walkto 26 -8
+wait 1
+tap G                       # the first wave
+until phase == vloed 40
+walkto 26 -12.8
+wait 1
+state vloed
+shot 05_vloed
+expect vloed book_open == false                   # not by itself while a wave runs
+tap TAB
+wait 0.4
+state vloed_tab
+expect vloed_tab book_open == true                # but Tab opens it
+tap ESC
+wait 0.3
+quit

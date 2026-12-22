@@ -1,7 +1,7 @@
 # Kaasmarkt: build a zipline and a launcher on the meadow west of the road and
 # ride them with real keys. The pieces are chosen from the build wheel with the
-# mouse (hold Q, steer, let go) and with the number keys of the group it left
-# on the build bar. The guild unlocks the zipline and the launcher only after a
+# mouse (hold Q, steer, let go) or with a number key while it is open, and put
+# away with a short tap of Q. The guild unlocks the zipline and the launcher only after a
 # wave, so it runs with every piece open:
 # args: --bouwsels-unlocked
 # A deck at (6, -8) carries the high pole (rope 4.3 m up); the low pole stands
@@ -46,7 +46,7 @@ wait 0.2
 state op_tokkelbaan
 expect op_tokkelbaan wheel_group == navigatie
 expect op_tokkelbaan wheel_hover == tokkelbaan
-up Q                        # let go: the tokkelbaan, and the build bar shows Navigatie
+up Q                        # let go: the tokkelbaan
 wait 0.3
 aim 6 0.5 -8                # the deck's top: the pole stands on it
 wait 0.2
@@ -62,10 +62,12 @@ wait 0.8
 shot 02_tweede_paal         # the rope runs from the deck to the ghost
 click left
 wait 0.4
-tap 1                       # the tokkelbaan's own key (1 of Navigatie) leaves build mode
+hold Q 0.05                 # a short tap of Q puts it away
 walkto 6.6 -7.3 20          # up onto the deck (one step), beside the pole
 face 6.6 -12
-tap 2                       # springplank, key 2 of Navigatie
+down Q                      # the build wheel opens on Navigatie, taken from last: key 2 is the springplank
+tap 2
+up Q
 aim 6 0 -10.2               # the ground north of the deck, in view from on top
 wait 0.2
 aim 6 0 -10.2
@@ -73,7 +75,7 @@ wait 0.6
 shot 03_springplank_ghost   # lies flush against the deck's north edge
 click left
 wait 0.4
-tap 2                       # leave build mode
+hold Q 0.05                 # put it away
 wait 0.2
 state gebouwd
 expect gebouwd structures == 3
@@ -114,7 +116,7 @@ aim 6 0 -18
 wait 0.5
 click left
 wait 0.4
-tap 1                       # the vlonder's own key (1 of Basis) leaves build mode
+hold Q 0.05                 # put it away
 state dek2
 expect dek2 structures == 4
 walkto 6.6 -18 40           # through the bog and up onto it

@@ -7,7 +7,7 @@ description: Drive the real Torengolf game (Godot 4.8) the way a player does, wi
 
 Torengolf is a co-op golf and tower-defence game in Godot 4.8. A player touches
 it through a 3D window: WASD, mouse look, left mouse to strike or build, Q for
-the build wheel and number keys to choose what to build, G, X, Tab, C. This skill starts the game solo in a virtual X display
+the build wheel to choose what to build, G, X, Tab, C. This skill starts the game solo in a virtual X display
 (`xvfb-run`) and plays a **scenario** through `Input.parse_input_event`, the
 same input path a keyboard and mouse take. Every action and its result go into
 an evidence folder.
@@ -124,12 +124,14 @@ Rules for the user path:
 - **Kaasmarkt opens the book in choose mode** (the growth web, where a class
   is chosen by taking its start) and the mouse free. `tap 1` (or `tap 2`,
   `tap 3`) takes a start, closes the book and captures the mouse. Until the
-  mouse is captured, G, the build keys, strikes and blasts are ignored.
-- **Choosing what to build** goes through the build wheel or the build bar's
-  keys: the bar starts on the group Torens (`tap 1` is the arrow tower);
-  `hold Q 0.05` steps it to the next group (Basis, Glijbanen, Navigatie), and
-  `tap N` takes the group's Nth kind. With the mouse: `down Q`, `look DX DY`,
-  `up Q`. See `features/bouwwiel.md`.
+  mouse is captured, G, the build wheel, strikes and blasts are ignored.
+- **Choosing what to build** goes through the build wheel: `down Q`, `look DX DY` to the group
+  (`0 -150` Torens, `150 0` Basis, `0 150` Glijbanen, `-150 0` Navigatie), `tap N` for its Nth
+  kind, `up Q`; or steer on to a card and let go. `hold Q 0.05` is a short tap: it puts away what
+  is in hand. With the wheel closed a number key builds nothing. See `features/bouwwiel.md`.
+- **The book lies on the guild table** in a level that has one (group `gildetafel`): Tab and C open
+  it there only. A scenario about the book itself runs on a level without a table
+  (`# args: --level=res://tests/kaasmarkt_baan.tscn`). See `features/boek.md`.
 - **Speelgoed has no classes**: the first `click left` only captures the
   mouse; strike after that.
 - The only places the driver reads game state are `state` and the aim math

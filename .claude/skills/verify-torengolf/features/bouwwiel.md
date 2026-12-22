@@ -9,10 +9,13 @@ Steering the mouse moves a needle, letting go of Q takes up the kind it points
 at. Right of the build wheel one block of text names the kind under the needle
 and its price, says in red "Te weinig duiten" or how the guild unlocks it,
 gives its description, and says what letting go of Q does now; with nothing
-pointed at it names the group and its number keys. The wave board steps away
-while the build wheel is open. The build bar at the bottom shows one group, the
-current one, with the number keys that take its kinds, and says how to open
-the build wheel. ("The wheel" here is the build wheel; the mouse wheel turns a
+pointed at it names the group and its number keys. The wave board and the hand
+panel step away while the build wheel is open. The build wheel is the one way
+to choose what to build. The hand panel at the bottom shows what was chosen:
+picture, name, price (red, with what is missing, when the purse is short), how
+to place it and how to put it away. With empty hands it shows the stroke:
+name, hint, "Slagvaardig" or how long the club still rests, the other strokes
+with their number keys, and the key of the build wheel. ("The wheel" here is the build wheel; the mouse wheel turns a
 ghost, see bouwsels.md.)
 
 ## Sub-features
@@ -24,19 +27,22 @@ ghost, see bouwsels.md.)
 - `wheel-nothing`: letting go on the seal, right mouse or Esc chooses nothing. The seal is the
   first 80 px of mouse travel, so a twitch while pressing Q chooses nothing.
 - `wheel-text`: the text block beside the wheel says what letting go does: "Laat Q los om te
-  kiezen, of druk N", "niets, het is nog op slot", "volgende groep" (a tap) or "niets".
+  kiezen, of druk N", "niets, het is nog op slot", "je bergt op wat je vasthebt" (a tap) or "niets".
 - `wheel-click`: left mouse takes the kind pointed at at once.
 - `wheel-locked`: a locked kind shows a lock and how the guild unlocks it; choosing it is refused
   ("Nog op slot").
-- `keys-group`: a short tap of Q steps the build bar to the next group.
-- `keys-kind`: a number key takes that kind of the current group (of the group the wheel shows
-  while it is open); the same key again puts it away.
+- `keys-put-away`: a short tap of Q puts away what is in hand; with empty hands it does nothing.
+- `keys-kind`: with the wheel open a number key takes that kind of the group it shows. With the
+  wheel closed the number keys choose no building (they are the stroke's).
+- `hand-panel`: the panel at the bottom shows the kind in hand, or else the stroke. All its states
+  (resting, purse short, no stroke service) are walked through by `tests/scherm_nep.gd`.
 
 ## How to get to it (user POV)
 
 - In kaasmarkt, after picking a class (the mouse must be captured), hold `Q`.
 - Move the mouse toward a group, on toward one of its cards, and let go.
-- Without the mouse: tap `Q` until the bar shows the group, then press the number on the kind.
+- Or steer to a group and press the number on the card. The wheel opens on the group of the kind
+  taken last, so for the same kind again `Q` and its number are enough.
 
 ## Driving it with drive.sh
 
@@ -47,7 +53,7 @@ Preconditions:
   `scenarios/bouwwiel_zes.txt`, whose `# args:` line adds a stand-in (`zes_torens.gd`) with three
   more towers that build nothing.
 - Other scenarios take their pieces the same ways: `vlonders_bouwen` and `tokkelen_en_springen`
-  with the mouse, the rest with `hold Q 0.05` and a number.
+  with the mouse, the rest with a number: `down Q`, `look 150 0` (Basis), `tap 1`, `up Q`.
 
 - **Open.** `down Q`, `wait 0.4`, `state open`, `shot`: `wheel_open` true, `wheel_hover` `""`.
 - **Steer.** `look DX DY` moves the needle; 320 px is the way out to the ring of kinds, and from
@@ -62,7 +68,8 @@ Preconditions:
   `tower_selected` is the kind, `build_group` its group. Then `click left` builds as before.
 - **Nothing.** `mouse right down` with the wheel open: `wheel_open` false, nothing selected,
   `blast_charges` unchanged. Follow with `mouse right up` and `up Q`.
-- **Keys.** `hold Q 0.05` is a tap: `build_group` is the next group. `tap 1`: its first kind.
+- **Keys.** `down Q`, `look 150 0`, `tap 1`, `up Q`: the vlonder. `hold Q 0.05` is a tap: nothing
+  is selected any more.
 - **Slips.** With the wheel open `tap TAB`, `tap C`, `tap G`: `wheel_open` still true, `book_open`
   false, `phase` unchanged. A wind-up put down by the wheel: `strokes` unchanged.
 - **Proof.** The screenshots of the open wheel and the `expect` lines on `wheel_hover`,
