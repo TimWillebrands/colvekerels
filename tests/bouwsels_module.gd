@@ -604,6 +604,18 @@ func _tower_joins(structures: Object, kolvers: Object, open: Vector3) -> void:
 	await _ticks(3)
 	_expect("the tower is built against the deck", towers.count() == before + 1, _denied)
 	_expect("the deck's edge is taken by the tower", _edge_at(structures, open + Vector3(1, 0.5, 0), deck) == "taken", _edge_at(structures, open + Vector3(1, 0.5, 0), deck))
+	_stand(kolvers, open + Vector3(0, 0, 4))
+	await _ticks(3)
+	var over: Vector3 = (open + Vector3(0.6, 0.5, 0.5) - kolvers.local_aim()["origin"]).normalized()
+	_brain.yaw = atan2(-over.x, -over.z)
+	_brain.pitch = asin(over.y)
+	await _ticks(3)
+	_expect("a look at the deck beside the tower is at the deck: X removes that, and the tower does not offer to be sold",
+		structures._find_aimed() == deck and towers._find_aimed() == -1, [structures._find_aimed(), towers._find_aimed()])
+	_brain.yaw = 0.0
+	_brain.pitch = 0.0
+	_stand(kolvers, open + Vector3(7, 0, 4))
+	await _ticks(3)
 	var free: Dictionary = towers.snap("pijltoren", {"origin": eye, "dir": (open + Vector3(8, 0, -7) - eye).normalized()})
 	_expect("away from sockets a tower is placed freely", not free["on_socket"] and free["ok"], free)
 	for id: int in towers.ids():

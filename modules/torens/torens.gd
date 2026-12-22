@@ -924,6 +924,8 @@ func _find_aimed() -> int:
 	var collider: Object = hit["collider"]
 	if collider != null and collider.has_meta(&"tower_id"):
 		found = int(collider.get_meta(&"tower_id"))
+	elif collider != null and collider.has_meta(&"structure_id"):
+		return -1  # a piece beside the tower: X is for that one
 	else:
 		var point: Vector3 = hit["position"]
 		var best := INF
