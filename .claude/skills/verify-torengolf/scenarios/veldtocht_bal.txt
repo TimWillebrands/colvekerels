@@ -11,7 +11,7 @@ expect hub campaign_gates has warande=
 expect hub campaign_story == true
 expect hub campaign_to == ""
 shot 01_hub                 # the prologue, two gates, the board
-walkto 5 -2.4               # the guild table: the book opens there, and there only
+walkto 5.3 -3.8               # the guild table: the book opens there, and there only
 until book_open == true 5
 tap ESC
 wait 0.3

@@ -15,7 +15,7 @@ face -6.2 -4.8
 wait 0.3
 shot 02_kroniek
 walkto 0 0
-walkto 5 -2.4               # up to the guild table: the book opens
+walkto 5.3 -3.8               # up to the guild table: the book opens
 until book_open == true 5
 wait 0.4
 shot 03_boek
@@ -82,7 +82,7 @@ shot 10_warande
 expect warande campaign_at == warande
 expect warande class == bouwkundige
 expect warande points == 3
-walkto 24 16.2              # the guild table beside the start
+walkto 22.6 16.4              # the guild table beside the start
 until book_open == true 5
 tap ESC
 wait 0.3
