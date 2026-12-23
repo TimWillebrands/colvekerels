@@ -2,10 +2,12 @@ extends SceneTree
 ## Photographs one model the way the game lights it, to check it by eye.
 ## Run through tools/toon_model.sh.
 ##
-## The model is read straight from the .glb, so it need not be imported yet.
+## The model is read straight from the .glb, so it need not be imported yet,
+## and dressed in the game's material (sfeer/model_materiaal.gd).
 ## Next to it stands a post as tall as a kolver, 1.8 m.
 
 const Args = preload("res://core/args.gd")
+const Materiaal = preload("res://sfeer/model_materiaal.gd")
 
 
 func _initialize() -> void:
@@ -23,6 +25,8 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var model := document.generate_scene(state) as Node3D
+	# Read straight from the .glb, so dress it as the import does.
+	Materiaal.dress(model)
 	root.add_child(model)
 
 	var bounds := _bounds(model, Transform3D.IDENTITY)

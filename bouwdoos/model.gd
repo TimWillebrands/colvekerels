@@ -15,6 +15,12 @@ const Kit = preload("res://bouwdoos/kit.gd")
 	set(value):
 		solid = value
 		_rebuild()
+## How far its paint may differ from the next copy of the same model, and
+## drift across its own faces (sfeer/model.gdshader, `variation`).
+@export_range(0.0, 0.3, 0.01) var variation := 0.08:
+	set(value):
+		variation = value
+		_paint()
 
 
 func _ready() -> void:
@@ -30,6 +36,7 @@ func _rebuild() -> void:
 	var visual := model.instantiate()
 	visual.set_meta(Kit.MARK, true)
 	add_child(visual, false, Node.INTERNAL_MODE_BACK)
+	_paint()
 	if not solid:
 		return
 	var faces := PackedVector3Array()
@@ -42,6 +49,15 @@ func _rebuild() -> void:
 	collider.shape = shape
 	collider.set_meta(Kit.MARK, true)
 	add_child(collider, false, Node.INTERNAL_MODE_BACK)
+
+
+func _paint() -> void:
+	for child in get_children(true):
+		if not child.has_meta(Kit.MARK):
+			continue
+		for part in child.find_children("*", "GeometryInstance3D", true, false) + [child]:
+			if part is GeometryInstance3D:
+				(part as GeometryInstance3D).set_instance_shader_parameter(&"variation", variation)
 
 
 ## Adds the triangles of every mesh under `node`, in this piece's own space.

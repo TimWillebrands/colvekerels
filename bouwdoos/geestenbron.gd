@@ -10,6 +10,8 @@ extends Marker3D
 ## Modules find it with arena.markers("geestenbron"). In the editor it shows
 ## as a disc with its kind and pace above it.
 
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
+
 const GROUP := &"geestenbron"
 
 const PREVIEW_MARK := &"bouwsel"
@@ -63,6 +65,7 @@ func _refresh() -> void:
 	preview.set_meta(PREVIEW_MARK, true)
 	add_child(preview, false, Node.INTERNAL_MODE_BACK)
 	var label := Label3D.new()
+	Opschrift.dress(label)
 	label.text = "bron: %s, elke %s s" % [kind, String.num(interval, 1)]
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.pixel_size = 0.008

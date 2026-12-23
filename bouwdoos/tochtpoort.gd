@@ -14,6 +14,8 @@ extends Model
 ## The model may have a node "Deuren": the doors, solid and in sight while the
 ## gate is shut.
 
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
+
 const GROUP := &"tochtpoort"
 const CAMPAIGNS := "res://veldtochten"
 const DOORS := "Deuren"
@@ -53,12 +55,17 @@ const DOORS := "Deuren"
 	set(value):
 		line_size = value
 		_place_sign()
-## The font of the sign. Empty: the engine's own.
+## Another font for the title. Empty: the small caps of the paper look.
+@export var title_font: Font:
+	set(value):
+		title_font = value
+		_place_sign()
+## Another font for the second line. Empty: that of the paper look.
 @export var font: Font:
 	set(value):
 		font = value
 		_place_sign()
-@export var title_color := Color("f3ead2")
+@export var title_color := Color("f4ecd6")
 ## The colour of the second line while the gate is open, while its chapter is
 ## won, while it waits for another chapter, and while it cannot be used.
 @export var open_color := Color("ffb84a")
@@ -166,8 +173,8 @@ func _rebuild() -> void:
 				_collect(visual, Transform3D.IDENTITY, frame)
 			_add_shape(frame)
 			_door_shape = _add_shape(leaves)
-	_title = _make_label()
-	_line = _make_label()
+	_title = _make_label(Opschrift.HEADING, title_size)
+	_line = _make_label(Opschrift.TEXT, line_size)
 	_light = OmniLight3D.new()
 	_light.light_color = light_color
 	_light.light_energy = light_energy
@@ -204,11 +211,11 @@ func _add_shape(faces: PackedVector3Array) -> CollisionShape3D:
 	return collider
 
 
-func _make_label() -> Label3D:
+func _make_label(style: StringName, size: int) -> Label3D:
 	var label := Label3D.new()
 	label.pixel_size = PIXEL
-	label.outline_size = 10
-	label.outline_modulate = Color("2b2a33")
+	label.font_size = size
+	Opschrift.dress(label, style)
 	label.set_meta(Kit.MARK, true)
 	add_child(label, false, Node.INTERNAL_MODE_BACK)
 	return label
@@ -218,11 +225,12 @@ func _make_label() -> Label3D:
 func _place_sign() -> void:
 	if _title == null:
 		return
-	for label: Label3D in [_title, _line]:
-		label.font = font
-		label.position = board_offset
-	_title.font_size = _fitting(_title.text, title_size)
-	_line.font_size = _fitting(_line.text, line_size)
+	_title.font = title_font if title_font != null else Opschrift.THEME.get_font(&"font", Opschrift.HEADING)
+	_line.font = font if font != null else Opschrift.THEME.get_font(&"font", Opschrift.TEXT)
+	_title.position = board_offset
+	_line.position = board_offset
+	_title.font_size = _fitting(_title, title_size)
+	_line.font_size = _fitting(_line, line_size)
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_line.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	# The title takes the upper part of the sign.
@@ -230,9 +238,8 @@ func _place_sign() -> void:
 	_line.position.y -= title_size * PIXEL * 0.12
 
 
-func _fitting(text: String, size: int) -> int:
-	var letters := font if font != null else ThemeDB.fallback_font
-	var wide := letters.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * PIXEL
+func _fitting(label: Label3D, size: int) -> int:
+	var wide := label.font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * PIXEL
 	return size if wide <= board_width else maxi(int(size * board_width / wide), 1)
 
 

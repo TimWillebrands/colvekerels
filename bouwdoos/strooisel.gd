@@ -39,6 +39,12 @@ const BOUWVERBOD_GROUP := &"bouwverbod"
 	set(value):
 		falloff = value
 		_queue_rebuild()
+## How far the paint of one copy may differ from the next
+## (sfeer/model.gdshader, `variation`).
+@export_range(0.0, 0.3, 0.01) var variation := 0.1:
+	set(value):
+		variation = value
+		_queue_rebuild()
 @export_group("Size")
 @export_range(0.1, 5.0, 0.05) var scale_min := 0.8:
 	set(value):
@@ -116,6 +122,7 @@ func _rebuild() -> void:
 			many.set_instance_transform(index, spots[index] * inner)
 		var drawn := MultiMeshInstance3D.new()
 		drawn.multimesh = many
+		drawn.set_instance_shader_parameter(&"variation", variation)
 		drawn.set_meta(&"bouwsel", true)
 		add_child(drawn, false, Node.INTERNAL_MODE_BACK)
 

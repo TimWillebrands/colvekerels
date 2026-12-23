@@ -16,6 +16,7 @@ extends "res://core/module.gd"
 ## they do not exist, and removes the ones it made at teardown.
 
 const Clock = preload("res://core/clock.gd")
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 const Vonk = preload("res://modules/effecten/vonk.gd")
 
 ## The reactions. Order does not matter; every one that matches plays.
@@ -71,7 +72,6 @@ const Vonk = preload("res://modules/effecten/vonk.gd")
 @export var text_rise := 1.3
 ## Metres per font pixel at text size 1.
 @export var text_pixel_size := 0.008
-@export var text_outline := Color("#2b2a33")
 
 @export_group("Ball trails")
 ## Scene whose first GPUParticles3D lays puffs behind a fast ball (with
@@ -331,8 +331,7 @@ func _float_text(text: String, at: Vector3, effect: Uitwerking, strength: float)
 		label.no_depth_test = true
 		label.fixed_size = false
 		label.font_size = 64
-		label.outline_size = 14
-		label.outline_modulate = text_outline
+		Opschrift.dress(label, Opschrift.HEADING)
 		label.render_priority = 10
 		label.outline_render_priority = 9
 		label.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -350,7 +349,6 @@ func _float_text(text: String, at: Vector3, effect: Uitwerking, strength: float)
 	var big := strength >= effect.text_big_at
 	label.text = text
 	label.modulate = effect.text_big_color if big else effect.text_color
-	label.outline_modulate = text_outline
 	var jitter := Vector3(randf_range(-0.25, 0.25), randf_range(0.0, 0.25), randf_range(-0.25, 0.25))
 	_text_base[index] = at + jitter
 	_text_scale[index] = effect.text_size * (1.0 + 0.45 * clampf(strength - 1.0, -0.5, 1.5))

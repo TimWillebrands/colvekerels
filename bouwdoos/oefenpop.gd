@@ -10,6 +10,8 @@ extends Marker3D
 ## Modules find it with arena.markers("oefenpop"). In the editor it shows as
 ## a pale figure with its kind above it.
 
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
+
 const GROUP := &"oefenpop"
 
 const PREVIEW_MARK := &"bouwsel"
@@ -76,6 +78,7 @@ func _refresh() -> void:
 	preview.set_meta(PREVIEW_MARK, true)
 	add_child(preview, false, Node.INTERNAL_MODE_BACK)
 	var label := Label3D.new()
+	Opschrift.dress(label)
 	label.text = kind if is_equal_approx(hp_scale, 1.0) else "%s ×%s" % [kind, String.num(hp_scale, 1)]
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.pixel_size = 0.008

@@ -7,7 +7,7 @@ extends "res://core/module.gd"
 ## may be missing; what cannot be shown is hidden.
 ##
 ## The layout is in scherm.tscn and the scenes next to it; the look is one
-## Theme, thema.tres (fonts in letters/, textures in beelden/).
+## Theme, sfeer/papier/thema.tres, which the start menu uses too.
 ##
 ## The book and the guild table. In a level with a `Gildetafel` (level group
 ## "gildetafel", covers(point)) the book lies on that table: walking up to it

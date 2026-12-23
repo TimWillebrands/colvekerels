@@ -1,8 +1,8 @@
 extends Control
 ## The start menu: play alone, open a session, or join one.
-## The layout and the words are menu.tscn, the look is menu_thema.tres and the
-## view behind it is decor.tscn; this script only wires them and minds the
-## focus, the keys and the status note.
+## The layout and the words are menu.tscn, the look is sfeer/papier/thema.tres
+## with menu_thema.tres over it, and the view behind it is decor.tscn; this
+## script only wires them and minds the focus, the keys and the status note.
 
 signal solo_requested
 signal host_requested

@@ -55,6 +55,26 @@ signal ground_changed
 	set(value):
 		stone_light = value
 		_apply()
+## The tone of the few warm stones among the others.
+@export var stone_warm := Color("9e856b"):
+	set(value):
+		stone_warm = value
+		_apply()
+## The earth between the stones.
+@export var joint := Color("4a3e33"):
+	set(value):
+		joint = value
+		_apply()
+## How round the stones stand up, for the light to rake over: 0 is flat.
+@export_range(0.0, 1.5, 0.05) var dome := 0.6:
+	set(value):
+		dome = value
+		_apply()
+## How many stones are worn and damp and take a sheen: 0 none, 1 all.
+@export_range(0.0, 1.0, 0.05) var damp := 0.45:
+	set(value):
+		damp = value
+		_apply()
 
 ## Rebuilds the cobbles, should they miss a change to the road.
 @export_tool_button("Opnieuw leggen") var rebuild_button := _rebuild
@@ -168,5 +188,9 @@ func _apply() -> void:
 	_material.set_shader_parameter(&"stone", stone)
 	_material.set_shader_parameter(&"stone_shade", stone_shade)
 	_material.set_shader_parameter(&"stone_light", stone_light)
+	_material.set_shader_parameter(&"stone_warm", stone_warm)
+	_material.set_shader_parameter(&"joint", joint)
+	_material.set_shader_parameter(&"dome", dome)
+	_material.set_shader_parameter(&"damp", damp)
 	_material.set_shader_parameter(&"square_pattern", 0.0)
 	_material.set_shader_parameter(&"length_", 0.0)

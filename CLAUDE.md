@@ -6,6 +6,28 @@ Inspiration and ideas can be found in ./docs/rough-ideas.md
 
 Systems and assets should be usable/changable from the editor so make parameters and placement available in the editor.
 
+## The look: docs/design.md
+
+`docs/design.md` is the art direction ("de Kijkdoos"): a hand-painted wooden
+toy town of old Holland, lit and filmed like a miniature. Read it before you
+make or change anything a player can see: a model, a shader, a light, an
+effect, a screen, a picture. Its short form:
+
+- Nothing shows pixels, texels or a grid. Shapes are angular, colour is soft.
+- A level takes sky, sun, mist, grade and lens from one hour in `sfeer/`,
+  instanced as `Licht`. Nothing else brings a sky or a sun.
+- Light is amber (ours) or zeevonk cyan (the spirits') and nothing else.
+- Colours come from the palette in `docs/design.md` and `sfeer/palet.gd`.
+- Text is ink on paper: the one theme and the fonts in `sfeer/papier/`.
+- Horror is what the picture loses (warmth, colour, lamps, sight), never
+  gore. The first campaign stays tame.
+
+Before you say a visual change is done: `tools/keur_stijl.py` prints no
+failure, and you have opened the sheet of `tools/toon_sfeer.sh` and compared
+it with `docs/stijl/`. After changing `sfeer/model_materiaal.gd` run
+`tools/herimporteer_modellen.sh`; after changing how models look,
+`tools/maak_plaatjes.sh`.
+
 ## 3D models: Crocotile first
 
 Crocotile is the primary way to make any 3D model here. Use the `crocotile`

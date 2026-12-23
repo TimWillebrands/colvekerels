@@ -1,106 +1,56 @@
 [gd_scene format=3]
 
-[sub_resource type="ProceduralSkyMaterial" id="Lucht_mat"]
-sky_top_color = Color(0.16, 0.27, 0.5, 1)
-sky_horizon_color = Color(0.72, 0.6, 0.62, 1)
-sky_curve = 0.1
-ground_bottom_color = Color(0.14, 0.18, 0.26, 1)
-ground_horizon_color = Color(0.42, 0.45, 0.58, 1)
-ground_curve = 0.05
-sun_angle_max = 25.0
-sun_curve = 0.12
+[ext_resource type="Script" path="res://sfeer/uur.gd" id="1_uur"]
+[ext_resource type="Shader" path="res://sfeer/lucht.gdshader" id="2_lucht"]
 
-[sub_resource type="Sky" id="Lucht_sky"]
-sky_material = SubResource("Lucht_mat")
-
-[sub_resource type="Gradient" id="Toon_gradient"]
-offsets = PackedFloat32Array(0, 0.35, 1)
-colors = PackedColorArray(0.0, 0.01, 0.04, 1, 0.33, 0.34, 0.39, 1, 1, 0.98, 0.95, 1)
-
-[sub_resource type="GradientTexture1D" id="Toon"]
-gradient = SubResource("Toon_gradient")
-
-[sub_resource type="Environment" id="Lucht_env"]
-background_mode = 2
-sky = SubResource("Lucht_sky")
-ambient_light_source = 2
-ambient_light_color = Color(0.5, 0.6, 0.85, 1)
-ambient_light_sky_contribution = 0.35
-ambient_light_energy = 0.75
-reflected_light_source = 2
-tonemap_mode = 4
-tonemap_exposure = 1.0
-ssao_enabled = true
-ssao_radius = 1.0
-ssao_intensity = 1.5
-ssao_light_affect = 0.1
-sdfgi_enabled = true
-sdfgi_use_occlusion = true
-sdfgi_cascades = 4
-sdfgi_min_cell_size = 0.2
-sdfgi_energy = 1.0
-glow_enabled = true
-glow_levels/1 = 0.0
-glow_levels/2 = 0.5
-glow_levels/3 = 1.0
-glow_levels/4 = 0.8
-glow_levels/5 = 0.5
-glow_intensity = 0.5
-glow_bloom = 0.02
-glow_blend_mode = 1
-glow_hdr_threshold = 1.1
-glow_hdr_scale = 2.0
-fog_enabled = true
-fog_light_color = Color(0.36, 0.44, 0.6, 1)
-fog_light_energy = 1.0
-fog_sun_scatter = 0.12
-fog_mode = 1
-fog_density = 0.5
-fog_depth_curve = 1.5
-fog_depth_begin = 60.0
-fog_depth_end = 320.0
-fog_height = 0.6
-fog_height_density = 0.1
-fog_aerial_perspective = 0.4
-fog_sky_affect = 0.3
-volumetric_fog_enabled = true
-volumetric_fog_density = 0.004
-volumetric_fog_albedo = Color(0.75, 0.84, 1, 1)
-volumetric_fog_anisotropy = 0.4
-volumetric_fog_gi_inject = 0.0
-volumetric_fog_length = 64.0
-volumetric_fog_ambient_inject = 0.02
-volumetric_fog_sky_affect = 0.3
-adjustment_enabled = true
-adjustment_contrast = 0.95
-adjustment_saturation = 1.0
-adjustment_color_correction = SubResource("Toon")
-
-[sub_resource type="FogMaterial" id="Grondnevel_mat"]
-density = 0.007
-albedo = Color(0.62, 0.74, 0.95, 1)
-height_falloff = 2.0
-edge_fade = 0.2
+[sub_resource type="ShaderMaterial" id="Lucht_mat"]
+shader = ExtResource("2_lucht")
+shader_parameter/light_strength = 1.6
+shader_parameter/horizon_colour = Color(0.95, 0.42, 0.16, 1)
+shader_parameter/middle_colour = Color(0.27, 0.2, 0.44, 1)
+shader_parameter/top_colour = Color(0.05, 0.07, 0.22, 1)
+shader_parameter/ground_colour = Color(0.12, 0.1, 0.15, 1)
+shader_parameter/middle_height = 0.24
+shader_parameter/disc_colour = Color(1, 0.72, 0.4, 1)
+shader_parameter/glow_colour = Color(1, 0.42, 0.14, 1)
+shader_parameter/cloud_lit_colour = Color(0.9, 0.36, 0.26, 1)
+shader_parameter/cloud_shade_colour = Color(0.13, 0.11, 0.28, 1)
+shader_parameter/cloud_place = Vector2(5.3, 2.1)
+shader_parameter/star_brightness = 1.4
+shader_parameter/glow_strength = 0.5
+shader_parameter/glow_size = 20.0
+shader_parameter/cloud_cover = 0.42
+shader_parameter/star_amount = 0.1
+shader_parameter/star_size = 0.11
 
 [node name="Schemer" type="Node3D"]
-
-[node name="Lucht" type="WorldEnvironment" parent="."]
-environment = SubResource("Lucht_env")
-
-[node name="Zon" type="DirectionalLight3D" parent="."]
-transform = Transform3D(-0.2588, 0.3304, -0.9077, 0.0000, 0.9397, 0.3420, 0.9659, 0.0885, -0.2432, 0, 30, 0)
-light_color = Color(1, 0.74, 0.52, 1)
-light_energy = 2.2
-light_angular_distance = 1.0
-light_volumetric_fog_energy = 0.7
-shadow_enabled = true
-shadow_bias = 0.04
-shadow_blur = 1.0
-directional_shadow_split_1 = 0.08
-directional_shadow_split_2 = 0.22
-directional_shadow_max_distance = 140.0
-
-[node name="Grondnevel" type="FogVolume" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
-size = Vector3(240, 3, 240)
-material = SubResource("Grondnevel_mat")
+script = ExtResource("1_uur")
+sky = SubResource("Lucht_mat")
+ambient = 1.15
+ambient_colour = Color(0.42, 0.48, 0.85, 1)
+ambient_flat = 0.55
+sun_colour = Color(1, 0.62, 0.36, 1)
+sun_energy = 2.6
+sun_height = 10.0
+sun_direction = -105.0
+haze_colour = Color(0.27, 0.24, 0.42, 1)
+haze = 0.5
+haze_glow = 0.1
+mist_colour = Color(0.8, 0.7, 1, 1)
+mist = 0.004
+mist_glow = 0.8
+mist_forward = 0.5
+ground_mist_colour = Color(0.72, 0.64, 0.95, 1)
+ground_mist = 0.007
+grade_shadow = Color(0.012, 0.01, 0.045, 1)
+grade_middle = Color(0.35, 0.335, 0.38, 1)
+grade_light = Color(1, 0.975, 0.94, 1)
+saturation = 1.0
+motes = 1
+motes_amount = 260
+motes_colour = Color(1, 0.72, 0.29, 1)
+motes_brightness = 3.0
+motes_size = 0.05
+motes_ceiling = 5.0
+haze_over_sky = 0.0
+grade_middle_at = 0.32

@@ -12,6 +12,7 @@ extends StaticBody3D
 ## the editor a yellow disc shows the reach.
 
 const Kit = preload("res://bouwdoos/kit.gd")
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 
 const GROUP := &"gildetafel"
 
@@ -47,7 +48,8 @@ const GROUP := &"gildetafel"
 	set(value):
 		sign_pixel = value
 		_refresh()
-@export var sign_font: Font = preload("res://modules/scherm/letters/IMFellEnglishSC-Regular.ttf"):
+## Another font for the sign. Empty: the small caps of the paper look.
+@export var sign_font: Font:
 	set(value):
 		sign_font = value
 		_refresh()
@@ -107,12 +109,11 @@ func _refresh() -> void:
 	if sign_text != "":
 		var label := Label3D.new()
 		label.text = sign_text
-		label.font = sign_font
 		label.font_size = 48
-		label.outline_size = 14
+		Opschrift.dress(label, Opschrift.HEADING)
+		if sign_font != null:
+			label.font = sign_font
 		label.pixel_size = sign_pixel
-		label.modulate = Color(0.957, 0.925, 0.839)
-		label.outline_modulate = Color(0.169, 0.129, 0.094)
 		label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		label.position = Vector3.UP * sign_height
 		_add(label)

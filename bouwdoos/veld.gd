@@ -6,8 +6,8 @@ extends StaticBody3D
 ## road or a stream is all it takes; the field follows when they change.
 ## Its origin is the middle of the field, at ground height (y = 0).
 ##
-## Grass, earth and mud are painted by a shader, in the 16 pixels per metre
-## of the models.
+## Grass, earth and mud are painted by a shader in soft washes; the Colours
+## group sets the tones and how they lie.
 ##
 ## A `boggy` field is in group "drassig": a kolver that stands on it sinks in,
 ## except where a piece in group "vaste_grond" (a `Plein`, a firm `Straat`)
@@ -199,6 +199,11 @@ class Stir:
 	set(value):
 		grass_light = value
 		_apply_colours()
+## Dry grass, here and there in the green and along the trodden earth.
+@export var hay := Color("c9a24e"):
+	set(value):
+		hay = value
+		_apply_colours()
 ## Bare, trodden ground beside the roads.
 @export var earth := Color("8a6a48"):
 	set(value):
@@ -213,6 +218,21 @@ class Stir:
 @export_range(0.0, 1.0, 0.05) var patchiness := 0.6:
 	set(value):
 		patchiness = value
+		_apply_colours()
+## How much dry grass shows: 0 none, 1 a parched field.
+@export_range(0.0, 1.0, 0.05) var hay_amount := 0.35:
+	set(value):
+		hay_amount = value
+		_apply_colours()
+## How uneven the ground lies under the light: 0 a smooth sheet. Paint only.
+@export_range(0.0, 1.0, 0.05) var relief := 0.4:
+	set(value):
+		relief = value
+		_apply_colours()
+## How much wet mud shines, so that lamps and sky lie on it.
+@export_range(0.0, 1.0, 0.05) var sheen := 0.7:
+	set(value):
+		sheen = value
 		_apply_colours()
 
 var _material: ShaderMaterial
@@ -700,6 +720,10 @@ func _apply_colours() -> void:
 	_material.set_shader_parameter(&"earth", earth)
 	_material.set_shader_parameter(&"mud", mud)
 	_material.set_shader_parameter(&"patchiness", patchiness)
+	_material.set_shader_parameter(&"hay", hay)
+	_material.set_shader_parameter(&"hay_amount", hay_amount)
+	_material.set_shader_parameter(&"relief", relief)
+	_material.set_shader_parameter(&"sheen", sheen)
 
 
 ## The paths of one group that belong to the same level as this field.

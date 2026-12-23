@@ -1,0 +1,60 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://sfeer/uur.gd" id="1_uur"]
+[ext_resource type="Shader" path="res://sfeer/lucht.gdshader" id="2_lucht"]
+
+[sub_resource type="ShaderMaterial" id="Lucht_mat"]
+shader = ExtResource("2_lucht")
+shader_parameter/light_strength = 3.0
+shader_parameter/horizon_colour = Color(0.13, 0.2, 0.36, 1)
+shader_parameter/middle_colour = Color(0.075, 0.12, 0.27, 1)
+shader_parameter/top_colour = Color(0.03, 0.05, 0.14, 1)
+shader_parameter/ground_colour = Color(0.03, 0.04, 0.08, 1)
+shader_parameter/disc_colour = Color(0.9, 0.94, 1, 1)
+shader_parameter/disc_brightness = 1.6
+shader_parameter/crescent = 0.55
+shader_parameter/disc_size = 2.0
+shader_parameter/glow_colour = Color(0.4, 0.55, 0.9, 1)
+shader_parameter/glow_strength = 0.22
+shader_parameter/cloud_lit_colour = Color(0.2, 0.28, 0.46, 1)
+shader_parameter/cloud_shade_colour = Color(0.045, 0.06, 0.14, 1)
+shader_parameter/cloud_cover = 0.42
+shader_parameter/cloud_place = Vector2(11.7, 4.4)
+shader_parameter/star_brightness = 2.2
+shader_parameter/star_amount = 0.14
+shader_parameter/star_size = 0.1
+
+[node name="Nacht" type="Node3D"]
+script = ExtResource("1_uur")
+sky = SubResource("Lucht_mat")
+ambient = 1.4
+ambient_colour = Color(0.3, 0.42, 0.8, 1)
+ambient_flat = 0.45
+sun_colour = Color(0.6, 0.74, 1, 1)
+sun_energy = 0.8
+sun_height = 27.0
+sun_direction = 150.0
+haze_colour = Color(0.075, 0.115, 0.24, 1)
+haze = 0.75
+haze_begin = 35.0
+haze_end = 240.0
+haze_glow = 0.05
+mist_colour = Color(0.6, 0.75, 1, 1)
+mist = 0.008
+mist_glow = 1.0
+mist_forward = 0.4
+ground_mist_colour = Color(0.55, 0.7, 1, 1)
+ground_mist = 0.035
+ground_mist_height = 1.5
+grade_shadow = Color(0.008, 0.014, 0.05, 1)
+grade_middle = Color(0.32, 0.345, 0.4, 1)
+grade_light = Color(1, 0.98, 0.94, 1)
+motes = 2
+motes_amount = 70
+motes_colour = Color(0.4, 0.75, 0.85, 1)
+motes_brightness = 0.16
+motes_size = 0.42
+motes_drift = Vector3(0.1, 0.02, 0.05)
+motes_ceiling = 4.0
+haze_over_sky = 0.0
+grade_middle_at = 0.28

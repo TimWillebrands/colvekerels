@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://modules/knal/knal.gd" id="1_8v6is"]
+[ext_resource type="Theme" uid="uid://b6vnvlfm1dhft" path="res://sfeer/papier/thema.tres" id="p_papier"]
 
 [node name="knal" type="Node3D" unique_id=130293549]
 script = ExtResource("1_8v6is")
@@ -8,6 +9,8 @@ script = ExtResource("1_8v6is")
 [node name="Scherm" type="CanvasLayer" parent="." unique_id=109723369]
 
 [node name="Lading" type="Label" parent="Scherm" unique_id=735683439]
+theme = ExtResource("p_papier")
+theme_type_variation = &"Opschrift"
 unique_name_in_owner = true
 anchors_preset = 3
 anchor_left = 1.0

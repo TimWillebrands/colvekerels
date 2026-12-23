@@ -164,7 +164,9 @@ Almost everything is a scene or a property. Code is for behaviour.
 | Which systems are in the game | `rulesets/speelgoed.tscn` | Add, remove or swap child nodes. |
 | The HUD, the wind-up bar | `modules/hud/hud.tscn`, `modules/slag/slag.tscn` | The `Scherm` layer and its controls. |
 | The start menu: its words and layout | `core/shell/menu.tscn` | The controls. `{poort}` in the host's line becomes the port. On the root, `no_address_text` and the styles of the status note. |
-| The start menu's fonts, colours, buttons, sheets | `core/shell/menu_thema.tres` | The theme. It has its own copies of the fonts and paper of `modules/scherm/`, because the kernel must run without that module. |
+| The paper look of everything a player reads: fonts, colours, buttons, sheets | `sfeer/papier/thema.tres` | The one theme, used by the menu, the screens and the debug lines. Its `Opschrift` styles are for text in the world (`sfeer/papier/opschrift.gd` gives them to a `Label3D`). |
+| The pictures of the paper look: parchment, ribbon, bars, icons | `sfeer/papier/beelden/maak_beelden.py` | The colours and amounts at the top; run it to draw the pictures again. |
+| What only the start menu has: larger letters, wider margins, the focus ring, the address field | `core/shell/menu_thema.tres` | A small theme on the menu's `Kolom` and `Voet`. What it does not name comes from `sfeer/papier/thema.tres` on the menu's root. |
 | The village behind the start menu | `core/shell/decor.tscn` | Move the houses, the lights and the camera `Kijker`. It is built when the menu shows and freed when a match starts. |
 | Keys and buttons | Project Settings | Input Map. |
 
@@ -202,12 +204,18 @@ For the cheese market:
 | The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. The scene is the source: `levels/kaasmarkt/maak_baan.py` only wrote its first version, and would lose what was added since. |
 | The guild table and the gate back; the banners and pennants | `levels/kaasmarkt.tscn`, nodes `Tocht` and `Feest` | Move them. The table's `reach` is 2.6 m here, so the book stays shut for who builds at the square's west edge. |
 | What the team may spend before the first wave | `rulesets/kaasmarkt.tscn` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
-| The look of a level: sky, sun, fog, bounce light, glow, colour grade | `sfeer/ochtend.tscn` | `Lucht` holds the Environment and the sky. `Zon` is the sun. `Grondnevel` is the mist that lies on the ground. |
+| The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.py` checks its rules, `tools/toon_sfeer.sh` photographs the levels. |
+| The look of a level: sky, sun, mist, colour grade, lens, what drifts in the air | The hour the level instances as `Licht`: `sfeer/ochtend.tscn`, `schemer.tscn`, `nacht.tscn` | The root's groups Sky, Sun, Mist, Grade, Lens and Zweefsel; they work live in the editor. Change the scene for every level of that hour, or the `Licht` node in one level for that level only. |
+| What every hour shares: shadows, bounce light, how the glow spreads | `sfeer/uur_basis.tscn` | `Lucht` (the Environment), `Zon`, `Grondnevel`. The hour lays its own values over these. |
+| The sky's painting: gradient, sun or moon, clouds, stars | The `sky` material of an hour; `sfeer/lucht.gdshader` | The material's parameters. |
+| How the ground is painted: grass, hay, earth, mud | A `Veld` in the level | The Colours group: the tones, `hay_amount`, `relief`, `sheen`. |
+| How the cobbles are painted | A `Straat` or `Plein` in the level | The stone tones, `stone_warm`, `joint`, `dome`, `damp`. |
 | A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
 | The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
-| How bright windows and lamps glow, how matte the models are | `sfeer/model.gdshader` | The defaults of `lamp_glow`, `roughness` and `specular`. `lamp_color` is the texture colour that glows. |
+| How the models are painted: how much of the atlas shows, how soft, how lamps glow | `sfeer/model.gdshader` | The defaults of the groups wash (`wash`, `softness`, `keep_lines`, `cut_softness`), paint (`foot_shade`, `facet_variation`, `sheen`, `brush_size`) and lamp (`lamp_glow`). Every model follows. |
+| How much one placed model differs in tone from the next | A `Model` or `Strooisel` in the level | `variation`. |
 | The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
-| The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
+| The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `sfeer/papier/thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
 
 For the park, De Warande (chapter 2):
@@ -221,7 +229,7 @@ For the park, De Warande (chapter 2):
 | The stream and the pond | `Grond/BeekIn`, `Vijver`, `BeekUit` | Their curves, `width`, `depth`, `bank`. A bank under 50 degrees can be walked out of. |
 | Where the ground is bog | `Grond/VijverMoeras`, `Grond/Rietland` | Two boggy fields 3 cm above the lawn: move, turn or size them. The rest of the park is firm. |
 | Trees, hedges, lanterns, benches, reed | `Groen`, `Tuin`, `Lantaarns` | Move them. `RietVijver*` stands sunk with its `water_margin` at -1, so it grows in the water. |
-| The dusk: sky, sun, fog, colour | `sfeer/schemer.tscn` | As `sfeer/ochtend.tscn`. |
+| The dusk: sky, sun, mist, colour | `sfeer/schemer.tscn` | An hour, as `sfeer/ochtend.tscn`. |
 | The light of the pavilion | `sfeer/koepel.tscn` | The lights under `Ramen`. |
 
 `levels/warande/maak_baan.py` wrote the first version of the level; running it
@@ -383,39 +391,59 @@ its MCP server.
 
 `tools/toon_model.sh NAME` photographs a published model in the game's light
 beside a 1.8 m post, to check its size and colours. `tools/maak_plaatje.sh
-NAME` renders its picture for the screens into `modellen/plaatjes/`.
+NAME` renders its picture for the screens into `modellen/plaatjes/`;
+`tools/maak_plaatjes.sh` holds how each picture was made and renders them all
+again.
 `tools/maak_geluid.py` makes the sounds in `modules/effecten/geluid/`.
+`tools/verzin_plaatje.sh OUT.png "PROMPT"` makes a picture from a prompt with a
+local image model, for textures and the interface. It adds no style of its own.
 
 ### The look
 
-The look is low-poly models under smooth modern light, on a cold morning.
+`docs/design.md` is the art direction: a hand-painted wooden toy town, lit and
+filmed like a miniature. It has the rules, the palette (`sfeer/palet.gd` in
+code) and target pictures in `docs/stijl/`. Three things carry it.
 
-`sfeer/ochtend.tscn` is the look of a level in one scene. `Lucht` holds the
-sky, the fog, the bounce light (SDFGI), the tonemap, the glow and the colour
-grade. `Zon` is a low, pale sun. The fog is volumetric, so the shadows of
-houses and trees cut the sunlight in it into shafts. `Grondnevel` is a wide
-fog volume that lies on the ground. The thicker, lower mist that lies only on
-the bog is not part of the look scene; it belongs to the boggy `Veld`. A level instances the scene as one node.
-To turn the sun for one level only, turn on Editable Children on that node.
+**The hour.** A level instances one hour from `sfeer/` as its node `Licht`:
+`ochtend.tscn` (first light), `schemer.tscn` (dusk) or `nacht.tscn` (night).
+An hour is one node with everything in its inspector: the sky
+(`sfeer/lucht.gdshader`: gradient, sun or moon, clouds, stars), the sun, the
+haze and the mist, the colour grade, the lens and what drifts in the air. It
+adds the nodes that do the work from `sfeer/uur_basis.tscn` when it starts.
+The mist is volumetric, so the shadows of houses and trees cut the sunlight
+in it into shafts. The lens (`sfeer/lens.gdshader`) softens and darkens the
+edge of the picture and gives it grain; the interface is drawn over it. The
+thicker, lower mist that lies only on the bog belongs to the boggy `Veld`.
+A level never has a sky or a sun of its own.
 
-A model gets its material when Godot imports it. `sfeer/model_import.gd`
-gives every surface `sfeer/model.gdshader` with the atlas of the model.
-`project.godot` names that script under `[importer_defaults]`, so a new
-`.glb` gets it too. In that material a texel of the lamp colour `#ffb84a`
-glows: paint a window or a lamp in that colour and it is lit. Amber is the
-only friendly glow. The cyan parts of a spirit glow through `glow` and
-`eye_glow` on its scene.
+**Paint, not pixels.** A model gets its material when Godot imports it.
+`sfeer/model_import.gd` calls `sfeer/model_materiaal.gd`, which gives every
+surface `sfeer/model.gdshader` and turns the model's pixel atlas into paint:
+each tile enlarged smoothly, with mipmaps. The shader shows a face as a wash
+of its tile, keeps strong lines (a plank's seam, mortar, an eye) and rounds
+the edge of a cut-out. `project.godot` names the import script under
+`[importer_defaults]`, so a new `.glb` gets it too. Godot does not import a
+model again because that script changed: run `tools/herimporteer_modellen.sh`
+after changing `model_materiaal.gd`, and after pulling such a change. The
+ground and the cobbles are painted by their shaders, without a texture.
 
-A prop that gives light is a small scene with the model and its lights, such
-as `sfeer/lantaarn.tscn` or `sfeer/huis_scheef.tscn`. Pick that scene in the
-`Model` piece instead of the `.glb`. The lights of a house sit just outside
-its window panes and have no shadow, so they warm the wall, the street and
-the fog.
+**Light.** In the model material a texel of the lamp colour `#ffb84a` glows:
+paint a window or a lamp in that colour and it is lit. Amber is the only
+friendly glow. The cyan parts of a spirit glow through `glow` and `eye_glow`
+on its scene. A prop that gives light is a small scene with the model and its
+lights, such as `sfeer/lantaarn.tscn` or `sfeer/huis_scheef.tscn`. Pick that
+scene in the `Model` piece instead of the `.glb`. The lights of a house sit
+just outside its window panes and have no shadow, so they warm the wall, the
+street and the mist.
 
 The water (`bouwdoos/water.gdshader`) is a calm surface of flat triangles.
 The shader works the triangles out per fragment, so the sheet needs no mesh.
 It mirrors the scene by marching the reflected ray across the screen, and
 falls back to the sky where the ray finds nothing.
+
+`tools/keur_stijl.py` checks what a program can check of the art direction.
+`tools/toon_sfeer.sh` photographs the levels into one sheet;
+`UUR=nacht tools/toon_sfeer.sh` shows them in another hour.
 
 ### A figure that moves
 
@@ -521,10 +549,12 @@ addons/SUCC/ the movement controller, unmodified
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
+docs/        the art direction (design.md) with its target pictures; ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
-sfeer/       the look: the morning scene, the material of the models,
-			 props that give light
+sfeer/       the look: the hours (sky, sun, mist, grade, lens), the
+			 material of the models, the palette, props that give light;
+			 papier/ is the look of all text
 modules/     gameplay: every folder can be deleted or replaced
   arena/       opens the level on every peer
   kolvers/     player bodies and movement; figuren/ are the dolls that move
@@ -548,7 +578,7 @@ modules/     gameplay: every folder can be deleted or replaced
   veldtocht/   the campaign: gates, the countdown, progress, the story
 rulesets/    ruleset scenes: which modules make up a match
 tests/       modules that test and inspect, added with --with
-tools/       publishing models, pictures and sounds
+tools/       publishing models, pictures and sounds; checking the look
 ```
 
 ## The seam

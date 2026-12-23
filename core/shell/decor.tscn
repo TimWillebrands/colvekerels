@@ -16,39 +16,7 @@
 [ext_resource type="PackedScene" path="res://modellen/slinger.glb" id="m_slinger"]
 [ext_resource type="Shader" path="res://bouwdoos/keien.gdshader" id="s_keien"]
 [ext_resource type="Shader" path="res://bouwdoos/veld.gdshader" id="s_veld"]
-
-[sub_resource type="ProceduralSkyMaterial" id="Lucht_mat"]
-sky_top_color = Color(0.1, 0.19, 0.42, 1)
-sky_horizon_color = Color(0.88, 0.55, 0.36, 1)
-sky_curve = 0.075
-ground_bottom_color = Color(0.09, 0.12, 0.2, 1)
-ground_horizon_color = Color(0.5, 0.36, 0.34, 1)
-sun_angle_max = 1.0
-
-[sub_resource type="Sky" id="Lucht_sky"]
-sky_material = SubResource("Lucht_mat")
-
-[sub_resource type="Environment" id="Lucht_env"]
-background_mode = 2
-sky = SubResource("Lucht_sky")
-ambient_light_source = 2
-ambient_light_color = Color(0.42, 0.52, 0.85, 1)
-ambient_light_sky_contribution = 0.2
-ambient_light_energy = 0.7
-tonemap_mode = 4
-ssao_enabled = true
-ssao_intensity = 1.5
-glow_enabled = true
-glow_intensity = 0.6
-glow_blend_mode = 1
-glow_hdr_threshold = 1.1
-fog_enabled = true
-fog_light_color = Color(0.34, 0.33, 0.46, 1)
-fog_mode = 1
-fog_density = 0.7
-fog_depth_begin = 16.0
-fog_depth_end = 90.0
-fog_sky_affect = 0.0
+[ext_resource type="PackedScene" path="res://sfeer/schemer.tscn" id="u_schemer"]
 
 [sub_resource type="PlaneMesh" id="Gras_vlak"]
 size = Vector2(240, 160)
@@ -61,7 +29,6 @@ size = Vector2(40, 40)
 
 [sub_resource type="ShaderMaterial" id="Straat_mat"]
 shader = ExtResource("s_keien")
-shader_parameter/pixels_per_metre = 640.0
 shader_parameter/cobble = Vector2(0.01171875, 0.009375)
 shader_parameter/width = 1.0
 shader_parameter/length_ = 1.0
@@ -93,21 +60,19 @@ _data = {
 
 [node name="Decor" type="Node3D"]
 
-[node name="Lucht" type="WorldEnvironment" parent="."]
-environment = SubResource("Lucht_env")
+[node name="Licht" parent="." instance=ExtResource("u_schemer")]
+sun_height = 24.0
+sun_energy = 0.9
+sun_direction = -50.0
+haze = 0.7
+haze_begin = 16.0
+haze_end = 90.0
 
 [node name="Kijker" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.9962, -0.0872, 0, 0.0872, 0.9962, 0, 1.9, 13)
 keep_aspect = 0
 current = true
 fov = 88.0
-
-[node name="Zon" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.6428, 0.3116, -0.6998, 0.0000, 0.9135, 0.4067, 0.7660, -0.2614, 0.5872, 0, 20, 0)
-light_color = Color(1, 0.7, 0.5, 1)
-light_energy = 0.75
-shadow_enabled = true
-directional_shadow_max_distance = 60.0
 
 [node name="Grond" type="Node3D" parent="."]
 

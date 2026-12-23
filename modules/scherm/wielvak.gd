@@ -5,8 +5,8 @@ extends PanelContainer
 
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
-const COIN := preload("res://modules/scherm/beelden/duit.png")
-const LOCK := preload("res://modules/scherm/beelden/slot.png")
+const COIN := preload("res://sfeer/papier/beelden/duit.png")
+const LOCK := preload("res://sfeer/papier/beelden/slot.png")
 
 ## How much the card pointed at grows.
 @export var selected_scale := 1.12

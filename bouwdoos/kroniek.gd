@@ -6,6 +6,8 @@ extends Model
 ## with arena.markers("kroniek") and calls show_story(). In the editor it shows
 ## a sample, so its place and size can be judged.
 
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
+
 const GROUP := &"kroniek"
 const PIXEL := 0.0025
 
@@ -27,12 +29,17 @@ const PIXEL := 0.0025
 	set(value):
 		text_size = value
 		_place()
-## The font. Empty: the engine's own.
+## Another font for the title. Empty: the small caps of the paper look.
+@export var title_font: Font:
+	set(value):
+		title_font = value
+		_place()
+## Another font for the text. Empty: that of the paper look.
 @export var font: Font:
 	set(value):
 		font = value
 		_place()
-@export var ink := Color("3a2a1c"):
+@export var ink := Color("2b2118"):
 	set(value):
 		ink = value
 		_place()
@@ -71,7 +78,6 @@ func _rebuild() -> void:
 func _make_label() -> Label3D:
 	var label := Label3D.new()
 	label.pixel_size = PIXEL
-	label.outline_size = 0
 	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.set_meta(Kit.MARK, true)
@@ -83,10 +89,13 @@ func _place() -> void:
 	if _title == null:
 		return
 	for label: Label3D in [_title, _text]:
-		label.font = font
+		Opschrift.dress(label, Opschrift.INK)
 		label.modulate = ink
 		label.width = text_width / PIXEL
 		label.position = text_offset
+	_title.font = title_font if title_font != null else Opschrift.THEME.get_font(&"font", Opschrift.HEADING)
+	if font != null:
+		_text.font = font
 	_title.font_size = title_size
 	_text.font_size = text_size
 	_text.position.y -= title_size * PIXEL * 1.35

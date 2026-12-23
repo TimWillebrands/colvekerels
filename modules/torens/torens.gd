@@ -56,6 +56,7 @@ extends "res://core/module.gd"
 const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const InputUtil = preload("res://core/input_util.gd")
 const Layers = preload("res://core/layers.gd")
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const TorenBasis = preload("res://modules/torens/toren.gd")
 
@@ -1024,8 +1025,7 @@ func _make_label() -> Label3D:
 	label.fixed_size = true
 	label.pixel_size = 0.0009
 	label.font_size = 36
-	label.outline_size = 10
-	label.outline_modulate = Color("2b2a33")
+	Opschrift.dress(label)
 	label.render_priority = 2
 	label.outline_render_priority = 1
 	add_child(label)

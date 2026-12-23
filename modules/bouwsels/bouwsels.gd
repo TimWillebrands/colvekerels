@@ -120,6 +120,7 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
 const Klim = preload("res://modules/bouwsels/klim.gd")
 const Ladder = preload("res://modules/bouwsels/ladder.gd")
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 const Passen = preload("res://modules/bouwsels/passen.gd")
 const Rit = preload("res://modules/bouwsels/rit.gd")
 const Springplank = preload("res://modules/bouwsels/springplank.gd")
@@ -1675,8 +1676,7 @@ func _make_label() -> Label3D:
 	label.fixed_size = true
 	label.pixel_size = 0.0009
 	label.font_size = 36
-	label.outline_size = 10
-	label.outline_modulate = Color("2b2a33")
+	Opschrift.dress(label)
 	label.render_priority = 2
 	label.outline_render_priority = 1
 	add_child(label)

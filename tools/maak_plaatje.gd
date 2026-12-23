@@ -15,6 +15,7 @@ extends SceneTree
 ##                                  is --zoom=2 --look=0.75
 
 const Args = preload("res://core/args.gd")
+const Materiaal = preload("res://sfeer/model_materiaal.gd")
 
 ## Rendered this many times larger and scaled down, for clean edges.
 const OVERSAMPLE := 3
@@ -104,6 +105,9 @@ func _part(text: String) -> Node3D:
 		var state := GLTFState.new()
 		if document.append_from_file(path, state) == OK:
 			model = document.generate_scene(state) as Node3D
+			if model != null:
+				# Read straight from the .glb, so dress it as the import does.
+				Materiaal.dress(model)
 	if model == null:
 		push_error("[plaatje] cannot read '%s'" % part_name)
 		return null
