@@ -10,7 +10,7 @@ wait 1
 state begin
 shot 01_begin               # the wave board and the player board send you to the table; it stands ahead
 expect begin book_open == false
-expect begin points == 1
+expect begin points == 2
 tap TAB
 wait 0.4
 state tab_weg
@@ -30,11 +30,11 @@ state open
 shot 03_open
 expect open mouse_captured == false
 expect open book_choosing == false
-tap RIGHT                   # spend the point: the first node that can be taken
+tap RIGHT                   # spend a point: the first node that can be taken
 tap ENTER
 wait 0.5
 state besteed
-expect besteed points == 0
+expect besteed points == 1
 expect besteed web_held == 2
 tap ESC
 wait 1.5

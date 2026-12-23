@@ -9,7 +9,7 @@ The left page, "Jij", is the player's growth web: about
 fifty linked nodes, with the start node of each class in that class's colour.
 The player holds their own start for free and takes the other nodes one point
 each, always next to one they hold already (points come from levelling up;
-the top-right panel says "1 punt: naar de gildetafel", or at the table and in
+the top-right panel says "2 punten en 1 gildepunt: naar de gildetafel", or at the table and in
 a level without one "[Tab] 1 punt te besteden"). The right page, "Het
 gilde", is the team's guild tree: what the guild can buy with team points,
 each node under the one it needs; it unlocks the Windmolen, the IJspegeltoren,

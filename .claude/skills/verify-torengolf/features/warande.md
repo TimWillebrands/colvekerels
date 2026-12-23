@@ -9,6 +9,7 @@ forth, and over the stream three times, to the pavilion in the south-east.
 - `warande-start`: six start spots on the forecourt, facing north up the lane; 400 coins, 3 points,
   2 guild points, 8 waves.
 - `warande-between`: a tower on the lawn between two stretches of the lane covers both.
+- `warande-table`: the guild table left of the start; the gate back beside the pavilion.
 - `warande-refuse`: no tower on the lane, on the forecourt, by the gate or in the guild's corner.
 - `warande-water`: bridges, a footbridge, and a stream one can wade through.
 - `warande-bog`: two patches of bog; the rest of the park is firm.
@@ -33,14 +34,15 @@ Known coordinates (x east, z south):
 
 | Place | Where |
 | --- | --- |
-| Start | (27, 16.4), looking north |
+| Start | (27, 16.4), looking north and a little west |
 | Cheeses, pavilion | (30, 18), (30, 25); its stair rises from (22.4, 25), its terrace is 1.5 m up |
 | Lane | gate (-37, -27), east to (-8, -27), bend, west along z = -15, bend, (-19, -3), south along x = -13, east along z = 21, north along x = 15, bend at (21.5, -25.5), south along x = 28, end (30, 15.5) |
 | Bridges in the lane | (-13, 9), (15, -8), (28, -11); the footbridge (21.5, -9.4) runs north-south, its middle about 0.7 m up |
 | Towers between two stretches | (-10, -21), (-26.5, -9), (21.5, -20), (23.6, -4.5), (22.2, 2.6) |
 | No tower | within 8.5 m of (30, 19), 5 m of the gate, 4.5 m of (18.5, 28), 3 m of (37.2, 29) |
 | Bog | x -38 to -18, z 8 to 26 outside the water; round the pond's banks |
-| Kept open | (18.5, 28), 8 by 6 m, and (37.2, 29): for the guild table and the gate to the yard |
+| Guild table | (21.2, 15.4), read from (22.6, 16.4); the book opens within 2.4 m |
+| Gate to the Gildehof | (37.2, 29), reached by (36.8, 17) |
 
 ## Gotchas
 

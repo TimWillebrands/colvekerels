@@ -11,30 +11,35 @@ expect hub campaign_gates has warande=
 expect hub campaign_story == true
 expect hub campaign_to == ""
 shot 01_hub                 # the prologue, two gates, the board
-tap C                       # choose a class here: it must travel along
+walkto 5.3 -3.8               # the guild table: the book opens there, and there only
+until book_open == true 5
+tap ESC
+wait 0.3
+tap C
 wait 0.5
 tap 2
 wait 0.5
 state ambacht
 expect ambacht class == bouwkundige
-walkto -4.5 -4              # before the gate, on its axis
-aim -7.4 1.2 -9.2
+walkto 0 0
+walkto -7.8 -1              # before the gate, on its axis
+aim -12.1 1.2 -5.3
 mouse left down
 wait 0.5
 mouse left up
 until campaign_to == kaasmarkt 5
 wait 0.8                    # the sheet with the prologue makes room
 shot 02_aftelling           # the line that counts, and the sign of the gate
-wait 1.5                    # the gates rest a moment after they were used
-aim -7.4 1.2 -9.2
+until stroke_cooldown == 0 5 # the club rests longer than the gates do
+aim -12.1 1.2 -5.3
 mouse left down
 wait 0.5
 mouse left up
 until campaign_to == "" 4   # called off
 state gebleven
 expect gebleven ruleset == proefbaan
-wait 2
-aim -7.4 1.2 -9.2
+until stroke_cooldown == 0 5
+aim -12.1 1.2 -5.3
 mouse left down
 wait 0.5
 mouse left up
