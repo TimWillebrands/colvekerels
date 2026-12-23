@@ -1,11 +1,13 @@
 # Kaasmarkt: open the book with Tab, walk the web with the arrow keys and take
-# a node with Enter; then close the book.
+# a node with Enter; then close the book. On a level without a guild table,
+# where Tab opens the book anywhere; with one, see gildetafel.txt.
+# args: --level=res://tests/kaasmarkt_baan.tscn
 wait 3
 tap 1                       # choose Mepper: its start node is held for free
 wait 1
 state before
 expect before class == mepper
-expect before points == 1
+expect before points == 2
 expect before web_held == 1
 tap TAB
 wait 0.6
@@ -18,7 +20,7 @@ shot 02_focus
 tap ENTER                   # take it
 wait 0.5
 state taken
-expect taken points == 0
+expect taken points == 1
 expect taken web_held == 2
 shot 03_taken
 tap ESC

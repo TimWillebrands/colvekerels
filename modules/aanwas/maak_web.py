@@ -46,11 +46,11 @@ ARMS = [
             ("stoommoker", "Stoommoker", "Je ballen doen 30% meer schade.", {"slag.schade": 0.3}),
         ],
         "side_next": [
-            ("plof", "Plof", "Waar je bal neerkomt, raakt hij geesten in een 15% wijdere kring.", {"slag.inslag": 0.15}),
-            ("kanonskogel", "Kanonskogel", "Waar je bal neerkomt, trekt hij geesten 50% harder naar zich toe.", {"slag.zuig": 0.5}),
+            ("plof", "Plof", "Waar je boogslag neerkomt, raakt hij geesten in een 15% wijdere kring.", {"slag.inslag": 0.15}),
+            ("kanonskogel", "Kanonskogel", "Waar je boogslag neerkomt, trekt hij geesten 50% harder naar zich toe.", {"slag.zuig": 0.5}),
         ],
         "side_prev": [
-            ("losse_pols", "Losse pols", "Je windt 12% sneller op.", {"slag.opwinden": 0.12}),
+            ("losse_pols", "Losse pols", "Je windt 12% sneller op en bent 10% eerder toe aan de volgende slag.", {"slag.opwinden": 0.12, "slag.herstel": 0.1}),
             ("volle_zwaai", "Volle zwaai", "Een slag die helemaal is opgewonden, geeft de bal 25% extra vaart.", {"slag.vol": 0.25}),
         ],
     },
@@ -107,7 +107,7 @@ INNER = [
 ]
 OUTER = [
     [("buskruit", "Buskruit", "Je knallen laden 10% sneller op.", {"knal.herladen": 0.1}),
-     ("kanonnier", "Kanonnier", "Waar je bal neerkomt, raakt hij geesten in een 8% wijdere kring, en je springt 5% hoger.",
+     ("kanonnier", "Kanonnier", "Waar je boogslag neerkomt, raakt hij geesten in een 8% wijdere kring, en je springt 5% hoger.",
       {"slag.inslag": 0.08, "loop.sprong": 0.05}),
      ("polsstok", "Polsstok", "Je springt 8% hoger.", {"loop.sprong": 0.08})],
     [("glijlijn", "Glijlijn", "Aan de tokkelbaan glijd je 15% sneller.", {"tokkel.snelheid": 0.15}),

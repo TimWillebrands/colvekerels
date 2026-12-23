@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://core/match.gd" id="1"]
+[ext_resource type="PackedScene" path="res://modules/arena/arena.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://tests/veldtocht_veld.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/kolvers.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://modules/ballen/ballen.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://modules/veldtocht/veldtocht.tscn" id="6"]
+[ext_resource type="Resource" path="res://tests/veldtocht_proef.tres" id="7"]
+[ext_resource type="PackedScene" path="res://modules/golven/golven.tscn" id="8"]
+[ext_resource type="Script" path="res://modules/golven/golf.gd" id="9"]
+[ext_resource type="Script" path="res://modules/golven/golf_groep.gd" id="10"]
+
+[sub_resource type="Resource" id="groep"]
+script = ExtResource("10")
+count = 1
+
+[sub_resource type="Resource" id="golf"]
+script = ExtResource("9")
+label = "Eentje"
+groups = Array[ExtResource("10")]([SubResource("groep")])
+
+[node name="Een" type="Node3D"]
+script = ExtResource("1")
+description = "For tests/veldtocht_module.gd."
+
+[node name="arena" parent="." instance=ExtResource("2")]
+level = ExtResource("3")
+
+[node name="kolvers" parent="." instance=ExtResource("4")]
+
+[node name="ballen" parent="." instance=ExtResource("5")]
+
+[node name="golven" parent="." instance=ExtResource("8")]
+waves = Array[ExtResource("9")]([SubResource("golf")])
+
+[node name="veldtocht" parent="." instance=ExtResource("6")]
+campaign = ExtResource("7")
+start_seconds = 1.0
+leave_seconds = 1.0
+return_seconds = 1.0
+gate_rest_seconds = 0.4

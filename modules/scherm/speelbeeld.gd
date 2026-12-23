@@ -1,22 +1,20 @@
 extends Control
 ## The play HUD: cheeses and purse, the wave, the player's class and level, the
-## crosshair with the stroke under it, the build bar and one line for hints.
+## crosshair with the wind-up and the blasts under it, what is in hand (hand.gd)
+## and one line for hints.
 ## It reads services every few frames, so it is right for late joiners and
 ## after a restart without replaying events; bus events only add the bumps.
 ##
-## The build bar shows the build menu's current group: its kinds with the
-## number keys that take them, the groups as tabs above them, and the key
-## that opens the build wheel. While it is open the bar, the hint line, the
-## crosshair and the wave board make room for it.
+## In a level with a guild table it points there: the player board says so when
+## points are waiting, and before the first wave the wave board does too.
+## While the build wheel is open the hand panel, the hint line, the crosshair
+## and the wave board make room for it.
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
-const Torenvak = preload("res://modules/scherm/torenvak.gd")
 const Vizier = preload("res://modules/scherm/vizier.gd")
 const Knallen = preload("res://modules/scherm/knallen.gd")
-
-const TORENVAK := preload("res://modules/scherm/torenvak.tscn")
-const GROEPVAK := preload("res://modules/scherm/groepvak.tscn")
+const Hand = preload("res://modules/scherm/hand.gd")
 
 ## Seconds between reading the services.
 @export var refresh_seconds := 0.1
@@ -37,8 +35,6 @@ var _message := ""
 var _message_urgent := false
 var _message_left := 0.0
 var _pulse := 0.0
-var _slots: Array[Torenvak] = []
-var _tabs: Array[PanelContainer] = []
 
 @onready var _cheese_box: Control = %KaasIcoon
 @onready var _cheeses: Label = %Kazen
@@ -51,6 +47,7 @@ var _tabs: Array[PanelContainer] = []
 @onready var _phase: Label = %Fase
 @onready var _clock: ProgressBar = %Klok
 @onready var _coming: Label = %Komt
+@onready var _table_line: Label = %Tafel
 @onready var _ask: Control = %Vraag
 @onready var _ask_text: Label = %VraagTekst
 @onready var _player_board: Control = %Spelerbord
@@ -59,22 +56,21 @@ var _tabs: Array[PanelContainer] = []
 @onready var _level: Label = %Niveau
 @onready var _experience: ProgressBar = %Ervaring
 @onready var _points: Control = %Punten
+@onready var _points_cap: Control = %PuntenKap
+@onready var _points_key: Label = %PuntenToets
 @onready var _points_text: Label = %PuntenTekst
 @onready var _crosshair: Vizier = %Vizier
-@onready var _stroke_name: Label = %Slagnaam
 @onready var _windup: ProgressBar = %Opwind
 @onready var _blasts: Knallen = %Knallen
 @onready var _aim: Control = %Midden
 @onready var _line: Label = %Regel
-@onready var _build: Control = %Bouw
-@onready var _group_row: HBoxContainer = %Groepen
-@onready var _wheel_key: Label = %WielToets
-@onready var _build_bar: HBoxContainer = %Bouwbalk
+@onready var _hand: Hand = %Hand
 
 
 func setup(context: RefCounted, owner_module: Node) -> void:
 	ctx = context
 	scherm = owner_module
+	_hand.ctx = context
 	ctx.bus.on(&"treasury.changed", _on_coins)
 	ctx.bus.on(&"waves.phase", _on_phase)
 	ctx.bus.on(&"waves.cheese", _on_cheese)
@@ -82,7 +78,6 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	ctx.bus.on(&"towers.mode", _on_mode)
 	ctx.bus.on(&"structure.denied", _on_denied)
 	ctx.bus.on(&"structures.mode", _on_mode)
-	ctx.bus.on(&"buildmenu.group", _on_mode)
 	ctx.bus.on(&"match.reset", _on_reset)
 	_class_name.text = ""
 	_refresh()
@@ -116,18 +111,22 @@ func _process(delta: float) -> void:
 # --- every frame: the things that move quickly ------------------------------
 
 func _frame() -> void:
-	var building := str(Dienst.ask(ctx, &"towers", &"selected", [], "")) != "" \
-			or str(Dienst.ask(ctx, &"structures", &"selected", [], "")) != ""
 	var wheel_open := bool(Dienst.ask(ctx, &"buildmenu", &"wheel_open", [], false))
 	_aim.visible = not wheel_open
 	_line.visible = not wheel_open
-	_build.modulate.a = 0.0 if wheel_open else 1.0
+	_hand.modulate.a = 0.0 if wheel_open else 1.0
 	_wave_board.modulate.a = 0.0 if wheel_open else 1.0
 	var charge := float(Dienst.ask(ctx, &"stroke", &"charge", [], 0.0))
 	_windup.value = charge
 	_windup.modulate.a = 1.0 if charge > 0.01 else 0.0
-	_crosshair.spread = 0.0 if building else charge
-	_stroke_name.get_parent().visible = not building and Dienst.has(ctx, &"stroke")
+	_hand.frame()
+	_crosshair.spread = 0.0 if _hand.building != "" else charge
+	_crosshair.rest = _hand.rest
+	_windup.get_parent().visible = _hand.building == "" and Dienst.has(ctx, &"stroke")
+	# A click on a resting club: the panel and the ring say why nothing came.
+	if _hand.rest > 0.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+			and InputMap.has_action(&"slag_strike") and Input.is_action_just_pressed(&"slag_strike"):
+		_hand.nudge()
 	if Dienst.has(ctx, &"blast", &"charges"):
 		_blasts.visible = true
 		_blasts.maximum = int(Dienst.ask(ctx, &"blast", &"max_charges_of_local", [], 3))
@@ -146,8 +145,7 @@ func _refresh() -> void:
 	_refresh_purse()
 	_refresh_wave()
 	_refresh_player()
-	_refresh_build_bar()
-	_refresh_stroke()
+	_hand.refresh()
 	_update_line()
 
 
@@ -194,7 +192,7 @@ func _refresh_wave() -> void:
 	_coming.visible = phase == "wacht" or phase == "eb"
 	match phase:
 		"wacht":
-			_phase.text = "De markt is nog rustig"
+			_phase.text = "Nog is alles rustig"
 			_ask_text.text = "Laat de eerste golf komen" if wave <= 1 else "Laat golf %d komen" % wave
 		"eb":
 			var left := int(ceilf(float(Dienst.ask(ctx, &"waves", &"seconds_left", [], 0.0))))
@@ -208,6 +206,11 @@ func _refresh_wave() -> void:
 				_phase.text = "Vloed! · %s op de weg" % Dienst.count(int(alive), "geest", "geesten")
 		_:
 			_phase.text = ""
+	_table_line.visible = phase == "wacht" and wave <= 1 and _has_table()
+	if _table_line.visible:
+		var waiting := _points_waiting()
+		_table_line.text = "Eerst naar de gildetafel: %s te besteden." % waiting if waiting != "" \
+				else "Wie punten heeft, besteedt ze nu, aan de gildetafel."
 	if _coming.visible:
 		_coming.text = _preview_text()
 		_coming.visible = _coming.text != ""
@@ -252,21 +255,35 @@ func _refresh_player() -> void:
 		_bump(_level, gain_colour)
 	_last_level = level
 	_experience.value = clampf(float(Dienst.ask(ctx, &"progress", &"level_progress", [me], 0.0)), 0.0, 1.0)
-	var points := int(Dienst.ask(ctx, &"progress", &"points", [me], 0))
-	var team := int(Dienst.ask(ctx, &"progress", &"team_points", [], 0))
+	# Away from the guild table no key opens the book: name the table instead.
+	var walk := _has_table() and not bool(scherm.call(&"at_table"))
+	var waiting := _points_waiting()
+	_points_cap.visible = not walk
 	if has_classes and kind == "":
 		_points.visible = true
-		(_points.get_child(0).get_child(0) as Label).text = "C"
-		_points_text.text = "kies een ambacht"
-	elif points > 0 or team > 0:
-		_points.visible = true
-		(_points.get_child(0).get_child(0) as Label).text = "Tab"
-		if points > 0:
-			_points_text.text = "%s te besteden" % Dienst.count(points, "punt", "punten")
-		else:
-			_points_text.text = "het gilde heeft %s" % Dienst.count(team, "punt", "punten")
+		_points_key.text = "C"
+		_points_text.text = "kies een ambacht aan de gildetafel" if walk else "kies een ambacht"
 	else:
-		_points.visible = false
+		_points.visible = waiting != ""
+		_points_key.text = "Tab"
+		_points_text.text = "%s: naar de gildetafel" % waiting if walk else "%s te besteden" % waiting
+
+
+## The points nobody has spent yet, the player's and the guild's: "2 punten en
+## 1 gildepunt", or "" when there are none.
+func _points_waiting() -> String:
+	var parts: Array[String] = []
+	var own := int(Dienst.ask(ctx, &"progress", &"points", [Dienst.local_id(ctx)], 0))
+	var team := int(Dienst.ask(ctx, &"progress", &"team_points", [], 0))
+	if own > 0:
+		parts.append(Dienst.count(own, "punt", "punten"))
+	if team > 0:
+		parts.append(Dienst.count(team, "gildepunt", "gildepunten"))
+	return " en ".join(parts)
+
+
+func _has_table() -> bool:
+	return scherm != null and bool(scherm.call(&"has_table"))
 
 
 ## The entry of classes.kinds() with this id, or {}.
@@ -279,56 +296,6 @@ func find_class(kind: String) -> Dictionary:
 			if entry is Dictionary and str(entry.get("id", "")) == kind:
 				return entry
 	return {}
-
-
-## What the "buildmenu" service says of itself, or {} without one.
-func _build_state() -> Dictionary:
-	var state: Variant = Dienst.ask(ctx, &"buildmenu", &"state", [], {})
-	return state if state is Dictionary else {}
-
-
-## The build menu's groups as tabs, and under them the kinds of the current
-## group, each with the number key that takes it.
-func _refresh_build_bar() -> void:
-	var found: Variant = Dienst.ask(ctx, &"buildmenu", &"groups", [], [])
-	var groups: Array = found if found is Array else []
-	var state := _build_state()
-	_build.visible = not groups.is_empty()
-	_wheel_key.text = str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
-	while _tabs.size() < groups.size():
-		var tab: PanelContainer = GROEPVAK.instantiate()
-		_group_row.add_child(tab)
-		_tabs.append(tab)
-	while _tabs.size() > groups.size():
-		_tabs.pop_back().queue_free()
-	var kinds: Array = []
-	for index in groups.size():
-		var group: Dictionary = groups[index] if groups[index] is Dictionary else {}
-		var current := str(group.get("id", "")) == str(state.get("group", ""))
-		_tabs[index].theme_type_variation = &"VakGekozen" if current else &"Vak"
-		(_tabs[index].get_node(^"Naam") as Label).text = str(group.get("label", ""))
-		if current:
-			kinds = group.get("kinds", [])
-	while _slots.size() < kinds.size():
-		var slot: Torenvak = TORENVAK.instantiate()
-		slot.size_flags_vertical = Control.SIZE_SHRINK_END
-		_build_bar.add_child(slot)
-		_slots.append(slot)
-	while _slots.size() > kinds.size():
-		_slots.pop_back().queue_free()
-	var coins := int(Dienst.ask(ctx, &"treasury", &"coins", [], 1 << 30))
-	var chosen := str(state.get("selected", ""))
-	for index in _slots.size():
-		var info: Dictionary = kinds[index] if kinds[index] is Dictionary else {}
-		var id := str(info.get("id", ""))
-		_slots[index].show_kind(info, str(info.get("key", "")), coins, id != "" and id == chosen)
-
-
-func _refresh_stroke() -> void:
-	var label: Variant = Dienst.ask(ctx, &"stroke", &"current_label")
-	if label == null:
-		label = str(Dienst.ask(ctx, &"stroke", &"current_kind", [], "")).capitalize()
-	_stroke_name.text = str(label)
 
 
 # --- the context line --------------------------------------------------------
@@ -346,21 +313,9 @@ func _update_line() -> void:
 		_line.remove_theme_font_size_override(&"font_size")
 
 
-## What the line says when nothing happened: build help, or how to get going.
+## What the line says when nothing happened: how to get going, or what the
+## place the player stands in asks for.
 func _standing_hint() -> String:
-	for service: StringName in [&"towers", &"structures"]:
-		var chosen := str(Dienst.ask(ctx, service, &"selected", [], ""))
-		if chosen == "":
-			continue
-		var label := chosen.capitalize()
-		var kinds: Variant = Dienst.ask(ctx, service, &"kinds", [], [])
-		if kinds is Array:
-			for entry: Variant in kinds:
-				if entry is Dictionary and str(entry.get("id", "")) == chosen:
-					label = str(entry.get("label", label))
-		if service == &"structures":
-			return "%s bouwen  ·  LMB plaatsen, R draaien, muiswiel: anders passen, RMB terug" % label
-		return "%s bouwen  ·  LMB plaatsen, RMB terug" % label
 	if scherm != null and scherm.call(&"is_modal_open"):
 		return ""
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not ctx.headless:
@@ -370,19 +325,20 @@ func _standing_hint() -> String:
 		return hint
 	if Dienst.ask(ctx, &"kolvers", &"on_bog_local", [], false) == true:
 		return _bog_hint()
+	if _hand.building == "" and _has_table() and bool(scherm.call(&"at_table")):
+		return "Tab: het gildeboek openslaan"
 	return ""
 
 
 ## What to do in the bog: build the first kind of piece (the deck) across,
-## with the key that takes it now: its number, or else the build wheel's.
+## from the build wheel, unless it is in hand already.
 func _bog_hint() -> String:
 	var kinds: Variant = Dienst.ask(ctx, &"structures", &"kinds", [], [])
 	if not (kinds is Array) or (kinds as Array).is_empty():
 		return "Je zakt weg in het veen"
 	var first: Dictionary = kinds[0]
-	var key := str(Dienst.ask(ctx, &"buildmenu", &"key_of", [str(first.get("id", ""))], ""))
-	if key == "":
-		key = str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
+	var in_hand := _hand.building == str(first.get("id", ""))
+	var key := "" if in_hand else str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
 	var how := " (%s)" % key if key != "" else ""
 	return "Je zakt weg in het veen  ·  leg %ss%s om erover te lopen" % [str(first.get("label", "")).to_lower(), how]
 
@@ -422,10 +378,8 @@ func _on_denied(data: Dictionary) -> void:
 	say(reason if reason != "" else "Dat kan hier niet.", true)
 	if scherm != null:
 		scherm.call(&"sound", "fout")
-	var kind := str(data.get("kind", ""))
-	for slot in _slots:
-		if slot.kind == kind:
-			slot.nudge()
+	if _hand.building != "" and _hand.building == str(data.get("kind", "")):
+		_hand.nudge()
 	_crosshair.warn = true
 	get_tree().create_timer(0.4).timeout.connect(func() -> void: _crosshair.warn = false)
 

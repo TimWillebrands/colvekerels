@@ -9,12 +9,17 @@ extends "res://core/module.gd"
 ##   --speel-torens=0                never builds
 ##   --speel-aanwas=0                never spends points; otherwise it walks the
 ##                                   web toward the big nodes of its class
-##   --speel-tempo=N                 runs the game N times as fast (default 4)
+##   --speel-tempo=N                 makes every tick N times as long (default 1). Quicker,
+##                                   but coarse: at 8 a drive moves 8 m a tick, so judge the
+##                                   balance at 1. Headless a match takes about half a minute.
 ##   --speel-golven=N                stops after N waves (default: all)
 ##   --speel-torens-max=N            builds at most N towers
 ##   --speel-raak=F                  share of its strokes that are aimed well (default 0.6)
-##   --speel-ritme=SECONDS           seconds between its strokes (default 2.0)
+##   --speel-ritme=SECONDS           seconds between its strokes at least (default 0.9,
+##                                   a full wind-up); it waits for the cooldown anyway
 ##   --speel-rapen=SECONDS           goes to a coin on the road every so many seconds (default 0: never)
+##   --speel-geduld=SECONDS          gives up as stuck after so much play (default 900);
+##                                   a longer level played by towers alone needs more
 ##   --speel-foto=DIR --speel-foto-op=30,90   saves pictures at those seconds of play (needs a window)
 ##
 ## It knows the other modules only through their services. Prints one SPEEL
@@ -22,7 +27,10 @@ extends "res://core/module.gd"
 ## (won or lost) without script errors, 1 when it got stuck.
 
 const THINK_SECONDS := 0.2
-const STUCK_SECONDS := 900.0
+## Metres down the road from the first spirit where it stands to strike.
+const STAND_AHEAD := 22.0
+## It leaves spirits farther than this alone.
+const REACH := 45.0
 
 class BotBrain extends RefCounted:
 	var yaw := 0.0
@@ -43,7 +51,8 @@ var _class := "mepper"
 var _max_waves := 0
 var _max_towers := 999
 var _skill := 0.6
-var _rhythm := 2.0
+var _patience := 900.0
+var _rhythm := 0.9
 var _collect_every := 0.0
 var _collect_wait := 0.0
 var _photo_dir := ""
@@ -55,8 +64,9 @@ var _wave_seen := 0
 var _phase_seen := &""
 var _done := false
 var _cheeses_at_wave := 0
-var _stats := {"hits": 0, "kills": 0, "leaks": 0, "built": 0, "strikes": 0, "picked": 0, "damage_ball": 0.0, "damage_impact": 0.0, "damage_tower": 0.0}
+var _stats := {"hits": 0, "kills": 0, "leaks": 0, "built": 0, "strikes": {}, "picked": 0, "damage_ball": 0.0, "damage_impact": 0.0, "damage_tower": 0.0}
 var _wave_stats := {}
+var _kinds := {}  # spirit id -> kind
 var _bad_spots: Array[Vector3] = []  # spots that turned out not to take a tower
 
 
@@ -68,13 +78,15 @@ func _module_setup() -> void:
 	_max_waves = int(str(ctx.args.get("speel-golven", "0")))
 	_max_towers = int(str(ctx.args.get("speel-torens-max", "999")))
 	_skill = float(str(ctx.args.get("speel-raak", "0.6")))
-	_rhythm = float(str(ctx.args.get("speel-ritme", "2.0")))
+	_rhythm = float(str(ctx.args.get("speel-ritme", "0.9")))
 	_collect_every = float(str(ctx.args.get("speel-rapen", "0")))
+	_patience = float(str(ctx.args.get("speel-geduld", "900")))
 	_photo_dir = str(ctx.args.get("speel-foto", ""))
 	for moment in str(ctx.args.get("speel-foto-op", "")).split(",", false):
 		_photo_times.append(float(moment))
-	Engine.time_scale = float(str(ctx.args.get("speel-tempo", "4")))
+	Engine.time_scale = float(str(ctx.args.get("speel-tempo", "1")))
 	ctx.bus.on(&"mob.hit", _on_hit)
+	ctx.bus.on(&"mob.spawned", func(data: Dictionary) -> void: _kinds[int(data["id"])] = str(data["kind"]))
 	ctx.bus.on(&"mob.died", _on_died)
 	ctx.bus.on(&"mob.leaked", _on_leaked)
 	ctx.bus.on(&"tower.built", _on_built)
@@ -97,8 +109,8 @@ func _physics_process(delta: float) -> void:
 	_thinking += delta
 	if _photo_dir != "" and not _photo_times.is_empty() and _clock >= _photo_times[0]:
 		_photo(_photo_times.pop_front())
-	if _clock > STUCK_SECONDS:
-		_finish(false, "stuck: no end after %d s of play" % int(STUCK_SECONDS))
+	if _clock > _patience:
+		_finish(false, "stuck: no end after %d s of play" % int(_patience))
 		return
 	if _thinking < THINK_SECONDS:
 		return
@@ -318,7 +330,8 @@ func _best_spot(kind: String, reach: float) -> Variant:
 	return best
 
 
-## Stands on the road ahead of the first spirit and drives balls up the road at it.
+## Stands on the road ahead of the first spirit and chooses a stroke: the boog
+## at a crowd, the drijf at a tough one or a loner, the rol at a file.
 func _fight() -> void:
 	var mobs := ctx.service(&"mobs")
 	var stroke := ctx.service(&"stroke")
@@ -339,7 +352,7 @@ func _fight() -> void:
 			first = id
 	if first < 0:
 		return
-	var stand_at := minf(furthest + 16.0, float(pad.length()) - 2.0)
+	var stand_at := minf(furthest + STAND_AHEAD, float(pad.length()) - 2.0)
 	var stand: Vector3 = pad.point_at(stand_at) + Vector3.UP * 0.1
 	var kolver: Node3D = kolvers.local_kolver()
 	if kolver.global_position.distance_to(stand) > 5.0:
@@ -348,28 +361,83 @@ func _fight() -> void:
 		else:
 			kolver.global_position = stand
 		return
-	var found: Variant = mobs.position_of(first)
-	if found == null:
+	if _strike_wait > 0.0 or float(stroke.cooldown()["left"]) > 0.0:
 		return
-	var target: Vector3 = found
-	var offset := target - kolver.global_position
-	var flat := Vector2(offset.x, offset.z).length()
-	# The loft that carries a full drive to the spirit's middle: the drive
-	# leaves at 10 degrees plus half the pitch, from 0.3 m up.
-	var speed := 48.0
-	var mods := ctx.service(&"mods")
-	if mods != null:
-		var me := ctx.net.local_id()
-		speed *= 1.0 + float(mods.total(me, &"slag.kracht")) + float(mods.total(me, &"slag.vol"))
-	var flight := flat / speed
-	var loft := atan2(offset.y - 0.3 + 4.9 * flight * flight, maxf(flat, 0.5))
+	var here := kolver.global_position
+	var crowd := -1
+	var crowd_size := 0
+	var toughest := first
+	for id: int in mobs.ids():
+		var at: Vector3 = mobs.position_of(id)
+		if at.distance_to(here) > REACH or at.distance_to(here) < 6.0:
+			continue
+		var near: int = mobs.in_range(at, 3.5).size()
+		if near > crowd_size:
+			crowd_size = near
+			crowd = id
+		if float(mobs.hp_of(id)) > float(mobs.hp_of(toughest)):
+			toughest = id
+	var kind := "drijf"
+	var target := toughest
+	if crowd_size >= 4:
+		kind = "boog"
+		target = crowd
+	elif crowd_size >= 2 and float(mobs.hp_of(toughest)) < 200.0:
+		kind = "rol"
+		target = first
+	# Where it will be when the ball gets there.
+	var pace: float = {"drijf": 55.0, "boog": 13.0, "rol": 18.0}[kind]
+	var at: Vector3 = mobs.position_of(target)
+	var seconds := Vector2(at.x - here.x, at.z - here.z).length() / pace
+	var info: Dictionary = mobs.info(_kind_of(mobs, target))
+	var ahead: float = float(info.get("speed", 2.6)) * seconds
+	at += pad.forward_at(mobs.progress_of(target)) * ahead
 	var aimed_well := randf() < _skill
+	var offset := at - here
+	var flat := Vector2(offset.x, offset.z).length()
 	_brain.yaw = atan2(-offset.x, -offset.z) + (0.0 if aimed_well else randf_range(-0.12, 0.12))
-	_brain.pitch = clampf((loft - deg_to_rad(10.0)) / 0.5, -1.2, 1.2) + (0.0 if aimed_well else randf_range(-0.1, 0.25))
-	if _strike_wait <= 0.0:
-		stroke.request_strike("drijf", 1.0)
-		_stats["strikes"] += 1
-		_strike_wait = _rhythm
+	_brain.pitch = 0.0 if aimed_well else randf_range(-0.05, 0.1)
+	var power := 1.0
+	if kind == "drijf":
+		# The drive leaves 5.5 degrees above where it looks, from 0.3 m up.
+		var flight := flat / (62.0 * _drive_bonus())
+		_brain.pitch += atan2(offset.y - 0.3 + 4.9 * flight * flight, maxf(flat, 0.5)) - deg_to_rad(5.5)
+	elif kind == "boog":
+		power = _power_for(stroke, here, flat)
+	_strike_wait = _rhythm
+	# The view follows the brain on the next tick; it aims along the view.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if stroke.request_strike(kind, power):
+		_stats["strikes"][kind] = int(_stats["strikes"].get(kind, 0)) + 1
+
+
+## The bot learns each spirit's kind from the bus, as a player sees it.
+func _kind_of(_mobs: Object, id: int) -> String:
+	return str(_kinds.get(id, "kaasdief"))
+
+
+func _drive_bonus() -> float:
+	var mods := ctx.service(&"mods")
+	if mods == null:
+		return 1.0
+	var me := ctx.net.local_id()
+	return 1.0 + float(mods.total(me, &"slag.kracht")) + float(mods.total(me, &"slag.vol"))
+
+
+## The wind-up with which a boogslag comes down this far away, by halving,
+## with the stroke's own preview.
+func _power_for(stroke: Object, here: Vector3, flat: float) -> float:
+	var low := 0.05
+	var high := 0.97
+	for step in 7:
+		var middle := (low + high) * 0.5
+		var landing: Variant = stroke.predict("boog", middle)["landing"]
+		if landing is Vector3 and Vector2(landing.x - here.x, landing.z - here.z).length() < flat:
+			low = middle
+		else:
+			high = middle
+	return high
 
 
 func _photo(moment: float) -> void:

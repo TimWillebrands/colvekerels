@@ -1,0 +1,99 @@
+# The whole campaign evening as one path: the hub (board, table, class), a ball
+# through the gate of the cheese market, a point spent at its guild table, the
+# chapter won, back in the hub with the second gate open, and on to the Warande.
+# The waves are one spirit (tests/veldtocht_kort.gd); the rest is real.
+# args: --ruleset=proefbaan --with=kort:res://tests/veldtocht_kort.gd --veldtocht-terug=1
+wait 2
+click left                  # captures the mouse
+wait 0.5
+shot 01_hof                 # both gates, the board and the table, without turning
+state hof
+expect hof campaign_gates has kaasmarkt=open
+expect hof campaign_gates has warande=locked
+walkto -5 -1.8
+face -6.2 -4.8
+wait 0.3
+shot 02_kroniek
+walkto 0 0
+walkto 5.3 -3.8               # up to the guild table: the book opens
+until book_open == true 5
+wait 0.4
+shot 03_boek
+tap ESC
+wait 0.3
+tap C
+wait 0.4
+tap 2
+wait 0.5
+state ambacht
+expect ambacht class == bouwkundige
+expect ambacht book_open == false
+walkto 0 0
+walkto -7.8 -1
+aim -12.1 1.2 -5.3
+wait 0.2
+mouse left down
+wait 0.5
+mouse left up
+until campaign_to == kaasmarkt 5
+wait 1
+shot 04_aftelling
+until ruleset == kaasmarkt 12
+wait 1.5
+shot 05_markt               # the guild table in sight at once
+state markt
+expect markt class == bouwkundige
+expect markt points == 2
+walkto 32 13
+walkto 31.2 15.8            # the guild table
+until book_open == true 5
+wait 0.4
+tap RIGHT
+tap ENTER
+wait 0.5
+state besteed
+shot 06_besteed
+expect besteed points == 1
+tap ESC
+wait 0.3
+walkto 33 12
+tap G
+until phase == gewonnen 90
+wait 2
+shot 07_gewonnen
+until ruleset == proefbaan 20
+wait 1.5
+state thuis
+shot 08_thuis               # the first gate says won, the second stands open
+expect thuis campaign_gates has kaasmarkt=won
+expect thuis campaign_gates has warande=open
+walkto 7.8 -1
+aim 12.1 1.2 -5.3
+wait 0.2
+shot 09_poort_warande
+mouse left down
+wait 0.5
+mouse left up
+until campaign_to == warande 5
+until ruleset == warande 12
+wait 1.5
+state warande
+shot 10_warande
+expect warande campaign_at == warande
+expect warande class == bouwkundige
+expect warande points == 3
+walkto 22.6 16.4              # the guild table beside the start
+until book_open == true 5
+tap ESC
+wait 0.3
+walkto 36.8 17
+face 37.2 29
+wait 0.3
+shot 11_poort_terug
+walkto 37.2 28.6 10         # in the gate back to the hub, and stand
+until campaign_to == hub 5
+until ruleset == proefbaan 12
+wait 1
+state slot
+expect slot campaign_at == hub
+quit

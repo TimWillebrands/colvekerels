@@ -1,0 +1,143 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/vonk.gd" id="1_xar71"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/gloed.tres" id="2_x0qs2"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/streep.tres" id="3_p16xp"]
+[ext_resource type="Texture2D" path="res://modules/effecten/vonken/zacht.tres" id="4_2pe3y"]
+
+[sub_resource type="Gradient" id="Gradient_e4fte"]
+offsets = PackedFloat32Array(0, 0.1, 0.45, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 0.92, 0.7, 1, 1, 0.72, 0.29, 1, 1, 0.5, 0.15, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_eoips"]
+gradient = SubResource("Gradient_e4fte")
+width = 64
+
+[sub_resource type="Curve" id="Curve_41l70"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.2), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_d3qrx"]
+width = 64
+curve = SubResource("Curve_41l70")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_uvmqq"]
+emission_shape = 1
+emission_sphere_radius = 0.15
+spread = 180.0
+initial_velocity_min = 2.0
+initial_velocity_max = 4.5
+gravity = Vector3(0, 0, 0)
+damping_min = 6.0
+damping_max = 9.0
+scale_min = 0.6
+scale_max = 1.2
+scale_curve = SubResource("CurveTexture_d3qrx")
+color_ramp = SubResource("GradientTexture1D_eoips")
+
+[sub_resource type="QuadMesh" id="QuadMesh_7tcj2"]
+material = ExtResource("2_x0qs2")
+size = Vector2(0.6, 0.6)
+
+[sub_resource type="Gradient" id="Gradient_ieo3m"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 0.72, 0.29, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_jiq1n"]
+gradient = SubResource("Gradient_ieo3m")
+width = 64
+
+[sub_resource type="Curve" id="Curve_fre6e"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_k1bdg"]
+width = 64
+curve = SubResource("Curve_fre6e")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_fualu"]
+particle_flag_align_y = true
+spread = 180.0
+initial_velocity_min = 12.0
+initial_velocity_max = 22.0
+gravity = Vector3(0, 0, 0)
+damping_min = 14.0
+damping_max = 18.0
+scale_min = 0.7
+scale_curve = SubResource("CurveTexture_k1bdg")
+color_ramp = SubResource("GradientTexture1D_jiq1n")
+
+[sub_resource type="QuadMesh" id="QuadMesh_54mfb"]
+material = ExtResource("3_p16xp")
+size = Vector2(0.07, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jv7jq"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+depth_draw_mode = 2
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(1, 0.8, 0.45, 0.9)
+albedo_texture = ExtResource("4_2pe3y")
+disable_receive_shadows = true
+billboard_mode = 1
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_71a2w"]
+size = Vector2(2.6, 2.6)
+
+[sub_resource type="TorusMesh" id="Kringvorm"]
+inner_radius = 0.9
+outer_radius = 1.0
+rings = 32
+ring_segments = 4
+
+[sub_resource type="StandardMaterial3D" id="Kringverf"]
+transparency = 1
+blend_mode = 1
+cull_mode = 2
+shading_mode = 0
+disable_fog = true
+albedo_color = Color(1, 0.72, 0.29, 0.9)
+
+[node name="Voltreffer" type="Node3D"]
+script = ExtResource("1_xar71")
+seconds = 0.7
+glow_seconds = 0.22
+grow_from = 0.3
+grow_to = 1.3
+
+[node name="Wolk" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+emitting = false
+amount = 8
+lifetime = 0.45
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_uvmqq")
+draw_pass_1 = SubResource("QuadMesh_7tcj2")
+
+[node name="Vonken" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+emitting = false
+amount = 18
+lifetime = 0.34
+one_shot = true
+explosiveness = 1.0
+visibility_aabb = AABB(-4, -2, -4, 8, 8, 8)
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_fualu")
+draw_pass_1 = SubResource("QuadMesh_54mfb")
+
+[node name="Flits" type="MeshInstance3D" parent="."]
+material_override = SubResource("StandardMaterial3D_jv7jq")
+cast_shadow = 0
+mesh = SubResource("QuadMesh_71a2w")
+
+[node name="Kring" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.8, 0, 0, 0, 0.3, 0, 0, 0, 0.8, 0, 0, 0)
+material_override = SubResource("Kringverf")
+cast_shadow = 0
+mesh = SubResource("Kringvorm")

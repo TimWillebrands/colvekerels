@@ -1,7 +1,8 @@
 # Kaasmarkt: the mist on the bog. A low mist lies on the bog and stops where the
 # ground is firm. Pick a class, stand at the square's west edge looking out over
 # the bog, build a row of decks over the brook and look from its end, then step
-# off into the bog (mist curls round the feet) and look back at the square.
+# off into the bog, wade (the mist parts round the legs), and look back at the
+# square.
 wait 3
 tap 1                       # pick a class: captures the mouse
 wait 1
@@ -11,9 +12,11 @@ wait 1.5
 state rand
 shot 01_rand_van_plein
 expect rand kolver_y < 0.2
-hold Q 0.05                 # keys only: the build bar steps from Torens to Basis
-wait 0.3
-tap 1                       # vlonder
+down Q                      # the build wheel opens on Torens
+wait 0.4
+look 200 0                  # steer right: Basis, its one kind, the vlonder
+wait 0.2
+up Q                        # let go: the vlonder is in hand
 wait 0.6
 aim 30.5 0 5
 wait 0.6
@@ -54,7 +57,11 @@ wait 2
 state dras
 shot 03_in_dras
 expect dras kolver_y < 0.2
+hold W 2                    # wade: the mist parts and closes behind
+shot 04_wadend
+state wadend
+expect wadend kolver_speed > 0.2
 face 36 10                  # look back at the square: the edge of the bog
 wait 1.5
-shot 04_terug_naar_plein
+shot 05_terug_naar_plein
 quit

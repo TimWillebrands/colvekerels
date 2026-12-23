@@ -1,0 +1,202 @@
+extends Control
+## The hand panel: what the local player holds now. With a tower or piece
+## taken up: its picture, its name, its price (red, with what is missing, when
+## the purse is short), and how to place it and put it away. Otherwise the
+## weapon: the stroke's picture, name and hint, whether the club is ready or
+## for how long it still rests, and the other strokes small beside it with
+## their number keys. Empty hands and no stroke: no panel.
+##
+## speelbeeld.gd owns it: it calls refresh() a few times a second and frame()
+## every frame. It decides nothing and takes no input. The layout is in
+## hand.tscn, an other stroke in slagvak.tscn.
+##
+## Reads, duck-typed: "towers" and "structures" (selected, kinds), "buildmenu"
+## (wheel_key), "treasury" (coins) and "stroke" (kinds, current_kind, cooldown,
+## select). A stroke service without kinds() still gives its current_label(),
+## one without cooldown() is always ready, and one without select() has no
+## number keys to show.
+
+const Dienst = preload("res://modules/scherm/dienst.gd")
+const Plaatje = preload("res://modules/scherm/plaatje.gd")
+
+const SLAGVAK := preload("res://modules/scherm/slagvak.tscn")
+
+## The seal behind a letter, for a stroke or a kind without a picture.
+@export var seal_colour := Color(0.76, 0.6, 0.38)
+@export var too_dear_colour := Color(0.62, 0.15, 0.12)
+## What the panel says of a club that may strike.
+@export var ready_text := "Slagvaardig"
+## What it says of one that rests; %s is the seconds left, such as "1,4".
+@export var resting_text := "De kolf rust nog %s s"
+
+var ctx: RefCounted
+
+## The kind in hand, or "".
+var building := ""
+## 0..1: how much of the club's rest is still to come. 0 while building.
+var rest := 0.0
+
+var _shown := ""  # what the picture shows, so it is looked up once
+var _others: Array[Control] = []
+
+@onready var _picture: Plaatje = %Plaatje
+@onready var _name: Label = %Naam
+@onready var _price: Control = %Prijs
+@onready var _amount: Label = %Bedrag
+@onready var _short: Label = %Tekort
+@onready var _hint: Label = %Hint
+@onready var _how: Control = %Doen
+@onready var _how_piece: Array[Control] = [%Draaien, %Passen]
+@onready var _club: Control = %Kolf
+@onready var _bar: ProgressBar = %Rustbalk
+@onready var _bar_text: Label = %RustTekst
+@onready var _beside: Control = %Naast
+@onready var _row: Control = %Slagen
+@onready var _wheel: Control = %Bouwen
+@onready var _wheel_key: Label = %WielToets
+
+
+## Everything but the club's rest.
+func refresh() -> void:
+	var kind := _kind_in_hand()
+	building = str(kind.get("id", ""))
+	var strokes := _strokes()
+	visible = building != "" or Dienst.has(ctx, &"stroke")
+	if building != "":
+		_show_kind(kind)
+	else:
+		_show_stroke(strokes)
+	_price.visible = building != ""
+	_how.visible = building != ""
+	_club.visible = building == ""
+	_show_others(strokes)
+	_wheel_key.text = str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
+	_wheel.visible = building == "" and _wheel_key.text != ""
+	_beside.visible = _wheel.visible or not _others.is_empty()
+	frame()
+
+
+## The club's rest, which moves every frame.
+func frame() -> void:
+	var left := 0.0
+	var total := 0.0
+	if building == "":
+		var found: Variant = Dienst.ask(ctx, &"stroke", &"cooldown", [], {})
+		if found is Dictionary:
+			left = maxf(float(found.get("left", 0.0)), 0.0)
+			total = maxf(float(found.get("total", 0.0)), left)
+	rest = left / total if left > 0.0 else 0.0
+	_bar.value = 1.0 - rest
+	_bar.theme_type_variation = &"BalkKaas" if rest <= 0.0 else &"Balk"
+	# Rounded up, so it never says 0,0 while the club still rests.
+	_bar_text.text = ready_text if rest <= 0.0 else resting_text % String.num(ceilf(left * 10.0) / 10.0, 1).pad_decimals(1).replace(".", ",")
+	if _picture.dimmed != (rest > 0.0):
+		_picture.dimmed = rest > 0.0
+
+
+## A short shake: what is in hand was refused.
+func nudge() -> void:
+	pivot_offset = size * 0.5
+	var tween := create_tween()
+	for offset: float in [-1.2, 1.2, -0.8, 0.0]:
+		tween.tween_property(self, "rotation", deg_to_rad(offset), 0.04)
+
+
+# --- a tower or piece --------------------------------------------------------
+
+## The entry of the kind taken up, with `source`, or {} with empty hands.
+func _kind_in_hand() -> Dictionary:
+	for source: StringName in [&"towers", &"structures"]:
+		var id := str(Dienst.ask(ctx, source, &"selected", [], ""))
+		if id == "":
+			continue
+		var kinds: Variant = Dienst.ask(ctx, source, &"kinds", [], [])
+		if kinds is Array:
+			for entry: Variant in kinds:
+				if entry is Dictionary and str(entry.get("id", "")) == id:
+					return (entry as Dictionary).merged({"source": source})
+		return {"id": id, "source": source}
+	return {}
+
+
+func _show_kind(kind: Dictionary) -> void:
+	var label := str(kind.get("label", building.capitalize()))
+	var cost := int(kind.get("cost", 0))
+	var missing := cost - int(Dienst.ask(ctx, &"treasury", &"coins", [], cost))
+	_name.text = label
+	_amount.text = str(cost)
+	_short.visible = missing > 0
+	_short.text = "·  %s te kort" % Dienst.count(missing, "duit", "duiten")
+	if missing > 0:
+		_amount.add_theme_color_override(&"font_color", too_dear_colour)
+	else:
+		_amount.remove_theme_color_override(&"font_color")
+	_hint.visible = false
+	for part in _how_piece:
+		part.visible = kind.get("source") == &"structures"
+	_show_picture("bouw/" + building, kind.get("icon"), building, label)
+
+
+# --- the weapon --------------------------------------------------------------
+
+## The strokes as the service lists them, each with its number `key`.
+func _strokes() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var kinds: Variant = Dienst.ask(ctx, &"stroke", &"kinds", [], [])
+	if kinds is Array:
+		for index in (kinds as Array).size():
+			if kinds[index] is Dictionary:
+				out.append((kinds[index] as Dictionary).merged({"key": str(index + 1) if index < 9 else ""}))
+	return out
+
+
+func _show_stroke(strokes: Array[Dictionary]) -> void:
+	var id := str(Dienst.ask(ctx, &"stroke", &"current_kind", [], ""))
+	var stroke := {}
+	for entry in strokes:
+		if str(entry.get("id", "")) == id:
+			stroke = entry
+	var label := str(stroke.get("label", ""))
+	if label == "":
+		label = str(Dienst.ask(ctx, &"stroke", &"current_label", [], id.capitalize()))
+	_name.text = label
+	_hint.text = str(stroke.get("hint", ""))
+	_hint.visible = _hint.text != ""
+	_show_picture("slag/" + id, stroke.get("icon"), "slag_" + id, label)
+
+
+func _show_others(strokes: Array[Dictionary]) -> void:
+	var id := str(Dienst.ask(ctx, &"stroke", &"current_kind", [], ""))
+	var others: Array[Dictionary] = []
+	if building == "":
+		others = strokes.filter(func(stroke: Dictionary) -> bool: return str(stroke.get("id", "")) != id)
+	while _others.size() < others.size():
+		var made: Control = SLAGVAK.instantiate()
+		_row.add_child(made)
+		_others.append(made)
+	while _others.size() > others.size():
+		var gone: Control = _others.pop_back()
+		_row.remove_child(gone)
+		gone.queue_free()
+	var by_key := Dienst.has(ctx, &"stroke", &"select")
+	for index in others.size():
+		var stroke := others[index]
+		var stroke_id := str(stroke.get("id", ""))
+		var label := str(stroke.get("label", stroke_id.capitalize()))
+		var node := _others[index]
+		(node.get_node(^"%Toets") as Label).text = str(stroke["key"])
+		(node.get_node(^"%Kap") as Control).visible = by_key and stroke["key"] != ""
+		(node.get_node(^"%Naam") as Label).text = label
+		var picture := node.get_node(^"%Plaatje") as Plaatje
+		var texture := Plaatje.find(stroke.get("icon"), ["slag_" + stroke_id])
+		picture.visible = texture != null
+		if texture != null:
+			picture.show_for(texture, [], label, seal_colour)
+
+
+## `key` names what is shown; the picture is set again only when it changes.
+func _show_picture(key: String, icon: Variant, picture_name: String, label: String) -> void:
+	if _shown == key:
+		return
+	_shown = key
+	_picture.show_for(icon, [picture_name], label, seal_colour)

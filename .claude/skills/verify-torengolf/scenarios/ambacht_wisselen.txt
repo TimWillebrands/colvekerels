@@ -1,6 +1,8 @@
 # Kaasmarkt: pick the Mepper with 1, take a node in the book, then change class
 # with C between waves. The change drops that node, so the first press of 2
-# only asks; the second makes the change and gives the point back.
+# only asks; the second makes the change and gives the point back. On a level
+# without a guild table, where C opens the book anywhere.
+# args: --level=res://tests/kaasmarkt_baan.tscn
 wait 3
 tap 1                       # Mepper
 wait 1
@@ -15,7 +17,7 @@ wait 0.5
 tap ESC
 wait 0.5
 state gegroeid
-expect gegroeid points == 0
+expect gegroeid points == 1
 expect gegroeid web_held == 2
 tap C                       # change class: the book in choose mode
 wait 0.6
@@ -36,6 +38,6 @@ state gewisseld
 expect gewisseld class == bouwkundige
 expect gewisseld book_open == false
 expect gewisseld web_held == 1
-expect gewisseld points == 1
+expect gewisseld points == 2
 shot 03_gewisseld
 quit

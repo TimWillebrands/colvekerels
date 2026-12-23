@@ -128,3 +128,76 @@ grow_horizontal = 0
 mouse_filter = 2
 theme_override_constants/separation = 6
 alignment = 0
+
+[node name="Verhaal" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -440.0
+offset_top = 210.0
+offset_right = 440.0
+offset_bottom = 454.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"Blad"
+
+[node name="Lijst" type="VBoxContainer" parent="Verhaal"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="VerhaalTitel" type="Label" parent="Verhaal/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Titel"
+theme_override_font_sizes/font_size = 46
+text = "De Kaasmarkt"
+horizontal_alignment = 1
+
+[node name="VerhaalPlaats" type="Label" parent="Verhaal/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+theme_override_font_sizes/font_size = 22
+text = "Veenwoude, bij de waag"
+horizontal_alignment = 1
+
+[node name="VerhaalTekst" type="Label" parent="Verhaal/Lijst"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(800, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "Het eerste licht. Op de markt liggen twintig feestkazen."
+autowrap_mode = 3
+
+[node name="Aftelling" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -500.0
+offset_top = 168.0
+offset_right = 500.0
+offset_bottom = 236.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="AftellingTekst" type="Label" parent="Aftelling"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Zweef"
+theme_override_font_sizes/font_size = 34
+text = "Naar De Kaasmarkt over 8"
+horizontal_alignment = 1
+
+[node name="AftellingUitleg" type="Label" parent="Aftelling"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Zweef"
+theme_override_font_sizes/font_size = 20
+text = "Nog een bal door een poort, en men blijft hier"
+horizontal_alignment = 1

@@ -30,6 +30,10 @@ extends "res://core/module.gd"
 ##                                             velocity, whether it stands, and
 ##                                             where its player pushes (level,
 ##                                             zero with no key held)
+##   set_local_zoom(times)                     bring the local view this many
+##                                             times nearer; 1 is as it was. The
+##                                             mouse turns it as much slower
+##   local_zoom() -> float                     how many times nearer it is now
 ##   drawn_position_of(peer_id) -> Vector3 or null   where this peer draws
 ##                                             that kolver now: a remote one is
 ##                                             drawn a little in the past
@@ -52,7 +56,9 @@ extends "res://core/module.gd"
 ## its run speed and `bog_jump` of its jump height, and landing there keeps
 ## `bog_landing_keep` of its horizontal speed. A blast still throws it out.
 ## On every peer a kolver in the bog sinks `bog_sink` into it (its state
-## carries a flag), so you see who is stuck.
+## carries a flag), so you see who is stuck, and every frame each body in group
+## "drassig" that has stir(points) is told where kolvers wade, so its mist
+## reacts.
 ##
 ## Figures that move (figuur.gd, the scenes in figuren/) follow the kolver's
 ## state, which every peer has: speed, crouch, on the ground or not, look and
@@ -72,6 +78,7 @@ const FLAG_ON_FLOOR := 2
 const FLAG_IN_BOG := 4
 ## The level group of pieces that make ground firm (Plein, Straat).
 const FIRM_GROUP := &"vaste_grond"
+const BOG_GROUP := &"drassig"
 
 ## The scene every player gets. Its root must extend kolver.gd.
 @export var kolver_scene: PackedScene
@@ -169,6 +176,11 @@ func _module_teardown() -> void:
 		ctx.net.peer_left.disconnect(_host_remove)
 
 
+func _process(_delta: float) -> void:
+	if ctx != null and not ctx.headless:
+		_stir_bogs()
+
+
 # --- service ---------------------------------------------------------------
 
 func local_kolver() -> Kolver:
@@ -226,6 +238,17 @@ func motion_local() -> Dictionary:
 	if kolver == null:
 		return {}
 	return {"pos": kolver.global_position, "vel": kolver.velocity, "on_floor": kolver.on_floor(), "wish": kolver.move_dir}
+
+
+func set_local_zoom(times: float) -> void:
+	var kolver := local_kolver()
+	if kolver != null:
+		kolver.zoom_to(times)
+
+
+func local_zoom() -> float:
+	var kolver := local_kolver()
+	return kolver.zoom() if kolver != null else 1.0
 
 
 func drawn_position_of(peer_id: int) -> Variant:
@@ -496,6 +519,18 @@ func _on_arena_loaded(_data: Dictionary) -> void:
 		kolver.firm_ground = _firm_ground
 
 
+## Tell the bogs where kolvers wade, so the mist parts there.
+func _stir_bogs() -> void:
+	var wading := PackedVector3Array()
+	for peer_id: int in _kolvers:
+		var kolver: Kolver = _kolvers[peer_id]
+		if kolver.in_bog_now():
+			wading.append(kolver.global_position)
+	for bog in get_tree().get_nodes_in_group(BOG_GROUP):
+		if bog.has_method(&"stir"):
+			bog.call(&"stir", wading)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if ctx == null or ctx.headless:
 		return
@@ -509,4 +544,4 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Screen pixels, not the stretched canvas's: the same turn at every window size.
-		kolver.brain.look(event.screen_relative * mouse_sensitivity)
+		kolver.brain.look(event.screen_relative * mouse_sensitivity / kolver.zoom())

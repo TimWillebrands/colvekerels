@@ -1,0 +1,50 @@
+# Speelgoed: no spamming. A second click right after a stroke is refused and
+# the bar shows how long is left; another kind does not dodge it. The number
+# keys choose the strokes.
+# args: --ruleset=speelgoed
+wait 3
+click left                  # the first click only captures the mouse
+wait 0.5
+state start
+expect start stroke == drijf
+expect start stroke_cooldown == 0
+tap 3
+state derde
+shot 01_rolslag
+expect derde stroke == rol
+tap 2
+state tweede
+expect tweede stroke == boog
+tap 1
+state eerste
+expect eerste stroke == drijf
+mouse left down
+wait 0.5
+mouse left up               # strike
+wait 0.5
+state geslagen
+expect geslagen strokes == 1
+expect geslagen stroke_cooldown > 1
+mouse left down             # too soon: no wind-up
+wait 0.1
+shot 02_geweigerd
+wait 0.4
+state geweigerd
+expect geweigerd stroke_charge == 0
+expect geweigerd strokes_denied == 1
+mouse left up
+tap 3                       # another kind does not dodge it
+click left
+state ontdoken
+shot 03_andere_slag
+expect ontdoken strokes == 1
+expect ontdoken strokes_denied == 2
+until stroke_cooldown == 0 5
+mouse left down
+wait 0.5
+shot 04_weer_klaar
+mouse left up
+wait 0.3
+state weer
+expect weer strokes == 2
+quit

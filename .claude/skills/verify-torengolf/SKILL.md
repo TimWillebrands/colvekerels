@@ -7,7 +7,7 @@ description: Drive the real Torengolf game (Godot 4.8) the way a player does, wi
 
 Torengolf is a co-op golf and tower-defence game in Godot 4.8. A player touches
 it through a 3D window: WASD, mouse look, left mouse to strike or build, Q for
-the build wheel and number keys to choose what to build, G, X, Tab, C. This skill starts the game solo in a virtual X display
+the build wheel to choose what to build, G, X, Tab, C. This skill starts the game solo in a virtual X display
 (`xvfb-run`) and plays a **scenario** through `Input.parse_input_event`, the
 same input path a keyboard and mouse take. Every action and its result go into
 an evidence folder.
@@ -51,7 +51,7 @@ on the wall clock instead, as on a player's machine, and then waits until it
 runs alone; use it for what depends on the real frame rate.
 
 ```sh
-.claude/skills/verify-torengolf/drive.sh toren_bouwen                       # kaasmarkt (default ruleset)
+.claude/skills/verify-torengolf/drive.sh toren_bouwen                       # kaasmarkt (drive.sh's default; the game starts in proefbaan)
 .claude/skills/verify-torengolf/drive.sh slag_en_knal                       # the toy ruleset, from its "# args:" line
 .claude/skills/verify-torengolf/drive.sh my_check --level=proefbaan         # any game argument passes through
 ```
@@ -124,12 +124,14 @@ Rules for the user path:
 - **Kaasmarkt opens the book in choose mode** (the growth web, where a class
   is chosen by taking its start) and the mouse free. `tap 1` (or `tap 2`,
   `tap 3`) takes a start, closes the book and captures the mouse. Until the
-  mouse is captured, G, the build keys, strikes and blasts are ignored.
-- **Choosing what to build** goes through the build wheel or the build bar's
-  keys: the bar starts on the group Torens (`tap 1` is the arrow tower);
-  `hold Q 0.05` steps it to the next group (Basis, Glijbanen, Navigatie), and
-  `tap N` takes the group's Nth kind. With the mouse: `down Q`, `look DX DY`,
-  `up Q`. See `features/bouwwiel.md`.
+  mouse is captured, G, the build wheel, strikes and blasts are ignored.
+- **Choosing what to build** goes through the build wheel: `down Q`, `look DX DY` to the group
+  (`0 -150` Torens, `150 0` Basis, `0 150` Glijbanen, `-150 0` Navigatie), `tap N` for its Nth
+  kind, `up Q`; or steer on to a card and let go. `hold Q 0.05` is a short tap: it puts away what
+  is in hand. With the wheel closed a number key builds nothing. See `features/bouwwiel.md`.
+- **The book lies on the guild table** in a level that has one (group `gildetafel`): Tab and C open
+  it there only. A scenario about the book itself runs on a level without a table
+  (`# args: --level=res://tests/kaasmarkt_baan.tscn`). See `features/boek.md`.
 - **Speelgoed has no classes**: the first `click left` only captures the
   mouse; strike after that.
 - The only places the driver reads game state are `state` and the aim math
@@ -137,7 +139,8 @@ Rules for the user path:
   any: a scenario that changes the game through a service skips the user path
   and proves nothing.
 - Known coordinates in `levels/kaasmarkt.tscn`: the kolver starts at about
-  (33, 6.2) on the market square. No tower may be built within 10.5 m of
+  (33, 6.2) on the market square, looking west and a little south, the guild table at (31, 18) in view
+  (its book opens within 2.6 m: (31.2, 15.8)). No tower may be built within 10.5 m of
   (38, 11); decks may. Outside the square the ground is a bog (about
   0.56 m/s, no jump): build out with decks from the yellow rings at the
   square's west edge, such as (30.5, 5), over the brook (x 25 to 31). The

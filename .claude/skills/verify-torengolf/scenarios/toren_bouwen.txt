@@ -1,5 +1,5 @@
-# Kaasmarkt: pick a class with 1, then build an arrow tower with 1 (the first
-# kind of Torens, the group the build bar shows at the start) + left mouse.
+# Kaasmarkt: pick a class with 1, then build an arrow tower (from the build
+# wheel: hold Q, up is Torens, 1 its first kind) + left mouse.
 # The market's middle is a no-build circle for towers and refuses it; the
 # square's firm east edge, outside the circle, takes it. Sell it with X. No
 # walking in the bog: the square is firm.
@@ -14,7 +14,10 @@ expect class_chosen class != ""
 expect class_chosen mouse_captured == true
 walkto 33.5 1.6             # to the north edge of the square, past the barrels
 walkto 44.5 1.6             # east along it, north of the stalls
-tap 1                       # arrow tower, key 1 of Torens (the build bar's group at the start)
+down Q                      # the build wheel: up is Torens, its key 1 the pijltoren
+look 0 -150
+tap 1
+up Q
 aim 39 0 9                  # the middle of the market: inside the no-build circle
 wait 0.5
 state verbod

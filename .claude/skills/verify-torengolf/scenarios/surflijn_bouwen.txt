@@ -10,8 +10,8 @@
 # along the aanloop past its point onto the afdaling's north face, and surf
 # (`surf A`: the ridge is to the left) over every joint to the far end, faster
 # than when the run began. Side shots from 9 m north show the ridge whole.
-# Choosing goes by the keys: a tap of Q steps the build bar's group (Torens,
-# Basis, Glijbanen, Navigatie), a number takes a kind of the group shown.
+# Choosing goes by the build wheel: hold Q, steer to a group (Torens up, Basis
+# right, Glijbanen down, Navigatie left), and a number takes a kind of it.
 wait 3
 tap 1                       # take the first class start: closes the book, captures the mouse
 wait 1
@@ -19,10 +19,10 @@ state start
 walkto 33 10                # onto the square
 walkto 35 15                # east of the ring at the west edge
 face 20 15                  # look west, over the brook
-hold Q 0.05                 # Torens > Basis
-hold Q 0.05                 # > Glijbanen
-hold Q 0.05                 # > Navigatie
-tap 3                       # Trap
+down Q                      # the build wheel: left is Navigatie, its key 3 the trap
+look -150 0
+tap 3
+up Q
 wait 0.3
 state trap_gekozen
 expect trap_gekozen build_group == navigatie
@@ -64,9 +64,10 @@ walkto 27.2 15              # up the stairs: no jump
 face 15 15
 state op_de_trap
 expect op_de_trap kolver_y >= 2.3
-hold Q 0.05                 # Navigatie > Torens
-hold Q 0.05                 # > Basis
-tap 1                       # Vlonder
+down Q                      # the build wheel: right is Basis, its key 1 the vlonder
+look 150 0
+tap 1
+up Q
 wait 0.3
 aim 22.8 4.4 15             # past the top trap's high end
 wait 0.2
@@ -78,8 +79,10 @@ state dek
 expect dek structure_spots has vlonder@22.5,4.0,15.0
 walkto 23 15                # onto the deck, 4.5 m up
 face 10 15
-hold Q 0.05                 # Basis > Glijbanen
-tap 4                       # Aanloop
+down Q                      # the build wheel: down is Glijbanen, its key 4 the aanloop
+look 0 150
+tap 4
+up Q
 wait 0.3
 aim 20.8 4.3 15             # past the deck's west edge
 wait 0.2
@@ -90,7 +93,10 @@ click left
 wait 0.4
 state aanloop
 expect aanloop structure_spots has glijbaan_aanloop@19.5,2.0,15.0
-tap 2                       # Afdaling
+down Q                      # the build wheel: down is Glijbanen, its key 2 the afdaling
+look 0 150
+tap 2
+up Q
 wait 0.3
 aim 16.8 4.2 15             # past the aanloop's point
 wait 0.2
@@ -123,7 +129,10 @@ state geland
 walkto 9 11 10              # north of the afdaling's end, inside where the bend goes
 wait 0.5
 face 9.5 15
-tap 3                       # Bocht
+down Q                      # the build wheel: down is Glijbanen, its key 3 the bocht
+look 0 150
+tap 3
+up Q
 wait 0.3
 aim 9.8 1.5 14.2            # the afdaling's north face, near its low end
 wait 0.2
@@ -140,7 +149,10 @@ click left
 wait 0.4
 state bocht
 expect bocht structure_spots has glijbaan_bocht@6.0,0.0,14.8
-tap 1                       # Glijbaan
+down Q                      # the build wheel: down is Glijbanen, its key 1 the glijbaan
+look 0 150
+tap 1
+up Q
 wait 0.3
 aim 4.6 1.75 12.6           # the bocht's inner face, near its far end
 wait 0.2

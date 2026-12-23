@@ -1,7 +1,7 @@
 # Build decks and other pieces
 
-The player picks a piece from the build wheel (hold Q, steer, let go) or with
-the build bar's keys (tap Q to its group, then its number; see bouwwiel.md):
+The player picks a piece from the build wheel (hold Q, steer, let go or press
+its number; see bouwwiel.md):
 a see-through ghost of it glides to
 where it would go, green with "Vlonder · 5 duiten" where it may stand, red with
 the reason where not, and a small light shows the socket it would join. In
@@ -21,8 +21,8 @@ time, and climb a ladder hung from an edge.
 
 - `piece-select`: the build wheel's groups hold the pieces: Basis (1 Vlonder), Glijbanen
   (1 Glijbaan, 2 Afdaling, 3 Bocht, 4 Aanloop) and Navigatie (1 Tokkelbaan, 2 Springplank, 3 Trap,
-  4 Ladder). With the build bar on a group its number keys take them, with cost and lock; the
-  same key again or right mouse leaves.
+  4 Ladder). With the build wheel on a group its number keys take them; right mouse or a
+  short tap of Q leaves.
 - `piece-grid`: on open ground the ghost lands on the 2 m grid, turned from where the player faces;
   R turns it a quarter.
 - `piece-fine-turn`: on open ground (no socket in reach, so one way to fit) the mouse wheel turns the
@@ -58,8 +58,8 @@ time, and climb a ladder hung from an edge.
   edge at the front door: a deck aimed at the door lies flush in front of it. In kaasmarkt 20 of 29
   doors are free; the rest are blocked by a neighbour, barrels, a cart or the level's edge.
 - `bog-hint`: standing in the bog (not building), the line under the crosshair reads
-  "Je zakt weg in het veen · leg vlonders (Q) om erover te lopen", with the key that takes a deck
-  now: 1 while the build bar shows Basis, else the build wheel's key.
+  "Je zakt weg in het veen · leg vlonders (Q) om erover te lopen", with the build wheel's key, or
+  without a key while a deck is in hand.
 - `piece-stack`: aimed at a deck's middle the next deck stands 1 m higher; R turns it.
 - `piece-variant`: the mouse wheel tries the other ways a piece fits.
 - `piece-ramp`: Glijbaan is a level ridge 8 m long and 2.5 m up with two steep faces down to the
@@ -178,14 +178,14 @@ A tower against decks and a deck at a door (`toren_aan_vlonder.txt`):
 
 - **Door.** `walkto 33.5 4`, a Vlonder at `aim 33 0.6 -0.1`: `world_joins` 1. The stall's awning is in
   the picture from there; from (31.8, 4.8) the deck shows.
-- **Row and tower.** Four decks from the ring at (30.5, 5), `walkto 27.5 5`, the bar on Torens,
+- **Row and tower.** Four decks from the ring at (30.5, 5), `walkto 27.5 5`, the pijltoren from the build wheel,
   `tap 1`, `aim 23.5 0.45 5` at the row's free edge: the ghost stands square with the row.
   `click left`, `wait 5`: `towers` 1, `world_joins` 3 (door, ring, tower's side).
 - **X at the last deck.** `aim 24.2 0.5 5.6`, `tap X`: `structures` one less, `towers` still 1.
 
 A row closed by a stretched deck (`vlonder_rekken.txt`):
 
-- **Tower off the grid.** `walkto 32.2 7.6`, `face 20 5`, `tap 1` (the bar shows Torens), `aim 20.1 0 5`
+- **Tower off the grid.** `walkto 32.2 7.6`, `face 20 5`, the pijltoren from the build wheel, `aim 20.1 0 5`
   three times, `click left`: the tower stands in the meadow, about 12 degrees turned to face the
   builder. Further out than x 20 at z 5 keeps its corners off the road.
 - **The row.** `hold Q 0.05`, `tap 1` (Vlonder), the ring at (30.5, 5) and three decks over the brook
@@ -202,7 +202,7 @@ A deck against a tower (`vlonder_aan_toren.txt`):
   (twice), `click left`, `wait 5`: `towers` 1, `world_joins` 0. The tower turns to face the builder,
   so its sides are a little off the axes.
 - **Lit sides.** `walkto 44.5 1.6` (out from under the stall's awning, which the camera hits),
-  `hold Q 0.05` (the bar steps from Torens to Basis), `tap 1`: the tower's free west side shows a yellow bar along its plinth at deck height.
+  the vlonder from the build wheel: the tower's free west side shows a yellow bar along its plinth at deck height.
 - **Deck.** `aim 48 0.3 2.2` (twice; low on the tower's north side), `click left`: `structures` 1,
   `world_joins` 1, the deck at about (48.6, 0, 1.8).
 - **On it.** `click right`, `walkto 45.5 1.0` (round the lamp post), `walkto 48 1.5`: `kolver_y` 0.5;
@@ -294,7 +294,7 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
   blocked there and the grid cell beside it was free: the ghost turns red. Aim further away.
 - Run one drive.sh at a time: two Xvfb runs side by side ended one run early ("NO GRAB").
 - Without a "progress" service that has `unlocked(id)` every piece is unlocked. With the guild's
-  unlocks in, Tokkelbaan and Springplank show a lock in the bar until bought.
+  unlocks in, Tokkelbaan and Springplank show a lock on the build wheel until bought.
 - Coin amounts follow the scenes (`cost` on each piece, `refund` on the module). Compare with
   another snapshot, not fixed numbers.
 - A ladder has no solid collision: the ball and the build aim go through it, and only X (which

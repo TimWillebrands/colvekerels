@@ -1,0 +1,48 @@
+# The campaign on foot: a shut gate that says why, standing in an open one,
+# arriving, and walking back to the hub through the gate on the market.
+# args: --ruleset=proefbaan
+wait 2
+click left
+walkto 5.3 -3.8               # the guild table: the book opens there, and there only
+until book_open == true 5
+tap ESC
+wait 0.3
+tap C
+wait 0.5
+tap 3
+wait 0.5
+walkto 7.8 -1               # against the doors of the Warande
+face 12.1 -5.3
+hold W 1.5
+wait 1.2
+state dicht
+shot 01_dicht               # the doors are shut and a note says so
+expect dicht campaign_to == ""
+expect dicht ruleset == proefbaan
+walkto 0 0
+walkto -7.8 -1
+walkto -11.9 -5.1            # in the doorway of the cheese market, and stand
+until campaign_to == kaasmarkt 5
+until ruleset == kaasmarkt 12
+wait 2
+state markt
+shot 02_markt
+expect markt campaign_at == kaasmarkt
+expect markt class == hardrijder
+walkto 33 10
+walkto 38 15
+walkto 39.5 17.4
+face 39.5 20
+wait 0.5
+shot 03_terugpoort
+walkto 39.5 19.6            # in the gate back to the hub, and stand
+until campaign_to == hub 5
+until ruleset == proefbaan 12
+wait 1.5
+state thuis
+shot 04_thuis
+expect thuis campaign_at == hub
+expect thuis class == hardrijder
+expect thuis campaign_gates has kaasmarkt=open
+expect thuis campaign_story == false   # the prologue is told once
+quit

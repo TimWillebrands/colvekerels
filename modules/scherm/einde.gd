@@ -2,8 +2,14 @@ extends Control
 ## The end of the match: won or lost, a few numbers gathered from bus events
 ## during the match, and a button to play again. The numbers count from when
 ## this peer joined.
+##
+## In a chapter of a campaign (service "campaign") it tells how the chapter
+## ended, and while everyone is on the way back to the hub the time until then
+## stands where the button was.
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
+
+@export var back_text := "%s over %d"
 
 var ctx: RefCounted
 var scherm: Node
@@ -19,6 +25,7 @@ var _cleared := 0
 @onready var _sub: Label = %Onder
 @onready var _numbers: GridContainer = %Getallen
 @onready var _again: Button = %Opnieuw
+@onready var _back: Label = %Terug
 
 
 func setup(context: RefCounted, owner_module: Node) -> void:
@@ -31,6 +38,17 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	ctx.bus.on(&"treasury.changed", _on_coins)
 	ctx.bus.on(&"waves.cleared", func(_data: Dictionary) -> void: _cleared += 1)
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.bus.on(&"campaign.story", _tell)
+	# Whoever travelled with a screen open gets the pointer back on arrival.
+	if ctx.session.erase("scherm_open") and get_window().has_focus():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## A match that is left with a screen open (this one, or the book) frees the
+## pointer. The next match of the session has to know, to take it again.
+func _exit_tree() -> void:
+	if ctx != null and scherm.call(&"is_modal_open"):
+		ctx.session["scherm_open"] = true
 
 
 func open_screen() -> void:
@@ -44,6 +62,7 @@ func open_screen() -> void:
 				else "De geesten druipen af. Wat over is, wordt vanavond gegeten."
 	else:
 		_sub.text = "De geesten zijn er met alle kaas vandoor. Morgen is er weer markt."
+	_tell(Dienst.ask(ctx, &"campaign", &"story", [], {}))
 	var rows: Array = [
 		["Golven afgeslagen", "%d van %d" % [_cleared, count] if count > 0 else str(_cleared)],
 		["Geesten geveld", str(_felled)],
@@ -66,6 +85,7 @@ func open_screen() -> void:
 		_numbers.add_child(value_label)
 	_again.disabled = not Dienst.has(ctx, &"waves", &"request_restart")
 	_again.text = "Nog een keer"
+	_show_way_back()
 	visible = true
 	modulate.a = 0.0
 	_sheet.pivot_offset = _sheet.size * 0.5
@@ -77,6 +97,25 @@ func open_screen() -> void:
 
 func close_screen() -> void:
 	visible = false
+
+
+## How the chapter ended, in place of the usual line.
+func _tell(told: Dictionary) -> void:
+	if str(told.get("kind", "")) in ["won", "lost"]:
+		_sub.text = str(told.get("text", ""))
+
+
+func _process(_delta: float) -> void:
+	if visible:
+		_show_way_back()
+
+
+func _show_way_back() -> void:
+	var going: Dictionary = Dienst.ask(ctx, &"campaign", &"countdown", [], {})
+	_again.visible = going.is_empty()
+	_back.visible = not going.is_empty()
+	if not going.is_empty():
+		_back.text = back_text % [str(going.get("title", "")), ceili(float(going.get("seconds", 0.0)))]
 
 
 func _on_again() -> void:

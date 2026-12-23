@@ -51,6 +51,8 @@ func _run() -> void:
 	var classes: Object = ctx.service(&"classes")
 	_expect("clicking a start chose its class", classes != null and str(classes.class_of(ctx.net.local_id())) == "bouwkundige")
 	_expect("and closed the book", _modal() == "")
+	var stroke: Object = ctx.service(&"stroke")
+	_expect("the hand panel shows the real stroke", stroke != null and _in_hand() == str(stroke.current_label()))
 	await _shot("02_wacht")
 	# Under xvfb the mouse cannot be captured, so gameplay keys are ignored;
 	# ask the services directly.
@@ -58,6 +60,7 @@ func _run() -> void:
 	if towers != null:
 		towers.select("pijltoren")
 	await _wait(0.5)
+	_expect("and the real tower that is taken up", _in_hand() == "Pijltoren")
 	await _shot("03_bouw")
 	if towers != null:
 		towers.select("")
@@ -112,6 +115,12 @@ func _grow_and_buy() -> void:
 		_wheel(web, str(held[0]["id"]))
 	await _wait(0.3)
 	await _shot("08_boek_dichtbij")
+
+
+## The name on the hand panel, "" while there is none.
+func _in_hand() -> String:
+	var hand := _find(&"Hand")
+	return (hand.get_node(^"%Naam") as Label).text if hand != null and hand.is_visible_in_tree() else ""
 
 
 func _find(node_name: StringName) -> Control:

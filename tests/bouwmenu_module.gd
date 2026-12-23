@@ -69,8 +69,6 @@ func _module_setup() -> void:
 		_events.append("opened %s" % data["group"]))
 	ctx.bus.on(&"buildmenu.closed", func(data: Dictionary) -> void:
 		_events.append("closed %s%s" % [data["picked"], " tap" if data["tap"] else ""]))
-	ctx.bus.on(&"buildmenu.group", func(data: Dictionary) -> void:
-		_events.append("group %s" % data["group"]))
 	ctx.bus.on(&"tower.denied", func(data: Dictionary) -> void:
 		_denied.append(str(data["reason"])))
 	ctx.bus.on(&"structure.denied", func(data: Dictionary) -> void:
@@ -143,24 +141,23 @@ func _real(menu: Object, towers: Object, structures: Object, purse: NepSchatkist
 	await _frame()
 
 	var state: Dictionary = menu.state()
-	_expect("at rest: closed, the first group current, nothing in hand",
+	_expect("at rest: closed, set to open on the first group, nothing in hand",
 			not state["open"] and state["group"] == ids[0] and state["selected"] == "" and state["hover"] == "", state)
 
-	# Taking a kind up goes through its own module and makes its group current.
+	# Taking a kind up goes through its own module and the wheel opens on its group.
 	var piece: Dictionary = open.filter(func(kind: Dictionary) -> bool: return kind["source"] == "structures")[0]
 	var tower: Dictionary = open.filter(func(kind: Dictionary) -> bool: return kind["source"] == "towers")[0]
 	_events.clear()
 	_expect("pick takes up a piece", menu.pick(piece["id"]) and structures.selected() == piece["id"] and menu.selected() == piece["id"], structures.selected())
-	_expect("and makes its group current", menu.state()["group"] == piece["category"] and _events.has("group %s" % piece["category"]), _events)
-	_expect("and names its key", menu.key_of(piece["id"]) == _kind(menu, piece["id"])["key"] and menu.key_of(tower["id"]) == "", menu.key_of(piece["id"]))
+	_expect("and the wheel opens on its group", menu.state()["group"] == piece["category"], menu.state()["group"])
 	_expect("pick takes up a tower, and the piece is put away", menu.pick(tower["id"]) and towers.selected() == tower["id"] and structures.selected() == "", [towers.selected(), structures.selected()])
-	_expect("the tower's group is current", menu.state()["group"] == tower["category"], menu.state()["group"])
+	_expect("the wheel opens on the tower's group", menu.state()["group"] == tower["category"], menu.state()["group"])
 	_expect("pick('') puts everything away", menu.pick("") and menu.selected() == "", menu.selected())
 	_expect("an unknown kind is refused", not menu.pick("bestaat_niet") and menu.selected() == "", menu.selected())
 	_denied.clear()
 	var before: String = menu.state()["group"]
 	_expect("a locked kind is refused, with the reason", not menu.pick(locked[0]["id"]) and menu.selected() == "" and _denied == ["Nog op slot"], _denied)
-	_expect("and its group does not become current", menu.state()["group"] == before or locked[0]["category"] == before, menu.state()["group"])
+	_expect("and the wheel does not open on its group for it", menu.state()["group"] == before or locked[0]["category"] == before, menu.state()["group"])
 
 	# What the wheel's text needs: how a locked kind is unlocked, and what
 	# letting go does with the pointer on it.
@@ -178,28 +175,22 @@ func _real(menu: Object, towers: Object, structures: Object, purse: NepSchatkist
 	menu.close_wheel(false)
 	_expect("closed, nothing is aimed and letting go does nothing", menu.state()["aimed"].is_empty() and menu.state()["let_go"] == "", menu.state())
 
-	# The number keys: the kinds of the current group.
-	menu.set_group(tower["category"])
+	# The number keys are the wheel's: closed, they are somebody else's.
 	var slot := int(_kind(menu, tower["id"])["key"]) - 1
-	_expect("a number key takes the kind in its slot", menu.pick_slot(slot) and towers.selected() == tower["id"], towers.selected())
-	_expect("the same key puts it away", menu.pick_slot(slot) and towers.selected() == "", towers.selected())
-	_expect("a key without a kind does nothing", not menu.pick_slot(99) and menu.selected() == "", menu.selected())
-	var walked: Array[String] = []
-	for step in groups.size():
-		menu.step_group()
-		walked.append(menu.state()["group"])
-	var around := ids.duplicate()
-	for step in ids.find(tower["category"]) + 1:
-		around.push_back(around.pop_front())
-	_expect("stepping walks every group and comes round", walked == around, walked)
-	_expect("an unknown group is refused", not menu.set_group("bestaat_niet") and menu.state()["group"] == tower["category"], menu.state()["group"])
+	_expect("with the wheel closed a number key takes nothing", not menu.pick_slot(slot) and menu.selected() == "" and menu.key_of(tower["id"]) == "", menu.selected())
+	menu.open_wheel()
+	_steer_to(menu, _at(_group(menu, tower["category"])["angle"], 0.3))
+	_expect("open, it names the key of a kind it shows", menu.key_of(tower["id"]) == str(slot + 1) and menu.key_of(piece["id"]) == "", menu.key_of(tower["id"]))
+	_expect("a key without a kind does nothing", not menu.pick_slot(99) and menu.selected() == "" and menu.wheel_open(), menu.selected())
+	_expect("and a number key takes the kind in its slot", menu.pick_slot(slot) and towers.selected() == tower["id"] and not menu.wheel_open(), towers.selected())
+	menu.pick("")
 
-	# A kind taken up behind the menu's back makes its group current too.
+	# A kind taken up behind the menu's back sets the group the wheel opens on too.
 	progress.open = true
 	await _frame()
 	var far: Dictionary = locked.filter(func(kind: Dictionary) -> bool: return kind["category"] != tower["category"]).front()
 	ctx.service(StringName(far["source"])).select(far["id"])
-	_expect("a kind taken up elsewhere makes its group current", menu.state()["group"] == far["category"] and menu.selected() == far["id"], menu.state())
+	_expect("the wheel opens on the group of a kind taken up elsewhere", menu.state()["group"] == far["category"] and menu.selected() == far["id"], menu.state())
 	menu.pick("")
 
 	# The wheel reaches every kind: toward its group, out, and along the ring.
@@ -245,15 +236,16 @@ func _stand_ins(menu: Object, real_towers: Object, real_structures: Object) -> v
 	var fan: Array = groups[0]["kinds"].map(func(kind: Dictionary) -> float: return rad_to_deg(angle_difference(0.0, kind["angle"])))
 	_expect("six kinds fan out wider than their quarter", _near(fan, [-75.0, -45.0, -15.0, 15.0, 45.0, 75.0]), fan)
 	var pair: Array = groups[2]["kinds"].map(func(kind: Dictionary) -> float: return rad_to_deg(kind["angle"]))
-	_expect("two kinds share their quarter, key 1 on the left like the build bar", _near(pair, [202.5, 157.5]) and groups[2]["turn"] == -1 and groups[0]["turn"] == 1, pair)
+	_expect("two kinds share their quarter, key 1 on the left", _near(pair, [202.5, 157.5]) and groups[2]["turn"] == -1 and groups[0]["turn"] == 1, pair)
 
 	# Opening, the middle, and leaving without choosing.
-	menu.set_group("basis")
+	menu.pick("b1")
+	menu.pick("")
 	_events.clear()
-	_expect("the wheel opens on the current group, pointing at nothing", menu.open_wheel() and menu.wheel_open()
+	_expect("the wheel opens on the group last taken from, pointing at nothing", menu.open_wheel() and menu.wheel_open()
 			and menu.state()["shown"] == "basis" and menu.state()["hover"] == "" and menu.state()["pointer"] == Vector2.ZERO, menu.state())
 	_expect("it does not open twice", not menu.open_wheel(), _events)
-	_expect("letting go at once would be a tap", menu.state()["let_go"] == "step" and menu.state()["aimed"].is_empty(), menu.state()["let_go"])
+	_expect("letting go at once with empty hands does nothing", menu.state()["let_go"] == "nothing" and menu.state()["aimed"].is_empty(), menu.state()["let_go"])
 	menu.steer(Vector2(0.1, 0.05))
 	_expect("the middle points at nothing", menu.state()["hover"] == "" and menu.state()["hover_group"] == "", menu.state())
 	menu.steer(Vector2(0.0, -0.4))
@@ -263,7 +255,7 @@ func _stand_ins(menu: Object, real_towers: Object, real_structures: Object) -> v
 	await get_tree().create_timer(float(menu.get(&"tap_seconds")) + 0.15).timeout
 	_expect("after a while letting go there does nothing", menu.state()["let_go"] == "nothing", menu.state()["let_go"])
 	_expect("letting go there chooses nothing", menu.release_wheel() == "" and menu.selected() == "" and not menu.state()["open"], menu.selected())
-	_expect("and the current group stays", menu.state()["group"] == "basis" and _events == ["opened basis", "closed "], _events)
+	_expect("and it will open on the same group again", menu.state()["group"] == "basis" and _events == ["opened basis", "closed "], _events)
 
 	# Near the middle the pointer changes group freely; on the ring of kinds
 	# it holds on to its group for as far as that group's kinds fan out.
@@ -281,13 +273,21 @@ func _stand_ins(menu: Object, real_towers: Object, real_structures: Object) -> v
 	_expect("and back: that group keeps the pointer in its own quarter", menu.state()["hover"] == "b1", menu.state()["hover"])
 	_expect("right mouse (closing without choosing) takes nothing", menu.close_wheel(false) == "" and menu.selected() == "", menu.selected())
 
-	# A short tap steps to the next group; a number key with the wheel open
+	# A short tap puts away what is in hand; a number key with the wheel open
 	# takes from the group it shows.
-	menu.set_group("torens")
 	_events.clear()
 	menu.open_wheel()
-	_expect("a tap steps to the next group and takes nothing", menu.release_wheel() == "" and menu.state()["group"] == "basis" and menu.selected() == ""
-			and _events == ["opened torens", "closed  tap", "group basis"], _events)
+	_expect("a tap with empty hands does nothing", menu.release_wheel() == "" and menu.selected() == "" and menu.state()["group"] == "basis"
+			and _events == ["opened basis", "closed  tap"], _events)
+	menu.pick("t2")
+	menu.open_wheel()
+	_expect("opening the wheel keeps what is in hand; a tap would put it away", menu.selected() == "t2" and menu.state()["let_go"] == "put_away", menu.state())
+	_expect("a tap puts it away", menu.release_wheel() == "" and menu.selected() == "" and not menu.wheel_open(), menu.selected())
+	menu.pick("t2")
+	menu.open_wheel()
+	await get_tree().create_timer(float(menu.get(&"tap_seconds")) + 0.15).timeout
+	_expect("a long hold without steering keeps it", menu.state()["let_go"] == "nothing" and menu.release_wheel() == "" and menu.selected() == "t2", menu.selected())
+	menu.pick("")
 	menu.open_wheel()
 	_steer_to(menu, _at(PI, 0.3))
 	_expect("the keys are those of the group the wheel shows", menu.key_of("n2") == "2" and menu.key_of("b1") == "", [menu.key_of("n2"), menu.key_of("b1")])
@@ -346,6 +346,10 @@ func _point_at(menu: Object, id: String) -> Dictionary:
 ## Moves the wheel's pointer to `point` in one motion.
 func _steer_to(menu: Object, point: Vector2) -> void:
 	menu.steer(point - (menu.state()["pointer"] as Vector2))
+
+
+func _group(menu: Object, id: String) -> Dictionary:
+	return menu.groups().filter(func(group: Dictionary) -> bool: return group["id"] == id)[0]
 
 
 func _kind(menu: Object, id: String) -> Dictionary:

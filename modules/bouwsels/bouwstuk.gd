@@ -29,14 +29,15 @@ const Passen = preload("res://modules/bouwsels/passen.gd")
 @export var id := "bouwstuk"
 ## The name the player reads.
 @export var label := "Bouwstuk"
-## One or two plain sentences for the build bar.
+## One or two plain sentences for the build wheel and the hand panel.
 @export_multiline var description := ""
 ## The group of the build menu this kind is listed under, such as "basis",
 ## "glijbanen" or "navigatie".
 @export var category: StringName = &"basis"
 ## Duiten, before the builder's discount (bouwsel.korting).
 @export var cost := 5
-## A picture for the build bar, 256 x 256. May be missing; the bar shows text then.
+## A picture for the build wheel and the hand panel, 256 x 256. May be missing;
+## they show text then.
 @export_file("*.png") var icon := ""
 ## On: can be built from the first minute. Off: the team must unlock it
 ## (service "progress"; without that service every kind is unlocked).

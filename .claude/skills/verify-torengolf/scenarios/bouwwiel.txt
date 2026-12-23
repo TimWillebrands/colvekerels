@@ -7,8 +7,9 @@
 # crosshair was before it opened. After that: the wheel with a kind the purse
 # cannot pay, leaving with right mouse (no blast), a stroke being wound up when
 # the wheel opens (put down, not struck), Tab, C and G while it is open (none
-# acts), a twitch of the mouse (chooses nothing), and the keys alone: a tap of
-# Q for the next group, a number key for a kind of the group the bar shows.
+# acts), a twitch of the mouse (chooses nothing), a number key for a kind of the
+# group the open wheel shows, and a short tap of Q, which puts away what is in
+# hand and does nothing with empty hands.
 # `look DX DY` steers the wheel: 320 pixels is the way out to the ring of kinds,
 # and the first 80 are the seal, where nothing is chosen.
 # Runs at 1280x720 too (VERIFY_SIZE=1280x720).
@@ -18,7 +19,7 @@ wait 1
 state start
 expect start build_group == torens
 expect start wheel_open == false
-shot 01_balk                # the build bar: "Q houden: bouwwiel", the groups, the towers on keys 1 to 3
+shot 01_slag_in_hand        # the hand panel: the stroke, and "Q houden: bouwwiel"; no build bar
 walkto 31.8 14.2            # across the road to the square's south-west part
 wait 0.6                    # the kolver slides on a little, away from the spot
 face 44 14                  # look east over the square (+X)
@@ -27,7 +28,7 @@ wait 0.3
 down Q                      # the wheel opens
 wait 0.4
 state open
-shot 02_wiel_open           # four groups around the seal "Niets"; the towers, the current group, fanned out
+shot 02_wiel_open           # four groups around the seal "Niets"; the towers, the first group, fanned out
 expect open wheel_open == true
 expect open wheel_hover == ""
 look 200 0                  # steer right: Basis, and its one kind
@@ -141,18 +142,39 @@ expect niet_vast wheel_open == false
 expect niet_vast tower_selected == ""
 expect niet_vast structure_selected == ""
 expect niet_vast build_group == rustig.build_group
-hold Q 0.05                 # keys only: a short tap is the next group
+tap 1                       # with the wheel closed a number key builds nothing
+wait 0.3
+state cijfer
+expect cijfer tower_selected == ""
+expect cijfer structure_selected == ""
+hold Q 0.05                 # a short tap with empty hands does nothing
 wait 0.3
 state tik
 expect tik wheel_open == false
-expect tik build_group == basis
-tap 1                       # key 1 of the group the bar shows
-wait 0.4
+expect tik build_group == rustig.build_group
+expect tik structure_selected == ""
+down Q
+look 150 0                  # Basis
+wait 0.2
+tap 1                       # key 1 of the group the wheel shows
+wait 0.2
+up Q
+wait 0.3
 state toets
-shot 09_toetsen             # the bar shows Basis, the vlonder in hand
+shot 09_vlonder_in_hand     # the hand panel: the vlonder, its price, how to place it and put it away
+expect toets wheel_open == false
 expect toets structure_selected == vlonder
-tap 1                       # the same key puts it away
+hold Q 0.05                 # a short tap puts it away
 wait 0.3
 state uit
 expect uit structure_selected == ""
+down Q                      # the pijltoren, dearer than the purse, from the open wheel
+look 0 -150
+tap 1
+up Q
+wait 0.4
+state duur_in_hand
+shot 10_toren_te_duur       # the hand panel: the price in red, and what is missing
+expect duur_in_hand tower_selected == pijltoren
+click right
 quit

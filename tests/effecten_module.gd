@@ -82,6 +82,7 @@ func _shots(dir: String) -> void:
 	var plan: Array = [
 		["raak", 0.07, func() -> void: _hit(air, 22.0, &"bal")],
 		["raak_groot", 0.07, func() -> void: _hit(air, 75.0, &"bal")],
+		["voltreffer", 0.08, func() -> void: _direct(air, &"drijf", 52.0)],
 		["raak_pijl", 0.06, func() -> void: _hit(air, 8.0, &"toren.pijltoren")],
 		["ijsscherven", 0.12, func() -> void: _hit(air, 45.0, &"toren.ijspegeltoren")],
 		["vervliegen", 0.35, func() -> void: _died(air, &"kaasdief")],
@@ -194,6 +195,11 @@ func _storm(at: Vector3, weight: int) -> void:
 			_bus(&"mob.pushed", {"id": 2, "pos": at, "metres": 5.0})
 		if randf() < 0.05:
 			_bus(&"mob.impact", {"pos": at, "radius": 3.5, "by": _me, "smak": 100.0})
+		if randf() < 0.3:
+			_direct(at, [&"drijf", &"boog", &"rol"].pick_random(), randf_range(2, 60))
+		if randf() < 0.05:
+			_bus(&"stroke.denied", {"peer": _me, "left": 1.0})
+			_bus(&"stroke.selected", {"peer": _me, "kind": &"rol"})
 		if randf() < 0.05:
 			_bus(&"mob.leaked", {"id": 3, "kind": &"kaasdief", "pos": at, "steals": 1})
 			_bus(&"waves.cheese", {"left": 10, "max": 20, "lost": 1, "pos": at})
@@ -207,6 +213,12 @@ func _storm(at: Vector3, weight: int) -> void:
 
 func _hit(at: Vector3, amount: float, source: StringName) -> void:
 	_bus(&"mob.hit", {"id": 1, "kind": &"kaasdief", "pos": at, "amount": amount, "by": _me, "source": source, "left": 10.0})
+
+
+## A direct hit of a struck ball, after so many metres through the air.
+func _direct(at: Vector3, stroke: StringName, flown: float) -> void:
+	_bus(&"mob.struck", {"id": 1, "pos": at, "by": _me, "stroke": stroke, "amount": 90.0, "flown": flown, "rolled": 0.0, "heat": 0.0})
+	_hit(at, 90.0, &"bal")
 
 
 func _died(at: Vector3, kind: StringName) -> void:

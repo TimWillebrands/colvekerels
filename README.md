@@ -14,8 +14,12 @@ road to a hamlet's cheese market in six waves. The team strikes balls at them,
 builds three kinds of tower anywhere beside the road, builds out from the
 market with decks, ramps, ziplines and launchers that join at their edges,
 picks one of three classes by taking its start on a web of linked nodes, and
-grows along the way: each player on that web, the team on the guild's tree. It is the ruleset the game starts with; the toy is
-still there as `--ruleset=speelgoed`.
+grows along the way: each player on that web, the team on the guild's tree. The toy is still there as `--ruleset=speelgoed`.
+
+The game starts in the **proefbaan**, the test range, which is also the hub of
+a campaign, the Kaasnacht: there it is called de Gildehof, the practice yard of
+the kolfgilde of Veenwoude. Its gates lead to the chapters: the cheese market,
+and after that the park De Warande. See "A campaign" below.
 
 ## Run
 
@@ -36,20 +40,45 @@ godot --path . -- --solo                     # straight into an offline match
 godot --path . -- --host                     # open a session on port 24565
 godot --path . -- --join=192.168.1.20        # join one (address[:port])
 godot --path . -- --solo --ruleset=speelgoed # the toy: a test course and pins
-godot --path . -- --solo --ruleset=proefbaan # the test range: every system, no waves
+godot --path . -- --solo --ruleset=kaasmarkt # straight into the cheese market
+godot --path . -- --solo --ruleset=warande   # chapter 2: the park, a winding lane at dusk
 godot --path . -- --solo --level=proefbaan   # another level than the ruleset's
 godot --headless --path . -- --host          # dedicated host, no window
 ```
 
+Without `--ruleset` a session starts in `proefbaan`: every system, no waves,
+and the gates of the campaign. `--ruleset` and `--level` count for the first
+match only; a journey through a gate brings its own.
+
 Controls: `WASD` move, `Space` jump (hold it to keep your speed from hop to
 hop), `Ctrl` crouch, `Shift` sprint, hold left mouse to wind up and release to
-strike, `R` or the mouse wheel to change stroke, right mouse for a blast (aim at
-your feet to jump with it), `T` to stand the pins up again, `Esc` to free the
-mouse. Rebind them in Project Settings, Input Map.
+strike, `1`, `2` and `3` to choose a stroke (`R` or the mouse wheel goes to the
+next one), right mouse for a blast (aim at your feet to jump with it), `T` to
+stand the pins up again, `Esc` to free the mouse. Rebind them in Project
+Settings, Input Map.
+
+The three strokes each want time to recover, and changing stroke does not get
+around that. The Drijfslag flies flat and fast, zooms in while you wind up and
+hits one spirit harder the farther it has flown. The Boogslag is the only one
+that explodes: it pulls spirits together where it lands and hurts them all. The
+Rolslag grows as it rolls: the ball colours, then glows, then throws sparks,
+and each time it hits harder and goes through more spirits.
+
+In the proefbaan you start between the story board and the guild table (which
+holds the book: points, and `C` for another class), with a gate on either side:
+the village on the left, the park on the right. A ball struck through a gate, or a kolver standing still in
+it, sends everyone to that chapter after a countdown. Using a gate while the
+countdown runs calls it off. A gate in the chapter leads back the same way,
+and after a win or a loss everyone is brought back.
 
 In the cheese market: `G` begins the first wave and calls the next one early
-(that pays), `X` sells the tower you look at, `C` opens the book to change class between waves,
-`Tab` opens the book where points are spent, `F3` shows the debug overlay.
+(that pays), `X` sells the tower you look at, `F3` shows the debug overlay.
+Points are spent in the guild's book. In a level with a guild table it lies
+there: walk up to the table before the first wave or between two waves and it
+opens by itself, once per visit; `Tab` opens it there again (during a wave
+too), and `C` opens it to change class between waves. Anywhere else they only
+say where the book lies. In a level without a guild table `Tab` and `C` open it
+everywhere.
 Hold `Q` for the build wheel: the groups (Torens, Basis, Glijbanen and
 Navigatie) lie around its middle, the kinds of the group you steer the mouse
 toward fan out beyond it as cards (key 1 on the left, or on top), and letting
@@ -60,10 +89,12 @@ build wheel a block of text names the kind under the needle and its price,
 says in red when the purse is short or how the guild unlocks it, and says
 what letting go of `Q` does. While the build wheel is open the view stays
 still and nothing is struck, blasted or placed, and no other key acts (`Tab`,
-`C`, `G` wait until it closes). Without the mouse: the build bar shows one
-group, a tap of `Q` steps to the next, and the number keys take its kinds
-(the same key puts it away). With a tower in hand left mouse builds and right
-mouse leaves.
+`C`, `G` wait until it closes); a number key takes that kind of the group it
+shows. The build wheel is the one way to choose what to build. The panel at the
+bottom shows what is in hand: a tower or piece with its price and how to place
+it, or else the stroke, whether the club is ready, and the other strokes.
+With a tower in hand left mouse builds; right mouse or a short tap of `Q` puts
+it away.
 The ground outside the market square is a bog, so the way out
 starts at the square's edge: in build mode yellow rings mark the free spots
 along it, and a deck aimed at one stands there with its outer edge on the
@@ -100,16 +131,21 @@ Almost everything is a scene or a property. Code is for behaviour.
 | --- | --- | --- |
 | A level | `levels/proefbaan.tscn` | Move, turn, size and add pieces. |
 | The test range: dummies, spirit sources, pieces that stand from the start | `levels/proefbaan.tscn` | `Oefenpop` is a spirit that stands still and comes back (kind, health, board). `Geestenbron` sends walkers down its lane while G is on. `Bouwwerk` is a build piece placed in the level. Add them from `bouwdoos/`. |
+| The Gildehof: the gates, the story board, the guild table | `levels/proefbaan.tscn`, node `Tocht` | Move and turn them. Keep x -5 to 5 before the strike range clear. The size of the board's letters is `title_size` and `text_size` on `Kroniek`. |
+| The Gildehof's dressing: banners, pennants, feast table; the village and the park in the distance | `levels/proefbaan.tscn`, nodes `Feest` and `Verte` | Move them. The models are `vaandel`, `slinger` and `feesttafel`. |
 | The test range's purse, points, boards and meter | `rulesets/proefbaan.tscn` | Nodes `schatkist`, `aanwas` and `proef`. |
+| A campaign: its story, its chapters, their order | `veldtochten/kaasnacht.tres` | `prologue`, `hub`, `chapters`; each chapter's `ruleset`, `requires` and texts. See "A campaign". |
+| How long a countdown to a journey runs, the words on the gates | `modules/veldtocht/veldtocht.tscn`, or the node `veldtocht` in a ruleset | `start_seconds`, `leave_seconds`, `return_seconds`, `gate_rest_seconds`, the Words group. |
+| A gate: where it leads, its doorway, its sign | The `Tochtpoort` in a level | `chapter`, `doorway`, `doorstep`, `hold_seconds`, the sign's size, place and colours. |
 | How a kolver looks | `modules/kolvers/kolver.tscn` | The nodes under `Rig/Lijf`. |
 | How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
 | How the bog holds a kolver | `rulesets/kaasmarkt.tscn`, node `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |
-| The mist on the bog: on or off, thickness, height, colour, drift, puff size | The level, its boggy `Veld` (`levels/kaasmarkt.tscn`, node `Grond/Veld`) | The Mist group: `mist`, `mist_thickness`, `mist_height`, `mist_colour`, `mist_drift`, `mist_puff_size`, `mist_spacing`, `mist_max_puffs` (the bound on its cost), `mist_clear_near`. |
-| The mist at the feet of a kolver that wades | `modules/kolvers/voetnevel.tscn` | `amount`, `lifetime`, the process material (ring, swirl), the material's `colour` and `thickness`. |
-| How a puff of mist looks: shape, wisps, soft edges | `bouwdoos/veennevel.gdshader` | The shader; both mists use it. |
+| The mist on the bog: on or off, thickness, height, colours, glow, drift, how it reacts to a kolver | The level, its boggy `Veld` (`levels/kaasmarkt.tscn`, node `Grond/Veld`) | The Mist group: `mist`, `mist_colour`, `mist_deep_colour`, `mist_thickness`, `mist_height`, `mist_edge`, `mist_clear_near`; Glow: `mist_glow_colour`, `mist_glow`, `mist_glow_wisps` (the wandering lights); Veils: `mist_veil_size`, `mist_veil_speed`, `mist_drift`; Stir: `mist_stir`, `mist_stir_reach`, `mist_stir_settle`. All work live in the editor. |
+| How the veils of the mist are drawn, and the clouds they are drawn from | `bouwdoos/veennevel.gdshader`, `bouwdoos/veennevel_ruis.tres` | The shader (`VEILS` is how many lie above each other: fewer is cheaper); the noise's `frequency`, octaves and warp. |
 | A ball: mass, bounce, size, look | `modules/ballen/bal_klei.tscn` | The RigidBody3D and its children. |
 | A pin | `modules/kegels/kegel.tscn` | The same. |
-| The strokes: loft, speed, spin, how many | `rulesets/speelgoed.tscn`, node `slag` | The `kinds` list. |
+| The strokes: cooldown, loft, speed, damage, impact, growth, zoom, preview line, how many | `modules/slag/slag.tscn` | The `soorten` list; each kind's groups are Flight, Hitting spirits, Growth with distance flown, Growth with distance rolled and Aiming. |
+| How a rolling ball colours, glows and throws sparks | `modules/ballen/gloed.tscn` | The root's colours and energies, `heat` (0 to 3) to look at a stage in the editor, and the nodes `Licht`, `Halo` and `Vonken`. |
 | The blast, the wind-up time, ball limits | `rulesets/speelgoed.tscn` | The module node's properties. |
 | Which systems are in the game | `rulesets/speelgoed.tscn` | Add, remove or swap child nodes. |
 | The HUD, the wind-up bar, the menu | `modules/hud/hud.tscn`, `modules/slag/slag.tscn`, `core/shell/menu.tscn` | The `Scherm` layer and its controls. |
@@ -123,7 +159,7 @@ For the cheese market:
 | What a wave pays, the pause between waves, more players | The same | `wave_bonus_*`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player`. |
 | A kind of spirit: hp, speed, reward, cheeses it steals, gait | `modules/geesten/soorten/*.tres` | Its properties. |
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
-| What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. |
+| What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. What each stroke makes of these is on the stroke itself (`modules/slag/slag.tscn`). |
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
 | Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn`, `trap.tscn`, `ladder.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
@@ -135,8 +171,10 @@ For the cheese market:
 | How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
 | How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; `rulesets/kaasmarkt.tscn`, node `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1, 1, 0.4, 0.4). On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
 | Which pieces, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
-| The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels` (mouse pixels from the middle to the cards), `dead_zone` (the seal, where a twitch chooses nothing), `kinds_from`, `kind_step_deg`, `kind_step_max_deg`, `tap_seconds`. A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
-| The build wheel's look and motion, the build bar | `modules/scherm/bouwwiel.tscn`, `wielvak.tscn` (a card), `wielgroep.tscn` (a group's name), `speelbeeld.tscn` (node `Bouw`) | The root's Size, Colours and Motion groups (`radius`, `caption_gap` for the text block beside it, `needle_short`, `group_alpha`, `open_seconds`, `fan_seconds`, ...), the nodes (`Uitleg` is the text block). |
+| The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels` (mouse pixels from the middle to the cards), `dead_zone` (the seal, where a twitch chooses nothing), `kinds_from`, `kind_step_deg`, `kind_step_max_deg`, `tap_seconds` (a shorter press puts away what is in hand). A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
+| The build wheel's look and motion | `modules/scherm/bouwwiel.tscn`, `wielvak.tscn` (a card), `wielgroep.tscn` (a group's name) | The root's Size, Colours and Motion groups (`radius`, `caption_gap` for the text block beside it, `needle_short`, `group_alpha`, `open_seconds`, `fan_seconds`, ...), the nodes (`Uitleg` is the text block). |
+| The panel that shows what is in hand | `modules/scherm/hand.tscn`, `slagvak.tscn` (another stroke beside it) | The nodes, and on the root `ready_text`, `resting_text`, `too_dear_colour`, `seal_colour`. The ring of a resting club is on `speelbeeld.tscn`, node `Vizier` (`rest_radius`, `rest_colour`). |
+| Where the book opens | a `Gildetafel` in the level; `modules/scherm/scherm.tscn` | On the piece `reach`, `reach_height`, the Sign and the Lantern group. On the module, Guild table: `table_opens_book`, `table_visit_ends_seconds`, `table_text`; and `pick_class_at_start`. |
 | A class: bonuses, text, look, colour | `modules/ambachten/mepper.tres`, `bouwkundige.tres`, `hardrijder.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/mepper.tscn`, `bouwkundige.tscn`, `hardrijder.tscn` | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
 | The movements themselves | `art/kolver_mepper-NN.crocotile`, `kolver_bouwkundige-NN.crocotile`, `kolver_hardrijder-NN.crocotile` | The Theatre acts, then publish again. See "A figure that moves". |
@@ -144,7 +182,9 @@ For the cheese market:
 | The growth web: nodes, bonuses, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `links`, `position`, `size` and `start_for`. `maak_web.py` beside it lays out a new web from its tables (and overwrites edits). |
 | The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
-| The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. |
+| The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. The scene is the source: `levels/kaasmarkt/maak_baan.py` only wrote its first version, and would lose what was added since. |
+| The guild table and the gate back; the banners and pennants | `levels/kaasmarkt.tscn`, nodes `Tocht` and `Feest` | Move them. The table's `reach` is 2.6 m here, so the book stays shut for who builds at the square's west edge. |
+| What the team may spend before the first wave | `rulesets/kaasmarkt.tscn` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
 | The look of a level: sky, sun, fog, bounce light, glow, colour grade | `sfeer/ochtend.tscn` | `Lucht` holds the Environment and the sky. `Zon` is the sun. `Grondnevel` is the mist that lies on the ground. |
 | A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
 | The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
@@ -152,6 +192,25 @@ For the cheese market:
 | The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
+
+For the park, De Warande (chapter 2):
+
+| To change | Open | And edit |
+| --- | --- | --- |
+| The waves of the chapter | `rulesets/warande.tscn`, node `golven` | The `waves` list, kept in this scene; `difficulty` for the whole chapter. |
+| What the team may spend before the first wave | `rulesets/warande.tscn` | `start_coins` on `schatkist`, `start_points` and `start_team_points` on `aanwas`. |
+| The guild table and the gate back | `levels/warande.tscn`, node `Tocht` | Move them. |
+| The lane | `levels/warande.tscn`, `Laan/Pad` | Draw the curve. Keep about 12 m between stretches that run side by side, so a tower between them reaches both. Where the lane meets the stream, move a `Bruggen/Brug*` along: the lawn makes no dam (`dam_under_roads` is off). |
+| The stream and the pond | `Grond/BeekIn`, `Vijver`, `BeekUit` | Their curves, `width`, `depth`, `bank`. A bank under 50 degrees can be walked out of. |
+| Where the ground is bog | `Grond/VijverMoeras`, `Grond/Rietland` | Two boggy fields 3 cm above the lawn: move, turn or size them. The rest of the park is firm. |
+| Trees, hedges, lanterns, benches, reed | `Groen`, `Tuin`, `Lantaarns` | Move them. `RietVijver*` stands sunk with its `water_margin` at -1, so it grows in the water. |
+| The dusk: sky, sun, fog, colour | `sfeer/schemer.tscn` | As `sfeer/ochtend.tscn`. |
+| The light of the pavilion | `sfeer/koepel.tscn` | The lights under `Ramen`. |
+
+`levels/warande/maak_baan.py` wrote the first version of the level; running it
+again overwrites edits made in the editor. The park's own models are `koepel`,
+`parkbrug` (a level bridge for a lane), `parkbank`, `heg`, `standbeeld`,
+`fontein` and `riet`.
 
 A property changed on a module inside a ruleset scene is kept in that ruleset
 only; the module's own scene holds the defaults.
@@ -192,10 +251,14 @@ metre a second) and `bog_jump` of its jump height (0: the jump key does
 nothing there, or holding it would hop across faster than wading), and a
 landing from the air keeps `bog_landing_keep` of its horizontal speed. Houses, models, blocks
 and built pieces are firm. A low mist lies on the bog, so a player sees where it is: the boggy
-`Veld` builds it from a mask of the places a kolver would sink in (the field, minus what a firm
-piece covers, minus ground under a `Water` sheet), as GPU particles born only there, and builds
-it again with the field; in the editor also when a `Plein` or a `Straat` changes. A headless host
-builds none. A kolver in the bog has a cloud of mist at its feet on every peer (`in_bog_now()`). A blast still throws a kolver out. `kolver.gd`
+`Veld` lays one flat sheet over itself, and its shader draws a few thin, glowing veils above
+each other in it. The sheet reads a map the `Veld` makes of the places a kolver would sink in (the
+field, minus its hole, minus what a firm piece covers, minus ground under a `Water` sheet), as the
+distance to the edge, so the mist ends softly there; `mist_at(point)` tells how much may lie at a
+place. The map is made again with the field; in the editor also when a `Plein` or a `Straat`
+changes. A headless host builds none. Where a kolver wades, on every peer (`in_bog_now()`), the
+kolvers module tells the bog with `stir(points)`: the veils twist, part and light up there and
+close behind it. A blast still throws a kolver out. `kolver.gd`
 derives its config in one place, from the base tuning, the bonuses
 (`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales
 `stop_speed` with the bog too: below it Quake friction takes a fixed bite
@@ -241,11 +304,14 @@ Create Node dialog:
 | `Kegelveld` | A block of pins; shows ghost pins in the editor. |
 | `Pad` | The road the spirits take: a Path3D with a `width`, drawn on the ground. No tower stands on it. |
 | `Kaasmarkt` | Where the road ends: the cheeses on it are the team's lives. |
+| `Gildetafel` | The guild table with the guild's book: in a level that has one the book opens there and nowhere else. Put it near the start places, its +Z side toward the reader. `reach` is how near a kolver must stand; a yellow disc shows it in the editor. |
 | `Bouwverbod` | A circle where no tower may be built. Decks and other pieces may, unless `forbids_pieces` is on. |
 | `Aanleg` | A row of spots where a build piece may stand: the start of a way out from a quay, a platform, a jetty. Its +Z points away from the firm side; `length` and `spacing` set the row. Shows yellow dots in the editor. |
-| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast, under a low mist (the Mist group) that stops at firm pieces and open water. |
+| `Veld` | The ground: grass that wears to earth beside every `Pad` and sinks along every `Sloot`. `boggy` makes it a bog that holds a kolver fast, under a low, glowing mist (the Mist group) that stops at firm pieces and open water. |
 | `Sloot`, `Water` | A stream or ditch drawn like a road, and the sheet of water that fills it. |
 | `Straat`, `Plein` | Cobbles along a `Pad`, and a cobbled square. Paint only. `firm` makes a boggy `Veld` under them firm: on for a `Plein`, off for a `Straat`. A `Plein` with `build_from_edges` on offers a row of spots just inside each edge, like an `Aanleg` (`spot_spacing`, `spot_inset`). |
+| `Tochtpoort` | A gate to a chapter of the campaign, or back to the hub when `chapter` is empty. Its +Z is the side you come from. Shows its sign and its doorway in the editor. |
+| `Kroniek` | A board that shows the campaign's story. |
 | `Strooisel` | Strews one model over a circle: grass, flowers, bushes. Keeps off roads and water. |
 
 The box pieces build themselves from their properties, for blocking out.
@@ -257,6 +323,33 @@ A new kind of piece is a `@tool` script in `bouwdoos/` that builds itself with
 `bouwdoos/kit.gd`; `blok.gd` is the shortest example. A new kind of marker is
 a node that adds itself to a group; a module finds it with
 `arena.markers(group)`.
+
+### A campaign
+
+A campaign (a *veldtocht*) is a hub, a row of chapters and a story. The hub
+and every chapter are ordinary rulesets, and the module `veldtocht` takes the
+whole session from one to the other. Everything is made in the editor:
+
+1. **A chapter.** Make a ruleset with the module
+   `modules/veldtocht/veldtocht.tscn` in it and the campaign's file in its
+   `campaign`. Without that module nobody would come back, so the gate stays
+   shut. A chapter is won or lost when its waves are (`waves.phase`).
+2. **Its place in the story.** Open the campaign (`veldtochten/*.tres`), add a
+   `Hoofdstuk` to `chapters` and fill in its `id`, `title`, `place`, `ruleset`,
+   what it `requires` (ids of chapters to win first) and its texts. While the
+   ruleset does not exist yet the gate says that the road is not built.
+3. **A gate.** Put a `Tochtpoort` in the hub's level and pick the chapter in
+   its inspector. Put one with an empty `chapter` in the chapter's own level:
+   that one leads back. Keep it out of the way of the balls people play with.
+4. **A new campaign.** Make a new resource of type `Veldtocht` in
+   `veldtochten/`, set its `id` and `hub`, and give the hub's `veldtocht` node
+   and those of the chapters that file.
+
+The host keeps the progress: which chapters are won, and with how many cheeses
+at best. It is saved in `user://veldtocht-ID.json`; guests see the progress of
+the host they play with. `--veldtocht-bestand=PATH` uses another file, and
+`--veldtocht-bestand=geen` none. `--veldtocht-terug=0` leaves everyone in the
+chapter after a win or a loss, with the button to play again; the tests use it.
 
 ### Making a model
 
@@ -367,6 +460,7 @@ bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
 modellen/    models the game loads, made from art/ by tools/
+veldtochten/ campaigns: a story, its chapters and the hub
 sfeer/       the look: the morning scene, the material of the models,
 			 props that give light
 modules/     gameplay: every folder can be deleted or replaced
@@ -385,9 +479,10 @@ modules/     gameplay: every folder can be deleted or replaced
   golven/      the waves, the cheeses, winning and losing
   torens/      towers: placing, building, shooting, selling
   bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers, stairs, ladders
-  bouwmenu/    choosing what to build: the groups, the build wheel, the number keys
+  bouwmenu/    choosing what to build: the groups and the build wheel
   effecten/    what you see and hear when something happens
   scherm/      the screens of the cheese market
+  veldtocht/   the campaign: gates, the countdown, progress, the story
 rulesets/    ruleset scenes: which modules make up a match
 tests/       modules that test and inspect, added with --with
 tools/       publishing models, pictures and sounds
@@ -433,9 +528,13 @@ ctx.bus.emit(&"stroke.struck", {...})
 ctx.provide(&"balls", self)                    # offer a service
 ctx.service(&"balls")                          # use one; may be null
 
+ctx.travel("kaasmarkt")                        # the host takes everyone to another ruleset
+ctx.session                                    # what outlives a match, on this peer
+
 ctx.net.is_host()
 ctx.net.on_event(&"slag:strike", handler)      # handler(sender_id, data)
 ctx.net.send_to_host(&"slag:strike", data)     # any peer asks the host
+ctx.net.on_host_event(&"slag:struck", handler) # only the host tells this: a client who sends it is not heard
 ctx.net.broadcast(&"slag:struck", data)        # the host tells everyone
 ctx.net.stream_down(name, hz, encode, decode)  # host to clients, unreliable
 ctx.net.stream_up(name, hz, encode, decode)    # client to host, unreliable
@@ -446,6 +545,15 @@ ctx.net.create_set(name, on_spawn, on_despawn) # host-owned things on all peers
 rigid bodies that the host simulates and clients see: give it one factory
 that instantiates a scene. On clients the same scene is frozen and moved.
 
+`ctx.travel(ruleset)` ends the match and starts one with another ruleset (a
+name from `rulesets/` or a path) for the whole session. Only the host can; it
+returns false when it cannot (a client, no such scene, or a journey already
+begun). The connections stay and every module is made anew. What must outlive
+the match goes in `ctx.session`, a Dictionary that lasts until the session is
+left. Each peer has its own and nothing in it is sent, so send what others must
+know. Use one key per module (`ctx.session["ambachten"]`), and keep plain values
+in it: nodes and resources of a match are gone after it.
+
 Modules set up and start in the order they have in the ruleset scene.
 
 ### Contracts in the speelgoed ruleset
@@ -453,10 +561,10 @@ Modules set up and start in the order they have in the ruleset scene.
 | Service | Provided by | Offers |
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
-| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `gesture(peer, name)` |
-| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`. A struck ball is live until it first touches something solid. |
+| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `gesture(peer, name)`, `set_local_zoom(times)`, `local_zoom()` |
+| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`, `deflect_ball(id, velocity)` (a spirit turns it; the stroke goes on), `ball_in_play(id)`, `ball_flown(id)` and `ball_rolled(id)` (metres since the stroke), `set_heat(id, heat)`, `ball_heat(id)`. A struck ball is live until it first touches something solid. |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
-| `stroke` | slag | `request_strike(kind, power)`, `kind_ids()`, `current_kind()` |
+| `stroke` | slag | `kinds()`, `kind_ids()`, `current_kind()`, `current_label()`, `select(id)`, `cooldown()`, `charge()`, `cancel()`, `request_strike(kind, power)` (false while it recovers), `predict(kind, power)`, `boost(ball)` (on the host: what the stroke makes of that ball's hit now) |
 | `blast` | knal | `request_blast()`, `charges()` |
 
 Any service may offer `debug_text()`; the HUD shows what it finds.
@@ -468,6 +576,8 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | `stroke.struck` | slag, on every peer | `peer`, `ball`, `kind`, `power` |
 | `stroke.windup` | slag, for the local player | `peer`, `charge` |
 | `stroke.swung` | slag, for the local player, before the host answers | `peer`, `kind`, `power` |
+| `stroke.denied` | slag, for the local player who strikes too soon | `peer`, `left` (seconds) |
+| `stroke.selected` | slag, for the local player | `peer`, `kind` |
 | `world.blast` | knal, on every peer | `pos`, `radius`, `speed`, `by` |
 | `ball.landed` | ballen, on the host, once per stroke | `ball`, `pos`, `vel` (just before the touch), `mass` |
 
@@ -475,7 +585,7 @@ Any service may offer `debug_text()`; the HUD shows what it finds.
 | --- | --- | --- |
 | `startplek` | `Startplek` | `global_position` |
 | `kegelveld` | `Kegelveld` | `positions()` |
-| `drassig` | `Veld` with `boggy` on | nothing: it is the body a kolver stands on |
+| `drassig` | `Veld` with `boggy` on | nothing for the ground: it is the body a kolver stands on. `stir(points)`: where kolvers wade this frame, so its mist reacts; the kolvers module calls it every frame on a peer with a window |
 | `vaste_grond` | `Plein`, `Straat` | `covers(point, margin)`: true where it makes the ground firm |
 | `aanleg` | `Aanleg`, `Plein` | `sockets()`: spots in the world where a piece's foot fits, `[{kind: "top", fits: ["voet"], xf, twists, base}]`; read when a level loads |
 | `aansluiting` | every socket node (`aansluiting.gd`) in the tree: under a piece, a tower, a house or any level node | its `kind`, `fits`, `twists`, `width` and `global_transform`; its parent is the owner. `Aansluiting.revision` changes when one enters or leaves the tree. A ghost has none. |
@@ -495,17 +605,21 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
-| `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, current group, what is pointed at, what letting go does), `pick(id)`, `pick_slot(slot)`, `selected()`, `set_group(id)`, `step_group()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
+| `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, the line on its gate and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `request_start(chapter)`, `request_return()`, `request_cancel()` |
+| `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
 
-The modules meet on the bus: `mob.spawned`, `mob.hit`, `mob.died`,
+The modules meet on the bus: `mob.spawned`, `mob.hit`,
+`mob.struck` (a ball hit it: which stroke, how far flown and rolled), `mob.died`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.cheese`,
 `match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
 `structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `progress.levelup`,
 `progress.unlocked`, `mods.changed`, `buildmenu.opened`, `buildmenu.closed`,
-`buildmenu.group`. Effecten and scherm only listen; take
+`campaign.story`, `campaign.countdown`, `campaign.changed`,
+`campaign.denied`. Effecten and scherm only listen; take
 either out and the game still plays.
 
-A bonus is a named number in `mods`, such as `slag.schade`, `bouw.korting`,
+A bonus is a named number in `mods`, such as `slag.schade`, `slag.herstel`
+(how much sooner a stroke is ready), `bouw.korting`,
 `loop.snelheid` or `toren.pijltoren.tempo`. Classes, web nodes and guild
 nodes grant them; the module that owns the thing reads them. Bouwsels reads
 `bouwsel.korting`, `bouwsel.bereik`, `tokkel.haak`, `tokkel.snelheid` and
@@ -513,9 +627,12 @@ nodes grant them; the module that owns the thing reads them. Bouwsels reads
 a new entry in a list, not new code, as long as its key is one a module reads.
 
 Level groups: `pad` (`Pad`), `kaasmarkt` (`Kaasmarkt`), `bouwverbod`
-(`Bouwverbod`), `aanleg` (`Aanleg`, `Plein`). Towers and pieces both keep off
+(`Bouwverbod`), `aanleg` (`Aanleg`, `Plein`), `gildetafel` (`Gildetafel`,
+`covers(point)`: scherm opens the book there). Towers and pieces both keep off
 every `pad`. Towers keep out of every `bouwverbod`; pieces only out of one
-with `forbids_pieces` on. Pieces may start on the spots of an `aanleg`, and
+with `forbids_pieces` on. The campaign adds `tochtpoort` (`Tochtpoort`:
+`crossed(from, to)`, `covers(point)`, `show_sign(title, line, state)`) and
+`kroniek` (`Kroniek`: `show_story(title, text)`). Pieces may start on the spots of an `aanleg`, and
 join any socket node in the tree: the sides of a tower, the door of a house. A
 tower being placed joins a free edge of a deck the same way. A piece that may
 stretch (the vlonder) placed between two things that almost fit stretches a
@@ -543,6 +660,13 @@ them down; clients draw them 100 ms in the past and interpolate. A body that
 comes to rest is confirmed with one reliable message, so every peer agrees on
 where it stopped. Someone who joins late receives every set in its current
 state, the level included.
+
+A session can hold several matches, one after the other (`ctx.travel`). The
+host numbers them, and every packet carries the number of the match it was
+sent in. A packet of another match is dropped, so nothing left over from the
+old one reaches the new. What a client sends while it still loads is kept and
+goes out when it is ready. Someone who joins, or who loads slowly, gets the
+current match in its current state.
 
 Every peer must have the same scenes. Live edits from the editor reach only
 the game that editor started.
@@ -610,25 +734,30 @@ above the level.
 godot --path . -- --solo --with=shot:res://tests/shot_module.gd --shot=/tmp/shot.png
 ```
 
-Saves one screenshot and quits; see `tests/shot_module.gd` for the options.
+Saves one screenshot (of the proefbaan, or of the `--ruleset` you add) and quits; see `tests/shot_module.gd` for the options.
 
 The cheese market's modules each have a test that adds the module to a bare
 ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
 `tests/kaasmarkt_baan.tscn`); the command is at the top of each file:
 `geesten_module.gd`, `golven_module.gd`, `schatkist_module.gd`,
-`torens_module.gd`, `bouwsels_module.gd`, `bouwmenu_module.gd`, `ambachten_module.gd`,
+`torens_module.gd`, `bouwsels_module.gd`, `bouwmenu_module.gd`,
+`scherm_nep.gd` (the screens through every state, with stand-ins; in a window it
+also takes pictures), `gildetafel_module.gd` (where the book opens), `ambachten_module.gd`,
 `aanwas_module.gd`, `aanwas_boog_module.gd`, `effecten_module.gd`,
-`inslag_module.gd` (the impact of a struck ball), `ritten_module.gd` (riding
+`inslag_module.gd` (the impact of a struck ball), `slag_module.gd` (the
+cooldown, what each stroke does, keys 1 to 3, on `speelgoed`), `ritten_module.gd` (riding
 a zipline and being thrown by a launcher, with measured speeds and heights)
 and `baan_module.gd`. Their
 expectations follow the scenes' numbers, so tuning does not break them.
+`warande_module.gd` checks the park level: lane, bridges, start, and that
+towers have room between the bends.
 `geesten_net.sh`, `golven_net.sh`, `torens_net.sh`, `bouwsels_net.sh` and
 `aanwas_net.sh` run a host, a client and a late joiner for one module each;
 `ritten_net.sh` has a host and a client that each must see the other's grab,
 release and launch.
 
 ```sh
-godot --headless --fixed-fps 60 --path . -- --solo --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd
+godot --headless --fixed-fps 60 --path . -- --solo --ruleset=kaasmarkt --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd
 GODOT=/path/to/godot tests/figuur_net.sh
 ```
 
@@ -647,15 +776,24 @@ client joins and picks the other class, one joins late. It passes when all
 three see the same wave, cheeses, coins, towers and classes at the same
 moments.
 
+`tests/reis_net.sh` takes a host, a client and a late joiner through several
+journeys and checks that no packet of one match reaches another.
+`tests/veldtocht_module.gd` plays a small campaign alone: shut gates, a ball
+through a gate, calling a journey off, winning, losing, the save file.
+`tests/veldtocht_net.sh` does it with three peers, which must see the same
+campaign at the same moments. `tests/alles.sh` runs all three.
+
 ```sh
-godot --headless --fixed-fps 60 --path . -- --solo --with=speel:res://tests/speel_module.gd --speel-tempo=8
+godot --headless --fixed-fps 60 --path . -- --solo --ruleset=kaasmarkt --veldtocht-terug=0 --with=speel:res://tests/speel_module.gd
 ```
 
 A bot plays a whole match and prints how each wave went: for checking that
 the systems hold together, and for balancing. It can play towers only
 (`--speel-slaan=0`), balls only (`--speel-torens=0`), any class, better or
 worse aim, with or without picking up coins; `--golven-difficulty=1.5` tries
-a harder match without editing a scene. See the top of the file.
+a harder match without editing a scene. `--speel-tempo=8` is quicker but coarse
+(a ball moves metres per tick), so judge the balance without it. See the top of
+the file.
 
 ## Not there yet
 

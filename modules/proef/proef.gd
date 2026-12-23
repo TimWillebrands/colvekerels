@@ -20,7 +20,8 @@ extends "res://core/module.gd"
 ## and the boards and the meter start again. Towers, pieces, the purse and
 ## what the players have grown stay.
 ##
-## Meter. One line on screen for the local kolver: its speed over the ground
+## Meter. Two lines in the corner of the screen for the local kolver (the
+## middle of the bottom edge is the hand panel's): its speed over the ground
 ## now and the top since the last clearing, and how high and how far its last
 ## time off the ground took it.
 ##
@@ -440,7 +441,7 @@ func _process(delta: float) -> void:
 	_refresh_left = 1.0 / maxf(refresh_hz, 1.0)
 	_screen.visible = show_meter
 	if show_meter:
-		_meter.text = "Snelheid %.1f m/s  ·  top %.1f      Sprong %.1f m hoog  ·  %.1f m ver" % [
+		_meter.text = "Snelheid %.1f m/s  ·  top %.1f\nSprong %.1f m hoog  ·  %.1f m ver" % [
 			_speed, _top, _jump_height, _jump_length]
 		_keys.text = "%s  geesten %s      %s  veld vrijmaken" % [
 			_key_of(&"proef_bronnen"), "stoppen" if sources_running() else "laten komen", _key_of(&"proef_wis")]

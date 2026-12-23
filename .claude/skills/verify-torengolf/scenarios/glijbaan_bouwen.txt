@@ -14,9 +14,10 @@ state start
 walkto 33 10                # onto the square
 walkto 37 15                # east of where the decks go
 face 20 15                  # look west, over the brook
-hold Q 0.05                 # keys only: a tap of Q steps the build bar from Torens to Basis
-wait 0.3
-tap 1                       # vlonder, key 1 of Basis
+down Q                      # the build wheel: right is Basis, its key 1 the vlonder
+look 150 0
+tap 1
+up Q
 aim 30.5 0 15               # the ring at the square's west edge
 wait 0.2
 aim 30.5 0 15
@@ -82,9 +83,10 @@ wait 0.5
 state boven
 expect boven kolver_y >= 2.45
 face 20 15
-hold Q 0.05                 # the bar steps on from Basis to Glijbanen
-wait 0.3
-tap 1                       # glijbaan, key 1 of Glijbanen
+down Q                      # the build wheel: down is Glijbanen, its key 1 the glijbaan
+look 0 150
+tap 1
+up Q
 aim 24 0 15                 # out past A3's west edge, over the brook
 wait 0.2
 aim 24 0 15
@@ -101,7 +103,10 @@ walkto 36 15                # down the staircase
 walkto 33 10
 walkto 27 10                # over the bridge
 walkto 22 10.5              # on the road, beside the glijbaan's far end
-tap 1                       # the glijbaan again: the bar still shows Glijbanen
+down Q                      # the build wheel: down is Glijbanen, its key 1 the glijbaan
+look 0 150
+tap 1
+up Q
 aim 21.7 2.1 14.6           # its south face, near the far end
 wait 0.2
 aim 21.7 2.1 14.6

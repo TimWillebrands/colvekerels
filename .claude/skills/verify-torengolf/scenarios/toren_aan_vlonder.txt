@@ -14,8 +14,10 @@ state start
 expect start world_joins == 0
 walkto 33.5 4
 face 33 -4
-hold Q 0.05                 # Torens > Basis
-tap 1                       # Vlonder
+down Q                      # the build wheel: right is Basis, its key 1 the vlonder
+look 150 0
+tap 1
+up Q
 wait 0.3
 aim 33 0.6 -0.1             # the front door
 wait 0.2
@@ -38,7 +40,10 @@ wait 0.5
 shot 03_deur_van_opzij      # the planks meet the doorstep
 walkto 32.2 7.6
 face 20 5
-tap 1                       # Vlonder again: the bar still shows Basis
+down Q                      # the build wheel: right is Basis, its key 1 the vlonder
+look 150 0
+tap 1
+up Q
 wait 0.3
 aim 30.5 0 5                # the ring
 wait 0.2
@@ -67,10 +72,10 @@ expect rij world_joins == 2
 click right
 walkto 27.5 5
 face 20 5
-hold Q 0.05                 # Basis > Glijbanen
-hold Q 0.05                 # > Navigatie
-hold Q 0.05                 # > Torens
-tap 1                       # Pijltoren
+down Q                      # the build wheel: up is Torens, its key 1 the pijltoren
+look 0 -150
+tap 1
+up Q
 wait 0.3
 aim 23.5 0.45 5             # the row's free edge
 wait 0.2

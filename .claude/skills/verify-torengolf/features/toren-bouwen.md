@@ -1,16 +1,15 @@
 # Build and sell a tower
 
-The player picks a tower from the group Torens: on the build wheel (hold Q,
-steer up, let go) or with its number keys while the build bar shows Torens,
-which it does at the start (1 Pijltoren, 2 Windmolen, 3 IJspegeltoren). A ghost of the tower follows the
+The player picks a tower from the group Torens on the build wheel: hold Q,
+steer up to its card and let go, or press its number (1 Pijltoren, 2 Windmolen, 3 IJspegeltoren). A ghost of the tower follows the
 crosshair, white or green where it may stand and red where it may not, with
 the reason in a red toast. Left mouse builds it and spends its cost; X sells
 the tower in the crosshair and gives part of the cost back.
 
 ## Sub-features
 
-- `tower-select`: with the build bar on Torens, 1/2/3 picks a tower and shows the ghost; the same
-  key again or right mouse leaves build mode. See bouwwiel.md for the build wheel.
+- `tower-select`: with the build wheel on Torens, letting go on a card or 1/2/3 picks a tower and
+  shows the ghost; right mouse or a short tap of Q leaves build mode. See bouwwiel.md.
 - `tower-refuse`: the ghost turns red with a reason (on the market square, against a house, on a
   steep bank, on yourself).
 - `tower-build`: left mouse on a free spot builds; coins drop by the cost.
@@ -25,8 +24,8 @@ the tower in the crosshair and gives part of the cost back.
 
 ## How to get to it (user POV)
 
-- In kaasmarkt, after picking a class, press `1` (Pijltoren, 75 coins): the build bar starts on
-  Torens. Once it shows another group, tap `Q` until it is back, or hold `Q` and steer up.
+- In kaasmarkt, after picking a class, hold `Q`, steer up and press `1` (Pijltoren, 75
+  coins).
 - Towers keep out of the no-build circle in the market's middle and off the road. On the square,
   the firm east edge outside the circle takes one; across the brook, decks get you there (see
   `bouwsels.md`, `uitbouwen.txt`).
@@ -41,7 +40,7 @@ Preconditions:
 
 - **Walk.** `walkto 33.5 1.6`, `walkto 44.5 1.6`: along the north edge of the square, past the
   barrels and north of the stalls.
-- **Refused spot.** `tap 1`, `aim 39 0 9`, `state verbod`, `shot 02_verbod`: red ghost, "Hier mag
+- **Refused spot.** `down Q`, `look 0 -150`, `tap 1`, `up Q`, `aim 39 0 9`, `state verbod`, `shot 02_verbod`: red ghost, "Hier mag
   niet gebouwd worden". `click left`, `state geweigerd`: `towers` 0, `coins` unchanged.
 - **Build.** `aim 48 0 3.5`, `click left`, `wait 5`, `state built`: `towers` 1, `coins` below
   `start.coins`, `tower_selected` `""`.
@@ -52,8 +51,7 @@ Preconditions:
 
 ## Gotchas
 
-- Building ends build mode by itself. Pressing `1` again to "leave" it turns build mode back on,
-  and then X does nothing.
+- Building ends build mode by itself. With a tower in hand X does nothing.
 - X sells only within `sell_reach` (9 m) of the kolver; building reaches 14 m. A tower built across
   the brook from the square's edge is too far to sell from the square.
 - Everything within 10.5 m of (38, 11) is the market's no-build circle for towers. Decks may stand

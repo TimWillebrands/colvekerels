@@ -107,8 +107,9 @@ resource_name = "Losse pols"
 script = ExtResource("2_knoop")
 id = "losse_pols"
 label = "Losse pols"
-description = "Je windt 12% sneller op."
+description = "Je windt 12% sneller op en bent 10% eerder toe aan de volgende slag."
 mods = {
+"slag.herstel": 0.1,
 "slag.opwinden": 0.12
 }
 position = Vector2(-127, -315)
@@ -135,7 +136,7 @@ resource_name = "Plof"
 script = ExtResource("2_knoop")
 id = "plof"
 label = "Plof"
-description = "Waar je bal neerkomt, raakt hij geesten in een 15% wijdere kring."
+description = "Waar je boogslag neerkomt, raakt hij geesten in een 15% wijdere kring."
 mods = {
 "slag.inslag": 0.15
 }
@@ -149,7 +150,7 @@ resource_name = "Kanonskogel"
 script = ExtResource("2_knoop")
 id = "kanonskogel"
 label = "Kanonskogel"
-description = "Waar je bal neerkomt, trekt hij geesten 50% harder naar zich toe."
+description = "Waar je boogslag neerkomt, trekt hij geesten 50% harder naar zich toe."
 mods = {
 "slag.zuig": 0.5
 }
@@ -513,7 +514,7 @@ resource_name = "Kanonnier"
 script = ExtResource("2_knoop")
 id = "kanonnier"
 label = "Kanonnier"
-description = "Waar je bal neerkomt, raakt hij geesten in een 8% wijdere kring, en je springt 5% hoger."
+description = "Waar je boogslag neerkomt, raakt hij geesten in een 8% wijdere kring, en je springt 5% hoger."
 mods = {
 "loop.sprong": 0.05,
 "slag.inslag": 0.08

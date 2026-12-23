@@ -14,7 +14,7 @@ extends Control
 ## the disc wielgroep.tscn.
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
-const Torenvak = preload("res://modules/scherm/torenvak.gd")
+const Wielvak = preload("res://modules/scherm/wielvak.gd")
 
 const VAK := preload("res://modules/scherm/wielvak.tscn")
 const GROEP := preload("res://modules/scherm/wielgroep.tscn")
@@ -70,7 +70,7 @@ var _groups: Array = []
 var _fan_group := ""
 var _fan_age := 0.0
 var _group_nodes: Array[Control] = []
-var _cards: Array[Torenvak] = []
+var _cards: Array[Wielvak] = []
 
 @onready var _wheel: Control = %Wiel
 @onready var _disc: TextureRect = %Schijf
@@ -94,7 +94,6 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	_needle.draw.connect(_draw_needle)
 	ctx.bus.on(&"buildmenu.opened", _on_opened)
 	ctx.bus.on(&"buildmenu.closed", _on_closed)
-	ctx.bus.on(&"buildmenu.group", func(_data: Dictionary) -> void: scherm.call(&"sound", "klik"))
 
 
 func _process(delta: float) -> void:
@@ -164,7 +163,7 @@ func _lay_out() -> void:
 		_fan_group = shown
 		_fan_age = 0.0
 	while _cards.size() < kinds.size():
-		var card: Torenvak = VAK.instantiate()
+		var card: Wielvak = VAK.instantiate()
 		_card_layer.add_child(card)
 		_cards.append(card)
 	while _cards.size() > kinds.size():
@@ -226,8 +225,8 @@ func _write_caption(kinds: Array) -> void:
 			_deed.text = "%s om te kiezen%s" % [release, ", of druk %s" % number if number != "" else ""]
 		"refuse":
 			_deed.text = "%s: niets, het is nog op slot" % release
-		"step":
-			_deed.text = "%s: volgende groep" % release
+		"put_away":
+			_deed.text = "%s: je bergt op wat je vasthebt" % release
 		_:
 			_deed.text = "%s: niets  ·  RMB of Esc: dicht" % release
 	_caption.reset_size()

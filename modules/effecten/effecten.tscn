@@ -50,6 +50,7 @@
 [ext_resource type="AudioStream" path="res://modules/effecten/geluid/tokkel_grijp.wav" id="48_e"]
 [ext_resource type="AudioStream" path="res://modules/effecten/geluid/tokkel_los.wav" id="49_e"]
 [ext_resource type="AudioStream" path="res://modules/effecten/geluid/springplank.wav" id="50_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/voltreffer.tscn" id="51_e"]
 
 [sub_resource type="Resource" id="u1"]
 script = ExtResource("2_e")
@@ -672,8 +673,63 @@ sounds = Array[AudioStream]([ExtResource("50_e")])
 volume_db = -4.0
 min_seconds = 0.1
 
+[sub_resource type="Resource" id="u47"]
+script = ExtResource("2_e")
+event = &"mob.struck"
+label = "voltreffer van een drijfslag"
+filter_key = "stroke"
+filter_values = PackedStringArray("drijf")
+strength_key = "flown"
+strength_reference = 30.0
+strength_min = 0.7
+strength_max = 1.6
+scene = ExtResource("51_e")
+max_alive = 4
+sounds = Array[AudioStream]([ExtResource("9_e")])
+pitch = 0.6
+volume_by_strength_db = 3.0
+min_seconds = 0.04
+
+[sub_resource type="Resource" id="u48"]
+script = ExtResource("2_e")
+event = &"mob.struck"
+label = "van hoe ver, bij een verre drijfslag van mij"
+filter_key = "stroke"
+filter_values = PackedStringArray("drijf")
+range_key = "flown"
+range_min = 25.0
+local_key = "by"
+strength_key = "flown"
+strength_reference = 30.0
+offset = Vector3(0, 1.7, 0)
+text = "{flown} meter"
+text_color = Color(1, 1, 1, 1)
+text_size = 1.4
+
+[sub_resource type="Resource" id="u49"]
+script = ExtResource("2_e")
+event = &"stroke.denied"
+label = "slag komt nog op verhaal"
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("27_e")])
+volume_db = -12.0
+positional = false
+bus = &"Scherm"
+min_seconds = 0.2
+
+[sub_resource type="Resource" id="u50"]
+script = ExtResource("2_e")
+event = &"stroke.selected"
+label = "andere slag"
+anchor = 4
+sounds = Array[AudioStream]([ExtResource("28_e")])
+volume_db = -12.0
+positional = false
+bus = &"Scherm"
+min_seconds = 0.03
+
 [node name="effecten" type="Node3D"]
 script = ExtResource("1_e")
-effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42"), SubResource("u43"), SubResource("u44"), SubResource("u45"), SubResource("u46")])
+effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42"), SubResource("u43"), SubResource("u44"), SubResource("u45"), SubResource("u46"), SubResource("u47"), SubResource("u48"), SubResource("u49"), SubResource("u50")])
 ambience = ExtResource("3_e")
 trail_scene = ExtResource("4_e")

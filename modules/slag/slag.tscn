@@ -2,35 +2,71 @@
 
 [ext_resource type="Script" path="res://modules/slag/slag.gd" id="1_vi8wk"]
 [ext_resource type="Script" path="res://modules/slag/slag_soort.gd" id="2_aklgq"]
+[ext_resource type="Texture2D" path="res://modules/slag/beelden/slag_drijf.png" id="3_drijf"]
+[ext_resource type="Texture2D" path="res://modules/slag/beelden/slag_boog.png" id="4_boog"]
+[ext_resource type="Texture2D" path="res://modules/slag/beelden/slag_rol.png" id="5_rol"]
 
 [sub_resource type="Resource" id="Resource_wotrj"]
 resource_name = "Drijfslag"
 script = ExtResource("2_aklgq")
+hint = "Eén geest, van verre. Hoe langer de vlucht, hoe harder de klap."
+icon = ExtResource("3_drijf")
+cooldown = 3.0
 spin = 1.0
+loft_deg = 5.5
+pitch_gain = 1.0
+lowest_deg = -40.0
+min_speed = 18.0
+max_speed = 62.0
+damage = 1.5
+pass_resistance = 6.0
+rebound = 0.1
+flown_full = 45.0
+flown_damage = 2.5
+zoom = 2.5
+preview_length = 70.0
+preview_spacing = 0.6
+preview_dot = 0.04
 
 [sub_resource type="Resource" id="Resource_p3tp8"]
 resource_name = "Boogslag"
 script = ExtResource("2_aklgq")
 id = "boog"
 label = "Boogslag"
+hint = "Hoog erover en met een plof ertussen. Laden kost geduld."
+icon = ExtResource("4_boog")
+cooldown = 4.0
 loft_deg = 48.0
 min_speed = 6.0
 max_speed = 30.0
 spin = -0.6
+damage = 0.35
+impact = 1.5
 
 [sub_resource type="Resource" id="Resource_7gr35"]
 resource_name = "Rolslag"
 script = ExtResource("2_aklgq")
 id = "rol"
 label = "Rolslag"
+hint = "Gun hem een aanloop: wie lang rolt, wordt heet en rolt door."
+icon = ExtResource("5_rol")
+cooldown = 2.2
 loft_deg = 0.0
-min_speed = 3.0
-max_speed = 22.0
+pitch_gain = 0.0
+min_speed = 6.0
+max_speed = 24.0
 spin = 1.0
+damage = 0.6
+coloured_at = 8.0
+glowing_at = 17.0
+blazing_at = 28.0
+rolled_damage = 4.0
+rolled_resistance = 0.1
+preview_length = 12.0
 
 [node name="slag" type="Node3D" unique_id=1324162660]
 script = ExtResource("1_vi8wk")
-kinds = Array[ExtResource("2_aklgq")]([SubResource("Resource_wotrj"), SubResource("Resource_p3tp8"), SubResource("Resource_7gr35")])
+soorten = Array[ExtResource("2_aklgq")]([SubResource("Resource_wotrj"), SubResource("Resource_p3tp8"), SubResource("Resource_7gr35")])
 
 [node name="Scherm" type="CanvasLayer" parent="." unique_id=1593365334]
 
@@ -53,9 +89,9 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -120.0
-offset_top = -88.0
-offset_right = 120.0
+offset_left = -220.0
+offset_top = -108.0
+offset_right = 220.0
 offset_bottom = -40.0
 grow_horizontal = 2
 grow_vertical = 0
@@ -68,10 +104,18 @@ theme_override_font_sizes/font_size = 20
 text = "Drijfslag"
 horizontal_alignment = 1
 
+[node name="Wenk" type="Label" parent="Scherm/Balk"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+modulate = Color(1, 1, 1, 0.75)
+horizontal_alignment = 1
+
 [node name="Kracht" type="ProgressBar" parent="Scherm/Balk" unique_id=275693013]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(240, 14)
 layout_mode = 2
+size_flags_horizontal = 4
 mouse_filter = 2
 max_value = 1.0
 step = 0.0

@@ -1,0 +1,65 @@
+# args: --ruleset=warande
+# De Warande, chapter 2: start before the pavilion, walk up the lane, build an
+# arrow tower on the lawn between two stretches, begin the first wave, meet it
+# on the first stretch and strike at it. What is built is chosen on the build
+# wheel, so the scenario does not lean on the number keys.
+wait 3
+state start
+expect start class == ""
+expect start cheeses == 20
+expect start wave == 1
+tap 1                       # take the first start in the web
+wait 1
+face 28 0
+shot 01_start               # from the start spot, up the lane
+state klaar
+expect klaar mouse_captured == true
+face 30 25
+wait 0.3
+shot 02_koepel              # the pavilion, the cheeses before its cellar door
+walkto 28.4 10              # off the forecourt, up the last stretch
+walkto 27.6 1
+walkto 24.6 -0.5            # onto the lawn between the last two stretches
+aim 28 0 -3                 # the lane itself
+down Q
+wait 0.4
+look -100 -173              # up and a little left: Torens, its first kind
+wait 0.3
+up Q                        # the arrow tower
+wait 0.3
+wait 0.5
+state op_het_pad
+shot 03_op_het_pad
+expect op_het_pad tower_selected == pijltoren
+aim 23.6 0 -4.5             # between the two stretches
+wait 0.5
+shot 04_tussen_bochten
+click left
+wait 5
+state gebouwd
+shot 05_gebouwd
+expect gebouwd towers == 1
+expect gebouwd coins < start.coins
+tap G                       # the first wave comes in by the park gate
+until mobs > 0 10
+walkto 28 -4                # over the eastern bridge
+walkto 28 -18
+shot 06_brug
+walkto 21.5 -25.5           # round the north bend
+walkto 15 -19
+walkto 9 -17
+walkto 0 -17.5              # by the bend at the end of the first stretch
+face -12 -27
+wait 0.5
+state golf
+shot 07_golf                # spirits on the lane
+expect golf phase == vloed
+expect golf mobs > 0
+mouse left down
+wait 0.7
+mouse left up
+wait 0.6
+state slag
+shot 08_slag
+expect slag strokes > 0
+quit

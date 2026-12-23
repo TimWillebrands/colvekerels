@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
 """Wrote the first levels/kaasmarkt.tscn. The scene is now edited in the
-editor: running this again OVERWRITES those edits. Kept as a record of the
-layout (road, stream, market) and for a full re-layout only."""
-import math, os, random
+editor and holds things this script does not know: the guild table, the gate
+back to the hub, the banners and pennants, the turned start spots. Running this
+again LOSES all of that. Kept as a record of the layout (road, stream, market)
+and for a full re-layout only, so it asks for a word:
 
-ROOT = "/home/tim/torengolf"
+    python3 levels/kaasmarkt/maak_baan.py --overwrite
+"""
+import math, os, random, sys
+
+if "--overwrite" not in sys.argv:
+    sys.exit("this overwrites the edits in levels/kaasmarkt.tscn; add --overwrite if you mean it")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "levels/kaasmarkt.tscn")
 K = 0.5523  # bezier handle factor for a quarter circle
 
