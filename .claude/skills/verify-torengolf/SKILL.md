@@ -105,7 +105,7 @@ list is in the header of `drive_module.gd`. The ones you need most:
 | `tap G` / `tap 1` / `tap X` / `tap TAB` / `tap ESC` | Press and release a key (by physical key: letters, digits, SPACE, TAB, ESC, ENTER, CTRL, SHIFT, F3). |
 | `hold W 1.5` / `down SHIFT` / `up SHIFT` | Hold keys. |
 | `click left` / `click right` | Mouse click where the pointer is: the window centre (the crosshair) until a `point` step moves it. |
-| `point web ID` / `point X Y` | Move the pointer over a node of the book's growth web, or to a window pixel. |
+| `point web ID` / `point control NAME` / `point X Y` | Move the pointer over a node of the book's growth web, to the middle of the visible control with that node name, or to a window pixel. |
 | `mouse left down` / `wait 0.8` / `mouse left up` | Wind up and strike. |
 | `wheel up` | Change stroke with the mouse wheel (or turn a ghost; the build wheel is `down Q`, `look`, `up Q`). |
 | `look DX DY` | Move the mouse. 0.0025 rad per pixel: 1257 px is half a turn, +DY looks down. |
@@ -115,7 +115,7 @@ list is in the header of `drive_module.gd`. The ones you need most:
 | `until KEY OP VALUE [SECONDS]` | Wait until a snapshot key holds, as in `expect` (default 20 s); fails the run if it never does. `until kolver_ground == ramp 5`. |
 | `surf A` / `surf D` | Ride a glijbaan's face to its end with the strafe keys and the mouse. The letter is the key toward the ridge. Step onto the face first and let go of W. |
 | `shot NAME` | Save `NAME.png` of the window. |
-| `state NAME` | Save `NAME.json`: book_open, book_choosing, phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, world_joins, aim_hit, build_group, wheel_open, wheel_group, wheel_hover (the build wheel), class, mobs, balls, pins_standing, stroke, stroke_charge, strokes (swung since the start), blast_charges, kolver_x/y/z, kolver_speed, kolver_ground (floor, ramp or air), view_yaw, view_pitch, mouse_captured. |
+| `state NAME` | Save `NAME.json`: book_open, book_choosing, rack_open, hat, face (the hat rack: the id of the hat worn and the number of the face), phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, world_joins, aim_hit, build_group, wheel_open, wheel_group, wheel_hover (the build wheel), class, mobs, balls, pins_standing, stroke, stroke_charge, strokes (swung since the start), blast_charges, kolver_x/y/z, kolver_speed, kolver_ground (floor, ramp or air), view_yaw, view_pitch, mouse_captured. |
 | `expect NAME KEY OP VALUE` | Check a snapshot key. `""` is empty; `start.coins` compares with another snapshot. |
 | `quit` | End the run with the verdict. |
 

@@ -1,0 +1,86 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/scherm/kapstok.gd" id="1_script"]
+[ext_resource type="Theme" path="res://modules/scherm/thema.tres" id="2_thema"]
+
+[node name="Kapstok" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_thema")
+script = ExtResource("1_script")
+
+[node name="Strook" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 120.0
+offset_top = -52.0
+offset_right = -120.0
+offset_bottom = -52.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"Blad"
+
+[node name="Lijst" type="VBoxContainer" parent="Strook"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Kop" type="HBoxContainer" parent="Strook/Lijst"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 28
+
+[node name="Titel" type="Label" parent="Strook/Lijst/Kop"]
+layout_mode = 2
+theme_type_variation = &"Titel"
+theme_override_font_sizes/font_size = 52
+text = "De kapstok"
+
+[node name="Regel" type="Label" parent="Strook/Lijst/Kop"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"Cursief"
+theme_override_font_sizes/font_size = 24
+text = "Aan je hoed kent men je. Geen twee kolvers dragen dezelfde."
+
+[node name="AnderGezicht" type="Button" parent="Strook/Lijst/Kop"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 52)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Ander gezicht"
+
+[node name="Hoeden" type="HFlowContainer" parent="Strook/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 12
+alignment = 1
+
+[node name="Hint" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -700.0
+offset_top = -46.0
+offset_right = 700.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"Zweef"
+theme_override_font_sizes/font_size = 19
+text = "Klik een hoed of druk op zijn cijfer  ·  pijltjes of Tab en Enter kan ook  ·  K of Esc sluit"
+horizontal_alignment = 1

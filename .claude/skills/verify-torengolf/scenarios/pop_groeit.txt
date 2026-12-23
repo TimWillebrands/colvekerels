@@ -1,0 +1,64 @@
+# Proefbaan: a kolver's doll takes shape as its player grows. A new player's
+# doll is a blank; strokes among the kaasdieven bring the second level, and
+# with it the first of a face. The hat rack shows the doll from the front.
+# pop_gekleed.txt looks at a doll much further along.
+# args: --ruleset=proefbaan
+wait 3
+click left
+wait 0.5
+state start
+expect start level == 1
+expect start hat != ""
+tap K
+wait 1.2
+shot 01_blanco              # bare wood, no face, the hat on
+tap K
+wait 0.6
+walkto 0 -6
+face 0 -30
+tap R
+wait 0.2
+state klaar
+expect klaar stroke == boog
+mouse left down
+until stroke_charge >= 0.3 5
+mouse left up
+wait 1.5
+until stroke_cooldown == 0 6
+mouse left down
+until stroke_charge >= 0.3 5
+mouse left up
+wait 1.5
+until stroke_cooldown == 0 6
+mouse left down
+until stroke_charge >= 0.3 5
+mouse left up
+wait 1.5
+until stroke_cooldown == 0 6
+mouse left down
+until stroke_charge >= 0.3 5
+mouse left up
+wait 1.5
+until stroke_cooldown == 0 6
+mouse left down
+until stroke_charge >= 0.3 5
+mouse left up
+wait 1.5
+until stroke_cooldown == 0 6
+mouse left down
+until stroke_charge >= 0.3 5
+mouse left up
+wait 1.5
+until stroke_cooldown == 0 6
+until level >= 2 20
+wait 1
+state gegroeid
+expect gegroeid level >= 2
+tap K
+wait 1.2
+state rek
+expect rek rack_open == true
+shot 02_gegroeid            # from the front: eyes and a nose, the head has its skin
+tap ESC
+wait 0.6
+quit

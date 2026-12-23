@@ -1,7 +1,7 @@
 extends "res://core/module.gd"
 ## Everything the player sees on screen for a match: the play HUD, the build
-## wheel (bouwwiel.gd), the progression book (where a class is chosen too), banners and
-## toasts, and the end of the match.
+## wheel (bouwwiel.gd), the progression book (where a class is chosen too), the
+## hat rack (kapstok.gd), banners and toasts, and the end of the match.
 ## It provides no gameplay. It only reads other modules' services, listens to
 ## their bus events and calls their request_* methods, so every one of those
 ## may be missing; what cannot be shown is hidden.
@@ -16,20 +16,26 @@ extends "res://core/module.gd"
 ## where it lies. In a level without one Tab and C open it everywhere. The book
 ## that opens at the start to choose a class opens wherever the player stands.
 ##
+## The hat rack opens anywhere, table or not. Once per match, when no screen is
+## open, a line on the HUD says which key does it.
+##
 ## Uses services (all optional): "waves", "treasury", "towers", "structures",
 ## "buildmenu" (the build wheel is drawn from it; without it there is none),
 ## "classes", "progress", "stroke", "blast", "mobs", "kolvers" (position_of:
-## without it nobody can walk up to a table, so there is none), "arena".
+## without it nobody can walk up to a table, so there is none; mirror_local and
+## set_local_zoom: the hat rack's view), "arena", "hats" (without it, or
+## without kinds, there is no hat rack).
 ## Provides no service and registers no net names.
 ## Bus: listens to waves.phase, waves.cleared, waves.cheese, match.reset,
 ##   treasury.changed, tower.built, tower.denied, towers.mode, mob.died,
 ##   class.changed, progress.levelup, progress.changed, progress.unlocked,
-##   buildmenu.opened, buildmenu.closed.
+##   buildmenu.opened, buildmenu.closed, hat.changed.
 ##   Emits "ui.sound" {name}: klik, open, dicht, fout (local only).
 ## Keys: Tab (scherm_boek) the progression book, C (scherm_ambacht) the book
-## in choose mode, to change class; Esc closes it. None of them while the
-## build wheel is open: it holds every key. A screen that needs the
-## pointer frees the mouse and captures it again when it closes.
+## in choose mode, to change class; K (scherm_kapstok) the hat rack; Esc closes
+## what is open. In the open rack Tab walks along the hats instead. None of
+## them while the build wheel is open: it holds every key. A screen that needs
+## the pointer frees the mouse and captures it again when it closes.
 
 const InputUtil = preload("res://core/input_util.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
@@ -46,6 +52,11 @@ const Plaatje = preload("res://modules/scherm/plaatje.gd")
 @export_range(0.0, 10.0, 0.1) var table_visit_ends_seconds := 1.0
 ## The line for a player who asks for the book away from the table.
 @export var table_text := "Het gildeboek ligt op de gildetafel. Daar slaat men het open."
+@export_group("Hat rack")
+## The line that tells the player of the hat rack, once per match.
+@export var rack_text := "K: kies je hoed bij de kapstok"
+@export_range(1.0, 20.0, 0.5) var rack_text_seconds := 5.0
+@export var no_hats_text := "Er zijn geen hoeden in dit spel."
 
 const TABLES := &"gildetafel"
 
@@ -54,25 +65,28 @@ var _open: Control = null
 var _visiting := false
 var _away_seconds := 0.0
 var _asked_for_class := false
+var _told_of_rack := false
 
 @onready var _layer: CanvasLayer = $Scherm
 @onready var _hud: Control = %Speelbeeld
 @onready var _notes: Control = %Meldingen
 @onready var _wheel: Control = %Bouwwiel
 @onready var _book: Control = %Boek
+@onready var _rack: Control = %Kapstok
 @onready var _end: Control = %Einde
 
 
 func _module_setup() -> void:
 	InputUtil.ensure_key(&"scherm_boek", KEY_TAB)
 	InputUtil.ensure_key(&"scherm_ambacht", KEY_C)
+	InputUtil.ensure_key(&"scherm_kapstok", KEY_K)
 	if ctx.headless:
 		_layer.visible = false
 		_layer.process_mode = Node.PROCESS_MODE_DISABLED
 		set_process(false)
 		set_process_input(false)
 		return
-	for screen: Control in [_hud, _notes, _wheel, _book, _end]:
+	for screen: Control in [_hud, _notes, _wheel, _book, _rack, _end]:
 		screen.call(&"setup", ctx, self)
 	ctx.bus.on(&"waves.phase", _on_phase)
 	ctx.bus.on(&"match.reset", _on_reset)
@@ -90,9 +104,12 @@ func sound(sound_name: String) -> void:
 	ctx.bus.emit(&"ui.sound", {"name": sound_name})
 
 
-## A line on the HUD for a moment; urgent ones are red.
+## A line on the HUD for a moment; urgent ones are red. The open hat rack
+## hides the HUD and shows the line itself.
 func say(text: String, urgent := false) -> void:
 	_hud.call(&"say", text, urgent)
+	if _open == _rack:
+		_rack.call(&"tell", text, urgent)
 
 
 ## The entry of classes.kinds() with this id, or {}.
@@ -169,6 +186,19 @@ func toggle_choice() -> void:
 	open_screen(_book)
 
 
+## K: the hat rack, wherever the player stands. Again closes it.
+func toggle_rack() -> void:
+	if _open == _rack:
+		close_screen()
+	elif _open == _end:
+		return
+	elif _rack.call(&"has_hats"):
+		open_screen(_rack)
+	else:
+		say(no_hats_text, true)
+		sound("fout")
+
+
 # --- input and the start -----------------------------------------------------
 
 func _input(event: InputEvent) -> void:
@@ -177,7 +207,12 @@ func _input(event: InputEvent) -> void:
 	# The open build wheel holds every key; it reads them after this.
 	if Dienst.ask(ctx, &"buildmenu", &"wheel_open", [], false):
 		return
-	if event.is_action_pressed(&"scherm_boek"):
+	if event.is_action_pressed(&"scherm_kapstok"):
+		toggle_rack()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"scherm_boek"):
+		if _open == _rack:
+			return  # Tab moves the focus there
 		toggle_book()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"scherm_ambacht"):
@@ -194,6 +229,7 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_ask_for_class()
 	_watch_table(delta)
+	_tell_of_rack()
 
 
 func _ask_for_class() -> void:
@@ -209,6 +245,17 @@ func _ask_for_class() -> void:
 	var mine := str(Dienst.ask(ctx, &"classes", &"class_of", [Dienst.local_id(ctx)], ""))
 	if mine == "" and _open == null and bool(Dienst.ask(ctx, &"classes", &"can_change", [], true)):
 		open_screen(_book)
+
+
+## Once per match: which key opens the hat rack. Waits until the player stands
+## in the world and can see the line: an open screen or build wheel hides it.
+func _tell_of_rack() -> void:
+	if _told_of_rack or _open != null or Dienst.ask(ctx, &"buildmenu", &"wheel_open", [], false):
+		return
+	if Dienst.ask(ctx, &"kolvers", &"local_kolver") == null or not _rack.call(&"has_hats"):
+		return
+	_told_of_rack = true
+	_hud.call(&"say", rack_text, false, rack_text_seconds)
 
 
 ## Opens the book when the player walks up to a guild table: at the first

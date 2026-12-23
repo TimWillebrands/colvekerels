@@ -1,0 +1,33 @@
+# Kaasmarkt, with a stand-in that has the player at level 15 when the scenario
+# starts (groei_nep.gd): the doll in full dress in the real game, from behind
+# in play and from the front in the hat rack, with another face and another hat.
+# args: --with=groei:res://.claude/skills/verify-torengolf/groei_nep.gd --groei-niveau=15
+wait 3
+tap 1                       # choose Mepper: the book closes
+until level >= 15 20
+wait 1
+state start
+shot 01_van_achter          # in play: the Mepper's red coat, trousers, hair, the hat
+tap K
+wait 1.2
+state rek
+expect rek rack_open == true
+shot 02_rek                 # from the front: face, collar, buttons, apron, epaulettes, medal
+point control AnderGezicht
+click left
+wait 1
+state anders
+expect anders face != rek.face
+expect anders hat == rek.hat
+shot 03_ander_gezicht       # another doll in the same coat and hat
+tap 4                       # the fourth hat
+wait 0.8
+state molen
+expect molen hat == molen
+shot 04_molentje
+tap ESC
+wait 0.6
+state dicht
+expect dicht rack_open == false
+expect dicht level >= 15
+quit

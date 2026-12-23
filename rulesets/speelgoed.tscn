@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://modules/slag/slag.tscn" id="7_onlg4"]
 [ext_resource type="PackedScene" path="res://modules/knal/knal.tscn" id="8_ipee1"]
 [ext_resource type="PackedScene" path="res://modules/hud/hud.tscn" id="9_gk7hd"]
+[ext_resource type="PackedScene" path="res://modules/hoeden/hoeden.tscn" id="90_hoeden"]
 
 [node name="Speelgoed" type="Node3D" unique_id=1270259521]
 script = ExtResource("1_wawag")
@@ -18,6 +19,8 @@ description = "The toy: one test course, kolvers, balls, pins, the stroke and th
 level = ExtResource("3_hi4gh")
 
 [node name="kolvers" parent="." unique_id=991403845 instance=ExtResource("4_irrww")]
+
+[node name="hoeden" parent="." instance=ExtResource("90_hoeden")]
 
 [node name="ballen" parent="." unique_id=1282228058 instance=ExtResource("5_ad2q6")]
 

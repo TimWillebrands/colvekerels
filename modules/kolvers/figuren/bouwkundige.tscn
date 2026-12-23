@@ -1,12 +1,10 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://modellen/kolver_bouwkundige.glb" id="1_model"]
-[ext_resource type="Script" path="res://modules/kolvers/figuur.gd" id="2_figuur"]
-[ext_resource type="AnimationNodeBlendTree" path="res://modules/kolvers/figuur_boom.tres" id="3_boom"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/pop.tscn" id="1_pop"]
 
-[node name="Bouwkundige" instance=ExtResource("1_model")]
-script = ExtResource("2_figuur")
-
-[node name="Beweging" type="AnimationTree" parent="."]
-tree_root = ExtResource("3_boom")
-anim_player = NodePath("../AnimationPlayer")
+[node name="Bouwkundige" instance=ExtResource("1_pop")]
+kit = Dictionary[String, int]({
+"Blad": 1,
+"Planrol": 6
+})
+coat = Color(0.18431373, 0.43529412, 0.70980394, 1)

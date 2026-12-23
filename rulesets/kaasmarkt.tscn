@@ -20,6 +20,7 @@
 [ext_resource type="PackedScene" path="res://modules/bouwsels/bouwsels.tscn" id="18_bouwsels"]
 [ext_resource type="PackedScene" path="res://modules/bouwmenu/bouwmenu.tscn" id="19_bouwmenu"]
 [ext_resource type="PackedScene" path="res://modules/veldtocht/veldtocht.tscn" id="21_veldtocht"]
+[ext_resource type="PackedScene" path="res://modules/hoeden/hoeden.tscn" id="90_hoeden"]
 
 [node name="Kaasmarkt" type="Node3D"]
 script = ExtResource("1_match")
@@ -48,6 +49,8 @@ show_display = false
 [node name="waarden" parent="." instance=ExtResource("8_waarden")]
 
 [node name="ambachten" parent="." instance=ExtResource("9_ambachten")]
+
+[node name="hoeden" parent="." instance=ExtResource("90_hoeden")]
 
 [node name="aanwas" parent="." instance=ExtResource("10_aanwas")]
 start_points = 2

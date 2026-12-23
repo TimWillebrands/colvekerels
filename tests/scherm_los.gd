@@ -31,7 +31,7 @@ func _init(parent: Node, match_ctx: Context, stand_ins: Dictionary = {}) -> void
 	scherm.call(&"_module_setup")
 
 
-## The screen that is open: "Boek", "Einde" or "".
+## The screen that is open: "Boek", "Kapstok", "Einde" or "".
 func modal() -> String:
 	var open: Variant = scherm.get(&"_open")
 	return (open as Node).name if open is Node else ""

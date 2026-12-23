@@ -57,7 +57,7 @@ _peer() {
 	local name="$1" seed_no_other_peer_has=$((${#NAMES[@]} + 1))
 	shift
 	timeout --foreground "${NET_LIMIT:-120}" "$GODOT" --headless --fixed-fps 60 --path . -- \
-		--seed="$seed_no_other_peer_has" --veldtocht-terug=0 --veldtocht-bestand=geen "$@" >"$LOGS/$name.log" 2>&1 &
+		--seed="$seed_no_other_peer_has" --veldtocht-terug=0 --veldtocht-bestand=geen --hoeden-bestand=geen "$@" >"$LOGS/$name.log" 2>&1 &
 	NAMES+=("$name")
 	PIDS+=("$!")
 }

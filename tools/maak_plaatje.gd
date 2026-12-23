@@ -5,8 +5,14 @@ extends SceneTree
 ##
 ##   --out=PATH                     the PNG to write
 ##   --part=NAME[@X,Y,Z[,TURN]]     modellen/NAME.glb, moved to X,Y,Z and turned TURN
-##                                  degrees around Z; repeat for a base with its head
+##                                  degrees around Z; repeat for a base with its head.
+##                                  A NAME that ends in .tscn is that scene
+##   --level=N --face=N             what a part that shows its player (a kolver's
+##                                  doll, modules/kolvers/pop.gd) is told
 ##   --size=PIXELS --yaw=DEG --pitch=DEG
+##   --zoom=TIMES --look=SHARE      this many times nearer (1), looking at this
+##                                  share of the height (0.5): a doll's top half
+##                                  is --zoom=2 --look=0.75
 
 const Args = preload("res://core/args.gd")
 
@@ -20,6 +26,8 @@ func _initialize() -> void:
 	var size := int(str(args.get("size", 256)))
 	var yaw := deg_to_rad(float(str(args.get("yaw", 35.0))))
 	var pitch := deg_to_rad(float(str(args.get("pitch", 24.0))))
+	var zoom := maxf(float(str(args.get("zoom", 1.0))), 0.01)
+	var look := float(str(args.get("look", 0.5)))
 
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i.ONE * size * OVERSAMPLE
@@ -37,6 +45,8 @@ func _initialize() -> void:
 			quit(1)
 			return
 		subject.add_child(made)
+		if made.has_method(&"show_traits"):
+			made.call(&"show_traits", {"level": int(str(args.get("level", 1))), "face": int(str(args.get("face", 1)))})
 
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_CLEAR_COLOR
@@ -55,6 +65,7 @@ func _initialize() -> void:
 
 	var bounds := _bounds(subject, Transform3D.IDENTITY)
 	var middle := bounds.get_center()
+	middle.y = bounds.position.y + bounds.size.y * look
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	viewport.add_child(camera)
@@ -67,7 +78,7 @@ func _initialize() -> void:
 	for corner in 8:
 		var seen := camera.transform.affine_inverse() * bounds.get_endpoint(corner)
 		extent = maxf(extent, maxf(absf(seen.x), absf(seen.y)))
-	camera.size = extent * 2.0 * 1.08
+	camera.size = extent * 2.0 * 1.08 / zoom
 	camera.current = true
 
 	for frame in 6:
@@ -83,13 +94,19 @@ func _initialize() -> void:
 func _part(text: String) -> Node3D:
 	var at := text.find("@")
 	var part_name := text if at < 0 else text.substr(0, at)
-	var path := part_name if part_name.begins_with("/") else "res://modellen/%s.glb" % part_name
-	var document := GLTFDocument.new()
-	var state := GLTFState.new()
-	if document.append_from_file(path, state) != OK:
-		push_error("[plaatje] cannot read '%s'" % path)
+	var model: Node3D
+	if part_name.ends_with(".tscn"):
+		var scene := load(part_name) as PackedScene
+		model = scene.instantiate() as Node3D if scene != null else null
+	else:
+		var path := part_name if part_name.begins_with("/") else "res://modellen/%s.glb" % part_name
+		var document := GLTFDocument.new()
+		var state := GLTFState.new()
+		if document.append_from_file(path, state) == OK:
+			model = document.generate_scene(state) as Node3D
+	if model == null:
+		push_error("[plaatje] cannot read '%s'" % part_name)
 		return null
-	var model := document.generate_scene(state) as Node3D
 	if at >= 0:
 		var numbers := text.substr(at + 1).split_floats(",")
 		if numbers.size() >= 3:
@@ -102,6 +119,8 @@ func _part(text: String) -> Node3D:
 func _bounds(node: Node, parent_space: Transform3D) -> AABB:
 	var space := parent_space
 	if node is Node3D:
+		if not (node as Node3D).visible:
+			return AABB()
 		space = parent_space * (node as Node3D).transform
 	var found := AABB()
 	var any := false
