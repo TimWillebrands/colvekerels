@@ -322,6 +322,70 @@ class NepProgress extends RefCounted:
 		_held.clear()
 
 
+## Four hats; peer 99, who is not there, wears the second.
+class NepHats extends RefCounted:
+	const OTHER := 99
+	var ctx: RefCounted
+	var asked: Array[String] = []  # every request_hat, granted or not
+	var _hats: Dictionary = {}  # peer -> hat
+	var _face := 7
+
+	func kinds() -> Array[Dictionary]:
+		var list: Array[Dictionary] = []
+		for entry: Array in [["kaasbol", "Kaasbol"], ["klomp", "Klomp"], ["molen", "Molen"], ["theepot", "Theepot"]]:
+			var worn_by: Variant = _hats.find_key(entry[0])
+			list.append({"id": entry[0], "label": entry[1], "icon": "res://modellen/plaatjes/hoed_%s.png" % entry[0],
+					"worn_by": worn_by if worn_by != null else 0})
+		return list
+
+	func hat_of(peer: int) -> String:
+		return str(_hats.get(peer, ""))
+
+	func face_of(_peer: int) -> int:
+		return _face
+
+	func request_hat(id: String) -> void:
+		asked.append(id)
+		if _hats.find_key(id) == null:
+			wear(ctx.net.local_id(), id)
+
+	func request_face(face: int) -> void:
+		_face = face
+		wear(ctx.net.local_id(), hat_of(ctx.net.local_id()))
+
+	func wear(peer: int, id: String) -> void:
+		_hats[peer] = id
+		ctx.bus.emit(&"hat.changed", {"peer": peer, "hat": id, "face": _face})
+
+
+## The kolvers service for the rack: remembers what the view was asked, and
+## passes it on. A headless kolver has no camera to look at.
+class NepView extends RefCounted:
+	var real: Object
+	var mirrored := false
+	var zoom := 1.0
+
+	func local_kolver() -> Object:
+		return real.local_kolver()
+
+	func position_of(peer: int) -> Variant:
+		return real.position_of(peer)
+
+	func mirror_local(on: bool) -> void:
+		mirrored = on
+		real.mirror_local(on)
+
+	func set_local_zoom(times: float) -> void:
+		zoom = times
+		real.set_local_zoom(times)
+
+
+## A hats service without a single hat.
+class NoHats extends RefCounted:
+	func kinds() -> Array[Dictionary]:
+		return []
+
+
 class NepMobs extends RefCounted:
 	var alive := 0
 
@@ -432,6 +496,7 @@ func _module_setup() -> void:
 		&"waves": _waves, &"treasury": NepTreasury.new(), &"towers": NepTowers.new(),
 		&"structures": NepStructures.new(),
 		&"classes": NepClasses.new(), &"progress": _progress, &"mobs": NepMobs.new(),
+		&"hats": NepHats.new(),
 	}
 	for service_name: StringName in stand_ins:
 		var stand_in: RefCounted = stand_ins[service_name]
@@ -479,9 +544,11 @@ func _run() -> void:
 	await _wait(0.6)
 	_expect("1 takes the first start and closes the book", _modal() == "")
 	_expect("class chosen", _class() == "mepper")
+	_expect("then the HUD tells of the hat rack", _hud_line() == "K: kies je hoed bij de kapstok")
 	await _shot("02_wacht")
 	await _hand_panel(treasury, towers)
 	await _story_sheet()
+	await _hat_rack()
 
 	_waves.request_next()
 	treasury.add(25, &"golf")
@@ -559,6 +626,9 @@ func _run() -> void:
 	_waves.set_phase(&"verloren")
 	await _wait(1.6)
 	_expect("losing opens the end screen", _modal() == "Einde")
+	_press(KEY_K)
+	await _wait(0.3)
+	_expect("K does not open the hat rack over it", _modal() == "Einde")
 	await _shot("15_verloren")
 
 	_waves.request_restart()
@@ -601,24 +671,128 @@ func _hand_panel(treasury: Object, towers: Object) -> void:
 	await _wait(0.2)
 	_expect("a tower in hand: nothing to turn", _reads("Naam") == "Pijltoren" and not _shown("Draaien") and _shown("Doen"))
 	towers.select("")
-	_offer_stroke(OudeStroke.new())
+	_offer(&"stroke", OudeStroke.new())
 	await _wait(0.2)
 	_expect("a stroke service with only a label: the label, always ready", _shown("Hand") and _reads("Naam") == "Drijfslag"
 			and _reads("RustTekst") == "Slagvaardig" and not _shown("Hint") and _strokes_beside().is_empty())
 	await _shot("hand_4_oude_slag")
-	_offer_stroke(null)
+	_offer(&"stroke", null)
 	await _wait(0.2)
 	_expect("no stroke service and empty hands: no panel", not _shown("Hand"))
 	await _shot("hand_5_geen_slag")
-	_offer_stroke(_stroke)
+	_offer(&"stroke", _stroke)
 	await _wait(0.2)
 
 
-## Another stroke service for the screens; null: none.
-func _offer_stroke(service: Object) -> void:
+## Another service of that name for the screens; null: none.
+func _offer(service_name: StringName, service: Object) -> void:
 	for each: RefCounted in [ctx, _los.ctx if _los != null else null]:
 		if each != null:
-			each.provide(&"stroke", service)
+			each.provide(service_name, service)
+
+
+## The hat rack: what each card says, taking a free hat, being refused a
+## taken one, another face, and closing it.
+func _hat_rack() -> void:
+	var hats: Object = ctx.service(&"hats")
+	if not (hats is NepHats):
+		print("[nep] the real hats: the rack's states are not tried")
+		return
+	var me := ctx.net.local_id()
+	var kolvers: Object = ctx.service(&"kolvers")
+	var view := NepView.new()
+	view.real = kolvers
+	_offer(&"kolvers", view)
+	var sounds: Array[String] = []
+	ctx.bus.on(&"ui.sound", func(data: Dictionary) -> void: sounds.append(str(data["name"])))
+	for none: Object in [null, NoHats.new()]:
+		_offer(&"hats", none)
+		sounds.clear()
+		_press(KEY_K)
+		await _wait(0.2)
+		_expect("no hats (%s): K opens nothing and says so" % ("no service" if none == null else "no kinds"),
+				_modal() == "" and _hud_line() == "Er zijn geen hoeden in dit spel." and sounds == ["fout"])
+	_offer(&"hats", hats)
+	hats.wear(me, "kaasbol")
+	hats.wear(NepHats.OTHER, "klomp")
+
+	_press(KEY_K)
+	await _wait(0.8)
+	_expect("K opens the hat rack", _modal() == "Kapstok" and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
+	_expect("a card per hat, in order: mine, taken, free", _cards() == ["1 Kaasbol: Op je hoofd", "2 Klomp: Bezet", "3 Molen: Vrij", "4 Theepot: Vrij"])
+	_expect("the keyboard is on the hat I wear", _focused() == "Hoed_kaasbol")
+	# As near as the rack's scene says.
+	var near := float(get_parent().get_node(^"scherm").find_child("Kapstok", true, false).get(&"view_zoom"))
+	_expect("the kolver faces the player, nearer", view.mirrored and near > 1.0 and is_equal_approx(view.zoom, near))
+	view.set_local_zoom(1.0)
+	await _wait(0.2)
+	_expect("a stroke that lets go of the view late does not undo it", is_equal_approx(view.zoom, near))
+	await _shot("rek_1_open")
+	_press(KEY_3)
+	await _wait(0.3)
+	_expect("3 takes the third hat", hats.hat_of(me) == "molen" and _cards()[2] == "3 Molen: Op je hoofd" and _cards()[0] == "1 Kaasbol: Vrij")
+	await _shot("rek_2_genomen")
+
+	hats.asked.clear()
+	sounds.clear()
+	_press(KEY_2)
+	await _wait(0.2)
+	_expect("a taken hat is refused, and the open rack says why", hats.asked.is_empty() and hats.hat_of(me) == "molen"
+			and _rack_part("Regel").text == "Die hoed draagt al iemand." and sounds == ["fout"])
+	await _shot("rek_3_bezet")
+	await _wait(2.8)
+	_expect("the refusal goes by itself", _rack_part("Regel").text.begins_with("Aan je hoed"))
+
+	_press(KEY_TAB)
+	await _wait(0.2)
+	_expect("Tab walks to the next hat, no book", _modal() == "Kapstok" and _focused() == "Hoed_molen")
+	_press(KEY_RIGHT)
+	await _wait(0.2)
+	_press(KEY_ENTER)
+	await _wait(0.2)
+	_expect("an arrow and Enter take the next", hats.hat_of(me) == "theepot")
+	_click(_rack_part("Hoeden").get_child(0) as Control)
+	await _wait(0.2)
+	_expect("a click takes a free hat", hats.hat_of(me) == "kaasbol" and _cards()[0] == "1 Kaasbol: Op je hoofd")
+	hats.wear(NepHats.OTHER, "molen")
+	await _wait(0.2)
+	_expect("another player's change shows at once", _cards().slice(1, 3) == ["2 Klomp: Vrij", "3 Molen: Bezet"])
+	var face: int = hats.face_of(me)
+	_click(_rack_part("AnderGezicht"))
+	await _wait(0.2)
+	_expect("the button gives another face, never 0", hats.face_of(me) != face and hats.face_of(me) > 0 and hats.hat_of(me) == "kaasbol")
+	_expect("which a doll of level 1 cannot show yet", _rack_part("Regel").text == "Een ander gezicht! Je ziet het vanaf niveau 2.")
+
+	_press(KEY_ESCAPE)
+	await _wait(0.8)
+	_expect("Esc closes it and the view is the plain one", _modal() == "" and not view.mirrored and is_equal_approx(view.zoom, 1.0))
+	_press(KEY_K)
+	await _wait(0.1)
+	_press(KEY_K)
+	await _wait(0.8)
+	_expect("K twice, quickly: closed, and the plain view again", _modal() == "" and not view.mirrored and is_equal_approx(view.zoom, 1.0))
+	_offer(&"kolvers", kolvers)
+
+
+## The cards on the rack, each as "key name: state".
+func _cards() -> Array:
+	return _rack_part("Hoeden").get_children().map(func(card: Node) -> String:
+		return "%s %s: %s" % [(card.get_node(^"%Toets") as Label).text, (card.get_node(^"%Naam") as Label).text, (card.get_node(^"%Staat") as Label).text])
+
+
+## A part of the hat rack by its unique name.
+func _rack_part(part: String) -> Control:
+	return get_parent().get_node(^"scherm").find_child("Kapstok", true, false).get_node("%" + part) as Control
+
+
+func _focused() -> String:
+	var focused := get_viewport().gui_get_focus_owner()
+	return str(focused.name) if focused != null else ""
+
+
+## What the line under the crosshair says.
+func _hud_line() -> String:
+	return (get_parent().get_node(^"scherm").find_child("Speelbeeld", true, false).get_node(^"%Regel") as Label).text
 
 
 ## The hand panel, or a part of it by its unique name.
@@ -691,6 +865,17 @@ func _press(key: Key) -> void:
 		event.physical_keycode = key
 		event.keycode = key
 		event.pressed = pressed
+		Input.parse_input_event(event)
+
+
+func _click(control: Control) -> void:
+	var at: Vector2 = get_viewport().get_final_transform() * control.get_global_transform_with_canvas() * (control.size * 0.5)
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = at
+		event.global_position = at
 		Input.parse_input_event(event)
 
 

@@ -114,7 +114,7 @@ func _host(open_port: bool) -> void:
 	_leave_session()
 	var ruleset := str(args.get("ruleset", DEFAULT_RULESET))
 	if open_port:
-		var port := int(str(args.get("port", DEFAULT_PORT)))
+		var port := _host_port()
 		if not net.host_session(port):
 			_fail("Kan poort %d niet openen." % port)
 			return
@@ -125,6 +125,10 @@ func _host(open_port: bool) -> void:
 	_next = _make_match(ruleset)
 	if _next != null:
 		_start_next()
+
+
+func _host_port() -> int:
+	return int(str(args.get("port", DEFAULT_PORT)))
 
 
 func _join(target: String) -> void:
@@ -279,8 +283,10 @@ func _show_menu(status: String) -> void:
 		_menu.solo_requested.connect(_host.bind(false))
 		_menu.host_requested.connect(_host.bind(true))
 		_menu.join_requested.connect(_join)
+		_menu.quit_requested.connect(get_tree().quit)
+		_menu.set_port(_host_port())
 	_menu.visible = true
-	_menu.set_status(status)
+	_menu.set_status(status, true)
 
 
 func _hide_menu() -> void:

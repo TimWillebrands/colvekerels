@@ -1,0 +1,70 @@
+# Kaasmarkt: open the hat rack with K, take another hat with a number key and
+# one with a click, take another face, close it, and see
+# that the view and the mouse are the game's again.
+wait 3
+tap 1                       # choose Mepper: the book closes, the HUD says which key opens the rack
+wait 0.5
+shot 00_regel               # "K: kies je hoed bij de kapstok"
+state before
+expect before mouse_captured == true
+expect before rack_open == false
+expect before hat != ""
+expect before view_zoom == 1
+tap K
+wait 1
+state open
+expect open rack_open == true
+expect open mouse_captured == false
+expect open view_zoom > 1.5
+expect open hat == before.hat
+shot 01_open                # the doll faces the player, the worn hat's card is gold
+tap 5                       # the fifth hat, by its number
+wait 0.6
+state cijfer
+expect cijfer hat != open.hat
+expect cijfer hat == kachelpijp
+expect cijfer face == open.face
+shot 02_cijfer
+point control Hoed_theepot  # another one, by a click on its card
+click left
+wait 0.6
+state klik
+expect klik hat == theepot
+shot 03_klik
+tap LEFT                    # the keyboard: one card back, and Enter
+tap ENTER
+wait 0.6
+state pijltje
+expect pijltje hat != klik.hat
+expect pijltje rack_open == true
+point control AnderGezicht
+click left
+wait 0.6
+state gezicht
+expect gezicht face != pijltje.face
+expect gezicht hat == pijltje.hat
+shot 04_gezicht             # a doll of level 1 has no face yet: the line under the title says so
+tap ESC
+wait 1
+state closed
+expect closed rack_open == false
+expect closed mouse_captured == true
+expect closed view_zoom == 1
+expect closed hat == gezicht.hat
+shot 05_dicht               # the kolver from behind again, with the new hat
+tap K                       # K closes it as well
+wait 0.5
+tap K
+wait 1
+state again
+expect again rack_open == false
+expect again mouse_captured == true
+expect again view_zoom == 1
+down Q                      # the open build wheel holds every key, K too
+wait 0.3
+tap K
+state wiel
+expect wiel wheel_open == true
+expect wiel rack_open == false
+up Q
+quit

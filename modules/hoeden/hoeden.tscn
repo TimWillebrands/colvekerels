@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/hoeden/hoeden.gd" id="1_mod"]
+[ext_resource type="Script" path="res://modules/hoeden/hoed.gd" id="2_hoed"]
+[ext_resource type="Resource" path="res://modules/hoeden/puntmuts.tres" id="3_puntmuts"]
+[ext_resource type="Resource" path="res://modules/hoeden/kaasbol.tres" id="4_kaasbol"]
+[ext_resource type="Resource" path="res://modules/hoeden/theepot.tres" id="5_theepot"]
+[ext_resource type="Resource" path="res://modules/hoeden/molen.tres" id="6_molen"]
+[ext_resource type="Resource" path="res://modules/hoeden/kachelpijp.tres" id="7_kachelpijp"]
+[ext_resource type="Resource" path="res://modules/hoeden/klomp.tres" id="8_klomp"]
+[ext_resource type="Resource" path="res://modules/hoeden/steelpan.tres" id="9_steelpan"]
+[ext_resource type="Resource" path="res://modules/hoeden/bloempot.tres" id="10_bloempot"]
+
+[node name="hoeden" type="Node3D"]
+script = ExtResource("1_mod")
+hoeden = Array[ExtResource("2_hoed")]([ExtResource("3_puntmuts"), ExtResource("4_kaasbol"), ExtResource("5_theepot"), ExtResource("6_molen"), ExtResource("7_kachelpijp"), ExtResource("8_klomp"), ExtResource("9_steelpan"), ExtResource("10_bloempot")])

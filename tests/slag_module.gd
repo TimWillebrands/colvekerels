@@ -1,8 +1,9 @@
 extends "res://core/module.gd"
 ## Checks what the kinds of stroke are, through the services and the bus: the
 ## cooldown for the local player and on the host, how a rolled ball grows with
-## the distance it really rolled, the drijfslag's distance bonus, and that only
-## a stroke with an impact makes one. On a floor and a straight road of its own,
+## the distance it really rolled and cools when it is slow, the drijfslag's
+## distance bonus, and that only a stroke with an impact makes one, where
+## stroke.predict() says it lands. On a floor and a straight road of its own,
 ## far above the level:
 ##
 ##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
@@ -84,6 +85,9 @@ func _module_start() -> void:
 	await _cooldown()
 	await _host_refuses()
 	await _roll_grows()
+	await _slow_cools()
+	await _crawl_stays_cold()
+	await _never_cools()
 	await _roll_passes()
 	await _far_drive()
 	await _who_impacts()
@@ -197,6 +201,73 @@ func _roll_grows() -> void:
 	await _clean()
 
 
+## A blazing ball that slows down loses its power while it still rolls, and
+## gets it back when it is fast again.
+func _slow_cools() -> void:
+	var limit := _of("rol", "cools_below")
+	_expect("the Rolslag cools below a speed", limit > 0.0, limit)
+	var ball := await _strike("rol", 1.0, 100.0)
+	await _roll_at(ball, limit * 3.0, func() -> bool: return _stroke.boost(ball)["heat"] >= 3.0)
+	# On for as far again: a longer run does not make it cool any later.
+	var far := float(_balls.ball_rolled(ball)) * 2.0
+	await _roll_at(ball, limit * 3.0, func() -> bool: return _balls.ball_rolled(ball) >= far)
+	_near("ball_speed() is how fast it rolls", _balls.ball_speed(ball), limit * 3.0, 0.2)
+	_near("a fast ball blazes", _balls.ball_heat(ball), 3.0, 0.001)
+	var from := float(_balls.ball_rolled(ball))
+	var whole := _of("rol", "blazing_at") / _of("rol", "cooling_rate")
+	var last := {"heat": 3.0, "damage": INF, "pass": 0.0}
+	var falls := [true]
+	var took := await _roll_at(ball, limit * 0.8, func() -> bool:
+		var now: Dictionary = _stroke.boost(ball)
+		falls[0] = falls[0] and now["heat"] <= last["heat"] and now["damage"] <= last["damage"] and now["pass"] >= last["pass"]
+		last = now
+		return now["heat"] <= 0.0)
+	_near("a slow one is cold after blazing_at / cooling_rate seconds", took, whole, 0.1)
+	_expect("its power only falls on the way", falls[0], "")
+	var cold: Dictionary = _stroke.boost(ball)
+	_near("then its damage is the kind's own", float(cold["damage"]), _of("rol", "damage"), 0.001)
+	_near("and so is its pass", float(cold["pass"]), _of("rol", "pass_resistance"), 0.001)
+	_expect("it still rolls, in the same stroke", _balls.ball_in_play(ball) and cold["kind"] == "rol", cold)
+	_near("rolled counts the slow metres too", float(cold["rolled"]) - from, limit * 0.8 * took, 0.5)
+	await _roll_at(ball, limit * 0.8, func() -> bool: return _balls.ball_heat(ball) <= 0.0)
+	_near("and it looks cold", _balls.ball_heat(ball), 0.0, 0.001)
+	from = float(_balls.ball_rolled(ball))
+	await _roll_at(ball, limit * 1.2, func() -> bool: return _balls.ball_rolled(ball) >= from + _of("rol", "coloured_at"))
+	_near("just above that speed it grows again", float(_stroke.boost(ball)["heat"]), 1.0, 0.1)
+	await _clean()
+
+
+func _crawl_stays_cold() -> void:
+	var ball := await _strike("rol", 0.0, 0.0)
+	var hottest := [0.0]
+	await _roll_at(ball, _of("rol", "cools_below") * 0.9, func() -> bool:
+		hottest[0] = maxf(hottest[0], _stroke.boost(ball)["heat"])
+		return _balls.ball_rolled(ball) >= _of("rol", "blazing_at"))
+	# The stroke itself is a little faster for a tick or two.
+	_expect("a ball that crawls all the way to blazing_at stays cold", hottest[0] < 0.1 and _balls.ball_rolled(ball) >= _of("rol", "blazing_at"),
+			"heat %.2f after %.0f m" % [hottest[0], _balls.ball_rolled(ball)])
+	await _clean()
+
+
+## With no such speed a ball keeps what it grew, as long as it is in play.
+func _never_cools() -> void:
+	var soort := _soort("rol")
+	var limit := _of("rol", "cools_below")
+	soort.set(&"cools_below", 0.0)
+	var ball := await _strike("rol", 0.0, 0.0)
+	await _roll_at(ball, limit * 0.5, func() -> bool: return _balls.ball_rolled(ball) >= _of("rol", "coloured_at"))
+	_near("with cools_below 0 a crawl heats it as well", float(_stroke.boost(ball)["heat"]), 1.0, 0.1)
+	await _roll_at(ball, limit * 3.0, func() -> bool: return _stroke.boost(ball)["heat"] >= 3.0)
+	_balls.deflect_ball(ball, Vector3.ZERO)
+	var kept := true
+	while _balls.ball_in_play(ball):
+		kept = kept and _stroke.boost(ball)["heat"] == 3.0
+		await _ticks(1)
+	_expect("and it blazes until it lies still", kept, "")
+	soort.set(&"cools_below", limit)
+	await _clean()
+
+
 ## The same ball on the same file of spirits, after a short and a long roll.
 func _roll_passes() -> void:
 	var found: Array = []
@@ -255,7 +326,42 @@ func _who_impacts() -> void:
 		await _ticks(60)
 		var wanted := 1 if _of(kind, "impact") > 0.0 else 0
 		_expect("%s makes %d impact(s)" % [kind, wanted], _impacts == wanted and not _hits.is_empty(), "%d, %d hit(s)" % [_impacts, _hits.size()])
+		_expect("%s: the ball %s" % [kind, "is gone" if wanted == 1 else "stays"], (_balls.ball_position(ball) == null) == (wanted == 1), _balls.ball_position(ball))
 		await _clean()
+	await _explodes_where_it_lands()
+
+
+## A boogslag struck by the player, from a new tee and from a ball that lies
+## there, looking level, up and down, from the weakest to the full wind-up.
+func _explodes_where_it_lands() -> void:
+	var at: Array[Vector3] = []
+	var note := func(data: Dictionary) -> void: at.append(data["pos"])
+	ctx.bus.on(&"mob.impact", note)
+	for lying: bool in [false, true]:
+		for power: float in [0.05, 0.4, 1.0]:
+			for pitch: float in [-1.2, 0.0, 1.2]:
+				await _ready_again()
+				_brain.pitch = pitch
+				await _stand()
+				var lies := -1
+				if lying:
+					lies = _balls.spawn_ball(_kolver.global_position + Vector3(0.0, 0.3, -0.9), Vector3.ZERO, "klei")
+					await _ticks(180)
+				at.clear()
+				_struck.clear()
+				var landing: Variant = _stroke.predict("boog", power)["landing"]
+				_stroke.request_strike("boog", power)
+				await _ticks(420)
+				var what := "boog from %s, wind-up %.2f, looking %.1f" % ["a lying ball" if lying else "the tee", power, pitch]
+				if _struck.size() != 1 or at.size() != 1 or not (landing is Vector3):
+					_expect(what, false, "%d struck, %d impacts" % [_struck.size(), at.size()])
+				else:
+					var off := Vector2(at[0].x - landing.x, at[0].z - landing.z).length()
+					_expect(what, off < 0.6 and _balls.ball_count() == 0 and (not lying or _struck[0]["ball"] == lies),
+							"%.1f m away, %.2f m off, %d balls left" % [Vector2(at[0].x - _kolver.global_position.x, at[0].z - _kolver.global_position.z).length(), off, _balls.ball_count()])
+				await _clean()
+	_brain.pitch = 0.0
+	ctx.bus.off(&"mob.impact", note)
 
 
 # --- helpers -----------------------------------------------------------------
@@ -281,12 +387,31 @@ func _build(arena: Object) -> void:
 	ctx.bus.emit(&"arena.loaded", {"path": ""})
 
 
-## A property of a kind of stroke, from its resource.
-func _of(kind: String, property: String) -> float:
+func _soort(kind: String) -> Resource:
 	for soort: Resource in _stroke.get(&"soorten"):
 		if soort.get(&"id") == kind:
-			return float(soort.get(property))
-	return NAN
+			return soort
+	return null
+
+
+## A property of a kind of stroke, from its resource.
+func _of(kind: String, property: String) -> float:
+	var soort := _soort(kind)
+	return float(soort.get(property)) if soort != null else NAN
+
+
+## Keeps a ball rolling north at this speed until `done` says so, 30 seconds at
+## most. The seconds it took.
+func _roll_at(ball: int, speed: float, done: Callable) -> float:
+	var ticks := 0
+	while ticks < 1800:
+		var fall: float = (_balls.ball_velocity(ball) as Vector3).y
+		_balls.deflect_ball(ball, Vector3(0.0, fall, -speed))
+		await _ticks(1)
+		ticks += 1
+		if done.call():
+			break
+	return ticks / 60.0
 
 
 ## The kolver on the road's line, `along` metres south of z = -30, looking north.

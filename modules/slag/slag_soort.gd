@@ -39,7 +39,9 @@ extends Resource
 ## How much of its bounce off a spirit the ball keeps. Near 0 it drops where it hit.
 @export_range(0.0, 1.0, 0.05) var rebound := 1.0
 ## Damage of the impact (the pull and the explosion around it), as a factor on
-## the spirits module's own. 0: this stroke makes no impact.
+## the spirits module's own. Above 0 the ball explodes at its first touch after
+## the stroke, whatever it touches, and is gone. 0: this stroke makes no impact
+## and keeps its ball.
 @export_range(0.0, 10.0, 0.05) var impact := 0.0
 
 @export_group("Growth with distance flown")
@@ -61,6 +63,13 @@ extends Resource
 @export_range(1.0, 10.0, 0.05) var rolled_damage := 1.0
 ## `pass_resistance` of a ball that has grown fully, as a factor on it.
 @export_range(0.0, 1.0, 0.01) var rolled_resistance := 1.0
+## Below this speed, in m/s, the ball stops growing, however far it rolls,
+## and cools down. 0: it never cools, and keeps what it has grown until it
+## comes to rest.
+@export_range(0.0, 30.0, 0.1) var cools_below := 0.0
+## Metres of growth it loses per second while it is that slow. A fully grown
+## ball is cold after `blazing_at` divided by this many seconds.
+@export_range(0.0, 200.0, 0.5) var cooling_rate := 14.0
 
 @export_group("Aiming")
 ## How many times nearer the view comes at full wind-up. 1: no zoom.
@@ -72,26 +81,35 @@ extends Resource
 @export_range(0.01, 0.3, 0.005) var preview_dot := 0.07
 
 
-## How hot a ball is after rolling this far: 0 cold, 1 coloured, 2 glowing,
+## What a ball's growth, in metres, becomes in `seconds` in which it rolled
+## `way` metres at `speed`. It never grows past `blazing_at`, so a ball that
+## rolled on for long does not stay hot for longer once it is slow.
+func growth_after(growth: float, way: float, speed: float, seconds: float) -> float:
+	if speed < cools_below:
+		return maxf(growth - cooling_rate * seconds, 0.0)
+	return minf(growth + way, blazing_at)
+
+
+## How hot a ball is with this growth: 0 cold, 1 coloured, 2 glowing,
 ## 3 blazing, and everything in between.
-func heat_after(rolled: float) -> float:
+func heat_after(growth: float) -> float:
 	if blazing_at <= 0.0:
 		return 0.0
-	if rolled < coloured_at:
-		return rolled / coloured_at
-	if rolled < glowing_at:
-		return 1.0 + (rolled - coloured_at) / (glowing_at - coloured_at)
-	if rolled < blazing_at:
-		return 2.0 + (rolled - glowing_at) / (blazing_at - glowing_at)
+	if growth < coloured_at:
+		return growth / coloured_at
+	if growth < glowing_at:
+		return 1.0 + (growth - coloured_at) / (glowing_at - coloured_at)
+	if growth < blazing_at:
+		return 2.0 + (growth - glowing_at) / (blazing_at - glowing_at)
 	return 3.0
 
 
-## Factor on a direct hit's damage after flying and rolling this far.
-func damage_after(flown: float, rolled: float) -> float:
+## Factor on a direct hit's damage after flying this far, with this growth.
+func damage_after(flown: float, growth: float) -> float:
 	return damage * lerpf(1.0, flown_damage, clampf(flown / maxf(flown_full, 0.1), 0.0, 1.0)) \
-			* lerpf(1.0, rolled_damage, heat_after(rolled) / 3.0)
+			* lerpf(1.0, rolled_damage, heat_after(growth) / 3.0)
 
 
-## Factor on a spirit's toughness after rolling this far.
-func resistance_after(rolled: float) -> float:
-	return pass_resistance * lerpf(1.0, rolled_resistance, heat_after(rolled) / 3.0)
+## Factor on a spirit's toughness with this growth.
+func resistance_after(growth: float) -> float:
+	return pass_resistance * lerpf(1.0, rolled_resistance, heat_after(growth) / 3.0)

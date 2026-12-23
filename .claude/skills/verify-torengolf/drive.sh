@@ -69,7 +69,7 @@ fi
 CMD=("$GODOT" "${STEP[@]}" --path "$REPO" --resolution "$SIZE" --
 	--solo "${SEED[@]}" "--with=drive:res://.claude/skills/verify-torengolf/drive_module.gd"
 	"--drive=$SCENARIO" "--drive-out=$OUT" "--quit-after=${VERIFY_TIMEOUT:-120}"
-	--veldtocht-terug=0 --veldtocht-bestand=geen "${RULESET[@]}" "${OWN[@]}" "$@")
+	--veldtocht-terug=0 --veldtocht-bestand=geen --hoeden-bestand=geen "${RULESET[@]}" "${OWN[@]}" "$@")
 git -C "$REPO" rev-parse --short HEAD > "$OUT/revision" 2>/dev/null
 git -C "$REPO" status --porcelain >> "$OUT/revision" 2>/dev/null
 

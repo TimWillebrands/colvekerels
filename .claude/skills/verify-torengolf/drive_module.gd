@@ -19,6 +19,8 @@ extends "res://core/module.gd"
 ##   point X Y                    move the pointer to window pixel X, Y (hovers what is there)
 ##   point web ID                 move the pointer over node ID of the book's growth web, where it is
 ##                                drawn now (reads the map only to find that spot, like `aim`)
+##   point control NAME           move the pointer to the middle of the visible control with that node
+##                                name, such as Hoed_theepot (a card on the hat rack) or AnderGezicht
 ##   mouse left|right down|up     hold or let go of a mouse button
 ##   wheel up|down                one wheel notch
 ##   look DX DY                   move the mouse by DX, DY pixels (turns the camera when captured;
@@ -62,7 +64,9 @@ extends "res://core/module.gd"
 ##                                tries that came too soon, view_zoom: 1 is the plain view,
 ##                                ball_heat and ball_rolled: of the hottest and the farthest ball
 ##                                in play, impacts: explosions of a stroke, direct_hits, last_hit,
-##                                best_hit (damage), last_hit_flown, last_hit_rolled (metres))
+##                                best_hit (damage), last_hit_flown, last_hit_rolled (metres);
+##                                rack_open: the hat rack is open, hat: the id of the hat the local
+##                                player wears or "", face: the number of their face, 0 for none)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
 ##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
@@ -226,9 +230,13 @@ func _step(line: String) -> void:
 				Input.parse_input_event(e)
 			await _frames(3)
 		"point":
-			var spot: Variant = _web_spot(w[2]) if w[1] == "web" else Vector2(float(w[1]), float(w[2]))
+			var spot: Variant
+			match w[1]:
+				"web": spot = _web_spot(w[2])
+				"control": spot = _control_spot(w[2])
+				_: spot = Vector2(float(w[1]), float(w[2]))
 			if spot == null:
-				_failures.append("point: no web node '%s' on screen" % w[2])
+				_failures.append("point: no %s '%s' on screen" % [w[1], w[2]])
 				_note("  FAIL no such node on screen")
 			else:
 				_pointer = spot
@@ -517,6 +525,16 @@ func _web_spot(id: String) -> Variant:
 	return null
 
 
+## The middle of the visible control named `node_name`, in window pixels.
+func _control_spot(node_name: String) -> Variant:
+	for node: Node in get_tree().root.find_children(node_name, "Control", true, false):
+		var control := node as Control
+		if control.is_visible_in_tree():
+			var canvas: Vector2 = control.get_global_transform_with_canvas() * (control.size * 0.5)
+			return get_viewport().get_final_transform() * canvas
+	return null
+
+
 func _kolver_xz() -> Variant:
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null:
@@ -537,6 +555,11 @@ func _snapshot() -> Dictionary:
 	for book: Node in get_tree().root.find_children("Boek", "Control", true, false):
 		s["book_open"] = (book as Control).is_visible_in_tree()
 		s["book_choosing"] = s["book_open"] and book.has_method("is_choosing") and book.is_choosing()
+	for rack: Node in get_tree().root.find_children("Kapstok", "Control", true, false):
+		s["rack_open"] = (rack as Control).is_visible_in_tree()
+	var hats := ctx.service(&"hats")
+	s["hat"] = hats.hat_of(me) if hats != null else ""
+	s["face"] = hats.face_of(me) if hats != null else 0
 	# --- veldtocht: the campaign ---
 	s["ruleset"] = ctx.ruleset.get_file().get_basename()
 	var campaign := ctx.service(&"campaign")

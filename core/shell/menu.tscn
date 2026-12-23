@@ -1,70 +1,284 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://core/shell/menu.gd" id="1_hkht2"]
+[ext_resource type="Theme" path="res://core/shell/menu_thema.tres" id="2_thema"]
+[ext_resource type="Texture2D" path="res://core/shell/beelden/zegel.png" id="3_zegel"]
+
+[sub_resource type="Gradient" id="Lucht_verloop"]
+offsets = PackedFloat32Array(0, 0.6, 1)
+colors = PackedColorArray(0.08, 0.13, 0.27, 1, 0.42, 0.33, 0.4, 1, 0.16, 0.14, 0.2, 1)
+
+[sub_resource type="GradientTexture2D" id="Lucht"]
+gradient = SubResource("Lucht_verloop")
+width = 8
+height = 256
+fill_to = Vector2(0, 1)
+
+[sub_resource type="Gradient" id="Schaduw_verloop"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.05, 0.05, 0.12, 0, 0.05, 0.05, 0.12, 0.8)
+
+[sub_resource type="GradientTexture2D" id="Schaduw"]
+gradient = SubResource("Schaduw_verloop")
+width = 8
+height = 128
+fill_to = Vector2(0, 1)
 
 [node name="Menu" type="Control" unique_id=56157115]
 layout_mode = 3
-anchors_preset = 0
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_thema")
 script = ExtResource("1_hkht2")
 
-[node name="Achtergrond" type="ColorRect" parent="." unique_id=704461271]
-layout_mode = 0
+[node name="Achtergrond" type="TextureRect" parent="." unique_id=704461271]
+layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.105882354, 0.16078432, 0.2509804, 1)
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("Lucht")
+expand_mode = 1
 
-[node name="Midden" type="CenterContainer" parent="." unique_id=1459849144]
-layout_mode = 0
+[node name="Vergezicht" type="SubViewportContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
 
-[node name="Kolom" type="VBoxContainer" parent="Midden" unique_id=1875194861]
-custom_minimum_size = Vector2(380, 0)
-layout_mode = 2
+[node name="Beeld" type="SubViewport" parent="Vergezicht"]
+own_world_3d = true
+handle_input_locally = false
+msaa_3d = 2
+gui_disable_input = true
+size = Vector2i(1920, 1080)
+render_target_update_mode = 3
+
+[node name="Decor" parent="Vergezicht/Beeld" instance_placeholder="res://core/shell/decor.tscn"]
+unique_name_in_owner = true
+
+[node name="Schaduw" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -190.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+texture = SubResource("Schaduw")
+expand_mode = 1
+
+[node name="Kolom" type="VBoxContainer" parent="." unique_id=1875194861]
+custom_minimum_size = Vector2(800, 0)
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 90.0
+offset_right = 890.0
+grow_vertical = 2
+mouse_filter = 2
 theme_override_constants/separation = 12
 
-[node name="Titel" type="Label" parent="Midden/Kolom" unique_id=271360837]
+[node name="Vel" type="PanelContainer" parent="Kolom"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 48
-theme_override_colors/font_color = Color(1, 0.72156864, 0.3019608, 1)
-text = "COLVEKERELS"
+theme_type_variation = &"Blad"
+
+[node name="Lijst" type="VBoxContainer" parent="Kolom/Vel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Titel" type="Label" parent="Kolom/Vel/Lijst" unique_id=271360837]
+layout_mode = 2
+theme_type_variation = &"Titel"
+text = "Colvekerels"
 horizontal_alignment = 1
 
-[node name="Ondertitel" type="Label" parent="Midden/Kolom" unique_id=428592229]
+[node name="Ondertitel" type="Label" parent="Kolom/Vel/Lijst" unique_id=428592229]
 layout_mode = 2
-text = "Speelgoed: de eerste slag"
+theme_type_variation = &"Cursief"
+text = "Je begint in de Gildehof, het oefenplein van het kolfgilde.
+Achter de poorten wacht de Kaasnacht."
 horizontal_alignment = 1
+autowrap_mode = 3
 
-[node name="Solo" type="Button" parent="Midden/Kolom" unique_id=1501201049]
+[node name="Lijn" type="HSeparator" parent="Kolom/Vel/Lijst"]
+modulate = Color(0.35, 0.24, 0.16, 0.6)
+layout_mode = 2
+
+[node name="Solo" type="Button" parent="Kolom/Vel/Lijst"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 112)
+layout_mode = 2
+
+[node name="Rand" type="MarginContainer" parent="Kolom/Vel/Lijst/Solo"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 12
+
+[node name="Lijst" type="VBoxContainer" parent="Kolom/Vel/Lijst/Solo/Rand"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = -2
+alignment = 1
+
+[node name="Naam" type="Label" parent="Kolom/Vel/Lijst/Solo/Rand/Lijst"]
+layout_mode = 2
+theme_type_variation = &"Kop"
+text = "Alleen spelen"
+
+[node name="Uitleg" type="Label" parent="Kolom/Vel/Lijst/Solo/Rand/Lijst"]
+layout_mode = 2
+text = "Je speelt in je eentje en begint meteen."
+
+[node name="Host" type="Button" parent="Kolom/Vel/Lijst"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 112)
+layout_mode = 2
+focus_neighbor_bottom = NodePath("../Aansluiten/Lijst/Rij/Adres")
+
+[node name="Rand" type="MarginContainer" parent="Kolom/Vel/Lijst/Host"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 12
+
+[node name="Lijst" type="VBoxContainer" parent="Kolom/Vel/Lijst/Host/Rand"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = -2
+alignment = 1
+
+[node name="Naam" type="Label" parent="Kolom/Vel/Lijst/Host/Rand/Lijst"]
+layout_mode = 2
+theme_type_variation = &"Kop"
+text = "Samen spelen: jij bent de waard"
+
+[node name="HostUitleg" type="Label" parent="Kolom/Vel/Lijst/Host/Rand/Lijst"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Alleen kolven  (solo)"
+text = "Je begint alvast. Anderen komen erbij op poort {poort}."
 
-[node name="Host" type="Button" parent="Midden/Kolom" unique_id=1620510587]
+[node name="Aansluiten" type="PanelContainer" parent="Kolom/Vel/Lijst"]
+layout_mode = 2
+theme_type_variation = &"Vak"
+
+[node name="Lijst" type="VBoxContainer" parent="Kolom/Vel/Lijst/Aansluiten"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Naam" type="Label" parent="Kolom/Vel/Lijst/Aansluiten/Lijst"]
+layout_mode = 2
+theme_type_variation = &"Kop"
+text = "Samen spelen: bij een ander"
+
+[node name="Uitleg" type="Label" parent="Kolom/Vel/Lijst/Aansluiten/Lijst"]
+layout_mode = 2
+text = "Je speelt mee met een waard die al begonnen is."
+
+[node name="Ruimte" type="Control" parent="Kolom/Vel/Lijst/Aansluiten/Lijst"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="AdresNaam" type="Label" parent="Kolom/Vel/Lijst/Aansluiten/Lijst"]
+layout_mode = 2
+theme_type_variation = &"Cursief"
+text = "Adres van de waard, bijvoorbeeld 192.168.1.20"
+
+[node name="Rij" type="HBoxContainer" parent="Kolom/Vel/Lijst/Aansluiten/Lijst" unique_id=793584941]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Adres" type="LineEdit" parent="Kolom/Vel/Lijst/Aansluiten/Lijst/Rij" unique_id=1461500310]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
-text = "Omgang openen  (host)"
+size_flags_horizontal = 3
+placeholder_text = "vul hier het adres in"
+keep_editing_on_text_submit = true
 
-[node name="Rij" type="HBoxContainer" parent="Midden/Kolom" unique_id=793584941]
+[node name="Join" type="Button" parent="Kolom/Vel/Lijst/Aansluiten/Lijst/Rij" unique_id=799311082]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 58)
 layout_mode = 2
-theme_override_constants/separation = 8
+text = "Doe mee"
 
-[node name="Adres" type="LineEdit" parent="Midden/Kolom/Rij" unique_id=1461500310]
+[node name="Briefje" type="PanelContainer" parent="Kolom"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 92)
+layout_mode = 2
+theme_type_variation = &"Briefje"
+
+[node name="Rij" type="HBoxContainer" parent="Kolom/Briefje"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Zegel" type="TextureRect" parent="Kolom/Briefje/Rij"]
+unique_name_in_owner = true
+self_modulate = Color(0.784, 0.216, 0.176, 1)
+custom_minimum_size = Vector2(52, 52)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("3_zegel")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Status" type="Label" parent="Kolom/Briefje/Rij" unique_id=1811651115]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "127.0.0.1"
-placeholder_text = "adres[:poort]"
-
-[node name="Join" type="Button" parent="Midden/Kolom/Rij" unique_id=799311082]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Aansluiten  (join)"
-
-[node name="Status" type="Label" parent="Midden/Kolom" unique_id=1811651115]
-unique_name_in_owner = true
-layout_mode = 2
-horizontal_alignment = 1
+size_flags_vertical = 4
 autowrap_mode = 3
+
+[node name="Voet" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -60.0
+offset_top = -36.0
+offset_right = -60.0
+offset_bottom = -36.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 28
+
+[node name="Hint" type="Label" parent="Voet"]
+layout_mode = 2
+theme_type_variation = &"Zweef"
+text = "Pijltjes of Tab: bladeren  ·  Enter: kiezen"
+
+[node name="Sluiten" type="Button" parent="Voet"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Sluiten (Esc)"

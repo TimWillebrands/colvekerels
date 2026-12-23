@@ -21,6 +21,7 @@
 [ext_resource type="PackedScene" path="res://modules/scherm/scherm.tscn" id="19_scherm"]
 [ext_resource type="PackedScene" path="res://modules/hud/hud.tscn" id="20_hud"]
 [ext_resource type="PackedScene" path="res://modules/veldtocht/veldtocht.tscn" id="21_veldtocht"]
+[ext_resource type="PackedScene" path="res://modules/hoeden/hoeden.tscn" id="90_hoeden"]
 
 [node name="Proefbaan" type="Node3D"]
 script = ExtResource("1_match")
@@ -51,6 +52,8 @@ show_display = false
 [node name="waarden" parent="." instance=ExtResource("9_waarden")]
 
 [node name="ambachten" parent="." instance=ExtResource("10_ambachten")]
+
+[node name="hoeden" parent="." instance=ExtResource("90_hoeden")]
 
 [node name="aanwas" parent="." instance=ExtResource("11_aanwas")]
 start_points = 30

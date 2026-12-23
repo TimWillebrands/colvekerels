@@ -22,6 +22,7 @@
 [ext_resource type="Script" path="res://modules/golven/golf.gd" id="20_golf"]
 [ext_resource type="Script" path="res://modules/golven/golf_groep.gd" id="21_groep"]
 [ext_resource type="PackedScene" path="res://modules/veldtocht/veldtocht.tscn" id="22_veldtocht"]
+[ext_resource type="PackedScene" path="res://modules/hoeden/hoeden.tscn" id="90_hoeden"]
 
 [sub_resource type="Resource" id="Groep_1_1"]
 script = ExtResource("21_groep")
@@ -378,6 +379,8 @@ show_display = false
 [node name="waarden" parent="." instance=ExtResource("8_waarden")]
 
 [node name="ambachten" parent="." instance=ExtResource("9_ambachten")]
+
+[node name="hoeden" parent="." instance=ExtResource("90_hoeden")]
 
 [node name="aanwas" parent="." instance=ExtResource("10_aanwas")]
 start_points = 3

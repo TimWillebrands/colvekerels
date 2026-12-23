@@ -12,14 +12,15 @@ extends SUCC
 ##   Collision    the body's shape; SUCC sets its height
 ##   Rig          follows the body, smoothed between ticks and on stairs
 ##   Rig/Lijf     everything visible goes in here; it is squashed to crouch
-##   Rig/Lijf/Jas takes the player's colour (optional)
+##   Rig/Lijf/Figuur  the figure: the blank doll until set_look() swaps it
+##                for another (a class's)
 ##   CameraRig    the camera; removed for other players
-## set_look() swaps what is under Rig/Lijf for another figure (a class's
-## model) and adds a small marker in the player's colour above the head.
 ##
 ## A figure that moves has show_motion() and gesture(), like figuur.gd: the
 ## kolver tells it every frame how it moves, on every peer. A figure without
-## them stands still and is only squashed to crouch.
+## them stands still and is only squashed to crouch. A figure with
+## show_traits(), like pop.gd, is told what is known of its player (level,
+## face, hat) with show_traits() here; a new figure is told again.
 ##
 ## The ground: each tick the local kolver looks at what it stands on. A body
 ## in group "drassig" that no piece in `firm_ground` covers is bog. In the bog
@@ -49,6 +50,12 @@ const GROUND_PROBE_DOWN := 0.3
 ## Metres a carried kolver may fall short of where it is taken before it
 ## counts as blocked.
 const CARRY_SLACK := 0.01
+## The node under Rig/Lijf that is the figure.
+const FIGURE := "Figuur"
+## How fast the figure turns to its mirror and back, in turns of the way per
+## second.
+const MIRROR_SPEED := 8.0
+const MIRROR_LIGHT := "Spiegellicht"
 
 ## What the kolvers module sets on top of the base tuning. Bonuses are
 ## fractions ("mods"); the bog shares say what is left in the bog.
@@ -101,14 +108,17 @@ var carrier: Object
 var _lijf: Node3D
 ## The figure under Rig/Lijf when it can move, or null.
 var _figure: Node3D
-var _color := Color.GRAY
+## What is known of the player, for a figure that shows it.
+var _traits: Dictionary = {}
+## The figure faces the kolver's own camera: see mirror().
+var _mirrored := false
 ## The tuning this kolver started with; `config` is a copy that is derived
 ## from it, the bonuses and the ground.
 var _base_config: SUCCConfig
 
 
 ## Called before the kolver enters the tree.
-func setup(p_peer: int, p_local: bool, p_net: Net, headless: bool, color: Color) -> void:
+func setup(p_peer: int, p_local: bool, p_net: Net, headless: bool) -> void:
 	peer_id = p_peer
 	is_local = p_local
 	net = p_net
@@ -119,18 +129,11 @@ func setup(p_peer: int, p_local: bool, p_net: Net, headless: bool, color: Color)
 	if not is_local:
 		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_lijf = get_node("Rig/Lijf")
-	_color = color
+	_adopt(_lijf.get_node_or_null(FIGURE) as Node3D)
 	# Our own copy, so bonuses for one kolver never touch the shared resource.
 	if config != null:
 		_base_config = config
 		config = config.duplicate() as SUCCConfig
-
-	var coat := _lijf.get_node_or_null("Jas") as MeshInstance3D
-	if coat != null:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = 0.9
-		coat.material_override = material
 
 	var rig := get_node_or_null("CameraRig")
 	if rig != null and (headless or not is_local):
@@ -169,39 +172,51 @@ func _derive_config() -> void:
 
 
 ## Replace the figure under Rig/Lijf with an instance of `scene` (a model that
-## faces +Z, feet at its origin), with a marker in the seat colour above it.
-## `marker_height` is where the marker floats. A null scene keeps the figure.
-func set_look(scene: PackedScene, marker_height: float = 2.05) -> void:
+## faces +Z, feet at its origin). A null scene keeps the figure.
+func set_look(scene: PackedScene) -> void:
 	if scene == null or _lijf == null:
 		return
 	var made := scene.instantiate() as Node3D
 	if made == null:
 		return
-	for child in _lijf.get_children():
-		_lijf.remove_child(child)
-		child.queue_free()
-	made.name = "Figuur"
+	var worn_out := _lijf.get_node_or_null(FIGURE)
+	if worn_out != null:
+		_lijf.remove_child(worn_out)
+		worn_out.queue_free()
+	made.name = FIGURE
 	# Models face +Z; a kolver looks along -Z.
 	made.rotation.y = PI
 	_lijf.add_child(made)
-	_figure = made if made.has_method(&"show_motion") and made.has_method(&"gesture") else null
-	var marker := MeshInstance3D.new()
-	marker.name = "Kenteken"
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.09
-	mesh.height = 0.18
-	mesh.radial_segments = 8
-	mesh.rings = 4
-	var material := StandardMaterial3D.new()
-	material.albedo_color = _color
-	material.roughness = 0.6
-	mesh.material = material
-	marker.mesh = mesh
-	marker.position = Vector3(0.0, marker_height, 0.0)
-	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Others need to see whose figure this is; your own marker would sit in your view.
-	marker.visible = not is_local
-	_lijf.add_child(marker)
+	_adopt(made)
+
+
+## What is known of this kolver's player, for a figure that shows it: see
+## pop.gd. Adds to what was said before; a key said again replaces it.
+func show_traits(traits: Dictionary) -> void:
+	_traits.merge(traits, true)
+	_tell_traits()
+
+
+## Local looks only: turn the figure to face the kolver's own camera, as in
+## a mirror, so its player sees its face; false turns it back. The kolver
+## itself keeps looking where it looked. Meanwhile the light "Spiegellicht"
+## before its face is on, so the face shows in a level with the sun behind it.
+func mirror(on: bool) -> void:
+	_mirrored = on
+	var light := _lijf.get_node_or_null(MIRROR_LIGHT) as Node3D if _lijf != null else null
+	if light != null:
+		light.visible = on
+
+
+func _adopt(figure: Node3D) -> void:
+	_figure = figure if figure != null and figure.has_method(&"show_motion") and figure.has_method(&"gesture") else null
+	_tell_traits()
+
+
+func _tell_traits() -> void:
+	var figure := _lijf.get_node_or_null(FIGURE) if _lijf != null else null
+	if figure != null and figure.has_method(&"show_traits"):
+		figure.call(&"show_traits", _traits)
 
 
 ## Make the figure do something once, such as "slag". False when it cannot.
@@ -447,6 +462,7 @@ func _process(delta: float) -> void:
 			basis = Basis(found[1] as Quaternion)
 	_squash(delta)
 	_move_figure(delta)
+	_lijf.rotation.y = lerp_angle(_lijf.rotation.y, PI if _mirrored else 0.0, clampf(MIRROR_SPEED * delta, 0.0, 1.0))
 	super(delta)
 
 

@@ -9,6 +9,8 @@ extends "res://core/module.gd"
 ##
 ## Prints INSLAG PASS or INSLAG FAIL and exits 0 or 1.
 
+const Layers = preload("res://core/layers.gd")
+
 ## The stroke that makes an impact; what it is worth is asked from the stroke service.
 const STRIKER := 5    # slag.schade 0.5
 const SUCKER := 6     # slag.zuig 0.25
@@ -18,7 +20,6 @@ var _failed := false
 var _events: Array[Dictionary] = []
 var _watch: Array[int] = []       # spirits whose road distance is noted at the first impact hit
 var _at_hurt: Dictionary = {}     # id -> road distance when the impact hurt
-var _remove_on_landing := false
 var _mobs: Object
 var _balls: Object
 var _pad: Node
@@ -49,9 +50,13 @@ func _module_start() -> void:
 	await _ticks(2)
 	await _landing_gathers_and_hurts()
 	await _direct_hit()
-	await _weak_roll()
-	await _bounces()
-	await _empty_landing_keeps_it()
+	await _through_two()
+	await _weak_landing()
+	await _slow_touch()
+	await _empty_landing()
+	await _wall()
+	await _struck_again()
+	await _others_keep_their_ball()
 	await _pull_mod()
 	await _radius_mod()
 	_finish()
@@ -64,9 +69,6 @@ func _record(data: Dictionary, event: StringName) -> void:
 	if event == &"mob.hit" and data.get("source") == &"slag.inslag" and _at_hurt.is_empty():
 		for id in _watch:
 			_at_hurt[id] = _mobs.progress_of(id)
-	if event == &"ball.landed" and _remove_on_landing:
-		# The bounce would fly up through the gathered spirits and hit them.
-		_balls.call_deferred(&"remove_ball", int(data["ball"]))
 
 
 # --- cases -------------------------------------------------------------------
@@ -84,10 +86,8 @@ func _landing_gathers_and_hurts() -> void:
 	var start := _progress(line)
 	_watch = line
 	_at_hurt = {}
-	_remove_on_landing = true
-	_drop(_pad.point_at((start[0] + start[1]) * 0.5), 20.0, STRIKER)
+	var ball := _drop(_pad.point_at((start[0] + start[1]) * 0.5), 20.0, STRIKER)
 	await _until_hurt()
-	_remove_on_landing = false
 	var landed := _first(&"ball.landed", mark)
 	var impact := _first(&"mob.impact", mark)
 	var vel: Vector3 = landed.get("vel", Vector3.ZERO)
@@ -111,6 +111,7 @@ func _landing_gathers_and_hurts() -> void:
 	_expect("one 13 m back is not pulled", walk > 0.4 and walk < 1.6, walk)
 	for id: int in [ahead, behind, back]:
 		_expect_impact_hit(id, impact, smak * 1.5, mark)
+	_expect_gone(ball)
 	_expect("one 13 m back is not hurt", _hits(far, &"slag.inslag", mark).is_empty(), _hits(far, &"slag.inslag", mark))
 	await _clean()
 
@@ -141,85 +142,145 @@ func _direct_hit() -> void:
 		_expect_impact_hit(target, impact, smak * 1.5, mark, float(direct[0]["amount"]))
 	_expect("the far one is not hurt", _hits(far, &"slag.inslag", mark).is_empty(), "")
 	await _ticks(60)
-	var landings := 0
-	for entry in _events.slice(mark):
-		if entry["event"] == &"ball.landed" and entry["ball"] == ball:
-			landings += 1
-	_expect("the ball lands after the hit and makes no second impact", landings == 1 and _count(&"mob.impact", mark) == 1,
-			"%d landing(s), %d impact(s)" % [landings, _count(&"mob.impact", mark)])
+	_expect_gone(ball)
+	_expect("it never lands and makes no second impact", _landings(ball, mark) == 0 and _count(&"mob.impact", mark) == 1,
+			"%d landing(s), %d impact(s)" % [_landings(ball, mark), _count(&"mob.impact", mark)])
 	await _clean()
 
 
-## A ball that trickles off the tee lands, but makes no impact.
-func _weak_roll() -> void:
-	var line := await _line_up([-18.0, -5.0])
-	var near: int = line[0]
+## Two spirits on one spot: the ball hits the first it finds and is gone
+## before it can hit the other.
+func _through_two() -> void:
+	var line: Array[int] = [_mobs.stand("kaasdief", 0, 20.0, 0.0, 20.0), _mobs.stand("kaasdief", 0, 20.0, 0.0, 20.0)]
+	await _ticks(10)
 	var mark := _events.size()
-	var d: float = _mobs.progress_of(near)
-	var start := _progress(line)
+	var ball := _drop(_mobs.position_of(line[0]), 25.0, STRIKER)
+	await _ticks(60)
+	var direct := _hits(line[0], &"bal", mark).size() + _hits(line[1], &"bal", mark).size()
+	_expect("of two on one spot one takes the ball hit", direct == 1 and _count(&"mob.impact", mark) == 1,
+			"%d hit(s), %d impact(s)" % [direct, _count(&"mob.impact", mark)])
+	_expect_gone(ball)
+	await _clean()
+
+
+## The softest landing explodes too; it hurts by the same formula, so little.
+func _weak_landing() -> void:
+	var line := await _line_up([-18.0])
+	var mark := _events.size()
+	var d: float = _mobs.progress_of(line[0])
 	var ball: int = _balls.spawn_ball(_pad.point_at(d + 1.5) + Vector3.UP * 0.3, _pad.forward_at(d) * 2.0, "klei")
 	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "boog", "power": 0.05})
-	await _ticks(40)
+	await _ticks(60)
 	var landed := _first(&"ball.landed", mark)
 	var vel: Vector3 = landed.get("vel", Vector3.ZERO)
 	var smak := float(landed.get("mass", 0.0)) * vel.length()
-	_expect("a weak roll lands", not landed.is_empty() and smak < _num(&"min_impact_smak"), smak)
-	_expect("and makes no impact", _count(&"mob.impact", mark) == 0 and _hits(near, &"slag.inslag", mark).is_empty(), _count(&"mob.impact", mark))
-	var now := _progress(line)
-	_check("nor pulls", (now[0] - start[0]) - (now[1] - start[1]), 0.0, 0.25)
+	_expect("a ball that trickles off the tee makes its impact", _landings(ball, mark) == 1 and _count(&"mob.impact", mark) == 1,
+			"%d impact(s), %.1f smak" % [_count(&"mob.impact", mark), smak])
+	_expect_impact_hit(line[0], _first(&"mob.impact", mark), smak * 1.5, mark)
+	_expect_gone(ball)
 	await _clean()
 
 
-## A ball bounces on after its first landing: no second impact until it is
-## struck again.
-func _bounces() -> void:
+## A ball too slow to hit a spirit explodes against it all the same.
+func _slow_touch() -> void:
+	var target: int = _mobs.stand("bullebak", 0, 20.0, 0.0, 20.0)
+	await _ticks(10)
+	var mark := _events.size()
+	var middle: Vector3 = _mobs.position_of(target)
+	var side: Vector3 = _pad.side_at(20.0)
+	var speed := _num(&"min_hit_speed") * 0.75
+	var ball: int = _balls.spawn_ball(middle + side * 1.5 + Vector3.UP * 0.5, -side * speed, "klei")
+	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "boog", "power": 0.05})
+	await _ticks(60)
+	_expect("a slow touch of a spirit is no ball hit, but the impact", _hits(target, &"bal", mark).is_empty()
+			and _landings(ball, mark) == 0 and _count(&"mob.impact", mark) == 1,
+			"%d landing(s), %d impact(s)" % [_landings(ball, mark), _count(&"mob.impact", mark)])
+	_expect_gone(ball)
+	await _clean()
+
+
+## With no spirit anywhere near, a landing explodes just the same.
+func _empty_landing() -> void:
 	var line := await _line_up([-18.0])
-	# Held in place, so it is still in reach when the ball comes down again.
-	_mobs.slow(line[0], 0.0, 60.0)
+	var full := float(_mobs.hp_of(line[0]))
 	var mark := _events.size()
-	var ball := _drop(_pad.point_at(_mobs.progress_of(line[0]) + 2.5), 20.0, STRIKER)
-	await _ticks(150)
-	_expect("bouncing on lands once and makes one impact", _landings(ball, mark) == 1 and _count(&"mob.impact", mark) == 1,
-			"%d landing(s), %d impact(s)" % [_landings(ball, mark), _count(&"mob.impact", mark)])
-	_balls.strike_ball(ball, Vector3.UP * 14.0)
-	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "boog", "power": 1.0})
-	await _ticks(240)
-	_expect("struck again, it lands and makes an impact once more", _landings(ball, mark) == 2 and _count(&"mob.impact", mark) == 2,
-			"%d landing(s), %d impact(s)" % [_landings(ball, mark), _count(&"mob.impact", mark)])
-	await _clean()
-
-
-## A ball that lands where no spirit is in reach keeps its impact for the
-## first spirit it hits: a rolled stroke is not spent at the tee.
-func _empty_landing_keeps_it() -> void:
-	var line := await _line_up([-18.0, -16.5])
-	var target: int = line[1]
-	var mark := _events.size()
-	var d: float = _mobs.progress_of(target)
-	var side: Vector3 = _pad.side_at(d)
-	var reach := maxf(_num(&"suck_radius"), _num(&"impact_radius"))
-	# Teed beside the road, out of reach of both, and driven low at the spirit.
-	var from: Vector3 = _mobs.position_of(target) + _pad.forward_at(d) * 0.5 + side * (reach + 6.0)
-	var ball: int = _balls.spawn_ball(Vector3(from.x, _pad.point_at(d).y + 0.3, from.z), -side * 30.0, "klei")
-	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "boog", "power": 1.0})
+	var ball := _drop(_pad.point_at(_mobs.progress_of(line[0]) + 15.0), 20.0, STRIKER)
 	await _ticks(90)
-	var landed := _first(&"ball.landed", mark)
 	var impact := _first(&"mob.impact", mark)
-	_expect("the rolled ball lands out of reach of every spirit", not landed.is_empty()
-			and _mobs.in_range(landed.get("pos", Vector3.ZERO), reach).is_empty(), landed.get("pos"))
-	_expect("that landing makes no impact, the hit on the spirit makes the one", _count(&"mob.impact", mark) == 1
-			and _hits(target, &"bal", mark).size() == 1, "%d impact(s), %d hit(s)" % [_count(&"mob.impact", mark), _hits(target, &"bal", mark).size()])
-	if not impact.is_empty():
-		var at: Vector3 = impact["pos"]
-		var seen: Vector3 = _mobs.position_of(target) if _mobs.position_of(target) is Vector3 else at
-		var touched: Vector3 = landed.get("pos", at)
-		var from_landing := Vector2(at.x - touched.x, at.z - touched.z).length()
-		var from_spirit := Vector2(at.x - seen.x, at.z - seen.z).length()
-		# The spirit was bowled back since, so "at the spirit" is a few metres wide.
-		_expect("the impact is at the spirit, not at the landing", from_spirit < 4.0 and from_landing > reach * 0.5,
-				"%.1f m from the spirit, %.1f m from the landing" % [from_spirit, from_landing])
-		_expect("the neighbour takes impact damage", _hits(line[0], &"slag.inslag", mark).size() == 1, _hits(line[0], &"slag.inslag", mark).size())
+	_expect("a landing far from every spirit makes the impact", _count(&"mob.impact", mark) == 1
+			and impact["pos"] == _first(&"ball.landed", mark)["pos"], impact)
+	_expect("and hurts none", float(_mobs.hp_of(line[0])) == full, _mobs.hp_of(line[0]))
+	_expect_gone(ball)
 	await _clean()
+
+
+## A wall is a first touch as good as the ground.
+func _wall() -> void:
+	var wall := StaticBody3D.new()
+	wall.collision_layer = Layers.WORLD
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1, 8, 8)
+	shape.shape = box
+	wall.add_child(shape)
+	wall.position = Vector3(0, 200, 0)
+	add_child(wall)
+	await _ticks(2)
+	var mark := _events.size()
+	var ball: int = _balls.spawn_ball(Vector3(5, 200, 0), Vector3.LEFT * 20.0, "klei")
+	ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "boog", "power": 1.0})
+	await _ticks(60)
+	var at: Vector3 = _first(&"mob.impact", mark).get("pos", Vector3.ZERO)
+	_expect("a ball against a wall explodes there", _count(&"mob.impact", mark) == 1 and absf(at.x - 0.66) < 0.3 and at.y > 198.0, at)
+	_expect_gone(ball)
+	wall.queue_free()
+	await _clean()
+
+
+## A ball that lies still, or still bounces from another stroke, explodes at
+## its first touch after the boogslag, not before it.
+func _struck_again() -> void:
+	for wait: int in [30, 400]:
+		var mark := _events.size()
+		var ball := _drop(_pad.point_at(20.0), 10.0, STRIKER, "drijf")
+		await _ticks(wait)
+		_expect("%d ticks after a drijf the ball is still there, unexploded" % wait,
+				_balls.ball_position(ball) != null and _count(&"mob.impact", mark) == 0, _count(&"mob.impact", mark))
+		if _balls.ball_position(ball) == null:
+			continue
+		_balls.strike_ball(ball, Vector3.UP * 8.0)
+		ctx.bus.emit(&"stroke.struck", {"peer": STRIKER, "ball": ball, "kind": "boog", "power": 0.2})
+		await _ticks(30)
+		_expect("struck up, it is still whole in the air", _balls.ball_position(ball) != null and _count(&"mob.impact", mark) == 0, _count(&"mob.impact", mark))
+		await _ticks(120)
+		_expect("and explodes once when it comes down", _count(&"mob.impact", mark) == 1, _count(&"mob.impact", mark))
+		_expect_gone(ball)
+		await _clean()
+
+
+## Strokes without an impact, a kind nobody knows and a match without a stroke
+## service: the ball stays, and hitting a spirit later makes no impact either.
+func _others_keep_their_ball() -> void:
+	for kind: String in ["drijf", "rol", "onbekend", "geen dienst"]:
+		var target: int = _mobs.stand("bullebak", 0, 20.0, 0.0, 20.0)
+		await _ticks(10)
+		var service := ctx.service(&"stroke")
+		if kind == "geen dienst":
+			ctx.withdraw(&"stroke")
+		var mark := _events.size()
+		var ball := _drop(_pad.point_at(30.0), 12.0, STRIKER, "boog" if kind == "geen dienst" else kind)
+		await _ticks(60)
+		_expect("%s: lands and stays" % kind, _landings(ball, mark) == 1 and _balls.ball_position(ball) != null, _landings(ball, mark))
+		if _balls.ball_position(ball) != null:
+			var way: Vector3 = _mobs.position_of(target) - _balls.ball_position(ball)
+			_balls.deflect_ball(ball, way.normalized() * 25.0 + Vector3.UP)
+		await _ticks(60)
+		_expect("%s: hits a spirit after it, with no impact" % kind, _hits(target, &"bal", mark).size() >= 1
+				and _count(&"mob.impact", mark) == 0 and _balls.ball_position(ball) != null,
+				"%d hit(s), %d impact(s)" % [_hits(target, &"bal", mark).size(), _count(&"mob.impact", mark)])
+		if kind == "geen dienst":
+			ctx.provide(&"stroke", service)
+		await _clean()
 
 
 ## slag.zuig pulls further: 3.75 m instead of 3 for a spirit 5.5 m back.
@@ -231,10 +292,8 @@ func _pull_mod() -> void:
 	_watch = line
 	_at_hurt = {}
 	var mark := _events.size()
-	_remove_on_landing = true
 	_drop(_pad.point_at(start[0] + 5.5), 20.0, SUCKER)
 	await _until_hurt()
-	_remove_on_landing = false
 	var walk := float(_at_hurt.get(far, start[1])) - float(start[1])
 	var pulled := float(_at_hurt.get(back, start[0])) - float(start[0]) - walk
 	_check("slag.zuig 0.25 pulls 1.25 times as far", pulled, _num(&"suck_metres") * 1.25, 0.35)
@@ -279,10 +338,14 @@ func _line_up(metres: Array) -> Array[int]:
 
 
 ## A ball straight down onto a point on the ground, from 2 m above it.
-func _drop(at: Vector3, speed: float, striker: int) -> int:
+func _drop(at: Vector3, speed: float, striker: int, kind: String = "boog") -> int:
 	var ball: int = _balls.spawn_ball(Vector3(at.x, at.y + 2.0, at.z), Vector3.DOWN * speed, "klei")
-	ctx.bus.emit(&"stroke.struck", {"peer": striker, "ball": ball, "kind": "boog", "power": 1.0})
+	ctx.bus.emit(&"stroke.struck", {"peer": striker, "ball": ball, "kind": kind, "power": 1.0})
 	return ball
+
+
+func _expect_gone(ball: int) -> void:
+	_expect("the ball is gone with its impact", _balls.ball_position(ball) == null, _balls.ball_position(ball))
 
 
 func _until_hurt() -> void:

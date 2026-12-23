@@ -4,7 +4,8 @@ extends Node3D
 ##   0 to 1   its colour deepens toward `deep_colour`
 ##   1 to 2   it starts to glow, up to `glow_energy`, and lights the ground
 ##   2 to 3   it throws sparks, more and more
-## Which distance belongs to which stage is said by the kind of stroke
+## A ball that slows down goes back through them the other way. Which distance
+## belongs to which stage, and when a ball cools, is said by the kind of stroke
 ## (SlagSoort). Looks only: nothing here changes what the ball does.
 ##
 ## Nodes it uses, all optional: `Licht`, a light whose own energy is the
@@ -33,7 +34,8 @@ extends Node3D
 @export_range(0.0, 1.0, 0.01) var halo_glowing := 0.45
 @export_range(0.0, 1.0, 0.01) var halo_blazing := 0.9
 @export_group("Cooling")
-## Stages a ball cools down per second once its run is over.
+## The most stages the look cools down per second, so a ball that stops dead
+## fades out instead of going dark at once.
 @export_range(0.1, 20.0, 0.1) var cool_rate := 3.0
 
 var _wanted := 0.0
@@ -63,7 +65,7 @@ func _ready() -> void:
 	_show()
 
 
-## Heats up at once and cools down slowly.
+## Heats up at once and cools down no faster than `cool_rate`.
 func set_heat(value: float) -> void:
 	_wanted = clampf(value, 0.0, 3.0)
 	if _wanted > heat:

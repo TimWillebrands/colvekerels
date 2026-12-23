@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/kolvers/figuren/pop_proef.gd" id="1_proef"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/pop.tscn" id="2_pop"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/mepper.tscn" id="3_mepper"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/bouwkundige.tscn" id="4_bouwkundige"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/hardrijder.tscn" id="5_hardrijder"]
+[ext_resource type="PackedScene" path="res://modellen/hoed_puntmuts.glb" id="6_puntmuts"]
+[ext_resource type="PackedScene" path="res://modellen/hoed_kaasbol.glb" id="7_kaasbol"]
+[ext_resource type="PackedScene" path="res://modellen/hoed_theepot.glb" id="8_theepot"]
+[ext_resource type="PackedScene" path="res://modellen/hoed_molen.glb" id="9_molen"]
+[ext_resource type="PackedScene" path="res://modellen/hoed_kachelpijp.glb" id="10_kachelpijp"]
+[ext_resource type="PackedScene" path="res://modellen/hoed_klomp.glb" id="11_klomp"]
+[ext_resource type="PackedScene" path="res://modellen/hoed_steelpan.glb" id="12_steelpan"]
+[ext_resource type="PackedScene" path="res://modellen/hoed_bloempot.glb" id="13_bloempot"]
+
+[sub_resource type="Environment" id="Environment_proef"]
+background_mode = 1
+background_color = Color(0.62, 0.74, 0.86, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.72, 0.76, 0.86, 1)
+ambient_light_energy = 0.75
+tonemap_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gras"]
+albedo_color = Color(0.42, 0.6, 0.24, 1)
+roughness = 1.0
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_gras"]
+material = SubResource("StandardMaterial3D_gras")
+size = Vector2(60, 60)
+
+[node name="PopProef" type="Node3D"]
+script = ExtResource("1_proef")
+figures = Array[PackedScene]([ExtResource("2_pop"), ExtResource("3_mepper"), ExtResource("4_bouwkundige"), ExtResource("5_hardrijder")])
+hats = Array[PackedScene]([ExtResource("6_puntmuts"), ExtResource("7_kaasbol"), ExtResource("8_theepot"), ExtResource("9_molen"), ExtResource("10_kachelpijp"), ExtResource("11_klomp"), ExtResource("12_steelpan"), ExtResource("13_bloempot")])
+
+[node name="Lucht" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_proef")
+
+[node name="Zon" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.76604444, -0.4301147, 0.47767776, 0, 0.7431448, 0.66913056, -0.64278764, -0.5125845, 0.5692807, 0, 6, 0)
+light_color = Color(1, 0.86, 0.68, 1)
+light_energy = 1.3
+shadow_enabled = true
+
+[node name="Gras" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_gras")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.97, 0.24, 0, -0.24, 0.97, 0, 3, 12)
+current = true
+fov = 30.0

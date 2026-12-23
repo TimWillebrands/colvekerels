@@ -11,14 +11,15 @@ extends "res://core/module.gd"
 ## and the refund, the support rule, decks against a tower's sides, a tower
 ## placed against a deck's edge, a row toward a tower (straight and turned)
 ## closed by a stretched deck that a kolver walks over, a forged stretch
-## refused, the two-point piece, a real kolver
+## refused, pieces over the road (on it, too low, high enough, long, sloped,
+## stretched, a zipline's poles, a level's own piece), the two-point piece, a real kolver
 ## walking from deck to deck and jumping onto a stacked one, building out of a
 ## square's edge, looking out over a deck's edges from anywhere on it, and the
 ## two build modes leaving each other. Prints BOUWSELS PASS or BOUWSELS FAIL and exits
 ## 0 or 1.
 ##
 ## Network (tests/bouwsels_net.sh): --bouwsels-net=host|client|late. The host
-## builds a row, a stack and a stretched deck; a client builds a deck (and two
+## builds a row, a stack and a stretched deck; a client builds a deck (and three
 ## the host must refuse); every peer reports the pieces it sees and the host
 ## compares them.
 
@@ -132,6 +133,7 @@ func _run_solo() -> void:
 		_finish("")
 		return
 	await _rules(structures, kolvers, arena, pad, mods, open, costs)
+	await _over_road(structures, kolvers, arena, pad)
 	await _removing(structures, kolvers, open, costs)
 	await _support(structures, kolvers, open)
 	await _tower_sides(structures, kolvers, open)
@@ -468,6 +470,156 @@ func _rules(structures: Object, kolvers: Object, arena: Object, pad: Node, mods:
 	structures.request_remove(ramp)
 	await _ticks(3)
 	ctx.withdraw(&"treasury")
+
+
+## Pieces over the road: refused on it and too low above it, allowed from
+## road_clearance up, judged by every solid part and not only by corners.
+## Where the pieces stand comes from the module's road_clearance, the road's
+## own width and height and the lowest solid point of each kind.
+func _over_road(structures: Object, kolvers: Object, arena: Object, pad: Node) -> void:
+	const LOW := "Te laag boven de weg"
+	const ON := "Niet op de weg"
+	var clearance: float = structures.get("road_clearance")
+	_expect("the tallest spirit walks under with air to spare", clearance > _tallest_spirit() + 0.2, [clearance, _tallest_spirit()])
+	var halfway: float = pad.length() * 0.5
+	var middle: Vector3 = pad.point_at(halfway)
+	var side: Vector3 = pad.side_at(halfway)
+	_stand(kolvers, middle + side * (pad.width * 0.5 + 4.0))
+	await _ticks(5)
+	# Across: a piece's +Z runs from one side of the road to the other.
+	var across := Basis(Vector3.UP.cross(side), Vector3.UP, side)
+	var along := Basis(-side, Vector3.UP, Vector3.UP.cross(side))
+	for kind: String in ["vlonder", "trap", "springplank", "glijbaan", "glijbaan_afdaling", "glijbaan_bocht", "glijbaan_aanloop", "ladder", "tokkelbaan"]:
+		var up := clearance - _lowest(kind)
+		var there := middle + Vector3.UP * up
+		_reason(structures, "%s just high enough over the road" % kind, kind, Transform3D(across, there + Vector3.UP * 0.02), "")
+		_reason(structures, "%s just too low over the road" % kind, kind, Transform3D(across, there + Vector3.DOWN * 0.05), LOW)
+		_reason(structures, "%s on the road" % kind, kind, Transform3D(across, middle), ON)
+	_reason(structures, "a deck one level up over the road", "vlonder", Transform3D(across, middle + Vector3.UP), LOW)
+
+	# Longer than the road is wide: both ends off the road, the body across it.
+	_expect("a glijbaan is longer than the road is wide", 8.0 > pad.width + 1.0, pad.width)
+	var ends_off := true
+	for end: float in [-4.0, 4.0]:
+		for x: float in [-2.0, 2.0]:
+			ends_off = ends_off and not pad.covers(middle + across * Vector3(x, 0, end))
+	_expect("its corners all lie beside the road", ends_off, middle)
+	_reason(structures, "a glijbaan across the road, on the ground", "glijbaan", Transform3D(across, middle), ON)
+	_reason(structures, "a glijbaan across the road, one level up", "glijbaan", Transform3D(across, middle + Vector3.UP * (clearance - 0.5)), LOW)
+	_reason(structures, "a glijbaan across the road, high up", "glijbaan", Transform3D(across, middle + Vector3.UP * clearance), "")
+	# Sloped: the afdaling's low end may hang under the clearance beside the
+	# road, when the slope over the road is above it. It falls 2 m over 8 m
+	# toward +Z, so at the road's far edge it is 0.25 m a metre higher.
+	var past: float = 4.0 - pad.width * 0.5
+	var slope_up: float = clearance - past * 0.25
+	_reason(structures, "a slope whose low end hangs beside the road", "glijbaan_afdaling", Transform3D(across, middle + Vector3.UP * (slope_up + 0.1)), "")
+	_reason(structures, "a slope a little lower", "glijbaan_afdaling", Transform3D(across, middle + Vector3.UP * (slope_up - 0.15)), LOW)
+
+	# Stretched toward the road, from a place beside it.
+	var beside := Transform3D(along, middle + side * (pad.width * 0.5 + 1.4) + Vector3.UP)
+	var toward := {"a": 2, "b": 3, "d": Vector3(0.8, 0, 0)}
+	_reason(structures, "one level up beside the road", "vlonder", beside, "")
+	var verdict: Dictionary = structures.can_place("vlonder", beside, null, toward)
+	_expect("placement stretched low over the road", not verdict["ok"] and verdict["reason"] == LOW, verdict)
+	beside.origin.y = middle.y + clearance
+	verdict = structures.can_place("vlonder", beside, null, toward)
+	_expect("placement stretched high over the road", verdict["ok"], verdict)
+
+	# A zipline: either pole is held to the clearance, the rope is not.
+	var west := Transform3D(across, middle - side * (pad.width * 0.5 + 3.0))
+	var east := Transform3D(across, middle + side * (pad.width * 0.5 + 1.5))
+	_reason2(structures, "over the road, both poles beside it", east, west, "")
+	var pole := Transform3D(across, middle)
+	_reason2(structures, "second pole on the road", east, pole, ON)
+	pole.origin.y = middle.y + clearance - 0.5
+	_reason2(structures, "second pole too low over the road", east, pole, LOW)
+	_reason2(structures, "first pole too low over the road", pole, west, LOW)
+	pole.origin.y = middle.y + clearance
+	_reason2(structures, "second pole high over the road", east, pole, "")
+
+	# The road's own height counts, not the world's.
+	var deck := Transform3D(across, middle + Vector3.UP * clearance)
+	pad.position.y += 1.0
+	_reason(structures, "the same deck over a road a metre higher", "vlonder", deck, LOW)
+	pad.position.y -= 1.0
+
+	# A road that climbs 1 m over 4: the end of a deck on the uphill side is
+	# the one that must clear it.
+	var hill := Pad.new()
+	hill.width = pad.width
+	hill.curve = Curve3D.new()
+	hill.curve.add_point(Vector3(0, 0, 0))
+	hill.curve.add_point(Vector3(20, 5, 0))
+	pad.get_parent().add_child(hill)
+	hill.global_position = Vector3(20, 0, -34)
+	_stand(kolvers, hill.global_position + Vector3(10, 0, 5))
+	await _ticks(5)
+	var over_hill := hill.global_position + Vector3(10, 11.0 * 0.25 + clearance - _lowest("vlonder"), 0)
+	_reason(structures, "just high enough over a climbing road", "vlonder", Transform3D(Basis.IDENTITY, over_hill + Vector3.UP * 0.02), "")
+	_reason(structures, "just too low over a climbing road", "vlonder", Transform3D(Basis.IDENTITY, over_hill + Vector3.DOWN * 0.05), LOW)
+	hill.free()
+	_stand(kolvers, middle + side * (pad.width * 0.5 + 4.0))
+	await _ticks(5)
+
+	# The number is the module's; the host holds a request to it too.
+	structures.set("road_clearance", 100.0)
+	_reason(structures, "with a clearance out of reach", "vlonder", deck, LOW)
+	_denied.clear()
+	structures.request_build("vlonder", deck)
+	await _ticks(3)
+	_expect("the host refuses a deck too low over the road", _denied == [LOW], _denied)
+	structures.set("road_clearance", clearance)
+	var built := await _build(structures, "vlonder", deck)
+	_expect("the host builds a deck high over the road", not structures.info(built).is_empty(), structures.info(built))
+	structures.request_remove(built)
+	await _ticks(3)
+
+	# A no-build circle that forbids pieces does so at any height.
+	var verbod: Node3D = arena.markers(&"bouwverbod")[0]
+	var home := verbod.global_position
+	verbod.global_position = middle
+	verbod.set("forbids_pieces", true)
+	_reason(structures, "high over the road in a circle that forbids pieces", "vlonder", deck, "Hier mag niet gebouwd worden")
+	verbod.set("forbids_pieces", false)
+	verbod.global_position = home
+
+	# A piece the level holds is held to no rule: here one on the road itself.
+	var work := Bouwwerk.new()
+	work.kind = "vlonder"
+	pad.get_parent().add_child(work)
+	work.global_transform = Transform3D(across, middle)
+	ctx.bus.emit(&"match.reset", {})
+	await _ticks(3)
+	var stands: Array = structures.ids().filter(func(id: int) -> bool: return (structures.info(id)["xf"] as Transform3D).origin.distance_to(middle) < 0.01)
+	_expect("a level's own deck stands on the road", stands.size() == 1, structures.ids())
+	work.free()
+	ctx.bus.emit(&"match.reset", {})
+	await _ticks(3)
+
+
+## The top of the tallest spirit's hit shape above the road, from the scenes.
+func _tallest_spirit() -> float:
+	var tallest := 0.0
+	for kind: String in ["bullebak", "kaasdief", "dwaallicht"]:
+		var body: Node = (load("res://modules/geesten/geest_%s.tscn" % kind) as PackedScene).instantiate()
+		var hit := body.get_node(^"Raak/Vorm") as CollisionShape3D
+		var box := hit.shape.get_debug_mesh().get_aabb()
+		tallest = maxf(tallest, hit.position.y + box.end.y)
+		body.free()
+	return tallest
+
+
+## The lowest solid point of a kind over its own middle, above its origin; a
+## slope counts where the road's near edge lies under it. The ladder is solid
+## nowhere: its model hangs down to its origin.
+func _lowest(kind: String) -> float:
+	var road: float = (ctx.service(&"arena").markers(&"pad")[0] as Node).width
+	match kind:
+		"trap", "vlonder", "springplank":
+			return 0.35
+		"glijbaan_afdaling":
+			return (4.0 - road * 0.5) * 0.25
+	return 0.0
 
 
 func _removing(structures: Object, kolvers: Object, open: Vector3, costs: Dictionary) -> void:
@@ -1042,7 +1194,7 @@ func _host_on_report(sender: int, data: Variant) -> void:
 	_expect("peer %d sees the same pieces" % sender, theirs["pieces"] == mine and mine.size() == 8, theirs["pieces"])
 	_expect("peer %d sees the stretched deck" % sender, (theirs["pieces"] as Array).any(func(piece: String) -> bool: return piece.contains("rek")), theirs["pieces"])
 	if str(theirs["mode"]) == "client":
-		_expect("the host refused the client's piece on the road and its forged stretch", theirs["denied"] == ["Niet op de weg", "Zo ver rekt het niet"], theirs["denied"])
+		_expect("the host refused the client's piece on the road, the one low over it and its forged stretch", theirs["denied"] == ["Niet op de weg", "Te laag boven de weg", "Zo ver rekt het niet"], theirs["denied"])
 	_reports.append(sender)
 	ctx.net.send_to(sender, &"bouwsels_test:done", "PASS" if not _failed else "FAIL")
 	if _reports.size() >= _expected_reports:
@@ -1067,6 +1219,7 @@ func _run_net_client(mode: String) -> void:
 		await _seconds(0.5)
 		# Asked without looking first: the host must say no.
 		structures.request_build("vlonder", _at(road))
+		structures.request_build("vlonder", _at(road).translated(Vector3.UP))
 		_stand(kolvers, NET_SPOT + Vector3(-3, 0, 0))
 		await _seconds(0.5)
 		structures.request_build("vlonder", _at(NET_SPOT + Vector3(-2, 0, 0)), null, {"a": 2, "b": 3, "d": Vector3(1.5, 0, 0)})

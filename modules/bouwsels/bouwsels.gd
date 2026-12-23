@@ -28,6 +28,13 @@ extends "res://core/module.gd"
 ## (sockets()). How pieces join is in passen.gd. A piece appears at once;
 ## there is no build time.
 ##
+## A piece may cross a road (`Pad`) high above it: no solid part of it that is
+## over the road, seen from above, may be lower than `road_clearance` above
+## it, so spirits walk under. On the road the reason is "Niet op de weg",
+## higher up but not high enough "Te laag boven de weg". Each pole of a
+## zipline is held to the same; its rope may cross a road at any height. The
+## posts under a model are looks only and do not count.
+##
 ## Pieces are a host-owned set that every peer and late joiner sees. Any peer
 ## asks; the host checks again and builds or denies. A set item holds kind,
 ## xf, xf2, rek, by and paid.
@@ -120,6 +127,9 @@ const Tokkelbaan = preload("res://modules/bouwsels/tokkelbaan.gd")
 
 ## The level group of pieces that stand from the start (`Bouwwerk`).
 const LEVEL_GROUP := &"bouwwerk"
+## A piece refused over a road with a part lower than this above it, in
+## metres, stands on the road; a higher one hangs too low over it.
+const ON_ROAD := 1.0
 
 ## Where the local player is in placing a piece.
 enum Stap {
@@ -149,6 +159,13 @@ enum Stap {
 @export_range(0.0, 45.0, 1.0) var stretch_angle := 20.0
 
 @export_group("Where a piece may stand")
+## How high above a road (`Pad`) every solid part of a piece over it must be,
+## in metres, so what walks the road passes under. The tallest spirit, the
+## bullebak, is 2.45 m and its health bar reaches 2.9 m. Decks rise a metre a
+## level, their planks 0.35 m above their foot: at 3 a row may cross at the
+## height of the fourth deck of a stack. To forbid building over roads
+## altogether, set it higher than anyone builds, such as 100.
+@export_range(0.0, 100.0, 0.05, "or_greater") var road_clearance := 3.0
 ## How far from the builder a piece may be placed, in metres.
 @export_range(1.0, 40.0, 0.5) var reach := 7.0
 ## Extra metres the host allows, because it sees a client's kolver a moment late.
@@ -179,7 +196,7 @@ enum Stap {
 @export_range(0.0, 60.0, 0.5) var spot_light_range := 14.0
 
 var _set: ReplicatedSet
-var _kinds: Dictionary = {}  # id -> {scene, proto, sockets, shapes, points}
+var _kinds: Dictionary = {}  # id -> {scene, proto, sockets, shapes, tests, corners, hulls, points}
 var _order: Array[String] = []
 var _pieces: Dictionary = {}  # id -> Bouwstuk
 var _from_level: Array[int] = []  # host: the pieces the level asked for
@@ -246,7 +263,7 @@ func _module_setup() -> void:
 		var shapes := made.shapes()
 		_kinds[made.id] = {
 			"scene": scene, "proto": made, "sockets": made.sockets(), "shapes": shapes,
-			"tests": _shrunk_shapes(shapes), "corners": _corners(shapes), "points": _shape_points(shapes),
+			"tests": _shrunk_shapes(shapes), "corners": _corners(shapes), "hulls": _hulls(made, shapes), "points": _shape_points(shapes),
 		}
 		_order.append(made.id)
 	_set = ctx.net.create_set(&"bouwsels", _on_spawn, _on_despawn, _refresh)
@@ -548,7 +565,7 @@ func _no(reason: String) -> Dictionary:
 
 
 ## The entry of `kind` (see _kinds) as `rek` stretches it: its shapes, the
-## shrunk shapes the block test uses, its corners and its sockets, all bent
+## shrunk shapes the block test uses, its corners, hulls and sockets, all bent
 ## the same way (bouwstuk.gd). The entry itself for null.
 func _shaped(kind: String, rek: Variant) -> Dictionary:
 	var entry: Dictionary = _kinds[kind]
@@ -563,6 +580,10 @@ func _shaped(kind: String, rek: Variant) -> Dictionary:
 	for corner: Vector3 in entry["corners"]:
 		corners.append(by * corner)
 	shaped["corners"] = corners
+	var hulls: Array[PackedVector3Array] = []
+	for hull: PackedVector3Array in entry["hulls"]:
+		hulls.append(by * hull)
+	shaped["hulls"] = hulls
 	shaped["sockets"] = proto.sockets(rek)
 	return shaped
 
@@ -576,16 +597,76 @@ func _spot(entry: Dictionary, xf: Transform3D, peer: int) -> String:
 		for corner: Vector3 in entry["corners"]:
 			points.append(xf * corner)
 		for pad: Node in arena.markers(&"pad"):
-			if pad.has_method("covers"):
-				for point in points:
-					if pad.covers(point):
-						return "Niet op de weg"
+			if pad.has_method("runs_near") and _over_road(entry, xf, pad, road_clearance):
+				return "Niet op de weg" if _over_road(entry, xf, pad, minf(ON_ROAD, road_clearance)) else "Te laag boven de weg"
 		for verbod: Node in arena.markers(&"bouwverbod"):
 			if verbod.has_method("contains") and verbod.get(&"forbids_pieces") == true:
 				for point in points:
 					if verbod.contains(point):
 						return "Hier mag niet gebouwd worden"
 	return _blocked(entry, xf, peer)
+
+
+## True when a piece of `entry` at xf has a part over the road `pad`, seen from
+## above, that is lower than `clearance` metres above it. Of each hull it takes
+## what lies under that height, seen from above, and measures how near that
+## comes to the road's middle, so a piece whose corners all lie beside the
+## road or high above it is judged by what is between them.
+func _over_road(entry: Dictionary, xf: Transform3D, pad: Node, clearance: float) -> bool:
+	var half := float(pad.get(&"width")) * 0.5
+	for hull: PackedVector3Array in entry["hulls"]:
+		var points := xf * hull
+		var middle := Vector3.ZERO
+		for point in points:
+			middle += point / points.size()
+		var radius := 0.0
+		for point in points:
+			radius = maxf(radius, Vector2(point.x - middle.x, point.z - middle.z).length())
+		var runs: PackedVector3Array = pad.runs_near(middle, radius + half)
+		var low := PackedVector2Array()
+		var low_for := Plane()  # what `low` was worked out for: a flat road needs it once
+		for index in range(0, runs.size(), 2):
+			var from := runs[index]
+			var to := runs[index + 1]
+			# The plane `clearance` above this stretch of road, level across it.
+			var along := Vector3(to.x - from.x, 0.0, to.z - from.z)
+			var rise := along * ((to.y - from.y) / maxf(along.length_squared(), 0.000001))
+			var limit := Plane(Vector3(-rise.x, 1.0, -rise.z).normalized(), from + Vector3.UP * (clearance - 0.01))
+			if index == 0 or not limit.is_equal_approx(low_for):
+				low = _below(points, limit)
+				low_for = limit
+			if _apart(low, Vector2(from.x, from.z), Vector2(to.x, to.z)) <= half:
+				return true
+	return false
+
+
+## The part of a convex hull under a plane, seen from above: a convex
+## polygon, empty when nothing is under it.
+func _below(points: PackedVector3Array, limit: Plane) -> PackedVector2Array:
+	var under := PackedVector2Array()
+	for index in points.size():
+		var point := points[index]
+		var over := limit.distance_to(point)
+		if over < 0.0:
+			under.append(Vector2(point.x, point.z))
+		for other in range(index + 1, points.size()):
+			var other_over := limit.distance_to(points[other])
+			if (over < 0.0) != (other_over < 0.0):
+				var cut := point.lerp(points[other], over / (over - other_over))
+				under.append(Vector2(cut.x, cut.z))
+	return Geometry2D.convex_hull(under) if under.size() > 2 else under
+
+
+## Metres between a convex polygon and a line from `from` to `to`; 0 when they
+## touch, INF for an empty polygon.
+func _apart(polygon: PackedVector2Array, from: Vector2, to: Vector2) -> float:
+	if polygon.size() > 2 and Geometry2D.is_point_in_polygon(from, polygon):
+		return 0.0
+	var best := INF
+	for index in polygon.size():
+		var nearest := Geometry2D.get_closest_points_between_segments(polygon[index], polygon[(index + 1) % polygon.size()], from, to)
+		best = minf(best, nearest[0].distance_to(nearest[1]))
+	return best
 
 
 ## A Dutch reason when level geometry, a piece or a kolver stands where the
@@ -714,7 +795,7 @@ func _shrunk_shapes(shapes: Array[Dictionary]) -> Array[Dictionary]:
 
 
 ## The corners and middles of a kind's shapes, in piece space, and its origin:
-## what the road, no-build circles and reach are measured against.
+## what no-build circles and reach are measured against.
 func _corners(shapes: Array[Dictionary]) -> Array[Vector3]:
 	var out: Array[Vector3] = [Vector3.ZERO]
 	for entry in shapes:
@@ -723,6 +804,34 @@ func _corners(shapes: Array[Dictionary]) -> Array[Vector3]:
 		out.append(xf * box.get_center())
 		for index in 8:
 			out.append(xf * box.get_endpoint(index))
+	return out
+
+
+## The corners of each of a kind's shapes, in piece space: the convex hulls the
+## road is measured against. A kind without a solid shape (the ladder) has the
+## box around its model instead.
+func _hulls(made: Bouwstuk, shapes: Array[Dictionary]) -> Array[PackedVector3Array]:
+	var out: Array[PackedVector3Array] = []
+	for entry in shapes:
+		var single: Array[Dictionary] = [entry]
+		out.append(PackedVector3Array(_shape_points(single)))
+	if not out.is_empty():
+		return out
+	for node in made.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.mesh == null:
+			continue
+		var xf := mesh.transform
+		var above := mesh.get_parent()
+		while above != made:
+			if above is Node3D:
+				xf = (above as Node3D).transform * xf
+			above = above.get_parent()
+		var box := mesh.mesh.get_aabb()
+		var hull := PackedVector3Array()
+		for index in 8:
+			hull.append(xf * box.get_endpoint(index))
+		out.append(hull)
 	return out
 
 

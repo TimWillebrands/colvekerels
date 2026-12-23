@@ -7,11 +7,14 @@ extends Path3D
 ##
 ## Modules find it with arena.markers("pad") and ask it where the road is.
 ## Distances are metres along the road, from 0 at its start to length().
+## covers() says whether a point is on the road, seen from above and at any
+## height; runs_near() gives the short straight runs of its middle around a
+## point, for who must know how high something hangs above it.
 
 const GROUP := &"pad"
 
 ## How wide the road is, in metres. Walkers spread over it and nothing is
-## built on it.
+## built on it, though build pieces may cross high above it.
 @export_range(0.5, 12.0, 0.1) var width := 3.0
 ## Which road this is when a level has more than one. Lowest first.
 @export var lane := 0
@@ -64,3 +67,20 @@ func distance_to(point: Vector3) -> float:
 ## True when the point is on the road or within `margin` of its edge.
 func covers(point: Vector3, margin: float = 0.0) -> bool:
 	return distance_to(point) <= width * 0.5 + margin
+
+
+## The straight runs the road's middle is made of that come within `radius`
+## metres of a point, seen from above: their ends in the world, two by two.
+func runs_near(point: Vector3, radius: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if curve == null:
+		return out
+	var middle := global_transform * curve.get_baked_points()
+	var at := Vector2(point.x, point.z)
+	for index in middle.size() - 1:
+		var from := Vector2(middle[index].x, middle[index].z)
+		var to := Vector2(middle[index + 1].x, middle[index + 1].z)
+		if at.distance_to(from) <= radius + from.distance_to(to):
+			out.append(middle[index])
+			out.append(middle[index + 1])
+	return out

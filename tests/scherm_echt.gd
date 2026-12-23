@@ -76,8 +76,36 @@ func _run() -> void:
 	await _grow_and_buy()
 	_press(KEY_TAB)
 	await _wait(0.4)
+	await _hat_rack()
 	print("SCHERM ECHT FAIL" if _failed else "SCHERM ECHT PASS")
 	get_tree().quit(1 if _failed else 0)
+
+
+## The hat rack with the real hats: the doll, grown by now, faces the player
+## and changes hat and face.
+func _hat_rack() -> void:
+	var hats: Object = ctx.service(&"hats")
+	if hats == null:
+		print("[echt] no hats module: the hat rack is not tried")
+		return
+	var me := ctx.net.local_id()
+	_press(KEY_K)
+	await _wait(1.0)
+	_expect("K opens the hat rack", _modal() == "Kapstok")
+	await _shot("09_kapstok")
+	_press(KEY_4)
+	await _wait(0.6)
+	_expect("4 puts the fourth hat on", hats.hat_of(me) == str(hats.kinds()[3]["id"]))
+	await _shot("10_kapstok_hoed")
+	var face: int = hats.face_of(me)
+	(_find(&"AnderGezicht") as Button).pressed.emit()
+	await _wait(0.6)
+	_expect("another face", hats.face_of(me) != face)
+	await _shot("11_kapstok_gezicht")
+	_press(KEY_K)
+	await _wait(0.8)
+	_expect("K closes it", _modal() == "")
+	await _shot("12_kapstok_dicht")
 
 
 ## Earns levels and team points the way the game would (bus events on the

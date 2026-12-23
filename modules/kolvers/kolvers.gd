@@ -17,6 +17,17 @@ extends "res://core/module.gd"
 ##                                             under Rig/Lijf for `scene` (a
 ##                                             model facing +Z, feet at the
 ##                                             origin); kept for a later respawn
+##   set_traits(peer_id, traits)               this peer only: what is known of
+##                                             that kolver's player, for a
+##                                             figure that shows it (pop.gd):
+##                                             level (int), face (int), hat (a
+##                                             PackedScene or null). Adds to
+##                                             what was said before; kept for a
+##                                             later spawn and another figure
+##   mirror_local(on)                          looks only: the local kolver's
+##                                             figure turns to face its own
+##                                             camera, as in a mirror; false
+##                                             turns it back
 ##   gesture(peer_id, name) -> bool            this peer only: that kolver's
 ##                                             figure does `name` once
 ##   on_bog_local() -> bool                    the local kolver stands in the
@@ -82,11 +93,6 @@ const BOG_GROUP := &"drassig"
 
 ## The scene every player gets. Its root must extend kolver.gd.
 @export var kolver_scene: PackedScene
-## One coat colour per seat at the table.
-@export var coat_colors: Array[Color] = [
-	Color("b5482f"), Color("2f6fb5"), Color("3f8f4f"),
-	Color("c79a2b"), Color("7a4fa3"), Color("3fa3a3"),
-]
 ## Radians of turn per pixel of mouse travel, at every window size.
 @export var mouse_sensitivity := 0.0025
 ## How hard a blast throws a kolver, as a factor on the blast's own speed.
@@ -135,6 +141,7 @@ var _set_ids: Dictionary = {}  # peer id -> id in the set
 var _brain: RefCounted
 var _spawned := 0
 var _looks: Dictionary = {}  # peer id -> PackedScene
+var _traits: Dictionary = {}  # peer id -> {trait: value}, see set_traits()
 ## Pieces of the level that make ground firm, from the arena.
 var _firm_ground: Array = []
 
@@ -289,6 +296,20 @@ func set_look(peer_id: int, scene: PackedScene) -> void:
 		kolver.set_look(scene)
 
 
+func set_traits(peer_id: int, traits: Dictionary) -> void:
+	var known: Dictionary = _traits.get_or_add(peer_id, {})
+	known.merge(traits, true)
+	var kolver := _kolvers.get(peer_id) as Kolver
+	if kolver != null:
+		kolver.show_traits(traits)
+
+
+func mirror_local(on: bool) -> void:
+	var kolver := local_kolver()
+	if kolver != null:
+		kolver.mirror(on)
+
+
 func gesture(peer_id: int, gesture_name: StringName) -> bool:
 	var kolver := _kolvers.get(peer_id) as Kolver
 	return kolver != null and kolver.gesture(gesture_name)
@@ -314,7 +335,7 @@ func _host_add(peer_id: int) -> void:
 	var facing := 0.0
 	if arena != null and arena.has_method("spawn_yaw"):
 		facing = arena.spawn_yaw(_spawned)
-	_set.spawn({"peer": peer_id, "pos": at, "slot": _spawned, "yaw": facing})
+	_set.spawn({"peer": peer_id, "pos": at, "yaw": facing})
 	_spawned += 1
 
 
@@ -334,13 +355,9 @@ func _on_spawn(set_id: int, data: Dictionary) -> void:
 			made.free()
 		return
 	var peer_id: int = data["peer"]
-	var slot: int = data.get("slot", 0)
 	var is_local := peer_id == ctx.net.local_id()
-	var color := Color.GRAY
-	if not coat_colors.is_empty():
-		color = coat_colors[slot % coat_colors.size()]
 	kolver.name = "Kolver%d" % peer_id
-	kolver.setup(peer_id, is_local, ctx.net, ctx.headless, color)
+	kolver.setup(peer_id, is_local, ctx.net, ctx.headless)
 	kolver.position = data["pos"]
 	kolver.spawn_position = data["pos"]
 	if is_local:
@@ -355,6 +372,8 @@ func _on_spawn(set_id: int, data: Dictionary) -> void:
 	_set_ids[peer_id] = set_id
 	if _looks.has(peer_id):
 		kolver.set_look(_looks[peer_id])
+	if _traits.has(peer_id):
+		kolver.show_traits(_traits[peer_id])
 	if is_local:
 		kolver.firm_ground = _firm_ground
 		_retune_local()
@@ -370,6 +389,7 @@ func _on_despawn(set_id: int) -> void:
 			_kolvers.erase(peer_id)
 			_set_ids.erase(peer_id)
 			_looks.erase(peer_id)
+			_traits.erase(peer_id)
 
 
 # --- streams ---------------------------------------------------------------

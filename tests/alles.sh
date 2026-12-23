@@ -39,7 +39,7 @@ JOBS="${ALLES_JOBS:-$(nproc)}"
 
 KAAL="--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn"
 # A campaign must not take a test elsewhere when it wins, nor remember it.
-SOLO="$GODOT --headless --fixed-fps 60 --path . -- --solo --seed=1 --veldtocht-terug=0 --veldtocht-bestand=geen"
+SOLO="$GODOT --headless --fixed-fps 60 --path . -- --solo --seed=1 --veldtocht-terug=0 --veldtocht-bestand=geen --hoeden-bestand=geen"
 # The toy on a frozen level, so the real levels can change freely.
 SPEELGOED="--ruleset=speelgoed --level=res://tests/smoke_baan.tscn"
 
@@ -61,6 +61,7 @@ TESTS=(
 	"torens|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=test:res://tests/torens_module.gd"
 	"ambachten|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=test:res://tests/ambachten_module.gd"
 	"aanwas|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=aanwas:res://modules/aanwas/aanwas.tscn --with=test:res://tests/aanwas_module.gd"
+	"pop|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=aanwas:res://modules/aanwas/aanwas.tscn --with=hoeden:res://modules/hoeden/hoeden.tscn --with=test:res://tests/pop_module.gd"
 	"aanwas_boog|$SOLO $KAAL --with=test:res://tests/aanwas_boog_module.gd"
 	"effecten|$SOLO $KAAL --with=effecten:res://modules/effecten/effecten.tscn --with=test:res://tests/effecten_module.gd"
 	"bouwsels|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/bouwsels_module.gd"
@@ -77,6 +78,8 @@ TESTS=(
 	"ritten_net|tests/ritten_net.sh"
 	"aanwas_net|tests/aanwas_net.sh"
 	"figuur_net|tests/figuur_net.sh"
+	"hoeden_net|tests/hoeden_net.sh"
+	"hoeden_reis_net|tests/hoeden_reis_net.sh"
 	"kaasmarkt_net|tests/kaasmarkt_net.sh"
 	"speel|$SOLO --ruleset=kaasmarkt --with=speel:res://tests/speel_module.gd --speel-tempo=8"
 	"reis_net|tests/reis_net.sh"

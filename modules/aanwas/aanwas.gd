@@ -29,8 +29,9 @@ extends "res://core/module.gd"
 ## node_cost.
 ##
 ## Uses services "mods" (set_source; without it the numbers still grow but
-## grant nothing) and "classes" (class_of; without it nobody has a class, so
-## the web stays shut).
+## grant nothing), "classes" (class_of; without it nobody has a class, so
+## the web stays shut) and "kolvers" (set_traits: a kolver's figure shows its
+## player's level, so a doll takes shape as its player grows).
 ## Service "progress":
 ##   level(peer) -> int, level_progress(peer) -> float, points(peer) -> int,
 ##   xp_of(peer) -> float
@@ -433,6 +434,8 @@ func _on_player(_sender: int, payload: Variant) -> void:
 	if gained > 0.0:
 		ctx.bus.emit(&"progress.xp", {"peer": peer_id, "amount": gained, "pos": payload[3]})
 	var after := level(peer_id)
+	if after != before and not record.is_empty():
+		_show_level(peer_id)
 	if after > before and not record.is_empty():
 		ctx.bus.emit(&"progress.levelup", {"peer": peer_id, "level": after})
 	ctx.bus.emit(&"progress.changed", {"peer": peer_id})
@@ -456,11 +459,19 @@ func _on_all(_sender: int, payload: Variant) -> void:
 		if not _players.has(peer_id):
 			ctx.bus.emit(&"progress.changed", {"peer": peer_id})
 	for peer_id: int in _players:
+		_show_level(peer_id)
 		ctx.bus.emit(&"progress.changed", {"peer": peer_id})
 	ctx.bus.emit(&"progress.changed", {"peer": TEAM})
 
 
 # --- helpers ---------------------------------------------------------------
+
+## Tells the kolver's figure the level of its player.
+func _show_level(peer_id: int) -> void:
+	var kolvers := ctx.service(&"kolvers")
+	if kolvers != null and kolvers.has_method("set_traits"):
+		kolvers.set_traits(peer_id, {"level": level(peer_id)})
+
 
 func _record(peer_id: int) -> Dictionary:
 	return _players.get(peer_id, {})
