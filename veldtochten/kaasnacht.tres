@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="Veldtocht" format=3]
+[gd_resource type="Resource" script_class="Veldtocht" format=3 uid="uid://dw2a106v1espk"]
 
-[ext_resource type="Script" path="res://modules/veldtocht/veldtocht_verhaal.gd" id="1_veldtocht"]
-[ext_resource type="Script" path="res://modules/veldtocht/hoofdstuk.gd" id="2_hoofdstuk"]
+[ext_resource type="Script" uid="uid://q8bmh1e4ijrr" path="res://modules/veldtocht/veldtocht_verhaal.gd" id="1_veldtocht"]
+[ext_resource type="Script" uid="uid://du4gqoi2btcyu" path="res://modules/veldtocht/hoofdstuk.gd" id="2_hoofdstuk"]
 
 [sub_resource type="Resource" id="kaasmarkt"]
 script = ExtResource("2_hoofdstuk")
@@ -9,6 +9,7 @@ id = "kaasmarkt"
 title = "De Kaasmarkt"
 place = "Veenwoude, bij de waag"
 ruleset = "res://rulesets/kaasmarkt.tscn"
+requires = PackedStringArray()
 intro = "Het eerste licht. Bij de waag liggen twintig feestkazen, geteld en gewogen. Uit de mist komt bezoek dat niet op de lijst staat. Het gilde wordt verzocht de kazen te behouden en het bezoek uit te laten."
 won_text = "De waagmeester heeft nageteld en is niet ontevreden. De mist weet nu wel waar de markt is. De kazen gaan vanavond op de berrie naar de Warande. Daar is een kelder, met een slot."
 lost_text = "De waagmeester heeft een nul in het register geschreven en die onderstreept. Er is gelukkig meer kaas in Veenwoude, en morgen is er weer een eerste licht."
@@ -28,6 +29,6 @@ lost_text = "De kelder is leeg. Aan de deur hangt een zeer nette kwijting, voor 
 script = ExtResource("1_veldtocht")
 id = "kaasnacht"
 title = "De Kaasnacht"
-prologue = "Winter 1338, drie dagen voor het vijfhonderdste Keringsfeest. Twintig kazen op de feesttafel, dat is de eed, en de eed houdt de dijk. De Waterwolf kent het dijkrecht ook. Hij stuurt geen water, hij stuurt kaasdieven. Het kolfgilde is het dijkleger. Een ander is er niet."
+prologue = "Winter 1138, drie dagen voor het vijfhonderdste Keringsfeest. Twintig kazen op de feesttafel, dat is de eed, en de eed houdt de dijk. De Waterwolf kent het dijkrecht ook. Hij stuurt geen water, hij stuurt kaasdieven. Het kolfgilde is het dijkleger. Een ander is er niet."
 hub = "res://rulesets/proefbaan.tscn"
 chapters = Array[ExtResource("2_hoofdstuk")]([SubResource("kaasmarkt"), SubResource("warande")])
