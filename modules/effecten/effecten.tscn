@@ -51,6 +51,7 @@
 [ext_resource type="AudioStream" path="res://modules/effecten/geluid/tokkel_los.wav" id="49_e"]
 [ext_resource type="AudioStream" path="res://modules/effecten/geluid/springplank.wav" id="50_e"]
 [ext_resource type="PackedScene" path="res://modules/effecten/vonken/voltreffer.tscn" id="51_e"]
+[ext_resource type="PackedScene" path="res://modules/effecten/vonken/ontploffing.tscn" id="60_e"]
 
 [sub_resource type="Resource" id="u1"]
 script = ExtResource("2_e")
@@ -575,6 +576,19 @@ bus = &"Scherm"
 pitch_spread = 0.02
 min_seconds = 0.03
 
+[sub_resource type="Resource" id="u60"]
+script = ExtResource("2_e")
+event = &"mob.impact"
+label = "ontploffing"
+strength_key = "radius"
+strength_min = 0.5
+strength_max = 12.0
+scene = ExtResource("60_e")
+max_alive = 6
+sounds = Array[AudioStream]([ExtResource("43_e")])
+volume_db = -4.0
+min_seconds = 0.05
+
 [sub_resource type="Resource" id="u39"]
 script = ExtResource("2_e")
 event = &"mob.impact"
@@ -730,6 +744,6 @@ min_seconds = 0.03
 
 [node name="effecten" type="Node3D"]
 script = ExtResource("1_e")
-effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42"), SubResource("u43"), SubResource("u44"), SubResource("u45"), SubResource("u46"), SubResource("u47"), SubResource("u48"), SubResource("u49"), SubResource("u50")])
+effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u28"), SubResource("u29"), SubResource("u30"), SubResource("u31"), SubResource("u32"), SubResource("u33"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u60"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42"), SubResource("u43"), SubResource("u44"), SubResource("u45"), SubResource("u46"), SubResource("u47"), SubResource("u48"), SubResource("u49"), SubResource("u50")])
 ambience = ExtResource("3_e")
 trail_scene = ExtResource("4_e")

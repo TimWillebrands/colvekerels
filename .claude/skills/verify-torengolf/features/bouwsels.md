@@ -81,7 +81,11 @@ time, and climb a ladder hung from an edge.
   wide at the deck end (2.5 m up, level with the top of a stack three high) that narrows over 4 m
   to a ridge point, so a kolver running along it runs out onto a face. Aimed at a deck's edge its
   wide end joins (the mouse wheel offers the narrow end there too); its point takes a glijbaan.
-- `piece-refuse`: red ghost with a reason: "Niet op de weg", "Hier mag niet gebouwd worden" (only
+- `piece-over-road`: a piece may cross a road when every solid part of it over the road is at least
+  `road_clearance` (3 m) above it: a deck level with the fourth of a stack, top 3.5 m. On the road the
+  ghost says "Niet op de weg", from one level up "Te laag boven de weg". A glijbaan's feet hang 2.5 m
+  under its ridge, so beside the road it may join the bridge, over the road it is too low there.
+- `piece-refuse`: red ghost with a reason: "Niet op de weg", "Te laag boven de weg", "Hier mag niet gebouwd worden" (only
   in a no-build circle with `forbids_pieces` on; kaasmarkt has none), "Daar staat iets in de weg",
   "Er staat iemand in de weg", "Je staat er zelf op: stap opzij", "Te ver weg", "Te weinig duiten",
   "Nog op slot". Off a socket, with rings in sight, the reason adds "· richt op een gele ring".
@@ -115,7 +119,7 @@ time, and climb a ladder hung from an edge.
 
 - In kaasmarkt, after picking a class, hold `Q`, steer right to Basis and let go (or tap `Q` once
   and press `1`): Vlonder, 5 coins. Decks may stand
-  anywhere on the square; the road refuses them.
+  anywhere on the square; the road refuses them until they cross high above it.
 - Out of the square: look at a yellow ring at the west edge, click left, then look past the deck's
   far edge over the brook and click again.
 - Look at a piece (outside build mode) and press `X`.
@@ -232,6 +236,20 @@ Out of the square (`uitbouwen.txt`):
   `tap 1`, `aim 10.5 0 9.5`, `click left`, `wait 5`:
   `towers` 1. The spot is 21 m from the square's edge; tower reach is 14 m.
 
+A bridge over the road (`brug_over_weg.txt`), 112 duiten:
+
+- **Refused.** From a deck at (32, 0, 14) `aim 32 0.4 12.4`: "Niet op de weg". From the third level,
+  on (34, 2, 14), `aim 34 2.4 12.4`: "Te laag boven de weg".
+- **Up.** Columns one to four decks high at x 38, 36, 34 and 32, z 14, each climbed with a jump.
+  Stack the farthest column first: a nearer one, once higher, hides the others.
+- **Across.** From (32, 3, 14), `aim 32 3.4 12.4`, `click left` and on: decks at z 12, 10, 8 and 6,
+  all at y 3. `kolver_y` stays 3.5 on the way over.
+- **Neighbours.** Three Trappen from the far deck's east edge to the ground (`wheel down` turns the
+  first one to go down), a Ladder at its north edge, a Glijbaan off the stack's west edge at y 1; the
+  same Glijbaan aimed off the bridge's side over the road is refused.
+- **Spirits.** `tap G` halfway up: the first ones pass under the bridge about 73 s of game time later,
+  after it is done. `until cheeses < 20` tells that one has gone through.
+
 A row and a stack on the square (`vlonders_bouwen.txt`):
 
 - **Select.** `walkto 31.8 14.2`, `face 44 14`, with the build wheel: `down Q`, `look 200 0`
@@ -247,6 +265,8 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
 
 - The order of the kinds in a group, and so their number keys, follows `pieces` on the bouwsels
   node. A new piece in Glijbanen or Navigatie can move the keys of the others.
+- The posts under a deck, a trap and a glijbaan are looks only and reach 1.5 to 4 m below its foot:
+  under a bridge over the road they hang in the spirits' way, and spirits and kolvers go through.
 - Raised pieces float: a glijbaan piece's collision never reaches below its 2.5 m cross-section, so
   one joined 2 m up (on an afdaling's high end, or an aanloop on a stack five high) has nothing
   under it but the model's posts, which have no collision. A kolver can walk under it.
@@ -279,7 +299,8 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
   0.3 m up and 0.6 m past the edge.
 - Placing does not leave build mode (unlike towers). Right mouse or the same key leaves it; until
   then left mouse keeps building and X does nothing.
-- The no-build circle (within 10.5 m of (38, 11)) refuses towers only; the road refuses both.
+- The no-build circle (within 10.5 m of (38, 11)) refuses towers only; the road refuses towers at any
+  height and pieces below 3 m above it.
 - The square's cobbles reach over the brook's bank at its west edge (x 29.5 to 31 at z 1 to 7 and
   13 to 21): the ground under the paint dips up to 1.1 m. That is why the edge spots lie 1 m inside
   the edge (`spot_inset`): a deck flush outside the edge would leave a hidden ditch between it and

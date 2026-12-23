@@ -19,6 +19,8 @@ extends "res://core/module.gd"
 ##   ball_in_play(id) -> bool     struck, and not come to rest since
 ##   ball_flown(id) -> float      metres through the air since its last stroke
 ##   ball_rolled(id) -> float     metres over the ground since its last stroke
+##   ball_speed(id) -> float      m/s, as this peer saw it move; 0 when it is
+##                                not in play
 ##   set_heat(id, heat)           looks, on this peer only: 0 cold, 1 coloured,
 ##                                2 glowing, 3 blazing; the ball's node `Gloed`
 ##                                says how that looks
@@ -34,14 +36,20 @@ extends "res://core/module.gd"
 ##
 ## A ball is in play from a stroke until it has lain still for
 ## `rest_seconds`. Meanwhile every peer measures how far it flew and rolled:
-## it rolls when layer WORLD is within `ground_margin` under it. A client
-## measures the positions it sees, so its numbers are only for looks.
+## it rolls when layer WORLD is within `ground_margin` under it. The host takes
+## its speed over the last physics tick. A client measures the positions it
+## sees, so its numbers are only for looks; those move once per drawn frame, so
+## it takes the speed over the last SEEN_TICKS.
 ##
 ## Every ball body carries the meta "ball_id", so whatever a ball touches can
 ## tell which ball it was without knowing this module.
 
 const Layers = preload("res://core/layers.gd")
 const SyncedBodies = preload("res://core/net/synced_bodies.gd")
+
+## Physics ticks over which a client takes a ball's speed. A frame may show no
+## step or several at once; over this many that evens out.
+const SEEN_TICKS := 6
 
 ## Ball scenes by name. The first one is used when a kind is not known.
 @export var kinds: Dictionary[String, PackedScene] = {}
@@ -76,9 +84,21 @@ class Run:
 	var flown := 0.0
 	var rolled := 0.0
 	var still := 0.0
+	var speed := 0.0
+	var _ways: Array[float] = []  # metres in each of the last ticks
 
 	func _init(at: Vector3) -> void:
 		last = at
+
+	## It came `way` metres this tick: its speed over at most `ticks` ticks.
+	func pace(way: float, delta: float, ticks: int) -> void:
+		_ways.append(way)
+		if _ways.size() > ticks:
+			_ways.pop_front()
+		var sum := 0.0
+		for step in _ways:
+			sum += step
+		speed = sum / (delta * _ways.size())
 
 
 func _module_setup() -> void:
@@ -143,6 +163,11 @@ func ball_rolled(id: int) -> float:
 	return run.rolled if run != null else 0.0
 
 
+func ball_speed(id: int) -> float:
+	var run: Run = _runs.get(id)
+	return run.speed if run != null else 0.0
+
+
 func set_heat(id: int, heat: float) -> void:
 	var look := _look_of(id)
 	if look != null:
@@ -201,12 +226,13 @@ func debug_text() -> String:
 	return "balls: %d" % ball_count()
 
 
-# --- every peer: how far a struck ball came ---------------------------------
+# --- every peer: how far and how fast a struck ball came ---------------------
 
 func _measure(delta: float) -> void:
 	if _runs.is_empty() or delta <= 0.0:
 		return
 	var space := get_world_3d().direct_space_state
+	var ticks := 1 if ctx.net.is_host() else SEEN_TICKS
 	for id: int in _runs.keys():
 		var ball := _sync.body(id)
 		if ball == null:
@@ -216,6 +242,7 @@ func _measure(delta: float) -> void:
 		var at := ball.global_position
 		var way := run.last.distance_to(at)
 		run.last = at
+		run.pace(way, delta, ticks)
 		var down := Vector3.DOWN * (float(ball.get_meta(&"radius", 0.16)) + ground_margin)
 		if space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + down, Layers.WORLD)).is_empty():
 			run.flown += way

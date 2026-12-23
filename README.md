@@ -29,7 +29,7 @@ editor once, or run `godot --headless --import`, so Godot knows its classes.
 
 | In the editor | What it does |
 | --- | --- |
-| F5 | The menu: solo, host or join. |
+| F5 | The menu: play alone, open a session (host) or join one by address. Arrow keys or `Tab` and `Enter` choose, `Esc` quits. |
 | F6 on a level (`levels/*.tscn`) | Plays that level offline. |
 | F6 on a ruleset (`rulesets/*.tscn`) | Plays that ruleset offline. |
 
@@ -60,9 +60,11 @@ Settings, Input Map.
 The three strokes each want time to recover, and changing stroke does not get
 around that. The Drijfslag flies flat and fast, zooms in while you wind up and
 hits one spirit harder the farther it has flown. The Boogslag is the only one
-that explodes: it pulls spirits together where it lands and hurts them all. The
+that explodes: at the first thing it touches, ground, wall or spirit, the ball
+bursts, pulls the spirits around it together and hurts them all. The
 Rolslag grows as it rolls: the ball colours, then glows, then throws sparks,
-and each time it hits harder and goes through more spirits.
+and each time it hits harder and goes through more spirits. When it slows down
+it cools: it goes back through those stages and loses that power again.
 
 In the proefbaan you start between the story board and the guild table (which
 holds the book: points, and `C` for another class), with a gate on either side:
@@ -112,6 +114,9 @@ and you catch it: you slide downhill, keep the speed you came with, and fly
 on past the far pole. `Space` jumps off, `Ctrl` lets go. With the guild's
 Stoomhaak, `W` and `S` drive you along the rope, uphill too. Run onto a
 launcher and it throws you about 6 m up, high enough to catch a rope above it.
+Nothing stands on the road, but you can build over it: stack four decks beside
+it and lay the next ones level from the top one's edge, and the spirits walk
+under. Lower than that the ghost turns red with "Te laag boven de weg".
 Stairs (Trap) rise one deck level and chain into a staircase; you walk up
 them. Walk toward a ladder and you take hold: `W` climbs, `S` goes down,
 `Space` lets go with a hop away, `Ctrl` drops, and at the top `W` steps onto
@@ -144,11 +149,14 @@ Almost everything is a scene or a property. Code is for behaviour.
 | How the veils of the mist are drawn, and the clouds they are drawn from | `bouwdoos/veennevel.gdshader`, `bouwdoos/veennevel_ruis.tres` | The shader (`VEILS` is how many lie above each other: fewer is cheaper); the noise's `frequency`, octaves and warp. |
 | A ball: mass, bounce, size, look | `modules/ballen/bal_klei.tscn` | The RigidBody3D and its children. |
 | A pin | `modules/kegels/kegel.tscn` | The same. |
-| The strokes: cooldown, loft, speed, damage, impact, growth, zoom, preview line, how many | `modules/slag/slag.tscn` | The `soorten` list; each kind's groups are Flight, Hitting spirits, Growth with distance flown, Growth with distance rolled and Aiming. |
+| The strokes: cooldown, loft, speed, damage, impact, growth, zoom, preview line, how many | `modules/slag/slag.tscn` | The `soorten` list; each kind's groups are Flight, Hitting spirits, Growth with distance flown, Growth with distance rolled (also the speed below which a ball cools, `cools_below`, and how fast, `cooling_rate`) and Aiming. |
 | How a rolling ball colours, glows and throws sparks | `modules/ballen/gloed.tscn` | The root's colours and energies, `heat` (0 to 3) to look at a stage in the editor, and the nodes `Licht`, `Halo` and `Vonken`. |
 | The blast, the wind-up time, ball limits | `rulesets/speelgoed.tscn` | The module node's properties. |
 | Which systems are in the game | `rulesets/speelgoed.tscn` | Add, remove or swap child nodes. |
-| The HUD, the wind-up bar, the menu | `modules/hud/hud.tscn`, `modules/slag/slag.tscn`, `core/shell/menu.tscn` | The `Scherm` layer and its controls. |
+| The HUD, the wind-up bar | `modules/hud/hud.tscn`, `modules/slag/slag.tscn` | The `Scherm` layer and its controls. |
+| The start menu: its words and layout | `core/shell/menu.tscn` | The controls. `{poort}` in the host's line becomes the port. On the root, `no_address_text` and the styles of the status note. |
+| The start menu's fonts, colours, buttons, sheets | `core/shell/menu_thema.tres` | The theme. It has its own copies of the fonts and paper of `modules/scherm/`, because the kernel must run without that module. |
+| The village behind the start menu | `core/shell/decor.tscn` | Move the houses, the lights and the camera `Kijker`. It is built when the menu shows and freed when a match starts. |
 | Keys and buttons | Project Settings | Input Map. |
 
 For the cheese market:
@@ -159,7 +167,7 @@ For the cheese market:
 | What a wave pays, the pause between waves, more players | The same | `wave_bonus_*`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player`. |
 | A kind of spirit: hp, speed, reward, cheeses it steals, gait | `modules/geesten/soorten/*.tres` | Its properties. |
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
-| What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a stroke does where it first lands or hits: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage), `min_impact_smak`. What each stroke makes of these is on the stroke itself (`modules/slag/slag.tscn`). |
+| What a ball does to a spirit | `rulesets/kaasmarkt.tscn`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a Boogslag does where it explodes, at its first touch: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage). What each stroke makes of these is on the stroke itself (`modules/slag/slag.tscn`). |
 | A tower: cost, damage, rate, reach, chill, splash, gust | `modules/torens/pijltoren.tscn`, `windmolen.tscn`, `ijspegeltoren.tscn` | The root's properties. |
 | Where a tower may stand, the refund | `rulesets/kaasmarkt.tscn`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn`, `trap.tscn`, `ladder.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
@@ -170,7 +178,7 @@ For the cheese market:
 | How a ladder climbs: taking hold, speeds, the step over the top, letting go | `modules/bouwsels/ladder.tscn` | The root's Climb, Over the top and Letting go groups (`climb_speed`, `descend_speed`, `grab_speed`, `hold_distance`, `over_height`, `release_away`, `regrab_seconds`, ...); the `Klim` area is where a kolver takes hold. |
 | How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
 | How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; `rulesets/kaasmarkt.tscn`, node `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1, 1, 0.4, 0.4). On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
-| Which pieces, the grid, reach, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `reach`, `overlap_margin`, `max_pieces`, `refund`. |
+| Which pieces, the grid, reach, how high a piece must cross a road, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `road_clearance` (metres between the road and the lowest solid part of a piece over it; 3 lets every spirit pass, 100 forbids building over roads), `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels` (mouse pixels from the middle to the cards), `dead_zone` (the seal, where a twitch chooses nothing), `kinds_from`, `kind_step_deg`, `kind_step_max_deg`, `tap_seconds` (a shorter press puts away what is in hand). A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
 | The build wheel's look and motion | `modules/scherm/bouwwiel.tscn`, `wielvak.tscn` (a card), `wielgroep.tscn` (a group's name) | The root's Size, Colours and Motion groups (`radius`, `caption_gap` for the text block beside it, `needle_short`, `group_alpha`, `open_seconds`, `fan_seconds`, ...), the nodes (`Uitleg` is the text block). |
 | The panel that shows what is in hand | `modules/scherm/hand.tscn`, `slagvak.tscn` (another stroke beside it) | The nodes, and on the root `ready_text`, `resting_text`, `too_dear_colour`, `seal_colour`. The ring of a resting club is on `speelbeeld.tscn`, node `Vizier` (`rest_radius`, `rest_colour`). |
@@ -302,7 +310,7 @@ Create Node dialog:
 | `Model` | A model made in Crocotile, from `modellen/`. `solid` off lets things through. |
 | `Startplek` | Where a kolver appears. Up to six, used in tree order. |
 | `Kegelveld` | A block of pins; shows ghost pins in the editor. |
-| `Pad` | The road the spirits take: a Path3D with a `width`, drawn on the ground. No tower stands on it. |
+| `Pad` | The road the spirits take: a Path3D with a `width`, drawn on the ground. No tower stands on it; build pieces may cross high above it. |
 | `Kaasmarkt` | Where the road ends: the cheeses on it are the team's lives. |
 | `Gildetafel` | The guild table with the guild's book: in a level that has one the book opens there and nowhere else. Put it near the start places, its +Z side toward the reader. `reach` is how near a kolver must stand; a yellow disc shows it in the editor. |
 | `Bouwverbod` | A circle where no tower may be built. Decks and other pieces may, unless `forbids_pieces` is on. |
@@ -454,7 +462,7 @@ core/        the kernel: small, and meant to stay small
   bus.gd       local events between modules
   net/         session, named events, state streams, replicated sets,
 			   host-simulated bodies mirrored on clients
-  shell/       the menu
+  shell/       the menu, its theme and the view behind it
 addons/SUCC/ the movement controller, unmodified
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
@@ -562,7 +570,7 @@ Modules set up and start in the order they have in the ruleset scene.
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
 | `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `gesture(peer, name)`, `set_local_zoom(times)`, `local_zoom()` |
-| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`, `deflect_ball(id, velocity)` (a spirit turns it; the stroke goes on), `ball_in_play(id)`, `ball_flown(id)` and `ball_rolled(id)` (metres since the stroke), `set_heat(id, heat)`, `ball_heat(id)`. A struck ball is live until it first touches something solid. |
+| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`, `deflect_ball(id, velocity)` (a spirit turns it; the stroke goes on), `ball_in_play(id)`, `ball_flown(id)` and `ball_rolled(id)` (metres since the stroke), `ball_speed(id)` (m/s, as this peer saw it), `set_heat(id, heat)`, `ball_heat(id)`. A struck ball is live until it first touches something solid. |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
 | `stroke` | slag | `kinds()`, `kind_ids()`, `current_kind()`, `current_label()`, `select(id)`, `cooldown()`, `charge()`, `cancel()`, `request_strike(kind, power)` (false while it recovers), `predict(kind, power)`, `boost(ball)` (on the host: what the stroke makes of that ball's hit now) |
 | `blast` | knal | `request_blast()`, `charges()` |
@@ -628,8 +636,10 @@ a new entry in a list, not new code, as long as its key is one a module reads.
 
 Level groups: `pad` (`Pad`), `kaasmarkt` (`Kaasmarkt`), `bouwverbod`
 (`Bouwverbod`), `aanleg` (`Aanleg`, `Plein`), `gildetafel` (`Gildetafel`,
-`covers(point)`: scherm opens the book there). Towers and pieces both keep off
-every `pad`. Towers keep out of every `bouwverbod`; pieces only out of one
+`covers(point)`: scherm opens the book there). Towers keep off
+every `pad` at any height; pieces may cross one from the bouwsels module's
+`road_clearance` up (`runs_near(point, radius)` gives them the road's middle).
+Towers keep out of every `bouwverbod`; pieces only out of one
 with `forbids_pieces` on. The campaign adds `tochtpoort` (`Tochtpoort`:
 `crossed(from, to)`, `covers(point)`, `show_sign(title, line, state)`) and
 `kroniek` (`Kroniek`: `show_story(title, text)`). Pieces may start on the spots of an `aanleg`, and

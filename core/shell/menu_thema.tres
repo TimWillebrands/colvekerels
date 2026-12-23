@@ -1,0 +1,169 @@
+[gd_resource type="Theme" format=3]
+
+[ext_resource type="FontFile" path="res://core/shell/letters/IMFellEnglish-Regular.ttf" id="f_tekst"]
+[ext_resource type="FontFile" path="res://core/shell/letters/IMFellEnglish-Italic.ttf" id="f_cursief"]
+[ext_resource type="FontFile" path="res://core/shell/letters/IMFellEnglishSC-Regular.ttf" id="f_kop"]
+[ext_resource type="FontFile" path="res://core/shell/letters/UnifrakturMaguntia-Book.ttf" id="f_titel"]
+[ext_resource type="Texture2D" path="res://core/shell/beelden/perkament.png" id="t_perkament"]
+[ext_resource type="Texture2D" path="res://core/shell/beelden/perkament_rand.png" id="t_rand"]
+[ext_resource type="Texture2D" path="res://core/shell/beelden/knop.png" id="t_knop"]
+[ext_resource type="Texture2D" path="res://core/shell/beelden/vak.png" id="t_vak"]
+
+[sub_resource type="StyleBoxTexture" id="blad"]
+content_margin_left = 44.0
+content_margin_top = 30.0
+content_margin_right = 48.0
+content_margin_bottom = 38.0
+texture = ExtResource("t_rand")
+texture_margin_left = 26.0
+texture_margin_top = 26.0
+texture_margin_right = 26.0
+texture_margin_bottom = 26.0
+
+[sub_resource type="StyleBoxTexture" id="briefje"]
+content_margin_left = 20.0
+content_margin_top = 12.0
+content_margin_right = 26.0
+content_margin_bottom = 16.0
+texture = ExtResource("t_perkament")
+texture_margin_left = 22.0
+texture_margin_top = 22.0
+texture_margin_right = 22.0
+texture_margin_bottom = 22.0
+
+[sub_resource type="StyleBoxTexture" id="briefje_mis"]
+content_margin_left = 20.0
+content_margin_top = 12.0
+content_margin_right = 26.0
+content_margin_bottom = 16.0
+texture = ExtResource("t_perkament")
+texture_margin_left = 22.0
+texture_margin_top = 22.0
+texture_margin_right = 22.0
+texture_margin_bottom = 22.0
+modulate_color = Color(1, 0.83, 0.76, 1)
+
+[sub_resource type="StyleBoxTexture" id="vak"]
+content_margin_left = 24.0
+content_margin_top = 14.0
+content_margin_right = 24.0
+content_margin_bottom = 18.0
+texture = ExtResource("t_vak")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+
+[sub_resource type="StyleBoxTexture" id="knop"]
+content_margin_left = 22.0
+content_margin_top = 8.0
+content_margin_right = 22.0
+content_margin_bottom = 10.0
+texture = ExtResource("t_knop")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+
+[sub_resource type="StyleBoxTexture" id="knop_hover"]
+content_margin_left = 22.0
+content_margin_top = 8.0
+content_margin_right = 22.0
+content_margin_bottom = 10.0
+texture = ExtResource("t_rand")
+texture_margin_left = 20.0
+texture_margin_top = 20.0
+texture_margin_right = 20.0
+texture_margin_bottom = 20.0
+modulate_color = Color(1, 0.93, 0.78, 1)
+
+[sub_resource type="StyleBoxTexture" id="knop_druk"]
+content_margin_left = 22.0
+content_margin_top = 10.0
+content_margin_right = 22.0
+content_margin_bottom = 8.0
+texture = ExtResource("t_knop")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+modulate_color = Color(0.82, 0.76, 0.66, 1)
+
+[sub_resource type="StyleBoxFlat" id="gericht"]
+draw_center = false
+border_width_left = 5
+border_width_top = 5
+border_width_right = 5
+border_width_bottom = 5
+border_color = Color(0.784, 0.216, 0.176, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+expand_margin_left = 3.0
+expand_margin_top = 3.0
+expand_margin_right = 3.0
+expand_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxFlat" id="invul"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+bg_color = Color(0.957, 0.925, 0.839, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.169, 0.129, 0.094, 1)
+
+[resource]
+default_font = ExtResource("f_tekst")
+default_font_size = 26
+Blad/base_type = &"PanelContainer"
+Blad/styles/panel = SubResource("blad")
+Briefje/base_type = &"PanelContainer"
+Briefje/styles/panel = SubResource("briefje")
+BriefjeMis/base_type = &"PanelContainer"
+BriefjeMis/styles/panel = SubResource("briefje_mis")
+Button/colors/font_color = Color(0.169, 0.129, 0.094, 1)
+Button/colors/font_focus_color = Color(0.169, 0.129, 0.094, 1)
+Button/colors/font_hover_color = Color(0.353, 0.239, 0.157, 1)
+Button/colors/font_hover_pressed_color = Color(0.169, 0.129, 0.094, 1)
+Button/colors/font_pressed_color = Color(0.169, 0.129, 0.094, 1)
+Button/fonts/font = ExtResource("f_kop")
+Button/font_sizes/font_size = 30
+Button/styles/focus = SubResource("gericht")
+Button/styles/hover = SubResource("knop_hover")
+Button/styles/hover_pressed = SubResource("knop_druk")
+Button/styles/normal = SubResource("knop")
+Button/styles/pressed = SubResource("knop_druk")
+Cursief/base_type = &"Label"
+Cursief/colors/font_color = Color(0.353, 0.239, 0.157, 1)
+Cursief/fonts/font = ExtResource("f_cursief")
+Cursief/font_sizes/font_size = 27
+Kop/base_type = &"Label"
+Kop/fonts/font = ExtResource("f_kop")
+Kop/font_sizes/font_size = 38
+Label/colors/font_color = Color(0.169, 0.129, 0.094, 1)
+Label/constants/line_spacing = -2
+LineEdit/colors/caret_color = Color(0.169, 0.129, 0.094, 1)
+LineEdit/colors/font_color = Color(0.169, 0.129, 0.094, 1)
+LineEdit/colors/font_placeholder_color = Color(0.353, 0.239, 0.157, 0.75)
+LineEdit/colors/font_selected_color = Color(0.957, 0.925, 0.839, 1)
+LineEdit/colors/selection_color = Color(0.353, 0.239, 0.157, 1)
+LineEdit/constants/caret_width = 2
+LineEdit/font_sizes/font_size = 28
+LineEdit/styles/focus = SubResource("gericht")
+LineEdit/styles/normal = SubResource("invul")
+Mis/base_type = &"Label"
+Mis/colors/font_color = Color(0.4, 0.06, 0.05, 1)
+Titel/base_type = &"Label"
+Titel/fonts/font = ExtResource("f_titel")
+Titel/font_sizes/font_size = 120
+Vak/base_type = &"PanelContainer"
+Vak/styles/panel = SubResource("vak")
+Zweef/base_type = &"Label"
+Zweef/colors/font_color = Color(0.957, 0.925, 0.839, 1)
+Zweef/colors/font_outline_color = Color(0.169, 0.129, 0.094, 0.95)
+Zweef/constants/outline_size = 8

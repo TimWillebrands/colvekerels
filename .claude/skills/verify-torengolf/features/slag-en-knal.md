@@ -4,7 +4,7 @@ The player holds left mouse to wind up (a bar fills and the ball's path is
 drawn) and lets go to strike a ball. After that the stroke has to recover. 1, 2
 and 3 choose a stroke, R or the mouse wheel goes to the next; its name is under
 the crosshair. The Drijfslag zooms and hits harder from far, the Boogslag
-explodes, the Rolslag grows as it rolls. Right mouse sets off a
+explodes, the Rolslag grows as it rolls and cools when it slows down. Right mouse sets off a
 blast that pushes balls and, aimed at the feet, launches the kolver upward.
 
 ## Sub-features
@@ -15,7 +15,9 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 - `stroke-choose`: 1, 2 or 3 chooses a stroke, with the same cooldown running.
 - `drive-snipe`: the Drijfslag zooms the view while winding up and hits harder from farther.
 - `roll-grow`: the Rolslag's ball colours, glows, then throws sparks.
-- `arc-explode`: only the Boogslag pulls spirits together and hurts them all.
+- `roll-cool`: below 4 m/s it loses sparks, glow and colour again, in about two seconds, while it still rolls.
+- `arc-explode`: only the Boogslag explodes, at its first touch, also on empty ground; the ball is
+  gone, spirits around it are pulled together and hurt.
 - `stroke-cycle`: R or the mouse wheel changes the stroke.
 - `blast-jump`: right mouse at your feet launches you.
 - `pins-reset`: T stands the pins up again (speelgoed).
@@ -32,7 +34,7 @@ Preconditions:
 
 - A speelgoed run: `drive.sh slag_en_knal` (its `# args:` line says `--ruleset=speelgoed`).
 - Proven scenarios: `scenarios/slag_en_knal.txt`, and `slag_herstel.txt`, `slag_drijven.txt`,
-  `slag_rollen.txt` and `slag_boog.txt` for the strokes.
+  `slag_rollen.txt`, `slag_afkoelen.txt` and `slag_boog.txt` for the strokes.
 
 - **Capture.** `click left`, `wait 0.5`, `state start`: `mouse_captured` is `true`, `balls` is `0`.
 - **Wind up and strike.** `mouse left down`, `wait 0.8`, `shot 01_windup`, `mouse left up`,
@@ -44,7 +46,12 @@ Preconditions:
 - **Drive.** `drive.sh slag_drijven`: `view_zoom` goes to 2.5 while winding up; `last_hit` is
   higher from 25 m (`last_hit_flown`) than from 7 m, and `impacts` stays 0.
 - **Roll.** `drive.sh slag_rollen`: `ball_heat` climbs through 1, 2 and 3; look at the pictures.
-- **Arc.** `drive.sh slag_boog`: `impacts` goes up and the shot shows the ring.
+- **Cool.** `drive.sh slag_afkoelen`: `ball_heat` falls from 3 to 0 while `ball_rolled` still goes
+  up; `01_heet` to `04_koud` show the ball blazing, with its last sparks, dark red and pale.
+- **Arc.** `drive.sh slag_boog`: a lob onto empty ground, then one among the kaasdieven. Each adds
+  one to `impacts` and leaves `balls` at 0; only the second raises `range_damage`. The shots show
+  the blast at the landing with the ring closing in (`02`, `07`), and the burst that ends the pull
+  0.3 s later (`04`, `09`).
 - **Blast-jump.** `look 0 900`, `wait 0.2`, `click right`, `wait 0.3`, `state blasted`,
   `shot 03_blast`: `blasted.kolver_y` is above `start.kolver_y` (5.7 against 2.0 when proven).
 - **Pins.** `tap T`, `wait 1`, `state reset`: `pins_standing` is back at its start value. Not yet run.

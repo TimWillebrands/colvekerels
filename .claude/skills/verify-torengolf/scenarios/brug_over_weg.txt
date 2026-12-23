@@ -1,0 +1,249 @@
+# Kaasmarkt: build a bridge over the road beside the market square and walk
+# over it while spirits pass under it, with the keys and the mouse only.
+# The road's middle runs along z = 10, 3.5 m wide. Four columns of decks
+# (Vlonder), one to four high, stand beside it at z = 14 and x = 38, 36, 34
+# and 32: a way up of jumps. From the first and the third level the next
+# deck over the road is refused: "Niet op de weg", then "Te laag boven de
+# weg". From the fourth, top 3.5 m, four decks lie level across to z = 6.
+# There three stairs (Trap) lead down to the square, a Ladder hangs from the
+# bridge's end and a Glijbaan joins the stack's west edge.
+# G calls the first wave while the last columns go up; it takes over a minute
+# to get here. The kolver walks across while the kaasdieven pass under
+# it, then looks at it from the square.
+# Choosing goes by the build wheel: hold Q, steer to a group (Torens up, Basis
+# right, Glijbanen down, Navigatie left), and a number takes a kind of it.
+wait 3
+tap 1                       # take the first class start: closes the book, captures the mouse
+wait 1
+state start
+walkto 33 10
+walkto 35 14
+face 32 14
+down Q                      # the build wheel: Basis, key 1, the vlonder
+look 150 0
+tap 1
+up Q
+wait 0.3
+aim 32 0 14                 # beside the road
+wait 0.5
+click left
+wait 0.4
+walkto 33.6 14.6
+face 32 12
+aim 32 0.4 12.4             # past its north edge: the next one would lie on the road
+wait 0.5
+shot 01_op_de_weg            # red: "Niet op de weg"
+click left                  # refused
+wait 0.4
+walkto 40.5 14
+face 32 14
+aim 38 0 14                 
+wait 0.5
+click left
+wait 0.4
+aim 36.2 0.3 14             
+wait 0.5
+click left
+wait 0.4
+aim 34.2 0.3 14             
+wait 0.5
+click left
+wait 0.4
+walkto 38 14                # up onto the first column
+face 20 14
+aim 32 0.5 14               # the far one's middle first: stack
+wait 0.5
+click left
+wait 0.4
+aim 34 0.5 14               
+wait 0.5
+click left
+wait 0.4
+aim 36 0.5 14               
+wait 0.5
+click left
+wait 0.4
+face 20 14
+hold W 0.8                  # into the next column's planks
+down W
+tap SPACE
+wait 0.6
+up W
+wait 0.5
+face 20 14
+aim 32 1.5 14               
+wait 0.5
+click left
+wait 0.4
+aim 34 1.5 14               
+wait 0.5
+click left
+wait 0.4
+tap G                       # the first wave: twelve kaasdieven, a minute away
+wait 0.3
+face 20 14
+hold W 0.8                  # into the next column's planks
+down W
+tap SPACE
+wait 0.6
+up W
+wait 0.5
+state op_drie
+expect op_drie kolver_y >= 2.45
+aim 34 2.4 12.4             # past this third deck's north edge: over the road, not high enough
+wait 0.5
+shot 02_te_laag             # red: "Te laag boven de weg"
+click left                  # refused
+wait 0.4
+face 20 14
+aim 32 2.5 14               # the fourth deck
+wait 0.5
+click left
+wait 0.4
+state kolommen
+shot 03_kolommen
+expect kolommen structure_spots has vlonder@34.0,2.0,14.0
+expect kolommen structure_spots has vlonder@32.0,3.0,14.0
+expect kolommen structures == 10          # neither deck over the road was built
+face 20 14
+hold W 0.8                  # into the next column's planks
+down W
+tap SPACE
+wait 0.6
+up W
+wait 0.5
+state op_vier
+expect op_vier kolver_y >= 3.45
+walkto 32 14
+face 32 0
+aim 32 3.4 12.4             # past its north edge, over the road
+wait 0.5
+shot 04_brug_ghost         # green, flush with the top deck
+click left
+wait 0.4
+walkto 32 12.3
+face 32 0
+aim 32 3.4 10.4             
+wait 0.5
+click left
+wait 0.4
+aim 32 3.4 8.4              
+wait 0.5
+click left
+wait 0.4
+walkto 32 9
+face 32 0
+aim 32 3.4 6.4              
+wait 0.5
+click left
+wait 0.4
+state brug
+shot 05_brug
+expect brug structure_spots has vlonder@32.0,3.0,12.0
+expect brug structure_spots has vlonder@32.0,3.0,10.0
+expect brug structure_spots has vlonder@32.0,3.0,8.0
+expect brug structure_spots has vlonder@32.0,3.0,6.0
+walkto 32 6.2
+face 40 6
+down Q                      # the build wheel: Navigatie, key 3, the trap
+look -150 0
+tap 3
+up Q
+wait 0.3
+aim 33.6 3.4 6              # past the bridge's east edge
+wait 0.4
+wheel down                  # the other way it fits: down
+wait 0.5
+shot 06_trap_ghost
+click left
+wait 0.4
+walkto 33.8 6
+face 44 6
+aim 35.6 2.4 6              # past its low end
+wait 0.4
+wait 0.5
+shot 07_trap_twee
+click left
+wait 0.4
+walkto 35.8 6
+face 44 6
+aim 37.6 1.4 6              # and the last one, to the ground
+wait 0.4
+wait 0.5
+shot 08_trap_drie
+click left
+wait 0.4
+state trappen
+expect trappen structure_spots has trap@34.0,2.0,6.0
+expect trappen structure_spots has trap@36.0,1.0,6.0
+expect trappen structure_spots has trap@38.0,0.0,6.0
+face 20 6
+walkto 32 7
+face 32 0
+down Q                      # the build wheel: Navigatie, key 4, the ladder
+look -150 0
+tap 4
+up Q
+wait 0.3
+aim 32 3.42 5               # the bridge's north edge
+wait 0.5
+shot 09_ladder_ghost
+click left
+wait 0.4
+state ladder
+expect ladder structure_spots has ladder@32.0,2.5,4.9
+walkto 32 10
+face 44 10
+down Q                      # the build wheel: Glijbanen, key 1, the glijbaan
+look 0 150
+tap 1
+up Q
+wait 0.3
+aim 33.6 3.4 10             # off the bridge's side, along the road: its feet hang 1 m up
+wait 0.5
+shot 10_glijbaan_te_laag   # red: "Te laag boven de weg"
+click left                  # refused
+wait 0.4
+walkto 32 14
+face 20 14
+aim 30.4 3.4 14             # off the stack's west edge, beside the road
+wait 0.5
+shot 11_glijbaan_ghost
+click left
+wait 0.4
+click right
+wait 0.3
+state klaar
+shot 12_klaar
+expect klaar structure_spots has glijbaan@27.0,1.0,14.0
+expect klaar structures == 19
+walkto 32 6.5
+face 32 14
+until cheeses < 20 90       # the first spirit has walked under the bridge to the market
+walkto 32 9.3               # over the road, while the next ones pass below
+aim 26 0 10
+wait 0.5
+shot 13_op_de_brug
+state over_de_weg
+expect over_de_weg kolver_y >= 3.45
+expect over_de_weg kolver_ground == floor
+expect over_de_weg mobs > 0
+walkto 32 13                # and across
+state overkant
+expect overkant kolver_y >= 3.45
+walkto 32 6
+walkto 38 6                 # down the stairs
+walkto 37 8.5
+state beneden
+expect beneden kolver_y < 0.1
+aim 30 2 7.5
+wait 0.5
+until cheeses < 14 40       # the second half of the wave comes through
+shot 14_eronder
+wait 1
+shot 15_eronder
+wait 1
+shot 16_eronder
+state eind
+expect eind structures == 19
+quit

@@ -1,25 +1,56 @@
-# Proefbaan: only the boogslag explodes. It lands among the row of kaasdieven.
+# Proefbaan: only the boogslag explodes, at its first touch, and its ball is gone.
+# First a lob onto empty ground far from any spirit, then one among the row of
+# kaasdieven.
 # args: --ruleset=proefbaan
 wait 3
 click left
 wait 0.5
 walkto 0 -6
-face 0 -30
+face -13 -20
 tap R
 wait 0.2
 state start
 expect start stroke == boog
+expect start balls == 0
+mouse left down
+until stroke_charge >= 0.1 5
+shot 01_leeg_boog
+mouse left up
+wait 0.5
+state leeg_vlucht
+expect leeg_vlucht balls == 1
+expect leeg_vlucht impacts == 0
+until impacts > 0 6
+wait 0.03
+shot 02_leeg_raakt
+wait 0.08
+shot 03_leeg_zuigt
+wait 0.2
+shot 04_leeg_plof
+wait 0.2
+shot 05_leeg_na
+wait 1.5
+state leeg
+expect leeg impacts == 1
+expect leeg balls == 0
+expect leeg direct_hits == 0
+expect leeg range_damage == 0
+until stroke_cooldown == 0 6
+face 0 -30
 mouse left down
 until stroke_charge >= 0.3 5
-shot 01_boog
+shot 06_boog
 mouse left up
-until impacts > 0 6
-wait 0.12
-shot 02_zuigt
+until impacts > 1 6
+wait 0.03
+shot 07_raakt
+wait 0.08
+shot 08_zuigt
 wait 0.27
-shot 03_plof
+shot 09_plof
 wait 1
 state geploft
-expect geploft impacts == 1
+expect geploft impacts == 2
+expect geploft balls == 0
 expect geploft range_damage > 0
 quit

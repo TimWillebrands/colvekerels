@@ -1,0 +1,37 @@
+# Proefbaan: a rolled ball that runs out cools down while it still rolls. A half
+# stroke on the open field past the dummies, with the kolver walking after it:
+# it blazes, slows down, and loses its sparks, its glow and its colour again.
+# args: --ruleset=proefbaan
+wait 3
+click left
+wait 0.5
+tap R
+tap R                       # drijf, boog, rol
+walkto 0 -14
+walkto 6 -20
+walkto 6 -42
+face 6 -110
+state start
+expect start stroke == rol
+mouse left down
+until stroke_charge >= 0.5 5
+mouse left up
+down W
+until ball_heat > 2.95 8
+shot 01_heet
+state heet
+until ball_heat < 2.8 8
+up W
+until ball_heat < 1.7 3
+shot 02_laatste_vonken
+until ball_heat < 0.7 3
+shot 03_gloed_uit
+until ball_heat == 0 3
+shot 04_koud
+state koud
+# Cold while it still rolls, not because it lies still.
+wait 1
+state later
+expect later ball_rolled > koud.ball_rolled
+expect later ball_heat == 0
+quit

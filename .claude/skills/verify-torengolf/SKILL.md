@@ -145,7 +145,7 @@ Rules for the user path:
   0.56 m/s, no jump): build out with decks from the yellow rings at the
   square's west edge, such as (30.5, 5), over the brook (x 25 to 31). The
   road runs (36, 10) west over a dam at (27, 10), then (20, 10) → (12, 2) →
-  north along x = 12, and refuses pieces and towers.
+  north along x = 12, and refuses towers, and pieces lower than 3 m above it.
 - A run is 15 to 30 s of game time. Change one thing at a time and re-run;
   a scenario that walks somewhere takes a few attempts to get right. Look at
   the screenshots: the HUD's red toasts say why something was refused

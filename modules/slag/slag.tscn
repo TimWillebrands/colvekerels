@@ -48,7 +48,7 @@ resource_name = "Rolslag"
 script = ExtResource("2_aklgq")
 id = "rol"
 label = "Rolslag"
-hint = "Gun hem een aanloop: wie lang rolt, wordt heet en rolt door."
+hint = "Gun hem een aanloop: wie lang rolt, wordt heet. Wie treuzelt, koelt af."
 icon = ExtResource("5_rol")
 cooldown = 2.2
 loft_deg = 0.0
@@ -62,6 +62,8 @@ glowing_at = 17.0
 blazing_at = 28.0
 rolled_damage = 4.0
 rolled_resistance = 0.1
+cools_below = 4.0
+cooling_rate = 14.0
 preview_length = 12.0
 
 [node name="slag" type="Node3D" unique_id=1324162660]

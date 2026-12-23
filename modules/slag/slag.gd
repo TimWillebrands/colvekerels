@@ -12,15 +12,19 @@ extends "res://core/module.gd"
 ## that latency brought a little too soon, without making the average faster.
 ##
 ## A struck ball counts as its stroke until it comes to rest or is struck
-## again. What it does to a spirit follows from the kind and from how far it
-## flew and rolled since; the spirits module asks for it with boost(). Every
-## peer shows how hot a rolling ball is.
+## again. What it does to a spirit follows from the kind, from how far it flew
+## since and from its growth; the spirits module asks for it with boost().
+##
+## Growth is the metres a ball rolled at speed. Slower than its kind's
+## `cools_below` it gains none and loses `cooling_rate` metres per second. Every
+## peer keeps it, once per physics tick, and shows how hot the ball is; the
+## host's decides what a hit does.
 ##
 ## Uses services "kolvers" (aim, position, set_local_zoom), "balls" (find,
-## strike, spawn, how far a ball came, set_heat), "buildmenu" when there is one
-## (choosing a stroke puts away what is in hand; the number keys rest while the
-## build wheel is open), and "mods" when there is one (all fractions, per
-## striking peer):
+## strike, spawn, how far and how fast a ball came, set_heat), "buildmenu" when
+## there is one (choosing a stroke puts away what is in hand; the number keys
+## rest while the build wheel is open), and "mods" when there is one (all
+## fractions, per striking peer):
 ##   slag.kracht    ball speed: speed * (1 + v)                    (host)
 ##   slag.vol       extra ball speed for a stroke at full wind-up  (host)
 ##   slag.opwinden  wind-up: windup_seconds / (1 + v)              (local)
@@ -42,7 +46,9 @@ extends "res://core/module.gd"
 ##   boost(ball) -> {kind, damage, pass, rebound, impact, flown, rolled, heat}
 ##     (host) what the stroke makes of this ball now: factors on the damage of
 ##     a direct hit, on a spirit's toughness, on the bounce and on the damage
-##     of the impact (0: it makes none); metres flown and rolled; heat 0..3.
+##     of the impact (0: it makes none; above 0 the ball explodes at its first
+##     touch and is gone); metres flown and rolled; heat 0..3.
+##     Damage, pass and heat follow its growth; rolled is every metre it rolled.
 ##     A ball in nobody's stroke has kind "" and makes no impact.
 ##
 ## While the local player winds up, the arc preview shows the first metres of
@@ -61,6 +67,19 @@ extends "res://core/module.gd"
 const InputUtil = preload("res://core/input_util.gd")
 const Soort = preload("res://modules/slag/slag_soort.gd")
 const Layers = preload("res://core/layers.gd")
+
+
+## A stroke a ball is still in.
+class Shot:
+	var soort: Soort
+	## The metres that count for its heat.
+	var growth := 0.0
+	## How far it had rolled at the last tick.
+	var rolled := 0.0
+
+	func _init(kind: Soort) -> void:
+		soort = kind
+
 
 ## The strokes a kolver can choose from, in the order they cycle (named soorten
 ## because kinds() is the service call).
@@ -120,7 +139,7 @@ var _wait := 0.0
 var _denied_at := -100.0
 ## Host: peer -> when its next stroke is due.
 var _due: Dictionary = {}
-## Ball id -> the kind of stroke it was last struck with, while in play.
+## Ball id -> the Shot it was last struck with, while in play.
 var _shots: Dictionary = {}
 var _zoom := 1.0
 var _dots: MultiMeshInstance3D
@@ -236,16 +255,16 @@ func request_strike(kind: String, power: float) -> bool:
 
 func boost(ball: int) -> Dictionary:
 	var balls := ctx.service(&"balls")
-	var soort := _shot(ball, balls)
-	if soort == null:
+	var shot := _shot(ball, balls)
+	if shot == null:
 		return {"kind": "", "damage": 1.0, "pass": 1.0, "rebound": 1.0, "impact": 0.0,
 				"flown": 0.0, "rolled": 0.0, "heat": 0.0}
-	var flown := _metres(balls, &"ball_flown", ball)
-	var rolled := _metres(balls, &"ball_rolled", ball)
+	var flown := _ask(balls, &"ball_flown", ball)
+	var soort := shot.soort
 	return {
-		"kind": soort.id, "damage": soort.damage_after(flown, rolled), "pass": soort.resistance_after(rolled),
+		"kind": soort.id, "damage": soort.damage_after(flown, shot.growth), "pass": soort.resistance_after(shot.growth),
 		"rebound": soort.rebound, "impact": soort.impact,
-		"flown": flown, "rolled": rolled, "heat": soort.heat_after(rolled),
+		"flown": flown, "rolled": _ask(balls, &"ball_rolled", ball), "heat": soort.heat_after(shot.growth),
 	}
 
 
@@ -283,34 +302,43 @@ func _remember(data: Dictionary) -> void:
 	var soort := _find(str(data.get("kind", "")))
 	var ball := int(data.get("ball", -1))
 	if soort != null:
-		_shots[ball] = soort
+		_shots[ball] = Shot.new(soort)
 	else:
 		_shots.erase(ball)
 
 
 ## The stroke this ball is still in, or null.
-func _shot(ball: int, balls: Object) -> Soort:
+func _shot(ball: int, balls: Object) -> Shot:
 	if balls == null or not balls.has_method(&"ball_in_play") or not balls.ball_in_play(ball):
 		return null
 	return _shots.get(ball)
 
 
-func _metres(balls: Object, method: StringName, ball: int) -> float:
+## A number the balls module tells of a ball; 0 when it does not know it.
+func _ask(balls: Object, method: StringName, ball: int) -> float:
 	return float(balls.call(method, ball)) if balls.has_method(method) else 0.0
 
 
-## Show how hot every ball in play is, and forget the ones that came to rest.
-func _show_heat() -> void:
+## Every ball in play grows with the way it rolled this tick, or cools when it
+## is slow, and shows it. Forgets the ones that came to rest.
+func _grow(delta: float) -> void:
 	if _shots.is_empty():
 		return
 	var balls := ctx.service(&"balls")
 	var shows := balls != null and balls.has_method(&"set_heat")
 	for ball: int in _shots.keys():
-		var soort := _shot(ball, balls)
-		if soort == null:
+		var shot := _shot(ball, balls)
+		var heat := 0.0
+		if shot == null:
 			_shots.erase(ball)
-		if shows and not ctx.headless:
-			balls.set_heat(ball, soort.heat_after(_metres(balls, &"ball_rolled", ball)) if soort != null else 0.0)
+		else:
+			var rolled := _ask(balls, &"ball_rolled", ball)
+			var way := maxf(rolled - shot.rolled, 0.0)
+			shot.rolled = rolled
+			shot.growth = shot.soort.growth_after(shot.growth, way, _ask(balls, &"ball_speed", ball), delta)
+			heat = shot.soort.heat_after(shot.growth)
+		if shows:
+			balls.set_heat(ball, heat)
 
 
 # --- host ------------------------------------------------------------------
@@ -471,6 +499,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_now += delta
+	if ctx != null:
+		_grow(delta)
 
 
 func _process(delta: float) -> void:
@@ -481,7 +511,6 @@ func _process(delta: float) -> void:
 	if not is_equal_approx(_charge, _told_charge):
 		_told_charge = _charge
 		ctx.bus.emit(&"stroke.windup", {"peer": ctx.net.local_id(), "charge": _charge})
-	_show_heat()
 	_aim_view()
 	if show_display:
 		_draw_display()
