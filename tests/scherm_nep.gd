@@ -761,7 +761,7 @@ func _hat_rack() -> void:
 	_click(_rack_part("AnderGezicht"))
 	await _wait(0.2)
 	_expect("the button gives another face, never 0", hats.face_of(me) != face and hats.face_of(me) > 0 and hats.hat_of(me) == "kaasbol")
-	_expect("which a doll of level 1 cannot show yet", _rack_part("Regel").text == "Een ander gezicht! Je ziet het vanaf niveau 2.")
+	_expect("which a doll without a node taken cannot show yet", _rack_part("Regel").text == "Een ander gezicht! Je ziet het zodra je in het gildeboek een knoop neemt.")
 
 	_press(KEY_ESCAPE)
 	await _wait(0.8)

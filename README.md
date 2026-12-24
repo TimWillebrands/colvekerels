@@ -136,9 +136,12 @@ it hangs from.
 In the book, click a glowing node to take it (or walk the web with the arrow
 keys and press `Enter`), drag to pan a page, use the mouse wheel (or `+` and `-`)
 to zoom, and hover a node to read what it gives.
-Your kolver is a wooden doll. It starts as a blank and takes shape as you
-gain levels: eyes and a nose, your class's coat, trousers, hair, and at last
-epaulettes and a medal. No two dolls look alike. You tell the players apart
+Your kolver is a wooden doll. It starts as a blank and takes shape with
+every node you take on the web: eyes and a nose, your class's coat, trousers,
+hair, a collar. Which nodes you take decides what it wears and how it is
+built: a boiler on its back, epaulettes, wings, skates, a chain of office,
+heavy arms or lean legs. A level alone changes nothing on it; spend the
+point. No two dolls look alike. You tell the players apart
 by their silly hats: `K` opens the hat rack anywhere, where you take a hat
 nobody else wears (click it or press its number) or another face. The game
 remembers both for the next time.
@@ -160,9 +163,9 @@ Almost everything is a scene or a property. Code is for behaviour.
 | How long a countdown to a journey runs, the words on the gates | `modules/veldtocht/veldtocht.tscn`, or the node `veldtocht` in a ruleset | `start_seconds`, `leave_seconds`, `return_seconds`, `gate_rest_seconds`, the Words group. |
 | A gate: where it leads, its doorway, its sign | The `Tochtpoort` in a level | `chapter`, `doorway`, `doorstep`, `hold_seconds`, the sign's size, place and colours. |
 | How a kolver looks | `modules/kolvers/kolver.tscn` | Under `Rig/Lijf`: `Figuur`, the doll (`figuren/pop.tscn`; a class puts its own there), and `Spiegellicht`, the light on its face while the hat rack is open. |
-| How a doll takes shape: the level at which each part and paint comes, how much dolls differ, their colours, where the hat sits | `modules/kolvers/figuren/pop.tscn` for all, or one class's scene | The root's groups Taking shape (`appears_at`, `painted_at`, `own_shape_level`, `change_seconds`), Paint (`paints`, `wood`, `colours`), Own shape (the ranges a face picks from) and Hat (`hat_line`). A class's scene sets `coat` and `kit`: what only that class wears, and from which level. Run `figuren/pop_proef.tscn` (F6) to see every class at every level. |
+| How a doll takes shape: after how many nodes of the web each part and paint comes, what a node can dress it in, how much dolls differ, their colours, where the hat sits | `modules/kolvers/figuren/pop.tscn` for all, or one class's scene | The root's groups Taking shape (`appears_at`, `painted_at`, `own_shape_at`, `change_seconds`), Dressing (`trimmings`: a name and the parts it puts in sight; `accents`: a name and the limbs it makes thicker or leaner; `accent_range`), Paint (`paints`, `wood`, `colours`), Own shape (the ranges a face picks from) and Hat (`hat_line`). A class's scene sets `coat` and `kit`: the tool it holds from the start. Run `figuren/pop_proef.tscn` (F6) to see what each big node makes of every class (`goals`). |
 | The hats: which there are, their order and names | `modules/hoeden/hoeden.tscn`, and a `.tres` per hat beside it | `hoeden`: the list, in the order of the hat rack and of handing out. A hat has `id`, `label`, `model` and `icon`. `file` is where a player's choice is kept. See "The doll and its hat". |
-| The hat rack: how near the view comes, its lines | `modules/scherm/kapstok.tscn`, `kapstokvak.tscn` (one card); `modules/scherm/scherm.tscn` | On the rack `view_zoom`, `taken_text`, `face_shows_at_level`; on a card the texts and `focus_scale`; on the module, Hat rack: `rack_text`, `rack_text_seconds`, `no_hats_text`. |
+| The hat rack: how near the view comes, its lines | `modules/scherm/kapstok.tscn`, `kapstokvak.tscn` (one card); `modules/scherm/scherm.tscn` | On the rack `view_zoom`, `taken_text`, `face_later_text`; on a card the texts and `focus_scale`; on the module, Hat rack: `rack_text`, `rack_text_seconds`, `no_hats_text`. |
 | How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
 | How the bog holds a kolver | `rulesets/kaasmarkt.tscn`, node `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |
 | The mist on the bog: on or off, thickness, height, colours, glow, drift, how it reacts to a kolver | The level, its boggy `Veld` (`levels/kaasmarkt.tscn`, node `Grond/Veld`) | The Mist group: `mist`, `mist_colour`, `mist_deep_colour`, `mist_thickness`, `mist_height`, `mist_edge`, `mist_clear_near`; Glow: `mist_glow_colour`, `mist_glow`, `mist_glow_wisps` (the wandering lights); Veils: `mist_veil_size`, `mist_veil_speed`, `mist_drift`; Stir: `mist_stir`, `mist_stir_reach`, `mist_stir_settle`. All work live in the editor. |
@@ -210,7 +213,7 @@ For the cheese market:
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/pop.tscn`; `mepper.tscn`, `bouwkundige.tscn` and `hardrijder.tscn` inherit it | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
 | The movements themselves, and the doll's parts | `art/kolver_pop-NN.crocotile` | The Theatre acts and the prefabs, then publish again. See "A figure that moves". |
 | What makes a kolver swing or hammer | `rulesets/kaasmarkt.tscn`, node `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
-| The growth web: nodes, bonuses, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `links`, `position`, `size` and `start_for`. `maak_web.py` beside it lays out a new web from its tables (and overwrites edits). |
+| The growth web: nodes, bonuses, what they show on the doll, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `shows` (a name of `trimmings` or `accents` on `pop.tscn` and an amount), `links`, `position`, `size` and `start_for`. `maak_web.py` beside it lays out a new web from its tables (and overwrites edits). |
 | The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
 | The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. The scene is the source: `levels/kaasmarkt/maak_baan.py` only wrote its first version, and would lose what was added since. |
@@ -511,10 +514,14 @@ kolver tells the figure how it moves on every peer: speed, crouch, on the
 ground or not, the look up or down and the wind-up travel with its state.
 
 - Another class: make a New Inherited Scene of `figuren/pop.tscn`, set its
-  `coat` and its `kit`, and set that scene as the class's `look`. What only
-  that class wears or holds is a part of the doll's model: add it there,
-  under the joint that carries it, and list it in `appears_at` of `pop.tscn`
-  with level 0, so that no other class shows it.
+  `coat` and its `kit`, and set that scene as the class's `look`. The tool
+  it holds is a part of the doll's model: add it there, under the joint that
+  carries it, and list it in `appears_at` of `pop.tscn` with 0, so that no
+  other class shows it. Give the class an arm in the web.
+- Another trimming a node can give: add the part to the model, publish it
+  (`BUDGET=6000 tools/publish_model.sh kolver_pop`; no doll shows every part
+  at once), name it in `trimmings` of `pop.tscn` and put that name in the
+  `shows` of a node, in `groeiweb.tres` or in the tables of `maak_web.py`.
 - A figure that is no doll: make its model with the same joints and acts and
   publish it. Make a New Inherited Scene of the `.glb`, put `figuur.gd` on
   its root and add an `AnimationTree` named `Beweging` with `figuur_boom.tres`
@@ -524,21 +531,28 @@ ground or not, the look up or down and the wind-up travel with its state.
   module for the bus event that sets it off.
 - A figure without `show_motion()` and `gesture()`, such as a plain `.glb`,
   still works: it stands still and is squashed to crouch. One without
-  `show_traits()` shows no level, face or hat.
+  `show_traits()` shows no growth, face or hat.
 
 ### The doll and its hat
 
 `modules/kolvers/pop.gd`, on the root of `figuren/pop.tscn`, makes each
 player's doll out of the one model. Crocotile made every part; the script
 only shows, hides, scales, shifts and tints them, by the name of their node.
-It is told three things about its player (`show_traits`), each by the module
+It is told four things about its player (`show_traits`), each by the module
 that owns it, through `kolvers.set_traits(peer, traits)`:
 
-- `level`, from aanwas. A doll of level 1 is a blank of bare wood. A part
-  appears at its level in `appears_at` (or the class's `kit`), a paint goes
-  on at its level in `painted_at`, and the build goes from the blank
-  everybody starts as to the doll's own, which it reaches at
-  `own_shape_level`. A level gained in play pops the new parts in.
+- `taken`, from aanwas: how many nodes of the web the player took, without
+  the start they were given. With none it is a blank of bare wood that holds
+  its class's tool (`kit`). A part appears at its number in `appears_at`, a
+  paint goes on at its number in `painted_at`, and the build goes from the
+  blank everybody starts as to the doll's own, which it reaches at
+  `own_shape_at`. A node taken in play pops the new parts in.
+- `shows`, from aanwas: `{name: amount}`, the `shows` of those nodes added
+  up. A name in `trimmings` is worn once its amount is 1; a name in
+  `accents` makes its limbs that much thicker or leaner. Each big node has a
+  trimming no other node gives, so a doll tells which way its player went,
+  also into the arm of another class. `Groeiweb.traits_of(ids)` works both
+  out. The level itself is not told.
 - `face`, from hoeden: a number. Everything that makes a doll its own comes
   from it, the same on every peer: the size of head, nose, eyes, ears, belly
   and limbs, the brows, which of the four mouths, a moustache or none, and
@@ -565,8 +579,8 @@ Another hat:
 3. Copy a `.tres` in `modules/hoeden/`, set `id`, `label`, `model` and
    `icon`, and add it to `hoeden` in `hoeden.tscn`.
 
-A class's picture is a doll in full dress:
-`LEVEL=15 FACE=8 ZOOM=1.75 LOOK=0.7 YAW=28 PITCH=10 tools/maak_plaatje.sh kolver_mepper res://modules/kolvers/figuren/mepper.tscn`.
+A class's picture is a doll whose player took the class's whole arm of the
+web: `tools/maak_plaatjes.sh` names the nodes (`NODES`).
 
 Publishing and the MCP server need Crocbrain once per machine:
 
@@ -1091,7 +1105,7 @@ ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
 `scherm_nep.gd` (the screens through every state, with stand-ins; in a window it
 also takes pictures), `gildetafel_module.gd` (where the book opens), `ambachten_module.gd`,
 `aanwas_module.gd`, `aanwas_boog_module.gd`, `pop_module.gd` (a doll takes
-shape with its player's levels, wears the hat and takes the face), `effecten_module.gd`,
+shape with the nodes its player takes, wears the hat and takes the face), `effecten_module.gd`,
 `inslag_module.gd` (the impact of a struck ball), `slag_module.gd` (the
 cooldown, what each stroke does, keys 1 to 3, on `speelgoed`), `ritten_module.gd` (riding
 a zipline and being thrown by a launcher, with measured speeds and heights)
@@ -1104,7 +1118,7 @@ towers have room between the bends.
 `ritten_net.sh` has a host and a client that each must see the other's grab,
 release and launch. `hoeden_net.sh` has a host, a client and one that joins
 when the client has left, with the client's file: no two wear the same hat,
-every doll shows its player's hat, face and level on every peer, a hat that
+every doll shows its player's hat, face and growth on every peer, a hat that
 is worn is refused, and a choice comes back from the file.
 `hoeden_reis_net.sh` takes three players on a journey and checks that
 everybody still wears the same.

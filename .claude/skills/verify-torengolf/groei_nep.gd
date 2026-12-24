@@ -1,8 +1,8 @@
 extends "res://core/module.gd"
 ## A stand-in for verify-torengolf: the local player has played before the
 ## scenario starts. It gives them the experience of level N at the start of
-## the match, as damage done by their ball, so that a scenario can look at a
-## kolver's doll further along than a short run gets (modules/kolvers/pop.gd).
+## the match, as damage done by their ball, so that a scenario has points to
+## spend in the book sooner than a short run gives them. It spends none.
 ## A scenario adds it with the line
 ##   # args: --with=groei:res://.claude/skills/verify-torengolf/groei_nep.gd --groei-niveau=15
 ## (see scenarios/pop_gekleed.txt). Solo runs only: it speaks as the host.

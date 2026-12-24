@@ -7,14 +7,16 @@ extends SceneTree
 ##   --part=NAME[@X,Y,Z[,TURN]]     modellen/NAME.glb, moved to X,Y,Z and turned TURN
 ##                                  degrees around Z; repeat for a base with its head.
 ##                                  A NAME that ends in .tscn is that scene
-##   --level=N --face=N             what a part that shows its player (a kolver's
-##                                  doll, modules/kolvers/pop.gd) is told
+##   --nodes=ID,ID --face=N         whose player a part that shows its player (a
+##                                  kolver's doll, modules/kolvers/pop.gd) is of:
+##                                  the nodes of the growth web they took
 ##   --size=PIXELS --yaw=DEG --pitch=DEG
 ##   --zoom=TIMES --look=SHARE      this many times nearer (1), looking at this
 ##                                  share of the height (0.5): a doll's top half
 ##                                  is --zoom=2 --look=0.75
 
 const Args = preload("res://core/args.gd")
+const WEB := "res://modules/aanwas/groeiweb.tres"
 const Materiaal = preload("res://sfeer/model_materiaal.gd")
 
 ## Rendered this many times larger and scaled down, for clean edges.
@@ -47,7 +49,16 @@ func _initialize() -> void:
 			return
 		subject.add_child(made)
 		if made.has_method(&"show_traits"):
-			made.call(&"show_traits", {"level": int(str(args.get("level", 1))), "face": int(str(args.get("face", 1)))})
+			var held := str(args.get("nodes", "")).split(",", false)
+			var web := load(WEB) as Groeiweb
+			for id in held:
+				if web.nodes.all(func(knoop: Webknoop) -> bool: return knoop.id != id):
+					push_error("[plaatje] the web has no node '%s'" % id)
+					quit(1)
+					return
+			var traits := web.traits_of(held)
+			traits["face"] = int(str(args.get("face", 1)))
+			made.call(&"show_traits", traits)
 
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_CLEAR_COLOR

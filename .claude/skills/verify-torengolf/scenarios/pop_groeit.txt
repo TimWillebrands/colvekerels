@@ -1,7 +1,7 @@
-# Proefbaan: a kolver's doll takes shape as its player grows. A new player's
-# doll is a blank; strokes among the kaasdieven bring the second level, and
-# with it the first of a face. The hat rack shows the doll from the front.
-# pop_gekleed.txt looks at a doll much further along.
+# Proefbaan: a level alone changes nothing on a kolver's doll. A new player's
+# doll is a blank; strokes among the kaasdieven bring the second level, the
+# point is not spent, and the hat rack shows the same blank.
+# pop_gekleed.txt spends points in the book.
 # args: --ruleset=proefbaan
 wait 3
 click left
@@ -9,6 +9,7 @@ wait 0.5
 state start
 expect start level == 1
 expect start hat != ""
+expect start doll_taken == 0
 tap K
 wait 1.2
 shot 01_blanco              # bare wood, no face, the hat on
@@ -54,11 +55,14 @@ until level >= 2 20
 wait 1
 state gegroeid
 expect gegroeid level >= 2
+expect gegroeid points > start.points
+expect gegroeid doll_taken == 0
+expect gegroeid doll_parts == start.doll_parts
 tap K
 wait 1.2
 state rek
 expect rek rack_open == true
-shot 02_gegroeid            # from the front: eyes and a nose, the head has its skin
+shot 02_niveau_zonder_knoop # from the front: still bare wood, no face
 tap ESC
 wait 0.6
 quit
