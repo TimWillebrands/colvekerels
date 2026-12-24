@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/pizzicato_036.wav" id="1_lnhes"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/pizzicato_043.wav" id="2_nq6jx"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/pizzicato_050.wav" id="3_pdpxe"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/pizzicato_057.wav" id="4_86dih"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/pizzicato_064.wav" id="5_tw02i"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/pizzicato_071.wav" id="6_74q0f"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="7_0l4on"]
+
+[resource]
+script = ExtResource("7_0l4on")
+id = &"pizzicato"
+label = "Strijkers, getokkeld"
+samples = Array[AudioStreamWAV]([ExtResource("1_lnhes"), ExtResource("2_nq6jx"), ExtResource("3_pdpxe"), ExtResource("4_86dih"), ExtResource("5_tw02i"), ExtResource("6_74q0f")])
+roots = PackedInt32Array(36, 43, 50, 57, 64, 71)
+sample_mode = 0
+attack = 0.0
+release = 0.3
+gain = 0.8
+pan = 0.2
+reverb = 0.3

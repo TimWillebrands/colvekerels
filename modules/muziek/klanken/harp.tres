@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/harp_036.wav" id="1_pnm5j"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/harp_043.wav" id="2_hgwes"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/harp_050.wav" id="3_lhf84"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/harp_057.wav" id="4_wvple"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/harp_064.wav" id="5_nyrba"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/harp_071.wav" id="6_27dlt"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/harp_078.wav" id="7_ewpxk"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/harp_085.wav" id="8_fvqi1"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="9_q6t50"]
+
+[resource]
+script = ExtResource("9_q6t50")
+id = &"harp"
+label = "Harp"
+samples = Array[AudioStreamWAV]([ExtResource("1_pnm5j"), ExtResource("2_hgwes"), ExtResource("3_lhf84"), ExtResource("4_wvple"), ExtResource("5_nyrba"), ExtResource("6_27dlt"), ExtResource("7_ewpxk"), ExtResource("8_fvqi1")])
+roots = PackedInt32Array(36, 43, 50, 57, 64, 71, 78, 85)
+sample_mode = 0
+attack = 0.0
+release = 1.1
+gain = 0.85
+pan = -0.4
+reverb = 0.45
+voices = 12

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hoorn_041.wav" id="1_8qa21"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hoorn_048.wav" id="2_lqbvp"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hoorn_055.wav" id="3_y6mrb"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hoorn_062.wav" id="4_qilu6"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="5_vjh1n"]
+
+[resource]
+script = ExtResource("5_vjh1n")
+id = &"hoorn"
+label = "Hoorn"
+samples = Array[AudioStreamWAV]([ExtResource("1_8qa21"), ExtResource("2_lqbvp"), ExtResource("3_y6mrb"), ExtResource("4_qilu6")])
+roots = PackedInt32Array(41, 48, 55, 62)
+attack = 0.07
+release = 0.3
+gain = 0.8
+pan = -0.5
+reverb = 0.55
+voices = 4

@@ -7,6 +7,8 @@ extends Control
 signal solo_requested
 signal host_requested
 signal join_requested(address: String)
+## A room off the menu: play that ruleset (a name in rulesets/) offline.
+signal ruleset_requested(ruleset: String)
 signal quit_requested
 
 ## The look of the status note, as type variations in the theme.
@@ -15,6 +17,8 @@ signal quit_requested
 @export var trouble_text_style := &"Mis"
 ## What the note says when someone joins without an address.
 @export var no_address_text := "Vul eerst het adres van de waard in."
+## The ruleset behind the button Muziekkamer.
+@export var music_room := "muziekkamer"
 
 ## Where the focus goes when the menu opens: the last choice made.
 var _choice: Control
@@ -31,6 +35,7 @@ func _ready() -> void:
 	(%Solo as Button).pressed.connect(_choose.bind(%Solo, solo_requested))
 	(%Host as Button).pressed.connect(_choose.bind(%Host, host_requested))
 	(%Join as Button).pressed.connect(_request_join)
+	(%Muziekkamer as Button).pressed.connect(_request_room)
 	(%Sluiten as Button).pressed.connect(quit_requested.emit)
 	# The arrow keys would otherwise only select the field, not open it for typing.
 	_address.focus_entered.connect(_address.edit)
@@ -79,6 +84,11 @@ func set_port(port: int) -> void:
 func _choose(choice: Control, request: Signal) -> void:
 	_choice = choice
 	request.emit()
+
+
+func _request_room() -> void:
+	_choice = %Muziekkamer
+	ruleset_requested.emit(music_room)
 
 
 func _request_join() -> void:

@@ -9,7 +9,9 @@ extends "res://core/module.gd"
 ## Ball trails and the ambience are separate properties below.
 ##
 ## No service. Uses services "kolvers" (position_of), "balls" (ball_ids,
-## ball_position, ball_heat) and "arena" (markers "pad"), all optional.
+## ball_position, ball_heat), "arena" (markers "pad") and "music" (available:
+## while it plays, a reaction with sound_yields_to_music keeps its sound to
+## itself), all optional.
 ## Bus: listens to every event named in `effects`, plus "arena.loaded" and
 ## "match.reset". Emits nothing.
 ## Audio buses: makes "Effecten", "Muziek" and "Scherm" under Master when
@@ -222,6 +224,12 @@ func _fire(effect: Uitwerking, data: Dictionary) -> void:
 		_sound(effect, data, null, strength)
 
 
+## Whether a module plays music that answers the game's events itself.
+func _music_plays() -> bool:
+	var music := ctx.service(&"music")
+	return music != null and music.has_method(&"available") and bool(music.call(&"available"))
+
+
 func _anchor(effect: Uitwerking, data: Dictionary) -> Variant:
 	match effect.anchor:
 		Uitwerking.Anker.POSITIE:
@@ -375,7 +383,7 @@ func _place_text(index: int) -> void:
 
 func _sound(effect: Uitwerking, data: Dictionary, at: Variant, strength: float) -> void:
 	var stream := effect.sound_for(data)
-	if stream == null:
+	if stream == null or (effect.sound_yields_to_music and _music_plays()):
 		return
 	var now := Clock.now()
 	var last: float = _last_sound.get(effect, -1000.0)

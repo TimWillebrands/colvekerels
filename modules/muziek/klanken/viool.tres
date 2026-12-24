@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/viool_055.wav" id="1_xu4hs"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/viool_062.wav" id="2_6l5vi"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/viool_069.wav" id="3_gmh6k"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/viool_076.wav" id="4_26hqw"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/viool_083.wav" id="5_bcf2h"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="6_k76js"]
+
+[resource]
+script = ExtResource("6_k76js")
+id = &"viool"
+label = "Viool"
+samples = Array[AudioStreamWAV]([ExtResource("1_xu4hs"), ExtResource("2_6l5vi"), ExtResource("3_gmh6k"), ExtResource("4_26hqw"), ExtResource("5_bcf2h")])
+roots = PackedInt32Array(55, 62, 69, 76, 83)
+attack = 0.05
+release = 0.22
+gain = 0.8
+pan = -0.45
+reverb = 0.4
+voices = 4

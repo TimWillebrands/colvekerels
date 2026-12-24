@@ -16,6 +16,9 @@ extends Node
 ## A session is one match after another. A module on the host asks for the next
 ## one with ctx.travel(); the old match is stopped and freed first, then the
 ## next one is loaded, and the host's welcome takes the clients along.
+## ctx.leave() ends the session on this peer and shows the menu again. The
+## menu may also ask for a ruleset by name (a room off the menu, such as the
+## music room): that one is played offline, whatever --ruleset says.
 
 const Args = preload("res://core/args.gd")
 const Bus = preload("res://core/bus.gd")
@@ -50,6 +53,8 @@ var _next: Match
 ## Handed to every match of the session; see core/context.gd.
 var _session: Dictionary = {}
 var _first_match := true
+## A module asked to go back to the menu; see leave() in core/context.gd.
+var _leaving := false
 var _menu: Menu
 
 
@@ -102,6 +107,10 @@ func _ready() -> void:
 ## The old match is freed at the end of a tick; the next one starts in the tick
 ## after it, so nothing of the one stands in the world of the other.
 func _physics_process(_delta: float) -> void:
+	if _leaving:
+		_leaving = false
+		_to_menu()
+		return
 	if _next == null:
 		return
 	if _match != null:
@@ -110,9 +119,12 @@ func _physics_process(_delta: float) -> void:
 		_start_next()
 
 
-func _host(open_port: bool) -> void:
+## `ruleset` is for a room off the menu; without it the session begins with
+## --ruleset or the default.
+func _host(open_port: bool, ruleset: String = "") -> void:
 	_leave_session()
-	var ruleset := str(args.get("ruleset", DEFAULT_RULESET))
+	if ruleset == "":
+		ruleset = str(args.get("ruleset", DEFAULT_RULESET))
 	if open_port:
 		var port := _host_port()
 		if not net.host_session(port):
@@ -177,6 +189,21 @@ func _travel(ruleset: String) -> bool:
 	return true
 
 
+## See leave() in core/context.gd.
+func _leave() -> void:
+	_leaving = true
+
+
+func _to_menu() -> void:
+	print("[boot] left the session")
+	_leave_session()
+	if headless:
+		get_tree().quit(0)
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_show_menu("")
+
+
 static func ruleset_path(ruleset: String) -> String:
 	return ruleset if ruleset.begins_with("res://") else "res://rulesets/%s.tscn" % ruleset
 
@@ -218,6 +245,7 @@ func _start_next() -> void:
 	ctx.ruleset = path
 	ctx.session = _session
 	ctx.on_travel = _travel
+	ctx.on_leave = _leave
 	net.welcome_info = {"ruleset": path}
 	net.begin_match()
 	_match = _next
@@ -283,10 +311,16 @@ func _show_menu(status: String) -> void:
 		_menu.solo_requested.connect(_host.bind(false))
 		_menu.host_requested.connect(_host.bind(true))
 		_menu.join_requested.connect(_join)
+		_menu.ruleset_requested.connect(_play_alone)
 		_menu.quit_requested.connect(get_tree().quit)
 		_menu.set_port(_host_port())
 	_menu.visible = true
 	_menu.set_status(status, true)
+
+
+## A room off the menu: that ruleset, offline.
+func _play_alone(ruleset: String) -> void:
+	_host(false, ruleset)
 
 
 func _hide_menu() -> void:

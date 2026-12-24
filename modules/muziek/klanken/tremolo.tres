@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tremolo_043.wav" id="1_sy7vo"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tremolo_050.wav" id="2_auihl"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tremolo_057.wav" id="3_d330s"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tremolo_064.wav" id="4_gcq58"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tremolo_071.wav" id="5_ynrg3"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="6_jv1kw"]
+
+[resource]
+script = ExtResource("6_jv1kw")
+id = &"tremolo"
+label = "Strijkers, tremolo"
+samples = Array[AudioStreamWAV]([ExtResource("1_sy7vo"), ExtResource("2_auihl"), ExtResource("3_d330s"), ExtResource("4_gcq58"), ExtResource("5_ynrg3")])
+roots = PackedInt32Array(43, 50, 57, 64, 71)
+attack = 0.04
+release = 0.25
+gain = 0.7
+reverb = 0.45

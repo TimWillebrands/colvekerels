@@ -1,0 +1,454 @@
+extends "res://core/module.gd"
+## The music of a match. It is not a recording: a track (a Stuk in `tracks`)
+## is written a bar at a time while it plays, from two numbers this module
+## keeps of the match:
+##
+##   progress  0..1  how far the match is: which wave of how many. It picks
+##                   the act (mellow, hairy, the rest).
+##   pressure  0..1  how hard it goes now: the spirits out, the cheese lost,
+##                   a thief that just got through, and a memory of how hard
+##                   it has been. It picks how full and how mad the act plays.
+##
+## So an easy match gets the mild version of every act, and a match that
+## goes wrong in the middle hears that in the middle.
+##
+## The parts: stuk.gd and the resources it holds are a track, dirigent.gd
+## writes the notes, orkest.gd plays them on the engine in
+## addons/barelymusician. Without that addon, and on a headless peer, this
+## module is silent and everything below answers as if nothing plays.
+##
+## Service "music":
+##   available() -> bool              there is an engine to play on
+##   track_list() -> Array[Dictionary]   [{id, title, note}]
+##   play(id = &"")                   that track from its first bar; "" the
+##                                    ruleset's own
+##   stop()                           at once
+##   finish(won)                      the track's ending, then silence
+##   sting(id)                        the track's stingers of that id, on the
+##                                    next beat
+##   state() -> Dictionary            where the music is; see dirigent.gd, plus
+##                                    "available", "manual" and "inputs"
+##                                    {phase, wave, of, alive, cheese_lost,
+##                                    kick, memory}
+##   set_manual(on)                   on: the match no longer moves progress
+##                                    and pressure, set_progress(0..1) and
+##                                    set_pressure(0..1) do
+##   instruments() -> Array[Dictionary]   [{id, label}] of the track that plays
+##   audition(id, midi, velocity = 0.8, seconds = 1.0)   one note, now
+##   mute_part(index, muted)          silence one part of the track
+##   signal bar_started(state)
+## Uses services "waves" (phase, wave, wave_count, cheeses, cheeses_max) and
+## "mobs" (alive_count), both optional: without them the music stays in its
+## first act at its calmest.
+## Bus: listens to "waves.phase", "waves.cheese", "mob.spawned", "mob.died",
+## "mob.leaked", "match.reset" and every event named in `stings`. Emits
+## "music.bar" {the state} at every bar line and "music.act" {act, label}
+## when an act begins, so anything may move with the music.
+## Audio bus: plays on `bus`, which it makes under Master when it is not
+## there and removes again at teardown. It puts a limiter on that bus and
+## takes it off again.
+## Command line: --muziek=uit silences it; --muziek=ID plays that track;
+## --muziek-zonder-beeld lets a headless peer play (for tests that listen).
+
+const Dirigent = preload("res://modules/muziek/dirigent.gd")
+const Orkest = preload("res://modules/muziek/orkest.gd")
+
+const VLOED := &"vloed"
+
+signal bar_started(state: Dictionary)
+
+## The tracks a match may play.
+@export var tracks: Array[Stuk] = []
+## The id of the one this ruleset plays. Empty: the first.
+@export var track: StringName = &""
+## Begin when the match does. Off: wait for play().
+@export var autoplay := true
+
+@export_group("Sound")
+@export var bus: StringName = &"Muziek"
+## The level of that bus when this module has to make it.
+@export_range(-60.0, 12.0, 0.5) var bus_volume_db := 0.0
+## The music against everything else on its bus. The engine leaves a lot of
+## headroom, so this stands well above 0.
+@export_range(-40.0, 24.0, 0.5, "suffix:dB") var volume_db := 8.0:
+	set(value):
+		volume_db = value
+		if _orkest != null:
+			_orkest.set_volume_db(value)
+## Keeps the loudest moments from clipping: a limiter on the bus, at this
+## ceiling. 0 or above: none.
+@export_range(-12.0, 0.0, 0.1, "suffix:dB") var ceiling_db := -1.0
+## How far ahead of the sound the notes are written. Shorter follows the
+## game sooner; under a tenth of a second notes come late.
+@export_range(0.1, 0.5, 0.01, "suffix:s") var lookahead := 0.12
+
+@export_group("How far")
+## How much of its wave a flood counts for: in the ebb before wave 3 of 6
+## the match is at 2/6, in that flood at 2/6 plus this much of a sixth.
+@export_range(0.0, 1.0, 0.01) var flood_share := 0.5
+## Bends the match (across) onto the track (up), both 0..1. Empty: straight,
+## so three acts each take a third of the waves.
+@export var progress_curve: Curve
+## An act may cut a phrase short at a bar that divides by this.
+@export_range(1, 16) var leave_every := 4
+
+@export_group("How hard")
+## Spirits out at once that count as all the pressure spirits can give.
+@export_range(1, 300) var spirits_full := 22
+@export_range(0.0, 1.0, 0.01) var spirit_weight := 0.75
+## The pressure of having lost every cheese but none; it stays through the ebb.
+@export_range(0.0, 1.0, 0.01) var cheese_weight := 0.45
+## A thief that gets through adds this, and it wears off over `leak_seconds`.
+@export_range(0.0, 1.0, 0.01) var leak_kick := 0.22
+@export_range(0.5, 60.0, 0.5, "suffix:s") var leak_seconds := 9.0
+## How fast the pressure follows the match up, and how slowly it lets go.
+@export_range(0.1, 30.0, 0.1, "suffix:s") var rise_seconds := 3.0
+@export_range(0.1, 60.0, 0.1, "suffix:s") var fall_seconds := 11.0
+## The music remembers how hard it has been over about this long...
+@export_range(1.0, 300.0, 1.0, "suffix:s") var memory_seconds := 50.0
+## ...and never plays calmer than this share of that memory.
+@export_range(0.0, 1.0, 0.01) var memory_share := 0.55
+
+@export_group("Stingers")
+## Bus event -> the id of the stingers it sets off. An event with a "phase"
+## (waves.phase) is looked up as "waves.phase:vloed".
+@export var stings: Dictionary[StringName, StringName] = {
+	&"waves.phase:vloed": &"vloed",
+	&"waves.phase:eb": &"eb",
+	&"waves.cleared": &"golf_klaar",
+	&"mob.leaked": &"lek",
+}
+
+var _orkest: Orkest
+var _dirigent: Dirigent
+var _current: Stuk
+var _made_bus := false
+var _limiter: AudioEffectHardLimiter
+var _manual := false
+var _silenced := false
+var _act := 0
+
+var _phase: StringName = &"wacht"
+var _wave := 1
+var _of := 0
+var _alive := 0
+var _counted := 0   # spirits by bus events, when no service counts them
+var _cheese_lost := 0.0
+var _kick := 0.0
+var _quick := 0.0   # the pressure of this moment, smoothed
+var _memory := 0.0
+var _auditions: Dictionary = {}  # "id:midi" -> serial of the note that rings
+var _audition_serial := 0
+var _sting_handlers: Dictionary = {}  # event -> Callable
+
+
+func _module_setup() -> void:
+	ctx.provide(&"music", self)
+	ctx.bus.on(&"waves.phase", _on_phase)
+	ctx.bus.on(&"waves.cheese", _on_cheese)
+	ctx.bus.on(&"mob.spawned", _on_spawned)
+	ctx.bus.on(&"mob.died", _on_gone)
+	ctx.bus.on(&"mob.leaked", _on_leaked)
+	ctx.bus.on(&"match.reset", _on_reset)
+	for event: StringName in stings:
+		var name := StringName(str(event).get_slice(":", 0))
+		if not _sting_handlers.has(name):
+			var handler := _on_sting_event.bind(name)
+			_sting_handlers[name] = handler
+			ctx.bus.on(name, handler)
+
+
+func _module_start() -> void:
+	set_process(false)
+	var wanted := str(ctx.args.get("muziek", ""))
+	_silenced = wanted == "uit"
+	if _silenced or (ctx.headless and not ctx.args.has("muziek-zonder-beeld")):
+		return
+	if not Orkest.available():
+		push_warning("[muziek] no music: the addon in addons/barelymusician is not loaded")
+		return
+	if AudioServer.get_bus_index(bus) == -1:
+		AudioServer.add_bus()
+		var index := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(index, bus)
+		AudioServer.set_bus_send(index, &"Master")
+		AudioServer.set_bus_volume_db(index, bus_volume_db)
+		_made_bus = true
+	if ceiling_db < 0.0:
+		_limiter = AudioEffectHardLimiter.new()
+		_limiter.ceiling_db = ceiling_db
+		AudioServer.add_bus_effect(AudioServer.get_bus_index(bus), _limiter)
+	_orkest = Orkest.new()
+	_orkest.name = "Orkest"
+	add_child(_orkest)
+	if not _orkest.open(bus, volume_db, lookahead):
+		_orkest.queue_free()
+		_orkest = null
+		_remove_from_bus()
+		return
+	_dirigent = Dirigent.new()
+	_dirigent.bar_started.connect(_on_bar)
+	_read_match()
+	set_process(true)
+	if wanted != "" and _find(StringName(wanted)) != null:
+		track = StringName(wanted)
+	if autoplay:
+		play()
+
+
+func _module_teardown() -> void:
+	ctx.withdraw(&"music")
+	ctx.bus.off(&"waves.phase", _on_phase)
+	ctx.bus.off(&"waves.cheese", _on_cheese)
+	ctx.bus.off(&"mob.spawned", _on_spawned)
+	ctx.bus.off(&"mob.died", _on_gone)
+	ctx.bus.off(&"mob.leaked", _on_leaked)
+	ctx.bus.off(&"match.reset", _on_reset)
+	for event: StringName in _sting_handlers:
+		ctx.bus.off(event, _sting_handlers[event])
+	_sting_handlers.clear()
+	if _dirigent != null:
+		_dirigent.stop()
+		_dirigent = null
+	if _orkest != null:
+		_orkest.close()
+		_orkest = null
+	_remove_from_bus()
+
+
+## Takes the limiter off the bus, and the bus itself away when this module made it.
+func _remove_from_bus() -> void:
+	var index := AudioServer.get_bus_index(bus)
+	if _limiter != null and index != -1:
+		for i in AudioServer.get_bus_effect_count(index):
+			if AudioServer.get_bus_effect(index, i) == _limiter:
+				AudioServer.remove_bus_effect(index, i)
+				break
+	_limiter = null
+	if _made_bus and index > 0:
+		AudioServer.remove_bus(index)
+	_made_bus = false
+
+
+func debug_text() -> String:
+	if _dirigent == null:
+		return "muziek: stil"
+	var now := _dirigent.state()
+	return "muziek: %s, bedrijf %d, %s maat %d, %d bpm, druk %.2f, kracht %.2f, waan %.2f" % [
+		now["track"], now["act"], now["phrase"], now["bar"], roundi(float(now["tempo"])),
+		now["pressure"], now["force"], now["madness"]]
+
+
+# --- the service -------------------------------------------------------------
+
+func available() -> bool:
+	return _dirigent != null
+
+
+func track_list() -> Array:
+	var out: Array = []
+	for stuk: Stuk in tracks:
+		if stuk != null:
+			out.append({"id": stuk.id, "title": stuk.title, "note": stuk.note})
+	return out
+
+
+func play(id: StringName = &"") -> void:
+	if _dirigent == null:
+		return
+	var stuk := _find(id if id != &"" else track)
+	if stuk == null:
+		push_warning("[muziek] no track '%s'" % (id if id != &"" else track))
+		return
+	for problem: String in Dirigent.problems(stuk):
+		push_warning("[muziek] %s: %s" % [stuk.id, problem])
+	_current = stuk
+	_act = 0
+	_auditions.clear()
+	_dirigent.leave_every = leave_every
+	if not _manual:
+		_dirigent.progress = _progress()
+	_dirigent.start(stuk, _orkest)
+
+
+func stop() -> void:
+	if _dirigent != null:
+		_dirigent.stop()
+
+
+func finish(won: bool) -> void:
+	if _dirigent != null:
+		_dirigent.finish(won)
+
+
+func sting(id: StringName) -> void:
+	if _dirigent != null:
+		_dirigent.sting(id)
+
+
+func state() -> Dictionary:
+	var out: Dictionary = _dirigent.state() if _dirigent != null else {"playing": false}
+	out["available"] = _dirigent != null
+	out["manual"] = _manual
+	out["inputs"] = {"phase": _phase, "wave": _wave, "of": _of, "alive": _alive,
+			"cheese_lost": _cheese_lost, "kick": _kick, "memory": _memory}
+	return out
+
+
+func set_manual(on: bool) -> void:
+	_manual = on
+
+
+func set_progress(value: float) -> void:
+	if _manual and _dirigent != null:
+		_dirigent.progress = clampf(value, 0.0, 1.0)
+
+
+func set_pressure(value: float) -> void:
+	if _manual and _dirigent != null:
+		_dirigent.pressure = clampf(value, 0.0, 1.0)
+
+
+func instruments() -> Array:
+	var out: Array = []
+	if _current != null and _dirigent != null:
+		for klank: Klank in _current.instruments:
+			if klank != null:
+				out.append({"id": klank.id, "label": klank.label if klank.label != "" else str(klank.id)})
+	return out
+
+
+func audition(id: StringName, midi: int, velocity: float = 0.8, seconds: float = 1.0) -> void:
+	if _orkest == null or not _orkest.has_instrument(id):
+		return
+	var key := "%s:%d" % [id, midi]
+	_audition_serial += 1
+	var serial := _audition_serial
+	if _auditions.has(key):
+		_orkest.note_off(id, midi)
+	_auditions[key] = serial
+	_orkest.note_on(id, midi, velocity)
+	await get_tree().create_timer(maxf(seconds, 0.02)).timeout
+	if _orkest != null and _auditions.get(key) == serial:
+		_auditions.erase(key)
+		_orkest.note_off(id, midi)
+
+
+func mute_part(index: int, muted: bool) -> void:
+	if _dirigent != null:
+		_dirigent.mute_part(index, muted)
+
+
+# --- the match ---------------------------------------------------------------
+
+## Where the match stands when this module comes in: a late joiner, or a
+## ruleset travelled to.
+func _read_match() -> void:
+	var waves := ctx.service(&"waves")
+	if waves == null:
+		return
+	if waves.has_method(&"phase"):
+		_phase = waves.call(&"phase")
+	if waves.has_method(&"wave"):
+		_wave = int(waves.call(&"wave"))
+	if waves.has_method(&"wave_count"):
+		_of = int(waves.call(&"wave_count"))
+	if waves.has_method(&"cheeses") and waves.has_method(&"cheeses_max"):
+		_cheese_lost = 1.0 - float(waves.call(&"cheeses")) / maxf(float(waves.call(&"cheeses_max")), 1.0)
+
+
+func _progress() -> float:
+	if _of <= 0 or _phase == &"wacht":
+		return 0.0
+	var at := 1.0
+	if _phase == VLOED:
+		at = (_wave - 1 + flood_share) / _of
+	elif _phase == &"eb":
+		at = float(_wave - 1) / _of
+	at = clampf(at, 0.0, 1.0)
+	return clampf(progress_curve.sample_baked(at), 0.0, 1.0) if progress_curve != null else at
+
+
+func _process(delta: float) -> void:
+	var mobs := ctx.service(&"mobs")
+	_alive = int(mobs.call(&"alive_count")) if mobs != null and mobs.has_method(&"alive_count") else _counted
+	_kick = maxf(_kick - leak_kick * delta / maxf(leak_seconds, 0.01), 0.0)
+	var raw := clampf(spirit_weight * minf(float(_alive) / spirits_full, 1.0) + cheese_weight * _cheese_lost + _kick, 0.0, 1.0)
+	var seconds := rise_seconds if raw > _quick else fall_seconds
+	_quick = lerpf(_quick, raw, 1.0 - exp(-delta / maxf(seconds, 0.01)))
+	_memory = lerpf(_memory, _quick, 1.0 - exp(-delta / maxf(memory_seconds, 0.01)))
+	if _manual or _dirigent == null:
+		return
+	_dirigent.pressure = clampf(maxf(_quick, _memory * memory_share), 0.0, 1.0)
+	_dirigent.progress = _progress()
+
+
+func _on_phase(data: Dictionary) -> void:
+	_phase = data.get("phase", _phase)
+	_wave = int(data.get("wave", _wave))
+	_of = int(data.get("of", _of))
+	if _dirigent == null or _manual:
+		return
+	if _phase == &"gewonnen":
+		_dirigent.finish(true)
+	elif _phase == &"verloren":
+		_dirigent.finish(false)
+
+
+func _on_cheese(data: Dictionary) -> void:
+	_cheese_lost = 1.0 - float(data.get("left", 0)) / maxf(float(data.get("max", 1)), 1.0)
+
+
+func _on_spawned(_data: Dictionary) -> void:
+	_counted += 1
+
+
+func _on_gone(_data: Dictionary) -> void:
+	_counted = maxi(_counted - 1, 0)
+
+
+func _on_leaked(_data: Dictionary) -> void:
+	_counted = maxi(_counted - 1, 0)
+	_kick = minf(_kick + leak_kick, 1.0)
+
+
+func _on_reset(_data: Dictionary) -> void:
+	_counted = 0
+	_cheese_lost = 0.0
+	_kick = 0.0
+	_quick = 0.0
+	_memory = 0.0
+	_phase = &"wacht"
+	_wave = 1
+	if _dirigent != null and autoplay and not _manual:
+		play(_current.id if _current != null else &"")
+
+
+func _on_sting_event(data: Dictionary, event: StringName) -> void:
+	if _dirigent == null:
+		return
+	var id: Variant = stings.get(event)
+	if data.has("phase"):
+		id = stings.get(StringName("%s:%s" % [event, data["phase"]]), id)
+	if id != null:
+		_dirigent.sting(id)
+
+
+func _on_bar(now: Dictionary) -> void:
+	bar_started.emit(now)
+	ctx.bus.emit(&"music.bar", now)
+	if int(now["act"]) != _act:
+		_act = int(now["act"])
+		ctx.bus.emit(&"music.act", {"act": _act, "label": now["act_label"]})
+
+
+func _find(id: StringName) -> Stuk:
+	var first: Stuk = null
+	for stuk: Stuk in tracks:
+		if stuk == null:
+			continue
+		if first == null:
+			first = stuk
+		if stuk.id == id:
+			return stuk
+	return first if id == &"" else null

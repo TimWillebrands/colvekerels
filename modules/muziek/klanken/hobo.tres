@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hobo_058.wav" id="1_v5wfs"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hobo_065.wav" id="2_ye6ui"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hobo_072.wav" id="3_06hhc"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hobo_079.wav" id="4_l4gjx"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="5_adm1g"]
+
+[resource]
+script = ExtResource("5_adm1g")
+id = &"hobo"
+label = "Hobo"
+samples = Array[AudioStreamWAV]([ExtResource("1_v5wfs"), ExtResource("2_ye6ui"), ExtResource("3_06hhc"), ExtResource("4_l4gjx")])
+roots = PackedInt32Array(58, 65, 72, 79)
+attack = 0.03
+release = 0.14
+gain = 0.75
+pan = 0.3
+reverb = 0.4
+voices = 3

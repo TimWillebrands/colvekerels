@@ -18,6 +18,8 @@ var session: Dictionary = {}
 
 ## Set by the entry point; see travel().
 var on_travel: Callable
+## Set by the entry point; see leave().
+var on_leave: Callable
 
 var _services: Dictionary = {}  # StringName -> Object
 
@@ -29,6 +31,15 @@ var _services: Dictionary = {}  # StringName -> Object
 ## the next physics tick, and then every module gets its teardown.
 func travel(next_ruleset: String) -> bool:
 	return on_travel.is_valid() and bool(on_travel.call(next_ruleset))
+
+
+## This peer leaves the session and goes back to the start menu (a headless
+## peer exits). On the host that ends the session for everyone in it. This
+## match is played until the next physics tick, and then every module gets
+## its teardown.
+func leave() -> void:
+	if on_leave.is_valid():
+		on_leave.call()
 
 
 ## Offer an object under a name. Other modules look it up and duck-type it.

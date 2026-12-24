@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="Schijnwedstrijd" format=3]
+
+[ext_resource type="Script" path="res://modules/muziekkamer/schijnwedstrijd.gd" id="1_rku58"]
+
+[sub_resource type="Curve" id="Curve_rrghr"]
+_limits = [0.0, 20.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 1, 1, Vector2(1, 0), 0.0, 0.0, 1, 1]
+point_count = 2
+
+[sub_resource type="Curve" id="Curve_dqbcw"]
+_limits = [0.0, 10.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 1, 1, Vector2(0.088, 0), 0.0, 66.964294, 1, 1, Vector2(0.1328, 3), 66.964294, 0.0, 1, 1, Vector2(0.1608, 3), 0.0, -76.530594, 1, 1, Vector2(0.2, 0), -76.530594, 0.0, 1, 1, Vector2(0.248, 0), 0.0, 89.28569, 1, 1, Vector2(0.2928, 4), 89.28569, 0.0, 1, 1, Vector2(0.3208, 4), 0.0, -102.040794, 1, 1, Vector2(0.36, 0), -102.040794, 0.0, 1, 1, Vector2(0.408, 0), 0.0, 111.60711, 1, 1, Vector2(0.4528, 5), 111.60711, 0.0, 1, 1, Vector2(0.4808, 5), 0.0, -127.55109, 1, 1, Vector2(0.52, 0), -127.55109, 0.0, 1, 1, Vector2(0.568, 0), 0.0, 133.92862, 1, 1, Vector2(0.6128, 6), 133.92862, 0.0, 1, 1, Vector2(0.6408, 6), 0.0, -153.06119, 1, 1, Vector2(0.68, 0), -153.06119, 0.0, 1, 1, Vector2(0.728, 0), 0.0, 156.24985, 1, 1, Vector2(0.7728, 7), 156.24985, 0.0, 1, 1, Vector2(0.8008, 7), 0.0, -178.57167, 1, 1, Vector2(0.84, 0), -178.57167, 0.0, 1, 1, Vector2(0.888, 0), 0.0, 178.5715, 1, 1, Vector2(0.9328, 8), 178.5715, 0.0, 1, 1, Vector2(0.9608, 8), 0.0, -204.08159, 1, 1, Vector2(1, 0), -204.08159, 0.0, 1, 1]
+point_count = 25
+
+[resource]
+script = ExtResource("1_rku58")
+label = "Rustige wedstrijd"
+note = "Weinig geesten, niets lekt, gewonnen. De milde kant van elk bedrijf."
+spirits = SubResource("Curve_dqbcw")
+leaks = SubResource("Curve_rrghr")

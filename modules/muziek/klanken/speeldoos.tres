@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/speeldoos_060.wav" id="1_gtfoa"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/speeldoos_067.wav" id="2_jeq6r"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/speeldoos_074.wav" id="3_dpjmx"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/speeldoos_081.wav" id="4_bj3bj"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/speeldoos_088.wav" id="5_e6asv"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="6_qbaue"]
+
+[resource]
+script = ExtResource("6_qbaue")
+id = &"speeldoos"
+label = "Speeldoos"
+samples = Array[AudioStreamWAV]([ExtResource("1_gtfoa"), ExtResource("2_jeq6r"), ExtResource("3_dpjmx"), ExtResource("4_bj3bj"), ExtResource("5_e6asv")])
+roots = PackedInt32Array(60, 67, 74, 81, 88)
+sample_mode = 0
+attack = 0.0
+release = 1.0
+gain = 0.85
+pan = -0.25
+reverb = 0.45

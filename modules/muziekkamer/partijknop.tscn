@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/muziekkamer/partijknop.gd" id="1_knop"]
+
+[node name="Partijknop" type="Button"]
+custom_minimum_size = Vector2(0, 30)
+size_flags_horizontal = 3
+theme_type_variation = &"Regel"
+text = "Partij"
+alignment = 0
+text_overrun_behavior = 3
+clip_text = true
+script = ExtResource("1_knop")

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klokkenspel_072.wav" id="1_dtxxs"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klokkenspel_079.wav" id="2_u5heo"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klokkenspel_086.wav" id="3_td8oh"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klokkenspel_093.wav" id="4_klh6h"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klokkenspel_100.wav" id="5_lb1fq"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="6_efxe3"]
+
+[resource]
+script = ExtResource("6_efxe3")
+id = &"klokkenspel"
+label = "Klokkenspel"
+samples = Array[AudioStreamWAV]([ExtResource("1_dtxxs"), ExtResource("2_u5heo"), ExtResource("3_td8oh"), ExtResource("4_klh6h"), ExtResource("5_lb1fq")])
+roots = PackedInt32Array(72, 79, 86, 93, 100)
+sample_mode = 0
+attack = 0.0
+release = 1.2
+gain = 0.8
+pan = 0.45
+reverb = 0.55
+delay = 0.12

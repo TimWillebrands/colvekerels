@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/pauken_036.wav" id="1_bd6m5"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/pauken_041.wav" id="2_5pvf0"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/pauken_046.wav" id="3_ix4u6"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="4_dlsff"]
+
+[resource]
+script = ExtResource("4_dlsff")
+id = &"pauken"
+label = "Pauken"
+samples = Array[AudioStreamWAV]([ExtResource("1_bd6m5"), ExtResource("2_5pvf0"), ExtResource("3_ix4u6")])
+roots = PackedInt32Array(36, 41, 46)
+sample_mode = 2
+attack = 0.0
+release = 0.4
+gain = 0.9
+pan = -0.2
+reverb = 0.4
+voices = 4

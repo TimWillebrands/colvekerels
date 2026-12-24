@@ -23,13 +23,15 @@ and after that the park De Warande. See "A campaign" below.
 
 ## Run
 
-Godot 4.8, no export templates needed. The one addon, SUCC, is in the
-repository and needs no enabling. After a fresh clone, open the project in the
+Godot 4.8, no export templates needed. The two addons are in the
+repository and need no enabling: SUCC, and barelymusician, the engine the
+music plays on (a GDExtension; see "The music"). After a fresh clone, open the project in the
 editor once, or run `godot --headless --import`, so Godot knows its classes.
 
 | In the editor | What it does |
 | --- | --- |
 | F5 | The menu: play alone, open a session (host) or join one by address. Arrow keys or `Tab` and `Enter` choose, `Esc` quits. |
+| F5, then `Muziekkamer` | The music room: the music of a match with no match around it. See "The music". |
 | F6 on a level (`levels/*.tscn`) | Plays that level offline. |
 | F6 on a ruleset (`rulesets/*.tscn`) | Plays that ruleset offline. |
 
@@ -44,6 +46,8 @@ godot --path . -- --solo --ruleset=kaasmarkt # straight into the cheese market
 godot --path . -- --solo --ruleset=warande   # chapter 2: the park, a winding lane at dusk
 godot --path . -- --solo --level=proefbaan   # another level than the ruleset's
 godot --headless --path . -- --host          # dedicated host, no window
+godot --path . -- --solo --ruleset=muziekkamer # straight into the music room
+godot --path . -- --solo --muziek=uit        # no music; --muziek=dwaallicht plays that track
 ```
 
 Without `--ruleset` a session starts in `proefbaan`: every system, no waves,
@@ -216,7 +220,12 @@ For the cheese market:
 | How much one placed model differs in tone from the next | A `Model` or `Strooisel` in the level | `variation`. |
 | The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `sfeer/papier/thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
-| Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
+| Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. `sound_yields_to_music` on an effect leaves its sound out while music plays (the music has a stinger for it). |
+| Which track a match plays, and how loud | The `muziek` node in `rulesets/*.tscn` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
+| How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `cheese_weight`, `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. `stings`: which bus event sets off which stinger. |
+| A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
+| An instrument of the music | `modules/muziek/klanken/*.tres` | Its samples and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
+| The music room: its made-up matches, its words and layout | `modules/muziekkamer/wedstrijden/*.tres`, `modules/muziekkamer/muziekkamer.tscn` | A match: `seconds`, `waves`, `won`, and the curves `spirits` and `leaks` over its length. |
 
 For the park, De Warande (chapter 2):
 
@@ -533,6 +542,108 @@ uv tool install --python 3.12 "git+https://github.com/AleisterCodely/Crocbrain-C
 claude mcp add crocotile -- "$(command -v crocbrain)" --workspace "$PWD/art"
 ```
 
+### The music
+
+The music is not a recording. A conductor (`modules/muziek/dirigent.gd`)
+writes it a bar at a time while it plays, from a track (a `Stuk`), and the
+`muziek` module steers it with two numbers it keeps of the match:
+
+- `progress`, 0 to 1: how far the match is. The ebb of wave n of N is
+  (n - 1) / N, its flood adds `flood_share` of a wave. It picks the act. Both
+  tracks have three: mellow, hairy, mad.
+- `pressure`, 0 to 1: how hard it goes now. The spirits out against
+  `spirits_full`, the share of the cheese lost, a kick for every thief that
+  gets through. It rises in `rise_seconds`, falls in `fall_seconds`, and
+  never drops under `memory_share` of how hard the last `memory_seconds` were.
+
+Each act turns the pressure into two axes with its own numbers: KRACHT (how
+full: `force_low` to `force_high`) and WAAN (how mad: `madness_low` to
+`madness_high`, and `madness_build` more over the end of the act, from
+`build_from`). The tempo is `tempo`, plus `tempo_rise` at full pressure, plus
+`tempo_build` over that same end. So an easy match hears the mild version of
+every act, a match that goes wrong in the middle is loud in the middle, and
+the end of the second act builds into the third whatever happens.
+
+A track, in the inspector:
+
+| Part of a `Stuk` | Is | Holds |
+| --- | --- | --- |
+| `instruments` | `Klank` | The sounds it plays on. |
+| `acts` | `Bedrijf` | Key, scale, tempo, beats in a bar, the numbers above, its `phrases`, the `order` they come in and a `bridge` played on the way in from an earlier act. |
+| a phrase | `Zin` | `bars`, `chords` (one bar per `\|`: `i \| iv \| V7 \| i`, Roman numerals in the act's key), `lines` (named melodies the parts play) and the pressures between which it may be chosen. |
+| `parts` | `Partij` | One voice: an instrument, a kind, a `line` or its own `patterns`, the `acts` and `phrases` it plays in, and a window on an axis (`from`, `to`, `fade`): the part comes in when the axis is inside it. `thresholds` pick a busier pattern as the axis climbs. |
+| `controls` | `Sturing` | A knob of an instrument or of the engine that follows an axis: a filter that opens, more distortion, more reverb. |
+| `stingers` | `Steek` | A few notes set off by a bus event, on the next beat and in the chord of that moment. |
+| `ending_won`, `ending_lost` | `Zin` | Played when the match ends, by the parts that name that phrase. |
+
+The form moves at the seams. At the end of a phrase the conductor takes the
+next of the act's `order` whose pressures fit. When the progress crosses into
+another act it leaves the phrase at the next bar that divides by
+`leave_every`, by way of the bridge. Parts change at bar lines only (a part
+with `enter_every` 4 waits for a fourth bar), with some slack, so a pressure
+that wavers does not make a part stutter. The random choices come from the
+track's `seed`: the same match gives the same music.
+
+Lines and patterns are written in one notation (`modules/muziek/patroon.gd`):
+
+```
+5 3 4 5 | 8 7 5 ~     bars of even steps; ~ rests, _ holds the note before it
+5 [3 4] 5 8           a group shares one step
+[1,3,5] ~ x*4 x@3     together; four times in its step; three steps wide
+<5 [5 6]> 3 x? x(3,8) in turn per round; half the time; 3 hits spread over 8
+```
+
+A number is a step of the scale (`TOONLADDER`) or a tone of the chord of that
+moment counted from its bass (`AKKOORD`); `+` and `-` move it an octave, `#`
+and `b` a semitone, `!` accents, `'` cuts it short. `x` is a whole chord
+(`VLAK`) or a hit on the part's `note` (`SLAG`), `X` a loud one, `o` a soft
+one. `Dirigent.problems(stuk)` lists what is wrong with a track: a word that
+means nothing, an instrument or line that is not there.
+
+To write a track, copy one in `tools/schrijf_stukken.gd`: there the two
+tracks are text, with what each part is for, and
+`godot --headless --path . -s tools/schrijf_stukken.gd -- NAME` saves one as
+`stukken/NAME.tres`. That replaces what was changed in the inspector, so keep
+a track in one of the two. Add the `.tres` to `tracks` in
+`modules/muziek/muziek.tscn` and name it as `track` in a ruleset.
+
+Then listen. The music room (`Muziekkamer` in the menu, or
+`--ruleset=muziekkamer`) plays a track with nothing around it. By hand, the
+sliders Voortgang and Druk are the two numbers; otherwise one of three
+made-up matches (calm, wrong in the middle, lost) sends the bus events of a
+real one, at up to four times the speed. It shows the act, phrase, bar, tempo,
+chord, both axes and which parts of the act play; a click silences a part.
+The buttons under Gebeurtenissen send single events, and the keys play one
+instrument of the track.
+
+```sh
+godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
+  --level=res://tests/kaasmarkt_baan.tscn --muziek-zonder-beeld \
+  --with=muziek:res://modules/muziek/muziek.tscn \
+  --with=opname:res://tests/muziek_opname_module.gd \
+  --muziek=zomeravond --muziek-opname=/tmp/zomeravond.wav
+```
+
+records a track to a WAV, with beside it a `.json` that says what played in
+every bar. `--muziek-plan=0.1:0.2:8,0.5:0.9:8` is the walk it takes: progress,
+pressure and bars per step; without it, every act calm, half and hard.
+
+The instruments are `modules/muziek/klanken/*.tres`. The classical ones play
+samples in `klanken/monsters/`, cut from the FluidR3 soundfont (MIT, see
+`HERKOMST.md` there); the machine's drums are made by the same script, and
+its basses are the engine's oscillator. `tools/maak_klanken.py` makes the
+samples again (it needs `fluidsynth` and the soundfont; `--check` measures
+their tuning and loops) and `tools/schrijf_klanken.gd` the instruments from
+them. The engine reads a sample only as 16-bit PCM, mono: the script writes
+the `.import` that keeps Godot from compressing them.
+
+The engine is barelymusician 0.8.5 (MIT), in `addons/barelymusician/`;
+`HERKOMST.md` there says where each file comes from. It was chosen for its
+clock: notes land on the sample they were written for, also while the tempo
+moves. Only `modules/muziek/orkest.gd` talks to it. The Linux library is
+built by `tools/bouw_barelymusician.sh`, with one patch against a crash when
+Godot closes after music played. Without the addon the game runs, silent.
+
 ## Layout
 
 ```
@@ -546,6 +657,7 @@ core/        the kernel: small, and meant to stay small
 			   host-simulated bodies mirrored on clients
   shell/       the menu, its theme and the view behind it
 addons/SUCC/ the movement controller, unmodified
+addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
@@ -574,11 +686,15 @@ modules/     gameplay: every folder can be deleted or replaced
   bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers, stairs, ladders
   bouwmenu/    choosing what to build: the groups and the build wheel
   effecten/    what you see and hear when something happens
+  muziek/      the music, written while it plays; stukken/ are the tracks,
+			   klanken/ the instruments and their samples
+  muziekkamer/ the music room: a sheet to play with the music, off the menu
   scherm/      the screens of the cheese market
   veldtocht/   the campaign: gates, the countdown, progress, the story
 rulesets/    ruleset scenes: which modules make up a match
 tests/       modules that test and inspect, added with --with
-tools/       publishing models, pictures and sounds; checking the look
+tools/       publishing models, pictures and sounds; checking the look;
+			 writing tracks and instruments, building the music engine
 ```
 
 ## The seam
@@ -622,6 +738,7 @@ ctx.provide(&"balls", self)                    # offer a service
 ctx.service(&"balls")                          # use one; may be null
 
 ctx.travel("kaasmarkt")                        # the host takes everyone to another ruleset
+ctx.leave()                                    # this peer goes back to the start menu
 ctx.session                                    # what outlives a match, on this peer
 
 ctx.net.is_host()
@@ -700,6 +817,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 | `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, the line on its gate and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `request_start(chapter)`, `request_return()`, `request_cancel()` |
+| `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`,
@@ -709,8 +827,10 @@ The modules meet on the bus: `mob.spawned`, `mob.hit`,
 `structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `hat.changed`, `progress.levelup`,
 `progress.unlocked`, `mods.changed`, `buildmenu.opened`, `buildmenu.closed`,
 `campaign.story`, `campaign.countdown`, `campaign.changed`,
-`campaign.denied`. Effecten and scherm only listen; take
-either out and the game still plays.
+`campaign.denied`, `music.bar` (at every bar line, with the state of the
+music) and `music.act` (an act begins), for anything that wants to move with
+the music. Effecten, muziek and scherm only listen to the match; take any of
+them out and the game still plays.
 
 A bonus is a named number in `mods`, such as `slag.schade`, `slag.herstel`
 (how much sooner a stroke is ready), `bouw.korting`,
@@ -779,7 +899,8 @@ GODOT=/path/to/godot tests/tweemaal.sh          # twice, and compare the logs
 ```
 
 `tests/alles.sh` runs every test and prints one line per test. The suite
-takes a few seconds, because no test waits for the wall clock:
+takes under half a minute, because no test waits for the wall clock (but
+`muziekkamer`, which plays real music and so takes most of that):
 
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
   per frame, as fast as the machine computes it. So the game must time
@@ -885,6 +1006,24 @@ through a gate, calling a journey off, winning, losing, the save file.
 `tests/veldtocht_net.sh` does it with three peers, which must see the same
 campaign at the same moments. `tests/alles.sh` runs all three.
 
+`tests/muziek_module.gd` checks the music without a sound card, on an
+orchestra that only writes down what it is told. The notation and the chords;
+the conductor on a small track made in the test (which phrase at which
+pressure, the bridge, an act change, parts that come and go, a stinger, an
+ending, the same music twice from the same seed); and every track in
+`modules/muziek/muziek.tscn`. A track must be sound, have three acts and two
+endings, and over three made-up matches (calm, hard in the middle, lost) it
+must never strike a note that still sounds, play clearly more in its third
+act than in its first, play more and with other instruments in a hard middle
+than in a calm one, and reach its third act at about 105 beats a minute.
+`--muziek-verslag=FILE` writes what it counted.
+`tests/muziekkamer_module.gd` presses the buttons of the music room while the
+real engine plays, so it is the one test that takes the seconds it takes
+(about 25); `--muziekkamer-stil` tries the room with nothing to play on, and
+in a window `--muziekkamer-shots=DIR` takes pictures.
+`tests/muziek_opname_module.gd` is not a test: it records a track (see "The
+music"). None of them can hear. How a track sounds is judged in the music room.
+
 ```sh
 godot --headless --fixed-fps 60 --path . -- --solo --ruleset=kaasmarkt --veldtocht-terug=0 --with=speel:res://tests/speel_module.gd
 ```
@@ -907,6 +1046,13 @@ the file.
   alone lose, and both together win; a Bouwkundige can still win on towers alone.
   `difficulty` on the `golven` node is the first thing to turn.
 - The sounds are synthesised placeholders.
+- The two tracks were written and measured (levels, timing, which parts play
+  when), not heard: nobody has listened to them yet. The tremolo strings, the
+  thin top of the harp and the made drums are the first to check by ear, in
+  the music room.
+- The music engine is tried on Linux only. The Windows and macOS libraries in
+  `addons/barelymusician/bin/` are the maker's own, without the patch against
+  the crash when Godot closes after music played.
 - The figures' movements were judged from pictures, not from playing. The
   box figure of the speelgoed ruleset does not move its limbs.
 - A zipline rider keeps the figure's in-the-air pose; there is no hanging

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/koor_048.wav" id="1_koffy"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/koor_055.wav" id="2_xsc3h"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/koor_062.wav" id="3_4gn3t"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/koor_069.wav" id="4_1xcx7"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/koor_076.wav" id="5_c1533"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="6_bql6y"]
+
+[resource]
+script = ExtResource("6_bql6y")
+id = &"koor"
+label = "Koor"
+samples = Array[AudioStreamWAV]([ExtResource("1_koffy"), ExtResource("2_xsc3h"), ExtResource("3_4gn3t"), ExtResource("4_1xcx7"), ExtResource("5_c1533")])
+roots = PackedInt32Array(48, 55, 62, 69, 76)
+attack = 0.3
+release = 0.7
+gain = 0.75
+pan = -0.1
+reverb = 0.7

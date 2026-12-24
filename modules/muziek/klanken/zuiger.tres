@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/zuiger_060.wav" id="1_lf1w6"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_itm2a"]
+
+[resource]
+script = ExtResource("2_itm2a")
+id = &"zuiger"
+label = "Zuiger"
+samples = Array[AudioStreamWAV]([ExtResource("1_lf1w6")])
+roots = PackedInt32Array(60)
+sample_mode = 2
+attack = 0.0
+release = 0.05
+gain = 0.8
+pan = -0.6
+reverb = 0.15
+voices = 3
