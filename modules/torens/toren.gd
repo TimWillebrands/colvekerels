@@ -115,6 +115,9 @@ func make_ghost(material: Material) -> void:
 
 
 func _tint(node: Node, material: Material) -> void:
+	if node is Light3D:
+		# A tower that is not built yet has no fire.
+		(node as Light3D).visible = false
 	if node is GeometryInstance3D:
 		var geometry := node as GeometryInstance3D
 		geometry.material_override = material

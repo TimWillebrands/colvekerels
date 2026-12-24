@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://modellen/huis_klein.glb" id="1_model"]
 [ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="2_aan"]
+[ext_resource type="Script" path="res://sfeer/vuurlicht.gd" id="3_vuur"]
 
 [node name="HuisKlein" type="Node3D"]
 
@@ -10,9 +11,9 @@
 [node name="Ramen" type="Node3D" parent="."]
 
 [node name="Raamlicht1" type="OmniLight3D" parent="Ramen"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.11, 1.04, 2.81)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.21, 1.19, 2.77)
 light_color = Color(1, 0.66, 0.3, 1)
-light_energy = 1.07
+light_energy = 1.21
 light_indirect_energy = 0.5
 light_volumetric_fog_energy = 2.5
 light_specular = 0.2
@@ -21,6 +22,9 @@ distance_fade_begin = 45.0
 distance_fade_length = 15.0
 omni_range = 3.7
 omni_attenuation = 1.6
+script = ExtResource("3_vuur")
+flicker = 0.2
+sway = 0.0
 
 [node name="Deur" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 0.5, 2.82)

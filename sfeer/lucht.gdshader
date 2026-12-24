@@ -18,6 +18,15 @@ uniform float brightness : hint_range(0.0, 4.0) = 1.0;
 // of a dark hour while the sky itself stays dark.
 uniform float light_strength : hint_range(0.0, 8.0) = 1.0;
 
+group_uniforms Haze;
+// The mist that lies on the horizon: the hour's haze colour, so what stands
+// far off in the fog fades into the sky instead of standing out against it.
+uniform vec3 horizon_haze_colour : source_color = vec3(0.5, 0.55, 0.6);
+// 0 none, 1 the horizon is all haze.
+uniform float horizon_haze : hint_range(0.0, 1.0) = 0.0;
+// How high it reaches: 0.05 is a low bank, 0.3 a third of the sky.
+uniform float horizon_haze_height : hint_range(0.01, 0.6) = 0.08;
+
 group_uniforms Sun;
 // The colour of the disc and of the glow around it.
 uniform vec3 disc_colour : source_color = vec3(1.0, 0.92, 0.72);
@@ -143,6 +152,7 @@ void sky() {
 		colour += shine;
 	}
 	colour *= brightness;
+	colour = mix(colour, horizon_haze_colour, horizon_haze * exp(-up / horizon_haze_height));
 
 	// The disc and the stars are for the eye only. In the ambient light and the
 	// reflections they would be sparks, and the disc's light is the sun's own.
@@ -165,7 +175,7 @@ void sky() {
 
 	// Past the edge of a level the haze goes on for a while.
 	float below = smoothstep(-0.03, -0.45, dir.y);
-	COLOR = mix(colour, ground_colour * brightness, below);
+	COLOR = mix(colour, mix(ground_colour * brightness, horizon_haze_colour, horizon_haze), below);
 	if (AT_CUBEMAP_PASS) {
 		COLOR *= light_strength;
 	}

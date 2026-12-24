@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://modellen/pijltoren_kop.glb" id="3_kop"]
 [ext_resource type="PackedScene" path="res://modules/torens/pijl.tscn" id="4_pijl"]
 [ext_resource type="Script" path="res://modules/bouwsels/aansluiting.gd" id="9_aan"]
+[ext_resource type="Script" path="res://sfeer/vuurlicht.gd" id="8_vuur"]
 
 [sub_resource type="BoxShape3D" id="vorm"]
 size = Vector3(2, 3.6, 2)
@@ -40,6 +41,20 @@ shape = SubResource("vorm")
 [node name="Basis" type="Node3D" parent="."]
 
 [node name="Model" parent="Basis" instance=ExtResource("2_basis")]
+
+[node name="Vuur" type="OmniLight3D" parent="Basis"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.0, 2.58, 1.12)
+light_color = Color(1, 0.7216, 0.2902, 1)
+light_energy = 4.6
+light_volumetric_fog_energy = 2.0
+light_specular = 0.5
+shadow_enabled = false
+script = ExtResource("8_vuur")
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 15.0
+omni_range = 8.5
+omni_attenuation = 1.5
 
 [node name="Kop" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.6, 0)

@@ -9,8 +9,9 @@ tools/toon_sfeer.sh.
 
 What it checks (the rule of docs/design.md in brackets):
 
-  pixels   no shader samples a picture with filter_nearest, and no scene sets
-           a nearest texture filter (1)
+  blokjes  no model is built of voxels: at most CRUMBS axis-aligned faces a
+           pixel wide and a few pixels long, the stairs that a cut-out pushed
+           into thickness or a curve of little boxes leaves (2)
   uur      a level instances exactly one hour from sfeer/ and brings no sky or
            sun of its own; no other scene does either (5)
   licht    every lamp is barnsteen or zeevonk (4)
@@ -23,7 +24,9 @@ What it checks (the rule of docs/design.md in brackets):
 """
 
 import colorsys
+import json
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -49,6 +52,19 @@ SCRIPTED_LAMPS = (
 # zeevonk is one cold cyan.
 AMBER = (18.0, 52.0)
 ZEEVONK = (160.0, 195.0)
+
+# One atlas pixel in metres, and the longest a stair face is: a face that is
+# a pixel wide but longer than this is the edge of a board, not a stair.
+PIXEL = 1.0 / 16.0
+CRUMB = 3.2 * PIXEL
+# Stair faces (triangles) a model may have: a rivet, a latch, a real step.
+CRUMBS = 40
+# Models that keep their stairs until they are made again, with the count
+# they may not pass. Take a model out of this list when you remake it.
+OLD_BLOCKS: dict[str, int] = {
+    # The box doll from before kolver_pop. Nothing shows it any more.
+    "kolver_hardrijder": 116,
+}
 
 HOUR_SCRIPT = "res://sfeer/uur.gd"
 FONT_HOME = "sfeer/papier/letters/"
@@ -81,22 +97,70 @@ def blocks(text: str) -> list[str]:
     return re.split(r"\n(?=\[)", text)
 
 
-def check_pixels() -> None:
-    for path in files(".gdshader"):
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            code = line.split("//")[0]
-            # Depth and normal buffers are read per pixel; that is not a picture.
-            if "filter_nearest" in code and "hint_depth_texture" not in code \
-                    and "hint_normal_roughness_texture" not in code:
-                fail("pixels", f"{name(path)}:{number}", "filter_nearest shows texels; use filter_linear_mipmap")
-    for path in files(".tscn", ".tres"):
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            # 0 is nearest for a Sprite3D or Label3D, 1 for anything on a canvas.
-            if re.match(r"\s*texture_filter = [01]\s*$", line):
-                fail("pixels", f"{name(path)}:{number}", "nearest texture filter; leave it out or use a linear one")
-    project = (ROOT / "project.godot").read_text(encoding="utf-8")
-    if re.search(r"default_texture_filter\s*=\s*0", project):
-        fail("pixels", "project.godot", "the default canvas texture filter is nearest")
+def triangles(path: Path):
+    """The triangles of a .glb, each three points, in the space of its mesh."""
+    data = path.read_bytes()
+    document, binary = None, b""
+    at = 12
+    while at < len(data):
+        length, kind = struct.unpack_from("<II", data, at)
+        chunk = data[at + 8: at + 8 + length]
+        if kind == 0x4E4F534A:
+            document = json.loads(chunk)
+        elif kind == 0x004E4942:
+            binary = chunk
+        at += 8 + length
+    if document is None:
+        return
+    formats = {5121: "B", 5123: "H", 5125: "I", 5126: "f"}
+
+    def read(index: int, width: int) -> list:
+        accessor = document["accessors"][index]
+        view = document["bufferViews"][accessor["bufferView"]]
+        kind = formats[accessor["componentType"]]
+        size = struct.calcsize(kind) * width
+        first = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        step = view.get("byteStride", 0) or size
+        return [struct.unpack_from("<" + kind * width, binary, first + n * step) for n in range(accessor["count"])]
+
+    for mesh in document.get("meshes", []):
+        for part in mesh["primitives"]:
+            if part.get("mode", 4) != 4:
+                continue
+            points = read(part["attributes"]["POSITION"], 3)
+            order = [n[0] for n in read(part["indices"], 1)] if "indices" in part else list(range(len(points)))
+            for first in range(0, len(order) - 2, 3):
+                yield points[order[first]], points[order[first + 1]], points[order[first + 2]]
+
+
+def stair_faces(path: Path) -> int:
+    """Triangles that lie square to an axis, a pixel wide and a few long."""
+    found = 0
+    for a, b, c in triangles(path):
+        u = [b[n] - a[n] for n in range(3)]
+        v = [c[n] - a[n] for n in range(3)]
+        normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        length = sum(part * part for part in normal) ** 0.5
+        if length < 1e-9:
+            continue
+        axis = max(range(3), key=lambda n: abs(normal[n]))
+        if abs(normal[axis]) / length < 0.999:
+            continue
+        spans = [max(a[n], b[n], c[n]) - min(a[n], b[n], c[n]) for n in range(3) if n != axis]
+        if min(spans) <= PIXEL * 1.02 and max(spans) <= CRUMB:
+            found += 1
+    return found
+
+
+def check_blocks() -> None:
+    for path in sorted((ROOT / "modellen").glob("*.glb")):
+        allowed = OLD_BLOCKS.get(path.stem, CRUMBS)
+        found = stair_faces(path)
+        if found > allowed:
+            fail("blokjes", name(path), f"{found} stair faces a pixel wide (at most {allowed}): turn what is round "
+                 "(lathe), slant what slopes (quad, a turned board), and use no sprite_relief")
+        elif path.stem in OLD_BLOCKS and found <= CRUMBS:
+            fail("blokjes", "tools/keur_stijl.py", f"{path.stem} has no stairs any more ({found}); take it out of OLD_BLOCKS")
 
 
 def hour_scenes() -> set[str]:
@@ -217,7 +281,7 @@ def check_models() -> None:
 
 
 def main() -> int:
-    check_pixels()
+    check_blocks()
     check_hours()
     check_lamps()
     check_fonts()

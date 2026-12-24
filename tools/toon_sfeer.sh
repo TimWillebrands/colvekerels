@@ -24,6 +24,7 @@ cd "$(dirname "$0")/.."
 LEVELS=(
 	"kaasmarkt:markt,beek,poort"
 	"warande:markt,veld"
+	"proefbaan:hof"
 )
 
 EXTRA=()

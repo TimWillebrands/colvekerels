@@ -9,12 +9,18 @@ radius = 0.6
 
 [node name="GeestKaasdief" type="Node3D"]
 script = ExtResource("1_geest")
-glow = 2.0
-eye_glow = 5.0
+glow = 1.1
+eye_glow = 3.6
 
 [node name="Lijf" type="Node3D" parent="."]
 
 [node name="Model" parent="Lijf" instance=ExtResource("2_model")]
+
+[node name="Licht" type="OmniLight3D" parent="Lijf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.95)
+light_color = Color(0.31, 0.84, 0.78, 1)
+light_energy = 1.5
+omni_range = 3.5
 
 [node name="Midden" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)

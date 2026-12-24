@@ -209,14 +209,17 @@ For the cheese market:
 | The guild table and the gate back; the banners and pennants | `levels/kaasmarkt.tscn`, nodes `Tocht` and `Feest` | Move them. The table's `reach` is 2.6 m here, so the book stays shut for who builds at the square's west edge. |
 | What the team may spend before the first wave | `rulesets/kaasmarkt.tscn` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
 | The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.py` checks its rules, `tools/toon_sfeer.sh` photographs the levels. |
-| The look of a level: sky, sun, mist, colour grade, lens, what drifts in the air | The hour the level instances as `Licht`: `sfeer/ochtend.tscn`, `schemer.tscn`, `nacht.tscn` | The root's groups Sky, Sun, Mist, Grade, Lens and Zweefsel; they work live in the editor. Change the scene for every level of that hour, or the `Licht` node in one level for that level only. |
+| The look of a level: sky, sun or moon, mist, colour grade, lens, what drifts in the air | The hour the level instances as `Licht`: `sfeer/ochtend.tscn` (Grauw), `schemer.tscn` (Veenschemer), `nacht.tscn` (Kaasnacht) | The root's groups Sky, Sun, Mist, Grade, Light (`bounce`, `contact_shade`), Lens and Zweefsel; they work live in the editor. Change the scene for every level of that hour, or the `Licht` node in one level for that level only. |
 | What every hour shares: shadows, bounce light, how the glow spreads | `sfeer/uur_basis.tscn` | `Lucht` (the Environment), `Zon`, `Grondnevel`. The hour lays its own values over these. |
-| The sky's painting: gradient, sun or moon, clouds, stars | The `sky` material of an hour; `sfeer/lucht.gdshader` | The material's parameters. |
+| The sky's painting: gradient, sun or moon, clouds, stars, the bank of haze on the horizon | The `sky` material of an hour; `sfeer/lucht.gdshader` | The material's parameters. `horizon_haze` and `horizon_haze_height` lay a bank of haze on the horizon; the hour gives it its `haze_colour`, so what is far off fades into the sky. |
 | How the ground is painted: grass, hay, earth, mud | A `Veld` in the level | The Colours group: the tones, `hay_amount`, `relief`, `sheen`. |
-| How the cobbles are painted | A `Straat` or `Plein` in the level | The stone tones, `stone_warm`, `joint`, `dome`, `damp`. |
+| How the cobbles are painted | A `Straat` or `Plein` in the level | The stone tones, `stone_warm`, `joint`, `dome`, `damp`, `puddles` (they mirror the lamps), `moss`, `moss_amount`. |
 | A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
+| How a flame wavers and how its shadows move | Any light with `sfeer/vuurlicht.gd` (the lantern, the kolver's own `Lantaarn` in `modules/kolvers/kolver.tscn`) | `flicker`, `speed`, `sway`, `sway_within`; `housing` names the model that holds the flame, which then throws no shadow in fire light. |
+| The flash of light of a hit, a blast or a spirit that appears | `modules/effecten/vonken/*.tscn` | The `Lichtflits` node: its colour, energy and range; `flash_seconds` on the root. |
 | The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
-| How the models are painted: how much of the atlas shows, how soft, how lamps glow | `sfeer/model.gdshader` | The defaults of the groups wash (`wash`, `softness`, `keep_lines`, `cut_softness`), paint (`foot_shade`, `facet_variation`, `sheen`, `brush_size`) and lamp (`lamp_glow`). Every model follows. |
+| How the models are painted: how deep the paint's relief is, how dark and wet, how lamps glow | `sfeer/model.gdshader` | The defaults of the groups surface (`relief`, `cavity`, `roughness`, `wet`), grade (`value`, `saturation`), paint (`foot_shade`, `damp_stain`, `facet_variation`) and lamp (`lamp_glow`, `lamp_flicker`). Every model follows. |
+| How a model's flat atlas becomes weathered paint | `sfeer/model_materiaal.gd` | The constants at its top: `SCALE` (texels per atlas pixel), `WANDER`, `BLOTCH`, `STREAK`, `SPECK`, `STEEPNESS`. Run `tools/herimporteer_modellen.sh` after a change. |
 | How much one placed model differs in tone from the next | A `Model` or `Strooisel` in the level | `variation`. |
 | The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `sfeer/papier/thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
@@ -409,41 +412,59 @@ local image model, for textures and the interface. It adds no style of its own.
 
 ### The look
 
-`docs/design.md` is the art direction: a hand-painted wooden toy town, lit and
-filmed like a miniature. It has the rules, the palette (`sfeer/palet.gd` in
-code) and target pictures in `docs/stijl/`. Three things carry it.
+`docs/design.md` is the art direction, het Zwarte Veen: a grim marsh town of
+old Holland in the dark, low-poly and painted in coarse grains, lit by fire
+and moon with the light of a game of today. It has the rules, the palette
+(`sfeer/palet.gd` in code) and photographs of the look in `docs/stijl/`. Three things
+carry it.
 
 **The hour.** A level instances one hour from `sfeer/` as its node `Licht`:
-`ochtend.tscn` (first light), `schemer.tscn` (dusk) or `nacht.tscn` (night).
+`ochtend.tscn` (Grauw, a grey day), `schemer.tscn` (Veenschemer, dusk over
+the bog) or `nacht.tscn` (Kaasnacht, moon and lamps).
 An hour is one node with everything in its inspector: the sky
-(`sfeer/lucht.gdshader`: gradient, sun or moon, clouds, stars), the sun, the
-haze and the mist, the colour grade, the lens and what drifts in the air. It
-adds the nodes that do the work from `sfeer/uur_basis.tscn` when it starts.
-The mist is volumetric, so the shadows of houses and trees cut the sunlight
-in it into shafts. The lens (`sfeer/lens.gdshader`) softens and darkens the
-edge of the picture and gives it grain; the interface is drawn over it. The
-thicker, lower mist that lies only on the bog belongs to the boggy `Veld`.
-A level never has a sky or a sun of its own.
+(`sfeer/lucht.gdshader`: gradient, sun or moon, clouds, stars, the haze on
+the horizon), the sun or moon, the haze and the mist, the colour grade, how
+much light bounces and how dark corners are, the lens and what drifts in the
+air. It adds the nodes that do the work from `sfeer/uur_basis.tscn` when it
+starts: an Environment with bounce light (SDFGI), contact shade (SSAO and
+SSIL), mirrored light on wet ground (SSR), glow and volumetric mist. The mist
+is volumetric, so every lamp has a halo in it and the shadows of houses and
+trees cut the light into shafts. The lens (`sfeer/lens.gdshader`) darkens the
+edge of the picture and gives it grain; it does not blur. The interface is
+drawn over it. The thicker, lower mist that lies only on the bog belongs to
+the boggy `Veld`. A level never has a sky or a sun of its own.
 
-**Paint, not pixels.** A model gets its material when Godot imports it.
-`sfeer/model_import.gd` calls `sfeer/model_materiaal.gd`, which gives every
-surface `sfeer/model.gdshader` and turns the model's pixel atlas into paint:
-each tile enlarged smoothly, with mipmaps. The shader shows a face as a wash
-of its tile, keeps strong lines (a plank's seam, mortar, an eye) and rounds
-the edge of a cut-out. `project.godot` names the import script under
-`[importer_defaults]`, so a new `.glb` gets it too. Godot does not import a
-model again because that script changed: run `tools/herimporteer_modellen.sh`
-after changing `model_materiaal.gd`, and after pulling such a change. The
-ground and the cobbles are painted by their shaders, without a texture.
+**Paint in grains, not blocks.** A model gets its material when Godot imports
+it. `sfeer/model_import.gd` calls `sfeer/model_materiaal.gd`, which gives
+every surface `sfeer/model.gdshader` and paints the model's flat 16-pixel
+atlas anew at 64 texels a metre: each tile is enlarged with crisp edges, its
+lines wander, and blotches, streaks along the grain and specks weather it.
+From the same tile it makes a relief, so a plank's seam or a course of mortar
+is a groove that a lamp rakes over. The shader shows these texels unfiltered:
+you see grains of paint, never the blocks of the atlas and never a blur. The
+ground and the cobbles are painted by their shaders on the same grid of
+texels (`sfeer/korrel.gdshaderinc`), without a texture. `project.godot` names
+the import script under `[importer_defaults]`, so a new `.glb` gets it too.
+Godot does not import a model again because that script changed: run
+`tools/herimporteer_modellen.sh` after changing `model_materiaal.gd`, and
+after pulling such a change. Shapes are low-poly and never voxels: round
+things are turned (`lathe`), and `tools/keur_stijl.py` counts the stair faces
+of every model.
 
-**Light.** In the model material a texel of the lamp colour `#ffb84a` glows:
-paint a window or a lamp in that colour and it is lit. Amber is the only
-friendly glow. The cyan parts of a spirit glow through `glow` and `eye_glow`
-on its scene. A prop that gives light is a small scene with the model and its
+**Light.** Fire is ours and amber, zeevonk is the spirits' and cyan, and the
+moon is the only other light. In the model material a texel of the lamp
+colour `#ffb84a` glows: paint a window or a lamp in that colour and it is
+lit. The cyan parts of a spirit glow through `glow` and `eye_glow` on its
+scene. A prop that gives light is a small scene with the model and its
 lights, such as `sfeer/lantaarn.tscn` or `sfeer/huis_scheef.tscn`. Pick that
-scene in the `Model` piece instead of the `.glb`. The lights of a house sit
-just outside its window panes and have no shadow, so they warm the wall, the
-street and the mist.
+scene in the `Model` piece instead of the `.glb`. A fire light has the script
+`sfeer/vuurlicht.gd`: it wavers, throws shadows that move, and names the
+model that holds it as its `housing`, so a lantern does not stand in the
+shade of its own cage. Every kolver carries such a light, a ball in flight
+glows, and a hit, a blast and a spirit that appears flash (`Lichtflits` in
+`modules/effecten/vonken/`). The lights of a house sit just outside its
+window panes and have no shadow, so they warm the wall, the street and the
+mist.
 
 The water (`bouwdoos/water.gdshader`) is a calm surface of flat triangles.
 The shader works the triangles out per fragment, so the sheet needs no mesh.
@@ -453,6 +474,10 @@ falls back to the sky where the ray finds nothing.
 `tools/keur_stijl.py` checks what a program can check of the art direction.
 `tools/toon_sfeer.sh` photographs the levels into one sheet;
 `UUR=nacht tools/toon_sfeer.sh` shows them in another hour.
+`tools/toon_model.sh NAME` photographs one model by moon and fire, and
+`LICHT=werk` in a plain light. `tests/rendertijd_module.gd` measures what a
+frame of a level costs to draw and what each part of the light adds; its
+header says how to run it and how far to trust it on a virtual screen.
 
 ### A figure that moves
 

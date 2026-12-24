@@ -1,6 +1,6 @@
 extends SceneTree
-## Photographs one model the way the game lights it, to check it by eye.
-## Run through tools/toon_model.sh.
+## Photographs one model the way the game lights it, to check it by eye:
+## at night, under the moon and beside one fire. Run through tools/toon_model.sh.
 ##
 ## The model is read straight from the .glb, so it need not be imported yet,
 ## and dressed in the game's material (sfeer/model_materiaal.gd).
@@ -8,6 +8,7 @@ extends SceneTree
 
 const Args = preload("res://core/args.gd")
 const Materiaal = preload("res://sfeer/model_materiaal.gd")
+const Palet = preload("res://sfeer/palet.gd")
 
 
 func _initialize() -> void:
@@ -33,36 +34,59 @@ func _initialize() -> void:
 	var reach := maxf(bounds.size.length(), 1.0)
 	var middle := bounds.get_center()
 
+	# The stage: a wet yard at night, under the moon and beside one fire, as the
+	# game lights a model (docs/design.md); or `--licht=werk`, a grey workshop
+	# light with nothing to hide a shape.
+	var night := str(args.get("licht", "nacht")) != "werk"
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.62, 0.74, 0.86)
+	environment.background_color = Color(0.035, 0.05, 0.09) if night else Color(0.42, 0.45, 0.5)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.72, 0.76, 0.86)
-	environment.ambient_light_energy = 0.75
+	environment.ambient_light_color = Color(0.3, 0.42, 0.8) if night else Color(0.8, 0.82, 0.86)
+	environment.ambient_light_energy = 0.55 if night else 1.1
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.ssao_enabled = true
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.5
+	environment.glow_hdr_threshold = 1.1
+	if night:
+		environment.fog_enabled = true
+		environment.fog_light_color = Color(0.06, 0.09, 0.17)
+		environment.fog_density = 0.012
 	var sky := WorldEnvironment.new()
 	sky.environment = environment
 	root.add_child(sky)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-42.0), deg_to_rad(40.0), 0.0)
-	sun.light_color = Color(1.0, 0.86, 0.68)
-	sun.light_energy = 1.3
-	sun.shadow_enabled = true
-	root.add_child(sun)
+	var moon := DirectionalLight3D.new()
+	moon.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(150.0 if night else 40.0), 0.0)
+	moon.light_color = Color(0.6, 0.74, 1.0) if night else Color(1.0, 0.96, 0.9)
+	moon.light_energy = 1.3 if night else 1.2
+	moon.shadow_enabled = true
+	root.add_child(moon)
+	if night:
+		var fire := OmniLight3D.new()
+		fire.light_color = Palet.BARNSTEEN
+		# A hat stands a hand from the fire and a house ten paces: the same
+		# flame would burn the one white and leave the other dark.
+		fire.light_energy = clampf(reach * 2.4, 2.0, 9.0)
+		fire.omni_range = reach * 2.2 + 3.0
+		fire.omni_attenuation = 1.4
+		fire.shadow_enabled = true
+		fire.position = middle + Basis(Vector3.UP, yaw) * Vector3(reach * 0.5, reach * 0.3, reach * 0.6)
+		root.add_child(fire)
 
-	var grass := StandardMaterial3D.new()
-	grass.albedo_color = Color(0.42, 0.6, 0.24)
-	grass.roughness = 1.0
+	var mud := StandardMaterial3D.new()
+	mud.albedo_color = Color(0.17, 0.15, 0.12) if night else Color(0.4, 0.38, 0.34)
+	mud.roughness = 0.55 if night else 1.0
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * reach * 12.0
-	plane.material = grass
+	plane.material = mud
 	var ground := MeshInstance3D.new()
 	ground.mesh = plane
 	root.add_child(ground)
 
 	var coat := StandardMaterial3D.new()
-	coat.albedo_color = Color(0.71, 0.28, 0.18)
+	coat.albedo_color = Palet.LAKROOD
 	var post_mesh := BoxMesh.new()
 	post_mesh.size = Vector3(0.5, 1.8, 0.3)
 	post_mesh.material = coat

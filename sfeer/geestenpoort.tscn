@@ -9,9 +9,18 @@ emission = Color(0.06, 0.32, 0.3, 1)
 height_falloff = 1.2
 edge_fade = 0.6
 
+[sub_resource type="StandardMaterial3D" id="Zeevonk_mat"]
+albedo_color = Color(0.05, 0.16, 0.15, 1)
+emission_enabled = true
+emission = Color(0.31, 0.84, 0.78, 1)
+emission_energy_multiplier = 1.3
+
 [node name="Geestenpoort" type="Node3D"]
 
 [node name="Model" parent="." instance=ExtResource("1_poort")]
+
+[node name="Kern" parent="Model" index="0"]
+material_override = SubResource("Zeevonk_mat")
 
 [node name="Licht" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
@@ -30,3 +39,5 @@ omni_attenuation = 1.0
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
 size = Vector3(6, 1.6, 6.5)
 material = SubResource("Nevel_mat")
+
+[editable path="Model"]

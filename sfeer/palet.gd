@@ -13,24 +13,29 @@ extends RefCounted
 const VEEN := Color("5a4a36")
 const EIK := Color("6b4a2f")
 const TEER := Color("2e2622")
+const ROET := Color("17130f")
 # Baksteenrood
 const BAKSTEEN := Color("a2523c")
 const DAKPAN := Color("b8603f")
+const ROEST := Color("7a3b22")
 # Dakzwart
 const LEI := Color("414a5a")
 const KEI := Color("8d8a80")
 # Kalkwit
 const PLEISTER := Color("e6dcc3")
 const PERKAMENT := Color("f4ecd6")
+const BEEN := Color("cfc6a8")
 # Poldergroen
 const WEI := Color("6a9a3c")
 const MOS := Color("3f6e33")
 const HOOI := Color("c9a24e")
+const GAL := Color("7d8f2e")
 # Waterblauw
 const SLOOT := Color("2c5f86")
 const NACHTBLAUW := Color("1b2440")
 const SCHEMERPAARS := Color("5d4a78")
 const OCHTENDGRIJS := Color("b8c4d0")
+const MAAN := Color("9db4d8")
 # Barnsteen: every friendly light. A texel of BARNSTEEN in a model's atlas glows.
 const BARNSTEEN := Color("ffb84a")
 const VLAM := Color("ffe2a0")

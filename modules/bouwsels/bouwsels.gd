@@ -699,8 +699,11 @@ func _blocked(entry: Dictionary, xf: Transform3D, peer: int) -> String:
 ## The bodies a piece of `entry` at xf joins, for the block and support
 ## tests to leave out: each owner of a socket one of the piece's sockets
 ## lands on (passen.gd joined()), when it is a body itself (a piece, a
-## tower), else the bodies inside it (a house). `me` is the piece's own id
-## once it is built. Worked out the same on every peer from the sockets alone.
+## tower), else the bodies inside it and the body it is in (a house: in a
+## level it is the look of a `Model`, whose body is made from its triangles,
+## so a doorstep or a sill before the door is part of it). `me` is the
+## piece's own id once it is built. Worked out the same on every peer from
+## the sockets alone.
 func _joined_bodies(entry: Dictionary, xf: Transform3D, me: Variant = null) -> Array[RID]:
 	var mine: Array[Dictionary] = []
 	for socket: Dictionary in entry["sockets"]:
@@ -715,6 +718,11 @@ func _joined_bodies(entry: Dictionary, xf: Transform3D, me: Variant = null) -> A
 		elif holder != null:
 			for body in holder.find_children("*", "CollisionObject3D", true, false):
 				out.append((body as CollisionObject3D).get_rid())
+			var around := holder.get_parent()
+			while around != null and not around is CollisionObject3D:
+				around = around.get_parent()
+			if around != null:
+				out.append((around as CollisionObject3D).get_rid())
 	return out
 
 

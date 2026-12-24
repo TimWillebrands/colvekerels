@@ -40,9 +40,11 @@ COPPER_LIGHT = (226, 170, 96)
 IRON = (74, 74, 82)
 
 # How much sepia is in the paper: a sheet, a framed sheet, a box pressed into it.
-SHEET = 0.12
-SHEET_LIGHT = 0.06
-SHEET_DARK = 0.25
+# Old paper, read by firelight: a pale sheet would be the brightest thing in a
+# dark town and outshine every lamp.
+SHEET = 0.3
+SHEET_LIGHT = 0.22
+SHEET_DARK = 0.42
 
 
 class Pen:

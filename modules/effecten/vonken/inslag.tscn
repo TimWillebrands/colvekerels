@@ -160,3 +160,11 @@ visibility_aabb = AABB(-2, -1, -2, 4, 3, 4)
 local_coords = true
 process_material = SubResource("Proc_modder")
 draw_pass_1 = SubResource("Quad_modder")
+
+[node name="Lichtflits" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+light_color = Color(1, 0.7216, 0.2902, 1)
+light_energy = 2.5
+light_volumetric_fog_energy = 3.0
+omni_range = 3.5
+omni_attenuation = 1.6

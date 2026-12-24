@@ -7,7 +7,8 @@ extends Node3D
 ## own instance.
 ##
 ## The nodes that make the look are in `uur_basis.tscn`: `Lucht` (sky, fog,
-## bounce light, glow), `Zon`, `Grondnevel`, `Zweefsel` and `Lens`. What is the
+## bounce light, contact shade, mirrored light on what is wet, glow), `Zon`,
+## `Grondnevel`, `Zweefsel` and `Lens`. What is the
 ## same in every hour is set there. The hour adds them when it starts and lays
 ## its values over them. They have no owner, so the editor saves only the values
 ## and never a copy of the nodes.
@@ -69,7 +70,8 @@ var _apply_queued := false
 
 @export_group("Mist")
 ## The haze in the distance: its colour, how much it hides, and the metres
-## between which it comes up.
+## between which it comes up. The sky takes this colour for the bank of haze
+## on its horizon (`horizon_haze` on the sky), so what is far off fades into it.
 @export_color_no_alpha var haze_colour := Color("d8c8a8"):
 	set(value):
 		haze_colour = value
@@ -160,41 +162,37 @@ var _apply_queued := false
 		saturation = value
 		_apply()
 
+@export_group("Light")
+## How much light the world throws back: lamp light off a wall, moonlight off
+## the square (the hour's bounce light).
+@export_range(0.0, 4.0, 0.05) var bounce := 1.0:
+	set(value):
+		bounce = value
+		_apply()
+## How dark it is where two things meet: under eaves, between cobbles.
+@export_range(0.0, 6.0, 0.05) var contact_shade := 2.4:
+	set(value):
+		contact_shade = value
+		_apply()
+
 @export_group("Lens")
-## Off: the bare picture, without far blur, edge, vignette and grain.
+## Off: the bare picture, without vignette and grain.
 @export var lens := true:
 	set(value):
 		lens = value
 		_apply()
-## The blur far away: how strong, from how many metres, and over how many
-## metres it comes up.
-@export_range(0.0, 0.3, 0.005) var far_blur := 0.015:
-	set(value):
-		far_blur = value
-		_apply()
-@export_range(1.0, 400.0, 1.0) var far_blur_begin := 45.0:
-	set(value):
-		far_blur_begin = value
-		_apply()
-@export_range(1.0, 400.0, 1.0) var far_blur_over := 70.0:
-	set(value):
-		far_blur_over = value
-		_apply()
-## The blur at the edge of the screen, in pixels at 1080 lines.
-@export_range(0.0, 12.0, 0.1) var edge_blur := 2.5:
-	set(value):
-		edge_blur = value
-		_apply()
-@export_range(0.0, 1.0, 0.01) var vignette := 0.35:
+## How dark the corners of the picture are.
+@export_range(0.0, 1.0, 0.01) var vignette := 0.5:
 	set(value):
 		vignette = value
 		_apply()
-@export_range(0.0, 0.2, 0.001) var grain := 0.022:
+@export_range(0.0, 0.2, 0.001) var grain := 0.03:
 	set(value):
 		grain = value
 		_apply()
-## The glow around everything bright, and its colour: warm, as on film.
-@export_range(0.0, 4.0, 0.01) var halation := 0.35:
+## The glow around everything bright, and its colour: fire burns into the
+## picture.
+@export_range(0.0, 4.0, 0.01) var halation := 0.55:
 	set(value):
 		halation = value
 		_apply()
@@ -270,6 +268,8 @@ func _environment() -> Environment:
 func _lay_sky() -> void:
 	var env := _environment()
 	env.sky.sky_material = sky
+	if sky != null and sky.get_shader_parameter(&"horizon_haze_colour") != haze_colour:
+		sky.set_shader_parameter(&"horizon_haze_colour", haze_colour)
 	env.ambient_light_energy = ambient
 	env.ambient_light_color = ambient_colour
 	env.ambient_light_sky_contribution = 1.0 - ambient_flat
@@ -316,16 +316,12 @@ func _lay_lens() -> void:
 	var env := _environment()
 	env.glow_intensity = halation
 	(env.glow_map as GradientTexture2D).gradient.colors = PackedColorArray([halation_colour])
-	var camera := (_basis.get_node("Lucht") as WorldEnvironment).camera_attributes as CameraAttributesPractical
-	camera.dof_blur_far_enabled = lens and far_blur > 0.0
-	camera.dof_blur_amount = far_blur
-	camera.dof_blur_far_distance = far_blur_begin
-	camera.dof_blur_far_transition = far_blur_over
+	env.sdfgi_energy = bounce
+	env.ssao_intensity = contact_shade
 	var glass := _basis.get_node("Lens") as ColorRect
 	# In the editor it would lie over the 2D view.
 	glass.visible = lens and not Engine.is_editor_hint()
 	var material := glass.material as ShaderMaterial
-	material.set_shader_parameter(&"edge_blur", edge_blur)
 	material.set_shader_parameter(&"vignette", vignette)
 	material.set_shader_parameter(&"grain", grain)
 

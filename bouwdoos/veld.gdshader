@@ -1,8 +1,11 @@
-// The ground of a Veld, painted in soft washes in world space: slow fields of
-// grass, moss and a little hay, trodden earth beside the roads (vertex colour
-// red), wet mud along the water (green) and the bed below it.
+// The ground of a Veld, painted in texels in world space
+// (sfeer/korrel.gdshaderinc): slow fields of rank grass, moss and dead hay,
+// trodden earth beside the roads (vertex colour red), wet mud along the water
+// (green) and the bed below it. Rain stands in the mud.
 shader_type spatial;
 render_mode specular_schlick_ggx;
+
+#include "res://sfeer/korrel.gdshaderinc"
 
 uniform vec3 grass : source_color = vec3(0.416, 0.604, 0.235);
 uniform vec3 grass_shade : source_color = vec3(0.247, 0.431, 0.2);
@@ -17,6 +20,8 @@ uniform float hay_amount : hint_range(0.0, 1.0) = 0.35;
 uniform float relief : hint_range(0.0, 1.0) = 0.4;
 // How much wet mud shines: lamps and sky lie on it.
 uniform float sheen : hint_range(0.0, 1.0) = 0.7;
+// How far one texel of paint lies from the next.
+uniform float grit : hint_range(0.0, 0.5) = 0.2;
 
 varying vec3 world_pos;
 
@@ -63,9 +68,10 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 at = world_pos.xz;
 	// Metres of ground in one pixel: detail finer than that is left out.
-	float pixel = length(fwidth(at));
+	float pixel = length(fwidth(world_pos.xz));
+	// Everything below is painted texel by texel.
+	vec2 at = in_texels(world_pos.xz, pixel);
 	float near = 1.0 - smoothstep(0.08, 0.4, pixel);
 	float close = 1.0 - smoothstep(0.02, 0.12, pixel);
 
@@ -83,6 +89,9 @@ void fragment() {
 	float dry = smoothstep(0.5, 0.78, clumps * 0.7 + (1.0 - big) * 0.35 + mottle * 0.15);
 	col = mix(col, hay * 0.8, dry * hay_amount * 0.6);
 	col *= 1.0 + mottle * 0.2;
+	// Blades: strokes of the brush, every texel its own tone.
+	float blades = grain(TURN * at, pixel);
+	col *= 1.0 + blades * grit * 2.2;
 
 	// Trodden earth beside the road: a wandering, soft border through a fringe
 	// of dry grass.
@@ -90,7 +99,7 @@ void fragment() {
 	float worn = smoothstep(0.3, 0.72, COLOR.r + ragged);
 	float fringe = worn * (1.0 - worn) * 4.0;
 	vec3 soil = mix(earth, mud, 0.15 + 0.4 * smoothstep(0.35, 0.65, dab.x * 0.4 + big * 0.6));
-	soil *= 1.0 + mottle * 0.22;
+	soil *= 1.0 + mottle * 0.22 + grain(at.yx, pixel) * grit * 1.6;
 	col = mix(col, soil, worn);
 	col = mix(col, hay * 0.7, fringe * hay_amount * 0.35);
 
@@ -104,6 +113,8 @@ void fragment() {
 	// Soft lumps for the light to lie on; mud is smoother than turf.
 	vec2 slope = (dab.yz * TURN * 0.22 * near + (fleck.yz * vec2(1.0, 0.8)) * TURN * TURN * 0.2 * close) * relief;
 	slope *= 1.0 - 0.5 * wet;
+	// The grain stands up a little too, so a lamp picks out the turf.
+	slope += vec2(blades, grain(at + 3.7, pixel)) * relief * 0.35 * (1.0 - wet);
 	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
 
 	ALBEDO = col;

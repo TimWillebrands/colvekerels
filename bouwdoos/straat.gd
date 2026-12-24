@@ -75,6 +75,21 @@ signal ground_changed
 	set(value):
 		damp = value
 		_apply()
+## How much of the paving lies under rain water, where lamps lie mirrored:
+## 0 dry, 1 a sheet.
+@export_range(0.0, 1.0, 0.05) var puddles := 0.35:
+	set(value):
+		puddles = value
+		_apply()
+## Moss in the joints: its colour, and how many joints have it.
+@export var moss := Color("29401c"):
+	set(value):
+		moss = value
+		_apply()
+@export_range(0.0, 1.0, 0.05) var moss_amount := 0.45:
+	set(value):
+		moss_amount = value
+		_apply()
 
 ## Rebuilds the cobbles, should they miss a change to the road.
 @export_tool_button("Opnieuw leggen") var rebuild_button := _rebuild
@@ -192,5 +207,8 @@ func _apply() -> void:
 	_material.set_shader_parameter(&"joint", joint)
 	_material.set_shader_parameter(&"dome", dome)
 	_material.set_shader_parameter(&"damp", damp)
+	_material.set_shader_parameter(&"puddles", puddles)
+	_material.set_shader_parameter(&"moss", moss)
+	_material.set_shader_parameter(&"moss_amount", moss_amount)
 	_material.set_shader_parameter(&"square_pattern", 0.0)
 	_material.set_shader_parameter(&"length_", 0.0)
