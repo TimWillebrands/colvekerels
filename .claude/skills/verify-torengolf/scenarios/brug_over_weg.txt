@@ -209,7 +209,17 @@ face 20 14
 aim 30.4 3.4 14             # off the stack's west edge, beside the road
 wait 0.5
 shot 11_glijbaan_ghost
-click left
+click left                  # it begins on that edge
+wait 0.3
+aim 22.9 0 14               # 8 m out
+wait 0.2
+aim 22.9 0 14
+wait 0.5
+state glijbaan_eind
+expect glijbaan_eind ghost_step == 2
+expect glijbaan_eind ghost_ok == true
+expect glijbaan_eind ghost_length == 8
+click left                  # and ends there
 wait 0.4
 click right
 wait 0.3

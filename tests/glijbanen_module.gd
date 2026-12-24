@@ -27,6 +27,16 @@ extends "res://core/module.gd"
 ## pieces' and the bocht's own), loses little at each and leaves faster than
 ## it landed. Each ride prints its speed and energy (J/kg) over every joint.
 ##
+## Drawing out: the glijbaan itself is drawn with two clicks (begin() and
+## draw()). From the top edge of a stack three high it begins on that edge
+## as its shortest self and is drawn out over the ground, level, its price
+## by its length; the next one begins on its end and reaches the edge of a
+## second stack that stands off the line, so both its ends join. On an edge
+## too low for it the reason says so. On open ground it begins on the grid
+## and turns to where it is drawn. A forged rek is refused. And a line
+## drawn from a stack five high (an aanloop, 6 m level, 10 m down to the
+## ground, 12 m level) is ridden like the line above.
+##
 ## Prints GLIJBANEN PASS or GLIJBANEN FAIL and exits 0 or 1.
 
 const Kolver = preload("res://modules/kolvers/kolver.gd")
@@ -65,6 +75,9 @@ const SURF_GAIN := 3.0
 const JOINT_LOSS_MOST := 8.0
 ## Speed at a joint is taken this many metres before and after it.
 const JOINT_WINDOW := 0.5
+## The bent line: [degrees a piece heads off, metres drawn out, wheel notches,
+## the height its far end comes to].
+const BENT_LINE := [[0.0, 6.0, 0, 4.5], [-7.5, 8.0, 0, 4.5], [-7.5, 8.0, -2, 3.5], [-7.5, 4.0, 0, 3.5], [7.5, 6.0, 0, 3.5], [7.5, 2.0, 0, 3.5], [7.5, 8.0, 0, 3.5]]
 
 class StillBrain extends RefCounted:
 	var yaw := 0.0
@@ -109,6 +122,9 @@ func _module_start() -> void:
 	await _pulling()
 	await _fine_turning()
 	await _surf_line()
+	await _drawing()
+	await _drawn_line()
+	await _bent_line()
 	_finish()
 
 
@@ -327,6 +343,195 @@ func _surf_line() -> void:
 			ride["reached"] and ride["exit"] >= ride["entry"] + SURF_GAIN, "%.2f -> %.2f m/s" % [ride["entry"], ride["exit"]])
 
 
+# --- drawing out -----------------------------------------------------------------
+
+## A look straight down on a spot (relative to BASE), facing +Z.
+func _down_on(spot: Vector3) -> Dictionary:
+	return {"origin": BASE + Vector3(spot.x, spot.y + 6.0, spot.z), "dir": Vector3.DOWN, "yaw": PI}
+
+
+## A look back at the free socket at `at` (relative to BASE) whose +Z is `out`.
+func _back_at(at: Vector3, out: Vector3) -> Dictionary:
+	return {"origin": BASE + at + out * 4.4 + Vector3.DOWN * 0.1, "dir": -out}
+
+
+## Whether the socket at `at` (relative to BASE) has a piece on it.
+func _taken(at: Vector3) -> bool:
+	for socket: Dictionary in _structures.sockets():
+		if (socket["xf"] as Transform3D).origin.distance_to(BASE + at) < 0.05 and bool(socket["taken"]):
+			return true
+	return false
+
+
+func _drawing() -> void:
+	var site := Vector3(30, 0, 30)
+	for level in 3:
+		if await _place("vlonder", site + Vector3(0, level + 3.0, 0), Vector3.DOWN) < 0:
+			return
+	var edge := site + Vector3(0, 2.5, 1)
+	_stand(site + Vector3(4, 0, 3))
+	await _ticks(3)
+
+	# It begins on the stack's top edge, as its shortest self.
+	var begun: Dictionary = _structures.begin("glijbaan", _back_at(edge, Vector3.BACK))
+	var own := _sockets_of("glijbaan")
+	var near: int = begun["begin"].get("own", -1)
+	_expect("a glijbaan begins on the top edge of a stack three high, 2 m long",
+		begun["ok"] and begun["on_socket"] and near >= 0 and _socket_on("glijbaan", begun["begin"]["xf"], BASE + edge, Vector3.BACK) == near
+		and (begun["rek"]["d"] as Vector3).length() > 5.99, begun)
+	if not begun["ok"]:
+		return
+
+	# Drawn out over the ground: straight on from the edge, level, in steps.
+	var drawn: Dictionary = _structures.draw("glijbaan", begun["begin"], _down_on(site + Vector3(0.3, 0, 11.2)))
+	var cost := roundi(20.0 * 10.0 / 8.0)
+	_expect("drawn out to 10.2 m off it is 10 m long, level, and costs by its length",
+		drawn["ok"] and not drawn["on_socket"] and is_equal_approx(drawn["length"], 10.0) and drawn["cost"] == cost and drawn["lift"] == 0, drawn)
+	var first := await _build_rek("glijbaan", drawn["xf"], drawn["rek"])
+	if first < 0:
+		return
+	var end := site + Vector3(0, 2.5, 11)
+	_expect("built, it is what was drawn and what it cost is kept", _structures.info(first)["paid"] == cost
+		and _structures.info(first)["rek"] == drawn["rek"] and _taken(edge) and not _taken(end), _structures.info(first))
+	var lifted: Dictionary = _structures.draw("glijbaan", begun["begin"], _down_on(site + Vector3(4.0, 0, 11.2)), 2)
+	_expect("where one stands another is refused", not lifted["ok"] and lifted["reason"] == "Daar staat iets in de weg", lifted)
+
+	# The next one begins on its end and reaches a stack that stands off the line.
+	var other := site + Vector3(0.7, 0, 22.4)
+	_stand(other + Vector3(4, 0, 0))
+	await _ticks(3)
+	for level in 3:
+		if await _build("vlonder", Transform3D(Basis.IDENTITY, BASE + other + Vector3(0, level, 0))) < 0:
+			return
+	var far_edge := other + Vector3(0, 2.5, -1)
+	_stand(site + Vector3(4, 0, 13))
+	await _ticks(3)
+	begun = _structures.begin("glijbaan", _back_at(end, Vector3.BACK))
+	_expect("the next one begins on its end", begun["ok"] and begun["on_socket"]
+		and ((begun["begin"]["at"] as Vector3) - BASE).distance_to(end) < 0.01, begun)
+	drawn = _structures.draw("glijbaan", begun["begin"], _down_on(other + Vector3(0.1, 0, -1.3)))
+	_expect("drawn to the foot of that stack its far end joins the stack's edge, 0.7 m aside",
+		drawn["ok"] and drawn["on_socket"] and absf(float(drawn["length"]) - Vector2(0.7, 10.4).length()) < 0.01, drawn)
+	var second := await _build_rek("glijbaan", drawn["xf"], drawn["rek"])
+	if second < 0:
+		return
+	_expect("both its ends are joined", _taken(end) and _taken(far_edge), [_taken(end), _taken(far_edge)])
+	# The stack's edges lie above each other: the taken one is passed over, and
+	# the ones under it are too low for a glijbaan to stand at.
+	var lower: Dictionary = _structures.draw("glijbaan", begun["begin"], _down_on(other + Vector3(0.1, 0, -1.3)))
+	_expect("a taken socket is not joined again, and the edges under it are too low: its far end joins none",
+		not lower["on_socket"], lower)
+	lower = _structures.draw("glijbaan", begun["begin"], _down_on(other + Vector3(0.1, 0, -1.3)), -4)
+	_expect("nor with the wheel four notches down: it does not go lower than standing on the ground",
+		not lower["on_socket"] and (lower["rek"] == null or is_zero_approx((lower["rek"]["d"] as Vector3).y)), lower)
+
+	# An edge too low for it.
+	var low := site + Vector3(10, 0, 0)
+	for level in 2:
+		if await _place("vlonder", low + Vector3(0, level + 3.0, 0), Vector3.DOWN) < 0:
+			return
+	_stand(low + Vector3(4, 0, 3))
+	await _ticks(3)
+	begun = _structures.begin("glijbaan", _back_at(low + Vector3(0, 1.5, 1), Vector3.BACK))
+	_expect("on the edge of a stack two high it is refused: too low", begun["on_socket"] and not begun["ok"]
+		and begun["reason"] == "Te laag: een glijbaan is 2,5 m hoog", begun)
+	# A look out over that edge at the ground 5 m beyond it: the edge will not
+	# take it, so it begins on that ground.
+	var over := {"origin": BASE + low + Vector3(0, 3.2, -1), "dir": (Vector3(0, 0, 6) - Vector3(0, 3.2, -1)).normalized()}
+	var passed: Dictionary = _structures.snap("vlonder", over)
+	begun = _structures.begin("glijbaan", over)
+	_expect("with a look out over that edge at the ground beyond, it begins on that ground instead",
+		passed["on_socket"] and begun["ok"] and not begun["on_socket"]
+		and ((begun["begin"]["at"] as Vector3) - BASE).distance_to(low + Vector3(0, 2.5, 6)) < 0.01, [passed, begun])
+
+	# On open ground: it begins on the grid and turns to where it is drawn.
+	var ground := site + Vector3(-10, 0, 0)
+	_stand(ground + Vector3(3, 0, -3))
+	await _ticks(3)
+	begun = _structures.begin("glijbaan", _down_on(ground + Vector3(-0.3, 0, 0.4)))
+	_expect("on open ground it begins on the grid, heading where the player faces", begun["ok"] and not begun["on_socket"]
+		and ((begun["begin"]["at"] as Vector3) - BASE).distance_to(ground + Vector3(0, 2.5, 0)) < 0.01
+		and ((begun["xf"] as Transform3D).basis * (own[0]["xf"] as Transform3D).basis.z).distance_to(Vector3.BACK) < 0.01, begun)
+	var way := Basis(Vector3.UP, deg_to_rad(50.0)) * Vector3.BACK
+	drawn = _structures.draw("glijbaan", begun["begin"], _down_on(ground + way * 6.2))
+	var ridge_end: Vector3 = (drawn["xf"] as Transform3D) * ((own[drawn["rek"]["b"]]["xf"] as Transform3D).origin + drawn["rek"]["d"]) - BASE
+	var snapped_way := Basis(Vector3.UP, deg_to_rad(45.0)) * Vector3.BACK
+	_expect("drawn 6.2 m out at 50 degrees it turns 45 and is 6 m long, standing on the ground",
+		drawn["ok"] and ridge_end.distance_to(ground + Vector3(0, 2.5, 0) + snapped_way * 6.0) < 0.01, [drawn, ridge_end])
+	if await _build_rek("glijbaan", drawn["xf"], drawn["rek"]) < 0:
+		return
+
+	# What the host refuses.
+	_denied.clear()
+	_structures.request_build("glijbaan", drawn["xf"].translated(Vector3(0, 0, 30)), null, {"a": 1, "b": 0, "d": Vector3(0, 2, -6)})
+	_structures.request_build("glijbaan", drawn["xf"].translated(Vector3(0, 0, 30)), null, {"a": 1, "b": 0, "d": Vector3(0, 0, 9)})
+	_structures.request_build("glijbaan_bocht", drawn["xf"].translated(Vector3(0, 0, 30)), null, {"a": 1, "b": 0, "d": Vector3(0, 0, 1)})
+	await _ticks(3)
+	_expect("the host refuses a rek too steep, one too long, and one for a kind that does not stretch",
+		_denied == ["Zo ver rekt het niet", "Zo ver rekt het niet", "Zo ver rekt het niet"], _denied)
+	var no_begin: Dictionary = _structures.begin("glijbaan_bocht", _down_on(ground))
+	_expect("a kind that is not drawn does not begin", not no_begin["ok"] and no_begin["begin"].is_empty(), no_begin)
+
+
+## A line drawn from a stack five high: an aanloop, 6 m level, 10 m down to
+## the ground and 12 m level, ridden like the line of whole pieces.
+func _drawn_line() -> void:
+	var stack := Vector3(-42, 0, 20)
+	for level in 5:
+		if await _place("vlonder", stack + Vector3(0, level + 3.0, 0), Vector3.DOWN) < 0:
+			return
+	var run_up := await _join("glijbaan_aanloop", stack + Vector3(0, 4.5, 1), Vector3.BACK, 0)
+	if run_up.is_empty():
+		return
+	# [metres drawn out, wheel notches, the height its far end comes to]
+	var points: Array[Vector3] = [BASE + stack + Vector3(0, 4.5, 1), BASE + stack + Vector3(0, 4.5, 5)]
+	for part: Array in [[6.0, 0, 4.5], [10.0, -4, 2.5], [12.0, 0, 2.5]]:
+		var from := points[-1] - BASE
+		_stand(from + Vector3(4, -from.y, 2))
+		await _ticks(3)
+		var begun: Dictionary = _structures.begin("glijbaan", _back_at(from, Vector3.BACK))
+		var drawn: Dictionary = _structures.draw("glijbaan", begun["begin"], _down_on(Vector3(from.x, 0, from.z + part[0] + 0.1)), part[1])
+		var to := from + Vector3(0, float(part[2]) - from.y, part[0])
+		_expect("the line goes on %.0f m to %.1f m high" % [part[0], part[2]], begun["ok"] and drawn["ok"]
+			and absf(float(drawn["length"]) - from.distance_to(to)) < 0.01 and drawn["lift"] == part[1], [begun, drawn])
+		if not drawn["ok"] or await _build_rek("glijbaan", drawn["xf"], drawn["rek"]) < 0:
+			return
+		points.append(BASE + to)
+	var joints: Array[float] = []
+	for index in range(1, points.size() - 1):
+		joints.append(_length(points.slice(0, index + 1)))
+	var ridge := {"points": points, "length": _length(points), "joints": joints}
+	print("[glijbanen] drawn line: %.1f m along the ridge, joints at %s" % [ridge["length"], joints])
+	for step in SURF_LINES:
+		var line := SURF_FIRST + step * SURF_STEP
+		var ride := await _ride(line, ridge, stack)
+		var worst := 0.0
+		for joint: Dictionary in ride["joints"]:
+			worst = maxf(worst, joint["lost"])
+		print("[glijbanen] drawn ride x %.1f: %s, landed %.2f m/s at %.1f m, worst joint %.1f J/kg, longest off the faces %d ticks" % [
+			line, "end %.2f m/s" % ride["exit"] if ride["reached"] else "fell off at %.1f m" % ride["left_s"], ride["entry"], ride["touch"], worst, ride["off_most"]])
+		if line < SURF_GOOD_FROM - 0.001:
+			continue
+		var ahead := joints.filter(func(joint: float) -> bool: return joint > float(ride["touch"]) + JOINT_WINDOW)
+		_expect("drawn ride x %.1f stays on the faces over every joint to the end" % line,
+			ride["reached"] and ride["joints"].size() >= ahead.size() and ride["off_most"] <= SURF_OFF_MOST,
+			"%s, %d of %d joints, longest off the faces %d ticks" % [
+				"end" if ride["reached"] else "fell at %.1f m" % ride["left_s"], ride["joints"].size(), ahead.size(), ride["off_most"]])
+		_expect("drawn ride x %.1f loses at most %.0f J/kg at any joint" % [line, JOINT_LOSS_MOST], worst <= JOINT_LOSS_MOST, "%.1f J/kg" % worst)
+		_expect("drawn ride x %.1f leaves the line %.0f m/s faster than it landed" % [line, SURF_GAIN],
+			ride["reached"] and ride["exit"] >= ride["entry"] + SURF_GAIN, "%.2f -> %.2f m/s" % [ride["entry"], ride["exit"]])
+
+
+func _build_rek(kind: String, xf: Transform3D, rek: Variant) -> int:
+	var before := _built.size()
+	_structures.request_build(kind, xf, null, rek)
+	await _ticks(2)
+	if _built.size() == before:
+		_expect("%s is built" % kind, false, _denied)
+		return -1
+	return _built.back()
+
+
 ## Aims at the free socket at `at` (relative to BASE, its +Z along `out`) the
 ## way a player looks back at it, and builds `kind` there. `own` is the
 ## kind's socket that must sit on it (the wheel turns until it does; -1:
@@ -404,7 +609,106 @@ func _along(at: Vector3, points: Array[Vector3]) -> Dictionary:
 ## run off along +Z over the aanloop, then feather the strafe into the +X
 ## face looking along the velocity (surf_module.gd's "veer"), aiming to come
 ## down from where it landed to 0.6 m above the foot of the face at the end.
-func _ride(line: float, ridge: Dictionary) -> Dictionary:
+## `stack` is the cell of the stack five high the line begins on.
+## A line that bends: drawn like the one above, but each glijbaan heads off
+## from the edge it begins on, to one side and then the other, one of them
+## going down as well. Every piece lies flush against the one before it, so
+## the ridge only kinks, and a surfer rides it to the end. Then the line
+## reaches a glijbaan that stands apart at an angle.
+func _bent_line() -> void:
+	var stack := Vector3(40, 0, -36)
+	for level in 5:
+		if await _place("vlonder", stack + Vector3(0, level + 3.0, 0), Vector3.DOWN) < 0:
+			return
+	var run_up := await _join("glijbaan_aanloop", stack + Vector3(0, 4.5, 1), Vector3.BACK, 0)
+	if run_up.is_empty():
+		return
+	var points: Array[Vector3] = [BASE + stack + Vector3(0, 4.5, 1), BASE + stack + Vector3(0, 4.5, 5)]
+	var out := Vector3.BACK
+	# [degrees it heads off, metres drawn out, wheel notches, the height its far end comes to]
+	for part: Array in BENT_LINE:
+		var from := points[-1] - BASE
+		var lean := deg_to_rad(part[0])
+		var heading := Basis(Vector3.UP, lean) * out
+		_stand(from + Vector3(4, -from.y, 2))
+		await _ticks(3)
+		var begun: Dictionary = _structures.begin("glijbaan", _back_at(from, out))
+		var spot := from + heading * (float(part[1]) + 0.1)
+		var drawn: Dictionary = _structures.draw("glijbaan", begun["begin"], _down_on(Vector3(spot.x, 0, spot.z)), part[2])
+		var to := from + heading * float(part[1])
+		to.y = part[3]
+		var turn := float((drawn["rek"] as Dictionary).get("turn", 0.0)) if drawn["rek"] != null else 0.0
+		_expect("the line heads off %.1f degrees for %.0f m to %.1f m high, its far face turned twice as far" % [part[0], part[1], part[3]],
+			begun["ok"] and drawn["ok"] and absf(float(drawn["length"]) - from.distance_to(to)) < 0.01 and absf(turn - 2.0 * lean) < 0.001
+			and ((drawn["xf"] as Transform3D) * Vector3(0, 2.5, -4)).distance_to(BASE + from) < 0.01, [begun, drawn])
+		var id := await _build_rek("glijbaan", drawn["xf"], drawn["rek"]) if drawn["ok"] else -1
+		if id < 0:
+			return
+		points.append(BASE + to)
+		out = Basis(Vector3.UP, 2.0 * lean) * out
+		_expect("built, it is what was drawn; its far edge lies at the end of its ridge, facing on along the bend",
+			_structures.info(id)["rek"] == drawn["rek"] and not _edge_facing(to, out).is_empty(), [to, out, _structures.info(id)])
+	var joints: Array[float] = []
+	for index in range(1, points.size() - 1):
+		joints.append(_length(points.slice(0, index + 1)))
+	var ridge := {"points": points, "length": _length(points), "joints": joints}
+	print("[glijbanen] bent line: %.1f m along the ridge, joints at %s" % [ridge["length"], joints])
+	for step in SURF_LINES:
+		var line := SURF_FIRST + step * SURF_STEP
+		var ride := await _ride(line, ridge, stack)
+		var worst := 0.0
+		for joint: Dictionary in ride["joints"]:
+			worst = maxf(worst, joint["lost"])
+		print("[glijbanen] bent ride x %.1f: %s, landed %.2f m/s at %.1f m, worst joint %.1f J/kg, longest off the faces %d ticks" % [
+			line, "end %.2f m/s" % ride["exit"] if ride["reached"] else "fell off at %.1f m" % ride["left_s"], ride["entry"], ride["touch"], worst, ride["off_most"]])
+		if line < SURF_GOOD_FROM - 0.001:
+			continue
+		var ahead := joints.filter(func(joint: float) -> bool: return joint > float(ride["touch"]) + JOINT_WINDOW)
+		_expect("bent ride x %.1f stays on the faces over every joint to the end" % line,
+			ride["reached"] and ride["joints"].size() >= ahead.size() and ride["off_most"] <= SURF_OFF_MOST,
+			"%s, %d of %d joints, longest off the faces %d ticks" % [
+				"end" if ride["reached"] else "fell at %.1f m" % ride["left_s"], ride["joints"].size(), ahead.size(), ride["off_most"]])
+		_expect("bent ride x %.1f loses at most %.0f J/kg at any joint" % [line, JOINT_LOSS_MOST], worst <= JOINT_LOSS_MOST, "%.1f J/kg" % worst)
+
+	# A glijbaan that stands on its own ahead of the line, turned 15 degrees
+	# from it: the line reaches its near edge. The piece that does leans to
+	# get there and turns its far face to it, so both its ends lie flush.
+	var end := points[-1] - BASE
+	var apart := end + Basis(Vector3.UP, deg_to_rad(8.0)) * Vector3(0, -end.y, 9)
+	var turned := Basis(Vector3.UP, deg_to_rad(15.0)) * out
+	_stand(apart + Vector3(4, 0, 2))
+	await _ticks(3)
+	var alone: Dictionary = _structures.begin("glijbaan", _down_on(apart))
+	var its_edge: Vector3 = (alone["begin"]["at"] as Vector3) - BASE if alone["ok"] else apart
+	var stood: Dictionary = _structures.draw("glijbaan", alone["begin"], _down_on(Vector3(its_edge.x, 0, its_edge.z) + turned * 6.1)) if alone["ok"] else {"ok": false}
+	_expect("a glijbaan stands on its own ahead of the line, turned 15 degrees from it", alone["ok"] and not alone["on_socket"] and stood["ok"]
+		and (stood["xf"] as Transform3D).basis.z.distance_to(turned) < 0.01, [alone, stood])
+	if not stood["ok"] or await _build_rek("glijbaan", stood["xf"], stood["rek"]) < 0:
+		return
+	_stand(end + Vector3(4, -end.y, 2))
+	await _ticks(3)
+	var last: Dictionary = _structures.begin("glijbaan", _back_at(end, out))
+	var reach: Dictionary = _structures.draw("glijbaan", last["begin"], _down_on(Vector3(its_edge.x, 0, its_edge.z)))
+	var leans := out.signed_angle_to(Vector3(its_edge.x - end.x, 0, its_edge.z - end.z), Vector3.UP)
+	var far_turn := float((reach["rek"] as Dictionary).get("turn", 0.0)) if reach["rek"] != null else 0.0
+	_expect("the line reaches its near edge: it leans %.1f degrees to get there and its far face turns 15 degrees to lie flush" % rad_to_deg(leans),
+		last["ok"] and reach["ok"] and reach["on_socket"] and absf(far_turn - deg_to_rad(15.0)) < 0.001
+		and absf(float(reach["length"]) - end.distance_to(its_edge)) < 0.01, [last, reach])
+	if not reach["ok"] or await _build_rek("glijbaan", reach["xf"], reach["rek"]) < 0:
+		return
+	_expect("both its ends are joined", _taken(end) and _taken(its_edge), [_taken(end), _taken(its_edge)])
+
+
+## The free socket at `at` (relative to BASE) whose +Z is `out`, or {}.
+func _edge_facing(at: Vector3, out: Vector3) -> Dictionary:
+	for socket: Dictionary in _structures.sockets():
+		var xf: Transform3D = socket["xf"]
+		if xf.origin.distance_to(BASE + at) < 0.02 and xf.basis.z.distance_to(out) < 0.01 and not bool(socket["taken"]):
+			return socket
+	return {}
+
+
+func _ride(line: float, ridge: Dictionary, stack := SURF_STACK) -> Dictionary:
 	var points: Array[Vector3] = ridge["points"]
 	var total: float = ridge["length"]
 	var joints: Array = ridge["joints"]
@@ -412,7 +716,7 @@ func _ride(line: float, ridge: Dictionary) -> Dictionary:
 	_brain.move = Vector2.ZERO
 	_brain.jump = false
 	_me.velocity = Vector3.ZERO
-	_me.teleport(Transform3D(Basis.IDENTITY, BASE + SURF_STACK + Vector3(line, 4.55, -0.65)))
+	_me.teleport(Transform3D(Basis.IDENTITY, BASE + stack + Vector3(line, 4.55, -0.65)))
 	await _ticks(20)
 	_brain.move = Vector2(0, 1)
 	var ride := {"line": line, "entry": -1.0, "exit": 0.0, "reached": false, "seconds": 0.0, "left_s": 0.0,

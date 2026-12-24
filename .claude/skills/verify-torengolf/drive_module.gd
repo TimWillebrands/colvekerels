@@ -45,7 +45,14 @@ extends "res://core/module.gd"
 ##                                pieces standing, structure_selected, structure_top_y: the highest
 ##                                piece's origin, structure_spots: kind@x,y,z of each, >x,y,z for a
 ##                                zipline's second pole, structure_stretched: how many pieces stand
-##                                stretched to close a gap, riding: the
+##                                stretched to close a gap or drawn out, structure_spans:
+##                                kind:LENGTH>x,y,z of each of those (the line between its two
+##                                sockets, and where its far socket is), ghost_step (0: not
+##                                building, 1, or 2: the second click is next), ghost_ok,
+##                                ghost_reason, ghost_cost, ghost_length, ghost_joins, ghost_turn
+##                                (degrees the far face of a drawn piece is turned: it heads off
+##                                half as far) and ghost_end (x,y,z of its far socket): what the
+##                                piece in hand shows now, riding: the
 ##                                zipline the kolver hangs from or -1, world_joins: how many sockets
 ##                                not on a piece (the level's spots, a tower's or a house's sides)
 ##                                have a piece joined flush to them, aim_hit: where the build aim
@@ -593,9 +600,16 @@ func _snapshot() -> Dictionary:
 		var top := 0.0
 		var spots: Array[String] = []
 		var stretched := 0
+		var spans: Array[String] = []
 		for id: int in structures.ids():
-			if structures.info(id).get("rek") != null:
+			var rek: Variant = structures.info(id).get("rek")
+			if rek != null:
 				stretched += 1
+				var own: Array = structures.sockets().filter(func(socket: Dictionary) -> bool: return socket["piece"] == id)
+				if own.size() > maxi(rek["a"], rek["b"]):
+					var from: Vector3 = (own[rek["a"]]["xf"] as Transform3D).origin
+					var to: Vector3 = ((own[rek["b"]]["xf"] as Transform3D).origin).snappedf(0.1) + Vector3.ZERO
+					spans.append("%s:%.1f>%.1f,%.1f,%.1f" % [structures.info(id)["kind"], from.distance_to(to), to.x, to.y, to.z])
 			var at: Vector3 = (structures.info(id)["xf"] as Transform3D).origin
 			top = maxf(top, at.y)
 			at = at.snappedf(0.1) + Vector3.ZERO  # no "-0.0"
@@ -607,6 +621,17 @@ func _snapshot() -> Dictionary:
 		s["structure_top_y"] = snappedf(top, 0.01)
 		s["structure_spots"] = " ".join(spots)
 		s["structure_stretched"] = stretched
+		s["structure_spans"] = " ".join(spans)
+		var ghost: Dictionary = structures.placing() if structures.has_method("placing") else {}
+		s["ghost_step"] = int(ghost.get("step", 0))
+		s["ghost_ok"] = bool(ghost.get("ok", false))
+		s["ghost_reason"] = str(ghost.get("reason", ""))
+		s["ghost_cost"] = int(ghost.get("cost", 0))
+		s["ghost_length"] = snappedf(float(ghost.get("length", 0.0)), 0.01)
+		s["ghost_joins"] = int(ghost.get("joins", 0))
+		s["ghost_turn"] = snappedf(float(ghost.get("turn", 0.0)), 0.01) + 0.0
+		var ghost_end: Variant = ghost.get("end")
+		s["ghost_end"] = "%.1f,%.1f,%.1f" % [ghost_end.x, ghost_end.y, ghost_end.z] if ghost_end is Vector3 else ""
 		if structures.has_method("riding"):
 			s["riding"] = structures.riding()
 		if structures.has_method("sockets"):

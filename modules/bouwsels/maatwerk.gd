@@ -18,6 +18,10 @@ extends RefCounted
 ##     the stretch, stay inside the piece, and where a short piece has no
 ##     room for those of both ends, those of the far end are left off and
 ##     the others stand in the middle. On a slope their tops slope along.
+## A piece whose far end is cut off askew (a rek with a `turn`, passen.gd
+## warp()) is sawn askew there: a plank that lies aside runs on further or
+## stops sooner, its paint as it was, and what is kept lies along the cut
+## where it stands.
 ## Pure functions of meshes and numbers: no nodes.
 
 const Passen = preload("res://modules/bouwsels/passen.gd")
@@ -34,16 +38,20 @@ const CUSTOM := [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mes
 
 
 ## `mesh` cut to the stretch that moves socket b (at p_b) by d while socket a
-## (at p_a) stays; all three in piece space, and `to_piece` takes the mesh
-## there. Null when the mesh cannot be taken apart (no triangles, a skin,
-## blend shapes): the caller then stretches it whole.
-static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vector3, d: Vector3, share: float) -> ArrayMesh:
+## (at p_a) stays, and turns the face at the far end by `turn` radians; all
+## three places in piece space, and `to_piece` takes the mesh there. Null
+## when the mesh cannot be taken apart (no triangles, a skin, blend shapes):
+## the caller then stretches it whole.
+static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vector3, d: Vector3, share: float, turn := 0.0) -> ArrayMesh:
 	var line := p_b - p_a
 	var length := line.length()
 	if mesh == null or length < 0.001 or mesh.get_blend_shape_count() > 0:
 		return null
 	var u := line / length
 	var by := Passen.stretch(p_a, p_b, d)
+	var shape := Passen.warp(p_a, p_b, d, turn)
+	var side: Vector3 = shape["side"]
+	var narrows: float = shape["narrows"]
 	# How much longer the piece is along the line, and how much longer the
 	# line itself has become now that it also leans: the paint runs along it,
 	# `paint` times the length of a part.
@@ -66,11 +74,16 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vecto
 				else PackedInt32Array(range(own.size()))
 		var places := PackedVector3Array()
 		var runs := PackedFloat32Array()
+		# How much paint goes along a strip through each corner, as a share
+		# of the strip's length at rest: less where the askew cut comes sooner.
+		var fits := PackedFloat32Array()
 		places.resize(own.size())
 		runs.resize(own.size())
+		fits.resize(own.size())
 		for at in own.size():
 			places[at] = to_piece * own[at]
 			runs[at] = (places[at] - p_a).dot(u)
+			fits[at] = paint * maxf(1.0 - narrows * (places[at] - p_a).dot(side), 0.02)
 		var part_of := _parts(places, corners)
 		var parts := _measured(runs, corners, part_of, share * length)
 		_stand(parts, length, along)
@@ -93,7 +106,7 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vecto
 				var laid := Basis(Vector3.RIGHT + u * (u.x * less), Vector3.UP + u * (u.y * less), Vector3.BACK + u * (u.z * less))
 				turns.append(back.basis * by.basis * laid * to_piece.basis)
 			else:
-				part["xf"] = _kept(part, p_a, u, d, 1.0 / (length * along))
+				part["xf"] = _kept(part, p_a, u, d, 1.0 / (length * along), shape)
 				turns.append(back.basis * (part["xf"] as Transform3D).basis * to_piece.basis)
 
 		for first in range(0, corners.size() - 2, 3):
@@ -114,12 +127,16 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vecto
 			if high <= SAME or low >= span - SAME:
 				# An end of the part: it stays that end.
 				for corner: int in three:
-					_add(from, to, mix, stands, turned, corner, corner, 0.0, back * (by * places[corner]), part["turn"])
+					_add(from, to, mix, stands, turned, corner, corner, 0.0, back * Passen.warped(shape, places[corner]), part["turn"])
 				continue
+			var fit := [fits[three[0]], fits[three[1]], fits[three[2]]]
 			var copy := 0
-			while span * paint - copy * span > SAME:
-				var limit := span * paint - copy * span
-				var cut_corners := _sawn(run, limit)
+			while true:
+				# How far the paint of this copy runs through each corner.
+				var limits := [span * fit[0] - copy * span, span * fit[1] - copy * span, span * fit[2] - copy * span]
+				if limits.max() <= SAME:
+					break
+				var cut_corners := _sawn(run, limits)
 				for fan in range(1, cut_corners.size() - 1):
 					for which: int in [0, fan, fan + 1]:
 						var corner: Array = cut_corners[which]
@@ -129,7 +146,7 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vecto
 						var at := lerpf(run[corner[0]], run[corner[1]], corner[2])
 						# The paint at `at` metres along the part, in copy
 						# `copy`, lies where the stretch takes this point.
-						var place := by * (rest + u * ((at + copy * span) / paint - at))
+						var place := Passen.warped(shape, rest + u * ((at + copy * span) / lerpf(fit[corner[0]], fit[corner[1]], corner[2]) - at))
 						_add(from, to, mix, stands, turned, a, b, corner[2], back * place, part["turn"])
 				copy += 1
 
@@ -139,8 +156,8 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vecto
 		if source[Mesh.ARRAY_NORMAL] != null:
 			var normals: PackedVector3Array = source[Mesh.ARRAY_NORMAL]
 			var leans: Array[Basis] = []
-			for turn in turns:
-				leans.append(turn.inverse().transposed())
+			for each in turns:
+				leans.append(each.inverse().transposed())
 			var out := PackedVector3Array()
 			out.resize(from.size())
 			for at in from.size():
@@ -228,8 +245,8 @@ static func _measured(runs: PackedFloat32Array, corners: PackedInt32Array, part_
 
 
 ## Says where each kept part stands along the stretched piece: `middle` at
-## rest and `stands` now, both from socket a. Parts that overlap along the
-## line are one group and move as one.
+## rest and `stands` now, both from socket a, and `half` the length of its
+## group. Parts that overlap along the line are one group and move as one.
 static func _stand(parts: Dictionary, length: float, along: float) -> void:
 	var kept: Array = parts.values().filter(func(part: Dictionary) -> bool: return not part["sawn"])
 	kept.sort_custom(func(one: Dictionary, other: Dictionary) -> bool: return one["from"] < other["from"])
@@ -270,12 +287,15 @@ static func _stand(parts: Dictionary, length: float, along: float) -> void:
 		for part: Dictionary in group["parts"]:
 			part["middle"] = group["middle"]
 			part["stands"] = group["stands"]
+			part["half"] = group["half"]
 
 
 ## Where a kept part goes: moved along the line to where it stands now and
 ## aside and up with the piece there, its shape kept but for the slope its
-## top takes. `per` is 1 / the piece's length along the line now.
-static func _kept(part: Dictionary, p_a: Vector3, u: Vector3, d: Vector3, per: float) -> Transform3D:
+## top takes, and for lying along the cut there when the far end is cut off
+## askew (`shape`, passen.gd warp()). `per` is 1 / the piece's length along
+## the line now.
+static func _kept(part: Dictionary, p_a: Vector3, u: Vector3, d: Vector3, per: float, shape: Dictionary) -> Transform3D:
 	if part["left_off"]:
 		return Transform3D.IDENTITY
 	var middle: float = part["middle"]
@@ -285,23 +305,33 @@ static func _kept(part: Dictionary, p_a: Vector3, u: Vector3, d: Vector3, per: f
 	var basis := Basis(Vector3.RIGHT + Vector3.UP * (slope * u.x), Vector3.UP + Vector3.UP * (slope * u.y), Vector3.BACK + Vector3.UP * (slope * u.z))
 	var origin := u * (stands - middle) + Vector3(across.x, 0.0, across.z) * (stands * per) \
 			+ Vector3.UP * (slope * (stands - middle - p_a.dot(u)))
-	return Transform3D(basis, origin)
+	# Askew: a point slides this far for each metre it lies aside. As far as
+	# the piece does at the side of the part nearest an end, so that a post at
+	# an end stands flush with that end.
+	var half: float = part["half"]
+	var edge := stands - half if stands * per < 0.5 else stands + half
+	var slides: Vector3 = (shape["skew"] as Vector3) * clampf(edge * per, 0.0, 1.0)
+	var side: Vector3 = shape["side"]
+	basis = Basis(basis.x - slides * side.x, basis.y - slides * side.y, basis.z - slides * side.z)
+	return Transform3D(basis, origin + slides * p_a.dot(side))
 
 
-## A triangle whose corners lie `run` metres along its part, sawn off at
-## `limit`: the corners of what is left, in order, each [i, j, share] for a
+## A triangle whose corners lie `run` metres along its part, sawn off where
+## the cut passes each corner at `limits` metres (all the same for a square
+## cut): the corners of what is left, in order, each [i, j, share] for a
 ## point `share` of the way from corner i to corner j. Empty when all of it
 ## lies past the cut.
-static func _sawn(run: Array, limit: float) -> Array:
+static func _sawn(run: Array, limits: Array) -> Array:
 	var left := []
 	for i in 3:
 		var j := (i + 1) % 3
-		var here: bool = run[i] <= limit
-		var next: bool = run[j] <= limit
+		var here: bool = run[i] <= limits[i]
+		var next: bool = run[j] <= limits[j]
 		if here:
 			left.append([i, i, 0.0])
 		if here != next:
-			left.append([i, j, (limit - float(run[i])) / (float(run[j]) - float(run[i]))])
+			var over: float = float(limits[i]) - float(run[i])
+			left.append([i, j, over / (over - (float(limits[j]) - float(run[j])))])
 	return left
 
 

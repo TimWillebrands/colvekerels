@@ -158,7 +158,21 @@ aim 4.6 1.75 12.6           # the bocht's inner face, near its far end
 wait 0.2
 aim 4.6 1.75 12.6
 wait 0.5
-click left
+state glijbaan_begin
+expect glijbaan_begin ghost_step == 1
+expect glijbaan_begin ghost_joins == 1
+click left                  # the glijbaan begins on the bocht's far end
+wait 0.3
+aim -1.9 0 6.9              # 8 m on along the bend's heading
+wait 0.2
+aim -1.9 0 6.9
+wait 0.5
+state glijbaan_eind
+expect glijbaan_eind ghost_step == 2
+expect glijbaan_eind ghost_ok == true
+expect glijbaan_eind ghost_length == 8
+expect glijbaan_eind ghost_turn == 0
+click left                  # and ends there
 wait 0.4
 state lijn
 expect lijn structures == 9

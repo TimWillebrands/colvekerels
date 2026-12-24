@@ -1,0 +1,131 @@
+# Kaasmarkt: a glijbaan is drawn out with two clicks. From the top of a stack
+# three high at the square's west edge (30.5, 15): the first click sets its
+# beginning on the deck's west edge, the second its end, out over the brook;
+# the wheel moves the end up and down. The next one begins on the first one's
+# end and is drawn on. Its label says how long it is and what that costs.
+wait 3
+tap 1                       # take the first class start: closes the book, captures the mouse
+wait 1
+state start
+walkto 33 10                # onto the square
+walkto 37 15                # east of where the decks go
+face 20 15                  # look west, over the brook
+down Q                      # the build wheel: right is Basis, its key 1 the vlonder
+look 150 0
+tap 1
+up Q
+aim 30.5 0 15               # the ring at the square's west edge
+wait 0.2
+aim 30.5 0 15
+wait 0.5
+click left                  # A1 (30.5, 0, 15)
+wait 0.4
+aim 32.3 0 15               # the ground just past A1's east edge: B1 lies flush
+wait 0.2
+aim 32.3 0 15
+wait 0.5
+click left                  # B1 (32.5, 0, 15)
+wait 0.4
+aim 34.3 0 15               # past B1's east edge: C1
+wait 0.2
+aim 34.3 0 15
+wait 0.5
+click left                  # C1 (34.5, 0, 15)
+wait 0.4
+aim 30.5 0.5 15             # A1's middle: stack
+wait 0.2
+aim 30.5 0.5 15
+wait 0.5
+click left                  # A2 (30.5, 1, 15)
+wait 0.4
+aim 32.5 0.5 15             # B1's middle: stack
+wait 0.2
+aim 32.5 0.5 15
+wait 0.5
+click left                  # B2 (32.5, 1, 15)
+wait 0.4
+state vijf
+expect vijf structures == 5
+expect vijf structure_top_y == 1
+walkto 34.8 15              # up onto C1: one step
+face 20 15
+aim 30.5 1.5 15             # from up here A2's middle is in view: stack the third
+wait 0.2
+aim 30.5 1.5 15
+wait 0.5
+shot 01_derde_ghost
+click left                  # A3 (30.5, 2, 15)
+wait 0.4
+state stapel
+expect stapel structures == 6
+expect stapel structure_top_y == 2
+expect stapel structure_spots has vlonder@30.5,2.0,15.0
+click right                 # leave build mode
+wait 0.3
+face 20 15
+hold W 0.8                  # into B2's planks: they stop you at C1's west end
+down W
+tap SPACE                   # jump up onto B2
+wait 0.6
+up W
+wait 0.5
+face 20 15
+hold W 0.8                  # into A3's planks
+down W
+tap SPACE                   # and up onto A3
+wait 0.6
+up W
+wait 0.5
+state boven
+expect boven kolver_y >= 2.45
+face 20 15
+down Q                      # the build wheel: down is Glijbanen, its key 1 the glijbaan
+look 0 150
+tap 1
+up Q
+aim 24 0 15                 # out past A3's west edge, over the brook
+wait 0.2
+aim 24 0 15
+wait 0.5
+state begin
+shot 02_begin               # its shortest self on the deck's edge: "klik waar hij begint"
+expect begin ghost_step == 1
+expect begin ghost_ok == true
+expect begin ghost_length == 2
+expect begin ghost_joins == 1
+click left
+wait 0.3
+aim 19.2 0 15               # drawn out over the brook
+wait 0.2
+aim 19.2 0 15
+wait 0.5
+state uit
+shot 03_uitgetrokken        # the ghost follows the aim: its length and price in the label
+expect uit ghost_step == 2
+expect uit ghost_ok == true
+expect uit ghost_length == 10.5
+expect uit ghost_cost == 26
+wheel up
+wheel up
+wait 0.4
+state hoger
+shot 04_hoger               # two notches: its end a metre higher
+wheel down
+wheel down
+wheel down
+wheel down
+wait 0.4
+state lager
+shot 05_lager               # not lower than standing on the ground
+click left
+wait 0.5
+state gebouwd
+expect gebouwd structures == 7
+expect gebouwd structure_spans has glijbaan:10.5>19.0,2.5,15.0
+expect gebouwd ghost_step == 1
+click right
+wait 0.3
+aim 25 1.5 15
+wait 0.5
+shot 06_gebouwd
+quit

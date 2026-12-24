@@ -1,0 +1,119 @@
+# Kaasmarkt: glijbanen on open ground, and where one may not begin. On the
+# meadow west of the brook, from the road:
+# - A glijbaan does not begin on the edge of a single deck: "Te laag". The
+#   click is refused.
+# - With a look out over that deck at the ground beyond it, it begins on
+#   that ground instead (the vlonder would join the edge the look passes).
+#   Under the click that sets its beginning it stays as it was shown. It is
+#   drawn out 4 m to the west.
+# - A second one begins on the ground 6 m east and 2 m north of the first
+#   one's near end and is drawn to it: its far end joins that end ("sluit
+#   aan"), the whole piece turned to lie flush against it and leaning to
+#   get there.
+wait 3
+tap 1                       # take the first class start: closes the book, captures the mouse
+wait 1
+state start
+walkto 33 10                # onto the square
+walkto 27 10                # over the bridge
+walkto 15 10.5              # along the road
+walkto 15 11.5              # its south side
+face 14 16
+down Q                      # the build wheel: right is Basis, its key 1 the vlonder
+look 150 0
+tap 1
+up Q
+aim 13.8 0 13.7
+wait 0.2
+aim 13.8 0 13.7
+wait 0.5
+click left                  # one deck on the meadow: its edges are half a metre up
+wait 0.4
+state dek
+expect dek structure_spots has vlonder@14.0,0.0,14.0
+click right
+wait 0.3
+down Q                      # the build wheel: down is Glijbanen, its key 1 the glijbaan
+look 0 150
+tap 1
+up Q
+aim 14 0.5 14.6             # the deck's planks, by its south edge
+wait 0.2
+aim 14 0.5 14.6
+wait 0.5
+state laag
+shot 01_te_laag             # red, on the deck's edge: "Te laag: een glijbaan is 2,5 m hoog"
+expect laag ghost_step == 1
+expect laag ghost_ok == false
+expect laag ghost_joins == 1
+expect laag ghost_reason has laag
+click left                  # refused
+wait 0.4
+state geweigerd
+expect geweigerd ghost_step == 1
+expect geweigerd structures == 1
+aim 14.2 0 17.8             # the ground beyond the deck: the look passes out over its south edge
+wait 0.2
+aim 14.2 0 17.8
+wait 0.5
+state los
+shot 02_los_begin           # green, on the ground: its shortest self
+expect los ghost_ok == true
+expect los ghost_joins == 0
+expect los ghost_length == 2
+click left                  # it begins there
+wait 0.5
+state begonnen
+expect begonnen ghost_step == 2
+expect begonnen ghost_end == los.ghost_end
+aim 9.9 0 18                # 4 m to the west
+wait 0.2
+aim 9.9 0 18
+wait 0.5
+state los_uit
+shot 03_los_uit
+expect los_uit ghost_ok == true
+expect los_uit ghost_length == 4
+expect los_uit ghost_end == 10.0,2.5,18.0
+expect los_uit ghost_cost == 10
+click left
+wait 0.4
+state eerste
+expect eerste structures == 2
+expect eerste structure_spans has glijbaan:4.0>10.0,2.5,18.0
+walkto 15 10.5
+walkto 21 10.5              # east along the road
+face 20 16
+aim 20.2 0 16.2             # open ground, east of the first one and 2 m north of its line
+wait 0.2
+aim 20.2 0 16.2
+wait 0.5
+state tweede_begin
+expect tweede_begin ghost_ok == true
+expect tweede_begin ghost_joins == 0
+click left
+wait 0.3
+aim 14.1 0 18               # under the first one's near end
+wait 0.2
+aim 14.1 0 18
+wait 0.5
+state sluit_aan
+shot 04_sluit_aan           # its far end on the first one's near end: "sluit aan"
+expect sluit_aan ghost_ok == true
+expect sluit_aan ghost_joins == 1
+expect sluit_aan ghost_length == 6.32
+expect sluit_aan ghost_end == 14.0,2.5,18.0
+click left
+wait 0.4
+state tweede
+expect tweede structures == 3
+expect tweede structure_spans has glijbaan:6.3>14.0,2.5,18.0
+expect tweede coins < eerste.coins
+click right
+wait 0.3
+walkto 15 10.5
+face 15 17
+aim 14 1.5 17
+wait 0.5
+shot 05_klaar               # from the road: the second one leans in to the first
+quit
