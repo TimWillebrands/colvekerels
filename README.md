@@ -23,6 +23,10 @@ and after that the park De Warande. See "A campaign" below.
 
 ## Run
 
+Playing on Windows: run the setup program that `tools/maak_installer.sh` makes
+(see "The Windows installer"); it brings all it needs. The rest of this
+section runs the game from source.
+
 Godot 4.8, no export templates needed. The two addons are in the
 repository and need no enabling: SUCC, and barelymusician, the engine the
 music plays on (a GDExtension; see "The music"). After a fresh clone, open the project in the
@@ -832,6 +836,46 @@ tools/       publishing models, pictures and sounds; checking the look;
 			 writing tracks and instruments, building the music engine
 ```
 
+## The Windows installer
+
+```sh
+tools/maak_installer.sh      # build/Colvekerels-VERSION-setup.exe
+```
+
+One command, from a clean clone. It needs Godot 4.8 (the official build),
+`curl`, `unzip`, and `makensis` 3 or docker. The first time it downloads
+Godot's export templates (1.3 GB), checks them against the published SHA512
+sums and keeps the Windows one (100 MB) in `~/.cache/colvekerels-installer`.
+Your own Godot settings and templates stay as they are.
+
+- **Version**: `config/version` in `project.godot`. The game, the setup
+  program and its file name all take it from there; raise it for a release.
+- **What goes in**: the preset `Windows` in `export_presets.cfg` takes every
+  resource except `tests/`, `tools/`, `art/`, `mood/` and `docs/`. A file that
+  is no Godot resource (a `.txt`, say) stays out unless `include_filter` names it.
+- **Licences**: `tools/installer/bijlagen.gd` lists whose work is in the game
+  and writes the folder `licenties`. Add a line for a new font, sound or addon.
+- **Leave `editor/export/convert_text_resources_to_binary` off** (in
+  `project.godot`). On, Godot 4.8 drops values from resources without a word:
+  packed arrays declared as `= []` came out empty in the export, among them
+  the links of the skill web, the filters of the effects and the notes of the
+  music. The script refuses to export with it on.
+
+The setup program speaks Dutch, or English on an English Windows. It installs
+for one user without administrator rights, puts a shortcut in the Start menu
+(and on the desktop when asked) and an entry in Apps, and replaces an older
+version. Uninstalling keeps the player's progress, hat and settings
+(`%APPDATA%\Godot\app_userdata\Colvekerels`) unless they tick the box to erase
+them. Silent: `setup.exe /S`, and `Verwijderen.exe /S`.
+
+- **Not signed**: Windows SmartScreen warns about an unknown publisher; choose
+  "More info", then "Run anyway".
+- **Hosting**: the setup program does not touch the firewall. A host needs UDP
+  port 24565 open. Windows asks the first time you open a session: allow it
+  for private networks. To play over the internet, forward that port in the
+  router. Who only joins needs none of this.
+- **Tried under wine only**, not on a real Windows.
+
 ## The seam
 
 The game will change shape many times before it is good. Four rules keep that
@@ -1212,9 +1256,12 @@ the file.
 - A wave lands on its bar when the ebb is ten bars or longer (the 25 seconds
   of the cheese market are). In a shorter ebb the tempo cannot bend enough
   and the wave comes up to a third of a bar off.
-- The music engine is tried on Linux only. The Windows and macOS libraries in
-  `addons/barelymusician/bin/` are the maker's own, without the patch against
-  the crash when Godot closes after music played.
+- The music engine is tried on Linux, and on Windows only under wine. The
+  Windows and macOS libraries in `addons/barelymusician/bin/` are the maker's
+  own, without the patch against the crash when Godot closes after music
+  played. Under wine the Windows one closes cleanly; should it crash on a real
+  Windows, `tools/bouw_barelymusician.sh windows` builds a patched one.
+- The game's icon is still Godot's own (`icon.svg`).
 - The figures' movements were judged from pictures, not from playing. The
   box figure of the speelgoed ruleset does not move its limbs.
 - A zipline rider keeps the figure's in-the-air pose; there is no hanging

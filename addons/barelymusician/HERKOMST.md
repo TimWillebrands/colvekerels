@@ -13,7 +13,7 @@ music engine in C++ with a Godot extension, by Alper Gungormusler.
 | File | Where it comes from |
 |---|---|
 | `linux/libbarelymusiciangodot.so` | Built here from v0.8.5 **with our patch**, by `tools/bouw_barelymusician.sh`. |
-| `windows/barelymusiciangodot.dll` | From the release archive of v0.8.5, unchanged. Not tried here. |
+| `windows/barelymusiciangodot.dll` | From the release archive of v0.8.5, unchanged. Tried under wine only: plays, and closes without a crash. |
 | `macos/libbarelymusiciangodot.dylib` | From the release archive of v0.8.5, unchanged. Not tried here. |
 
 The release also has libraries for Android, iOS and the web; they are left
@@ -28,8 +28,14 @@ static variable, which C++ destroys during `exit()`, after Godot has taken
 its classes down. The patch lets go of it when Godot unloads the extension.
 
 The Windows and macOS libraries have the same code and probably the same
-fault. If the game crashes on exit there, build with the patch on that
-system.
+fault. Under wine 11.23 the Windows one does not show it: the game played
+music and closed with exit code 0, time after time. That is no proof for a
+real Windows. If the game crashes on exit there, run
+`tools/bouw_barelymusician.sh windows`: it builds the library with the patch,
+in docker, with MinGW-w64. That build passed the same runs under wine. It
+links the MinGW-w64 runtime in, so ship that licence with it
+(`/usr/share/doc/mingw-w64-common/copyright` in the image). For macOS, build
+with the patch on that system.
 
 Known and harmless: Godot prints `1 ObjectDB instance was leaked at exit`
 (the engine's singleton, which the extension never frees).
