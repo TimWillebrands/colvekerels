@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/ride_060.wav" id="1_f8cxn"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_q6bs7"]
+
+[resource]
+script = ExtResource("2_q6bs7")
+id = &"ride"
+label = "Ride"
+samples = Array[AudioStreamWAV]([ExtResource("1_f8cxn")])
+roots = PackedInt32Array(60)
+sample_mode = 2
+attack = 0.0
+release = 0.2
+pan = -0.45
+reverb = 0.15
+voices = 4

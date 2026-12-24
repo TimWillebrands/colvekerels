@@ -19,6 +19,17 @@ enum As {
 	WAAN,
 	## The pressure of the game itself.
 	DRUK,
+	## How much of a lull it is: 1 between the waves, 0 in a flood.
+	RUST,
+}
+## When in the tide of a match a part plays.
+enum Tij {
+	## In the flood and in the lull.
+	ALTIJD,
+	## Only while spirits are out: the phrases of the act and its bridge.
+	VLOED,
+	## Only in the lull between the waves: the act's rest phrases.
+	EB,
 }
 
 @export var label := ""
@@ -38,6 +49,11 @@ enum As {
 @export_range(0, 8) var octave := 4
 ## SLAG: the MIDI note a hit plays.
 @export_range(0, 127) var note := 60
+## SLAG, for a drum that has a pitch (a kick, a boom, a kettle): the hit moves
+## to the nearest note that bears the name of the act's key, at most half an
+## octave from `note`. So the drum is in tune in every act. Give `note` the
+## note the drum's sample sounds at.
+@export var follow_key := false
 ## VLAK: notes in the chord.
 @export_range(1, 8) var chord_notes := 3
 ## Semitones up or down.
@@ -51,9 +67,12 @@ enum As {
 @export_group("When")
 ## The acts it plays in, counted from 1. Empty: all.
 @export var acts: PackedInt32Array = []
-## The phrases it plays in, by id. Empty: all, but never an ending: an
-## ending is played only by the parts that name it here, whatever their acts.
+## The phrases it plays in, by id. Empty: all that its `tide` allows, but
+## never an ending, a pickup or a cadence: those are played only by the parts
+## that name them here (an ending whatever their acts).
 @export var phrases: PackedStringArray = []
+## Whether it plays in the flood, in the lull between the waves, or in both.
+@export var tide := Tij.ALTIJD
 ## What it listens to.
 @export var axis := As.KRACHT
 ## It plays while the axis lies between these.

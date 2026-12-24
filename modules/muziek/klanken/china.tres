@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/china_060.wav" id="1_6txq6"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_herfb"]
+
+[resource]
+script = ExtResource("2_herfb")
+id = &"china"
+label = "China"
+samples = Array[AudioStreamWAV]([ExtResource("1_6txq6")])
+roots = PackedInt32Array(60)
+sample_mode = 2
+attack = 0.0
+release = 0.2
+gain = 0.55
+pan = 0.5
+voices = 3

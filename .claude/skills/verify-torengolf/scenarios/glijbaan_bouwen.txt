@@ -1,12 +1,14 @@
 # Kaasmarkt: from the square's west edge, at z = 15, stack three decks (top
-# 2.5 m), climb up to it, join a glijbaan to its top edge out over the brook
-# (its ridge level with the deck) and a second glijbaan to the first one's end
-# on the meadow: one surf line 16 m long.
+# 2.5 m), climb up to it and draw a surf line of three glijbanen that bends.
+# The first begins on the deck's top edge and is drawn 8 m out over the brook
+# (its ridge level with the deck). The second begins on the first one's end
+# and is aimed a little south: it heads off 7.5 degrees, flush against the
+# first, and its far face is turned 15 degrees. The third begins on that face
+# and goes straight on along the bend.
 # The way up is a staircase of three columns, one, two and three decks high
 # at x = 34.5, 32.5 and 30.5: walk onto the low one, walk into the next one's
-# planks (1 m above your feet, they stop you) and jump. A glijbaan is 8 m long and the build reach is 7 m, so the
-# second one is aimed from the road west of the bridge, at the first one's
-# face near its far end.
+# planks (1 m above your feet, they stop you) and jump. The build reach is
+# 7 m, so the second and third are begun from the road west of the bridge.
 wait 3
 tap 1                       # take the first class start: closes the book, captures the mouse
 wait 1
@@ -91,7 +93,21 @@ aim 24 0 15                 # out past A3's west edge, over the brook
 wait 0.2
 aim 24 0 15
 wait 0.5
+state begin
+expect begin ghost_step == 1
+expect begin ghost_joins == 1
+click left                  # it begins on the deck's edge
+wait 0.3
+aim 21.4 0 15               # 8 m out
+wait 0.2
+aim 21.4 0 15
+wait 0.5
+state uit
 shot 02_glijbaan_ghost      # flush against the top edge, its ridge level with the deck
+expect uit ghost_step == 2
+expect uit ghost_ok == true
+expect uit ghost_length == 8
+expect uit ghost_cost == 20
 click left
 wait 0.4
 state eerste
@@ -107,20 +123,102 @@ down Q                      # the build wheel: down is Glijbanen, its key 1 the 
 look 0 150
 tap 1
 up Q
-aim 21.7 2.1 14.6           # its south face, near the far end
+aim 21.7 2.1 14.6           # the first one's face, near its far end
 wait 0.2
 aim 21.7 2.1 14.6
 wait 0.5
-shot 03_tweede_ghost        # the second one continues the line on the meadow
+state aan_eind
+shot 03_begin_aan_eind      # the next one begins on the first one's end
+expect aan_eind ghost_step == 1
+expect aan_eind ghost_ok == true
+expect aan_eind ghost_joins == 1
+expect aan_eind ghost_length == 2
+click left
+wait 0.3
+aim 14 0 16                 # on the meadow, a little south of straight on
+wait 0.2
+aim 14 0 16
+wait 0.5
+state knik
+shot 04_knik_ghost          # it heads off to the south and lies flush against the first
+expect knik ghost_step == 2
+expect knik ghost_ok == true
+expect knik ghost_joins == 1
+expect knik ghost_length == 7.5
+expect knik ghost_turn == 15
+expect knik ghost_end == 14.1,2.5,16.0
+expect knik ghost_cost == 19
 click left
 wait 0.4
 state tweede
 expect tweede structures == 8
-expect tweede structure_spots has glijbaan@17.5,0.0,15.0
-expect tweede coins < start.coins
+expect tweede structure_spans has glijbaan:7.5>14.1,2.5,16.0
+walkto 16 10.5              # along the road, beside the second one's end
+aim 14.3 2.1 15.4           # the second one's face, near its far end
+wait 0.2
+aim 14.3 2.1 15.4
+wait 0.5
+state aan_knik
+expect aan_knik ghost_ok == true
+expect aan_knik ghost_joins == 1
+click left
+wait 0.3
+aim 8.2 0 17.6              # straight on along the bend
+wait 0.2
+aim 8.2 0 17.6
+wait 0.5
+state verder
+shot 05_verder_ghost        # the third goes on where the second's far face points
+expect verder ghost_ok == true
+expect verder ghost_turn == 0
+expect verder ghost_length == 6
+expect verder ghost_end == 8.3,2.5,17.5
+click left
+wait 0.4
+state derde
+expect derde structures == 9
+expect derde structure_spans has glijbaan:6.0>8.3,2.5,17.5
+expect derde coins < start.coins
 click right
 wait 0.3
-aim 25 1.5 15
+walkto 11 10.5
+aim 16 1.5 15.5
 wait 0.5
-shot 04_lijn                # from the road: the long side of the line
+shot 06_lijn                # from the road: the line bends away to the south
+walkto 22 10.5              # back along the road
+walkto 27 10                # over the bridge
+walkto 33 10
+walkto 37 15
+walkto 34.8 15              # up onto C1: one step
+face 20 15
+hold W 0.8                  # into B2's planks
+down W
+tap SPACE                   # jump up onto B2
+wait 0.6
+up W
+wait 0.5
+face 20 15
+hold W 0.8                  # into A3's planks
+down W
+tap SPACE                   # and up onto A3
+wait 0.6
+up W
+wait 0.5
+walkto 31.2 14.3            # on the top deck, 0.7 m north of the ridge
+face 0 14.3
+wait 0.3
+face 0 14.3
+wait 0.3
+state start_rit
+expect start_rit kolver_y >= 2.45
+down W                      # run west off the deck, onto the first one's north face
+until kolver_ground == ramp 5
+state op_vlak
+up W
+surf A 8                    # over both joints, round the bend
+state eind                  # off the third one's far end
+shot 07_eind
+expect eind kolver_x < 9
+expect eind kolver_z > 15.2
+wait 1
 quit

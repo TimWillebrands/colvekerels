@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/blokfluit_060.wav" id="1_iprek"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/blokfluit_067.wav" id="2_h4tf6"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/blokfluit_074.wav" id="3_6m13i"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/blokfluit_081.wav" id="4_6ocl1"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/blokfluit_088.wav" id="5_w2rpp"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="6_w7vm3"]
+
+[resource]
+script = ExtResource("6_w7vm3")
+id = &"blokfluit"
+label = "Blokfluit"
+samples = Array[AudioStreamWAV]([ExtResource("1_iprek"), ExtResource("2_h4tf6"), ExtResource("3_6m13i"), ExtResource("4_6ocl1"), ExtResource("5_w2rpp")])
+roots = PackedInt32Array(60, 67, 74, 81, 88)
+attack = 0.03
+release = 0.12
+gain = 0.8
+pan = 0.2
+reverb = 0.5
+voices = 3

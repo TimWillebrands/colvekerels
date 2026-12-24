@@ -10,10 +10,14 @@
     --soundfont PATH    default $SOUNDFONT, else /usr/share/soundfonts/FluidR3_GM.sf2
 
 This script is the source of the samples; the .wav files are made from it and
-are never edited by hand. The table INSTRUMENTEN is what a person edits. Half
+are never edited by hand. The table INSTRUMENTEN is what a person edits. Most
 of the instruments are notes of FluidR3_GM played by the `fluidsynth` program,
-cut and looped here; the other half is synthesised from nothing but numbers,
-each seeded from its name, so running the script again gives the same bytes.
+cut and looped here; the rest is synthesised from nothing but numbers, each
+seeded from its name, so running the script again gives the same bytes. Three
+things can happen to a note of the soundfont on its way: a lute gets two
+strings for one (`course`), a lead guitar its vibrato, and the heavy guitars
+are whole chords played through an amplifier that is written out below
+(`amp`), because a chord only growls when its notes distort together.
 
 Two kinds of file, because the engine plays them in two ways:
 
@@ -58,9 +62,20 @@ BAR = 4 * 60.0 / 105.0
 
 
 @dataclass(frozen=True)
+class Versterker:
+	"""A setting of the guitar amplifier, and what is played into it."""
+	chord: tuple[int, ...]  # semitones over the note that sound with it: (0, 7, 12) is a power chord
+	drive: float  # how hard the valves are driven
+	scoop: float  # dB taken out of the middle afterwards
+	take: int = 0  # the soundfont plays this many semitones lower and is tuned up:
+	# a second take of the same notes, for the other ear
+
+
+@dataclass(frozen=True)
 class Instrument:
 	id: str
-	source: int | str  # a GM program number (0-based), or "synthese": the function klank_<id>
+	source: int | str  # a GM program number (0-based), or "synthese": the function klank_<id>;
+	# with `keys`, the number of the drum kit
 	kind: str  # "lus" or "slag"
 	roots: tuple[int, ...]  # MIDI notes
 	hz: int
@@ -68,7 +83,17 @@ class Instrument:
 	pitch: str | None = "kam"  # how to measure the tuning: "kam" (the first six harmonics),
 	# "deeltoon" (the partial at the note itself, for bars and drums), None (unpitched)
 	channel: int = 0  # which side of the stereo recording; mixing the sides cancels tone
+	settled: float = 0.03  # slag: seconds after its start from which the pitch is measured;
+	# a drum falls to its note first
 	name: str = ""  # the General MIDI name
+	keys: tuple[int, ...] = ()  # a drum kit: the General MIDI drum key struck for each root
+	course: float = 0.0  # cents between the two strings of a course, as a lute has; 0 is one string
+	vibrato: float = 0.0  # cents either way, from a third of a second into the note
+	tone: tuple[tuple[float, float], ...] = ()  # (Hz, dB): bands lifted or cut after playing
+	amp: Versterker | None = None  # played through the guitar amplifier
+	period: int = 0  # semitones from a root to the note its wave repeats at: a fifth
+	# over the root makes that an octave lower, and there the tuning is measured
+	cents: float = 8.0  # how far from its note --check lets it measure
 
 
 # The upper bounds of hoorn and orgel are long because some of their recordings
@@ -92,14 +117,52 @@ INSTRUMENTEN = [
 	Instrument("pizzicato", 45, "slag", (36, 43, 50, 57, 64, 71), 32000, (0, 0.8), name="Pizzicato Strings"),
 	Instrument("buisklokken", 14, "slag", (55, 60, 65, 70, 75), 32000, (0, 3.5), name="Tubular Bells"),
 	Instrument("pauken", 47, "slag", (36, 41, 46), 22050, (0, 2.5), "deeltoon", channel=1, name="Timpani"),
-	Instrument("stamp", "synthese", "slag", (36,), SR, (0, 0.45), None),
-	Instrument("stamp_hard", "synthese", "slag", (36,), SR, (0, 0.5), None),
-	Instrument("klap", "synthese", "slag", (60,), SR, (0, 0.35), None),
+	# The lutes: a nylon guitar with two strings to a course and less body, and
+	# a steel one for the cittern.
+	Instrument("luit", 24, "slag", (38, 44, 50, 56, 62, 68, 74, 80), 32000, (0, 2.2), course=5.0,
+		tone=((180.0, -4.0), (3000.0, 4.0)), name="Nylon String Guitar"),
+	Instrument("cister", 25, "slag", (48, 54, 60, 66, 72, 78), 32000, (0, 1.8), course=8.0,
+		tone=((200.0, -5.0), (4200.0, 3.0)), name="Steel String Guitar"),
+	Instrument("blokfluit", 74, "lus", (60, 67, 74, 81, 88), 32000, (1.2, 2.1), name="Recorder"),
+	# The band. The heavy guitars are power chords (root, fifth, octave) of a
+	# clean guitar through the amplifier, in two takes for left and right.
+	Instrument("scheurgitaar_links", 27, "slag", (38, 42, 46, 50, 54, 58), 22050, (0, 2.4), period=-12,
+		amp=Versterker((0, 7, 12), 14.0, 5.0), name="Clean Guitar"),
+	Instrument("scheurgitaar_rechts", 27, "slag", (38, 42, 46, 50, 54, 58), 22050, (0, 2.4), period=-12,
+		amp=Versterker((0, 7, 12), 17.0, 4.0, take=1), name="Clean Guitar"),
+	Instrument("hakgitaar_links", 28, "slag", (38, 42, 46, 50), 22050, (0, 0.5), period=-12,
+		amp=Versterker((0, 7), 18.0, 6.0), name="Palm Muted Guitar"),
+	Instrument("hakgitaar_rechts", 28, "slag", (38, 42, 46, 50), 22050, (0, 0.5), period=-12,
+		amp=Versterker((0, 7), 21.0, 5.0, take=1), name="Palm Muted Guitar"),
+	Instrument("sologitaar", 30, "slag", (50, 55, 60, 65, 70, 75, 80, 85), 22050, (0, 2.0), vibrato=14.0,
+		name="Distortion Guitar"),
+	Instrument("basgitaar", 34, "slag", (26, 31, 36, 41, 46), 22050, (0, 1.6), name="Picked Bass"),
+	# Its drums: the toms each at the note they ring at, so a fill is in tune.
+	Instrument("snaartrom", 16, "slag", (60,), 32000, (0, 0.6), None, keys=(38,), name="Power kit, Acoustic Snare"),
+	Instrument("tom", 16, "slag", (37, 39, 43, 46, 48, 51), 32000, (0, 1.0), "deeltoon", settled=0.12,
+		keys=(41, 43, 45, 47, 48, 50), name="Power kit, the six toms"),
+	Instrument("hihat", 0, "slag", (60,), 32000, (0, 0.3), None, keys=(42,), name="Standard kit, Closed Hi-Hat"),
+	Instrument("hihat_open", 0, "slag", (60,), 32000, (0, 0.9), None, keys=(46,), name="Standard kit, Open Hi-Hat"),
+	Instrument("bekken", 0, "slag", (60,), 32000, (0, 2.4), None, keys=(49,), name="Standard kit, Crash Cymbal 1"),
+	Instrument("china", 0, "slag", (60,), 32000, (0, 1.5), None, keys=(52,), name="Standard kit, Chinese Cymbal"),
+	Instrument("ride", 0, "slag", (60,), 32000, (0, 1.4), None, keys=(51,), name="Standard kit, Ride Cymbal 1"),
+	Instrument("tamboerijn", 0, "slag", (60,), 32000, (0, 0.35), None, keys=(54,), name="Standard kit, Tambourine"),
+	# The drums with a pitch are made at an E and say so: the music moves each
+	# hit to the key of its act (follow_key on the part), which only works when
+	# the root named here is the note that sounds.
+	Instrument("stamp", "synthese", "slag", (28,), SR, (0, 0.45), "deeltoon", settled=0.18),
+	Instrument("stamp_hard", "synthese", "slag", (28,), SR, (0, 0.5), "deeltoon", settled=0.18),
+	Instrument("klap", "synthese", "slag", (52,), SR, (0, 0.35), "deeltoon", settled=0.07),
 	Instrument("tik", "synthese", "slag", (60,), SR, (0, 0.06), None),
 	Instrument("sis", "synthese", "slag", (60,), SR, (0, 0.4), None),
-	Instrument("ketel", "synthese", "slag", (60,), SR, (0, 1.1), None),
-	Instrument("zuiger", "synthese", "slag", (60,), SR, (0, 0.3), None),
-	Instrument("dreun", "synthese", "slag", (36,), SR, (0, 2.5), None),
+	Instrument("ketel", "synthese", "slag", (52,), SR, (0, 1.1), "deeltoon"),
+	Instrument("zuiger", "synthese", "slag", (40,), SR, (0, 0.3), "deeltoon", settled=0.07),
+	Instrument("dreun", "synthese", "slag", (28,), SR, (0, 2.5), "deeltoon", settled=0.7),
+	# A bass drum for fast feet. Four of it, three semitones apart: it follows
+	# the key of the music, and a drum moved further than that changes its beater.
+	# It ends on its note by construction, but rings there for a few periods
+	# only, and so short a tone cannot be measured (or heard) to 8 cents.
+	Instrument("bastrom", "synthese", "slag", (32, 35, 38, 41), SR, (0, 0.2), "deeltoon", settled=0.05, cents=15.0),
 	Instrument("ruis_op", "synthese", "slag", (60,), SR, (0, 2 * BAR), None),
 	Instrument("ruis_neer", "synthese", "slag", (60,), SR, (0, BAR), None),
 	Instrument("zaagstapel", "synthese", "lus", (36, 48, 60), 32000, (2.0, 2.0)),
@@ -110,11 +173,10 @@ BY_ID = {i.id: i for i in INSTRUMENTEN}
 FADE_OUT = {"ruis_op": 0.003}
 
 # What --check accepts.
-MAX_CENT = 8.0
 MAX_SEAM = 1.5
 MAX_SILENCE_MS = 2.0
 ONSET_DB = -46.0  # relative to the peak: below this counts as silence
-MAX_MEGABYTES = 12.0
+MAX_MEGABYTES = 18.0
 
 
 def db(value: float) -> float:
@@ -132,8 +194,11 @@ def pitch_of(midi: int) -> float:
 # --- playing the soundfont ---------------------------------------------------
 
 
-def midi_file(program: int, midi: int, hold: float) -> bytes:
-	"""One note at velocity 100, no reverb and no chorus, 480 ticks to 0.5 s."""
+def midi_file(program: int, midi: int, hold: float, drums: bool = False) -> bytes:
+	"""One note at velocity 100, no reverb and no chorus, 480 ticks to 0.5 s. With
+	`drums` on the percussion channel, where the program is the kit and the note
+	a drum."""
+	channel = 9 if drums else 0
 
 	def length(ticks: int) -> bytes:
 		out = [ticks & 127]
@@ -141,17 +206,20 @@ def midi_file(program: int, midi: int, hold: float) -> bytes:
 			out.insert(0, (ticks & 127) | 128)
 		return bytes(out)
 
-	track = b"\x00\xff\x51\x03\x07\xa1\x20" + b"\x00" + bytes([0xC0, program])
-	track += b"\x00\xb0\x5b\x00" + b"\x00\xb0\x5d\x00" + b"\x00" + bytes([0x90, midi, 100])
-	track += length(int(hold * 960)) + bytes([0x80, midi, 0]) + length(480) + b"\xff\x2f\x00"
+	track = b"\x00\xff\x51\x03\x07\xa1\x20" + b"\x00" + bytes([0xC0 | channel, program])
+	track += b"\x00" + bytes([0xB0 | channel, 0x5B, 0]) + b"\x00" + bytes([0xB0 | channel, 0x5D, 0])
+	track += b"\x00" + bytes([0x90 | channel, midi, 100])
+	track += length(int(hold * 960)) + bytes([0x80 | channel, midi, 0]) + length(480) + b"\xff\x2f\x00"
 	return b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(track)) + track
 
 
 def play(instrument: Instrument, midi: int, hold: float, soundfont: str) -> np.ndarray:
-	"""The note as fluidsynth plays it, one side, 44100 Hz float."""
+	"""The note as fluidsynth plays it, one side, 44100 Hz float. For a drum kit
+	`midi` is the root, and the drum of that root is struck."""
+	key = instrument.keys[instrument.roots.index(midi)] if instrument.keys else midi
 	with tempfile.TemporaryDirectory(prefix="klanken-") as folder:
 		song, wav = Path(folder, "noot.mid"), Path(folder, "noot.wav")
-		song.write_bytes(midi_file(int(instrument.source), midi, hold))
+		song.write_bytes(midi_file(int(instrument.source), key, hold, bool(instrument.keys)))
 		run = subprocess.run(
 			["fluidsynth", "-ni", "-q", "-g", "1.0", "-R", "0", "-C", "0", "-r", str(SR), "-O", "float", "-F", str(wav), soundfont, str(song)],
 			capture_output=True, text=True)
@@ -160,7 +228,9 @@ def play(instrument: Instrument, midi: int, hold: float, soundfont: str) -> np.n
 		with warnings.catch_warnings():
 			warnings.simplefilter("ignore", wavfile.WavFileWarning)
 			_, data = wavfile.read(wav)
-	x = data[:, instrument.channel].astype(float)
+	# A kit has every drum somewhere else between the ears: the louder side.
+	side = int(np.argmax(np.max(np.abs(data), axis=0))) if instrument.keys else instrument.channel
+	x = data[:, side].astype(float)
 	if np.max(np.abs(x)) < 1e-3:
 		raise RuntimeError("%s (program %s) is silent at note %d: move that root" % (instrument.id, instrument.source, midi))
 	return x
@@ -232,13 +302,14 @@ def parabola(around: np.ndarray) -> float:
 	return 0.0 if a - 2 * b + c == 0 else float(np.clip(0.5 * (a - c) / (a - 2 * b + c), -0.5, 0.5))
 
 
-def tuned_part(x: np.ndarray, hz: int, kind: str) -> np.ndarray:
+def tuned_part(x: np.ndarray, hz: int, kind: str, settled: float = 0.03) -> np.ndarray:
 	"""The part of a file to listen to for its tuning, faded at its ends: a lus
-	three times round; the first second of a slag from just after its attack,
-	where the loud beginning counts for more than the tail, as it does by ear."""
+	three times round; the first second of a slag from just after its attack
+	(from `settled` seconds, for a drum that falls to its note), where the loud
+	beginning counts for more than the tail, as it does by ear."""
 	if kind == "lus":
 		return np.tile(x, 3) * np.hanning(3 * len(x))
-	x = x[int(0.03 * hz): int(1.0 * hz)]
+	x = x[int(settled * hz): int(max(1.0, settled + 1.0) * hz)]
 	rising = int(0.005 * hz)
 	window = np.cos(np.linspace(0.0, np.pi / 2, len(x))) ** 2
 	window[:rising] *= np.sin(np.linspace(0.0, np.pi / 2, rising)) ** 2
@@ -353,11 +424,61 @@ def struck_note(instrument: Instrument, midi: int, soundfont: str) -> np.ndarray
 	x = signal.sosfilt(signal.butter(1, 15, "highpass", fs=SR, output="sos"), x)
 	start = max(onset(x) - 0.001 * SR, 0.0)
 	at = np.arange(int(longest * hz)) * SR / hz
-	first = read_at(x, start + at, hz)
-	cents = tuning(tuned_part(first, hz, "slag"), hz, midi, instrument.pitch)[0]
-	y = read_at(x, start + at * 2 ** (-cents / 1200), hz)
-	print("  %s %d: retuned %+.1f cents" % (instrument.id, midi, -cents))
+	cents = 0.0
+	if instrument.pitch:
+		first = read_at(x, start + at, hz)
+		cents = tuning(tuned_part(first, hz, "slag", instrument.settled), hz, midi, instrument.pitch)[0]
+		print("  %s %d: retuned %+.1f cents" % (instrument.id, midi, -cents))
+	speed = np.full(len(at), 2 ** (-cents / 1200))
+	if instrument.vibrato:
+		# A hand that starts to shake a note once it is held; a run stays straight.
+		seconds = np.arange(len(at)) / hz
+		depth = instrument.vibrato * np.clip((seconds - 0.33) / 0.25, 0.0, 1.0)
+		speed *= 2 ** (depth * np.sin(2 * np.pi * 5.6 * (seconds - 0.33)) / 1200)
+	at = (np.cumsum(speed) - speed[0]) * SR / hz
+	if instrument.course:
+		# The second string of the course: a little apart, a little later.
+		apart = 2 ** (instrument.course / 2400)
+		y = 0.5 * (read_at(x, start + at * apart, hz) + read_at(x, np.maximum(start - 0.006 * SR + at / apart, 0.0), hz))
+	else:
+		y = read_at(x, start + at, hz)
+	for centre, gain in instrument.tone:
+		y = peak(y, hz, centre, gain)
+	if instrument.course:
+		# One string alone is under the level a start is found at: begin where the two do.
+		y = y[max(onset(y) - int(0.001 * hz), 0):]
 	return damp(y, hz)
+
+
+def amplified_note(instrument: Instrument, midi: int, soundfont: str) -> np.ndarray:
+	"""The notes of the chord, each tuned and struck a moment after the one
+	below it, together through the amplifier."""
+	amp, hz, longest = instrument.amp, instrument.hz, instrument.seconds[1]
+	at = np.arange(int(longest * SR), dtype=float)
+	strings = []
+	for step in amp.chord:
+		played = midi + step - amp.take
+		x = play(instrument, played, longest + 0.5, soundfont)
+		x = signal.sosfilt(signal.butter(1, 15, "highpass", fs=SR, output="sos"), x)
+		start = max(onset(x) - 0.001 * SR, 0.0)
+		cents = tuning(tuned_part(read_at(x, start + at, SR), SR, "slag"), SR, played, "kam")[0]
+		# To its own note, and from there up to the one it stands for.
+		strings.append((x, start, 100 * amp.take - cents))
+
+	def amplified(more: float) -> np.ndarray:
+		chord = np.zeros(len(at))
+		for string, (x, start, cents) in enumerate(strings):
+			chord += unit(read_at(x, np.maximum(start - string * 0.003 * SR + at * 2 ** ((cents + more) / 1200), 0.0), SR))
+		y = amplifier(signal.resample_poly(chord, OVER, 1), amp)
+		return damp(signal.resample_poly(y, 1, FAST // hz), hz)
+
+	# A string is sharp while it is loud, and the amplifier keeps its quiet end
+	# as loud as its start: what comes out is flatter than what went in.
+	y = amplified(0.0)
+	flat = tuning(tuned_part(y, hz, "slag"), hz, midi + instrument.period, "kam")[0]
+	print("  %s %d: strings retuned %s cents, and %+.1f after the amplifier" % (
+		instrument.id, midi, ", ".join("%+.1f" % cents for _, _, cents in strings), -flat))
+	return amplified(-flat)
 
 
 def damp(x: np.ndarray, hz: int) -> np.ndarray:
@@ -390,6 +511,28 @@ def band(x: np.ndarray, low: float | None, high: float | None, order: int = 2) -
 	kind = "highpass" if high is None else "lowpass" if low is None else "bandpass"
 	edge = low if high is None else high if low is None else [low, high]
 	return signal.sosfilt(signal.butter(order, edge, kind, fs=FAST, output="sos"), x)
+
+
+def peak(x: np.ndarray, hz: int, centre: float, gain: float, q: float = 0.8) -> np.ndarray:
+	"""`gain` dB more or less of the band round `centre` Hz, as on a mixing desk."""
+	a = 10 ** (gain / 40)
+	w = 2 * np.pi * centre / hz
+	alpha = np.sin(w) / (2 * q)
+	up = np.array([1 + alpha * a, -2 * np.cos(w), 1 - alpha * a])
+	down = np.array([1 + alpha / a, -2 * np.cos(w), 1 - alpha / a])
+	return signal.lfilter(up / down[0], down / down[0], x)
+
+
+def amplifier(x: np.ndarray, amp: Versterker) -> np.ndarray:
+	"""A guitar amplifier and its cabinet, for a wave at four times the rate. In
+	front a pedal that keeps the lows out of the valves and pushes the middle;
+	two valves, the first a little lopsided; the middle taken out again; and a
+	cabinet, which has nothing above 5 kHz."""
+	x = peak(band(unit(x), 150, None, 1), FAST, 850, 8.0, 0.7)
+	x = np.tanh(amp.drive * x + 0.2) - np.tanh(0.2)
+	x = np.tanh(0.6 * amp.drive * band(x, 70, 6500, 1))
+	x = peak(peak(peak(x, FAST, 110, 3.0, 0.9), FAST, 600, -amp.scoop), FAST, 2800, 4.0, 1.0)
+	return band(band(x, 85, None, 2), None, 5000, 4)
 
 
 def noise(rng: np.random.Generator, t: np.ndarray) -> np.ndarray:
@@ -440,9 +583,10 @@ def metal(t: np.ndarray, base: float) -> np.ndarray:
 # Each returns (samples, their rate) for a rng and a MIDI note.
 
 
-def kick(rng: np.random.Generator, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-	"""The body and the click of both kicks."""
-	body = glide(t, (135.0, 0.030), (420.0, 0.0035), end=45.0)
+def kick(rng: np.random.Generator, t: np.ndarray, note: float) -> tuple[np.ndarray, np.ndarray]:
+	"""The body and the click of both kicks. The body falls to `note` Hz and
+	rings there, so that is the pitch of the kick."""
+	body = glide(t, (3.0 * note, 0.030), (9.3 * note, 0.0035), end=note)
 	body *= rise(t, 0.0006) * np.exp(-np.maximum(t - 0.07, 0.0) / 0.13)
 	click = band(noise(rng, t), 1800, 9000) * np.exp(-t / 0.0022)
 	click += 0.9 * np.sin(2 * np.pi * 2300 * t) * np.exp(-t / 0.0015)
@@ -451,17 +595,17 @@ def kick(rng: np.random.Generator, t: np.ndarray) -> tuple[np.ndarray, np.ndarra
 
 def klank_stamp(rng, midi):
 	t = times(0.45)
-	body, click = kick(rng, t)
+	body, click = kick(rng, t, pitch_of(midi))
 	# Part of the click goes round the saturation, which would swallow it.
 	return np.tanh(2.2 * body + 0.9 * click) + 0.55 * click, FAST
 
 
 def klank_stamp_hard(rng, midi):
 	t = times(0.5)
-	body, click = kick(rng, t)
-	# The grit: noise and an octave-and-fifth buzz, both opened by the body.
+	body, click = kick(rng, t, pitch_of(midi))
+	# The grit: noise and a buzz an octave and a fifth over the note, both opened by the body.
 	grit = band(noise(rng, t), 250, 3200) * (0.35 + 0.65 * np.abs(body)) * np.exp(-t / 0.09)
-	buzz = np.sin(6.0 * body + 1.2 * np.sin(2 * np.pi * 137.0 * t)) * np.exp(-t / 0.14)
+	buzz = np.sin(6.0 * body + 1.2 * np.sin(2 * np.pi * 3.0 * pitch_of(midi) * t)) * np.exp(-t / 0.14)
 	mid = unit(grit + 1.2 * band(buzz, 200, 4000))
 	x = np.clip(5.0 * body + 1.6 * click + mid, -1.0, 1.0)
 	# The body alone fills the clipper, so the mid is laid over it once more.
@@ -472,8 +616,9 @@ def klank_stamp_hard(rng, midi):
 
 def klank_klap(rng, midi):
 	t = times(0.35)
-	body = glide(t, (120.0, 0.012), end=190.0) * np.exp(-t / 0.055)
-	body += 0.5 * glide(t, (150.0, 0.008), end=331.0) * np.exp(-t / 0.035)
+	# The skin rings at the note and at its octave.
+	body = glide(t, (120.0, 0.012), end=pitch_of(midi)) * np.exp(-t / 0.055)
+	body += 0.5 * glide(t, (150.0, 0.008), end=2.0 * pitch_of(midi)) * np.exp(-t / 0.035)
 	hiss = band(noise(rng, t), 700, 7500)
 	crack = hiss * np.exp(-t / 0.018)
 	room = band(noise(rng, t), 500, 5200) * rise(t, 0.012) * np.exp(-t / 0.30) * gate(t, 0.20, 0.05)
@@ -505,10 +650,10 @@ def klank_ketel(rng, midi):
 		size = (0.7, 1.0, 0.85, 0.95, 0.6, 0.7, 0.5, 0.45, 0.4, 0.3, 0.25, 0.2)[i]
 		# A dented boiler: every mode is two, a little apart, and they beat.
 		for side in (-1, 1):
-			freq = 173.0 * ratio * (1.0 + side * rng.uniform(0.0008, 0.0035))
+			freq = pitch_of(midi) * ratio * (1.0 + side * rng.uniform(0.0008, 0.0035))
 			x += 0.5 * size * np.sin(2 * np.pi * freq * t + rng.uniform(0, 2 * np.pi)) * np.exp(-t / ring)
 	hammer = band(noise(rng, t), 900, 8000) * np.exp(-t / 0.004)
-	thud = glide(t, (90.0, 0.01), end=88.0) * np.exp(-t / 0.05)
+	thud = glide(t, (90.0, 0.01), end=pitch_of(midi) / 2.0) * np.exp(-t / 0.05)
 	return np.tanh(1.5 * (0.35 * x * rise(t, 0.0004) + 0.55 * hammer + 0.5 * thud)), FAST
 
 
@@ -516,20 +661,34 @@ def klank_zuiger(rng, midi):
 	t = times(0.3)
 	low = band(noise(rng, t), 350, 1500) * np.exp(-t / 0.075)
 	high = band(noise(rng, t), 1500, 6500) * np.exp(-t / 0.035)
-	chuff = (low + 0.8 * high) * rise(t, 0.009) * (0.8 + 0.2 * np.sin(2 * np.pi * 47.0 * t))
-	thump = glide(t, (70.0, 0.02), end=52.0) * rise(t, 0.001) * np.exp(-t / 0.075)
+	chuff = (low + 0.8 * high) * rise(t, 0.009) * (0.8 + 0.2 * np.sin(2 * np.pi * pitch_of(midi) / 2.0 * t))
+	thump = glide(t, (70.0, 0.012), end=pitch_of(midi)) * rise(t, 0.001) * np.exp(-t / 0.075)
 	return np.tanh(1.5 * (0.9 * thump + 0.85 * chuff)) * gate(t, 0.2, 0.1), FAST
 
 
 def klank_dreun(rng, midi):
 	t = times(2.5)
-	sub = glide(t, (85.0, 0.10), (160.0, 0.012), end=31.0) * rise(t, 0.0008) * np.exp(-t / 0.75)
-	sub += 0.35 * glide(t, (110.0, 0.10), end=62.5) * np.exp(-t / 0.35)
+	# It falls to the note, and a second voice to the octave over it.
+	sub = glide(t, (85.0, 0.10), (160.0, 0.012), end=pitch_of(midi)) * rise(t, 0.0008) * np.exp(-t / 0.75)
+	sub += 0.35 * glide(t, (110.0, 0.10), end=2.0 * pitch_of(midi)) * np.exp(-t / 0.35)
 	burst = band(noise(rng, t), 60, 9000) * np.exp(-t / 0.055)
 	smoke = band(noise(rng, t), 70, 900) * rise(t, 0.02) * np.exp(-t / 0.42)
 	rumble = band(noise(rng, t), 28, 140) * rise(t, 0.05) * np.exp(-t / 0.8)
 	x = np.tanh(1.8 * (sub + 0.8 * burst + 0.65 * smoke + 1.6 * rumble))
 	return x * gate(t, 1.7, 0.8), FAST
+
+
+def klank_bastrom(rng, midi):
+	"""Short enough for sixteenths (a longer one becomes one long hum under
+	them), and it has reached its note before it is gone: the body falls fast,
+	and a hard beater is heard through the guitars."""
+	t = times(0.2)
+	note = pitch_of(midi)
+	body = glide(t, (1.2 * note, 0.008), (5.0 * note, 0.002), end=note)
+	body *= rise(t, 0.0005) * np.exp(-np.maximum(t - 0.02, 0.0) / 0.04)
+	click = band(noise(rng, t), 2500, 9000) * np.exp(-t / 0.004)
+	click += 0.8 * np.sin(2 * np.pi * 3600 * t) * np.exp(-t / 0.0025)
+	return np.tanh(1.8 * body) + 0.8 * unit(click), FAST
 
 
 def klank_ruis_op(rng, midi):
@@ -610,6 +769,8 @@ def make(job: tuple[str, int, str]) -> tuple[str, int]:
 	instrument = BY_ID[id_]
 	if instrument.source == "synthese":
 		x = synthesise(instrument, midi)
+	elif instrument.amp:
+		x = amplified_note(instrument, midi, soundfont)
 	elif instrument.kind == "lus":
 		x = held_note(instrument, midi, soundfont)
 	else:
@@ -682,8 +843,8 @@ def measure(instrument: Instrument, midi: int, path: Path) -> dict:
 	if abs(np.mean(x)) > 1e-3:
 		faults.append("dc")
 	if instrument.pitch:
-		m["cent"], own, half = tuning(tuned_part(x, hz, instrument.kind), hz, midi, instrument.pitch)
-		if abs(m["cent"]) > MAX_CENT:
+		m["cent"], own, half = tuning(tuned_part(x, hz, instrument.kind, instrument.settled), hz, midi + instrument.period, instrument.pitch)
+		if abs(m["cent"]) > instrument.cents:
 			faults.append("tuning")
 		if instrument.pitch == "kam" and own < 0.7:
 			faults.append("not this note")
@@ -760,7 +921,13 @@ def write_list(measured: list[dict], chosen: list[Instrument]) -> None:
 				"midi": midi, "bestand": m["path"].name, "hz": m["hz"], "seconden": round(m["seconds"], 4),
 				"piek_db": round(m["peak"], 1), "rms_db": round(m["rms"], 1),
 				"cent": None if m["cent"] is None else round(m["cent"], 1) + 0.0})
-		source = "synthese" if instrument.source == "synthese" else "FluidR3_GM program %d (%s)" % (instrument.source, instrument.name)
+		source = "synthese"
+		if instrument.keys:
+			source = "FluidR3_GM drum kit %d (%s)" % (instrument.source, instrument.name)
+		elif instrument.source != "synthese":
+			source = "FluidR3_GM program %d (%s)" % (instrument.source, instrument.name)
+			if instrument.amp:
+				source += ", as a chord through the amplifier of tools/maak_klanken.py"
 		new[instrument.id] = {"soort": instrument.kind, "bron": source, "monsters": samples}
 	path.write_text(json.dumps(new, indent="\t") + "\n")
 
@@ -892,6 +1059,7 @@ def main() -> int:
 		match = re.fullmatch(r"(.+)_\d{3}\.wav", path.name)
 		if match and BY_ID.get(match[1]) in chosen and path.name not in wanted:
 			path.unlink()
+			path.with_name(path.name + ".import").unlink(missing_ok=True)
 	write_list(measured, chosen)
 	changed = import_settings()
 	if changed:

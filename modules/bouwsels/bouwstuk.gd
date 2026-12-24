@@ -18,11 +18,19 @@ extends StaticBody3D
 ##
 ## A kind with Stretching limits may be placed a little longer, shorter,
 ## shifted or sloped to close a gap that almost fits (`rek`, passen.gd): the
-## module calls stretch() on the placed piece and on the ghost.
+## module calls stretch() on the placed piece and on the ghost. Its model is
+## then cut to measure (maatwerk.gd), not pulled: planks keep their width and
+## their paint, posts their thickness.
+##
+## A kind that is `drawn` (the glijbaan) is made to measure by the player's
+## hand, with the same `rek`: the first click sets where it begins, the second
+## where it ends, anywhere within its Stretching limits. Its price goes with
+## its length (`cost_by_length`).
 
 const Layers = preload("res://core/layers.gd")
 const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const Passen = preload("res://modules/bouwsels/passen.gd")
+const Maatwerk = preload("res://modules/bouwsels/maatwerk.gd")
 
 @export_group("Kind")
 ## What code and other players' games call this kind. Keep it short and stable.
@@ -77,13 +85,52 @@ const Passen = preload("res://modules/bouwsels/passen.gd")
 ## near where it lands. These are how far, in metres. All zero: this kind
 ## does not stretch.
 ## How much shorter the piece may get along the line between the two sockets.
-@export_range(0.0, 4.0, 0.05) var stretch_shorter := 0.0
+@export_range(0.0, 16.0, 0.05) var stretch_shorter := 0.0
 ## How much longer the piece may get along the line between the two sockets.
-@export_range(0.0, 4.0, 0.05) var stretch_longer := 0.0
+@export_range(0.0, 16.0, 0.05) var stretch_longer := 0.0
 ## How far its far end may move sideways.
-@export_range(0.0, 2.0, 0.05) var stretch_aside := 0.0
+@export_range(0.0, 8.0, 0.05) var stretch_aside := 0.0
 ## How far its far end may move up or down.
-@export_range(0.0, 2.0, 0.05) var stretch_rise := 0.0
+@export_range(0.0, 8.0, 0.05) var stretch_rise := 0.0
+## The steepest the line between the two sockets may run, in degrees: a short
+## piece does not take all of `stretch_rise`. 0: as steep as that lets it.
+@export_range(0.0, 60.0, 1.0) var stretch_slope := 0.0
+## A stretched piece is cut to measure. A part of its model that runs along
+## at least this share of the line between the two sockets (the planks, a
+## beam under them) is sawn shorter, or goes on with the same planks again:
+## its paint keeps its scale. A shorter part (a post, a beam across) keeps
+## its size and moves along. A part is what hangs together in the model:
+## boards that share a corner.
+@export_range(0.05, 1.0, 0.05) var stretch_cut_share := 0.5
+
+@export_group("Drawing out")
+## On: the player draws this kind out. The first click sets where it begins:
+## on a free socket, or on the ground. The second sets where it ends: on a
+## free socket by where they aim, or as far toward that spot as the
+## Stretching limits above let it. The kind needs two sockets that face
+## opposite ways. Off: one click places it as the scene made it.
+@export var drawn := false
+## How far a drawn piece that begins on a socket may head off from straight
+## on, in degrees. Both its ends then lie flush: against the socket it begins
+## on, and its far face is turned twice as far, so the next piece carries on
+## along the bend and a line of them curves; where two such pieces meet, the
+## line kinks by what both head off. 0: from a socket it only goes straight
+## on. A kind that bends leans to reach a socket and does not shift:
+## `stretch_aside` then does not count.
+@export_range(0.0, 30.0, 0.25) var draw_bend := 0.0
+## A drawn piece heads off in steps of this many degrees.
+@export_range(0.25, 30.0, 0.25) var draw_bend_step := 3.75
+## The length of a drawn piece goes in steps of this many metres, unless its
+## far end joins a socket.
+@export_range(0.05, 4.0, 0.05) var draw_step := 0.5
+## While drawing, the wheel moves the far end up or down this many metres a
+## notch, within `stretch_rise` and `stretch_slope`, never lower than standing
+## on the ground.
+@export_range(0.05, 4.0, 0.05) var lift_step := 0.5
+## How much of `cost` goes with the length of the line between the two
+## sockets. 1: a piece twice as long as the scene made it costs twice as
+## much, one half as long half. 0: every length costs the same.
+@export_range(0.0, 1.0, 0.05) var cost_by_length := 0.0
 
 var structure_id := -1
 var is_ghost := false
@@ -93,6 +140,8 @@ var _rope: MeshInstance3D
 var _ghost_material: Material
 ## Each child as the scene made it, before stretch() changed it: node -> {xf, shape}.
 var _rest: Dictionary = {}
+## The mesh of each MeshInstance3D of the model, before stretch() cut it.
+var _rest_meshes: Dictionary = {}
 ## The sockets as the scene placed them, read once: a ghost drops its sockets
 ## but still stretches by them.
 var _own_sockets: Array[Dictionary] = []
@@ -108,26 +157,47 @@ func sockets(rek: Variant = null) -> Array[Dictionary]:
 		_own_sockets_read = true
 	if rek == null:
 		return _own_sockets.duplicate(true)
-	var by := deformation(rek)
+	var shape := warp(rek)
 	var out: Array[Dictionary] = []
 	for socket in _own_sockets:
 		var moved := socket.duplicate(true)
-		var rest: Transform3D = socket["xf"]
-		moved["xf"] = Transform3D(rest.basis, by * rest.origin)
+		moved["xf"] = Passen.warped_socket(shape, socket["xf"])
 		out.append(moved)
 	return out
 
 
-## How far this kind may stretch, for passen.gd: {shorter, longer, aside, rise}.
+## How far this kind may stretch, for passen.gd: {shorter, longer, aside, rise, slope, bend}.
 func stretch_limits() -> Dictionary:
-	return {"shorter": stretch_shorter, "longer": stretch_longer, "aside": stretch_aside, "rise": stretch_rise}
+	return {
+		"shorter": stretch_shorter, "longer": stretch_longer, "aside": stretch_aside, "rise": stretch_rise, "slope": stretch_slope,
+		"bend": draw_bend if drawn else 0.0,
+	}
+
+
+## How long the line between the two sockets of a `rek` is, in metres; 0
+## without one.
+func length(rek: Variant) -> float:
+	if rek == null:
+		return 0.0
+	var own := sockets()
+	return ((own[rek["b"]]["xf"] as Transform3D).origin + (rek["d"] as Vector3) - (own[rek["a"]]["xf"] as Transform3D).origin).length()
+
+
+## What this kind costs stretched by `rek`, before any discount: `cost`, of
+## which the share `cost_by_length` goes with its length.
+func price(rek: Variant = null) -> float:
+	if rek == null or cost_by_length <= 0.0:
+		return cost
+	var own := sockets()
+	var made := (own[rek["b"]]["xf"] as Transform3D).origin.distance_to((own[rek["a"]]["xf"] as Transform3D).origin)
+	return cost * (1.0 + cost_by_length * (length(rek) / maxf(made, 0.001) - 1.0))
 
 
 ## The collision shapes of this kind, in piece space: [{shape, xf}]. With a
 ## `rek` each is a convex shape of its stretched corners, at the origin:
 ## physics takes no skewed or scaled body, so the shape itself is bent.
 func shapes(rek: Variant = null) -> Array[Dictionary]:
-	var by := deformation(rek) if rek != null else Transform3D.IDENTITY
+	var shape := warp(rek) if rek != null else {}
 	var out: Array[Dictionary] = []
 	for child in get_children():
 		if not (child is CollisionShape3D):
@@ -142,7 +212,7 @@ func shapes(rek: Variant = null) -> Array[Dictionary]:
 		var mesh := (rest["shape"] as Shape3D).get_debug_mesh()
 		for surface in mesh.get_surface_count():
 			for vertex: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
-				points.append(by * ((rest["xf"] as Transform3D) * vertex))
+				points.append(Passen.warped(shape, (rest["xf"] as Transform3D) * vertex))
 		var bent := ConvexPolygonShape3D.new()
 		bent.points = points
 		out.append({"shape": bent, "xf": Transform3D.IDENTITY})
@@ -150,20 +220,31 @@ func shapes(rek: Variant = null) -> Array[Dictionary]:
 
 
 ## The deformation a `rek` {a, b, d} stands for, in piece space (passen.gd
-## stretch()), from where sockets a and b stand in the scene.
+## stretch()), from where sockets a and b stand in the scene. Not all of it
+## for a rek with a `turn`: see warp().
 func deformation(rek: Dictionary) -> Transform3D:
 	var own := sockets()
 	return Passen.stretch((own[rek["a"]]["xf"] as Transform3D).origin, (own[rek["b"]]["xf"] as Transform3D).origin, rek["d"])
 
 
+## How a `rek` {a, b, d, turn} shapes this kind, for passen.gd warped(): a
+## point of the piece goes to Passen.warped(warp(rek), point).
+func warp(rek: Dictionary) -> Dictionary:
+	var own := sockets()
+	return Passen.warp((own[rek["a"]]["xf"] as Transform3D).origin, (own[rek["b"]]["xf"] as Transform3D).origin, rek["d"], float(rek.get("turn", 0.0)))
+
+
 ## Stretches this instance as `rek` says, or gives it back its own shape with
 ## null; a placed piece and the ghost both use it. Its collision shapes are
-## bent (shapes()), its model and any other look take the deformation as
-## their transform, and its sockets move with it and keep their heading, so
-## the far one lands on the socket it reaches. The body itself keeps its
-## plain turn and place.
+## bent (shapes()), its model is cut to measure (maatwerk.gd), and its sockets
+## move with it, so the far one lands on the socket it reaches; they keep
+## their heading, but for a rek with a `turn`, which turns the far one with
+## its face. A child without a mesh that can be cut (a lamp, a marker) takes
+## the deformation as its transform. The body itself keeps its plain turn and
+## place.
 func stretch(rek: Variant) -> void:
 	var by := deformation(rek) if rek != null else Transform3D.IDENTITY
+	var shape := warp(rek) if rek != null else {}
 	var bent := shapes(rek)
 	for child in get_children():
 		if not (child is Node3D):
@@ -172,13 +253,49 @@ func stretch(rek: Variant) -> void:
 		_rest[child] = rest
 		if child is CollisionShape3D:
 			if rest["shape"] != null:
-				var shape: Dictionary = bent.pop_front()
-				(child as CollisionShape3D).shape = shape["shape"]
-				(child as CollisionShape3D).transform = shape["xf"]
+				var made: Dictionary = bent.pop_front()
+				(child as CollisionShape3D).shape = made["shape"]
+				(child as CollisionShape3D).transform = made["xf"]
 		elif child is Aansluiting:
-			(child as Node3D).transform = Transform3D((rest["xf"] as Transform3D).basis, by * (rest["xf"] as Transform3D).origin)
+			(child as Node3D).transform = Passen.warped_socket(shape, rest["xf"]) if rek != null else (rest["xf"] as Transform3D)
+		elif _cut(child as Node3D, rest["xf"], rek):
+			(child as Node3D).transform = rest["xf"]
 		else:
 			(child as Node3D).transform = by * (rest["xf"] as Transform3D)
+
+
+## Gives every mesh under `look`, a child that stands at `rest`, its shape for
+## `rek`: cut to measure, or its own with null. False when there is no mesh
+## under it or one cannot be cut; they then all keep their own.
+func _cut(look: Node3D, rest: Transform3D, rek: Variant) -> bool:
+	var instances: Array[MeshInstance3D] = []
+	if look is MeshInstance3D:
+		instances.append(look as MeshInstance3D)
+	for node in look.find_children("*", "MeshInstance3D", true, false):
+		instances.append(node as MeshInstance3D)
+	var own := sockets()
+	var cut := {}  # MeshInstance3D -> Mesh
+	for instance in instances:
+		if not _rest_meshes.has(instance):
+			_rest_meshes[instance] = instance.mesh
+		if rek == null:
+			cut[instance] = _rest_meshes[instance]
+			continue
+		# Where the mesh stands in the piece, before any stretch.
+		var to_piece := Transform3D.IDENTITY
+		var at: Node3D = instance
+		while at != look:
+			to_piece = at.transform * to_piece
+			at = at.get_parent()
+		var made := Maatwerk.cut(_rest_meshes[instance] as ArrayMesh, rest * to_piece, (own[rek["a"]]["xf"] as Transform3D).origin,
+				(own[rek["b"]]["xf"] as Transform3D).origin, rek["d"], stretch_cut_share, float(rek.get("turn", 0.0)))
+		if made == null:
+			cut.clear()
+			break
+		cut[instance] = made
+	for instance in instances:
+		instance.mesh = cut.get(instance, _rest_meshes[instance])
+	return not cut.is_empty()
 
 
 func _rest_of(child: Node) -> Dictionary:

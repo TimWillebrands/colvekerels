@@ -18,12 +18,16 @@ const INK := &"OpschriftInkt"
 
 
 ## Set the label's font_size first: the outline is a share of it
-## (`outline_percent` in the theme).
+## (`outline_percent` in the theme). Set no_depth_test first too, on a label
+## that shows through what stands before it (a ghost's reason, a number over a
+## hit).
 static func dress(label: Label3D, style := TEXT) -> void:
 	label.font = THEME.get_font(&"font", style)
 	label.modulate = THEME.get_color(&"font_color", style)
 	label.outline_modulate = THEME.get_color(&"font_outline_color", style)
 	label.outline_size = roundi(label.font_size * THEME.get_constant(&"outline_percent", style) / 100.0)
-	# Cut out, so the letters stand at their own depth: the lens then blurs
-	# them as far as they are, not as far as the sky behind them.
-	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	# Cut out, so the letters stand at their own depth, in front of their
+	# outline. A label that shows through everything has no depth to go by:
+	# its letters lie over their outline by render_priority, which the engine
+	# follows for blended text only. Cut out, the outline is drawn over them.
+	label.alpha_cut = Label3D.ALPHA_CUT_DISABLED if label.no_depth_test else Label3D.ALPHA_CUT_DISCARD

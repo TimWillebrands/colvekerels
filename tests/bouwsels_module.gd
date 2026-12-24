@@ -5,12 +5,13 @@ extends "res://core/module.gd"
 ##       --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn \
 ##       --with=test:res://tests/bouwsels_module.gd
 ##
-## First how pieces join and stretch (passen.gd on its own, no scene) and a
-## deck instance stretched, then the host's
+## First how pieces join and stretch (passen.gd on its own, no scene), a
+## deck instance stretched and its model cut to measure, then the host's
 ## rules with stand-in "treasury" and "progress" that come and go, removing
 ## and the refund, the support rule, decks against a tower's sides, a tower
-## placed against a deck's edge, a row toward a tower (straight and turned)
-## closed by a stretched deck that a kolver walks over, a forged stretch
+## placed against a deck's edge, a row toward a tower (straight and turned,
+## 2.4 m and 0.6 m short of it) closed by a stretched deck that a kolver walks
+## over, a forged stretch
 ## refused, pieces over the road (on it, too low, high enough, long, sloped,
 ## stretched, a zipline's poles, a level's own piece), the two-point piece, a real kolver
 ## walking from deck to deck and jumping onto a stacked one, building out of a
@@ -24,6 +25,7 @@ extends "res://core/module.gd"
 ## compares them.
 
 const Passen = preload("res://modules/bouwsels/passen.gd")
+const Maatwerk = preload("res://modules/bouwsels/maatwerk.gd")
 const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 
 class StillBrain extends RefCounted:
@@ -124,7 +126,10 @@ func _run_solo() -> void:
 
 	_joining()
 	_stretching()
+	_drawing()
 	_stretched_instance()
+	_cut_to_measure()
+	_bent_instance()
 
 	var pad: Node = arena.markers(&"pad")[0]
 	var open := _open_spot(pad, structures, kolvers)
@@ -138,8 +143,10 @@ func _run_solo() -> void:
 	await _support(structures, kolvers, open)
 	await _tower_sides(structures, kolvers, open)
 	await _tower_joins(structures, kolvers, open)
-	await _stretched_row(structures, kolvers, open, 0.0)
-	await _stretched_row(structures, kolvers, open, 10.0)
+	await _stretched_row(structures, kolvers, open, 0.0, 2.4)
+	await _stretched_row(structures, kolvers, open, 10.0, 2.4)
+	await _stretched_row(structures, kolvers, open, 0.0, 0.6)
+	await _stretched_row(structures, kolvers, open, 10.0, 0.6)
 	await _forged(structures, kolvers, open)
 	await _two_points(structures, kolvers, open)
 	await _walking(structures, kolvers, open)
@@ -246,19 +253,25 @@ func _stretching() -> void:
 	var proto: Node = (load("res://modules/bouwsels/vlonder.tscn") as PackedScene).instantiate()
 	var limits: Dictionary = proto.stretch_limits()
 	proto.free()
-	_expect("the vlonder may get 1 m shorter or longer and move 0.4 m aside or up", limits == {"shorter": 1.0, "longer": 1.0, "aside": 0.4, "rise": 0.4}, limits)
+	_expect("the vlonder may get 1.75 m shorter or 1 m longer and move 0.4 m aside or up, at any slope",
+		limits == {"shorter": 1.75, "longer": 1.0, "aside": 0.4, "rise": 0.4, "slope": 0.0, "bend": 0.0}, limits)
 	var options := {"snap_radius": 1.5, "grid": 2.0, "ground": func(_x: float, _z: float) -> float: return 0.0,
 		"stretch": limits, "stretch_angle": 20.0}
 	var aim := {"point": Vector3(1.2, 0.45, 0.1), "yaw": 0.0}
+	# Where the game aims from a deck with a look out over its edge: the edge
+	# itself. A wall under a metre off is then within snap_radius too.
+	var at_edge := {"point": Vector3(1.0, 0.5, 0.0), "yaw": 0.0}
 	# The far edge of the new deck lands at x 3; each wall stands somewhere else.
 	for case: Array in [
-			["a gap of 2.3 m", Vector3(3.3, 0.5, 0), 0.0, 0.3],
-			["a gap of 1.6 m", Vector3(2.6, 0.5, 0), 0.0, -0.4],
-			["0.3 m aside", Vector3(3.0, 0.5, 0.3), 0.0, 0.0],
-			["0.3 m up and 0.2 m further", Vector3(3.2, 0.8, 0), 0.0, 0.2],
-			["a wall turned 15 degrees", Vector3(3.4, 0.5, 0.1), 15.0, 0.4]]:
+			["a gap of 2.3 m", Vector3(3.3, 0.5, 0), 0.0, 0.3, aim],
+			["a gap of 1.6 m", Vector3(2.6, 0.5, 0), 0.0, -0.4, aim],
+			["a gap of 0.6 m", Vector3(1.6, 0.5, 0), 0.0, -1.4, at_edge],
+			["a gap of 0.3 m, 0.3 m aside", Vector3(1.3, 0.5, 0.3), 0.0, -1.7, at_edge],
+			["0.3 m aside", Vector3(3.0, 0.5, 0.3), 0.0, 0.0, aim],
+			["0.3 m up and 0.2 m further", Vector3(3.2, 0.8, 0), 0.0, 0.2, aim],
+			["a wall turned 15 degrees", Vector3(3.4, 0.5, 0.1), 15.0, 0.4, aim]]:
 		var wall := _wall(case[1], case[2])
-		var found := Passen.candidates(deck, _with(placed, wall), aim, 0, 0, options)
+		var found := Passen.candidates(deck, _with(placed, wall), case[4], 0, 0, options)
 		var what := "with %s the last deck stretches" % case[0]
 		if found.is_empty() or not found[0].has("rek"):
 			_expect(what, false, found)
@@ -274,12 +287,12 @@ func _stretching() -> void:
 			and absf(along - case[3]) < 0.001 and found[0]["far"] == placed.size(),
 			"%s: far end %.3f m off the wall, near end %.3f m off the edge, %.2f m along" % [rek, reaches, stays, along])
 	for case: Array in [
-			["a gap of 3.2 m", Vector3(4.2, 0.5, 0), 0.0],
-			["a gap of 0.9 m", Vector3(1.9, 0.5, 0), 0.0],
-			["0.5 m aside", Vector3(3.0, 0.5, 0.5), 0.0],
-			["0.5 m up", Vector3(3.0, 1.0, 0), 0.0],
-			["a wall turned 25 degrees", Vector3(3.2, 0.5, 0), 25.0]]:
-		var found := Passen.candidates(deck, _with(placed, _wall(case[1], case[2])), aim, 0, 0, options)
+			["a gap of 3.2 m", Vector3(4.2, 0.5, 0), 0.0, aim],
+			["a gap of 0.2 m", Vector3(1.2, 0.5, 0), 0.0, at_edge],
+			["0.5 m aside", Vector3(3.0, 0.5, 0.5), 0.0, aim],
+			["0.5 m up", Vector3(3.0, 1.0, 0), 0.0, aim],
+			["a wall turned 25 degrees", Vector3(3.2, 0.5, 0), 25.0, aim]]:
+		var found := Passen.candidates(deck, _with(placed, _wall(case[1], case[2])), case[3], 0, 0, options)
 		_expect("with %s the deck does not stretch" % case[0], not found.is_empty() and not found[0].has("rek")
 			and (found[0]["xf"] as Transform3D).origin.distance_to(Vector3(2, 0, 0)) < 0.01, found.slice(0, 1))
 	var exact := Passen.candidates(deck, _with(placed, _wall(Vector3(3, 0.5, 0), 0.0)), aim, 0, 0, options)
@@ -291,7 +304,9 @@ func _stretching() -> void:
 	# What the host accepts from a peer.
 	var good := {"a": 2, "b": 3, "d": Vector3(0.3, 0, 0)}
 	_expect("the host takes a rek within the limits", Passen.rek_ok(good, deck, limits), good)
-	for bad: Variant in [{"a": 2, "b": 3, "d": Vector3(1.3, 0, 0)}, {"a": 2, "b": 3, "d": Vector3(0, 0, 0.5)},
+	var short := {"a": 2, "b": 3, "d": Vector3(-1.7, 0, 0)}
+	_expect("the host takes a deck 0.3 m long", Passen.rek_ok(short, deck, limits), short)
+	for bad: Variant in [{"a": 2, "b": 3, "d": Vector3(1.3, 0, 0)}, {"a": 2, "b": 3, "d": Vector3(-1.8, 0, 0)}, {"a": 2, "b": 3, "d": Vector3(0, 0, 0.5)},
 			{"a": 2, "b": 2, "d": Vector3.ZERO}, {"a": 0, "b": 2, "d": Vector3.ZERO}, {"a": 2, "b": 9, "d": Vector3.ZERO},
 			{"a": 2, "b": 3}, "rek"]:
 		_expect("the host refuses rek %s" % [bad], not Passen.rek_ok(bad, deck, limits), bad)
@@ -300,12 +315,216 @@ func _stretching() -> void:
 
 ## A deck instance stretched 0.4 m longer and 0.2 m aside at its +X edge:
 ## its far socket and the far side of its planks move there, its near side
-## stays, the model follows, and stretch(null) gives the deck its own shape
-## back. A ghost (no sockets) stretches the same way.
+## stays, its model is cut to reach there and stays where it is, and
+## stretch(null) gives the deck its own shape back. A ghost (no sockets)
+## stretches the same way.
+## A glijbaan drawn out (passen.gd draw()): its near socket, at z = -4 of a
+## piece at the origin and 2.5 m up, stays; its far socket goes where the aim
+## is, within the glijbaan's limits.
+func _drawing() -> void:
+	var ramp := _sockets_of("glijbaan")
+	var proto: Node = (load("res://modules/bouwsels/glijbaan.tscn") as PackedScene).instantiate()
+	var limits: Dictionary = proto.stretch_limits()
+	_expect("the glijbaan is drawn out: 6 m shorter to 8 m longer, 4 m up or down, no steeper than 30 degrees, heading off up to 7.5 degrees",
+		proto.get("drawn") == true and limits == {"shorter": 6.0, "longer": 8.0, "aside": 2.0, "rise": 4.0, "slope": 30.0, "bend": 7.5}
+		and proto.get("draw_bend_step") == 3.75, limits)
+	var cost := float(proto.get("cost"))
+	var prices := [proto.price(null), proto.price({"a": 1, "b": 0, "d": Vector3(0, 0, -4)}), proto.price({"a": 1, "b": 0, "d": Vector3(0, 0, 8)}),
+		proto.price({"a": 1, "b": 0, "d": Vector3(0, 0, -6)})]
+	_expect("its price goes with its length", prices == [cost, cost * 0.5, cost * 2.0, cost * 0.25], prices)
+	_expect("a rek says how long it is", is_equal_approx(proto.length({"a": 1, "b": 0, "d": Vector3(0, 3, -4)}), 5.0), proto.length({"a": 1, "b": 0, "d": Vector3(0, 3, -4)}))
+	proto.free()
+	_expect("it is drawn from its back end to its front end", Passen.ends(ramp) == [1, 0], Passen.ends(ramp))
+	_expect("a bocht has no two ends that face opposite ways to draw between", Passen.ends(_sockets_of("glijbaan_bocht")) == [-1, -1], Passen.ends(_sockets_of("glijbaan_bocht")))
+	var none: Array[Dictionary] = []
+	var options := {"stretch": limits, "stretch_angle": 20.0, "snap_radius": 1.5, "step": 0.5, "turn_step": 15.0, "bend_step": 3.75, "lift": 0.0,
+		"ground": func(_x: float, _z: float) -> float: return 0.0}
+	var near := Vector3(0, 2.5, -4)
+	var here := Transform3D.IDENTITY
+
+	# The length: toward the aim in steps, between the shortest and the longest.
+	var made := Passen.draw(ramp, 1, here, false, Vector3(0, 0, 5.3), none, null, options)
+	_expect("it goes toward the aim, its length in steps of half a metre, level with its beginning",
+		(made["end"] as Vector3).distance_to(Vector3(0, 2.5, 5.5)) < 0.001 and is_equal_approx(made["length"], 9.5)
+		and (made["rek"]["d"] as Vector3).distance_to(Vector3(0, 0, 1.5)) < 0.001 and made["rek"]["a"] == 1 and made["rek"]["b"] == 0
+		and (made["xf"] as Transform3D).is_equal_approx(here) and made["far"] == -1, made)
+	made = Passen.draw(ramp, 1, here, false, near, none, null, options)
+	_expect("with the aim on its beginning it is its shortest self", is_equal_approx(made["length"], 2.0) and (made["end"] as Vector3).distance_to(Vector3(0, 2.5, -2)) < 0.001, made)
+	made = Passen.draw(ramp, 1, here, false, Vector3(0, 0, 40), none, null, options)
+	_expect("it stops at its longest", is_equal_approx(made["length"], 16.0) and Passen.rek_ok(made["rek"], ramp, limits), made)
+	made = Passen.draw(ramp, 1, here, false, Vector3(0, 0, 4.1), none, null, options)
+	_expect("at the length the scene made it, it has no rek", made["rek"] == null and is_equal_approx(made["length"], 8.0), made)
+
+	# The heading: one that begins on the ground turns about its beginning,
+	# one that begins on a socket stays flush there and heads off a little.
+	var aside := near + Basis(Vector3.UP, deg_to_rad(40.0)) * Vector3(0, -2.5, 7.2)
+	made = Passen.draw(ramp, 1, here, false, aside, none, null, options)
+	var heading := Basis(Vector3.UP, deg_to_rad(45.0)) * Vector3.BACK
+	var turned: Transform3D = made["xf"]
+	_expect("begun on the ground it turns toward the aim in steps of 15 degrees, about its beginning",
+		(made["end"] as Vector3).distance_to(near + heading * 7.0) < 0.001 and (turned * (ramp[1]["xf"] as Transform3D).origin).distance_to(near) < 0.001
+		and turned.basis.z.distance_to(heading) < 0.001 and (made["rek"]["d"] as Vector3).distance_to(Vector3(0, 0, -1)) < 0.001, made)
+	made = Passen.draw(ramp, 1, here, true, Vector3(0.2, 0, 3.2), none, null, options)
+	_expect("begun on a socket it goes straight on while the aim is nearly ahead",
+		(made["xf"] as Transform3D).is_equal_approx(here) and (made["end"] as Vector3).distance_to(Vector3(0, 2.5, 3.0)) < 0.001
+		and not (made["rek"] as Dictionary).has("turn"), made)
+	made = Passen.draw(ramp, 1, here, true, aside, none, null, options)
+	var bent := Basis(Vector3.UP, deg_to_rad(7.5)) * Vector3.BACK
+	var bent_rek: Dictionary = made["rek"]
+	_expect("with the aim aside it heads off, no further than 7.5 degrees, and stays where it began; its far face is turned twice as far",
+		(made["xf"] as Transform3D).is_equal_approx(here) and (made["end"] as Vector3).distance_to(near + bent * 6.0) < 0.001
+		and is_equal_approx(made["length"], 6.0) and is_equal_approx(bent_rek["turn"], deg_to_rad(15.0)) and Passen.rek_ok(bent_rek, ramp, limits), made)
+	made = Passen.draw(ramp, 1, here, true, near + Basis(Vector3.UP, deg_to_rad(-4.5)) * Vector3(0, -2.5, 7.2), none, null, options)
+	_expect("it heads off in steps of 3.75 degrees, to either side",
+		(made["end"] as Vector3).distance_to(near + Basis(Vector3.UP, deg_to_rad(-3.75)) * Vector3.BACK * 7.0) < 0.001
+		and is_equal_approx(made["rek"]["turn"], deg_to_rad(-7.5)), made)
+	made = Passen.draw(ramp, 1, here, true, near, none, null, options)
+	_expect("bent, its shortest self is still 2 m and the host takes it", is_equal_approx(made["length"], 2.0), made)
+	made = Passen.draw(ramp, 1, here, true, near + bent * 2.1 + Vector3.DOWN * 2.5, none, null, options)
+	_expect("its shortest self heads off too, and the host takes it", is_equal_approx(made["length"], 2.0)
+		and is_equal_approx(made["rek"]["turn"], deg_to_rad(15.0)) and Passen.rek_ok(made["rek"], ramp, limits), made)
+	# Under the click that set its beginning the aim is still by that
+	# beginning, anywhere in the cell: the piece does not swing round to it.
+	var by_start := near + Vector3(1.2, -2.5, -0.7)
+	var slanted := Transform3D(Basis(Vector3.UP, deg_to_rad(30.0)), Vector3.ZERO)
+	slanted.origin = near - slanted.basis * near
+	for joined: bool in [false, true]:
+		made = Passen.draw(ramp, 1, slanted, joined, by_start, none, null, options)
+		_expect("with the aim nearer its beginning than 2 m it keeps its heading (%s)" % ("on a socket" if joined else "on the ground"),
+			(made["xf"] as Transform3D).is_equal_approx(slanted) and is_equal_approx(made["length"], 2.0)
+			and (made["end"] as Vector3).distance_to(near + slanted.basis.z * 2.0) < 0.001 and not (made["rek"] as Dictionary).has("turn"), made)
+	made = Passen.draw(ramp, 1, here, true, aside, none, null, options.merged({"stretch": limits.merged({"bend": 0.0}, true)}, true))
+	_expect("a kind that does not bend goes straight on from a socket, as far as the aim is along it",
+		(made["xf"] as Transform3D).is_equal_approx(here) and (made["end"] as Vector3).distance_to(Vector3(0, 2.5, 1.5)) < 0.001, made)
+	# What the bend does to its shape: the near face stays, the far face turns.
+	var shape := Passen.warp(near, Vector3(0, 2.5, 4), bent_rek["d"], bent_rek["turn"])
+	var turned_out := Basis(Vector3.UP, deg_to_rad(15.0)) * Vector3.BACK
+	var far_face: Array = [Vector3(0, 2.5, 4), Vector3(-2, 0, 4), Vector3(2, 0, 4)].map(func(p: Vector3) -> Vector3: return Passen.warped(shape, p))
+	_expect("the far face of a bent piece is upright, turned 15 degrees, level and as wide as it was",
+		far_face.all(func(p: Vector3) -> bool: return absf((p - near - bent * 6.0).dot(turned_out)) < 0.001)
+		and absf((far_face[1] as Vector3).distance_to(far_face[2]) - 4.0) < 0.001 and is_zero_approx((far_face[1] as Vector3).y) and is_zero_approx((far_face[2] as Vector3).y), far_face)
+	_expect("its near face stays as it was", [near, Vector3(-2, 0, -4), Vector3(2, 0, -4)].all(
+		func(p: Vector3) -> bool: return Passen.warped(shape, p).distance_to(p) < 0.001), shape)
+	var far_socket := Passen.warped_socket(shape, ramp[0]["xf"])
+	_expect("its far socket faces out of that face, its near socket stays", far_socket.origin.distance_to(near + bent * 6.0) < 0.001
+		and far_socket.basis.z.distance_to(turned_out) < 0.001 and Passen.warped_socket(shape, ramp[1]["xf"]).is_equal_approx(ramp[1]["xf"]), far_socket)
+
+	# The far end joins a free socket by the aimed spot that faces back at it.
+	var wall := func(at: Vector3, degrees: float) -> Array[Dictionary]:
+		var basis := Basis(Vector3.UP, PI + deg_to_rad(degrees))
+		var out: Array[Dictionary] = [{"kind": &"rand", "fits": [&"rand"], "twists": false, "width": 2.0,
+			"xf": Transform3D(basis, at), "piece": -7, "base": basis, "taken": false}]
+		return out
+	var edge := Vector3(0.6, 3.5, 7.0)
+	var by_edge := Vector3(0.5, 0, 7.4)
+	made = Passen.draw(ramp, 1, here, true, by_edge, wall.call(edge, 0.0), null, options)
+	_expect("its far end joins a free socket by the aimed spot: aside, higher and longer",
+		made["far"] == 0 and (made["end"] as Vector3).distance_to(edge) < 0.001 and (made["rek"]["d"] as Vector3).distance_to(Vector3(0.6, 1.0, 3.0)) < 0.001
+		and Passen.rek_ok(made["rek"], ramp, limits), made)
+	_expect("to a socket that faces straight back its far face is not turned", not (made["rek"] as Dictionary).has("turn"), made)
+	var off: Array[Dictionary] = wall.call(edge, 10.0)
+	made = Passen.draw(ramp, 1, here, true, by_edge, off, null, options)
+	shape = Passen.warp(near, Vector3(0, 2.5, 4), made["rek"]["d"], made["rek"]["turn"]) if made["far"] == 0 else {}
+	_expect("begun on a socket it stays where it began and turns its far face to a socket that faces 10 degrees off",
+		made["far"] == 0 and (made["xf"] as Transform3D).is_equal_approx(here) and (made["end"] as Vector3).distance_to(edge) < 0.001
+		and is_equal_approx(made["rek"]["turn"], deg_to_rad(10.0)) and Passen.rek_ok(made["rek"], ramp, limits)
+		and Passen.warped_socket(shape, ramp[0]["xf"]).basis.z.distance_to(-(off[0]["xf"] as Transform3D).basis.z) < 0.001, made)
+	made = Passen.draw(ramp, 1, here, true, Vector3(3.1, 0, 7.4), wall.call(edge + Vector3(2.5, 0, 0), 0.0), null, options)
+	_expect("it leans to reach a socket 3 m aside", made["far"] == 0 and Passen.rek_ok(made["rek"], ramp, limits), made)
+	made = Passen.draw(ramp, 1, here, true, Vector3(3.1, 0, 7.4), wall.call(edge + Vector3(2.5, 0, 0), 0.0), null,
+		options.merged({"stretch": limits.merged({"bend": 0.0}, true)}, true))
+	_expect("a kind that does not bend shifts no further than 2 m aside", made["far"] == -1, made)
+	made = Passen.draw(ramp, 1, here, false, by_edge, wall.call(edge, 10.0), null, options)
+	turned = made["xf"]
+	_expect("begun on the ground it turns to lie flush against that socket",
+		made["far"] == 0 and turned.basis.z.distance_to(Basis(Vector3.UP, deg_to_rad(10.0)) * Vector3.BACK) < 0.001
+		and (turned * (ramp[1]["xf"] as Transform3D).origin).distance_to(near) < 0.001 and (made["end"] as Vector3).distance_to(edge) < 0.001
+		and Passen.rek_ok(made["rek"], ramp, limits), made)
+	var cases := [["that faces away", wall.call(edge, 180.0), null], ["that faces 30 degrees off", wall.call(edge, 30.0), null],
+		["6 m higher", wall.call(edge + Vector3(0, 5, 0), 0.0), null], ["it would lean 25 degrees to reach", wall.call(edge + Vector3(4.5, 0, 0), 0.0), null],
+		["of what it begins on", wall.call(edge, 0.0), -7]]
+	for case: Array in cases:
+		var spot: Vector3 = (case[1][0]["xf"] as Transform3D).origin
+		made = Passen.draw(ramp, 1, here, true, Vector3(spot.x, 0, spot.z + 0.4), case[1], case[2], options)
+		_expect("its far end does not join a socket %s" % case[0], made["far"] == -1 and Passen.rek_ok(made["rek"], ramp, limits), made)
+	var taken: Array[Dictionary] = wall.call(edge, 0.0)
+	taken[0]["taken"] = true
+	made = Passen.draw(ramp, 1, here, true, by_edge, taken, null, options)
+	_expect("nor a taken one", made["far"] == -1, made)
+	made = Passen.draw(ramp, 1, here, true, Vector3(0.5, 0, 30), wall.call(edge, 0.0), null, options)
+	_expect("nor one far from the aimed spot", made["far"] == -1, made)
+	var passing := options.merged({"sight": [Vector3(0.6, 4.5, -6.0), Vector3(0.6, 0.7, 30.0)], "sight_radius": 0.75})
+	made = Passen.draw(ramp, 1, here, true, Vector3(0.6, 0, 30), wall.call(edge, 0.0), null, passing)
+	_expect("but it joins one the line of sight passes", made["far"] == 0 and (made["end"] as Vector3).distance_to(edge) < 0.001, made)
+
+	# Edges above each other, as on a stack: the one level with it, or the one
+	# the wheel is nearest.
+	var stack: Array[Dictionary] = []
+	for height: float in [0.5, 1.5, 2.5, 3.5, 4.5]:
+		stack.append_array(wall.call(Vector3(0, height, 7), 0.0))
+	made = Passen.draw(ramp, 1, here, true, Vector3(0.2, 0, 6.6), stack, null, options)
+	_expect("of edges above each other its far end joins the one level with it", made["far"] == 2 and is_zero_approx(made["lift"]), made)
+	made = Passen.draw(ramp, 1, here, true, Vector3(0.2, 0, 6.6), stack, null, options.merged({"lift": 2.0}, true))
+	_expect("and with the wheel up, a higher one", made["far"] == 4 and is_equal_approx(made["lift"], 2.0), made)
+	var raised := Transform3D(Basis.IDENTITY, Vector3(0, 2, 0))
+	made = Passen.draw(ramp, 1, raised, true, Vector3(0.2, 0, 30), stack, null, options.merged({"sight": [Vector3(0, 4.6, -6.0), Vector3(0, 2.6, 20.0)], "sight_radius": 0.75}, true))
+	_expect("or the one the player looks at", made["far"] == 3, made)
+	made = Passen.draw(ramp, 1, here, true, Vector3(0.2, 0, 6.6), stack, null, options.merged({"lift": -2.0}, true))
+	_expect("an edge so low that it would stand in the ground there is passed over, also with the wheel down", made["far"] == 2 and is_zero_approx(made["lift"]), made)
+	made = Passen.draw(ramp, 1, here, true, Vector3(0.2, 0, 6.6), stack.slice(0, 2), null, options)
+	_expect("with only such edges there its far end joins none", made["far"] == -1, made)
+
+	# The height of the far end: level, the wheel moves it, the ground holds it.
+	var ends := {}
+	for lift: float in [1.0, -1.0, 9.0]:
+		ends[lift] = Passen.draw(ramp, 1, here, true, Vector3(0, 0, 4), none, null, options.merged({"lift": lift}, true))
+	_expect("the wheel lifts its far end", is_equal_approx((ends[1.0]["end"] as Vector3).y, 3.5) and is_equal_approx(ends[1.0]["lift"], 1.0), ends[1.0])
+	_expect("it does not go lower than standing on the ground", is_equal_approx((ends[-1.0]["end"] as Vector3).y, 2.5) and is_zero_approx(ends[-1.0]["lift"]), ends[-1.0])
+	_expect("nor higher than 4 m up", is_equal_approx((ends[9.0]["end"] as Vector3).y, 6.5) and is_equal_approx(ends[9.0]["lift"], 4.0), ends[9.0])
+	made = Passen.draw(ramp, 1, here, true, near, none, null, options.merged({"lift": 9.0}, true))
+	_expect("its shortest self rises no steeper than 30 degrees",
+		absf((made["end"] as Vector3).y - 2.5 - 2.0 * tan(deg_to_rad(30.0))) < 0.001 and Passen.rek_ok(made["rek"], ramp, limits), made)
+	var high := Transform3D(Basis.IDENTITY, Vector3(0, 2, 0))
+	for lift: float in [0.0, -1.0, -5.0]:
+		ends[lift] = Passen.draw(ramp, 1, high, true, Vector3(0, 0, 4), none, null, options.merged({"lift": lift}, true))
+	_expect("begun 2 m up it stays level", is_equal_approx((ends[0.0]["end"] as Vector3).y, 4.5), ends[0.0])
+	_expect("the wheel lowers its far end", is_equal_approx((ends[-1.0]["end"] as Vector3).y, 3.5) and (ends[-1.0]["rek"]["d"] as Vector3).distance_to(Vector3(0, -1, 0)) < 0.001, ends[-1.0])
+	_expect("down to standing on the ground", is_equal_approx((ends[-5.0]["end"] as Vector3).y, 2.5) and is_equal_approx(ends[-5.0]["lift"], -2.0), ends[-5.0])
+	var hill := options.merged({"ground": func(_x: float, z: float) -> float: return 1.0 if z > 2.0 else 0.0}, true)
+	made = Passen.draw(ramp, 1, here, true, Vector3(0, 0, 4), none, null, hill)
+	_expect("higher ground under its far end pushes that up", is_equal_approx((made["end"] as Vector3).y, 3.5), made)
+
+	# Bent and sloping at once: the far face stays upright and level.
+	made = Passen.draw(ramp, 1, high, true, aside, none, null, options.merged({"lift": -2.0}, true))
+	shape = Passen.warp(near, Vector3(0, 2.5, 4), made["rek"]["d"], made["rek"]["turn"])
+	var low_face: Array = [Vector3(0, 2.5, 4), Vector3(-2, 0, 4), Vector3(2, 0, 4)].map(func(p: Vector3) -> Vector3: return Passen.warped(shape, p))
+	_expect("a bent piece that goes down keeps its far face upright, level and as wide", is_equal_approx(made["rek"]["turn"], deg_to_rad(15.0))
+		and low_face.all(func(p: Vector3) -> bool: return absf((p - (low_face[0] as Vector3)).dot(turned_out)) < 0.001)
+		and is_equal_approx((low_face[1] as Vector3).y, -2.0) and is_equal_approx((low_face[2] as Vector3).y, -2.0)
+		and absf((low_face[1] as Vector3).distance_to(low_face[2]) - 4.0) < 0.001 and Passen.rek_ok(made["rek"], ramp, limits), low_face)
+
+	# The limits, as the host checks them.
+	var straight := limits.merged({"bend": 0.0}, true)
+	_expect("a turn is refused to a kind that does not bend", not Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(0, 0, -1), "turn": 0.2}, ramp, straight)
+		and Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(0, 0, -1), "turn": 0.2}, ramp, limits), limits)
+	_expect("a far face turned further than the piece may lean off it is refused", not Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(0, 0, -1), "turn": 0.4}, ramp, limits)
+		and not Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(4, 0, 0), "turn": 0.4}, ramp, limits)
+		and not Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(0, 0, -1), "turn": "0.1"}, ramp, limits)
+		and not Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(0, 0, -1), "turn": NAN}, ramp, limits), limits)
+	_expect("a kind that bends may lean 20 degrees and no more, whatever its stretch_aside", Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(2.8, 0, 0)}, ramp, limits)
+		and not Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(3.0, 0, 0)}, ramp, limits)
+		and not Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(2.8, 0, 0)}, ramp, straight), limits)
+	_expect("a rek steeper than 30 degrees is refused", not Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(0, 2, -6)}, ramp, limits)
+		and Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(0, 1, -6)}, ramp, limits), limits)
+	_expect("a rek past the longest or the shortest is refused", not Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(0, 0, 8.5)}, ramp, limits)
+		and not Passen.rek_ok({"a": 1, "b": 0, "d": Vector3(0, 0, -6.5)}, ramp, limits), limits)
+
+
 func _stretched_instance() -> void:
 	var rek := {"a": 2, "b": 3, "d": Vector3(0.4, 0, 0.2)}
 	var deck: Node = (load("res://modules/bouwsels/vlonder.tscn") as PackedScene).instantiate()
 	var box: Shape3D = (deck.get_node(^"Dek") as CollisionShape3D).shape
+	var own_mesh := _model_mesh(deck).mesh
 	deck.stretch(rek)
 	var far := deck.get_node(^"RandRechts") as Node3D
 	var near := deck.get_node(^"RandLinks") as Node3D
@@ -319,18 +538,238 @@ func _stretched_instance() -> void:
 	_expect("its planks reach from the near edge to the stretched far edge", not points.is_empty() and is_equal_approx(xs.min(), -1.0)
 		and is_equal_approx(xs.max(), 1.4) and far_corners.all(func(p: Vector3) -> bool: return absf(absf(p.z - 0.2) - 1.0) < 0.001), points)
 	var model := deck.get_node(^"Model") as Node3D
-	_expect("its model is stretched the same way", (model.transform * Vector3(1, 0.5, 0)).distance_to(Vector3(1.4, 0.5, 0.2)) < 0.001
-		and (model.transform * Vector3(-1, 0.3, 0.7)).distance_to(Vector3(-1, 0.3, 0.7)) < 0.001, model.transform)
+	var top: Array = _faces(deck).filter(_is_top)
+	var top_corners: Array = []
+	for face: Dictionary in top:
+		top_corners.append_array(Array(face["p"]))
+	var top_xs := top_corners.map(func(p: Vector3) -> float: return p.x)
+	var top_far := top_corners.filter(func(p: Vector3) -> bool: return p.x > 1.399).map(func(p: Vector3) -> float: return p.z)
+	_expect("its model stays in place and is cut to the same shape", model.transform.is_equal_approx(Transform3D.IDENTITY)
+		and _model_mesh(deck).mesh != own_mesh and not top.is_empty() and absf(top_xs.min() + 1.0) < 0.001 and absf(top_xs.max() - 1.4) < 0.001
+		and not top_far.is_empty() and absf(top_far.min() + 0.8) < 0.001 and absf(top_far.max() - 1.2) < 0.001, [model.transform, top_corners])
 	deck.stretch(null)
 	_expect("stretch(null) gives the deck its own shape back", dek.shape == box and dek.position.is_equal_approx(Vector3(0, 0.425, 0))
-		and far.position.is_equal_approx(Vector3(1, 0.5, 0)) and model.transform.is_equal_approx(Transform3D.IDENTITY), [dek.shape, far.position, model.transform])
+		and far.position.is_equal_approx(Vector3(1, 0.5, 0)) and model.transform.is_equal_approx(Transform3D.IDENTITY)
+		and _model_mesh(deck).mesh == own_mesh, [dek.shape, far.position, model.transform, _model_mesh(deck).mesh])
 	deck.free()
 	var ghost: Node = (load("res://modules/bouwsels/vlonder.tscn") as PackedScene).instantiate()
-	ghost.make_ghost(StandardMaterial3D.new())
+	var see_through := StandardMaterial3D.new()
+	ghost.make_ghost(see_through)
 	ghost.stretch(rek)
-	_expect("a ghost stretches too", ((ghost.get_node(^"Model") as Node3D).transform * Vector3(1, 0.5, 0)).distance_to(Vector3(1.4, 0.5, 0.2)) < 0.001
-		and (ghost.get_node(^"Dek") as CollisionShape3D).shape is ConvexPolygonShape3D, ghost.get_node(^"Model").transform)
+	var ghost_xs: Array = []
+	for face: Dictionary in _faces(ghost).filter(_is_top):
+		ghost_xs.append_array(Array(face["p"]).map(func(p: Vector3) -> float: return p.x))
+	_expect("a ghost stretches too, and stays a ghost", not ghost_xs.is_empty() and absf(ghost_xs.max() - 1.4) < 0.001
+		and _model_mesh(ghost).material_override == see_through
+		and (ghost.get_node(^"Dek") as CollisionShape3D).shape is ConvexPolygonShape3D, ghost_xs)
 	ghost.free()
+
+
+## A deck made to measure is sawn, not pulled (maatwerk.gd). From 0.25 m to
+## 3 m, along its planks and across them, also skewed and sloped: its top is
+## whole, the paint on it keeps 64 texels to the metre both ways, every face
+## keeps to its own tiles of the atlas, and its posts stay 0.15 m thick and
+## inside the deck. A deck too short for the posts of both ends stands on
+## those of one, in its middle. A deck longer than its planks goes on with
+## the same planks again, but not for a sliver.
+func _cut_to_measure() -> void:
+	var scene := load("res://modules/bouwsels/vlonder.tscn") as PackedScene
+	var cases: Array = []
+	for pair: Array in [[2, 3, Vector3.RIGHT], [1, 0, Vector3.BACK]]:
+		for now: float in [0.25, 0.3, 0.6, 1.2, 2.0, 2.01, 3.0]:
+			cases.append([pair[0], pair[1], pair[2] * (now - 2.0)])
+		cases.append([pair[0], pair[1], pair[2] * 0.4 + pair[2].cross(Vector3.UP) * 0.2 + Vector3.UP * 0.4])
+		cases.append([pair[0], pair[1], pair[2] * -1.4 + pair[2].cross(Vector3.UP) * -0.4 + Vector3.UP * -0.3])
+	for case: Array in cases:
+		var deck: Node = scene.instantiate()
+		var rek := {"a": case[0], "b": case[1], "d": case[2]}
+		var what := "a deck cut by %s between sockets %d and %d" % [case[2], case[0], case[1]]
+		deck.stretch(rek)
+		var u: Vector3 = ((deck.sockets()[case[1]]["xf"] as Transform3D).origin - (deck.sockets()[case[0]]["xf"] as Transform3D).origin).normalized()
+		var by: Transform3D = deck.deformation(rek)
+		var along := (by.basis * u).normalized()
+		var across := u.cross(Vector3.UP)
+		var now := 2.0 + (case[2] as Vector3).dot(u)
+		var faces := _faces(deck)
+		var texels: Vector2 = (_model_mesh(deck).mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter("albedo_texture").get_size()
+
+		var area := 0.0
+		var grain: Array[float] = []
+		for face: Dictionary in faces.filter(_is_top):
+			var p: PackedVector3Array = face["p"]
+			area += (p[1] - p[0]).cross(p[2] - p[0]).length() * 0.5
+			if (p[1] - p[0]).cross(p[2] - p[0]).length() < 0.00001:
+				continue
+			grain.append(_grain(face, along, texels))
+			grain.append(_grain(face, across, texels))
+		# The top at rest is 2 m along the line and 2 m across it.
+		var whole := (by.basis * u).cross(across).length() * 4.0
+		_expect("the top of %s is whole" % what, absf(area - whole) < 0.002, [area, whole])
+		_expect("the paint on the top of %s has 64 texels to the metre both ways" % what,
+			not grain.is_empty() and absf(float(grain.min()) - 64.0) < 0.5 and absf(float(grain.max()) - 64.0) < 0.5, [grain.min(), grain.max()])
+
+		var astray: Array = []
+		for face: Dictionary in faces:
+			for uv: Vector2 in face["uv"]:
+				if not (face["rect"] as Rect2).grow(0.0001).has_point(uv):
+					astray.append([uv, face["rect"]])
+		_expect("every face of %s keeps to its own tiles" % what, astray.is_empty(), astray.slice(0, 3))
+
+		# The posts are the only parts that reach below the ground. Flat, so
+		# that a slope does not count: where they stand along the deck.
+		var stands := {}
+		for face: Dictionary in faces:
+			for corner: Vector3 in face["p"]:
+				if corner.y < -0.5:
+					stands[snappedf((corner - Vector3(-u.x, 0.0, -u.z)).dot(u), 0.001)] = true
+		var sides: Array = stands.keys()
+		sides.sort()
+		var rows := 1 if now < 0.36 else 2
+		var thick := sides.size() == rows * 2
+		for row in rows if thick else 0:
+			thick = thick and absf(float(sides[row * 2 + 1]) - float(sides[row * 2]) - 0.15) < 0.002
+		_expect("the posts of %s are 0.15 m thick, in %d row(s), inside the deck" % [what, rows],
+			thick and float(sides[0]) > -0.001 and float(sides[-1]) < now + 0.001, sides)
+		if rows == 1 and thick:
+			_check("the one row of posts of %s stands in its middle" % what, (float(sides[0]) + float(sides[1])) * 0.5, now * 0.5, 0.002)
+		deck.free()
+
+	# Its planks start again where the deck is longer than they are, but not
+	# for a sliver: a deck a hair longer, or only skewed, keeps its one run.
+	for case: Array in [[Vector3(0.01, 0, 0), 2], [Vector3(0.08, 0, 0), 2], [Vector3(0, 0, 0.4), 2], [Vector3(0.2, 0, 0), 5], [Vector3(1.0, 0, 0), 5]]:
+		var deck: Node = scene.instantiate()
+		deck.stretch({"a": 2, "b": 3, "d": case[0]})
+		var top := _faces(deck).filter(_is_top).size()
+		_expect("the top of a deck stretched by %s is %d triangles" % [case[0], case[1]], top == case[1], top)
+		deck.free()
+
+
+## A glijbaan that heads off, also sloping, short and long: its far socket,
+## its hull and its model agree. The model is sawn askew at the far end, not
+## pulled: it lies between the two faces and reaches both, the paint along
+## its planks keeps its 64 texels to the metre (less by the bit a part may be
+## pulled, maatwerk.gd PULL), and every face keeps to its own tiles.
+func _bent_instance() -> void:
+	var scene := load("res://modules/bouwsels/glijbaan.tscn") as PackedScene
+	var made: Node = scene.instantiate()
+	var front := -INF
+	var back := INF
+	var planks := 0
+	for face: Dictionary in _faces(made):
+		for corner: Vector3 in face["p"]:
+			front = maxf(front, corner.z)
+			back = minf(back, corner.z)
+		planks += 1 if _is_slant(face) else 0
+	var texels: Vector2 = (_model_mesh(made).mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter("albedo_texture").get_size()
+	made.free()
+	_expect("the model of the glijbaan as made reaches its two ends and has slanting faces", absf(front - 4.0) < 0.1 and absf(back + 4.0) < 0.1 and planks > 0, [back, front, planks])
+	# [degrees it leans off its near face, degrees its far face is turned, metres long, metres it rises]
+	for case: Array in [[7.5, 15.0, 6.0, 0.0], [-7.5, -15.0, 12.0, -2.0], [7.5, 15.0, 2.0, 0.0], [3.75, 7.5, 16.0, 3.0], [15.0, 25.0, 8.0, 1.0], [-12.0, 0.0, 7.0, 0.0]]:
+		var piece: Node = scene.instantiate()
+		var heading := Basis(Vector3.UP, deg_to_rad(case[0])) * Vector3.BACK
+		var rek := {"a": 1, "b": 0, "d": heading * float(case[2]) + Vector3.UP * float(case[3]) - Vector3(0, 0, 8)}
+		if case[1] != 0.0:
+			rek["turn"] = deg_to_rad(case[1])
+		var what := "a glijbaan of %s m that leans %s degrees, its far face turned %s, and rises %s m" % [case[2], case[0], case[1], case[3]]
+		_expect("the host takes %s" % what, Passen.rek_ok(rek, piece.sockets(), piece.stretch_limits()), rek)
+		piece.stretch(rek)
+		var end := Vector3(0, 2.5, -4) + heading * float(case[2]) + Vector3.UP * float(case[3])
+		var out := Basis(Vector3.UP, deg_to_rad(case[1])) * Vector3.BACK
+		var far := piece.get_node(^"RandVoor") as Node3D
+		var near := piece.get_node(^"RandAchter") as Node3D
+		_expect("the far socket of %s is at its end and faces out of its far face" % what,
+			far.position.distance_to(end) < 0.001 and far.basis.z.distance_to(out) < 0.001 and near.position.distance_to(Vector3(0, 2.5, -4)) < 0.001
+			and near.basis.z.distance_to(Vector3.FORWARD) < 0.001, [far.transform, near.transform])
+		var hull := (piece.get_node(^"Nok") as CollisionShape3D).shape as ConvexPolygonShape3D
+		# The hull is made of the corners of a drawn shape: each comes more than once.
+		var points: Array = []
+		for point in (hull.points if hull != null else PackedVector3Array()):
+			if not points.any(func(p: Vector3) -> bool: return p.distance_to(point) < 0.0005):
+				points.append(point)
+		var at_near := points.filter(func(p: Vector3) -> bool: return absf(p.z + 4.0) < 0.001)
+		var at_far := points.filter(func(p: Vector3) -> bool: return absf((p - end).dot(out)) < 0.001)
+		var feet := at_far.filter(func(p: Vector3) -> bool: return absf(p.y - float(case[3])) < 0.001)
+		var wide := 4.0 * cos(deg_to_rad(case[0])) / cos(deg_to_rad(float(case[1]) - float(case[0])))
+		_expect("the hull of %s keeps its near face and has its far face there, upright and level" % what,
+			points.size() == 6 and at_near.size() == 3 and at_far.size() == 3 and feet.size() == 2
+			and absf((feet[0] as Vector3).distance_to(feet[1]) - wide) < 0.001, points)
+		var faces := _faces(piece)
+		var beyond := -INF
+		var behind := INF
+		var grain: Array[float] = []
+		var astray: Array = []
+		var along := (end - Vector3(0, 2.5, -4)).normalized()
+		for face: Dictionary in faces:
+			var p: PackedVector3Array = face["p"]
+			for corner in p:
+				beyond = maxf(beyond, (corner - end).dot(out))
+				behind = minf(behind, corner.z + 4.0)
+			for uv: Vector2 in face["uv"]:
+				if not (face["rect"] as Rect2).grow(0.0001).has_point(uv):
+					astray.append([uv, face["rect"]])
+			if _is_slant(face) and (p[1] - p[0]).cross(p[2] - p[0]).length() > 0.02:
+				grain.append(_grain(face, along, texels))
+		_expect("the model of %s lies between its two faces and reaches both" % what,
+			absf(beyond - (front - 4.0)) < 0.02 and absf(behind - (back + 4.0)) < 0.02, [behind, back + 4.0, beyond, front - 4.0])
+		_expect("the paint along the planks of %s keeps 64 texels to the metre" % what,
+			not grain.is_empty() and float(grain.min()) > 64.0 / (1.0 + Maatwerk.PULL) - 0.5 and float(grain.max()) < 64.5, [grain.min(), grain.max(), grain.size()])
+		_expect("every face of %s keeps to its own tiles" % what, astray.is_empty(), astray.slice(0, 3))
+		piece.free()
+
+
+## Whether a face of the glijbaan's model is one a surfer rides: it slants
+## like the two sides of the ridge.
+func _is_slant(face: Dictionary) -> bool:
+	var p: PackedVector3Array = face["p"]
+	var normal := (p[1] - p[0]).cross(p[2] - p[0])
+	if normal.length() < 0.0001:
+		return false
+	normal = normal.normalized()
+	return absf(normal.y) > 0.5 and absf(normal.y) < 0.75 and absf(normal.x) > 0.6
+
+
+## The MeshInstance3D of a piece's model.
+func _model_mesh(piece: Node) -> MeshInstance3D:
+	return piece.get_node(^"Model").find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+
+
+## The triangles of a piece's model, in piece space: [{p, uv, rect}], its
+## corners, their place in the atlas and the tiles the face may use.
+func _faces(piece: Node) -> Array:
+	var instance := _model_mesh(piece)
+	var mesh := instance.mesh
+	var to_piece := Transform3D.IDENTITY
+	var at: Node = instance
+	while at != piece:
+		to_piece = (at as Node3D).transform * to_piece
+		at = at.get_parent()
+	var faces: Array = []
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var places: PackedVector3Array = to_piece * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var rects: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
+		for first in range(0, places.size() - 2, 3):
+			faces.append({"p": places.slice(first, first + 3), "uv": uvs.slice(first, first + 3),
+				"rect": Rect2(rects[first * 4], rects[first * 4 + 1], rects[first * 4 + 2] - rects[first * 4], rects[first * 4 + 3] - rects[first * 4 + 1])})
+	return faces
+
+
+## Whether a face of the deck's model is its top: the planks, two tiles by two.
+func _is_top(face: Dictionary) -> bool:
+	return (face["rect"] as Rect2).is_equal_approx(Rect2(0.0, 0.0, 0.25, 0.25))
+
+
+## Texels to the metre on a face, measured along `direction` (in its plane).
+func _grain(face: Dictionary, direction: Vector3, texels: Vector2) -> float:
+	var p: PackedVector3Array = face["p"]
+	var uv: PackedVector2Array = face["uv"]
+	var one := p[1] - p[0]
+	var two := p[2] - p[0]
+	var det := one.dot(one) * two.dot(two) - one.dot(two) * one.dot(two)
+	var a := (direction.dot(one) * two.dot(two) - direction.dot(two) * one.dot(two)) / det
+	var b := (direction.dot(two) * one.dot(one) - direction.dot(one) * one.dot(two)) / det
+	return ((uv[1] - uv[0]) * a * texels + (uv[2] - uv[0]) * b * texels).length()
 
 
 ## An edge socket of a wall (another owner) at `at`, facing -X turned
@@ -468,6 +907,20 @@ func _rules(structures: Object, kolvers: Object, arena: Object, pad: Node, mods:
 	_reason(structures, "too many pieces", "vlonder", _at(open), "Er staan al genoeg bouwsels")
 	structures.set("max_pieces", most)
 	structures.request_remove(ramp)
+	await _ticks(3)
+
+	# A piece made to measure costs what its length does.
+	var half := {"a": 1, "b": 0, "d": Vector3(0, 0, -4)}
+	var half_cost := roundi(costs["glijbaan"] * 0.5)
+	_expect("half a glijbaan costs half", structures.cost_for("glijbaan", me, half) == half_cost, structures.cost_for("glijbaan", me, half))
+	purse.purse = half_cost - 1
+	var short_verdict: Dictionary = structures.can_place("glijbaan", ramp_at, null, half)
+	_expect("purse short for that length", not short_verdict["ok"] and short_verdict["reason"] == "Te weinig duiten", short_verdict)
+	purse.purse = half_cost
+	purse.spent.clear()
+	var short_ramp := await _build(structures, "glijbaan", ramp_at, null, half)
+	_expect("building it spends that", purse.spent == [half_cost] and structures.info(short_ramp).get("paid") == half_cost, purse.spent)
+	structures.request_remove(short_ramp)
 	await _ticks(3)
 	ctx.withdraw(&"treasury")
 
@@ -788,16 +1241,18 @@ func _tower_joins(structures: Object, kolvers: Object, open: Vector3) -> void:
 
 
 ## A tower turned `degrees` from the axes, and a row of two decks from the
-## west whose line ends 2.4 m short of the tower's west side and 0.2 m aside
-## of it. The last deck, aimed past the row's end, comes back from snap
+## west whose line ends `gap` metres short of the tower's west side and 0.2 m
+## aside of it: 2.4 m, so the last deck gets longer, or 0.6 m, as when a tower
+## was put down just past the row's end, so it is a plank's length. The last
+## deck, aimed past the row's end, comes back from snap
 ## stretched to reach the tower's side, may stand (a turned tower's side
 ## meets its far edge at an angle and pokes in), is built with both ends
 ## taken, and a real kolver walks from the row over it to the tower.
-func _stretched_row(structures: Object, kolvers: Object, open: Vector3, degrees: float) -> void:
+func _stretched_row(structures: Object, kolvers: Object, open: Vector3, degrees: float, gap: float) -> void:
 	var towers := ctx.service(&"towers")
 	if towers == null:
 		return
-	var what := "(tower turned %d degrees)" % roundi(degrees)
+	var what := "(tower turned %d degrees, %.1f m off)" % [roundi(degrees), gap]
 	var yaw := deg_to_rad(degrees)
 	_stand(kolvers, open + Vector3(4, 0, 4))
 	await _ticks(3)
@@ -811,14 +1266,15 @@ func _stretched_row(structures: Object, kolvers: Object, open: Vector3, degrees:
 	var at: Vector3 = towers.info(tower)["pos"]
 	var face: Vector3 = at + Basis(Vector3.UP, yaw) * _side_of("pijltoren", Vector3.LEFT)
 	var row_z := face.z - 0.2
-	var row_end := face.x - 2.4
+	var row_end := face.x - gap
 	_stand(kolvers, Vector3(row_end - 2, 0, row_z - 3.5))
 	await _ticks(3)
 	var row: Array[int] = []
 	for index in 2:
 		row.append(await _build(structures, "vlonder", _at(Vector3(row_end - 1 - 2 * index, 0, row_z))))
 	var eye := Vector3(row_end - 0.6, 3.0, row_z)
-	var snapped: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (Vector3(row_end + 0.6, 0, row_z) - eye).normalized(), "yaw": 0.0})
+	var look := {"origin": eye, "dir": (Vector3(row_end + 0.6, 0, row_z) - eye).normalized(), "yaw": 0.0}
+	var snapped: Dictionary = structures.snap("vlonder", look)
 	var rek: Variant = snapped.get("rek")
 	var xf: Transform3D = snapped["xf"]
 	_expect("the last deck comes back stretched %s" % what, rek != null and xf.origin.distance_to(Vector3(row_end + 1, 0, row_z)) < 0.01, snapped)
@@ -826,8 +1282,16 @@ func _stretched_row(structures: Object, kolvers: Object, open: Vector3, degrees:
 		return
 	var far_spot := Vector3(face.x, face.y, face.z)
 	var d: Vector3 = xf.basis * (rek["d"] as Vector3)
-	_expect("its far edge reaches 0.4 m further and 0.2 m aside %s" % what, d.distance_to(Vector3(0.4, 0, 0.2)) < 0.25 and absf(d.x - (face.x - row_end - 2.0)) < 0.001, d)
+	_expect("its far edge reaches the tower's side, 0.2 m aside %s" % what, d.distance_to(Vector3(gap - 2.0, 0, 0.2)) < 0.25 and absf(d.x - (gap - 2.0)) < 0.001, d)
 	_expect("and it may stand there %s" % what, snapped["ok"], snapped)
+	# As a player lays it: from the row's end, toes at the gap.
+	var me: Node = kolvers.local_kolver()
+	me.velocity = Vector3.ZERO
+	me.teleport(Transform3D(Basis.IDENTITY, Vector3(row_end - 0.3, 0.6, row_z)))
+	await _ticks(20)
+	var from_end: Dictionary = structures.snap("vlonder", look)
+	_expect("also with its builder at the row's end %s" % what, from_end["ok"] and from_end.get("rek") == rek and absf(me.global_position.y - 0.5) < 0.06,
+		[from_end, me.global_position])
 	var deck := await _build(structures, "vlonder", xf, null, rek)
 	_expect("it is built stretched %s" % what, deck >= 0 and structures.info(deck).get("rek") == rek, structures.info(deck))
 	_expect("its near end is taken by the row %s" % what, _edge_at(structures, Vector3(row_end, 0.5, row_z), deck) == "taken", _edge_at(structures, Vector3(row_end, 0.5, row_z), deck))
@@ -836,7 +1300,6 @@ func _stretched_row(structures: Object, kolvers: Object, open: Vector3, degrees:
 	var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(far_spot + Vector3(-0.15, 1, 0), far_spot + Vector3(-0.15, -1, 0), 1))
 	_expect("its planks reach the tower's side %s" % what, not down.is_empty() and (down["collider"] as Object).get_meta(&"structure_id", -1) == deck
 		and absf((down["position"] as Vector3).y - 0.5) < 0.01, down)
-	var me: Node = kolvers.local_kolver()
 	me.velocity = Vector3.ZERO
 	me.teleport(Transform3D(Basis.IDENTITY, Vector3(row_end - 3, 0.6, row_z)))
 	_brain.yaw = -PI / 2.0
@@ -844,14 +1307,14 @@ func _stretched_row(structures: Object, kolvers: Object, open: Vector3, degrees:
 	_brain.move = Vector2(0, 1)
 	var lowest := INF
 	var walked := 0
-	while me.global_position.x < face.x - 0.6 and walked < 300:
+	while me.global_position.x < face.x - minf(0.6, gap * 0.5) and walked < 300:
 		await get_tree().physics_frame
 		lowest = minf(lowest, me.global_position.y)
 		walked += 1
 	_brain.move = Vector2.ZERO
 	await _ticks(20)
 	_expect("a kolver walks from the row over it to the tower's side without falling %s" % what,
-		me.global_position.x > face.x - 0.8 and lowest > 0.44 and absf(me.global_position.y - 0.5) < 0.06,
+		me.global_position.x > face.x - minf(0.8, gap * 0.5 + 0.2) and lowest > 0.44 and absf(me.global_position.y - 0.5) < 0.06,
 		"at %s after %d ticks, lowest %.2f" % [me.global_position, walked, lowest])
 	_brain.yaw = 0.0
 	_stand(kolvers, Vector3(row_end - 1, 0, row_z - 3.5))
@@ -1183,6 +1646,11 @@ func _run_net_host() -> void:
 	var snapped: Dictionary = structures.snap("vlonder", {"origin": eye, "dir": (NET_SPOT + Vector3(3.6, 0, 0) - eye).normalized(), "yaw": 0.0})
 	_expect("host: the deck between comes back stretched", snapped["ok"] and snapped["rek"] != null, snapped)
 	await _build(structures, "vlonder", snapped["xf"], null, snapped["rek"])
+	# A glijbaan on open ground that heads off 7.5 degrees, its far face turned 15.
+	var bent := {"a": 1, "b": 0, "d": Basis(Vector3.UP, deg_to_rad(7.5)) * Vector3.BACK * 6.0 - Vector3(0, 0, 8), "turn": deg_to_rad(15.0)}
+	_stand(kolvers, NET_SPOT + Vector3(7, 0, 4))
+	await _ticks(3)
+	await _build(structures, "glijbaan", _at(NET_SPOT + Vector3(3, 0, 7)), null, bent)
 	_stand(kolvers, NET_SPOT + Vector3(-12, 0, 0))
 	print("[bouwsels] host built %s, waits for %d report(s)" % [_describe(), _expected_reports])
 
@@ -1191,8 +1659,10 @@ func _host_on_report(sender: int, data: Variant) -> void:
 	var mine := _describe()
 	var theirs: Dictionary = data
 	print("[bouwsels] report from %d: %s, denied %s; host sees %s" % [sender, theirs["pieces"], theirs["denied"], mine])
-	_expect("peer %d sees the same pieces" % sender, theirs["pieces"] == mine and mine.size() == 8, theirs["pieces"])
-	_expect("peer %d sees the stretched deck" % sender, (theirs["pieces"] as Array).any(func(piece: String) -> bool: return piece.contains("rek")), theirs["pieces"])
+	_expect("peer %d sees the same pieces" % sender, theirs["pieces"] == mine and mine.size() == 9, theirs["pieces"])
+	_expect("peer %d sees the stretched deck" % sender, (theirs["pieces"] as Array).any(func(piece: String) -> bool: return piece.contains("vlonder") and piece.contains("rek")), theirs["pieces"])
+	_expect("peer %d sees the bent glijbaan, its far end turned 15 degrees" % sender, (theirs["pieces"] as Array).any(
+		func(piece: String) -> bool: return piece.contains("glijbaan") and piece.contains("turn 15.00 facing 0.26,0.97")), theirs["pieces"])
 	if str(theirs["mode"]) == "client":
 		_expect("the host refused the client's piece on the road, the one low over it and its forged stretch", theirs["denied"] == ["Niet op de weg", "Te laag boven de weg", "Zo ver rekt het niet"], theirs["denied"])
 	_reports.append(sender)
@@ -1231,7 +1701,7 @@ func _run_net_client(mode: String) -> void:
 			await get_tree().physics_frame
 			waited += 1
 	waited = 0
-	while structures.count() < 8 and waited < 600:
+	while structures.count() < 9 and waited < 600:
 		await get_tree().physics_frame
 		waited += 1
 	await _seconds(0.5)
@@ -1241,7 +1711,8 @@ func _run_net_client(mode: String) -> void:
 
 ## Every piece as text: kind, where (to 0.01 m) and which way its front
 ## faces; for a stretched piece also its rek and where its far socket stands
-## in this peer's scene.
+## in this peer's scene, and for one with a turned far face how far and which
+## way that socket faces there.
 func _describe() -> Array:
 	var structures := ctx.service(&"structures")
 	var out: Array = []
@@ -1254,6 +1725,9 @@ func _describe() -> Array:
 			var far: Vector3 = (marks[data["rek"]["b"]] as Node3D).global_position
 			var d: Vector3 = data["rek"]["d"]
 			text += " rek %d>%d %.2f,%.2f,%.2f far %.2f,%.2f,%.2f" % [data["rek"]["a"], data["rek"]["b"], d.x, d.y, d.z, far.x, far.y, far.z]
+			if (data["rek"] as Dictionary).has("turn"):
+				var facing: Vector3 = (marks[data["rek"]["b"]] as Node3D).global_basis.z
+				text += " turn %.2f facing %.2f,%.2f" % [rad_to_deg(data["rek"]["turn"]), facing.x, facing.z]
 		out.append(text)
 	out.sort()
 	return out

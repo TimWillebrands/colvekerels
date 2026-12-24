@@ -26,6 +26,21 @@ extends Resource
 ## Played once on the way to the next act, in this act's key and tempo.
 @export var bridge: Zin
 
+@export_group("Between the waves")
+## What plays in the lull between two waves, and before the first: phrases of
+## their own, played by the parts whose tide is the ebb. Empty: the act plays
+## on through the lull as it does in a flood.
+@export var rest_phrases: Array[Zin] = []
+## The ids of the rest phrases in the order they come round. Empty: as listed.
+@export var rest_order: PackedStringArray = []
+## Played once when a wave is beaten, before the rest: the close of the wave.
+## Only the parts that name it play it.
+@export var cadence: Zin
+## Played once at the end of the lull, so that its last bar runs into the
+## flood: the run-up. Only the parts that name it play it. When the flood
+## brings the next act, the bridge is the run-up instead.
+@export var pickup: Zin
+
 @export_group("Intensity")
 @export_range(0.0, 1.0, 0.01) var force_low := 0.2
 @export_range(0.0, 1.0, 0.01) var force_high := 0.8

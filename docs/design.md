@@ -167,7 +167,9 @@ Low-poly is made by its light, so light is where the frame time goes.
   that outline should not be a box.
 - **Texels are square and one size**: a face of W by H metres takes W x 16 by
   H x 16 pixels of a tile (`brush` and `board` in `tools/croc.py` do this). A
-  whole tile squeezed onto a thin face shows as stretched paint.
+  whole tile squeezed onto a thin face shows as stretched paint. The game keeps
+  to this too: a deck made to measure in a match is sawn, not pulled
+  (`modules/bouwsels/maatwerk.gd`).
 - **Paint flat and clear; the importer weathers it.** On import
   (`sfeer/model_materiaal.gd`) every tile becomes fine paint, 64 texels to
   the metre: stair-stepped pixel edges become slants, edges wander, and grain,

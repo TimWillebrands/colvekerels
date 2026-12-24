@@ -13,11 +13,19 @@ extends "res://core/module.gd"
 ## vlonder) placed between two things that almost fit, such as a row built
 ## toward a tower off the grid, stretches a little to join both (`rek`,
 ## passen.gd): its ghost says "op maat gemaakt" and both sockets light up.
+## A kind that is drawn out (bouwstuk.gd `drawn`: the glijbaan) takes two
+## clicks. The first sets where it begins: its end on the free socket aimed
+## at, or on the ground there; until then the ghost is its shortest self. The
+## second sets where it ends: the ghost follows the aim, as long as the kind's
+## Stretching limits allow, its far end on a free socket by the aimed spot or
+## that the look passes, and else level with its beginning; the wheel moves
+## the far end up or down. Its label says how long it is and what that costs.
 ## In build mode the free spots and edges near you that are not on a piece
 ## light up. Left mouse places (and
 ## stays in build mode), R turns a quarter, the mouse wheel tries the other ways it
 ## fits (on open ground, where there is one, it turns the piece by the kind's
-## turn_step instead), right mouse steps back. X removes the piece you look at.
+## turn_step instead; while a piece is drawn out it moves the far end up or
+## down), right mouse steps back. X removes the piece you look at.
 ##
 ## The kinds are scenes in `pieces` (vlonder.tscn, glijbaan.tscn,
 ## tokkelbaan.tscn, springplank.tscn, glijbaan_afdaling, glijbaan_bocht,
@@ -67,13 +75,33 @@ extends "res://core/module.gd"
 ##
 ## Service "structures":
 ##   kinds() -> Array[Dictionary]   [{id, label, description, category, cost, base_cost, unlocked, icon}]
-##                                  cost: what the local player pays
+##                                  cost: what the local player pays (for a drawn kind: at the
+##                                  length the scene made it)
 ##   select(kind) / selected()      local build mode; "" leaves it
 ##   snap(kind, aim, turns := 0, variant := 0, fine := 0) -> {xf, on_socket, ok, reason, rek}
 ##                                  where the piece would go for an aim {origin, dir}
 ##                                  (from kolvers.local_aim()), judged for the local player;
 ##                                  variant: mouse wheel notches at a socket, fine: on open ground;
 ##                                  rek: how it stretches to close a gap (passen.gd), or null
+##   begin(kind, aim, turns := 0, variant := 0) -> {xf, rek, on_socket, ok, reason, begin}
+##                                  where a drawn kind would begin for an aim, as its shortest
+##                                  self: on the free socket aimed at (on_socket) or on the
+##                                  ground; `begin` is what draw() takes
+##   draw(kind, begin, aim, lift := 0) -> {xf, rek, on_socket, ok, reason, length, cost, lift}
+##                                  the piece drawn out from `begin` to an aim; on_socket: its
+##                                  far end joins a socket; lift: notches the far end is moved
+##                                  up (what it came to); build it with request_build(kind, xf, null, rek)
+##   hand_keys() -> {place, turn, wheel, back}   a Dutch word for what each key does now with
+##                                  the piece in hand; "" for a key that does nothing
+##   placing() -> {kind, step, ok, reason, cost, length, joins, turn, end}   what the local
+##                                  player's ghost shows now; {} when not building. step 1:
+##                                  aiming the piece, its first end or its beginning, 2: its
+##                                  second end; cost: for the piece as the ghost has it;
+##                                  length: of the line between the sockets of a drawn or
+##                                  stretched one, else 0; joins: how many sockets the ghost would join
+##                                  (0, 1 or 2); turn: degrees the far face of a drawn piece
+##                                  is turned (it heads off half as far), and end: where its
+##                                  far socket is, null for a piece that is not drawn
 ##   join(own, aim) -> {xf, target} or {}   where something with sockets `own`
 ##                                  (in its own space; a tower) joins the free
 ##                                  socket near an aim; {} when none is near
@@ -110,7 +138,8 @@ extends "res://core/module.gd"
 ## Keys: X (bouwsels_weg), and in build mode left and right mouse
 ##   (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and the mouse wheel (at a
 ##   socket the other ways the piece fits, on open ground turn_step degrees a
-##   notch), which it swallows so no stroke, blast or stroke change goes off.
+##   notch, drawing a piece out lift_step metres a notch), which it swallows so
+##   no stroke, blast or stroke change goes off.
 ##   Choosing a kind is the build menu's.
 
 const InputUtil = preload("res://core/input_util.gd")
@@ -136,7 +165,7 @@ const ON_ROAD := 1.0
 enum Stap {
 	UIT,      ## not building
 	RICHTEN,  ## aiming the piece (or the first end of a two-point piece)
-	TWEEDE,   ## aiming the second end; the first stands at _first
+	TWEEDE,   ## aiming the second end; the first stands at _first, or a drawn piece begins at _begin
 }
 
 ## The piece kinds, in the order the build menu lists them. Each is a scene
@@ -212,6 +241,8 @@ var _first := Transform3D()
 var _turns := 0
 var _variant := 0  # wheel notches while the piece joins a socket
 var _fine := 0     # wheel notches while it stands on open ground: turn_step each
+var _begin: Dictionary = {}  # where the drawn piece in hand begins (_begun): {xf, own, joined, skip, at}
+var _lift := 0     # wheel notches while a piece is drawn out: lift_step up each
 
 var _ghost: Bouwstuk
 var _ghost_material: StandardMaterial3D
@@ -328,6 +359,8 @@ func select(kind: String) -> void:
 	_turns = 0
 	_variant = 0
 	_fine = 0
+	_begin = {}
+	_lift = 0
 	_rebuild_ghost()
 	ctx.bus.emit(&"structures.mode", {"kind": _kind})
 
@@ -344,6 +377,55 @@ func snap(kind: String, aim: Dictionary, turns := 0, variant := 0, fine := 0) ->
 		return {"xf": Transform3D(), "on_socket": false, "ok": false, "reason": "Hier is geen grond"}
 	var verdict := _evaluate(kind, pick["xf"], null, ctx.net.local_id(), 0.0, pick.get("rek"))
 	return {"xf": pick["xf"], "on_socket": pick["on_socket"], "ok": verdict["ok"], "reason": verdict["reason"], "rek": pick.get("rek")}
+
+
+func begin(kind: String, aim: Dictionary, turns := 0, variant := 0) -> Dictionary:
+	if not _kinds.has(kind) or aim.is_empty() or not _proto(kind).drawn:
+		return {"xf": Transform3D(), "rek": null, "on_socket": false, "ok": false, "reason": "Onbekend bouwsel", "begin": {}}
+	var pick := _begun(kind, aim, turns, variant, true)
+	if pick.is_empty():
+		return {"xf": Transform3D(), "rek": null, "on_socket": false, "ok": false, "reason": "Hier is geen grond", "begin": {}}
+	var verdict := _judged(kind, pick)
+	return {"xf": pick["xf"], "rek": pick["rek"], "on_socket": pick["on_socket"], "ok": verdict["ok"], "reason": verdict["reason"], "begin": pick["begin"]}
+
+
+func draw(kind: String, from: Dictionary, aim: Dictionary, lift := 0) -> Dictionary:
+	var pick := {} if not _kinds.has(kind) or from.is_empty() or aim.is_empty() else _drawn_out(kind, from, aim, lift)
+	if pick.is_empty():
+		return {"xf": Transform3D(), "rek": null, "on_socket": false, "ok": false, "reason": "Onbekend bouwsel", "length": 0.0, "cost": 0, "lift": 0}
+	var verdict := _judged(kind, pick)
+	return {
+		"xf": pick["xf"], "rek": pick["rek"], "on_socket": int(pick["far"]) >= 0, "ok": verdict["ok"], "reason": verdict["reason"],
+		"length": pick["length"], "cost": cost_for(kind, ctx.net.local_id(), pick["rek"]), "lift": pick["lift"],
+	}
+
+
+func placing() -> Dictionary:
+	if _stap == Stap.UIT:
+		return {}
+	var rek: Variant = _pick.get("rek")
+	var joins := 0
+	for key: String in ["target", "far"]:
+		joins += 1 if int(_pick.get(key, -1)) >= 0 else 0
+	if _pick.has("begin") and bool((_pick["begin"] as Dictionary)["joined"]) and int(_pick.get("target", -1)) < 0:
+		joins += 1
+	return {
+		"kind": _kind, "step": 2 if _stap == Stap.TWEEDE else 1, "ok": bool(_verdict.get("ok", false)),
+		"reason": str(_verdict.get("reason", "")), "cost": cost_for(_kind, ctx.net.local_id(), rek),
+		"length": float(_pick["length"]) if _pick.has("length") else _proto(_kind).length(rek), "joins": joins,
+		"turn": rad_to_deg(float((rek as Dictionary).get("turn", 0.0))) if rek != null else 0.0, "end": _pick.get("end"),
+	}
+
+
+func hand_keys() -> Dictionary:
+	var proto := _proto(_kind)
+	if proto == null or _stap == Stap.UIT:
+		return {}
+	if proto.drawn:
+		if _stap == Stap.TWEEDE:
+			return {"place": "eind", "turn": "", "wheel": "hoger of lager", "back": "terug"}
+		return {"place": "begin", "turn": "", "wheel": "", "back": "wegleggen"}
+	return {"place": "plaatsen", "turn": "draaien", "wheel": "anders passen", "back": "terug" if _stap == Stap.TWEEDE else "wegleggen"}
 
 
 ## Where something with sockets `own` (in its own space, such as a tower's)
@@ -429,13 +511,14 @@ func hint() -> String:
 	return ""
 
 
-## What a kind costs this peer, after their discount.
-func cost_for(kind: String, peer: int) -> int:
+## What a kind costs this peer, after their discount; stretched by `rek`
+## what that length costs (bouwstuk.gd price()).
+func cost_for(kind: String, peer: int, rek: Variant = null) -> int:
 	var proto := _proto(kind)
 	if proto == null:
 		return 0
 	var discount := clampf(_mod(peer, &"bouwsel.korting"), 0.0, 0.9)
-	return maxi(roundi(proto.cost * (1.0 - discount)), 0)
+	return maxi(roundi(proto.price(rek) * (1.0 - discount)), 0)
 
 
 ## How far this peer may build, in metres.
@@ -502,6 +585,14 @@ func _proto(kind: String) -> Bouwstuk:
 	return entry.get("proto") as Bouwstuk
 
 
+## How far a kind may stretch (bouwstuk.gd stretch_limits()), with `angle`:
+## this module's stretch_angle, which a turned far face may go past its bend.
+func _limits(kind: String) -> Dictionary:
+	var limits := _proto(kind).stretch_limits()
+	limits["angle"] = stretch_angle
+	return limits
+
+
 func _mod(owner_id: int, key: StringName) -> float:
 	var mods := ctx.service(&"mods")
 	if mods == null or not mods.has_method("total"):
@@ -533,7 +624,7 @@ func _evaluate(kind: String, xf: Transform3D, xf2: Variant, peer: int, slack: fl
 	if not _unlocked(kind):
 		return _no("Nog op slot")
 	var treasury := ctx.service(&"treasury")
-	if treasury != null and treasury.has_method("coins") and int(treasury.coins()) < cost_for(kind, peer):
+	if treasury != null and treasury.has_method("coins") and int(treasury.coins()) < cost_for(kind, peer, rek):
 		return _no("Te weinig duiten")
 	if _pieces.size() >= max_pieces:
 		return _no("Er staan al genoeg bouwsels")
@@ -573,17 +664,20 @@ func _shaped(kind: String, rek: Variant) -> Dictionary:
 	if rek == null:
 		return entry
 	var proto: Bouwstuk = entry["proto"]
-	var by := proto.deformation(rek)
+	var shape := proto.warp(rek)
 	var shaped := entry.duplicate()
 	shaped["shapes"] = proto.shapes(rek)
 	shaped["tests"] = _shrunk_shapes(shaped["shapes"])
 	var corners: Array[Vector3] = []
 	for corner: Vector3 in entry["corners"]:
-		corners.append(by * corner)
+		corners.append(Passen.warped(shape, corner))
 	shaped["corners"] = corners
 	var hulls: Array[PackedVector3Array] = []
 	for hull: PackedVector3Array in entry["hulls"]:
-		hulls.append(by * hull)
+		var bent := PackedVector3Array()
+		for point in hull:
+			bent.append(Passen.warped(shape, point))
+		hulls.append(bent)
 	shaped["hulls"] = hulls
 	shaped["sockets"] = proto.sockets(rek)
 	return shaped
@@ -874,16 +968,19 @@ func _host_on_build(sender: int, data: Variant) -> void:
 	if xf2 != null:
 		xf2 = _upright(xf2)
 	var proto := _proto(kind)
-	if proto != null and not Passen.rek_ok(rek, (_kinds[kind] as Dictionary)["sockets"], proto.stretch_limits()):
+	if proto != null and not Passen.rek_ok(rek, (_kinds[kind] as Dictionary)["sockets"], _limits(kind)):
 		ctx.net.send_to(sender, &"bouwsels:denied", {"kind": kind, "reason": "Zo ver rekt het niet"})
 		return
 	if rek != null:
+		var turn := float(rek.get("turn", 0.0))
 		rek = {"a": int(rek["a"]), "b": int(rek["b"]), "d": rek["d"]}
+		if not is_zero_approx(turn):
+			rek["turn"] = turn
 	var slack := reach_slack if sender != ctx.net.local_id() else 0.0
 	var verdict := _evaluate(kind, xf, xf2, sender, slack, rek)
 	if verdict["ok"] and proto != null and proto.points >= 2 and xf2 == null:
 		verdict = _no("Zet ook de tweede paal")
-	var cost := cost_for(kind, sender)
+	var cost := cost_for(kind, sender, rek)
 	if verdict["ok"]:
 		var treasury := ctx.service(&"treasury")
 		if treasury != null and treasury.has_method("spend") and cost > 0 and not bool(treasury.spend(cost)):
@@ -1254,30 +1351,21 @@ func _candidate(kind: String, aim: Dictionary, turns: int, variant: int, fine: i
 	var found := Passen.candidates((_kinds[kind] as Dictionary)["sockets"], sockets(),
 		{"point": spot, "yaw": float(aim.get("yaw", 0.0))}, turns, variant,
 		{"snap_radius": snap_radius, "grid": grid, "ground": _ground_at.bind(float(spot.y)),
-			"points": (_kinds[kind] as Dictionary)["points"], "stretch": _proto(kind).stretch_limits(),
+			"points": (_kinds[kind] as Dictionary)["points"], "stretch": _limits(kind),
 			"stretch_angle": stretch_angle, "pull": _proto(kind).pull, "pull_angle": _proto(kind).pull_angle}, deg_to_rad(_proto(kind).turn_step) * fine)
 	return found[0] if not found.is_empty() else {}
 
 
 ## Where an aim {origin, dir} meets something to build on, or null; or
 ## the free socket the look passes that the `own` sockets fit (_past_edge),
-## also when the look ends in the sky.
-func _aimed_spot(aim: Dictionary, within_reach: bool, own: Array[Dictionary]) -> Variant:
+## also when the look ends in the sky. Without `over_edges` only where the
+## look ends counts.
+func _aimed_spot(aim: Dictionary, within_reach: bool, own: Array[Dictionary], over_edges := true) -> Variant:
 	var origin: Vector3 = aim["origin"]
-	var direction: Vector3 = (aim["dir"] as Vector3).normalized()
-	var hit := get_world_3d().direct_space_state.intersect_ray(
-		PhysicsRayQueryParameters3D.create(origin, origin + direction * aim_distance, Layers.WORLD))
-	var sky := false
-	var point: Vector3
-	if not hit.is_empty():
-		point = hit["position"]
-	elif direction.y < -0.01:
-		point = origin + direction * (origin.y / -direction.y)
-	else:
-		sky = true
-		point = origin + direction * aim_distance
-	var end := point
-	point = _past_edge(origin, end, own)
+	var look := _look_end(aim)
+	var sky: bool = look["sky"]
+	var end: Vector3 = look["point"]
+	var point := _past_edge(origin, end, own) if over_edges else end
 	if sky and point == end:
 		return null
 	if not within_reach:
@@ -1291,6 +1379,154 @@ func _aimed_spot(aim: Dictionary, within_reach: bool, own: Array[Dictionary]) ->
 			out = out.normalized() * limit
 			point = Vector3(feet.x + out.x, point.y, feet.z + out.y)
 	return point
+
+
+## Where an aim {origin, dir} ends: {point, sky}. On what it hits; with
+## nothing hit, on the level of height 0 when it looks down, and else
+## aim_distance out in the sky.
+func _look_end(aim: Dictionary) -> Dictionary:
+	var origin: Vector3 = aim["origin"]
+	var direction: Vector3 = (aim["dir"] as Vector3).normalized()
+	var hit := get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(origin, origin + direction * aim_distance, Layers.WORLD))
+	if not hit.is_empty():
+		return {"point": hit["position"], "sky": false}
+	if direction.y < -0.01:
+		return {"point": origin + direction * (origin.y / -direction.y), "sky": false}
+	return {"point": origin + direction * aim_distance, "sky": true}
+
+
+## Where a drawn piece of `kind` would begin for an aim {origin, dir, yaw},
+## as a pick {xf, rek, on_socket, target, own, far, end, length, lift, begin},
+## or {}: the piece as its shortest self, with its near socket on the free
+## socket aimed at (the wheel's `variant` steps through the ways it fits), or
+## else standing on the ground of the grid cell aimed at, heading where the
+## player looks in steps of the kind's turn_step. A socket the look only
+## passes, more than snap_radius short of where it ends, that does not take
+## the piece (too low, something in the way) gives way to where the look
+## ends: a socket there, or that ground.
+## `begin` is what
+## _drawn_out() draws it out from: {xf (the piece unstretched), own (its near
+## socket), joined, skip (the `piece` it sits on), at (where its near socket
+## is)}.
+func _begun(kind: String, aim: Dictionary, turns: int, variant: int, within_reach: bool) -> Dictionary:
+	var own: Array[Dictionary] = (_kinds[kind] as Dictionary)["sockets"]
+	var spot: Variant = _aimed_spot(aim, within_reach, own)
+	if spot == null:
+		return {}
+	var pick := _begun_at(kind, aim, spot, turns, variant)
+	if pick.is_empty() or int(pick["target"]) < 0:
+		return pick
+	# The look may only pass that socket on its way to something beyond it
+	# (over the edge of a low deck, to the ground behind): where the socket
+	# does not take the piece, it begins where the look ends instead.
+	var beyond: Variant = _aimed_spot(aim, within_reach, own, false)
+	var at: Vector3 = (sockets()[pick["target"]]["xf"] as Transform3D).origin
+	if beyond == null or Vector2(beyond.x - at.x, beyond.z - at.z).length() <= snap_radius or _judged(kind, pick)["ok"]:
+		return pick
+	var there := _begun_at(kind, aim, beyond, turns, variant)
+	return there if not there.is_empty() else pick
+
+
+## _begun() for the aimed `spot`: on the free socket by it, or else on the
+## ground of its grid cell.
+func _begun_at(kind: String, aim: Dictionary, spot: Vector3, turns: int, variant: int) -> Dictionary:
+	var entry: Dictionary = _kinds[kind]
+	var own: Array[Dictionary] = entry["sockets"]
+	var all := sockets()
+	var found := Passen.candidates(own, all, {"point": spot, "yaw": float(aim.get("yaw", 0.0))}, turns, variant,
+		{"snap_radius": snap_radius, "grid": grid, "ground": _ground_at.bind(spot.y), "points": entry["points"]})
+	for candidate in found:
+		if bool(candidate["on_socket"]) and Passen.far_socket(own, candidate["own"]) >= 0:
+			var target: int = candidate["target"]
+			return _begin_pick(kind, {"xf": candidate["xf"], "own": candidate["own"], "joined": true, "skip": all[target].get("piece")}, target)
+	return _begin_pick(kind, _begin_on_ground(kind, aim, spot), -1)
+
+
+## Where a drawn piece of `kind` begins on the ground of the grid cell at
+## `spot`, heading where the aim {dir, yaw} looks in steps of the kind's
+## turn_step: {xf, own, joined, skip} for _begin_pick(), or {}.
+func _begin_on_ground(kind: String, aim: Dictionary, spot: Vector3) -> Dictionary:
+	var own: Array[Dictionary] = (_kinds[kind] as Dictionary)["sockets"]
+	var ends := Passen.ends(own)
+	var cell: Variant = Passen.on_grid(spot, 0.0, 0, grid, _ground_at.bind(spot.y))
+	if ends[0] < 0 or cell == null:
+		return {}
+	var near: Vector3 = (own[ends[0]]["xf"] as Transform3D).origin
+	var line: Vector3 = (own[ends[1]]["xf"] as Transform3D).origin - near
+	var heading := Vector3((aim["dir"] as Vector3).x, 0.0, (aim["dir"] as Vector3).z)
+	if heading.length() < 0.05:
+		heading = Basis(Vector3.UP, float(aim.get("yaw", 0.0))) * Vector3.FORWARD
+	var turn := Basis(Vector3.UP, snappedf(atan2(heading.x, heading.z), deg_to_rad(_proto(kind).turn_step)) - atan2(line.x, line.z))
+	return {"xf": Transform3D(turn, (cell as Transform3D).origin - turn * Vector3(near.x, 0.0, near.z)), "own": ends[0], "joined": false, "skip": null}
+
+
+## The pick of a drawn piece of `kind` that begins at `from` {xf, own,
+## joined, skip} on socket `target` of sockets() (-1: on the ground), as its
+## shortest self; {} for an empty `from`.
+func _begin_pick(kind: String, from: Dictionary, target: int) -> Dictionary:
+	if from.is_empty():
+		return {}
+	var own: Array[Dictionary] = (_kinds[kind] as Dictionary)["sockets"]
+	from["at"] = (from["xf"] as Transform3D) * (own[from["own"]]["xf"] as Transform3D).origin
+	var none: Array[Dictionary] = []
+	var made := Passen.draw(own, from["own"], from["xf"], from["joined"], from["at"], none, null, _draw_options(kind, from, 0))
+	if made.is_empty():
+		return {}
+	return {
+		"xf": made["xf"], "rek": made["rek"], "on_socket": from["joined"], "target": target, "own": from["own"], "far": -1,
+		"end": made["end"], "length": made["length"], "lift": 0, "begin": from,
+	}
+
+
+## The drawn piece of `kind` that begins at `from` (_begun), drawn out to an
+## aim {origin, dir}: a pick like _begun()'s, or {}. Its far end joins a free
+## socket by where the look ends or that the look passes; else it goes toward
+## where the look ends, `lift` notches of the kind's lift_step up
+## (passen.gd draw()).
+func _drawn_out(kind: String, from: Dictionary, aim: Dictionary, lift: int) -> Dictionary:
+	var own: Array[Dictionary] = (_kinds[kind] as Dictionary)["sockets"]
+	var proto := _proto(kind)
+	var look := _look_end(aim)
+	var options := _draw_options(kind, from, lift)
+	options["sight"] = [aim["origin"], look["point"]]
+	options["sight_radius"] = sight_radius
+	var made := Passen.draw(own, from["own"], from["xf"], from["joined"], look["point"], sockets(), from["skip"], options)
+	if made.is_empty():
+		return {}
+	return {
+		"xf": made["xf"], "rek": made["rek"], "on_socket": from["joined"], "target": -1, "own": from["own"], "far": made["far"],
+		"end": made["end"], "length": made["length"], "lift": roundi(float(made["lift"]) / proto.lift_step), "begin": from,
+	}
+
+
+func _draw_options(kind: String, from: Dictionary, lift: int) -> Dictionary:
+	var proto := _proto(kind)
+	var own: Array[Dictionary] = (_kinds[kind] as Dictionary)["sockets"]
+	# The ground is looked for around the height the piece's foot has at its beginning.
+	var foot := float((from["at"] as Vector3).y) - (own[from["own"]]["xf"] as Transform3D).origin.y
+	return {
+		"stretch": _limits(kind), "stretch_angle": stretch_angle, "snap_radius": snap_radius, "step": proto.draw_step,
+		"bend_step": proto.draw_bend_step, "sink": overlap_margin,
+		"turn_step": proto.turn_step, "lift": lift * proto.lift_step, "ground": _ground_at.bind(foot),
+	}
+
+
+## {ok, reason} for a drawn pick, judged for the local player. A piece that
+## begins on a socket too low for it sinks into the ground: that reason says
+## so.
+func _judged(kind: String, pick: Dictionary) -> Dictionary:
+	var verdict := _evaluate(kind, pick["xf"], null, ctx.net.local_id(), 0.0, pick["rek"])
+	var from: Dictionary = pick["begin"]
+	if not verdict["ok"] and verdict["reason"] == "Daar staat iets in de weg" and bool(from["joined"]):
+		var own: Array[Dictionary] = (_kinds[kind] as Dictionary)["sockets"]
+		var height := (own[from["own"]]["xf"] as Transform3D).origin.y
+		var at: Vector3 = from["at"]
+		var middle := at.lerp(pick["end"], 0.5)
+		var ground := _ground_at(middle.x, middle.z, at.y - height)
+		if not is_nan(ground) and at.y - height < ground - overlap_margin:
+			verdict["reason"] = "Te laag: een %s is %s m hoog" % [_proto(kind).label.to_lower(), String.num(height, 1).replace(".", ",")]
+	return verdict
 
 
 ## Of the free sockets that one of `own` fits and that the line of sight
@@ -1382,7 +1618,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event is InputEventMouseButton and event.pressed \
 				and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var notch := -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1
-			if bool(_pick.get("on_socket", false)):
+			if _stap == Stap.TWEEDE and _proto(_kind).drawn:
+				_lift -= notch
+			elif bool(_pick.get("on_socket", false)):
 				_variant += notch
 			else:
 				_fine += notch
@@ -1395,7 +1633,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Left mouse: place the piece, or set the first end of a two-point piece.
+## Left mouse: place the piece, or set the first end of a two-point piece or
+## the beginning of a drawn one.
 func _place() -> void:
 	if _pick.is_empty() or _verdict.is_empty():
 		_update_pick()
@@ -1403,6 +1642,16 @@ func _place() -> void:
 		ctx.bus.emit(&"structure.denied", {"kind": _kind, "reason": str(_verdict.get("reason", "Hier niet"))})
 		return
 	var xf: Transform3D = _pick["xf"]
+	if _proto(_kind).drawn:
+		if _stap == Stap.RICHTEN:
+			_begin = _pick["begin"]
+			_lift = 0
+			_stap = Stap.TWEEDE
+		else:
+			request_build(_kind, xf, null, _pick.get("rek"))
+			_stap = Stap.RICHTEN
+			_variant = 0
+		return
 	if _stap == Stap.RICHTEN and _proto(_kind).points >= 2:
 		_first = xf
 		_stap = Stap.TWEEDE
@@ -1434,9 +1683,26 @@ func _back() -> void:
 func _update_pick() -> void:
 	var kolvers := ctx.service(&"kolvers")
 	var aim: Dictionary = kolvers.local_aim() if kolvers != null else {}
-	_pick = {} if aim.is_empty() else _candidate(_kind, aim, _turns, _variant, _fine, _stap == Stap.RICHTEN)
+	var drawn := _proto(_kind).drawn
+	if aim.is_empty():
+		_pick = {}
+	elif not drawn:
+		_pick = _candidate(_kind, aim, _turns, _variant, _fine, _stap == Stap.RICHTEN)
+	elif _stap == Stap.RICHTEN:
+		_pick = _begun(_kind, aim, _turns, _variant, true)
+	else:
+		_pick = _drawn_out(_kind, _begin, aim, _lift)
+		# The wheel does not wind on past where the far end may go. On a
+		# socket the far end takes that socket's height, and the wheel keeps
+		# what it had.
+		if int(_pick.get("far", 0)) < 0:
+			_lift = int(_pick["lift"])
 	if _pick.is_empty():
 		_verdict = _no("Hier is geen grond")
+	elif drawn:
+		_verdict = _judged(_kind, _pick)
+		if _stap == Stap.TWEEDE:
+			return
 	elif _stap == Stap.TWEEDE:
 		_verdict = _evaluate(_kind, _first, _pick["xf"], ctx.net.local_id(), 0.0)
 	else:
@@ -1466,7 +1732,15 @@ func _process(delta: float) -> void:
 		if typeof(rek) != typeof(_ghost_rek) or rek != _ghost_rek:
 			_ghost.stretch(rek)
 			_ghost_rek = rek
-		if _stap == Stap.TWEEDE:
+		if proto.drawn:
+			# It stays on its beginning: only before that does it glide.
+			if _stap == Stap.TWEEDE or _ghost_fresh or _ghost.global_position.distance_to(target.origin) > 8.0:
+				_ghost.global_transform = target
+				_ghost_fresh = false
+			else:
+				_ghost.global_transform = _ghost.global_transform.interpolate_with(target, glide)
+			label_at = (_pick["end"] as Vector3) + _ghost.global_position - target.origin
+		elif _stap == Stap.TWEEDE:
 			_ghost.global_transform = _first
 			_ghost_far = _ghost_far.interpolate_with(target, glide)
 			_ghost.set_second(_first.affine_inverse() * _ghost_far)
@@ -1484,27 +1758,43 @@ func _process(delta: float) -> void:
 		label_at = _ghost.global_position
 	var color := ok_color if ok else bad_color
 	_ghost_material.albedo_color = Color(color, 0.5)
-	_ghost_label.global_position = label_at + Vector3.UP * (proto.line_point.y + 0.8 if proto.points >= 2 else 2.0)
-	if ok:
+	if proto.drawn:
+		_ghost_label.global_position = label_at + Vector3.UP * 0.9
+	else:
+		_ghost_label.global_position = label_at + Vector3.UP * (proto.line_point.y + 0.8 if proto.points >= 2 else 2.0)
+	if not ok:
+		_ghost_label.text = str(_verdict.get("reason", ""))
+	elif proto.drawn and _stap == Stap.RICHTEN:
+		_ghost_label.text = "%s\nklik waar hij begint" % proto.label
+	elif proto.drawn:
+		_ghost_label.text = "%s · %s m · %d duiten%s\nklik waar hij eindigt · muiswiel: hoger of lager" % [
+			proto.label, String.num(float(_pick["length"]), 1).replace(".", ","), cost_for(_kind, ctx.net.local_id(), _pick["rek"]),
+			" · sluit aan" if int(_pick["far"]) >= 0 else ""]
+	else:
 		var text := "%s · %d duiten" % [proto.label, cost_for(_kind, ctx.net.local_id())]
 		if proto.points >= 2:
 			text = ("Tweede paal · %s" if _stap == Stap.TWEEDE else "Eerste paal · %s") % text
 		if _pick.has("rek"):
 			text += "\nop maat gemaakt"
 		_ghost_label.text = text
-	else:
-		_ghost_label.text = str(_verdict.get("reason", ""))
-	if not _pick.is_empty() and not bool(_pick["on_socket"]):
+	if not _pick.is_empty() and not bool(_pick["on_socket"]) and not proto.drawn:
 		_ghost_label.text += "\nmuiswiel: %d° draaien" % roundi(proto.turn_step)
 	_ghost_label.modulate = Color("f4ecd6") if ok else Color("ff9b8a")
-	var target_socket := int(_pick.get("target", -1)) if not _pick.is_empty() else -1
+	# The sockets the ghost would join: the one it sits on and the one its far end reaches.
 	var all := sockets()
-	var far_socket := int(_pick.get("far", -1)) if not _pick.is_empty() else -1
-	for light: Array in [[_ghost_socket, target_socket], [_ghost_socket_far, far_socket]]:
-		var ball: MeshInstance3D = light[0]
-		ball.visible = light[1] >= 0 and light[1] < all.size()
+	var joins: Array = [null, null]
+	if not _pick.is_empty():
+		for which in 2:
+			var index := int(_pick.get(["target", "far"][which], -1))
+			if index >= 0 and index < all.size():
+				joins[which] = ((all[index] as Dictionary)["xf"] as Transform3D).origin
+		if _pick.has("begin") and bool((_pick["begin"] as Dictionary)["joined"]):
+			joins[0] = (_pick["begin"] as Dictionary)["at"]
+	for which in 2:
+		var ball: MeshInstance3D = [_ghost_socket, _ghost_socket_far][which]
+		ball.visible = joins[which] != null
 		if ball.visible:
-			ball.global_position = ((all[light[1]] as Dictionary)["xf"] as Transform3D).origin
+			ball.global_position = joins[which]
 			(ball.material_override as StandardMaterial3D).albedo_color = Color(socket_color if ok else bad_color, 0.9)
 
 

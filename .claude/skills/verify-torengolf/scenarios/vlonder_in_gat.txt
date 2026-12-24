@@ -1,0 +1,92 @@
+# Kaasmarkt: a deck closes a gap of well under a metre. A row of decks from the
+# square's west edge over the brook, then an arrow tower put down from the
+# row's end just past it, outside the reach of the row's edge, so it does not
+# join the row: its side stands 0.6 m off the row's end and 0.2 m aside, a
+# little turned. A deck aimed into the gap from the row is made to measure
+# ("op maat gemaakt", both sockets lit): a plank's length, joined to the row
+# and to the tower's side.
+wait 3
+tap 1                       # take the first class start: closes the book, captures the mouse
+wait 1
+walkto 32.2 7.6
+face 20 5
+down Q                      # the build wheel: right is Basis, its key 1 the vlonder
+look 150 0
+tap 1
+up Q
+wait 0.3
+aim 30.5 0 5                # the ring at the square's edge
+wait 0.5
+click left
+wait 0.4
+walkto 30.5 5
+face 20 5
+aim 27.5 0 5
+wait 0.5
+click left
+wait 0.4
+aim 25.5 0 5
+wait 0.5
+click left
+wait 0.4
+aim 23.5 0 5
+wait 0.5
+click left
+wait 0.4
+state rij
+expect rij structures == 4
+click right
+walkto 24.9 5               # on the last deck: its far edge is at x 23.5
+face 20 5
+down Q                      # the build wheel: up is Torens, its key 1 the pijltoren
+look 0 -150
+tap 1
+up Q
+wait 0.3
+aim 21.9 0 5.3              # 1.7 m past the edge: too far to join it
+wait 0.3
+aim 21.9 0 5.3
+wait 0.5
+state toren_ghost
+shot 01_toren_ghost
+click left
+wait 5
+state toren
+shot 02_toren
+expect toren towers == 1
+expect toren world_joins == 1      # the ring only: the tower stands apart
+down Q
+look 150 0
+tap 1
+up Q
+wait 0.3
+aim 23.1 0.3 5              # into the gap
+wait 0.4
+aim 23.1 0.3 5
+wait 0.6
+state gat_ghost
+shot 03_gat_ghost           # green, "op maat gemaakt", a light on the row's edge and one on the tower's side
+click left
+wait 0.5
+state gat
+shot 04_gat
+expect gat structures == 5
+expect gat structure_stretched == 1
+expect gat world_joins == 2        # the ring and the tower's side
+expect gat coins < toren.coins
+click right                 # leave build mode: no ghost in the way
+wait 0.3
+aim 23.2 0.5 5
+wait 0.5
+state gebouwd
+shot 05_gebouwd             # the short deck between the row's end and the tower's side
+expect gebouwd structure_selected == ""
+walkto 23.6 5               # onto the row's very end, the tower in reach
+state bij_toren
+expect bij_toren kolver_y >= 0.45
+walkto 24.5 5
+walkto 24.5 3.2 12          # off the row into the meadow (a bog: slow), for a look from the side
+aim 23.2 0.4 5
+wait 0.5
+shot 06_van_opzij
+quit

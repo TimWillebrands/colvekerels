@@ -23,3 +23,7 @@ extends Resource
 @export_range(0.1, 8.0, 0.05) var curve := 1.0
 ## The acts it works in, counted from 1. Empty: all.
 @export var acts: PackedInt32Array = []
+## Whether it works in the flood, in the lull between the waves, or in both.
+## Of two controls on the same number the later in the track's list wins, so
+## one for the lull goes after the one it takes over from.
+@export var tide := Partij.Tij.ALTIJD

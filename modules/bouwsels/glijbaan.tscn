@@ -12,11 +12,19 @@ collision_mask = 0
 script = ExtResource("1_stuk")
 id = "glijbaan"
 label = "Glijbaan"
-description = "Een vlakke nok van acht meter, 2,5 hoog, met twee steile vlakken tot op de grond. Zet ze kop aan kop voor een lange baan en surf langs de zijkant."
+description = "Een nok van 2,5 hoog met twee steile vlakken: surf langs de zijkant. Klik waar hij begint en trek hem uit tot waar hij eindigt, van 2 tot 16 meter, recht of met een knik. Het wiel zet het eind hoger of lager."
 category = &"glijbanen"
 cost = 20
 turn_step = 15.0
 pull = 1.5
+stretch_shorter = 6.0
+stretch_longer = 8.0
+stretch_aside = 2.0
+stretch_rise = 4.0
+stretch_slope = 30.0
+drawn = true
+draw_bend = 7.5
+cost_by_length = 1.0
 
 [node name="Model" parent="." instance=ExtResource("3_model")]
 

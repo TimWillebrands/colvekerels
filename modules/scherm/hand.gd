@@ -10,16 +10,22 @@ extends Control
 ## every frame. It decides nothing and takes no input. The layout is in
 ## hand.tscn, an other stroke in slagvak.tscn.
 ##
-## Reads, duck-typed: "towers" and "structures" (selected, kinds), "buildmenu"
-## (wheel_key), "treasury" (coins) and "stroke" (kinds, current_kind, cooldown,
-## select). A stroke service without kinds() still gives its current_label(),
-## one without cooldown() is always ready, and one without select() has no
-## number keys to show.
+## Reads, duck-typed: "towers" and "structures" (selected, kinds, hand_keys, placing),
+## "buildmenu" (wheel_key), "treasury" (coins) and "stroke" (kinds,
+## current_kind, cooldown, select). A stroke service without kinds() still
+## gives its current_label(), one without cooldown() is always ready, and one
+## without select() has no number keys to show. hand_keys() says what each
+## key does now with what is in hand ({place, turn, wheel, back}; "" hides a
+## key); without it the words of hand.tscn stay. placing() gives the price of
+## a piece made to measure as its ghost has it now ({cost}); without it the
+## price is the kind's.
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
 const SLAGVAK := preload("res://modules/scherm/slagvak.tscn")
+## The part of %Doen that shows each key of hand_keys().
+const KEY_PARTS := {"place": "Plaatsen", "turn": "Draaien", "wheel": "Passen", "back": "Wegleggen"}
 
 ## The seal behind a letter, for a stroke or a kind without a picture.
 @export var seal_colour := Color(0.76, 0.6, 0.38)
@@ -37,6 +43,7 @@ var building := ""
 var rest := 0.0
 
 var _shown := ""  # what the picture shows, so it is looked up once
+var _key_words: Dictionary = {}  # key of KEY_PARTS -> the word hand.tscn gives it
 var _others: Array[Control] = []
 
 @onready var _picture: Plaatje = %Plaatje
@@ -122,6 +129,10 @@ func _kind_in_hand() -> Dictionary:
 func _show_kind(kind: Dictionary) -> void:
 	var label := str(kind.get("label", building.capitalize()))
 	var cost := int(kind.get("cost", 0))
+	# A piece made to measure costs what the ghost has it at now.
+	var live: Variant = Dienst.ask(ctx, kind.get("source", &""), &"placing", [], {})
+	if live is Dictionary and (live as Dictionary).has("cost"):
+		cost = int(live["cost"])
 	var missing := cost - int(Dienst.ask(ctx, &"treasury", &"coins", [], cost))
 	_name.text = label
 	_amount.text = str(cost)
@@ -134,6 +145,18 @@ func _show_kind(kind: Dictionary) -> void:
 	_hint.visible = false
 	for part in _how_piece:
 		part.visible = kind.get("source") == &"structures"
+	# What each key does now; the words of hand.tscn where the service says nothing.
+	var keys: Variant = Dienst.ask(ctx, kind.get("source", &""), &"hand_keys", [], {})
+	for key: String in KEY_PARTS:
+		var part := _how.get_node(str(KEY_PARTS[key])) as Control
+		var word := part.get_node(^"Tekst") as Label
+		if not _key_words.has(key):
+			_key_words[key] = word.text
+		word.text = str(_key_words[key])
+		if keys is Dictionary and (keys as Dictionary).has(key):
+			part.visible = str(keys[key]) != ""
+			if part.visible:
+				word.text = str(keys[key])
 	_show_picture("bouw/" + building, kind.get("icon"), building, label)
 
 

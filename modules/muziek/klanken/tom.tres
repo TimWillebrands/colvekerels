@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tom_037.wav" id="1_kxpb3"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tom_039.wav" id="2_keu8w"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tom_043.wav" id="3_0ydhs"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tom_046.wav" id="4_ymv5e"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tom_048.wav" id="5_tijml"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tom_051.wav" id="6_mpcni"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="7_h0vk0"]
+
+[resource]
+script = ExtResource("7_h0vk0")
+id = &"tom"
+label = "Toms"
+samples = Array[AudioStreamWAV]([ExtResource("1_kxpb3"), ExtResource("2_keu8w"), ExtResource("3_0ydhs"), ExtResource("4_ymv5e"), ExtResource("5_tijml"), ExtResource("6_mpcni")])
+roots = PackedInt32Array(37, 39, 43, 46, 48, 51)
+sample_mode = 2
+attack = 0.0
+release = 0.1
+gain = 0.9
+pan = -0.15
+voices = 6

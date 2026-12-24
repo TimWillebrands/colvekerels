@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_050.wav" id="1_jk5he"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_055.wav" id="2_ktthd"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_060.wav" id="3_ynebm"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_065.wav" id="4_7jv7h"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_070.wav" id="5_tak77"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_075.wav" id="6_ksach"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_080.wav" id="7_0c6nq"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_085.wav" id="8_6xeeh"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="9_acb45"]
+
+[resource]
+script = ExtResource("9_acb45")
+id = &"sologitaar"
+label = "Sologitaar"
+samples = Array[AudioStreamWAV]([ExtResource("1_jk5he"), ExtResource("2_ktthd"), ExtResource("3_ynebm"), ExtResource("4_7jv7h"), ExtResource("5_tak77"), ExtResource("6_ksach"), ExtResource("7_0c6nq"), ExtResource("8_6xeeh")])
+roots = PackedInt32Array(50, 55, 60, 65, 70, 75, 80, 85)
+sample_mode = 0
+attack = 0.0
+release = 0.08
+gain = 0.7
+reverb = 0.35
+delay = 0.25
+voices = 6

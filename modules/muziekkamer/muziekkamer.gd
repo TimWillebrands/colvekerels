@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## The music room: a sheet from which the music of the match is played with,
-## without a match. It chooses a track, moves the two numbers the music
+## without a match. It chooses a track, moves the three numbers the music
 ## follows (by hand, or with the bus events of a match it makes up), sends
 ## single events, silences parts and tries the instruments, and shows all the
 ## time where the music is.
@@ -14,9 +14,9 @@ extends "res://core/module.gd"
 ## track, or when it has nothing to play on, the sheet says so and only the way
 ## back works.
 ## Bus: emits "match.reset", "waves.phase", "waves.cheese", "waves.cleared",
-## "mob.spawned", "mob.died", "mob.leaked" and "progress.levelup", as the
-## modules of a real match do. So it does not belong in a ruleset that has
-## those.
+## "mob.spawned", "mob.died", "mob.leaked", "progress.levelup", "tower.built"
+## and "treasury.picked", as the modules of a real match do. So it does not
+## belong in a ruleset that has those.
 ## Input: Esc goes back to the start menu.
 
 const Klavier = preload("res://modules/muziekkamer/klavier.gd")
@@ -37,7 +37,8 @@ const NOTHING := "-"
 @export var part_button: PackedScene
 
 @export_group("Instruments")
-## The note an instrument plays when it is chosen (60 is middle C).
+## The note an instrument plays when it is chosen and does not say where it
+## is at home (60 is middle C). A kick says so: it is tried as a kick.
 @export_range(0, 127) var audition_note := 60
 @export_range(0.05, 1.0, 0.05) var audition_velocity := 0.8
 @export_range(0.05, 10.0, 0.05, "suffix:s") var audition_seconds := 1.0
@@ -48,6 +49,11 @@ const NOTHING := "-"
 @export var no_tracks_text := "Er liggen nog geen stukken op de lessenaar."
 @export var silent_text := "Het is stil"
 @export var ending_text := "Slot"
+## After the ending, while the music plays on.
+@export var after_text := "Na de wedstrijd"
+## Behind the act while its rest phrases play, and while it runs up to a flood.
+@export var lull_text := "eb"
+@export var run_up_text := "opmaat"
 @export var no_match_text := "Geen wedstrijd."
 @export var no_instruments_text := "Speel eerst een stuk; dan staan zijn instrumenten hier."
 @export var instruments_text := "Kies er een en speel op de toetsen."
@@ -69,6 +75,7 @@ var _part_names := PackedStringArray()
 
 @onready var _progress: Schuif = %Voortgang
 @onready var _pressure: Schuif = %Druk
+@onready var _rest: Schuif = %Rust
 @onready var _beats: Tellamp = %Tellamp
 @onready var _keys: Klavier = %Klavier
 @onready var _part_list: Container = %Partijlijst
@@ -134,9 +141,9 @@ func _wire() -> void:
 	_on_press(%Hand, _set_hand.bind(true))
 	_on_press(%Volgen, _set_hand.bind(false))
 	_on_press(%Afbreken, _break_off)
-	_on_press(%Vaart1, func() -> void: _speed = 1.0)
-	_on_press(%Vaart2, func() -> void: _speed = 2.0)
-	_on_press(%Vaart4, func() -> void: _speed = 4.0)
+	_on_press(%Vaart1, _set_speed.bind(1.0))
+	_on_press(%Vaart2, _set_speed.bind(2.0))
+	_on_press(%Vaart4, _set_speed.bind(4.0))
 	_on_press(%Vloed, _send_flood)
 	_on_press(%Eb, _send_ebb)
 	_on_press(%Geslagen, func() -> void:
@@ -146,6 +153,10 @@ func _wire() -> void:
 		ctx.bus.emit(&"mob.leaked", {"id": 0, "kind": Naspeler.KIND, "pos": Vector3.ZERO, "steals": 1}))
 	_on_press(%Niveau, func() -> void:
 		ctx.bus.emit(&"progress.levelup", {"peer": ctx.net.local_id(), "level": 2}))
+	_on_press(%Toren, func() -> void:
+		ctx.bus.emit(&"tower.built", {"id": 0, "kind": &"", "pos": Vector3.ZERO, "by": ctx.net.local_id()}))
+	_on_press(%Barnsteen, func() -> void:
+		ctx.bus.emit(&"treasury.picked", {"pos": Vector3.ZERO, "amount": 1, "peer": ctx.net.local_id()}))
 	_keys.key_pressed.connect(func(midi: int) -> void: _audition(midi))
 
 
@@ -161,7 +172,7 @@ func _close(why: String) -> void:
 	for button: Button in %Kolommen.find_children("*", "Button", true, false):
 		button.disabled = true
 		button.focus_mode = Control.FOCUS_NONE
-	for slider: Schuif in [_progress, _pressure]:
+	for slider: Schuif in [_progress, _pressure, _rest]:
 		slider.editable = false
 		slider.focus_mode = Control.FOCUS_NONE
 	_keys.disabled = true
@@ -197,6 +208,13 @@ func _finish(won: bool) -> void:
 func _drive() -> void:
 	_music.set_progress(_progress.value)
 	_music.set_pressure(_pressure.value)
+	_music.set_rest(_rest.value)
+
+
+## How fast a made-up match is played. Its clock to the flood runs as fast.
+func _set_speed(speed: float) -> void:
+	_speed = speed
+	_naspeler.speed = speed
 
 
 ## By hand the sliders move the music, from where they stand; otherwise they
@@ -207,7 +225,7 @@ func _set_hand(on: bool) -> void:
 	_music.set_manual(on)
 	(%Hand as Button).set_pressed_no_signal(on)
 	(%Volgen as Button).set_pressed_no_signal(not on)
-	for slider: Schuif in [_progress, _pressure]:
+	for slider: Schuif in [_progress, _pressure, _rest]:
 		slider.editable = on
 		slider.focus_mode = Control.FOCUS_ALL if on else Control.FOCUS_NONE
 		slider.queue_redraw()
@@ -310,12 +328,20 @@ func _list_instruments(instruments: Array) -> void:
 	var group := ButtonGroup.new()
 	for instrument: Dictionary in instruments:
 		var button := _choice(str(instrument["label"]), group, func() -> void:
-			_instrument = instrument["id"]
-			_audition(audition_note))
+			_audition(_choose_instrument(instrument)))
 		_instrument_list.add_child(button)
 	if not instruments.is_empty():
-		_instrument = instruments[0]["id"]
+		_choose_instrument(instruments[0])
 		(_instrument_list.get_child(0) as Button).set_pressed_no_signal(true)
+
+
+## Takes the instrument to the keys and lays them round the note it is at home
+## on, which it returns: middle C for most, far lower for a kick.
+func _choose_instrument(instrument: Dictionary) -> int:
+	_instrument = instrument["id"]
+	var home := int(instrument.get("note", audition_note))
+	_keys.first_note = clampi((home / 12 - 1) * 12, 0, 96)
+	return home
 
 
 func _list_parts(parts: Array) -> void:
@@ -333,17 +359,27 @@ func _list_parts(parts: Array) -> void:
 func _show(now: Dictionary) -> void:
 	var playing: bool = now["playing"]
 	_progress.divisions = int(now.get("acts", 0))
+	# What the music follows: the lull of the match, or the hand on the slider.
+	var lull := _rest.value if _hand else float(now["inputs"]["rest"])
 	if not _hand:
 		_progress.value = float(now.get("progress", 0.0))
 		_pressure.value = float(now.get("pressure", 0.0))
+		_rest.value = lull
 	(%VoortgangGetal as Label).text = _percent(float(now.get("progress", 0.0)))
 	(%DrukGetal as Label).text = _percent(float(now.get("pressure", 0.0)))
+	(%RustGetal as Label).text = _percent(lull)
 
 	var heading := silent_text
 	if playing and now["ending"]:
 		heading = ending_text
+	elif playing and now["lingering"]:
+		heading = "%s: %s" % [after_text, now["act_label"]]
 	elif playing:
 		heading = "Bedrijf %d van %d: %s" % [now["act"], now["acts"], now["act_label"]]
+		if now["run_up"]:
+			heading += " · " + run_up_text
+		elif now["resting"]:
+			heading += " · " + lull_text
 	(%Bedrijf as Label).text = heading
 	_beats.beats = clampi(int(now.get("beats", 4)), 1, 12)
 	_beats.beat = int(now["beat"]) if playing else 0
@@ -387,8 +423,10 @@ func _show_parts(parts: Array, playing: bool) -> void:
 func _show_inputs(inputs: Dictionary) -> void:
 	var text := no_match_text
 	if int(inputs["of"]) > 0:
-		text = "Golf %d van %d, %s · %s · %s kaas weg" % [inputs["wave"], inputs["of"],
-				phase_names.get(inputs["phase"], str(inputs["phase"])),
+		var phase: String = phase_names.get(inputs["phase"], str(inputs["phase"]))
+		if float(inputs["flood_in"]) >= 0.0:
+			phase += ", vloed over %d s" % ceili(float(inputs["flood_in"]))
+		text = "Golf %d van %d, %s · %s · %s kaas weg" % [inputs["wave"], inputs["of"], phase,
 				"1 geest" if int(inputs["alive"]) == 1 else "%d geesten" % inputs["alive"],
 				_percent(float(inputs["cheese_lost"]))]
 	(%Stand as Label).text = text

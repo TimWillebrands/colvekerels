@@ -48,9 +48,15 @@ time, and climb a ladder hung from an edge.
   against a tower can be removed with X; selling the tower frees the deck's edge. `world_joins`
   in a snapshot counts sockets off pieces (tower sides, square spots, doors) with a piece on them.
 - `piece-stretch`: a vlonder placed between two things that almost fit stretches a little to join
-  both: 1 m shorter or longer, its far end up to 0.4 m aside or up or down, to a socket facing back
-  within 20 degrees (a tower turned a little). The ghost bends to reach, its label adds "op maat
-  gemaakt", and both sockets it joins light up. The built deck's planks run onto the tower's side;
+  both: up to 1.75 m shorter (a plank a quarter metre long) or 1 m longer, its far end up to 0.4 m
+  aside or up or down, to a socket facing back within 20 degrees (a tower turned a little). So it
+  closes any gap from 0.25 to 3 m, such as the half metre a tower leaves when it is put down just
+  past a row's end. The ghost bends to reach, its label adds "op maat
+  gemaakt", and both sockets it joins light up. The deck is cut to measure, not pulled: across its
+  planks it has fewer or more of them, each still a quarter metre wide (2.4 planks in a gap of
+  0.6 m); along them they are sawn off, or go on with the same planks after 2 m. Its posts stay
+  0.15 m thick, and a deck under 0.36 m stands on one row of them. The built deck's planks run onto
+  the tower's side;
   its far corner may tuck a few centimetres into a turned tower's plinth, which is allowed (a piece
   may touch what it joins). `structure_stretched` in a snapshot counts stretched pieces. The host
   refuses a stretch beyond the limits: "Zo ver rekt het niet".
@@ -62,10 +68,40 @@ time, and climb a ladder hung from an edge.
   without a key while a deck is in hand.
 - `piece-stack`: aimed at a deck's middle the next deck stands 1 m higher; R turns it.
 - `piece-variant`: the mouse wheel tries the other ways a piece fits.
-- `piece-ramp`: Glijbaan is a level ridge 8 m long and 2.5 m up with two steep faces down to the
-  ground, 4 m wide. Its sockets sit at the two ends of the ridge: aimed at the edge of a stack three
-  high (top 2.5 m) it lies flush against it on the ground, and aimed at the end of another glijbaan
-  it continues the line on flat ground. Both ends are the same, so there is one way it fits.
+- `piece-ramp`: Glijbaan is a ridge 2.5 m up with two steep faces down to the ground, 4 m wide,
+  made 8 m long. Its sockets sit at the two ends of the ridge: on the edge of a stack three high
+  (top 2.5 m) it lies flush against it on the ground, and on the end of another glijbaan it
+  continues the line on flat ground. Both ends are the same, so there is one way it fits.
+- `piece-draw`: a Glijbaan is drawn with two clicks. The first sets where it begins: the ghost shows
+  its shortest self (2 m) there, labelled "Glijbaan / klik waar hij begint", and the hand panel says
+  "begin". The second sets where it ends: the ghost follows the aim, its length in steps of half a
+  metre from 2 to 16 m, level with its beginning, and its label reads "Glijbaan · 10,5 m · 26 duiten
+  / klik waar hij eindigt · muiswiel: hoger of lager" (20 duiten for 8 m, by its length; the hand
+  panel shows the same price, "eind", "hoger of lager" and "terug"). The mouse wheel moves the far
+  end up or down half a metre a notch, at most 4 m, no steeper than 30 degrees and never lower
+  than standing on the ground. Right mouse steps back to the first click. Under the click that sets
+  its beginning the ghost stays as it was: it turns or grows only once the aim is 2 m away.
+  Snapshot: `ghost_step` (1 or 2), `ghost_ok`, `ghost_reason`, `ghost_cost`, `ghost_length`,
+  `ghost_joins`, `ghost_turn`, `ghost_end`, and `structure_spans` (`glijbaan:10.5>19.0,2.5,15.0`:
+  its length and where its far end is). Proven by `scenarios/glijbaan_trekken.txt`.
+- `piece-draw-bend`: a glijbaan that begins on an edge or an end stays flush against it. Aimed
+  aside it heads off, in steps of 3.75 degrees up to 7.5, and its far face is turned twice as far
+  (`ghost_turn` 15), so the next one, begun on that face, carries on along the bend: a line of them
+  curves, kinking at most 15 degrees at a joint, like the bocht. The joints are closed on both
+  sides: its planks are sawn askew at the far end. Proven by `scenarios/glijbaan_bouwen.txt`, which
+  also rides the bent line to its end.
+- `piece-draw-join`: by a free end or edge (under the aim seen from above, or passed by the look)
+  the far end joins it: the label adds "· sluit aan", both sockets light up and `ghost_joins`
+  counts them. A glijbaan that began on an edge leans up to 20 degrees to get there and turns its
+  far face to lie flush; one that began on the ground turns whole to lie flush and leans. Of edges
+  above each other (a stack) it takes the one level with it, or the one the wheel is nearest. An
+  edge so low that it would stand in the ground there is passed over.
+- `piece-draw-ground`: on open ground it begins on the 2 m grid, heading where the player looks
+  in steps of 15 degrees, and the second click turns it about its beginning to where it is aimed.
+- `piece-draw-low`: on the edge of a stack under three high its ghost is red: "Te laag: een glijbaan
+  is 2,5 m hoog", and the click is refused. When the look only passes such an edge on its way to
+  ground more than 1.5 m beyond it (out over a single deck), it begins on that ground instead.
+  Both proven by `scenarios/glijbaan_grond.txt`.
 - `piece-drop`: Afdaling (glijbanen, 25) is a glijbaan whose ridge drops 2 m over its 8 m: from
   4.5 m to 2.5 m, the faces as steep, its end faces upright. Joined by its low end to a ridge it
   rises away from it (a ramp to fly off) and stands on the ground with its high end on stilts;
@@ -139,11 +175,16 @@ Preconditions:
 - A kaasmarkt run with 150 coins and a class chosen (`tap 1`).
 - Proven scenarios: `scenarios/uitbouwen.txt` (out of the square, over the brook, into the bog and
   back, a tower from the end of the row), `scenarios/vlonder_rekken.txt` (a row toward a turned tower
-  off the grid, closed by a stretched deck, walked over), `scenarios/vlonder_aan_toren.txt` (a deck flush against a
+  off the grid, closed by a stretched deck, walked over), `scenarios/vlonder_in_gat.txt` (a tower put
+  down 0.6 m past a row's end, the gap closed by a deck a plank long), `scenarios/vlonder_aan_toren.txt` (a deck flush against a
   tower's side, walked onto), `scenarios/vlonders_bouwen.txt` (row and stack on the
   square) and `scenarios/glijbaan_bouwen.txt` (a stack three high at the square's west edge, a
-  staircase up to it, a glijbaan joined to its top edge over the brook and a second one joined to
-  the first one's end on the meadow; `expect ... structure_spots has glijbaan@25.5,0.0,15.0`).
+  staircase up to it, a glijbaan drawn 8 m from its top edge over the brook, a second one from the
+  first one's end that heads off 7.5 degrees and a third straight on from that, then the ride:
+  `expect ... structure_spots has glijbaan@25.5,0.0,15.0`, `ghost_turn == 15`,
+  `structure_spans has glijbaan:7.5>14.1,2.5,16.0`), `scenarios/glijbaan_trekken.txt` (the two
+  clicks, the label, the price, the wheel) and `scenarios/glijbaan_grond.txt` (too low on a single
+  deck, a beginning on open ground beyond it, a second one whose far end joins the first).
 - The newer pieces: `scenarios/trap_en_ladder.txt` (stairs and a ladder, three levels up),
   `scenarios/surflijn_bouwen.txt` (all four glijbaan kinds in one line, ridden to its end) and
   `scenarios/toren_aan_vlonder.txt` (a deck at a front door, a tower against a row of decks).
@@ -172,7 +213,8 @@ A surf line (`surflijn_bouwen.txt`), 109 duiten, 100 s:
   turns it to drop: `glijbaan_afdaling@13.5,0.0,15.0`.
 - **Bocht and glijbaan.** From the ground at (9, 11): `tap 3`, `aim 9.8 1.5 14.2` at the afdaling's low
   end; `wheel up` flips the bend south and a second notch north again. `tap 1`, `aim 4.6 1.75 12.6`
-  at the bocht's far end.
+  at the bocht's far end and `click left`: the glijbaan begins there. `aim -1.9 0 6.9`, 8 m on along
+  the bend's heading, and `click left` again: `glijbaan@1.0,0.0,9.8`.
 - **One line.** From (13, 6) the ridge shows from the side: no gap or step at the joints.
 - **The ride.** Line up 0.7 m beside the ridge with two `walkto` along z 14.3 and `face 0 14.3`.
   `down W`, `until kolver_x < 17.3` (past the aanloop's point), `until kolver_ground == ramp`,
@@ -200,6 +242,17 @@ A row closed by a stretched deck (`vlonder_rekken.txt`):
   it at `kolver_y` 0.5. From the meadow at (24.2, 8), east of the lamp
   post, it shows from the side.
 
+A gap under a metre (`vlonder_in_gat.txt`):
+
+- **Tower past the row.** The row of `uitbouwen.txt` to x 23.5, `walkto 24.9 5` on its last deck, the
+  pijltoren from the build wheel, `aim 21.9 0 5.3` twice, `click left`: 1.7 m past the row's edge is
+  out of `snap_radius`, so the tower stands apart (`world_joins` stays 1), its side 0.6 m off the
+  row's end. Aimed nearer than 1.5 m from the edge's middle it would join the row instead.
+- **The plank.** The vlonder from the build wheel, `aim 23.1 0.3 5` twice: a short green ghost between
+  the row and the tower, "op maat gemaakt". `click left`: `structure_stretched` 1, `world_joins` 2.
+  `click right`, `aim 23.2 0.5 5`: the planks between the row's end and the tower's legs.
+- Below 0.25 m the gap stays: the ghost is a whole deck in the tower, "Daar staat iets in de weg".
+
 A deck against a tower (`vlonder_aan_toren.txt`):
 
 - **Tower.** `walkto 33.5 1.6`, `walkto 44.5 1.6`, `walkto 44.5 2.7`, `tap 1`, `aim 48 0 3.5`
@@ -212,14 +265,35 @@ A deck against a tower (`vlonder_aan_toren.txt`):
 - **On it.** `click right`, `walkto 45.5 1.0` (round the lamp post), `walkto 48 1.5`: `kolver_y` 0.5;
   `aim 48 0.5 3.2` shows the planks meeting the tower.
 
-Two glijbanen from a stack (`glijbaan_bouwen.txt`):
+A line of three glijbanen that bends, from a stack (`glijbaan_bouwen.txt`), 195 s:
 
 - **Up a staircase.** Columns one, two and three decks high in a row: walk onto the low one,
   `face` the next, `hold W 0.8` into its planks (they stop you 1 m above your feet), then
   `down W`, `tap SPACE`, `wait 0.6`, `up W`. From the top of the low column the middle of a stack
   two high is in view, so the third deck goes on from there.
-- **The second glijbaan.** A glijbaan is 8 m long and the reach is 7 m, so aim it from beside the
-  first one's far end (the road west of the bridge), at the face near that end.
+- **The first.** On the top deck, in Glijbanen `tap 1`, `aim 24 0 15` out past the deck's west
+  edge and `click left`: it begins on that edge. `aim 21.4 0 15`, `click left`: 8 m, 20 duiten.
+- **The second, bent.** A piece must begin within reach (7 m), so walk to the road west of the
+  bridge (22, 10.5). `aim 21.7 2.1 14.6` at the first one's face near its far end, `click left`;
+  `aim 14 0 16`, a little south of straight on: `ghost_turn` 15, `ghost_length` 7.5,
+  `ghost_end` 14.1,2.5,16.0. `click left`.
+- **The third.** From (16, 10.5): `aim 14.3 2.1 15.4`, `click left`, `aim 8.2 0 17.6` (straight on
+  along the bend), `click left`: `structure_spans has glijbaan:6.0>8.3,2.5,17.5`.
+- **The ride.** Back up the staircase, `walkto 31.2 14.3`, `face 0 14.3`, `down W`,
+  `until kolver_ground == ramp`, `up W`, `surf A 8`: the kolver leaves the faces past the third
+  one's far end (`kolver_x < 9`, and `kolver_z > 15.2`: it followed the bend).
+
+Glijbanen on open ground (`glijbaan_grond.txt`), 60 s:
+
+- **Too low.** From the road at (15, 11.5) a Vlonder at `aim 13.8 0 13.7`. In Glijbanen `tap 1`,
+  `aim 14 0.5 14.6` at its planks by the south edge: `ghost_ok` false, `ghost_reason` "Te laag: een
+  glijbaan is 2,5 m hoog"; `click left` builds nothing.
+- **On the ground beyond it.** `aim 14.2 0 17.8`: the look passes out over the deck's edge, and the
+  ghost stands on the ground at (14, 18), green. `click left`, and `ghost_end` is as before the
+  click. `aim 9.9 0 18`, `click left`: `glijbaan:4.0>10.0,2.5,18.0`.
+- **Joined.** From (21, 10.5): `aim 20.2 0 16.2`, `click left`, `aim 14.1 0 18` under the first
+  one's near end: `ghost_joins` 1, `ghost_length` 6.32, the label ends "· sluit aan".
+  Mind the lamp post at (18, 12): a look that crosses it ends on it.
 
 Out of the square (`uitbouwen.txt`):
 

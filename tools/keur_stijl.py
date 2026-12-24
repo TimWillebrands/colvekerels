@@ -17,7 +17,9 @@ What it checks (the rule of docs/design.md in brackets):
   licht    every lamp is barnsteen or zeevonk (4)
   letters  font files live in sfeer/papier/letters/ and nothing loads a font
            from anywhere else; a sign in a scene is cut out, so that the lens
-           does not blur it against the sky (7)
+           does not blur it against the sky, unless it shows through what
+           stands before it (no_depth_test): then it is not, or its outline
+           is drawn over its letters (7)
   palet    sfeer/palet.gd and the palette tables of docs/design.md agree
   model    every model has its Crocotile source and is imported with the
            model material (CLAUDE.md)
@@ -238,8 +240,15 @@ def check_fonts() -> None:
             continue
         for block in blocks(text):
             head = block.split("\n", 1)[0]
-            if head.startswith("[node ") and 'type="Label3D"' in head and "alpha_cut = 1" not in block:
-                sign = re.search(r'name="([^"]+)"', head).group(1)
+            if not (head.startswith("[node ") and 'type="Label3D"' in head):
+                continue
+            sign = re.search(r'name="([^"]+)"', head).group(1)
+            cut_out = "alpha_cut = 1" in block
+            if "no_depth_test = true" in block:
+                if cut_out:
+                    fail("letters", where, f"sign {sign} shows through what stands before it and is cut out: "
+                         "its outline is drawn over its letters; leave Alpha Cut off")
+            elif not cut_out:
                 fail("letters", where, f"sign {sign} is not cut out; set Alpha Cut to Discard (alpha_cut = 1), "
                      "or the far blur of the lens smears it")
 
