@@ -12,6 +12,8 @@ extends Resource
 @export var pattern := ""
 @export_range(0, 8) var octave := 4
 @export_range(0, 127) var note := 60
+## SLAG, for a drum that has a pitch: see partij.gd.
+@export var follow_key := false
 @export_range(1, 8) var chord_notes := 3
 @export_range(0.0, 1.0, 0.01) var velocity := 0.8
 @export_range(0.02, 4.0, 0.01) var length := 0.95

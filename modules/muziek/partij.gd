@@ -38,6 +38,11 @@ enum As {
 @export_range(0, 8) var octave := 4
 ## SLAG: the MIDI note a hit plays.
 @export_range(0, 127) var note := 60
+## SLAG, for a drum that has a pitch (a kick, a boom, a kettle): the hit moves
+## to the nearest note that bears the name of the act's key, at most half an
+## octave from `note`. So the drum is in tune in every act. Give `note` the
+## note the drum's sample sounds at.
+@export var follow_key := false
 ## VLAK: notes in the chord.
 @export_range(1, 8) var chord_notes := 3
 ## Semitones up or down.

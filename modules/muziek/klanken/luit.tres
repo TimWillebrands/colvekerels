@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/luit_038.wav" id="1_e5vyg"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/luit_044.wav" id="2_8xelq"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/luit_050.wav" id="3_nfjlj"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/luit_056.wav" id="4_rm44q"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/luit_062.wav" id="5_pluok"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/luit_068.wav" id="6_sokcr"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/luit_074.wav" id="7_7sdx4"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/luit_080.wav" id="8_2cpo3"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="9_xmisj"]
+
+[resource]
+script = ExtResource("9_xmisj")
+id = &"luit"
+label = "Luit"
+samples = Array[AudioStreamWAV]([ExtResource("1_e5vyg"), ExtResource("2_8xelq"), ExtResource("3_nfjlj"), ExtResource("4_rm44q"), ExtResource("5_pluok"), ExtResource("6_sokcr"), ExtResource("7_7sdx4"), ExtResource("8_2cpo3")])
+roots = PackedInt32Array(38, 44, 50, 56, 62, 68, 74, 80)
+sample_mode = 0
+attack = 0.0
+release = 0.6
+gain = 0.9
+pan = -0.2
+reverb = 0.4
+voices = 14

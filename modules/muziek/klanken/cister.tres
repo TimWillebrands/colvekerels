@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_048.wav" id="1_y6cjk"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_054.wav" id="2_gboxx"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_060.wav" id="3_53j36"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_066.wav" id="4_mxg1c"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_072.wav" id="5_ofxwa"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_078.wav" id="6_focf0"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="7_ijuu0"]
+
+[resource]
+script = ExtResource("7_ijuu0")
+id = &"cister"
+label = "Cister"
+samples = Array[AudioStreamWAV]([ExtResource("1_y6cjk"), ExtResource("2_gboxx"), ExtResource("3_53j36"), ExtResource("4_mxg1c"), ExtResource("5_ofxwa"), ExtResource("6_focf0")])
+roots = PackedInt32Array(48, 54, 60, 66, 72, 78)
+sample_mode = 0
+attack = 0.0
+release = 0.4
+gain = 0.7
+pan = 0.45
+reverb = 0.35
+voices = 12

@@ -14,6 +14,7 @@ signal key_pressed(midi: int)
 ## The MIDI note of the leftmost key, a C (60 is middle C).
 @export_range(0, 108, 12) var first_note := 48:
 	set(value):
+		_cursor += value - first_note
 		first_note = value
 		queue_redraw()
 @export_range(1, 5) var octaves := 2:

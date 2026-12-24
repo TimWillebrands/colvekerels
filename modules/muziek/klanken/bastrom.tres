@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/bastrom_032.wav" id="1_jlnsa"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/bastrom_035.wav" id="2_igham"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/bastrom_038.wav" id="3_w5s4c"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/bastrom_041.wav" id="4_alhuu"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="5_vuhe0"]
+
+[resource]
+script = ExtResource("5_vuhe0")
+id = &"bastrom"
+label = "Bastrom"
+samples = Array[AudioStreamWAV]([ExtResource("1_jlnsa"), ExtResource("2_igham"), ExtResource("3_w5s4c"), ExtResource("4_alhuu")])
+roots = PackedInt32Array(32, 35, 38, 41)
+sample_mode = 2
+attack = 0.0
+release = 0.05
+gain = 0.85
+reverb = 0.0
+voices = 3

@@ -574,8 +574,8 @@ writes it a bar at a time while it plays, from a track (a `Stuk`), and the
 `muziek` module steers it with two numbers it keeps of the match:
 
 - `progress`, 0 to 1: how far the match is. The ebb of wave n of N is
-  (n - 1) / N, its flood adds `flood_share` of a wave. It picks the act. Both
-  tracks have three: mellow, hairy, mad.
+  (n - 1) / N, its flood adds `flood_share` of a wave. It picks the act. All
+  three tracks have three: mellow, hairy, mad.
 - `pressure`, 0 to 1: how hard it goes now. The spirits out against
   `spirits_full`, the share of the cheese lost, a kick for every thief that
   gets through. It rises in `rise_seconds`, falls in `fall_seconds`, and
@@ -625,7 +625,20 @@ and `b` a semitone, `!` accents, `'` cuts it short. `x` is a whole chord
 one. `Dirigent.problems(stuk)` lists what is wrong with a track: a word that
 means nothing, an instrument or line that is not there.
 
-To write a track, copy one in `tools/schrijf_stukken.gd`: there the two
+A drum can be out of tune. The kick, the boom, the kettle, the clap and the
+piston each ring at a note, the one their sample is named after. A part that
+strikes one has `follow_key` and that note as its `note`: every hit then
+moves to the nearest note that bears the name of the act's key, so the kick
+of an act in E rings at E and that of an act in D at D.
+
+The tracks are `zomeravond` (a music box that turns into a machine),
+`dwaallicht` (a fiddle at the stones, the same) and `windeken`: the lute
+piece Windeken, ascribed to Joachim van den Hove, as it stands in tablature,
+then as a dance with a harpsichord, then in D minor by a metal band, with
+the runs of the lute as its solo. No ruleset names `windeken` yet: hear it
+in the music room or with `--muziek=windeken`.
+
+To write a track, copy one in `tools/schrijf_stukken.gd`: there the three
 tracks are text, with what each part is for, and
 `godot --headless --path . -s tools/schrijf_stukken.gd -- NAME` saves one as
 `stukken/NAME.tres`. That replaces what was changed in the inspector, so keep
@@ -639,7 +652,8 @@ made-up matches (calm, wrong in the middle, lost) sends the bus events of a
 real one, at up to four times the speed. It shows the act, phrase, bar, tempo,
 chord, both axes and which parts of the act play; a click silences a part.
 The buttons under Gebeurtenissen send single events, and the keys play one
-instrument of the track.
+instrument of the track, laid round the note it is at home on: a kick is
+tried as a kick.
 
 ```sh
 godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
@@ -655,8 +669,14 @@ pressure and bars per step; without it, every act calm, half and hard.
 
 The instruments are `modules/muziek/klanken/*.tres`. The classical ones play
 samples in `klanken/monsters/`, cut from the FluidR3 soundfont (MIT, see
-`HERKOMST.md` there); the machine's drums are made by the same script, and
-its basses are the engine's oscillator. `tools/maak_klanken.py` makes the
+`HERKOMST.md` there); the machine's drums are made by the same script (the
+ones with a pitch at an E, which `--check` measures), and its basses are the
+engine's oscillator. The lute is the soundfont's nylon guitar with two
+strings to a course. The heavy guitars are whole power chords of its clean
+guitar, played through an amplifier that the script writes out (a chord only
+growls when its notes distort together), twice, for left and right; the toms
+are each tuned to the note they ring at and played as notes of the chord, so
+a fill is in tune. `tools/maak_klanken.py` makes the
 samples again (it needs `fluidsynth` and the soundfont; `--check` measures
 their tuning and loops) and `tools/schrijf_klanken.gd` the instruments from
 them. The engine reads a sample only as 16-bit PCM, mono: the script writes
@@ -1071,10 +1091,10 @@ the file.
   alone lose, and both together win; a Bouwkundige can still win on towers alone.
   `difficulty` on the `golven` node is the first thing to turn.
 - The sounds are synthesised placeholders.
-- The two tracks were written and measured (levels, timing, which parts play
-  when), not heard: nobody has listened to them yet. The tremolo strings, the
-  thin top of the harp and the made drums are the first to check by ear, in
-  the music room.
+- The three tracks were written and measured (levels, timing, which parts
+  play when), not heard: nobody has listened to them yet. The tremolo
+  strings, the thin top of the harp, the made drums and the amplifier of the
+  heavy guitars are the first to check by ear, in the music room.
 - The music engine is tried on Linux only. The Windows and macOS libraries in
   `addons/barelymusician/bin/` are the maker's own, without the patch against
   the crash when Godot closes after music played.

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/basgitaar_026.wav" id="1_nf1wg"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/basgitaar_031.wav" id="2_64ove"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/basgitaar_036.wav" id="3_cfqf5"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/basgitaar_041.wav" id="4_ptqpr"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/basgitaar_046.wav" id="5_8ens1"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="6_c8ulv"]
+
+[resource]
+script = ExtResource("6_c8ulv")
+id = &"basgitaar"
+label = "Basgitaar"
+samples = Array[AudioStreamWAV]([ExtResource("1_nf1wg"), ExtResource("2_64ove"), ExtResource("3_cfqf5"), ExtResource("4_ptqpr"), ExtResource("5_8ens1")])
+roots = PackedInt32Array(26, 31, 36, 41, 46)
+sample_mode = 0
+attack = 0.0
+release = 0.06
+distortion = 0.3
+drive = 0.4
+gain = 0.75
+reverb = 0.0
+voices = 2

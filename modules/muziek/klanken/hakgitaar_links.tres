@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hakgitaar_links_038.wav" id="1_igu6y"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hakgitaar_links_042.wav" id="2_sy6l0"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hakgitaar_links_046.wav" id="3_ikp8w"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hakgitaar_links_050.wav" id="4_ng3k6"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="5_leggv"]
+
+[resource]
+script = ExtResource("5_leggv")
+id = &"hakgitaar_links"
+label = "Hakgitaar, links"
+samples = Array[AudioStreamWAV]([ExtResource("1_igu6y"), ExtResource("2_sy6l0"), ExtResource("3_ikp8w"), ExtResource("4_ng3k6")])
+roots = PackedInt32Array(38, 42, 46, 50)
+sample_mode = 0
+attack = 0.0
+release = 0.03
+gain = 0.9
+pan = -0.85
+reverb = 0.05
+voices = 2

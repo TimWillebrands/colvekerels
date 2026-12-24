@@ -553,8 +553,16 @@ func _write_part(index: int, part: Partij, round: int) -> void:
 		return
 	var window := clampf((value - part.from) / maxf(part.to - part.from, 0.001), 0.0, 1.0)
 	var velocity := (part.velocity + part.velocity_rise * window) * level
-	_write(text, _bar, round, _bar_tick, part.instrument, part.kind, part.octave, part.note,
+	_write(text, _bar, round, _bar_tick, part.instrument, part.kind, part.octave,
+			_key_note(part.note) if part.follow_key else part.note,
 			part.chord_notes, part.transpose, velocity, part.length, part.loose, part.roll, part.wander)
+
+
+## The note nearest to `note` that bears the name of this act's key: where a
+## drum with a pitch is struck (follow_key), so it is in tune with the rest.
+func _key_note(note: int) -> int:
+	var act: Bedrijf = _stuk.acts[_act]
+	return note + posmod(Harmonie.key(act.key) - note + 6, 12) - 6
 
 
 ## Writes one bar of a pattern as notes, from `from_tick`.
@@ -675,7 +683,8 @@ func _on_beat(tick: int) -> void:
 	for id: StringName in _stings:
 		for steek: Steek in _stuk.stingers:
 			if steek != null and steek.id == id:
-				_write(steek.pattern, 0, _bars, tick, steek.instrument, steek.kind, steek.octave, steek.note,
+				_write(steek.pattern, 0, _bars, tick, steek.instrument, steek.kind, steek.octave,
+						_key_note(steek.note) if steek.follow_key else steek.note,
 						steek.chord_notes, 0, steek.velocity, steek.length, 0.0, 0.0, 0.0)
 	_stings.clear()
 

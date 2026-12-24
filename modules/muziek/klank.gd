@@ -95,3 +95,14 @@ enum Menging {
 @export var retrigger := false
 ## The whole instrument up or down, in octaves.
 @export_range(-2.0, 2.0, 0.001) var tune := 0.0
+
+
+## The note to try this instrument at: the one a sample of it was made at,
+## the nearest to middle C when there are more. Middle C without samples. So
+## a kick is heard as a kick, not two octaves up.
+func home_note() -> int:
+	var home := 60
+	for i in roots.size():
+		if i == 0 or absi(roots[i] - 60) < absi(home - 60):
+			home = roots[i]
+	return home

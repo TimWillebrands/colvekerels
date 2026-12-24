@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/scheurgitaar_rechts_038.wav" id="1_bihfp"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/scheurgitaar_rechts_042.wav" id="2_r4cpd"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/scheurgitaar_rechts_046.wav" id="3_2c815"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/scheurgitaar_rechts_050.wav" id="4_jeh23"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/scheurgitaar_rechts_054.wav" id="5_u2y86"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/scheurgitaar_rechts_058.wav" id="6_lqxrx"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="7_v4jkh"]
+
+[resource]
+script = ExtResource("7_v4jkh")
+id = &"scheurgitaar_rechts"
+label = "Scheurgitaar, rechts"
+samples = Array[AudioStreamWAV]([ExtResource("1_bihfp"), ExtResource("2_r4cpd"), ExtResource("3_2c815"), ExtResource("4_jeh23"), ExtResource("5_u2y86"), ExtResource("6_lqxrx")])
+roots = PackedInt32Array(38, 42, 46, 50, 54, 58)
+sample_mode = 0
+attack = 0.0
+release = 0.05
+gain = 0.85
+pan = 0.85
+reverb = 0.08
+voices = 3

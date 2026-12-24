@@ -33,7 +33,9 @@ extends "res://core/module.gd"
 ##   set_manual(on)                   on: the match no longer moves progress
 ##                                    and pressure, set_progress(0..1) and
 ##                                    set_pressure(0..1) do
-##   instruments() -> Array[Dictionary]   [{id, label}] of the track that plays
+##   instruments() -> Array[Dictionary]   [{id, label, note}] of the track that
+##                                    plays; note is where to try it (the note
+##                                    of its sample, or middle C)
 ##   audition(id, midi, velocity = 0.8, seconds = 1.0)   one note, now
 ##   mute_part(index, muted)          silence one part of the track
 ##   signal bar_started(state)
@@ -314,7 +316,8 @@ func instruments() -> Array:
 	if _current != null and _dirigent != null:
 		for klank: Klank in _current.instruments:
 			if klank != null:
-				out.append({"id": klank.id, "label": klank.label if klank.label != "" else str(klank.id)})
+				out.append({"id": klank.id, "label": klank.label if klank.label != "" else str(klank.id),
+						"note": klank.home_note()})
 	return out
 
 

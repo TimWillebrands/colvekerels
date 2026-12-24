@@ -20,6 +20,8 @@ const Orkest = preload("res://modules/muziek/orkest.gd")
 const Patroon = preload("res://modules/muziek/patroon.gd")
 
 const TICKS := Orkest.TICKS
+## The tracks whose third act is the heavy stomp at 105.
+const STOMP := ["zomeravond", "dwaallicht"]
 
 
 ## An orchestra without an engine: it keeps a list of what it was asked.
@@ -95,6 +97,7 @@ func _module_start() -> void:
 	_notation()
 	_harmony()
 	_conductor()
+	_drums_in_key()
 	_tracks()
 	await _module_on_a_headless_peer()
 	if ctx.args.has("muziek-verslag"):
@@ -413,6 +416,67 @@ func _conductor() -> void:
 	orkest.free()
 
 
+## A drum with a pitch is struck on the note of its act's key; another drum
+## stays where its part says.
+func _drums_in_key() -> void:
+	var stuk := _small_track()
+	var kick: Partij = stuk.parts[2]
+	kick.acts = PackedInt32Array()
+	kick.axis = Partij.As.KRACHT
+	kick.from = 0.0
+	kick.enter_every = 1
+	kick.note = 28
+	kick.follow_key = true
+	var plain := kick.duplicate() as Partij
+	plain.instrument = &"b"
+	plain.follow_key = false
+	stuk.parts.append(plain)
+	var kettle := Steek.new()
+	kettle.id = &"lek"
+	kettle.instrument = &"k"
+	kettle.kind = Partij.Soort.SLAG
+	kettle.pattern = "x ~ ~ ~"
+	kettle.note = 52
+	kettle.follow_key = true
+	stuk.stingers = [kettle]
+	_same(Dirigent.problems(stuk), PackedStringArray(), "the track with tuned drums is sound")
+
+	var bar := 4 * TICKS
+	var orkest := NepOrkest.new()
+	var dirigent := Dirigent.new()
+	dirigent.start(stuk, orkest)
+	orkest.advance(bar)
+	# Act 1 is in C: the E under it (28) goes down to the C (24).
+	_same(_pitches(orkest, &"k"), [24], "the kick in C")
+	_same(_pitches(orkest, &"b", true), [28], "a drum that does not follow the key")
+	dirigent.sting(&"lek")
+	orkest.advance(bar)
+	_same(_pitches(orkest, &"k"), [24, 48], "the kettle of a stinger in C")
+	# Act 2 is in A: up to the A (33), and the kettle to the A over it (57).
+	dirigent.progress = 0.6
+	orkest.advance(8 * bar)
+	var from := orkest.now
+	_same(dirigent.state()["act"], 2, "the second act for the drums")
+	dirigent.sting(&"lek")
+	orkest.advance(2 * bar)
+	_same(_pitches(orkest, &"k", false, from), [33, 57], "the kick and the kettle in A")
+	_same(_pitches(orkest, &"b", true, from), [28], "the other drum in A")
+	dirigent.stop()
+	orkest.free()
+
+
+## The different notes one instrument began from a tick on, low to high.
+## `hits`: only those of the drum part, which are below the chords.
+func _pitches(orkest: NepOrkest, id: StringName, hits: bool = false, from: int = 0) -> Array:
+	var found := {}
+	for note: Array in orkest.notes:
+		if note[1] and note[2] == id and int(note[0]) >= from and (not hits or int(note[3]) < 40):
+			found[int(note[3])] = true
+	var out := found.keys()
+	out.sort()
+	return out
+
+
 # --- the real tracks ---------------------------------------------------------
 
 ## A match as the music hears it: progress and pressure at every bar, by
@@ -547,10 +611,14 @@ func _tracks() -> void:
 		_check(float(wrong[3]["loud_per_bar"]) > float(calm[3]["loud_per_bar"]) * 1.25,
 				"track %s: act 3 of a lost match (%.1f) is not clearly more than of a calm one (%.1f)" % [
 				name, wrong[3]["loud_per_bar"], calm[3]["loud_per_bar"]])
-		# Act 3 is the stomp at 105.
+		# Act 3 plays at the tempo it was written at, and in the two tracks
+		# with a machine in them that is the stomp at 105.
+		var written := stuk.acts[2].tempo
+		if STOMP.has(name):
+			_same(written, 105.0, "track %s: the tempo of act 3" % name)
 		for line: Dictionary in _report[name]["rustig"]["bars"]:
 			if int(line["act"]) == 3 and not line["ending"] and str(line["phrase"]) != "":
-				_check(absf(float(line["tempo"]) - 105.0) < 8.0, "track %s: act 3 at %.0f bpm" % [name, line["tempo"]])
+				_check(absf(float(line["tempo"]) - written) < 8.0, "track %s: act 3 at %.0f bpm, written at %.0f" % [name, line["tempo"], written])
 				break
 
 

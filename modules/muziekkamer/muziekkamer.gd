@@ -37,7 +37,8 @@ const NOTHING := "-"
 @export var part_button: PackedScene
 
 @export_group("Instruments")
-## The note an instrument plays when it is chosen (60 is middle C).
+## The note an instrument plays when it is chosen and does not say where it
+## is at home (60 is middle C). A kick says so: it is tried as a kick.
 @export_range(0, 127) var audition_note := 60
 @export_range(0.05, 1.0, 0.05) var audition_velocity := 0.8
 @export_range(0.05, 10.0, 0.05, "suffix:s") var audition_seconds := 1.0
@@ -310,12 +311,20 @@ func _list_instruments(instruments: Array) -> void:
 	var group := ButtonGroup.new()
 	for instrument: Dictionary in instruments:
 		var button := _choice(str(instrument["label"]), group, func() -> void:
-			_instrument = instrument["id"]
-			_audition(audition_note))
+			_audition(_choose_instrument(instrument)))
 		_instrument_list.add_child(button)
 	if not instruments.is_empty():
-		_instrument = instruments[0]["id"]
+		_choose_instrument(instruments[0])
 		(_instrument_list.get_child(0) as Button).set_pressed_no_signal(true)
+
+
+## Takes the instrument to the keys and lays them round the note it is at home
+## on, which it returns: middle C for most, far lower for a kick.
+func _choose_instrument(instrument: Dictionary) -> int:
+	_instrument = instrument["id"]
+	var home := int(instrument.get("note", audition_note))
+	_keys.first_note = clampi((home / 12 - 1) * 12, 0, 96)
+	return home
 
 
 func _list_parts(parts: Array) -> void:

@@ -135,6 +135,7 @@ func _play_room() -> void:
 	_check(_now()["inputs"]["wave"] == 2 and float(_now()["progress"]) > 0.1, "the ebb of wave 2 did not move the music")
 
 	await _check_matches()
+	await _check_drum()
 
 	# The way back.
 	_press("Terug")
@@ -181,6 +182,34 @@ func _check_matches() -> void:
 	_press("Stop")
 	_check(not _now()["playing"], "Stop does not stop")
 	short.seconds = seconds
+
+
+## A drum of a real track is tried at the note it was made at, with the keys
+## laid round that note: a kick is not heard two octaves up.
+func _check_drum() -> void:
+	var real := ""
+	for track: Dictionary in _music.track_list():
+		if track["id"] != TRACK:
+			real = str(track["title"])
+			break
+	if real == "":
+		return
+	_press_in("Stukken", real)
+	_press("Speel")
+	_check(await _until(func() -> bool: return _now()["playing"] and _node("Instrumentlijst").get_child_count() > 2, 15.0),
+			"the instruments of '%s' are not listed" % real)
+	var keys := _node("Klavier")
+	for instrument: Dictionary in _music.instruments():
+		var note := int(instrument["note"])
+		if note >= 48:
+			continue
+		_press_in("Instrumentlijst", str(instrument["label"]))
+		var first := int(keys.get(&"first_note"))
+		_check(first <= note and note <= first + 12 * int(keys.get(&"octaves")),
+				"'%s' is at home on note %d, the keys run from %d" % [instrument["label"], note, first])
+		break
+	_press("Stop")
+	_press_in("Stukken", "Kamerproef")
 
 
 func _check_told(wedstrijd: Schijnwedstrijd) -> void:
