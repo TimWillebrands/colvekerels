@@ -231,7 +231,7 @@ For the cheese market:
 | How much one placed model differs in tone from the next | A `Model` or `Strooisel` in the level | `variation`. |
 | The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `sfeer/papier/thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
-| Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. `sound_yields_to_music` on an effect leaves its sound out while music plays (the music has a stinger for it). |
+| Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. A sound stays out exactly when the music answers the event with a stinger; an event in `stings` needs none. |
 | Which track a match plays, and how loud | The `muziek` node in `rulesets/*.tscn` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
 | How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `cheese_weight`, `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. Between the waves: `rest_rise_seconds`, `rest_fall_seconds`, `flood_bend` (how far the tempo may bend to land a wave on its bar), `after_match`. `stings`: which bus event sets off which stinger; `rest_stings`: the same, heard only in a lull. With others: `cushion`. |
 | A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
@@ -697,7 +697,10 @@ at a time, then the band stopped, a clean lute under long notes of the lead
 guitar. A wave that let nothing through gets a flourish (`foutloos`), and
 what the players do in a lull is heard in the key of the moment: a tower
 built or sold, amber picked up, each a note of the chord
-(`rest_stings`).
+(`rest_stings`). In a flood, or without music, those have a sound of their
+own (`modules/effecten`). What the music always answers has none: a wave that
+comes or is beaten, stolen cheese, a level, an unlock, the end. The service's
+`answers(event, data)` tells whether the music answers an event at this moment.
 
 `gildehof` is the piece of the hub, and not a match: one act, no ending.
 Its lull is what plays there (a strain of each of the three tracks in turn,
@@ -1152,7 +1155,9 @@ than in a calm one, and reach its third act at about the tempo it was written
 at. Every act must have its lull: rest phrases that differ after a calm and a
 hard wave and play less than the flood, no part against its tide, a cadence
 and a pickup that are not silent, and a flood that lands on its bar. The
-piece of the hub is checked as what it is.
+piece of the hub is checked as what it is. What `answers()` says must be
+what sounds, for every event and track, in a flood and in a lull;
+`effecten_module.gd` checks that the effects then stay silent.
 `--muziek-verslag=FILE` writes what it counted.
 `tests/muziekkamer_module.gd` presses the buttons of the music room while the
 real engine plays, so it takes the seconds it takes (about 25); `--muziekkamer-stil` tries the room with nothing to play on, and

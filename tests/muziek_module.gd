@@ -105,6 +105,7 @@ func _module_start() -> void:
 	_drums_in_key()
 	_tracks()
 	await _module_on_a_headless_peer()
+	_answers()
 	if ctx.args.has("muziek-verslag"):
 		var file := FileAccess.open(str(ctx.args["muziek-verslag"]), FileAccess.WRITE)
 		if file != null:
@@ -1261,3 +1262,66 @@ func _module_on_a_headless_peer() -> void:
 	_check(AudioServer.bus_count == buses, "the music module made an audio bus on a headless peer")
 	_check((music as Node).get_child_count() == 0, "the music module made nodes on a headless peer")
 	_check((music.call(&"track_list") as Array).size() >= 2, "track_list() is short")
+
+
+## What the module says it answers is what it answers: for every event of its
+## tables, every track, in a flood and in a lull, the notes it sets off.
+func _answers() -> void:
+	var music := ctx.service(&"music")
+	if music == null or not ctx.headless or ctx.args.has("muziek-zonder-beeld"):
+		return
+	if not music.has_method(&"answers"):
+		_problems.append("the music does not say what it answers")
+		return
+	# event, data, stinger, only in a lull
+	var events := [
+		[&"waves.phase", {"phase": &"vloed"}, &"vloed", false],
+		[&"waves.phase", {"phase": &"eb"}, &"eb", false],
+		[&"waves.cleared", {"wave": 1}, &"golf_klaar", false],
+		[&"waves.cleared", {"wave": 1, "flawless": true}, &"foutloos", false],
+		[&"mob.leaked", {"id": 1}, &"lek", false],
+		[&"progress.levelup", {"peer": 1, "level": 2}, &"niveau", false],
+		[&"progress.unlocked", {"node": "molenaars", "unlocks": "windmolen"}, &"niveau", false],
+		[&"progress.unlocked", {"node": "gilde", "unlocks": ""}, &"niveau", false],
+		[&"tower.built", {"id": 1}, &"bouw", true],
+		[&"tower.sold", {"id": 1}, &"sloop", true],
+		[&"treasury.picked", {"amount": 5}, &"oogst", true],
+		[&"mob.hit", {"id": 1}, &"", false],
+	]
+	_check(not music.call(&"answers", &"mob.leaked", {}), "a silent module says it answers")
+	for stuk: Stuk in music.get(&"tracks"):
+		var has := stuk.stingers.map(func(steek: Steek) -> StringName: return steek.id)
+		_check(has.has(&"niveau"), "track %s has no stinger 'niveau'" % stuk.id)
+		for rest: float in [0.0, 1.0]:
+			var plain: Array = _answered(music, stuk, rest, &"", {})[1]
+			for event: Array in events:
+				var where := "track %s, rest %d, %s %s" % [stuk.id, rest, event[0], event[1]]
+				var got := _answered(music, stuk, rest, event[0], event[1])
+				var wanted: bool = has.has(event[2]) and (rest > 0.5 or not event[3])
+				_same(got[0], wanted, where + ": answers()")
+				_same(got[1] != plain, wanted, where + ": a stinger")
+
+
+## A bar and a bit of a track on the module's own conductor, with the event in
+## the middle of the first beat: [what answers() said, the notes].
+func _answered(music: Object, stuk: Stuk, rest: float, event: StringName, data: Dictionary) -> Array:
+	var orkest := NepOrkest.new()
+	var dirigent := Dirigent.new()
+	dirigent.rest = rest
+	dirigent.start(stuk, orkest)
+	music.set(&"_dirigent", dirigent)
+	music.set(&"_audible", true)
+	orkest.advance(10)
+	var said := false
+	if event != &"":
+		said = music.call(&"answers", event, data)
+		ctx.bus.emit(event, data)
+		_same(music.call(&"answers", event, data), said, "%s: answers() after the event" % event)
+	orkest.advance(4 * TICKS)
+	var notes := orkest.notes.duplicate()
+	dirigent.stop()
+	_check(not music.call(&"answers", event, data), "%s: stopped music says it answers" % event)
+	music.set(&"_dirigent", null)
+	music.set(&"_audible", false)
+	orkest.free()
+	return [said, notes]
