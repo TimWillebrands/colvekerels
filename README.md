@@ -225,7 +225,7 @@ For the cheese market:
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `sfeer/papier/thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. `sound_yields_to_music` on an effect leaves its sound out while music plays (the music has a stinger for it). |
 | Which track a match plays, and how loud | The `muziek` node in `rulesets/*.tscn` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
-| How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `cheese_weight`, `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. Between the waves: `rest_rise_seconds`, `rest_fall_seconds`, `flood_bend` (how far the tempo may bend to land a wave on its bar), `after_match`. `stings`: which bus event sets off which stinger; `rest_stings`: the same, heard only in a lull. |
+| How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `cheese_weight`, `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. Between the waves: `rest_rise_seconds`, `rest_fall_seconds`, `flood_bend` (how far the tempo may bend to land a wave on its bar), `after_match`. `stings`: which bus event sets off which stinger; `rest_stings`: the same, heard only in a lull. With others: `cushion`. |
 | A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
 | An instrument of the music | `modules/muziek/klanken/*.tres` | Its samples and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
 | The music room: its made-up matches, its words and layout | `modules/muziekkamer/wedstrijden/*.tres`, `modules/muziekkamer/muziekkamer.tscn` | A match: `seconds`, `waves`, `won`, and the curves `spirits` and `leaks` over its length. |
@@ -636,6 +636,18 @@ with `enter_every` 4 waits for a fourth bar), with some slack, so a pressure
 that wavers does not make a part stutter. The random choices come from the
 track's `seed`: the same match gives the same music.
 
+All players hear the same music. The host's conductor decides every bar and
+sends it as one small message: the track, the phrase, the bar, the tempo, how
+full and how mad, and which parts play. A guest writes the notes from that,
+and they come out the same. Every message stands alone, so somebody who joins
+halfway plays along from the next bar. A guest is behind the host by the way
+of the message and `cushion` (0.08 seconds that a bar lies ready, against a
+late packet), and stays there by bending its tempo by at most a fiftieth.
+When a message comes too late the music holds until it is there. The stingers
+are each player's own: they answer what that player sees. A host without
+sound (`--muziek=uit`, headless) conducts all the same, on a clock alone, so
+its guests hear music.
+
 Lines and patterns are written in one notation (`modules/muziek/patroon.gd`):
 
 ```
@@ -996,8 +1008,9 @@ GODOT=/path/to/godot tests/tweemaal.sh          # twice, and compare the logs
 ```
 
 `tests/alles.sh` runs every test and prints one line per test. The suite
-takes under half a minute, because no test waits for the wall clock (but
-`muziekkamer`, which plays real music and so takes most of that):
+takes about half a minute, because no test waits for the wall clock (but
+`muziekkamer` and `muziek_net`, which play real music and so take most of
+that):
 
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
   per frame, as fast as the machine computes it. So the game must time
@@ -1110,7 +1123,10 @@ pressure, the bridge, an act change, parts that come and go, a stinger, an
 ending, the same music twice from the same seed; and the tide: the lull, the
 cadence into it, a flood on the clock with its first bar within two ticks of
 it, a flood called early, one that never comes, an act that begins with its
-wave, and the music after the match); and every track in
+wave, and the music after the match); two conductors on one match, the one
+handed the other's bars late, unevenly and on a clock of another speed, which
+must strike the same notes in every bar and stay within a quarter of a
+second; and every track in
 `modules/muziek/muziek.tscn`. A track must be sound, have three acts and two
 endings, and over three made-up matches (calm, hard in the middle, lost) it
 must never strike a note that still sounds, play clearly more in its third
@@ -1122,9 +1138,11 @@ and a pickup that are not silent, and a flood that lands on its bar. The
 piece of the hub is checked as what it is.
 `--muziek-verslag=FILE` writes what it counted.
 `tests/muziekkamer_module.gd` presses the buttons of the music room while the
-real engine plays, so it is the one test that takes the seconds it takes
-(about 25); `--muziekkamer-stil` tries the room with nothing to play on, and
+real engine plays, so it takes the seconds it takes (about 25); `--muziekkamer-stil` tries the room with nothing to play on, and
 in a window `--muziekkamer-shots=DIR` takes pictures.
+`tests/muziek_net.sh` lets a host, a client and a late joiner play on the
+real engine and compares the bars they played, once with a host that hears the music and once
+with a silent one; it takes about 27 seconds.
 `tests/muziek_opname_module.gd` is not a test: it records a track (see "The
 music"). None of them can hear. How a track sounds is judged in the music room.
 

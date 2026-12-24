@@ -13,9 +13,9 @@
 # The tests run side by side, ALLES_JOBS at a time (default: one per core).
 # Each runs at a fixed 60 frames per second with a fixed seed, so it does not
 # wait for the wall clock and plays the same way every time, however busy the
-# machine is. tests/tweemaal.sh checks that. One test is the exception:
-# muziekkamer plays real music, which runs on the clock of the sound card, so
-# it takes the seconds it takes and is not the same twice.
+# machine is. tests/tweemaal.sh checks that. Two tests are the exception:
+# muziekkamer and muziek_net play real music, which runs on the clock of the
+# sound card, so they take the seconds they take and are not the same twice.
 #
 # It first lets Godot import new and changed assets, because a sound or model
 # that is not imported yet fails a test for the wrong reason. It skips that
@@ -77,6 +77,7 @@ TESTS=(
 	"smoke|tests/smoke.sh"
 	"geesten_net|tests/geesten_net.sh"
 	"golven_net|tests/golven_net.sh"
+	"muziek_net|tests/muziek_net.sh"
 	"torens_net|tests/torens_net.sh"
 	"bouwsels_net|tests/bouwsels_net.sh"
 	"ritten_net|tests/ritten_net.sh"

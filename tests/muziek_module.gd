@@ -101,6 +101,7 @@ func _module_start() -> void:
 	_conductor()
 	_tide()
 	_clocks()
+	_together()
 	_drums_in_key()
 	_tracks()
 	await _module_on_a_headless_peer()
@@ -512,6 +513,124 @@ func _clocks() -> void:
 				"a clock at %.2f was measured as %.4f" % [rate, dirigent.state()["clock_rate"]])
 		dirigent.stop()
 		orkest.free()
+
+
+## Two peers on one match: the host's conductor decides, the guest's is
+## handed its sheets late and unevenly, on a sound card of another speed, and
+## joins halfway. The guest's own match says something else all the while.
+## Every bar has to be the same notes, and never far behind.
+func _together() -> void:
+	for id: String in ["windeken", "zomeravond", "dwaallicht"]:
+		for speed: float in [0.985, 1.0, 1.01]:
+			_play_together(load("res://modules/muziek/stukken/%s.tres" % id), speed)
+
+	# A guest never makes up a bar: it waits for its host.
+	var orkest := NepOrkest.new()
+	var dirigent := Dirigent.new()
+	dirigent.follows = true
+	dirigent.start(_tide_track(), orkest)
+	orkest.advance(60 * TICKS)
+	_same(orkest.notes.size(), 0, "notes of a guest that still waits for its host")
+	var host_orkest := NepOrkest.new()
+	var host := Dirigent.new()
+	host.progress = 0.9
+	host.start(_tide_track(), host_orkest)
+	host_orkest.advance(1)
+	var sheet := host.sheet()
+	_check(dirigent.hand(sheet), "a sheet of the same track was refused")
+	orkest.advance(4 * TICKS)
+	_check(not orkest.notes.is_empty() and dirigent.state()["act"] == host.state()["act"], "a guest does not begin with its host")
+	var bars := int(dirigent.state()["bar_count"])
+	orkest.advance(60 * TICKS)
+	_same(dirigent.state()["bar_count"], bars, "bars of a guest whose host fell silent")
+	for wrong: Dictionary in [{"track": &"ander"}, {"act": 9}, {"phrase": &"nergens"}, {"parts": PackedInt32Array([99])}]:
+		_check(not dirigent.hand(sheet.merged(wrong, true)), "a sheet with %s was taken" % [wrong])
+	for one: Dirigent in [host, dirigent]:
+		one.stop()
+	orkest.free()
+	host_orkest.free()
+
+
+func _play_together(stuk: Stuk, speed: float) -> void:
+	const STEP := 0.002
+	const JOINS := 21.0
+	const SECONDS := 150.0
+	var what := "%s, guest at %.3f" % [stuk.id, speed]
+	var orkesten: Array = [NepOrkest.new(), NepOrkest.new()]
+	var peers: Array = [Dirigent.new(), Dirigent.new()]
+	var began: Array = [{}, {}]   # bar count -> [second, tick]
+	var post: Array = []          # [second it arrives, sheet]
+	var chance := RandomNumberGenerator.new()
+	chance.seed = 7
+	var now := [0.0]
+	for i in 2:
+		peers[i].linger = true
+		peers[i].bar_started.connect(func(state: Dictionary) -> void:
+			began[i][state["bar_count"]] = [now[0], orkesten[i].now]
+			if i == 0:
+				var at: float = now[0] + 0.03 + chance.randf_range(0.0, 0.05)
+				if not post.is_empty():
+					at = maxf(at, post.back()[0])
+				post.append([at, bytes_to_var(var_to_bytes(peers[0].sheet()))]))
+	peers[0].start(stuk, orkesten[0])
+	peers[1].follows = true
+	var ran := [0.0, 0.0]
+	var most := 0.0
+	while now[0] < SECONDS:
+		var t: float = now[0]
+		# A match in waves of 25 seconds with a lull of 10 after each.
+		peers[0].progress = minf(t / (SECONDS - 20.0), 1.0)
+		peers[0].pressure = 0.5 + 0.45 * sin(t / 9.0)
+		peers[0].rest = 1.0 if fmod(t, 35.0) > 25.0 else 0.0
+		peers[0].flood_in = 35.0 - fmod(t, 35.0) if peers[0].rest > 0.5 else -1.0
+		peers[1].pressure = 0.1
+		if t >= SECONDS - 20.0 and t - STEP < SECONDS - 20.0:
+			peers[0].finish(true)
+		if t >= JOINS and not peers[1].is_playing():
+			peers[1].start(stuk, orkesten[1])
+		while not post.is_empty() and post[0][0] <= t:
+			var letter: Array = post.pop_front()
+			if peers[1].is_playing():
+				_check(peers[1].hand(letter[1]), "%s: a sheet was refused" % what)
+		for i in 2:
+			if peers[i].is_playing():
+				ran[i] += STEP * orkesten[i].tempo / 60.0 * TICKS * (speed if i == 1 else 1.0)
+				orkesten[i].advance(int(ran[i]))
+				ran[i] -= int(ran[i])
+		now[0] += STEP
+	var bars: Array = began[1].keys()
+	var gaps: Array = []
+	var wrong := 0
+	for bar: int in bars.slice(0, -1):
+		if not began[0].has(bar + 1):
+			continue
+		var behind: float = began[1][bar][0] - began[0][bar][0]
+		most = maxf(most, behind)
+		gaps.append(behind)
+		if _bar_notes(orkesten[0], began[0], bar) != _bar_notes(orkesten[1], began[1], bar):
+			wrong += 1
+	_check(bars.size() > 40, "%s: the guest played %d bars" % [what, bars.size()])
+	_same(range(bars.min(), bars.max() + 1), bars, "%s: the bars of the guest" % what)
+	_same(wrong, 0, "%s: bars with other notes than the host's, of %d" % [what, gaps.size()])
+	_check(most < 0.25, "%s: the guest was %.3f s behind" % [what, most])
+	_report["samen %s" % what] = {"bars": gaps.size(), "wrong": wrong, "most_behind": most,
+			"mean_behind": gaps.reduce(func(sum: float, gap: float) -> float: return sum + gap, 0.0) / gaps.size()}
+	for i in 2:
+		peers[i].stop()
+		orkesten[i].free()
+	peers.clear()   # each holds a function that holds this list
+
+
+## The notes struck in one bar: [ticks into the bar, instrument, midi, velocity].
+func _bar_notes(orkest: NepOrkest, began: Dictionary, bar: int) -> Array:
+	var from: int = began[bar][1]
+	var to: int = began[bar + 1][1]
+	var out: Array = []
+	for note: Array in orkest.notes:
+		if note[1] and note[0] >= from and note[0] < to:
+			out.append("%d %s %d %.4f" % [note[0] - from, note[2], note[3], note[4]])
+	out.sort()
+	return out
 
 
 ## The lull between the waves: rest phrases, the cadence into them, the

@@ -19,13 +19,21 @@ extends "res://core/module.gd"
 ## first bar of the wave falls on the wave. After the match it plays on
 ## softly until the next one (`after_match`).
 ##
+## Every player hears the same music: the host's conductor decides every bar
+## and tells the others in one small message, from which each writes the same
+## notes (see dirigent.gd). A guest is behind the host by the way of that
+## message and `cushion`. The stingers are each peer's own, on its own next
+## beat, since they answer what that player sees. A host without sound
+## conducts all the same, on a clock alone (stil_orkest.gd).
+##
 ## The parts: stuk.gd and the resources it holds are a track, dirigent.gd
 ## writes the notes, orkest.gd plays them on the engine in
 ## addons/barelymusician. Without that addon, and on a headless peer, this
-## module is silent and everything below answers as if nothing plays.
+## module is silent; unless it conducts for guests, everything below then
+## answers as if nothing plays.
 ##
 ## Service "music":
-##   available() -> bool              there is an engine to play on
+##   available() -> bool              this peer hears the music
 ##   track_list() -> Array[Dictionary]   [{id, title, note}]
 ##   play(id = &"")                   that track from its first bar; "" the
 ##                                    ruleset's own
@@ -56,14 +64,17 @@ extends "res://core/module.gd"
 ## `rest_stings`. Emits
 ## "music.bar" {the state} at every bar line and "music.act" {act, label}
 ## when an act begins, so anything may move with the music.
+## Net: the host tells "muziek:maat" {a sheet, see dirigent.gd} at every bar
+## line.
 ## Audio bus: plays on `bus`, which it makes under Master when it is not
 ## there and removes again at teardown. It puts a limiter on that bus and
 ## takes it off again.
-## Command line: --muziek=uit silences it; --muziek=ID plays that track;
+## Command line: --muziek=uit silences it on this peer; --muziek=ID plays that track;
 ## --muziek-zonder-beeld lets a headless peer play (for tests that listen).
 
 const Dirigent = preload("res://modules/muziek/dirigent.gd")
 const Orkest = preload("res://modules/muziek/orkest.gd")
+const StilOrkest = preload("res://modules/muziek/stil_orkest.gd")
 
 const WACHT := &"wacht"
 const EB := &"eb"
@@ -95,6 +106,12 @@ signal bar_started(state: Dictionary)
 ## How far ahead of the sound the notes are written. Shorter follows the
 ## game sooner; under a tenth of a second notes come late.
 @export_range(0.1, 0.5, 0.01, "suffix:s") var lookahead := 0.12
+
+@export_group("Together")
+## A guest keeps the next bar this long in hand, so a late packet makes no
+## gap. Longer stands a worse network, and is that much further behind the
+## host.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var cushion := 0.08
 
 @export_group("How far")
 ## How much of its wave a flood counts for: in the ebb before wave 3 of 6
@@ -164,7 +181,7 @@ var _current: Stuk
 var _made_bus := false
 var _limiter: AudioEffectHardLimiter
 var _manual := false
-var _silenced := false
+var _audible := false   # there is an engine to hear it on
 var _act := 0
 
 var _phase: StringName = WACHT
@@ -191,6 +208,7 @@ func _module_setup() -> void:
 	ctx.bus.on(&"mob.died", _on_gone)
 	ctx.bus.on(&"mob.leaked", _on_leaked)
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.net.on_host_event(&"muziek:maat", _on_sheet)
 	for event: StringName in stings.keys() + rest_stings.keys():
 		var name := StringName(str(event).get_slice(":", 0))
 		if not _sting_handlers.has(name):
@@ -202,12 +220,30 @@ func _module_setup() -> void:
 func _module_start() -> void:
 	set_process(false)
 	var wanted := str(ctx.args.get("muziek", ""))
-	_silenced = wanted == "uit"
-	if _silenced or (ctx.headless and not ctx.args.has("muziek-zonder-beeld")):
-		return
-	if not Orkest.available():
+	var silenced := wanted == "uit"
+	if not silenced and not ctx.headless and not Orkest.available():
 		push_warning("[muziek] no music: the addon in addons/barelymusician is not loaded")
+	_audible = Orkest.available() and not silenced and (not ctx.headless or ctx.args.has("muziek-zonder-beeld"))
+	if _audible:
+		_make_bus()
+	elif not (ctx.net.is_host() and ctx.net.is_networked()):
 		return
+	_orkest = Orkest.new() if _audible else StilOrkest.new()
+	_orkest.name = "Orkest"
+	add_child(_orkest)
+	_orkest.open(bus, volume_db, lookahead)
+	_dirigent = Dirigent.new()
+	_dirigent.bar_started.connect(_on_bar)
+	_read_match()
+	set_process(true)
+	if wanted != "" and _find(StringName(wanted)) != null:
+		track = StringName(wanted)
+	if autoplay:
+		play()
+
+
+## The bus the music plays on, with its limiter.
+func _make_bus() -> void:
 	if AudioServer.get_bus_index(bus) == -1:
 		AudioServer.add_bus()
 		var index := AudioServer.bus_count - 1
@@ -219,22 +255,6 @@ func _module_start() -> void:
 		_limiter = AudioEffectHardLimiter.new()
 		_limiter.ceiling_db = ceiling_db
 		AudioServer.add_bus_effect(AudioServer.get_bus_index(bus), _limiter)
-	_orkest = Orkest.new()
-	_orkest.name = "Orkest"
-	add_child(_orkest)
-	if not _orkest.open(bus, volume_db, lookahead):
-		_orkest.queue_free()
-		_orkest = null
-		_remove_from_bus()
-		return
-	_dirigent = Dirigent.new()
-	_dirigent.bar_started.connect(_on_bar)
-	_read_match()
-	set_process(true)
-	if wanted != "" and _find(StringName(wanted)) != null:
-		track = StringName(wanted)
-	if autoplay:
-		play()
 
 
 func _module_teardown() -> void:
@@ -284,7 +304,7 @@ func debug_text() -> String:
 # --- the service -------------------------------------------------------------
 
 func available() -> bool:
-	return _dirigent != null
+	return _audible
 
 
 func track_list() -> Array:
@@ -310,6 +330,8 @@ func play(id: StringName = &"") -> void:
 	_dirigent.leave_every = leave_every
 	_dirigent.flood_bend = flood_bend
 	_dirigent.linger = after_match
+	_dirigent.follows = not ctx.net.is_host() and not _manual
+	_dirigent.cushion = cushion
 	if not _manual:
 		_dirigent.progress = _progress()
 		_follow_tide(0.0)
@@ -333,7 +355,7 @@ func sting(id: StringName) -> void:
 
 func state() -> Dictionary:
 	var out: Dictionary = _dirigent.state() if _dirigent != null else {"playing": false}
-	out["available"] = _dirigent != null
+	out["available"] = _audible
 	out["manual"] = _manual
 	out["inputs"] = {"phase": _phase, "wave": _wave, "of": _of, "alive": _alive,
 			"cheese_lost": _cheese_lost, "kick": _kick, "memory": _memory,
@@ -534,7 +556,21 @@ func _on_sting_event(data: Dictionary, event: StringName) -> void:
 		_dirigent.sting(id)
 
 
+## Guest: the host has begun a bar.
+func _on_sheet(_sender: int, sheet: Dictionary) -> void:
+	if _dirigent == null or _manual:
+		return
+	var id: StringName = sheet["track"]
+	if _find(id) == null:
+		return
+	if not _dirigent.is_playing() or _current.id != id:
+		play(id)
+	_dirigent.hand(sheet)
+
+
 func _on_bar(now: Dictionary) -> void:
+	if ctx.net.is_host():
+		ctx.net.broadcast(&"muziek:maat", _dirigent.sheet(), false)
 	bar_started.emit(now)
 	ctx.bus.emit(&"music.bar", now)
 	if int(now["act"]) != _act:

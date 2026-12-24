@@ -32,6 +32,14 @@ extends RefCounted
 ##                   two differ is measured in every lull and counted in.
 ##
 ## The same track, seed and inputs give the same notes.
+##
+## Several players hear the same music because one conductor decides and the
+## others follow (`follows`). What a bar line decides is a sheet (sheet()):
+## the phrase, its bar, the tempo, the axes, the parts that play. The notes
+## follow from the sheet alone, so a follower that is handed one (hand()) can
+## begin anywhere and has nothing to catch up on. It begins a bar when its
+## last one is over and the sheet of the next is there, and bends its tempo a
+## little so that a sheet lies ready about `cushion` seconds.
 
 const Harmonie = preload("res://modules/muziek/harmonie.gd")
 const Orkest = preload("res://modules/muziek/orkest.gd")
@@ -53,6 +61,11 @@ const DUE_BARS := 2
 const RATE_SECONDS := 3.0
 ## And that rate is never taken to be further from one than this.
 const RATE_FAR := 0.1
+
+## How far a follower bends its tempo to stay with the one it follows.
+const FOLLOW_BEND := 0.02
+## More sheets than this waiting means it stood still: on with the newest.
+const MOST_SHEETS := 2
 
 ## What the phrase that plays is to its act.
 enum Rol {
@@ -93,6 +106,12 @@ var flood_bend := 0.05
 var linger := false
 ## An act change may cut a phrase short at a bar that divides by this.
 var leave_every := 4
+## Play what another conductor decides, from the sheets hand() is given, and
+## nothing else. Set it before start().
+var follows := false
+## How long a sheet should lie ready before its bar begins: what the network
+## may be late without a gap in the music.
+var cushion := 0.08
 
 var _stuk: Stuk
 var _orkest: Orkest
@@ -124,6 +143,9 @@ var _finishing := false        # the ending plays
 var _won := false
 var _lingering := false        # the ending has played; rest phrases until stop()
 var _halt_at_bar := false      # stop at the next bar line (no ending to play)
+
+# following
+var _sheets: Array[Dictionary] = []   # handed, not played; "came" is the tick they came at
 
 # the bar that plays now
 var _bar_tick := 0
@@ -207,6 +229,7 @@ func start(stuk: Stuk, orkest: Orkest) -> void:
 	_won = false
 	_lingering = false
 	_halt_at_bar = false
+	_sheets.clear()
 	_events.clear()
 	_ringing.clear()
 	_stings.clear()
@@ -259,6 +282,31 @@ func mute_part(index: int, muted: bool) -> void:
 func sting(id: StringName) -> void:
 	if _playing and _composing and not _stings.has(id):
 		_stings.append(id)
+
+
+## What the last bar line decided: all a follower needs to play the same bar.
+func sheet() -> Dictionary:
+	var playing := PackedInt32Array()
+	for i in _part_on.size():
+		if _part_on[i]:
+			playing.append(i)
+	return {
+		"track": _stuk.id, "bars": _bars, "act": _act, "role": _role, "phrase": _zin.id, "bar": _bar,
+		"round": _rounds.get(_zin, 0), "tempo": _tempo, "axes": _axes.duplicate(), "parts": playing,
+		"lingering": _lingering, "run_up": _lead_in, "to_flood": _to_flood,
+	}
+
+
+## Follower: the sheet of the next bar. False when this track has no such bar.
+func hand(sheet_in: Dictionary) -> bool:
+	if not _playing or sheet_in["track"] != _stuk.id or _phrase_on(sheet_in) == null:
+		return false
+	var waiting := sheet_in.duplicate()
+	waiting["came"] = _tick
+	_sheets.append(waiting)
+	if _sheets.size() > MOST_SHEETS:
+		_sheets = [waiting]
+	return true
 
 
 ## Where the music is, for whoever shows it.
@@ -455,9 +503,9 @@ static func _check_words(out: PackedStringArray, where: String, text: String) ->
 
 func _on_tick(index: int) -> void:
 	_tick = index
-	if _composing and index >= _next_bar_tick:
+	if _composing and index >= _next_bar_tick and not (follows and _sheets.is_empty()):
 		_begin_bar(index)
-	if _composing and (index - _bar_tick) % TICKS == 0:
+	if _composing and index < _next_bar_tick and (index - _bar_tick) % TICKS == 0:
 		_on_beat(index)
 	var due: Variant = _events.get(index)
 	if due != null:
@@ -517,22 +565,17 @@ func _place_in_act() -> float:
 
 
 func _begin_bar(tick: int) -> void:
-	if _halt_at_bar or not _advance():
+	if follows:
+		_read_sheet(_sheets.pop_front(), tick)
+	elif _halt_at_bar or not _advance():
 		_composing = false
 		return
-	_bar = _next_bar
-	_next_bar += 1
+	else:
+		_bar = _next_bar
+		_decide()
+	_next_bar = _bar + 1
 
 	var act: Bedrijf = _stuk.acts[_act]
-	_axes[Partij.As.KRACHT] = lerpf(act.force_low, act.force_high, pressure)
-	_axes[Partij.As.WAAN] = clampf(lerpf(act.madness_low, act.madness_high, pressure) + act.madness_build * _build(act), 0.0, 1.0)
-	_axes[Partij.As.DRUK] = clampf(pressure, 0.0, 1.0)
-	_axes[Partij.As.RUST] = 1.0 if _lingering else clampf(rest, 0.0, 1.0)
-	_tempo = _base_tempo(act)
-	if _to_flood > 0 and (_lead_in or _role == Rol.RUST or _role == Rol.CADENS):
-		_tempo *= _bend
-		_to_flood -= 1
-	_orkest.set_tempo(_tempo)
 	_key = Harmonie.key(act.key)
 	_scale = Harmonie.scale(act.scale)
 	_bar_tick = tick
@@ -547,6 +590,84 @@ func _begin_bar(tick: int) -> void:
 			_write_part(i, _stuk.parts[i], round)
 	_bars += 1
 	bar_started.emit(state())
+
+
+## The numbers of the bar that begins, and the parts that play in it.
+func _decide() -> void:
+	var act: Bedrijf = _stuk.acts[_act]
+	_axes[Partij.As.KRACHT] = lerpf(act.force_low, act.force_high, pressure)
+	_axes[Partij.As.WAAN] = clampf(lerpf(act.madness_low, act.madness_high, pressure) + act.madness_build * _build(act), 0.0, 1.0)
+	_axes[Partij.As.DRUK] = clampf(pressure, 0.0, 1.0)
+	_axes[Partij.As.RUST] = 1.0 if _lingering else clampf(rest, 0.0, 1.0)
+	_tempo = _base_tempo(act)
+	if _to_flood > 0 and (_lead_in or _role == Rol.RUST or _role == Rol.CADENS):
+		_tempo *= _bend
+		_to_flood -= 1
+	_orkest.set_tempo(_tempo)
+	for i in _stuk.parts.size():
+		var part := _stuk.parts[i]
+		if part == null:
+			continue
+		var wanted := _wants(part, _part_on[i])
+		if wanted != _part_on[i] and (_bar % part.enter_every == 0 or not _belongs(part)):
+			_part_on[i] = wanted
+
+
+# --- following ---------------------------------------------------------------
+
+## Takes what another conductor decided for the bar that begins.
+func _read_sheet(sheet_in: Dictionary, tick: int) -> void:
+	_act = sheet_in["act"]
+	_role = sheet_in["role"]
+	_zin = _phrase_on(sheet_in)
+	_rounds[_zin] = sheet_in["round"]
+	_bar = sheet_in["bar"]
+	# The sheet is made after its bar was counted.
+	_bars = int(sheet_in["bars"]) - 1
+	_axes = (sheet_in["axes"] as PackedFloat32Array).duplicate()
+	_finishing = _role == Rol.SLOT
+	_lingering = sheet_in["lingering"]
+	_lead_in = sheet_in["run_up"]
+	_to_flood = sheet_in["to_flood"]
+	_part_on.fill(false)
+	for i: int in sheet_in["parts"]:
+		_part_on[i] = true
+	# The notes are written in the tempo of the sheet and played a little
+	# faster when it lay waiting too long, slower when it came just in time.
+	_tempo = sheet_in["tempo"]
+	var beats: int = _stuk.acts[_act].beats
+	var seconds_a_tick := 60.0 / (maxf(_tempo, 1.0) * TICKS)
+	var behind := (tick - int(sheet_in["came"])) * seconds_a_tick - cushion
+	_orkest.set_tempo(_tempo * (1.0 + clampf(behind / (beats * TICKS * seconds_a_tick), -FOLLOW_BEND, FOLLOW_BEND)))
+
+
+## The phrase a sheet means; null when this track has no such bar.
+func _phrase_on(sheet_in: Dictionary) -> Zin:
+	var at: int = sheet_in["act"]
+	if at < 0 or at >= _stuk.acts.size():
+		return null
+	for i: int in sheet_in["parts"]:
+		if i < 0 or i >= _stuk.parts.size():
+			return null
+	var act: Bedrijf = _stuk.acts[at]
+	var among: Array = []
+	match int(sheet_in["role"]):
+		Rol.SPEL:
+			among.assign(act.phrases)
+		Rol.BRUG:
+			among = [act.bridge]
+		Rol.RUST:
+			among.assign(act.rest_phrases)
+		Rol.CADENS:
+			among = [act.cadence]
+		Rol.OPMAAT:
+			among = [act.pickup]
+		Rol.SLOT:
+			among = [_stuk.ending_won, _stuk.ending_lost]
+	for zin: Zin in among:
+		if zin != null and zin.id == StringName(sheet_in["phrase"]):
+			return zin
+	return null
 
 
 ## How far the build of the act has come, 0..1: the run-up to the next act.
@@ -827,12 +948,7 @@ func _here(part: Partij) -> bool:
 
 
 func _write_part(index: int, part: Partij, round: int) -> void:
-	var on := _part_on[index]
-	var wanted := _wants(part, on)
-	if wanted != on and (_bar % part.enter_every == 0 or not _belongs(part)):
-		on = wanted
-		_part_on[index] = on
-	if not on or _muted.has(index):
+	if not _part_on[index] or _muted.has(index):
 		_part_level[index] = 0.0
 		return
 	var value := _axes[part.axis]
