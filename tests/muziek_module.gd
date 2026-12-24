@@ -523,6 +523,7 @@ func _together() -> void:
 	for id: String in ["windeken", "zomeravond", "dwaallicht"]:
 		for speed: float in [0.985, 1.0, 1.01]:
 			_play_together(load("res://modules/muziek/stukken/%s.tres" % id), speed)
+		_play_together(load("res://modules/muziek/stukken/%s.tres" % id), 1.0, true)
 
 	# A guest never makes up a bar: it waits for its host.
 	var orkest := NepOrkest.new()
@@ -542,7 +543,7 @@ func _together() -> void:
 	_check(not orkest.notes.is_empty() and dirigent.state()["act"] == host.state()["act"], "a guest does not begin with its host")
 	var bars := int(dirigent.state()["bar_count"])
 	orkest.advance(60 * TICKS)
-	_same(dirigent.state()["bar_count"], bars, "bars of a guest whose host fell silent")
+	_same(dirigent.state()["bar_count"], bars + Dirigent.MOST_GUESSES, "bars of a guest whose host fell silent")
 	for wrong: Dictionary in [{"track": &"ander"}, {"act": 9}, {"phrase": &"nergens"}, {"parts": PackedInt32Array([99])}]:
 		_check(not dirigent.hand(sheet.merged(wrong, true)), "a sheet with %s was taken" % [wrong])
 	for one: Dirigent in [host, dirigent]:
@@ -551,11 +552,17 @@ func _together() -> void:
 	host_orkest.free()
 
 
-func _play_together(stuk: Stuk, speed: float) -> void:
+## With `bad` one bar in six comes 0.2 to 0.7 seconds later (a packet lost and
+## sent again), and from 80 seconds on every bar comes 0.3 seconds later.
+func _play_together(stuk: Stuk, speed: float, bad: bool = false) -> void:
 	const STEP := 0.002
 	const JOINS := 21.0
 	const SECONDS := 150.0
-	var what := "%s, guest at %.3f" % [stuk.id, speed]
+	var what := "%s, guest at %.3f%s" % [stuk.id, speed, ", bad network" if bad else ""]
+	var guessed := {}             # bar count -> true
+	var ended := {}               # bar count -> true for the last bar of an ending
+	var gap := 0.0                # the longest the guest stood still at a bar line
+	var other := 0                # guesses with other notes, however loud
 	var orkesten: Array = [NepOrkest.new(), NepOrkest.new()]
 	var peers: Array = [Dirigent.new(), Dirigent.new()]
 	var began: Array = [{}, {}]   # bar count -> [second, tick]
@@ -567,8 +574,14 @@ func _play_together(stuk: Stuk, speed: float) -> void:
 		peers[i].linger = true
 		peers[i].bar_started.connect(func(state: Dictionary) -> void:
 			began[i][state["bar_count"]] = [now[0], orkesten[i].now]
+			if i == 1 and state["ending"] and state["bar"] == state["bars"]:
+				ended[state["bar_count"]] = true
+			if i == 1 and state["guessed"]:
+				guessed[state["bar_count"]] = true
 			if i == 0:
 				var at: float = now[0] + 0.03 + chance.randf_range(0.0, 0.05)
+				if bad:
+					at += (chance.randf_range(0.2, 0.7) if chance.randf() < 1.0 / 6.0 else 0.0) + (0.3 if now[0] > 80.0 else 0.0)
 				if not post.is_empty():
 					at = maxf(at, post.back()[0])
 				post.append([at, bytes_to_var(var_to_bytes(peers[0].sheet()))]))
@@ -609,16 +622,40 @@ func _play_together(stuk: Stuk, speed: float) -> void:
 		gaps.append(behind)
 		if _bar_notes(orkesten[0], began[0], bar) != _bar_notes(orkesten[1], began[1], bar):
 			wrong += 1
+			other += int(_struck(orkesten[0], began[0], bar) != _struck(orkesten[1], began[1], bar))
+			if bad and not guessed.has(bar):
+				_problems.append("%s: bar %d differs and was no guess" % [what, bar])
+	for bar: int in bars.slice(1):
+		if ended.has(bar - 1):
+			continue   # what follows an ending only the host knows
+		# Longer than its bar by whole beats' worth of ticks: it stood still.
+		var ticks: int = began[1][bar][1] - began[1][bar - 1][1]
+		gap = maxf(gap, float(ticks % TICKS))
+	_same(gap, 0.0, "%s: ticks the guest stood still" % what)
 	_check(bars.size() > 40, "%s: the guest played %d bars" % [what, bars.size()])
 	_same(range(bars.min(), bars.max() + 1), bars, "%s: the bars of the guest" % what)
-	_same(wrong, 0, "%s: bars with other notes than the host's, of %d" % [what, gaps.size()])
-	_check(most < 0.25, "%s: the guest was %.3f s behind" % [what, most])
-	_report["samen %s" % what] = {"bars": gaps.size(), "wrong": wrong, "most_behind": most,
+	if bad:
+		_check(not guessed.is_empty() and wrong < guessed.size(), "%s: %d guesses, %d wrong" % [what, guessed.size(), wrong])
+		_check(gaps.back() > 0.35, "%s: the guest did not fall back with its network: %.3f s" % [what, gaps.back()])
+	else:
+		_same(wrong, 0, "%s: bars with other notes than the host's, of %d" % [what, gaps.size()])
+	_check(most < (1.2 if bad else 0.25), "%s: the guest was %.3f s behind" % [what, most])
+	_report["samen %s" % what] = {"bars": gaps.size(), "wrong": wrong, "guessed": guessed.size(), "other": other, "most_behind": most,
 			"mean_behind": gaps.reduce(func(sum: float, gap: float) -> float: return sum + gap, 0.0) / gaps.size()}
 	for i in 2:
 		peers[i].stop()
 		orkesten[i].free()
 	peers.clear()   # each holds a function that holds this list
+
+
+## Which notes were struck in one bar, and how often each.
+func _struck(orkest: NepOrkest, began: Dictionary, bar: int) -> Array:
+	var out: Array = []
+	for note: Array in orkest.notes:
+		if note[1] and note[0] >= began[bar][1] and note[0] < began[bar + 1][1]:
+			out.append("%s %d" % [note[2], note[3]])
+	out.sort()
+	return out
 
 
 ## The notes struck in one bar: [ticks into the bar, instrument, midi, velocity].

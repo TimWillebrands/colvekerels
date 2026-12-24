@@ -30,6 +30,9 @@ func _on_bar(now: Dictionary) -> void:
 	for part: Dictionary in now["parts"]:
 		if part["on"]:
 			playing.append(str(part["index"]))
+	if now["guessed"]:
+		print("GUESSED %d" % now["bar_count"])   # the host's bar came too late
+		return
 	print("MNET %d %s %d %s %d/%d %.4f %s" % [now["bar_count"], now["track"], now["act"], now["phrase"],
 			now["bar"], now["bars"], now["tempo"], ",".join(playing)])
 

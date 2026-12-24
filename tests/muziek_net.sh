@@ -3,7 +3,8 @@
 # side by side: one whose host hears the music and one whose host is silent
 # (--muziek=uit) and only conducts. The host's match goes from a lull into a
 # hard third wave that only the host hears of. Passes when every bar a guest
-# played is the bar the host played: the same phrase, tempo and parts.
+# played is the bar the host played: the same phrase, tempo and parts. A bar
+# that came too late over the network is a guess, and counted apart.
 #
 # Music runs on the wall clock, so this test takes the seconds it takes, and
 # the peers run beside each other instead of in lockstep.
@@ -43,8 +44,9 @@ session() (
 	for name in client late; do
 		SAME=$(comm -12 "$LOGS/host.bars" "$LOGS/$name.bars" | wc -l)
 		OTHER=$(comm -13 "$LOGS/host.bars" "$LOGS/$name.bars" | wc -l)
-		echo "[muziek_net] $WHAT, $name: $SAME bars as the host, $OTHER other"
-		[ "$SAME" -ge 3 ] && [ "$OTHER" -eq 0 ] || FAILED=1
+		GUESSED=$(grep -c "^GUESSED" "$LOGS/$name.log")
+		echo "[muziek_net] $WHAT, $name: $SAME bars as the host, $OTHER other, $GUESSED guessed"
+		[ "$SAME" -ge 3 ] && [ "$SAME" -gt "$GUESSED" ] && [ "$OTHER" -eq 0 ] || FAILED=1
 	done
 	[ "$(cut -d' ' -f4 "$LOGS/client.bars" | sort -u | wc -l)" -ge 2 ] \
 		|| { echo "[muziek_net] $WHAT: the client never saw an act change"; FAILED=1; }

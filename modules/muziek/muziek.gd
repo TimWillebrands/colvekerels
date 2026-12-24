@@ -108,9 +108,9 @@ signal bar_started(state: Dictionary)
 @export_range(0.1, 0.5, 0.01, "suffix:s") var lookahead := 0.12
 
 @export_group("Together")
-## A guest keeps the next bar this long in hand, so a late packet makes no
-## gap. Longer stands a worse network, and is that much further behind the
-## host.
+## A guest keeps the next bar this long in hand. A packet that is later than
+## that makes it play on by itself for a bar. Longer stands a worse network,
+## and is that much further behind the host.
 @export_range(0.0, 0.5, 0.01, "suffix:s") var cushion := 0.08
 
 @export_group("How far")

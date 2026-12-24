@@ -37,9 +37,10 @@ extends RefCounted
 ## others follow (`follows`). What a bar line decides is a sheet (sheet()):
 ## the phrase, its bar, the tempo, the axes, the parts that play. The notes
 ## follow from the sheet alone, so a follower that is handed one (hand()) can
-## begin anywhere and has nothing to catch up on. It begins a bar when its
-## last one is over and the sheet of the next is there, and bends its tempo a
-## little so that a sheet lies ready about `cushion` seconds.
+## begin anywhere and has nothing to catch up on. It bends its tempo a little
+## so that a sheet lies ready about `cushion` seconds before its bar. When one
+## is late all the same it plays on from the newest sheet it has, the next bar
+## of that phrase with the same parts, and is right again at the next bar.
 
 const Harmonie = preload("res://modules/muziek/harmonie.gd")
 const Orkest = preload("res://modules/muziek/orkest.gd")
@@ -64,6 +65,12 @@ const RATE_FAR := 0.1
 
 ## How far a follower bends its tempo to stay with the one it follows.
 const FOLLOW_BEND := 0.02
+## The same when it is so far ahead that it has to guess: it holds back for a
+## bar or two rather than guess for many.
+const AHEAD_BEND := 0.08
+## A follower plays on for this many bars past the last sheet it was handed;
+## then the one it follows is gone, and it waits.
+const MOST_GUESSES := 4
 ## More sheets than this waiting means it stood still: on with the newest.
 const MOST_SHEETS := 2
 
@@ -146,6 +153,9 @@ var _halt_at_bar := false      # stop at the next bar line (no ending to play)
 
 # following
 var _sheets: Array[Dictionary] = []   # handed, not played; "came" is the tick they came at
+var _newest: Dictionary = {}   # the last sheet handed; "late": ticks after its bar had begun here
+var _waiting := true            # it stands still and waits for a sheet
+var _guessed := false          # the bar that plays is not from a sheet of its own
 
 # the bar that plays now
 var _bar_tick := 0
@@ -230,6 +240,9 @@ func start(stuk: Stuk, orkest: Orkest) -> void:
 	_lingering = false
 	_halt_at_bar = false
 	_sheets.clear()
+	_newest = {}
+	_waiting = true
+	_guessed = false
 	_events.clear()
 	_ringing.clear()
 	_stings.clear()
@@ -303,6 +316,13 @@ func hand(sheet_in: Dictionary) -> bool:
 		return false
 	var waiting := sheet_in.duplicate()
 	waiting["came"] = _tick
+	_newest = waiting
+	# Its bar was played already, on a guess: it only tells where to go on.
+	# (Further back than a guess can be, the other began the track again.)
+	var past := _bars - (int(sheet_in["bars"]) - 1)
+	if past > 0 and past <= MOST_GUESSES:
+		waiting["late"] = maxi(_tick - _bar_tick, 0)
+		return true
 	_sheets.append(waiting)
 	if _sheets.size() > MOST_SHEETS:
 		_sheets = [waiting]
@@ -317,7 +337,7 @@ func state() -> Dictionary:
 		"key": "", "scale": "", "chord": "", "force": 0.0, "madness": 0.0,
 		"pressure": pressure, "progress": progress, "ending": _finishing, "bar_count": _bars,
 		"rest": 0.0, "resting": false, "run_up": false, "lingering": _lingering, "to_flood": _to_flood,
-		"clock_rate": _rate,
+		"clock_rate": _rate, "guessed": _guessed,
 		"parts": [],
 	}
 	if _stuk == null:
@@ -503,8 +523,13 @@ static func _check_words(out: PackedStringArray, where: String, text: String) ->
 
 func _on_tick(index: int) -> void:
 	_tick = index
-	if _composing and index >= _next_bar_tick and not (follows and _sheets.is_empty()):
-		_begin_bar(index)
+	if _composing and index >= _next_bar_tick:
+		if not follows:
+			_begin_bar(index)
+		else:
+			var next := _next_sheet(index)
+			if not next.is_empty():
+				_begin_bar(index, next)
 	if _composing and index < _next_bar_tick and (index - _bar_tick) % TICKS == 0:
 		_on_beat(index)
 	var due: Variant = _events.get(index)
@@ -564,9 +589,9 @@ func _place_in_act() -> float:
 	return clampf(progress * _stuk.acts.size() - _act, 0.0, 1.0)
 
 
-func _begin_bar(tick: int) -> void:
+func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 	if follows:
-		_read_sheet(_sheets.pop_front(), tick)
+		_read_sheet(led_by, tick)
 	elif _halt_at_bar or not _advance():
 		_composing = false
 		return
@@ -615,6 +640,48 @@ func _decide() -> void:
 
 # --- following ---------------------------------------------------------------
 
+## The sheet to play from this bar line. Empty: wait.
+func _next_sheet(index: int) -> Dictionary:
+	if not _sheets.is_empty():
+		# From a standstill it lets the first sheet lie, so the next has time.
+		if _waiting and index - int(_sheets[0]["came"]) < _ticks_in(cushion):
+			return {}
+		_waiting = false
+		_guessed = false
+		return _sheets.pop_front()
+	if not _waiting:
+		var guess := _guess(index)
+		if not guess.is_empty():
+			_guessed = true
+			return guess
+	_waiting = true
+	return {}
+
+
+## The sheet of this bar as the newest one lets expect it: further on in the
+## same phrase, or round again. Empty when that one is too old, or an ending
+## that is over.
+func _guess(index: int) -> Dictionary:
+	var on := _bars - (int(_newest["bars"]) - 1)
+	var zin := _phrase_on(_newest)
+	var bar := int(_newest["bar"]) + on
+	if on > MOST_GUESSES or (bar >= zin.bars and int(_newest["role"]) == Rol.SLOT):
+		return {}
+	var guess := _newest.duplicate()
+	guess["bars"] = _bars + 1
+	guess["bar"] = bar % zin.bars
+	guess["round"] = int(_newest["round"]) + bar / zin.bars
+	guess["to_flood"] = maxi(int(_newest["to_flood"]) - on, -1)
+	# A sheet that came after its bar says how far this one is ahead; when
+	# none came there is nothing to go by, and it keeps its tempo.
+	guess["came"] = index + int(_newest["late"]) if _newest.has("late") else index - _ticks_in(cushion)
+	return guess
+
+
+func _ticks_in(seconds: float) -> int:
+	return roundi(seconds * _tempo / 60.0 * TICKS)
+
+
 ## Takes what another conductor decided for the bar that begins.
 func _read_sheet(sheet_in: Dictionary, tick: int) -> void:
 	_act = sheet_in["act"]
@@ -638,7 +705,7 @@ func _read_sheet(sheet_in: Dictionary, tick: int) -> void:
 	var beats: int = _stuk.acts[_act].beats
 	var seconds_a_tick := 60.0 / (maxf(_tempo, 1.0) * TICKS)
 	var behind := (tick - int(sheet_in["came"])) * seconds_a_tick - cushion
-	_orkest.set_tempo(_tempo * (1.0 + clampf(behind / (beats * TICKS * seconds_a_tick), -FOLLOW_BEND, FOLLOW_BEND)))
+	_orkest.set_tempo(_tempo * (1.0 + clampf(behind / (beats * TICKS * seconds_a_tick), -AHEAD_BEND if _guessed else -FOLLOW_BEND, FOLLOW_BEND)))
 
 
 ## The phrase a sheet means; null when this track has no such bar.

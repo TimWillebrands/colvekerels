@@ -112,7 +112,14 @@ mouse places it (and keeps the piece picked), `R` turns it a quarter, the
 mouse wheel tries the other ways it fits (a bend bends the other way, a drop
 rises instead) and on open ground turns it finely (15 degrees a notch for the
 glijbanen), right mouse steps back; a zipline takes two clicks,
-one per pole. `X` removes the piece you look at.
+one per pole. A glijbaan is drawn, also with two clicks: the first sets where
+it begins (on a free edge or end, or on open ground), the second where it
+ends, from 2 to 16 m; the label over it says how long it is and what that
+costs. Aim aside and one that begins on an edge heads off, up to 7.5 degrees,
+still flush against that edge and with its far face turned twice as far, so
+the next one carries on along the bend. The mouse wheel moves its far end up
+or down, half a metre a notch, and by a free edge or end the far end joins
+that ("sluit aan"). `X` removes the piece you look at.
 Jump under a zipline's rope (from a deck or firm ground; the bog holds you)
 and you catch it: you slide downhill, keep the speed you came with, and fly
 on past the far pole. `Space` jumps off, `Ctrl` lets go. With the guild's
@@ -193,6 +200,7 @@ For the cheese market:
 | How a ladder climbs: taking hold, speeds, the step over the top, letting go | `modules/bouwsels/ladder.tscn` | The root's Climb, Over the top and Letting go groups (`climb_speed`, `descend_speed`, `grab_speed`, `hold_distance`, `over_height`, `release_away`, `regrab_seconds`, ...); the `Klim` area is where a kolver takes hold. |
 | How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
 | How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; `rulesets/kaasmarkt.tscn`, node `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1.75, 1, 0.4, 0.4, so from a plank a quarter metre long to a deck of 3 m). `stretch_cut_share`: the model of a stretched piece is cut to measure (`maatwerk.gd`), and a part of it that runs along at least this share of that line (planks, a beam under them) is sawn shorter or goes on with the same planks again, so its paint keeps its scale; a shorter part (a post, a beam across) keeps its size and moves along. On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
+| How a glijbaan is drawn out: how short and long, how far it bends, rises and slopes, what a metre costs | `modules/bouwsels/glijbaan.tscn` | The root's Drawing out group: `drawn` (two clicks: its beginning and its end), `draw_step` and `lift_step` (metres its length and the height of its far end go in), `draw_bend` (degrees it may head off from the edge it begins on; its far face turns twice as far, and where two such pieces meet the line kinks by what both head off: 7.5, so 15 at most, like the bocht) and `draw_bend_step`, `cost_by_length` (the share of `cost` that goes with its length). Its range comes from the Stretching group: `stretch_shorter` 6 and `stretch_longer` 8 from the 8 m it is made (2 to 16 m), `stretch_rise` 4, `stretch_slope` 30 (degrees, so a short one does not stand on end). A kind that bends leans to reach a socket, as far as `draw_bend` or the module's `stretch_angle`; its `stretch_aside` then does not count. |
 | Which pieces, the grid, reach, how high a piece must cross a road, the refund | `rulesets/kaasmarkt.tscn`, node `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `road_clearance` (metres between the road and the lowest solid part of a piece over it; 3 lets every spirit pass, 100 forbids building over roads), `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels` (mouse pixels from the middle to the cards), `dead_zone` (the seal, where a twitch chooses nothing), `kinds_from`, `kind_step_deg`, `kind_step_max_deg`, `tap_seconds` (a shorter press puts away what is in hand). A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
 | The build wheel's look and motion | `modules/scherm/bouwwiel.tscn`, `wielvak.tscn` (a card), `wielgroep.tscn` (a group's name) | The root's Size, Colours and Motion groups (`radius`, `caption_gap` for the text block beside it, `needle_short`, `group_alpha`, `open_seconds`, `fan_seconds`, ...), the nodes (`Uitleg` is the text block). |
@@ -642,8 +650,11 @@ full and how mad, and which parts play. A guest writes the notes from that,
 and they come out the same. Every message stands alone, so somebody who joins
 halfway plays along from the next bar. A guest is behind the host by the way
 of the message and `cushion` (0.08 seconds that a bar lies ready, against a
-late packet), and stays there by bending its tempo by at most a fiftieth.
-When a message comes too late the music holds until it is there. The stingers
+late packet), and stays there by bending its tempo by at most a fiftieth, or
+a twelfth for the bar or two in which it got ahead of the host.
+When a message comes too late the guest plays on by itself, the next bar of
+the phrase with the same parts, and takes up the host's at the next bar line;
+after four bars without a word from the host it falls silent. The stingers
 are each player's own: they answer what that player sees. A host without
 sound (`--muziek=uit`, headless) conducts all the same, on a clock alone, so
 its guests hear music.
@@ -922,7 +933,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
 | `waves` | golven | `phase()`, `wave()`, `preview()`, `cheeses()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
-| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
+| `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `begin(kind, aim)` and `draw(kind, from, aim, lift)` (a drawn kind: where it begins, and drawn out from there), `placing()` (what the ghost shows now), `hand_keys()`, `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 | `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, the line on its gate and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `request_start(chapter)`, `request_return()`, `request_cancel()` |
 | `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the rest, whether it is a lull or a run-up, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `set_rest(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
@@ -962,7 +973,11 @@ stretch (the vlonder) placed between two things that almost fit stretches a
 little to join both; it carries a `rek` in the set, which the host checks
 against the kind's limits, and it may touch what it joins. Its model is cut to
 that measure, not pulled (`maatwerk.gd`): planks keep their width and their
-paint, posts their thickness.
+paint, posts their thickness. A drawn kind (the glijbaan) carries a `rek` too,
+for its length, the height of its far end and its bend: `turn` in a `rek`
+turns the face at the far end, so a piece that heads off lies flush at both
+ends (`passen.gd`, `warp()`: its sockets, its hull and its model take the same
+shape, the model sawn askew), and the host holds it to `bent_within()`.
 
 The two build modes, towers and pieces, leave each other on the bus: picking
 one sends `towers.mode` or `structures.mode` with a kind, and the other steps
@@ -1052,7 +1067,9 @@ glijbanen built through the `structures` service (it needs the bouwsels
 module; see its header), and
 `tests/glijbanen_module.gd` checks how the afdaling, bocht and aanloop join,
 that an end near a free end is pulled to it, fine turning on open ground and a surf line over all of them, with the
-speed and energy over every joint, and
+speed and energy over every joint; then a glijbaan drawn out (where it may
+begin, its length, price and height, what its far end joins) and a drawn line
+and a line that bends, both ridden; and
 `--with=navigatie:res://tests/navigatie_module.gd` builds stairs and ladders
 the same way and walks and climbs them. All six build their own blocks far
 above the level.
@@ -1126,7 +1143,7 @@ it, a flood called early, one that never comes, an act that begins with its
 wave, and the music after the match); two conductors on one match, the one
 handed the other's bars late, unevenly and on a clock of another speed, which
 must strike the same notes in every bar and stay within a quarter of a
-second; and every track in
+second, and must play on without a gap when bars come far too late; and every track in
 `modules/muziek/muziek.tscn`. A track must be sound, have three acts and two
 endings, and over three made-up matches (calm, hard in the middle, lost) it
 must never strike a note that still sounds, play clearly more in its third
