@@ -1,7 +1,7 @@
 # Kaasmarkt: a deck stretches a little to close a gap that almost fits. From
 # the square's west edge, build an arrow tower out in the meadow, off the grid;
 # it turns to face the builder, who stands north of its line, so it stands
-# about 12 degrees turned. Then lay a row of decks from the ring at the
+# about 14 degrees turned. Then lay a row of decks from the ring at the
 # square's edge over the brook toward it. The row ends 2.4 m short of the
 # tower's side and a little aside of it: the next deck's ghost stretches to
 # reach the side ("op maat gemaakt", both sockets it joins lit), is built
@@ -13,7 +13,7 @@ tap 1                       # take the first class start: closes the book, captu
 wait 1
 state start
 expect start build_group == torens
-walkto 32.2 7.6             # north of the start, near the square's west edge
+walkto 32.2 8.0             # north of the start, near the square's west edge; the look west passes left of the lamp post
 face 20 5                   # look west, over the brook to the meadow
 down Q                      # the build wheel: up is Torens, its key 1 the pijltoren
 look 0 -150

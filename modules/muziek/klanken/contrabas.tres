@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/contrabas_028.wav" id="1_7yj1t"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/contrabas_035.wav" id="2_p4cju"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/contrabas_042.wav" id="3_1ysem"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="4_lphr0"]
+
+[resource]
+script = ExtResource("4_lphr0")
+id = &"contrabas"
+label = "Contrabas"
+samples = Array[AudioStreamWAV]([ExtResource("1_7yj1t"), ExtResource("2_p4cju"), ExtResource("3_1ysem")])
+roots = PackedInt32Array(28, 35, 42)
+attack = 0.04
+release = 0.2
+gain = 0.9
+reverb = 0.15
+voices = 3

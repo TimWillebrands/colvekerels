@@ -1,0 +1,159 @@
+[gd_resource type="Theme" format=3]
+
+[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/perkament_rand.png" id="t_rand"]
+[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/knop.png" id="t_knop"]
+[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/vak.png" id="t_vak"]
+
+[sub_resource type="StyleBoxTexture" id="blad"]
+content_margin_left = 34.0
+content_margin_top = 18.0
+content_margin_right = 34.0
+content_margin_bottom = 24.0
+texture = ExtResource("t_rand")
+texture_margin_left = 26.0
+texture_margin_top = 26.0
+texture_margin_right = 26.0
+texture_margin_bottom = 26.0
+
+[sub_resource type="StyleBoxTexture" id="vak"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 12.0
+texture = ExtResource("t_vak")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+
+[sub_resource type="StyleBoxFlat" id="gericht"]
+draw_center = false
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.62, 0.149, 0.125, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+expand_margin_left = 2.0
+expand_margin_top = 2.0
+expand_margin_right = 2.0
+expand_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxTexture" id="keuze_gekozen"]
+content_margin_left = 14.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+texture = ExtResource("t_knop")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+modulate_color = Color(1, 0.8, 0.45, 1)
+
+[sub_resource type="StyleBoxTexture" id="keuze"]
+content_margin_left = 14.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+texture = ExtResource("t_knop")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+
+[sub_resource type="StyleBoxTexture" id="keuze_uit"]
+content_margin_left = 14.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+texture = ExtResource("t_knop")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+modulate_color = Color(0.78, 0.76, 0.72, 0.55)
+
+[sub_resource type="StyleBoxEmpty" id="regel"]
+content_margin_left = 30.0
+content_margin_top = 1.0
+content_margin_right = 6.0
+content_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxFlat" id="regel_onder"]
+content_margin_left = 30.0
+content_margin_top = 1.0
+content_margin_right = 6.0
+content_margin_bottom = 3.0
+bg_color = Color(0.788, 0.635, 0.306, 0.28)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxEmpty" id="leeg"]
+
+[sub_resource type="Gradient" id="niets_verloop"]
+offsets = PackedFloat32Array(0)
+colors = PackedColorArray(1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="niets"]
+gradient = SubResource("niets_verloop")
+width = 44
+height = 44
+
+[sub_resource type="StyleBoxFlat" id="rol_baan"]
+content_margin_left = 5.0
+content_margin_right = 5.0
+bg_color = Color(0.353, 0.239, 0.157, 0.2)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="rol"]
+content_margin_left = 5.0
+content_margin_right = 5.0
+bg_color = Color(0.353, 0.239, 0.157, 0.8)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[resource]
+Blad/styles/panel = SubResource("blad")
+Button/font_sizes/font_size = 25
+Button/styles/focus = SubResource("gericht")
+Cursief/font_sizes/font_size = 22
+Getal/font_sizes/font_size = 30
+HSlider/icons/grabber = SubResource("niets")
+HSlider/icons/grabber_disabled = SubResource("niets")
+HSlider/icons/grabber_highlight = SubResource("niets")
+HSlider/styles/focus = SubResource("gericht")
+HSlider/styles/grabber_area = SubResource("leeg")
+HSlider/styles/grabber_area_highlight = SubResource("leeg")
+HSlider/styles/slider = SubResource("leeg")
+Keuze/base_type = &"Button"
+Keuze/font_sizes/font_size = 23
+Keuze/styles/disabled = SubResource("keuze_uit")
+Keuze/styles/normal = SubResource("keuze")
+Keuze/styles/pressed = SubResource("keuze_gekozen")
+Keuze/styles/hover_pressed = SubResource("keuze_gekozen")
+Kop/font_sizes/font_size = 28
+Label/font_sizes/font_size = 23
+Regel/base_type = &"Button"
+Regel/font_sizes/font_size = 21
+Regel/styles/disabled = SubResource("regel")
+Regel/styles/hover = SubResource("regel_onder")
+Regel/styles/hover_pressed = SubResource("regel_onder")
+Regel/styles/normal = SubResource("regel")
+Regel/styles/pressed = SubResource("regel")
+Titel/font_sizes/font_size = 66
+VScrollBar/styles/grabber = SubResource("rol")
+VScrollBar/styles/grabber_highlight = SubResource("rol")
+VScrollBar/styles/grabber_pressed = SubResource("rol")
+VScrollBar/styles/scroll = SubResource("rol_baan")
+Vak/styles/panel = SubResource("vak")

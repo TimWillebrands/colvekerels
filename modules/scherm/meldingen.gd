@@ -15,7 +15,7 @@ extends Control
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
-const STAR := "res://modules/scherm/beelden/ster.png"
+const STAR := "res://sfeer/papier/beelden/ster.png"
 
 ## Seconds a banner stays fully visible.
 @export var banner_seconds := 2.2

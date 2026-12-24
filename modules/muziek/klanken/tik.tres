@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/tik_060.wav" id="1_8ylcl"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_8bppe"]
+
+[resource]
+script = ExtResource("2_8bppe")
+id = &"tik"
+label = "Tik"
+samples = Array[AudioStreamWAV]([ExtResource("1_8ylcl")])
+roots = PackedInt32Array(60)
+sample_mode = 2
+attack = 0.0
+release = 0.02
+gain = 0.7
+pan = 0.55
+reverb = 0.1
+voices = 4

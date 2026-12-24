@@ -9,13 +9,16 @@ extends "res://core/module.gd"
 ## Ball trails and the ambience are separate properties below.
 ##
 ## No service. Uses services "kolvers" (position_of), "balls" (ball_ids,
-## ball_position, ball_heat) and "arena" (markers "pad"), all optional.
+## ball_position, ball_heat), "arena" (markers "pad") and "music" (available:
+## while it plays, a reaction with sound_yields_to_music keeps its sound to
+## itself), all optional.
 ## Bus: listens to every event named in `effects`, plus "arena.loaded" and
 ## "match.reset". Emits nothing.
 ## Audio buses: makes "Effecten", "Muziek" and "Scherm" under Master when
 ## they do not exist, and removes the ones it made at teardown.
 
 const Clock = preload("res://core/clock.gd")
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 const Vonk = preload("res://modules/effecten/vonk.gd")
 
 ## The reactions. Order does not matter; every one that matches plays.
@@ -71,7 +74,6 @@ const Vonk = preload("res://modules/effecten/vonk.gd")
 @export var text_rise := 1.3
 ## Metres per font pixel at text size 1.
 @export var text_pixel_size := 0.008
-@export var text_outline := Color("#2b2a33")
 
 @export_group("Ball trails")
 ## Scene whose first GPUParticles3D lays puffs behind a fast ball (with
@@ -222,6 +224,12 @@ func _fire(effect: Uitwerking, data: Dictionary) -> void:
 		_sound(effect, data, null, strength)
 
 
+## Whether a module plays music that answers the game's events itself.
+func _music_plays() -> bool:
+	var music := ctx.service(&"music")
+	return music != null and music.has_method(&"available") and bool(music.call(&"available"))
+
+
 func _anchor(effect: Uitwerking, data: Dictionary) -> Variant:
 	match effect.anchor:
 		Uitwerking.Anker.POSITIE:
@@ -331,8 +339,7 @@ func _float_text(text: String, at: Vector3, effect: Uitwerking, strength: float)
 		label.no_depth_test = true
 		label.fixed_size = false
 		label.font_size = 64
-		label.outline_size = 14
-		label.outline_modulate = text_outline
+		Opschrift.dress(label, Opschrift.HEADING)
 		label.render_priority = 10
 		label.outline_render_priority = 9
 		label.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -350,7 +357,6 @@ func _float_text(text: String, at: Vector3, effect: Uitwerking, strength: float)
 	var big := strength >= effect.text_big_at
 	label.text = text
 	label.modulate = effect.text_big_color if big else effect.text_color
-	label.outline_modulate = text_outline
 	var jitter := Vector3(randf_range(-0.25, 0.25), randf_range(0.0, 0.25), randf_range(-0.25, 0.25))
 	_text_base[index] = at + jitter
 	_text_scale[index] = effect.text_size * (1.0 + 0.45 * clampf(strength - 1.0, -0.5, 1.5))
@@ -377,7 +383,7 @@ func _place_text(index: int) -> void:
 
 func _sound(effect: Uitwerking, data: Dictionary, at: Variant, strength: float) -> void:
 	var stream := effect.sound_for(data)
-	if stream == null:
+	if stream == null or (effect.sound_yields_to_music and _music_plays()):
 		return
 	var now := Clock.now()
 	var last: float = _last_sound.get(effect, -1000.0)

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/dreun_036.wav" id="1_kegdu"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_t0033"]
+
+[resource]
+script = ExtResource("2_t0033")
+id = &"dreun"
+label = "Dreun"
+samples = Array[AudioStreamWAV]([ExtResource("1_kegdu")])
+roots = PackedInt32Array(36)
+sample_mode = 2
+attack = 0.0
+release = 0.3
+gain = 0.9
+reverb = 0.3
+voices = 2

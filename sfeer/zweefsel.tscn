@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://sfeer/zweefsel.gdshader" id="1_zweefsel"]
+
+[sub_resource type="ShaderMaterial" id="Zweefsel_mat"]
+resource_local_to_scene = true
+shader = ExtResource("1_zweefsel")
+
+[sub_resource type="QuadMesh" id="Stip"]
+
+[sub_resource type="MultiMesh" id="Zwerm"]
+transform_format = 1
+instance_count = 2000
+mesh = SubResource("Stip")
+
+[node name="Zweefsel" type="MultiMeshInstance3D"]
+material_override = SubResource("Zweefsel_mat")
+cast_shadow = 0
+gi_mode = 0
+custom_aabb = AABB(-4000, -4000, -4000, 8000, 8000, 8000)
+multimesh = SubResource("Zwerm")

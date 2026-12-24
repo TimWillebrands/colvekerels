@@ -100,6 +100,9 @@ enum Anker {
 ## Bus: "Effecten" (the world), "Muziek" (ambience and stingers) or
 ## "Scherm" (the interface). The module makes these buses when it starts.
 @export var bus: StringName = &"Effecten"
+## The sound stays away while a module plays music (service "music"): the
+## music answers this event itself, in its own key and on its own beat.
+@export var sound_yields_to_music := false
 
 
 func matches(data: Dictionary, local_id: int) -> bool:

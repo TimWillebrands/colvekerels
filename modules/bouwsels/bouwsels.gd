@@ -120,6 +120,7 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
 const Klim = preload("res://modules/bouwsels/klim.gd")
 const Ladder = preload("res://modules/bouwsels/ladder.gd")
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 const Passen = preload("res://modules/bouwsels/passen.gd")
 const Rit = preload("res://modules/bouwsels/rit.gd")
 const Springplank = preload("res://modules/bouwsels/springplank.gd")
@@ -698,8 +699,11 @@ func _blocked(entry: Dictionary, xf: Transform3D, peer: int) -> String:
 ## The bodies a piece of `entry` at xf joins, for the block and support
 ## tests to leave out: each owner of a socket one of the piece's sockets
 ## lands on (passen.gd joined()), when it is a body itself (a piece, a
-## tower), else the bodies inside it (a house). `me` is the piece's own id
-## once it is built. Worked out the same on every peer from the sockets alone.
+## tower), else the bodies inside it and the body it is in (a house: in a
+## level it is the look of a `Model`, whose body is made from its triangles,
+## so a doorstep or a sill before the door is part of it). `me` is the
+## piece's own id once it is built. Worked out the same on every peer from
+## the sockets alone.
 func _joined_bodies(entry: Dictionary, xf: Transform3D, me: Variant = null) -> Array[RID]:
 	var mine: Array[Dictionary] = []
 	for socket: Dictionary in entry["sockets"]:
@@ -714,6 +718,11 @@ func _joined_bodies(entry: Dictionary, xf: Transform3D, me: Variant = null) -> A
 		elif holder != null:
 			for body in holder.find_children("*", "CollisionObject3D", true, false):
 				out.append((body as CollisionObject3D).get_rid())
+			var around := holder.get_parent()
+			while around != null and not around is CollisionObject3D:
+				around = around.get_parent()
+			if around != null:
+				out.append((around as CollisionObject3D).get_rid())
 	return out
 
 
@@ -1675,8 +1684,7 @@ func _make_label() -> Label3D:
 	label.fixed_size = true
 	label.pixel_size = 0.0009
 	label.font_size = 36
-	label.outline_size = 10
-	label.outline_modulate = Color("2b2a33")
+	Opschrift.dress(label)
 	label.render_priority = 2
 	label.outline_render_priority = 1
 	add_child(label)

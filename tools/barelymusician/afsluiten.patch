@@ -1,0 +1,27 @@
+diff --git a/platforms/godot/engine.h b/platforms/godot/engine.h
+index 14d5e5b..08edf8c 100644
+--- a/platforms/godot/engine.h
++++ b/platforms/godot/engine.h
+@@ -86,6 +86,10 @@ class BarelyAudioStream : public ::godot::AudioStream {
+  public:
+   ::godot::Ref<::godot::AudioStreamPlayback> _instantiate_playback() const override;
+ 
++  // Drops the shared playback while Godot can still free it. Left to the static destructor it is
++  // released during exit(), after Godot's ClassDB is gone, and the process crashes.
++  static void release_playback() { playback_.unref(); }
++
+  private:
+   GDCLASS(BarelyAudioStream, ::godot::AudioStream);
+   static void _bind_methods() {}
+diff --git a/platforms/godot/godot.cpp b/platforms/godot/godot.cpp
+index 5fe3776..a5a76b4 100644
+--- a/platforms/godot/godot.cpp
++++ b/platforms/godot/godot.cpp
+@@ -34,6 +34,7 @@ void terminate_barelymusiciangodot(ModuleInitializationLevel level) {
+   if (level != ModuleInitializationLevel::MODULE_INITIALIZATION_LEVEL_SCENE) {
+     return;
+   }
++  barely::godot::BarelyAudioStream::release_playback();
+ }
+ 
+ extern "C" {

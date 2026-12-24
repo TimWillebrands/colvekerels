@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/fagot_034.wav" id="1_h5ixu"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/fagot_041.wav" id="2_vt2sh"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/fagot_048.wav" id="3_je3uv"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/fagot_055.wav" id="4_0fvht"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="5_s08nw"]
+
+[resource]
+script = ExtResource("5_s08nw")
+id = &"fagot"
+label = "Fagot"
+samples = Array[AudioStreamWAV]([ExtResource("1_h5ixu"), ExtResource("2_vt2sh"), ExtResource("3_je3uv"), ExtResource("4_0fvht")])
+roots = PackedInt32Array(34, 41, 48, 55)
+attack = 0.03
+release = 0.14
+gain = 0.8
+pan = 0.5
+reverb = 0.3
+voices = 3

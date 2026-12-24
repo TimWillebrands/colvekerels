@@ -78,8 +78,10 @@ script = ExtResource("1_gloed")
 
 [node name="Licht" type="OmniLight3D" parent="."]
 visible = false
-light_energy = 5.0
-omni_range = 6.0
+light_energy = 6.0
+light_volumetric_fog_energy = 2.5
+shadow_enabled = true
+omni_range = 8.0
 
 [node name="Halo" type="MeshInstance3D" parent="."]
 visible = false

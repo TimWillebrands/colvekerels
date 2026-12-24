@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cello_036.wav" id="1_8sjgh"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cello_043.wav" id="2_77yhp"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cello_050.wav" id="3_sekab"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cello_057.wav" id="4_nx14d"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="5_0uqkj"]
+
+[resource]
+script = ExtResource("5_0uqkj")
+id = &"cello"
+label = "Cello"
+samples = Array[AudioStreamWAV]([ExtResource("1_8sjgh"), ExtResource("2_77yhp"), ExtResource("3_sekab"), ExtResource("4_nx14d")])
+roots = PackedInt32Array(36, 43, 50, 57)
+attack = 0.05
+release = 0.25
+gain = 0.85
+pan = 0.4
+reverb = 0.3
+voices = 4

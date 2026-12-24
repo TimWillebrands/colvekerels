@@ -124,3 +124,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_38d4u")
 cast_shadow = 0
 mesh = SubResource("TorusMesh_6g8uy")
+
+[node name="Lichtflits" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+light_color = Color(0.3098, 0.8392, 0.7843, 1)
+light_energy = 3.0
+light_volumetric_fog_energy = 3.0
+omni_range = 5.0
+omni_attenuation = 1.6

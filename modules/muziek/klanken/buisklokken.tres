@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/buisklokken_055.wav" id="1_mdubg"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/buisklokken_060.wav" id="2_rnjdp"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/buisklokken_065.wav" id="3_ej26i"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/buisklokken_070.wav" id="4_fafmg"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/buisklokken_075.wav" id="5_bxoam"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="6_43b6f"]
+
+[resource]
+script = ExtResource("6_43b6f")
+id = &"buisklokken"
+label = "Buisklokken"
+samples = Array[AudioStreamWAV]([ExtResource("1_mdubg"), ExtResource("2_rnjdp"), ExtResource("3_ej26i"), ExtResource("4_fafmg"), ExtResource("5_bxoam")])
+roots = PackedInt32Array(55, 60, 65, 70, 75)
+sample_mode = 0
+attack = 0.0
+release = 3.0
+gain = 0.8
+pan = 0.3
+reverb = 0.7
+voices = 6

@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://modules/proef/proef.gd" id="1_proef"]
+[ext_resource type="Theme" uid="uid://b6vnvlfm1dhft" path="res://sfeer/papier/thema.tres" id="2_papier"]
 
 [node name="proef" type="Node3D"]
 script = ExtResource("1_proef")
@@ -17,21 +18,20 @@ offset_right = 900.0
 offset_bottom = -20.0
 grow_vertical = 0
 mouse_filter = 2
+theme = ExtResource("2_papier")
 alignment = 2
 
 [node name="Meter" type="Label" parent="Scherm/Regels"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.953, 0.918, 0.824, 1)
-theme_override_colors/font_outline_color = Color(0.169, 0.165, 0.2, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 22
+theme_type_variation = &"Opschrift"
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 24
 
 [node name="Toetsen" type="Label" parent="Scherm/Regels"]
 unique_name_in_owner = true
 modulate = Color(1, 1, 1, 0.8)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.953, 0.918, 0.824, 1)
-theme_override_colors/font_outline_color = Color(0.169, 0.165, 0.2, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 18
+theme_type_variation = &"Opschrift"
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 20

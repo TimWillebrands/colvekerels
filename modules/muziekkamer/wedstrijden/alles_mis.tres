@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Schijnwedstrijd" format=3]
+
+[ext_resource type="Script" path="res://modules/muziekkamer/schijnwedstrijd.gd" id="1_rudg2"]
+
+[sub_resource type="Curve" id="Curve_sif6j"]
+_limits = [0.0, 20.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 1, 1, Vector2(0.2872, 0), 0.0, 17.857143, 1, 1, Vector2(0.3432, 1), 17.857143, 0.0, 1, 1, Vector2(0.4472, 1), 0.0, 35.71429, 1, 1, Vector2(0.5032, 3), 35.71429, 0.0, 1, 1, Vector2(0.6072, 3), 0.0, 71.42858, 1, 1, Vector2(0.6632, 7), 71.42858, 0.0, 1, 1, Vector2(0.7672, 7), 0.0, 89.28572, 1, 1, Vector2(0.8232, 12), 89.28572, 0.0, 1, 1, Vector2(0.9272, 12), 0.0, 109.89014, 1, 1, Vector2(1, 20), 109.89014, 0.0, 1, 1]
+point_count = 11
+
+[sub_resource type="Curve" id="Curve_5nd38"]
+_limits = [0.0, 40.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 1, 1, Vector2(0.088, 0), 0.0, 133.92857, 1, 1, Vector2(0.1328, 6), 133.92857, 0.0, 1, 1, Vector2(0.1608, 6), 0.0, -153.06119, 1, 1, Vector2(0.2, 0), -153.06119, 0.0, 1, 1, Vector2(0.248, 0), 0.0, 267.8571, 1, 1, Vector2(0.2928, 12), 267.8571, 0.0, 1, 1, Vector2(0.3208, 12), 0.0, -306.12238, 1, 1, Vector2(0.36, 0), -306.12238, 0.0, 1, 1, Vector2(0.408, 0), 0.0, 401.78558, 1, 1, Vector2(0.4528, 18), 401.78558, 0.0, 1, 1, Vector2(0.4808, 18), 0.0, -459.18396, 1, 1, Vector2(0.52, 0), -459.18396, 0.0, 1, 1, Vector2(0.568, 0), 0.0, 558.03595, 1, 1, Vector2(0.6128, 25), 558.03595, 0.0, 1, 1, Vector2(0.6408, 25), 0.0, -637.755, 1, 1, Vector2(0.68, 0), -637.755, 0.0, 1, 1, Vector2(0.728, 0), 0.0, 714.285, 1, 1, Vector2(0.7728, 32), 714.285, 0.0, 1, 1, Vector2(0.8008, 32), 0.0, -816.32764, 1, 1, Vector2(0.84, 0), -816.32764, 0.0, 1, 1, Vector2(0.888, 0), 0.0, 892.8574, 1, 1, Vector2(0.9328, 40), 892.8574, 0.0, 1, 1, Vector2(0.9608, 40), 0.0, 0.0, 1, 1, Vector2(1, 40), 0.0, 0.0, 1, 1]
+point_count = 25
+
+[resource]
+script = ExtResource("1_rudg2")
+label = "Alles gaat mis"
+note = "Elke golf is erger dan de vorige, tot de laatste kaas weg is."
+seconds = 180.0
+won = false
+spirits = SubResource("Curve_5nd38")
+leaks = SubResource("Curve_sif6j")

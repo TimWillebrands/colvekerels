@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/fluit_060.wav" id="1_q1srw"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/fluit_067.wav" id="2_fik27"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/fluit_074.wav" id="3_fuypq"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/fluit_081.wav" id="4_jueec"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/fluit_088.wav" id="5_yybhe"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="6_300wl"]
+
+[resource]
+script = ExtResource("6_300wl")
+id = &"fluit"
+label = "Fluit"
+samples = Array[AudioStreamWAV]([ExtResource("1_q1srw"), ExtResource("2_fik27"), ExtResource("3_fuypq"), ExtResource("4_jueec"), ExtResource("5_yybhe")])
+roots = PackedInt32Array(60, 67, 74, 81, 88)
+attack = 0.035
+release = 0.16
+gain = 0.85
+pan = -0.3
+reverb = 0.45
+voices = 3

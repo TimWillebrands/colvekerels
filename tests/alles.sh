@@ -13,7 +13,9 @@
 # The tests run side by side, ALLES_JOBS at a time (default: one per core).
 # Each runs at a fixed 60 frames per second with a fixed seed, so it does not
 # wait for the wall clock and plays the same way every time, however busy the
-# machine is. tests/tweemaal.sh checks that.
+# machine is. tests/tweemaal.sh checks that. One test is the exception:
+# muziekkamer plays real music, which runs on the clock of the sound card, so
+# it takes the seconds it takes and is not the same twice.
 #
 # It first lets Godot import new and changed assets, because a sound or model
 # that is not imported yet fails a test for the wrong reason. It skips that
@@ -64,6 +66,8 @@ TESTS=(
 	"pop|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=aanwas:res://modules/aanwas/aanwas.tscn --with=hoeden:res://modules/hoeden/hoeden.tscn --with=test:res://tests/pop_module.gd"
 	"aanwas_boog|$SOLO $KAAL --with=test:res://tests/aanwas_boog_module.gd"
 	"effecten|$SOLO $KAAL --with=effecten:res://modules/effecten/effecten.tscn --with=test:res://tests/effecten_module.gd"
+	"muziek|$SOLO $KAAL --with=muziek:res://modules/muziek/muziek.tscn --with=test:res://tests/muziek_module.gd"
+	"muziekkamer|$SOLO --ruleset=muziekkamer --muziek-zonder-beeld --with=test:res://tests/muziekkamer_module.gd"
 	"bouwsels|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/bouwsels_module.gd"
 	"ritten|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/ritten_module.gd"
 	"navigatie|$SOLO $SPEELGOED --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=navigatie:res://tests/navigatie_module.gd"

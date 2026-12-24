@@ -1,8 +1,9 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://core/shell/menu.gd" id="1_hkht2"]
+[ext_resource type="Theme" uid="uid://b6vnvlfm1dhft" path="res://sfeer/papier/thema.tres" id="2_papier"]
 [ext_resource type="Theme" path="res://core/shell/menu_thema.tres" id="2_thema"]
-[ext_resource type="Texture2D" path="res://core/shell/beelden/zegel.png" id="3_zegel"]
+[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/zegel.png" id="3_zegel"]
 
 [sub_resource type="Gradient" id="Lucht_verloop"]
 offsets = PackedFloat32Array(0, 0.6, 1)
@@ -31,7 +32,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme = ExtResource("2_thema")
+theme = ExtResource("2_papier")
 script = ExtResource("1_hkht2")
 
 [node name="Achtergrond" type="TextureRect" parent="." unique_id=704461271]
@@ -89,6 +90,7 @@ offset_left = 90.0
 offset_right = 890.0
 grow_vertical = 2
 mouse_filter = 2
+theme = ExtResource("2_thema")
 theme_override_constants/separation = 12
 
 [node name="Vel" type="PanelContainer" parent="Kolom"]
@@ -242,7 +244,7 @@ theme_override_constants/separation = 16
 
 [node name="Zegel" type="TextureRect" parent="Kolom/Briefje/Rij"]
 unique_name_in_owner = true
-self_modulate = Color(0.784, 0.216, 0.176, 1)
+self_modulate = Color(0.62, 0.149, 0.125, 1)
 custom_minimum_size = Vector2(52, 52)
 layout_mode = 2
 size_flags_vertical = 4
@@ -271,6 +273,7 @@ offset_bottom = -36.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
+theme = ExtResource("2_thema")
 theme_override_constants/separation = 28
 
 [node name="Hint" type="Label" parent="Voet"]
@@ -278,7 +281,14 @@ layout_mode = 2
 theme_type_variation = &"Zweef"
 text = "Pijltjes of Tab: bladeren  ·  Enter: kiezen"
 
+[node name="Muziekkamer" type="Button" parent="Voet"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(212, 57)
+layout_mode = 2
+text = "Muziekkamer"
+
 [node name="Sluiten" type="Button" parent="Voet"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(212, 57)
 layout_mode = 2
 text = "Sluiten (Esc)"

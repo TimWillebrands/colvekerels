@@ -6,8 +6,8 @@ extends StaticBody3D
 ## road or a stream is all it takes; the field follows when they change.
 ## Its origin is the middle of the field, at ground height (y = 0).
 ##
-## Grass, earth and mud are painted by a shader, in the 16 pixels per metre
-## of the models.
+## Grass, earth and mud are painted by a shader in soft washes; the Colours
+## group sets the tones and how they lie.
 ##
 ## A `boggy` field is in group "drassig": a kolver that stands on it sinks in,
 ## except where a piece in group "vaste_grond" (a `Plein`, a firm `Straat`)
@@ -108,17 +108,17 @@ class Stir:
 		mist = value
 		_queue_mist()
 ## The colour of the veils on top, where the sky lights them.
-@export var mist_colour := Color("9496ae"):
+@export var mist_colour := Color("4a546c"):
 	set(value):
 		mist_colour = value
 		_apply_mist()
 ## The colour of the veils low down, in the folds.
-@export var mist_deep_colour := Color("55527c"):
+@export var mist_deep_colour := Color("2c3350"):
 	set(value):
 		mist_deep_colour = value
 		_apply_mist()
 ## How much the mist hides: 0 clear, 1 milk.
-@export_range(0.0, 1.0, 0.01) var mist_thickness := 0.42:
+@export_range(0.0, 1.0, 0.01) var mist_thickness := 0.17:
 	set(value):
 		mist_thickness = value
 		_apply_mist()
@@ -140,14 +140,14 @@ class Stir:
 		mist_clear_near = value
 		_apply_mist()
 @export_subgroup("Glow")
-## The colour of the light in the mist. Amber is the kolvers' and cyan the
-## spirits'; keep it off both.
-@export var mist_glow_colour := Color("9288f0"):
+## The colour of the light in the mist. The bog is the spirits', so it is
+## their zeevonk, far dimmer than a spirit (docs/design.md, the horror ladder).
+@export var mist_glow_colour := Color("59e0d0"):
 	set(value):
 		mist_glow_colour = value
 		_apply_mist()
 ## How strongly the mist gives light. Keep it dimmer than a spirit.
-@export_range(0.0, 4.0, 0.01) var mist_glow := 0.25:
+@export_range(0.0, 4.0, 0.01) var mist_glow := 0.05:
 	set(value):
 		mist_glow = value
 		_apply_mist()
@@ -187,25 +187,30 @@ class Stir:
 @export_range(0.1, 20.0, 0.1) var mist_stir_settle := 3.0
 
 @export_group("Colours")
-@export var grass := Color("6a9a3c"):
+@export var grass := Color("5b7a38"):
 	set(value):
 		grass = value
 		_apply_colours()
-@export var grass_shade := Color("3f6e33"):
+@export var grass_shade := Color("34522c"):
 	set(value):
 		grass_shade = value
 		_apply_colours()
-@export var grass_light := Color("8fb84a"):
+@export var grass_light := Color("7d9145"):
 	set(value):
 		grass_light = value
 		_apply_colours()
+## Dry grass, here and there in the green and along the trodden earth.
+@export var hay := Color("a98c4a"):
+	set(value):
+		hay = value
+		_apply_colours()
 ## Bare, trodden ground beside the roads.
-@export var earth := Color("8a6a48"):
+@export var earth := Color("6e563c"):
 	set(value):
 		earth = value
 		_apply_colours()
 ## Wet ground on the banks and the bed of the water.
-@export var mud := Color("5a4a36"):
+@export var mud := Color("4a3d2d"):
 	set(value):
 		mud = value
 		_apply_colours()
@@ -213,6 +218,21 @@ class Stir:
 @export_range(0.0, 1.0, 0.05) var patchiness := 0.6:
 	set(value):
 		patchiness = value
+		_apply_colours()
+## How much dry grass shows: 0 none, 1 a parched field.
+@export_range(0.0, 1.0, 0.05) var hay_amount := 0.35:
+	set(value):
+		hay_amount = value
+		_apply_colours()
+## How uneven the ground lies under the light: 0 a smooth sheet. Paint only.
+@export_range(0.0, 1.0, 0.05) var relief := 0.4:
+	set(value):
+		relief = value
+		_apply_colours()
+## How much wet mud shines, so that lamps and sky lie on it.
+@export_range(0.0, 1.0, 0.05) var sheen := 0.7:
+	set(value):
+		sheen = value
 		_apply_colours()
 
 var _material: ShaderMaterial
@@ -700,6 +720,10 @@ func _apply_colours() -> void:
 	_material.set_shader_parameter(&"earth", earth)
 	_material.set_shader_parameter(&"mud", mud)
 	_material.set_shader_parameter(&"patchiness", patchiness)
+	_material.set_shader_parameter(&"hay", hay)
+	_material.set_shader_parameter(&"hay_amount", hay_amount)
+	_material.set_shader_parameter(&"relief", relief)
+	_material.set_shader_parameter(&"sheen", sheen)
 
 
 ## The paths of one group that belong to the same level as this field.

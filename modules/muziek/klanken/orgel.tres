@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/orgel_036.wav" id="1_rifu4"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/orgel_048.wav" id="2_pb4ia"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/orgel_060.wav" id="3_rwgeu"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/orgel_072.wav" id="4_opn00"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/orgel_084.wav" id="5_affln"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="6_qexc7"]
+
+[resource]
+script = ExtResource("6_qexc7")
+id = &"orgel"
+label = "Orgel"
+samples = Array[AudioStreamWAV]([ExtResource("1_rifu4"), ExtResource("2_pb4ia"), ExtResource("3_rwgeu"), ExtResource("4_opn00"), ExtResource("5_affln")])
+roots = PackedInt32Array(36, 48, 60, 72, 84)
+attack = 0.02
+release = 0.25
+gain = 0.7
+pan = 0.15
+reverb = 0.6

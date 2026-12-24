@@ -121,3 +121,11 @@ draw_pass_1 = SubResource("QuadMesh_54mfb")
 material_override = SubResource("StandardMaterial3D_jv7jq")
 cast_shadow = 0
 mesh = SubResource("QuadMesh_71a2w")
+
+[node name="Lichtflits" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+light_color = Color(1, 0.7216, 0.2902, 1)
+light_energy = 3.0
+light_volumetric_fog_energy = 3.0
+omni_range = 4.0
+omni_attenuation = 1.6

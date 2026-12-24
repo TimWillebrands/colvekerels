@@ -1,0 +1,300 @@
+[gd_resource type="Theme" format=3 uid="uid://b6vnvlfm1dhft"]
+
+[ext_resource type="FontFile" uid="uid://jq41ox1jkucp" path="res://sfeer/papier/letters/IMFellEnglish-Italic.ttf" id="f_cursief"]
+[ext_resource type="FontFile" uid="uid://cifi52dol806o" path="res://sfeer/papier/letters/IMFellEnglishSC-Regular.ttf" id="f_kop"]
+[ext_resource type="FontFile" uid="uid://shq6kodoaq14" path="res://sfeer/papier/letters/IMFellEnglish-Regular.ttf" id="f_tekst"]
+[ext_resource type="FontFile" uid="uid://smvi2dahpde" path="res://sfeer/papier/letters/UnifrakturMaguntia-Book.ttf" id="f_titel"]
+[ext_resource type="FontVariation" path="res://sfeer/papier/letters/opschrift.tres" id="f_opschrift"]
+[ext_resource type="FontVariation" path="res://sfeer/papier/letters/opschrift_kop.tres" id="f_opschrift_kop"]
+[ext_resource type="Texture2D" uid="uid://b7x3lx46uonkg" path="res://sfeer/papier/beelden/balk_bak.png" id="t_bak"]
+[ext_resource type="Texture2D" uid="uid://c82otm5o416c5" path="res://sfeer/papier/beelden/knop.png" id="t_knop"]
+[ext_resource type="Texture2D" uid="uid://cesjylixs42x0" path="res://sfeer/papier/beelden/lint.png" id="t_lint"]
+[ext_resource type="Texture2D" uid="uid://yc3r2ntwfsfa" path="res://sfeer/papier/beelden/perkament.png" id="t_perkament"]
+[ext_resource type="Texture2D" uid="uid://b54cf4rg0xlwn" path="res://sfeer/papier/beelden/perkament_rand.png" id="t_rand"]
+[ext_resource type="Texture2D" uid="uid://dpink2imxo8kg" path="res://sfeer/papier/beelden/toets.png" id="t_toets"]
+[ext_resource type="Texture2D" uid="uid://fcjbs2kd8vv" path="res://sfeer/papier/beelden/vak.png" id="t_vak"]
+[ext_resource type="Texture2D" uid="uid://xl2fbpdiawei" path="res://sfeer/papier/beelden/balk_vul.png" id="t_vul"]
+[ext_resource type="Texture2D" uid="uid://diw2js1jqbipl" path="res://sfeer/papier/beelden/balk_vul_ijs.png" id="t_vul_ijs"]
+[ext_resource type="Texture2D" uid="uid://d2kel8p26b7se" path="res://sfeer/papier/beelden/balk_vul_kaas.png" id="t_vul_kaas"]
+
+[sub_resource type="StyleBoxTexture" id="bak"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+texture = ExtResource("t_bak")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="vul"]
+texture = ExtResource("t_vul")
+texture_margin_left = 5.0
+texture_margin_top = 5.0
+texture_margin_right = 5.0
+texture_margin_bottom = 5.0
+axis_stretch_horizontal = 1
+
+[sub_resource type="StyleBoxTexture" id="vul_ijs"]
+texture = ExtResource("t_vul_ijs")
+texture_margin_left = 5.0
+texture_margin_top = 5.0
+texture_margin_right = 5.0
+texture_margin_bottom = 5.0
+axis_stretch_horizontal = 1
+
+[sub_resource type="StyleBoxTexture" id="vul_kaas"]
+texture = ExtResource("t_vul_kaas")
+texture_margin_left = 5.0
+texture_margin_top = 5.0
+texture_margin_right = 5.0
+texture_margin_bottom = 5.0
+axis_stretch_horizontal = 1
+
+[sub_resource type="StyleBoxTexture" id="blad"]
+content_margin_left = 34.0
+content_margin_top = 26.0
+content_margin_right = 34.0
+content_margin_bottom = 28.0
+texture = ExtResource("t_rand")
+texture_margin_left = 26.0
+texture_margin_top = 26.0
+texture_margin_right = 26.0
+texture_margin_bottom = 26.0
+
+[sub_resource type="StyleBoxTexture" id="knop_uit"]
+content_margin_left = 18.0
+content_margin_top = 6.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+texture = ExtResource("t_knop")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+modulate_color = Color(0.78, 0.76, 0.72, 0.55)
+
+[sub_resource type="StyleBoxEmpty" id="leeg"]
+
+[sub_resource type="StyleBoxTexture" id="knop_hover"]
+content_margin_left = 18.0
+content_margin_top = 6.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+texture = ExtResource("t_rand")
+texture_margin_left = 20.0
+texture_margin_top = 20.0
+texture_margin_right = 20.0
+texture_margin_bottom = 20.0
+modulate_color = Color(1, 0.93, 0.78, 1)
+
+[sub_resource type="StyleBoxTexture" id="knop"]
+content_margin_left = 18.0
+content_margin_top = 6.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+texture = ExtResource("t_knop")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+
+[sub_resource type="StyleBoxTexture" id="knop_druk"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 6.0
+texture = ExtResource("t_knop")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+modulate_color = Color(0.82, 0.76, 0.66, 1)
+
+[sub_resource type="StyleBoxTexture" id="lint"]
+content_margin_left = 64.0
+content_margin_top = 14.0
+content_margin_right = 64.0
+content_margin_bottom = 16.0
+texture = ExtResource("t_lint")
+texture_margin_left = 40.0
+texture_margin_top = 20.0
+texture_margin_right = 40.0
+texture_margin_bottom = 20.0
+axis_stretch_horizontal = 1
+
+[sub_resource type="StyleBoxTexture" id="perkament"]
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+texture = ExtResource("t_perkament")
+texture_margin_left = 22.0
+texture_margin_top = 22.0
+texture_margin_right = 22.0
+texture_margin_bottom = 22.0
+
+[sub_resource type="StyleBoxTexture" id="toets"]
+content_margin_left = 7.0
+content_margin_top = 0.0
+content_margin_right = 7.0
+content_margin_bottom = 2.0
+texture = ExtResource("t_toets")
+texture_margin_left = 10.0
+texture_margin_top = 10.0
+texture_margin_right = 10.0
+texture_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxTexture" id="vak"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+texture = ExtResource("t_vak")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+
+[sub_resource type="StyleBoxTexture" id="vak_dicht"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+texture = ExtResource("t_vak")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+modulate_color = Color(0.62, 0.6, 0.58, 0.9)
+
+[sub_resource type="StyleBoxTexture" id="vak_gekozen"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+texture = ExtResource("t_rand")
+texture_margin_left = 22.0
+texture_margin_top = 22.0
+texture_margin_right = 22.0
+texture_margin_bottom = 22.0
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+modulate_color = Color(1, 0.88, 0.62, 1)
+
+[sub_resource type="StyleBoxFlat" id="waas"]
+bg_color = Color(0.169, 0.129, 0.094, 0.6)
+
+[resource]
+default_font = ExtResource("f_tekst")
+default_font_size = 22
+Balk/base_type = &"ProgressBar"
+Balk/styles/background = SubResource("bak")
+Balk/styles/fill = SubResource("vul")
+BalkIjs/base_type = &"ProgressBar"
+BalkIjs/styles/background = SubResource("bak")
+BalkIjs/styles/fill = SubResource("vul_ijs")
+BalkKaas/base_type = &"ProgressBar"
+BalkKaas/styles/background = SubResource("bak")
+BalkKaas/styles/fill = SubResource("vul_kaas")
+Blad/base_type = &"PanelContainer"
+Blad/styles/panel = SubResource("blad")
+Button/colors/font_color = Color(0.169, 0.129, 0.094, 1)
+Button/colors/font_disabled_color = Color(0.169, 0.129, 0.094, 0.45)
+Button/colors/font_focus_color = Color(0.169, 0.129, 0.094, 1)
+Button/colors/font_hover_color = Color(0.353, 0.239, 0.157, 1)
+Button/colors/font_hover_pressed_color = Color(0.169, 0.129, 0.094, 1)
+Button/colors/font_pressed_color = Color(0.169, 0.129, 0.094, 1)
+Button/font_sizes/font_size = 22
+Button/fonts/font = ExtResource("f_kop")
+Button/styles/disabled = SubResource("knop_uit")
+Button/styles/focus = SubResource("leeg")
+Button/styles/hover = SubResource("knop_hover")
+Button/styles/normal = SubResource("knop")
+Button/styles/pressed = SubResource("knop_druk")
+Cursief/base_type = &"Label"
+Cursief/colors/font_color = Color(0.353, 0.239, 0.157, 1)
+Cursief/font_sizes/font_size = 21
+Cursief/fonts/font = ExtResource("f_cursief")
+Getal/base_type = &"Label"
+Getal/font_sizes/font_size = 32
+Getal/fonts/font = ExtResource("f_kop")
+Gevaar/base_type = &"Label"
+Gevaar/colors/font_color = Color(0.62, 0.149, 0.125, 1)
+Gevaar/fonts/font = ExtResource("f_kop")
+Klein/base_type = &"Label"
+Klein/font_sizes/font_size = 18
+Kop/base_type = &"Label"
+Kop/font_sizes/font_size = 28
+Kop/fonts/font = ExtResource("f_kop")
+Label/colors/font_color = Color(0.169, 0.129, 0.094, 1)
+Label/colors/font_outline_color = Color(0.169, 0.129, 0.094, 1)
+Label/constants/line_spacing = -2
+Lint/base_type = &"PanelContainer"
+Lint/styles/panel = SubResource("lint")
+LintTekst/base_type = &"Label"
+LintTekst/colors/font_color = Color(0.957, 0.925, 0.839, 1)
+LintTekst/colors/font_outline_color = Color(0.169, 0.129, 0.094, 1)
+LintTekst/constants/outline_size = 5
+LintTekst/font_sizes/font_size = 38
+LintTekst/fonts/font = ExtResource("f_kop")
+Opschrift/base_type = &"Label"
+Opschrift/colors/font_color = Color(0.957, 0.925, 0.839, 1)
+Opschrift/colors/font_outline_color = Color(0.169, 0.129, 0.094, 1)
+Opschrift/constants/outline_percent = 16
+Opschrift/fonts/font = ExtResource("f_opschrift")
+OpschriftInkt/base_type = &"Label"
+OpschriftInkt/colors/font_color = Color(0.169, 0.129, 0.094, 1)
+OpschriftInkt/colors/font_outline_color = Color(0.957, 0.925, 0.839, 1)
+OpschriftInkt/constants/outline_percent = 0
+OpschriftInkt/fonts/font = ExtResource("f_tekst")
+OpschriftKop/base_type = &"Label"
+OpschriftKop/colors/font_color = Color(0.957, 0.925, 0.839, 1)
+OpschriftKop/colors/font_outline_color = Color(0.169, 0.129, 0.094, 1)
+OpschriftKop/constants/outline_percent = 16
+OpschriftKop/fonts/font = ExtResource("f_opschrift_kop")
+Paneel/base_type = &"PanelContainer"
+Paneel/styles/panel = SubResource("perkament")
+PanelContainer/styles/panel = SubResource("perkament")
+ProgressBar/colors/font_color = Color(0.957, 0.925, 0.839, 1)
+ProgressBar/styles/background = SubResource("bak")
+ProgressBar/styles/fill = SubResource("vul")
+Titel/base_type = &"Label"
+Titel/font_sizes/font_size = 64
+Titel/fonts/font = ExtResource("f_titel")
+Toets/base_type = &"PanelContainer"
+Toets/styles/panel = SubResource("toets")
+ToetsTekst/base_type = &"Label"
+ToetsTekst/font_sizes/font_size = 18
+ToetsTekst/fonts/font = ExtResource("f_kop")
+TooltipLabel/colors/font_color = Color(0.169, 0.129, 0.094, 1)
+TooltipLabel/font_sizes/font_size = 19
+TooltipPanel/styles/panel = SubResource("perkament")
+Vak/base_type = &"PanelContainer"
+Vak/styles/panel = SubResource("vak")
+VakDicht/base_type = &"PanelContainer"
+VakDicht/styles/panel = SubResource("vak_dicht")
+VakGekozen/base_type = &"PanelContainer"
+VakGekozen/styles/panel = SubResource("vak_gekozen")
+Waas/base_type = &"Panel"
+Waas/styles/panel = SubResource("waas")
+Zweef/base_type = &"Label"
+Zweef/colors/font_color = Color(0.957, 0.925, 0.839, 1)
+Zweef/colors/font_outline_color = Color(0.169, 0.129, 0.094, 0.95)
+Zweef/constants/outline_size = 7
+Zweef/font_sizes/font_size = 23
+ZweefGevaar/base_type = &"Label"
+ZweefGevaar/colors/font_color = Color(0.957, 0.925, 0.839, 1)
+ZweefGevaar/colors/font_outline_color = Color(0.62, 0.149, 0.125, 1)
+ZweefGevaar/constants/outline_size = 12
+ZweefGevaar/font_sizes/font_size = 44
+ZweefGevaar/fonts/font = ExtResource("f_kop")
+ZweefGroot/base_type = &"Label"
+ZweefGroot/colors/font_color = Color(0.957, 0.925, 0.839, 1)
+ZweefGroot/colors/font_outline_color = Color(0.169, 0.129, 0.094, 0.95)
+ZweefGroot/constants/outline_size = 12
+ZweefGroot/font_sizes/font_size = 46
+ZweefGroot/fonts/font = ExtResource("f_kop")

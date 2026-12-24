@@ -11,6 +11,9 @@ extends Node3D
 ##                    size, rises by rise metres and fades, over glow_seconds.
 ##                    Give it a StandardMaterial3D with alpha in
 ##                    material_override; each instance gets its own copy.
+##   OmniLight3D      a flash that lights what is near (docs/design.md,
+##                    "Light"): it starts at the energy it has in the scene
+##                    and dies over flash_seconds.
 
 ## Seconds until the effect is over and its nodes rest.
 @export var seconds := 1.0
@@ -24,6 +27,10 @@ extends Node3D
 @export_exp_easing var glow_easing := 1.0 / 3.0
 ## Off: a glow keeps its alpha until it ends, for a ring that closes in.
 @export var glows_fade := true
+@export_group("Flash")
+## Seconds a flash (an OmniLight3D child) takes to die.
+@export var flash_seconds := 0.3
+@export_group("")
 ## Seconds after play before the particles start, for a burst after a glow.
 @export var particles_delay := 0.0
 ## Play once when the scene enters the tree by itself (for trying it alone).
@@ -41,6 +48,8 @@ var _glows: Array[MeshInstance3D] = []
 var _glow_scale: Array[Vector3] = []
 var _glow_y: PackedFloat32Array = []
 var _glow_alpha: PackedFloat32Array = []
+var _flashes: Array[OmniLight3D] = []
+var _flash_energy: PackedFloat32Array = []
 
 
 func _ready() -> void:
@@ -62,6 +71,11 @@ func _ready() -> void:
 			_glow_scale.append(glow.scale)
 			_glow_y.append(glow.position.y)
 			glow.visible = false
+		elif child is OmniLight3D:
+			var flash := child as OmniLight3D
+			_flashes.append(flash)
+			_flash_energy.append(flash.light_energy)
+			flash.visible = false
 	set_process(false)
 	if autoplay and not pooled:
 		play()
@@ -79,6 +93,7 @@ func play(_strength: float = 1.0) -> void:
 	for glow in _glows:
 		glow.visible = true
 	_animate_glows(0.0)
+	_animate_flashes(0.0)
 	set_process(true)
 
 
@@ -98,6 +113,7 @@ func _process(delta: float) -> void:
 		if _burst_left <= 0.0:
 			_burst()
 	_animate_glows(seconds - _left)
+	_animate_flashes(seconds - _left)
 	if _left <= 0.0:
 		_finish()
 
@@ -117,6 +133,13 @@ func _animate_glows(elapsed: float) -> void:
 			material.albedo_color.a = _glow_alpha[i] * ((1.0 - t) * (1.0 - t) if glows_fade else 1.0)
 
 
+func _animate_flashes(elapsed: float) -> void:
+	var left := 1.0 - clampf(elapsed / maxf(flash_seconds, 0.01), 0.0, 1.0)
+	for i in _flashes.size():
+		_flashes[i].visible = left > 0.0
+		_flashes[i].light_energy = _flash_energy[i] * left * left
+
+
 func _burst() -> void:
 	for emitter in _particles:
 		emitter.restart()
@@ -126,5 +149,7 @@ func _finish() -> void:
 	busy = false
 	set_process(false)
 	visible = false
+	for flash in _flashes:
+		flash.visible = false
 	if not pooled:
 		queue_free()

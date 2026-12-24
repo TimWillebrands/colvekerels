@@ -23,13 +23,15 @@ and after that the park De Warande. See "A campaign" below.
 
 ## Run
 
-Godot 4.8, no export templates needed. The one addon, SUCC, is in the
-repository and needs no enabling. After a fresh clone, open the project in the
+Godot 4.8, no export templates needed. The two addons are in the
+repository and need no enabling: SUCC, and barelymusician, the engine the
+music plays on (a GDExtension; see "The music"). After a fresh clone, open the project in the
 editor once, or run `godot --headless --import`, so Godot knows its classes.
 
 | In the editor | What it does |
 | --- | --- |
 | F5 | The menu: play alone, open a session (host) or join one by address. Arrow keys or `Tab` and `Enter` choose, `Esc` quits. |
+| F5, then `Muziekkamer` | The music room: the music of a match with no match around it. See "The music". |
 | F6 on a level (`levels/*.tscn`) | Plays that level offline. |
 | F6 on a ruleset (`rulesets/*.tscn`) | Plays that ruleset offline. |
 
@@ -44,6 +46,8 @@ godot --path . -- --solo --ruleset=kaasmarkt # straight into the cheese market
 godot --path . -- --solo --ruleset=warande   # chapter 2: the park, a winding lane at dusk
 godot --path . -- --solo --level=proefbaan   # another level than the ruleset's
 godot --headless --path . -- --host          # dedicated host, no window
+godot --path . -- --solo --ruleset=muziekkamer # straight into the music room
+godot --path . -- --solo --muziek=uit        # no music; --muziek=dwaallicht plays that track
 ```
 
 Without `--ruleset` a session starts in `proefbaan`: every system, no waves,
@@ -164,7 +168,9 @@ Almost everything is a scene or a property. Code is for behaviour.
 | Which systems are in the game | `rulesets/speelgoed.tscn` | Add, remove or swap child nodes. |
 | The HUD, the wind-up bar | `modules/hud/hud.tscn`, `modules/slag/slag.tscn` | The `Scherm` layer and its controls. |
 | The start menu: its words and layout | `core/shell/menu.tscn` | The controls. `{poort}` in the host's line becomes the port. On the root, `no_address_text` and the styles of the status note. |
-| The start menu's fonts, colours, buttons, sheets | `core/shell/menu_thema.tres` | The theme. It has its own copies of the fonts and paper of `modules/scherm/`, because the kernel must run without that module. |
+| The paper look of everything a player reads: fonts, colours, buttons, sheets | `sfeer/papier/thema.tres` | The one theme, used by the menu, the screens and the debug lines. Its `Opschrift` styles are for text in the world (`sfeer/papier/opschrift.gd` gives them to a `Label3D`). |
+| The pictures of the paper look: parchment, ribbon, bars, icons | `sfeer/papier/beelden/maak_beelden.py` | The colours and amounts at the top; run it to draw the pictures again. |
+| What only the start menu has: larger letters, wider margins, the focus ring, the address field | `core/shell/menu_thema.tres` | A small theme on the menu's `Kolom` and `Voet`. What it does not name comes from `sfeer/papier/thema.tres` on the menu's root. |
 | The village behind the start menu | `core/shell/decor.tscn` | Move the houses, the lights and the camera `Kijker`. It is built when the menu shows and freed when a match starts. |
 | Keys and buttons | Project Settings | Input Map. |
 
@@ -202,13 +208,27 @@ For the cheese market:
 | The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. The scene is the source: `levels/kaasmarkt/maak_baan.py` only wrote its first version, and would lose what was added since. |
 | The guild table and the gate back; the banners and pennants | `levels/kaasmarkt.tscn`, nodes `Tocht` and `Feest` | Move them. The table's `reach` is 2.6 m here, so the book stays shut for who builds at the square's west edge. |
 | What the team may spend before the first wave | `rulesets/kaasmarkt.tscn` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
-| The look of a level: sky, sun, fog, bounce light, glow, colour grade | `sfeer/ochtend.tscn` | `Lucht` holds the Environment and the sky. `Zon` is the sun. `Grondnevel` is the mist that lies on the ground. |
+| The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.py` checks its rules, `tools/toon_sfeer.sh` photographs the levels. |
+| The look of a level: sky, sun or moon, mist, colour grade, lens, what drifts in the air | The hour the level instances as `Licht`: `sfeer/ochtend.tscn` (Grauw), `schemer.tscn` (Veenschemer), `nacht.tscn` (Kaasnacht) | The root's groups Sky, Sun, Mist, Grade, Light (`bounce`, `contact_shade`), Lens and Zweefsel; they work live in the editor. Change the scene for every level of that hour, or the `Licht` node in one level for that level only. |
+| What every hour shares: shadows, bounce light, how the glow spreads | `sfeer/uur_basis.tscn` | `Lucht` (the Environment), `Zon`, `Grondnevel`. The hour lays its own values over these. |
+| The sky's painting: gradient, sun or moon, clouds, stars, the bank of haze on the horizon | The `sky` material of an hour; `sfeer/lucht.gdshader` | The material's parameters. `horizon_haze` and `horizon_haze_height` lay a bank of haze on the horizon; the hour gives it its `haze_colour`, so what is far off fades into the sky. |
+| How the ground is painted: grass, hay, earth, mud | A `Veld` in the level | The Colours group: the tones, `hay_amount`, `relief`, `sheen`. |
+| How the cobbles are painted | A `Straat` or `Plein` in the level | The stone tones, `stone_warm`, `joint`, `dome`, `damp`, `puddles` (they mirror the lamps), `moss`, `moss_amount`. |
 | A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
+| How a flame wavers and how its shadows move | Any light with `sfeer/vuurlicht.gd` (the lantern, the kolver's own `Lantaarn` in `modules/kolvers/kolver.tscn`) | `flicker`, `speed`, `sway`, `sway_within`; `housing` names the model that holds the flame, which then throws no shadow in fire light. |
+| The flash of light of a hit, a blast or a spirit that appears | `modules/effecten/vonken/*.tscn` | The `Lichtflits` node: its colour, energy and range; `flash_seconds` on the root. |
 | The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
-| How bright windows and lamps glow, how matte the models are | `sfeer/model.gdshader` | The defaults of `lamp_glow`, `roughness` and `specular`. `lamp_color` is the texture colour that glows. |
+| How the models are painted: how deep the paint's relief is, how dark and wet, how lamps glow | `sfeer/model.gdshader` | The defaults of the groups surface (`relief`, `cavity`, `roughness`, `wet`), grade (`value`, `saturation`), paint (`foot_shade`, `damp_stain`, `facet_variation`) and lamp (`lamp_glow`, `lamp_flicker`). Every model follows. |
+| How a model's flat atlas becomes weathered paint | `sfeer/model_materiaal.gd` | The constants at its top: `SCALE` (texels per atlas pixel), `WANDER`, `BLOTCH`, `STREAK`, `SPECK`, `STEEPNESS`. Run `tools/herimporteer_modellen.sh` after a change. |
+| How much one placed model differs in tone from the next | A `Model` or `Strooisel` in the level | `variation`. |
 | The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
-| The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
-| Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. |
+| The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `sfeer/papier/thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
+| Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. `sound_yields_to_music` on an effect leaves its sound out while music plays (the music has a stinger for it). |
+| Which track a match plays, and how loud | The `muziek` node in `rulesets/*.tscn` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
+| How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `cheese_weight`, `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. `stings`: which bus event sets off which stinger. |
+| A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
+| An instrument of the music | `modules/muziek/klanken/*.tres` | Its samples and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
+| The music room: its made-up matches, its words and layout | `modules/muziekkamer/wedstrijden/*.tres`, `modules/muziekkamer/muziekkamer.tscn` | A match: `seconds`, `waves`, `won`, and the curves `spirits` and `leaks` over its length. |
 
 For the park, De Warande (chapter 2):
 
@@ -221,7 +241,7 @@ For the park, De Warande (chapter 2):
 | The stream and the pond | `Grond/BeekIn`, `Vijver`, `BeekUit` | Their curves, `width`, `depth`, `bank`. A bank under 50 degrees can be walked out of. |
 | Where the ground is bog | `Grond/VijverMoeras`, `Grond/Rietland` | Two boggy fields 3 cm above the lawn: move, turn or size them. The rest of the park is firm. |
 | Trees, hedges, lanterns, benches, reed | `Groen`, `Tuin`, `Lantaarns` | Move them. `RietVijver*` stands sunk with its `water_margin` at -1, so it grows in the water. |
-| The dusk: sky, sun, fog, colour | `sfeer/schemer.tscn` | As `sfeer/ochtend.tscn`. |
+| The dusk: sky, sun, mist, colour | `sfeer/schemer.tscn` | An hour, as `sfeer/ochtend.tscn`. |
 | The light of the pavilion | `sfeer/koepel.tscn` | The lights under `Ramen`. |
 
 `levels/warande/maak_baan.py` wrote the first version of the level; running it
@@ -383,39 +403,81 @@ its MCP server.
 
 `tools/toon_model.sh NAME` photographs a published model in the game's light
 beside a 1.8 m post, to check its size and colours. `tools/maak_plaatje.sh
-NAME` renders its picture for the screens into `modellen/plaatjes/`.
+NAME` renders its picture for the screens into `modellen/plaatjes/`;
+`tools/maak_plaatjes.sh` holds how each picture was made and renders them all
+again.
 `tools/maak_geluid.py` makes the sounds in `modules/effecten/geluid/`.
+`tools/verzin_plaatje.sh OUT.png "PROMPT"` makes a picture from a prompt with a
+local image model, for textures and the interface. It adds no style of its own.
 
 ### The look
 
-The look is low-poly models under smooth modern light, on a cold morning.
+`docs/design.md` is the art direction, het Zwarte Veen: a grim marsh town of
+old Holland in the dark, low-poly and painted in coarse grains, lit by fire
+and moon with the light of a game of today. It has the rules, the palette
+(`sfeer/palet.gd` in code) and photographs of the look in `docs/stijl/`. Three things
+carry it.
 
-`sfeer/ochtend.tscn` is the look of a level in one scene. `Lucht` holds the
-sky, the fog, the bounce light (SDFGI), the tonemap, the glow and the colour
-grade. `Zon` is a low, pale sun. The fog is volumetric, so the shadows of
-houses and trees cut the sunlight in it into shafts. `Grondnevel` is a wide
-fog volume that lies on the ground. The thicker, lower mist that lies only on
-the bog is not part of the look scene; it belongs to the boggy `Veld`. A level instances the scene as one node.
-To turn the sun for one level only, turn on Editable Children on that node.
+**The hour.** A level instances one hour from `sfeer/` as its node `Licht`:
+`ochtend.tscn` (Grauw, a grey day), `schemer.tscn` (Veenschemer, dusk over
+the bog) or `nacht.tscn` (Kaasnacht, moon and lamps).
+An hour is one node with everything in its inspector: the sky
+(`sfeer/lucht.gdshader`: gradient, sun or moon, clouds, stars, the haze on
+the horizon), the sun or moon, the haze and the mist, the colour grade, how
+much light bounces and how dark corners are, the lens and what drifts in the
+air. It adds the nodes that do the work from `sfeer/uur_basis.tscn` when it
+starts: an Environment with bounce light (SDFGI), contact shade (SSAO and
+SSIL), mirrored light on wet ground (SSR), glow and volumetric mist. The mist
+is volumetric, so every lamp has a halo in it and the shadows of houses and
+trees cut the light into shafts. The lens (`sfeer/lens.gdshader`) darkens the
+edge of the picture and gives it grain; it does not blur. The interface is
+drawn over it. The thicker, lower mist that lies only on the bog belongs to
+the boggy `Veld`. A level never has a sky or a sun of its own.
 
-A model gets its material when Godot imports it. `sfeer/model_import.gd`
-gives every surface `sfeer/model.gdshader` with the atlas of the model.
-`project.godot` names that script under `[importer_defaults]`, so a new
-`.glb` gets it too. In that material a texel of the lamp colour `#ffb84a`
-glows: paint a window or a lamp in that colour and it is lit. Amber is the
-only friendly glow. The cyan parts of a spirit glow through `glow` and
-`eye_glow` on its scene.
+**Paint in grains, not blocks.** A model gets its material when Godot imports
+it. `sfeer/model_import.gd` calls `sfeer/model_materiaal.gd`, which gives
+every surface `sfeer/model.gdshader` and paints the model's flat 16-pixel
+atlas anew at 64 texels a metre: each tile is enlarged with crisp edges, its
+lines wander, and blotches, streaks along the grain and specks weather it.
+From the same tile it makes a relief, so a plank's seam or a course of mortar
+is a groove that a lamp rakes over. The shader shows these texels unfiltered:
+you see grains of paint, never the blocks of the atlas and never a blur. The
+ground and the cobbles are painted by their shaders on the same grid of
+texels (`sfeer/korrel.gdshaderinc`), without a texture. `project.godot` names
+the import script under `[importer_defaults]`, so a new `.glb` gets it too.
+Godot does not import a model again because that script changed: run
+`tools/herimporteer_modellen.sh` after changing `model_materiaal.gd`, and
+after pulling such a change. Shapes are low-poly and never voxels: round
+things are turned (`lathe`), and `tools/keur_stijl.py` counts the stair faces
+of every model.
 
-A prop that gives light is a small scene with the model and its lights, such
-as `sfeer/lantaarn.tscn` or `sfeer/huis_scheef.tscn`. Pick that scene in the
-`Model` piece instead of the `.glb`. The lights of a house sit just outside
-its window panes and have no shadow, so they warm the wall, the street and
-the fog.
+**Light.** Fire is ours and amber, zeevonk is the spirits' and cyan, and the
+moon is the only other light. In the model material a texel of the lamp
+colour `#ffb84a` glows: paint a window or a lamp in that colour and it is
+lit. The cyan parts of a spirit glow through `glow` and `eye_glow` on its
+scene. A prop that gives light is a small scene with the model and its
+lights, such as `sfeer/lantaarn.tscn` or `sfeer/huis_scheef.tscn`. Pick that
+scene in the `Model` piece instead of the `.glb`. A fire light has the script
+`sfeer/vuurlicht.gd`: it wavers, throws shadows that move, and names the
+model that holds it as its `housing`, so a lantern does not stand in the
+shade of its own cage. Every kolver carries such a light, a ball in flight
+glows, and a hit, a blast and a spirit that appears flash (`Lichtflits` in
+`modules/effecten/vonken/`). The lights of a house sit just outside its
+window panes and have no shadow, so they warm the wall, the street and the
+mist.
 
 The water (`bouwdoos/water.gdshader`) is a calm surface of flat triangles.
 The shader works the triangles out per fragment, so the sheet needs no mesh.
 It mirrors the scene by marching the reflected ray across the screen, and
 falls back to the sky where the ray finds nothing.
+
+`tools/keur_stijl.py` checks what a program can check of the art direction.
+`tools/toon_sfeer.sh` photographs the levels into one sheet;
+`UUR=nacht tools/toon_sfeer.sh` shows them in another hour.
+`tools/toon_model.sh NAME` photographs one model by moon and fire, and
+`LICHT=werk` in a plain light. `tests/rendertijd_module.gd` measures what a
+frame of a level costs to draw and what each part of the light adds; its
+header says how to run it and how far to trust it on a virtual screen.
 
 ### A figure that moves
 
@@ -505,6 +567,108 @@ uv tool install --python 3.12 "git+https://github.com/AleisterCodely/Crocbrain-C
 claude mcp add crocotile -- "$(command -v crocbrain)" --workspace "$PWD/art"
 ```
 
+### The music
+
+The music is not a recording. A conductor (`modules/muziek/dirigent.gd`)
+writes it a bar at a time while it plays, from a track (a `Stuk`), and the
+`muziek` module steers it with two numbers it keeps of the match:
+
+- `progress`, 0 to 1: how far the match is. The ebb of wave n of N is
+  (n - 1) / N, its flood adds `flood_share` of a wave. It picks the act. Both
+  tracks have three: mellow, hairy, mad.
+- `pressure`, 0 to 1: how hard it goes now. The spirits out against
+  `spirits_full`, the share of the cheese lost, a kick for every thief that
+  gets through. It rises in `rise_seconds`, falls in `fall_seconds`, and
+  never drops under `memory_share` of how hard the last `memory_seconds` were.
+
+Each act turns the pressure into two axes with its own numbers: KRACHT (how
+full: `force_low` to `force_high`) and WAAN (how mad: `madness_low` to
+`madness_high`, and `madness_build` more over the end of the act, from
+`build_from`). The tempo is `tempo`, plus `tempo_rise` at full pressure, plus
+`tempo_build` over that same end. So an easy match hears the mild version of
+every act, a match that goes wrong in the middle is loud in the middle, and
+the end of the second act builds into the third whatever happens.
+
+A track, in the inspector:
+
+| Part of a `Stuk` | Is | Holds |
+| --- | --- | --- |
+| `instruments` | `Klank` | The sounds it plays on. |
+| `acts` | `Bedrijf` | Key, scale, tempo, beats in a bar, the numbers above, its `phrases`, the `order` they come in and a `bridge` played on the way in from an earlier act. |
+| a phrase | `Zin` | `bars`, `chords` (one bar per `\|`: `i \| iv \| V7 \| i`, Roman numerals in the act's key), `lines` (named melodies the parts play) and the pressures between which it may be chosen. |
+| `parts` | `Partij` | One voice: an instrument, a kind, a `line` or its own `patterns`, the `acts` and `phrases` it plays in, and a window on an axis (`from`, `to`, `fade`): the part comes in when the axis is inside it. `thresholds` pick a busier pattern as the axis climbs. |
+| `controls` | `Sturing` | A knob of an instrument or of the engine that follows an axis: a filter that opens, more distortion, more reverb. |
+| `stingers` | `Steek` | A few notes set off by a bus event, on the next beat and in the chord of that moment. |
+| `ending_won`, `ending_lost` | `Zin` | Played when the match ends, by the parts that name that phrase. |
+
+The form moves at the seams. At the end of a phrase the conductor takes the
+next of the act's `order` whose pressures fit. When the progress crosses into
+another act it leaves the phrase at the next bar that divides by
+`leave_every`, by way of the bridge. Parts change at bar lines only (a part
+with `enter_every` 4 waits for a fourth bar), with some slack, so a pressure
+that wavers does not make a part stutter. The random choices come from the
+track's `seed`: the same match gives the same music.
+
+Lines and patterns are written in one notation (`modules/muziek/patroon.gd`):
+
+```
+5 3 4 5 | 8 7 5 ~     bars of even steps; ~ rests, _ holds the note before it
+5 [3 4] 5 8           a group shares one step
+[1,3,5] ~ x*4 x@3     together; four times in its step; three steps wide
+<5 [5 6]> 3 x? x(3,8) in turn per round; half the time; 3 hits spread over 8
+```
+
+A number is a step of the scale (`TOONLADDER`) or a tone of the chord of that
+moment counted from its bass (`AKKOORD`); `+` and `-` move it an octave, `#`
+and `b` a semitone, `!` accents, `'` cuts it short. `x` is a whole chord
+(`VLAK`) or a hit on the part's `note` (`SLAG`), `X` a loud one, `o` a soft
+one. `Dirigent.problems(stuk)` lists what is wrong with a track: a word that
+means nothing, an instrument or line that is not there.
+
+To write a track, copy one in `tools/schrijf_stukken.gd`: there the two
+tracks are text, with what each part is for, and
+`godot --headless --path . -s tools/schrijf_stukken.gd -- NAME` saves one as
+`stukken/NAME.tres`. That replaces what was changed in the inspector, so keep
+a track in one of the two. Add the `.tres` to `tracks` in
+`modules/muziek/muziek.tscn` and name it as `track` in a ruleset.
+
+Then listen. The music room (`Muziekkamer` in the menu, or
+`--ruleset=muziekkamer`) plays a track with nothing around it. By hand, the
+sliders Voortgang and Druk are the two numbers; otherwise one of three
+made-up matches (calm, wrong in the middle, lost) sends the bus events of a
+real one, at up to four times the speed. It shows the act, phrase, bar, tempo,
+chord, both axes and which parts of the act play; a click silences a part.
+The buttons under Gebeurtenissen send single events, and the keys play one
+instrument of the track.
+
+```sh
+godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
+  --level=res://tests/kaasmarkt_baan.tscn --muziek-zonder-beeld \
+  --with=muziek:res://modules/muziek/muziek.tscn \
+  --with=opname:res://tests/muziek_opname_module.gd \
+  --muziek=zomeravond --muziek-opname=/tmp/zomeravond.wav
+```
+
+records a track to a WAV, with beside it a `.json` that says what played in
+every bar. `--muziek-plan=0.1:0.2:8,0.5:0.9:8` is the walk it takes: progress,
+pressure and bars per step; without it, every act calm, half and hard.
+
+The instruments are `modules/muziek/klanken/*.tres`. The classical ones play
+samples in `klanken/monsters/`, cut from the FluidR3 soundfont (MIT, see
+`HERKOMST.md` there); the machine's drums are made by the same script, and
+its basses are the engine's oscillator. `tools/maak_klanken.py` makes the
+samples again (it needs `fluidsynth` and the soundfont; `--check` measures
+their tuning and loops) and `tools/schrijf_klanken.gd` the instruments from
+them. The engine reads a sample only as 16-bit PCM, mono: the script writes
+the `.import` that keeps Godot from compressing them.
+
+The engine is barelymusician 0.8.5 (MIT), in `addons/barelymusician/`;
+`HERKOMST.md` there says where each file comes from. It was chosen for its
+clock: notes land on the sample they were written for, also while the tempo
+moves. Only `modules/muziek/orkest.gd` talks to it. The Linux library is
+built by `tools/bouw_barelymusician.sh`, with one patch against a crash when
+Godot closes after music played. Without the addon the game runs, silent.
+
 ## Layout
 
 ```
@@ -518,13 +682,16 @@ core/        the kernel: small, and meant to stay small
 			   host-simulated bodies mirrored on clients
   shell/       the menu, its theme and the view behind it
 addons/SUCC/ the movement controller, unmodified
+addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
+docs/        the art direction (design.md) with its target pictures; ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
-sfeer/       the look: the morning scene, the material of the models,
-			 props that give light
+sfeer/       the look: the hours (sky, sun, mist, grade, lens), the
+			 material of the models, the palette, props that give light;
+			 papier/ is the look of all text
 modules/     gameplay: every folder can be deleted or replaced
   arena/       opens the level on every peer
   kolvers/     player bodies and movement; figuren/ are the dolls that move
@@ -544,11 +711,15 @@ modules/     gameplay: every folder can be deleted or replaced
   bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers, stairs, ladders
   bouwmenu/    choosing what to build: the groups and the build wheel
   effecten/    what you see and hear when something happens
+  muziek/      the music, written while it plays; stukken/ are the tracks,
+			   klanken/ the instruments and their samples
+  muziekkamer/ the music room: a sheet to play with the music, off the menu
   scherm/      the screens of the cheese market
   veldtocht/   the campaign: gates, the countdown, progress, the story
 rulesets/    ruleset scenes: which modules make up a match
 tests/       modules that test and inspect, added with --with
-tools/       publishing models, pictures and sounds
+tools/       publishing models, pictures and sounds; checking the look;
+			 writing tracks and instruments, building the music engine
 ```
 
 ## The seam
@@ -592,6 +763,7 @@ ctx.provide(&"balls", self)                    # offer a service
 ctx.service(&"balls")                          # use one; may be null
 
 ctx.travel("kaasmarkt")                        # the host takes everyone to another ruleset
+ctx.leave()                                    # this peer goes back to the start menu
 ctx.session                                    # what outlives a match, on this peer
 
 ctx.net.is_host()
@@ -670,6 +842,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 | `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, the line on its gate and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `request_start(chapter)`, `request_return()`, `request_cancel()` |
+| `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`,
@@ -679,8 +852,10 @@ The modules meet on the bus: `mob.spawned`, `mob.hit`,
 `structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `hat.changed`, `progress.levelup`,
 `progress.unlocked`, `mods.changed`, `buildmenu.opened`, `buildmenu.closed`,
 `campaign.story`, `campaign.countdown`, `campaign.changed`,
-`campaign.denied`. Effecten and scherm only listen; take
-either out and the game still plays.
+`campaign.denied`, `music.bar` (at every bar line, with the state of the
+music) and `music.act` (an act begins), for anything that wants to move with
+the music. Effecten, muziek and scherm only listen to the match; take any of
+them out and the game still plays.
 
 A bonus is a named number in `mods`, such as `slag.schade`, `slag.herstel`
 (how much sooner a stroke is ready), `bouw.korting`,
@@ -749,7 +924,8 @@ GODOT=/path/to/godot tests/tweemaal.sh          # twice, and compare the logs
 ```
 
 `tests/alles.sh` runs every test and prints one line per test. The suite
-takes a few seconds, because no test waits for the wall clock:
+takes under half a minute, because no test waits for the wall clock (but
+`muziekkamer`, which plays real music and so takes most of that):
 
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
   per frame, as fast as the machine computes it. So the game must time
@@ -855,6 +1031,24 @@ through a gate, calling a journey off, winning, losing, the save file.
 `tests/veldtocht_net.sh` does it with three peers, which must see the same
 campaign at the same moments. `tests/alles.sh` runs all three.
 
+`tests/muziek_module.gd` checks the music without a sound card, on an
+orchestra that only writes down what it is told. The notation and the chords;
+the conductor on a small track made in the test (which phrase at which
+pressure, the bridge, an act change, parts that come and go, a stinger, an
+ending, the same music twice from the same seed); and every track in
+`modules/muziek/muziek.tscn`. A track must be sound, have three acts and two
+endings, and over three made-up matches (calm, hard in the middle, lost) it
+must never strike a note that still sounds, play clearly more in its third
+act than in its first, play more and with other instruments in a hard middle
+than in a calm one, and reach its third act at about 105 beats a minute.
+`--muziek-verslag=FILE` writes what it counted.
+`tests/muziekkamer_module.gd` presses the buttons of the music room while the
+real engine plays, so it is the one test that takes the seconds it takes
+(about 25); `--muziekkamer-stil` tries the room with nothing to play on, and
+in a window `--muziekkamer-shots=DIR` takes pictures.
+`tests/muziek_opname_module.gd` is not a test: it records a track (see "The
+music"). None of them can hear. How a track sounds is judged in the music room.
+
 ```sh
 godot --headless --fixed-fps 60 --path . -- --solo --ruleset=kaasmarkt --veldtocht-terug=0 --with=speel:res://tests/speel_module.gd
 ```
@@ -877,6 +1071,13 @@ the file.
   alone lose, and both together win; a Bouwkundige can still win on towers alone.
   `difficulty` on the `golven` node is the first thing to turn.
 - The sounds are synthesised placeholders.
+- The two tracks were written and measured (levels, timing, which parts play
+  when), not heard: nobody has listened to them yet. The tremolo strings, the
+  thin top of the harp and the made drums are the first to check by ear, in
+  the music room.
+- The music engine is tried on Linux only. The Windows and macOS libraries in
+  `addons/barelymusician/bin/` are the maker's own, without the patch against
+  the crash when Godot closes after music played.
 - The figures' movements were judged from pictures, not from playing. The
   box figure of the speelgoed ruleset does not move its limbs.
 - A zipline rider keeps the figure's in-the-air pose; there is no hanging

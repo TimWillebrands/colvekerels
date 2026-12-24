@@ -1,0 +1,391 @@
+extends "res://core/module.gd"
+## Tries the music room through its own buttons and sliders, on a small track
+## made here from bare oscillators, with the real music module playing:
+##
+##   godot --headless --fixed-fps 60 --path . -- --solo --seed=1 \
+##     --ruleset=muziekkamer --muziek-zonder-beeld \
+##     --with=test:res://tests/muziekkamer_module.gd
+##
+## The music runs on the clock of the sound card, not on that of the game, so
+## the test holds the game back to about the pace of the wall clock.
+##
+##   --muziekkamer-stil    the same room without anything to play on (leave
+##                         out --muziek-zonder-beeld): it must say so
+##   --muziekkamer-shots=DIR (in a window, under xvfb-run): walks through the
+##                         room and saves DIR/NN_name.png
+##
+## Prints MUZIEKKAMER PASS or MUZIEKKAMER FAIL: why, and exits 0 or 1.
+
+const Dirigent = preload("res://modules/muziek/dirigent.gd")
+const Naspeler = preload("res://modules/muziekkamer/naspeler.gd")
+const TRACK := &"kamerproef"
+const FRAME_USEC := 16000
+const EVENTS: Array[StringName] = [&"waves.phase", &"waves.cheese", &"waves.cleared", &"mob.spawned",
+		&"mob.died", &"mob.leaked", &"match.reset", &"progress.levelup"]
+
+var _room: Node
+var _music: Object
+var _heard: Dictionary = {}   # event -> Array of what it carried
+var _problems := PackedStringArray()
+var _left := 0
+var _leave: Callable
+var _paced := true
+
+
+func _module_setup() -> void:
+	_room = get_parent().get_node_or_null(^"muziekkamer")
+	var music := get_parent().get_node_or_null(^"muziek")
+	if music != null:
+		var tracks: Array[Stuk] = []
+		tracks.assign(music.get(&"tracks"))
+		tracks.append(_make_track())
+		music.set(&"tracks", tracks)
+	for event in EVENTS:
+		_heard[event] = []
+		ctx.bus.on(event, func(data: Dictionary) -> void: (_heard[event] as Array).append(data))
+	_leave = ctx.on_leave
+	ctx.on_leave = func() -> void: _left += 1
+
+
+func _module_start() -> void:
+	_music = ctx.service(&"music")
+	if ctx.args.has("muziekkamer-shots"):
+		_paced = false
+		await _shots(str(ctx.args["muziekkamer-shots"]))
+	elif ctx.args.has("muziekkamer-stil"):
+		await _silent()
+	else:
+		await _play_room()
+	_finish()
+
+
+func _process(_delta: float) -> void:
+	if _paced:
+		OS.delay_usec(FRAME_USEC)
+
+
+# --- the checks --------------------------------------------------------------
+
+func _play_room() -> void:
+	_check(_room != null, "no muziekkamer in the ruleset")
+	_check(_music != null, "no service 'music'")
+	if not _problems.is_empty():
+		return
+	var wrong := Dirigent.problems(_make_track())
+	_check(wrong.is_empty(), "the test track is not sound: %s" % ", ".join(wrong))
+	_check(_music.available(), "the music has nothing to play on; start with --muziek-zonder-beeld")
+	if not _problems.is_empty():
+		return
+	await _frames(2)
+
+	# The list, and Speel.
+	_check(_button_with("Stukken", "Kamerproef") != null, "the test track is not in the list")
+	_check(not _now()["playing"], "something plays before Speel")
+	_press_in("Stukken", "Kamerproef")
+	_check(_label("Toelichting") == "Een proef.", "the note is not shown")
+	_press("Speel")
+	_check(await _until(func() -> bool: return _now()["playing"] and int(_now()["bar_count"]) >= 3, 15.0),
+			"no bars after Speel: %s" % [_now()])
+	_check(_now()["track"] == TRACK, "another track plays: %s" % _now()["track"])
+	await _frames(2)
+	_check(_label("Bedrijf") == "Bedrijf 1 van 3: Zacht", "the act on the sheet is '%s'" % _label("Bedrijf"))
+	_check(_label("Maat").ends_with("van 2"), "the bar on the sheet is '%s'" % _label("Maat"))
+
+	# By hand.
+	_check(_now()["manual"], "the room does not begin in hand mode")
+	_slider("Voortgang").value = 0.9
+	_slider("Druk").value = 0.7
+	await _frames(2)
+	_check(is_equal_approx(_now()["progress"], 0.9) and is_equal_approx(_now()["pressure"], 0.7),
+			"the sliders moved nothing: %s, %s" % [_now()["progress"], _now()["pressure"]])
+	_check(await _until(func() -> bool: return int(_now()["act"]) == 3, 15.0), "progress 0.9 does not bring act 3")
+	_check(_label("DrukGetal") == "70%", "the sheet shows a pressure of %s" % _label("DrukGetal"))
+
+	# A part, by its button.
+	var part := _button_with("Partijlijst", "Bas")
+	_check(part != null, "no button for the part Bas")
+	if part != null:
+		part.pressed.emit()
+		_check(_part("Bas")["muted"], "pressing a part does not silence it")
+		await _frames(2)
+		_check(part.get(&"silenced"), "the button does not show that its part is silent")
+		part.pressed.emit()
+		_check(not _part("Bas")["muted"], "pressing it again does not bring it back")
+
+	# The instruments: nothing to read back but that it runs.
+	_check(_node("Instrumentlijst").get_child_count() == 2, "the instruments are not listed")
+	_press_in("Instrumentlijst", "Fluit")
+	_node("Klavier").call(&"press", 67)
+
+	# The events, one each, and walking through a match with them.
+	_press("Volgen")
+	_check(not _now()["manual"], "Volg de wedstrijd leaves the hand mode on")
+	_check(not _slider("Druk").editable, "the sliders can be moved while they show the match")
+	_forget()
+	_press("Vloed")
+	_press("Lek")
+	_press("Niveau")
+	_press("Geslagen")
+	_press("Eb")
+	for event: StringName in [&"mob.leaked", &"progress.levelup", &"waves.cleared"]:
+		_check((_heard[event] as Array).size() == 1, "%s was heard %d times" % [event, (_heard[event] as Array).size()])
+	_check(_phases() == ["vloed 1", "eb 2"], "the phases sent by hand are %s" % [_phases()])
+	await _frames(2)
+	_check(float(_now()["inputs"]["kick"]) > 0.0, "the leak did not reach the music")
+	_check(_now()["inputs"]["wave"] == 2 and float(_now()["progress"]) > 0.1, "the ebb of wave 2 did not move the music")
+
+	await _check_matches()
+
+	# The way back.
+	_press("Terug")
+	_check(_left == 1, "Terug does not leave")
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await _frames(3)
+	_check(_left == 2, "Esc does not leave")
+
+
+func _check_matches() -> void:
+	# What each match in the room says, played at one go on a bus of its own.
+	for wedstrijd: Schijnwedstrijd in _room.get(&"matches"):
+		_check_told(wedstrijd)
+
+	# One of them through the room, shortened, up to the act it changes.
+	_forget()
+	var short := (_room.get(&"matches") as Array)[1] as Schijnwedstrijd
+	var seconds := short.seconds
+	short.seconds = 60.0
+	_press("Hand")
+	_press("Vaart4")
+	_press_in("Wedstrijden", short.label)
+	_check(not _now()["manual"], "a match runs while the hand has the sliders")
+	_check((_heard[&"match.reset"] as Array).size() >= 1, "a match does not begin with match.reset")
+	_check(_now()["playing"] and int(_now()["act"]) == 1, "a match does not start the music in act 1")
+	var most := [0]
+	_check(await _until(func() -> bool:
+		most[0] = maxi(most[0], int(_now()["inputs"]["alive"]))
+		return int(_now()["act"]) >= 2, 25.0), "the act never changed during a match")
+	_check(most[0] > 0, "no spirits reached the music")
+	_check(await _until(func() -> bool: return float(_now()["inputs"]["cheese_lost"]) > 0.2, 25.0), "no cheese was lost")
+	_check(float(_now()["pressure"]) > 0.05, "the pressure did not follow the match")
+	_check(await _until(func() -> bool: return _now()["inputs"]["phase"] == &"gewonnen", 25.0), "the match was not won")
+	_check(await _until(func() -> bool: return not _now()["playing"], 20.0), "the music did not end with the match")
+	_check(int(_now()["inputs"]["alive"]) == 0, "%d spirits are left after a win" % _now()["inputs"]["alive"])
+	_press_in("Wedstrijden", short.label)
+	await _frames(30)
+	_press("Afbreken")
+	_check(_now()["inputs"]["phase"] == &"wacht", "a match that is broken off leaves its phase behind")
+	_check(_now()["playing"], "breaking off a match stops the music")
+	_press("Stop")
+	_check(not _now()["playing"], "Stop does not stop")
+	short.seconds = seconds
+
+
+func _check_told(wedstrijd: Schijnwedstrijd) -> void:
+	var bus := Naspeler.Bus.new()
+	var told := {"out": 0, "leaked": 0, "left": wedstrijd.cheeses, "cleared": 0, "phases": []}
+	bus.on(&"mob.spawned", func(_data: Dictionary) -> void: told["out"] += 1)
+	bus.on(&"mob.died", func(_data: Dictionary) -> void: told["out"] -= 1)
+	bus.on(&"mob.leaked", func(_data: Dictionary) -> void:
+		told["out"] -= 1
+		told["leaked"] += 1)
+	bus.on(&"waves.cheese", func(data: Dictionary) -> void: told["left"] = data["left"])
+	bus.on(&"waves.cleared", func(_data: Dictionary) -> void: told["cleared"] += 1)
+	bus.on(&"waves.phase", func(data: Dictionary) -> void: (told["phases"] as Array).append(str(data["phase"])))
+	var player := Naspeler.new(bus)
+	player.start(wedstrijd)
+	var worst := 0
+	while player.is_running():
+		player.advance(0.1)
+		if player.is_running() and told["out"] != wedstrijd.spirits_at(player.place()):
+			worst += 1
+	var phases: Array = told["phases"]
+	var where := "match '%s': " % wedstrijd.label
+	_check(worst == 0, where + "%d moments with another number of spirits than its curve" % worst)
+	_check(told["out"] == 0, where + "%d spirits left at the end" % told["out"])
+	_check(phases.size() == wedstrijd.waves * 2 + 2 and phases[0] == "wacht" and phases[1] == "eb" and phases[2] == "vloed",
+			where + "its phases are %s" % ", ".join(phases))
+	_check(phases[-1] == ("gewonnen" if wedstrijd.won else "verloren"), where + "it ends in %s" % phases[-1])
+	_check(told["cleared"] == wedstrijd.waves - (0 if wedstrijd.won else 1), where + "%d waves cleared" % told["cleared"])
+	_check((int(told["left"]) > 0) == wedstrijd.won, where + "%d cheeses left" % told["left"])
+
+
+func _silent() -> void:
+	await _frames(3)
+	_check(not _music.available(), "there is music; leave out --muziek-zonder-beeld")
+	_check(_label("Bericht") == _room.get(&"no_sound_text"), "the sheet says '%s'" % _label("Bericht"))
+	_check((_node("Speel") as Button).disabled, "Speel can be pressed without music")
+	_press("Terug")
+	_check(_left == 1, "Terug does not leave")
+
+
+# --- pictures ----------------------------------------------------------------
+
+func _shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	await _seconds(0.5)
+	await _shot(dir, "01_leeg")
+	_press_in("Stukken", "Kamerproef")
+	_press("Speel")
+	_slider("Voortgang").value = 0.45
+	_slider("Druk").value = 0.6
+	await _seconds(7.0)
+	_button_with("Partijlijst", "Bas").pressed.emit()
+	await _seconds(0.3)
+	await _shot(dir, "02_met_de_hand")
+	(_room.get(&"matches") as Array)[1].seconds = 60.0
+	_press("Vaart4")
+	_press_in("Wedstrijden", (_room.get(&"matches") as Array)[1].label)
+	await _seconds(9.0)
+	await _shot(dir, "03_wedstrijd")
+	_press("Vaart1")
+	(_node("Klavier") as Control).grab_focus()
+	_node("Klavier").call(&"press", 63)
+	await _seconds(0.1)
+	await _shot(dir, "04_klavier")
+
+
+func _shot(dir: String, name_of_it: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, name_of_it])
+
+
+# --- helpers -----------------------------------------------------------------
+
+func _now() -> Dictionary:
+	return _music.state()
+
+
+func _node(unique: String) -> Node:
+	return _room.get_node("%" + unique)
+
+
+func _label(unique: String) -> String:
+	return (_node(unique) as Label).text
+
+
+func _slider(unique: String) -> Slider:
+	return _node(unique) as Slider
+
+
+## What a click does: nothing on a button that is disabled.
+func _press(unique: String) -> void:
+	_push(_node(unique) as Button, unique)
+
+
+func _press_in(list: String, text: String) -> void:
+	_push(_button_with(list, text), text)
+
+
+func _push(button: Button, what: String) -> void:
+	if button == null or button.disabled:
+		_check(false, "there is no button '%s' to press" % what)
+		return
+	if button.toggle_mode:
+		button.button_pressed = true
+	button.pressed.emit()
+
+
+func _button_with(list: String, text: String) -> Button:
+	for button: Node in _node(list).get_children():
+		if (button as Button).text == text:
+			return button
+	return null
+
+
+func _part(label: String) -> Dictionary:
+	for part: Dictionary in _now()["parts"]:
+		if part["label"] == label:
+			return part
+	return {}
+
+
+func _phases() -> Array:
+	return (_heard[&"waves.phase"] as Array).map(func(data: Dictionary) -> String: return "%s %d" % [data["phase"], data["wave"]])
+
+
+func _forget() -> void:
+	for event: StringName in _heard:
+		(_heard[event] as Array).clear()
+
+
+func _check(holds: bool, otherwise: String) -> void:
+	if not holds:
+		_problems.append(otherwise)
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+func _seconds(count: float) -> void:
+	var until := Time.get_ticks_msec() + int(count * 1000.0)
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+
+
+## Waits for it on the wall clock. False when it did not come in time.
+func _until(holds: Callable, seconds: float) -> bool:
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while not holds.call():
+		if Time.get_ticks_msec() > until:
+			return false
+		await get_tree().process_frame
+	return true
+
+
+func _finish() -> void:
+	print("MUZIEKKAMER PASS" if _problems.is_empty() else "MUZIEKKAMER FAIL: " + "; ".join(_problems))
+	if _music != null:
+		_music.stop()
+	await _frames(3)
+	get_tree().quit(0 if _problems.is_empty() else 1)
+
+
+func _make_track() -> Stuk:
+	var stuk := Stuk.new()
+	stuk.id = TRACK
+	stuk.title = "Kamerproef"
+	stuk.note = "Een proef."
+	for made: Array in [[&"bas", "Bas", 0.33, 0.45], [&"fluit", "Fluit", 0.0, 0.4]]:
+		var klank := Klank.new()
+		klank.id = made[0]
+		klank.label = made[1]
+		klank.osc_mix = 1.0
+		klank.osc_shape = made[2]
+		klank.gain = made[3]
+		stuk.instruments.append(klank)
+	for made: Array in [["Zacht", "C", "majeur"], ["Harig", "A", "mineur"], ["De rest", "D", "frygisch_dominant"]]:
+		var zin := Zin.new()
+		zin.id = &"a"
+		zin.bars = 2
+		zin.chords = "I | V7" if made[2] == "majeur" else "i | V7"
+		zin.lines = {&"melodie": "1 3 5 3 | 2 4 5 7-"}
+		var act := Bedrijf.new()
+		act.label = made[0]
+		act.key = made[1]
+		act.scale = made[2]
+		act.tempo = 180.0
+		act.phrases = [zin]
+		stuk.acts.append(act)
+	var slot := Zin.new()
+	slot.id = &"slot"
+	slot.bars = 1
+	slot.chords = "I"
+	slot.lines = {&"melodie": "8 5 1 _"}
+	stuk.ending_won = slot
+	for made: Array in [["Melodie", &"fluit", &"melodie", 4, 0.0], ["Bas", &"bas", &"", 2, 0.0], ["Drukte", &"fluit", &"", 5, 0.5]]:
+		var part := Partij.new()
+		part.label = made[0]
+		part.instrument = made[1]
+		part.line = made[2]
+		if part.line == &"":
+			part.kind = Partij.Soort.AKKOORD
+			part.patterns = ["1 ~ 3 ~"]
+		part.octave = made[3]
+		part.from = made[4]
+		stuk.parts.append(part)
+	return stuk

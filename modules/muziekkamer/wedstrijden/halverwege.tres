@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="Schijnwedstrijd" format=3]
+
+[ext_resource type="Script" path="res://modules/muziekkamer/schijnwedstrijd.gd" id="1_g6obd"]
+
+[sub_resource type="Curve" id="Curve_u0hee"]
+_limits = [0.0, 20.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 1, 1, Vector2(0.4472, 0), 0.0, 71.42858, 1, 1, Vector2(0.5032, 4), 71.42858, 0.0, 1, 1, Vector2(0.6072, 4), 0.0, 125.00001, 1, 1, Vector2(0.6632, 11), 125.00001, 0.0, 1, 1, Vector2(1, 11), 0.0, 0.0, 1, 1]
+point_count = 6
+
+[sub_resource type="Curve" id="Curve_ywli5"]
+_limits = [0.0, 30.0, 0.0, 1.0]
+_data = [Vector2(0, 0), 0.0, 0.0, 1, 1, Vector2(0.088, 0), 0.0, 111.60715, 1, 1, Vector2(0.1328, 5), 111.60715, 0.0, 1, 1, Vector2(0.1608, 5), 0.0, -127.550995, 1, 1, Vector2(0.2, 0), -127.550995, 0.0, 1, 1, Vector2(0.248, 0), 0.0, 178.57138, 1, 1, Vector2(0.2928, 8), 178.57138, 0.0, 1, 1, Vector2(0.3208, 8), 0.0, -204.08159, 1, 1, Vector2(0.36, 0), -204.08159, 0.0, 1, 1, Vector2(0.408, 0), 0.0, 535.7142, 1, 1, Vector2(0.4528, 24), 535.7142, 0.0, 1, 1, Vector2(0.4808, 24), 0.0, -612.24524, 1, 1, Vector2(0.52, 0), -612.24524, 0.0, 1, 1, Vector2(0.568, 0), 0.0, 669.6431, 1, 1, Vector2(0.6128, 30), 669.6431, 0.0, 1, 1, Vector2(0.6408, 30), 0.0, -765.30597, 1, 1, Vector2(0.68, 0), -765.30597, 0.0, 1, 1, Vector2(0.728, 0), 0.0, 267.8569, 1, 1, Vector2(0.7728, 12), 267.8569, 0.0, 1, 1, Vector2(0.8008, 12), 0.0, -306.12286, 1, 1, Vector2(0.84, 0), -306.12286, 0.0, 1, 1, Vector2(0.888, 0), 0.0, 200.89293, 1, 1, Vector2(0.9328, 9), 200.89293, 0.0, 1, 1, Vector2(0.9608, 9), 0.0, -229.5918, 1, 1, Vector2(1, 0), -229.5918, 0.0, 1, 1]
+point_count = 25
+
+[resource]
+script = ExtResource("1_g6obd")
+label = "Het loopt uit de hand halverwege"
+note = "Golf 3 en 4 overspoelen de markt en er komen dieven door; daarna herstelt het zich en wordt er gewonnen."
+seconds = 180.0
+spirits = SubResource("Curve_ywli5")
+leaks = SubResource("Curve_u0hee")

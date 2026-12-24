@@ -1,0 +1,103 @@
+extends SceneTree
+## Writes the instruments of the music, modules/muziek/klanken/ID.tres, from
+## the list of samples that tools/maak_klanken.py made (monsters/klanken.json)
+## and the table below. Run it after the samples changed, or to add one:
+##
+##   godot --headless --path . -s tools/schrijf_klanken.gd
+##
+## It replaces every instrument in the table, and with it what was changed in
+## the inspector: put a change that must stay in the table too.
+
+const DIR := "res://modules/muziek/klanken/"
+const HOUD := 0
+const LUS := 1
+const EENS := 2
+
+func _init() -> void:
+	var list: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "monsters/klanken.json"))
+	var table := {
+		# classical, looped
+		"strijkers": ["Strijkers", LUS, {"attack": 0.16, "release": 0.4, "gain": 0.8, "reverb": 0.5, "voices": 12, "tone": -0.1}],
+		"tremolo": ["Strijkers, tremolo", LUS, {"attack": 0.04, "release": 0.25, "gain": 0.7, "reverb": 0.45, "voices": 8}],
+		"cello": ["Cello", LUS, {"attack": 0.05, "release": 0.25, "gain": 0.85, "reverb": 0.3, "voices": 4, "pan": 0.4}],
+		"viool": ["Viool", LUS, {"attack": 0.05, "release": 0.22, "gain": 0.8, "reverb": 0.4, "voices": 4, "pan": -0.45}],
+		"contrabas": ["Contrabas", LUS, {"attack": 0.04, "release": 0.2, "gain": 0.9, "reverb": 0.15, "voices": 3}],
+		"fluit": ["Fluit", LUS, {"attack": 0.035, "release": 0.16, "gain": 0.85, "reverb": 0.45, "voices": 3, "pan": -0.3}],
+		"hobo": ["Hobo", LUS, {"attack": 0.03, "release": 0.14, "gain": 0.75, "reverb": 0.4, "voices": 3, "pan": 0.3}],
+		"fagot": ["Fagot", LUS, {"attack": 0.03, "release": 0.14, "gain": 0.8, "reverb": 0.3, "voices": 3, "pan": 0.5}],
+		"hoorn": ["Hoorn", LUS, {"attack": 0.07, "release": 0.3, "gain": 0.8, "reverb": 0.55, "voices": 4, "pan": -0.5}],
+		"koor": ["Koor", LUS, {"pan": -0.1, "attack": 0.3, "release": 0.7, "gain": 0.75, "reverb": 0.7, "voices": 8}],
+		"orgel": ["Orgel", LUS, {"pan": 0.15, "attack": 0.02, "release": 0.25, "gain": 0.7, "reverb": 0.6, "voices": 8}],
+		# classical, struck: the note rings on through its release
+		"klokkenspel": ["Klokkenspel", HOUD, {"attack": 0.0, "release": 1.2, "gain": 0.8, "reverb": 0.55, "delay": 0.12, "voices": 8, "pan": 0.45}],
+		"speeldoos": ["Speeldoos", HOUD, {"attack": 0.0, "release": 1.0, "gain": 0.85, "reverb": 0.45, "voices": 8, "pan": -0.25}],
+		"klavecimbel": ["Klavecimbel", HOUD, {"attack": 0.0, "release": 0.22, "gain": 0.75, "reverb": 0.3, "voices": 10, "pan": 0.3}],
+		"harp": ["Harp", HOUD, {"attack": 0.0, "release": 1.1, "gain": 0.85, "reverb": 0.45, "voices": 12, "pan": -0.4}],
+		"pizzicato": ["Strijkers, getokkeld", HOUD, {"pan": 0.2, "attack": 0.0, "release": 0.3, "gain": 0.8, "reverb": 0.3, "voices": 8}],
+		"buisklokken": ["Buisklokken", HOUD, {"pan": 0.3, "attack": 0.0, "release": 3.0, "gain": 0.8, "reverb": 0.7, "voices": 6}],
+		"pauken": ["Pauken", EENS, {"pan": -0.2, "attack": 0.0, "release": 0.4, "gain": 0.9, "reverb": 0.4, "voices": 4}],
+		# the machine
+		"stamp": ["Stamp", EENS, {"attack": 0.0, "release": 0.05, "gain": 0.95, "reverb": 0.0, "pump": 1.0, "voices": 2}],
+		"stamp_hard": ["Stamp, hard", EENS, {"attack": 0.0, "release": 0.05, "gain": 0.9, "reverb": 0.05, "pump": 1.0, "voices": 2}],
+		"klap": ["Klap", EENS, {"pan": 0.1, "attack": 0.0, "release": 0.05, "gain": 0.8, "reverb": 0.2, "voices": 4}],
+		"tik": ["Tik", EENS, {"attack": 0.0, "release": 0.02, "gain": 0.7, "reverb": 0.1, "voices": 4, "pan": 0.55}],
+		"sis": ["Sis", EENS, {"attack": 0.0, "release": 0.05, "gain": 0.65, "reverb": 0.1, "voices": 4, "pan": -0.55}],
+		"ketel": ["Ketel", EENS, {"attack": 0.0, "release": 0.1, "gain": 0.8, "reverb": 0.35, "voices": 3, "pan": 0.6}],
+		"zuiger": ["Zuiger", EENS, {"attack": 0.0, "release": 0.05, "gain": 0.8, "reverb": 0.15, "voices": 3, "pan": -0.6}],
+		"dreun": ["Dreun", EENS, {"attack": 0.0, "release": 0.3, "gain": 0.9, "reverb": 0.3, "voices": 2}],
+		"ruis_op": ["Ruis, omhoog", EENS, {"attack": 0.0, "release": 0.05, "gain": 0.75, "reverb": 0.3, "voices": 1}],
+		"ruis_neer": ["Ruis, omlaag", EENS, {"attack": 0.0, "release": 0.3, "gain": 0.75, "reverb": 0.3, "voices": 1}],
+		"zaagstapel": ["Zaagstapel", LUS, {"attack": 0.005, "release": 0.1, "gain": 0.7, "reverb": 0.25, "pump": -0.85,
+			"cutoff": 0.6, "resonance": 0.55, "distortion": 0.25, "drive": 0.4, "voices": 8}],
+		# the oscillator alone
+		"bas": ["Zaagbas", -1, {"osc_mix": 1.0, "osc_shape": 1.0, "attack": 0.004, "decay": 0.12, "sustain": 0.7, "release": 0.06,
+			"cutoff": 0.3, "resonance": 0.65, "distortion": 0.6, "drive": 0.55, "gain": 0.7, "reverb": 0.05, "pump": -0.9,
+			"voices": 2, "retrigger": true}],
+		"sub": ["Onderbas", -1, {"osc_mix": 1.0, "osc_shape": 0.0, "attack": 0.01, "decay": 0.0, "sustain": 1.0, "release": 0.12,
+			"gain": 0.75, "reverb": 0.0, "pump": -0.9, "voices": 1, "retrigger": true}],
+		"zoemer": ["Zoemer", -1, {"osc_mix": 1.0, "osc_shape": 0.67, "osc_skew": 0.5, "attack": 0.002, "decay": 0.08, "sustain": 0.5,
+			"release": 0.05, "cutoff": 0.7, "resonance": 0.6, "crush_depth": 0.35, "crush_rate": 0.5, "gain": 0.5,
+			"delay": 0.35, "reverb": 0.2, "pump": -0.6, "pan": 0.45, "voices": 4}],
+		"glas": ["Glas", -1, {"pan": -0.3, "osc_mix": 1.0, "osc_shape": 0.15, "attack": 0.5, "decay": 0.0, "sustain": 1.0, "release": 1.8,
+			"gain": 0.45, "reverb": 1.2, "voices": 6}],
+	}
+	var made := 0
+	for id: String in table:
+		var row: Array = table[id]
+		var klank := Klank.new()
+		klank.id = StringName(id)
+		klank.label = row[0]
+		if int(row[1]) >= 0:
+			klank.sample_mode = int(row[1])
+			var samples: Array = list[id]["monsters"]
+			samples.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["midi"]) < int(b["midi"]))
+			var streams: Array[AudioStreamWAV] = []
+			var roots := PackedInt32Array()
+			for sample: Dictionary in samples:
+				var stream: AudioStreamWAV = load(DIR + "monsters/" + str(sample["bestand"]))
+				if stream == null or stream.stereo or stream.format != AudioStreamWAV.FORMAT_16_BITS:
+					printerr("BAD SAMPLE ", sample["bestand"], " ", stream)
+					quit(1)
+					return
+				streams.append(stream)
+				roots.append(int(sample["midi"]))
+			klank.samples = streams
+			klank.roots = roots
+		var props: Dictionary = row[2]
+		for key: String in props:
+			if not (key in klank):
+				printerr("NO PROPERTY ", key)
+				quit(1)
+				return
+			klank.set(key, props[key])
+		var err := ResourceSaver.save(klank, DIR + id + ".tres")
+		if err != OK:
+			printerr("SAVE FAILED ", id, " ", err)
+			quit(1)
+			return
+		made += 1
+	for id: String in list:
+		if not table.has(id):
+			printerr("no Klank for samples of ", id)
+	print("made ", made, " instruments")
+	quit(0)

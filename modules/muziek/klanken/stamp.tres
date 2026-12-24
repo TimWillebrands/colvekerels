@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/stamp_036.wav" id="1_6euie"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_wtbel"]
+
+[resource]
+script = ExtResource("2_wtbel")
+id = &"stamp"
+label = "Stamp"
+samples = Array[AudioStreamWAV]([ExtResource("1_6euie")])
+roots = PackedInt32Array(36)
+sample_mode = 2
+attack = 0.0
+release = 0.05
+gain = 0.95
+reverb = 0.0
+pump = 1.0
+voices = 2

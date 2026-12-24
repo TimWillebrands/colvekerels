@@ -3,7 +3,7 @@
 Run from anywhere:  python3 -I modules/slag/beelden/maak_beelden.py
 It writes the PNGs next to itself; Godot imports them and each stroke in
 slag.tscn names its own under `icon`. Ink on nothing, in the colours of the
-scherm theme (modules/scherm/beelden/maak_beelden.py): the panel is parchment.
+scherm theme (sfeer/papier/beelden/maak_beelden.py): the panel is parchment.
 """
 
 import math

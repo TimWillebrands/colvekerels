@@ -18,6 +18,7 @@ const SHOTS := {
 	"veld": [Vector3(-2, 3.5, -40), Vector3(0, 0, -10), 70.0],
 	"beek": [Vector3(26, 2.5, -8), Vector3(32, 0.8, 14), 70.0],
 	"dak": [Vector3(-45, 12, -32), Vector3(-37, 0, 0), 70.0],
+	"hof": [Vector3(14, 3, 14), Vector3(0, 1, 0), 70.0],
 }
 
 

@@ -15,6 +15,8 @@ extends Marker3D
 ## far_end() for the second end. The game shows the piece itself; the editor
 ## shows `editor_model`, or the model of this kind's name from modellen/.
 
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
+
 const GROUP := &"bouwwerk"
 
 const PREVIEW_MARK := &"bouwsel"
@@ -86,6 +88,7 @@ func _refresh() -> void:
 		shown.set_meta(PREVIEW_MARK, true)
 		add_child(shown, false, Node.INTERNAL_MODE_BACK)
 	var label := Label3D.new()
+	Opschrift.dress(label)
 	label.text = kind
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.pixel_size = 0.006

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/strijkers_036.wav" id="1_er178"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/strijkers_043.wav" id="2_6xisa"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/strijkers_050.wav" id="3_lqyud"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/strijkers_057.wav" id="4_sjqda"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/strijkers_064.wav" id="5_a61xq"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/strijkers_071.wav" id="6_i8gsc"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/strijkers_078.wav" id="7_rpla4"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="8_ntkvj"]
+
+[resource]
+script = ExtResource("8_ntkvj")
+id = &"strijkers"
+label = "Strijkers"
+samples = Array[AudioStreamWAV]([ExtResource("1_er178"), ExtResource("2_6xisa"), ExtResource("3_lqyud"), ExtResource("4_sjqda"), ExtResource("5_a61xq"), ExtResource("6_i8gsc"), ExtResource("7_rpla4")])
+roots = PackedInt32Array(36, 43, 50, 57, 64, 71, 78)
+attack = 0.16
+release = 0.4
+tone = -0.1
+gain = 0.8
+reverb = 0.5
+voices = 12

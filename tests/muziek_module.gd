@@ -1,0 +1,582 @@
+extends "res://core/module.gd"
+## Tries the music without a sound: the notation (patroon.gd), the harmony
+## (harmonie.gd), the conductor (dirigent.gd) on an orchestra that only
+## writes down what it is asked to play, every track of the music module
+## next to it, and that module itself on a headless peer.
+##
+##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
+##     --level=res://tests/kaasmarkt_baan.tscn \
+##     --with=muziek:res://modules/muziek/muziek.tscn \
+##     --with=test:res://tests/muziek_module.gd
+##
+## --muziek-verslag=FILE also writes, for every track and every match below,
+## what was played (notes per instrument and act) as JSON, to read or plot.
+##
+## Prints MUZIEK PASS or MUZIEK FAIL: why, and exits 0 or 1.
+
+const Dirigent = preload("res://modules/muziek/dirigent.gd")
+const Harmonie = preload("res://modules/muziek/harmonie.gd")
+const Orkest = preload("res://modules/muziek/orkest.gd")
+const Patroon = preload("res://modules/muziek/patroon.gd")
+
+const TICKS := Orkest.TICKS
+
+
+## An orchestra without an engine: it keeps a list of what it was asked.
+class NepOrkest extends "res://modules/muziek/orkest.gd":
+	var notes: Array = []       # [tick, on, id, midi, velocity]
+	var values: Dictionary = {} # "id.property" -> value
+	var effects: Dictionary = {}
+	var ids: Array = []
+	var tempo := 0.0
+	var running := false
+	var now := 0
+
+	func open(_bus: StringName, _volume_db: float, _lookahead: float) -> bool:
+		return true
+
+	func is_open() -> bool:
+		return true
+
+	func set_instruments(klanken: Array) -> void:
+		ids.clear()
+		for klank: Klank in klanken:
+			if klank != null:
+				ids.append(klank.id)
+
+	func has_instrument(id: StringName) -> bool:
+		return ids.has(id)
+
+	func refresh() -> void:
+		pass
+
+	func set_value(id: StringName, property: StringName, value: float) -> void:
+		values["%s.%s" % [id, property]] = value
+
+	func release_value(id: StringName, property: StringName) -> void:
+		values.erase("%s.%s" % [id, property])
+
+	func set_engine(parameter: StringName, value: float) -> void:
+		effects[parameter] = value
+
+	func set_tempo(bpm: float) -> void:
+		tempo = bpm
+
+	func note_on(id: StringName, midi: float, velocity: float) -> void:
+		notes.append([now, true, id, int(midi), velocity])
+
+	func note_off(id: StringName, midi: float) -> void:
+		notes.append([now, false, id, int(midi), 0.0])
+
+	func all_off() -> void:
+		pass
+
+	func start() -> void:
+		running = true
+		now = 0
+
+	func stop() -> void:
+		running = false
+
+	## Lets the clock tick, as the engine would.
+	func advance(ticks: int) -> void:
+		for i in ticks:
+			if not running:
+				return
+			ticked.emit(now)
+			now += 1
+
+
+var _problems: Array[String] = []
+var _report: Dictionary = {}
+
+
+func _module_start() -> void:
+	_notation()
+	_harmony()
+	_conductor()
+	_tracks()
+	await _module_on_a_headless_peer()
+	if ctx.args.has("muziek-verslag"):
+		var file := FileAccess.open(str(ctx.args["muziek-verslag"]), FileAccess.WRITE)
+		if file != null:
+			file.store_string(JSON.stringify(_report, "\t"))
+	print("MUZIEK PASS" if _problems.is_empty() else "MUZIEK FAIL: " + "; ".join(_problems))
+	get_tree().quit(0 if _problems.is_empty() else 1)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_problems.append(what)
+
+
+func _same(found: Variant, wanted: Variant, what: String) -> void:
+	if str(found) != str(wanted):
+		_problems.append("%s: %s, not %s" % [what, found, wanted])
+
+
+# --- patroon.gd --------------------------------------------------------------
+
+## Events as text: "begin-end word" in hundredths of the bar.
+func _shown(text: String, bar: int = 0, round: int = 0, rng: RandomNumberGenerator = null) -> String:
+	var out: Array[String] = []
+	for event: Array in Patroon.events(text, bar, round, rng):
+		out.append("%d-%d %s" % [roundi(float(event[0]) * 100.0), roundi(float(event[1]) * 100.0), event[2]])
+	return ", ".join(out)
+
+
+func _notation() -> void:
+	_same(_shown("1 2 3 4"), "0-25 1, 25-50 2, 50-75 3, 75-100 4", "four steps")
+	_same(_shown("1 _ 3 ~"), "0-50 1, 50-75 3", "a hold and a rest")
+	_same(_shown("1 [2 3] 4*2 5@2"), "0-20 1, 20-30 2, 30-40 3, 40-50 4, 50-60 4, 60-100 5", "group, times, weight")
+	_same(_shown("[1,3,5] ~"), "0-50 1, 0-50 3, 0-50 5", "a stack")
+	_same(_shown("<1 2> 3", 0, 0), "0-50 1, 50-100 3", "alternation, round 0")
+	_same(_shown("<1 2> 3", 0, 1), "0-50 2, 50-100 3", "alternation, round 1")
+	_same(_shown("x(3,8)"), "0-13 x, 38-50 x, 75-88 x", "Euclid 3 over 8")
+	_same(_shown("x(3,8,1)"), "25-38 x, 63-75 x, 88-100 x", "Euclid turned")
+	_same(_shown("1 | 2 2", 1), "0-50 2, 50-100 2", "second bar")
+	_same(_shown("<1 2> | 3", 2), "0-100 2", "the pattern comes round: next round")
+	_same(Patroon.bar_count("1 | 2 | 3"), 3, "bar count")
+	_same(Patroon.bar_count(""), 0, "an empty pattern has no bars")
+	_same(Patroon.word_at("I | IV V", 1, 0.6), "V", "word at a moment")
+	_check(Patroon.error_in("[1 2") != "", "a missing ] is no error")
+	_check(Patroon.error_in("<1 2") != "", "a missing > is no error")
+	_check(Patroon.error_in("1 [2 3]*2 <4 5>? x(3,8) | ~ _") == "", "a sound pattern has an error: " + Patroon.error_in("1 [2 3]*2 <4 5>? x(3,8) | ~ _"))
+	_same(Patroon.events("x*8?", 0).size(), 8, "without dice every ? plays")
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7
+	var first := _shown("x*16?", 0, 0, dice)
+	dice.seed = 7
+	_same(_shown("x*16?", 0, 0, dice), first, "the same dice, the same notes")
+	var played := Patroon.events("x*16?", 0, 0, dice).size()
+	_check(played > 0 and played < 16, "? played %d of 16" % played)
+	dice.seed = 3
+	_same(Patroon.events("x*200?0.9", 0, 0, dice).size() < 60, true, "?0.9 leaves most out")
+
+
+# --- harmonie.gd -------------------------------------------------------------
+
+func _harmony() -> void:
+	_same(Harmonie.key("Bb"), 10, "key Bb")
+	_same(Harmonie.key("F#"), 6, "key F#")
+	var major: Array = Harmonie.scale("majeur")
+	_same(Harmonie.degree(0, major, 1, 4), 60, "degree 1 in C4")
+	_same(Harmonie.degree(0, major, 8, 4), 72, "degree 8")
+	_same(Harmonie.degree(0, major, 0, 4), 59, "degree 0 is the note below")
+	_same(Harmonie.degree(7, major, 5, 4), 74, "degree 5 of G")
+	_same(Harmonie.degree(9, Harmonie.scale("harmonisch"), 7, 4), 80, "the leading note of A minor")
+	_same(Harmonie.note_name(61), "C#4", "note name")
+	_same(Harmonie.chord("V7", 0)["root"], 7, "V7 root")
+	_same(Harmonie.chord("V7", 0)["tones"], [0, 4, 7, 10], "V7 tones")
+	_same(Harmonie.chord("ii", 0)["tones"], [0, 3, 7], "ii is minor")
+	_same(Harmonie.chord("bVI", 0)["root"], 8, "bVI root")
+	_same(Harmonie.chord("V7/V", 0)["root"], 2, "V7/V root")
+	_same(Harmonie.chord("vii°7", 0)["tones"], [0, 3, 6, 9], "diminished seventh")
+	_same(Harmonie.chord("iiø7", 0)["tones"], [0, 3, 6, 10], "half diminished")
+	_same(Harmonie.chord("IV", 7)["root"], 0, "IV in G")
+	var first: Dictionary = Harmonie.chord("V7^1", 0)
+	var tones: Array = []
+	for number in range(1, 6):
+		tones.append(Harmonie.chord_tone(first, number, 3))
+	_same(tones, [59, 62, 65, 67, 71], "V7 with its third in the bass, upward")
+	_same(Harmonie.chord_root(first, 3), 55, "its root all the same")
+	_same(Harmonie.voicing(Harmonie.chord("I", 0), 66, 3), [60, 64, 67], "I close around F#4")
+	_same(Harmonie.voicing(Harmonie.chord("V", 0), 66, 3), [62, 67, 71], "V close around F#4")
+	_same(Harmonie.voicing(Harmonie.chord("I", 0), 66, 5), [55, 60, 64, 67, 72], "five notes of a triad")
+	_check(Harmonie.problem_in("IV") == "" and Harmonie.problem_in("bVII7") == "" and Harmonie.problem_in("V7^3/ii") == "", "good chords have a problem")
+	_check(Harmonie.problem_in("H") != "" and Harmonie.problem_in("Vx") != "" and Harmonie.problem_in("V^5") != "", "bad chords have none")
+
+
+# --- dirigent.gd on a small track --------------------------------------------
+
+func _klank(id: StringName) -> Klank:
+	var klank := Klank.new()
+	klank.id = id
+	klank.osc_mix = 1.0
+	return klank
+
+
+func _zin(id: StringName, bars: int, chords: String, lines: Dictionary = {}) -> Zin:
+	var zin := Zin.new()
+	zin.id = id
+	zin.bars = bars
+	zin.chords = chords
+	for line: String in lines:
+		zin.lines[StringName(line)] = lines[line]
+	return zin
+
+
+func _small_track() -> Stuk:
+	var stuk := Stuk.new()
+	stuk.id = &"klein"
+	stuk.instruments = [_klank(&"a"), _klank(&"b"), _klank(&"k")]
+	var one := Bedrijf.new()
+	one.key = "C"
+	one.scale = "majeur"
+	one.tempo = 90.0
+	one.tempo_rise = 10.0
+	one.phrases = [
+		_zin(&"A", 2, "I | V7", {"melodie": "1 2 3 4 | 5 _ _ ~"}),
+		_zin(&"B", 2, "IV | I", {"melodie": "4 _ 6 _ | 5 _ 3 _"}),
+	]
+	one.phrases[1].pressure_from = 0.5
+	one.bridge = _zin(&"brug", 1, "V7", {"melodie": "5 6 7 8"})
+	one.force_low = 0.2
+	one.force_high = 0.8
+	var two := Bedrijf.new()
+	two.key = "A"
+	two.scale = "harmonisch"
+	two.tempo = 105.0
+	two.phrases = [_zin(&"C", 4, "i | iv | V7 | i", {"melodie": "1 ~ ~ ~"})]
+	two.force_low = 0.3
+	two.force_high = 0.9
+	two.madness_low = 0.2
+	two.madness_high = 0.9
+	stuk.acts = [one, two]
+
+	var melody := Partij.new()
+	melody.label = "melodie"
+	melody.instrument = &"a"
+	melody.line = &"melodie"
+	melody.wander = 0.0
+	var chords := Partij.new()
+	chords.label = "akkoorden"
+	chords.instrument = &"b"
+	chords.kind = Partij.Soort.VLAK
+	chords.patterns = PackedStringArray(["x ~ ~ ~", "x ~ x ~"])
+	chords.thresholds = PackedFloat32Array([0.5])
+	chords.wander = 0.0
+	var kick := Partij.new()
+	kick.label = "stamp"
+	kick.instrument = &"k"
+	kick.kind = Partij.Soort.SLAG
+	kick.note = 36
+	kick.patterns = PackedStringArray(["x x x x"])
+	kick.acts = PackedInt32Array([2])
+	kick.axis = Partij.As.WAAN
+	kick.from = 0.5
+	kick.enter_every = 2
+	var last := Partij.new()
+	last.label = "slot"
+	last.instrument = &"a"
+	last.line = &"melodie"
+	last.phrases = PackedStringArray(["slot"])
+	stuk.parts = [melody, chords, kick, last]
+
+	var control := Sturing.new()
+	control.instrument = &"b"
+	control.parameter = &"cutoff"
+	control.axis = Partij.As.DRUK
+	control.low = 0.2
+	control.high = 1.0
+	stuk.controls = [control]
+	var steek := Steek.new()
+	steek.id = &"lek"
+	steek.instrument = &"a"
+	steek.pattern = "8 ~ ~ ~"
+	stuk.stingers = [steek]
+	stuk.ending_won = _zin(&"slot", 1, "I", {"melodie": "1 _ _ _"})
+	return stuk
+
+
+## The notes one instrument began, as "tick:midi".
+func _ons(orkest: NepOrkest, id: StringName, from: int = 0, to: int = 1 << 30) -> Array:
+	var out: Array = []
+	for note: Array in orkest.notes:
+		if note[1] and note[2] == id and int(note[0]) >= from and int(note[0]) < to:
+			out.append("%d:%d" % [note[0], note[3]])
+	return out
+
+
+## What is wrong with a list of notes: a note begun twice, or stopped while
+## it did not sound, or still sounding at the end. "" when it is sound.
+func _wrong_notes(orkest: NepOrkest, must_be_silent: bool) -> String:
+	var ringing := {}
+	for note: Array in orkest.notes:
+		var key := "%s:%d" % [note[2], note[3]]
+		if note[1]:
+			if ringing.has(key):
+				return "%s was struck at tick %d while it sounded" % [key, note[0]]
+			ringing[key] = true
+		else:
+			if not ringing.has(key):
+				return "%s was stopped at tick %d while it did not sound" % [key, note[0]]
+			ringing.erase(key)
+	if must_be_silent and not ringing.is_empty():
+		return "still sounding at the end: %s" % [ringing.keys()]
+	return ""
+
+
+func _conductor() -> void:
+	var stuk := _small_track()
+	_same(Dirigent.problems(stuk), PackedStringArray(), "the small track is sound")
+	var broken := _small_track()
+	broken.acts[0].phrases[0].chords = "I | Q"
+	broken.parts[0].instrument = &"niemand"
+	broken.parts[1].patterns[0] = "[x"
+	broken.parts[2].patterns[0] = "x zz"
+	_same(Dirigent.problems(broken).size(), 4, "four things wrong with the broken track: %s" % [Dirigent.problems(broken)])
+
+	var bar := 4 * TICKS
+	var orkest := NepOrkest.new()
+	var dirigent := Dirigent.new()
+	var seen: Array = []  # "act phrase bar" at every bar line
+	dirigent.bar_started.connect(func(now: Dictionary) -> void: seen.append("%d %s %d" % [now["act"], now["phrase"], now["bar"]]))
+	dirigent.start(stuk, orkest)
+	_check(dirigent.is_playing(), "the conductor does not play after start")
+	orkest.advance(2 * bar)
+	_same(_ons(orkest, &"a"), ["0:60", "96:62", "192:64", "288:65", "384:67"], "the melody of phrase A")
+	_same(_ons(orkest, &"b"), ["0:60", "0:64", "0:67", "384:62", "384:67", "384:71"], "the chords under it")
+	_same(_ons(orkest, &"k"), [], "no kick in act 1")
+	var held := -1
+	for note: Array in orkest.notes:
+		if not note[1] and note[2] == &"a" and int(note[3]) == 67:
+			held = int(note[0])
+	_same(held, 384 + roundi(288 * 0.95), "the held note stops after three beats, a little short")
+	_same(orkest.tempo, 90.0, "tempo at no pressure")
+	_same(orkest.values.get("b.cutoff"), 0.2, "the control at no pressure")
+	_same(dirigent.state()["chord"], "V7", "the chord of the second bar")
+
+	# Calm: phrase A again and again. Under pressure: B joins in.
+	orkest.advance(2 * bar)
+	dirigent.pressure = 0.8
+	orkest.advance(4 * bar)
+	_same(seen, ["1 A 1", "1 A 2", "1 A 1", "1 A 2", "1 B 1", "1 B 2", "1 A 1", "1 A 2"], "phrases by pressure")
+	_same(orkest.tempo, 98.0, "tempo under pressure")
+	_check(is_equal_approx(float(orkest.values.get("b.cutoff")), 0.84), "the control under pressure is %s" % [orkest.values.get("b.cutoff")])
+	_same(_ons(orkest, &"b", 6 * bar, 7 * bar).size(), 6, "the fuller chord pattern under pressure")
+
+	# A stinger asked for in the middle of a beat sounds on the next one.
+	orkest.advance(10)
+	dirigent.sting(&"lek")
+	orkest.advance(TICKS)
+	_check(_ons(orkest, &"a", 8 * bar, 9 * bar).has("%d:72" % (8 * bar + TICKS)), "no stinger on the next beat: %s" % [_ons(orkest, &"a", 8 * bar, 9 * bar)])
+
+	# On to act 2: the bridge first, then the new key, tempo and parts.
+	dirigent.progress = 0.6
+	dirigent.pressure = 0.3
+	orkest.advance(2 * bar - TICKS - 10)
+	seen.clear()
+	orkest.advance(5 * bar)
+	_same(seen, ["1 brug 1", "2 C 1", "2 C 2", "2 C 3", "2 C 4"], "the way to act 2")
+	_same(orkest.tempo, 105.0, "tempo of act 2")
+	_same(_ons(orkest, &"a", 11 * bar, 12 * bar), ["%d:69" % (11 * bar)], "the key note of A minor")
+	_same(_ons(orkest, &"k", 11 * bar, 15 * bar), [], "madness 0.41: no kick yet")
+	# The kick comes in under pressure, at a bar that divides by two, and
+	# stays through a dip just under its window.
+	dirigent.pressure = 0.6
+	orkest.advance(4 * bar)
+	_same(_ons(orkest, &"k", 15 * bar, 16 * bar).size(), 4, "the kick at madness 0.62")
+	dirigent.pressure = 0.4
+	orkest.advance(bar)
+	_same(_ons(orkest, &"k", 19 * bar, 20 * bar).size(), 4, "the kick stays at madness 0.48, just under its window")
+	dirigent.pressure = 0.1
+	orkest.advance(2 * bar)
+	_same(_ons(orkest, &"k", 21 * bar, 22 * bar).size(), 0, "the kick leaves at madness 0.27")
+	var parts: Array = dirigent.state()["parts"]
+	_check(parts.size() == 4 and parts[0]["on"] and not parts[2]["on"], "the parts in state(): %s" % [parts])
+
+	# A muted part writes nothing.
+	dirigent.mute_part(0, true)
+	orkest.advance(bar)
+	_same(_ons(orkest, &"a", 22 * bar, 23 * bar), [], "a muted melody")
+	dirigent.mute_part(0, false)
+
+	# The ending: one bar, then silence, and every note has stopped.
+	var ended := [false]
+	dirigent.ended.connect(func() -> void: ended[0] = true)
+	dirigent.finish(true)
+	seen.clear()
+	orkest.advance(4 * bar)
+	_same(seen, ["2 slot 1"], "the ending plays once")
+	_same(_ons(orkest, &"a", 23 * bar), ["%d:69" % (23 * bar)], "only the part that names the ending plays it")
+	_same(_ons(orkest, &"b", 23 * bar), [], "the other parts are silent in the ending")
+	_check(ended[0] and not dirigent.is_playing() and not orkest.running, "the music did not end after its ending")
+	_same(_wrong_notes(orkest, true), "", "the notes of the small track")
+
+	# The same match twice gives the same notes, also with dice in the patterns.
+	stuk.parts[1].patterns[1] = "x*8?"
+	stuk.parts[1].loose = 12.0
+	stuk.parts[1].wander = 0.2
+	var runs: Array = []
+	for run in 2:
+		var again := NepOrkest.new()
+		var conductor := Dirigent.new()
+		conductor.pressure = 0.9
+		conductor.start(stuk, again)
+		again.advance(12 * bar)
+		conductor.stop()
+		runs.append(str(again.notes))
+		again.free()
+	_check(runs[0] == runs[1], "two runs of the same match differ")
+	_check(runs[0].length() > 2000, "the runs with dice played next to nothing")
+	orkest.free()
+
+
+# --- the real tracks ---------------------------------------------------------
+
+## A match as the music hears it: progress and pressure at every bar, by
+## how far the match is (0..1).
+func _play_match(stuk: Stuk, bars: int, pressure_at: Callable, won: bool) -> Dictionary:
+	var orkest := NepOrkest.new()
+	var dirigent := Dirigent.new()
+	var log: Array = []  # per bar: {act, phrase, tempo, force, madness, from (index in notes)}
+	dirigent.bar_started.connect(func(now: Dictionary) -> void:
+		var here := 0
+		var stray := 0
+		for part: Dictionary in now["parts"]:
+			here += 1 if part["here"] else 0
+			stray += 1 if part["on"] and not part["here"] else 0
+		log.append({"act": now["act"], "phrase": str(now["phrase"]), "tempo": now["tempo"], "force": now["force"],
+			"madness": now["madness"], "tick": orkest.now, "ending": now["ending"], "here": here, "stray": stray,
+			"parts": (now["parts"] as Array).size()})
+		var at := float(log.size()) / bars
+		dirigent.progress = clampf(at, 0.0, 0.999)
+		dirigent.pressure = clampf(float(pressure_at.call(at)), 0.0, 1.0))
+	dirigent.progress = 0.0
+	dirigent.pressure = clampf(float(pressure_at.call(0.0)), 0.0, 1.0)
+	dirigent.start(stuk, orkest)
+	var guard := 0
+	while log.size() < bars and guard < 4000:
+		orkest.advance(TICKS)
+		guard += 1
+	dirigent.finish(won)
+	guard = 0
+	while dirigent.is_playing() and guard < 400:
+		orkest.advance(TICKS)
+		guard += 1
+	var out := {"bars": log, "notes": orkest.notes.duplicate(), "ended": not dirigent.is_playing(),
+		"wrong": _wrong_notes(orkest, true)}
+	dirigent.stop()
+	# The listener above holds the conductor it is connected to; let go.
+	for connection: Dictionary in dirigent.bar_started.get_connections():
+		dirigent.bar_started.disconnect(connection["callable"])
+	orkest.free()
+	return out
+
+
+## Per act: notes begun per bar, and which instruments played.
+func _summary(played: Dictionary) -> Dictionary:
+	var bars: Array = played["bars"]
+	var acts := {}
+	var at := 0
+	for note: Array in played["notes"]:
+		if not note[1]:
+			continue
+		while at + 1 < bars.size() and int(note[0]) >= int(bars[at + 1]["tick"]):
+			at += 1
+		var act := int(bars[at]["act"])
+		if not acts.has(act):
+			acts[act] = {"notes": 0, "bars": 0, "instruments": {}, "loudness": 0.0}
+		acts[act]["notes"] += 1
+		acts[act]["loudness"] += float(note[4])
+		acts[act]["instruments"][str(note[2])] = int(acts[act]["instruments"].get(str(note[2]), 0)) + 1
+	for line: Dictionary in bars:
+		var act := int(line["act"])
+		if acts.has(act):
+			acts[act]["bars"] += 1
+	for act: int in acts:
+		acts[act]["per_bar"] = float(acts[act]["notes"]) / maxf(float(acts[act]["bars"]), 1.0)
+		acts[act]["loud_per_bar"] = float(acts[act]["loudness"]) / maxf(float(acts[act]["bars"]), 1.0)
+	return acts
+
+
+func _tracks() -> void:
+	var muziek := get_parent().get_node_or_null(^"muziek")
+	if muziek == null:
+		_problems.append("no muziek module next to the test; add it with --with=muziek:...")
+		return
+	var tracks: Array = muziek.get(&"tracks")
+	_check(tracks.size() >= 2, "the music module has %d tracks; two were asked for" % tracks.size())
+	var matches := {
+		"rustig": func(at: float) -> float: return 0.06 + 0.1 * at,
+		"midden_zwaar": func(at: float) -> float: return 0.12 + 0.8 * exp(-pow((at - 0.5) / 0.14, 2.0)),
+		"alles_mis": func(at: float) -> float: return minf(0.15 + 1.1 * at, 1.0),
+	}
+	for stuk: Stuk in tracks:
+		if stuk == null:
+			_problems.append("an empty track in the music module")
+			continue
+		var name := str(stuk.id)
+		_same(Dirigent.problems(stuk), PackedStringArray(), "track %s is sound" % name)
+		_same(stuk.acts.size(), 3, "track %s has three acts" % name)
+		_check(stuk.ending_won != null and stuk.ending_lost != null, "track %s has no endings" % name)
+		if not Dirigent.problems(stuk).is_empty() or stuk.acts.size() != 3:
+			continue
+		var found := {}
+		_report[name] = {}
+		for label: String in matches:
+			var played := _play_match(stuk, 96, matches[label], label != "alles_mis")
+			found[label] = _summary(played)
+			_report[name][label] = {"acts": found[label], "bars": played["bars"]}
+			_same(played["wrong"], "", "track %s, match %s: its notes" % [name, label])
+			_check(played["ended"], "track %s, match %s: the ending never ended" % [name, label])
+			# What a sheet shows of the parts: all that sound, and not the other acts'.
+			var stray := 0
+			var most := 0
+			for bar: Dictionary in played["bars"]:
+				stray += int(bar["stray"])
+				most = maxi(most, int(bar["here"]))
+			_same(stray, 0, "track %s, match %s: parts that sound outside their act" % [name, label])
+			_check(most > 0 and most <= int(played["bars"][0]["parts"]) / 2,
+					"track %s, match %s: %d parts belong to one act" % [name, label, most])
+			for act in [1, 2, 3]:
+				_check(found[label].has(act) and float(found[label][act]["per_bar"]) > 1.0,
+						"track %s, match %s: act %d is next to silent" % [name, label, act])
+		if _problems.size() > 12:
+			return
+		var calm: Dictionary = found["rustig"]
+		var middle: Dictionary = found["midden_zwaar"]
+		var wrong: Dictionary = found["alles_mis"]
+		# The arc: every act is busier than the one before, in every match.
+		for label: String in found:
+			var acts: Dictionary = found[label]
+			_check(float(acts[3]["loud_per_bar"]) > float(acts[1]["loud_per_bar"]) * 1.5,
+					"track %s, match %s: act 3 (%.1f) is not clearly more than act 1 (%.1f)" % [
+					name, label, acts[3]["loud_per_bar"], acts[1]["loud_per_bar"]])
+		# The match is heard: a hard middle plays more in act 2 than a calm one,
+		# and with instruments the calm one never calls for there.
+		_check(float(middle[2]["loud_per_bar"]) > float(calm[2]["loud_per_bar"]) * 1.4,
+				"track %s: a hard middle (%.1f) is not clearly more than a calm one (%.1f) in act 2" % [
+				name, middle[2]["loud_per_bar"], calm[2]["loud_per_bar"]])
+		var extra := 0
+		for id: String in middle[2]["instruments"]:
+			if not calm[2]["instruments"].has(id):
+				extra += 1
+		_check(extra >= 2, "track %s: a hard middle brings %d new instruments into act 2" % [name, extra])
+		_check(float(wrong[3]["loud_per_bar"]) > float(calm[3]["loud_per_bar"]) * 1.25,
+				"track %s: act 3 of a lost match (%.1f) is not clearly more than of a calm one (%.1f)" % [
+				name, wrong[3]["loud_per_bar"], calm[3]["loud_per_bar"]])
+		# Act 3 is the stomp at 105.
+		for line: Dictionary in _report[name]["rustig"]["bars"]:
+			if int(line["act"]) == 3 and not line["ending"] and str(line["phrase"]) != "":
+				_check(absf(float(line["tempo"]) - 105.0) < 8.0, "track %s: act 3 at %.0f bpm" % [name, line["tempo"]])
+				break
+
+
+# --- the module --------------------------------------------------------------
+
+func _module_on_a_headless_peer() -> void:
+	var music := ctx.service(&"music")
+	if music == null:
+		_problems.append("no service music")
+		return
+	if not ctx.headless or ctx.args.has("muziek-zonder-beeld"):
+		return
+	var buses := AudioServer.bus_count
+	ctx.bus.emit(&"waves.phase", {"phase": &"vloed", "wave": 3, "of": 6, "seconds": 0.0})
+	for i in 5:
+		ctx.bus.emit(&"mob.spawned", {"id": i, "kind": &"kaasdief", "pos": Vector3.ZERO})
+	ctx.bus.emit(&"mob.leaked", {"id": 1, "kind": &"kaasdief", "pos": Vector3.ZERO, "steals": 1})
+	ctx.bus.emit(&"waves.cheese", {"left": 10, "max": 20, "lost": 1, "pos": Vector3.ZERO})
+	music.call(&"play")
+	music.call(&"sting", &"lek")
+	music.call(&"finish", true)
+	for i in 10:
+		await get_tree().physics_frame
+	ctx.bus.emit(&"match.reset", {})
+	var now: Dictionary = music.call(&"state")
+	_check(not bool(music.call(&"available")) and not bool(now.get("playing", true)), "the music plays on a headless peer")
+	_check(AudioServer.bus_count == buses, "the music module made an audio bus on a headless peer")
+	_check((music as Node).get_child_count() == 0, "the music module made nodes on a headless peer")
+	_check((music.call(&"track_list") as Array).size() >= 2, "track_list() is short")

@@ -1,0 +1,111 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://sfeer/zweefsel.tscn" id="1_zweefsel"]
+[ext_resource type="PackedScene" path="res://sfeer/lens.tscn" id="2_lens"]
+
+[sub_resource type="Sky" id="Lucht_sky"]
+resource_local_to_scene = true
+process_mode = 1
+radiance_size = 2
+
+[sub_resource type="Gradient" id="Toon_gradient"]
+resource_local_to_scene = true
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(0, 0, 0, 1, 0.35, 0.35, 0.35, 1, 1, 1, 1, 1)
+
+[sub_resource type="GradientTexture1D" id="Toon"]
+resource_local_to_scene = true
+gradient = SubResource("Toon_gradient")
+
+[sub_resource type="Gradient" id="Halatie_gradient"]
+resource_local_to_scene = true
+offsets = PackedFloat32Array(0)
+colors = PackedColorArray(1, 1, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="Halatie"]
+resource_local_to_scene = true
+gradient = SubResource("Halatie_gradient")
+width = 4
+height = 4
+
+[sub_resource type="Environment" id="Lucht_env"]
+resource_local_to_scene = true
+background_mode = 2
+sky = SubResource("Lucht_sky")
+ambient_light_source = 3
+reflected_light_source = 2
+tonemap_mode = 4
+ssr_enabled = true
+ssr_max_steps = 56
+ssr_fade_in = 0.2
+ssr_fade_out = 2.5
+ssr_depth_tolerance = 0.4
+ssao_enabled = true
+ssao_radius = 1.4
+ssao_intensity = 2.4
+ssao_power = 1.8
+ssao_light_affect = 0.25
+ssil_enabled = true
+ssil_radius = 6.0
+ssil_intensity = 1.2
+ssil_normal_rejection = 0.8
+sdfgi_enabled = true
+sdfgi_use_occlusion = true
+sdfgi_cascades = 4
+sdfgi_min_cell_size = 0.2
+sdfgi_energy = 1.0
+glow_enabled = true
+glow_levels/1 = 0.0
+glow_levels/2 = 0.6
+glow_levels/3 = 1.0
+glow_levels/4 = 0.9
+glow_levels/5 = 0.6
+glow_levels/6 = 0.3
+glow_bloom = 0.03
+glow_blend_mode = 0
+glow_hdr_threshold = 1.0
+glow_hdr_scale = 2.0
+glow_map_strength = 1.0
+glow_map = SubResource("Halatie")
+fog_enabled = true
+fog_mode = 1
+fog_depth_curve = 1.5
+fog_height = 0.6
+fog_height_density = 0.1
+fog_aerial_perspective = 0.4
+volumetric_fog_enabled = true
+volumetric_fog_gi_inject = 0.6
+volumetric_fog_length = 80.0
+volumetric_fog_detail_spread = 1.6
+volumetric_fog_ambient_inject = 0.05
+volumetric_fog_sky_affect = 0.0
+volumetric_fog_temporal_reprojection_amount = 0.92
+adjustment_enabled = true
+adjustment_color_correction = SubResource("Toon")
+
+[sub_resource type="FogMaterial" id="Grondnevel_mat"]
+resource_local_to_scene = true
+height_falloff = 2.0
+edge_fade = 0.2
+
+[node name="Uur" type="Node3D"]
+
+[node name="Lucht" type="WorldEnvironment" parent="."]
+environment = SubResource("Lucht_env")
+
+[node name="Zon" type="DirectionalLight3D" parent="."]
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_blur = 1.4
+directional_shadow_split_1 = 0.08
+directional_shadow_split_2 = 0.22
+directional_shadow_max_distance = 140.0
+
+[node name="Grondnevel" type="FogVolume" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+size = Vector3(240, 3, 240)
+material = SubResource("Grondnevel_mat")
+
+[node name="Zweefsel" parent="." instance=ExtResource("1_zweefsel")]
+
+[node name="Lens" parent="." instance=ExtResource("2_lens")]

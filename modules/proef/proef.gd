@@ -49,6 +49,7 @@ extends "res://core/module.gd"
 ## Keys: G (proef_bronnen), H (proef_wis).
 
 const InputUtil = preload("res://core/input_util.gd")
+const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 
 const POST_GROUP := &"oefenpop"
 const SOURCE_GROUP := &"geestenbron"
@@ -62,8 +63,6 @@ const PAD_GROUP := &"pad"
 ## Metres per font pixel of a board.
 @export var board_pixel_size := 0.006
 @export var board_font_size := 56
-@export var board_color := Color("f3ead2")
-@export var board_outline := Color("2b2a33")
 ## A board farther than this from the camera is not drawn, in metres.
 @export var board_distance := 70.0
 ## Beyond this distance a board grows with the distance, so it stays as
@@ -488,9 +487,7 @@ func _make_board() -> Label3D:
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.pixel_size = board_pixel_size
 	label.font_size = board_font_size
-	label.outline_size = maxi(board_font_size / 5, 4)
-	label.modulate = board_color
-	label.outline_modulate = board_outline
+	Opschrift.dress(label)
 	label.top_level = true
 	add_child(label)
 	return label

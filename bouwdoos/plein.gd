@@ -71,6 +71,41 @@ signal ground_changed
 	set(value):
 		stone_light = value
 		_rebuild()
+## The tone of the few warm stones among the others.
+@export var stone_warm := Color("9e856b"):
+	set(value):
+		stone_warm = value
+		_rebuild()
+## The earth between the stones.
+@export var joint := Color("4a3e33"):
+	set(value):
+		joint = value
+		_rebuild()
+## How round the stones stand up, for the light to rake over: 0 is flat.
+@export_range(0.0, 1.5, 0.05) var dome := 0.6:
+	set(value):
+		dome = value
+		_rebuild()
+## How many stones are worn and damp and take a sheen: 0 none, 1 all.
+@export_range(0.0, 1.0, 0.05) var damp := 0.45:
+	set(value):
+		damp = value
+		_rebuild()
+## How much of the paving lies under rain water, where lamps lie mirrored:
+## 0 dry, 1 a sheet.
+@export_range(0.0, 1.0, 0.05) var puddles := 0.35:
+	set(value):
+		puddles = value
+		_rebuild()
+## Moss in the joints: its colour, and how many joints have it.
+@export var moss := Color("29401c"):
+	set(value):
+		moss = value
+		_rebuild()
+@export_range(0.0, 1.0, 0.05) var moss_amount := 0.45:
+	set(value):
+		moss_amount = value
+		_rebuild()
 
 var _visual: MeshInstance3D
 var _material: ShaderMaterial
@@ -147,6 +182,13 @@ func _rebuild() -> void:
 	_material.set_shader_parameter(&"stone", stone)
 	_material.set_shader_parameter(&"stone_shade", stone_shade)
 	_material.set_shader_parameter(&"stone_light", stone_light)
+	_material.set_shader_parameter(&"stone_warm", stone_warm)
+	_material.set_shader_parameter(&"joint", joint)
+	_material.set_shader_parameter(&"dome", dome)
+	_material.set_shader_parameter(&"damp", damp)
+	_material.set_shader_parameter(&"puddles", puddles)
+	_material.set_shader_parameter(&"moss", moss)
+	_material.set_shader_parameter(&"moss_amount", moss_amount)
 	if Engine.is_editor_hint():
 		if _spots != null:
 			_spots.queue_free()

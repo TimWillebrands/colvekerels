@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="Klank" format=3]
+
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klavecimbel_036.wav" id="1_awtfs"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klavecimbel_043.wav" id="2_asvaf"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klavecimbel_050.wav" id="3_3r0fa"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klavecimbel_057.wav" id="4_e00if"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klavecimbel_064.wav" id="5_yd84c"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klavecimbel_071.wav" id="6_qk1al"]
+[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klavecimbel_078.wav" id="7_ptoel"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="8_apr5w"]
+
+[resource]
+script = ExtResource("8_apr5w")
+id = &"klavecimbel"
+label = "Klavecimbel"
+samples = Array[AudioStreamWAV]([ExtResource("1_awtfs"), ExtResource("2_asvaf"), ExtResource("3_3r0fa"), ExtResource("4_e00if"), ExtResource("5_yd84c"), ExtResource("6_qk1al"), ExtResource("7_ptoel")])
+roots = PackedInt32Array(36, 43, 50, 57, 64, 71, 78)
+sample_mode = 0
+attack = 0.0
+release = 0.22
+gain = 0.75
+pan = 0.3
+reverb = 0.3
+voices = 10
