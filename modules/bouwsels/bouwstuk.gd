@@ -18,11 +18,14 @@ extends StaticBody3D
 ##
 ## A kind with Stretching limits may be placed a little longer, shorter,
 ## shifted or sloped to close a gap that almost fits (`rek`, passen.gd): the
-## module calls stretch() on the placed piece and on the ghost.
+## module calls stretch() on the placed piece and on the ghost. Its model is
+## then cut to measure (maatwerk.gd), not pulled: planks keep their width and
+## their paint, posts their thickness.
 
 const Layers = preload("res://core/layers.gd")
 const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const Passen = preload("res://modules/bouwsels/passen.gd")
+const Maatwerk = preload("res://modules/bouwsels/maatwerk.gd")
 
 @export_group("Kind")
 ## What code and other players' games call this kind. Keep it short and stable.
@@ -84,6 +87,13 @@ const Passen = preload("res://modules/bouwsels/passen.gd")
 @export_range(0.0, 2.0, 0.05) var stretch_aside := 0.0
 ## How far its far end may move up or down.
 @export_range(0.0, 2.0, 0.05) var stretch_rise := 0.0
+## A stretched piece is cut to measure. A part of its model that runs along
+## at least this share of the line between the two sockets (the planks, a
+## beam under them) is sawn shorter, or goes on with the same planks again:
+## its paint keeps its scale. A shorter part (a post, a beam across) keeps
+## its size and moves along. A part is what hangs together in the model:
+## boards that share a corner.
+@export_range(0.05, 1.0, 0.05) var stretch_cut_share := 0.5
 
 var structure_id := -1
 var is_ghost := false
@@ -93,6 +103,8 @@ var _rope: MeshInstance3D
 var _ghost_material: Material
 ## Each child as the scene made it, before stretch() changed it: node -> {xf, shape}.
 var _rest: Dictionary = {}
+## The mesh of each MeshInstance3D of the model, before stretch() cut it.
+var _rest_meshes: Dictionary = {}
 ## The sockets as the scene placed them, read once: a ghost drops its sockets
 ## but still stretches by them.
 var _own_sockets: Array[Dictionary] = []
@@ -158,10 +170,11 @@ func deformation(rek: Dictionary) -> Transform3D:
 
 ## Stretches this instance as `rek` says, or gives it back its own shape with
 ## null; a placed piece and the ghost both use it. Its collision shapes are
-## bent (shapes()), its model and any other look take the deformation as
-## their transform, and its sockets move with it and keep their heading, so
-## the far one lands on the socket it reaches. The body itself keeps its
-## plain turn and place.
+## bent (shapes()), its model is cut to measure (maatwerk.gd), and its sockets
+## move with it and keep their heading, so the far one lands on the socket it
+## reaches. A child without a mesh that can be cut (a lamp, a marker) takes
+## the deformation as its transform. The body itself keeps its plain turn and
+## place.
 func stretch(rek: Variant) -> void:
 	var by := deformation(rek) if rek != null else Transform3D.IDENTITY
 	var bent := shapes(rek)
@@ -177,8 +190,44 @@ func stretch(rek: Variant) -> void:
 				(child as CollisionShape3D).transform = shape["xf"]
 		elif child is Aansluiting:
 			(child as Node3D).transform = Transform3D((rest["xf"] as Transform3D).basis, by * (rest["xf"] as Transform3D).origin)
+		elif _cut(child as Node3D, rest["xf"], rek):
+			(child as Node3D).transform = rest["xf"]
 		else:
 			(child as Node3D).transform = by * (rest["xf"] as Transform3D)
+
+
+## Gives every mesh under `look`, a child that stands at `rest`, its shape for
+## `rek`: cut to measure, or its own with null. False when there is no mesh
+## under it or one cannot be cut; they then all keep their own.
+func _cut(look: Node3D, rest: Transform3D, rek: Variant) -> bool:
+	var instances: Array[MeshInstance3D] = []
+	if look is MeshInstance3D:
+		instances.append(look as MeshInstance3D)
+	for node in look.find_children("*", "MeshInstance3D", true, false):
+		instances.append(node as MeshInstance3D)
+	var own := sockets()
+	var cut := {}  # MeshInstance3D -> Mesh
+	for instance in instances:
+		if not _rest_meshes.has(instance):
+			_rest_meshes[instance] = instance.mesh
+		if rek == null:
+			cut[instance] = _rest_meshes[instance]
+			continue
+		# Where the mesh stands in the piece, before any stretch.
+		var to_piece := Transform3D.IDENTITY
+		var at: Node3D = instance
+		while at != look:
+			to_piece = at.transform * to_piece
+			at = at.get_parent()
+		var made := Maatwerk.cut(_rest_meshes[instance] as ArrayMesh, rest * to_piece, (own[rek["a"]]["xf"] as Transform3D).origin,
+				(own[rek["b"]]["xf"] as Transform3D).origin, rek["d"], stretch_cut_share)
+		if made == null:
+			cut.clear()
+			break
+		cut[instance] = made
+	for instance in instances:
+		instance.mesh = cut.get(instance, _rest_meshes[instance])
+	return not cut.is_empty()
 
 
 func _rest_of(child: Node) -> Dictionary:

@@ -48,9 +48,15 @@ time, and climb a ladder hung from an edge.
   against a tower can be removed with X; selling the tower frees the deck's edge. `world_joins`
   in a snapshot counts sockets off pieces (tower sides, square spots, doors) with a piece on them.
 - `piece-stretch`: a vlonder placed between two things that almost fit stretches a little to join
-  both: 1 m shorter or longer, its far end up to 0.4 m aside or up or down, to a socket facing back
-  within 20 degrees (a tower turned a little). The ghost bends to reach, its label adds "op maat
-  gemaakt", and both sockets it joins light up. The built deck's planks run onto the tower's side;
+  both: up to 1.75 m shorter (a plank a quarter metre long) or 1 m longer, its far end up to 0.4 m
+  aside or up or down, to a socket facing back within 20 degrees (a tower turned a little). So it
+  closes any gap from 0.25 to 3 m, such as the half metre a tower leaves when it is put down just
+  past a row's end. The ghost bends to reach, its label adds "op maat
+  gemaakt", and both sockets it joins light up. The deck is cut to measure, not pulled: across its
+  planks it has fewer or more of them, each still a quarter metre wide (2.4 planks in a gap of
+  0.6 m); along them they are sawn off, or go on with the same planks after 2 m. Its posts stay
+  0.15 m thick, and a deck under 0.36 m stands on one row of them. The built deck's planks run onto
+  the tower's side;
   its far corner may tuck a few centimetres into a turned tower's plinth, which is allowed (a piece
   may touch what it joins). `structure_stretched` in a snapshot counts stretched pieces. The host
   refuses a stretch beyond the limits: "Zo ver rekt het niet".
@@ -139,7 +145,8 @@ Preconditions:
 - A kaasmarkt run with 150 coins and a class chosen (`tap 1`).
 - Proven scenarios: `scenarios/uitbouwen.txt` (out of the square, over the brook, into the bog and
   back, a tower from the end of the row), `scenarios/vlonder_rekken.txt` (a row toward a turned tower
-  off the grid, closed by a stretched deck, walked over), `scenarios/vlonder_aan_toren.txt` (a deck flush against a
+  off the grid, closed by a stretched deck, walked over), `scenarios/vlonder_in_gat.txt` (a tower put
+  down 0.6 m past a row's end, the gap closed by a deck a plank long), `scenarios/vlonder_aan_toren.txt` (a deck flush against a
   tower's side, walked onto), `scenarios/vlonders_bouwen.txt` (row and stack on the
   square) and `scenarios/glijbaan_bouwen.txt` (a stack three high at the square's west edge, a
   staircase up to it, a glijbaan joined to its top edge over the brook and a second one joined to
@@ -199,6 +206,17 @@ A row closed by a stretched deck (`vlonder_rekken.txt`):
   `structure_stretched` 1, `world_joins` 2 (the ring and the tower's side). `walkto 22.2 5` walks over
   it at `kolver_y` 0.5. From the meadow at (24.2, 8), east of the lamp
   post, it shows from the side.
+
+A gap under a metre (`vlonder_in_gat.txt`):
+
+- **Tower past the row.** The row of `uitbouwen.txt` to x 23.5, `walkto 24.9 5` on its last deck, the
+  pijltoren from the build wheel, `aim 21.9 0 5.3` twice, `click left`: 1.7 m past the row's edge is
+  out of `snap_radius`, so the tower stands apart (`world_joins` stays 1), its side 0.6 m off the
+  row's end. Aimed nearer than 1.5 m from the edge's middle it would join the row instead.
+- **The plank.** The vlonder from the build wheel, `aim 23.1 0.3 5` twice: a short green ghost between
+  the row and the tower, "op maat gemaakt". `click left`: `structure_stretched` 1, `world_joins` 2.
+  `click right`, `aim 23.2 0.5 5`: the planks between the row's end and the tower's legs.
+- Below 0.25 m the gap stays: the ghost is a whole deck in the tower, "Daar staat iets in de weg".
 
 A deck against a tower (`vlonder_aan_toren.txt`):
 
