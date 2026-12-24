@@ -2,7 +2,9 @@ class_name Steek
 extends Resource
 ## A stinger: a bar of music laid over the track when something happens.
 ## It starts on the next beat, in the key and on the chord of that moment.
-## Several with the same id sound together.
+## Several with the same id sound together. An id counts how often it has
+## sounded, and that is the round of its pattern: "<1 3 5> ~ ~ ~" plays the
+## next of the three every time.
 
 ## What sets it off. The module names its own: see `stings` there.
 @export var id: StringName = &""

@@ -21,7 +21,7 @@ const Naspeler = preload("res://modules/muziekkamer/naspeler.gd")
 const TRACK := &"kamerproef"
 const FRAME_USEC := 16000
 const EVENTS: Array[StringName] = [&"waves.phase", &"waves.cheese", &"waves.cleared", &"mob.spawned",
-		&"mob.died", &"mob.leaked", &"match.reset", &"progress.levelup"]
+		&"mob.died", &"mob.leaked", &"match.reset", &"progress.levelup", &"tower.built", &"treasury.picked"]
 
 var _room: Node
 var _music: Object
@@ -101,6 +101,19 @@ func _play_room() -> void:
 	_check(await _until(func() -> bool: return int(_now()["act"]) == 3, 15.0), "progress 0.9 does not bring act 3")
 	_check(_label("DrukGetal") == "70%", "the sheet shows a pressure of %s" % _label("DrukGetal"))
 
+	# The lull, by hand: the rest phrase with the part of the ebb, and back.
+	_check(not _now()["resting"] and _part("Melodie")["on"], "the room begins in a lull by hand")
+	_slider("Rust").value = 1.0
+	_check(await _until(func() -> bool: return _now()["resting"], 10.0), "Rust at the top brings no lull")
+	await _frames(2)
+	_check(_now()["phrase"] == &"rust" and _part("Kalm")["on"] and not _part("Melodie")["on"],
+			"the lull plays '%s' with %s" % [_now()["phrase"], _now()["parts"]])
+	_check(_label("Bedrijf") == "Bedrijf 3 van 3: De rest · eb", "the act on the sheet in a lull is '%s'" % _label("Bedrijf"))
+	_check(_label("RustGetal") == "100%", "the sheet shows a rest of %s" % _label("RustGetal"))
+	_slider("Rust").value = 0.0
+	_check(await _until(func() -> bool: return not _now()["resting"] and _part("Melodie")["on"], 10.0),
+			"Rust at the bottom does not end the lull")
+
 	# A part, by its button.
 	var part := _button_with("Partijlijst", "Bas")
 	_check(part != null, "no button for the part Bas")
@@ -133,6 +146,15 @@ func _play_room() -> void:
 	await _frames(2)
 	_check(float(_now()["inputs"]["kick"]) > 0.0, "the leak did not reach the music")
 	_check(_now()["inputs"]["wave"] == 2 and float(_now()["progress"]) > 0.1, "the ebb of wave 2 did not move the music")
+	# The ebb is a lull, what is built in it is heard, and the flood ends it.
+	_check(await _until(func() -> bool: return _now()["resting"], 10.0), "the ebb brought no lull")
+	_check(not _slider("Rust").editable and _slider("Rust").value > 0.99, "the Rust slider does not show the ebb")
+	_press("Toren")
+	_press("Barnsteen")
+	_check((_heard[&"tower.built"] as Array).size() == 1 and (_heard[&"treasury.picked"] as Array).size() == 1,
+			"the tower and the amber were not told of")
+	_press("Vloed")
+	_check(await _until(func() -> bool: return not _now()["resting"], 10.0), "the flood did not end the lull")
 
 	await _check_matches()
 	await _check_drum()
@@ -164,15 +186,23 @@ func _check_matches() -> void:
 	_check(not _now()["manual"], "a match runs while the hand has the sliders")
 	_check((_heard[&"match.reset"] as Array).size() >= 1, "a match does not begin with match.reset")
 	_check(_now()["playing"] and int(_now()["act"]) == 1, "a match does not start the music in act 1")
+	_check(_now()["resting"] or int(_now()["bar_count"]) == 0, "a match does not begin in the lull before its first wave")
 	var most := [0]
+	var clock := [-1.0]
 	_check(await _until(func() -> bool:
 		most[0] = maxi(most[0], int(_now()["inputs"]["alive"]))
+		clock[0] = maxf(clock[0], float(_now()["inputs"]["flood_in"]))
 		return int(_now()["act"]) >= 2, 25.0), "the act never changed during a match")
 	_check(most[0] > 0, "no spirits reached the music")
+	_check(clock[0] > 0.0 and clock[0] < 1.0, "the clock of an ebb at four times the speed stood at %.2f s" % clock[0])
 	_check(await _until(func() -> bool: return float(_now()["inputs"]["cheese_lost"]) > 0.2, 25.0), "no cheese was lost")
 	_check(float(_now()["pressure"]) > 0.05, "the pressure did not follow the match")
 	_check(await _until(func() -> bool: return _now()["inputs"]["phase"] == &"gewonnen", 25.0), "the match was not won")
-	_check(await _until(func() -> bool: return not _now()["playing"], 20.0), "the music did not end with the match")
+	# After the ending the music plays on, in the lull of the first act.
+	_check(await _until(func() -> bool: return _now()["lingering"], 20.0), "the music did not play on after the match")
+	await _frames(2)
+	_check(_now()["playing"] and _now()["phrase"] == &"rust" and int(_now()["act"]) == 1, "after the match plays: %s" % [_now()])
+	_check(_label("Bedrijf") == "Na de wedstrijd: Zacht", "the sheet after the match says '%s'" % _label("Bedrijf"))
 	_check(int(_now()["inputs"]["alive"]) == 0, "%d spirits are left after a win" % _now()["inputs"]["alive"])
 	_press_in("Wedstrijden", short.label)
 	await _frames(30)
@@ -274,6 +304,11 @@ func _shots(dir: String) -> void:
 	_node("Klavier").call(&"press", 63)
 	await _seconds(0.1)
 	await _shot(dir, "04_klavier")
+	_press("Hand")
+	_press("Speel")
+	_slider("Rust").value = 1.0
+	await _seconds(3.0)
+	await _shot(dir, "05_eb")
 
 
 func _shot(dir: String, name_of_it: String) -> void:
@@ -399,6 +434,12 @@ func _make_track() -> Stuk:
 		act.scale = made[2]
 		act.tempo = 180.0
 		act.phrases = [zin]
+		var rust := Zin.new()
+		rust.id = &"rust"
+		rust.bars = 2
+		rust.chords = "I | IV" if made[2] == "majeur" else "i | iv"
+		rust.lines = {&"kalm": "1 _ 3 _ | 4 _ _ _"}
+		act.rest_phrases = [rust]
 		stuk.acts.append(act)
 	var slot := Zin.new()
 	slot.id = &"slot"
@@ -416,5 +457,12 @@ func _make_track() -> Stuk:
 			part.patterns = ["1 ~ 3 ~"]
 		part.octave = made[3]
 		part.from = made[4]
+		part.tide = Partij.Tij.VLOED
 		stuk.parts.append(part)
+	var calm := Partij.new()
+	calm.label = "Kalm"
+	calm.instrument = &"fluit"
+	calm.line = &"kalm"
+	calm.tide = Partij.Tij.EB
+	stuk.parts.append(calm)
 	return stuk

@@ -18,6 +18,10 @@ const KIND := &"kaasdief"
 ## The match has reached its end; stop() does not send this.
 signal ended(won: bool)
 
+## How fast whoever owns it plays it: the seconds an ebb is said to last are
+## the seconds it will take at this speed.
+var speed := 1.0
+
 var _bus: Bus
 var _match: Schijnwedstrijd   # null while nothing is played
 var _at := 0.0                # 0..1, how far the match is
@@ -120,7 +124,7 @@ func _follow(moment: float) -> void:
 func _send_phase(phase: StringName, wave: int) -> void:
 	var seconds := 0.0
 	if phase == EB:
-		seconds = _match.seconds * (1.0 - _match.start_share) / _match.waves * _match.ebb_share
+		seconds = _match.seconds * (1.0 - _match.start_share) / _match.waves * _match.ebb_share / maxf(speed, 0.01)
 	_bus.emit(&"waves.phase", {"phase": phase, "wave": wave, "of": _match.waves, "seconds": seconds})
 
 

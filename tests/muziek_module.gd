@@ -22,6 +22,8 @@ const Patroon = preload("res://modules/muziek/patroon.gd")
 const TICKS := Orkest.TICKS
 ## The tracks whose third act is the heavy stomp at 105.
 const STOMP := ["zomeravond", "dwaallicht"]
+## The pieces of a place, not of a match: one act and no ending.
+const HOF := ["gildehof"]
 
 
 ## An orchestra without an engine: it keeps a list of what it was asked.
@@ -97,6 +99,8 @@ func _module_start() -> void:
 	_notation()
 	_harmony()
 	_conductor()
+	_tide()
+	_clocks()
 	_drums_in_key()
 	_tracks()
 	await _module_on_a_headless_peer()
@@ -416,6 +420,243 @@ func _conductor() -> void:
 	orkest.free()
 
 
+## The small track with a lull in its first act: a rest phrase, a cadence
+## and a pickup, a part for each, and the other parts kept to the flood.
+func _tide_track() -> Stuk:
+	var stuk := _small_track()
+	stuk.instruments.append(_klank(&"r"))
+	var one := stuk.acts[0]
+	one.rest_phrases = [_zin(&"R", 2, "I | IV", {"rust": "1 _ 3 _ | 4 _ _ _"})]
+	one.cadence = _zin(&"cad", 1, "V7", {"sluit": "5 _ _ _"})
+	one.pickup = _zin(&"op", 2, "V | V7")
+	for i in 3:
+		stuk.parts[i].tide = Partij.Tij.VLOED
+	var rest := Partij.new()
+	rest.label = "rust"
+	rest.instrument = &"r"
+	rest.line = &"rust"
+	rest.tide = Partij.Tij.EB
+	rest.wander = 0.0
+	var close := Partij.new()
+	close.label = "sluit"
+	close.instrument = &"r"
+	close.line = &"sluit"
+	close.phrases = PackedStringArray(["cad"])
+	close.wander = 0.0
+	var lead := Partij.new()
+	lead.label = "opmaat"
+	lead.instrument = &"k"
+	lead.kind = Partij.Soort.SLAG
+	lead.note = 40
+	lead.patterns = PackedStringArray(["x x x x"])
+	lead.phrases = PackedStringArray(["op"])
+	stuk.parts.append_array([rest, close, lead])
+	var built := Steek.new()
+	built.id = &"bouw"
+	built.instrument = &"r"
+	built.pattern = "<1 3 5> ~ ~ ~"
+	stuk.stingers.append(built)
+	return stuk
+
+
+## Lets the clock tick while a clock of the game runs down to a flood, `to`
+## seconds away, as the module would tell of it. With `comes` the flood
+## begins when that clock is at zero. `rate` is how many seconds of music go
+## in a second of that clock. Returns the tick the flood fell on.
+func _run_to_flood(orkest: NepOrkest, dirigent: Dirigent, to: float, ticks: int, comes: bool = true,
+		flood_progress: float = -1.0, rate: float = 1.0) -> int:
+	var left := to
+	var at := -1
+	dirigent.flood_progress = flood_progress
+	for i in ticks:
+		if at == -1:
+			dirigent.flood_in = maxf(left, 0.0)
+			if left <= 0.0 and comes:
+				at = orkest.now
+				dirigent.rest = 0.0
+				dirigent.flood_in = -1.0
+				dirigent.flood_progress = -1.0
+				if flood_progress >= 0.0:
+					dirigent.progress = flood_progress
+		orkest.advance(1)
+		left -= 60.0 / (maxf(orkest.tempo, 1.0) * TICKS) / rate
+	return at
+
+
+## The clock to the flood is the game's and the bars run on the sound
+## card's. Where the two differ by a few hundredths (as they do without a
+## sound card) the conductor measures it and the wave still falls on its bar.
+func _clocks() -> void:
+	var bar := 4 * TICKS
+	var bar_seconds := 4 * 60.0 / 90.0
+	for rate: float in [0.97, 1.03]:
+		var orkest := NepOrkest.new()
+		var dirigent := Dirigent.new()
+		var lines: Array = []   # [tick, "act phrase bar"]
+		dirigent.bar_started.connect(func(now: Dictionary) -> void:
+			lines.append([orkest.now, "%d %s %d" % [now["act"], now["phrase"], now["bar"]]]))
+		dirigent.rest = 1.0
+		dirigent.start(_tide_track(), orkest)
+		orkest.advance(2 * bar)
+		lines.clear()
+		var flood := _run_to_flood(orkest, dirigent, 8.0 * bar_seconds, 10 * bar, true, -1.0, rate)
+		var first := -1
+		for i in lines.size():
+			if str(lines[i][1]) == "1 A 1":
+				first = i
+				break
+		_check(first >= 2 and str(lines[first - 1][1]) == "1 op 2", "the run-up on a clock at %.2f: %s" % [rate, lines])
+		_check(first >= 0 and absi(int(lines[first][0]) - flood) <= 3,
+				"on a clock at %.2f the flood fell on tick %d and its first bar on %d" % [rate, flood, lines[maxi(first, 0)][0]])
+		_check(absf(float(dirigent.state()["clock_rate"]) - rate) < 0.002,
+				"a clock at %.2f was measured as %.4f" % [rate, dirigent.state()["clock_rate"]])
+		dirigent.stop()
+		orkest.free()
+
+
+## The lull between the waves: rest phrases, the cadence into them, the
+## run-up out of them, a flood that comes on the clock, early, or never, an
+## act that begins with its wave, and the music after the match.
+func _tide() -> void:
+	var stuk := _tide_track()
+	_same(Dirigent.problems(stuk), PackedStringArray(), "the small track with a lull is sound")
+	var orphan := _tide_track()
+	orphan.parts[6].phrases = PackedStringArray()
+	orphan.acts[0].rest_order = PackedStringArray(["Q"])
+	_same(Dirigent.problems(orphan).size(), 2, "two things wrong with the lull: %s" % [Dirigent.problems(orphan)])
+
+	var bar := 4 * TICKS
+	var bar_seconds := 4 * 60.0 / 90.0
+	var orkest := NepOrkest.new()
+	var dirigent := Dirigent.new()
+	var seen: Array = []    # "act phrase bar" at every bar line
+	var lines: Array = []   # [tick, tempo] of the same
+	dirigent.bar_started.connect(func(now: Dictionary) -> void:
+		seen.append("%d %s %d" % [now["act"], now["phrase"], now["bar"]])
+		lines.append([orkest.now, now["tempo"]]))
+
+	# Before the first wave: the rest phrase, and only the part of the ebb.
+	dirigent.rest = 1.0
+	dirigent.start(stuk, orkest)
+	orkest.advance(4 * bar)
+	_same(seen, ["1 R 1", "1 R 2", "1 R 1", "1 R 2"], "the lull before the first wave")
+	_same(_ons(orkest, &"r", 0, 2 * bar), ["0:60", "192:64", "384:65"], "the part of the ebb")
+	_same(_ons(orkest, &"a").size() + _ons(orkest, &"b").size() + _ons(orkest, &"k").size(), 0, "notes of the flood in the lull")
+	_check(dirigent.state()["resting"] and is_equal_approx(float(dirigent.state()["rest"]), 1.0), "state() does not tell of the lull")
+
+	# The flood comes with no clock: over at the next bar line, from the top.
+	orkest.advance(10)
+	dirigent.rest = 0.0
+	seen.clear()
+	orkest.advance(3 * bar)
+	_same(seen, ["1 A 1", "1 A 2", "1 A 1"], "the flood after the lull")
+	_same(_ons(orkest, &"r", 5 * bar), [], "the part of the ebb in the flood")
+	_same(_ons(orkest, &"a", 5 * bar, 6 * bar).size(), 4, "the melody is back in the flood")
+	_check(not dirigent.state()["resting"], "state() still tells of a lull in the flood")
+
+	# The wave is beaten: the cadence, played by the part that names it, then rest.
+	dirigent.rest = 1.0
+	seen.clear()
+	orkest.advance(3 * bar)
+	_same(seen, ["1 cad 1", "1 R 1", "1 R 2"], "the way into the lull")
+	_same(_ons(orkest, &"r", 8 * bar, 9 * bar), ["%d:67" % (8 * bar)], "the cadence")
+	_same(_ons(orkest, &"a", 8 * bar).size() + _ons(orkest, &"b", 8 * bar).size(), 0, "notes of the flood after the cadence began")
+
+	# A clock runs to the flood, 5.2 bars after the next bar line: the bars
+	# are counted, the tempo bends, the pickup is the last two and the first
+	# bar of the flood falls on the flood.
+	seen.clear()
+	lines.clear()
+	var flood := _run_to_flood(orkest, dirigent, (5.2 + float(bar - 10) / bar) * bar_seconds, 8 * bar)
+	_same(seen.slice(0, 6), ["1 R 1", "1 R 2", "1 R 1", "1 op 1", "1 op 2", "1 A 1"], "the run-up to the flood")
+	_check(flood > 0 and absi(int(lines[5][0]) - flood) <= 2, "the flood fell on tick %d and its first bar on %d" % [flood, lines[5][0]])
+	for i in 5:
+		_check(absf(float(lines[i][1]) / 90.0 - 1.0) <= 0.0501 and float(lines[i][1]) < 90.0,
+				"bar %d of the lull bent the tempo to %.2f" % [i, lines[i][1]])
+	_same(lines[5][1], 90.0, "the tempo of the flood")
+	_same(_ons(orkest, &"k", int(lines[3][0]), int(lines[5][0])).size(), 8, "the pickup by the part that names it")
+	_same(_ons(orkest, &"r", int(lines[3][0]), int(lines[5][0])), [], "the part of the ebb in the pickup")
+	_same(_ons(orkest, &"k", int(lines[5][0])), [], "the pickup after the flood began")
+
+	# The flood is called early: no pickup, over at the next bar line.
+	dirigent.rest = 1.0
+	orkest.advance(int(lines.back()[0]) + bar - orkest.now + 3 * bar)
+	seen.clear()
+	dirigent.flood_in = 8.0 * bar_seconds
+	orkest.advance(2 * bar)
+	dirigent.rest = 0.0
+	dirigent.flood_in = -1.0
+	orkest.advance(bar)
+	_same(seen.slice(-2), ["1 R 2", "1 A 1"], "a flood called early")
+
+	# A flood that never comes: after the pickup the act plays three bars,
+	# then the music goes back to the lull and no longer counts.
+	dirigent.rest = 1.0
+	orkest.advance(int(lines.back()[0]) + bar - orkest.now + 3 * bar)
+	seen.clear()
+	_run_to_flood(orkest, dirigent, (3.0 + float(bar) / bar) * bar_seconds, 13 * bar, false)
+	_same(seen.slice(0, 11), ["1 R 1", "1 R 2", "1 op 1", "1 op 2", "1 A 1", "1 A 2", "1 A 1", "1 cad 1", "1 R 1", "1 R 2", "1 R 1"],
+			"a flood that never came")
+
+	# The flood that brings act 2: the bridge is the run-up and the act
+	# begins with the wave.
+	dirigent.flood_in = -1.0
+	dirigent.rest = 0.0
+	orkest.advance(int(lines.back()[0]) + bar - orkest.now + 2 * bar)
+	dirigent.rest = 1.0
+	orkest.advance(4 * bar)
+	seen.clear()
+	lines.clear()
+	flood = _run_to_flood(orkest, dirigent, (4.0 + float(bar) / bar) * bar_seconds, 8 * bar, true, 0.6)
+	var first := seen.find("2 C 1")
+	_check(first > 0 and seen[first - 1] == "1 brug 1" and str(seen[first - 2]).begins_with("1 R"), "the bridge as the run-up: %s" % [seen])
+	_check(first > 0 and absi(int(lines[first][0]) - flood) <= 2, "act 2 began on tick %d and its wave on %d" % [lines[maxi(first, 0)][0], flood])
+	_same(_ons(orkest, &"a", int(lines[maxi(first, 1) - 1][0]), int(lines[maxi(first, 0)][0])).size(), 4, "the bridge by the parts of the flood")
+	_same(_wrong_notes(orkest, false), "", "the notes of the lull")
+
+	# A stinger counts its own rounds: three in a row climb.
+	var before := orkest.notes.size()
+	for i in 3:
+		dirigent.sting(&"bouw")
+		orkest.advance(TICKS)
+	var climbed: Array = []
+	for note: Array in orkest.notes.slice(before):
+		if note[1] and note[2] == &"r":
+			climbed.append(note[3])
+	_same(climbed, [69, 72, 76], "a stinger that climbs")
+
+	# After the match: the ending, then on in the rest phrases of act 1 for a
+	# win, until someone stops it.
+	var ended := [false]
+	dirigent.ended.connect(func() -> void: ended[0] = true)
+	dirigent.linger = true
+	dirigent.finish(true)
+	orkest.advance(int(lines.back()[0]) + bar - orkest.now)
+	seen.clear()
+	orkest.advance(5 * bar)
+	_same(seen, ["2 slot 1", "1 R 1", "1 R 2", "1 R 1", "1 R 2"], "the music after a won match")
+	var now := dirigent.state()
+	_check(now["lingering"] and now["resting"] and not now["ending"] and dirigent.is_playing() and not ended[0], "state() after the ending: %s" % [now])
+	dirigent.finish(false)
+	orkest.advance(2 * bar)
+	_check(dirigent.is_playing() and not ended[0], "a second ending stopped the music after the match")
+	dirigent.stop()
+	_check(not dirigent.is_playing() and not orkest.running, "stop() does not end the music after the match")
+
+	# After a loss it stays in its act, and an act without rest phrases ends.
+	dirigent.progress = 0.6
+	dirigent.rest = 0.0
+	dirigent.start(stuk, orkest)
+	orkest.advance(2 * bar)
+	stuk.ending_lost = stuk.ending_won
+	dirigent.finish(false)
+	orkest.advance(4 * bar)
+	_check(ended[0] and not dirigent.is_playing(), "a lost match in an act without rest phrases did not end")
+	for connection: Dictionary in dirigent.bar_started.get_connections():
+		dirigent.bar_started.disconnect(connection["callable"])
+	orkest.free()
+
+
 ## A drum with a pitch is struck on the note of its act's key; another drum
 ## stays where its part says.
 func _drums_in_key() -> void:
@@ -563,6 +804,10 @@ func _tracks() -> void:
 			continue
 		var name := str(stuk.id)
 		_same(Dirigent.problems(stuk), PackedStringArray(), "track %s is sound" % name)
+		if HOF.has(name):
+			if Dirigent.problems(stuk).is_empty():
+				_place(stuk)
+			continue
 		_same(stuk.acts.size(), 3, "track %s has three acts" % name)
 		_check(stuk.ending_won != null and stuk.ending_lost != null, "track %s has no endings" % name)
 		if not Dirigent.problems(stuk).is_empty() or stuk.acts.size() != 3:
@@ -620,6 +865,218 @@ func _tracks() -> void:
 			if int(line["act"]) == 3 and not line["ending"] and str(line["phrase"]) != "":
 				_check(absf(float(line["tempo"]) - written) < 8.0, "track %s: act 3 at %.0f bpm, written at %.0f" % [name, line["tempo"], written])
 				break
+		_lulls(stuk)
+
+
+## Plays a track with the three numbers as given, bar by bar until `bars`
+## have begun, and returns what was played: per bar {act, phrase, tick,
+## tempo, resting, run_up, wrong (parts that sound against their tide),
+## notes, loud}. `clock`: seconds to a flood that comes when they are up, and
+## `flood_progress` where the match stands then.
+func _play_tide(dirigent: Dirigent, orkest: NepOrkest, stuk: Stuk, bars: int, clock: float = -1.0,
+		flood_progress: float = -1.0) -> Dictionary:
+	var log: Array = []
+	var listen := func(now: Dictionary) -> void:
+		var wrong := 0
+		for part: Dictionary in now["parts"]:
+			var tide: Partij.Tij = stuk.parts[int(part["index"])].tide
+			if part["on"] and now["resting"] and tide == Partij.Tij.VLOED:
+				wrong += 1
+			if part["on"] and not now["resting"] and not now["run_up"] and not now["ending"] and tide == Partij.Tij.EB:
+				wrong += 1
+		log.append({"act": now["act"], "phrase": str(now["phrase"]), "tick": orkest.now, "tempo": now["tempo"],
+			"resting": now["resting"], "run_up": now["run_up"], "wrong": wrong, "notes": 0, "loud": 0.0})
+	dirigent.bar_started.connect(listen)
+	var from := orkest.notes.size()
+	var left := clock
+	var flood := -1
+	dirigent.flood_progress = flood_progress if clock >= 0.0 else -1.0
+	var guard := 0
+	while log.size() < bars and guard < 200000:
+		guard += 1
+		if clock >= 0.0 and flood == -1:
+			dirigent.flood_in = maxf(left, 0.0)
+			if left <= 0.0:
+				flood = orkest.now
+				dirigent.rest = 0.0
+				dirigent.flood_in = -1.0
+				dirigent.flood_progress = -1.0
+				if flood_progress >= 0.0:
+					dirigent.progress = flood_progress
+		orkest.advance(1)
+		left -= 60.0 / (maxf(orkest.tempo, 1.0) * TICKS)
+	dirigent.bar_started.disconnect(listen)
+	# The bar that has only just begun is not played yet: leave it out.
+	log.pop_back()
+	var at := 0
+	for note: Array in orkest.notes.slice(from):
+		if not note[1] or log.is_empty() or int(note[0]) < int(log[0]["tick"]):
+			continue
+		while at + 1 < log.size() and int(note[0]) >= int(log[at + 1]["tick"]):
+			at += 1
+		log[at]["notes"] += 1
+		log[at]["loud"] += float(note[4])
+	return {"bars": log, "flood": flood}
+
+
+func _loud_per_bar(bars: Array, phrases: Array = []) -> float:
+	var sum := 0.0
+	var count := 0
+	for bar: Dictionary in bars:
+		if phrases.is_empty() or phrases.has(bar["phrase"]):
+			sum += float(bar["loud"])
+			count += 1
+	return sum / maxf(count, 1.0)
+
+
+func _ids(phrases: Array) -> Array:
+	var out: Array = []
+	for zin: Zin in phrases:
+		if zin != null:
+			out.append(str(zin.id))
+	return out
+
+
+## The lull of every act of a track: its rest phrases by pressure and only
+## the parts of the ebb, the cadence into it, the run-up out of it on the
+## clock, and the act that begins with its wave.
+func _lulls(stuk: Stuk) -> void:
+	var name := str(stuk.id)
+	_report[name]["eb"] = {}
+	for a in stuk.acts.size():
+		var act := stuk.acts[a]
+		var where := "track %s, act %d" % [name, a + 1]
+		_check(not act.rest_phrases.is_empty() and act.cadence != null and act.pickup != null,
+				where + ": no rest phrases, cadence or pickup")
+		if act.rest_phrases.is_empty() or act.cadence == null or act.pickup == null:
+			continue
+		var rest_ids := _ids(act.rest_phrases)
+		var own_ids := _ids(act.phrases)
+		var told := {}
+		for pressure: float in [0.1, 0.85]:
+			var orkest := NepOrkest.new()
+			var dirigent := Dirigent.new()
+			dirigent.progress = (a + 0.3) / stuk.acts.size()
+			dirigent.pressure = pressure
+			# The flood, the wave beaten, the lull.
+			dirigent.rest = 0.0
+			dirigent.start(stuk, orkest)
+			var flood: Array = _play_tide(dirigent, orkest, stuk, 9)["bars"]
+			dirigent.rest = 1.0
+			var lull: Array = _play_tide(dirigent, orkest, stuk, 3 + 16)["bars"]
+			var label := "%s at pressure %.2f" % [where, pressure]
+			_same(lull[0]["phrase"], str(act.cadence.id), label + ": the first bar after the wave")
+			_check(int(lull[0]["notes"]) + int(lull[1]["notes"]) > 0, label + ": a silent cadence")
+			var rest: Array = lull.slice(act.cadence.bars)
+			var wrong := 0
+			var silent := 0
+			var seen := {}
+			for bar: Dictionary in flood + lull:
+				wrong += int(bar["wrong"])
+			for bar: Dictionary in rest:
+				seen[bar["phrase"]] = true
+				silent += 1 if int(bar["notes"]) == 0 else 0
+				_check(rest_ids.has(bar["phrase"]) and bar["resting"], label + ": '%s' plays in the lull" % bar["phrase"])
+			_same(wrong, 0, label + ": parts that sound against their tide")
+			_check(silent <= rest.size() / 4, label + ": %d of %d bars of the lull are silent" % [silent, rest.size()])
+			told["%.2f" % pressure] = {"flood": _loud_per_bar(flood), "lull": _loud_per_bar(rest), "phrases": seen.keys()}
+			# The lull is less than the flood it follows.
+			_check(_loud_per_bar(rest) < _loud_per_bar(flood) * 0.85,
+					label + ": the lull (%.1f) is not less than the flood (%.1f)" % [_loud_per_bar(rest), _loud_per_bar(flood)])
+
+			# A clock runs to the flood: the pickup is the last of the lull and
+			# the act's own phrases begin on the flood.
+			var bar_seconds := act.beats * 60.0 / orkest.tempo
+			var ran := _play_tide(dirigent, orkest, stuk, 16, 11.3 * bar_seconds)
+			var bars: Array = ran["bars"]
+			var first := -1
+			for i in bars.size():
+				if own_ids.has(bars[i]["phrase"]):
+					first = i
+					break
+			_check(first >= act.pickup.bars, label + ": the flood never began: %s" % [bars.map(func(bar: Dictionary) -> String: return bar["phrase"])])
+			if first >= act.pickup.bars:
+				var lead := 0
+				for i in range(first - act.pickup.bars, first):
+					_same(bars[i]["phrase"], str(act.pickup.id), label + ": bar %d before the flood" % (first - i))
+					lead += int(bars[i]["notes"])
+				_check(lead > 0, label + ": a silent pickup")
+				_check(absi(int(bars[first]["tick"]) - int(ran["flood"])) <= 3,
+						label + ": the flood fell on tick %d, its first bar on %d" % [ran["flood"], bars[first]["tick"]])
+				for i in first:
+					_check(absf(float(bars[i]["tempo"]) / (bar_seconds * orkest.tempo / bar_seconds) - 1.0) < 0.2,
+							label + ": the tempo ran away in the lull")
+			_same(_wrong_notes(orkest, false), "", label + ": its notes")
+			dirigent.stop()
+			orkest.free()
+		_report[name]["eb"][a + 1] = told
+		_check(told.has("0.10") and told.has("0.85") and told["0.10"]["phrases"] != told["0.85"]["phrases"],
+				where + ": the same rest phrases after a calm wave and a hard one: %s" % [told])
+
+		# The flood that brings the next act: the bridge is the run-up and
+		# the act begins with the wave.
+		if a + 1 >= stuk.acts.size() or act.bridge == null:
+			continue
+		var orkest := NepOrkest.new()
+		var dirigent := Dirigent.new()
+		dirigent.progress = (a + 0.9) / stuk.acts.size()
+		dirigent.pressure = 0.3
+		dirigent.rest = 1.0
+		dirigent.start(stuk, orkest)
+		var bar_seconds := act.beats * 60.0 / orkest.tempo
+		var ran := _play_tide(dirigent, orkest, stuk, 18, 12.4 * bar_seconds, (a + 1.2) / stuk.acts.size())
+		var bars: Array = ran["bars"]
+		var first := -1
+		for i in bars.size():
+			if int(bars[i]["act"]) == a + 2:
+				first = i
+				break
+		_check(first >= act.bridge.bars, where + ": the next act never began")
+		if first >= act.bridge.bars:
+			for i in range(first - act.bridge.bars, first):
+				_same(bars[i]["phrase"], str(act.bridge.id), where + ": bar %d before the next act" % (first - i))
+			_check(absi(int(bars[first]["tick"]) - int(ran["flood"])) <= 3,
+					where + ": the flood fell on tick %d, the next act on %d" % [ran["flood"], bars[first]["tick"]])
+		dirigent.stop()
+		orkest.free()
+
+
+## A piece of a place: one act, whose lull is what plays there and whose own
+## phrases are for when spirits walk.
+func _place(stuk: Stuk) -> void:
+	var name := str(stuk.id)
+	_same(stuk.acts.size(), 1, "piece %s has one act" % name)
+	if stuk.acts.size() != 1 or stuk.acts[0].rest_phrases.is_empty():
+		_problems.append("piece %s has no rest phrases" % name)
+		return
+	var act := stuk.acts[0]
+	var orkest := NepOrkest.new()
+	var dirigent := Dirigent.new()
+	dirigent.rest = 1.0
+	dirigent.start(stuk, orkest)
+	var lull: Array = _play_tide(dirigent, orkest, stuk, 1 + 8 * act.rest_phrases.size())["bars"]
+	dirigent.rest = 0.0
+	dirigent.pressure = 0.4
+	var flood: Array = _play_tide(dirigent, orkest, stuk, 1 + 16)["bars"]
+	dirigent.rest = 1.0
+	var back: Array = _play_tide(dirigent, orkest, stuk, 1 + 4)["bars"]
+	var seen := {}
+	var wrong := 0
+	for bar: Dictionary in lull:
+		seen[bar["phrase"]] = true
+		_check(int(bar["notes"]) > 0 and bar["resting"], "piece %s: bar '%s' of its lull is silent" % [name, bar["phrase"]])
+	for bar: Dictionary in lull + flood + back:
+		wrong += int(bar["wrong"])
+	_same(seen.size(), act.rest_phrases.size(), "piece %s: the rest phrases that came round" % name)
+	_same(wrong, 0, "piece %s: parts that sound against their tide" % name)
+	_check(_ids(act.phrases).has(flood[1]["phrase"]) and not flood[1]["resting"], "piece %s: no dance when spirits walk: %s" % [name, flood[1]])
+	_check(_loud_per_bar(flood.slice(1)) > _loud_per_bar(lull) * 1.2, "piece %s: its dance (%.1f) is not more than its lull (%.1f)" % [
+			name, _loud_per_bar(flood.slice(1)), _loud_per_bar(lull)])
+	_check(back.back()["resting"], "piece %s: it does not come back to its lull" % name)
+	_same(_wrong_notes(orkest, false), "", "piece %s: its notes" % name)
+	_report[name] = {"lull": _loud_per_bar(lull), "dance": _loud_per_bar(flood.slice(1))}
+	dirigent.stop()
+	orkest.free()
 
 
 # --- the module --------------------------------------------------------------

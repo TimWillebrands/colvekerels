@@ -311,6 +311,22 @@ size_flags_horizontal = 3
 custom_minimum_size = Vector2(0, 46)
 text = "Niveau erbij"
 
+[node name="Toren" type="Button" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Links/Gebeurtenissen/Lijst/Rij2"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 46)
+tooltip_text = "Klinkt alleen bij eb."
+text = "Toren erbij"
+
+[node name="Barnsteen" type="Button" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Links/Gebeurtenissen/Lijst/Rij2"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 46)
+tooltip_text = "Klinkt alleen bij eb."
+text = "Barnsteen"
+
 [node name="Rechts" type="VBoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -406,6 +422,37 @@ script = ExtResource("4_schuif")
 seal = ExtResource("12_zegel")
 
 [node name="DrukGetal" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijDruk"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(84, 0)
+theme_type_variation = &"Getal"
+text = "0%"
+horizontal_alignment = 2
+
+[node name="RijRust" type="HBoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Naam" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijRust"]
+layout_mode = 2
+custom_minimum_size = Vector2(136, 0)
+theme_type_variation = &"Kop"
+tooltip_text = "Hoezeer het eb is: links de vloed, rechts de stilte tussen twee golven."
+mouse_filter = 1
+text = "Rust"
+
+[node name="Rust" type="HSlider" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijRust"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 58)
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 1.0
+step = 0.01
+script = ExtResource("4_schuif")
+seal = ExtResource("12_zegel")
+
+[node name="RustGetal" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijRust"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(84, 0)

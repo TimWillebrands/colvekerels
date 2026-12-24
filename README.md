@@ -225,7 +225,7 @@ For the cheese market:
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `sfeer/papier/thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. `sound_yields_to_music` on an effect leaves its sound out while music plays (the music has a stinger for it). |
 | Which track a match plays, and how loud | The `muziek` node in `rulesets/*.tscn` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
-| How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `cheese_weight`, `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. `stings`: which bus event sets off which stinger. |
+| How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `cheese_weight`, `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. Between the waves: `rest_rise_seconds`, `rest_fall_seconds`, `flood_bend` (how far the tempo may bend to land a wave on its bar), `after_match`. `stings`: which bus event sets off which stinger; `rest_stings`: the same, heard only in a lull. |
 | A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
 | An instrument of the music | `modules/muziek/klanken/*.tres` | Its samples and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
 | The music room: its made-up matches, its words and layout | `modules/muziekkamer/wedstrijden/*.tres`, `modules/muziekkamer/muziekkamer.tscn` | A match: `seconds`, `waves`, `won`, and the curves `spirits` and `leaks` over its length. |
@@ -571,15 +571,18 @@ claude mcp add crocotile -- "$(command -v crocbrain)" --workspace "$PWD/art"
 
 The music is not a recording. A conductor (`modules/muziek/dirigent.gd`)
 writes it a bar at a time while it plays, from a track (a `Stuk`), and the
-`muziek` module steers it with two numbers it keeps of the match:
+`muziek` module steers it with three numbers it keeps of the match:
 
 - `progress`, 0 to 1: how far the match is. The ebb of wave n of N is
-  (n - 1) / N, its flood adds `flood_share` of a wave. It picks the act. All
-  three tracks have three: mellow, hairy, mad.
+  (n - 1) / N, its flood adds `flood_share` of a wave. It picks the act. The
+  three tracks of a match have three: mellow, hairy, mad.
 - `pressure`, 0 to 1: how hard it goes now. The spirits out against
   `spirits_full`, the share of the cheese lost, a kick for every thief that
   gets through. It rises in `rise_seconds`, falls in `fall_seconds`, and
   never drops under `memory_share` of how hard the last `memory_seconds` were.
+- `rest`, 0 to 1: how much of a lull it is. 1 before the first wave and in
+  an ebb once the last spirit is gone, 0 in a flood. From a half up the act
+  plays its rest phrases instead of its own.
 
 Each act turns the pressure into two axes with its own numbers: KRACHT (how
 full: `force_low` to `force_high`) and WAAN (how mad: `madness_low` to
@@ -589,16 +592,40 @@ full: `force_low` to `force_high`) and WAAN (how mad: `madness_low` to
 every act, a match that goes wrong in the middle is loud in the middle, and
 the end of the second act builds into the third whatever happens.
 
+The time between the waves is music of its own. When a wave is beaten the
+phrase is cut at the next bar line, the act's `cadence` closes it (two bars,
+by the parts that name it), and its `rest_phrases` come round: other
+material, played by the parts whose `tide` is the ebb, so drums and bass are
+gone and the room opens. Which rest phrase is again a matter of pressure,
+which remembers: after a clean wave the calm one, after a wave that leaked
+the uneasy one. The act stays what it is all through the lull. Before the
+first wave the same phrases play, for as long as the players build.
+
+The music knows when the flood comes: the wave module's clock of the ebb.
+At the first bar line of the lull the conductor counts the bars that fit in
+what is left, bends the tempo by at most `flood_bend` (a twentieth) so they
+fit exactly, and plays the act's `pickup` as the last of them. So the first
+bar of the act's own phrases falls on the flood. That clock is the game's and
+the bars run on the sound card's; how far the two differ (a hundredth or two
+without a sound card, where the sound runs behind) is measured over the bars
+of every lull and counted in. When that flood brings the
+next act, its bridge is the run-up instead and the new act begins with its
+wave. A flood that is called early has no run-up: the music goes over at the
+next bar line. An act without rest phrases plays on through the ebb as
+before. After the ending of a match the music plays on in rest phrases until
+the next match (`after_match`): those of the first act after a win, of the
+act it was in after a loss.
+
 A track, in the inspector:
 
 | Part of a `Stuk` | Is | Holds |
 | --- | --- | --- |
 | `instruments` | `Klank` | The sounds it plays on. |
-| `acts` | `Bedrijf` | Key, scale, tempo, beats in a bar, the numbers above, its `phrases`, the `order` they come in and a `bridge` played on the way in from an earlier act. |
+| `acts` | `Bedrijf` | Key, scale, tempo, beats in a bar, the numbers above, its `phrases`, the `order` they come in and a `bridge` played on the way in from an earlier act. For the lull: `rest_phrases` and their `rest_order`, the `cadence` into them and the `pickup` out of them. |
 | a phrase | `Zin` | `bars`, `chords` (one bar per `\|`: `i \| iv \| V7 \| i`, Roman numerals in the act's key), `lines` (named melodies the parts play) and the pressures between which it may be chosen. |
-| `parts` | `Partij` | One voice: an instrument, a kind, a `line` or its own `patterns`, the `acts` and `phrases` it plays in, and a window on an axis (`from`, `to`, `fade`): the part comes in when the axis is inside it. `thresholds` pick a busier pattern as the axis climbs. |
-| `controls` | `Sturing` | A knob of an instrument or of the engine that follows an axis: a filter that opens, more distortion, more reverb. |
-| `stingers` | `Steek` | A few notes set off by a bus event, on the next beat and in the chord of that moment. |
+| `parts` | `Partij` | One voice: an instrument, a kind, a `line` or its own `patterns`, the `acts` and `phrases` it plays in, and a window on an axis (`from`, `to`, `fade`): the part comes in when the axis is inside it. `thresholds` pick a busier pattern as the axis climbs. Its `tide` keeps it to the flood, to the lull, or to neither. A cadence, a pickup and an ending are played only by the parts that name them in `phrases`. |
+| `controls` | `Sturing` | A knob of an instrument or of the engine that follows an axis: a filter that opens, more distortion, more reverb. With a `tide` it works only in the flood or only in the lull; of two on one knob the later wins. |
+| `stingers` | `Steek` | A few notes set off by a bus event, on the next beat and in the chord of that moment. `<1 3 5>` in one climbs a step each time it sounds. |
 | `ending_won`, `ending_lost` | `Zin` | Played when the match ends, by the parts that name that phrase. |
 
 The form moves at the seams. At the end of a phrase the conductor takes the
@@ -638,8 +665,24 @@ then as a dance with a harpsichord, then in D minor by a metal band, with
 the runs of the lute as its solo. No ruleset names `windeken` yet: hear it
 in the music room or with `--muziek=windeken`.
 
-To write a track, copy one in `tools/schrijf_stukken.gd`: there the three
-tracks are text, with what each part is for, and
+Their lulls: in `zomeravond` the music box by itself over the harp, then the
+oboe with a clock that ticks on, then the machine idling under a box that
+skips; in `dwaallicht` a drone, glass and a far bell, then the flute alone
+over the harp, then the bells tolling over the stones; in `windeken` a
+prelude for the lute, then lute and harpsichord answering each other a bar
+at a time, then the band stopped, a clean lute under long notes of the lead
+guitar. A wave that let nothing through gets a flourish (`foutloos`), and
+what the players do in a lull is heard in the key of the moment: a tower
+built or sold, amber picked up, each a note of the chord
+(`rest_stings`).
+
+`gildehof` is the piece of the hub, and not a match: one act, no ending.
+Its lull is what plays there (a strain of each of the three tracks in turn,
+slowly, in G), and its own phrases are a dance for when spirits walk the
+range.
+
+To write a track, copy one in `tools/schrijf_stukken.gd`: there the tracks
+are text, with what each part is for, and
 `godot --headless --path . -s tools/schrijf_stukken.gd -- NAME` saves one as
 `stukken/NAME.tres`. That replaces what was changed in the inspector, so keep
 a track in one of the two. Add the `.tres` to `tracks` in
@@ -647,11 +690,13 @@ a track in one of the two. Add the `.tres` to `tracks` in
 
 Then listen. The music room (`Muziekkamer` in the menu, or
 `--ruleset=muziekkamer`) plays a track with nothing around it. By hand, the
-sliders Voortgang and Druk are the two numbers; otherwise one of three
-made-up matches (calm, wrong in the middle, lost) sends the bus events of a
-real one, at up to four times the speed. It shows the act, phrase, bar, tempo,
-chord, both axes and which parts of the act play; a click silences a part.
-The buttons under Gebeurtenissen send single events, and the keys play one
+sliders Voortgang, Druk and Rust are the three numbers; otherwise one of
+three made-up matches (calm, wrong in the middle, lost) sends the bus events
+of a real one, at up to four times the speed, with the clock of its ebbs. It
+shows the act (with `eb` behind it in a lull and `opmaat` in a run-up),
+phrase, bar, tempo, chord, both axes and which parts of the act play; a click
+silences a part. The buttons under Gebeurtenissen send single events (a
+tower and amber are only heard in a lull), and the keys play one
 instrument of the track, laid round the note it is at home on: a kick is
 tried as a kick.
 
@@ -665,7 +710,12 @@ godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
 
 records a track to a WAV, with beside it a `.json` that says what played in
 every bar. `--muziek-plan=0.1:0.2:8,0.5:0.9:8` is the walk it takes: progress,
-pressure and bars per step; without it, every act calm, half and hard.
+pressure and bars per step (a fourth number is the rest); without it, every
+act calm, half and hard. `--muziek-getij=3:22:20` records a told match
+instead: three waves, floods of 22 seconds and ebbs of 20 with their clock,
+so the cadences, the lulls and the run-ups are in it, and the `.json` says
+when each flood began. Its `seconds` (of sound) beside `wall` (of the clock
+on the wall) show how far the sound ran behind in a run without a sound card.
 
 The instruments are `modules/muziek/klanken/*.tres`. The classical ones play
 samples in `klanken/monsters/`, cut from the FluidR3 soundfont (MIT, see
@@ -862,7 +912,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 | `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, the line on its gate and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `request_start(chapter)`, `request_return()`, `request_cancel()` |
-| `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)` |
+| `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the rest, whether it is a lull or a run-up, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `set_rest(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`,
@@ -1057,12 +1107,19 @@ campaign at the same moments. `tests/alles.sh` runs all three.
 orchestra that only writes down what it is told. The notation and the chords;
 the conductor on a small track made in the test (which phrase at which
 pressure, the bridge, an act change, parts that come and go, a stinger, an
-ending, the same music twice from the same seed); and every track in
+ending, the same music twice from the same seed; and the tide: the lull, the
+cadence into it, a flood on the clock with its first bar within two ticks of
+it, a flood called early, one that never comes, an act that begins with its
+wave, and the music after the match); and every track in
 `modules/muziek/muziek.tscn`. A track must be sound, have three acts and two
 endings, and over three made-up matches (calm, hard in the middle, lost) it
 must never strike a note that still sounds, play clearly more in its third
 act than in its first, play more and with other instruments in a hard middle
-than in a calm one, and reach its third act at about 105 beats a minute.
+than in a calm one, and reach its third act at about the tempo it was written
+at. Every act must have its lull: rest phrases that differ after a calm and a
+hard wave and play less than the flood, no part against its tide, a cadence
+and a pickup that are not silent, and a flood that lands on its bar. The
+piece of the hub is checked as what it is.
 `--muziek-verslag=FILE` writes what it counted.
 `tests/muziekkamer_module.gd` presses the buttons of the music room while the
 real engine plays, so it is the one test that takes the seconds it takes
@@ -1093,10 +1150,14 @@ the file.
   alone lose, and both together win; a Bouwkundige can still win on towers alone.
   `difficulty` on the `golven` node is the first thing to turn.
 - The sounds are synthesised placeholders.
-- The three tracks were written and measured (levels, timing, which parts
-  play when), not heard: nobody has listened to them yet. The tremolo
-  strings, the thin top of the harp, the made drums and the amplifier of the
-  heavy guitars are the first to check by ear, in the music room.
+- The tracks were written and measured (levels, timing, which parts play
+  when), not heard: nobody has listened to them yet. The tremolo strings,
+  the thin top of the harp, the made drums and the amplifier of the heavy
+  guitars are the first to check by ear, in the music room; so are the
+  lulls, their cadences and run-ups, and the piece of the hub.
+- A wave lands on its bar when the ebb is ten bars or longer (the 25 seconds
+  of the cheese market are). In a shorter ebb the tempo cannot bend enough
+  and the wave comes up to a third of a bar off.
 - The music engine is tried on Linux only. The Windows and macOS libraries in
   `addons/barelymusician/bin/` are the maker's own, without the patch against
   the crash when Godot closes after music played.

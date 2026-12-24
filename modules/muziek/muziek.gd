@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## The music of a match. It is not a recording: a track (a Stuk in `tracks`)
-## is written a bar at a time while it plays, from two numbers this module
+## is written a bar at a time while it plays, from three numbers this module
 ## keeps of the match:
 ##
 ##   progress  0..1  how far the match is: which wave of how many. It picks
@@ -8,9 +8,16 @@ extends "res://core/module.gd"
 ##   pressure  0..1  how hard it goes now: the spirits out, the cheese lost,
 ##                   a thief that just got through, and a memory of how hard
 ##                   it has been. It picks how full and how mad the act plays.
+##   rest      0..1  how much of a lull it is: 1 before the first wave and
+##                   between two waves once the last spirit is gone, 0 in a
+##                   flood. In a lull the act plays its rest phrases.
 ##
-## So an easy match gets the mild version of every act, and a match that
-## goes wrong in the middle hears that in the middle.
+## So an easy match gets the mild version of every act, a match that goes
+## wrong in the middle hears that in the middle, and the time between the
+## waves is music of its own. The music also knows when the flood comes (the
+## clock of the ebb): it counts its bars toward it, plays a run-up, and the
+## first bar of the wave falls on the wave. After the match it plays on
+## softly until the next one (`after_match`).
 ##
 ## The parts: stuk.gd and the resources it holds are a track, dirigent.gd
 ## writes the notes, orkest.gd plays them on the engine in
@@ -29,21 +36,24 @@ extends "res://core/module.gd"
 ##   state() -> Dictionary            where the music is; see dirigent.gd, plus
 ##                                    "available", "manual" and "inputs"
 ##                                    {phase, wave, of, alive, cheese_lost,
-##                                    kick, memory}
-##   set_manual(on)                   on: the match no longer moves progress
-##                                    and pressure, set_progress(0..1) and
-##                                    set_pressure(0..1) do
+##                                    kick, memory, rest, flood_in}
+##   set_manual(on)                   on: the match no longer moves the three
+##                                    numbers, set_progress(0..1),
+##                                    set_pressure(0..1) and set_rest(0..1)
+##                                    do, and no clock runs to a flood
 ##   instruments() -> Array[Dictionary]   [{id, label, note}] of the track that
 ##                                    plays; note is where to try it (the note
 ##                                    of its sample, or middle C)
 ##   audition(id, midi, velocity = 0.8, seconds = 1.0)   one note, now
 ##   mute_part(index, muted)          silence one part of the track
 ##   signal bar_started(state)
-## Uses services "waves" (phase, wave, wave_count, cheeses, cheeses_max) and
-## "mobs" (alive_count), both optional: without them the music stays in its
-## first act at its calmest.
+## Uses services "waves" (phase, wave, wave_count, cheeses, cheeses_max,
+## seconds_left) and "mobs" (alive_count), both optional: without them the
+## music stays in the lull of its first act, and plays that act at its
+## calmest when spirits do come.
 ## Bus: listens to "waves.phase", "waves.cheese", "mob.spawned", "mob.died",
-## "mob.leaked", "match.reset" and every event named in `stings`. Emits
+## "mob.leaked", "match.reset" and every event named in `stings` and
+## `rest_stings`. Emits
 ## "music.bar" {the state} at every bar line and "music.act" {act, label}
 ## when an act begins, so anything may move with the music.
 ## Audio bus: plays on `bus`, which it makes under Master when it is not
@@ -55,6 +65,8 @@ extends "res://core/module.gd"
 const Dirigent = preload("res://modules/muziek/dirigent.gd")
 const Orkest = preload("res://modules/muziek/orkest.gd")
 
+const WACHT := &"wacht"
+const EB := &"eb"
 const VLOED := &"vloed"
 
 signal bar_started(state: Dictionary)
@@ -111,14 +123,39 @@ signal bar_started(state: Dictionary)
 ## ...and never plays calmer than this share of that memory.
 @export_range(0.0, 1.0, 0.01) var memory_share := 0.55
 
+@export_group("Between the waves")
+## How long after the last spirit of a wave the music takes it for a lull,
+## and how fast it takes a flood for a flood.
+@export_range(0.0, 10.0, 0.05, "suffix:s") var rest_rise_seconds := 1.2
+@export_range(0.0, 10.0, 0.05, "suffix:s") var rest_fall_seconds := 0.25
+## How far the tempo may bend in a lull to make the first bar of the flood
+## fall on the flood: 0.05 is a twentieth faster or slower. 0: the music
+## keeps its tempo and the wave comes where it comes.
+@export_range(0.0, 0.2, 0.01) var flood_bend := 0.05
+## After the ending of a won or lost match the music plays on in rest
+## phrases until the next match begins. Off: silence after the ending.
+@export var after_match := true
+
 @export_group("Stingers")
 ## Bus event -> the id of the stingers it sets off. An event with a "phase"
-## (waves.phase) is looked up as "waves.phase:vloed".
+## (waves.phase) is looked up as "waves.phase:vloed" first, and one that says
+## "flawless" (waves.cleared, of a wave that let nothing through) as
+## "waves.cleared:flawless".
 @export var stings: Dictionary[StringName, StringName] = {
 	&"waves.phase:vloed": &"vloed",
 	&"waves.phase:eb": &"eb",
 	&"waves.cleared": &"golf_klaar",
+	&"waves.cleared:flawless": &"foutloos",
 	&"mob.leaked": &"lek",
+	&"progress.levelup": &"niveau",
+}
+## The same, for what is only heard in a lull: what the players do between
+## the waves becomes notes in the key of the moment. A stinger sounds at
+## most once a beat.
+@export var rest_stings: Dictionary[StringName, StringName] = {
+	&"tower.built": &"bouw",
+	&"tower.sold": &"sloop",
+	&"treasury.picked": &"oogst",
 }
 
 var _orkest: Orkest
@@ -130,7 +167,7 @@ var _manual := false
 var _silenced := false
 var _act := 0
 
-var _phase: StringName = &"wacht"
+var _phase: StringName = WACHT
 var _wave := 1
 var _of := 0
 var _alive := 0
@@ -139,6 +176,8 @@ var _cheese_lost := 0.0
 var _kick := 0.0
 var _quick := 0.0   # the pressure of this moment, smoothed
 var _memory := 0.0
+var _rest := 1.0    # how much of a lull it is, smoothed
+var _flood_in := -1.0   # seconds until the flood; below zero: no clock runs
 var _auditions: Dictionary = {}  # "id:midi" -> serial of the note that rings
 var _audition_serial := 0
 var _sting_handlers: Dictionary = {}  # event -> Callable
@@ -152,7 +191,7 @@ func _module_setup() -> void:
 	ctx.bus.on(&"mob.died", _on_gone)
 	ctx.bus.on(&"mob.leaked", _on_leaked)
 	ctx.bus.on(&"match.reset", _on_reset)
-	for event: StringName in stings:
+	for event: StringName in stings.keys() + rest_stings.keys():
 		var name := StringName(str(event).get_slice(":", 0))
 		if not _sting_handlers.has(name):
 			var handler := _on_sting_event.bind(name)
@@ -236,9 +275,10 @@ func debug_text() -> String:
 	if _dirigent == null:
 		return "muziek: stil"
 	var now := _dirigent.state()
-	return "muziek: %s, bedrijf %d, %s maat %d, %d bpm, druk %.2f, kracht %.2f, waan %.2f" % [
+	return "muziek: %s, bedrijf %d, %s maat %d, %d bpm, druk %.2f, kracht %.2f, waan %.2f, rust %.2f%s" % [
 		now["track"], now["act"], now["phrase"], now["bar"], roundi(float(now["tempo"])),
-		now["pressure"], now["force"], now["madness"]]
+		now["pressure"], now["force"], now["madness"], now["rest"],
+		", vloed over %d maten" % now["to_flood"] if int(now["to_flood"]) >= 0 else ""]
 
 
 # --- the service -------------------------------------------------------------
@@ -268,8 +308,11 @@ func play(id: StringName = &"") -> void:
 	_act = 0
 	_auditions.clear()
 	_dirigent.leave_every = leave_every
+	_dirigent.flood_bend = flood_bend
+	_dirigent.linger = after_match
 	if not _manual:
 		_dirigent.progress = _progress()
+		_follow_tide(0.0)
 	_dirigent.start(stuk, _orkest)
 
 
@@ -293,12 +336,16 @@ func state() -> Dictionary:
 	out["available"] = _dirigent != null
 	out["manual"] = _manual
 	out["inputs"] = {"phase": _phase, "wave": _wave, "of": _of, "alive": _alive,
-			"cheese_lost": _cheese_lost, "kick": _kick, "memory": _memory}
+			"cheese_lost": _cheese_lost, "kick": _kick, "memory": _memory,
+			"rest": _rest, "flood_in": _flood_in}
 	return out
 
 
 func set_manual(on: bool) -> void:
 	_manual = on
+	if on and _dirigent != null:
+		_dirigent.flood_in = -1.0
+		_dirigent.flood_progress = -1.0
 
 
 func set_progress(value: float) -> void:
@@ -309,6 +356,11 @@ func set_progress(value: float) -> void:
 func set_pressure(value: float) -> void:
 	if _manual and _dirigent != null:
 		_dirigent.pressure = clampf(value, 0.0, 1.0)
+
+
+func set_rest(value: float) -> void:
+	if _manual and _dirigent != null:
+		_dirigent.rest = clampf(value, 0.0, 1.0)
 
 
 func instruments() -> Array:
@@ -358,18 +410,54 @@ func _read_match() -> void:
 		_of = int(waves.call(&"wave_count"))
 	if waves.has_method(&"cheeses") and waves.has_method(&"cheeses_max"):
 		_cheese_lost = 1.0 - float(waves.call(&"cheeses")) / maxf(float(waves.call(&"cheeses_max")), 1.0)
+	_rest = 0.0 if _phase == VLOED else 1.0
 
 
 func _progress() -> float:
-	if _of <= 0 or _phase == &"wacht":
+	if _of <= 0 or _phase == WACHT:
 		return 0.0
 	var at := 1.0
 	if _phase == VLOED:
 		at = (_wave - 1 + flood_share) / _of
-	elif _phase == &"eb":
+	elif _phase == EB:
 		at = float(_wave - 1) / _of
+	return _on_track(at)
+
+
+## Where the match will stand once the flood has begun that this lull waits
+## for; below zero when no flood is to come.
+func _flood_progress() -> float:
+	if _of <= 0 or (_phase != WACHT and _phase != EB):
+		return -1.0
+	return _on_track((_wave - 1 + flood_share) / _of)
+
+
+func _on_track(at: float) -> float:
 	at = clampf(at, 0.0, 1.0)
 	return clampf(progress_curve.sample_baked(at), 0.0, 1.0) if progress_curve != null else at
+
+
+## Keeps the lull and the clock to the flood, and tells the conductor.
+func _follow_tide(delta: float) -> void:
+	var lull := _phase != VLOED and _alive == 0
+	var seconds := rest_rise_seconds if lull else rest_fall_seconds
+	_rest = move_toward(_rest, 1.0 if lull else 0.0, delta / seconds) if seconds > 0.0 else (1.0 if lull else 0.0)
+	if _phase != EB:
+		_flood_in = -1.0
+	else:
+		# The wave module counts the ebb down; an ebb only told of over the
+		# bus is counted here.
+		var waves := ctx.service(&"waves")
+		if waves != null and waves.has_method(&"seconds_left"):
+			_flood_in = float(waves.call(&"seconds_left"))
+		elif _flood_in >= 0.0:
+			_flood_in = maxf(_flood_in - delta, 0.0)
+	if _manual or _dirigent == null:
+		return
+	_dirigent.rest = _rest
+	# A tick is heard `lookahead` after it is written.
+	_dirigent.flood_in = maxf(_flood_in - lookahead, 0.0) if _flood_in >= 0.0 else -1.0
+	_dirigent.flood_progress = _flood_progress()
 
 
 func _process(delta: float) -> void:
@@ -380,6 +468,7 @@ func _process(delta: float) -> void:
 	var seconds := rise_seconds if raw > _quick else fall_seconds
 	_quick = lerpf(_quick, raw, 1.0 - exp(-delta / maxf(seconds, 0.01)))
 	_memory = lerpf(_memory, _quick, 1.0 - exp(-delta / maxf(memory_seconds, 0.01)))
+	_follow_tide(delta)
 	if _manual or _dirigent == null:
 		return
 	_dirigent.pressure = clampf(maxf(_quick, _memory * memory_share), 0.0, 1.0)
@@ -390,6 +479,8 @@ func _on_phase(data: Dictionary) -> void:
 	_phase = data.get("phase", _phase)
 	_wave = int(data.get("wave", _wave))
 	_of = int(data.get("of", _of))
+	var seconds := float(data.get("seconds", 0.0))
+	_flood_in = seconds if _phase == EB and seconds > 0.0 else -1.0
 	if _dirigent == null or _manual:
 		return
 	if _phase == &"gewonnen":
@@ -421,8 +512,10 @@ func _on_reset(_data: Dictionary) -> void:
 	_kick = 0.0
 	_quick = 0.0
 	_memory = 0.0
-	_phase = &"wacht"
+	_phase = WACHT
 	_wave = 1
+	_rest = 1.0
+	_flood_in = -1.0
 	if _dirigent != null and autoplay and not _manual:
 		play(_current.id if _current != null else &"")
 
@@ -433,6 +526,10 @@ func _on_sting_event(data: Dictionary, event: StringName) -> void:
 	var id: Variant = stings.get(event)
 	if data.has("phase"):
 		id = stings.get(StringName("%s:%s" % [event, data["phase"]]), id)
+	if bool(data.get("flawless", false)):
+		id = stings.get(StringName("%s:flawless" % event), id)
+	if id == null and _dirigent.rest >= 0.5:
+		id = rest_stings.get(event)
 	if id != null:
 		_dirigent.sting(id)
 
