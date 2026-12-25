@@ -23,9 +23,9 @@ and after that the park De Warande. See "A campaign" below.
 
 ## Run
 
-Playing on Windows: run the setup program that `tools/maak_installer.sh` makes
-(see "The Windows installer"); it brings all it needs. The rest of this
-section runs the game from source.
+To play, take the setup program for Windows or the package for Arch Linux from
+the releases on GitHub (see "The installers"). The rest of this section runs
+the game from source.
 
 Godot 4.8, no export templates needed. The two addons are in the
 repository and need no enabling: SUCC, and barelymusician, the engine the
@@ -836,21 +836,23 @@ tools/       publishing models, pictures and sounds; checking the look;
 			 writing tracks and instruments, building the music engine
 ```
 
-## The Windows installer
+## The installers
 
 ```sh
-tools/maak_installer.sh      # build/Colvekerels-VERSION-setup.exe
+tools/maak_installer.sh            # both
+tools/maak_installer.sh windows    # build/Colvekerels-VERSION-setup.exe
+tools/maak_installer.sh arch       # build/colvekerels-VERSION-1-x86_64.pkg.tar.zst
 ```
 
 One command, from a clean clone. It needs Godot 4.8 (the official build),
-`curl`, `unzip`, and `makensis` 3 or docker. The first time it downloads
+`curl`, `unzip` and docker (for Windows alone, `makensis` 3 does too). The first time it downloads
 Godot's export templates (1.3 GB), checks them against the published SHA512
-sums and keeps the Windows one (100 MB) in `~/.cache/colvekerels-installer`.
+sums and keeps the two it needs (180 MB) in `~/.cache/colvekerels-installer`.
 Your own Godot settings and templates stay as they are.
 
 - **Version**: `config/version` in `project.godot`. The game, the setup
-  program and its file name all take it from there; raise it for a release.
-- **What goes in**: the preset `Windows` in `export_presets.cfg` takes every
+  program, the package and the file names all take it from there; raise it for a release.
+- **What goes in**: the presets `Windows` and `Linux` in `export_presets.cfg` take every
   resource except `tests/`, `tools/`, `art/`, `mood/` and `docs/`. A file that
   is no Godot resource (a `.txt`, say) stays out unless `include_filter` names it.
 - **Licences**: `tools/installer/bijlagen.gd` lists whose work is in the game
@@ -860,6 +862,8 @@ Your own Godot settings and templates stay as they are.
   packed arrays declared as `= []` came out empty in the export, among them
   the links of the skill web, the filters of the effects and the notes of the
   music. The script refuses to export with it on.
+
+### Windows
 
 The setup program speaks Dutch, or English on an English Windows. It installs
 for one user without administrator rights, puts a shortcut in the Start menu
@@ -875,6 +879,19 @@ them. Silent: `setup.exe /S`, and `Verwijderen.exe /S`.
   for private networks. To play over the internet, forward that port in the
   router. Who only joins needs none of this.
 - **Tried under wine only**, not on a real Windows.
+
+### Arch Linux
+
+```sh
+sudo pacman -U colvekerels-VERSION-1-x86_64.pkg.tar.zst
+```
+
+The game is then in the menu, and `colvekerels` starts it; `sudo pacman -R
+colvekerels` takes it away. Progress, hat and settings are in
+`~/.local/share/godot/app_userdata/Colvekerels`, the same place as when the
+game runs from source, and stay. The recipe is `tools/installer/arch/PKGBUILD`.
+It needs an up to date Arch: the music library asks for glibc 2.43. The
+package is not signed, and a host opens UDP port 24565 in the firewall by hand.
 
 ## The seam
 
