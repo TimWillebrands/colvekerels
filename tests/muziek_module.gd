@@ -345,6 +345,25 @@ func _conductor() -> void:
 	_same(orkest.tempo, 90.0, "tempo at no pressure")
 	_same(orkest.values.get("b.cutoff"), 0.2, "the control at no pressure")
 	_same(dirigent.state()["chord"], "V7", "the chord of the second bar")
+	_same(dirigent.written(), [], "notes kept for a score nobody asked for")
+	_check(dirigent.place() > 1.9 and dirigent.place() <= 2.1, "after two bars the music is at %s" % dirigent.place())
+	_check(dirigent.place(0.5) < dirigent.place(), "what is heard is not behind what is written")
+
+	# The same two bars, kept for the score.
+	var kept := Dirigent.new()
+	var pages: Array = []
+	kept.note_down = true
+	kept.bar_started.connect(func(_now: Dictionary) -> void: pages.append(kept.written()))
+	_same(kept.place(), -1.0, "the place before the start")
+	kept.start(stuk, NepOrkest.new())
+	(kept.get(&"_orkest") as NepOrkest).advance(2 * bar)
+	var melody: Array = []
+	for note: Array in pages[0]:
+		if note[2] == &"a":
+			melody.append([note[0], note[1], note[3], note[5]])
+	_same(melody, [[0.0, 0.25, 60, false], [0.25, 0.5, 62, false], [0.5, 0.75, 64, false], [0.75, 1.0, 65, false]], "the first bar in the score")
+	_check(pages[1].any(func(note: Array) -> bool: return note[2] == &"a" and note[3] == 67 and is_equal_approx(note[1] - note[0], 0.75)),
+			"the held note is not three beats long in the score: %s" % [pages[1]])
 
 	# Calm: phrase A again and again. Under pressure: B joins in.
 	orkest.advance(2 * bar)

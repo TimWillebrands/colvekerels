@@ -51,6 +51,11 @@ extends "res://core/module.gd"
 ##                                    numbers, set_progress(0..1),
 ##                                    set_pressure(0..1) and set_rest(0..1)
 ##                                    do, and no clock runs to a flood
+##   set_score(on)                    on: keep the notes of every bar
+##   score() -> Array                 those of the bar that plays; see
+##                                    written() in dirigent.gd
+##   heard() -> float                 bars since the start that have been
+##                                    heard; below zero when nothing plays
 ##   instruments() -> Array[Dictionary]   [{id, label, note}] of the track that
 ##                                    plays; note is where to try it (the note
 ##                                    of its sample, or middle C)
@@ -390,6 +395,20 @@ func set_pressure(value: float) -> void:
 func set_rest(value: float) -> void:
 	if _manual and _dirigent != null:
 		_dirigent.rest = clampf(value, 0.0, 1.0)
+
+
+func set_score(on: bool) -> void:
+	if _dirigent != null:
+		_dirigent.note_down = on
+
+
+func score() -> Array:
+	return _dirigent.written() if _dirigent != null else []
+
+
+## What is written now sounds `lookahead` later.
+func heard() -> float:
+	return _dirigent.place(lookahead) if _dirigent != null else -1.0
 
 
 func instruments() -> Array:
