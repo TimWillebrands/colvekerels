@@ -1290,3 +1290,9 @@ the file.
 - Sun shafts read best from above and toward the sun. From eye height they
   are a soft glow.
 - Everything in the ideas document past these two milestones.
+
+## Licence
+
+De Twaalf Werken Licentie, in `LICENSE.md`. Playing is free; for anything else
+there is a cat, a cow and a sofa. The work of others in here keeps its own
+licence.
