@@ -4,14 +4,11 @@
 #
 #   tools/bouw_barelymusician.sh            # the Linux library, on this machine
 #   tools/bouw_barelymusician.sh windows    # the Windows library, in docker
+#   tools/bouw_barelymusician.sh macos      # universal library, on a Mac
 #   BARELY_WORK=/some/dir tools/bouw_barelymusician.sh   # keep the work there
 #
-# Why we build it ourselves: the Linux library of release v0.8.5 crashes the
-# game when it exits after having played a note (see
-# tools/barelymusician/afsluiten.patch for the cause and the cure). The
-# Windows and macOS libraries in the addon are the ones from the release, not
-# patched. The Windows one closes cleanly under wine; run this with `windows`
-# when it does crash on a real Windows. Build the macOS one on that system.
+# The v0.8.5 libraries crash on exit on Linux after playback and on macOS
+# even during import. See tools/barelymusician/afsluiten.patch.
 #
 # Linux needs git, cmake, ninja and a C++20 compiler. Windows needs git and
 # docker: the compiler (MinGW-w64) comes from the pinned image in
@@ -33,8 +30,9 @@ WORK="${BARELY_WORK:-$(mktemp -d)}"
 
 case "$SYSTEM" in
 	linux) needed=(git cmake ninja) OUT="$BIN/linux/libbarelymusiciangodot.so" ;;
+	macos) needed=(git cmake make codesign lipo) OUT="$BIN/macos/libbarelymusiciangodot.dylib" ;;
 	windows) needed=(git docker) OUT="$BIN/windows/barelymusiciangodot.dll" ;;
-	*) echo "usage: $0 [linux|windows]" >&2; exit 2 ;;
+	*) echo "usage: $0 [linux|macos|windows]" >&2; exit 2 ;;
 esac
 for tool in "${needed[@]}"; do
 	command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
@@ -51,9 +49,15 @@ fi
 # build DIR PREFIX... : configures and builds in $WORK/build-$SYSTEM. DIR is
 # $WORK as the compiler sees it, PREFIX what to run it with.
 BUILD="$WORK/build-$SYSTEM"
-OPTIONS=(-G Ninja -DCMAKE_BUILD_TYPE=Release
+OPTIONS=(-DCMAKE_BUILD_TYPE=Release
 	-DENABLE_GODOT=ON -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF -DENABLE_BENCHMARKS=OFF
 	-DENABLE_UNITY=OFF -DENABLE_VST=OFF -DENABLE_WEB=OFF -DENABLE_DAISY=OFF)
+if [ "$SYSTEM" = macos ]; then
+	export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-$(sysctl -n hw.ncpu)}"
+	OPTIONS+=(-G "Unix Makefiles" "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64")
+else
+	OPTIONS+=(-G Ninja)
+fi
 build() {
 	local dir="$1"
 	shift
@@ -61,7 +65,7 @@ build() {
 	"$@" cmake --build "$dir/build-$SYSTEM" --target barelymusiciangodot
 }
 
-if [ "$SYSTEM" = linux ]; then
+if [ "$SYSTEM" != windows ]; then
 	build "$WORK" env
 else
 	docker build --target mingw -t "$IMAGE" - <"$ROOT/tools/installer/Dockerfile"
@@ -79,14 +83,20 @@ else
 	}
 	build /werk in_docker
 fi
-BUILT="$(find "$BUILD" -name '*barelymusiciangodot.so' -o -name '*barelymusiciangodot.dll' | head -n 1)"
+if [ "$SYSTEM" = macos ]; then
+	BUILT="$WORK/src/platforms/godot/project/addons/barelymusician/bin/macos/${OUT##*/}"
+	lipo "$BUILT" -verify_arch arm64 x86_64
+	codesign --verify --all-architectures "$BUILT"
+else
+	BUILT="$(find "$BUILD" -name '*barelymusiciangodot.so' -o -name '*barelymusiciangodot.dll' | head -n 1)"
+fi
 [ -n "$BUILT" ] || { echo "the build made no library" >&2; exit 1; }
 # Put in place in one step: a game that runs keeps the library it loaded.
 if [ "$SYSTEM" = linux ]; then
 	strip --strip-unneeded -o "$OUT.nieuw" "$BUILT"
 else
-	install -m 644 "$BUILT" "$OUT.nieuw"   # the linker stripped it (-s)
+	install -m 644 "$BUILT" "$OUT.nieuw"
 fi
 mv "$OUT.nieuw" "$OUT"
-echo "installed $OUT ($(stat -c %s "$OUT") bytes) from $TAG with $(basename "$PATCH")"
+echo "installed $OUT ($(wc -c < "$OUT") bytes) from $TAG with $(basename "$PATCH")"
 echo "work kept in $WORK"
