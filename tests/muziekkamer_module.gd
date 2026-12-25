@@ -18,6 +18,7 @@ extends "res://core/module.gd"
 
 const Dirigent = preload("res://modules/muziek/dirigent.gd")
 const Naspeler = preload("res://modules/muziekkamer/naspeler.gd")
+const Noteer = preload("res://modules/muziekkamer/noteer.gd")
 const TRACK := &"kamerproef"
 const FRAME_USEC := 16000
 const EVENTS: Array[StringName] = [&"waves.phase", &"waves.cheese", &"waves.cleared", &"mob.spawned",
@@ -156,6 +157,8 @@ func _play_room() -> void:
 	_press("Vloed")
 	_check(await _until(func() -> bool: return not _now()["resting"], 10.0), "the flood did not end the lull")
 
+	_check_spelling()
+	await _check_score()
 	await _check_matches()
 	await _check_drum()
 
@@ -168,6 +171,60 @@ func _play_room() -> void:
 	Input.parse_input_event(esc)
 	await _frames(3)
 	_check(_left == 2, "Esc does not leave")
+
+
+## How notes are written down, against what a theory book says.
+func _check_spelling() -> void:
+	for made: Array in [["G", "majeur", 1], ["F", "majeur", -1], ["D", "dorisch", 0], ["E", "harmonisch", 1],
+			["D", "frygisch_dominant", -2], ["A", "mineur", 0]]:
+		var fifths := Noteer.signature(made[0], made[1])
+		_check(fifths == made[2], "%s %s gets %d signs, not %d" % [made[0], made[1], fifths, made[2]])
+	# [midi, fifths, key, step from C0, sign]
+	for made: Array in [[60, 0, 0, 28, 0], [59, 0, 0, 27, 0], [66, 1, 7, 31, 1], [70, -1, 5, 34, -1],
+			[61, -1, 2, 28, 1], [63, 1, 4, 29, 1], [65, 1, 7, 31, 0], [71, -1, 5, 34, 0]]:
+		var spelled := Noteer.spell(made[0], made[1], made[2])
+		_check(spelled == Vector2i(made[3], made[4]), "note %d with %d signs is written as %s" % [made[0], made[1], spelled])
+	# [beats, head, flags, dot, in three]
+	for made: Array in [[4.0, 0, 0, false, false], [3.0, 1, 0, true, false], [2.0, 1, 0, false, false], [1.0, 2, 0, false, false],
+			[0.75, 2, 1, true, false], [0.5, 2, 1, false, false], [0.25, 2, 2, false, false], [1.0 / 3.0, 2, 1, false, true]]:
+		var shape := Noteer.shape(made[0])
+		_check([shape["head"], shape["flags"], shape["dot"]] == made.slice(1, 4) and Noteer.in_three(made[0]) == made[4],
+				"%s beats are written as %s" % [made[0], shape])
+	for made: Array in [[[0, 8], 0], [[-9, 4], 0], [[18, 20], 1], [[-15, -12], -1]]:
+		_check(Noteer.octaves_off(made[0], -9, 13) == made[1], "steps %s are moved %d octaves" % [made[0], Noteer.octaves_off(made[0], -9, 13)])
+
+
+## The score: every bar engraved from the notes that were written.
+func _check_score() -> void:
+	var sheet := _node("Partituur")
+	_press("Hand")
+	_press("Stop")
+	(_node("NaarPartituur") as Button).button_pressed = true
+	await _frames(2)
+	_check((sheet as Control).is_visible_in_tree(), "the button Partituur does not open the score")
+	_check(sheet.get(&"heard") < 0.0, "the score says that something sounds in the silence")
+	sheet.emit_signal(&"pressed")
+	_check(await _until(func() -> bool: return int(_now()["bar_count"]) >= 3, 15.0), "a click on the silent score plays nothing")
+	await _frames(3)
+	var bars: Array = sheet.get(&"_bars")
+	_check(bars.size() >= 2, "%d bars stand in the score" % bars.size())
+	if not bars.is_empty():
+		var newest: Object = bars[-1]
+		_check(not (newest.get(&"notes") as Array).is_empty(), "the bar in the score is empty")
+		_check(newest.get(&"index") == int(_now()["bar_count"]) - 1, "the score is at another bar than the music")
+		_check(absf(float(sheet.get(&"heard")) - float(newest.get(&"index"))) < 1.5, "the quill is at %s in bar %s" % [sheet.get(&"heard"), newest.get(&"index")])
+		for i in range(1, bars.size()):
+			_check(bars[i].index == bars[i - 1].index + 1, "bars are missing from the score")
+			_check(is_equal_approx(bars[i].position.x, bars[i - 1].position.x + bars[i - 1].wide()), "the bars of the score do not join")
+	# Esc folds the score up first, and does not leave.
+	var left := _left
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await _frames(3)
+	_check(_left == left and not (sheet as Control).is_visible_in_tree(), "Esc does not close the score")
+	_press("Stop")
 
 
 func _check_matches() -> void:
@@ -309,6 +366,11 @@ func _shots(dir: String) -> void:
 	_slider("Rust").value = 1.0
 	await _seconds(3.0)
 	await _shot(dir, "05_eb")
+	(_node("NaarPartituur") as Button).button_pressed = true
+	_slider("Rust").value = 0.0
+	_slider("Voortgang").value = 0.9
+	await _seconds(6.0)
+	await _shot(dir, "06_partituur")
 
 
 func _shot(dir: String, name_of_it: String) -> void:

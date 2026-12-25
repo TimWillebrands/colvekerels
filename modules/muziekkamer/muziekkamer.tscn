@@ -13,6 +13,11 @@
 [ext_resource type="Resource" path="res://modules/muziekkamer/wedstrijden/alles_mis.tres" id="11_mis"]
 [ext_resource type="Texture2D" path="res://sfeer/papier/beelden/zegel.png" id="12_zegel"]
 
+[ext_resource type="Script" path="res://modules/muziekkamer/partituur.gd" id="13_partituur"]
+[ext_resource type="Script" path="res://modules/muziekkamer/notenbalk.gd" id="14_balk"]
+[ext_resource type="Shader" path="res://modules/muziekkamer/inkt.gdshader" id="15_inkt"]
+[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/perkament.png" id="16_perkament"]
+
 [sub_resource type="Gradient" id="Lucht_verloop"]
 offsets = PackedFloat32Array(0, 0.65, 1)
 colors = PackedColorArray(0.106, 0.141, 0.251, 1, 0.255, 0.29, 0.353, 1, 0.18, 0.149, 0.133, 1)
@@ -22,6 +27,62 @@ gradient = SubResource("Lucht_verloop")
 width = 8
 height = 256
 fill_to = Vector2(0, 1)
+
+[sub_resource type="Resource" id="Balk_wijs"]
+script = ExtResource("14_balk")
+label = "Wijs"
+clef = 0
+ink = Color(0.169, 0.129, 0.094, 1)
+written_up = Dictionary[String, int]({"blokfluit": -1})
+sinks_under = 54
+instruments = PackedStringArray("viool", "fluit", "blokfluit", "hobo", "hoorn", "sologitaar")
+
+[sub_resource type="Resource" id="Balk_getokkeld"]
+script = ExtResource("14_balk")
+label = "Getokkeld"
+clef = 0
+ink = Color(0.420, 0.290, 0.184, 1)
+written_up = Dictionary[String, int]({"luit": 1, "klokkenspel": -2, "speeldoos": -1})
+sinks_under = 54
+instruments = PackedStringArray("luit", "harp", "cister", "klavecimbel", "speeldoos", "klokkenspel", "glas", "buisklokken", "pizzicato")
+
+[sub_resource type="Resource" id="Balk_strijkers"]
+script = ExtResource("14_balk")
+label = "Strijkers"
+sinks_under = 54
+ink = Color(0.173, 0.373, 0.525, 1)
+instruments = PackedStringArray("strijkers", "tremolo", "koor", "orgel", "zaagstapel")
+
+[sub_resource type="Resource" id="Balk_bas"]
+script = ExtResource("14_balk")
+label = "Bas"
+clef = 2
+ink = Color(0.353, 0.239, 0.157, 1)
+written_up = Dictionary[String, int]({"contrabas": 1, "basgitaar": 1, "sub": 1, "bas": 1, "hakgitaar_links": 1, "hakgitaar_rechts": 1, "scheurgitaar_links": 1, "scheurgitaar_rechts": 1})
+instruments = PackedStringArray("cello", "contrabas", "fagot", "bas", "basgitaar", "sub", "hakgitaar_links", "hakgitaar_rechts", "scheurgitaar_links", "scheurgitaar_rechts")
+
+[sub_resource type="Resource" id="Balk_slagwerk"]
+script = ExtResource("14_balk")
+label = "Slagwerk"
+clef = 3
+ink = Color(0.478, 0.231, 0.133, 1)
+instruments = PackedStringArray("stamp", "stamp_hard", "bastrom", "dreun", "pauken", "ketel", "tom", "snaartrom", "klap", "zuiger", "zoemer", "tamboerijn", "tik", "hihat", "hihat_open", "sis", "ride", "bekken", "china", "ruis_op", "ruis_neer")
+places = PackedInt32Array(1, 1, 1, 0, 2, 3, 4, 5, 5, 3, 2, 7, 7, 9, 9, 9, 8, 10, 11, 10, 10)
+crosses = PackedStringArray("tamboerijn", "tik", "hihat", "hihat_open", "sis", "ride", "bekken", "china", "ruis_op", "ruis_neer")
+
+[sub_resource type="ShaderMaterial" id="Inkt"]
+shader = ExtResource("15_inkt")
+
+[sub_resource type="StyleBoxTexture" id="Muziekpapier"]
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+texture = ExtResource("16_perkament")
+texture_margin_left = 24.0
+texture_margin_top = 24.0
+texture_margin_right = 24.0
+texture_margin_bottom = 24.0
 
 [sub_resource type="ButtonGroup" id="Sturing"]
 
@@ -90,6 +151,16 @@ text = "Kies een stuk en druk op Speel."
 vertical_alignment = 1
 autowrap_mode = 3
 
+[node name="NaarPartituur" type="Button" parent="Scherm/Kamer/Vel/Lijst/Kopregel"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(190, 52)
+size_flags_vertical = 4
+theme_type_variation = &"Keuze"
+tooltip_text = "De muziek als bladmuziek, die geschreven wordt terwijl zij klinkt."
+toggle_mode = true
+text = "Partituur"
+
 [node name="Terug" type="Button" parent="Scherm/Kamer/Vel/Lijst/Kopregel"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -104,6 +175,7 @@ size_flags_vertical = 3
 theme_override_constants/separation = 18
 
 [node name="Links" type="VBoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen"]
+unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(560, 0)
 theme_override_constants/separation = 12
@@ -371,17 +443,24 @@ toggle_mode = true
 button_group = SubResource("Sturing")
 text = "Volg de wedstrijd"
 
-[node name="RijVoortgang" type="HBoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst"]
+[node name="Rijen" type="BoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst"]
+unique_name_in_owner = true
 layout_mode = 2
+vertical = true
+theme_override_constants/separation = 2
+
+[node name="RijVoortgang" type="HBoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="Naam" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijVoortgang"]
+[node name="Naam" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijVoortgang"]
 layout_mode = 2
 custom_minimum_size = Vector2(136, 0)
 theme_type_variation = &"Kop"
 text = "Voortgang"
 
-[node name="Voortgang" type="HSlider" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijVoortgang"]
+[node name="Voortgang" type="HSlider" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijVoortgang"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 84)
@@ -392,7 +471,7 @@ step = 0.01
 script = ExtResource("4_schuif")
 seal = ExtResource("12_zegel")
 
-[node name="VoortgangGetal" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijVoortgang"]
+[node name="VoortgangGetal" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijVoortgang"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(84, 0)
@@ -400,17 +479,18 @@ theme_type_variation = &"Getal"
 text = "0%"
 horizontal_alignment = 2
 
-[node name="RijDruk" type="HBoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst"]
+[node name="RijDruk" type="HBoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen"]
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="Naam" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijDruk"]
+[node name="Naam" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijDruk"]
 layout_mode = 2
 custom_minimum_size = Vector2(136, 0)
 theme_type_variation = &"Kop"
 text = "Druk"
 
-[node name="Druk" type="HSlider" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijDruk"]
+[node name="Druk" type="HSlider" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijDruk"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 58)
@@ -421,7 +501,7 @@ step = 0.01
 script = ExtResource("4_schuif")
 seal = ExtResource("12_zegel")
 
-[node name="DrukGetal" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijDruk"]
+[node name="DrukGetal" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijDruk"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(84, 0)
@@ -429,11 +509,12 @@ theme_type_variation = &"Getal"
 text = "0%"
 horizontal_alignment = 2
 
-[node name="RijRust" type="HBoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst"]
+[node name="RijRust" type="HBoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen"]
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="Naam" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijRust"]
+[node name="Naam" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijRust"]
 layout_mode = 2
 custom_minimum_size = Vector2(136, 0)
 theme_type_variation = &"Kop"
@@ -441,7 +522,7 @@ tooltip_text = "Hoezeer het eb is: links de vloed, rechts de stilte tussen twee 
 mouse_filter = 1
 text = "Rust"
 
-[node name="Rust" type="HSlider" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijRust"]
+[node name="Rust" type="HSlider" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijRust"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 58)
@@ -452,7 +533,7 @@ step = 0.01
 script = ExtResource("4_schuif")
 seal = ExtResource("12_zegel")
 
-[node name="RustGetal" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/RijRust"]
+[node name="RustGetal" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijRust"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(84, 0)
@@ -722,3 +803,41 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 2
 script = ExtResource("6_klavier")
+
+[node name="Muziekpapier" type="PanelContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("Muziekpapier")
+
+[node name="Partituur" type="Control" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Muziekpapier"]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("13_partituur")
+staves = Array[ExtResource("14_balk")]([SubResource("Balk_wijs"), SubResource("Balk_getokkeld"), SubResource("Balk_strijkers"), SubResource("Balk_bas"), SubResource("Balk_slagwerk")])
+
+[node name="Gloed" type="Control" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Muziekpapier/Partituur"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Blad" type="Control" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Muziekpapier/Partituur"]
+unique_name_in_owner = true
+material = SubResource("Inkt")
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 2
+
+[node name="Veer" type="Control" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Muziekpapier/Partituur"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2

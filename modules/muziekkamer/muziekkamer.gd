@@ -5,6 +5,9 @@ extends "res://core/module.gd"
 ## single events, silences parts and tries the instruments, and shows all the
 ## time where the music is.
 ##
+## The button Partituur turns the sheet over: the sliders in one row, and under
+## them the music as a score that is written while it plays (partituur.gd).
+##
 ## The layout and the words are muziekkamer.tscn, the look is
 ## sfeer/papier/thema.tres with muziekkamer_thema.tres over it. The matches it
 ## can play are resources in `matches` (schijnwedstrijd.gd); naspeler.gd sends
@@ -17,11 +20,12 @@ extends "res://core/module.gd"
 ## "mob.spawned", "mob.died", "mob.leaked", "progress.levelup", "tower.built"
 ## and "treasury.picked", as the modules of a real match do. So it does not
 ## belong in a ruleset that has those.
-## Input: Esc goes back to the start menu.
+## Input: Esc goes back from the score, and else to the start menu.
 
 const Klavier = preload("res://modules/muziekkamer/klavier.gd")
 const Naspeler = preload("res://modules/muziekkamer/naspeler.gd")
 const Partijknop = preload("res://modules/muziekkamer/partijknop.gd")
+const Partituur = preload("res://modules/muziekkamer/partituur.gd")
 const Schuif = preload("res://modules/muziekkamer/schuif.gd")
 const Tellamp = preload("res://modules/muziekkamer/tellamp.gd")
 
@@ -35,6 +39,9 @@ const NOTHING := "-"
 @export_range(1, 30) var event_waves := 6
 ## The buttons of the parts; its root runs partijknop.gd.
 @export var part_button: PackedScene
+
+## Between the sliders when they stand in a row, over the score.
+@export_range(0, 100) var row_gap := 34
 
 @export_group("Instruments")
 ## The note an instrument plays when it is chosen and does not say where it
@@ -78,6 +85,7 @@ var _part_names := PackedStringArray()
 @onready var _rest: Schuif = %Rust
 @onready var _beats: Tellamp = %Tellamp
 @onready var _keys: Klavier = %Klavier
+@onready var _score: Partituur = %Partituur
 @onready var _part_list: Container = %Partijlijst
 @onready var _instrument_list: Container = %Instrumentlijst
 @onready var _match_list: Container = %Wedstrijden
@@ -105,6 +113,8 @@ func _module_start() -> void:
 	if trouble != "":
 		_close(trouble)
 		return
+	_music.set_score(true)
+	_music.connect(&"bar_started", _on_bar)
 	_set_hand(true)
 	(%Speel as Button).grab_focus()
 
@@ -112,6 +122,9 @@ func _module_start() -> void:
 func _module_teardown() -> void:
 	set_process(false)
 	_naspeler.stop()
+	if _music != null and is_instance_valid(_music) and _music.is_connected(&"bar_started", _on_bar):
+		_music.disconnect(&"bar_started", _on_bar)
+		_music.set_score(false)
 	_music = null
 
 
@@ -121,19 +134,27 @@ func _process(delta: float) -> void:
 	_naspeler.advance(delta * _speed)
 	if _hand:
 		_drive()
+	_score.heard = _music.heard()
 	_show(_music.state())
 
 
 func _input(event: InputEvent) -> void:
 	if ctx != null and event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
-		ctx.leave()
+		if (%NaarPartituur as Button).button_pressed:
+			(%NaarPartituur as Button).button_pressed = false
+		else:
+			ctx.leave()
 
 
 # --- the controls ------------------------------------------------------------
 
 func _wire() -> void:
 	_on_press(%Terug, ctx.leave)
+	(%NaarPartituur as Button).toggled.connect(_turn_over)
+	_score.pressed.connect(func() -> void:
+		if not _music.state()["playing"]:
+			_play())
 	_on_press(%Speel, _play)
 	_on_press(%Stop, _stop)
 	_on_press(%Gewonnen, _finish.bind(true))
@@ -176,6 +197,7 @@ func _close(why: String) -> void:
 		slider.editable = false
 		slider.focus_mode = Control.FOCUS_NONE
 	_keys.disabled = true
+	(%NaarPartituur as Button).disabled = true
 	set_process(false)
 	(%Terug as Button).grab_focus()
 
@@ -273,6 +295,23 @@ func _audition(midi: int) -> void:
 		_music.audition(_instrument, midi, audition_velocity, audition_seconds)
 
 
+# --- the score ---------------------------------------------------------------
+
+## Between the sheet with everything on it and the score.
+func _turn_over(to_score: bool) -> void:
+	(%Links as Control).visible = not to_score
+	for panel: Control in (%Muziekpapier as Control).get_parent().get_children():
+		if panel != %Muziekpapier and not panel.is_ancestor_of(_progress):
+			panel.visible = not to_score
+	(%Muziekpapier as Control).visible = to_score
+	(%Rijen as BoxContainer).vertical = not to_score
+	(%Rijen as BoxContainer).add_theme_constant_override(&"separation", row_gap if to_score else 2)
+
+
+func _on_bar(now: Dictionary) -> void:
+	_score.begin_bar(now, _music.score())
+
+
 # --- the lists ---------------------------------------------------------------
 
 func _choice(text: String, group: ButtonGroup, action: Callable) -> Button:
@@ -321,6 +360,8 @@ func _list_matches() -> void:
 
 func _list_instruments(instruments: Array) -> void:
 	_instruments = instruments
+	for instrument: Dictionary in instruments:
+		_score.names[instrument["id"]] = instrument["label"]
 	_clear(_instrument_list)
 	_keys.disabled = instruments.is_empty()
 	(%InstrumentenUitleg as Label).text = no_instruments_text if instruments.is_empty() else instruments_text

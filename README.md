@@ -237,6 +237,7 @@ For the cheese market:
 | A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
 | An instrument of the music | `modules/muziek/klanken/*.tres` | Its samples and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
 | The music room: its made-up matches, its words and layout | `modules/muziekkamer/wedstrijden/*.tres`, `modules/muziekkamer/muziekkamer.tscn` | A match: `seconds`, `waves`, `won`, and the curves `spirits` and `leaks` over its length. |
+| The score in the music room | `modules/muziekkamer/muziekkamer.tscn`, node `%Partituur` | `staves` (each a `Notenbalk`: its name, clef, ink, `instruments`, and where drums stand), the sizes, the ink, `unsteady` and the blots, the words. The signs are the font Veennoten: a part of Bravura under the OFL, see `sfeer/papier/letters/OFL-Veennoten.txt`. |
 
 For the park, De Warande (chapter 2):
 
@@ -723,6 +724,16 @@ tower and amber are only heard in a lull), and the keys play one
 instrument of the track, laid round the note it is at home on: a kick is
 tried as a kick.
 
+`Partituur` in the head of the room turns the sheet over to the score, which
+writes itself while the music plays (Esc turns it back). The bar that began
+stands there in thin ink and a quill writes it out as it is heard. It has the
+clefs, signatures, beams, dynamics and numerals of a printed score; for who
+does not read those, a trail shows how long a note is, a glow what sounds and
+the margin who plays. Red notes are stingers: the music answering the game.
+As madness rises the lines waver and the ink blots. An instrument that is on
+no staff of `%Partituur` is written on the top one, so put a new one in the
+`instruments` of a staff.
+
 ```sh
 godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
   --level=res://tests/kaasmarkt_baan.tscn --muziek-zonder-beeld \
@@ -935,7 +946,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `begin(kind, aim)` and `draw(kind, from, aim, lift)` (a drawn kind: where it begins, and drawn out from there), `placing()` (what the ghost shows now), `hand_keys()`, `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 | `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, the line on its gate and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `request_start(chapter)`, `request_return()`, `request_cancel()` |
-| `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the rest, whether it is a lull or a run-up, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `set_rest(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)` |
+| `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the rest, whether it is a lull or a run-up, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `set_rest(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)`, and for drawing the music `set_score(on)`, `score()` (the notes of the bar that plays), `heard()` (bars since the start) |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`,

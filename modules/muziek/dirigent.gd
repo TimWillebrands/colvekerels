@@ -120,6 +120,9 @@ var follows := false
 ## may be late without a gap in the music.
 var cushion := 0.08
 
+## Keep the notes of the bar that plays, for whoever draws them (written()).
+var note_down := false
+
 var _stuk: Stuk
 var _orkest: Orkest
 var _playing := false
@@ -176,6 +179,8 @@ var _muted: Dictionary = {}    # index of a part -> true
 # notes on their way
 var _events: Dictionary = {}    # tick -> Array of [on, voice, midi, velocity, serial]
 var _ringing: Dictionary = {}   # voice * 256 + midi -> serial
+var _written: Array[Array] = []
+var _answering := false        # what is written now is a stinger
 var _serial := 0
 var _voice_ids: Array[StringName] = []
 var _stings: Array[StringName] = []
@@ -327,6 +332,23 @@ func hand(sheet_in: Dictionary) -> bool:
 	if _sheets.size() > MOST_SHEETS:
 		_sheets = [waiting]
 	return true
+
+
+## The notes of the bar that plays, when `note_down` is on: [begin and end as
+## fractions of the bar, instrument, midi, velocity, whether a stinger]. As
+## composed: not the few milliseconds a player is early. Stingers come into it
+## while the bar plays, and may begin or end past it.
+func written() -> Array[Array]:
+	return _written
+
+
+## Bars since the start, as a fraction, `ago` seconds before the tick written
+## now. Below zero when nothing plays.
+func place(ago: float = 0.0) -> float:
+	if not _playing or _bars == 0:
+		return -1.0
+	var ticks := float(_tick - _bar_tick) - ago * _tempo / 60.0 * TICKS
+	return maxf(_bars - 1 + minf(ticks / _bar_ticks, 1.0), 0.0)
 
 
 ## Where the music is, for whoever shows it.
@@ -610,6 +632,7 @@ func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 	_chords = Patroon.events(_zin.chords, _bar, round)
 	_rng.seed = hash([_stuk.seed, _bars])
 	_orkest.refresh()
+	_written = []
 	for i in _stuk.parts.size():
 		if _stuk.parts[i] != null:
 			_write_part(i, _stuk.parts[i], round)
@@ -1073,6 +1096,9 @@ func _write(text: String, bar: int, round: int, from_tick: int, instrument: Stri
 			loud *= 1.0 + _rng.randf_range(-wander, wander)
 		var ticks := span * length * (0.5 if word["short"] else 1.0)
 		for i in notes.size():
+			if note_down:
+				var from := float(from_tick - _bar_tick) / _bar_ticks + begin
+				_written.append([from, from + span / _bar_ticks, instrument, int(notes[i]) + transpose, loud, _answering])
 			_schedule(instrument, int(notes[i]) + transpose, on + int(round(i * roll_ms * ticks_per_ms)), ticks, loud)
 
 
@@ -1177,9 +1203,11 @@ func _on_beat(tick: int) -> void:
 		_sting_rounds[id] = round + 1
 		for steek: Steek in _stuk.stingers:
 			if steek != null and steek.id == id:
+				_answering = true
 				_write(steek.pattern, 0, round, tick, steek.instrument, steek.kind, steek.octave,
 						_key_note(steek.note) if steek.follow_key else steek.note,
 						steek.chord_notes, 0, steek.velocity, steek.length, 0.0, 0.0, 0.0)
+				_answering = false
 	_stings.clear()
 
 
