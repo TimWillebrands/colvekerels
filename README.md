@@ -1293,6 +1293,6 @@ the file.
 
 ## Licence
 
-De Twaalf Werken Licentie, in `LICENSE.md`. Playing is free; for anything else
-there is a cat, a cow and a sofa. The work of others in here keeps its own
+De Twaalf Werken Licentie, in `LICENSE.md`. Playing is free; copying and
+changing the game has conditions. The work of others in here keeps its own
 licence.
