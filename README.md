@@ -790,9 +790,10 @@ the `.import` that keeps Godot from compressing them.
 The engine is barelymusician 0.8.5 (MIT), in `addons/barelymusician/`;
 `HERKOMST.md` there says where each file comes from. It was chosen for its
 clock: notes land on the sample they were written for, also while the tempo
-moves. Only `modules/muziek/orkest.gd` talks to it. The Linux library is
-built by `tools/bouw_barelymusician.sh`, with one patch against a crash when
-Godot closes after music played. Without the addon the game runs, silent.
+moves. Only `modules/muziek/orkest.gd` talks to it. The Linux and macOS
+libraries include a patch for a crash when Godot closes. To rebuild on a
+Mac with the Xcode Command Line Tools and CMake, run
+`tools/bouw_barelymusician.sh macos`. Without the addon the game runs, silent.
 
 ## Layout
 
@@ -1105,6 +1106,14 @@ would have to change for anything competitive.
 
 ## Tests
 
+On macOS the test runner needs Bash 5, GNU find, GNU coreutils and flock.
+With Homebrew, run these commands before the tests in the same shell.
+
+```sh
+brew install bash findutils coreutils flock
+export PATH="$(brew --prefix findutils)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$PATH"
+```
+
 ```sh
 GODOT=/path/to/godot tests/alles.sh             # every test, side by side
 GODOT=/path/to/godot tests/alles.sh loop smoke  # only the tests named
@@ -1284,10 +1293,8 @@ the file.
 - A wave lands on its bar when the ebb is ten bars or longer (the 25 seconds
   of the cheese market are). In a shorter ebb the tempo cannot bend enough
   and the wave comes up to a third of a bar off.
-- The music engine is tried on Linux, and on Windows only under wine. The
-  Windows and macOS libraries in `addons/barelymusician/bin/` are the maker's
-  own, without the patch against the crash when Godot closes after music
-  played. Under wine the Windows one closes cleanly; should it crash on a real
+- The Windows music library is the upstream release without the shutdown
+  patch. Under wine it closes cleanly. Should it crash on a real
   Windows, `tools/bouw_barelymusician.sh windows` builds a patched one.
 - The game's icon is still Godot's own (`icon.svg`).
 - The figures' movements were judged from pictures, not from playing. The
