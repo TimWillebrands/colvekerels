@@ -10,9 +10,9 @@ are never edited by hand. Every sound is deterministic: each one seeds its own
 random generator from its name, so running the script again gives the same
 bytes.
 
-The palette follows the design: wood, bells (a carillon), wind and a little
-reed organ, never arcade bleeps. Files are 16-bit mono at 44.1 kHz, peak at
--1 dBFS, high-passed against DC, faded in and out so they never click. How
+The palette follows the design: wood, bells and wind, never arcade bleeps, and
+no melodies: those are the music's. Files are 16-bit mono at 44.1 kHz, peak
+at -1 dBFS, high-passed against DC, faded in and out so they never click. How
 loud each plays in the game is set in the effect table, not here.
 """
 
@@ -211,38 +211,6 @@ def pluck(freq: float, seconds: float, rng: np.random.Generator, damping: float 
 	return out
 
 
-def organ(freq: float, seconds: float, rng: np.random.Generator, release: float = 0.08) -> np.ndarray:
-	"""A reedy street-organ pipe, slightly out of tune with itself."""
-	t = times(seconds + release)
-	vib = 1.0 + 0.003 * np.sin(2 * np.pi * 5.5 * t)
-	phase = 2 * np.pi * np.cumsum(freq * vib) / SR
-	out = np.zeros_like(t)
-	for h, loud in enumerate([1.0, 0.45, 0.6, 0.22, 0.32, 0.1, 0.15, 0.06], start=1):
-		out += loud * (np.sin(h * phase) + 0.5 * np.sin(h * phase * 1.004 + 1.0))
-	env = np.ones_like(t)
-	a = count(0.03)
-	env[:a] = np.linspace(0, 1, a)
-	r = count(release)
-	env[-r:] *= np.linspace(1, 0, r) ** 2
-	out = lowpass(out * env, 3200)
-	breath = bandpass(noise(rng, len(t) / SR), 1000, 4000) * env * 0.04
-	return out + breath
-
-
-def phrase(rng: np.random.Generator, notes, step: float, ring: float = 2.2, root: float = 392.0, accents=None) -> np.ndarray:
-	"""A carillon phrase: notes in semitones from the root; None is a rest.
-	A note given as a tuple is a chord."""
-	out = silence(0.01)
-	for i, n in enumerate(notes):
-		if n is None:
-			continue
-		chord = n if isinstance(n, tuple) else (n,)
-		gain = 1.0 if accents is None else accents[i]
-		for c in chord:
-			out = place(out, bell(note(c, root), ring, rng), i * step, gain / len(chord) ** 0.5)
-	return out
-
-
 # --- the sounds --------------------------------------------------------------
 
 
@@ -364,65 +332,6 @@ def duit(rng):
 	x = metal(2350, 0.35, rng)
 	x = place(x, 0.35 * metal(3520, 0.2, rng), 0.035)
 	return x
-
-
-def kaas_weg(rng):
-	# A cheese stolen: two sour notes from the street organ, falling a semitone.
-	x = organ(note(2), 0.18, rng)
-	x = place(x, organ(note(1) * 0.993, 0.42, rng, release=0.15), 0.22)
-	return room(x, rng, 0.4, 0.2)
-
-
-GOLF_PHRASES = [
-	[0, 4, 7, 12],
-	[7, 4, 0, 4, 7],
-	[0, 2, 4, 7, None, 4],
-	[12, 7, 9, 4, 7],
-	[0, 7, 5, 4, 2, 0],
-	[0, 4, 7, 12, 7, (12, 16)],
-]
-
-
-def golf(i):
-	def make(rng):
-		return phrase(rng, GOLF_PHRASES[i], 0.27, ring=2.0)
-	make.__name__ = "golf_%d" % (i + 1)
-	return make
-
-
-def golf_klaar(rng):
-	# A wave beaten: a bright run up and a ringing chord.
-	return phrase(rng, [0, 4, 7, 12, 16, None, (12, 16, 19)], 0.09, ring=1.8, root=523.25)
-
-
-def niveau(rng):
-	# A level gained: three rising bells and a sparkle above them.
-	x = phrase(rng, [7, 12, 16], 0.11, ring=1.6)
-	t = times(0.8)
-	sparkle = sum(np.sin(2 * np.pi * f * t) * np.exp(-t / 0.15) for f in [2093, 2637, 3136])
-	return place(x, 0.06 * sparkle * envelope(len(t), 0.01, 1e9), 0.3)
-
-
-def ontgrendeld(rng):
-	# A tower unlocked for the team: a deep bell under a rising fifth.
-	x = bell(note(-12), 2.8, rng)
-	x = place(x, 0.7 * phrase(rng, [0, 7, (12, 16)], 0.16, ring=2.0), 0.12)
-	return x
-
-
-def gewonnen(rng):
-	# Won: the carillon plays out over a held organ chord.
-	x = phrase(rng, [0, 4, 7, 12, None, 7, 12, (16, 19, 24)], 0.2, ring=2.4)
-	pad = sum(organ(note(n - 12), 1.8, rng, release=0.6) for n in [0, 4, 7])
-	return place(x, 0.12 * pad, 0.8)
-
-
-def verloren(rng):
-	# Lost: a slow fall in minor and one low bell. Deadpan, not tragic.
-	x = phrase(rng, [7, 3, 0, None, -5], 0.42, ring=2.4)
-	x = place(x, 1.1 * bell(note(-17), 3.0, rng, bright=0.5), 1.68)
-	pad = sum(organ(note(n - 12), 1.6, rng, release=0.5) for n in [0, 3, 7])
-	return place(x, 0.08 * pad, 0.0)
 
 
 def knal(rng):
@@ -556,8 +465,7 @@ def sfeer(rng):
 SOUNDS = [
 	slag_zacht, slag_hard, bal_raak, geest_weg, bullebak_weg, pijl, windvlaag,
 	ijspegel_schot, ijs_raak, toren_bouw, toren_klaar, toren_verkocht, duit,
-	kaas_weg, *[golf(i) for i in range(len(GOLF_PHRASES))], golf_klaar, niveau,
-	ontgrendeld, gewonnen, verloren, knal, inslag, tokkel_grijp, tokkel_los, springplank, klik, open_, dicht, fout, sfeer,
+	knal, inslag, tokkel_grijp, tokkel_los, springplank, klik, open_, dicht, fout, sfeer,
 ]
 LOOPS = {"sfeer"}
 

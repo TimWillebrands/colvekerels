@@ -1,5 +1,5 @@
 extends "res://core/module.gd"
-## Checks that a kolver's doll takes shape as its player grows and wears its
+## Checks that a kolver's doll takes shape as its player takes nodes and wears its
 ## player's hat (offline host):
 ##
 ##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
@@ -11,10 +11,16 @@ extends "res://core/module.gd"
 ##
 ## A new player's doll is a blank of bare wood with the first hat. Another hat
 ## and another face can be asked for, a hat that does not exist cannot. A
-## class's figure keeps hat and face and brings its kit. Levels bring what
-## the figure's scene plans for them (parts, paint) and the doll's own build,
-## whole at its `own_shape_level`; the same face makes the same
-## doll and another face another. Nothing of it raises an engine error.
+## class's figure keeps hat and face and brings its tool. A level gained
+## changes nothing on the doll; a node taken of the web does, through the real
+## progress service: how many decides what the figure's scene plans for it
+## (parts, paint) and how far its build is its own, which ones decide its
+## trimmings and accents. Every node shows something the doll knows and every
+## big one a trimming no other node has; two branches make two looks, and a
+## node of another class's arm brings something of that arm. Another class
+## takes it all back, another figure of the same player shows it all at once.
+## The same face makes the same doll and another face another. Nothing of it
+## raises an engine error.
 ## match.reset makes it a blank again, hat on.
 ## tests/hoeden_net.sh checks hats between players and the file that keeps a
 ## player's choice.
@@ -39,6 +45,7 @@ var _ears := Ears.new()
 var _me := 0
 var _kolver: Node3D
 var _changes: Array[Dictionary] = []
+var _web: Groeiweb
 
 
 func _module_setup() -> void:
@@ -51,6 +58,7 @@ func _module_start() -> void:
 	var hats := ctx.service(&"hats")
 	var classes := ctx.service(&"classes")
 	var progress := ctx.service(&"progress")
+	_web = progress.get(&"web")
 	_me = ctx.net.local_id()
 	while kolvers.local_kolver() == null:
 		await get_tree().physics_frame
@@ -66,7 +74,7 @@ func _module_start() -> void:
 	if _figure() == null:
 		return _finish()
 	var look := _look()
-	_check(int(look["level"]) == 1, "a new doll is of level 1 (%d)" % int(look["level"]))
+	_check(int(look["taken"]) == 0, "a new doll shows no nodes (%d)" % int(look["taken"]))
 	_check(not _has_any(look, ["Neus", "OogL", "OogR", "Haar", "Knopen"] + MOUTHS), "a blank has no face (%s)" % [look["parts"]])
 	_check((look["painted"] as Array).is_empty(), "a blank is bare wood (%s)" % [look["painted"]])
 	_check(is_zero_approx(float(look["own"])), "a blank has the build of every blank (%.2f)" % float(look["own"]))
@@ -93,7 +101,7 @@ func _module_start() -> void:
 	var last: Dictionary = _changes.back() if not _changes.is_empty() else {}
 	_check(last.get("peer") == _me and last.get("hat") == second and last.get("face") == 4242, "hat.changed tells it (%s)" % [last])
 
-	# A class's figure keeps hat and face, and brings its kit.
+	# A class's figure keeps hat and face, and brings its tool.
 	var blank := _figure()
 	_check(_has_any(_look(), ["Mokerkop"]), "the Mepper's doll holds a hammer")
 	classes.request_class("bouwkundige")
@@ -103,46 +111,101 @@ func _module_start() -> void:
 	_check(int(look["face"]) == 4242 and _hat_on_head() == second, "which keeps face and hat (%d, %s)" % [int(look["face"]), _hat_on_head()])
 	_check(_has_any(look, ["Blad"]) and not _has_any(look, ["Mokerkop", "Kolfkop"]), "and has the kit of its class only (%s)" % [look["parts"]])
 
-	# The first level gained shows already.
-	var shown_before := (look["parts"] as Array).size() + (look["painted"] as Array).size()
-	await _grow_to(2, progress)
+	# Levels gained and not spent change nothing.
+	var before := _state()
+	await _grow_to(12, progress)
+	_check(_state() == before, "twelve levels gained and no point spent leave the doll alone")
+	_check(int(progress.points(_me)) >= 12, "while there are points to spend (%d)" % int(progress.points(_me)))
+
+	# The first node taken shows, popping in.
+	classes.request_class("mepper")
+	await _wait(0.3)
+	_check(int(_look()["taken"]) == 0, "the start of a class is given, not taken")
+	progress.request_web_node("vaste_hand")
+	await _wait(0.1)
+	var midway := float((_look()["accent"] as Dictionary)["BovenL"])
+	await _wait(1.0)
 	look = _look()
-	_check(int(look["level"]) == 2, "the doll follows its player's level (%d)" % int(look["level"]))
-	_check((look["parts"] as Array).size() + (look["painted"] as Array).size() > shown_before, "the first level gained brings something (%s, %s)" % [look["parts"], look["painted"]])
-	_check(_not_as_planned(look).is_empty(), "at level 2 it shows what its scene says, no more (%s)" % [_not_as_planned(look)])
+	_check(int(look["taken"]) == 1 and _has_any(look, ["Neus"]) and (look["painted"] as Array).has("huid"), "the first node taken gives it a nose and a skin (%s, %s)" % [look["parts"], look["painted"]])
+	_check(midway < 1.08 and is_equal_approx(float((look["accent"] as Dictionary)["BovenL"]), 1.08), "its arms flow thicker (%.3f, then %.3f)" % [midway, float((look["accent"] as Dictionary)["BovenL"])])
+	_check(_not_as_planned(look).is_empty(), "it shows what its scene and its nodes say, no more (%s)" % [_not_as_planned(look)])
 	_check(float(look["own"]) > 0.0 and float(look["own"]) < 1.0, "its build is on its way (%.2f)" % float(look["own"]))
 
-	# At the level of its own shape: its own doll.
-	var grown := int(_figure().get(&"own_shape_level"))
-	await _grow_to(grown, progress)
+	# Two branches of one class: as many nodes, two looks.
+	await _take(["zware_kop", "dwars_erdoor", "stoommoker"], progress)
+	var one := _look()
+	_check(_has_any(one, ["Ketel"]) and not _has_any(one, ["EpauletL"]), "the middle branch ends in a boiler on the back (%s)" % [one["parts"]])
+	_check(_not_as_planned(one).is_empty(), "and shows what it should (%s)" % [_not_as_planned(one)])
+
+	# Another class gives every point back, and the doll goes back with it.
+	classes.request_class("bouwkundige")
+	await _wait(0.5)
 	look = _look()
+	_check(int(look["taken"]) == 0 and not _has_any(look, ["Ketel", "Neus"]) and (look["painted"] as Array).is_empty() and is_zero_approx(float(look["own"])), "another class makes it a blank again (%s)" % [look["parts"]])
+	_check(is_equal_approx(float((look["accent"] as Dictionary)["BovenL"]), 1.0), "with a blank's arms")
+	_check(int(look["face"]) == 4242 and _hat_on_head() == second, "hat and face stay (%d, %s)" % [int(look["face"]), _hat_on_head()])
+	classes.request_class("mepper")
+	await _wait(0.3)
+	await _take(["vaste_hand", "smidsvuur", "losse_pols", "volle_zwaai"], progress)
+	var two := _look()
+	_check(int(one["taken"]) == int(two["taken"]) and one["painted"] == two["painted"] and is_equal_approx(float(one["own"]), float(two["own"])), "another branch as long shapes the doll as far")
+	_check(_has_any(two, ["EpauletL"]) and _has_any(two, ["Schort"]) and not _has_any(two, ["Ketel"]), "but dresses it otherwise (%s)" % [two["parts"]])
+	_check(one["accent"] != two["accent"], "and builds it otherwise")
+
+	# Over the bridge into another arm.
+	await _take(["hamerslag", "aambeeld", "eelt", "zuinig", "koopmansgeest"], progress)
+	look = _look()
+	_check(_has_any(look, ["Buidel"]) and _has_any(look, ["EpauletL"]) and _has_any(look, ["Mokerkop"]), "a Mepper who crosses into the Bouwkundige's arm gets a purse and keeps the rest (%s)" % [look["parts"]])
 	var mouths := 0
 	for mouth in MOUTHS:
 		mouths += 1 if _has_any(look, [mouth]) else 0
 	_check(mouths == 1, "a doll has one mouth (%d)" % mouths)
-	_check(_has_any(look, ["Neus"]) and _has_any(look, ["OogL"]) and (look["painted"] as Array).has("jas"), "at level %d it has a face and a painted coat (%s, %s)" % [grown, look["parts"], look["painted"]])
-	_check(_not_as_planned(look).is_empty(), "and shows what its scene says, no more (%s)" % [_not_as_planned(look)])
-	_check(is_equal_approx(float(look["own"]), 1.0), "its build is its own (%.2f)" % float(look["own"]))
+	var whole := int(_figure().get(&"own_shape_at"))
+	_check(int(look["taken"]) >= whole and is_equal_approx(float(look["own"]), 1.0), "with %d nodes its build is its own (%.2f)" % [int(look["taken"]), float(look["own"])])
+	_check(_not_as_planned(look).is_empty(), "and it shows what it should (%s)" % [_not_as_planned(look)])
 	_check(_hat_on_head() == second, "the hat stays on while it grows")
 
-	# Past everything the scene plans: levels that bring nothing new.
-	var done := grown
-	for plan: Dictionary in [_figure().get(&"appears_at"), _figure().get(&"kit"), _figure().get(&"painted_at")]:
-		for at: int in plan.values():
-			done = maxi(done, at)
-	await _grow_to(done + 1, progress)
-	look = _look()
-	_check(_not_as_planned(look).is_empty(), "at level %d it is all there (%s)" % [done + 1, _not_as_planned(look)])
-	_check(_ears.heard.is_empty(), "growing raises no error, also when a level brings nothing (%s)" % [_ears.heard])
+	# The match gives this kolver another figure: it shows all of it at once.
+	var kept := _state()
+	kolvers.set_look(_me, load("res://modules/kolvers/figuren/mepper.tscn"))
+	_check(_state() == kept, "a new figure of the same player shows the same at once")
+
+	# Every node of the web.
+	var unknown: Array[String] = []
+	var plain: Array[String] = []
+	var trimmings: Dictionary = _figure().get(&"trimmings")
+	var accents: Dictionary = _figure().get(&"accents")
+	for knoop in _web.nodes:
+		if knoop.size == "start":
+			continue
+		if knoop.shows.is_empty():
+			plain.append(knoop.id)
+		for dress: String in knoop.shows:
+			if not trimmings.has(dress) and not accents.has(dress):
+				unknown.append("%s: %s" % [knoop.id, dress])
+		if knoop.size == "groot":
+			var own := knoop.shows.keys().filter(func(dress: String) -> bool:
+				return trimmings.has(dress) and _web.nodes.all(func(other: Webknoop) -> bool: return other == knoop or not other.shows.has(dress)))
+			if own.is_empty():
+				plain.append(knoop.id)
+	_check(unknown.is_empty(), "the doll knows everything the web can show (%s)" % [unknown])
+	_check(plain.is_empty(), "every node shows something, a big one something of its own (%s)" % [plain])
+	var missing: Array[String] = []
+	for dress: String in trimmings:
+		for part: String in trimmings[dress]:
+			if _figure().find_child(part, true, false) == null:
+				missing.append(part)
+	_check(missing.is_empty(), "the model has every trimming (%s)" % [missing])
+	_check(_ears.heard.is_empty(), "growing raises no error (%s)" % [_ears.heard])
 
 	# The same face makes the same doll, another face another.
-	var twin := await _doll({"level": grown, "face": 4242})
-	var other := await _doll({"level": grown, "face": 4243})
-	var blank_doll := await _doll({"level": 1, "face": 4242})
+	var twin := await _doll({"taken": whole, "face": 4242})
+	var other := await _doll({"taken": whole, "face": 4243})
+	var blank_doll := await _doll({"taken": 0, "face": 4242})
 	_check(_same(twin, _figure()), "the same face makes the same doll")
 	_check(not _same(twin, other), "another face makes another doll")
 	_check(not _same(twin, blank_doll), "a doll's own build is not the blank's")
-	var blank_other := await _doll({"level": 1, "face": 4243})
+	var blank_other := await _doll({"taken": 0, "face": 4243})
 	_check(_same(blank_doll, blank_other), "every blank has the same build")
 	for doll: Node in [twin, other, blank_doll, blank_other]:
 		doll.queue_free()
@@ -151,9 +214,33 @@ func _module_start() -> void:
 	ctx.bus.emit(&"match.reset", {})
 	await _wait(0.5)
 	look = _look()
-	_check(int(look["level"]) == 1 and not _has_any(look, ["Neus"]) and (look["painted"] as Array).is_empty(), "match.reset makes it a blank again (level %d, %s)" % [int(look["level"]), look["parts"]])
+	_check(int(look["taken"]) == 0 and not _has_any(look, ["Neus", "Buidel", "EpauletL"]) and (look["painted"] as Array).is_empty(), "match.reset makes it a blank again (%d nodes, %s)" % [int(look["taken"]), look["parts"]])
 	_check(hats.hat_of(_me) == second and _hat_on_head() == second, "with its hat on (%s)" % _hat_on_head())
+	_check(_ears.heard.is_empty(), "none of it raised an error (%s)" % [_ears.heard])
 	_finish()
+
+
+## Takes these nodes the way the book asks for them, and gives the doll time.
+func _take(ids: Array[String], progress: Object) -> void:
+	for id in ids:
+		progress.request_web_node(id)
+		await _wait(0.1)
+	await _wait(1.0)
+	var held: Array[String] = []
+	for node: Dictionary in progress.web_nodes(_me):
+		if node["taken"]:
+			held.append(node["id"])
+	_check(ids.all(func(id: String) -> bool: return held.has(id)), "the player takes %s" % ", ".join(ids))
+
+
+## Everything of the doll that could change: what look() says and where every
+## part stands.
+func _state() -> Dictionary:
+	var state := _look()
+	state.erase("hat")
+	for part in _figure().find_children("*", "MeshInstance3D", true, false):
+		state[str(part.name)] = [(part as Node3D).visible, (part as Node3D).transform]
+	return state
 
 
 ## Experience until the player is of `level`, then time for the doll to change.
@@ -187,24 +274,34 @@ func _same(a: Node3D, b: Node3D) -> bool:
 	return true
 
 
-## What the doll shows that its scene does not plan for its level, and what
-## it plans that the doll does not show: `appears_at`, `kit` and `painted_at`
-## of pop.gd. The mouth and the moustache depend on the face and are left out.
+## What the doll shows that is not planned for its player, and what is planned
+## that it does not show: `appears_at` and `painted_at` of pop.gd for how many
+## nodes they took, `trimmings` for which, and `kit`. The mouth and the
+## moustache depend on the face and are left out.
 func _not_as_planned(look: Dictionary) -> Array[String]:
 	var figure := _figure()
-	var level := int(look["level"])
-	var plan: Dictionary = (figure.get(&"appears_at") as Dictionary).duplicate()
-	plan.merge(figure.get(&"kit") as Dictionary, true)
+	var held: Array[String] = []
+	for node: Dictionary in ctx.service(&"progress").web_nodes(_me):
+		if node["taken"] and node["size"] != "start":
+			held.append(node["id"])
+	var plan := {}
+	var appears_at: Dictionary = figure.get(&"appears_at")
+	for part: String in appears_at:
+		plan[part] = int(appears_at[part]) > 0 and held.size() >= int(appears_at[part])
+	var trimmings: Dictionary = figure.get(&"trimmings")
+	for dress: String in trimmings:
+		var lent := _web.nodes.any(func(knoop: Webknoop) -> bool: return held.has(knoop.id) and knoop.shows.has(dress))
+		for part: String in trimmings[dress]:
+			plan[part] = lent
+	for part: String in figure.get(&"kit"):
+		plan[part] = true
 	var wrong: Array[String] = []
 	for part: String in plan:
-		if part == "Mond" or part == "Snor":
-			continue
-		var planned := int(plan[part]) > 0 and level >= int(plan[part])
-		if planned != (look["parts"] as Array).has(part):
+		if part != "Mond" and part != "Snor" and plan[part] != (look["parts"] as Array).has(part):
 			wrong.append(part)
 	var paint_plan: Dictionary = figure.get(&"painted_at")
 	for paint: String in paint_plan:
-		if (level >= int(paint_plan[paint])) != (look["painted"] as Array).has(paint):
+		if (held.size() >= int(paint_plan[paint])) != (look["painted"] as Array).has(paint):
 			wrong.append(paint)
 	return wrong
 

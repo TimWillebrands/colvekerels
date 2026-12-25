@@ -19,8 +19,8 @@ extends SUCC
 ## A figure that moves has show_motion() and gesture(), like figuur.gd: the
 ## kolver tells it every frame how it moves, on every peer. A figure without
 ## them stands still and is only squashed to crouch. A figure with
-## show_traits(), like pop.gd, is told what is known of its player (level,
-## face, hat) with show_traits() here; a new figure is told again.
+## show_traits(), like pop.gd, is told what is known of its player (taken,
+## shows, face, hat) with show_traits() here; a new figure is told again.
 ##
 ## The ground: each tick the local kolver looks at what it stands on. A body
 ## in group "drassig" that no piece in `firm_ground` covers is bog. In the bog

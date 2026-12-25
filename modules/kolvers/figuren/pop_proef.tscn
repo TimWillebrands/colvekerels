@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://modules/kolvers/figuren/pop_proef.gd" id="1_proef"]
-[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/pop.tscn" id="2_pop"]
+[ext_resource type="Resource" path="res://modules/aanwas/groeiweb.tres" id="2_web"]
 [ext_resource type="PackedScene" path="res://modules/kolvers/figuren/mepper.tscn" id="3_mepper"]
 [ext_resource type="PackedScene" path="res://modules/kolvers/figuren/bouwkundige.tscn" id="4_bouwkundige"]
 [ext_resource type="PackedScene" path="res://modules/kolvers/figuren/hardrijder.tscn" id="5_hardrijder"]
@@ -32,7 +32,13 @@ size = Vector2(60, 60)
 
 [node name="PopProef" type="Node3D"]
 script = ExtResource("1_proef")
-figures = Array[PackedScene]([ExtResource("2_pop"), ExtResource("3_mepper"), ExtResource("4_bouwkundige"), ExtResource("5_hardrijder")])
+figures = Dictionary[String, PackedScene]({
+"mepper": ExtResource("3_mepper"),
+"bouwkundige": ExtResource("4_bouwkundige"),
+"hardrijder": ExtResource("5_hardrijder")
+})
+web = ExtResource("2_web")
+goals = PackedStringArray("", "stoommoker", "kanonskogel", "volle_zwaai", "meesterhand", "koopmansgeest", "lange_arm", "elfstedenbenen", "kermisvlucht", "wadloper")
 hats = Array[PackedScene]([ExtResource("6_puntmuts"), ExtResource("7_kaasbol"), ExtResource("8_theepot"), ExtResource("9_molen"), ExtResource("10_kachelpijp"), ExtResource("11_klomp"), ExtResource("12_steelpan"), ExtResource("13_bloempot")])
 
 [node name="Lucht" type="WorldEnvironment" parent="."]

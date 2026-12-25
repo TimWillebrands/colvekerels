@@ -3,12 +3,5 @@
 [ext_resource type="PackedScene" path="res://modules/kolvers/figuren/pop.tscn" id="1_pop"]
 
 [node name="Hardrijder" instance=ExtResource("1_pop")]
-kit = Dictionary[String, int]({
-"Kolfkop": 1,
-"SchaatsL": 11,
-"SchaatsR": 11,
-"Sjaal": 6,
-"SjaalAchter": 6,
-"SjaalVoor": 6
-})
+kit = PackedStringArray("Kolfkop")
 coat = Color(0.17254902, 0.5372549, 0.47058824, 1)

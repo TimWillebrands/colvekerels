@@ -9,9 +9,8 @@ extends "res://core/module.gd"
 ## Ball trails and the ambience are separate properties below.
 ##
 ## No service. Uses services "kolvers" (position_of), "balls" (ball_ids,
-## ball_position, ball_heat), "arena" (markers "pad") and "music" (available:
-## while it plays, a reaction with sound_yields_to_music keeps its sound to
-## itself), all optional.
+## ball_position, ball_heat), "arena" (markers "pad") and "music" (answers:
+## an event the music answers makes no sound here), all optional.
 ## Bus: listens to every event named in `effects`, plus "arena.loaded" and
 ## "match.reset". Emits nothing.
 ## Audio buses: makes "Effecten", "Muziek" and "Scherm" under Master when
@@ -30,7 +29,7 @@ const Vonk = preload("res://modules/effecten/vonk.gd")
 	set(value):
 		effects_volume_db = value
 		_set_bus_volume(&"Effecten", value)
-## The ambience loop and the stingers (waves, win, lose, level up).
+## The ambience loop, and the music when it plays on this bus.
 @export_range(-60.0, 12.0, 0.5) var music_volume_db := 0.0:
 	set(value):
 		music_volume_db = value
@@ -54,7 +53,7 @@ const Vonk = preload("res://modules/effecten/vonk.gd")
 ## Sounds in the world that may play at once; the oldest is cut after that.
 ## Read once.
 @export_range(4, 64) var voices_3d := 24
-## Flat sounds (interface, stingers) that may play at once. Read once.
+## Flat sounds (the interface) that may play at once. Read once.
 @export_range(2, 16) var voices_flat := 8
 ## Distance in metres at which a world sound is at its own volume; it gets
 ## quieter beyond.
@@ -224,10 +223,10 @@ func _fire(effect: Uitwerking, data: Dictionary) -> void:
 		_sound(effect, data, null, strength)
 
 
-## Whether a module plays music that answers the game's events itself.
-func _music_plays() -> bool:
+## Whether the music answers this event itself, in its own key and on its beat.
+func _music_answers(event: StringName, data: Dictionary) -> bool:
 	var music := ctx.service(&"music")
-	return music != null and music.has_method(&"available") and bool(music.call(&"available"))
+	return music != null and music.has_method(&"answers") and bool(music.call(&"answers", event, data))
 
 
 func _anchor(effect: Uitwerking, data: Dictionary) -> Variant:
@@ -383,7 +382,7 @@ func _place_text(index: int) -> void:
 
 func _sound(effect: Uitwerking, data: Dictionary, at: Variant, strength: float) -> void:
 	var stream := effect.sound_for(data)
-	if stream == null or (effect.sound_yields_to_music and _music_plays()):
+	if stream == null or _music_answers(effect.event, data):
 		return
 	var now := Clock.now()
 	var last: float = _last_sound.get(effect, -1000.0)

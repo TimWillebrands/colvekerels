@@ -12,6 +12,9 @@ description = "Hier begint de Mepper. Je ballen doen 5% meer schade."
 mods = {
 "slag.schade": 0.05
 }
+shows = Dictionary[String, float]({
+
+})
 position = Vector2(0, -150)
 links = PackedStringArray()
 size = "start"
@@ -26,6 +29,9 @@ description = "Je ballen vliegen 5% harder."
 mods = {
 "slag.kracht": 0.05
 }
+shows = Dictionary[String, float]({
+"schort": 1.0
+})
 position = Vector2(-115, -164)
 links = PackedStringArray("eerste_klap", "hamerslag")
 size = "klein"
@@ -41,6 +47,10 @@ mods = {
 "loop.snelheid": 0.04,
 "slag.kracht": 0.03
 }
+shows = Dictionary[String, float]({
+"armen": 0.04,
+"benen": -0.04
+})
 position = Vector2(115, -164)
 links = PackedStringArray("eerste_klap")
 size = "klein"
@@ -55,6 +65,9 @@ description = "Je ballen doen 8% meer schade."
 mods = {
 "slag.schade": 0.08
 }
+shows = Dictionary[String, float]({
+"armen": 0.08
+})
 position = Vector2(0, -250)
 links = PackedStringArray("eerste_klap")
 size = "klein"
@@ -69,6 +82,9 @@ description = "Je ballen doen 10% meer schade."
 mods = {
 "slag.schade": 0.1
 }
+shows = Dictionary[String, float]({
+"handen": 0.12
+})
 position = Vector2(0, -340)
 links = PackedStringArray("vaste_hand")
 size = "klein"
@@ -83,6 +99,9 @@ description = "Een bal die door een geest heen gaat, verliest 30% minder vaart."
 mods = {
 "slag.doorslag": 0.3
 }
+shows = Dictionary[String, float]({
+"armen": 0.08
+})
 position = Vector2(0, -430)
 links = PackedStringArray("zware_kop")
 size = "klein"
@@ -97,6 +116,10 @@ description = "Je ballen doen 30% meer schade."
 mods = {
 "slag.schade": 0.3
 }
+shows = Dictionary[String, float]({
+"armen": 0.08,
+"ketel": 1.0
+})
 position = Vector2(0, -530)
 links = PackedStringArray("dwars_erdoor")
 size = "groot"
@@ -112,6 +135,9 @@ mods = {
 "slag.herstel": 0.1,
 "slag.opwinden": 0.12
 }
+shows = Dictionary[String, float]({
+"handen": 0.12
+})
 position = Vector2(-127, -315)
 links = PackedStringArray("vaste_hand", "smidsvuur")
 size = "klein"
@@ -126,6 +152,10 @@ description = "Een slag die helemaal is opgewonden, geeft de bal 25% extra vaart
 mods = {
 "slag.vol": 0.25
 }
+shows = Dictionary[String, float]({
+"armen": 0.12,
+"epauletten": 1.0
+})
 position = Vector2(-207, -388)
 links = PackedStringArray("losse_pols", "gietijzer")
 size = "groot"
@@ -140,6 +170,9 @@ description = "Waar je boogslag neerkomt, raakt hij geesten in een 15% wijdere k
 mods = {
 "slag.inslag": 0.15
 }
+shows = Dictionary[String, float]({
+"romp": 0.05
+})
 position = Vector2(127, -315)
 links = PackedStringArray("vaste_hand", "aanloop")
 size = "klein"
@@ -154,6 +187,10 @@ description = "Waar je boogslag neerkomt, trekt hij geesten 50% harder naar zich
 mods = {
 "slag.zuig": 0.5
 }
+shows = Dictionary[String, float]({
+"bandelier": 1.0,
+"romp": 0.05
+})
 position = Vector2(207, -388)
 links = PackedStringArray("plof")
 size = "groot"
@@ -168,6 +205,9 @@ description = "Hier begint de Hardrijder. Je loopt 5% harder."
 mods = {
 "loop.snelheid": 0.05
 }
+shows = Dictionary[String, float]({
+
+})
 position = Vector2(130, 75)
 links = PackedStringArray()
 size = "start"
@@ -182,6 +222,9 @@ description = "Je knallen laden 10% sneller op."
 mods = {
 "knal.herladen": 0.1
 }
+shows = Dictionary[String, float]({
+"romp": -0.05
+})
 position = Vector2(199, -17)
 links = PackedStringArray("ijsbaan", "bokkesprong")
 size = "klein"
@@ -196,6 +239,9 @@ description = "Je raapt duiten op van 30% verder weg."
 mods = {
 "loop.raap": 0.3
 }
+shows = Dictionary[String, float]({
+"gordel": 1.0
+})
 position = Vector2(85, 181)
 links = PackedStringArray("ijsbaan")
 size = "klein"
@@ -210,6 +256,9 @@ description = "Je loopt 6% harder."
 mods = {
 "loop.snelheid": 0.06
 }
+shows = Dictionary[String, float]({
+"benen": -0.07
+})
 position = Vector2(217, 125)
 links = PackedStringArray("ijsbaan")
 size = "klein"
@@ -224,6 +273,9 @@ description = "Je loopt 6% harder."
 mods = {
 "loop.snelheid": 0.06
 }
+shows = Dictionary[String, float]({
+"sjaal": 1.0
+})
 position = Vector2(294, 170)
 links = PackedStringArray("rappe_benen")
 size = "klein"
@@ -238,6 +290,9 @@ description = "Je springt 10% hoger."
 mods = {
 "loop.sprong": 0.1
 }
+shows = Dictionary[String, float]({
+"benen": -0.07
+})
 position = Vector2(372, 215)
 links = PackedStringArray("wijde_streek")
 size = "klein"
@@ -252,6 +307,11 @@ description = "Je loopt 20% harder."
 mods = {
 "loop.snelheid": 0.2
 }
+shows = Dictionary[String, float]({
+"benen": -0.07,
+"medaille": 1.0,
+"schaatsen": 1.0
+})
 position = Vector2(459, 265)
 links = PackedStringArray("klompen_uit")
 size = "groot"
@@ -266,6 +326,9 @@ description = "In het moeras loop je 25% sneller."
 mods = {
 "loop.dras": 0.25
 }
+shows = Dictionary[String, float]({
+"benen": -0.05
+})
 position = Vector2(337, 47)
 links = PackedStringArray("rappe_benen", "kruitzak")
 size = "klein"
@@ -280,6 +343,9 @@ description = "In het moeras loop je 60% sneller."
 mods = {
 "loop.dras": 0.6
 }
+shows = Dictionary[String, float]({
+"waadlaarzen": 1.0
+})
 position = Vector2(440, 15)
 links = PackedStringArray("trippen", "polsstok")
 size = "groot"
@@ -294,6 +360,9 @@ description = "Aan de tokkelbaan glijd je 20% sneller."
 mods = {
 "tokkel.snelheid": 0.2
 }
+shows = Dictionary[String, float]({
+"armen": -0.08
+})
 position = Vector2(209, 268)
 links = PackedStringArray("rappe_benen", "raapnet")
 size = "klein"
@@ -308,6 +377,10 @@ description = "Een springplank gooit je 35% harder weg."
 mods = {
 "springplank.kracht": 0.35
 }
+shows = Dictionary[String, float]({
+"romp": -0.05,
+"vleugels": 1.0
+})
 position = Vector2(233, 373)
 links = PackedStringArray("gesmeerde_katrol")
 size = "groot"
@@ -322,6 +395,9 @@ description = "Hier begint de Bouwkundige. Torens kosten jou 5% minder."
 mods = {
 "bouw.korting": 0.05
 }
+shows = Dictionary[String, float]({
+
+})
 position = Vector2(-130, 75)
 links = PackedStringArray()
 size = "start"
@@ -336,6 +412,9 @@ description = "Bouwstukken zoals vlonders kosten jou 5% minder."
 mods = {
 "bouwsel.korting": 0.05
 }
+shows = Dictionary[String, float]({
+"armen": 0.05
+})
 position = Vector2(-85, 181)
 links = PackedStringArray("tekentafel", "plankier")
 size = "klein"
@@ -350,6 +429,9 @@ description = "Torens die jij bouwt doen 5% meer schade."
 mods = {
 "bouw.toren_schade": 0.05
 }
+shows = Dictionary[String, float]({
+"handen": 0.12
+})
 position = Vector2(-199, -17)
 links = PackedStringArray("tekentafel")
 size = "klein"
@@ -364,6 +446,9 @@ description = "Je torens staan 15% sneller overeind."
 mods = {
 "bouw.tempo": 0.15
 }
+shows = Dictionary[String, float]({
+"gordel": 1.0
+})
 position = Vector2(-217, 125)
 links = PackedStringArray("tekentafel")
 size = "klein"
@@ -378,6 +463,9 @@ description = "Torens die jij bouwt schieten 8% sneller."
 mods = {
 "bouw.toren_tempo": 0.08
 }
+shows = Dictionary[String, float]({
+"planrol": 1.0
+})
 position = Vector2(-294, 170)
 links = PackedStringArray("vlijt")
 size = "klein"
@@ -392,6 +480,9 @@ description = "Torens die jij bouwt reiken 10% verder."
 mods = {
 "bouw.toren_bereik": 0.1
 }
+shows = Dictionary[String, float]({
+"romp": 0.05
+})
 position = Vector2(-372, 215)
 links = PackedStringArray("scherp_gesteld")
 size = "klein"
@@ -406,6 +497,10 @@ description = "Torens die jij bouwt doen 30% meer schade."
 mods = {
 "bouw.toren_schade": 0.3
 }
+shows = Dictionary[String, float]({
+"gildeketen": 1.0,
+"handen": 0.1
+})
 position = Vector2(-459, 265)
 links = PackedStringArray("hoge_kijk")
 size = "groot"
@@ -420,6 +515,9 @@ description = "Bouwstukken zoals vlonders kosten jou 10% minder."
 mods = {
 "bouwsel.korting": 0.1
 }
+shows = Dictionary[String, float]({
+"schort": 1.0
+})
 position = Vector2(-209, 268)
 links = PackedStringArray("vlijt", "lichte_planken")
 size = "klein"
@@ -434,6 +532,10 @@ description = "Je zet bouwstukken 50% verder weg neer."
 mods = {
 "bouwsel.bereik": 0.5
 }
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"meetlat": 1.0
+})
 position = Vector2(-233, 373)
 links = PackedStringArray("vlonderwerk", "timmerwerf")
 size = "groot"
@@ -448,6 +550,9 @@ description = "Torens kosten jou 8% minder."
 mods = {
 "bouw.korting": 0.08
 }
+shows = Dictionary[String, float]({
+"romp": 0.05
+})
 position = Vector2(-337, 47)
 links = PackedStringArray("vlijt", "eelt")
 size = "klein"
@@ -462,6 +567,10 @@ description = "Torens kosten jou 15% minder."
 mods = {
 "bouw.korting": 0.15
 }
+shows = Dictionary[String, float]({
+"buidel": 1.0,
+"romp": 0.08
+})
 position = Vector2(-440, 15)
 links = PackedStringArray("zuinig")
 size = "groot"
@@ -476,6 +585,9 @@ description = "Je knallen laden 8% sneller op."
 mods = {
 "knal.herladen": 0.08
 }
+shows = Dictionary[String, float]({
+"handen": 0.06
+})
 position = Vector2(197, -154)
 links = PackedStringArray("aanloop")
 size = "klein"
@@ -490,6 +602,9 @@ description = "Je springt 6% hoger."
 mods = {
 "loop.sprong": 0.06
 }
+shows = Dictionary[String, float]({
+"benen": -0.05
+})
 position = Vector2(232, -94)
 links = PackedStringArray("korte_lont")
 size = "klein"
@@ -504,6 +619,9 @@ description = "Je knallen laden 10% sneller op."
 mods = {
 "knal.herladen": 0.1
 }
+shows = Dictionary[String, float]({
+"romp": 0.04
+})
 position = Vector2(339, -339)
 links = PackedStringArray("kanonskogel")
 size = "klein"
@@ -519,6 +637,10 @@ mods = {
 "loop.sprong": 0.05,
 "slag.inslag": 0.08
 }
+shows = Dictionary[String, float]({
+"armen": 0.04,
+"benen": -0.04
+})
 position = Vector2(433, -250)
 links = PackedStringArray("buskruit")
 size = "klein"
@@ -533,6 +655,9 @@ description = "Je springt 8% hoger."
 mods = {
 "loop.sprong": 0.08
 }
+shows = Dictionary[String, float]({
+"benen": -0.06
+})
 position = Vector2(464, -124)
 links = PackedStringArray("kanonnier")
 size = "klein"
@@ -547,6 +672,9 @@ description = "Een springplank gooit je 10% harder weg."
 mods = {
 "springplank.kracht": 0.1
 }
+shows = Dictionary[String, float]({
+"benen": -0.04
+})
 position = Vector2(35, 248)
 links = PackedStringArray("raapnet")
 size = "klein"
@@ -561,6 +689,9 @@ description = "Je zet bouwstukken 15% verder weg neer."
 mods = {
 "bouwsel.bereik": 0.15
 }
+shows = Dictionary[String, float]({
+"gordel": 1.0
+})
 position = Vector2(-35, 248)
 links = PackedStringArray("loopplank")
 size = "klein"
@@ -575,6 +706,9 @@ description = "Aan de tokkelbaan glijd je 15% sneller."
 mods = {
 "tokkel.snelheid": 0.15
 }
+shows = Dictionary[String, float]({
+"sjaal": 1.0
+})
 position = Vector2(124, 464)
 links = PackedStringArray("kermisvlucht")
 size = "klein"
@@ -590,6 +724,10 @@ mods = {
 "bouwsel.bereik": 0.1,
 "loop.snelheid": 0.04
 }
+shows = Dictionary[String, float]({
+"armen": 0.04,
+"benen": -0.04
+})
 position = Vector2(0, 500)
 links = PackedStringArray("glijlijn")
 size = "klein"
@@ -604,6 +742,9 @@ description = "Bouwstukken zoals vlonders kosten jou 8% minder."
 mods = {
 "bouwsel.korting": 0.08
 }
+shows = Dictionary[String, float]({
+"planrol": 1.0
+})
 position = Vector2(-124, 464)
 links = PackedStringArray("steigerloper")
 size = "klein"
@@ -618,6 +759,9 @@ description = "Je torens staan 10% sneller overeind."
 mods = {
 "bouw.tempo": 0.1
 }
+shows = Dictionary[String, float]({
+"schort": 1.0
+})
 position = Vector2(-232, -94)
 links = PackedStringArray("eelt")
 size = "klein"
@@ -632,6 +776,9 @@ description = "Je ballen doen 6% meer schade."
 mods = {
 "slag.schade": 0.06
 }
+shows = Dictionary[String, float]({
+"armen": 0.06
+})
 position = Vector2(-197, -154)
 links = PackedStringArray("aambeeld")
 size = "klein"
@@ -646,6 +793,9 @@ description = "Torens die jij bouwt reiken 6% verder."
 mods = {
 "bouw.toren_bereik": 0.06
 }
+shows = Dictionary[String, float]({
+"romp": 0.04
+})
 position = Vector2(-464, -124)
 links = PackedStringArray("koopmansgeest")
 size = "klein"
@@ -661,6 +811,10 @@ mods = {
 "bouw.toren_schade": 0.06,
 "slag.schade": 0.06
 }
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"romp": 0.04
+})
 position = Vector2(-433, -250)
 links = PackedStringArray("vestingbouw")
 size = "klein"
@@ -675,6 +829,9 @@ description = "Een bal die door een geest heen gaat, verliest 15% minder vaart."
 mods = {
 "slag.doorslag": 0.15
 }
+shows = Dictionary[String, float]({
+"armen": 0.07
+})
 position = Vector2(-339, -339)
 links = PackedStringArray("geschutgieterij")
 size = "klein"

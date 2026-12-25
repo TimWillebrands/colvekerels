@@ -73,7 +73,9 @@ extends "res://core/module.gd"
 ##                                in play, impacts: explosions of a stroke, direct_hits, last_hit,
 ##                                best_hit (damage), last_hit_flown, last_hit_rolled (metres);
 ##                                rack_open: the hat rack is open, hat: the id of the hat the local
-##                                player wears or "", face: the number of their face, 0 for none)
+##                                player wears or "", face: the number of their face, 0 for none);
+##                                doll_taken: how many nodes of the web the local kolver's doll shows,
+##                                doll_parts: its parts in sight that need not be, comma-separated)
 ##   expect NAME KEY OP VALUE     check a key of state NAME (OP: == != > < >= <=, or has: the text
 ##                                contains VALUE); a miss fails the run.
 ##                                VALUE "" is the empty string; OTHER.KEY compares with another snapshot.
@@ -711,6 +713,12 @@ func _snapshot() -> Dictionary:
 		s["range_damage"] = snappedf(damage, 0.01)
 		s["range_hits"] = hits
 	var kolvers := ctx.service(&"kolvers")
+	var body := (kolvers.local_kolver() as Node3D) if kolvers != null else null
+	var doll := body.get_node_or_null(^"Rig/Lijf/Figuur") if body != null else null
+	if doll != null and doll.has_method(&"look"):
+		var look: Dictionary = doll.call(&"look")
+		s["doll_taken"] = int(look["taken"])
+		s["doll_parts"] = ",".join(look["parts"])
 	if kolvers != null:
 		var pos: Variant = kolvers.position_of(me)
 		if pos is Vector3:

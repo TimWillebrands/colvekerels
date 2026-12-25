@@ -1,33 +1,89 @@
-# Kaasmarkt, with a stand-in that has the player at level 15 when the scenario
-# starts (groei_nep.gd): the doll in full dress in the real game, from behind
-# in play and from the front in the hat rack, with another face and another hat.
-# args: --with=groei:res://.claude/skills/verify-torengolf/groei_nep.gd --groei-niveau=15
+# Kaasmarkt, on a level where Tab opens the book anywhere: a player spends
+# points on the web and their doll takes shape and dress with every node. A
+# stand-in has given them the experience of level 15 (groei_nep.gd); the nodes
+# are clicked in the real book.
+# args: --level=res://tests/kaasmarkt_baan.tscn --with=groei:res://.claude/skills/verify-torengolf/groei_nep.gd --groei-niveau=15
 wait 3
 tap 1                       # choose Mepper: the book closes
 until level >= 15 20
 wait 1
 state start
-shot 01_van_achter          # in play: the Mepper's red coat, trousers, hair, the hat
+expect start doll_taken == 0
+expect start doll_parts == Mokerkop
+shot 01_niveau_15_blanco    # level 15, nothing spent: bare wood with a hammer
+tap TAB
+wait 0.6
+point web vaste_hand
+click left
+wait 0.5
+state een
+expect een doll_taken == 1
+expect een doll_parts has Neus
+expect een points < start.points
+tap ESC
+wait 1
+tap K
+wait 1.2
+shot 02_een_knoop           # eyes, a nose and skin; the coat is still wood
+tap ESC
+wait 0.8
+tap TAB
+wait 0.6
+point web zware_kop
+click left
+wait 0.3
+point web dwars_erdoor
+click left
+wait 0.3
+point web stoommoker
+click left
+wait 1
+state stoom
+expect stoom doll_taken == 4
+expect stoom doll_parts has Ketel
+shot 03_boek
+tap ESC
+wait 1
+shot 04_ketel_achter        # in play: a red coat and a boiler on the back
+tap TAB
+wait 0.6
+point web losse_pols
+click left
+wait 0.3
+point web volle_zwaai
+click left
+wait 0.3
+point web plof
+click left
+wait 0.3
+point web kanonskogel
+click left
+wait 1
+state arm
+expect arm doll_taken == 8
+expect arm doll_parts has Epaulet
+expect arm doll_parts has Bandelier
+tap ESC
+wait 0.8
 tap K
 wait 1.2
 state rek
 expect rek rack_open == true
-shot 02_rek                 # from the front: face, collar, buttons, apron, epaulettes, medal
+shot 05_rek                 # from the front: collar, epaulettes, bandolier, hair
 point control AnderGezicht
 click left
 wait 1
 state anders
 expect anders face != rek.face
 expect anders hat == rek.hat
-shot 03_ander_gezicht       # another doll in the same coat and hat
+expect anders doll_taken == 8
+shot 06_ander_gezicht       # another doll in the same dress and hat
 tap 4                       # the fourth hat
 wait 0.8
 state molen
 expect molen hat == molen
-shot 04_molentje
 tap ESC
 wait 0.6
 state dicht
 expect dicht rack_open == false
-expect dicht level >= 15
 quit

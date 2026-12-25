@@ -10,10 +10,10 @@
 #
 #   tools/maak_plaatje.sh windmolen windmolen windmolen_wieken@0,4.2,1.35,20
 #
-# A MODEL that ends in .tscn is that scene. A kolver's doll is told LEVEL and
-# FACE (default 1 and 1), so it is drawn as far as its player has come:
+# A MODEL that ends in .tscn is that scene. A kolver's doll is told NODES, the
+# nodes of the growth web its player took (default none), and FACE (default 1):
 #
-#   LEVEL=9 FACE=3 tools/maak_plaatje.sh kolver_mepper res://modules/kolvers/figuren/mepper.tscn
+#   NODES=vaste_hand,losse_pols,volle_zwaai FACE=3 tools/maak_plaatje.sh kolver_mepper res://modules/kolvers/figuren/mepper.tscn
 #
 # SIZE, YAW and PITCH change the picture (default 256, 35, 24). ZOOM brings
 # it nearer (default 1) and LOOK says at which share of the height it looks
@@ -36,6 +36,6 @@ mkdir -p modellen/plaatjes
 xvfb-run -a -s "-screen 0 640x480x24" "${GODOT:-godot}" --path . --resolution 320x240 \
 	--script res://tools/maak_plaatje.gd -- "--out=res://modellen/plaatjes/$NAME.png" \
 	"--size=${SIZE:-256}" "--yaw=${YAW:-35}" "--pitch=${PITCH:-24}" \
-	"--level=${LEVEL:-1}" "--face=${FACE:-1}" "--zoom=${ZOOM:-1}" "--look=${LOOK:-0.5}" "${PARTS[@]}" 2>&1 \
+	"--nodes=${NODES:-}" "--face=${FACE:-1}" "--zoom=${ZOOM:-1}" "--look=${LOOK:-0.5}" "${PARTS[@]}" 2>&1 \
 	| grep -E "^\[plaatje\]|ERROR" || true
 test -f "modellen/plaatjes/$NAME.png"

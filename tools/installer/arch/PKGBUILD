@@ -1,0 +1,35 @@
+# The Arch Linux package of Colvekerels, for tools/maak_installer.sh, which
+# runs makepkg in a container and passes:
+#   VERSIE   1.2.3, from project.godot
+#   SPEL     folder with the exported game and its licences
+#   ICOON    the .svg
+# shellcheck shell=bash disable=SC2034,SC2154
+
+pkgname=colvekerels
+pkgver="$VERSIE"
+pkgrel=1
+pkgdesc="Kolf met vrienden, torens en geesten in een moerasstadje"
+arch=(x86_64)
+url="https://github.com/TimWillebrands/colvekerels"
+license=(custom)
+# The engine opens most of these by name while it runs, so ldd does not show them.
+depends=(
+	alsa-lib dbus fontconfig glibc hicolor-icon-theme libdecor libglvnd libpulse
+	libx11 libxcursor libxext libxi libxinerama libxkbcommon libxrandr
+	systemd-libs vulkan-icd-loader wayland
+)
+source=(colvekerels.desktop)
+sha256sums=(SKIP)
+# The engine comes stripped, and the music library must stay as it was tested.
+options=(!strip !debug)
+
+package() {
+	install -Dm755 "$SPEL/Colvekerels.x86_64" "$pkgdir/usr/lib/colvekerels/Colvekerels.x86_64"
+	install -Dm644 "$SPEL/Colvekerels.pck" "$pkgdir/usr/lib/colvekerels/Colvekerels.pck"
+	install -Dm755 "$SPEL/libbarelymusiciangodot.so" "$pkgdir/usr/lib/colvekerels/libbarelymusiciangodot.so"
+	install -d "$pkgdir/usr/bin"
+	ln -s ../lib/colvekerels/Colvekerels.x86_64 "$pkgdir/usr/bin/colvekerels"
+	install -Dm644 "$srcdir/colvekerels.desktop" "$pkgdir/usr/share/applications/colvekerels.desktop"
+	install -Dm644 "$ICOON" "$pkgdir/usr/share/icons/hicolor/scalable/apps/colvekerels.svg"
+	install -Dm644 -t "$pkgdir/usr/share/licenses/colvekerels" "$SPEL"/licenties/*
+}

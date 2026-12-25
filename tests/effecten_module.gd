@@ -3,10 +3,13 @@ extends "res://core/module.gd"
 ## modules that really send them. Three ways:
 ##
 ##   headless: a storm of every event the effects table knows; passes when
-##   nothing breaks and the effects module made no node and no audio bus.
+##   nothing breaks and the effects module made no node and no audio bus. Then
+##   a second effects module that thinks it has a window, next to the real
+##   music: what the music answers must not sound twice.
 ##     godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
 ##       --level=res://tests/kaasmarkt_baan.tscn \
 ##       --with=effecten:res://modules/effecten/effecten.tscn \
+##       --with=muziek:res://modules/muziek/muziek.tscn --muziek-zonder-beeld \
 ##       --with=test:res://tests/effecten_module.gd
 ##
 ##   --effecten-shots=DIR (in a window, under xvfb-run): plays each effect in
@@ -16,6 +19,8 @@ extends "res://core/module.gd"
 ##   frame times of both and how many nodes the effects module holds.
 ##
 ## Prints EFFECTEN PASS or EFFECTEN FAIL: why, and exits 0 or 1.
+
+const EFFECTEN := "res://modules/effecten/effecten.tscn"
 
 class StillBrain extends RefCounted:
 	var yaw := 0.0
@@ -69,7 +74,88 @@ func _headless() -> void:
 	var stats: Dictionary = _effecten.get(&"stats")
 	if stats == null or int(stats["scenes"]) + int(stats["texts"]) + int(stats["sounds"]) != 0:
 		problems.append("effects were made: %s" % [stats])
+	problems.append_array(await _next_to_the_music())
 	_finish(", ".join(problems))
+
+
+## What sounds and what the music answers instead, in a flood, in a lull and
+## without music. A stinger of the music itself is checked in muziek_module.gd.
+func _next_to_the_music() -> Array[String]:
+	var problems: Array[String] = []
+	var music := ctx.service(&"music")
+	if music == null or not bool(music.call(&"available")):
+		return ["no music to try the sounds next to; start with --with=muziek:... --muziek-zonder-beeld"]
+	var heard: Node = (load(EFFECTEN) as PackedScene).instantiate()
+	var own := Context.new()
+	own.net = ctx.net
+	own.bus = ctx.bus
+	own.args = ctx.args
+	own.headless = false
+	for service_name: StringName in ctx.service_names():
+		own.provide(service_name, ctx.service(service_name))
+	heard.set(&"ctx", own)
+	add_child(heard)
+	heard.call(&"_module_setup")
+	heard.call(&"_module_start")
+
+	var at := Vector3.UP
+	var tower := {"id": 1, "kind": &"pijltoren", "pos": at, "refund": 4, "by": _me}
+	var hit := ["mob.hit", {"id": 1, "kind": &"kaasdief", "pos": at, "amount": 30.0, "by": _me, "source": &"bal", "left": 1.0}]
+	var answered_in_a_lull := [
+		["tower.built", tower], ["tower.sold", tower],
+		["treasury.picked", {"pos": at, "amount": 5, "peer": _me}],
+		["treasury.picked", {"pos": at, "amount": 5, "peer": 0}],
+	]
+	var always_answered := [
+		["mob.leaked", {"id": 1, "kind": &"kaasdief", "pos": at, "steals": 1}],
+		["waves.cleared", {"wave": 1, "bonus": 5}],
+		["progress.levelup", {"peer": _me, "level": 2}],
+		["progress.unlocked", {"node": &"molenaars", "unlocks": &"windmolen"}],
+		["progress.unlocked", {"node": &"gilde", "unlocks": ""}],
+		["waves.phase", {"phase": &"vloed", "wave": 1, "of": 6, "seconds": 0.0}],
+	]
+	var endings := [
+		["waves.phase", {"phase": &"gewonnen", "wave": 6, "of": 6, "seconds": 0.0}],
+		["waves.phase", {"phase": &"verloren", "wave": 6, "of": 6, "seconds": 0.0}],
+	]
+	var never_answered := [hit, ["tower.ready", tower], ["ui.sound", {"name": &"klik"}],
+		["structure.built", {"id": 1, "kind": &"vlonder", "pos": at, "by": _me}]]
+
+	_bus(&"waves.phase", {"phase": &"vloed", "wave": 1, "of": 6, "seconds": 0.0})
+	await _ticks(60)
+	problems.append_array(await _sounds(heard, "in the flood", always_answered, 0))
+	problems.append_array(await _sounds(heard, "in the flood", answered_in_a_lull + never_answered, 1))
+	_bus(&"waves.phase", {"phase": &"eb", "wave": 2, "of": 6, "seconds": 60.0})
+	await _ticks(120)
+	problems.append_array(await _sounds(heard, "in a lull", answered_in_a_lull, 0))
+	problems.append_array(await _sounds(heard, "in a lull", never_answered, 1))
+	problems.append_array(await _sounds(heard, "in a lull", always_answered + endings, 0))
+	music.call(&"stop")
+	_bus(&"waves.phase", {"phase": &"eb", "wave": 2, "of": 6, "seconds": 60.0})
+	await _ticks(120)
+	problems.append_array(await _sounds(heard, "in a lull with the music stopped", answered_in_a_lull + never_answered, 1))
+	problems.append_array(await _sounds(heard, "with the music stopped", always_answered + endings, 0))
+	own.withdraw(&"music")
+	problems.append_array(await _sounds(heard, "without a music module", answered_in_a_lull + never_answered, 1))
+	problems.append_array(await _sounds(heard, "without a music module", always_answered + endings, 0))
+
+	await _hush(heard)
+	heard.call(&"_module_teardown")
+	heard.queue_free()
+	return problems
+
+
+## Sends each event by itself; a problem for each that did not make `wanted` sounds.
+func _sounds(heard: Node, when: String, events: Array, wanted: int) -> Array[String]:
+	var problems: Array[String] = []
+	for event: Array in events:
+		await _ticks(15)
+		var before := int(heard.get(&"stats")["sounds"])
+		_bus(StringName(event[0]), event[1])
+		var made := int(heard.get(&"stats")["sounds"]) - before
+		if made != wanted:
+			problems.append("%s %s made %d sounds, not %d" % [event[0], when, made, wanted])
+	return problems
 
 
 # --- screenshots -------------------------------------------------------------
@@ -264,12 +350,17 @@ func _ticks(count: int) -> void:
 
 func _finish(problem: String) -> void:
 	print("EFFECTEN PASS" if problem == "" else "EFFECTEN FAIL: " + problem)
-	# Quitting while a sound plays leaks its playback (the audio server frees
-	# stopped ones on its next mix), so stop them and let one mix pass.
 	if _effecten != null and not ctx.headless:
-		for child in _effecten.get_children():
-			if child is AudioStreamPlayer or child is AudioStreamPlayer3D:
-				child.stop()
-		await get_tree().process_frame
-		await get_tree().process_frame
+		await _hush(_effecten)
 	get_tree().quit(0 if problem == "" else 1)
+
+
+## Quitting while a sound plays leaks its playback (the audio server frees
+## stopped ones on its next mix), so stop them and let one mix pass.
+func _hush(effecten: Node) -> void:
+	for child in effecten.get_children():
+		if child is AudioStreamPlayer or child is AudioStreamPlayer3D:
+			child.stop()
+	await get_tree().process_frame
+	OS.delay_msec(100)  # the mix runs on the wall clock, a test does not
+	await get_tree().process_frame
