@@ -1,46 +1,92 @@
 #!/usr/bin/env bash
-# Builds the Linux library of the music engine (addons/barelymusician) from
-# its source, with our patch, and puts it in the addon.
+# Builds a library of the music engine (addons/barelymusician) from its
+# source, with our patch, and puts it in the addon.
 #
-#   tools/bouw_barelymusician.sh            # clone, patch, build, install
+#   tools/bouw_barelymusician.sh            # the Linux library, on this machine
+#   tools/bouw_barelymusician.sh windows    # the Windows library, in docker
 #   BARELY_WORK=/some/dir tools/bouw_barelymusician.sh   # keep the work there
 #
 # Why we build it ourselves: the Linux library of release v0.8.5 crashes the
 # game when it exits after having played a note (see
 # tools/barelymusician/afsluiten.patch for the cause and the cure). The
-# Windows and macOS libraries in the addon are the ones from the release,
-# not patched: build them on those systems with the same patch when they
-# show the same crash.
+# Windows and macOS libraries in the addon are the ones from the release, not
+# patched. The Windows one closes cleanly under wine; run this with `windows`
+# when it does crash on a real Windows. Build the macOS one on that system.
 #
-# Needs git, cmake, ninja and a C++20 compiler. It downloads the engine and
-# godot-cpp from GitHub. Takes a few minutes.
+# Linux needs git, cmake, ninja and a C++20 compiler. Windows needs git and
+# docker: the compiler (MinGW-w64) comes from the pinned image in
+# tools/installer/Dockerfile. It downloads the engine and godot-cpp from
+# GitHub. Takes a few minutes.
 set -euo pipefail
 
 TAG="v0.8.5"
+COMMIT="0f8c7ffce1dc777f869117910ad7fb0eaddd0531"
 REPO="https://github.com/anokta/barelymusician.git"
+IMAGE="colvekerels-installer:mingw"
 
+SYSTEM="${1:-linux}"
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 PATCH="$ROOT/tools/barelymusician/afsluiten.patch"
-OUT="$ROOT/addons/barelymusician/bin/linux/libbarelymusiciangodot.so"
+BIN="$ROOT/addons/barelymusician/bin"
 WORK="${BARELY_WORK:-$(mktemp -d)}"
 
-for tool in git cmake ninja; do
+case "$SYSTEM" in
+	linux) needed=(git cmake ninja) OUT="$BIN/linux/libbarelymusiciangodot.so" ;;
+	windows) needed=(git docker) OUT="$BIN/windows/barelymusiciangodot.dll" ;;
+	*) echo "usage: $0 [linux|windows]" >&2; exit 2 ;;
+esac
+for tool in "${needed[@]}"; do
 	command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
 done
 
 if [ ! -d "$WORK/src/.git" ]; then
+	mkdir -p "$WORK"
 	git clone --depth 1 --branch "$TAG" "$REPO" "$WORK/src"
+	found="$(git -C "$WORK/src" rev-parse HEAD)"
+	[ "$found" = "$COMMIT" ] || { echo "$TAG is now $found, expected $COMMIT" >&2; exit 1; }
 	git -C "$WORK/src" apply "$PATCH"
 fi
-cmake -S "$WORK/src" -B "$WORK/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-	-DENABLE_GODOT=ON -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF -DENABLE_BENCHMARKS=OFF \
-	-DENABLE_UNITY=OFF -DENABLE_VST=OFF -DENABLE_WEB=OFF -DENABLE_DAISY=OFF
-cmake --build "$WORK/build" --target barelymusiciangodot
-BUILT="$(find "$WORK/build" -name 'libbarelymusiciangodot.so' | head -n 1)"
-[ -n "$BUILT" ] || { echo "the build made no libbarelymusiciangodot.so" >&2; exit 1; }
+
+# build DIR PREFIX... : configures and builds in $WORK/build-$SYSTEM. DIR is
+# $WORK as the compiler sees it, PREFIX what to run it with.
+BUILD="$WORK/build-$SYSTEM"
+OPTIONS=(-G Ninja -DCMAKE_BUILD_TYPE=Release
+	-DENABLE_GODOT=ON -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF -DENABLE_BENCHMARKS=OFF
+	-DENABLE_UNITY=OFF -DENABLE_VST=OFF -DENABLE_WEB=OFF -DENABLE_DAISY=OFF)
+build() {
+	local dir="$1"
+	shift
+	"$@" cmake -S "$dir/src" -B "$dir/build-$SYSTEM" "${OPTIONS[@]}"
+	"$@" cmake --build "$dir/build-$SYSTEM" --target barelymusiciangodot
+}
+
+if [ "$SYSTEM" = linux ]; then
+	build "$WORK" env
+else
+	docker build --target mingw -t "$IMAGE" - <"$ROOT/tools/installer/Dockerfile"
+	# Everything the compiler brings goes into the library (-static), so the
+	# game needs no other dll. No time of building in it, and always the same
+	# folder name, so the same source gives the same file.
+	OPTIONS+=(-DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64
+		-DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-posix
+		-DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix
+		-DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres
+		"-DCMAKE_SHARED_LINKER_FLAGS=-static -s -Wl,--no-insert-timestamp")
+	in_docker() {
+		docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
+			-v "$WORK:/werk" "$IMAGE" "$@"
+	}
+	build /werk in_docker
+fi
+BUILT="$(find "$BUILD" -name '*barelymusiciangodot.so' -o -name '*barelymusiciangodot.dll' | head -n 1)"
+[ -n "$BUILT" ] || { echo "the build made no library" >&2; exit 1; }
 # Put in place in one step: a game that runs keeps the library it loaded.
-strip --strip-unneeded -o "$OUT.nieuw" "$BUILT"
+if [ "$SYSTEM" = linux ]; then
+	strip --strip-unneeded -o "$OUT.nieuw" "$BUILT"
+else
+	install -m 644 "$BUILT" "$OUT.nieuw"   # the linker stripped it (-s)
+fi
 mv "$OUT.nieuw" "$OUT"
 echo "installed $OUT ($(stat -c %s "$OUT") bytes) from $TAG with $(basename "$PATCH")"
 echo "work kept in $WORK"

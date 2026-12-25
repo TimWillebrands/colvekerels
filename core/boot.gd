@@ -104,6 +104,15 @@ func _ready() -> void:
 		_show_menu("")
 
 
+## The window is closed, also in the middle of a match: the modules get their
+## teardown while all of it still stands. What they keep outside the tree is
+## freed by nobody else, and on Linux an exported game crashes at exit over
+## what is left.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_leave_session()
+
+
 ## The old match is freed at the end of a tick; the next one starts in the tick
 ## after it, so nothing of the one stands in the world of the other.
 func _physics_process(_delta: float) -> void:
@@ -301,6 +310,7 @@ func _fail(message: String) -> void:
 
 func _on_quit_after() -> void:
 	print("[boot] quit-after reached")
+	_leave_session()
 	get_tree().quit(2)
 
 

@@ -3,7 +3,8 @@ extends "res://core/module.gd"
 ## face, and each sees the others' dolls wear them. Run by tests/hoeden_net.sh,
 ## with the ambachten, aanwas and hoeden modules.
 ##
-## Host:   --hoeden-net=host    wears the first hat and grows to level 2. It
+## Host:   --hoeden-net=host    wears the first hat, picks a class, grows to level 2
+##                              and takes two nodes of the web. It
 ##                              compares every report with what it sees
 ##                              itself. After the client's report it lets the
 ##                              client go, whose hat must come free. The
@@ -23,6 +24,11 @@ const Args = preload("res://core/args.gd")
 const FIGURE := "Rig/Lijf/Figuur"
 const CHOSEN_HAT := "theepot"
 const CHOSEN_FACE := 555
+## The nodes the host takes, and what its doll must show of them on every
+## peer, as _growth_on() says it: smidsvuur gives an apron, vaste_hand arms.
+const TAKEN: Array[String] = ["smidsvuur", "vaste_hand"]
+const HOST_GROWTH := "2 Schort 1.08"
+const BLANK_GROWTH := "0 - 1.00"
 
 var _role := "host"
 var _failed := false
@@ -67,6 +73,14 @@ func _run_host() -> void:
 		ctx.bus.emit(&"tower.built", {"by": me, "pos": Vector3.ZERO})
 		await _ticks(2)
 	_check(int(progress.level(me)) == 2, "the host grows to level 2 (%d)" % int(progress.level(me)))
+	ctx.service(&"classes").request_class("mepper")
+	await _ticks(10)
+	for id in TAKEN:
+		progress.request_web_node(id)
+		await _ticks(5)
+	# The doll takes its time to change (change_seconds of pop.gd).
+	await _ticks(60)
+	_check(_growth_on(me) == HOST_GROWTH, "and its doll shows the two nodes it takes (%s)" % _growth_on(me))
 	print("[hoedennet] host ready at tick %d" % ctx.net.tick())
 
 
@@ -124,7 +138,7 @@ func _run_client() -> void:
 	_check(hats.face_of(me) == CHOSEN_FACE and hats.hat_of(me) == CHOSEN_HAT, "another face is given, the hat stays on (%d, %s)" % [hats.face_of(me), hats.hat_of(me)])
 	_check(_worn_on(me) == CHOSEN_HAT and _face_on(me) == CHOSEN_FACE, "the client's own doll wears them (%s, %d)" % [_worn_on(me), _face_on(me)])
 	_check(_worn_on(host) == _kind(0) and _face_on(host) == hats.face_of(host), "the host's doll wears the host's (%s, %d)" % [_worn_on(host), _face_on(host)])
-	_check(_level_on(host) == 2 and _level_on(me) == 1, "each doll has its player's level (host %d, client %d)" % [_level_on(host), _level_on(me)])
+	_check(_growth_on(host) == HOST_GROWTH and _growth_on(me) == BLANK_GROWTH, "each doll shows what its player took (host %s, client %s)" % [_growth_on(host), _growth_on(me)])
 	kept = _kept()
 	_check(kept.get("hat") == CHOSEN_HAT and int(kept.get("face", 0)) == CHOSEN_FACE, "what the client chose is in its file (%s)" % [kept])
 	_report()
@@ -139,7 +153,7 @@ func _run_late() -> void:
 	_check(ctx.service(&"kolvers").peer_ids().size() == 2, "the late joiner sees the host and itself")
 	_check(hats.hat_of(me) == CHOSEN_HAT and hats.face_of(me) == CHOSEN_FACE, "a player who chose before gets that hat and face again (%s, %d)" % [hats.hat_of(me), hats.face_of(me)])
 	_check(_worn_on(me) == CHOSEN_HAT and _face_on(me) == CHOSEN_FACE, "and its doll wears them (%s, %d)" % [_worn_on(me), _face_on(me)])
-	_check(_worn_on(host) == _kind(0) and _level_on(host) == 2, "the host's doll wears the host's hat and has its level (%s, %d)" % [_worn_on(host), _level_on(host)])
+	_check(_worn_on(host) == _kind(0) and _growth_on(host) == HOST_GROWTH, "the host's doll wears the host's hat and shows what it took (%s, %s)" % [_worn_on(host), _growth_on(host)])
 	_report()
 
 
@@ -163,7 +177,7 @@ func _summary() -> String:
 	ids.sort()
 	var parts: Array[String] = []
 	for peer_id: int in ids:
-		parts.append("%d %s/%d pop %s/%d L%d" % [peer_id, hats.hat_of(peer_id), hats.face_of(peer_id), _worn_on(peer_id), _face_on(peer_id), _level_on(peer_id)])
+		parts.append("%d %s/%d pop %s/%d G%s" % [peer_id, hats.hat_of(peer_id), hats.face_of(peer_id), _worn_on(peer_id), _face_on(peer_id), _growth_on(peer_id)])
 	var free: Array[String] = []
 	for kind: Dictionary in hats.kinds():
 		if int(kind["worn_by"]) == 0:
@@ -193,8 +207,12 @@ func _face_on(peer_id: int) -> int:
 	return int(_look(peer_id).get("face", 0))
 
 
-func _level_on(peer_id: int) -> int:
-	return int(_look(peer_id).get("level", 0))
+## How far that peer's doll has grown here: how many nodes, whether it wears
+## the apron, how thick its arms are.
+func _growth_on(peer_id: int) -> String:
+	var look := _look(peer_id)
+	return "%d %s %.2f" % [int(look.get("taken", -1)), "Schort" if (look.get("parts", []) as Array).has("Schort") else "-",
+			float((look.get("accent", {}) as Dictionary).get("BovenL", 0.0))]
 
 
 func _worn_by(hat: String) -> int:

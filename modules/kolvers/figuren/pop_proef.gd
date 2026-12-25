@@ -1,27 +1,31 @@
 extends Node3D
-## Dolls side by side, to look at what pop.gd makes of them: a row for every
-## figure in `figures`, a doll for every level in `levels`, each with a face
-## and a hat of its own. Run this scene from the editor (F6) after changing
-## pop.tscn, a class's figure or a hat.
+## Dolls side by side, to look at what pop.gd makes of the growth web: a row
+## for every class in `figures`, and in it a doll for every entry of `goals`,
+## whose player took the shortest way there. Run this scene from the editor
+## (F6) after changing pop.tscn, a class's figure, the web or a hat.
 ##
 ## From a shell it can save what it shows and stop (needs a window, so use
 ## xvfb-run without a desktop):
 ##
 ##   godot --path . res://modules/kolvers/figuren/pop_proef.tscn -- --shot=/tmp/poppen.png
 ##
-## More arguments: --rij=N only the Nth row, --niveaus=1,4,9 these levels,
-## --gezicht=N the first doll's face, --kop frame the heads of the first row,
-## --draai=DEG look from this far around the dolls (0 is their front),
-## --zelfde every doll the same face, to see one doll grow.
+## More arguments: --klasse=mepper only that class, --doelen=a,b+c these
+## goals, --gezicht=N the first doll's face, --kop frame the heads of the first
+## row, --draai=DEG look from this far around the dolls (0 is their front),
+## --zelfde every doll the same face, --kaal no hats.
 
 const Args = preload("res://core/args.gd")
 
-## The figures to show, one row each. Every one needs show_traits().
-@export var figures: Array[PackedScene] = []
+## The figures to show, one row each, by the id of the class. Every one needs
+## show_traits().
+@export var figures: Dictionary[String, PackedScene] = {}
+## The web the dolls' players took their nodes from.
+@export var web: Groeiweb
+## The ids of the nodes the players went for, from left to right. "" took
+## nothing; "a+b" went for both.
+@export var goals: PackedStringArray = []
 ## The hats the dolls wear, handed out in turn. May be empty.
 @export var hats: Array[PackedScene] = []
-## The levels shown in every row, from left to right.
-@export var levels: PackedInt32Array = [1, 2, 3, 4, 5, 7, 9, 12, 15]
 ## The face of the first doll; every next doll's is one more.
 @export var first_face := 1
 ## Metres between two dolls in a row, and between two rows.
@@ -30,23 +34,25 @@ const Args = preload("res://core/args.gd")
 
 func _ready() -> void:
 	var args := Args.parse(OS.get_cmdline_user_args())
-	var shown := levels
-	if args.has("niveaus"):
-		shown = PackedInt32Array()
-		for word: String in str(args["niveaus"]).split(",", false):
-			shown.append(int(word))
-	var rows: Array[PackedScene] = figures
-	if args.has("rij"):
-		rows = [figures[clampi(int(str(args["rij"])), 0, figures.size() - 1)]]
+	var shown := goals
+	if args.has("doelen"):
+		shown = str(args["doelen"]).split(",")
+	var rows: Array[String] = figures.keys()
+	if args.has("klasse"):
+		rows = [str(args["klasse"])]
 	var face := int(str(args.get("gezicht", first_face)))
 	var count := 0
 	for row in rows.size():
 		for column in shown.size():
-			var doll := rows[row].instantiate() as Node3D
+			var doll := figures[rows[row]].instantiate() as Node3D
 			doll.position = Vector3((column - (shown.size() - 1) * 0.5) * spacing.x, 0.0, row * spacing.y)
 			add_child(doll)
-			var traits := {"level": shown[column], "face": face if args.has("zelfde") else face + count}
-			if not hats.is_empty():
+			var held: Array[String] = []
+			for goal in shown[column].split("+", false):
+				held.append_array(web.route(rows[row], goal))
+			var traits := web.traits_of(held)
+			traits["face"] = face if args.has("zelfde") else face + count
+			if not hats.is_empty() and not args.has("kaal"):
 				traits["hat"] = hats[count % hats.size()]
 			doll.call(&"show_traits", traits)
 			count += 1

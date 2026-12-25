@@ -7,7 +7,7 @@ comes nearer. The card of the hat they wear is gold and says "Op je hoofd", a
 free one says "Vrij", one another player wears is grey and says "Bezet". Taking
 a free hat puts it on at once; a taken one is refused with "Die hoed draagt al
 iemand." on the strip. The button "Ander gezicht" gives the doll another face,
-which shows from level 2 on (a new doll is a blank; the strip says so). K or
+which shows once a node of the web is taken (until then the doll is a blank; the strip says so). K or
 Esc closes the rack, turns the kolver back and captures the mouse. Once per
 match a line above the hand panel says "K: kies je hoed bij de kapstok", when
 no screen is open.
@@ -52,7 +52,7 @@ Proven scenario: `scenarios/hoed_kiezen.txt`.
 
 - Runs are solo, so no hat is ever taken by another player. `rack-taken` and `rack-none` are
   checked with stand-ins in `tests/scherm_nep.gd` (`tests/alles.sh scherm`).
-- The first level's doll has no eyes or mouth: a screenshot cannot show another face there, only
+- The doll of a player who took no node has no eyes or mouth: a screenshot cannot show another face there, only
   the `face` key can. `tests/scherm_echt.gd` photographs the rack with a grown doll.
 - `drive.sh` runs without a file for the hat (`--hoeden-bestand=geen`), so a run starts with the
   first hat of the module's list.

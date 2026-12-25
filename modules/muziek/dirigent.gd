@@ -302,6 +302,17 @@ func sting(id: StringName) -> void:
 		_stings.append(id)
 
 
+## Whether a stinger of that id would be heard on the next beat: the track
+## has one, and it plays. A follower without a bar to play stands still.
+func has_sting(id: StringName) -> bool:
+	if not _playing or not _composing or (follows and _waiting):
+		return false
+	for steek: Steek in _stuk.stingers:
+		if steek != null and steek.id == id:
+			return true
+	return false
+
+
 ## What the last bar line decided: all a follower needs to play the same bar.
 func sheet() -> Dictionary:
 	var playing := PackedInt32Array()

@@ -41,6 +41,8 @@ extends "res://core/module.gd"
 ##   finish(won)                      the track's ending, then silence
 ##   sting(id)                        the track's stingers of that id, on the
 ##                                    next beat
+##   answers(event, data) -> bool     the music sets off a stinger for this bus
+##                                    event now, so nothing else need sound
 ##   state() -> Dictionary            where the music is; see dirigent.gd, plus
 ##                                    "available", "manual" and "inputs"
 ##                                    {phase, wave, of, alive, cheese_lost,
@@ -170,6 +172,7 @@ signal bar_started(state: Dictionary)
 	&"waves.cleared:flawless": &"foutloos",
 	&"mob.leaked": &"lek",
 	&"progress.levelup": &"niveau",
+	&"progress.unlocked": &"niveau",
 }
 ## The same, for what is only heard in a lull: what the players do between
 ## the waves becomes notes in the key of the moment. A stinger sounds at
@@ -356,6 +359,10 @@ func finish(won: bool) -> void:
 func sting(id: StringName) -> void:
 	if _dirigent != null:
 		_dirigent.sting(id)
+
+
+func answers(event: StringName, data: Dictionary) -> bool:
+	return _sting_for(event, data) != &""
 
 
 func state() -> Dictionary:
@@ -562,17 +569,23 @@ func _on_reset(_data: Dictionary) -> void:
 
 
 func _on_sting_event(data: Dictionary, event: StringName) -> void:
-	if _dirigent == null:
-		return
-	var id: Variant = stings.get(event)
+	var id := _sting_for(event, data)
+	if id != &"":
+		_dirigent.sting(id)
+
+
+## The stinger this event sets off now; "" when nobody would hear one.
+func _sting_for(event: StringName, data: Dictionary) -> StringName:
+	if _dirigent == null or not _audible:
+		return &""
+	var id: StringName = stings.get(event, &"")
 	if data.has("phase"):
 		id = stings.get(StringName("%s:%s" % [event, data["phase"]]), id)
 	if bool(data.get("flawless", false)):
 		id = stings.get(StringName("%s:flawless" % event), id)
-	if id == null and _dirigent.rest >= 0.5:
-		id = rest_stings.get(event)
-	if id != null:
-		_dirigent.sting(id)
+	if id == &"" and _dirigent.rest >= 0.5:
+		id = rest_stings.get(event, &"")
+	return id if _dirigent.has_sting(id) else &""
 
 
 ## Guest: the host has begun a bar.

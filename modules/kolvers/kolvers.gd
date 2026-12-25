@@ -20,8 +20,9 @@ extends "res://core/module.gd"
 ##   set_traits(peer_id, traits)               this peer only: what is known of
 ##                                             that kolver's player, for a
 ##                                             figure that shows it (pop.gd):
-##                                             level (int), face (int), hat (a
-##                                             PackedScene or null). Adds to
+##                                             taken (int) and shows
+##                                             ({name: amount}), face (int), hat
+##                                             (a PackedScene or null). Adds to
 ##                                             what was said before; kept for a
 ##                                             later spawn and another figure
 ##   mirror_local(on)                          looks only: the local kolver's

@@ -78,6 +78,8 @@ enum Anker {
 @export var text_size := 1.0
 
 @export_group("Sound")
+## An event the music answers itself (`stings` and `rest_stings` of the muziek
+## module) needs no sound here: while the music answers it, this one is silent.
 ## One stream is chosen: at random, or by a payload number (sound_key) when
 ## given, counting from 1 like waves do.
 @export var sounds: Array[AudioStream] = []
@@ -97,12 +99,9 @@ enum Anker {
 @export var climb_semitones := 0.0
 @export var climb_window := 0.6
 @export var climb_steps := 8
-## Bus: "Effecten" (the world), "Muziek" (ambience and stingers) or
+## Bus: "Effecten" (the world), "Muziek" (music and ambience) or
 ## "Scherm" (the interface). The module makes these buses when it starts.
 @export var bus: StringName = &"Effecten"
-## The sound stays away while a module plays music (service "music"): the
-## music answers this event itself, in its own key and on its own beat.
-@export var sound_yields_to_music := false
 
 
 func matches(data: Dictionary, local_id: int) -> bool:

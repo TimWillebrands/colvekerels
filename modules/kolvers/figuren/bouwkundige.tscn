@@ -3,8 +3,5 @@
 [ext_resource type="PackedScene" path="res://modules/kolvers/figuren/pop.tscn" id="1_pop"]
 
 [node name="Bouwkundige" instance=ExtResource("1_pop")]
-kit = Dictionary[String, int]({
-"Blad": 1,
-"Planrol": 6
-})
+kit = PackedStringArray("Blad")
 coat = Color(0.18431373, 0.43529412, 0.70980394, 1)

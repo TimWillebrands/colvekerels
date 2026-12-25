@@ -30,8 +30,9 @@ extends "res://core/module.gd"
 ##
 ## Uses services "mods" (set_source; without it the numbers still grow but
 ## grant nothing), "classes" (class_of; without it nobody has a class, so
-## the web stays shut) and "kolvers" (set_traits: a kolver's figure shows its
-## player's level, so a doll takes shape as its player grows).
+## the web stays shut) and "kolvers" (set_traits: a kolver's figure is told
+## how many nodes its player took and what those show, see `shows` of a
+## Webknoop, so a doll takes shape and dress as its player spends points).
 ## Service "progress":
 ##   level(peer) -> int, level_progress(peer) -> float, points(peer) -> int,
 ##   xp_of(peer) -> float
@@ -427,6 +428,7 @@ func _on_player(_sender: int, payload: Variant) -> void:
 	var record: Dictionary = payload[1]
 	var gained: float = payload[2]
 	var before := level(peer_id)
+	var held_before := _held(peer_id)
 	if record.is_empty():
 		_players.erase(peer_id)
 	else:
@@ -434,8 +436,8 @@ func _on_player(_sender: int, payload: Variant) -> void:
 	if gained > 0.0:
 		ctx.bus.emit(&"progress.xp", {"peer": peer_id, "amount": gained, "pos": payload[3]})
 	var after := level(peer_id)
-	if after != before and not record.is_empty():
-		_show_level(peer_id)
+	if not record.is_empty() and _held(peer_id) != held_before:
+		_show_growth(peer_id)
 	if after > before and not record.is_empty():
 		ctx.bus.emit(&"progress.levelup", {"peer": peer_id, "level": after})
 	ctx.bus.emit(&"progress.changed", {"peer": peer_id})
@@ -459,18 +461,18 @@ func _on_all(_sender: int, payload: Variant) -> void:
 		if not _players.has(peer_id):
 			ctx.bus.emit(&"progress.changed", {"peer": peer_id})
 	for peer_id: int in _players:
-		_show_level(peer_id)
+		_show_growth(peer_id)
 		ctx.bus.emit(&"progress.changed", {"peer": peer_id})
 	ctx.bus.emit(&"progress.changed", {"peer": TEAM})
 
 
 # --- helpers ---------------------------------------------------------------
 
-## Tells the kolver's figure the level of its player.
-func _show_level(peer_id: int) -> void:
+## Tells the kolver's figure what its player has taken of the web.
+func _show_growth(peer_id: int) -> void:
 	var kolvers := ctx.service(&"kolvers")
-	if kolvers != null and kolvers.has_method("set_traits"):
-		kolvers.set_traits(peer_id, {"level": level(peer_id)})
+	if web != null and kolvers != null and kolvers.has_method("set_traits"):
+		kolvers.set_traits(peer_id, web.traits_of(_held(peer_id)))
 
 
 func _record(peer_id: int) -> Dictionary:

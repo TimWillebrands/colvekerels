@@ -54,7 +54,12 @@ done
 # Seen from its foot, so that the treads show.
 picture trap YAW=215
 
-# The classes: a doll in full dress.
+# The classes: a doll whose player took its class's whole arm of the web.
+declare -A ARM=(
+	[mepper]=vaste_hand,aanloop,smidsvuur,zware_kop,dwars_erdoor,stoommoker,plof,kanonskogel,losse_pols,volle_zwaai
+	[bouwkundige]=vlijt,eelt,lichte_planken,scherp_gesteld,hoge_kijk,meesterhand,zuinig,koopmansgeest,vlonderwerk,lange_arm
+	[hardrijder]=rappe_benen,raapnet,kruitzak,wijde_streek,klompen_uit,elfstedenbenen,gesmeerde_katrol,kermisvlucht,trippen,wadloper
+)
 for class in mepper bouwkundige hardrijder; do
-	picture "kolver_$class" LEVEL=15 FACE=8 ZOOM=1.75 LOOK=0.7 YAW=28 PITCH=10 -- "res://modules/kolvers/figuren/$class.tscn"
+	picture "kolver_$class" "NODES=${ARM[$class]}" FACE=8 ZOOM=1.75 LOOK=0.7 YAW=28 PITCH=10 -- "res://modules/kolvers/figuren/$class.tscn"
 done

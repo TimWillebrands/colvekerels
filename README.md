@@ -23,6 +23,10 @@ and after that the park De Warande. See "A campaign" below.
 
 ## Run
 
+To play, take the setup program for Windows or the package for Arch Linux from
+the releases on GitHub (see "The installers"). The rest of this section runs
+the game from source.
+
 Godot 4.8, no export templates needed. The two addons are in the
 repository and need no enabling: SUCC, and barelymusician, the engine the
 music plays on (a GDExtension; see "The music"). After a fresh clone, open the project in the
@@ -136,9 +140,12 @@ it hangs from.
 In the book, click a glowing node to take it (or walk the web with the arrow
 keys and press `Enter`), drag to pan a page, use the mouse wheel (or `+` and `-`)
 to zoom, and hover a node to read what it gives.
-Your kolver is a wooden doll. It starts as a blank and takes shape as you
-gain levels: eyes and a nose, your class's coat, trousers, hair, and at last
-epaulettes and a medal. No two dolls look alike. You tell the players apart
+Your kolver is a wooden doll. It starts as a blank and takes shape with
+every node you take on the web: eyes and a nose, your class's coat, trousers,
+hair, a collar. Which nodes you take decides what it wears and how it is
+built: a boiler on its back, epaulettes, wings, skates, a chain of office,
+heavy arms or lean legs. A level alone changes nothing on it; spend the
+point. No two dolls look alike. You tell the players apart
 by their silly hats: `K` opens the hat rack anywhere, where you take a hat
 nobody else wears (click it or press its number) or another face. The game
 remembers both for the next time.
@@ -160,9 +167,9 @@ Almost everything is a scene or a property. Code is for behaviour.
 | How long a countdown to a journey runs, the words on the gates | `modules/veldtocht/veldtocht.tscn`, or the node `veldtocht` in a ruleset | `start_seconds`, `leave_seconds`, `return_seconds`, `gate_rest_seconds`, the Words group. |
 | A gate: where it leads, its doorway, its sign | The `Tochtpoort` in a level | `chapter`, `doorway`, `doorstep`, `hold_seconds`, the sign's size, place and colours. |
 | How a kolver looks | `modules/kolvers/kolver.tscn` | Under `Rig/Lijf`: `Figuur`, the doll (`figuren/pop.tscn`; a class puts its own there), and `Spiegellicht`, the light on its face while the hat rack is open. |
-| How a doll takes shape: the level at which each part and paint comes, how much dolls differ, their colours, where the hat sits | `modules/kolvers/figuren/pop.tscn` for all, or one class's scene | The root's groups Taking shape (`appears_at`, `painted_at`, `own_shape_level`, `change_seconds`), Paint (`paints`, `wood`, `colours`), Own shape (the ranges a face picks from) and Hat (`hat_line`). A class's scene sets `coat` and `kit`: what only that class wears, and from which level. Run `figuren/pop_proef.tscn` (F6) to see every class at every level. |
+| How a doll takes shape: after how many nodes of the web each part and paint comes, what a node can dress it in, how much dolls differ, their colours, where the hat sits | `modules/kolvers/figuren/pop.tscn` for all, or one class's scene | The root's groups Taking shape (`appears_at`, `painted_at`, `own_shape_at`, `change_seconds`), Dressing (`trimmings`: a name and the parts it puts in sight; `accents`: a name and the limbs it makes thicker or leaner; `accent_range`), Paint (`paints`, `wood`, `colours`), Own shape (the ranges a face picks from) and Hat (`hat_line`). A class's scene sets `coat` and `kit`: the tool it holds from the start. Run `figuren/pop_proef.tscn` (F6) to see what each big node makes of every class (`goals`). |
 | The hats: which there are, their order and names | `modules/hoeden/hoeden.tscn`, and a `.tres` per hat beside it | `hoeden`: the list, in the order of the hat rack and of handing out. A hat has `id`, `label`, `model` and `icon`. `file` is where a player's choice is kept. See "The doll and its hat". |
-| The hat rack: how near the view comes, its lines | `modules/scherm/kapstok.tscn`, `kapstokvak.tscn` (one card); `modules/scherm/scherm.tscn` | On the rack `view_zoom`, `taken_text`, `face_shows_at_level`; on a card the texts and `focus_scale`; on the module, Hat rack: `rack_text`, `rack_text_seconds`, `no_hats_text`. |
+| The hat rack: how near the view comes, its lines | `modules/scherm/kapstok.tscn`, `kapstokvak.tscn` (one card); `modules/scherm/scherm.tscn` | On the rack `view_zoom`, `taken_text`, `face_later_text`; on a card the texts and `focus_scale`; on the module, Hat rack: `rack_text`, `rack_text_seconds`, `no_hats_text`. |
 | How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
 | How the bog holds a kolver | `rulesets/kaasmarkt.tscn`, node `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |
 | The mist on the bog: on or off, thickness, height, colours, glow, drift, how it reacts to a kolver | The level, its boggy `Veld` (`levels/kaasmarkt.tscn`, node `Grond/Veld`) | The Mist group: `mist`, `mist_colour`, `mist_deep_colour`, `mist_thickness`, `mist_height`, `mist_edge`, `mist_clear_near`; Glow: `mist_glow_colour`, `mist_glow`, `mist_glow_wisps` (the wandering lights); Veils: `mist_veil_size`, `mist_veil_speed`, `mist_drift`; Stir: `mist_stir`, `mist_stir_reach`, `mist_stir_settle`. All work live in the editor. |
@@ -210,7 +217,7 @@ For the cheese market:
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/pop.tscn`; `mepper.tscn`, `bouwkundige.tscn` and `hardrijder.tscn` inherit it | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
 | The movements themselves, and the doll's parts | `art/kolver_pop-NN.crocotile` | The Theatre acts and the prefabs, then publish again. See "A figure that moves". |
 | What makes a kolver swing or hammer | `rulesets/kaasmarkt.tscn`, node `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
-| The growth web: nodes, bonuses, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `links`, `position`, `size` and `start_for`. `maak_web.py` beside it lays out a new web from its tables (and overwrites edits). |
+| The growth web: nodes, bonuses, what they show on the doll, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `shows` (a name of `trimmings` or `accents` on `pop.tscn` and an amount), `links`, `position`, `size` and `start_for`. `maak_web.py` beside it lays out a new web from its tables (and overwrites edits). |
 | The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rulesets/kaasmarkt.tscn`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
 | The level | `levels/kaasmarkt.tscn` | Draw the `Pad`, move houses and trees, the `Kaasmarkt` and `Bouwverbod` markers. The scene is the source: `levels/kaasmarkt/maak_baan.py` only wrote its first version, and would lose what was added since. |
@@ -231,7 +238,7 @@ For the cheese market:
 | How much one placed model differs in tone from the next | A `Model` or `Strooisel` in the level | `variation`. |
 | The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `sfeer/papier/thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
-| Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. `sound_yields_to_music` on an effect leaves its sound out while music plays (the music has a stinger for it). |
+| Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. A sound stays out exactly when the music answers the event with a stinger; an event in `stings` needs none. |
 | Which track a match plays, and how loud | The `muziek` node in `rulesets/*.tscn` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
 | How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `cheese_weight`, `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. Between the waves: `rest_rise_seconds`, `rest_fall_seconds`, `flood_bend` (how far the tempo may bend to land a wave on its bar), `after_match`. `stings`: which bus event sets off which stinger; `rest_stings`: the same, heard only in a lull. With others: `cushion`. |
 | A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
@@ -512,10 +519,14 @@ kolver tells the figure how it moves on every peer: speed, crouch, on the
 ground or not, the look up or down and the wind-up travel with its state.
 
 - Another class: make a New Inherited Scene of `figuren/pop.tscn`, set its
-  `coat` and its `kit`, and set that scene as the class's `look`. What only
-  that class wears or holds is a part of the doll's model: add it there,
-  under the joint that carries it, and list it in `appears_at` of `pop.tscn`
-  with level 0, so that no other class shows it.
+  `coat` and its `kit`, and set that scene as the class's `look`. The tool
+  it holds is a part of the doll's model: add it there, under the joint that
+  carries it, and list it in `appears_at` of `pop.tscn` with 0, so that no
+  other class shows it. Give the class an arm in the web.
+- Another trimming a node can give: add the part to the model, publish it
+  (`BUDGET=6000 tools/publish_model.sh kolver_pop`; no doll shows every part
+  at once), name it in `trimmings` of `pop.tscn` and put that name in the
+  `shows` of a node, in `groeiweb.tres` or in the tables of `maak_web.py`.
 - A figure that is no doll: make its model with the same joints and acts and
   publish it. Make a New Inherited Scene of the `.glb`, put `figuur.gd` on
   its root and add an `AnimationTree` named `Beweging` with `figuur_boom.tres`
@@ -525,21 +536,28 @@ ground or not, the look up or down and the wind-up travel with its state.
   module for the bus event that sets it off.
 - A figure without `show_motion()` and `gesture()`, such as a plain `.glb`,
   still works: it stands still and is squashed to crouch. One without
-  `show_traits()` shows no level, face or hat.
+  `show_traits()` shows no growth, face or hat.
 
 ### The doll and its hat
 
 `modules/kolvers/pop.gd`, on the root of `figuren/pop.tscn`, makes each
 player's doll out of the one model. Crocotile made every part; the script
 only shows, hides, scales, shifts and tints them, by the name of their node.
-It is told three things about its player (`show_traits`), each by the module
+It is told four things about its player (`show_traits`), each by the module
 that owns it, through `kolvers.set_traits(peer, traits)`:
 
-- `level`, from aanwas. A doll of level 1 is a blank of bare wood. A part
-  appears at its level in `appears_at` (or the class's `kit`), a paint goes
-  on at its level in `painted_at`, and the build goes from the blank
-  everybody starts as to the doll's own, which it reaches at
-  `own_shape_level`. A level gained in play pops the new parts in.
+- `taken`, from aanwas: how many nodes of the web the player took, without
+  the start they were given. With none it is a blank of bare wood that holds
+  its class's tool (`kit`). A part appears at its number in `appears_at`, a
+  paint goes on at its number in `painted_at`, and the build goes from the
+  blank everybody starts as to the doll's own, which it reaches at
+  `own_shape_at`. A node taken in play pops the new parts in.
+- `shows`, from aanwas: `{name: amount}`, the `shows` of those nodes added
+  up. A name in `trimmings` is worn once its amount is 1; a name in
+  `accents` makes its limbs that much thicker or leaner. Each big node has a
+  trimming no other node gives, so a doll tells which way its player went,
+  also into the arm of another class. `Groeiweb.traits_of(ids)` works both
+  out. The level itself is not told.
 - `face`, from hoeden: a number. Everything that makes a doll its own comes
   from it, the same on every peer: the size of head, nose, eyes, ears, belly
   and limbs, the brows, which of the four mouths, a moustache or none, and
@@ -566,8 +584,8 @@ Another hat:
 3. Copy a `.tres` in `modules/hoeden/`, set `id`, `label`, `model` and
    `icon`, and add it to `hoeden` in `hoeden.tscn`.
 
-A class's picture is a doll in full dress:
-`LEVEL=15 FACE=8 ZOOM=1.75 LOOK=0.7 YAW=28 PITCH=10 tools/maak_plaatje.sh kolver_mepper res://modules/kolvers/figuren/mepper.tscn`.
+A class's picture is a doll whose player took the class's whole arm of the
+web: `tools/maak_plaatjes.sh` names the nodes (`NODES`).
 
 Publishing and the MCP server need Crocbrain once per machine:
 
@@ -698,7 +716,10 @@ at a time, then the band stopped, a clean lute under long notes of the lead
 guitar. A wave that let nothing through gets a flourish (`foutloos`), and
 what the players do in a lull is heard in the key of the moment: a tower
 built or sold, amber picked up, each a note of the chord
-(`rest_stings`).
+(`rest_stings`). In a flood, or without music, those have a sound of their
+own (`modules/effecten`). What the music always answers has none: a wave that
+comes or is beaten, stolen cheese, a level, an unlock, the end. The service's
+`answers(event, data)` tells whether the music answers an event at this moment.
 
 `gildehof` is the piece of the hub, and not a match: one act, no ending.
 Its lull is what plays there (a strain of each of the three tracks in turn,
@@ -825,6 +846,63 @@ tests/       modules that test and inspect, added with --with
 tools/       publishing models, pictures and sounds; checking the look;
 			 writing tracks and instruments, building the music engine
 ```
+
+## The installers
+
+```sh
+tools/maak_installer.sh            # both
+tools/maak_installer.sh windows    # build/Colvekerels-VERSION-setup.exe
+tools/maak_installer.sh arch       # build/colvekerels-VERSION-1-x86_64.pkg.tar.zst
+```
+
+One command, from a clean clone. It needs Godot 4.8 (the official build),
+`curl`, `unzip` and docker (for Windows alone, `makensis` 3 does too). The first time it downloads
+Godot's export templates (1.3 GB), checks them against the published SHA512
+sums and keeps the two it needs (180 MB) in `~/.cache/colvekerels-installer`.
+Your own Godot settings and templates stay as they are.
+
+- **Version**: `config/version` in `project.godot`. The game, the setup
+  program, the package and the file names all take it from there; raise it for a release.
+- **What goes in**: the presets `Windows` and `Linux` in `export_presets.cfg` take every
+  resource except `tests/`, `tools/`, `art/`, `mood/` and `docs/`. A file that
+  is no Godot resource (a `.txt`, say) stays out unless `include_filter` names it.
+- **Licences**: `tools/installer/bijlagen.gd` lists whose work is in the game
+  and writes the folder `licenties`. Add a line for a new font, sound or addon.
+- **Leave `editor/export/convert_text_resources_to_binary` off** (in
+  `project.godot`). On, Godot 4.8 drops values from resources without a word:
+  packed arrays declared as `= []` came out empty in the export, among them
+  the links of the skill web, the filters of the effects and the notes of the
+  music. The script refuses to export with it on.
+
+### Windows
+
+The setup program speaks Dutch, or English on an English Windows. It installs
+for one user without administrator rights, puts a shortcut in the Start menu
+(and on the desktop when asked) and an entry in Apps, and replaces an older
+version. Uninstalling keeps the player's progress, hat and settings
+(`%APPDATA%\Godot\app_userdata\Colvekerels`) unless they tick the box to erase
+them. Silent: `setup.exe /S`, and `Verwijderen.exe /S`.
+
+- **Not signed**: Windows SmartScreen warns about an unknown publisher; choose
+  "More info", then "Run anyway".
+- **Hosting**: the setup program does not touch the firewall. A host needs UDP
+  port 24565 open. Windows asks the first time you open a session: allow it
+  for private networks. To play over the internet, forward that port in the
+  router. Who only joins needs none of this.
+- **Tried under wine only**, not on a real Windows.
+
+### Arch Linux
+
+```sh
+sudo pacman -U colvekerels-VERSION-1-x86_64.pkg.tar.zst
+```
+
+The game is then in the menu, and `colvekerels` starts it; `sudo pacman -R
+colvekerels` takes it away. Progress, hat and settings are in
+`~/.local/share/godot/app_userdata/Colvekerels`, the same place as when the
+game runs from source, and stay. The recipe is `tools/installer/arch/PKGBUILD`.
+It needs an up to date Arch: the music library asks for glibc 2.43. The
+package is not signed, and a host opens UDP port 24565 in the firewall by hand.
 
 ## The seam
 
@@ -1099,7 +1177,7 @@ ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
 `scherm_nep.gd` (the screens through every state, with stand-ins; in a window it
 also takes pictures), `gildetafel_module.gd` (where the book opens), `ambachten_module.gd`,
 `aanwas_module.gd`, `aanwas_boog_module.gd`, `pop_module.gd` (a doll takes
-shape with its player's levels, wears the hat and takes the face), `effecten_module.gd`,
+shape with the nodes its player takes, wears the hat and takes the face), `effecten_module.gd`,
 `inslag_module.gd` (the impact of a struck ball), `slag_module.gd` (the
 cooldown, what each stroke does, keys 1 to 3, on `speelgoed`), `ritten_module.gd` (riding
 a zipline and being thrown by a launcher, with measured speeds and heights)
@@ -1112,7 +1190,7 @@ towers have room between the bends.
 `ritten_net.sh` has a host and a client that each must see the other's grab,
 release and launch. `hoeden_net.sh` has a host, a client and one that joins
 when the client has left, with the client's file: no two wear the same hat,
-every doll shows its player's hat, face and level on every peer, a hat that
+every doll shows its player's hat, face and growth on every peer, a hat that
 is worn is refused, and a choice comes back from the file.
 `hoeden_reis_net.sh` takes three players on a journey and checks that
 everybody still wears the same.
@@ -1163,7 +1241,9 @@ than in a calm one, and reach its third act at about the tempo it was written
 at. Every act must have its lull: rest phrases that differ after a calm and a
 hard wave and play less than the flood, no part against its tide, a cadence
 and a pickup that are not silent, and a flood that lands on its bar. The
-piece of the hub is checked as what it is.
+piece of the hub is checked as what it is. What `answers()` says must be
+what sounds, for every event and track, in a flood and in a lull;
+`effecten_module.gd` checks that the effects then stay silent.
 `--muziek-verslag=FILE` writes what it counted.
 `tests/muziekkamer_module.gd` presses the buttons of the music room while the
 real engine plays, so it takes the seconds it takes (about 25); `--muziekkamer-stil` tries the room with nothing to play on, and
@@ -1204,9 +1284,12 @@ the file.
 - A wave lands on its bar when the ebb is ten bars or longer (the 25 seconds
   of the cheese market are). In a shorter ebb the tempo cannot bend enough
   and the wave comes up to a third of a bar off.
-- The music engine is tried on Linux only. The Windows and macOS libraries in
-  `addons/barelymusician/bin/` are the maker's own, without the patch against
-  the crash when Godot closes after music played.
+- The music engine is tried on Linux, and on Windows only under wine. The
+  Windows and macOS libraries in `addons/barelymusician/bin/` are the maker's
+  own, without the patch against the crash when Godot closes after music
+  played. Under wine the Windows one closes cleanly; should it crash on a real
+  Windows, `tools/bouw_barelymusician.sh windows` builds a patched one.
+- The game's icon is still Godot's own (`icon.svg`).
 - The figures' movements were judged from pictures, not from playing. The
   box figure of the speelgoed ruleset does not move its limbs.
 - A zipline rider keeps the figure's in-the-air pose; there is no hanging
@@ -1218,3 +1301,9 @@ the file.
 - Sun shafts read best from above and toward the sun. From eye height they
   are a soft glow.
 - Everything in the ideas document past these two milestones.
+
+## Licence
+
+De Twaalf Werken Licentie, in `LICENSE.md`. Playing is free; copying and
+changing the game has conditions. The work of others in here keeps its own
+licence.

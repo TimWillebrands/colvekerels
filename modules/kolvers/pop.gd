@@ -1,27 +1,34 @@
 extends "res://modules/kolvers/figuur.gd"
 ## A kolver's doll: a turned wooden figure that starts out as a blank and takes
-## shape as its player grows. It is the root of figuren/pop.tscn, an inherited
-## scene of modellen/kolver_pop.glb (art/kolver_pop-NN.crocotile), and of the
-## scenes of the classes, which inherit pop.tscn and set `coat` and `kit`. It
-## moves as figuur.gd says; open figuren/pop_proef.tscn and run it to see
-## dolls of every class at every level side by side.
+## shape as its player spends points on the growth web. It is the root of
+## figuren/pop.tscn, an inherited scene of modellen/kolver_pop.glb
+## (art/kolver_pop-NN.crocotile), and of the scenes of the classes, which
+## inherit pop.tscn and set `coat` and `kit`. It moves as figuur.gd says; run
+## figuren/pop_proef.tscn to see what every branch makes of every class.
 ##
 ## kolver.gd hands it what is known of its player with show_traits():
-##   level  the player's level: how far the doll has taken shape
+##   taken  how many nodes the player has taken: how far the doll has taken
+##          shape
+##   shows  {name: amount}, summed over those nodes: what they dress it in. A
+##          name is one of `trimmings` or of `accents`; the doll does not know
+##          where it came from
 ##   face   a number; everything that makes this doll its own comes from it
 ##   hat    a PackedScene to wear on the head, or null
 ## None of them need be there. A doll nobody said anything about is a blank
-## of level 1 without a hat.
+## without a hat.
 ##
-## Taking shape, by level:
-##   parts appear    `appears_at`, and `kit` for what a class wears
+## Taking shape, by how many nodes are taken:
+##   parts appear    `appears_at`
 ##   paint goes on   `painted_at`; until then a part is bare wood
 ##   the build goes from the blank everyone starts as to the doll's own, which
-##                   it reaches at `own_shape_level`: head, nose, eyes, brows,
+##                   it reaches at `own_shape_at`: head, nose, eyes, brows,
 ##                   ears, mouth, belly and limbs, each within its range under
 ##                   "Own shape"
-## A level gained while the doll is on show pops the new parts in and lets
-## paint and build flow for `change_seconds`. Everything else shows at once.
+## Dressing, by which nodes are taken:
+##   trimmings       a set of parts, in sight once its amounts add up to 1
+##   accents         limbs that grow thicker or leaner by their amount
+## A node taken while the doll is on show pops the new parts in and lets paint
+## and build flow for `change_seconds`. Everything else shows at once.
 ##
 ## The parts are the nodes of the model, by name. This script scales and
 ## shifts the parts (meshes), never the joints, so the clips stay as they are.
@@ -47,30 +54,61 @@ const LEGS: Array[String] = ["BeenL", "BeenR", "SchachtL", "SchachtR"]
 const COAT := "jas"
 
 @export_group("Taking shape")
-## The level at which a part appears, by the name of its node. 0 is never. A
-## part that is not listed is there from the start.
+## How many nodes must be taken before a part appears, by the name of its
+## node. 0 is never by itself: the tools, which a class has in its `kit`. A
+## part that is listed neither here nor in `trimmings` is always there.
 @export var appears_at: Dictionary[String, int] = {
-	"Neus": 2, "OogL": 2, "OogR": 2,
-	"Mond": 3, "WenkbrauwL": 3, "WenkbrauwR": 3,
-	"OorL": 5, "OorR": 5, "Haar": 5,
-	"Kraag": 7, "Knopen": 7,
-	"Snor": 9, "Gordel": 9,
-	"EpauletL": 12, "EpauletR": 12, "Medaille": 15,
-	"Mokerkop": 0, "Schort": 0, "Blad": 0, "Planrol": 0, "Kolfkop": 0,
-	"Sjaal": 0, "SjaalVoor": 0, "SjaalAchter": 0, "SchaatsL": 0, "SchaatsR": 0,
+	"Neus": 1, "OogL": 1, "OogR": 1,
+	"Mond": 2, "WenkbrauwL": 2, "WenkbrauwR": 2,
+	"OorL": 4, "OorR": 4, "Haar": 4,
+	"Kraag": 6, "Knopen": 6,
+	"Snor": 8,
+	"Mokerkop": 0, "Blad": 0, "Kolfkop": 0,
 }
-## What this class wears: part -> level, read before `appears_at`.
-@export var kit: Dictionary[String, int] = {}
-## The level at which each paint goes on. Until then its parts are bare wood.
+## The parts this class has from the start: its tool.
+@export var kit: PackedStringArray = []
+## How many nodes must be taken before each paint goes on. Until then its
+## parts are bare wood.
 @export var painted_at: Dictionary[String, int] = {
-	"huid": 2, "jas": 3, "broek": 4, "schoenen": 4, "haar": 5, "kraag": 7,
+	"huid": 1, "jas": 2, "broek": 3, "schoenen": 3, "haar": 4, "kraag": 6,
 }
-## The level at which the doll's build is wholly its own. At level 1 it is the
-## blank; in between it is on its way.
-@export_range(2, 30) var own_shape_level := 10
+## With this many nodes taken the doll's build is wholly its own. With none it
+## is the blank; in between it is on its way.
+@export_range(1, 30) var own_shape_at := 9
 ## Seconds a new part takes to pop in, and paint and build take to flow, when
-## a level is gained.
+## a node is taken.
 @export_range(0.0, 2.0, 0.05) var change_seconds := 0.6
+
+@export_group("Dressing")
+## What the nodes of the growth web can dress a doll in (`shows` of a
+## Webknoop): a name -> the parts it puts in sight.
+@export var trimmings: Dictionary[String, PackedStringArray] = {
+	"schort": PackedStringArray(["Schort"]),
+	"gordel": PackedStringArray(["Gordel"]),
+	"planrol": PackedStringArray(["Planrol"]),
+	"sjaal": PackedStringArray(["Sjaal", "SjaalVoor", "SjaalAchter"]),
+	"epauletten": PackedStringArray(["EpauletL", "EpauletR"]),
+	"ketel": PackedStringArray(["Ketel"]),
+	"bandelier": PackedStringArray(["Bandelier"]),
+	"schaatsen": PackedStringArray(["SchaatsL", "SchaatsR"]),
+	"medaille": PackedStringArray(["Medaille"]),
+	"vleugels": PackedStringArray(["VleugelL", "VleugelR"]),
+	"waadlaarzen": PackedStringArray(["WaadlaarsL", "WaadlaarsR"]),
+	"gildeketen": PackedStringArray(["Gildeketen"]),
+	"buidel": PackedStringArray(["Buidel"]),
+	"meetlat": PackedStringArray(["Meetlat"]),
+}
+## The limbs a node can lend an accent: a name -> the parts it makes thicker
+## (0.1 is a tenth) or leaner (-0.1).
+@export var accents: Dictionary[String, PackedStringArray] = {
+	"armen": PackedStringArray(["BovenL", "BovenR", "OnderL", "OnderR"]),
+	"handen": PackedStringArray(["HandL", "HandR"]),
+	"benen": PackedStringArray(["BeenL", "BeenR", "SchachtL", "SchachtR"]),
+	"romp": PackedStringArray(["Romp", "Riem"]),
+}
+## The leanest and the thickest an accent makes a limb, however many nodes
+## add to it.
+@export var accent_range := Vector2(0.7, 1.45)
 
 @export_group("Paint")
 ## The parts each paint covers, by the name of their node. A part no paint
@@ -131,13 +169,15 @@ var _parts: Dictionary = {}  # name -> Node3D
 var _rest: Dictionary = {}  # name -> Transform3D, as the model has it
 var _materials: Dictionary = {}  # paint -> Material
 var _painted: Dictionary = {}  # paint -> the Color it shows now
-## 0 until something was shown.
-var _level := 0
+## -1 until something was shown.
+var _taken := -1
 var _face := 0
 ## What the face makes of this doll: see _roll().
 var _own: Dictionary = {}
 ## How far the build is from the blank (0) to the doll's own (1), as shown.
 var _blend := 0.0
+## How thick the accents make each part, as shown: part -> factor.
+var _accent: Dictionary = {}
 var _grow: Dictionary = {}  # part -> 0..1 while it pops in
 var _hat_scene: PackedScene
 var _hat: Node3D
@@ -162,10 +202,10 @@ func show_traits(traits: Dictionary) -> void:
 		_told = true
 
 
-## What the doll shows now, for tests and tools: {level, face, hat (the hat's
-## node or null), parts (the names of the parts in sight that appear or are
-## kit), painted (the paints that are on), own (0..1, how far the build is its
-## own)}.
+## What the doll shows now, for tests and tools: {taken, face, hat (the hat's
+## node or null), parts (the names of the parts in sight that need not be),
+## painted (the paints that are on), own (0..1, how far the build is its own),
+## accent (part -> factor, how thick the accents make it)}.
 func look() -> Dictionary:
 	var parts: Array[String] = []
 	for part_name: String in _listed():
@@ -174,21 +214,21 @@ func look() -> Dictionary:
 			parts.append(part_name)
 	var painted: Array[String] = []
 	for paint: String in paints:
-		if _level >= int(painted_at.get(paint, 1)):
+		if _taken >= int(painted_at.get(paint, 0)):
 			painted.append(paint)
-	return {"level": _level, "face": _face, "hat": _hat, "parts": parts, "painted": painted, "own": _blend}
+	return {"taken": _taken, "face": _face, "hat": _hat, "parts": parts, "painted": painted, "own": _blend, "accent": _accent.duplicate()}
 
 
 func _show(flowing: bool) -> void:
-	var level := maxi(int(_traits.get("level", 1)), 1)
+	var taken := maxi(int(_traits.get("taken", 0)), 0)
+	var shows: Dictionary = _traits.get("shows", {})
 	var face := int(_traits.get("face", 0))
-	var same_doll := _level > 0 and face == _face
-	var gained := flowing and same_doll and level > _level and change_seconds > 0.0
+	var same_doll := _taken >= 0 and face == _face
+	var gained := flowing and same_doll and taken > _taken and change_seconds > 0.0
 	if not same_doll:
 		_face = face
 		_own = _roll(face)
-	var before := _level
-	_level = level
+	_taken = taken
 
 	if _flow != null:
 		_flow.kill()
@@ -199,54 +239,59 @@ func _show(flowing: bool) -> void:
 		var part := _parts.get(part_name) as Node3D
 		if part == null:
 			continue
-		var wanted := _wanted(part_name, level)
-		if wanted and gained and not _wanted(part_name, before):
+		var wanted := _wanted(part_name, taken, shows)
+		if wanted and gained and not part.visible:
 			_grow[part_name] = 0.0
 			_flowing().tween_method(_pop.bind(part_name), 0.0, 1.0, change_seconds) \
 					.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		else:
+			_place(part_name)
 		part.visible = wanted
 
 	for paint: String in _materials:
-		var colour := _colour_of(paint) if level >= int(painted_at.get(paint, 1)) else wood
+		var colour := _colour_of(paint) if taken >= int(painted_at.get(paint, 0)) else wood
 		var shown: Color = _painted.get(paint, wood)
 		if gained and not colour.is_equal_approx(shown):
 			_flowing().tween_method(_put_paint.bind(paint), shown, colour, change_seconds)
 		else:
 			_put_paint(colour, paint)
 
-	var blend := clampf(inverse_lerp(1.0, float(own_shape_level), float(level)), 0.0, 1.0)
-	if gained and not is_equal_approx(blend, _blend):
-		_flowing().tween_method(_reshape, _blend, blend, change_seconds) \
+	var blend := clampf(float(taken) / float(own_shape_at), 0.0, 1.0)
+	var accent := _accent_of(shows)
+	if gained and not (is_equal_approx(blend, _blend) and accent == _accent):
+		_flowing().tween_method(_reshape.bind(_blend, blend, _accent, accent), 0.0, 1.0, change_seconds) \
 				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	else:
-		_reshape(blend)
+		_reshape(1.0, blend, blend, accent, accent)
 
 	_wear(_traits.get("hat") as PackedScene)
 
 
-## The tween of a level gained, made when the first thing has to flow: a
-## level that changes nothing makes none.
+## The tween of a node taken, made when the first thing has to flow: a node
+## that changes nothing makes none.
 func _flowing() -> Tween:
 	if _flow == null:
 		_flow = create_tween().set_parallel()
 	return _flow
 
 
-## Every part that appears at some level, is kit, or is one of a choice.
+## Every part that need not be in sight.
 func _listed() -> Array[String]:
 	var listed: Array[String] = []
 	listed.assign(appears_at.keys())
-	for part_name: String in kit:
-		if not listed.has(part_name):
-			listed.append(part_name)
-	for part_name in MOUTHS:
-		if not listed.has(part_name):
-			listed.append(part_name)
+	listed.append_array(MOUTHS)
 	listed.erase(MOUTH)
+	for dress: String in trimmings:
+		listed.append_array(trimmings[dress])
 	return listed
 
 
-func _wanted(part_name: String, level: int) -> bool:
+func _wanted(part_name: String, taken: int, shows: Dictionary) -> bool:
+	if kit.has(part_name):
+		return true
+	for dress: String in trimmings:
+		if trimmings[dress].has(part_name):
+			return float(shows.get(dress, 0.0)) > 0.999
 	var key := part_name
 	if MOUTHS.has(part_name):
 		if part_name != str(_own.get("mouth", MOUTHS[0])):
@@ -254,8 +299,18 @@ func _wanted(part_name: String, level: int) -> bool:
 		key = MOUTH
 	elif part_name == MOUSTACHE and not bool(_own.get("moustache", false)):
 		return false
-	var at := int(kit.get(key, appears_at.get(key, 1)))
-	return at > 0 and level >= at
+	var at := int(appears_at.get(key, 0))
+	return at > 0 and taken >= at
+
+
+## How thick `shows` makes each part that can have an accent: part -> factor.
+func _accent_of(shows: Dictionary) -> Dictionary:
+	var accent := {}
+	for limb: String in accents:
+		var thick := clampf(1.0 + float(shows.get(limb, 0.0)), accent_range.x, accent_range.y)
+		for part_name in accents[limb]:
+			accent[part_name] = thick
+	return accent
 
 
 ## Everything a face decides, the same on every peer: the doll's own size of
@@ -322,12 +377,19 @@ func _colour_of(paint: String) -> Color:
 	return choices[int((_own.get("picks", {}) as Dictionary).get(paint, 0)) % choices.size()]
 
 
-## The build `blend` of the way from the blank to the doll's own.
-func _reshape(blend: float) -> void:
-	_blend = blend
+## The build and the accents, `share` of the way from one to the other. A
+## build of 0 is the blank's, 1 the doll's own.
+func _reshape(share: float, from: float, to: float, accent_from: Dictionary, accent_to: Dictionary) -> void:
+	_blend = lerpf(from, to, share)
+	var accent := {}
+	for part_name: String in accent_to:
+		accent[part_name] = lerpf(float(accent_from.get(part_name, 1.0)), float(accent_to[part_name]), share)
+	_accent = accent
 	for part_name: String in _own.get("size", {}):
 		_place(part_name)
 	for part_name: String in _own.get("shift", {}):
+		_place(part_name)
+	for part_name: String in _accent:
 		_place(part_name)
 	_seat_hat()
 
@@ -341,6 +403,9 @@ func _place(part_name: String) -> void:
 	var own_shift: Vector3 = (_own.get("shift", {}) as Dictionary).get(part_name, Vector3.ZERO)
 	var own_tilt := float((_own.get("tilt", {}) as Dictionary).get(part_name, 0.0))
 	var scale_ := Vector3.ONE.lerp(own_size, _blend) * maxf(float(_grow.get(part_name, 1.0)), 0.001)
+	# Thicker is across the limb: a hand grows all round.
+	var thick := float(_accent.get(part_name, 1.0))
+	scale_ *= Vector3(thick, thick if HANDS.has(part_name) else 1.0, thick)
 	part.transform = Transform3D(
 			rest.basis * Basis(Vector3.BACK, own_tilt * _blend) * Basis.from_scale(scale_),
 			rest.origin + own_shift * _blend)

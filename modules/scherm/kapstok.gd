@@ -8,8 +8,8 @@ extends Control
 ## be taken, one another player wears is grey and refused. The host has the
 ## last word: the cards change when "hat.changed" says so, not on the click.
 ##
-## A doll has no face yet at the first level (pop.gd), so another face says
-## from which level it shows.
+## A doll whose player took no node of the web yet has no face (pop.gd), so
+## another face says what it takes to see it.
 ##
 ## The play HUD is hidden behind an open screen, so what scherm.say() says
 ## meanwhile stands here, in place of the line under the title.
@@ -30,9 +30,9 @@ const PLAIN_VIEW := 1.0
 @export var taken_text := "Die hoed draagt al iemand."
 ## A new face is a number from 1 to this.
 @export var faces := 999999
-## Below this level of the "progress" service a doll has no face to see.
-@export var face_shows_at_level := 2
-@export var face_later_text := "Een ander gezicht! Je ziet het vanaf niveau %d."
+## Said of another face while the player has no node of the "progress" service's
+## web but the start they were given: the doll has no face to see then.
+@export var face_later_text := "Een ander gezicht! Je ziet het zodra je in het gildeboek een knoop neemt."
 @export_group("Motion")
 @export_range(0.0, 1.0, 0.01) var open_seconds := 0.2
 ## The strip slides up over this many pixels.
@@ -152,8 +152,15 @@ func _on_pick(id: String) -> void:
 func _on_face() -> void:
 	Dienst.ask(ctx, &"hats", &"request_face", [randi_range(1, faces)])
 	scherm.call(&"sound", "klik")
-	if int(Dienst.ask(ctx, &"progress", &"level", [Dienst.local_id(ctx)], face_shows_at_level)) < face_shows_at_level:
-		tell(face_later_text % face_shows_at_level, false)
+	if Dienst.has(ctx, &"progress", &"web_nodes") and not _took_a_node():
+		tell(face_later_text, false)
+
+
+func _took_a_node() -> bool:
+	for node: Dictionary in Dienst.ask(ctx, &"progress", &"web_nodes", [Dienst.local_id(ctx)], []):
+		if node["taken"] and node["size"] != "start":
+			return true
+	return false
 
 
 ## The card of the hat the player wears, else the first.
