@@ -147,14 +147,14 @@ in_image() {
 		-v "$ROOT/tools/installer:$ROOT/tools/installer:ro" -v "$BUILD:$BUILD" -v "$BUILD:/colvekerels" "$image" "$@"
 }
 
-# export_game PRESET FOLDER PROGRAM LIBRARY
+# export_game PRESET FOLDER PROGRAM AUDIO_LIBRARY WASM_LIBRARY
 export_game() {
 	local folder="$BUILD/$2" file
 	rm -rf "$folder"
 	mkdir -p "$folder"
 	step "exporting version $VERSION for $1"
 	godot_run "export-$2" --export-release "$1" "$folder/$3"
-	for file in "$3" Colvekerels.pck "$4"; do
+	for file in "$3" Colvekerels.pck "$4" "$5"; do
 		[ -s "$folder/$file" ] || die "the export made no $file, see $BUILD/export-$2.log"
 	done
 	cp -r "$EXTRA/licenties" "$folder/licenties"
@@ -166,7 +166,7 @@ MADE=()
 
 make_windows() {
 	local game="$BUILD/windows" setup="$BUILD/Colvekerels-$VERSION-setup.exe" nsis=(makensis)
-	export_game Windows windows Colvekerels.exe barelymusiciangodot.dll
+	export_game Windows windows Colvekerels.exe barelymusiciangodot.dll godot-wasm.dll
 	# What the uninstaller takes away: every file, then every folder, deepest first.
 	(
 		cd "$game"
@@ -186,7 +186,7 @@ make_windows() {
 
 make_arch() {
 	local game="$BUILD/linux" work="$BUILD/arch" package="$BUILD/colvekerels-$VERSION-1-x86_64.pkg.tar.zst"
-	export_game Linux linux Colvekerels.x86_64 libbarelymusiciangodot.so
+	export_game Linux linux Colvekerels.x86_64 libbarelymusiciangodot.so libgodot-wasm.so
 	sed -i 's/\r$//' "$game"/licenties/*
 	rm -rf "$work" "$package"
 	mkdir -p "$work"

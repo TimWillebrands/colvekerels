@@ -27,9 +27,9 @@ To play, take the setup program for Windows or the package for Arch Linux from
 the releases on GitHub (see "The installers"). The rest of this section runs
 the game from source.
 
-Godot 4.8, no export templates needed. The two addons are in the
-repository and need no enabling: SUCC, and barelymusician, the engine the
-music plays on (a GDExtension; see "The music"). After a fresh clone, open the project in the
+Godot 4.8, no export templates needed. The repository includes SUCC,
+barelymusician and godot-wasm. The two music extensions load automatically.
+After a fresh clone, open the project in the
 editor once, or run `godot --headless --import`, so Godot knows its classes.
 
 | In the editor | What it does |
@@ -787,6 +787,14 @@ their tuning and loops) and `tools/schrijf_klanken.gd` the instruments from
 them. The engine reads a sample only as 16-bit PCM, mono: the script writes
 the `.import` that keeps Godot from compressing them.
 
+The conductor runs the same Slarp WebAssembly module as the browser music
+room. Godot loads `modules/muziek/music.wasm` via `addons/godot-wasm/`.
+Each performance owns one instance. The module chooses phrases and active
+parts, tracks the wave clock and computes note timing and velocity. Godot
+reads the track resources, queues notes, draws the score and sends the
+host's bar decisions to the guests. The compiled module is included.
+See [tools/muziek](tools/muziek/README.md) to rebuild it and compare both players.
+
 The engine is barelymusician 0.8.5 (MIT), in `addons/barelymusician/`;
 `HERKOMST.md` there says where each file comes from. It was chosen for its
 clock: notes land on the sample they were written for, also while the tempo
@@ -808,6 +816,7 @@ core/        the kernel: small, and meant to stay small
 			   host-simulated bodies mirrored on clients
   shell/       the menu, its theme and the view behind it
 addons/SUCC/ the movement controller, unmodified
+addons/godot-wasm/  the runtime for the Slarp conductor
 addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes

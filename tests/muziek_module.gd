@@ -329,6 +329,10 @@ func _conductor() -> void:
 	var bar := 4 * TICKS
 	var orkest := NepOrkest.new()
 	var dirigent := Dirigent.new()
+	var invalid := _small_track()
+	invalid.acts[0].beats = 33
+	dirigent.start(invalid, orkest)
+	_check(not dirigent.is_playing() and not orkest.running, "an invalid Wasm score started the clock")
 	var seen: Array = []  # "act phrase bar" at every bar line
 	dirigent.bar_started.connect(func(now: Dictionary) -> void: seen.append("%d %s %d" % [now["act"], now["phrase"], now["bar"]]))
 	dirigent.start(stuk, orkest)
@@ -558,7 +562,10 @@ func _together() -> void:
 	host.start(_tide_track(), host_orkest)
 	host_orkest.advance(1)
 	var sheet := host.sheet()
+	_check(not dirigent.hand(sheet.merged({"axes": PackedFloat32Array([0.0])}, true)), "a truncated sheet was accepted")
+	_check(not dirigent.hand(sheet.merged({"bar": -1}, true)), "an impossible bar was accepted")
 	_check(dirigent.hand(sheet), "a sheet of the same track was refused")
+	_check(dirigent.hand(sheet), "a duplicate sheet was not acknowledged")
 	orkest.advance(4 * TICKS)
 	_check(not orkest.notes.is_empty() and dirigent.state()["act"] == host.state()["act"], "a guest does not begin with its host")
 	var bars := int(dirigent.state()["bar_count"])

@@ -27,7 +27,7 @@ extends "res://core/module.gd"
 ## conducts all the same, on a clock alone (stil_orkest.gd).
 ##
 ## The parts: stuk.gd and the resources it holds are a track, dirigent.gd
-## writes the notes, orkest.gd plays them on the engine in
+## runs music.wasm via godot-wasm, orkest.gd plays the notes on the engine in
 ## addons/barelymusician. Without that addon, and on a headless peer, this
 ## module is silent; unless it conducts for guests, everything below then
 ## answers as if nothing plays.
@@ -229,6 +229,10 @@ func _module_start() -> void:
 	set_process(false)
 	var wanted := str(ctx.args.get("muziek", ""))
 	var silenced := wanted == "uit"
+	if not Dirigent.Speelplan.available():
+		if not silenced:
+			push_warning("[muziek] no music: godot-wasm or music.wasm is missing")
+		return
 	if not silenced and not ctx.headless and not Orkest.available():
 		push_warning("[muziek] no music: the addon in addons/barelymusician is not loaded")
 	_audible = Orkest.available() and not silenced and (not ctx.headless or ctx.args.has("muziek-zonder-beeld"))
@@ -344,6 +348,8 @@ func play(id: StringName = &"") -> void:
 		_dirigent.progress = _progress()
 		_follow_tide(0.0)
 	_dirigent.start(stuk, _orkest)
+	if not _dirigent.is_playing():
+		_current = null
 
 
 func stop() -> void:
@@ -592,7 +598,7 @@ func _sting_for(event: StringName, data: Dictionary) -> StringName:
 func _on_sheet(_sender: int, sheet: Dictionary) -> void:
 	if _dirigent == null or _manual:
 		return
-	var id: StringName = sheet["track"]
+	var id: StringName = sheet.get("track", &"")
 	if _find(id) == null:
 		return
 	if not _dirigent.is_playing() or _current.id != id:
