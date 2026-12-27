@@ -329,11 +329,27 @@ func _conductor() -> void:
 	var bar := 4 * TICKS
 	var orkest := NepOrkest.new()
 	var dirigent := Dirigent.new()
+	var invalid := _small_track()
+	invalid.acts[0].beats = 33
+	dirigent.start(invalid, orkest)
+	_check(not dirigent.is_playing() and not orkest.running, "an invalid Slarp score started the clock")
 	var seen: Array = []  # "act phrase bar" at every bar line
 	dirigent.bar_started.connect(func(now: Dictionary) -> void: seen.append("%d %s %d" % [now["act"], now["phrase"], now["bar"]]))
 	dirigent.start(stuk, orkest)
 	_check(dirigent.is_playing(), "the conductor does not play after start")
-	orkest.advance(2 * bar)
+	orkest.advance(1)
+	# Reject a late row of another player's batch without resetting this bar.
+	var other := Dirigent.new()
+	var second := NepOrkest.new()
+	var bad_chord := _small_track()
+	bad_chord.parts[1].roll = -1.0
+	other.start(bad_chord, second)
+	second.advance(1)
+	_check(not other.is_playing() and not second.running and second.notes.is_empty(),
+			"a rejected chord left a partial bar playing")
+	other.stop()
+	second.free()
+	orkest.advance(2 * bar - 1)
 	_same(_ons(orkest, &"a"), ["0:60", "96:62", "192:64", "288:65", "384:67"], "the melody of phrase A")
 	_same(_ons(orkest, &"b"), ["0:60", "0:64", "0:67", "384:62", "384:67", "384:71"], "the chords under it")
 	_same(_ons(orkest, &"k"), [], "no kick in act 1")
@@ -558,7 +574,10 @@ func _together() -> void:
 	host.start(_tide_track(), host_orkest)
 	host_orkest.advance(1)
 	var sheet := host.sheet()
+	_check(not dirigent.hand(sheet.merged({"axes": PackedFloat32Array([0.0])}, true)), "a truncated sheet was accepted")
+	_check(not dirigent.hand(sheet.merged({"bar": -1}, true)), "an impossible bar was accepted")
 	_check(dirigent.hand(sheet), "a sheet of the same track was refused")
+	_check(dirigent.hand(sheet), "a duplicate sheet was not acknowledged")
 	orkest.advance(4 * TICKS)
 	_check(not orkest.notes.is_empty() and dirigent.state()["act"] == host.state()["act"], "a guest does not begin with its host")
 	var bars := int(dirigent.state()["bar_count"])

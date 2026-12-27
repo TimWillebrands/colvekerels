@@ -1,5 +1,5 @@
 extends RefCounted
-## The conductor: plays a track (a Stuk) on the orchestra, a bar at a time,
+## The conductor runs native Slarp to play a track (a Stuk) on the orchestra, a bar at a time,
 ## and bends it to three numbers that whoever owns it keeps up to date:
 ##
 ##   progress  0..1  how far the match is. It picks the act.
@@ -47,22 +47,10 @@ const Orkest = preload("res://modules/muziek/orkest.gd")
 const Patroon = preload("res://modules/muziek/patroon.gd")
 
 const TICKS := Orkest.TICKS
-## A part that plays keeps playing this far outside its window, so it does
-## not flicker when the game hovers at its edge.
-const STICK := 0.03
-## A part that fades is never softer than this share of itself.
-const FADE_FLOOR := 0.35
+const Speelplan = preload("res://modules/muziek/speelplan.gd")
+const Rol = Speelplan.Rol
 const ACCENT := 1.3
 const GHOST := 0.55
-## After a run-up the flood may be this many bars late before the music
-## goes back to the lull.
-const DUE_BARS := 2
-## The clock to a flood has to run this many seconds, over whole bars, before
-## its rate against the music is believed.
-const RATE_SECONDS := 3.0
-## And that rate is never taken to be further from one than this.
-const RATE_FAR := 0.1
-
 ## How far a follower bends its tempo to stay with the one it follows.
 const FOLLOW_BEND := 0.02
 ## The same when it is so far ahead that it has to guess: it holds back for a
@@ -73,22 +61,6 @@ const AHEAD_BEND := 0.08
 const MOST_GUESSES := 4
 ## More sheets than this waiting means it stood still: on with the newest.
 const MOST_SHEETS := 2
-
-## What the phrase that plays is to its act.
-enum Rol {
-	## One of the act's own phrases.
-	SPEL,
-	## The way to the next act.
-	BRUG,
-	## A rest phrase.
-	RUST,
-	## The close of a wave.
-	CADENS,
-	## The run-up to a flood.
-	OPMAAT,
-	## An ending.
-	SLOT,
-}
 
 ## At every bar line, with state().
 signal bar_started(state: Dictionary)
@@ -132,29 +104,17 @@ var _composing := false
 var _act := 0
 var _zin: Zin
 var _bar := 0          # the bar of the phrase that plays now
-var _next_bar := 0     # the bar of the phrase to write at the next bar line
 var _bars := 0         # bars written since the start
-var _rounds: Dictionary = {}   # Zin -> how often it has begun, minus one
-var _order_at := 0
-var _rest_at := 0              # the same for the rest phrases
+var _plan: Speelplan
+var _player: Object            # one native Slarp session per performance
+var _round := 0
 var _role := Rol.SPEL
-var _to_flood := -1            # bars until the flood, the one to write included; -1: not counted
-var _bend := 1.0               # the tempo, bent to make those bars fit
-var _lead_in := false          # the phrase that plays is the run-up to a flood
-var _due := false              # the run-up has played: the flood is taken as begun
-var _due_bars := 0
-var _late := false             # that flood never came: its clock counts for nothing
-var _rate := 1.0               # seconds of music in a second of the clock to the flood
-var _clock_was := -1.0         # that clock at the last bar line
-var _clock_ran := 0.0          # how far it ran over the bars of this lull
-var _music_ran := 0.0          # and how many seconds of music those bars were
-var _ending: Zin               # asked for, not begun yet
-var _finishing := false        # the ending plays
-var _won := false
-var _lingering := false        # the ending has played; rest phrases until stop()
-var _halt_at_bar := false      # stop at the next bar line (no ending to play)
+var _to_flood := -1
+var _lead_in := false
+var _rate := 1.0
+var _finishing := false
+var _lingering := false
 
-# following
 var _sheets: Array[Dictionary] = []   # handed, not played; "came" is the tick they came at
 var _newest: Dictionary = {}   # the last sheet handed; "late": ticks after its bar had begun here
 var _waiting := true            # it stands still and waits for a sheet
@@ -173,6 +133,7 @@ var _axes := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])  # by Partij.As
 
 # the parts
 var _part_on: Array[bool] = []
+var _here: Array[bool] = []
 var _part_level := PackedFloat32Array()
 var _muted: Dictionary = {}    # index of a part -> true
 
@@ -180,12 +141,13 @@ var _muted: Dictionary = {}    # index of a part -> true
 var _events: Dictionary = {}    # tick -> Array of [on, voice, midi, velocity, serial]
 var _ringing: Dictionary = {}   # voice * 256 + midi -> serial
 var _written: Array[Array] = []
-var _answering := false        # what is written now is a stinger
 var _serial := 0
 var _voice_ids: Array[StringName] = []
 var _stings: Array[StringName] = []
 var _sting_rounds: Dictionary = {}  # id of a stinger -> how often it has sounded
 var _held: Dictionary = {}      # control -> true while it holds its number
+var _patterns := {}  # text -> period of each segment
+var _pages := {}     # resolved notes of this performance, before Slarp's random draws
 var _rng := RandomNumberGenerator.new()
 
 static var _words: Dictionary = {}  # word -> what it says
@@ -204,6 +166,12 @@ func start(stuk: Stuk, orkest: Orkest) -> void:
 	stop()
 	if stuk == null or orkest == null or not orkest.is_open() or stuk.acts.is_empty():
 		return
+	_stuk = null
+	_plan = Speelplan.new(stuk)
+	_player = _plan.start(progress, stuk.seed, maxi(1, leave_every), linger)
+	if _player == null:
+		push_warning("[muziek] %s: %s" % [stuk.id, _plan.error])
+		return
 	_stuk = stuk
 	_orkest = orkest
 	_orkest.set_instruments(stuk.instruments)
@@ -215,35 +183,24 @@ func start(stuk: Stuk, orkest: Orkest) -> void:
 		_set_engine(parameter, float(stuk.engine.get(parameter, Orkest.ENGINE_REST[parameter])))
 	if stuk.engine.has(&"delay_beats"):
 		_set_engine(&"delay_beats", float(stuk.engine[&"delay_beats"]))
+	_here.resize(stuk.parts.size())
+	_here.fill(false)
 	_part_on.resize(stuk.parts.size())
 	_part_on.fill(false)
 	_part_level.resize(stuk.parts.size())
 	_part_level.fill(0.0)
 	_muted.clear()
-	_act = _act_for(progress)
+	_act = clampi(floori(progress * stuk.acts.size()), 0, stuk.acts.size() - 1)
 	_zin = null
 	_bar = 0
-	_next_bar = 0
 	_bars = 0
-	_rounds.clear()
-	_order_at = 0
-	_rest_at = 0
+	_round = 0
 	_role = Rol.SPEL
 	_to_flood = -1
-	_bend = 1.0
 	_lead_in = false
-	_due = false
-	_due_bars = 0
-	_late = false
 	_rate = 1.0
-	_clock_was = -1.0
-	_clock_ran = 0.0
-	_music_ran = 0.0
-	_ending = null
 	_finishing = false
-	_won = false
 	_lingering = false
-	_halt_at_bar = false
 	_sheets.clear()
 	_newest = {}
 	_waiting = true
@@ -266,6 +223,10 @@ func start(stuk: Stuk, orkest: Orkest) -> void:
 
 ## Stops at once.
 func stop() -> void:
+	_player = null
+	_plan = null
+	_patterns.clear()
+	_pages.clear()
 	if _orkest != null and _orkest.ticked.is_connected(_on_tick):
 		_orkest.ticked.disconnect(_on_tick)
 	if _playing and _orkest != null:
@@ -280,11 +241,9 @@ func stop() -> void:
 ## silent, or plays on in rest phrases (see `linger`). Without such an ending
 ## the music stops at the next bar line.
 func finish(won: bool) -> void:
-	if not _playing or _finishing or _lingering or _stuk == null:
+	if not _composing or _finishing or _lingering or _stuk == null:
 		return
-	_won = won
-	_ending = _stuk.ending_won if won else _stuk.ending_lost
-	_halt_at_bar = _ending == null
+	_player.music_finish(won)
 
 
 ## Silences one part of the track, by its place in the track's list, until
@@ -321,15 +280,17 @@ func sheet() -> Dictionary:
 			playing.append(i)
 	return {
 		"track": _stuk.id, "bars": _bars, "act": _act, "role": _role, "phrase": _zin.id, "bar": _bar,
-		"round": _rounds.get(_zin, 0), "tempo": _tempo, "axes": _axes.duplicate(), "parts": playing,
+		"round": _round, "tempo": _tempo, "axes": _axes.duplicate(), "parts": playing,
 		"lingering": _lingering, "run_up": _lead_in, "to_flood": _to_flood,
 	}
 
 
 ## Follower: the sheet of the next bar. False when this track has no such bar.
 func hand(sheet_in: Dictionary) -> bool:
-	if not _playing or sheet_in["track"] != _stuk.id or _phrase_on(sheet_in) == null:
+	if not _playing or not follows or sheet_in.get("track") != _stuk.id or not _valid_sheet(sheet_in):
 		return false
+	if not _newest.is_empty() and _newest["bars"] == sheet_in["bars"]:
+		return true
 	var waiting := sheet_in.duplicate()
 	waiting["came"] = _tick
 	_newest = waiting
@@ -400,7 +361,7 @@ func state() -> Dictionary:
 		if part != null:
 			parts.append({"index": i, "label": part.label, "instrument": part.instrument,
 					"on": _part_on[i], "level": _part_level[i], "muted": _muted.has(i),
-					"here": _here(part)})
+					"here": _here[i]})
 	out["parts"] = parts
 	return out
 
@@ -612,64 +573,80 @@ func _schedule(instrument: StringName, midi: int, on: int, ticks: float, velocit
 
 # --- the form ----------------------------------------------------------------
 
-func _act_for(at: float) -> int:
-	var count := _stuk.acts.size()
-	return clampi(int(floor(at * count)), 0, count - 1)
-
-
-## How far through its act the match is, 0..1.
-func _place_in_act() -> float:
-	return clampf(progress * _stuk.acts.size() - _act, 0.0, 1.0)
-
-
 func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
+	var last_act := _act
+	var refresh_parts := _zin == null or _finishing
 	if follows:
-		_read_sheet(led_by, tick)
-	elif _halt_at_bar or not _advance():
-		_composing = false
-		return
+		if not _read_sheet(led_by, tick):
+			_failed("rejected sheet")
+			return
 	else:
-		_bar = _next_bar
-		_decide()
-	_next_bar = _bar + 1
-
+		if not _player.music_settings(maxi(1, leave_every), linger, flood_bend):
+			_failed("invalid settings")
+			return
+		var id: Variant = _player.music_bar(progress, pressure, rest, flood_in, flood_progress)
+		if id == null or id < -1 or id >= _plan.zinnen.size():
+			_failed("invalid cue or bar")
+			return
+		if id == -1:
+			_composing = false
+			_player = null
+			return
+		_zin = _plan.zinnen[id]
+		_role = _plan.roles[id]
+		_act = _plan.owners[id]
+		_bar = _player.music_index()
+		_round = _player.music_round()
+		_tempo = _player.music_tempo()
+		_finishing = _role == Rol.SLOT
+		_lingering = _player.music_lingering()
+		_lead_in = _player.music_run_up()
+		_to_flood = _player.music_left()
+		_rate = _player.music_rate()
+		for i in _axes.size():
+			_axes[i] = _player.music_axis(i)
+		_part_on.fill(false)
+		var next := 0
+		while next < _part_on.size():
+			var active: Variant = _player.music_next_active(next)
+			if active == -1:
+				break
+			if active == null or active < next or active >= _part_on.size():
+				_failed("invalid active part")
+				return
+			_part_on[active] = true
+			next = active + 1
+		_orkest.set_tempo(_tempo)
 	var act: Bedrijf = _stuk.acts[_act]
 	_key = Harmonie.key(act.key)
 	_scale = Harmonie.scale(act.scale)
 	_bar_tick = tick
 	_bar_ticks = act.beats * TICKS
 	_next_bar_tick = tick + _bar_ticks
-	var round: int = _rounds.get(_zin, 0)
-	_chords = Patroon.events(_zin.chords, _bar, round)
+	_chords = Patroon.events(_zin.chords, _bar, _round)
 	_rng.seed = hash([_stuk.seed, _bars])
 	_orkest.refresh()
 	_written = []
+	var candidates: Array[Step] = []
 	for i in _stuk.parts.size():
-		if _stuk.parts[i] != null:
-			_write_part(i, _stuk.parts[i], round)
+		if refresh_parts or last_act != _act or _finishing:
+			_here[i] = _visible(_stuk.parts[i])
+		if not _part_on[i] or _muted.has(i):
+			_part_level[i] = 0.0
+			continue
+		_part_level[i] = _player.music_level(i)
+		candidates.append_array(_part_steps(i, _stuk.parts[i]))
+	if not _write_notes(candidates):
+		_failed("invalid note in bar")
+		return
 	_bars += 1
 	bar_started.emit(state())
 
 
-## The numbers of the bar that begins, and the parts that play in it.
-func _decide() -> void:
-	var act: Bedrijf = _stuk.acts[_act]
-	_axes[Partij.As.KRACHT] = lerpf(act.force_low, act.force_high, pressure)
-	_axes[Partij.As.WAAN] = clampf(lerpf(act.madness_low, act.madness_high, pressure) + act.madness_build * _build(act), 0.0, 1.0)
-	_axes[Partij.As.DRUK] = clampf(pressure, 0.0, 1.0)
-	_axes[Partij.As.RUST] = 1.0 if _lingering else clampf(rest, 0.0, 1.0)
-	_tempo = _base_tempo(act)
-	if _to_flood > 0 and (_lead_in or _role == Rol.RUST or _role == Rol.CADENS):
-		_tempo *= _bend
-		_to_flood -= 1
-	_orkest.set_tempo(_tempo)
-	for i in _stuk.parts.size():
-		var part := _stuk.parts[i]
-		if part == null:
-			continue
-		var wanted := _wants(part, _part_on[i])
-		if wanted != _part_on[i] and (_bar % part.enter_every == 0 or not _belongs(part)):
-			_part_on[i] = wanted
+func _failed(reason: String) -> void:
+	push_warning("[muziek] %s: %s" % [_stuk.id, reason])
+	stop()
+	ended.emit()
 
 
 # --- following ---------------------------------------------------------------
@@ -697,7 +674,7 @@ func _next_sheet(index: int) -> Dictionary:
 ## that is over.
 func _guess(index: int) -> Dictionary:
 	var on := _bars - (int(_newest["bars"]) - 1)
-	var zin := _phrase_on(_newest)
+	var zin := _plan.zinnen[_plan.find_phrase(_newest.act, _newest.role, _newest.phrase)]
 	var bar := int(_newest["bar"]) + on
 	if on > MOST_GUESSES or (bar >= zin.bars and int(_newest["role"]) == Rol.SLOT):
 		return {}
@@ -717,11 +694,12 @@ func _ticks_in(seconds: float) -> int:
 
 
 ## Takes what another conductor decided for the bar that begins.
-func _read_sheet(sheet_in: Dictionary, tick: int) -> void:
+func _read_sheet(sheet_in: Dictionary, tick: int) -> bool:
 	_act = sheet_in["act"]
 	_role = sheet_in["role"]
-	_zin = _phrase_on(sheet_in)
-	_rounds[_zin] = sheet_in["round"]
+	var id := _plan.find_phrase(_act, _role, sheet_in["phrase"])
+	_zin = _plan.zinnen[id]
+	_round = sheet_in["round"]
 	_bar = sheet_in["bar"]
 	# The sheet is made after its bar was counted.
 	_bars = int(sheet_in["bars"]) - 1
@@ -736,302 +714,46 @@ func _read_sheet(sheet_in: Dictionary, tick: int) -> void:
 	# The notes are written in the tempo of the sheet and played a little
 	# faster when it lay waiting too long, slower when it came just in time.
 	_tempo = sheet_in["tempo"]
+	if not _player.music_follow(_act, id, _bar, _round, _bars + 1, _tempo,
+			_axes[0], _axes[1], _axes[2], _axes[3]):
+		return false
+	for i: int in sheet_in["parts"]:
+		if not _player.music_follow_layer(i):
+			return false
 	var beats: int = _stuk.acts[_act].beats
 	var seconds_a_tick := 60.0 / (maxf(_tempo, 1.0) * TICKS)
 	var behind := (tick - int(sheet_in["came"])) * seconds_a_tick - cushion
 	_orkest.set_tempo(_tempo * (1.0 + clampf(behind / (beats * TICKS * seconds_a_tick), -AHEAD_BEND if _guessed else -FOLLOW_BEND, FOLLOW_BEND)))
+	return true
 
 
-## The phrase a sheet means; null when this track has no such bar.
-func _phrase_on(sheet_in: Dictionary) -> Zin:
-	var at: int = sheet_in["act"]
-	if at < 0 or at >= _stuk.acts.size():
-		return null
-	for i: int in sheet_in["parts"]:
+func _valid_sheet(data: Dictionary) -> bool:
+	for field in ["act", "role", "bar", "bars", "round", "to_flood"]:
+		if not data.get(field) is int:
+			return false
+	if not data.get("phrase") is StringName and not data.get("phrase") is String:
+		return false
+	if not data.get("run_up") is bool or not data.get("lingering") is bool:
+		return false
+	if not data.get("parts") is PackedInt32Array or not data.get("axes") is PackedFloat32Array:
+		return false
+	if data.axes.size() != _axes.size() or data.bars < 1 or data.bars > 2147483647 or data.round < 0 or data.round > 2147483647:
+		return false
+	if not data.get("tempo") is float or not is_finite(data.tempo) or data.tempo < 1.0 or data.tempo > 5000.0:
+		return false
+	for value: float in data.axes:
+		if not is_finite(value) or value < 0.0 or value > 1.0:
+			return false
+	for i: int in data.parts:
 		if i < 0 or i >= _stuk.parts.size():
-			return null
-	var act: Bedrijf = _stuk.acts[at]
-	var among: Array = []
-	match int(sheet_in["role"]):
-		Rol.SPEL:
-			among.assign(act.phrases)
-		Rol.BRUG:
-			among = [act.bridge]
-		Rol.RUST:
-			among.assign(act.rest_phrases)
-		Rol.CADENS:
-			among = [act.cadence]
-		Rol.OPMAAT:
-			among = [act.pickup]
-		Rol.SLOT:
-			among = [_stuk.ending_won, _stuk.ending_lost]
-	for zin: Zin in among:
-		if zin != null and zin.id == StringName(sheet_in["phrase"]):
-			return zin
-	return null
-
-
-## How far the build of the act has come, 0..1: the run-up to the next act.
-func _build(act: Bedrijf) -> float:
-	if _lingering or act.build_from >= 1.0:
-		return 0.0
-	return smoothstep(act.build_from, 1.0, _place_in_act())
-
-
-## The tempo of this moment, before it bends to a flood.
-func _base_tempo(act: Bedrijf) -> float:
-	return act.tempo + act.tempo_rise * clampf(pressure, 0.0, 1.0) + act.tempo_build * _build(act)
-
-
-## Decides at a bar line what plays from here: on in the phrase, or the
-## first bar of another (or, for a run-up cut short, a later one). False
-## when the music is over.
-func _advance() -> bool:
-	_measure()
-	var over := _zin == null or _next_bar >= _zin.bars
-	if _ending != null and not _finishing:
-		_finishing = true
-		_lead_in = false
-		_to_flood = -1
-		_take(_ending, Rol.SLOT)
-		_ending = null
-		return true
-	if _finishing:
-		if over:
-			_finishing = false
-			return _begin_linger()
-		return true
-	var act: Bedrijf = _stuk.acts[_act]
-	if _lingering:
-		if over:
-			_take(_pick(act, true), Rol.RUST)
-		return true
-
-	if _due:
-		if rest < 0.5:
-			_due = false          # the flood has come
-		else:
-			_due_bars += 1
-			if _due_bars > DUE_BARS:   # or it never did
-				_due = false
-				_late = true
-	var lull := not _due and rest >= 0.5 and not act.rest_phrases.is_empty()
-	_count_down(act)
-	match _role:
-		Rol.OPMAAT, Rol.BRUG:
-			# A run-up and a bridge play to their end.
-			if over:
-				if _lead_in:
-					_lead_in = false
-					_due = true
-					_due_bars = 0
-					lull = false
-				_next_phrase(lull)
-		Rol.RUST, Rol.CADENS:
-			if not lull:
-				_next_phrase(false)   # the flood came with no clock to tell of it
-			elif _to_flood == 0:
-				_due = true
-				_due_bars = 0
-				_next_phrase(false)
-			elif _to_flood > 0 and _to_flood <= _lead_bars(act):
-				_begin_lead(act)
-			elif over:
-				_next_phrase(true)
-		_:
-			if lull or over or (_target() != _act and _next_bar % maxi(leave_every, 1) == 0):
-				_next_phrase(lull)
-	return true
-
-
-## Counts the bars to the flood a clock runs toward, and how far the tempo
-## has to bend for the last of them to end on it.
-func _count_down(act: Bedrijf) -> void:
-	_bend = 1.0
-	if flood_in < 0.0 or rest < 0.5:
-		_late = false
-	if flood_in < 0.0 or rest < 0.5 or _due or _late:
-		_to_flood = -1
-		return
-	var exact := flood_in * _rate / (act.beats * 60.0 / maxf(_base_tempo(act), 1.0))
-	# Counted once and then held: bending the tempo makes up for what the
-	# count is off. Counted again only when that is more than bending mends,
-	# and never inside the run-up.
-	if _to_flood < 0 or (not _lead_in and absf(_to_flood - exact) > 0.5 + flood_bend * exact):
-		_to_flood = maxi(roundi(exact), 0)
-	if _to_flood > 0 and exact > 0.01:
-		_bend = clampf(_to_flood / exact, 1.0 - flood_bend, 1.0 + flood_bend)
-
-
-## The clock to the flood is the game's, the bars run on the sound card's,
-## and the two need not agree: a game that runs a little slow, a sound thread
-## that gets no time, a run without a sound card. Measures over the bars of a
-## lull how many seconds of music go in a second of that clock, at every bar
-## line, from the bar that has just played.
-func _measure() -> void:
-	var was := _clock_was
-	_clock_was = flood_in
-	if flood_in <= 0.0 or was <= flood_in:
-		if flood_in < 0.0 or was < flood_in:   # no clock, or a new one
-			_clock_ran = 0.0
-			_music_ran = 0.0
-		return
-	var ran := was - flood_in
-	var music := _bar_ticks * 60.0 / (TICKS * maxf(_tempo, 1.0))
-	if absf(music / ran - 1.0) > 2.0 * RATE_FAR:
-		# The clock jumped or stood still for a while: that is no rate.
-		_clock_ran = 0.0
-		_music_ran = 0.0
-		return
-	_clock_ran += ran
-	_music_ran += music
-	if _clock_ran >= RATE_SECONDS:
-		_rate = clampf(_music_ran / _clock_ran, 1.0 - RATE_FAR, 1.0 + RATE_FAR)
-
-
-## The act the music is on its way to: where the match is, or where it will
-## be once the flood has begun that the lull runs up to.
-func _target() -> int:
-	return _act_for(maxf(progress, flood_progress))
-
-
-## What runs up to the flood from this act: its bridge when the flood brings
-## the next act, else its pickup. Null when it has neither.
-func _lead(act: Bedrijf) -> Zin:
-	if _target() > _act and act.bridge != null:
-		return act.bridge
-	return act.pickup
-
-
-func _lead_bars(act: Bedrijf) -> int:
-	var lead := _lead(act)
-	return lead.bars if lead != null else 0
-
-
-## Begins the run-up so that it ends on the flood: from its first bar, or
-## further in when there are fewer bars left than it has.
-func _begin_lead(act: Bedrijf) -> void:
-	var lead := _lead(act)
-	_take(lead, Rol.BRUG if lead == act.bridge else Rol.OPMAAT)
-	_next_bar = clampi(lead.bars - _to_flood, 0, lead.bars - 1)
-	_lead_in = true
-
-
-func _take(zin: Zin, role: Rol) -> void:
-	_zin = zin
-	_role = role
-	_next_bar = 0
-	_rounds[zin] = int(_rounds.get(zin, -1)) + 1
-
-
-## The next phrase: of the lull, or of the flood.
-func _next_phrase(lull: bool) -> void:
-	var act: Bedrijf = _stuk.acts[_act]
-	var target := _target()
-	# A bridge that has played has brought the next act, whatever follows.
-	if _role == Rol.BRUG and target != _act:
-		_enter(target)
-		act = _stuk.acts[_act]
-	if lull:
-		if _role == Rol.SPEL and _zin != null and act.cadence != null:
-			_take(act.cadence, Rol.CADENS)
-		else:
-			_take(_pick(act, true), Rol.RUST)
-		return
-	if target != _act:
-		if target > _act and act.bridge != null:
-			_take(act.bridge, Rol.BRUG)
-			return
-		_enter(target)
-		act = _stuk.acts[_act]
-	_take(_pick(act, false), Rol.SPEL)
-
-
-func _enter(act: int) -> void:
-	_act = act
-	_order_at = 0
-	_rest_at = 0
-
-
-## After an ending: on into rest phrases, when that was asked for and there
-## are any. False when the music is over instead.
-func _begin_linger() -> bool:
-	if not linger:
-		return false
-	var at := 0 if _won else _act
-	var act: Bedrijf = _stuk.acts[at]
-	if act.rest_phrases.is_empty():
-		return false
-	_enter(at)
-	_lingering = true
-	_take(_pick(act, true), Rol.RUST)
-	return true
-
-
-## The next phrase of the act's order (of its rest order, in a lull) that
-## the pressure of this moment allows; the first when none does.
-func _pick(act: Bedrijf, lull: bool) -> Zin:
-	var phrases := act.rest_phrases if lull else act.phrases
-	var named := act.rest_order if lull else act.order
-	var at := _rest_at if lull else _order_at
-	var by_id := {}
-	var order: Array = []
-	for zin: Zin in phrases:
-		if zin != null:
-			by_id[zin.id] = zin
-			order.append(zin.id)
-	if not named.is_empty():
-		order.clear()
-		for id: String in named:
-			order.append(StringName(id))
-	var found: Zin = null
-	for i in order.size():
-		var zin: Zin = by_id.get(order[(at + i) % order.size()])
-		if zin != null and pressure >= zin.pressure_from - 0.001 and pressure <= zin.pressure_to + 0.001:
-			at = (at + i + 1) % order.size()
-			found = zin
-			break
-	if found == null:
-		at = 1
-		found = by_id.values()[0] if not by_id.is_empty() else Zin.new()
-	if lull:
-		_rest_at = at
-	else:
-		_order_at = at
-	return found
-
-
-# --- the parts ---------------------------------------------------------------
-
-func _wants(part: Partij, on: bool) -> bool:
-	if not _belongs(part):
-		return false
-	var value := _axes[part.axis]
-	var slack := STICK if on else 0.0
-	return value >= part.from - slack and value <= part.to + slack
-
-
-## Whether the part may play in this act and phrase at all, whatever the
-## axis says. An ending is played only by the parts that name it, in any act;
-## a cadence and a pickup only by the parts of the act that name them; the
-## other phrases by the parts whose tide it is.
-func _belongs(part: Partij) -> bool:
-	var named := part.phrases.has(String(_zin.id))
-	if _role == Rol.SLOT:
-		return named
-	if not (part.acts.is_empty() or part.acts.has(_act + 1)):
-		return false
-	match _role:
-		Rol.CADENS, Rol.OPMAAT:
-			return named
-		Rol.RUST:
-			return part.tide != Partij.Tij.VLOED and (named or part.phrases.is_empty())
-	return part.tide != Partij.Tij.EB and (named or part.phrases.is_empty())
+			return false
+	var id := _plan.find_phrase(data.act, data.role, data.phrase)
+	return id >= 0 and data.bar >= 0 and data.bar < _plan.zinnen[id].bars
 
 
 ## Whether the part has anything to play in this act, or in this ending: what
 ## a sheet shows of the parts while the track plays.
-func _here(part: Partij) -> bool:
+func _visible(part: Partij) -> bool:
 	if _zin == null or _finishing:
 		return _zin != null and part.phrases.has(String(_zin.id))
 	if not (part.acts.is_empty() or part.acts.has(_act + 1)):
@@ -1048,19 +770,8 @@ func _here(part: Partij) -> bool:
 	return false
 
 
-func _write_part(index: int, part: Partij, round: int) -> void:
-	if not _part_on[index] or _muted.has(index):
-		_part_level[index] = 0.0
-		return
+func _part_steps(index: int, part: Partij) -> Array[Step]:
 	var value := _axes[part.axis]
-	var level := 1.0
-	if part.fade > 0.0:
-		if part.from > 0.0:
-			level = clampf((value - part.from) / part.fade, 0.0, 1.0)
-		if part.to < 1.0:
-			level = minf(level, clampf((part.to - value) / part.fade, 0.0, 1.0))
-		level = lerpf(FADE_FLOOR, 1.0, level)
-	_part_level[index] = level
 	var text := ""
 	if part.line != &"" and _zin.lines.has(part.line):
 		text = _zin.lines[part.line]
@@ -1071,12 +782,30 @@ func _write_part(index: int, part: Partij, round: int) -> void:
 				pick += 1
 		text = part.patterns[mini(pick, part.patterns.size() - 1)]
 	if text == "":
-		return
-	var window := clampf((value - part.from) / maxf(part.to - part.from, 0.001), 0.0, 1.0)
-	var velocity := (part.velocity + part.velocity_rise * window) * level
-	_write(text, _bar, round, _bar_tick, part.instrument, part.kind, part.octave,
-			_key_note(part.note) if part.follow_key else part.note,
-			part.chord_notes, part.transpose, velocity, part.length, part.loose, part.roll, part.wander)
+		return []
+	return _page(index, part, text)
+
+
+func _write_notes(candidates: Array[Step]) -> bool:
+	if candidates.is_empty():
+		return true
+	var rows: Array[PackedFloat64Array] = []
+	for step in candidates:
+		rows.append(step.args)
+	var pairs: Variant = _player.callv(&"notes", rows)
+	if not pairs is PackedFloat64Array or pairs.size() != candidates.size() * 2:
+		return false
+	for i in candidates.size():
+		var velocity: float = pairs[2 * i + 1]
+		if velocity == 0.0:
+			continue
+		var step := candidates[i]
+		var instrument := _voice_ids[step.voice]
+		var on := _bar_tick + int(pairs[2 * i])
+		if note_down:
+			_written.append([step.begin, step.end, instrument, step.midi, velocity, false])
+		_schedule(instrument, step.midi, on, step.duration, velocity)
+	return true
 
 
 ## The note nearest to `note` that bears the name of this act's key: where a
@@ -1086,31 +815,79 @@ func _key_note(note: int) -> int:
 	return note + posmod(Harmonie.key(act.key) - note + 6, 12) - 6
 
 
-## Writes one bar of a pattern as notes, from `from_tick`.
-func _write(text: String, bar: int, round: int, from_tick: int, instrument: StringName, kind: Partij.Soort,
-		octave: int, note: int, chord_notes: int, transpose: int, velocity: float, length: float,
-		loose_ms: float, roll_ms: float, wander: float) -> void:
-	var ticks_per_ms := _tempo / 60.0 * TICKS / 1000.0
-	for event: Array in Patroon.events(text, bar, round, _rng):
+## The same musical attack has two spans. The score shows the whole
+## written interval, even when the instrument releases the note early.
+class Step:
+	var begin: float
+	var end: float
+	var voice: int
+	var midi: int
+	var tick: int
+	var duration: int
+	var accent: float
+	var chance: float
+	var args: PackedFloat64Array
+
+	func row(low: float, high: float, period: int, turn: int) -> Array:
+		var result := Array(args)
+		result[8] = low
+		result[9] = high
+		result[10] = period
+		result[11] = turn
+		return result
+
+
+func _page(index: int, part: Partij, text: String) -> Array[Step]:
+	if not _patterns.has(text):
+		_patterns[text] = Patroon.bars(text).map(Patroon.period_of)
+	var periods: Array = _patterns[text]
+	if periods.is_empty():
+		return []
+	var segment := _bar % periods.size()
+	var period: int = periods[segment]
+	if period == 0:
+		return steps(part, index, Patroon.events(text, _bar, _round, _rng, true))
+	var turn := (_round + _bar / periods.size()) % period
+	var key := [index, text, segment, turn, _act, null if part.kind == Partij.Soort.SLAG else _chords]
+	if not _pages.has(key):
+		_pages[key] = steps(part, index, Patroon.events(text, segment, turn, null, true))
+	return _pages[key]
+
+
+func steps(part: Resource, index: int, events: Array, offset := 0.0) -> Array[Step]:
+	var result: Array[Step] = []
+	var voice := _voice_ids.find(part.instrument)
+	if voice < 0:
+		return result
+	var pitch: int = _key_note(part.note) if part.follow_key else part.note
+	for event: Array in events:
 		var word := _read_word(str(event[2]))
 		if word.is_empty():
 			continue
 		var begin := float(event[0])
-		var span := (float(event[1]) - begin) * _bar_ticks
-		var chord := _chord_at((float(from_tick - _bar_tick) + begin * _bar_ticks) / _bar_ticks)
-		var notes := _notes(kind, word, chord, octave, note, chord_notes)
-		var on := from_tick + int(round(begin * _bar_ticks))
-		if loose_ms > 0.0:
-			on += int(round(_rng.randf_range(-loose_ms, loose_ms) * ticks_per_ms))
-		var loud := velocity * float(word["loud"])
-		if wander > 0.0:
-			loud *= 1.0 + _rng.randf_range(-wander, wander)
-		var ticks := span * length * (0.5 if word["short"] else 1.0)
+		var span := float(event[1]) - begin
+		var chord := {} if part.kind == Partij.Soort.SLAG else _chord_at(offset + begin)
+		var notes := _notes(part.kind, word, chord, part.octave, pitch, part.chord_notes)
+		var first := true
 		for i in notes.size():
-			if note_down:
-				var from := float(from_tick - _bar_tick) / _bar_ticks + begin
-				_written.append([from, from + span / _bar_ticks, instrument, int(notes[i]) + transpose, loud, _answering])
-			_schedule(instrument, int(notes[i]) + transpose, on + int(round(i * roll_ms * ticks_per_ms)), ticks, loud)
+			var midi := int(notes[i]) + (int(part.transpose) if part is Partij else 0)
+			if midi < 0 or midi > 127:
+				continue
+			var step := Step.new()
+			step.begin = offset + begin
+			step.end = step.begin + span
+			step.voice = voice
+			step.midi = midi
+			step.tick = roundi(begin * _bar_ticks)
+			step.duration = maxi(1, roundi(span * _bar_ticks * part.length * (0.5 if word.short else 1.0)))
+			step.accent = word.loud
+			step.chance = event[3] if event.size() > 3 else 1.0
+			if part is Partij:
+				step.args = PackedFloat64Array([index, voice, midi, step.tick, step.duration, step.accent, i * part.roll,
+						step.chance, 0.0, 2.0, 1, 0, int(first)])
+			result.append(step)
+			first = false
+	return result
 
 
 func _notes(kind: Partij.Soort, word: Dictionary, chord: Dictionary, octave: int, note: int, chord_notes: int) -> Array:
@@ -1214,11 +991,12 @@ func _on_beat(tick: int) -> void:
 		_sting_rounds[id] = round + 1
 		for steek: Steek in _stuk.stingers:
 			if steek != null and steek.id == id:
-				_answering = true
-				_write(steek.pattern, 0, round, tick, steek.instrument, steek.kind, steek.octave,
-						_key_note(steek.note) if steek.follow_key else steek.note,
-						steek.chord_notes, 0, steek.velocity, steek.length, 0.0, 0.0, 0.0)
-				_answering = false
+				var events := Patroon.events(steek.pattern, 0, round, _rng)
+				for step in steps(steek, -1, events, float(tick - _bar_tick) / _bar_ticks):
+					var loud := step.accent * steek.velocity
+					if note_down:
+						_written.append([step.begin, step.end, steek.instrument, step.midi, loud, true])
+					_schedule(steek.instrument, step.midi, tick + step.tick, step.duration, loud)
 	_stings.clear()
 
 

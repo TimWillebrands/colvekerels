@@ -54,17 +54,44 @@ static func bar_count(text: String) -> int:
 	return bars(text).size()
 
 
+## A zero period needs a live walk (a random group or a long cycle).
+static func period_of(node: Array) -> int:
+	if node[0] == "word":
+		return 1
+	var period := 1
+	for item: Variant in node[1]:
+		var child: Array = item if node[0] == "stack" else item.node
+		if node[0] != "stack" and item.chance < 1.0 and child[0] != "word":
+			return 0
+		var other := period_of(child)
+		if other == 0:
+			return 0
+		var common := period
+		var b := other
+		while b > 0:
+			var rem := common % b
+			common = b
+			b = rem
+		period = int(period * other / common)
+	if node[0] == "alt":
+		period *= node[1].size()
+	if period < 1 or period > 64:
+		return 0
+	return period
+
+
 ## What sounds in one bar: an Array of [begin, end, word], begin and end as
 ## fractions of the bar, in order of begin. `bar` picks the segment (it wraps
 ## around), `round` is how often the whole pattern came by before, for < >.
-## `rng` decides the ?; without one every ? plays.
-static func events(text: String, bar: int, round: int = 0, rng: RandomNumberGenerator = null) -> Array:
+## With defer_words the fourth field holds a word's probability for Slarp.
+## The host still draws once per group. Otherwise rng decides all chances.
+static func events(text: String, bar: int, round: int = 0, rng: RandomNumberGenerator = null, defer_words := false) -> Array:
 	var all := bars(text)
 	if all.is_empty():
 		return []
 	var count := all.size()
 	var out: Array = []
-	_walk(all[posmod(bar, count)], 0.0, 1.0, round + int(floor(float(bar) / count)), rng, out)
+	_walk(all[posmod(bar, count)], 0.0, 1.0, round + int(floor(float(bar) / count)), rng, out, defer_words)
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	return out
 
@@ -78,7 +105,7 @@ static func word_at(text: String, bar: int, moment: float, round: int = 0) -> St
 	return best
 
 
-static func _walk(node: Array, begin: float, end: float, round: int, rng: RandomNumberGenerator, out: Array) -> void:
+static func _walk(node: Array, begin: float, end: float, round: int, rng: RandomNumberGenerator, out: Array, defer_words := false) -> void:
 	match str(node[0]):
 		"word":
 			var word := str(node[1])
@@ -86,11 +113,11 @@ static func _walk(node: Array, begin: float, end: float, round: int, rng: Random
 				out.append([begin, end, word])
 		"stack":
 			for part: Array in node[1]:
-				_walk(part, begin, end, round, rng, out)
+				_walk(part, begin, end, round, rng, out, defer_words)
 		"alt":
 			var steps: Array = node[1]
 			if not steps.is_empty():
-				_walk_step(steps[posmod(round, steps.size())], begin, end, round / maxi(steps.size(), 1), rng, out)
+				_walk_step(steps[posmod(round, steps.size())], begin, end, round / maxi(steps.size(), 1), rng, out, defer_words)
 		"seq":
 			var steps: Array = node[1]
 			var total := 0.0
@@ -102,11 +129,11 @@ static func _walk(node: Array, begin: float, end: float, round: int, rng: Random
 			var span := end - begin
 			for step: Dictionary in steps:
 				var width := float(step["weight"]) / total
-				_walk_step(step, begin + at * span, begin + (at + width) * span, round, rng, out)
+				_walk_step(step, begin + at * span, begin + (at + width) * span, round, rng, out, defer_words)
 				at += width
 
 
-static func _walk_step(step: Dictionary, begin: float, end: float, round: int, rng: RandomNumberGenerator, out: Array) -> void:
+static func _walk_step(step: Dictionary, begin: float, end: float, round: int, rng: RandomNumberGenerator, out: Array, defer_words := false) -> void:
 	var node: Array = step["node"]
 	var euclid: Array = step["euclid"]
 	var times := int(step["times"])
@@ -127,9 +154,13 @@ static func _walk_step(step: Dictionary, begin: float, end: float, round: int, r
 			slots.append([begin + i * width, begin + (i + 1) * width])
 	var chance := float(step["chance"])
 	for slot: Array in slots:
+		if defer_words and node[0] == "word":
+			if node[1] != REST:
+				out.append([slot[0], slot[1], node[1], chance])
+			continue
 		if chance < 1.0 and rng != null and rng.randf() >= chance:
 			continue
-		_walk(node, slot[0], slot[1], round, rng, out)
+		_walk(node, slot[0], slot[1], round, rng, out, defer_words)
 
 
 class _Parser extends RefCounted:

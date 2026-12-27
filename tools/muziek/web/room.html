@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muziekkamer · Colvekerels</title>
+<style>/*style*/</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+<defs>
+ <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".67" numOctaves="3" stitchTiles="stitch"/></filter>
+ <path id="leaf" d="M0 0Q5 -11 22 -6Q16 2 0 0Q12 -4 17 -5" fill="currentColor"/>
+ <g id="vine" fill="none" stroke="#dfb473">
+  <path d="M0 34Q84 36 153 18C199 5 205 44 179 41C162 39 166 20 180 24Q188 27 184 32M10 38Q96 44 154 22M120 26C153 15 150 1 136 5Q126 10 136 15"/>
+  <use href="#leaf" transform="translate(60 33) rotate(-144)"/><use href="#leaf" transform="translate(86 31) rotate(-141)"/><use href="#leaf" transform="translate(111 27) rotate(-135)"/>
+  <use href="#leaf" transform="translate(100 32) rotate(46)"/><use href="#leaf" transform="translate(123 28) rotate(42)"/><use href="#leaf" transform="translate(143 23) rotate(52)"/>
+  <path d="M32 34l9 -4 9 4 -9 4Z M155 12l4 -8 3 8 -4 5Z" fill="currentColor"/>
+ </g>
+ <g id="corner" fill="none" stroke="#795431" stroke-width="1.25">
+  <path d="M1 54V1H54M6 38V6H38M1 24Q28 26 24 1M9 10Q15 6 19 19Q7 17 9 10M6 34C31 33 33 6 19 10M34 6C33 31 6 33 10 19"/>
+  <path fill="currentColor" d="M1 48l3 -6 -3 -6 -3 6ZM48 1l-6 3 -6 -3 6 -3ZM28 28l9 5 -4 4Z"/>
+ </g>
+ <path id="loud" stroke="#342218" fill="none" d="M3 9h4l5 -5v16l-5 -5H3z M16 8q4 4 0 8 M19 5q7 7 0 14"/>
+</defs></svg>
+<header>
+ <svg viewBox="0 0 200 52"><use href="#vine"/></svg>
+ <div><small>Colvekerels</small><h1>Muziekkamer</h1></div>
+ <svg viewBox="0 0 200 52"><use href="#vine"/></svg>
+</header>
+<main>
+ <svg class="grain" width="100%" height="100%"><rect width="100%" height="100%" filter="url(#grain)"/></svg>
+ <svg class="corner"><use href="#corner"/></svg><svg class="corner"><use href="#corner"/></svg>
+ <svg class="corner"><use href="#corner"/></svg><svg class="corner"><use href="#corner"/></svg>
+ <div id="status" role="status">Het orkest maakt zich klaar…</div>
+ <fieldset id="desk" disabled>
+  <div class="transport">
+   <div class="track"><label for="track" class="caps">Muziekstuk</label><div class="select"><select id="track"></select></div></div>
+   <div class="buttons">
+    <button id="restart" title="Opnieuw beginnen" aria-label="Opnieuw beginnen"><svg viewBox="0 0 24 24"><path fill="none" stroke="#342218" stroke-width="2" d="M5 10a8 8 0 1 1 1 7 M5 4v6h6"/></svg></button>
+    <button id="play" aria-label="Speel" title="Speel (spatie)"><span></span></button>
+    <button id="stop" aria-label="Stop" title="Stop"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="currentColor" stroke="none"/></svg></button>
+   </div>
+   <div class="volume"><button id="quiet" title="Geluid dempen" aria-label="Geluid dempen"><svg viewBox="0 0 24 24"><use href="#loud"/></svg></button><span class="range"><input id="volume" aria-label="Volume" type="range" value="65"></span></div>
+  </div>
+  <section class="sheet" aria-label="Partituur">
+   <div class="above"><span id="act"></span><span id="meter"></span><span id="bpm"></span></div>
+   <div id="paper"><canvas id="score" aria-label="Partituur voor hoge en lage stemmen"></canvas><i id="cursor" hidden></i></div>
+   <div class="below"><span id="phrase"></span><span id="position"></span><span id="key"></span></div>
+  </section>
+  <div class="sliders">
+   <label>Voortgang <output></output><span class="range"><input id="progress" type="range" value="10"></span></label>
+   <label>Druk <output></output><span class="range"><input id="pressure" type="range" value="38"></span></label>
+   <label>Rust <output></output><span class="range"><input id="rest" type="range" value="0"></span></label>
+  </div>
+  <nav aria-label="Bediening">
+   <button aria-controls="keys" aria-pressed="true">Klavier</button>
+   <button aria-controls="parts">Partijen</button>
+   <button aria-controls="events">Gebeurtenissen</button>
+   <button aria-controls="match">Wedstrijd</button>
+  </nav>
+  <section id="keys" class="panel">
+   <div class="line"><label>Instrument <span class="select"><select id="voice"></select></span></label>
+    <div><button id="down" aria-label="Octaaf omlaag">−</button><span id="octave"></span><button id="up" aria-label="Octaaf omhoog">+</button></div>
+   </div>
+   <div id="keyboard" aria-label="Piano"></div>
+  </section>
+  <section class="panel" id="parts" hidden>
+   <div class="line"><label><input id="only" type="checkbox" checked> Alleen actieve partijen</label><button id="unmute" class="box">Alles aan</button></div>
+   <div id="layers" class="grid"></div>
+  </section>
+  <section class="panel" id="events" hidden>
+   <p>Laat een gebeurtenis op de volgende tel klinken.</p>
+   <div class="grid" id="stings"></div>
+   <div class="line" id="endings"><span>Slot</span><button id="win" class="box">Gewonnen</button><button id="lose" class="box">Verloren</button></div>
+  </section>
+  <section class="panel" id="match" hidden>
+   <div class="line"><label>Tempo <select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+    <button class="box" id="manual">Met de hand</button>
+   </div>
+   <div class="grid" id="matches"></div>
+   <p id="replay">Kies een wedstrijd om de drie schuiven automatisch te laten bewegen.</p>
+  </section>
+ </fieldset>
+ <div id="message" aria-live="polite"></div>
+</main>
+<footer><span>Spatie · Speel of pauzeer</span><button id="info">Over dit stuk &amp; bronnen</button></footer>
+<dialog id="about"><form method="dialog"><button class="box">Sluit</button></form><h2></h2><p></p><details><summary>Bronnen en licenties</summary><pre></pre></details></dialog>
+<script type="module">/*bundle*/</script>
+</body></html>
