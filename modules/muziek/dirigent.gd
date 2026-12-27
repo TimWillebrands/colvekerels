@@ -1,5 +1,5 @@
 extends RefCounted
-## The conductor runs Slarp (music.wasm) to play a track (a Stuk) on the orchestra, a bar at a time,
+## The conductor runs native Slarp to play a track (a Stuk) on the orchestra, a bar at a time,
 ## and bends it to three numbers that whoever owns it keeps up to date:
 ##
 ##   progress  0..1  how far the match is. It picks the act.
@@ -106,7 +106,7 @@ var _zin: Zin
 var _bar := 0          # the bar of the phrase that plays now
 var _bars := 0         # bars written since the start
 var _plan: Speelplan
-var _player: Object            # one Slarp WebAssembly instance per performance
+var _player: Object            # one native Slarp session per performance
 var _round := 0
 var _role := Rol.SPEL
 var _to_flood := -1
@@ -243,7 +243,7 @@ func stop() -> void:
 func finish(won: bool) -> void:
 	if not _composing or _finishing or _lingering or _stuk == null:
 		return
-	_player.function("music_finish", [int(won)])
+	_player.music_finish(won)
 
 
 ## Silences one part of the track, by its place in the track's list, until
@@ -581,10 +581,10 @@ func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 			_failed("rejected sheet")
 			return
 	else:
-		if _player.function("music_settings", [maxi(1, leave_every), int(linger), flood_bend]) != 1:
+		if not _player.music_settings(maxi(1, leave_every), linger, flood_bend):
 			_failed("invalid settings")
 			return
-		var id: Variant = _player.function("music_bar", [progress, pressure, rest, flood_in, flood_progress])
+		var id: Variant = _player.music_bar(progress, pressure, rest, flood_in, flood_progress)
 		if id == null or id < -1 or id >= _plan.zinnen.size():
 			_failed("invalid cue or bar")
 			return
@@ -595,20 +595,20 @@ func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 		_zin = _plan.zinnen[id]
 		_role = _plan.roles[id]
 		_act = _plan.owners[id]
-		_bar = _player.function("music_index", [])
-		_round = _player.function("music_round", [])
-		_tempo = _player.function("music_tempo", [])
+		_bar = _player.music_index()
+		_round = _player.music_round()
+		_tempo = _player.music_tempo()
 		_finishing = _role == Rol.SLOT
-		_lingering = _player.function("music_lingering", []) == 1
-		_lead_in = _player.function("music_run_up", []) == 1
-		_to_flood = _player.function("music_left", [])
-		_rate = _player.function("music_rate", [])
+		_lingering = _player.music_lingering()
+		_lead_in = _player.music_run_up()
+		_to_flood = _player.music_left()
+		_rate = _player.music_rate()
 		for i in _axes.size():
-			_axes[i] = _player.function("music_axis", [i])
+			_axes[i] = _player.music_axis(i)
 		_part_on.fill(false)
 		var next := 0
 		while next < _part_on.size():
-			var active: Variant = _player.function("music_next_active", [next])
+			var active: Variant = _player.music_next_active(next)
 			if active == -1:
 				break
 			if active == null or active < next or active >= _part_on.size():
@@ -627,16 +627,18 @@ func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 	_rng.seed = hash([_stuk.seed, _bars])
 	_orkest.refresh()
 	_written = []
+	var candidates: Array[Step] = []
 	for i in _stuk.parts.size():
 		if refresh_parts or last_act != _act or _finishing:
 			_here[i] = _visible(_stuk.parts[i])
 		if not _part_on[i] or _muted.has(i):
 			_part_level[i] = 0.0
 			continue
-		_part_level[i] = _player.function("music_level", [i])
-		if not _write_part(i, _stuk.parts[i]):
-			_failed("invalid note in part %d" % i)
-			return
+		_part_level[i] = _player.music_level(i)
+		candidates.append_array(_part_steps(i, _stuk.parts[i]))
+	if not _write_notes(candidates):
+		_failed("invalid note in bar")
+		return
 	_bars += 1
 	bar_started.emit(state())
 
@@ -712,11 +714,11 @@ func _read_sheet(sheet_in: Dictionary, tick: int) -> bool:
 	# The notes are written in the tempo of the sheet and played a little
 	# faster when it lay waiting too long, slower when it came just in time.
 	_tempo = sheet_in["tempo"]
-	if _player.function("music_follow", [_act, id, _bar, _round, _bars + 1, _tempo,
-			_axes[0], _axes[1], _axes[2], _axes[3]]) != 1:
+	if not _player.music_follow(_act, id, _bar, _round, _bars + 1, _tempo,
+			_axes[0], _axes[1], _axes[2], _axes[3]):
 		return false
 	for i: int in sheet_in["parts"]:
-		if _player.function("music_follow_layer", [i]) != 1:
+		if not _player.music_follow_layer(i):
 			return false
 	var beats: int = _stuk.acts[_act].beats
 	var seconds_a_tick := 60.0 / (maxf(_tempo, 1.0) * TICKS)
@@ -768,7 +770,7 @@ func _visible(part: Partij) -> bool:
 	return false
 
 
-func _write_part(index: int, part: Partij) -> bool:
+func _part_steps(index: int, part: Partij) -> Array[Step]:
 	var value := _axes[part.axis]
 	var text := ""
 	if part.line != &"" and _zin.lines.has(part.line):
@@ -780,17 +782,29 @@ func _write_part(index: int, part: Partij) -> bool:
 				pick += 1
 		text = part.patterns[mini(pick, part.patterns.size() - 1)]
 	if text == "":
+		return []
+	return _page(index, part, text)
+
+
+func _write_notes(candidates: Array[Step]) -> bool:
+	if candidates.is_empty():
 		return true
-	for step: Step in _page(index, part, text):
-		var velocity: Variant = _player.function("music_note", step.args)
-		if velocity == null or velocity < 0.0:
-			return false
+	var rows: Array[PackedFloat64Array] = []
+	for step in candidates:
+		rows.append(step.args)
+	var pairs: Variant = _player.callv(&"notes", rows)
+	if not pairs is PackedFloat64Array or pairs.size() != candidates.size() * 2:
+		return false
+	for i in candidates.size():
+		var velocity: float = pairs[2 * i + 1]
 		if velocity == 0.0:
 			continue
-		var on: int = _bar_tick + _player.function("music_tick", [])
+		var step := candidates[i]
+		var instrument := _voice_ids[step.voice]
+		var on := _bar_tick + int(pairs[2 * i])
 		if note_down:
-			_written.append([step.begin, step.end, part.instrument, step.midi, velocity, false])
-		_schedule(part.instrument, step.midi, on, step.duration, velocity)
+			_written.append([step.begin, step.end, instrument, step.midi, velocity, false])
+		_schedule(instrument, step.midi, on, step.duration, velocity)
 	return true
 
 
@@ -812,10 +826,10 @@ class Step:
 	var duration: int
 	var accent: float
 	var chance: float
-	var args: Array
+	var args: PackedFloat64Array
 
 	func row(low: float, high: float, period: int, turn: int) -> Array:
-		var result := args.duplicate()
+		var result := Array(args)
 		result[8] = low
 		result[9] = high
 		result[10] = period
@@ -869,8 +883,8 @@ func steps(part: Resource, index: int, events: Array, offset := 0.0) -> Array[St
 			step.accent = word.loud
 			step.chance = event[3] if event.size() > 3 else 1.0
 			if part is Partij:
-				step.args = [index, voice, midi, step.tick, step.duration, step.accent, i * part.roll,
-						step.chance, 0.0, 2.0, 1, 0, int(first)]
+				step.args = PackedFloat64Array([index, voice, midi, step.tick, step.duration, step.accent, i * part.roll,
+						step.chance, 0.0, 2.0, 1, 0, int(first)])
 			result.append(step)
 			first = false
 	return result

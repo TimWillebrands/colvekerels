@@ -3,10 +3,8 @@ extends RefCounted
 ## exporter. A repeated phrase in the order keeps its id and round counter.
 enum Rol { SPEL, BRUG, RUST, CADENS, OPMAAT, SLOT, VERLOREN }
 
-const MODULE := "res://modules/muziek/music.wasm"
-
 static func available() -> bool:
-	return ClassDB.class_exists(&"Wasm") and FileAccess.file_exists(MODULE)
+	return ClassDB.class_exists(&"SlarpMusic")
 
 
 var acts: Array[Array] = []
@@ -101,21 +99,17 @@ func start(progress: float, seed_value: int, interval: int, linger: bool) -> Obj
 	if error != "":
 		return null
 	if not available():
-		error = "missing godot-wasm or " + MODULE
+		error = "missing native Slarp music extension"
 		return null
-	var player: Object = ClassDB.instantiate(&"Wasm")
-	player.extensions = []
-	if player.load(FileAccess.get_file_as_bytes(MODULE), {}) != OK:
-		error = "cannot load " + MODULE
-		return null
+	var player: Object = ClassDB.instantiate(&"SlarpMusic")
 	var tables := {"music_act": acts, "music_layer": layers, "music_phrase": phrases, "music_bind": bindings}
 	for method: String in tables:
 		var rows: Array = tables[method]
 		for i in rows.size():
-			if player.function(method, rows[i]) != 1:
+			if not player.callv(method, rows[i]):
 				error = "%s rejected row %d" % [method, i]
 				return null
-	if player.function("music_play", [progress, seed_value, interval, int(linger)]) != 1:
+	if not player.music_play(progress, seed_value, interval, linger):
 		error = "invalid start or act without a playable phrase"
 		return null
 	return player

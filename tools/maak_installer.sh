@@ -147,7 +147,7 @@ in_image() {
 		-v "$ROOT/tools/installer:$ROOT/tools/installer:ro" -v "$BUILD:$BUILD" -v "$BUILD:/colvekerels" "$image" "$@"
 }
 
-# export_game PRESET FOLDER PROGRAM AUDIO_LIBRARY WASM_LIBRARY
+# export_game PRESET FOLDER PROGRAM AUDIO_LIBRARY CONDUCTOR_LIBRARY
 export_game() {
 	local folder="$BUILD/$2" file
 	rm -rf "$folder"
@@ -166,7 +166,7 @@ MADE=()
 
 make_windows() {
 	local game="$BUILD/windows" setup="$BUILD/Colvekerels-$VERSION-setup.exe" nsis=(makensis)
-	export_game Windows windows Colvekerels.exe barelymusiciangodot.dll godot-wasm.dll
+	export_game Windows windows Colvekerels.exe barelymusiciangodot.dll slarp-music.dll
 	# What the uninstaller takes away: every file, then every folder, deepest first.
 	(
 		cd "$game"
@@ -186,7 +186,7 @@ make_windows() {
 
 make_arch() {
 	local game="$BUILD/linux" work="$BUILD/arch" package="$BUILD/colvekerels-$VERSION-1-x86_64.pkg.tar.zst"
-	export_game Linux linux Colvekerels.x86_64 libbarelymusiciangodot.so libgodot-wasm.so
+	export_game Linux linux Colvekerels.x86_64 libbarelymusiciangodot.so libslarp-music.so
 	sed -i 's/\r$//' "$game"/licenties/*
 	rm -rf "$work" "$package"
 	mkdir -p "$work"

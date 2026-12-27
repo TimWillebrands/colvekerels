@@ -27,7 +27,7 @@ extends "res://core/module.gd"
 ## conducts all the same, on a clock alone (stil_orkest.gd).
 ##
 ## The parts: stuk.gd and the resources it holds are a track, dirigent.gd
-## runs music.wasm via godot-wasm, orkest.gd plays the notes on the engine in
+## runs the native Slarp conductor, orkest.gd plays the notes on the engine in
 ## addons/barelymusician. Without that addon, and on a headless peer, this
 ## module is silent; unless it conducts for guests, everything below then
 ## answers as if nothing plays.
@@ -231,7 +231,7 @@ func _module_start() -> void:
 	var silenced := wanted == "uit"
 	if not Dirigent.Speelplan.available():
 		if not silenced:
-			push_warning("[muziek] no music: godot-wasm or music.wasm is missing")
+			push_warning("[muziek] no music: the native Slarp music extension is missing")
 		return
 	if not silenced and not ctx.headless and not Orkest.available():
 		push_warning("[muziek] no music: the addon in addons/barelymusician is not loaded")

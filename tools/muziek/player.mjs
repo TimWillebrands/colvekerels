@@ -10,10 +10,11 @@ export async function createPlayer(bytes, source) {
   const wasm = bytes instanceof WebAssembly.Module ? bytes : await WebAssembly.compile(bytes)
   const m = new WebAssembly.Instance(wasm).exports
   if (score.version !== 1 || !int32(score.seed)) throw new RangeError("Invalid music score header")
+  const session = m.music_create()
   const roles = []
   function load(rows, add, width, integers, name) {
     for (const [i, row] of rows.entries()) {
-      if (!numeric(row, width, integers) || !add(...row))
+      if (!numeric(row, width, integers) || !add(session, ...row))
         throw new RangeError("Invalid " + name + " " + i)
     }
   }
@@ -64,28 +65,28 @@ export async function createPlayer(bytes, source) {
   }
   function play(progress = 0, {leaveEvery = 4, linger = false} = {}) {
     if (!Number.isFinite(progress) || !int32(leaveEvery) || leaveEvery < 1 ||
-        !m.music_play(progress, score.seed, leaveEvery, linger))
+        !m.music_play(session, progress, score.seed, leaveEvery, linger))
       throw new RangeError("Invalid start or act without a playable phrase")
     clear()
   }
   function bar({progress, pressure, rest, seconds = -1, target = -1}) {
     if (![progress, pressure, rest, seconds, target].every(Number.isFinite))
       throw new RangeError("Invalid cue")
-    const id = m.music_bar(progress, pressure, rest, seconds, target)
+    const id = m.music_bar(session, progress, pressure, rest, seconds, target)
     if (id === -2) throw new RangeError("Invalid cue")
     if (id === -1) { clear(); return null }
-    const index = m.music_index(), act = m.music_current_act(), tempo = m.music_tempo()
-    const axes = [0,1,2,3].map(i => m.music_axis(i))
-    const parts = score.layers.flatMap((_, i) => m.music_active(i) ? [i] : [])
+    const index = m.music_index(session), act = m.music_current_act(session), tempo = m.music_tempo(session)
+    const axes = [0,1,2,3].map(i => m.music_axis(session, i))
+    const parts = score.layers.flatMap((_, i) => m.music_active(session, i) ? [i] : [])
     const variants = score.pages[id][index]
-    page = variants[m.music_round() % variants.length]
+    page = variants[m.music_round(session) % variants.length]
     lastBeat = -1
     const notes = []
     for (const row of page.notes) {
-      const velocity = m.music_note(...row)
+      const velocity = m.music_note(session, ...row)
       if (velocity < 0) throw new RangeError("Rejected note in " + score.names[id])
       if (velocity > 0) notes.push({voice: score.voices[row[1]], midi: row[2],
-                                  tick: m.music_tick(), duration: row[4], velocity})
+                                  tick: m.music_tick(session), duration: row[4], velocity})
     }
     notes.sort((a,b) => a.tick - b.tick)
     const resting = roles[id] === 2 || roles[id] === 3
@@ -125,10 +126,10 @@ export async function createPlayer(bytes, source) {
       return true
     },
     mute(i, muted) {
-      if (!Number.isInteger(i) || !score.layers[i] || !m.music_mute(i, muted))
+      if (!Number.isInteger(i) || !score.layers[i] || !m.music_mute(session, i, muted))
         throw new RangeError("Unknown or stopped layer")
     },
-    finish(won) { m.music_finish(won) },
-    stop() { m.music_stop(); clear() }
+    finish(won) { m.music_finish(session, won) },
+    stop() { m.music_stop(session); clear() }
   }
 }

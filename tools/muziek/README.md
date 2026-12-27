@@ -59,18 +59,34 @@ of the Colvekerels scores. Keep the two license files with the bundle.
 
 ## Rebuild in Colvekerels
 
-The game ships with the compiled module and the three desktop libraries.
-After importing the project you can play it directly. The Slarp sources
-are in [slarp/](slarp/), adapted from the adaptive-music module and player
-in the Slarp project. The game adapter adds live clock settings, layer levels
-and the ability to follow the host from any bar.
+Godot loads the native GDExtension in `addons/slarp-music/`. The repository
+includes libraries for macOS (Apple Silicon and Intel), Linux and Windows
+(x86-64). Run `godot --headless --import` after cloning. Playing the game
+requires no compiler, Node or browser runtime.
 
-Run `tools/muziek/build.sh` in the repository root with Godot 4.8, Node and
-a Wasm-capable `slarp` on PATH. Set `SLARP` to an explicit compiler path
-if needed. The local fallback is `../worktrees/slarp-wasm/slarp`.
-The build compiles one module for `modules/muziek/music.wasm` and
-`build/muziek/music.wasm`, exports the four scores, then compares both
-hosts. The browser rebuild is described in [web/README.md](web/README.md).
+Both players use [slarp/](slarp/), adapted from the Slarp adaptive-music
+module. Rebuild the desktop libraries after changing the Slarp source or
+[native bridge](native/bridge.cpp). On macOS with Xcode command line tools,
+Godot 4.8, LLVM with MLIR (tested with 23), Zig (tested with 0.17) and Slarp,
+run these commands from the repository root.
+
+```sh
+export SLARP=../worktrees/slarp-wasm/slarp  # or the path to your compiler
+tools/muziek/native/build.sh
+godot --headless --import
+tools/muziek/build.sh
+```
+
+The native build takes the GDExtension header from Godot and lowers
+`slarp mlir` through LLVM for each target. Set `LLVM_BIN` if the LLVM tools
+are outside `/opt/homebrew/opt/llvm/bin`. Zig cross-links the Linux and
+Windows builds. The bridge owns a Slarp session per RefCounted player.
+Godot submits a bar's candidate notes together. A rejected row discards the
+batch before the conductor queues any of its notes.
+
+The last command needs Node and a Wasm-capable Slarp compiler. It writes
+the browser module to `build/muziek/music.wasm`, exports the four scores
+and compares both players. See [web/README.md](web/README.md) to build the room.
 
 The check first plays each score with normal variation and then with
 timing jitter, velocity variation and random omissions disabled. Compare

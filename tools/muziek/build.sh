@@ -12,8 +12,7 @@ checks="$PWD/build/muziek-checks"
 mkdir -p "$out" "$checks"
 "$compiler" com "$source_dir/player.slarp" -o "$out/music.wasm" --target wasm
 
-cp "$out/music.wasm" modules/muziek/music.wasm
-chmod 644 "$out/music.wasm" modules/muziek/music.wasm
+chmod 644 "$out/music.wasm"
 cp tools/muziek/player.mjs tools/muziek/README.md "$out/"
 cp LICENSE.md "$out/Colvekerels-LICENSE.md"
 cp "$source_dir/LICENSE" "$out/Slarp-LICENSE"
