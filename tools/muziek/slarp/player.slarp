@@ -12,6 +12,7 @@
   members (Ptr Bool)
   mixes (Ptr Mix)
   muted (Ptr Bool)
+  cells (Ptr Int) ; 16 for the bridge, during one call
   player Player
   current Bar
   dice Draw
@@ -40,7 +41,7 @@
         (for [i 0 65536] (Pointer.set! members i false))
         (Pointer.set! p 0 (Session.init
           (buffer Act 32) (buffer Phrase 512) (buffer Layer 256)
-          lengths (buffer Int 256) members (buffer Mix 256) (buffer Bool 256)
+          lengths (buffer Int 256) members (buffer Mix 256) (buffer Bool 256) (buffer Int 16)
           (start 0 0.0) (Bar.init 0 0 0 0 0.0 0.0 0.0 0.0 0.0) (Draw.init 0 false 0 1.0)
           0 0 0 false false false 4 false 0.05 0 0 -1))
         p)))
@@ -58,6 +59,7 @@
         (release @(Session.members &s))
         (release @(Session.mixes &s))
         (release @(Session.muted &s))
+        (release @(Session.cells &s))
         (release p))))
 (export destroy "music_destroy")
 

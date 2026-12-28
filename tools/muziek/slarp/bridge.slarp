@@ -1,0 +1,305 @@
+; The music conductor as a Godot extension: the class SlarpMusic, one per performance.
+; The numbers and layouts here are those of `godot --dump-gdextension-interface`.
+(include "player.slarp")
+
+(defmodule Godot
+  ; The types of a Variant.
+  (defndynamic kind [T]
+    (cond (= T 'Unit) 0 (= T 'Bool) 1 (= T 'Int32) 2 (= T 'Float64) 3
+          (macro-error "no such type in Godot")))
+  (def string 4)
+  (def string-name 21)
+  (def reals 33) ; PackedFloat64Array
+  (def scene 2i32) ; the level at which classes may be made
+
+  ; What Godot hands over at the start.
+  (def lookup (static (Ptr Byte) 1))
+  (def library (static (Ptr Byte) 1))
+  (sig find (Fn [(Ptr Byte)] (Ptr Byte)))
+  (defn find [name] (Pointer.call (Fn [(Ptr Byte)] (Ptr Byte)) (Pointer.get lookup 0) name))
+
+  ; (api "name" (Fn [types] R) arguments...): a function of Godot.
+  (defmacro api [name type :rest args] `(Pointer.call %type (find %name) %@args))
+
+  ; The ones that every note needs, looked up once.
+  (def type-of (static (Ptr Byte) 1))
+  (def to-variant (static (Ptr Byte) 34))   ; by type
+  (def from-variant (static (Ptr Byte) 34))
+  (def size-of (static (Ptr Byte) 1))
+  (def resize (static (Ptr Byte) 1))
+  (def read-at (static (Ptr Byte) 1))
+  (def write-at (static (Ptr Byte) 1))
+
+  ; Names stay as long as the library does.
+  (def names (static (Ptr Byte) 5))
+  (def player 0) (def base 1) (def object 2) (def notification 3) (def nameless 4)
+  (defn named [i] (Pointer.add names i))
+
+  (sig make-name (Fn [(Ptr (Ptr Byte)) (Ptr Byte)] Unit))
+  (defn make-name [place text]
+    (api "string_name_new_with_latin1_chars" (Fn [(Ptr (Ptr Byte)) (Ptr Byte) Bool] Unit) place text false))
+
+  (sig make-empty (Fn [Int (Ptr Int)] Unit))
+  (defn make-empty [type place]
+    (Pointer.call (Fn [(Ptr Int) (Ptr Byte)] Unit)
+                  (api "variant_get_ptr_constructor" (Fn [Int Int32] (Ptr Byte)) type 0i32)
+                  place (Pointer.null)))
+
+  (sig destroy-value (Fn [Int (Ptr Int)] Unit))
+  (defn destroy-value [type place]
+    (Pointer.call (Fn [(Ptr Int)] Unit) (api "variant_get_ptr_destructor" (Fn [Int] (Ptr Byte)) type) place))
+
+  (sig destroy-name (Fn [(Ptr (Ptr Byte))] Unit))
+  (defn destroy-name [place] (destroy-value string-name (Pointer.at Int (Pointer.address place))))
+
+  ; ---------------------------------------------------------- instances
+
+  (def nothing (static Int 2))              ; NOTIFICATION_POSTINITIALIZE, and not reversed
+  (def nothings (static (Ptr Int) 2))
+
+  (sig make-instance (Fn [(Ptr Byte) Bool] (Ptr Byte)))
+  (defn make-instance [_ notify]
+    (let [it (api "classdb_construct_object3" (Fn [(Ptr (Ptr Byte))] (Ptr Byte)) (named base))]
+      (do (api "object_set_instance" (Fn [(Ptr Byte) (Ptr (Ptr Byte)) (Ptr Session)] Unit) it (named player) (create))
+          (when notify
+            (api "object_method_bind_ptrcall" (Fn [(Ptr Byte) (Ptr Byte) (Ptr (Ptr Int)) (Ptr Byte)] Unit)
+                 (api "classdb_get_method_bind" (Fn [(Ptr (Ptr Byte)) (Ptr (Ptr Byte)) Int] (Ptr Byte))
+                      (named object) (named notification) 4023243586)
+                 it nothings (Pointer.null)))
+          it)))
+  (export make-instance "slarp_music_make")
+
+  (sig free-instance (Fn [(Ptr Byte) (Ptr Session)] Unit))
+  (defn free-instance [_ session] (destroy session))
+  (export free-instance "slarp_music_free")
+
+  ; ---------------------------------------------------------- calls
+
+  ; GDExtensionCallError: what went wrong, at which argument, and what it should be.
+  (defn refuse [error why argument expected]
+    (do (Pointer.set! error 0 why)
+        (Pointer.set! error 1 (cast Int32 argument))
+        (Pointer.set! error 2 (cast Int32 expected))
+        false))
+
+  (sig is (Fn [Int (Ptr Byte)] Bool))
+  (defn is [type variant] (= (cast Int (Pointer.call (Fn [(Ptr Byte)] Int32) (Pointer.get type-of 0) variant)) type))
+
+  (sig take (Fn [Int (Ptr Byte) (Ptr Int)] Unit))
+  (defn take [type variant place]
+    (Pointer.call (Fn [(Ptr Int) (Ptr Byte)] Unit) (Pointer.get from-variant type) place variant))
+
+  (sig give (Fn [Int (Ptr Byte) (Ptr Int)] Unit))
+  (defn give [type result place]
+    (Pointer.call (Fn [(Ptr Byte) (Ptr Int)] Unit) (Pointer.get to-variant type) result place))
+
+  ; Argument i in cell i, if it has this type. A whole number has to fit in an Int32.
+  (sig fits (Fn [(Ptr (Ptr Byte)) (Ptr Int) (Ptr Int32) Int Int] Bool))
+  (defn fits [args cells error i type]
+    (do (when (is type (Pointer.get args i)) (take type (Pointer.get args i) (Pointer.add cells i)))
+        (if (and (is type (Pointer.get args i))
+                 (or (/= type 2) (between (Pointer.get cells i) -2147483648 2147483647)))
+          true
+          (refuse error 2i32 i type))))
+
+  (defn counted [count need error]
+    (cond (< count need) (refuse error 4i32 0 need)
+          (> count need) (refuse error 3i32 0 need)
+          true))
+
+  (defmacro cell [T cells i] `(Pointer.get (Pointer.at %T (Pointer.address (Pointer.add %cells %i))) 0))
+  (defmacro set-cell! [T cells x] `(Pointer.set! (Pointer.at %T (Pointer.address %cells)) 0 %x))
+
+  (defndynamic all-fit [types i args cells error]
+    (if (empty? types)
+      'true
+      `(and (fits %args %cells %error %i %(kind (car types))) %(all-fit (cdr types) (+ i 1) args cells error))))
+  (defndynamic values [types i cells]
+    (if (empty? types)
+      '()
+      (cons (if (= (car types) 'Int32) `(cast Int32 (Pointer.get %cells %i)) `(cell %(car types) %cells %i))
+            (values (cdr types) (+ i 1) cells))))
+  (defndynamic answer [R call cells result]
+    (cond (= R 'Unit) call
+          (= R 'Int32) `(do (Pointer.set! %cells 0 (cast Int %call)) (give 2 %result %cells))
+          `(do (set-cell! %R %cells %call) (give %(kind R) %result %cells))))
+
+  ; A row is (name function result types...). This makes `bind-methods` and `answer-call`, which
+  ; does what row number `which` says.
+  (defndynamic binds [rows i]
+    (if (empty? rows)
+      '()
+      (let [row (car rows)]
+        (cons `(bind-method %i %(str (car row)) %(kind (nth row 2)) (Pointer.of called)) (binds (cdr rows) (+ i 1))))))
+  (defndynamic cases [rows i which s args count cells result error]
+    (if (empty? rows)
+      '(())
+      (let [row (car rows) types (cdr (cdr (cdr row)))]
+        (append `((= %which %i)
+                  (when (and (counted %count %(length types) %error) %(all-fit types 0 args cells error))
+                    %(answer (nth row 2) `(%(nth row 1) %s %@(values types 0 cells)) cells result)))
+                (cases (cdr rows) (+ i 1) which s args count cells result error)))))
+  (defmacro methods [:rest rows]
+    `(do (defn bind-methods [] (do %@(binds rows 0)))
+         (sig answer-call (Fn [Int (Ref Session) (Ptr (Ptr Byte)) Int (Ptr Int) (Ptr Byte) (Ptr Int32)] Unit))
+         (defn answer-call [which s args count cells result error]
+           (cond %@(cases rows 0 'which 's 'args 'count 'cells 'result 'error)))))
+
+  (methods
+    (music_act add-act Bool Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64)
+    (music_phrase add-phrase Bool Int32 Int32 Int32 Int32 Float64 Float64)
+    (music_layer add-layer Bool Int32 Float64 Float64 Int32 Float64 Float64 Float64 Float64 Float64)
+    (music_bind bind Bool Int32 Int32)
+    (music_play play Bool Float64 Int32 Int32 Bool)
+    (music_finish finish Unit Bool)
+    (music_bar bar Int32 Float64 Float64 Float64 Float64 Float64)
+    (music_index index Int32)
+    (music_tempo tempo-now Float64)
+    (music_axis axis Float64 Int32)
+    (music_round round-now Int32)
+    (music_settings settings Bool Int32 Bool Float64)
+    (music_run_up run-up Bool)
+    (music_left left Int32)
+    (music_rate rate Float64)
+    (music_lingering lingering Bool)
+    (music_level level Float64 Int32)
+    (music_follow follow Bool Int32 Int32 Int32 Int32 Int32 Float64 Float64 Float64 Float64 Float64)
+    (music_follow_layer follow-layer Bool Int32)
+    (music_next_active next-active Int32 Int32))
+
+  (sig called (Fn [Int (Ref Session) (Ptr (Ptr Byte)) Int (Ptr Byte) (Ptr Int32)] Unit))
+  (defn called [which s args count result error]
+    (do (Pointer.set! error 0 0i32)
+        (answer-call which s args count @(Session.cells s) result error)))
+  (export called "slarp_music_call")
+
+  ; ---------------------------------------------------------- notes
+
+  (sig index-at (Fn [(Ptr Byte) (Ptr Int)] (Ptr Float64)))
+  (defn index-at [f array] (Pointer.call (Fn [(Ptr Int) Int] (Ptr Float64)) f array 0))
+
+  (sig whole? (Fn [Float64] Bool))
+  (defn whole? [x] (= (cast Float64 (cast Int32 x)) x))
+
+  ; One candidate: 13 numbers in, tick and velocity out.
+  (sig play-row (Fn [(Ref Session) (Ptr Float64) (Ptr Float64)] Bool))
+  (defn play-row [s a out]
+    (let [ok (or (= (Pointer.get a 12) 0.0) (= (Pointer.get a 12) 1.0))]
+      (do (for [k 0 12] (when (and (or (< k 5) (> k 9)) (not (whole? (Pointer.get a k)))) (set! ok false)))
+          (when ok
+            (let [n (fn [k] (cast Int32 (Pointer.get a k)))
+                  velocity (note s (n 0) (n 1) (n 2) (n 3) (n 4)
+                                 (Pointer.get a 5) (Pointer.get a 6) (Pointer.get a 7) (Pointer.get a 8) (Pointer.get a 9)
+                                 (n 10) (n 11) (= (Pointer.get a 12) 1.0))]
+              (do (set! ok (>= velocity 0.0))
+                  (Pointer.set! out 0 (cast Float64 (tick s)))
+                  (Pointer.set! out 1 velocity))))
+          ok)))
+
+  ; One packed row per candidate, in score order. Return tick and velocity
+  ; for every row so the host can retain its original timing and instrument.
+  (sig notes (Fn [Int (Ref Session) (Ptr (Ptr Byte)) Int (Ptr Byte) (Ptr Int32)] Unit))
+  (defn notes [_ s rows count result error]
+    (let [pairs @(Session.cells s) row (Pointer.add pairs 2)
+          number (Pointer.add pairs 4) arguments (Pointer.at (Ptr Int) (Pointer.address (Pointer.add pairs 5)))
+          i 0 ok true]
+      (do (Pointer.set! error 0 0i32)
+          (make-empty reals pairs)
+          (Pointer.set! number 0 (* 2 count))
+          (Pointer.set! arguments 0 number)
+          (Pointer.call (Fn [(Ptr Int) (Ptr (Ptr Int)) (Ptr Int) Int32] Unit) (Pointer.get resize 0) pairs arguments number 1i32)
+          (set! ok (= (Pointer.get number 0) 0))
+          (while (and ok (< i count))
+            (do (set! ok (is reals (Pointer.get rows i)))
+                (when ok
+                  (do (take reals (Pointer.get rows i) row)
+                      (Pointer.call (Fn [(Ptr Int) (Ptr Byte) (Ptr Int) Int32] Unit) (Pointer.get size-of 0) row (Pointer.null) number 0i32)
+                      (set! ok (and (= (Pointer.get number 0) 13)
+                                    (play-row s (index-at (Pointer.get read-at 0) row)
+                                              (Pointer.add (index-at (Pointer.get write-at 0) pairs) (* 2 i)))))
+                      (destroy-value reals row)))
+                (set! i (+ i 1))))
+          (when ok (give reals result pairs))
+          (destroy-value reals pairs))))
+  (export notes "slarp_music_notes")
+
+  ; ---------------------------------------------------------- the class
+
+  (def property (static Int 6))             ; GDExtensionPropertyInfo
+  (def method (static Int 11))              ; GDExtensionClassMethodInfo
+  (def class (static Int 20))               ; GDExtensionClassCreationInfo6
+  (def hint (static Int 1))
+  (def method-name (static (Ptr Byte) 1))
+
+  (sig bind-method (Fn [Int (Ptr Byte) Int (Ptr Byte)] Unit))
+  (defn bind-method [which text result code]
+    (do (make-name method-name text)
+        (make-empty string hint)
+        (Pointer.set! property 0 result)
+        (Pointer.set! property 1 (Pointer.address (named nameless)))
+        (Pointer.set! property 2 (Pointer.address (named nameless)))
+        (Pointer.set! property 4 (Pointer.address hint))
+        (Pointer.set! method 0 (Pointer.address method-name))
+        (Pointer.set! method 1 which)       ; its userdata
+        (Pointer.set! method 2 (Pointer.address code))
+        ; normal and with any number of arguments, and behind it whether there is a result
+        (Pointer.set! method 4 (+ 17 (if (= result 0) 0 4294967296)))
+        (Pointer.set! method 5 (Pointer.address property))
+        (api "classdb_register_extension_class_method" (Fn [(Ptr Byte) (Ptr (Ptr Byte)) (Ptr Int)] Unit)
+             (Pointer.get library 0) (named player) method)
+        (destroy-value string hint)
+        (destroy-name method-name)))
+
+  (sig builtin (Fn [(Ptr Byte) Int] (Ptr Byte)))
+  (defn builtin [text hash]
+    (do (make-name method-name text)
+        (let [f (api "variant_get_ptr_builtin_method" (Fn [Int (Ptr (Ptr Byte)) Int] (Ptr Byte)) reals method-name hash)]
+          (do (destroy-name method-name) f))))
+
+  (sig learn (Fn [Int] Unit))
+  (defn learn [type]
+    (do (Pointer.set! to-variant type (api "get_variant_from_type_constructor" (Fn [Int] (Ptr Byte)) type))
+        (Pointer.set! from-variant type (api "get_variant_to_type_constructor" (Fn [Int] (Ptr Byte)) type))))
+
+  (sig begin (Fn [(Ptr Byte) Int32] Unit))
+  (defn begin [_ level]
+    (when (= level scene)
+      (do (Pointer.set! type-of 0 (find "variant_get_type"))
+          (learn 1) (learn 2) (learn 3) (learn reals)
+          (Pointer.set! size-of 0 (builtin "size" 3173160232))
+          (Pointer.set! resize 0 (builtin "resize" 848867239))
+          (Pointer.set! read-at 0 (find "packed_float64_array_operator_index_const"))
+          (Pointer.set! write-at 0 (find "packed_float64_array_operator_index"))
+          (make-name (named player) "SlarpMusic")
+          (make-name (named base) "RefCounted")
+          (make-name (named object) "Object")
+          (make-name (named notification) "notification")
+          (make-name (named nameless) "")
+          (Pointer.set! nothings 0 nothing)
+          (Pointer.set! nothings 1 (Pointer.add nothing 1))
+          (Pointer.set! class 0 65536)      ; is_exposed, the third of four bytes
+          (Pointer.set! class 13 (Pointer.address (Pointer.of make-instance)))
+          (Pointer.set! class 14 (Pointer.address (Pointer.of free-instance)))
+          (api "classdb_register_extension_class6" (Fn [(Ptr Byte) (Ptr (Ptr Byte)) (Ptr (Ptr Byte)) (Ptr Int)] Unit)
+               (Pointer.get library 0) (named player) (named base) class)
+          (bind-methods)
+          (bind-method 0 "notes" reals (Pointer.of notes)))))
+  (export begin "slarp_music_begin")
+
+  (sig end (Fn [(Ptr Byte) Int32] Unit))
+  (defn end [_ level]
+    (when (= level scene)
+      (do (api "classdb_unregister_extension_class" (Fn [(Ptr Byte) (Ptr (Ptr Byte))] Unit) (Pointer.get library 0) (named player))
+          (for [i 0 5] (destroy-name (named i))))))
+  (export end "slarp_music_end")
+
+  ; GDExtensionInitialization: from which level on, userdata, and what to call at each level.
+  (sig init (Fn [(Ptr Byte) (Ptr Byte) (Ptr Int)] Bool))
+  (defn init [get-proc-address this-library setup]
+    (do (Pointer.set! lookup 0 get-proc-address)
+        (Pointer.set! library 0 this-library)
+        (Pointer.set! setup 0 (cast Int scene))
+        (Pointer.set! setup 2 (Pointer.address (Pointer.of begin)))
+        (Pointer.set! setup 3 (Pointer.address (Pointer.of end)))
+        true))
+  (export init "slarp_music_init"))

@@ -65,24 +65,22 @@ includes libraries for macOS (Apple Silicon and Intel), Linux and Windows
 requires no compiler, Node or browser runtime.
 
 Both players use [slarp/](slarp/), adapted from the Slarp adaptive-music
-module. Rebuild the desktop libraries after changing the Slarp source or
-[native bridge](native/bridge.cpp). On macOS with Xcode command line tools,
-Godot 4.8, LLVM with MLIR (tested with 23), Zig (tested with 0.17) and Slarp,
-run these commands from the repository root.
+module. Rebuild the desktop libraries after changing the Slarp source, which
+includes the [bridge to Godot](slarp/bridge.slarp). That needs nothing but
+Slarp, on any computer that it runs on, and makes the libraries for all three
+systems. Run these commands from the repository root.
 
 ```sh
-export SLARP=../worktrees/slarp-wasm/slarp  # or the path to your compiler
+export SLARP=../worktrees/slarp-x64/slarp  # or the path to your compiler
 tools/muziek/native/build.sh
 godot --headless --import
 tools/muziek/build.sh
 ```
 
-The native build takes the GDExtension header from Godot and lowers
-`slarp mlir` through LLVM for each target. Set `LLVM_BIN` if the LLVM tools
-are outside `/opt/homebrew/opt/llvm/bin`. Zig cross-links the Linux and
-Windows builds. The bridge owns a Slarp session per RefCounted player.
-Godot submits a bar's candidate notes together. A rejected row discards the
-batch before the conductor queues any of its notes.
+The numbers and layouts in the bridge are those of the header that
+`godot --dump-gdextension-interface` writes. The bridge owns a Slarp session
+per RefCounted player. Godot submits a bar's candidate notes together. A
+rejected row discards the batch before the conductor queues any of its notes.
 
 The last command needs Node and a Wasm-capable Slarp compiler. It writes
 the browser module to `build/muziek/music.wasm`, exports all five scores
