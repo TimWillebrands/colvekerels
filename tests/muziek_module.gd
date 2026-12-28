@@ -1249,7 +1249,14 @@ func _place(stuk: Stuk) -> void:
 	var dirigent := Dirigent.new()
 	dirigent.rest = 1.0
 	dirigent.start(stuk, orkest)
-	var lull: Array = _play_tide(dirigent, orkest, stuk, 1 + 8 * act.rest_phrases.size())["bars"]
+	# One whole round, a phrase that comes back in it as often as it does.
+	var length := {}
+	for zin: Zin in act.rest_phrases:
+		length[String(zin.id)] = zin.bars
+	var round_bars := 0
+	for id: String in (act.rest_order if not act.rest_order.is_empty() else PackedStringArray(length.keys())):
+		round_bars += int(length[id])
+	var lull: Array = _play_tide(dirigent, orkest, stuk, 1 + round_bars)["bars"]
 	dirigent.rest = 0.0
 	dirigent.pressure = 0.4
 	var flood: Array = _play_tide(dirigent, orkest, stuk, 1 + 16)["bars"]

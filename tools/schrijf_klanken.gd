@@ -3,9 +3,11 @@ extends SceneTree
 ## the list of samples that tools/maak_klanken.py made (monsters/klanken.json)
 ## and the table below. Run it after the samples changed, or to add one:
 ##
-##   godot --headless --path . -s tools/schrijf_klanken.gd
+##   godot --headless --path . -s tools/schrijf_klanken.gd                # all
+##   godot --headless --path . -s tools/schrijf_klanken.gd -- luit harp   # only these
 ##
-## It replaces every instrument in the table, and with it what was changed in
+## A fourth field in a row names the instrument whose samples it borrows.
+## It replaces every instrument it writes, and with it what was changed in
 ## the inspector: put a change that must stay in the table too.
 
 const DIR := "res://modules/muziek/klanken/"
@@ -46,6 +48,9 @@ func _init() -> void:
 		"hakgitaar_links": ["Hakgitaar, links", HOUD, {"attack": 0.0, "release": 0.03, "gain": 0.9, "reverb": 0.05, "voices": 2, "pan": -0.85}],
 		"hakgitaar_rechts": ["Hakgitaar, rechts", HOUD, {"attack": 0.0, "release": 0.03, "gain": 0.9, "reverb": 0.05, "voices": 2, "pan": 0.85}],
 		"sologitaar": ["Sologitaar", HOUD, {"attack": 0.0, "release": 0.08, "gain": 0.7, "reverb": 0.35, "delay": 0.25, "voices": 6}],
+		# the guitars of the Gildehof: others' samples, far off in echo and hall
+		"galmgitaar": ["Galmgitaar", HOUD, {"attack": 0.004, "release": 0.9, "gain": 0.72, "reverb": 0.75, "delay": 0.55, "tone": -0.25, "voices": 14, "pan": -0.15}, "cister"],
+		"zweefgitaar": ["Zweefgitaar", HOUD, {"attack": 0.45, "release": 0.8, "gain": 0.6, "reverb": 1.1, "delay": 0.5, "cutoff": 0.62, "resonance": 0.1, "tone": -0.3, "voices": 4, "pan": 0.25}, "sologitaar"],
 		"basgitaar": ["Basgitaar", HOUD, {"attack": 0.0, "release": 0.06, "gain": 0.75, "reverb": 0.0, "distortion": 0.3, "drive": 0.4, "voices": 2}],
 		"bastrom": ["Bastrom", EENS, {"attack": 0.0, "release": 0.05, "gain": 0.85, "reverb": 0.0, "voices": 3}],
 		"snaartrom": ["Snaartrom", EENS, {"attack": 0.0, "release": 0.05, "gain": 0.9, "reverb": 0.22, "voices": 4, "pan": 0.05}],
@@ -81,15 +86,18 @@ func _init() -> void:
 		"glas": ["Glas", -1, {"pan": -0.3, "osc_mix": 1.0, "osc_shape": 0.15, "attack": 0.5, "decay": 0.0, "sustain": 1.0, "release": 1.8,
 			"gain": 0.45, "reverb": 1.2, "voices": 6}],
 	}
+	var only := OS.get_cmdline_user_args()
 	var made := 0
 	for id: String in table:
+		if not only.is_empty() and not only.has(id):
+			continue
 		var row: Array = table[id]
 		var klank := Klank.new()
 		klank.id = StringName(id)
 		klank.label = row[0]
 		if int(row[1]) >= 0:
 			klank.sample_mode = int(row[1])
-			var samples: Array = list[id]["monsters"]
+			var samples: Array = list[row[3] if row.size() > 3 else id]["monsters"]
 			samples.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["midi"]) < int(b["midi"]))
 			var streams: Array[AudioStreamWAV] = []
 			var roots := PackedInt32Array()
