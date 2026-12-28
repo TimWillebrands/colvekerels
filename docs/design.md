@@ -12,8 +12,10 @@ shader, a light, an effect, a screen, a picture. The rules are short on
 purpose. `tools/keur_stijl.py` checks the ones a program can check, and
 `tools/toon_sfeer.sh` photographs the levels so you can check the rest by eye.
 The pictures in `docs/stijl/` are photographs of the game as it should look:
-each hour (`ochtend`, `schemer`, `nacht`), the brook, the market in play, the
-crew and the spirits. `mood/` holds references.
+the korpshuis (`korpshuis`, `zaal`), the levels of the campaign (`duinen`,
+`stroe`, `wiron`), the crew (`kerels`) and
+the spirits (`geesten`, `schipper`). `mood/`
+holds references.
 
 ## The seven rules
 
@@ -37,7 +39,9 @@ crew and the spirits. `mood/` holds references.
 5. **Het donker vertelt.** The world lies low in the value range and black is
    allowed. Light makes islands in it, and mist hides what should be feared.
    Every level has one *uur* (hour), which sets sky, sun or moon, mist and
-   grade together; every light that matters throws a shadow.
+   grade together; every light that matters throws a shadow. One place is
+   allowed to be cheerful: a campaign may open in daylight, so that players
+   learn the game in the open and the dark has something to take away.
 6. **Griezelen mag gezien worden.** The macabre is welcome: bone, rot, hollow
    eyes, a gallows, the drowned. Gore is not: no blood, no wounds, and the
    crew never notice any of it. How far it goes is the *griezelpeil* of a
@@ -79,7 +83,7 @@ yourself.
 | | maan | `#9db4d8` | Moonlight, frost, the cold side of things |
 | Barnsteen | barnsteen | `#ffb84a` | Every friendly light. Paint a texel this exact colour and it glows |
 | | vlam | `#ffe2a0` | The core of a flame, a highlight on brass |
-| | kaasgeel | `#f2c230` | Cheese, coins |
+| | kaasgeel | `#f2c230` | Coins, a cheese, anything brass and new |
 | Zeevonk | zeevonk | `#4fd6c8` | Spirit eyes, cores, bars |
 | | diep zeevonk | `#2a9a94` | The inner light of a spirit, bog glow |
 
@@ -93,6 +97,8 @@ Three more for people and paper:
 | mepper | `#b5482f` | The Mepper's coat |
 | bouwkundige | `#2f6fb5` | The Bouwkundige's coat |
 | hardrijder | `#2c8978` | The Hardrijder's coat |
+| bezweerder | `#6b4a8c` | The Bezweerder's coat |
+| foerier | `#c08a2e` | The Foerier's coat |
 
 A surface uses one tone and at most two neighbours of it (a shade and a
 light, within about 15% in value). Saturated colour is small: a coat, a
@@ -111,18 +117,22 @@ other values, and a row in the table below.
 
 | Uur | Scene | Sky | Sun | Mist | Where |
 | --- | --- | --- | --- | --- | --- |
-| Grauw | `sfeer/ochtend.tscn` | A lid of grey cloud, a pale tear at the horizon | Low, cold, weak; long soft shadows | Thick and grey; the far side of a square is a shape | The Gildehof |
-| Veenschemer | `sfeer/schemer.tscn` | Bog green going black, a dull ember where the sun sinks | Almost down, a dull red disc that lights little | Low and green; fire turns it sallow | The Warande |
-| Kaasnacht | `sfeer/nacht.tscn` | Night blue, torn cloud, a cold moon | None; the moon, blue and hard | Dense and blue; lamps make islands | The cheese market |
+| Zeeochtend | `sfeer/zeeochtend.tscn` | Clear blue, thin sea cloud | Low and golden, long warm shadows, colours at their fullest | Almost none; a breath of haze over the sea | De duinen van Kinhem |
+| Veennacht | `sfeer/veennacht.tscn` | Night, low cloud | None; a veiled moon | Ground fog on the dike, clear above head height | Stroe |
+| Stormnacht | `sfeer/stormnacht.tscn` | Black, with torn cloud driven past a full moon | None; the moon over the sea, bright and hard | Thin, so that ships show on the horizon; spray blows by | Wiron, the start menu |
+| Klare nacht | `sfeer/nacht.tscn` | Night blue, torn cloud, a cold moon | None; the moon, blue and hard | Dense and blue; lamps make islands | The korpshuis |
+| Grauw | `sfeer/ochtend.tscn` | A lid of grey cloud, a pale tear at the horizon | Low, cold, weak; long soft shadows | Thick and grey; the far side of a square is a shape | The test range (`proefbaan`) |
+| Veenschemer | `sfeer/schemer.tscn` | Bog green going black, a dull ember where the sun sinks | Almost down, a dull red disc that lights little | Low and green; fire turns it sallow | No level yet |
 
 The *griezelpeil* runs with the story and with the water:
 
 | Peil | What changes | Example |
 | --- | --- | --- |
-| 0 Onraad | Grey light, many lamps; the spirits are thieves | The Gildehof |
-| 1 Schemer | Mist comes in, the lamps are islands, something moves in the bog | The Warande |
-| 2 Nacht | Only fire has colour; zeevonk shows in the mist before the spirits do | The cheese market |
-| 3 De Wolf | Lamps go out when spirits pass; the mist closes to a few metres | Bosses, the last towns |
+| -1 Mooi weer | Daylight; the spirits sleep on the road and what is wrong lies in the details: a coat, a name on a wreck | The first level of a campaign |
+| 0 Onraad | Night, but at home: many lamps, songs, spirits only as practice dummies | The korpshuis |
+| 1 Schemer | Mist comes in, the lamps are islands, something walks on the dike | Stroe |
+| 2 Nacht | Only fire has colour; zeevonk shows in the mist before the spirits do | Wiron |
+| 3 De Wolf | Lamps go out when spirits pass; the mist closes to a few metres | The Schipper, bosses |
 
 Raising the peil is a change to the hour and to how many lamps a level has,
 never to the models.
@@ -132,7 +142,10 @@ never to the models.
 Low-poly is made by its light, so light is where the frame time goes.
 
 - A lamp that matters throws a shadow: every lantern, every fire, the moon.
-  A window only glows and spills (no shadow); so do small accents.
+  A window only glows and spills (no shadow); so do small accents. Give a
+  light its shadow without counting: only the few nearest to the camera
+  really throw one (`sfeer/beeld/beeld.gd`), and how many is the player's
+  choice.
 - Fire moves. A friendly light is a small scene in `sfeer/` with the model and
   a `Vuurlicht` (`sfeer/vuurlicht.gd`): an amber `OmniLight3D` that flickers,
   reaches 6 to 12 m and lights the mist around it. Name the model that holds
@@ -150,14 +163,24 @@ Low-poly is made by its light, so light is where the frame time goes.
   measures what a frame costs and what each of these adds. Do not bake light into an atlas; paint the surface, not its
   shadow.
 
+### What it may cost
+
+The start menu has a button *Beeld* with three settings: *Laag*, *Midden* and
+*Hoog*. Each is a resource in `sfeer/beeld/` that says how many fires throw
+shadows, whether there is bounce light, mist and mirroring, and in how many
+pixels the world is drawn. *Hoog* is the picture this document describes, and
+the picture tools use it. *Midden* must look the same at a glance. *Laag* may
+lose the mist and the bounce light, never the islands of light.
+`--beeld=laag` after `--` picks one for a single run.
+
 ## Models
 
 - Models are made in Crocotile (`CLAUDE.md` has the steps). The atlas is 16
   pixels per metre and stays small. `tools/croc.py` writes Crocbrain's
   operations from a short script and keeps the rules below for you.
 - **Shape first, and no voxels** (rule 2). Round things are turned
-  (`lathe`): 8 sides for a post or a hub, 10 to 12 for a wheel, a barrel or a
-  cheese. Sloped and crooked things are a `board` with a turn, or a `quad`
+  (`lathe`): 8 sides for a post or a hub, 10 to 12 for a wheel or a
+  barrel. Sloped and crooked things are a `board` with a turn, or a `quad`
   between four points. Lean posts 2 to 6 degrees, let roofs sag, taper what
   grows. Do not build a curve or a slope as a stair of small boxes, and do
   not use `sprite_relief`: it cuts a picture into pixel stairs. Leaves, reed

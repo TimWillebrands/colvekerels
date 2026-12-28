@@ -37,18 +37,31 @@ it with `docs/stijl/`. After changing `sfeer/model_materiaal.gd` run
 
 ## 3D models: Crocotile first
 
-Crocotile is the primary way to make any 3D model here. Use the `crocotile`
-MCP server (Crocbrain) and the `crocotile-3d` skill, not Sculta, not
-hand-written meshes and not new boxes in GDScript. Use Sculta only when the
-user asks for it. If Crocotile cannot make something, say so before using
-another tool.
+Crocotile is the default for 3D models: the `crocotile` MCP server (Crocbrain)
+with the `crocotile-3d` skill. Another tool is fine when it suits the job
+better. Choose it yourself, and say in a line what you used and why:
+
+- **Sculta** (the `sculta` MCP server and skill): for shapes that are awkward
+  in tiles, such as cuts, lofts, bent tubes and gears, and for quick studies of
+  a shape. Z is up in its scripts; check which way the `.glb` stands.
+- **Meshes from code**: for shapes that must follow the game or a parameter in
+  the editor. Boxes in GDScript are fine for blocking out and tests.
+
+`docs/design.md` holds whatever the tool. A Sculta model does not fit the
+pipeline by itself yet: without a 16-pixel atlas the importer gives it flat
+colour instead of paint, and `tools/keur_stijl.py` fails a model in `modellen/`
+that has no `.crocotile` source. So use Sculta freely for studies, and to work
+out a shape that you then build in Crocotile. If a Sculta model should go into
+the game itself, tell the user what that needs first.
+
+The steps for a Crocotile model:
 
 1. Model in `art/`, the server's workspace. Name files `name-01.crocotile`,
-   `name-02.crocotile` and so on; every change is a new revision. Use
-   lowercase Dutch names with `_` between words.
+   `name-02.crocotile` and so on. Save a new revision for each round of
+   changes worth keeping. Use lowercase Dutch names with `_` between words.
 2. One unit is one metre, Y is up, the front faces +Z and the origin is the
-   middle of the footprint, on the ground. Start with `tile_size` 16 and
-   `base_unit` 16. Follow the art direction in `docs/design.md`.
+   middle of the footprint, on the ground. Keep `tile_size` 16 and
+   `base_unit` 16: the importer counts on them. Follow the art direction in `docs/design.md`.
 3. Look at it with `scene_preview` from the front and at three quarters, then
    run `scene_check`. `tools/croc.py` scripts a build (boards, turned parts,
    brushes with square texels) and makes a sheet of four views. Do not use
@@ -63,4 +76,5 @@ another tool.
 
 The user may also edit a `.crocotile` file in Crocotile itself. Read the newest
 revision again before changing it. The older box pieces in `bouwdoos/` stay for
-blocking out levels; replace them only when asked.
+blocking out levels. You may replace one with a model when the task touches it;
+ask before replacing many.

@@ -88,7 +88,7 @@ There was no root access for `tc netem`.
 
 ## Options compared
 
-The three gaps the README names are G1 internet play without port forwarding
+The three gaps docs/maken.md names are G1 internet play without port forwarding
 or a VPN, G2 host migration, and G3 trusted client movement.
 
 | Option | Role | G1 | G2 | G3 | Lockstep tests | Cost | Verdict |
@@ -191,7 +191,7 @@ back a `MultiplayerPeer`.
   relay. The Godot side stays a plain ENet peer, so it is the smallest
   change (documented). Someone must run it on a reachable machine; there is
   no public instance.
-- For playtests this month: a VPN, which the README already names. It
+- For playtests this month: a VPN, which docs/maken.md already names. It
   costs nothing to build.
 
 Tests keep ENet in every case. The lockstep tests need a transport that
@@ -201,7 +201,7 @@ only moves packets when the game polls it. Steam and async peers do not
 **G2, host migration.** Build it ourselves, later, on the late-join replay.
 No library helps.
 
-**G3, trusted movement.** For co-op among friends the README accepts this,
+**G3, trusted movement.** For co-op among friends docs/maken.md accepts this,
 and I agree. If it starts to matter, netfox gives prediction and
 reconciliation for the player's own character (documented). It cannot roll
 back the balls or spirits on stock Godot 4.8 with Jolt, because the engine
