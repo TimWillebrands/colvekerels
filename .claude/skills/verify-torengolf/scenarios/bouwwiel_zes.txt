@@ -1,7 +1,7 @@
-# Oefenspel with three stand-in towers (zes_torens.gd): the group Torens has six
-# kinds, and the build wheel must still read. Six cards fan out over the top,
-# key 1 on the left, none on another card, the disc, the needle or the text
-# block beside the wheel. The stand-ins build nothing; this only looks.
+# Oefenspel with three stand-in towers (zes_torens.gd): the group Torens has ten
+# kinds, and the build wheel must still read. Ten cards fan out over the top and
+# down both sides, key 1 at the lower left, none on another card, the disc, the
+# needle or the text block beside the wheel. The stand-ins build nothing; this only looks.
 # Runs at 1280x720 too (VERIFY_SIZE=1280x720).
 # args: --with=zes:res://.claude/skills/verify-torengolf/zes_torens.gd
 wait 3
@@ -10,24 +10,38 @@ wait 1
 down Q                      # the wheel opens on Torens, the first group
 wait 0.4
 state open
-shot 01_zes_open            # six tower cards over the top, the text block names the group and keys 1 to 6
+shot 01_zes_open            # ten tower cards around the disc, the text block names the group
 expect open wheel_open == true
 expect open wheel_hover == ""
 look 0 -100                 # up, still near the middle: the group Torens
 wait 0.1
-look -310 0                 # out and along to the left: the ring holds on to Torens, its first kind
+look -310 0                 # out and along to the left: the ring holds on to Torens
+wait 0.1
+look 45 193                 # down along the ring to its first kind
+wait 0.1
+look 60 110
 wait 0.3
 state links
 shot 02_zes_links           # Pijltoren chosen, at the left end of the fan
 expect links wheel_group == torens
 expect links wheel_hover == pijltoren
-look 620 0                  # along the ring to the right end
+look -60 -200               # back up and over the top to the right end, always out on the ring
+wait 0.1
+look 60 -200
+wait 0.1
+look 200 -90
+wait 0.1
+look 250 130
+wait 0.1
+look 30 200
+wait 0.1
+look -80 160
 wait 0.3
 state rechts
 shot 03_zes_rechts          # Ophaalbrugtoren chosen; its long text wraps in the block
 expect rechts wheel_group == torens
 expect rechts wheel_hover == proef_brug
-look -310 -60               # back toward the middle: near it the fan's middle, IJspegeltoren
+look -200 -305              # back toward the middle, up: near it the fan's middle
 wait 0.3
 state midden
 shot 04_zes_midden

@@ -25,9 +25,9 @@ walkto 12 -4                # north along the road, clear of the lamp posts at i
 walkto 7.5 -3 30            # onto the meadow: bog, slow; east of the deck to come, so the
                             # look to the far pole passes beside it and does not join it
 face 6 -14
-down Q                      # the build wheel: steer right to Basis and let go, the vlonder
+down Q                      # the build wheel: steer down right to Basis and let go, the vlonder
 wait 0.4
-look 200 0
+look 118 162
 wait 0.2
 up Q
 wait 0.3
@@ -39,9 +39,9 @@ click left                  # a deck at (6, -8)
 wait 0.4
 down Q                      # the build wheel: left toward Navigatie, then out and up to its first card
 wait 0.4
-look -150 0
+look -143 -46
 wait 0.1
-look -80 -230
+look 43 -200
 wait 0.2
 state op_tokkelbaan
 expect op_tokkelbaan wheel_group == navigatie
@@ -106,7 +106,7 @@ walkto 7.2 -23.5 20         # back through the bog beside the far pole: (6, -18)
 face 6 -18
 down Q                      # a deck under the rope, short of the far pole: Basis on the build wheel
 wait 0.4
-look 200 0
+look 118 162
 wait 0.2
 up Q
 wait 0.3

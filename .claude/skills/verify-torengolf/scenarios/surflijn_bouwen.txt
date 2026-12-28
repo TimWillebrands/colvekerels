@@ -10,8 +10,10 @@
 # along the aanloop past its point onto the afdaling's north face, and surf
 # (`surf A`: the ridge is to the left) over every joint to the far end, faster
 # than when the run began. Side shots from 9 m north show the ridge whole.
-# Choosing goes by the build wheel: hold Q, steer to a group (Torens up, Basis
-# right, Glijbanen down, Navigatie left), and a number takes a kind of it.
+# Choosing goes by the build wheel: hold Q, steer to a group (Torens up, then
+# clockwise Aanvoer, Basis, Glijbanen and Navigatie), and a number takes a kind of it.
+# The guild sells the slides; here they are free from the start.
+# args: --bouwsels-unlocked
 wait 3
 tap 1                       # take the first class start: closes the book, captures the mouse
 wait 1
@@ -64,8 +66,8 @@ walkto 27.2 15              # up the stairs: no jump
 face 15 15
 state op_de_trap
 expect op_de_trap kolver_y >= 2.3
-down Q                      # the build wheel: right is Basis, its key 1 the vlonder
-look 150 0
+down Q                      # the build wheel: down right is Basis, its key 1 the vlonder
+look 88 121
 tap 1
 up Q
 wait 0.3
@@ -79,8 +81,8 @@ state dek
 expect dek structure_spots has vlonder@22.5,4.0,15.0
 walkto 23 15                # onto the deck, 4.5 m up
 face 10 15
-down Q                      # the build wheel: down is Glijbanen, its key 4 the aanloop
-look 0 150
+down Q                      # the build wheel: down left is Glijbanen, its key 4 the aanloop
+look -88 121
 tap 4
 up Q
 wait 0.3
@@ -93,8 +95,8 @@ click left
 wait 0.4
 state aanloop
 expect aanloop structure_spots has glijbaan_aanloop@19.5,2.0,15.0
-down Q                      # the build wheel: down is Glijbanen, its key 2 the afdaling
-look 0 150
+down Q                      # the build wheel: down left is Glijbanen, its key 2 the afdaling
+look -88 121
 tap 2
 up Q
 wait 0.3
@@ -129,8 +131,8 @@ state geland
 walkto 9 11 10              # north of the afdaling's end, inside where the bend goes
 wait 0.5
 face 9.5 15
-down Q                      # the build wheel: down is Glijbanen, its key 3 the bocht
-look 0 150
+down Q                      # the build wheel: down left is Glijbanen, its key 3 the bocht
+look -88 121
 tap 3
 up Q
 wait 0.3
@@ -149,8 +151,8 @@ click left
 wait 0.4
 state bocht
 expect bocht structure_spots has glijbaan_bocht@6.0,0.0,14.8
-down Q                      # the build wheel: down is Glijbanen, its key 1 the glijbaan
-look 0 150
+down Q                      # the build wheel: down left is Glijbanen, its key 1 the glijbaan
+look -88 121
 tap 1
 up Q
 wait 0.3

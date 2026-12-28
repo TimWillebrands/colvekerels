@@ -25,6 +25,8 @@
 # (alles.sh beside this file runs every scenario that way) and one run is
 # proof. Drawing a frame takes longer than the 1/60 s it stands for, so game
 # time passes slower than the wall clock.
+# VERIFY_READY (default 60) is how many seconds the game gets to start; give
+# it more on a machine that is busy with something else.
 # VERIFY_REALTIME=1 plays on the wall clock, as on a player's machine. Such a
 # run depends on how busy the machine is, so it waits until it runs alone.
 set -uo pipefail
@@ -101,14 +103,15 @@ echo >> "$OUT/command"
 setsid "${XVFB[@]}" "${CMD[@]}" > "$OUT/godot.log" 2>&1 &
 PG=$!
 echo $PG > "$OUT/pgid"
+READY="${VERIFY_READY:-60}"
 # A driver that never starts (parse error, missing class) would otherwise sit until the timeout.
-for _ in $(seq 60); do
+for _ in $(seq "$READY"); do
 	grep -q '^\[drive\] ready' "$OUT/godot.log" 2>/dev/null && break
 	kill -0 $PG 2>/dev/null || break
 	sleep 1
 done
 if ! grep -q '^\[drive\] ready' "$OUT/godot.log" && kill -0 $PG 2>/dev/null; then
-	echo "[drive.sh] driver never became ready in 60 s; stopping" >&2
+	echo "[drive.sh] driver never became ready in $READY s; stopping" >&2
 	kill -TERM -- "-$PG" 2>/dev/null; sleep 1; kill -KILL -- "-$PG" 2>/dev/null
 fi
 wait $PG

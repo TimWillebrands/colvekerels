@@ -1,5 +1,5 @@
 # Oefenspel: pick the Mepper with 1, take a node in the book, then change class
-# with C between waves. The change drops that node, so the first press of 2
+# with C between waves. The change drops that node, so the first press of 4
 # only asks; the second makes the change and gives the point back. On a level
 # without a guild table, where C opens the book anywhere.
 # args: --level=res://tests/oefenbaan.tscn
@@ -25,14 +25,14 @@ state wissel
 expect wissel book_choosing == true
 expect wissel class == mepper
 shot 01_wissel
-tap 2                       # Bouwkundige: asks first, because a node would be lost
+tap 4                       # Bouwkundige: asks first, because a node would be lost
 wait 0.5
 state gevraagd
 expect gevraagd class == mepper
 expect gevraagd book_open == true
 expect gevraagd web_held == 2
 shot 02_gevraagd            # the right page names the cost and says "Ja, word bouwkundige"
-tap 2                       # yes
+tap 4                       # yes
 wait 1
 state gewisseld
 expect gewisseld class == bouwkundige

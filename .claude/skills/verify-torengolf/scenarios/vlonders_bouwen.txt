@@ -1,6 +1,6 @@
 # Oefenspel: pick a class and, on the firm market square, lay a row of three
 # decks (the vlonder taken from the build wheel with the mouse: hold Q, steer
-# right to Basis, let go; then left mouse, each one flush against the last),
+# down right to Basis, let go; then left mouse, each one flush against the last),
 # stack one on the middle deck, leave with right mouse, walk onto the first
 # deck and look at the row from the side. The no-build circle keeps towers out, not decks. The
 # decks lie on the 2 m grid at z = 14, x = 34, 36 and 38; `aim` puts the
@@ -13,7 +13,7 @@ walkto 31.8 14.2            # across the road to the square's south-west part
 face 44 14                  # look east over the square (+X)
 down Q                      # the build wheel opens on Torens, the first group
 wait 0.4
-look 200 0                  # steer right: Basis, its one kind
+look 118 162                  # steer down right: Basis, its one kind
 wait 0.2
 state op_basis
 expect op_basis wheel_hover == vlonder

@@ -28,10 +28,10 @@ wait 0.3
 down Q                      # the wheel opens
 wait 0.4
 state open
-shot 02_wiel_open           # four groups around the seal "Niets"; the towers, the first group, fanned out
+shot 02_wiel_open           # five groups around the seal "Niets"; the towers, the first group, fanned out
 expect open wheel_open == true
 expect open wheel_hover == ""
-look 200 0                  # steer right: Basis, and its one kind
+look 118 162                  # steer down right: Basis, and its one kind
 wait 0.3
 state op_vlonder
 shot 03_wiel_vlonder        # Basis lit, the Vlonder card chosen: name, key 1, 5 duiten
@@ -62,10 +62,12 @@ aim 48 0 3.5                # the east edge of the square, outside the no-build 
 wait 0.3
 down Q                      # the wheel again: it opens on Basis now
 wait 0.4
-look -100 -173              # up and a little left: Torens, its first kind
+look 0 -150                 # up: Torens
+wait 0.1
+look -200 130               # along the ring to the left end: its first kind
 wait 0.3
 state op_toren
-shot 05_wiel_pijltoren      # Torens lit; Pijltoren chosen, the two locked towers say how the guild unlocks them
+shot 05_wiel_pijltoren      # Torens lit; Pijltoren chosen, the locked towers say how the guild unlocks them
 expect op_toren wheel_group == torens
 expect op_toren wheel_hover == pijltoren
 up Q
@@ -84,7 +86,9 @@ expect toren_gebouwd coins < vlonder_gebouwd.coins
 expect toren_gebouwd tower_selected == ""         # building a tower leaves build mode by itself
 down Q
 wait 0.4
-look -100 -173              # the pijltoren again: the purse no longer holds its price
+look 0 -150
+wait 0.1
+look -200 130               # the pijltoren again: the purse no longer holds its price
 wait 0.3
 state te_duur
 shot 08_wiel_te_duur        # its price in red
@@ -154,7 +158,7 @@ expect tik wheel_open == false
 expect tik build_group == rustig.build_group
 expect tik structure_selected == ""
 down Q
-look 150 0                  # Basis
+look 88 121                  # Basis
 wait 0.2
 tap 1                       # key 1 of the group the wheel shows
 wait 0.2

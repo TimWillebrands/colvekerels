@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## A stand-in for verify-torengolf: three more towers in the group Torens, so
-## that the build wheel shows a group of six kinds in a window. A scenario adds
+## that the build wheel shows a group of ten kinds in a window. A scenario adds
 ## it with the line
 ##   # args: --with=zes:res://.claude/skills/verify-torengolf/zes_torens.gd
 ## (see scenarios/bouwwiel_zes.txt). It stands between everyone and the real

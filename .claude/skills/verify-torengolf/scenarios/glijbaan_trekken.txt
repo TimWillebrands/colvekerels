@@ -3,6 +3,8 @@
 # beginning on the deck's west edge, the second its end, out over the brook;
 # the wheel moves the end up and down. The next one begins on the first one's
 # end and is drawn on. Its label says how long it is and what that costs.
+# The guild sells the slides; here they are free from the start.
+# args: --bouwsels-unlocked
 wait 3
 tap 1                       # take the first class start: closes the book, captures the mouse
 wait 1
@@ -10,8 +12,8 @@ state start
 walkto 33 10                # onto the square
 walkto 37 15                # east of where the decks go
 face 20 15                  # look west, over the brook
-down Q                      # the build wheel: right is Basis, its key 1 the vlonder
-look 150 0
+down Q                      # the build wheel: down right is Basis, its key 1 the vlonder
+look 88 121
 tap 1
 up Q
 aim 30.5 0 15               # the ring at the square's west edge
@@ -79,8 +81,8 @@ wait 0.5
 state boven
 expect boven kolver_y >= 2.45
 face 20 15
-down Q                      # the build wheel: down is Glijbanen, its key 1 the glijbaan
-look 0 150
+down Q                      # the build wheel: down left is Glijbanen, its key 1 the glijbaan
+look -88 121
 tap 1
 up Q
 aim 24 0 15                 # out past A3's west edge, over the brook

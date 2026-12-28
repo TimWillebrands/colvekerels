@@ -7,16 +7,16 @@
 # walks up the stair and already stands against the third deck when the ladder
 # comes; W takes hold, climbs and steps over the top onto that deck. No jump
 # anywhere: heights 0.5, 1.5 and 2.5 m.
-# Choosing goes by the build wheel: hold Q, steer to a group (Torens up, Basis
-# right, Glijbanen down, Navigatie left), and a number takes a kind of it.
+# Choosing goes by the build wheel: hold Q, steer to a group (Torens up, then
+# clockwise Aanvoer, Basis, Glijbanen and Navigatie), and a number takes a kind of it.
 wait 3
 tap 1                       # take the first class start: closes the book, captures the mouse
 wait 1
 state start
 walkto 31.8 14.2            # across the road to the square's south-west part
 face 44 14                  # look east over the square (+X)
-down Q                      # the build wheel: right is Basis, its key 1 the vlonder
-look 150 0
+down Q                      # the build wheel: down right is Basis, its key 1 the vlonder
+look 88 121
 tap 1
 up Q
 wait 0.3
@@ -41,8 +41,8 @@ shot 01_trap_ghost          # green stair rising east from the deck's edge
 click left
 wait 0.4
 state trap
-down Q                      # the build wheel: right is Basis, its key 1 the vlonder
-look 150 0
+down Q                      # the build wheel: down right is Basis, its key 1 the vlonder
+look 88 121
 tap 1
 up Q
 wait 0.3

@@ -10,8 +10,10 @@
 # G calls the first wave while the last columns go up; it takes over a minute
 # to get here. The kolver walks across while the kaasdieven pass under
 # it, then looks at it from the square.
-# Choosing goes by the build wheel: hold Q, steer to a group (Torens up, Basis
-# right, Glijbanen down, Navigatie left), and a number takes a kind of it.
+# Choosing goes by the build wheel: hold Q, steer to a group (Torens up, then
+# clockwise Aanvoer, Basis, Glijbanen and Navigatie), and a number takes a kind of it.
+# The guild sells the slides; here they are free from the start.
+# args: --bouwsels-unlocked
 wait 3
 tap 1                       # take the first class start: closes the book, captures the mouse
 wait 1
@@ -20,7 +22,7 @@ walkto 33 10
 walkto 35 14
 face 32 14
 down Q                      # the build wheel: Basis, key 1, the vlonder
-look 150 0
+look 88 121
 tap 1
 up Q
 wait 0.3
@@ -195,7 +197,7 @@ expect ladder structure_spots has ladder@32.0,2.5,4.9
 walkto 32 10
 face 44 10
 down Q                      # the build wheel: Glijbanen, key 1, the glijbaan
-look 0 150
+look -88 121
 tap 1
 up Q
 wait 0.3

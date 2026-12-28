@@ -153,7 +153,7 @@ time, and climb a ladder hung from an edge.
 
 ## How to get to it (user POV)
 
-- In oefenspel, after picking a class, hold `Q`, steer right to Basis and let go (or tap `Q` once
+- In oefenspel, after picking a class, hold `Q`, steer down right to Basis and let go (or tap `Q` once
   and press `1`): Vlonder, 5 coins. Decks may stand
   anywhere on the square; the road refuses them until they cross high above it.
 - Out of the square: look at a yellow ring at the west edge, click left, then look past the deck's
@@ -326,7 +326,7 @@ A bridge over the road (`brug_over_weg.txt`), 112 duiten:
 
 A row and a stack on the square (`vlonders_bouwen.txt`):
 
-- **Select.** `walkto 31.8 14.2`, `face 44 14`, with the build wheel: `down Q`, `look 200 0`
+- **Select.** `walkto 31.8 14.2`, `face 44 14`, with the build wheel: `down Q`, `look 118 162`
   (Basis), `up Q`; then `aim 34 0 14`: green ghost on the grid
   cell at (34, 14).
 - **A row.** `click left`, `aim 35.6 0.3 14`, `click left`, `aim 37.6 0.3 14`, `click left`:

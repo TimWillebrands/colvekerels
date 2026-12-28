@@ -29,42 +29,52 @@ tap ESC
 wait 0.8
 tap TAB
 wait 0.6
+point web smidsvuur
+click left
+wait 0.3
 point web zware_kop
 click left
 wait 0.3
-point web dwars_erdoor
+point web kegelaar
 click left
 wait 0.3
-point web stoommoker
-click left
-wait 1
-state stoom
-expect stoom doll_taken == 4
-expect stoom doll_parts has Ketel
-shot 03_boek
-tap ESC
-wait 1
-shot 04_ketel_achter        # in play: a red coat and a boiler on the back
-tap TAB
-wait 0.6
 point web losse_pols
+click left
+wait 0.3
+point web voorraad_ballen
 click left
 wait 0.3
 point web volle_zwaai
 click left
 wait 0.3
-point web plof
-click left
-wait 0.3
 point web kanonskogel
 click left
-wait 1
+wait 0.3
+wait 0.7
 state arm
 expect arm doll_taken == 8
 expect arm doll_parts has Epaulet
 expect arm doll_parts has Bandelier
+point web eelt
+click left
+wait 0.3
+point web hete_adem
+click left
+wait 0.3
+point web overdruk
+click left
+wait 0.3
+point web stoommoker
+click left
+wait 0.3
+wait 0.7
+state stoom
+expect stoom doll_taken == 12
+expect stoom doll_parts has Ketel
+shot 03_boek
 tap ESC
-wait 0.8
+wait 1
+shot 04_ketel_achter        # in play: a red coat and a boiler on the back
 tap K
 wait 1.2
 state rek
@@ -76,7 +86,7 @@ wait 1
 state anders
 expect anders face != rek.face
 expect anders hat == rek.hat
-expect anders doll_taken == 8
+expect anders doll_taken == 12
 shot 06_ander_gezicht       # another doll in the same dress and hat
 tap 4                       # the fourth hat
 wait 0.8

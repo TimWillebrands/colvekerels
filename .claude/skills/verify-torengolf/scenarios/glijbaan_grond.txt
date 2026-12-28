@@ -10,6 +10,8 @@
 #   one's near end and is drawn to it: its far end joins that end ("sluit
 #   aan"), the whole piece turned to lie flush against it and leaning to
 #   get there.
+# The guild sells the slides; here they are free from the start.
+# args: --bouwsels-unlocked
 wait 3
 tap 1                       # take the first class start: closes the book, captures the mouse
 wait 1
@@ -19,8 +21,8 @@ walkto 27 10                # over the bridge
 walkto 15 10.5              # along the road
 walkto 15 11.5              # its south side
 face 14 16
-down Q                      # the build wheel: right is Basis, its key 1 the vlonder
-look 150 0
+down Q                      # the build wheel: down right is Basis, its key 1 the vlonder
+look 88 121
 tap 1
 up Q
 aim 13.8 0 13.7
@@ -33,8 +35,8 @@ state dek
 expect dek structure_spots has vlonder@14.0,0.0,14.0
 click right
 wait 0.3
-down Q                      # the build wheel: down is Glijbanen, its key 1 the glijbaan
-look 0 150
+down Q                      # the build wheel: down left is Glijbanen, its key 1 the glijbaan
+look -88 121
 tap 1
 up Q
 aim 14 0.5 14.6             # the deck's planks, by its south edge

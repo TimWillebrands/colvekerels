@@ -49,26 +49,27 @@ ghost, see bouwsels.md.)
 Preconditions:
 
 - An oefenspel run with a class chosen (`tap 1`).
-- Proven scenario: `scenarios/bouwwiel.txt`, also with `VERIFY_SIZE=1280x720`. A group of six:
+- Proven scenario: `scenarios/bouwwiel.txt`, also with `VERIFY_SIZE=1280x720`. A group of ten:
   `scenarios/bouwwiel_zes.txt`, whose `# args:` line adds a stand-in (`zes_torens.gd`) with three
   more towers that build nothing.
 - Other scenarios take their pieces the same ways: `vlonders_bouwen` and `tokkelen_en_springen`
-  with the mouse, the rest with a number: `down Q`, `look 150 0` (Basis), `tap 1`, `up Q`.
+  with the mouse, the rest with a number: `down Q`, `look 88 121` (Basis), `tap 1`, `up Q`.
 
 - **Open.** `down Q`, `wait 0.4`, `state open`, `shot`: `wheel_open` true, `wheel_hover` `""`.
 - **Steer.** `look DX DY` moves the needle; 320 px is the way out to the ring of kinds, and from
-  80 px (the seal's edge) a kind is pointed at. With four groups: `look 200 0` is Basis,
-  `look 0 -200` Torens, `look 0 200` Glijbanen, `look -200 0` Navigatie. `state`: `wheel_group`
+  80 px (the seal's edge) a kind is pointed at. The five groups lie clockwise from
+  the top, 72 degrees each: `look 0 -200` is Torens, `look 190 -62` Aanvoer, `look 118 162` Basis,
+  `look -118 162` Glijbanen, `look -190 -62` Navigatie. `state`: `wheel_group`
   and `wheel_hover` name what is pointed at; `view_yaw` and `view_pitch` equal the ones before.
 - **Along a fan.** From 192 px out (`kinds_from` 0.6) the pointer holds on to its group, so steer
-  toward the group first, then out and along: `look -150 0`, `look -80 -230` is Navigatie's first
-  card (Tokkelbaan, on top of its fan). One motion straight to a card outside its group's quarter
+  toward the group first, then out and along: `look -143 -46`, `look 43 -200` is Navigatie's first
+  card (Tokkelbaan, on top of its fan). One motion straight to a card outside its group's part
   lands in the neighbouring group.
 - **Let go.** `up Q`, `wait 0.4`, `state`: `wheel_open` false, `structure_selected` or
   `tower_selected` is the kind, `build_group` its group. Then `click left` builds as before.
 - **Nothing.** `mouse right down` with the wheel open: `wheel_open` false, nothing selected,
   `blast_charges` unchanged. Follow with `mouse right up` and `up Q`.
-- **Keys.** `down Q`, `look 150 0`, `tap 1`, `up Q`: the vlonder. `hold Q 0.05` is a tap: nothing
+- **Keys.** `down Q`, `look 88 121`, `tap 1`, `up Q`: the vlonder. `hold Q 0.05` is a tap: nothing
   is selected any more.
 - **Slips.** With the wheel open `tap TAB`, `tap C`, `tap G`: `wheel_open` still true, `book_open`
   false, `phase` unchanged. A wind-up put down by the wheel: `strokes` unchanged.
@@ -80,8 +81,8 @@ Preconditions:
 - A tap is a press shorter than 0.25 s without steering. `tap Q` holds the key for three frames,
   which under Xvfb can be longer than that; use `hold Q 0.05`.
 - Which card a direction points at follows the kinds there are: a group with one kind has its
-  card straight out, three kinds stand 30 degrees apart (`look -100 -173` is the first of three
-  on top). A new kind in a group moves the others. On the bottom and the left the fan runs against
+  card straight out, the seven towers stand 30 degrees apart (`look 0 -150`, then
+  `look -200 130` is the first of them). A new kind in a group moves the others. On the bottom and the left the fan runs against
   the clock, so key 1 is on the left or on top there too.
 - Steering adds up from the middle and stops at the ring; `look` twice moves twice.
 - Aim before opening the wheel: the ghost appears where the crosshair was.
