@@ -1236,6 +1236,10 @@ the file.
 - No internet play without port forwarding or a VPN. `core/net/transport.gd`
   is where a relay or Steam transport goes.
 - No host migration: when the host leaves, the session ends.
+- The balance is a first round, measured with one bot and no people. It won
+  the dunes every time in 8 to 11 minutes (with slower levelling than the game
+  has now) and Stroe in 10 minutes, mostly by a small margin. Wiron and teams
+  of more than one were not measured.
 - The sounds are synthesised.
 - The tracks and sounds were written and measured (levels, timing, which parts
   play when), hardly listened to. The music room is the place to judge them.
