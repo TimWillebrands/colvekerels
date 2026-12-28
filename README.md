@@ -34,7 +34,8 @@ The cheeses are your lives. A thief takes one. A Bullebak, the big one, takes
 four. When they are gone, so is the feast.
 
 You can be a Mepper, who hits hardest, a Bouwkundige, who builds cheaper and
-faster, or a Hardrijder, who outruns everybody. The hat is a separate choice,
+faster, a Hardrijder, who outruns everybody, or a Ratelaar, who would rather keep
+swinging than aim. The hat is a separate choice,
 and a serious one: clog, teapot, saucepan, flowerpot, windmill and more, and
 nobody may wear the same one as you.
 
@@ -71,8 +72,8 @@ host must also forward UDP port 24565 in the router, or you all use a VPN.
 | `W` `A` `S` `D` | Move |
 | `Space` | Jump. Hold it to keep your speed from hop to hop. |
 | `Shift`, `Ctrl` | Sprint, crouch |
-| Left mouse | Hold to wind up, release to strike |
-| `1` `2` `3` | Choose a stroke. `R` or the mouse wheel takes the next one. |
+| Left mouse | Hold to wind up, release to strike. The Ratelslag strikes for as long as you hold it. |
+| `1` `2` `3` (`4`) | Choose a stroke. `R` or the mouse wheel takes the next one. |
 | Right mouse | Blast. Aim at your feet to jump with it. |
 | `Q` | Hold for the build wheel. A short tap puts away what is in hand. |
 | `G` | Begin the first wave, or call the next one early, which pays |
@@ -123,7 +124,7 @@ that chapter after a countdown. Using a gate while the countdown runs calls it
 off. A gate in the chapter leads back the same way, and after a win or a loss
 everyone is brought back.
 
-### The three strokes
+### The strokes
 
 Each stroke wants time to recover, and changing stroke does not get around
 that.
@@ -136,6 +137,10 @@ that.
 - **Rolslag:** grows as it rolls. The ball colours, then glows, then throws
   sparks, and each time it hits harder and goes through more spirits. When it
   slows down it cools, back through those stages, and loses that power again.
+- **Ratelslag:** only the Ratelaar has it. Hold the button and a stream of
+  marbles flies out, five a second, straight away and never quite straight. It
+  sweeps up thieves and wisps without much aiming. A marble does little, so
+  it takes long over a Bullebak, and the Ratelaar's other strokes hit 20% softer.
 
 ### Coins, points and the book
 

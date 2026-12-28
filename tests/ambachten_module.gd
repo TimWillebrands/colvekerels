@@ -6,9 +6,10 @@ extends "res://core/module.gd"
 ##       --with=ambachten:res://modules/ambachten/ambachten.tscn \
 ##       --with=test:res://tests/ambachten_module.gd
 ##
-## There are three classes. Choosing and switching a class grants and
+## There are four classes. Choosing and switching a class grants and
 ## replaces the right mods, a Mepper's ball flies faster than a Bouwkundige's, a
-## Hardrijder runs faster than both, wind-up and blast charges follow, and a
+## Hardrijder runs faster than both, wind-up and blast charges follow, only
+## a Ratelaar has the Ratelslag, and a
 ## stand-in waves service closes the choice during a wave.
 ## Prints AMBACHTEN PASS or AMBACHTEN FAIL and exits 0 or 1.
 
@@ -47,7 +48,7 @@ func _run() -> void:
 	var me := ctx.net.local_id()
 
 	var kinds: Array = classes.kinds()
-	_expect("three classes", kinds.map(func(k: Dictionary) -> String: return k["id"]) == ["mepper", "bouwkundige", "hardrijder"], kinds.size())
+	_expect("four classes", kinds.map(func(k: Dictionary) -> String: return k["id"]) == ["mepper", "bouwkundige", "hardrijder", "ratelaar"], kinds.size())
 	for kind: Dictionary in kinds:
 		_expect("%s has text" % kind["id"], str(kind["motto"]) != "" and str(kind["description"]).length() > 40, kind["label"])
 		for key in ["id", "label", "motto", "description", "color", "icon"]:
@@ -84,8 +85,16 @@ func _run() -> void:
 	_near("hardrijder runs faster", kolvers.local_kolver().config.max_speed / base_run, 1.0 + float(granted["loop.snelheid"]))
 	_expect("hardrijder holds 3 blasts", blast.max_charges_of_local() == 3, blast.max_charges_of_local())
 
+	stroke.select("rol")
+	_expect("nobody else has the ratelslag", not "ratel" in stroke.kind_ids() and not stroke.request_strike("ratel", 1.0), stroke.kind_ids())
+	classes.request_class("ratelaar")
+	await _ticks(2)
+	_expect("a ratelaar has it, in hand at once", stroke.current_kind() == "ratel" and stroke.kind_ids().size() == 4, stroke.kind_ids())
+	_expect("the ratelaar's other strokes hurt less", float(mods.total(me, &"slag.schade")) < 0.0, mods.total(me, &"slag.schade"))
+
 	classes.request_class("mepper")
 	await _ticks(2)
+	_expect("without the class the ratelslag is gone", not "ratel" in stroke.kind_ids() and stroke.current_kind() == "drijf", stroke.current_kind())
 	_expect("a mepper again", classes.class_of(me) == "mepper", classes.class_of(me))
 	_near("mepper schade", mods.total(me, &"slag.schade"), 0.5)
 	_near("mepper kracht", mods.total(me, &"slag.kracht"), 0.15)

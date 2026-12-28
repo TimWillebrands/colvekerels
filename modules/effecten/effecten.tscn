@@ -45,6 +45,9 @@
 script = ExtResource("2_e")
 event = &"stroke.struck"
 label = "slag zacht"
+filter_key = "kind"
+filter_values = PackedStringArray("ratel")
+filter_negate = true
 range_key = "power"
 range_max = 0.6
 anchor = 2
@@ -59,6 +62,9 @@ min_seconds = 0.03
 script = ExtResource("2_e")
 event = &"stroke.struck"
 label = "slag hard"
+filter_key = "kind"
+filter_values = PackedStringArray("ratel")
+filter_negate = true
 range_key = "power"
 range_min = 0.6
 anchor = 2
@@ -67,6 +73,22 @@ scene = ExtResource("5_e")
 scale = 1.0
 sounds = Array[AudioStream]([ExtResource("7_e")])
 volume_db = -2.0
+min_seconds = 0.03
+
+[sub_resource type="Resource" id="u61"]
+script = ExtResource("2_e")
+event = &"stroke.struck"
+label = "ratelslag"
+filter_key = "kind"
+filter_values = PackedStringArray("ratel")
+anchor = 2
+anchor_key = "ball"
+scene = ExtResource("5_e")
+scale = 0.35
+sounds = Array[AudioStream]([ExtResource("6_e")])
+volume_db = -10.0
+pitch = 1.5
+pitch_spread = 0.12
 min_seconds = 0.03
 
 [sub_resource type="Resource" id="u3"]
@@ -651,6 +673,6 @@ min_seconds = 0.03
 
 [node name="effecten" type="Node3D"]
 script = ExtResource("1_e")
-effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u29"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u60"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42"), SubResource("u43"), SubResource("u44"), SubResource("u45"), SubResource("u46"), SubResource("u47"), SubResource("u48"), SubResource("u49"), SubResource("u50")])
+effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u61"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u29"), SubResource("u34"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u60"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42"), SubResource("u43"), SubResource("u44"), SubResource("u45"), SubResource("u46"), SubResource("u47"), SubResource("u48"), SubResource("u49"), SubResource("u50")])
 ambience = ExtResource("3_e")
 trail_scene = ExtResource("4_e")

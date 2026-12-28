@@ -38,6 +38,9 @@ const PAD_ACTIONS := {"place": &"bouwsels_plaats", "turn": &"bouwsels_draai", "w
 @export var ready_text := "Slagvaardig"
 ## What it says of one that rests; %s is the seconds left, such as "1,4".
 @export var resting_text := "Nog %s s"
+## A rest shorter than this many seconds in all is not shown: a stroke that
+## goes on by itself would make the panel flicker.
+@export_range(0.0, 3.0, 0.05) var least_rest := 0.5
 
 var ctx: RefCounted
 
@@ -96,6 +99,8 @@ func frame() -> void:
 		if found is Dictionary:
 			left = maxf(float(found.get("left", 0.0)), 0.0)
 			total = maxf(float(found.get("total", 0.0)), left)
+			if total < least_rest:
+				left = 0.0
 	rest = left / total if left > 0.0 else 0.0
 	_bar.value = 1.0 - rest
 	_bar.theme_type_variation = &"BalkKaas" if rest <= 0.0 else &"Balk"

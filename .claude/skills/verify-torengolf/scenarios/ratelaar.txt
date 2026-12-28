@@ -1,0 +1,53 @@
+# The Ratelaar: pick it in the book, hold the left button and the Ratelslag
+# goes on by itself; let go and it stops; its marbles are gone soon after. The
+# drijfslag still winds up as ever.
+wait 3
+point web knikkerzak        # the Ratelaar's start
+wait 0.4
+shot 01_kiezen              # four numbered starts, the Ratelaar on the right page
+click left
+wait 1
+state gekozen
+expect gekozen class == ratelaar
+expect gekozen stroke == ratel
+expect gekozen strokes == 0
+face 27 10
+mouse left down
+wait 1
+shot 02_ratelt              # marbles in the air, the panel does not flicker
+wait 1
+mouse left up
+wait 0.1
+state los
+expect los strokes >= 9
+expect los strokes <= 12
+expect los balls >= 5
+wait 3
+state stil
+expect stil strokes == los.strokes
+expect stil balls == 0
+tap 1
+mouse left down
+wait 1.2
+state opgewonden
+expect opgewonden stroke == drijf
+expect opgewonden stroke_charge > 0.9
+expect opgewonden strokes == los.strokes
+mouse left up
+wait 0.3
+state geslagen
+expect geslagen strokes > los.strokes
+tap 4
+tap G
+until mobs >= 4 30
+walkto 27 10
+face 20 10
+wait 3
+mouse left down
+wait 1.5
+shot 03_golf                # the stream against the first thieves
+wait 6
+shot 04_golf
+mouse left up
+state golf
+quit

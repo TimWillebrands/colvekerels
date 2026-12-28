@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Writes modules/aanwas/groeiweb.tres, the growth web of the aanwas module.
 
-The layout is computed: three arms, one per class, start near the middle and
-fan outward; two kinds of bridge join each pair of neighbouring arms (a short
-one near the middle, a long one along the outside). The content is the
+The layout is computed: three arms, one each for the Mepper, the Hardrijder and
+the Bouwkundige, start near the middle and fan outward; two kinds of bridge join each pair of neighbouring arms (a short
+one near the middle, a long one along the outside). A class without an arm (the
+Ratelaar) starts between two arms, on their bridges, with a short twig of its
+own that joins the inner bridge to the outer one. The content is the
 tables below. After writing, the web can be edited in the inspector; running
 this again OVERWRITES those edits.
 
@@ -123,6 +125,20 @@ OUTER = [
      ("gietijzer", "Gietijzer", "15% minder snelheidsverlies bij doorboren", {"slag.doorslag": 0.15}, {"armen": 0.07})],
 ]
 
+# Classes that start between two arms: from the inner bridge `after` that arm of
+# ARMS, out along a twig to the middle of the outer one.
+TWIG_R = (335, 415)
+TWIGS = [
+    {
+        "class": "ratelaar", "after": 2,
+        "start": ("knikkerzak", "Knikkerzak", "Startbonus  ·  Balschade +5%", {"slag.schade": 0.05}),
+        "nodes": [
+            ("strakke_pols", "Strakke pols", "Ratelslag  ·  Spreiding −25%", {"slag.spreiding": 0.3333}, {"armen": 0.05}),
+            ("vlugge_vingers", "Vlugge vingers", "Slagen  ·  10% sneller herstellen", {"slag.herstel": 0.1}, {"handen": 0.12}),
+        ],
+    },
+]
+
 nodes = []  # dicts in the order they are written
 by_id = {}
 
@@ -178,6 +194,15 @@ for index, arm in enumerate(ARMS):
         last = add(entry, polar(OUTER_R[step], t + OUTER_DEG[step]), links=[last])
     by_id[ends[after][2]]["links"].append(last)
 
+for twig in TWIGS:
+    index = twig["after"]
+    t = ARMS[index]["angle"] + 60
+    start = add(twig["start"], polar(START_R, t), "start", twig["class"], links=[entry[0] for entry in INNER[index]])
+    last = start
+    for step, entry in enumerate(twig["nodes"]):
+        last = add(entry, polar(TWIG_R[step], t), links=[last])
+    by_id[last]["links"].append(OUTER[index][1][0])
+
 
 # --- checks ---------------------------------------------------------------
 
@@ -199,7 +224,7 @@ others = [set(n["shows"]) for n in nodes if n["size"] == "klein"]
 for index, mine in enumerate(worn):
     assert mine.difference(*(w for i, w in enumerate(worn) if i != index), *others), "a groot node shows nothing of its own"
 # Start nodes are never taken, so the web must hold together without them.
-assert len(seen) == len(nodes) - len(ARMS), "the web falls apart without its starts"
+assert len(seen) == len(nodes) - len(ARMS) - len(TWIGS), "the web falls apart without its starts"
 
 
 # --- writing --------------------------------------------------------------

@@ -2,14 +2,14 @@
 
 A class is chosen in the growth web, the same web the player grows on later.
 At the start of a kaasmarkt match the book opens by itself in choose mode:
-the left page is the web with the three class starts in colour and numbered
-(1 Mepper, 2 Bouwkundige, 3 Hardrijder), the rest of the web grey; the right
+the left page is the web with the four class starts in colour and numbered
+(1 Mepper, 2 Bouwkundige, 3 Hardrijder, 4 Ratelaar), the rest of the web grey; the right
 page shows the class of the start the pointer or keyboard is on (picture,
 name, motto, what it gives, the start's own bonus, a "Word ..." button). The
-line under the title says "Kies waar je begint" and names the three classes.
+line under the title says "Kies waar je begint" and names the classes.
 Taking a start gives that class, closes the book and captures the mouse; a
-toast says "Je bent nu bouwkundige." The Hardrijder wears the Bouwkundige's
-figure for now, in its own green.
+toast says "Je bent nu bouwkundige." A Ratelaar has the Ratelslag
+in hand at once (`stroke` is `ratel`, key 4).
 
 Between waves C opens the book in choose mode again (in a level with a guild
 table only at the table, see [The book](./boek.md)). A change gives every web
@@ -21,7 +21,7 @@ taken yet one take is enough.
 ## Sub-features
 
 - `class-start`: the book opens by itself in choose mode while the player has no class.
-- `class-key`: 1, 2 or 3 takes the matching start.
+- `class-key`: 1, 2, 3 or 4 takes the matching start.
 - `class-click`: clicking a start (or the "Word ..." button) takes it.
 - `class-keyboard`: the arrow keys walk between the starts, Enter takes one.
 - `class-change`: C opens choose mode between waves; Esc keeps the current class.
@@ -31,7 +31,7 @@ taken yet one take is enough.
 ## How to get to it (user POV)
 
 - Start a kaasmarkt match: the book is already open on the web.
-- Press `1`, `2` or `3`, or click a coloured start.
+- Press `1`, `2`, `3` or `4`, or click a coloured start.
 - Between waves, press `C`; in a level with a guild table, at the table.
 
 ## Driving it with drive.sh
@@ -42,14 +42,15 @@ Preconditions:
 
 Proven scenarios: `scenarios/ambacht_kiezen.txt` (click) and
 `scenarios/ambacht_wisselen.txt` (key 1, then C, ask, confirm). Both passed
-on 2026-12-20.
+on 2026-12-20. `scenarios/ratelaar.txt` picks the Ratelaar and holds its stroke
+on a spirit; it passed on 2026-12-28.
 
 - **Choose mode is open.** `wait 3`, `state start`, `shot 01_kiezen`. `start.class` is `""`,
   `start.book_open` and `start.book_choosing` are `true`, `start.mouse_captured` is `false`.
 - **Pick by click.** `point web tekentafel` (the Bouwkundige's start; `eerste_klap` is the
-  Mepper's, `ijsbaan` the Hardrijder's), `click left`, `wait 1`, `state gekozen`:
+  Mepper's, `ijsbaan` the Hardrijder's, `knikkerzak` the Ratelaar's), `click left`, `wait 1`, `state gekozen`:
   `class` is `bouwkundige`, `book_open` is `false`, `web_held` is 1.
-- **Pick by key.** `tap 1` gives `mepper` (`tap 2` `bouwkundige`, `tap 3` `hardrijder`).
+- **Pick by key.** `tap 1` gives `mepper` (`tap 2` `bouwkundige`, `tap 3` `hardrijder`, `tap 4` `ratelaar`).
 - **Change between waves.** Take a node first (`tap TAB`, `tap RIGHT`, `tap ENTER`, `tap ESC`).
   `tap C`: `book_choosing` is `true`. `tap 2`: still `mepper`, book still open. `tap 2` again:
   `bouwkundige`, book closed, `web_held` 1, `points` back to 1.

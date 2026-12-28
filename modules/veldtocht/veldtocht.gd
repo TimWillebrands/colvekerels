@@ -296,8 +296,8 @@ func _host_watch_balls() -> void:
 	var now := {}
 	for id: int in balls.ball_ids():
 		var at: Variant = balls.ball_position(id)
-		if not (at is Vector3):
-			continue
+		if not (at is Vector3) or (balls.has_method(&"is_loose") and balls.is_loose(id)):
+			continue  # a loose one is spray, not somebody asking to leave
 		now[id] = at
 		if not _ball_was.has(id) or _ball_spent.has(id):
 			continue

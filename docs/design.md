@@ -93,6 +93,7 @@ Three more for people and paper:
 | mepper | `#b5482f` | The Mepper's coat |
 | bouwkundige | `#2f6fb5` | The Bouwkundige's coat |
 | hardrijder | `#2c8978` | The Hardrijder's coat |
+| ratelaar | `#c9a22e` | The Ratelaar's coat, yellow as the bog flower |
 
 A surface uses one tone and at most two neighbours of it (a shade and a
 light, within about 15% in value). Saturated colour is small: a coat, a

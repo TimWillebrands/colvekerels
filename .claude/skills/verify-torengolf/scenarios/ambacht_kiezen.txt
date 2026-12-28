@@ -1,4 +1,4 @@
-# Kaasmarkt: a fresh match opens the book in choose mode (only the three class
+# Kaasmarkt: a fresh match opens the book in choose mode (only the four class
 # starts can be taken). Point at the Bouwkundige's start, read its class on the
 # right page, click it: that class, the book closes and play starts.
 wait 3
@@ -7,7 +7,7 @@ expect start class == ""
 expect start book_open == true
 expect start book_choosing == true
 expect start mouse_captured == false
-shot 01_kiezen              # the web, three numbered starts, the Mepper on the right page
+shot 01_kiezen              # the web, four numbered starts, the Mepper on the right page
 point web tekentafel        # the Bouwkundige's start
 wait 0.4
 shot 02_wijs_bouwkundige    # the right page now shows the Bouwkundige

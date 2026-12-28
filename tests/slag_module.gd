@@ -91,6 +91,7 @@ func _module_start() -> void:
 	await _roll_passes()
 	await _far_drive()
 	await _who_impacts()
+	await _ratel()
 	print("SLAG FAIL" if _failed else "SLAG PASS")
 	get_tree().quit(1 if _failed else 0)
 
@@ -108,6 +109,52 @@ func _contract() -> void:
 			and _stroke.current_kind() == "boog" and menu.hand == "", [_stroke.current_kind(), menu.hand])
 	ctx.withdraw(&"buildmenu")
 	_expect("select() refuses an unknown kind", not _stroke.select("hak") and _stroke.current_kind() == "boog", _stroke.current_kind())
+
+
+## A stroke that needs a bonus and goes on for as long as the button is held.
+func _ratel() -> void:
+	await _ticks(240)
+	_struck.clear()
+	_ask("ratel")
+	await _ticks(3)
+	_expect("the host refuses a stroke the player does not have", _struck.is_empty(), _struck.size())
+	_stroke.select("rol")
+	_mods.set_source(_me, &"test", {"slag.ratel": 1.0})
+	await _ticks(2)
+	_expect("its bonus brings it and takes it up", _stroke.current_kind() == "ratel" and _stroke.kinds().size() == 4, _stroke.kind_ids())
+	var lying: int = _balls.spawn_ball(_kolver.global_position + Vector3(0, 0.3, -0.6), Vector3.ZERO)
+	var ways: Array[Vector3] = []
+	var seen := 0
+	for tick in 120:
+		if float(_stroke.cooldown()["left"]) <= 0.0:
+			_stroke.request_strike("ratel", 0.05)
+		await _ticks(1)
+		if _struck.size() > seen:
+			seen = _struck.size()
+			var velocity: Variant = _balls.ball_velocity(int(_struck[-1]["ball"]))
+			if velocity is Vector3:
+				ways.append((velocity as Vector3).normalized())
+	var wanted := 2.0 / _of("ratel", "cooldown")
+	_expect("it strikes once every cooldown", absf(_struck.size() - wanted) <= 2.0, "%d, wanted about %.0f" % [_struck.size(), wanted])
+	_expect("always in full, and never the ball that lies there", _struck.all(func(told: Dictionary) -> bool:
+		return float(told["power"]) == 1.0 and int(told["ball"]) != lying), "")
+	var widest := 0.0
+	for a in ways:
+		for b in ways:
+			widest = maxf(widest, rad_to_deg(a.angle_to(b)))
+	var most := 2.0 * _of("ratel", "spread_deg") + 1.0
+	_expect("its balls stray, within the spread", widest > 0.3 and widest <= most, "%.1f degrees, at most %.1f" % [widest, most])
+	_expect("nobody can play them", _struck.all(func(told: Dictionary) -> bool:
+		return _balls.ball_position(int(told["ball"])) == null or _balls.is_loose(int(told["ball"]))), "")
+	var before: int = _balls.ball_count()
+	await _ticks(180)
+	_expect("they go by themselves, the ball that lay there stays", _balls.ball_count() < before
+			and _struck.all(func(told: Dictionary) -> bool: return _balls.ball_position(int(told["ball"])) == null)
+			and _balls.ball_position(lying) != null, _balls.ball_count())
+	_mods.set_source(_me, &"test", {})
+	await _ticks(2)
+	_expect("without its bonus the first stroke is in hand", _stroke.current_kind() == "drijf", _stroke.current_kind())
+	_balls.remove_ball(lying)
 
 
 func _cooldown() -> void:
