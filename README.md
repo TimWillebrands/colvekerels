@@ -27,7 +27,7 @@ fighting spirits. The korps has never been wrong and is usually late.
   it counts. Later you build mills that pass the balls on.
 - **Move.** Vault with a pole, blast yourself into the air, surf slopes, hop to
   keep your speed, and build slides, ziplines and launchers to get across.
-- **Grow.** Your web has 150 nodes and five classes that start in different
+- **Grow.** Your web has 150 nodes and six classes that start in different
   places on it. The team picks one path through the guild's tree of towers. You
   cannot have everything, and both trees start empty in every campaign.
 
@@ -79,8 +79,8 @@ by itself: pick a difficulty and press **Vertrek**.
 | --- | --- |
 | `W` `A` `S` `D`, `Space` | Move, jump. Hold `Space` to keep your speed from hop to hop. |
 | `Shift`, `Ctrl` | Sprint, crouch |
-| Left mouse | Hold to wind up, release to strike |
-| `1` `2` `3` | Choose a stroke. `R` or the mouse wheel takes the next one. |
+| Left mouse | Hold to wind up, release to strike. The Ratelslag strikes for as long as you hold it. |
+| `1` `2` `3` (`4`) | Choose a stroke. `R` or the mouse wheel takes the next one. |
 | Right mouse | Blast. Aim at the ground to jump with it. |
 | `E` | Pole vault |
 | `Q` | Hold for the build wheel; tap to put away what is in hand |
@@ -91,9 +91,38 @@ by itself: pick a difficulty and press **Vertrek**.
 | `N` | Skip a point of the lesson in the first chapter |
 | `Esc` | Free the mouse |
 
+## With a controller
+
+Pick one up and press a button: the hints on screen change to its buttons, and
+back when you touch the keyboard or mouse. PlayStation controllers get their own
+names.
+
+| Button | What it does |
+| --- | --- |
+| Left stick | Move. Click it to sprint until you stop. |
+| Right stick | Look |
+| `A` or `LB` | Jump. `LB` leaves your thumb on the stick, for hopping and surfing. |
+| `B` | Crouch |
+| `RT` | Hold to wind up, release to strike. With something in hand: build it. |
+| `LT` | Blast. With something in hand: one step back, or put it away. |
+| `RB` | Hold for the build wheel, point with the right stick, let go to take |
+| D-pad left, right | Change stroke. With a piece in hand: what the mouse wheel does. |
+| `X` | Sell or remove what you look at. With a piece in hand: turn it. |
+| `Y` | Begin the attack, or call the next wave |
+| `Start`, D-pad up | Open the guild's book, or change class |
+| `Back` | The hat rack |
+| `R3` | Pole vault |
+| D-pad down | Stand the pins up again |
+
+In a
+screen the left stick or D-pad moves, `A` takes and `B` closes. In the book `LB`
+and `RB` change page, `LT` and `RT` zoom, and `Y` changes class. Joining a game
+still takes a keyboard, for the address, and so do skipping a point of the
+lesson (`N`) and the map away from its table (`M`).
+
 ## How it works
 
-### The three strokes
+### The strokes
 
 Each stroke needs time to recover, and changing stroke does not get around
 that.
@@ -104,6 +133,10 @@ that.
   spirits around it together and hurts them all.
 - **Rolslag:** grows as it rolls. The ball colours, glows, then throws sparks,
   and goes through more spirits each time. When it slows down it cools.
+- **Ratelslag:** only the Ratelaar has it. Hold the button and a stream of
+  marbles flies out, five a second, straight away and never quite straight. It
+  sweeps up thieves and wisps without much aiming. A marble does little, so
+  it takes long over a Bullebak, and the Ratelaar's other strokes hit 20% softer.
 
 ### Feeding towers
 

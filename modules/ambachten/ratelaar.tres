@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="Ambacht" format=3]
+
+[ext_resource type="Script" path="res://modules/ambachten/ambacht.gd" id="1_amb"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/ratelaar.tscn" id="2_look"]
+
+[resource]
+resource_name = "Ratelaar"
+script = ExtResource("1_amb")
+id = "ratelaar"
+label = "Ratelaar"
+motto = "Eentje raakt er altijd."
+description = "Eigen slag: Ratelslag\nVasthouden en blijven slaan, 5 knikkers per seconde\nWeinig schade per knikker  ·  Balschade −20%"
+color = Color(0.49803922, 0.6039216, 0.20392157, 1)
+icon = "res://modellen/plaatjes/kolver_ratelaar.png"
+stroke = "ratel"
+mods = {
+"slag.ratel": 1.0,
+"slag.schade": -0.2
+}
+look = ExtResource("2_look")

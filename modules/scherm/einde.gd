@@ -7,6 +7,7 @@ extends Control
 ## ended, and while everyone is on the way to the next chapter, or back to the
 ## hub, the time until then stands where the button was.
 
+const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
 
 @export var back_text := "%s over %d"
@@ -39,6 +40,8 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	scherm = owner_module
 	visible = false
 	_again.pressed.connect(_on_again)
+	# The theme gives a button no look of its own for the focus.
+	_again.add_theme_stylebox_override(&"focus", _again.get_theme_stylebox(&"hover"))
 	ctx.bus.on(&"mob.died", _on_died)
 	ctx.bus.on(&"tower.built", func(_data: Dictionary) -> void: _towers += 1)
 	ctx.bus.on(&"treasury.changed", _on_coins)
@@ -117,8 +120,12 @@ func _tell(told: Dictionary) -> void:
 
 
 func _process(_delta: float) -> void:
-	if visible:
-		_show_way_back()
+	if not visible:
+		return
+	_show_way_back()
+	# Only once the sheet is in full sight, so a jump does not press it.
+	if Pad.active and modulate.a >= 1.0 and _again.visible and not _again.disabled and not _again.has_focus():
+		_again.grab_focus()
 
 
 func _show_way_back() -> void:

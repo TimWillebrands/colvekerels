@@ -4,7 +4,7 @@ extends "res://core/module.gd"
 ##
 ##   godot --headless --path . -- --solo --ruleset=res://tests/oefenspel.tscn --with=speel:res://tests/speel_module.gd
 ##
-##   --speel-ambacht=mepper|bouwkundige|hardrijder   the class it picks (default mepper)
+##   --speel-ambacht=mepper|bouwkundige|hardrijder|ratelaar   the class it picks (default mepper)
 ##   --speel-slaan=0                 never strikes a ball
 ##   --speel-torens=0                never builds
 ##   --speel-aanwas=0                never spends points; otherwise it walks the
@@ -60,6 +60,7 @@ var _photo_times: Array[float] = []
 var _thinking := 0.0
 var _clock := 0.0
 var _strike_wait := 0.0
+var _holding := false  # keeps the button of the ratelslag down
 var _wave_seen := 0
 var _phase_seen := &""
 var _done := false
@@ -107,6 +108,8 @@ func _physics_process(delta: float) -> void:
 	_strike_wait -= delta
 	_collect_wait -= delta
 	_thinking += delta
+	if _holding:
+		_rattle()
 	if _photo_dir != "" and not _photo_times.is_empty() and _clock >= _photo_times[0]:
 		_photo(_photo_times.pop_front())
 	if _clock > _patience:
@@ -351,6 +354,7 @@ func _fight() -> void:
 			furthest = along
 			first = id
 	if first < 0:
+		_holding = false
 		return
 	var stand_at := minf(furthest + STAND_AHEAD, float(pad.length()) - 2.0)
 	var stand: Vector3 = pad.point_at(stand_at) + Vector3.UP * 0.1
@@ -361,7 +365,8 @@ func _fight() -> void:
 		else:
 			kolver.global_position = stand
 		return
-	if _strike_wait > 0.0 or float(stroke.cooldown()["left"]) > 0.0:
+	var rattles: bool = "ratel" in stroke.kind_ids()
+	if not rattles and (_strike_wait > 0.0 or float(stroke.cooldown()["left"]) > 0.0):
 		return
 	var here := kolver.global_position
 	var crowd := -1
@@ -379,14 +384,18 @@ func _fight() -> void:
 			toughest = id
 	var kind := "drijf"
 	var target := toughest
-	if crowd_size >= 4:
+	if rattles:
+		# Holds the button on whoever is nearest the cheese.
+		kind = "ratel"
+		target = first
+	elif crowd_size >= 4:
 		kind = "boog"
 		target = crowd
 	elif crowd_size >= 2 and float(mobs.hp_of(toughest)) < 200.0:
 		kind = "rol"
 		target = first
 	# Where it will be when the ball gets there.
-	var pace: float = {"drijf": 55.0, "boog": 13.0, "rol": 18.0}[kind]
+	var pace: float = {"drijf": 55.0, "boog": 13.0, "rol": 18.0, "ratel": 38.0}[kind]
 	var at: Vector3 = mobs.position_of(target)
 	var seconds := Vector2(at.x - here.x, at.z - here.z).length() / pace
 	var info: Dictionary = mobs.info(_kind_of(mobs, target))
@@ -402,14 +411,27 @@ func _fight() -> void:
 		# The drive leaves 5.5 degrees above where it looks, from 0.3 m up.
 		var flight := flat / (62.0 * _drive_bonus())
 		_brain.pitch += atan2(offset.y - 0.3 + 4.9 * flight * flight, maxf(flat, 0.5)) - deg_to_rad(5.5)
+	elif kind == "ratel":
+		var flight := flat / 38.0
+		_brain.pitch += atan2(offset.y - 0.3 + 4.9 * flight * flight, maxf(flat, 0.5)) - deg_to_rad(3.0)
 	elif kind == "boog":
 		power = _power_for(stroke, here, flat)
+	if rattles:
+		_holding = flat <= REACH
+		return
 	_strike_wait = _rhythm
 	# The view follows the brain on the next tick; it aims along the view.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	if stroke.request_strike(kind, power):
 		_stats["strikes"][kind] = int(_stats["strikes"].get(kind, 0)) + 1
+
+
+## The next ball of a held ratelslag, along the aim of the last thought.
+func _rattle() -> void:
+	var stroke := ctx.service(&"stroke")
+	if float(stroke.cooldown()["left"]) <= 0.0 and stroke.request_strike("ratel", 1.0):
+		_stats["strikes"]["ratel"] = int(_stats["strikes"].get("ratel", 0)) + 1
 
 
 ## The bot learns each spirit's kind from the bus, as a player sees it.

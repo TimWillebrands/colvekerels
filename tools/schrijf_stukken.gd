@@ -1241,9 +1241,11 @@ func _gildehof() -> Stuk:
 	var stuk := Stuk.new()
 	stuk.id = &"gildehof"
 	stuk.title = "Het Korpshuis"
-	stuk.note = "Rustmuziek voor het korpshuis. Speeldoos, luit en blokfluit spelen om beurten een stukje uit de andere stukken, boven een harp. Loopt er iemand het parcours, dan wordt het een dans. Dit stuk heeft één bedrijf en geen slot."
+	stuk.note = "Voor het korpshuis, tussen twee tochten door: een lange, stille ronde van ruim vijf minuten. Speeldoos en luit beginnen met een flard van de andere stukken. Dan komt een gitaar met veel echo op, in e klein, en zwelt langzaam aan met bas, strijkers en zachte trommels. Na de blokfluit wordt het vreemder: glas, koor en verre klokken boven één liggende toon. De luit haalt het weer naar huis. Lopen er geesten over de baan, dan wordt het een dansje op dezelfde wijsjes. Dit stuk heeft één bedrijf en geen slot: het hoort bij een plek, niet bij een wedstrijd."
 	stuk.seed = 1650
-	stuk.instruments = _instruments(["speeldoos", "luit", "blokfluit", "harp", "cello", "klokkenspel", "cister", "tamboerijn"])
+	stuk.instruments = _instruments(["speeldoos", "luit", "blokfluit", "harp", "cello", "klokkenspel", "cister", "tamboerijn",
+		"galmgitaar", "zweefgitaar", "basgitaar", "strijkers", "viool", "bastrom", "snaartrom", "ride", "bekken",
+		"glas", "koor", "fluit", "buisklokken"])
 	stuk.engine[&"reverb_mix"] = 0.45
 	stuk.engine[&"reverb_room_size"] = 0.7
 	stuk.engine[&"reverb_damping"] = 0.45
@@ -1262,9 +1264,18 @@ func _gildehof() -> Stuk:
 	var hof := _act("Het Korpshuis", "G", "majeur", 56.0, 2, [dans, dans2], ["dans", "dans2"], {
 		"tempo_rise": 14.0, "force_low": 0.15, "force_high": 0.8, "madness_low": 0.0, "madness_high": 0.0,
 	})
-	# What plays there: a strain of each track in turn, the lullaby of
-	# Zomeravond, the tune of Windeken and the siciliano of Dwaallicht, all in
-	# G major and in two slow beats of three.
+	# What plays there, one round of 144 bars in two slow beats of three:
+	#   avond wind             the music box, then the lute: a strain of
+	#                          Zomeravond and the tune of Windeken
+	#   nevel dijk vloedlijn   an echoing guitar in E minor, alone; with bass,
+	#   wegeb                  strings and ride; with all; and alone again
+	#   stenen                 the siciliano of Dwaallicht, to catch breath
+	#   kwel klokken zeevonk   chords that share a G, or rub against it, over
+	#                          a G that never moves: glass, bells, choir, flute
+	#   terug wind             the lute takes over the figure of the guitar and
+	#                          finds its tune again
+	var tocht := "vi | vi | IV | IV | I | I | V | V | vi | vi | IV | IV | ii | ii | IV | V"
+	var tocht_gitaar := "6- 3 5 8 5 3 | 6- 3 5 8 5 3 | 4- 1 3 8 3 1 | 4- 1 3 8 3 1 | 1 5 8 10 8 5 | 1 5 8 10 8 5 | 5- 2 4 8 4 2 | 5- 2 5 7 5 2 | 6- 3 5 8 5 3 | 6- 3 5 8 5 3 | 4- 1 3 8 3 1 | 4- 1 3 8 3 1 | 2- 6- 1 3 1 6- | 2- 6- 1 3 1 6- | 4- 1 3 8 3 1 | 5- 2 5 7 5 2"
 	_lull(hof, [
 		_zin("avond", 8, "I | I | IV | I | vi | ii | V7 | V", {
 			"wijs": "3@4 5@2 | 8@4 5@2 | 6@2 8 6 4@2 | 5@6 | 3@4 8@2 | 6@2 5 4 2@2 | 2@2 3 2 7-@2 | 2@4 ~@2",
@@ -1275,7 +1286,30 @@ func _gildehof() -> Stuk:
 		_zin("stenen", 8, "I | I | V | I | IV | iii | V | I", {
 			"wijs": "5@3 6 5@2 8@6 | 10@3 9 8@2 5@6 | 7@3 8 7@2 9@6 | 8@6 5@4 ~@2 | 6@3 7 6@2 8@6 | 7@3 8 7@2 5@6 | 9@3 8 7@2 5@6 | 8@9 ~@3",
 		}),
-	], _zin("cadens", 2, "V7 | I", {"wijs": "2@3 7-@3 | 1@6"}), null, ["avond", "wind", "stenen", "wind"])
+		_zin("nevel", 16, tocht, {"gitaar": tocht_gitaar}),
+		_zin("dijk", 16, tocht, {
+			"gitaar": tocht_gitaar,
+			"zang": "3@6 | 3@4 2@2 | 1@6 | ~ | 5@6 | 5@4 3@2 | 2@6 | ~ | 3@6 | 5@4 6@2 | 8@4 7@2 | 5@6 | 3@6 | 1@4 2@2 | 3@6 | 2@6",
+		}),
+		_zin("vloedlijn", 16, tocht, {
+			"gitaar": tocht_gitaar,
+			"zang": "3@3 5@3 | 6@4 5@2 | 8@6 | 7@4 5@2 | 5@3 8@3 | 10@4 9@2 | 9@6 | 7@3 5@3 | 10@6 | 9@4 8@2 | 8@6 | 7@4 5@2 | 6@3 8@3 | 10@4 9@2 | 8@6 | 7@3 9@3",
+			"tril": "3*12 | 3*12 | 3*12 | 3*12 | 5*12 | 5*12 | 5*12 | 5*12 | 3*12 | 3*12 | 3*12 | 3*12 | 6*12 | 6*12 | 5*12 | 5*12",
+		}),
+		_zin("wegeb", 8, "vi | vi | IV | IV | I | I | V | V", {
+			"gitaar": "6- 3 5 8 5 3 | 6- ~ 5 8 ~ ~ | 4- 1 3 8 3 1 | 4- ~ 3 8 ~ ~ | 1 5 8 10 8 5 | 1 ~ 8 10 ~ ~ | 5- ~ 4 8 ~ ~ | 5- ~ 5 ~ ~ ~",
+		}),
+		_zin("kwel", 16, "vi | vi | bVI | bVI | IV | IV | i | i | vi | vi | bVI | bVI | IV | iv | I | I", {"grond": "1"}),
+		_zin("klokken", 16, "i | i | bVI | bVI | iv | iv | i | i | bVI | bVI | iv | iv | bII | bII | Vsus4 | V", {
+			"grond": "1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 5- | 5-",
+		}),
+		_zin("zeevonk", 16, "vi | vi | bVI | bVI | IV | IV | i | i | vi | vi | bVI | bVI | IV | iv | I | I", {
+			"grond": "1",
+			"roep": "3@6 | 3@4 2@2 | 3@6 | 2@6 | 3@4 2@2 | 2@6 | 1@4 2@2 | 1@6 | 2@4 3@2 | 3@6 | 3@4 2@2 | 3@6 | 3@4 2@2 | 2@6 | 3-@6 | 1@6",
+		}),
+		_zin("terug", 8, "IV | V | IV | vi | IV | ii | Vsus4 | V7"),
+	], _zin("cadens", 2, "V7 | I", {"wijs": "2@3 7-@3 | 1@6"}), null,
+		["avond", "wind", "nevel", "dijk", "vloedlijn", "wegeb", "stenen", "kwel", "klokken", "zeevonk", "terug", "wind"])
 	stuk.acts = _typed_acts([hof])
 
 	var parts: Array = [
@@ -1291,9 +1325,36 @@ func _gildehof() -> Stuk:
 		_part("hof: speeldoos, het wiegelied", "speeldoos", TOON, &"wijs", {"tide": EB, "phrases": ["avond"], "velocity": 0.7, "length": 1.0, "loose": 8.0}),
 		_part("hof: luit, Windeken", "luit", TOON, &"wijs", {"tide": EB, "phrases": ["wind"], "velocity": 0.7, "length": 1.4, "loose": 6.0}),
 		_part("hof: blokfluit, de siciliano", "blokfluit", TOON, &"wijs", {"tide": EB, "phrases": ["stenen"], "velocity": 0.5, "length": 0.95}),
-		_part("hof: harp", "harp", AKK, "1 ~ 3 2 ~ 3", {"tide": EB, "octave": 3, "velocity": 0.42, "length": 2.0, "loose": 10.0}),
-		_part("hof: cello, bourdon", "cello", AKK, "1", {"tide": EB, "octave": 2, "velocity": 0.34, "length": 1.0}),
-		_part("hof: klokkenspel", "klokkenspel", AKK, "3?0.3 ~ 5?0.4 ~ 4?0.3 6?0.4", {"tide": EB, "octave": 5, "velocity": 0.3, "length": 3.0, "wander": 0.25, "loose": 20.0}),
+		_part("hof: harp", "harp", AKK, "1 ~ 3 2 ~ 3", {"tide": EB, "phrases": ["avond", "wind"], "octave": 3, "velocity": 0.42, "length": 2.0, "loose": 10.0}),
+		_part("hof: harp, spaarzaam", "harp", AKK, "1 ~ ~ 3 ~ ~", {"tide": EB, "phrases": ["stenen", "zeevonk"], "octave": 3, "velocity": 0.36, "length": 3.0, "loose": 12.0}),
+		_part("hof: cello, bourdon", "cello", AKK, "1", {"tide": EB, "phrases": ["avond", "wind", "stenen", "dijk", "vloedlijn", "terug"], "octave": 2, "velocity": 0.34, "length": 1.0}),
+		_part("hof: klokkenspel", "klokkenspel", AKK, "3?0.3 ~ 5?0.4 ~ 4?0.3 6?0.4", {"tide": EB, "phrases": ["avond", "stenen"], "octave": 5, "velocity": 0.3, "length": 3.0, "wander": 0.25, "loose": 20.0}),
+		# The guitar and its echo, and what gathers round it.
+		_part("tocht: gitaar", "galmgitaar", TOON, &"gitaar", {"tide": EB, "phrases": ["nevel", "dijk", "vloedlijn", "wegeb"], "octave": 3, "velocity": 0.5, "length": 2.5, "loose": 7.0, "wander": 0.12}),
+		_part("tocht: glas", "glas", VLAK, "x | ~", {"tide": EB, "phrases": ["nevel", "wegeb"], "octave": 4, "chord_notes": 2, "velocity": 0.3, "length": 1.9}),
+		_part("tocht: strijkers", "strijkers", VLAK, "x | ~", {"tide": EB, "phrases": ["dijk", "terug"], "octave": 3, "chord_notes": 3, "velocity": 0.22, "length": 1.0}),
+		_part("tocht: strijkers, vol", "strijkers", VLAK, "x", {"tide": EB, "phrases": ["vloedlijn"], "octave": 4, "chord_notes": 4, "velocity": 0.38, "length": 1.0}),
+		_part("tocht: zweefgitaar", "zweefgitaar", TOON, &"zang", {"tide": EB, "phrases": ["dijk", "vloedlijn"], "velocity": 0.55, "length": 1.1, "loose": 10.0}),
+		_part("tocht: viool mee", "viool", TOON, &"zang", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.3, "length": 1.0, "loose": 12.0}),
+		_part("tocht: gitaar, tril", "galmgitaar", TOON, &"tril", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.2, "length": 1.5, "loose": 5.0, "wander": 0.2}),
+		_part("tocht: basgitaar", "basgitaar", AKK, "r@3 ~ ~ r", {"tide": EB, "phrases": ["dijk"], "octave": 2, "velocity": 0.42, "length": 1.0}),
+		_part("tocht: basgitaar, vol", "basgitaar", AKK, "r@2 r r@2 r", {"tide": EB, "phrases": ["vloedlijn"], "octave": 2, "velocity": 0.45, "length": 0.95}),
+		_part("tocht: ride", "ride", SLAG, "x ~ o x ~ o", {"tide": EB, "phrases": ["dijk", "vloedlijn"], "velocity": 0.24, "loose": 4.0, "wander": 0.15}),
+		_part("tocht: bastrom", "bastrom", SLAG, "x ~ ~ ~ ~ o | x ~ ~ ~ ~ ~", {"tide": EB, "phrases": ["dijk", "vloedlijn"], "velocity": 0.4, "loose": 3.0}),
+		_part("tocht: snaartrom", "snaartrom", SLAG, "~ ~ ~ x ~ ~ | ~ ~ ~ x ~ o", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.24, "loose": 4.0, "wander": 0.12}),
+		_part("tocht: bekken", "bekken", SLAG, "x | ~ | ~ | ~ | ~ | ~ | ~ | ~", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.24}),
+		# The strange part: one low G, and what drifts over it.
+		_part("kwel: grondtoon", "cello", TOON, &"grond", {"tide": EB, "phrases": ["kwel", "klokken", "zeevonk"], "octave": 2, "velocity": 0.32, "length": 1.02}),
+		_part("kwel: glas", "glas", VLAK, "x | ~", {"tide": EB, "phrases": ["kwel", "zeevonk"], "octave": 4, "chord_notes": 3, "velocity": 0.36, "length": 1.9}),
+		_part("kwel: harp, gestreken", "harp", VLAK, "x | ~ | ~ | ~", {"tide": EB, "phrases": ["kwel", "klokken"], "octave": 4, "chord_notes": 6, "velocity": 0.32, "length": 2.0, "roll": 75.0}),
+		_part("kwel: verre klok", "buisklokken", TOON, "~ | ~ | 1 | ~", {"tide": EB, "phrases": ["kwel"], "velocity": 0.22, "length": 2.0}),
+		_part("klokken: klok", "buisklokken", AKK, "~ | 1@4 3@2 | ~ | 2", {"tide": EB, "phrases": ["klokken"], "velocity": 0.36, "length": 2.0, "loose": 15.0}),
+		_part("klokken: koor", "koor", VLAK, "x | ~", {"tide": EB, "phrases": ["klokken"], "octave": 3, "chord_notes": 3, "velocity": 0.42, "length": 1.9}),
+		_part("zeevonk: koor", "koor", VLAK, "x", {"tide": EB, "phrases": ["zeevonk"], "octave": 4, "chord_notes": 3, "velocity": 0.24, "length": 1.0}),
+		_part("zeevonk: fluit", "fluit", AKK, &"roep", {"tide": EB, "phrases": ["zeevonk"], "octave": 4, "velocity": 0.42, "length": 1.0, "loose": 12.0}),
+		_part("zeevonk: vonken", "speeldoos", AKK, "3?0.6 ~ 5?0.6 ~ 4?0.7 6?0.6", {"tide": EB, "phrases": ["zeevonk"], "octave": 5, "velocity": 0.24, "length": 3.0, "wander": 0.25, "loose": 25.0}),
+		# The lute with the figure of the guitar: the way home.
+		_part("terug: luit", "luit", AKK, "1 3 4 5 4 3", {"tide": EB, "phrases": ["terug"], "octave": 3, "velocity": 0.44, "length": 2.0, "loose": 8.0}),
 		_part("geesten weg: luit", "luit", TOON, &"wijs", {"phrases": ["cadens"], "velocity": 0.7, "length": 1.4}),
 		_part("geesten weg: harp", "harp", VLAK, "x ~ ~ ~ ~ ~", {"phrases": ["cadens"], "octave": 4, "chord_notes": 5, "velocity": 0.55, "roll": 38.0, "length": 3.0}),
 	])

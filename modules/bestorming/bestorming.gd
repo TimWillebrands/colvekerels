@@ -127,6 +127,7 @@ var _placed := false
 
 func _module_setup() -> void:
 	InputUtil.ensure_key(&"golven_next", KEY_G)
+	InputUtil.ensure_pad(&"golven_next", JOY_BUTTON_Y)
 	ctx.net.on_event(&"bestorming:ask", _host_on_ask)
 	ctx.net.on_event(&"bestorming:state", _on_state)
 	ctx.net.on_event(&"bestorming:broken", _on_broken)

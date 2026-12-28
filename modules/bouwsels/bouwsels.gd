@@ -145,6 +145,7 @@ extends "res://core/module.gd"
 ##   Choosing a kind is the build menu's.
 
 const InputUtil = preload("res://core/input_util.gd")
+const Pad = preload("res://core/pad.gd")
 const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
@@ -287,6 +288,13 @@ func _module_setup() -> void:
 	InputUtil.ensure_key(&"bouwsels_draai", KEY_R)
 	InputUtil.ensure_mouse(&"bouwsels_plaats", MOUSE_BUTTON_LEFT)
 	InputUtil.ensure_mouse(&"bouwsels_terug", MOUSE_BUTTON_RIGHT)
+	InputUtil.ensure_pad(&"bouwsels_weg", JOY_BUTTON_X)
+	InputUtil.ensure_pad(&"bouwsels_draai", JOY_BUTTON_X)
+	InputUtil.ensure_pad(&"bouwsels_plaats", Pad.TRIGGER_RIGHT)
+	InputUtil.ensure_pad(&"bouwsels_terug", Pad.TRIGGER_LEFT)
+	# What the mouse wheel does: a notch up, a notch down.
+	InputUtil.ensure_pad(&"bouwsels_op", JOY_BUTTON_DPAD_RIGHT)
+	InputUtil.ensure_pad(&"bouwsels_neer", JOY_BUTTON_DPAD_LEFT)
 	for scene in pieces:
 		if scene == null:
 			continue
@@ -1622,13 +1630,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_turns += 1
 		elif event is InputEventMouseButton and event.pressed \
 				and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			var notch := -1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1
-			if _stap == Stap.TWEEDE and _proto(_kind).drawn:
-				_lift -= notch
-			elif bool(_pick.get("on_socket", false)):
-				_variant += notch
-			else:
-				_fine += notch
+			_notch(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+		elif event.is_action_pressed(&"bouwsels_op"):
+			_notch(-1)
+		elif event.is_action_pressed(&"bouwsels_neer"):
+			_notch(1)
 		elif not (event.is_action_released(&"bouwsels_plaats") or event.is_action_released(&"bouwsels_terug")
 				or event.is_action_released(&"bouwsels_draai") or event is InputEventMouseButton):
 			return
@@ -1636,6 +1642,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"bouwsels_weg") and _aimed >= 0:
 		request_remove(_aimed)
 		get_viewport().set_input_as_handled()
+
+
+## A notch of the mouse wheel, -1 for up: the far end of a drawn piece goes up
+## or down, a piece on a socket fits another way, any other turns a little.
+func _notch(notch: int) -> void:
+	if _stap == Stap.TWEEDE and _proto(_kind).drawn:
+		_lift -= notch
+	elif bool(_pick.get("on_socket", false)):
+		_variant += notch
+	else:
+		_fine += notch
 
 
 ## Left mouse: place the piece, or set the first end of a two-point piece or
@@ -1770,11 +1787,12 @@ func _process(delta: float) -> void:
 	if not ok:
 		_ghost_label.text = str(_verdict.get("reason", ""))
 	elif proto.drawn and _stap == Stap.RICHTEN:
-		_ghost_label.text = "%s\nklik waar hij begint" % proto.label
+		_ghost_label.text = "%s\n%s waar hij begint" % [proto.label, Pad.word(&"bouwsels_plaats", "klik")]
 	elif proto.drawn:
-		_ghost_label.text = "%s · %s m · %d duiten%s\nklik waar hij eindigt · muiswiel: hoger of lager" % [
+		_ghost_label.text = "%s · %s m · %d duiten%s\n%s waar hij eindigt · %s: hoger of lager" % [
 			proto.label, String.num(float(_pick["length"]), 1).replace(".", ","), cost_for(_kind, ctx.net.local_id(), _pick["rek"]),
-			" · sluit aan" if int(_pick["far"]) >= 0 else ""]
+			" · sluit aan" if int(_pick["far"]) >= 0 else "",
+			Pad.word(&"bouwsels_plaats", "klik"), Pad.word(&"bouwsels_op", "muiswiel")]
 	else:
 		var text := "%s · %d duiten" % [proto.label, cost_for(_kind, ctx.net.local_id())]
 		if proto.points >= 2:
@@ -1783,7 +1801,7 @@ func _process(delta: float) -> void:
 			text += "\nop maat gemaakt"
 		_ghost_label.text = text
 	if not _pick.is_empty() and not bool(_pick["on_socket"]) and not proto.drawn:
-		_ghost_label.text += "\nmuiswiel: %d° draaien" % roundi(proto.turn_step)
+		_ghost_label.text += "\n%s: %d° draaien" % [Pad.word(&"bouwsels_op", "muiswiel"), roundi(proto.turn_step)]
 	_ghost_label.modulate = Color("f4ecd6") if ok else Color("ff9b8a")
 	# The sockets the ghost would join: the one it sits on and the one its far end reaches.
 	var all := sockets()

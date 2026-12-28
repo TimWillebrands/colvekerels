@@ -1,4 +1,4 @@
-"""Draws the pictures of the three strokes, for the hand panel.
+"""Draws the pictures of the strokes, for the hand panel.
 
 Run from anywhere:  python3 -I modules/slag/beelden/maak_beelden.py
 It writes the PNGs next to itself; Godot imports them and each stroke in
@@ -126,7 +126,19 @@ def rol():
     save(img, "slag_rol.png")
 
 
+def ratel():
+    """The rattle: a stream of small ones, not all of them straight."""
+    img, d = sheet()
+    ground(d, 112)
+    for x0, y0, x1, y1 in [(12, 78, 34, 72), (10, 92, 30, 89), (40, 64, 56, 58), (66, 88, 80, 88)]:
+        line(d, [(x0, y0), (x1, y1)], INK, 3)
+    for x, y in [(46, 70), (42, 90), (70, 52), (92, 88), (84, 68), (110, 34)]:
+        ball(d, x, y, 9.0)
+    save(img, "slag_ratel.png")
+
+
 if __name__ == "__main__":
     drijf()
     boog()
     rol()
+    ratel()

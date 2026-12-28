@@ -101,6 +101,9 @@
 script = ExtResource("2_e")
 event = &"stroke.struck"
 label = "slag zacht"
+filter_key = "kind"
+filter_values = PackedStringArray("ratel")
+filter_negate = true
 range_key = "power"
 range_max = 0.6
 anchor = 2
@@ -115,6 +118,9 @@ min_seconds = 0.03
 script = ExtResource("2_e")
 event = &"stroke.struck"
 label = "slag hard"
+filter_key = "kind"
+filter_values = PackedStringArray("ratel")
+filter_negate = true
 range_key = "power"
 range_min = 0.6
 anchor = 2
@@ -123,6 +129,22 @@ scene = ExtResource("5_e")
 scale = 1.0
 sounds = Array[AudioStream]([ExtResource("7_e")])
 volume_db = -2.0
+min_seconds = 0.03
+
+[sub_resource type="Resource" id="u61"]
+script = ExtResource("2_e")
+event = &"stroke.struck"
+label = "ratelslag"
+filter_key = "kind"
+filter_values = PackedStringArray("ratel")
+anchor = 2
+anchor_key = "ball"
+scene = ExtResource("5_e")
+scale = 0.35
+sounds = Array[AudioStream]([ExtResource("6_e")])
+volume_db = -10.0
+pitch = 1.5
+pitch_spread = 0.12
 min_seconds = 0.03
 
 [sub_resource type="Resource" id="u3"]
@@ -1419,6 +1441,6 @@ max_voices = 2
 
 [node name="effecten" type="Node3D"]
 script = ExtResource("1_e")
-effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u29"), SubResource("u34"), SubResource("u_agenda"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u60"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42"), SubResource("u43"), SubResource("u44"), SubResource("u45"), SubResource("u46"), SubResource("u47"), SubResource("u48"), SubResource("u49"), SubResource("u50"), SubResource("n1"), SubResource("n2"), SubResource("n3"), SubResource("n4"), SubResource("n5"), SubResource("n6"), SubResource("n7"), SubResource("n8"), SubResource("n9"), SubResource("n10"), SubResource("n11"), SubResource("n12"), SubResource("n13"), SubResource("n14"), SubResource("n15"), SubResource("n16"), SubResource("n17"), SubResource("n18"), SubResource("n19"), SubResource("n20"), SubResource("n21"), SubResource("n22"), SubResource("n23"), SubResource("n24"), SubResource("n25"), SubResource("n26"), SubResource("n27"), SubResource("n28"), SubResource("n29"), SubResource("n30"), SubResource("n31"), SubResource("n32"), SubResource("n33"), SubResource("n34"), SubResource("n35"), SubResource("n36"), SubResource("n37"), SubResource("n38"), SubResource("n39"), SubResource("n40"), SubResource("n41"), SubResource("n42"), SubResource("n43"), SubResource("n44"), SubResource("n45"), SubResource("n46"), SubResource("n47"), SubResource("n48"), SubResource("n49"), SubResource("n50"), SubResource("n51"), SubResource("n52"), SubResource("n53"), SubResource("n54")])
+effects = Array[ExtResource("2_e")]([SubResource("u1"), SubResource("u2"), SubResource("u61"), SubResource("u3"), SubResource("u4"), SubResource("u5"), SubResource("u6"), SubResource("u7"), SubResource("u8"), SubResource("u9"), SubResource("u10"), SubResource("u11"), SubResource("u12"), SubResource("u13"), SubResource("u14"), SubResource("u15"), SubResource("u16"), SubResource("u17"), SubResource("u18"), SubResource("u19"), SubResource("u20"), SubResource("u21"), SubResource("u22"), SubResource("u23"), SubResource("u24"), SubResource("u25"), SubResource("u26"), SubResource("u27"), SubResource("u29"), SubResource("u34"), SubResource("u_agenda"), SubResource("u35"), SubResource("u36"), SubResource("u37"), SubResource("u38"), SubResource("u60"), SubResource("u39"), SubResource("u40"), SubResource("u41"), SubResource("u42"), SubResource("u43"), SubResource("u44"), SubResource("u45"), SubResource("u46"), SubResource("u47"), SubResource("u48"), SubResource("u49"), SubResource("u50"), SubResource("n1"), SubResource("n2"), SubResource("n3"), SubResource("n4"), SubResource("n5"), SubResource("n6"), SubResource("n7"), SubResource("n8"), SubResource("n9"), SubResource("n10"), SubResource("n11"), SubResource("n12"), SubResource("n13"), SubResource("n14"), SubResource("n15"), SubResource("n16"), SubResource("n17"), SubResource("n18"), SubResource("n19"), SubResource("n20"), SubResource("n21"), SubResource("n22"), SubResource("n23"), SubResource("n24"), SubResource("n25"), SubResource("n26"), SubResource("n27"), SubResource("n28"), SubResource("n29"), SubResource("n30"), SubResource("n31"), SubResource("n32"), SubResource("n33"), SubResource("n34"), SubResource("n35"), SubResource("n36"), SubResource("n37"), SubResource("n38"), SubResource("n39"), SubResource("n40"), SubResource("n41"), SubResource("n42"), SubResource("n43"), SubResource("n44"), SubResource("n45"), SubResource("n46"), SubResource("n47"), SubResource("n48"), SubResource("n49"), SubResource("n50"), SubResource("n51"), SubResource("n52"), SubResource("n53"), SubResource("n54")])
 ambience = ExtResource("3_e")
 trail_scene = ExtResource("4_e")

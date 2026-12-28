@@ -99,6 +99,7 @@ Three more for people and paper:
 | hardrijder | `#2c8978` | The Hardrijder's coat |
 | bezweerder | `#6b4a8c` | The Bezweerder's coat |
 | foerier | `#c08a2e` | The Foerier's coat |
+| ratelaar | `#7f9a34` | The Ratelaar's coat |
 
 A surface uses one tone and at most two neighbours of it (a shade and a
 light, within about 15% in value). Saturated colour is small: a coat, a

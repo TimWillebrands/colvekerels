@@ -138,6 +138,7 @@ var _poles: Dictionary = {}  # peer -> {node, foot, dir, age}
 
 func _module_setup() -> void:
 	InputUtil.ensure_key(&"kunsten_polsstok", KEY_E)
+	InputUtil.ensure_pad(&"kunsten_polsstok", JOY_BUTTON_RIGHT_STICK)
 	ctx.net.on_event(&"kunsten:vault", _host_on_vault)
 	ctx.net.on_event(&"kunsten:ride", _host_on_ride)
 	ctx.net.on_host_event(&"kunsten:vaulted", _on_vaulted)

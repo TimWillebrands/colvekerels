@@ -89,6 +89,7 @@ extends "res://core/module.gd"
 
 const HumanBrain = preload("res://modules/kolvers/human_brain.gd")
 const InputUtil = preload("res://core/input_util.gd")
+const Pad = preload("res://core/pad.gd")
 const Kolver = preload("res://modules/kolvers/kolver.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 
@@ -105,6 +106,18 @@ const BOG_GROUP := &"drassig"
 @export var kolver_scene: PackedScene
 ## Radians of turn per pixel of mouse travel, at every window size.
 @export var mouse_sensitivity := 0.0025
+@export_group("Controller")
+## Degrees of turn per second with the right stick all the way over.
+@export_range(30.0, 720.0, 5.0) var pad_turn_speed := 240.0
+## The same, for looking up and down.
+@export_range(30.0, 720.0, 5.0) var pad_tilt_speed := 150.0
+## How the turn grows with the stick: 1 is evenly, higher is finer near the
+## middle, for aiming.
+@export_range(1.0, 4.0, 0.1) var pad_curve := 2.0
+## The part of the stick's way that does nothing.
+@export_range(0.0, 0.5, 0.01) var pad_dead_zone := 0.15
+@export var pad_invert_y := false
+@export_group("")
 ## How hard a blast throws a kolver, as a factor on the blast's own speed.
 @export var blast_gain := 1.0
 
@@ -170,6 +183,18 @@ func _module_setup() -> void:
 	InputUtil.ensure_key(&"jump", KEY_SPACE)
 	InputUtil.ensure_key(&"crouch", KEY_CTRL)
 	InputUtil.ensure_key(&"sprint", KEY_SHIFT)
+	InputUtil.ensure_stick(&"move_forward", JOY_AXIS_LEFT_Y, -1.0)
+	InputUtil.ensure_stick(&"move_back", JOY_AXIS_LEFT_Y, 1.0)
+	InputUtil.ensure_stick(&"move_left", JOY_AXIS_LEFT_X, -1.0)
+	InputUtil.ensure_stick(&"move_right", JOY_AXIS_LEFT_X, 1.0)
+	InputUtil.ensure_stick(&"look_left", JOY_AXIS_RIGHT_X, -1.0)
+	InputUtil.ensure_stick(&"look_right", JOY_AXIS_RIGHT_X, 1.0)
+	InputUtil.ensure_stick(&"look_up", JOY_AXIS_RIGHT_Y, -1.0)
+	InputUtil.ensure_stick(&"look_down", JOY_AXIS_RIGHT_Y, 1.0)
+	# Also on the shoulder, so the thumb can stay on the stick that looks.
+	InputUtil.ensure_pad(&"jump", JOY_BUTTON_A, JOY_BUTTON_LEFT_SHOULDER)
+	InputUtil.ensure_pad(&"crouch", JOY_BUTTON_B)
+	InputUtil.ensure_pad(&"sprint", JOY_BUTTON_LEFT_STICK)
 	_set = ctx.net.create_set(&"kolvers", _on_spawn, _on_despawn)
 	ctx.net.stream_up(&"kolvers.up", send_hz, _encode_own, _decode_from_client)
 	ctx.net.stream_down(&"kolvers.down", send_hz, _encode_all, _decode_all)
@@ -203,6 +228,7 @@ func _module_teardown() -> void:
 func _process(delta: float) -> void:
 	_come_round(delta)
 	if ctx != null and not ctx.headless:
+		_look_with_stick(delta)
 		_stir_bogs()
 
 
@@ -414,6 +440,9 @@ func _on_spawn(set_id: int, data: Dictionary) -> void:
 			_brain = HumanBrain.new()
 			# Look the way the start spot faces.
 			_brain.set("yaw", float(data.get("yaw", 0.0)))
+			# Whoever chose the match with a controller has no mouse to click with.
+			if not ctx.headless and Pad.active and get_window().has_focus():
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		kolver.brain = _brain
 	kolver.bog_sink = bog_sink
 	add_child(kolver)
@@ -633,11 +662,28 @@ func _unhandled_input(event: InputEvent) -> void:
 	var kolver := local_kolver()
 	if kolver == null:
 		return
-	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if (event is InputEventMouseButton or event is InputEventJoypadButton) and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"ui_cancel"):
+	elif event.is_action_pressed(&"ui_cancel") and not event is InputEventJoypadButton:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Screen pixels, not the stretched canvas's: the same turn at every window size.
 		kolver.brain.look(event.screen_relative * mouse_sensitivity / kolver.zoom())
+
+
+## The right stick turns the view, unless it steers the build wheel.
+func _look_with_stick(delta: float) -> void:
+	var kolver := local_kolver()
+	if kolver == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not kolver.brain.has_method(&"look"):
+		return
+	var stick := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down", pad_dead_zone)
+	if stick == Vector2.ZERO:
+		return
+	var menu := ctx.service(&"buildmenu")
+	if menu != null and menu.has_method(&"wheel_open") and menu.wheel_open():
+		return
+	stick *= pow(stick.length(), pad_curve - 1.0)
+	if pad_invert_y:
+		stick.y = -stick.y
+	kolver.brain.look(stick * Vector2(deg_to_rad(pad_turn_speed), deg_to_rad(pad_tilt_speed)) * delta / kolver.zoom())

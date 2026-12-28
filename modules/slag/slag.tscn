@@ -5,6 +5,7 @@
 [ext_resource type="Texture2D" path="res://modules/slag/beelden/slag_drijf.png" id="3_drijf"]
 [ext_resource type="Texture2D" path="res://modules/slag/beelden/slag_boog.png" id="4_boog"]
 [ext_resource type="Texture2D" path="res://modules/slag/beelden/slag_rol.png" id="5_rol"]
+[ext_resource type="Texture2D" path="res://modules/slag/beelden/slag_ratel.png" id="6_ratel"]
 [ext_resource type="Theme" uid="uid://b6vnvlfm1dhft" path="res://sfeer/papier/thema.tres" id="p_papier"]
 
 [sub_resource type="Resource" id="Resource_wotrj"]
@@ -67,9 +68,32 @@ cools_below = 4.0
 cooling_rate = 14.0
 preview_length = 12.0
 
+[sub_resource type="Resource" id="Resource_ratel"]
+resource_name = "Ratelslag"
+script = ExtResource("2_aklgq")
+id = "ratel"
+label = "Ratelslag"
+hint = "Vasthouden en blijven zwaaien. Eentje raakt er altijd."
+icon = ExtResource("6_ratel")
+cooldown = 0.2
+needs = "slag.ratel"
+automatic = true
+spread_deg = 2.5
+ball = "knikker"
+loft_deg = 3.0
+pitch_gain = 1.0
+lowest_deg = -40.0
+min_speed = 40.0
+max_speed = 40.0
+damage = 0.7
+pass_resistance = 6.0
+rebound = 0.6
+preview_length = 25.0
+preview_dot = 0.04
+
 [node name="slag" type="Node3D" unique_id=1324162660]
 script = ExtResource("1_vi8wk")
-soorten = Array[ExtResource("2_aklgq")]([SubResource("Resource_wotrj"), SubResource("Resource_p3tp8"), SubResource("Resource_7gr35")])
+soorten = Array[ExtResource("2_aklgq")]([SubResource("Resource_wotrj"), SubResource("Resource_p3tp8"), SubResource("Resource_7gr35"), SubResource("Resource_ratel")])
 
 [node name="Scherm" type="CanvasLayer" parent="." unique_id=1593365334]
 

@@ -13,7 +13,22 @@ extends Resource
 @export var icon: Texture2D
 ## Seconds after this stroke before the player can wind up the next one, of
 ## any kind. The bonus slag.herstel shortens it.
-@export_range(0.0, 30.0, 0.1) var cooldown := 2.0
+@export_range(0.0, 30.0, 0.01) var cooldown := 2.0
+## The bonus (a key of the "mods" service) a player needs above 0 to have this
+## stroke, such as one a class grants. Empty: everyone has it.
+@export var needs := ""
+
+@export_group("Automatic")
+## Hold to keep striking, once every `cooldown`, always at full speed, instead
+## of winding up and letting go. slag.opwinden and slag.vol do nothing for it.
+@export var automatic := false
+## How far a ball may leave beside where the player aims, in degrees. The
+## bonus slag.spreiding makes it narrower: spread / (1 + v).
+@export_range(0.0, 30.0, 0.1) var spread_deg := 0.0
+## The kind of ball it tees, by its name in the balls module. It always tees
+## its own then and plays no ball that lies in reach. Empty: the module's
+## `tee_ball`, or the ball in reach.
+@export var ball := ""
 
 @export_group("Flight")
 ## How steeply the ball leaves, in degrees above the ground.

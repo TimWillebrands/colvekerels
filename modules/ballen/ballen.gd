@@ -9,7 +9,7 @@ extends "res://core/module.gd"
 ##     spin  1: topspin, already rolling when it lands, so it runs on
 ##           0: none, loses speed where it lands
 ##          -1: backspin, bites and stops
-##   nearest_ball(position, radius) -> id, or -1
+##   nearest_ball(position, radius) -> id, or -1        never a loose one, see below
 ##   ball_position(id) -> Vector3 or null
 ##   ball_velocity(id) -> Vector3 or null                          (host)
 ##   deflect_ball(id, velocity)                                    (host)
@@ -17,6 +17,7 @@ extends "res://core/module.gd"
 ##   remove_ball(id)                                               (host)
 ##   ball_ids() -> Array, ball_count() -> int
 ##   ball_kind(id) -> String      its name in `kinds`, "" for no such ball
+##   is_loose(id) -> bool         shot, not to be played; see below
 ##   ball_in_play(id) -> bool     struck, and not come to rest since
 ##   ball_flown(id) -> float      metres through the air since its last stroke
 ##   ball_rolled(id) -> float     metres over the ground since its last stroke
@@ -41,6 +42,11 @@ extends "res://core/module.gd"
 ## its speed over the last physics tick. A client measures the positions it
 ## sees, so its numbers are only for looks; those move once per drawn frame, so
 ## it takes the speed over the last SEEN_TICKS.
+##
+## Two metas on the root of a ball's scene, both optional:
+##   life_seconds   the ball goes by itself this long after it was made
+##   loose          true: shot, not to be played. nearest_ball() passes it by,
+##                  it opens no gate (modules/veldtocht) and it does not count for `max_balls`
 ##
 ## Every ball body carries the meta "ball_id", so whatever a ball touches can
 ## tell which ball it was without knowing this module.
@@ -76,6 +82,7 @@ const SEEN_TICKS := 6
 var _sync: SyncedBodies
 var _order: Array[int] = []  # host: spawn order, oldest first
 var _live: Dictionary = {}     # host: id -> velocity last tick, for balls not yet landed
+var _life: Dictionary = {}     # host: id -> seconds left, for balls that go by themselves
 var _runs: Dictionary = {}     # id -> Run, for balls in play
 
 
@@ -125,7 +132,10 @@ func spawn_ball(at: Vector3, velocity: Vector3, kind: String = "", spin: float =
 	if velocity != Vector3.ZERO:
 		_live[id] = velocity
 		_runs[id] = Run.new(at)
-	_order.append(id)
+	if ball.has_meta(&"life_seconds"):
+		_life[id] = float(ball.get_meta(&"life_seconds"))
+	if not is_loose(id):
+		_order.append(id)
 	while _order.size() > max_balls:
 		_forget(_order[0])
 	return id
@@ -192,11 +202,18 @@ func nearest_ball(at: Vector3, radius: float) -> int:
 	var best_distance := radius
 	for id: int in _sync.bodies:
 		var node: Node3D = _sync.bodies[id]
+		if is_loose(id):
+			continue
 		var distance := node.global_position.distance_to(at)
 		if distance <= best_distance:
 			best_distance = distance
 			best = id
 	return best
+
+
+func is_loose(id: int) -> bool:
+	var ball := _sync.body(id)
+	return ball != null and bool(ball.get_meta(&"loose", false))
 
 
 func ball_position(id: int) -> Variant:
@@ -284,12 +301,17 @@ func _physics_process(delta: float) -> void:
 	if not ctx.net.is_host():
 		return
 	var lost: Array[int] = []
+	for id: int in _life:
+		_life[id] -= delta
+		if _life[id] <= 0.0:
+			lost.append(id)
 	for id: int in _sync.bodies:
 		var ball := _sync.bodies[id] as RigidBody3D
 		if ball == null:
 			continue
 		if ball.global_position.y < -30.0:
-			lost.append(id)
+			if not lost.has(id):
+				lost.append(id)
 			continue
 		if _live.has(id):
 			_live[id] = ball.linear_velocity
@@ -304,6 +326,7 @@ func _physics_process(delta: float) -> void:
 
 func _forget(id: int) -> void:
 	_order.erase(id)
+	_life.erase(id)
 	_live.erase(id)
 	_runs.erase(id)
 	_sync.despawn(id)

@@ -29,6 +29,7 @@ const Match = preload("res://core/match.gd")
 const Menu = preload("res://core/shell/menu.gd")
 const MenuScene = preload("res://core/shell/menu.tscn")
 const Net = preload("res://core/net/net.gd")
+const Pad = preload("res://core/pad.gd")
 
 const DEFAULT_PORT := 24565
 const DEFAULT_RULESET := "korpshuis"
@@ -90,6 +91,11 @@ func _ready() -> void:
 	net.session_ended.connect(_on_session_ended)
 	if _lockstep != null:
 		net.transport.keep_every_packet = true
+
+	if not headless:
+		var pad := Pad.new()
+		pad.name = "Pad"
+		add_child(pad)
 
 	if args.has("quit-after"):
 		var seconds := float(str(args["quit-after"]))

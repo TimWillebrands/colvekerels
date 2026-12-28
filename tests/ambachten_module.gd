@@ -6,10 +6,11 @@ extends "res://core/module.gd"
 ##       --with=ambachten:res://modules/ambachten/ambachten.tscn \
 ##       --with=test:res://tests/ambachten_module.gd
 ##
-## There are five classes, each with a figure, a picture, a colour and a
+## There are six classes, each with a figure, a picture, a colour and a
 ## stroke of its own to begin with. Choosing and switching a class grants and
 ## replaces the right mods, a Mepper's ball flies faster than a Bouwkundige's, a
-## Hardrijder runs faster than both, wind-up and blast charges follow, and a
+## Hardrijder runs faster than both, wind-up and blast charges follow, only
+## a Ratelaar has the Ratelslag, and a
 ## stand-in waves service closes the choice during a wave.
 ## Prints AMBACHTEN PASS or AMBACHTEN FAIL and exits 0 or 1.
 
@@ -48,7 +49,7 @@ func _run() -> void:
 	var me := ctx.net.local_id()
 
 	var kinds: Array = classes.kinds()
-	_expect("five classes", kinds.map(func(k: Dictionary) -> String: return k["id"]) == ["mepper", "bezweerder", "hardrijder", "bouwkundige", "foerier"], kinds.size())
+	_expect("six classes", kinds.map(func(k: Dictionary) -> String: return k["id"]) == ["mepper", "bezweerder", "hardrijder", "bouwkundige", "foerier", "ratelaar"], kinds.size())
 	for kind: Dictionary in kinds:
 		_expect("%s has text" % kind["id"], str(kind["motto"]) != "" and str(kind["description"]).length() > 40, kind["label"])
 		for key in ["id", "label", "motto", "description", "color", "icon"]:
@@ -61,7 +62,7 @@ func _run() -> void:
 			seen[(load("res://modules/ambachten/%s.tres" % kind["id"]) as Resource).get(key)] = true
 		_expect("no two classes share a %s" % key, seen.size() == kinds.size() and not seen.has(null), seen.size())
 	for kind: Dictionary in kinds:
-		_expect("%s prefers a stroke there is" % kind["id"], strokes.has(kind["stroke"]), kind["stroke"])
+		_expect("%s prefers a stroke there is" % kind["id"], strokes.has(kind["stroke"]) or (load("res://modules/ambachten/%s.tres" % kind["id"]) as Resource).get("mods").has("slag." + str(kind["stroke"])), kind["stroke"])
 		_expect("%s has a place to start on the web" % kind["id"], web.nodes.any(func(n: Webknoop) -> bool: return n.size == "start" and n.start_for == kind["id"]), "")
 	_expect("may change without waves", classes.can_change(), classes.can_change())
 	_expect("default class without waves", classes.class_of(me) == "mepper", classes.class_of(me))
@@ -96,8 +97,16 @@ func _run() -> void:
 	_near("hardrijder runs faster", kolvers.local_kolver().config.max_speed / base_run, 1.0 + float(granted["loop.snelheid"]))
 	_expect("hardrijder holds 3 blasts", blast.max_charges_of_local() == 3, blast.max_charges_of_local())
 
+	stroke.select("rol")
+	_expect("nobody else has the ratelslag", not "ratel" in stroke.kind_ids() and not stroke.request_strike("ratel", 1.0), stroke.kind_ids())
+	classes.request_class("ratelaar")
+	await _ticks(2)
+	_expect("a ratelaar has it, in hand at once", stroke.current_kind() == "ratel" and stroke.kind_ids().size() == 4, stroke.kind_ids())
+	_expect("the ratelaar's other strokes hurt less", float(mods.total(me, &"slag.schade")) < 0.0, mods.total(me, &"slag.schade"))
+
 	classes.request_class("mepper")
 	await _ticks(2)
+	_expect("without the class the ratelslag is gone", not "ratel" in stroke.kind_ids() and stroke.current_kind() == "drijf", stroke.current_kind())
 	_expect("a mepper again", classes.class_of(me) == "mepper", classes.class_of(me))
 	_near("mepper schade", mods.total(me, &"slag.schade"), 0.5)
 	_near("mepper kracht", mods.total(me, &"slag.kracht"), 0.15)

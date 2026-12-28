@@ -87,6 +87,7 @@ extends "res://core/module.gd"
 ##   (bouwmenu_1..9), both mouse buttons, the mouse wheel, Esc and every other key press.
 
 const InputUtil = preload("res://core/input_util.gd")
+const Pad = preload("res://core/pad.gd")
 const Clock = preload("res://core/clock.gd")
 
 ## The services whose kinds the menu lists, in this order.
@@ -123,6 +124,9 @@ const SLOT_KEYS := 9
 ## Letting go of the wheel key within this many seconds, without steering,
 ## is a tap: it puts away what is in hand.
 @export_range(0.0, 1.0, 0.01) var tap_seconds := 0.25
+## On a controller the right stick points straight at a kind. Nearer the
+## middle than this it says nothing, and what it pointed at last stays.
+@export_range(0.2, 0.95, 0.01) var stick_from := 0.5
 
 ## The group the wheel opens on: the one of the kind taken up last.
 var _group := ""
@@ -145,10 +149,16 @@ var _opened_at := 0.0
 ## Mouse buttons pressed while the wheel was open: their release is not for
 ## anyone else either.
 var _swallow: Dictionary = {}
+var _stick_out := false
 
 
 func _module_setup() -> void:
 	InputUtil.ensure_key(&"bouwmenu_wiel", KEY_Q)
+	InputUtil.ensure_pad(&"bouwmenu_wiel", JOY_BUTTON_RIGHT_SHOULDER)
+	InputUtil.ensure_stick(&"bouwmenu_links", JOY_AXIS_RIGHT_X, -1.0)
+	InputUtil.ensure_stick(&"bouwmenu_rechts", JOY_AXIS_RIGHT_X, 1.0)
+	InputUtil.ensure_stick(&"bouwmenu_op", JOY_AXIS_RIGHT_Y, -1.0)
+	InputUtil.ensure_stick(&"bouwmenu_neer", JOY_AXIS_RIGHT_Y, 1.0)
 	for slot in SLOT_KEYS:
 		InputUtil.ensure_key(_slot_action(slot), (KEY_1 + slot) as Key)
 	ctx.bus.on(&"towers.mode", _on_mode)
@@ -221,6 +231,8 @@ func pick_slot(slot: int) -> bool:
 
 
 func wheel_key() -> String:
+	if Pad.active:
+		return Pad.word(&"bouwmenu_wiel", "")
 	for event: InputEvent in InputMap.action_get_events(&"bouwmenu_wiel"):
 		var key := event as InputEventKey
 		if key == null:
@@ -268,6 +280,7 @@ func open_wheel() -> bool:
 	_hover_group = ""
 	_hover = ""
 	_steered = false
+	_stick_out = false
 	_opened_at = Clock.now()
 	_rest_stroke()
 	ctx.bus.emit(&"buildmenu.opened", {"group": _shown})
@@ -280,6 +293,20 @@ func steer(delta: Vector2) -> void:
 	if not _open:
 		return
 	_pointer = (_pointer + delta).limit_length(1.0)
+	_retarget()
+
+
+## The stick's way of steering: it points, where the mouse pushes.
+func _steer_with_stick() -> void:
+	var stick := Input.get_vector(&"bouwmenu_links", &"bouwmenu_rechts", &"bouwmenu_op", &"bouwmenu_neer", 0.0)
+	if stick.length() < stick_from:
+		_stick_out = false
+		return
+	if not _stick_out:
+		# A new push starts from the middle: it may choose any group.
+		_stick_out = true
+		_hover_group = ""
+	_pointer = stick.limit_length(1.0)
 	_retarget()
 
 
@@ -545,6 +572,11 @@ func _wheel_input(event: InputEvent) -> void:
 			var slot := _slot_pressed(event)
 			if slot >= 0:
 				pick_slot(slot)
+	elif event is InputEventJoypadButton and event.is_pressed():
+		if event.button_index == Pad.TRIGGER_RIGHT:
+			close_wheel(true)
+		elif event.button_index == Pad.TRIGGER_LEFT or event.is_action_pressed(&"ui_cancel"):
+			close_wheel(false)
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -555,6 +587,8 @@ func _process(_delta: float) -> void:
 	# book opens, the window loses focus.
 	if _open and _by_key and (Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not Input.is_action_pressed(&"bouwmenu_wiel")):
 		close_wheel(false)
+	if _open and _by_key and Pad.active:
+		_steer_with_stick()
 
 
 func _slot_action(slot: int) -> StringName:

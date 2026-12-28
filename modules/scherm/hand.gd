@@ -20,12 +20,16 @@ extends Control
 ## a piece made to measure as its ghost has it now ({cost}); without it the
 ## price is the kind's.
 
+const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
 const SLAGVAK := preload("res://modules/scherm/slagvak.tscn")
 ## The part of %Doen that shows each key of hand_keys().
 const KEY_PARTS := {"place": "Plaatsen", "turn": "Draaien", "wheel": "Passen", "back": "Wegleggen"}
+
+## The action that names the key of each of those parts on a controller.
+const PAD_ACTIONS := {"place": &"bouwsels_plaats", "turn": &"bouwsels_draai", "wheel": &"bouwsels_op", "back": &"bouwsels_terug"}
 
 ## The seal behind a letter, for a stroke or a kind without a picture.
 @export var seal_colour := Color(0.76, 0.6, 0.38)
@@ -36,6 +40,9 @@ const KEY_PARTS := {"place": "Plaatsen", "turn": "Draaien", "wheel": "Passen", "
 @export var resting_text := "Nog %s s"
 ## The stroke with the ball it will play, when towers eat that ball.
 @export var with_ball_text := "%s met %s"
+## A rest shorter than this many seconds in all is not shown: a stroke that
+## goes on by itself would make the panel flicker.
+@export_range(0.0, 3.0, 0.05) var least_rest := 0.5
 
 var ctx: RefCounted
 
@@ -46,6 +53,7 @@ var rest := 0.0
 
 var _shown := ""  # what the picture shows, so it is looked up once
 var _key_words: Dictionary = {}  # key of KEY_PARTS -> the word hand.tscn gives it
+var _key_names: Dictionary = {}  # key of KEY_PARTS -> the key hand.tscn gives it
 var _others: Array[Control] = []
 
 @onready var _picture: Plaatje = %Plaatje
@@ -93,6 +101,8 @@ func frame() -> void:
 		if found is Dictionary:
 			left = maxf(float(found.get("left", 0.0)), 0.0)
 			total = maxf(float(found.get("total", 0.0)), left)
+			if total < least_rest:
+				left = 0.0
 	rest = left / total if left > 0.0 else 0.0
 	_bar.value = 1.0 - rest
 	_bar.theme_type_variation = &"BalkGoud" if rest <= 0.0 else &"Balk"
@@ -153,6 +163,10 @@ func _show_kind(kind: Dictionary) -> void:
 		if not _key_words.has(key):
 			_key_words[key] = word.text
 		word.text = str(_key_words[key])
+		var cap := part.get_node(^"Kap/Toets") as Label
+		if not _key_names.has(key):
+			_key_names[key] = cap.text
+		cap.text = Pad.word(PAD_ACTIONS[key], str(_key_names[key]))
 		if keys is Dictionary and (keys as Dictionary).has(key):
 			part.visible = str(keys[key]) != ""
 			if part.visible:
@@ -218,8 +232,9 @@ func _show_others(strokes: Array[Dictionary]) -> void:
 		var stroke_id := str(stroke.get("id", ""))
 		var label := str(stroke.get("label", stroke_id.capitalize()))
 		var node := _others[index]
-		(node.get_node(^"%Toets") as Label).text = str(stroke["key"])
-		(node.get_node(^"%Kap") as Control).visible = by_key and stroke["key"] != ""
+		# A controller has no number keys: the D-pad goes through the strokes.
+		(node.get_node(^"%Toets") as Label).text = Pad.word(&"slag_cycle", str(stroke["key"]))
+		(node.get_node(^"%Kap") as Control).visible = index == 0 if Pad.active else by_key and stroke["key"] != ""
 		(node.get_node(^"%Naam") as Label).text = label
 		var picture := node.get_node(^"%Plaatje") as Plaatje
 		var texture := Plaatje.find(stroke.get("icon"), ["slag_" + stroke_id])

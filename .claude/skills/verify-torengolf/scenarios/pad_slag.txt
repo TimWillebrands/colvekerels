@@ -1,0 +1,61 @@
+# Speelgoed with a controller only: take the pointer, walk, sprint, look,
+# strike, change stroke, blast, jump, crouch.
+# args: --ruleset=speelgoed
+wait 3
+pad A                       # the first button only takes the pointer
+wait 0.5
+state start
+expect start mouse_captured == true
+stick left 0 -1
+wait 0.8
+state loopt
+expect loopt kolver_speed > 2
+pad L3                      # one click sprints on
+wait 0.6
+state sprint
+expect sprint kolver_speed > loopt.kolver_speed
+stick left 0 0
+wait 0.8
+stick right 1 0
+wait 0.4
+stick right 0 0
+state gedraaid
+expect gedraaid view_yaw != start.view_yaw
+pad RT down
+wait 0.6
+state laadt
+shot 01_laadt
+expect laadt stroke_charge > 0.2
+pad B                       # crouch neither frees the pointer nor drops the stroke
+state gebukt
+expect gebukt mouse_captured == true
+expect gebukt stroke_charge > laadt.stroke_charge
+pad RT up
+wait 0.5
+state geslagen
+expect geslagen strokes == 1
+pad DRIGHT
+state volgende
+expect volgende stroke != start.stroke
+pad DLEFT
+state vorige
+expect vorige stroke == start.stroke
+wait 1
+state voor_sprong
+pad LB down
+wait 0.2
+state sprong
+expect sprong kolver_y > voor_sprong.kolver_y
+pad LB up
+wait 1
+stick right 0 1
+wait 1.2
+stick right 0 0
+state naar_beneden
+expect naar_beneden view_pitch < -1.2
+pad LT
+wait 0.25
+state knal
+expect knal kolver_y > start.kolver_y
+expect knal blast_charges < start.blast_charges
+quit

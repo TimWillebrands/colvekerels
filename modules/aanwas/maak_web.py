@@ -2,7 +2,7 @@
 """Writes modules/aanwas/groeiweb.tres, the growth web of the aanwas module.
 
 The layout is computed: five rings of nodes run round the whole web, one sector
-of them per class. The five starts lie inside the first ring, the `meester`
+of them per class. The starts lie inside the first ring, the `meester`
 nodes (keystones, which change a rule) on the last, among other nodes. Links
 run along the rings and across from ring to ring, but not everywhere: which
 ones is searched (search_links) so that nothing is a dead end or a lone thread
@@ -50,6 +50,7 @@ TEXTS = {
     "slag.zuig": "Boogslag trekt geesten {u} harder aan",
     "slag.ketting": "Velt de bal een geest, dan zoekt hij de volgende, tot {c} keer",
     "slag.jacht": "Wie je velt, barst: {u} van zijn leven als schade binnen 3,5 meter",
+    "slag.spreiding": "Ratelslag strooit {u} strakker",
     "slag.drieling": "Naast elke nieuwe bal gaan er {c} mee, elk op 60% kracht",
     "bal.vuur": "De bal zet in brand: {p} schade in 4 seconden",
     "bal.vorst": "De bal maakt geesten 2,5 seconden {u} trager",
@@ -309,6 +310,13 @@ BRIDGES = [
      ("hamerslag", "Hamerslag", {"slag.schade": 0.08, "bouw.toren_schade": 0.05}, {"elleboog": 1, "armen": 0.06})],
 ]
 
+# A class without a sector of its own: its start lies on the border after an arm
+# and leads to the first nodes on both sides. It has no masters of its own, and
+# no way from it to one is shorter than its neighbours' ways.
+GUESTS = [
+    {"class": "ratelaar", "after": 4, "start": ("knikkerzak", "Knikkerzak", {"slag.schade": 0.03, "slag.spreiding": 0.15})},
+]
+
 # Which node stands where: per ring, from the class before to the class after.
 SLOTS = [
     ["prev0", "mid0", "next0"],
@@ -504,6 +512,12 @@ def search_links():
 for a, b in search_links():
     by_id[b]["links"].append(a)
 
+for guest in GUESTS:
+    before, after = branches[guest["after"]], branches[(guest["after"] + 1) % len(ARMS)]
+    start = add(guest["start"], polar(START_R, ARMS[guest["after"]]["angle"] + sector / 2), "start", guest["class"])
+    for first in (before["next"][0], after["prev"][0]):
+        by_id[first]["links"].append(start)
+
 
 # --- checks ---------------------------------------------------------------
 
@@ -512,8 +526,11 @@ assert closest >= 70, "two nodes are only %.0f apart" % closest
 neighbours = around([(n["id"], other) for n in nodes for other in n["links"]])
 for arm, made in zip(ARMS, branches):
     away = walk(neighbours, arm["start"][0])
-    assert len(away) == len(nodes) - len(ARMS) + 1, "not every node can be reached from " + arm["class"]
+    assert len(away) == len(nodes) - len(ARMS) - len(GUESTS) + 1, "not every node can be reached from " + arm["class"]
     print("%-12s %s" % (arm["class"], ", ".join("%s %d" % (ids[-1], away[ids[-1]]) for ids in made.values())))
+for guest in GUESTS:
+    away = walk(neighbours, guest["start"][0])
+    assert all(away[made[-1]] >= EDGE[0] for ids in branches for made in ids.values()), "too short a way from " + guest["class"]
 # What a groot or a meester node lets its player wear, nothing else does.
 for n in nodes:
     if n["size"] in ("groot", "meester"):

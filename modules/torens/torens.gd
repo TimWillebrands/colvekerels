@@ -71,6 +71,7 @@ extends "res://core/module.gd"
 
 const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const InputUtil = preload("res://core/input_util.gd")
+const Pad = preload("res://core/pad.gd")
 const Layers = preload("res://core/layers.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
@@ -154,6 +155,9 @@ func _module_setup() -> void:
 	InputUtil.ensure_key(&"torens_verkoop", KEY_X)
 	InputUtil.ensure_mouse(&"torens_plaats", MOUSE_BUTTON_LEFT)
 	InputUtil.ensure_mouse(&"torens_terug", MOUSE_BUTTON_RIGHT)
+	InputUtil.ensure_pad(&"torens_verkoop", JOY_BUTTON_X)
+	InputUtil.ensure_pad(&"torens_plaats", Pad.TRIGGER_RIGHT)
+	InputUtil.ensure_pad(&"torens_terug", Pad.TRIGGER_LEFT)
 	for scene in tower_scenes:
 		if scene == null:
 			continue

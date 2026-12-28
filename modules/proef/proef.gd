@@ -49,6 +49,7 @@ extends "res://core/module.gd"
 ## Keys: G (proef_bronnen), H (proef_wis).
 
 const InputUtil = preload("res://core/input_util.gd")
+const Pad = preload("res://core/pad.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 
 const POST_GROUP := &"oefenpop"
@@ -99,6 +100,8 @@ var _peak := 0.0
 func _module_setup() -> void:
 	InputUtil.ensure_key(&"proef_bronnen", KEY_G)
 	InputUtil.ensure_key(&"proef_wis", KEY_H)
+	InputUtil.ensure_pad(&"proef_bronnen", JOY_BUTTON_Y)
+	InputUtil.ensure_pad(&"proef_wis", JOY_BUTTON_DPAD_DOWN)
 	ctx.net.on_event(&"proef:ask", _host_on_ask)
 	ctx.net.on_event(&"proef:post", _on_post)
 	ctx.net.on_event(&"proef:state", _on_state)
@@ -499,6 +502,8 @@ func _number(value: float) -> String:
 
 
 func _key_of(action: StringName) -> String:
+	if Pad.active:
+		return Pad.word(action, "?")
 	for event in InputMap.action_get_events(action):
 		if event is InputEventKey:
 			var key := event as InputEventKey

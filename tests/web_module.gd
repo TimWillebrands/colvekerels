@@ -5,8 +5,8 @@ extends "res://core/module.gd"
 ##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
 ##       --level=res://tests/oefenbaan.tscn --with=test:res://tests/web_module.gd
 ##
-## One web, five starts, one for every class. Every node is reached from every
-## start; each class has three masters at 10 to 12 points, and no other class
+## One web, six starts, one for every class. Every node is reached from every
+## start; each class but the Ratelaar, a guest between two others, has three masters at 10 to 12 points, and no other class
 ## comes to them sooner. It is a web, not a bundle of spokes: no dead ends, any
 ## one link may go and all still hangs together, and who holds one master has
 ## the next one near. Every key is read by some module or stands in docs/spelontwerp.md,
@@ -63,7 +63,7 @@ func _shape() -> void:
 	_expect("every node has its own id", ids.size() == _web.nodes.size(), ids.size())
 	_expect("about 150 nodes, 15 of them masters", absi(ids.size() - 150) <= 10 and count["meester"] == 15 and count["groot"] == 15, count)
 	var without := _kinds.filter(func(kind: Resource) -> bool: return not starts.has(kind.get("id")))
-	_expect("a start for each of five classes", _kinds.size() == 5 and starts.size() == 5 and without.is_empty(), starts)
+	_expect("a start for each of six classes", _kinds.size() == 6 and starts.size() == 6 and without.is_empty(), starts)
 	var loose: Array[String] = []
 	for kind: Resource in _kinds:
 		for id: String in ids:

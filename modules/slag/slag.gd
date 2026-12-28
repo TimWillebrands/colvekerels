@@ -11,6 +11,11 @@ extends "res://core/module.gd"
 ## refuses a stroke that comes sooner. `early_seconds` lets a stroke through
 ## that latency brought a little too soon, without making the average faster.
 ##
+## A kind that is `automatic` goes on striking for as long as the button is held,
+## at full speed and without a wind-up; its balls stray by `spread_deg`, which
+## the host rolls. A kind that `needs` a bonus is only there for the players who
+## have it: gaining it takes that stroke up, losing it puts it away.
+##
 ## A struck ball counts as its stroke until it comes to rest or is struck
 ## again. What it does to a spirit follows from the kind, from how far it flew
 ## since and from its growth; the spirits module asks for it with boost().
@@ -37,6 +42,8 @@ extends "res://core/module.gd"
 ##
 ## A dazed kolver ("kolver.dazed") cannot begin a stroke and loses the one it
 ## winds up; the host refuses what still comes.
+##   slag.spreiding spread of an automatic kind: spread_deg / (1 + v)  (host)
+##   and whatever a kind `needs`, such as slag.ratel        (local and host)
 ## Service "stroke":
 ##   kinds() -> Array[Dictionary]   [{id, label, hint, icon, cooldown}] in the
 ##                          order they cycle; icon is a Texture2D or null,
@@ -75,9 +82,11 @@ extends "res://core/module.gd"
 ## for, before the host answers, "stroke.denied" {peer, left} when they try too
 ## soon or the host did not take the stroke, and "stroke.selected" {peer, kind}.
 ## Keys: left mouse (slag_strike), R (slag_cycle), the mouse wheel, and 1 to 9
-## (slag_kies_1 and on) for as many kinds as there are.
+## (slag_kies_1 and on) for as many kinds as there are. Listens to
+## "mods.changed" for the kinds that need a bonus.
 
 const InputUtil = preload("res://core/input_util.gd")
+const Pad = preload("res://core/pad.gd")
 const Soort = preload("res://modules/slag/slag_soort.gd")
 const Layers = preload("res://core/layers.gd")
 
@@ -168,6 +177,9 @@ var _due: Dictionary = {}
 var _dazed: Dictionary = {}
 ## Ball id -> the Shot it was last struck with, while in play.
 var _shots: Dictionary = {}
+## Ids of the kinds that need a bonus and that the local player has now.
+var _granted: Array[String] = []
+var _rng := RandomNumberGenerator.new()
 var _zoom := 1.0
 var _dots: MultiMeshInstance3D
 var _ring: MeshInstance3D
@@ -185,6 +197,9 @@ func _ready() -> void:
 func _module_setup() -> void:
 	InputUtil.ensure_mouse(&"slag_strike", MOUSE_BUTTON_LEFT)
 	InputUtil.ensure_key(&"slag_cycle", KEY_R)
+	InputUtil.ensure_pad(&"slag_strike", Pad.TRIGGER_RIGHT)
+	InputUtil.ensure_pad(&"slag_cycle", JOY_BUTTON_DPAD_RIGHT)
+	InputUtil.ensure_pad(&"slag_vorige", JOY_BUTTON_DPAD_LEFT)
 	for index in mini(soorten.size(), 9):
 		InputUtil.ensure_key(_number_action(index), (KEY_1 + index) as Key)
 	ctx.net.on_event(&"slag:strike", _host_on_strike)
@@ -193,6 +208,7 @@ func _module_setup() -> void:
 	# From the bus, as the spirits module does, so a stroke counts whoever tells it.
 	ctx.bus.on(&"stroke.struck", _remember)
 	ctx.bus.on(&"kolver.dazed", _on_dazed)
+	ctx.bus.on(&"mods.changed", _on_mods_changed)
 	ctx.provide(&"stroke", self)
 	if not ctx.headless and show_arc:
 		_make_arc()
@@ -202,20 +218,18 @@ func _module_setup() -> void:
 
 func kinds() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
-	for soort in soorten:
-		if soort != null:
-			found.append({
-				"id": soort.id, "label": soort.label, "hint": soort.hint, "icon": soort.icon,
-				"cooldown": _cooldown_of(soort, ctx.net.local_id()),
-			})
+	for soort in _available():
+		found.append({
+			"id": soort.id, "label": soort.label, "hint": soort.hint, "icon": soort.icon,
+			"cooldown": _cooldown_of(soort, ctx.net.local_id()),
+		})
 	return found
 
 
 func kind_ids() -> Array[String]:
 	var ids: Array[String] = []
-	for soort in soorten:
-		if soort != null:
-			ids.append(soort.id)
+	for soort in _available():
+		ids.append(soort.id)
 	return ids
 
 
@@ -225,8 +239,9 @@ func current_kind() -> String:
 
 
 func select(id: String) -> bool:
-	for index in soorten.size():
-		if soorten[index] != null and soorten[index].id == id:
+	var available := _available()
+	for index in available.size():
+		if available[index].id == id:
 			_choose(index)
 			return true
 	return false
@@ -264,7 +279,7 @@ func predict(kind: String, power: float) -> Dictionary:
 func request_strike(kind: String, power: float) -> bool:
 	var kolvers := ctx.service(&"kolvers")
 	var soort := _find(kind)
-	if kolvers == null or soort == null:
+	if kolvers == null or soort == null or not _has(ctx.net.local_id(), soort):
 		return false
 	var aim: Dictionary = kolvers.local_aim()
 	if aim.is_empty():
@@ -392,7 +407,7 @@ func _host_on_strike(sender: int, data: Variant) -> void:
 		return
 	var request: Dictionary = data
 	var soort := _find(str(request.get("kind", "")))
-	if soort == null:
+	if soort == null or not _has(sender, soort):
 		return
 	var found: Variant = kolvers.position_of(sender)
 	if found == null:
@@ -408,7 +423,7 @@ func _host_on_strike(sender: int, data: Variant) -> void:
 		ctx.net.send_to(sender, &"slag:refused", float(_due.get(sender, 0.0)) - _now)
 		return
 	var at: Vector3 = found
-	var power := clampf(float(request.get("power", 0.0)), 0.05, 1.0)
+	var power := 1.0 if soort.automatic else clampf(float(request.get("power", 0.0)), 0.05, 1.0)
 	var yaw := float(request.get("yaw", 0.0))
 	var pitch := clampf(float(request.get("pitch", 0.0)), -1.45, 1.45)
 
@@ -417,11 +432,11 @@ func _host_on_strike(sender: int, data: Variant) -> void:
 		return
 
 	var launch := _launch(soort, power, at, yaw, pitch, sender, true)
-	var velocity: Vector3 = launch["velocity"]
+	var velocity := _stray(launch["velocity"], soort, sender)
 	var ball_id: int = launch["ball"]
 	var teed := ball_id < 0
 	if teed:
-		ball_id = balls.spawn_ball(launch["from"], velocity, tee_ball, soort.spin)
+		ball_id = balls.spawn_ball(launch["from"], velocity, _tee_of(soort), soort.spin)
 	else:
 		balls.strike_ball(ball_id, velocity, soort.spin)
 	ctx.net.broadcast(&"slag:struck", {"peer": sender, "ball": ball_id, "kind": soort.id, "power": power, "share": 1.0})
@@ -439,8 +454,13 @@ func _strike_beside(peer_id: int, soort: Soort, power: float, from: Vector3, vel
 	for index in maxi(roundi(float(mods.total(peer_id, &"slag.drieling"))), 0):
 		var step := float(floori(index / 2.0) + 1) * (1.0 if index % 2 == 0 else -1.0)
 		var turned := velocity.rotated(Vector3.UP, deg_to_rad(-extra_spread * step))
-		var ball_id: int = balls.spawn_ball(from + side * extra_apart * step, turned, tee_ball, soort.spin)
+		var ball_id: int = balls.spawn_ball(from + side * extra_apart * step, turned, _tee_of(soort), soort.spin)
 		ctx.net.broadcast(&"slag:struck", {"peer": peer_id, "ball": ball_id, "kind": soort.id, "power": power, "share": extra_share})
+
+
+## The ball a new one of this kind is.
+func _tee_of(soort: Soort) -> String:
+	return soort.ball if soort.ball != "" else tee_ball
 
 
 ## How a stroke leaves: {velocity, from, ball}. `ball` is the ball in reach
@@ -453,7 +473,7 @@ func _launch(soort: Soort, power: float, at: Vector3, yaw: float, pitch: float, 
 	var mods := ctx.service(&"mods")
 	if mods != null and mods.has_method("total"):
 		var bonus := float(mods.total(peer_id, &"slag.kracht"))
-		if power >= full_power:
+		if power >= full_power and not soort.automatic:
 			bonus += float(mods.total(peer_id, &"slag.vol"))
 		speed *= 1.0 + clampf(bonus, -0.5, 2.0)
 	var forward := Basis(Vector3.UP, yaw) * Vector3.FORWARD
@@ -461,7 +481,7 @@ func _launch(soort: Soort, power: float, at: Vector3, yaw: float, pitch: float, 
 
 	# Play the nearest ball in reach, or tee a new one.
 	var from := at + forward * tee_forward + Vector3.UP * tee_up
-	var ball_id := _ball_in_reach(at, yaw)
+	var ball_id := _ball_in_reach(at, yaw) if soort.ball == "" else -1
 	if ball_id >= 0:
 		var found: Variant = ctx.service(&"balls").ball_position(ball_id)
 		if found is Vector3:
@@ -482,7 +502,8 @@ func _ball_in_reach(at: Vector3, yaw: float) -> int:
 
 func foot_ball() -> Dictionary:
 	var aim := _local_aim()
-	if aim.is_empty():
+	var soort := _current()
+	if aim.is_empty() or (soort != null and soort.ball != ""):
 		return {}
 	var ball_id := _ball_in_reach(aim["at"], aim["yaw"])
 	var balls := ctx.service(&"balls")
@@ -490,6 +511,20 @@ func foot_ball() -> Dictionary:
 	if not (at is Vector3):
 		return {}
 	return {"ball": ball_id, "kind": str(balls.ball_kind(ball_id)) if balls.has_method(&"ball_kind") else "", "pos": at}
+
+
+## Host: where a ball of a kind with spread really goes: somewhere in a cone
+## around the aim, nearer its middle more often than its edge.
+func _stray(velocity: Vector3, soort: Soort, peer_id: int) -> Vector3:
+	var spread := deg_to_rad(soort.spread_deg)
+	if spread <= 0.0 or velocity.is_zero_approx():
+		return velocity
+	var mods := ctx.service(&"mods")
+	if mods != null and mods.has_method("total"):
+		spread /= maxf(1.0 + float(mods.total(peer_id, &"slag.spreiding")), 0.25)
+	var side := velocity.cross(Vector3.UP)
+	side = side.normalized() if side.length_squared() > 0.0001 else Vector3.RIGHT
+	return velocity.rotated(side, _rng.randf() * spread).rotated(velocity.normalized(), _rng.randf() * TAU)
 
 
 ## Follow a ball from `from` until it touches layer WORLD, it has come
@@ -562,12 +597,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_charging = true
 			_charge = 0.0
 	elif event.is_action_released(&"slag_strike") and _charging:
-		_charging = false
-		request_strike(current_kind(), clampf(_charge, 0.05, 1.0))
-		_charge = 0.0
+		var automatic := _current() != null and _current().automatic
+		if not automatic:
+			request_strike(current_kind(), clampf(_charge, 0.05, 1.0))
+		cancel()
 	elif event.is_action_pressed(&"slag_cycle"):
 		_cycle(1)
-	elif event.is_action_pressed(&"ui_cancel"):
+	elif event.is_action_pressed(&"slag_vorige"):
+		_cycle(-1)
+	elif event.is_action_pressed(&"ui_cancel") and not event is InputEventJoypadButton:
 		cancel()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -575,7 +613,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_cycle(-1)
 	elif event is InputEventKey and not event.echo:
-		for index in mini(soorten.size(), 9):
+		for index in mini(_available().size(), 9):
 			if event.is_action_pressed(_number_action(index)) and not _wheel_open():
 				_choose(index)
 				get_viewport().set_input_as_handled()
@@ -584,14 +622,28 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	_now += delta
 	if ctx != null:
+		_repeat()
 		_grow(delta)
+
+
+## The next ball of an automatic stroke, while the button is held.
+func _repeat() -> void:
+	if not _charging:
+		return
+	var soort := _current()
+	if soort == null or not soort.automatic:
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		cancel()  # a screen opened: its release may never come here
+	elif _now >= _ready_at:
+		request_strike(soort.id, 1.0)
 
 
 func _process(delta: float) -> void:
 	if ctx == null:
 		return
 	if _charging:
-		_charge = minf(_charge + delta / _windup(), 1.0)
+		_charge = 1.0 if _current() != null and _current().automatic else minf(_charge + delta / _windup(), 1.0)
 	if not is_equal_approx(_charge, _told_charge):
 		_told_charge = _charge
 		ctx.bus.emit(&"stroke.windup", {"peer": ctx.net.local_id(), "charge": _charge})
@@ -757,13 +809,18 @@ func _draw_arc() -> void:
 
 
 func _cycle(step: int) -> void:
-	if not soorten.is_empty():
-		_choose(posmod(_kind_index + step, soorten.size()))
+	var count := _available().size()
+	if count > 0:
+		_choose(posmod(_kind_index + step, count))
 
 
 ## Every way of choosing a stroke ends here. Puts away a building in hand.
 func _choose(index: int) -> void:
+	var was := _current()
 	_kind_index = index
+	# No full wind-up for free out of an automatic stroke, nor the other way.
+	if _charging and was != null and was.automatic != _current().automatic:
+		cancel()
 	var menu := ctx.service(&"buildmenu")
 	if menu != null and menu.has_method(&"pick") and menu.has_method(&"selected") and str(menu.selected()) != "":
 		menu.pick("")
@@ -779,10 +836,44 @@ func _number_action(index: int) -> StringName:
 	return StringName("slag_kies_%d" % (index + 1))
 
 
+## The kind in hand; `_kind_index` counts the kinds the local player has.
 func _current() -> Soort:
-	if soorten.is_empty():
-		return null
-	return soorten[posmod(_kind_index, soorten.size())]
+	var available := _available()
+	return available[posmod(_kind_index, available.size())] if not available.is_empty() else null
+
+
+## The kinds the local player has, in their order.
+func _available() -> Array[Soort]:
+	return soorten.filter(func(soort: Soort) -> bool:
+		return soort != null and (soort.needs == "" or _granted.has(soort.id)))
+
+
+func _has(peer_id: int, soort: Soort) -> bool:
+	if soort.needs == "":
+		return true
+	var mods := ctx.service(&"mods")
+	return mods != null and mods.has_method("total") and float(mods.total(peer_id, StringName(soort.needs))) > 0.0
+
+
+## Local: a stroke that needs a bonus came or went with it. One that comes is
+## taken up; when the one in hand goes, the first is. Any other stays in hand.
+func _on_mods_changed(_data: Dictionary) -> void:
+	var before := _granted
+	var held := current_kind()
+	_granted = []
+	var gained := ""
+	for soort in soorten:
+		if soort != null and soort.needs != "" and _has(ctx.net.local_id(), soort):
+			_granted.append(soort.id)
+			if not before.has(soort.id):
+				gained = soort.id
+	if _granted == before:
+		return
+	cancel()
+	var kept := kind_ids().find(gained if gained != "" else held)
+	_kind_index = maxi(kept, 0)
+	if current_kind() != held:
+		ctx.bus.emit(&"stroke.selected", {"peer": ctx.net.local_id(), "kind": current_kind()})
 
 
 func _find(id: String) -> Soort:

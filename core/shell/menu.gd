@@ -55,7 +55,8 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
-	if event.is_action_pressed(&"ui_cancel"):
+	# B on a controller is "back", and here there is nothing to go back to.
+	if event.is_action_pressed(&"ui_cancel") and not event is InputEventJoypadButton:
 		get_viewport().set_input_as_handled()
 		quit_requested.emit()
 	elif _address.has_focus() and event.is_action_pressed(&"ui_up", true):

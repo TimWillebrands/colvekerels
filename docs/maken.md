@@ -45,6 +45,14 @@ first match only; a journey brings its own.
 
 Rebind keys in Project Settings, Input Map.
 
+**The controller.** `pad_turn_speed`, `pad_tilt_speed`, `pad_curve`,
+`pad_dead_zone` and `pad_invert_y` are on the `kolvers` module, `stick_from` of
+the build wheel on `bouwmenu`. A module gives its actions a button with
+`ensure_pad` and a stick with `ensure_stick` (`core/input_util.gd`), unless the
+Input Map has a controller button for that action already. Bind a trigger as the
+button `Pad.TRIGGER_LEFT` or `Pad.TRIGGER_RIGHT`: `core/pad.gd` makes one clean
+press of its many events. `Pad.word(action, key)` names the control on screen.
+
 ## Where to change what
 
 Almost everything is a scene or a property. Code is for behaviour.
@@ -111,7 +119,7 @@ For a match:
 | The panel that shows what is in hand | `modules/scherm/hand.tscn`, `slagvak.tscn` (another stroke beside it) | The nodes, and on the root `ready_text`, `resting_text`, `too_dear_colour`, `seal_colour`. The ring of a resting club is on `speelbeeld.tscn`, node `Vizier` (`rest_radius`, `rest_colour`). |
 | Where the book opens | a `Gildetafel` in the level; `modules/scherm/scherm.tscn` | On the piece `reach`, `reach_height`, the Sign and the Lantern group. On the module, Guild table: `table_opens_book`, `table_visit_ends_seconds`, `table_text`; and `pick_class_at_start`. |
 | A class: bonuses, text, look, colour | `modules/ambachten/*.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
-| How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/pop.tscn`; the scenes of the five classes inherit it | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
+| How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/pop.tscn`; the scenes of the classes inherit it | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
 | The movements themselves, and the doll's parts | `art/kolver_pop-NN.crocotile` | The Theatre acts and the prefabs, then publish again. See "A figure that moves". |
 | What makes a kolver swing or hammer | any ruleset in `rulesets/`, node `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
 | The growth web: nodes, bonuses, what they show on the doll, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `shows` (a name of `trimmings` or `accents` on `pop.tscn` and an amount), `links`, `position`, `size` and `start_for`. `maak_web.py` beside it lays out a new web from its tables (and overwrites edits). |
@@ -635,9 +643,11 @@ muted guitars and double kick. Between waves the outer voices sing in
 long notes. Choose Springtij in Muziekkamer or run with `--muziek=springtij`.
 
 `gildehof` is the piece of the hub, and not a match: one act, no ending.
-Its lull is what plays there (a strain of each of the original three tracks in turn,
-slowly, in G), and its own phrases are a dance for when spirits walk the
-range.
+Its lull is what plays there, a quiet round of a little over five minutes:
+music box and lute with a strain of the other tracks, an echoing guitar in
+E minor that slowly gathers bass, strings and soft drums, the recorder, then
+glass, bells, choir and flute over one low G, and the lute again. Its own
+phrases are a dance for when spirits walk the range.
 
 To write a track, copy one in `tools/schrijf_stukken.gd`: there the tracks
 are text, with what each part is for, and
@@ -749,7 +759,7 @@ modules/     gameplay: every folder can be deleted or replaced
   knal/        the blast
   hud/         debug overlay (F3)
   waarden/     bonuses by name, per player and for the team ("mods")
-  ambachten/   the five classes
+  ambachten/   the six classes
   aanvoer/     the supply: veins, balls of iron, peat and amber, feeding
   agenda/      the lesson of the first level
   bestorming/  an attack: nests, what they send, the heart

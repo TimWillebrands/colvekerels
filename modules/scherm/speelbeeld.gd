@@ -10,6 +10,7 @@ extends Control
 ## While the build wheel is open the hand panel, the hint line, the crosshair
 ## and the wave board make room for it.
 
+const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 const Vizier = preload("res://modules/scherm/vizier.gd")
@@ -224,6 +225,7 @@ func _refresh_wave() -> void:
 	_wave_board.visible = phase != "gewonnen" and phase != "verloren"
 	_clock.visible = phase == "eb"
 	_ask.visible = phase == "wacht" or phase == "eb"
+	(_ask.get_node(^"Kap/Toets") as Label).text = Pad.word(&"golven_next", "G")
 	_coming.visible = phase == "wacht" or phase == "eb"
 	var attack := str(Dienst.ask(ctx, &"waves", &"kind", [], "")) == "bestorming"
 	if attack:
@@ -314,11 +316,11 @@ func _refresh_player() -> void:
 	_points_cap.visible = not walk
 	if has_classes and kind == "":
 		_points.visible = true
-		_points_key.text = "C"
+		_points_key.text = Pad.word(&"scherm_ambacht", "C")
 		_points_text.text = "Kies een ambacht aan de gildetafel" if walk else "Ambacht kiezen"
 	else:
 		_points.visible = waiting != ""
-		_points_key.text = "Tab"
+		_points_key.text = Pad.word(&"scherm_boek", "Tab")
 		_points_text.text = "%s  ·  gildetafel" % waiting if walk else waiting
 
 
@@ -372,7 +374,7 @@ func _standing_hint() -> String:
 	if scherm != null and scherm.call(&"is_modal_open"):
 		return ""
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not ctx.headless:
-		return "Klik om verder te spelen"
+		return "%s om verder te spelen" % ("Druk op " + Pad.button_name(JOY_BUTTON_A) if Pad.active else "Klik")
 	if float(Dienst.ask(ctx, &"kolvers", &"dazed_left", [Dienst.local_id(ctx)], 0.0)) > 0.0:
 		return dazed_text
 	var hint := str(Dienst.ask(ctx, &"structures", &"hint", [], ""))
@@ -381,7 +383,7 @@ func _standing_hint() -> String:
 	if Dienst.ask(ctx, &"kolvers", &"on_bog_local", [], false) == true:
 		return _bog_hint()
 	if _hand.building == "" and _has_table() and bool(scherm.call(&"at_table")):
-		return "Tab  ·  Gildeboek"
+		return "%s  ·  Gildeboek" % Pad.word(&"scherm_boek", "Tab")
 	if _hand.building == "" and scherm != null and bool(scherm.call(&"at_map_table")):
 		return "M  ·  Kaart"
 	return ""
