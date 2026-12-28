@@ -48,6 +48,7 @@ SOLO="$GODOT --headless --fixed-fps 60 --path . -- --solo --seed=1 --veldtocht-t
 SPEELGOED="--ruleset=speelgoed --level=res://tests/smoke_baan.tscn"
 
 TESTS=(
+	"start|$SOLO --ruleset=proefbaan --with=test:res://tests/start_module.gd"
 	"loop|$SOLO $SPEELGOED --with=loop:res://tests/loop_module.gd"
 	"dras|$SOLO $SPEELGOED --with=dras:res://tests/dras_module.gd"
 	"veennevel|$SOLO $SPEELGOED --with=veennevel:res://tests/veennevel_module.gd"

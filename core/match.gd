@@ -13,6 +13,7 @@ const GameModule = preload("res://core/module.gd")
 
 var ctx: Context
 var modules: Array[GameModule] = []
+var _play_mode: ProcessMode
 
 
 func _ready() -> void:
@@ -24,6 +25,10 @@ func _ready() -> void:
 ## Before entering the tree: hand every module its context. `extras` are
 ## modules to add on this peer, as "name:res://module.gd" or "name:res://module.tscn".
 func attach(context: Context, extras: Array = []) -> void:
+	# The debugger can dispatch input while a module is still registering
+	# its actions. Keep the whole match idle until every module is set up.
+	_play_mode = process_mode
+	process_mode = Node.PROCESS_MODE_DISABLED
 	ctx = context
 	for extra: Variant in extras:
 		_add_extra(str(extra))
@@ -38,6 +43,7 @@ func attach(context: Context, extras: Array = []) -> void:
 func start() -> bool:
 	for module in modules:
 		module._module_setup()
+	process_mode = _play_mode
 	for module in modules:
 		module._module_start()
 	return not modules.is_empty()
