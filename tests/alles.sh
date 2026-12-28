@@ -53,6 +53,7 @@ TESTS=(
 	"dras|$SOLO $SPEELGOED --with=dras:res://tests/dras_module.gd"
 	"veennevel|$SOLO $SPEELGOED --with=veennevel:res://tests/veennevel_module.gd"
 	"opstap|$SOLO $SPEELGOED --with=opstap:res://tests/opstap_module.gd"
+	"kijker|$SOLO $SPEELGOED --with=kijker:res://tests/kijker_module.gd"
 	"surf|$SOLO $SPEELGOED --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd"
 	"glijbanen|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/glijbanen_module.gd"
 	"baan|$SOLO --ruleset=kaasmarkt --level=res://levels/kaasmarkt.tscn --with=baan:res://tests/baan_module.gd"
