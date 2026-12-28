@@ -12,7 +12,8 @@
 # Needs Godot (GODOT=/path/to/godot for another than the one on PATH), curl,
 # unzip and docker. For Windows a makensis 3 on PATH does instead of docker.
 # The package is always made in the pinned image of tools/installer/Dockerfile:
-# makepkg writes down what is installed where it runs.
+# makepkg writes down what is installed where it runs. On a Mac it also needs
+# GNU find and coreutils on PATH: see the test section of README.md for the two lines.
 #
 # The first time it downloads the official export templates of this Godot
 # (1.3 GB), checks them against the published SHA512 sums, and keeps the two
@@ -51,6 +52,8 @@ command -v "$GODOT" >/dev/null || die "no Godot: '$GODOT' not found (set GODOT=/
 for tool in curl unzip sha512sum sha256sum; do
 	command -v "$tool" >/dev/null || die "missing: $tool"
 done
+find "$0" -maxdepth 0 -printf '' 2>/dev/null && stat -c %s "$0" >/dev/null 2>&1 \
+	|| die "needs GNU find and stat (on a Mac: brew install findutils coreutils, and put both gnubin folders first on PATH)"
 NSIS=docker
 if [ "$WINDOWS" = 1 ] && command -v makensis >/dev/null; then
 	NSIS=local
@@ -83,6 +86,12 @@ NUMBER="${BASH_REMATCH[1]}"
 
 export XDG_DATA_HOME="$CACHE/godot-home/data" XDG_CONFIG_HOME="$CACHE/godot-home/config"
 TEMPLATES="$XDG_DATA_HOME/godot/export_templates/$NUMBER.stable"
+GODOT_HOME="$HOME"
+# On a Mac Godot does not look at XDG_*, only at HOME. Docker needs the real one.
+if [ "$(uname)" = Darwin ]; then
+	GODOT_HOME="$CACHE/godot-home"
+	TEMPLATES="$GODOT_HOME/Library/Application Support/Godot/export_templates/$NUMBER.stable"
+fi
 
 fetch_templates() {
 	local source="https://github.com/godotengine/godot-builds/releases/download/$NUMBER-stable"
@@ -125,7 +134,7 @@ mkdir -p "$EXTRA"
 godot_run() {
 	local log="$BUILD/$1.log" code=0
 	shift
-	"$GODOT" --headless --path "$ROOT" "$@" >"$log" 2>&1 || code=$?
+	HOME="$GODOT_HOME" "$GODOT" --headless --path "$ROOT" "$@" >"$log" 2>&1 || code=$?
 	if [ "$code" -ne 0 ] || grep -qE '^(SCRIPT ERROR|ERROR|Parse Error)' "$log"; then
 		grep -E -A2 'ERROR|Parse Error' "$log" | head -n 20 >&2 || true
 		die "Godot failed (exit $code), see $log"
@@ -185,9 +194,12 @@ make_windows() {
 # --- Arch Linux: the package ------------------------------------------------
 
 make_arch() {
-	local game="$BUILD/linux" work="$BUILD/arch" package="$BUILD/colvekerels-$VERSION-1-x86_64.pkg.tar.zst"
+	local file game="$BUILD/linux" work="$BUILD/arch" package="$BUILD/colvekerels-$VERSION-1-x86_64.pkg.tar.zst"
 	export_game Linux linux Colvekerels.x86_64 libbarelymusiciangodot.so libslarp-music.so
-	sed -i 's/\r$//' "$game"/licenties/*
+	for file in "$game"/licenties/*; do
+		tr -d '\r' <"$file" >"$work.txt"
+		mv "$work.txt" "$file"
+	done
 	rm -rf "$work" "$package"
 	mkdir -p "$work"
 	cp "$ROOT"/tools/installer/arch/* "$ROOT/icon.svg" "$work/"

@@ -877,7 +877,8 @@ tools/maak_installer.sh arch       # build/colvekerels-VERSION-1-x86_64.pkg.tar.
 ```
 
 One command, from a clean clone. It needs Godot 4.8 (the official build),
-`curl`, `unzip` and docker (for Windows alone, `makensis` 3 does too). The first time it downloads
+`curl`, `unzip` and docker (for Windows alone, `makensis` 3 does too). On a Mac
+it also needs GNU find and coreutils first on `PATH`, as for the tests. The first time it downloads
 Godot's export templates (1.3 GB), checks them against the published SHA512
 sums and keeps the two it needs (180 MB) in `~/.cache/colvekerels-installer`.
 Your own Godot settings and templates stay as they are.

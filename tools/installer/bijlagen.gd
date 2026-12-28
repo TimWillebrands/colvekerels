@@ -20,6 +20,7 @@ const LICENCES := {
 	"FluidR3 (instrumenten).txt": "res://modules/muziek/klanken/monsters/FluidR3-COPYING.txt",
 	"IM Fell (letter).txt": "res://sfeer/papier/letters/OFL-IMFell.txt",
 	"UnifrakturMaguntia (letter).txt": "res://sfeer/papier/letters/OFL-UnifrakturMaguntia.txt",
+	"Veennoten (muzieknoten).txt": "res://sfeer/papier/letters/OFL-Veennoten.txt",
 }
 
 var _failed := false
