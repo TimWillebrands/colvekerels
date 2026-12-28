@@ -85,7 +85,7 @@ Almost everything is a scene or a property. Code is for behaviour.
 | The paper look of everything a player reads: fonts, colours, buttons, sheets | `sfeer/papier/thema.tres` | The one theme, used by the menu, the screens and the debug lines. Its `Opschrift` styles are for text in the world (`sfeer/papier/opschrift.gd` gives them to a `Label3D`). |
 | The pictures of the paper look: parchment, ribbon, bars, icons | `sfeer/papier/beelden/maak_beelden.py` | The colours and amounts at the top; run it to draw the pictures again. |
 | What only the start menu has: larger letters, wider margins, the focus ring, the address field | `core/shell/menu_thema.tres` | A small theme on the menu's `Kolom` and `Voet`. What it does not name comes from `sfeer/papier/thema.tres` on the menu's root. |
-| The beach behind the start menu | `core/shell/decor.tscn` | Move the kolvers, the fleet and the camera `Kijker`; `starts_as` on a kolver says what it wears. It is built when the menu shows and freed when a match starts. |
+| The beach behind the start menu | `core/shell/decor.tscn` | Move the kolvers, the fleet and the camera `Kijker`; `starts_as` on a kolver says what it wears. What moves is on the nodes: `Kamp` (how often the crew crouches or looks about), `Vloot` (sailing and swell), `Wolken` (`drift`), `Kijker` (how it sways and follows the mouse) and the particles under `Kamp/Vuur`. It is built when the menu shows and freed when a match starts. |
 | Keys and buttons | Project Settings | Input Map. |
 
 For a match:

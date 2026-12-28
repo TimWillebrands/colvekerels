@@ -23,6 +23,12 @@
 [ext_resource type="PackedScene" path="res://modellen/koggeschip.glb" id="21"]
 [ext_resource type="PackedScene" path="res://sfeer/schipperslamp.tscn" id="22"]
 [ext_resource type="Shader" path="res://bouwdoos/veld.gdshader" id="23"]
+[ext_resource type="Script" path="res://core/shell/decor_kamp.gd" id="24"]
+[ext_resource type="Script" path="res://core/shell/decor_vloot.gd" id="25"]
+[ext_resource type="Script" path="res://core/shell/decor_kijker.gd" id="27"]
+[ext_resource type="Script" path="res://core/shell/decor_wolken.gd" id="28"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/gloed.tres" id="33"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/nevel.tres" id="34"]
 
 [sub_resource type="PlaneMesh" id="Strand_vlak"]
 size = Vector2(160, 30)
@@ -38,7 +44,116 @@ shader_parameter/hay = Color(0.55, 0.47, 0.33, 1)
 shader_parameter/hay_amount = 0.4
 shader_parameter/sheen = 0.25
 
+[sub_resource type="Gradient" id="Tongen_verloop"]
+offsets = PackedFloat32Array(0, 0.2, 0.6, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 0.8784, 0.6275, 0.8, 1, 0.7216, 0.2902, 0.6, 1, 0.45, 0.12, 0)
+
+[sub_resource type="GradientTexture1D" id="Tongen_kleur"]
+gradient = SubResource("Tongen_verloop")
+width = 64
+
+[sub_resource type="Curve" id="Tongen_lijn"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.2), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="Tongen_maat"]
+width = 64
+curve = SubResource("Tongen_lijn")
+
+[sub_resource type="ParticleProcessMaterial" id="Tongen_gang"]
+emission_shape = 1
+emission_sphere_radius = 0.2
+direction = Vector3(0, 1, 0)
+spread = 10.0
+initial_velocity_min = 0.7
+initial_velocity_max = 1.5
+gravity = Vector3(0.25, 0.8, 0)
+scale_min = 0.6
+scale_max = 1.2
+scale_curve = SubResource("Tongen_maat")
+color_ramp = SubResource("Tongen_kleur")
+
+[sub_resource type="QuadMesh" id="Tongen_vlak"]
+material = ExtResource("33")
+size = Vector2(0.3, 0.46)
+
+[sub_resource type="Gradient" id="Vonken_verloop"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 0.8784, 0.6275, 1, 1, 0.7216, 0.2902, 1, 0.85, 0.2, 0.04, 0)
+
+[sub_resource type="GradientTexture1D" id="Vonken_kleur"]
+gradient = SubResource("Vonken_verloop")
+width = 64
+
+[sub_resource type="Curve" id="Vonken_lijn"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.3), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="Vonken_maat"]
+width = 64
+curve = SubResource("Vonken_lijn")
+
+[sub_resource type="ParticleProcessMaterial" id="Vonken_gang"]
+emission_shape = 1
+emission_sphere_radius = 0.22
+direction = Vector3(0, 1, 0)
+spread = 16.0
+initial_velocity_min = 0.9
+initial_velocity_max = 2.4
+gravity = Vector3(0.45, 0.35, 0)
+damping_min = 0.1
+damping_max = 0.5
+scale_min = 0.5
+scale_max = 1.2
+turbulence_enabled = true
+turbulence_noise_strength = 0.8
+turbulence_noise_scale = 2.0
+turbulence_influence_min = 0.05
+turbulence_influence_max = 0.14
+scale_curve = SubResource("Vonken_maat")
+color_ramp = SubResource("Vonken_kleur")
+
+[sub_resource type="QuadMesh" id="Vonken_vlak"]
+material = ExtResource("33")
+size = Vector2(0.05, 0.05)
+
+[sub_resource type="Gradient" id="Rook_verloop"]
+offsets = PackedFloat32Array(0, 0.2, 1)
+colors = PackedColorArray(0.3, 0.26, 0.24, 0, 0.2, 0.18, 0.18, 0.2, 0.12, 0.12, 0.15, 0)
+
+[sub_resource type="GradientTexture1D" id="Rook_kleur"]
+gradient = SubResource("Rook_verloop")
+width = 64
+
+[sub_resource type="Curve" id="Rook_lijn"]
+_data = [Vector2(0, 0.35), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="Rook_maat"]
+width = 64
+curve = SubResource("Rook_lijn")
+
+[sub_resource type="ParticleProcessMaterial" id="Rook_gang"]
+emission_shape = 1
+emission_sphere_radius = 0.15
+angle_min = -180.0
+angle_max = 180.0
+direction = Vector3(0, 1, 0)
+spread = 10.0
+initial_velocity_min = 0.6
+initial_velocity_max = 1.0
+gravity = Vector3(0.18, 0.05, 0)
+scale_min = 0.7
+scale_max = 1.2
+scale_curve = SubResource("Rook_maat")
+color_ramp = SubResource("Rook_kleur")
+
+[sub_resource type="QuadMesh" id="Rook_vlak"]
+material = ExtResource("34")
+size = Vector2(1.7, 1.7)
+
 [node name="Decor" type="Node3D"]
+physics_interpolation_mode = 2
 
 
 [node name="Licht" parent="." instance=ExtResource("1")]
@@ -51,11 +166,16 @@ haze_end = 420.0
 mist = 0.0025
 motes_amount = 120
 
+[node name="Wolken" type="Node" parent="." node_paths=PackedStringArray("hour")]
+script = ExtResource("28")
+hour = NodePath("../Licht")
+
 [node name="Kijker" type="Camera3D" parent="."]
 transform = Transform3D(1.0000, 0.0000, 0.0000, 0.0000, 0.9984, -0.0558, 0.0000, 0.0558, 0.9984, 0, 1.75, 13)
 keep_aspect = 0
 current = true
 fov = 82.0
+script = ExtResource("27")
 
 [node name="Grond" type="Node3D" parent="."]
 
@@ -76,10 +196,41 @@ wave_height = 0.16
 flow = Vector2(0.12, 0.5)
 
 [node name="Kamp" type="Node3D" parent="."]
+script = ExtResource("24")
 
 
 [node name="Vuur" parent="Kamp" instance=ExtResource("3")]
 transform = Transform3D(0.9397, 0.0000, 0.3420, 0.0000, 1.0000, 0.0000, -0.3420, 0.0000, 0.9397, 4.3, -0.513475, 4.4)
+
+[node name="Tongen" type="GPUParticles3D" parent="Kamp/Vuur"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.350, 0)
+cast_shadow = 0
+amount = 16
+lifetime = 0.7
+preprocess = 0.7
+visibility_aabb = AABB(-4, -1, -4, 8, 9, 8)
+process_material = SubResource("Tongen_gang")
+draw_pass_1 = SubResource("Tongen_vlak")
+
+[node name="Vonken" type="GPUParticles3D" parent="Kamp/Vuur"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.600, 0)
+cast_shadow = 0
+amount = 36
+lifetime = 2.6
+preprocess = 2.6
+visibility_aabb = AABB(-4, -1, -4, 8, 9, 8)
+process_material = SubResource("Vonken_gang")
+draw_pass_1 = SubResource("Vonken_vlak")
+
+[node name="Rook" type="GPUParticles3D" parent="Kamp/Vuur"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.000, 0)
+cast_shadow = 0
+amount = 14
+lifetime = 4.5
+preprocess = 4.5
+visibility_aabb = AABB(-4, -1, -4, 8, 9, 8)
+process_material = SubResource("Rook_gang")
+draw_pass_1 = SubResource("Rook_vlak")
 
 [node name="Gloed" type="OmniLight3D" parent="Kamp"]
 transform = Transform3D(1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 4.3, 0.436525, 4.4)
@@ -171,6 +322,7 @@ transform = Transform3D(0.6428, 0.0000, 0.7660, 0.0000, 1.0000, 0.0000, -0.7660,
 transform = Transform3D(-0.5000, 0.0000, 0.8660, 0.0000, 1.0000, 0.0000, -0.8660, 0.0000, -0.5000, 6.6, -0.277, 9.6)
 
 [node name="Vloot" type="Node3D" parent="."]
+script = ExtResource("25")
 transform = Transform3D(1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0, -0.7, 0)
 
 [node name="Kogge1" parent="Vloot" instance=ExtResource("21")]
