@@ -13,6 +13,7 @@ extends Control
 ## The parts are in bouwwiel.tscn; a card is wielvak.tscn, a group's name on
 ## the disc wielgroep.tscn.
 
+const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Wielvak = preload("res://modules/scherm/wielvak.gd")
 
@@ -212,7 +213,7 @@ func _write_caption() -> void:
 		"put_away":
 			_deed.text = "%s  ·  Wegleggen" % release
 		_:
-			_deed.text = "RMB of Esc  ·  Sluiten"
+			_deed.text = "%s  ·  Sluiten" % (Pad.button_name(JOY_BUTTON_B) if Pad.active else "RMB of Esc")
 	_caption.reset_size()
 	_caption.position = Vector2(radius + caption_gap, -_caption.size.y * 0.5)
 

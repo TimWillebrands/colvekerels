@@ -18,6 +18,7 @@ extends Control
 ## still lets go of the view after the rack took it (slag.gd). Closing goes
 ## back to the plain view: 1, as the kolvers service has it.
 
+const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const VAK := preload("res://modules/scherm/kapstokvak.tscn")
 
@@ -46,6 +47,8 @@ var _message_left := 0.0
 @onready var _cards: Container = %Hoeden
 @onready var _line: Label = %Regel
 @onready var _face: Button = %AnderGezicht
+@onready var _hint: Label = $Hint
+@onready var _key_hint := _hint.text
 
 
 func setup(context: RefCounted, owner_module: Node) -> void:
@@ -108,6 +111,8 @@ func key_pressed(event: InputEventKey) -> bool:
 
 func _process(delta: float) -> void:
 	_hold_view()
+	_hint.text = "%s kiezen  ·  %s sluiten" % [Pad.button_name(JOY_BUTTON_A), Pad.button_name(JOY_BUTTON_B)] \
+			if Pad.active else _key_hint
 	if _message_left > 0.0:
 		_message_left -= delta
 		if _message_left <= 0.0:

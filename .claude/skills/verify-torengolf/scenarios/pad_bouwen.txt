@@ -1,0 +1,117 @@
+# Kaasmarkt with a controller only (the mouse aims and walks to fixed spots):
+# choose a class, open the hat rack and the book, build a tower and a deck
+# from the wheel, sell, start the wave.
+# args: --level=res://tests/kaasmarkt_baan.tscn
+wait 3
+state start
+expect start book_choosing == true
+stick left 0 -1             # in the book the stick must not walk
+wait 0.3
+stick left 0 0
+pad DRIGHT
+wait 0.3
+shot 01_kiezen
+state boek
+expect boek kolver_x == start.kolver_x
+pad A
+wait 1
+state gekozen
+expect gekozen class != ""
+expect gekozen book_open == false
+expect gekozen mouse_captured == true
+shot 02_hud
+pad BACK
+wait 0.5
+state rek
+expect rek rack_open == true
+pad DRIGHT
+pad A
+wait 0.5
+shot 03_kapstok
+pad B
+wait 0.5
+state rek_dicht
+expect rek_dicht rack_open == false
+expect rek_dicht mouse_captured == true
+expect rek_dicht hat != start.hat
+pad START
+wait 0.5
+state boek2
+expect boek2 book_open == true
+shot 04_boek
+pad RB
+wait 0.3
+shot 05_gilde
+pad RT
+pad B
+wait 0.5
+state boek2_dicht
+expect boek2_dicht book_open == false
+expect boek2_dicht mouse_captured == true
+walkto 33.5 1.6
+walkto 44.5 1.6
+pad RB down
+stick right -0.5 -0.87      # Torens, its first card: the pijltoren
+wait 0.3
+state wiel
+shot 06_wiel
+expect wiel wheel_open == true
+expect wiel wheel_group == torens
+expect wiel view_pitch == gekozen.view_pitch
+stick right 0 0
+wait 0.2
+pad RB up
+wait 0.2
+state inhand
+expect inhand tower_selected != ""
+aim 48 0 3.5
+wait 0.5
+pad LT                      # puts it away
+state weggelegd
+expect weggelegd tower_selected == ""
+expect weggelegd blast_charges == start.blast_charges
+pad RB down
+stick right -0.5 -0.87
+wait 0.2
+pad RT                      # RT picks from the wheel too
+pad RB up
+stick right 0 0
+wait 0.3
+aim 48 0 3.5
+wait 0.5
+shot 07_spook
+pad RT
+wait 5
+state gebouwd
+expect gebouwd towers == 1
+expect gebouwd strokes == 0
+pad X
+wait 1.5
+state verkocht
+expect verkocht towers == 0
+pad RB down                 # a deck: X turns it and sells nothing, the D-pad turns it finer
+stick right 1 0
+wait 0.2
+pad RB up
+stick right 0 0
+wait 0.5
+state vlonder
+shot 08_vlonder
+expect vlonder structure_selected != ""
+pad X
+pad DRIGHT
+state vlonder_om
+expect vlonder_om structure_selected == vlonder.structure_selected
+expect vlonder_om stroke == start.stroke
+pad RT
+wait 1
+state gelegd
+expect gelegd structures == 1
+pad LT
+state leeg
+expect leeg structure_selected == ""
+pad Y
+wait 1
+state golf
+expect golf phase == vloed
+quit

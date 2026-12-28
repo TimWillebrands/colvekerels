@@ -38,6 +38,7 @@ extends "res://core/module.gd"
 ## the pointer frees the mouse and captures it again when it closes.
 
 const InputUtil = preload("res://core/input_util.gd")
+const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
@@ -53,8 +54,8 @@ const Plaatje = preload("res://modules/scherm/plaatje.gd")
 ## The line for a player who asks for the book away from the table.
 @export var table_text := "Open het boek aan de gildetafel."
 @export_group("Hat rack")
-## The line that tells the player of the hat rack, once per match.
-@export var rack_text := "K  ·  Kapstok"
+## The line that tells the player of the hat rack, once per match; %s is the key.
+@export var rack_text := "%s  ·  Kapstok"
 @export_range(1.0, 20.0, 0.5) var rack_text_seconds := 2.5
 @export var no_hats_text := "Geen hoeden beschikbaar."
 
@@ -80,6 +81,9 @@ func _module_setup() -> void:
 	InputUtil.ensure_key(&"scherm_boek", KEY_TAB)
 	InputUtil.ensure_key(&"scherm_ambacht", KEY_C)
 	InputUtil.ensure_key(&"scherm_kapstok", KEY_K)
+	InputUtil.ensure_pad(&"scherm_boek", JOY_BUTTON_START)
+	InputUtil.ensure_pad(&"scherm_ambacht", JOY_BUTTON_DPAD_UP)
+	InputUtil.ensure_pad(&"scherm_kapstok", JOY_BUTTON_BACK)
 	if ctx.headless:
 		_layer.visible = false
 		_layer.process_mode = Node.PROCESS_MODE_DISABLED
@@ -202,7 +206,7 @@ func toggle_rack() -> void:
 # --- input and the start -----------------------------------------------------
 
 func _input(event: InputEvent) -> void:
-	if ctx == null or not (event is InputEventKey) or event.is_echo():
+	if ctx == null or not (event is InputEventKey or event is InputEventJoypadButton) or event.is_echo():
 		return
 	# The open build wheel holds every key; it reads them after this.
 	if Dienst.ask(ctx, &"buildmenu", &"wheel_open", [], false):
@@ -211,19 +215,28 @@ func _input(event: InputEvent) -> void:
 		toggle_rack()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"scherm_boek"):
-		if _open == _rack:
+		if _open == _rack and event is InputEventKey:
 			return  # Tab moves the focus there
 		toggle_book()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"scherm_ambacht"):
+	elif event.is_action_pressed(&"scherm_ambacht") and not (_open != null and event is InputEventJoypadButton):
+		# In an open screen the D-pad moves the focus.
 		toggle_choice()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"ui_cancel") and _open != null and _open != _end:
 		close_screen()
 		get_viewport().set_input_as_handled()
-	elif _open != null and _open.has_method(&"key_pressed") and event.is_pressed():
-		if _open.call(&"key_pressed", event):
+	elif _open != null and event.is_pressed():
+		var reader := &"key_pressed" if event is InputEventKey else &"pad_pressed"
+		if _open.has_method(reader) and _open.call(reader, event):
 			get_viewport().set_input_as_handled()
+
+
+## A controller button that the open screen had no use for stops here: the
+## game behind it would act on it, or take the pointer.
+func _shortcut_input(event: InputEvent) -> void:
+	if _open != null and event is InputEventJoypadButton:
+		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -255,7 +268,7 @@ func _tell_of_rack() -> void:
 	if Dienst.ask(ctx, &"kolvers", &"local_kolver") == null or not _rack.call(&"has_hats"):
 		return
 	_told_of_rack = true
-	_hud.call(&"say", rack_text, false, rack_text_seconds)
+	_hud.call(&"say", rack_text.replace("%s", Pad.word(&"scherm_kapstok", "K")), false, rack_text_seconds)
 
 
 ## Opens the book when the player walks up to a guild table: at the first

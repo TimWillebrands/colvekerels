@@ -15,6 +15,7 @@ extends Control
 ## Changing class gives the web's points back and drops the nodes taken, so
 ## when there are any, taking a start asks once more before it happens.
 
+const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
@@ -88,6 +89,8 @@ func open_screen() -> void:
 	_web.call_deferred(&"grab_focus")
 	if is_choosing():
 		_web.call_deferred(&"focus_node", _shown_start())
+	elif Pad.active:
+		_web.call_deferred(&"begin_walk")
 
 
 func close_screen() -> void:
@@ -124,6 +127,33 @@ func key_pressed(event: InputEventKey) -> bool:
 	return true
 
 
+## On a controller the shoulders go from the player's page to the guild's and
+## back, and Y asks for another class. Returns true when the button was used.
+func pad_pressed(event: InputEventJoypadButton) -> bool:
+	match event.button_index:
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			if is_choosing() or not _tree.is_visible_in_tree():
+				return false
+			var there := _web if _tree.has_focus() else _tree
+			(_web if there == _tree else _tree).call(&"end_walk")
+			there.grab_focus()
+			there.call(&"begin_walk")
+		JOY_BUTTON_Y:
+			scherm.call(&"toggle_choice")
+		_:
+			return false
+	return true
+
+
+func _pad_hint(choosing: bool) -> String:
+	var take := "%s nemen  ·  %s sluiten" % [Pad.button_name(JOY_BUTTON_A), Pad.button_name(JOY_BUTTON_B)]
+	if choosing:
+		return "Stick kiezen  ·  " + take
+	return "%s / %s andere bladzij  ·  %s / %s zoomen  ·  %s" % [
+		Pad.button_name(JOY_BUTTON_LEFT_SHOULDER), Pad.button_name(JOY_BUTTON_RIGHT_SHOULDER),
+		Pad.button_name(Pad.TRIGGER_LEFT), Pad.button_name(Pad.TRIGGER_RIGHT), take]
+
+
 func _process(delta: float) -> void:
 	_elapsed += delta
 	if _elapsed >= refresh_seconds:
@@ -151,11 +181,11 @@ func _refresh() -> void:
 	_points.visible = has_progress and not choosing
 	if choosing:
 		_who.text = "Kies een ambacht" if kind == "" else "Ander ambacht kiezen"
-		_hint.text = "Pijltjes + Enter  ·  Esc sluiten"
+		_hint.text = _pad_hint(true) if Pad.active else "Pijltjes + Enter  ·  Esc sluiten"
 	else:
 		_who.text = "%s  ·  niveau %d" % [class_label, level] if has_progress else class_label
 		_points.text = Dienst.count(points, "punt", "punten")
-		_hint.text = _grow_hint
+		_hint.text = _pad_hint(false) if Pad.active else _grow_hint
 	_guild_page.visible = not choosing
 	_choice_page.visible = choosing
 	if choosing:
@@ -224,7 +254,7 @@ func _show_web(me: int, kind: String, points: int, choosing: bool) -> void:
 			elif starts_for == kind:
 				entry["note"] = "Jouw startpunt"
 			else:
-				entry["note"] = "C  ·  Wisselen tussen golven" + (" bij de gildetafel" if scherm.call(&"has_table") else "")
+				entry["note"] = "%s  ·  Wisselen tussen golven" % (Pad.button_name(JOY_BUTTON_Y) if Pad.active else "C") + (" bij de gildetafel" if scherm.call(&"has_table") else "")
 		elif choosing:
 			entry["note"] = "Vervalt bij wisselen" if state == "held" else "Kies eerst een ambacht"
 		elif state == "held":

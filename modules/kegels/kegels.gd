@@ -24,6 +24,7 @@ var _sync: SyncedBodies
 
 func _module_setup() -> void:
 	InputUtil.ensure_key(&"kegels_reset", KEY_T)
+	InputUtil.ensure_pad(&"kegels_reset", JOY_BUTTON_RIGHT_STICK)
 	_sync = SyncedBodies.new()
 	_sync.name = "Sync"
 	add_child(_sync)

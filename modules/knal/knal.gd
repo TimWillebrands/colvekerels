@@ -13,6 +13,7 @@ extends "res://core/module.gd"
 ## Bus: emits "world.blast" {pos, radius, speed, by}.
 
 const InputUtil = preload("res://core/input_util.gd")
+const Pad = preload("res://core/pad.gd")
 const Layers = preload("res://core/layers.gd")
 
 @export var max_charges := 3
@@ -36,6 +37,7 @@ var _local_charges := 0.0
 
 func _module_setup() -> void:
 	InputUtil.ensure_mouse(&"knal_blast", MOUSE_BUTTON_RIGHT)
+	InputUtil.ensure_pad(&"knal_blast", Pad.TRIGGER_LEFT)
 	ctx.net.on_event(&"knal:request", _host_on_request)
 	ctx.net.on_event(&"knal:boom", _on_boom)
 	ctx.provide(&"blast", self)

@@ -12,6 +12,7 @@ extends Control
 ## While a screen covers the notes (the book at the start of a match) the time
 ## to read does not run. Banners wait for it.
 
+const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
@@ -258,7 +259,7 @@ func _on_levelup(data: Dictionary) -> void:
 	var peer := int(data.get("peer", 0))
 	var level := int(data.get("level", 0))
 	if peer == Dienst.local_id(ctx):
-		var where := "Gildetafel" if scherm != null and scherm.call(&"has_table") else "Gildeboek (Tab)"
+		var where := "Gildetafel" if scherm != null and scherm.call(&"has_table") else "Gildeboek (%s)" % Pad.word(&"scherm_boek", "Tab")
 		banner("Niveau %d" % level, "+1 punt  ·  %s" % where, STAR)
 	else:
 		toast("Kolver %d is nu niveau %d" % [peer, level])

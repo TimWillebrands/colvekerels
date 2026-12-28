@@ -24,6 +24,7 @@ signal picked(id: String)
 signal pointed(id: String)
 
 ## Node radii in pixels at zoom 1.
+const Pad = preload("res://core/pad.gd")
 @export var radius_small := 13.0
 @export var radius_big := 20.0
 @export var radius_start := 26.0
@@ -129,6 +130,18 @@ func fit() -> void:
 
 
 ## Gives a node the keyboard focus without moving the map.
+## For a controller: something is always pointed at on the page in use, and
+## nothing on the other one.
+func begin_walk() -> void:
+	if _focused == "":
+		_move_focus(Vector2.ZERO)
+
+
+func end_walk() -> void:
+	_focused = ""
+	_update_tip()
+
+
 func focus_node(id: String) -> void:
 	if not _by_id.has(id):
 		return
@@ -334,7 +347,7 @@ func _gui_input(event: InputEvent) -> void:
 				_pressed = false
 				_dragging = false
 			accept_event()
-	elif event is InputEventMouseMotion:
+	elif event is InputEventMouseMotion and not Pad.active:
 		var motion := event as InputEventMouseMotion
 		if _pressed and (_dragging or motion.position.distance_to(_press_at) > drag_slop):
 			_dragging = true
@@ -361,6 +374,34 @@ func _gui_input(event: InputEvent) -> void:
 		elif key.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
 			_zoom_at(size * 0.5, 1.0 / zoom_step)
 			accept_event()
+
+
+	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_pad_input(event)
+
+
+## A stick sends many events for one push, so only the one that sets the
+## action off counts. All of them stay here: else the focus would walk away.
+func _pad_input(event: InputEvent) -> void:
+	_hovered = ""
+	var ways := {&"ui_left": Vector2.LEFT, &"ui_right": Vector2.RIGHT, &"ui_up": Vector2.UP, &"ui_down": Vector2.DOWN}
+	for action: StringName in ways:
+		if event.is_action(action):
+			if Input.is_action_just_pressed_by_event(action, event):
+				_move_focus(ways[action])
+			accept_event()
+			return
+	if not event is InputEventJoypadButton or not event.is_pressed():
+		return
+	var button := (event as InputEventJoypadButton).button_index
+	if event.is_action(&"ui_accept"):
+		if _focused != "":
+			picked.emit(_focused)
+	elif button == Pad.TRIGGER_RIGHT or button == Pad.TRIGGER_LEFT:
+		_zoom_at(size * 0.5, zoom_step if button == Pad.TRIGGER_RIGHT else 1.0 / zoom_step)
+	else:
+		return
+	accept_event()
 
 
 func _notification(what: int) -> void:

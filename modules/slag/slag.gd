@@ -65,6 +65,7 @@ extends "res://core/module.gd"
 ## (slag_kies_1 and on) for as many kinds as there are.
 
 const InputUtil = preload("res://core/input_util.gd")
+const Pad = preload("res://core/pad.gd")
 const Soort = preload("res://modules/slag/slag_soort.gd")
 const Layers = preload("res://core/layers.gd")
 
@@ -157,6 +158,9 @@ func _ready() -> void:
 func _module_setup() -> void:
 	InputUtil.ensure_mouse(&"slag_strike", MOUSE_BUTTON_LEFT)
 	InputUtil.ensure_key(&"slag_cycle", KEY_R)
+	InputUtil.ensure_pad(&"slag_strike", Pad.TRIGGER_RIGHT)
+	InputUtil.ensure_pad(&"slag_cycle", JOY_BUTTON_DPAD_RIGHT)
+	InputUtil.ensure_pad(&"slag_vorige", JOY_BUTTON_DPAD_LEFT)
 	for index in mini(soorten.size(), 9):
 		InputUtil.ensure_key(_number_action(index), (KEY_1 + index) as Key)
 	ctx.net.on_event(&"slag:strike", _host_on_strike)
@@ -482,7 +486,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_charge = 0.0
 	elif event.is_action_pressed(&"slag_cycle"):
 		_cycle(1)
-	elif event.is_action_pressed(&"ui_cancel"):
+	elif event.is_action_pressed(&"slag_vorige"):
+		_cycle(-1)
+	elif event.is_action_pressed(&"ui_cancel") and not event is InputEventJoypadButton:
 		cancel()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:

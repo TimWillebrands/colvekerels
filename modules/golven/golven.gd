@@ -92,6 +92,7 @@ var _warned: Dictionary = {}           # what was warned about -> true
 
 func _module_setup() -> void:
 	InputUtil.ensure_key(&"golven_next", KEY_G)
+	InputUtil.ensure_pad(&"golven_next", JOY_BUTTON_Y)
 	ctx.net.on_event(&"golven:ask", _host_on_ask)
 	ctx.net.on_event(&"golven:state", _on_state)
 	ctx.net.on_event(&"golven:cleared", _on_cleared)

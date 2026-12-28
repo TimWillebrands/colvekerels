@@ -23,6 +23,10 @@ extends "res://core/module.gd"
 ##                                name, such as Hoed_theepot (a card on the hat rack) or AnderGezicht
 ##   mouse left|right down|up     hold or let go of a mouse button
 ##   wheel up|down                one wheel notch
+##   pad BUTTON [down|up]         press and release a controller button, or hold or let go of it: A, B,
+##                                X, Y, LB, RB, LT, RT, L3, R3, BACK, START, DUP, DDOWN, DLEFT, DRIGHT.
+##                                LT and RT move the trigger's axis in steps, as a finger does
+##   stick left|right X Y         put a stick at X, Y (-1 to 1, +Y down) and leave it there; 0 0 lets go
 ##   look DX DY                   move the mouse by DX, DY pixels (turns the camera when captured;
 ##                                0.0025 rad per pixel by default at every window size, so 1257 px
 ##                                is half a turn; +DY looks down)
@@ -99,6 +103,14 @@ const KEYS := {
 	"SPACE": KEY_SPACE, "TAB": KEY_TAB, "ESC": KEY_ESCAPE, "ENTER": KEY_ENTER,
 	"CTRL": KEY_CTRL, "SHIFT": KEY_SHIFT, "F3": KEY_F3,
 	"LEFT": KEY_LEFT, "RIGHT": KEY_RIGHT, "UP": KEY_UP, "DOWN": KEY_DOWN,
+}
+const PAD := {
+	"A": JOY_BUTTON_A, "B": JOY_BUTTON_B, "X": JOY_BUTTON_X, "Y": JOY_BUTTON_Y,
+	"LB": JOY_BUTTON_LEFT_SHOULDER, "RB": JOY_BUTTON_RIGHT_SHOULDER,
+	"L3": JOY_BUTTON_LEFT_STICK, "R3": JOY_BUTTON_RIGHT_STICK,
+	"BACK": JOY_BUTTON_BACK, "START": JOY_BUTTON_START,
+	"DUP": JOY_BUTTON_DPAD_UP, "DDOWN": JOY_BUTTON_DPAD_DOWN,
+	"DLEFT": JOY_BUTTON_DPAD_LEFT, "DRIGHT": JOY_BUTTON_DPAD_RIGHT,
 }
 ## `walkto` stops this many metres from its target, or nearer.
 const WALK_GOAL := 0.3
@@ -238,6 +250,16 @@ func _step(line: String) -> void:
 				e.pressed = pressed
 				Input.parse_input_event(e)
 			await _frames(3)
+		"pad":
+			if w.size() < 3 or w[2] == "down":
+				await _pad(w[1], true)
+			if w.size() < 3 or w[2] == "up":
+				await _pad(w[1], false)
+		"stick":
+			var left := w[1] == "left"
+			_axis(JOY_AXIS_LEFT_X if left else JOY_AXIS_RIGHT_X, float(w[2]))
+			_axis(JOY_AXIS_LEFT_Y if left else JOY_AXIS_RIGHT_Y, float(w[3]))
+			await _frames(3)
 		"point":
 			var spot: Variant
 			match w[1]:
@@ -311,6 +333,27 @@ func _key(name: String, pressed: bool) -> void:
 	e.physical_keycode = KEYS.get(upper, OS.find_keycode_from_string(upper)) as Key
 	e.keycode = e.physical_keycode
 	e.pressed = pressed
+	Input.parse_input_event(e)
+
+
+func _pad(name: String, pressed: bool) -> void:
+	var upper := name.to_upper()
+	if upper in ["LT", "RT"]:
+		for part: float in [0.3, 0.6, 0.8, 1.0]:
+			_axis(JOY_AXIS_TRIGGER_LEFT if upper == "LT" else JOY_AXIS_TRIGGER_RIGHT, part if pressed else 1.0 - part)
+			await _frames(1)
+	else:
+		var e := InputEventJoypadButton.new()
+		e.button_index = PAD[upper]
+		e.pressed = pressed
+		Input.parse_input_event(e)
+	await _frames(3)
+
+
+func _axis(axis: JoyAxis, value: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = axis
+	e.axis_value = value
 	Input.parse_input_event(e)
 
 

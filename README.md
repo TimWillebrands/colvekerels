@@ -83,6 +83,33 @@ host must also forward UDP port 24565 in the router, or you all use a VPN.
 | `Esc` | Free the mouse |
 | `F3` | Debug overlay |
 
+#### With a controller
+
+Pick one up and press a button: the hints on screen change to its buttons, and
+back when you touch the keyboard or mouse. PlayStation controllers get their own
+names.
+
+| Button | What it does |
+| --- | --- |
+| Left stick | Move. Click it to sprint until you stop. |
+| Right stick | Look |
+| `A` or `LB` | Jump. `LB` leaves your thumb on the stick, for hopping and surfing. |
+| `B` | Crouch |
+| `RT` | Hold to wind up, release to strike. With something in hand: build it. |
+| `LT` | Blast. With something in hand: one step back, or put it away. |
+| `RB` | Hold for the build wheel, point with the right stick, let go to take |
+| D-pad left, right | Change stroke. With a piece in hand: what the mouse wheel does. |
+| `X` | Sell or remove what you look at. With a piece in hand: turn it. |
+| `Y` | Begin or call the next wave |
+| `Start`, D-pad up | Open the guild's book, or change class |
+| `Back` | The hat rack |
+| `R3` | Stand the pins up again |
+
+In the Gildehof `Y` starts the spirits and D-pad down clears the field. In a
+screen the left stick or D-pad moves, `A` takes and `B` closes. In the book `LB`
+and `RB` change page, `LT` and `RT` zoom, and `Y` changes class. Joining a game
+still takes a keyboard, for the address.
+
 ### Where you start
 
 The game starts in the Gildehof, the guild's practice yard (the makers call it
@@ -395,6 +422,14 @@ brain and our own network streams.
 the `config` property of `kolver.tscn`. The presets put the camera at 2 m; set
 `third_person_distance` for more. The mouse settings in a config do nothing
 here; use `mouse_sensitivity` on the `kolvers` module.
+
+**The controller.** `pad_turn_speed`, `pad_tilt_speed`, `pad_curve`,
+`pad_dead_zone` and `pad_invert_y` are on the `kolvers` module, `stick_from` of
+the build wheel on `bouwmenu`. A module gives its actions a button with
+`ensure_pad` and a stick with `ensure_stick` (`core/input_util.gd`), unless the
+Input Map has a controller button for that action already. Bind a trigger as the
+button `Pad.TRIGGER_LEFT` or `Pad.TRIGGER_RIGHT`: `core/pad.gd` makes one clean
+press of its many events. `Pad.word(action, key)` names the control on screen.
 
 `max_air_speed` is 0.762, as in the Quake and Source presets. It caps how
 fast strafing in the air adds speed, and so how fast holding strafe climbs a
