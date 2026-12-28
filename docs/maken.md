@@ -12,12 +12,15 @@ what is missing.
 
 You need Godot 4.8, without export templates. The repository includes SUCC,
 barelymusician and the native Slarp conductor; the two music extensions load
-automatically. After a fresh clone, open the project in the editor once, or run
+automatically. After a fresh clone, run
+`tools/haal_steam.sh` once: it fetches Valve's Steam library, which is not in the
+repository. Without it the game runs, but Godot logs an error and the Steam
+button is not there. Then open the project in the editor once, or run
 `godot --headless --import`, so Godot knows its classes.
 
 | In the editor | What it does |
 | --- | --- |
-| F5 | The menu: play alone, open a session (host) or join one by address. Arrow keys or `Tab` and `Enter` choose, `Esc` quits. |
+| F5 | The menu: play alone, with friends on Steam, open a session (host) or join one by address or code. Arrow keys or `Tab` and `Enter` choose, `Esc` quits. |
 | F5, then `Muziekkamer` | The music room: the music of a match with no match around it. See "The music". |
 | F6 on a level (`levels/*.tscn`) | Plays that level offline. |
 | F6 on a ruleset (`rulesets/*.tscn`) | Plays that ruleset offline. |
@@ -35,6 +38,7 @@ godot --path . -- --solo --ruleset=wiron     # chapter 3: the town, by night
 godot --path . -- --solo --ruleset=proefbaan # the test range: every system, no waves
 godot --headless --path . -- --host          # dedicated host, no window
 godot --path . -- --solo --ruleset=muziekkamer # straight into the music room
+godot --path . -- --steam=uit                # the menu, without telling Steam
 godot --path . -- --solo --muziek=uit        # no music; --muziek=dwaallicht plays that track
 ```
 
@@ -85,6 +89,8 @@ Almost everything is a scene or a property. Code is for behaviour.
 | The paper look of everything a player reads: fonts, colours, buttons, sheets | `sfeer/papier/thema.tres` | The one theme, used by the menu, the screens and the debug lines. Its `Opschrift` styles are for text in the world (`sfeer/papier/opschrift.gd` gives them to a `Label3D`). |
 | The pictures of the paper look: parchment, ribbon, bars, icons | `sfeer/papier/beelden/maak_beelden.py` | The colours and amounts at the top; run it to draw the pictures again. |
 | What only the start menu has: larger letters, wider margins, the focus ring, the address field | `core/shell/menu_thema.tres` | A small theme on the menu's `Kolom` and `Voet`. What it does not name comes from `sfeer/papier/thema.tres` on the menu's root. |
+| The note about inviting friends in a Steam game | `core/shell/uitnodiging.tscn` | `open_text`, `code_text`, `note_seconds`, and the place of `Briefje`. |
+| Which game Steam takes us for | Project Settings, `steam/initialization/app_data/app_id` | 480 is Valve's test app. |
 | The beach behind the start menu | `core/shell/decor.tscn` | Move the kolvers, the fleet and the camera `Kijker`; `starts_as` on a kolver says what it wears. What moves is on the nodes: `Kamp` (how often the crew crouches or looks about), `Vloot` (sailing and swell), `Wolken` (`drift`), `Kijker` (how it sways and follows the mouse) and the particles under `Kamp/Vuur`. It is built when the menu shows and freed when a match starts. |
 | Keys and buttons | Project Settings | Input Map. |
 
@@ -740,6 +746,7 @@ core/        the kernel: small, and meant to stay small
   shell/       the menu, its theme and the view behind it
 addons/SUCC/ the movement controller, unmodified
 addons/slarp-music/  the native Slarp conductor
+addons/godotsteam/  the bridge to Steam, with its binaries
 addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
@@ -832,7 +839,7 @@ them. Silent: `setup.exe /S`, and `Verwijderen.exe /S`.
 - **Hosting**: the setup program does not touch the firewall. A host needs UDP
   port 24565 open. Windows asks the first time you open a session: allow it
   for private networks. To play over the internet, forward that port in the
-  router. Who only joins needs none of this.
+  router. Who only joins needs none of this, and a Steam game needs none of it.
 - **Tried under wine only**, not on a real Windows.
 
 ### Arch Linux
@@ -1042,6 +1049,21 @@ old one reaches the new. What a client sends while it still loads is kept and
 goes out when it is ready. Someone who joins, or who loads slowly, gets the
 current match in its current state.
 
+**Two ways in.** `core/net/transport.gd` is how peers reach each other.
+`enet_transport.gd` is an address and a port. `steam_transport.gd` goes over
+Valve's relays: the host opens a friends-only lobby (`steam_room.gd`) that
+carries its Steam id, and a guest who enters the lobby, by invite or by code,
+connects to that id. The host turns away who is neither in the lobby nor a
+friend. The game starts Steam when the menu shows; `--solo`, `--host`,
+`--join` and headless runs leave it alone until then.
+
+The app id is 480, Valve's public test app, until the game has its own. All
+who try out Steam share it, so our lobbies carry a mark. It will do for
+playtests; a release on Steam needs an id of our own.
+
+The welcome carries `config/version`, and a guest with another version is sent
+back to the menu with a line that says so.
+
 Every peer must have the same scenes. Live edits from the editor reach only
 the game that editor started.
 
@@ -1243,8 +1265,11 @@ the file.
 
 ## Not there yet
 
-- No internet play without port forwarding or a VPN. `core/net/transport.gd`
-  is where a relay or Steam transport goes.
+- Playing through Steam was tested with a stand-in for Steam
+  (`tests/steam_kamer.gd`, `tests/steam_net.sh`), not yet between two accounts.
+- An invite works while the game is open. Starting the game from an invite
+  (`+connect_lobby`) needs an app id of our own; with 480 Steam starts Spacewar.
+- Inviting has a key (`I`) but no controller button.
 - No host migration: when the host leaves, the session ends.
 - The balance is a first round, measured with one bot and no people. It won
   the dunes every time in 8 to 11 minutes (with slower levelling than the game

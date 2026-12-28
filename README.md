@@ -62,10 +62,18 @@ Vulkan.
   `sudo pacman -U FILE`.
 
 Choose **Alleen spelen** to play alone. To play together, everyone needs the
-same version. One of you chooses **Spel hosten** (host); the others fill in
-that player's address and choose **Meedoen** (join). At home that works once
-the host's firewall lets the game through. Over the internet the host must also
-forward UDP port 24565 in the router, or you all use a VPN.
+same version.
+
+- **Over the internet, with Steam.** Everyone starts Steam first and then the
+  game. One of you chooses **Met vrienden spelen** and presses `I` to invite;
+  the others accept while the game is open. If Steam's list does not appear:
+  `I` also copies a code, which your friend pastes in the start menu before
+  choosing **Meedoen** (join). Only Steam friends get in, and nobody has to
+  open a port. Steam says you are playing *Spacewar*, its test game.
+- **By address.** One of you chooses **Spel hosten** (host); the others fill in
+  that player's address and choose **Meedoen**. The host's firewall must let
+  UDP port 24565 through. Over the internet the router must forward it too, or
+  you all use a VPN.
 
 If the game runs slowly, click **Beeld** in the corner of the start menu until
 it says *Laag*. On a fast graphics card, *Hoog* looks best.
@@ -86,6 +94,7 @@ by itself: pick a difficulty and press **Vertrek**.
 | `Q` | Hold for the build wheel; tap to put away what is in hand |
 | `X` | Sell the tower, or remove the piece, you look at |
 | `G` | Begin, or call the next wave early for a bonus |
+| `I` | In a Steam game: invite a friend, and copy the code. |
 | `Tab`, `C` | The book with both trees; change class. At the guild table. |
 | `M`, `K` | The map at the map table; the hat rack |
 | `N` | Skip a point of the lesson in the first chapter |
@@ -196,9 +205,8 @@ tools/maak_installer.sh                      # the installers
 Levels, waves, towers, classes, both trees, the lesson, the campaign and the
 music are scenes and resources: most changes need the inspector and no code.
 
-What is missing: there is one campaign, no internet play without port
-forwarding or a VPN, and when the host leaves the session ends. The full list
-is in [docs/maken.md](docs/maken.md#not-there-yet).
+What is missing: there is one campaign, playing through Steam is new and hardly
+tried, and when the host leaves the session ends. The full list is in [docs/maken.md](docs/maken.md#not-there-yet).
 
 ## Licence
 

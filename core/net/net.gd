@@ -21,7 +21,6 @@ const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const EnetTransport = preload("res://core/net/enet_transport.gd")
 
 const HOST_ID := 1
-const JOIN_TIMEOUT_SECONDS := 8.0
 const EV_WELCOME := &"net:welcome"
 const EV_READY := &"net:ready"
 
@@ -281,7 +280,7 @@ func _physics_process(delta: float) -> void:
 	if _joining:
 		# ENet keeps trying for half a minute; nobody waits that long.
 		_join_elapsed += delta
-		if _join_elapsed > JOIN_TIMEOUT_SECONDS:
+		if _join_elapsed > transport.join_timeout_seconds:
 			_end_session("no answer from the host")
 		return
 	if not is_networked() or _phase != Phase.PLAYING:
@@ -400,6 +399,10 @@ func _rx_stream(match_no: int, stream_name: String, sent_tick: int, bytes: Packe
 
 
 func _on_peer_connected(peer_id: int) -> void:
+	if not transport.admits(multiplayer.multiplayer_peer, peer_id):
+		print("[net] turned away peer %d" % peer_id)
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+		return
 	transport.connected(multiplayer.multiplayer_peer, peer_id)
 	# Between two matches there is nothing to be welcomed into yet;
 	# mark_ready() then does it.

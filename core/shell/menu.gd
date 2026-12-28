@@ -1,11 +1,13 @@
 extends Control
-## The start menu: play alone, open a session, or join one.
+## The start menu: play alone, with friends on Steam, open a session on an
+## address, or join one by address or by the code of a Steam game.
 ## The layout and the words are menu.tscn, the look is sfeer/papier/thema.tres
 ## with menu_thema.tres over it, and the view behind it is decor.tscn; this
 ## script only wires them and minds the focus, the keys and the status note.
 
 signal solo_requested
 signal host_requested
+signal friends_requested
 signal join_requested(address: String)
 ## A room off the menu: play that ruleset (a name in rulesets/) offline.
 signal ruleset_requested(ruleset: String)
@@ -18,7 +20,7 @@ const Beeld = preload("res://sfeer/beeld/beeld.gd")
 @export var trouble_style := &"BriefjeMis"
 @export var trouble_text_style := &"Mis"
 ## What the note says when someone joins without an address.
-@export var no_address_text := "Vul een IP-adres of hostnaam in."
+@export var no_address_text := "Vul een IP-adres of de code van een spel in."
 ## The ruleset behind the button Muziekkamer.
 @export var music_room := "muziekkamer"
 
@@ -37,6 +39,7 @@ func _ready() -> void:
 	_choice = %Solo
 	(%Solo as Button).pressed.connect(_choose.bind(%Solo, solo_requested))
 	(%Host as Button).pressed.connect(_choose.bind(%Host, host_requested))
+	(%Vrienden as Button).pressed.connect(_choose.bind(%Vrienden, friends_requested))
 	(%Join as Button).pressed.connect(_request_join)
 	(%Muziekkamer as Button).pressed.connect(_request_room)
 	(%Sluiten as Button).pressed.connect(quit_requested.emit)
@@ -80,6 +83,11 @@ func set_status(text: String, trouble: bool = false) -> void:
 	(%Zegel as Control).visible = trouble
 	# Unseen instead of hidden: it keeps its place, so the sheet does not jump.
 	_note.modulate.a = 0.0 if text == "" else 1.0
+
+
+## Not where the game has no library for Steam.
+func offer_friends(offered: bool) -> void:
+	(%Vrienden as Button).visible = offered
 
 
 func set_port(port: int) -> void:

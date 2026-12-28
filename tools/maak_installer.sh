@@ -140,6 +140,8 @@ godot_run() {
 		die "Godot failed (exit $code), see $log"
 	fi
 }
+step "the Steam library"
+"$ROOT/tools/haal_steam.sh" || die "no Steam library"
 step "importing"
 godot_run import --import
 godot_run bijlagen --script res://tools/installer/bijlagen.gd -- "$EXTRA"
@@ -156,15 +158,16 @@ in_image() {
 		-v "$ROOT/tools/installer:$ROOT/tools/installer:ro" -v "$BUILD:$BUILD" -v "$BUILD:/colvekerels" "$image" "$@"
 }
 
-# export_game PRESET FOLDER PROGRAM AUDIO_LIBRARY CONDUCTOR_LIBRARY
+# export_game PRESET FOLDER PROGRAM LIBRARY...
 export_game() {
-	local folder="$BUILD/$2" file
+	local preset="$1" name="$2" program="$3" folder="$BUILD/$2" file
+	shift 3
 	rm -rf "$folder"
 	mkdir -p "$folder"
-	step "exporting version $VERSION for $1"
-	godot_run "export-$2" --export-release "$1" "$folder/$3"
-	for file in "$3" Colvekerels.pck "$4" "$5"; do
-		[ -s "$folder/$file" ] || die "the export made no $file, see $BUILD/export-$2.log"
+	step "exporting version $VERSION for $preset"
+	godot_run "export-$name" --export-release "$preset" "$folder/$program"
+	for file in "$program" Colvekerels.pck "$@"; do
+		[ -s "$folder/$file" ] || die "the export made no $file, see $BUILD/export-$name.log"
 	done
 	cp -r "$EXTRA/licenties" "$folder/licenties"
 }
@@ -175,7 +178,8 @@ MADE=()
 
 make_windows() {
 	local game="$BUILD/windows" setup="$BUILD/Colvekerels-$VERSION-setup.exe" nsis=(makensis)
-	export_game Windows windows Colvekerels.exe barelymusiciangodot.dll slarp-music.dll
+	export_game Windows windows Colvekerels.exe barelymusiciangodot.dll slarp-music.dll \
+		libgodotsteam.windows.template_release.x86_64.dll steam_api64.dll
 	# What the uninstaller takes away: every file, then every folder, deepest first.
 	(
 		cd "$game"
@@ -195,7 +199,8 @@ make_windows() {
 
 make_arch() {
 	local file game="$BUILD/linux" work="$BUILD/arch" package="$BUILD/colvekerels-$VERSION-1-x86_64.pkg.tar.zst"
-	export_game Linux linux Colvekerels.x86_64 libbarelymusiciangodot.so libslarp-music.so
+	export_game Linux linux Colvekerels.x86_64 libbarelymusiciangodot.so libslarp-music.so \
+		libgodotsteam.linux.template_release.x86_64.so libsteam_api.so
 	for file in "$game"/licenties/*; do
 		tr -d '\r' <"$file" >"$work.txt"
 		mv "$work.txt" "$file"

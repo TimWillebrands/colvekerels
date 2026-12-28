@@ -107,6 +107,9 @@ TESTS=(
 	"spel_net|tests/spel_net.sh"
 	"speel|$SOLO --ruleset=res://tests/oefenspel.tscn --with=speel:res://tests/speel_module.gd --speel-tempo=8"
 	"reis_net|tests/reis_net.sh"
+	"versie_net|tests/versie_net.sh"
+	"steam_kamer|$GODOT --headless --path . --script res://tests/steam_kamer.gd"
+	"steam_net|tests/steam_net.sh"
 	"veldtocht_net|tests/veldtocht_net.sh"
 	"veldtocht|$SOLO --ruleset=res://tests/veldtocht_hub.tscn --with=test:res://tests/veldtocht_module.gd --veldtocht-terug=1 --veldtocht-bestand=user://veldtocht-toets.json"
 )

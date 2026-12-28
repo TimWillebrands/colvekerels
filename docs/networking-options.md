@@ -1,6 +1,7 @@
 # Networking: keep our layer, adopt a library, or rewrite it in Rust?
 
-Written 2026-12-22. Research only. Nothing in this report is implemented.
+Written 2026-12-22 as research. Since then the version check (defect 3) and the
+Steam transport were built; see "Network model" in [maken.md](maken.md).
 
 The question was whether to stop depending on our own GDScript network layer
 and bring in an external solution such as SpacetimeDB, or write the layer as

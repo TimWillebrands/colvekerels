@@ -15,6 +15,7 @@ const ICON_SIZES: Array[int] = [16, 24, 32, 48, 64, 128, 256]
 ## Add a line when you add a font, a sound or an addon.
 const LICENCES := {
 	"Slarp.txt": "res://tools/muziek/slarp/LICENSE",
+	"GodotSteam.txt": "res://addons/godotsteam/LICENSE.md",
 	"SUCC.txt": "res://addons/SUCC/LICENSE",
 	"barelymusician.txt": "res://addons/barelymusician/LICENSE.md",
 	"FluidR3 (instrumenten).txt": "res://modules/muziek/klanken/monsters/FluidR3-COPYING.txt",

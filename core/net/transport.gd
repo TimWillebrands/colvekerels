@@ -2,6 +2,9 @@ extends RefCounted
 ## How peers reach each other. Swap this to move from ENet to a relay or Steam;
 ## nothing above core/net/net.gd knows which transport is in use.
 
+## How long a client waits for the host's welcome.
+var join_timeout_seconds := 8.0
+
 
 func host(_port: int, _max_peers: int) -> MultiplayerPeer:
 	return null
@@ -9,6 +12,11 @@ func host(_port: int, _max_peers: int) -> MultiplayerPeer:
 
 func join(_address: String, _port: int) -> MultiplayerPeer:
 	return null
+
+
+## Host: may this peer stay? One that may not is disconnected unheard.
+func admits(_session: MultiplayerPeer, _peer_id: int) -> bool:
+	return true
 
 
 ## A peer of `session` has connected; on a client that is the host. A place
