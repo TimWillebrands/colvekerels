@@ -882,9 +882,11 @@ muted guitars and double kick. Between waves the outer voices sing in
 long notes. Choose Springtij in Muziekkamer or run with `--muziek=springtij`.
 
 `gildehof` is the piece of the hub, and not a match: one act, no ending.
-Its lull is what plays there (a strain of each of the original three tracks in turn,
-slowly, in G), and its own phrases are a dance for when spirits walk the
-range.
+Its lull is what plays there, a quiet round of a little over five minutes:
+music box and lute with a strain of the other tracks, an echoing guitar in
+E minor that slowly gathers bass, strings and soft drums, the recorder, then
+glass, bells, choir and flute over one low G, and the lute again. Its own
+phrases are a dance for when spirits walk the range.
 
 To write a track, copy one in `tools/schrijf_stukken.gd`: there the tracks
 are text, with what each part is for, and
