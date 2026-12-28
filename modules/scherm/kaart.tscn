@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://modules/scherm/kaart.gd" id="1_script"]
 [ext_resource type="Theme" path="res://sfeer/papier/thema.tres" id="2_thema"]
 [ext_resource type="Script" path="res://modules/scherm/reiskaart.gd" id="3_reiskaart"]
+[ext_resource type="Script" path="res://sfeer/papier/toetsregel.gd" id="t_regel"]
 
 [node name="Kaartscherm" type="Control"]
 layout_mode = 3
@@ -124,7 +125,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 30
 text = "Vertrek"
 
-[node name="Hint" type="Label" parent="."]
+[node name="Hint" type="HFlowContainer" parent="."]
 layout_mode = 1
 anchors_preset = 7
 anchor_left = 0.5
@@ -137,7 +138,10 @@ offset_right = 600.0
 offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_type_variation = &"Zweef"
-theme_override_font_sizes/font_size = 19
-text = "Enter vertrekken  ·  Esc sluiten"
-horizontal_alignment = 1
+mouse_filter = 2
+alignment = 1
+script = ExtResource("t_regel")
+text = "{ui_accept} vertrekken  ·  {ui_cancel} sluiten"
+pad_text = "{opzij} tocht  ·  {links} {rechts} waterpeil  ·  {ui_accept} vertrekken  ·  {ui_cancel} sluiten"
+words = &"Zweef"
+words_size = 19

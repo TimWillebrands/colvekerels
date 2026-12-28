@@ -10,9 +10,11 @@ extends Resource
 @export var title := ""
 ## A line from the minutes: why the korps does this.
 @export_multiline var story := ""
-## What to do, plainly.
+## What to do, plainly. An action between braces is drawn as its key or its
+## button on a controller: "Houd {slag_strike} vast."
 @export_multiline var how := ""
-## The keys that go with it, drawn as key caps: LMB, RMB, Q, E, Tab, 1 ...
+## Keys to draw under it, for what the line above does not name: an action,
+## or a letter.
 @export var keys: PackedStringArray = []
 ## Read for a moment when it is done.
 @export var closing := ""

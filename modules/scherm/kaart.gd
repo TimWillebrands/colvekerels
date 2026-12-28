@@ -13,6 +13,8 @@ extends Control
 ## (request_cancel) and to change the difficulty (request_difficulty).
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
+const Toets = preload("res://sfeer/papier/toets.gd")
+const Pad = preload("res://core/pad.gd")
 
 @export var refresh_seconds := 0.2
 @export var go_text := "Vertrek"
@@ -46,6 +48,7 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	_map.connect(&"picked", _on_picked)
 	_map.connect(&"pointed", _on_pointed)
 	_go.pressed.connect(_on_go)
+	Toets.on_button(_go, &"ui_accept")
 	ctx.bus.on(&"campaign.changed", func(_data: Dictionary) -> void:
 		if visible:
 			_refresh())
@@ -85,6 +88,30 @@ func key_pressed(event: InputEventKey) -> bool:
 	if index < 0 or index >= levels.size():
 		return false
 	_choose_level(str(levels[index]["id"]))
+	return true
+
+
+## On a controller the D-pad goes along the pins, the shoulders change how
+## high the water stands. Returns true when the button was used.
+func pad_pressed(event: InputEventJoypadButton) -> bool:
+	match event.button_index:
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+			var chapters := _chapters()
+			var open := chapters.filter(func(chapter: Dictionary) -> bool: return str(chapter.get("state", "")) in ["open", "won"])
+			var at := open.find(_find(chapters, _picked if _picked != "" else _first(chapters)))
+			var next := at + (1 if event.button_index == JOY_BUTTON_DPAD_RIGHT else -1)
+			if at >= 0 and next >= 0 and next < open.size():
+				_on_picked(str(open[next]["id"]))
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			var levels: Array = Dienst.ask(ctx, &"campaign", &"difficulties", [], [])
+			for index in levels.size():
+				if bool(levels[index].get("chosen", false)):
+					var next := index + (1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1)
+					if next >= 0 and next < levels.size():
+						_choose_level(str(levels[next]["id"]))
+					break
+		_:
+			return false
 	return true
 
 
@@ -139,11 +166,16 @@ func _show_levels() -> void:
 		button.custom_minimum_size.y = 52.0
 		button.pressed.connect(func() -> void: _choose_level(str(button.get_meta(&"level", ""))))
 		_levels.add_child(button)
+		button.set_meta(&"sign", Toets.on_button(button, &"", true))
 	for index in levels.size():
 		var button: Button = _levels.get_child(index)
 		var level: Dictionary = levels[index]
 		button.set_meta(&"level", str(level["id"]))
-		button.text = "%d   %s" % [index + 1, level["label"]]
+		button.text = str(level["label"])
+		# The shoulders walk along them; the line below the map says so.
+		var key: Control = button.get_meta(&"sign")
+		key.visible = not Pad.active
+		key.call(&"show_key", str(index + 1))
 		button.set_pressed_no_signal(bool(level.get("chosen", false)))
 		if bool(level.get("chosen", false)):
 			_level_line.text = str(level.get("line", ""))

@@ -10,8 +10,9 @@ extends Control
 ## While the build wheel is open the hand panel, the hint line, the crosshair
 ## and the wave board make room for it.
 
-const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
+const Toetsregel = preload("res://sfeer/papier/toetsregel.gd")
+const Toets = preload("res://sfeer/papier/toets.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 const Vizier = preload("res://modules/scherm/vizier.gd")
 const Knallen = preload("res://modules/scherm/knallen.gd")
@@ -69,14 +70,13 @@ var _pulse := 0.0
 @onready var _level: Label = %Niveau
 @onready var _experience: ProgressBar = %Ervaring
 @onready var _points: Control = %Punten
-@onready var _points_cap: Control = %PuntenKap
-@onready var _points_key: Label = %PuntenToets
+@onready var _points_cap: Toets = %PuntenKap
 @onready var _points_text: Label = %PuntenTekst
 @onready var _crosshair: Vizier = %Vizier
 @onready var _windup: ProgressBar = %Opwind
 @onready var _blasts: Knallen = %Knallen
 @onready var _aim: Control = %Midden
-@onready var _line: Label = %Regel
+@onready var _line: Toetsregel = %Regel
 @onready var _hand: Hand = %Hand
 @onready var _tekens: Tekens = %Tekens
 @onready var _agenda: Agendablad = %Agendablad
@@ -225,7 +225,6 @@ func _refresh_wave() -> void:
 	_wave_board.visible = phase != "gewonnen" and phase != "verloren"
 	_clock.visible = phase == "eb"
 	_ask.visible = phase == "wacht" or phase == "eb"
-	(_ask.get_node(^"Kap/Toets") as Label).text = Pad.word(&"golven_next", "G")
 	_coming.visible = phase == "wacht" or phase == "eb"
 	var attack := str(Dienst.ask(ctx, &"waves", &"kind", [], "")) == "bestorming"
 	if attack:
@@ -316,11 +315,11 @@ func _refresh_player() -> void:
 	_points_cap.visible = not walk
 	if has_classes and kind == "":
 		_points.visible = true
-		_points_key.text = Pad.word(&"scherm_ambacht", "C")
+		_points_cap.action = &"scherm_ambacht"
 		_points_text.text = "Kies een ambacht aan de gildetafel" if walk else "Ambacht kiezen"
 	else:
 		_points.visible = waiting != ""
-		_points_key.text = Pad.word(&"scherm_boek", "Tab")
+		_points_cap.action = &"scherm_boek"
 		_points_text.text = "%s  ·  gildetafel" % waiting if walk else waiting
 
 
@@ -361,11 +360,8 @@ func _update_line() -> void:
 	if text == "":
 		text = _standing_hint()
 	_line.text = text
-	_line.theme_type_variation = &"ZweefGevaar" if urgent else &"Zweef"
-	if urgent:
-		_line.add_theme_font_size_override(&"font_size", 26)
-	else:
-		_line.remove_theme_font_size_override(&"font_size")
+	_line.words = &"ZweefGevaar" if urgent else &"Zweef"
+	_line.words_size = 26 if urgent else 0
 
 
 ## What the line says when nothing happened: how to get going, or what the
@@ -374,18 +370,20 @@ func _standing_hint() -> String:
 	if scherm != null and scherm.call(&"is_modal_open"):
 		return ""
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not ctx.headless:
-		return "%s om verder te spelen" % ("Druk op " + Pad.button_name(JOY_BUTTON_A) if Pad.active else "Klik")
+		return "{klik}  ·  Verder spelen"
 	if float(Dienst.ask(ctx, &"kolvers", &"dazed_left", [Dienst.local_id(ctx)], 0.0)) > 0.0:
 		return dazed_text
 	var hint := str(Dienst.ask(ctx, &"structures", &"hint", [], ""))
+	if hint == "":
+		hint = str(Dienst.ask(ctx, &"towers", &"hint", [], ""))
 	if hint != "":
 		return hint
 	if Dienst.ask(ctx, &"kolvers", &"on_bog_local", [], false) == true:
 		return _bog_hint()
 	if _hand.building == "" and _has_table() and bool(scherm.call(&"at_table")):
-		return "%s  ·  Gildeboek" % Pad.word(&"scherm_boek", "Tab")
+		return "{scherm_boek}  ·  Gildeboek"
 	if _hand.building == "" and scherm != null and bool(scherm.call(&"at_map_table")):
-		return "M  ·  Kaart"
+		return "{scherm_kaart}  ·  Kaart"
 	return ""
 
 
@@ -398,7 +396,7 @@ func _bog_hint() -> String:
 	var first: Dictionary = kinds[0]
 	var in_hand := _hand.building == str(first.get("id", ""))
 	var key := "" if in_hand else str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
-	var how := " (%s)" % key if key != "" else ""
+	var how := " {bouwmenu_wiel}" if key != "" else ""
 	return "Je zakt weg  ·  Leg %ss%s" % [str(first.get("label", "")).to_lower(), how]
 
 

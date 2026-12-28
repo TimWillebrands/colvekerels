@@ -22,6 +22,7 @@ extends "res://core/module.gd"
 ## belong in a ruleset that has those.
 ## Input: Esc goes back from the score, and else to the start menu.
 
+const Toets = preload("res://sfeer/papier/toets.gd")
 const Klavier = preload("res://modules/muziekkamer/klavier.gd")
 const Naspeler = preload("res://modules/muziekkamer/naspeler.gd")
 const Partijknop = preload("res://modules/muziekkamer/partijknop.gd")
@@ -150,6 +151,7 @@ func _input(event: InputEvent) -> void:
 
 func _wire() -> void:
 	_on_press(%Terug, ctx.leave)
+	Toets.on_button(%Terug, &"ui_cancel")
 	(%NaarPartituur as Button).toggled.connect(_turn_over)
 	_score.pressed.connect(func() -> void:
 		if not _music.state()["playing"]:

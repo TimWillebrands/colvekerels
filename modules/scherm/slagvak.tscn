@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://modules/scherm/plaatje.tscn" id="1_plaatje"]
+[ext_resource type="Script" path="res://sfeer/papier/toets.gd" id="t_toets"]
 
 [node name="Slagvak" type="HBoxContainer"]
 mouse_filter = 2
@@ -12,6 +13,8 @@ layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_type_variation = &"Toets"
+script = ExtResource("t_toets")
+sign_height = 24.0
 
 [node name="Toets" type="Label" parent="Kap"]
 unique_name_in_owner = true

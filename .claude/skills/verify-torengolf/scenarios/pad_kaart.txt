@@ -1,0 +1,43 @@
+# The map table with a controller: START closes and opens the map, RB and LB
+# change the water level, A sets out.
+# args: --ruleset=korpshuis --veldtocht-terug=1
+wait 3
+state huis
+expect huis campaign_at == hub
+click left
+# Down the steps into the pit, up on the far side, round the sill.
+walkto -19 2.8 90
+walkto -13.6 2.8 90
+walkto -11.4 3 90
+walkto -11 7 90
+walkto -8 7 90
+walkto -4.5 7 90
+walkto -4.5 12.5 90
+face 0 13
+walkto -2.2 12.6 90
+wait 1
+pad START
+wait 0.6
+state dicht
+expect dicht map_open == false
+pad START
+wait 0.8
+state open
+expect open map_open == true
+expect open pad_active == true
+shot 01_kaart
+pad RB
+wait 0.5
+shot 02_stormpeil
+pad LB
+wait 0.5
+shot 03_winterpeil
+pad B
+wait 0.5
+state weg
+expect weg map_open == false
+pad START
+wait 0.6
+pad A
+until ruleset == duinen 120
+quit

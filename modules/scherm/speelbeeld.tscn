@@ -10,6 +10,8 @@
 [ext_resource type="PackedScene" path="res://modules/scherm/hand.tscn" id="8_hand"]
 [ext_resource type="Script" path="res://modules/scherm/tekens.gd" id="9_tekens"]
 [ext_resource type="PackedScene" path="res://modules/scherm/agendablad.tscn" id="10_agenda"]
+[ext_resource type="Script" path="res://sfeer/papier/toets.gd" id="t_toets"]
+[ext_resource type="Script" path="res://sfeer/papier/toetsregel.gd" id="t_regel"]
 
 [node name="Speelbeeld" type="Control"]
 layout_mode = 3
@@ -175,6 +177,8 @@ layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_type_variation = &"Toets"
+script = ExtResource("t_toets")
+action = &"golven_next"
 
 [node name="Toets" type="Label" parent="Golfbord/Lijst/Vraag/Kap"]
 layout_mode = 2
@@ -260,6 +264,8 @@ layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_type_variation = &"Toets"
+script = ExtResource("t_toets")
+action = &"scherm_boek"
 
 [node name="PuntenToets" type="Label" parent="Spelerbord/Rij/Lijst/Punten/PuntenKap"]
 unique_name_in_owner = true
@@ -331,7 +337,23 @@ layout_mode = 2
 mouse_filter = 2
 script = ExtResource("7_knallen")
 
-[node name="Regel" type="Label" parent="."]
+[node name="KnalToets" type="PanelContainer" parent="Midden/Slag/Knallen"]
+layout_mode = 0
+mouse_filter = 2
+theme_type_variation = &"Toets"
+script = ExtResource("t_toets")
+action = &"knal_blast"
+sign_height = 30.0
+
+[node name="StokToets" type="PanelContainer" parent="Midden/Slag/Knallen"]
+layout_mode = 0
+mouse_filter = 2
+theme_type_variation = &"Toets"
+script = ExtResource("t_toets")
+action = &"kunsten_polsstok"
+sign_height = 30.0
+
+[node name="Regel" type="HFlowContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 7
@@ -345,10 +367,11 @@ offset_right = 640.0
 offset_bottom = -160.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_type_variation = &"Zweef"
-text = "LMB plaatsen, RMB terug"
-horizontal_alignment = 1
-vertical_alignment = 2
+mouse_filter = 2
+alignment = 1
+script = ExtResource("t_regel")
+text = "{scherm_boek}  ·  Gildeboek"
+words = &"Zweef"
 
 [node name="Hand" parent="." instance=ExtResource("8_hand")]
 unique_name_in_owner = true

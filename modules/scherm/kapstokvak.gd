@@ -4,6 +4,8 @@ extends PanelContainer
 ## Enter while it has the focus; the card with the focus is the big one. The
 ## parts are in kapstokvak.tscn.
 
+const Pad = preload("res://core/pad.gd")
+const Toets = preload("res://sfeer/papier/toets.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
 ## The player asks for this hat.
@@ -19,8 +21,10 @@ signal picked(id: String)
 @export var taken_text := "Bezet"
 
 var id := ""
+var _number := ""
 
 @onready var _key: Label = %Toets
+@onready var _cap: Toets = _key.get_parent()
 @onready var _name: Label = %Naam
 @onready var _picture: Plaatje = %Plaatje
 @onready var _state: Label = %Staat
@@ -38,8 +42,8 @@ func show_hat(info: Dictionary, key: String, mine: bool, taken: bool) -> void:
 	id = str(info.get("id", ""))
 	name = "Hoed_" + id
 	var label := str(info.get("label", id.capitalize()))
-	_key.text = key
-	(_key.get_parent() as Control).visible = key != ""
+	_number = key
+	_show_key()
 	_name.text = label
 	if first:
 		_picture.show_for(info.get("icon"), ["hoed_" + id], label, seal_colour)
@@ -54,6 +58,21 @@ func _gui_input(event: InputEvent) -> void:
 			or (event.is_action_pressed(&"ui_accept") and not event.is_echo()):
 		accept_event()
 		picked.emit(id)
+
+
+func _process(_delta: float) -> void:
+	_show_key()
+
+
+## Its number; on a controller the button that takes it, on the card in focus.
+func _show_key() -> void:
+	if Pad.active:
+		_cap.action = &"ui_accept"
+		_cap.visible = has_focus()
+	else:
+		if _key.text != _number or _cap.action != &"":
+			_cap.show_key(_number)
+		_cap.visible = _number != ""
 
 
 func _grow(big: bool) -> void:

@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://modules/scherm/meldingen.gd" id="1_script"]
 [ext_resource type="Theme" path="res://sfeer/papier/thema.tres" id="2_thema"]
 [ext_resource type="PackedScene" path="res://modules/scherm/plaatje.tscn" id="3_plaatje"]
+[ext_resource type="Script" path="res://sfeer/papier/toetsregel.gd" id="t_regel"]
 
 [sub_resource type="Gradient" id="rood_verloop"]
 offsets = PackedFloat32Array(0.45, 1)
@@ -77,13 +78,15 @@ theme_type_variation = &"LintTekst"
 text = "Golf 3 van 6"
 horizontal_alignment = 1
 
-[node name="BanierOnder" type="Label" parent="Banier"]
+[node name="BanierOnder" type="HFlowContainer" parent="Banier"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"Zweef"
-theme_override_font_sizes/font_size = 25
+mouse_filter = 2
+alignment = 1
+script = ExtResource("t_regel")
 text = "De vloed komt!"
-horizontal_alignment = 1
+words = &"Zweef"
+words_size = 25
 
 [node name="Alarm" type="VBoxContainer" parent="."]
 unique_name_in_owner = true

@@ -1,7 +1,6 @@
-# Kaasmarkt with a controller only (the mouse aims and walks to fixed spots):
+# Oefenspel with a controller only (the mouse aims and walks to fixed spots):
 # choose a class, open the hat rack and the book, build a tower and a deck
 # from the wheel, sell, start the wave.
-# args: --level=res://tests/kaasmarkt_baan.tscn
 wait 3
 state start
 expect start book_choosing == true
@@ -34,29 +33,42 @@ state rek_dicht
 expect rek_dicht rack_open == false
 expect rek_dicht mouse_captured == true
 expect rek_dicht hat != start.hat
-pad START
+walkto 31.8 14.2
+walkto 31 16.2              # the guild table: here the book may open, by itself or with START
+wait 1
+state tafel
+pad B
 wait 0.5
+pad START
+wait 0.6
 state boek2
 expect boek2 book_open == true
+expect boek2 pad_active == true
 shot 04_boek
 pad RB
 wait 0.3
-shot 05_gilde
+shot 05_gilde              # RB turned to the spread of the guild
 pad RT
 pad B
 wait 0.5
 state boek2_dicht
 expect boek2_dicht book_open == false
 expect boek2_dicht mouse_captured == true
+walkto 31.8 14.2
 walkto 33.5 1.6
 walkto 44.5 1.6
 pad RB down
-stick right -0.5 -0.87      # Torens, its first card: the pijltoren
+stick right 0 -1            # Torens; then along its cards
+wait 0.2
+stick right -0.7 -0.7
+wait 0.2
+stick right -1 -0.05        # its first card: the pijltoren
 wait 0.3
 state wiel
 shot 06_wiel
 expect wiel wheel_open == true
 expect wiel wheel_group == torens
+expect wiel wheel_hover == pijltoren
 expect wiel view_pitch == gekozen.view_pitch
 stick right 0 0
 wait 0.2
@@ -71,7 +83,11 @@ state weggelegd
 expect weggelegd tower_selected == ""
 expect weggelegd blast_charges == start.blast_charges
 pad RB down
-stick right -0.5 -0.87
+stick right 0 -1
+wait 0.2
+stick right -0.7 -0.7
+wait 0.2
+stick right -1 -0.05
 wait 0.2
 pad RT                      # RT picks from the wheel too
 pad RB up
@@ -89,9 +105,15 @@ pad X
 wait 1.5
 state verkocht
 expect verkocht towers == 0
+walkto 33.5 1.6
+walkto 31.8 14.2
+wait 0.6
+face 44 14
+aim 34 0 14                 # open ground
+wait 0.3
 pad RB down                 # a deck: X turns it and sells nothing, the D-pad turns it finer
-stick right 1 0
-wait 0.2
+stick right 0.37 0.5        # Basis
+wait 0.3
 pad RB up
 stick right 0 0
 wait 0.5
@@ -102,7 +124,7 @@ pad X
 pad DRIGHT
 state vlonder_om
 expect vlonder_om structure_selected == vlonder.structure_selected
-expect vlonder_om stroke == start.stroke
+expect vlonder_om stroke == gekozen.stroke
 pad RT
 wait 1
 state gelegd

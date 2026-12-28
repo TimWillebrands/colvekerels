@@ -166,7 +166,7 @@ func _ladders() -> void:
 	_brain.move = Vector2(0, 1)
 	var took := await _until(func() -> bool: return _kolvers.carried_local(), 600)
 	_expect("wades out of the bog into the ladder and takes hold", took, _where())
-	_expect("the hint names the keys", _structures.hint().begins_with("W: omhoog"), _structures.hint())
+	_expect("the hint names the keys", _structures.hint().begins_with("{move_forward} omhoog"), _structures.hint())
 	var hold_y := _me.global_position.y
 	await _ticks(10)
 	_expect("forward climbs", _me.global_position.y > hold_y + 0.2, "%.2f m up" % (_me.global_position.y - hold_y))

@@ -4,6 +4,7 @@
 [ext_resource type="Theme" path="res://sfeer/papier/thema.tres" id="2_thema"]
 [ext_resource type="PackedScene" path="res://modules/scherm/webkaart.tscn" id="3_kaart"]
 [ext_resource type="PackedScene" path="res://modules/scherm/plaatje.tscn" id="4_plaatje"]
+[ext_resource type="Script" path="res://sfeer/papier/toetsregel.gd" id="t_regel"]
 
 [node name="Boek" type="Control"]
 layout_mode = 3
@@ -233,16 +234,16 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(300, 0)
 layout_mode = 2
 focus_mode = 0
-text = "1   Jij"
+text = "Jij"
 
 [node name="BladGilde" type="Button" parent="Bladwijzers"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(300, 0)
 layout_mode = 2
 focus_mode = 0
-text = "2   Het gilde"
+text = "Het gilde"
 
-[node name="Hint" type="Label" parent="."]
+[node name="Hint" type="HFlowContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 7
@@ -256,7 +257,10 @@ offset_right = 600.0
 offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_type_variation = &"Zweef"
-theme_override_font_sizes/font_size = 19
-text = "1 en 2 bladeren  ·  Slepen  ·  Muiswiel zoomen  ·  Esc sluiten"
-horizontal_alignment = 1
+mouse_filter = 2
+alignment = 1
+script = ExtResource("t_regel")
+text = "{slepen} schuiven  ·  {zoom_in} zoomen  ·  {ui_accept} nemen  ·  {ui_cancel} sluiten"
+pad_text = "{kiezen} lopen  ·  {zoom_uit} {zoom_in} zoomen  ·  {ui_accept} nemen  ·  {ui_cancel} sluiten"
+words = &"Zweef"
+words_size = 19

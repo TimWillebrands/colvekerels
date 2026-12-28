@@ -7,6 +7,9 @@ extends Control
 ## speelbeeld.gd owns it and calls setup().
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
+const Toetsregel = preload("res://sfeer/papier/toetsregel.gd")
+const Pad = preload("res://core/pad.gd")
+const Toets = preload("res://sfeer/papier/toets.gd")
 
 ## Seconds the closing words stay.
 @export_range(0.5, 8.0, 0.1) var closing_seconds := 2.6
@@ -24,8 +27,9 @@ var _closing_left := 0.0
 @onready var _story: Label = %Verhaal
 @onready var _keys: HBoxContainer = %Toetsen
 @onready var _key: PanelContainer = %Toets
-@onready var _how: Label = %Doen
+@onready var _how: Toetsregel = %Doen
 @onready var _have: Label = %Stand
+@onready var _skip: Control = %Overslaan
 @onready var _strike: Control = %Streep
 
 
@@ -47,6 +51,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	# Skipping a point has no button on a controller.
+	_skip.visible = not Pad.active
 	if _closing_left > 0.0:
 		_closing_left -= delta
 		if _closing_left <= 0.0:
@@ -94,7 +100,10 @@ func _refresh() -> void:
 	for key: String in point["keys"]:
 		var cap := _key.duplicate() as PanelContainer
 		cap.visible = true
-		(cap.get_child(0) as Label).text = key
+		if Toets.SIGNS.has(StringName(key)) or InputMap.has_action(key):
+			cap.set(&"action", StringName(key))
+		else:
+			cap.call_deferred(&"show_key", key)
 		_keys.add_child(cap)
 	_keys.visible = not (point["keys"] as Array).is_empty()
 	_settle()

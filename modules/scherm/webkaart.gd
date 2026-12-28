@@ -146,19 +146,14 @@ func fit() -> void:
 	queue_redraw()
 
 
-## Gives a node the keyboard focus without moving the map.
-## For a controller: something is always pointed at on the page in use, and
-## nothing on the other one.
+## For a controller: something is always pointed at. The map stays where it is,
+## for it may not have its size yet and still has to fit.
 func begin_walk() -> void:
 	if _focused == "":
-		_move_focus(Vector2.ZERO)
+		focus_node(_first_focus())
 
 
-func end_walk() -> void:
-	_focused = ""
-	_update_tip()
-
-
+## Gives a node the keyboard focus without moving the map.
 func focus_node(id: String) -> void:
 	if not _by_id.has(id):
 		return

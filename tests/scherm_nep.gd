@@ -792,7 +792,7 @@ func _focused() -> String:
 
 ## What the line under the crosshair says.
 func _hud_line() -> String:
-	return (get_parent().get_node(^"scherm").find_child("Speelbeeld", true, false).get_node(^"%Regel") as Label).text
+	return get_parent().get_node(^"scherm").find_child("Speelbeeld", true, false).get_node(^"%Regel").call(&"plain")
 
 
 ## The hand panel, or a part of it by its unique name.

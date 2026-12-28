@@ -105,6 +105,7 @@ extends "res://core/module.gd"
 ## "[drive] FAIL ..." at the end.
 
 const Clock = preload("res://core/clock.gd")
+const Pad = preload("res://core/pad.gd")
 const KEYS := {
 	"SPACE": KEY_SPACE, "TAB": KEY_TAB, "ESC": KEY_ESCAPE, "ENTER": KEY_ENTER,
 	"CTRL": KEY_CTRL, "SHIFT": KEY_SHIFT, "F3": KEY_F3,
@@ -637,6 +638,7 @@ func _snapshot() -> Dictionary:
 	var hats := ctx.service(&"hats")
 	s["hat"] = hats.hat_of(me) if hats != null else ""
 	s["face"] = hats.face_of(me) if hats != null else 0
+	s["pad_active"] = Pad.active  # the signs of the keys are a controller's
 	# --- veldtocht: the campaign ---
 	s["ruleset"] = ctx.ruleset.get_file().get_basename()
 	var campaign := ctx.service(&"campaign")

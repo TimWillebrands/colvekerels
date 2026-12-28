@@ -4,6 +4,7 @@
 [ext_resource type="Theme" path="res://sfeer/papier/thema.tres" id="2_thema"]
 [ext_resource type="Texture2D" path="res://sfeer/papier/beelden/wiel.png" id="3_wiel"]
 [ext_resource type="Texture2D" path="res://sfeer/papier/beelden/zegel.png" id="4_zegel"]
+[ext_resource type="Script" path="res://sfeer/papier/toetsregel.gd" id="t_regel"]
 
 [node name="Bouwwiel" type="Control"]
 layout_mode = 3
@@ -121,9 +122,10 @@ theme_override_font_sizes/font_size = 22
 text = "Te weinig duiten"
 autowrap_mode = 3
 
-[node name="Doen" type="Label" parent="Wiel/Uitleg/Regels"]
+[node name="Doen" type="HFlowContainer" parent="Wiel/Uitleg/Regels"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"Cursief"
-text = "Q loslaten  ·  Kiezen"
-autowrap_mode = 3
+mouse_filter = 2
+script = ExtResource("t_regel")
+text = "{bouwmenu_wiel} loslaten  ·  Kiezen"
+words = &"Cursief"

@@ -9,6 +9,7 @@ extends Control
 
 const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
+const Toets = preload("res://sfeer/papier/toets.gd")
 
 @export var back_text := "%s over %d"
 @export var onward_text := "Verder naar %s over %d"
@@ -17,6 +18,7 @@ const Dienst = preload("res://modules/scherm/dienst.gd")
 @export var lost_titles: Dictionary[String, String] = {"verdediging": "Verloren", "bestorming": "Teruggeslagen"}
 
 var ctx: RefCounted
+var _again_key: Control
 var scherm: Node
 
 var _felled := 0
@@ -40,6 +42,8 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	scherm = owner_module
 	visible = false
 	_again.pressed.connect(_on_again)
+	_again_key = Toets.on_button(_again, &"ui_accept")
+	_again_key.visible = false
 	# The theme gives a button no look of its own for the focus.
 	_again.add_theme_stylebox_override(&"focus", _again.get_theme_stylebox(&"hover"))
 	ctx.bus.on(&"mob.died", _on_died)
@@ -123,6 +127,8 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	_show_way_back()
+	# With a mouse the button waits for a click.
+	_again_key.visible = Pad.active and not _again.disabled
 	# Only once the sheet is in full sight, so a jump does not press it.
 	if Pad.active and modulate.a >= 1.0 and _again.visible and not _again.disabled and not _again.has_focus():
 		_again.grab_focus()

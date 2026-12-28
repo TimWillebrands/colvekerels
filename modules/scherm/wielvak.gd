@@ -3,6 +3,7 @@ extends PanelContainer
 ## costs this player, or how the team unlocks it. The parts are in
 ## wielvak.tscn.
 
+const Pad = preload("res://core/pad.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
 const COIN := preload("res://sfeer/papier/beelden/duit.png")
@@ -39,7 +40,7 @@ func show_kind(info: Dictionary, key: String, coins: int, selected: bool) -> voi
 	var unlocked := bool(info.get("unlocked", true))
 	var dear := unlocked and coins < cost
 	_key.text = key
-	(_key.get_parent() as Control).visible = key != ""
+	(_key.get_parent() as Control).visible = key != "" and not Pad.active  # a controller has no number keys
 	_name.text = label
 	if first:
 		_picture.show_for(info.get("icon"), [kind], label, Color(0.76, 0.6, 0.38))

@@ -12,8 +12,8 @@ extends Control
 ## While a screen covers the notes (the book at the start of a match) the time
 ## to read does not run. Banners wait for it.
 
-const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
+const Toetsregel = preload("res://sfeer/papier/toetsregel.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
 const STAR := "res://sfeer/papier/beelden/ster.png"
@@ -53,7 +53,7 @@ var _hungry_rest := 0.0
 @onready var _banner: Control = %Banier
 @onready var _banner_picture: Plaatje = %BanierPlaatje
 @onready var _banner_title: Label = %BanierTitel
-@onready var _banner_sub: Label = %BanierOnder
+@onready var _banner_sub: Toetsregel = %BanierOnder
 @onready var _alarm: Control = %Alarm
 @onready var _alarm_title: Label = %AlarmTitel
 @onready var _alarm_sub: Label = %AlarmOnder
@@ -303,7 +303,7 @@ func _on_levelup(data: Dictionary) -> void:
 	var peer := int(data.get("peer", 0))
 	var level := int(data.get("level", 0))
 	if peer == Dienst.local_id(ctx):
-		var where := "Gildetafel" if scherm != null and scherm.call(&"has_table") else "Gildeboek (%s)" % Pad.word(&"scherm_boek", "Tab")
+		var where := "Gildetafel" if scherm != null and scherm.call(&"has_table") else "Gildeboek {scherm_boek}"
 		banner("Niveau %d" % level, "+1 punt  ·  %s" % where, STAR)
 	else:
 		toast("Kolver %d is nu niveau %d" % [peer, level])
@@ -325,7 +325,7 @@ func _on_unlocked(data: Dictionary) -> void:
 					label = str(entry.get("label", label))
 					icon = entry.get("icon")
 		var key := str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
-		banner("%s vrijgespeeld" % label, "Bouwwiel (%s)" % key if key != "" else "", icon, [tower])
+		banner("%s vrijgespeeld" % label, "Bouwwiel {bouwmenu_wiel}" if key != "" else "", icon, [tower])
 	else:
 		var label := node.capitalize()
 		var nodes: Variant = Dienst.ask(ctx, &"progress", &"team_nodes", [], [])

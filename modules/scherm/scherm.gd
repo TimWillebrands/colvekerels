@@ -47,7 +47,6 @@ extends "res://core/module.gd"
 ## the pointer frees the mouse and captures it again when it closes.
 
 const InputUtil = preload("res://core/input_util.gd")
-const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
@@ -66,8 +65,8 @@ const Plaatje = preload("res://modules/scherm/plaatje.gd")
 @export var map_table_opens_map := true
 @export var map_table_text := "De kaart ligt op de kaarttafel."
 @export_group("Hat rack")
-## The line that tells the player of the hat rack, once per match; %s is the key.
-@export var rack_text := "%s  ·  Kapstok"
+## The line that tells the player of the hat rack, once per match.
+@export var rack_text := "{scherm_kapstok}  ·  Kapstok"
 @export_range(1.0, 20.0, 0.5) var rack_text_seconds := 2.5
 @export var no_hats_text := "Geen hoeden beschikbaar."
 
@@ -257,7 +256,11 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"scherm_boek"):
 		if _open == _rack and event is InputEventKey:
 			return  # Tab moves the focus there
-		toggle_book()
+		# On a controller one button opens what lies on the table here.
+		if event is InputEventJoypadButton and (_open == _map or (_open == null and at_map_table())):
+			toggle_map()
+		else:
+			toggle_book()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"scherm_ambacht") and not (_open != null and event is InputEventJoypadButton):
 		# In an open screen the D-pad moves the focus.
@@ -312,7 +315,7 @@ func _tell_of_rack() -> void:
 	if Dienst.ask(ctx, &"kolvers", &"local_kolver") == null or not _rack.call(&"has_hats"):
 		return
 	_told_of_rack = true
-	_hud.call(&"say", rack_text.replace("%s", Pad.word(&"scherm_kapstok", "K")), false, rack_text_seconds)
+	_hud.call(&"say", rack_text, false, rack_text_seconds)
 
 
 ## Opens the book when the player walks up to a guild table: at the first

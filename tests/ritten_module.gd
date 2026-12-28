@@ -203,7 +203,7 @@ func _catch_from_below(id: int) -> void:
 	await _ticks(20)
 	_expect("a jump from under the rope catches it", _structures.riding() == id, _structures.riding())
 	_check("drawn up to hang", under.y - _me.global_position.y, _line.hang, 0.05)
-	_expect("the hint shows the keys", _structures.hint().begins_with("Spatie"), _structures.hint())
+	_expect("the hint shows the keys", _structures.hint().begins_with("{jump}"), _structures.hint())
 	await _off()
 
 

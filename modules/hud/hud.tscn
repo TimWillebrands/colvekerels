@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://modules/hud/hud.gd" id="1_lqyyi"]
 [ext_resource type="Theme" uid="uid://b6vnvlfm1dhft" path="res://sfeer/papier/thema.tres" id="2_papier"]
+[ext_resource type="Script" path="res://sfeer/papier/toetsregel.gd" id="t_regel"]
 
 [node name="hud" type="Node3D" unique_id=701699240]
 script = ExtResource("1_lqyyi")
@@ -17,17 +18,21 @@ theme_type_variation = &"Opschrift"
 theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 17
 
-[node name="Hulp" type="Label" parent="Scherm" unique_id=1196817712]
+[node name="Hulp" type="HFlowContainer" parent="Scherm" unique_id=1196817712]
 modulate = Color(1, 1, 1, 0.7)
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 12.0
-offset_top = -30.0
+offset_top = -38.0
+offset_right = 1900.0
 offset_bottom = -8.0
 grow_vertical = 0
 theme = ExtResource("2_papier")
-theme_type_variation = &"Opschrift"
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 15
-text = "WASD lopen   Spatie springen   Ctrl bukken   Shift sprinten   LMB laden en loslaten   R / wiel slag kiezen   RMB knal   T kegels recht   Esc muis vrij"
+mouse_filter = 2
+script = ExtResource("t_regel")
+text = "{move_forward} {move_left} {move_back} {move_right} lopen  ·  {jump} springen  ·  {crouch} bukken  ·  {sprint} sprinten  ·  {slag_strike} laden en loslaten  ·  {slag_cycle} slag kiezen  ·  {knal_blast} knal  ·  {kegels_reset} kegels recht  ·  {ui_cancel} muis vrij"
+pad_text = "{kiezen} lopen  ·  {richten} kijken  ·  {jump} springen  ·  {crouch} bukken  ·  {sprint} sprinten  ·  {slag_strike} laden en loslaten  ·  {slag_cycle} slag kiezen  ·  {knal_blast} knal  ·  {kegels_reset} kegels recht"
+words = &"Opschrift"
+words_size = 17
+sign_height = 24.0

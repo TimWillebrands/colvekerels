@@ -265,6 +265,14 @@ func select(kind: String) -> void:
 	ctx.bus.emit(&"towers.mode", {"kind": _selected})
 
 
+## What the player may do with the tower they look at, "" for nothing. An
+## action between braces is drawn as its key (sfeer/papier/toetsregel.gd).
+func hint() -> String:
+	if _selected != "" or _aimed < 0 or not _towers.has(_aimed):
+		return ""
+	return "{torens_verkoop} Verkopen voor %d" % roundi(int((_set.items.get(_aimed, {}) as Dictionary).get("paid", 0)) * sell_refund)
+
+
 func selected() -> String:
 	return _selected
 
@@ -1206,7 +1214,6 @@ func _show_aimed(id: int) -> void:
 	_set_ring(_aimed_ring, tower.reach(), select_color)
 	_aimed_ring.global_position = tower.global_position + Vector3.UP * 0.06
 	_aimed_label.global_position = tower.global_position + Vector3.UP * (tower.height + 0.9)
-	var paid := int((_set.items.get(id, {}) as Dictionary).get("paid", 0))
 	var state := "" if tower.is_ready else " (in de steigers)"
 	if tower.is_ready and tower.asleep_left > 0.0:
 		state = " (slaapt)"
@@ -1215,7 +1222,7 @@ func _show_aimed(id: int) -> void:
 		food = "\n%s: %d van %d" % [tower.stof.capitalize(), floori(tower.food), roundi(tower.load_max())]
 		if tower.is_empty():
 			food = "\nLeeg. Wil %s." % tower.stof
-	_aimed_label.text = "%s%s%s\nX: verkopen voor %d" % [tower.label, state, food, roundi(paid * sell_refund)]
+	_aimed_label.text = "%s%s%s" % [tower.label, state, food]
 	_aimed_label.modulate = Color("f4ecd6")
 
 

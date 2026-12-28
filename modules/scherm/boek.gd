@@ -21,6 +21,8 @@ extends Control
 
 const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
+const Toetsregel = preload("res://sfeer/papier/toetsregel.gd")
+const Toets = preload("res://sfeer/papier/toets.gd")
 const Plaatje = preload("res://modules/scherm/plaatje.gd")
 
 ## Seconds between reading the progress service while the book is open.
@@ -39,6 +41,9 @@ const Plaatje = preload("res://modules/scherm/plaatje.gd")
 @export var mark_shut := Color(0.72, 0.66, 0.58)
 ## A start node of a class the classes service does not know.
 @export var unknown_class_colour := Color(0.6, 0.55, 0.48)
+
+## The keys at the bottom while a class is chosen.
+@export var choose_hint := "{kiezen} kiezen  ·  {ui_accept} nemen  ·  {ui_cancel} sluiten"
 
 var ctx: RefCounted
 var scherm: Node
@@ -73,8 +78,9 @@ var _guild := false      # the guild's spread is open, not the player's
 @onready var _choice_start: Label = %Begin
 @onready var _choice_cost: Label = %Kosten
 @onready var _choice_button: Button = %Kies
-@onready var _hint: Label = %Hint
+@onready var _hint: Toetsregel = %Hint
 @onready var _grow_hint := _hint.text
+@onready var _grow_hint_pad := _hint.pad_text
 
 
 func setup(context: RefCounted, owner_module: Node) -> void:
@@ -86,6 +92,9 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	_web.connect(&"picked", _on_take)
 	_web.connect(&"pointed", _on_pointed)
 	_tree.connect(&"picked", _on_buy)
+	Toets.on_button(_own_mark, &"links", true)
+	Toets.on_button(_guild_mark, &"rechts", true)
+	Toets.on_button(_choice_button, &"ui_accept")
 	_choice_button.pressed.connect(func() -> void: _on_take(_shown_start()))
 	_own_mark.pressed.connect(turn_to.bind(false))
 	_guild_mark.pressed.connect(turn_to.bind(true))
@@ -115,7 +124,7 @@ func open_screen() -> void:
 	if is_choosing():
 		_web.call_deferred(&"focus_node", _shown_start())
 	elif Pad.active:
-		_web.call_deferred(&"begin_walk")
+		(_tree if _guild else _web).call_deferred(&"begin_walk")
 
 
 func close_screen() -> void:
@@ -148,6 +157,8 @@ func turn_to(guild: bool) -> void:
 	# Its size is known once the containers have laid it out.
 	map.call_deferred(&"fit")
 	map.call_deferred(&"grab_focus")
+	if Pad.active:
+		map.call_deferred(&"begin_walk")
 
 
 func is_choosing() -> bool:
@@ -169,31 +180,17 @@ func key_pressed(event: InputEventKey) -> bool:
 	return true
 
 
-## On a controller the shoulders go from the player's page to the guild's and
-## back, and Y asks for another class. Returns true when the button was used.
+## On a controller the shoulders turn to the player's spread and to the
+## guild's, and Y asks for another class. Returns true when the button was used.
 func pad_pressed(event: InputEventJoypadButton) -> bool:
 	match event.button_index:
 		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
-			if is_choosing() or not _tree.is_visible_in_tree():
-				return false
-			var there := _web if _tree.has_focus() else _tree
-			(_web if there == _tree else _tree).call(&"end_walk")
-			there.grab_focus()
-			there.call(&"begin_walk")
+			turn_to(event.button_index == JOY_BUTTON_RIGHT_SHOULDER)
 		JOY_BUTTON_Y:
 			scherm.call(&"toggle_choice")
 		_:
 			return false
 	return true
-
-
-func _pad_hint(choosing: bool) -> String:
-	var take := "%s nemen  ·  %s sluiten" % [Pad.button_name(JOY_BUTTON_A), Pad.button_name(JOY_BUTTON_B)]
-	if choosing:
-		return "Stick kiezen  ·  " + take
-	return "%s / %s andere bladzij  ·  %s / %s zoomen  ·  %s" % [
-		Pad.button_name(JOY_BUTTON_LEFT_SHOULDER), Pad.button_name(JOY_BUTTON_RIGHT_SHOULDER),
-		Pad.button_name(Pad.TRIGGER_LEFT), Pad.button_name(Pad.TRIGGER_RIGHT), take]
 
 
 func _process(delta: float) -> void:
@@ -223,11 +220,13 @@ func _refresh() -> void:
 	_points.visible = has_progress and not choosing
 	if choosing:
 		_who.text = "Kies een ambacht" if kind == "" else "Ander ambacht kiezen"
-		_hint.text = _pad_hint(true) if Pad.active else "Pijltjes + Enter  ·  Esc sluiten"
+		_hint.text = choose_hint
+		_hint.pad_text = ""
 	else:
 		_who.text = "%s  ·  niveau %d" % [class_label, level] if has_progress else class_label
 		_points.text = Dienst.count(points, "punt", "punten")
-		_hint.text = _pad_hint(false) if Pad.active else _grow_hint
+		_hint.text = _grow_hint
+		_hint.pad_text = _grow_hint_pad
 	_own_page.visible = choosing or not _guild
 	_guild_page.visible = not choosing and _guild
 	_choice_page.visible = choosing
@@ -236,16 +235,16 @@ func _refresh() -> void:
 		_show_choice()
 		return
 	var team := int(Dienst.ask(ctx, &"progress", &"team_points", [], 0))
-	_own_mark.text = _mark_text(1, "Jij", points)
-	_guild_mark.text = _mark_text(2, "Het gilde", team)
+	_own_mark.text = _mark_text("Jij", points)
+	_guild_mark.text = _mark_text("Het gilde", team)
 	_own_mark.modulate = mark_shut if _guild else Color.WHITE
 	_guild_mark.modulate = Color.WHITE if _guild else mark_shut
 	_show_tree()
 
 
-## "1  Jij  ·  3 vrij": a bookmark tells where points are waiting.
-func _mark_text(key: int, label: String, points: int) -> String:
-	return "%d   %s" % [key, label] + ("  ·  %d vrij" % points if points > 0 else "")
+## "Jij  ·  3 vrij": a bookmark tells where points are waiting.
+func _mark_text(label: String, points: int) -> String:
+	return label + ("  ·  %d vrij" % points if points > 0 else "")
 
 
 # --- the player's web --------------------------------------------------------
@@ -302,13 +301,13 @@ func _show_web(me: int, kind: String, points: int, choosing: bool) -> void:
 			entry["tint"] = Dienst.colour(owner_class.get("color"), unknown_class_colour)
 			entry["caption"] = owner_label
 			if choosing and _start_key(id) > 0:
-				entry["glyph"] = str(_start_key(id))
+				entry["glyph"] = "" if Pad.active else str(_start_key(id))
 				# The right page tells it all; a box here would hide another start.
 				entry["no_tip"] = true
 			elif starts_for == kind:
 				entry["note"] = "Jouw startpunt"
 			else:
-				entry["note"] = "%s  ·  Wisselen tussen golven" % (Pad.button_name(JOY_BUTTON_Y) if Pad.active else "C") + (" bij de gildetafel" if scherm.call(&"has_table") else "")
+				entry["note"] = "%s  ·  Wisselen tussen golven" % Toets.word_of(&"ander_ambacht") + (" bij de gildetafel" if scherm.call(&"has_table") else "")
 		elif choosing:
 			entry["note"] = "Vervalt bij wisselen" if state == "held" else "Kies eerst een ambacht"
 		elif state == "held":
@@ -407,9 +406,9 @@ func _show_choice() -> void:
 	if kind == mine:
 		_choice_button.text = "Huidig ambacht"
 	elif costly and _armed == id:
-		_choice_button.text = "Wissel bevestigen  (%d)" % _start_key(id)
+		_choice_button.text = "Wissel bevestigen"
 	else:
-		_choice_button.text = "Word %s  (%d)" % [label.to_lower(), _start_key(id)]
+		_choice_button.text = "Word %s" % label.to_lower()
 
 
 # --- helpers -----------------------------------------------------------------

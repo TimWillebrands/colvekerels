@@ -27,6 +27,21 @@ extends Control
 @export var edge := Color(0.957, 0.925, 0.839, 0.85)
 
 
+## The keys beside the pots and the pole, when the scene has them.
+@onready var _blast_key := get_node_or_null(^"KnalToets") as Control
+@onready var _pole_key := get_node_or_null(^"StokToets") as Control
+
+
+func _process(_delta: float) -> void:
+	if _blast_key == null or _pole_key == null:
+		return
+	var half := (maximum * radius * 2.0 + maxi(maximum - 1, 0) * spacing) * 0.5
+	_blast_key.visible = maximum > 0
+	_blast_key.position = Vector2(size.x * 0.5 - half - 8.0 - _blast_key.size.x, (size.y - _blast_key.size.y) * 0.5)
+	_pole_key.visible = pole >= 0.0
+	_pole_key.position = Vector2(size.x * 0.5 + half + 27.0, (size.y - _pole_key.size.y) * 0.5)
+
+
 func _get_minimum_size() -> Vector2:
 	return Vector2(maximum * (radius * 2.0 + spacing), radius * 2.0 + 4.0)
 

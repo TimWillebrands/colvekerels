@@ -435,7 +435,7 @@ func hand_keys() -> Dictionary:
 		if _stap == Stap.TWEEDE:
 			return {"place": "eind", "turn": "", "wheel": "hoger of lager", "back": "terug"}
 		return {"place": "begin", "turn": "", "wheel": "", "back": "wegleggen"}
-	return {"place": "plaatsen", "turn": "draaien", "wheel": "anders passen", "back": "terug" if _stap == Stap.TWEEDE else "wegleggen"}
+	return {"place": "plaatsen", "turn": "draaien", "wheel": "anders passen" if bool(_pick.get("on_socket", false)) else "%d° draaien" % roundi(proto.turn_step), "back": "terug" if _stap == Stap.TWEEDE else "wegleggen"}
 
 
 ## Where something with sockets `own` (in its own space, such as a tower's)
@@ -504,11 +504,13 @@ func riding() -> int:
 
 
 func hint() -> String:
+	if _stap == Stap.UIT and _aimed >= 0 and _pieces.has(_aimed):
+		return "{bouwsels_weg} Weghalen voor %d" % roundi(int((_set.items.get(_aimed, {}) as Dictionary).get("paid", 0)) * refund)
 	if _klim != null:
-		return "W: omhoog  ·  S: omlaag  ·  Spatie: afspringen  ·  Ctrl: loslaten"
+		return "{move_forward} omhoog  ·  {move_back} omlaag  ·  {jump} afspringen  ·  {crouch} loslaten"
 	if _rit != null:
-		var keys := "Spatie: afspringen  ·  Ctrl: loslaten"
-		return keys + "  ·  W/S: haak" if _rit.hook > 0.0 else keys
+		var keys := "{jump} afspringen  ·  {crouch} loslaten"
+		return keys + "  ·  {move_forward} {move_back} haak" if _rit.hook > 0.0 else keys
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null or not kolvers.has_method("motion_local"):
 		return ""
@@ -1787,12 +1789,11 @@ func _process(delta: float) -> void:
 	if not ok:
 		_ghost_label.text = str(_verdict.get("reason", ""))
 	elif proto.drawn and _stap == Stap.RICHTEN:
-		_ghost_label.text = "%s\n%s waar hij begint" % [proto.label, Pad.word(&"bouwsels_plaats", "klik")]
+		_ghost_label.text = proto.label
 	elif proto.drawn:
-		_ghost_label.text = "%s · %s m · %d duiten%s\n%s waar hij eindigt · %s: hoger of lager" % [
+		_ghost_label.text = "%s · %s m · %d duiten%s" % [
 			proto.label, String.num(float(_pick["length"]), 1).replace(".", ","), cost_for(_kind, ctx.net.local_id(), _pick["rek"]),
-			" · sluit aan" if int(_pick["far"]) >= 0 else "",
-			Pad.word(&"bouwsels_plaats", "klik"), Pad.word(&"bouwsels_op", "muiswiel")]
+			" · sluit aan" if int(_pick["far"]) >= 0 else ""]
 	else:
 		var text := "%s · %d duiten" % [proto.label, cost_for(_kind, ctx.net.local_id())]
 		if proto.points >= 2:
@@ -1800,8 +1801,6 @@ func _process(delta: float) -> void:
 		if _pick.has("rek"):
 			text += "\nop maat gemaakt"
 		_ghost_label.text = text
-	if not _pick.is_empty() and not bool(_pick["on_socket"]) and not proto.drawn:
-		_ghost_label.text += "\n%s: %d° draaien" % [Pad.word(&"bouwsels_op", "muiswiel"), roundi(proto.turn_step)]
 	_ghost_label.modulate = Color("f4ecd6") if ok else Color("ff9b8a")
 	# The sockets the ghost would join: the one it sits on and the one its far end reaches.
 	var all := sockets()
@@ -1889,7 +1888,7 @@ func _show_aimed(id: int) -> void:
 	var proto := _proto(str(data["kind"]))
 	_aimed_label.visible = true
 	_aimed_label.global_position = (data["xf"] as Transform3D).origin + Vector3.UP * 2.0
-	_aimed_label.text = "%s\nX: weghalen voor %d" % [proto.label, roundi(int(data.get("paid", 0)) * refund)]
+	_aimed_label.text = proto.label
 	_aimed_label.modulate = Color("f4ecd6")
 
 

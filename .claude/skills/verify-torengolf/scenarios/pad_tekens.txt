@@ -1,0 +1,46 @@
+# The signs of the keys follow what the player holds: the first point of the
+# agenda and the HUD, first with the keyboard, then with a controller.
+# args: --ruleset=duinen
+wait 3
+tap 1
+wait 1.5
+shot 01_toetsen
+state toetsen
+expect toetsen pad_active == false
+down Q
+look -100 -120
+wait 0.4
+shot 02_wiel_toetsen
+tap ESC
+up Q
+tap K
+wait 0.6
+shot 03_kapstok_toetsen
+tap ESC
+wait 0.4
+pad R3
+wait 0.5
+shot 04_pad
+state pad
+expect pad pad_active == true
+pad RB down
+stick right -0.5 -0.87
+wait 0.4
+shot 05_wiel_pad
+pad RB up
+stick right 0 0
+wait 0.4
+shot 06_in_de_hand
+pad LT
+pad BACK
+wait 0.6
+shot 07_kapstok_pad
+state rek
+expect rek pad_active == true         # the pointer that appears is not a hand on the mouse
+pad B
+wait 0.4
+tap 2
+wait 0.3
+state terug
+expect terug pad_active == false
+quit

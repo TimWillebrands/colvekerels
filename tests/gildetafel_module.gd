@@ -221,7 +221,7 @@ func _go(there: bool, seconds := 0.3) -> void:
 
 
 func _line() -> String:
-	return _text("Regel")
+	return _los.part("Regel").call(&"plain")
 
 
 func _text(part: String) -> String:

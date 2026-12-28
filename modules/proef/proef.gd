@@ -49,7 +49,7 @@ extends "res://core/module.gd"
 ## Keys: G (proef_bronnen), H (proef_wis).
 
 const InputUtil = preload("res://core/input_util.gd")
-const Pad = preload("res://core/pad.gd")
+const Toetsregel = preload("res://sfeer/papier/toetsregel.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 
 const POST_GROUP := &"oefenpop"
@@ -94,7 +94,7 @@ var _peak := 0.0
 
 @onready var _screen: CanvasLayer = $Scherm
 @onready var _meter: Label = %Meter
-@onready var _keys: Label = %Toetsen
+@onready var _keys: Toetsregel = %Toetsen
 
 
 func _module_setup() -> void:
@@ -445,8 +445,7 @@ func _process(delta: float) -> void:
 	if show_meter:
 		_meter.text = "Snelheid %.1f m/s  ·  top %.1f\nSprong %.1f m hoog  ·  %.1f m ver" % [
 			_speed, _top, _jump_height, _jump_length]
-		_keys.text = "%s  geesten %s      %s  veld vrijmaken" % [
-			_key_of(&"proef_bronnen"), "stoppen" if sources_running() else "laten komen", _key_of(&"proef_wis")]
+		_keys.text = "{proef_bronnen} geesten %s  ·  {proef_wis} veld vrijmaken" % ("stoppen" if sources_running() else "laten komen")
 	_write_boards()
 
 
@@ -499,13 +498,3 @@ func _make_board() -> Label3D:
 ## Whole above ten, one decimal below: 57, 7.4.
 func _number(value: float) -> String:
 	return String.num(value, 0 if absf(value) >= 10.0 else 1)
-
-
-func _key_of(action: StringName) -> String:
-	if Pad.active:
-		return Pad.word(action, "?")
-	for event in InputMap.action_get_events(action):
-		if event is InputEventKey:
-			var key := event as InputEventKey
-			return OS.get_keycode_string(key.physical_keycode if key.physical_keycode != 0 else key.keycode)
-	return "?"

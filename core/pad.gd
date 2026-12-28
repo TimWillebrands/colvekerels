@@ -8,7 +8,8 @@ extends Node
 ##    count as a new press of its action;
 ##  - it lets A and B confirm and cancel in menus, which Godot leaves out;
 ##  - it knows whether the player's hands are on the controller (`active`), so
-##    the screens can name the right button: word().
+##    the screens can show the right button: sfeer/papier/toets.gd draws it,
+##    word() names it.
 
 const Clock = preload("res://core/clock.gd")
 
@@ -43,7 +44,10 @@ const NAMES_SONY := {
 
 ## The last thing the player touched was a controller.
 static var active := false
-static var _sony := false
+## The controller in hand is a PlayStation's.
+static var sony := false
+## Goes up when one of these two changes, so what shows a key knows to look again.
+static var changes := 0
 
 var _held := {}  # Vector2i(device, axis) -> true
 var _used_at := -INF
@@ -58,9 +62,12 @@ func _ready() -> void:
 		if not InputMap.action_has_event(pair[0], event):
 			InputMap.action_add_event(pair[0], event)
 	Input.joy_connection_changed.connect(_on_connection)
+	get_window().window_input.connect(_on_window_input)
 
 
-func _input(event: InputEvent) -> void:
+## From the window and not from _input(): an open screen keeps the buttons it
+## uses to itself, and those count too.
+func _on_window_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton:
 		if event.pressed:
 			_wake(event.device)
@@ -71,18 +78,24 @@ func _input(event: InputEvent) -> void:
 		elif absf(motion.axis_value) >= STICK_WAKES:
 			_wake(motion.device)
 	elif event is InputEventKey or event is InputEventMouseButton:
-		active = false
+		_tell(false, sony)
 	elif event is InputEventMouseMotion and Clock.now() - _used_at > MOUSE_WAITS \
 			and event.screen_relative.length() > 2.0:
-		active = false
+		_tell(false, sony)
 
 
 func _wake(device: int) -> void:
 	_used_at = Clock.now()
-	active = true
 	var brand := Input.get_joy_name(device).to_lower()
-	_sony = ["sony", "playstation", "dualsense", "dualshock", "ps3", "ps4", "ps5"].any(
-			func(part: String) -> bool: return brand.contains(part))
+	_tell(true, ["sony", "playstation", "dualsense", "dualshock", "ps3", "ps4", "ps5"].any(
+			func(part: String) -> bool: return brand.contains(part)))
+
+
+static func _tell(is_active: bool, is_sony: bool) -> void:
+	if active != is_active or sony != is_sony:
+		active = is_active
+		sony = is_sony
+		changes += 1
 
 
 func _pull(device: int, axis: JoyAxis, value: float) -> void:
@@ -109,7 +122,7 @@ func _on_connection(device: int, connected: bool) -> void:
 		return
 	for axis: JoyAxis in TRIGGERS:
 		_pull(device, axis, 0.0)
-	active = false
+	_tell(false, sony)
 
 
 ## What to call the control of `action`: the name of its button while the
@@ -124,6 +137,6 @@ static func word(action: StringName, key: String) -> String:
 
 
 static func button_name(button: JoyButton) -> String:
-	if _sony and NAMES_SONY.has(button):
+	if sony and NAMES_SONY.has(button):
 		return NAMES_SONY[button]
 	return NAMES.get(button, "?")

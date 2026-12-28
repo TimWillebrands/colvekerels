@@ -2,6 +2,8 @@
 
 [ext_resource type="Script" path="res://modules/scherm/agendablad.gd" id="1_script"]
 [ext_resource type="Theme" path="res://sfeer/papier/thema.tres" id="2_thema"]
+[ext_resource type="Script" path="res://sfeer/papier/toets.gd" id="t_toets"]
+[ext_resource type="Script" path="res://sfeer/papier/toetsregel.gd" id="t_regel"]
 
 [node name="Agendablad" type="Control"]
 custom_minimum_size = Vector2(400, 0)
@@ -36,10 +38,16 @@ size_flags_horizontal = 3
 theme_type_variation = &"Klein"
 text = "Agenda  ·  punt 1 van 14"
 
-[node name="Overslaan" type="Label" parent="Vel/Lijst/Kopregel"]
+[node name="Overslaan" type="HFlowContainer" parent="Vel/Lijst/Kopregel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(90, 0)
 layout_mode = 2
-theme_type_variation = &"Klein"
-text = "N  verder"
+mouse_filter = 2
+alignment = 2
+script = ExtResource("t_regel")
+text = "{agenda_verder} verder"
+words = &"Klein"
+sign_height = 22.0
 
 [node name="Titel" type="Label" parent="Vel/Lijst"]
 unique_name_in_owner = true
@@ -70,12 +78,14 @@ theme_override_font_sizes/font_size = 20
 text = "Zes nekkers slapen midden op de weg, netjes in een driehoek."
 autowrap_mode = 3
 
-[node name="Doen" type="Label" parent="Vel/Lijst"]
+[node name="Doen" type="HFlowContainer" parent="Vel/Lijst"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(340, 0)
 layout_mode = 2
-text = "Houd vast, laat los."
-autowrap_mode = 3
+mouse_filter = 2
+script = ExtResource("t_regel")
+text = "Houd {slag_strike} vast, laat los."
+words = &""
 
 [node name="Voet" type="HBoxContainer" parent="Vel/Lijst"]
 layout_mode = 2
@@ -93,6 +103,7 @@ unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"Toets"
+script = ExtResource("t_toets")
 
 [node name="Tekst" type="Label" parent="Vel/Lijst/Voet/Toetsen/Toets"]
 layout_mode = 2

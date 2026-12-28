@@ -13,8 +13,8 @@ extends Control
 ## The parts are in bouwwiel.tscn; a card is wielvak.tscn, a group's name on
 ## the disc wielgroep.tscn.
 
-const Pad = preload("res://core/pad.gd")
 const Dienst = preload("res://modules/scherm/dienst.gd")
+const Toetsregel = preload("res://sfeer/papier/toetsregel.gd")
 const Wielvak = preload("res://modules/scherm/wielvak.gd")
 
 const VAK := preload("res://modules/scherm/wielvak.tscn")
@@ -83,7 +83,7 @@ var _cards: Array[Wielvak] = []
 @onready var _caption: Control = %Uitleg
 @onready var _title: Label = %Naam
 @onready var _why: Label = %Waarom
-@onready var _deed: Label = %Doen
+@onready var _deed: Toetsregel = %Doen
 
 
 func setup(context: RefCounted, owner_module: Node) -> void:
@@ -190,7 +190,7 @@ func _write_caption() -> void:
 	var aimed: Variant = _seen.get("aimed", {})
 	var kind: Dictionary = aimed if aimed is Dictionary else {}
 	var wheel_key := str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
-	var release := "%s loslaten" % wheel_key if wheel_key != "" else "Loslaten"
+	var release := "{bouwmenu_wiel} loslaten" if wheel_key != "" else "Loslaten"
 	var why := ""
 	if not kind.is_empty():
 		var id := str(kind.get("id", ""))
@@ -213,7 +213,7 @@ func _write_caption() -> void:
 		"put_away":
 			_deed.text = "%s  ·  Wegleggen" % release
 		_:
-			_deed.text = "%s  ·  Sluiten" % (Pad.button_name(JOY_BUTTON_B) if Pad.active else "RMB of Esc")
+			_deed.text = "{wiel_sluiten}  ·  Sluiten"
 	_caption.reset_size()
 	_caption.position = Vector2(radius + caption_gap, -_caption.size.y * 0.5)
 
