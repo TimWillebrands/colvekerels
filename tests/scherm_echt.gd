@@ -155,8 +155,14 @@ func _find(node_name: StringName) -> Control:
 	return get_parent().get_node(^"scherm").find_child(String(node_name), true, false) as Control
 
 
+## The map reports local coordinates. Input.parse_input_event takes window pixels.
+func _window_position(map: Control, id: String) -> Vector2:
+	var local: Vector2 = map.call(&"screen_position", id)
+	return get_viewport().get_final_transform() * map.get_global_transform_with_canvas() * local
+
+
 func _click(map: Control, id: String) -> void:
-	var at: Vector2 = map.get_global_transform() * map.call(&"screen_position", id)
+	var at: Vector2 = _window_position(map, id)
 	_hover(map, id)
 	for pressed: bool in [true, false]:
 		var event := InputEventMouseButton.new()
@@ -168,7 +174,7 @@ func _click(map: Control, id: String) -> void:
 
 
 func _hover(map: Control, id: String) -> void:
-	var at: Vector2 = map.get_global_transform() * map.call(&"screen_position", id) if id != "" else Vector2(5, 5)
+	var at: Vector2 = _window_position(map, id) if id != "" else Vector2(5, 5)
 	var event := InputEventMouseMotion.new()
 	event.position = at
 	event.global_position = at
@@ -176,7 +182,7 @@ func _hover(map: Control, id: String) -> void:
 
 
 func _wheel(map: Control, id: String) -> void:
-	var at: Vector2 = map.get_global_transform() * map.call(&"screen_position", id)
+	var at: Vector2 = _window_position(map, id)
 	for pressed: bool in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.button_index = MOUSE_BUTTON_WHEEL_UP

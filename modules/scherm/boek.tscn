@@ -78,7 +78,7 @@ show_percentage = false
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Cursief"
-text = "Je hebt 2 punten te besteden."
+text = "2 punten"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -92,7 +92,7 @@ visible = false
 layout_mode = 2
 size_flags_vertical = 6
 theme_type_variation = &"Cursief"
-text = "Hier staat nog geen web in."
+text = "Geen knopen beschikbaar"
 horizontal_alignment = 1
 
 [node name="Gilde" type="PanelContainer" parent="Bladen"]
@@ -122,7 +122,7 @@ horizontal_alignment = 1
 [node name="Uitleg" type="Label" parent="Bladen/Gilde/Lijst"]
 layout_mode = 2
 theme_type_variation = &"Cursief"
-text = "Het hele team deelt ze. Elke afgeslagen golf geeft er een, zonder kaasverlies een extra. Wie ze uitgeeft, geeft ze voor iedereen uit."
+text = "Gedeeld met je team  ·  +1 per golf, +1 extra zonder kaasverlies"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -139,7 +139,7 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_type_variation = &"Cursief"
-text = "Het gilde heeft nog niets te koop."
+text = "Geen upgrades beschikbaar"
 horizontal_alignment = 1
 
 [node name="Keuze" type="PanelContainer" parent="Bladen"]
@@ -156,7 +156,7 @@ theme_override_constants/separation = 8
 
 [node name="Plaatje" parent="Bladen/Keuze/Lijst" instance=ExtResource("4_plaatje")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(300, 300)
+custom_minimum_size = Vector2(365, 365)
 layout_mode = 2
 size_flags_horizontal = 4
 
@@ -168,15 +168,6 @@ theme_override_font_sizes/font_size = 50
 text = "Mepper"
 horizontal_alignment = 1
 
-[node name="Motto" type="Label" parent="Bladen/Keuze/Lijst"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"Cursief"
-theme_override_font_sizes/font_size = 25
-text = "Eén mep zegt genoeg."
-horizontal_alignment = 1
-autowrap_mode = 3
-
 [node name="Lijn" type="HSeparator" parent="Bladen/Keuze/Lijst"]
 modulate = Color(0.35, 0.24, 0.16, 0.6)
 layout_mode = 2
@@ -185,15 +176,18 @@ mouse_filter = 2
 [node name="Ambachtuitleg" type="Label" parent="Bladen/Keuze/Lijst"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 23
-text = "Mept met een stoommoker. Je ballen doen de helft meer schade."
+theme_override_font_sizes/font_size = 26
+theme_override_constants/line_spacing = 6
+horizontal_alignment = 1
+text = "Balschade +50%  ·  Balsnelheid +15%"
 autowrap_mode = 3
 
 [node name="Begin" type="Label" parent="Bladen/Keuze/Lijst"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Cursief"
-text = "Je begint op Eerste klap: je ballen doen 5% meer schade."
+horizontal_alignment = 1
+text = "Startbonus  ·  Balschade +5%"
 autowrap_mode = 3
 
 [node name="Ruimte" type="Control" parent="Bladen/Keuze/Lijst"]
@@ -205,7 +199,7 @@ mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Gevaar"
-text = "Je 3 genomen knopen vallen weg; de punten ervoor krijg je terug."
+text = "3 knopen vervallen. Je krijgt je punten terug."
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -232,5 +226,5 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_type_variation = &"Zweef"
 theme_override_font_sizes/font_size = 19
-text = "Klik een knoop om hem te nemen  ·  slepen schuift, het wiel zoomt  ·  Tab of Esc sluit het boek"
+text = "Slepen  ·  Muiswiel zoomen  ·  Esc sluiten"
 horizontal_alignment = 1

@@ -146,7 +146,6 @@ var _dots: MultiMeshInstance3D
 var _ring: MeshInstance3D
 
 @onready var _label: Label = %Naam
-@onready var _hint: Label = %Wenk
 @onready var _bar: ProgressBar = %Kracht
 
 
@@ -532,13 +531,11 @@ func _aim_view() -> void:
 
 ## The bar fills with the wind-up, or fills again while the stroke cools down.
 func _draw_display() -> void:
-	var soort := _current()
 	var wait := cooldown()
 	var cooling: bool = wait["left"] > 0.0
 	_label.text = current_label()
 	if cooling:
 		_label.text += "  ·  nog %s s" % ("%.1f" % float(wait["left"])).replace(".", ",")
-	_hint.text = soort.hint if soort != null else ""
 	_bar.value = 1.0 - float(wait["left"]) / maxf(float(wait["total"]), 0.01) if cooling else _charge
 	var denied := _now - _denied_at < denied_seconds
 	_bar.modulate = denied_color if denied else (cooling_color if cooling else charge_color)

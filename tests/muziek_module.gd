@@ -556,7 +556,7 @@ func _clocks() -> void:
 ## joins halfway. The guest's own match says something else all the while.
 ## Every bar has to be the same notes, and never far behind.
 func _together() -> void:
-	for id: String in ["windeken", "zomeravond", "dwaallicht"]:
+	for id: String in ["windeken", "zomeravond", "dwaallicht", "springtij"]:
 		for speed: float in [0.985, 1.0, 1.01]:
 			_play_together(load("res://modules/muziek/stukken/%s.tres" % id), speed)
 		_play_together(load("res://modules/muziek/stukken/%s.tres" % id), 1.0, true)

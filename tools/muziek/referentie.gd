@@ -18,7 +18,7 @@ func _initialize() -> void:
 		printerr("Expected an output directory and live or straight")
 		quit(2)
 		return
-	for id in ["gildehof", "zomeravond", "windeken", "dwaallicht"]:
+	for id in ["gildehof", "zomeravond", "windeken", "dwaallicht", "springtij"]:
 		var piece := load("res://modules/muziek/stukken/%s.tres" % id) as Stuk
 		if args[1] == "straight":
 			_straight(piece)

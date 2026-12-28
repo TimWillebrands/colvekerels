@@ -80,10 +80,10 @@ func _play_room() -> void:
 	await _frames(2)
 
 	# The list, and Speel.
-	_check(_button_with("Stukken", "Kamerproef") != null, "the test track is not in the list")
+	var track_button := _button_with("Stukken", "Kamerproef")
+	_check(track_button != null and track_button.tooltip_text == "Een proef.", "missing track tooltip")
 	_check(not _now()["playing"], "something plays before Speel")
-	_press_in("Stukken", "Kamerproef")
-	_check(_label("Toelichting") == "Een proef.", "the note is not shown")
+	_push(track_button, "Kamerproef")
 	_press("Speel")
 	_check(await _until(func() -> bool: return _now()["playing"] and int(_now()["bar_count"]) >= 3, 15.0),
 			"no bars after Speel: %s" % [_now()])

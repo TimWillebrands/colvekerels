@@ -16,7 +16,7 @@ chmod 644 "$out/music.wasm"
 cp tools/muziek/player.mjs tools/muziek/README.md "$out/"
 cp LICENSE.md "$out/Colvekerels-LICENSE.md"
 cp "$source_dir/LICENSE" "$out/Slarp-LICENSE"
-for id in gildehof zomeravond windeken dwaallicht; do
+for id in gildehof zomeravond windeken dwaallicht springtij; do
     "$godot" --headless --path . --log-file "$checks/$id.log" \
         --script tools/muziek/exporteer.gd -- "$id" "$out/$id.json"
 done

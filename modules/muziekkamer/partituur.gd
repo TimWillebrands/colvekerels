@@ -59,7 +59,7 @@ signal pressed
 @export_range(0, 60) var most_blots := 14
 
 @export_group("Words")
-@export var silent_text := "Het is stil. Klik op het blad om te spelen."
+@export var silent_text := "Klik om te spelen"
 @export var lull_text := "eb"
 @export var flood_text := "vloed"
 @export var run_up_text := "opmaat"

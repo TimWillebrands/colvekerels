@@ -181,7 +181,7 @@ Almost everything is a scene or a property. Code is for behaviour.
 | The blast, the wind-up time, ball limits | `rulesets/speelgoed.tscn` | The module node's properties. |
 | Which systems are in the game | `rulesets/speelgoed.tscn` | Add, remove or swap child nodes. |
 | The HUD, the wind-up bar | `modules/hud/hud.tscn`, `modules/slag/slag.tscn` | The `Scherm` layer and its controls. |
-| The start menu: its words and layout | `core/shell/menu.tscn` | The controls. `{poort}` in the host's line becomes the port. On the root, `no_address_text` and the styles of the status note. |
+| The start menu: its words and layout | `core/shell/menu.tscn` | The controls. `{poort}` in the host button’s tooltip becomes the port. On the root, `no_address_text` and the styles of the status note. |
 | The paper look of everything a player reads: fonts, colours, buttons, sheets | `sfeer/papier/thema.tres` | The one theme, used by the menu, the screens and the debug lines. Its `Opschrift` styles are for text in the world (`sfeer/papier/opschrift.gd` gives them to a `Label3D`). |
 | The pictures of the paper look: parchment, ribbon, bars, icons | `sfeer/papier/beelden/maak_beelden.py` | The colours and amounts at the top; run it to draw the pictures again. |
 | What only the start menu has: larger letters, wider margins, the focus ring, the address field | `core/shell/menu_thema.tres` | A small theme on the menu's `Kolom` and `Voet`. What it does not name comes from `sfeer/papier/thema.tres` on the menu's root. |
@@ -601,8 +601,8 @@ writes it a bar at a time while it plays, from a track (a `Stuk`), and the
 `muziek` module steers it with three numbers it keeps of the match:
 
 - `progress`, 0 to 1: how far the match is. The ebb of wave n of N is
-  (n - 1) / N, its flood adds `flood_share` of a wave. It picks the act. The
-  three tracks of a match have three: mellow, hairy, mad.
+  (n - 1) / N, its flood adds `flood_share` of a wave. It picks the act.
+  Each match track has three acts.
 - `pressure`, 0 to 1: how hard it goes now. The spirits out against
   `spirits_full`, the share of the cheese lost, a kick for every thief that
   gets through. It rises in `rise_seconds`, falls in `fall_seconds`, and
@@ -721,8 +721,19 @@ own (`modules/effecten`). What the music always answers has none: a wave that
 comes or is beaten, stolen cheese, a level, an unlock, the end. The service's
 `answers(event, data)` tells whether the music answers an event at this moment.
 
+`springtij` starts with a single wordless voice singing *Belle qui tiens ma
+vie*, a secular love song from [Arbeau’s 1589 dance manual](https://www.loc.gov/item/55003658/).
+The score in `tools/schrijf_stukken.gd` transcribes the four voices and drum
+rhythm from [Peter Chubb’s public-domain MIDI](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1)
+([local copy](tools/muziek/belle.mid)). The upper three voices sing an octave
+lower. The bass drops an octave on the last repeat’s opening B-flat to
+stay clear of the alto. Pairs of 2/4 bars make one 4/4 bar. The guitar
+answers the choir over a dotted echo, and the drum pattern passes to the
+muted guitars and double kick. Between waves the outer voices sing in
+long notes. Choose Springtij in Muziekkamer or run with `--muziek=springtij`.
+
 `gildehof` is the piece of the hub, and not a match: one act, no ending.
-Its lull is what plays there (a strain of each of the three tracks in turn,
+Its lull is what plays there (a strain of each of the original three tracks in turn,
 slowly, in G), and its own phrases are a dance for when spirits walk the
 range.
 

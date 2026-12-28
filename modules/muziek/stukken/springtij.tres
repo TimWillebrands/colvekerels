@@ -1,0 +1,1581 @@
+[gd_resource type="Resource" script_class="Stuk" format=3]
+
+[ext_resource type="Script" path="res://modules/muziek/bedrijf.gd" id="1_ehk4i"]
+[ext_resource type="Script" path="res://modules/muziek/zin.gd" id="2_84d3i"]
+[ext_resource type="Script" path="res://modules/muziek/sturing.gd" id="3_x5du0"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="4_ibnxd"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/koor.tres" id="5_e2agr"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/cister.tres" id="6_qjnb3"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/sologitaar.tres" id="7_th3sw"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/basgitaar.tres" id="8_88dxq"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/tom.tres" id="9_x23qb"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/bastrom.tres" id="10_anqws"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/snaartrom.tres" id="11_imdxw"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/ride.tres" id="12_uu1oc"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/bekken.tres" id="13_3t8ck"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/china.tres" id="14_1dqwv"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/scheurgitaar_links.tres" id="15_y4q4e"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/scheurgitaar_rechts.tres" id="16_hjv3c"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/hakgitaar_links.tres" id="17_dox15"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/hakgitaar_rechts.tres" id="18_8u1e3"]
+[ext_resource type="Script" path="res://modules/muziek/partij.gd" id="19_aunco"]
+[ext_resource type="Script" path="res://modules/muziek/stuk.gd" id="20_v15gr"]
+[ext_resource type="Script" path="res://modules/muziek/steek.gd" id="21_jsq05"]
+
+[sub_resource type="Resource" id="Resource_iargq"]
+script = ExtResource("2_84d3i")
+id = &"deining"
+chords = "bIII | iv7 | i^2 | Vsus4 V"
+lines = Dictionary[StringName, String]({
+&"alt": "7- | 6- | 5- | 5-",
+&"bas": "3- | 4- | 5- | 5-",
+&"sopraan": "3 _ 2 3 | 4 _ 3 _ | 1 _ 1 _ | 1 _ #7- _",
+&"tegenzang": "~ ~ 5 _ | ~ 4 _ 6 | 5 _ 3 5 | 2 _ [1 2] 5",
+&"tenor": "5- | 4- | 3- | 2-"
+})
+
+[sub_resource type="Resource" id="Resource_bwjdr"]
+script = ExtResource("2_84d3i")
+id = &"uitloop"
+bars = 2
+chords = "Vsus4 V | i5"
+
+[sub_resource type="Resource" id="Resource_f3huy"]
+script = ExtResource("2_84d3i")
+id = &"roep"
+chords = "i _ i V | i bVII bIII _ | bIII _ IV bIII^1 | iv7^1 bVII bIII _"
+lines = Dictionary[StringName, String]({
+&"alt": "~ | ~ | 7- 7- #6- 7- | 1 7- 7- _",
+&"bas": "~ | 1 7- 3- _ | 3- 3- 4- 5- | 6- 7- 3- _",
+&"sopraan": "1 _ 1 #7- | 1 2 3 _ | 3 5 4 3 | 3 2 3 _",
+&"tegenzang": "~ 5 _ 2 | 3 4 5 _ | 7 _ [#6 4] 5 | 1 4 5 _",
+&"tenor": "~ | ~ | ~ | 4- 4- 5- _"
+})
+
+[sub_resource type="Resource" id="Resource_yjgdh"]
+script = ExtResource("2_84d3i")
+id = &"pavane"
+chords = "i _ i V | i bVII bIII _ | bIII _ IV bIII^1 | iv7^1 bVII bIII _"
+lines = Dictionary[StringName, String]({
+&"alt": "5- _ 5- 5- | 5- 7- 7- _ | 7- 7- #6- 7- | 1 7- 7- _",
+&"bas": "1 _ 1 5- | 1 7- 3- _ | 3- 3- 4- 5- | 6- 7- 3- _",
+&"sopraan": "1 _ 1 #7- | 1 2 3 _ | 3 5 4 3 | 3 2 3 _",
+&"tegenzang": "~ 5 _ 2 | 3 4 5 _ | 7 _ [#6 4] 5 | 1 4 5 _",
+&"tenor": "3- _ 3- 2- | 3- 4- 5- _ | 5- 3- 1- 5- | 4- 4- 5- _"
+})
+
+[sub_resource type="Resource" id="Resource_oroyw"]
+script = ExtResource("2_84d3i")
+id = &"antwoord"
+chords = "bIII _ bVII v | i iv V _ | bIII _ IV i | Vsus4 V I _"
+lines = Dictionary[StringName, String]({
+&"alt": "7- _ 7- 7- | 5- 6- 5- _ | 7- _ 4- 5- | 5- 5- #3- _",
+&"bas": "3 _ 7- 5- | 1 4- 5- _ | 3- _ 4- 1- | 5- 5- 1- _",
+&"sopraan": "3 _ 2 2 | 1 1 #7- _ | 5- _ [#6- 7-] 1 | 1 #7- 1 _",
+&"tegenzang": "5 _ 4 5 | 3 4 2 _ | ~ [3 5] 4 3 | 2 _ 1 _",
+&"tenor": "5- _ 4- 5- | 3- 4- 2- _ | 3- _ 1- 3- | 2- 2- 1- _"
+})
+
+[sub_resource type="Resource" id="Resource_hy8h2"]
+script = ExtResource("2_84d3i")
+id = &"weerklank"
+chords = "bIII _ bVII v | i iv V _ | bIII _ IV i | Vsus4 V i5 _"
+lines = Dictionary[StringName, String]({
+&"alt": "3- _ 7- 7- | 5- 6- 5- _ | 7- _ #6- 5- | 5- 5- 5- _",
+&"bas": "3- _ 7- 5- | 1 4- 5- _ | 3- _ 4- 1- | 5- 5- 1- _",
+&"sopraan": "3 _ 2 2 | 1 1 #7- _ | 5- _ [#6- 7-] 1 | 1 #7- 1 _",
+&"tegenzang": "7 _ 4 5 | 5 6 5 _ | [3 5] 7 [#6 7] 8 | 8 #7 8 _",
+&"tenor": "5- _ 4- 5- | 3- 4- 2- _ | 3- _ 1- 3- | 2- 2- 1- _"
+})
+
+[sub_resource type="Resource" id="Resource_v2203"]
+script = ExtResource("2_84d3i")
+id = &"aanloop"
+bars = 2
+chords = "iv7 | Vsus4 V"
+
+[sub_resource type="Resource" id="Resource_c4lhs"]
+script = ExtResource("2_84d3i")
+id = &"adem"
+chords = "i | V | i bVII | bIII"
+lines = Dictionary[StringName, String]({
+&"bodem": "1 | 5- | 1 7- | 3-",
+&"zang": "1 | 1 _ #7- _ | 1 _ 2 _ | 3 _ _ ~"
+})
+pressure_to = 0.55
+
+[sub_resource type="Resource" id="Resource_tsjlc"]
+script = ExtResource("2_84d3i")
+id = &"onderstroom"
+chords = "bIII | IV i | Vsus4 V | i5"
+lines = Dictionary[StringName, String]({
+&"bodem": "3- | 4- 1- | 5- | 1-",
+&"zang": "5- | [#6- 7-] 1 _ _ | 1 #7- | 1 _ 5- ~"
+})
+pressure_from = 0.45
+
+[sub_resource type="Resource" id="Resource_3mdxg"]
+script = ExtResource("1_ehk4i")
+label = "De voorzang"
+key = "G"
+scale = "mineur"
+tempo = 68.0
+tempo_rise = 4.0
+tempo_build = 16.0
+phrases = Array[ExtResource("2_84d3i")]([SubResource("Resource_f3huy"), SubResource("Resource_yjgdh"), SubResource("Resource_oroyw"), SubResource("Resource_hy8h2")])
+order = PackedStringArray()
+bridge = SubResource("Resource_iargq")
+rest_phrases = Array[ExtResource("2_84d3i")]([SubResource("Resource_c4lhs"), SubResource("Resource_tsjlc")])
+rest_order = PackedStringArray()
+cadence = SubResource("Resource_bwjdr")
+pickup = SubResource("Resource_v2203")
+force_low = 0.25
+force_high = 0.52
+madness_high = 0.16
+madness_build = 0.25
+build_from = 0.12
+
+[sub_resource type="Resource" id="Resource_vjy6h"]
+script = ExtResource("2_84d3i")
+id = &"overslag"
+chords = "i | bVI | iv7 | Vsus4 V"
+lines = Dictionary[StringName, String]({
+&"alt": "5- | 6- | 6- | 5-",
+&"bas": "1- | 6- | 4- | 5-",
+&"sopraan": "1 _ 1 2 | 3 _ 3 _ | 4 _ 3 _ | 1 _ #7- _",
+&"tegenzang": "5 _ 5 3 | 6 3 [6 8] 6 | 8 [6 4] 6 8 | [8 5] 8 [#7 5] #7",
+&"tenor": "3- | 1- | 4- | 2-"
+})
+
+[sub_resource type="Resource" id="Resource_ab4ng"]
+script = ExtResource("2_84d3i")
+id = &"uitloop"
+bars = 2
+chords = "Vsus4 V | i5"
+
+[sub_resource type="Resource" id="Resource_ic5kc"]
+script = ExtResource("2_84d3i")
+id = &"aanloop"
+bars = 2
+chords = "iv7 | Vsus4 V"
+
+[sub_resource type="Resource" id="Resource_opyod"]
+script = ExtResource("2_84d3i")
+id = &"adem"
+chords = "i | V | i bVII | bIII"
+lines = Dictionary[StringName, String]({
+&"bodem": "1 | 5- | 1 7- | 3-",
+&"zang": "1 | 1 _ #7- _ | 1 _ 2 _ | 3 _ _ ~"
+})
+pressure_to = 0.55
+
+[sub_resource type="Resource" id="Resource_671sp"]
+script = ExtResource("2_84d3i")
+id = &"onderstroom"
+chords = "bIII | IV i | Vsus4 V | i5"
+lines = Dictionary[StringName, String]({
+&"bodem": "3- | 4- 1- | 5- | 1-",
+&"zang": "5- | [#6- 7-] 1 _ _ | 1 #7- | 1 _ 5- ~"
+})
+pressure_from = 0.45
+
+[sub_resource type="Resource" id="Resource_o4adb"]
+script = ExtResource("1_ehk4i")
+label = "De lange deining"
+key = "G"
+scale = "mineur"
+tempo = 84.0
+tempo_rise = 4.0
+tempo_build = 20.0
+phrases = Array[ExtResource("2_84d3i")]([SubResource("Resource_yjgdh"), SubResource("Resource_oroyw"), SubResource("Resource_hy8h2")])
+order = PackedStringArray("pavane", "pavane", "antwoord", "weerklank")
+bridge = SubResource("Resource_vjy6h")
+rest_phrases = Array[ExtResource("2_84d3i")]([SubResource("Resource_opyod"), SubResource("Resource_671sp")])
+rest_order = PackedStringArray()
+cadence = SubResource("Resource_ab4ng")
+pickup = SubResource("Resource_ic5kc")
+force_low = 0.45
+force_high = 0.75
+madness_low = 0.25
+madness_high = 0.41
+madness_build = 0.25
+build_from = 0.0
+
+[sub_resource type="Resource" id="Resource_8qm1d"]
+script = ExtResource("2_84d3i")
+id = &"uitloop"
+bars = 2
+chords = "Vsus4 V | i5"
+
+[sub_resource type="Resource" id="Resource_y8why"]
+script = ExtResource("2_84d3i")
+id = &"aanloop"
+bars = 2
+chords = "iv7 | Vsus4 V"
+
+[sub_resource type="Resource" id="Resource_rjmbf"]
+script = ExtResource("2_84d3i")
+id = &"adem"
+chords = "i | V | i bVII | bIII"
+lines = Dictionary[StringName, String]({
+&"bodem": "1 | 5- | 1 7- | 3-",
+&"zang": "1 | 1 _ #7- _ | 1 _ 2 _ | 3 _ _ ~"
+})
+pressure_to = 0.55
+
+[sub_resource type="Resource" id="Resource_sgvwr"]
+script = ExtResource("2_84d3i")
+id = &"onderstroom"
+chords = "bIII | IV i | Vsus4 V | i5"
+lines = Dictionary[StringName, String]({
+&"bodem": "3- | 4- 1- | 5- | 1-",
+&"zang": "5- | [#6- 7-] 1 _ _ | 1 #7- | 1 _ 5- ~"
+})
+pressure_from = 0.45
+
+[sub_resource type="Resource" id="Resource_6voib"]
+script = ExtResource("1_ehk4i")
+label = "De dijk breekt"
+key = "G"
+scale = "mineur"
+tempo = 104.0
+tempo_rise = 4.0
+tempo_build = 12.0
+phrases = Array[ExtResource("2_84d3i")]([SubResource("Resource_yjgdh"), SubResource("Resource_oroyw"), SubResource("Resource_hy8h2")])
+order = PackedStringArray("pavane", "pavane", "antwoord", "weerklank")
+rest_phrases = Array[ExtResource("2_84d3i")]([SubResource("Resource_rjmbf"), SubResource("Resource_sgvwr")])
+rest_order = PackedStringArray()
+cadence = SubResource("Resource_8qm1d")
+pickup = SubResource("Resource_y8why")
+force_low = 0.7
+force_high = 1.0
+madness_low = 0.5
+madness_high = 0.66
+madness_build = 0.34
+build_from = 0.0
+
+[sub_resource type="Resource" id="Resource_vri6o"]
+script = ExtResource("3_x5du0")
+parameter = &"delay_beats"
+low = 0.75
+high = 0.75
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_42med"]
+script = ExtResource("3_x5du0")
+parameter = &"reverb_mix"
+from = 0.12
+to = 0.95
+low = 0.43
+high = 0.21
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_hrvto"]
+script = ExtResource("3_x5du0")
+instrument = &"koor"
+parameter = &"attack"
+to = 0.9
+low = 0.18
+high = 0.055
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_0nne6"]
+script = ExtResource("3_x5du0")
+instrument = &"koor"
+parameter = &"release"
+to = 0.9
+low = 0.42
+high = 0.14
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_tsss8"]
+script = ExtResource("3_x5du0")
+instrument = &"koor"
+parameter = &"gain"
+from = 0.3
+to = 0.95
+low = 0.75
+high = 0.98
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_2f4jo"]
+script = ExtResource("3_x5du0")
+instrument = &"cister"
+parameter = &"delay"
+from = 0.11
+to = 0.36
+low = 0.24
+high = 0.5
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_xkxlk"]
+script = ExtResource("3_x5du0")
+instrument = &"sologitaar"
+parameter = &"gain"
+from = 0.19
+to = 0.79
+low = 0.32
+high = 0.78
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_77ewk"]
+script = ExtResource("3_x5du0")
+instrument = &"sologitaar"
+parameter = &"delay"
+from = 0.4
+to = 0.89
+low = 0.55
+high = 0.14
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_pac7w"]
+script = ExtResource("3_x5du0")
+instrument = &"sologitaar"
+parameter = &"attack"
+from = 0.3
+to = 0.72
+low = 0.23
+high = 0.003
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_ie1vf"]
+script = ExtResource("3_x5du0")
+instrument = &"sologitaar"
+parameter = &"cutoff"
+from = 0.21
+to = 0.84
+low = 0.52
+high = 0.96
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_jm51e"]
+script = ExtResource("3_x5du0")
+instrument = &"sologitaar"
+parameter = &"release"
+from = 0.4
+to = 0.77
+low = 0.46
+high = 0.06
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_2hbap"]
+script = ExtResource("3_x5du0")
+instrument = &"basgitaar"
+parameter = &"drive"
+from = 0.4
+to = 0.93
+low = 0.1
+high = 0.64
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_m5ra8"]
+script = ExtResource("3_x5du0")
+instrument = &"hakgitaar_links"
+parameter = &"gain"
+from = 0.39
+to = 0.52
+low = 0.12
+high = 0.9
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_1qy8m"]
+script = ExtResource("3_x5du0")
+instrument = &"hakgitaar_rechts"
+parameter = &"gain"
+from = 0.39
+to = 0.52
+low = 0.12
+high = 0.9
+acts = PackedInt32Array()
+
+[sub_resource type="Resource" id="Resource_40k1v"]
+script = ExtResource("3_x5du0")
+parameter = &"reverb_mix"
+axis = 3
+from = 0.5
+low = 0.35
+high = 0.49
+acts = PackedInt32Array()
+tide = 2
+
+[sub_resource type="Resource" id="Resource_itpg1"]
+script = ExtResource("3_x5du0")
+instrument = &"sologitaar"
+parameter = &"delay"
+axis = 3
+from = 0.5
+low = 0.35
+high = 0.55
+acts = PackedInt32Array()
+tide = 2
+
+[sub_resource type="Resource" id="Resource_emiwa"]
+script = ExtResource("2_84d3i")
+id = &"verloren"
+chords = "iv7 | Vsus4 V | i | i5"
+lines = Dictionary[StringName, String]({
+&"zang": "3 _ 1 _ | 1 #7- | 1 | 5-"
+})
+
+[sub_resource type="Resource" id="Resource_r4r1e"]
+script = ExtResource("2_84d3i")
+id = &"gewonnen"
+chords = "bIII _ IV i | Vsus4 V I _ | I | I5"
+lines = Dictionary[StringName, String]({
+&"zang": "5- _ [#6- 7-] 1 | 1 #7- 1 _ | 5 | 1"
+})
+
+[sub_resource type="Resource" id="Resource_al76u"]
+script = ExtResource("19_aunco")
+label = "I sopraan"
+instrument = &"koor"
+line = &"sopraan"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.82
+length = 0.99
+acts = PackedInt32Array(1)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_4v21v"]
+script = ExtResource("19_aunco")
+label = "I alt"
+instrument = &"koor"
+line = &"alt"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.54
+length = 0.99
+acts = PackedInt32Array(1)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_nrvsd"]
+script = ExtResource("19_aunco")
+label = "I tenor"
+instrument = &"koor"
+line = &"tenor"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.54
+length = 0.99
+acts = PackedInt32Array(1)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_0qjsx"]
+script = ExtResource("19_aunco")
+label = "I bas"
+instrument = &"koor"
+line = &"bas"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+octave = 3
+velocity = 0.54
+length = 0.99
+acts = PackedInt32Array(1)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_4mker"]
+script = ExtResource("19_aunco")
+label = "I cister"
+instrument = &"cister"
+kind = 1
+patterns = PackedStringArray("~ 3 ~ 2", "1 3 4 3 2 3 4 3")
+thresholds = PackedFloat32Array(0.29)
+octave = 3
+velocity = 0.48
+length = 1.35
+acts = PackedInt32Array(1)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.11
+to = 0.74
+fade = 0.13
+
+[sub_resource type="Resource" id="Resource_niovu"]
+script = ExtResource("19_aunco")
+label = "I gitaar, tegenzang"
+instrument = &"sologitaar"
+line = &"tegenzang"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.54
+length = 0.97
+acts = PackedInt32Array(1)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.19
+fade = 0.06
+
+[sub_resource type="Resource" id="Resource_7e6jo"]
+script = ExtResource("19_aunco")
+label = "I eb, voorzang"
+instrument = &"koor"
+line = &"zang"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.64
+length = 0.98
+acts = PackedInt32Array(1)
+phrases = PackedStringArray()
+tide = 2
+
+[sub_resource type="Resource" id="Resource_g778n"]
+script = ExtResource("19_aunco")
+label = "I eb, bas"
+instrument = &"koor"
+line = &"bodem"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+octave = 3
+velocity = 0.38
+length = 1.0
+acts = PackedInt32Array(1)
+phrases = PackedStringArray()
+tide = 2
+
+[sub_resource type="Resource" id="Resource_3lqk2"]
+script = ExtResource("19_aunco")
+label = "I uitloop"
+instrument = &"koor"
+patterns = PackedStringArray("[1,5-,2-] [#7-,5-,2-] | [1,5-,1-]")
+thresholds = PackedFloat32Array()
+velocity = 0.55
+length = 1.0
+acts = PackedInt32Array(1)
+phrases = PackedStringArray("uitloop")
+
+[sub_resource type="Resource" id="Resource_tpei5"]
+script = ExtResource("19_aunco")
+label = "I aanloop"
+instrument = &"koor"
+patterns = PackedStringArray("[3,6-,4-] [1,6-,4-] | [1,5-,2-] [#7-,5-,2-]")
+thresholds = PackedFloat32Array()
+velocity = 0.62
+length = 1.0
+acts = PackedInt32Array(1)
+phrases = PackedStringArray("aanloop")
+
+[sub_resource type="Resource" id="Resource_q8kas"]
+script = ExtResource("19_aunco")
+label = "I aanloop, snaren"
+instrument = &"cister"
+kind = 1
+patterns = PackedStringArray("~ 3 ~ 2 | ~ 3 4 3")
+thresholds = PackedFloat32Array()
+octave = 3
+velocity = 0.4
+acts = PackedInt32Array(1)
+phrases = PackedStringArray("aanloop")
+axis = 1
+from = 0.1
+fade = 0.12
+
+[sub_resource type="Resource" id="Resource_lyjrl"]
+script = ExtResource("19_aunco")
+label = "II sopraan"
+instrument = &"koor"
+line = &"sopraan"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.82
+length = 0.99
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_ug4pc"]
+script = ExtResource("19_aunco")
+label = "II alt"
+instrument = &"koor"
+line = &"alt"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.54
+length = 0.99
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_i147x"]
+script = ExtResource("19_aunco")
+label = "II tenor"
+instrument = &"koor"
+line = &"tenor"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.54
+length = 0.99
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_opo5i"]
+script = ExtResource("19_aunco")
+label = "II bas"
+instrument = &"koor"
+line = &"bas"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+octave = 3
+velocity = 0.54
+length = 0.99
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_jjxfp"]
+script = ExtResource("19_aunco")
+label = "II cister"
+instrument = &"cister"
+kind = 1
+patterns = PackedStringArray("~ 3 ~ 2", "1 3 4 3 2 3 4 3")
+thresholds = PackedFloat32Array(0.29)
+octave = 3
+velocity = 0.48
+length = 1.35
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.11
+to = 0.74
+fade = 0.13
+
+[sub_resource type="Resource" id="Resource_pa5nn"]
+script = ExtResource("19_aunco")
+label = "II gitaar, tegenzang"
+instrument = &"sologitaar"
+line = &"tegenzang"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.54
+length = 0.97
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.19
+fade = 0.06
+
+[sub_resource type="Resource" id="Resource_ifc5y"]
+script = ExtResource("19_aunco")
+label = "II eb, voorzang"
+instrument = &"koor"
+line = &"zang"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.64
+length = 0.98
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 2
+
+[sub_resource type="Resource" id="Resource_00uh5"]
+script = ExtResource("19_aunco")
+label = "II eb, bas"
+instrument = &"koor"
+line = &"bodem"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+octave = 3
+velocity = 0.38
+length = 1.0
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 2
+
+[sub_resource type="Resource" id="Resource_uxkcs"]
+script = ExtResource("19_aunco")
+label = "II uitloop"
+instrument = &"koor"
+patterns = PackedStringArray("[1,5-,2-] [#7-,5-,2-] | [1,5-,1-]")
+thresholds = PackedFloat32Array()
+velocity = 0.55
+length = 1.0
+acts = PackedInt32Array(2)
+phrases = PackedStringArray("uitloop")
+
+[sub_resource type="Resource" id="Resource_cxhkk"]
+script = ExtResource("19_aunco")
+label = "II aanloop"
+instrument = &"koor"
+patterns = PackedStringArray("[3,6-,4-] [1,6-,4-] | [1,5-,2-] [#7-,5-,2-]")
+thresholds = PackedFloat32Array()
+velocity = 0.62
+length = 1.0
+acts = PackedInt32Array(2)
+phrases = PackedStringArray("aanloop")
+
+[sub_resource type="Resource" id="Resource_8wp2m"]
+script = ExtResource("19_aunco")
+label = "II trom van de pavane"
+instrument = &"tom"
+kind = 3
+patterns = PackedStringArray("x _ o o x _ o o")
+thresholds = PackedFloat32Array()
+note = 43
+velocity = 0.32
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.29
+to = 0.79
+fade = 0.13
+
+[sub_resource type="Resource" id="Resource_vvb0c"]
+script = ExtResource("19_aunco")
+label = "II basgitaar"
+instrument = &"basgitaar"
+kind = 1
+patterns = PackedStringArray("1 1 1 1", "1 _ 1 1 1 _ 1 1", "1! 1 1 1 1! 1 1 1")
+thresholds = PackedFloat32Array(0.52, 0.76)
+octave = 1
+velocity = 0.38
+velocity_rise = 0.36
+length = 0.92
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.32
+fade = 0.16
+
+[sub_resource type="Resource" id="Resource_6o28j"]
+script = ExtResource("19_aunco")
+label = "II bastrom"
+instrument = &"bastrom"
+kind = 3
+patterns = PackedStringArray("x ~ ~ ~ x ~ ~ o", "X _ x x X _ x x", "X ~ x x x x x ~ X ~ x x x x x x", "X x x x X x x x X x x x X x x x")
+thresholds = PackedFloat32Array(0.54, 0.74, 0.91)
+note = 38
+follow_key = true
+velocity = 0.38
+velocity_rise = 0.36
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.38
+fade = 0.14
+
+[sub_resource type="Resource" id="Resource_3pkdd"]
+script = ExtResource("19_aunco")
+label = "II snaartrom"
+instrument = &"snaartrom"
+kind = 3
+patterns = PackedStringArray("~ ~ x ~", "~ x ~ x", "~ ~ ~ ~ X ~ o ~ ~ ~ ~ o X ~ <~ x> o")
+thresholds = PackedFloat32Array(0.69, 0.87)
+velocity = 0.4
+velocity_rise = 0.33
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.41
+fade = 0.16
+
+[sub_resource type="Resource" id="Resource_4kmbx"]
+script = ExtResource("19_aunco")
+label = "II ride"
+instrument = &"ride"
+kind = 3
+patterns = PackedStringArray("x o x o", "X o x o X o x o")
+thresholds = PackedFloat32Array(0.64)
+velocity = 0.37
+velocity_rise = 0.22
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.42
+fade = 0.18
+
+[sub_resource type="Resource" id="Resource_uib38"]
+script = ExtResource("19_aunco")
+label = "II eb, boventoon"
+instrument = &"sologitaar"
+kind = 1
+patterns = PackedStringArray("~ 3 | 3 ~ | ~ 3 | 3 ~")
+thresholds = PackedFloat32Array()
+velocity = 0.3
+length = 0.97
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 2
+
+[sub_resource type="Resource" id="Resource_v71cw"]
+script = ExtResource("19_aunco")
+label = "II uitloop, gitaar"
+instrument = &"sologitaar"
+patterns = PackedStringArray("5 _ 2 _ | 1")
+thresholds = PackedFloat32Array()
+velocity = 0.4
+acts = PackedInt32Array(2)
+phrases = PackedStringArray("uitloop")
+
+[sub_resource type="Resource" id="Resource_d4q2d"]
+script = ExtResource("19_aunco")
+label = "II aanloop, gitaar"
+instrument = &"sologitaar"
+patterns = PackedStringArray("~ 4 _ 6 | 5 _ 2 5")
+thresholds = PackedFloat32Array()
+velocity = 0.42
+acts = PackedInt32Array(2)
+phrases = PackedStringArray("aanloop")
+
+[sub_resource type="Resource" id="Resource_f1yea"]
+script = ExtResource("19_aunco")
+label = "II aanloop, trom"
+instrument = &"tom"
+kind = 3
+patterns = PackedStringArray("x ~ ~ ~ | x _ o o x _ x x")
+thresholds = PackedFloat32Array()
+note = 43
+velocity = 0.38
+acts = PackedInt32Array(2)
+phrases = PackedStringArray("aanloop")
+
+[sub_resource type="Resource" id="Resource_21q3p"]
+script = ExtResource("19_aunco")
+label = "II scheurgitaar links"
+instrument = &"scheurgitaar_links"
+kind = 1
+patterns = PackedStringArray("r ~ r ~", "r r r r", "r _ r r r _ r r")
+thresholds = PackedFloat32Array(0.56, 0.82)
+octave = 2
+velocity = 0.25
+velocity_rise = 0.29
+length = 0.94
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.43
+fade = 0.21
+loose = 4.0
+
+[sub_resource type="Resource" id="Resource_ubjjy"]
+script = ExtResource("19_aunco")
+label = "II hakgitaar links"
+instrument = &"hakgitaar_links"
+kind = 1
+patterns = PackedStringArray("r! ~ r r r! ~ r r")
+thresholds = PackedFloat32Array()
+octave = 2
+velocity = 0.24
+velocity_rise = 0.23
+length = 0.54
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 2
+from = 0.45
+fade = 0.38
+loose = 3.0
+
+[sub_resource type="Resource" id="Resource_vvqjl"]
+script = ExtResource("19_aunco")
+label = "II scheurgitaar rechts"
+instrument = &"scheurgitaar_rechts"
+kind = 1
+patterns = PackedStringArray("r ~ r ~", "r r r r", "r _ r r r _ r r")
+thresholds = PackedFloat32Array(0.56, 0.82)
+octave = 2
+velocity = 0.25
+velocity_rise = 0.29
+length = 0.94
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.46
+fade = 0.21
+loose = 4.0
+
+[sub_resource type="Resource" id="Resource_raau2"]
+script = ExtResource("19_aunco")
+label = "II hakgitaar rechts"
+instrument = &"hakgitaar_rechts"
+kind = 1
+patterns = PackedStringArray("r! ~ r r r! ~ r r")
+thresholds = PackedFloat32Array()
+octave = 2
+velocity = 0.24
+velocity_rise = 0.23
+length = 0.54
+acts = PackedInt32Array(2)
+phrases = PackedStringArray()
+tide = 1
+axis = 2
+from = 0.45
+fade = 0.38
+loose = 3.0
+
+[sub_resource type="Resource" id="Resource_k66i0"]
+script = ExtResource("19_aunco")
+label = "III sopraan"
+instrument = &"koor"
+line = &"sopraan"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.82
+length = 0.99
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_sw7xf"]
+script = ExtResource("19_aunco")
+label = "III alt"
+instrument = &"koor"
+line = &"alt"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.54
+length = 0.99
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_3o43q"]
+script = ExtResource("19_aunco")
+label = "III tenor"
+instrument = &"koor"
+line = &"tenor"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.54
+length = 0.99
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_irb6u"]
+script = ExtResource("19_aunco")
+label = "III bas"
+instrument = &"koor"
+line = &"bas"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+octave = 3
+velocity = 0.54
+length = 0.99
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+loose = 5.0
+
+[sub_resource type="Resource" id="Resource_nfavb"]
+script = ExtResource("19_aunco")
+label = "III cister"
+instrument = &"cister"
+kind = 1
+patterns = PackedStringArray("~ 3 ~ 2", "1 3 4 3 2 3 4 3")
+thresholds = PackedFloat32Array(0.29)
+octave = 3
+velocity = 0.48
+length = 1.35
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.11
+to = 0.74
+fade = 0.13
+
+[sub_resource type="Resource" id="Resource_v1i5r"]
+script = ExtResource("19_aunco")
+label = "III gitaar, tegenzang"
+instrument = &"sologitaar"
+line = &"tegenzang"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.54
+length = 0.97
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.19
+fade = 0.06
+
+[sub_resource type="Resource" id="Resource_mewhf"]
+script = ExtResource("19_aunco")
+label = "III eb, voorzang"
+instrument = &"koor"
+line = &"zang"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.64
+length = 0.98
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 2
+
+[sub_resource type="Resource" id="Resource_4rxcu"]
+script = ExtResource("19_aunco")
+label = "III eb, bas"
+instrument = &"koor"
+line = &"bodem"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+octave = 3
+velocity = 0.38
+length = 1.0
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 2
+
+[sub_resource type="Resource" id="Resource_fqaxy"]
+script = ExtResource("19_aunco")
+label = "III uitloop"
+instrument = &"koor"
+patterns = PackedStringArray("[1,5-,2-] [#7-,5-,2-] | [1,5-,1-]")
+thresholds = PackedFloat32Array()
+velocity = 0.55
+length = 1.0
+acts = PackedInt32Array(3)
+phrases = PackedStringArray("uitloop")
+
+[sub_resource type="Resource" id="Resource_5443m"]
+script = ExtResource("19_aunco")
+label = "III aanloop"
+instrument = &"koor"
+patterns = PackedStringArray("[3,6-,4-] [1,6-,4-] | [1,5-,2-] [#7-,5-,2-]")
+thresholds = PackedFloat32Array()
+velocity = 0.62
+length = 1.0
+acts = PackedInt32Array(3)
+phrases = PackedStringArray("aanloop")
+
+[sub_resource type="Resource" id="Resource_8ihta"]
+script = ExtResource("19_aunco")
+label = "III trom van de pavane"
+instrument = &"tom"
+kind = 3
+patterns = PackedStringArray("x _ o o x _ o o")
+thresholds = PackedFloat32Array()
+note = 43
+velocity = 0.32
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.29
+to = 0.79
+fade = 0.13
+
+[sub_resource type="Resource" id="Resource_1kldj"]
+script = ExtResource("19_aunco")
+label = "III basgitaar"
+instrument = &"basgitaar"
+kind = 1
+patterns = PackedStringArray("1 1 1 1", "1 _ 1 1 1 _ 1 1", "1! 1 1 1 1! 1 1 1")
+thresholds = PackedFloat32Array(0.52, 0.76)
+octave = 1
+velocity = 0.38
+velocity_rise = 0.36
+length = 0.92
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.32
+fade = 0.16
+
+[sub_resource type="Resource" id="Resource_7dles"]
+script = ExtResource("19_aunco")
+label = "III bastrom"
+instrument = &"bastrom"
+kind = 3
+patterns = PackedStringArray("x ~ ~ ~ x ~ ~ o", "X _ x x X _ x x", "X ~ x x x x x ~ X ~ x x x x x x", "X x x x X x x x X x x x X x x x")
+thresholds = PackedFloat32Array(0.54, 0.74, 0.91)
+note = 38
+follow_key = true
+velocity = 0.38
+velocity_rise = 0.36
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.38
+fade = 0.14
+
+[sub_resource type="Resource" id="Resource_m25p0"]
+script = ExtResource("19_aunco")
+label = "III snaartrom"
+instrument = &"snaartrom"
+kind = 3
+patterns = PackedStringArray("~ ~ x ~", "~ x ~ x", "~ ~ ~ ~ X ~ o ~ ~ ~ ~ o X ~ <~ x> o")
+thresholds = PackedFloat32Array(0.69, 0.87)
+velocity = 0.4
+velocity_rise = 0.33
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.41
+fade = 0.16
+
+[sub_resource type="Resource" id="Resource_d13l2"]
+script = ExtResource("19_aunco")
+label = "III ride"
+instrument = &"ride"
+kind = 3
+patterns = PackedStringArray("x o x o", "X o x o X o x o")
+thresholds = PackedFloat32Array(0.64)
+velocity = 0.37
+velocity_rise = 0.22
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.42
+fade = 0.18
+
+[sub_resource type="Resource" id="Resource_182uw"]
+script = ExtResource("19_aunco")
+label = "III eb, boventoon"
+instrument = &"sologitaar"
+kind = 1
+patterns = PackedStringArray("~ 3 | 3 ~ | ~ 3 | 3 ~")
+thresholds = PackedFloat32Array()
+velocity = 0.3
+length = 0.97
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 2
+
+[sub_resource type="Resource" id="Resource_sx45d"]
+script = ExtResource("19_aunco")
+label = "III uitloop, gitaar"
+instrument = &"sologitaar"
+patterns = PackedStringArray("5 _ 2 _ | 1")
+thresholds = PackedFloat32Array()
+velocity = 0.4
+acts = PackedInt32Array(3)
+phrases = PackedStringArray("uitloop")
+
+[sub_resource type="Resource" id="Resource_4848s"]
+script = ExtResource("19_aunco")
+label = "III aanloop, gitaar"
+instrument = &"sologitaar"
+patterns = PackedStringArray("~ 4 _ 6 | 5 _ 2 5")
+thresholds = PackedFloat32Array()
+velocity = 0.42
+acts = PackedInt32Array(3)
+phrases = PackedStringArray("aanloop")
+
+[sub_resource type="Resource" id="Resource_xw0f3"]
+script = ExtResource("19_aunco")
+label = "III aanloop, trom"
+instrument = &"tom"
+kind = 3
+patterns = PackedStringArray("x ~ ~ ~ | x _ o o x _ x x")
+thresholds = PackedFloat32Array()
+note = 43
+velocity = 0.38
+acts = PackedInt32Array(3)
+phrases = PackedStringArray("aanloop")
+
+[sub_resource type="Resource" id="Resource_406m1"]
+script = ExtResource("19_aunco")
+label = "III scheurgitaar links"
+instrument = &"scheurgitaar_links"
+kind = 1
+patterns = PackedStringArray("r ~ r ~", "r r r r", "r _ r r r _ r r")
+thresholds = PackedFloat32Array(0.56, 0.82)
+octave = 2
+velocity = 0.25
+velocity_rise = 0.29
+length = 0.94
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.43
+fade = 0.21
+loose = 4.0
+
+[sub_resource type="Resource" id="Resource_hx5iq"]
+script = ExtResource("19_aunco")
+label = "III hakgitaar links"
+instrument = &"hakgitaar_links"
+kind = 1
+patterns = PackedStringArray("r! ~ r r r! ~ r r", "r! ~ ~ r r ~ r r r! ~ ~ r r ~ r r", "r! r r r r! ~ r r r! r r r r! r ~ r")
+thresholds = PackedFloat32Array(0.75, 0.88)
+octave = 2
+velocity = 0.29
+velocity_rise = 0.27
+length = 0.65
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.55
+fade = 0.16
+loose = 3.0
+
+[sub_resource type="Resource" id="Resource_50y8e"]
+script = ExtResource("19_aunco")
+label = "III scheurgitaar rechts"
+instrument = &"scheurgitaar_rechts"
+kind = 1
+patterns = PackedStringArray("r ~ r ~", "r r r r", "r _ r r r _ r r")
+thresholds = PackedFloat32Array(0.56, 0.82)
+octave = 2
+velocity = 0.25
+velocity_rise = 0.29
+length = 0.94
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.46
+fade = 0.21
+loose = 4.0
+
+[sub_resource type="Resource" id="Resource_yism8"]
+script = ExtResource("19_aunco")
+label = "III hakgitaar rechts"
+instrument = &"hakgitaar_rechts"
+kind = 1
+patterns = PackedStringArray("r! ~ r r r! ~ r r", "r! ~ ~ r r ~ r r r! ~ ~ r r ~ r r", "r! r r r r! ~ r r r! r r r r! r ~ r")
+thresholds = PackedFloat32Array(0.75, 0.88)
+octave = 2
+velocity = 0.29
+velocity_rise = 0.27
+length = 0.65
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.55
+fade = 0.16
+loose = 3.0
+
+[sub_resource type="Resource" id="Resource_ll74u"]
+script = ExtResource("19_aunco")
+label = "III gitaar, tremolo"
+instrument = &"sologitaar"
+patterns = PackedStringArray("1*4 1*4 1*4 #7-*4 | 1*4 2*4 3*4 3*4 | 3*4 5*4 4*4 3*4 | 3*4 2*4 3 _")
+thresholds = PackedFloat32Array()
+transpose = 12
+velocity = 0.31
+velocity_rise = 0.14
+length = 0.82
+acts = PackedInt32Array(3)
+phrases = PackedStringArray("pavane")
+axis = 1
+from = 0.74
+fade = 0.2
+
+[sub_resource type="Resource" id="Resource_fgeru"]
+script = ExtResource("19_aunco")
+label = "III gitaar, omspeling"
+instrument = &"sologitaar"
+patterns = PackedStringArray("3*4 3*4 2*4 2*4 | 1*4 1*4 #7-*4 #7-*4 | 5-*4 [#6- 7- 1 2] 3*4 1*4 | 1 #7- 1 _")
+thresholds = PackedFloat32Array()
+transpose = 12
+velocity = 0.35
+length = 0.85
+acts = PackedInt32Array(3)
+phrases = PackedStringArray("antwoord")
+axis = 1
+from = 0.71
+fade = 0.21
+
+[sub_resource type="Resource" id="Resource_23af1"]
+script = ExtResource("19_aunco")
+label = "III bekken"
+instrument = &"bekken"
+kind = 3
+patterns = PackedStringArray("X ~ ~ ~ | ~ | ~ | ~ ~ x ~")
+thresholds = PackedFloat32Array()
+velocity = 0.55
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.68
+fade = 0.2
+
+[sub_resource type="Resource" id="Resource_1cu82"]
+script = ExtResource("19_aunco")
+label = "III china"
+instrument = &"china"
+kind = 3
+patterns = PackedStringArray("~ | ~ ~ ~ x | ~ | x ~ ~ x")
+thresholds = PackedFloat32Array()
+velocity = 0.51
+acts = PackedInt32Array(3)
+phrases = PackedStringArray()
+tide = 1
+axis = 1
+from = 0.85
+fade = 0.14
+
+[sub_resource type="Resource" id="Resource_p3ceo"]
+script = ExtResource("19_aunco")
+label = "III uitloop, bas"
+instrument = &"basgitaar"
+kind = 1
+patterns = PackedStringArray("r r | r ~")
+thresholds = PackedFloat32Array()
+octave = 1
+velocity = 0.57
+acts = PackedInt32Array(3)
+phrases = PackedStringArray("uitloop")
+
+[sub_resource type="Resource" id="Resource_rvo1k"]
+script = ExtResource("19_aunco")
+label = "III aanloop, bas"
+instrument = &"basgitaar"
+kind = 1
+patterns = PackedStringArray("r r | r _ r r r _ r r")
+thresholds = PackedFloat32Array()
+octave = 1
+velocity = 0.49
+acts = PackedInt32Array(3)
+phrases = PackedStringArray("aanloop")
+
+[sub_resource type="Resource" id="Resource_2qb55"]
+script = ExtResource("19_aunco")
+label = "III aanloop, slag"
+instrument = &"bastrom"
+kind = 3
+patterns = PackedStringArray("~ ~ x ~ | X _ x x X x x x")
+thresholds = PackedFloat32Array()
+note = 38
+follow_key = true
+velocity = 0.5
+acts = PackedInt32Array(3)
+phrases = PackedStringArray("aanloop")
+
+[sub_resource type="Resource" id="Resource_bt8vc"]
+script = ExtResource("19_aunco")
+label = "slot, voorzang"
+instrument = &"koor"
+line = &"zang"
+patterns = PackedStringArray()
+thresholds = PackedFloat32Array()
+velocity = 0.78
+length = 1.0
+acts = PackedInt32Array()
+phrases = PackedStringArray("gewonnen", "verloren")
+
+[sub_resource type="Resource" id="Resource_h5ce6"]
+script = ExtResource("19_aunco")
+label = "slot, onderstemmen"
+instrument = &"koor"
+kind = 2
+patterns = PackedStringArray("x _ x x | x x x _ | x | x")
+thresholds = PackedFloat32Array()
+octave = 3
+chord_notes = 2
+velocity = 0.53
+length = 1.0
+acts = PackedInt32Array()
+phrases = PackedStringArray("gewonnen", "verloren")
+
+[sub_resource type="Resource" id="Resource_70w3p"]
+script = ExtResource("19_aunco")
+label = "slot, bas"
+instrument = &"basgitaar"
+kind = 1
+patterns = PackedStringArray("r _ r r | r r r _ | r ~ | ~")
+thresholds = PackedFloat32Array()
+octave = 1
+velocity = 0.52
+acts = PackedInt32Array()
+phrases = PackedStringArray("gewonnen", "verloren")
+axis = 1
+from = 0.32
+fade = 0.2
+
+[sub_resource type="Resource" id="Resource_ny4ey"]
+script = ExtResource("19_aunco")
+label = "slot, gitaar"
+instrument = &"sologitaar"
+kind = 1
+patterns = PackedStringArray("3 _ 3 3 | 3 _ 3 _ | 3 | ~")
+thresholds = PackedFloat32Array()
+velocity = 0.46
+acts = PackedInt32Array()
+phrases = PackedStringArray("gewonnen", "verloren")
+axis = 1
+from = 0.19
+fade = 0.22
+
+[sub_resource type="Resource" id="Resource_pdel0"]
+script = ExtResource("19_aunco")
+label = "slot, laatste slag"
+instrument = &"bekken"
+kind = 3
+patterns = PackedStringArray("x ~ ~ ~ | ~ | x ~ ~ ~ | ~")
+thresholds = PackedFloat32Array()
+velocity = 0.48
+acts = PackedInt32Array()
+phrases = PackedStringArray("gewonnen", "verloren")
+axis = 1
+from = 0.63
+fade = 0.2
+
+[sub_resource type="Resource" id="Resource_udlbq"]
+script = ExtResource("19_aunco")
+label = "gewonnen, cister"
+instrument = &"cister"
+kind = 1
+patterns = PackedStringArray("1 3 4 3 | 2 3 4 _ | 1 3 5 6 | 3 ~")
+thresholds = PackedFloat32Array()
+octave = 3
+velocity = 0.55
+length = 1.45
+acts = PackedInt32Array()
+phrases = PackedStringArray("gewonnen")
+
+[sub_resource type="Resource" id="Resource_w7hnd"]
+script = ExtResource("19_aunco")
+label = "verloren, trom"
+instrument = &"tom"
+kind = 3
+patterns = PackedStringArray("x _ o o x _ o o | x ~ x ~ | x ~ ~ ~ | ~")
+thresholds = PackedFloat32Array()
+note = 43
+velocity = 0.34
+acts = PackedInt32Array()
+phrases = PackedStringArray("verloren")
+
+[sub_resource type="Resource" id="Resource_3rqsy"]
+script = ExtResource("21_jsq05")
+id = &"vloed"
+instrument = &"tom"
+kind = 3
+pattern = "x _ o o"
+note = 43
+velocity = 0.5
+
+[sub_resource type="Resource" id="Resource_ksy6l"]
+script = ExtResource("21_jsq05")
+id = &"eb"
+instrument = &"cister"
+kind = 1
+pattern = "3 2 1 ~"
+octave = 3
+velocity = 0.45
+length = 2.0
+
+[sub_resource type="Resource" id="Resource_2rx1v"]
+script = ExtResource("21_jsq05")
+id = &"golf_klaar"
+instrument = &"cister"
+kind = 1
+pattern = "[1 3] 4 ~ ~"
+octave = 3
+velocity = 0.53
+length = 2.0
+
+[sub_resource type="Resource" id="Resource_52k7n"]
+script = ExtResource("21_jsq05")
+id = &"foutloos"
+instrument = &"cister"
+kind = 1
+pattern = "[1 3 4] [6 5] 6 ~"
+octave = 3
+velocity = 0.6
+length = 2.0
+
+[sub_resource type="Resource" id="Resource_d5oka"]
+script = ExtResource("21_jsq05")
+id = &"lek"
+instrument = &"tom"
+kind = 1
+pattern = "3 1 ~ ~"
+octave = 2
+velocity = 0.65
+
+[sub_resource type="Resource" id="Resource_rpfpk"]
+script = ExtResource("21_jsq05")
+id = &"niveau"
+instrument = &"cister"
+kind = 1
+pattern = "[1 2 3] 4 ~ ~"
+velocity = 0.58
+length = 2.0
+
+[sub_resource type="Resource" id="Resource_566ew"]
+script = ExtResource("21_jsq05")
+id = &"bouw"
+instrument = &"cister"
+kind = 1
+pattern = "<1 3 2 4 3 5> ~ ~ ~"
+velocity = 0.52
+length = 2.0
+
+[sub_resource type="Resource" id="Resource_mlp18"]
+script = ExtResource("21_jsq05")
+id = &"sloop"
+instrument = &"cister"
+kind = 1
+pattern = "[3 2] 1 ~ ~"
+octave = 3
+velocity = 0.5
+
+[sub_resource type="Resource" id="Resource_tqhwa"]
+script = ExtResource("21_jsq05")
+id = &"oogst"
+instrument = &"cister"
+kind = 1
+pattern = "<1 2 3 4 3 2> ~ ~ ~"
+velocity = 0.4
+length = 2.0
+
+[resource]
+script = ExtResource("20_v15gr")
+id = &"springtij"
+title = "Springtij"
+note = "Een liefdeslied uit de zestiende eeuw, Belle qui tiens ma vie uit de Orchésographie van Thoinot Arbeau. Eén stem zet in. Drie andere vallen in, de cister plukt de noten tussen hun ademhalingen. Uit de nagalm groeit een gitaar. De trom van de pavane geeft de maat aan tot de dubbele basdrum het overneemt. Hoor hoe het koor dwars door de scheurgitaren heen de laatste zin twee keer anders zingt."
+seed = 1589
+instruments = Array[ExtResource("4_ibnxd")]([ExtResource("5_e2agr"), ExtResource("6_qjnb3"), ExtResource("7_th3sw"), ExtResource("8_88dxq"), ExtResource("9_x23qb"), ExtResource("10_anqws"), ExtResource("11_imdxw"), ExtResource("12_uu1oc"), ExtResource("13_3t8ck"), ExtResource("14_1dqwv"), ExtResource("15_y4q4e"), ExtResource("16_hjv3c"), ExtResource("17_dox15"), ExtResource("18_8u1e3")])
+acts = Array[ExtResource("1_ehk4i")]([SubResource("Resource_3mdxg"), SubResource("Resource_o4adb"), SubResource("Resource_6voib")])
+parts = Array[ExtResource("19_aunco")]([SubResource("Resource_al76u"), SubResource("Resource_4v21v"), SubResource("Resource_nrvsd"), SubResource("Resource_0qjsx"), SubResource("Resource_4mker"), SubResource("Resource_niovu"), SubResource("Resource_7e6jo"), SubResource("Resource_g778n"), SubResource("Resource_3lqk2"), SubResource("Resource_tpei5"), SubResource("Resource_q8kas"), SubResource("Resource_lyjrl"), SubResource("Resource_ug4pc"), SubResource("Resource_i147x"), SubResource("Resource_opo5i"), SubResource("Resource_jjxfp"), SubResource("Resource_pa5nn"), SubResource("Resource_ifc5y"), SubResource("Resource_00uh5"), SubResource("Resource_uxkcs"), SubResource("Resource_cxhkk"), SubResource("Resource_8wp2m"), SubResource("Resource_vvb0c"), SubResource("Resource_6o28j"), SubResource("Resource_3pkdd"), SubResource("Resource_4kmbx"), SubResource("Resource_uib38"), SubResource("Resource_v71cw"), SubResource("Resource_d4q2d"), SubResource("Resource_f1yea"), SubResource("Resource_21q3p"), SubResource("Resource_ubjjy"), SubResource("Resource_vvqjl"), SubResource("Resource_raau2"), SubResource("Resource_k66i0"), SubResource("Resource_sw7xf"), SubResource("Resource_3o43q"), SubResource("Resource_irb6u"), SubResource("Resource_nfavb"), SubResource("Resource_v1i5r"), SubResource("Resource_mewhf"), SubResource("Resource_4rxcu"), SubResource("Resource_fqaxy"), SubResource("Resource_5443m"), SubResource("Resource_8ihta"), SubResource("Resource_1kldj"), SubResource("Resource_7dles"), SubResource("Resource_m25p0"), SubResource("Resource_d13l2"), SubResource("Resource_182uw"), SubResource("Resource_sx45d"), SubResource("Resource_4848s"), SubResource("Resource_xw0f3"), SubResource("Resource_406m1"), SubResource("Resource_hx5iq"), SubResource("Resource_50y8e"), SubResource("Resource_yism8"), SubResource("Resource_ll74u"), SubResource("Resource_fgeru"), SubResource("Resource_23af1"), SubResource("Resource_1cu82"), SubResource("Resource_p3ceo"), SubResource("Resource_rvo1k"), SubResource("Resource_2qb55"), SubResource("Resource_bt8vc"), SubResource("Resource_h5ce6"), SubResource("Resource_70w3p"), SubResource("Resource_ny4ey"), SubResource("Resource_pdel0"), SubResource("Resource_udlbq"), SubResource("Resource_w7hnd")])
+controls = Array[ExtResource("3_x5du0")]([SubResource("Resource_vri6o"), SubResource("Resource_42med"), SubResource("Resource_hrvto"), SubResource("Resource_0nne6"), SubResource("Resource_tsss8"), SubResource("Resource_2f4jo"), SubResource("Resource_xkxlk"), SubResource("Resource_77ewk"), SubResource("Resource_pac7w"), SubResource("Resource_ie1vf"), SubResource("Resource_jm51e"), SubResource("Resource_2hbap"), SubResource("Resource_m5ra8"), SubResource("Resource_1qy8m"), SubResource("Resource_40k1v"), SubResource("Resource_itpg1")])
+stingers = Array[ExtResource("21_jsq05")]([SubResource("Resource_3rqsy"), SubResource("Resource_ksy6l"), SubResource("Resource_2rx1v"), SubResource("Resource_52k7n"), SubResource("Resource_d5oka"), SubResource("Resource_rpfpk"), SubResource("Resource_566ew"), SubResource("Resource_mlp18"), SubResource("Resource_tqhwa")])
+ending_won = SubResource("Resource_r4r1e")
+ending_lost = SubResource("Resource_emiwa")
+engine = Dictionary[StringName, float]({
+&"delay_beats": 0.75,
+&"delay_feedback": 0.32,
+&"delay_mix": 0.55,
+&"reverb_room_size": 0.78
+})

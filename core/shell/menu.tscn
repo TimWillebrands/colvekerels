@@ -81,13 +81,13 @@ texture = SubResource("Schaduw")
 expand_mode = 1
 
 [node name="Kolom" type="VBoxContainer" parent="." unique_id=1875194861]
-custom_minimum_size = Vector2(800, 0)
+custom_minimum_size = Vector2(660, 0)
 layout_mode = 1
 anchors_preset = 4
 anchor_top = 0.5
 anchor_bottom = 0.5
 offset_left = 90.0
-offset_right = 890.0
+offset_right = 750.0
 grow_vertical = 2
 mouse_filter = 2
 theme = ExtResource("2_thema")
@@ -107,130 +107,41 @@ theme_type_variation = &"Titel"
 text = "Colvekerels"
 horizontal_alignment = 1
 
-[node name="Ondertitel" type="Label" parent="Kolom/Vel/Lijst" unique_id=428592229]
-layout_mode = 2
-theme_type_variation = &"Cursief"
-text = "Je begint in de Gildehof, het oefenplein van het kolfgilde.
-Achter de poorten wacht de Kaasnacht."
-horizontal_alignment = 1
-autowrap_mode = 3
-
 [node name="Lijn" type="HSeparator" parent="Kolom/Vel/Lijst"]
 modulate = Color(0.35, 0.24, 0.16, 0.6)
 layout_mode = 2
 
 [node name="Solo" type="Button" parent="Kolom/Vel/Lijst"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 112)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
-
-[node name="Rand" type="MarginContainer" parent="Kolom/Vel/Lijst/Solo"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 12
-
-[node name="Lijst" type="VBoxContainer" parent="Kolom/Vel/Lijst/Solo/Rand"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = -2
-alignment = 1
-
-[node name="Naam" type="Label" parent="Kolom/Vel/Lijst/Solo/Rand/Lijst"]
-layout_mode = 2
-theme_type_variation = &"Kop"
 text = "Alleen spelen"
-
-[node name="Uitleg" type="Label" parent="Kolom/Vel/Lijst/Solo/Rand/Lijst"]
-layout_mode = 2
-text = "Je speelt in je eentje en begint meteen."
 
 [node name="Host" type="Button" parent="Kolom/Vel/Lijst"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 112)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
-focus_neighbor_bottom = NodePath("../Aansluiten/Lijst/Rij/Adres")
+focus_neighbor_bottom = NodePath("../Aansluiten/Adres")
+tooltip_text = "Poort {poort}"
+text = "Spel hosten"
 
-[node name="Rand" type="MarginContainer" parent="Kolom/Vel/Lijst/Host"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 12
-
-[node name="Lijst" type="VBoxContainer" parent="Kolom/Vel/Lijst/Host/Rand"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = -2
-alignment = 1
-
-[node name="Naam" type="Label" parent="Kolom/Vel/Lijst/Host/Rand/Lijst"]
-layout_mode = 2
-theme_type_variation = &"Kop"
-text = "Samen spelen: jij bent de waard"
-
-[node name="HostUitleg" type="Label" parent="Kolom/Vel/Lijst/Host/Rand/Lijst"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Je begint alvast. Anderen komen erbij op poort {poort}."
-
-[node name="Aansluiten" type="PanelContainer" parent="Kolom/Vel/Lijst"]
-layout_mode = 2
-theme_type_variation = &"Vak"
-
-[node name="Lijst" type="VBoxContainer" parent="Kolom/Vel/Lijst/Aansluiten"]
-layout_mode = 2
-theme_override_constants/separation = 2
-
-[node name="Naam" type="Label" parent="Kolom/Vel/Lijst/Aansluiten/Lijst"]
-layout_mode = 2
-theme_type_variation = &"Kop"
-text = "Samen spelen: bij een ander"
-
-[node name="Uitleg" type="Label" parent="Kolom/Vel/Lijst/Aansluiten/Lijst"]
-layout_mode = 2
-text = "Je speelt mee met een waard die al begonnen is."
-
-[node name="Ruimte" type="Control" parent="Kolom/Vel/Lijst/Aansluiten/Lijst"]
-custom_minimum_size = Vector2(0, 8)
-layout_mode = 2
-mouse_filter = 2
-
-[node name="AdresNaam" type="Label" parent="Kolom/Vel/Lijst/Aansluiten/Lijst"]
-layout_mode = 2
-theme_type_variation = &"Cursief"
-text = "Adres van de waard, bijvoorbeeld 192.168.1.20"
-
-[node name="Rij" type="HBoxContainer" parent="Kolom/Vel/Lijst/Aansluiten/Lijst" unique_id=793584941]
+[node name="Aansluiten" type="HBoxContainer" parent="Kolom/Vel/Lijst"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="Adres" type="LineEdit" parent="Kolom/Vel/Lijst/Aansluiten/Lijst/Rij" unique_id=1461500310]
+[node name="Adres" type="LineEdit" parent="Kolom/Vel/Lijst/Aansluiten" unique_id=1461500310]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 66)
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "vul hier het adres in"
+placeholder_text = "IP-adres of hostnaam"
 keep_editing_on_text_submit = true
 
-[node name="Join" type="Button" parent="Kolom/Vel/Lijst/Aansluiten/Lijst/Rij" unique_id=799311082]
+[node name="Join" type="Button" parent="Kolom/Vel/Lijst/Aansluiten" unique_id=799311082]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 58)
+custom_minimum_size = Vector2(170, 66)
 layout_mode = 2
-text = "Doe mee"
+text = "Meedoen"
 
 [node name="Briefje" type="PanelContainer" parent="Kolom"]
 unique_name_in_owner = true
@@ -275,11 +186,6 @@ grow_vertical = 0
 mouse_filter = 2
 theme = ExtResource("2_thema")
 theme_override_constants/separation = 28
-
-[node name="Hint" type="Label" parent="Voet"]
-layout_mode = 2
-theme_type_variation = &"Zweef"
-text = "Pijltjes of Tab: bladeren  ·  Enter: kiezen"
 
 [node name="Muziekkamer" type="Button" parent="Voet"]
 unique_name_in_owner = true

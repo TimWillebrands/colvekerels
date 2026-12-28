@@ -51,10 +51,10 @@ const NOTHING := "-"
 @export_range(0.05, 10.0, 0.05, "suffix:s") var audition_seconds := 1.0
 
 @export_group("Words")
-@export var no_module_text := "In dit regelstel speelt geen muziek mee."
-@export var no_sound_text := "Er klinkt niets: het speelwerk is niet geladen, of de muziek staat uit."
-@export var no_tracks_text := "Er liggen nog geen stukken op de lessenaar."
-@export var silent_text := "Het is stil"
+@export var no_module_text := "Geen muziek in dit spel."
+@export var no_sound_text := "Muziek staat uit of kon niet laden."
+@export var no_tracks_text := "Geen muziekstukken beschikbaar."
+@export var silent_text := "Stil"
 @export var ending_text := "Slot"
 ## After the ending, while the music plays on.
 @export var after_text := "Na de wedstrijd"
@@ -62,8 +62,7 @@ const NOTHING := "-"
 @export var lull_text := "eb"
 @export var run_up_text := "opmaat"
 @export var no_match_text := "Geen wedstrijd."
-@export var no_instruments_text := "Speel eerst een stuk; dan staan zijn instrumenten hier."
-@export var instruments_text := "Kies er een en speel op de toetsen."
+@export var no_instruments_text := "Speel eerst een stuk."
 ## What the phases of a match are called on the sheet.
 @export var phase_names: Dictionary[StringName, String] = {
 	&"wacht": "voor het begin", &"eb": "eb", &"vloed": "vloed",
@@ -337,17 +336,16 @@ func _list_tracks() -> void:
 	var group := ButtonGroup.new()
 	for track: Dictionary in _tracks:
 		var button := _choice(str(track["title"]) if str(track["title"]) != "" else str(track["id"]),
-				group, _choose_track.bind(track))
+				group, _choose_track.bind(track["id"]))
+		button.tooltip_text = str(track["note"])
 		list.add_child(button)
 	if not _tracks.is_empty():
 		(list.get_child(0) as Button).button_pressed = true
-		_choose_track(_tracks[0])
+		_choose_track(_tracks[0]["id"])
 
 
-func _choose_track(track: Dictionary) -> void:
-	_track = track["id"]
-	(%Toelichting as Label).text = str(track["note"])
-	(%Toelichting as Label).tooltip_text = str(track["note"])
+func _choose_track(id: StringName) -> void:
+	_track = id
 
 
 func _list_matches() -> void:
@@ -364,7 +362,7 @@ func _list_instruments(instruments: Array) -> void:
 		_score.names[instrument["id"]] = instrument["label"]
 	_clear(_instrument_list)
 	_keys.disabled = instruments.is_empty()
-	(%InstrumentenUitleg as Label).text = no_instruments_text if instruments.is_empty() else instruments_text
+	(%InstrumentenUitleg as Label).text = no_instruments_text if instruments.is_empty() else ""
 	_instrument = &""
 	var group := ButtonGroup.new()
 	for instrument: Dictionary in instruments:
@@ -390,7 +388,7 @@ func _list_parts(parts: Array) -> void:
 	for part: Dictionary in parts:
 		var button := part_button.instantiate() as Partijknop
 		button.text = str(part["label"])
-		button.tooltip_text = "%s (%s)" % [part["label"], part["instrument"]]
+		button.tooltip_text = "%s (%s)  ·  Aan/uit" % [part["label"], part["instrument"]]
 		button.pressed.connect(func() -> void: _music.mute_part(int(part["index"]), not button.silenced))
 		_part_list.add_child(button)
 

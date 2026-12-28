@@ -30,7 +30,7 @@ const DRUM_NOTE := {"stamp": 28, "stamp_hard": 28, "dreun": 28, "zuiger": 40, "k
 
 
 func _init() -> void:
-	var known := {"zomeravond": _zomeravond, "dwaallicht": _dwaallicht, "windeken": _windeken, "gildehof": _gildehof}
+	var known := {"zomeravond": _zomeravond, "dwaallicht": _dwaallicht, "windeken": _windeken, "gildehof": _gildehof, "springtij": _springtij}
 	var wanted := OS.get_cmdline_user_args()
 	if wanted.is_empty():
 		print("Name the tracks to write: %s" % ", ".join(known.keys()))
@@ -1296,5 +1296,204 @@ func _gildehof() -> Stuk:
 		_steek("sloop", "luit", AKK, "[3 2] 1 ~ ~", {"octave": 3, "velocity": 0.55, "length": 2.0}),
 		_steek("oogst", "klokkenspel", AKK, "<1 2 3 4 5 6 5 4 3 2> ~ ~ ~", {"octave": 5, "velocity": 0.42, "length": 2.0}),
 		_steek("niveau", "speeldoos", AKK, "[1 2 3 4] 5 ~ ~", {"octave": 5, "velocity": 0.7, "length": 2.0}),
+	])
+	return stuk
+
+
+# --- 5. Springtij ------------------------------------------------------------
+
+# Thoinot Arbeau, Belle qui tiens ma vie, Orchésographie (1589).
+# Public-domain MIDI by Peter Chubb, Mutopia 1, kept in tools/muziek/belle.mid.
+# https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1
+# Transcribed at 384 ticks per beat. Pair the 2/4 bars and bring D, Tr and T
+# down an octave. B stays put except for the unison with Tr on the last repeat.
+# The additional guitar line weaves between the sung notes, keeping D over
+# the opening G minor and D major, and answering the E-F turn on the way home.
+func _springtij() -> Stuk:
+	var stuk := Stuk.new()
+	stuk.id = &"springtij"
+	stuk.title = "Springtij"
+	stuk.note = "Een liefdeslied uit de zestiende eeuw, Belle qui tiens ma vie uit de Orchésographie van Thoinot Arbeau. Eén stem zet in. Drie andere vallen in, de cister plukt de noten tussen hun ademhalingen. Uit de nagalm groeit een gitaar. De trom van de pavane geeft de maat aan tot de dubbele basdrum het overneemt. Hoor hoe het koor dwars door de scheurgitaren heen de laatste zin twee keer anders zingt."
+	stuk.seed = 1589
+	stuk.instruments = _instruments(["koor", "cister", "sologitaar", "basgitaar", "tom", "bastrom", "snaartrom",
+		"ride", "bekken", "china", "scheurgitaar_links", "scheurgitaar_rechts", "hakgitaar_links", "hakgitaar_rechts"])
+	stuk.engine[&"delay_mix"] = 0.55
+	stuk.engine[&"delay_beats"] = 0.75
+	stuk.engine[&"delay_feedback"] = 0.32
+	stuk.engine[&"reverb_room_size"] = 0.78
+
+	var a := _zin("pavane", 4, "i _ i V | i bVII bIII _ | bIII _ IV bIII^1 | iv7^1 bVII bIII _", {
+		"sopraan": "1 _ 1 #7- | 1 2 3 _ | 3 5 4 3 | 3 2 3 _",
+		"alt": "5- _ 5- 5- | 5- 7- 7- _ | 7- 7- #6- 7- | 1 7- 7- _",
+		"tenor": "3- _ 3- 2- | 3- 4- 5- _ | 5- 3- 1- 5- | 4- 4- 5- _",
+		"bas": "1 _ 1 5- | 1 7- 3- _ | 3- 3- 4- 5- | 6- 7- 3- _",
+		"tegenzang": "~ 5 _ 2 | 3 4 5 _ | 7 _ [#6 4] 5 | 1 4 5 _",
+	})
+	var b := _zin("antwoord", 4, "bIII _ bVII v | i iv V _ | bIII _ IV i | Vsus4 V I _", {
+		"sopraan": "3 _ 2 2 | 1 1 #7- _ | 5- _ [#6- 7-] 1 | 1 #7- 1 _",
+		"alt": "7- _ 7- 7- | 5- 6- 5- _ | 7- _ 4- 5- | 5- 5- #3- _",
+		"tenor": "5- _ 4- 5- | 3- 4- 2- _ | 3- _ 1- 3- | 2- 2- 1- _",
+		"bas": "3 _ 7- 5- | 1 4- 5- _ | 3- _ 4- 1- | 5- 5- 1- _",
+		"tegenzang": "5 _ 4 5 | 3 4 2 _ | ~ [3 5] 4 3 | 2 _ 1 _",
+	})
+	# The repeat loses the major third at the close. Leave the space open
+	# for the minor third of the next verse.
+	var open := b.duplicate(true) as Zin
+	open.id = &"weerklank"
+	open.chords = "bIII _ bVII v | i iv V _ | bIII _ IV i | Vsus4 V i5 _"
+	open.lines[&"alt"] = "3- _ 7- 7- | 5- 6- 5- _ | 7- _ #6- 5- | 5- 5- 5- _"
+	open.lines[&"bas"] = "3- _ 7- 5- | 1 4- 5- _ | 3- _ 4- 1- | 5- 5- 1- _"
+	open.lines[&"tegenzang"] = "7 _ 4 5 | 5 6 5 _ | [3 5] 7 [#6 7] 8 | 8 #7 8 _"
+
+	var call := a.duplicate(true) as Zin
+	call.id = &"roep"
+	call.lines[&"alt"] = "~ | ~ | 7- 7- #6- 7- | 1 7- 7- _"
+	call.lines[&"tenor"] = "~ | ~ | ~ | 4- 4- 5- _"
+	call.lines[&"bas"] = "~ | 1 7- 3- _ | 3- 3- 4- 5- | 6- 7- 3- _"
+
+	# The next act starts at the tempo and intensity the preceding one
+	# reaches. The four-bar bridges turn the last suspension back towards G.
+	var first := _act("De voorzang", "G", "mineur", 68, 4, [call, a, b, open], [], {
+		"tempo_rise": 4.0, "tempo_build": 16.0, "build_from": 0.12,
+		"force_low": 0.25, "force_high": 0.52, "madness_high": 0.16, "madness_build": 0.25})
+	var order := ["pavane", "pavane", "antwoord", "weerklank"]
+	var second := _act("De lange deining", "G", "mineur", 84, 4, [a, b, open], order, {
+		"tempo_rise": 4.0, "tempo_build": 20.0, "build_from": 0.0,
+		"force_low": 0.45, "force_high": 0.75, "madness_low": 0.25, "madness_high": 0.41, "madness_build": 0.25})
+	var third := _act("De dijk breekt", "G", "mineur", 104, 4, [a, b, open], order, {
+		"tempo_rise": 4.0, "tempo_build": 12.0, "build_from": 0.0,
+		"force_low": 0.7, "force_high": 1.0, "madness_low": 0.5, "madness_high": 0.66, "madness_build": 0.34})
+	first.bridge = _zin("deining", 4, "bIII | iv7 | i^2 | Vsus4 V", {
+		"sopraan": "3 _ 2 3 | 4 _ 3 _ | 1 _ 1 _ | 1 _ #7- _",
+		"alt": "7- | 6- | 5- | 5-",
+		"tenor": "5- | 4- | 3- | 2-",
+		"bas": "3- | 4- | 5- | 5-",
+		"tegenzang": "~ ~ 5 _ | ~ 4 _ 6 | 5 _ 3 5 | 2 _ [1 2] 5",
+	})
+	second.bridge = _zin("overslag", 4, "i | bVI | iv7 | Vsus4 V", {
+		"sopraan": "1 _ 1 2 | 3 _ 3 _ | 4 _ 3 _ | 1 _ #7- _",
+		"alt": "5- | 6- | 6- | 5-",
+		"tenor": "3- | 1- | 4- | 2-",
+		"bas": "1- | 6- | 4- | 5-",
+		"tegenzang": "5 _ 5 3 | 6 3 [6 8] 6 | 8 [6 4] 6 8 | [8 5] 8 [#7 5] #7",
+	})
+	stuk.acts = _typed_acts([first, second, third])
+
+	# In the lull the outer voices stretch the opening and the reply.
+	# Let the final fifth ring into the next wave, its third still undecided.
+	for act in stuk.acts:
+		_lull(act, [
+			_zin("adem", 4, "i | V | i bVII | bIII", {"zang": "1 | 1 _ #7- _ | 1 _ 2 _ | 3 _ _ ~", "bodem": "1 | 5- | 1 7- | 3-"}, 0.0, 0.55),
+			_zin("onderstroom", 4, "bIII | IV i | Vsus4 V | i5", {"zang": "5- | [#6- 7-] 1 _ _ | 1 #7- | 1 _ 5- ~", "bodem": "3- | 4- 1- | 5- | 1-"}, 0.45),
+		], _zin("uitloop", 2, "Vsus4 V | i5"), _zin("aanloop", 2, "iv7 | Vsus4 V"))
+
+	var parts := []
+	for i in 3:
+		var act := [i + 1]
+		var prefix: String = ["I ", "II ", "III "][i]
+		for voice: String in ["sopraan", "alt", "tenor", "bas"]:
+			parts.append(_part(prefix + voice, "koor", TOON, StringName(voice), {"acts": act, "tide": VLOED,
+				"octave": 3 if voice == "bas" else 4, "axis": WAAN, "velocity": 0.82 if voice == "sopraan" else 0.54,
+				"length": 0.99, "loose": 5.0}))
+		# The plucked steel strings and the guitar share the same dotted
+		# echo. As the pick comes through, the cister recedes.
+		parts.append_array([
+			_part(prefix + "cister", "cister", AKK, [["~ 3 ~ 2", "1 3 4 3 2 3 4 3"], [0.29]], {"acts": act, "tide": VLOED, "axis": WAAN, "from": 0.11, "to": 0.74, "fade": 0.13, "octave": 3, "velocity": 0.48, "length": 1.35}),
+			_part(prefix + "gitaar, tegenzang", "sologitaar", TOON, &"tegenzang", {"acts": act, "tide": VLOED, "axis": WAAN, "from": 0.19, "fade": 0.06, "velocity": 0.54, "length": 0.97}),
+			_part(prefix + "eb, voorzang", "koor", TOON, &"zang", {"acts": act, "tide": EB, "velocity": 0.64, "length": 0.98}),
+			_part(prefix + "eb, bas", "koor", TOON, &"bodem", {"acts": act, "tide": EB, "octave": 3, "velocity": 0.38, "length": 1.0}),
+			_part(prefix + "uitloop", "koor", TOON, "[1,5-,2-] [#7-,5-,2-] | [1,5-,1-]", {"acts": act, "phrases": ["uitloop"], "velocity": 0.55, "length": 1.0}),
+			_part(prefix + "aanloop", "koor", TOON, "[3,6-,4-] [1,6-,4-] | [1,5-,2-] [#7-,5-,2-]", {"acts": act, "phrases": ["aanloop"], "velocity": 0.62, "length": 1.0}),
+		])
+		if i == 0:
+			parts.append(_part("I aanloop, snaren", "cister", AKK, "~ 3 ~ 2 | ~ 3 4 3", {"acts": act, "phrases": ["aanloop"], "axis": WAAN, "from": 0.1, "fade": 0.12, "octave": 3, "velocity": 0.4}))
+			continue
+
+		# The MIDI's tambour plays long-short-short twice per bar. First
+		# the tom, then the kick and finally both muted guitars subdivide it.
+		parts.append_array([
+			_part(prefix + "trom van de pavane", "tom", SLAG, "x _ o o x _ o o", {"acts": act, "tide": VLOED, "note": 43, "axis": WAAN, "from": 0.29, "to": 0.79, "fade": 0.13, "velocity": 0.32}),
+			_part(prefix + "basgitaar", "basgitaar", AKK, [["1 1 1 1", "1 _ 1 1 1 _ 1 1", "1! 1 1 1 1! 1 1 1"], [0.52, 0.76]], {"acts": act, "tide": VLOED, "axis": WAAN, "from": 0.32, "fade": 0.16, "octave": 1, "velocity": 0.38, "velocity_rise": 0.36, "length": 0.92}),
+			_part(prefix + "bastrom", "bastrom", SLAG, [["x ~ ~ ~ x ~ ~ o", "X _ x x X _ x x", "X ~ x x x x x ~ X ~ x x x x x x", "X x x x X x x x X x x x X x x x"], [0.54, 0.74, 0.91]], {"acts": act, "tide": VLOED, "axis": WAAN, "from": 0.38, "fade": 0.14, "velocity": 0.38, "velocity_rise": 0.36}),
+			_part(prefix + "snaartrom", "snaartrom", SLAG, [["~ ~ x ~", "~ x ~ x", "~ ~ ~ ~ X ~ o ~ ~ ~ ~ o X ~ <~ x> o"], [0.69, 0.87]], {"acts": act, "tide": VLOED, "axis": WAAN, "from": 0.41, "fade": 0.16, "velocity": 0.4, "velocity_rise": 0.33}),
+			_part(prefix + "ride", "ride", SLAG, [["x o x o", "X o x o X o x o"], [0.64]], {"acts": act, "tide": VLOED, "axis": WAAN, "from": 0.42, "fade": 0.18, "velocity": 0.37, "velocity_rise": 0.22}),
+			_part(prefix + "eb, boventoon", "sologitaar", AKK, "~ 3 | 3 ~ | ~ 3 | 3 ~", {"acts": act, "tide": EB, "velocity": 0.3, "length": 0.97}),
+			_part(prefix + "uitloop, gitaar", "sologitaar", TOON, "5 _ 2 _ | 1", {"acts": act, "phrases": ["uitloop"], "velocity": 0.4}),
+			_part(prefix + "aanloop, gitaar", "sologitaar", TOON, "~ 4 _ 6 | 5 _ 2 5", {"acts": act, "phrases": ["aanloop"], "velocity": 0.42}),
+			_part(prefix + "aanloop, trom", "tom", SLAG, "x ~ ~ ~ | x _ o o x _ x x", {"acts": act, "phrases": ["aanloop"], "note": 43, "velocity": 0.38}),
+		])
+		# These samples already contain a fifth. Use the root even when
+		# the bass follows the inversion under the choir.
+		for side: String in ["links", "rechts"]:
+			parts.append(_part(prefix + "scheurgitaar " + side, "scheurgitaar_" + side, AKK,
+				[["r ~ r ~", "r r r r", "r _ r r r _ r r"], [0.56, 0.82]],
+				{"acts": act, "tide": VLOED, "axis": WAAN, "octave": 2, "from": 0.43 if side == "links" else 0.46,
+				"fade": 0.21, "velocity": 0.25, "velocity_rise": 0.29, "length": 0.94, "loose": 4.0}))
+			if i == 1:
+				parts.append(_part("II hakgitaar " + side, "hakgitaar_" + side, AKK, "r! ~ r r r! ~ r r",
+					{"acts": act, "tide": VLOED, "axis": DRUK, "octave": 2, "from": 0.45, "fade": 0.38, "velocity": 0.24, "velocity_rise": 0.23, "length": 0.54, "loose": 3.0}))
+			else:
+				parts.append(_part("III hakgitaar " + side, "hakgitaar_" + side, AKK,
+					[["r! ~ r r r! ~ r r", "r! ~ ~ r r ~ r r r! ~ ~ r r ~ r r", "r! r r r r! ~ r r r! r r r r! r ~ r"], [0.75, 0.88]],
+					{"acts": act, "tide": VLOED, "axis": WAAN, "octave": 2, "from": 0.55, "fade": 0.16, "velocity": 0.29, "velocity_rise": 0.27, "length": 0.65, "loose": 3.0}))
+
+	parts.append_array([
+		# Pick out the soprano an octave higher. The final turn answers
+		# the one in the choir.
+		_part("III gitaar, tremolo", "sologitaar", TOON,
+			"1*4 1*4 1*4 #7-*4 | 1*4 2*4 3*4 3*4 | 3*4 5*4 4*4 3*4 | 3*4 2*4 3 _",
+			{"acts": [3], "phrases": ["pavane"], "transpose": 12, "axis": WAAN, "from": 0.74, "fade": 0.2, "velocity": 0.31, "velocity_rise": 0.14, "length": 0.82}),
+		_part("III gitaar, omspeling", "sologitaar", TOON,
+			"3*4 3*4 2*4 2*4 | 1*4 1*4 #7-*4 #7-*4 | 5-*4 [#6- 7- 1 2] 3*4 1*4 | 1 #7- 1 _",
+			{"acts": [3], "phrases": ["antwoord"], "transpose": 12, "axis": WAAN, "from": 0.71, "fade": 0.21, "velocity": 0.35, "length": 0.85}),
+		_part("III bekken", "bekken", SLAG, "X ~ ~ ~ | ~ | ~ | ~ ~ x ~", {"acts": [3], "tide": VLOED, "axis": WAAN, "from": 0.68, "fade": 0.2, "velocity": 0.55}),
+		_part("III china", "china", SLAG, "~ | ~ ~ ~ x | ~ | x ~ ~ x", {"acts": [3], "tide": VLOED, "axis": WAAN, "from": 0.85, "fade": 0.14, "velocity": 0.51}),
+		_part("III uitloop, bas", "basgitaar", AKK, "r r | r ~", {"acts": [3], "phrases": ["uitloop"], "octave": 1, "velocity": 0.57}),
+		_part("III aanloop, bas", "basgitaar", AKK, "r r | r _ r r r _ r r", {"acts": [3], "phrases": ["aanloop"], "octave": 1, "velocity": 0.49}),
+		_part("III aanloop, slag", "bastrom", SLAG, "~ ~ x ~ | X _ x x X x x x", {"acts": [3], "phrases": ["aanloop"], "velocity": 0.5}),
+	])
+
+	stuk.ending_won = _zin("gewonnen", 4, "bIII _ IV i | Vsus4 V I _ | I | I5", {"zang": "5- _ [#6- 7-] 1 | 1 #7- 1 _ | 5 | 1"})
+	stuk.ending_lost = _zin("verloren", 4, "iv7 | Vsus4 V | i | i5", {"zang": "3 _ 1 _ | 1 #7- | 1 | 5-"})
+	var both := ["gewonnen", "verloren"]
+	parts.append_array([
+		_part("slot, voorzang", "koor", TOON, &"zang", {"phrases": both, "velocity": 0.78, "length": 1.0}),
+		_part("slot, onderstemmen", "koor", VLAK, "x _ x x | x x x _ | x | x", {"phrases": both, "octave": 3, "chord_notes": 2, "velocity": 0.53, "length": 1.0}),
+		_part("slot, bas", "basgitaar", AKK, "r _ r r | r r r _ | r ~ | ~", {"phrases": both, "octave": 1, "axis": WAAN, "from": 0.32, "fade": 0.2, "velocity": 0.52}),
+		_part("slot, gitaar", "sologitaar", AKK, "3 _ 3 3 | 3 _ 3 _ | 3 | ~", {"phrases": both, "axis": WAAN, "from": 0.19, "fade": 0.22, "velocity": 0.46}),
+		_part("slot, laatste slag", "bekken", SLAG, "x ~ ~ ~ | ~ | x ~ ~ ~ | ~", {"phrases": both, "axis": WAAN, "from": 0.63, "fade": 0.2, "velocity": 0.48}),
+		_part("gewonnen, cister", "cister", AKK, "1 3 4 3 | 2 3 4 _ | 1 3 5 6 | 3 ~", {"phrases": ["gewonnen"], "octave": 3, "velocity": 0.55, "length": 1.45}),
+		_part("verloren, trom", "tom", SLAG, "x _ o o x _ o o | x ~ x ~ | x ~ ~ ~ | ~", {"phrases": ["verloren"], "note": 43, "velocity": 0.34}),
+	])
+	stuk.parts = _typed_parts(parts)
+	stuk.controls = _typed_controls([
+		_ctl("", "delay_beats", WAAN, 0.0, 1.0, 0.75, 0.75),
+		_ctl("", "reverb_mix", WAAN, 0.12, 0.95, 0.43, 0.21),
+		_ctl("koor", "attack", WAAN, 0.0, 0.9, 0.18, 0.055),
+		_ctl("koor", "release", WAAN, 0.0, 0.9, 0.42, 0.14),
+		_ctl("koor", "gain", WAAN, 0.3, 0.95, 0.75, 0.98),
+		_ctl("cister", "delay", WAAN, 0.11, 0.36, 0.24, 0.5),
+		_ctl("sologitaar", "gain", WAAN, 0.19, 0.79, 0.32, 0.78),
+		_ctl("sologitaar", "delay", WAAN, 0.4, 0.89, 0.55, 0.14),
+		_ctl("sologitaar", "attack", WAAN, 0.3, 0.72, 0.23, 0.003),
+		_ctl("sologitaar", "cutoff", WAAN, 0.21, 0.84, 0.52, 0.96),
+		_ctl("sologitaar", "release", WAAN, 0.4, 0.77, 0.46, 0.06),
+		_ctl("basgitaar", "drive", WAAN, 0.4, 0.93, 0.1, 0.64),
+		# Even under full pressure, let the tom lead into the muted riff.
+		_ctl("hakgitaar_links", "gain", WAAN, 0.39, 0.52, 0.12, 0.9),
+		_ctl("hakgitaar_rechts", "gain", WAAN, 0.39, 0.52, 0.12, 0.9),
+		_ctl("", "reverb_mix", RUST, 0.5, 1.0, 0.35, 0.49, [], 1.0, EB),
+		_ctl("sologitaar", "delay", RUST, 0.5, 1.0, 0.35, 0.55, [], 1.0, EB),
+	])
+	stuk.stingers = _typed_stingers([
+		_steek("vloed", "tom", SLAG, "x _ o o", {"note": 43, "velocity": 0.5}),
+		_steek("eb", "cister", AKK, "3 2 1 ~", {"octave": 3, "velocity": 0.45, "length": 2.0}),
+		_steek("golf_klaar", "cister", AKK, "[1 3] 4 ~ ~", {"octave": 3, "velocity": 0.53, "length": 2.0}),
+		_steek("foutloos", "cister", AKK, "[1 3 4] [6 5] 6 ~", {"octave": 3, "velocity": 0.6, "length": 2.0}),
+		_steek("lek", "tom", AKK, "3 1 ~ ~", {"octave": 2, "velocity": 0.65}),
+		_steek("niveau", "cister", AKK, "[1 2 3] 4 ~ ~", {"velocity": 0.58, "length": 2.0}),
+		_steek("bouw", "cister", AKK, "<1 3 2 4 3 5> ~ ~ ~", {"velocity": 0.52, "length": 2.0}),
+		_steek("sloop", "cister", AKK, "[3 2] 1 ~ ~", {"octave": 3, "velocity": 0.5}),
+		_steek("oogst", "cister", AKK, "<1 2 3 4 3 2> ~ ~ ~", {"velocity": 0.4, "length": 2.0}),
 	])
 	return stuk

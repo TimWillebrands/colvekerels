@@ -139,8 +139,12 @@ func _next_banner() -> void:
 # --- the campaign --------------------------------------------------------------
 
 func _on_story(data: Dictionary) -> void:
-	if str(data.get("kind", "")) in ["won", "lost"]:
+	var kind := str(data.get("kind", ""))
+	if kind in ["won", "lost"]:
 		return  # the end screen tells that
+	# In the hub the chronicle already carries the prologue.
+	if kind == "prologue" and not Dienst.ask(ctx, &"arena", &"markers", [&"kroniek"], []).is_empty():
+		return
 	var text := str(data.get("text", ""))
 	_story_title.text = str(data.get("title", ""))
 	_story_place.text = str(data.get("place", ""))
@@ -217,7 +221,7 @@ func _on_phase(data: Dictionary) -> void:
 	var count := int(data.get("of", 0))
 	var title := "Golf %d van %d" % [wave, count] if count > 0 else "Golf %d" % wave
 	var label := str(Dienst.ask(ctx, &"waves", &"wave_label", [], ""))
-	banner(title, label + "  ·  De vloed komt!" if label != "" else "De vloed komt! Houd ze van de kaas.")
+	banner(title, label)
 
 
 func _on_cleared(data: Dictionary) -> void:
@@ -225,8 +229,8 @@ func _on_cleared(data: Dictionary) -> void:
 	var count := int(data.get("of", 0))
 	if count > 0 and wave >= count:
 		return  # the end screen says it
-	var sub := "Zonder kaasverlies! Het gilde krijgt er een punt bij." if bool(data.get("flawless", false)) \
-			else "Het gilde krijgt een punt. Bouw bij in de eb."
+	var sub := "Geen kaas verloren  ·  Extra gildepunt" if bool(data.get("flawless", false)) \
+			else "Gildepunt verdiend"
 	banner("Golf %d afgeslagen" % wave, sub)
 
 
@@ -236,7 +240,7 @@ func _on_cheese(data: Dictionary) -> void:
 		return
 	var left := int(data.get("left", 0))
 	_alarm_title.text = "Kaas gestolen!" if lost == 1 else "%d kazen gestolen!" % lost
-	_alarm_sub.text = "Nog %d van de %d over" % [left, int(data.get("max", left))]
+	_alarm_sub.text = "%d van %d over" % [left, int(data.get("max", left))]
 	_alarm.pivot_offset = _alarm.size * 0.5
 	_alarm.scale = Vector2.ONE * 1.25
 	var tween := _alarm.create_tween()
@@ -254,8 +258,8 @@ func _on_levelup(data: Dictionary) -> void:
 	var peer := int(data.get("peer", 0))
 	var level := int(data.get("level", 0))
 	if peer == Dienst.local_id(ctx):
-		var where := "aan de gildetafel" if scherm != null and scherm.call(&"has_table") else "in het boek (Tab)"
-		banner("Niveau %d" % level, "Een punt erbij. Besteed het %s." % where, STAR)
+		var where := "Gildetafel" if scherm != null and scherm.call(&"has_table") else "Gildeboek (Tab)"
+		banner("Niveau %d" % level, "+1 punt  ·  %s" % where, STAR)
 	else:
 		toast("Kolver %d is nu niveau %d" % [peer, level])
 
@@ -276,7 +280,7 @@ func _on_unlocked(data: Dictionary) -> void:
 					label = str(entry.get("label", label))
 					icon = entry.get("icon")
 		var key := str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
-		banner("%s vrijgespeeld" % label, "Kies het in het bouwwiel (%s)." % key if key != "" else "", icon, [tower])
+		banner("%s vrijgespeeld" % label, "Bouwwiel (%s)" % key if key != "" else "", icon, [tower])
 	else:
 		var label := node.capitalize()
 		var nodes: Variant = Dienst.ask(ctx, &"progress", &"team_nodes", [], [])
@@ -289,14 +293,11 @@ func _on_unlocked(data: Dictionary) -> void:
 
 func _on_class(data: Dictionary) -> void:
 	var kind := str(data.get("kind", ""))
-	if kind == "":
-		return
+	var peer := int(data.get("peer", 0))
+	if kind == "" or peer == Dienst.local_id(ctx):
+		return  # the player board already shows the local class
 	var info: Dictionary = scherm.call(&"find_class", kind)
-	var label := str(info.get("label", kind.capitalize()))
-	if int(data.get("peer", 0)) == Dienst.local_id(ctx):
-		toast("Je bent nu %s." % label.to_lower())
-	else:
-		toast("Kolver %d is %s geworden." % [int(data.get("peer", 0)), label.to_lower()])
+	toast("Kolver %d  ·  %s" % [peer, info.get("label", kind.capitalize())])
 
 
 func _on_reset(_data: Dictionary) -> void:

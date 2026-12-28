@@ -8,7 +8,7 @@ resource_name = "Eerste klap"
 script = ExtResource("2_knoop")
 id = "eerste_klap"
 label = "Eerste klap"
-description = "Hier begint de Mepper. Je ballen doen 5% meer schade."
+description = "Startbonus  ·  Balschade +5%"
 mods = {
 "slag.schade": 0.05
 }
@@ -25,7 +25,7 @@ resource_name = "Smidsvuur"
 script = ExtResource("2_knoop")
 id = "smidsvuur"
 label = "Smidsvuur"
-description = "Je ballen vliegen 5% harder."
+description = "Balsnelheid +5%"
 mods = {
 "slag.kracht": 0.05
 }
@@ -42,7 +42,7 @@ resource_name = "Aanloop"
 script = ExtResource("2_knoop")
 id = "aanloop"
 label = "Aanloop"
-description = "Je loopt 4% harder en je ballen vliegen 3% harder."
+description = "Loopsnelheid +4%  ·  Balsnelheid +3%"
 mods = {
 "loop.snelheid": 0.04,
 "slag.kracht": 0.03
@@ -61,7 +61,7 @@ resource_name = "Vaste hand"
 script = ExtResource("2_knoop")
 id = "vaste_hand"
 label = "Vaste hand"
-description = "Je ballen doen 8% meer schade."
+description = "Schade per bal +8%"
 mods = {
 "slag.schade": 0.08
 }
@@ -78,7 +78,7 @@ resource_name = "Zware kop"
 script = ExtResource("2_knoop")
 id = "zware_kop"
 label = "Zware kop"
-description = "Je ballen doen 10% meer schade."
+description = "Schade per bal +10%"
 mods = {
 "slag.schade": 0.1
 }
@@ -95,7 +95,7 @@ resource_name = "Dwars erdoor"
 script = ExtResource("2_knoop")
 id = "dwars_erdoor"
 label = "Dwars erdoor"
-description = "Een bal die door een geest heen gaat, verliest 30% minder vaart."
+description = "30% minder snelheidsverlies bij doorboren"
 mods = {
 "slag.doorslag": 0.3
 }
@@ -112,7 +112,7 @@ resource_name = "Stoommoker"
 script = ExtResource("2_knoop")
 id = "stoommoker"
 label = "Stoommoker"
-description = "Je ballen doen 30% meer schade."
+description = "Schade per bal +30%"
 mods = {
 "slag.schade": 0.3
 }
@@ -130,7 +130,7 @@ resource_name = "Losse pols"
 script = ExtResource("2_knoop")
 id = "losse_pols"
 label = "Losse pols"
-description = "Je windt 12% sneller op en bent 10% eerder toe aan de volgende slag."
+description = "12% sneller opwinden  ·  10% sneller herstellen"
 mods = {
 "slag.herstel": 0.1,
 "slag.opwinden": 0.12
@@ -148,7 +148,7 @@ resource_name = "Volle zwaai"
 script = ExtResource("2_knoop")
 id = "volle_zwaai"
 label = "Volle zwaai"
-description = "Een slag die helemaal is opgewonden, geeft de bal 25% extra vaart."
+description = "Volle slag  ·  Balsnelheid +25%"
 mods = {
 "slag.vol": 0.25
 }
@@ -166,7 +166,7 @@ resource_name = "Plof"
 script = ExtResource("2_knoop")
 id = "plof"
 label = "Plof"
-description = "Waar je boogslag neerkomt, raakt hij geesten in een 15% wijdere kring."
+description = "Boogslag  ·  Straal +15%"
 mods = {
 "slag.inslag": 0.15
 }
@@ -183,7 +183,7 @@ resource_name = "Kanonskogel"
 script = ExtResource("2_knoop")
 id = "kanonskogel"
 label = "Kanonskogel"
-description = "Waar je boogslag neerkomt, trekt hij geesten 50% harder naar zich toe."
+description = "Boogslag  ·  Trekt geesten 50% harder aan"
 mods = {
 "slag.zuig": 0.5
 }
@@ -201,7 +201,7 @@ resource_name = "IJsbaan"
 script = ExtResource("2_knoop")
 id = "ijsbaan"
 label = "IJsbaan"
-description = "Hier begint de Hardrijder. Je loopt 5% harder."
+description = "Startbonus  ·  Loopsnelheid +5%"
 mods = {
 "loop.snelheid": 0.05
 }
@@ -218,7 +218,7 @@ resource_name = "Kruitzak"
 script = ExtResource("2_knoop")
 id = "kruitzak"
 label = "Kruitzak"
-description = "Je knallen laden 10% sneller op."
+description = "Knallen  ·  10% sneller herladen"
 mods = {
 "knal.herladen": 0.1
 }
@@ -235,7 +235,7 @@ resource_name = "Raapnet"
 script = ExtResource("2_knoop")
 id = "raapnet"
 label = "Raapnet"
-description = "Je raapt duiten op van 30% verder weg."
+description = "Duiten oprapen  ·  Bereik +30%"
 mods = {
 "loop.raap": 0.3
 }
@@ -252,7 +252,7 @@ resource_name = "Rappe benen"
 script = ExtResource("2_knoop")
 id = "rappe_benen"
 label = "Rappe benen"
-description = "Je loopt 6% harder."
+description = "Loopsnelheid +6%"
 mods = {
 "loop.snelheid": 0.06
 }
@@ -269,7 +269,7 @@ resource_name = "Wijde streek"
 script = ExtResource("2_knoop")
 id = "wijde_streek"
 label = "Wijde streek"
-description = "Je loopt 6% harder."
+description = "Loopsnelheid +6%"
 mods = {
 "loop.snelheid": 0.06
 }
@@ -286,7 +286,7 @@ resource_name = "Klompen uit"
 script = ExtResource("2_knoop")
 id = "klompen_uit"
 label = "Klompen uit"
-description = "Je springt 10% hoger."
+description = "Spronghoogte +10%"
 mods = {
 "loop.sprong": 0.1
 }
@@ -303,7 +303,7 @@ resource_name = "Elfstedenbenen"
 script = ExtResource("2_knoop")
 id = "elfstedenbenen"
 label = "Elfstedenbenen"
-description = "Je loopt 20% harder."
+description = "Loopsnelheid +20%"
 mods = {
 "loop.snelheid": 0.2
 }
@@ -322,7 +322,7 @@ resource_name = "Trippen onder"
 script = ExtResource("2_knoop")
 id = "trippen"
 label = "Trippen onder"
-description = "In het moeras loop je 25% sneller."
+description = "Loopsnelheid in het veen +25%"
 mods = {
 "loop.dras": 0.25
 }
@@ -339,7 +339,7 @@ resource_name = "Wadloper"
 script = ExtResource("2_knoop")
 id = "wadloper"
 label = "Wadloper"
-description = "In het moeras loop je 60% sneller."
+description = "Loopsnelheid in het veen +60%"
 mods = {
 "loop.dras": 0.6
 }
@@ -356,7 +356,7 @@ resource_name = "Gesmeerde katrol"
 script = ExtResource("2_knoop")
 id = "gesmeerde_katrol"
 label = "Gesmeerde katrol"
-description = "Aan de tokkelbaan glijd je 20% sneller."
+description = "Snelheid op de tokkelbaan +20%"
 mods = {
 "tokkel.snelheid": 0.2
 }
@@ -373,7 +373,7 @@ resource_name = "Kermisvlucht"
 script = ExtResource("2_knoop")
 id = "kermisvlucht"
 label = "Kermisvlucht"
-description = "Een springplank gooit je 35% harder weg."
+description = "Springplank  ·  Kracht +35%"
 mods = {
 "springplank.kracht": 0.35
 }
@@ -391,7 +391,7 @@ resource_name = "Tekentafel"
 script = ExtResource("2_knoop")
 id = "tekentafel"
 label = "Tekentafel"
-description = "Hier begint de Bouwkundige. Torens kosten jou 5% minder."
+description = "Startbonus  ·  Torenkosten −5%"
 mods = {
 "bouw.korting": 0.05
 }
@@ -408,7 +408,7 @@ resource_name = "Lichte planken"
 script = ExtResource("2_knoop")
 id = "lichte_planken"
 label = "Lichte planken"
-description = "Bouwstukken zoals vlonders kosten jou 5% minder."
+description = "Kosten van bouwstukken −5%"
 mods = {
 "bouwsel.korting": 0.05
 }
@@ -425,7 +425,7 @@ resource_name = "Eelt"
 script = ExtResource("2_knoop")
 id = "eelt"
 label = "Eelt"
-description = "Torens die jij bouwt doen 5% meer schade."
+description = "Torenschade +5%"
 mods = {
 "bouw.toren_schade": 0.05
 }
@@ -442,7 +442,7 @@ resource_name = "Vlijt"
 script = ExtResource("2_knoop")
 id = "vlijt"
 label = "Vlijt"
-description = "Je torens staan 15% sneller overeind."
+description = "Torens 15% sneller bouwen"
 mods = {
 "bouw.tempo": 0.15
 }
@@ -459,7 +459,7 @@ resource_name = "Scherp gesteld"
 script = ExtResource("2_knoop")
 id = "scherp_gesteld"
 label = "Scherp gesteld"
-description = "Torens die jij bouwt schieten 8% sneller."
+description = "Torens schieten 8% sneller"
 mods = {
 "bouw.toren_tempo": 0.08
 }
@@ -476,7 +476,7 @@ resource_name = "Hoge kijk"
 script = ExtResource("2_knoop")
 id = "hoge_kijk"
 label = "Hoge kijk"
-description = "Torens die jij bouwt reiken 10% verder."
+description = "Torenbereik +10%"
 mods = {
 "bouw.toren_bereik": 0.1
 }
@@ -493,7 +493,7 @@ resource_name = "Meesterhand"
 script = ExtResource("2_knoop")
 id = "meesterhand"
 label = "Meesterhand"
-description = "Torens die jij bouwt doen 30% meer schade."
+description = "Torenschade +30%"
 mods = {
 "bouw.toren_schade": 0.3
 }
@@ -511,7 +511,7 @@ resource_name = "Vlonderwerk"
 script = ExtResource("2_knoop")
 id = "vlonderwerk"
 label = "Vlonderwerk"
-description = "Bouwstukken zoals vlonders kosten jou 10% minder."
+description = "Kosten van bouwstukken −10%"
 mods = {
 "bouwsel.korting": 0.1
 }
@@ -528,7 +528,7 @@ resource_name = "Lange arm"
 script = ExtResource("2_knoop")
 id = "lange_arm"
 label = "Lange arm"
-description = "Je zet bouwstukken 50% verder weg neer."
+description = "Bouwstukken 50% verder plaatsen"
 mods = {
 "bouwsel.bereik": 0.5
 }
@@ -546,7 +546,7 @@ resource_name = "Zuinig"
 script = ExtResource("2_knoop")
 id = "zuinig"
 label = "Zuinig"
-description = "Torens kosten jou 8% minder."
+description = "Torenkosten −8%"
 mods = {
 "bouw.korting": 0.08
 }
@@ -563,7 +563,7 @@ resource_name = "Koopmansgeest"
 script = ExtResource("2_knoop")
 id = "koopmansgeest"
 label = "Koopmansgeest"
-description = "Torens kosten jou 15% minder."
+description = "Torenkosten −15%"
 mods = {
 "bouw.korting": 0.15
 }
@@ -581,7 +581,7 @@ resource_name = "Korte lont"
 script = ExtResource("2_knoop")
 id = "korte_lont"
 label = "Korte lont"
-description = "Je knallen laden 8% sneller op."
+description = "Knallen  ·  8% sneller herladen"
 mods = {
 "knal.herladen": 0.08
 }
@@ -598,7 +598,7 @@ resource_name = "Bokkesprong"
 script = ExtResource("2_knoop")
 id = "bokkesprong"
 label = "Bokkesprong"
-description = "Je springt 6% hoger."
+description = "Spronghoogte +6%"
 mods = {
 "loop.sprong": 0.06
 }
@@ -615,7 +615,7 @@ resource_name = "Buskruit"
 script = ExtResource("2_knoop")
 id = "buskruit"
 label = "Buskruit"
-description = "Je knallen laden 10% sneller op."
+description = "Knallen  ·  10% sneller herladen"
 mods = {
 "knal.herladen": 0.1
 }
@@ -632,7 +632,7 @@ resource_name = "Kanonnier"
 script = ExtResource("2_knoop")
 id = "kanonnier"
 label = "Kanonnier"
-description = "Waar je boogslag neerkomt, raakt hij geesten in een 8% wijdere kring, en je springt 5% hoger."
+description = "Boogslag  ·  Straal +8%  ·  Spronghoogte +5%"
 mods = {
 "loop.sprong": 0.05,
 "slag.inslag": 0.08
@@ -651,7 +651,7 @@ resource_name = "Polsstok"
 script = ExtResource("2_knoop")
 id = "polsstok"
 label = "Polsstok"
-description = "Je springt 8% hoger."
+description = "Spronghoogte +8%"
 mods = {
 "loop.sprong": 0.08
 }
@@ -668,7 +668,7 @@ resource_name = "Loopplank"
 script = ExtResource("2_knoop")
 id = "loopplank"
 label = "Loopplank"
-description = "Een springplank gooit je 10% harder weg."
+description = "Springplank  ·  Kracht +10%"
 mods = {
 "springplank.kracht": 0.1
 }
@@ -685,7 +685,7 @@ resource_name = "Plankier"
 script = ExtResource("2_knoop")
 id = "plankier"
 label = "Plankier"
-description = "Je zet bouwstukken 15% verder weg neer."
+description = "Bouwstukken 15% verder plaatsen"
 mods = {
 "bouwsel.bereik": 0.15
 }
@@ -702,7 +702,7 @@ resource_name = "Glijlijn"
 script = ExtResource("2_knoop")
 id = "glijlijn"
 label = "Glijlijn"
-description = "Aan de tokkelbaan glijd je 15% sneller."
+description = "Snelheid op de tokkelbaan +15%"
 mods = {
 "tokkel.snelheid": 0.15
 }
@@ -719,7 +719,7 @@ resource_name = "Steigerloper"
 script = ExtResource("2_knoop")
 id = "steigerloper"
 label = "Steigerloper"
-description = "Je loopt 4% harder en je zet bouwstukken 10% verder weg neer."
+description = "Loopsnelheid +4%  ·  Bouwstukken 10% verder plaatsen"
 mods = {
 "bouwsel.bereik": 0.1,
 "loop.snelheid": 0.04
@@ -738,7 +738,7 @@ resource_name = "Timmerwerf"
 script = ExtResource("2_knoop")
 id = "timmerwerf"
 label = "Timmerwerf"
-description = "Bouwstukken zoals vlonders kosten jou 8% minder."
+description = "Kosten van bouwstukken −8%"
 mods = {
 "bouwsel.korting": 0.08
 }
@@ -755,7 +755,7 @@ resource_name = "Aambeeld"
 script = ExtResource("2_knoop")
 id = "aambeeld"
 label = "Aambeeld"
-description = "Je torens staan 10% sneller overeind."
+description = "Torens 10% sneller bouwen"
 mods = {
 "bouw.tempo": 0.1
 }
@@ -772,7 +772,7 @@ resource_name = "Hamerslag"
 script = ExtResource("2_knoop")
 id = "hamerslag"
 label = "Hamerslag"
-description = "Je ballen doen 6% meer schade."
+description = "Schade per bal +6%"
 mods = {
 "slag.schade": 0.06
 }
@@ -789,7 +789,7 @@ resource_name = "Vestingbouw"
 script = ExtResource("2_knoop")
 id = "vestingbouw"
 label = "Vestingbouw"
-description = "Torens die jij bouwt reiken 6% verder."
+description = "Torenbereik +6%"
 mods = {
 "bouw.toren_bereik": 0.06
 }
@@ -806,7 +806,7 @@ resource_name = "Geschutgieterij"
 script = ExtResource("2_knoop")
 id = "geschutgieterij"
 label = "Geschutgieterij"
-description = "Torens die jij bouwt en je ballen doen allebei 6% meer schade."
+description = "Torenschade +6%  ·  Balschade +6%"
 mods = {
 "bouw.toren_schade": 0.06,
 "slag.schade": 0.06
@@ -825,7 +825,7 @@ resource_name = "Gietijzer"
 script = ExtResource("2_knoop")
 id = "gietijzer"
 label = "Gietijzer"
-description = "Een bal die door een geest heen gaat, verliest 15% minder vaart."
+description = "15% minder snelheidsverlies bij doorboren"
 mods = {
 "slag.doorslag": 0.15
 }

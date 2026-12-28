@@ -16,7 +16,7 @@ signal quit_requested
 @export var trouble_style := &"BriefjeMis"
 @export var trouble_text_style := &"Mis"
 ## What the note says when someone joins without an address.
-@export var no_address_text := "Vul eerst het adres van de waard in."
+@export var no_address_text := "Vul een IP-adres of hostnaam in."
 ## The ruleset behind the button Muziekkamer.
 @export var music_room := "muziekkamer"
 
@@ -27,7 +27,7 @@ var _view: Node
 @onready var _status: Label = %Status
 @onready var _note: PanelContainer = %Briefje
 @onready var _address: LineEdit = %Adres
-@onready var _host_text: String = (%HostUitleg as Label).text
+@onready var _port_hint := (%Host as Button).tooltip_text
 
 
 func _ready() -> void:
@@ -76,9 +76,8 @@ func set_status(text: String, trouble: bool = false) -> void:
 	_note.modulate.a = 0.0 if text == "" else 1.0
 
 
-## Fills in the port wherever the host's line says {poort}.
 func set_port(port: int) -> void:
-	(%HostUitleg as Label).text = _host_text.format({"poort": port})
+	(%Host as Button).tooltip_text = _port_hint.format({"poort": port})
 
 
 func _choose(choice: Control, request: Signal) -> void:

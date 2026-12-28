@@ -166,21 +166,20 @@ func _what_the_hud_says() -> void:
 	_waves.now = &"wacht"
 	_waves.number = 1
 	await _wait(0.3)
-	_expect("before the first wave the board names the table", _shown("Tafel") and _text("Tafel").contains("gildetafel"), _text("Tafel"))
+	_expect("before the first wave the board offers to start", _shown("VraagTekst") and _text("VraagTekst") == "Start golf", _text("VraagTekst"))
 	_expect("without points the player board says nothing", not _shown("Punten"), _text("PuntenTekst"))
 	_progress.own = 1
 	_progress.team = 3
 	await _wait(0.3)
-	_expect("with points it says how many", _text("Tafel").contains("1 punt en 3 gildepunten"), _text("Tafel"))
 	_expect("the player board sends you to the table, not to a key", _shown("Punten") and not _shown("PuntenKap")
-			and _text("PuntenTekst") == "1 punt en 3 gildepunten: naar de gildetafel", _text("PuntenTekst"))
+			and _text("PuntenTekst") == "1 punt en 3 gildepunten  ·  gildetafel", _text("PuntenTekst"))
 	await _go(true)
 	await _press(KEY_ESCAPE)
 	_expect("at the table it names the key", _shown("PuntenKap") and _text("PuntenToets") == "Tab", _text("PuntenTekst"))
 	await _go(false, 1.5)
 	_waves.number = 2
 	await _wait(0.3)
-	_expect("after the first wave the wave board no longer names it", not _shown("Tafel"), _text("Tafel"))
+	_expect("points still show after the first wave", _shown("Punten") and _text("PuntenTekst").contains("gildetafel"), _text("PuntenTekst"))
 	_waves.number = 1
 
 
@@ -200,9 +199,8 @@ func _without_class() -> void:
 func _without_table() -> void:
 	_table.remove_from_group(&"gildetafel")
 	await _wait(0.3)
-	_expect("without a table the wave board does not name one", not _shown("Tafel"), _text("Tafel"))
 	_expect("the player board names the key", _shown("PuntenKap") and _text("PuntenToets") == "Tab"
-			and _text("PuntenTekst") == "1 punt en 3 gildepunten te besteden", _text("PuntenTekst"))
+			and _text("PuntenTekst") == "1 punt en 3 gildepunten", _text("PuntenTekst"))
 	await _press(KEY_TAB)
 	_expect("and Tab opens the book anywhere", _los.modal() == "Boek", _los.modal())
 	await _press(KEY_TAB)

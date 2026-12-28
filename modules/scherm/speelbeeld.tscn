@@ -100,7 +100,7 @@ anchor_right = 0.5
 offset_left = -240.0
 offset_top = 16.0
 offset_right = 240.0
-offset_bottom = 140.0
+offset_bottom = 16.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_type_variation = &"Paneel"
@@ -121,7 +121,7 @@ horizontal_alignment = 1
 [node name="Fase" type="Label" parent="Golfbord/Lijst"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Nog is alles rustig"
+text = "Vloed over 15 s"
 horizontal_alignment = 1
 
 [node name="Klok" type="ProgressBar" parent="Golfbord/Lijst"]
@@ -138,16 +138,7 @@ show_percentage = false
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Klein"
-text = "Hierna: 8 × kaasdief"
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="Tafel" type="Label" parent="Golfbord/Lijst"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"Kop"
-theme_override_font_sizes/font_size = 18
-text = "Eerst naar de gildetafel: 3 punten te besteden."
+text = "8 × kaasdief"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -174,7 +165,7 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Cursief"
-text = "Laat de eerste golf komen"
+text = "Start golf"
 
 [node name="Spelerbord" type="PanelContainer" parent="."]
 unique_name_in_owner = true
@@ -261,7 +252,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Cursief"
 theme_override_font_sizes/font_size = 19
-text = "1 punt te besteden"
+text = "1 punt"
 
 [node name="Midden" type="Control" parent="."]
 unique_name_in_owner = true

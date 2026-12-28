@@ -85,7 +85,7 @@ Godot submits a bar's candidate notes together. A rejected row discards the
 batch before the conductor queues any of its notes.
 
 The last command needs Node and a Wasm-capable Slarp compiler. It writes
-the browser module to `build/muziek/music.wasm`, exports the four scores
+the browser module to `build/muziek/music.wasm`, exports all five scores
 and compares both players. See [web/README.md](web/README.md) to build the room.
 
 The check first plays each score with normal variation and then with

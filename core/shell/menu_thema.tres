@@ -1,8 +1,8 @@
-[gd_resource type="Theme" format=3]
+[gd_resource type="Theme" format=3 uid="uid://dm2pqt4a4hmlj"]
 
-[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/perkament.png" id="t_perkament"]
-[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/perkament_rand.png" id="t_rand"]
-[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/vak.png" id="t_vak"]
+[ext_resource type="Texture2D" uid="uid://yc3r2ntwfsfa" path="res://sfeer/papier/beelden/perkament.png" id="t_perkament"]
+[ext_resource type="Texture2D" uid="uid://b54cf4rg0xlwn" path="res://sfeer/papier/beelden/perkament_rand.png" id="t_rand"]
+[ext_resource type="Texture2D" uid="uid://fcjbs2kd8vv" path="res://sfeer/papier/beelden/vak.png" id="t_vak"]
 
 [sub_resource type="StyleBoxTexture" id="blad"]
 content_margin_left = 44.0
@@ -38,17 +38,6 @@ texture_margin_right = 22.0
 texture_margin_bottom = 22.0
 modulate_color = Color(1, 0.83, 0.76, 1)
 
-[sub_resource type="StyleBoxTexture" id="vak"]
-content_margin_left = 24.0
-content_margin_top = 14.0
-content_margin_right = 24.0
-content_margin_bottom = 18.0
-texture = ExtResource("t_vak")
-texture_margin_left = 16.0
-texture_margin_top = 16.0
-texture_margin_right = 16.0
-texture_margin_bottom = 16.0
-
 [sub_resource type="StyleBoxFlat" id="gericht"]
 draw_center = false
 border_width_left = 5
@@ -76,6 +65,17 @@ border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.169, 0.129, 0.094, 1)
+
+[sub_resource type="StyleBoxTexture" id="vak"]
+content_margin_left = 24.0
+content_margin_top = 14.0
+content_margin_right = 24.0
+content_margin_bottom = 18.0
+texture = ExtResource("t_vak")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
 
 [resource]
 Blad/styles/panel = SubResource("blad")

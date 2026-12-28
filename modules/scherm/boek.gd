@@ -51,7 +51,6 @@ var _taken := 0          # web nodes the player took, the start not counted
 @onready var _choice_page: Control = %Keuze
 @onready var _choice_picture: Plaatje = %Plaatje
 @onready var _choice_name: Label = %Ambachtnaam
-@onready var _choice_motto: Label = %Motto
 @onready var _choice_text: Label = %Ambachtuitleg
 @onready var _choice_start: Label = %Begin
 @onready var _choice_cost: Label = %Kosten
@@ -149,28 +148,13 @@ func _refresh() -> void:
 	_show_web(me, kind, points, choosing)
 	_experience.visible = has_progress and not choosing
 	_experience.value = clampf(float(Dienst.ask(ctx, &"progress", &"level_progress", [me], 0.0)), 0.0, 1.0)
-	_points.visible = has_progress or choosing
+	_points.visible = has_progress and not choosing
 	if choosing:
-		var names: Array[String] = []
-		var keys: Array[String] = []  # of the starts that can be taken
-		for start in _starts:
-			names.append(str((scherm.call(&"find_class", start["kind"]) as Dictionary).get("label", start["kind"])))
-			if start["kind"] != kind:
-				keys.append(str(_start_key(start["node"])))
-		if kind == "":
-			_who.text = "Kies waar je begint"
-			_points.text = "Elk ambacht begint op een eigen plek in dit web: %s. Klik er een, of druk op %s." % [
-					_or_list(names), _or_list(keys)]
-		else:
-			_who.text = "Ander ambacht kiezen"
-			_points.text = "Je bent nu %s. Klik een ander begin, of druk op %s." % [class_label, _or_list(keys)]
-		_hint.text = "Klik een begin of druk op %s  ·  pijltjes en Enter kan ook  ·  Esc sluit" % _or_list(keys)
+		_who.text = "Kies een ambacht" if kind == "" else "Ander ambacht kiezen"
+		_hint.text = "Pijltjes + Enter  ·  Esc sluiten"
 	else:
 		_who.text = "%s  ·  niveau %d" % [class_label, level] if has_progress else class_label
-		if points > 0:
-			_points.text = "Je hebt %s te besteden." % Dienst.count(points, "punt", "punten")
-		else:
-			_points.text = "Geen punten. Een nieuw niveau geeft er een."
+		_points.text = Dienst.count(points, "punt", "punten")
 		_hint.text = _grow_hint
 	_guild_page.visible = not choosing
 	_choice_page.visible = choosing
@@ -237,47 +221,36 @@ func _show_web(me: int, kind: String, points: int, choosing: bool) -> void:
 				entry["glyph"] = str(_start_key(id))
 				# The right page tells it all; a box here would hide another start.
 				entry["no_tip"] = true
-			entry["note"] = _start_note(id, starts_for, owner_label, kind, choosing)
+			elif starts_for == kind:
+				entry["note"] = "Jouw startpunt"
+			else:
+				entry["note"] = "C  ·  Wisselen tussen golven" + (" bij de gildetafel" if scherm.call(&"has_table") else "")
 		elif choosing:
-			entry["note"] = "Genomen. Een ander ambacht laat hem vallen." if state == "held" else \
-					"Nu kies je alleen waar je begint. Dit neem je later, met punten."
+			entry["note"] = "Vervalt bij wisselen" if state == "held" else "Kies eerst een ambacht"
 		elif state == "held":
-			entry["note"] = "Genomen."
+			entry["note"] = "Genomen"
 		elif state == "open":
-			entry["note"] = "Klik om te nemen  ·  1 punt"
+			entry["note"] = "Nemen  ·  1 punt"
 		elif state == "next":
-			entry["note"] = "Grenst aan wat je hebt, maar je hebt geen punt over."
+			entry["note"] = "1 punt nodig"
 		else:
-			entry["note"] = "Nog buiten bereik: neem eerst een knoop ernaast."
+			entry["note"] = "Neem eerst een aangrenzende knoop"
 		entries.append(entry)
 	_empty_left.visible = entries.is_empty()
 	_web.visible = not entries.is_empty()
 	var mine: Dictionary = scherm.call(&"find_class", kind)
 	var legend: Array = []
 	if choosing:
-		legend.append(["open", "Hier kun je beginnen"])
+		legend.append(["open", "Startpunt"])
 		if _taken > 0:
-			legend.append(["held", "Genomen, valt weg bij wisselen"])
-		legend.append(["closed", "Later te nemen, met punten"])
+			legend.append(["held", "Vervalt bij wisselen"])
+		legend.append(["closed", "Later"])
 	else:
 		legend.append(["start", "Jouw begin", Dienst.colour(mine.get("color"), unknown_class_colour)])
-		legend.append_array([["held", "Genomen"], ["open", "Nu te nemen"] if points > 0 else ["next", "Te nemen met een punt"], ["closed", "Buiten bereik"]])
+		legend.append_array([["held", "Genomen"], ["open", "Beschikbaar"] if points > 0 else ["next", "1 punt nodig"], ["closed", "Buiten bereik"]])
 	_web.set(&"legend", legend)
 	_web.set(&"walk_open_only", choosing)
 	_web.call(&"show_nodes", entries)
-
-
-func _start_note(id: String, starts_for: String, owner_label: String, kind: String, choosing: bool) -> String:
-	if starts_for == kind:
-		return "Hier begin jij, gratis."
-	if not choosing:
-		var where := "aan de gildetafel, " if scherm.call(&"has_table") else ""
-		return "Hier begint de %s. Een ander ambacht kies je met C, %stussen de golven." % [owner_label, where]
-	if kind == "" or _taken == 0:
-		return "Klik of druk op %d: word %s." % [_start_key(id), owner_label]
-	if _armed == id:
-		return "Nog een keer klikken of %d: dan word je %s." % [_start_key(id), owner_label]
-	return "Klik of druk op %d om %s te worden." % [_start_key(id), owner_label]
 
 
 func _on_take(id: String) -> void:
@@ -334,25 +307,23 @@ func _show_choice() -> void:
 	_choice_picture.show_for(info.get("icon"), ["kolver_" + kind], label, tint)
 	_choice_name.text = label
 	_choice_name.add_theme_color_override(&"font_color", tint.darkened(0.35))
-	_choice_motto.text = str(info.get("motto", ""))
-	_choice_motto.visible = _choice_motto.text != ""
 	_choice_text.text = str(info.get("description", ""))
 	var start: Dictionary = {}
 	for node: Variant in Dienst.ask(ctx, &"progress", &"web_nodes", [Dienst.local_id(ctx)], []):
 		if node is Dictionary and str(node.get("id", "")) == id:
 			start = node
 	_choice_start.text = str(start.get("description", ""))
-	_choice_start.visible = not start.is_empty()
+	_choice_start.visible = _choice_start.text != ""
 	var mine := _my_class()
 	var costly := mine != "" and kind != mine and _taken > 0
 	_choice_cost.visible = costly
-	_choice_cost.text = "Wissel je, dan vallen je %s weg. De punten ervoor krijg je terug." % \
-			Dienst.count(_taken, "genomen knoop", "genomen knopen")
+	_choice_cost.text = "1 knoop vervalt. Je krijgt je punt terug." if _taken == 1 else \
+			"%d knopen vervallen. Je krijgt je punten terug." % _taken
 	_choice_button.disabled = kind == mine or kind == ""
 	if kind == mine:
-		_choice_button.text = "Dit ben je al"
+		_choice_button.text = "Huidig ambacht"
 	elif costly and _armed == id:
-		_choice_button.text = "Ja, word %s  (%d)" % [label.to_lower(), _start_key(id)]
+		_choice_button.text = "Wissel bevestigen  (%d)" % _start_key(id)
 	else:
 		_choice_button.text = "Word %s  (%d)" % [label.to_lower(), _start_key(id)]
 
@@ -376,13 +347,6 @@ func _class_at(id: String) -> String:
 		if start["node"] == id:
 			return start["kind"]
 	return ""
-
-
-## "a", "a of b", "a, b of c" ...
-func _or_list(words: Array[String]) -> String:
-	if words.size() < 2:
-		return "".join(words)
-	return "%s of %s" % [", ".join(words.slice(0, words.size() - 1)), words[-1]]
 
 
 # --- the guild's tree --------------------------------------------------------
@@ -409,13 +373,13 @@ func _show_tree() -> void:
 		_tree_states[id] = state
 		var unlocks := str(node.get("unlocks", ""))
 		var icon: Texture2D = Plaatje.find(null, [unlocks]) if unlocks != "" else null
-		var note := "Gekocht."
+		var note := "Gekocht"
 		if state == "open":
-			note = "Klik om te kopen  ·  %s" % Dienst.count(cost, "gildepunt", "gildepunten")
+			note = "Kopen  ·  %s" % Dienst.count(cost, "gildepunt", "gildepunten")
 		elif not bought and by_id.has(needs) and not bool(by_id[needs].get("bought", false)):
-			note = "Eerst: %s." % str(by_id[needs].get("label", needs))
+			note = "Vereist %s" % str(by_id[needs].get("label", needs))
 		elif not bought:
-			note = "Kost %s; het gilde heeft er %d." % [Dienst.count(cost, "gildepunt", "gildepunten"), team]
+			note = "%s nodig  ·  %d beschikbaar" % [Dienst.count(cost, "gildepunt", "gildepunten"), team]
 		entries.append({
 			"id": id, "label": str(node.get("label", id)), "description": str(node.get("description", "")),
 			"pos": places.get(id, Vector2.ZERO), "links": [needs] if by_id.has(needs) else [],

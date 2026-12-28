@@ -4,7 +4,7 @@ extends Control
 ## there chooses nothing), the kinds of the group pointed at as cards fanned
 ## out beyond the disc, each with its name, its cost and its lock, a needle
 ## where the mouse has steered, and beside the wheel one block of text: the
-## kind pointed at, its price, why it cannot be built if so, what it does, and
+## kind pointed at, its price, why it cannot be built if so, and
 ## what letting go of the wheel key does now. It takes no input and decides
 ## nothing: the bouwmenu module owns the pointer and what it points at, says
 ## what letting go does, and describes the wheel in units of its own size,
@@ -82,7 +82,6 @@ var _cards: Array[Wielvak] = []
 @onready var _caption: Control = %Uitleg
 @onready var _title: Label = %Naam
 @onready var _why: Label = %Waarom
-@onready var _text: Label = %Tekst
 @onready var _deed: Label = %Doen
 
 
@@ -180,21 +179,18 @@ func _lay_out() -> void:
 		card.modulate.a = out
 		card.z_index = 1 if id == hover else 0
 
-	_write_caption(kinds)
+	_write_caption()
 	_pie.queue_redraw()
 	_needle.queue_redraw()
 
 
-## The text block, from what the service says: the kind pointed at, or with
-## nothing pointed at the group whose kinds show (`kinds`), and what letting
-## go of the wheel key does now.
-func _write_caption(kinds: Array) -> void:
+## The cards already show the number keys. The caption explains the release.
+func _write_caption() -> void:
 	var aimed: Variant = _seen.get("aimed", {})
 	var kind: Dictionary = aimed if aimed is Dictionary else {}
 	var wheel_key := str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
-	var release := "Laat %s los" % wheel_key if wheel_key != "" else "Laat los"
+	var release := "%s loslaten" % wheel_key if wheel_key != "" else "Loslaten"
 	var why := ""
-	var number := ""
 	if not kind.is_empty():
 		var id := str(kind.get("id", ""))
 		_title.text = "%s  ·  %s" % [str(kind.get("label", id)), Dienst.count(int(kind.get("cost", 0)), "duit", "duiten")]
@@ -203,32 +199,20 @@ func _write_caption(kinds: Array) -> void:
 			why = "Op slot  ·  %s" % unlock if unlock != "" else "Op slot"
 		elif not bool(kind.get("affordable", true)):
 			why = "Te weinig duiten"
-		_text.text = str(kind.get("description", ""))
-		number = str(Dienst.ask(ctx, &"buildmenu", &"key_of", [id], ""))
 	else:
 		_title.text = ""
 		for group: Variant in _groups:
 			if group is Dictionary and str(group.get("id", "")) == str(_seen.get("shown", "")):
 				_title.text = str(group.get("label", ""))
-		var keys: Array = kinds.map(func(entry: Dictionary) -> String: return str(entry.get("key", ""))).filter(func(key: String) -> bool: return key != "")
-		var press := ""
-		if keys.size() == 1:
-			press = ", of druk %s" % keys[0]
-		elif keys.size() > 1:
-			press = ", of druk %s tot\u00a0%s" % [keys[0], keys[-1]]
-		_text.text = "Stuur de wijzer naar een kaart%s." % press
 	_why.text = why
 	_why.visible = why != ""
-	_text.visible = _text.text != ""
 	match str(_seen.get("let_go", "")):
 		"take":
-			_deed.text = "%s om te kiezen%s" % [release, ", of druk %s" % number if number != "" else ""]
-		"refuse":
-			_deed.text = "%s: niets, het is nog op slot" % release
+			_deed.text = "%s  ·  Kiezen" % release
 		"put_away":
-			_deed.text = "%s: je bergt op wat je vasthebt" % release
+			_deed.text = "%s  ·  Wegleggen" % release
 		_:
-			_deed.text = "%s: niets  ·  RMB of Esc: dicht" % release
+			_deed.text = "RMB of Esc  ·  Sluiten"
 	_caption.reset_size()
 	_caption.position = Vector2(radius + caption_gap, -_caption.size.y * 0.5)
 

@@ -51,12 +51,12 @@ const Plaatje = preload("res://modules/scherm/plaatje.gd")
 ## after that opens the book again; a step back and forth does not.
 @export_range(0.0, 10.0, 0.1) var table_visit_ends_seconds := 1.0
 ## The line for a player who asks for the book away from the table.
-@export var table_text := "Het gildeboek ligt op de gildetafel. Daar slaat men het open."
+@export var table_text := "Open het boek aan de gildetafel."
 @export_group("Hat rack")
 ## The line that tells the player of the hat rack, once per match.
-@export var rack_text := "K: kies je hoed bij de kapstok"
-@export_range(1.0, 20.0, 0.5) var rack_text_seconds := 5.0
-@export var no_hats_text := "Er zijn geen hoeden in dit spel."
+@export var rack_text := "K  ·  Kapstok"
+@export_range(1.0, 20.0, 0.5) var rack_text_seconds := 2.5
+@export var no_hats_text := "Geen hoeden beschikbaar."
 
 const TABLES := &"gildetafel"
 
@@ -175,11 +175,11 @@ func toggle_choice() -> void:
 	if _open == _end or (_open != _book and not _book_in_reach()):
 		return
 	if not _can_choose():
-		say("Er zijn geen ambachten in dit spel.", true)
+		say("Geen ambachten beschikbaar.", true)
 		sound("fout")
 		return
 	if not bool(Dienst.ask(ctx, &"classes", &"can_change", [], true)):
-		say("Van ambacht wissel je alleen tussen de golven.", true)
+		say("Wisselen kan tussen de golven.", true)
 		sound("fout")
 		return
 	_book.call(&"choose")

@@ -12,7 +12,7 @@ extends Control
 ## another face says what it takes to see it.
 ##
 ## The play HUD is hidden behind an open screen, so what scherm.say() says
-## meanwhile stands here, in place of the line under the title.
+## meanwhile stands here, beside the title.
 ##
 ## The view is held every frame, because a wind-up that the rack interrupts
 ## still lets go of the view after the rack took it (slag.gd). Closing goes
@@ -32,7 +32,7 @@ const PLAIN_VIEW := 1.0
 @export var faces := 999999
 ## Said of another face while the player has no node of the "progress" service's
 ## web but the start they were given: the doll has no face to see then.
-@export var face_later_text := "Een ander gezicht! Je ziet het zodra je in het gildeboek een knoop neemt."
+@export var face_later_text := "Je nieuwe gezicht verschijnt bij je eerste knoop."
 @export_group("Motion")
 @export_range(0.0, 1.0, 0.01) var open_seconds := 0.2
 ## The strip slides up over this many pixels.
@@ -45,7 +45,6 @@ var _message_left := 0.0
 
 @onready var _cards: Container = %Hoeden
 @onready var _line: Label = %Regel
-@onready var _plain_line := _line.text
 @onready var _face: Button = %AnderGezicht
 
 
@@ -88,9 +87,9 @@ func close_screen() -> void:
 	Dienst.ask(ctx, &"kolvers", &"set_local_zoom", [PLAIN_VIEW])
 
 
-## A line for the player while the rack is open; "" puts the usual one back.
+## A line for the player while the rack is open; "" clears it.
 func tell(text: String, urgent: bool) -> void:
-	_line.text = text if text != "" else _plain_line
+	_line.text = text
 	_line.theme_type_variation = &"Gevaar" if urgent and text != "" else &"Cursief"
 	_message_left = message_seconds if text != "" else 0.0
 

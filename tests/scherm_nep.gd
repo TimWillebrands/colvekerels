@@ -544,7 +544,7 @@ func _run() -> void:
 	await _wait(0.6)
 	_expect("1 takes the first start and closes the book", _modal() == "")
 	_expect("class chosen", _class() == "mepper")
-	_expect("then the HUD tells of the hat rack", _hud_line() == "K: kies je hoed bij de kapstok")
+	_expect("then the HUD tells of the hat rack", _hud_line() == "K  ·  Kapstok")
 	await _shot("02_wacht")
 	await _hand_panel(treasury, towers)
 	await _story_sheet()
@@ -650,7 +650,7 @@ func _hand_panel(treasury: Object, towers: Object) -> void:
 	_stroke.select("boog")
 	_stroke.strike()
 	await _wait(0.9)
-	_expect("a resting club says for how long", _reads("Naam") == "Boogslag" and _reads("RustTekst").begins_with("De kolf rust nog 2,")
+	_expect("a resting club says for how long", _reads("Naam") == "Boogslag" and _reads("RustTekst").begins_with("Nog 2,")
 			and _strokes_beside() == ["1 Drijfslag", "3 Rolslag"])
 	await _shot("hand_1_rust")
 	await _wait(2.3)
@@ -674,7 +674,7 @@ func _hand_panel(treasury: Object, towers: Object) -> void:
 	_offer(&"stroke", OudeStroke.new())
 	await _wait(0.2)
 	_expect("a stroke service with only a label: the label, always ready", _shown("Hand") and _reads("Naam") == "Drijfslag"
-			and _reads("RustTekst") == "Slagvaardig" and not _shown("Hint") and _strokes_beside().is_empty())
+			and _reads("RustTekst") == "Slagvaardig" and _strokes_beside().is_empty())
 	await _shot("hand_4_oude_slag")
 	_offer(&"stroke", null)
 	await _wait(0.2)
@@ -711,7 +711,7 @@ func _hat_rack() -> void:
 		_press(KEY_K)
 		await _wait(0.2)
 		_expect("no hats (%s): K opens nothing and says so" % ("no service" if none == null else "no kinds"),
-				_modal() == "" and _hud_line() == "Er zijn geen hoeden in dit spel." and sounds == ["fout"])
+				_modal() == "" and _hud_line() == "Geen hoeden beschikbaar." and sounds == ["fout"])
 	_offer(&"hats", hats)
 	hats.wear(me, "kaasbol")
 	hats.wear(NepHats.OTHER, "klomp")
@@ -741,7 +741,7 @@ func _hat_rack() -> void:
 			and _rack_part("Regel").text == "Die hoed draagt al iemand." and sounds == ["fout"])
 	await _shot("rek_3_bezet")
 	await _wait(2.8)
-	_expect("the refusal goes by itself", _rack_part("Regel").text.begins_with("Aan je hoed"))
+	_expect("the refusal goes by itself", _rack_part("Regel").text.is_empty())
 
 	_press(KEY_TAB)
 	await _wait(0.2)
@@ -761,7 +761,7 @@ func _hat_rack() -> void:
 	_click(_rack_part("AnderGezicht"))
 	await _wait(0.2)
 	_expect("the button gives another face, never 0", hats.face_of(me) != face and hats.face_of(me) > 0 and hats.hat_of(me) == "kaasbol")
-	_expect("which a doll without a node taken cannot show yet", _rack_part("Regel").text == "Een ander gezicht! Je ziet het zodra je in het gildeboek een knoop neemt.")
+	_expect("which a doll without a node taken cannot show yet", _rack_part("Regel").text == "Je nieuwe gezicht verschijnt bij je eerste knoop.")
 
 	_press(KEY_ESCAPE)
 	await _wait(0.8)

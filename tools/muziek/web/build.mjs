@@ -7,7 +7,7 @@ import {resolve} from "node:path"
 const src = "tools/muziek/web/", bundle = "build/muziek/", out = "build/muziekkamer/"
 const samples = "modules/muziek/klanken/monsters/", fonts = "sfeer/papier/letters/"
 const cache = resolve("build/muziek-checks")
-const tracks = ["zomeravond", "windeken", "dwaallicht", "gildehof"]
+const tracks = ["zomeravond", "windeken", "dwaallicht", "springtij", "gildehof"]
 const text = path => read(path, "utf8")
 const pack = bytes => gzipSync(bytes, {level: 9}).toString("base64")
 mkdirSync(out, {recursive: true})

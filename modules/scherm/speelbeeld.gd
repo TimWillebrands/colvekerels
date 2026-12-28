@@ -5,8 +5,7 @@ extends Control
 ## It reads services every few frames, so it is right for late joiners and
 ## after a restart without replaying events; bus events only add the bumps.
 ##
-## In a level with a guild table it points there: the player board says so when
-## points are waiting, and before the first wave the wave board does too.
+## The player board shows unspent points and where to spend them.
 ## While the build wheel is open the hand panel, the hint line, the crosshair
 ## and the wave board make room for it.
 
@@ -47,7 +46,6 @@ var _pulse := 0.0
 @onready var _phase: Label = %Fase
 @onready var _clock: ProgressBar = %Klok
 @onready var _coming: Label = %Komt
-@onready var _table_line: Label = %Tafel
 @onready var _ask: Control = %Vraag
 @onready var _ask_text: Label = %VraagTekst
 @onready var _player_board: Control = %Spelerbord
@@ -192,25 +190,21 @@ func _refresh_wave() -> void:
 	_coming.visible = phase == "wacht" or phase == "eb"
 	match phase:
 		"wacht":
-			_phase.text = "Nog is alles rustig"
-			_ask_text.text = "Laat de eerste golf komen" if wave <= 1 else "Laat golf %d komen" % wave
+			_phase.text = ""
+			_ask_text.text = "Start golf"
 		"eb":
 			var left := int(ceilf(float(Dienst.ask(ctx, &"waves", &"seconds_left", [], 0.0))))
-			_phase.text = "Eb · de vloed komt over %d s" % left
-			_ask_text.text = "Roep de vloed nu, voor een premie"
+			_phase.text = "Vloed over %d s" % left
+			_ask_text.text = "Nu starten voor premie"
 		"vloed":
 			var alive: Variant = Dienst.ask(ctx, &"mobs", &"alive_count")
 			if alive == null:
 				_phase.text = "Vloed!"
 			else:
-				_phase.text = "Vloed! · %s op de weg" % Dienst.count(int(alive), "geest", "geesten")
+				_phase.text = "Vloed  ·  %s" % Dienst.count(int(alive), "geest", "geesten")
 		_:
 			_phase.text = ""
-	_table_line.visible = phase == "wacht" and wave <= 1 and _has_table()
-	if _table_line.visible:
-		var waiting := _points_waiting()
-		_table_line.text = "Eerst naar de gildetafel: %s te besteden." % waiting if waiting != "" \
-				else "Wie punten heeft, besteedt ze nu, aan de gildetafel."
+	_phase.visible = _phase.text != ""
 	if _coming.visible:
 		_coming.text = _preview_text()
 		_coming.visible = _coming.text != ""
@@ -230,7 +224,7 @@ func _preview_text() -> String:
 		if label == "":
 			label = kind
 		parts.append("%d × %s" % [int(entry.get("count", 0)), label.to_lower()])
-	return "Hierna: " + ", ".join(parts)
+	return ", ".join(parts)
 
 
 func _refresh_player() -> void:
@@ -262,11 +256,11 @@ func _refresh_player() -> void:
 	if has_classes and kind == "":
 		_points.visible = true
 		_points_key.text = "C"
-		_points_text.text = "kies een ambacht aan de gildetafel" if walk else "kies een ambacht"
+		_points_text.text = "Kies een ambacht aan de gildetafel" if walk else "Ambacht kiezen"
 	else:
 		_points.visible = waiting != ""
 		_points_key.text = "Tab"
-		_points_text.text = "%s: naar de gildetafel" % waiting if walk else "%s te besteden" % waiting
+		_points_text.text = "%s  ·  gildetafel" % waiting if walk else waiting
 
 
 ## The points nobody has spent yet, the player's and the guild's: "2 punten en
@@ -326,7 +320,7 @@ func _standing_hint() -> String:
 	if Dienst.ask(ctx, &"kolvers", &"on_bog_local", [], false) == true:
 		return _bog_hint()
 	if _hand.building == "" and _has_table() and bool(scherm.call(&"at_table")):
-		return "Tab: het gildeboek openslaan"
+		return "Tab  ·  Gildeboek"
 	return ""
 
 
@@ -340,7 +334,7 @@ func _bog_hint() -> String:
 	var in_hand := _hand.building == str(first.get("id", ""))
 	var key := "" if in_hand else str(Dienst.ask(ctx, &"buildmenu", &"wheel_key", [], ""))
 	var how := " (%s)" % key if key != "" else ""
-	return "Je zakt weg in het veen  ·  leg %ss%s om erover te lopen" % [str(first.get("label", "")).to_lower(), how]
+	return "Je zakt weg  ·  Leg %ss%s" % [str(first.get("label", "")).to_lower(), how]
 
 
 # --- bus ---------------------------------------------------------------------

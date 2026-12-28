@@ -21,7 +21,7 @@ layout_mode = 2
 size_flags_vertical = 4
 
 [node name="Midden" type="VBoxContainer" parent="Rij"]
-custom_minimum_size = Vector2(330, 84)
+custom_minimum_size = Vector2(265, 84)
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
@@ -69,15 +69,6 @@ layout_mode = 2
 theme_type_variation = &"Gevaar"
 theme_override_font_sizes/font_size = 18
 text = "12 duiten te kort"
-
-[node name="Hint" type="Label" parent="Rij/Midden"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"Klein"
-theme_override_font_sizes/font_size = 17
-text = "Vlak en ver."
-autowrap_mode = 3
-max_lines_visible = 2
 
 [node name="Doen" type="HBoxContainer" parent="Rij/Midden"]
 unique_name_in_owner = true
@@ -245,4 +236,4 @@ horizontal_alignment = 1
 [node name="Tekst" type="Label" parent="Rij/Naast/Lijst/Bouwen"]
 layout_mode = 2
 theme_type_variation = &"Klein"
-text = "houden: bouwwiel"
+text = "Bouwwiel (vasthouden)"

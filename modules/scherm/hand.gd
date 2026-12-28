@@ -2,7 +2,7 @@ extends Control
 ## The hand panel: what the local player holds now. With a tower or piece
 ## taken up: its picture, its name, its price (red, with what is missing, when
 ## the purse is short), and how to place it and put it away. Otherwise the
-## weapon: the stroke's picture, name and hint, whether the club is ready or
+## weapon: the stroke's picture, name, whether the club is ready or
 ## for how long it still rests, and the other strokes small beside it with
 ## their number keys. Empty hands and no stroke: no panel.
 ##
@@ -33,7 +33,7 @@ const KEY_PARTS := {"place": "Plaatsen", "turn": "Draaien", "wheel": "Passen", "
 ## What the panel says of a club that may strike.
 @export var ready_text := "Slagvaardig"
 ## What it says of one that rests; %s is the seconds left, such as "1,4".
-@export var resting_text := "De kolf rust nog %s s"
+@export var resting_text := "Nog %s s"
 
 var ctx: RefCounted
 
@@ -51,7 +51,6 @@ var _others: Array[Control] = []
 @onready var _price: Control = %Prijs
 @onready var _amount: Label = %Bedrag
 @onready var _short: Label = %Tekort
-@onready var _hint: Label = %Hint
 @onready var _how: Control = %Doen
 @onready var _how_piece: Array[Control] = [%Draaien, %Passen]
 @onready var _club: Control = %Kolf
@@ -142,7 +141,6 @@ func _show_kind(kind: Dictionary) -> void:
 		_amount.add_theme_color_override(&"font_color", too_dear_colour)
 	else:
 		_amount.remove_theme_color_override(&"font_color")
-	_hint.visible = false
 	for part in _how_piece:
 		part.visible = kind.get("source") == &"structures"
 	# What each key does now; the words of hand.tscn where the service says nothing.
@@ -183,8 +181,6 @@ func _show_stroke(strokes: Array[Dictionary]) -> void:
 	if label == "":
 		label = str(Dienst.ask(ctx, &"stroke", &"current_label", [], id.capitalize()))
 	_name.text = label
-	_hint.text = str(stroke.get("hint", ""))
-	_hint.visible = _hint.text != ""
 	_show_picture("slag/" + id, stroke.get("icon"), "slag_" + id, label)
 
 

@@ -6,7 +6,7 @@ Its sources and license notices are under **Over dit stuk & bronnen**.
 
 ## Build from the repository root
 
-1. Run `tools/muziek/build.sh` to make and verify the four scores and the
+1. Run `tools/muziek/build.sh` to make and verify all five scores and the
    Slarp WebAssembly module. See [the player instructions](../README.md)
    for the compiler and worktree locations. Skip this step if
    `build/muziek` already contains the current verified bundle.
@@ -18,7 +18,7 @@ Its sources and license notices are under **Over dit stuk & bronnen**.
 3. Open the resulting HTML and press **Speel**. Change **Druk**, **Rust**
    and **Voortgang** while listening. The conductor reads them on the
    next bar line. Phrase and act changes follow the score's own timing.
-   Check the three other tracks, pause and resume, and stop to return to
+   Check the other tracks, pause and resume, and stop to return to
    the opening preview. On **Klavier**, use the letter keys or tap the piano.
    **Partijen** mutes individual layers. **Gebeurtenissen** triggers a
    musical response on the next beat or starts an ending. **Wedstrijd**

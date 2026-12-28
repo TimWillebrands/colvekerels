@@ -10,7 +10,7 @@ const module = await WebAssembly.compile(read("music.wasm"))
 assert.deepEqual(WebAssembly.Module.imports(module), [])
 const cue = {progress: 0, pressure: 0, rest: 0}
 
-for (const id of ["gildehof", "zomeravond", "windeken", "dwaallicht"]) {
+for (const id of ["gildehof", "zomeravond", "windeken", "dwaallicht", "springtij"]) {
   const score = JSON.parse(read(id + ".json"))
   const oracle = JSON.parse(readFileSync(join(process.argv[3], id + ".live.json")))
   assert.ok(oracle.length >= 132)

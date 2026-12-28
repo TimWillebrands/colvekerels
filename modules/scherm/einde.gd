@@ -57,11 +57,7 @@ func open_screen() -> void:
 	var most := int(Dienst.ask(ctx, &"waves", &"cheeses_max", [], 0))
 	var count := int(Dienst.ask(ctx, &"waves", &"wave_count", [], 0))
 	_title.text = "De kaas is gered!" if won else "De markt is leeg!"
-	if won:
-		_sub.text = "Geen kaas verloren. Men spreekt er nog jaren over." if cheeses >= most \
-				else "De geesten druipen af. Wat over is, wordt vanavond gegeten."
-	else:
-		_sub.text = "De geesten zijn er met alle kaas vandoor. Morgen is er weer markt."
+	_sub.visible = false
 	_tell(Dienst.ask(ctx, &"campaign", &"story", [], {}))
 	var rows: Array = [
 		["Golven afgeslagen", "%d van %d" % [_cleared, count] if count > 0 else str(_cleared)],
@@ -99,10 +95,11 @@ func close_screen() -> void:
 	visible = false
 
 
-## How the chapter ended, in place of the usual line.
+## Only campaign chapters have a closing line.
 func _tell(told: Dictionary) -> void:
 	if str(told.get("kind", "")) in ["won", "lost"]:
 		_sub.text = str(told.get("text", ""))
+		_sub.visible = _sub.text != ""
 
 
 func _process(_delta: float) -> void:
@@ -122,7 +119,7 @@ func _on_again() -> void:
 	Dienst.ask(ctx, &"waves", &"request_restart")
 	scherm.call(&"sound", "klik")
 	_again.disabled = true
-	_again.text = "De markt gaat weer open..."
+	_again.text = "Opnieuw starten…"
 
 
 func _on_died(data: Dictionary) -> void:
