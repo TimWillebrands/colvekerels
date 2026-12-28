@@ -8,7 +8,7 @@
 pkgname=colvekerels
 pkgver="$VERSIE"
 pkgrel=1
-pkgdesc="Kolf met vrienden, torens en geesten in een moerasstadje"
+pkgdesc="Kolf op geesten met vrienden, van de duinen van Kinhem tot Wiron"
 arch=(x86_64)
 url="https://github.com/TimWillebrands/colvekerels"
 license=(custom)
@@ -27,6 +27,7 @@ package() {
 	install -Dm755 "$SPEL/Colvekerels.x86_64" "$pkgdir/usr/lib/colvekerels/Colvekerels.x86_64"
 	install -Dm644 "$SPEL/Colvekerels.pck" "$pkgdir/usr/lib/colvekerels/Colvekerels.pck"
 	install -Dm755 "$SPEL/libbarelymusiciangodot.so" "$pkgdir/usr/lib/colvekerels/libbarelymusiciangodot.so"
+	install -Dm755 "$SPEL/libslarp-music.so" "$pkgdir/usr/lib/colvekerels/libslarp-music.so"
 	install -d "$pkgdir/usr/bin"
 	ln -s ../lib/colvekerels/Colvekerels.x86_64 "$pkgdir/usr/bin/colvekerels"
 	install -Dm644 "$srcdir/colvekerels.desktop" "$pkgdir/usr/share/applications/colvekerels.desktop"
