@@ -14,8 +14,11 @@ extends Node3D
 ## and never a copy of the nodes.
 
 const BASIS := preload("res://sfeer/uur_basis.tscn")
+const Beeld = preload("res://sfeer/beeld/beeld.gd")
 
 var _basis: Node3D = null
+## What the player lets the picture cost, laid over the hour; not in the editor.
+var _beeld: Beeld = null
 var _apply_queued := false
 
 
@@ -240,6 +243,13 @@ var _apply_queued := false
 func _ready() -> void:
 	_basis = BASIS.instantiate()
 	add_child(_basis)
+	if not Engine.is_editor_hint():
+		_beeld = Beeld.new()
+		_beeld.name = "Beeld"
+		_beeld.environment = _environment()
+		_beeld.sun = _basis.get_node("Zon") as DirectionalLight3D
+		_beeld.ambient = ambient
+		add_child(_beeld)
 	_lay_values()
 
 
@@ -259,6 +269,9 @@ func _lay_values() -> void:
 	_lay_grade()
 	_lay_lens()
 	_lay_motes()
+	if _beeld != null:
+		_beeld.ambient = ambient
+		_beeld.lay()
 
 
 func _environment() -> Environment:

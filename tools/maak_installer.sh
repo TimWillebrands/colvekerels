@@ -68,7 +68,7 @@ VERSION="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
 	|| die "config/version in project.godot is '$VERSION', expected something like 1.2.3"
 # On (Godot's default), the export empties packed arrays of our resources: see
-# "The installers" in README.md.
+# "The installers" in docs/maken.md.
 grep -qx 'export/convert_text_resources_to_binary=false' project.godot \
 	|| die "editor/export/convert_text_resources_to_binary must be off in project.godot"
 WANTED="$(sed -n 's/^config\/features=PackedStringArray("\([0-9.]*\)".*/\1/p' project.godot)"

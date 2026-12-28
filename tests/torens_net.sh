@@ -6,7 +6,7 @@
 #   GODOT=/path/to/godot tests/torens_net.sh
 set -u
 . "$(dirname "$0")/net.sh"
-COMMON=(--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn
+COMMON=(--ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn
 	--with=torens:res://modules/torens/torens.tscn --with=test:res://tests/torens_module.gd)
 
 host client@120,late@client "${COMMON[@]}" --torens-net=host --torens-reports=2 --quit-after=60

@@ -4,7 +4,7 @@ extends "res://core/module.gd"
 ## screens have, taking a screenshot of each:
 ##
 ##   xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --resolution 1920x1080 -- --solo \
-##       --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
+##       --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn \
 ##       --with=bouwmenu:res://modules/bouwmenu/bouwmenu.tscn \
 ##       --with=scherm:res://modules/scherm/scherm.tscn --with=nep:res://tests/scherm_nep.gd \
 ##       --nep-map=/tmp/tg/scherm/shots
@@ -38,7 +38,7 @@ class NepWaves extends RefCounted:
 	var _phase := &"wacht"
 	var _wave := 1
 	var _left := 0.0
-	var _cheeses := 20
+	var _lives := 20
 	var eb_seconds := 25.0
 
 	func phase() -> StringName:
@@ -61,10 +61,10 @@ class NepWaves extends RefCounted:
 			groups.append({"kind": "bullebak", "count": _wave - 3})
 		return groups
 
-	func cheeses() -> int:
-		return _cheeses
+	func lives() -> int:
+		return _lives
 
-	func cheeses_max() -> int:
+	func lives_max() -> int:
 		return 20
 
 	func request_next() -> void:
@@ -76,7 +76,7 @@ class NepWaves extends RefCounted:
 	func request_restart() -> void:
 		ctx.bus.emit(&"match.reset", {})
 		_wave = 1
-		_cheeses = 20
+		_lives = 20
 		set_phase(&"wacht")
 
 	func set_phase(next: StringName, seconds := 0.0) -> void:
@@ -85,8 +85,8 @@ class NepWaves extends RefCounted:
 		ctx.bus.emit(&"waves.phase", {"phase": next, "wave": _wave, "of": 6, "seconds": seconds})
 
 	func steal(count: int) -> void:
-		_cheeses = maxi(0, _cheeses - count)
-		ctx.bus.emit(&"waves.cheese", {"left": _cheeses, "max": 20, "lost": count, "pos": Vector3.ZERO})
+		_lives = maxi(0, _lives - count)
+		ctx.bus.emit(&"waves.lost", {"left": _lives, "max": 20, "lost": count, "pos": Vector3.ZERO})
 
 	func clear(flawless: bool) -> void:
 		ctx.bus.emit(&"waves.cleared", {"wave": _wave, "of": 6, "flawless": flawless})
@@ -799,7 +799,7 @@ func _hud_line() -> String:
 ## The sheet with the story lies over the sight: it stays while the player
 ## reads, and goes as soon as they wind up a stroke.
 func _story_sheet() -> void:
-	var sheet := get_parent().get_node(^"scherm").find_child("Verhaal", true, false) as Control
+	var sheet := get_parent().get_node(^"scherm").find_child("Meldingen", true, false).find_child("Verhaal", true, false) as Control
 	var notes := sheet.get_parent()
 	var told := {"kind": "intro", "title": "De Kaasmarkt", "place": "Veenwoude", "text": "Lang genoeg om te lezen. ".repeat(12)}
 	ctx.bus.emit(&"campaign.story", told)

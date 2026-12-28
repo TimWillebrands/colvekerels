@@ -4,7 +4,7 @@ extends Marker3D
 ## A build piece that stands in the level from the start: a deck, a ramp, a
 ## launcher, stairs, a zipline. The building module stands the piece of this
 ## `kind` here when the level loads. Players join their own pieces to it and
-## may remove it. The marker's origin is the piece's: the middle of its
+## may remove it, unless it is `fixed`. The marker's origin is the piece's: the middle of its
 ## footprint, on the ground or on what it stands on, its front facing +Z. A
 ## deck on a deck stands 1 m higher; a zipline pole on a deck 0.5 m.
 ##
@@ -34,6 +34,8 @@ const PREVIEW_MARK := &"bouwsel"
 	set(value):
 		far = value
 		_refresh()
+## Part of the level: no player can take it down with X.
+@export var fixed := false
 ## What the editor shows here when no model in modellen/ has this kind's name
 ## (a zipline shows its pole: tokkelpaal.glb). Looks only.
 @export var editor_model: PackedScene:

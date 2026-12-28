@@ -1,0 +1,82 @@
+[gd_resource type="Resource" script_class="Veldtocht" format=3]
+
+[ext_resource type="Script" path="res://modules/veldtocht/veldtocht_verhaal.gd" id="1_veldtocht"]
+[ext_resource type="Script" path="res://modules/veldtocht/hoofdstuk.gd" id="2_hoofdstuk"]
+[ext_resource type="Script" path="res://modules/veldtocht/peil.gd" id="3_peil"]
+[ext_resource type="Texture2D" path="res://veldtochten/gouwen.jpg" id="4_kaart"]
+
+[sub_resource type="Resource" id="zomerpeil"]
+script = ExtResource("3_peil")
+id = "zomerpeil"
+label = "Zomerpeil"
+line = "Makkelijk. Voor wie net begint."
+hardness = 0.8
+
+[sub_resource type="Resource" id="winterpeil"]
+script = ExtResource("3_peil")
+id = "winterpeil"
+label = "Winterpeil"
+line = "Normaal."
+hardness = 1.0
+
+[sub_resource type="Resource" id="stormpeil"]
+script = ExtResource("3_peil")
+id = "stormpeil"
+label = "Stormpeil"
+line = "Moeilijk. De Oudste raadt het af."
+hardness = 1.4
+
+[sub_resource type="Resource" id="duinen"]
+script = ExtResource("2_hoofdstuk")
+id = "duinen"
+title = "De duinen van Kinhem"
+place = "Aan het Maresdeop"
+map_at = Vector2(0.118, 0.585)
+ruleset = "res://rulesets/duinen.tscn"
+advance_points = 0
+advance_team_points = 0
+intro = "Het is prachtig weer en de weg langs de Boorne staat onder water, dus het korps gaat door de duinen. Het baken op de punt brandt niet en eronder ligt een kamp vol geesten. Ruim het op, en houd ze weg bij de vaten op de wagen."
+won_text = "Het kamp is opgeruimd. Het lag rond het wrak van een schip uit Medemblik, dat in het voorjaar naar de Volksplanting was vertrokken. De bemanning is niet gevonden. Iemand heeft het baken met opzet gedoofd."
+lost_text = "De vaten zijn weg en het korps is terug naar Medemblik gelopen. In de notulen heet het een verkenning."
+
+[sub_resource type="Resource" id="stroe"]
+script = ExtResource("2_hoofdstuk")
+id = "stroe"
+title = "Stroe"
+place = "Een terp op het eiland Wiron"
+map_at = Vector2(0.333, 0.545)
+ruleset = "res://rulesets/stroe.tscn"
+requires = PackedStringArray("duinen")
+advance_points = 8
+advance_team_points = 6
+intro = "Stroe is een straat, een kerk en een schuur vol gebonden geesten. De dorpelingen schuilen bij de kerk. De verkenners telden dertig nekkers. De boerin aan de dijk telde er driehonderd."
+won_text = "Stroe staat er nog. Het vee en het kerkzilver zijn niet aangeraakt: alles liep recht op de schuur met de gebonden geesten af. Volgens de boerin kwamen ze die ophalen."
+lost_text = "De schuur is leeg en het dorp verlaten. Er is niets verbrand of geplunderd. De boerin aan de dijk heeft het korps gevraagd niet terug te komen."
+
+[sub_resource type="Resource" id="wiron"]
+script = ExtResource("2_hoofdstuk")
+id = "wiron"
+title = "Wiron"
+place = "De stad aan het Maresdeop"
+map_at = Vector2(0.265, 0.583)
+ruleset = "res://rulesets/wiron.tscn"
+requires = PackedStringArray("stroe")
+advance_points = 16
+advance_team_points = 13
+intro = "Nacht, springtij, wind uit het noordwesten. De torenwachter van Wiron ziet zeilen zonder licht, meer dan er ooit zijn uitgevaren. Houd de lantaarns van de stad brandend."
+won_text = "De zee is gezakt en in de stad brandt nog licht. Op de kade liggen jassen van Hollands laken. De namen in de kragen staan in het register van de Volksplanting. In het voorjaar vaart het korps naar Eirland."
+lost_text = "In Wiron brandt geen lantaarn meer. De vloot is weer uitgevaren, met de mensen van de stad aan boord."
+
+[resource]
+script = ExtResource("1_veldtocht")
+id = "wiron"
+title = "Wiron"
+prologue = "Medemblik, najaar 1038. Sinds het voorjaar is er geen schip teruggekomen van de Volksplanting, de nederzetting op Eirland. In het noorden verdwijnen intussen hele dorpen. De graaf stuurt het korps naar Wiron om te kijken wat er aan de hand is. Het vertrekt zodra iedereen een hoed heeft."
+map = ExtResource("4_kaart")
+hub_name = "Korpshuis"
+hub_at = Vector2(0.214, 0.648)
+hub = "res://rulesets/korpshuis.tscn"
+in_one_go = true
+peilen = Array[ExtResource("3_peil")]([SubResource("zomerpeil"), SubResource("winterpeil"), SubResource("stormpeil")])
+peil_at_start = "winterpeil"
+chapters = Array[ExtResource("2_hoofdstuk")]([SubResource("duinen"), SubResource("stroe"), SubResource("wiron")])

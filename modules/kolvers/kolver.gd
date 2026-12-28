@@ -28,6 +28,10 @@ extends SUCC
 ## run-up. `config` is derived in one place, _derive_config(), from the base
 ## tuning, the `Tuning` the kolvers module hands over and the ground.
 ##
+## Jumps in the air: `tuning.air_jumps` of them between two landings, each a
+## new press of the jump key. A press just above the ground is left alone, for
+## it is meant for the next hop.
+##
 ## A carrier (a zipline, say) can take the local kolver over: anything with
 ## carry(state, delta) -> {pos, vel, done}, asked once per tick instead of
 ## SUCC. The kolver moves to `pos` and stops at solid things; being blocked or
@@ -64,6 +68,11 @@ class Tuning:
 	var speed_bonus := 0.0
 	## loop.sprong: more jump height.
 	var jump_bonus := 0.0
+	## loop.luchtsprong: jumps in the air between two landings.
+	var air_jumps := 0
+	## Falling this close above the ground a press of the jump key waits for
+	## the landing, in metres.
+	var air_jump_floor := 0.6
 	## loop.dras: raises the bog's share of run speed, up to all of it.
 	var bog_bonus := 0.0
 	## Share of run speed left in the bog.
@@ -104,10 +113,15 @@ var firm_ground: Array = []
 var in_bog := false
 ## Local: what carries the kolver now, or null.
 var carrier: Object
+## Local: jumped in the air just now.
+signal air_jumped
+var _air_jumps_left := 0
+var _jump_was_held := false
 
 var _lijf: Node3D
 ## The figure under Rig/Lijf when it can move, or null.
 var _figure: Node3D
+var _dazed := false
 ## What is known of the player, for a figure that shows it.
 var _traits: Dictionary = {}
 ## The figure faces the kolver's own camera: see mirror().
@@ -208,9 +222,18 @@ func mirror(on: bool) -> void:
 		light.visible = on
 
 
+## Looks only: the kolver is dazed, or no longer. A new figure is told again.
+func show_dazed(on: bool) -> void:
+	_dazed = on
+	if _figure != null and _figure.has_method(&"show_dazed"):
+		_figure.call(&"show_dazed", on)
+
+
 func _adopt(figure: Node3D) -> void:
 	_figure = figure if figure != null and figure.has_method(&"show_motion") and figure.has_method(&"gesture") else null
 	_tell_traits()
+	if _dazed:
+		show_dazed(true)
 
 
 func _tell_traits() -> void:
@@ -364,6 +387,7 @@ func _physics_process(delta: float) -> void:
 		command.jump = false
 	yaw = command.yaw
 	pitch = command.pitch
+	_jump_in_air()
 	if carrier != null:
 		_ride(delta)
 	else:
@@ -374,6 +398,22 @@ func _physics_process(delta: float) -> void:
 		carrier = null
 		velocity = Vector3.ZERO
 		teleport(Transform3D(basis, spawn_position))
+
+
+## A fresh press of the jump key in the air is a jump there, while any is left.
+func _jump_in_air() -> void:
+	var pressed := command.jump and not _jump_was_held
+	_jump_was_held = command.jump
+	if carrier != null or floor_type != FloorType.NONE:
+		_air_jumps_left = tuning.air_jumps
+		return
+	if not pressed or _air_jumps_left <= 0:
+		return
+	if velocity.y <= 0.0 and test_move(global_transform, Vector3.DOWN * tuning.air_jump_floor):
+		return
+	_air_jumps_left -= 1
+	velocity.y = maxf(velocity.y, sqrt(2.0 * config.gravity * maxf(config.jump_height, 0.0)))
+	air_jumped.emit()
 
 
 ## One tick in the hands of the carrier, instead of SUCC.

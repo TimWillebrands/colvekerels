@@ -51,7 +51,7 @@ on the wall clock instead, as on a player's machine, and then waits until it
 runs alone; use it for what depends on the real frame rate.
 
 ```sh
-.claude/skills/verify-torengolf/drive.sh toren_bouwen                       # kaasmarkt (drive.sh's default; the game starts in proefbaan)
+.claude/skills/verify-torengolf/drive.sh toren_bouwen                       # oefenspel (drive.sh's default; the game starts in korpshuis)
 .claude/skills/verify-torengolf/drive.sh slag_en_knal                       # the toy ruleset, from its "# args:" line
 .claude/skills/verify-torengolf/drive.sh my_check --level=proefbaan         # any game argument passes through
 ```
@@ -75,7 +75,7 @@ xvfb-run -a -s "-screen 0 1600x900x24" $GODOT --path . --resolution 1600x900 -- 
   Godot knows the classes); that takes a minute.
 - **Ready** is the line `[drive] ready` in `godot.log`: the match has started
   and every module is set up. The first scenario step should still be
-  `wait 3`: the level, the HUD and (in kaasmarkt) the book in choose mode need a
+  `wait 3`: the level, the HUD and (in oefenspel) the book in choose mode need a
   moment to appear.
 - If `[drive] ready` does not show within 60 s (a script parse error, a
   missing module), drive.sh stops the run and exits 143 or 137. Look for
@@ -105,23 +105,24 @@ list is in the header of `drive_module.gd`. The ones you need most:
 | `tap G` / `tap 1` / `tap X` / `tap TAB` / `tap ESC` | Press and release a key (by physical key: letters, digits, SPACE, TAB, ESC, ENTER, CTRL, SHIFT, F3). |
 | `hold W 1.5` / `down SHIFT` / `up SHIFT` | Hold keys. |
 | `click left` / `click right` | Mouse click where the pointer is: the window centre (the crosshair) until a `point` step moves it. |
-| `point web ID` / `point control NAME` / `point X Y` | Move the pointer over a node of the book's growth web, to the middle of the visible control with that node name, or to a window pixel. |
+| `point web ID` / `point gilde ID` / `point control NAME` / `point X Y` | Move the pointer over a node of the book's growth web or of its guild tree, to the middle of the visible control with that node name, or to a window pixel. |
 | `mouse left down` / `wait 0.8` / `mouse left up` | Wind up and strike. |
 | `wheel up` | Change stroke with the mouse wheel (or turn a ghost; the build wheel is `down Q`, `look`, `up Q`). |
 | `look DX DY` | Move the mouse. 0.0025 rad per pixel: 1257 px is half a turn, +DY looks down. |
 | `face X Z` | One mouse motion that turns toward world point X, Z. |
 | `aim X Y Z` | One mouse motion that puts the crosshair on world point X, Y, Z. |
+| `aim mob` | The same, on the spirit nearest to the kolver. |
 | `walkto X Z` | Hold W, steer with the mouse and stop there: at rest, as a rule within 0.3 m, at any frame rate. Fails the run when it is not within 0.8 m by the time limit; give waypoints around walls, posts and water. It may end looking back at the spot: `face` next. |
 | `until KEY OP VALUE [SECONDS]` | Wait until a snapshot key holds, as in `expect` (default 20 s); fails the run if it never does. `until kolver_ground == ramp 5`. |
 | `surf A` / `surf D` | Ride a glijbaan's face to its end with the strafe keys and the mouse. The letter is the key toward the ridge. Step onto the face first and let go of W. |
 | `shot NAME` | Save `NAME.png` of the window. |
-| `state NAME` | Save `NAME.json`: book_open, book_choosing, rack_open, hat, face (the hat rack: the id of the hat worn and the number of the face), doll_taken, doll_parts (the doll: how many nodes it shows, the parts in sight, comma-separated), phase, wave, cheeses, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, world_joins, aim_hit, build_group, wheel_open, wheel_group, wheel_hover (the build wheel), class, mobs, balls, pins_standing, stroke, stroke_charge, strokes (swung since the start), blast_charges, kolver_x/y/z, kolver_speed, kolver_ground (floor, ramp or air), view_yaw, view_pitch, mouse_captured. |
+| `state NAME` | Save `NAME.json`: book_open, book_choosing, rack_open, hat, face (the hat rack: the id of the hat worn and the number of the face), doll_taken, doll_parts (the doll: how many nodes it shows, the parts in sight, comma-separated), phase, wave, lives, coins, towers, tower_selected, structures, structure_selected, structure_top_y, structure_spots, world_joins, aim_hit, build_group, wheel_open, wheel_group, wheel_hover (the build wheel), class, mobs, balls, pins_standing, stroke, stroke_charge, strokes (swung since the start), blast_charges, kolver_x/y/z, kolver_speed, kolver_ground (floor, ramp or air), view_yaw, view_pitch, mouse_captured. |
 | `expect NAME KEY OP VALUE` | Check a snapshot key. `""` is empty; `start.coins` compares with another snapshot. |
 | `quit` | End the run with the verdict. |
 
 Rules for the user path:
 
-- **Kaasmarkt opens the book in choose mode** (the growth web, where a class
+- **Oefenspel opens the book in choose mode** (the growth web, where a class
   is chosen by taking its start) and the mouse free. `tap 1` (or `tap 2`,
   `tap 3`) takes a start, closes the book and captures the mouse. Until the
   mouse is captured, G, the build wheel, strikes and blasts are ignored.
@@ -131,14 +132,14 @@ Rules for the user path:
   is in hand. With the wheel closed a number key builds nothing. See `features/bouwwiel.md`.
 - **The book lies on the guild table** in a level that has one (group `gildetafel`): Tab and C open
   it there only. A scenario about the book itself runs on a level without a table
-  (`# args: --level=res://tests/kaasmarkt_baan.tscn`). See `features/boek.md`.
+  (`# args: --level=res://tests/oefenbaan.tscn`). See `features/boek.md`.
 - **Speelgoed has no classes**: the first `click left` only captures the
   mouse; strike after that.
 - The only places the driver reads game state are `state` and the aim math
   in `face`/`walkto`. It never calls `request_*` or other setters. Do not add
   any: a scenario that changes the game through a service skips the user path
   and proves nothing.
-- Known coordinates in `levels/kaasmarkt.tscn`: the kolver starts at about
+- Known coordinates in `tests/oefenmarkt.tscn`: the kolver starts at about
   (33, 6.2) on the market square, looking west and a little south, the guild table at (31, 18) in view
   (its book opens within 2.6 m: (31.2, 15.8)). No tower may be built within 10.5 m of
   (38, 11); decks may. Outside the square the ground is a bog (about
@@ -179,8 +180,8 @@ Proof standards:
   screenshots that show the change. Open the PNGs yourself before claiming
   what they show.
 - Multiplayer (host plus clients) is not driven by this skill. For that, the
-  repo's own `tests/kaasmarkt_net.sh` and `tests/*_net.sh` run bots across
-  real network sessions (`GODOT=<binary> tests/kaasmarkt_net.sh`); say they
+  repo's own `tests/spel_net.sh` and `tests/*_net.sh` run bots across
+  real network sessions (`GODOT=<binary> tests/spel_net.sh`); say they
   are bot runs, not player runs.
 
 ## Cleanup

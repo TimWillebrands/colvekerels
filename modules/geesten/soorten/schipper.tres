@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="GeestSoort" format=3]
+
+[ext_resource type="Script" path="res://modules/geesten/geest_soort.gd" id="1_soort"]
+[ext_resource type="PackedScene" path="res://modules/geesten/geest_schipper.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_soort")
+id = "schipper"
+scene = ExtResource("2_scene")
+icon = "res://modellen/plaatjes/geest_schipper.png"
+label = "De Schipper"
+hp = 3200.0
+speed = 0.85
+reward = 100
+steals = 40
+toughness = 900.0
+push_resistance = 0.85
+spread = 0.0
+sway = 0.0
+sway_speed = 0.1
+erratic = 0.0
+surge = 0.0
+turn_rate = 2.0
+bob_height = 0.0
+waddle_deg = 0.0
+lean_deg = 2.0
+trick = &"schipper"

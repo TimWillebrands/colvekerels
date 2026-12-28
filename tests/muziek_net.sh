@@ -28,7 +28,7 @@ session() (
 		NAMES+=("$name")
 		PIDS+=("$!")
 	}
-	real host --host --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn --muziek-net=27 "$@"
+	real host --host --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn --muziek-net=27 "$@"
 	sleep 2
 	real client --join="127.0.0.1:$PORT" --muziek-zonder-beeld --muziek-net=22
 	sleep 6

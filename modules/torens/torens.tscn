@@ -1,12 +1,19 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://modules/torens/torens.gd" id="1_torens"]
-[ext_resource type="PackedScene" path="res://modules/torens/pijltoren.tscn" id="2_pijl"]
-[ext_resource type="PackedScene" path="res://modules/torens/windmolen.tscn" id="3_molen"]
-[ext_resource type="PackedScene" path="res://modules/torens/ijspegeltoren.tscn" id="4_ijs"]
 [ext_resource type="PackedScene" path="res://modules/torens/steiger.tscn" id="5_steiger"]
+[ext_resource type="PackedScene" path="res://modules/torens/pijltoren.tscn" id="t_pijltoren"]
+[ext_resource type="PackedScene" path="res://modules/torens/windmolen.tscn" id="t_windmolen"]
+[ext_resource type="PackedScene" path="res://modules/torens/ijspegeltoren.tscn" id="t_ijspegeltoren"]
+[ext_resource type="PackedScene" path="res://modules/torens/vuurbaak.tscn" id="t_vuurbaak"]
+[ext_resource type="PackedScene" path="res://modules/torens/donderbus.tscn" id="t_donderbus"]
+[ext_resource type="PackedScene" path="res://modules/torens/blijde.tscn" id="t_blijde"]
+[ext_resource type="PackedScene" path="res://modules/torens/weerlicht.tscn" id="t_weerlicht"]
+[ext_resource type="PackedScene" path="res://modules/torens/kolfmolen.tscn" id="t_kolfmolen"]
+[ext_resource type="PackedScene" path="res://modules/torens/aardmansgat.tscn" id="t_aardmansgat"]
+[ext_resource type="PackedScene" path="res://modules/torens/voorraadschuur.tscn" id="t_voorraadschuur"]
 
 [node name="torens" type="Node3D"]
 script = ExtResource("1_torens")
-tower_scenes = Array[PackedScene]([ExtResource("2_pijl"), ExtResource("3_molen"), ExtResource("4_ijs")])
+tower_scenes = Array[PackedScene]([ExtResource("t_pijltoren"), ExtResource("t_windmolen"), ExtResource("t_ijspegeltoren"), ExtResource("t_vuurbaak"), ExtResource("t_donderbus"), ExtResource("t_blijde"), ExtResource("t_weerlicht"), ExtResource("t_kolfmolen"), ExtResource("t_aardmansgat"), ExtResource("t_voorraadschuur")])
 scaffold_scene = ExtResource("5_steiger")

@@ -2,7 +2,7 @@
 # Host + client + late joiner for the match director and the purse: the
 # client begins the match, the host plays a short wave with a stand-in mobs
 # service and drops coins, a third peer joins afterwards. Passes when all
-# three agree on phase, wave, cheeses, coins and the coins on the ground.
+# three agree on phase, wave, lives, coins and the coins on the ground.
 #
 #   GODOT=/path/to/godot tests/golven_net.sh
 set -u
@@ -11,8 +11,8 @@ WITH=(--with=schatkist:res://modules/schatkist/schatkist.tscn
 	--with=golven:res://modules/golven/golven.tscn
 	--with=test:res://tests/golven_module.gd)
 
-host client@120,late@600 --ruleset=res://tests/kaasmarkt_kaal.tscn \
-	--level=res://tests/kaasmarkt_baan.tscn "${WITH[@]}" --golven-net=host --quit-after=80
+host client@120,late@600 --ruleset=res://tests/oefenkaal.tscn \
+	--level=res://tests/oefenbaan.tscn "${WITH[@]}" --golven-net=host --quit-after=80
 join client "${WITH[@]}" --golven-net=client --quit-after=60
 join late "${WITH[@]}" --golven-net=late --quit-after=40
 wait_peers

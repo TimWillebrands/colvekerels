@@ -5,7 +5,7 @@
 #   GODOT=/path/to/godot tests/figuur_net.sh
 set -u
 . "$(dirname "$0")/net.sh"
-COMMON=(--level=res://tests/kaasmarkt_baan.tscn --with=figuurnet:res://tests/figuur_net_module.gd)
+COMMON=(--level=res://tests/oefenbaan.tscn --with=figuurnet:res://tests/figuur_net_module.gd)
 
 host client@120 "${COMMON[@]}" --figuur-net=mepper
 join client "${COMMON[@]}" --figuur-net=bouwkundige

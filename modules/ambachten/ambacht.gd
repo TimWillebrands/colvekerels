@@ -15,6 +15,9 @@ extends Resource
 @export var color := Color("b5482f")
 ## A picture for menus, 256 x 256. May not exist yet; menus show text then.
 @export_file("*.png") var icon := ""
+## The stroke this class has in hand when it is chosen: an id of the slag
+## module. Empty leaves the player's own choice. The player may change it.
+@export var stroke := ""
 ## What the class grants through the "mods" service, as key -> bonus. See the
 ## key table in modules/ambachten/ambachten.gd.
 @export var mods: Dictionary = {}

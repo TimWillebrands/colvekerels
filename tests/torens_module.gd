@@ -1,7 +1,7 @@
 extends "res://core/module.gd"
 ## Checks the towers module on the frozen test level:
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn \
 ##       --with=torens:res://modules/torens/torens.tscn --with=test:res://tests/torens_module.gd
 ##
 ## Uses a stand-in "mobs" (tests/torens_nep_geesten.gd) unless --torens-echt
@@ -124,7 +124,7 @@ func _run_solo() -> void:
 
 	# The kinds, in key order, with the contract's first numbers.
 	var kinds: Array = towers.kinds()
-	_expect("three kinds in key order", kinds.size() == 3 and kinds[0]["id"] == "pijltoren"
+	_expect("the kinds in key order", kinds.size() == 10 and kinds[0]["id"] == "pijltoren"
 		and kinds[1]["id"] == "windmolen" and kinds[2]["id"] == "ijspegeltoren", kinds.map(func(k: Dictionary) -> String: return k["id"]))
 	# What a pijltoren costs is its scene's to say; the test follows it.
 	var base := int(kinds[0]["base_cost"])

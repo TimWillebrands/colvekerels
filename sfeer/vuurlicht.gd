@@ -25,6 +25,10 @@ extends OmniLight3D
 ## every layer, so the housing is drawn and lit as before.
 const HOUSING_LAYER := 11
 
+## Whether the flame may wander: `beeld/beeld.gd` allows it to the nearest few,
+## because every one that does draws its shadows anew each frame.
+var may_sway := true
+
 var _energy := 1.0
 var _place := Vector3.ZERO
 var _phase := 0.0
@@ -52,7 +56,7 @@ func _process(_delta: float) -> void:
 	if sway <= 0.0:
 		return
 	var camera := get_viewport().get_camera_3d()
-	if camera == null or camera.global_position.distance_squared_to(global_position) > sway_within * sway_within:
+	if not may_sway or camera == null or camera.global_position.distance_squared_to(global_position) > sway_within * sway_within:
 		if position != _place:
 			position = _place
 		return

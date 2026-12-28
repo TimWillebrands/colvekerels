@@ -16,6 +16,7 @@ extends "res://core/module.gd"
 ##     changes its course without a new stroke: it bounced off or went through
 ##   remove_ball(id)                                               (host)
 ##   ball_ids() -> Array, ball_count() -> int
+##   ball_kind(id) -> String      its name in `kinds`, "" for no such ball
 ##   ball_in_play(id) -> bool     struck, and not come to rest since
 ##   ball_flown(id) -> float      metres through the air since its last stroke
 ##   ball_rolled(id) -> float     metres over the ground since its last stroke
@@ -214,12 +215,25 @@ func remove_ball(id: int) -> void:
 		_forget(id)
 
 
+## Shows or hides a ball on this peer only, as when its owner rides it and
+## sees one of their own instead.
+func show_ball(id: int, on: bool) -> void:
+	var ball := _sync.body(id)
+	if ball != null:
+		ball.visible = on
+
+
 func ball_ids() -> Array:
 	return _sync.bodies.keys()
 
 
 func ball_count() -> int:
 	return _sync.bodies.size()
+
+
+func ball_kind(id: int) -> String:
+	var ball := _sync.body(id)
+	return str(ball.get_meta(&"ball_kind", "")) if ball != null else ""
 
 
 func debug_text() -> String:
@@ -336,14 +350,16 @@ func _spin_for(ball: RigidBody3D, velocity: Vector3, spin: float) -> Vector3:
 # --- factory ---------------------------------------------------------------
 
 func _make(id: int, data: Dictionary) -> Node3D:
-	var scene: PackedScene = kinds.get(str(data.get("kind", "")))
-	if scene == null and not kinds.is_empty():
-		scene = kinds.values()[0]
+	var kind := str(data.get("kind", ""))
+	if not kinds.has(kind) and not kinds.is_empty():
+		kind = kinds.keys()[0]
+	var scene: PackedScene = kinds.get(kind)
 	if scene == null:
 		push_error("[ballen] no ball scenes set in 'kinds'")
 		return null
 	var ball := scene.instantiate() as Node3D
 	ball.set_meta(&"ball_id", id)
+	ball.set_meta(&"ball_kind", kind)
 	var rigid := ball as RigidBody3D
 	if rigid != null:
 		# Remember what the scene says, since damping changes as a ball slows.

@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
-## The cheese-stealing spirits. They come down a road (a Pad in the level)
-## toward the market. The host simulates them; every peer sees them.
+## The spirits. They come down a road (a Pad in the level) toward what they
+## are after. The host simulates them; every peer sees them.
 ##
 ## A spirit is a distance along its road plus a sideways offset within the
 ## road's width: no physics body moves it. Kinds are GeestSoort resources in
@@ -8,8 +8,10 @@ extends "res://core/module.gd"
 ##
 ## Service "mobs":
 ##   kinds() -> Array[String]           info(kind) -> {id, label, hp, speed, reward, steals, icon,
-##                                      toughness, push_resistance}
-##   spawn(kind, lane = 0, hp_scale = 1.0) -> id, or -1        (host)
+##                                      toughness, push_resistance, trick}
+##   kind_of(id) -> String              "" when unknown
+##   spawn(kind, lane = 0, hp_scale = 1.0, distance = 0.0) -> id, or -1   (host)
+##                                      distance: metres along the road where it appears
 ##   stand(kind, lane, distance, offset = 0.0, hp_scale = 1.0) -> id, or -1   (host)
 ##                                      a spirit that stands at that place of its road (metres
 ##                                      along it, metres right of its middle) and does not walk
@@ -22,26 +24,60 @@ extends "res://core/module.gd"
 ##   hp_of(id), max_hp_of(id) -> float
 ##   in_range(center, radius) -> Array[int]      seen from above
 ##   first_in_range(center, radius) -> id        furthest along its road, or -1
-##   damage(id, amount, by = 0, source = &"")    (host)
+##   damage(id, amount, by = 0, source = &"", from = null)    (host) from: where the hit
+##                                      came from (a Vector3), for a kind with a shield;
+##                                      without it the shield does nothing
 ##   push(id, metres, by = 0)                    (host) back down the road; negative pulls forward
 ##   pull(center, radius, metres, by = 0)        (host) every spirit within radius, seen from
 ##                                               above, toward center over suck_seconds
 ##   slow(id, factor, seconds)                   (host) strongest wins
+##   ward(id, factor, seconds)                   (host) a veil: whatever has a source that
+##                                               begins with "toren." does this share of its
+##                                               damage. A ball does not care. Strongest wins
+##   shield(id, factor, seconds)                 (host) whatever hurts it, ball or tower, does
+##                                               `factor` of its damage meanwhile
+##   burn(id, dps, seconds, by = 0, source = "bal.vuur")  (host) damage a second;
+##                                               strongest wins
 ##   clear()                                     (host) no rewards, no events
+##  For who gives a kind its trick (modules/streken):
+##   pace(id, factor, seconds)                   (host) it walks at this share of its speed;
+##                                               0 stands, above 1 hurries. The last call counts
+##   stray(id, offset)                           (host) it is this far from its place on the
+##                                               road, in metres in the world; Vector3.ZERO is
+##                                               back on it. Balls and towers find it there
+##   stray_of(id) -> Vector3                     road_position_of(id) -> Vector3 or null (its
+##                                               place on the road, at the ground)
+##   act(id, name)                               (host) what its body does, one of ACTS; &""
+##                                               is walking
+##   act_of(id) -> StringName
+##   face(id, point)                             (host) it looks at a point (a Vector3), or
+##                                               null: along its road again
+##   carry(id, stof)                             (host) what it holds: one of STOFFEN or ""
+##   carried_by(id) -> String                    standing(id) -> bool
+##   lane_of(id) -> int                          the road it walks
+## A spirit's trick lives in the state stream (act, offset, facing, burden), so
+## whoever joins late sees it too.
+##
 ## Uses services "arena" (the pads), "balls" (ball hits, host), "stroke"
 ## (boost, host) and "mods"
 ## ("slag.schade", "slag.doorslag", "slag.inslag" a fraction on the impact
-## radius, "slag.zuig" a fraction on the pull of an impact; owner the striker).
+## radius, "slag.zuig" a fraction on the pull of an impact, and the spirits on
+## a ball, below; owner the striker).
 ## Bus: emits "mob.spawned" {id, kind, pos}, "mob.hit" {id, kind, pos, amount,
 ## by, source, left}, "mob.died" {id, kind, pos, by, source, reward},
 ## "mob.leaked" {id, kind, pos, steals}, "mob.pushed" {id, pos, metres} and
 ## "mob.impact" {pos, radius, by, smak} and, for a direct hit of a struck ball
 ## and just before its "mob.hit", "mob.struck" {id, pos, by, stroke, amount,
-## flown, rolled, heat} on every peer. Listens to
+## flown, rolled, heat}, and on every peer "mob.blocked" {id, kind, pos, by,
+## amount} (a shield took most of a hit), "mob.burning" {id, pos, seconds, by},
+## "mob.arc" {id, from, pos, by, amount} (lightning jumped to it), "mob.burst"
+## {pos, radius, by, amount} and "mob.chained" {ball, pos, to, by, left}.
+## Listens to
 ## "arena.loaded", "stroke.struck" (who struck which ball), "ball.landed"
 ## (host) and "match.reset" (the host clears).
 ## Net: set "geesten" (spawn and despawn, current state for late joiners),
-## stream "geesten.state" (id, distance, offset, hp, flags for every spirit),
+## stream "geesten.state" (id, distance, offset, hp, flags and act for every
+## spirit, and where it strays and looks when it does),
 ## events "geesten:fx" (hits and pushes, batched), "geesten:end" (died or
 ## leaked, just before the despawn) and "geesten:impact".
 ##
@@ -74,6 +110,24 @@ extends "res://core/module.gd"
 ## source "slag.inslag". A spirit hit directly takes the greater of the hit and
 ## its impact, not both: the impact only adds what the hit fell short of it. A
 ## ball that touches a spirit slower than min_hit_speed explodes without a hit.
+##
+## What a player's bonuses put on a ball (host; read from "mods" at the hit):
+##   bal.vuur    the hit burns on for this share of its damage, over burn_seconds
+##   bal.vorst   slows by this share, for frost_seconds
+##   bal.barn    lightning jumps to this many others within arc_reach, each time
+##               the nearest one it has not had, for arc_share of the damage before
+##   slag.ketting  a direct kill turns the ball to the next spirit within
+##               chain_reach, this many times a stroke. A stroke with an impact
+##               ends at its first touch, so it has no chain
+##   slag.jacht  a kill by this player (not by a tower) bursts for this share of
+##               the victim's full health, within hunt_reach. A burst can set
+##               off the next, at most hunt_depth deep and hunts_per_tick a tick
+## Burning, lightning and bursts carry nothing on themselves, and a spirit dies
+## once, so all of it ends.
+##
+## A shield: a kind with `front_share` below 1 takes only that share of a hit
+## from the front. From the side, from behind, from above and from anything
+## with no direction (an impact, fire, lightning) it takes all.
 
 const Layers = preload("res://core/layers.gd")
 const Geest = preload("res://modules/geesten/geest.gd")
@@ -87,7 +141,21 @@ const FX_STRUCK := 2
 ## What a ball does when no stroke says otherwise.
 const PLAIN_BOOST := {"kind": "", "damage": 1.0, "pass": 1.0, "rebound": 1.0, "impact": 0.0,
 		"flown": 0.0, "rolled": 0.0, "heat": 0.0}
-const PER_PACKET := 64
+const PER_PACKET := 48
+const FX_BLOCKED := 3
+const FX_BURNING := 4
+const FX_ARC := 5
+const FX_BURST := 6
+const FX_CHAINED := 7
+## What a body can do. The place in the list crosses the network: add at the end.
+const ACTS: Array[StringName] = [&"", &"loer", &"sprong", &"grijp", &"staar", &"stamp", &"zwaai", &"roep", &"draag"]
+## What a spirit can hold. The place in the list crosses the network.
+const STOFFEN: Array[String] = ["", "ijzer", "turf", "barnsteen"]
+const FLAG_COLD := 1
+const FLAG_WARDED := 2
+const FLAG_BURNING := 4
+const FLAG_STRAYS := 8
+const FLAG_FACES := 16
 
 ## The kinds of spirit (named soorten because kinds() is the service call).
 ## Waves ask for them by id.
@@ -132,6 +200,32 @@ const PER_PACKET := 64
 ## Seconds the pull takes; the impact hurts when it is over.
 @export var suck_seconds := 0.3
 
+@export_group("Spirits on the ball")
+## Seconds that "bal.vuur" burns on.
+@export var burn_seconds := 4.0
+## Seconds between two bites of a fire.
+@export_range(0.1, 2.0, 0.05) var burn_every := 0.5
+## Seconds that "bal.vorst" slows.
+@export var frost_seconds := 2.5
+## Metres that the lightning of "bal.barn" jumps.
+@export var arc_reach := 6.0
+## Share of the damage left after each jump.
+@export_range(0.0, 1.0, 0.05) var arc_share := 0.5
+## Most jumps, whatever the bonuses say.
+@export_range(1, 20) var arc_most := 8
+## Metres within which "slag.ketting" finds the next spirit.
+@export var chain_reach := 14.0
+## Speed of a ball that turns to the next spirit, at least, in m/s.
+@export var chain_speed := 24.0
+## Metres around the victim that "slag.jacht" hurts.
+@export var hunt_reach := 3.5
+## How many bursts deep one kill can go.
+@export_range(1, 10) var hunt_depth := 4
+## Seconds between a kill and its burst.
+@export var hunt_seconds := 0.12
+## Bursts worked out in one physics tick; the rest wait for the next.
+@export_range(1, 20) var hunts_per_tick := 4
+
 @export_group("Pushes")
 ## A push or a knock slides the spirit over roughly this many seconds.
 @export var slide_seconds := 0.22
@@ -171,6 +265,9 @@ var _cache_ids := PackedInt32Array()
 var _cache_x := PackedFloat32Array()
 var _cache_z := PackedFloat32Array()
 var _cache_d := PackedFloat32Array()
+var _chains: Dictionary = {}    # host: ball id -> times it turned to a next spirit
+var _hunts: Array[Dictionary] = []  # host: bursts to come: {pos, amount, by, depth, at}
+var _hunt_deep := 0             # host: how deep the burst is that hurts now
 var _fx_accum := 0.0
 var _clock := 0.0
 
@@ -212,11 +309,16 @@ func info(kind: String) -> Dictionary:
 	return {
 		"id": soort.id, "label": soort.label, "hp": soort.hp, "speed": soort.speed,
 		"reward": soort.reward, "steals": soort.steals, "icon": soort.icon,
-		"toughness": soort.toughness, "push_resistance": soort.push_resistance,
+		"toughness": soort.toughness, "push_resistance": soort.push_resistance, "trick": soort.trick,
 	}
 
 
-func spawn(kind: String, lane: int = 0, hp_scale: float = 1.0) -> int:
+func kind_of(id: int) -> String:
+	var geest: Geest = _geesten.get(id)
+	return geest.soort.id if geest != null else ""
+
+
+func spawn(kind: String, lane: int = 0, hp_scale: float = 1.0, distance: float = 0.0) -> int:
 	if not ctx.net.is_host() or _geesten.size() >= max_spirits:
 		return -1
 	var soort: Soort = _by_id.get(kind)
@@ -226,7 +328,7 @@ func spawn(kind: String, lane: int = 0, hp_scale: float = 1.0) -> int:
 	var half: float = pad.width * 0.5 * soort.spread
 	var health := maxf(soort.hp * hp_scale, 1.0)
 	return _set.spawn({
-		"k": kind, "l": lane, "d": 0.0, "o": randf_range(-half, half),
+		"k": kind, "l": lane, "d": clampf(distance, 0.0, maxf(pad.length() - 0.5, 0.0)), "o": randf_range(-half, half),
 		"hp": health, "mhp": health, "s": randf() * TAU,
 	})
 
@@ -303,12 +405,23 @@ func first_in_range(center: Vector3, radius: float) -> int:
 	return best
 
 
-func damage(id: int, amount: float, by: int = 0, source: StringName = &"") -> void:
+func damage(id: int, amount: float, by: int = 0, source: StringName = &"", from: Variant = null) -> void:
 	if not ctx.net.is_host() or amount <= 0.0:
 		return
 	var geest: Geest = _geesten.get(id)
 	if geest == null or geest.ending:
 		return
+	var tower := String(source).begins_with("toren.")
+	if tower and geest.ward_left > 0.0:
+		amount *= geest.ward_factor
+	if geest.shield_left > 0.0:
+		amount *= geest.shield_factor
+		if amount <= 0.0:
+			_tell([FX_BLOCKED, id, 0.0, by])
+			return
+	if from is Vector3 and geest.shields(from):
+		amount *= geest.soort.front_share
+		_tell([FX_BLOCKED, id, amount, by])
 	geest.hp = maxf(geest.hp - amount, 0.0)
 	geest.hit_fx(amount)
 	_fx_out.append([FX_HIT, id, amount, by, String(source), geest.hp])
@@ -317,7 +430,119 @@ func damage(id: int, amount: float, by: int = 0, source: StringName = &"") -> vo
 		"by": by, "source": source, "left": geest.hp,
 	})
 	if geest.hp <= 0.0 and not geest.ending:
+		if not tower:
+			_plan_hunt(geest, by)
 		_end(geest, END_DIED, by, source)
+
+
+func ward(id: int, factor: float, seconds: float) -> void:
+	var geest: Geest = _geesten.get(id)
+	if geest == null or not ctx.net.is_host() or seconds <= 0.0:
+		return
+	factor = clampf(factor, 0.0, 1.0)
+	if geest.ward_left <= 0.0 or factor < geest.ward_factor - 0.001:
+		geest.ward_factor = factor
+		geest.ward_left = seconds
+	elif absf(factor - geest.ward_factor) <= 0.001:
+		geest.ward_left = maxf(geest.ward_left, seconds)
+	geest.warded = true
+
+
+func shield(id: int, factor: float, seconds: float) -> void:
+	var geest: Geest = _geesten.get(id)
+	if geest != null and ctx.net.is_host():
+		geest.shield_factor = clampf(factor, 0.0, 1.0)
+		geest.shield_left = maxf(seconds, 0.0)
+
+
+func burn(id: int, dps: float, seconds: float, by: int = 0, source: StringName = &"bal.vuur") -> void:
+	var geest: Geest = _geesten.get(id)
+	if geest == null or geest.ending or not ctx.net.is_host() or dps <= 0.0 or seconds <= 0.0:
+		return
+	if geest.burn_left > 0.0 and dps < geest.burn_dps - 0.001:
+		return
+	if geest.burn_left <= 0.0:
+		geest.burn_next = burn_every
+	geest.burn_dps = dps
+	geest.burn_left = seconds
+	geest.burn_by = by
+	geest.burn_source = source
+	geest.burning = true
+	_tell([FX_BURNING, id, seconds, by])
+
+
+# --- service: what a trick needs --------------------------------------------
+
+func pace(id: int, factor: float, seconds: float) -> void:
+	var geest: Geest = _geesten.get(id)
+	if geest != null and ctx.net.is_host():
+		geest.pace_factor = maxf(factor, 0.0)
+		geest.pace_left = maxf(seconds, 0.0)
+
+
+func stray(id: int, offset: Vector3) -> void:
+	var geest: Geest = _geesten.get(id)
+	if geest != null and ctx.net.is_host():
+		geest.stray = offset
+
+
+func stray_of(id: int) -> Vector3:
+	var geest: Geest = _geesten.get(id)
+	return geest.stray if geest != null else Vector3.ZERO
+
+
+func road_position_of(id: int) -> Variant:
+	var geest: Geest = _geesten.get(id)
+	if geest == null or geest.pad == null:
+		return null
+	return geest.origin_at(geest.d, geest.o) - Vector3.UP * geest.soort.hover_height
+
+
+func act(id: int, what: StringName) -> void:
+	var geest: Geest = _geesten.get(id)
+	if geest == null or not ctx.net.is_host():
+		return
+	if not ACTS.has(what):
+		push_error("[geesten] no act '%s'" % what)
+		return
+	geest.act = what
+
+
+func act_of(id: int) -> StringName:
+	var geest: Geest = _geesten.get(id)
+	return geest.act if geest != null else &""
+
+
+func face(id: int, point: Variant) -> void:
+	var geest: Geest = _geesten.get(id)
+	if geest == null or not ctx.net.is_host():
+		return
+	geest.faces = point is Vector3
+	if geest.faces:
+		var to: Vector3 = (point as Vector3) - geest.centre
+		if to.x * to.x + to.z * to.z > 0.0001:
+			geest.face_yaw = atan2(to.x, to.z)
+
+
+func carry(id: int, stof: String) -> void:
+	var geest: Geest = _geesten.get(id)
+	if geest != null and ctx.net.is_host():
+		geest.burden = maxi(STOFFEN.find(stof), 0)
+
+
+func carried_by(id: int) -> String:
+	var geest: Geest = _geesten.get(id)
+	return STOFFEN[geest.burden] if geest != null else ""
+
+
+func lane_of(id: int) -> int:
+	var geest: Geest = _geesten.get(id)
+	return geest.lane if geest != null else 0
+
+
+func standing(id: int) -> bool:
+	var geest: Geest = _geesten.get(id)
+	return geest != null and geest.stands
 
 
 func push(id: int, metres: float, _by: int = 0) -> void:
@@ -376,6 +601,7 @@ func clear() -> void:
 		return
 	_fx_out.clear()
 	_impacts.clear()
+	_hunts.clear()
 	for id: int in _geesten.keys():
 		_set.despawn(id)
 
@@ -423,6 +649,8 @@ func _physics_process(delta: float) -> void:
 	for geest in leaked:
 		if not geest.ending:
 			_end(geest, END_LEAKED, 0, &"")
+	_burn_all(delta)
+	_hunt_due()
 	_hurt_due()
 	_test_balls()
 	_fx_accum += delta
@@ -441,10 +669,20 @@ func _step(geest: Geest, delta: float) -> void:
 		if geest.slow_left <= 0.0:
 			geest.slow_factor = 1.0
 			geest.cold = false
-	var pace := soort.speed * geest.slow_factor * delta
-	var stride := pace * geest.surge_at(geest.t)
+	geest.shield_left = maxf(geest.shield_left - delta, 0.0)
+	if geest.ward_left > 0.0:
+		geest.ward_left -= delta
+		if geest.ward_left <= 0.0:
+			geest.ward_factor = 1.0
+			geest.warded = false
+	var hurry := 1.0
+	if geest.pace_left > 0.0:
+		geest.pace_left -= delta
+		hurry = geest.pace_factor
+	var step_length := soort.speed * geest.slow_factor * hurry * delta
+	var stride := step_length * geest.surge_at(geest.t)
 	if geest.stands:
-		stride = _to_post(geest, pace, delta)
+		stride = _to_post(geest, step_length, delta)
 	geest.d += stride
 	geest.walked += absf(stride)
 	# A push slides it back smoothly: each tick a share of what is left.
@@ -467,23 +705,141 @@ func _step(geest: Geest, delta: float) -> void:
 		geest.d += step.x
 		geest.base_o += step.y
 	geest.d = maxf(geest.d, 0.0)
-	var sway := 0.0 if geest.stands else geest.sway_at(geest.t)
+	# One that is up to something stands or goes straight.
+	var sway := 0.0 if geest.stands or geest.act != &"" else geest.sway_at(geest.t)
+	geest.sway_now = move_toward(geest.sway_now, sway, 3.0 * delta) if not geest.stands else 0.0
+	sway = geest.sway_now
 	geest.o = clampf(geest.base_o + sway, -half, half)
-	geest.centre = geest.origin_at(geest.d, geest.o) + Vector3.UP * geest.centre_height
+	geest.prev_stray = geest.shown_stray
+	geest.shown_stray = geest.stray
+	geest.centre = geest.origin_at(geest.d, geest.o) + geest.stray + Vector3.UP * geest.centre_height
+
+
+## Host: every fire bites once per burn_every.
+func _burn_all(delta: float) -> void:
+	for id: int in _geesten.keys():
+		var geest: Geest = _geesten.get(id)
+		if geest == null or geest.burn_left <= 0.0:
+			continue
+		geest.burn_left -= delta
+		geest.burn_next -= delta
+		var over := geest.burn_left <= 0.0
+		if geest.burn_next <= 0.0 or over:
+			var bite := geest.burn_dps * (burn_every - maxf(geest.burn_next, 0.0))
+			geest.burn_next += burn_every
+			if over:
+				geest.burning = false
+			damage(id, bite, geest.burn_by, geest.burn_source)
+
+
+## Host: a spirit that a player with slag.jacht beat will burst.
+func _plan_hunt(geest: Geest, by: int) -> void:
+	var share := _mod(by, &"slag.jacht")
+	if share <= 0.0 or by == 0 or _hunt_deep >= hunt_depth:
+		return
+	_hunts.append({"pos": geest.centre, "amount": geest.max_hp * share, "by": by,
+			"depth": _hunt_deep + 1, "at": _clock + maxf(hunt_seconds, 0.0)})
+
+
+func _hunt_due() -> void:
+	var left := hunts_per_tick
+	while left > 0 and not _hunts.is_empty() and float(_hunts[0]["at"]) <= _clock:
+		left -= 1
+		var hunt: Dictionary = _hunts.pop_front()
+		var at: Vector3 = hunt["pos"]
+		_tell([FX_BURST, at, hunt_reach, hunt["by"], hunt["amount"]])
+		_hunt_deep = int(hunt["depth"])
+		for id in in_range(at, hunt_reach):
+			damage(id, float(hunt["amount"]), int(hunt["by"]), &"slag.jacht")
+		_hunt_deep = 0
+
+
+## Host: what the striker's spirits add to a direct hit of a ball.
+func _ball_spirits(geest: Geest, amount: float, by: int) -> void:
+	var id := geest.id
+	var at := geest.centre
+	var fire := _mod(by, &"bal.vuur")
+	if fire > 0.0:
+		burn(id, amount * fire / maxf(burn_seconds, 0.1), burn_seconds, by)
+	var frost := _mod(by, &"bal.vorst")
+	if frost > 0.0:
+		slow(id, 1.0 - minf(frost, 0.95), frost_seconds)
+	var jumps := mini(roundi(_mod(by, &"bal.barn")), arc_most)
+	var had := {id: true}
+	for jump in jumps:
+		amount *= arc_share
+		var next := _nearest(at, arc_reach, had)
+		if next < 0:
+			return
+		had[next] = true
+		var to: Vector3 = (_geesten[next] as Geest).centre
+		_tell([FX_ARC, next, at, to, by, amount])
+		damage(next, amount, by, &"bal.barn")
+		at = to
+
+
+## Host: after a kill the ball turns to the next spirit, if its striker may
+## still do that with this stroke.
+func _chain(ball_id: int, body: RigidBody3D, at: Vector3, by: int) -> void:
+	var most := roundi(_mod(by, &"slag.ketting"))
+	var used: int = _chains.get(ball_id, 0)
+	if used >= most:
+		return
+	var balls := ctx.service(&"balls")
+	if balls == null or balls.ball_position(ball_id) == null or not balls.has_method("deflect_ball"):
+		return
+	var next := _nearest(at, chain_reach, {})
+	if next < 0:
+		return
+	_chains[ball_id] = used + 1
+	_spent.erase(ball_id)
+	_cooldown.erase(Vector2i(ball_id, next))
+	var target: Geest = _geesten[next]
+	var from: Vector3 = balls.ball_position(ball_id)
+	var speed := maxf(body.linear_velocity.length() if body != null else 0.0, chain_speed)
+	var seconds := from.distance_to(target.centre) / speed
+	# Lead it, and hold it up against gravity on the way.
+	var lead := target.centre
+	if target.pad != null and not target.stands:
+		lead += (target.pad.forward_at(target.d) as Vector3) * target.soort.speed * target.slow_factor * seconds
+	var fall := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+	var velocity := (lead - from) / maxf(seconds, 0.02) + Vector3.UP * fall * seconds * 0.5
+	balls.deflect_ball(ball_id, velocity)
+	_tell([FX_CHAINED, ball_id, from, target.centre, by, most - used - 1])
+
+
+## The spirit nearest to a point within `reach`, not one of `had`; or -1.
+func _nearest(at: Vector3, reach: float, had: Dictionary) -> int:
+	var best := -1
+	var best_far := reach * reach
+	for id: int in _geesten:
+		var geest: Geest = _geesten[id]
+		if had.has(id) or geest.ending or geest.pad == null:
+			continue
+		var far := geest.centre.distance_squared_to(at)
+		if far <= best_far:
+			best_far = far
+			best = id
+	return best
+
+
+func _mod(owner_id: int, key: StringName) -> float:
+	var mods := ctx.service(&"mods")
+	return float(mods.total(owner_id, key)) if mods != null and mods.has_method("total") else 0.0
 
 
 ## Host: how far a spirit that stands walks along its road this tick: toward
 ## its post and no further, once nothing moves it and it has rested. Brings it
 ## back sideways too.
-func _to_post(geest: Geest, pace: float, delta: float) -> float:
+func _to_post(geest: Geest, most: float, delta: float) -> float:
 	if absf(geest.slide_d) > 0.01 or absf(geest.slide_o) > 0.01 or geest.pull_left > 0.0:
 		geest.rest_left = post_rest_seconds
 		return 0.0
 	if geest.rest_left > 0.0:
 		geest.rest_left -= delta
 		return 0.0
-	geest.base_o = move_toward(geest.base_o, geest.post_o, pace)
-	return clampf(geest.post_d - geest.d, -pace, pace)
+	geest.base_o = move_toward(geest.base_o, geest.post_o, most)
+	return clampf(geest.post_d - geest.d, -most, most)
 
 
 func _end(geest: Geest, how: int, by: int, source: StringName) -> void:
@@ -536,6 +892,7 @@ func _test_balls() -> void:
 			_striker.erase(ball_id)
 			_armed.erase(ball_id)
 			_spent.erase(ball_id)
+			_chains.erase(ball_id)
 	if _cooldown.size() > 512:
 		for key: Vector2i in _cooldown.keys():
 			if float(_cooldown[key]) < _clock:
@@ -582,6 +939,10 @@ func _ball_touch(geest: Geest, ball_id: int, body: RigidBody3D) -> void:
 	var direction := velocity / speed
 	var soort := geest.soort
 	var toughness := soort.toughness * float(boost["pass"])
+	var came_from := geest.centre - direction * 4.0
+	var shielded := geest.shields(came_from)
+	if shielded:
+		toughness *= soort.front_toughness
 	var knock: float
 	if smak > toughness:
 		var left := smak - toughness * pass_cost * (1.0 - spared)
@@ -611,8 +972,15 @@ func _ball_touch(geest: Geest, ball_id: int, body: RigidBody3D) -> void:
 		var told := [FX_STRUCK, geest.id, striker, boost["kind"], amount, boost["flown"], boost["rolled"], boost["heat"]]
 		_fx_out.append(told)
 		_tell_struck(geest, told)
-	damage(geest.id, amount, striker, &"bal")
-	_first_touch(ball_id, touched, smak, geest.id, amount)
+	var at := geest.centre
+	damage(geest.id, amount, striker, &"bal", came_from)
+	# What came through: an impact makes up for what a shield held back.
+	var had := amount * (soort.front_share if shielded else 1.0)
+	_ball_spirits(geest, had, striker)
+	var beaten := geest.ending
+	_first_touch(ball_id, touched, smak, geest.id, had)
+	if beaten:
+		_chain(ball_id, body, at, striker)
 
 
 ## Host: a ball touched something. The first time since its stroke it explodes
@@ -718,6 +1086,32 @@ func _flush_fx() -> void:
 	_fx_out = []
 
 
+## Host: one entry for every peer, this one at once.
+func _tell(entry: Array) -> void:
+	_fx_out.append(entry)
+	_hear(entry)
+
+
+## Every peer: a spirit's own events, from an entry of "geesten:fx".
+func _hear(entry: Array) -> void:
+	match int(entry[0]):
+		FX_BURST:
+			ctx.bus.emit(&"mob.burst", {"pos": entry[1], "radius": entry[2], "by": entry[3], "amount": entry[4]})
+		FX_CHAINED:
+			ctx.bus.emit(&"mob.chained", {"ball": entry[1], "pos": entry[2], "to": entry[3], "by": entry[4], "left": entry[5]})
+		FX_ARC:
+			ctx.bus.emit(&"mob.arc", {"id": entry[1], "from": entry[2], "pos": entry[3], "by": entry[4], "amount": entry[5]})
+		FX_BLOCKED, FX_BURNING:
+			var geest: Geest = _geesten.get(int(entry[1]))
+			if geest == null:
+				return
+			if int(entry[0]) == FX_BLOCKED:
+				ctx.bus.emit(&"mob.blocked", {"id": geest.id, "kind": geest.soort.id, "pos": geest.shield_at(),
+						"by": entry[3], "amount": entry[2]})
+			else:
+				ctx.bus.emit(&"mob.burning", {"id": geest.id, "pos": geest.centre, "seconds": entry[2], "by": entry[3]})
+
+
 # --- every peer ------------------------------------------------------------
 
 func _process(delta: float) -> void:
@@ -727,6 +1121,7 @@ func _process(delta: float) -> void:
 		var fraction := Engine.get_physics_interpolation_fraction()
 		for id: int in _geesten:
 			var geest: Geest = _geesten[id]
+			geest.drawn_stray = geest.prev_stray.lerp(geest.shown_stray, fraction)
 			geest.place(lerpf(geest.prev_d, geest.d, fraction), lerpf(geest.prev_o, geest.o, fraction), delta, false)
 		return
 	var render_tick := ctx.net.host_tick() - delay_ticks
@@ -740,6 +1135,7 @@ func _process(delta: float) -> void:
 		var at := geest.sample(render_tick)
 		geest.d = at.x
 		geest.o = at.y
+		geest.drawn_stray = geest.stray
 		geest.place(at.x, at.y, delta, true)
 
 
@@ -768,6 +1164,12 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	geest.stands = bool(data.get("post", false))
 	geest.post_d = geest.d
 	geest.post_o = geest.o
+	geest.act = data.get("a", &"")
+	geest.stray = data.get("st", Vector3.ZERO)
+	geest.shown_stray = geest.stray
+	geest.prev_stray = geest.stray
+	geest.drawn_stray = geest.stray
+	geest.burden = int(data.get("b", 0))
 	geest.pad = _pad(geest.lane)
 	geest.visible = false
 	geest.name = "Geest%d" % id
@@ -779,11 +1181,11 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	if ctx.net.is_host():
 		raak.body_entered.connect(_on_raak.bind(geest))
 	else:
-		geest.push_sample(ctx.net.host_tick(), geest.d, geest.o)
+		geest.push_sample(ctx.net.host_tick(), geest.d, geest.o, geest.stray)
 	_geesten[id] = geest
 	_cache_dirty = true
 	if geest.pad != null:
-		geest.centre = geest.origin_at(geest.d, geest.o) + Vector3.UP * geest.centre_height
+		geest.centre = geest.origin_at(geest.d, geest.o) + geest.stray + Vector3.UP * geest.centre_height
 		geest.place(geest.d, geest.o, 0.0, false)
 	ctx.bus.emit(&"mob.spawned", {"id": id, "kind": kind, "pos": geest.centre})
 
@@ -804,11 +1206,17 @@ func _refresh(id: int, data: Dictionary) -> Dictionary:
 	fresh["d"] = geest.d
 	fresh["o"] = geest.o
 	fresh["hp"] = geest.hp
+	fresh["a"] = geest.act
+	fresh["st"] = geest.stray
+	fresh["b"] = geest.burden
 	return fresh
 
 
 func _on_fx(_sender: int, payload: Variant) -> void:
 	for entry: Array in payload:
+		if int(entry[0]) >= FX_BLOCKED:
+			_hear(entry)
+			continue
 		var geest: Geest = _geesten.get(int(entry[1]))
 		if geest == null:
 			continue
@@ -851,7 +1259,21 @@ func _announce_end(geest: Geest, how: int, by: int, source: StringName) -> void:
 		ctx.bus.emit(&"mob.leaked", {
 			"id": geest.id, "kind": geest.soort.id, "pos": geest.centre, "steals": geest.soort.steals,
 		})
-		geest.leak_fx()
+		geest.leak_fx(_prize() if geest.visuals else null)
+
+
+## What a spirit that got through carries off, as the level's Have tells; or null.
+func _prize() -> Node3D:
+	var arena := ctx.service(&"arena")
+	if arena == null or not arena.has_method("markers"):
+		return null
+	for have: Variant in arena.markers(&"have"):
+		if have is Have and (have as Have).taken != null:
+			var prize := (have as Have).taken.instantiate() as Node3D
+			if prize != null:
+				prize.scale *= (have as Have).taken_scale
+			return prize
+	return null
 
 
 func _on_arena_loaded(_data: Dictionary) -> void:
@@ -864,6 +1286,7 @@ func _on_struck(data: Dictionary) -> void:
 		_striker[ball] = int(data.get("peer", 0))
 		_armed[ball] = true
 		_spent.erase(ball)
+		_chains.erase(ball)
 
 
 func _on_landed(data: Dictionary) -> void:
@@ -879,6 +1302,7 @@ func _on_reset(_data: Dictionary) -> void:
 	_striker.clear()
 	_armed.clear()
 	_spent.clear()
+	_chains.clear()
 	_cooldown.clear()
 
 
@@ -922,7 +1346,19 @@ func _encode() -> Array:
 		buffer.put_float(geest.d)
 		buffer.put_16(int(clampf(geest.o * 1000.0, -32000.0, 32000.0)))
 		buffer.put_float(geest.hp)
-		buffer.put_u8(1 if geest.cold else 0)
+		var strays := not geest.stray.is_zero_approx()
+		var flags := FLAG_COLD if geest.cold else 0
+		flags |= FLAG_WARDED if geest.warded else 0
+		flags |= FLAG_BURNING if geest.burning else 0
+		flags |= FLAG_STRAYS if strays else 0
+		flags |= FLAG_FACES if geest.faces else 0
+		buffer.put_u8(flags)
+		buffer.put_u8(ACTS.find(geest.act) | geest.burden << 5)
+		if strays:
+			for part in 3:
+				buffer.put_16(int(clampf(geest.stray[part] * 500.0, -32000.0, 32000.0)))
+		if geest.faces:
+			buffer.put_u8(int(wrapf(geest.face_yaw, 0.0, TAU) / TAU * 255.0))
 		count += 1
 		if count == PER_PACKET:
 			packets.append(buffer.data_array)
@@ -936,15 +1372,27 @@ func _encode() -> Array:
 func _decode(bytes: PackedByteArray, host_tick: int) -> void:
 	var buffer := StreamPeerBuffer.new()
 	buffer.data_array = bytes
-	while buffer.get_available_bytes() >= 15:
+	while buffer.get_available_bytes() >= 16:
 		var id := buffer.get_u32()
 		var at_d := buffer.get_float()
 		var at_o := buffer.get_16() / 1000.0
 		var health := buffer.get_float()
 		var flags := buffer.get_u8()
+		var doing := buffer.get_u8()
+		var strays := Vector3.ZERO
+		if flags & FLAG_STRAYS:
+			for part in 3:
+				strays[part] = buffer.get_16() / 500.0
+		var looks := buffer.get_u8() / 255.0 * TAU if flags & FLAG_FACES else 0.0
 		var geest: Geest = _geesten.get(id)
 		if geest == null:
 			continue
-		geest.push_sample(float(host_tick), at_d, at_o)
+		geest.push_sample(float(host_tick), at_d, at_o, strays)
 		geest.hp = health
-		geest.cold = (flags & 1) != 0
+		geest.cold = (flags & FLAG_COLD) != 0
+		geest.warded = (flags & FLAG_WARDED) != 0
+		geest.burning = (flags & FLAG_BURNING) != 0
+		geest.faces = (flags & FLAG_FACES) != 0
+		geest.face_yaw = looks
+		geest.act = ACTS[mini(doing & 31, ACTS.size() - 1)]
+		geest.burden = mini(doing >> 5, STOFFEN.size() - 1)

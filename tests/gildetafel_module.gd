@@ -3,7 +3,7 @@ extends "res://core/module.gd"
 ## real level with a real Gildetafel and the real screens (scherm_los.gd); who
 ## stands where, the phase and the points are stand-ins.
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
 ##       --level=res://tests/gildetafel_baan.tscn --with=test:res://tests/gildetafel_module.gd
 ##
 ## Prints GILDETAFEL PASS or GILDETAFEL FAIL and exits 0 or 1. That a player

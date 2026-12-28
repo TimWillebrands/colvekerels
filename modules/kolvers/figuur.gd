@@ -18,7 +18,8 @@ extends Node3D
 ## After the tree has posed the model this script turns the hips towards
 ## where the kolver runs (the chest keeps facing forward), so strafing and
 ## backing up need no clips of their own, and leans chest and head with the
-## look up or down.
+## look up or down. A dazed kolver's chest and head go round in it, and what
+## `dazed_sign` holds turns around the head: show_dazed() says so.
 
 @export_group("Running")
 ## The speed at which the running clip plays at its own pace, in m/s.
@@ -61,6 +62,18 @@ extends Node3D
 @export_range(0.0, 0.5, 0.01) var windup_hold := 0.12
 ## A gesture does not start again within this many seconds of itself.
 @export_range(0.0, 1.0, 0.01) var gesture_gap := 0.25
+@export_group("Dazed")
+## How far the head and the chest of a dazed kolver go round, in degrees.
+@export_range(0.0, 60.0, 1.0) var daze_head := 26.0
+@export_range(0.0, 45.0, 1.0) var daze_chest := 11.0
+## How many times a second they go round.
+@export_range(0.1, 3.0, 0.05) var daze_turns := 0.9
+## Seconds to get dazed, and to come round.
+@export_range(0.01, 1.0, 0.01) var daze_blend := 0.2
+## What circles the head meanwhile: a scene around its own origin.
+@export var dazed_sign: PackedScene
+## How far above the neck joint it circles.
+@export_range(0.0, 1.0, 0.01) var dazed_sign_height := 0.3
 @export_group("Body")
 ## Height left when crouched, as a share: the kolver squashes the figure this
 ## far on top of the crouch pose, to fit under what its body fits under.
@@ -86,6 +99,10 @@ var _hold := 0.0
 var _turn := 0.0
 var _backward := false
 var _pitch := 0.0
+var _dazed := false
+var _daze := 0.0
+var _daze_time := 0.0
+var _sign: Node3D
 var _gesture_at: Dictionary = {}  # gesture -> seconds since it last started
 var _has: Dictionary = {}  # tree parameter -> bool
 
@@ -148,8 +165,28 @@ func show_motion(planar: Vector2, on_floor: bool, crouched: bool, pitch: float, 
 		_windup = maxf(_windup - delta / windup_release, wound)
 	_put(&"parameters/spannen/blend_amount", pow(_windup, windup_curve))
 
+	_daze = _toward(_daze, 1.0 if _dazed else 0.0, delta, daze_blend)
+	_daze_time = _daze_time + delta if _daze > 0.0 else 0.0
+	if _sign != null:
+		_sign.rotation.y = -_daze_time * TAU * daze_turns
+
 	for gesture: StringName in _gesture_at:
 		_gesture_at[gesture] += delta
+
+
+## Whether the kolver is dazed: it sways and sees things circle until told
+## otherwise.
+func show_dazed(on: bool) -> void:
+	if on == _dazed:
+		return
+	_dazed = on
+	if _sign != null:
+		_sign.queue_free()
+		_sign = null
+	if on and dazed_sign != null and _head != null:
+		_sign = dazed_sign.instantiate() as Node3D
+		_head.add_child(_sign)
+		_sign.position.y = dazed_sign_height
 
 
 ## Play a one-shot gesture: the name of a OneShot node in the tree.
@@ -184,7 +221,7 @@ func clips() -> PackedStringArray:
 
 ## What the tree shows now, for tests and the debug overlay.
 func state() -> Dictionary:
-	return {"move": _move, "crouch": _crouch, "air": _air, "windup": _windup, "turn": _turn, "backward": _backward}
+	return {"move": _move, "crouch": _crouch, "air": _air, "windup": _windup, "turn": _turn, "backward": _backward, "dazed": _daze}
 
 
 func _after_clips() -> void:
@@ -199,6 +236,14 @@ func _after_clips() -> void:
 		_chest.basis = _chest.basis * Basis(Vector3.RIGHT, -_pitch * chest_lean * upright)
 	if _head != null and head_nod > 0.0:
 		_head.basis = _head.basis * Basis(Vector3.RIGHT, -_pitch * head_nod)
+	if _daze > 0.0:
+		var round := _daze_time * TAU * daze_turns
+		var way := Vector3(cos(round), 0.0, sin(round))
+		if _chest != null:
+			_chest.basis = _chest.basis * Basis(way, deg_to_rad(daze_chest) * _daze)
+		if _head != null:
+			# The head comes a little after the chest.
+			_head.basis = _head.basis * Basis(way.rotated(Vector3.UP, 0.7), deg_to_rad(daze_head) * _daze)
 
 
 func _toward(from: float, to: float, delta: float, seconds: float) -> float:

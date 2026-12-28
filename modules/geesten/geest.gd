@@ -3,13 +3,22 @@ extends Node3D
 ## host from its own simulation, on clients from the stream. This script keeps
 ## the per-spirit state and does what belongs to the body itself: floating,
 ## bobbing, swaying, facing, the hit flash and squash, the cold tint, the
-## health bar, and the way it goes (shrinks away, or whisks off with a cheese).
+## health bar, and the way it goes (shrinks away, or whisks off with what it took).
 ##
 ## The scene: `Lijf` holds what you see (a model facing +Z); `Midden` marks
 ## the middle of the body, where towers aim; `Raak` is the Area3D balls are
-## tested against. Its cylinder should reach from the road to the top of the
+## tested against. Optional: `Lijf/Buit` holds one node per stof (Ijzer, Turf,
+## Barnsteen), shown while it carries one. Its cylinder should reach from the road to the top of the
 ## head, so a rolling ball bowls the spirit, and be a little generous sideways.
+##
+## A model with an AnimationPlayer (Theatre acts) plays `loop` while it walks,
+## as fast as it goes, and the act of its trick by name (geesten.gd, ACTS). An
+## act the model lacks is a pose of the whole body, made here, so every trick
+## is told before it falls. Of a model that breaks, a node whose name begins
+## with `Heel66` is there above 66% health and one that begins with `Stuk66`
+## from there down; any number of percent will do.
 
+const Palet = preload("res://sfeer/palet.gd")
 const Clock = preload("res://core/clock.gd")
 const Soort = preload("res://modules/geesten/geest_soort.gd")
 
@@ -23,6 +32,18 @@ const Soort = preload("res://modules/geesten/geest_soort.gd")
 @export var bar_gap := 0.35
 ## Width of the health bar at full health, in metres.
 @export var bar_width := 0.9
+## Height of the health bar, in metres.
+@export var bar_height := 0.09
+## Show the bar from the start, not only once it is hurt. For a boss.
+@export var bar_always := false
+## Shares of its health at which the bar has a notch: the phases of a boss.
+@export var bar_marks: PackedFloat32Array = []
+## Metres it covers in one round of its walk: the walk is played this fast.
+@export var stride := 1.4
+## The veil of a wit wief over it: a faint shine.
+@export var ward_color := Color(0.31, 0.84, 0.78, 0.22)
+## The tint while it burns.
+@export var burn_color := Color(1.0, 0.45, 0.1, 0.5)
 @export_group("Glow")
 ## How strongly the body gives off a faint cyan inner light, so a spirit
 ## reads from afar in warm light. Its cyan parts always glow at eye_glow.
@@ -46,8 +67,17 @@ var max_hp := 1.0
 var cold := false
 ## The middle of the body in the world (simulated on the host, drawn on clients).
 var centre := Vector3.ZERO
-## Set once it is beaten or has left with the cheese; it then frees itself.
+## Set once it is beaten or has left with what it took; it then frees itself.
 var ending := false
+## What its body does (geesten.gd, ACTS); &"" is walking.
+var act: StringName = &""
+var warded := false
+var burning := false
+var stray := Vector3.ZERO        # how far it is from its place on the road
+var drawn_stray := Vector3.ZERO  # the same, as drawn this frame
+var faces := false               # it looks where face_yaw says, not along its road
+var face_yaw := 0.0
+var burden := 0                  # what it carries (geesten.gd, STOFFEN)
 
 # Host simulation.
 var t := 0.0
@@ -65,6 +95,20 @@ var stands := false      # it stands at a post instead of walking its road
 var post_d := 0.0        # the post: distance along the road
 var post_o := 0.0        # and offset
 var rest_left := 0.0     # seconds it still stays where it was moved to
+var ward_factor := 1.0
+var ward_left := 0.0
+var shield_factor := 1.0
+var shield_left := 0.0
+var burn_dps := 0.0
+var burn_left := 0.0
+var burn_next := 0.0
+var burn_by := 0
+var burn_source: StringName = &"bal.vuur"
+var pace_factor := 1.0
+var pace_left := 0.0
+var sway_now := 0.0
+var shown_stray := Vector3.ZERO
+var prev_stray := Vector3.ZERO
 var prev_d := 0.0
 var prev_o := 0.0
 
@@ -78,6 +122,7 @@ var hit_top := 1.8
 var _ticks: PackedFloat64Array = []
 var _ds: PackedFloat32Array = []
 var _os: PackedFloat32Array = []
+var _strays: PackedVector3Array = []
 
 var _yaw := 0.0
 var _yaw_set := false
@@ -89,6 +134,14 @@ var _bar_fill: MeshInstance3D
 var _bar_fill_mesh: QuadMesh
 var _shown_fraction := -1.0
 var _lean := 0.0
+var _player: AnimationPlayer
+var _act_shown: StringName = &"-"
+var _act_since := 0.0
+var _seen_at := Vector3.ZERO
+var _seen_pace := 0.0
+var _burden_shown := 0
+var _wear: Array[Dictionary] = []  # {node, at, whole}
+var _hit_scale := Vector3.ONE
 
 @onready var lijf: Node3D = $Lijf
 @onready var raak: Area3D = $Raak
@@ -115,6 +168,11 @@ func _ready() -> void:
 	if midden != null:
 		centre_height = midden.position.y
 	if visuals:
+		var players := lijf.find_children("*", "AnimationPlayer", true, false)
+		if not players.is_empty():
+			_player = players[0]
+		_find_wear()
+		_show_burden()
 		_make_overlay()
 		_make_bar()
 		_light_up()
@@ -139,30 +197,56 @@ func origin_at(at_d: float, at_o: float) -> Vector3:
 	return pad.point_at(at_d) + pad.side_at(at_d) * at_o + Vector3.UP * soort.hover_height
 
 
+## True when a hit that comes from this point in the world meets its shield.
+func shields(from: Vector3) -> bool:
+	if soort.front_share >= 1.0 or pad == null:
+		return false
+	var to := from - centre
+	var flat := Vector2(to.x, to.z)
+	if flat.length() < 0.05 or rad_to_deg(atan2(to.y, flat.length())) > soort.front_over_deg:
+		return false
+	var ahead := _facing()
+	return absf(flat.angle_to(Vector2(ahead.x, ahead.z))) <= deg_to_rad(soort.front_arc_deg * 0.5)
+
+
+## The middle of its shield in the world.
+func shield_at() -> Vector3:
+	return centre + _facing() * radius if pad != null else centre
+
+
+func _facing() -> Vector3:
+	return Vector3(sin(face_yaw), 0.0, cos(face_yaw)) if faces else pad.forward_at(d)
+
+
 # --- client interpolation ----------------------------------------------------
 
-func push_sample(tick: float, sample_d: float, sample_o: float) -> void:
+func push_sample(tick: float, sample_d: float, sample_o: float, sample_stray: Vector3 = Vector3.ZERO) -> void:
 	var count := _ticks.size()
 	if count > 0 and tick <= _ticks[count - 1]:
 		if tick == _ticks[count - 1]:
 			_ds[count - 1] = sample_d
 			_os[count - 1] = sample_o
+			_strays[count - 1] = sample_stray
 		return
 	_ticks.append(tick)
 	_ds.append(sample_d)
 	_os.append(sample_o)
+	_strays.append(sample_stray)
 	if _ticks.size() > 8:
 		_ticks.remove_at(0)
 		_ds.remove_at(0)
 		_os.remove_at(0)
+		_strays.remove_at(0)
 
 
-## Returns (d, o) at a host tick, interpolated, or a short guess past the newest.
+## Returns (d, o) at a host tick, interpolated, or a short guess past the
+## newest, and sets `stray` to what it was then.
 func sample(tick: float) -> Vector2:
 	var count := _ticks.size()
 	if count == 0:
 		return Vector2(d, o)
 	if tick >= _ticks[count - 1]:
+		stray = _strays[count - 1]
 		if count >= 2:
 			# Carry on at the last known pace for a few ticks, no further.
 			var span := _ticks[count - 1] - _ticks[count - 2]
@@ -172,12 +256,14 @@ func sample(tick: float) -> Vector2:
 				return Vector2(_ds[count - 1] + pace * ahead, _os[count - 1])
 		return Vector2(_ds[count - 1], _os[count - 1])
 	if tick <= _ticks[0]:
+		stray = _strays[0]
 		return Vector2(_ds[0], _os[0])
 	for index in range(count - 1, 0, -1):
 		if _ticks[index - 1] <= tick:
 			var a := _ticks[index - 1]
 			var b := _ticks[index]
 			var weight := (tick - a) / (b - a) if b > a else 1.0
+			stray = _strays[index - 1].lerp(_strays[index], weight)
 			return Vector2(lerpf(_ds[index - 1], _ds[index], weight), lerpf(_os[index - 1], _os[index], weight))
 	return Vector2(_ds[0], _os[0])
 
@@ -188,20 +274,23 @@ func sample(tick: float) -> Vector2:
 func place(at_d: float, at_o: float, delta: float, set_centre: bool) -> void:
 	if pad == null or ending:
 		return
-	var origin := origin_at(at_d, at_o)
+	var origin := origin_at(at_d, at_o) + drawn_stray
 	if set_centre:
 		centre = origin + Vector3.UP * centre_height
 	var forward: Vector3 = pad.forward_at(at_d)
 	# Look a little ahead along the road so turns are taken smoothly.
 	var ahead: Vector3 = pad.forward_at(at_d + 1.2)
 	var facing := (forward + ahead).normalized()
-	var want := atan2(facing.x, facing.z)
+	var want := face_yaw if faces else atan2(facing.x, facing.z)
 	if not _yaw_set:
 		_yaw = want
 		_yaw_set = true
 	var turn := wrapf(want - _yaw, -PI, PI)
-	_yaw += turn * (1.0 - exp(-soort.turn_rate * delta))
+	_yaw += turn * (1.0 - exp(-(maxf(soort.turn_rate, 12.0) if faces else soort.turn_rate) * delta))
 	_lean = lerpf(_lean, clampf(turn * 2.0, -1.0, 1.0), 1.0 - exp(-4.0 * delta))
+	if delta > 0.0:
+		_seen_pace = lerpf(_seen_pace, Vector2(origin.x - _seen_at.x, origin.z - _seen_at.z).length() / delta, 1.0 - exp(-8.0 * delta))
+	_seen_at = origin
 	global_transform = Transform3D(Basis(Vector3.UP, _yaw), origin)
 	visible = true
 
@@ -211,17 +300,93 @@ func _process(delta: float) -> void:
 		return
 	var now := Clock.now()
 	var bob := sin(now * TAU * soort.bob_speed + phase) * soort.bob_height
-	lijf.position.y = bob
 	var roll := deg_to_rad(soort.waddle_deg) * sin(now * TAU * soort.bob_speed * 0.5 + phase)
-	lijf.rotation = Vector3(0.0, 0.0, roll - _lean * deg_to_rad(soort.lean_deg))
+	var pose := _play_act(now)
+	lijf.position = Vector3(0.0, bob + pose.position.y, pose.position.z)
+	lijf.rotation = Vector3(pose.rotation.x, pose.rotation.y, roll - _lean * deg_to_rad(soort.lean_deg))
+	lijf.scale = _hit_scale * pose.size
 	if _flash > 0.0:
 		_flash = maxf(_flash - delta / maxf(flash_seconds, 0.01), 0.0)
+	if burden != _burden_shown:
+		_show_burden()
 	_update_tint()
 	_update_bar()
 
 
+## A pose of the whole body.
+class Pose:
+	var position := Vector3.ZERO
+	var rotation := Vector3.ZERO
+	var size := Vector3.ONE
+
+
+## Plays the act its trick asks for. What the model has no act for is posed.
+func _play_act(now: float) -> Pose:
+	if act != _act_shown:
+		_act_shown = act
+		_act_since = now
+		if _player != null:
+			var wanted := act if act != &"" and _player.has_animation(act) else &"loop"
+			if _player.has_animation(wanted):
+				_player.play(wanted, 0.12)
+				if wanted == &"loop":
+					_player.seek(fposmod(phase, 1.0) * _player.current_animation_length)
+	var pose := Pose.new()
+	if _player != null:
+		var walks := _player.current_animation == "loop"
+		_player.speed_scale = clampf(_seen_pace / maxf(stride, 0.1), 0.25, 3.0) if walks and soort.speed > 0.0 else 1.0
+		if act == &"" or _player.has_animation(act):
+			return pose
+	var since := now - _act_since
+	var grow := 1.0 - exp(-7.0 * since)
+	match act:
+		&"loer", &"grijp":
+			pose.size = Vector3(1.0 + 0.12 * grow, 1.0 - 0.28 * grow, 1.0 + 0.12 * grow)
+			pose.rotation.x = 0.22 * grow
+		&"sprong":
+			pose.size = Vector3(0.9, 0.95, 1.2)
+			pose.rotation.x = 0.35
+		&"stamp", &"zwaai":
+			# Up on its toes and leaning back, longer than it takes to look up.
+			pose.rotation.x = -0.32 * grow
+			pose.position.y = 0.3 * grow
+			pose.size = Vector3(1.0 - 0.06 * grow, 1.0 + 0.12 * grow, 1.0 - 0.06 * grow)
+		&"staar", &"roep":
+			pose.rotation.x = -0.15 * grow
+			pose.position.y = 0.03 * sin(since * 40.0)
+	return pose
+
+
+func _find_wear() -> void:
+	for node in lijf.find_children("*", "Node3D", true, false):
+		var called := String(node.name)
+		for start: String in ["Heel", "Stuk"]:
+			if called.begins_with(start) and called.substr(4, 2).is_valid_int():
+				_wear.append({"node": node, "at": float(called.substr(4, 2)) / 100.0, "whole": start == "Heel"})
+	_show_wear(clampf(hp / maxf(max_hp, 0.001), 0.0, 1.0))
+
+
+func _show_wear(fraction: float) -> void:
+	for part in _wear:
+		(part["node"] as Node3D).visible = (fraction > float(part["at"])) == bool(part["whole"])
+
+
+func _show_burden() -> void:
+	_burden_shown = burden
+	var held := get_node_or_null(^"Lijf/Buit")
+	if held == null:
+		return
+	for index in held.get_child_count():
+		(held.get_child(index) as Node3D).visible = index == burden - 1
+
+
 func _update_tint() -> void:
 	var tint := Color(0, 0, 0, 0)
+	if burning:
+		var waver := 0.65 + 0.35 * sin(Clock.now() * 23.0 + phase) * sin(Clock.now() * 13.0)
+		tint = Color(burn_color.r, burn_color.g, burn_color.b, burn_color.a * snappedf(waver, 0.1))
+	elif warded:
+		tint = ward_color
 	if cold:
 		tint = Color(cold_color.r, cold_color.g, cold_color.b, 0.35)
 	if _flash > 0.0:
@@ -240,8 +405,9 @@ func _update_bar() -> void:
 	if is_equal_approx(fraction, _shown_fraction):
 		return
 	_shown_fraction = fraction
-	_bar.visible = fraction < 0.999 and fraction > 0.0
-	_bar_fill_mesh.size = Vector2(bar_width * fraction, 0.09)
+	_show_wear(fraction)
+	_bar.visible = (fraction < 0.999 or bar_always) and fraction > 0.0
+	_bar_fill_mesh.size = Vector2(bar_width * fraction, bar_height)
 	_bar_fill_mesh.center_offset = Vector3(-bar_width * 0.5 + bar_width * fraction * 0.5, 0.0, 0.0)
 
 
@@ -254,8 +420,8 @@ func hit_fx(amount: float) -> void:
 	_flash = 1.0
 	var how := clampf(amount / maxf(max_hp, 1.0) * 2.0, 0.35, 1.0) * squash
 	var tween := create_tween()
-	tween.tween_property(lijf, "scale", Vector3(1.0 + how, 1.0 - how, 1.0 + how), 0.05)
-	tween.tween_property(lijf, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "_hit_scale", Vector3(1.0 + how, 1.0 - how, 1.0 + how), 0.05)
+	tween.tween_property(self, "_hit_scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 ## Beaten: a pop, then it shrinks into nothing as it rises and spins.
@@ -278,17 +444,22 @@ func die_fx() -> void:
 	tween.tween_callback(queue_free)
 
 
-## Reached the market: grabs a cheese and whisks away upward with it.
-func leak_fx() -> void:
+## Reached the end of its road: grabs what it came for and whisks away upward
+## with it. `prize` is what it carries, or null for a small flame.
+func leak_fx(prize: Node3D = null) -> void:
 	ending = true
 	if not visuals:
 		queue_free()
 		return
 	_bar.visible = false
-	var kaas := _make_cheese()
-	kaas.scale = Vector3.ZERO
+	if prize == null:
+		prize = _make_flame()
+	var full := prize.scale
+	prize.position = Vector3(0.0, hit_bottom, radius * 0.9)
+	prize.scale = Vector3.ONE * 0.001
+	lijf.add_child(prize)
 	var tween := create_tween()
-	tween.tween_property(kaas, "scale", Vector3.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(prize, "scale", full, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.parallel().tween_property(lijf, "scale", Vector3(1.2, 0.75, 1.2), 0.12)
 	tween.tween_property(lijf, "scale", Vector3(0.5, 1.6, 0.5), 0.7).set_ease(Tween.EASE_IN)
 	tween.parallel().tween_property(self, "position:y", position.y + 7.0, 0.85).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
@@ -365,7 +536,7 @@ func _make_bar() -> void:
 	add_child(_bar)
 	var back := MeshInstance3D.new()
 	var back_mesh := QuadMesh.new()
-	back_mesh.size = Vector2(bar_width + 0.06, 0.15)
+	back_mesh.size = Vector2(bar_width + 0.06, bar_height + 0.06)
 	back.mesh = back_mesh
 	back.material_override = _bar_material(Color("#2b2a33"), 0)
 	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -376,6 +547,15 @@ func _make_bar() -> void:
 	_bar_fill.material_override = _bar_material(Color("#4fd6c8"), 1)
 	_bar_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_bar.add_child(_bar_fill)
+	for share in bar_marks:
+		var notch := MeshInstance3D.new()
+		var notch_mesh := QuadMesh.new()
+		notch_mesh.size = Vector2(0.05, bar_height + 0.06)
+		notch_mesh.center_offset = Vector3(bar_width * (share - 0.5), 0.0, 0.0)
+		notch.mesh = notch_mesh
+		notch.material_override = _bar_material(Color("#cfc6a8"), 2)
+		notch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_bar.add_child(notch)
 	_bar.visible = false
 
 
@@ -397,19 +577,19 @@ static func _bar_material(color: Color, priority: int) -> StandardMaterial3D:
 	return material
 
 
-func _make_cheese() -> Node3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.22
-	mesh.bottom_radius = 0.22
-	mesh.height = 0.14
-	mesh.radial_segments = 10
-	mesh.rings = 1
+func _make_flame() -> Node3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.14
+	mesh.height = 0.4
+	mesh.radial_segments = 6
+	mesh.rings = 3
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("#f2c230")
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Palet.BARNSTEEN
 	mesh.material = material
-	var kaas := MeshInstance3D.new()
-	kaas.mesh = mesh
-	kaas.position = Vector3(0.0, centre_height, radius * 0.9)
-	kaas.rotation = Vector3(0.4, 0.0, 0.0)
-	lijf.add_child(kaas)
-	return kaas
+	var flame := MeshInstance3D.new()
+	flame.mesh = mesh
+	var holder := Node3D.new()
+	flame.position.y = centre_height - hit_bottom
+	holder.add_child(flame)
+	return holder

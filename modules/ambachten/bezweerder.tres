@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Ambacht" format=3]
+
+[ext_resource type="Script" path="res://modules/ambachten/ambacht.gd" id="1_amb"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/bezweerder.tscn" id="2_look"]
+
+[resource]
+resource_name = "Bezweerder"
+script = ExtResource("1_amb")
+id = "bezweerder"
+label = "Bezweerder"
+motto = "De geesten luisteren naar mij."
+description = "De bal zet in brand: 25% van de klap extra  ·  De bal vertraagt 15%\n10% sneller herstellen  ·  −10% schade met de bal"
+color = Color(0.41960784, 0.29019608, 0.54901961, 1)
+icon = "res://modellen/plaatjes/kolver_bezweerder.png"
+stroke = "rol"
+mods = {
+"bal.vorst": 0.15,
+"bal.vuur": 0.25,
+"slag.herstel": 0.1,
+"slag.schade": -0.1
+}
+look = ExtResource("2_look")

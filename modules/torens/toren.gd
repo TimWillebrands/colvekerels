@@ -11,6 +11,12 @@ extends StaticBody3D
 ##   Rand*  sockets (modules/bouwsels/aansluiting.gd) of kind "rand" on the
 ##           faces of Vorm at deck height, so a deck lies flush against a side.
 ##           A built tower offers them, also while in the scaffold.
+##   Honger  optional Node3D: shown only while the tower is empty, or asleep
+##
+## A tower eats: `stof` says what, `shots_per_ball` how far a ball of it goes.
+## Without food it stops: its fire goes out and its head droops. The torens
+## module counts (feed(), spend()); a scene without a stof never hungers, and
+## in a ruleset without the service "supply" none does.
 ##
 ## The torens module instantiates the scene for a built tower, for the ghost
 ## shown while placing, and once as a template to read the numbers from.
@@ -45,6 +51,39 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 ## How tall it stands, in metres: the space that must be free to build it.
 @export_range(0.5, 12.0, 0.1) var height := 3.6
 
+@export_group("Food")
+## What it eats: a kind of ball. Empty: nothing, it always works.
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "ijzer,turf,barnsteen") var stof := ""
+## What one ball is worth, in shots (or gusts, or whatever it does).
+@export_range(1, 500) var shots_per_ball := 40
+## How many balls fit in it.
+@export_range(1.0, 20.0, 0.5) var balls_max := 3.0
+## How many balls are in it when it is built.
+@export_range(0.0, 20.0, 0.25) var balls_at_start := 1.5
+## Metres beyond its footprint in which it catches a ball of its stof.
+@export_range(0.0, 10.0, 0.1) var catch_margin := 1.8
+## Metres above its top in which it still catches one.
+@export_range(0.0, 10.0, 0.1) var catch_above := 1.5
+## Degrees the head hangs down when it is empty.
+@export_range(0.0, 60.0, 1.0) var droop_deg := 22.0
+
+@export_group("Part in the supply")
+## What it is to the aanvoer module. "molen": strikes balls on. "schuur": the
+## same, but takes in what nobody needs now. "gat": makes the nearest vein
+## faster. Empty: only a mouth.
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "molen,schuur,gat") var role := ""
+## Metres it strikes a ball, before molen.bereik. For a gat: how far from a
+## vein it may stand.
+@export_range(0.0, 150.0, 1.0) var relay_range := 34.0
+## Seconds between two of its strokes, before molen.tempo.
+@export_range(0.1, 30.0, 0.1) var relay_seconds := 1.6
+## How many balls it holds.
+@export_range(0, 200) var hold := 6
+## For a gat: how much faster the vein gives (1: twice as fast).
+@export_range(0.0, 5.0, 0.1) var vein_haste := 1.0
+## Metres above the ground where a struck ball leaves.
+@export_range(0.0, 20.0, 0.1) var relay_height := 2.0
+
 @export_group("Reach")
 ## Metres from its middle, seen from above, in which it notices spirits.
 @export_range(1.0, 60.0, 0.5) var attack_range := 11.0
@@ -61,7 +100,15 @@ var damage_done := 0.0
 ## The torens module, which knows about mods, mobs and the network.
 var torens: Node
 var is_ghost := false
+## Shots left in it. Not used when it eats nothing.
+var food := 0.0
+## Seconds it still sleeps: a mare rode it.
+var asleep_left := 0.0
+## Seconds it still burns brighter after a far ball.
+var glow_left := 0.0
 
+var _fires: Dictionary = {}  # Light3D -> true: the fires that go out
+var _droop := 0.0
 var _visual_rest: Dictionary = {}  # Node3D -> its resting position
 var _scaffold: Node3D
 
@@ -76,6 +123,8 @@ func setup(module: Node, id_in_set: int, data: Dictionary) -> void:
 	is_ready = bool(data.get("ready", false))
 	kills = int(data.get("kills", 0))
 	damage_done = float(data.get("damage", 0.0))
+	food = float(data.get("load", shots_per_ball * balls_at_start * float(torens.food_at_start)))
+	asleep_left = float(data.get("sleep", 0.0))
 	collision_layer = Layers.WORLD
 	collision_mask = 0
 	set_meta(&"tower_id", tower_id)
@@ -87,6 +136,8 @@ func _ready() -> void:
 	for child in get_children():
 		if child is Node3D and not (child is CollisionShape3D or child is Aansluiting):
 			_visual_rest[child] = (child as Node3D).position
+	if not torens.ctx.headless:
+		_find_fires(self)
 	if not is_ready and not torens.ctx.headless:
 		var scene: PackedScene = torens.scaffold_scene
 		if scene != null:
@@ -135,7 +186,72 @@ func _physics_process(delta: float) -> void:
 		if build_left <= 0.0 and torens.ctx.net.is_host():
 			torens.host_tower_built(self)
 		return
-	_work(delta)
+	asleep_left = maxf(asleep_left - delta, 0.0)
+	glow_left = maxf(glow_left - delta, 0.0)
+	var up := awake()
+	_show_awake(up, delta)
+	if up:
+		_work(delta)
+	else:
+		_rest(delta)
+
+
+## Does it work now? Not while it sleeps, nor when it is empty.
+func awake() -> bool:
+	return asleep_left <= 0.0 and (not is_empty() or need_share() > 0.0)
+
+
+## It should have eaten, and has nothing left.
+func is_empty() -> bool:
+	return eats() and food < 1.0
+
+
+## Does it need food here? Only when somebody can bring it.
+func eats() -> bool:
+	return stof != "" and torens != null and torens.has_supply()
+
+
+## The most it can hold, in shots.
+func load_max() -> float:
+	return shots_per_ball * balls_max * maxf(1.0 + torens.team_bonus(&"toren.lading"), 0.1) if torens != null else 0.0
+
+
+## The share of its speed at which it works on when empty (toren.nood).
+func need_share() -> float:
+	return clampf(torens.owner_bonus(builder, &"toren.nood"), 0.0, 1.0) if torens != null else 0.0
+
+
+## How fast it works for what it ate: 1, more while it glows, less when empty.
+func pace() -> float:
+	var out := 1.0
+	if is_empty():
+		out = need_share()
+	if glow_left > 0.0:
+		out *= 1.0 + torens.glow_haste
+	return out
+
+
+func _find_fires(node: Node) -> void:
+	for child in node.get_children():
+		if child is Light3D and (child as Light3D).visible:
+			_fires[child] = true
+		_find_fires(child)
+
+
+## The fire goes out and the head sinks when it stops, and back.
+func _show_awake(up: bool, delta: float) -> void:
+	if headless():
+		return
+	for fire: Light3D in _fires:
+		if is_instance_valid(fire) and fire.visible != up:
+			fire.visible = up
+	var sign_of_hunger := get_node_or_null(^"Honger") as Node3D
+	if sign_of_hunger != null:
+		sign_of_hunger.visible = not up
+	_droop = lerpf(_droop, 0.0 if up else deg_to_rad(droop_deg), 1.0 - exp(-4.0 * delta))
+	var head := get_node_or_null(^"Kop") as Node3D
+	if head != null:
+		head.rotation.x = _droop
 
 
 ## The host says it is finished; on every peer.
@@ -240,4 +356,15 @@ func play_act(_target: int, _target_pos: Vector3, _delay: float) -> void:
 
 
 func _on_finished() -> void:
+	pass
+
+
+## Every physics tick while it sleeps or is empty, on every peer.
+func _rest(_delta: float) -> void:
+	pass
+
+
+## On every peer: a ball it held was struck on to `to` (a mill), or came in.
+## `held` is how many it holds now.
+func show_relay(_to: Vector3, _held: int, _struck: bool) -> void:
 	pass

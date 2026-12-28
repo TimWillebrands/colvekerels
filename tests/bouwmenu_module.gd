@@ -1,7 +1,7 @@
 extends "res://core/module.gd"
 ## Checks the build menu on the frozen test level:
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn \
 ##       --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn \
 ##       --with=bouwmenu:res://modules/bouwmenu/bouwmenu.tscn --with=test:res://tests/bouwmenu_module.gd
 ##
@@ -93,6 +93,7 @@ func _run() -> void:
 	ctx.provide(&"progress", progress)
 	await _frame()
 	await _real(menu, towers, structures, purse, progress)
+	await _dazed(menu)
 	ctx.withdraw(&"treasury")
 	ctx.withdraw(&"progress")
 	await _stand_ins(menu, towers, structures)
@@ -112,7 +113,7 @@ func _real(menu: Object, towers: Object, structures: Object, purse: NepSchatkist
 	var order: Array = menu.get(&"wheel_groups").map(func(group: Resource) -> String: return str(group.get(&"id")))
 	var ids: Array = groups.map(func(group: Dictionary) -> String: return group["id"])
 	_expect("the groups that have kinds, in wheel order", ids == order.filter(func(id: String) -> bool: return ids.has(id)) and not ids.is_empty(), ids)
-	_expect("the wheel ships with torens, basis, glijbanen, navigatie", order == ["torens", "basis", "glijbanen", "navigatie"], order)
+	_expect("the wheel ships with torens, aanvoer, basis, glijbanen, navigatie", order == ["torens", "aanvoer", "basis", "glijbanen", "navigatie"], order)
 	var listed := {}
 	for index in groups.size():
 		var group: Dictionary = groups[index]
@@ -373,6 +374,21 @@ func _near(found: Array, wanted: Array) -> bool:
 func _frame() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+
+## Dazed: what is in hand falls out of it, and nothing can be taken up.
+func _dazed(menu: Object) -> void:
+	menu.pick("pijltoren")
+	_check("a tower in hand", 1.0 if menu.selected() == "pijltoren" else 0.0, 1.0, 0.0)
+	ctx.bus.emit(&"kolver.dazed", {"peer": ctx.net.local_id(), "seconds": 0.3, "by": 0})
+	await _frame()
+	_check("a daze takes it away", 1.0 if menu.selected() == "" else 0.0, 1.0, 0.0)
+	_check("nothing can be taken up", 1.0 if menu.pick("pijltoren") or menu.open_wheel() else 0.0, 0.0, 0.0)
+	for tick in 40:
+		await get_tree().physics_frame
+	_check("until it is over", 1.0 if menu.pick("pijltoren") else 0.0, 1.0, 0.0)
+	menu.pick("")
+	await _frame()
 
 
 func _check(what: String, found: float, wanted: float, margin: float) -> void:

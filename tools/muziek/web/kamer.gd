@@ -20,7 +20,7 @@ func _initialize() -> void:
 	for name in ["rustig", "halverwege", "alles_mis"]:
 		var m := load("res://modules/muziekkamer/wedstrijden/%s.tres" % name) as Schijnwedstrijd
 		var replay := {"name": m.label, "seconds": m.seconds, "waves": m.waves, "start": m.start_share,
-			"ebb": m.ebb_share, "won": m.won, "cheeses": m.cheeses, "points": []}
+			"ebb": m.ebb_share, "won": m.won, "lives": m.lives, "points": []}
 		for i in 501:
 			replay.points.append([roundi(m.spirits.sample(i / 500.0)), roundi(m.leaks.sample(i / 500.0))])
 		data.matches.append(replay)

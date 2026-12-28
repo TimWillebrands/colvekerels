@@ -13,7 +13,7 @@ forget() {
 }
 forget
 trap forget EXIT
-COMMON=(--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn
+COMMON=(--ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn
 	--with=ambachten:res://modules/ambachten/ambachten.tscn
 	--with=aanwas:res://modules/aanwas/aanwas.tscn
 	--with=hoeden:res://modules/hoeden/hoeden.tscn

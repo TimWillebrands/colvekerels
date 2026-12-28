@@ -33,7 +33,8 @@ extends "res://core/module.gd"
 ## Uses "towers" and "structures" (kinds, select, selected), "treasury"
 ## (coins), "progress" (team_nodes, for how a locked kind is unlocked) and
 ## "stroke" (cancel). Every one of them may be missing: a missing source
-## leaves its kinds out.
+## leaves its kinds out. A dazed kolver ("kolvers".dazed_left, "kolver.dazed")
+## builds nothing: what was in hand goes away and the wheel stays shut.
 ##
 ## Service "buildmenu":
 ##   groups() -> Array[Dictionary]   the groups that have kinds, in wheel order:
@@ -152,6 +153,7 @@ func _module_setup() -> void:
 		InputUtil.ensure_key(_slot_action(slot), (KEY_1 + slot) as Key)
 	ctx.bus.on(&"towers.mode", _on_mode)
 	ctx.bus.on(&"structures.mode", _on_mode)
+	ctx.bus.on(&"kolver.dazed", _on_dazed)
 	ctx.provide(&"buildmenu", self)
 
 
@@ -191,6 +193,8 @@ func pick(id: String) -> bool:
 			if owner_service != null and owner_service.has_method("select"):
 				owner_service.select("")
 		return true
+	if _is_dazed():
+		return false
 	var kind := _find_kind(id)
 	if kind.is_empty():
 		return false
@@ -255,7 +259,7 @@ func wheel_open() -> bool:
 
 
 func open_wheel() -> bool:
-	if _open or groups().is_empty():
+	if _open or _is_dazed() or groups().is_empty():
 		return false
 	_open = true
 	_by_key = false
@@ -470,6 +474,20 @@ func _warn_once(id: String, category: StringName) -> void:
 
 
 ## The wheel opens on the group of a kind taken up by any way.
+## Dazed: whatever was in hand falls out of it, and the wheel is gone.
+func _on_dazed(data: Dictionary) -> void:
+	if int(data.get("peer", 0)) != ctx.net.local_id():
+		return
+	close_wheel(false)
+	if selected() != "":
+		pick("")
+
+
+func _is_dazed() -> bool:
+	var kolvers := ctx.service(&"kolvers")
+	return kolvers != null and kolvers.has_method("dazed_left") and float(kolvers.dazed_left(ctx.net.local_id())) > 0.0
+
+
 func _on_mode(data: Dictionary) -> void:
 	var kind := _find_kind(str(data.get("kind", "")))
 	if not kind.is_empty():

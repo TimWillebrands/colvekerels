@@ -1,0 +1,1673 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://bouwdoos/baan.gd" id="1_baan"]
+[ext_resource type="PackedScene" path="res://sfeer/veennacht.tscn" id="2_veennacht"]
+[ext_resource type="Script" path="res://bouwdoos/heuvel.gd" id="3_heuvel"]
+[ext_resource type="Script" path="res://bouwdoos/golving.gd" id="4_golving"]
+[ext_resource type="Script" path="res://bouwdoos/dijk.gd" id="5_dijk"]
+[ext_resource type="Script" path="res://bouwdoos/pad.gd" id="6_pad"]
+[ext_resource type="Script" path="res://bouwdoos/sloot.gd" id="7_sloot"]
+[ext_resource type="Script" path="res://bouwdoos/veld.gd" id="8_veld"]
+[ext_resource type="Script" path="res://bouwdoos/water.gd" id="9_water"]
+[ext_resource type="PackedScene" path="res://sfeer/kerk_stroe.tscn" id="10_kerk_stroe"]
+[ext_resource type="Script" path="res://bouwdoos/model.gd" id="11_model"]
+[ext_resource type="PackedScene" path="res://modellen/dorpeling.glb" id="12_dorpeling"]
+[ext_resource type="Script" path="res://bouwdoos/have.gd" id="13_have"]
+[ext_resource type="Script" path="res://bouwdoos/bouwverbod.gd" id="14_bouwverbod"]
+[ext_resource type="Script" path="res://bouwdoos/gildetafel.gd" id="15_gildetafel"]
+[ext_resource type="Script" path="res://bouwdoos/startplek.gd" id="16_startplek"]
+[ext_resource type="PackedScene" path="res://sfeer/boerderij_schuur.tscn" id="17_boerderij_schuur"]
+[ext_resource type="Script" path="res://bouwdoos/bordje.gd" id="18_bordje"]
+[ext_resource type="PackedScene" path="res://modellen/wegwijzer.glb" id="19_wegwijzer"]
+[ext_resource type="PackedScene" path="res://modellen/put.glb" id="20_put"]
+[ext_resource type="PackedScene" path="res://modellen/kar.glb" id="21_kar"]
+[ext_resource type="PackedScene" path="res://modellen/heg.glb" id="22_heg"]
+[ext_resource type="PackedScene" path="res://modellen/knotwilg.glb" id="23_knotwilg"]
+[ext_resource type="PackedScene" path="res://modellen/ton.glb" id="24_ton"]
+[ext_resource type="PackedScene" path="res://sfeer/boerderij_lang.tscn" id="25_boerderij_lang"]
+[ext_resource type="PackedScene" path="res://modellen/koe.glb" id="26_koe"]
+[ext_resource type="PackedScene" path="res://modellen/fuikenrek.glb" id="27_fuikenrek"]
+[ext_resource type="PackedScene" path="res://modellen/kist.glb" id="28_kist"]
+[ext_resource type="Script" path="res://bouwdoos/ader.gd" id="29_ader"]
+[ext_resource type="PackedScene" path="res://modellen/turfbank.glb" id="30_turfbank"]
+[ext_resource type="PackedScene" path="res://modellen/ijzerbank.glb" id="31_ijzerbank"]
+[ext_resource type="PackedScene" path="res://modellen/barnsteenbult.glb" id="32_barnsteenbult"]
+[ext_resource type="PackedScene" path="res://modellen/knuppelplank.glb" id="33_knuppelplank"]
+[ext_resource type="Script" path="res://bouwdoos/rij.gd" id="34_rij"]
+[ext_resource type="Script" path="res://bouwdoos/op_grond.gd" id="35_op_grond"]
+[ext_resource type="PackedScene" path="res://modellen/dode_boom.glb" id="36_dode_boom"]
+[ext_resource type="PackedScene" path="res://modellen/riet.glb" id="37_riet"]
+[ext_resource type="Script" path="res://bouwdoos/begroeiing.gd" id="38_begroeiing"]
+[ext_resource type="PackedScene" path="res://modellen/graspol.glb" id="39_graspol"]
+[ext_resource type="PackedScene" path="res://sfeer/lantaarn.tscn" id="40_lantaarn"]
+[ext_resource type="PackedScene" path="res://modellen/voetstap.glb" id="41_voetstap"]
+[ext_resource type="PackedScene" path="res://modellen/natte_jas.glb" id="42_natte_jas"]
+[ext_resource type="PackedScene" path="res://modellen/drijfhout.glb" id="43_drijfhout"]
+[ext_resource type="PackedScene" path="res://modellen/standbeeld.glb" id="44_standbeeld"]
+
+[sub_resource type="Curve3D" id="WesterDijk_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 1.6667, 0.0333, -0.6667, -66, 1.5, -20, -1.703, -0.0324, 0.5677, 5.3009, 0.101, -1.767, -61, 1.6, -22, -5.479, -0.1096, -1.0958, 5.8193, 0.1164, 1.1639, -45, 1.9, -27, -1.877, -0.0512, -5.6309, 2.3404, 0.0638, 7.0211, -31, 2.2, -16, -1.6642, 0.037, -7.2116, 1.5597, -0.0347, 6.7588, -34, 2.2, 6, -5.7424, 0.0926, -3.89, 5.3586, -0.0864, 3.63, -22, 2, 23, -6.4192, 0.0828, 0.8283, 4.7676, -0.0615, -0.6152, -3, 1.7, 27, -4, 0.0333, 2.6667, 0, 0, 0, 9, 1.6, 19),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 8
+
+[sub_resource type="Curve3D" id="Plankendam_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, -0.3333, 0, 1.6667, 28, 0.5, -61, 0.4549, 0, -1.6377, -1.2135, 0, 4.3684, 27, 0.5, -56, -1.3818, -0.0173, -4.3181, 1.7241, 0.0216, 5.3878, 23, 0.5, -43, -3.394, -0.0485, -4.5254, 3.6716, 0.0525, 4.8955, 35, 0.6, -31, -0.6757, -0.1014, -6.0813, 0.7589, 0.1138, 6.8302, 44, 0.8, -15, 3.5664, -0.1259, -5.8741, -2.4948, 0.0881, 4.109, 39, 1.2, 5, 4, -0.0667, -2.6667, 0, 0, 0, 27, 1.4, 13),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 7
+
+[sub_resource type="Curve3D" id="Zuiderweg_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 1.6667, 0, -1.3333, -27, 0.9, 60, -1.8375, -0.0167, 1.0858, 5.5202, 0.0502, -3.2619, -22, 0.9, 56, -6.3333, -0.0667, 1, 6.9845, 0.0735, -1.1028, -5, 1.1, 47, -7.0628, -0.0517, 0.3445, 6.8636, 0.0502, -0.3348, 16, 1.3, 50, -5.522, 0, 4.0904, 4.4338, 0, -3.2843, 36, 1.4, 45, 0.5878, 0.0196, 5.4863, -0.5824, -0.0194, -5.4359, 43, 1.3, 30, 4.4214, -0.0201, 3.2156, -3.3346, 0.0152, -2.4252, 33, 1.3, 17, 4, -0.0333, 1, 0, 0, 0, 21, 1.4, 14),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 8
+
+[sub_resource type="Curve3D" id="VeenPad_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 3.3333, 0, -2.6667, -29, 0.6, -25, -4.0497, 0, 1.3499, 4.4272, 0, -1.4757, -19, 0.6, -33, -4.3192, 0, -1.767, 3.715, 0, 1.5198, -5, 0.6, -33, -2.6667, 0, -3, 0, 0, 0, 3, 0.6, -24),
+"tilts": PackedFloat32Array(0, 0, 0, 0)
+}
+point_count = 4
+
+[sub_resource type="Curve3D" id="MiddenPad_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 5, 0, 0.6667, -32, 0.8, 2, -5.0399, 0, -0.21, 3.0158, 0, 0.1257, -17, 0.8, 4, -3, 0, 0.3333, 0, 0, 0, -8, 0.8, 3),
+"tilts": PackedFloat32Array(0, 0, 0)
+}
+point_count = 3
+
+[sub_resource type="Curve3D" id="RoggePad_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, -4.3333, 9, 0.6, -26, -2.9637, 0, 3.1613, 3.4874, 0, -3.7199, 9, 0.6, -39, -5, 0, 1, 0, 0, 0, 24, 0.6, -42),
+"tilts": PackedFloat32Array(0, 0, 0)
+}
+point_count = 3
+
+[sub_resource type="Curve3D" id="AchterPad_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, -4.6667, 0, 7, -32, 0.5, 13, -2.1677, 0, -8.1289, 2.0415, 0, 7.6557, -46, 0.5, 34, -7.3333, 0, -3, 0, 0, 0, -24, 0.5, 43),
+"tilts": PackedFloat32Array(0, 0, 0)
+}
+point_count = 3
+
+[sub_resource type="Curve3D" id="PestPad_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 1.3333, 0, 3, 20, 0.8, 25, -0.9019, 0, -3.1566, 1.114, 0, 3.8991, 24, 0.8, 34, -0.6667, 0, -4, 0, 0, 0, 26, 0.8, 46),
+"tilts": PackedFloat32Array(0, 0, 0)
+}
+point_count = 3
+
+[sub_resource type="Curve3D" id="WestPad_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 5, -46, 0.9, -24, -2.32, 0, -4.4292, 1.938, 0, 3.6998, -46, 0.9, -9, -3.6667, 0, -2, 0, 0, 0, -35, 0.9, -3),
+"tilts": PackedFloat32Array(0, 0, 0)
+}
+point_count = 3
+
+[sub_resource type="Curve3D" id="OostPad_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 3.3333, 0, 5.3333, 44, 0.6, -8, -1.4405, 0, -6.1221, 1.3827, 0, 5.8764, 54, 0.6, 8, 0.6667, 0, -6, 0, 0, 0, 52, 0.6, 26),
+"tilts": PackedFloat32Array(0, 0, 0)
+}
+point_count = 3
+
+[sub_resource type="Curve3D" id="WegDijk_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 5.3333, 0, -1.6667, -61, 0, -22, -5.4792, 0, -1.0958, 5.8196, 0, 1.1639, -45, 0, -27, -1.8768, 0, -5.6303, 2.3405, 0, 7.0214, -31, 0, -16, -1.6642, 0, -7.2117, 1.5597, 0, 6.7586, -34, 0, 6, -5.7426, 0, -3.8902, 5.3584, 0, 3.6299, -22, 0, 23, -6.4189, 0, 0.8283, 4.7679, 0, -0.6152, -3, 0, 27, -2.9203, 0, 3.8188, 1.8336, 0, -2.3977, 9, 0, 19, -0.3333, 0, 3, 0, 0, 0, 10, 0, 10),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 8
+
+[sub_resource type="Curve3D" id="WegPlanken_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, -1.3333, 0, 4.3333, 27, 0, -56, -1.3818, 0, -4.3181, 1.7241, 0, 5.3877, 23, 0, -43, -3.3941, 0, -4.5255, 3.6715, 0, 4.8953, 35, 0, -31, -0.6758, 0, -6.0818, 0.7589, 0, 6.8298, 44, 0, -15, 3.5663, 0, -5.874, -2.4949, 0, 4.1093, 39, 0, 5, 4.518, 0, -1.6429, -3.1326, 0, 1.1391, 27, 0, 13, 3.2826, 0, 0.5793, -2.5, 0, -0.4412, 17, 0, 13, 2.3333, 0, 1, 0, 0, 0, 10, 0, 10),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 8
+
+[sub_resource type="Curve3D" id="WegZuid_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 5.6667, 0, -3, -22, 0, 56, -6.3333, 0, 1, 6.9845, 0, -1.1028, -5, 0, 47, -7.0627, 0, 0.3445, 6.8637, 0, -0.3348, 16, 0, 50, -5.5219, 0, 4.0903, 4.4337, 0, -3.2843, 36, 0, 45, 0.5878, 0, 5.4862, -0.5824, 0, -5.436, 43, 0, 30, 4.4214, 0, 3.2156, -3.3345, 0, -2.4251, 33, 0, 17, 3.9445, 0, 1.2005, -3.7325, 0, -1.136, 21, 0, 14, 3.6667, 0, 1.3333, 0, 0, 0, 10, 0, 10),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 8
+
+[sub_resource type="Curve3D" id="Zwarte_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 3.3333, 0, 2, -60, 0, 8, -0.4822, 0, -3.8573, 0.5295, 0, 4.2358, -50, 0, 14, 2.6667, 0, -3.3333, 0, 0, 0, -58, 0, 24),
+"tilts": PackedFloat32Array(0, 0, 0)
+}
+point_count = 3
+
+[sub_resource type="Curve3D" id="Kerkpoel_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 3.3333, 0, -0.3333, -20, 0, -14, -3.3333, 0, 0.3333, 0, 0, 0, -10, 0, -15),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Palingpoel_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0.3333, 0, 2.3333, 27, 0, -27, -0.3333, 0, -2.3333, 0, 0, 0, 28, 0, -20),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Doodpoel_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 1, 0, 5.3333, 59, 0, -14, -1, 0, -5.3333, 0, 0, 0, 62, 0, 2),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Zuidpoel_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 2.3333, 0, 0.6667, 3, 0, 38, -2.3333, 0, -0.6667, 0, 0, 0, 10, 0, 40),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Wierpoel_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, -2, 0, 1.3333, -36, 0, 50, 2, 0, -1.3333, 0, 0, 0, -42, 0, 54),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Noordpoel_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, -7.3333, 0, -0.6667, -8, 0, -50, 7.3333, 0, 0.6667, 0, 0, 0, -30, 0, -52),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Oostpoel_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, -2.6667, 0, 2.6667, 58, 0, 46, 2.6667, 0, -2.6667, 0, 0, 0, 50, 0, 54),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="BoxShape3D" id="Wand_Noord"]
+size = Vector3(130, 80, 1)
+
+[sub_resource type="BoxShape3D" id="Wand_Zuid"]
+size = Vector3(130, 80, 1)
+
+[sub_resource type="BoxShape3D" id="Wand_West"]
+size = Vector3(1, 80, 118)
+
+[sub_resource type="BoxShape3D" id="Wand_Oost"]
+size = Vector3(1, 80, 118)
+
+[sub_resource type="Curve3D" id="Voeten_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, -0.8333, 0, -1.8333, -11.5, 0, -17.5, 1.2161, 0, 1.6052, -1.3406, 0, -1.7696, -14, 0, -23, 1.935, 0, 1.0884, -1.3676, 0, -0.7693, -19, 0, -27.4, 1.5333, 0, 0.3333, 0, 0, 0, -23.6, 0, -28.4),
+"tilts": PackedFloat32Array(0, 0, 0, 0)
+}
+point_count = 4
+
+[node name="Stroe" type="Node3D"]
+script = ExtResource("1_baan")
+ruleset = "stroe"
+
+[node name="Licht" parent="." instance=ExtResource("2_veennacht")]
+
+[node name="Land" type="Node3D" parent="."]
+
+[node name="Veen" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+radius = 200
+height = -0.34
+meets = 0
+top = 190.0
+
+[node name="Golving" type="Path3D" parent="Land"]
+script = ExtResource("4_golving")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+meets = 0
+radius = 200.0
+height = 0.36
+wave = 9.0
+
+[node name="KerkterpVoet" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, 0)
+radius = 29
+height = 1.3
+meets = 1
+top = 20.0
+rounding = 0.6
+firm = true
+firm_from = 0.12
+
+[node name="Kerkterp" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, 0)
+radius = 24.5
+height = 3.6
+meets = 1
+top = 16.5
+rounding = 0.35
+firm = true
+firm_from = 0.12
+
+[node name="WesterDijk" type="Path3D" parent="Land"]
+script = ExtResource("5_dijk")
+curve = SubResource("WesterDijk_curve")
+height = 0.0
+crest = 5.6
+angle_left = 32.0
+angle_right = 32.0
+ends = 3.0
+rounding = 0.25
+firm = true
+firm_from = 0.12
+
+[node name="Plankendam" type="Path3D" parent="Land"]
+script = ExtResource("5_dijk")
+curve = SubResource("Plankendam_curve")
+height = 0.0
+crest = 5.0
+angle_left = 24.0
+angle_right = 24.0
+ends = 3.0
+rounding = 0.3
+firm = true
+firm_from = 0.12
+
+[node name="Zuiderweg" type="Path3D" parent="Land"]
+script = ExtResource("5_dijk")
+curve = SubResource("Zuiderweg_curve")
+height = 0.0
+crest = 5.4
+angle_left = 28.0
+angle_right = 28.0
+ends = 3.0
+rounding = 0.3
+firm = true
+firm_from = 0.12
+
+[node name="Westdonk" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -46, 0, -9)
+radius = 12.5
+height = 1.7
+meets = 1
+top = 7.75
+rounding = 0.35
+firm = true
+firm_from = 0.12
+
+[node name="Zuiddonk" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0, 38)
+radius = 12
+height = 1.5
+meets = 1
+top = 7.4399999999999995
+rounding = 0.35
+firm = true
+firm_from = 0.12
+
+[node name="Noorddonk" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48, 0, -36)
+radius = 10.5
+height = 1.5
+meets = 1
+top = 6.51
+rounding = 0.35
+firm = true
+firm_from = 0.12
+
+[node name="Oostdonk" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52, 0, 26)
+radius = 12
+height = 1.7
+meets = 1
+top = 7.4399999999999995
+rounding = 0.35
+firm = true
+firm_from = 0.12
+
+[node name="Veendonk" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19, 0, -33)
+radius = 12.5
+height = 1.4
+meets = 1
+top = 7.75
+rounding = 0.35
+firm = true
+firm_from = 0.12
+
+[node name="Middendonk" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17, 0, 4)
+radius = 9.5
+height = 1.5
+meets = 1
+top = 5.89
+rounding = 0.35
+firm = true
+firm_from = 0.12
+
+[node name="Roggedonk" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, -39)
+radius = 9.5
+height = 1.4
+meets = 1
+top = 5.89
+rounding = 0.35
+firm = true
+firm_from = 0.12
+
+[node name="Pestdonk" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 0, 34)
+radius = 9
+height = 1.5
+meets = 1
+top = 5.58
+rounding = 0.35
+firm = true
+firm_from = 0.12
+
+[node name="Achterdonk" type="Path3D" parent="Land"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -46, 0, 34)
+radius = 8
+height = 1.4
+meets = 1
+top = 4.96
+rounding = 0.35
+firm = true
+firm_from = 0.12
+
+[node name="VeenPad" type="Path3D" parent="Land"]
+script = ExtResource("5_dijk")
+curve = SubResource("VeenPad_curve")
+height = 0.0
+crest = 2.6
+angle_left = 30.0
+angle_right = 30.0
+ends = 2.0
+rounding = 0.3
+firm = true
+firm_from = 0.12
+
+[node name="MiddenPad" type="Path3D" parent="Land"]
+script = ExtResource("5_dijk")
+curve = SubResource("MiddenPad_curve")
+height = 0.0
+crest = 2.6
+angle_left = 30.0
+angle_right = 30.0
+ends = 2.0
+rounding = 0.3
+firm = true
+firm_from = 0.12
+
+[node name="RoggePad" type="Path3D" parent="Land"]
+script = ExtResource("5_dijk")
+curve = SubResource("RoggePad_curve")
+height = 0.0
+crest = 2.6
+angle_left = 30.0
+angle_right = 30.0
+ends = 2.0
+rounding = 0.3
+firm = true
+firm_from = 0.12
+
+[node name="AchterPad" type="Path3D" parent="Land"]
+script = ExtResource("5_dijk")
+curve = SubResource("AchterPad_curve")
+height = 0.0
+crest = 2.6
+angle_left = 30.0
+angle_right = 30.0
+ends = 2.0
+rounding = 0.3
+firm = true
+firm_from = 0.12
+
+[node name="PestPad" type="Path3D" parent="Land"]
+script = ExtResource("5_dijk")
+curve = SubResource("PestPad_curve")
+height = 0.0
+crest = 2.6
+angle_left = 30.0
+angle_right = 30.0
+ends = 2.0
+rounding = 0.3
+firm = true
+firm_from = 0.12
+
+[node name="WestPad" type="Path3D" parent="Land"]
+script = ExtResource("5_dijk")
+curve = SubResource("WestPad_curve")
+height = 0.0
+crest = 2.6
+angle_left = 30.0
+angle_right = 30.0
+ends = 2.0
+rounding = 0.3
+firm = true
+firm_from = 0.12
+
+[node name="OostPad" type="Path3D" parent="Land"]
+script = ExtResource("5_dijk")
+curve = SubResource("OostPad_curve")
+height = 0.0
+crest = 2.6
+angle_left = 30.0
+angle_right = 30.0
+ends = 2.0
+rounding = 0.3
+firm = true
+firm_from = 0.12
+
+[node name="Wegen" type="Node3D" parent="."]
+
+[node name="WegDijk" type="Path3D" parent="Wegen"]
+script = ExtResource("6_pad")
+curve = SubResource("WegDijk_curve")
+width = 3.4
+lane = 0
+
+[node name="WegPlanken" type="Path3D" parent="Wegen"]
+script = ExtResource("6_pad")
+curve = SubResource("WegPlanken_curve")
+width = 3
+lane = 1
+
+[node name="WegZuid" type="Path3D" parent="Wegen"]
+script = ExtResource("6_pad")
+curve = SubResource("WegZuid_curve")
+width = 3.4
+lane = 2
+
+[node name="Grond" type="Node3D" parent="."]
+
+[node name="Zwarte" type="Path3D" parent="Grond"]
+script = ExtResource("7_sloot")
+curve = SubResource("Zwarte_curve")
+width = 8
+depth = 1.1
+bank = 2.5
+
+[node name="Kerkpoel" type="Path3D" parent="Grond"]
+script = ExtResource("7_sloot")
+curve = SubResource("Kerkpoel_curve")
+width = 7
+depth = 1.1
+bank = 2.5
+
+[node name="Palingpoel" type="Path3D" parent="Grond"]
+script = ExtResource("7_sloot")
+curve = SubResource("Palingpoel_curve")
+width = 7
+depth = 1.1
+bank = 2.5
+
+[node name="Doodpoel" type="Path3D" parent="Grond"]
+script = ExtResource("7_sloot")
+curve = SubResource("Doodpoel_curve")
+width = 7
+depth = 1.1
+bank = 2.5
+
+[node name="Zuidpoel" type="Path3D" parent="Grond"]
+script = ExtResource("7_sloot")
+curve = SubResource("Zuidpoel_curve")
+width = 5
+depth = 1.1
+bank = 2.5
+
+[node name="Wierpoel" type="Path3D" parent="Grond"]
+script = ExtResource("7_sloot")
+curve = SubResource("Wierpoel_curve")
+width = 7
+depth = 1.1
+bank = 2.5
+
+[node name="Noordpoel" type="Path3D" parent="Grond"]
+script = ExtResource("7_sloot")
+curve = SubResource("Noordpoel_curve")
+width = 7
+depth = 1.1
+bank = 2.5
+
+[node name="Oostpoel" type="Path3D" parent="Grond"]
+script = ExtResource("7_sloot")
+curve = SubResource("Oostpoel_curve")
+width = 6
+depth = 1.1
+bank = 2.5
+
+[node name="Veld" type="StaticBody3D" parent="Grond"]
+script = ExtResource("8_veld")
+size = Vector2i(140, 128)
+boggy = true
+grass = Color(0.3608, 0.3725, 0.2078, 1)
+grass_shade = Color(0.2275, 0.251, 0.1569, 1)
+grass_light = Color(0.5255, 0.502, 0.2902, 1)
+hay = Color(0.6039, 0.5059, 0.2824, 1)
+hay_amount = 0.55
+wear_width = 1.4
+dam_under_roads = false
+
+[node name="Verte" type="StaticBody3D" parent="Grond"]
+script = ExtResource("8_veld")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.16, 0)
+size = Vector2i(400, 400)
+cell = 2.0
+wear_width = 1.4
+hole = Vector2(132, 120)
+solid = false
+grass = Color(0.3608, 0.3725, 0.2078, 1)
+grass_shade = Color(0.2275, 0.251, 0.1569, 1)
+grass_light = Color(0.5255, 0.502, 0.2902, 1)
+hay = Color(0.6039, 0.5059, 0.2824, 1)
+hay_amount = 0.55
+dam_under_roads = false
+
+[node name="Water" type="Node3D" parent="Grond"]
+script = ExtResource("9_water")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+size = Vector2(400, 400)
+deep = Color(0.051, 0.102, 0.1098, 1)
+shallow = Color(0.1098, 0.1961, 0.1922, 1)
+light = Color(0.4353, 0.5804, 0.6039, 1)
+wave_height = 0.02
+flow = Vector2(0.04, 0.02)
+
+[node name="Rand" type="Node3D" parent="Grond"]
+
+[node name="Noord" type="StaticBody3D" parent="Grond/Rand"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 35, -59)
+
+[node name="Vorm" type="CollisionShape3D" parent="Grond/Rand/Noord"]
+shape = SubResource("Wand_Noord")
+
+[node name="Zuid" type="StaticBody3D" parent="Grond/Rand"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 35, 59)
+
+[node name="Vorm" type="CollisionShape3D" parent="Grond/Rand/Zuid"]
+shape = SubResource("Wand_Zuid")
+
+[node name="West" type="StaticBody3D" parent="Grond/Rand"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -65, 35, 0)
+
+[node name="Vorm" type="CollisionShape3D" parent="Grond/Rand/West"]
+shape = SubResource("Wand_West")
+
+[node name="Oost" type="StaticBody3D" parent="Grond/Rand"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 65, 35, 0)
+
+[node name="Vorm" type="CollisionShape3D" parent="Grond/Rand/Oost"]
+shape = SubResource("Wand_Oost")
+
+[node name="Dorp" type="Node3D" parent="."]
+
+[node name="Kerk" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 3.54, -5.5)
+model = ExtResource("10_kerk_stroe")
+
+[node name="Have" type="Marker3D" parent="Dorp"]
+script = ExtResource("13_have")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.6, 3.598, 7.4)
+lives = 25
+one = "dorpeling"
+many = "dorpelingen"
+taken = ExtResource("12_dorpeling")
+taken_scale = 0.7
+
+[node name="Stukken" type="Node3D" parent="Dorp/Have"]
+
+[node name="Dorpeling1" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9356, 0, -0.3532, 0, 1, 0, 0.3532, 0, 0.9356, -6.0227, 0.002, -4.4187)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling2" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9985, 0, -0.055, 0, 1, 0, 0.055, 0, 0.9985, -5.1964, 0.002, -4.2912)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling3" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(1.0597, 0, 0.026, 0, 1.06, 0, -0.026, 0, 1.0597, -4.1172, 0.002, -4.569)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling4" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.883, 0, 0.4694, 0, 1, 0, -0.4694, 0, 0.883, -3.0448, 0.002, -4.2327)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling5" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.97, 0, 0.2432, 0, 1, 0, -0.2432, 0, 0.97, -1.8696, 0.002, -4.3917)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling6" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9964, 0, 0.0847, 0, 1, 0, -0.0847, 0, 0.9964, -5.8195, 0.002, -3.3295)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling7" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.8485, 0, -0.3556, 0, 0.92, 0, 0.3556, 0, 0.8485, -5.0173, 0.002, -3.5606)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling8" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.8237, 0, 0.4097, 0, 0.92, 0, -0.4097, 0, 0.8237, -4.015, 0.002, -3.3786)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling9" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9973, 0, 0.3592, 0, 1.06, 0, -0.3592, 0, 0.9973, -3.1562, 0.002, -3.2619)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling10" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9002, 0, 0.4356, 0, 1, 0, -0.4356, 0, 0.9002, -1.8698, 0.002, -3.3698)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling11" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(1.041, 0, 0.1997, 0, 1.06, 0, -0.1997, 0, 1.041, -5.8179, 0.002, -2.4725)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling12" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.8458, 0, 0.3619, 0, 0.92, 0, -0.3619, 0, 0.8458, -4.9391, 0.002, -2.6221)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling13" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9619, 0, -0.4454, 0, 1.06, 0, 0.4454, 0, 0.9619, -3.8449, 0.002, -2.6787)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling14" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.7172, 0, 0.0637, 0, 0.72, 0, -0.0637, 0, 0.7172, -2.9255, 0.002, -2.6131)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling15" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9132, 0, -0.1114, 0, 0.92, 0, 0.1114, 0, 0.9132, -2.0098, 0.002, -2.37)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling16" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9533, 0, -0.3022, 0, 1, 0, 0.3022, 0, 0.9533, 2.8681, 0.002, -4.4393)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling17" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.8648, 0, 0.3139, 0, 0.92, 0, -0.3139, 0, 0.8648, 3.623, 0.002, -4.2219)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling18" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9845, 0, 0.1757, 0, 1, 0, -0.1757, 0, 0.9845, 4.6207, 0.002, -4.2524)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling19" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9895, 0, -0.1444, 0, 1, 0, 0.1444, 0, 0.9895, 5.6431, 0.002, -4.3198)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling20" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9932, 0, -0.1161, 0, 1, 0, 0.1161, 0, 0.9932, 6.7771, 0.002, -4.4558)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling21" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9494, 0, -0.3141, 0, 1, 0, 0.3141, 0, 0.9494, 2.796, 0.002, -3.3896)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling22" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.922, 0, -0.3872, 0, 1, 0, 0.3872, 0, 0.922, 3.9218, 0.002, -3.3474)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling23" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.8719, 0, -0.2936, 0, 0.92, 0, 0.2936, 0, 0.8719, 4.638, 0.002, -3.5863)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling24" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.981, 0, -0.1941, 0, 1, 0, 0.1941, 0, 0.981, 5.5883, 0.002, -3.4869)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Dorpeling25" type="StaticBody3D" parent="Dorp/Have/Stukken"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9153, 0, -0.0924, 0, 0.92, 0, 0.0924, 0, 0.9153, 6.6504, 0.002, -3.3457)
+model = ExtResource("12_dorpeling")
+solid = false
+
+[node name="Bouwverbod" type="Marker3D" parent="Dorp"]
+script = ExtResource("14_bouwverbod")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.6, 3.5987, 6.4)
+radius = 8.0
+
+[node name="Gildetafel" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("15_gildetafel")
+transform = Transform3D(0.342, 0, -0.9397, 0, 1, 0, 0.9397, 0, 0.342, 20.4, 3.6, 4.2)
+reach = 4.5
+
+[node name="TafelVrij" type="Marker3D" parent="Dorp"]
+script = ExtResource("14_bouwverbod")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.4, 3.6, 4.2)
+radius = 3.6
+
+[node name="Start" type="Node3D" parent="Dorp"]
+
+[node name="Startplek1" type="Marker3D" parent="Dorp/Start"]
+script = ExtResource("16_startplek")
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.6, 3.9, 5.5)
+
+[node name="Startplek2" type="Marker3D" parent="Dorp/Start"]
+script = ExtResource("16_startplek")
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.6, 3.9, 8.5)
+
+[node name="Startplek3" type="Marker3D" parent="Dorp/Start"]
+script = ExtResource("16_startplek")
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 3, 3.9, 10.6)
+
+[node name="Startplek4" type="Marker3D" parent="Dorp/Start"]
+script = ExtResource("16_startplek")
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 17.4, 3.9, 5.8)
+
+[node name="Startplek5" type="Marker3D" parent="Dorp/Start"]
+script = ExtResource("16_startplek")
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 18.4, 3.863, 8.2)
+
+[node name="Startplek6" type="Marker3D" parent="Dorp/Start"]
+script = ExtResource("16_startplek")
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 15.6, 3.8038, 8.4)
+
+[node name="Schuur" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(0.4695, 0, 0.8829, 0, 1, 0, -0.8829, 0, 0.4695, -5.6, 2.4701, -7)
+model = ExtResource("17_boerderij_schuur")
+
+[node name="SchuurBord" type="Node3D" parent="Dorp"]
+script = ExtResource("18_bordje")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 6.2, -5.2)
+text = "Verboden toegang.\nGebonden geesten."
+letters = 36
+pixel = 0.004
+seen_from = 9.0
+
+[node name="Wegwijzer" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.9397, 0, -0.342, 0, 1, 0, 0.342, 0, -0.9397, 13.4, 3.4659, 13.6)
+model = ExtResource("19_wegwijzer")
+
+[node name="Wegen" type="Node3D" parent="Dorp"]
+script = ExtResource("18_bordje")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.4, 6.0659, 13.6)
+text = "Westerdijk\nPlankenpad\nZuiderweg"
+letters = 40
+pixel = 0.004
+seen_from = 14.0
+
+[node name="Put" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.6, 3.56, 1.8)
+model = ExtResource("20_put")
+
+[node name="Kar" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(0.766, 0, 0.6428, 0, 1, 0, -0.6428, 0, 0.766, 22, 3.6, -6)
+model = ExtResource("21_kar")
+
+[node name="Heg" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 24.6, 3.5993, 0.4)
+model = ExtResource("22_heg")
+
+[node name="Knotwilg1" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, 0.9397, 18.8, 3.6, -11.5)
+model = ExtResource("23_knotwilg")
+
+[node name="Knotwilg2" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(0.866, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866, 0.5, 3.5556, -13.8)
+model = ExtResource("23_knotwilg")
+
+[node name="Ton1" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9999, 0, -0.0158, 0, 1, 0, 0.0158, 0, 0.9999, 20.6, 3.57, -8.6)
+model = ExtResource("24_ton")
+
+[node name="Ton2" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.6345, 0, 0.4872, 0, 0.8, 0, -0.4872, 0, -0.6345, 17.6, 3.5648, -13.8)
+model = ExtResource("24_ton")
+
+[node name="Ton3" type="StaticBody3D" parent="Dorp"]
+script = ExtResource("11_model")
+transform = Transform3D(0.8447, 0, 0.3105, 0, 0.9, 0, -0.3105, 0, 0.8447, -1.4, 3.4688, -13.2)
+model = ExtResource("24_ton")
+
+[node name="Hoeven" type="Node3D" parent="."]
+
+[node name="Westhoeve" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.1045, 0, 0.9945, 0, 1, 0, -0.9945, 0, 0.1045, -48.5, 1.6, -8.5)
+model = ExtResource("25_boerderij_lang")
+
+[node name="Zuidhoeve" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.9976, 0, 0.0698, 0, 1, 0, -0.0698, 0, -0.9976, -16.5, 1.3943, 41)
+model = ExtResource("25_boerderij_lang")
+
+[node name="Oosthoeve" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.2079, 0, -0.9781, 0, 1, 0, 0.9781, 0, 0.2079, 54.5, 1.6, 27)
+model = ExtResource("17_boerderij_schuur")
+
+[node name="Noordhoeve" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.766, 0, -0.6428, 0, 1, 0, 0.6428, 0, 0.766, 51, 1.2866, -38.5)
+model = ExtResource("17_boerderij_schuur")
+
+[node name="Koe1" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -41.5, 1.6488, -3)
+model = ExtResource("26_koe")
+
+[node name="Koe2" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.9397, 0, -0.342, 0, 1, 0, 0.342, 0, -0.9397, -10, 1.5, 34.5)
+model = ExtResource("26_koe")
+
+[node name="Koe3" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.5, 0, 0.866, 0, 1, 0, -0.866, 0, -0.5, 47.5, 1.6641, 20.5)
+model = ExtResource("26_koe")
+
+[node name="Koe4" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.342, 0, 0.9397, 0, 1, 0, -0.9397, 0, 0.342, 12, 1.4, -36)
+model = ExtResource("26_koe")
+
+[node name="Koe5" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, -0.9397, -14, 1.5, 6.6)
+model = ExtResource("26_koe")
+
+[node name="Fuikenrek1" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, 0.9397, 30.5, -0.9755, -16.5)
+model = ExtResource("27_fuikenrek")
+
+[node name="Fuikenrek2" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.342, 0, -0.9397, 0, 1, 0, 0.9397, 0, 0.342, 22.5, -0.5989, -30.5)
+model = ExtResource("27_fuikenrek")
+
+[node name="Fuikenrek3" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.766, 0, 0.6428, 0, 1, 0, -0.6428, 0, 0.766, 45.5, 1.038, -29.5)
+model = ExtResource("27_fuikenrek")
+
+[node name="Fuikenrek4" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.1736, 0, 0.9848, 0, 1, 0, -0.9848, 0, -0.1736, 15.8, -0.2263, 38)
+model = ExtResource("27_fuikenrek")
+
+[node name="Fuikenrek5" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.5, 0, 0.866, 0, 1, 0, -0.866, 0, 0.5, -24.6, -1.1625, -12.4)
+model = ExtResource("27_fuikenrek")
+
+[node name="Kar2" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -41, 1.6855, -13.4)
+model = ExtResource("21_kar")
+
+[node name="Kar3" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -19.6, 1.4103, 33)
+model = ExtResource("21_kar")
+
+[node name="Kar4" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, 46, 1.3097, 31)
+model = ExtResource("21_kar")
+
+[node name="Ton4" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -40.6, 1.67, -11)
+model = ExtResource("24_ton")
+
+[node name="Ton5" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -41.6, 1.67, -11.6)
+model = ExtResource("24_ton")
+
+[node name="Ton6" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.6, 1.47, 40.6)
+model = ExtResource("24_ton")
+
+[node name="Ton7" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 47, 1.3279, 32.8)
+model = ExtResource("24_ton")
+
+[node name="Ton8" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 43.6, 1.47, -36.4)
+model = ExtResource("24_ton")
+
+[node name="Kist1" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9703, 0, 0.2419, 0, 1, 0, -0.2419, 0, 0.9703, 6.6, 1.37, -42)
+model = ExtResource("28_kist")
+
+[node name="Kist2" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9703, 0, 0.2419, 0, 1, 0, -0.2419, 0, 0.9703, 7.6, 1.37, -41.6)
+model = ExtResource("28_kist")
+
+[node name="Kist3" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9703, 0, 0.2419, 0, 1, 0, -0.2419, 0, 0.9703, 7, 2.17, -41.8)
+model = ExtResource("28_kist")
+
+[node name="Kist4" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9703, 0, 0.2419, 0, 1, 0, -0.2419, 0, 0.9703, 26.6, 1.47, 36.4)
+model = ExtResource("28_kist")
+
+[node name="Kist5" type="StaticBody3D" parent="Hoeven"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9703, 0, 0.2419, 0, 1, 0, -0.2419, 0, 0.9703, -48, 1.37, 36)
+model = ExtResource("28_kist")
+
+[node name="Pest" type="Node3D" parent="Hoeven"]
+script = ExtResource("18_bordje")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 3.1, 30.4)
+text = "Geheel onbeschadigd\ndoor de overstroming"
+letters = 30
+pixel = 0.004
+seen_from = 8.0
+
+[node name="Aders" type="Node3D" parent="."]
+
+[node name="TurfVeendonk" type="Marker3D" parent="Aders"]
+script = ExtResource("29_ader")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19, 1.4, -31)
+stof = "turf"
+every_seconds = 4.0
+ready_max = 5
+
+[node name="TurfVeendonkBank" type="StaticBody3D" parent="Aders"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19, 1.3, -34)
+model = ExtResource("30_turfbank")
+
+[node name="TurfVeendonkVrij" type="Marker3D" parent="Aders"]
+script = ExtResource("14_bouwverbod")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19, 1.4, -31)
+radius = 2.0
+
+[node name="IJzerRogge" type="Marker3D" parent="Aders"]
+script = ExtResource("29_ader")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 1.4, -41.5)
+stof = "ijzer"
+every_seconds = 5.0
+ready_max = 4
+
+[node name="IJzerRoggeBank" type="StaticBody3D" parent="Aders"]
+script = ExtResource("11_model")
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 10.4, 1.2691, -43.9)
+model = ExtResource("31_ijzerbank")
+
+[node name="IJzerRoggeVrij" type="Marker3D" parent="Aders"]
+script = ExtResource("14_bouwverbod")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 1.4, -41.5)
+radius = 2.0
+
+[node name="IJzerAchter" type="Marker3D" parent="Aders"]
+script = ExtResource("29_ader")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -46, 1.4, 32.4)
+stof = "ijzer"
+every_seconds = 5.0
+ready_max = 4
+
+[node name="IJzerAchterBank" type="StaticBody3D" parent="Aders"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45.4, 1.3, 35)
+model = ExtResource("31_ijzerbank")
+
+[node name="IJzerAchterVrij" type="Marker3D" parent="Aders"]
+script = ExtResource("14_bouwverbod")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -46, 1.4, 32.4)
+radius = 2.0
+
+[node name="TurfPest" type="Marker3D" parent="Aders"]
+script = ExtResource("29_ader")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 1.5, 36.4)
+stof = "turf"
+every_seconds = 5.0
+ready_max = 4
+
+[node name="TurfPestBank" type="StaticBody3D" parent="Aders"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.6, 1.2637, 39)
+model = ExtResource("30_turfbank")
+
+[node name="TurfPestVrij" type="Marker3D" parent="Aders"]
+script = ExtResource("14_bouwverbod")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 1.5, 36.4)
+radius = 2.0
+
+[node name="BarnsteenNoord" type="Marker3D" parent="Aders"]
+script = ExtResource("29_ader")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.6, 1.5, -39)
+stof = "barnsteen"
+every_seconds = 5.0
+ready_max = 4
+
+[node name="BarnsteenNoordBank" type="StaticBody3D" parent="Aders"]
+script = ExtResource("11_model")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 47, 1.3845, -41.6)
+model = ExtResource("32_barnsteenbult")
+
+[node name="BarnsteenNoordVrij" type="Marker3D" parent="Aders"]
+script = ExtResource("14_bouwverbod")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.6, 1.5, -39)
+radius = 2.0
+
+[node name="BarnsteenMidden" type="Marker3D" parent="Aders"]
+script = ExtResource("29_ader")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 1.5, 6)
+stof = "barnsteen"
+every_seconds = 6.0
+ready_max = 4
+
+[node name="BarnsteenMiddenBank" type="StaticBody3D" parent="Aders"]
+script = ExtResource("11_model")
+transform = Transform3D(0.5, 0, -0.866, 0, 1, 0, 0.866, 0, 0.5, -22.4, 1.0879, 6.6)
+model = ExtResource("32_barnsteenbult")
+
+[node name="BarnsteenMiddenVrij" type="Marker3D" parent="Aders"]
+script = ExtResource("14_bouwverbod")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 1.5, 6)
+radius = 2.0
+
+[node name="Planken" type="Node3D" parent="."]
+
+[node name="Knuppelpad" type="Node3D" parent="Wegen/WegPlanken"]
+script = ExtResource("34_rij")
+model = ExtResource("33_knuppelplank")
+spacing = 0.98
+to_metres = 54.0
+stray_turn = 2.0
+gaps = 0.03
+lift = 0.03
+firm = true
+
+[node name="Knuppels" type="Node3D" parent="Land/RoggePad"]
+script = ExtResource("34_rij")
+model = ExtResource("33_knuppelplank")
+spacing = 0.98
+from_metres = 11.0
+stray_turn = 3.0
+gaps = 0.06
+lift = 0.02
+size = Vector3(0.7, 1, 1)
+
+[node name="Knuppels" type="Node3D" parent="Land/VeenPad"]
+script = ExtResource("34_rij")
+model = ExtResource("33_knuppelplank")
+spacing = 0.98
+stray_turn = 3.0
+gaps = 0.08
+lift = 0.02
+size = Vector3(0.7, 1, 1)
+
+[node name="Bomen" type="Node3D" parent="."]
+script = ExtResource("35_op_grond")
+
+[node name="DodeBoom1" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-1.0782, 0, -0.2916, 0, 1.117, 0, 0.2916, 0, -1.0782, -56, 0.7565, -10)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom2" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(0.1152, 0, -1.193, 0, 1.1986, 0, 1.193, 0, 0.1152, -38, 0.5, 20)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom3" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(1.008, 0, -0.5612, 0, 1.1537, 0, 0.5612, 0, 1.008, -25, -0.194, -22)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom4" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-1.1363, 0, 0.0666, 0, 1.1382, 0, -0.0666, 0, -1.1363, -8, -0.1704, -24)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom5" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(0.2849, 0, -1.1199, 0, 1.1556, 0, 1.1199, 0, 0.2849, -28, -0.2166, 34)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom6" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.7835, 0, 0.7765, 0, 1.1031, 0, -0.7765, 0, -0.7835, 31, -0.065, -48)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom7" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.9947, 0, 0.1716, 0, 1.0094, 0, -0.1716, 0, -0.9947, 56, -0.1379, -24)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom8" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.8477, 0, -0.3137, 0, 0.9039, 0, 0.3137, 0, -0.8477, 61, -0.1782, 12)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom9" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.7063, 0, -0.5303, 0, 0.8832, 0, 0.5303, 0, -0.7063, 33, -0.2145, 28)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom10" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.984, 0, 0.3608, 0, 1.0481, 0, -0.3608, 0, -0.984, -6, -0.0974, 55)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom11" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.625, 0, -0.8882, 0, 1.0861, 0, 0.8882, 0, -0.625, -55, -0.2168, 44)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom12" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9149, 0, -0.0573, 0, 0.9167, 0, 0.0573, 0, 0.9149, -52, -0.12, -44)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom13" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-1.1733, 0, -0.1148, 0, 1.1789, 0, 0.1148, 0, -1.1733, -34, -0.1622, -40)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom14" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-1.0585, 0, -0.2795, 0, 1.0948, 0, 0.2795, 0, -1.0585, 14, -0.2069, -51)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom15" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.6519, 0, -0.6447, 0, 0.9168, 0, 0.6447, 0, -0.6519, -24, -0.1511, -4)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom16" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(0.111, 0, -0.9302, 0, 0.9368, 0, 0.9302, 0, 0.111, 52, 0.0001, 8)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom17" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.8571, 0, 0.397, 0, 0.9446, 0, -0.397, 0, -0.8571, 39, -0.1215, -47)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom18" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.4013, 0, 0.8474, 0, 0.9376, 0, -0.8474, 0, -0.4013, 34, 0.3758, -6)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom19" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(0.6064, 0, 0.8654, 0, 1.0568, 0, -0.8654, 0, 0.6064, -59, -0.1882, -34)
+model = ExtResource("36_dode_boom")
+
+[node name="DodeBoom20" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(0.167, 0, -1.0516, 0, 1.0647, 0, 1.0516, 0, 0.167, 62, -0.1508, 36)
+model = ExtResource("36_dode_boom")
+
+[node name="Knotwilg3" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(0.6852, 0, -0.7683, 0, 1.0295, 0, 0.7683, 0, 0.6852, -38, 1.7826, -28)
+model = ExtResource("23_knotwilg")
+
+[node name="Knotwilg4" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.5347, 0, -0.9077, 0, 1.0535, 0, 0.9077, 0, -0.5347, -40, 0.1516, 3)
+model = ExtResource("23_knotwilg")
+
+[node name="Knotwilg5" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9232, 0, 0.6578, 0, 1.1336, 0, -0.6578, 0, 0.9232, 24, 0.4067, 44)
+model = ExtResource("23_knotwilg")
+
+[node name="Knotwilg6" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(0.1492, 0, 1.1242, 0, 1.134, 0, -1.1242, 0, 0.1492, -22, 0.3037, 46)
+model = ExtResource("23_knotwilg")
+
+[node name="Knotwilg7" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.0164, 0, -1.1789, 0, 1.1791, 0, 1.1789, 0, -0.0164, 56, 1.6608, 20)
+model = ExtResource("23_knotwilg")
+
+[node name="Knotwilg8" type="StaticBody3D" parent="Bomen"]
+script = ExtResource("11_model")
+transform = Transform3D(-1.1525, 0, 0.1425, 0, 1.1613, 0, -0.1425, 0, -1.1525, -50, 1.2156, -17)
+model = ExtResource("23_knotwilg")
+
+[node name="Strooisel" type="Node3D" parent="."]
+
+[node name="Riet1" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -54, 0, 14)
+model = ExtResource("37_riet")
+count = 420
+radius = 14
+random_seed = 10
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Riet2" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0, -15)
+model = ExtResource("37_riet")
+count = 330
+radius = 12
+random_seed = 11
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Riet3" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27, 0, -23)
+model = ExtResource("37_riet")
+count = 300
+radius = 11
+random_seed = 12
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Riet4" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58, 0, -6)
+model = ExtResource("37_riet")
+count = 320
+radius = 12
+random_seed = 13
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Riet5" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 39)
+model = ExtResource("37_riet")
+count = 230
+radius = 9
+random_seed = 14
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Riet6" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0, 51)
+model = ExtResource("37_riet")
+count = 300
+radius = 13
+random_seed = 15
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Riet7" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 0, -51)
+model = ExtResource("37_riet")
+count = 340
+radius = 16
+random_seed = 16
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Riet8" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 54, 0, 50)
+model = ExtResource("37_riet")
+count = 260
+radius = 12
+random_seed = 17
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Riet9" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0, -2)
+model = ExtResource("37_riet")
+count = 130
+radius = 9
+random_seed = 18
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Riet10" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, 14)
+model = ExtResource("37_riet")
+count = 130
+radius = 9
+random_seed = 19
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Riet11" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0, -2)
+model = ExtResource("37_riet")
+count = 90
+radius = 10
+random_seed = 20
+scale_min = 0.8
+scale_max = 1.45
+water_margin = -1.6
+sink = 0.08
+to_height = 0.32
+road_margin = 1.6
+
+[node name="Gras1" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, 0)
+model = ExtResource("39_graspol")
+count = 620
+radius = 27
+random_seed = 40
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Gras2" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -46, 0, -9)
+model = ExtResource("39_graspol")
+count = 300
+radius = 16
+random_seed = 41
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Gras3" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0, 38)
+model = ExtResource("39_graspol")
+count = 300
+radius = 16
+random_seed = 42
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Gras4" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48, 0, -34)
+model = ExtResource("39_graspol")
+count = 260
+radius = 15
+random_seed = 43
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Gras5" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 0, 27)
+model = ExtResource("39_graspol")
+count = 280
+radius = 16
+random_seed = 44
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Gras6" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19, 0, -32)
+model = ExtResource("39_graspol")
+count = 280
+radius = 16
+random_seed = 45
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Gras7" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 0, 6)
+model = ExtResource("39_graspol")
+count = 330
+radius = 18
+random_seed = 46
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Gras8" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 0, 34)
+model = ExtResource("39_graspol")
+count = 260
+radius = 15
+random_seed = 47
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Gras9" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, -39)
+model = ExtResource("39_graspol")
+count = 230
+radius = 13
+random_seed = 48
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Gras10" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0, 48)
+model = ExtResource("39_graspol")
+count = 260
+radius = 18
+random_seed = 49
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Gras11" type="Node3D" parent="Strooisel"]
+script = ExtResource("38_begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -44, 0, 32)
+model = ExtResource("39_graspol")
+count = 200
+radius = 14
+random_seed = 50
+scale_min = 0.7
+scale_max = 1.35
+
+[node name="Lantaarns" type="Node3D" parent="."]
+
+[node name="Lantaarn1" type="StaticBody3D" parent="Lantaarns"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9301, 0, -0.3673, 0, 1, 0, 0.3673, 0, 0.9301, 18.6, 3.0995, 10.8)
+model = ExtResource("40_lantaarn")
+
+[node name="Lantaarn2" type="StaticBody3D" parent="Lantaarns"]
+script = ExtResource("11_model")
+transform = Transform3D(0.0407, 0, 0.9992, 0, 1, 0, -0.9992, 0, 0.0407, 5.6, 3.5595, 10.2)
+model = ExtResource("40_lantaarn")
+
+[node name="Lantaarn3" type="StaticBody3D" parent="Lantaarns"]
+script = ExtResource("11_model")
+transform = Transform3D(0.9333, 0, -0.3591, 0, 1, 0, 0.3591, 0, 0.9333, 15.4, 3.56, 1.4)
+model = ExtResource("40_lantaarn")
+
+[node name="Lantaarn4" type="StaticBody3D" parent="Lantaarns"]
+script = ExtResource("11_model")
+transform = Transform3D(0.8379, 0, 0.5458, 0, 1, 0, -0.5458, 0, 0.8379, -0.4, 1.0026, 20.2)
+model = ExtResource("40_lantaarn")
+
+[node name="Lantaarn5" type="StaticBody3D" parent="Lantaarns"]
+script = ExtResource("11_model")
+transform = Transform3D(0.2691, 0, 0.9631, 0, 1, 0, -0.9631, 0, 0.2691, -37.2, 1.9422, -1.4)
+model = ExtResource("40_lantaarn")
+
+[node name="Lantaarn6" type="StaticBody3D" parent="Lantaarns"]
+script = ExtResource("11_model")
+transform = Transform3D(0.7229, 0, -0.691, 0, 1, 0, 0.691, 0, 0.7229, -32.6, 1.666, -25)
+model = ExtResource("40_lantaarn")
+
+[node name="Lantaarn7" type="StaticBody3D" parent="Lantaarns"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.7417, 0, -0.6707, 0, 1, 0, 0.6707, 0, -0.7417, 41, -0.2343, 13.4)
+model = ExtResource("40_lantaarn")
+
+[node name="Spoor" type="Node3D" parent="."]
+
+[node name="Voeten" type="Path3D" parent="Spoor"]
+curve = SubResource("Voeten_curve")
+
+[node name="Voetstappen" type="Node3D" parent="Spoor/Voeten"]
+script = ExtResource("34_rij")
+model = ExtResource("41_voetstap")
+spacing = 0.8
+aside = 0.0
+lift = 0.03
+stray = 0.06
+stray_turn = 8.0
+
+[node name="NatteJas" type="StaticBody3D" parent="Spoor"]
+script = ExtResource("11_model")
+transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -24.4, 1.4, -29)
+model = ExtResource("42_natte_jas")
+
+[node name="JasBord" type="Node3D" parent="Spoor"]
+script = ExtResource("18_bordje")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.4, 4, -29)
+text = "Merk van de Volksplanting,\nEirland. Nog nat."
+letters = 32
+pixel = 0.004
+seen_from = 6.0
+
+[node name="Drijfhout1" type="StaticBody3D" parent="Spoor"]
+script = ExtResource("11_model")
+transform = Transform3D(0.5, 0, 0.866, 0, 1, 0, -0.866, 0, 0.5, -26, 1.346, -30.5)
+model = ExtResource("43_drijfhout")
+
+[node name="Geheim" type="Node3D" parent="."]
+
+[node name="Hobbel" type="Path3D" parent="Geheim"]
+script = ExtResource("3_heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.4, 0, -39.2)
+radius = 3.4
+height = 0.9
+meets = 1
+top = 1.8
+rounding = 0.3
+firm = true
+firm_from = 0.12
+
+[node name="HeiligeStroeier" type="StaticBody3D" parent="Geheim"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.2819, 0, 0.1026, 0, 0.3, 0, -0.1026, 0, -0.2819, -10.4, 0.88, -39.2)
+model = ExtResource("44_standbeeld")
+
+[node name="Gemeente" type="StaticBody3D" parent="Geheim"]
+script = ExtResource("11_model")
+transform = Transform3D(-0.2621, 0, -0.1835, 0, 0.32, 0, 0.1835, 0, -0.2621, -9.6, 0.86, -38.3)
+model = ExtResource("26_koe")
+solid = false
+
+[node name="Preek" type="Node3D" parent="Geheim"]
+script = ExtResource("18_bordje")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.4, 2.5357, -39.2)
+text = "Heilige Stroeier,\npatroon van één koe."
+letters = 30
+pixel = 0.004
+seen_from = 6.0

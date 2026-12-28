@@ -21,18 +21,22 @@
 [ext_resource type="PackedScene" path="res://modules/scherm/scherm.tscn" id="19_scherm"]
 [ext_resource type="PackedScene" path="res://modules/hud/hud.tscn" id="20_hud"]
 [ext_resource type="PackedScene" path="res://modules/veldtocht/veldtocht.tscn" id="21_veldtocht"]
+[ext_resource type="PackedScene" path="res://modules/kunsten/kunsten.tscn" id="40_kunsten"]
+[ext_resource type="PackedScene" path="res://modules/streken/streken.tscn" id="41_streken"]
+[ext_resource type="PackedScene" path="res://modules/aanvoer/aanvoer.tscn" id="42_aanvoer"]
 [ext_resource type="PackedScene" path="res://modules/hoeden/hoeden.tscn" id="90_hoeden"]
 [ext_resource type="PackedScene" path="res://modules/muziek/muziek.tscn" id="95_muziek"]
 
 [node name="Proefbaan" type="Node3D"]
 script = ExtResource("1_match")
-description = "The test range: every system of the cheese market with no match around it. No waves, no cheeses, nothing to win or lose. Dummies stand on the strike range, spirits walk the tower lane when asked, the purse is deep, every tower and piece is unlocked and there are points to spare."
+description = "The test range: every system of the campaign with no match around it. No waves, nothing to win or lose. Dummies stand on the strike range, spirits walk the tower lane when asked, the purse is deep, every tower and piece is unlocked and there are points to spare."
 
 [node name="arena" parent="." instance=ExtResource("2_arena")]
 level = ExtResource("3_baan")
 
 [node name="kolvers" parent="." instance=ExtResource("4_kolvers")]
 gestures = Dictionary[String, PackedStringArray]({
+"arts.launched": PackedStringArray("by", "slag"),
 "stroke.struck": PackedStringArray("peer", "slag"),
 "stroke.swung": PackedStringArray("peer", "slag"),
 "structure.built": PackedStringArray("by", "bouw"),
@@ -52,6 +56,8 @@ show_display = false
 
 [node name="waarden" parent="." instance=ExtResource("9_waarden")]
 
+[node name="kunsten" parent="." instance=ExtResource("40_kunsten")]
+
 [node name="ambachten" parent="." instance=ExtResource("10_ambachten")]
 
 [node name="hoeden" parent="." instance=ExtResource("90_hoeden")]
@@ -66,11 +72,15 @@ start_coins = 100000
 
 [node name="geesten" parent="." instance=ExtResource("13_geesten")]
 
+[node name="streken" parent="." instance=ExtResource("41_streken")]
+
 [node name="proef" parent="." instance=ExtResource("14_proef")]
 
 [node name="torens" parent="." instance=ExtResource("15_torens")]
 
 [node name="bouwsels" parent="." instance=ExtResource("16_bouwsels")]
+
+[node name="aanvoer" parent="." instance=ExtResource("42_aanvoer")]
 
 [node name="bouwmenu" parent="." instance=ExtResource("17_bouwmenu")]
 

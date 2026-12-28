@@ -3,9 +3,13 @@
 [ext_resource type="PackedScene" path="res://modellen/kolver_pop.glb" id="1_model"]
 [ext_resource type="Script" path="res://modules/kolvers/pop.gd" id="2_pop"]
 [ext_resource type="AnimationNodeBlendTree" path="res://modules/kolvers/figuur_boom.tres" id="3_boom"]
+[ext_resource type="PackedScene" path="res://modellen/kolver_delen.glb" id="4_delen"]
+[ext_resource type="PackedScene" path="res://modellen/duizel.glb" id="5_duizel"]
 
 [node name="Pop" instance=ExtResource("1_model")]
 script = ExtResource("2_pop")
+more_parts = ExtResource("4_delen")
+dazed_sign = ExtResource("5_duizel")
 
 [node name="Beweging" type="AnimationTree" parent="."]
 tree_root = ExtResource("3_boom")

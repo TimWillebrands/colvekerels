@@ -1,0 +1,33 @@
+# The way into the campaign: from the front room to the map table, choose Wiron,
+# begin, and stand in the dunes with a class.
+# args: --ruleset=korpshuis --veldtocht-terug=1
+wait 3
+shot 01_voorhuis
+state huis
+expect huis campaign_at == hub
+click left
+# Down the steps into the pit, up on the far side, round the sill.
+walkto -19 2.8 90
+walkto -13.6 2.8 90
+walkto -11.4 3 90
+walkto -11 7 90
+walkto -8 7 90
+walkto -4.5 7 90
+shot 02_hal
+walkto -4.5 12.5 90
+face 0 13
+walkto -2.2 12.6 90
+wait 1
+# The table opens the map by itself; M would close it again.
+state kaart
+shot 03_kaart
+expect kaart map_open == true
+point control Vertrek
+wait 0.3
+click left
+until ruleset == duinen 120
+wait 4
+shot 04_kiezen
+state duinen
+expect duinen campaign_at == duinen
+quit

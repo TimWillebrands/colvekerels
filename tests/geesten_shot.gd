@@ -2,8 +2,8 @@ extends "res://core/module.gd"
 ## Pictures of a mixed wave of spirits on the road, close and from afar, to
 ## check by eye. Needs a window (use xvfb-run):
 ##
-##   godot --path . --resolution 1600x900 -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##     --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --path . --resolution 1600x900 -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##     --level=res://tests/oefenbaan.tscn \
 ##     --with=geesten:res://modules/geesten/geesten.tscn \
 ##     --with=shot:res://tests/geesten_shot.gd --geesten-shot=/tmp/geesten
 ##

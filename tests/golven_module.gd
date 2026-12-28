@@ -2,8 +2,8 @@ extends "res://core/module.gd"
 ## Tests the match director (modules/golven) with a stand-in "mobs" service
 ## whose spirits die or reach the market after a scripted delay:
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##       --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##       --level=res://tests/oefenbaan.tscn \
 ##       --with=schatkist:res://modules/schatkist/schatkist.tscn \
 ##       --with=golven:res://modules/golven/golven.tscn \
 ##       --with=test:res://tests/golven_module.gd
@@ -91,7 +91,7 @@ var _stand_in: StandIn
 var _failed := false
 var _phases: Array[Dictionary] = []
 var _cleared: Array[Dictionary] = []
-var _cheese_events: Array[Dictionary] = []
+var _lost_events: Array[Dictionary] = []
 var _resets := 0
 
 
@@ -104,7 +104,7 @@ func _module_setup() -> void:
 		ctx.provide(&"mobs", _stand_in)
 	ctx.bus.on(&"waves.phase", func(data: Dictionary) -> void: _phases.append(data))
 	ctx.bus.on(&"waves.cleared", func(data: Dictionary) -> void: _cleared.append(data))
-	ctx.bus.on(&"waves.cheese", func(data: Dictionary) -> void: _cheese_events.append(data))
+	ctx.bus.on(&"waves.lost", func(data: Dictionary) -> void: _lost_events.append(data))
 	ctx.bus.on(&"match.reset", func(_data: Dictionary) -> void: _resets += 1)
 
 
@@ -135,7 +135,7 @@ func _run() -> void:
 
 	_expect("starts waiting", w.phase() == &"wacht", w.phase())
 	_expect("wave 1 next", w.wave() == 1 and w.wave_count() == 3, [w.wave(), w.wave_count()])
-	_expect("cheeses from the marker", w.cheeses() == 20 and w.cheeses_max() == 20, [w.cheeses(), w.cheeses_max()])
+	_expect("lives from the marker", w.lives() == 20 and w.lives_max() == 20, [w.lives(), w.lives_max()])
 	_expect("marker shows them all", _shown() == 20, _shown())
 	_expect("preview", w.preview() == [{"kind": "kaasdief", "count": 3}], w.preview())
 	_expect("no clock while waiting", w.seconds_left() == 0.0, w.seconds_left())
@@ -172,11 +172,11 @@ func _run() -> void:
 
 	await _until(func() -> bool: return w.phase() == &"eb", 5.0)
 	_expect("wave 2 beaten", w.phase() == &"eb" and w.wave() == 3, [w.phase(), w.wave()])
-	_expect("bullebak took four", w.cheeses() == 16, w.cheeses())
+	_expect("bullebak took four", w.lives() == 16, w.lives())
 	_expect("marker shows 16", _shown() == 16, _shown())
-	_expect("cheese event", _cheese_events.size() == 1 and _cheese_events[0]["left"] == 16
-		and _cheese_events[0]["lost"] == 4 and _cheese_events[0]["max"] == 20
-		and _cheese_events[0]["pos"] is Vector3, _cheese_events)
+	_expect("cheese event", _lost_events.size() == 1 and _lost_events[0]["left"] == 16
+		and _lost_events[0]["lost"] == 4 and _lost_events[0]["max"] == 20
+		and _lost_events[0]["pos"] is Vector3, _lost_events)
 	_expect("not flawless", _cleared.size() == 2 and _cleared[1]["flawless"] == false, _cleared)
 
 	# Let the clock run out.
@@ -191,7 +191,7 @@ func _run() -> void:
 
 	w.request_restart()
 	_expect("reset announced", _resets == 1, _resets)
-	_expect("back to waiting", w.phase() == &"wacht" and w.wave() == 1 and w.cheeses() == 20, [w.phase(), w.wave(), w.cheeses()])
+	_expect("back to waiting", w.phase() == &"wacht" and w.wave() == 1 and w.lives() == 20, [w.phase(), w.wave(), w.lives()])
 	_expect("marker full again", _shown() == 20, _shown())
 	if purse != null:
 		_expect("purse reset", purse.coins() == 150, purse.coins())
@@ -202,11 +202,11 @@ func _run() -> void:
 	_expect("no restart while waiting", _resets == 1, _resets)
 	w.request_next()
 	await _until(func() -> bool: return w.phase() == &"verloren", 5.0)
-	_expect("lost", w.phase() == &"verloren" and w.cheeses() == 0, [w.phase(), w.cheeses()])
+	_expect("lost", w.phase() == &"verloren" and w.lives() == 0, [w.phase(), w.lives()])
 	_expect("spirits cleared", _stand_in.clears >= 1 and _stand_in.alive_count() == 0, [_stand_in.clears, _stand_in.alive_count()])
 	_expect("marker empty", _shown() == 0, _shown())
 	w.request_restart()
-	_expect("restart after losing", w.phase() == &"wacht" and w.cheeses() == 20 and _resets == 2, [w.phase(), w.cheeses(), _resets])
+	_expect("restart after losing", w.phase() == &"wacht" and w.lives() == 20 and _resets == 2, [w.phase(), w.lives(), _resets])
 	_finish()
 
 
@@ -272,9 +272,9 @@ func _net_client(mode: String) -> void:
 	await _seconds(1.5)
 	_expect("phase event seen", not _phases.is_empty() and _phases[-1]["phase"] == &"eb", _phases)
 	_expect("clock runs here", w.seconds_left() > 900.0, w.seconds_left())
-	_expect("marker matches", _shown() == w.cheeses(), [_shown(), w.cheeses()])
+	_expect("marker matches", _shown() == w.lives(), [_shown(), w.lives()])
 	if mode == "client":
-		_expect("saw the cheese go", not _cheese_events.is_empty(), _cheese_events)
+		_expect("saw the cheese go", not _lost_events.is_empty(), _lost_events)
 		_expect("saw the wave cleared", not _cleared.is_empty(), _cleared)
 	_report(mode)
 	_finish()
@@ -286,8 +286,8 @@ func _report(who: String) -> void:
 	var lying := 0
 	for pickup: Dictionary in purse.pickups():
 		lying += int(pickup["amount"])
-	print("GNET %s phase=%s wave=%d cheeses=%d/%d coins=%d pickups=%d worth=%d" % [
-		who, w.phase(), w.wave(), w.cheeses(), w.cheeses_max(), purse.coins(), purse.pickup_count(), lying])
+	print("GNET %s phase=%s wave=%d lives=%d/%d coins=%d pickups=%d worth=%d" % [
+		who, w.phase(), w.wave(), w.lives(), w.lives_max(), purse.coins(), purse.pickup_count(), lying])
 
 
 # --- helpers ---------------------------------------------------------------
@@ -317,11 +317,11 @@ func _golf(groups: Array) -> Golf:
 
 func _shown() -> int:
 	var arena := ctx.service(&"arena")
-	var markers: Array = arena.markers(&"kaasmarkt")
+	var markers: Array = arena.markers(&"have")
 	if markers.is_empty():
 		return -1
 	var count := 0
-	for cheese in (markers[0] as Node).get_node("Kazen").get_children():
+	for cheese in (markers[0] as Node).get_node("Stukken").get_children():
 		if (cheese as Node3D).visible:
 			count += 1
 	return count

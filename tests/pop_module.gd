@@ -2,8 +2,8 @@ extends "res://core/module.gd"
 ## Checks that a kolver's doll takes shape as its player takes nodes and wears its
 ## player's hat (offline host):
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##       --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##       --level=res://tests/oefenbaan.tscn \
 ##       --with=ambachten:res://modules/ambachten/ambachten.tscn \
 ##       --with=aanwas:res://modules/aanwas/aanwas.tscn \
 ##       --with=hoeden:res://modules/hoeden/hoeden.tscn \
@@ -113,9 +113,9 @@ func _module_start() -> void:
 
 	# Levels gained and not spent change nothing.
 	var before := _state()
-	await _grow_to(12, progress)
-	_check(_state() == before, "twelve levels gained and no point spent leave the doll alone")
-	_check(int(progress.points(_me)) >= 12, "while there are points to spend (%d)" % int(progress.points(_me)))
+	await _grow_to(20, progress)
+	_check(_state() == before, "twenty levels gained and no point spent leave the doll alone")
+	_check(int(progress.points(_me)) >= 19, "while there are points to spend (%d)" % int(progress.points(_me)))
 
 	# The first node taken shows, popping in.
 	classes.request_class("mepper")
@@ -132,30 +132,35 @@ func _module_start() -> void:
 	_check(float(look["own"]) > 0.0 and float(look["own"]) < 1.0, "its build is on its way (%.2f)" % float(look["own"]))
 
 	# Two branches of one class: as many nodes, two looks.
-	await _take(["zware_kop", "dwars_erdoor", "stoommoker"], progress)
+	await _take(_web.route("mepper", "drieling"), progress)
 	var one := _look()
-	_check(_has_any(one, ["Ketel"]) and not _has_any(one, ["EpauletL"]), "the middle branch ends in a boiler on the back (%s)" % [one["parts"]])
+	_check(_has_any(one, ["Kogelrek"]) and not _has_any(one, ["Ketel"]), "one way out ends in a rack of cannonballs on the back (%s)" % [one["parts"]])
 	_check(_not_as_planned(one).is_empty(), "and shows what it should (%s)" % [_not_as_planned(one)])
 
 	# Another class gives every point back, and the doll goes back with it.
 	classes.request_class("bouwkundige")
 	await _wait(0.5)
 	look = _look()
-	_check(int(look["taken"]) == 0 and not _has_any(look, ["Ketel", "Neus"]) and (look["painted"] as Array).is_empty() and is_zero_approx(float(look["own"])), "another class makes it a blank again (%s)" % [look["parts"]])
+	_check(int(look["taken"]) == 0 and not _has_any(look, ["Kogelrek", "Neus"]) and (look["painted"] as Array).is_empty() and is_zero_approx(float(look["own"])), "another class makes it a blank again (%s)" % [look["parts"]])
 	_check(is_equal_approx(float((look["accent"] as Dictionary)["BovenL"]), 1.0), "with a blank's arms")
 	_check(int(look["face"]) == 4242 and _hat_on_head() == second, "hat and face stay (%d, %s)" % [int(look["face"]), _hat_on_head()])
 	classes.request_class("mepper")
 	await _wait(0.3)
-	await _take(["vaste_hand", "smidsvuur", "losse_pols", "volle_zwaai"], progress)
+	# As many nodes another way: all of it, and the beginning of a third.
+	var other_way: Array[String] = _web.route("mepper", "stoommoker")
+	for id in _web.route("mepper", "koopmansgeest"):
+		if other_way.size() < int(one["taken"]) and not other_way.has(id):
+			other_way.append(id)
+	await _take(other_way, progress)
 	var two := _look()
 	_check(int(one["taken"]) == int(two["taken"]) and one["painted"] == two["painted"] and is_equal_approx(float(one["own"]), float(two["own"])), "another branch as long shapes the doll as far")
-	_check(_has_any(two, ["EpauletL"]) and _has_any(two, ["Schort"]) and not _has_any(two, ["Ketel"]), "but dresses it otherwise (%s)" % [two["parts"]])
+	_check(_has_any(two, ["Ketel"]) and not _has_any(two, ["Kogelrek"]), "but dresses it otherwise (%s)" % [two["parts"]])
 	_check(one["accent"] != two["accent"], "and builds it otherwise")
 
 	# Over the bridge into another arm.
-	await _take(["hamerslag", "aambeeld", "eelt", "zuinig", "koopmansgeest"], progress)
+	await _take(_web.route("mepper", "koopmansgeest"), progress)
 	look = _look()
-	_check(_has_any(look, ["Buidel"]) and _has_any(look, ["EpauletL"]) and _has_any(look, ["Mokerkop"]), "a Mepper who crosses into the Bouwkundige's arm gets a purse and keeps the rest (%s)" % [look["parts"]])
+	_check(_has_any(look, ["Buidel"]) and _has_any(look, ["Ketel"]) and _has_any(look, ["Mokerkop"]), "a Mepper who crosses into the Bouwkundige's part gets a purse and keeps the rest (%s)" % [look["parts"]])
 	var mouths := 0
 	for mouth in MOUTHS:
 		mouths += 1 if _has_any(look, [mouth]) else 0

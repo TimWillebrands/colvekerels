@@ -16,7 +16,7 @@
 [ext_resource type="Texture2D" uid="uid://fcjbs2kd8vv" path="res://sfeer/papier/beelden/vak.png" id="t_vak"]
 [ext_resource type="Texture2D" uid="uid://xl2fbpdiawei" path="res://sfeer/papier/beelden/balk_vul.png" id="t_vul"]
 [ext_resource type="Texture2D" uid="uid://diw2js1jqbipl" path="res://sfeer/papier/beelden/balk_vul_ijs.png" id="t_vul_ijs"]
-[ext_resource type="Texture2D" uid="uid://d2kel8p26b7se" path="res://sfeer/papier/beelden/balk_vul_kaas.png" id="t_vul_kaas"]
+[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/balk_vul_goud.png" id="t_vul_goud"]
 
 [sub_resource type="StyleBoxTexture" id="bak"]
 content_margin_left = 0.0
@@ -45,8 +45,8 @@ texture_margin_right = 5.0
 texture_margin_bottom = 5.0
 axis_stretch_horizontal = 1
 
-[sub_resource type="StyleBoxTexture" id="vul_kaas"]
-texture = ExtResource("t_vul_kaas")
+[sub_resource type="StyleBoxTexture" id="vul_goud"]
+texture = ExtResource("t_vul_goud")
 texture_margin_left = 5.0
 texture_margin_top = 5.0
 texture_margin_right = 5.0
@@ -198,9 +198,9 @@ Balk/styles/fill = SubResource("vul")
 BalkIjs/base_type = &"ProgressBar"
 BalkIjs/styles/background = SubResource("bak")
 BalkIjs/styles/fill = SubResource("vul_ijs")
-BalkKaas/base_type = &"ProgressBar"
-BalkKaas/styles/background = SubResource("bak")
-BalkKaas/styles/fill = SubResource("vul_kaas")
+BalkGoud/base_type = &"ProgressBar"
+BalkGoud/styles/background = SubResource("bak")
+BalkGoud/styles/fill = SubResource("vul_goud")
 Blad/base_type = &"PanelContainer"
 Blad/styles/panel = SubResource("blad")
 Button/colors/font_color = Color(0.169, 0.129, 0.094, 1)

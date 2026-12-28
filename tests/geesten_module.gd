@@ -1,8 +1,8 @@
 extends "res://core/module.gd"
 ## Checks the spirits module through its service and bus only. Solo:
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##     --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##     --level=res://tests/oefenbaan.tscn \
 ##     --with=geesten:res://modules/geesten/geesten.tscn \
 ##     --with=test:res://tests/geesten_module.gd
 ##
@@ -47,7 +47,7 @@ func _run_solo() -> void:
 	var mobs := await _wait_for_mobs()
 	if mobs == null:
 		return
-	_expect("kinds", mobs.kinds() == ["kaasdief", "dwaallicht", "bullebak"], mobs.kinds())
+	_expect("kinds", mobs.kinds().slice(0, 3) == ["kaasdief", "dwaallicht", "bullebak"] and mobs.kinds().size() == 11, mobs.kinds())
 	var dief: Dictionary = mobs.info("kaasdief")
 	var bak: Dictionary = mobs.info("bullebak")
 	_expect("info", dief.get("id") == "kaasdief" and dief.has("toughness") and bak.has("push_resistance"), bak)

@@ -28,25 +28,17 @@
 [ext_resource type="Script" uid="uid://byaweoc2pl6j7" path="res://bouwdoos/strooisel.gd" id="26_strooisel"]
 [ext_resource type="PackedScene" uid="uid://cj6bvb285q8yv" path="res://modellen/feesttafel.glb" id="a_feesttafel"]
 [ext_resource type="Script" uid="uid://d3q0jc4qxb0t7" path="res://bouwdoos/gildetafel.gd" id="a_gildetafel"]
-[ext_resource type="PackedScene" uid="uid://c32ae7npoppmt" path="res://modellen/heg.glb" id="a_heg"]
-[ext_resource type="PackedScene" path="res://sfeer/huis_scheef.tscn" id="a_huis_scheef"]
-[ext_resource type="PackedScene" path="res://sfeer/huis_trapgevel.tscn" id="a_huis_trapgevel"]
 [ext_resource type="PackedScene" uid="uid://co18fe3oftgnc" path="res://modellen/kaasberrie.glb" id="a_kaasberrie"]
 [ext_resource type="PackedScene" uid="uid://dudcdx6wsm6w8" path="res://modellen/kar.glb" id="a_kar"]
 [ext_resource type="PackedScene" uid="uid://cf118g1rnm2oi" path="res://modellen/kist.glb" id="a_kist"]
-[ext_resource type="PackedScene" path="res://sfeer/koepel.tscn" id="a_koepel"]
-[ext_resource type="PackedScene" uid="uid://4wrn7q67otxf" path="res://modellen/parkbank.glb" id="a_parkbank"]
 [ext_resource type="PackedScene" uid="uid://oku7htjttih2" path="res://modellen/slinger.glb" id="a_slinger"]
 [ext_resource type="PackedScene" uid="uid://bkk10gm2g42ou" path="res://modellen/ton.glb" id="a_ton"]
 [ext_resource type="PackedScene" uid="uid://bxumvyews6hmh" path="res://modellen/vaandel.glb" id="a_vaandel"]
-[ext_resource type="PackedScene" path="res://sfeer/waag.tscn" id="a_waag"]
 [ext_resource type="Script" uid="uid://rb71g7jo777x" path="res://bouwdoos/kroniek.gd" id="t_kroniek"]
 [ext_resource type="FontFile" uid="uid://shq6kodoaq14" path="res://sfeer/papier/letters/IMFellEnglish-Regular.ttf" id="t_letter"]
 [ext_resource type="FontVariation" path="res://sfeer/papier/letters/opschrift.tres" id="t_opschrift"]
 [ext_resource type="FontVariation" path="res://sfeer/papier/letters/opschrift_kop.tres" id="t_opschrift_kop"]
 [ext_resource type="PackedScene" uid="uid://ca74iv80h5jsg" path="res://modellen/kroniek.glb" id="t_m_kroniek"]
-[ext_resource type="PackedScene" uid="uid://dskb603heod31" path="res://modellen/tochtpoort.glb" id="t_m_poort"]
-[ext_resource type="Script" uid="uid://bisam0eavantd" path="res://bouwdoos/tochtpoort.gd" id="t_poort"]
 
 [sub_resource type="Curve3D" id="Sloot_curve"]
 _data = {
@@ -193,7 +185,7 @@ pixel_size = 0.007
 billboard = 2
 modulate = Color(0.957, 0.925, 0.839, 1)
 outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "DE GILDEHOF"
+text = "DE PROEFBAAN"
 font = ExtResource("t_opschrift_kop")
 font_size = 64
 outline_size = 10
@@ -205,7 +197,7 @@ pixel_size = 0.007
 billboard = 2
 modulate = Color(0.957, 0.925, 0.839, 1)
 outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "oefenerf van het kolfgilde van Veenwoude"
+text = "oefenerf van het korps West-Frisia"
 font = ExtResource("t_opschrift")
 outline_size = 5
 alpha_cut = 1
@@ -607,7 +599,7 @@ pixel_size = 0.007
 billboard = 2
 modulate = Color(0.957, 0.925, 0.839, 1)
 outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "einde: hier gaan ze weg"
+text = "einde van de weg"
 font = ExtResource("t_opschrift")
 font_size = 40
 outline_size = 6
@@ -853,7 +845,7 @@ pixel_size = 0.007
 billboard = 2
 modulate = Color(0.957, 0.925, 0.839, 1)
 outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "honderd meter, de meter staat linksonder"
+text = "honderd meter, je snelheid staat linksonder"
 font = ExtResource("t_opschrift")
 outline_size = 5
 alpha_cut = 1
@@ -1060,7 +1052,7 @@ pixel_size = 0.007
 billboard = 2
 modulate = Color(0.957, 0.925, 0.839, 1)
 outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "wat loop je op, wat spring je op"
+text = "hoe hoog kun je zonder springen"
 font = ExtResource("t_opschrift")
 outline_size = 5
 alpha_cut = 1
@@ -1360,7 +1352,7 @@ pixel_size = 0.007
 billboard = 2
 modulate = Color(0.957, 0.925, 0.839, 1)
 outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "lopen, glijden, surfen"
+text = "loop, glij of surf"
 font = ExtResource("t_opschrift")
 outline_size = 5
 alpha_cut = 1
@@ -1750,7 +1742,7 @@ pixel_size = 0.007
 billboard = 2
 modulate = Color(0.957, 0.925, 0.839, 1)
 outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "bouw uit vanaf de kade, het veen houdt je vast"
+text = "bouw uit vanaf de kade, in het veen zak je weg"
 font = ExtResource("t_opschrift")
 outline_size = 5
 alpha_cut = 1
@@ -1902,20 +1894,6 @@ random_seed = 7
 
 [node name="Tocht" type="Node3D" parent="." unique_id=1872462078]
 
-[node name="PoortKaasmarkt" type="StaticBody3D" parent="Tocht" unique_id=1205265432]
-transform = Transform3D(0.7071, 0, 0.7071, 0, 1, 0, -0.7071, 0, 0.7071, -12.1, 0, -5.3)
-script = ExtResource("t_poort")
-chapter = "kaasmarkt"
-font = ExtResource("t_letter")
-model = ExtResource("t_m_poort")
-
-[node name="PoortWarande" type="StaticBody3D" parent="Tocht" unique_id=1508419108]
-transform = Transform3D(0.7071, 0, -0.7071, 0, 1, 0, 0.7071, 0, 0.7071, 12.1, 0, -5.3)
-script = ExtResource("t_poort")
-chapter = "warande"
-font = ExtResource("t_letter")
-model = ExtResource("t_m_poort")
-
 [node name="Kroniek" type="StaticBody3D" parent="Tocht" unique_id=1146069230]
 transform = Transform3D(0.9063, 0, 0.4226, 0, 1, 0, -0.4226, 0, 0.9063, -6.2, 0, -4.8)
 script = ExtResource("t_kroniek")
@@ -1978,7 +1956,7 @@ pixel_size = 0.004
 billboard = 2
 modulate = Color(0.957, 0.925, 0.839, 1)
 outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "gedekt voor twintig kazen, over drie dagen"
+text = "gedekt voor twintig man"
 font = ExtResource("t_opschrift")
 outline_size = 5
 alpha_cut = 1
@@ -2018,185 +1996,3 @@ transform = Transform3D(0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, 0.9397, -6.2, 0.8,
 script = ExtResource("9_model")
 model = ExtResource("a_kist")
 
-[node name="Verte" type="Node3D" parent="." unique_id=1583156670]
-
-[node name="Dorp" type="Node3D" parent="Verte" unique_id=2023012490]
-
-[node name="Waag" type="StaticBody3D" parent="Verte/Dorp" unique_id=1380528111]
-transform = Transform3D(0.9781, 0, 0.2079, 0, 1, 0, -0.2079, 0, 0.9781, -21, 0, -86)
-script = ExtResource("9_model")
-model = ExtResource("a_waag")
-
-[node name="Trapgevel" type="StaticBody3D" parent="Verte/Dorp" unique_id=1462519729]
-transform = Transform3D(0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, 0.9397, -32, 0, -80)
-script = ExtResource("9_model")
-model = ExtResource("a_huis_trapgevel")
-
-[node name="Scheef" type="StaticBody3D" parent="Verte/Dorp" unique_id=69463677]
-transform = Transform3D(0.9945, 0, 0.1045, 0, 1, 0, -0.1045, 0, 0.9945, -11, 0, -82)
-script = ExtResource("9_model")
-model = ExtResource("a_huis_scheef")
-
-[node name="Klein" type="StaticBody3D" parent="Verte/Dorp" unique_id=621204933]
-transform = Transform3D(0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, 0.9397, -41, 0, -92)
-script = ExtResource("9_model")
-model = ExtResource("20_huis_klein")
-
-[node name="Scheef2" type="StaticBody3D" parent="Verte/Dorp" unique_id=1025833334]
-transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -50, 0, -84)
-script = ExtResource("9_model")
-model = ExtResource("a_huis_scheef")
-
-[node name="Klein2" type="StaticBody3D" parent="Verte/Dorp" unique_id=979628253]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 0, -98)
-script = ExtResource("9_model")
-model = ExtResource("20_huis_klein")
-
-[node name="Trapgevel2" type="StaticBody3D" parent="Verte/Dorp" unique_id=1448334213]
-transform = Transform3D(0.9781, 0, 0.2079, 0, 1, 0, -0.2079, 0, 0.9781, -31, 0, -99)
-script = ExtResource("9_model")
-model = ExtResource("a_huis_trapgevel")
-
-[node name="Bord" type="Node3D" parent="Verte/Dorp" unique_id=1852054524]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21, 14.5, -86)
-
-[node name="Titel" type="Label3D" parent="Verte/Dorp/Bord" unique_id=1627787441]
-pixel_size = 0.007
-billboard = 2
-modulate = Color(0.957, 0.925, 0.839, 1)
-outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "VEENWOUDE"
-font = ExtResource("t_opschrift_kop")
-font_size = 220
-outline_size = 35
-alpha_cut = 1
-
-[node name="Uitleg" type="Label3D" parent="Verte/Dorp/Bord" unique_id=1455016830]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.463, 0)
-pixel_size = 0.007
-billboard = 2
-modulate = Color(0.957, 0.925, 0.839, 1)
-outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "het dorp, met de kaasmarkt"
-font = ExtResource("t_opschrift")
-outline_size = 5
-alpha_cut = 1
-
-[node name="Park" type="Node3D" parent="Verte" unique_id=204156931]
-
-[node name="Koepel" type="StaticBody3D" parent="Verte/Park" unique_id=1226990667]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 0, -90)
-script = ExtResource("9_model")
-model = ExtResource("a_koepel")
-
-[node name="Heg1" type="StaticBody3D" parent="Verte/Park" unique_id=502166159]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.5, 0, -80)
-script = ExtResource("9_model")
-model = ExtResource("a_heg")
-
-[node name="Heg2" type="StaticBody3D" parent="Verte/Park" unique_id=1316372626]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19.5, 0, -80)
-script = ExtResource("9_model")
-model = ExtResource("a_heg")
-
-[node name="Heg5" type="StaticBody3D" parent="Verte/Park" unique_id=954646642]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28.5, 0, -80)
-script = ExtResource("9_model")
-model = ExtResource("a_heg")
-
-[node name="Heg6" type="StaticBody3D" parent="Verte/Park" unique_id=1254312579]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 31.5, 0, -80)
-script = ExtResource("9_model")
-model = ExtResource("a_heg")
-
-[node name="Boom1" type="StaticBody3D" parent="Verte/Park" unique_id=268646084]
-transform = Transform3D(0.766, 0, 0.6428, 0, 1, 0, -0.6428, 0, 0.766, 13, 0, -84)
-script = ExtResource("9_model")
-model = ExtResource("21_m_boom")
-
-[node name="Boom2" type="StaticBody3D" parent="Verte/Park" unique_id=387228228]
-transform = Transform3D(-0.342, 0, 0.9397, 0, 1, 0, -0.9397, 0, -0.342, 35, 0, -85)
-script = ExtResource("9_model")
-model = ExtResource("21_m_boom")
-
-[node name="Boom3" type="StaticBody3D" parent="Verte/Park" unique_id=1808306563]
-transform = Transform3D(-0.9397, 0, -0.342, 0, 1, 0, 0.342, 0, -0.9397, 15.5, 0, -97)
-script = ExtResource("9_model")
-model = ExtResource("21_m_boom")
-
-[node name="Boom4" type="StaticBody3D" parent="Verte/Park" unique_id=1690137475]
-transform = Transform3D(0.5, 0, -0.866, 0, 1, 0, 0.866, 0, 0.5, 33, 0, -98)
-script = ExtResource("9_model")
-model = ExtResource("21_m_boom")
-
-[node name="Boom5" type="StaticBody3D" parent="Verte/Park" unique_id=1427544863]
-transform = Transform3D(0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, 0.9397, 24, 0, -103)
-script = ExtResource("9_model")
-model = ExtResource("21_m_boom")
-
-[node name="Bank" type="StaticBody3D" parent="Verte/Park" unique_id=141170263]
-transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, 20, 0, -84)
-script = ExtResource("9_model")
-model = ExtResource("a_parkbank")
-
-[node name="Bord" type="Node3D" parent="Verte/Park" unique_id=162613282]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 15, -90)
-
-[node name="Titel" type="Label3D" parent="Verte/Park/Bord" unique_id=1883406370]
-pixel_size = 0.007
-billboard = 2
-modulate = Color(0.957, 0.925, 0.839, 1)
-outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "DE WARANDE"
-font = ExtResource("t_opschrift_kop")
-font_size = 220
-outline_size = 35
-alpha_cut = 1
-
-[node name="Uitleg" type="Label3D" parent="Verte/Park/Bord" unique_id=1071062240]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.463, 0)
-pixel_size = 0.007
-billboard = 2
-modulate = Color(0.957, 0.925, 0.839, 1)
-outline_modulate = Color(0.169, 0.129, 0.094, 1)
-text = "de lusthof van de heer"
-font = ExtResource("t_opschrift")
-outline_size = 5
-alpha_cut = 1
-
-[node name="Lantaarns" type="Node3D" parent="Verte" unique_id=1488020567]
-
-[node name="Lantaarn1" type="StaticBody3D" parent="Verte/Lantaarns" unique_id=512828807]
-transform = Transform3D(0.5, 0, 0.866, 0, 1, 0, -0.866, 0, 0.5, -9.5, 0, -13)
-script = ExtResource("9_model")
-model = ExtResource("10_lantaarn")
-
-[node name="Lantaarn2" type="StaticBody3D" parent="Verte/Lantaarns" unique_id=1099442718]
-transform = Transform3D(0.6428, 0, 0.766, 0, 1, 0, -0.766, 0, 0.6428, -9, 0, -30)
-script = ExtResource("9_model")
-model = ExtResource("10_lantaarn")
-
-[node name="Lantaarn3" type="StaticBody3D" parent="Verte/Lantaarns" unique_id=137846591]
-transform = Transform3D(0.766, 0, 0.6428, 0, 1, 0, -0.6428, 0, 0.766, -13, 0, -46)
-script = ExtResource("9_model")
-model = ExtResource("10_lantaarn")
-
-[node name="Lantaarn4" type="StaticBody3D" parent="Verte/Lantaarns" unique_id=421310174]
-transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -19, 0, -64)
-script = ExtResource("9_model")
-model = ExtResource("10_lantaarn")
-
-[node name="Lantaarn5" type="StaticBody3D" parent="Verte/Lantaarns" unique_id=1144302108]
-transform = Transform3D(0.5, 0, -0.866, 0, 1, 0, 0.866, 0, 0.5, 10.5, 0, -26)
-script = ExtResource("9_model")
-model = ExtResource("10_lantaarn")
-
-[node name="Lantaarn6" type="StaticBody3D" parent="Verte/Lantaarns" unique_id=52920019]
-transform = Transform3D(0.766, 0, -0.6428, 0, 1, 0, 0.6428, 0, 0.766, 13, 0, -46)
-script = ExtResource("9_model")
-model = ExtResource("10_lantaarn")
-
-[node name="Lantaarn7" type="StaticBody3D" parent="Verte/Lantaarns" unique_id=1988038743]
-transform = Transform3D(0.866, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866, 17, 0, -64)
-script = ExtResource("9_model")
-model = ExtResource("10_lantaarn")

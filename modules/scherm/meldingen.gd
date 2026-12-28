@@ -1,9 +1,9 @@
 extends Control
-## Banners, the cheese alarm, small toasts, and what the campaign tells: its
-## story on a sheet of parchment and the countdown to the next journey as a
-## line. Banners queue and show one at a time on a red ribbon; the cheese alarm
-## interrupts at once, briefly; toasts stack under the player's board and fade
-## by themselves.
+## Banners, the alarm when lives are lost, small toasts, and what the campaign
+## tells: its story on a sheet of parchment and the countdown to the next
+## journey as a line. Banners queue and show one at a time on a red ribbon; the
+## alarm interrupts at once, briefly; toasts stack under the player's board and
+## fade by themselves.
 ##
 ## The story stays as long as its text takes to read and goes by itself; a wave
 ## that starts sends it away, and so does a countdown to the next journey. It
@@ -19,11 +19,13 @@ const STAR := "res://sfeer/papier/beelden/ster.png"
 
 ## Seconds a banner stays fully visible.
 @export var banner_seconds := 2.2
-## Seconds the cheese alarm stays.
+## Seconds the alarm stays.
 @export var alarm_seconds := 1.4
 @export var toast_seconds := 3.5
 ## Banners older than this many in the queue are dropped, so they never lag.
 @export var max_queued := 3
+## A tower that runs empty is told of at most once in so many seconds.
+@export_range(0.0, 120.0, 1.0) var hungry_rest_seconds := 14.0
 
 @export_group("Story")
 ## How fast the story is taken to be read, in letters per second.
@@ -45,6 +47,7 @@ var _queue: Array[Dictionary] = []
 var _showing := false
 var _reading := 0.0  # seconds left to read the story; 0: none is shown
 var _clicked := 0    # the second of the countdown that clicked last
+var _hungry_rest := 0.0
 
 @onready var _banner: Control = %Banier
 @onready var _banner_picture: Plaatje = %BanierPlaatje
@@ -74,13 +77,16 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	_countdown.visible = false
 	ctx.bus.on(&"waves.phase", _on_phase)
 	ctx.bus.on(&"waves.cleared", _on_cleared)
-	ctx.bus.on(&"waves.cheese", _on_cheese)
+	ctx.bus.on(&"waves.lost", _on_lost)
 	ctx.bus.on(&"progress.levelup", _on_levelup)
 	ctx.bus.on(&"progress.unlocked", _on_unlocked)
 	ctx.bus.on(&"class.changed", _on_class)
 	ctx.bus.on(&"match.reset", _on_reset)
 	ctx.bus.on(&"campaign.story", _on_story)
 	ctx.bus.on(&"campaign.denied", _on_denied)
+	ctx.bus.on(&"nest.broken", _on_nest)
+	ctx.bus.on(&"tower.hungry", _on_hungry)
+	ctx.bus.on(&"tower.fed", _on_fed)
 
 
 ## A banner: a title on the ribbon, a line under it, optionally a picture.
@@ -142,8 +148,9 @@ func _on_story(data: Dictionary) -> void:
 	var kind := str(data.get("kind", ""))
 	if kind in ["won", "lost"]:
 		return  # the end screen tells that
-	# In the hub the chronicle already carries the prologue.
-	if kind == "prologue" and not Dienst.ask(ctx, &"arena", &"markers", [&"kroniek"], []).is_empty():
+	# In the hub the chronicle, or the map table, already carries the prologue.
+	if kind == "prologue" and not (Dienst.ask(ctx, &"arena", &"markers", [&"kroniek"], []).is_empty() \
+			and Dienst.ask(ctx, &"arena", &"markers", [&"kaarttafel"], []).is_empty()):
 		return
 	var text := str(data.get("text", ""))
 	_story_title.text = str(data.get("title", ""))
@@ -176,6 +183,7 @@ func _process(delta: float) -> void:
 		_reading -= delta
 		if _reading <= 0.0 or (story_makes_room and _at_play()):
 			_end_story()
+	_hungry_rest = maxf(_hungry_rest - delta, 0.0)
 	_show_countdown()
 
 
@@ -217,6 +225,8 @@ func _on_phase(data: Dictionary) -> void:
 	if phase != "vloed":
 		return
 	_end_story()
+	if _is_attack():
+		return  # a nest that falls says it; see _on_nest
 	var wave := int(data.get("wave", 0))
 	var count := int(data.get("of", 0))
 	var title := "Golf %d van %d" % [wave, count] if count > 0 else "Golf %d" % wave
@@ -224,22 +234,56 @@ func _on_phase(data: Dictionary) -> void:
 	banner(title, label)
 
 
+func _is_attack() -> bool:
+	return str(Dienst.ask(ctx, &"waves", &"kind", [], "")) == "bestorming"
+
+
+func _on_nest(data: Dictionary) -> void:
+	if bool(data.get("heart", false)):
+		return  # the end screen says it
+	var left := int(data.get("left", 0))
+	var sub := "Nog %s" % Dienst.count(left - 1, "nest", "nesten") if left > 1 else "Het hart ligt open"
+	banner("%s geslecht" % str(data.get("label", "Nest")), "%s  ·  Gildepunt verdiend" % sub)
+
+
+func _on_hungry(data: Dictionary) -> void:
+	if _hungry_rest > 0.0 or not Dienst.has(ctx, &"supply"):
+		return
+	_hungry_rest = hungry_rest_seconds
+	var info: Dictionary = Dienst.ask(ctx, &"towers", &"info", [int(data.get("id", -1))], {})
+	var stof := str(data.get("stof", ""))
+	for entry: Dictionary in Dienst.ask(ctx, &"supply", &"stoffen", [], []):
+		if str(entry.get("id", "")) == stof:
+			stof = str(entry.get("label", stof))
+	toast("%s zonder %s" % [str(info.get("label", "Toren")), stof.to_lower()])
+
+
+## Somebody else's masterly shot.
+func _on_fed(data: Dictionary) -> void:
+	var peer := int(data.get("by", 0))
+	if str(data.get("call", "")) == "kanjer" and peer > 0 and peer != Dienst.local_id(ctx):
+		toast("Kolver %d  ·  Kanjer van %d m" % [peer, roundi(float(data.get("metres", 0.0)))])
+
+
 func _on_cleared(data: Dictionary) -> void:
+	if _is_attack():
+		return
 	var wave := int(data.get("wave", 0))
 	var count := int(data.get("of", 0))
 	if count > 0 and wave >= count:
 		return  # the end screen says it
-	var sub := "Geen kaas verloren  ·  Extra gildepunt" if bool(data.get("flawless", false)) \
+	var sub := "Niets verloren  ·  Gildepunt verdiend" if bool(data.get("flawless", false)) \
 			else "Gildepunt verdiend"
 	banner("Golf %d afgeslagen" % wave, sub)
 
 
-func _on_cheese(data: Dictionary) -> void:
+func _on_lost(data: Dictionary) -> void:
 	var lost := int(data.get("lost", 0))
 	if lost <= 0:
 		return
 	var left := int(data.get("left", 0))
-	_alarm_title.text = "Kaas gestolen!" if lost == 1 else "%d kazen gestolen!" % lost
+	var words: Dictionary = Dienst.ask(ctx, &"waves", &"lives_words", [], {})
+	_alarm_title.text = "%s verloren!" % Dienst.count(lost, str(words.get("one", "leven")), str(words.get("many", "levens")))
 	_alarm_sub.text = "%d van %d over" % [left, int(data.get("max", left))]
 	_alarm.pivot_offset = _alarm.size * 0.5
 	_alarm.scale = Vector2.ONE * 1.25
@@ -301,4 +345,5 @@ func _on_class(data: Dictionary) -> void:
 
 
 func _on_reset(_data: Dictionary) -> void:
+	_hungry_rest = 0.0
 	_queue.clear()

@@ -24,7 +24,7 @@ the tower in the crosshair and gives part of the cost back.
 
 ## How to get to it (user POV)
 
-- In kaasmarkt, after picking a class, hold `Q`, steer up and press `1` (Pijltoren, 75
+- In oefenspel, after picking a class, hold `Q`, steer up and press `1` (Pijltoren, 75
   coins).
 - Towers keep out of the no-build circle in the market's middle and off the road. On the square,
   the firm east edge outside the circle takes one; across the brook, decks get you there (see
@@ -35,7 +35,7 @@ the tower in the crosshair and gives part of the cost back.
 
 Preconditions:
 
-- A kaasmarkt run with 150 coins and a class chosen (`tap 1`).
+- An oefenspel run with 150 coins and a class chosen (`tap 1`).
 - Proven scenario: `scenarios/toren_bouwen.txt`. It stays on the square: no bog.
 
 - **Walk.** `walkto 33.5 1.6`, `walkto 44.5 1.6`: along the north edge of the square, past the

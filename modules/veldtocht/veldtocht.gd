@@ -13,8 +13,15 @@ extends "res://core/module.gd"
 ## takes everyone along with ctx.travel().
 ##
 ## Winning and losing come from "waves.phase". Winning writes down the chapter
-## with its best result; both count down to the hub, unless `--veldtocht-terug=0`.
+## with its best result, and counts down to the next chapter of the campaign,
+## or to the hub after the last one (and after every one when the campaign is
+## not `in_one_go`). Losing counts down to the hub. `--veldtocht-terug=0` stops both.
 ## Starting over ("match.reset") calls that off; what was won stays won.
+##
+## A run is one campaign played from the hub until everyone is back in it. While
+## it lasts the aanwas module takes along what everybody has learned. The
+## difficulty is chosen in the hub and holds for the run; the directors ask
+## hardness().
 ##
 ## Progress is the host's: it decides, tells every peer, keeps it in
 ## ctx.session during the session and in a file under user:// between sessions.
@@ -25,27 +32,36 @@ extends "res://core/module.gd"
 ## and on its gate, and stays shut.
 ##
 ## Uses services "arena" (markers tochtpoort, kroniek), "balls" (ball_ids,
-## ball_position), "kolvers" (position_of) and "waves" (cheeses, cheeses_max,
+## ball_position), "kolvers" (position_of) and "waves" (lives, lives_max,
 ## for the result), all optional.
 ##
 ## Service "campaign":
 ##   in_hub() -> bool
 ##   current() -> Dictionary          the chapter being played, {id, title, place}, or {}
-##   chapters() -> Array[Dictionary]  [{id, title, place, state, line, best}];
+##   about() -> Dictionary            the campaign, for the map table: {id, title, prologue, map,
+##       hub_name, hub_at, in_one_go}
+##   chapters() -> Array[Dictionary]  [{id, title, place, state, line, best, intro, map_at}];
 ##       state: "open", "won", "locked" (waits for others) or "closed" (cannot
-##       be played); line: that in words; best: {cheeses, max} once won, or {}
+##       be played); line: that in words; best: {lives, max} once won, or {}
 ##   story() -> Dictionary            what is to be told now: {kind, title, place, text};
 ##       kind: "prologue" in the hub, "intro" in a chapter, "won" or "lost" after it; or {}
 ##   countdown() -> Dictionary        {to, title, seconds, total, why} or {} when none runs;
 ##       to: a chapter's id, "" for the hub; why: "gate", "won" or "lost"
 ##   request_start(chapter), request_cancel(), request_return()   any peer
+##   run() -> Dictionary              {active, id, chapter (1-based), of, points, team_points,
+##       difficulty}; points and team_points: what a run gets that began at a
+##       later chapter
+##   request_run()                    any peer: start the campaign at its first chapter
+##   difficulties() -> Array[Dictionary]  [{id, label, line, hardness, chosen}]
+##   request_difficulty(id)           any peer, in the hub
+##   hardness() -> float              how tough spirits are at the chosen difficulty
 ## Bus, on every peer: "campaign.story" (story(), once when it is to be told),
 ##   "campaign.countdown" (countdown(), when one begins; {} when it is called
 ##   off), "campaign.changed" {} (progress), "campaign.denied" {chapter, line}.
 ##   Reacts to "arena.loaded", "stroke.struck", "waves.phase" and "match.reset".
 ## Net: "veldtocht:ask" [what, chapter] (to the host), "veldtocht:progress",
-##   "veldtocht:countdown" and "veldtocht:denied" (host to all; a late joiner
-##   is sent the first two).
+##   "veldtocht:run", "veldtocht:countdown" and "veldtocht:denied" (host to all; a late joiner
+##   is sent the first three).
 ## Arguments:
 ##   --veldtocht-terug=0       nobody is brought back after a win or a loss
 ##   --veldtocht-bestand=PATH  the save file; "geen" for none
@@ -74,10 +90,10 @@ const SESSION_KEY := "veldtocht"
 @export_range(0.0, 10.0, 0.1) var gate_rest_seconds := 1.5
 
 @export_group("Words")
-@export var hub_title := "Terug naar de Gildehof"
+@export var hub_title := "Terug naar het korpshuis"
 @export var open_line := "Sla een bal door de poort"
 @export var leave_line := "Sla een bal door de poort"
-@export var won_line := "Gewonnen: %d van de %d kazen gered"
+@export var won_line := "Gewonnen: %d van de %d %s behouden"
 @export var won_line_plain := "Gewonnen"
 @export var locked_line := "Eerst: %s"
 @export var closed_line := "Deze weg is nog niet aangelegd"
@@ -87,7 +103,7 @@ const SESSION_KEY := "veldtocht"
 
 var _here: Hoofdstuk            # the chapter this ruleset is, or null
 var _hub_there := false         # the hub's ruleset exists
-var _won: Dictionary = {}       # chapter id -> {cheeses, max}
+var _won: Dictionary = {}       # chapter id -> {lives, max}
 var _faults: Dictionary = {}    # chapter id -> fault, "" when there is none
 var _ending := ""               # "won" or "lost" once the chapter is over
 var _to: Variant = null         # where the countdown leads (id, or HUB); null: none runs
@@ -97,6 +113,8 @@ var _why := ""
 var _gates: Array[Node] = []
 var _boards: Array[Node] = []
 var _shown_second := -1
+var _run: Dictionary = {}       # {active, id, first} of the run going on
+var _peil := ""                 # the difficulty chosen
 
 # host only
 var _file := ""
@@ -118,6 +136,7 @@ func _module_setup() -> void:
 			_faults[entry.id] = campaign.fault_of(entry.id)
 	ctx.net.on_event(&"veldtocht:ask", _host_on_ask)
 	ctx.net.on_host_event(&"veldtocht:progress", _on_progress)
+	ctx.net.on_host_event(&"veldtocht:run", _on_run)
 	ctx.net.on_host_event(&"veldtocht:countdown", _on_countdown)
 	ctx.net.on_host_event(&"veldtocht:denied", _on_denied)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
@@ -130,6 +149,8 @@ func _module_setup() -> void:
 		_file = _argument("veldtocht-bestand", "user://veldtocht-%s.json" % campaign.id)
 		_host_warn()
 		_host_recall()
+		_run = (_session().get("run", {}) as Dictionary).duplicate()
+		_peil = str(_session().get("peil", campaign.peil_at_start))
 
 
 func _module_start() -> void:
@@ -168,8 +189,16 @@ func chapters() -> Array[Dictionary]:
 		out.append({
 			"id": entry.id, "title": entry.title, "place": entry.place, "state": state,
 			"line": _line_of(entry.id, state), "best": (_won.get(entry.id, {}) as Dictionary).duplicate(),
+			"intro": entry.intro, "map_at": entry.map_at,
 		})
 	return out
+
+
+func about() -> Dictionary:
+	return {
+		"id": campaign.id, "title": campaign.title, "prologue": campaign.prologue, "map": campaign.map,
+		"hub_name": campaign.hub_name, "hub_at": campaign.hub_at, "in_one_go": campaign.in_one_go,
+	}
 
 
 func story() -> Dictionary:
@@ -200,6 +229,42 @@ func request_return() -> void:
 	ctx.net.send_to_host(&"veldtocht:ask", ["start", HUB])
 
 
+func run() -> Dictionary:
+	var first := campaign.chapters[int(_run.get("first", 0))] if int(_run.get("first", 0)) < campaign.chapters.size() else null
+	return {
+		"active": bool(_run.get("active", false)) and _here != null, "id": int(_run.get("id", 0)),
+		"chapter": campaign.index_of(_here.id) + 1 if _here != null else 0, "of": campaign.chapters.size(),
+		"points": first.advance_points if first != null else 0,
+		"team_points": first.advance_team_points if first != null else 0,
+		"difficulty": _peil,
+	}
+
+
+func request_run() -> void:
+	if not campaign.chapters.is_empty() and campaign.chapters[0] != null:
+		request_start(campaign.chapters[0].id)
+
+
+func difficulties() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for entry in campaign.peilen:
+		if entry != null:
+			out.append({
+				"id": entry.id, "label": entry.label, "line": entry.line, "hardness": entry.hardness,
+				"chosen": entry.id == _peil,
+			})
+	return out
+
+
+func request_difficulty(peil_id: String) -> void:
+	ctx.net.send_to_host(&"veldtocht:ask", ["peil", peil_id])
+
+
+func hardness() -> float:
+	var entry := campaign.peil(_peil)
+	return entry.hardness if entry != null else 1.0
+
+
 func debug_text() -> String:
 	var where := "hub" if in_hub() else (_here.id if _here != null else "no chapter")
 	var going := ", to '%s' in %.0f s" % [_to, _seconds] if _to != null else ""
@@ -213,6 +278,11 @@ func _host_on_ask(sender: int, data: Variant) -> void:
 		return
 	if str(data[0]) == "cancel":
 		_host_cancel()
+	elif str(data[0]) == "peil":
+		if in_hub() and campaign.peil(str(data[1])) != null:
+			_session()["peil"] = str(data[1])
+			_peil = str(data[1])
+			_host_tell_run()
 	elif str(data[0]) == "start" and _to == null:
 		var to := str(data[1])
 		if to == HUB or campaign.chapter(to) != null:
@@ -261,12 +331,40 @@ func _host_depart() -> void:
 	var there := campaign.chapter(to)
 	var path := campaign.hub if to == HUB else (there.ruleset if there != null else "")
 	if path != "" and ctx.travel(path):
+		_host_carry_on(to)
 		set_physics_process(false)
 		return
 	# Never again by itself: whoever wants to go asks once more.
 	push_warning("[veldtocht] the journey to '%s' did not begin" % path)
 	ctx.net.broadcast(&"veldtocht:countdown", [])
 	ctx.net.broadcast(&"veldtocht:denied", [to, blocked_line])
+
+
+## The run as it is from here on: it ends on the way to the hub, and begins on
+## the way out of it. The match that ends now still packs for the next one, so
+## `_run` changes together with what the session remembers.
+func _host_carry_on(to: String) -> void:
+	if to == HUB:
+		_run["active"] = false
+	elif not bool(_run.get("active", false)):
+		var first := campaign.index_of(_here.id) if _here != null else campaign.index_of(to)
+		_run = {"active": true, "id": int(_run.get("id", 0)) + 1, "first": maxi(first, 0)}
+	_session()["run"] = _run.duplicate()
+
+
+func _host_tell_run() -> void:
+	ctx.net.broadcast(&"veldtocht:run", [_run, _peil])
+
+
+## The chapter after this one that can be played now, or HUB.
+func _next_chapter() -> String:
+	if not campaign.in_one_go:
+		return HUB
+	for index in range(campaign.index_of(_here.id) + 1, campaign.chapters.size()):
+		var entry := campaign.chapters[index]
+		if entry != null and _state_of(entry.id) in ["open", "won"]:
+			return entry.id
+	return HUB
 
 
 # --- host: watching the gates ----------------------------------------------
@@ -335,6 +433,7 @@ func _host_watch_kolvers(delta: float) -> void:
 
 func _host_on_joined(peer_id: int) -> void:
 	ctx.net.send_to(peer_id, &"veldtocht:progress", _won)
+	ctx.net.send_to(peer_id, &"veldtocht:run", [_run, _peil])
 	if _to != null:
 		ctx.net.send_to(peer_id, &"veldtocht:countdown", [_to, _seconds, _total, _why])
 
@@ -342,9 +441,11 @@ func _host_on_joined(peer_id: int) -> void:
 func _host_write_down() -> void:
 	var best: Dictionary = (_won.get(_here.id, {}) as Dictionary).duplicate()
 	var waves := ctx.service(&"waves")
-	if waves != null and waves.has_method(&"cheeses") and waves.has_method(&"cheeses_max"):
-		if int(waves.cheeses()) >= int(best.get("cheeses", 0)):
-			best = {"cheeses": int(waves.cheeses()), "max": int(waves.cheeses_max())}
+	if waves != null and waves.has_method(&"lives") and waves.has_method(&"lives_max"):
+		if int(waves.lives()) >= int(best.get("lives", 0)):
+			best = {"lives": int(waves.lives()), "max": int(waves.lives_max())}
+			if waves.has_method(&"lives_words"):
+				best["many"] = str(waves.lives_words().get("many", ""))
 	var won := _won.duplicate(true)
 	won[_here.id] = best
 	_session()["won"] = won
@@ -372,8 +473,8 @@ func _host_load() -> Dictionary:
 	var won := {}
 	for id: Variant in read["won"]:
 		var best: Variant = read["won"][id]
-		won[str(id)] = {"cheeses": int(best.get("cheeses", 0)), "max": int(best.get("max", 0))} \
-				if best is Dictionary and best.has("cheeses") else {}
+		won[str(id)] = {"lives": int(best.get("lives", 0)), "max": int(best.get("max", 0)), "many": str(best.get("many", ""))} \
+				if best is Dictionary and best.has("lives") else {}
 	return won
 
 
@@ -412,6 +513,12 @@ func _on_progress(_sender: int, payload: Variant) -> void:
 	ctx.bus.emit(&"campaign.changed", {})
 
 
+func _on_run(_sender: int, payload: Variant) -> void:
+	_run = (payload[0] as Dictionary).duplicate()
+	_peil = str(payload[1])
+	ctx.bus.emit(&"campaign.changed", {})
+
+
 func _on_countdown(_sender: int, payload: Variant) -> void:
 	var told: Array = payload
 	if told.is_empty():
@@ -443,7 +550,7 @@ func _on_phase(data: Dictionary) -> void:
 	if over == "won":
 		_host_write_down()
 	if _brings_back and _hub_there:
-		_host_count_down(HUB, return_seconds, over)
+		_host_count_down(_next_chapter() if over == "won" else HUB, return_seconds, over)
 
 
 ## The chapter is played again: nobody goes back yet.
@@ -514,7 +621,10 @@ func _line_of(id: String, state: String) -> String:
 	match state:
 		"won":
 			var best: Dictionary = _won[id]
-			return won_line % [best["cheeses"], best["max"]] if best.has("cheeses") else won_line_plain
+			if not best.has("lives"):
+				return won_line_plain
+			var many := str(best.get("many", ""))
+			return won_line % [best["lives"], best["max"], many if many != "" else "levens"]
 		"locked":
 			var titles: PackedStringArray = []
 			for needed in entry.requires:

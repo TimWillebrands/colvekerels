@@ -11,6 +11,8 @@ signal join_requested(address: String)
 signal ruleset_requested(ruleset: String)
 signal quit_requested
 
+const Beeld = preload("res://sfeer/beeld/beeld.gd")
+
 ## The look of the status note, as type variations in the theme.
 @export var note_style := &"Briefje"
 @export var trouble_style := &"BriefjeMis"
@@ -28,6 +30,7 @@ var _view: Node
 @onready var _note: PanelContainer = %Briefje
 @onready var _address: LineEdit = %Adres
 @onready var _port_hint := (%Host as Button).tooltip_text
+@onready var _picture_text := (%Beeld as Button).text
 
 
 func _ready() -> void:
@@ -37,6 +40,8 @@ func _ready() -> void:
 	(%Join as Button).pressed.connect(_request_join)
 	(%Muziekkamer as Button).pressed.connect(_request_room)
 	(%Sluiten as Button).pressed.connect(quit_requested.emit)
+	(%Beeld as Button).pressed.connect(func() -> void: _show_picture(Beeld.choose_next(get_tree())))
+	_show_picture(Beeld.stand(Beeld.chosen()))
 	# The arrow keys would otherwise only select the field, not open it for typing.
 	_address.focus_entered.connect(_address.edit)
 	_address.text_submitted.connect(func(_text: String) -> void: _request_join())
@@ -78,6 +83,11 @@ func set_status(text: String, trouble: bool = false) -> void:
 
 func set_port(port: int) -> void:
 	(%Host as Button).tooltip_text = _port_hint.format({"poort": port})
+
+
+## Names the picture setting on its button.
+func _show_picture(stand: Beeldstand) -> void:
+	(%Beeld as Button).text = _picture_text.format({"stand": stand.title})
 
 
 func _choose(choice: Control, request: Signal) -> void:

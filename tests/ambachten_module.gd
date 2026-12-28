@@ -1,12 +1,13 @@
 extends "res://core/module.gd"
 ## Checks the classes module on its own (offline host):
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##       --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##       --level=res://tests/oefenbaan.tscn \
 ##       --with=ambachten:res://modules/ambachten/ambachten.tscn \
 ##       --with=test:res://tests/ambachten_module.gd
 ##
-## There are three classes. Choosing and switching a class grants and
+## There are five classes, each with a figure, a picture, a colour and a
+## stroke of its own to begin with. Choosing and switching a class grants and
 ## replaces the right mods, a Mepper's ball flies faster than a Bouwkundige's, a
 ## Hardrijder runs faster than both, wind-up and blast charges follow, and a
 ## stand-in waves service closes the choice during a wave.
@@ -47,17 +48,28 @@ func _run() -> void:
 	var me := ctx.net.local_id()
 
 	var kinds: Array = classes.kinds()
-	_expect("three classes", kinds.map(func(k: Dictionary) -> String: return k["id"]) == ["mepper", "bouwkundige", "hardrijder"], kinds.size())
+	_expect("five classes", kinds.map(func(k: Dictionary) -> String: return k["id"]) == ["mepper", "bezweerder", "hardrijder", "bouwkundige", "foerier"], kinds.size())
 	for kind: Dictionary in kinds:
 		_expect("%s has text" % kind["id"], str(kind["motto"]) != "" and str(kind["description"]).length() > 40, kind["label"])
 		for key in ["id", "label", "motto", "description", "color", "icon"]:
 			_expect("%s has %s" % [kind["id"], key], kind.has(key), kind.keys())
+	var web: Groeiweb = load("res://modules/aanwas/groeiweb.tres")
+	var strokes: Array = stroke.kinds().map(func(k: Dictionary) -> String: return k["id"])
+	for key in ["look", "icon", "color"]:
+		var seen := {}
+		for kind: Dictionary in kinds:
+			seen[(load("res://modules/ambachten/%s.tres" % kind["id"]) as Resource).get(key)] = true
+		_expect("no two classes share a %s" % key, seen.size() == kinds.size() and not seen.has(null), seen.size())
+	for kind: Dictionary in kinds:
+		_expect("%s prefers a stroke there is" % kind["id"], strokes.has(kind["stroke"]), kind["stroke"])
+		_expect("%s has a place to start on the web" % kind["id"], web.nodes.any(func(n: Webknoop) -> bool: return n.size == "start" and n.start_for == kind["id"]), "")
 	_expect("may change without waves", classes.can_change(), classes.can_change())
 	_expect("default class without waves", classes.class_of(me) == "mepper", classes.class_of(me))
 
 	classes.request_class("bouwkundige")
 	await _ticks(2)
 	_expect("now a bouwkundige", classes.class_of(me) == "bouwkundige", classes.class_of(me))
+	_expect("with the class's stroke in hand", stroke.current_kind() == str((load("res://modules/ambachten/bouwkundige.tres") as Resource).get("stroke")), stroke.current_kind())
 	# The class's own numbers are its resource's to say; the test follows them.
 	var bouwkundige: Resource = load("res://modules/ambachten/bouwkundige.tres")
 	_near("bouwkundige korting", mods.total(me, &"bouw.korting"), float((bouwkundige.get("mods") as Dictionary).get("bouw.korting", -1.0)))
@@ -124,7 +136,7 @@ func _strike_speed(stroke: Object) -> float:
 	while float(stroke.cooldown()["left"]) > 0.0:
 		await _ticks(1)
 	_struck.clear()
-	stroke.request_strike(stroke.current_kind(), 1.0)
+	stroke.request_strike("drijf", 1.0)
 	await _ticks(1)
 	if _struck.is_empty():
 		_expect("a stroke happened", false, "none")

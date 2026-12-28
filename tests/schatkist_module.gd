@@ -3,8 +3,8 @@ extends "res://core/module.gd"
 ## ground, merging, a kolver walking over them, the pickup radius growing with
 ## loop.raap, the sweep at a wave's end and starting over.
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##       --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##       --level=res://tests/oefenbaan.tscn \
 ##       --with=schatkist:res://modules/schatkist/schatkist.tscn \
 ##       --with=test:res://tests/schatkist_module.gd
 ##

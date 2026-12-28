@@ -95,7 +95,7 @@ func first_in_range(center: Vector3, radius: float) -> int:
 	return best
 
 
-func damage(id: int, amount: float, by: int = 0, source: StringName = &"") -> void:
+func damage(id: int, amount: float, by: int = 0, source: StringName = &"", _from: Variant = null) -> void:
 	if not spirits.has(id):
 		return
 	damage_log.append({"id": id, "amount": amount, "by": by, "source": source, "frame": Engine.get_physics_frames()})

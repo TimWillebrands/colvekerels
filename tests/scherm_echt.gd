@@ -2,8 +2,8 @@ extends "res://core/module.gd"
 ## The screens with the real game: presses the keys a player would and takes a
 ## screenshot after each, to see that scherm reads the real modules right.
 ##
-##   xvfb-run -a godot --path . --resolution 1920x1080 -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##       --level=res://tests/kaasmarkt_baan.tscn --with=ambachten:... (every module) \
+##   xvfb-run -a godot --path . --resolution 1920x1080 -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##       --level=res://tests/oefenbaan.tscn --with=ambachten:... (every module) \
 ##       --with=scherm:res://modules/scherm/scherm.tscn --with=echt:res://tests/scherm_echt.gd
 ##
 ##   --echt-map=DIR   where the PNGs go (default /tmp/tg/scherm/echt)

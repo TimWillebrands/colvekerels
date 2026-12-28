@@ -15,14 +15,45 @@ const MODULE_SCENE := "res://modules/veldtocht/veldtocht.tscn"
 @export_multiline var prologue := ""
 ## The ruleset scene (rulesets/*.tscn) everyone comes back to.
 @export_file_path("*.tscn") var hub := ""
+@export_group("The map table")
+## The map the journey is drawn on.
+@export var map: Texture2D
+## The hub on that map: its name, and where it is (0..1, as `map_at` of a chapter).
+@export var hub_name := ""
+@export var hub_at := Vector2.ZERO
+@export_group("")
 ## The chapters, in the order the story tells them.
 @export var chapters: Array[Hoofdstuk] = []
+## On: whoever wins a chapter goes straight on to the next, and what players
+## and team have learned goes along (a run). Off: everyone goes back to the hub
+## after each chapter.
+@export var in_one_go := true
+## The difficulties to choose from. The one named by `peil_at_start` counts
+## until somebody chooses. None: everything is ordinary.
+@export var peilen: Array[Peil] = []
+@export var peil_at_start := ""
 
 
 ## The chapter with this id, or null.
 func chapter(chapter_id: String) -> Hoofdstuk:
 	for entry in chapters:
 		if entry != null and entry.id == chapter_id:
+			return entry
+	return null
+
+
+## Which one it is in the order of the story, from 0; -1 for none.
+func index_of(chapter_id: String) -> int:
+	for index in chapters.size():
+		if chapters[index] != null and chapters[index].id == chapter_id:
+			return index
+	return -1
+
+
+## The difficulty with this id, or null.
+func peil(peil_id: String) -> Peil:
+	for entry in peilen:
+		if entry != null and entry.id == peil_id:
 			return entry
 	return null
 

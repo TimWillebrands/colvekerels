@@ -29,6 +29,14 @@ extends "res://core/module.gd"
 ##   slag.vol       extra ball speed for a stroke at full wind-up  (host)
 ##   slag.opwinden  wind-up: windup_seconds / (1 + v)              (local)
 ##   slag.herstel   cooldown: cooldown / (1 + v)            (local and host)
+##   slag.drieling  this many balls beside a newly teed one, left and right of
+##                  it by turns, `extra_spread` degrees apart, each doing
+##                  `extra_share` of the damage            (host)
+## and "arts" when there is one: a stroke at a friend who crouches is theirs
+## (takes_stroke), not a ball's.
+##
+## A dazed kolver ("kolver.dazed") cannot begin a stroke and loses the one it
+## winds up; the host refuses what still comes.
 ## Service "stroke":
 ##   kinds() -> Array[Dictionary]   [{id, label, hint, icon, cooldown}] in the
 ##                          order they cycle; icon is a Texture2D or null,
@@ -38,6 +46,8 @@ extends "res://core/module.gd"
 ##   cooldown() -> {left, total}   seconds, of the local player; left is 0
 ##                          when a stroke may begin
 ##   charge() -> float      0..1, the local wind-up
+##   foot_ball() -> {ball, kind, pos} or {}   the ball on the ground that the
+##                          local player's next stroke plays; {} when it tees one
 ##   cancel()               puts down a stroke that is being wound up
 ##   request_strike(kind, power) -> bool   ask the host; false while cooling down
 ##   predict(kind, power) -> {points: PackedVector3Array, landing: Vector3 or
@@ -53,10 +63,13 @@ extends "res://core/module.gd"
 ##
 ## While the local player winds up, the arc preview shows the first metres of
 ## that path (the kind's `preview_length`) as fading amber dots, with a ring
-## where it lands, and the view comes nearer for a kind with `zoom`. The
+## where it lands, and the view comes nearer for a kind with `zoom`. A ring
+## lies round the ball on the ground that the next stroke plays. The
 ## preview simulates the ball like the physics engine does: gravity, then
 ## damping, then a step, one physics tick at a time.
-## Bus: emits "stroke.struck" {peer, ball, kind, power} on every peer. For the
+## Bus: emits "stroke.struck" {peer, ball, kind, power, share} on every peer,
+## once for every ball a stroke sends off; share is 1, or less for a ball that
+## goes beside the first. Reacts to "kolver.dazed" {peer, seconds}. For the
 ## local player only: "stroke.windup" {peer, charge} whenever the wind-up
 ## changes, "stroke.swung" {peer, kind, power} the moment a stroke is asked
 ## for, before the host answers, "stroke.denied" {peer, left} when they try too
@@ -76,9 +89,12 @@ class Shot:
 	var growth := 0.0
 	## How far it had rolled at the last tick.
 	var rolled := 0.0
+	## Share of the damage it does: less for a ball beside the first.
+	var share := 1.0
 
-	func _init(kind: Soort) -> void:
+	func _init(kind: Soort, of: float) -> void:
 		soort = kind
+		share = of
 
 
 ## The strokes a kolver can choose from, in the order they cycle (named soorten
@@ -103,9 +119,18 @@ class Shot:
 @export var tee_up := 0.3
 ## The kind of ball that is teed, by its name in the balls module.
 @export var tee_ball := "klei"
+@export_group("Extra balls")
+## What a ball beside a teed one ("slag.drieling") does of the damage.
+@export_range(0.0, 1.0, 0.05) var extra_share := 0.6
+## Degrees between two balls of one stroke.
+@export_range(0.0, 45.0, 0.5) var extra_spread := 6.0
+## Metres between them on the tee, so they do not touch.
+@export_range(0.0, 2.0, 0.01) var extra_apart := 0.4
 @export_group("Arc preview")
 ## Show the path the ball would take while winding up.
 @export var show_arc := true
+## Lay a ring round the ball on the ground that the next stroke will play.
+@export var show_foot := true
 ## Colour of the first dot; later dots fade to `arc_fade` of its alpha.
 @export var arc_color := Color(1.0, 0.72, 0.29, 0.95)
 @export_range(0.0, 1.0, 0.05) var arc_fade := 0.2
@@ -139,11 +164,14 @@ var _wait := 0.0
 var _denied_at := -100.0
 ## Host: peer -> when its next stroke is due.
 var _due: Dictionary = {}
+## Peer -> until when it is dazed, by `_now`.
+var _dazed: Dictionary = {}
 ## Ball id -> the Shot it was last struck with, while in play.
 var _shots: Dictionary = {}
 var _zoom := 1.0
 var _dots: MultiMeshInstance3D
 var _ring: MeshInstance3D
+var _foot: MeshInstance3D
 
 @onready var _label: Label = %Naam
 @onready var _bar: ProgressBar = %Kracht
@@ -164,6 +192,7 @@ func _module_setup() -> void:
 	ctx.net.on_host_event(&"slag:refused", _on_refused)
 	# From the bus, as the spirits module does, so a stroke counts whoever tells it.
 	ctx.bus.on(&"stroke.struck", _remember)
+	ctx.bus.on(&"kolver.dazed", _on_dazed)
 	ctx.provide(&"stroke", self)
 	if not ctx.headless and show_arc:
 		_make_arc()
@@ -240,7 +269,7 @@ func request_strike(kind: String, power: float) -> bool:
 	var aim: Dictionary = kolvers.local_aim()
 	if aim.is_empty():
 		return false
-	if _now < _ready_at:
+	if _now < _ready_at or _dazed_left(ctx.net.local_id()) > 0.0:
 		_deny()
 		return false
 	_wait = _cooldown_of(soort, ctx.net.local_id())
@@ -261,8 +290,8 @@ func boost(ball: int) -> Dictionary:
 	var flown := _ask(balls, &"ball_flown", ball)
 	var soort := shot.soort
 	return {
-		"kind": soort.id, "damage": soort.damage_after(flown, shot.growth), "pass": soort.resistance_after(shot.growth),
-		"rebound": soort.rebound, "impact": soort.impact,
+		"kind": soort.id, "damage": soort.damage_after(flown, shot.growth) * shot.share, "pass": soort.resistance_after(shot.growth),
+		"rebound": soort.rebound, "impact": soort.impact * shot.share,
 		"flown": flown, "rolled": _ask(balls, &"ball_rolled", ball), "heat": soort.heat_after(shot.growth),
 	}
 
@@ -292,7 +321,21 @@ func _take_turn(peer_id: int, soort: Soort) -> bool:
 ## Local: they tried too soon.
 func _deny() -> void:
 	_denied_at = _now
-	ctx.bus.emit(&"stroke.denied", {"peer": ctx.net.local_id(), "left": _ready_at - _now})
+	var me := ctx.net.local_id()
+	ctx.bus.emit(&"stroke.denied", {"peer": me, "left": maxf(_ready_at - _now, _dazed_left(me))})
+
+
+# --- dazed -------------------------------------------------------------------
+
+func _dazed_left(peer_id: int) -> float:
+	return maxf(float(_dazed.get(peer_id, 0.0)) - _now, 0.0)
+
+
+func _on_dazed(data: Dictionary) -> void:
+	var peer_id := int(data.get("peer", 0))
+	_dazed[peer_id] = maxf(float(_dazed.get(peer_id, 0.0)), _now + float(data.get("seconds", 0.0)))
+	if peer_id == ctx.net.local_id():
+		cancel()
 
 
 # --- which ball was struck with what, on every peer ---------------------------
@@ -301,7 +344,7 @@ func _remember(data: Dictionary) -> void:
 	var soort := _find(str(data.get("kind", "")))
 	var ball := int(data.get("ball", -1))
 	if soort != null:
-		_shots[ball] = Shot.new(soort)
+		_shots[ball] = Shot.new(soort, float(data.get("share", 1.0)))
 	else:
 		_shots.erase(ball)
 
@@ -355,6 +398,10 @@ func _host_on_strike(sender: int, data: Variant) -> void:
 	if found == null:
 		ctx.net.send_to(sender, &"slag:refused", 0.0)
 		return
+	var dazed := _dazed_left(sender)
+	if dazed > 0.0:
+		ctx.net.send_to(sender, &"slag:refused", dazed)
+		return
 	if not _take_turn(sender, soort):
 		# Their clock said the club had rested; mine does not yet. They began
 		# a rest for a stroke that never was: tell them how long is really left.
@@ -365,14 +412,35 @@ func _host_on_strike(sender: int, data: Variant) -> void:
 	var yaw := float(request.get("yaw", 0.0))
 	var pitch := clampf(float(request.get("pitch", 0.0)), -1.45, 1.45)
 
+	var arts := ctx.service(&"arts")
+	if arts != null and arts.has_method("takes_stroke") and bool(arts.takes_stroke(sender, soort.id, power, yaw, pitch)):
+		return
+
 	var launch := _launch(soort, power, at, yaw, pitch, sender, true)
 	var velocity: Vector3 = launch["velocity"]
 	var ball_id: int = launch["ball"]
-	if ball_id >= 0:
-		balls.strike_ball(ball_id, velocity, soort.spin)
-	else:
+	var teed := ball_id < 0
+	if teed:
 		ball_id = balls.spawn_ball(launch["from"], velocity, tee_ball, soort.spin)
-	ctx.net.broadcast(&"slag:struck", {"peer": sender, "ball": ball_id, "kind": soort.id, "power": power})
+	else:
+		balls.strike_ball(ball_id, velocity, soort.spin)
+	ctx.net.broadcast(&"slag:struck", {"peer": sender, "ball": ball_id, "kind": soort.id, "power": power, "share": 1.0})
+	if teed:
+		_strike_beside(sender, soort, power, launch["from"], velocity)
+
+
+## Host: the balls that go beside a newly teed one, right and left by turns.
+func _strike_beside(peer_id: int, soort: Soort, power: float, from: Vector3, velocity: Vector3) -> void:
+	var mods := ctx.service(&"mods")
+	var balls := ctx.service(&"balls")
+	if mods == null or not mods.has_method("total"):
+		return
+	var side := velocity.cross(Vector3.UP).normalized()
+	for index in maxi(roundi(float(mods.total(peer_id, &"slag.drieling"))), 0):
+		var step := float(floori(index / 2.0) + 1) * (1.0 if index % 2 == 0 else -1.0)
+		var turned := velocity.rotated(Vector3.UP, deg_to_rad(-extra_spread * step))
+		var ball_id: int = balls.spawn_ball(from + side * extra_apart * step, turned, tee_ball, soort.spin)
+		ctx.net.broadcast(&"slag:struck", {"peer": peer_id, "ball": ball_id, "kind": soort.id, "power": power, "share": extra_share})
 
 
 ## How a stroke leaves: {velocity, from, ball}. `ball` is the ball in reach
@@ -393,18 +461,35 @@ func _launch(soort: Soort, power: float, at: Vector3, yaw: float, pitch: float, 
 
 	# Play the nearest ball in reach, or tee a new one.
 	var from := at + forward * tee_forward + Vector3.UP * tee_up
-	var ball_id := -1
-	var balls := ctx.service(&"balls")
-	if balls != null:
-		var reach_point := at + forward * 0.6 + Vector3.UP * 0.3
-		ball_id = balls.nearest_ball(reach_point, reach)
-		if ball_id >= 0:
-			var found: Variant = balls.ball_position(ball_id)
-			if found is Vector3:
-				from = found
-			elif not on_host:
-				ball_id = -1
+	var ball_id := _ball_in_reach(at, yaw)
+	if ball_id >= 0:
+		var found: Variant = ctx.service(&"balls").ball_position(ball_id)
+		if found is Vector3:
+			from = found
+		elif not on_host:
+			ball_id = -1
 	return {"velocity": velocity, "from": from, "ball": ball_id}
+
+
+## The ball a stroke from here plays, or -1.
+func _ball_in_reach(at: Vector3, yaw: float) -> int:
+	var balls := ctx.service(&"balls")
+	if balls == null:
+		return -1
+	var forward := Basis(Vector3.UP, yaw) * Vector3.FORWARD
+	return balls.nearest_ball(at + forward * 0.6 + Vector3.UP * 0.3, reach)
+
+
+func foot_ball() -> Dictionary:
+	var aim := _local_aim()
+	if aim.is_empty():
+		return {}
+	var ball_id := _ball_in_reach(aim["at"], aim["yaw"])
+	var balls := ctx.service(&"balls")
+	var at: Variant = balls.ball_position(ball_id) if ball_id >= 0 else null
+	if not (at is Vector3):
+		return {}
+	return {"ball": ball_id, "kind": str(balls.ball_kind(ball_id)) if balls.has_method(&"ball_kind") else "", "pos": at}
 
 
 ## Follow a ball from `from` until it touches layer WORLD, it has come
@@ -471,7 +556,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			cancel()
 		return
 	if event.is_action_pressed(&"slag_strike"):
-		if _now < _ready_at:
+		if _now < _ready_at or _dazed_left(ctx.net.local_id()) > 0.0:
 			_deny()
 		else:
 			_charging = true
@@ -515,6 +600,7 @@ func _process(delta: float) -> void:
 		_draw_display()
 	if _dots != null:
 		_draw_arc()
+		_draw_foot()
 
 
 ## The view comes nearer with the wind-up, for a kind that zooms.
@@ -609,6 +695,21 @@ func _make_arc() -> void:
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_ring)
+
+	_foot = _ring.duplicate() as MeshInstance3D
+	_foot.name = "Bal"
+	add_child(_foot)
+
+
+## The ring breathes a little, so it is seen in tall grass.
+func _draw_foot() -> void:
+	var menu := ctx.service(&"buildmenu")
+	var building: bool = menu != null and menu.has_method(&"selected") and str(menu.selected()) != ""
+	var found := foot_ball() if show_foot and not building else {}
+	_foot.visible = not found.is_empty()
+	if _foot.visible:
+		var size := 1.0 + 0.08 * sin(_now * 5.0)
+		_foot.global_transform = Transform3D(Basis.from_scale(Vector3.ONE * size), (found["pos"] as Vector3) + Vector3.DOWN * ball_radius * 0.6)
 
 
 func _draw_arc() -> void:

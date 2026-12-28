@@ -1,0 +1,250 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/bestorming/bestorming.gd" id="1_best"]
+[ext_resource type="Script" path="res://modules/golven/golf.gd" id="2_golf"]
+[ext_resource type="Script" path="res://modules/golven/golf_groep.gd" id="3_groep"]
+
+[sub_resource type="Resource" id="Groep_1_1"]
+script = ExtResource("3_groep")
+kind = "nekker"
+count = 5
+interval = 1.2
+delay = 0.0
+lane = 0
+
+[sub_resource type="Resource" id="Golf_1"]
+script = ExtResource("2_golf")
+label = "Verkenners"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_1_1")])
+hp_scale = 1.0
+
+[sub_resource type="Resource" id="Groep_2_1"]
+script = ExtResource("3_groep")
+kind = "nekker"
+count = 7
+interval = 1.0
+delay = 0.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_2_2"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 3
+interval = 0.6
+delay = 6.0
+lane = 0
+
+[sub_resource type="Resource" id="Golf_2"]
+script = ExtResource("2_golf")
+label = "Een groep nekkers"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_2_1"), SubResource("Groep_2_2")])
+hp_scale = 1.15
+
+[sub_resource type="Resource" id="Groep_3_1"]
+script = ExtResource("3_groep")
+kind = "nekker"
+count = 7
+interval = 0.9
+delay = 0.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_3_2"]
+script = ExtResource("3_groep")
+kind = "aardman"
+count = 3
+interval = 1.6
+delay = 4.0
+lane = 0
+
+[sub_resource type="Resource" id="Golf_3"]
+script = ExtResource("2_golf")
+label = "Gravers erbij"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_3_1"), SubResource("Groep_3_2")])
+hp_scale = 1.3
+
+[sub_resource type="Resource" id="Groep_4_1"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 7
+interval = 0.5
+delay = 0.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_4_2"]
+script = ExtResource("3_groep")
+kind = "nekker"
+count = 8
+interval = 0.8
+delay = 5.0
+lane = 0
+
+[sub_resource type="Resource" id="Golf_4"]
+script = ExtResource("2_golf")
+label = "Lichtjes voorop"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_4_1"), SubResource("Groep_4_2")])
+hp_scale = 1.5
+
+[sub_resource type="Resource" id="Groep_5_1"]
+script = ExtResource("3_groep")
+kind = "weerwolf"
+count = 1
+interval = 1.0
+delay = 0.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_5_2"]
+script = ExtResource("3_groep")
+kind = "nekker"
+count = 9
+interval = 0.7
+delay = 3.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_5_3"]
+script = ExtResource("3_groep")
+kind = "aardman"
+count = 3
+interval = 1.4
+delay = 8.0
+lane = 0
+
+[sub_resource type="Resource" id="Golf_5"]
+script = ExtResource("2_golf")
+label = "De weerwolf"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_5_1"), SubResource("Groep_5_2"), SubResource("Groep_5_3")])
+hp_scale = 1.75
+
+[sub_resource type="Resource" id="Groep_6_1"]
+script = ExtResource("3_groep")
+kind = "weerwolf"
+count = 2
+interval = 4.0
+delay = 0.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_6_2"]
+script = ExtResource("3_groep")
+kind = "nekker"
+count = 11
+interval = 0.6
+delay = 2.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_6_3"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 7
+interval = 0.4
+delay = 9.0
+lane = 0
+
+[sub_resource type="Resource" id="Golf_6"]
+script = ExtResource("2_golf")
+label = "Alles wat loopt"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_6_1"), SubResource("Groep_6_2"), SubResource("Groep_6_3")])
+hp_scale = 2.0
+
+[sub_resource type="Resource" id="Groep_7_1"]
+script = ExtResource("3_groep")
+kind = "weerwolf"
+count = 2
+interval = 3.0
+delay = 0.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_7_2"]
+script = ExtResource("3_groep")
+kind = "aardman"
+count = 5
+interval = 1.0
+delay = 2.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_7_3"]
+script = ExtResource("3_groep")
+kind = "nekker"
+count = 14
+interval = 0.5
+delay = 4.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_7_4"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 9
+interval = 0.35
+delay = 11.0
+lane = 0
+
+[sub_resource type="Resource" id="Golf_7"]
+script = ExtResource("2_golf")
+label = "Het kamp loopt leeg"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_7_1"), SubResource("Groep_7_2"), SubResource("Groep_7_3"), SubResource("Groep_7_4")])
+hp_scale = 2.4
+
+[sub_resource type="Resource" id="Groep_F_1"]
+script = ExtResource("3_groep")
+kind = "bullebak"
+count = 1
+interval = 1.0
+delay = 2.0
+lane = 3
+
+[sub_resource type="Resource" id="Groep_F_2"]
+script = ExtResource("3_groep")
+kind = "nekker"
+count = 12
+interval = 0.6
+delay = 0.0
+lane = 0
+
+[sub_resource type="Resource" id="Groep_F_3"]
+script = ExtResource("3_groep")
+kind = "nekker"
+count = 12
+interval = 0.6
+delay = 3.0
+lane = 1
+
+[sub_resource type="Resource" id="Groep_F_4"]
+script = ExtResource("3_groep")
+kind = "nekker"
+count = 12
+interval = 0.6
+delay = 6.0
+lane = 2
+
+[sub_resource type="Resource" id="Groep_F_5"]
+script = ExtResource("3_groep")
+kind = "weerwolf"
+count = 2
+interval = 5.0
+delay = 10.0
+lane = 1
+
+[sub_resource type="Resource" id="Groep_F_6"]
+script = ExtResource("3_groep")
+kind = "dwaallicht"
+count = 12
+interval = 0.4
+delay = 14.0
+lane = 3
+
+[sub_resource type="Resource" id="Groep_F_7"]
+script = ExtResource("3_groep")
+kind = "bullebak"
+count = 1
+interval = 1.0
+delay = 30.0
+lane = 3
+
+[sub_resource type="Resource" id="Golf_F"]
+script = ExtResource("2_golf")
+label = "De bullebak wordt wakker"
+groups = Array[ExtResource("3_groep")]([SubResource("Groep_F_1"), SubResource("Groep_F_2"), SubResource("Groep_F_3"), SubResource("Groep_F_4"), SubResource("Groep_F_5"), SubResource("Groep_F_6"), SubResource("Groep_F_7")])
+hp_scale = 2.4
+
+[node name="bestorming" type="Node3D"]
+script = ExtResource("1_best")
+sorties = Array[ExtResource("2_golf")]([SubResource("Golf_1"), SubResource("Golf_2"), SubResource("Golf_3"), SubResource("Golf_4"), SubResource("Golf_5"), SubResource("Golf_6"), SubResource("Golf_7")])
+finale = SubResource("Golf_F")

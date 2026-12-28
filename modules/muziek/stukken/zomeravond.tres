@@ -2250,17 +2250,61 @@ octave = 5
 velocity = 0.42
 length = 2.0
 
+[sub_resource type="Resource" id="Resource_3hnoq"]
+script = ExtResource("38_d8mjr")
+id = &"kanjer"
+instrument = &"buisklokken"
+kind = 1
+pattern = "[1 3] 4 ~ ~"
+length = 3.0
+
+[sub_resource type="Resource" id="Resource_30d7o"]
+script = ExtResource("38_d8mjr")
+id = &"kanjer"
+instrument = &"hoorn"
+kind = 1
+pattern = "[1 1] 3 _ ~"
+octave = 3
+velocity = 0.6
+
+[sub_resource type="Resource" id="Resource_ht81m"]
+script = ExtResource("38_d8mjr")
+id = &"nest"
+instrument = &"pauken"
+kind = 1
+pattern = "[r r r] r ~ ~"
+octave = 2
+velocity = 0.85
+
+[sub_resource type="Resource" id="Resource_1iie7"]
+script = ExtResource("38_d8mjr")
+id = &"nest"
+instrument = &"buisklokken"
+kind = 1
+pattern = "~ r ~ ~"
+octave = 3
+length = 3.0
+
+[sub_resource type="Resource" id="Resource_gm2xo"]
+script = ExtResource("38_d8mjr")
+id = &"nest"
+instrument = &"hoorn"
+kind = 1
+pattern = "1 _ 4 _"
+octave = 3
+velocity = 0.65
+
 [resource]
 script = ExtResource("37_tocqk")
 id = &"zomeravond"
 title = "Zomeravond in het dorp"
-note = "Een wiegelied uit een speeldoos, in de trant van een romance uit de salon van Belle van Zuylen: fluit, harp, warme strijkers en een neuriënd koor in G groot. In het tweede bedrijf trekt het onweer over in e klein, met klavecimbel, pauken en een uurwerk dat begint mee te tikken. In het derde slaat dat uurwerk op hol: 105 tellen per minuut, stampen, zaagbas en ketelslagen, en daar dwars doorheen komt het speeldoosje terug met het wijsje in mineur."
+note = "Een wiegelied voor speeldoos, fluit, harp en strijkers in G groot, in de trant van Belle van Zuylen. In het tweede bedrijf trekt er onweer over in e klein, met klavecimbel en pauken. In het derde slaat het uurwerk van de speeldoos op hol, op 105 tellen per minuut."
 seed = 1740
 instruments = Array[ExtResource("4_albft")]([ExtResource("5_mg3dn"), ExtResource("6_23yjm"), ExtResource("7_f87pa"), ExtResource("8_kxmqh"), ExtResource("9_ydamh"), ExtResource("10_kt455"), ExtResource("11_6nm3a"), ExtResource("12_2cilr"), ExtResource("13_0pd73"), ExtResource("14_lsy82"), ExtResource("15_j2rta"), ExtResource("16_hmnyr"), ExtResource("17_tdgh0"), ExtResource("18_bgq1a"), ExtResource("19_a0utu"), ExtResource("20_74i2o"), ExtResource("21_r7yy5"), ExtResource("22_76kd4"), ExtResource("23_pru2p"), ExtResource("24_6h48b"), ExtResource("25_bm7qg"), ExtResource("26_khxyo"), ExtResource("27_g2tot"), ExtResource("28_2d7rn"), ExtResource("29_sy7t4"), ExtResource("30_xx7wg"), ExtResource("31_d471n"), ExtResource("32_nsbst"), ExtResource("33_saao7"), ExtResource("34_jy32u"), ExtResource("35_va804")])
 acts = Array[ExtResource("1_nxjr2")]([SubResource("Resource_6ny7i"), SubResource("Resource_f8phf"), SubResource("Resource_rtxno")])
 parts = Array[ExtResource("36_wd45o")]([SubResource("Resource_yjsj6"), SubResource("Resource_6uw74"), SubResource("Resource_57t8w"), SubResource("Resource_3n2c2"), SubResource("Resource_ir61m"), SubResource("Resource_yl5fv"), SubResource("Resource_0flkt"), SubResource("Resource_8u18v"), SubResource("Resource_yhqt5"), SubResource("Resource_unho1"), SubResource("Resource_v3e6k"), SubResource("Resource_44cbf"), SubResource("Resource_yb1w4"), SubResource("Resource_nc7lk"), SubResource("Resource_5qhb3"), SubResource("Resource_y3tnp"), SubResource("Resource_qn2bh"), SubResource("Resource_bi7on"), SubResource("Resource_eo2jm"), SubResource("Resource_ho1aw"), SubResource("Resource_h0yek"), SubResource("Resource_l45nt"), SubResource("Resource_kethu"), SubResource("Resource_qurys"), SubResource("Resource_8rbag"), SubResource("Resource_nelas"), SubResource("Resource_pydkc"), SubResource("Resource_gcp1b"), SubResource("Resource_cvjik"), SubResource("Resource_woxpc"), SubResource("Resource_81mxv"), SubResource("Resource_vvwjn"), SubResource("Resource_2a6u7"), SubResource("Resource_5wvje"), SubResource("Resource_6a4um"), SubResource("Resource_l5t3b"), SubResource("Resource_uj71m"), SubResource("Resource_ol7e6"), SubResource("Resource_sa2ku"), SubResource("Resource_4mhg8"), SubResource("Resource_swfec"), SubResource("Resource_p5j6x"), SubResource("Resource_8bh81"), SubResource("Resource_gs5gb"), SubResource("Resource_e7qmk"), SubResource("Resource_2etpm"), SubResource("Resource_wkckv"), SubResource("Resource_i7p07"), SubResource("Resource_0vu8w"), SubResource("Resource_apfp0"), SubResource("Resource_qy2tr"), SubResource("Resource_p7341"), SubResource("Resource_vgw3d"), SubResource("Resource_e4aah"), SubResource("Resource_tkk0h"), SubResource("Resource_d72qt"), SubResource("Resource_dpk4i"), SubResource("Resource_docrj"), SubResource("Resource_xdb1d"), SubResource("Resource_13im4"), SubResource("Resource_a8cw6"), SubResource("Resource_lenem"), SubResource("Resource_axw3u"), SubResource("Resource_3n1tr"), SubResource("Resource_sgpbv"), SubResource("Resource_bv8cp"), SubResource("Resource_t8g8s"), SubResource("Resource_m8xss"), SubResource("Resource_i305q"), SubResource("Resource_atiuw"), SubResource("Resource_jfvu7"), SubResource("Resource_osqh2"), SubResource("Resource_lrjex"), SubResource("Resource_i5r7u"), SubResource("Resource_0t01s"), SubResource("Resource_m5f1g"), SubResource("Resource_oo01m"), SubResource("Resource_wa0nf"), SubResource("Resource_6a7la"), SubResource("Resource_ce3cq"), SubResource("Resource_22y05"), SubResource("Resource_g6hjk"), SubResource("Resource_6vutj"), SubResource("Resource_a8wu0"), SubResource("Resource_201tt"), SubResource("Resource_4lmfm"), SubResource("Resource_l3wnf"), SubResource("Resource_hhhj3"), SubResource("Resource_4c50g"), SubResource("Resource_bjtu4"), SubResource("Resource_oul2s"), SubResource("Resource_kv8e7"), SubResource("Resource_cl418"), SubResource("Resource_uhy7g"), SubResource("Resource_icpst"), SubResource("Resource_q8mav"), SubResource("Resource_i3hcq"), SubResource("Resource_p4gg5"), SubResource("Resource_hqu76"), SubResource("Resource_h0un8"), SubResource("Resource_m37be"), SubResource("Resource_cc2kv"), SubResource("Resource_eyk3l"), SubResource("Resource_olt1x"), SubResource("Resource_u27dy"), SubResource("Resource_y4op1"), SubResource("Resource_0d63b"), SubResource("Resource_3jdw7"), SubResource("Resource_5pp3w")])
 controls = Array[ExtResource("3_yigpk")]([SubResource("Resource_4p2re"), SubResource("Resource_k2xux"), SubResource("Resource_8adx6"), SubResource("Resource_movto"), SubResource("Resource_fw0fs"), SubResource("Resource_kvhat"), SubResource("Resource_qv5df"), SubResource("Resource_84gof"), SubResource("Resource_72ryx"), SubResource("Resource_pi0a4"), SubResource("Resource_xkcbn"), SubResource("Resource_1jrol"), SubResource("Resource_bet2j"), SubResource("Resource_85wre"), SubResource("Resource_ihepd"), SubResource("Resource_4glk1"), SubResource("Resource_c1cqx"), SubResource("Resource_elygw"), SubResource("Resource_sfvap"), SubResource("Resource_mggmd"), SubResource("Resource_a51o0"), SubResource("Resource_8rwux"), SubResource("Resource_u5lew"), SubResource("Resource_uaxwv"), SubResource("Resource_44iy5"), SubResource("Resource_shjfg")])
-stingers = Array[ExtResource("38_d8mjr")]([SubResource("Resource_votam"), SubResource("Resource_wjwf0"), SubResource("Resource_21r5w"), SubResource("Resource_re2bb"), SubResource("Resource_r0527"), SubResource("Resource_3krio"), SubResource("Resource_vwbkq"), SubResource("Resource_win83"), SubResource("Resource_pwh4v"), SubResource("Resource_bmggw"), SubResource("Resource_nky7o"), SubResource("Resource_v4lse"), SubResource("Resource_mjfp8"), SubResource("Resource_ousdg"), SubResource("Resource_mev8e")])
+stingers = Array[ExtResource("38_d8mjr")]([SubResource("Resource_votam"), SubResource("Resource_wjwf0"), SubResource("Resource_21r5w"), SubResource("Resource_re2bb"), SubResource("Resource_r0527"), SubResource("Resource_3krio"), SubResource("Resource_vwbkq"), SubResource("Resource_win83"), SubResource("Resource_pwh4v"), SubResource("Resource_bmggw"), SubResource("Resource_nky7o"), SubResource("Resource_v4lse"), SubResource("Resource_mjfp8"), SubResource("Resource_ousdg"), SubResource("Resource_mev8e"), SubResource("Resource_3hnoq"), SubResource("Resource_30d7o"), SubResource("Resource_ht81m"), SubResource("Resource_1iie7"), SubResource("Resource_gm2xo")])
 ending_won = SubResource("Resource_eqfy1")
 ending_lost = SubResource("Resource_m7j5m")
 engine = Dictionary[StringName, float]({

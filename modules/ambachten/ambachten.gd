@@ -1,25 +1,31 @@
 extends "res://core/module.gd"
-## Classes. Every kolver is a Mepper, a Bouwkundige or a Hardrijder (or whatever
-## `ambachten` holds). A class is an Ambacht resource: its text, its colour, its look and
-## the bonuses it grants through the "mods" service, under source "ambacht" of
-## that peer. The host decides; every peer knows everyone's class.
+## Classes. Every kolver is one of `ambachten`: a Mepper, a Bezweerder, a
+## Hardrijder, a Bouwkundige or a Foerier. A class is an Ambacht resource: its
+## text, its colour, its look, the stroke it has in hand and the bonuses it
+## grants through the "mods" service, under source "ambacht" of that peer. It is
+## also where its player starts on the growth web (aanwas). The host decides;
+## every peer knows everyone's class.
 ##
-## The three in ambachten.tscn and the "mods" keys they grant:
-##   mepper  slag.schade, slag.kracht, slag.opwinden (a heavy, slow swing),
-##           and its signature slag.vol: extra ball speed for a stroke at full
-##           wind-up (read by slag). Strong at striking balls at spirits.
-##   bouwkundige  bouw.korting, bouw.tempo, bouw.toren_bereik, slag.schade (less),
-##           and its signature knal.ladingen + knal.herladen: one more blast,
-##           sooner back, to get to where the next tower goes.
-##   hardrijder  loop.snelheid, loop.sprong, slag.schade (less), and its
-##           signature loop.dras: much faster through the bog (read by
-##           kolvers). For crossing the map and reaching what is built.
+## The five in ambachten.tscn and the "mods" keys they grant:
+##   mepper       slag.schade, slag.kracht, slag.opwinden (a heavy, slow
+##                swing) and slag.vol: more ball speed at full wind-up
+##   bezweerder   bal.vuur and bal.vorst: spirits on every ball; slag.herstel,
+##                slag.schade (less)
+##   hardrijder   loop.snelheid, loop.sprong and loop.dras: much faster through
+##                the bog; slag.schade (less)
+##   bouwkundige  bouw.korting, bouw.tempo, bouw.toren_bereik, knal.ladingen
+##                and knal.herladen (to get to where the next tower goes),
+##                slag.schade (less)
+##   foerier      voer.waarde: more shots from a ball; kunst.meeslag,
+##                loop.snelheid, slag.schade (less)
 ##
 ## Uses services "waves" (phase(), to know when classes may change; without
-## it they always may), "mods" (set_source) and "kolvers" (set_look), all
-## duck-typed and optional.
+## it they always may), "mods" (set_source), "kolvers" (set_look) and "stroke"
+## (select: a player who gets a class gets its stroke in hand), all duck-typed
+## and optional.
 ## Service "classes":
-##   kinds() -> Array[Dictionary]   [{id, label, motto, description, color, icon}]
+##   kinds() -> Array[Dictionary]   [{id, label, motto, description, color,
+##                                  icon, stroke}]
 ##   class_of(peer) -> String       "" until chosen
 ##   request_class(kind)            any peer, for itself
 ##   can_change() -> bool
@@ -87,6 +93,7 @@ func kinds() -> Array[Dictionary]:
 			out.append({
 				"id": soort.id, "label": soort.label, "motto": soort.motto,
 				"description": soort.description, "color": soort.color, "icon": soort.icon,
+				"stroke": soort.stroke,
 			})
 	return out
 
@@ -174,8 +181,10 @@ func _on_set(_sender: int, payload: Variant) -> void:
 	else:
 		_classes[peer_id] = kind
 		_show_look(peer_id)
-		if peer_id == ctx.net.local_id() and kind == _asked:
-			ctx.session[SESSION_KEY] = kind
+		if peer_id == ctx.net.local_id():
+			_take_stroke(kind)
+			if kind == _asked:
+				ctx.session[SESSION_KEY] = kind
 	ctx.bus.emit(&"class.changed", {"peer": peer_id, "kind": kind})
 
 
@@ -197,6 +206,14 @@ func _show_look(peer_id: int) -> void:
 	if soort == null or soort.look == null or kolvers == null or not kolvers.has_method("set_look"):
 		return
 	kolvers.set_look(peer_id, soort.look)
+
+
+## The local player's class puts its stroke in their hand.
+func _take_stroke(kind: String) -> void:
+	var soort := _find(kind)
+	var strokes := ctx.service(&"stroke")
+	if soort != null and soort.stroke != "" and strokes != null and strokes.has_method("select"):
+		strokes.select(soort.stroke)
 
 
 func _find(id: String) -> Soort:

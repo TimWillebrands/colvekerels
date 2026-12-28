@@ -5,8 +5,8 @@ extends "res://core/module.gd"
 ##
 ##   progress  0..1  how far the match is: which wave of how many. It picks
 ##                   the act (mellow, hairy, the rest).
-##   pressure  0..1  how hard it goes now: the spirits out, the cheese lost,
-##                   a thief that just got through, and a memory of how hard
+##   pressure  0..1  how hard it goes now: the spirits out, what is lost,
+##                   a spirit that just got through, and a memory of how hard
 ##                   it has been. It picks how full and how mad the act plays.
 ##   rest      0..1  how much of a lull it is: 1 before the first wave and
 ##                   between two waves once the last spirit is gone, 0 in a
@@ -18,6 +18,17 @@ extends "res://core/module.gd"
 ## clock of the ebb): it counts its bars toward it, plays a run-up, and the
 ## first bar of the wave falls on the wave. After the match it plays on
 ## softly until the next one (`after_match`).
+##
+## An attack (`waves.kind()` is &"bestorming") is read in its own terms. Broken
+## nests move the acts: the first nest is the first act, the others the middle,
+## and the last act is kept for the heart and goes on as the heart gives way.
+## The pressure also rises with whoever stands near a living nest and with the
+## spirits around the players. The lull is the quiet after a nest has fallen,
+## whoever still walks the road, and the time before the attack begins.
+##
+## A place that is no match (no service "waves", as in the korpshuis) follows
+## who is there: more kolvers play it faster, and a race up the house, or
+## spirits on the range, make it a dance. The faster the best run, the fuller.
 ##
 ## Every player hears the same music: the host's conductor decides every bar
 ## and tells the others in one small message, from which each writes the same
@@ -45,8 +56,9 @@ extends "res://core/module.gd"
 ##                                    event now, so nothing else need sound
 ##   state() -> Dictionary            where the music is; see dirigent.gd, plus
 ##                                    "available", "manual" and "inputs"
-##                                    {phase, wave, of, alive, cheese_lost,
-##                                    kick, memory, rest, flood_in}
+##                                    {kind, phase, wave, of, alive,
+##                                    lost_share, kick, near, fight, pace,
+##                                    memory, rest, flood_in}
 ##   set_manual(on)                   on: the match no longer moves the three
 ##                                    numbers, set_progress(0..1),
 ##                                    set_pressure(0..1) and set_rest(0..1)
@@ -62,12 +74,13 @@ extends "res://core/module.gd"
 ##   audition(id, midi, velocity = 0.8, seconds = 1.0)   one note, now
 ##   mute_part(index, muted)          silence one part of the track
 ##   signal bar_started(state)
-## Uses services "waves" (phase, wave, wave_count, cheeses, cheeses_max,
-## seconds_left) and "mobs" (alive_count), both optional: without them the
-## music stays in the lull of its first act, and plays that act at its
-## calmest when spirits do come.
-## Bus: listens to "waves.phase", "waves.cheese", "mob.spawned", "mob.died",
-## "mob.leaked", "match.reset" and every event named in `stings` and
+## Uses services "waves" (phase, wave, wave_count, lives, lives_max,
+## seconds_left, kind, targets), "mobs" (ids and standing, or alive_count;
+## in_range) and "kolvers" (peer_ids, position_of), all optional. Spirits that
+## stand on a post (a nest, a target on the range) do not count as out.
+## Bus: listens to "waves.phase", "waves.lost", "mob.spawned", "mob.died",
+## "mob.leaked", "match.reset", "race.started", "race.checkpoint",
+## "race.finished" and every event named in `stings` and
 ## `rest_stings`. Emits
 ## "music.bar" {the state} at every bar line and "music.act" {act, label}
 ## when an act begins, so anything may move with the music.
@@ -86,13 +99,15 @@ const StilOrkest = preload("res://modules/muziek/stil_orkest.gd")
 const WACHT := &"wacht"
 const EB := &"eb"
 const VLOED := &"vloed"
+const BESTORMING := &"bestorming"
 
 signal bar_started(state: Dictionary)
 
 ## The tracks a match may play.
 @export var tracks: Array[Stuk] = []
-## The id of the one this ruleset plays. Empty: the first.
-@export var track: StringName = &""
+## The id of the one this ruleset plays. Empty: the first. The inspector offers
+## the ids there are; any other id in `tracks` may be typed.
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "zomeravond,dwaallicht,windeken,gildehof,springtij") var track: StringName = &""
 ## Begin when the match does. Off: wait for play().
 @export var autoplay := true
 
@@ -134,9 +149,9 @@ signal bar_started(state: Dictionary)
 ## Spirits out at once that count as all the pressure spirits can give.
 @export_range(1, 300) var spirits_full := 22
 @export_range(0.0, 1.0, 0.01) var spirit_weight := 0.75
-## The pressure of having lost every cheese but none; it stays through the ebb.
-@export_range(0.0, 1.0, 0.01) var cheese_weight := 0.45
-## A thief that gets through adds this, and it wears off over `leak_seconds`.
+## The pressure of having lost all there was to keep; it stays through the ebb.
+@export_range(0.0, 1.0, 0.01) var loss_weight := 0.45
+## A spirit that gets through adds this, and it wears off over `leak_seconds`.
 @export_range(0.0, 1.0, 0.01) var leak_kick := 0.22
 @export_range(0.5, 60.0, 0.5, "suffix:s") var leak_seconds := 9.0
 ## How fast the pressure follows the match up, and how slowly it lets go.
@@ -146,6 +161,36 @@ signal bar_started(state: Dictionary)
 @export_range(1.0, 300.0, 1.0, "suffix:s") var memory_seconds := 50.0
 ## ...and never plays calmer than this share of that memory.
 @export_range(0.0, 1.0, 0.01) var memory_share := 0.55
+
+@export_group("In an attack")
+## Where the match stands when the heart opens, 0..1. From here to 1 it goes as
+## the heart gives way. Two thirds is the start of the last of three acts.
+@export_range(0.0, 1.0, 0.01) var heart_from := 0.67
+## How much of the next nest counts as done while it still stands: with 0.75,
+## and three nests, the first is the first act and the other two the second.
+@export_range(0.0, 1.0, 0.01) var nest_share := 0.75
+## The pressure of a kolver right at a living nest.
+@export_range(0.0, 1.0, 0.01) var near_weight := 0.3
+## It is all of that within the first distance, and nothing beyond the second.
+@export_range(0.0, 100.0, 0.5, "suffix:m") var near_full := 12.0
+@export_range(0.0, 200.0, 0.5, "suffix:m") var near_none := 45.0
+## The pressure of a fight: so many spirits within so many metres of one kolver.
+@export_range(0.0, 1.0, 0.01) var fight_weight := 0.35
+@export_range(1, 50) var fight_full := 6
+@export_range(1.0, 60.0, 0.5, "suffix:m") var fight_metres := 14.0
+
+@export_group("In a place that is no match")
+## So many kolvers together are as lively as company makes it.
+@export_range(2, 12) var present_full := 6
+@export_range(0.0, 1.0, 0.01) var present_weight := 0.4
+## The pressure of a run at `race_par` or faster; half as fast is half of it.
+@export_range(0.0, 1.0, 0.01) var race_weight := 0.85
+## Seconds a good run takes from the first point to the bell.
+@export_range(5.0, 600.0, 1.0, "suffix:s") var race_par := 45.0
+## A run that reaches no next point for so long is over, for the music.
+@export_range(2.0, 120.0, 1.0, "suffix:s") var race_patience := 20.0
+## The dance goes on this long after the bell.
+@export_range(0.0, 60.0, 0.5, "suffix:s") var race_after := 8.0
 
 @export_group("Between the waves")
 ## How long after the last spirit of a wave the music takes it for a lull,
@@ -162,14 +207,18 @@ signal bar_started(state: Dictionary)
 
 @export_group("Stingers")
 ## Bus event -> the id of the stingers it sets off. An event with a "phase"
-## (waves.phase) is looked up as "waves.phase:vloed" first, and one that says
-## "flawless" (waves.cleared, of a wave that let nothing through) as
+## (waves.phase) is looked up as "waves.phase:vloed" first, one with a "call"
+## (tower.fed) as "tower.fed:kanjer", and one that says "flawless"
+## (waves.cleared, of a wave that let nothing through) as
 ## "waves.cleared:flawless".
 @export var stings: Dictionary[StringName, StringName] = {
 	&"waves.phase:vloed": &"vloed",
 	&"waves.phase:eb": &"eb",
 	&"waves.cleared": &"golf_klaar",
 	&"waves.cleared:flawless": &"foutloos",
+	&"nest.broken": &"nest",
+	&"tower.fed:kanjer": &"kanjer",
+	&"race.finished": &"gehaald",
 	&"mob.leaked": &"lek",
 	&"progress.levelup": &"niveau",
 	&"progress.unlocked": &"niveau",
@@ -197,8 +246,12 @@ var _wave := 1
 var _of := 0
 var _alive := 0
 var _counted := 0   # spirits by bus events, when no service counts them
-var _cheese_lost := 0.0
+var _lost_share := 0.0
 var _kick := 0.0
+var _near := 0.0    # 0..1, how near a living nest somebody is
+var _fight := 0.0   # 0..1, how thick the spirits stand round one of us
+var _look_in := 0.0   # seconds until those two are looked up again
+var _runs: Dictionary = {}   # peer -> {pace: 0..1, left: seconds}, of a race
 var _quick := 0.0   # the pressure of this moment, smoothed
 var _memory := 0.0
 var _rest := 1.0    # how much of a lull it is, smoothed
@@ -207,15 +260,21 @@ var _auditions: Dictionary = {}  # "id:midi" -> serial of the note that rings
 var _audition_serial := 0
 var _sting_handlers: Dictionary = {}  # event -> Callable
 
+## Seconds between two looks at who stands where.
+const LOOK_SECONDS := 0.25
+
 
 func _module_setup() -> void:
 	ctx.provide(&"music", self)
 	ctx.bus.on(&"waves.phase", _on_phase)
-	ctx.bus.on(&"waves.cheese", _on_cheese)
+	ctx.bus.on(&"waves.lost", _on_lost)
 	ctx.bus.on(&"mob.spawned", _on_spawned)
 	ctx.bus.on(&"mob.died", _on_gone)
 	ctx.bus.on(&"mob.leaked", _on_leaked)
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.bus.on(&"race.started", _on_race_started)
+	ctx.bus.on(&"race.checkpoint", _on_race_point)
+	ctx.bus.on(&"race.finished", _on_race_finished)
 	ctx.net.on_host_event(&"muziek:maat", _on_sheet)
 	for event: StringName in stings.keys() + rest_stings.keys():
 		var name := StringName(str(event).get_slice(":", 0))
@@ -272,11 +331,14 @@ func _make_bus() -> void:
 func _module_teardown() -> void:
 	ctx.withdraw(&"music")
 	ctx.bus.off(&"waves.phase", _on_phase)
-	ctx.bus.off(&"waves.cheese", _on_cheese)
+	ctx.bus.off(&"waves.lost", _on_lost)
 	ctx.bus.off(&"mob.spawned", _on_spawned)
 	ctx.bus.off(&"mob.died", _on_gone)
 	ctx.bus.off(&"mob.leaked", _on_leaked)
 	ctx.bus.off(&"match.reset", _on_reset)
+	ctx.bus.off(&"race.started", _on_race_started)
+	ctx.bus.off(&"race.checkpoint", _on_race_point)
+	ctx.bus.off(&"race.finished", _on_race_finished)
 	for event: StringName in _sting_handlers:
 		ctx.bus.off(event, _sting_handlers[event])
 	_sting_handlers.clear()
@@ -375,8 +437,9 @@ func state() -> Dictionary:
 	var out: Dictionary = _dirigent.state() if _dirigent != null else {"playing": false}
 	out["available"] = _audible
 	out["manual"] = _manual
-	out["inputs"] = {"phase": _phase, "wave": _wave, "of": _of, "alive": _alive,
-			"cheese_lost": _cheese_lost, "kick": _kick, "memory": _memory,
+	out["inputs"] = {"kind": _kind(), "phase": _phase, "wave": _wave, "of": _of, "alive": _alive,
+			"lost_share": _lost_share, "kick": _kick, "near": _near, "fight": _fight, "pace": _pace(),
+			"memory": _memory,
 			"rest": _rest, "flood_in": _flood_in}
 	return out
 
@@ -462,20 +525,27 @@ func _read_match() -> void:
 		_wave = int(waves.call(&"wave"))
 	if waves.has_method(&"wave_count"):
 		_of = int(waves.call(&"wave_count"))
-	if waves.has_method(&"cheeses") and waves.has_method(&"cheeses_max"):
-		_cheese_lost = 1.0 - float(waves.call(&"cheeses")) / maxf(float(waves.call(&"cheeses_max")), 1.0)
+	if waves.has_method(&"lives") and waves.has_method(&"lives_max"):
+		_lost_share = 1.0 - float(waves.call(&"lives")) / maxf(float(waves.call(&"lives_max")), 1.0)
 	_rest = 0.0 if _phase == VLOED else 1.0
+
+
+## What sort of match this is: &"verdediging", &"bestorming", or &"" for none.
+func _kind() -> StringName:
+	var waves := ctx.service(&"waves")
+	if waves == null:
+		return &"" if _of <= 0 else &"verdediging"  # told of over the bus alone
+	return StringName(str(waves.call(&"kind"))) if waves.has_method(&"kind") else &"verdediging"
 
 
 func _progress() -> float:
 	if _of <= 0 or _phase == WACHT:
 		return 0.0
-	var at := 1.0
-	if _phase == VLOED:
-		at = (_wave - 1 + flood_share) / _of
-	elif _phase == EB:
-		at = float(_wave - 1) / _of
-	return _on_track(at)
+	if _phase != VLOED and _phase != EB:
+		return _on_track(1.0)
+	if _kind() == BESTORMING:
+		return _on_track(_attack_at(_phase == VLOED))
+	return _on_track((_wave - 1 + (flood_share if _phase == VLOED else 0.0)) / _of)
 
 
 ## Where the match will stand once the flood has begun that this lull waits
@@ -483,7 +553,32 @@ func _progress() -> float:
 func _flood_progress() -> float:
 	if _of <= 0 or (_phase != WACHT and _phase != EB):
 		return -1.0
+	if _kind() == BESTORMING:
+		return _on_track(_attack_at(true))
 	return _on_track((_wave - 1 + flood_share) / _of)
+
+
+## How far an attack is. The last of its nests is the heart; the quiet before
+## it is still this side of `heart_from`, so the last act begins with the heart.
+func _attack_at(under_attack: bool) -> float:
+	var broken := _wave - 1
+	var before := _of - 1
+	if broken < before:
+		return heart_from * (broken + (nest_share if under_attack else 0.0)) / before
+	if not under_attack:
+		return maxf(heart_from - 0.01, 0.0) if before > 0 else 0.0
+	return lerpf(heart_from, 1.0, _heart_hurt())
+
+
+## 0 the heart is whole, 1 it is gone.
+func _heart_hurt() -> float:
+	var waves := ctx.service(&"waves")
+	if waves == null or not waves.has_method(&"targets"):
+		return 0.0
+	for target: Dictionary in waves.call(&"targets"):
+		if bool(target.get("heart", false)):
+			return clampf(1.0 - float(target.get("hp", 0.0)) / maxf(float(target.get("hp_max", 1.0)), 0.001), 0.0, 1.0)
+	return 0.0
 
 
 func _on_track(at: float) -> float:
@@ -493,7 +588,7 @@ func _on_track(at: float) -> float:
 
 ## Keeps the lull and the clock to the flood, and tells the conductor.
 func _follow_tide(delta: float) -> void:
-	var lull := _phase != VLOED and _alive == 0
+	var lull := _phase != VLOED and (_alive == 0 or _kind() == BESTORMING) and _runs.is_empty()
 	var seconds := rest_rise_seconds if lull else rest_fall_seconds
 	_rest = move_toward(_rest, 1.0 if lull else 0.0, delta / seconds) if seconds > 0.0 else (1.0 if lull else 0.0)
 	if _phase != EB:
@@ -515,10 +610,16 @@ func _follow_tide(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	var mobs := ctx.service(&"mobs")
-	_alive = int(mobs.call(&"alive_count")) if mobs != null and mobs.has_method(&"alive_count") else _counted
+	_alive = _walking()
+	_look_in -= delta
+	if _look_in <= 0.0:
+		_look_in = LOOK_SECONDS
+		_look_around()
+	_follow_runs(delta)
 	_kick = maxf(_kick - leak_kick * delta / maxf(leak_seconds, 0.01), 0.0)
-	var raw := clampf(spirit_weight * minf(float(_alive) / spirits_full, 1.0) + cheese_weight * _cheese_lost + _kick, 0.0, 1.0)
+	var raw := spirit_weight * minf(float(_alive) / spirits_full, 1.0) + loss_weight * _lost_share + _kick
+	raw += near_weight * _near + fight_weight * _fight
+	raw = clampf(raw + _company() + race_weight * _pace(), 0.0, 1.0)
 	var seconds := rise_seconds if raw > _quick else fall_seconds
 	_quick = lerpf(_quick, raw, 1.0 - exp(-delta / maxf(seconds, 0.01)))
 	_memory = lerpf(_memory, _quick, 1.0 - exp(-delta / maxf(memory_seconds, 0.01)))
@@ -527,6 +628,102 @@ func _process(delta: float) -> void:
 		return
 	_dirigent.pressure = clampf(maxf(_quick, _memory * memory_share), 0.0, 1.0)
 	_dirigent.progress = _progress()
+
+
+## The spirits that walk: one that stands on a post is a target, not a threat.
+func _walking() -> int:
+	var mobs := ctx.service(&"mobs")
+	if mobs == null:
+		return _counted
+	if not mobs.has_method(&"ids") or not mobs.has_method(&"standing"):
+		return int(mobs.call(&"alive_count")) if mobs.has_method(&"alive_count") else _counted
+	var count := 0
+	for id: int in mobs.call(&"ids"):
+		if not mobs.call(&"standing", id):
+			count += 1
+	return count
+
+
+## In an attack: how near a living nest somebody stands, and how many spirits
+## stand around one of us.
+func _look_around() -> void:
+	_near = 0.0
+	_fight = 0.0
+	if _kind() != BESTORMING or (_phase != VLOED and _phase != EB):
+		return
+	var mobs := ctx.service(&"mobs")
+	var nests: Array[Vector3] = []
+	var waves := ctx.service(&"waves")
+	if waves != null and waves.has_method(&"targets"):
+		for target: Dictionary in waves.call(&"targets"):
+			if not bool(target.get("down", false)) and bool(target.get("open", true)):
+				nests.append(target["pos"])
+	for at in _places():
+		for nest in nests:
+			var metres := Vector2(at.x - nest.x, at.z - nest.z).length()
+			_near = maxf(_near, clampf(inverse_lerp(near_none, minf(near_full, near_none - 0.1), metres), 0.0, 1.0))
+		if mobs != null and mobs.has_method(&"in_range"):
+			var round_us := 0
+			for id: int in mobs.call(&"in_range", at, fight_metres):
+				if not mobs.has_method(&"standing") or not mobs.call(&"standing", id):
+					round_us += 1
+			_fight = maxf(_fight, minf(float(round_us) / fight_full, 1.0))
+
+
+func _places() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var kolvers := ctx.service(&"kolvers")
+	if kolvers == null or not kolvers.has_method(&"peer_ids") or not kolvers.has_method(&"position_of"):
+		return out
+	for peer: int in kolvers.call(&"peer_ids"):
+		var at: Variant = kolvers.call(&"position_of", peer)
+		if at is Vector3:
+			out.append(at)
+	return out
+
+
+## In a place that is no match: what the company adds, nothing for one alone.
+func _company() -> float:
+	if _kind() != &"":
+		return 0.0
+	var kolvers := ctx.service(&"kolvers")
+	var count := int(kolvers.call(&"kolver_count")) if kolvers != null and kolvers.has_method(&"kolver_count") else 1
+	return present_weight * clampf(float(count - 1) / maxi(present_full - 1, 1), 0.0, 1.0)
+
+
+## The best run that is on, 0..1; 0 with none.
+func _pace() -> float:
+	var best := 0.0
+	for run: Dictionary in _runs.values():
+		best = maxf(best, run["pace"])
+	return best
+
+
+func _follow_runs(delta: float) -> void:
+	for peer: int in _runs.keys():
+		_runs[peer]["left"] -= delta
+		if float(_runs[peer]["left"]) <= 0.0:
+			_runs.erase(peer)
+
+
+## A race is music only where there is no match to follow.
+func _on_race_started(data: Dictionary) -> void:
+	if _kind() == &"":
+		_runs[int(data.get("peer", 0))] = {"pace": 0.35, "left": race_patience}
+
+
+## The seconds so far, drawn out over the whole course, against a good run.
+func _on_race_point(data: Dictionary) -> void:
+	var share := float(data.get("order", 0)) / maxf(float(data.get("of", 0)), 1.0)
+	if _kind() == &"" and share > 0.0:
+		_runs[int(data.get("peer", 0))] = {"left": race_patience,
+				"pace": clampf(race_par * share / maxf(float(data.get("seconds", 0.0)), 0.1), 0.0, 1.0)}
+
+
+func _on_race_finished(data: Dictionary) -> void:
+	if _kind() == &"":
+		_runs[int(data.get("peer", 0))] = {"left": race_after,
+				"pace": clampf(race_par / maxf(float(data.get("seconds", 0.0)), 0.1), 0.0, 1.0)}
 
 
 func _on_phase(data: Dictionary) -> void:
@@ -543,8 +740,8 @@ func _on_phase(data: Dictionary) -> void:
 		_dirigent.finish(false)
 
 
-func _on_cheese(data: Dictionary) -> void:
-	_cheese_lost = 1.0 - float(data.get("left", 0)) / maxf(float(data.get("max", 1)), 1.0)
+func _on_lost(data: Dictionary) -> void:
+	_lost_share = 1.0 - float(data.get("left", 0)) / maxf(float(data.get("max", 1)), 1.0)
 
 
 func _on_spawned(_data: Dictionary) -> void:
@@ -562,7 +759,7 @@ func _on_leaked(_data: Dictionary) -> void:
 
 func _on_reset(_data: Dictionary) -> void:
 	_counted = 0
-	_cheese_lost = 0.0
+	_lost_share = 0.0
 	_kick = 0.0
 	_quick = 0.0
 	_memory = 0.0
@@ -570,6 +767,9 @@ func _on_reset(_data: Dictionary) -> void:
 	_wave = 1
 	_rest = 1.0
 	_flood_in = -1.0
+	_near = 0.0
+	_fight = 0.0
+	_runs.clear()
 	if _dirigent != null and autoplay and not _manual:
 		play(_current.id if _current != null else &"")
 
@@ -587,6 +787,8 @@ func _sting_for(event: StringName, data: Dictionary) -> StringName:
 	var id: StringName = stings.get(event, &"")
 	if data.has("phase"):
 		id = stings.get(StringName("%s:%s" % [event, data["phase"]]), id)
+	if data.has("call"):
+		id = stings.get(StringName("%s:%s" % [event, data["call"]]), id)
 	if bool(data.get("flawless", false)):
 		id = stings.get(StringName("%s:flawless" % event), id)
 	if id == &"" and _dirigent.rest >= 0.5:

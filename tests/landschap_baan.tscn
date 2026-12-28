@@ -1,0 +1,126 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://bouwdoos/baan.gd" id="baan"]
+[ext_resource type="Script" path="res://bouwdoos/veld.gd" id="veld"]
+[ext_resource type="Script" path="res://bouwdoos/heuvel.gd" id="heuvel"]
+[ext_resource type="Script" path="res://bouwdoos/dijk.gd" id="dijk"]
+[ext_resource type="Script" path="res://bouwdoos/golving.gd" id="golving"]
+[ext_resource type="Script" path="res://bouwdoos/pad.gd" id="pad"]
+[ext_resource type="Script" path="res://bouwdoos/startplek.gd" id="startplek"]
+[ext_resource type="Script" path="res://bouwdoos/sloot.gd" id="sloot"]
+[ext_resource type="Script" path="res://bouwdoos/begroeiing.gd" id="begroeiing"]
+[ext_resource type="Script" path="res://bouwdoos/have.gd" id="have"]
+[ext_resource type="PackedScene" path="res://modellen/graspol.glb" id="graspol"]
+
+[sub_resource type="Curve3D" id="Rug"]
+_data = {
+"points": PackedVector3Array(-0.0, 0.5833333333333334, -12.666666666666666, 0.0, -0.5833333333333334, 12.666666666666666, -25, 7.5, -38, -0.0, 0.5833333333333334, -12.666666666666666, 0.0, -0.5833333333333334, 12.666666666666666, -25, 4.0, 38),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="Weg"]
+_data = {
+"points": PackedVector3Array(3.0, -0.0, -1.0, -3.0, 0.0, 1.0, 38, 0, -26, 5.0, -0.0, -4.333333333333333, -5.0, 0.0, 4.333333333333333, 20, 0, -20, 0.6666666666666666, -0.0, -7.0, -0.6666666666666666, 0.0, 7.0, 8, 0, 0, -5.0, -0.0, -4.333333333333333, 5.0, 0.0, 4.333333333333333, 16, 0, 22, -3.6666666666666665, -0.0, -0.6666666666666666, 3.6666666666666665, 0.0, 0.6666666666666666, 38, 0, 26),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+}
+point_count = 5
+
+[sub_resource type="Curve3D" id="Beek"]
+_data = {
+"points": PackedVector3Array(-0.3333333333333333, -0.0, -13.333333333333334, 0.3333333333333333, 0.0, 13.333333333333334, -8, 0, -40, -0.3333333333333333, -0.0, -13.333333333333334, 0.3333333333333333, 0.0, 13.333333333333334, -6, 0, 40),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[node name="LandschapBaan" type="Node3D"]
+script = ExtResource("baan")
+
+[node name="Veld" type="StaticBody3D" parent="."]
+script = ExtResource("veld")
+size = Vector2i(90, 90)
+
+[node name="Golving" type="Path3D" parent="."]
+script = ExtResource("golving")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 0)
+meets = 0
+radius = 30.0
+height = 0.4
+
+[node name="Rug" type="Path3D" parent="."]
+script = ExtResource("dijk")
+curve = SubResource("Rug")
+height = 0.0
+crest = 1.0
+angle_left = 52.0
+angle_right = 26.0
+rounding = 0.0
+ends = 3.0
+sand = 1.0
+
+[node name="Heuvel" type="Path3D" parent="."]
+script = ExtResource("heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, -6)
+radius = 16.0
+height = 5.0
+
+[node name="Terp" type="Path3D" parent="."]
+script = ExtResource("heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 0, 6)
+meets = 2
+radius = 13.0
+top = 7.0
+height = 2.0
+firm = true
+
+[node name="Kom" type="Path3D" parent="."]
+script = ExtResource("heuvel")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0, 30)
+meets = 0
+radius = 8.0
+height = -2.0
+
+[node name="Weg" type="Path3D" parent="."]
+script = ExtResource("pad")
+curve = SubResource("Weg")
+
+[node name="Beek" type="Path3D" parent="."]
+script = ExtResource("sloot")
+curve = SubResource("Beek")
+width = 2.0
+
+[node name="Gras" type="Node3D" parent="."]
+script = ExtResource("begroeiing")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, -6)
+model = ExtResource("graspol")
+count = 60
+radius = 20.0
+
+[node name="Have" type="Marker3D" parent="."]
+script = ExtResource("have")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38, 0, 26)
+
+[node name="Startplek1" type="Marker3D" parent="."]
+script = ExtResource("startplek")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 2.3, 6)
+
+[node name="Startplek2" type="Marker3D" parent="."]
+script = ExtResource("startplek")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 2.3, 6)
+
+[node name="Startplek3" type="Marker3D" parent="."]
+script = ExtResource("startplek")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 2.3, 6)
+
+[node name="Startplek4" type="Marker3D" parent="."]
+script = ExtResource("startplek")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 25, 2.3, 6)
+
+[node name="Startplek5" type="Marker3D" parent="."]
+script = ExtResource("startplek")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26, 2.3, 6)
+
+[node name="Startplek6" type="Marker3D" parent="."]
+script = ExtResource("startplek")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27, 2.3, 6)
+

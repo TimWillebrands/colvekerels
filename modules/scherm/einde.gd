@@ -4,12 +4,16 @@ extends Control
 ## this peer joined.
 ##
 ## In a chapter of a campaign (service "campaign") it tells how the chapter
-## ended, and while everyone is on the way back to the hub the time until then
-## stands where the button was.
+## ended, and while everyone is on the way to the next chapter, or back to the
+## hub, the time until then stands where the button was.
 
 const Dienst = preload("res://modules/scherm/dienst.gd")
 
 @export var back_text := "%s over %d"
+@export var onward_text := "Verder naar %s over %d"
+## The word on top, by what the match was: "verdediging" or "bestorming".
+@export var won_titles: Dictionary[String, String] = {"verdediging": "Gehouden", "bestorming": "Geslecht"}
+@export var lost_titles: Dictionary[String, String] = {"verdediging": "Verloren", "bestorming": "Teruggeslagen"}
 
 var ctx: RefCounted
 var scherm: Node
@@ -19,6 +23,8 @@ var _felled_by_me := 0
 var _towers := 0
 var _earned := 0
 var _cleared := 0
+var _fed := 0       # balls this player struck into a tower
+var _furthest := 0.0
 
 @onready var _sheet: Control = %Vel
 @onready var _title: Label = %Titel
@@ -37,6 +43,7 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	ctx.bus.on(&"tower.built", func(_data: Dictionary) -> void: _towers += 1)
 	ctx.bus.on(&"treasury.changed", _on_coins)
 	ctx.bus.on(&"waves.cleared", func(_data: Dictionary) -> void: _cleared += 1)
+	ctx.bus.on(&"tower.fed", _on_fed)
 	ctx.bus.on(&"match.reset", _on_reset)
 	ctx.bus.on(&"campaign.story", _tell)
 	# Whoever travelled with a screen open gets the pointer back on arrival.
@@ -53,20 +60,27 @@ func _exit_tree() -> void:
 
 func open_screen() -> void:
 	var won := str(Dienst.ask(ctx, &"waves", &"phase", [], &"")) == "gewonnen"
-	var cheeses := int(Dienst.ask(ctx, &"waves", &"cheeses", [], 0))
-	var most := int(Dienst.ask(ctx, &"waves", &"cheeses_max", [], 0))
+	var lives := int(Dienst.ask(ctx, &"waves", &"lives", [], 0))
+	var most := int(Dienst.ask(ctx, &"waves", &"lives_max", [], 0))
 	var count := int(Dienst.ask(ctx, &"waves", &"wave_count", [], 0))
-	_title.text = "De kaas is gered!" if won else "De markt is leeg!"
+	var kind := str(Dienst.ask(ctx, &"waves", &"kind", [], "verdediging"))
+	var kept: Dictionary = Dienst.ask(ctx, &"waves", &"lives_words", [], {})
+	var many := str(kept.get("many", "levens"))
+	_title.text = str((won_titles if won else lost_titles).get(kind, "Gewonnen" if won else "Verloren"))
 	_sub.visible = false
 	_tell(Dienst.ask(ctx, &"campaign", &"story", [], {}))
 	var rows: Array = [
-		["Golven afgeslagen", "%d van %d" % [_cleared, count] if count > 0 else str(_cleared)],
+		["Nesten geslecht" if kind == "bestorming" else "Golven afgeslagen", "%d van %d" % [_cleared, count] if count > 0 else str(_cleared)],
 		["Geesten geveld", str(_felled)],
 		["waarvan door jou", str(_felled_by_me)],
-		["Kazen over", "%d van %d" % [cheeses, most]],
+		["%s over" % many.capitalize(), "%d van %d" % [lives, most]],
 		["Torens gebouwd", str(_towers)],
 		["Duiten verdiend", str(_earned)],
 	]
+	if Dienst.has(ctx, &"supply"):
+		rows.append(["Ballen geleverd door jou", str(_fed)])
+		if _furthest >= 1.0:
+			rows.append(["Verste raak", "%d m" % roundi(_furthest)])
 	for child in _numbers.get_children():
 		child.free()
 	for row: Array in rows:
@@ -112,7 +126,7 @@ func _show_way_back() -> void:
 	_again.visible = going.is_empty()
 	_back.visible = not going.is_empty()
 	if not going.is_empty():
-		_back.text = back_text % [str(going.get("title", "")), ceili(float(going.get("seconds", 0.0)))]
+		_back.text = (back_text if str(going.get("to", "")) == "" else onward_text) % [str(going.get("title", "")), ceili(float(going.get("seconds", 0.0)))]
 
 
 func _on_again() -> void:
@@ -132,7 +146,15 @@ func _on_coins(data: Dictionary) -> void:
 	_earned += maxi(0, int(data.get("delta", 0)))
 
 
+func _on_fed(data: Dictionary) -> void:
+	if int(data.get("by", 0)) == Dienst.local_id(ctx) and float(data.get("metres", 0.0)) > 0.0:
+		_fed += 1
+		_furthest = maxf(_furthest, float(data["metres"]))
+
+
 func _on_reset(_data: Dictionary) -> void:
+	_fed = 0
+	_furthest = 0.0
 	_felled = 0
 	_felled_by_me = 0
 	_towers = 0

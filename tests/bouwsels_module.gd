@@ -1,7 +1,7 @@
 extends "res://core/module.gd"
 ## Checks the building module on the frozen test level:
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn \
 ##       --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn \
 ##       --with=test:res://tests/bouwsels_module.gd
 ##
@@ -13,7 +13,7 @@ extends "res://core/module.gd"
 ## 2.4 m and 0.6 m short of it) closed by a stretched deck that a kolver walks
 ## over, a forged stretch
 ## refused, pieces over the road (on it, too low, high enough, long, sloped,
-## stretched, a zipline's poles, a level's own piece), the two-point piece, a real kolver
+## stretched, a zipline's poles, a level's own piece, loose and fixed), the two-point piece, a real kolver
 ## walking from deck to deck and jumping onto a stacked one, building out of a
 ## square's edge, looking out over a deck's edges from anywhere on it, and the
 ## two build modes leaving each other. Prints BOUWSELS PASS or BOUWSELS FAIL and exits
@@ -875,7 +875,8 @@ func _rules(structures: Object, kolvers: Object, arena: Object, pad: Node, mods:
 	_reason(structures, "springplank locked", "springplank", _at(open), "Nog op slot")
 	_reason(structures, "vlonder never locked", "vlonder", _at(open), "")
 	var kinds: Array = structures.kinds()
-	_expect("kinds() says which are locked", kinds[0]["unlocked"] and kinds[1]["unlocked"] and not kinds[2]["unlocked"] and not kinds[3]["unlocked"], kinds.map(func(k: Dictionary) -> bool: return k["unlocked"]))
+	var free := kinds.filter(func(k: Dictionary) -> bool: return k["unlocked"]).map(func(k: Dictionary) -> String: return k["id"])
+	_expect("kinds() says which are locked", free.has("vlonder") and free.has("trap") and free.has("ladder") and free.size() == 3, kinds.map(func(k: Dictionary) -> bool: return k["unlocked"]))
 	structures.select("springplank")
 	_expect("selecting a locked kind is refused", structures.selected() == "" and _denied.has("Nog op slot"), _denied)
 	progress.open = true
@@ -1045,9 +1046,39 @@ func _over_road(structures: Object, kolvers: Object, arena: Object, pad: Node) -
 	await _ticks(3)
 	var stands: Array = structures.ids().filter(func(id: int) -> bool: return (structures.info(id)["xf"] as Transform3D).origin.distance_to(middle) < 0.01)
 	_expect("a level's own deck stands on the road", stands.size() == 1, structures.ids())
+	await _fixed(structures, kolvers, work, middle)
 	work.free()
 	ctx.bus.emit(&"match.reset", {})
 	await _ticks(3)
+
+
+## A level's own piece goes when a player takes it down, unless it is fixed.
+func _fixed(structures: Object, kolvers: Object, work: Bouwwerk, at: Vector3) -> void:
+	var standing := func() -> Array:
+		return structures.ids().filter(func(id: int) -> bool: return (structures.info(id)["xf"] as Transform3D).origin.distance_to(at) < 0.01)
+	_expect("a level's piece is not fixed by itself", not work.fixed, work.fixed)
+	work.fixed = true
+	ctx.bus.emit(&"match.reset", {})
+	_stand(kolvers, at + Vector3(0.0, 2.0, 0.0))
+	await _ticks(30)
+	_brain.pitch = -1.5
+	await _ticks(20)
+	var ids: Array = standing.call()
+	_expect("a fixed piece stands", ids.size() == 1, ids)
+	_expect("X does not offer a fixed piece", structures.call(&"_find_aimed") == -1, structures.call(&"_find_aimed"))
+	_denied.clear()
+	structures.request_remove(ids[0])
+	await _ticks(3)
+	_expect("a fixed piece stays", standing.call().size() == 1 and _denied == ["Dit hoort bij het huis"], _denied)
+	work.fixed = false
+	ctx.bus.emit(&"match.reset", {})
+	await _ticks(20)
+	ids = standing.call()
+	_expect("X offers a loose one", ids.size() == 1 and structures.call(&"_find_aimed") == ids[0], ids)
+	structures.request_remove(ids[0])
+	await _ticks(3)
+	_expect("and it goes", standing.call().is_empty(), standing.call())
+	_brain.pitch = -0.3
 
 
 ## The top of the tallest spirit's hit shape above the road, from the scenes.

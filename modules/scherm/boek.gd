@@ -1,16 +1,20 @@
 extends Control
-## The progression book. Left page "Jij": level, points and the player's
-## growth web, laid out as its nodes say. Right page "Het gilde": the team's
-## points and the guild's tree, laid out from `requires` (roots side by side,
-## each node under the one it needs). Both pages are a Webkaart: what you
-## hold is gold, what you can take now glows, the rest is grey, and each
-## class's start is in its colour. It reads the progress service while open
-## and asks it to spend points when a node is clicked.
+## The progression book. It has two spreads, with a bookmark each: "Jij", the
+## player's growth web, and "Het gilde", the guild's tree, which the whole team
+## buys from. Both are a Webkaart, laid out as their nodes say: what you hold
+## is gold, what you can take now glows, the rest is grey, and what another
+## choice closed is struck through. It opens at the spread with points to
+## spend. It reads the progress service while open and asks it to spend points
+## when a node is clicked.
+##
+## The guild's nodes stand at their `pos`, in units of `tree_column` and
+## `tree_row`. When none has one, they are laid out from `requires`: roots side
+## by side, each node under the one it needs.
 ##
 ## The web has two modes. Grow: as above. Choose: a class is picked by taking
 ## its start node. Only the starts can be taken, the rest of the web stays
-## grey so the player sees where each start leads, and the right page shows
-## the class of the start pointed at instead of the guild. The book chooses
+## grey so the player sees where each start leads, and a page beside it shows
+## the class of the start pointed at. The book chooses
 ## while the player has no class, and after choose() (key C) until it closes.
 ## Changing class gives the web's points back and drops the nodes taken, so
 ## when there are any, taking a start asks once more before it happens.
@@ -24,6 +28,14 @@ const Plaatje = preload("res://modules/scherm/plaatje.gd")
 ## node and the ones under it.
 @export var tree_column := 150.0
 @export var tree_row := 150.0
+## The words over each part of the guild's tree, by the `keten` of its nodes.
+@export var chain_words: Dictionary[String, String] = {
+	"geschut": "Geschut", "aanvoer": "Aanvoer", "wegen": "Wegen",
+}
+## Rows above its highest node where they stand.
+@export var chain_words_up := 0.62
+## Laid over the bookmark of the spread that is not open.
+@export var mark_shut := Color(0.72, 0.66, 0.58)
 ## A start node of a class the classes service does not know.
 @export var unknown_class_colour := Color(0.6, 0.55, 0.48)
 
@@ -38,6 +50,7 @@ var _armed := ""         # the start the next take confirms
 var _pointed := ""       # the web node under the pointer or keyboard focus
 var _starts: Array[Dictionary] = []  # [{kind, node}] in the order of classes.kinds()
 var _taken := 0          # web nodes the player took, the start not counted
+var _guild := false      # the guild's spread is open, not the player's
 
 @onready var _who: Label = %Wie
 @onready var _experience: ProgressBar = %Ervaring
@@ -48,6 +61,10 @@ var _taken := 0          # web nodes the player took, the start not counted
 @onready var _empty_left: Label = %GeenWeb
 @onready var _empty_right: Label = %GeenGilde
 @onready var _guild_page: Control = %Gilde
+@onready var _own_page: Control = %Jij
+@onready var _marks: Control = %Bladwijzers
+@onready var _own_mark: Button = %BladJij
+@onready var _guild_mark: Button = %BladGilde
 @onready var _choice_page: Control = %Keuze
 @onready var _choice_picture: Plaatje = %Plaatje
 @onready var _choice_name: Label = %Ambachtnaam
@@ -69,10 +86,18 @@ func setup(context: RefCounted, owner_module: Node) -> void:
 	_web.connect(&"pointed", _on_pointed)
 	_tree.connect(&"picked", _on_buy)
 	_choice_button.pressed.connect(func() -> void: _on_take(_shown_start()))
-	_tree.set(&"legend", [["held", "Gekocht"], ["open", "Te koop"], ["closed", "Nog niet te koop"]])
+	_own_mark.pressed.connect(turn_to.bind(false))
+	_guild_mark.pressed.connect(turn_to.bind(true))
+	_tree.set(&"legend", [["held", "Gekocht"], ["open", "Te koop"], ["closed", "Nog niet"], ["shut", "Vervallen"]])
 
 
 func open_screen() -> void:
+	var own := int(Dienst.ask(ctx, &"progress", &"points", [Dienst.local_id(ctx)], 0))
+	var team := int(Dienst.ask(ctx, &"progress", &"team_points", [], 0))
+	if own > 0 or team > 0:
+		_guild = own <= 0
+	if is_choosing():
+		_guild = false
 	_refresh()
 	visible = true
 	set_process(true)
@@ -85,7 +110,7 @@ func open_screen() -> void:
 	_web.call_deferred(&"fit")
 	_tree.call_deferred(&"fit")
 	# So the arrow keys walk the web and Enter takes a node at once.
-	_web.call_deferred(&"grab_focus")
+	(_tree if _guild else _web).call_deferred(&"grab_focus")
 	if is_choosing():
 		_web.call_deferred(&"focus_node", _shown_start())
 
@@ -101,6 +126,7 @@ func close_screen() -> void:
 ## closes.
 func choose() -> void:
 	_changing = true
+	_guild = false
 	_armed = ""
 	if visible:
 		_refresh()
@@ -108,14 +134,30 @@ func choose() -> void:
 		_web.call(&"focus_node", _shown_start())
 
 
+## To the guild's spread, or to the player's own.
+func turn_to(guild: bool) -> void:
+	if is_choosing() or _guild == guild:
+		return
+	_guild = guild
+	scherm.call(&"sound", "klik")
+	_refresh()
+	var map := _tree if _guild else _web
+	# Its size is known once the containers have laid it out.
+	map.call_deferred(&"fit")
+	map.call_deferred(&"grab_focus")
+
+
 func is_choosing() -> bool:
 	return _changing or _my_class() == ""
 
 
 ## In choose mode the number keys take the starts, in the order of the
-## classes. Returns true when the key was used.
+## classes; else 1 and 2 turn to a spread. Returns true when the key was used.
 func key_pressed(event: InputEventKey) -> bool:
 	var index := event.physical_keycode - KEY_1
+	if not is_choosing() and index in [0, 1]:
+		turn_to(index == 1)
+		return true
 	if not is_choosing() or index < 0 or index >= _starts.size():
 		return false
 	var id := str(_starts[index]["node"])
@@ -156,12 +198,24 @@ func _refresh() -> void:
 		_who.text = "%s  ·  niveau %d" % [class_label, level] if has_progress else class_label
 		_points.text = Dienst.count(points, "punt", "punten")
 		_hint.text = _grow_hint
-	_guild_page.visible = not choosing
+	_own_page.visible = choosing or not _guild
+	_guild_page.visible = not choosing and _guild
 	_choice_page.visible = choosing
+	_marks.visible = not choosing
 	if choosing:
 		_show_choice()
-	else:
-		_show_tree()
+		return
+	var team := int(Dienst.ask(ctx, &"progress", &"team_points", [], 0))
+	_own_mark.text = _mark_text(1, "Jij", points)
+	_guild_mark.text = _mark_text(2, "Het gilde", team)
+	_own_mark.modulate = mark_shut if _guild else Color.WHITE
+	_guild_mark.modulate = Color.WHITE if _guild else mark_shut
+	_show_tree()
+
+
+## "1  Jij  ·  3 vrij": a bookmark tells where points are waiting.
+func _mark_text(key: int, label: String, points: int) -> String:
+	return "%d   %s" % [key, label] + ("  ·  %d vrij" % points if points > 0 else "")
 
 
 # --- the player's web --------------------------------------------------------
@@ -361,38 +415,82 @@ func _show_tree() -> void:
 	for node: Variant in nodes:
 		if node is Dictionary:
 			by_id[str(node.get("id", ""))] = node
-	var places := _tree_places(nodes, by_id)
+	var placed: bool = by_id.values().any(func(node: Dictionary) -> bool: return node.get("pos", Vector2.ZERO) != Vector2.ZERO)
+	var places := {} if placed else _tree_places(nodes, by_id)
 	var entries: Array[Dictionary] = []
+	var chains := {}  # keten -> [lowest x, highest x, highest place]
 	_tree_states.clear()
 	for id: String in by_id:
 		var node: Dictionary = by_id[id]
-		var needs := str(node.get("requires", ""))
 		var cost := int(node.get("cost", 0))
+		var needs := _needs(node, by_id)
 		var bought := bool(node.get("bought", false))
 		var state := "held" if bought else ("open" if bool(node.get("available", false)) else "closed")
+		if bool(node.get("closed", false)):
+			state = "shut"
 		_tree_states[id] = state
 		var unlocks := str(node.get("unlocks", ""))
 		var icon: Texture2D = Plaatje.find(null, [unlocks]) if unlocks != "" else null
+		var reachable: bool = needs.is_empty() or needs.any(func(other: String) -> bool: return bool(by_id[other].get("bought", false)))
 		var note := "Gekocht"
 		if state == "open":
 			note = "Kopen  ·  %s" % Dienst.count(cost, "gildepunt", "gildepunten")
-		elif not bought and by_id.has(needs) and not bool(by_id[needs].get("bought", false)):
-			note = "Vereist %s" % str(by_id[needs].get("label", needs))
+		elif state == "shut":
+			note = "Vervallen  ·  het gilde koos %s" % _chosen_of(str(node.get("keuze", "")), by_id)
+		elif not bought and not reachable:
+			note = "Vereist %s" % _any_of(needs, by_id)
 		elif not bought:
 			note = "%s nodig  ·  %d beschikbaar" % [Dienst.count(cost, "gildepunt", "gildepunten"), team]
+		var at: Vector2 = (node.get("pos", Vector2.ZERO) as Vector2) * Vector2(tree_column, tree_row) if placed \
+				else places.get(id, Vector2.ZERO)
+		var chain := str(node.get("keten", ""))
+		if placed and chain_words.has(chain):
+			var span: Array = chains.get(chain, [at.x, at.x, at.y])
+			chains[chain] = [minf(span[0], at.x), maxf(span[1], at.x), minf(span[2], at.y)]
 		entries.append({
 			"id": id, "label": str(node.get("label", id)), "description": str(node.get("description", "")),
-			"pos": places.get(id, Vector2.ZERO), "links": [needs] if by_id.has(needs) else [],
+			"pos": at, "links": needs, "choice": str(node.get("keuze", "")),
 			"state": state, "size": "groot" if unlocks != "" else "klein", "cost": cost,
 			"icon": icon, "glyph": unlocks.substr(0, 1).to_upper() if unlocks != "" and icon == null else "",
 			"name_always": true, "note": note,
 		})
+	var words: Array = []
+	for chain: String in chains:
+		var span: Array = chains[chain]
+		words.append([Vector2((span[0] + span[1]) * 0.5, span[2] - chain_words_up * tree_row), chain_words[chain]])
+	_tree.set(&"headings", words)
 	_empty_right.visible = entries.is_empty()
 	_tree.visible = not entries.is_empty()
 	_tree.call(&"show_nodes", entries)
 
 
-## Where each guild node stands: every root in its own column, side by side
+## The nodes of which one must be bought before this one.
+func _needs(node: Dictionary, by_id: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for other: Variant in [node.get("requires", "")] + Array(node.get("requires_any", [])):
+		if by_id.has(str(other)) and not out.has(str(other)):
+			out.append(str(other))
+	return out
+
+
+func _any_of(ids: Array[String], by_id: Dictionary) -> String:
+	var words: Array[String] = []
+	for id in ids:
+		words.append(str(by_id[id].get("label", id)))
+	if words.size() > 3:
+		return "een knoop hierboven"
+	return " of ".join(words)
+
+
+## The label of the node that was bought of this choice.
+func _chosen_of(choice: String, by_id: Dictionary) -> String:
+	for node: Dictionary in by_id.values():
+		if str(node.get("keuze", "")) == choice and bool(node.get("bought", false)):
+			return str(node.get("label", ""))
+	return "anders"
+
+
+## Where each guild node stands when they do not say so: every root in its own column, side by side
 ## in list order, and every node centred over the nodes that need it.
 func _tree_places(nodes: Array, by_id: Dictionary) -> Dictionary:
 	var children := {}  # id -> [ids], in list order

@@ -1,7 +1,7 @@
 class_name Schijnwedstrijd
 extends Resource
 ## A match that is not played but told: how many spirits are out and how many
-## thieves have got through, from its first second to its last. The music room
+## have got through, from its first second to its last. The music room
 ## sends it over the bus as the events a real match would send
 ## (naspeler.gd), so the music hears no difference.
 ##
@@ -25,11 +25,11 @@ extends Resource
 @export_group("Spirits")
 ## Spirits out at that moment.
 @export var spirits: Curve
-## Thieves that have got through by that moment, counted from the start, so
+## Spirits that have got through by that moment, counted from the start, so
 ## this one never goes down.
 @export var leaks: Curve
-@export_range(1, 200) var cheeses := 20
-## Cheeses a thief takes with it.
+@export_range(1, 200) var lives := 20
+## What one that gets through takes with it.
 @export_range(1, 20) var steals := 1
 
 

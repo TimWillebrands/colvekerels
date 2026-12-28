@@ -2,7 +2,7 @@ extends "res://core/module.gd"
 ## Checks the glijbaan pieces (afdaling, bocht, aanloop) through the real
 ## "structures" service, far above the frozen test level:
 ##
-##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn \
 ##       --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/glijbanen_module.gd
 ##
 ## Joining: each new kind joins a glijbaan's end flush by either of its ends

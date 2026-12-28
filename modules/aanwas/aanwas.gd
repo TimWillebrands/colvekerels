@@ -22,13 +22,21 @@ extends "res://core/module.gd"
 ##   structure.built xp_per_structure_built to the builder ("by")
 ##   treasury.picked xp_per_coin per coin, to the one who picked it up
 ##   waves.cleared   xp_per_wave to everyone; team_points_per_wave to the team,
-##                   team_points_flawless more when no cheese was lost
+##                   team_points_flawless more when no life was lost
 ## Level 2 takes first_level_xp; every next level takes level_xp_growth more
 ## than the one before (50, 120, 210, 320 ...). Each level gives
 ## points_per_level; a player starts with start_points. A node costs
 ## node_cost.
 ##
-## Uses services "mods" (set_source; without it the numbers still grow but
+## A run. While the service "campaign" says a run is on (run().active) the
+## host takes everyone's record along from one level to the next, in
+## ctx.session. Starting a level over gives back what everybody had on
+## arriving. Outside a run every match starts from nothing. Whoever joins
+## halfway gets `late_share` of what the others earned on average, and a run
+## that starts at a later chapter gets that chapter's advance (run().points and
+## run().team_points).
+##
+## Uses services "campaign" (run), "mods" (set_source; without it the numbers still grow but
 ## grant nothing), "classes" (class_of; without it nobody has a class, so
 ## the web stays shut) and "kolvers" (set_traits: a kolver's figure is told
 ## how many nodes its player took and what those show, see `shows` of a
@@ -43,7 +51,9 @@ extends "res://core/module.gd"
 ##   request_web_node(id)          any peer, for itself
 ##   team_points() -> int
 ##   team_nodes() -> Array[Dictionary]  [{id, label, description, cost, requires,
-##       bought, available, unlocks}]; available: can be bought right now
+##       requires_any, keuze, keten, pos: Vector2, bought, available, closed,
+##       unlocks, unlocks_more}]; available: can be bought right now; closed:
+##       another node of the same keuze was bought
 ##   request_team_node(id),  unlocked(id) -> bool
 ## Bus: emits "progress.xp" {peer, amount, pos}, "progress.levelup" {peer,
 ## level}, "progress.changed" {peer} (0 = the team), "progress.unlocked"
@@ -60,6 +70,7 @@ const Web = preload("res://modules/aanwas/groeiweb.gd")
 const Webknoop = preload("res://modules/aanwas/webknoop.gd")
 
 const TEAM := 0
+const SESSION_KEY := "aanwas"
 const WEB_SOURCE := &"web"
 
 ## The web every player grows on. Made by maak_web.py; edit it in the
@@ -105,13 +116,19 @@ const WEB_SOURCE := &"web"
 ## that tries things out instead of playing a match.
 @export var everything_unlocked := false
 @export var team_points_per_wave := 1
-## Extra when a wave is beaten without losing cheese.
+## Extra when a wave is beaten without losing a life.
 @export var team_points_flawless := 1
+
+@export_group("Run")
+## Whoever joins a run halfway gets this share of what the others have earned
+## on average.
+@export_range(0.0, 1.0, 0.05) var late_share := 0.9
 
 var _players: Dictionary = {}  # peer id -> {xp: float, spent: int, nodes: Array[String]}
 var _team: Dictionary = {"earned": 0, "spent": 0, "bought": []}
 var _pending: Dictionary = {}  # host: peer id -> [amount, pos]
 var _send_clock := 0.0
+var _arrival: Dictionary = {}  # host, in a run: {players, team} as the level began
 
 
 func _module_setup() -> void:
@@ -135,11 +152,14 @@ func _module_start() -> void:
 	if ctx.net.is_host():
 		ctx.net.peer_joined.connect(_host_on_joined)
 		ctx.net.peer_left.connect(_host_on_left)
+		_host_arrive()
 		for peer_id in ctx.net.ready_peers():
 			_host_settle(peer_id)
 
 
 func _module_teardown() -> void:
+	if ctx.net.is_host():
+		_host_pack()
 	if ctx.net.peer_joined.is_connected(_host_on_joined):
 		ctx.net.peer_joined.disconnect(_host_on_joined)
 	if ctx.net.peer_left.is_connected(_host_on_left):
@@ -205,8 +225,10 @@ func team_nodes() -> Array[Dictionary]:
 		var bought := _bought(knoop.id)
 		out.append({
 			"id": knoop.id, "label": knoop.label, "description": knoop.description,
-			"cost": knoop.cost, "requires": knoop.requires, "bought": bought,
-			"available": _can_buy(knoop), "unlocks": knoop.unlocks,
+			"cost": knoop.cost, "requires": knoop.requires, "requires_any": Array(knoop.requires_any),
+			"keuze": knoop.keuze, "keten": knoop.keten, "pos": knoop.position,
+			"bought": bought, "available": _can_buy(knoop), "closed": not bought and _closed(knoop),
+			"unlocks": knoop.unlocks, "unlocks_more": Array(knoop.unlocks_more),
 		})
 	return out
 
@@ -220,13 +242,13 @@ func request_team_node(id: String) -> void:
 func unlocked(id: String) -> bool:
 	if everything_unlocked:
 		return true
+	var some := false
 	for knoop in gildeknopen:
-		if knoop != null and knoop.unlocks == id and _bought(knoop.id):
-			return true
-	for knoop in gildeknopen:
-		if knoop != null and knoop.unlocks == id:
-			return false
-	return true
+		if knoop != null and (knoop.unlocks == id or knoop.unlocks_more.has(id)):
+			some = true
+			if _bought(knoop.id):
+				return true
+	return not some
 
 
 func debug_text() -> String:
@@ -264,6 +286,8 @@ func _host_settle(peer_id: int) -> void:
 	if starts == want:
 		return
 	var record := _record(peer_id).duplicate(true)
+	if not record.has("xp"):
+		record["xp"] = _late_xp(peer_id)
 	record["spent"] = 0
 	record["nodes"] = want
 	_host_store(peer_id, record)
@@ -296,10 +320,81 @@ func _host_on_node(_sender: int, data: Variant) -> void:
 	var team := _team.duplicate(true)
 	team["spent"] = int(team["spent"]) + knoop.cost
 	(team["bought"] as Array).append(knoop.id)
-	var mods := ctx.service(&"mods")
-	if mods != null and mods.has_method("set_source") and not knoop.mods.is_empty():
-		mods.set_source(TEAM, StringName("gilde." + knoop.id), knoop.mods.duplicate())
+	_grant_team(knoop, true)
 	ctx.net.broadcast(&"aanwas:team", [team, knoop.id])
+
+
+func _grant_team(knoop: Knoop, on: bool) -> void:
+	var mods := ctx.service(&"mods")
+	if knoop != null and mods != null and mods.has_method("set_source") and not knoop.mods.is_empty():
+		mods.set_source(TEAM, StringName("gilde." + knoop.id), knoop.mods.duplicate() if on else {})
+
+
+# --- host: a run ------------------------------------------------------------
+
+func _run() -> Dictionary:
+	var campaign := ctx.service(&"campaign")
+	return campaign.run() if campaign != null and campaign.has_method("run") else {}
+
+
+## The level begins: take up what the last one of this run left.
+func _host_arrive() -> void:
+	var run := _run()
+	if not bool(run.get("active", false)):
+		ctx.session.erase(SESSION_KEY)
+		return
+	var packed: Dictionary = ctx.session.get(SESSION_KEY, {})
+	if int(packed.get("run", -1)) == int(run.get("id", 0)):
+		_arrival = {"players": packed["players"], "team": packed["team"]}
+	else:
+		var players := {}
+		for peer_id in ctx.net.ready_peers():
+			players[peer_id] = {"xp": _xp_for(1 + int(run.get("points", 0))), "spent": 0, "nodes": []}
+		_arrival = {"players": players, "team": {"earned": int(run.get("team_points", 0)), "spent": 0, "bought": []}}
+	_host_restore()
+
+
+## Gives everyone what they had on arriving.
+func _host_restore() -> void:
+	var players: Dictionary = (_arrival["players"] as Dictionary).duplicate(true)
+	var team: Dictionary = (_arrival["team"] as Dictionary).duplicate(true)
+	for peer_id: int in players.keys():
+		if not ctx.net.ready_peers().has(peer_id):
+			players.erase(peer_id)
+			_grant(peer_id, [])
+	for peer_id: int in players:
+		_grant(peer_id, players[peer_id].get("nodes", []))
+	for knoop in gildeknopen:
+		if knoop != null:
+			_grant_team(knoop, (team["bought"] as Array).has(knoop.id))
+	ctx.net.broadcast(&"aanwas:all", {"players": players, "team": team})
+
+
+## The level is over: what everybody has goes along to the next.
+func _host_pack() -> void:
+	var run := _run()
+	if not bool(run.get("active", false)):
+		ctx.session.erase(SESSION_KEY)
+		return
+	for peer_id: int in _pending:
+		if _players.has(peer_id):
+			_players[peer_id]["xp"] = float(_players[peer_id].get("xp", 0.0)) + float(_pending[peer_id][0])
+	ctx.session[SESSION_KEY] = {
+		"run": int(run.get("id", 0)), "players": _players.duplicate(true), "team": _team.duplicate(true),
+	}
+
+
+## What somebody who comes in halfway starts with.
+func _late_xp(peer_id: int) -> float:
+	if not bool(_run().get("active", false)):
+		return 0.0
+	var sum := 0.0
+	var count := 0
+	for other: int in _players:
+		if other != peer_id:
+			sum += xp_of(other)
+			count += 1
+	return sum / count * late_share if count > 0 else 0.0
 
 
 # --- host: experience ------------------------------------------------------
@@ -403,6 +498,11 @@ func _on_reset(_data: Dictionary) -> void:
 	if not ctx.net.is_host():
 		return
 	_pending.clear()
+	if not _arrival.is_empty() and bool(_run().get("active", false)):
+		_host_restore()
+		for peer_id in ctx.net.ready_peers():
+			_host_settle(peer_id)
+		return
 	var players := {}
 	var everyone := _players.keys()
 	for peer_id in ctx.net.ready_peers():
@@ -412,12 +512,8 @@ func _on_reset(_data: Dictionary) -> void:
 		var nodes := _start_nodes(peer_id)
 		players[peer_id] = {"xp": 0.0, "spent": 0, "nodes": nodes}
 		_grant(peer_id, nodes)
-	var mods := ctx.service(&"mods")
-	if mods != null and mods.has_method("set_source"):
-		for id: String in _team["bought"]:
-			var knoop := _find_node(id)
-			if knoop != null and not knoop.mods.is_empty():
-				mods.set_source(TEAM, StringName("gilde." + id), {})
+	for id: String in _team["bought"]:
+		_grant_team(_find_node(id), false)
 	ctx.net.broadcast(&"aanwas:all", {"players": players, "team": {"earned": 0, "spent": 0, "bought": []}})
 
 
@@ -561,7 +657,26 @@ func _bought(id: String) -> bool:
 func _can_buy(knoop: Knoop) -> bool:
 	if _bought(knoop.id) or team_points() < knoop.cost:
 		return false
-	return knoop.requires == "" or _bought(knoop.requires)
+	if _closed(knoop):
+		return false
+	if knoop.requires == "" and knoop.requires_any.is_empty():
+		return true
+	if knoop.requires != "" and _bought(knoop.requires):
+		return true
+	for other in knoop.requires_any:
+		if _bought(other):
+			return true
+	return false
+
+
+## Another node of the same choice was bought.
+func _closed(knoop: Knoop) -> bool:
+	if knoop.keuze == "":
+		return false
+	for other in gildeknopen:
+		if other != null and other != knoop and other.keuze == knoop.keuze and _bought(other.id):
+			return true
+	return false
 
 
 func _by_tower(data: Dictionary) -> bool:

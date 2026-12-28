@@ -40,7 +40,7 @@ func _physics_process(_delta: float) -> void:
 		if _elapsed == 20:
 			ctx.service(&"classes").request_class("bouwkundige")
 		elif _elapsed == 30:
-			ctx.net.send_to_host(&"veldtocht:progress", {"twee": {"cheeses": 99, "max": 99}})
+			ctx.net.send_to_host(&"veldtocht:progress", {"twee": {"lives": 99, "max": 99}})
 			ctx.net.send_to_host(&"veldtocht:countdown", ["twee", 0.0, 0.0, "won"])
 			ctx.net.send_to_host(&"veldtocht:denied", ["een", "Dit zei de waard niet."])
 			ctx.net.send_to_host(&"veldtocht:ask", ["start", "bestaat-niet"])

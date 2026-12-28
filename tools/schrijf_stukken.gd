@@ -255,6 +255,13 @@ func _stingers() -> Array:
 		_steek("bouw", "pizzicato", AKK, "<1 3 2 4 3 5> ~ ~ ~", {"octave": 3, "velocity": 0.5}),
 		_steek("sloop", "pizzicato", AKK, "[3 2] 1 ~ ~", {"octave": 3, "velocity": 0.5}),
 		_steek("oogst", "klokkenspel", AKK, "<1 2 3 4 5 6 5 4 3 2> ~ ~ ~", {"octave": 5, "velocity": 0.42, "length": 2.0}),
+		# A tower fed from very far: the bells go up. A nest that falls: the
+		# drums and one low bell, under the close of the wave (golf_klaar).
+		_steek("kanjer", "buisklokken", AKK, "[1 3] 4 ~ ~", {"octave": 4, "velocity": 0.8, "length": 3.0}),
+		_steek("kanjer", "hoorn", AKK, "[1 1] 3 _ ~", {"octave": 3, "velocity": 0.6}),
+		_steek("nest", "pauken", AKK, "[r r r] r ~ ~", {"octave": 2, "velocity": 0.85}),
+		_steek("nest", "buisklokken", AKK, "~ r ~ ~", {"octave": 3, "velocity": 0.8, "length": 3.0}),
+		_steek("nest", "hoorn", AKK, "1 _ 4 _", {"octave": 3, "velocity": 0.65}),
 	]
 
 
@@ -264,7 +271,7 @@ func _zomeravond() -> Stuk:
 	var stuk := Stuk.new()
 	stuk.id = &"zomeravond"
 	stuk.title = "Zomeravond in het dorp"
-	stuk.note = "Een wiegelied uit een speeldoos, in de trant van een romance uit de salon van Belle van Zuylen: fluit, harp, warme strijkers en een neuriënd koor in G groot. In het tweede bedrijf trekt het onweer over in e klein, met klavecimbel, pauken en een uurwerk dat begint mee te tikken. In het derde slaat dat uurwerk op hol: 105 tellen per minuut, stampen, zaagbas en ketelslagen, en daar dwars doorheen komt het speeldoosje terug met het wijsje in mineur."
+	stuk.note = "Een wiegelied voor speeldoos, fluit, harp en strijkers in G groot, in de trant van Belle van Zuylen. In het tweede bedrijf trekt er onweer over in e klein, met klavecimbel en pauken. In het derde slaat het uurwerk van de speeldoos op hol, op 105 tellen per minuut."
 	stuk.seed = 1740
 	stuk.instruments = _instruments(["speeldoos", "fluit", "hobo", "harp", "strijkers", "koor", "hoorn", "cello", "contrabas",
 		"pizzicato", "klokkenspel", "klavecimbel", "viool", "fagot", "pauken", "tremolo", "buisklokken",
@@ -532,7 +539,7 @@ func _dwaallicht() -> Stuk:
 	var stuk := Stuk.new()
 	stuk.id = &"dwaallicht"
 	stuk.title = "Dwaallichten bij het hunebed"
-	stuk.note = "Een siciliano in d dorisch voor een vedel boven een dalende chromatische bas, zoals in de fantasieën van Sweelinck, met buisklokken, glas en een orgelpositief: weinig noten, veel galm. In het tweede bedrijf wordt het een dans in zes achtsten die steeds sneller rondgaat. In het derde stampen de stenen mee: dezelfde dans als een schuifelende machine op 105, in een toonladder waar de vedel vals van lijkt te worden, en de klokken luiden er het lied van het begin overheen."
+	stuk.note = "Een siciliano in d dorisch voor vedel boven een dalende bas, zoals in de fantasieën van Sweelinck, met buisklokken, glas en orgelpositief. In het tweede bedrijf wordt het een dans in zes achtsten die steeds sneller gaat. In het derde wordt het een zware dans op 105, met het lied van het begin op de klokken."
 	stuk.seed = 1621
 	stuk.instruments = _instruments(["viool", "cello", "contrabas", "harp", "buisklokken", "klokkenspel", "glas", "koor", "orgel",
 		"fagot", "fluit", "klavecimbel", "pizzicato", "strijkers", "tremolo", "hoorn", "pauken", "speeldoos",
@@ -831,11 +838,11 @@ func _windeken() -> Stuk:
 	var stuk := Stuk.new()
 	stuk.id = &"windeken"
 	stuk.title = "Windeken"
-	stuk.note = "Het luitstuk Windeken, toegeschreven aan Joachim van den Hove (1567-1620), noot voor noot zoals het in tabulatuur staat: drie strofen in F groot, elk met zijn herhaling. Wie langer luistert krijgt er lopen bij, in zijn trant. In het tweede bedrijf wordt het een dans met klavecimbel, cister, blokfluit en tamboerijn; wordt het spannend, dan trekt het naar d klein en begint er onder de luit iets te grommen. In het derde speelt een band hetzelfde wijsje in d klein op 168: twee scheurgitaren, dubbele bastrom, de wijs in tertsen op de sologitaar, en de lopen van de luit als solo, met het klavecimbel er dwars doorheen."
+	stuk.note = "Het luitstuk Windeken, toegeschreven aan Joachim van den Hove (1567-1620), zoals het in tabulatuur staat: drie strofen in F groot, elk met zijn herhaling. In het tweede bedrijf wordt het een dans met klavecimbel, cister, blokfluit en tamboerijn. In het derde speelt een metalband het in d klein, op 168."
 	stuk.seed = 1616
 	stuk.instruments = _instruments(["luit", "cister", "blokfluit", "klavecimbel", "cello", "contrabas", "viool", "strijkers", "koor",
 		"tamboerijn", "tom", "bastrom", "snaartrom", "hihat", "hihat_open", "bekken", "china", "ride",
-		"hakgitaar_links", "hakgitaar_rechts", "scheurgitaar_links", "scheurgitaar_rechts", "sologitaar", "basgitaar"])
+		"hakgitaar_links", "hakgitaar_rechts", "scheurgitaar_links", "scheurgitaar_rechts", "sologitaar", "basgitaar", "buisklokken"])
 	stuk.engine[&"reverb_mix"] = 0.38
 	stuk.engine[&"reverb_room_size"] = 0.62
 	stuk.engine[&"reverb_damping"] = 0.5
@@ -1217,19 +1224,24 @@ func _windeken() -> Stuk:
 		_steek("bouw", "luit", AKK, "<1 3 2 4 3 5> ~ ~ ~", {"octave": 4, "velocity": 0.6, "length": 3.0}),
 		_steek("sloop", "luit", AKK, "[3 2] 1 ~ ~", {"octave": 3, "velocity": 0.55, "length": 2.0}),
 		_steek("oogst", "cister", AKK, "<1 2 3 4 5 6 5 4 3 2> ~ ~ ~", {"octave": 4, "velocity": 0.42, "length": 2.0}),
+		_steek("kanjer", "buisklokken", AKK, "[1 3] 4 ~ ~", {"octave": 4, "velocity": 0.75, "length": 3.0}),
+		_steek("kanjer", "cister", VLAK, "x ~ ~ ~", {"octave": 4, "chord_notes": 4, "velocity": 0.6, "length": 2.0}),
+		_steek("nest", "tom", AKK, "[3 3 2] 1 ~ ~", {"octave": 2, "velocity": 0.85}),
+		_steek("nest", "buisklokken", AKK, "~ r ~ ~", {"octave": 3, "velocity": 0.75, "length": 3.0}),
 	])
 	return stuk
 
 
-# --- 4. De Gildehof --------------------------------------------------------------
+# --- 4. Het Korpshuis ------------------------------------------------------------
 
 ## The piece of the hub: no match, so one act and no ending. Its lull is what
-## plays there, and its flood a dance for when spirits walk the range.
+## plays there, and its flood a dance for when somebody runs the race up the
+## house, or spirits walk the range.
 func _gildehof() -> Stuk:
 	var stuk := Stuk.new()
 	stuk.id = &"gildehof"
-	stuk.title = "De Gildehof"
-	stuk.note = "Voor de Gildehof, tussen twee tochten door: speeldoos, luit en blokfluit spelen om beurten een flard van de drie andere stukken, in G groot en zonder haast, boven een harp. Lopen er geesten over de baan, dan wordt het een dansje op dezelfde wijsjes. Dit stuk heeft één bedrijf en geen slot: het hoort bij een plek, niet bij een wedstrijd."
+	stuk.title = "Het Korpshuis"
+	stuk.note = "Rustmuziek voor het korpshuis. Speeldoos, luit en blokfluit spelen om beurten een stukje uit de andere stukken, boven een harp. Loopt er iemand het parcours, dan wordt het een dans. Dit stuk heeft één bedrijf en geen slot."
 	stuk.seed = 1650
 	stuk.instruments = _instruments(["speeldoos", "luit", "blokfluit", "harp", "cello", "klokkenspel", "cister", "tamboerijn"])
 	stuk.engine[&"reverb_mix"] = 0.45
@@ -1247,7 +1259,7 @@ func _gildehof() -> Stuk:
 	var dans2 := _zin("dans2", 8, "I | V vi | V | I | I vi | V I^1 | IV V7 | I", {
 		"wijs": "3 3 3 2 2 1 | 2 2 2 1@3 | 2 1 2 3 2 1 | 1@3 5-@3 | 3 3 3 2 2 1 | 7- 7- 7- 1@3 | 6 4 6 5 4 2 | 1@3 ~@3",
 	})
-	var hof := _act("De Gildehof", "G", "majeur", 56.0, 2, [dans, dans2], ["dans", "dans2"], {
+	var hof := _act("Het Korpshuis", "G", "majeur", 56.0, 2, [dans, dans2], ["dans", "dans2"], {
 		"tempo_rise": 14.0, "force_low": 0.15, "force_high": 0.8, "madness_low": 0.0, "madness_high": 0.0,
 	})
 	# What plays there: a strain of each track in turn, the lullaby of
@@ -1296,6 +1308,9 @@ func _gildehof() -> Stuk:
 		_steek("sloop", "luit", AKK, "[3 2] 1 ~ ~", {"octave": 3, "velocity": 0.55, "length": 2.0}),
 		_steek("oogst", "klokkenspel", AKK, "<1 2 3 4 5 6 5 4 3 2> ~ ~ ~", {"octave": 5, "velocity": 0.42, "length": 2.0}),
 		_steek("niveau", "speeldoos", AKK, "[1 2 3 4] 5 ~ ~", {"octave": 5, "velocity": 0.7, "length": 2.0}),
+		# Somebody made it to the bell.
+		_steek("gehaald", "klokkenspel", AKK, "[1 2 3] [4 5] 6 ~", {"octave": 5, "velocity": 0.55, "length": 2.0}),
+		_steek("gehaald", "luit", AKK, "1 [3 4] 5 ~", {"octave": 3, "velocity": 0.7, "length": 2.0}),
 	])
 	return stuk
 
@@ -1313,10 +1328,10 @@ func _springtij() -> Stuk:
 	var stuk := Stuk.new()
 	stuk.id = &"springtij"
 	stuk.title = "Springtij"
-	stuk.note = "Een liefdeslied uit de zestiende eeuw, Belle qui tiens ma vie uit de Orchésographie van Thoinot Arbeau. Eén stem zet in. Drie andere vallen in, de cister plukt de noten tussen hun ademhalingen. Uit de nagalm groeit een gitaar. De trom van de pavane geeft de maat aan tot de dubbele basdrum het overneemt. Hoor hoe het koor dwars door de scheurgitaren heen de laatste zin twee keer anders zingt."
+	stuk.note = "Belle qui tiens ma vie, een liefdeslied uit de Orchésographie van Thoinot Arbeau. Het begint met één stem; drie andere vallen in, met een cister ertussen. In het tweede bedrijf komen er een gitaar en de trom van de pavane bij, in het derde een metalband. Het koor zingt er overheen."
 	stuk.seed = 1589
 	stuk.instruments = _instruments(["koor", "cister", "sologitaar", "basgitaar", "tom", "bastrom", "snaartrom",
-		"ride", "bekken", "china", "scheurgitaar_links", "scheurgitaar_rechts", "hakgitaar_links", "hakgitaar_rechts"])
+		"ride", "bekken", "china", "scheurgitaar_links", "scheurgitaar_rechts", "hakgitaar_links", "hakgitaar_rechts", "buisklokken"])
 	stuk.engine[&"delay_mix"] = 0.55
 	stuk.engine[&"delay_beats"] = 0.75
 	stuk.engine[&"delay_feedback"] = 0.32
@@ -1495,5 +1510,8 @@ func _springtij() -> Stuk:
 		_steek("bouw", "cister", AKK, "<1 3 2 4 3 5> ~ ~ ~", {"velocity": 0.52, "length": 2.0}),
 		_steek("sloop", "cister", AKK, "[3 2] 1 ~ ~", {"octave": 3, "velocity": 0.5}),
 		_steek("oogst", "cister", AKK, "<1 2 3 4 3 2> ~ ~ ~", {"velocity": 0.4, "length": 2.0}),
+		_steek("kanjer", "buisklokken", AKK, "[1 3] 4 ~ ~", {"octave": 4, "velocity": 0.6, "length": 3.0}),
+		_steek("nest", "tom", SLAG, "[x x] x ~ ~", {"note": 43, "velocity": 0.6}),
+		_steek("nest", "buisklokken", AKK, "~ r ~ ~", {"octave": 3, "velocity": 0.65, "length": 3.0}),
 	])
 	return stuk

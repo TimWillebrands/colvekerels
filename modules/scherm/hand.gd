@@ -12,7 +12,7 @@ extends Control
 ##
 ## Reads, duck-typed: "towers" and "structures" (selected, kinds, hand_keys, placing),
 ## "buildmenu" (wheel_key), "treasury" (coins) and "stroke" (kinds,
-## current_kind, cooldown, select). A stroke service without kinds() still
+## current_kind, cooldown, select, foot_ball) and "supply" (stoffen). A stroke service without kinds() still
 ## gives its current_label(), one without cooldown() is always ready, and one
 ## without select() has no number keys to show. hand_keys() says what each
 ## key does now with what is in hand ({place, turn, wheel, back}; "" hides a
@@ -34,6 +34,8 @@ const KEY_PARTS := {"place": "Plaatsen", "turn": "Draaien", "wheel": "Passen", "
 @export var ready_text := "Slagvaardig"
 ## What it says of one that rests; %s is the seconds left, such as "1,4".
 @export var resting_text := "Nog %s s"
+## The stroke with the ball it will play, when towers eat that ball.
+@export var with_ball_text := "%s met %s"
 
 var ctx: RefCounted
 
@@ -93,7 +95,7 @@ func frame() -> void:
 			total = maxf(float(found.get("total", 0.0)), left)
 	rest = left / total if left > 0.0 else 0.0
 	_bar.value = 1.0 - rest
-	_bar.theme_type_variation = &"BalkKaas" if rest <= 0.0 else &"Balk"
+	_bar.theme_type_variation = &"BalkGoud" if rest <= 0.0 else &"Balk"
 	# Rounded up, so it never says 0,0 while the club still rests.
 	_bar_text.text = ready_text if rest <= 0.0 else resting_text % String.num(ceilf(left * 10.0) / 10.0, 1).pad_decimals(1).replace(".", ",")
 	if _picture.dimmed != (rest > 0.0):
@@ -180,8 +182,21 @@ func _show_stroke(strokes: Array[Dictionary]) -> void:
 	var label := str(stroke.get("label", ""))
 	if label == "":
 		label = str(Dienst.ask(ctx, &"stroke", &"current_label", [], id.capitalize()))
-	_name.text = label
+	var food := _food_at_foot()
+	_name.text = label if food == "" else with_ball_text % [label, food.to_lower()]
 	_show_picture("slag/" + id, stroke.get("icon"), "slag_" + id, label)
+
+
+## What the ball at the player's feet is for a tower: "IJzer"; "" for an
+## ordinary ball, or none.
+func _food_at_foot() -> String:
+	var ball: Dictionary = Dienst.ask(ctx, &"stroke", &"foot_ball", [], {})
+	if ball.is_empty():
+		return ""
+	for entry: Dictionary in Dienst.ask(ctx, &"supply", &"stoffen", [], []):
+		if str(entry.get("id", "")) == str(ball.get("kind", "")):
+			return str(entry.get("label", ""))
+	return ""
 
 
 func _show_others(strokes: Array[Dictionary]) -> void:

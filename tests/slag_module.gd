@@ -6,8 +6,8 @@ extends "res://core/module.gd"
 ## stroke.predict() says it lands. On a floor and a straight road of its own,
 ## far above the level:
 ##
-##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##     --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##     --level=res://tests/oefenbaan.tscn \
 ##     --with=geesten:res://modules/geesten/geesten.tscn \
 ##     --with=test:res://tests/slag_module.gd
 ##

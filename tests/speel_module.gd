@@ -2,7 +2,7 @@ extends "res://core/module.gd"
 ## A bot that plays a whole match of the cheese market, to see that the
 ## systems hold together and how the numbers work out:
 ##
-##   godot --headless --path . -- --solo --ruleset=kaasmarkt --with=speel:res://tests/speel_module.gd
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenspel.tscn --with=speel:res://tests/speel_module.gd
 ##
 ##   --speel-ambacht=mepper|bouwkundige|hardrijder   the class it picks (default mepper)
 ##   --speel-slaan=0                 never strikes a ball
@@ -63,7 +63,7 @@ var _strike_wait := 0.0
 var _wave_seen := 0
 var _phase_seen := &""
 var _done := false
-var _cheeses_at_wave := 0
+var _lives_at_wave := 0
 var _stats := {"hits": 0, "kills": 0, "leaks": 0, "built": 0, "strikes": {}, "picked": 0, "damage_ball": 0.0, "damage_impact": 0.0, "damage_tower": 0.0}
 var _wave_stats := {}
 var _kinds := {}  # spirit id -> kind
@@ -487,10 +487,10 @@ func _on_phase(data: Dictionary) -> void:
 		var waves := ctx.service(&"waves")
 		var treasury := ctx.service(&"treasury")
 		var towers := ctx.service(&"towers")
-		print("SPEEL wave %d: %.0f s, kills %d, leaks %d, cheeses %s, coins %s, towers %s" % [
+		print("SPEEL wave %d: %.0f s, kills %d, leaks %d, lives %s, coins %s, towers %s" % [
 			_wave_seen, _clock - float(_wave_stats.get("start", _clock)),
 			int(_wave_stats.get("kills", 0)), int(_wave_stats.get("leaks", 0)),
-			str(waves.cheeses()) if waves != null else "?",
+			str(waves.lives()) if waves != null else "?",
 			str(treasury.coins()) if treasury != null else "?",
 			str(towers.count()) if towers != null else "?"])
 	_phase_seen = phase
@@ -501,8 +501,8 @@ func _finish(ended: bool, how: String) -> void:
 	var waves := ctx.service(&"waves")
 	var progress := ctx.service(&"progress")
 	var me := ctx.net.local_id()
-	print("SPEEL RESULT %s after %.0f s: cheeses %s, level %s, %s" % [
-		how, _clock, str(waves.cheeses()) if waves != null else "?",
+	print("SPEEL RESULT %s after %.0f s: lives %s, level %s, %s" % [
+		how, _clock, str(waves.lives()) if waves != null else "?",
 		str(progress.level(me)) if progress != null else "?", str(_stats)])
 	if progress != null and progress.has_method("web_nodes"):
 		var held: Array = progress.web_nodes(me).filter(func(n: Dictionary) -> bool: return n["taken"]).map(func(n: Dictionary) -> String: return n["id"])

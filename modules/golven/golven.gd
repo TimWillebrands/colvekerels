@@ -1,19 +1,20 @@
 extends "res://core/module.gd"
-## The match director: waves of spirits, the cheeses on the market, winning,
-## losing and starting over.
+## The match director of a defence: waves of spirits, the lives they are after,
+## winning, losing and starting over. Its brother for an attack is bestorming.
 ##
 ## A match goes: wacht (no clock; build, then someone begins) -> vloed (a wave
 ## comes in) -> eb (a clock to build before the next wave; calling the flood
 ## early pays a little for every second saved) -> vloed -> ... After the last
-## wave: gewonnen. No cheese left: verloren, and the spirits still out are
-## cleared. Starting over puts everyone back in wacht with all cheeses.
+## wave: gewonnen. No lives left: verloren, and the spirits still out are
+## cleared. Starting over puts everyone back in wacht with all lives.
 ##
 ## The waves are resources in `waves`: each a list of files of spirits
 ## (kind, count, gap, delay, lane), edited in the inspector.
 ##
 ## Uses services "mobs" (spawn, kinds, ids, clear; without it the director
 ## warns once and waits), "kolvers" (kolver_count), "arena" (markers
-## "kaasmarkt") and "treasury" (add).
+## "have"), "treasury" (add) and "campaign" (hardness(): how tough the players
+## asked for).
 ##
 ## Service "waves":
 ##   phase() -> StringName           &"wacht" | &"eb" | &"vloed" | &"gewonnen" | &"verloren"
@@ -23,15 +24,19 @@ extends "res://core/module.gd"
 ##   seconds_left() -> float         eb: until the flood. Otherwise 0.
 ##   preview() -> Array[Dictionary]  [{kind, count}] of the next wave, scaled
 ##                                   for the players there are now
-##   cheeses() -> int, cheeses_max() -> int
+##   lives() -> int, lives_max() -> int
+##   lives_words() -> {one, many, icon}   what is kept here, from the Have
+##   kind() -> StringName            &"verdediging": waves come and are held off
+##   targets() -> Array[Dictionary]  what is to be broken: nothing here; see
+##                                   the bestorming module
 ##   request_next()                  any peer: begin, or call the flood early
 ##   request_restart()               any peer: start over (gewonnen/verloren)
 ## Bus: emits "waves.phase" {phase, wave, of, seconds}, "waves.cleared"
-##   {wave, of, flawless}, "waves.cheese" {left, max, lost, pos} and
+##   {wave, of, flawless}, "waves.lost" {left, max, lost, pos} and
 ##   "match.reset" {} on every peer. Reacts to "mob.died", "mob.leaked" (host)
 ##   and "arena.loaded".
 ## Net: events "golven:ask" (to host), "golven:state", "golven:cleared",
-##   "golven:cheese", "golven:reset" (host to all). A late joiner is sent the
+##   "golven:lost", "golven:reset" (host to all). A late joiner is sent the
 ##   state when it has loaded.
 ## Input: G (golven_next) begins or calls the flood early; after the match
 ##   it starts over.
@@ -50,8 +55,8 @@ const VERLOREN := &"verloren"
 @export var waves: Array[Golf] = []
 ## Seconds to build between one wave and the next.
 @export_range(1.0, 300.0, 0.5) var eb_seconds := 25.0
-## Cheeses when the level has no Kaasmarkt marker.
-@export_range(1, 200) var cheeses_fallback := 20
+## Lives when the level has no Have marker.
+@export_range(1, 200) var lives_fallback := 20
 ## How tough every spirit of the match is, on top of each wave's own
 ## `hp_scale`: the one knob to make the whole match harder or easier.
 @export_range(0.1, 10.0, 0.05) var difficulty := 1.0
@@ -75,8 +80,8 @@ const VERLOREN := &"verloren"
 var _phase: StringName = WACHT
 var _wave := 1
 var _seconds := 0.0
-var _cheeses := 20
-var _cheeses_max := 20
+var _lives := 20
+var _lives_max := 20
 var _announced := false
 var _told_phase: StringName = &""  # the phase and wave last told on the bus
 var _told_wave := 0
@@ -95,14 +100,14 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"golven:ask", _host_on_ask)
 	ctx.net.on_event(&"golven:state", _on_state)
 	ctx.net.on_event(&"golven:cleared", _on_cleared)
-	ctx.net.on_event(&"golven:cheese", _on_cheese)
+	ctx.net.on_event(&"golven:lost", _on_lost)
 	ctx.net.on_event(&"golven:reset", _on_reset)
 	ctx.bus.on(&"mob.died", _host_on_died)
 	ctx.bus.on(&"mob.leaked", _host_on_leaked)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
 	ctx.provide(&"waves", self)
-	_cheeses_max = _marker_cheeses()
-	_cheeses = _cheeses_max
+	_lives_max = _marker_lives()
+	_lives = _lives_max
 
 
 func _module_start() -> void:
@@ -169,12 +174,27 @@ func preview() -> Array[Dictionary]:
 	return out
 
 
-func cheeses() -> int:
-	return _cheeses
+func lives() -> int:
+	return _lives
 
 
-func cheeses_max() -> int:
-	return _cheeses_max
+func lives_max() -> int:
+	return _lives_max
+
+
+func lives_words() -> Dictionary:
+	var marker := _marker()
+	if marker == null or not ("many" in marker):
+		return {"one": "leven", "many": "levens", "icon": ""}
+	return {"one": str(marker.get("one")), "many": str(marker.get("many")), "icon": str(marker.get("icon"))}
+
+
+func kind() -> StringName:
+	return &"verdediging"
+
+
+func targets() -> Array[Dictionary]:
+	return []
 
 
 func request_next() -> void:
@@ -186,7 +206,7 @@ func request_restart() -> void:
 
 
 func debug_text() -> String:
-	var text := "golven: %s %d/%d, kaas %d/%d" % [_phase, _wave, waves.size(), _cheeses, _cheeses_max]
+	var text := "golven: %s %d/%d, lives %d/%d" % [_phase, _wave, waves.size(), _lives, _lives_max]
 	if _phase == EB:
 		text += ", %.0f s" % _seconds
 	elif _phase == VLOED and ctx.net.is_host():
@@ -223,7 +243,7 @@ func _host_begin_flood() -> bool:
 	if mobs.has_method("kinds"):
 		known = mobs.kinds()
 	var players := _players()
-	var hp := difficulty * (1.0 + hp_per_extra_player * float(players - 1))
+	var hp := difficulty * _asked_hardness() * (1.0 + hp_per_extra_player * float(players - 1))
 	_schedule.clear()
 	var golf := waves[_wave - 1]
 	if golf != null:
@@ -322,10 +342,10 @@ func _host_on_leaked(data: Dictionary) -> void:
 	if steals == 0:
 		return
 	_flawless = false
-	var left := maxi(_cheeses - steals, 0)
-	var lost := _cheeses - left
-	ctx.net.broadcast(&"golven:cheese", {
-		"left": left, "max": _cheeses_max, "lost": lost, "pos": _cheese_position(left),
+	var left := maxi(_lives - steals, 0)
+	var lost := _lives - left
+	ctx.net.broadcast(&"golven:lost", {
+		"left": left, "max": _lives_max, "lost": lost, "pos": _item_position(left),
 	})
 	if left == 0:
 		_host_lose()
@@ -346,8 +366,8 @@ func _host_restart() -> void:
 	_schedule.clear()
 	_alive.clear()
 	ctx.net.broadcast(&"golven:reset", {})
-	_cheeses_max = _marker_cheeses()
-	_cheeses = _cheeses_max
+	_lives_max = _marker_lives()
+	_lives = _lives_max
 	_wave = 1
 	_phase = WACHT
 	_seconds = 0.0
@@ -363,7 +383,7 @@ func _host_on_joined(peer_id: int) -> void:
 
 
 func _state() -> Array:
-	return [String(_phase), _wave, _seconds, _cheeses, _cheeses_max]
+	return [String(_phase), _wave, _seconds, _lives, _lives_max]
 
 
 func _pay(amount: int, reason: StringName) -> void:
@@ -379,9 +399,9 @@ func _on_state(_sender: int, payload: Variant) -> void:
 	_phase = StringName(str(state[0]))
 	_wave = state[1]
 	_seconds = state[2]
-	_cheeses = state[3]
-	_cheeses_max = state[4]
-	_show_cheeses()
+	_lives = state[3]
+	_lives_max = state[4]
+	_show_left()
 	_announced = true
 	if _phase != _told_phase or _wave != _told_wave:
 		_told_phase = _phase
@@ -395,12 +415,12 @@ func _on_cleared(_sender: int, payload: Variant) -> void:
 	ctx.bus.emit(&"waves.cleared", payload as Dictionary)
 
 
-func _on_cheese(_sender: int, payload: Variant) -> void:
+func _on_lost(_sender: int, payload: Variant) -> void:
 	var data: Dictionary = payload
-	_cheeses = int(data.get("left", _cheeses))
-	_cheeses_max = int(data.get("max", _cheeses_max))
-	_show_cheeses()
-	ctx.bus.emit(&"waves.cheese", data)
+	_lives = int(data.get("left", _lives))
+	_lives_max = int(data.get("max", _lives_max))
+	_show_left()
+	ctx.bus.emit(&"waves.lost", data)
 
 
 func _on_reset(_sender: int, _payload: Variant) -> void:
@@ -409,11 +429,11 @@ func _on_reset(_sender: int, _payload: Variant) -> void:
 
 func _on_arena_loaded(_data: Dictionary) -> void:
 	if ctx.net.is_host() and _phase == WACHT:
-		_cheeses_max = _marker_cheeses()
-		_cheeses = _cheeses_max
+		_lives_max = _marker_lives()
+		_lives = _lives_max
 		if _announced:
 			_host_broadcast_state()
-	_show_cheeses()
+	_show_left()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -427,6 +447,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 # --- helpers ---------------------------------------------------------------
+
+## How tough the players asked for it, at the map table of the hub.
+func _asked_hardness() -> float:
+	var campaign := ctx.service(&"campaign")
+	return float(campaign.hardness()) if campaign != null and campaign.has_method("hardness") else 1.0
+
 
 func _players() -> int:
 	var count := 1
@@ -444,27 +470,27 @@ func _marker() -> Node:
 	var arena := ctx.service(&"arena")
 	if arena == null or not arena.has_method("markers"):
 		return null
-	var found: Array = arena.markers(&"kaasmarkt")
+	var found: Array = arena.markers(&"have")
 	return found[0] if not found.is_empty() else null
 
 
-func _marker_cheeses() -> int:
+func _marker_lives() -> int:
 	var marker := _marker()
-	if marker != null and "cheeses" in marker:
-		return maxi(int(marker.get("cheeses")), 1)
-	return cheeses_fallback
+	if marker != null and "lives" in marker:
+		return maxi(int(marker.get("lives")), 1)
+	return lives_fallback
 
 
-func _show_cheeses() -> void:
+func _show_left() -> void:
 	var marker := _marker()
-	if marker != null and marker.has_method("show_cheeses"):
-		marker.show_cheeses(_cheeses)
+	if marker != null and marker.has_method("show_left"):
+		marker.show_left(_lives)
 
 
-func _cheese_position(index: int) -> Variant:
+func _item_position(index: int) -> Variant:
 	var marker := _marker()
-	if marker != null and marker.has_method("cheese_position"):
-		return marker.cheese_position(index)
+	if marker != null and marker.has_method("item_position"):
+		return marker.item_position(index)
 	if marker is Node3D:
 		return (marker as Node3D).global_position
 	return null

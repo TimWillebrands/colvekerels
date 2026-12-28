@@ -11,6 +11,7 @@ extends Node
 ##   --with=NAME:PATH       add a module (script or scene) on this peer; repeatable
 ##   --quit-after=SECONDS   exit with code 2 after a while (for tests)
 ##   --seed=N               the same random numbers every run (for tests)
+##   --beeld=NAME           the picture setting: laag, midden or hoog
 ##   --lockstep=...         play a session in turns; see core/net/lockstep.gd
 ##
 ## A session is one match after another. A module on the host asks for the next
@@ -30,7 +31,7 @@ const MenuScene = preload("res://core/shell/menu.tscn")
 const Net = preload("res://core/net/net.gd")
 
 const DEFAULT_PORT := 24565
-const DEFAULT_RULESET := "proefbaan"
+const DEFAULT_RULESET := "korpshuis"
 ## Arguments that say what the first match of a session is.
 const FIRST_MATCH_ARGS := ["ruleset", "level"]
 ## What the menu shows for the reasons core/net/net.gd gives.

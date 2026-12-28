@@ -16,7 +16,7 @@ extends "res://core/module.gd"
 ## Uses service "music" (see modules/muziek/muziek.gd). Without it, without a
 ## track, or when it has nothing to play on, the sheet says so and only the way
 ## back works.
-## Bus: emits "match.reset", "waves.phase", "waves.cheese", "waves.cleared",
+## Bus: emits "match.reset", "waves.phase", "waves.lost", "waves.cleared",
 ## "mob.spawned", "mob.died", "mob.leaked", "progress.levelup", "tower.built"
 ## and "treasury.picked", as the modules of a real match do. So it does not
 ## belong in a ruleset that has those.
@@ -465,9 +465,9 @@ func _show_inputs(inputs: Dictionary) -> void:
 		var phase: String = phase_names.get(inputs["phase"], str(inputs["phase"]))
 		if float(inputs["flood_in"]) >= 0.0:
 			phase += ", vloed over %d s" % ceili(float(inputs["flood_in"]))
-		text = "Golf %d van %d, %s · %s · %s kaas weg" % [inputs["wave"], inputs["of"], phase,
+		text = "Golf %d van %d, %s · %s · %s verloren" % [inputs["wave"], inputs["of"], phase,
 				"1 geest" if int(inputs["alive"]) == 1 else "%d geesten" % inputs["alive"],
-				_percent(float(inputs["cheese_lost"]))]
+				_percent(float(inputs["lost_share"]))]
 	(%Stand as Label).text = text
 
 

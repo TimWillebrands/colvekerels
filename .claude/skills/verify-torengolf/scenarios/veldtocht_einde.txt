@@ -1,7 +1,7 @@
 # The campaign: a chapter that is won. The end tally tells the outro and counts
-# down to the hub; there the gate and the board know of it. The chapter is made
-# short with a stand-in for its waves (tests/veldtocht_kort.gd); the rest is real.
-# args: --ruleset=kaasmarkt --with=kort:res://tests/veldtocht_kort.gd --veldtocht-terug=1
+# down to the next chapter; here Stroe, made short with a stand-in for its
+# waves (tests/veldtocht_kort.gd), leads on to Wiron. The rest is real.
+# args: --ruleset=stroe --with=kort:res://tests/veldtocht_kort.gd --veldtocht-terug=1
 wait 2
 tap 1                       # a class; the intro waited under the book
 wait 1
@@ -12,20 +12,14 @@ tap G
 until phase == gewonnen 90
 wait 2
 state einde
-shot 01_einde               # the outro, the tally, the time until the hub
-expect einde campaign_to == hub
-expect einde campaign_won == kaasmarkt
-expect einde cheeses == 19
-until ruleset == proefbaan 20
-wait 1.5
-state thuis
-shot 02_thuis               # the sign of the gate: won, 19 of 20
-expect thuis campaign_at == hub
-expect thuis campaign_gates has kaasmarkt=won
-expect thuis mouse_captured == true     # the end tally had freed it
-expect thuis campaign_story == true    # this session began in the chapter: first time in the hub
-walkto -5 -1.8
-face -6.2 -4.8
-wait 0.5
-shot 03_kroniek
+shot 01_einde               # the outro, the tally, the time until the next chapter
+expect einde campaign_to == wiron
+expect einde campaign_won has stroe
+expect einde lives == 24
+until ruleset == wiron 60
+wait 4
+state verder
+shot 02_verder              # the town, with its own intro
+expect verder campaign_at == wiron
+expect verder campaign_won has stroe
 quit

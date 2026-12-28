@@ -1,7 +1,8 @@
 extends "res://modules/torens/toren.gd"
 ## A tower that turns its head to the spirit furthest along the road in reach
 ## and shoots at it: the pijltoren (fast darts) and the ijspegeltoren (a slow,
-## heavy, chilling icicle).
+## heavy, chilling icicle), the donderbus (short and wide), the blijde (far and
+## heavy, and helpless up close) and the weerlicht (lightning that jumps).
 ##
 ## Nodes, besides Vorm and Basis:
 ##   Kop          the head, at its pivot; turns around Y, its front is +Z
@@ -21,6 +22,20 @@ extends "res://modules/torens/toren.gd"
 @export_range(0.1, 30.0, 0.1) var turn_speed := 8.0
 ## It shoots only when the head is this many degrees or less off target.
 @export_range(1.0, 180.0, 1.0) var aim_tolerance_deg := 20.0
+
+## It cannot aim at a spirit nearer than this, in metres, seen from above.
+@export_range(0.0, 60.0, 0.5) var min_range := 0.0
+
+@export_group("Jump")
+## The hit jumps on to this many other spirits, one after the other. The
+## kind's .kracht bonus adds to it (1.0: one more).
+@export_range(0, 20) var jumps := 0
+## Metres it can jump.
+@export_range(0.0, 20.0, 0.1) var jump_range := 5.5
+## The share of the damage that is left after each jump.
+@export_range(0.0, 1.0, 0.05) var jump_share := 0.75
+## The colour of the flash between them.
+@export var jump_color := Color("4fd6c8")
 
 @export_group("Chill")
 ## Speed factor of a spirit that is hit. 1 is no chill; 0.6 is 60 % speed.
@@ -90,6 +105,8 @@ func _work(delta: float) -> void:
 	if _forced_left > 0.0:
 		_forced_left -= delta
 		_target = _forced_target
+	elif min_range > 0.0 and service.has_method("in_range"):
+		_target = _first_beyond(service, center, radius)
 	elif service.has_method("first_in_range"):
 		_target = int(service.first_in_range(center, radius))
 	else:
@@ -114,6 +131,21 @@ func _work(delta: float) -> void:
 		return
 	_cooldown += 1.0 / maxf(rate, 0.01)
 	torens.host_act(self, _target, charge_seconds)
+
+
+## The spirit furthest along its road that is not too near, or -1.
+func _first_beyond(service: Object, center: Vector3, radius: float) -> int:
+	var best := -1
+	var best_way := -1.0
+	for id: int in service.in_range(center, radius):
+		var at: Variant = service.position_of(id)
+		if not (at is Vector3) or Vector2((at as Vector3).x - center.x, (at as Vector3).z - center.z).length() < min_range:
+			continue
+		var way := float(service.progress_of(id))
+		if way > best_way:
+			best_way = way
+			best = id
+	return best
 
 
 func play_act(target: int, target_pos: Vector3, delay: float) -> void:
@@ -184,10 +216,20 @@ func shot_numbers() -> Dictionary:
 	if chill_factor < 1.0:
 		var depth := (1.0 - chill_factor) * maxf(1.0 + torens.kind_bonus(self, "kracht"), 0.0)
 		factor = clampf(1.0 - depth, 0.05, 1.0)
+	# The old oath (toren.eed): every tower a bit of everything.
+	var oath: float = torens.team_bonus(&"toren.eed")
+	if oath > 0.0:
+		factor = minf(factor, clampf(1.0 - oath, 0.05, 1.0))
 	return {
 		"damage": stat("schade", damage),
 		"chill": factor,
-		"chill_seconds": chill_seconds,
-		"splash": splash_radius,
+		"chill_seconds": maxf(chill_seconds, 1.0) if oath > 0.0 else chill_seconds,
+		"splash": maxf(splash_radius, 1.3) if oath > 0.0 else splash_radius,
 		"splash_share": splash_share,
 	}
+
+
+## Every peer: how far the hit jumps on, for the module.
+func jump_numbers() -> Dictionary:
+	var more := roundi(torens.kind_bonus(self, "kracht")) if jumps > 0 else 0
+	return {"jumps": jumps + more, "range": jump_range, "share": jump_share, "color": jump_color}

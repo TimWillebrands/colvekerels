@@ -5,7 +5,7 @@ its number; see bouwwiel.md):
 a see-through ghost of it glides to
 where it would go, green with "Vlonder · 5 duiten" where it may stand, red with
 the reason where not, and a small light shows the socket it would join. In
-kaasmarkt the ground outside the market square is a bog, so a way out starts at
+oefenspel the ground outside the market square is a bog, so a way out starts at
 the square's edge: in build mode soft yellow rings mark the free spots just
 inside it, and a deck aimed at a ring stands there, its outer edge on the
 square's edge. Looking past a deck's far edge (over the brook, a bank or the
@@ -61,7 +61,7 @@ time, and climb a ladder hung from an edge.
   may touch what it joins). `structure_stretched` in a snapshot counts stretched pieces. The host
   refuses a stretch beyond the limits: "Zo ver rekt het niet".
 - `piece-door`: the three house scenes (`huis_klein`, `huis_scheef`, `huis_trapgevel`) offer an
-  edge at the front door: a deck aimed at the door lies flush in front of it. In kaasmarkt 20 of 29
+  edge at the front door: a deck aimed at the door lies flush in front of it. In oefenspel 20 of 29
   doors are free; the rest are blocked by a neighbour, barrels, a cart or the level's edge.
 - `bog-hint`: standing in the bog (not building), the line under the crosshair reads
   "Je zakt weg in het veen · leg vlonders (Q) om erover te lopen", with the build wheel's key, or
@@ -122,7 +122,7 @@ time, and climb a ladder hung from an edge.
   ghost says "Niet op de weg", from one level up "Te laag boven de weg". A glijbaan's feet hang 2.5 m
   under its ridge, so beside the road it may join the bridge, over the road it is too low there.
 - `piece-refuse`: red ghost with a reason: "Niet op de weg", "Te laag boven de weg", "Hier mag niet gebouwd worden" (only
-  in a no-build circle with `forbids_pieces` on; kaasmarkt has none), "Daar staat iets in de weg",
+  in a no-build circle with `forbids_pieces` on; oefenspel has none), "Daar staat iets in de weg",
   "Er staat iemand in de weg", "Je staat er zelf op: stap opzij", "Te ver weg", "Te weinig duiten",
   "Nog op slot". Off a socket, with rings in sight, the reason adds "· richt op een gele ring".
 - `piece-zipline`: Tokkelbaan takes two clicks, one per pole; the rope shows between them; "Te
@@ -153,7 +153,7 @@ time, and climb a ladder hung from an edge.
 
 ## How to get to it (user POV)
 
-- In kaasmarkt, after picking a class, hold `Q`, steer right to Basis and let go (or tap `Q` once
+- In oefenspel, after picking a class, hold `Q`, steer right to Basis and let go (or tap `Q` once
   and press `1`): Vlonder, 5 coins. Decks may stand
   anywhere on the square; the road refuses them until they cross high above it.
 - Out of the square: look at a yellow ring at the west edge, click left, then look past the deck's
@@ -172,7 +172,7 @@ kolver hangs from, or -1.
 
 Preconditions:
 
-- A kaasmarkt run with 150 coins and a class chosen (`tap 1`).
+- An oefenspel run with 150 coins and a class chosen (`tap 1`).
 - Proven scenarios: `scenarios/uitbouwen.txt` (out of the square, over the brook, into the bog and
   back, a tower from the end of the row), `scenarios/vlonder_rekken.txt` (a row toward a turned tower
   off the grid, closed by a stretched deck, walked over), `scenarios/vlonder_in_gat.txt` (a tower put
@@ -322,7 +322,7 @@ A bridge over the road (`brug_over_weg.txt`), 112 duiten:
   first one to go down), a Ladder at its north edge, a Glijbaan off the stack's west edge at y 1; the
   same Glijbaan aimed off the bridge's side over the road is refused.
 - **Spirits.** `tap G` halfway up: the first ones pass under the bridge about 73 s of game time later,
-  after it is done. `until cheeses < 20` tells that one has gone through.
+  after it is done. `until lives < 20` tells that one has gone through.
 
 A row and a stack on the square (`vlonders_bouwen.txt`):
 

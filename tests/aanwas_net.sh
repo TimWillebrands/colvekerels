@@ -7,7 +7,7 @@
 #   GODOT=/path/to/godot tests/aanwas_net.sh
 set -u
 . "$(dirname "$0")/net.sh"
-COMMON=(--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn
+COMMON=(--ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn
 	--with=ambachten:res://modules/ambachten/ambachten.tscn
 	--with=aanwas:res://modules/aanwas/aanwas.tscn
 	--with=aanwasnet:res://tests/aanwas_net_module.gd)

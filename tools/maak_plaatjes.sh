@@ -36,6 +36,10 @@ picture kaas
 picture geest_bullebak
 picture geest_dwaallicht
 picture geest_kaasdief
+for spirit in nekker aardman weerwolf witwief mare drenkeling nest; do
+	picture "geest_$spirit"
+done
+picture geest_schipper PITCH=6   # any higher and the hat hides the face
 
 # Hats.
 for hat in bloempot kaasbol kachelpijp klomp molen puntmuts steelpan theepot; do
@@ -47,6 +51,14 @@ picture pijltoren -- pijltoren pijltoren_kop@0,3.6,0
 picture ijspegeltoren -- ijspegeltoren ijspegeltoren_kop@0,4.0,0
 picture windmolen -- windmolen windmolen_wieken@0,4.2,1.35,20
 
+picture vuurbaak
+picture donderbus -- donderbus donderbus_kop@0,1.84,0
+picture blijde -- blijde blijde_kop@0,0.56,0 blijde_arm@0,2.86,0
+picture weerlicht -- weerlicht weerlicht_kop@0,4.4,0
+picture kolfmolen -- kolfmolen kolfmolen_kop@0,2.6,0 kolfmolen_kolf@1.28,2.7,0
+picture voorraadschuur
+picture aardmansgat -- aardmansgat aardmansgat_gast@0,0,1.12
+
 # Pieces to build out with.
 for piece in glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht ladder springplank tokkelpaal vlonder; do
 	picture "$piece"
@@ -56,10 +68,12 @@ picture trap YAW=215
 
 # The classes: a doll whose player took its class's whole arm of the web.
 declare -A ARM=(
-	[mepper]=vaste_hand,aanloop,smidsvuur,zware_kop,dwars_erdoor,stoommoker,plof,kanonskogel,losse_pols,volle_zwaai
-	[bouwkundige]=vlijt,eelt,lichte_planken,scherp_gesteld,hoge_kijk,meesterhand,zuinig,koopmansgeest,vlonderwerk,lange_arm
-	[hardrijder]=rappe_benen,raapnet,kruitzak,wijde_streek,klompen_uit,elfstedenbenen,gesmeerde_katrol,kermisvlucht,trippen,wadloper
+	[mepper]=smidsvuur,zware_kop,eelt,volle_zwaai,hete_adem,overdruk,stoommoker
+	[bezweerder]=lopend_vuurtje,zwavelstok,heet_hangijzer,elmsvuur,wolfsuur,horen_en_zien,wilde_jacht
+	[hardrijder]=trippen,wijde_streek,slootjespringer,fierljepper,wadloper,lange_halen,zevenmijls
+	[foerier]=loopjongen,volle_kruik,dienblad,handje_helpen,fooienpot,vaste_klant,rondje_van_de_zaak
+	[bouwkundige]=lichte_planken,vlonderwerk,diepe_zakken,lange_arm,reservedelen,olie,noodrantsoen
 )
-for class in mepper bouwkundige hardrijder; do
+for class in mepper bezweerder hardrijder foerier bouwkundige; do
 	picture "kolver_$class" "NODES=${ARM[$class]}" FACE=8 ZOOM=1.75 LOOK=0.7 YAW=28 PITCH=10 -- "res://modules/kolvers/figuren/$class.tscn"
 done

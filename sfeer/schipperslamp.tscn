@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://modellen/schipperslamp.glb" id="1_model"]
+
+[node name="Schipperslamp" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="Zeevonk" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 1.1)
+light_color = Color(0.31, 0.84, 0.784, 1)
+light_energy = 9.0
+light_volumetric_fog_energy = 5.0
+omni_range = 18.0
+omni_attenuation = 1.2

@@ -1,4 +1,4 @@
-# Kaasmarkt: build a bridge over the road beside the market square and walk
+# Oefenspel: build a bridge over the road beside the market square and walk
 # over it while spirits pass under it, with the keys and the mouse only.
 # The road's middle runs along z = 10, 3.5 m wide. Four columns of decks
 # (Vlonder), one to four high, stand beside it at z = 14 and x = 38, 36, 34
@@ -229,7 +229,7 @@ expect klaar structure_spots has glijbaan@27.0,1.0,14.0
 expect klaar structures == 19
 walkto 32 6.5
 face 32 14
-until cheeses < 20 90       # the first spirit has walked under the bridge to the market
+until lives < 20 90       # the first spirit has walked under the bridge to the market
 walkto 32 9.3               # over the road, while the next ones pass below
 aim 26 0 10
 wait 0.5
@@ -248,7 +248,7 @@ state beneden
 expect beneden kolver_y < 0.1
 aim 30 2 7.5
 wait 0.5
-until cheeses < 14 40       # the second half of the wave comes through
+until lives < 14 40       # the second half of the wave comes through
 shot 14_eronder
 wait 1
 shot 15_eronder

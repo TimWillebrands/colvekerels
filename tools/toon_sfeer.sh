@@ -12,19 +12,24 @@
 #                                              uses it
 #   LENS=uit tools/toon_sfeer.sh               the bare picture, without the lens
 #
-# A new level gets a line in LEVELS: its ruleset and the shots of
-# tests/baan_shot_module.gd that show it well.
+#   ALLEEN=duinen tools/toon_sfeer.sh          only this ruleset
+#
+# A new level gets a line in LEVELS: its ruleset, the shots that show it well,
+# and which module knows those shots: baan (tests/baan_shot_module.gd) or, for a
+# level with hills, landschap (tests/landschap_shot_module.gd).
 # GODOT is the Godot binary (default: godot). Needs xvfb-run and ImageMagick.
 set -euo pipefail
 
 OUT="$(realpath -m "${1:-/tmp/sfeer}")"
 cd "$(dirname "$0")/.."
 
-# RULESET:SHOT,SHOT,...
+# RULESET:SHOT,SHOT,...[:MODULE]
 LEVELS=(
-	"kaasmarkt:markt,beek,poort"
-	"warande:markt,veld"
+	"korpshuis:zaal,erf,huis"
 	"proefbaan:hof"
+	"duinen:wagen,bos,kamp,vallei:landschap"
+	"stroe:kerk,dijk,hoeve:landschap"
+	"wiron:steiger,kerkplein,straat,daken:landschap"
 )
 
 EXTRA=()
@@ -37,13 +42,18 @@ fi
 pictures=()
 failed=0
 for entry in "${LEVELS[@]}"; do
-	level="${entry%%:*}"
-	shots="${entry#*:}"
+	IFS=: read -r level shots module <<<"$entry"
+	[[ -z "${ALLEEN:-}" || "$ALLEEN" == "$level" ]] || continue
+	if [[ "${module:-baan}" == landschap ]]; then
+		photo=(--with=foto:res://tests/landschap_shot_module.gd "--foto-dir=$OUT/$level" "--foto-shots=$shots")
+	else
+		photo=(--with=baanfoto:res://tests/baan_shot_module.gd "--baan-dir=$OUT/$level" "--baan-shots=$shots")
+	fi
 	mkdir -p "$OUT/$level"
 	# One run after another: two virtual displays at once can take each other's number.
 	timeout 180 xvfb-run -a -s "-screen 0 1600x900x24" "${GODOT:-godot}" --path . --resolution 1600x900 -- \
-		--solo "--ruleset=$level" --veldtocht-bestand=geen --hoeden-bestand=geen \
-		--with=baanfoto:res://tests/baan_shot_module.gd "--baan-dir=$OUT/$level" "--baan-shots=$shots" \
+		--solo --beeld=hoog "--ruleset=$level" --veldtocht-bestand=geen --hoeden-bestand=geen \
+		"${photo[@]}" \
 		"${EXTRA[@]}" >"$OUT/$level/godot.log" 2>&1 || true
 	if grep -E "SHADER ERROR|SCRIPT ERROR|Parse Error" "$OUT/$level/godot.log" | head -5; then
 		failed=1

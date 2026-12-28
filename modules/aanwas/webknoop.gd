@@ -24,8 +24,9 @@ extends Resource
 ## The ids of the nodes it is joined to. One side of a link is enough: the
 ## link holds both ways.
 @export var links: PackedStringArray = []
-## "klein" a modest bonus, "groot" one strong bonus, "start" where a class
-## begins (never taken, only given).
-@export_enum("klein", "groot", "start") var size := "klein"
+## "klein" a modest bonus, "groot" one strong bonus, "meester" a keystone at
+## the edge that changes a rule, "start" where a class begins (never taken,
+## only given).
+@export_enum("klein", "groot", "meester", "start") var size := "klein"
 ## For a start node: the id of the class that begins here. Empty otherwise.
 @export var start_for := ""

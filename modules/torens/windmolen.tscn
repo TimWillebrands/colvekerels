@@ -20,13 +20,15 @@ gust_slow_factor = 0.8
 gust_slow_seconds = 1.0
 id = "windmolen"
 label = "Windmolen"
-description = "Een standerdmolen die de geesten met een windvlaag terugblaast over de weg. Houdt ze op voor de andere torens."
+description = "Blaast geesten een eind terug over de weg, zodat andere torens langer kunnen schieten."
 icon = "res://modellen/plaatjes/windmolen.png"
 cost = 130
 build_seconds = 4.0
 footprint_radius = 1.3
 height = 5.2
 attack_range = 9.0
+stof = "turf"
+shots_per_ball = 12
 
 [node name="Vorm" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)

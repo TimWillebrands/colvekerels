@@ -1,7 +1,7 @@
 extends RefCounted
 ## Plays a Schijnwedstrijd: sends the bus events a real match sends, so that
 ## whatever listens to a match follows this one. The order of the events is
-## that of modules/golven and modules/geesten: a leak and then its cheese, a
+## that of modules/golven and modules/geesten: a leak and then what is lost, a
 ## wave cleared and then the next phase.
 ##
 ## advance() moves it on; whoever owns it calls that and decides how fast.
@@ -13,7 +13,7 @@ const EB := &"eb"
 const VLOED := &"vloed"
 const GEWONNEN := &"gewonnen"
 const VERLOREN := &"verloren"
-const KIND := &"kaasdief"
+const KIND := &"nekker"
 
 ## The match has reached its end; stop() does not send this.
 signal ended(won: bool)
@@ -106,7 +106,7 @@ func _end() -> void:
 	ended.emit(won)
 
 
-## Sends what it takes to have as many spirits out, and thieves through, as
+## Sends what it takes to have as many spirits out, and through, as
 ## the match says at that moment.
 func _follow(moment: float) -> void:
 	var through := _match.leaks_at(moment)
@@ -145,9 +145,9 @@ func _send_died() -> void:
 
 
 func _send_leaked() -> void:
-	var before := maxi(_match.cheeses - _leaked * _match.steals, 0)
+	var before := maxi(_match.lives - _leaked * _match.steals, 0)
 	_leaked += 1
-	var left := maxi(_match.cheeses - _leaked * _match.steals, 0)
+	var left := maxi(_match.lives - _leaked * _match.steals, 0)
 	_bus.emit(&"mob.leaked", {"id": _out.pop_front(), "kind": KIND, "pos": Vector3.ZERO, "steals": _match.steals})
 	if left < before:
-		_bus.emit(&"waves.cheese", {"left": left, "max": _match.cheeses, "lost": before - left, "pos": Vector3.ZERO})
+		_bus.emit(&"waves.lost", {"left": left, "max": _match.lives, "lost": before - left, "pos": Vector3.ZERO})

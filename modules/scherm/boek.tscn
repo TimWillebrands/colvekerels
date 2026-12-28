@@ -32,15 +32,16 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -880.0
-offset_top = -470.0
+offset_top = -416.0
 offset_right = 880.0
-offset_bottom = 430.0
+offset_bottom = 478.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
 [node name="Jij" type="PanelContainer" parent="Bladen"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"Blad"
@@ -69,7 +70,7 @@ custom_minimum_size = Vector2(360, 14)
 layout_mode = 2
 size_flags_horizontal = 4
 mouse_filter = 2
-theme_type_variation = &"BalkKaas"
+theme_type_variation = &"BalkGoud"
 max_value = 1.0
 value = 0.4
 show_percentage = false
@@ -122,16 +123,16 @@ horizontal_alignment = 1
 [node name="Uitleg" type="Label" parent="Bladen/Gilde/Lijst"]
 layout_mode = 2
 theme_type_variation = &"Cursief"
-text = "Gedeeld met je team  ·  +1 per golf, +1 extra zonder kaasverlies"
+text = "Gedeeld met je team  ·  Van elke keuze maar één"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="Boom" parent="Bladen/Gilde/Lijst" instance=ExtResource("3_kaart")]
 unique_name_in_owner = true
 layout_mode = 2
-radius_small = 15.0
-radius_big = 27.0
-label_width = 130.0
+radius_small = 17.0
+radius_big = 31.0
+label_width = 136.0
 label_size = 18
 
 [node name="GeenGilde" type="Label" parent="Bladen/Gilde/Lijst"]
@@ -210,6 +211,37 @@ layout_mode = 2
 focus_mode = 0
 text = "Word mepper  (1)"
 
+[node name="Bladwijzers" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -840.0
+offset_top = -470.0
+offset_right = 840.0
+offset_bottom = -412.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="BladJij" type="Button" parent="Bladwijzers"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+focus_mode = 0
+text = "1   Jij"
+
+[node name="BladGilde" type="Button" parent="Bladwijzers"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+focus_mode = 0
+text = "2   Het gilde"
+
 [node name="Hint" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
@@ -226,5 +258,5 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_type_variation = &"Zweef"
 theme_override_font_sizes/font_size = 19
-text = "Slepen  ·  Muiswiel zoomen  ·  Esc sluiten"
+text = "1 en 2 bladeren  ·  Slepen  ·  Muiswiel zoomen  ·  Esc sluiten"
 horizontal_alignment = 1

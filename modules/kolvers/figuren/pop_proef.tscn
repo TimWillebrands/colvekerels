@@ -13,6 +13,8 @@
 [ext_resource type="PackedScene" path="res://modellen/hoed_klomp.glb" id="11_klomp"]
 [ext_resource type="PackedScene" path="res://modellen/hoed_steelpan.glb" id="12_steelpan"]
 [ext_resource type="PackedScene" path="res://modellen/hoed_bloempot.glb" id="13_bloempot"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/bezweerder.tscn" id="14_bezweerder"]
+[ext_resource type="PackedScene" path="res://modules/kolvers/figuren/foerier.tscn" id="15_foerier"]
 
 [sub_resource type="Environment" id="Environment_proef"]
 background_mode = 1
@@ -34,11 +36,13 @@ size = Vector2(60, 60)
 script = ExtResource("1_proef")
 figures = Dictionary[String, PackedScene]({
 "mepper": ExtResource("3_mepper"),
-"bouwkundige": ExtResource("4_bouwkundige"),
-"hardrijder": ExtResource("5_hardrijder")
+"bezweerder": ExtResource("14_bezweerder"),
+"hardrijder": ExtResource("5_hardrijder"),
+"foerier": ExtResource("15_foerier"),
+"bouwkundige": ExtResource("4_bouwkundige")
 })
 web = ExtResource("2_web")
-goals = PackedStringArray("", "stoommoker", "kanonskogel", "volle_zwaai", "meesterhand", "koopmansgeest", "lange_arm", "elfstedenbenen", "kermisvlucht", "wadloper")
+goals = PackedStringArray("", "meester:1", "meester:2", "meester:3", "meesters")
 hats = Array[PackedScene]([ExtResource("6_puntmuts"), ExtResource("7_kaasbol"), ExtResource("8_theepot"), ExtResource("9_molen"), ExtResource("10_kachelpijp"), ExtResource("11_klomp"), ExtResource("12_steelpan"), ExtResource("13_bloempot")])
 
 [node name="Lucht" type="WorldEnvironment" parent="."]

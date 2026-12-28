@@ -26,7 +26,7 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 
 - In speelgoed (`--ruleset=speelgoed`), click once to capture the mouse, then hold and release
   left mouse.
-- In kaasmarkt the same keys work once a class is chosen.
+- In oefenspel the same keys work once a class is chosen.
 
 ## Driving it with drive.sh
 
@@ -64,4 +64,4 @@ Preconditions:
 - The number keys choose strokes in speelgoed. Where the build menu runs it may still take them.
 - A wind-up shorter than about 0.3 s is a weak strike. Use `wait 0.8` or more.
 - The kolver's height after a blast peaks and falls; take `state` about 0.3 s after the click.
-- In kaasmarkt a strike also hits spirits. Use speelgoed to test the stroke on its own.
+- In oefenspel a strike also hits spirits. Use speelgoed to test the stroke on its own.

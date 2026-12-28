@@ -1,7 +1,9 @@
 @tool
 extends Control
 ## Blast charges as a row of little powder pots: full ones amber, the one
-## filling up drawn as a slice, empty ones only an ink ring.
+## filling up drawn as a slice, empty ones only an ink ring. Beside them the
+## vaulting pole, slanted: amber when it is ready, filling from its foot while
+## it rests.
 
 @export var charges := 3.0:
 	set(value):
@@ -12,6 +14,12 @@ extends Control
 		maximum = value
 		update_minimum_size()
 		queue_redraw()
+## How far the pole is ready again, 0..1; below 0 there is none.
+@export var pole := -1.0:
+	set(value):
+		if pole != value:
+			pole = value
+			queue_redraw()
 @export var radius := 6.0
 @export var spacing := 6.0
 @export var full := Color(1, 0.722, 0.29)
@@ -24,9 +32,16 @@ func _get_minimum_size() -> Vector2:
 
 
 func _draw() -> void:
+	var width := maxf(maximum * radius * 2.0 + (maximum - 1) * spacing, 0.0)
+	if pole >= 0.0:
+		var foot := Vector2(size.x * 0.5 + width * 0.5 + 12.0, size.y * 0.5 + 9.0)
+		var top := foot + Vector2(9.0, -18.0)
+		draw_line(foot, top, edge, 7.0, true)
+		draw_line(foot, top, Color(0.353, 0.239, 0.157), 4.0, true)
+		if pole > 0.0:
+			draw_line(foot, foot.lerp(top, pole), full if pole >= 1.0 else Color(full, 0.6), 3.0, true)
 	if maximum <= 0:
 		return
-	var width := maximum * radius * 2.0 + (maximum - 1) * spacing
 	var x := (size.x - width) * 0.5 + radius
 	var y := size.y * 0.5
 	for index in maximum:

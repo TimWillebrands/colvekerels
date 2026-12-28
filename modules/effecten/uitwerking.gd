@@ -16,6 +16,8 @@ enum Anker {
 	IKZELF,
 	## Nowhere: no scene, and the sound plays without a position.
 	NERGENS,
+	## The tower whose id is in anchor_key (for example "id").
+	TOREN,
 }
 
 ## The bus event this reacts to, for example "mob.hit".
@@ -30,6 +32,9 @@ enum Anker {
 @export var filter_values: PackedStringArray = []
 ## React when the value matches none of the values instead.
 @export var filter_negate := false
+## Values that never pass, whatever the list above says: "toren.*" except the
+## towers with a reaction of their own.
+@export var filter_except: PackedStringArray = []
 ## Only react when this number in the payload lies in [range_min, range_max].
 @export var range_key := ""
 @export var range_min := -INF
@@ -37,6 +42,9 @@ enum Anker {
 ## Only react when this payload key holds the local player's peer id, for
 ## example "by" for the local player's own hits.
 @export var local_key := ""
+## React for everybody else instead: what would hang in the local player's own
+## face, such as stars round a dazed head.
+@export var local_negate := false
 
 @export_group("Where")
 @export var anchor := Anker.POSITIE
@@ -48,6 +56,9 @@ enum Anker {
 @export var follow_seconds := 0.0
 ## Turn the scene so its -Z points back down the nearest road.
 @export var along_road := false
+## The payload key of a second point, for a scene made one metre long along
+## its -Z (a bolt): it is turned to that point and stretched to reach it.
+@export var stretch_key := ""
 
 @export_group("Strength")
 ## The payload number that makes the effect bigger, for example "amount".
@@ -78,8 +89,6 @@ enum Anker {
 @export var text_size := 1.0
 
 @export_group("Sound")
-## An event the music answers itself (`stings` and `rest_stings` of the muziek
-## module) needs no sound here: while the music answers it, this one is silent.
 ## One stream is chosen: at random, or by a payload number (sound_key) when
 ## given, counting from 1 like waves do.
 @export var sounds: Array[AudioStream] = []
@@ -93,26 +102,42 @@ enum Anker {
 @export_range(0.0, 0.5, 0.01) var pitch_spread := 0.05
 ## Played in the world where the effect is; off: flat, like the interface.
 @export var positional := true
+## How many times as far as other sounds it carries: 1 is the module's
+## unit_size and max_distance. For what everyone should hear.
+@export_range(0.25, 20.0, 0.25) var carries := 1.0
+## An event the music answers itself (`stings` and `rest_stings` of the muziek
+## module) needs no sound here: while the music answers it, this one is silent.
+## On: it sounds all the same, for the thing itself (a crash) under the music's
+## comment on it.
+@export var with_music := false
 ## The sound waits at least this long before it plays again.
 @export var min_seconds := 0.05
+## At most this many of this sound at once; one more is left out. 0: no limit
+## but the voices of the module.
+@export_range(0, 16) var max_voices := 0
+## When all voices of the module are busy the oldest is cut. This one is only
+## cut when all of them are important: a warning, a fallen nest.
+@export var important := false
+## Labels of reactions whose sound stops now, when it was made for the same
+## "id": a stare that is broken off falls silent.
+@export var ends_sounds: PackedStringArray = []
 ## Quick repeats climb in pitch: semitones per repeat within climb_window.
 @export var climb_semitones := 0.0
 @export var climb_window := 0.6
 @export var climb_steps := 8
+## Take the steps from this payload number instead, counting from 1.
+@export var climb_key := ""
 ## Bus: "Effecten" (the world), "Muziek" (music and ambience) or
 ## "Scherm" (the interface). The module makes these buses when it starts.
 @export var bus: StringName = &"Effecten"
 
 
 func matches(data: Dictionary, local_id: int) -> bool:
-	if filter_key != "" and not filter_values.is_empty():
+	if filter_key != "":
 		var value := str(data.get(filter_key, ""))
-		var found := false
-		for pattern: String in filter_values:
-			if value.match(pattern):
-				found = true
-				break
-		if found == filter_negate:
+		if not filter_values.is_empty() and _in(value, filter_values) == filter_negate:
+			return false
+		if _in(value, filter_except):
 			return false
 	if range_key != "":
 		var number: Variant = data.get(range_key)
@@ -122,9 +147,16 @@ func matches(data: Dictionary, local_id: int) -> bool:
 			return false
 	if local_key != "":
 		var who: Variant = data.get(local_key)
-		if not (who is int or who is float) or int(who) != local_id:
+		if not (who is int or who is float) or (int(who) == local_id) == local_negate:
 			return false
 	return true
+
+
+func _in(value: String, patterns: PackedStringArray) -> bool:
+	for pattern: String in patterns:
+		if value.match(pattern):
+			return true
+	return false
 
 
 func strength_of(data: Dictionary) -> float:

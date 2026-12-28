@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/streken/streken.gd" id="1"]
+[ext_resource type="Script" path="res://modules/streken/sprong.gd" id="2"]
+[ext_resource type="Script" path="res://modules/streken/buit.gd" id="3"]
+[ext_resource type="Script" path="res://modules/streken/sluier.gd" id="4"]
+[ext_resource type="Script" path="res://modules/streken/staar.gd" id="5"]
+[ext_resource type="Script" path="res://modules/streken/stamp.gd" id="6"]
+[ext_resource type="Script" path="res://modules/streken/schipper.gd" id="7"]
+
+[node name="streken" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Sprong" type="Node" parent="."]
+script = ExtResource("2")
+id = &"sprong"
+
+[node name="Buit" type="Node" parent="."]
+script = ExtResource("3")
+id = &"buit"
+
+[node name="Sluier" type="Node" parent="."]
+script = ExtResource("4")
+id = &"sluier"
+
+[node name="Staar" type="Node" parent="."]
+script = ExtResource("5")
+id = &"staar"
+
+[node name="Stamp" type="Node" parent="."]
+script = ExtResource("6")
+id = &"stamp"
+
+[node name="Schipper" type="Node" parent="."]
+script = ExtResource("7")
+trigger = 7.5
+radius = 8.0
+warn_seconds = 1.3
+clear_height = 0.45
+throw_away = 13.0
+throw_up = 8.0
+every_seconds = 8.0
+act = &"zwaai"
+id = &"schipper"

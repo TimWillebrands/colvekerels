@@ -1,7 +1,7 @@
 extends "res://core/module.gd"
 ## The keeper of a training ground: what a level needs to try things out with
 ## no match around it. It stands where the wave director would: there are no
-## waves and no cheeses, and nothing is won or lost.
+## waves and no lives, and nothing is won or lost.
 ##
 ## Dummies. For every `Oefenpop` in the level (group "oefenpop") a spirit of
 ## its kind stands on the road nearest to it (mobs.stand), at the post's own

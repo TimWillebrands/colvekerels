@@ -12,13 +12,11 @@ extends "res://core/module.gd"
 const SHOTS := {
 	"boven": [Vector3(0, 125, 8), Vector3(0, 0, 0.5), 50.0],
 	"schuin": [Vector3(55, 48, 58), Vector3(-2, 0, -4), 55.0],
-	"markt": [Vector3(40, 1.7, 11), Vector3(20, 1.5, 9), 70.0],
-	"poort": [Vector3(-36, 2.2, -33), Vector3(-38, 1.2, 10), 70.0],
-	"haarspeld": [Vector3(-32.5, 9, -14), Vector3(-32.5, 0, 10), 65.0],
-	"veld": [Vector3(-2, 3.5, -40), Vector3(0, 0, -10), 70.0],
-	"beek": [Vector3(26, 2.5, -8), Vector3(32, 0.8, 14), 70.0],
-	"dak": [Vector3(-45, 12, -32), Vector3(-37, 0, 0), 70.0],
 	"hof": [Vector3(14, 3, 14), Vector3(0, 1, 0), 70.0],
+	# The korpshuis: its hall, its yard, the house from the yard's far wall.
+	"zaal": [Vector3(0, 1.8, 15), Vector3(0, 3.5, -16), 72.0],
+	"erf": [Vector3(23, 1.8, 24), Vector3(41, 0.8, 21), 72.0],
+	"huis": [Vector3(47, 3.0, 30), Vector3(4, 13.0, -4), 72.0],
 }
 
 

@@ -6,6 +6,7 @@
 [ext_resource type="Texture2D" path="res://modellen/plaatjes/vlonder.png" id="4_basis"]
 [ext_resource type="Texture2D" path="res://modellen/plaatjes/glijbaan.png" id="5_glijbanen"]
 [ext_resource type="Texture2D" path="res://modellen/plaatjes/tokkelpaal.png" id="6_navigatie"]
+[ext_resource type="Texture2D" path="res://modellen/plaatjes/windmolen.png" id="7_aanvoer"]
 
 [sub_resource type="Resource" id="groep_torens"]
 resource_name = "Torens"
@@ -13,6 +14,13 @@ script = ExtResource("2_groep")
 id = &"torens"
 label = "Torens"
 icon = ExtResource("3_torens")
+
+[sub_resource type="Resource" id="groep_aanvoer"]
+resource_name = "Aanvoer"
+script = ExtResource("2_groep")
+id = &"aanvoer"
+label = "Aanvoer"
+icon = ExtResource("7_aanvoer")
 
 [sub_resource type="Resource" id="groep_basis"]
 resource_name = "Basis"
@@ -43,5 +51,5 @@ label = "Overig"
 
 [node name="bouwmenu" type="Node3D"]
 script = ExtResource("1_bouwmenu")
-wheel_groups = Array[ExtResource("2_groep")]([SubResource("groep_torens"), SubResource("groep_basis"), SubResource("groep_glijbanen"), SubResource("groep_navigatie")])
+wheel_groups = Array[ExtResource("2_groep")]([SubResource("groep_torens"), SubResource("groep_aanvoer"), SubResource("groep_basis"), SubResource("groep_glijbanen"), SubResource("groep_navigatie")])
 rest_group = SubResource("groep_overig")

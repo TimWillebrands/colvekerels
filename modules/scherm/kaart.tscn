@@ -1,0 +1,143 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/scherm/kaart.gd" id="1_script"]
+[ext_resource type="Theme" path="res://sfeer/papier/thema.tres" id="2_thema"]
+[ext_resource type="Script" path="res://modules/scherm/reiskaart.gd" id="3_reiskaart"]
+
+[node name="Kaartscherm" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_thema")
+script = ExtResource("1_script")
+
+[node name="Waas" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"Waas"
+
+[node name="Bladen" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -880.0
+offset_top = -470.0
+offset_right = 880.0
+offset_bottom = 450.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Links" type="PanelContainer" parent="Bladen"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.45
+theme_type_variation = &"Blad"
+
+[node name="Kaart" type="Control" parent="Bladen/Links"]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 2
+script = ExtResource("3_reiskaart")
+
+[node name="Rechts" type="PanelContainer" parent="Bladen"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Blad"
+
+[node name="Lijst" type="VBoxContainer" parent="Bladen/Rechts"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Titel" type="Label" parent="Bladen/Rechts/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Titel"
+text = "Wiron"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Plaats" type="Label" parent="Bladen/Rechts/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+text = "3 tochten"
+horizontal_alignment = 1
+
+[node name="Lijn" type="HSeparator" parent="Bladen/Rechts/Lijst"]
+modulate = Color(0.35, 0.24, 0.16, 0.6)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Tekst" type="Label" parent="Bladen/Rechts/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/line_spacing = 6
+theme_override_font_sizes/font_size = 26
+text = "Medemblik, najaar 1038."
+autowrap_mode = 3
+
+[node name="Staat" type="Label" parent="Bladen/Rechts/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Kop"
+text = "Eerst: De duinen van Kinhem"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Water" type="VBoxContainer" parent="Bladen/Rechts/Lijst"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Peilen" type="HBoxContainer" parent="Bladen/Rechts/Lijst/Water"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="PeilUitleg" type="Label" parent="Bladen/Rechts/Lijst/Water"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+text = "Normaal."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Vertrek" type="Button" parent="Bladen/Rechts/Lijst"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 68)
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "Vertrek"
+
+[node name="Hint" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -600.0
+offset_top = -48.0
+offset_right = 600.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"Zweef"
+theme_override_font_sizes/font_size = 19
+text = "Enter vertrekken  ·  Esc sluiten"
+horizontal_alignment = 1

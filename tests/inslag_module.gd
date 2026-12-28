@@ -2,8 +2,8 @@ extends "res://core/module.gd"
 ## Checks the impact of a struck ball through the balls and spirits services
 ## and the bus only. Solo:
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##     --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##     --level=res://tests/oefenbaan.tscn \
 ##     --with=geesten:res://modules/geesten/geesten.tscn \
 ##     --with=test:res://tests/inslag_module.gd
 ##

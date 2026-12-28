@@ -14,7 +14,7 @@ extends "res://core/module.gd"
 
 const FILE := "user://veldtocht-toets.json"
 
-## One spirit that dies or takes cheeses, as `steals` says.
+## One spirit that dies or takes lives, as `steals` says.
 class StandIn extends Node:
 	var ctx: RefCounted
 	var steals := 0
@@ -145,7 +145,13 @@ func _win_the_first() -> void:
 	await _wait(0.6)
 	_check(waves.phase() == &"gewonnen" and campaign.story()["text"] == "Gewonnen: een.", "won, and told so")
 	_check(campaign.countdown().get("why", "") == "won" and campaign.countdown()["to"] == "", "on the way back to the hub")
-	_check(_best("een") == {"cheeses": 20, "max": 20}, "the result: %s" % _best("een"))
+	_check(_best("een") == {"lives": 20, "max": 20, "many": "levens"}, "the result: %s" % _best("een"))
+	var run: Dictionary = campaign.run()
+	_check(run["active"] and run["chapter"] == 1 and run["of"] == 5, "a run is on: %s" % run)
+	campaign.campaign.in_one_go = true
+	_check(campaign._next_chapter() == "twee", "a campaign in one go would lead on: '%s'" % campaign._next_chapter())
+	campaign.campaign.in_one_go = false
+	_check(campaign._next_chapter() == "", "this one leads home")
 	campaign.request_cancel()
 	_check(not campaign.countdown().is_empty(), "nobody calls that off")
 	waves.request_restart()
@@ -154,7 +160,7 @@ func _win_the_first() -> void:
 	_mobs.steals = 3
 	waves.request_next()
 	await _wait(0.6)
-	_check(waves.phase() == &"gewonnen" and waves.cheeses() == 17 and _best("een")["cheeses"] == 20, "a worse result does not replace the best")
+	_check(waves.phase() == &"gewonnen" and waves.lives() == 17 and _best("een")["lives"] == 20, "a worse result does not replace the best")
 	_mine["through"] = _mine["leg"]
 	await _wait(4.0)
 	_check(false, "winning leads back to the hub")
@@ -166,8 +172,10 @@ func _hub_after_winning() -> void:
 	_check(campaign.in_hub() and _stories.is_empty(), "back in the hub, and the prologue is not told again")
 	_check(_states()["een"] == "won" and _states()["twee"] == "open", "won, and the next one open: %s" % _states())
 	_check(_gate("twee").is_open(), "its doors too")
+	_check(not campaign.run()["active"], "the run is over")
+	_check(campaign.hardness() == 1.0, "without a difficulty all is ordinary")
 	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE))
-	_check(kept is Dictionary and int(kept["won"]["een"]["cheeses"]) == 20, "the file has it: %s" % [kept])
+	_check(kept is Dictionary and int(kept["won"]["een"]["lives"]) == 20, "the file has it: %s" % [kept])
 	campaign.request_start("twee")
 	_mine["through"] = _mine["leg"]
 	await _wait(4.0)
@@ -194,7 +202,7 @@ func _hub_after_losing() -> void:
 	var campaign := ctx.service(&"campaign")
 	_check(_states()["twee"] == "open" and _states()["een"] == "won", "a lost chapter is not won: %s" % _states())
 	# The file: what is in it comes back, and one that is broken is kept aside.
-	_check(campaign._host_load() == {"een": {"cheeses": 20, "max": 20}}, "the file reads back: %s" % campaign._host_load())
+	_check(campaign._host_load() == {"een": {"lives": 20, "max": 20, "many": "levens"}}, "the file reads back: %s" % campaign._host_load())
 	var file := FileAccess.open(FILE, FileAccess.WRITE)
 	file.store_string("{ half")
 	file.close()

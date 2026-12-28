@@ -21,7 +21,7 @@ const Naspeler = preload("res://modules/muziekkamer/naspeler.gd")
 const Noteer = preload("res://modules/muziekkamer/noteer.gd")
 const TRACK := &"kamerproef"
 const FRAME_USEC := 16000
-const EVENTS: Array[StringName] = [&"waves.phase", &"waves.cheese", &"waves.cleared", &"mob.spawned",
+const EVENTS: Array[StringName] = [&"waves.phase", &"waves.lost", &"waves.cleared", &"mob.spawned",
 		&"mob.died", &"mob.leaked", &"match.reset", &"progress.levelup", &"tower.built", &"treasury.picked"]
 
 var _room: Node
@@ -252,7 +252,7 @@ func _check_matches() -> void:
 		return int(_now()["act"]) >= 2, 25.0), "the act never changed during a match")
 	_check(most[0] > 0, "no spirits reached the music")
 	_check(clock[0] > 0.0 and clock[0] < 1.0, "the clock of an ebb at four times the speed stood at %.2f s" % clock[0])
-	_check(await _until(func() -> bool: return float(_now()["inputs"]["cheese_lost"]) > 0.2, 25.0), "no cheese was lost")
+	_check(await _until(func() -> bool: return float(_now()["inputs"]["lost_share"]) > 0.2, 25.0), "no cheese was lost")
 	_check(float(_now()["pressure"]) > 0.05, "the pressure did not follow the match")
 	_check(await _until(func() -> bool: return _now()["inputs"]["phase"] == &"gewonnen", 25.0), "the match was not won")
 	# After the ending the music plays on, in the lull of the first act.
@@ -301,13 +301,13 @@ func _check_drum() -> void:
 
 func _check_told(wedstrijd: Schijnwedstrijd) -> void:
 	var bus := Naspeler.Bus.new()
-	var told := {"out": 0, "leaked": 0, "left": wedstrijd.cheeses, "cleared": 0, "phases": []}
+	var told := {"out": 0, "leaked": 0, "left": wedstrijd.lives, "cleared": 0, "phases": []}
 	bus.on(&"mob.spawned", func(_data: Dictionary) -> void: told["out"] += 1)
 	bus.on(&"mob.died", func(_data: Dictionary) -> void: told["out"] -= 1)
 	bus.on(&"mob.leaked", func(_data: Dictionary) -> void:
 		told["out"] -= 1
 		told["leaked"] += 1)
-	bus.on(&"waves.cheese", func(data: Dictionary) -> void: told["left"] = data["left"])
+	bus.on(&"waves.lost", func(data: Dictionary) -> void: told["left"] = data["left"])
 	bus.on(&"waves.cleared", func(_data: Dictionary) -> void: told["cleared"] += 1)
 	bus.on(&"waves.phase", func(data: Dictionary) -> void: (told["phases"] as Array).append(str(data["phase"])))
 	var player := Naspeler.new(bus)
@@ -325,7 +325,7 @@ func _check_told(wedstrijd: Schijnwedstrijd) -> void:
 			where + "its phases are %s" % ", ".join(phases))
 	_check(phases[-1] == ("gewonnen" if wedstrijd.won else "verloren"), where + "it ends in %s" % phases[-1])
 	_check(told["cleared"] == wedstrijd.waves - (0 if wedstrijd.won else 1), where + "%d waves cleared" % told["cleared"])
-	_check((int(told["left"]) > 0) == wedstrijd.won, where + "%d cheeses left" % told["left"])
+	_check((int(told["left"]) > 0) == wedstrijd.won, where + "%d lives left" % told["left"])
 
 
 func _silent() -> void:

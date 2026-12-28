@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/aanvoer/aanvoer.gd" id="1_aanvoer"]
+[ext_resource type="Script" path="res://modules/aanvoer/stof.gd" id="2_stof"]
+
+[sub_resource type="Resource" id="IJzer"]
+script = ExtResource("2_stof")
+id = "ijzer"
+label = "IJzer"
+colour = Color(0.5529412, 0.5411765, 0.5019608, 1)
+icon = "res://sfeer/papier/beelden/stof_ijzer.png"
+
+[sub_resource type="Resource" id="Turf"]
+script = ExtResource("2_stof")
+id = "turf"
+label = "Turf"
+colour = Color(0.4196078, 0.2901961, 0.18431373, 1)
+icon = "res://sfeer/papier/beelden/stof_turf.png"
+
+[sub_resource type="Resource" id="Barnsteen"]
+script = ExtResource("2_stof")
+id = "barnsteen"
+label = "Barnsteen"
+colour = Color(1, 0.72156864, 0.2901961, 1)
+icon = "res://sfeer/papier/beelden/stof_barnsteen.png"
+
+[node name="aanvoer" type="Node3D"]
+script = ExtResource("1_aanvoer")
+stoffen_lijst = Array[ExtResource("2_stof")]([SubResource("IJzer"), SubResource("Turf"), SubResource("Barnsteen")])

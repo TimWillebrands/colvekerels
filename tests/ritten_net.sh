@@ -8,7 +8,7 @@
 #   GODOT=/path/to/godot tests/ritten_net.sh
 set -u
 . "$(dirname "$0")/net.sh"
-COMMON=(--ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn
+COMMON=(--ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn
 	--with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/ritten_module.gd)
 
 host client@120 "${COMMON[@]}" --ritten-net=host --quit-after=40

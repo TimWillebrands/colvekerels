@@ -1,0 +1,10 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://modules/kunsten/kunsten.gd" id="1_kunsten"]
+[ext_resource type="PackedScene" path="res://modellen/polsstok.glb" id="2_pols"]
+[ext_resource type="PackedScene" path="res://modules/kunsten/bal_onder.tscn" id="3_bal"]
+
+[node name="kunsten" type="Node3D"]
+script = ExtResource("1_kunsten")
+pole_scene = ExtResource("2_pols")
+ridden_ball = ExtResource("3_bal")

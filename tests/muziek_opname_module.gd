@@ -4,8 +4,8 @@ extends "res://core/module.gd"
 ## plan (how far, how hard, for how many bars) and writes what came out of
 ## the music's audio bus.
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##     --level=res://tests/kaasmarkt_baan.tscn --muziek-zonder-beeld \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##     --level=res://tests/oefenbaan.tscn --muziek-zonder-beeld \
 ##     --with=muziek:res://modules/muziek/muziek.tscn \
 ##     --with=opname:res://tests/muziek_opname_module.gd \
 ##     --muziek-opname=/tmp/zomeravond.wav --muziek=zomeravond
@@ -159,7 +159,7 @@ func _tell_match(waves: int, flood: float, ebb: float, won: bool) -> void:
 		var leaked := out >= 12
 		if leaked:
 			ctx.bus.emit(&"mob.leaked", {"id": ids.pop_back(), "kind": &"kaasdief", "pos": Vector3.ZERO, "steals": 1})
-			ctx.bus.emit(&"waves.cheese", {"left": 20 - wave, "max": 20, "lost": 1, "pos": Vector3.ZERO})
+			ctx.bus.emit(&"waves.lost", {"left": 20 - wave, "max": 20, "lost": 1, "pos": Vector3.ZERO})
 			_events.append({"second": _now(), "event": "lek"})
 		await _wait(flood * 0.2)
 		for gone: int in ids:

@@ -9,15 +9,19 @@ extends Control
 ##   {id, label, description, pos: Vector2, links: [ids], state, size,
 ##    tint: Color, note: String, icon: Texture2D or null, cost: int}
 ##   state  "held", "open" (can be taken now), "next" (joins what is held,
-##          but cannot be paid for now) or "closed"
-##   size   "klein", "groot" or "start"
+##          but cannot be paid for now), "closed" (not yet) or "shut" (another
+##          of its choice was taken: struck through, not to be had any more)
+##   size   "klein", "groot", "meester" (the end of an arm) or "start"
 ##   tint   the colour of a start node (its class), or of a node's ring
 ##   note   one line under the description: why it can or cannot be taken
 ##   cost   drawn as a small badge when above 0 and not held
 ## and optionally caption (the name drawn under it, when not the label),
 ## glyph (a letter drawn inside when there is no icon), name_always (draw
-## the name of a small node at every zoom) and no_tip (show no text box for it,
-## when the page says it elsewhere).
+## the name of a small node at every zoom), no_tip (show no text box for it,
+## when the page says it elsewhere) and choice (a word: of the nodes with the
+## same word only one can be had, so "of" stands between them).
+##
+## `headings` puts words over parts of the map: [[pos, text], ...].
 
 signal picked(id: String)
 ## The node under the pointer, else the one with keyboard focus, else "".
@@ -26,6 +30,7 @@ signal pointed(id: String)
 ## Node radii in pixels at zoom 1.
 @export var radius_small := 13.0
 @export var radius_big := 20.0
+@export var radius_master := 23.0
 @export var radius_start := 26.0
 ## How far the zoom goes in and out.
 @export var zoom_min := 0.35
@@ -33,7 +38,7 @@ signal pointed(id: String)
 ## Each wheel step zooms by this factor.
 @export var zoom_step := 1.12
 ## Free pixels around the nodes when the map is fitted.
-@export var fit_margin := 36.0
+@export var fit_margin := 64.0
 ## Labels of small nodes show from this zoom on; big and start nodes always.
 @export var small_labels_from := 1.15
 ## Pixels the pointer may move before a press counts as a drag.
@@ -41,6 +46,9 @@ signal pointed(id: String)
 ## Labels wrap at this width, in pixels.
 @export var label_width := 150.0
 @export var label_size := 17
+@export var heading_size := 28
+## The word between nodes of which only one can be had.
+@export var or_text := "of"
 
 @export_group("Colours")
 @export var ink := Color(0.169, 0.129, 0.094)
@@ -52,10 +60,14 @@ signal pointed(id: String)
 @export var link_held := Color(0.45, 0.28, 0.1, 0.95)
 @export var link_open := Color(0.55, 0.36, 0.16, 0.75)
 @export var link_closed := Color(0.353, 0.239, 0.157, 0.22)
+## The stroke through a node that cannot be had any more.
+@export var strike := Color(0.62, 0.15, 0.12, 0.75)
 
 ## Legend entries, in order: [state, text]. state "held", "open", "closed" or
 ## "start". Empty hides the legend.
 var legend: Array = []
+## Words over parts of the map, in order: [pos: Vector2, text].
+var headings: Array = []
 ## The arrow keys walk only between nodes that can be taken now.
 var walk_open_only := false
 
@@ -71,6 +83,8 @@ var _dragging := false
 var _clock := 0.0
 var _moved := false  # the player panned or zoomed since the last fit
 var _pointed := ""
+## Where names stand in this drawing.
+var _names: Array[Rect2] = []
 
 @onready var _tip: PanelContainer = %Uitleg
 @onready var _tip_name: Label = %Naam
@@ -120,6 +134,9 @@ func fit() -> void:
 		var at: Vector2 = node.get("pos", Vector2.ZERO)
 		low = low.min(at)
 		high = high.max(at)
+	for entry: Array in headings:
+		low = low.min(entry[0])
+		high = high.max(entry[0])
 	var span := (high - low).max(Vector2.ONE)
 	var room := size - Vector2.ONE * (fit_margin * 2.0 + radius_start * 2.0)
 	_zoom = clampf(minf(room.x / span.x, room.y / span.y), zoom_min, zoom_max)
@@ -157,11 +174,22 @@ func _draw() -> void:
 				continue
 			drawn[key] = true
 			_draw_link(node, far)
+	_draw_choices(font)
+	for entry: Array in headings:
+		var words := str(entry[1])
+		var width := heading.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, heading_size).x
+		draw_string(heading, _to_screen(entry[0]) + Vector2(-width * 0.5, 0.0), words, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				heading_size, Color(ink, 0.8))
 	var pulse := 0.5 + 0.5 * sin(_clock * 4.0)
 	for node in _nodes:
 		_draw_node(node, pulse, heading)
-	for node in _nodes:
-		_draw_label(node, font, heading)
+	# The names, the most telling first; one that finds no room stays out
+	# until the player zooms in or points at its node.
+	_names.clear()
+	for kind: String in ["start", "meester", "groot", "klein"]:
+		for node in _nodes:
+			if str(node.get("size", "klein")) == kind:
+				_draw_label(node, font, heading)
 	if not legend.is_empty():
 		_draw_legend(font)
 
@@ -177,6 +205,36 @@ func _draw_link(a: Dictionary, b: Dictionary) -> void:
 		colour = link_open
 		width = 3.0
 	draw_line(_to_screen(a.get("pos", Vector2.ZERO)), _to_screen(b.get("pos", Vector2.ZERO)), colour, width * _scale(), true)
+
+
+## A dotted line with "of" between each two neighbours of one choice.
+func _draw_choices(font: Font) -> void:
+	var groups := {}
+	for node in _nodes:
+		var word := str(node.get("choice", ""))
+		if word != "":
+			groups[word] = groups.get(word, []) + [node]
+	var or_size := maxi(12, int(label_size * 0.95))
+	var or_width := font.get_string_size(or_text, HORIZONTAL_ALIGNMENT_LEFT, -1, or_size).x
+	for word: String in groups:
+		var group: Array = groups[word]
+		group.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["pos"].x < b["pos"].x)
+		for index in range(1, group.size()):
+			var a: Dictionary = group[index - 1]
+			var b: Dictionary = group[index]
+			var from := _to_screen(a["pos"])
+			var to := _to_screen(b["pos"])
+			var way := from.direction_to(to)
+			from += way * (_radius(a) + 6.0)
+			to -= way * (_radius(b) + 6.0)
+			var middle := (from + to) * 0.5
+			var gap := or_width * 0.5 + 5.0
+			var soft := Color(ink, 0.4)
+			if from.distance_to(to) > gap * 2.0 + 8.0:
+				draw_dashed_line(from, middle - way * gap, soft, 2.0, 5.0)
+				draw_dashed_line(middle + way * gap, to, soft, 2.0, 5.0)
+			draw_string(font, middle + Vector2(-or_width * 0.5, or_size * 0.33), or_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+					or_size, Color(ink, 0.7))
 
 
 func _draw_node(node: Dictionary, pulse: float, heading: Font) -> void:
@@ -211,15 +269,23 @@ func _draw_node(node: Dictionary, pulse: float, heading: Font) -> void:
 		fill = tint if full else Color(tint, 0.35)
 		edge = tint.darkened(0.45) if full else Color(tint.darkened(0.2), 0.85)
 		edge_width = 3.5
-	draw_circle(at, radius, fill)
-	draw_circle(at, radius, edge, false, edge_width * _scale(), true)
+	if kind == "meester":
+		# A star, so that the goals show at the first look.
+		var star := _star(at, radius)
+		draw_colored_polygon(star, fill)
+		star.append(star[0])
+		draw_polyline(star, edge, edge_width * _scale(), true)
+		draw_circle(at, radius * 0.42, Color(edge, edge.a * 0.6), false, 1.5 * _scale(), true)
+	else:
+		draw_circle(at, radius, fill)
+		draw_circle(at, radius, edge, false, edge_width * _scale(), true)
 	if kind == "groot" or kind == "start":
 		draw_circle(at, radius - 4.5 * _scale(), Color(edge, edge.a * 0.6), false, 1.5 * _scale(), true)
 	var icon: Variant = node.get("icon")
 	if icon is Texture2D:
 		var side := radius * 1.45
 		draw_texture_rect(icon, Rect2(at - Vector2.ONE * side * 0.5, Vector2.ONE * side), false,
-				Color.WHITE if state != "closed" else Color(1, 1, 1, 0.5))
+				Color.WHITE if state not in ["closed", "shut"] else Color(1, 1, 1, 0.5))
 	elif str(node.get("glyph", "")) != "":
 		var glyph := str(node["glyph"])
 		var glyph_size := int(radius * 1.1)
@@ -230,7 +296,10 @@ func _draw_node(node: Dictionary, pulse: float, heading: Font) -> void:
 		draw_string(heading, at + Vector2(-glyph_width * 0.5, glyph_size * 0.36), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1,
 				glyph_size, glyph_ink)
 	var cost := int(node.get("cost", 0))
-	if cost > 0 and state != "held":
+	if state == "shut":
+		var arm := Vector2(radius, radius) * 0.82
+		draw_line(at - arm, at + arm, strike, 4.0 * _scale(), true)
+	if cost > 0 and state not in ["held", "shut"]:
 		var badge := at + Vector2(radius * 0.75, -radius * 0.75)
 		var badge_radius := maxf(10.0, 11.0 * _scale())
 		draw_circle(badge, badge_radius, ink if state == "open" else closed_ink)
@@ -253,7 +322,7 @@ func _draw_label(node: Dictionary, font: Font, heading: Font) -> void:
 	var text := str(node.get("caption", node.get("label", "")))
 	var use := heading if kind != "klein" else font
 	var font_size := label_size + (2 if kind != "klein" else 0)
-	var colour := ink if state != "closed" else Color(ink, 0.6)
+	var colour := ink if state not in ["closed", "shut"] else Color(ink, 0.6 if state == "closed" else 0.4)
 	if bool(node.get("name_always", false)) and kind == "klein":
 		use = font
 		font_size = label_size - 1
@@ -265,11 +334,45 @@ func _draw_label(node: Dictionary, font: Font, heading: Font) -> void:
 		longest = maxf(longest, use.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
 	if longest > label_width:
 		font_size = maxi(11, int(font_size * label_width / longest))
-	var top := at + Vector2(-label_width * 0.5, _radius(node) + 4.0 + font_size)
+	var sure := kind == "start" or bool(node.get("name_always", false)) or id == _hovered or id == _focused
+	var room := use.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, label_width, font_size, 2)
+	var place := _room_for(at, room, _radius(node), sure)
+	if place == Vector2.INF:
+		return
+	_names.append(Rect2(place, room))
+	var top := Vector2(place.x + (room.x - label_width) * 0.5, place.y + use.get_ascent(font_size))
 	draw_multiline_string_outline(use, top, text, HORIZONTAL_ALIGNMENT_CENTER, label_width, font_size, 2, 5,
 			Color(open_fill, 0.85), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
 	draw_multiline_string(use, top, text, HORIZONTAL_ALIGNMENT_CENTER, label_width, font_size, 2, colour,
 			TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+
+
+## Where a name of this size goes: under its node, else over it or beside it.
+## Vector2.INF when it would cover another name or node; `sure` takes the
+## place under the node all the same.
+func _room_for(at: Vector2, room: Vector2, radius: float, sure: bool) -> Vector2:
+	var under := at + Vector2(-room.x * 0.5, radius + 3.0)
+	if sure:
+		return under
+	for place: Vector2 in [under, at + Vector2(-room.x * 0.5, -radius - 3.0 - room.y),
+			at + Vector2(radius + 5.0, -room.y * 0.5), at + Vector2(-radius - 5.0 - room.x, -room.y * 0.5)]:
+		var spot := Rect2(place, room)
+		if _names.any(func(other: Rect2) -> bool: return other.intersects(spot)):
+			continue
+		var core := spot.grow(-2.0)
+		if _nodes.any(func(node: Dictionary) -> bool:
+				var middle := _to_screen(node.get("pos", Vector2.ZERO))
+				return middle.distance_to(middle.clamp(core.position, core.end)) < _radius(node) * 0.7):
+			continue
+		return place
+	return Vector2.INF
+
+
+func _star(at: Vector2, radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for index in 16:
+		points.append(at + Vector2.UP.rotated(TAU * index / 16.0) * radius * (1.0 if index % 2 == 0 else 0.74))
+	return points
 
 
 func _draw_legend(font: Font) -> void:
@@ -309,6 +412,8 @@ func _draw_swatch(at: Vector2, node: Dictionary) -> void:
 		edge = (node["tint"] as Color).darkened(0.45)
 	draw_circle(at, 7.0, fill)
 	draw_circle(at, 7.0, edge, false, 2.0, true)
+	if state == "shut":
+		draw_line(at - Vector2(6, 6), at + Vector2(6, 6), strike, 3.0, true)
 
 
 # --- input -------------------------------------------------------------------
@@ -465,6 +570,8 @@ func _radius(node: Dictionary) -> float:
 	match str(node.get("size", "klein")):
 		"groot":
 			return radius_big * _scale()
+		"meester":
+			return radius_master * _scale()
 		"start":
 			return radius_start * _scale()
 	return radius_small * _scale()

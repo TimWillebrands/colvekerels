@@ -8,14 +8,14 @@ resource_name = "Eerste klap"
 script = ExtResource("2_knoop")
 id = "eerste_klap"
 label = "Eerste klap"
-description = "Startbonus  ·  Balschade +5%"
+description = "Startbonus  ·  +5% schade met de bal"
 mods = {
 "slag.schade": 0.05
 }
 shows = Dictionary[String, float]({
 
 })
-position = Vector2(0, -150)
+position = Vector2(0, -175)
 links = PackedStringArray()
 size = "start"
 start_for = "mepper"
@@ -25,34 +25,16 @@ resource_name = "Smidsvuur"
 script = ExtResource("2_knoop")
 id = "smidsvuur"
 label = "Smidsvuur"
-description = "Balsnelheid +5%"
+description = "+8% balsnelheid"
 mods = {
-"slag.kracht": 0.05
+"slag.kracht": 0.08
 }
 shows = Dictionary[String, float]({
+"romp": 0.04,
 "schort": 1.0
 })
-position = Vector2(-115, -164)
-links = PackedStringArray("eerste_klap", "hamerslag")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_aanloop"]
-resource_name = "Aanloop"
-script = ExtResource("2_knoop")
-id = "aanloop"
-label = "Aanloop"
-description = "Loopsnelheid +4%  ·  Balsnelheid +3%"
-mods = {
-"loop.snelheid": 0.04,
-"slag.kracht": 0.03
-}
-shows = Dictionary[String, float]({
-"armen": 0.04,
-"benen": -0.04
-})
-position = Vector2(115, -164)
-links = PackedStringArray("eerste_klap")
+position = Vector2(-111, -244)
+links = PackedStringArray("eerste_klap", "hoge_kijk")
 size = "klein"
 start_for = ""
 
@@ -61,15 +43,35 @@ resource_name = "Vaste hand"
 script = ExtResource("2_knoop")
 id = "vaste_hand"
 label = "Vaste hand"
-description = "Schade per bal +8%"
+description = "+8% schade met de bal"
 mods = {
 "slag.schade": 0.08
 }
 shows = Dictionary[String, float]({
-"armen": 0.08
+"armen": 0.08,
+"elleboog": 1.0
 })
-position = Vector2(0, -250)
-links = PackedStringArray("eerste_klap")
+position = Vector2(-6, -293)
+links = PackedStringArray("eerste_klap", "smidsvuur")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_aanloop"]
+resource_name = "Aanloopje"
+script = ExtResource("2_knoop")
+id = "aanloop"
+label = "Aanloopje"
+description = "+5% balsnelheid  ·  +5% loopsnelheid"
+mods = {
+"loop.snelheid": 0.05,
+"slag.kracht": 0.05
+}
+shows = Dictionary[String, float]({
+"benen": -0.04,
+"kniestuk": 1.0
+})
+position = Vector2(106, -241)
+links = PackedStringArray("eerste_klap", "vaste_hand")
 size = "klein"
 start_for = ""
 
@@ -78,15 +80,50 @@ resource_name = "Zware kop"
 script = ExtResource("2_knoop")
 id = "zware_kop"
 label = "Zware kop"
-description = "Schade per bal +10%"
+description = "+12% schade met de bal"
 mods = {
-"slag.schade": 0.1
+"slag.schade": 0.12
 }
 shows = Dictionary[String, float]({
 "handen": 0.12
 })
-position = Vector2(0, -340)
-links = PackedStringArray("vaste_hand")
+position = Vector2(-189, -340)
+links = PackedStringArray("aambeeld", "hoge_kijk", "smidsvuur")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kegelaar"]
+resource_name = "Kegelaar"
+script = ExtResource("2_knoop")
+id = "kegelaar"
+label = "Kegelaar"
+description = "15% minder snelheidsverlies bij doorboren"
+mods = {
+"slag.doorslag": 0.15
+}
+shows = Dictionary[String, float]({
+"benen": 0.04,
+"lint": 1.0
+})
+position = Vector2(-107, -400)
+links = PackedStringArray("zware_kop")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_losse_pols"]
+resource_name = "Losse pols"
+script = ExtResource("2_knoop")
+id = "losse_pols"
+label = "Losse pols"
+description = "12% sneller opwinden"
+mods = {
+"slag.opwinden": 0.12
+}
+shows = Dictionary[String, float]({
+"handen": 0.12
+})
+position = Vector2(-1, -392)
+links = PackedStringArray("kegelaar")
 size = "klein"
 start_for = ""
 
@@ -95,51 +132,52 @@ resource_name = "Dwars erdoor"
 script = ExtResource("2_knoop")
 id = "dwars_erdoor"
 label = "Dwars erdoor"
-description = "30% minder snelheidsverlies bij doorboren"
+description = "20% minder snelheidsverlies bij doorboren"
 mods = {
-"slag.doorslag": 0.3
+"slag.doorslag": 0.2
 }
 shows = Dictionary[String, float]({
 "armen": 0.08
 })
-position = Vector2(0, -430)
-links = PackedStringArray("zware_kop")
+position = Vector2(100, -364)
+links = PackedStringArray("losse_pols")
 size = "klein"
 start_for = ""
 
-[sub_resource type="Resource" id="Knoop_stoommoker"]
-resource_name = "Stoommoker"
+[sub_resource type="Resource" id="Knoop_gloeiende_moker"]
+resource_name = "Gloeiende moker"
 script = ExtResource("2_knoop")
-id = "stoommoker"
-label = "Stoommoker"
-description = "Schade per bal +30%"
+id = "gloeiende_moker"
+label = "Gloeiende moker"
+description = "+6% schade met de bal  ·  De bal zet in brand: +6% schade in 4 seconden"
 mods = {
-"slag.schade": 0.3
+"bal.vuur": 0.06,
+"slag.schade": 0.06
 }
 shows = Dictionary[String, float]({
-"armen": 0.08,
-"ketel": 1.0
+"armen": 0.05,
+"schort": 1.0
 })
-position = Vector2(0, -530)
+position = Vector2(195, -340)
 links = PackedStringArray("dwars_erdoor")
-size = "groot"
+size = "klein"
 start_for = ""
 
-[sub_resource type="Resource" id="Knoop_losse_pols"]
-resource_name = "Losse pols"
+[sub_resource type="Resource" id="Knoop_eelt"]
+resource_name = "Eelt op de ziel"
 script = ExtResource("2_knoop")
-id = "losse_pols"
-label = "Losse pols"
-description = "12% sneller opwinden  ·  10% sneller herstellen"
+id = "eelt"
+label = "Eelt op de ziel"
+description = "10% sneller opwinden"
 mods = {
-"slag.herstel": 0.1,
-"slag.opwinden": 0.12
+"slag.opwinden": 0.1
 }
 shows = Dictionary[String, float]({
-"handen": 0.12
+"handen": 0.06,
+"lapje": 1.0
 })
-position = Vector2(-127, -315)
-links = PackedStringArray("vaste_hand", "smidsvuur")
+position = Vector2(-262, -446)
+links = PackedStringArray("hamerslag")
 size = "klein"
 start_for = ""
 
@@ -148,33 +186,34 @@ resource_name = "Volle zwaai"
 script = ExtResource("2_knoop")
 id = "volle_zwaai"
 label = "Volle zwaai"
-description = "Volle slag  ·  Balsnelheid +25%"
+description = "+25% balsnelheid bij een volle slag"
 mods = {
 "slag.vol": 0.25
 }
 shows = Dictionary[String, float]({
-"armen": 0.12,
+"armen": 0.08,
 "epauletten": 1.0
 })
-position = Vector2(-207, -388)
-links = PackedStringArray("losse_pols", "gietijzer")
+position = Vector2(-158, -488)
+links = PackedStringArray("eelt")
 size = "groot"
 start_for = ""
 
-[sub_resource type="Resource" id="Knoop_plof"]
-resource_name = "Plof"
+[sub_resource type="Resource" id="Knoop_voorraad_ballen"]
+resource_name = "Zakken vol klei"
 script = ExtResource("2_knoop")
-id = "plof"
-label = "Plof"
-description = "Boogslag  ·  Straal +15%"
+id = "voorraad_ballen"
+label = "Zakken vol klei"
+description = "+10% schade met de bal"
 mods = {
-"slag.inslag": 0.15
+"slag.schade": 0.1
 }
 shows = Dictionary[String, float]({
+"beenriem": 1.0,
 "romp": 0.05
 })
-position = Vector2(127, -315)
-links = PackedStringArray("vaste_hand", "aanloop")
+position = Vector2(-53, -492)
+links = PackedStringArray("volle_zwaai", "losse_pols")
 size = "klein"
 start_for = ""
 
@@ -183,17 +222,879 @@ resource_name = "Kanonskogel"
 script = ExtResource("2_knoop")
 id = "kanonskogel"
 label = "Kanonskogel"
-description = "Boogslag  ·  Trekt geesten 50% harder aan"
+description = "Boogslag trekt geesten 50% harder aan  ·  +15% straal van de Boogslag"
 mods = {
+"slag.inslag": 0.15,
 "slag.zuig": 0.5
 }
 shows = Dictionary[String, float]({
 "bandelier": 1.0,
 "romp": 0.05
 })
-position = Vector2(207, -388)
-links = PackedStringArray("plof")
+position = Vector2(56, -487)
+links = PackedStringArray("voorraad_ballen", "losse_pols", "dwars_erdoor")
 size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_plof"]
+resource_name = "Plof"
+script = ExtResource("2_knoop")
+id = "plof"
+label = "Plof"
+description = "+15% straal van de Boogslag"
+mods = {
+"slag.inslag": 0.15
+}
+shows = Dictionary[String, float]({
+"lapje": 1.0,
+"romp": 0.05
+})
+position = Vector2(162, -486)
+links = PackedStringArray("kanonskogel", "gloeiende_moker", "dwars_erdoor")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kruitdamp"]
+resource_name = "Kruitdamp"
+script = ExtResource("2_knoop")
+id = "kruitdamp"
+label = "Kruitdamp"
+description = "12% sneller nieuwe knallen"
+mods = {
+"knal.herladen": 0.12
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"lint": 1.0
+})
+position = Vector2(255, -452)
+links = PackedStringArray("plof")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_hete_adem"]
+resource_name = "Hete adem"
+script = ExtResource("2_knoop")
+id = "hete_adem"
+label = "Hete adem"
+description = "+12% schade met de bal"
+mods = {
+"slag.schade": 0.12
+}
+shows = Dictionary[String, float]({
+"kniestuk": 1.0,
+"romp": 0.05
+})
+position = Vector2(-315, -546)
+links = PackedStringArray("vetpot", "eelt")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_spierballen"]
+resource_name = "Spierballen"
+script = ExtResource("2_knoop")
+id = "spierballen"
+label = "Spierballen"
+description = "+8% schade met de bal  ·  +4% balsnelheid"
+mods = {
+"slag.kracht": 0.04,
+"slag.schade": 0.08
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"elleboog": 1.0
+})
+position = Vector2(-208, -568)
+links = PackedStringArray("hete_adem")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_tweede_natuur"]
+resource_name = "Tweede natuur"
+script = ExtResource("2_knoop")
+id = "tweede_natuur"
+label = "Tweede natuur"
+description = "25% sneller herstellen na een slag"
+mods = {
+"slag.herstel": 0.25
+}
+shows = Dictionary[String, float]({
+"handen": 0.06,
+"kaphandschoen": 1.0
+})
+position = Vector2(-101, -589)
+links = PackedStringArray("spierballen")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_nog_een"]
+resource_name = "Nog eentje dan"
+script = ExtResource("2_knoop")
+id = "nog_een"
+label = "Nog eentje dan"
+description = "12% sneller herstellen na een slag"
+mods = {
+"slag.herstel": 0.12
+}
+shows = Dictionary[String, float]({
+"armen": 0.04,
+"kwast": 1.0
+})
+position = Vector2(5, -607)
+links = PackedStringArray("tweede_natuur")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_tweede_ontbijt"]
+resource_name = "Tweede ontbijt"
+script = ExtResource("2_knoop")
+id = "tweede_ontbijt"
+label = "Tweede ontbijt"
+description = "+12% balsnelheid bij een volle slag"
+mods = {
+"slag.vol": 0.12
+}
+shows = Dictionary[String, float]({
+"gordel": 1.0,
+"romp": 0.06
+})
+position = Vector2(107, -618)
+links = PackedStringArray("nog_een")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_alle_negen"]
+resource_name = "Alle negen"
+script = ExtResource("2_knoop")
+id = "alle_negen"
+label = "Alle negen"
+description = "+10% schade met de bal"
+mods = {
+"slag.schade": 0.1
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"lint": 1.0
+})
+position = Vector2(217, -591)
+links = PackedStringArray("tweede_ontbijt")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_grote_bek"]
+resource_name = "Grote bek"
+script = ExtResource("2_knoop")
+id = "grote_bek"
+label = "Grote bek"
+description = "+15% straal van de Boogslag"
+mods = {
+"slag.inslag": 0.15
+}
+shows = Dictionary[String, float]({
+"armen": 0.04,
+"lint": 1.0
+})
+position = Vector2(316, -518)
+links = PackedStringArray("alle_negen")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_overdruk"]
+resource_name = "Overdruk"
+script = ExtResource("2_knoop")
+id = "overdruk"
+label = "Overdruk"
+description = "+15% balsnelheid bij een volle slag"
+mods = {
+"slag.vol": 0.15
+}
+shows = Dictionary[String, float]({
+"armen": 0.06,
+"beenriem": 1.0
+})
+position = Vector2(-374, -611)
+links = PackedStringArray("derde_verdieping", "hete_adem", "vetpot")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_stoommoker"]
+resource_name = "Stoommoker"
+script = ExtResource("2_knoop")
+id = "stoommoker"
+label = "Stoommoker"
+description = "+80% schade met de bal  ·  30% trager opwinden"
+mods = {
+"slag.opwinden": -0.3,
+"slag.schade": 0.8
+}
+shows = Dictionary[String, float]({
+"armen": 0.1,
+"ketel": 1.0
+})
+position = Vector2(-266, -649)
+links = PackedStringArray("overdruk", "spierballen")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_tel_tot_drie"]
+resource_name = "Tel tot drie"
+script = ExtResource("2_knoop")
+id = "tel_tot_drie"
+label = "Tel tot drie"
+description = "+8% balsnelheid"
+mods = {
+"slag.kracht": 0.08
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"kniestuk": 1.0
+})
+position = Vector2(-169, -700)
+links = PackedStringArray("stoommoker", "tweede_natuur", "spierballen")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_drieling"]
+resource_name = "Drieling"
+script = ExtResource("2_knoop")
+id = "drieling"
+label = "Drieling"
+description = "Naast elke nieuwe bal gaan er 2 mee, elk op 60% kracht  ·  20% trager herstellen na een slag"
+mods = {
+"slag.drieling": 2.0,
+"slag.herstel": -0.2
+}
+shows = Dictionary[String, float]({
+"kogelrek": 1.0,
+"romp": 0.05
+})
+position = Vector2(-51, -727)
+links = PackedStringArray("tel_tot_drie", "tweede_natuur", "nog_een")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_rondhouw"]
+resource_name = "Rondhouw"
+script = ExtResource("2_knoop")
+id = "rondhouw"
+label = "Rondhouw"
+description = "12% sneller herstellen na een slag  ·  +5% balsnelheid"
+mods = {
+"slag.herstel": 0.12,
+"slag.kracht": 0.05
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"kwast": 1.0
+})
+position = Vector2(56, -738)
+links = PackedStringArray("drieling", "tweede_ontbijt", "nog_een")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kettingslag"]
+resource_name = "Kettingslag"
+script = ExtResource("2_knoop")
+id = "kettingslag"
+label = "Kettingslag"
+description = "Velt de bal een geest, dan zoekt hij de volgende, tot 3 keer  ·  −15% schade met de bal"
+mods = {
+"slag.ketting": 3.0,
+"slag.schade": -0.15
+}
+shows = Dictionary[String, float]({
+"ketting": 1.0,
+"romp": 0.06
+})
+position = Vector2(171, -715)
+links = PackedStringArray("rondhouw", "tweede_ontbijt", "alle_negen")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_lange_baan"]
+resource_name = "Op de lange baan"
+script = ExtResource("2_knoop")
+id = "lange_baan"
+label = "Op de lange baan"
+description = "+8% balsnelheid  ·  10% minder snelheidsverlies bij doorboren"
+mods = {
+"slag.doorslag": 0.1,
+"slag.kracht": 0.08
+}
+shows = Dictionary[String, float]({
+"armen": 0.04,
+"elleboog": 1.0
+})
+position = Vector2(271, -668)
+links = PackedStringArray("kettingslag")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_geen_genade"]
+resource_name = "Geen genade, wel excuses"
+script = ExtResource("2_knoop")
+id = "geen_genade"
+label = "Geen genade, wel excuses"
+description = "+12% schade met de bal"
+mods = {
+"slag.schade": 0.12
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"lapje": 1.0
+})
+position = Vector2(366, -605)
+links = PackedStringArray("lange_baan", "grote_bek", "alle_negen")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_eerste_fluistering"]
+resource_name = "Eerste fluistering"
+script = ExtResource("2_knoop")
+id = "eerste_fluistering"
+label = "Eerste fluistering"
+description = "Startbonus  ·  De bal zet in brand: +5% schade in 4 seconden"
+mods = {
+"bal.vuur": 0.05
+}
+shows = Dictionary[String, float]({
+
+})
+position = Vector2(166, -54)
+links = PackedStringArray()
+size = "start"
+start_for = "bezweerder"
+
+[sub_resource type="Resource" id="Knoop_lopend_vuurtje"]
+resource_name = "Lopend vuurtje"
+script = ExtResource("2_knoop")
+id = "lopend_vuurtje"
+label = "Lopend vuurtje"
+description = "De bal zet in brand: +10% schade in 4 seconden"
+mods = {
+"bal.vuur": 0.1
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"lint": 1.0
+})
+position = Vector2(217, -204)
+links = PackedStringArray("eerste_fluistering", "aanloop")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kaarsvet"]
+resource_name = "Kaarsvet"
+script = ExtResource("2_knoop")
+id = "kaarsvet"
+label = "Kaarsvet"
+description = "De bal zet in brand: +10% schade in 4 seconden"
+mods = {
+"bal.vuur": 0.1
+}
+shows = Dictionary[String, float]({
+"armen": -0.04,
+"lapje": 1.0
+})
+position = Vector2(260, -76)
+links = PackedStringArray("eerste_fluistering", "lopend_vuurtje")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_nachtvorst"]
+resource_name = "Nachtvorst"
+script = ExtResource("2_knoop")
+id = "nachtvorst"
+label = "Nachtvorst"
+description = "De bal maakt geesten 2,5 seconden 8% trager"
+mods = {
+"bal.vorst": 0.08
+}
+shows = Dictionary[String, float]({
+"benen": -0.04,
+"sjaal": 1.0
+})
+position = Vector2(296, 31)
+links = PackedStringArray("eerste_fluistering", "kaarsvet")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_zwavelstok"]
+resource_name = "Zwavelstok"
+script = ExtResource("2_knoop")
+id = "zwavelstok"
+label = "Zwavelstok"
+description = "De bal zet in brand: +5% schade in 4 seconden  ·  +6% schade met de bal"
+mods = {
+"bal.vuur": 0.05,
+"slag.schade": 0.06
+}
+shows = Dictionary[String, float]({
+"armen": 0.04,
+"kwast": 1.0
+})
+position = Vector2(284, -299)
+links = PackedStringArray("gloeiende_moker")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kippenvel"]
+resource_name = "Kippenvel"
+script = ExtResource("2_knoop")
+id = "kippenvel"
+label = "Kippenvel"
+description = "De bal maakt geesten 2,5 seconden 6% trager"
+mods = {
+"bal.vorst": 0.06
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"veer": 1.0
+})
+position = Vector2(314, -197)
+links = PackedStringArray("zwavelstok", "lopend_vuurtje", "kaarsvet")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_wrijfdoek"]
+resource_name = "Wrijfdoek"
+script = ExtResource("2_knoop")
+id = "wrijfdoek"
+label = "Wrijfdoek"
+description = "8% sneller herstellen na een slag"
+mods = {
+"slag.herstel": 0.08
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"kwast": 1.0
+})
+position = Vector2(356, -115)
+links = PackedStringArray("kippenvel")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_dwaalgids"]
+resource_name = "Dwaalgids"
+script = ExtResource("2_knoop")
+id = "dwaalgids"
+label = "Dwaalgids"
+description = "+25% loopsnelheid in het veen  ·  +4% loopsnelheid"
+mods = {
+"loop.dras": 0.25,
+"loop.snelheid": 0.04
+}
+shows = Dictionary[String, float]({
+"benen": -0.05,
+"kniestuk": 1.0
+})
+position = Vector2(407, -18)
+links = PackedStringArray("wrijfdoek")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_spookrijder"]
+resource_name = "Spookrijder"
+script = ExtResource("2_knoop")
+id = "spookrijder"
+label = "Spookrijder"
+description = "+5% loopsnelheid  ·  De bal maakt geesten 2,5 seconden 5% trager"
+mods = {
+"bal.vorst": 0.05,
+"loop.snelheid": 0.05
+}
+shows = Dictionary[String, float]({
+"benen": -0.05,
+"lapje": 1.0
+})
+position = Vector2(387, 80)
+links = PackedStringArray("dwaalgids")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_heet_hangijzer"]
+resource_name = "Heet hangijzer"
+script = ExtResource("2_knoop")
+id = "heet_hangijzer"
+label = "Heet hangijzer"
+description = "De bal zet in brand: +12% schade in 4 seconden"
+mods = {
+"bal.vuur": 0.12
+}
+shows = Dictionary[String, float]({
+"handen": 0.06,
+"schort": 1.0
+})
+position = Vector2(339, -370)
+links = PackedStringArray("kruitdamp", "gloeiende_moker")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_elmsvuur"]
+resource_name = "Sint-Elmsvuur"
+script = ExtResource("2_knoop")
+id = "elmsvuur"
+label = "Sint-Elmsvuur"
+description = "De bal zet in brand: +30% schade in 4 seconden"
+mods = {
+"bal.vuur": 0.3
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"vuurpot": 1.0
+})
+position = Vector2(387, -285)
+links = PackedStringArray("heet_hangijzer", "zwavelstok")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_koude_kermis"]
+resource_name = "Koude kermis"
+script = ExtResource("2_knoop")
+id = "koude_kermis"
+label = "Koude kermis"
+description = "De bal maakt geesten 2,5 seconden 8% trager"
+mods = {
+"bal.vorst": 0.08
+}
+shows = Dictionary[String, float]({
+"benen": -0.04,
+"sjaal": 1.0
+})
+position = Vector2(454, -200)
+links = PackedStringArray("elmsvuur")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_winterkoning"]
+resource_name = "Winterkoning"
+script = ExtResource("2_knoop")
+id = "winterkoning"
+label = "Winterkoning"
+description = "De bal maakt geesten 2,5 seconden 20% trager"
+mods = {
+"bal.vorst": 0.2
+}
+shows = Dictionary[String, float]({
+"ijskraag": 1.0,
+"romp": 0.05
+})
+position = Vector2(502, -108)
+links = PackedStringArray("koude_kermis", "dwaalgids")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_ijskoud"]
+resource_name = "IJskoud"
+script = ExtResource("2_knoop")
+id = "ijskoud"
+label = "IJskoud"
+description = "De bal maakt geesten 2,5 seconden 8% trager"
+mods = {
+"bal.vorst": 0.08
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"veer": 1.0
+})
+position = Vector2(506, -5)
+links = PackedStringArray("winterkoning")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_nachtbraker"]
+resource_name = "Nachtbraker"
+script = ExtResource("2_knoop")
+id = "nachtbraker"
+label = "Nachtbraker"
+description = "+10% spronghoogte"
+mods = {
+"loop.sprong": 0.1
+}
+shows = Dictionary[String, float]({
+"benen": -0.05,
+"kwast": 1.0
+})
+position = Vector2(470, 98)
+links = PackedStringArray("ijskoud", "spookrijder")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_wolfsuur"]
+resource_name = "Wolfsuur"
+script = ExtResource("2_knoop")
+id = "wolfsuur"
+label = "Wolfsuur"
+description = "+10% schade met de bal"
+mods = {
+"slag.schade": 0.1
+}
+shows = Dictionary[String, float]({
+"romp": 0.05,
+"veer": 1.0
+})
+position = Vector2(389, -442)
+links = PackedStringArray("grote_bek", "kruitdamp")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_roetvegen"]
+resource_name = "Roetvegen"
+script = ExtResource("2_knoop")
+id = "roetvegen"
+label = "Roetvegen"
+description = "De bal zet in brand: +12% schade in 4 seconden"
+mods = {
+"bal.vuur": 0.12
+}
+shows = Dictionary[String, float]({
+"handen": 0.04,
+"kniestuk": 1.0
+})
+position = Vector2(477, -383)
+links = PackedStringArray("wolfsuur")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_barnsteenkoorts"]
+resource_name = "Barnsteenkoorts"
+script = ExtResource("2_knoop")
+id = "barnsteenkoorts"
+label = "Barnsteenkoorts"
+description = "Bliksem springt van de bal naar één geest meer"
+mods = {
+"bal.barn": 1.0
+}
+shows = Dictionary[String, float]({
+"amulet": 1.0,
+"romp": -0.04
+})
+position = Vector2(543, -302)
+links = PackedStringArray("roetvegen")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vagevuur"]
+resource_name = "Vagevuurtje"
+script = ExtResource("2_knoop")
+id = "vagevuur"
+label = "Vagevuurtje"
+description = "De bal zet in brand: +12% schade in 4 seconden"
+mods = {
+"bal.vuur": 0.12
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"elleboog": 1.0
+})
+position = Vector2(597, -191)
+links = PackedStringArray("barnsteenkoorts", "winterkoning", "koude_kermis")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_koud_kunstje"]
+resource_name = "Koud kunstje"
+script = ExtResource("2_knoop")
+id = "koud_kunstje"
+label = "Koud kunstje"
+description = "De bal maakt geesten 2,5 seconden 8% trager"
+mods = {
+"bal.vorst": 0.08
+}
+shows = Dictionary[String, float]({
+"beenriem": 1.0,
+"benen": -0.04
+})
+position = Vector2(602, -81)
+links = PackedStringArray("vagevuur", "winterkoning", "ijskoud")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_lange_adem"]
+resource_name = "Lange adem"
+script = ExtResource("2_knoop")
+id = "lange_adem"
+label = "Lange adem"
+description = "+10% schade met de bal"
+mods = {
+"slag.schade": 0.1
+}
+shows = Dictionary[String, float]({
+"lapje": 1.0,
+"romp": 0.05
+})
+position = Vector2(596, 30)
+links = PackedStringArray("koud_kunstje", "nachtbraker", "ijskoud")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_boze_oog"]
+resource_name = "Het boze oog"
+script = ExtResource("2_knoop")
+id = "boze_oog"
+label = "Het boze oog"
+description = "+8% schade met de bal  ·  De bal maakt geesten 2,5 seconden 4% trager"
+mods = {
+"bal.vorst": 0.04,
+"slag.schade": 0.08
+}
+shows = Dictionary[String, float]({
+"kwast": 1.0,
+"romp": -0.04
+})
+position = Vector2(588, 138)
+links = PackedStringArray("lange_adem", "slootjespringer")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_horen_en_zien"]
+resource_name = "Horen en zien"
+script = ExtResource("2_knoop")
+id = "horen_en_zien"
+label = "Horen en zien"
+description = "+8% balsnelheid"
+mods = {
+"slag.kracht": 0.08
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"beenriem": 1.0
+})
+position = Vector2(465, -551)
+links = PackedStringArray("geen_genade", "grote_bek")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_wilde_jacht"]
+resource_name = "Wilde Jacht"
+script = ExtResource("2_knoop")
+id = "wilde_jacht"
+label = "Wilde Jacht"
+description = "Wie je velt, barst: 40% van zijn leven als schade binnen 3,5 meter  ·  15% trager herstellen na een slag"
+mods = {
+"slag.herstel": -0.15,
+"slag.jacht": 0.4
+}
+shows = Dictionary[String, float]({
+"gewei": 1.0,
+"romp": 0.05
+})
+position = Vector2(563, -482)
+links = PackedStringArray("horen_en_zien")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_korte_preek"]
+resource_name = "Korte preek"
+script = ExtResource("2_knoop")
+id = "korte_preek"
+label = "Korte preek"
+description = "12% sneller opwinden"
+mods = {
+"slag.opwinden": 0.12
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"lint": 1.0
+})
+position = Vector2(627, -389)
+links = PackedStringArray("wilde_jacht", "roetvegen")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_drie_heren"]
+resource_name = "Drie Heren"
+script = ExtResource("2_knoop")
+id = "drie_heren"
+label = "Drie Heren"
+description = "De bal zet in brand: +40% schade in 4 seconden  ·  De bal maakt geesten 2,5 seconden 25% trager  ·  Bliksem springt van de bal naar 2 geesten meer  ·  −25% schade met de bal"
+mods = {
+"bal.barn": 2.0,
+"bal.vorst": 0.25,
+"bal.vuur": 0.4,
+"slag.schade": -0.25
+}
+shows = Dictionary[String, float]({
+"kandelaar": 1.0,
+"romp": 0.04
+})
+position = Vector2(682, -284)
+links = PackedStringArray("korte_preek")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_nagelbijter"]
+resource_name = "Nagelbijter"
+script = ExtResource("2_knoop")
+id = "nagelbijter"
+label = "Nagelbijter"
+description = "De bal zet in brand: +8% schade in 4 seconden  ·  8% sneller herstellen na een slag"
+mods = {
+"bal.vuur": 0.08,
+"slag.herstel": 0.08
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"lint": 1.0
+})
+position = Vector2(697, -164)
+links = PackedStringArray("drie_heren")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_zielbinder"]
+resource_name = "Zielbinder"
+script = ExtResource("2_knoop")
+id = "zielbinder"
+label = "Zielbinder"
+description = "Elke geest die je velt, geeft de dichtstbijzijnde hongerige toren 1 schot  ·  −10% schade met de bal"
+mods = {
+"slag.schade": -0.1,
+"ziel.voer": 1.0
+}
+shows = Dictionary[String, float]({
+"armen": -0.05,
+"zielenkooi": 1.0
+})
+position = Vector2(708, -59)
+links = PackedStringArray("nagelbijter")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kleine_letters"]
+resource_name = "Kleine letters"
+script = ExtResource("2_knoop")
+id = "kleine_letters"
+label = "Kleine letters"
+description = "10% sneller herstellen na een slag"
+mods = {
+"slag.herstel": 0.1
+}
+shows = Dictionary[String, float]({
+"gordel": 1.0,
+"handen": 0.05
+})
+position = Vector2(716, 55)
+links = PackedStringArray("zielbinder")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_mompelen"]
+resource_name = "Binnensmonds"
+script = ExtResource("2_knoop")
+id = "mompelen"
+label = "Binnensmonds"
+description = "12% sneller opwinden"
+mods = {
+"slag.opwinden": 0.12
+}
+shows = Dictionary[String, float]({
+"armen": -0.04,
+"elleboog": 1.0
+})
+position = Vector2(718, 177)
+links = PackedStringArray("kleine_letters", "boze_oog")
+size = "klein"
 start_for = ""
 
 [sub_resource type="Resource" id="Knoop_ijsbaan"]
@@ -201,49 +1102,33 @@ resource_name = "IJsbaan"
 script = ExtResource("2_knoop")
 id = "ijsbaan"
 label = "IJsbaan"
-description = "Startbonus  ·  Loopsnelheid +5%"
+description = "Startbonus  ·  +5% loopsnelheid"
 mods = {
 "loop.snelheid": 0.05
 }
 shows = Dictionary[String, float]({
 
 })
-position = Vector2(130, 75)
+position = Vector2(103, 142)
 links = PackedStringArray()
 size = "start"
 start_for = "hardrijder"
 
-[sub_resource type="Resource" id="Knoop_kruitzak"]
-resource_name = "Kruitzak"
+[sub_resource type="Resource" id="Knoop_trippen"]
+resource_name = "Trippen onder"
 script = ExtResource("2_knoop")
-id = "kruitzak"
-label = "Kruitzak"
-description = "Knallen  ·  10% sneller herladen"
+id = "trippen"
+label = "Trippen onder"
+description = "+25% loopsnelheid in het veen"
 mods = {
-"knal.herladen": 0.1
+"loop.dras": 0.25
 }
 shows = Dictionary[String, float]({
-"romp": -0.05
+"benen": -0.05,
+"kniestuk": 1.0
 })
-position = Vector2(199, -17)
-links = PackedStringArray("ijsbaan", "bokkesprong")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_raapnet"]
-resource_name = "Raapnet"
-script = ExtResource("2_knoop")
-id = "raapnet"
-label = "Raapnet"
-description = "Duiten oprapen  ·  Bereik +30%"
-mods = {
-"loop.raap": 0.3
-}
-shows = Dictionary[String, float]({
-"gordel": 1.0
-})
-position = Vector2(85, 181)
-links = PackedStringArray("ijsbaan")
+position = Vector2(237, 134)
+links = PackedStringArray("ijsbaan", "nachtvorst")
 size = "klein"
 start_for = ""
 
@@ -252,15 +1137,34 @@ resource_name = "Rappe benen"
 script = ExtResource("2_knoop")
 id = "rappe_benen"
 label = "Rappe benen"
-description = "Loopsnelheid +6%"
+description = "+6% loopsnelheid"
 mods = {
 "loop.snelheid": 0.06
 }
 shows = Dictionary[String, float]({
-"benen": -0.07
+"beenriem": 1.0,
+"benen": -0.06
 })
-position = Vector2(217, 125)
-links = PackedStringArray("ijsbaan")
+position = Vector2(171, 232)
+links = PackedStringArray("ijsbaan", "trippen")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_raapnet"]
+resource_name = "Raapnet"
+script = ExtResource("2_knoop")
+id = "raapnet"
+label = "Raapnet"
+description = "+40% bereik bij het oprapen van duiten"
+mods = {
+"loop.raap": 0.4
+}
+shows = Dictionary[String, float]({
+"gordel": 1.0,
+"handen": 0.05
+})
+position = Vector2(54, 279)
+links = PackedStringArray("ijsbaan", "rappe_benen")
 size = "klein"
 start_for = ""
 
@@ -269,15 +1173,16 @@ resource_name = "Wijde streek"
 script = ExtResource("2_knoop")
 id = "wijde_streek"
 label = "Wijde streek"
-description = "Loopsnelheid +6%"
+description = "+6% loopsnelheid"
 mods = {
 "loop.snelheid": 0.06
 }
 shows = Dictionary[String, float]({
+"benen": -0.04,
 "sjaal": 1.0
 })
-position = Vector2(294, 170)
-links = PackedStringArray("rappe_benen")
+position = Vector2(336, 153)
+links = PackedStringArray("spookrijder")
 size = "klein"
 start_for = ""
 
@@ -286,69 +1191,35 @@ resource_name = "Klompen uit"
 script = ExtResource("2_knoop")
 id = "klompen_uit"
 label = "Klompen uit"
-description = "Spronghoogte +10%"
+description = "+12% spronghoogte"
 mods = {
-"loop.sprong": 0.1
+"loop.sprong": 0.12
 }
 shows = Dictionary[String, float]({
-"benen": -0.07
+"benen": -0.06,
+"lint": 1.0
 })
-position = Vector2(372, 215)
-links = PackedStringArray("wijde_streek")
+position = Vector2(306, 241)
+links = PackedStringArray("wijde_streek", "rappe_benen", "trippen")
 size = "klein"
 start_for = ""
 
-[sub_resource type="Resource" id="Knoop_elfstedenbenen"]
-resource_name = "Elfstedenbenen"
+[sub_resource type="Resource" id="Knoop_kruitzak"]
+resource_name = "Kruitzak"
 script = ExtResource("2_knoop")
-id = "elfstedenbenen"
-label = "Elfstedenbenen"
-description = "Loopsnelheid +20%"
+id = "kruitzak"
+label = "Kruitzak"
+description = "15% sneller nieuwe knallen"
 mods = {
-"loop.snelheid": 0.2
+"knal.herladen": 0.15
 }
 shows = Dictionary[String, float]({
-"benen": -0.07,
-"medaille": 1.0,
-"schaatsen": 1.0
+"gordel": 1.0,
+"romp": -0.05
 })
-position = Vector2(459, 265)
-links = PackedStringArray("klompen_uit")
-size = "groot"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_trippen"]
-resource_name = "Trippen onder"
-script = ExtResource("2_knoop")
-id = "trippen"
-label = "Trippen onder"
-description = "Loopsnelheid in het veen +25%"
-mods = {
-"loop.dras": 0.25
-}
-shows = Dictionary[String, float]({
-"benen": -0.05
-})
-position = Vector2(337, 47)
-links = PackedStringArray("rappe_benen", "kruitzak")
+position = Vector2(243, 325)
+links = PackedStringArray("klompen_uit", "rappe_benen")
 size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_wadloper"]
-resource_name = "Wadloper"
-script = ExtResource("2_knoop")
-id = "wadloper"
-label = "Wadloper"
-description = "Loopsnelheid in het veen +60%"
-mods = {
-"loop.dras": 0.6
-}
-shows = Dictionary[String, float]({
-"waadlaarzen": 1.0
-})
-position = Vector2(440, 15)
-links = PackedStringArray("trippen", "polsstok")
-size = "groot"
 start_for = ""
 
 [sub_resource type="Resource" id="Knoop_gesmeerde_katrol"]
@@ -356,15 +1227,89 @@ resource_name = "Gesmeerde katrol"
 script = ExtResource("2_knoop")
 id = "gesmeerde_katrol"
 label = "Gesmeerde katrol"
-description = "Snelheid op de tokkelbaan +20%"
+description = "+25% snelheid op de tokkelbaan"
 mods = {
-"tokkel.snelheid": 0.2
+"tokkel.snelheid": 0.25
 }
 shows = Dictionary[String, float]({
-"armen": -0.08
+"armen": -0.05,
+"elleboog": 1.0
 })
-position = Vector2(209, 268)
-links = PackedStringArray("rappe_benen", "raapnet")
+position = Vector2(139, 363)
+links = PackedStringArray("kruitzak")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_bestelronde"]
+resource_name = "Bestelronde"
+script = ExtResource("2_knoop")
+id = "bestelronde"
+label = "Bestelronde"
+description = "+5% loopsnelheid  ·  Voeren telt 8% verder"
+mods = {
+"loop.snelheid": 0.05,
+"voer.ver": 0.08
+}
+shows = Dictionary[String, float]({
+"beenriem": 1.0,
+"benen": -0.04
+})
+position = Vector2(49, 374)
+links = PackedStringArray("gesmeerde_katrol")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_slootjespringer"]
+resource_name = "Slootjespringer"
+script = ExtResource("2_knoop")
+id = "slootjespringer"
+label = "Slootjespringer"
+description = "Polsstok: 15% hoger en 15% sneller weer klaar"
+mods = {
+"loop.polsstok": 0.15
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"beenriem": 1.0
+})
+position = Vector2(455, 196)
+links = PackedStringArray("nachtbraker")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_fierljepper"]
+resource_name = "Fierljepper"
+script = ExtResource("2_knoop")
+id = "fierljepper"
+label = "Fierljepper"
+description = "Polsstok: 35% hoger en 35% sneller weer klaar"
+mods = {
+"loop.polsstok": 0.35
+}
+shows = Dictionary[String, float]({
+"armen": 0.06,
+"touwrol": 1.0
+})
+position = Vector2(409, 300)
+links = PackedStringArray("slootjespringer")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_bokkesprong"]
+resource_name = "Bokkesprong"
+script = ExtResource("2_knoop")
+id = "bokkesprong"
+label = "Bokkesprong"
+description = "+12% spronghoogte"
+mods = {
+"loop.sprong": 0.12
+}
+shows = Dictionary[String, float]({
+"benen": -0.04,
+"kniestuk": 1.0
+})
+position = Vector2(349, 375)
+links = PackedStringArray("fierljepper")
 size = "klein"
 start_for = ""
 
@@ -373,17 +1318,877 @@ resource_name = "Kermisvlucht"
 script = ExtResource("2_knoop")
 id = "kermisvlucht"
 label = "Kermisvlucht"
-description = "Springplank  ·  Kracht +35%"
+description = "+35% kracht van springplanken  ·  +25% snelheid op de tokkelbaan"
 mods = {
-"springplank.kracht": 0.35
+"springplank.kracht": 0.35,
+"tokkel.snelheid": 0.25
+}
+shows = Dictionary[String, float]({
+"medaille": 1.0,
+"romp": -0.05
+})
+position = Vector2(242, 424)
+links = PackedStringArray("bokkesprong")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_rugwind"]
+resource_name = "Rugwind"
+script = ExtResource("2_knoop")
+id = "rugwind"
+label = "Rugwind"
+description = "+6% loopsnelheid"
+mods = {
+"loop.snelheid": 0.06
+}
+shows = Dictionary[String, float]({
+"benen": -0.04,
+"sjaal": 1.0
+})
+position = Vector2(143, 455)
+links = PackedStringArray("kermisvlucht")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_veerpont"]
+resource_name = "Veerpont"
+script = ExtResource("2_knoop")
+id = "veerpont"
+label = "Veerpont"
+description = "Polsstok: 15% hoger en 15% sneller weer klaar"
+mods = {
+"loop.polsstok": 0.15
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"kniestuk": 1.0
+})
+position = Vector2(51, 509)
+links = PackedStringArray("rugwind")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_wadloper"]
+resource_name = "Wadloper"
+script = ExtResource("2_knoop")
+id = "wadloper"
+label = "Wadloper"
+description = "+50% loopsnelheid in het veen"
+mods = {
+"loop.dras": 0.5
+}
+shows = Dictionary[String, float]({
+"benen": -0.04,
+"waadlaarzen": 1.0
+})
+position = Vector2(567, 252)
+links = PackedStringArray("boze_oog")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_tegenwind"]
+resource_name = "Tegenwind is voor anderen"
+script = ExtResource("2_knoop")
+id = "tegenwind"
+label = "Tegenwind is voor anderen"
+description = "+6% loopsnelheid"
+mods = {
+"loop.snelheid": 0.06
+}
+shows = Dictionary[String, float]({
+"benen": -0.05,
+"elleboog": 1.0
+})
+position = Vector2(521, 350)
+links = PackedStringArray("wadloper", "fierljepper")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_elfstedenbenen"]
+resource_name = "Elfstedenbenen"
+script = ExtResource("2_knoop")
+id = "elfstedenbenen"
+label = "Elfstedenbenen"
+description = "+15% loopsnelheid"
+mods = {
+"loop.snelheid": 0.15
+}
+shows = Dictionary[String, float]({
+"benen": -0.05,
+"schaatsen": 1.0
+})
+position = Vector2(444, 420)
+links = PackedStringArray("tegenwind", "bokkesprong", "fierljepper")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kort_lontje"]
+resource_name = "Kort lontje"
+script = ExtResource("2_knoop")
+id = "kort_lontje"
+label = "Kort lontje"
+description = "20% sneller nieuwe knallen"
+mods = {
+"knal.herladen": 0.2
+}
+shows = Dictionary[String, float]({
+"kwast": 1.0,
+"romp": -0.05
+})
+position = Vector2(343, 480)
+links = PackedStringArray("elfstedenbenen")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vuurpijl"]
+resource_name = "Vuurpijl"
+script = ExtResource("2_knoop")
+id = "vuurpijl"
+label = "Vuurpijl"
+description = "15% sneller nieuwe knallen"
+mods = {
+"knal.herladen": 0.15
+}
+shows = Dictionary[String, float]({
+"lapje": 1.0,
+"romp": -0.04
+})
+position = Vector2(259, 542)
+links = PackedStringArray("kort_lontje", "rugwind")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_scherpe_bocht"]
+resource_name = "Scherpe bocht"
+script = ExtResource("2_knoop")
+id = "scherpe_bocht"
+label = "Scherpe bocht"
+description = "+8% balsnelheid"
+mods = {
+"slag.kracht": 0.08
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"lapje": 1.0
+})
+position = Vector2(161, 606)
+links = PackedStringArray("vuurpijl", "veerpont", "rugwind")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_stuiterbal"]
+resource_name = "Stuiterbal"
+script = ExtResource("2_knoop")
+id = "stuiterbal"
+label = "Stuiterbal"
+description = "+20% kracht van springplanken  ·  +6% spronghoogte"
+mods = {
+"loop.sprong": 0.06,
+"springplank.kracht": 0.2
+}
+shows = Dictionary[String, float]({
+"benen": -0.05,
+"gordel": 1.0
+})
+position = Vector2(59, 624)
+links = PackedStringArray("scherpe_bocht", "veerpont")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_lange_halen"]
+resource_name = "Lange halen"
+script = ExtResource("2_knoop")
+id = "lange_halen"
+label = "Lange halen"
+description = "+7% loopsnelheid"
+mods = {
+"loop.snelheid": 0.07
+}
+shows = Dictionary[String, float]({
+"benen": -0.06,
+"lint": 1.0
+})
+position = Vector2(691, 290)
+links = PackedStringArray("mompelen", "wadloper")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_zevenmijls"]
+resource_name = "Zevenmijls"
+script = ExtResource("2_knoop")
+id = "zevenmijls"
+label = "Zevenmijls"
+description = "+25% loopsnelheid  ·  Polsstok: 50% hoger en 50% sneller weer klaar  ·  −1 knal"
+mods = {
+"knal.ladingen": -1.0,
+"loop.polsstok": 0.5,
+"loop.snelheid": 0.25
+}
+shows = Dictionary[String, float]({
+"benen": -0.05,
+"zevenmijlslaarzen": 1.0
+})
+position = Vector2(621, 382)
+links = PackedStringArray("lange_halen")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vogelvrij"]
+resource_name = "Vogelvrij"
+script = ExtResource("2_knoop")
+id = "vogelvrij"
+label = "Vogelvrij"
+description = "+12% spronghoogte"
+mods = {
+"loop.sprong": 0.12
+}
+shows = Dictionary[String, float]({
+"armen": -0.06,
+"veer": 1.0
+})
+position = Vector2(546, 456)
+links = PackedStringArray("zevenmijls", "tegenwind")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_luchtsprong"]
+resource_name = "Luchtsprong"
+script = ExtResource("2_knoop")
+id = "luchtsprong"
+label = "Luchtsprong"
+description = "1 extra sprong in de lucht  ·  −10% schade met de bal"
+mods = {
+"loop.luchtsprong": 1.0,
+"slag.schade": -0.1
 }
 shows = Dictionary[String, float]({
 "romp": -0.05,
 "vleugels": 1.0
 })
-position = Vector2(233, 373)
-links = PackedStringArray("gesmeerde_katrol")
+position = Vector2(460, 544)
+links = PackedStringArray("vogelvrij", "kort_lontje")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_sluiproute"]
+resource_name = "Sluiproute"
+script = ExtResource("2_knoop")
+id = "sluiproute"
+label = "Sluiproute"
+description = "+30% loopsnelheid in het veen  ·  +3% loopsnelheid"
+mods = {
+"loop.dras": 0.3,
+"loop.snelheid": 0.03
+}
+shows = Dictionary[String, float]({
+"beenriem": 1.0,
+"benen": -0.04
+})
+position = Vector2(377, 628)
+links = PackedStringArray("luchtsprong", "kort_lontje")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_balrijder"]
+resource_name = "Balrijder"
+script = ExtResource("2_knoop")
+id = "balrijder"
+label = "Balrijder"
+description = "Drijfslag op je hurken: je rijdt mee op de bal  ·  +15% balsnelheid"
+mods = {
+"kunst.balrijden": 1.0,
+"slag.kracht": 0.15
+}
+shows = Dictionary[String, float]({
+"benen": -0.05,
+"zeiljas": 1.0
+})
+position = Vector2(284, 683)
+links = PackedStringArray("sluiproute", "vuurpijl")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_evenwicht"]
+resource_name = "Evenwicht is burgerlijk"
+script = ExtResource("2_knoop")
+id = "evenwicht"
+label = "Evenwicht is burgerlijk"
+description = "+7% loopsnelheid"
+mods = {
+"loop.snelheid": 0.07
+}
+shows = Dictionary[String, float]({
+"benen": -0.05,
+"kniestuk": 1.0
+})
+position = Vector2(167, 715)
+links = PackedStringArray("balrijder", "scherpe_bocht", "stuiterbal")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_lange_stok"]
+resource_name = "Wie heeft de langste"
+script = ExtResource("2_knoop")
+id = "lange_stok"
+label = "Wie heeft de langste"
+description = "Polsstok: 20% hoger en 20% sneller weer klaar"
+mods = {
+"loop.polsstok": 0.2
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"kwast": 1.0
+})
+position = Vector2(56, 720)
+links = PackedStringArray("evenwicht", "stuiterbal")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_eerste_rondje"]
+resource_name = "Eerste rondje"
+script = ExtResource("2_knoop")
+id = "eerste_rondje"
+label = "Eerste rondje"
+description = "Startbonus  ·  +10% schoten uit elke bal die je voert"
+mods = {
+"voer.waarde": 0.1
+}
+shows = Dictionary[String, float]({
+
+})
+position = Vector2(-103, 142)
+links = PackedStringArray()
+size = "start"
+start_for = "foerier"
+
+[sub_resource type="Resource" id="Knoop_loopjongen"]
+resource_name = "Loopjongen"
+script = ExtResource("2_knoop")
+id = "loopjongen"
+label = "Loopjongen"
+description = "+6% loopsnelheid"
+mods = {
+"loop.snelheid": 0.06
+}
+shows = Dictionary[String, float]({
+"benen": -0.05,
+"lint": 1.0
+})
+position = Vector2(-63, 270)
+links = PackedStringArray("eerste_rondje", "raapnet")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_zware_kost"]
+resource_name = "Zware kost"
+script = ExtResource("2_knoop")
+id = "zware_kost"
+label = "Zware kost"
+description = "+15% schoten uit elke bal die je voert"
+mods = {
+"voer.waarde": 0.15
+}
+shows = Dictionary[String, float]({
+"romp": 0.05,
+"schort": 1.0
+})
+position = Vector2(-166, 224)
+links = PackedStringArray("eerste_rondje", "loopjongen")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_ruime_mouw"]
+resource_name = "Ruime mouw"
+script = ExtResource("2_knoop")
+id = "ruime_mouw"
+label = "Ruime mouw"
+description = "+20% vangbereik van je torens"
+mods = {
+"toren.vang": 0.2
+}
+shows = Dictionary[String, float]({
+"armen": 0.06,
+"elleboog": 1.0
+})
+position = Vector2(-237, 129)
+links = PackedStringArray("eerste_rondje", "zware_kost")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_volle_kruik"]
+resource_name = "Volle kruik"
+script = ExtResource("2_knoop")
+id = "volle_kruik"
+label = "Volle kruik"
+description = "+15% schoten uit elke bal die je voert"
+mods = {
+"voer.waarde": 0.15
+}
+shows = Dictionary[String, float]({
+"romp": 0.05,
+"schort": 1.0
+})
+position = Vector2(-50, 393)
+links = PackedStringArray("bestelronde")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_verre_oom"]
+resource_name = "Verre oom"
+script = ExtResource("2_knoop")
+id = "verre_oom"
+label = "Verre oom"
+description = "Voeren telt 10% verder"
+mods = {
+"voer.ver": 0.1
+}
+shows = Dictionary[String, float]({
+"armen": 0.04,
+"sjaal": 1.0
+})
+position = Vector2(-149, 378)
+links = PackedStringArray("volle_kruik")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_mikpunt"]
+resource_name = "Mikpunt"
+script = ExtResource("2_knoop")
+id = "mikpunt"
+label = "Mikpunt"
+description = "+8% balsnelheid"
+mods = {
+"slag.kracht": 0.08
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"lapje": 1.0
+})
+position = Vector2(-215, 301)
+links = PackedStringArray("verre_oom")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_gulle_gever"]
+resource_name = "Gulle gever"
+script = ExtResource("2_knoop")
+id = "gulle_gever"
+label = "Gulle gever"
+description = "10% van wat je voert, gaat ook naar torens binnen 8 meter"
+mods = {
+"voer.delen": 0.1
+}
+shows = Dictionary[String, float]({
+"handen": 0.06,
+"lint": 1.0
+})
+position = Vector2(-300, 247)
+links = PackedStringArray("mikpunt")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kruiwagen"]
+resource_name = "Kruiwagen"
+script = ExtResource("2_knoop")
+id = "kruiwagen"
+label = "Kruiwagen"
+description = "+5% loopsnelheid  ·  −8% kosten van bouwstukken"
+mods = {
+"bouwsel.korting": 0.08,
+"loop.snelheid": 0.05
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"lapje": 1.0
+})
+position = Vector2(-374, 173)
+links = PackedStringArray("gulle_gever", "lichte_planken", "ruime_mouw")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_dienblad"]
+resource_name = "Dienblad in de lucht"
+script = ExtResource("2_knoop")
+id = "dienblad"
+label = "Dienblad in de lucht"
+description = "+10% spronghoogte"
+mods = {
+"loop.sprong": 0.1
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"elleboog": 1.0
+})
+position = Vector2(-58, 512)
+links = PackedStringArray("veerpont", "volle_kruik")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_handje_helpen"]
+resource_name = "Handje helpen"
+script = ExtResource("2_knoop")
+id = "handje_helpen"
+label = "Handje helpen"
+description = "+50% kracht met de meeslag"
+mods = {
+"kunst.meeslag": 0.5
+}
+shows = Dictionary[String, float]({
+"handen": 0.1,
+"kruiken": 1.0
+})
+position = Vector2(-146, 467)
+links = PackedStringArray("dienblad", "volle_kruik")
 size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_dubbele_boterham"]
+resource_name = "Dubbele boterham"
+script = ExtResource("2_knoop")
+id = "dubbele_boterham"
+label = "Dubbele boterham"
+description = "+20% schoten uit elke bal die je voert"
+mods = {
+"voer.waarde": 0.2
+}
+shows = Dictionary[String, float]({
+"beenriem": 1.0,
+"romp": 0.06
+})
+position = Vector2(-248, 412)
+links = PackedStringArray("handje_helpen", "mikpunt", "verre_oom")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_eerlijk_delen"]
+resource_name = "Eerlijk delen"
+script = ExtResource("2_knoop")
+id = "eerlijk_delen"
+label = "Eerlijk delen"
+description = "30% van wat je voert, gaat ook naar torens binnen 8 meter"
+mods = {
+"voer.delen": 0.3
+}
+shows = Dictionary[String, float]({
+"broodmand": 1.0,
+"romp": 0.05
+})
+position = Vector2(-342, 365)
+links = PackedStringArray("dubbele_boterham")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_grote_maag"]
+resource_name = "Grote maag"
+script = ExtResource("2_knoop")
+id = "grote_maag"
+label = "Grote maag"
+description = "+15% lading in je torens"
+mods = {
+"toren.lading": 0.15
+}
+shows = Dictionary[String, float]({
+"gordel": 1.0,
+"romp": 0.08
+})
+position = Vector2(-414, 299)
+links = PackedStringArray("eerlijk_delen")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kantine"]
+resource_name = "Kantine"
+script = ExtResource("2_knoop")
+id = "kantine"
+label = "Kantine"
+description = "+10% schoten uit elke bal die je voert  ·  10% sneller torens bouwen"
+mods = {
+"bouw.tempo": 0.1,
+"voer.waarde": 0.1
+}
+shows = Dictionary[String, float]({
+"kwast": 1.0,
+"romp": 0.05
+})
+position = Vector2(-457, 207)
+links = PackedStringArray("grote_maag")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_fooienpot"]
+resource_name = "Fooienpot"
+script = ExtResource("2_knoop")
+id = "fooienpot"
+label = "Fooienpot"
+description = "+40% bereik bij het oprapen van duiten"
+mods = {
+"loop.raap": 0.4
+}
+shows = Dictionary[String, float]({
+"gordel": 1.0,
+"romp": 0.05
+})
+position = Vector2(-60, 610)
+links = PackedStringArray("stuiterbal")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_dubbel_tellen"]
+resource_name = "Dubbel tellen"
+script = ExtResource("2_knoop")
+id = "dubbel_tellen"
+label = "Dubbel tellen"
+description = "+15% schoten uit elke bal die je voert"
+mods = {
+"voer.waarde": 0.15
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"lint": 1.0
+})
+position = Vector2(-165, 575)
+links = PackedStringArray("fooienpot", "handje_helpen", "dienblad")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_postkoets"]
+resource_name = "Postkoets"
+script = ExtResource("2_knoop")
+id = "postkoets"
+label = "Postkoets"
+description = "Voeren telt 30% verder"
+mods = {
+"voer.ver": 0.3
+}
+shows = Dictionary[String, float]({
+"posthoorn": 1.0,
+"romp": 0.05
+})
+position = Vector2(-262, 546)
+links = PackedStringArray("dubbel_tellen")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_gloeiwijn"]
+resource_name = "Gloeiwijn"
+script = ExtResource("2_knoop")
+id = "gloeiwijn"
+label = "Gloeiwijn"
+description = "Na een verre raak werkt de toren 3 seconden lang 50% sneller"
+mods = {
+"voer.gloei": 3.0
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"kwast": 1.0
+})
+position = Vector2(-370, 502)
+links = PackedStringArray("postkoets")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_restjesdag"]
+resource_name = "Restjesdag"
+script = ExtResource("2_knoop")
+id = "restjesdag"
+label = "Restjesdag"
+description = "12% van wat je voert, gaat ook naar torens binnen 8 meter"
+mods = {
+"voer.delen": 0.12
+}
+shows = Dictionary[String, float]({
+"lapje": 1.0,
+"romp": 0.06
+})
+position = Vector2(-461, 428)
+links = PackedStringArray("gloeiwijn")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_fuik"]
+resource_name = "Fuik"
+script = ExtResource("2_knoop")
+id = "fuik"
+label = "Fuik"
+description = "+25% vangbereik van je torens"
+mods = {
+"toren.vang": 0.25
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"kniestuk": 1.0
+})
+position = Vector2(-503, 337)
+links = PackedStringArray("restjesdag", "grote_maag")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_verlengde_arm"]
+resource_name = "Verlengde arm der spijs"
+script = ExtResource("2_knoop")
+id = "verlengde_arm"
+label = "Verlengde arm der spijs"
+description = "Voeren telt 12% verder"
+mods = {
+"voer.ver": 0.12
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"kniestuk": 1.0
+})
+position = Vector2(-550, 239)
+links = PackedStringArray("fuik")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vaste_klant"]
+resource_name = "Vaste klant"
+script = ExtResource("2_knoop")
+id = "vaste_klant"
+label = "Vaste klant"
+description = "+7% loopsnelheid"
+mods = {
+"loop.snelheid": 0.07
+}
+shows = Dictionary[String, float]({
+"lapje": 1.0,
+"romp": 0.06
+})
+position = Vector2(-57, 710)
+links = PackedStringArray("lange_stok", "fooienpot")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_rondje_van_de_zaak"]
+resource_name = "Rondje van de Zaak"
+script = ExtResource("2_knoop")
+id = "rondje_van_de_zaak"
+label = "Rondje van de Zaak"
+description = "Voeren maakt kolvers binnen 12 meter 6 seconden lang 30% sneller  ·  +25% schoten uit elke bal die je voert"
+mods = {
+"voer.rondje": 0.3,
+"voer.waarde": 0.25
+}
+shows = Dictionary[String, float]({
+"romp": 0.08,
+"tonrug": 1.0
+})
+position = Vector2(-171, 696)
+links = PackedStringArray("vaste_klant")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_strakke_lijn"]
+resource_name = "Strakke lijn"
+script = ExtResource("2_knoop")
+id = "strakke_lijn"
+label = "Strakke lijn"
+description = "+10% balsnelheid"
+mods = {
+"slag.kracht": 0.1
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"elleboog": 1.0
+})
+position = Vector2(-285, 674)
+links = PackedStringArray("rondje_van_de_zaak", "postkoets")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_kanonnenvoer"]
+resource_name = "Kanonnenvoer"
+script = ExtResource("2_knoop")
+id = "kanonnenvoer"
+label = "Kanonnenvoer"
+description = "Na een verre raak werkt de toren 8 seconden lang 50% sneller  ·  +50% schoten uit elke bal die je voert  ·  −20% schade met de bal"
+mods = {
+"slag.schade": -0.2,
+"voer.gloei": 8.0,
+"voer.waarde": 0.5
+}
+shows = Dictionary[String, float]({
+"armen": 0.08,
+"kanonloop": 1.0
+})
+position = Vector2(-388, 633)
+links = PackedStringArray("strakke_lijn", "gloeiwijn")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_bodemloos"]
+resource_name = "Bodemloos"
+script = ExtResource("2_knoop")
+id = "bodemloos"
+label = "Bodemloos"
+description = "+20% lading in je torens"
+mods = {
+"toren.lading": 0.2
+}
+shows = Dictionary[String, float]({
+"beenriem": 1.0,
+"romp": 0.07
+})
+position = Vector2(-476, 551)
+links = PackedStringArray("kanonnenvoer", "gloeiwijn", "restjesdag")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vangnet"]
+resource_name = "Vangnet"
+script = ExtResource("2_knoop")
+id = "vangnet"
+label = "Vangnet"
+description = "+100% vangbereik van je torens  ·  25% van wat je voert, gaat ook naar torens binnen 8 meter  ·  −10% balsnelheid"
+mods = {
+"slag.kracht": -0.1,
+"toren.vang": 1.0,
+"voer.delen": 0.25
+}
+shows = Dictionary[String, float]({
+"handen": 0.06,
+"vangnet": 1.0
+})
+position = Vector2(-548, 464)
+links = PackedStringArray("bodemloos", "restjesdag")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_provisiekast"]
+resource_name = "Provisiekast"
+script = ExtResource("2_knoop")
+id = "provisiekast"
+label = "Provisiekast"
+description = "+20% lading in je torens"
+mods = {
+"toren.lading": 0.2
+}
+shows = Dictionary[String, float]({
+"romp": 0.06,
+"schort": 1.0
+})
+position = Vector2(-605, 367)
+links = PackedStringArray("vangnet", "verlengde_arm", "fuik")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vetrand"]
+resource_name = "Eerlijk vetrandje"
+script = ExtResource("2_knoop")
+id = "vetrand"
+label = "Eerlijk vetrandje"
+description = "+12% schoten uit elke bal die je voert  ·  +4% loopsnelheid"
+mods = {
+"loop.snelheid": 0.04,
+"voer.waarde": 0.12
+}
+shows = Dictionary[String, float]({
+"kwast": 1.0,
+"romp": 0.06
+})
+position = Vector2(-663, 283)
+links = PackedStringArray("provisiekast", "verlengde_arm")
+size = "klein"
 start_for = ""
 
 [sub_resource type="Resource" id="Knoop_tekentafel"]
@@ -391,14 +2196,14 @@ resource_name = "Tekentafel"
 script = ExtResource("2_knoop")
 id = "tekentafel"
 label = "Tekentafel"
-description = "Startbonus  ·  Torenkosten −5%"
+description = "Startbonus  ·  −5% torenkosten"
 mods = {
 "bouw.korting": 0.05
 }
 shows = Dictionary[String, float]({
 
 })
-position = Vector2(-130, 75)
+position = Vector2(-166, -54)
 links = PackedStringArray()
 size = "start"
 start_for = "bouwkundige"
@@ -408,32 +2213,16 @@ resource_name = "Lichte planken"
 script = ExtResource("2_knoop")
 id = "lichte_planken"
 label = "Lichte planken"
-description = "Kosten van bouwstukken −5%"
+description = "−10% kosten van bouwstukken"
 mods = {
-"bouwsel.korting": 0.05
+"bouwsel.korting": 0.1
 }
 shows = Dictionary[String, float]({
-"armen": 0.05
+"armen": 0.05,
+"elleboog": 1.0
 })
-position = Vector2(-85, 181)
-links = PackedStringArray("tekentafel", "plankier")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_eelt"]
-resource_name = "Eelt"
-script = ExtResource("2_knoop")
-id = "eelt"
-label = "Eelt"
-description = "Torenschade +5%"
-mods = {
-"bouw.toren_schade": 0.05
-}
-shows = Dictionary[String, float]({
-"handen": 0.12
-})
-position = Vector2(-199, -17)
-links = PackedStringArray("tekentafel")
+position = Vector2(-291, 36)
+links = PackedStringArray("tekentafel", "ruime_mouw")
 size = "klein"
 start_for = ""
 
@@ -442,32 +2231,16 @@ resource_name = "Vlijt"
 script = ExtResource("2_knoop")
 id = "vlijt"
 label = "Vlijt"
-description = "Torens 15% sneller bouwen"
+description = "20% sneller torens bouwen"
 mods = {
-"bouw.tempo": 0.15
+"bouw.tempo": 0.2
 }
 shows = Dictionary[String, float]({
-"gordel": 1.0
+"gordel": 1.0,
+"handen": 0.05
 })
-position = Vector2(-217, 125)
-links = PackedStringArray("tekentafel")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_scherp_gesteld"]
-resource_name = "Scherp gesteld"
-script = ExtResource("2_knoop")
-id = "scherp_gesteld"
-label = "Scherp gesteld"
-description = "Torens schieten 8% sneller"
-mods = {
-"bouw.toren_tempo": 0.08
-}
-shows = Dictionary[String, float]({
-"planrol": 1.0
-})
-position = Vector2(-294, 170)
-links = PackedStringArray("vlijt")
+position = Vector2(-257, -82)
+links = PackedStringArray("tekentafel", "lichte_planken")
 size = "klein"
 start_for = ""
 
@@ -476,34 +2249,17 @@ resource_name = "Hoge kijk"
 script = ExtResource("2_knoop")
 id = "hoge_kijk"
 label = "Hoge kijk"
-description = "Torenbereik +10%"
+description = "+8% torenbereik"
 mods = {
-"bouw.toren_bereik": 0.1
+"bouw.toren_bereik": 0.08
 }
 shows = Dictionary[String, float]({
-"romp": 0.05
+"romp": 0.04,
+"sjaal": 1.0
 })
-position = Vector2(-372, 215)
-links = PackedStringArray("scherp_gesteld")
+position = Vector2(-224, -205)
+links = PackedStringArray("tekentafel", "vlijt")
 size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_meesterhand"]
-resource_name = "Meesterhand"
-script = ExtResource("2_knoop")
-id = "meesterhand"
-label = "Meesterhand"
-description = "Torenschade +30%"
-mods = {
-"bouw.toren_schade": 0.3
-}
-shows = Dictionary[String, float]({
-"gildeketen": 1.0,
-"handen": 0.1
-})
-position = Vector2(-459, 265)
-links = PackedStringArray("hoge_kijk")
-size = "groot"
 start_for = ""
 
 [sub_resource type="Resource" id="Knoop_vlonderwerk"]
@@ -511,242 +2267,70 @@ resource_name = "Vlonderwerk"
 script = ExtResource("2_knoop")
 id = "vlonderwerk"
 label = "Vlonderwerk"
-description = "Kosten van bouwstukken −10%"
+description = "Bouwstukken 20% verder plaatsen"
 mods = {
-"bouwsel.korting": 0.1
+"bouwsel.bereik": 0.2
 }
 shows = Dictionary[String, float]({
+"romp": 0.04,
 "schort": 1.0
 })
-position = Vector2(-209, 268)
-links = PackedStringArray("vlijt", "lichte_planken")
+position = Vector2(-389, 70)
+links = PackedStringArray("kruiwagen", "lichte_planken")
 size = "klein"
 start_for = ""
 
-[sub_resource type="Resource" id="Knoop_lange_arm"]
-resource_name = "Lange arm"
+[sub_resource type="Resource" id="Knoop_vereelte_duim"]
+resource_name = "Vereelte duim"
 script = ExtResource("2_knoop")
-id = "lange_arm"
-label = "Lange arm"
-description = "Bouwstukken 50% verder plaatsen"
+id = "vereelte_duim"
+label = "Vereelte duim"
+description = "+8% torenschade"
 mods = {
-"bouwsel.bereik": 0.5
+"bouw.toren_schade": 0.08
 }
 shows = Dictionary[String, float]({
-"armen": 0.05,
-"meetlat": 1.0
+"handen": 0.12,
+"kniestuk": 1.0
 })
-position = Vector2(-233, 373)
-links = PackedStringArray("vlonderwerk", "timmerwerf")
-size = "groot"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_zuinig"]
-resource_name = "Zuinig"
-script = ExtResource("2_knoop")
-id = "zuinig"
-label = "Zuinig"
-description = "Torenkosten −8%"
-mods = {
-"bouw.korting": 0.08
-}
-shows = Dictionary[String, float]({
-"romp": 0.05
-})
-position = Vector2(-337, 47)
-links = PackedStringArray("vlijt", "eelt")
+position = Vector2(-376, -27)
+links = PackedStringArray("vlonderwerk", "vlijt")
 size = "klein"
 start_for = ""
 
-[sub_resource type="Resource" id="Knoop_koopmansgeest"]
-resource_name = "Koopmansgeest"
+[sub_resource type="Resource" id="Knoop_scherp_gesteld"]
+resource_name = "Scherp gesteld"
 script = ExtResource("2_knoop")
-id = "koopmansgeest"
-label = "Koopmansgeest"
-description = "Torenkosten −15%"
+id = "scherp_gesteld"
+label = "Scherp gesteld"
+description = "+8% vuursnelheid van torens"
 mods = {
-"bouw.korting": 0.15
-}
-shows = Dictionary[String, float]({
-"buidel": 1.0,
-"romp": 0.08
-})
-position = Vector2(-440, 15)
-links = PackedStringArray("zuinig")
-size = "groot"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_korte_lont"]
-resource_name = "Korte lont"
-script = ExtResource("2_knoop")
-id = "korte_lont"
-label = "Korte lont"
-description = "Knallen  ·  8% sneller herladen"
-mods = {
-"knal.herladen": 0.08
-}
-shows = Dictionary[String, float]({
-"handen": 0.06
-})
-position = Vector2(197, -154)
-links = PackedStringArray("aanloop")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_bokkesprong"]
-resource_name = "Bokkesprong"
-script = ExtResource("2_knoop")
-id = "bokkesprong"
-label = "Bokkesprong"
-description = "Spronghoogte +6%"
-mods = {
-"loop.sprong": 0.06
-}
-shows = Dictionary[String, float]({
-"benen": -0.05
-})
-position = Vector2(232, -94)
-links = PackedStringArray("korte_lont")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_buskruit"]
-resource_name = "Buskruit"
-script = ExtResource("2_knoop")
-id = "buskruit"
-label = "Buskruit"
-description = "Knallen  ·  10% sneller herladen"
-mods = {
-"knal.herladen": 0.1
-}
-shows = Dictionary[String, float]({
-"romp": 0.04
-})
-position = Vector2(339, -339)
-links = PackedStringArray("kanonskogel")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_kanonnier"]
-resource_name = "Kanonnier"
-script = ExtResource("2_knoop")
-id = "kanonnier"
-label = "Kanonnier"
-description = "Boogslag  ·  Straal +8%  ·  Spronghoogte +5%"
-mods = {
-"loop.sprong": 0.05,
-"slag.inslag": 0.08
+"bouw.toren_tempo": 0.08
 }
 shows = Dictionary[String, float]({
 "armen": 0.04,
-"benen": -0.04
-})
-position = Vector2(433, -250)
-links = PackedStringArray("buskruit")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_polsstok"]
-resource_name = "Polsstok"
-script = ExtResource("2_knoop")
-id = "polsstok"
-label = "Polsstok"
-description = "Spronghoogte +8%"
-mods = {
-"loop.sprong": 0.08
-}
-shows = Dictionary[String, float]({
-"benen": -0.06
-})
-position = Vector2(464, -124)
-links = PackedStringArray("kanonnier")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_loopplank"]
-resource_name = "Loopplank"
-script = ExtResource("2_knoop")
-id = "loopplank"
-label = "Loopplank"
-description = "Springplank  ·  Kracht +10%"
-mods = {
-"springplank.kracht": 0.1
-}
-shows = Dictionary[String, float]({
-"benen": -0.04
-})
-position = Vector2(35, 248)
-links = PackedStringArray("raapnet")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_plankier"]
-resource_name = "Plankier"
-script = ExtResource("2_knoop")
-id = "plankier"
-label = "Plankier"
-description = "Bouwstukken 15% verder plaatsen"
-mods = {
-"bouwsel.bereik": 0.15
-}
-shows = Dictionary[String, float]({
-"gordel": 1.0
-})
-position = Vector2(-35, 248)
-links = PackedStringArray("loopplank")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_glijlijn"]
-resource_name = "Glijlijn"
-script = ExtResource("2_knoop")
-id = "glijlijn"
-label = "Glijlijn"
-description = "Snelheid op de tokkelbaan +15%"
-mods = {
-"tokkel.snelheid": 0.15
-}
-shows = Dictionary[String, float]({
-"sjaal": 1.0
-})
-position = Vector2(124, 464)
-links = PackedStringArray("kermisvlucht")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_steigerloper"]
-resource_name = "Steigerloper"
-script = ExtResource("2_knoop")
-id = "steigerloper"
-label = "Steigerloper"
-description = "Loopsnelheid +4%  ·  Bouwstukken 10% verder plaatsen"
-mods = {
-"bouwsel.bereik": 0.1,
-"loop.snelheid": 0.04
-}
-shows = Dictionary[String, float]({
-"armen": 0.04,
-"benen": -0.04
-})
-position = Vector2(0, 500)
-links = PackedStringArray("glijlijn")
-size = "klein"
-start_for = ""
-
-[sub_resource type="Resource" id="Knoop_timmerwerf"]
-resource_name = "Timmerwerf"
-script = ExtResource("2_knoop")
-id = "timmerwerf"
-label = "Timmerwerf"
-description = "Kosten van bouwstukken −8%"
-mods = {
-"bouwsel.korting": 0.08
-}
-shows = Dictionary[String, float]({
 "planrol": 1.0
 })
-position = Vector2(-124, 464)
-links = PackedStringArray("steigerloper")
+position = Vector2(-377, -127)
+links = PackedStringArray("vereelte_duim", "vlijt")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_steigerbouw"]
+resource_name = "Steigerbouw"
+script = ExtResource("2_knoop")
+id = "steigerbouw"
+label = "Steigerbouw"
+description = "20% sneller torens bouwen"
+mods = {
+"bouw.tempo": 0.2
+}
+shows = Dictionary[String, float]({
+"beenriem": 1.0,
+"benen": 0.05
+})
+position = Vector2(-336, -220)
+links = PackedStringArray("scherp_gesteld")
 size = "klein"
 start_for = ""
 
@@ -755,15 +2339,108 @@ resource_name = "Aambeeld"
 script = ExtResource("2_knoop")
 id = "aambeeld"
 label = "Aambeeld"
-description = "Torens 10% sneller bouwen"
+description = "15% sneller torens bouwen  ·  5% sneller opwinden"
 mods = {
-"bouw.tempo": 0.1
+"bouw.tempo": 0.15,
+"slag.opwinden": 0.05
 }
 shows = Dictionary[String, float]({
+"armen": 0.05,
 "schort": 1.0
 })
-position = Vector2(-232, -94)
-links = PackedStringArray("eelt")
+position = Vector2(-259, -269)
+links = PackedStringArray("steigerbouw", "hoge_kijk")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_diepe_zakken"]
+resource_name = "Diepe zakken"
+script = ExtResource("2_knoop")
+id = "diepe_zakken"
+label = "Diepe zakken"
+description = "+15% lading in je torens"
+mods = {
+"toren.lading": 0.15
+}
+shows = Dictionary[String, float]({
+"beenriem": 1.0,
+"romp": 0.05
+})
+position = Vector2(-476, 96)
+links = PackedStringArray("kantine")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_lange_arm"]
+resource_name = "Lange arm"
+script = ExtResource("2_knoop")
+id = "lange_arm"
+label = "Lange arm"
+description = "Bouwstukken 50% verder plaatsen  ·  −10% kosten van bouwstukken"
+mods = {
+"bouwsel.bereik": 0.5,
+"bouwsel.korting": 0.1
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"meetlat": 1.0
+})
+position = Vector2(-496, -7)
+links = PackedStringArray("diepe_zakken")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_zuinig"]
+resource_name = "Zuinig met andermans geld"
+script = ExtResource("2_knoop")
+id = "zuinig"
+label = "Zuinig met andermans geld"
+description = "−8% torenkosten"
+mods = {
+"bouw.korting": 0.08
+}
+shows = Dictionary[String, float]({
+"kwast": 1.0,
+"romp": 0.05
+})
+position = Vector2(-497, -100)
+links = PackedStringArray("lange_arm")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_koopmansgeest"]
+resource_name = "Koopmansgeest"
+script = ExtResource("2_knoop")
+id = "koopmansgeest"
+label = "Koopmansgeest"
+description = "−15% torenkosten"
+mods = {
+"bouw.korting": 0.15
+}
+shows = Dictionary[String, float]({
+"buidel": 1.0,
+"romp": 0.08
+})
+position = Vector2(-467, -205)
+links = PackedStringArray("zuinig")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_dikke_muren"]
+resource_name = "Dikke muren"
+script = ExtResource("2_knoop")
+id = "dikke_muren"
+label = "Dikke muren"
+description = "+20% vangbereik van je torens"
+mods = {
+"toren.vang": 0.2
+}
+shows = Dictionary[String, float]({
+"kniestuk": 1.0,
+"romp": 0.06
+})
+position = Vector2(-400, -284)
+links = PackedStringArray("koopmansgeest")
 size = "klein"
 start_for = ""
 
@@ -772,71 +2449,295 @@ resource_name = "Hamerslag"
 script = ExtResource("2_knoop")
 id = "hamerslag"
 label = "Hamerslag"
-description = "Schade per bal +6%"
+description = "+8% schade met de bal  ·  +5% torenschade"
 mods = {
-"slag.schade": 0.06
+"bouw.toren_schade": 0.05,
+"slag.schade": 0.08
 }
 shows = Dictionary[String, float]({
-"armen": 0.06
+"armen": 0.06,
+"elleboog": 1.0
 })
-position = Vector2(-197, -154)
-links = PackedStringArray("aambeeld")
+position = Vector2(-328, -356)
+links = PackedStringArray("dikke_muren")
 size = "klein"
 start_for = ""
 
-[sub_resource type="Resource" id="Knoop_vestingbouw"]
-resource_name = "Vestingbouw"
+[sub_resource type="Resource" id="Knoop_reservedelen"]
+resource_name = "Reservedelen"
 script = ExtResource("2_knoop")
-id = "vestingbouw"
-label = "Vestingbouw"
-description = "Torenbereik +6%"
+id = "reservedelen"
+label = "Reservedelen"
+description = "+20% lading in je torens"
 mods = {
-"bouw.toren_bereik": 0.06
+"toren.lading": 0.2
 }
 shows = Dictionary[String, float]({
-"romp": 0.04
+"gordel": 1.0,
+"romp": 0.05
 })
-position = Vector2(-464, -124)
-links = PackedStringArray("koopmansgeest")
+position = Vector2(-585, 137)
+links = PackedStringArray("verlengde_arm", "kantine")
 size = "klein"
 start_for = ""
 
-[sub_resource type="Resource" id="Knoop_geschutgieterij"]
-resource_name = "Geschutgieterij"
+[sub_resource type="Resource" id="Knoop_spijkers"]
+resource_name = "Spijkers met koppen"
 script = ExtResource("2_knoop")
-id = "geschutgieterij"
-label = "Geschutgieterij"
-description = "Torenschade +6%  ·  Balschade +6%"
+id = "spijkers"
+label = "Spijkers met koppen"
+description = "+10% torenschade"
 mods = {
-"bouw.toren_schade": 0.06,
-"slag.schade": 0.06
+"bouw.toren_schade": 0.1
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"lapje": 1.0
+})
+position = Vector2(-617, 33)
+links = PackedStringArray("reservedelen", "lange_arm")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_meesterhand"]
+resource_name = "Meesterhand"
+script = ExtResource("2_knoop")
+id = "meesterhand"
+label = "Meesterhand"
+description = "+20% torenschade"
+mods = {
+"bouw.toren_schade": 0.2
+}
+shows = Dictionary[String, float]({
+"gildeketen": 1.0,
+"handen": 0.08
+})
+position = Vector2(-618, -80)
+links = PackedStringArray("spijkers", "zuinig")
+size = "groot"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_waterpas"]
+resource_name = "Bijna waterpas"
+script = ExtResource("2_knoop")
+id = "waterpas"
+label = "Bijna waterpas"
+description = "+10% torenschade"
+mods = {
+"bouw.toren_schade": 0.1
 }
 shows = Dictionary[String, float]({
 "armen": 0.05,
-"romp": 0.04
+"lapje": 1.0
 })
-position = Vector2(-433, -250)
-links = PackedStringArray("vestingbouw")
+position = Vector2(-587, -189)
+links = PackedStringArray("meesterhand", "zuinig")
 size = "klein"
 start_for = ""
 
-[sub_resource type="Resource" id="Knoop_gietijzer"]
-resource_name = "Gietijzer"
+[sub_resource type="Resource" id="Knoop_onder_de_tap"]
+resource_name = "Onder de korenmaat"
 script = ExtResource("2_knoop")
-id = "gietijzer"
-label = "Gietijzer"
-description = "15% minder snelheidsverlies bij doorboren"
+id = "onder_de_tap"
+label = "Onder de korenmaat"
+description = "−8% torenkosten"
 mods = {
-"slag.doorslag": 0.15
+"bouw.korting": 0.08
 }
 shows = Dictionary[String, float]({
-"armen": 0.07
+"lint": 1.0,
+"romp": 0.05
 })
-position = Vector2(-339, -339)
-links = PackedStringArray("geschutgieterij")
+position = Vector2(-525, -288)
+links = PackedStringArray("waterpas")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_schietgat"]
+resource_name = "Schietgat"
+script = ExtResource("2_knoop")
+id = "schietgat"
+label = "Schietgat"
+description = "+10% torenschade"
+mods = {
+"bouw.toren_schade": 0.1
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"elleboog": 1.0
+})
+position = Vector2(-473, -380)
+links = PackedStringArray("onder_de_tap", "dikke_muren", "hamerslag")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vetpot"]
+resource_name = "Vetpot"
+script = ExtResource("2_knoop")
+id = "vetpot"
+label = "Vetpot"
+description = "20% snellere kolfmolens"
+mods = {
+"molen.tempo": 0.2
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"kwast": 1.0
+})
+position = Vector2(-403, -463)
+links = PackedStringArray("schietgat", "eelt")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_olie"]
+resource_name = "Olie in de raderen"
+script = ExtResource("2_knoop")
+id = "olie"
+label = "Olie in de raderen"
+description = "20% snellere kolfmolens"
+mods = {
+"molen.tempo": 0.2
+}
+shows = Dictionary[String, float]({
+"handen": 0.06,
+"lapje": 1.0
+})
+position = Vector2(-716, 179)
+links = PackedStringArray("vetrand", "reservedelen")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_noodrantsoen"]
+resource_name = "Noodrantsoen"
+script = ExtResource("2_knoop")
+id = "noodrantsoen"
+label = "Noodrantsoen"
+description = "Je lege torens werken door op 40% snelheid  ·  −20% lading in je torens"
+mods = {
+"toren.lading": -0.2,
+"toren.nood": 0.4
+}
+shows = Dictionary[String, float]({
+"benen": 0.06,
+"mars": 1.0
+})
+position = Vector2(-733, 53)
+links = PackedStringArray("olie")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_handtekening"]
+resource_name = "Handtekening"
+script = ExtResource("2_knoop")
+id = "handtekening"
+label = "Handtekening"
+description = "+10% vuursnelheid van torens"
+mods = {
+"bouw.toren_tempo": 0.1
+}
+shows = Dictionary[String, float]({
+"handen": 0.05,
+"lint": 1.0
+})
+position = Vector2(-728, -60)
+links = PackedStringArray("noodrantsoen", "meesterhand", "spijkers")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_meesterstuk"]
+resource_name = "Meesterstuk"
+script = ExtResource("2_knoop")
+id = "meesterstuk"
+label = "Meesterstuk"
+description = "+100% schade door de toren die je het laatst bouwde  ·  −15% torenschade"
+mods = {
+"bouw.toren_schade": -0.15,
+"toren.meesterstuk": 1.0
+}
+shows = Dictionary[String, float]({
+"armen": 0.08,
+"gereedschap": 1.0
+})
+position = Vector2(-689, -166)
+links = PackedStringArray("handtekening")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_tijdelijk"]
+resource_name = "Tijdelijk, dus voor eeuwig"
+script = ExtResource("2_knoop")
+id = "tijdelijk"
+label = "Tijdelijk, dus voor eeuwig"
+description = "−10% kosten van bouwstukken  ·  Bouwstukken 15% verder plaatsen"
+mods = {
+"bouwsel.bereik": 0.15,
+"bouwsel.korting": 0.1
+}
+shows = Dictionary[String, float]({
+"armen": 0.05,
+"kniestuk": 1.0
+})
+position = Vector2(-652, -265)
+links = PackedStringArray("meesterstuk", "waterpas", "onder_de_tap")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_vestingbouwer"]
+resource_name = "Vestingbouwer"
+script = ExtResource("2_knoop")
+id = "vestingbouwer"
+label = "Vestingbouwer"
+description = "+35% torenbereik  ·  +15% torenschade  ·  50% trager torens bouwen"
+mods = {
+"bouw.tempo": -0.5,
+"bouw.toren_bereik": 0.35,
+"bouw.toren_schade": 0.15
+}
+shows = Dictionary[String, float]({
+"kantelen": 1.0,
+"romp": 0.1
+})
+position = Vector2(-616, -381)
+links = PackedStringArray("tijdelijk", "onder_de_tap")
+size = "meester"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_weergang"]
+resource_name = "Weergang"
+script = ExtResource("2_knoop")
+id = "weergang"
+label = "Weergang"
+description = "+10% torenbereik"
+mods = {
+"bouw.toren_bereik": 0.1
+}
+shows = Dictionary[String, float]({
+"lapje": 1.0,
+"romp": 0.05
+})
+position = Vector2(-558, -482)
+links = PackedStringArray("vestingbouwer")
+size = "klein"
+start_for = ""
+
+[sub_resource type="Resource" id="Knoop_derde_verdieping"]
+resource_name = "Derde verdieping"
+script = ExtResource("2_knoop")
+id = "derde_verdieping"
+label = "Derde verdieping"
+description = "+10% torenbereik"
+mods = {
+"bouw.toren_bereik": 0.1
+}
+shows = Dictionary[String, float]({
+"elleboog": 1.0,
+"romp": 0.05
+})
+position = Vector2(-479, -566)
+links = PackedStringArray("weergang", "vetpot")
 size = "klein"
 start_for = ""
 
 [resource]
 script = ExtResource("1_web")
-nodes = Array[ExtResource("2_knoop")]([SubResource("Knoop_eerste_klap"), SubResource("Knoop_smidsvuur"), SubResource("Knoop_aanloop"), SubResource("Knoop_vaste_hand"), SubResource("Knoop_zware_kop"), SubResource("Knoop_dwars_erdoor"), SubResource("Knoop_stoommoker"), SubResource("Knoop_losse_pols"), SubResource("Knoop_volle_zwaai"), SubResource("Knoop_plof"), SubResource("Knoop_kanonskogel"), SubResource("Knoop_ijsbaan"), SubResource("Knoop_kruitzak"), SubResource("Knoop_raapnet"), SubResource("Knoop_rappe_benen"), SubResource("Knoop_wijde_streek"), SubResource("Knoop_klompen_uit"), SubResource("Knoop_elfstedenbenen"), SubResource("Knoop_trippen"), SubResource("Knoop_wadloper"), SubResource("Knoop_gesmeerde_katrol"), SubResource("Knoop_kermisvlucht"), SubResource("Knoop_tekentafel"), SubResource("Knoop_lichte_planken"), SubResource("Knoop_eelt"), SubResource("Knoop_vlijt"), SubResource("Knoop_scherp_gesteld"), SubResource("Knoop_hoge_kijk"), SubResource("Knoop_meesterhand"), SubResource("Knoop_vlonderwerk"), SubResource("Knoop_lange_arm"), SubResource("Knoop_zuinig"), SubResource("Knoop_koopmansgeest"), SubResource("Knoop_korte_lont"), SubResource("Knoop_bokkesprong"), SubResource("Knoop_buskruit"), SubResource("Knoop_kanonnier"), SubResource("Knoop_polsstok"), SubResource("Knoop_loopplank"), SubResource("Knoop_plankier"), SubResource("Knoop_glijlijn"), SubResource("Knoop_steigerloper"), SubResource("Knoop_timmerwerf"), SubResource("Knoop_aambeeld"), SubResource("Knoop_hamerslag"), SubResource("Knoop_vestingbouw"), SubResource("Knoop_geschutgieterij"), SubResource("Knoop_gietijzer")])
+nodes = Array[ExtResource("2_knoop")]([SubResource("Knoop_eerste_klap"), SubResource("Knoop_smidsvuur"), SubResource("Knoop_vaste_hand"), SubResource("Knoop_aanloop"), SubResource("Knoop_zware_kop"), SubResource("Knoop_kegelaar"), SubResource("Knoop_losse_pols"), SubResource("Knoop_dwars_erdoor"), SubResource("Knoop_gloeiende_moker"), SubResource("Knoop_eelt"), SubResource("Knoop_volle_zwaai"), SubResource("Knoop_voorraad_ballen"), SubResource("Knoop_kanonskogel"), SubResource("Knoop_plof"), SubResource("Knoop_kruitdamp"), SubResource("Knoop_hete_adem"), SubResource("Knoop_spierballen"), SubResource("Knoop_tweede_natuur"), SubResource("Knoop_nog_een"), SubResource("Knoop_tweede_ontbijt"), SubResource("Knoop_alle_negen"), SubResource("Knoop_grote_bek"), SubResource("Knoop_overdruk"), SubResource("Knoop_stoommoker"), SubResource("Knoop_tel_tot_drie"), SubResource("Knoop_drieling"), SubResource("Knoop_rondhouw"), SubResource("Knoop_kettingslag"), SubResource("Knoop_lange_baan"), SubResource("Knoop_geen_genade"), SubResource("Knoop_eerste_fluistering"), SubResource("Knoop_lopend_vuurtje"), SubResource("Knoop_kaarsvet"), SubResource("Knoop_nachtvorst"), SubResource("Knoop_zwavelstok"), SubResource("Knoop_kippenvel"), SubResource("Knoop_wrijfdoek"), SubResource("Knoop_dwaalgids"), SubResource("Knoop_spookrijder"), SubResource("Knoop_heet_hangijzer"), SubResource("Knoop_elmsvuur"), SubResource("Knoop_koude_kermis"), SubResource("Knoop_winterkoning"), SubResource("Knoop_ijskoud"), SubResource("Knoop_nachtbraker"), SubResource("Knoop_wolfsuur"), SubResource("Knoop_roetvegen"), SubResource("Knoop_barnsteenkoorts"), SubResource("Knoop_vagevuur"), SubResource("Knoop_koud_kunstje"), SubResource("Knoop_lange_adem"), SubResource("Knoop_boze_oog"), SubResource("Knoop_horen_en_zien"), SubResource("Knoop_wilde_jacht"), SubResource("Knoop_korte_preek"), SubResource("Knoop_drie_heren"), SubResource("Knoop_nagelbijter"), SubResource("Knoop_zielbinder"), SubResource("Knoop_kleine_letters"), SubResource("Knoop_mompelen"), SubResource("Knoop_ijsbaan"), SubResource("Knoop_trippen"), SubResource("Knoop_rappe_benen"), SubResource("Knoop_raapnet"), SubResource("Knoop_wijde_streek"), SubResource("Knoop_klompen_uit"), SubResource("Knoop_kruitzak"), SubResource("Knoop_gesmeerde_katrol"), SubResource("Knoop_bestelronde"), SubResource("Knoop_slootjespringer"), SubResource("Knoop_fierljepper"), SubResource("Knoop_bokkesprong"), SubResource("Knoop_kermisvlucht"), SubResource("Knoop_rugwind"), SubResource("Knoop_veerpont"), SubResource("Knoop_wadloper"), SubResource("Knoop_tegenwind"), SubResource("Knoop_elfstedenbenen"), SubResource("Knoop_kort_lontje"), SubResource("Knoop_vuurpijl"), SubResource("Knoop_scherpe_bocht"), SubResource("Knoop_stuiterbal"), SubResource("Knoop_lange_halen"), SubResource("Knoop_zevenmijls"), SubResource("Knoop_vogelvrij"), SubResource("Knoop_luchtsprong"), SubResource("Knoop_sluiproute"), SubResource("Knoop_balrijder"), SubResource("Knoop_evenwicht"), SubResource("Knoop_lange_stok"), SubResource("Knoop_eerste_rondje"), SubResource("Knoop_loopjongen"), SubResource("Knoop_zware_kost"), SubResource("Knoop_ruime_mouw"), SubResource("Knoop_volle_kruik"), SubResource("Knoop_verre_oom"), SubResource("Knoop_mikpunt"), SubResource("Knoop_gulle_gever"), SubResource("Knoop_kruiwagen"), SubResource("Knoop_dienblad"), SubResource("Knoop_handje_helpen"), SubResource("Knoop_dubbele_boterham"), SubResource("Knoop_eerlijk_delen"), SubResource("Knoop_grote_maag"), SubResource("Knoop_kantine"), SubResource("Knoop_fooienpot"), SubResource("Knoop_dubbel_tellen"), SubResource("Knoop_postkoets"), SubResource("Knoop_gloeiwijn"), SubResource("Knoop_restjesdag"), SubResource("Knoop_fuik"), SubResource("Knoop_verlengde_arm"), SubResource("Knoop_vaste_klant"), SubResource("Knoop_rondje_van_de_zaak"), SubResource("Knoop_strakke_lijn"), SubResource("Knoop_kanonnenvoer"), SubResource("Knoop_bodemloos"), SubResource("Knoop_vangnet"), SubResource("Knoop_provisiekast"), SubResource("Knoop_vetrand"), SubResource("Knoop_tekentafel"), SubResource("Knoop_lichte_planken"), SubResource("Knoop_vlijt"), SubResource("Knoop_hoge_kijk"), SubResource("Knoop_vlonderwerk"), SubResource("Knoop_vereelte_duim"), SubResource("Knoop_scherp_gesteld"), SubResource("Knoop_steigerbouw"), SubResource("Knoop_aambeeld"), SubResource("Knoop_diepe_zakken"), SubResource("Knoop_lange_arm"), SubResource("Knoop_zuinig"), SubResource("Knoop_koopmansgeest"), SubResource("Knoop_dikke_muren"), SubResource("Knoop_hamerslag"), SubResource("Knoop_reservedelen"), SubResource("Knoop_spijkers"), SubResource("Knoop_meesterhand"), SubResource("Knoop_waterpas"), SubResource("Knoop_onder_de_tap"), SubResource("Knoop_schietgat"), SubResource("Knoop_vetpot"), SubResource("Knoop_olie"), SubResource("Knoop_noodrantsoen"), SubResource("Knoop_handtekening"), SubResource("Knoop_meesterstuk"), SubResource("Knoop_tijdelijk"), SubResource("Knoop_vestingbouwer"), SubResource("Knoop_weergang"), SubResource("Knoop_derde_verdieping")])

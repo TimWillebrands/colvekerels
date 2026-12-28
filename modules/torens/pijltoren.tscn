@@ -25,7 +25,7 @@ recoil = 0.12
 reload_show_seconds = 0.25
 id = "pijltoren"
 label = "Pijltoren"
-description = "Een houten wachttoren met een grote kruisboog. Goedkoop, snel en altijd raak."
+description = "Een kruisboog op een houten toren. Goedkoop, snel en altijd raak."
 icon = "res://modellen/plaatjes/pijltoren.png"
 unlocked_from_start = true
 cost = 75
@@ -33,6 +33,8 @@ build_seconds = 4.0
 footprint_radius = 1.1
 height = 3.6
 attack_range = 11.0
+stof = "ijzer"
+shots_per_ball = 40
 
 [node name="Vorm" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)

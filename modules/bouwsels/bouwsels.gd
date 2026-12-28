@@ -45,14 +45,16 @@ extends "res://core/module.gd"
 ##
 ## Pieces are a host-owned set that every peer and late joiner sees. Any peer
 ## asks; the host checks again and builds or denies. A set item holds kind,
-## xf, xf2, rek, by and paid.
+## xf, xf2, rek, by and paid, and fixed for a piece that nobody may remove.
 ##
 ## A level can hold pieces that stand from the start: for every node in level
 ## group "bouwwerk" (a `Bouwwerk`: its `kind`, its place and, for a two-point
 ## piece, its far_end()) the host stands that piece when the level loads and
 ## again after "match.reset". Nobody built it (by 0, paid 0), so it is not
 ## announced, costs nothing, needs no unlock and is held to no rule of where
-## a piece may stand. Players join theirs to it and may remove it.
+## a piece may stand. Players join theirs to it and may remove it, unless the
+## node says `fixed`: then the host answers "Dit hoort bij het huis" and X
+## does not offer it.
 ##
 ## Riding (local, each peer for its own kolver): a kolver in the air catches a
 ## zipline's rope when the rope is within reach (on its way up from up to
@@ -999,6 +1001,9 @@ func _host_on_remove(sender: int, data: Variant) -> void:
 		return
 	var item: Dictionary = _set.items[id]
 	var kind := str(item["kind"])
+	if bool(item.get("fixed", false)):
+		ctx.net.send_to(sender, &"bouwsels:denied", {"kind": kind, "reason": "Dit hoort bij het huis"})
+		return
 	var pos: Vector3 = (item["xf"] as Transform3D).origin
 	var kolvers := ctx.service(&"kolvers")
 	var slack := reach_slack if sender != ctx.net.local_id() else 0.0
@@ -1064,7 +1069,7 @@ func _stand_level_pieces() -> void:
 			xf2 = _upright(xf2)
 		_from_level.append(_set.spawn({
 			"kind": kind, "xf": _upright((node as Node3D).global_transform), "xf2": xf2,
-			"rek": null, "by": 0, "paid": 0,
+			"rek": null, "by": 0, "paid": 0, "fixed": bool(node.get(&"fixed")),
 		}))
 
 
@@ -1848,7 +1853,8 @@ func _find_aimed() -> int:
 		return -1
 	var id := int(collider.get_meta(&"structure_id"))
 	var data: Dictionary = _set.items.get(id, {})
-	if data.is_empty() or _nearest(_shaped(str(data["kind"]), data.get("rek")), data["xf"], feet) > reach_for(ctx.net.local_id()):
+	if data.is_empty() or bool(data.get("fixed", false)) \
+			or _nearest(_shaped(str(data["kind"]), data.get("rek")), data["xf"], feet) > reach_for(ctx.net.local_id()):
 		return -1
 	return id
 

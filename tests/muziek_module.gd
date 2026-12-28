@@ -4,8 +4,8 @@ extends "res://core/module.gd"
 ## writes down what it is asked to play, every track of the music module
 ## next to it, and that module itself on a headless peer.
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##     --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##     --level=res://tests/oefenbaan.tscn \
 ##     --with=muziek:res://modules/muziek/muziek.tscn \
 ##     --with=test:res://tests/muziek_module.gd
 ##
@@ -106,6 +106,8 @@ func _module_start() -> void:
 	_tracks()
 	await _module_on_a_headless_peer()
 	_answers()
+	_attack()
+	_hub()
 	if ctx.args.has("muziek-verslag"):
 		var file := FileAccess.open(str(ctx.args["muziek-verslag"]), FileAccess.WRITE)
 		if file != null:
@@ -1288,7 +1290,7 @@ func _module_on_a_headless_peer() -> void:
 	for i in 5:
 		ctx.bus.emit(&"mob.spawned", {"id": i, "kind": &"kaasdief", "pos": Vector3.ZERO})
 	ctx.bus.emit(&"mob.leaked", {"id": 1, "kind": &"kaasdief", "pos": Vector3.ZERO, "steals": 1})
-	ctx.bus.emit(&"waves.cheese", {"left": 10, "max": 20, "lost": 1, "pos": Vector3.ZERO})
+	ctx.bus.emit(&"waves.lost", {"left": 10, "max": 20, "lost": 1, "pos": Vector3.ZERO})
 	music.call(&"play")
 	music.call(&"sting", &"lek")
 	music.call(&"finish", true)
@@ -1321,6 +1323,11 @@ func _answers() -> void:
 		[&"progress.levelup", {"peer": 1, "level": 2}, &"niveau", false],
 		[&"progress.unlocked", {"node": "molenaars", "unlocks": "windmolen"}, &"niveau", false],
 		[&"progress.unlocked", {"node": "gilde", "unlocks": ""}, &"niveau", false],
+		[&"nest.broken", {"label": "Nest", "left": 2, "heart": false}, &"nest", false],
+		[&"tower.fed", {"id": 1, "call": &"raak"}, &"", false],
+		[&"tower.fed", {"id": 1, "call": &"verre"}, &"", false],
+		[&"tower.fed", {"id": 1, "call": &"kanjer"}, &"kanjer", false],
+		[&"race.finished", {"peer": 1, "seconds": 40.0, "best": 40.0}, &"gehaald", false],
 		[&"tower.built", {"id": 1}, &"bouw", true],
 		[&"tower.sold", {"id": 1}, &"sloop", true],
 		[&"treasury.picked", {"amount": 5}, &"oogst", true],
@@ -1330,6 +1337,8 @@ func _answers() -> void:
 	for stuk: Stuk in music.get(&"tracks"):
 		var has := stuk.stingers.map(func(steek: Steek) -> StringName: return steek.id)
 		_check(has.has(&"niveau"), "track %s has no stinger 'niveau'" % stuk.id)
+		for id: StringName in ([&"gehaald"] if HOF.has(str(stuk.id)) else [&"nest", &"kanjer"]):
+			_check(has.has(id), "track %s has no stinger '%s'" % [stuk.id, id])
 		for rest: float in [0.0, 1.0]:
 			var plain: Array = _answered(music, stuk, rest, &"", {})[1]
 			for event: Array in events:
@@ -1363,3 +1372,178 @@ func _answered(music: Object, stuk: Stuk, rest: float, event: StringName, data: 
 	music.set(&"_audible", false)
 	orkest.free()
 	return [said, notes]
+
+
+# --- an attack, and a place that is no match -----------------------------------
+
+class NepAanval extends RefCounted:
+	var now: StringName = &"wacht"
+	var nests: Array[Dictionary] = []
+	func kind() -> StringName: return &"bestorming"
+	func phase() -> StringName: return now
+	func wave_count() -> int: return nests.size()
+	func wave() -> int:
+		return mini(nests.filter(func(nest: Dictionary) -> bool: return nest["down"]).size() + 1, nests.size())
+	func lives() -> int: return 20
+	func lives_max() -> int: return 20
+	func seconds_left() -> float: return 20.0
+	func targets() -> Array[Dictionary]: return nests
+
+
+class NepGeesten extends RefCounted:
+	var posts := {}  # id -> it stands on a post
+	var close: Array = []
+	func ids() -> Array: return posts.keys()
+	func alive_count() -> int: return posts.size()
+	func standing(id: int) -> bool: return posts[id]
+	func in_range(_at: Vector3, _metres: float) -> Array: return close
+
+
+class NepKolvers extends RefCounted:
+	var places := {1: Vector3.ZERO}
+	func peer_ids() -> Array: return places.keys()
+	func kolver_count() -> int: return places.size()
+	func position_of(peer: int) -> Variant: return places.get(peer)
+
+
+## A music module of its own among these services, on an orchestra that only
+## writes down. Move it with _pass().
+func _music_among(services: Dictionary, track: StringName) -> Node:
+	var music: Node = (load("res://modules/muziek/muziek.tscn") as PackedScene).instantiate()
+	var own := Context.new()
+	own.net = ctx.net
+	own.bus = ctx.bus
+	own.args = ctx.args
+	own.headless = true
+	for service_name: StringName in services:
+		own.provide(service_name, services[service_name])
+	music.set(&"ctx", own)
+	add_child(music)
+	music.set_process(false)
+	music.call(&"_module_setup")
+	var dirigent := Dirigent.new()
+	var orkest := NepOrkest.new()
+	music.set(&"_dirigent", dirigent)
+	music.set(&"_orkest", orkest)
+	music.add_child(orkest)
+	music.set(&"track", track)
+	music.call(&"_read_match")
+	music.call(&"play")
+	return music
+
+
+## So many seconds by the clock of the match, and enough of the music to hear it.
+func _pass(music: Node, seconds: float) -> Dictionary:
+	for i in ceili(seconds * 10.0):
+		music.call(&"_process", 0.1)
+	(music.get(&"_orkest") as NepOrkest).advance(TICKS * 4 * 40)
+	return (music.get(&"_dirigent") as Dirigent).state()
+
+
+func _drop_music(music: Node) -> void:
+	music.call(&"_module_teardown")
+	music.queue_free()
+
+
+func _attack() -> void:
+	var aanval := NepAanval.new()
+	for i in 4:
+		aanval.nests.append({"label": "Nest %d" % i, "hp": 100.0, "hp_max": 100.0, "pos": Vector3(100.0 * (i + 1), 0, 0),
+				"down": false, "heart": i == 3, "open": i < 3})
+	var geesten := NepGeesten.new()
+	geesten.posts = {1: true, 2: true, 3: true, 4: true}
+	var kolvers := NepKolvers.new()
+	var music := _music_among({&"waves": aanval, &"mobs": geesten, &"kolvers": kolvers}, &"dwaallicht")
+	var tell := func(phase: StringName) -> void:
+		aanval.now = phase
+		ctx.bus.emit(&"waves.phase", {"phase": phase, "wave": aanval.wave(), "of": 4, "seconds": 20.0 if phase == &"eb" else 0.0})
+
+	var now := _pass(music, 5.0)
+	_check(now["resting"] and int(now["act"]) == 1, "attack: before it begins the music rests in act 1: %s" % [now])
+	_same(music.call(&"state")["inputs"]["alive"], 0, "attack: nests that count as spirits out")
+	# Each nest in turn: the act it is fought in, and the quiet after it.
+	for nest in 3:
+		tell.call(&"vloed")
+		now = _pass(music, 5.0)
+		_same(now["act"], [1, 2, 2][nest], "attack: the act with %d nests broken" % nest)
+		_check(not now["resting"], "attack: a lull while nest %d is fought" % nest)
+		aanval.nests[nest]["down"] = true
+		geesten.posts.erase(nest + 1)
+		geesten.posts[10 + nest] = false  # its last file still walks
+		tell.call(&"eb")
+		for i in 50:
+			music.call(&"_process", 0.1)
+		_check(float((music.get(&"_dirigent") as Dirigent).rest) > 0.9, "attack: no quiet after nest %d, with a file still walking" % nest)
+		_check(float((music.get(&"_dirigent") as Dirigent).progress) < 0.6667, "attack: the last act before the heart")
+	_check(float((music.get(&"_dirigent") as Dirigent).flood_progress) >= 0.6667, "attack: the run-up does not know the heart comes")
+	aanval.nests[3]["open"] = true
+	tell.call(&"vloed")
+	now = _pass(music, 5.0)
+	_same(now["act"], 3, "attack: the act of the heart")
+	var whole: float = (music.get(&"_dirigent") as Dirigent).progress
+	aanval.nests[3]["hp"] = 25.0
+	_pass(music, 1.0)
+	_check(float((music.get(&"_dirigent") as Dirigent).progress) > whole + 0.2, "attack: the finale does not follow the heart")
+
+	# Pressure: far from everything, then at the nest, then in a crowd there.
+	var far := _settled(music)
+	kolvers.places[1] = Vector3(395, 0, 0)
+	var near := _settled(music)
+	geesten.close = [10, 11, 12]
+	var fight := _settled(music)
+	_check(near > far + 0.2, "attack: no more pressure at the nest (%.2f) than far away (%.2f)" % [near, far])
+	_check(fight > near + 0.1, "attack: no more pressure in a fight (%.2f) than near the nest (%.2f)" % [fight, near])
+	_drop_music(music)
+
+	# The same three numbers in a defence are what they were.
+	var plain := _music_among({}, &"dwaallicht")
+	ctx.bus.emit(&"waves.phase", {"phase": &"vloed", "wave": 3, "of": 6, "seconds": 0.0})
+	_pass(plain, 1.0)
+	_check(is_equal_approx(float((plain.get(&"_dirigent") as Dirigent).progress), 2.5 / 6.0), "defence: progress in wave 3 of 6 is %.3f" % (plain.get(&"_dirigent") as Dirigent).progress)
+	_drop_music(plain)
+
+
+## The pressure once it has had the time to get where it goes.
+func _settled(music: Node) -> float:
+	music.set(&"_quick", 0.0)
+	music.set(&"_memory", 0.0)
+	for i in 200:
+		music.call(&"_process", 0.1)
+	return (music.get(&"_dirigent") as Dirigent).pressure
+
+
+func _hub() -> void:
+	var geesten := NepGeesten.new()
+	geesten.posts = {1: true, 2: true}
+	var kolvers := NepKolvers.new()
+	var music := _music_among({&"mobs": geesten, &"kolvers": kolvers}, &"gildehof")
+	var alone := _settled(music)
+	var now := _pass(music, 1.0)
+	_check(now["resting"], "hub: no calm with nobody running, only targets on the range")
+	for peer in 4:
+		kolvers.places[peer + 1] = Vector3.ZERO
+	_check(_settled(music) > alone + 0.15, "hub: company does not make it livelier")
+	kolvers.places = {1: Vector3.ZERO}
+	ctx.bus.emit(&"race.started", {"peer": 1})
+	now = _pass(music, 2.0)
+	_check(not now["resting"], "hub: a race is no dance")
+	ctx.bus.emit(&"race.checkpoint", {"peer": 1, "order": 2, "of": 4, "seconds": 70.0})
+	var slow := _paced(music)
+	ctx.bus.emit(&"race.checkpoint", {"peer": 2, "order": 2, "of": 4, "seconds": 22.0})
+	var quick := _paced(music)
+	_check(quick > slow + 0.3, "hub: a fast run (%.2f) is not more than a slow one (%.2f)" % [quick, slow])
+	ctx.bus.emit(&"race.finished", {"peer": 1, "seconds": 140.0, "best": 140.0})
+	ctx.bus.emit(&"race.finished", {"peer": 2, "seconds": 45.0, "best": 45.0})
+	now = _pass(music, 4.0)
+	_check(not now["resting"], "hub: the dance stops at the bell")
+	now = _pass(music, 12.0)
+	_check(now["resting"], "hub: the dance does not end after the race")
+	_drop_music(music)
+
+
+func _paced(music: Node) -> float:
+	music.set(&"_quick", 0.0)
+	music.set(&"_memory", 0.0)
+	for i in 100:
+		music.call(&"_process", 0.1)
+	return (music.get(&"_dirigent") as Dirigent).pressure

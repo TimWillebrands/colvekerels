@@ -1,11 +1,11 @@
 extends "res://core/module.gd"
 ## Prints what this peer sees of a match every few seconds, to compare a host
-## with its clients by eye or with a script (tests/kaasmarkt_net.sh):
+## with its clients by eye or with a script (tests/spel_net.sh):
 ##
 ##   --with=kijk:res://tests/kijk_module.gd [--kijk-elke=5] [--kijk-ambacht=bouwkundige]
 ##
 ## One line per look, at the same tick of the host on every peer: KIJK t=<host seconds> wave=...
-## phase=... cheeses=... coins=... towers=... spirits=... kolvers=... A client
+## phase=... lives=... coins=... towers=... spirits=... kolvers=... A client
 ## may pick a class with --kijk-ambacht, to see that it reaches everyone.
 
 var _every := 5
@@ -45,11 +45,11 @@ func _process(delta: float) -> void:
 		peers.sort()
 		for peer in peers:
 			who.append("%d:%s" % [peer, str(classes.class_of(peer))])
-	print("KIJK t=%d wave=%s phase=%s cheeses=%s coins=%s towers=%s spirits=%s kolvers=%s" % [
+	print("KIJK t=%d wave=%s phase=%s lives=%s coins=%s towers=%s spirits=%s kolvers=%s" % [
 		now,
 		str(waves.wave()) if waves != null else "?",
 		str(waves.phase()) if waves != null else "?",
-		str(waves.cheeses()) if waves != null else "?",
+		str(waves.lives()) if waves != null else "?",
 		str(treasury.coins()) if treasury != null else "?",
 		str(towers.count()) if towers != null else "?",
 		str(mobs.alive_count()) if mobs != null and mobs.has_method("alive_count") else "?",

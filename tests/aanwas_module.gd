@@ -2,8 +2,8 @@ extends "res://core/module.gd"
 ## Checks the progression module on its own (offline host). It stands in for
 ## the spirits, towers, purse and waves by emitting their bus events itself.
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##       --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##       --level=res://tests/oefenbaan.tscn \
 ##       --with=ambachten:res://modules/ambachten/ambachten.tscn \
 ##       --with=aanwas:res://modules/aanwas/aanwas.tscn \
 ##       --with=test:res://tests/aanwas_module.gd
@@ -48,6 +48,10 @@ const KNOWN_KEYS: Array[String] = [
 	"bouw.korting", "bouw.tempo", "bouw.toren_schade", "bouw.toren_bereik", "bouw.toren_tempo",
 	"bouwsel.korting", "bouwsel.bereik", "tokkel.haak", "tokkel.snelheid", "springplank.kracht",
 	"loop.snelheid", "loop.sprong", "loop.raap", "loop.dras", "knal.herladen", "knal.ladingen",
+	"bal.vuur", "bal.vorst", "bal.barn", "slag.ketting", "slag.jacht", "slag.drieling", "ziel.voer",
+	"loop.luchtsprong", "loop.polsstok", "kunst.balrijden", "kunst.meeslag",
+	"voer.waarde", "voer.ver", "voer.delen", "voer.gloei", "voer.rondje",
+	"toren.vang", "toren.lading", "toren.nood", "toren.meesterstuk", "molen.tempo",
 ]
 
 
@@ -202,16 +206,11 @@ func _run() -> void:
 	_expect("jumps as high as the mods say", absf(jump_after / jump_before - (1.0 + sprong_after) / (1.0 + sprong_before)) < 0.08,
 			"%.2f m vs %.2f m" % [jump_after, jump_before])
 
-	# The team: points from waves, nodes in order and within the purse.
-	_expect("no team points yet", progress.team_points() == 0, progress.team_points())
+	# The team: one point to begin with, more from waves; nodes in order,
+	# within the purse, and one of each choice.
+	_expect("one team point to begin with", progress.team_points() == 1, progress.team_points())
 	_expect("windmolen locked", not progress.unlocked("windmolen"), progress.unlocked("windmolen"))
 	_expect("pijltoren open", progress.unlocked("pijltoren"), progress.unlocked("pijltoren"))
-	progress.request_team_node("windmolen")
-	await _ticks(2)
-	_expect("cannot buy without points", not progress.unlocked("windmolen"), progress.team_points())
-	ctx.bus.emit(&"waves.cleared", {"wave": 1, "of": 6, "flawless": true})
-	await _ticks(2)
-	_expect("flawless wave gives 2", progress.team_points() == 2, progress.team_points())
 	progress.request_team_node("stormwieken")
 	await _ticks(2)
 	_expect("stormwieken needs the windmolen", not _node(progress, "stormwieken")["bought"], progress.team_points())
@@ -220,46 +219,44 @@ func _run() -> void:
 	await _ticks(2)
 	_expect("windmolen unlocked", progress.unlocked("windmolen"), progress.team_points())
 	_expect("progress.unlocked told", _unlocked == ["windmolen"], _unlocked)
-	_expect("one team point left", progress.team_points() == 1, progress.team_points())
-	_expect("stormwieken available now", _node(progress, "stormwieken")["available"], "")
+	_expect("the point is spent", progress.team_points() == 0, progress.team_points())
 	progress.request_team_node("stormwieken")
 	await _ticks(2)
-	_near("windmill push for everyone", mods.total(me, &"toren.windmolen.kracht"), 0.4)
-	_near("and on the team", mods.total(0, &"toren.windmolen.kracht"), 0.4)
-	ctx.bus.emit(&"waves.cleared", {"wave": 2, "of": 6, "flawless": false})
+	_expect("cannot buy without points", not _node(progress, "stormwieken")["bought"], progress.team_points())
+	for number in 9:
+		ctx.bus.emit(&"waves.cleared", {"wave": number + 1, "of": 9, "flawless": number == 0})
 	await _ticks(2)
-	_expect("plain wave gives 1", progress.team_points() == 1, progress.team_points())
+	_expect("a point a wave", progress.team_points() == 9, progress.team_points())
+	_expect("the other two of the choice are closed", _node(progress, "ijspegeltoren")["closed"] and _node(progress, "vuurbaak")["closed"], "")
 	progress.request_team_node("ijspegeltoren")
 	await _ticks(2)
-	_expect("ijspegeltoren costs 2", not progress.unlocked("ijspegeltoren"), progress.team_points())
-	progress.request_team_node("windmolen")
+	_expect("and cannot be bought", not progress.unlocked("ijspegeltoren") and progress.team_points() == 9, progress.team_points())
+	_expect("donderbus waits for an upgrade", not _node(progress, "donderbus")["available"], "")
+	progress.request_team_node("stormwieken")
 	await _ticks(2)
-	_expect("cannot buy twice", progress.team_points() == 1, progress.team_points())
-	ctx.bus.emit(&"waves.cleared", {"wave": 3, "of": 6, "flawless": false})
+	_near("windmill push for everyone", mods.total(me, &"toren.windmolen.kracht"), 0.5)
+	_near("and on the team", mods.total(0, &"toren.windmolen.kracht"), 0.5)
+	_expect("any one upgrade opens the next step", _node(progress, "donderbus")["available"] and _node(progress, "blijde")["available"], "")
+	progress.request_team_node("blijde")
 	await _ticks(2)
-	progress.request_team_node("ijspegeltoren")
+	_expect("blijde for two points", progress.unlocked("blijde") and progress.team_points() == 6, progress.team_points())
+	progress.request_team_node("blijde")
 	await _ticks(2)
-	_expect("ijspegeltoren unlocked", progress.unlocked("ijspegeltoren"), progress.team_points())
+	_expect("cannot buy twice", progress.team_points() == 6, progress.team_points())
 
-	# The guild unlocks building pieces the same way.
-	_expect("tokkelbaan locked", not progress.unlocked("tokkelbaan") and not progress.unlocked("springplank"), "")
+	# The guild unlocks building pieces the same way, several at once too.
+	_expect("the ways are locked", not progress.unlocked("tokkelbaan") and not progress.unlocked("springplank") and not progress.unlocked("glijbaan"), "")
 	_expect("vlonder open", progress.unlocked("vlonder"), "")
-	ctx.bus.emit(&"waves.cleared", {"wave": 4, "of": 6, "flawless": true})
-	ctx.bus.emit(&"waves.cleared", {"wave": 5, "of": 6, "flawless": true})
+	progress.request_team_node("glijbanen")
 	await _ticks(2)
-	progress.request_team_node("tokkelhaak")
+	_expect("one node opens every slide", progress.unlocked("glijbaan") and progress.unlocked("glijbaan_bocht"), progress.team_points())
+	_expect("and closes the other ways", _node(progress, "tokkelbaan")["closed"], "")
+	progress.request_team_node("boenwas")
+	progress.request_team_node("open_gilde")
 	await _ticks(2)
-	_expect("tokkelhaak needs the tokkelbaan", not _node(progress, "tokkelhaak")["bought"], progress.team_points())
-	progress.request_team_node("tokkelbaan")
-	await _ticks(2)
-	_expect("tokkelbaan unlocked", progress.unlocked("tokkelbaan"), progress.team_points())
-	_expect("progress.unlocked says what", _unlocked.back() == "tokkelbaan", _unlocked)
-	progress.request_team_node("tokkelhaak")
-	await _ticks(2)
-	_near("the hook for everyone", mods.total(me, &"tokkel.haak"), 1.0)
-	progress.request_team_node("veerkracht")
-	await _ticks(2)
-	_expect("veerkracht needs the springplank", not _node(progress, "veerkracht")["bought"], progress.team_points())
+	_expect("open gilde opens them after all", progress.unlocked("tokkelbaan") and progress.unlocked("springplank"), progress.team_points())
+	_expect("the whole tree can be drawn: a place for every node",
+			_places(progress.team_nodes()) == (progress.team_nodes() as Array).size(), _places(progress.team_nodes()))
 
 	# Starting over keeps the class and its start, nothing else.
 	ctx.bus.emit(&"match.reset", {})
@@ -267,10 +264,58 @@ func _run() -> void:
 	_expect("reset level", progress.level(me) == 1 and progress.points(me) == 1, progress.level(me))
 	_expect("reset web: the bouwkundige's start only", _held(progress, me) == [bouwkundige_start], _held(progress, me))
 	_same_mods("reset mods: the start's", mods.sources(me).get("web", {}), _web_mods(bouwkundige_start))
-	_expect("reset team", progress.team_points() == 0 and not progress.unlocked("windmolen"), progress.team_points())
+	_expect("reset team", progress.team_points() == 1 and not progress.unlocked("windmolen"), progress.team_points())
 	_near("reset team mods", mods.total(me, &"toren.windmolen.kracht") + mods.total(me, &"tokkel.haak"), 0.0)
 	_expect("reset unlocks", not progress.unlocked("tokkelbaan"), "")
+	await _run_goes_on(aanwas, progress, me)
 	_finish("")
+
+
+class NepVeldtocht extends RefCounted:
+	var going := {"active": true, "id": 7, "points": 5, "team_points": 4}
+
+	func run() -> Dictionary:
+		return going
+
+
+## A run: what everybody learned goes along to the next level, starting a level
+## over gives back what they had on arriving, and the hub takes it all.
+func _run_goes_on(aanwas: Node, progress: Object, me: int) -> void:
+	var campaign := NepVeldtocht.new()
+	ctx.provide(&"campaign", campaign)
+	aanwas.call(&"_host_arrive")
+	aanwas.call(&"_host_settle", me)
+	await _ticks(2)
+	_expect("a run that starts late gets its advance", progress.points(me) == 6 and progress.team_points() == 5, [progress.points(me), progress.team_points()])
+	progress.request_team_node("windmolen")
+	var start := _start(progress, me, "bouwkundige")
+	var next: String = _links(progress.web_nodes(me))[start][0]
+	progress.request_web_node(next)
+	await _ticks(2)
+	aanwas.call(&"_host_pack")
+	aanwas.call(&"_host_arrive")
+	aanwas.call(&"_host_settle", me)
+	await _ticks(2)
+	_expect("the next level takes it up", _held(progress, me).has(next) and progress.points(me) == 5 and progress.unlocked("windmolen"), [_held(progress, me), progress.points(me)])
+	progress.request_team_node("stormwieken")
+	ctx.bus.emit(&"mob.hit", {"id": 5, "kind": "bullebak", "pos": Vector3.ZERO, "amount": 3000.0, "by": me, "source": &"bal", "left": 0.0})
+	await _seconds(0.5)
+	_expect("something to lose", progress.points(me) > 5 and _node(progress, "stormwieken")["bought"], progress.points(me))
+	ctx.bus.emit(&"match.reset", {})
+	await _ticks(3)
+	_expect("starting over gives back the arrival", _held(progress, me).has(next) and progress.points(me) == 5
+			and progress.unlocked("windmolen") and not _node(progress, "stormwieken")["bought"], [_held(progress, me), progress.points(me)])
+	campaign.going["active"] = false
+	aanwas.call(&"_host_pack")
+	_expect("back in the hub nothing is kept", not ctx.session.has("aanwas"), ctx.session.keys())
+
+
+## How many different places the nodes have.
+func _places(nodes: Array) -> int:
+	var seen := {}
+	for node: Dictionary in nodes:
+		seen["%s %s" % [node["keten"], node["pos"]]] = true
+	return seen.size()
 
 
 ## id -> every id joined to it, both ways.

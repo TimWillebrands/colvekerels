@@ -10,7 +10,7 @@ set -u
 . "$(dirname "$0")/net.sh"
 WITH="--with=reis:res://tests/reis_module.gd"
 
-host client@60,late@420 --ruleset=res://tests/reis_a.tscn --level=res://tests/kaasmarkt_baan.tscn "$WITH" --reis=host --quit-after=60
+host client@60,late@420 --ruleset=res://tests/reis_a.tscn --level=res://tests/oefenbaan.tscn "$WITH" --reis=host --quit-after=60
 join client "$WITH" --reis=client --quit-after=55
 join late "$WITH" --reis=late --quit-after=50
 finish "^\[reis\]|^REIS"

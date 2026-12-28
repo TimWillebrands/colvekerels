@@ -39,7 +39,7 @@ ghost, see bouwsels.md.)
 
 ## How to get to it (user POV)
 
-- In kaasmarkt, after picking a class (the mouse must be captured), hold `Q`.
+- In oefenspel, after picking a class (the mouse must be captured), hold `Q`.
 - Move the mouse toward a group, on toward one of its cards, and let go.
 - Or steer to a group and press the number on the card. The wheel opens on the group of the kind
   taken last, so for the same kind again `Q` and its number are enough.
@@ -48,7 +48,7 @@ ghost, see bouwsels.md.)
 
 Preconditions:
 
-- A kaasmarkt run with a class chosen (`tap 1`).
+- An oefenspel run with a class chosen (`tap 1`).
 - Proven scenario: `scenarios/bouwwiel.txt`, also with `VERIFY_SIZE=1280x720`. A group of six:
   `scenarios/bouwwiel_zes.txt`, whose `# args:` line adds a stand-in (`zes_torens.gd`) with three
   more towers that build nothing.

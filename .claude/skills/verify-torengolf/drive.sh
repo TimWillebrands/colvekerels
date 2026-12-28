@@ -13,7 +13,7 @@
 #       143/137 driver never got ready (see godot.log for SCRIPT ERROR), other = crash.
 # A scenario may name game arguments of its own on lines "# args: ARG ...", such
 # as a stand-in module to add; they come before the ones on the command line.
-# When neither names a --ruleset, it plays kaasmarkt, not the hub the game itself
+# When neither names a --ruleset, it plays tests/oefenspel.tscn, not the hub the game itself
 # starts in. The campaign keeps no save file and brings nobody back to the hub after
 # a win, unless they say otherwise (--veldtocht-terug=1): the last one counts.
 # GODOT overrides the binary. VERIFY_SIZE (default 1600x900) is the size of the
@@ -54,7 +54,7 @@ if [[ ! -f "$REPO/.godot/global_script_class_cache.cfg" ]]; then
 fi
 
 read -r -a OWN <<< "$(sed -n 's/^# args: //p' "$SCENARIO" | tr '\n' ' ')"
-RULESET=(--ruleset=kaasmarkt)
+RULESET=(--ruleset=res://tests/oefenspel.tscn)
 for arg in "${OWN[@]}" "$@"; do
 	[[ "$arg" == --ruleset=* ]] && RULESET=()
 done

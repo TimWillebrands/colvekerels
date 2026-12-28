@@ -32,6 +32,9 @@ extends "res://modules/kolvers/figuur.gd"
 ##
 ## The parts are the nodes of the model, by name. This script scales and
 ## shifts the parts (meshes), never the joints, so the clips stay as they are.
+## More parts come from `more_parts`, a model that is a shelf of parts: each of
+## its nodes hangs on the part `hangs_on` names, whose place is its origin, and
+## moves and widens along with it. Where it lies on the shelf does not matter.
 ## A hat is a model whose origin is the middle of the head at `hat_line`; it
 ## hangs on the head joint and is as wide as the head.
 
@@ -63,7 +66,7 @@ const COAT := "jas"
 	"OorL": 4, "OorR": 4, "Haar": 4,
 	"Kraag": 6, "Knopen": 6,
 	"Snor": 8,
-	"Mokerkop": 0, "Blad": 0, "Kolfkop": 0,
+	"Mokerkop": 0, "Blad": 0, "Kolfkop": 0, "Wichelkop": 0, "Lepel": 0,
 }
 ## The parts this class has from the start: its tool.
 @export var kit: PackedStringArray = []
@@ -97,7 +100,56 @@ const COAT := "jas"
 	"gildeketen": PackedStringArray(["Gildeketen"]),
 	"buidel": PackedStringArray(["Buidel"]),
 	"meetlat": PackedStringArray(["Meetlat"]),
+	"kniestuk": PackedStringArray(["KniestukL", "KniestukR"]),
+	"elleboog": PackedStringArray(["ElleboogstukL", "ElleboogstukR"]),
+	"lint": PackedStringArray(["Lint"]),
+	"lapje": PackedStringArray(["LapjeVoor", "LapjeAchter"]),
+	"beenriem": PackedStringArray(["Beenriem"]),
+	"kwast": PackedStringArray(["Kwast"]),
+	"veer": PackedStringArray(["Veer"]),
+	"kaphandschoen": PackedStringArray(["KaphandschoenL", "KaphandschoenR"]),
+	"vuurpot": PackedStringArray(["Vuurpot"]),
+	"amulet": PackedStringArray(["Amulet"]),
+	"ijskraag": PackedStringArray(["IJskraag"]),
+	"touwrol": PackedStringArray(["Touwrol"]),
+	"kruiken": PackedStringArray(["KruikL", "KruikR"]),
+	"posthoorn": PackedStringArray(["Posthoorn"]),
+	"broodmand": PackedStringArray(["Broodmand"]),
+	"kogelrek": PackedStringArray(["Kogelrek"]),
+	"ketting": PackedStringArray(["Ketting"]),
+	"gewei": PackedStringArray(["Gewei"]),
+	"kandelaar": PackedStringArray(["Kandelaar"]),
+	"zielenkooi": PackedStringArray(["Zielenkooi"]),
+	"zevenmijlslaarzen": PackedStringArray(["ZevenmijlsL", "ZevenmijlsR"]),
+	"zeiljas": PackedStringArray(["Zeiljas"]),
+	"tonrug": PackedStringArray(["Tonrug"]),
+	"kanonloop": PackedStringArray(["Kanonloop"]),
+	"vangnet": PackedStringArray(["Vangnet"]),
+	"mars": PackedStringArray(["Mars"]),
+	"gereedschap": PackedStringArray(["Gereedschap"]),
+	"kantelen": PackedStringArray(["KanteelL", "KanteelR"]),
 }
+@export_subgroup("More parts")
+## A model whose nodes are parts the doll's own model lacks: tools, and what
+## the web dresses it in (art/kolver_delen-NN.crocotile).
+@export var more_parts: PackedScene
+## What each of those parts hangs on: the name of the part (of the model, not
+## a joint) whose place and turn is its origin.
+@export var hangs_on: Dictionary[String, String] = {
+	"Wichelkop": "Kolfkop", "Lepel": "Kolfkop",
+	"KniestukL": "SchachtL", "KniestukR": "SchachtR",
+	"ElleboogstukL": "OnderL", "ElleboogstukR": "OnderR",
+	"Lint": "BovenL", "LapjeVoor": "Romp", "LapjeAchter": "Romp",
+	"Beenriem": "BeenR", "Kwast": "Romp", "Veer": "Romp",
+	"KaphandschoenL": "OnderL", "KaphandschoenR": "OnderR",
+	"Vuurpot": "Romp", "Amulet": "Romp", "IJskraag": "Romp", "Touwrol": "Romp",
+	"KruikL": "Romp", "KruikR": "Romp", "Posthoorn": "Romp", "Broodmand": "Romp",
+	"Kogelrek": "Romp", "Ketting": "Romp", "Gewei": "Romp", "Kandelaar": "Romp",
+	"Zielenkooi": "Romp", "ZevenmijlsL": "LaarsL", "ZevenmijlsR": "LaarsR",
+	"Zeiljas": "Romp", "Tonrug": "Romp", "Kanonloop": "Romp", "Vangnet": "Romp",
+	"Mars": "Romp", "Gereedschap": "Romp", "KanteelL": "Romp", "KanteelR": "Romp",
+}
+@export_subgroup("")
 ## The limbs a node can lend an accent: a name -> the parts it makes thicker
 ## (0.1 is a tenth) or leaner (-0.1).
 @export var accents: Dictionary[String, PackedStringArray] = {
@@ -162,6 +214,11 @@ const COAT := "jas"
 ## How far up the model's head a hat sits, in metres on the model's head.
 @export_range(0.0, 0.5, 0.005) var hat_line := 0.285
 
+@export_group("Without a player")
+## What a doll that stands somewhere as scenery shows, in the words of
+## show_traits(): {"taken": 12, "face": 3, "shows": {"sjaal": 1.0}, "hat": a scene}.
+@export var starts_as: Dictionary = {}
+
 var _traits: Dictionary = {}
 ## show_traits() was called since the doll stands in the scene.
 var _told := false
@@ -186,11 +243,40 @@ var _flow: Tween
 
 func _ready() -> void:
 	super()
+	_hang_more_parts()
 	for node in find_children("*", "Node3D", true, false):
 		_parts[String(node.name)] = node
 		_rest[String(node.name)] = (node as Node3D).transform
 	_make_paints()
+	if _traits.is_empty():
+		_traits = starts_as.duplicate()
 	_show(false)
+
+
+## Takes the parts off the shelf and hangs each on the part it goes with.
+func _hang_more_parts() -> void:
+	if more_parts == null:
+		return
+	var shelf := more_parts.instantiate()
+	var listed := _listed()
+	for part_name: String in hangs_on:
+		var part := shelf.find_child(part_name, true, false) as Node3D
+		var place := find_child(hangs_on[part_name], true, false) as Node3D
+		if part == null or place == null:
+			push_warning("[pop] no part %s, or nothing called %s to hang it on" % [part_name, hangs_on[part_name]])
+			continue
+		part.get_parent().remove_child(part)
+		part.owner = null
+		if listed.has(String(place.name)):
+			# That part can be out of sight, and would take this one with it.
+			place.get_parent().add_child(part)
+			part.transform = place.transform.orthonormalized()
+		else:
+			# Metres on the shelf are metres on the doll, however the place is scaled.
+			place.add_child(part)
+			part.transform = Transform3D(Basis.from_scale(Vector3.ONE / place.basis.get_scale()), Vector3.ZERO)
+		part.visible = false
+	shelf.free()
 
 
 ## What is known of the player whose doll this is: see the top of this file.

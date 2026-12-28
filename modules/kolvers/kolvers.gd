@@ -46,6 +46,12 @@ extends "res://core/module.gd"
 ##                                             times nearer; 1 is as it was. The
 ##                                             mouse turns it as much slower
 ##   local_zoom() -> float                     how many times nearer it is now
+##   crouched_of(peer_id) -> bool              newest known, on any peer
+##   aim_of(peer_id) -> {yaw, pitch} or {}     newest known, on any peer
+##   velocity_of(peer_id) -> Vector3           newest known, on any peer
+##   dazed_left(peer_id) -> float              seconds a kolver is still dazed
+##   part_of(peer_id, name) -> Node3D or null  this peer only: a node of that
+##                                             kolver's figure, to hold on to
 ##   drawn_position_of(peer_id) -> Vector3 or null   where this peer draws
 ##                                             that kolver now: a remote one is
 ##                                             drawn a little in the past
@@ -55,11 +61,14 @@ extends "res://core/module.gd"
 ## pitch}. The kolver moves to `pos`, stopping at solid things (that also
 ## ends the ride), takes `vel`, and on `done` moves by itself again with
 ## `vel`. A carried kolver streams as in the air.
-## Bus: emits "kolver.spawned" {peer, local}; reacts to "world.blast", to
+## Bus: emits "kolver.spawned" {peer, local} and, for the local kolver only,
+## "kolver.airjumped" {peer, pos}; reacts to "kolver.dazed" {peer, seconds,
+## by} (every peer: the figure sways that long), to "world.blast", to
 ## "arena.loaded" and to "mods.changed": the local kolver's run speed and jump
 ## height read the "mods" service keys "loop.snelheid" and "loop.sprong"
 ## (fractions), and "loop.dras" raises the bog's share of run speed:
-## bog_speed * (1 + loop.dras), at most all of it. Without a "mods" service
+## bog_speed * (1 + loop.dras), at most all of it. "loop.luchtsprong" is how many
+## times it can jump again in the air. Without a "mods" service
 ## no bonus applies.
 ##
 ## The bog: ground in level group "drassig" (a boggy Veld) that no piece in
@@ -134,7 +143,12 @@ const BOG_GROUP := &"drassig"
 	"stroke.swung": PackedStringArray(["peer", "slag"]),
 	"stroke.struck": PackedStringArray(["peer", "slag"]),
 	"tower.built": PackedStringArray(["by", "bouw"]),
+	"arts.launched": PackedStringArray(["by", "slag"]),
 }
+@export_group("In the air")
+## A press of the jump key this close above the ground, falling, waits for the
+## landing instead of spending a jump in the air ("loop.luchtsprong").
+@export_range(0.0, 3.0, 0.05) var air_jump_floor := 0.6
 
 var _set: ReplicatedSet
 var _kolvers: Dictionary = {}  # peer id -> Kolver
@@ -143,6 +157,7 @@ var _brain: RefCounted
 var _spawned := 0
 var _looks: Dictionary = {}  # peer id -> PackedScene
 var _traits: Dictionary = {}  # peer id -> {trait: value}, see set_traits()
+var _dazed: Dictionary = {}  # peer id -> seconds left
 ## Pieces of the level that make ground firm, from the arena.
 var _firm_ground: Array = []
 
@@ -162,6 +177,7 @@ func _module_setup() -> void:
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
 	ctx.bus.on(&"mods.changed", _on_mods_changed)
 	ctx.bus.on(&"stroke.windup", _on_windup)
+	ctx.bus.on(&"kolver.dazed", _on_dazed)
 	for event: String in gestures:
 		var how := gestures[event]
 		if how.size() >= 2:
@@ -184,7 +200,8 @@ func _module_teardown() -> void:
 		ctx.net.peer_left.disconnect(_host_remove)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_come_round(delta)
 	if ctx != null and not ctx.headless:
 		_stir_bogs()
 
@@ -262,6 +279,37 @@ func local_zoom() -> float:
 func drawn_position_of(peer_id: int) -> Variant:
 	var kolver := _kolvers.get(peer_id) as Kolver
 	return kolver.global_position if kolver != null else null
+
+
+func crouched_of(peer_id: int) -> bool:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	return kolver != null and kolver.crouched
+
+
+func aim_of(peer_id: int) -> Dictionary:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	if kolver == null:
+		return {}
+	if kolver.is_local or kolver.net_state.is_empty():
+		return {"yaw": kolver.yaw, "pitch": kolver.pitch}
+	return {"yaw": kolver.net_state["yaw"], "pitch": kolver.net_state["pitch"]}
+
+
+func velocity_of(peer_id: int) -> Vector3:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	if kolver == null:
+		return Vector3.ZERO
+	return kolver.velocity if kolver.is_local else kolver.net_state.get("vel", Vector3.ZERO)
+
+
+func dazed_left(peer_id: int) -> float:
+	return float(_dazed.get(peer_id, 0.0))
+
+
+func part_of(peer_id: int, part_name: String) -> Node3D:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	var figure := kolver.figure() if kolver != null else null
+	return figure.find_child(part_name, true, false) as Node3D if figure != null else null
 
 
 func on_bog_local() -> bool:
@@ -375,8 +423,12 @@ func _on_spawn(set_id: int, data: Dictionary) -> void:
 		kolver.set_look(_looks[peer_id])
 	if _traits.has(peer_id):
 		kolver.show_traits(_traits[peer_id])
+	if dazed_left(peer_id) > 0.0:
+		kolver.show_dazed(true)
 	if is_local:
 		kolver.firm_ground = _firm_ground
+		kolver.air_jumped.connect(func() -> void:
+			ctx.bus.emit(&"kolver.airjumped", {"peer": peer_id, "pos": kolver.global_position}))
 		_retune_local()
 	ctx.bus.emit(&"kolver.spawned", {"peer": peer_id, "local": is_local})
 
@@ -391,6 +443,7 @@ func _on_despawn(set_id: int) -> void:
 			_set_ids.erase(peer_id)
 			_looks.erase(peer_id)
 			_traits.erase(peer_id)
+			_dazed.erase(peer_id)
 
 
 # --- streams ---------------------------------------------------------------
@@ -498,6 +551,26 @@ func _on_windup(data: Dictionary) -> void:
 		kolver.windup = clampf(float(data.get("charge", 0.0)), 0.0, 1.0)
 
 
+func _on_dazed(data: Dictionary) -> void:
+	var peer_id := int(data.get("peer", 0))
+	_dazed[peer_id] = maxf(dazed_left(peer_id), float(data.get("seconds", 0.0)))
+	var kolver := _kolvers.get(peer_id) as Kolver
+	if kolver != null:
+		kolver.show_dazed(dazed_left(peer_id) > 0.0)
+
+
+## Every dazed kolver is a little less so.
+func _come_round(delta: float) -> void:
+	for peer_id: int in _dazed.keys():
+		_dazed[peer_id] -= delta
+		if _dazed[peer_id] > 0.0:
+			continue
+		_dazed.erase(peer_id)
+		var kolver := _kolvers.get(peer_id) as Kolver
+		if kolver != null:
+			kolver.show_dazed(false)
+
+
 func _on_gesture_event(data: Dictionary, peer_key: String, gesture_name: StringName) -> void:
 	gesture(int(data.get(peer_key, 0)), gesture_name)
 
@@ -520,9 +593,11 @@ func _retune_local() -> void:
 	tuning.bog_speed = bog_speed
 	tuning.bog_jump = bog_jump
 	tuning.bog_landing_keep = bog_landing_keep
+	tuning.air_jump_floor = air_jump_floor
 	var mods := ctx.service(&"mods")
 	if mods != null and mods.has_method("total"):
 		var me := ctx.net.local_id()
+		tuning.air_jumps = maxi(roundi(float(mods.total(me, &"loop.luchtsprong"))), 0)
 		tuning.speed_bonus = float(mods.total(me, &"loop.snelheid"))
 		tuning.jump_bonus = float(mods.total(me, &"loop.sprong"))
 		tuning.bog_bonus = float(mods.total(me, &"loop.dras"))

@@ -47,10 +47,10 @@ and why it can or cannot be taken.
 
 Preconditions:
 
-- A kaasmarkt run with a class chosen. The player starts with 1 point and holds their start.
+- An oefenspel run with a class chosen. The player starts with 1 point and holds their start.
 
 Proven scenarios: `scenarios/gildetafel.txt` (the table, on `tests/gildetafel_baan.tscn`) and
-`scenarios/boek.txt` (no table, on `tests/kaasmarkt_baan.tscn`).
+`scenarios/boek.txt` (no table, on `tests/oefenbaan.tscn`).
 
 - **At the table.** `face` it, `down W`, `until book_open == true 5`, `up W`. After `tap ESC` the
   book stays closed; `walkto` away, `wait 1` and come back opens it again.

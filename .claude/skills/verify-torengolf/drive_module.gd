@@ -19,6 +19,7 @@ extends "res://core/module.gd"
 ##   point X Y                    move the pointer to window pixel X, Y (hovers what is there)
 ##   point web ID                 move the pointer over node ID of the book's growth web, where it is
 ##                                drawn now (reads the map only to find that spot, like `aim`)
+##   point gilde ID               the same in the guild tree on the book's second leaf
 ##   point control NAME           move the pointer to the middle of the visible control with that node
 ##                                name, such as Hoed_theepot (a card on the hat rack) or AnderGezicht
 ##   mouse left|right down|up     hold or let go of a mouse button
@@ -28,6 +29,7 @@ extends "res://core/module.gd"
 ##                                is half a turn; +DY looks down)
 ##   face X Z                     one mouse motion that turns the kolver toward world point X, Z
 ##   aim X Y Z                    one mouse motion that puts the crosshair on world point X, Y, Z
+##   aim mob                      the same, on the spirit nearest to the kolver
 ##   walkto X Z [SECONDS]         hold W and steer with the mouse, let go in time to stop there, and step
 ##                                again if it stopped short or went past; ends at rest, as a rule within
 ##                                0.3 m (it may then look back at X, Z: `face` next). Not at rest within
@@ -85,6 +87,10 @@ extends "res://core/module.gd"
 ##   (veldtocht: a campaign adds campaign_at: hub or the chapter's id, campaign_won: the chapters
 ##   won, campaign_to: where the countdown leads, "hub", a chapter or "", campaign_seconds,
 ##   campaign_gates: id=state of each, campaign_story: the story sheet is in sight; and ruleset)
+##   (map_open: the map table's screen is in sight; towers_hungry and
+##   towers_load: towers with nothing left, and the shots all of them hold;
+##   nests: how many still stand in an attack, heart_open; agenda: the id of
+##   the point the agenda is at, "" when there is none, agenda_have)
 ##   quit                         exit 0 if every expect held, else 1
 ##
 ## A scenario goes on when the game travels to another ruleset (ctx.travel):
@@ -242,6 +248,7 @@ func _step(line: String) -> void:
 			var spot: Variant
 			match w[1]:
 				"web": spot = _web_spot(w[2])
+				"gilde": spot = _web_spot(w[2], "Boom")
 				"control": spot = _control_spot(w[2])
 				_: spot = Vector2(float(w[1]), float(w[2]))
 			if spot == null:
@@ -264,7 +271,10 @@ func _step(line: String) -> void:
 		"face":
 			await _face(Vector2(float(w[1]), float(w[2])))
 		"aim":
-			await _aim_at(Vector3(float(w[1]), float(w[2]), float(w[3])))
+			if w[1] == "mob":
+				await _aim_at(_nearest_mob())
+			else:
+				await _aim_at(Vector3(float(w[1]), float(w[2]), float(w[3])))
 		"walkto":
 			await _walk_to(Vector2(float(w[1]), float(w[2])), float(w[3]) if w.size() > 3 else 20.0)
 		"surf":
@@ -405,6 +415,21 @@ func _stopping_way(kolver: Object, speed: float) -> float:
 
 ## Puts the crosshair on a world point with one real mouse motion. Reads the
 ## aim only to compute how far to move the mouse.
+## The middle of the spirit nearest to the kolver; straight ahead when none lives.
+func _nearest_mob() -> Vector3:
+	var mobs := ctx.service(&"mobs")
+	var kolvers := ctx.service(&"kolvers")
+	var from: Vector3 = kolvers.position_of(ctx.net.local_id())
+	var best := from + Vector3.FORWARD * 10.0
+	var near := INF
+	for id: int in mobs.ids():
+		var at: Variant = mobs.position_of(id)
+		if at is Vector3 and from.distance_to(at) < near:
+			near = from.distance_to(at)
+			best = at
+	return best
+
+
 func _aim_at(target: Vector3) -> void:
 	var kolvers := ctx.service(&"kolvers")
 	var aim: Dictionary = kolvers.local_aim() if kolvers != null else {}
@@ -525,8 +550,8 @@ func _face_height(at: Vector3) -> float:
 
 
 ## Where node ID of the visible growth web is drawn, in window pixels.
-func _web_spot(id: String) -> Variant:
-	for map: Node in get_tree().root.find_children("Web", "Control", true, false):
+func _web_spot(id: String, chart := "Web") -> Variant:
+	for map: Node in get_tree().root.find_children(chart, "Control", true, false):
 		var control := map as Control
 		if control.is_visible_in_tree() and control.has_method("screen_position"):
 			var canvas: Vector2 = control.get_global_transform_with_canvas() * control.screen_position(id)
@@ -587,7 +612,7 @@ func _snapshot() -> Dictionary:
 	if waves != null:
 		s["phase"] = str(waves.phase())
 		s["wave"] = waves.wave()
-		s["cheeses"] = waves.cheeses()
+		s["lives"] = waves.lives()
 	var treasury := ctx.service(&"treasury")
 	if treasury != null:
 		s["coins"] = treasury.coins()
@@ -595,6 +620,21 @@ func _snapshot() -> Dictionary:
 	if towers != null:
 		s["towers"] = towers.count()
 		s["tower_selected"] = towers.selected()
+		if towers.has_method("hungry"):
+			s["towers_hungry"] = towers.hungry().size()
+			var full := 0.0
+			for id: int in towers.ids():
+				full += float(towers.info(id).get("load", 0.0))
+			s["towers_load"] = snappedf(full, 0.1)
+	if waves != null and waves.has_method("targets"):
+		s["nests"] = waves.targets().filter(func(nest: Dictionary) -> bool: return not nest["down"] and not nest["heart"]).size()
+		s["heart_open"] = waves.targets().any(func(nest: Dictionary) -> bool: return nest["heart"] and nest["open"])
+	var agenda := ctx.service(&"agenda")
+	if agenda != null:
+		s["agenda"] = str(agenda.now().get("id", ""))
+		s["agenda_have"] = int(agenda.now().get("have", 0))
+	for map: Node in get_tree().root.find_children("Kaartscherm", "Control", true, false):
+		s["map_open"] = (map as Control).is_visible_in_tree()
 	var structures := ctx.service(&"structures")
 	if structures != null:
 		s["structures"] = structures.count()

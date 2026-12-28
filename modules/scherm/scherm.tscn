@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://modules/scherm/einde.tscn" id="6_einde"]
 [ext_resource type="PackedScene" path="res://modules/scherm/bouwwiel.tscn" id="7_bouwwiel"]
 [ext_resource type="PackedScene" path="res://modules/scherm/kapstok.tscn" id="8_kapstok"]
+[ext_resource type="PackedScene" path="res://modules/scherm/kaart.tscn" id="9_kaart"]
 
 [node name="scherm" type="Node3D"]
 script = ExtResource("1_script")
@@ -29,6 +30,10 @@ unique_name_in_owner = true
 visible = false
 
 [node name="Kapstok" parent="Scherm" instance=ExtResource("8_kapstok")]
+unique_name_in_owner = true
+visible = false
+
+[node name="Kaartscherm" parent="Scherm" instance=ExtResource("9_kaart")]
 unique_name_in_owner = true
 visible = false
 

@@ -1,7 +1,7 @@
 # Choose a class
 
 A class is chosen in the growth web, the same web the player grows on later.
-At the start of a kaasmarkt match the book opens by itself in choose mode:
+At the start of an oefenspel match the book opens by itself in choose mode:
 the left page is the web with the three class starts in colour and numbered
 (1 Mepper, 2 Bouwkundige, 3 Hardrijder), the rest of the web grey; the right
 page shows the class of the start the pointer or keyboard is on (picture,
@@ -30,7 +30,7 @@ taken yet one take is enough.
 
 ## How to get to it (user POV)
 
-- Start a kaasmarkt match: the book is already open on the web.
+- Start an oefenspel match: the book is already open on the web.
 - Press `1`, `2` or `3`, or click a coloured start.
 - Between waves, press `C`; in a level with a guild table, at the table.
 
@@ -38,7 +38,7 @@ taken yet one take is enough.
 
 Preconditions:
 
-- A kaasmarkt run (no `--ruleset`), at the start.
+- An oefenspel run (no `--ruleset`), at the start.
 
 Proven scenarios: `scenarios/ambacht_kiezen.txt` (click) and
 `scenarios/ambacht_wisselen.txt` (key 1, then C, ask, confirm). Both passed

@@ -125,7 +125,7 @@ func _host_on_report(_sender: int, data: Variant) -> void:
 		good = good and int(report["stale"]) == 0 and (report["faults"] as Array).is_empty() and int(report["heard"]) > 100
 	good = good and seen.size() == 1 and _mine["matches"] == [A, B, A, B, A]
 	# --level was for the first match only.
-	good = good and _mine["levels"][0] == "res://tests/kaasmarkt_baan.tscn" and _mine["levels"][2] == "res://tests/smoke_baan.tscn"
+	good = good and _mine["levels"][0] == "res://tests/oefenbaan.tscn" and _mine["levels"][2] == "res://tests/smoke_baan.tscn"
 	good = good and int(_mine.get("early", 0)) >= 6
 	print("REIS NET %s" % ("PASS" if good else "FAIL"))
 	ctx.net.broadcast(&"reis:done", "pass" if good else "fail")

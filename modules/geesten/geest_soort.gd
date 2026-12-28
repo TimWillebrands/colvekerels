@@ -26,6 +26,19 @@ extends Resource
 @export var toughness := 60.0
 ## 0..1: the share of every push and knock it ignores.
 @export_range(0.0, 1.0, 0.05) var push_resistance := 0.0
+## Its trick: the `id` of one of the tricks in modules/streken/streken.tscn, or
+## empty. How a trick goes and all its numbers are there.
+@export var trick: StringName = &""
+
+@export_group("Shield")
+## Share of the damage of a hit from the front that comes through. 1: no shield.
+@export_range(0.0, 1.0, 0.05) var front_share := 1.0
+## How wide the shield covers, in degrees around the way it faces.
+@export_range(0.0, 360.0, 5.0) var front_arc_deg := 140.0
+## A hit steeper than this, in degrees above level, comes over the shield.
+@export_range(0.0, 90.0, 1.0) var front_over_deg := 40.0
+## How many times its toughness a ball meets at the shield.
+@export_range(1.0, 20.0, 0.5) var front_toughness := 4.0
 
 @export_group("Gait")
 ## How high its origin floats above the road, in metres. Its scene can float higher still.

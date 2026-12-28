@@ -6,6 +6,14 @@ extends StaticBody3D
 ## road or a stream is all it takes; the field follows when they change.
 ## Its origin is the middle of the field, at ground height (y = 0).
 ##
+## It is flat until the level holds a `Landvorm`: a `Heuvel`, a `Dijk`, a
+## `Golving`. Then it takes their shape, makes every `Pad` that follows the
+## ground level across, and tells that road how high it lies. Water still cuts
+## into whatever lies there.
+##
+##   ground_at(point) -> float   how high the ground lies there, in the world
+##   rebuilt                     sent when the ground was made anew
+##
 ## Grass, earth and mud are painted by a shader in soft washes; the Colours
 ## group sets the tones and how they lie.
 ##
@@ -26,12 +34,23 @@ extends StaticBody3D
 ##                  Call it every frame; without a call it settles.
 ##   mist_at(point) -> float   how much mist may lie there: 0 none, 1 all
 
+signal rebuilt
+
 const PAD_GROUP := &"pad"
+## The render layer of flat ground, and its only one. The sun throws a shadow of
+## it, a lamp does not (`sfeer/beeld/beeld.gd`): it is one mesh, which every
+## lamp would draw again up to six times for shadows that nobody sees.
+const GROUND_LAYER := 1 << 11
+const LAND_GROUP := &"landvorm"
+const FIELD_GROUP := &"veld"
+const DECK_GROUP := &"dek"
 const SLOOT_GROUP := &"sloot"
 const BOG_GROUP := &"drassig"
 const FIRM_GROUP := &"vaste_grond"
 const WATER_GROUP := &"water"
 const SHADER := preload("res://bouwdoos/veld.gdshader")
+## For land with hills or sand: the same paint, laid along the slope.
+const LAND_SHADER := preload("res://bouwdoos/landschap.gdshader")
 const MIST_SHADER := preload("res://bouwdoos/veennevel.gdshader")
 ## The clouds the veils are drawn from: a resource to tune in the editor.
 const MIST_NOISE := preload("res://bouwdoos/veennevel_ruis.tres")
@@ -45,6 +64,8 @@ const MIST_MARGIN := 0.6
 const MAX_STIRS := 8
 ## Two places further apart than this are not the same kolver a frame later.
 const STIR_JUMP := 2.0
+## The side of the squares a field with hills is drawn in, in metres.
+const BLOCK := 24.0
 
 ## One kolver in the mist, seen from above, in the world.
 class Stir:
@@ -61,7 +82,8 @@ class Stir:
 		size = Vector2i(maxi(value.x, 2), maxi(value.y, 2))
 		_queue_rebuild()
 ## Distance between the points of the ground's mesh. Smaller is smoother
-## banks and more triangles. Collision is always one metre.
+## banks and more triangles. Collision has a point per metre, or on land with
+## hills one for every point of the mesh.
 @export_range(0.25, 2.0, 0.25) var cell := 0.5:
 	set(value):
 		cell = value
@@ -186,6 +208,35 @@ class Stir:
 ## Seconds the mist takes to close behind a kolver.
 @export_range(0.1, 20.0, 0.1) var mist_stir_settle := 3.0
 
+@export_group("Sand")
+## How much of the field is sand by itself: 0 none. A `Landvorm` brings its own.
+@export_range(0.0, 1.0, 0.05) var sand := 0.0:
+	set(value):
+		sand = value
+		_queue_rebuild()
+@export var sand_colour := Color("a8905f"):
+	set(value):
+		sand_colour = value
+		_apply_colours()
+@export var sand_shade := Color("6f5c40"):
+	set(value):
+		sand_shade = value
+		_apply_colours()
+@export var sand_light := Color("cdb685"):
+	set(value):
+		sand_light = value
+		_apply_colours()
+## Tufts of green in the sand: 0 none, 1 nearly overgrown.
+@export_range(0.0, 1.0, 0.05) var sand_green := 0.35:
+	set(value):
+		sand_green = value
+		_apply_colours()
+## How deep the wind's ripples in the sand look. Paint only.
+@export_range(0.0, 1.0, 0.05) var ripples := 0.5:
+	set(value):
+		ripples = value
+		_apply_colours()
+
 @export_group("Colours")
 @export var grass := Color("5b7a38"):
 	set(value):
@@ -238,6 +289,8 @@ class Stir:
 var _material: ShaderMaterial
 var _pending := false
 var _watched: Array[Path3D] = []
+var _watched_land: Array[Node] = []
+var _has_land := false
 var _watched_firm: Array[Node] = []
 ## The height of every point of the mesh, from the last rebuild, and how many
 ## points there are along x and z.
@@ -252,6 +305,10 @@ var _bog: Image
 ## frame.
 var _stirs: Array[Stir] = []
 var _wading := PackedVector3Array()
+
+
+func _enter_tree() -> void:
+	add_to_group(FIELD_GROUP)
 
 
 func _ready() -> void:
@@ -282,8 +339,10 @@ func _rebuild() -> void:
 
 	var pads := _level_paths(PAD_GROUP)
 	var slooten := _level_paths(SLOOT_GROUP)
+	var land := _level_nodes(LAND_GROUP)
 	if Engine.is_editor_hint():
-		_watch(pads + slooten, _level_nodes(FIRM_GROUP))
+		_watch(pads + slooten + _level_paths(DECK_GROUP), _level_nodes(FIRM_GROUP), land)
+	_has_land = not land.is_empty() or sand > 0.0
 
 	var nx := int(round(size.x / cell)) + 1
 	var nz := int(round(size.y / cell)) + 1
@@ -300,6 +359,21 @@ func _rebuild() -> void:
 	road.fill(INF)
 	var to_local := global_transform.affine_inverse()
 	var origin := Vector2(-size.x * 0.5, -size.y * 0.5)
+
+	# The land before any road or water, and how sandy it is.
+	var relief := PackedFloat32Array()
+	relief.resize(count)
+	var sandy := PackedFloat32Array()
+	sandy.resize(count)
+	sandy.fill(sand)
+	if not land.is_empty():
+		_lay_land(land, origin, nx, nz, relief, sandy, wear)
+		if solid:
+			_lay_roads(pads, to_local, origin, nx, nz, relief)
+	elif solid:
+		for pad in pads:
+			if pad.has_method(&"lay_on"):
+				pad.lay_on(PackedFloat32Array(), 1.0)
 
 	for pad in pads:
 		var half := float(pad.get(&"width")) * 0.5
@@ -324,15 +398,151 @@ func _rebuild() -> void:
 		var low := lowering[index]
 		if dam_under_roads and low > 0.0 and road[index] < 1.5:
 			low *= smoothstep(0.5, 1.5, road[index])
-		heights[index] = -low
+		heights[index] = relief[index] - low
 
-	_build_mesh(nx, nz, origin, heights, wear, wet)
+	if solid and not land.is_empty():
+		for pad in pads:
+			if pad.has_method(&"lay_on") and bool(pad.get(&"wades")):
+				pad.lay_on(_along(pad, 1.0, to_local, origin, nx, nz, heights), 1.0)
+
+	_build_mesh(nx, nz, origin, heights, wear, wet, sandy)
 	if solid:
 		_build_collision(nx, nz, origin, heights)
 	_ground = heights
 	_grid = Vector2i(nx, nz)
 	_bog = null
 	_build_mist()
+	rebuilt.emit()
+
+
+## How high the ground lies under or over a place in the world, as it was last
+## made. The nearest edge of the field for a place outside it.
+func ground_at(point: Vector3) -> float:
+	if _ground.is_empty():
+		return global_position.y
+	var local := global_transform.affine_inverse() * point
+	return global_position.y + _height_of(_ground, _grid.x, _grid.y,
+			(local.x + size.x * 0.5) / cell, (local.z + size.y * 0.5) / cell)
+
+
+## A height between the points of the mesh.
+func _height_of(heights: PackedFloat32Array, nx: int, nz: int, x: float, z: float) -> float:
+	x = clampf(x, 0.0, nx - 1.0)
+	z = clampf(z, 0.0, nz - 1.0)
+	var x0 := mini(int(x), nx - 2)
+	var z0 := mini(int(z), nz - 2)
+	var at := z0 * nx + x0
+	return lerpf(lerpf(heights[at], heights[at + 1], x - x0),
+			lerpf(heights[at + nx], heights[at + nx + 1], x - x0), z - z0)
+
+
+## Lays every shape of the land over the field, in the order of the scene tree.
+func _lay_land(land: Array[Node], origin: Vector2, nx: int, nz: int, relief: PackedFloat32Array,
+		sandy: PackedFloat32Array, wear: PackedFloat32Array) -> void:
+	for node in land:
+		var shape := node as Landvorm
+		if shape == null or not shape.is_visible_in_tree():
+			continue
+		# A field is not turned when it has hills: its x and z are the world's.
+		var box := shape.bounds()
+		var from := box.position - Vector2(global_position.x, global_position.z) - origin
+		var to := from + box.size
+		for gz in range(maxi(int(floor(from.y / cell)), 0), mini(int(ceil(to.y / cell)), nz - 1) + 1):
+			for gx in range(maxi(int(floor(from.x / cell)), 0), mini(int(ceil(to.x / cell)), nx - 1) + 1):
+				var at := Vector3(global_position.x + origin.x + gx * cell, 0.0, global_position.z + origin.y + gz * cell)
+				var found := shape.shape_at(at)
+				if found.y <= 0.0:
+					continue
+				var index := gz * nx + gx
+				var before := relief[index]
+				relief[index] = shape.lay(before + global_position.y, found) - global_position.y
+				if shape.meets == Landvorm.Meets.HIGHEST and relief[index] <= before:
+					continue
+				var paint := smoothstep(0.0, 0.35, found.y)
+				if shape.meets != Landvorm.Meets.ADD or shape.sand > 0.0:
+					sandy[index] = lerpf(sandy[index], shape.sand, paint)
+				wear[index] = maxf(wear[index], shape.worn * paint)
+
+
+## Makes the ground level across every road that follows it, and tells the road
+## how high it lies.
+func _lay_roads(pads: Array[Path3D], to_local: Transform3D, origin: Vector2, nx: int, nz: int,
+		relief: PackedFloat32Array) -> void:
+	const STEP := 1.0
+	var roads: Array[Path3D] = []
+	for pad in pads:
+		if pad.has_method(&"lay_on") and bool(pad.get(&"follows_ground")) and pad.curve != null and pad.curve.point_count > 1:
+			roads.append(pad)
+	for pad in roads:
+		var rise := _along(pad, STEP, to_local, origin, nx, nz, relief)
+		# Two passes of a running mean: no kink where a slope begins.
+		for turn in 2:
+			rise = _evened(rise, int(round(float(pad.get(&"even_out")) * 0.5 / STEP)))
+		var decks := _decks_under(pad, STEP)
+		for index: int in decks:
+			rise[index] = decks[index]
+		pad.lay_on(rise, STEP)
+		var half := float(pad.get(&"width")) * 0.5 + cell
+		var shoulder := float(pad.get(&"shoulder"))
+		var along := {}
+		var near := _nearest(pad, half + shoulder, to_local, origin, nx, nz, along)
+		for index: int in near:
+			# The land under a bridge stays as it is.
+			if decks.has(int(along[index] / STEP)) or decks.has(int(along[index] / STEP) + 1):
+				continue
+			relief[index] = lerpf(pad.rise_at(along[index]), relief[index],
+					smoothstep(half, half + shoulder, near[index]))
+	# Where roads run together the last one laid counts: read them all again.
+	for pad in roads:
+		var rise := _along(pad, STEP, to_local, origin, nx, nz, relief)
+		var decks := _decks_under(pad, STEP)
+		for index: int in decks:
+			rise[index] = decks[index]
+		pad.lay_on(rise, STEP)
+
+
+## Where a road runs over a deck (a bridge, a jetty: group "dek", `deck_at`):
+## index of the step along it -> how high the deck lies above the drawn line.
+func _decks_under(pad: Path3D, step: float) -> Dictionary:
+	var out := {}
+	var lane := int(pad.get(&"lane")) if pad.get(&"lane") != null else -1
+	var decks := _level_nodes(DECK_GROUP).filter(func(deck: Node) -> bool:
+		return not deck.has_method(&"carries") or bool(deck.call(&"carries", lane)))
+	if decks.is_empty():
+		return out
+	for index in int(ceil(pad.curve.get_baked_length() / step)) + 1:
+		var p := pad.global_transform * pad.curve.sample_baked(index * step, true)
+		for deck in decks:
+			var top: float = deck.call(&"deck_at", p)
+			if not is_nan(top):
+				out[index] = maxf(out.get(index, -INF), top - p.y)
+	return out
+
+
+## The height of the land above a road's drawn line, every `step` metres.
+func _along(pad: Path3D, step: float, to_local: Transform3D, origin: Vector2, nx: int, nz: int,
+		relief: PackedFloat32Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var space := to_local * pad.global_transform
+	for index in int(ceil(pad.curve.get_baked_length() / step)) + 1:
+		var p := space * pad.curve.sample_baked(index * step, true)
+		out.append(_height_of(relief, nx, nz, (p.x - origin.x) / cell, (p.z - origin.y) / cell) - p.y)
+	return out
+
+
+func _evened(values: PackedFloat32Array, reach: int) -> PackedFloat32Array:
+	if reach < 1:
+		return values
+	var out := PackedFloat32Array()
+	out.resize(values.size())
+	for index in values.size():
+		# As far to one side as to the other, so the ends stay where they are.
+		var span := mini(reach, mini(index, values.size() - 1 - index))
+		var total := 0.0
+		for near in range(index - span, index + span + 1):
+			total += values[near]
+		out[index] = total / (span * 2 + 1)
+	return out
 
 
 ## How much mist may lie at a place in the world, seen from above: 0 where the
@@ -599,8 +809,9 @@ func _apply_stirs() -> void:
 
 
 ## Every grid point within `reach` of the path's middle line, seen from
-## above: grid index -> distance.
-func _nearest(path: Path3D, reach: float, to_local: Transform3D, origin: Vector2, nx: int, nz: int) -> Dictionary:
+## above: grid index -> distance. `along`, when given, gets for each how far
+## along the path that nearest place is.
+func _nearest(path: Path3D, reach: float, to_local: Transform3D, origin: Vector2, nx: int, nz: int, along: Variant = null) -> Dictionary:
 	var best := {}
 	if path.curve == null or path.curve.point_count < 2:
 		return best
@@ -621,11 +832,13 @@ func _nearest(path: Path3D, reach: float, to_local: Transform3D, origin: Vector2
 				var index := gz * nx + gx
 				if d < float(best.get(index, INF)):
 					best[index] = d
+					if along != null:
+						along[index] = distance
 		distance += step
 	return best
 
 
-func _build_mesh(nx: int, nz: int, origin: Vector2, heights: PackedFloat32Array, wear: PackedFloat32Array, wet: PackedFloat32Array) -> void:
+func _build_mesh(nx: int, nz: int, origin: Vector2, heights: PackedFloat32Array, wear: PackedFloat32Array, wet: PackedFloat32Array, sandy: PackedFloat32Array) -> void:
 	var count := nx * nz
 	var vertices := PackedVector3Array()
 	vertices.resize(count)
@@ -642,7 +855,7 @@ func _build_mesh(nx: int, nz: int, origin: Vector2, heights: PackedFloat32Array,
 			var back := heights[maxi(gz - 1, 0) * nx + gx]
 			var front := heights[mini(gz + 1, nz - 1) * nx + gx]
 			normals[index] = Vector3(left - right, 2.0 * cell, back - front).normalized()
-			colors[index] = Color(wear[index], wet[index], 0.0, 1.0)
+			colors[index] = Color(wear[index], wet[index], sandy[index], 1.0)
 	var indices := PackedInt32Array()
 	indices.resize((nx - 1) * (nz - 1) * 6)
 	var at := 0
@@ -669,36 +882,90 @@ func _build_mesh(nx: int, nz: int, origin: Vector2, heights: PackedFloat32Array,
 			indices[at + 5] = c
 			at += 6
 	indices.resize(at)
+	if _material == null:
+		_material = ShaderMaterial.new()
+	_material.shader = LAND_SHADER if _has_land else SHADER
+	_apply_colours()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
+	if not _has_land:
+		_show_mesh(arrays)
+		return
+	for part in _in_blocks(arrays, origin):
+		_show_mesh(part)
+
+
+func _show_mesh(arrays: Array) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	if _material == null:
-		_material = ShaderMaterial.new()
-		_material.shader = SHADER
-	_apply_colours()
 	mesh.surface_set_material(0, _material)
 	var visual := MeshInstance3D.new()
+	if not _has_land:
+		visual.layers = GROUND_LAYER
 	visual.mesh = mesh
 	visual.set_meta(&"bouwsel", true)
 	add_child(visual, false, Node.INTERNAL_MODE_BACK)
 
 
-## A height field with one point per metre, sampled from the mesh's points.
+## The same mesh in squares of BLOCK metres. A big field with fine cells is a
+## lot to draw, and every fire that throws shadows draws it again; in squares
+## it only draws those it shines on.
+func _in_blocks(arrays: Array, origin: Vector2) -> Array[Array]:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var squares := {}
+	for first in range(0, indices.size(), 6):
+		var corner := vertices[indices[first]]
+		var square := Vector2i(int((corner.x - origin.x) / BLOCK), int((corner.z - origin.y) / BLOCK))
+		if not squares.has(square):
+			squares[square] = []
+		(squares[square] as Array).append(first)
+	var parts: Array[Array] = []
+	for square: Vector2i in squares:
+		var place := {}
+		var part_vertices := PackedVector3Array()
+		var part_normals := PackedVector3Array()
+		var part_colors := PackedColorArray()
+		var part_indices := PackedInt32Array()
+		for first: int in squares[square]:
+			for n in 6:
+				var index := indices[first + n]
+				if not place.has(index):
+					place[index] = part_vertices.size()
+					part_vertices.append(vertices[index])
+					part_normals.append(normals[index])
+					part_colors.append(colors[index])
+				part_indices.append(place[index])
+		var part := []
+		part.resize(Mesh.ARRAY_MAX)
+		part[Mesh.ARRAY_VERTEX] = part_vertices
+		part[Mesh.ARRAY_NORMAL] = part_normals
+		part[Mesh.ARRAY_COLOR] = part_colors
+		part[Mesh.ARRAY_INDEX] = part_indices
+		parts.append(part)
+	return parts
+
+
+## A height field with one point per metre, sampled from the mesh's points. On
+## land with hills it has every point of the mesh, so feet and balls touch the
+## slope that is drawn.
 func _build_collision(nx: int, nz: int, origin: Vector2, heights: PackedFloat32Array) -> void:
-	var width := size.x + 1
-	var depth := size.y + 1
+	var step := cell if _has_land else 1.0
+	var width := nx if _has_land else size.x + 1
+	var depth := nz if _has_land else size.y + 1
 	var data := PackedFloat32Array()
 	data.resize(width * depth)
 	for z in depth:
 		for x in width:
-			var gx := clampi(int(round(x / cell)), 0, nx - 1)
-			var gz := clampi(int(round(z / cell)), 0, nz - 1)
-			data[z * width + x] = heights[gz * nx + gx]
+			var gx := clampi(int(round(x * step / cell)), 0, nx - 1)
+			var gz := clampi(int(round(z * step / cell)), 0, nz - 1)
+			data[z * width + x] = heights[gz * nx + gx] / step
 	var shape := HeightMapShape3D.new()
 	shape.map_width = width
 	shape.map_depth = depth
@@ -707,6 +974,9 @@ func _build_collision(nx: int, nz: int, origin: Vector2, heights: PackedFloat32A
 	collider.shape = shape
 	# The height field is centred on its middle point.
 	collider.position = Vector3(origin.x + size.x * 0.5, 0.0, origin.y + size.y * 0.5)
+	# A height field has a point per metre of its own; even in all directions,
+	# as Jolt wants it, it shrinks to the mesh's points.
+	collider.scale = Vector3.ONE * step
 	collider.set_meta(&"bouwsel", true)
 	add_child(collider, false, Node.INTERNAL_MODE_BACK)
 
@@ -724,6 +994,12 @@ func _apply_colours() -> void:
 	_material.set_shader_parameter(&"hay_amount", hay_amount)
 	_material.set_shader_parameter(&"relief", relief)
 	_material.set_shader_parameter(&"sheen", sheen)
+	if _has_land:
+		_material.set_shader_parameter(&"sand", sand_colour)
+		_material.set_shader_parameter(&"sand_shade", sand_shade)
+		_material.set_shader_parameter(&"sand_light", sand_light)
+		_material.set_shader_parameter(&"sand_green", sand_green)
+		_material.set_shader_parameter(&"ripples", ripples)
 
 
 ## The paths of one group that belong to the same level as this field.
@@ -749,8 +1025,11 @@ func _level_nodes(group: StringName) -> Array[Node]:
 
 ## In the editor: rebuild when a road or stream is redrawn, and lay the mist
 ## again when a firm piece moves or changes.
-func _watch(paths: Array[Path3D], firm: Array[Node]) -> void:
+func _watch(paths: Array[Path3D], firm: Array[Node], land: Array[Node]) -> void:
 	_unwatch()
+	for shape in land:
+		shape.connect(&"changed_shape", _queue_rebuild)
+		_watched_land.append(shape)
 	for path in paths:
 		if not path.curve_changed.is_connected(_queue_rebuild):
 			path.curve_changed.connect(_queue_rebuild)
@@ -766,6 +1045,10 @@ func _unwatch() -> void:
 		if is_instance_valid(path) and path.curve_changed.is_connected(_queue_rebuild):
 			path.curve_changed.disconnect(_queue_rebuild)
 	_watched.clear()
+	for shape in _watched_land:
+		if is_instance_valid(shape) and shape.is_connected(&"changed_shape", _queue_rebuild):
+			shape.disconnect(&"changed_shape", _queue_rebuild)
+	_watched_land.clear()
 	for piece in _watched_firm:
 		if is_instance_valid(piece) and piece.is_connected(&"ground_changed", _queue_mist):
 			piece.disconnect(&"ground_changed", _queue_mist)

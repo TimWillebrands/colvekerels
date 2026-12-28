@@ -9,10 +9,14 @@ extends "res://core/module.gd"
 ## Ball trails and the ambience are separate properties below.
 ##
 ## No service. Uses services "kolvers" (position_of), "balls" (ball_ids,
-## ball_position, ball_heat), "arena" (markers "pad") and "music" (answers:
+## ball_position, ball_heat), "towers" (info), "arena" (markers "pad") and "music" (answers:
 ## an event the music answers makes no sound here), all optional.
 ## Bus: listens to every event named in `effects`, plus "arena.loaded" and
 ## "match.reset". Emits nothing.
+##
+## Feeding a tower: "tower.fed" makes the sound, on every peer and at the
+## tower. The "ui.sound" names `verre` and `kanjer`, which the screen sends for
+## who struck the ball, therefore have no reaction here: it would sound twice.
 ## Audio buses: makes "Effecten", "Muziek" and "Scherm" under Master when
 ## they do not exist, and removes the ones it made at teardown.
 
@@ -102,6 +106,7 @@ var _climb: Dictionary = {}  # Uitwerking -> steps
 
 var _voices_3d: Array[AudioStreamPlayer3D] = []
 var _voices_flat: Array[AudioStreamPlayer] = []
+var _voice_use: Dictionary = {}  # voice -> {effect, id}: what it plays or played last
 var _voice_3d_next := 0
 var _voice_flat_next := 0
 var _ambience_player: AudioStreamPlayer
@@ -206,6 +211,8 @@ func _react(data: Dictionary, event: StringName) -> void:
 
 
 func _fire(effect: Uitwerking, data: Dictionary) -> void:
+	if not effect.ends_sounds.is_empty():
+		_end_sounds(effect.ends_sounds, data.get("id"))
 	var found: Variant = _anchor(effect, data)
 	var strength := effect.strength_of(data)
 	if found is Vector3:
@@ -244,6 +251,13 @@ func _anchor(effect: Uitwerking, data: Dictionary) -> Variant:
 			if balls == null or not balls.has_method(&"ball_position") or not (id is int or id is float):
 				return null
 			var at: Variant = balls.ball_position(int(id))
+			return at if at is Vector3 else null
+		Uitwerking.Anker.TOREN:
+			var towers := ctx.service(&"towers")
+			var id: Variant = data.get(effect.anchor_key)
+			if towers == null or not towers.has_method(&"info") or not (id is int or id is float):
+				return null
+			var at: Variant = (towers.info(int(id)) as Dictionary).get("pos")
 			return at if at is Vector3 else null
 	return null
 
@@ -292,7 +306,14 @@ func _show(effect: Uitwerking, at: Vector3, strength: float, data: Dictionary) -
 		var back := _road_back(at)
 		if back != Vector3.ZERO:
 			basis = Basis.looking_at(back, Vector3.UP)
-	node.global_transform = Transform3D(basis.scaled(Vector3.ONE * size), at)
+	var other: Variant = data.get(effect.stretch_key) if effect.stretch_key != "" else null
+	if other is Vector3 and at.distance_squared_to(other) > 0.0001:
+		var way: Vector3 = (other as Vector3) - at
+		basis = Basis.looking_at(way, Vector3.RIGHT if absf(way.normalized().y) > 0.99 else Vector3.UP)
+		basis = basis * Basis.from_scale(Vector3(size, size, way.length()))
+	else:
+		basis = basis.scaled(Vector3.ONE * size)
+	node.global_transform = Transform3D(basis, at)
 	if node.has_method(&"play"):
 		node.call(&"play", strength)
 	stats["scenes"] += 1
@@ -382,26 +403,35 @@ func _place_text(index: int) -> void:
 
 func _sound(effect: Uitwerking, data: Dictionary, at: Variant, strength: float) -> void:
 	var stream := effect.sound_for(data)
-	if stream == null or _music_answers(effect.event, data):
+	if stream == null or (not effect.with_music and _music_answers(effect.event, data)):
 		return
 	var now := Clock.now()
 	var last: float = _last_sound.get(effect, -1000.0)
 	if now - last < effect.min_seconds:
 		return
+	if effect.max_voices > 0 and _sounding(effect) >= effect.max_voices:
+		return
 	var pitch := effect.pitch * (1.0 + randf_range(-effect.pitch_spread, effect.pitch_spread))
 	if effect.climb_semitones != 0.0:
 		var steps: int = _climb.get(effect, 0)
 		steps = mini(steps + 1, effect.climb_steps) if now - last <= effect.climb_window else 0
+		if effect.climb_key != "":
+			steps = clampi(int(data.get(effect.climb_key, 1)) - 1, 0, effect.climb_steps)
 		_climb[effect] = steps
 		pitch *= pow(2.0, steps * effect.climb_semitones / 12.0)
 	var volume := effect.volume_db
 	if effect.volume_by_strength_db != 0.0:
 		volume += effect.volume_by_strength_db * log(maxf(strength, 0.01)) / log(2.0)
 	if effect.positional and at is Vector3:
-		if not _near_camera(at, max_distance) or _voices_3d.is_empty():
+		if not _near_camera(at, max_distance * effect.carries) or _voices_3d.is_empty():
 			return
-		var voice := _free_voice_3d()
+		var voice := _free_voice_3d(effect)
+		if voice == null:
+			return
 		voice.stop()
+		voice.unit_size = unit_size * effect.carries
+		voice.max_distance = max_distance * effect.carries
+		_voice_use[voice] = {"effect": effect, "id": data.get("id")}
 		voice.stream = stream
 		voice.bus = effect.bus
 		voice.volume_db = volume
@@ -413,6 +443,7 @@ func _sound(effect: Uitwerking, data: Dictionary, at: Variant, strength: float) 
 			return
 		var voice := _free_voice_flat()
 		voice.stop()
+		_voice_use[voice] = {"effect": effect, "id": data.get("id")}
 		voice.stream = stream
 		voice.bus = effect.bus
 		voice.volume_db = volume
@@ -422,13 +453,40 @@ func _sound(effect: Uitwerking, data: Dictionary, at: Variant, strength: float) 
 	stats["sounds"] += 1
 
 
-func _free_voice_3d() -> AudioStreamPlayer3D:
-	for i in _voices_3d.size():
-		var voice := _voices_3d[(_voice_3d_next + i) % _voices_3d.size()]
-		if not voice.playing:
-			_voice_3d_next = (_voice_3d_next + i + 1) % _voices_3d.size()
-			return voice
-	# All busy: cut the one that started longest ago (round robin order).
+## How many voices play this reaction's sound now.
+func _sounding(effect: Uitwerking) -> int:
+	var count := 0
+	for voice: Node in _voice_use:
+		if voice.get(&"playing") and _voice_use[voice]["effect"] == effect:
+			count += 1
+	return count
+
+
+## Stops the sounds of these reactions that were made for the same id.
+func _end_sounds(labels: PackedStringArray, id: Variant) -> void:
+	if id == null:
+		return
+	for voice: Node in _voice_use:
+		var use: Dictionary = _voice_use[voice]
+		if use["id"] == id and labels.has((use["effect"] as Uitwerking).label) and voice.get(&"playing"):
+			voice.call(&"stop")
+
+
+## A voice that is silent, or else the one that started longest ago (round
+## robin order) and is not important. Null when only important ones play and
+## this sound is not.
+func _free_voice_3d(effect: Uitwerking) -> AudioStreamPlayer3D:
+	for wanted in 2:  # first a silent one, then one to cut
+		for i in _voices_3d.size():
+			var index := (_voice_3d_next + i) % _voices_3d.size()
+			var voice := _voices_3d[index]
+			var use: Dictionary = _voice_use.get(voice, {})
+			var free := not voice.playing if wanted == 0 else not (use["effect"] as Uitwerking).important
+			if free:
+				_voice_3d_next = (index + 1) % _voices_3d.size()
+				return voice
+	if not effect.important:
+		return null
 	var oldest := _voices_3d[_voice_3d_next]
 	_voice_3d_next = (_voice_3d_next + 1) % _voices_3d.size()
 	return oldest

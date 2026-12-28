@@ -11,7 +11,8 @@ extends Node3D
 ##
 ## More arguments: --klasse=mepper only that class, --doelen=a,b+c these
 ## goals, --gezicht=N the first doll's face, --kop frame the heads of the first
-## row, --draai=DEG look from this far around the dolls (0 is their front),
+## row, --draai=DEG look from this far around the dolls (0 is their front; with
+## 0,90,180 it saves three pictures, their names ending in -0, -90 and -180),
 ## --zelfde every doll the same face, --kaal no hats.
 
 const Args = preload("res://core/args.gd")
@@ -22,7 +23,8 @@ const Args = preload("res://core/args.gd")
 ## The web the dolls' players took their nodes from.
 @export var web: Groeiweb
 ## The ids of the nodes the players went for, from left to right. "" took
-## nothing; "a+b" went for both.
+## nothing; "a+b" went for both; "meester:2" is the second of the three
+## masters nearest to the class, "meesters" all three.
 @export var goals: PackedStringArray = []
 ## The hats the dolls wear, handed out in turn. May be empty.
 @export var hats: Array[PackedScene] = []
@@ -49,7 +51,8 @@ func _ready() -> void:
 			add_child(doll)
 			var held: Array[String] = []
 			for goal in shown[column].split("+", false):
-				held.append_array(web.route(rows[row], goal))
+				for id in _nodes_of(rows[row], goal):
+					held.append_array(web.route(rows[row], id))
 			var traits := web.traits_of(held)
 			traits["face"] = face if args.has("zelfde") else face + count
 			if not hats.is_empty() and not args.has("kaal"):
@@ -71,15 +74,34 @@ func _ready() -> void:
 	var size := get_viewport().get_visible_rect().size
 	var reach := tan(deg_to_rad(camera.fov * 0.5))
 	var away := maxf(half.x / (reach * size.x / size.y), half.y / reach) + depth * 0.5
-	var yaw := deg_to_rad(float(str(args.get("draai", 0.0))))
-	var from := Basis(Vector3.UP, yaw) * (Basis(Vector3.RIGHT, -pitch) * Vector3.BACK)
-	camera.look_at_from_position(middle + from * away, middle)
-
 	var shot := str(args.get("shot", ""))
-	if shot != "":
+	var turns := str(args.get("draai", 0.0)).split(",")
+	for turn in turns:
+		var from := Basis(Vector3.UP, deg_to_rad(float(turn))) * (Basis(Vector3.RIGHT, -pitch) * Vector3.BACK)
+		camera.look_at_from_position(middle + from * away, middle)
+		if shot == "":
+			return
 		for frame in 12:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		var saved := get_viewport().get_texture().get_image().save_png(shot)
-		print("[pop_proef] %d dolls, saved %s: %s" % [count, shot, error_string(saved)])
-		get_tree().quit(0 if saved == OK else 1)
+		var path := shot if turns.size() == 1 else "%s-%s.png" % [shot.get_basename(), turn]
+		var saved := get_viewport().get_texture().get_image().save_png(path)
+		print("[pop_proef] %d dolls, saved %s: %s" % [count, path, error_string(saved)])
+		if saved != OK:
+			get_tree().quit(1)
+			return
+	get_tree().quit()
+
+
+## The nodes a goal stands for: itself, or masters near the class.
+func _nodes_of(kind: String, goal: String) -> Array[String]:
+	if not goal.begins_with("meester:") and goal != "meesters":
+		return [goal]
+	var masters: Array[String] = []
+	for knoop in web.nodes:
+		if knoop.size == "meester":
+			masters.append(knoop.id)
+	masters.sort_custom(func(a: String, b: String) -> bool:
+		return web.route(kind, a).size() < web.route(kind, b).size())
+	masters.resize(3)
+	return masters if goal == "meesters" else [masters[clampi(int(goal.get_slice(":", 1)) - 1, 0, 2)]]

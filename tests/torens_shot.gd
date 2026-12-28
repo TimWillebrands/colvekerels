@@ -1,7 +1,7 @@
 extends "res://core/module.gd"
 ## Pictures of the towers, to check them by eye. Needs a window (xvfb-run):
 ##
-##   godot --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn --level=res://tests/kaasmarkt_baan.tscn \
+##   godot --path . -- --solo --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn \
 ##       --with=torens:res://modules/torens/torens.tscn --with=shot:res://tests/torens_shot.gd \
 ##       --torens-shot=vuur --shot=/tmp/vuur.png [--shot-after=14]
 ##
@@ -11,6 +11,7 @@ extends "res://core/module.gd"
 ##   --torens-shot=kijk     looking at a tower: its ring and the sell text
 ##   --torens-shot=vuur     all three towers working on spirits
 ##   --torens-shot=wind     a windmill blowing stand-in spirits back
+##   --torens-shot=soorten  the kinds in --torens-soorten=a,b,c in a row
 ##   --torens-shot=rij      the three finished towers in a row, from the front
 ##   --shot-burst=N         N pictures a quarter second apart: PATH_0.png ...
 ## Add the real spirits with --with=geesten:res://modules/geesten/geesten.tscn;
@@ -123,6 +124,22 @@ func _run() -> void:
 			await _build(towers, kolvers, "ijspegeltoren", near + along * 4.0, stand)
 			_stand(kolvers, stand)
 			_look(stand, near + Vector3.UP * 1.5, 1.55)
+		"soorten":
+			# Any towers in a row, fed and at work on what comes down the road.
+			mods.set_source(me, &"shot", {"bouw.tempo": 200.0})
+			var along: Vector3 = pad.forward_at(d)
+			var stand: Vector3 = near + side * 9.0
+			var kinds: PackedStringArray = str(ctx.args.get("torens-soorten", "donderbus,blijde")).split(",")
+			for index in kinds.size():
+				await _build(towers, kolvers, kinds[index], near + along * 5.0 * (index - (kinds.size() - 1) * 0.5), stand)
+			_stand(kolvers, stand)
+			_look(stand, near + Vector3.UP * 2.6, 1.55)
+			if _fake != null:
+				for index in 6:
+					_fake.add(d - 11.0 - index * 1.5, 1.0e6, 0.0)
+			for id: int in towers.ids():
+				for ball in 12:
+					towers.feed(id, str(towers.info(id).get("stof", "")), 1.0, me)
 		"wind":
 			mods.set_source(me, &"shot", {"bouw.tempo": 200.0})
 			var stand: Vector3 = near + side * 9.0 + pad.forward_at(d) * 6.0

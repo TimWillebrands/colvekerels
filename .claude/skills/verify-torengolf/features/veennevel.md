@@ -8,7 +8,7 @@ up, and close again behind it.
 
 ## Sub-features
 
-- `mist-bog`: mist over the bog, none on the square or over the brook's water. In kaasmarkt the
+- `mist-bog`: mist over the bog, none on the square or over the brook's water. In oefenspel the
   road is not firm (its `Straat` has `firm` off), so it is bog and carries mist too; its cobbles
   show through.
 - `mist-edge`: from the square's west edge the mist comes up softly at the bog, not on the cobbles.
@@ -20,14 +20,14 @@ up, and close again behind it.
 
 ## How to get to it (user POV)
 
-- In kaasmarkt, after picking a class, look west from the square's west edge.
+- In oefenspel, after picking a class, look west from the square's west edge.
 - Build decks over the brook and walk to the far end; step off into the bog.
 
 ## Driving it with drive.sh
 
 Preconditions:
 
-- A kaasmarkt run with 150 coins and a class chosen (`tap 1`).
+- An oefenspel run with 150 coins and a class chosen (`tap 1`).
 - Proven scenario: `scenarios/veennevel.txt` (the deck row is the one from `uitbouwen.txt`).
 
 - **From the square.** `walkto 32.2 7.6`, `face 20 5`, `wait 1.5`, `shot 01_rand_van_plein`: mist
@@ -47,5 +47,5 @@ Preconditions:
 - The mist opens in half a second and takes `mist_stir_settle` seconds to close.
 - A headless run builds no mist; the module test `veennevel` checks where it may lie, and lays the
   sheet by hand to check that a kolver's place reaches the shader.
-- The look is the Mist group on the `Veld` in `levels/kaasmarkt.tscn`.
+- The look is the Mist group on the `Veld` in `tests/oefenmarkt.tscn`.
 - Its cost is its own GPU time: compare with `mist` off in the same view, not whole frames.

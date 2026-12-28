@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/effecten/vonk.gd" id="1_vonk"]
+[ext_resource type="Material" path="res://modules/effecten/vonken/nevel.tres" id="r_nevel"]
+
+[sub_resource type="Gradient" id="Verloop_Rook"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(0.3, 0.28, 0.26, 0.75, 0.22, 0.2, 0.19, 0.5, 0.2, 0.18, 0.17, 0)
+
+[sub_resource type="GradientTexture1D" id="Kleur_Rook"]
+gradient = SubResource("Verloop_Rook")
+width = 64
+
+[sub_resource type="Curve" id="Lijn_Rook"]
+_data = [Vector2(0, 0.4), 0.0, 0.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="Maat_Rook"]
+width = 64
+curve = SubResource("Lijn_Rook")
+
+[sub_resource type="ParticleProcessMaterial" id="Gang_Rook"]
+emission_shape = 1
+emission_sphere_radius = 0.2
+direction = Vector3(0, 1, 0)
+spread = 25.0
+initial_velocity_min = 0.4
+initial_velocity_max = 0.9
+gravity = Vector3(0, 0.5, 0)
+damping_min = 0.2
+damping_max = 0.4
+scale_min = 0.6
+scale_max = 1.2
+scale_curve = SubResource("Maat_Rook")
+color_ramp = SubResource("Kleur_Rook")
+
+[sub_resource type="QuadMesh" id="Vlak_Rook"]
+material = ExtResource("r_nevel")
+size = Vector2(0.8, 0.8)
+
+[node name="Walm" type="Node3D"]
+script = ExtResource("1_vonk")
+seconds = 0.95
+glow_seconds = 0.3
+grow_from = 0.4
+grow_to = 1.4
+flash_seconds = 0.3
+
+[node name="Rook" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+emitting = false
+amount = 7
+lifetime = 0.9
+one_shot = true
+explosiveness = 0.8
+visibility_aabb = AABB(-5, -3, -5, 10, 12, 10)
+local_coords = true
+process_material = SubResource("Gang_Rook")
+draw_pass_1 = SubResource("Vlak_Rook")

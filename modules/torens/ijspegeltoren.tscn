@@ -32,13 +32,15 @@ recoil = 0.3
 reload_show_seconds = 0.6
 id = "ijspegeltoren"
 label = "IJspegeltoren"
-description = "Een stenen torentje dat zware ijspegels schiet. Schiet traag, maar raakt hard, laat de geest verkleumen en spat uiteen over wie ernaast loopt."
+description = "Schiet traag en raakt hard. De ijspegel spat uiteen en vertraagt ook de geesten ernaast."
 icon = "res://modellen/plaatjes/ijspegeltoren.png"
 cost = 180
 build_seconds = 4.0
 footprint_radius = 1.2
 height = 4.0
 attack_range = 15.0
+stof = "barnsteen"
+shots_per_ball = 14
 
 [node name="Vorm" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, 0)

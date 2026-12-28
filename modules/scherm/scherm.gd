@@ -1,7 +1,8 @@
 extends "res://core/module.gd"
 ## Everything the player sees on screen for a match: the play HUD, the build
 ## wheel (bouwwiel.gd), the progression book (where a class is chosen too), the
-## hat rack (kapstok.gd), banners and toasts, and the end of the match.
+## hat rack (kapstok.gd), the map table (kaart.gd), banners and toasts, and the
+## end of the match.
 ## It provides no gameplay. It only reads other modules' services, listens to
 ## their bus events and calls their request_* methods, so every one of those
 ## may be missing; what cannot be shown is hidden.
@@ -16,23 +17,31 @@ extends "res://core/module.gd"
 ## where it lies. In a level without one Tab and C open it everywhere. The book
 ## that opens at the start to choose a class opens wherever the player stands.
 ##
+## The map table. A `Kaarttafel` in the level (group "kaarttafel",
+## covers(point)) opens the map on which a campaign is chosen, in the same way:
+## once per visit, and with M while the player stands at it. Without one there
+## is no map.
+##
 ## The hat rack opens anywhere, table or not. Once per match, when no screen is
 ## open, a line on the HUD says which key does it.
 ##
 ## Uses services (all optional): "waves", "treasury", "towers", "structures",
 ## "buildmenu" (the build wheel is drawn from it; without it there is none),
-## "classes", "progress", "stroke", "blast", "mobs", "kolvers" (position_of:
+## "classes", "progress", "stroke", "blast", "mobs", "supply", "arts", "campaign",
+## "kolvers" (position_of:
 ## without it nobody can walk up to a table, so there is none; mirror_local and
 ## set_local_zoom: the hat rack's view), "arena", "hats" (without it, or
 ## without kinds, there is no hat rack).
 ## Provides no service and registers no net names.
-## Bus: listens to waves.phase, waves.cleared, waves.cheese, match.reset,
-##   treasury.changed, tower.built, tower.denied, towers.mode, mob.died,
+## Bus: listens to waves.phase, waves.cleared, waves.lost, match.reset,
+##   treasury.changed, tower.built, tower.denied, tower.fed, tower.hungry,
+##   towers.mode, nest.broken, mob.died, campaign.*,
 ##   class.changed, progress.levelup, progress.changed, progress.unlocked,
 ##   buildmenu.opened, buildmenu.closed, hat.changed.
-##   Emits "ui.sound" {name}: klik, open, dicht, fout (local only).
+##   Emits "ui.sound" {name}: klik, open, dicht, fout, verre, kanjer (local only).
 ## Keys: Tab (scherm_boek) the progression book, C (scherm_ambacht) the book
-## in choose mode, to change class; K (scherm_kapstok) the hat rack; Esc closes
+## in choose mode, to change class; K (scherm_kapstok) the hat rack; M
+## (scherm_kaart) the map at its table; Esc closes
 ## what is open. In the open rack Tab walks along the hats instead. None of
 ## them while the build wheel is open: it holds every key. A screen that needs
 ## the pointer frees the mouse and captures it again when it closes.
@@ -52,6 +61,9 @@ const Plaatje = preload("res://modules/scherm/plaatje.gd")
 @export_range(0.0, 10.0, 0.1) var table_visit_ends_seconds := 1.0
 ## The line for a player who asks for the book away from the table.
 @export var table_text := "Open het boek aan de gildetafel."
+@export_group("Map table")
+@export var map_table_opens_map := true
+@export var map_table_text := "De kaart ligt op de kaarttafel."
 @export_group("Hat rack")
 ## The line that tells the player of the hat rack, once per match.
 @export var rack_text := "K  ·  Kapstok"
@@ -59,11 +71,15 @@ const Plaatje = preload("res://modules/scherm/plaatje.gd")
 @export var no_hats_text := "Geen hoeden beschikbaar."
 
 const TABLES := &"gildetafel"
+const MAP_TABLES := &"kaarttafel"
 
 var _open: Control = null
 ## The player is at a guild table, or was less than table_visit_ends_seconds ago.
 var _visiting := false
 var _away_seconds := 0.0
+## The same for the map table.
+var _visiting_map := false
+var _away_from_map := 0.0
 var _asked_for_class := false
 var _told_of_rack := false
 
@@ -73,6 +89,7 @@ var _told_of_rack := false
 @onready var _wheel: Control = %Bouwwiel
 @onready var _book: Control = %Boek
 @onready var _rack: Control = %Kapstok
+@onready var _map: Control = %Kaartscherm
 @onready var _end: Control = %Einde
 
 
@@ -80,13 +97,14 @@ func _module_setup() -> void:
 	InputUtil.ensure_key(&"scherm_boek", KEY_TAB)
 	InputUtil.ensure_key(&"scherm_ambacht", KEY_C)
 	InputUtil.ensure_key(&"scherm_kapstok", KEY_K)
+	InputUtil.ensure_key(&"scherm_kaart", KEY_M)
 	if ctx.headless:
 		_layer.visible = false
 		_layer.process_mode = Node.PROCESS_MODE_DISABLED
 		set_process(false)
 		set_process_input(false)
 		return
-	for screen: Control in [_hud, _notes, _wheel, _book, _rack, _end]:
+	for screen: Control in [_hud, _notes, _wheel, _book, _rack, _map, _end]:
 		screen.call(&"setup", ctx, self)
 	ctx.bus.on(&"waves.phase", _on_phase)
 	ctx.bus.on(&"match.reset", _on_reset)
@@ -163,8 +181,30 @@ func has_table() -> bool:
 
 ## The local player stands at a guild table.
 func at_table() -> bool:
+	return _stands_at(TABLES)
+
+
+## The local player stands at a map table, and there is a campaign to show.
+func at_map_table() -> bool:
+	return bool(_map.call(&"has_campaign")) and _stands_at(MAP_TABLES)
+
+
+## M: the map, at its table. Again closes it.
+func toggle_map() -> void:
+	if _open == _map:
+		close_screen()
+	elif _open == _end or _tables(MAP_TABLES).is_empty():
+		return
+	elif at_map_table():
+		open_screen(_map)
+	else:
+		say(map_table_text, true)
+		sound("fout")
+
+
+func _stands_at(group: StringName) -> bool:
 	var at: Variant = Dienst.ask(ctx, &"kolvers", &"position_of", [Dienst.local_id(ctx)])
-	return at is Vector3 and _tables().any(func(table: Object) -> bool: return table.call(&"covers", at))
+	return at is Vector3 and _tables(group).any(func(table: Object) -> bool: return table.call(&"covers", at))
 
 
 ## C: the book in choose mode, to take another class's start. Again closes it.
@@ -218,6 +258,9 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"scherm_ambacht"):
 		toggle_choice()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"scherm_kaart"):
+		toggle_map()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"ui_cancel") and _open != null and _open != _end:
 		close_screen()
 		get_viewport().set_input_as_handled()
@@ -229,6 +272,7 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_ask_for_class()
 	_watch_table(delta)
+	_watch_map_table(delta)
 	_tell_of_rack()
 
 
@@ -275,6 +319,20 @@ func _watch_table(delta: float) -> void:
 		open_screen(_book)
 
 
+func _watch_map_table(delta: float) -> void:
+	if not at_map_table():
+		_away_from_map += delta
+		if _away_from_map >= table_visit_ends_seconds:
+			_visiting_map = false
+		return
+	_away_from_map = 0.0
+	if _visiting_map:
+		return
+	_visiting_map = true
+	if map_table_opens_map and _open == null and _hands_free():
+		open_screen(_map)
+
+
 ## Nothing is taken up, no stroke is being wound up, the build wheel is closed.
 func _hands_free() -> bool:
 	return str(Dienst.ask(ctx, &"towers", &"selected", [], "")) == "" \
@@ -292,8 +350,8 @@ func _book_in_reach() -> bool:
 	return false
 
 
-func _tables() -> Array:
-	var found: Variant = Dienst.ask(ctx, &"arena", &"markers", [TABLES], [])
+func _tables(group: StringName = TABLES) -> Array:
+	var found: Variant = Dienst.ask(ctx, &"arena", &"markers", [group], [])
 	return (found as Array).filter(func(table: Object) -> bool: return table.has_method(&"covers")) if found is Array else []
 
 

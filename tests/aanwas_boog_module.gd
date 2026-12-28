@@ -2,8 +2,8 @@ extends "res://core/module.gd"
 ## Checks the stroke's arc preview (stroke.predict) against real balls, on a
 ## floor built far above the level:
 ##
-##   godot --headless --path . -- --solo --ruleset=res://tests/kaasmarkt_kaal.tscn \
-##       --level=res://tests/kaasmarkt_baan.tscn --with=test:res://tests/aanwas_boog_module.gd
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##       --level=res://tests/oefenbaan.tscn --with=test:res://tests/aanwas_boog_module.gd
 ##
 ## For every stroke kind, two charges, and with and without the Mepper's
 ## slag.kracht and slag.vol, the point where the preview lands must be within

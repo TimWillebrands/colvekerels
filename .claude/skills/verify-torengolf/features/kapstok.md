@@ -33,8 +33,8 @@ no screen is open.
 
 Preconditions:
 
-- A ruleset with the hoeden module (kaasmarkt, warande, proefbaan and speelgoed have it). In
-  kaasmarkt a class is chosen first (`tap 1`), so that the book is out of the way.
+- A ruleset with the hoeden module (every ruleset has it). In
+  oefenspel a class is chosen first (`tap 1`), so that the book is out of the way.
 
 Proven scenario: `scenarios/hoed_kiezen.txt`.
 

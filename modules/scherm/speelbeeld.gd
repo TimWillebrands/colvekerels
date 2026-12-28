@@ -1,7 +1,8 @@
 extends Control
-## The play HUD: cheeses and purse, the wave, the player's class and level, the
-## crosshair with the wind-up and the blasts under it, what is in hand (hand.gd)
-## and one line for hints.
+## The play HUD: lives and purse, the wave (or the nests, in an attack), the
+## player's class and level, the crosshair with the wind-up, the blasts and the
+## vaulting pole under it, what is in hand (hand.gd), signs over things in the
+## world (tekens.gd) and one line for hints.
 ## It reads services every few frames, so it is right for late joiners and
 ## after a restart without replaying events; bus events only add the bumps.
 ##
@@ -14,6 +15,8 @@ const Plaatje = preload("res://modules/scherm/plaatje.gd")
 const Vizier = preload("res://modules/scherm/vizier.gd")
 const Knallen = preload("res://modules/scherm/knallen.gd")
 const Hand = preload("res://modules/scherm/hand.gd")
+const Tekens = preload("res://modules/scherm/tekens.gd")
+const Agendablad = preload("res://modules/scherm/agendablad.gd")
 
 ## Seconds between reading the services.
 @export var refresh_seconds := 0.1
@@ -21,13 +24,24 @@ const Hand = preload("res://modules/scherm/hand.gd")
 @export var message_seconds := 2.6
 @export var loss_colour := Color(0.62, 0.15, 0.12)
 @export var gain_colour := Color(0.24, 0.42, 0.18)
+@export_group("Calls")
+## What is called out over the crosshair when a ball of the player feeds a
+## tower, by the call of the towers' "tower.fed". %d is the metres it flew.
+@export var calls: Dictionary[String, String] = {
+	"raak": "Raak", "verre": "Verre raak  ·  %d m", "kanjer": "Kanjer!  %d m",
+}
+@export var call_seconds := 1.3
+@export var dazed_text := "Versuft"
+## What the line says when the pole is asked for too soon; %s is the seconds.
+@export var pole_text := "Polsstok  ·  nog %s s"
+@export_group("")
 
 var ctx: RefCounted
 var scherm: Node
 
 var _elapsed := 0.0
 var _eb_total := 0.0
-var _last_cheeses := -1
+var _last_lives := -1
 var _last_coins := -1
 var _last_level := -1
 var _message := ""
@@ -35,9 +49,9 @@ var _message_urgent := false
 var _message_left := 0.0
 var _pulse := 0.0
 
-@onready var _cheese_box: Control = %KaasIcoon
-@onready var _cheeses: Label = %Kazen
-@onready var _cheese_max: Label = %KaasMax
+@onready var _lives_box: TextureRect = %LevensIcoon
+@onready var _lives: Label = %Levens
+@onready var _lives_most: Label = %LevensMax
 @onready var _coin_icon: Control = %DuitIcoon
 @onready var _coins: Label = %Duiten
 @onready var _coin_rain: Control = %Muntregen
@@ -63,19 +77,26 @@ var _pulse := 0.0
 @onready var _aim: Control = %Midden
 @onready var _line: Label = %Regel
 @onready var _hand: Hand = %Hand
+@onready var _tekens: Tekens = %Tekens
+@onready var _agenda: Agendablad = %Agendablad
+@onready var _calls: Control = %Roep
 
 
 func setup(context: RefCounted, owner_module: Node) -> void:
 	ctx = context
 	scherm = owner_module
 	_hand.ctx = context
+	_tekens.ctx = context
+	_agenda.setup(context, owner_module)
 	ctx.bus.on(&"treasury.changed", _on_coins)
 	ctx.bus.on(&"waves.phase", _on_phase)
-	ctx.bus.on(&"waves.cheese", _on_cheese)
+	ctx.bus.on(&"waves.lost", _on_lost)
 	ctx.bus.on(&"tower.denied", _on_denied)
 	ctx.bus.on(&"towers.mode", _on_mode)
 	ctx.bus.on(&"structure.denied", _on_denied)
 	ctx.bus.on(&"structures.mode", _on_mode)
+	ctx.bus.on(&"tower.fed", _on_fed)
+	ctx.bus.on(&"arts.denied", _on_no_pole)
 	ctx.bus.on(&"match.reset", _on_reset)
 	_class_name.text = ""
 	_refresh()
@@ -131,6 +152,13 @@ func _frame() -> void:
 		_blasts.charges = float(Dienst.ask(ctx, &"blast", &"charges", [], 0.0))
 	else:
 		_blasts.visible = false
+	var arts: Dictionary = Dienst.ask(ctx, &"arts", &"state", [], {})
+	var pole_total := float(arts.get("pole_total", 0.0))
+	_blasts.pole = -1.0 if arts.is_empty() else (1.0 if pole_total <= 0.0 \
+			else 1.0 - clampf(float(arts.get("pole_left", 0.0)) / pole_total, 0.0, 1.0))
+	if _blasts.pole >= 0.0 and not _blasts.visible:
+		_blasts.visible = true
+		_blasts.maximum = 0
 	if str(Dienst.ask(ctx, &"waves", &"phase", [], &"")) == "eb":
 		var left := float(Dienst.ask(ctx, &"waves", &"seconds_left", [], 0.0))
 		_eb_total = maxf(_eb_total, left)
@@ -148,32 +176,42 @@ func _refresh() -> void:
 
 
 func _refresh_purse() -> void:
-	var has_waves := Dienst.has(ctx, &"waves", &"cheeses")
+	var has_waves := Dienst.has(ctx, &"waves", &"lives")
 	var has_purse := Dienst.has(ctx, &"treasury", &"coins")
-	_cheese_box.visible = has_waves
-	_cheeses.visible = has_waves
-	_cheese_max.visible = has_waves
+	_lives_box.visible = has_waves
+	_lives.visible = has_waves
+	_lives_most.visible = has_waves
 	_coin_icon.visible = has_purse
 	_coins.visible = has_purse
-	_cheeses.get_parent().get_parent().visible = has_waves or has_purse
+	_lives.get_parent().get_parent().visible = has_waves or has_purse
 	if has_waves:
-		var cheeses := int(Dienst.ask(ctx, &"waves", &"cheeses", [], 0))
-		var most := int(Dienst.ask(ctx, &"waves", &"cheeses_max", [], cheeses))
-		if _last_cheeses >= 0 and cheeses < _last_cheeses:
-			_bump(_cheeses, loss_colour)
-		_last_cheeses = cheeses
-		_cheeses.text = str(cheeses)
-		_cheese_max.text = "/ %d" % most
-		if cheeses <= maxi(1, floori(most / 4.0)):
-			_cheeses.add_theme_color_override(&"font_color", loss_colour)
+		_show_lives_icon()
+		var lives := int(Dienst.ask(ctx, &"waves", &"lives", [], 0))
+		var most := int(Dienst.ask(ctx, &"waves", &"lives_max", [], lives))
+		if _last_lives >= 0 and lives < _last_lives:
+			_bump(_lives, loss_colour)
+		_last_lives = lives
+		_lives.text = str(lives)
+		_lives_most.text = "/ %d" % most
+		if lives <= maxi(1, floori(most / 4.0)):
+			_lives.add_theme_color_override(&"font_color", loss_colour)
 		else:
-			_cheeses.remove_theme_color_override(&"font_color")
+			_lives.remove_theme_color_override(&"font_color")
 	if has_purse:
 		var coins := int(Dienst.ask(ctx, &"treasury", &"coins", [], 0))
 		if _last_coins >= 0 and coins != _last_coins:
 			_bump(_coins, gain_colour if coins > _last_coins else loss_colour)
 		_last_coins = coins
 		_coins.text = str(coins)
+
+
+## What is kept in this level has its own picture.
+func _show_lives_icon() -> void:
+	var words: Dictionary = Dienst.ask(ctx, &"waves", &"lives_words", [], {})
+	var path := str(words.get("icon", ""))
+	if path != "" and path != _lives_box.texture.resource_path and ResourceLoader.exists(path):
+		_lives_box.texture = load(path)
+	_lives_box.tooltip_text = str(words.get("many", ""))
 
 
 func _refresh_wave() -> void:
@@ -184,30 +222,51 @@ func _refresh_wave() -> void:
 	var wave := int(Dienst.ask(ctx, &"waves", &"wave", [], 1))
 	var count := int(Dienst.ask(ctx, &"waves", &"wave_count", [], 0))
 	_wave_board.visible = phase != "gewonnen" and phase != "verloren"
-	_wave.text = "Golf %d van %d" % [wave, count] if count > 0 else "Golf %d" % wave
 	_clock.visible = phase == "eb"
 	_ask.visible = phase == "wacht" or phase == "eb"
 	_coming.visible = phase == "wacht" or phase == "eb"
+	var attack := str(Dienst.ask(ctx, &"waves", &"kind", [], "")) == "bestorming"
+	if attack:
+		_wave.text = _nests_text()
+	else:
+		_wave.text = "Golf %d van %d" % [wave, count] if count > 0 else "Golf %d" % wave
+	var left := ceili(float(Dienst.ask(ctx, &"waves", &"seconds_left", [], 0.0)))
 	match phase:
 		"wacht":
 			_phase.text = ""
-			_ask_text.text = "Start golf"
+			_ask_text.text = "Begin de aanval" if attack else "Start golf"
 		"eb":
-			var left := int(ceilf(float(Dienst.ask(ctx, &"waves", &"seconds_left", [], 0.0))))
-			_phase.text = "Vloed over %d s" % left
-			_ask_text.text = "Nu starten voor premie"
+			_phase.text = ("Nieuwe uitval over %d s" if attack else "Vloed over %d s") % left
+			_ask_text.text = "Nu doorgaan voor premie" if attack else "Nu starten voor premie"
 		"vloed":
 			var alive: Variant = Dienst.ask(ctx, &"mobs", &"alive_count")
+			var name_of := "Uitval" if attack else "Vloed"
 			if alive == null:
-				_phase.text = "Vloed!"
+				_phase.text = name_of + "!"
 			else:
-				_phase.text = "Vloed  ·  %s" % Dienst.count(int(alive), "geest", "geesten")
+				_phase.text = "%s  ·  %s" % [name_of, Dienst.count(int(alive), "geest", "geesten")]
 		_:
 			_phase.text = ""
 	_phase.visible = _phase.text != ""
 	if _coming.visible:
 		_coming.text = _preview_text()
 		_coming.visible = _coming.text != ""
+
+
+## An attack: what still stands. The heart opens when it is alone.
+func _nests_text() -> String:
+	var standing := 0
+	var heart := ""
+	for nest: Dictionary in Dienst.ask(ctx, &"waves", &"targets", [], []):
+		if bool(nest.get("down", false)):
+			continue
+		if bool(nest.get("heart", false)):
+			heart = str(nest.get("label", ""))
+		else:
+			standing += 1
+	if standing > 0:
+		return "Nog %s" % Dienst.count(standing, "nest", "nesten")
+	return heart if heart != "" else "Alles is geslecht"
 
 
 func _preview_text() -> String:
@@ -314,6 +373,8 @@ func _standing_hint() -> String:
 		return ""
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not ctx.headless:
 		return "Klik om verder te spelen"
+	if float(Dienst.ask(ctx, &"kolvers", &"dazed_left", [Dienst.local_id(ctx)], 0.0)) > 0.0:
+		return dazed_text
 	var hint := str(Dienst.ask(ctx, &"structures", &"hint", [], ""))
 	if hint != "":
 		return hint
@@ -321,6 +382,8 @@ func _standing_hint() -> String:
 		return _bog_hint()
 	if _hand.building == "" and _has_table() and bool(scherm.call(&"at_table")):
 		return "Tab  ·  Gildeboek"
+	if _hand.building == "" and scherm != null and bool(scherm.call(&"at_map_table")):
+		return "M  ·  Kaart"
 	return ""
 
 
@@ -363,7 +426,7 @@ func _on_phase(data: Dictionary) -> void:
 	_refresh()
 
 
-func _on_cheese(_data: Dictionary) -> void:
+func _on_lost(_data: Dictionary) -> void:
 	_refresh_purse()
 
 
@@ -378,6 +441,41 @@ func _on_denied(data: Dictionary) -> void:
 	get_tree().create_timer(0.4).timeout.connect(func() -> void: _crosshair.warn = false)
 
 
+## The pole is still on its way back.
+func _on_no_pole(data: Dictionary) -> void:
+	var left := float(data.get("left", 0.0))
+	if left > 0.05:
+		say(pole_text % String.num(ceilf(left * 10.0) / 10.0, 1).pad_decimals(1).replace(".", ","), true)
+
+
+## A ball this player struck went into a tower: called out, louder from afar.
+func _on_fed(data: Dictionary) -> void:
+	var called := str(data.get("call", ""))
+	if int(data.get("by", 0)) != Dienst.local_id(ctx) or not calls.has(called) or float(data.get("metres", 0.0)) <= 0.0:
+		return
+	var words: String = calls[called]
+	var label := Label.new()
+	label.theme_type_variation = &"Zweef" if called == "raak" else &"ZweefGroot"
+	label.text = words % roundi(float(data["metres"])) if words.contains("%d") else words
+	label.add_theme_font_size_override(&"font_size", {"kanjer": 46, "verre": 32}.get(called, 22))
+	label.add_theme_color_override(&"font_color", Color(1, 0.88, 0.55))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for old in _calls.get_children():
+		old.position.y -= 34.0
+	_calls.add_child(label)
+	label.reset_size()
+	label.position = -label.size * 0.5
+	label.pivot_offset = label.size * 0.5
+	label.scale = Vector2.ONE * 1.4
+	var tween := label.create_tween()
+	tween.tween_property(label, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(call_seconds)
+	tween.tween_property(label, "modulate:a", 0.0, 0.35)
+	tween.tween_callback(label.queue_free)
+	if called != "raak" and scherm != null:
+		scherm.call(&"sound", called)
+
+
 func _on_mode(_data: Dictionary) -> void:
 	_message = ""
 	_message_left = 0.0
@@ -385,7 +483,7 @@ func _on_mode(_data: Dictionary) -> void:
 
 
 func _on_reset(_data: Dictionary) -> void:
-	_last_cheeses = -1
+	_last_lives = -1
 	_last_coins = -1
 	_last_level = -1
 	_eb_total = 0.0

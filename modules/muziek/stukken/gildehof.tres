@@ -72,7 +72,7 @@ lines = Dictionary[StringName, String]({
 
 [sub_resource type="Resource" id="Resource_2rix1"]
 script = ExtResource("1_iwxuj")
-label = "De Gildehof"
+label = "Het Korpshuis"
 key = "G"
 tempo = 56.0
 tempo_rise = 14.0
@@ -340,17 +340,37 @@ octave = 5
 velocity = 0.7
 length = 2.0
 
+[sub_resource type="Resource" id="Resource_rwpih"]
+script = ExtResource("15_xm3bj")
+id = &"gehaald"
+instrument = &"klokkenspel"
+kind = 1
+pattern = "[1 2 3] [4 5] 6 ~"
+octave = 5
+velocity = 0.55
+length = 2.0
+
+[sub_resource type="Resource" id="Resource_n50o1"]
+script = ExtResource("15_xm3bj")
+id = &"gehaald"
+instrument = &"luit"
+kind = 1
+pattern = "1 [3 4] 5 ~"
+octave = 3
+velocity = 0.7
+length = 2.0
+
 [resource]
 script = ExtResource("14_rer1p")
 id = &"gildehof"
-title = "De Gildehof"
-note = "Voor de Gildehof, tussen twee tochten door: speeldoos, luit en blokfluit spelen om beurten een flard van de drie andere stukken, in G groot en zonder haast, boven een harp. Lopen er geesten over de baan, dan wordt het een dansje op dezelfde wijsjes. Dit stuk heeft één bedrijf en geen slot: het hoort bij een plek, niet bij een wedstrijd."
+title = "Het Korpshuis"
+note = "Rustmuziek voor het korpshuis. Speeldoos, luit en blokfluit spelen om beurten een stukje uit de andere stukken, boven een harp. Loopt er iemand het parcours, dan wordt het een dans. Dit stuk heeft één bedrijf en geen slot."
 seed = 1650
 instruments = Array[ExtResource("4_cma0v")]([ExtResource("5_ux6vy"), ExtResource("6_b2hy1"), ExtResource("7_6ii22"), ExtResource("8_a3og3"), ExtResource("9_etpqa"), ExtResource("10_q2k3c"), ExtResource("11_ttbyo"), ExtResource("12_lnwg7")])
 acts = Array[ExtResource("1_iwxuj")]([SubResource("Resource_2rix1")])
 parts = Array[ExtResource("13_66w47")]([SubResource("Resource_skxlp"), SubResource("Resource_7bfva"), SubResource("Resource_d6cu3"), SubResource("Resource_jwwtg"), SubResource("Resource_uk0b8"), SubResource("Resource_co6vb"), SubResource("Resource_iifob"), SubResource("Resource_m23nc"), SubResource("Resource_67036"), SubResource("Resource_tkd84"), SubResource("Resource_jx7es"), SubResource("Resource_8yvb3"), SubResource("Resource_pu6hm"), SubResource("Resource_x8x3w")])
 controls = Array[ExtResource("3_xihnk")]([SubResource("Resource_mpxx4"), SubResource("Resource_3x4yk")])
-stingers = Array[ExtResource("15_xm3bj")]([SubResource("Resource_gjvpd"), SubResource("Resource_i8wgi"), SubResource("Resource_c71lx"), SubResource("Resource_s8nq1")])
+stingers = Array[ExtResource("15_xm3bj")]([SubResource("Resource_gjvpd"), SubResource("Resource_i8wgi"), SubResource("Resource_c71lx"), SubResource("Resource_s8nq1"), SubResource("Resource_rwpih"), SubResource("Resource_n50o1")])
 engine = Dictionary[StringName, float]({
 &"delay_beats": 0.6667,
 &"delay_feedback": 0.3,

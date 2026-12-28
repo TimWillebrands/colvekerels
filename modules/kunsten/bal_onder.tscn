@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_klei"]
+albedo_color = Color(0.9098039, 0.8627451, 0.76862746, 1)
+roughness = 0.35
+
+[sub_resource type="SphereMesh" id="SphereMesh_bal"]
+material = SubResource("StandardMaterial3D_klei")
+radius = 0.17
+height = 0.34
+radial_segments = 16
+rings = 8
+
+[node name="BalOnder" type="MeshInstance3D"]
+mesh = SubResource("SphereMesh_bal")

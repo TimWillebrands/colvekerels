@@ -1,58 +1,48 @@
-# The campaign: gates, countdown, journey, return
+# The campaign: korpshuis, map table, chapters, end tally
 
-The game starts in the proefbaan, the hub of the campaign. A gate there leads to each chapter; a
-ball through it, or standing still in it, sends everyone off after a countdown on screen. On
-arrival a sheet tells the chapter's story. After a win or a loss the end tally counts down and
-everyone is back in the hub, where the gate's sign shows the result.
+The game starts in the korpshuis, the hub. The map table in the hall opens the map of the campaign;
+"Vertrek" takes everyone to the first chapter of Wiron. A chapter opens with its intro and the book,
+where each player takes a class. After a win the end tally tells the outro and counts down to the
+next chapter; after a loss or the last chapter it brings everyone back to the korpshuis.
 
 ## Sub-features
 
-- VT1: the prologue on a sheet, and on the board (`Kroniek`) in the hub.
-- VT2: a ball through a gate starts the countdown.
-- VT3: standing in a gate starts the countdown.
-- VT4: a gate used while a countdown runs calls it off.
-- VT5: a shut gate answers why.
-- VT6: arriving in the chapter: its story, the class you had, no book.
-- VT7: the gate in the chapter leads back.
-- VT8: the end tally tells the outro and brings everyone back; the gate shows the result.
+- VT1: the map table opens the map when somebody walks up to it, and M closes it.
+- VT2: "Vertrek" takes everyone to De duinen van Kinhem.
+- VT3: arriving in a chapter: its intro, the book in choose mode in the first one, the class you had
+  in the ones after it.
+- VT4: the end tally tells the outro and counts down to the next chapter.
+- VT5: after a loss or the last chapter everyone is back in the korpshuis.
+- VT6: what was won in a run (levels, points, both trees) lasts until the run ends.
+- VT7: the agenda of the first chapter: camp by camp, with its hints.
 
 ## How to get to it (user POV)
 
-- Start the game and choose solo or host: you stand in the proefbaan (the Gildehof), the story board
-  and the guild table before you, a gate on either side.
-- In the cheese market, turn to the gate at the south side of the square for the way back.
-- Win or lose the chapter for the way back by the end tally.
+- Start the game and choose solo or host: you stand in the front house of the korpshuis. Go through
+  the round hole in the wall to the hall; the map table is at its south end.
+- Win or lose a chapter for the end tally.
 
 ## Driving it with drive.sh
 
-Preconditions: `drive.sh` starts in kaasmarkt and gives `--veldtocht-terug=0` and
+Preconditions: `drive.sh` starts in oefenspel and gives `--veldtocht-terug=0` and
 `--veldtocht-bestand=geen` (nobody brought back, nothing saved). A campaign scenario sets
-`--ruleset=proefbaan` or `--veldtocht-terug=1` on its `# args:` line; the last one counts.
+`--ruleset=korpshuis` or `--veldtocht-terug=1` on its `# args:` line; the last one counts.
 
-- The whole evening: `VERIFY_TIMEOUT=300 drive.sh veldtocht_avond` goes from the board and the table in the hub through
-  the market (a point spent, the chapter won) and back, through the second gate into the Warande, and
-  out by its gate (VT1, VT2, VT3, VT6, VT7, VT8).
-- By ball: `drive.sh veldtocht_bal` strikes through the gate, checks the countdown
-  (`campaign_to == kaasmarkt`), calls it off with a second ball, asks again and arrives with the class kept
-  (VT1, VT2, VT6).
-- On foot: `drive.sh veldtocht_lopen` walks into the shut gate, into the open one and, in the
-  market, into the gate back (VT3, VT5, VT6, VT7).
-- The end: `drive.sh veldtocht_einde` wins the market with one spirit
-  (`tests/veldtocht_kort.gd` shortens the waves), looks at the end tally and at the hub after it
-  (VT8, and the board of VT1).
+- The way in: `drive.sh veldtocht_begin` walks from the front house to the map table, presses
+  "Vertrek" and arrives in the dunes (VT1, VT2, VT3).
+- The first chapter: `drive.sh duinen_agenda` plays the first points of the agenda (VT7).
+- The end of a chapter: `drive.sh veldtocht_einde` wins Stroe with one spirit
+  (`tests/veldtocht_kort.gd` shortens the waves), looks at the end tally and arrives in Wiron
+  (VT3, VT4).
 - Snapshot keys: `ruleset`, `campaign_at` (`hub` or the chapter), `campaign_to`,
-  `campaign_seconds`, `campaign_gates`, `campaign_won`, `campaign_story` (the sheet is up).
+  `campaign_seconds`, `campaign_won`, `campaign_story` (the sheet is up), `map_open`.
+- Not driven with real input: VT5 and VT6. The module test `veldtocht` covers them.
 
 ## Gotchas
 
 - A scenario goes on after a journey, with the step it was at. Snapshots of both matches land in
   the same folder.
 - After arriving, wait with `until ruleset == NAME SECONDS`, then `wait 1`, before the next step.
-- `tap` of the class you already have does not close the book. Take another one.
 - The book holds the time of the story; the sheet starts to count when the book closes.
-- A gate rests 1.5 s after use, so a second ball right behind the first does nothing. The club rests
-  longer: `until stroke_cooldown == 0 5` before the next ball.
-- In the hub the book opens at the guild table only: `walkto 5.3 -3.8`, and `tap C` there for a class.
-- Known coordinates in the hub: start (-1, 3); gates (-12.1, -5.3) and (12.1, -5.3), struck at from
-  (-7.8, -1) and (7.8, -1); table (6.2, -5.7); board (-6.2, -4.8), read from (-5, -1.8). Go by
-  (0, 0) between them. In the market the gate back is at (39.5, 20), in the Warande at (37.2, 29).
+- In the korpshuis the book opens at the guild table only.
+- The hall lies behind steps and a sill: copy the waypoints of `veldtocht_begin.txt`.

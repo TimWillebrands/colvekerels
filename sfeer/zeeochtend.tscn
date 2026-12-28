@@ -1,0 +1,69 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://sfeer/uur.gd" id="1_uur"]
+[ext_resource type="Shader" path="res://sfeer/lucht.gdshader" id="2_lucht"]
+
+[sub_resource type="ShaderMaterial" id="Lucht_mat"]
+shader = ExtResource("2_lucht")
+shader_parameter/light_strength = 1.0
+shader_parameter/ground_colour = Color(0.34, 0.4, 0.42, 1)
+shader_parameter/horizon_colour = Color(0.9, 0.84, 0.7, 1)
+shader_parameter/horizon_haze_colour = Color(0.7, 0.78, 0.8, 1)
+shader_parameter/horizon_haze = 0.8
+shader_parameter/horizon_haze_height = 0.05
+shader_parameter/middle_colour = Color(0.42, 0.62, 0.74, 1)
+shader_parameter/top_colour = Color(0.13, 0.3, 0.48, 1)
+shader_parameter/middle_height = 0.26
+shader_parameter/disc_brightness = 2.4
+shader_parameter/disc_colour = Color(1, 0.94, 0.8, 1)
+shader_parameter/glow_colour = Color(1, 0.86, 0.6, 1)
+shader_parameter/glow_strength = 0.4
+shader_parameter/glow_size = 16.0
+shader_parameter/cloud_lit_colour = Color(0.98, 0.94, 0.86, 1)
+shader_parameter/cloud_shade_colour = Color(0.5, 0.58, 0.66, 1)
+shader_parameter/cloud_cover = 0.42
+shader_parameter/cloud_place = Vector2(4.1, 2.6)
+shader_parameter/brightness = 1.15
+
+[node name="Zeeochtend" type="Node3D"]
+script = ExtResource("1_uur")
+sky = SubResource("Lucht_mat")
+ambient = 0.95
+ambient_colour = Color(0.56, 0.68, 0.8, 1)
+ambient_flat = 0.35
+sun_colour = Color(1, 0.88, 0.68, 1)
+sun_energy = 3.9
+sun_height = 30.0
+sun_direction = 58.0
+sun_softness = 0.8
+haze_colour = Color(0.72, 0.8, 0.82, 1)
+haze = 0.34
+haze_begin = 90.0
+haze_end = 380.0
+haze_glow = 0.25
+haze_over_sky = 0.15
+mist_colour = Color(1, 0.94, 0.84, 1)
+mist = 0.002
+mist_glow = 0.6
+mist_forward = 0.6
+ground_mist_colour = Color(0.94, 0.92, 0.86, 1)
+ground_mist = 0.004
+ground_mist_height = 1.0
+grade_shadow = Color(0.01, 0.014, 0.022, 1)
+grade_middle = Color(0.36, 0.36, 0.36, 1)
+grade_light = Color(1, 0.98, 0.94, 1)
+grade_middle_at = 0.33
+contrast = 1.08
+saturation = 1.14
+bounce = 1.2
+contact_shade = 2.2
+vignette = 0.24
+grain = 0.022
+halation = 0.35
+halation_colour = Color(1, 0.86, 0.62, 1)
+motes = 0
+motes_amount = 220
+motes_colour = Color(1, 0.95, 0.8, 1)
+motes_brightness = 0.5
+motes_size = 0.012
+motes_drift = Vector3(0.9, 0.03, 0.25)
