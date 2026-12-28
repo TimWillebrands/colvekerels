@@ -1,36 +1,236 @@
+![Three wooden dolls with clubs, one with a teapot for a hat, guard a pile of cheese on a market square at night. Skeletons come up the road out of the mist, and a glowing ball hangs in the air.](docs/kop.jpg)
+
 # Colvekerels
 
-Co-op golf and tower defence for up to six players, in a steam-age Netherlands
-that never drowned. The ideas are in [docs/rough-ideas.md](docs/rough-ideas.md).
+**Hit golf balls at ghosts before they steal the cheese.** A free game for one
+to six players on the same side: part golf, part tower defence, in a steam-age
+Netherlands that never drowned.
 
-This repository is at the first milestone, **Speelgoed** (the toy): a test
-course, kolvers that run and blast-jump, balls, a block of pins, and a network
-session that keeps all of it in step. It exists to answer one question: is
-hitting things with a ball fun?
+It is winter in Veenwoude, a village in the bog, and the great feast is three
+days away. Twenty cheeses must lie on the table that night. That is the oath,
+and the oath holds the dike.
 
-On top of it stands the second milestone, **Kaasmarkt** (the cheese market):
-one getting-started level to try the systems together. Spirits come down the
-road to a hamlet's cheese market in six waves. The team strikes balls at them,
-builds three kinds of tower anywhere beside the road, builds out from the
-market with decks, ramps, ziplines and launchers that join at their edges,
-picks one of three classes by taking its start on a web of linked nodes, and
-grows along the way: each player on that web, the team on the guild's tree. The toy is still there as `--ruleset=speelgoed`.
+The Waterwolf knows the rules too. He sends no water. He sends cheese thieves.
 
-The game starts in the **proefbaan**, the test range, which is also the hub of
-a campaign, the Kaasnacht: there it is called de Gildehof, the practice yard of
-the kolfgilde of Veenwoude. Its gates lead to the chapters: the cheese market,
-and after that the park De Warande. See "A campaign" below.
+The village has no army, only its golf guild. You have just joined.
 
-## Run
+## What you do
 
-To play, take the setup program for Windows or the package for Arch Linux from
-the releases on GitHub (see "The installers"). The rest of this section runs
-the game from source.
+You play a *kolver*: a wooden doll with a club, a lantern and a silly hat. The
+dead come out of the mist and walk down the road to the cheese. You and your
+friends stop them there.
 
-Godot 4.8, no export templates needed. The repository includes SUCC,
-barelymusician and the native Slarp conductor. The two music extensions load automatically.
-After a fresh clone, open the project in the
-editor once, or run `godot --headless --import`, so Godot knows its classes.
+- **Strike.** Drive a ball low and far, lob one that bursts on the first thing
+  it touches, or roll one that gets hotter as it goes, until it throws sparks
+  and ploughs through several ghosts.
+- **Build.** Put up towers beside the road that shoot arrows, blow the ghosts
+  back or slow them with ice. Lay decks, slides and ziplines to get across the bog,
+  which holds on to anyone who steps in it.
+- **Fly.** Aim a blast at your own feet and it throws you through the air.
+- **Grow.** You start as a blank piece of wood. What you learn shows on your
+  doll: a face, a coat, a boiler on its back, wings. No two look alike.
+
+The cheeses are your lives. A thief takes one. A Bullebak, the big one, takes
+four. When they are gone, so is the feast.
+
+You can be a Mepper, who hits hardest, a Bouwkundige, who builds cheaper and
+faster, or a Hardrijder, who outruns everybody. The hat is a separate choice,
+and a serious one: clog, teapot, saucepan, flowerpot, windmill and more, and
+nobody may wear the same one as you.
+
+The music is written while you play. It hears how the match is going, and gets
+louder and madder when it goes badly.
+
+There are two places to defend so far, the cheese market and a park at dusk,
+and a yard to practise in. The game itself speaks Dutch.
+
+## Get the game
+
+**[Download the latest version](https://github.com/TimWillebrands/colvekerels/releases/latest)**
+and take the file for your computer. You need a graphics card that supports
+Vulkan.
+
+- **Windows 10 or later:** the file that ends in `setup.exe`. Windows will warn
+  you about an unknown publisher, because the program is not signed: choose
+  "More info", then "Run anyway". The Windows version has only been tried
+  under Wine so far, so if something breaks on your PC,
+  [tell us](https://github.com/TimWillebrands/colvekerels/issues).
+- **Arch Linux:** the file that ends in `.pkg.tar.zst`. See
+  [Arch Linux](#arch-linux).
+
+Then choose **Alleen spelen** to play alone. To play together, everyone needs
+the same version. One of you chooses **Spel hosten** (host a game); the others
+fill in that player's address and choose **Meedoen** (join). In one house that
+works once the host's firewall lets the game through. Over the internet the
+host must also forward UDP port 24565 in the router, or you all use a VPN.
+
+## How to play
+
+| Key | What it does |
+| --- | --- |
+| `W` `A` `S` `D` | Move |
+| `Space` | Jump. Hold it to keep your speed from hop to hop. |
+| `Shift`, `Ctrl` | Sprint, crouch |
+| Left mouse | Hold to wind up, release to strike |
+| `1` `2` `3` | Choose a stroke. `R` or the mouse wheel takes the next one. |
+| Right mouse | Blast. Aim at your feet to jump with it. |
+| `Q` | Hold for the build wheel. A short tap puts away what is in hand. |
+| `G` | Begin the first wave, or call the next one early, which pays |
+| `X` | Sell the tower, or remove the piece, you look at |
+| `Tab`, `C` | Open the guild's book, or change class (see below for where) |
+| `K` | The hat rack |
+| `T` | Stand the pins up again, where there are pins |
+| `Esc` | Free the mouse |
+| `F3` | Debug overlay |
+
+### Where you start
+
+The game starts in the Gildehof, the guild's practice yard (the makers call it
+the *proefbaan*, the test range). You stand between the story board and the
+guild table, with a gate on either side: the village and its cheese market on
+the left, the park De Warande on the right. The park opens once the cheese
+market is won.
+
+Strike a ball through a gate, or stand still in it, and everyone leaves for
+that chapter after a countdown. Using a gate while the countdown runs calls it
+off. A gate in the chapter leads back the same way, and after a win or a loss
+everyone is brought back.
+
+### The three strokes
+
+Each stroke wants time to recover, and changing stroke does not get around
+that.
+
+- **Drijfslag:** flat and fast. It zooms in while you wind up and hits one
+  spirit, harder the farther the ball has flown.
+- **Boogslag:** the only one that explodes. At the first thing it touches,
+  ground, wall or spirit, the ball bursts, pulls the spirits around it together
+  and hurts them all.
+- **Rolslag:** grows as it rolls. The ball colours, then glows, then throws
+  sparks, and each time it hits harder and goes through more spirits. When it
+  slows down it cools, back through those stages, and loses that power again.
+
+### Coins, points and the book
+
+Spirits drop coins. Walk over them to pick them up; what is left lying is swept
+up for half when the wave is beaten.
+
+You spend points in the guild's book: your own on a web of linked nodes, the
+team's on the guild's tree. Where a level has a guild table, the book lies
+there. Walk up to it before the first wave or between two waves and it opens by
+itself, once per visit; `Tab` opens it there again (during a wave too), and `C`
+opens it to change class between waves. Away from the table those keys only say
+where the book lies. In a level without a guild table they open it everywhere.
+
+In the book, click a glowing node to take it, or walk the web with the arrow
+keys and press `Enter`. Drag to pan a page, zoom with the mouse wheel (or `+`
+and `-`), and hover a node to read what it gives.
+
+### Building
+
+Hold `Q` for the build wheel. Its groups lie around the middle: Torens
+(towers), Basis (the basics), Glijbanen (slides) and Navigatie (getting
+around). Steer the mouse toward a group and its kinds fan out beyond it as
+cards. Let go to take up the kind the needle points at, or click it.
+
+- Only the direction counts, so a flick does it. A twitch stays on the seal in
+  the middle, where letting go chooses nothing; right mouse and `Esc` choose
+  nothing either.
+- A number key takes that kind of the group the wheel shows. Key 1 is the card
+  on the left, or on top.
+- The text beside the wheel names the kind under the needle and its price, says
+  in red when the purse is short or how the guild unlocks it, and says what
+  letting go of `Q` does.
+- While the wheel is open the view stays still, nothing is struck, blasted or
+  placed, and no other key acts: `Tab`, `C` and `G` wait until it closes.
+
+The panel at the bottom shows what is in hand: a tower or piece with its price
+and how to place it, or else the stroke, whether the club is ready, and the
+other strokes.
+
+**A tower** goes anywhere beside the road. Left mouse builds; right mouse or a
+tap of `Q` puts it away.
+
+**A piece** is placed with left mouse and stays picked for the next one. Right
+mouse steps back.
+
+- The ground outside the market square is bog, so the way out starts at the
+  square's edge. Yellow rings mark the free spots along it; a deck aimed at one
+  stands there with its outer edge on the square's edge.
+- Look past a deck's far edge (over water, a bank or the bog) and the next one
+  lies against it, level. Look at its middle and the next one stacks. At open
+  ground it lands on a grid.
+- `R` turns a piece a quarter. The mouse wheel tries the other ways it fits: a
+  bend bends the other way, a drop rises instead. On open ground the wheel
+  turns it finely, 15 degrees a notch for the slides.
+- Standing in the bog, the line under the crosshair says so and names the key
+  that gets you a deck.
+- Nothing stands on the road, but you can build over it. Stack four decks
+  beside it, lay the next ones level from the top one's edge, and the spirits
+  walk under. Lower than that the ghost of the piece turns red with "Te laag
+  boven de weg" (too low over the road).
+
+**A slide** (*glijbaan*) takes two clicks: where it begins (on a free edge or
+end, or on open ground) and where it ends, 2 to 16 m on. The label over it says
+how long it is and what that costs. The mouse wheel moves its far end up or
+down, half a metre a notch; by a free edge or end the far end joins that
+("sluit aan"). Aim aside and a slide that begins on an edge heads off, up to
+7.5 degrees, still flush against that edge. Its far face turns twice as far, so
+the next one carries on along the bend.
+
+### Getting around
+
+- **Zipline** (*tokkelbaan*): takes two clicks, one per pole. Jump under the
+  rope, from a deck or firm ground (the bog holds you), and you catch it. You
+  slide downhill, keep the speed you came with, and fly on past the far pole.
+  `Space` jumps off, `Ctrl` lets go. With the guild's Stoomhaak (steam hook)
+  `W` and `S` drive you along the rope, uphill too.
+- **Launcher** (*springplank*): run onto it and it throws you about 6 m up,
+  high enough to catch a rope above it.
+- **Stairs** (*trap*): rise one deck level and chain into a staircase.
+- **Ladder:** walk toward it and you take hold, from the bog too. `W` climbs,
+  `S` goes down, `Space` lets go with a hop away, `Ctrl` drops, and at the top
+  `W` steps onto the deck. To climb down, step backward off the edge it hangs
+  from.
+
+### Your doll and its hat
+
+Your doll takes shape with every node you take on the web: eyes and a nose,
+your class's coat, trousers, hair, a collar. Which nodes you take decides what
+it wears and how it is built: a boiler on its back, epaulettes, wings, skates,
+a chain of office, heavy arms or lean legs. A new level alone changes nothing
+on it; spend the point.
+
+Players tell each other apart by their hats. `K` opens the hat rack anywhere.
+Take a hat nobody else wears (click it or press its number), or another face.
+The game remembers both for the next time.
+
+---
+
+# Making the game
+
+Everything from here on is for who wants to run Colvekerels from source, change
+it or add to it. Most changes need no code: see
+[Where to change what](#where-to-change-what). Read
+[The seam](#the-seam) before you write a module,
+[docs/design.md](docs/design.md) before you change anything a player sees, and
+[docs/rough-ideas.md](docs/rough-ideas.md) for where it might go.
+[Not there yet](#not-there-yet) lists what is missing.
+
+Two milestones stand. **Speelgoed** (the toy) is a test course with kolvers
+that run and blast-jump, balls, a block of pins, and a network session that
+keeps all of it in step. It asks one question: is hitting things with a ball
+fun? **Kaasmarkt** (the cheese market) is one getting-started level, six waves
+long, that tries the systems together. Around them came the *proefbaan* and
+the campaign de Kaasnacht, with De Warande as its second chapter (see
+[A campaign](#a-campaign)).
+
+## Run from source
+
+You need Godot 4.8, without export templates. The repository includes SUCC,
+barelymusician and the native Slarp conductor; the two music extensions load
+automatically. After a fresh clone, open the project in the editor once, or run
+`godot --headless --import`, so Godot knows its classes.
 
 | In the editor | What it does |
 | --- | --- |
@@ -58,99 +258,7 @@ Without `--ruleset` a session starts in `proefbaan`: every system, no waves,
 and the gates of the campaign. `--ruleset` and `--level` count for the first
 match only; a journey through a gate brings its own.
 
-Controls: `WASD` move, `Space` jump (hold it to keep your speed from hop to
-hop), `Ctrl` crouch, `Shift` sprint, hold left mouse to wind up and release to
-strike, `1`, `2` and `3` to choose a stroke (`R` or the mouse wheel goes to the
-next one), right mouse for a blast (aim at your feet to jump with it), `T` to
-stand the pins up again, `Esc` to free the mouse. Rebind them in Project
-Settings, Input Map.
-
-The three strokes each want time to recover, and changing stroke does not get
-around that. The Drijfslag flies flat and fast, zooms in while you wind up and
-hits one spirit harder the farther it has flown. The Boogslag is the only one
-that explodes: at the first thing it touches, ground, wall or spirit, the ball
-bursts, pulls the spirits around it together and hurts them all. The
-Rolslag grows as it rolls: the ball colours, then glows, then throws sparks,
-and each time it hits harder and goes through more spirits. When it slows down
-it cools: it goes back through those stages and loses that power again.
-
-In the proefbaan you start between the story board and the guild table (which
-holds the book: points, and `C` for another class), with a gate on either side:
-the village on the left, the park on the right. A ball struck through a gate, or a kolver standing still in
-it, sends everyone to that chapter after a countdown. Using a gate while the
-countdown runs calls it off. A gate in the chapter leads back the same way,
-and after a win or a loss everyone is brought back.
-
-In the cheese market: `G` begins the first wave and calls the next one early
-(that pays), `X` sells the tower you look at, `F3` shows the debug overlay.
-Points are spent in the guild's book. In a level with a guild table it lies
-there: walk up to the table before the first wave or between two waves and it
-opens by itself, once per visit; `Tab` opens it there again (during a wave
-too), and `C` opens it to change class between waves. Anywhere else they only
-say where the book lies. In a level without a guild table `Tab` and `C` open it
-everywhere.
-Hold `Q` for the build wheel: the groups (Torens, Basis, Glijbanen and
-Navigatie) lie around its middle, the kinds of the group you steer the mouse
-toward fan out beyond it as cards (key 1 on the left, or on top), and letting
-go takes up the kind the needle points at. Only the direction counts, so a
-flick does it; a twitch stays on the seal in the middle, where letting go,
-right mouse or `Esc` chooses nothing. Left mouse chooses at once. Beside the
-build wheel a block of text names the kind under the needle and its price,
-says in red when the purse is short or how the guild unlocks it, and says
-what letting go of `Q` does. While the build wheel is open the view stays
-still and nothing is struck, blasted or placed, and no other key acts (`Tab`,
-`C`, `G` wait until it closes); a number key takes that kind of the group it
-shows. The build wheel is the one way to choose what to build. The panel at the
-bottom shows what is in hand: a tower or piece with its price and how to place
-it, or else the stroke, whether the club is ready, and the other strokes.
-With a tower in hand left mouse builds; right mouse or a short tap of `Q` puts
-it away.
-The ground outside the market square is a bog, so the way out
-starts at the square's edge: in build mode yellow rings mark the free spots
-along it, and a deck aimed at one stands there with its outer edge on the
-square's edge. Look past a deck's far edge (over water, a bank or the bog) and
-the next one lies against it, level; look at its middle and the next one
-stacks; at open ground it lands on a grid. Standing in the bog, the line under
-the crosshair says so and names the key that gets you a deck. Left
-mouse places it (and keeps the piece picked), `R` turns it a quarter, the
-mouse wheel tries the other ways it fits (a bend bends the other way, a drop
-rises instead) and on open ground turns it finely (15 degrees a notch for the
-glijbanen), right mouse steps back; a zipline takes two clicks,
-one per pole. A glijbaan is drawn, also with two clicks: the first sets where
-it begins (on a free edge or end, or on open ground), the second where it
-ends, from 2 to 16 m; the label over it says how long it is and what that
-costs. Aim aside and one that begins on an edge heads off, up to 7.5 degrees,
-still flush against that edge and with its far face turned twice as far, so
-the next one carries on along the bend. The mouse wheel moves its far end up
-or down, half a metre a notch, and by a free edge or end the far end joins
-that ("sluit aan"). `X` removes the piece you look at.
-Jump under a zipline's rope (from a deck or firm ground; the bog holds you)
-and you catch it: you slide downhill, keep the speed you came with, and fly
-on past the far pole. `Space` jumps off, `Ctrl` lets go. With the guild's
-Stoomhaak, `W` and `S` drive you along the rope, uphill too. Run onto a
-launcher and it throws you about 6 m up, high enough to catch a rope above it.
-Nothing stands on the road, but you can build over it: stack four decks beside
-it and lay the next ones level from the top one's edge, and the spirits walk
-under. Lower than that the ghost turns red with "Te laag boven de weg".
-Stairs (Trap) rise one deck level and chain into a staircase; you walk up
-them. Walk toward a ladder and you take hold: `W` climbs, `S` goes down,
-`Space` lets go with a hop away, `Ctrl` drops, and at the top `W` steps onto
-the deck. It works from the bog. To climb down, step backward off the edge
-it hangs from.
-In the book, click a glowing node to take it (or walk the web with the arrow
-keys and press `Enter`), drag to pan a page, use the mouse wheel (or `+` and `-`)
-to zoom, and hover a node to read what it gives.
-Your kolver is a wooden doll. It starts as a blank and takes shape with
-every node you take on the web: eyes and a nose, your class's coat, trousers,
-hair, a collar. Which nodes you take decides what it wears and how it is
-built: a boiler on its back, epaulettes, wings, skates, a chain of office,
-heavy arms or lean legs. A level alone changes nothing on it; spend the
-point. No two dolls look alike. You tell the players apart
-by their silly hats: `K` opens the hat rack anywhere, where you take a hat
-nobody else wears (click it or press its number) or another face. The game
-remembers both for the next time.
-Walk over the coins that spirits drop; what is left lying is swept up for half
-when the wave is beaten.
+Rebind keys in Project Settings, Input Map.
 
 ## Where to change what
 
@@ -298,27 +406,33 @@ speed. `tests/surf_module.gd` measures all three ways.
 
 **The bog.** Ground in group `drassig` (a `Veld` with `boggy` on) holds a
 kolver fast, except where a piece in group `vaste_grond` covers it (a `Plein`,
-a `Straat` with `firm` on). Each tick the local kolver looks at what is under
-its feet. In the bog it keeps `bog_speed` of its run speed (0.08, about half a
-metre a second) and `bog_jump` of its jump height (0: the jump key does
-nothing there, or holding it would hop across faster than wading), and a
-landing from the air keeps `bog_landing_keep` of its horizontal speed. Houses, models, blocks
-and built pieces are firm. A low mist lies on the bog, so a player sees where it is: the boggy
-`Veld` lays one flat sheet over itself, and its shader draws a few thin, glowing veils above
-each other in it. The sheet reads a map the `Veld` makes of the places a kolver would sink in (the
-field, minus its hole, minus what a firm piece covers, minus ground under a `Water` sheet), as the
-distance to the edge, so the mist ends softly there; `mist_at(point)` tells how much may lie at a
-place. The map is made again with the field; in the editor also when a `Plein` or a `Straat`
-changes. A headless host builds none. Where a kolver wades, on every peer (`in_bog_now()`), the
-kolvers module tells the bog with `stir(points)`: the veils twist, part and light up there and
-close behind it. A blast still throws a kolver out. `kolver.gd`
-derives its config in one place, from the base tuning, the bonuses
+a `Straat` with `firm` on). Houses, models, blocks and built pieces are firm.
+Each tick the local kolver looks at what is under its feet. In the bog:
+
+- it keeps `bog_speed` of its run speed (0.08, about half a metre a second);
+- it keeps `bog_jump` of its jump height (0: the jump key does nothing there,
+  or holding it would hop across faster than wading);
+- a landing from the air keeps `bog_landing_keep` of its horizontal speed;
+- a blast still throws it out.
+
+`kolver.gd` derives its config in one place, from the base tuning, the bonuses
 (`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales
-`stop_speed` with the bog too: below it Quake friction takes a fixed bite
-each tick, and a slow run could not win that back. A deck's top is 0.5 m up
-and `step_height` in `kolver_loop.tres` is 0.55, so a kolver walks onto a
-deck from the square and wades back onto one out of the bog; a stacked deck
-(1 m more) takes a jump from a deck and is out of reach from the bog.
+`stop_speed` with the bog too: below it Quake friction takes a fixed bite each
+tick, and a slow run could not win that back. A deck's top is 0.5 m up and
+`step_height` in `kolver_loop.tres` is 0.55, so a kolver walks onto a deck from
+the square and wades back onto one out of the bog; a stacked deck (1 m more)
+takes a jump from a deck and is out of reach from the bog.
+
+**The mist on the bog** shows a player where it is. The boggy `Veld` lays one
+flat sheet over itself, and its shader draws a few thin, glowing veils above
+each other in it. The sheet reads a map the `Veld` makes of the places a kolver
+would sink in: the field, minus its hole, minus what a firm piece covers, minus
+ground under a `Water` sheet. The map holds the distance to the edge, so the
+mist ends softly there; `mist_at(point)` tells how much may lie at a place. It
+is made again with the field; in the editor also when a `Plein` or a `Straat`
+changes. A headless host builds none. Where a kolver wades, on every peer
+(`in_bog_now()`), the kolvers module tells the bog with `stir(points)`: the
+veils twist, part and light up there and close behind it.
 
 **Built pieces move a kolver** through the `kolvers` service: a launcher
 calls `launch_local(change, cancel_fall)`, a zipline hands the kolver to a
@@ -878,13 +992,16 @@ tools/maak_installer.sh arch       # build/colvekerels-VERSION-1-x86_64.pkg.tar.
 
 One command, from a clean clone. It needs Godot 4.8 (the official build),
 `curl`, `unzip` and docker (for Windows alone, `makensis` 3 does too). On a Mac
-it also needs GNU find and coreutils first on `PATH`, as for the tests. The first time it downloads
-Godot's export templates (1.3 GB), checks them against the published SHA512
-sums and keeps the two it needs (180 MB) in `~/.cache/colvekerels-installer`.
-Your own Godot settings and templates stay as they are.
+it also needs GNU find and coreutils first on `PATH`, as for the tests.
+
+The first time it downloads Godot's export templates (1.3 GB), checks them
+against the published SHA512 sums and keeps the two it needs (180 MB) in
+`~/.cache/colvekerels-installer`. Your own Godot settings and templates stay as
+they are.
 
 - **Version**: `config/version` in `project.godot`. The game, the setup
-  program, the package and the file names all take it from there; raise it for a release.
+  program, the package and the file names all take it from there; raise it for
+  a release.
 - **What goes in**: the presets `Windows` and `Linux` in `export_presets.cfg` take every
   resource except `tests/`, `tools/`, `art/`, `mood/` and `docs/`. A file that
   is no Godot resource (a `.txt`, say) stays out unless `include_filter` names it.
@@ -1177,21 +1294,17 @@ godot --headless --fixed-fps 60 --path . -- --solo --ruleset=speelgoed --with=lo
 ```
 
 Checks movement: speeds, jump height, bunnyhopping, stairs, crouching under a
-ceiling and being launched. `--with=dras:res://tests/dras_module.gd` checks the
-bog, `loop.dras`, a blast out of it, a carrier and `launch_local`;
-`--with=opstap:res://tests/opstap_module.gd` checks which decks a kolver can
-get onto from the square, from the bog and from another deck;
-`--with=surf:res://tests/surf_module.gd` measures surfing a line of three
-glijbanen built through the `structures` service (it needs the bouwsels
-module; see its header), and
-`tests/glijbanen_module.gd` checks how the afdaling, bocht and aanloop join,
-that an end near a free end is pulled to it, fine turning on open ground and a surf line over all of them, with the
-speed and energy over every joint; then a glijbaan drawn out (where it may
-begin, its length, price and height, what its far end joins) and a drawn line
-and a line that bends, both ridden; and
-`--with=navigatie:res://tests/navigatie_module.gd` builds stairs and ladders
-the same way and walks and climbs them. All six build their own blocks far
-above the level.
+ceiling and being launched. Put another module in `--with` to check something
+else. These all build their own blocks far above the level:
+
+| Module in `tests/` | Checks |
+| --- | --- |
+| `loop_module.gd` | The movement above. |
+| `dras_module.gd` | The bog, `loop.dras`, a blast out of it, a carrier and `launch_local`. |
+| `opstap_module.gd` | Which decks a kolver can get onto from the square, from the bog and from another deck. |
+| `surf_module.gd` | Surfing a line of three glijbanen built through the `structures` service. It needs the bouwsels module; see its header. |
+| `glijbanen_module.gd` | How the afdaling, bocht and aanloop join, that an end near a free end is pulled to it, fine turning on open ground, and a surf line over all of them, with the speed and energy over every joint. Then a glijbaan drawn out (where it may begin, its length, price and height, what its far end joins), and a drawn line and a line that bends, both ridden. |
+| `navigatie_module.gd` | Stairs and ladders, built the same way, then walked and climbed. |
 
 ```sh
 godot --path . -- --solo --with=shot:res://tests/shot_module.gd --shot=/tmp/shot.png
@@ -1201,29 +1314,38 @@ Saves one screenshot (of the proefbaan, or of the `--ruleset` you add) and quits
 
 The cheese market's modules each have a test that adds the module to a bare
 ruleset (`tests/kaasmarkt_kaal.tscn`, on the frozen level
-`tests/kaasmarkt_baan.tscn`); the command is at the top of each file:
-`geesten_module.gd`, `golven_module.gd`, `schatkist_module.gd`,
-`torens_module.gd`, `bouwsels_module.gd`, `bouwmenu_module.gd`,
-`scherm_nep.gd` (the screens through every state, with stand-ins; in a window it
-also takes pictures), `gildetafel_module.gd` (where the book opens), `ambachten_module.gd`,
-`aanwas_module.gd`, `aanwas_boog_module.gd`, `pop_module.gd` (a doll takes
-shape with the nodes its player takes, wears the hat and takes the face), `effecten_module.gd`,
-`inslag_module.gd` (the impact of a struck ball), `slag_module.gd` (the
-cooldown, what each stroke does, keys 1 to 3, on `speelgoed`), `ritten_module.gd` (riding
-a zipline and being thrown by a launcher, with measured speeds and heights)
-and `baan_module.gd`. Their
+`tests/kaasmarkt_baan.tscn`). The command is at the top of each file. Their
 expectations follow the scenes' numbers, so tuning does not break them.
-`warande_module.gd` checks the park level: lane, bridges, start, and that
-towers have room between the bends.
-`geesten_net.sh`, `golven_net.sh`, `torens_net.sh`, `bouwsels_net.sh` and
-`aanwas_net.sh` run a host, a client and a late joiner for one module each;
-`ritten_net.sh` has a host and a client that each must see the other's grab,
-release and launch. `hoeden_net.sh` has a host, a client and one that joins
-when the client has left, with the client's file: no two wear the same hat,
-every doll shows its player's hat, face and growth on every peer, a hat that
-is worn is refused, and a choice comes back from the file.
-`hoeden_reis_net.sh` takes three players on a journey and checks that
-everybody still wears the same.
+
+- One module each: `geesten_module.gd`, `golven_module.gd`,
+  `schatkist_module.gd`, `torens_module.gd`, `bouwsels_module.gd`,
+  `bouwmenu_module.gd`, `ambachten_module.gd`, `aanwas_module.gd`,
+  `aanwas_boog_module.gd`, `effecten_module.gd` and `baan_module.gd`.
+- `scherm_nep.gd`: the screens through every state, with stand-ins; in a window
+  it also takes pictures.
+- `gildetafel_module.gd`: where the book opens.
+- `pop_module.gd`: a doll takes shape with the nodes its player takes, wears
+  the hat and takes the face.
+- `inslag_module.gd`: the impact of a struck ball.
+- `slag_module.gd`: the cooldown, what each stroke does, keys 1 to 3, on
+  `speelgoed`.
+- `ritten_module.gd`: riding a zipline and being thrown by a launcher, with
+  measured speeds and heights.
+- `warande_module.gd`: the park level's lane, bridges and start, and that
+  towers have room between the bends.
+
+Over the network:
+
+- `geesten_net.sh`, `golven_net.sh`, `torens_net.sh`, `bouwsels_net.sh` and
+  `aanwas_net.sh` run a host, a client and a late joiner for one module each.
+- `ritten_net.sh` has a host and a client that each must see the other's grab,
+  release and launch.
+- `hoeden_net.sh` has a host, a client and one that joins when the client has
+  left, with the client's file: no two wear the same hat, every doll shows its
+  player's hat, face and growth on every peer, a hat that is worn is refused,
+  and a choice comes back from the file.
+- `hoeden_reis_net.sh` takes three players on a journey and checks that
+  everybody still wears the same.
 
 ```sh
 godot --headless --fixed-fps 60 --path . -- --solo --ruleset=kaasmarkt --level=res://tests/kaasmarkt_baan.tscn --with=figuur:res://tests/figuur_module.gd
@@ -1253,36 +1375,47 @@ through a gate, calling a journey off, winning, losing, the save file.
 campaign at the same moments. `tests/alles.sh` runs all three.
 
 `tests/muziek_module.gd` checks the music without a sound card, on an
-orchestra that only writes down what it is told. The notation and the chords;
-the conductor on a small track made in the test (which phrase at which
-pressure, the bridge, an act change, parts that come and go, a stinger, an
-ending, the same music twice from the same seed; and the tide: the lull, the
-cadence into it, a flood on the clock with its first bar within two ticks of
-it, a flood called early, one that never comes, an act that begins with its
-wave, and the music after the match); two conductors on one match, the one
-handed the other's bars late, unevenly and on a clock of another speed, which
-must strike the same notes in every bar and stay within a quarter of a
-second, and must play on without a gap when bars come far too late; and every track in
-`modules/muziek/muziek.tscn`. A track must be sound, have three acts and two
-endings, and over three made-up matches (calm, hard in the middle, lost) it
-must never strike a note that still sounds, play clearly more in its third
-act than in its first, play more and with other instruments in a hard middle
-than in a calm one, and reach its third act at about the tempo it was written
-at. Every act must have its lull: rest phrases that differ after a calm and a
-hard wave and play less than the flood, no part against its tide, a cadence
-and a pickup that are not silent, and a flood that lands on its bar. The
-piece of the hub is checked as what it is. What `answers()` says must be
-what sounds, for every event and track, in a flood and in a lull;
-`effecten_module.gd` checks that the effects then stay silent.
-`--muziek-verslag=FILE` writes what it counted.
-`tests/muziekkamer_module.gd` presses the buttons of the music room while the
-real engine plays, so it takes the seconds it takes (about 25); `--muziekkamer-stil` tries the room with nothing to play on, and
-in a window `--muziekkamer-shots=DIR` takes pictures.
-`tests/muziek_net.sh` lets a host, a client and a late joiner play on the
-real engine and compares the bars they played, once with a host that hears the music and once
-with a silent one; it takes about 27 seconds.
-`tests/muziek_opname_module.gd` is not a test: it records a track (see "The
-music"). None of them can hear. How a track sounds is judged in the music room.
+orchestra that only writes down what it is told:
+
+- **The notation** and the chords.
+- **The conductor**, on a small track made in the test: which phrase at which
+  pressure, the bridge, an act change, parts that come and go, a stinger, an
+  ending, the same music twice from the same seed.
+- **The tide:** the lull, the cadence into it, a flood on the clock with its
+  first bar within two ticks of it, a flood called early, one that never comes,
+  an act that begins with its wave, and the music after the match.
+- **Two conductors on one match**, the one handed the other's bars late,
+  unevenly and on a clock of another speed. They must strike the same notes in
+  every bar and stay within a quarter of a second, and must play on without a
+  gap when bars come far too late.
+- **Every match track** in `modules/muziek/muziek.tscn`. A track must be sound
+  and have three acts and two endings. Over three made-up matches (calm, hard
+  in the middle, lost) it must never strike a note that still sounds, play
+  clearly more in its third act than in its first, play more and with other
+  instruments in a hard middle than in a calm one, and reach its third act at
+  about the tempo it was written at. The piece of the hub is checked as what it
+  is.
+- **Every act's lull:** rest phrases that differ after a calm and a hard wave
+  and play less than the flood, no part against its tide, a cadence and a
+  pickup that are not silent, and a flood that lands on its bar.
+- **What `answers()` says** must be what sounds, for every event and track, in
+  a flood and in a lull. `effecten_module.gd` checks that the effects then stay
+  silent.
+
+`--muziek-verslag=FILE` writes what it counted. Three more run the real engine:
+
+- `tests/muziekkamer_module.gd` presses the buttons of the music room while it
+  plays, so it takes the seconds it takes (about 25). `--muziekkamer-stil`
+  tries the room with nothing to play on, and in a window
+  `--muziekkamer-shots=DIR` takes pictures.
+- `tests/muziek_net.sh` lets a host, a client and a late joiner play and
+  compares the bars they played, once with a host that hears the music and once
+  with a silent one. It takes about 27 seconds. On a very busy machine it can
+  fail, because bars then arrive late; run it alone to be sure.
+- `tests/muziek_opname_module.gd` is not a test: it records a track (see "The
+  music").
+
+None of them can hear. How a track sounds is judged in the music room.
 
 ```sh
 godot --headless --fixed-fps 60 --path . -- --solo --ruleset=kaasmarkt --veldtocht-terug=0 --with=speel:res://tests/speel_module.gd
@@ -1324,11 +1457,11 @@ the file.
   pose, so the strap to the rope ends above the head, not in the hands.
 - The look was tuned from pictures on one machine (RTX 4070). Its cost on a
   weaker one is not measured. SDFGI on `Lucht` is the first thing to turn
-  off, then the volumetric fog. `levels/proefbaan.tscn` and the test
-  levels keep their own plain light.
+  off, then the volumetric fog. The test levels keep their own plain light.
 - Sun shafts read best from above and toward the sun. From eye height they
   are a soft glow.
-- Everything in the ideas document past these two milestones.
+- Everything in the [ideas document](docs/rough-ideas.md) past the two
+  milestones.
 
 ## Licence
 
