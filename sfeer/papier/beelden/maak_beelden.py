@@ -31,13 +31,16 @@ WAX_LIGHT = (190, 74, 60)
 WAX_SHADE = (116, 28, 24)
 TIMBER = (107, 74, 47)
 TIMBER_LIGHT = (154, 123, 90)
-CHEESE = (242, 194, 48)
-CHEESE_SHADE = (224, 160, 32)
-CHEESE_LIGHT = (255, 224, 122)
+GOLD = (242, 194, 48)
+GOLD_LIGHT = (255, 224, 122)
 AMBER = (255, 184, 74)
 COPPER = (190, 120, 60)
 COPPER_LIGHT = (226, 170, 96)
 IRON = (74, 74, 82)
+IRON_LIGHT = (141, 138, 128)
+PEAT = (92, 62, 40)
+PEAT_LIGHT = (134, 96, 62)
+BONE = (226, 214, 184)
 
 # How much sepia is in the paper: a sheet, a framed sheet, a box pressed into it.
 # Old paper, read by firelight: a pale sheet would be the brightest thing in a
@@ -209,7 +212,7 @@ def bars():
     d.rounded_rectangle([0, 0, w - 1, h - 1], radius=4, fill=(58, 44, 32, 235), outline=INK + (255,), width=2)
     d.line([(3, 3), (w - 4, 3)], fill=(30, 22, 16, 200), width=1)
     save(d.picture(), "balk_bak.png")
-    for name, base, light in (("balk_vul.png", AMBER, (255, 224, 160)), ("balk_vul_kaas.png", CHEESE, CHEESE_LIGHT),
+    for name, base, light in (("balk_vul.png", AMBER, (255, 224, 160)), ("balk_vul_goud.png", GOLD, GOLD_LIGHT),
                               ("balk_vul_ijs.png", (143, 208, 234), (230, 247, 252))):
         d = Pen(w, h)
         d.rounded_rectangle([2, 2, w - 3, h - 3], radius=3, fill=base + (255,))
@@ -223,19 +226,125 @@ def bars():
         save(d.picture(), name)
 
 
-def icon_cheese():
+def icon_barrel():
+    """What the korps brings along and calls army supplies."""
     s = 64
     d = Pen(s, s)
-    # a whole wheel seen from three quarters: side band, top face, a wax stamp
-    d.rectangle([5, 26, 59, 44], fill=CHEESE_SHADE)
-    d.ellipse([5, 34, 59, 56], fill=CHEESE_SHADE, outline=INK, width=3)
-    d.rectangle([7, 26, 57, 45], fill=CHEESE)
-    d.line([(5, 26), (5, 45)], fill=INK, width=3)
-    d.line([(59, 26), (59, 45)], fill=INK, width=3)
-    d.ellipse([5, 14, 59, 38], fill=CHEESE_LIGHT, outline=INK, width=3)
-    d.arc([12, 18, 52, 34], 200, 330, fill=(255, 240, 180), width=2)
-    d.rounded_rectangle([24, 38, 40, 48], radius=2, fill=WAX, outline=INK, width=2)
-    save(d.picture(), "kaas.png")
+    side = [(16, 8), (48, 8), (54, 20), (56, 32), (54, 44), (48, 56), (16, 56), (10, 44), (8, 32), (10, 20)]
+    d.polygon(side, fill=TIMBER)
+    d.polygon([(16, 8), (26, 8), (22, 32), (26, 56), (16, 56), (10, 44), (8, 32), (10, 20)], fill=TIMBER_LIGHT)
+    for x0, x1 in ((26, 22), (38, 42)):
+        d.line([(x0, 9), (x1, 32), (x0, 55)], fill=INK, width=1, joint="curve")
+    for y, half in ((15, 20), (49, 20)):
+        d.line([(32 - half, y), (32 + half, y)], fill=INK, width=7)
+        d.line([(32 - half, y), (32 + half, y)], fill=IRON_LIGHT, width=3)
+    d.line(side + side[:2], fill=INK, width=3, joint="curve")
+    d.ellipse([27, 27, 37, 37], fill=AMBER, outline=INK, width=2)
+    save(d.picture(), "vat.png")
+
+
+def icon_lantern():
+    s = 64
+    d = Pen(s, s)
+    d.arc([24, 2, 40, 18], 180, 360, fill=INK, width=3)
+    d.polygon([(32, 6), (48, 19), (16, 19)], fill=IRON, outline=INK)
+    d.rectangle([18, 19, 46, 51], fill=AMBER, outline=INK, width=3)
+    d.polygon([(32, 24), (39, 38), (36, 46), (28, 46), (25, 38)], fill=GOLD_LIGHT)
+    d.line([(32, 20), (32, 26)], fill=INK, width=2)
+    d.line([(18, 35), (46, 35)], fill=INK, width=2)
+    d.rounded_rectangle([13, 50, 51, 58], radius=2, fill=IRON, outline=INK, width=3)
+    save(d.picture(), "lantaarn.png")
+
+
+def icon_villager():
+    """A head in a hood, seen from the front."""
+    s = 64
+    d = Pen(s, s)
+    d.polygon([(8, 60), (12, 44), (24, 38), (40, 38), (52, 44), (56, 60)], fill=(96, 84, 66), outline=INK)
+    d.line([(8, 60), (12, 44), (24, 38), (40, 38), (52, 44), (56, 60)], fill=INK, width=3, joint="curve")
+    d.polygon([(32, 3), (47, 13), (50, 32), (44, 45), (20, 45), (14, 32), (17, 13)], fill=WAX_SHADE)
+    d.line([(32, 3), (47, 13), (50, 32), (44, 45), (20, 45), (14, 32), (17, 13), (32, 3), (47, 13)],
+           fill=INK, width=3, joint="curve")
+    d.ellipse([21, 15, 43, 43], fill=(222, 176, 136), outline=INK, width=2)
+    d.line([(26, 28), (28, 28)], fill=INK, width=3)
+    d.line([(36, 28), (38, 28)], fill=INK, width=3)
+    d.line([(29, 37), (35, 37)], fill=INK, width=2)
+    save(d.picture(), "dorpeling.png")
+
+
+def icon_skull():
+    """A nest of spirits, for the count of what still stands."""
+    s = 64
+    d = Pen(s, s)
+    d.rounded_rectangle([20, 38, 44, 56], radius=4, fill=BONE, outline=INK, width=3)
+    d.ellipse([9, 6, 55, 46], fill=BONE, outline=INK, width=3)
+    d.rectangle([23, 38, 41, 44], fill=BONE)
+    d.ellipse([16, 21, 29, 35], fill=INK)
+    d.ellipse([35, 21, 48, 35], fill=INK)
+    d.polygon([(32, 33), (36, 41), (28, 41)], fill=INK)
+    for x in (28, 36):
+        d.line([(x, 46), (x, 54)], fill=INK, width=2)
+    save(d.picture(), "schedel.png")
+
+
+def icon_quill():
+    """The pen of the korps's notulist: where the point of the agenda is."""
+    s = 64
+    d = Pen(s, s)
+    vane = [(54, 5), (58, 14), (52, 30), (38, 44), (24, 50), (20, 46), (24, 32), (36, 16)]
+    d.polygon(vane, fill=BONE)
+    d.line(vane + vane[:2], fill=INK, width=3, joint="curve")
+    d.line([(54, 6), (30, 38), (10, 60)], fill=INK, width=3, joint="curve")
+    for a, b in (((44, 20), (52, 24)), ((38, 28), (46, 33)), ((32, 36), (37, 42))):
+        d.line([a, b], fill=INK, width=2)
+    save(d.picture(), "veer.png")
+
+
+def icon_moon():
+    """Over a tower whose spirit has been sung to sleep."""
+    s = 64
+    d = Pen(s, s)
+    outer = [(34 + math.cos(math.radians(a)) * 25, 32 + math.sin(math.radians(a)) * 25) for a in range(50, 311, 10)]
+    inner = [(44 + math.cos(math.radians(a)) * 19, 32 + math.sin(math.radians(a)) * 19) for a in range(300, 59, -10)]
+    d.polygon(outer + inner, fill=(200, 212, 226))
+    d.line(outer + inner + outer[:2], fill=INK, width=3, joint="curve")
+    save(d.picture(), "slaap.png")
+
+
+def icons_stof():
+    """What towers eat: a rough iron ball, a cut turf, a lump of amber."""
+    s = 64
+    d = Pen(s, s)
+    d.ellipse([8, 8, 56, 56], fill=IRON, outline=INK, width=3)
+    d.arc([15, 14, 45, 44], 180, 280, fill=IRON_LIGHT, width=5)
+    for x, y, r in ((39, 41, 4), (27, 46, 2), (44, 27, 3), (24, 33, 2)):
+        d.ellipse([x - r, y - r, x + r, y + r], fill=INK)
+    save(d.picture(), "stof_ijzer.png")
+
+    d = Pen(s, s)
+    d.polygon([(6, 28), (38, 14), (58, 24), (26, 40)], fill=PEAT_LIGHT)
+    d.polygon([(6, 28), (26, 40), (26, 56), (6, 44)], fill=PEAT)
+    d.polygon([(26, 40), (58, 24), (58, 40), (26, 56)], fill=(70, 46, 30))
+    edge = [(6, 28), (38, 14), (58, 24), (58, 40), (26, 56), (6, 44)]
+    d.line(edge + edge[:2], fill=INK, width=3, joint="curve")
+    d.line([(6, 28), (26, 40), (58, 24)], fill=INK, width=2, joint="curve")
+    d.line([(26, 40), (26, 56)], fill=INK, width=2)
+    for x, y in ((14, 38), (18, 46), (34, 46), (44, 38), (50, 34)):
+        d.line([(x, y), (x + 5, y - 2)], fill=PEAT_LIGHT, width=2)
+    save(d.picture(), "stof_turf.png")
+
+    d = Pen(s, s)
+    lump = [(30, 5), (46, 12), (57, 28), (52, 46), (36, 58), (18, 54), (7, 38), (12, 18)]
+    d.polygon(lump, fill=(214, 128, 36))
+    d.polygon([(30, 5), (46, 12), (38, 26), (22, 24), (12, 18)], fill=GOLD_LIGHT)
+    d.polygon([(38, 26), (46, 12), (57, 28), (52, 46), (40, 42)], fill=AMBER)
+    d.line([(12, 18), (22, 24), (38, 26), (46, 12)], fill=(150, 84, 24), width=2, joint="curve")
+    d.line([(38, 26), (40, 42), (52, 46)], fill=(150, 84, 24), width=2, joint="curve")
+    d.line([(22, 24), (18, 40), (36, 58)], fill=(150, 84, 24), width=2, joint="curve")
+    d.line([(27, 34), (31, 40)], fill=INK, width=3)
+    d.line([(27, 40), (31, 34)], fill=INK, width=2)
+    d.line(lump + lump[:2], fill=INK, width=3, joint="curve")
+    save(d.picture(), "stof_barnsteen.png")
 
 
 def icon_coin():
@@ -337,7 +446,13 @@ def main():
     save(framed(64, 64, SHEET_LIGHT, 15, border=2, inset=2, amp=0.5, hatch=False), "toets.png")
     ribbon()
     bars()
-    icon_cheese()
+    icon_barrel()
+    icon_lantern()
+    icon_villager()
+    icon_skull()
+    icon_moon()
+    icon_quill()
+    icons_stof()
     icon_coin()
     icon_lock()
     icon_star()
