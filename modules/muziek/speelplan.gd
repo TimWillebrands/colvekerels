@@ -14,11 +14,18 @@ var error := ""
 
 
 func _init(piece: Stuk) -> void:
+	var players := {}
+	var nobody := Klank.new()
+	for klank in piece.instruments:
+		if klank != null:
+			players[klank.id] = klank
 	for p in piece.parts:
 		if p == null:
 			error = "empty part"
 			return
-		layers.append([p.axis, p.from, p.to, p.enter_every, p.fade, p.velocity, p.velocity_rise, p.loose, p.wander])
+		var player: Klank = players.get(p.instrument, nobody)
+		layers.append([p.axis, p.from, p.to, p.enter_every, p.fade, p.velocity, p.velocity_rise,
+				p.loose + player.loose, p.wander + player.touch, player.behind, player.cents])
 	for a in piece.acts:
 		if a == null:
 			error = "empty act"

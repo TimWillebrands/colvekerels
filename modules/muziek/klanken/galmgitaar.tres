@@ -1,23 +1,20 @@
 [gd_resource type="Resource" script_class="Klank" format=3]
 
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_048.wav" id="1_3uckd"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_054.wav" id="2_45o35"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_060.wav" id="3_1d7bh"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_066.wav" id="4_dapa2"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_072.wav" id="5_wydik"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/cister_078.wav" id="6_pvqcq"]
-[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="7_rrcjx"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="1_4mpoj"]
 
 [resource]
-script = ExtResource("7_rrcjx")
+script = ExtResource("1_4mpoj")
 id = &"galmgitaar"
 label = "Galmgitaar"
-samples = Array[AudioStreamWAV]([ExtResource("1_3uckd"), ExtResource("2_45o35"), ExtResource("3_1d7bh"), ExtResource("4_dapa2"), ExtResource("5_wydik"), ExtResource("6_pvqcq")])
+bank = "res://modules/muziek/klanken/monsters/cister.klk"
 roots = PackedInt32Array(48, 54, 60, 66, 72, 78)
 sample_mode = 0
 attack = 0.004
 release = 0.9
 tone = -0.25
+loose = 9.0
+touch = 0.02
+cents = 3.0
 gain = 0.72
 pan = -0.15
 reverb = 0.75

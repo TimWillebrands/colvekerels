@@ -59,7 +59,7 @@ function draw() {
       const chords = new Map(), y0 = upper ? top : bottom
       for(const n of bar.notes) {
         if ((n.midi>=60) !== upper) continue
-        const tick = Math.min(96*bar.beats-12,Math.max(0, Math.round(n.tick/12)*12))
+        const tick = Math.min(96*bar.beats-12,Math.max(0, Math.round((n.written ?? n.tick)/12)*12))
         if(!chords.has(tick)) chords.set(tick,[])
         chords.get(tick).push(n)
       }

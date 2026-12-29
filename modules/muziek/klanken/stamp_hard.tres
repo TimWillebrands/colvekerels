@@ -1,13 +1,12 @@
 [gd_resource type="Resource" script_class="Klank" format=3]
 
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/stamp_hard_028.wav" id="1_6vapj"]
-[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_7khpr"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="1_fr8ii"]
 
 [resource]
-script = ExtResource("2_7khpr")
+script = ExtResource("1_fr8ii")
 id = &"stamp_hard"
 label = "Stamp, hard"
-samples = Array[AudioStreamWAV]([ExtResource("1_6vapj")])
+bank = "res://modules/muziek/klanken/monsters/stamp_hard.klk"
 roots = PackedInt32Array(28)
 sample_mode = 2
 attack = 0.0

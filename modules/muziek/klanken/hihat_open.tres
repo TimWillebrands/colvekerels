@@ -1,17 +1,19 @@
 [gd_resource type="Resource" script_class="Klank" format=3]
 
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/hihat_open_060.wav" id="1_o81of"]
-[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_6fb84"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="1_nbtvi"]
 
 [resource]
-script = ExtResource("2_6fb84")
+script = ExtResource("1_nbtvi")
 id = &"hihat_open"
 label = "Hihat, open"
-samples = Array[AudioStreamWAV]([ExtResource("1_o81of")])
+bank = "res://modules/muziek/klanken/monsters/hihat_open.klk"
 roots = PackedInt32Array(60)
 sample_mode = 2
 attack = 0.0
 release = 0.05
+loose = 4.0
+touch = 0.02
+cents = 8.0
 pan = 0.35
 reverb = 0.1
 voices = 2

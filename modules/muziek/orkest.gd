@@ -7,9 +7,15 @@ extends Node
 ## The clock ticks TICKS times a beat. A tick comes from the engine at the
 ## exact sample it falls on, a little ahead of when it is heard (`lookahead`),
 ## so a note asked for inside `ticked` starts on that sample however the
-## frames of the game fall. A note asked for anywhere else starts at once,
+## frames of the game fall, or a share of a tick later when it asks for that: a
+## player is not on the grid. A note asked for anywhere else starts at once,
 ## which is good enough for a key pressed in the music room and not for
 ## music.
+##
+## Speech (babbel.gd) has a clock of its own, talk(): it counts seconds
+## whatever the tempo of the music does, and neither clock knows of the other.
+## Its instruments are guests, hire(): they stay when the track changes and do
+## not give way with the music (give_way).
 ##
 ## The engine is one for the whole program and plays through one player it
 ## hangs on the root, BarelyAudioPlayer. Nothing here names the engine's
@@ -18,6 +24,8 @@ extends Node
 
 ## Ticks in a beat: fine enough for a rolled chord, and it divides by 2 and 3.
 const TICKS := 96
+## Steps in a tick, for a note that begins between two: 1.5 ms at 105 beats a minute.
+const FINE := 4
 
 ## A Klank property and the engine's name for it.
 const VOICE_NAMES := {
@@ -43,10 +51,16 @@ const ENGINE_REST := {
 	&"comp_mix": 1.0, &"comp_ratio": 0.3, &"comp_threshold": 0.5, &"comp_attack": 0.01, &"comp_release": 0.2,
 }
 
+## Seconds between two steps of the clock of speech. The engine glides from
+## one number to the next in about as long, so a mouth moves without a jump.
+const TALK_STEP := 0.008
+
 const ENGINE_NODE := ^"/root/BarelyAudioPlayer"
 
 ## The clock: `index` counts from 0 at start().
 signal ticked(index: int)
+## The clock of speech: seconds since talk(), a TALK_STEP further every time.
+signal talked(seconds: float)
 
 var _engine: Object
 var _voices: Dictionary = {}     # id -> the engine's instrument node
@@ -55,10 +69,25 @@ var _held: Dictionary = {}       # id -> {Klank property -> value} set by set_va
 var _clock: Node
 var _beat: Resource
 var _tick := 0
+var _step := 0                   # of the FINE in the tick that is now
+var _soon: Array[Array] = []     # notes for later in this tick: [step, voice, pitch, velocity]
+var _between: Dictionary = {}    # id -> {MIDI note halfway between two samples -> true}
+var _guests: Dictionary = {}     # name -> the engine's instrument node
+var _talk_clock: Node
+var _talk_beat: Resource
+var _talk_steps := 0
+var _talking := false
+var _lookahead := 0.0
+var _way := 1.0                  # how loud the music may be now, 0..1
 var _bus: StringName = &"Master"
 var _volume_db := 0.0
 var _routed := false
 var _warned: Dictionary = {}
+## The unpacked samples of banks, by path: those of the instruments of now, those
+## of keep(), and those that _slices was asked for since.
+var _unpacked: Dictionary[String, Array] = {}
+var _at_work: Dictionary[String, Array] = {}   # path -> [task, where its samples come]
+var _kept: Dictionary[String, bool] = {}
 
 
 ## Whether the engine's addon is loaded on this machine.
@@ -81,20 +110,43 @@ func open(bus: StringName, volume_db: float, lookahead: float) -> bool:
 	add_child(_clock)
 	_beat = ClassDB.instantiate(&"BarelyTaskResource")
 	_beat.set(&"position", 0.0)
-	_beat.set(&"duration", 0.5 / TICKS)
+	_beat.set(&"duration", 0.5 / (TICKS * FINE))
 	_clock.set(&"looping", true)
-	_clock.set(&"loop_length", 1.0 / TICKS)
+	_clock.set(&"loop_length", 1.0 / (TICKS * FINE))
 	_clock.set(&"tasks", [_beat])
-	_beat.connect(&"task_begin", _on_beat)
+	_beat.connect(&"task_begin", _on_step)
+	_lookahead = lookahead
+	_talk_clock = ClassDB.instantiate(&"BarelyPerformer")
+	_talk_clock.name = "Spreekklok"
+	add_child(_talk_clock)
+	_talk_beat = ClassDB.instantiate(&"BarelyTaskResource")
+	_talk_beat.set(&"position", 0.0)
+	_talk_beat.set(&"duration", 0.5 * TALK_STEP)
+	_talk_clock.set(&"looping", true)
+	_talk_clock.set(&"loop_length", TALK_STEP)
+	_talk_clock.set(&"tasks", [_talk_beat])
+	_talk_beat.connect(&"task_begin", _on_talk_step)
 	set_process(true)
 	return true
 
 
 func close() -> void:
 	stop()
-	if _beat != null and _beat.is_connected(&"task_begin", _on_beat):
-		_beat.disconnect(&"task_begin", _on_beat)
+	hush()
+	for guest: StringName in _guests.keys():
+		dismiss(guest)
+	if _talk_beat != null and _talk_beat.is_connected(&"task_begin", _on_talk_step):
+		_talk_beat.disconnect(&"task_begin", _on_talk_step)
+	_talk_beat = null
+	if _talk_clock != null:
+		_talk_clock.queue_free()
+		_talk_clock = null
+	if _beat != null and _beat.is_connected(&"task_begin", _on_step):
+		_beat.disconnect(&"task_begin", _on_step)
 	_beat = null
+	_kept.clear()
+	for path: String in _at_work.keys():
+		_samples(path)
 	set_instruments([])
 	if _clock != null:
 		_clock.queue_free()
@@ -114,6 +166,9 @@ func set_instruments(klanken: Array) -> void:
 	_voices.clear()
 	_klanken.clear()
 	_held.clear()
+	_soon.clear()
+	_between.clear()
+	_unpack_all(klanken)
 	if _engine == null:
 		return
 	for klank: Klank in klanken:
@@ -122,14 +177,26 @@ func set_instruments(klanken: Array) -> void:
 		if _voices.has(klank.id):
 			_warn("two instruments are called '%s'; the second is left out" % klank.id)
 			continue
-		var voice: Node = ClassDB.instantiate(&"BarelyInstrument")
-		voice.name = str(klank.id)
-		add_child(voice)
-		voice.set(&"slices", _slices(klank))
-		_voices[klank.id] = voice
+		_voices[klank.id] = _make(klank, str(klank.id))
 		_klanken[klank.id] = klank
 		_held[klank.id] = {}
+		_between[klank.id] = _halfway(klank.roots)
 	refresh()
+
+
+func _make(klank: Klank, called: String) -> Node:
+	var voice: Node = ClassDB.instantiate(&"BarelyInstrument")
+	voice.name = called
+	add_child(voice)
+	voice.set(&"slices", _slices(klank))
+	return voice
+
+
+## Every number of an instrument of the track goes through here, so that it
+## gives way whatever its Klank, the controls or a bar line say.
+func _put(voice: Node, property: StringName, value: Variant) -> void:
+	# The engine squares a gain: half as loud is a root of that.
+	voice.set(VOICE_NAMES[property], float(value) * sqrt(_way) if property == &"gain" else value)
 
 
 func has_instrument(id: StringName) -> bool:
@@ -145,7 +212,7 @@ func refresh() -> void:
 		var held: Dictionary = _held[id]
 		for property: StringName in VOICE_NAMES:
 			if not held.has(property):
-				voice.set(VOICE_NAMES[property], klank.get(property))
+				_put(voice, property, klank.get(property))
 
 
 ## Moves one number of an instrument away from what its Klank says, until
@@ -155,7 +222,7 @@ func set_value(id: StringName, property: StringName, value: float) -> void:
 	if voice == null or not VOICE_NAMES.has(property):
 		return
 	_held[id][property] = value
-	voice.set(VOICE_NAMES[property], value)
+	_put(voice, property, value)
 
 
 func release_value(id: StringName, property: StringName) -> void:
@@ -163,7 +230,7 @@ func release_value(id: StringName, property: StringName) -> void:
 	if voice == null or not (_held[id] as Dictionary).has(property):
 		return
 	(_held[id] as Dictionary).erase(property)
-	voice.set(VOICE_NAMES[property], (_klanken[id] as Klank).get(property))
+	_put(voice, property, (_klanken[id] as Klank).get(property))
 
 
 ## One of the engine's own effects; see ENGINE_REST for the names.
@@ -175,6 +242,7 @@ func set_engine(parameter: StringName, value: float) -> void:
 func set_tempo(bpm: float) -> void:
 	if _engine != null:
 		_engine.set(&"speed", maxf(bpm, 1.0) / 60.0)
+		_keep_talk_time()
 
 
 func set_volume_db(volume_db: float) -> void:
@@ -183,20 +251,45 @@ func set_volume_db(volume_db: float) -> void:
 
 
 ## A note of `velocity` 0..1. A MIDI note may lie between two keys. The same
-## note of one instrument cannot sound twice: stop it first.
-func note_on(id: StringName, midi: float, velocity: float) -> void:
-	var voice: Node = _voices.get(id)
-	if voice != null:
-		voice.call(&"set_note_on", _pitch(midi), clampf(velocity, 0.0, 1.0))
+## note of one instrument cannot sound twice: stop it first. Inside `ticked` it
+## may ask to begin `late`, a share of a tick.
+func note_on(id: StringName, midi: float, velocity: float, late: float = 0.0) -> void:
+	var voice: Node = _voices.get(id, _guests.get(id))
+	if voice == null:
+		return
+	var step := mini(roundi(late * FINE), FINE - 1)
+	if step > 0:
+		_soon.append([step, voice, _pitch(_leaning(id, midi)), clampf(velocity, 0.0, 1.0)])
+	else:
+		voice.call(&"set_note_on", _pitch(_leaning(id, midi)), clampf(velocity, 0.0, 1.0))
 
 
 func note_off(id: StringName, midi: float) -> void:
-	var voice: Node = _voices.get(id)
+	var voice: Node = _voices.get(id, _guests.get(id))
 	if voice != null:
-		voice.call(&"set_note_off", _pitch(midi))
+		voice.call(&"set_note_off", _pitch(_leaning(id, midi)))
+
+
+## The engine plays a note with the sample nearest to it. Halfway between two, a
+## player a hair above or below the pitch would change samples from note to
+## note: there the note always leans down, by as much.
+func _leaning(id: StringName, midi: float) -> float:
+	var key := roundi(midi)
+	return key - absf(midi - key) if _between.has(id) and _between[id].has(key) else midi
+
+
+static func _halfway(roots: PackedInt32Array) -> Dictionary:
+	var out := {}
+	var sorted := roots.duplicate()
+	sorted.sort()
+	for i in range(1, sorted.size()):
+		if (sorted[i] + sorted[i - 1]) % 2 == 0:
+			out[(sorted[i] + sorted[i - 1]) / 2] = true
+	return out
 
 
 func all_off() -> void:
+	_soon.clear()
 	for voice: Node in _voices.values():
 		voice.call(&"set_all_notes_off")
 
@@ -206,6 +299,8 @@ func start() -> void:
 	if _clock == null:
 		return
 	_tick = 0
+	_step = 0
+	_soon.clear()
 	_clock.set(&"position", 0.0)
 	_clock.call(&"start")
 
@@ -214,6 +309,97 @@ func stop() -> void:
 	if _clock != null:
 		_clock.call(&"stop")
 	all_off()
+
+
+# --- speech ------------------------------------------------------------------
+
+## Starts the clock of speech at 0. Its first step comes with the next notes.
+func talk() -> void:
+	_talk_steps = 0
+	_talking = true
+	if _talk_clock != null:
+		_keep_talk_time()
+		_talk_clock.set(&"position", 0.0)
+		_talk_clock.call(&"start")
+
+
+func hush() -> void:
+	_talking = false
+	if _talk_clock != null:
+		_talk_clock.call(&"stop")
+
+
+func is_talking() -> bool:
+	return _talking
+
+
+## Seconds between the step now written and the one now heard.
+func ahead() -> float:
+	return _lookahead
+
+
+## A clock of the engine runs in beats of the music. This one runs as much
+## slower as those go faster, from the very moment the tempo changes.
+func _keep_talk_time() -> void:
+	if _talk_clock != null:
+		_talk_clock.set(&"speed", 1.0 / maxf(float(_engine.get(&"speed")), 0.001))
+
+
+func _on_talk_step() -> void:
+	if not _talking:
+		return
+	var seconds := _talk_steps * TALK_STEP
+	_talk_steps += 1
+	talked.emit(seconds)
+
+
+## An instrument beside those of the track, until dismiss(). False when there
+## is nothing to play it on.
+func hire(guest: StringName, klank: Klank) -> bool:
+	if _engine == null or klank == null:
+		return false
+	dismiss(guest)
+	var voice := _make(klank, "Gast %d" % (_guests.size() + 1))
+	for property: StringName in VOICE_NAMES:
+		voice.set(VOICE_NAMES[property], klank.get(property))
+	_guests[guest] = voice
+	return true
+
+
+func dismiss(guest: StringName) -> void:
+	var voice: Node = _guests.get(guest)
+	if voice != null:
+		voice.call(&"set_all_notes_off")
+		voice.queue_free()
+		_guests.erase(guest)
+
+
+## A number of a guest, by its name in Klank.
+func set_guest(guest: StringName, property: StringName, value: Variant) -> void:
+	var voice: Node = _guests.get(guest)
+	if voice != null:
+		voice.set(VOICE_NAMES[property], value)
+
+
+## How loud the music may be, 0..1 of its own level.
+func give_way(share: float) -> void:
+	if is_equal_approx(share, _way):
+		return
+	_way = clampf(share, 0.0, 1.0)
+	for id: StringName in _voices:
+		_put(_voices[id], &"gain", (_held[id] as Dictionary).get(&"gain", (_klanken[id] as Klank).gain))
+
+
+func _on_step() -> void:
+	if _step == 0:
+		_on_beat()
+	elif not _soon.is_empty():
+		for note: Array in _soon:
+			if note[0] == _step:
+				(note[1] as Node).call(&"set_note_on", note[2], note[3])
+		if _step == FINE - 1:
+			_soon.clear()
+	_step = (_step + 1) % FINE
 
 
 func _on_beat() -> void:
@@ -241,21 +427,95 @@ static func _pitch(midi: float) -> float:
 	return (midi - 60.0) / 12.0
 
 
+## What the engine plays of an instrument: a slice for every sample, its own .wav
+## files or else those of its bank. A sample it cannot use is left out, with a warning.
 func _slices(klank: Klank) -> Array:
+	var streams: Array[AudioStreamWAV] = klank.samples
+	if streams.is_empty() and klank.bank != "":
+		streams = _samples(klank.bank)
+		if streams.is_empty():
+			_warn("%s: no samples in %s, so it is silent; it is missing or broken" % [klank.id, klank.bank])
+			return []
 	var out: Array = []
-	for i in klank.samples.size():
-		var stream := klank.samples[i]
+	for i in streams.size():
+		var stream := streams[i]
 		if stream == null:
 			continue
-		if stream.stereo:
-			_warn("%s: a sample is stereo; the engine wants mono" % klank.id)
+		if stream.stereo or stream.format != AudioStreamWAV.FORMAT_16_BITS:
+			_warn("%s: a sample is not mono and 16 bits, as the engine wants it" % klank.id)
 			continue
 		var slice: Resource = ClassDB.instantiate(&"BarelySliceResource")
 		slice.set(&"stream", stream)
 		slice.set(&"root_pitch", _pitch(float(klank.roots[i]) if i < klank.roots.size() else 60.0))
 		out.append(slice)
-	if out.size() < klank.samples.size() or klank.roots.size() != klank.samples.size():
-		_warn("%s: %d samples, %d roots, %d usable" % [klank.id, klank.samples.size(), klank.roots.size(), out.size()])
+	if out.size() < streams.size() or klank.roots.size() != streams.size():
+		_warn("%s: %d samples, %d roots, %d usable" % [klank.id, streams.size(), klank.roots.size(), out.size()])
+	return out
+
+
+## Unpacks the samples of these instruments in the background and holds them
+## until close(), whatever track plays. For guests: they come in the middle of a
+## bar, and nobody may wait for them then.
+func keep(klanken: Array) -> void:
+	for path in _banks_of(klanken):
+		_kept[path] = true
+		_begin(path, false)
+
+
+## Unpacks the banks of these instruments side by side, and forgets the others
+## but for those of keep().
+func _unpack_all(klanken: Array) -> void:
+	var banks := _banks_of(klanken)
+	for path: String in _unpacked.keys():
+		if not banks.has(path) and not _kept.has(path):
+			_unpacked.erase(path)
+	if _engine == null:
+		return
+	for path in banks:
+		_begin(path, true)
+	for path in banks:
+		_samples(path)
+
+
+static func _banks_of(klanken: Array) -> Array[String]:
+	var out: Array[String] = []
+	for klank: Klank in klanken:
+		if klank != null and klank.samples.is_empty() and klank.bank != "" and not out.has(klank.bank):
+			out.append(klank.bank)
+	return out
+
+
+func _begin(path: String, urgent: bool) -> void:
+	if _engine == null or _unpacked.has(path) or _at_work.has(path):
+		return
+	var found: Array[Array] = [[]]
+	_at_work[path] = [WorkerThreadPool.add_task(func() -> void: found[0] = unpack(path), urgent, "unpack an instrument"), found]
+
+
+## The samples of a bank, as soon as they are there.
+func _samples(path: String) -> Array[AudioStreamWAV]:
+	if _at_work.has(path):
+		var job: Array = _at_work[path]
+		WorkerThreadPool.wait_for_task_completion(job[0])
+		_unpacked[path] = job[1][0]
+		_at_work.erase(path)
+	elif not _unpacked.has(path):
+		_unpacked[path] = unpack(path)
+	return _unpacked[path]
+
+
+## The samples in a bank, low to high. Empty when it is missing or broken.
+static func unpack(path: String) -> Array[AudioStreamWAV]:
+	var out: Array[AudioStreamWAV] = []
+	var press := Kern.make(&"SlarpPress")
+	if press == null or not FileAccess.file_exists(path):
+		return out
+	for i: int in press.open(FileAccess.get_file_as_bytes(path)):
+		var stream := AudioStreamWAV.new()
+		stream.format = AudioStreamWAV.FORMAT_16_BITS
+		stream.data = press.next()
+		stream.mix_rate = press.rate()
+		out.append(stream)
 	return out
 
 

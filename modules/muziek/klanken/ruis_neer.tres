@@ -1,13 +1,12 @@
 [gd_resource type="Resource" script_class="Klank" format=3]
 
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/ruis_neer_060.wav" id="1_4gi7q"]
-[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_tq2ah"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="1_ac1al"]
 
 [resource]
-script = ExtResource("2_tq2ah")
+script = ExtResource("1_ac1al")
 id = &"ruis_neer"
 label = "Ruis, omlaag"
-samples = Array[AudioStreamWAV]([ExtResource("1_4gi7q")])
+bank = "res://modules/muziek/klanken/monsters/ruis_neer.klk"
 roots = PackedInt32Array(60)
 sample_mode = 2
 attack = 0.0

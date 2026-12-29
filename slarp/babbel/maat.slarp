@@ -1,0 +1,123 @@
+; The time of the babble. Dutch hurries between its stresses: dull syllables give
+; way, a phrase slows at its end, and a breath is as long as what was said. With
+; a beat the stresses move to it, and all between them moves along.
+(include "../basis.slarp")
+(include "spreker.slarp")
+
+(defmodule Maat
+  (use Basis Letters Spreker)
+  (private weigh hurry silence natural! grid! warp!)
+
+  ; How long a syllable lasts beside an ordinary one.
+  (sig weigh (Fn [(Ref Speaker) (Ref Tekst.Syl)] Float64))
+  (defn weigh [s y]
+    (let [stress (syl y stress) kind (syl y kind)
+          long (* (cond (= stress 0) 0.58 (= stress 1) 0.86 (= stress 2) 1.12 1.4) (/ (Woord.length-of (syl y vowel)) 0.9))
+          drawn (if (>= stress 2) (* long (+ 1.0 (* 0.9 (voice s drawl)))) long)
+          said (cond (= kind Woord.LAUGH) (if (>= stress 2) 0.95 0.75) (= kind Woord.SIGH) 2.4 (= kind Woord.MURMUR) 1.7
+                     (+ drawn (* 0.05 (cast Float64 (Int.max 0 (- (syl y consonants) 1))))))]
+      ; Neeeee: as long as it is written, up to a point
+      (+ (if (and (syl y given) (= kind Woord.WORD)) (* 0.88 said) said) (* 0.42 (cast Float64 (Int.min 12 (syl y extra)))))))
+
+  ; How many syllables without stress stand together around i, in its phrase.
+  (sig hurry (Fn [(Ptr Tekst.Syls.List) Int Int Int] Float64))
+  (defn hurry [l i first last]
+    (let [dull? (fn [i] (let [y (Tekst.Syls.at l i)] (all (< (syl &y stress) 2) (= (syl &y kind) Woord.WORD)))) n 0 j i]
+      (if (not (dull? i))
+        1.0
+        (do (while (all (>= j first) (< n 6) (dull? j)) (do (set! n (+ n 1)) (set! j (- j 1))))
+            (set! j (+ i 1))
+            (while (all (< j last) (< n 6) (dull? j)) (do (set! n (+ n 1)) (set! j (+ j 1))))
+            (/ 1.0 (+ 0.95 (* 0.12 (cast Float64 (- n 1)))))))))
+
+  ; Silence after a phrase of n syllables, in ordinary syllables.
+  (sig silence (Fn [Int Int] Float64))
+  (defn silence [ends n]
+    (let [more (* 0.09 (cast Float64 (Int.min 30 n)))]
+      (cond (= ends Tekst.SPLIT) 0.8 (= ends Tekst.COMMA) (+ 0.7 more) (= ends Tekst.COLON) 1.9 (= ends Tekst.SEMICOLON) 1.8 (= ends Tekst.RULE) 1.6
+            (= ends Tekst.BRACKET) 0.9 (= ends Tekst.QUOTED) 0.5 (= ends Tekst.BREATH) 0.35 (= ends Tekst.TRAILS) (+ 3.6 more)
+            (= ends Tekst.EXCLAIMS) (+ 1.7 more) (+ 2.0 more))))
+
+  ; The time of everything as one would say it without music.
+  (sig natural! (Fn [(Ref Speaker)] Unit))
+  (defn natural! [s]
+    (let [l (syls-of s) now 0.0 step 0]
+      (for [k 0 (Tekst.Sentences.length (sentences-of s))]
+        (let [z (Tekst.Sentences.at (sentences-of s) k) m (mood-of s (sentence &z mood)) ends (sentence &z ends)
+              a (Tekst.Phrases.at (phrases-of s) (sentence &z first)) b (Tekst.Phrases.at (phrases-of s) (- (sentence &z last) 1))
+              first (phrase &a first) last (phrase &b last) n (- last first)
+              ; a long sentence has to get on, a short one takes its time
+              haste (clamp (+ 0.94 (* 0.012 (cast Float64 n))) 0.94 1.16)
+              unit (/ (+ 1.0 (* 0.06 (whim! s))) (* haste (* (voice s speed) (mood &m speed))))]
+          (for [j (sentence &z first) (sentence &z last)]
+            (let [p (Tekst.Phrases.at (phrases-of s) j) from (phrase &p first) to (phrase &p last)
+                  pace (* unit (* (+ 1.0 (* 0.07 (whim! s))) (cond (phrase &p aside) 0.82 (phrase &p quoted) 1.05 1.0)))]
+              (do (for [i from to]
+                    (change y l i
+                      (let [along (/ (cast Float64 (- i first)) (cast Float64 (Int.max 1 (- n 1))))
+                            left (- (- to 1) i) breath (= (phrase &p ends) Tekst.BREATH)
+                            ; the end of a phrase slows down, its last full syllable too
+                            slows (cond (= (syl &y kind) Woord.LAUGH) (+ 0.85 (* 0.05 (cast Float64 (Int.min 8 (- i from)))))
+                                        (= left 0) (if breath 1.15 (if (= j (- (sentence &z last) 1)) 1.42 1.28))
+                                        (and (= left 1) (>= (syl &y stress) 2)) 1.12 1.0)
+                            trails (if (= ends Tekst.TRAILS) (+ 1.0 (* 0.75 (* along along))) 1.0)
+                            swing (+ 1.0 (* (* 0.07 (voice s lilt)) (Numbers.at (of s motif) (+ 4 (mod step 4)))))
+                            nerves (+ 1.0 (* (* 0.35 (mood &m shake)) (whim! s)))
+                            ; no mouth is quicker than this
+                            slot (max 0.06 (* (* nerves pace) (* (* (weigh s &y) (hurry l i from to)) (* slows (* trails swing)))))
+                            fill (cond (= (syl &y kind) Woord.LAUGH) 0.5 (= left 0) 0.95 (min 1.0 (sum 0.58 (* 0.4 (mood &m legato)) (if (>= (syl &y stress) 2) 0.06 0.0))))]
+                        (do (syl! y at now) (syl! y seconds (* slot fill))
+                            (set! now (+ now slot)) (set! step (+ step 1))))))
+                  (set! now (+ now (* (* unit (+ 1.0 (* 0.15 (whim! s)))) (* (mood &m pause) (silence (phrase &p ends) (- to from)))))))))))))
+
+  ; Is this syllable one that the beat pulls at?
+  (defn beats? [y] (and (>= (syl y stress) 2) (/= (syl y kind) Woord.SIGH)))
+
+  ; The place on the grid for a stress at `at`, not before `least`.
+  (sig grid! (Fn [(Ref Speaker) Float64 Float64 Float64 Bool] Float64))
+  (defn grid! [s step at least heavy]
+    (let [lines (fn [step x] (+ (of s to-beat) (* step (floor (/ (- x (of s to-beat)) step)))))
+          near (lines step (+ at (* 0.5 step))) beat (lines (of s beat-seconds) (+ at (* 0.5 (of s beat-seconds))))
+          ; the first and the last stress like a whole beat
+          g (if (all heavy (< (abs (- beat at)) (* 0.36 (of s beat-seconds))) (>= beat least)) beat near)]
+      (if (>= g least) g (- (of s to-beat) (* step (floor (/ (- (of s to-beat) least) step)))))))
+
+  ; Moves the time between two stresses, at `a` and `b`, to `to-a` and `to-b`.
+  ; Between them the syllables of one phrase also grow more alike, as in a rap.
+  (sig warp! (Fn [(Ref Speaker) Int Int Float64 Float64 Float64 Float64] Unit))
+  (defn warp! [s first last a b to-a to-b]
+    (let [l (syls-of s) rate (/ (- to-b to-a) (- b a)) n (- last first)
+          one (all (> n 1) (let [x (Tekst.Syls.at l first) y (Tekst.Syls.at l (Int.min last (- (Tekst.Syls.length l) 1)))] (= (syl &x phrase) (syl &y phrase))))]
+      (for [i first last]
+        (change y l i
+          (let [even (+ to-a (/ (* (- to-b to-a) (cast Float64 (- i first))) (cast Float64 (Int.max 1 n))))
+                at (+ to-a (* rate (- (syl &y at) a)))]
+            (do (syl! y at (if one (mix at even (* 0.55 (voice s beat))) at))
+                (syl! y seconds (* rate (syl &y seconds)))))))))
+
+  (sig to-the-beat! (Fn [(Ref Speaker)] Unit))
+  (defn to-the-beat! [s]
+    (let [l (syls-of s) n (Tekst.Syls.length l) pull (voice s beat)
+          step (* (of s beat-seconds) (if (< (chance! s) 0.3) (/ 1.0 3.0) 0.5))
+          ; the last stress: its time, where it went, and where the grid had it
+          before -1 was 0.0 went 0.0 grid 0.0 last-one -1]
+      (do (for [i 0 n] (let [y (Tekst.Syls.at l i)] (when (beats? &y) (set! last-one i))))
+          (for [i 0 n]
+            (let [y (Tekst.Syls.at l i) at (syl &y at)]
+              (when (beats? &y)
+                (let [least (if (< before 0) (* 0.5 at) (+ grid (* 0.6 (- at was))))
+                      g (grid! s step at least (any (< before 0) (= i last-one) (= (syl &y stress) 3))) new (mix at g pull)]
+                  (do (when (> i (Int.max 0 before)) (warp! s (Int.max 0 before) i (if (< before 0) 0.0 was) at (if (< before 0) 0.0 went) new))
+                      (set! before i) (set! was at) (set! went new) (set! grid g))))))
+          (when (>= before 0)
+            (for [i before n] (change y l i (syl! y at (+ (syl &y at) (- went was)))))))))
+
+  (sig time! (Fn [(Ref Speaker)] Unit))
+  (defn time! [s]
+    (let [l (syls-of s)]
+      (do (natural! s)
+          (when (all (> (voice s beat) 0.0) (> (of s beat-seconds) 0.0)) (to-the-beat! s))
+          ; nobody says two syllables at once
+          (for [i 0 (- (Tekst.Syls.length l) 1)]
+            (let [next (Tekst.Syls.at l (+ i 1))]
+              (change y l i (syl! y seconds (min (syl &y seconds) (- (syl &next at) (syl &y at)))))))))))

@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="Stem" format=3]
+
+[ext_resource type="Resource" path="res://modules/muziek/klanken/tik.tres" id="1_y28cl"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/sis.tres" id="2_pxmsw"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/orgel.tres" id="3_c3cfi"]
+[ext_resource type="Script" path="res://modules/muziek/stem.gd" id="4_s4kol"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/bastrom.tres" id="5_c2q60"]
+
+[resource]
+script = ExtResource("4_s4kol")
+id = &"voorzitter"
+label = "De voorzitter"
+note = "Opent de vergadering en sluit haar nooit. Orgel."
+klank = ExtResource("3_c3cfi")
+gain = 0.66
+release = 0.08
+reed = 0.1
+reverb = 0.3
+push = 0.24
+hollow = 0.9
+front_gain = 0.9
+pitch = 45.0
+range = 4.0
+speed = 3.7
+melody = 0.65
+lilt = 0.3
+drawl = 0.55
+consonants = 0.4

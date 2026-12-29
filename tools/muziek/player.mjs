@@ -9,7 +9,7 @@ export async function createPlayer(bytes, source) {
   const score = structuredClone(source)
   const wasm = bytes instanceof WebAssembly.Module ? bytes : await WebAssembly.compile(bytes)
   const m = new WebAssembly.Instance(wasm).exports
-  if (score.version !== 1 || !int32(score.seed)) throw new RangeError("Invalid music score header")
+  if (score.version !== 1 || !int32(score.seed) || ![score.human, score.breath].every(Number.isFinite)) throw new RangeError("Invalid music score header")
   const session = m.music_create()
   const roles = []
   function load(rows, add, width, integers, name) {
@@ -20,7 +20,7 @@ export async function createPlayer(bytes, source) {
   }
   load(score.acts, m.music_act, 10, [0], "act")
   load(score.phrases, m.music_phrase, 6, [0, 1, 2, 3], "phrase")
-  load(score.layers, m.music_layer, 9, [0, 3], "layer")
+  load(score.layers, m.music_layer, 11, [0, 3], "layer")
   load(score.bindings, m.music_bind, 2, [0, 1], "binding")
   const stingers = Object.keys(score.stings[0] ?? {})
   for (const table of score.stings) {
@@ -55,7 +55,14 @@ export async function createPlayer(bytes, source) {
       }
     }
   }
-  let page, lastBeat
+  let page, lastBeat, human = 1
+  // How human the players are, over what the score says: 0 plays it as written.
+  function feel(amount) {
+    if (!m.music_settings(session, leaving, lingers, 0.05, Math.min(4, score.human * amount), score.breath))
+      throw new RangeError("Invalid feel")
+    human = amount
+  }
+  let leaving = 4, lingers = false
   const rounds = new Map(), pending = new Set()
   function clear() {
     page = null
@@ -67,6 +74,9 @@ export async function createPlayer(bytes, source) {
     if (!Number.isFinite(progress) || !int32(leaveEvery) || leaveEvery < 1 ||
         !m.music_play(session, progress, score.seed, leaveEvery, linger))
       throw new RangeError("Invalid start or act without a playable phrase")
+    leaving = leaveEvery
+    lingers = linger
+    feel(human)
     clear()
   }
   function bar({progress, pressure, rest, seconds = -1, target = -1}) {
@@ -85,8 +95,10 @@ export async function createPlayer(bytes, source) {
     for (const row of page.notes) {
       const velocity = m.music_note(session, ...row)
       if (velocity < 0) throw new RangeError("Rejected note in " + score.names[id])
-      if (velocity > 0) notes.push({voice: score.voices[row[1]], midi: row[2],
-                                  tick: m.music_tick(session), duration: row[4], velocity})
+      // Written: where the page has it. Tick, pitch: as it is played, a little
+      // before or after that (below zero: before the bar line) and beside the key.
+      if (velocity > 0) notes.push({voice: score.voices[row[1]], midi: row[2], pitch: m.music_pitch(session),
+                                  written: row[3], tick: m.music_tick(session), duration: m.music_length(session), velocity})
     }
     notes.sort((a,b) => a.tick - b.tick)
     const resting = roles[id] === 2 || roles[id] === 3
@@ -119,7 +131,7 @@ export async function createPlayer(bytes, source) {
     return notes.sort((a,b) => a.tick - b.tick)
   }
   play()
-  return {play, bar, beat,
+  return {play, bar, beat, feel,
     sting(id) {
       if (!page || !stingers.includes(id)) return false
       pending.add(id)

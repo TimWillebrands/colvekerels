@@ -4,6 +4,7 @@
 (include "basis.slarp")
 (include "godot/brug.slarp")
 (include "muziek/sessie.slarp")
+(include "pers/pers.slarp")
 (include "geesten/wereld.slarp")
 (include "regie/golven.slarp")
 (include "regie/bestorming.slarp")
@@ -12,12 +13,13 @@
 (include "land/land.slarp")
 (include "ballen/ballen.slarp")
 (include "natuur/loper.slarp")
+(include "babbel/babbel.slarp")
 
 ; One performance of the music, used by modules/muziek/dirigent.gd.
 (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
   (act Sessie.add-act [Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool)
   (phrase Sessie.add-phrase [Int32 Int32 Int32 Int32 Float64 Float64] Bool)
-  (layer Sessie.add-layer [Int32 Float64 Float64 Int32 Float64 Float64 Float64 Float64 Float64] Bool)
+  (layer Sessie.add-layer [Int32 Float64 Float64 Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool)
   (bind Sessie.bind [Int32 Int32] Bool)
   (play Sessie.play [Float64 Int32 Int32 Bool] Bool)
   (finish Sessie.finish [Bool] Unit)
@@ -26,7 +28,7 @@
   (tempo Sessie.tempo-now [] Float64)
   (axis Sessie.axis [Int32] Float64)
   (round Sessie.round-now [] Int32)
-  (settings Sessie.settings [Int32 Bool Float64] Bool)
+  (settings Sessie.settings [Int32 Bool Float64 Float64 Float64] Bool)
   (run_up Sessie.run-up [] Bool)
   (left Sessie.left [] Int32)
   (rate Sessie.rate [] Float64)
@@ -36,6 +38,12 @@
   (follow_layer Sessie.follow-layer [Int32] Bool)
   (next_active Sessie.next-active [Int32] Int32)
   (notes Sessie.notes [Floats] Floats))
+
+; Unpacks the pressed samples of an instrument, used by modules/muziek/orkest.gd.
+(Brug.class SlarpPress Pers.Press Pers.create Pers.destroy
+  (open Pers.open! [Bytes] Int)         ; how many samples; 0: no bank, or a broken one
+  (next Pers.next! [] Bytes)            ; the next one as 16-bit sound
+  (rate Pers.rate-now [] Int))          ; its rate
 
 ; All spirits of a match, used by modules/geesten/geesten.gd.
 (Brug.class SlarpMobs Wereld.World Wereld.create Wereld.destroy
@@ -303,4 +311,20 @@
   (view Torens.view [] Floats)
   (flights Torens.flights [] Floats))
 
-(Brug.library colvekerels_init SlarpMusic SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm SlarpPhysics SlarpSupply SlarpTowers)
+; Text as yapping, used by modules/muziek/babbel.gd.
+(Brug.class SlarpBabble Spreker.Speaker Spreker.create Spreker.destroy
+  (voice_names Spreker.voice-names [] Text)
+  (set_voice Spreker.set-voice! [Floats] Bool)
+  (mood_names Spreker.mood-names [] Text)
+  (clear_moods Spreker.clear-moods! [] Unit)
+  (add_mood Spreker.add-mood! [Floats Bytes] Bool)
+  (tune Spreker.tune! [Float64 Float64 Floats] Bool)
+  (speak Babbel.speak! [Bytes Int Int] Bool)
+  (syllable_names Spreker.syllable-names [] Text)
+  (syllables Babbel.syllables [] Floats)
+  (gesture_names Spreker.gesture-names [] Text)
+  (gestures Babbel.gestures [] Floats)
+  (length Babbel.length [] Float64)
+  (shown Babbel.shown [] Bytes))
+
+(Brug.library colvekerels_init SlarpMusic SlarpPress SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm SlarpPhysics SlarpSupply SlarpTowers SlarpBabble)

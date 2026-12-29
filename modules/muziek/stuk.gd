@@ -19,6 +19,15 @@ extends Resource
 @export var controls: Array[Sturing] = []
 @export var stingers: Array[Steek] = []
 
+@export_group("Players")
+## How human its players are: 1 as their instruments say (Klank, group Player), 0
+## every note exactly as written, 2 twice as loose. Can be moved while it plays.
+@export_range(0.0, 2.0, 0.05) var human := 1.0
+## How far the tempo breathes, as a share of it: a phrase presses on a little
+## and takes its time over the last bar, and a won match ends broadly. Not where
+## the machine has taken over, and not while a clock runs to a flood.
+@export_range(0.0, 0.05, 0.001) var breath := 0.02
+
 @export_group("Endings")
 ## Played once when the match is won. Then silence, or the rest phrases of
 ## the first act for as long as nothing new begins (see dirigent.gd, linger).

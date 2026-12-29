@@ -1,0 +1,146 @@
+; How a player differs from the page, measured over a few thousand notes: at 120
+; beats a minute a tick is 5.2 milliseconds. tests/muziek_module.gd has the rest
+; of the music.
+(include "sessie.slarp")
+(use Basis Sessie)
+
+(def MACHINE 0) (def VIOLIN 1) (def FLUTE 2) (def SINGER 3) (def FORTE 0.7)
+(def BARS 512)
+(def TICK 5.208333333333333)   ; milliseconds
+
+; One act of phrases of eight bars, 120 beats a minute, as mad as `wild`. The
+; violin strays 8 ms, 8% in loudness and 5 cents; the singer comes in 20 ms early.
+(sig players (Fn [Float64] (Ptr Session)))
+(defn players [wild]
+  (let [p (create) state (Pointer.get p 0) s &state]
+    (do (add-act s 4i32 120.0 0.0 0.0 1.0 0.5 0.5 wild wild 0.0)
+        (add-phrase s 0i32 0i32 0i32 8i32 0.0 1.0)
+        (add-layer s 0i32 0.0 1.0 1i32 0.0 FORTE 0.0 0.0 0.0 0.0 0.0)
+        (add-layer s 0i32 0.0 1.0 1i32 0.0 FORTE 0.0 8.0 0.08 0.0 5.0)
+        (add-layer s 0i32 0.0 1.0 1i32 0.0 FORTE 0.0 8.0 0.08 0.0 5.0)
+        (add-layer s 0i32 0.0 1.0 1i32 0.0 FORTE 0.0 8.0 0.08 -20.0 5.0)
+        (for [i 0 4] (bind s 0i32 (cast Int32 i)))
+        (play s 0.0 1740i32 4i32 false)
+        (Pointer.set! p 0 state)
+        p)))
+(defmacro with-players [s wild body]
+  `(let [p (players %wild) state (Pointer.get p 0) %s &state answer %body]
+     (do (Pointer.set! p 0 state) (destroy p) answer)))
+(sig next-bar! (Fn [(Ref Session)] Int32))
+(defn next-bar! [s] (bar s 0.0 0.5 0.0 -1.0 -1.0))
+(sig strike! (Fn [(Ref Session) Int Int Int Bool] Float64))
+(defn strike! [s who tick midi first]
+  (note s (cast Int32 who) (cast Int32 who) (cast Int32 midi) (cast Int32 tick) 48i32 1.0 0.0 1.0 0.0 2.0 1i32 0i32 first))
+; Milliseconds off the page.
+(sig off (Fn [(Ref Session) Int] Float64))
+(defn off [s tick] (* TICK (- (Sessie.tick s) (cast Float64 tick))))
+
+; One number of every eighth note of BARS bars.
+(sig listen (Fn [(Ref Session) Int (Fn [(Ref Session) Int] Float64)] (Array Float64)))
+(defn listen [s who what]
+  (let [out (the (Array Float64) [])]
+    (do (for [i 0 BARS]
+          (do (next-bar! s)
+              (for [k 0 8] (do (strike! s who (* 48 k) 69 true) (set! out (Array.push-back out (what s (* 48 k))))))))
+        out)))
+(sig mean (Fn [(Ref (Array Float64))] Float64))
+(defn mean [xs] (let [t 0.0] (do (for [i 0 (Array.length xs)] (set! t (+ t @(Array.nth xs i)))) (/ t (cast Float64 (Array.length xs))))))
+; How alike two rows are, the second read `later` places on: 1 the same, 0 strangers.
+(sig alike (Fn [(Ref (Array Float64)) (Ref (Array Float64)) Int] Float64))
+(defn alike [a b later]
+  (let [ma (mean a) mb (mean b) ab 0.0 aa 0.0 bb 0.0]
+    (do (for [i 0 (- (Array.length a) later)]
+          (let [x (- @(Array.nth a i) ma) y (- @(Array.nth b (+ i later)) mb)]
+            (do (set! ab (+ ab (* x y))) (set! aa (+ aa (* x x))) (set! bb (+ bb (* y y))))))
+        (/ ab (sqrt (* aa bb))))))
+(sig spread (Fn [(Ref (Array Float64))] Float64))
+(defn spread [xs]
+  (let [m (mean xs) t 0.0]
+    (do (for [i 0 (Array.length xs)] (let [x (- @(Array.nth xs i) m)] (set! t (+ t (* x x)))))
+        (sqrt (/ t (cast Float64 (Array.length xs)))))))
+(defn most [xs] (let [m 0.0] (do (for [i 0 (Array.length xs)] (set! m (max m (abs @(Array.nth xs i))))) m)))
+(sig between? (Fn [Float64 Float64 Float64] Bool))
+(defn between? [x low high] (all (>= x low) (<= x high)))
+
+(defn exact? [s who]
+  (let [good true]
+    (do (for [i 0 64]
+          (do (next-bar! s)
+              (for [k 0 8]
+                (let [loud (strike! s who (* 48 k) 69 true)]
+                  (unless (all (= (off s (* 48 k)) 0.0) (= (Sessie.length s) 48i32) (= (pitch s) 69.0) (= loud FORTE)) (set! good false))))))
+        good)))
+(defn test-a-machine-plays-the-page [] (with-players s 0.0 (exact? s MACHINE)))
+(defn test-so-does-anybody-without-feeling []
+  (with-players s 0.0 (and (settings s 4i32 false 0.05 0.0 0.02) (exact? s SINGER))))
+
+; A slow wander: the next note is off much like this one, the note of sixteen
+; bars later is not, and what one does says nothing of the other.
+(defn test-a-player-drifts-and-comes-back []
+  (let [one (with-players s 0.0 (listen s VIOLIN off))
+        ; Of two that play the same line: how far the flute is from the violin.
+        apart (with-players s 0.0 (listen s VIOLIN (fn [s tick] (let [here (off s tick)] (do (strike! s FLUTE tick 69 true) (- (off s tick) here))))))]
+    (all (between? (mean &one) -1.0 1.0) (between? (spread &one) 6.5 9.5) (between? (most &one) 15.0 42.0)
+         (between? (alike &one &one 1) 0.6 0.9) (> (alike &one &one 1) (+ 0.1 (alike &one &one 8)))
+         (> (alike &one &one 8) (+ 0.1 (alike &one &one 128))) (between? (alike &one &one 128) -0.2 0.2)
+         (between? (spread &apart) 9.5 13.0))))
+(defn test-the-machine-drills-them []
+  (let [free (with-players s 0.0 (listen s VIOLIN off)) drilled (with-players s 1.0 (listen s VIOLIN off))]
+    (between? (/ (spread &drilled) (spread &free)) 0.4 0.65)))
+(defn test-who-sits-early []
+  (let [row (with-players s 0.0 (listen s SINGER off))] (between? (mean &row) -21.0 -18.0)))
+(defn test-the-pitch []
+  (let [row (with-players s 0.0 (listen s VIOLIN (fn [s tick] (* 100.0 (- (pitch s) 69.0)))))]
+    (all (between? (spread &row) 3.5 6.5) (< (most &row) 25.0))))
+
+; Loudness: the first beat over what lies between the beats, the middle of a
+; phrase over its end, and the lot about as loud as the page.
+(defn test-the-loudness []
+  (let [row (with-players s 0.0 (listen s VIOLIN (fn [s tick] @(Music.Note.velocity (Session.heard s)))))
+        part (fn [row bar place]
+               (let [t 0.0] (do (for [i 0 64] (set! t (+ t @(Array.nth row (+ (* 64 i) (+ (* 8 bar) place)))))) (/ t (* 64.0 FORTE)))))
+        level (/ (mean &row) FORTE)]
+    (all (between? level 0.96 1.02) (between? (/ (spread &row) FORTE) 0.06 0.14)
+         (> (part &row 4 0) (+ 0.05 (part &row 4 1))) (> (part &row 4 5) (+ 0.05 (part &row 7 5))))))
+
+; The tones of a chord nearly together, all as loud.
+(defn test-a-chord []
+  (with-players s 0.0
+    (let [good true apart 0.0]
+      (do (for [i 0 256]
+            (do (next-bar! s)
+                (let [loud (strike! s VIOLIN 96 60 true) first (off s 96)]
+                  (do (unless (= (strike! s VIOLIN 96 64 false) loud) (set! good false))
+                      (set! apart (+ apart (abs (- (off s 96) first))))))))
+          (and good (between? (/ apart 256.0) 1.0 6.0))))))
+
+; A guest that comes in at bar 57 hears what the host plays there.
+(defn test-late-to-the-same-performance []
+  (with-players host 0.3
+    (with-players guest 0.3
+      (let [good true]
+        (do (settings host 4i32 false 0.05 1.0 0.02)
+            (for [i 0 60]
+              (do (next-bar! host)
+                  (strike! host FLUTE 0 69 true)
+                  (when (>= i 57)
+                    (do (follow guest 0i32 0i32 (index host) (round-now host) (cast Int32 (+ i 1)) (tempo-now host)
+                          (axis host 0i32) (axis host 1i32) (axis host 2i32) (axis host 3i32))
+                        (follow-layer guest (cast Int32 FLUTE))
+                        (strike! guest FLUTE 0 69 true)
+                        (unless (all (= (tick host) (tick guest)) (= (pitch host) (pitch guest)) (= (length host) (length guest))) (set! good false))))))
+            good)))))
+
+; The tempo gives within the phrase and over its last bar, and never far. A
+; machine keeps its own.
+(defn test-the-tempo-breathes []
+  (let [tempos (fn [wild breath]
+                 (with-players s wild
+                   (let [out (the (Array Float64) [])]
+                     (do (settings s 4i32 false 0.05 1.0 breath)
+                         (for [i 0 BARS] (do (next-bar! s) (set! out (Array.push-back out (tempo-now s)))))
+                         out))))
+        calm (tempos 0.0 0.02) still (tempos 0.0 0.0) wild (tempos 1.0 0.02) last 0.0 within 0.0]
+    (do (for [i 0 64] (do (set! last (+ last @(Array.nth &calm (+ (* 8 i) 7)))) (set! within (+ within @(Array.nth &calm (+ (* 8 i) 4))))))
+        (all (= (spread &still) 0.0) (= (spread &wild) 0.0) (between? (mean &calm) 119.0 121.0)
+             (between? (/ within last) 1.015 1.04) (< (most &calm) 125.0)))))
