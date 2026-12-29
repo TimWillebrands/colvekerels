@@ -7,13 +7,15 @@ extends Control
 
 @export var charges := 3.0:
 	set(value):
-		charges = value
-		queue_redraw()
+		if charges != value:
+			charges = value
+			queue_redraw()
 @export var maximum := 3:
 	set(value):
-		maximum = value
-		update_minimum_size()
-		queue_redraw()
+		if maximum != value:
+			maximum = value
+			update_minimum_size()
+			queue_redraw()
 ## How far the pole is ready again, 0..1; below 0 there is none.
 @export var pole := -1.0:
 	set(value):

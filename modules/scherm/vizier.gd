@@ -24,13 +24,15 @@ extends Control
 ## 0..1: how far the strokes have moved out (the wind-up).
 @export_range(0.0, 1.0) var spread := 0.0:
 	set(value):
-		spread = value
-		queue_redraw()
+		if value != spread:
+			spread = value
+			queue_redraw()
 ## Red ink, for a moment, when something was refused.
 @export var warn := false:
 	set(value):
-		warn = value
-		queue_redraw()
+		if value != warn:
+			warn = value
+			queue_redraw()
 
 
 func _draw() -> void:
