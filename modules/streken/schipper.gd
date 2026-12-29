@@ -29,68 +29,30 @@ extends "res://modules/streken/stamp.gd"
 @export var crew_spread := 6.0
 
 
-func fresh() -> Dictionary:
-	var mine := super.fresh()
-	mine.merge({"phase": 0, "calling": 0.0, "count": 0, "next_call": call_every})
-	return mine
+func rule() -> String:
+	return "Schipper"
 
 
-func host_step(spirit: int, mine: Dictionary, mobs: Object, delta: float) -> void:
-	if float(mine["calling"]) > 0.0:
-		mobs.pace(spirit, 0.0, 0.2)
-		mobs.ward(spirit, call_ward, 0.2)
-		mine["calling"] = float(mine["calling"]) - delta
-		if float(mine["calling"]) <= 0.0:
-			mobs.act(spirit, &"")
-			_crew_up(spirit, mobs, int(mine["count"]))
-		return
-	var share: float = mobs.hp_of(spirit) / maxf(mobs.max_hp_of(spirit), 0.01)
-	var phase: int = mine["phase"]
-	mobs.pace(spirit, _at(phase_pace, phase), 0.2)
-	if mine["doing"] == &"":
-		# A great hit may take him past two marks: he goes to the last at once.
-		while phase < phase_at.size() and share <= phase_at[phase]:
-			phase += 1
-		if phase != int(mine["phase"]):
-			mine["phase"] = phase
-			tell(&"phase", spirit, {"phase": phase + 1, "of": phase_at.size() + 1})
-			_call(spirit, mine, mobs, crew_count[mini(phase, crew_count.size()) - 1] if not crew_count.is_empty() else 0)
-			return
-		if phase > 0 and call_every > 0.0:
-			mine["next_call"] = float(mine["next_call"]) - delta
-			if float(mine["next_call"]) <= 0.0:
-				_call(spirit, mine, mobs, call_count)
-				return
-	super.host_step(spirit, mine, mobs, delta)
+func number(key: String) -> float:
+	return streken.kind_number(crew) if key == "crew" else super(key)
 
 
-func pause_of(spirit: int, _mobs: Object) -> float:
-	return every_seconds * _at(phase_pause, int(mind_of(spirit)["phase"]))
+func tell_numbers(core: RefCounted, index: int) -> void:
+	super(core, index)
+	core.set_phases(index, _row(phase_at), _row(crew_count), _row(phase_pace), _row(phase_pause))
 
 
-func _at(values: PackedFloat32Array, phase: int) -> float:
-	return values[mini(phase, values.size() - 1)] if not values.is_empty() else 1.0
+func _row(values: Variant) -> PackedFloat64Array:
+	return PackedFloat64Array(Array(values))
 
 
-func _call(spirit: int, mine: Dictionary, mobs: Object, count: int) -> void:
-	mine["calling"] = maxf(call_seconds, 0.05)
-	mine["next_call"] = call_every
-	mine["count"] = count
-	mobs.act(spirit, &"roep")
-	tell(&"calls", spirit, {"count": count})
-
-
-func _crew_up(spirit: int, mobs: Object, count: int) -> void:
-	var alive := 0
-	for other: int in mobs.ids():
-		alive += 1 if mobs.kind_of(other) == crew else 0
-	# As tough as he is, against his own kind.
-	var scale: float = mobs.max_hp_of(spirit) / maxf(float(mobs.info(mobs.kind_of(spirit)).get("hp", 1.0)), 1.0)
-	var here: float = mobs.progress_of(spirit)
-	count = mini(count, crew_most - alive)
-	for index in count:
-		var along := lerpf(crew_spread, -crew_spread * 0.5, float(index) / maxf(count - 1, 1.0))
-		mobs.spawn(crew, mobs.lane_of(spirit), scale, maxf(here + along, 0.0))
+func told(what: StringName, place: Vector3, a: float, b: float) -> Dictionary:
+	match what:
+		&"phase":
+			return {"phase": int(a), "of": int(b)}
+		&"calls":
+			return {"count": int(a)}
+	return super(what, place, a, b)
 
 
 func hear(what: StringName, data: Dictionary) -> void:

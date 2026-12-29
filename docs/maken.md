@@ -1099,6 +1099,11 @@ has such numbers asks the core for their names (`rule_names()`). To add an event
 number it at `tell!` in the core and add it at the same place in `Event` in the
 module.
 
+The numbers of a trick are exports of its child in `modules/streken/streken.tscn`;
+its rule is the file of the same name in `slarp/streken/`. For a new trick, write
+that file, add its include and name in `streken.slarp`, and give it a script and a
+child with its numbers.
+
 After a change in `slarp/`:
 
 ```sh

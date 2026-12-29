@@ -30,14 +30,16 @@
   (private BOOL INT FLOAT STRING VECTOR3 STRING-NAME BYTES FLOATS
            lookup token kind-of inside wrap sizes resizes reads writes
            api name! drop-as! empty-as! put32!
-           wrong? count? value fits? small? length first-of axis
-           give-cell give-int give-bool give-float give-point give-text give-list give-floats give-bytes
+           wrong? count? value fits? small? right? length first-of axis
+           floats floats-long bytes bytes-long as-Bool as-Int as-Int32 as-Float64
+           give-cell give-Int give-Int32 give-Bool give-Float64 give-Vector3 give-Text give-list give-Floats give-Bytes
            make-object born free-object add-class remove-class add-method find! begin
-           kind checks passed c-types back-type answer adapter adapters entries starts stops)
+           kind code passed adapter adapters entries starts stops)
 
   ; Variant types
   (def BOOL 1) (def INT 2) (def FLOAT 3) (def STRING 4) (def VECTOR3 9) (def STRING-NAME 21)
   (def BYTES 29) (def FLOATS 33)
+  (def INT32 34)                 ; not one of Godot: an INT that fits in an Int32
 
   (def lookup 0)                 ; the address of Godot's get_proc_address
   (def token 0)                  ; Godot's pointer for this library
@@ -95,6 +97,20 @@
       (let [n (Pointer.get (Pointer.at Int (value args i INT)) 0)]
         (if (and (>= n -2147483648) (<= n 2147483647)) true (wrong? error 2 i INT)))
       false))
+  ; Are these the arguments of a method with this `code`? `data` and `result` are
+  ; here for their types: a method gets them from this call, so it needs no sig.
+  (sig right? (Fn [(Ptr Byte) (Ptr Int) Int Int (Ptr Byte) (Ptr Int32)] Bool))
+  (defn right? [data args count code result error]
+    (let [wanted 0 rest code i 0 right true]
+      (do (while (> rest 0) (do (set! wanted (+ wanted 1)) (set! rest (/ rest 64))))
+          (set! right (count? count wanted error))
+          (set! rest code)
+          (while (and right (< i wanted))
+            (let [type (mod rest 64)]
+              (do (set! right (if (= type INT32) (small? args i error) (fits? args i type error)))
+                  (set! rest (/ rest 64))
+                  (set! i (+ i 1)))))
+          right)))
   ; The size of a packed array at an address.
   (sig length (Fn [Int Int] Int))
   (defn length [type packed]
@@ -112,25 +128,38 @@
   (sig axis (Fn [(Ptr Int) Int Int] Float64))
   (defn axis [args i n] (cast Float64 (Pointer.get (Pointer.at Float32 (value args i VECTOR3)) n)))
 
+  ; An argument as the function takes it.
+  (defn floats [args i] (Pointer.at Float64 (Pointer.address (first-of FLOATS (value args i FLOATS)))))
+  (defn floats-long [args i] (length FLOATS (value args i FLOATS)))
+  (defn bytes [args i] (first-of BYTES (value args i BYTES)))
+  (defn bytes-long [args i] (length BYTES (value args i BYTES)))
+  (defn as-Bool [args i] (Pointer.get (Pointer.at Bool (value args i BOOL)) 0))
+  (defn as-Int [args i] (Pointer.get (Pointer.at Int (value args i INT)) 0))
+  (defn as-Int32 [args i] (cast Int32 (as-Int args i)))
+  (defn as-Float64 [args i] (Pointer.get (Pointer.at Float64 (value args i FLOAT)) 0))
+
+  ; What the function gives, for Godot.
   (sig give-cell (Fn [Int (Ptr Byte) Int] Unit))
   (defn give-cell [type result cell]
     (Pointer.call (Fn [(Ptr Byte) Int] Unit) (Pointer.at Byte (Pointer.get wrap type)) result cell))
-  (sig give-int (Fn [(Ptr Byte) Int] Unit))
-  (defn give-int [result n]
+  (sig give-Int (Fn [(Ptr Byte) Int] Unit))
+  (defn give-Int [result n]
     (let [cell [n]] (give-cell INT result (Pointer.address (Array.unsafe-raw &cell)))))
-  (sig give-bool (Fn [(Ptr Byte) Bool] Unit))
-  (defn give-bool [result yes]
+  (sig give-Int32 (Fn [(Ptr Byte) Int32] Unit))
+  (defn give-Int32 [result n] (give-Int result (cast Int n)))
+  (sig give-Bool (Fn [(Ptr Byte) Bool] Unit))
+  (defn give-Bool [result yes]
     (let [cell [(if yes 1 0)]] (give-cell BOOL result (Pointer.address (Array.unsafe-raw &cell)))))
-  (sig give-float (Fn [(Ptr Byte) Float64] Unit))
-  (defn give-float [result x]
+  (sig give-Float64 (Fn [(Ptr Byte) Float64] Unit))
+  (defn give-Float64 [result x]
     (let [cell [x]] (give-cell FLOAT result (Pointer.address (Array.unsafe-raw &cell)))))
-  (sig give-point (Fn [(Ptr Byte) (Ptr Float64)] Unit))
-  (defn give-point [result p]
+  (sig give-Vector3 (Fn [(Ptr Byte) (Ptr Float64)] Unit))
+  (defn give-Vector3 [result p]
     (when (/= (Pointer.address p) 0)                                  ; a Variant begins as null
       (let [cell [(cast Float32 (Pointer.get p 0)) (cast Float32 (Pointer.get p 1)) (cast Float32 (Pointer.get p 2))]]
         (give-cell VECTOR3 result (Pointer.address (Array.unsafe-raw &cell))))))
-  (sig give-text (Fn [(Ptr Byte) (Ptr Byte)] Unit))
-  (defn give-text [result text]
+  (sig give-Text (Fn [(Ptr Byte) (Ptr Byte)] Unit))
+  (defn give-Text [result text]
     (let [cell [0] p (Array.unsafe-raw &cell)]
       (do (Pointer.call (Fn [(Ptr Int) (Ptr Byte)] Unit) (api "string_new_with_utf8_chars") p text)
           (give-cell STRING result (Pointer.address p))
@@ -148,11 +177,11 @@
                 ()))
           (give-cell type result (Pointer.address p))
           (drop-as! type p))))
-  (sig give-floats (Fn [(Ptr Byte) (Ptr Basis.Numbers.List)] Unit))
-  (defn give-floats [result l]
+  (sig give-Floats (Fn [(Ptr Byte) (Ptr Basis.Numbers.List)] Unit))
+  (defn give-Floats [result l]
     (give-list FLOATS result (Pointer.at Byte (Pointer.address (Basis.Numbers.data l))) (Basis.Numbers.length l) 8))
-  (sig give-bytes (Fn [(Ptr Byte) (Ptr Basis.Bytes.List)] Unit))
-  (defn give-bytes [result l] (give-list BYTES result (Basis.Bytes.data l) (Basis.Bytes.length l) 1))
+  (sig give-Bytes (Fn [(Ptr Byte) (Ptr Basis.Bytes.List)] Unit))
+  (defn give-Bytes [result l] (give-list BYTES result (Basis.Bytes.data l) (Basis.Bytes.length l) 1))
 
   ; --- one class -------------------------------------------------------------
 
@@ -231,54 +260,28 @@
 
   ; --- code that the macros generate for a method ----------------------------
 
+  ; They keep the code of a method small: the compiler has room for so many names,
+  ; numbers and lists, and what a macro works out on the way counts too.
   (defndynamic kind [type]
-    (cond (= type 'Unit) 0 (= type 'Bool) 1 (= type 'Int) 2 (= type 'Int32) 2 (= type 'Float64) 3
-          (= type 'Text) 4 (= type 'Vector3) 9 (= type 'Bytes) 29 (= type 'Floats) 33
+    (cond (= type 'Floats) 33 (= type 'Int) 2 (= type 'Float64) 3 (= type 'Unit) 0 (= type 'Bool) 1 (= type 'Vector3) 9
+          (= type 'Text) 4 (= type 'Bytes) 29 (= type 'Int32) 2
           (macro-error "a method takes and gives Bool, Int, Int32, Float64, Vector3, Floats and Bytes, and gives Text")))
-  (defndynamic checks [types i args error]
-    (if (empty? types)
-      'true
-      `(and %(if (= (car types) 'Int32) `(small? %args %i %error) `(fits? %args %i %(kind (car types)) %error))
-            %(checks (cdr types) (+ i 1) args error))))
-  (defndynamic passed [types i args]
-    (if (empty? types)
-      '()
-      (append
-        (cond (= (car types) 'Floats) (list `(Pointer.at Float64 (Pointer.address (first-of FLOATS (value %args %i FLOATS))))
-                                            `(length FLOATS (value %args %i FLOATS)))
-              (= (car types) 'Bytes) (list `(first-of BYTES (value %args %i BYTES)) `(length BYTES (value %args %i BYTES)))
-              (= (car types) 'Vector3) (list `(axis %args %i 0) `(axis %args %i 1) `(axis %args %i 2))
-              (= (car types) 'Int32) (list `(cast Int32 (Pointer.get (Pointer.at Int (value %args %i INT)) 0)))
-              (list `(Pointer.get (Pointer.at %(car types) (value %args %i %(kind (car types)))) 0)))
-        (passed (cdr types) (+ i 1) args))))
-  (defndynamic c-types [types]
-    (if (empty? types)
-      '()
-      (append (cond (= (car types) 'Floats) '((Ptr Float64) Int)
-                    (= (car types) 'Bytes) '((Ptr Byte) Int)
-                    (= (car types) 'Vector3) '(Float64 Float64 Float64)
-                    (list (car types)))
-              (c-types (cdr types)))))
-  (defndynamic back-type [gives]
-    (cond (= gives 'Floats) '(Ptr Basis.Numbers.List) (= gives 'Bytes) '(Ptr Basis.Bytes.List)
-          (= gives 'Vector3) '(Ptr Float64) (= gives 'Text) '(Ptr Byte)
-          gives))
-  (defndynamic answer [gives result value]
-    (cond (= gives 'Unit) value
-          (= gives 'Bool) `(give-bool %result %value)
-          (= gives 'Float64) `(give-float %result %value)
-          (= gives 'Vector3) `(give-point %result %value)
-          (= gives 'Floats) `(give-floats %result %value)
-          (= gives 'Bytes) `(give-bytes %result %value)
-          (= gives 'Text) `(give-text %result %value)
-          `(give-int %result (cast Int %value))))
+  ; The types it takes in one number, six bits each, the first one lowest.
+  (defndynamic code [types]
+    (cond (empty? types) 0
+          (> (length types) 10) (macro-error "a method takes ten arguments at most")
+          (+ (if (= (car types) 'Int32) 34 (kind (car types))) (* 64 (code (cdr types))))))
+  (defndynamic passed [types i]
+    (cond (empty? types) '()
+          (= (car types) 'Floats) (cons `(floats args %i) (cons `(floats-long args %i) (passed (cdr types) (+ i 1))))
+          (= (car types) 'Vector3) (append `((axis args %i 0) (axis args %i 1) (axis args %i 2)) (passed (cdr types) (+ i 1)))
+          (= (car types) 'Bytes) (cons `(bytes args %i) (cons `(bytes-long args %i) (passed (cdr types) (+ i 1))))
+          (cons `(%(Symbol.concat 'as- (car types)) args %i) (passed (cdr types) (+ i 1)))))
   (defndynamic adapter [class T name f takes gives]
-    (let [here (Symbol.concat 'call- name)]
-      `(do (sig %here (Fn [(Ptr Byte) (Ref %T) (Ptr Int) Int (Ptr Byte) (Ptr Int32)] Unit))
-           (defn %here [data self args count result error]
-             (when (and (count? count %(length takes) error) %(checks takes 0 'args 'error))
-               (let [typed (the (Fn [(Ref %T) %@(c-types takes)] %(back-type gives)) %f)]
-                 %(answer gives 'result `(typed self %@(passed takes 0 'args))))))
+    (let [here (Symbol.concat 'call- name) value `(%f (own self) %@(passed takes 0))]
+      `(do (defn %here [data self args count result error]
+             (when (right? data args count %(code takes) result error)
+               %(if (= gives 'Unit) value `(%(Symbol.concat 'give- gives) result %value))))
            (export %here %(str (Symbol.concat class '_ name))))))
   (defndynamic adapters [class T methods]
     (if (empty? methods)
@@ -296,6 +299,8 @@
   (defmacro class [name T create destroy :rest methods]
     `(defmodule %name
        (def cells (static Int 3))
+       (sig own (Fn [(Ref %T)] (Ref %T)))
+       (defn own [self] self)
        (sig call-create (Fn [] (Ptr %T)))
        (defn call-create [] (%create))
        (export call-create %(str (Symbol.concat name '_create)))

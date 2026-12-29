@@ -105,7 +105,7 @@
   (sig inside? (Fn [(Ref Spot) (Ref Vec)] Bool))
   (defn inside? [s at]
     (let [middle (vec @(Spot.x s) @(Spot.y s) @(Spot.z s)) up (- @(Vec.y at) @(Spot.y s))]
-      (all (<= (sqrt (flat-distance-squared at &middle)) @(Spot.radius s)) (>= up -0.6) (<= up @(Spot.height s)))))
+      (all (<= (flat-far at &middle) @(Spot.radius s)) (>= up -0.6) (<= up @(Spot.height s)))))
   (sig touches-bell? (Fn [(Ref Race) (Ref Vec)] Bool))
   (defn touches-bell? [r at]
     (let [yes false]

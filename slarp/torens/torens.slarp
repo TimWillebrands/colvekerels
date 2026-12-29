@@ -168,7 +168,7 @@
     (let [yes false]
       (do (for [i 0 (Towers.length (of w towers))]
             (let [t (Towers.at (of w towers) i) gap (sum radius (body &t footprint_radius) (rule w tower_gap))]
-              (when (< (sqrt (flat-distance-squared (Tower.pos &t) at)) gap) (set! yes true))))
+              (when (< (flat-far (Tower.pos &t) at) gap) (set! yes true))))
           yes)))
   ; Why a tower may not stand here, as far as one can tell without looking at the
   ; ground: a number of Bouwplaats. -1 for a wrong row.
@@ -248,9 +248,7 @@
   ; kind is what it fills in, in that order; a dot is unused.
   (sig tell! (Fn [(Ref Town) Int Int Int Int (Ref Vec) Float64 Float64 Float64] Unit))
   (defn tell! [w what a b c pos x y z]
-    (let [l (of w events)]
-      (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 a)) (Numbers.push! l (cast Float64 b))
-          (Numbers.push! l (cast Float64 c)) (say-vec! l pos) (Numbers.push! l x) (Numbers.push! l y) (Numbers.push! l z))))
+    (say-event! (of w events) what a b c pos x y z))
   (def LOOK 0)         ; . . .                                   call `go-on!`
   (def READY 1)        ; tower . .                               host: its scaffold time is over
   (def ACT 2)          ; tower spirit kills spirit-pos delay damage food      host: every peer must hear it

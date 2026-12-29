@@ -113,7 +113,7 @@
                     reach (* (rule w pickup_radius) (+ 1.0 (clamp @(Kolver.raap &k) -0.9 (rule w max_raap_bonus)))) i 0]
                 (while (< i (Coins.length l))
                   (let [c (Coins.at l i) pos (Coin.pos &c)]
-                    (if (and (<= (sqrt (flat-distance-squared pos &feet)) reach) (<= (abs (- @(Vec.y pos) @(Vec.y &feet))) (rule w pickup_height)))
+                    (if (and (<= (flat-far pos &feet) reach) (<= (abs (- @(Vec.y pos) @(Vec.y &feet))) (rule w pickup_height)))
                       (do (take! w i @(Coin.amount &c) (cast Int @(Kolver.peer &k))) (tell! w PICKED 0 @(Coin.amount &c) 0 &(origin)))
                       (set! i (+ i 1))))))))
           (of w events))))

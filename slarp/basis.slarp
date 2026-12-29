@@ -82,6 +82,8 @@
   (sig flat-distance-squared (Fn [(Ref Vec) (Ref Vec)] Float64))
   (defn flat-distance-squared [a b]
     (let [x (- @(Vec.x a) @(Vec.x b)) z (- @(Vec.z a) @(Vec.z b))] (+ (* x x) (* z z))))
+  (sig flat-far (Fn [(Ref Vec) (Ref Vec)] Float64))
+  (defn flat-far [a b] (sqrt (flat-distance-squared a b)))
 
   ; v without its height: the way over the ground.
   (sig flat (Fn [(Ref Vec)] Vec))
@@ -130,77 +132,96 @@
   (defmacro buffer [T n]
     `(Pointer.at %T (Pointer.address (alloc (Pointer.address (Pointer.add (Pointer.at %T 0) %n))))))
   (defn release [p] (dealloc (Pointer.at Byte (Pointer.address p))))
-  ; `copy`, memcpy or memmove, of n elements of T.
-  (defmacro copied [copy T to from n]
-    `(do (%copy (Pointer.at Byte (Pointer.address %to)) (Pointer.at Byte (Pointer.address %from))
-                (Pointer.address (Pointer.add (Pointer.at %T 0) %n)))
-         ()))
+
+  ; What the lists of all types do, for the modules that list-of makes. That each
+  ; had all of this itself took a sixth of the room that the compiler has.
+  (defmodule Lists
+    (deftype (Of a) [data (Ptr a) count Int room Int])
+    (sig make (Fn [Int] (Ptr (Of a))))
+    (defn make [room] (let [p (buffer (Of a) 1)] (do (Pointer.set! p 0 (Of.init (buffer a room) 0 room)) p)))
+    (sig free (Fn [(Ptr (Of a))] Unit))
+    (defn free [p] (let [l (Pointer.get p 0)] (do (release @(Of.data &l)) (release p))))
+    (sig length (Fn [(Ptr (Of a))] Int))
+    (defn length [p] (let [l (Pointer.get p 0)] @(Of.count &l)))
+    (sig data (Fn [(Ptr (Of a))] (Ptr a)))
+    (defn data [p] (let [l (Pointer.get p 0)] @(Of.data &l)))
+    ; It holds n now. Those that are new are not set.
+    (sig hold! (Fn [(Ptr (Of a)) Int] Unit))
+    (defn hold! [p n] (let [l (Pointer.get p 0)] (Pointer.set! p 0 (Of.init @(Of.data &l) n @(Of.room &l)))))
+    (sig id-at (Fn [(Ptr (Of a)) Int] Int))
+    (defn id-at [p i] (Pointer.get (Pointer.at Int (Pointer.address (Pointer.add (data p) i))) 0))
+    (sig find (Fn [(Ptr (Of a)) Int] Int))
+    (defn find [p id]
+      (let [n (length p) i 0]
+        (do (while (and (< i n) (/= (id-at p i) id)) (set! i (+ i 1)))
+            (if (< i n) i -1))))
+    ; `copy`, memcpy or memmove, of n elements.
+    (sig move! (Fn [(Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)) (Ptr a) (Ptr a) Int] Unit))
+    (defn move! [copy to from n]
+      (do (copy (Pointer.at Byte (Pointer.address to)) (Pointer.at Byte (Pointer.address from))
+                (- (Pointer.address (Pointer.add to n)) (Pointer.address to)))
+          ()))
+    (sig reserve! (Fn [(Ptr (Of a)) Int] Unit))
+    (defn reserve! [p room]
+      (let [l (Pointer.get p 0) n @(Of.count &l) xs @(Of.data &l)]
+        (when (> room @(Of.room &l))
+          (let [new (buffer a room)]
+            (do (move! memcpy new xs n)
+                (release xs)
+                (Pointer.set! p 0 (Of.init new n room)))))))
+    (sig push! (Fn [(Ptr (Of a)) a] Unit))
+    (defn push! [p x]
+      (let [n (length p)]
+        (do (let [l (Pointer.get p 0)] (when (= n @(Of.room &l)) (reserve! p (+ 8 (* 2 n)))))
+            (Pointer.set! (data p) n x)
+            (hold! p (+ n 1)))))
+    (sig fill! (Fn [(Ptr (Of a)) Int a] Unit))
+    (defn fill! [p n x]
+      (do (reserve! p n) (hold! p n) (let [xs (data p)] (for [i 0 n] (Pointer.set! xs i x)))))
+    (sig cut! (Fn [(Ptr (Of a)) Int] Unit))
+    (defn cut! [p at]
+      (let [xs (data p) n (- (length p) 1)]
+        (do (move! memmove (Pointer.add xs at) (Pointer.add xs (+ at 1)) (- n at)) (hold! p n)))))
 
   ; (list-of Balls Ball) makes a module Balls for lists of a plain struct, each
-  ; behind a (Ptr Balls.List). `at` gives a copy: `put!` it back after a change.
+  ; behind a (Ptr Balls.List).
   (defmacro list-of [name T]
     `(defmodule %name
-       (deftype List [data (Ptr %T) count Int room Int])
-       (sig make (Fn [Int] (Ptr List)))
-       (defn make [room]
-         (let [p (buffer List 1)] (do (Pointer.set! p 0 (List.init (buffer %T room) 0 room)) p)))
-       (sig free (Fn [(Ptr List)] Unit))
-       (defn free [p] (let [l (Pointer.get p 0)] (do (release @(List.data &l)) (release p))))
-       (sig length (Fn [(Ptr List)] Int))
-       (defn length [p] (let [l (Pointer.get p 0)] @(List.count &l)))
-       (sig data (Fn [(Ptr List)] (Ptr %T)))
-       (defn data [p] (let [l (Pointer.get p 0)] @(List.data &l)))
-       (sig at (Fn [(Ptr List) Int] %T))
+       (deftype List [list (Lists.Of %T)])
+       (sig of (Fn [(Ptr List)] (Ptr (Lists.Of %T))))
+       (defn of [p] (Pointer.at (Lists.Of %T) (Pointer.address p)))
+       (defn make [room] (Pointer.at List (Pointer.address (the (Ptr (Lists.Of %T)) (Lists.make room)))))
+       (defn free [p] (Lists.free (of p)))
+       (defn length [p] (Lists.length (of p)))
+       (defn data [p] (Lists.data (of p)))
+       ; A copy: `put!` it back after a change.
        (defn at [p i] (Pointer.get (data p) i))
-       (sig put! (Fn [(Ptr List) Int %T] Unit))
        (defn put! [p i x] (Pointer.set! (data p) i x))
        ; For a T that begins with its number, an Int: that of element i, and where
        ; the one with number `id` is, or -1. They read nothing else of it.
-       (sig id-at (Fn [(Ptr List) Int] Int))
-       (defn id-at [p i] (Pointer.get (Pointer.at Int (Pointer.address (Pointer.add (data p) i))) 0))
-       (sig find (Fn [(Ptr List) Int] Int))
-       (defn find [p id]
-         (let [n (length p) i 0]
-           (do (while (and (< i n) (/= (id-at p i) id)) (set! i (+ i 1)))
-               (if (< i n) i -1))))
-       (sig clear! (Fn [(Ptr List)] Unit))
-       (defn clear! [p]
-         (let [l (Pointer.get p 0)] (Pointer.set! p 0 (List.init @(List.data &l) 0 @(List.room &l)))))
-       (sig reserve! (Fn [(Ptr List) Int] Unit))
-       (defn reserve! [p room]
-         (let [l (Pointer.get p 0) n @(List.count &l) xs @(List.data &l)]
-           (when (> room @(List.room &l))
-             (let [new (buffer %T room)]
-               (do (copied memcpy %T new xs n)
-                   (release xs)
-                   (Pointer.set! p 0 (List.init new n room)))))))
-       (sig push! (Fn [(Ptr List) %T] Unit))
-       (defn push! [p x]
-         (let [n (length p)]
-           (do (let [l (Pointer.get p 0)] (when (= n @(List.room &l)) (reserve! p (+ 8 (* 2 n)))))
-               (let [l (Pointer.get p 0)]
-                 (do (Pointer.set! @(List.data &l) n x)
-                     (Pointer.set! p 0 (List.init @(List.data &l) (+ n 1) @(List.room &l))))))))
+       (defn id-at [p i] (Lists.id-at (of p) i))
+       (defn find [p id] (Lists.find (of p) id))
+       (defn clear! [p] (Lists.hold! (of p) 0))
+       (defn reserve! [p room] (Lists.reserve! (of p) room))
+       (defn push! [p x] (Lists.push! (of p) x))
        ; Makes it n long. The new elements are not set.
-       (sig resize! (Fn [(Ptr List) Int] Unit))
-       (defn resize! [p n]
-         (do (reserve! p n)
-             (let [l (Pointer.get p 0)] (Pointer.set! p 0 (List.init @(List.data &l) n @(List.room &l))))))
+       (defn resize! [p n] (do (reserve! p n) (Lists.hold! (of p) n)))
        ; Makes it n long, each of them x.
-       (sig fill! (Fn [(Ptr List) Int %T] Unit))
-       (defn fill! [p n x] (do (resize! p n) (let [xs (data p)] (for [i 0 n] (Pointer.set! xs i x)))))
+       (defn fill! [p n x] (Lists.fill! (of p) n x))
        ; Removes one and keeps the order of the rest.
-       (sig cut! (Fn [(Ptr List) Int] Unit))
-       (defn cut! [p at]
-         (let [l (Pointer.get p 0) xs @(List.data &l) n (- @(List.count &l) 1)]
-           (do (copied memmove %T (Pointer.add xs at) (Pointer.add xs (+ at 1)) (- n at))
-               (Pointer.set! p 0 (List.init xs n @(List.room &l))))))))
+       (defn cut! [p at] (Lists.cut! (of p) at))))
 
   (list-of Numbers Float64)
   (list-of Bytes Byte)
   ; Puts the three numbers of a vector behind a list.
   (sig say-vec! (Fn [(Ptr Numbers.List) (Ref Vec)] Unit))
   (defn say-vec! [l v] (do (Numbers.push! l @(Vec.x v)) (Numbers.push! l @(Vec.y v)) (Numbers.push! l @(Vec.z v))))
+  ; Puts an event of ten numbers there: what, three whole ones, a place and three
+  ; more.
+  (sig say-event! (Fn [(Ptr Numbers.List) Int Int Int Int (Ref Vec) Float64 Float64 Float64] Unit))
+  (defn say-event! [l what a b c pos x y z]
+    (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 a)) (Numbers.push! l (cast Float64 b))
+        (Numbers.push! l (cast Float64 c)) (say-vec! l pos) (Numbers.push! l x) (Numbers.push! l y) (Numbers.push! l z)))
 
   ; --- records from outside --------------------------------------------------
 
@@ -210,10 +231,9 @@
   ; (Rules.tell! list &rules) puts them behind a list, in the same order.
   (defndynamic row-fields [names]
     (if (empty? names) '() (append (list (car names) 'Float64) (row-fields (cdr names)))))
-  (defndynamic row-reads [names i]
-    (if (empty? names) '() (cons `(Pointer.get row %i) (row-reads (cdr names) (+ i 1)))))
-  (defndynamic row-tells [name names]
-    (if (empty? names) '() (cons `(Numbers.push! list @(%(Symbol.concat name '. (car names)) row)) (row-tells name (cdr names)))))
+  (sig say-row! (Fn [(Ptr Numbers.List) (Ptr Float64) Int] Unit))
+  (defn say-row! [l row n] (for [i 0 n] (Numbers.push! l (Pointer.get row i))))
+  ; In memory such a struct is a row too.
   (defmacro defrow [name :rest names]
     `(do (deftype %name [%@(row-fields names)])
          (defmodule %name
@@ -221,6 +241,6 @@
            (sig names (Fn [] (Ptr Byte)))
            (defn names [] %(str names))
            (sig read (Fn [(Ptr Float64)] %name))
-           (defn read [row] (%(Symbol.concat name '.init) %@(row-reads names 0)))
+           (defn read [row] (Pointer.get (Pointer.at %name (Pointer.address row)) 0))
            (sig tell! (Fn [(Ptr Numbers.List) (Ref %name)] Unit))
-           (defn tell! [list row] (do %@(row-tells name names)))))))
+           (defn tell! [l row] (say-row! l (Pointer.at Float64 (Pointer.address (Pointer.to row))) (field-count)))))))

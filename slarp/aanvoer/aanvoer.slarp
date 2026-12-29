@@ -17,7 +17,7 @@
 (defmodule Aanvoer
   (use Basis)
   (private nothing change change-mouth yes real tell! tell-places! write! struck-at forget-struck! mouth-at hear! ways-cut!
-           forget-mouth! flat-far middle-of haste-of tidy! run-vein! passes? next-ball! offer! has? by-hand? feed! help!
+           forget-mouth! middle-of haste-of tidy! run-vein! passes? next-ball! offer! has? by-hand? feed! help!
            end-rounds! sweep! expected! arrived! aim tee-of flight! begin-seek! in-line? UNKNOWN way! seek! step-to!
            surplus! next-mill! run-mill! strike! advance!)
 
@@ -266,8 +266,6 @@
 
   ; --- veins -----------------------------------------------------------------
 
-  (sig flat-far (Fn [(Ref Vec) (Ref Vec)] Float64))
-  (defn flat-far [a b] (sqrt (flat-distance-squared a b)))
   (sig middle-of (Fn [(Ref Vein)] Vec))
   (defn middle-of [v] (let [k (Vein.source v)] (vec @(Source.x k) @(Source.y k) @(Source.z k))))
   ; How much faster than its own pace it gives: for more kolvers, and for the
