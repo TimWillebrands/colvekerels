@@ -64,14 +64,27 @@ extends "res://core/module.gd"
 ## [peer, record, gained, pos] with record {xp, spent, nodes: [ids]},
 ## "aanwas:team" [record, bought node id], "aanwas:all" {players, team}
 ## (late joiners and resets).
+##
+## The rules are in the core: slarp/aanwas/ (`_core`), which knows every id by a
+## number. This script tells it the numbers and trees of the editor and what the
+## bus says, sends what it decides to every peer, and has them receive it.
 
+const Woorden = preload("res://core/woorden.gd")
 const Knoop = preload("res://modules/aanwas/gildeknoop.gd")
 const Web = preload("res://modules/aanwas/groeiweb.gd")
 const Webknoop = preload("res://modules/aanwas/webknoop.gd")
 
 const TEAM := 0
 const SESSION_KEY := "aanwas"
+const NO_TEAM := {"earned": 0, "spent": 0, "bought": []}
 const WEB_SOURCE := &"web"
+## What gives experience, in the order of the core.
+enum Deed { HIT, TOWER_HIT, KILL, TOWER_KILL, TOWER_BUILT, PIECE_BUILT, COIN }
+## What the core tells when it received something: one of these, a peer and a number.
+enum Event { GAINED, GREW, LEVEL, CHANGED }
+const EVENT_WIDTH := 3
+## A record in a row of the core: these numbers, and then as many nodes as MANY says.
+enum Head { PEER, XP, SPENT, GAINED, PLACED, X, Y, Z, MANY, WIDTH }
 
 ## The web every player grows on. Made by maak_web.py; edit it in the
 ## inspector.
@@ -124,11 +137,8 @@ const WEB_SOURCE := &"web"
 ## on average.
 @export_range(0.0, 1.0, 0.05) var late_share := 0.9
 
-var _players: Dictionary = {}  # peer id -> {xp: float, spent: int, nodes: Array[String]}
-var _team: Dictionary = {"earned": 0, "spent": 0, "bought": []}
-var _pending: Dictionary = {}  # host: peer id -> [amount, pos]
-var _send_clock := 0.0
-var _arrival: Dictionary = {}  # host, in a run: {players, team} as the level began
+var _core := Kern.make(&"SlarpGrowth")
+var _words := Woorden.new()  # nodes, classes, choices and what is unlocked
 
 
 func _module_setup() -> void:
@@ -139,13 +149,16 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"aanwas:all", _on_all)
 	ctx.bus.on(&"mob.hit", _on_mob_hit)
 	ctx.bus.on(&"mob.died", _on_mob_died)
-	ctx.bus.on(&"tower.built", _on_tower_built)
-	ctx.bus.on(&"structure.built", _on_structure_built)
+	ctx.bus.on(&"tower.built", _on_built.bind(Deed.TOWER_BUILT))
+	ctx.bus.on(&"structure.built", _on_built.bind(Deed.PIECE_BUILT))
 	ctx.bus.on(&"class.changed", _on_class_changed)
 	ctx.bus.on(&"treasury.picked", _on_picked)
 	ctx.bus.on(&"waves.cleared", _on_cleared)
 	ctx.bus.on(&"match.reset", _on_reset)
 	ctx.provide(&"progress", self)
+	_tell_rules()
+	_tell_web()
+	_tell_guild()
 
 
 func _module_start() -> void:
@@ -169,40 +182,32 @@ func _module_teardown() -> void:
 # --- service: the player ---------------------------------------------------
 
 func level(peer_id: int) -> int:
-	return _level_for(xp_of(peer_id))
+	return _core.level(peer_id)
 
 
 func level_progress(peer_id: int) -> float:
-	var xp := xp_of(peer_id)
-	var at := _level_for(xp)
-	var low := _xp_for(at)
-	var high := _xp_for(at + 1)
-	return clampf((xp - low) / maxf(high - low, 0.001), 0.0, 1.0)
+	return _core.progress(peer_id)
 
 
 func xp_of(peer_id: int) -> float:
-	return float(_record(peer_id).get("xp", 0.0))
+	return _core.xp(peer_id)
 
 
 func points(peer_id: int) -> int:
-	var earned := start_points + (level(peer_id) - 1) * points_per_level
-	return maxi(earned - int(_record(peer_id).get("spent", 0)), 0)
+	return _core.points(peer_id)
 
 
 func web_nodes(peer_id: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var held := _held(peer_id)
-	var links := _links()
-	var can_pay := points(peer_id) >= node_cost
+	_tell_web()
+	var now: PackedFloat64Array = _core.web(peer_id)
 	for knoop in _web_list():
-		var taken := held.has(knoop.id)
-		var joined: Array[String] = []
-		joined.assign(Array(knoop.links))
+		var at := out.size() * 2
 		out.append({
 			"id": knoop.id, "label": knoop.label, "description": knoop.description,
-			"pos": knoop.position, "links": joined,
-			"size": knoop.size, "start_for": knoop.start_for, "taken": taken,
-			"available": not taken and can_pay and _reachable(knoop, held, links),
+			"pos": knoop.position, "links": Array(Array(knoop.links), TYPE_STRING, &"", null),
+			"size": knoop.size, "start_for": knoop.start_for,
+			"taken": now[at] > 0.0, "available": now[at + 1] > 0.0,
 		})
 	return out
 
@@ -214,20 +219,20 @@ func request_web_node(id: String) -> void:
 # --- service: the team -----------------------------------------------------
 
 func team_points() -> int:
-	return maxi(start_team_points + int(_team["earned"]) - int(_team["spent"]), 0)
+	return _core.team_points()
 
 
 func team_nodes() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for knoop in gildeknopen:
-		if knoop == null:
-			continue
-		var bought := _bought(knoop.id)
+	_tell_guild()
+	var now: PackedFloat64Array = _core.guild()
+	for knoop in _guild_list():
+		var at := out.size() * 3
 		out.append({
 			"id": knoop.id, "label": knoop.label, "description": knoop.description,
 			"cost": knoop.cost, "requires": knoop.requires, "requires_any": Array(knoop.requires_any),
 			"keuze": knoop.keuze, "keten": knoop.keten, "pos": knoop.position,
-			"bought": bought, "available": _can_buy(knoop), "closed": not bought and _closed(knoop),
+			"bought": now[at] > 0.0, "available": now[at + 1] > 0.0, "closed": now[at + 2] > 0.0,
 			"unlocks": knoop.unlocks, "unlocks_more": Array(knoop.unlocks_more),
 		})
 	return out
@@ -240,63 +245,123 @@ func request_team_node(id: String) -> void:
 ## Whether the team may use a tower or piece of this id. One that no node
 ## unlocks is always unlocked.
 func unlocked(id: String) -> bool:
-	if everything_unlocked:
-		return true
-	var some := false
-	for knoop in gildeknopen:
-		if knoop != null and (knoop.unlocks == id or knoop.unlocks_more.has(id)):
-			some = true
-			if _bought(knoop.id):
-				return true
-	return not some
+	return _core.unlocked(_words.known(id))
 
 
 func debug_text() -> String:
 	var me := ctx.net.local_id()
 	return "progress: level %d (%d xp), %d point(s), team %d point(s), %d node(s)" % [
-		level(me), int(xp_of(me)), points(me), team_points(), (_team["bought"] as Array).size(),
+		level(me), int(xp_of(me)), points(me), team_points(), (_team(_core.team())["bought"] as Array).size(),
 	]
+
+
+# --- input for the core ------------------------------------------------------
+
+func _tell_rules() -> void:
+	_core.set_rules(Kern.row(self, _core.rule_names()))
+
+
+func _tell_web() -> void:
+	var nodes := PackedFloat64Array()
+	var links := PackedFloat64Array()
+	for knoop in _web_list():
+		var number := _words.number(knoop.id)
+		nodes.append_array([number, 1.0 if knoop.size == "start" else 0.0, _words.number(knoop.start_for)])
+		for other in knoop.links:
+			links.append_array([number, _words.number(other)])
+	_core.set_web(nodes, links)
+
+
+func _tell_guild() -> void:
+	var nodes := PackedFloat64Array()
+	var ways := PackedFloat64Array()
+	var unlocks := PackedFloat64Array()
+	for knoop in _guild_list():
+		var number := _words.number(knoop.id)
+		nodes.append_array([number, knoop.cost, _words.number(knoop.keuze)])
+		for other in _with(knoop.requires, knoop.requires_any):
+			ways.append_array([number, _words.number(other)])
+		for thing in _with(knoop.unlocks, knoop.unlocks_more):
+			unlocks.append_array([number, _words.number(thing)])
+	_core.set_guild(nodes, ways, unlocks)
+
+
+## A record as a row, and records from a row: [peer, record, gained, pos] of each,
+## as "aanwas:player" sends them.
+func _row(peer_id: int, record: Dictionary, gained := 0.0) -> PackedFloat64Array:
+	var nodes: Array = record.get("nodes", [])
+	var row := PackedFloat64Array([peer_id, record.get("xp", 0.0), record.get("spent", 0), gained, 0, 0, 0, 0, nodes.size()])
+	for id: Variant in nodes:
+		row.append(_words.number(str(id)))
+	return row
+
+
+func _told(rows: PackedFloat64Array) -> Array[Array]:
+	var out: Array[Array] = []
+	var at := 0
+	while at < rows.size():
+		var end := at + Head.WIDTH + int(rows[at + Head.MANY])
+		var record := {"xp": rows[at + Head.XP], "spent": int(rows[at + Head.SPENT]), "nodes": _ids(rows.slice(at + Head.WIDTH, end))}
+		var pos: Variant = Vector3(rows[at + Head.X], rows[at + Head.Y], rows[at + Head.Z]) if rows[at + Head.PLACED] > 0.0 else null
+		out.append([int(rows[at + Head.PEER]), record, rows[at + Head.GAINED], pos])
+		at = end
+	return out
+
+
+## Everybody's records by peer, as they are kept and sent, and as a row.
+func _players(rows: PackedFloat64Array) -> Dictionary:
+	var players := {}
+	for told in _told(rows):
+		players[told[0]] = told[1]
+	return players
+
+
+func _players_row(players: Dictionary) -> PackedFloat64Array:
+	var rows := PackedFloat64Array()
+	for peer_id: int in players:
+		rows.append_array(_row(peer_id, players[peer_id]))
+	return rows
+
+
+## The team, in the same two ways.
+func _team(row: PackedFloat64Array) -> Dictionary:
+	return {"earned": int(row[0]), "spent": int(row[1]), "bought": _ids(row.slice(2))}
+
+
+func _team_row(team: Dictionary) -> PackedFloat64Array:
+	var row := PackedFloat64Array([team["earned"], team["spent"]])
+	for id: Variant in team["bought"]:
+		row.append(_words.number(str(id)))
+	return row
+
+
+func _ids(numbers: PackedFloat64Array) -> Array[String]:
+	var ids: Array[String] = []
+	for number in numbers:
+		ids.append(_words.text(int(number)))
+	return ids
 
 
 # --- host: requests --------------------------------------------------------
 
 func _host_on_web(sender: int, data: Variant) -> void:
-	var knoop := _find_web(str(data))
-	var held := _held(sender)
-	if knoop == null or held.has(knoop.id) or points(sender) < node_cost \
-			or not _reachable(knoop, held, _links()):
-		return
-	var record := _record(sender).duplicate(true)
-	record["spent"] = int(record.get("spent", 0)) + node_cost
-	held.append(knoop.id)
-	record["nodes"] = held
-	_host_store(sender, record)
+	_tell_web()
+	_host_store(_core.take(sender, _words.known(str(data))))
 
 
 ## Host: the start node follows the peer's class. A peer whose start is not
 ## their class's (a new class, or none yet) gets every point back and holds
 ## only the new start. Does nothing when it already matches.
 func _host_settle(peer_id: int) -> void:
-	var want := _start_nodes(peer_id)
-	var starts: Array[String] = []
-	for id in _held(peer_id):
-		var knoop := _find_web(id)
-		if knoop != null and knoop.size == "start":
-			starts.append(id)
-	if starts == want:
-		return
-	var record := _record(peer_id).duplicate(true)
-	if not record.has("xp"):
-		record["xp"] = _late_xp(peer_id)
-	record["spent"] = 0
-	record["nodes"] = want
-	_host_store(peer_id, record)
+	_tell_web()
+	_host_store(_core.settle(peer_id, _class_of(peer_id), bool(_run().get("active", false))))
 
 
-## Host: grant what the nodes give and tell everyone the new record.
-func _host_store(peer_id: int, record: Dictionary) -> void:
-	_grant(peer_id, record.get("nodes", []))
-	ctx.net.broadcast(&"aanwas:player", [peer_id, record, 0.0, null])
+## Host: grant what the nodes give and tell everyone the new record, if any.
+func _host_store(rows: PackedFloat64Array) -> void:
+	for told in _told(rows):
+		_grant(told[0], told[1]["nodes"])
+		ctx.net.broadcast(&"aanwas:player", told)
 
 
 func _grant(peer_id: int, nodes: Array) -> void:
@@ -304,24 +369,21 @@ func _grant(peer_id: int, nodes: Array) -> void:
 	if mods == null or not mods.has_method("set_source"):
 		return
 	var sum := {}
-	for id: Variant in nodes:
-		var knoop := _find_web(str(id))
-		if knoop == null:
-			continue
-		for key: Variant in knoop.mods:
-			sum[key] = float(sum.get(key, 0.0)) + float(knoop.mods[key])
+	for id: String in nodes:
+		var knoop := _find_web(id)
+		if knoop != null:
+			for key: Variant in knoop.mods:
+				sum[key] = float(sum.get(key, 0.0)) + float(knoop.mods[key])
 	mods.set_source(peer_id, WEB_SOURCE, sum)
 
 
 func _host_on_node(_sender: int, data: Variant) -> void:
-	var knoop := _find_node(str(data))
-	if knoop == null or not _can_buy(knoop):
+	_tell_guild()
+	var bought: PackedFloat64Array = _core.buy(_words.known(str(data)))
+	if bought.is_empty():
 		return
-	var team := _team.duplicate(true)
-	team["spent"] = int(team["spent"]) + knoop.cost
-	(team["bought"] as Array).append(knoop.id)
-	_grant_team(knoop, true)
-	ctx.net.broadcast(&"aanwas:team", [team, knoop.id])
+	_grant_team(_find_node(str(data)), true)
+	ctx.net.broadcast(&"aanwas:team", [_team(bought), str(data)])
 
 
 func _grant_team(knoop: Knoop, on: bool) -> void:
@@ -345,28 +407,23 @@ func _host_arrive() -> void:
 		return
 	var packed: Dictionary = ctx.session.get(SESSION_KEY, {})
 	if int(packed.get("run", -1)) == int(run.get("id", 0)):
-		_arrival = {"players": packed["players"], "team": packed["team"]}
+		_core.arrive(_players_row(packed["players"]), _team_row(packed["team"]))
 	else:
-		var players := {}
-		for peer_id in ctx.net.ready_peers():
-			players[peer_id] = {"xp": _xp_for(1 + int(run.get("points", 0))), "spent": 0, "nodes": []}
-		_arrival = {"players": players, "team": {"earned": int(run.get("team_points", 0)), "spent": 0, "bought": []}}
+		_core.advance(int(run.get("points", 0)), int(run.get("team_points", 0)), PackedFloat64Array(ctx.net.ready_peers()))
 	_host_restore()
 
 
 ## Gives everyone what they had on arriving.
 func _host_restore() -> void:
-	var players: Dictionary = (_arrival["players"] as Dictionary).duplicate(true)
-	var team: Dictionary = (_arrival["team"] as Dictionary).duplicate(true)
-	for peer_id: int in players.keys():
-		if not ctx.net.ready_peers().has(peer_id):
-			players.erase(peer_id)
+	var players := _players(_core.restored(PackedFloat64Array(ctx.net.ready_peers())))
+	var team := _team(_core.restored_team())
+	for peer_id: int in _players(_core.records(false)):
+		if not players.has(peer_id):
 			_grant(peer_id, [])
 	for peer_id: int in players:
-		_grant(peer_id, players[peer_id].get("nodes", []))
-	for knoop in gildeknopen:
-		if knoop != null:
-			_grant_team(knoop, (team["bought"] as Array).has(knoop.id))
+		_grant(peer_id, players[peer_id]["nodes"])
+	for knoop in _guild_list():
+		_grant_team(knoop, (team["bought"] as Array).has(knoop.id))
 	ctx.net.broadcast(&"aanwas:all", {"players": players, "team": team})
 
 
@@ -376,54 +433,33 @@ func _host_pack() -> void:
 	if not bool(run.get("active", false)):
 		ctx.session.erase(SESSION_KEY)
 		return
-	for peer_id: int in _pending:
-		if _players.has(peer_id):
-			_players[peer_id]["xp"] = float(_players[peer_id].get("xp", 0.0)) + float(_pending[peer_id][0])
 	ctx.session[SESSION_KEY] = {
-		"run": int(run.get("id", 0)), "players": _players.duplicate(true), "team": _team.duplicate(true),
+		"run": int(run.get("id", 0)), "players": _players(_core.records(true)), "team": _team(_core.team()),
 	}
-
-
-## What somebody who comes in halfway starts with.
-func _late_xp(peer_id: int) -> float:
-	if not bool(_run().get("active", false)):
-		return 0.0
-	var sum := 0.0
-	var count := 0
-	for other: int in _players:
-		if other != peer_id:
-			sum += xp_of(other)
-			count += 1
-	return sum / count * late_share if count > 0 else 0.0
 
 
 # --- host: experience ------------------------------------------------------
 
 func _on_mob_hit(data: Dictionary) -> void:
-	var by := int(data.get("by", 0))
-	if not ctx.net.is_host() or by <= 0:
-		return
-	var rate := xp_per_tower_damage if _by_tower(data) else xp_per_damage
-	_give(by, float(data.get("amount", 0.0)) * rate, data.get("pos"))
+	_earn(Deed.TOWER_HIT if _by_tower(data) else Deed.HIT, data.get("by", 0), data, data.get("amount", 0.0))
 
 
 func _on_mob_died(data: Dictionary) -> void:
-	var by := int(data.get("by", 0))
-	if not ctx.net.is_host() or by <= 0:
-		return
-	_give(by, xp_per_tower_kill if _by_tower(data) else xp_per_kill, data.get("pos"))
+	_earn(Deed.TOWER_KILL if _by_tower(data) else Deed.KILL, data.get("by", 0), data)
 
 
-func _on_tower_built(data: Dictionary) -> void:
-	var by := int(data.get("by", 0))
-	if ctx.net.is_host() and by > 0:
-		_give(by, xp_per_tower_built, data.get("pos"))
+func _on_built(data: Dictionary, deed: Deed) -> void:
+	_earn(deed, data.get("by", 0), data)
 
 
-func _on_structure_built(data: Dictionary) -> void:
-	var by := int(data.get("by", 0))
-	if ctx.net.is_host() and by > 0:
-		_give(by, xp_per_structure_built, data.get("pos"))
+func _on_picked(data: Dictionary) -> void:
+	_earn(Deed.COIN, data.get("peer", 0), data, data.get("amount", 0))
+
+
+func _earn(deed: Deed, peer_id: int, data: Dictionary, amount := 1.0) -> void:
+	if ctx.net.is_host():
+		var pos: Variant = data.get("pos")
+		_core.earn(deed, peer_id, amount, pos is Vector3, pos if pos is Vector3 else Vector3.ZERO)
 
 
 func _on_class_changed(data: Dictionary) -> void:
@@ -431,116 +467,68 @@ func _on_class_changed(data: Dictionary) -> void:
 		_host_settle(int(data.get("peer", 0)))
 
 
-func _on_picked(data: Dictionary) -> void:
-	var by := int(data.get("peer", 0))
-	if ctx.net.is_host() and by > 0:
-		_give(by, float(data.get("amount", 0)) * xp_per_coin, data.get("pos"))
-
-
 func _on_cleared(data: Dictionary) -> void:
-	if not ctx.net.is_host():
-		return
-	var team := _team.duplicate(true)
-	team["earned"] = int(team["earned"]) + team_points_per_wave
-	if bool(data.get("flawless", false)):
-		team["earned"] = int(team["earned"]) + team_points_flawless
-	ctx.net.broadcast(&"aanwas:team", [team, ""])
-	for peer_id in ctx.net.ready_peers():
-		_give(peer_id, xp_per_wave, null)
-
-
-func _give(peer_id: int, amount: float, pos: Variant) -> void:
-	if amount <= 0.0:
-		return
-	var waiting: Array = _pending.get(peer_id, [0.0, null])
-	waiting[0] = float(waiting[0]) + amount
-	if pos is Vector3:
-		waiting[1] = pos
-	_pending[peer_id] = waiting
+	if ctx.net.is_host():
+		var team: PackedFloat64Array = _core.cleared(bool(data.get("flawless", false)), PackedFloat64Array(ctx.net.ready_peers()))
+		ctx.net.broadcast(&"aanwas:team", [_team(team), ""])
 
 
 func _process(delta: float) -> void:
-	if ctx == null or _pending.is_empty() or not ctx.net.is_host():
+	if ctx == null:
 		return
-	_send_clock += delta
-	if _send_clock < xp_send_seconds:
-		return
-	_send_clock = 0.0
-	_flush()
-
-
-## Host: send the experience gathered since last time.
-func _flush() -> void:
-	var waiting := _pending
-	_pending = {}
-	for peer_id: int in waiting:
-		var gained := float(waiting[peer_id][0])
-		var record := _record(peer_id).duplicate(true)
-		record["xp"] = float(record.get("xp", 0.0)) + gained
-		ctx.net.broadcast(&"aanwas:player", [peer_id, record, gained, waiting[peer_id][1]])
+	_tell_rules()
+	if ctx.net.is_host():
+		for told in _told(_core.step(delta)):
+			ctx.net.broadcast(&"aanwas:player", told)
 
 
 # --- host: joining, leaving, starting over ---------------------------------
 
 func _host_on_joined(peer_id: int) -> void:
-	ctx.net.send_to(peer_id, &"aanwas:all", {"players": _players.duplicate(true), "team": _team.duplicate(true)})
+	ctx.net.send_to(peer_id, &"aanwas:all", {"players": _players(_core.records(false)), "team": _team(_core.team())})
 
 
 func _host_on_left(peer_id: int) -> void:
-	_pending.erase(peer_id)
-	if not _players.has(peer_id):
-		return
-	_grant(peer_id, [])
-	ctx.net.broadcast(&"aanwas:player", [peer_id, {}, 0.0, null])
+	if _core.left(peer_id):
+		_grant(peer_id, [])
+		ctx.net.broadcast(&"aanwas:player", [peer_id, {}, 0.0, null])
 
 
 func _on_reset(_data: Dictionary) -> void:
 	if not ctx.net.is_host():
 		return
-	_pending.clear()
-	if not _arrival.is_empty() and bool(_run().get("active", false)):
+	_core.forget_gains()
+	if _core.arrived() and bool(_run().get("active", false)):
 		_host_restore()
 		for peer_id in ctx.net.ready_peers():
 			_host_settle(peer_id)
 		return
-	var players := {}
-	var everyone := _players.keys()
+	_tell_web()
+	var everyone := _players(_core.records(false)).keys()
 	for peer_id in ctx.net.ready_peers():
 		if not everyone.has(peer_id):
 			everyone.append(peer_id)
+	var classes := PackedFloat64Array()
 	for peer_id: int in everyone:
-		var nodes := _start_nodes(peer_id)
-		players[peer_id] = {"xp": 0.0, "spent": 0, "nodes": nodes}
-		_grant(peer_id, nodes)
-	for id: String in _team["bought"]:
+		classes.append_array([peer_id, _class_of(peer_id)])
+	var players := _players(_core.afresh(classes))
+	for peer_id: int in players:
+		_grant(peer_id, players[peer_id]["nodes"])
+	for id: String in _team(_core.team())["bought"]:
 		_grant_team(_find_node(id), false)
-	ctx.net.broadcast(&"aanwas:all", {"players": players, "team": {"earned": 0, "spent": 0, "bought": []}})
+	ctx.net.broadcast(&"aanwas:all", {"players": players, "team": NO_TEAM.duplicate(true)})
 
 
 # --- every peer ------------------------------------------------------------
 
 func _on_player(_sender: int, payload: Variant) -> void:
-	var peer_id: int = payload[0]
 	var record: Dictionary = payload[1]
-	var gained: float = payload[2]
-	var before := level(peer_id)
-	var held_before := _held(peer_id)
-	if record.is_empty():
-		_players.erase(peer_id)
-	else:
-		_players[peer_id] = record
-	if gained > 0.0:
-		ctx.bus.emit(&"progress.xp", {"peer": peer_id, "amount": gained, "pos": payload[3]})
-	var after := level(peer_id)
-	if not record.is_empty() and _held(peer_id) != held_before:
-		_show_growth(peer_id)
-	if after > before and not record.is_empty():
-		ctx.bus.emit(&"progress.levelup", {"peer": peer_id, "level": after})
-	ctx.bus.emit(&"progress.changed", {"peer": peer_id})
+	var row := PackedFloat64Array() if record.is_empty() else _row(payload[0], record, payload[2])
+	_act(_core.receive(payload[0], row), payload[3])
 
 
 func _on_team(_sender: int, payload: Variant) -> void:
-	_team = payload[0]
+	_core.receive_team(_team_row(payload[0]))
 	var bought: String = payload[1]
 	if bought != "":
 		var knoop := _find_node(bought)
@@ -550,16 +538,22 @@ func _on_team(_sender: int, payload: Variant) -> void:
 
 func _on_all(_sender: int, payload: Variant) -> void:
 	var all: Dictionary = payload
-	var before := _players.keys()
-	_players = (all.get("players", {}) as Dictionary).duplicate(true)
-	_team = (all.get("team", {"earned": 0, "spent": 0, "bought": []}) as Dictionary).duplicate(true)
-	for peer_id: int in before:
-		if not _players.has(peer_id):
-			ctx.bus.emit(&"progress.changed", {"peer": peer_id})
-	for peer_id: int in _players:
-		_show_growth(peer_id)
-		ctx.bus.emit(&"progress.changed", {"peer": peer_id})
-	ctx.bus.emit(&"progress.changed", {"peer": TEAM})
+	_act(_core.receive_all(_players_row(all.get("players", {})), _team_row(all.get("team", NO_TEAM))))
+
+
+## Tells this peer what changed. `pos`: where experience was earned, or null.
+func _act(events: PackedFloat64Array, pos: Variant = null) -> void:
+	for at in range(0, events.size(), EVENT_WIDTH):
+		var peer_id := int(events[at + 1])
+		match int(events[at]) as Event:
+			Event.GAINED:
+				ctx.bus.emit(&"progress.xp", {"peer": peer_id, "amount": events[at + 2], "pos": pos})
+			Event.GREW:
+				_show_growth(peer_id)
+			Event.LEVEL:
+				ctx.bus.emit(&"progress.levelup", {"peer": peer_id, "level": int(events[at + 2])})
+			Event.CHANGED:
+				ctx.bus.emit(&"progress.changed", {"peer": peer_id})
 
 
 # --- helpers ---------------------------------------------------------------
@@ -568,40 +562,13 @@ func _on_all(_sender: int, payload: Variant) -> void:
 func _show_growth(peer_id: int) -> void:
 	var kolvers := ctx.service(&"kolvers")
 	if web != null and kolvers != null and kolvers.has_method("set_traits"):
-		kolvers.set_traits(peer_id, web.traits_of(_held(peer_id)))
+		kolvers.set_traits(peer_id, web.traits_of(_ids(_core.held(peer_id))))
 
 
-func _record(peer_id: int) -> Dictionary:
-	return _players.get(peer_id, {})
-
-
-## Experience needed to reach a level; level 1 needs none.
-func _xp_for(at: int) -> float:
-	var n := at - 1
-	if n <= 0:
-		return 0.0
-	return first_level_xp * n + level_xp_growth * n * (n - 1) * 0.5
-
-
-func _level_for(xp: float) -> int:
-	var at := 1
-	while _xp_for(at + 1) <= xp and at < 999:
-		at += 1
-	return at
-
-
-func _held(peer_id: int) -> Array[String]:
-	var held: Array[String] = []
-	for id: Variant in _record(peer_id).get("nodes", []):
-		held.append(str(id))
-	return held
-
-
-func _class_of(peer_id: int) -> String:
+## The core's number for the class of a peer: 0 without one.
+func _class_of(peer_id: int) -> int:
 	var classes := ctx.service(&"classes")
-	if classes == null or not classes.has_method("class_of"):
-		return ""
-	return str(classes.class_of(peer_id))
+	return _words.number(str(classes.class_of(peer_id))) if classes != null and classes.has_method("class_of") else 0
 
 
 func _web_list() -> Array[Webknoop]:
@@ -613,74 +580,8 @@ func _web_list() -> Array[Webknoop]:
 	return out
 
 
-## id -> every id it is joined to, both ways.
-func _links() -> Dictionary:
-	var links := {}
-	for knoop in _web_list():
-		for other in knoop.links:
-			if not links.has(knoop.id):
-				links[knoop.id] = []
-			if not links.has(other):
-				links[other] = []
-			links[knoop.id].append(other)
-			links[other].append(knoop.id)
-	return links
-
-
-## A node can be taken when it is not a start and joins one held already. A
-## player without a class holds nothing, so nothing joins.
-func _reachable(knoop: Webknoop, held: Array[String], links: Dictionary) -> bool:
-	if knoop.size == "start":
-		return false
-	for other: String in links.get(knoop.id, []):
-		if held.has(other):
-			return true
-	return false
-
-
-## What a peer holds when they have taken nothing: their class's start, or
-## nothing without a class.
-func _start_nodes(peer_id: int) -> Array[String]:
-	var kind := _class_of(peer_id)
-	var nodes: Array[String] = []
-	for knoop in _web_list():
-		if kind != "" and knoop.size == "start" and knoop.start_for == kind:
-			nodes.append(knoop.id)
-			break
-	return nodes
-
-
-func _bought(id: String) -> bool:
-	return (_team["bought"] as Array).has(id)
-
-
-func _can_buy(knoop: Knoop) -> bool:
-	if _bought(knoop.id) or team_points() < knoop.cost:
-		return false
-	if _closed(knoop):
-		return false
-	if knoop.requires == "" and knoop.requires_any.is_empty():
-		return true
-	if knoop.requires != "" and _bought(knoop.requires):
-		return true
-	for other in knoop.requires_any:
-		if _bought(other):
-			return true
-	return false
-
-
-## Another node of the same choice was bought.
-func _closed(knoop: Knoop) -> bool:
-	if knoop.keuze == "":
-		return false
-	for other in gildeknopen:
-		if other != null and other != knoop and other.keuze == knoop.keuze and _bought(other.id):
-			return true
-	return false
-
-
-func _by_tower(data: Dictionary) -> bool:
-	return str(data.get("source", "")).begins_with("toren")
+func _guild_list() -> Array[Knoop]:
+	return gildeknopen.filter(func(knoop: Knoop) -> bool: return knoop != null)
 
 
 func _find_web(id: String) -> Webknoop:
@@ -691,7 +592,16 @@ func _find_web(id: String) -> Webknoop:
 
 
 func _find_node(id: String) -> Knoop:
-	for knoop in gildeknopen:
-		if knoop != null and knoop.id == id:
+	for knoop in _guild_list():
+		if knoop.id == id:
 			return knoop
 	return null
+
+
+## `one`, unless it is empty, and `more`.
+func _with(one: String, more: PackedStringArray) -> PackedStringArray:
+	return more if one == "" else PackedStringArray([one]) + more
+
+
+func _by_tower(data: Dictionary) -> bool:
+	return str(data.get("source", "")).begins_with("toren")

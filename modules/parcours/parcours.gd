@@ -14,6 +14,10 @@ extends "res://core/module.gd"
 ## A run that is a new best leaves a ghost: in the next runs a pale kolver runs
 ## it again, for that player only.
 ##
+## The rules are in the core: slarp/parcours/ (`_core`). This script tells it the
+## points and where the kolvers are, sends its events to every peer, and keeps
+## the file, the ghost and the boards.
+##
 ## Uses services "arena" (markers "kiempunt", "korpsklok", "tijdenbord"),
 ## "kolvers" (peer_ids, position_of, local_kolver) and, optional, "hats"
 ## (kinds, for the names on the board). In a level without points it does
@@ -43,9 +47,13 @@ extends "res://core/module.gd"
 ##                            none. Without it a headless peer has none either.
 
 const Args = preload("res://core/args.gd")
+const Woorden = preload("res://core/woorden.gd")
 const NO_FILE := "geen"
 ## In ctx.session: {course: {"seconds", "route", "track"}} of the local player.
 const SESSION_KEY := "parcours"
+## What the core tells: one of these, a peer and three numbers.
+enum Event { BELL, START, POINT, FINISH, OFF }
+const EVENT_WIDTH := 5
 
 ## Where the local player's best runs are kept between sessions.
 @export var file := "user://parcours.json"
@@ -74,18 +82,10 @@ var _course := ""  # the level the points are in
 var _points: Array = []
 var _bells: Array = []
 var _boards: Array = []
-var _first := 0
-var _last := 0
 var _file := ""
 
-var _now := 0.0  # seconds since the match began, on this peer
-## Host: peer -> {"since": float, "order": int, "routes": {name: count}}
-var _runs: Dictionary = {}
-var _armed: Dictionary = {}  # host: peers that stand in the start
-var _at_bell: Dictionary = {}  # host: peers that touch the bell
-var _best: Dictionary = {}  # every peer: peer -> [seconds, route]
-## Every peer: peer -> {"since": float, "order": int}, as told by the host.
-var _shown: Dictionary = {}
+var _core := Kern.make(&"SlarpRace")
+var _routes := Woorden.new()
 
 var _finish_until := 0.0
 var _track: Array = []  # the local run so far: [x, y, z, x, y, z, ...]
@@ -103,7 +103,7 @@ func _module_setup() -> void:
 	ctx.net.on_host_event(&"parcours:klok", _on_bell)
 	ctx.net.on_host_event(&"parcours:tijden", _on_times)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
-	ctx.bus.on(&"match.reset", func(_data: Dictionary) -> void: _host_stop_all())
+	ctx.bus.on(&"match.reset", _host_on_reset)
 	ctx.bus.on(&"hat.changed", func(_data: Dictionary) -> void: _write_boards())
 	ctx.provide(&"race", self)
 	_display.visible = false
@@ -125,24 +125,23 @@ func _module_teardown() -> void:
 # --- service ---------------------------------------------------------------
 
 func points() -> int:
-	return _last - _first if not _points.is_empty() else 0
+	return _core.steps()
 
 
 func running(peer_id: int) -> Dictionary:
-	if not _shown.has(peer_id):
-		return {}
-	return {"order": int(_shown[peer_id]["order"]), "seconds": _now - float(_shown[peer_id]["since"])}
+	var run: PackedFloat64Array = _core.running(peer_id)
+	return {} if run.is_empty() else {"order": int(run[0]), "seconds": run[1]}
 
 
 func best_of(peer_id: int) -> float:
-	return float(_best[peer_id][0]) if _best.has(peer_id) else 0.0
+	return _core.best_of(peer_id)
 
 
 func standings() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for peer_id: int in _best:
-		out.append({"peer": peer_id, "seconds": float(_best[peer_id][0]), "route": str(_best[peer_id][1])})
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["seconds"] < b["seconds"])
+	var rows: PackedFloat64Array = _core.standings()
+	for at in range(0, rows.size(), 3):
+		out.append({"peer": int(rows[at]), "seconds": rows[at + 1], "route": _routes.text(int(rows[at + 2]))})
 	return out
 
 
@@ -152,7 +151,7 @@ func time_text(seconds: float) -> String:
 
 
 func debug_text() -> String:
-	return "race: %d steps, %d running, %d times" % [points(), _shown.size(), _best.size()]
+	return "race: %d steps, %d running, %d times" % [points(), _core.running_count(), standings().size()]
 
 
 # --- the level -------------------------------------------------------------
@@ -163,17 +162,10 @@ func _on_arena_loaded(data: Dictionary) -> void:
 	_points = arena.markers(&"kiempunt")
 	_bells = arena.markers(&"korpsklok")
 	_boards = arena.markers(&"tijdenbord")
-	_shown.clear()
-	_runs.clear()
-	_armed.clear()
-	if _points.size() < 2:
-		_points = []
+	_core.open()
+	_tell_course()
+	if not _core.there():
 		return
-	_first = _points[0].order
-	_last = _first
-	for point: Node in _points:
-		_first = mini(_first, point.order)
-		_last = maxi(_last, point.order)
 	_write_boards()
 	var kept := _kept()
 	if not kept.is_empty():
@@ -185,8 +177,8 @@ func _on_arena_loaded(data: Dictionary) -> void:
 func _physics_process(delta: float) -> void:
 	if ctx == null:
 		return
-	_now += delta
-	if _points.is_empty():
+	_core.step(delta)
+	if not _core.there():
 		return
 	if ctx.net.is_host():
 		_host_watch()
@@ -197,112 +189,86 @@ func _host_watch() -> void:
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null:
 		return
+	var rows := PackedFloat64Array()
 	for peer_id: int in kolvers.peer_ids():
 		var place: Variant = kolvers.position_of(peer_id)
 		if place != null:
-			_host_watch_one(peer_id, place)
+			rows.append_array([peer_id, place.x, place.y, place.z])
+	_tell_rules()
+	_tell_course()
+	_host_act(_core.watch(rows))
 
 
-func _host_watch_one(peer_id: int, place: Vector3) -> void:
-	var touches := _bells.any(func(bell: Node) -> bool: return bell.covers(place))
-	if touches and not _at_bell.has(peer_id):
-		ctx.net.broadcast(&"parcours:klok", peer_id)
-	if touches:
-		_at_bell[peer_id] = true
-	else:
-		_at_bell.erase(peer_id)
-	if _covered(_first, place) != null:
-		_armed[peer_id] = true
-		_host_stop(peer_id)
-		return
-	if _armed.has(peer_id):
-		_armed.erase(peer_id)
-		_runs[peer_id] = {"since": _now, "order": _first, "routes": {}}
-		ctx.net.broadcast(&"parcours:start", peer_id)
-	if not _runs.has(peer_id):
-		return
-	var run: Dictionary = _runs[peer_id]
-	var seconds: float = _now - float(run["since"])
-	if seconds > give_up_seconds:
-		_host_stop(peer_id)
-		return
-	var furthest: int = int(run["order"]) + 1 if strict else _last
-	for order in range(furthest, int(run["order"]), -1):
-		var point := _covered(order, place)
-		if point == null:
-			continue
-		run["order"] = order
-		if point.route != "":
-			run["routes"][point.route] = int(run["routes"].get(point.route, 0)) + 1
-		if order == _last:
-			_host_finish(peer_id, seconds, _main_route(run["routes"]))
-		else:
-			ctx.net.broadcast(&"parcours:punt", [peer_id, order - _first, _last - _first, seconds])
-		return
+func _tell_rules() -> void:
+	_core.set_rules(Kern.row(self, _core.rule_names()))
 
 
-func _host_finish(peer_id: int, seconds: float, route: String) -> void:
-	_runs.erase(peer_id)
-	var before := best_of(peer_id)
-	var best := seconds if before == 0.0 else minf(before, seconds)
-	ctx.net.broadcast(&"parcours:punt", [peer_id, _last - _first, _last - _first, seconds])
-	ctx.net.broadcast(&"parcours:klaar", [peer_id, seconds, best, route])
+func _tell_course() -> void:
+	_core.set_course(_spots(_points), _spots(_bells))
 
 
-func _host_stop(peer_id: int) -> void:
-	if _runs.erase(peer_id):
-		ctx.net.broadcast(&"parcours:uit", peer_id)
+func _spots(markers: Array) -> PackedFloat64Array:
+	var rows := PackedFloat64Array()
+	for marker: Node3D in markers:
+		var at := marker.global_position
+		rows.append_array(Kern.row({
+			"order": marker.get("order"), "route": _routes.number(str(marker.get("route"))), "x": at.x, "y": at.y, "z": at.z,
+			"radius": marker.get("radius"), "height": marker.get("height"),
+		}, _core.spot_names()))
+	return rows
 
 
-func _host_stop_all() -> void:
-	if not ctx.net.is_host():
-		return
-	for peer_id: int in _runs.keys():
-		_host_stop(peer_id)
+## Tells every peer what the core says, in order.
+func _host_act(events: PackedFloat64Array) -> void:
+	for at in range(0, events.size(), EVENT_WIDTH):
+		var peer_id := int(events[at + 1])
+		match int(events[at]) as Event:
+			Event.BELL:
+				ctx.net.broadcast(&"parcours:klok", peer_id)
+			Event.START:
+				ctx.net.broadcast(&"parcours:start", peer_id)
+			Event.POINT:
+				ctx.net.broadcast(&"parcours:punt", [peer_id, int(events[at + 2]), points(), events[at + 3]])
+			Event.FINISH:
+				ctx.net.broadcast(&"parcours:klaar", [peer_id, events[at + 2], events[at + 3], _routes.text(int(events[at + 4]))])
+			Event.OFF:
+				ctx.net.broadcast(&"parcours:uit", peer_id)
+
+
+func _host_on_reset(_data: Dictionary) -> void:
+	if ctx.net.is_host():
+		_host_act(_core.stop_all())
 
 
 func _host_on_mine(sender: int, data: Variant) -> void:
-	if not (data is Array) or (data as Array).size() < 2 or not (data[0] is float or data[0] is int):
+	if not (data is Array) or (data as Array).size() < 2 or not (data[0] is float or data[0] is int) or not is_finite(data[0]):
 		return
-	var seconds := float(data[0])
-	if not is_finite(seconds) or seconds < fastest_believed or (_best.has(sender) and best_of(sender) <= seconds):
-		return
-	_best[sender] = [seconds, str(data[1]).left(16)]
-	ctx.net.broadcast(&"parcours:tijden", _best)
+	_tell_rules()
+	if _core.claim(sender, float(data[0]), maxi(_routes.known(str(data[1])), 0)):
+		ctx.net.broadcast(&"parcours:tijden", _times())
 
 
 func _host_on_joined(peer_id: int) -> void:
-	ctx.net.send_to(peer_id, &"parcours:tijden", _best)
+	ctx.net.send_to(peer_id, &"parcours:tijden", _times())
 
 
 func _host_on_left(peer_id: int) -> void:
-	for kept: Dictionary in [_runs, _armed, _at_bell, _shown]:
-		kept.erase(peer_id)
-	if _best.erase(peer_id):
-		ctx.net.broadcast(&"parcours:tijden", _best)
+	if _core.left(peer_id):
+		ctx.net.broadcast(&"parcours:tijden", _times())
 
 
-## The point of this order that covers the place, or null.
-func _covered(order: int, place: Vector3) -> Node:
-	for point: Node in _points:
-		if point.order == order and point.covers(place):
-			return point
-	return null
-
-
-## The route most of the passed points lie on.
-func _main_route(routes: Dictionary) -> String:
-	var most := ""
-	for route: String in routes:
-		if most == "" or int(routes[route]) > int(routes[most]):
-			most = route
-	return most
+## Everybody's best as it goes over the net: peer -> [seconds, route].
+func _times() -> Dictionary:
+	var times := {}
+	for line in standings():
+		times[line["peer"]] = [line["seconds"], line["route"]]
+	return times
 
 
 # --- every peer ------------------------------------------------------------
 
 func _on_start(_sender: int, peer_id: int) -> void:
-	_shown[peer_id] = {"since": _now, "order": 0}
+	_core.started(peer_id)
 	if peer_id == ctx.net.local_id():
 		_track = []
 		_ghost_begin()
@@ -311,10 +277,7 @@ func _on_start(_sender: int, peer_id: int) -> void:
 
 func _on_point(_sender: int, data: Array) -> void:
 	var peer_id: int = data[0]
-	if _shown.has(peer_id):
-		_shown[peer_id]["order"] = int(data[1])
-		# The host's clock is the clock.
-		_shown[peer_id]["since"] = _now - float(data[3])
+	_core.passed(peer_id, int(data[1]), float(data[3]))
 	ctx.bus.emit(&"race.checkpoint", {"peer": peer_id, "order": int(data[1]), "of": int(data[2]), "seconds": float(data[3])})
 
 
@@ -322,21 +285,18 @@ func _on_finish(_sender: int, data: Array) -> void:
 	var peer_id: int = data[0]
 	var seconds: float = data[1]
 	var best: float = data[2]
-	var is_best := seconds <= best
-	_shown.erase(peer_id)
-	if is_best:
-		_best[peer_id] = [best, str(data[3])]
+	var is_best: bool = _core.finished(peer_id, seconds, best, _routes.number(str(data[3])))
 	if peer_id == ctx.net.local_id():
 		_ghost_end()
 		if is_best:
 			_keep({"seconds": seconds, "route": str(data[3]), "track": _track})
-		_show_finish(seconds, best)
+		_show_finish(seconds, best, is_best)
 	_write_boards()
 	ctx.bus.emit(&"race.finished", {"peer": peer_id, "seconds": seconds, "best": best})
 
 
 func _on_off(_sender: int, peer_id: int) -> void:
-	_shown.erase(peer_id)
+	_core.stopped(peer_id)
 	if peer_id == ctx.net.local_id():
 		_ghost_end()
 
@@ -349,7 +309,10 @@ func _on_bell(_sender: int, peer_id: int) -> void:
 
 
 func _on_times(_sender: int, times: Dictionary) -> void:
-	_best = times.duplicate(true)
+	var rows := PackedFloat64Array()
+	for peer_id: int in times:
+		rows.append_array([peer_id, times[peer_id][0], _routes.number(str(times[peer_id][1]))])
+	_core.set_times(rows)
 	_write_boards()
 
 
@@ -381,7 +344,7 @@ func _follow_local() -> void:
 		if not run.is_empty():
 			_display.visible = true
 			_display.text = "%s   %d / %d" % [time_text(run["seconds"]), run["order"], points()]
-		elif _now >= _finish_until:
+		elif _core.now() >= _finish_until:
 			_display.visible = false
 	if run.is_empty():
 		return
@@ -393,9 +356,9 @@ func _follow_local() -> void:
 	_ghost_follow(run["seconds"])
 
 
-func _show_finish(seconds: float, best: float) -> void:
-	_finish_until = _now + show_finish_seconds
-	_display.text = "%s   %s" % [time_text(seconds), "uw beste" if seconds <= best else "uw beste is %s" % time_text(best)]
+func _show_finish(seconds: float, best: float, is_best: bool) -> void:
+	_finish_until = _core.now() + show_finish_seconds
+	_display.text = "%s   %s" % [time_text(seconds), "uw beste" if is_best else "uw beste is %s" % time_text(best)]
 
 
 func _ghost_begin() -> void:

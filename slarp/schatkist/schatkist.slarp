@@ -1,0 +1,174 @@
+; The purse of the team, and the coins that lie on the ground. The head of
+; modules/schatkist/schatkist.gd explains the rules of the game.
+;
+; The host's deeds give events, in order, seven numbers each: see `tell!`. The
+; coins on the ground have changed already when it reads them; what they pay goes
+; in the purse when the shell calls `add!`, so nothing that is bought meanwhile is
+; undone. A coin has the number that the shell gives it when it lays one. A client
+; does what the host says with `set-coins!`, `lay!`, `grow!` and `lift!`.
+(include "../basis.slarp")
+
+(defmodule Schatkist
+  (use Basis)
+  (private nothing nearest take!)
+
+  ; Exports of schatkist.gd.
+  (defrow Rules start_coins pickup_radius max_raap_bonus pickup_height sweep_rate merge_radius max_pickups)
+  ; A kolver: where the feet are, and the bonus loop.raap.
+  (defrow Kolver peer x y z raap)
+  (deftype Coin [id Int amount Int pos Vec])
+  (list-of Coins Coin)
+
+  (deftype Purse [
+    rules Rules coins Int
+    lying (Ptr Coins.List)
+    ; what a call gives back; the next call overwrites it
+    events (Ptr Numbers.List) numbers (Ptr Numbers.List)])
+
+  (defmacro of [w f] `@(%(Symbol.concat 'Purse. f) %w))
+  (defmacro of! [w f x] `(%(Symbol.concat 'Purse.set- f '!) %w %x))
+  (defmacro rule [w f] `@(%(Symbol.concat 'Rules. f) (Purse.rules %w)))
+
+  (def nothing (static Float64 8))
+  (sig create (Fn [] (Ptr Purse)))
+  (defn create []
+    (let [p (buffer Purse 1)]
+      (do (Pointer.set! p 0 (Purse.init (Rules.read nothing) 0 (Coins.make 64) (Numbers.make 64) (Numbers.make 64))) p)))
+  (sig destroy (Fn [(Ptr Purse)] Unit))
+  (defn destroy [p]
+    (let [purse (Pointer.get p 0) w &purse]
+      (do (Coins.free (of w lying)) (Numbers.free (of w events)) (Numbers.free (of w numbers)) (release p))))
+
+  (sig rule-names (Fn [(Ref Purse)] (Ptr Byte)))
+  (defn rule-names [w] (Rules.names))
+  (sig set-rules! (Fn [(Ref Purse) (Ptr Float64) Int] Bool))
+  (defn set-rules! [w row count]
+    (if (= count (Rules.field-count)) (do (of! w rules (Rules.read row)) true) false))
+
+  ; --- events ----------------------------------------------------------------
+
+  (sig tell! (Fn [(Ref Purse) Int Int Int Int (Ref Vec)] Unit))
+  (defn tell! [w what a b c pos]
+    (let [l (of w events)]
+      (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 a)) (Numbers.push! l (cast Float64 b))
+          (Numbers.push! l (cast Float64 c))
+          (Numbers.push! l @(Vec.x pos)) (Numbers.push! l @(Vec.y pos)) (Numbers.push! l @(Vec.z pos)))))
+  (def LAY 0)          ; . amount . pos         lay a new coin here
+  (def GROWN 1)        ; coin added amount pos  it joined one that lay there, now worth `amount`
+  (def TAKEN 2)        ; coin paid peer pos     peer 0: it was swept up
+  (def GONE 3)         ; coin . . .
+  (def PICKED 4)       ; . amount . .           add this to the purse: somebody picked up a coin
+  (def SWEPT 5)        ; . amount . .           the same, for all that was swept up
+  (def RESET 6)        ; . change . .           the purse is as at the beginning, by this change
+
+  ; --- the purse -------------------------------------------------------------
+
+  ; Never below nothing. Gives by how much the purse changed.
+  (sig add! (Fn [(Ref Purse) Int] Int))
+  (defn add! [w amount]
+    (let [before (of w coins)] (do (of! w coins (Int.max (+ before amount) 0)) (- (of w coins) before))))
+  ; False, and nothing taken, when there is too little.
+  (sig spend! (Fn [(Ref Purse) Int] Bool))
+  (defn spend! [w amount]
+    (if (or (< amount 0) (> amount (of w coins))) false (do (add! w (- 0 amount)) true)))
+
+  ; --- host: the coins on the ground -----------------------------------------
+
+  ; Which coin lies nearest, if there is one. Of two as near the last.
+  (sig nearest (Fn [(Ref Purse) (Ref Vec)] Int))
+  (defn nearest [w at]
+    (let [l (of w lying) best -1 far 0.0]
+      (do (for [i 0 (Coins.length l)]
+            (let [c (Coins.at l i) d (distance-squared at (Coin.pos &c))]
+              (when (or (< best 0) (<= d far)) (do (set! best i) (set! far d)))))
+          best)))
+  ; A coin falls here. It joins the nearest one if that is near, or if there are
+  ; too many already.
+  (sig drop! (Fn [(Ref Purse) Float64 Float64 Float64 Int] (Ptr Numbers.List)))
+  (defn drop! [w x y z amount]
+    (let [l (of w lying) at (vec x y z) i (nearest w &at)]
+      (do (Numbers.clear! (of w events))
+          (when (> amount 0)
+            (if (and (>= i 0) (let [c (Coins.at l i)]
+                                (or (<= (sqrt (distance-squared &at (Coin.pos &c))) (rule w merge_radius))
+                                    (>= (Coins.length l) (cast Int (rule w max_pickups))))))
+              (let [c (Coins.at l i) worth (+ @(Coin.amount &c) amount)]
+                (do (Coins.put! l i (Coin.init @(Coin.id &c) worth @(Coin.pos &c)))
+                    (tell! w GROWN @(Coin.id &c) amount worth (Coin.pos &c))))
+              (tell! w LAY 0 amount 0 &at)))
+          (of w events))))
+  ; Coin i goes to this peer, or to nobody, for this much.
+  (sig take! (Fn [(Ref Purse) Int Int Int] Unit))
+  (defn take! [w i paid peer]
+    (let [c (Coins.at (of w lying) i)]
+      (do (Coins.cut! (of w lying) i) (tell! w TAKEN @(Coin.id &c) paid peer (Coin.pos &c)))))
+  ; Who stands near a coin picks it up. Rows of `Kolver`; the first one goes first.
+  (sig gather! (Fn [(Ref Purse) (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn gather! [w rows count]
+    (let [l (of w lying)]
+      (do (Numbers.clear! (of w events))
+          (when (= (mod count (Kolver.field-count)) 0)
+            (for [n 0 (/ count (Kolver.field-count))]
+              (let [k (Kolver.read (Pointer.add rows (* n (Kolver.field-count)))) feet (vec @(Kolver.x &k) @(Kolver.y &k) @(Kolver.z &k))
+                    reach (* (rule w pickup_radius) (+ 1.0 (clamp @(Kolver.raap &k) -0.9 (rule w max_raap_bonus)))) i 0]
+                (while (< i (Coins.length l))
+                  (let [c (Coins.at l i) pos (Coin.pos &c)]
+                    (if (and (<= (sqrt (flat-distance-squared pos &feet)) reach) (<= (abs (- @(Vec.y pos) @(Vec.y &feet))) (rule w pickup_height)))
+                      (do (take! w i @(Coin.amount &c) (cast Int @(Kolver.peer &k))) (tell! w PICKED 0 @(Coin.amount &c) 0 &(origin)))
+                      (set! i (+ i 1))))))))
+          (of w events))))
+  ; A wave is over: what still lies there is swept up for a part of its worth, but
+  ; at least 1, unless sweeping pays nothing at all.
+  (sig sweep! (Fn [(Ref Purse)] (Ptr Numbers.List)))
+  (defn sweep! [w]
+    (let [l (of w lying) rate (rule w sweep_rate) total 0]
+      (do (Numbers.clear! (of w events))
+          (while (> (Coins.length l) 0)
+            (let [c (Coins.at l 0) paid (if (> rate 0.0) (Int.max (rounded (* (cast Float64 @(Coin.amount &c)) rate)) 1) 0)]
+              (do (take! w 0 paid 0) (set! total (+ total paid)))))
+          (when (> total 0) (tell! w SWEPT 0 total 0 &(origin)))
+          (of w events))))
+  ; The match starts over.
+  (sig reset! (Fn [(Ref Purse)] (Ptr Numbers.List)))
+  (defn reset! [w]
+    (let [l (of w lying)]
+      (do (Numbers.clear! (of w events))
+          (for [i 0 (Coins.length l)] (tell! w GONE (Coins.id-at l i) 0 0 &(origin)))
+          (Coins.clear! l)
+          (tell! w RESET 0 (add! w (- (cast Int (rule w start_coins)) (of w coins))) 0 &(origin))
+          (of w events))))
+
+  ; --- every peer: what the host said ----------------------------------------
+
+  (sig set-coins! (Fn [(Ref Purse) Int] Unit))
+  (defn set-coins! [w coins] (of! w coins coins))
+  (sig lay! (Fn [(Ref Purse) Int Float64 Float64 Float64 Int] Unit))
+  (defn lay! [w id x y z amount] (Coins.push! (of w lying) (Coin.init id amount (vec x y z))))
+  ; This coin is worth so much now. Is it there?
+  (sig grow! (Fn [(Ref Purse) Int Int] Bool))
+  (defn grow! [w id amount]
+    (let [l (of w lying) i (Coins.find l id)]
+      (if (< i 0) false (let [c (Coins.at l i)] (do (Coins.put! l i (Coin.init id amount @(Coin.pos &c))) true)))))
+  (sig lift! (Fn [(Ref Purse) Int] Unit))
+  (defn lift! [w id] (let [i (Coins.find (of w lying) id)] (when (>= i 0) (Coins.cut! (of w lying) i))))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig coins-now (Fn [(Ref Purse)] Int))
+  (defn coins-now [w] (of w coins))
+  (sig lying-count (Fn [(Ref Purse)] Int))
+  (defn lying-count [w] (Coins.length (of w lying)))
+  ; What a coin is worth, 0 when it is not there.
+  (sig worth-of (Fn [(Ref Purse) Int] Int))
+  (defn worth-of [w id]
+    (let [i (Coins.find (of w lying) id)] (if (< i 0) 0 (let [c (Coins.at (of w lying) i)] @(Coin.amount &c)))))
+  ; Of every coin on the ground its number, its worth and its place.
+  (sig lying-now (Fn [(Ref Purse)] (Ptr Numbers.List)))
+  (defn lying-now [w]
+    (let [l (of w numbers)]
+      (do (Numbers.clear! l)
+          (for [i 0 (Coins.length (of w lying))]
+            (let [c (Coins.at (of w lying) i) pos (Coin.pos &c)]
+              (do (Numbers.push! l (cast Float64 @(Coin.id &c))) (Numbers.push! l (cast Float64 @(Coin.amount &c)))
+                  (Numbers.push! l @(Vec.x pos)) (Numbers.push! l @(Vec.y pos)) (Numbers.push! l @(Vec.z pos)))))
+          l))))

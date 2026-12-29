@@ -15,6 +15,9 @@
 (include "kolver/ritten.slarp")
 (include "kolver/polsstok.slarp")
 (include "slag/slag.slarp")
+(include "aanwas/aanwas.slarp")
+(include "schatkist/schatkist.slarp")
+(include "parcours/parcours.slarp")
 
 ; One performance of the music, used by modules/muziek/dirigent.gd.
 (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
@@ -375,4 +378,94 @@
   (boost_names Slag.boost-names [] Text)
   (boost Slag.boost [Int Bool Float64 Float64] Floats))
 
-(Brug.library colvekerels_init SlarpMusic SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm SlarpPhysics SlarpSupply SlarpTowers SlarpStroke)
+; Experience, the web and the guild, used by modules/aanwas/aanwas.gd.
+(Brug.class SlarpGrowth Aanwas.Growth Aanwas.create Aanwas.destroy
+  (rule_names Aanwas.rule-names [] Text)
+  (set_rules Aanwas.set-rules! [Floats] Bool)
+  (set_web Aanwas.set-web! [Floats Floats] Bool)
+  (set_guild Aanwas.set-guild! [Floats Floats Floats] Bool)
+  ; the host; these give records or a team, for every peer to receive
+  (earn Aanwas.earn! [Int Int Float64 Bool Vector3] Unit)
+  (step Aanwas.step! [Float64] Floats)
+  (cleared Aanwas.cleared! [Bool Floats] Floats)
+  (take Aanwas.take [Int Int] Floats)
+  (settle Aanwas.settle [Int Int Bool] Floats)
+  (buy Aanwas.buy [Int] Floats)
+  (left Aanwas.left! [Int] Bool)
+  (forget_gains Aanwas.forget-gains! [] Unit)
+  (afresh Aanwas.afresh [Floats] Floats)
+  ; the levels of a run
+  (arrive Aanwas.arrive! [Floats Floats] Bool)
+  (advance Aanwas.advance! [Int Int Floats] Unit)
+  (arrived Aanwas.arrived? [] Bool)
+  (restored Aanwas.restored [Floats] Floats)
+  (restored_team Aanwas.restored-team [] Floats)
+  ; every peer; `receive` and `receive_all` give events
+  (receive Aanwas.receive! [Int Floats] Floats)
+  (receive_team Aanwas.receive-team! [Floats] Bool)
+  (receive_all Aanwas.receive-all! [Floats Floats] Floats)
+  ; questions
+  (level Aanwas.level-of [Int] Int)
+  (progress Aanwas.progress-of [Int] Float64)
+  (points Aanwas.points-of [Int] Int)
+  (xp Aanwas.xp-of [Int] Float64)
+  (team_points Aanwas.team-points [] Int)
+  (records Aanwas.records [Bool] Floats)
+  (team Aanwas.team [] Floats)
+  (held Aanwas.held [Int] Floats)
+  (web Aanwas.web-of [Int] Floats)
+  (guild Aanwas.guild-now [] Floats)
+  (unlocked Aanwas.unlocked? [Int] Bool))
+
+; The purse and the coins on the ground, used by modules/schatkist/schatkist.gd.
+(Brug.class SlarpPurse Schatkist.Purse Schatkist.create Schatkist.destroy
+  (rule_names Schatkist.rule-names [] Text)
+  (set_rules Schatkist.set-rules! [Floats] Bool)
+  ; the host; `drop`, `gather`, `sweep` and `reset` give events
+  (add Schatkist.add! [Int] Int)
+  (spend Schatkist.spend! [Int] Bool)
+  (drop Schatkist.drop! [Vector3 Int] Floats)
+  (gather Schatkist.gather! [Floats] Floats)
+  (sweep Schatkist.sweep! [] Floats)
+  (reset Schatkist.reset! [] Floats)
+  ; every peer: what the host said
+  (set_coins Schatkist.set-coins! [Int] Unit)
+  (lay Schatkist.lay! [Int Vector3 Int] Unit)
+  (grow Schatkist.grow! [Int Int] Bool)
+  (lift Schatkist.lift! [Int] Unit)
+  ; questions
+  (coins Schatkist.coins-now [] Int)
+  (lying_count Schatkist.lying-count [] Int)
+  (worth_of Schatkist.worth-of [Int] Int)
+  (lying Schatkist.lying-now [] Floats))
+
+; The race to the bell, used by modules/parcours/parcours.gd.
+(Brug.class SlarpRace Parcours.Race Parcours.create Parcours.destroy
+  (rule_names Parcours.rule-names [] Text)
+  (set_rules Parcours.set-rules! [Floats] Bool)
+  (spot_names Parcours.spot-names [] Text)
+  (set_course Parcours.set-course! [Floats Floats] Bool)
+  (open Parcours.open! [] Unit)
+  (step Parcours.step! [Float64] Unit)
+  ; the host; `watch` and `stop_all` give events
+  (watch Parcours.watch! [Floats] Floats)
+  (stop_all Parcours.stop-all! [] Floats)
+  (claim Parcours.claim! [Int Float64 Int] Bool)
+  (left Parcours.left! [Int] Bool)
+  ; every peer: what the host said
+  (started Parcours.started! [Int] Unit)
+  (passed Parcours.passed! [Int Int Float64] Unit)
+  (finished Parcours.finished! [Int Float64 Float64 Int] Bool)
+  (stopped Parcours.stopped! [Int] Unit)
+  (set_times Parcours.set-times! [Floats] Bool)
+  ; questions
+  (there Parcours.there? [] Bool)
+  (steps Parcours.steps [] Int)
+  (now Parcours.now [] Float64)
+  (running_count Parcours.running-count [] Int)
+  (running Parcours.running [Int] Floats)
+  (best_of Parcours.best-of [Int] Float64)
+  (standings Parcours.standings [] Floats))
+
+(Brug.library colvekerels_init SlarpMusic SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm SlarpPhysics SlarpSupply SlarpTowers SlarpStroke
+  SlarpGrowth SlarpPurse SlarpRace)

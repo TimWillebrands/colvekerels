@@ -76,6 +76,14 @@ A deed that needs several answers is a tick with questions. `SlarpSupply` begins
 with `tick`; `next` gives events until one is a question, the shell answers with
 a call, and the next `next` goes on in the same tick. No answer means no.
 
+Growth, the purse and the race go one way round, on every peer. What the host calls
+gives events or records and changes nothing that others see. The shell sends them,
+and every peer, the host too, tells its core what came in: `receive!`, `lay!`,
+`passed!`.
+
+The core knows no text. The id of a node, or a route, is a number that the shell
+gives it (`core/woorden.gd`); 0 is no text.
+
 Keep the door narrow. One `settle!` that does the roads, the wear and the water in
 the right order is better than five calls whose order the shell must know. Do not
 call the core for every point of a field or every spirit: give and take rows.
@@ -167,10 +175,8 @@ Area3D or a RigidBody3D of Godot does nothing in the game: ask `ctx.physics`.
 
 In the core: the music's conductor, the spirits, both match directors, the ground
 of a level, the supply, the towers, the strokes, and the physics with the balls,
-how a kolver moves and what carries it. These are next, each in a folder of its own
-in `slarp/`:
+how a kolver moves and what carries it; and growth, the purse and the race. These
+are next, each in a folder of its own in `slarp/`:
 
 1. **`streken`**: the tricks of the spirits.
-2. **`aanwas`** and **`schatkist`**: experience, the web, the purse.
-3. **`bouwsels`**: how pieces join, and where one may stand.
-4. **`parcours`**.
+2. **`bouwsels`**: how pieces join, and where one may stand.

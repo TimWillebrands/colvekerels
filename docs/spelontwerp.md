@@ -155,7 +155,7 @@ The header of each module is the full contract. This is what is new.
 | `Slaper` | `slaper` | `lane`, `distance`, `kind`, `rows`, `spots()`: spirits asleep on a road, like skittles |
 | `Agendaplek` | `agendaplek` | `id`, `covers(point)`: a place the agenda speaks of |
 | `Kaarttafel` | `kaarttafel` | `covers(point)`: the map screen opens there |
-| `Kiempunt` | `kiempunt` | a checkpoint of the tower race: `order`, `covers(point)` |
+| `Kiempunt` | `kiempunt` | a checkpoint of the tower race: `order`, `route`, `radius`, `height` |
 
 ### Services
 
