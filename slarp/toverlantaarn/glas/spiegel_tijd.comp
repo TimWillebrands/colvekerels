@@ -1,0 +1,57 @@
+#version 460
+// Smooths the mirror images: over time for what stays, over the neighbours for what
+// is rough.
+#include "gemeen.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+void main() {
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	if (!inside(at)) {
+		return;
+	}
+	Surface s = surface_at(at);
+	if (s.kind == NOTHING || s.kind == PAINTED) {
+		STORE(mirror, at, vec4(0.0));
+		return;
+	}
+	vec4 now = FETCH(mirror_now, at);
+	vec3 mean = vec3(0.0), square = vec3(0.0), smoothed = vec3(0.0);
+	float n = 0.0, weight = 0.0;
+	int step_ = s.rough > 0.3 ? 2 : 1;
+	float wide = s.rough < 0.1 ? 0.3 : 2.0 + s.rough * 4.0;
+	for (int y = -2; y <= 2; y++) {
+		for (int x = -2; x <= 2; x++) {
+			ivec2 there = clamp(at + ivec2(x, y) * step_, ivec2(0), ivec2(F.size) - 1);
+			vec4 stuff = FETCH(stuff, there);
+			if (uint(stuff.w * 255.0 + 0.5) != s.kind) {
+				continue;
+			}
+			vec3 c = FETCH(mirror_now, there).rgb;
+			mean += c;
+			square += c * c;
+			n += 1.0;
+			float w = exp(-float(x * x + y * y) / wide) * exp(-abs(stuff.x - s.rough) * 8.0)
+					* exp(-abs(FETCH(far, there).x - s.far) * 10.0 / s.far);
+			w /= 1.0 + bright(c);
+			smoothed += c * w;
+			weight += w;
+		}
+	}
+	mean /= n;
+	vec3 spread = sqrt(max(square / n - mean * mean, vec3(0.0)));
+	vec3 light = weight > 0.0 ? smoothed / weight : now.rgb;
+	vec2 uv = (vec2(at) + 0.5) / vec2(F.size);
+	// A mirror image lies behind the mirror: it moves as something at that depth would.
+	vec3 view = normalize(s.place - F.eye);
+	vec2 back = s.rough < 0.25 ? on_screen_before(s.place + view * now.a) - on_screen(s.place + view * now.a) + uv : uv + FETCH(motion, at).xy;
+	float count = 1.0;
+	if (F.fresh == 0u && all(greaterThan(back, vec2(0.0))) && all(lessThan(back, vec2(1.0)))) {
+		vec4 was = SAMPLE(mirror_before, back);
+		float then = SAMPLE(far_before, back).x;
+		if (was.a > 0.0 && abs(then - s.far) < 0.1 * s.far + 0.2) {
+			count = min(was.a + 1.0, s.kind == WATER ? 8.0 : 20.0);
+			light = mix(clamp(was.rgb, mean - spread * 1.2, mean + spread * 1.2), light, 1.0 / count);
+		}
+	}
+	STORE(mirror, at, vec4(light, count));
+}

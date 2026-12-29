@@ -5,6 +5,10 @@ extends Resource
 
 ## The name in the menu.
 @export var title := ""
+## Draw the world with the lantern, our own renderer (`sfeer/toverlantaarn/`).
+## Of what is below it takes only `sharpness` and `most_lines`; the rest is for
+## a computer that cannot use it, where Godot draws.
+@export var lantern := false
 ## Fires and spirits near the camera that throw shadows; the rest only shine.
 ## Every light that does draws the world around it again, up to six times.
 @export_range(0, 24) var shadows := 5

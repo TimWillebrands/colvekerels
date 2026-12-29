@@ -1,0 +1,39 @@
+#version 460
+// Lights the patches of the cache that ruimen.comp listed: the sun, one lamp by
+// chance, and what two rays bring back from elsewhere. The average over the frames is
+// what the patch knows.
+#include "licht.glsl"
+layout(local_size_x = 64) in;
+
+void main() {
+	Todo todo = Todo(F.cache_list);
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= todo.count) {
+		return;
+	}
+	uint slot = Keys(F.cache_todo).at[i];
+	throw_dice(uvec2(slot, 77u), 5u);
+	Patch p = Patches(F.cache_spots).at[slot];
+	vec3 normal = from_octa(p.normal);
+	vec3 from = off(p.place, normal);
+	vec3 light = vec3(0.0);
+	float sunward = dot(normal, F.to_sun);
+	if (sunward > 0.0 && sun_reaches(from, dice2())) {
+		light += sun_light() * sunward;
+	}
+	Lamp l;
+	float weight;
+	if (pick_lamp(from, normal, false, dice(), l, weight) && lamp_reaches(from, l, dice2())) {
+		vec3 to = l.place - from;
+		float far = length(to);
+		light += min(l.colour * falloff(far, l) * max(dot(normal, to / far), 0.0) * weight, vec3(24.0));
+	}
+	const int RAYS = 2;
+	for (int r = 0; r < RAYS; r++) {
+		float far;
+		light += light_along(from, in_cosine(normal, dice2()), 0.2, false, far) / float(RAYS);
+	}
+	vec4 was = Lights(F.cache_light).at[slot];
+	float count = min(was.w + 1.0, 48.0);
+	Lights(F.cache_light).at[slot] = vec4(mix(was.rgb, light, 1.0 / count), count);
+}

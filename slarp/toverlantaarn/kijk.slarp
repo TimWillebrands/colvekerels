@@ -1,0 +1,77 @@
+; Looks at a level without Godot: tells the lantern again what sfeer/toverlantaarn/
+; wrote down (--lantaarn-schrijf=), draws some frames and writes the picture.
+;
+;   tools/kijk.sh level.bal out.png [shot] [frames] [width] [height] [look]
+(include "../basis.slarp")
+(include "lantaarn.slarp")
+
+(defmodule Kijk
+  (use Basis)
+  (register fopen (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
+  (register fread (Fn [(Ptr Byte) Int Int (Ptr Byte)] Int))
+  (register fwrite (Fn [(Ptr Byte) Int Int (Ptr Byte)] Int))
+  (register fclose (Fn [(Ptr Byte)] Int32))
+  (register fseek (Fn [(Ptr Byte) Int Int32] Int32))
+  (register ftell (Fn [(Ptr Byte)] Int))
+  (register atoi (Fn [(Ptr Byte)] Int32))
+
+  ; A whole file in memory, with its size before it.
+  (sig loaded (Fn [(Ptr Byte)] (Ptr Byte)))
+  (defn loaded [path]
+    (let [file (fopen path "rb")]
+      (do (when (Pointer.null? file) (panic "kijk: no such file"))
+          (fseek file 0 2i32)
+          (let [size (ftell file) p (buffer Byte (+ size 8))]
+            (do (fseek file 0 0i32) (Pointer.set! (Pointer.at Int (Pointer.address p)) 0 size)
+                (fread (Pointer.add p 8) 1 size file) (fclose file) p)))))
+
+  ; Tells the lantern everything in the file. The shots in it (DRAW) are for later:
+  ; `cameras` gets where they lie.
+  (sig tell-again (Fn [(Ref Lantaarn.Lantern) (Ptr Byte) (Ptr Numbers.List)] Unit))
+  (defn tell-again [l paper cameras]
+    (let [cell (fn [at] (Pointer.get (Pointer.at Int at) 0)) at (+ 8 (Pointer.address paper)) end (+ at (cell (Pointer.address paper)))]
+      (while (< at end)
+        (let [what (cell at) ni (cell (+ at 8)) nb (cell (+ at 16)) ints (the (Array Int) []) blobs (the (Array Int) [])]
+          (do (set! at (+ at 24))
+              (for [i 0 ni] (do (set! ints (Array.push-back ints (cell at))) (set! at (+ at 8))))
+              (for [i 0 nb]
+                (let [size (cell at)]
+                  (do (set! blobs (Array.push-back (Array.push-back blobs (if (= size 0) 0 (+ at 8))) size))
+                      (set! at (+ (+ at 8) (* 8 (/ (+ size 7) 8)))))))
+              (if (= what Toneel.DRAW)
+                (Numbers.push! cameras (cast Float64 @(Array.nth &blobs 0)))
+                (do (Lantaarn.ask! l what &ints &blobs) ())))))))
+
+  ; As a ppm: a line that says how large, and three bytes for each pixel.
+  (sig write-picture (Fn [(Ptr Byte) Int Int Int] Unit))
+  (defn write-picture [path n w h]
+    (let [bytes (Bytes.make 16) file (fopen path "wb") head (String.from-cstr "P6 ") wide (Int.to-string w) high (Int.to-string h)]
+      (do (set! head (String.append (String.append head &wide) &(String.from-cstr " ")))
+          (set! head (String.append (String.append head &high) &(String.from-cstr " 255 ")))
+          (Gpu.read-picture n bytes)
+          (fwrite (Array.unsafe-raw &head) 1 (Array.length &head) file)
+          (let [from (Bytes.data bytes) to (buffer Byte (* 3 (* w h)))]
+            (do (for [i 0 (* w h)] (for [k 0 3] (Pointer.set! to (+ k (* 3 i)) (Pointer.get from (+ k (* 4 i))))))
+                (fwrite to 1 (* 3 (* w h)) file)))
+          (fclose file) ()))))
+
+(defn main [argc argv]
+  (let [l (Lantaarn.make) glass (Kijk.loaded (Pointer.get argv 1)) paper (Kijk.loaded (Pointer.get argv 2)) shots (Basis.Numbers.make 16)
+        number (fn [i other] (if (> argc i) (cast Int (Kijk.atoi (Pointer.get argv i))) other))
+        shot (number 4 0) frames (number 5 64) w (number 6 1920) h (number 7 1080) look (number 8 0) w-in (number 9 w) h-in (number 10 h)]
+    (if (not (Lantaarn.open! &l (Pointer.add glass 8) (Pointer.get (Pointer.at Int (Pointer.address glass)) 0) ""))
+      (do (eprint "kijk: ") (eprint (Gpu.why)) (eprint "\n") 1)
+      (do (Kijk.tell-again &l paper shots)
+          (let [from (cast Int (Basis.Numbers.at shots (Int.min shot (- (Basis.Numbers.length shots) 1)))) camera (Basis.buffer Float32 16) n 0
+                ints [w-in h-in w h look] blobs [(Pointer.address camera) 60]]
+            (do (Gpu.memcpy (Pointer.at Byte (Pointer.address camera)) (Pointer.at Byte from) 60)
+                (for [i 0 frames]
+                  (do (Pointer.set! camera 13 (+ 20f32 (/ (cast Float32 i) 60f32))) (Pointer.set! camera 14 0.0166666f32)
+                      (set! n (Lantaarn.ask! &l Toneel.DRAW &ints &blobs))))
+                (Kijk.write-picture (Pointer.get argv 3) n w h)
+                (let [before 0.0]
+                  (for [i 1 Gpu.spent-count]
+                    (let [now (Pointer.get Gpu.spent i)]
+                      (do (print-float (/ (cast Float64 (Basis.rounded (* 1000.0 (- now before)))) 1000.0)) (print " ms  ")
+                          (println (Pointer.at Byte (Pointer.get Gpu.spent-names i))) (set! before now)))))
+                0))))))

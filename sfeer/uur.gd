@@ -249,6 +249,8 @@ func _ready() -> void:
 		_beeld.environment = _environment()
 		_beeld.sun = _basis.get_node("Zon") as DirectionalLight3D
 		_beeld.ambient = ambient
+		_beeld.lens = _basis.get_node("Lens") as CanvasItem
+		_beeld.lens_on = lens
 		add_child(_beeld)
 	_lay_values()
 
@@ -271,6 +273,7 @@ func _lay_values() -> void:
 	_lay_motes()
 	if _beeld != null:
 		_beeld.ambient = ambient
+		_beeld.lens_on = lens
 		_beeld.lay()
 
 

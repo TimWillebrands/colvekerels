@@ -174,6 +174,12 @@ the picture tools use it. *Midden* must look the same at a glance. *Laag* may
 lose the mist and the bounce light, never the islands of light.
 `--beeld=laag` after `--` picks one for a single run.
 
+A fourth setting, *Toverlantaarn*, draws the world with our own renderer
+([The lantern](maken.md#the-lantern)). There every fire throws a shadow, light really
+comes round corners, wet ground mirrors what is out of view, and the mist on the bog
+is a volume that stands between things. It need not match *Hoog*; it must hold to
+this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.sh`.
+
 ## Models
 
 - Models are made in Crocotile (`CLAUDE.md` has the steps). The atlas is 16

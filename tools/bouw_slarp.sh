@@ -11,9 +11,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 bin=addons/slarp/bin
-# The sources and the compiler that the libraries in $bin were built from.
+# The sources and the compiler that the libraries in $bin were built from. The renderer
+# in slarp/toverlantaarn/ is a library of its own: tools/bouw_toverlantaarn.sh.
 made_from="$bin/gebouwd_van"
-sources="$(find slarp -name '*.slarp' | LC_ALL=C sort | xargs cat tools/haal_slarp.sh tools/bouw_slarp.sh | git hash-object --stdin)"
+sources="$(find slarp -name '*.slarp' -not -path 'slarp/toverlantaarn/*' | LC_ALL=C sort | xargs cat tools/haal_slarp.sh tools/bouw_slarp.sh | git hash-object --stdin)"
 if [ "${1:-}" = --zo-nodig ] && [ "$(cat "$made_from" 2>/dev/null)" = "$sources" ]; then
 	exit 0
 fi

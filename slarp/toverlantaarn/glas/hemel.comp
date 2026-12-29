@@ -1,0 +1,11 @@
+#version 460
+// The sky as a small picture of all directions, for the rays that miss the world.
+#include "gemeen.glsl"
+#include "hemel.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+void main() {
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	vec2 e = (vec2(at) + 0.5) / vec2(imageSize(drawn[F.sky_map])) * 2.0 - 1.0;
+	STORE(sky_map, at, vec4(sky(from_octa(e), false), 1.0));
+}

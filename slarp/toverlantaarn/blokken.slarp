@@ -1,0 +1,103 @@
+; What the processor tells the shaders, block by block. tools/bouw_glas.py writes
+; glas/blokken.glsl from this list, so both sides use the same names.
+;
+; The blocks of the paints and those of the hour are also what the shell fills in: it
+; asks for the fields and looks up shader parameters and exports with these names.
+(include "blok.slarp")
+
+(defmodule Blokken
+  (use Blok)
+
+  ; --- the world -------------------------------------------------------------
+
+  ; One thing in the world: where it is, where it was a frame ago, and its look.
+  (defblock Thing (mat4x3 now) (mat4x3 before) (vec4 tint) (uint first_part) (float variation) (float seed) (uint flags))
+  ; One part of a mesh, with a paint of its own.
+  (defblock Part (uint64_t places) (uint64_t corners) (uint64_t indices) (uint paint) (uint flags))
+  ; What a corner of a triangle has beside its place.
+  (defblock Corner (uint normal) (vec2 uv) (vec2 extra) (uint rect_low) (uint rect_high) (uint tint))
+  (defblock Lamp (vec3 place) (float reach) (vec3 colour) (float decay) (float radius) (float glint) (float mist) (float throws))
+
+  ; --- the paints ------------------------------------------------------------
+
+  ; What every paint begins with: which kind it is, and its pictures. The block of
+  ; its kind lies behind it. A paint has PAINT-ROOM bytes.
+  (def PAINT-ROOM 256)
+  (defblock Head (uint kind) (uint first) (uint second) (uint third))
+  ; sfeer/model.gdshader: its pictures are the paint, the relief and the lamps
+  (defblock Verf (vec2 tiles) (vec4 albedo_color) (float alpha_scissor) (float relief) (float cavity) (float roughness) (float specular)
+    (float wet) (float value) (float saturation) (float foot_shade) (vec3 damp_colour) (float damp_stain) (float facet_variation)
+    (float brush_size) (vec3 lamp_color) (float lamp_glow) (float lamp_flicker) (vec3 spirit_light) (float spirit_glow) (float spirit_eye_glow))
+  ; bouwdoos/veld.gdshader and landschap.gdshader
+  (defblock Land (vec3 grass) (vec3 grass_shade) (vec3 grass_light) (vec3 hay) (vec3 earth) (vec3 mud) (float patchiness)
+    (float hay_amount) (float relief) (float sheen) (float grit) (vec3 sand) (vec3 sand_shade) (vec3 sand_light) (float sand_green) (float ripples))
+  ; bouwdoos/keien.gdshader
+  (defblock Keien (vec3 stone) (vec3 stone_shade) (vec3 stone_light) (vec3 stone_warm) (vec3 joint) (float joint_width) (float roundness)
+    (float dome) (float damp) (float puddles) (vec3 moss) (float moss_amount) (float grit) (vec2 cobble) (float width) (float margin)
+    (float kerb) (float square_pattern) (float length_))
+  ; bouwdoos/water.gdshader and zee.gdshader
+  (defblock Water (vec3 deep) (vec3 shallow) (vec3 shore_light) (float clear_depth) (float facet_size) (float wave_height) (vec2 flow)
+    (vec3 zeevonk) (float zeevonk_strength) (float zeevonk_share))
+  ; A StandardMaterial3D: its picture is the albedo
+  (defblock Vlak (vec4 albedo_color) (vec3 emission) (float emission_energy_multiplier) (float roughness) (float metallic)
+    (float metallic_specular) (float alpha_scissor_threshold) (float vertex_colour) (float unshaded)
+    ; and for one that lets light through: whether it adds its light, what goes over what at one
+    ; distance, whether it shows through what stands before it, from both sides, and metres over
+    ; which it fades where it touches something
+    (float added) (float priority) (float over_all) (float two_sided) (float fade_near) (float smooth_) (float srgb_tint))
+  ; modules/effecten/vonken/ster.gdshader and streep.gdshader, and what drifts in the air
+  (defblock Ster (float sharpness) (float core))
+
+  ; --- the hour --------------------------------------------------------------
+
+  ; sfeer/lucht.gdshader
+  (defblock Sky (vec3 horizon_colour) (vec3 middle_colour) (vec3 top_colour) (vec3 ground_colour) (float middle_height) (float brightness)
+    (float light_strength) (vec3 horizon_haze_colour) (float horizon_haze) (float horizon_haze_height) (vec3 disc_colour)
+    (float disc_brightness) (float disc_size) (float crescent) (vec3 glow_colour) (float glow_strength) (float glow_size)
+    (vec3 cloud_lit_colour) (vec3 cloud_shade_colour) (float cloud_cover) (float cloud_strength) (float clouds_around)
+    (float cloud_thickness) (float cloud_softness) (vec2 cloud_place) (vec3 star_colour) (float star_brightness) (float star_amount)
+    (float star_size) (float star_height))
+  ; sfeer/uur.gd
+  (defblock Hour (float ambient) (vec3 ambient_colour) (float ambient_flat) (vec3 sun_colour) (float sun_energy) (float sun_height)
+    (float sun_direction) (float sun_softness) (vec3 haze_colour) (float haze) (float haze_begin) (float haze_end) (float haze_glow)
+    (float haze_over_sky) (vec3 mist_colour) (float mist) (float mist_glow) (float mist_forward) (vec3 ground_mist_colour)
+    (float ground_mist) (float ground_mist_height) (vec3 grade_shadow) (vec3 grade_middle) (vec3 grade_light) (float grade_middle_at)
+    (float exposure) (float contrast) (float saturation) (float bounce) (float contact_shade) (float vignette) (float grain) (float halation)
+    (vec3 halation_colour) (float motes) (float motes_amount) (vec3 motes_colour) (float motes_brightness) (float motes_size)
+    (vec3 motes_drift) (float motes_ceiling))
+  ; The mist on a bog: bouwdoos/veennevel.gdshader. `bog` is a picture, how far it is to the edge.
+  (defblock Bog (mat4x3 bog_from_world) (float bog) (float bog_metres) (float bog_margin) (vec3 colour) (vec3 deep) (vec3 glow_colour)
+    (float glow) (float wisps) (float thickness) (float top) (float veil_size) (vec2 drift) (float veil_speed) (float edge)
+    (float clear_near) (float stir_amount) (float stir_reach))
+  ; Who wades in it: where, seen from above, the end of the wake, and how strong it is.
+  (defblock Stir (vec2 at) (vec2 tail) (float strength))
+
+  ; --- sparks ----------------------------------------------------------------
+
+  ; What an emitter throws: the names of a GPUParticles3D and its ParticleProcessMaterial.
+  ; vonken.slarp moves them; the shaders do not read this.
+  (defblock Vonk (float lifetime) (float explosiveness) (float one_shot) (float local_coords) (float preprocess) (vec3 gravity)
+    (vec3 direction) (float spread) (float flatness) (float initial_velocity_min) (float initial_velocity_max) (float damping_min)
+    (float damping_max) (float radial_accel_min) (float radial_accel_max) (float scale_min) (float scale_max) (float angle_min)
+    (float angle_max) (float angular_velocity_min) (float angular_velocity_max) (float emission_shape) (float emission_sphere_radius)
+    (vec3 emission_box_extents) (vec3 emission_ring_axis) (float emission_ring_height) (float emission_ring_radius)
+    (float emission_ring_inner_radius) (float particle_flag_align_y) (float turbulence_noise_strength) (float turbulence_noise_scale))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  (defblock Frame
+    (uint64_t things) (uint64_t parts) (uint64_t paints) (uint64_t lamps) (uint64_t cells) (uint64_t hour) (uint64_t sky)
+    (uint64_t bogs) (uint64_t stirs)
+    (uint64_t cache_keys) (uint64_t cache_light) (uint64_t cache_spots) (uint64_t cache_used) (uint64_t cache_list) (uint64_t cache_todo)
+    (mat4 clip) (mat4 clip_before)
+    ; the camera: its place, and the way through the middle, the right edge and the top edge of the picture
+    (vec3 eye) (vec3 ahead) (vec3 right) (vec3 up) (vec3 eye_before) (vec3 ahead_before) (vec3 right_before) (vec3 up_before)
+    (vec3 to_sun) (float time) (float step) (float pixel) (vec2 jitter) (vec2 jitter_before)
+    (uvec2 size) (uvec2 size_out) (uint number) (uint fresh) (uint lamp_count) (uint bog_count) (uint stir_count) (vec3 cell_corner) (float mist_far)
+    ; the pictures, by their number; lantaarn.slarp makes them
+    (uint albedo) (uint stuff) (uint glow) (uint motion) (uint normals) (uint normals_before) (uint far) (uint far_before)
+    (uint fire_diffuse) (uint fire_glint) (uint shade_now) (uint shade) (uint shade_before) (uint memory) (uint memory_before)
+    (uint shade_a) (uint shade_b) (uint probes) (uint probes_swept) (uint probe_spots) (uint probe_light) (uint bounce) (uint bounce_before)
+    (uint mirror_now) (uint mirror) (uint mirror_before) (uint mist_now) (uint mist_before) (uint mist_sum) (uint noise)
+    (uint sky_map) (uint whole) (uint steady) (uint steady_before) (uint glow_small) (uint shown)
+    (uint probe_size) (uint cache_size) (uint look)))

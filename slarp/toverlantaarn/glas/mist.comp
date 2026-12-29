@@ -1,0 +1,125 @@
+#version 460
+// The mist in the air: for every box of a grid in front of the eye how thick it is
+// there and what light it throws towards us. The sun, one lamp and one ray to
+// anywhere light it, each with its shadow, and the frames together make it smooth.
+#include "licht.glsl"
+#include "mist.glsl"
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+// Metres over which the mist in the air thins out: the sky above it stays clear.
+const float AIR_HEIGHT = 6.0;
+// The share of the light on a drop of mist that reaches the eye. By the book it is a
+// quarter; less keeps the night black between the lamps.
+const float THROWN = 0.14;
+
+float puff(vec3 p) {
+	vec3 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(place_hash(i), place_hash(i + vec3(1, 0, 0)), f.x), mix(place_hash(i + vec3(0, 1, 0)), place_hash(i + vec3(1, 1, 0)), f.x), f.y),
+			mix(mix(place_hash(i + vec3(0, 0, 1)), place_hash(i + vec3(1, 0, 1)), f.x), mix(place_hash(i + vec3(0, 1, 1)), place_hash(i + vec3(1)), f.x), f.y), f.z);
+}
+// How much of the light that goes through is thrown this way (Henyey and Greenstein),
+// 1 for mist that throws it everywhere alike.
+float towards(float cosine, float g) { return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * cosine, 0.001), 1.5); }
+
+// The mist on a bog: how thick it is here, and what light it gives by itself. It lies
+// low, laps in and out along the edge of the bog, and parts around who wades in it.
+float on_bog(vec3 place, float from_eye, out vec3 colour, out vec3 shine) {
+	colour = vec3(1.0);
+	shine = vec3(0.0);
+	for (uint i = 0u; i < F.bog_count; i++) {
+		Bog b = Bogs(F.bogs).at[i];
+		vec3 map = b.bog_from_world * vec4(place, 1.0);
+		if (map.y > b.top * 1.6 || map.y < -1.0 || any(lessThan(map.xz, vec2(0.0))) || any(greaterThan(map.xz, vec2(1.0)))) {
+			continue;
+		}
+		float inland = textureLod(sampler2D(pictures[uint(b.bog)], samplers[SMOOTH]), map.xz, 0.0).r * b.bog_metres - b.bog_margin;
+		if (inland <= 0.0) {
+			continue;
+		}
+		vec2 twist = vec2(0.0);
+		float parted = 0.0, stirred = 0.0;
+		for (uint k = 0u; k < F.stir_count; k++) {
+			Stir w = Stirs(F.stirs).at[k];
+			vec2 along = w.tail - w.at, from_head = place.xz - w.at;
+			float share = clamp(dot(from_head, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
+			vec2 away = from_head - along * share;
+			float d = length(away) / b.stir_reach;
+			float strength = w.strength * (1.0 - share) * b.stir_amount;
+			float near = exp(-d * d * 1.6) * strength;
+			parted = max(parted, exp(-d * d * 7.0) * strength);
+			stirred = max(stirred, near * smoothstep(0.15, 0.6, d));
+			twist += vec2(-away.y, away.x) * near * (1.6 + 0.5 * sin(F.time * 1.3 + d * 3.0));
+		}
+		vec2 p = (place.xz + twist - b.drift * F.time) / b.veil_size;
+		float time = F.time * b.veil_speed;
+		float slow = puff(vec3(p * 2.2, time * 0.05 + map.y * 0.5));
+		float fine = puff(vec3(p * vec2(5.5, 8.0) + (slow - 0.5) * 2.0, map.y * 2.2 / b.top + time * 0.11));
+		float crest = 1.0 - abs(fine * 2.0 - 1.0);
+		crest = smoothstep(0.35, 1.0, crest);
+		float shore = smoothstep(0.0, b.edge, inland - (1.0 - slow) * b.edge * 0.6);
+		// Its top swells and sinks with the folds.
+		float high = b.top * (0.45 + 0.75 * slow + 0.25 * crest);
+		float body = (1.0 - smoothstep(high * 0.55, high, max(map.y, 0.0))) * (0.25 + 0.75 * smoothstep(0.25, 0.7, slow) + 0.6 * crest * crest);
+		float thick = b.thickness * 0.6 / b.top * body * shore * (1.0 - 0.85 * parted) * mix(0.12, 1.0, smoothstep(b.clear_near * 0.25, b.clear_near, from_eye));
+		float wander = puff(vec3(place.xz * 0.35 + time * vec2(0.09, -0.07), 3.0)) * puff(vec3(place.zx * 0.6 - time * vec2(0.08, 0.1), 8.0));
+		float wisp = smoothstep(0.24, 0.6, wander) * b.wisps * 3.0;
+		colour = mix(b.deep, b.colour, clamp(map.y / b.top, 0.0, 1.0));
+		shine = b.glow_colour * b.glow * (0.15 + 0.4 * body + 0.35 * crest + wisp + stirred * 5.0);
+		return thick;
+	}
+	return 0.0;
+}
+
+void main() {
+	ivec3 at = ivec3(gl_GlobalInvocationID);
+	vec3 size = MIST_SIZE;
+	if (any(greaterThanEqual(at, ivec3(size)))) {
+		return;
+	}
+	throw_dice(uvec2(at.x + at.z * 211, at.y + at.z * 97), 6u);
+	vec3 chance = vec3(even_dice(uvec2(at.xy) + uvec2(at.z * 23, at.z * 41), 7u), 0.0);
+	chance.z = fract(chance.x + chance.y * 1.618 + 0.37 * float(at.z));
+	vec3 spot = (vec3(at) + chance) / size;
+	float far = mist_far_at(spot.z);
+	vec3 ray = way(spot.xy);
+	vec3 place = F.eye + ray * far;
+	vec3 dir = normalize(ray);
+
+	Hour hour = HOUR;
+	// Mist that lies on the ground, in slow banks that drift.
+	vec3 drift = place + vec3(F.time * 0.22, F.time * 0.02, F.time * 0.1);
+	float banks = puff(drift * vec3(0.09, 0.3, 0.09)) * 0.6 + puff(drift * vec3(0.27, 0.7, 0.27) + 5.0) * 0.4;
+	float layer = clamp(exp2(-1.6 * (place.y - hour.ground_mist_height * 0.25 - (banks - 0.5) * hour.ground_mist_height)), 0.0, 1.0);
+	float ground = hour.ground_mist * layer * smoothstep(0.15, 0.75, banks) * 1.2;
+	float air = hour.mist * (0.6 + 0.8 * puff(drift * 0.05 + 9.0)) * exp(-max(place.y, 0.0) / AIR_HEIGHT);
+	vec3 bog_colour, bog_shine;
+	float bog = on_bog(place, far * length(ray), bog_colour, bog_shine);
+	float thick = air + ground + bog;
+	vec3 colour = (hour.mist_colour * air + hour.ground_mist_colour * ground + bog_colour * bog) / max(thick, 0.00001);
+
+	vec3 light = vec3(0.0);
+	if (hour.sun_energy > 0.0 && sun_reaches(place, dice2())) {
+		light += sun_light() * hour.mist_glow * towards(dot(dir, F.to_sun), hour.mist_forward) * THROWN;
+	}
+	Lamp l;
+	float weight;
+	if (pick_lamp(place, vec3(0.0), true, dice(), l, weight) && lamp_reaches(place, l, dice2())) {
+		vec3 to = l.place - place;
+		float off = length(to);
+		light += min(l.colour * falloff(max(off, 0.35), l) * l.mist * weight * towards(dot(dir, to / off), hour.mist_forward * 0.6) * THROWN, vec3(12.0));
+	}
+	vec2 u = dice2();
+	float z = 1.0 - 2.0 * u.x, r = sqrt(max(1.0 - z * z, 0.0)), away;
+	light += min(light_along(place, vec3(r * cos(TAU * u.y), r * sin(TAU * u.y), z), 0.25, true, away), vec3(3.0)) * hour.bounce * 0.2;
+	vec4 now = vec4(light * colour * thick + bog_shine * bog, thick);
+
+	vec3 middle = F.eye + way((vec2(at.xy) + 0.5) / size.xy) * mist_far_at((float(at.z) + 0.5) / size.z);
+	float then = dot(middle - F.eye_before, F.ahead_before);
+	vec3 back = vec3(on_screen_before(middle), mist_slice_at(then));
+	if (F.fresh == 0u && then > 0.0 && all(greaterThan(back, vec3(0.0))) && all(lessThan(back, vec3(1.0)))) {
+		vec4 was = textureLod(sampler3D(volumes[F.mist_before], samplers[SMOOTH]), back, 0.0);
+		now = mix(was, now, 0.06);
+	}
+	imageStore(drawn_volumes[F.mist_now], at, now);
+}

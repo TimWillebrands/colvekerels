@@ -13,6 +13,8 @@
 #   LENS=uit tools/toon_sfeer.sh               the bare picture, without the lens
 #
 #   ALLEEN=duinen tools/toon_sfeer.sh          only this ruleset
+#   BEELD=lantaarn tools/toon_sfeer.sh         drawn by the lantern, our own renderer
+#                                              (default hoog; sfeer/beeld/beeld.gd)
 #
 # A new level gets a line in LEVELS: its ruleset, the shots that show it well,
 # and which module knows those shots: baan (tests/baan_shot_module.gd) or, for a
@@ -52,7 +54,7 @@ for entry in "${LEVELS[@]}"; do
 	mkdir -p "$OUT/$level"
 	# One run after another: two virtual displays at once can take each other's number.
 	timeout 180 xvfb-run -a -s "-screen 0 1600x900x24" "${GODOT:-godot}" --path . --resolution 1600x900 -- \
-		--solo --beeld=hoog "--ruleset=$level" --veldtocht-bestand=geen --hoeden-bestand=geen \
+		--solo "--beeld=${BEELD:-hoog}" "--ruleset=$level" --veldtocht-bestand=geen --hoeden-bestand=geen \
 		"${photo[@]}" \
 		"${EXTRA[@]}" >"$OUT/$level/godot.log" 2>&1 || true
 	if grep -E "SHADER ERROR|SCRIPT ERROR|Parse Error" "$OUT/$level/godot.log" | head -5; then

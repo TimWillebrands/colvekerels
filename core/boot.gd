@@ -11,7 +11,7 @@ extends Node
 ##   --with=NAME:PATH       add a module (script or scene) on this peer; repeatable
 ##   --quit-after=SECONDS   exit with code 2 after a while (for tests)
 ##   --seed=N               the same random numbers every run (for tests)
-##   --beeld=NAME           the picture setting: laag, midden or hoog
+##   --beeld=NAME           the picture setting: laag, midden, hoog or lantaarn
 ##   --steam=uit            leave Steam alone
 ##   --versie=TEXT          say this is that version of the game (for tests)
 ##   --lockstep=...         play a session in turns; see core/net/lockstep.gd

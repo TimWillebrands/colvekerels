@@ -5,7 +5,8 @@ picture: rules and numbers, written in Slarp in `slarp/`. Godot is the editor
 in which levels and numbers are made, and for now it also does the input,
 picture, sound and network. The aim is that everything that makes
 Colvekerels what it is ends up in the core, so that one day another host than
-Godot can run it: another renderer, a browser, SlarpOS.
+Godot can run it: another renderer, a browser, SlarpOS. The first of those is
+there: [the lantern](maken.md#the-lantern) draws the world without Godot.
 
 [The Slarp core](maken.md#the-slarp-core) tells how to build it and where the
 files are.

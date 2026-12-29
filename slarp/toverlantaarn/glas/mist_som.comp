@@ -1,0 +1,26 @@
+#version 460
+// Adds the mist up from the eye on: what light it has thrown at us up to a box, and
+// how much still comes through from behind it.
+#include "gemeen.glsl"
+#include "mist.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+void main() {
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	ivec3 size = ivec3(MIST_SIZE);
+	if (any(greaterThanEqual(at, size.xy))) {
+		return;
+	}
+	float stretch = length(way((vec2(at) + 0.5) / vec2(size.xy)));
+	vec3 light = vec3(0.0);
+	float through = 1.0, before = 0.0;
+	for (int z = 0; z < size.z; z++) {
+		vec4 here = texelFetch(volumes[F.mist_now], ivec3(at, z), 0);
+		float far = mist_far_at(float(z + 1) / float(size.z));
+		float left = exp(-here.a * (far - before) * stretch);
+		light += here.rgb * (1.0 - left) / max(here.a, 0.00001) * through;
+		through *= left;
+		before = far;
+		imageStore(drawn_volumes[F.mist_sum], ivec3(at, z), vec4(light, through));
+	}
+}

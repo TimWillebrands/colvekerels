@@ -139,7 +139,7 @@ For a match:
 | What the team may spend before the first wave | any ruleset in `rulesets/` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
 | The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.py` checks its rules, `tools/toon_sfeer.sh` photographs the levels. |
 | The look of a level: sky, sun or moon, mist, colour grade, lens, what drifts in the air | The hour the level instances as `Licht`: a scene in `sfeer/` such as `zeeochtend.tscn`, `veennacht.tscn` or `stormnacht.tscn` | The root's groups Sky, Sun, Mist, Grade, Light (`bounce`, `contact_shade`), Lens and Zweefsel; they work live in the editor. Change the scene for every level of that hour, or the `Licht` node in one level for that level only. |
-| What the picture may cost: the settings behind the button Beeld | `sfeer/beeld/laag.tres`, `midden.tres`, `hoog.tres` | How many fires throw shadows (`shadows`, `moving_shadows`), bounce light, mist, mirroring, `sharpness` and `most_lines` (the pixels the world is drawn in). `--beeld=hoog` after `--` picks one for one run. |
+| What the picture may cost: the settings behind the button Beeld | `sfeer/beeld/laag.tres`, `midden.tres`, `hoog.tres`, `lantaarn.tres` | How many fires throw shadows (`shadows`, `moving_shadows`), bounce light, mist, mirroring, `sharpness` and `most_lines` (the pixels the world is drawn in). `--beeld=hoog` after `--` picks one for one run. `lantern` lets [the lantern](#the-lantern) draw. |
 | What every hour shares: shadows, bounce light, how the glow spreads | `sfeer/uur_basis.tscn` | `Lucht` (the Environment), `Zon`, `Grondnevel`. The hour lays its own values over these. |
 | The sky's painting: gradient, sun or moon, clouds, stars, the bank of haze on the horizon | The `sky` material of an hour; `sfeer/lucht.gdshader` | The material's parameters. `horizon_haze` and `horizon_haze_height` lay a bank of haze on the horizon; the hour gives it its `haze_colour`, so what is far off fades into the sky. |
 | How the ground is painted: grass, hay, earth, mud | A `Veld` in the level | The Colours group: the tones, `hay_amount`, `relief`, `sheen`. |
@@ -765,6 +765,7 @@ core/        the kernel: small, and meant to stay small
   shell/       the menu, its theme and the view behind it
 addons/SUCC/ the movement controller, on our own physics
 addons/slarp/  the library built from slarp/, and Jolt Physics
+addons/toverlantaarn/  the library and shaders of the renderer
 addons/godotsteam/  the bridge to Steam, with its binaries
 addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
@@ -773,7 +774,8 @@ art/         Crocotile sources, numbered revisions
 slarp/       the core, rules written in Slarp: geesten/ the spirits, regie/
 			 the match directors, torens/ the towers, aanvoer/ the supply,
 			 land/ the ground, natuur/ the physics, ballen/ the balls,
-			 muziek/ the conductor, godot/ the bridge
+			 muziek/ the conductor, godot/ the bridge, toverlantaarn/ the
+			 renderer
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
@@ -1129,6 +1131,71 @@ all tests.
 Jolt Physics lies beside them (`libjoltc.*`, `joltc.dll`), for the same systems.
 `tools/bouw_jolt.sh` builds it at the version that this Slarp knows; it stops when
 the two differ. That is only needed after another Slarp commit.
+
+## The lantern
+
+The *toverlantaarn* (magic lantern) is our own renderer. It draws the 3D world of a
+match in place of Godot when the setting *Toverlantaarn* is chosen (the button Beeld,
+or `--beeld=lantaarn` after `--`). Godot keeps the editor, the window, the HUD and
+everything else. It is made for this game only: it knows our kinds of paint, our hours
+and our mist, and nothing more general.
+
+It needs Linux and a card that traces rays (Vulkan ray query). Elsewhere the setting
+falls back to Godot's own picture, and the log says why
+(`[toverlantaarn] off: ...`).
+
+### How it draws
+
+Every pixel is a ray, and so is every shadow and mirror image. There is no list of
+lights that may throw a shadow: every lamp does. The passes are in
+`slarp/toverlantaarn/glas/`, and each says at its head what it does. In short:
+
+1. `zicht` finds what the eye sees; `licht` puts the lamps and the moon on it, with two
+   shadow rays a pixel; `tijd` and `zeef` smooth the shadows and leave the light alone,
+   so fire flickers at once.
+2. Light that comes round: `sonde` lays a probe on every 16 pixels and sends rays out of
+   it. What they meet is looked up in a cache of lit patches of the world (`kaats`),
+   which is lit from itself again, so light bounces on without end.
+3. `spiegel` traces what wet stone and water mirror.
+4. `mist` fills a grid of boxes in front of the eye with the mist of the hour and of the
+   bog, lit by the moon, the lamps and the light that comes round.
+5. `samen` puts it together, `sluier` lays smoke, sparks and letters over it, and
+   `rust`, `gloed` and `beeld` finish it: smooth edges, glow, film, grade and lens.
+
+Where the ideas come from: Lumen for the probes on the screen in front of a cache in
+the world ([Wright and others, 2022](https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf),
+and its forerunner on [radiance caching, 2021](https://advances.realtimerendering.com/s2021/Radiance%20Caching%20for%20real-time%20Global%20Illumination%20%28SIGGRAPH%202021%29.pptx));
+Heitz, Hill and McGuire's *Combining Analytic Direct Illumination and Stochastic
+Shadows* (2018) for smoothing only the shadows; the mist in boxes after Wronski's
+*Volumetric Fog* (2014).
+
+### Where it is
+
+- `slarp/toverlantaarn/gpu.slarp` talks to Vulkan, `toneel.slarp` holds the world on the
+  card, `vonken.slarp` moves the particles, `lantaarn.slarp` runs the passes.
+- `blokken.slarp` lists every block of numbers that the shaders read, once.
+  `tools/bouw_glas.py` writes `glas/blokken.glsl` from it.
+- `sfeer/toverlantaarn/` is the shell. `nabootsing.gd` reads the scene tree and tells
+  the lantern what is there and what changed, so a level stays made of ordinary nodes,
+  and every number of an hour or a material is still set in the editor.
+
+The lantern does not know a material by itself: a new shader has to be written in
+`glas/verf.glsl` too and listed in `KINDS` in `nabootsing.gd`. What it does not know it
+leaves out. `tests/lantaarn_schrijf_module.gd` prints those as `not shown`.
+
+### Working on it
+
+```sh
+tools/bouw_toverlantaarn.sh --hier     # shaders and library for this computer
+tools/bouw_toverlantaarn.sh            # for every system; commit addons/toverlantaarn/bin/
+BEELD=lantaarn tools/toon_sfeer.sh     # the sheet of all levels, drawn by the lantern
+```
+
+Needs `glslc` (package shaderc). Everything the shell says goes through one door
+(`ask`), so it can be written down: `tests/lantaarn_schrijf_module.gd` keeps a level in a
+file, and `slarp/toverlantaarn/kijk.slarp` draws it again without Godot, which makes a
+change to a shader visible in seconds. `tests/lantaarn_meet_module.gd` prints what a
+picture costs, pass by pass.
 
 ## Network model
 
