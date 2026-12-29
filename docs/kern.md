@@ -1,0 +1,120 @@
+# The core
+
+For who writes or moves a rule of the game. The core is the game without a
+picture: rules and numbers, written in Slarp in `slarp/`. Godot is the editor
+in which levels and numbers are made, and for now it also does the input,
+physics, picture, sound and network. The aim is that everything that makes
+Colvekerels what it is ends up in the core, so that one day another host than
+Godot can run it: another renderer, a browser, SlarpOS.
+
+[The Slarp core](maken.md#the-slarp-core) tells how to build it and where the
+files are.
+
+## What goes where
+
+Ask of a piece of code: **would this still be true with another renderer, or
+with none?** Then it belongs in the core.
+
+| | Holds | For example |
+| --- | --- | --- |
+| **Editor** (scenes, exports, resources) | Every number and place that someone may want to change | How tough a kaasdief is, the waves of a chapter, where a hill lies |
+| **Core** (`slarp/`) | What follows from those numbers | When a wave comes, what a hit does, how high the ground is |
+| **Shell** (GDScript) | Everything that touches Godot | Nodes, Jolt, keys, meshes, sounds, packets, the bus between modules |
+
+A shell script reads the editor's numbers, tells them to the core, and does what
+the core answers. When a shell starts to decide something about the game, that
+decision belongs in the core.
+
+## Principles
+
+1. **Numbers in, numbers out.** The core knows no node, scene or resource. Only
+   `slarp/godot/` and `slarp/spel.slarp` know that Godot exists.
+2. **The core never calls out.** Does it need something of the world, then its
+   call ends with an event, and the shell answers with the next call. The waves
+   say SPAWN; the shell makes the spirit and says `born`.
+3. **The same calls give the same answers.** No clock, no random numbers, no
+   globals. Time comes in as `dt`, chance as a number.
+4. **Every fact has one owner.** Is it in the core, then the shell asks for it
+   and keeps no copy. Does the editor own it, then the shell tells it again when
+   it may have changed.
+5. **Check once, at the door.** A call from outside refuses a row that does not
+   fit: it changes nothing and gives `false`. Inside nobody checks again.
+6. **The core names its rows.** `(defrow Rules cell sand ...)` is the only list
+   of those names. The shell asks for it and looks up exports with the same
+   names, so nobody counts places in a row.
+7. **Parts do not know each other.** Waves and spirits meet in whoever stands
+   above them: the modules in the game, a test in Slarp, later a match in Slarp.
+8. **The host decides.** Clients get its packets or its state and work out only
+   what they show between two of them.
+9. **There is no second version.** The library is part of the game on every
+   system. A rule that moves to Slarp goes from GDScript in the same change.
+
+## What a part looks like
+
+A part is a folder in `slarp/` with one state that the shell owns: `Wereld` (the
+spirits), `Golven` (the waves), `Land` (the ground), `Sessie` (the music). It
+has four kinds of functions:
+
+| | | Waves | Ground |
+| --- | --- | --- | --- |
+| **Tell** | the numbers of the editor | `set-rules!`, `add-wave!` | `lay-out!`, `lay!`, `add-road!` |
+| **Do** | time or a deed goes by; gives events | `step!`, `next!`, `leaked!` | `settle!` |
+| **Ask** | changes nothing | `phase-now`, `preview` | `height-at`, `vertices` |
+| **Follow** | on a client | `receive!`, `wait!` | |
+
+Keep the door narrow. One `settle!` that does the roads, the wear and the water in
+the right order is better than five calls whose order the shell must know. Do not
+call the core for every point of a field or every spirit: give and take rows.
+
+On the other side `core/kern.gd` makes a part and fills its rows:
+
+```gdscript
+var _core := Kern.make(&"SlarpWaves")
+
+func _tell_rules() -> void:
+	_core.set_rules(Kern.row(self, Kern.names(_core.rule_names())))
+```
+
+## Moving a system into the core
+
+1. Look for the rule, not for the file. What of it would be true without Godot?
+   A module whose rules hang on physics (movement, placing a tower) stays in the
+   shell until the physics move.
+2. Write down what the old code answers before you change it: heights, events, a
+   scripted fight. Compare that with what the new code answers.
+3. Write the part with its `*_test.slarp`, then the methods in
+   `slarp/spel.slarp`, then make the module a shell. Exports, service, bus and
+   network events stay as they are, so nobody else notices.
+4. Take the old code out. Its tests in `tests/` stay when they check the seam;
+   the cases of a rule go to the `*_test.slarp`.
+
+## Testing at the right height
+
+Test a thing at the lowest place where it can go wrong. Lower is faster:
+
+| Where | Takes about | Tests |
+| --- | --- | --- |
+| `slarp check FILE` | 0.05 s | Does it compile |
+| `tools/bouw_slarp.sh --toets` | 0.3 s | The rules, up to a whole match of waves and spirits |
+| `tests/alles.sh NAME` | 1 s | One module in Godot: does the shell tell and do the right things |
+| `tests/alles.sh` | under a minute | The game: physics, network, levels, music |
+
+`slarp/golven/golven_test.slarp` plays a match to its end without Godot. When a
+rule spans two parts, test it like that.
+
+## What is in it, and what comes next
+
+In the core: the music's conductor, the spirits, the waves of a defence and the
+ground of a level. In this order the rest would give the most:
+
+1. **`bestorming`**, the attack. No physics in it, and its lives, its schedule and
+   its scaling for more players are the same rules as those of the waves.
+2. **`aanvoer`**, the supply. Of all GDScript it takes the most time in a tick.
+3. **`torens`**: choosing a target, loading and damage. Placing a tower asks the
+   physics and stays.
+4. **`aanwas`** and **`schatkist`**: experience, the web, the purse. Nearly
+   without Godot already.
+5. **`streken`**, the tricks of the spirits.
+
+The movement of the kolvers and the flight of the balls lean on Jolt. They come
+last, together with the choice of what replaces it.

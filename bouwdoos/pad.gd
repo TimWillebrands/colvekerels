@@ -59,7 +59,7 @@ const GROUP := &"pad"
 
 ## How high the land lies along the road, a value every `_rise_step` metres
 ## from its start. Empty on a level without hills.
-var _rise := PackedFloat32Array()
+var _rise := PackedFloat64Array()
 var _rise_step := 1.0
 
 
@@ -81,7 +81,7 @@ func point_at(distance: float) -> Vector3:
 
 ## A `Veld` tells how high the land lies along the road: metres above the
 ## drawn line, one value every `step` metres. Empty: flat land.
-func lay_on(rise: PackedFloat32Array, step: float) -> void:
+func lay_on(rise: PackedFloat64Array, step: float) -> void:
 	_rise = rise
 	_rise_step = maxf(step, 0.01)
 	laid.emit()

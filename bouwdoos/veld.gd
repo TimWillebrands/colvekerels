@@ -9,7 +9,9 @@ extends StaticBody3D
 ## It is flat until the level holds a `Landvorm`: a `Heuvel`, a `Dijk`, a
 ## `Golving`. Then it takes their shape, makes every `Pad` that follows the
 ## ground level across, and tells that road how high it lies. Water still cuts
-## into whatever lies there.
+## into whatever lies there. The core works all of that out
+## (slarp/land/land.slarp); this script tells it what the level holds, and makes
+## the mesh and the collision of its answer.
 ##
 ##   ground_at(point) -> float   how high the ground lies there, in the world
 ##   rebuilt                     sent when the ground was made anew
@@ -292,9 +294,8 @@ var _watched: Array[Path3D] = []
 var _watched_land: Array[Node] = []
 var _has_land := false
 var _watched_firm: Array[Node] = []
-## The height of every point of the mesh, from the last rebuild, and how many
-## points there are along x and z.
-var _ground := PackedFloat32Array()
+var _land := Kern.make(&"SlarpLand")
+## How many points the mesh has along x and z.
 var _grid := Vector2i.ZERO
 var _mist: MeshInstance3D
 var _mist_material: ShaderMaterial
@@ -329,7 +330,7 @@ func _queue_rebuild() -> void:
 
 func _rebuild() -> void:
 	_pending = false
-	if not is_inside_tree():
+	if not is_inside_tree() or _land == null:
 		return
 	for child in get_children(true):
 		if child.has_meta(&"bouwsel"):
@@ -344,72 +345,28 @@ func _rebuild() -> void:
 		_watch(pads + slooten + _level_paths(DECK_GROUP), _level_nodes(FIRM_GROUP), land)
 	_has_land = not land.is_empty() or sand > 0.0
 
-	var nx := int(round(size.x / cell)) + 1
-	var nz := int(round(size.y / cell)) + 1
-	var count := nx * nz
-	var lowering := PackedFloat32Array()
-	lowering.resize(count)
-	var wear := PackedFloat32Array()
-	wear.resize(count)
-	var wet := PackedFloat32Array()
-	wet.resize(count)
-	# How far each point is from the nearest road edge (negative: on the road).
-	var road := PackedFloat32Array()
-	road.resize(count)
-	road.fill(INF)
-	var to_local := global_transform.affine_inverse()
-	var origin := Vector2(-size.x * 0.5, -size.y * 0.5)
-
-	# The land before any road or water, and how sandy it is.
-	var relief := PackedFloat32Array()
-	relief.resize(count)
-	var sandy := PackedFloat32Array()
-	sandy.resize(count)
-	sandy.fill(sand)
-	if not land.is_empty():
-		_lay_land(land, origin, nx, nz, relief, sandy, wear)
-		if solid:
-			_lay_roads(pads, to_local, origin, nx, nz, relief)
-	elif solid:
-		for pad in pads:
-			if pad.has_method(&"lay_on"):
-				pad.lay_on(PackedFloat32Array(), 1.0)
-
+	_grid = Vector2i(int(round(size.x / cell)) + 1, int(round(size.y / cell)) + 1)
+	_land.lay_out(_grid.x, _grid.y, Kern.row({
+		"cell": cell, "sand": sand, "wear_width": wear_width, "dam_under_roads": dam_under_roads, "solid": solid,
+		"left": -size.x * 0.5, "back": -size.y * 0.5,
+		"x": global_position.x, "y": global_position.y, "z": global_position.z,
+		"hole_x": hole.x, "hole_z": hole.y, "block": BLOCK if _has_land else 0.0,
+	}, Kern.names(_land.rule_names())))
+	for shape: Landvorm in land:
+		if shape.is_visible_in_tree():
+			_land.callv(&"lay", shape.numbers())
+	pads = pads.filter(_is_drawn)
 	for pad in pads:
-		var half := float(pad.get(&"width")) * 0.5
-		var near := _nearest(pad, half + wear_width + cell, to_local, origin, nx, nz)
-		for index: int in near:
-			var edge: float = near[index] - half
-			road[index] = minf(road[index], edge)
-			if wear_width > 0.0:
-				wear[index] = maxf(wear[index], clampf(1.0 - edge / wear_width, 0.0, 1.0))
+		_land.add_road(Kern.row(pad, Kern.names(_land.road_names())), pad.curve.get_baked_length(), _line_of(pad), _decks_along(pad))
+	for sloot in slooten.filter(_is_drawn):
+		_land.add_water(Kern.row(sloot, Kern.names(_land.water_names())), sloot.curve.get_baked_length(), _line_of(sloot))
+	_land.settle()
 
-	for sloot in slooten:
-		var reach := float(sloot.get(&"width")) * 0.5 + float(sloot.get(&"bank"))
-		var near := _nearest(sloot, reach + 1.5, to_local, origin, nx, nz)
-		for index: int in near:
-			var d: float = near[index]
-			lowering[index] = maxf(lowering[index], sloot.lowering(d))
-			wet[index] = maxf(wet[index], clampf(1.0 - (d - reach) / 1.5, 0.0, 1.0))
-
-	var heights := PackedFloat32Array()
-	heights.resize(count)
-	for index in count:
-		var low := lowering[index]
-		if dam_under_roads and low > 0.0 and road[index] < 1.5:
-			low *= smoothstep(0.5, 1.5, road[index])
-		heights[index] = relief[index] - low
-
-	if solid and not land.is_empty():
-		for pad in pads:
-			if pad.has_method(&"lay_on") and bool(pad.get(&"wades")):
-				pad.lay_on(_along(pad, 1.0, to_local, origin, nx, nz, heights), 1.0)
-
-	_build_mesh(nx, nz, origin, heights, wear, wet, sandy)
 	if solid:
-		_build_collision(nx, nz, origin, heights)
-	_ground = heights
-	_grid = Vector2i(nx, nz)
+		for index in pads.size():
+			(pads[index] as Pad).lay_on(_land.rise_of(index), 1.0)
+		_build_collision()
+	_build_mesh()
 	_bog = null
 	_build_mist()
 	rebuilt.emit()
@@ -418,130 +375,41 @@ func _rebuild() -> void:
 ## How high the ground lies under or over a place in the world, as it was last
 ## made. The nearest edge of the field for a place outside it.
 func ground_at(point: Vector3) -> float:
-	if _ground.is_empty():
-		return global_position.y
 	var local := global_transform.affine_inverse() * point
-	return global_position.y + _height_of(_ground, _grid.x, _grid.y,
-			(local.x + size.x * 0.5) / cell, (local.z + size.y * 0.5) / cell)
+	return global_position.y + _land.height_at(local.x, local.z)
 
 
-## A height between the points of the mesh.
-func _height_of(heights: PackedFloat32Array, nx: int, nz: int, x: float, z: float) -> float:
-	x = clampf(x, 0.0, nx - 1.0)
-	z = clampf(z, 0.0, nz - 1.0)
-	var x0 := mini(int(x), nx - 2)
-	var z0 := mini(int(z), nz - 2)
-	var at := z0 * nx + x0
-	return lerpf(lerpf(heights[at], heights[at + 1], x - x0),
-			lerpf(heights[at + nx], heights[at + nx + 1], x - x0), z - z0)
+func _is_drawn(path: Path3D) -> bool:
+	return path.curve != null and path.curve.point_count > 1
 
 
-## Lays every shape of the land over the field, in the order of the scene tree.
-func _lay_land(land: Array[Node], origin: Vector2, nx: int, nz: int, relief: PackedFloat32Array,
-		sandy: PackedFloat32Array, wear: PackedFloat32Array) -> void:
-	for node in land:
-		var shape := node as Landvorm
-		if shape == null or not shape.is_visible_in_tree():
-			continue
-		# A field is not turned when it has hills: its x and z are the world's.
-		var box := shape.bounds()
-		var from := box.position - Vector2(global_position.x, global_position.z) - origin
-		var to := from + box.size
-		for gz in range(maxi(int(floor(from.y / cell)), 0), mini(int(ceil(to.y / cell)), nz - 1) + 1):
-			for gx in range(maxi(int(floor(from.x / cell)), 0), mini(int(ceil(to.x / cell)), nx - 1) + 1):
-				var at := Vector3(global_position.x + origin.x + gx * cell, 0.0, global_position.z + origin.y + gz * cell)
-				var found := shape.shape_at(at)
-				if found.y <= 0.0:
-					continue
-				var index := gz * nx + gx
-				var before := relief[index]
-				relief[index] = shape.lay(before + global_position.y, found) - global_position.y
-				if shape.meets == Landvorm.Meets.HIGHEST and relief[index] <= before:
-					continue
-				var paint := smoothstep(0.0, 0.35, found.y)
-				if shape.meets != Landvorm.Meets.ADD or shape.sand > 0.0:
-					sandy[index] = lerpf(sandy[index], shape.sand, paint)
-				wear[index] = maxf(wear[index], shape.worn * paint)
-
-
-## Makes the ground level across every road that follows it, and tells the road
-## how high it lies.
-func _lay_roads(pads: Array[Path3D], to_local: Transform3D, origin: Vector2, nx: int, nz: int,
-		relief: PackedFloat32Array) -> void:
-	const STEP := 1.0
-	var roads: Array[Path3D] = []
-	for pad in pads:
-		if pad.has_method(&"lay_on") and bool(pad.get(&"follows_ground")) and pad.curve != null and pad.curve.point_count > 1:
-			roads.append(pad)
-	for pad in roads:
-		var rise := _along(pad, STEP, to_local, origin, nx, nz, relief)
-		# Two passes of a running mean: no kink where a slope begins.
-		for turn in 2:
-			rise = _evened(rise, int(round(float(pad.get(&"even_out")) * 0.5 / STEP)))
-		var decks := _decks_under(pad, STEP)
-		for index: int in decks:
-			rise[index] = decks[index]
-		pad.lay_on(rise, STEP)
-		var half := float(pad.get(&"width")) * 0.5 + cell
-		var shoulder := float(pad.get(&"shoulder"))
-		var along := {}
-		var near := _nearest(pad, half + shoulder, to_local, origin, nx, nz, along)
-		for index: int in near:
-			# The land under a bridge stays as it is.
-			if decks.has(int(along[index] / STEP)) or decks.has(int(along[index] / STEP) + 1):
-				continue
-			relief[index] = lerpf(pad.rise_at(along[index]), relief[index],
-					smoothstep(half, half + shoulder, near[index]))
-	# Where roads run together the last one laid counts: read them all again.
-	for pad in roads:
-		var rise := _along(pad, STEP, to_local, origin, nx, nz, relief)
-		var decks := _decks_under(pad, STEP)
-		for index: int in decks:
-			rise[index] = decks[index]
-		pad.lay_on(rise, STEP)
+## A path as a line for the core, in the space of this field.
+func _line_of(path: Path3D) -> PackedByteArray:
+	var each: int = _land.per_metre()
+	var points := PackedVector3Array()
+	points.resize(int(ceil(path.curve.get_baked_length())) * each + 1)
+	for index in points.size():
+		points[index] = path.curve.sample_baked(index / float(each), true)
+	return (global_transform.affine_inverse() * path.global_transform * points).to_byte_array()
 
 
 ## Where a road runs over a deck (a bridge, a jetty: group "dek", `deck_at`):
-## index of the step along it -> how high the deck lies above the drawn line.
-func _decks_under(pad: Path3D, step: float) -> Dictionary:
-	var out := {}
-	var lane := int(pad.get(&"lane")) if pad.get(&"lane") != null else -1
+## how high that lies above the drawn line, for every metre. -INF where there is
+## none.
+func _decks_along(pad: Pad) -> PackedFloat64Array:
+	var out := PackedFloat64Array()
+	out.resize(int(ceil(pad.curve.get_baked_length())) + 1)
+	out.fill(-INF)
 	var decks := _level_nodes(DECK_GROUP).filter(func(deck: Node) -> bool:
-		return not deck.has_method(&"carries") or bool(deck.call(&"carries", lane)))
+		return not deck.has_method(&"carries") or bool(deck.call(&"carries", pad.lane)))
 	if decks.is_empty():
 		return out
-	for index in int(ceil(pad.curve.get_baked_length() / step)) + 1:
-		var p := pad.global_transform * pad.curve.sample_baked(index * step, true)
+	for index in out.size():
+		var p := pad.global_transform * pad.curve.sample_baked(index, true)
 		for deck in decks:
 			var top: float = deck.call(&"deck_at", p)
 			if not is_nan(top):
-				out[index] = maxf(out.get(index, -INF), top - p.y)
-	return out
-
-
-## The height of the land above a road's drawn line, every `step` metres.
-func _along(pad: Path3D, step: float, to_local: Transform3D, origin: Vector2, nx: int, nz: int,
-		relief: PackedFloat32Array) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	var space := to_local * pad.global_transform
-	for index in int(ceil(pad.curve.get_baked_length() / step)) + 1:
-		var p := space * pad.curve.sample_baked(index * step, true)
-		out.append(_height_of(relief, nx, nz, (p.x - origin.x) / cell, (p.z - origin.y) / cell) - p.y)
-	return out
-
-
-func _evened(values: PackedFloat32Array, reach: int) -> PackedFloat32Array:
-	if reach < 1:
-		return values
-	var out := PackedFloat32Array()
-	out.resize(values.size())
-	for index in values.size():
-		# As far to one side as to the other, so the ends stay where they are.
-		var span := mini(reach, mini(index, values.size() - 1 - index))
-		var total := 0.0
-		for near in range(index - span, index + span + 1):
-			total += values[near]
-		out[index] = total / (span * 2 + 1)
+				out[index] = maxf(out[index], top - p.y)
 	return out
 
 
@@ -582,7 +450,7 @@ func stir(points: PackedVector3Array) -> void:
 ## would sink in, black where the ground is firm, under open water or in the
 ## hole. Null unless the field is boggy with `mist` on.
 func _bog_mask() -> Image:
-	if not (boggy and mist) or _ground.is_empty() or not is_inside_tree():
+	if not (boggy and mist) or _grid == Vector2i.ZERO or not is_inside_tree():
 		return null
 	var step := maxi(int(round(MIST_PITCH / cell)), 1)
 	var width := (_grid.x - 1) / step + 1
@@ -597,9 +465,8 @@ func _bog_mask() -> Image:
 	data.resize(width * depth)
 	for j in depth:
 		for i in width:
-			var gx := i * step
-			var gz := j * step
-			var local := Vector3(origin.x + gx * cell, _ground[gz * _grid.x + gx], origin.y + gz * cell)
+			var local := Vector3(origin.x + i * step * cell, 0.0, origin.y + j * step * cell)
+			local.y = _land.height_at(local.x, local.z)
 			if in_hole and absf(local.x) <= hole.x * 0.5 and absf(local.z) <= hole.y * 0.5:
 				continue
 			var at := global_transform * local
@@ -808,172 +675,46 @@ func _apply_stirs() -> void:
 	_mist_material.set_shader_parameter(&"stirs", _stirs.size())
 
 
-## Every grid point within `reach` of the path's middle line, seen from
-## above: grid index -> distance. `along`, when given, gets for each how far
-## along the path that nearest place is.
-func _nearest(path: Path3D, reach: float, to_local: Transform3D, origin: Vector2, nx: int, nz: int, along: Variant = null) -> Dictionary:
-	var best := {}
-	if path.curve == null or path.curve.point_count < 2:
-		return best
-	var length := path.curve.get_baked_length()
-	var step := cell * 0.5
-	var span := int(ceil(reach / cell))
-	var space := to_local * path.global_transform
-	var distance := 0.0
-	while distance <= length:
-		var p := space * path.curve.sample_baked(distance, true)
-		var cx := int(round((p.x - origin.x) / cell))
-		var cz := int(round((p.z - origin.y) / cell))
-		for gz in range(maxi(cz - span, 0), mini(cz + span, nz - 1) + 1):
-			for gx in range(maxi(cx - span, 0), mini(cx + span, nx - 1) + 1):
-				var d := Vector2(origin.x + gx * cell - p.x, origin.y + gz * cell - p.z).length()
-				if d > reach:
-					continue
-				var index := gz * nx + gx
-				if d < float(best.get(index, INF)):
-					best[index] = d
-					if along != null:
-						along[index] = distance
-		distance += step
-	return best
-
-
-func _build_mesh(nx: int, nz: int, origin: Vector2, heights: PackedFloat32Array, wear: PackedFloat32Array, wet: PackedFloat32Array, sandy: PackedFloat32Array) -> void:
-	var count := nx * nz
-	var vertices := PackedVector3Array()
-	vertices.resize(count)
-	var normals := PackedVector3Array()
-	normals.resize(count)
-	var colors := PackedColorArray()
-	colors.resize(count)
-	for gz in nz:
-		for gx in nx:
-			var index := gz * nx + gx
-			vertices[index] = Vector3(origin.x + gx * cell, heights[index], origin.y + gz * cell)
-			var left := heights[gz * nx + maxi(gx - 1, 0)]
-			var right := heights[gz * nx + mini(gx + 1, nx - 1)]
-			var back := heights[maxi(gz - 1, 0) * nx + gx]
-			var front := heights[mini(gz + 1, nz - 1) * nx + gx]
-			normals[index] = Vector3(left - right, 2.0 * cell, back - front).normalized()
-			colors[index] = Color(wear[index], wet[index], sandy[index], 1.0)
-	var indices := PackedInt32Array()
-	indices.resize((nx - 1) * (nz - 1) * 6)
-	var at := 0
-	var hole_x := hole.x * 0.5
-	var hole_z := hole.y * 0.5
-	for gz in nz - 1:
-		for gx in nx - 1:
-			if hole_x > 0.0 and hole_z > 0.0:
-				var x0 := absf(origin.x + gx * cell)
-				var x1 := absf(origin.x + (gx + 1) * cell)
-				var z0 := absf(origin.y + gz * cell)
-				var z1 := absf(origin.y + (gz + 1) * cell)
-				if maxf(x0, x1) <= hole_x and maxf(z0, z1) <= hole_z:
-					continue
-			var a := gz * nx + gx
-			var b := a + 1
-			var c := a + nx
-			var d := c + 1
-			indices[at] = a
-			indices[at + 1] = b
-			indices[at + 2] = c
-			indices[at + 3] = b
-			indices[at + 4] = d
-			indices[at + 5] = c
-			at += 6
-	indices.resize(at)
+## The ground in pieces, on land with hills in squares of BLOCK metres. A big
+## field with fine cells is a lot to draw, and every fire that throws shadows
+## draws it again; in squares it only draws those it shines on.
+func _build_mesh() -> void:
 	if _material == null:
 		_material = ShaderMaterial.new()
 	_material.shader = LAND_SHADER if _has_land else SHADER
 	_apply_colours()
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
-	if not _has_land:
-		_show_mesh(arrays)
-		return
-	for part in _in_blocks(arrays, origin):
-		_show_mesh(part)
-
-
-func _show_mesh(arrays: Array) -> void:
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _material)
-	var visual := MeshInstance3D.new()
-	if not _has_land:
-		visual.layers = GROUND_LAYER
-	visual.mesh = mesh
-	visual.set_meta(&"bouwsel", true)
-	add_child(visual, false, Node.INTERNAL_MODE_BACK)
-
-
-## The same mesh in squares of BLOCK metres. A big field with fine cells is a
-## lot to draw, and every fire that throws shadows draws it again; in squares
-## it only draws those it shines on.
-func _in_blocks(arrays: Array, origin: Vector2) -> Array[Array]:
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var squares := {}
-	for first in range(0, indices.size(), 6):
-		var corner := vertices[indices[first]]
-		var square := Vector2i(int((corner.x - origin.x) / BLOCK), int((corner.z - origin.y) / BLOCK))
-		if not squares.has(square):
-			squares[square] = []
-		(squares[square] as Array).append(first)
-	var parts: Array[Array] = []
-	for square: Vector2i in squares:
-		var place := {}
-		var part_vertices := PackedVector3Array()
-		var part_normals := PackedVector3Array()
-		var part_colors := PackedColorArray()
-		var part_indices := PackedInt32Array()
-		for first: int in squares[square]:
-			for n in 6:
-				var index := indices[first + n]
-				if not place.has(index):
-					place[index] = part_vertices.size()
-					part_vertices.append(vertices[index])
-					part_normals.append(normals[index])
-					part_colors.append(colors[index])
-				part_indices.append(place[index])
-		var part := []
-		part.resize(Mesh.ARRAY_MAX)
-		part[Mesh.ARRAY_VERTEX] = part_vertices
-		part[Mesh.ARRAY_NORMAL] = part_normals
-		part[Mesh.ARRAY_COLOR] = part_colors
-		part[Mesh.ARRAY_INDEX] = part_indices
-		parts.append(part)
-	return parts
+	for block: int in _land.blocks():
+		var triangles: PackedInt32Array = _land.triangles(block).to_int32_array()
+		if triangles.is_empty():
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = _land.vertices(block).to_vector3_array()
+		arrays[Mesh.ARRAY_NORMAL] = _land.normals(block).to_vector3_array()
+		arrays[Mesh.ARRAY_COLOR] = _land.colours(block).to_color_array()
+		arrays[Mesh.ARRAY_INDEX] = triangles
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(0, _material)
+		var visual := MeshInstance3D.new()
+		if not _has_land:
+			visual.layers = GROUND_LAYER
+		visual.mesh = mesh
+		visual.set_meta(&"bouwsel", true)
+		add_child(visual, false, Node.INTERNAL_MODE_BACK)
 
 
 ## A height field with one point per metre, sampled from the mesh's points. On
 ## land with hills it has every point of the mesh, so feet and balls touch the
 ## slope that is drawn.
-func _build_collision(nx: int, nz: int, origin: Vector2, heights: PackedFloat32Array) -> void:
+func _build_collision() -> void:
 	var step := cell if _has_land else 1.0
-	var width := nx if _has_land else size.x + 1
-	var depth := nz if _has_land else size.y + 1
-	var data := PackedFloat32Array()
-	data.resize(width * depth)
-	for z in depth:
-		for x in width:
-			var gx := clampi(int(round(x * step / cell)), 0, nx - 1)
-			var gz := clampi(int(round(z * step / cell)), 0, nz - 1)
-			data[z * width + x] = heights[gz * nx + gx] / step
 	var shape := HeightMapShape3D.new()
-	shape.map_width = width
-	shape.map_depth = depth
-	shape.map_data = data
+	shape.map_width = _grid.x if _has_land else size.x + 1
+	shape.map_depth = _grid.y if _has_land else size.y + 1
+	shape.map_data = _land.height_map(shape.map_width, shape.map_depth, step).to_float32_array()
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
-	# The height field is centred on its middle point.
-	collider.position = Vector3(origin.x + size.x * 0.5, 0.0, origin.y + size.y * 0.5)
 	# A height field has a point per metre of its own; even in all directions,
 	# as Jolt wants it, it shrinks to the mesh's points.
 	collider.scale = Vector3.ONE * step

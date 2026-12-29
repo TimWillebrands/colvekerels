@@ -134,7 +134,6 @@ extends "res://core/module.gd"
 ## with no direction (an impact, fire, lightning) it takes all.
 
 const Layers = preload("res://core/layers.gd")
-const Core := &"SlarpMobs"
 const Geest = preload("res://modules/geesten/geest.gd")
 const Soort = preload("res://modules/geesten/geest_soort.gd")
 
@@ -277,22 +276,21 @@ var _fx_accum := 0.0
 
 
 func _module_setup() -> void:
-	if not ClassDB.class_exists(Core):
-		push_error("[geesten] no library for this system in addons/slarp: there will be no spirits")
+	_core = Kern.make(&"SlarpMobs")
+	if _core == null:
 		return
-	_core = ClassDB.instantiate(Core)
-	_rule_names = _asked(_core.rule_names())
-	_kind_names = _asked(_core.kind_names())
-	_bonus_names = _asked(_core.bonus_names())
-	_birth_names = _asked(_core.birth_names())
-	_touch_names = _asked(_core.touch_names())
-	for source in _asked(_core.source_names()):
+	_rule_names = Kern.names(_core.rule_names())
+	_kind_names = Kern.names(_core.kind_names())
+	_bonus_names = Kern.names(_core.bonus_names())
+	_birth_names = Kern.names(_core.birth_names())
+	_touch_names = Kern.names(_core.touch_names())
+	for source in Kern.names(_core.source_names()):
 		_names.append(StringName(source))
-	_core.set_rules(_row_of(self, _rule_names))
+	_core.set_rules(Kern.row(self, _rule_names))
 	for soort in soorten:
 		if soort != null and soort.id != "" and not _by_id.has(soort.id):
 			_by_id[soort.id] = soort
-			_core.set_kind(_kinds.size(), _row_of(soort, _kind_names))
+			_core.set_kind(_kinds.size(), Kern.row(soort, _kind_names))
 			_kinds.append(soort)
 	_set = ctx.net.create_set(&"geesten", _on_spawn, _on_despawn, _refresh)
 	ctx.net.stream_down(&"geesten.state", send_hz, _encode, _decode)
@@ -518,20 +516,6 @@ func debug_text() -> String:
 
 # --- input for the core ----------------------------------------------------
 
-## Splits a list of names from the core: "(a b c)".
-func _asked(names: String) -> PackedStringArray:
-	return names.trim_prefix("(").trim_suffix(")").split(" ")
-
-
-## A row of numbers for the core: the properties of an Object, or the values of a
-## Dictionary, with these names.
-func _row_of(from: Variant, names: PackedStringArray) -> PackedFloat64Array:
-	var row := PackedFloat64Array()
-	for key in names:
-		row.append(float(from[key]))
-	return row
-
-
 ## The index of a source of damage or a kind of stroke. Adds a new one.
 func _number(source: StringName) -> int:
 	var at := _names.find(source)
@@ -559,10 +543,10 @@ func _know(peer: int) -> void:
 ## Lets a change in the inspector work while the game runs. One kind a tick, so
 ## a change to a kind can take as many ticks as there are kinds.
 func _refresh_rules() -> void:
-	_core.set_rules(_row_of(self, _rule_names))
+	_core.set_rules(Kern.row(self, _rule_names))
 	if not _kinds.is_empty():
 		_kind_turn = (_kind_turn + 1) % _kinds.size()
-		_core.set_kind(_kind_turn, _row_of(_kinds[_kind_turn], _kind_names))
+		_core.set_kind(_kind_turn, Kern.row(_kinds[_kind_turn], _kind_names))
 
 
 ## Measures the roads for the core, if they changed.
@@ -634,7 +618,7 @@ func _ball_touch(balls: Object, ball: int, id: int) -> void:
 		"ball": ball, "spirit": id, "mass": mass if mass != null else default_ball_mass,
 		"x": at.x, "y": at.y, "z": at.z, "vx": velocity.x, "vy": velocity.y, "vz": velocity.z,
 	}, true)
-	_tell(_core.hit(_row_of(touch, _touch_names)))
+	_tell(_core.hit(Kern.row(touch, _touch_names)))
 
 
 ## Host: the boost of the stroke that this ball is in.
@@ -801,8 +785,8 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	geest.raak.monitoring = false
 	_keep_roads()
 	var strays: Vector3 = data.get("st", Vector3.ZERO)
-	_core.set_kind(_kinds.find(soort), _row_of(soort, _kind_names))
-	_core.add(_row_of({
+	_core.set_kind(_kinds.find(soort), Kern.row(soort, _kind_names))
+	_core.add(Kern.row({
 		"id": id, "kind": _kinds.find(soort), "lane": geest.lane, "d": data.get("d", 0.0), "o": data.get("o", 0.0),
 		"hp": geest.hp, "max_hp": geest.max_hp, "phase": geest.phase, "stands": geest.stands,
 		"act": maxi(ACTS.find(geest.act), 0), "burden": geest.burden,

@@ -198,6 +198,7 @@ tools/maak_installer.sh                      # the installers
 | Read | For |
 | --- | --- |
 | [docs/maken.md](docs/maken.md) | Where to change what, how the code fits together, tests, installers |
+| [docs/kern.md](docs/kern.md) | What belongs in the Slarp core and what in Godot |
 | [docs/spelontwerp.md](docs/spelontwerp.md) | The rules of the game and the contracts between modules |
 | [docs/design.md](docs/design.md) | The art direction. Read it before you change anything a player sees. |
 | [docs/wereld.md](docs/wereld.md) | The world, its korpsen and its spirits |

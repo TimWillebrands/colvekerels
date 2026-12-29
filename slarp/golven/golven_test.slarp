@@ -1,0 +1,156 @@
+; tools/bouw_slarp.sh runs these before every build. The last ones play a whole
+; match, waves and spirits together, as the modules of the game join them.
+(include "../basis.slarp")
+(include "golven.slarp")
+(include "../geesten/wereld.slarp")
+
+(use Basis)
+
+(defn near? [a b] (< (abs (- a b)) 0.001))
+
+; Waves of 3 and of 2 + 1 spirits. An ebb of 10 seconds, 25 + 5 a wave, 2 for a second.
+(sig set-up (Fn [(Ref Golven.Match)] Bool))
+(defn set-up [m]
+  (let [rules [10.0 1.0 25.0 5.0 2.0 0.5 0.2 3.0]
+        one [0.0 3.0 1.0 0.0 0.0] two [0.0 2.0 1.0 0.0 0.0  1.0 1.0 1.0 0.5 0.0]]
+    (all (Golven.set-rules! m (Array.unsafe-raw &rules) 8) (Golven.add-wave! m 1.0 (Array.unsafe-raw &one) 5)
+         (Golven.add-wave! m 1.5 (Array.unsafe-raw &two) 10) (Golven.set-lives! m 5))))
+(defmacro in-match [m body]
+  `(let [p (Golven.create) match (Pointer.get p 0) %m &match]
+     (let [ok %body] (do (Pointer.set! p 0 match) (Golven.destroy p) ok))))
+
+; Number n, from 1, of the first event of this kind, or -1.
+(sig told-nth (Fn [(Ptr Numbers.List) Int Int] Float64))
+(defn told-nth [events what n]
+  (let [found -1.0 i (- (Numbers.length events) 6)]
+    (do (while (>= i 0)
+          (do (when (= (Numbers.at events i) (cast Float64 what)) (set! found (Numbers.at events (+ i n)))) (set! i (- i 6))))
+        found)))
+(defn told [events what] (told-nth events what 1))
+; Lets a wave come and beats every spirit at once. Gives how many came.
+(sig beat-wave (Fn [(Ref Golven.Match)] Int))
+(defn beat-wave [m]
+  (let [came 0]
+    (do (while (= (Golven.phase-now m) Golven.FLOOD)
+          (when (>= (told (Golven.step! m 0.1 1 1.0) Golven.SPAWN) 0.0)
+            (do (set! came (+ came 1)) (Golven.born! m came) (Golven.died! m came))))
+        came)))
+
+(defn test-a-wrong-row-is-refused []
+  (in-match m
+    (let [row [1.0 2.0 3.0]]
+      (all (not (Golven.set-rules! m (Array.unsafe-raw &row) 3)) (not (Golven.add-wave! m 1.0 (Array.unsafe-raw &row) 3))
+           (= (Numbers.length (Golven.next! m 1 1.0)) 0) (= (Golven.phase-now m) Golven.WAITS)))))
+
+(defn test-a-match-from-start-to-end []
+  (in-match m
+    (do (set-up m)
+        (Golven.step! m 60.0 1 1.0)                                          ; nothing begins by itself
+        (let [waited (= (Golven.phase-now m) Golven.WAITS) paid (told (Golven.next! m 1 1.0) Golven.PAY) first (beat-wave m)
+              ebb (all (= (Golven.phase-now m) Golven.EBB) (= (Golven.wave-now m) 2) (near? (Golven.seconds-left m) 10.0))]
+          (do (Golven.step! m 4.0 1 1.0)
+              (let [early (told (Golven.next! m 1 1.0) Golven.PAY) second (beat-wave m)]
+                (all waited (near? paid -1.0) (= first 3) ebb (near? early 12.0) (= second 3) (= (Golven.phase-now m) Golven.WON)
+                     (= (Numbers.length (Golven.next! m 1 1.0)) 0))))))))
+
+(defn test-the-clock-sends-the-next-wave []
+  (in-match m
+    (do (set-up m) (Golven.next! m 1 1.0) (beat-wave m)
+        (Golven.step! m 9.9 1 1.0)
+        (let [before (Golven.phase-now m)]
+          (do (Golven.step! m 0.2 1 1.0) (all (= before Golven.EBB) (= (Golven.phase-now m) Golven.FLOOD)))))))
+
+; Half as many again for each player more, never for more than three; and 0.2
+; tougher. The files run side by side.
+(defn test-more-players-bring-more []
+  (in-match m
+    (do (set-up m)
+        (let [shown (Golven.preview m 9) six (Numbers.at shown 1)]
+          (do (Golven.next! m 9 2.0)
+              (let [events (Golven.step! m 0.0 9 2.0)]
+                (all (near? six 6.0) (= (Golven.to-come m) 5) (near? (told events Golven.SPAWN) 0.0)
+                     (near? (Numbers.at events 3) 2.8))))))))
+
+(defn test-lives-run-out []
+  (in-match m
+    (do (set-up m) (Golven.next! m 1 1.0)
+        (Golven.step! m 5.0 1 1.0)
+        (for [id 1 4] (Golven.born! m id))
+        (let [first (told (Golven.leaked! m 1 3) Golven.LIFE-LOST) more (told (Golven.leaked! m 2 9) Golven.LIFE-LOST)]
+          (all (near? first 2.0) (near? more 0.0) (= (Golven.phase-now m) Golven.LOST) (= (Golven.out-now m) 0)
+               (= (Numbers.length (Golven.leaked! m 3 1)) 0)
+               (near? (told (Golven.restart! m 7) Golven.RESET) 0.0) (= (Golven.phase-now m) Golven.WAITS)
+               (= (Golven.lives-left m) 7) (= (Numbers.length (Golven.restart! m 9)) 0))))))
+
+; Only the wave in which something was lost is not flawless.
+(defn test-a-lost-life-stains-its-wave []
+  (in-match m
+    (do (set-up m) (Golven.next! m 1 1.0)
+        (Golven.step! m 5.0 1 1.0) (Golven.born! m 1) (Golven.leaked! m 1 1)
+        (let [first (told-nth (Golven.step! m 0.1 1 1.0) Golven.CLEARED 3)]
+          (do (Golven.next! m 1 1.0) (Golven.step! m 5.0 1 1.0)
+              (all (near? first 0.0) (near? (told-nth (Golven.step! m 0.1 1 1.0) Golven.CLEARED 3) 1.0)))))))
+
+(defn test-a-client-follows []
+  (in-match host
+    (in-match client
+      (do (set-up host) (Golven.next! host 1 1.0) (beat-wave host)
+          (let [state (Golven.state-of host)] (Golven.receive! client (Numbers.data state) (Numbers.length state)))
+          (Golven.wait! client 3.0)
+          (all (= (Golven.phase-now client) Golven.EBB) (= (Golven.wave-now client) 2) (= (Golven.lives-left client) 5)
+               (near? (Golven.seconds-left client) 7.0))))))
+
+; --- waves and spirits together ----------------------------------------------
+
+; A match of 60 ticks a second on a straight road of 40 metres: each wave walks
+; it at 2 metres a second, and a tower halfway hits the first spirit in its reach
+; for `bite` four times a second. Gives the match as it ended.
+(deftype Played [phase Int lives Int seconds Float64 came Int])
+(sig play (Fn [Float64] Played))
+(defn play [bite]
+  (let [p (Golven.create) match (Pointer.get p 0) m &match q (Wereld.create) world (Pointer.get q 0) w &world
+        rules [0.3 4.0 1.0 0.45 0.012 0.004 0.3 0.16  3.5 0.6 0.3 6.0 3.0 0.3
+               4.0 0.5 2.5 6.0 0.5 8.0 14.0 24.0  3.5 4.0 0.12 4.0 0.22 0.4 1.0 9.8]
+        kind [2.0 60.0 0.0 1.0 140.0 40.0 4.0  0.0 0.0 0.35 0.0 0.0]
+        road [0.0 0.0 0.0  0.0 0.0 20.0  0.0 0.0 40.0]
+        ticks 0 came 0 dt (/ 1.0 60.0) deaths (Numbers.make 8)
+        ; what became of the spirits, for the waves
+        pass-on (fn [events]
+                  (do (Numbers.clear! deaths)
+                      (for [i 0 (/ (Numbers.length events) 12)]
+                        (let [what (cast Int (Numbers.at events (* 12 i)))]
+                          (when (or (= what Wereld.DIED) (= what Wereld.LEAKED))
+                            (do (Numbers.push! deaths (cast Float64 what)) (Numbers.push! deaths (Numbers.at events (+ 1 (* 12 i))))))))
+                      (for [i 0 (/ (Numbers.length deaths) 2)]
+                        (let [id (cast Int (Numbers.at deaths (+ 1 (* 2 i))))]
+                          (do (Wereld.remove! w id)
+                              (if (= (Numbers.at deaths (* 2 i)) (cast Float64 Wereld.LEAKED)) (do (Golven.leaked! m id 1) ()) (Golven.died! m id)))))))]
+    (do (set-up m)
+        (Wereld.set-rules! w (Array.unsafe-raw &rules) (Array.length &rules))
+        (Wereld.set-kind! w 0 (Array.unsafe-raw &kind) (Array.length &kind))
+        (Wereld.set-kind! w 1 (Array.unsafe-raw &kind) (Array.length &kind))
+        (Wereld.add-road! w 0 4.0 40.0 false (Array.unsafe-raw &road) 9)
+        (Golven.next! m 1 1.0)
+        (while (all (/= (Golven.phase-now m) Golven.WON) (/= (Golven.phase-now m) Golven.LOST) (< ticks 36000))
+          (do (let [events (Golven.step! m dt 1 1.0)]
+                (for [i 0 (/ (Numbers.length events) 6)]
+                  (when (= (Numbers.at events (* 6 i)) (cast Float64 Golven.SPAWN))
+                    (let [hp (* 100.0 (Numbers.at events (+ 3 (* 6 i)))) id (+ came 1)
+                          row [(cast Float64 id) (Numbers.at events (+ 1 (* 6 i))) 0.0 0.0 0.0 hp hp 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.5 0.9 0.0 1.8]]
+                      (do (set! came id) (Wereld.add! w (Array.unsafe-raw &row) (Array.length &row)) (Golven.born! m id))))))
+              (pass-on (Wereld.step! w dt))
+              (when (= (mod ticks 15) 0)
+                (let [target (Wereld.first-in-range w 0.0 0.0 20.0 6.0)]
+                  (when (>= target 0) (pass-on (Wereld.damage! w target bite 0 0 true false 0.0 0.0 20.0)))))
+              (set! ticks (+ ticks 1))))
+        (let [end (Played.init (Golven.phase-now m) (Golven.lives-left m) (* dt (cast Float64 ticks)) came)]
+          (do (Numbers.free deaths)
+              (Pointer.set! p 0 match) (Golven.destroy p) (Pointer.set! q 0 world) (Wereld.destroy q)
+              end)))))
+
+(defn test-a-strong-tower-wins-the-match []
+  (let [end (play 60.0)]
+    (all (= @(Played.phase &end) Golven.WON) (= @(Played.lives &end) 5) (= @(Played.came &end) 6) (< @(Played.seconds &end) 60.0))))
+; Without a tower three get through in the first wave and two in the second.
+(defn test-no-tower-loses-the-match []
+  (let [end (play 0.0)] (all (= @(Played.phase &end) Golven.LOST) (= @(Played.lives &end) 0))))

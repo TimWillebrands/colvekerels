@@ -1,0 +1,269 @@
+; The course of a defence: waves, the clock between them, the lives they are
+; after, winning, losing and starting over. The head of
+; modules/golven/golven.gd explains the rules of the game.
+;
+; The host calls `step!` each tick and passes on what players ask (`next!`,
+; `restart!`) and what becomes of the spirits (`died!`, `leaked!`). These give
+; events, in order, six numbers each: see `tell!`. After a SPAWN the host makes
+; that spirit and says with `born!` which one it is. A client calls `receive!`
+; with the numbers of the last STATE, and `wait!` to let its clock run.
+(include "../basis.slarp")
+
+(defmodule Golven
+  (use Basis)
+  (private of of! players-in many-of tell! tell-state! begin! cleared! forget-spirits!)
+
+  ; Phases, in the order of PHASES in golven.gd.
+  (def WAITS 0) (def EBB 1) (def FLOOD 2) (def WON 3) (def LOST 4)
+
+  ; Exports of golven.gd with the same names.
+  (defrow Rules
+    eb_seconds difficulty wave_bonus_base wave_bonus_per_wave early_bonus_per_second
+    count_per_extra_player hp_per_extra_player max_players_scaled)
+  ; One file of spirits: exports of golf_groep.gd. `kind` is a number of the host's.
+  (defrow Group kind count interval delay lane)
+
+  (deftype Wave [hp-scale Float64 from Int count Int])               ; its files in `groups`
+  (deftype Due [at Float64 kind Float64 lane Float64 hp Float64])
+  (list-of Groups Group) (list-of Waves Wave) (list-of Dues Due) (list-of Ids Int)
+
+  (deftype Match [
+    rules Rules waves (Ptr Waves.List) groups (Ptr Groups.List)
+    phase Int wave Int                ; from 1: the wave that runs, or the next
+    seconds Float64                   ; of ebb left
+    lives Int lives-max Int
+    clock Float64 flawless Bool       ; of this wave
+    schedule (Ptr Dues.List) sent Int ; soonest first; how many of them came
+    alive (Ptr Ids.List)
+    events (Ptr Numbers.List) numbers (Ptr Numbers.List)])
+
+  (defmacro of [m f] `@(%(Symbol.concat 'Match. f) %m))
+  (defmacro of! [m f x] `(%(Symbol.concat 'Match.set- f '!) %m %x))
+  (defmacro rule [m f] `@(%(Symbol.concat 'Rules. f) (Match.rules %m)))
+
+  (def none (static Float64 8))
+  (sig create (Fn [] (Ptr Match)))
+  (defn create []
+    (let [p (buffer Match 1)]
+      (do (Pointer.set! p 0 (Match.init (Rules.read none) (Waves.make 16) (Groups.make 64) WAITS 1 0.0 1 1 0.0 true
+            (Dues.make 64) 0 (Ids.make 64) (Numbers.make 64) (Numbers.make 16)))
+          p)))
+  (sig destroy (Fn [(Ptr Match)] Unit))
+  (defn destroy [p]
+    (let [match (Pointer.get p 0) m &match]
+      (do (Waves.free (of m waves)) (Groups.free (of m groups)) (Dues.free (of m schedule)) (Ids.free (of m alive))
+          (Numbers.free (of m events)) (Numbers.free (of m numbers)) (release p))))
+
+  ; --- what the level maker says ---------------------------------------------
+
+  (sig rule-names (Fn [(Ref Match)] (Ptr Byte)))
+  (defn rule-names [m] (Rules.names))
+  (sig set-rules! (Fn [(Ref Match) (Ptr Float64) Int] Bool))
+  (defn set-rules! [m row count]
+    (if (= count (Rules.field-count)) (do (Match.set-rules! m (Rules.read row)) true) false))
+  (sig group-names (Fn [(Ref Match)] (Ptr Byte)))
+  (defn group-names [m] (Group.names))
+  (sig forget-waves! (Fn [(Ref Match)] Unit))
+  (defn forget-waves! [m] (do (Waves.clear! (of m waves)) (Groups.clear! (of m groups))))
+  ; The next wave: how tough it is, and the rows of its files behind each other.
+  (sig add-wave! (Fn [(Ref Match) Float64 (Ptr Float64) Int] Bool))
+  (defn add-wave! [m hp-scale rows count]
+    (let [width (Group.field-count) files (/ count width) from (Groups.length (of m groups))]
+      (if (/= (mod count width) 0)
+        false
+        (do (for [i 0 files] (Groups.push! (of m groups) (Group.read (Pointer.add rows (* i width)))))
+            (Waves.push! (of m waves) (Wave.init hp-scale from files))
+            true))))
+  ; What there is to lose. Only counts before a match begins.
+  (sig set-lives! (Fn [(Ref Match) Int] Bool))
+  (defn set-lives! [m lives]
+    (if (= (of m phase) WAITS) (do (of! m lives lives) (of! m lives-max lives) true) false))
+
+  ; --- events ----------------------------------------------------------------
+
+  ; What it is and five numbers; a dot is unused.
+  (sig tell! (Fn [(Ref Match) Int Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn tell! [m what a b c d e]
+    (let [l (of m events) say (fn [x] (Numbers.push! l x))]
+      (do (say (cast Float64 what)) (say a) (say b) (say c) (say d) (say e))))
+  (def STATE 0)        ; phase wave seconds lives lives-max: send it to every peer
+  (def SPAWN 1)        ; kind lane hp . .
+  (def PAY 2)          ; amount called-early . . .
+  (def CLEARED 3)      ; wave of flawless . .
+  (def LIFE-LOST 4)    ; left lives-max lost . .
+  (def SWEEP 5)        ; . . . . .  the spirits that are still out have to go
+  (def RESET 6)        ; . . . . .  everything starts over
+  (defn yes [x] (if x 1.0 0.0))
+  (sig tell-state! (Fn [(Ref Match)] Unit))
+  (defn tell-state! [m]
+    (tell! m STATE (cast Float64 (of m phase)) (cast Float64 (of m wave)) (of m seconds)
+      (cast Float64 (of m lives)) (cast Float64 (of m lives-max))))
+  ; Runs the body and gives the events of it.
+  (defmacro telling [m :rest body] `(do (Numbers.clear! (of %m events)) %@body (of %m events)))
+
+  ; --- the match, on the host ------------------------------------------------
+
+  (sig players-in (Fn [(Ref Match) Int] Float64))
+  (defn players-in [m players] (clamp (cast Float64 players) 1.0 (max (rule m max_players_scaled) 1.0)))
+  ; How many of a file come for this many players.
+  (sig many-of (Fn [(Ref Match) (Ref Group) Int] Int))
+  (defn many-of [m g players]
+    (Int.max 1 (rounded (* @(Group.count g) (+ 1.0 (* (rule m count_per_extra_player) (- (players-in m players) 1.0)))))))
+  (sig forget-spirits! (Fn [(Ref Match)] Unit))
+  (defn forget-spirits! [m] (do (Dues.clear! (of m schedule)) (of! m sent 0) (Ids.clear! (of m alive))))
+
+  ; `hardness`: how tough the players asked for it.
+  (sig begin! (Fn [(Ref Match) Int Float64] Unit))
+  (defn begin! [m players hardness]
+    (when (<= (of m wave) (Waves.length (of m waves)))
+      (let [wave (Waves.at (of m waves) (- (of m wave) 1)) schedule (of m schedule)
+            tough (+ 1.0 (* (rule m hp_per_extra_player) (- (players-in m players) 1.0)))
+            hp (* (* (rule m difficulty) hardness) (* tough @(Wave.hp-scale &wave)))]
+        (do (forget-spirits! m)
+            (for [i @(Wave.from &wave) (+ @(Wave.from &wave) @(Wave.count &wave))]
+              (let [g (Groups.at (of m groups) i)]
+                (for [n 0 (many-of m &g players)]
+                  (let [at (+ @(Group.delay &g) (* @(Group.interval &g) (cast Float64 n)))
+                        due (Due.init at @(Group.kind &g) @(Group.lane &g) hp) k (Dues.length schedule)]
+                    (do ; into its place, after those of the same moment
+                        (Dues.push! schedule due)
+                        (while (and (> k 0) (let [before (Dues.at schedule (- k 1))] (> @(Due.at &before) at)))
+                          (do (Dues.put! schedule k (Dues.at schedule (- k 1))) (set! k (- k 1))))
+                        (Dues.put! schedule k due))))))
+            (of! m clock 0.0) (of! m flawless true) (of! m phase FLOOD) (of! m seconds 0.0)
+            (tell-state! m)))))
+
+  ; A player asks for the next wave: begins the match, or calls the flood early.
+  (sig next! (Fn [(Ref Match) Int Float64] (Ptr Numbers.List)))
+  (defn next! [m players hardness]
+    (telling m
+      (cond (= (of m phase) WAITS) (begin! m players hardness)
+            (= (of m phase) EBB)
+              (let [bonus (rounded (* (max (of m seconds) 0.0) (rule m early_bonus_per_second)))]
+                (do (begin! m players hardness)
+                    (when (and (= (of m phase) FLOOD) (> bonus 0)) (tell! m PAY (cast Float64 bonus) 1.0 0.0 0.0 0.0))))
+            ())))
+  ; Starts over after winning or losing, with this many lives.
+  (sig restart! (Fn [(Ref Match) Int] (Ptr Numbers.List)))
+  (defn restart! [m lives]
+    (telling m
+      (when (or (= (of m phase) WON) (= (of m phase) LOST))
+        (do (forget-spirits! m)
+            (of! m phase WAITS) (of! m wave 1) (of! m seconds 0.0) (set-lives! m lives)
+            (tell! m RESET 0.0 0.0 0.0 0.0 0.0)
+            (tell-state! m)))))
+
+  (sig cleared! (Fn [(Ref Match)] Unit))
+  (defn cleared! [m]
+    (let [wave (of m wave) of-all (Waves.length (of m waves)) bonus (+ (rule m wave_bonus_base) (* (rule m wave_bonus_per_wave) (cast Float64 wave)))]
+      (do (tell! m PAY bonus 0.0 0.0 0.0 0.0)
+          (tell! m CLEARED (cast Float64 wave) (cast Float64 of-all) (yes (of m flawless)) 0.0 0.0)
+          (if (>= wave of-all)
+            (of! m phase WON)
+            (do (of! m wave (+ wave 1)) (of! m phase EBB) (of! m seconds (rule m eb_seconds))))
+          (tell-state! m))))
+  (sig step! (Fn [(Ref Match) Float64 Int Float64] (Ptr Numbers.List)))
+  (defn step! [m dt players hardness]
+    (telling m
+      (cond (= (of m phase) EBB) (do (wait! m dt) (when (<= (of m seconds) 0.0) (begin! m players hardness)))
+            (= (of m phase) FLOOD)
+              (let [schedule (of m schedule) all-came (= (of m sent) (Dues.length schedule))]
+                (do (of! m clock (+ (of m clock) dt))
+                    (while (and (< (of m sent) (Dues.length schedule))
+                                (let [due (Dues.at schedule (of m sent))] (<= @(Due.at &due) (of m clock))))
+                      (let [due (Dues.at schedule (of m sent))]
+                        (do (tell! m SPAWN @(Due.kind &due) @(Due.lane &due) @(Due.hp &due) 0.0 0.0)
+                            (of! m sent (+ (of m sent) 1)))))
+                    ; not in the tick of the last SPAWN: its `born!` has yet to follow
+                    (when (and all-came (= (Ids.length (of m alive)) 0)) (cleared! m))))
+            ())))
+  (sig born! (Fn [(Ref Match) Int] Unit))
+  (defn born! [m id] (Ids.push! (of m alive) id))
+  (sig died! (Fn [(Ref Match) Int] Unit))
+  (defn died! [m id]
+    (let [i 0]
+      (while (< i (Ids.length (of m alive)))
+        (if (= (Ids.at (of m alive) i) id) (Ids.cut! (of m alive) i) (set! i (+ i 1))))))
+  ; A spirit got away with `steals` lives.
+  (sig leaked! (Fn [(Ref Match) Int Int] (Ptr Numbers.List)))
+  (defn leaked! [m id steals]
+    (telling m
+      (died! m id)
+      (when (and (> steals 0) (or (= (of m phase) EBB) (= (of m phase) FLOOD)))
+        (let [left (Int.max (- (of m lives) steals) 0) gone (- (of m lives) left)]
+          (do (of! m flawless false) (of! m lives left)
+              (tell! m LIFE-LOST (cast Float64 left) (cast Float64 (of m lives-max)) (cast Float64 gone) 0.0 0.0)
+              (when (= left 0)
+                (do (forget-spirits! m) (of! m phase LOST) (of! m seconds 0.0)
+                    (tell! m SWEEP 0.0 0.0 0.0 0.0 0.0)
+                    (tell-state! m))))))))
+  ; Forgets every spirit but these: a wave does not wait for one that went
+  ; without a word.
+  (sig keep! (Fn [(Ref Match) (Ptr Float64) Int] Unit))
+  (defn keep! [m ids count]
+    (let [i 0]
+      (while (< i (Ids.length (of m alive)))
+        (let [id (cast Float64 (Ids.at (of m alive) i)) there false]
+          (do (for [n 0 count] (when (= (Pointer.get ids n) id) (set! there true)))
+              (if there (set! i (+ i 1)) (Ids.cut! (of m alive) i)))))))
+
+  ; --- on a client -----------------------------------------------------------
+
+  ; Lets the clock run until the next flood.
+  (sig wait! (Fn [(Ref Match) Float64] Unit))
+  (defn wait! [m dt] (when (= (of m phase) EBB) (of! m seconds (- (of m seconds) dt))))
+  ; Takes over what `state-of` gave on the host.
+  (sig receive! (Fn [(Ref Match) (Ptr Float64) Int] Bool))
+  (defn receive! [m row count]
+    (if (/= count 5)
+      false
+      (do (of! m phase (cast Int (Pointer.get row 0))) (of! m wave (cast Int (Pointer.get row 1)))
+          (of! m seconds (Pointer.get row 2))
+          (of! m lives (cast Int (Pointer.get row 3))) (of! m lives-max (cast Int (Pointer.get row 4)))
+          true)))
+  (sig take-lives! (Fn [(Ref Match) Int] Unit))
+  (defn take-lives! [m left] (of! m lives left))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig phase-now (Fn [(Ref Match)] Int))
+  (defn phase-now [m] (of m phase))
+  (sig wave-now (Fn [(Ref Match)] Int))
+  (defn wave-now [m] (of m wave))
+  (sig seconds-left (Fn [(Ref Match)] Float64))
+  (defn seconds-left [m] (if (= (of m phase) EBB) (max (of m seconds) 0.0) 0.0))
+  (sig lives-left (Fn [(Ref Match)] Int))
+  (defn lives-left [m] (of m lives))
+  (sig lives-most (Fn [(Ref Match)] Int))
+  (defn lives-most [m] (of m lives-max))
+  (sig out-now (Fn [(Ref Match)] Int))
+  (defn out-now [m] (Ids.length (of m alive)))
+  (sig to-come (Fn [(Ref Match)] Int))
+  (defn to-come [m] (- (Dues.length (of m schedule)) (of m sent)))
+  ; For a peer that joins late.
+  (sig state-of (Fn [(Ref Match)] (Ptr Numbers.List)))
+  (defn state-of [m]
+    (let [l (of m numbers) say (fn [x] (Numbers.push! l x))]
+      (do (Numbers.clear! l)
+          (say (cast Float64 (of m phase))) (say (cast Float64 (of m wave))) (say (of m seconds))
+          (say (cast Float64 (of m lives))) (say (cast Float64 (of m lives-max)))
+          l)))
+  ; The next wave: for every kind in it a pair, its number and how many come.
+  (sig preview (Fn [(Ref Match) Int] (Ptr Numbers.List)))
+  (defn preview [m players]
+    (let [l (of m numbers) phase (of m phase)
+          next (cond (= phase FLOOD) (+ (of m wave) 1) (or (= phase WON) (= phase LOST)) 1 (of m wave))]
+      (do (Numbers.clear! l)
+          (when (<= next (Waves.length (of m waves)))
+            (let [wave (Waves.at (of m waves) (- next 1))]
+              (for [i @(Wave.from &wave) (+ @(Wave.from &wave) @(Wave.count &wave))]
+                (let [g (Groups.at (of m groups) i) many (cast Float64 (many-of m &g players)) at 0]
+                  (do (while (and (< at (Numbers.length l)) (/= (Numbers.at l at) @(Group.kind &g))) (set! at (+ at 2)))
+                      (if (< at (Numbers.length l))
+                        (Numbers.put! l (+ at 1) (+ (Numbers.at l (+ at 1)) many))
+                        (do (Numbers.push! l @(Group.kind &g)) (Numbers.push! l many))))))))
+          l)))
+
+  (export-all waves_ create destroy rule-names set-rules! group-names forget-waves! add-wave! set-lives!
+    next! restart! step! born! died! leaked! keep! wait! receive! take-lives!
+    phase-now wave-now seconds-left lives-left lives-most out-now to-come state-of preview))

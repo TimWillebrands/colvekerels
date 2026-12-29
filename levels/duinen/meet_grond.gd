@@ -18,9 +18,15 @@ func _measure() -> void:
 	for field in get_nodes_in_group(&"veld"):
 		if not bool(field.get(&"solid")) or bool(field.get(&"hole") != Vector2.ZERO):
 			continue
+		var corner: Vector3 = field.global_position - Vector3(field.size.x, 0.0, field.size.y) * 0.5
+		var nx := int(round(field.size.x / field.cell)) + 1
+		var nz := int(round(field.size.y / field.cell)) + 1
+		var heights := []
+		for z in nz:
+			for x in nx:
+				heights.append(field.ground_at(corner + Vector3(x, 0.0, z) * field.cell) - corner.y)
 		var out := FileAccess.open(args[1], FileAccess.WRITE)
 		out.store_string(JSON.stringify({
-			"nx": field._grid.x, "nz": field._grid.y, "cell": field.cell, "x": field.global_position.x - field.size.x * 0.5,
-			"y": field.global_position.y, "z": field.global_position.z - field.size.y * 0.5, "heights": Array(field._ground)}))
+			"nx": nx, "nz": nz, "cell": field.cell, "x": corner.x, "y": corner.y, "z": corner.z, "heights": heights}))
 		break
 	quit()

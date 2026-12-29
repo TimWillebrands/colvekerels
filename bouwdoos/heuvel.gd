@@ -31,16 +31,3 @@ extends Landvorm
 	set(value):
 		rounding = value
 		_changed()
-
-
-func shape_at(point: Vector3) -> Vector2:
-	var local := global_transform.affine_inverse() * Vector3(point.x, global_position.y, point.z)
-	var d := Vector2(local.x, local.z / roundness).length()
-	if d >= radius:
-		return Vector2.ZERO
-	return Vector2(height, slope((radius - d) / maxf(radius - top, 0.01), rounding))
-
-
-func bounds() -> Rect2:
-	var middle := Vector2(global_position.x, global_position.z)
-	return Rect2(middle - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)

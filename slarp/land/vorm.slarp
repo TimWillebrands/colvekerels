@@ -1,0 +1,166 @@
+; The shapes of the land, seen from above: a hill, a dike and rolling ground.
+; Their numbers are the exports of bouwdoos/heuvel.gd, dijk.gd and golving.gd,
+; which tell what each of them does. Places are metres in the world.
+(include "../basis.slarp")
+
+(defmodule Vorm
+  (use Basis)
+  (private slope nothing hill-at dike-at roll-at around)
+
+  (def HILL 0) (def DIKE 1) (def ROLL 2)
+  ; Landvorm.Meets
+  (def ADD 0) (def HIGHEST 1) (def LEVEL 2)
+
+  ; x y z: the origin of the node. xx xz zx zz: from the world to its own x and z.
+  (defrow Place x y z xx xz zx zz meets sand worn)
+  (defrow Hill radius roundness height top rounding)
+  (defrow Dike height crest angle_left angle_right ends rounding)
+  (defrow Roll radius height wave random_seed)
+
+  (deftype Box [left Float64 back Float64 right Float64 front Float64])
+  ; `line`: a dike's, a point every `step` metres.
+  (deftype Form [kind Int place Place hill Hill dike Dike roll Roll
+                 line (Ptr Vec) points Int step Float64 box Box])
+  ; A form at one place: its height, and how much of it counts, 0 to 1.
+  (deftype Spot [height Float64 share Float64])
+
+  ; Whether rows of these lengths make a form.
+  (sig fits? (Fn [Int Int Int Int] Bool))
+  (defn fits? [kind place numbers bytes]
+    (all (= place (Place.field-count)) (= (mod bytes 12) 0)
+         (cond (= kind HILL) (= numbers (Hill.field-count)) (= kind DIKE) (= numbers (Dike.field-count))
+               (= kind ROLL) (= numbers (Roll.field-count)) false)))
+
+  ; `line` holds `bytes` bytes: three Float32 for every point.
+  (sig read-line (Fn [(Ptr Byte) Int] (Ptr Vec)))
+  (defn read-line [line bytes]
+    (let [n (/ bytes 12) from (Pointer.at Float32 (Pointer.address line)) points (buffer Vec n)
+          real (fn [i] (cast Float64 (Pointer.get from i)))]
+      (do (for [i 0 n]
+            (let [at (* 3 i)] (Pointer.set! points i (vec (real at) (real (+ at 1)) (real (+ at 2))))))
+          points)))
+
+  (def none (static Float64 8))
+  (sig make (Fn [Int (Ptr Float64) (Ptr Float64) (Ptr Byte) Int Float64] Form))
+  (defn make [kind place numbers line bytes step]
+    (let [form (Form.init kind (Place.read place)
+                 (Hill.read (if (= kind HILL) numbers none)) (Dike.read (if (= kind DIKE) numbers none))
+                 (Roll.read (if (= kind ROLL) numbers none))
+                 (read-line line bytes) (/ bytes 12) step (Box.init 0.0 0.0 0.0 0.0))]
+      (do (Form.set-box! &form (around &form)) form)))
+  (sig free (Fn [(Ref Form)] Unit))
+  (defn free [f] (release @(Form.line f)))
+
+  ; Outside this box the form counts for nothing.
+  (sig around (Fn [(Ref Form)] Box))
+  (defn around [f]
+    (let [p (Form.place f) kind @(Form.kind f)
+          circle (fn [radius] (Box.init (- @(Place.x p) radius) (- @(Place.z p) radius)
+                                        (+ @(Place.x p) radius) (+ @(Place.z p) radius)))]
+      (cond (= kind HILL) (circle @(Hill.radius (Form.hill f)))
+            (= kind ROLL) (circle @(Roll.radius (Form.roll f)))
+            (< @(Form.points f) 2) (Box.init 0.0 0.0 0.0 0.0)
+            (let [d (Form.dike f) highest 0.0 left 1.0e30 back 1.0e30 right -1.0e30 front -1.0e30]
+              (do (for [i 0 @(Form.points f)]
+                    (let [q (Pointer.get @(Form.line f) i)]
+                      (do (set! left (min left @(Vec.x &q))) (set! right (max right @(Vec.x &q)))
+                          (set! back (min back @(Vec.z &q))) (set! front (max front @(Vec.z &q)))
+                          (set! highest (max highest (abs (sum @(Dike.height d) @(Vec.y &q) (- 0.0 @(Place.y p)))))))))
+                  (let [side (+ (/ @(Dike.crest d) 2.0)
+                                (/ highest (tan (radians (min @(Dike.angle_left d) @(Dike.angle_right d))))))]
+                    (Box.init (- left side) (- back side) (+ right side) (+ front side))))))))
+
+  ; A slope from 0 at its foot to 1 at its top: straight, or rounded off.
+  (sig slope (Fn [Float64 Float64] Float64))
+  (defn slope [t rounding] (mix (clamp t 0.0 1.0) (smooth 0.0 1.0 t) rounding))
+  (sig nothing (Fn [] Spot))
+  (defn nothing [] (Spot.init 0.0 0.0))
+
+  (sig hill-at (Fn [(Ref Form) Float64 Float64] Spot))
+  (defn hill-at [f x z]
+    (let [p (Form.place f) h (Form.hill f) dx (- x @(Place.x p)) dz (- z @(Place.z p))
+          u (+ (* @(Place.xx p) dx) (* @(Place.xz p) dz))
+          v (/ (+ (* @(Place.zx p) dx) (* @(Place.zz p) dz)) @(Hill.roundness h))
+          d (sqrt (+ (* u u) (* v v))) radius @(Hill.radius h)]
+      (if (>= d radius)
+        (nothing)
+        (Spot.init @(Hill.height h)
+          (slope (/ (- radius d) (max (- radius @(Hill.top h)) 0.01)) @(Hill.rounding h))))))
+
+  (sig dike-at (Fn [(Ref Form) Float64 Float64] Spot))
+  (defn dike-at [f x z]
+    (let [line @(Form.line f) last (- @(Form.points f) 1) here (vec x 0.0 z) d (Form.dike f)
+          best 1.0e30 found 0 share 0.0 side 0.0]
+      (if (< last 1)
+        (nothing)
+        (do ; every fourth point first, then the pieces around the nearest
+            (let [i 0]
+              (while (<= i last)
+                (let [q (Pointer.get line i) far (flat-distance-squared &here &q)]
+                  (do (when (< far best) (do (set! best far) (set! found i)))
+                      (set! i (+ i 4))))))
+            (set! best 1.0e30)
+            (for [i (Int.max (- found 4) 0) (Int.min (+ found 4) last)]
+              (let [a (Pointer.get line i) b (Pointer.get line (+ i 1))
+                    wx (- @(Vec.x &b) @(Vec.x &a)) wz (- @(Vec.z &b) @(Vec.z &a))
+                    ax (- x @(Vec.x &a)) az (- z @(Vec.z &a))
+                    t (clamp (/ (+ (* ax wx) (* az wz)) (max (+ (* wx wx) (* wz wz)) 0.000001)) 0.0 1.0)
+                    ox (- ax (* wx t)) oz (- az (* wz t)) far (+ (* ox ox) (* oz oz))]
+                (when (< far best)
+                  (do (set! best far) (set! found i) (set! share t) (set! side (- (* wx oz) (* wz ox)))))))
+            (let [a (Pointer.get line found) b (Pointer.get line (+ found 1))
+                  along (* (+ (cast Float64 found) share) @(Form.step f))
+                  left (- (* (cast Float64 last) @(Form.step f)) along)
+                  drawn (- (mix @(Vec.y &a) @(Vec.y &b) share) @(Place.y (Form.place f)))
+                  ends @(Dike.ends d)
+                  top (* (+ @(Dike.height d) drawn) (if (> ends 0.0) (smooth 0.0 ends (min along left)) 1.0))
+                  foot (/ (abs top) (tan (radians (if (> side 0.0) @(Dike.angle_right d) @(Dike.angle_left d)))))
+                  off (max (- (sqrt best) (/ @(Dike.crest d) 2.0)) 0.0)]
+              (if (>= off foot) (nothing) (Spot.init top (slope (- 1.0 (/ off foot)) @(Dike.rounding d)))))))))
+
+  ; Four slow waves that never line up.
+  (sig roll-at (Fn [(Ref Form) Float64 Float64] Spot))
+  (defn roll-at [f x z]
+    (let [p (Form.place f) r (Form.roll f) dx (- x @(Place.x p)) dz (- z @(Place.z p))
+          away (sqrt (+ (* dx dx) (* dz dz))) radius @(Roll.radius r)
+          k (/ TAU @(Roll.wave r)) s (* 1.7 @(Roll.random_seed r))]
+      (if (>= away radius)
+        (nothing)
+        (let [up (sum (sin (+ (* k (+ (* x 0.92) (* z 0.39))) s))
+                      (sin (+ (* (* k 0.83) (- (* z 0.88) (* x 0.47))) (* s 2.3)))
+                      (* 0.6 (sin (+ (* (* k 1.71) (- (* x 0.31) (* z 0.95))) (* s 3.1))))
+                      (* 0.5 (sin (+ (* (* k 2.13) (+ (* x 0.83) (* z 0.56))) (* s 0.7)))))]
+          (Spot.init (* (+ (/ up 6.2) 0.5) @(Roll.height r)) (smooth radius (* 0.75 radius) away))))))
+
+  (sig at (Fn [(Ref Form) Float64 Float64] Spot))
+  (defn at [f x z]
+    (let [kind @(Form.kind f)]
+      (cond (= kind HILL) (hill-at f x z) (= kind DIKE) (dike-at f x z) (roll-at f x z))))
+  ; Whether at least this share of the form stands at a place.
+  (sig covers? (Fn [(Ref Form) Float64 Float64 Float64] Bool))
+  (defn covers? [f x z from]
+    (let [b (Form.box f)]
+      (if (all (>= x @(Box.left b)) (>= z @(Box.back b)) (< x @(Box.right b)) (< z @(Box.front b)))
+        (let [spot (at f x z)] (>= @(Spot.share &spot) from))
+        false)))
+
+  ; --- one form on its own, for a node that tells what it covers -------------
+
+  (deftype Lone [form Form])
+  (sig create (Fn [] (Ptr Lone)))
+  (defn create []
+    (let [p (buffer Lone 1)] (do (Pointer.set! p 0 (Lone.init (make HILL none none (Pointer.at Byte 0) 0 0.0))) p)))
+  (sig destroy (Fn [(Ptr Lone)] Unit))
+  (defn destroy [p] (let [lone (Pointer.get p 0)] (do (free (Lone.form &lone)) (release p))))
+  (sig place-names (Fn [(Ref Lone)] (Ptr Byte)))
+  (defn place-names [l] (Place.names))
+  (sig form-names (Fn [(Ref Lone) Int] (Ptr Byte)))
+  (defn form-names [l kind] (cond (= kind HILL) (Hill.names) (= kind DIKE) (Dike.names) (Roll.names)))
+  (sig shape! (Fn [(Ref Lone) Int (Ptr Float64) Int (Ptr Float64) Int (Ptr Byte) Int Float64] Bool))
+  (defn shape! [l kind place places numbers count line bytes step]
+    (if (fits? kind places count bytes)
+      (do (free (Lone.form l)) (Lone.set-form! l (make kind place numbers line bytes step)) true)
+      false))
+  (sig stands? (Fn [(Ref Lone) Float64 Float64 Float64 Float64] Bool))
+  (defn stands? [l x y z from] (covers? (Lone.form l) x z from))
+  (export-all vorm_ create destroy place-names form-names shape! stands?))

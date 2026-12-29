@@ -1,0 +1,386 @@
+; The ground of a level as numbers: a field of points with the shapes of the
+; land in it, levelled along its roads, worn beside them and sunk under its
+; water. bouwdoos/veld.gd tells what a level maker may expect of it.
+;
+; Tell it everything first: `lay-out!`, then the forms, roads and water, in the
+; order of the level. `settle!` makes the ground. After that ask for heights,
+; the rise of a road and the mesh.
+;
+; Places are metres in the field: x and z from its middle, y up from its height.
+; A form is placed in the world instead. A line is a row of three Float32 for
+; each point, `per-metre` points a metre from its start to the first whole metre
+; at or past its end.
+(include "../basis.slarp")
+(include "vorm.slarp")
+
+(defmodule Land
+  (use Basis)
+  (private FAR none forget! points-of trace! height-in read-rise! deck-at put-decks! even! rise-at level! wear! dig!
+           real! block-size blocks-along span)
+
+  ; cell .. solid, hole: exports of veld.gd. left back: its first point. x y z:
+  ; its middle in the world. block: metres of a side of a piece of the mesh, or 0
+  ; for one piece.
+  (defrow Rules cell sand wear_width dam_under_roads solid left back x y z hole_x hole_z block)
+  (defrow Road width shoulder even_out follows_ground wades)         ; exports of pad.gd
+  (defrow Water width depth bank)                                    ; exports of sloot.gd
+
+  ; `decks`: a value per metre, how high a bridge lies above the line there, or
+  ; less than NO-DECK. `rise`: the same for the ground, the answer of `settle!`.
+  (deftype Way [road Road length Float64 line (Ptr Vec) decks (Ptr Numbers.List) rise (Ptr Numbers.List)])
+  (deftype Stream [water Water length Float64 line (Ptr Vec)])
+  (list-of Ways Way) (list-of Streams Stream)
+  (def NO-DECK -1.0e30)
+  (def FAR 1.0e30)
+
+  (deftype Field [
+    nx Int nz Int rules Rules
+    hills Bool                        ; a form was laid
+    ; a value for every point, row by row from the back to the front
+    ground (Ptr Numbers.List) sandy (Ptr Numbers.List) wear (Ptr Numbers.List) wet (Ptr Numbers.List)
+    road (Ptr Numbers.List)           ; metres to the edge of the nearest road, below 0 on it
+    near (Ptr Numbers.List) along (Ptr Numbers.List)                 ; the answer of `trace!`
+    ways (Ptr Ways.List) streams (Ptr Streams.List)
+    scratch (Ptr Numbers.List) bytes (Ptr Bytes.List)])
+
+  (defmacro of [f name] `@(%(Symbol.concat 'Field. name) %f))
+  (defmacro rule [f name] `@(%(Symbol.concat 'Rules. name) (Field.rules %f)))
+  (defmacro on? [x] `(/= %x 0.0))
+
+  (def none (static Float64 16))
+  (sig create (Fn [] (Ptr Field)))
+  (defn create []
+    (let [p (buffer Field 1)]
+      (do (Pointer.set! p 0 (Field.init 0 0 (Rules.read none) false
+            (Numbers.make 0) (Numbers.make 0) (Numbers.make 0) (Numbers.make 0) (Numbers.make 0)
+            (Numbers.make 0) (Numbers.make 0) (Ways.make 4) (Streams.make 4) (Numbers.make 0) (Bytes.make 0)))
+          p)))
+  (sig destroy (Fn [(Ptr Field)] Unit))
+  (defn destroy [p]
+    (let [field (Pointer.get p 0) f &field]
+      (do (forget! f)
+          (Numbers.free (of f ground)) (Numbers.free (of f sandy)) (Numbers.free (of f wear)) (Numbers.free (of f wet))
+          (Numbers.free (of f road)) (Numbers.free (of f near)) (Numbers.free (of f along))
+          (Ways.free (of f ways)) (Streams.free (of f streams)) (Numbers.free (of f scratch)) (Bytes.free (of f bytes))
+          (release p))))
+  (sig forget! (Fn [(Ref Field)] Unit))
+  (defn forget! [f]
+    (do (for [i 0 (Ways.length (of f ways))]
+          (let [w (Ways.at (of f ways) i)]
+            (do (release @(Way.line &w)) (Numbers.free @(Way.decks &w)) (Numbers.free @(Way.rise &w)))))
+        (for [i 0 (Streams.length (of f streams))]
+          (let [s (Streams.at (of f streams) i)] (release @(Stream.line &s))))
+        (Ways.clear! (of f ways)) (Streams.clear! (of f streams))))
+
+  ; --- what the level says ---------------------------------------------------
+
+  (sig rule-names (Fn [(Ref Field)] (Ptr Byte)))
+  (defn rule-names [f] (Rules.names))
+  (sig road-names (Fn [(Ref Field)] (Ptr Byte)))
+  (defn road-names [f] (Road.names))
+  (sig water-names (Fn [(Ref Field)] (Ptr Byte)))
+  (defn water-names [f] (Water.names))
+
+  ; A new flat field of nx by nz points, without forms, roads or water.
+  (sig lay-out! (Fn [(Ref Field) Int Int (Ptr Float64) Int] Bool))
+  (defn lay-out! [f nx nz row count]
+    (if (any (< nx 2) (< nz 2) (/= count (Rules.field-count)))
+      false
+      (let [rules (Rules.read row) sand @(Rules.sand &rules) n (* nx nz)]
+        (if (<= @(Rules.cell &rules) 0.0)
+          false
+          (do (forget! f)
+              (Field.set-nx! f nx) (Field.set-nz! f nz) (Field.set-rules! f rules) (Field.set-hills! f false)
+              (Numbers.fill! (of f ground) n 0.0) (Numbers.fill! (of f sandy) n sand)
+              (Numbers.fill! (of f wear) n 0.0) (Numbers.fill! (of f wet) n 0.0) (Numbers.fill! (of f road) n FAR)
+              true)))))
+
+  ; Lays one shape over the ground as it is now.
+  (sig lay! (Fn [(Ref Field) Int (Ptr Float64) Int (Ptr Float64) Int (Ptr Byte) Int Float64] Bool))
+  (defn lay! [f kind place places numbers count line bytes step]
+    (if (not (Vorm.fits? kind places count bytes))
+      false
+      (let [form (Vorm.make kind place numbers line bytes step) box (Vorm.Form.box &form) p (Vorm.Form.place &form)
+            nx (of f nx) nz (of f nz) cell (rule f cell) up (- @(Vorm.Place.y p) (rule f y))
+            west (+ (rule f x) (rule f left)) north (+ (rule f z) (rule f back))
+            meets (cast Int @(Vorm.Place.meets p)) sand @(Vorm.Place.sand p) worn @(Vorm.Place.worn p)
+            ground (Numbers.data (of f ground)) sandy (Numbers.data (of f sandy)) wear (Numbers.data (of f wear))
+            first (fn [metres] (Int.max (cast Int (floor (/ metres cell))) 0))
+            last (fn [metres most] (Int.min (cast Int (ceil (/ metres cell))) most))]
+        (do (Field.set-hills! f true)
+            (for [gz (first (- @(Vorm.Box.back box) north)) (+ 1 (last (- @(Vorm.Box.front box) north) (- nz 1)))]
+              (for [gx (first (- @(Vorm.Box.left box) west)) (+ 1 (last (- @(Vorm.Box.right box) west) (- nx 1)))]
+                (let [spot (Vorm.at &form (+ west (* (cast Float64 gx) cell)) (+ north (* (cast Float64 gz) cell)))
+                      share @(Vorm.Spot.share &spot) high @(Vorm.Spot.height &spot)
+                      i (+ (* gz nx) gx) before (Pointer.get ground i)
+                      after (cond (= meets Vorm.ADD) (+ before (* high share))
+                                  (= meets Vorm.HIGHEST) (max before (+ up (* high share)))
+                                  (mix before (+ up high) share))]
+                  ; a dune under a higher one leaves no mark
+                  (when (and (> share 0.0) (or (/= meets Vorm.HIGHEST) (> after before)))
+                    (let [paint (smooth 0.0 0.35 share)]
+                      (do (Pointer.set! ground i after)
+                          (when (or (/= meets Vorm.ADD) (> sand 0.0))
+                            (Pointer.set! sandy i (mix (Pointer.get sandy i) sand paint)))
+                          (Pointer.set! wear i (max (Pointer.get wear i) (* worn paint)))))))))
+            (Vorm.free &form)
+            true))))
+
+  ; Points a line has per metre: at least two in every cell.
+  (sig per-metre (Fn [(Ref Field)] Int))
+  (defn per-metre [f] (cast Int (ceil (/ 2.0 (rule f cell)))))
+  ; How many points a line of this many metres has.
+  (sig points-of (Fn [(Ref Field) Float64] Int))
+  (defn points-of [f length] (+ 1 (* (cast Int (ceil length)) (per-metre f))))
+
+  ; A road and, for every metre of it, its deck.
+  (sig add-road! (Fn [(Ref Field) (Ptr Float64) Int Float64 (Ptr Byte) Int (Ptr Float64) Int] Bool))
+  (defn add-road! [f row count length line bytes decks metres]
+    (if (any (/= count (Road.field-count)) (/= bytes (* 12 (points-of f length))) (/= metres (+ 1 (cast Int (ceil length)))))
+      false
+      (let [own (Numbers.make metres)]
+        (do (for [i 0 metres] (Numbers.push! own (Pointer.get decks i)))
+            (Ways.push! (of f ways) (Way.init (Road.read row) length (Vorm.read-line line bytes) own (Numbers.make metres)))
+            true))))
+  (sig add-water! (Fn [(Ref Field) (Ptr Float64) Int Float64 (Ptr Byte) Int] Bool))
+  (defn add-water! [f row count length line bytes]
+    (if (any (/= count (Water.field-count)) (/= bytes (* 12 (points-of f length))))
+      false
+      (do (Streams.push! (of f streams) (Stream.init (Water.read row) length (Vorm.read-line line bytes))) true)))
+
+  ; --- making the ground -----------------------------------------------------
+
+  ; For every point of the field within `reach` of a line: the square of its
+  ; distance in `near` and, in `along`, how many metres along the line that is.
+  ; `near` is FAR for the rest.
+  (sig trace! (Fn [(Ref Field) (Ptr Vec) Float64 Float64] Unit))
+  (defn trace! [f line length reach]
+    (let [nx (of f nx) nz (of f nz) cell (rule f cell) per (cast Float64 (per-metre f)) most (* reach reach)]
+      (do (Numbers.fill! (of f near) (* nx nz) FAR) (Numbers.resize! (of f along) (* nx nz))
+          (let [near (Numbers.data (of f near)) along (Numbers.data (of f along))]
+            (for [n 0 (+ 1 (cast Int (floor (* length per))))]
+              (let [p (Pointer.get line n) x (- @(Vec.x &p) (rule f left)) z (- @(Vec.z &p) (rule f back))
+                    metres (/ (cast Float64 n) per)]
+                (for [gz (Int.max 0 (cast Int (/ (- z reach) cell))) (Int.min nz (+ 2 (cast Int (/ (+ z reach) cell))))]
+                  (let [dz (- (* (cast Float64 gz) cell) z) left (- most (* dz dz))]
+                    (when (>= left 0.0)
+                      (let [side (sqrt left)]
+                        (for [gx (Int.max 0 (cast Int (/ (- x side) cell))) (Int.min nx (+ 2 (cast Int (/ (+ x side) cell))))]
+                          (let [dx (- (* (cast Float64 gx) cell) x) far (+ (* dx dx) (* dz dz)) i (+ (* gz nx) gx)]
+                            (when (and (<= far most) (< far (Pointer.get near i)))
+                              (do (Pointer.set! near i far) (Pointer.set! along i metres)))))))))))))))
+
+  ; The ground between its points, at a place in the field; at its edge for a
+  ; place outside it.
+  (sig height-in (Fn [(Ref Field) Float64 Float64] Float64))
+  (defn height-in [f x z]
+    (let [nx (of f nx) nz (of f nz) ground (Numbers.data (of f ground))
+          u (clamp (/ (- x (rule f left)) (rule f cell)) 0.0 (cast Float64 (- nx 1)))
+          v (clamp (/ (- z (rule f back)) (rule f cell)) 0.0 (cast Float64 (- nz 1)))
+          gx (Int.min (cast Int u) (- nx 2)) gz (Int.min (cast Int v) (- nz 2)) i (+ (* gz nx) gx)
+          s (- u (cast Float64 gx)) t (- v (cast Float64 gz))]
+      (mix (mix (Pointer.get ground i) (Pointer.get ground (+ i 1)) s)
+           (mix (Pointer.get ground (+ i nx)) (Pointer.get ground (+ i (+ nx 1))) s) t)))
+
+  ; The ground under a road, for every metre.
+  (sig read-rise! (Fn [(Ref Field) (Ref Way)] Unit))
+  (defn read-rise! [f w]
+    (let [rise @(Way.rise w)]
+      (do (Numbers.clear! rise)
+          (for [i 0 (Numbers.length @(Way.decks w))]
+            (let [p (Pointer.get @(Way.line w) (* i (per-metre f)))]
+              (Numbers.push! rise (- (height-in f @(Vec.x &p) @(Vec.z &p)) @(Vec.y &p))))))))
+  (sig deck-at (Fn [(Ref Way) Int] Float64))
+  (defn deck-at [w i] (Numbers.at @(Way.decks w) (Int.min i (- (Numbers.length @(Way.decks w)) 1))))
+  (sig put-decks! (Fn [(Ref Way)] Unit))
+  (defn put-decks! [w]
+    (for [i 0 (Numbers.length @(Way.decks w))]
+      (when (> (deck-at w i) NO-DECK) (Numbers.put! @(Way.rise w) i (deck-at w i)))))
+  ; A running mean over `reach` values on both sides. Near an end it reaches less
+  ; far, as far to one side as to the other, so the ends stay where they are.
+  (sig even! (Fn [(Ref Field) (Ptr Numbers.List) Int] Unit))
+  (defn even! [f values reach]
+    (let [n (Numbers.length values) out (of f scratch)]
+      (do (Numbers.clear! out)
+          (for [i 0 n]
+            (let [side (Int.min reach (Int.min i (- (- n 1) i))) total 0.0]
+              (do (for [k (- i side) (+ i (+ side 1))] (set! total (+ total (Numbers.at values k))))
+                  (Numbers.push! out (/ total (cast Float64 (+ 1 (* 2 side))))))))
+          (for [i 0 n] (Numbers.put! values i (Numbers.at out i))))))
+  (sig rise-at (Fn [(Ptr Numbers.List) Float64] Float64))
+  (defn rise-at [rise metres]
+    (let [last (- (Numbers.length rise) 1) i (Int.min (cast Int metres) last)]
+      (mix (Numbers.at rise i) (Numbers.at rise (Int.min (+ i 1) last)) (- metres (cast Float64 i)))))
+
+  ; Makes the ground level across every road that follows it.
+  (sig level! (Fn [(Ref Field)] Unit))
+  (defn level! [f]
+    (do (for [i 0 (Ways.length (of f ways))]
+          (let [way (Ways.at (of f ways) i) w &way r (Way.road w) rise @(Way.rise w)]
+            (when (on? @(Road.follows_ground r))
+              (let [half (+ (/ @(Road.width r) 2.0) (rule f cell)) edge (+ half @(Road.shoulder r))
+                    reach (rounded (/ @(Road.even_out r) 2.0))]
+                (do (read-rise! f w)
+                    ; twice, or it has a kink where a slope begins
+                    (even! f rise reach) (even! f rise reach)
+                    (put-decks! w)
+                    (trace! f @(Way.line w) @(Way.length w) edge)
+                    (let [ground (Numbers.data (of f ground)) near (Numbers.data (of f near)) along (Numbers.data (of f along))]
+                      (for [n 0 (Numbers.length (of f ground))]
+                        (when (< (Pointer.get near n) FAR)
+                          (let [metres (Pointer.get along n) m (cast Int metres)]
+                            ; the land under a bridge stays as it is
+                            (unless (or (> (deck-at w m) NO-DECK) (> (deck-at w (+ m 1)) NO-DECK))
+                              (Pointer.set! ground n
+                                (mix (rise-at rise metres) (Pointer.get ground n)
+                                     (smooth half edge (sqrt (Pointer.get near n)))))))))))))))
+        ; where roads run together the last one counts: read them all again
+        (for [i 0 (Ways.length (of f ways))]
+          (let [way (Ways.at (of f ways) i)]
+            (when (on? @(Road.follows_ground (Way.road &way))) (do (read-rise! f &way) (put-decks! &way)))))))
+
+  ; Trodden earth beside every road.
+  (sig wear! (Fn [(Ref Field)] Unit))
+  (defn wear! [f]
+    (for [i 0 (Ways.length (of f ways))]
+      (let [way (Ways.at (of f ways) i) half (/ @(Road.width (Way.road &way)) 2.0) beside (rule f wear_width)]
+        (do (trace! f @(Way.line &way) @(Way.length &way) (sum half beside (rule f cell)))
+            (let [near (Numbers.data (of f near)) road (Numbers.data (of f road)) wear (Numbers.data (of f wear))]
+              (for [n 0 (Numbers.length (of f near))]
+                (when (< (Pointer.get near n) FAR)
+                  (let [edge (- (sqrt (Pointer.get near n)) half)]
+                    (do (Pointer.set! road n (min (Pointer.get road n) edge))
+                        (when (> beside 0.0)
+                          (Pointer.set! wear n (max (Pointer.get wear n) (clamp (- 1.0 (/ edge beside)) 0.0 1.0)))))))))))))
+
+  ; Sinks the ground along all water: the deepest counts. With a dam it stays up
+  ; under a road.
+  (sig dig! (Fn [(Ref Field)] Unit))
+  (defn dig! [f]
+    (do (Numbers.fill! (of f scratch) (Numbers.length (of f ground)) 0.0)
+        (let [low (Numbers.data (of f scratch)) wet (Numbers.data (of f wet))
+              ground (Numbers.data (of f ground)) road (Numbers.data (of f road))]
+          (do (for [i 0 (Streams.length (of f streams))]
+                (let [stream (Streams.at (of f streams) i) water (Stream.water &stream)
+                      depth @(Water.depth water) bank @(Water.bank water)
+                      half (/ @(Water.width water) 2.0) edge (+ half bank)]
+                  (do (trace! f @(Stream.line &stream) @(Stream.length &stream) (+ edge 1.5))
+                      (let [near (Numbers.data (of f near))]
+                        (for [n 0 (Numbers.length (of f near))]
+                          (when (< (Pointer.get near n) FAR)
+                            (let [far (sqrt (Pointer.get near n))
+                                  sunk (cond (<= far half) depth (>= far edge) 0.0
+                                             (* depth (- 1.0 (smooth half edge far))))]
+                              (do (Pointer.set! low n (max (Pointer.get low n) sunk))
+                                  (Pointer.set! wet n (max (Pointer.get wet n) (clamp (- 1.0 (/ (- far edge) 1.5)) 0.0 1.0)))))))))))
+              (for [n 0 (Numbers.length (of f ground))]
+                (let [dam (if (on? (rule f dam_under_roads)) (smooth 0.5 1.5 (Pointer.get road n)) 1.0)]
+                  (Pointer.set! ground n (- (Pointer.get ground n) (* dam (Pointer.get low n))))))))))
+
+  (sig settle! (Fn [(Ref Field)] Unit))
+  (defn settle! [f]
+    (let [rises (and (of f hills) (on? (rule f solid)))]
+      (do (when rises (level! f))
+          (wear! f)
+          (dig! f)
+          (when rises
+            (for [i 0 (Ways.length (of f ways))]
+              (let [way (Ways.at (of f ways) i)] (when (on? @(Road.wades (Way.road &way))) (read-rise! f &way))))))))
+
+  ; --- questions -------------------------------------------------------------
+
+  ; How far the ground lies above road i, for every metre of it. Empty for a road
+  ; that does not follow the ground, or without hills.
+  (sig rise-of (Fn [(Ref Field) Int] (Ptr Numbers.List)))
+  (defn rise-of [f i]
+    (if (and (>= i 0) (< i (Ways.length (of f ways))))
+      (let [way (Ways.at (of f ways) i)] @(Way.rise &way))
+      (do (Numbers.clear! (of f scratch)) (of f scratch))))
+  (sig height-at (Fn [(Ref Field) Float64 Float64] Float64))
+  (defn height-at [f x z] (if (= (of f nx) 0) 0.0 (height-in f x z)))
+
+  (sig real! (Fn [(Ptr Float32) Int Float64] Unit))
+  (defn real! [p i x] (Pointer.set! p i (cast Float32 x)))
+  ; The heights as Float32 for a HeightMapShape3D of this many points `step`
+  ; metres apart. It is scaled by `step`, so its heights are divided by it.
+  (sig height-map (Fn [(Ref Field) Int Int Float64] (Ptr Bytes.List)))
+  (defn height-map [f width depth step]
+    (let [out (of f bytes) nx (of f nx) nz (of f nz) ground (Numbers.data (of f ground))
+          nearest (fn [i most] (Int.min (rounded (/ (* (cast Float64 i) step) (rule f cell))) (- most 1)))]
+      (do (Bytes.resize! out (* 4 (* width depth)))
+          (let [p (Pointer.at Float32 (Pointer.address (Bytes.data out)))]
+            (for [z 0 depth]
+              (for [x 0 width]
+                (real! p (+ (* z width) x) (/ (Pointer.get ground (+ (* (nearest z nz) nx) (nearest x nx))) step)))))
+          out)))
+
+  ; The mesh comes in square pieces, for a renderer that skips what it does not
+  ; see. Piece b has points x0 to x1 by z0 to z1.
+  (deftype Span [x0 Int x1 Int z0 Int z1 Int])
+  (sig block-size (Fn [(Ref Field)] Float64))
+  (defn block-size [f] (if (> (rule f block) 0.0) (rule f block) 1.0e9))
+  (sig blocks-along (Fn [(Ref Field) Int] Int))
+  (defn blocks-along [f points] (+ 1 (cast Int (/ (* (cast Float64 (- points 2)) (rule f cell)) (block-size f)))))
+  (sig blocks (Fn [(Ref Field)] Int))
+  (defn blocks [f] (* (blocks-along f (of f nx)) (blocks-along f (of f nz))))
+  (sig span (Fn [(Ref Field) Int] Span))
+  (defn span [f b]
+    (let [wide (blocks-along f (of f nx)) size (block-size f)
+          from (fn [i points] (Int.min (- points 1) (cast Int (ceil (/ (* (cast Float64 i) size) (rule f cell))))))
+          bx (mod b wide) bz (/ b wide)]
+      (Span.init (from bx (of f nx)) (from (+ bx 1) (of f nx)) (from bz (of f nz)) (from (+ bz 1) (of f nz)))))
+  ; Runs the body for every point (gx, gz) of piece b, number i of the field, to
+  ; fill its `size` Float32 at p. Gives the bytes.
+  (defmacro each-point [f b size p gx gz i :rest body]
+    `(let [part (span %f %b) wide (+ 1 (- @(Span.x1 &part) @(Span.x0 &part)))
+           deep (+ 1 (- @(Span.z1 &part) @(Span.z0 &part))) out (of %f bytes)]
+       (do (Bytes.resize! out (* 4 (* %size (* wide deep))))
+           (let [floats (Pointer.at Float32 (Pointer.address (Bytes.data out)))]
+             (for [row 0 deep]
+               (for [column 0 wide]
+                 (let [%gx (+ @(Span.x0 &part) column) %gz (+ @(Span.z0 &part) row)
+                       %p (Pointer.add floats (* %size (+ (* row wide) column))) %i (+ (* %gz (of %f nx)) %gx)]
+                   (do %@body)))))
+           out)))
+  (sig vertices (Fn [(Ref Field) Int] (Ptr Bytes.List)))
+  (defn vertices [f b]
+    (each-point f b 3 p gx gz i
+      (real! p 0 (+ (rule f left) (* (cast Float64 gx) (rule f cell))))
+      (real! p 1 (Numbers.at (of f ground) i))
+      (real! p 2 (+ (rule f back) (* (cast Float64 gz) (rule f cell))))))
+  (sig normals (Fn [(Ref Field) Int] (Ptr Bytes.List)))
+  (defn normals [f b]
+    (each-point f b 3 p gx gz i
+      (let [high (fn [x z] (Numbers.at (of f ground) (+ (* z (of f nx)) x)))
+            up (unit &(vec (- (high (Int.max (- gx 1) 0) gz) (high (Int.min (+ gx 1) (- (of f nx) 1)) gz))
+                           (* 2.0 (rule f cell))
+                           (- (high gx (Int.max (- gz 1) 0)) (high gx (Int.min (+ gz 1) (- (of f nz) 1)))))
+                     &(vec 0.0 1.0 0.0))]
+        (do (real! p 0 @(Vec.x &up)) (real! p 1 @(Vec.y &up)) (real! p 2 @(Vec.z &up))))))
+  ; What the shader paints with: red worn, green wet, blue sandy.
+  (sig colours (Fn [(Ref Field) Int] (Ptr Bytes.List)))
+  (defn colours [f b]
+    (each-point f b 4 p gx gz i
+      (real! p 0 (Numbers.at (of f wear) i)) (real! p 1 (Numbers.at (of f wet) i))
+      (real! p 2 (Numbers.at (of f sandy) i)) (real! p 3 1.0)))
+  ; Int32 numbers of points, three for each triangle. Empty inside the hole.
+  (sig triangles (Fn [(Ref Field) Int] (Ptr Bytes.List)))
+  (defn triangles [f b]
+    (let [part (span f b) x0 @(Span.x0 &part) x1 @(Span.x1 &part) z0 @(Span.z0 &part) z1 @(Span.z1 &part)
+          out (of f bytes) n 0 wide (+ 1 (- x1 x0)) hx (/ (rule f hole_x) 2.0) hz (/ (rule f hole_z) 2.0)
+          within (fn [g from half]
+                   (<= (max (abs (+ from (* (cast Float64 g) (rule f cell)))) (abs (+ from (* (cast Float64 (+ g 1)) (rule f cell))))) half))]
+      (do (Bytes.resize! out (* 24 (* (- x1 x0) (- z1 z0))))
+          (let [p (Pointer.at Int32 (Pointer.address (Bytes.data out))) put (fn [k i] (Pointer.set! p k (cast Int32 i)))]
+            (for [gz z0 z1]
+              (for [gx x0 x1]
+                (unless (all (> hx 0.0) (> hz 0.0) (within gx (rule f left) hx) (within gz (rule f back) hz))
+                  (let [a (+ (* (- gz z0) wide) (- gx x0)) c (+ a wide)]
+                    (do (put n a) (put (+ n 1) (+ a 1)) (put (+ n 2) c)
+                        (put (+ n 3) (+ a 1)) (put (+ n 4) (+ c 1)) (put (+ n 5) c)
+                        (set! n (+ n 6))))))))
+          (Bytes.resize! out (* 4 n))
+          out)))
+
+  (export-all land_ create destroy rule-names road-names water-names lay-out! lay! per-metre
+    add-road! add-water! settle! rise-of height-at height-map blocks vertices normals colours triangles))

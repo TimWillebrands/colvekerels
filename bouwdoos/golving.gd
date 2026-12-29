@@ -29,19 +29,5 @@ extends Landvorm
 		_changed()
 
 
-func shape_at(point: Vector3) -> Vector2:
-	var away := Vector2(point.x - global_position.x, point.z - global_position.z).length()
-	if away >= radius:
-		return Vector2.ZERO
-	var k := TAU / wave
-	var s := float(random_seed) * 1.7
-	# Four slow waves that never line up.
-	var up := sin((point.x * 0.92 + point.z * 0.39) * k + s) \
-			+ sin((point.z * 0.88 - point.x * 0.47) * k * 0.83 + s * 2.3) \
-			+ 0.6 * sin((point.x * 0.31 - point.z * 0.95) * k * 1.71 + s * 3.1) \
-			+ 0.5 * sin((point.x * 0.83 + point.z * 0.56) * k * 2.13 + s * 0.7)
-	return Vector2((up / 6.2 + 0.5) * height, smoothstep(radius, radius * 0.75, away))
-
-
-func bounds() -> Rect2:
-	return Rect2(Vector2(global_position.x, global_position.z) - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
+func _kind() -> Kind:
+	return Kind.ROLL

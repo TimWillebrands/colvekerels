@@ -2,7 +2,8 @@
 
 For who wants to change the game or add to it. Most changes need no code: see
 [Where to change what](#where-to-change-what). Read
-[The seam](#the-seam) before you write a module,
+[The seam](#the-seam) before you write a module, [kern.md](kern.md) before you
+write or change a rule of the game,
 [design.md](design.md) before you change anything a player sees,
 [spelontwerp.md](spelontwerp.md) for the rules of the game and
 [wereld.md](wereld.md) for its story. [Not there yet](#not-there-yet) lists
@@ -743,6 +744,7 @@ core/        the kernel: small, and meant to stay small
   module.gd    base class of every module
   context.gd   what a module is handed: net, bus, services
   bus.gd       local events between modules
+  kern.gd      the door to the core in slarp/
   net/         session, named events, state streams, replicated sets,
 			   host-simulated bodies mirrored on clients
   shell/       the menu, its theme and the view behind it
@@ -753,8 +755,9 @@ addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
-slarp/       rules written in Slarp: geesten/ the spirits, muziek/ the
-			 conductor, godot/ the bridge
+slarp/       the core, rules written in Slarp: geesten/ the spirits, golven/
+			 the waves, land/ the ground, muziek/ the conductor, godot/ the
+			 bridge
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
@@ -1038,45 +1041,48 @@ authority over: kolvers launches the local kolver, ballen pushes the balls.
 
 ## The Slarp core
 
-The conductor of the music and the rules of the spirits (walking, being hit,
-burning, pushes, balls) are written in Slarp. The tricks of the spirits and all
-other modules are GDScript.
+The rules of the game move to Slarp, one system at a time. [kern.md](kern.md) has
+the principles: what belongs in the core, how it talks to Godot and what moves
+next. So far it holds the conductor of the music, the spirits (walking, being
+hit, burning, pushes, balls), the waves of a defence and the ground of a level.
 
-- `slarp/geesten/` and `slarp/muziek/` hold the rules. They take and give
-  numbers and use nothing of Godot, so they also compile to WebAssembly.
+- `slarp/muziek/`, `slarp/geesten/`, `slarp/golven/` and `slarp/land/` hold the
+  rules. They take and give numbers and use nothing of Godot, so they also
+  compile to WebAssembly.
+- `slarp/basis.slarp` has the vectors, lists and rows of numbers that they share.
 - `slarp/godot/brug.slarp` is the bridge: a GDExtension written in Slarp. Its
   head lists the types that a method can take and give.
-- `slarp/spel.slarp` lists the classes and methods that GDScript can call:
-  `SlarpMusic` and `SlarpMobs`.
-- `slarp/basis.slarp` has the vectors, lists and rows of numbers that they share.
+- `slarp/spel.slarp` lists the classes and methods that GDScript can call, such as
+  `SlarpMobs` and `SlarpLand`.
+- `core/kern.gd` is the other side of the door: it makes such a class and fills
+  its rows of numbers.
 
-The module still owns its system. `modules/geesten/geesten.gd` has the exported
+A module still owns its system. `modules/geesten/geesten.gd` has the exported
 numbers, the service, the bus, the network and the bodies. It gives the core its
 numbers, the roads and the positions of the balls, calls `step` once a tick and
 passes the events on. Other modules only see the service "mobs".
 
-To add a number to tune, export it in `geesten.gd` (or `geest_soort.gd` for one
-kind), add the same name to `Rules` (or `Kind`) in `slarp/geesten/geest.slarp`,
-and add a value at that place in `slarp/geesten/wereld_test.slarp`. To add an
-event, number it at `tell!` in `slarp/geesten/wereld.slarp` and add it at the same
-place in `Event` in `geesten.gd`.
+To add a number to tune, export it in the script (`geesten.gd`, `golven.gd`,
+`veld.gd`, a shape of the land) and add the same name to its `defrow` in
+`slarp/`, and a value at that place in the `*_test.slarp`. To add an event, number
+it at `tell!` in the core and add it at the same place in `Event` in the module.
 
 After a change in `slarp/`:
 
 ```sh
-tools/bouw_slarp.sh        # runs the *_test.slarp, then builds every desktop
-tests/alles.sh
+tools/bouw_slarp.sh --toets   # only the *_test.slarp: a fraction of a second
+tests/alles.sh golven         # builds the core if it changed, then this test
+tests/alles.sh                # the same, then every test
+tools/bouw_slarp.sh           # only the build
 ```
 
-The build makes the libraries for macOS, Linux x86-64 and Windows x86-64 in
-`addons/slarp/bin/`. Commit them with the sources, so that nobody needs Slarp to
-play or to work in the editor. It runs on a Mac with Apple silicon; it should
-also run on Linux, but that was not tried. The first run fetches the compiler at
-the commit named in `tools/haal_slarp.sh` and builds it in `build/`. After you
-change that commit, run all tests.
-
-On a system without a library, such as Linux on ARM, there are no spirits and no
-music, and the log says so.
+The build makes the libraries for macOS, Linux (x86-64 and ARM64) and Windows
+x86-64 in `addons/slarp/bin/`. Commit them with the sources, so that nobody needs
+Slarp to play or to work in the editor. Restart the editor to see a new build. It
+runs on a Mac with Apple silicon; it should also run on Linux, but that was not
+tried. The first run fetches the compiler at the commit named in
+`tools/haal_slarp.sh` and builds it in `build/`. After you change that commit, run
+all tests.
 
 ## Network model
 
@@ -1118,12 +1124,11 @@ would have to change for anything competitive.
 
 ## Tests
 
-On macOS the test runner needs Bash 5, GNU find, GNU coreutils and flock.
-With Homebrew, run these commands before the tests in the same shell.
+On macOS the test runner needs Bash 5, GNU find, GNU coreutils and flock. It finds
+those of Homebrew by itself:
 
 ```sh
 brew install bash findutils coreutils flock
-export PATH="$(brew --prefix findutils)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$PATH"
 ```
 
 ```sh
@@ -1132,10 +1137,12 @@ GODOT=/path/to/godot tests/alles.sh loop smoke  # only the tests named
 GODOT=/path/to/godot tests/tweemaal.sh          # twice, and compare the logs
 ```
 
-`tests/alles.sh` runs every test and prints one line per test. The suite
-takes a few minutes, though no test waits for the wall clock (but
-`muziekkamer` and `muziek_net`, which play real music). The two that play a
-whole level, `wiron_spel` and `korpshuis`, take the longest:
+`tests/alles.sh` builds the Slarp core if it changed, lets Godot import what is
+new, runs every test and prints a line as each one ends. The suite takes under a
+minute on a machine with nothing else to do, one test a second or so. The longest
+tests start first. No test waits for the wall clock, but for `muziekkamer` and
+`muziek_net`: they play real music of about half a minute, and the suite cannot be
+faster than they are.
 
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
   per frame, as fast as the machine computes it. So the game must time
@@ -1212,7 +1219,8 @@ expectations follow the scenes' numbers, so tuning does not break them.
   roads.
 - `agenda_module.gd`: the lesson of the first level, point by point.
 - `korpshuis_module.gd`: a scripted kolver takes every way up to the bell and
-  gets away from every place it can stand on.
+  gets away from every place it can stand on. That last part is long and runs
+  beside the rest, as `korpshuis_terug`.
 
 Over the network:
 

@@ -5,6 +5,8 @@
 (include "godot/brug.slarp")
 (include "muziek/sessie.slarp")
 (include "geesten/wereld.slarp")
+(include "golven/golven.slarp")
+(include "land/land.slarp")
 
 ; One performance of the music, used by modules/muziek/dirigent.gd.
 (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
@@ -88,4 +90,64 @@
   (appeared Wereld.appeared! [Int Float64] Unit)
   (wound Wereld.wound! [Int Float64] Unit))
 
-(Brug.library colvekerels_init SlarpMusic SlarpMobs)
+; The course of a defence, used by modules/golven/golven.gd.
+(Brug.class SlarpWaves Golven.Match Golven.create Golven.destroy
+  (rule_names Golven.rule-names [] Text)
+  (set_rules Golven.set-rules! [Floats] Bool)
+  (group_names Golven.group-names [] Text)
+  (forget_waves Golven.forget-waves! [] Unit)
+  (add_wave Golven.add-wave! [Float64 Floats] Bool)
+  (set_lives Golven.set-lives! [Int] Bool)
+  ; the host's match; these four give events
+  (step Golven.step! [Float64 Int Float64] Floats)
+  (next Golven.next! [Int Float64] Floats)
+  (restart Golven.restart! [Int] Floats)
+  (leaked Golven.leaked! [Int Int] Floats)
+  (born Golven.born! [Int] Unit)
+  (died Golven.died! [Int] Unit)
+  (keep Golven.keep! [Floats] Unit)
+  ; a client
+  (wait Golven.wait! [Float64] Unit)
+  (receive Golven.receive! [Floats] Bool)
+  (take_lives Golven.take-lives! [Int] Unit)
+  ; questions
+  (phase Golven.phase-now [] Int)
+  (wave Golven.wave-now [] Int)
+  (seconds Golven.seconds-left [] Float64)
+  (lives Golven.lives-left [] Int)
+  (lives_max Golven.lives-most [] Int)
+  (out Golven.out-now [] Int)
+  (to_come Golven.to-come [] Int)
+  (state Golven.state-of [] Floats)
+  (preview Golven.preview [Int] Floats))
+
+; The ground of a level, used by bouwdoos/veld.gd.
+(Brug.class SlarpLand Land.Field Land.create Land.destroy
+  (rule_names Land.rule-names [] Text)
+  (lay_out Land.lay-out! [Int Int Floats] Bool)
+  ; what lies in it
+  (lay Land.lay! [Int Floats Floats Bytes Float64] Bool)
+  (per_metre Land.per-metre [] Int)
+  (road_names Land.road-names [] Text)
+  (add_road Land.add-road! [Floats Float64 Bytes Floats] Bool)
+  (water_names Land.water-names [] Text)
+  (add_water Land.add-water! [Floats Float64 Bytes] Bool)
+  (settle Land.settle! [] Unit)
+  ; questions
+  (rise_of Land.rise-of [Int] Floats)
+  (height_at Land.height-at [Float64 Float64] Float64)
+  (height_map Land.height-map [Int Int Float64] Bytes)
+  (blocks Land.blocks [] Int)
+  (vertices Land.vertices [Int] Bytes)
+  (normals Land.normals [Int] Bytes)
+  (colours Land.colours [Int] Bytes)
+  (triangles Land.triangles [Int] Bytes))
+
+; One shape of the land on its own, used by bouwdoos/landvorm.gd.
+(Brug.class SlarpForm Vorm.Lone Vorm.create Vorm.destroy
+  (place_names Vorm.place-names [] Text)
+  (form_names Vorm.form-names [Int] Text)
+  (shape Vorm.shape! [Int Floats Floats Bytes Float64] Bool)
+  (stands Vorm.stands? [Vector3 Float64] Bool))
+
+(Brug.library colvekerels_init SlarpMusic SlarpMobs SlarpWaves SlarpLand SlarpForm)

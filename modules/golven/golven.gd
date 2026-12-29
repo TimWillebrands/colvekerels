@@ -11,6 +11,10 @@ extends "res://core/module.gd"
 ## The waves are resources in `waves`: each a list of files of spirits
 ## (kind, count, gap, delay, lane), edited in the inspector.
 ##
+## The rules of all this are in the core: slarp/golven/golven.slarp (class
+## SlarpWaves, `_core`). This script tells it the numbers of the editor, what
+## players ask and what becomes of the spirits, and does what its events say.
+##
 ## Uses services "mobs" (spawn, kinds, ids, clear; without it the director
 ## warns once and waits), "kolvers" (kolver_count), "arena" (markers
 ## "have"), "treasury" (add) and "campaign" (hardness(): how tough the players
@@ -50,9 +54,17 @@ const EB := &"eb"
 const VLOED := &"vloed"
 const GEWONNEN := &"gewonnen"
 const VERLOREN := &"verloren"
+## In the order of the core.
+const PHASES: Array[StringName] = [WACHT, EB, VLOED, GEWONNEN, VERLOREN]
+## What the core tells: one of these and five numbers.
+enum Event { STATE, SPAWN, PAY, CLEARED, LIFE_LOST, SWEEP, RESET }
+const EVENT_WIDTH := 6
 
 ## The waves of the match, in order.
-@export var waves: Array[Golf] = []
+@export var waves: Array[Golf] = []:
+	set(value):
+		waves = value
+		_tell_waves()
 ## Seconds to build between one wave and the next.
 @export_range(1.0, 300.0, 0.5) var eb_seconds := 25.0
 ## Lives when the level has no Have marker.
@@ -77,20 +89,13 @@ const VERLOREN := &"verloren"
 ## Never scale for more kolvers than this.
 @export_range(1, 12) var max_players_scaled := 6
 
-var _phase: StringName = WACHT
-var _wave := 1
-var _seconds := 0.0
-var _lives := 20
-var _lives_max := 20
+var _core := Kern.make(&"SlarpWaves")
+var _kinds: Array[String] = []         # the core knows a kind by its index
 var _announced := false
-var _told_phase: StringName = &""  # the phase and wave last told on the bus
+var _told_phase: StringName = &""      # the phase and wave last told on the bus
 var _told_wave := 0
 
 # host only
-var _clock := 0.0
-var _schedule: Array[Dictionary] = []  # {at, kind, lane, hp}, soonest first
-var _alive: Dictionary = {}            # mob id -> true, for this wave
-var _flawless := true
 var _prune_elapsed := 0.0
 var _warned: Dictionary = {}           # what was warned about -> true
 
@@ -107,8 +112,9 @@ func _module_setup() -> void:
 	ctx.bus.on(&"mob.leaked", _host_on_leaked)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
 	ctx.provide(&"waves", self)
-	_lives_max = _marker_lives()
-	_lives = _lives_max
+	_tell_rules()
+	_tell_waves()
+	_core.set_lives(_marker_lives())
 
 
 func _module_start() -> void:
@@ -117,7 +123,7 @@ func _module_start() -> void:
 	ctx.net.peer_joined.connect(_host_on_joined)
 	if ctx.args.has("golven-difficulty"):
 		difficulty = float(str(ctx.args["golven-difficulty"]))
-	_host_broadcast_state()
+	ctx.net.broadcast(&"golven:state", _core.state())
 	if ctx.args.has("golven-auto"):
 		await get_tree().physics_frame
 		request_next()
@@ -131,11 +137,11 @@ func _module_teardown() -> void:
 # --- service ---------------------------------------------------------------
 
 func phase() -> StringName:
-	return _phase
+	return PHASES[_core.phase()]
 
 
 func wave() -> int:
-	return _wave
+	return _core.wave()
 
 
 func wave_count() -> int:
@@ -143,44 +149,30 @@ func wave_count() -> int:
 
 
 func wave_label(index: int = 0) -> String:
-	var number := _wave if index <= 0 else index
+	var number := wave() if index <= 0 else index
 	if number < 1 or number > waves.size() or waves[number - 1] == null:
 		return ""
 	return waves[number - 1].label
 
 
 func seconds_left() -> float:
-	return maxf(_seconds, 0.0) if _phase == EB else 0.0
+	return _core.seconds()
 
 
 func preview() -> Array[Dictionary]:
-	var next := _wave + 1 if _phase == VLOED else _wave
-	if _phase == GEWONNEN or _phase == VERLOREN:
-		next = 1
 	var out: Array[Dictionary] = []
-	if next < 1 or next > waves.size() or waves[next - 1] == null:
-		return out
-	var players := _players()
-	var order: Array[String] = []
-	var by_kind: Dictionary = {}
-	for group in waves[next - 1].groups:
-		if group == null:
-			continue
-		if not by_kind.has(group.kind):
-			order.append(group.kind)
-			by_kind[group.kind] = 0
-		by_kind[group.kind] += _scaled_count(group.count, players)
-	for kind in order:
-		out.append({"kind": kind, "count": by_kind[kind]})
+	var pairs: PackedFloat64Array = _core.preview(_players())
+	for at in range(0, pairs.size(), 2):
+		out.append({"kind": _kinds[int(pairs[at])], "count": int(pairs[at + 1])})
 	return out
 
 
 func lives() -> int:
-	return _lives
+	return _core.lives()
 
 
 func lives_max() -> int:
-	return _lives_max
+	return _core.lives_max()
 
 
 func lives_words() -> Dictionary:
@@ -207,184 +199,122 @@ func request_restart() -> void:
 
 
 func debug_text() -> String:
-	var text := "golven: %s %d/%d, lives %d/%d" % [_phase, _wave, waves.size(), _lives, _lives_max]
-	if _phase == EB:
-		text += ", %.0f s" % _seconds
-	elif _phase == VLOED and ctx.net.is_host():
-		text += ", %d out, %d to come" % [_alive.size(), _schedule.size()]
+	var text := "golven: %s %d/%d, lives %d/%d" % [phase(), wave(), waves.size(), lives(), lives_max()]
+	if phase() == EB:
+		text += ", %.0f s" % seconds_left()
+	elif phase() == VLOED and ctx.net.is_host():
+		text += ", %d out, %d to come" % [_core.out(), _core.to_come()]
 	return text
+
+
+# --- input for the core ----------------------------------------------------
+
+func _tell_rules() -> void:
+	_core.set_rules(Kern.row(self, Kern.names(_core.rule_names())))
+
+
+func _tell_waves() -> void:
+	_core.forget_waves()
+	var names := Kern.names(_core.group_names())
+	for golf in waves:
+		var rows := PackedFloat64Array()
+		for group in golf.groups if golf != null else []:
+			if group == null:
+				continue
+			if not _kinds.has(group.kind):
+				_kinds.append(group.kind)
+			rows.append_array(Kern.row({"kind": _kinds.find(group.kind), "count": group.count,
+					"interval": group.interval, "delay": group.delay, "lane": group.lane}, names))
+		_core.add_wave(golf.hp_scale if golf != null else 1.0, rows)
 
 
 # --- host: the match -------------------------------------------------------
 
 func _host_on_ask(_sender: int, data: Variant) -> void:
-	var what := str(data)
-	if what == "next":
-		if _phase == WACHT:
-			_host_begin_flood()
-		elif _phase == EB:
-			var bonus := roundi(maxf(_seconds, 0.0) * early_bonus_per_second)
-			if _host_begin_flood() and bonus > 0:
-				_pay(bonus, &"vroeg")
-	elif what == "restart":
-		if _phase == GEWONNEN or _phase == VERLOREN:
-			_host_restart()
-
-
-## Returns false, and changes nothing, when there is nothing to spawn with.
-func _host_begin_flood() -> bool:
-	var mobs := ctx.service(&"mobs")
-	if mobs == null or not mobs.has_method("spawn"):
-		_warn_once("mobs", "[golven] no mobs service: the waves wait")
-		return false
-	if _wave < 1 or _wave > waves.size():
-		_warn_once("waves", "[golven] no wave %d to send" % _wave)
-		return false
-	var known: Array = []
-	if mobs.has_method("kinds"):
-		known = mobs.kinds()
-	var players := _players()
-	var hp := difficulty * _asked_hardness() * (1.0 + hp_per_extra_player * float(players - 1))
-	_schedule.clear()
-	var golf := waves[_wave - 1]
-	if golf != null:
-		hp *= golf.hp_scale
-		for group in golf.groups:
-			if group == null:
-				continue
-			if not known.is_empty() and not known.has(group.kind):
-				_warn_once("kind:" + group.kind, "[golven] the mobs service knows no '%s'" % group.kind)
-				continue
-			for index in _scaled_count(group.count, players):
-				_schedule.append({
-					"at": group.delay + group.interval * index,
-					"kind": group.kind, "lane": group.lane, "hp": hp,
-				})
-	_schedule.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["at"] < b["at"])
-	_alive.clear()
-	_clock = 0.0
-	_flawless = true
-	_phase = VLOED
-	_seconds = 0.0
-	_host_broadcast_state()
-	return true
+	if str(data) == "restart":
+		_host_act(_core.restart(_marker_lives()))
+	elif str(data) == "next" and _host_mobs() != null:
+		if waves.is_empty():
+			_warn_once("waves", "[golven] no waves to send")
+		_host_act(_core.next(_players(), _asked_hardness()))
 
 
 func _process(delta: float) -> void:
 	if ctx == null:
 		return
-	if _phase == EB:
-		_seconds -= delta
+	_tell_rules()
 	if not ctx.net.is_host():
+		_core.wait(delta)
 		return
-	if _phase == EB and _seconds <= 0.0:
-		_host_begin_flood()
-	elif _phase == VLOED:
-		_host_flood(delta)
-
-
-func _host_flood(delta: float) -> void:
-	_clock += delta
-	var mobs := ctx.service(&"mobs")
-	while not _schedule.is_empty() and _schedule[0]["at"] <= _clock:
-		var next: Dictionary = _schedule.pop_front()
-		if mobs == null:
-			continue
-		var id: int = mobs.spawn(next["kind"], next["lane"], next["hp"])
-		if id >= 0:
-			_alive[id] = true
+	var mobs := _host_mobs()
+	if mobs == null:
+		return
 	_prune_elapsed += delta
 	if _prune_elapsed >= 1.0:
 		_prune_elapsed = 0.0
-		_host_prune(mobs)
-	if _schedule.is_empty() and _alive.is_empty():
-		_host_wave_cleared()
+		# In case an event was missed.
+		if mobs.has_method("ids"):
+			_core.keep(PackedFloat64Array(mobs.ids()))
+	_host_act(_core.step(delta, _players(), _asked_hardness()))
 
 
-## Forget spirits the mobs service no longer has, in case an event was missed.
-func _host_prune(mobs: Object) -> void:
+## Does what the core says, in order.
+func _host_act(events: PackedFloat64Array) -> void:
+	for at in range(0, events.size(), EVENT_WIDTH):
+		match int(events[at]):
+			Event.STATE:
+				ctx.net.broadcast(&"golven:state", events.slice(at + 1, at + EVENT_WIDTH))
+			Event.SPAWN:
+				_host_spawn(_kinds[int(events[at + 1])], int(events[at + 2]), events[at + 3])
+			Event.PAY:
+				_pay(int(events[at + 1]), &"vroeg" if events[at + 2] > 0.0 else &"golf")
+			Event.CLEARED:
+				ctx.net.broadcast(&"golven:cleared",
+						{"wave": int(events[at + 1]), "of": int(events[at + 2]), "flawless": events[at + 3] > 0.0})
+			Event.LIFE_LOST:
+				var left := int(events[at + 1])
+				ctx.net.broadcast(&"golven:lost",
+						{"left": left, "max": int(events[at + 2]), "lost": int(events[at + 3]), "pos": _item_position(left)})
+			Event.SWEEP:
+				var mobs := ctx.service(&"mobs")
+				if mobs != null and mobs.has_method("clear"):
+					mobs.clear()
+			Event.RESET:
+				ctx.net.broadcast(&"golven:reset", {})
+
+
+func _host_spawn(kind: String, lane: int, hp: float) -> void:
+	var mobs := _host_mobs()
 	if mobs == null:
-		_alive.clear()
 		return
-	if not mobs.has_method("ids"):
-		return
-	var still: Array = mobs.ids()
-	for id: int in _alive.keys():
-		if not still.has(id):
-			_alive.erase(id)
+	var id: int = mobs.spawn(kind, lane, hp)
+	if id >= 0:
+		_core.born(id)
+	elif mobs.has_method("kinds") and not mobs.kinds().has(kind):
+		_warn_once("kind:" + kind, "[golven] the mobs service knows no '%s'" % kind)
 
 
-func _host_wave_cleared() -> void:
-	var cleared := _wave
-	_pay(wave_bonus_base + wave_bonus_per_wave * cleared, &"golf")
-	ctx.net.broadcast(&"golven:cleared", {"wave": cleared, "of": waves.size(), "flawless": _flawless})
-	if cleared >= waves.size():
-		_phase = GEWONNEN
-		_seconds = 0.0
-	else:
-		_wave = cleared + 1
-		_phase = EB
-		_seconds = eb_seconds
-	_host_broadcast_state()
+## Null, with one warning, when there is nothing to spawn with.
+func _host_mobs() -> Object:
+	var mobs := ctx.service(&"mobs")
+	if mobs == null or not mobs.has_method("spawn"):
+		_warn_once("mobs", "[golven] no mobs service: the waves wait")
+		return null
+	return mobs
 
 
 func _host_on_died(data: Dictionary) -> void:
 	if ctx.net.is_host():
-		_alive.erase(int(data.get("id", -1)))
+		_core.died(int(data.get("id", -1)))
 
 
 func _host_on_leaked(data: Dictionary) -> void:
-	if not ctx.net.is_host():
-		return
-	_alive.erase(int(data.get("id", -1)))
-	if _phase == GEWONNEN or _phase == VERLOREN or _phase == WACHT:
-		return
-	var steals := maxi(int(data.get("steals", 1)), 0)
-	if steals == 0:
-		return
-	_flawless = false
-	var left := maxi(_lives - steals, 0)
-	var lost := _lives - left
-	ctx.net.broadcast(&"golven:lost", {
-		"left": left, "max": _lives_max, "lost": lost, "pos": _item_position(left),
-	})
-	if left == 0:
-		_host_lose()
-
-
-func _host_lose() -> void:
-	_schedule.clear()
-	_alive.clear()
-	var mobs := ctx.service(&"mobs")
-	if mobs != null and mobs.has_method("clear"):
-		mobs.clear()
-	_phase = VERLOREN
-	_seconds = 0.0
-	_host_broadcast_state()
-
-
-func _host_restart() -> void:
-	_schedule.clear()
-	_alive.clear()
-	ctx.net.broadcast(&"golven:reset", {})
-	_lives_max = _marker_lives()
-	_lives = _lives_max
-	_wave = 1
-	_phase = WACHT
-	_seconds = 0.0
-	_host_broadcast_state()
-
-
-func _host_broadcast_state() -> void:
-	ctx.net.broadcast(&"golven:state", _state())
+	if ctx.net.is_host():
+		_host_act(_core.leaked(int(data.get("id", -1)), int(data.get("steals", 1))))
 
 
 func _host_on_joined(peer_id: int) -> void:
-	ctx.net.send_to(peer_id, &"golven:state", _state())
-
-
-func _state() -> Array:
-	return [String(_phase), _wave, _seconds, _lives, _lives_max]
+	ctx.net.send_to(peer_id, &"golven:state", _core.state())
 
 
 func _pay(amount: int, reason: StringName) -> void:
@@ -396,19 +326,17 @@ func _pay(amount: int, reason: StringName) -> void:
 # --- every peer ------------------------------------------------------------
 
 func _on_state(_sender: int, payload: Variant) -> void:
-	var state: Array = payload
-	_phase = StringName(str(state[0]))
-	_wave = state[1]
-	_seconds = state[2]
-	_lives = state[3]
-	_lives_max = state[4]
+	if not ctx.net.is_host():
+		_core.receive(payload)
+	# What was changed in the inspector counts from the next wave.
+	_tell_waves()
 	_show_left()
 	_announced = true
-	if _phase != _told_phase or _wave != _told_wave:
-		_told_phase = _phase
-		_told_wave = _wave
+	if phase() != _told_phase or wave() != _told_wave:
+		_told_phase = phase()
+		_told_wave = wave()
 		ctx.bus.emit(&"waves.phase", {
-			"phase": _phase, "wave": _wave, "of": waves.size(), "seconds": seconds_left(),
+			"phase": phase(), "wave": wave(), "of": waves.size(), "seconds": seconds_left(),
 		})
 
 
@@ -418,8 +346,8 @@ func _on_cleared(_sender: int, payload: Variant) -> void:
 
 func _on_lost(_sender: int, payload: Variant) -> void:
 	var data: Dictionary = payload
-	_lives = int(data.get("left", _lives))
-	_lives_max = int(data.get("max", _lives_max))
+	if not ctx.net.is_host():
+		_core.take_lives(data["left"])
 	_show_left()
 	ctx.bus.emit(&"waves.lost", data)
 
@@ -429,11 +357,8 @@ func _on_reset(_sender: int, _payload: Variant) -> void:
 
 
 func _on_arena_loaded(_data: Dictionary) -> void:
-	if ctx.net.is_host() and _phase == WACHT:
-		_lives_max = _marker_lives()
-		_lives = _lives_max
-		if _announced:
-			_host_broadcast_state()
+	if ctx.net.is_host() and _core.set_lives(_marker_lives()) and _announced:
+		ctx.net.broadcast(&"golven:state", _core.state())
 	_show_left()
 
 
@@ -441,7 +366,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if ctx == null or ctx.headless or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	if event.is_action_pressed(&"golven_next") and not event.is_echo():
-		if _phase == GEWONNEN or _phase == VERLOREN:
+		if phase() == GEWONNEN or phase() == VERLOREN:
 			request_restart()
 		else:
 			request_next()
@@ -456,15 +381,8 @@ func _asked_hardness() -> float:
 
 
 func _players() -> int:
-	var count := 1
 	var kolvers := ctx.service(&"kolvers")
-	if kolvers != null and kolvers.has_method("kolver_count"):
-		count = int(kolvers.kolver_count())
-	return clampi(count, 1, max_players_scaled)
-
-
-func _scaled_count(count: int, players: int) -> int:
-	return maxi(roundi(float(count) * (1.0 + count_per_extra_player * float(players - 1))), 1)
+	return int(kolvers.kolver_count()) if kolvers != null and kolvers.has_method("kolver_count") else 1
 
 
 func _marker() -> Node:
@@ -485,7 +403,7 @@ func _marker_lives() -> int:
 func _show_left() -> void:
 	var marker := _marker()
 	if marker != null and marker.has_method("show_left"):
-		marker.show_left(_lives)
+		marker.show_left(lives())
 
 
 func _item_position(index: int) -> Variant:

@@ -86,21 +86,21 @@
   (defn rule-names [w] (Rules.names))
   (sig set-rules! (Fn [(Ref World) (Ptr Float64) Int] Bool))
   (defn set-rules! [w row count]
-    (if (= count (Rules.width)) (do (World.set-rules! w (Rules.read row)) true) false))
+    (if (= count (Rules.field-count)) (do (World.set-rules! w (Rules.read row)) true) false))
   (sig kind-names (Fn [(Ref World)] (Ptr Byte)))
   (defn kind-names [w] (Kind.names))
   ; Replaces kind i, or adds it when i is the number of kinds.
   (sig set-kind! (Fn [(Ref World) Int (Ptr Float64) Int] Bool))
   (defn set-kind! [w i row count]
     (let [n (Kinds.length (of w kinds))]
-      (cond (not (all (= count (Kind.width)) (>= i 0) (<= i n))) false
+      (cond (not (all (= count (Kind.field-count)) (>= i 0) (<= i n))) false
             (= i n) (do (Kinds.push! (of w kinds) (Kind.read row)) true)
             (do (Kinds.put! (of w kinds) i (Kind.read row)) true))))
   (sig bonus-names (Fn [(Ref World)] (Ptr Byte)))
   (defn bonus-names [w] (Bonus.names))
   (sig set-bonus! (Fn [(Ref World) Int (Ptr Float64) Int] Bool))
   (defn set-bonus! [w peer row count]
-    (if (/= count (Bonus.width))
+    (if (/= count (Bonus.field-count))
       false
       (let [entry (PeerBonus.init peer (Bonus.read row)) at -1]
         (do (for [i 0 (Bonuses.length (of w bonuses))]
@@ -179,7 +179,7 @@
   ; False for an unknown kind or an id that is there already.
   (sig add! (Fn [(Ref World) (Ptr Float64) Int] Bool))
   (defn add! [w row count]
-    (if (/= count (Birth.width))
+    (if (/= count (Birth.field-count))
       false
       (let [b (Birth.read row) kind (cast Int @(Birth.kind &b)) id (cast Int @(Birth.id &b))]
         (if (any (< kind 0) (>= kind (Kinds.length (of w kinds))) (>= (find w id) 0))
@@ -446,7 +446,7 @@
   (sig hit! (Fn [(Ref World) (Ptr Float64) Int] (Ptr Numbers.List)))
   (defn hit! [w row count]
     (do (Numbers.clear! (of w events))
-        (when (= count (Touch.width))
+        (when (= count (Touch.field-count))
           (let [t (Touch.read row) ball (cast Int @(Touch.ball &t)) id (cast Int @(Touch.spirit &t)) i (find w id)
                 b (ball-at w ball) spent (if (< b 0) false (let [x (Balls.at (of w balls) b)] @(Ball.spent &x)))]
             (when (all (>= i 0) (not spent) (not (resting? w ball id)))
@@ -771,13 +771,7 @@
   (sig wound! (Fn [(Ref World) Int Float64] Unit))
   (defn wound! [w id hp] (change-id g w id (its! &g hp hp)))
 
-  ; The bridge can only call what is exported.
-  (defndynamic exports [names]
-    (if (empty? names)
-      '()
-      (cons `(export %(car names) %(str (Symbol.concat 'mobs_ (car names)))) (exports (cdr names)))))
-  (defmacro export-all [:rest names] `(do %@(exports names)))
-  (export-all
+  (export-all mobs_
     create destroy rule-names set-rules! kind-names set-kind! bonus-names
     set-bonus! source-names forget-roads! add-road! birth-names add!
     remove! calm! forget-balls! step! touches touch-names hit! struck!

@@ -11,7 +11,9 @@
   (register atan2 (Fn [Float64 Float64] Float64))
   (register exp (Fn [Float64] Float64))
   (register sqrt (Fn [Float64] Float64))
+  (register tan (Fn [Float64] Float64))
   (register floor (Fn [Float64] Float64))
+  (register ceil (Fn [Float64] Float64))
   (def TAU 6.283185307179586)
 
   (defmacro sum [x :rest more] (if (empty? more) x `(+ %x (sum %@more))))
@@ -28,6 +30,10 @@
   (defn abs [x] (if (< x 0.0) (- 0.0 x) x))
   (sig mix (Fn [Float64 Float64 Float64] Float64))
   (defn mix [a b t] (+ a (* (- b a) t)))
+  ; 0 up to `from`, 1 past `to`, and between them a slope that is level at both ends.
+  (sig smooth (Fn [Float64 Float64 Float64] Float64))
+  (defn smooth [from to x]
+    (let [t (clamp (/ (- x from) (- to from)) 0.0 1.0)] (* (* t t) (- 3.0 (* 2.0 t)))))
   ; Moves a toward b by at most `step`.
   (sig toward (Fn [Float64 Float64 Float64] Float64))
   (defn toward [a b step] (if (<= (abs (- b a)) step) b (if (< a b) (+ a step) (- a step))))
@@ -112,15 +118,29 @@
        (sig clear! (Fn [(Ptr List)] Unit))
        (defn clear! [p]
          (let [l (Pointer.get p 0)] (Pointer.set! p 0 (List.init @(List.data &l) 0 @(List.room &l)))))
+       (sig reserve! (Fn [(Ptr List) Int] Unit))
+       (defn reserve! [p room]
+         (let [l (Pointer.get p 0) n @(List.count &l) xs @(List.data &l)]
+           (when (> room @(List.room &l))
+             (let [new (buffer %T room)]
+               (do (for [i 0 n] (Pointer.set! new i (Pointer.get xs i)))
+                   (release xs)
+                   (Pointer.set! p 0 (List.init new n room)))))))
        (sig push! (Fn [(Ptr List) %T] Unit))
        (defn push! [p x]
-         (let [l (Pointer.get p 0) n @(List.count &l) room @(List.room &l) xs @(List.data &l)]
-           (do (when (= n room)
-                 (let [more (+ 8 (* 2 room)) new (buffer %T more)]
-                   (do (for [i 0 n] (Pointer.set! new i (Pointer.get xs i)))
-                       (release xs) (set! xs new) (set! room more))))
-               (Pointer.set! xs n x)
-               (Pointer.set! p 0 (List.init xs (+ n 1) room)))))
+         (let [n (length p)]
+           (do (let [l (Pointer.get p 0)] (when (= n @(List.room &l)) (reserve! p (+ 8 (* 2 n)))))
+               (let [l (Pointer.get p 0)]
+                 (do (Pointer.set! @(List.data &l) n x)
+                     (Pointer.set! p 0 (List.init @(List.data &l) (+ n 1) @(List.room &l))))))))
+       ; Makes it n long. The new elements are not set.
+       (sig resize! (Fn [(Ptr List) Int] Unit))
+       (defn resize! [p n]
+         (do (reserve! p n)
+             (let [l (Pointer.get p 0)] (Pointer.set! p 0 (List.init @(List.data &l) n @(List.room &l))))))
+       ; Makes it n long, each of them x.
+       (sig fill! (Fn [(Ptr List) Int %T] Unit))
+       (defn fill! [p n x] (do (resize! p n) (let [xs (data p)] (for [i 0 n] (Pointer.set! xs i x)))))
        ; Removes one and keeps the order of the rest.
        (sig cut! (Fn [(Ptr List) Int] Unit))
        (defn cut! [p at]
@@ -130,6 +150,16 @@
 
   (list-of Numbers Float64)
   (list-of Bytes Byte)
+
+  ; --- a core for the bridge -------------------------------------------------
+
+  ; The bridge can only call what is exported. (export-all mobs_ step! hit!)
+  ; exports each function under its name behind the first word.
+  (defndynamic exports [prefix names]
+    (if (empty? names)
+      '()
+      (cons `(export %(car names) %(str (Symbol.concat prefix (car names)))) (exports prefix (cdr names)))))
+  (defmacro export-all [prefix :rest names] `(do %@(exports prefix names)))
 
   ; --- records from outside --------------------------------------------------
 
@@ -143,7 +173,7 @@
   (defmacro defrow [name :rest names]
     `(do (deftype %name [%@(row-fields names)])
          (defmodule %name
-           (defn width [] %(length names))
+           (defn field-count [] %(length names))
            (sig names (Fn [] (Ptr Byte)))
            (defn names [] %(str names))
            (sig read (Fn [(Ptr Float64)] %name))
