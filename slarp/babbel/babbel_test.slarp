@@ -1,0 +1,297 @@
+; What one hears of a text: tests/babbel_module.gd has the sound of it.
+(include "../basis.slarp")
+(include "babbel.slarp")
+
+(use Basis Letters)
+
+(def AT 0) (def SECONDS 1) (def FROM 2) (def MIDDLE 3) (def TO 4) (def LOUD 5) (def ONSET 10) (def STRESS 12) (def SHAKE 13) (def MOOD 14)
+(def FIRST 15) (def LAST 16) (def WIDTH 17)
+
+(sig size-of (Fn [(Ptr Byte)] Int))
+(defn size-of [text] (let [n 0] (do (while (/= (letter-in text n) 0) (set! n (+ n 1))) n)))
+; Runs the body with s, a new speaker with an ordinary voice, and gives its answer.
+(defmacro in-voice [s body]
+  `(let [p (Spreker.create) speaker (Pointer.get p 0) %s &speaker]
+     (let [answer %body] (do (Pointer.set! p 0 speaker) (Spreker.destroy p) answer))))
+(sig voice! (Fn [(Ref Spreker.Speaker) Float64 Float64 Float64 Float64] Bool))
+(defn voice! [s pitch melody beat lilt]
+  (let [row [pitch 7.0 5.5 melody beat lilt 0.3]] (Spreker.set-voice! s (Array.unsafe-raw &row) 7)))
+(sig mood! (Fn [(Ref Spreker.Speaker) (Ref (Array Float64)) (Ptr Byte)] Bool))
+(defn mood! [s numbers words] (Spreker.add-mood! s (Array.unsafe-raw numbers) (Array.length numbers) words (size-of words)))
+; pitch range speed loud fall jump jitter shake legato pause bright rough
+(def GEWOON 0) (def BLIJ 1) (def BOOS 2) (def DROEVIG 3) (def BANG 4)
+(sig teach! (Fn [(Ref Spreker.Speaker)] Bool))
+(defn teach! [s]
+  (all (mood! s &[0.0 1.0 1.0 1.0 2.0 1.0 0.4 0.0 0.6 1.0 0.0 0.0] "gewoon")
+       (mood! s &[3.0 1.3 1.1 1.1 0.5 2.5 0.6 0.0 0.5 0.8 0.6 0.0] "blij\nhoera\nwat fijn")
+       (mood! s &[-1.0 1.2 1.15 1.35 3.0 3.5 0.3 0.05 0.25 0.7 0.2 0.8] "boos\nverdorie\nschurk*")
+       (mood! s &[-3.0 0.55 0.68 0.65 4.0 0.0 0.2 0.35 0.95 1.6 -0.6 0.1] "droevig\nhelaas")
+       (mood! s &[4.0 0.8 1.3 0.75 -1.5 1.0 1.2 0.8 0.35 1.2 0.1 0.2] "bang\nspook\n?")))
+
+(defn say! [s text mood seed] (Babbel.speak! s text (size-of text) mood seed))
+(sig count (Fn [(Ref Spreker.Speaker)] Int))
+(defn count [s] (/ (Numbers.length (Babbel.syllables s)) WIDTH))
+(sig cell (Fn [(Ref Spreker.Speaker) Int Int] Float64))
+(defn cell [s i what] (Numbers.at (Babbel.syllables s) (+ (* WIDTH (if (< i 0) (+ (count s) i) i)) what)))
+; The mean of something over the syllables from `a` to `b`.
+(sig mean (Fn [(Ref Spreker.Speaker) Int Int Int] Float64))
+(defn mean [s what a b] (let [total 0.0] (do (for [i a b] (set! total (+ total (cell s i what)))) (/ total (cast Float64 (- b a))))))
+(defn whole [s what] (mean s what 0 (count s)))
+; The mean over seeds 0 to 19 of what the body asks after each time.
+(defmacro over-seeds [s text mood body]
+  `(let [total 0.0] (do (for [seed 0 20] (do (say! %s %text %mood seed) (set! total (+ total %body)))) (/ total 20.0))))
+; How many gestures of this kind.
+(sig gestures-of (Fn [(Ref Spreker.Speaker) Int] Int))
+(defn gestures-of [s kind]
+  (let [l (Babbel.gestures s) n 0] (do (for [i 0 (/ (Numbers.length l) 5)] (when (= (Numbers.at l (+ 1 (* 5 i))) (cast Float64 kind)) (set! n (+ n 1)))) n)))
+
+; --- the door ----------------------------------------------------------------
+
+(defn test-a-wrong-row-is-refused []
+  (in-voice s
+    (let [nan (/ 0.0 0.0) row [55.0 7.0 5.5 0.0 0.0 0.0 0.0] tones [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 2.0] numbers (Array.unsafe-raw &row)]
+      (all (Spreker.set-voice! s numbers 7) (not (Spreker.set-voice! s numbers 6))
+           (do (Pointer.set! numbers 2 nan) (not (Spreker.set-voice! s numbers 7)))
+           (not (mood! s &[0.0 1.0] "kort")) (not (mood! s &[0.0 nan 1.0 1.0 2.0 1.0 0.4 0.0 0.6 1.0 0.0 0.0] "nan"))
+           (not (Spreker.tune! s nan 0.0 numbers 0)) (not (Spreker.tune! s 0.5 0.0 (Array.unsafe-raw &tones) 12)) (not (Spreker.tune! s 0.5 0.0 numbers 5))
+           (Spreker.tune! s 0.5 0.0 numbers 0) (say! s "Het vat." 0 1)))))
+(defn test-nothing-to-say []
+  (in-voice s
+    (all (teach! s) (not (say! s "" -1 1)) (= (count s) 0) (not (say! s "  \n " -1 1)) (not (say! s "{boos} {}" -1 1)) (= (Numbers.length (Babbel.gestures s)) 0)
+         (= (Babbel.length s) 0.0) (say! s "?!" -1 1) (= (count s) 1))))
+
+; Rows ascend without overlap, cover the shown text and hold only sound numbers.
+(sig sound? (Fn [(Ref Spreker.Speaker)] Bool))
+(defn sound? [s]
+  (let [good true n (count s) end 0.0 place 0.0 l (Babbel.syllables s) shown (Ints.make 64)]
+    (do (decode! shown (Bytes.data (Babbel.shown s)) (Bytes.length (Babbel.shown s)))
+        (for [i 0 (Numbers.length l)] (when (not (< (abs (Numbers.at l i)) 100000.0)) (set! good false)))
+        (for [i 0 n]
+          (do (when (not (all (>= (cell s i AT) (- end 0.000001)) (> (cell s i SECONDS) 0.0) (= (cell s i FIRST) place) (> (cell s i LAST) place)
+                              (>= (cell s i LOUD) 0.0) (<= (cell s i LOUD) 1.0) (< (cell s i MIDDLE) 116.0) (> (cell s i MIDDLE) 11.0)))
+                (set! good false))
+              (set! end (+ (cell s i AT) (cell s i SECONDS))) (set! place (cell s i LAST))))
+        (when (/= place (cast Float64 (Ints.length shown))) (set! good false))
+        (when (> (abs (- (Babbel.length s) end)) 0.000001) (set! good false))
+        (Ints.free shown) good)))
+(defn test-every-text-is-sound []
+  (in-voice s
+    (let [good (teach! s)]
+      (do (for [beat 0 2]
+            (do (voice! s 55.0 0.7 (cast Float64 beat) 1.0)
+                (let [row [1.0 0.0 0.5 0.0 1.0 0.5 0.0 1.0 0.0 0.5 0.0 0.5]] (Spreker.tune! s 0.52 0.31 (Array.unsafe-raw &row) 12))
+                (foreach [text &["Het vat is geraakt. Het bier niet." "\"Kom!\" (zei ze) - *nu* - {boos}en snel{}, a.u.b.; ja?" "...en toen?! Hmmm... Hahaha! Pfff" "'s Avonds om 10:30, 3,5 km" "żółw Größe naïve ñandú"
+                                 "}{ {onbekend} ** * *a" "日本語のテキスト。привет 🙂 مرحبا" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa kjhgfdskjhgfdskjhgfds" "\n\n- een\n- twee\n" "zo'n 't"]]
+                  (do (when (not (say! s @text -1 3)) (do (set! good false) (print "silent: ") (println @text)))
+                      (when (not (sound? s)) (do (set! good false) (print "unsound: ") (println @text)))))))
+          good))))
+(defn test-bytes-that-are-no-text-do-no-harm []
+  (in-voice s
+    (let [n 20000 raw (buffer Byte n) good (teach! s) dice 12345]
+      (do (for [round 0 4]
+            (do (for [i 0 n]
+                  (do (set! dice (bit-and (+ (* dice 1103515245) 12345) 0x7FFFFFFF))
+                      (let [r (bit-and (bit-shift-right dice 12) 0xFF)]
+                        (Pointer.set! raw i (cast Byte (cond (= round 0) r (= round 1) (letter-in "aeo.nr,!?*{}() \n" (mod r 16)) (= round 2) 42 (+ 97 (mod r 26))))))))
+                (when (Babbel.speak! s raw n -1 round) (when (not (sound? s)) (set! good false)))))
+          (release raw) good))))
+(defn test-the-text-is-shown-without-its-tags []
+  (in-voice s
+    (let [bare "Zeg twee keer {ja} ü" same (all (teach! s) (say! s "{boos}Zeg *twee* {}keer {ja} ü" -1 1) (= (Bytes.length (Babbel.shown s)) (size-of bare)))]
+      (do (for [i 0 (size-of bare)] (when (/= (cast Int (Bytes.at (Babbel.shown s) i)) (letter-in bare i)) (set! same false))) same))))
+
+(sig keep (Fn [(Ref Spreker.Speaker)] (Ptr Numbers.List)))
+(defn keep [s] (let [l (Babbel.syllables s) own (Numbers.make 64)] (do (for [i 0 (Numbers.length l)] (Numbers.push! own (Numbers.at l i))) own)))
+(sig same-as? (Fn [(Ref Spreker.Speaker) (Ptr Numbers.List)] Bool))
+(defn same-as? [s other]
+  (let [l (Babbel.syllables s) same (= (Numbers.length l) (Numbers.length other))]
+    (do (when same (for [i 0 (Numbers.length l)] (when (/= (Numbers.at l i) (Numbers.at other i)) (set! same false)))) same)))
+(defn test-the-same-call-gives-the-same-babble []
+  (in-voice s
+    (do (teach! s) (say! s "Wie klopt daar? De molenaar, verdorie!" -1 5)
+        (let [once (keep s) again (do (say! s "Iets anders." 2 9) (say! s "Wie klopt daar? De molenaar, verdorie!" -1 5) (same-as? s once))
+              seed (do (say! s "Wie klopt daar? De molenaar, verdorie!" -1 6) (same-as? s once))]
+          (do (Numbers.free once) (all again (not seed)))))))
+
+; --- melody ------------------------------------------------------------------
+
+(defn test-a-question-ends-high []
+  (in-voice s
+    (let [good true]
+      (do (teach! s)
+          (for [lilt 0 2]
+            (do (voice! s 55.0 0.0 0.0 (cast Float64 lilt))
+                (for [seed 0 20]
+                  (do (say! s "Het vat is leeg?" 0 seed)
+                      (let [asked (cell s -1 TO) rises (> asked (cell s -1 MIDDLE))]
+                        (do (say! s "Het vat is leeg." 0 seed)
+                            (when (not (all rises (> asked (+ 4.0 (cell s -1 TO))) (< (cell s -1 TO) (cell s -1 MIDDLE)))) (set! good false)))))
+                  )))
+          good))))
+(defn test-who-and-what-start-high-and-fall-a-little []
+  (in-voice s
+    (do (teach! s)
+        (let [first (over-seeds s "Wie heeft het vat geraakt?" 0 (- (cell s 0 MIDDLE) (whole s MIDDLE))) end (over-seeds s "Wie heeft het vat geraakt?" 0 (cell s -1 TO))
+              up (over-seeds s "Jij hebt het vat geraakt?" 0 (cell s -1 TO)) told (over-seeds s "Jij hebt het vat geraakt." 0 (cell s -1 TO))]
+          (all (> first 3.0) (< end (- up 5.0)) (> end told))))))
+(defn test-a-shout-is-higher-and-louder []
+  (in-voice s
+    (do (teach! s)
+        (let [high (over-seeds s "De molen brandt!" 0 (max (cell s 1 MIDDLE) (cell s -1 MIDDLE))) told (over-seeds s "De molen brandt." 0 (max (cell s 1 MIDDLE) (cell s -1 MIDDLE)))
+              loud (over-seeds s "De MOLEN brandt." 0 (cell s 1 LOUD)) soft (over-seeds s "De molen brandt." 0 (cell s 1 LOUD))
+              star (do (say! s "De *molen* brandt." 0 1) (cell s 1 STRESS)) none (do (say! s "De molen brandt." 0 1) (cell s 1 STRESS))]
+          (all (> high (+ told 1.0)) (> loud (+ soft 0.1)) (= star 3.0) (= none 2.0))))))
+(defn test-dots-slow-down-and-sink []
+  (in-voice s
+    (do (teach! s)
+        (let [slow (over-seeds s "Het vat is misschien verloren..." 0 (cell s -2 SECONDS)) plain (over-seeds s "Het vat is misschien verloren." 0 (cell s -2 SECONDS))
+              soft (over-seeds s "Het vat is misschien verloren..." 0 (cell s -1 LOUD)) firm (over-seeds s "Het vat is misschien verloren." 0 (cell s -1 LOUD))]
+          (all (> slow (* 1.3 plain)) (< soft (* 0.8 firm)) (= (gestures-of s Spreker.STATES) 1))))))
+(defn test-what-now-swoops []
+  (in-voice s
+    (do (teach! s)
+        (let [top (over-seeds s "Jij at mijn vis?!" 0 (cell s -1 MIDDLE)) told (over-seeds s "Jij at mijn vis." 0 (cell s -1 MIDDLE)) from (over-seeds s "Jij at mijn vis?!" 0 (- (cell s -1 MIDDLE) (cell s -1 FROM)))
+              to (over-seeds s "Jij at mijn vis?!" 0 (- (cell s -1 MIDDLE) (cell s -1 TO)))]
+          (all (> top (+ told 3.0)) (> from 5.0) (> to 5.0))))))
+(defn test-a-comma-lifts-and-a-list-climbs []
+  (in-voice s
+    (do (teach! s)
+        ; bier kaas vis en brood
+        (let [comma (over-seeds s "Het vat is leeg, de kaas is op." 0 (cell s 3 TO)) stop (over-seeds s "Het vat is leeg. De kaas is op." 0 (cell s 3 TO))
+              one (over-seeds s "Bier, kaas, vis en brood." 0 (cell s 0 MIDDLE)) two (over-seeds s "Bier, kaas, vis en brood." 0 (cell s 1 MIDDLE)) three (over-seeds s "Bier, kaas, vis en brood." 0 (cell s 2 MIDDLE))
+              end (over-seeds s "Bier, kaas, vis en brood." 0 (cell s -1 TO))]
+          (all (> comma (+ stop 4.0)) (> two (+ one 0.7)) (> three (+ two 0.7)) (< end (- one 3.0)) (= (gestures-of s Spreker.PAUSES) 2))))))
+(defn test-brackets-and-quotes-change-the-voice []
+  (in-voice s
+    (do (teach! s) (voice! s 48.0 0.0 0.0 0.0)
+        ; three syllables, then three between the signs
+        (let [low (over-seeds s "Het vat brandt (de kolf niet) nu al." 0 (mean s MIDDLE 3 6)) plain (over-seeds s "Het vat brandt, de kolf niet, nu al." 0 (mean s MIDDLE 3 6))
+              fast (over-seeds s "Het vat brandt (de kolf niet) nu al." 0 (mean s SECONDS 3 6)) slow (over-seeds s "Het vat brandt, de kolf niet, nu al." 0 (mean s SECONDS 3 6))
+              quoted (over-seeds s "Het vat brandt, \"de kolf niet\", nu al." 0 (mean s MIDDLE 3 6))]
+          (all (< low (- plain 1.5)) (< fast (* 0.92 slow)) (> quoted (+ plain 1.5)))))))
+(defn test-said-before-counts-less []
+  (in-voice s
+    (do (teach! s)
+        ; the second "molen" beside another word there
+        (let [again (over-seeds s "De molen brandt. Die molen stond hier altijd." 0 (cell s 5 LOUD)) new (over-seeds s "De kelder brandt. Die molen stond hier altijd." 0 (cell s 5 LOUD))]
+          (< again new)))))
+
+(defn test-neighbours-have-another-tune []
+  (in-voice s
+    (let [alike 0]
+      (do (teach! s) (voice! s 55.0 0.0 0.0 0.0)
+          (for [seed 0 20]
+            (do (say! s "Het vat staat in de kelder. De kolf ligt in het water." 0 seed)
+                ; both have seven syllables: how far are their lines apart?
+                (let [a (mean s MIDDLE 0 7) b (mean s MIDDLE 7 14) apart 0.0]
+                  (do (for [i 0 7] (set! apart (+ apart (abs (- (- (cell s i MIDDLE) a) (- (cell s (+ i 7) MIDDLE) b))))))
+                      (when (< (/ apart 7.0) 0.6) (set! alike (+ alike 1)))))))
+          (<= alike 1)))))
+(defn test-two-voices-have-their-own-tune []
+  (in-voice s
+    (do (teach! s) (voice! s 55.0 0.0 0.0 1.0) (say! s "Het vat vraagt het woord." 0 1)
+        (let [n (count s) one (keep s) apart 0.0]
+          (do (voice! s 43.0 0.0 0.0 1.0) (say! s "Het vat vraagt het woord." 0 1)
+              (for [i 0 n] (set! apart (+ apart (abs (- (Numbers.at one (+ MIDDLE (* WIDTH i))) (+ 12.0 (cell s i MIDDLE)))))))
+              (Numbers.free one)
+              (> (/ apart (cast Float64 n)) 1.0))))))
+
+(defn test-singing-hits-the-tones []
+  (in-voice s
+    (let [row [0.0 0.5 1.0 0.0 0.5 0.0 0.5 0.5 0.0 1.0 0.0 0.5] good true glides 0.0]       ; D and A in the chord
+      (do (teach! s) (voice! s 55.0 1.0 0.0 0.5) (Spreker.tune! s 0.0 0.0 (Array.unsafe-raw &row) 12)
+          (for [seed 0 20]
+            (do (say! s "De kerels van de dijk drinken bier, en de geest kijkt toe!" -1 seed)
+                (for [i 0 (count s)]
+                  (when (>= (cell s i STRESS) 2.0)
+                    (let [pitch (cell s i MIDDLE) near (rounded pitch) tone (Pointer.get (Array.unsafe-raw &row) (mod near 12))]
+                      (do (set! glides (+ glides (abs (- (cell s i TO) (cell s i FROM)))))
+                          (when (or (> (abs (- pitch (cast Float64 near))) 0.0001) (< tone 1.0)) (set! good false))))))))
+          (all good (> glides 100.0))))))
+
+; --- time --------------------------------------------------------------------
+
+(defn test-dull-syllables-hurry []
+  (in-voice s
+    (do (teach! s) (say! s "De kerels lopen in de regen naar het vat." 0 1)
+        ; ke-rels: the stress is much longer; and the last one is the longest of its kind
+        (all (> (cell s 1 SECONDS) (* 2.0 (cell s 2 SECONDS))) (> (cell s -1 SECONDS) (* 1.15 (cell s 7 SECONDS)))))))
+(defn test-breath-follows-what-was-said []
+  (in-voice s
+    (let [rest (fn [s i] (- (cell s i AT) (+ (cell s (- i 1) AT) (cell s (- i 1) SECONDS))))]
+      (do (teach! s)
+          (let [short (over-seeds s "Het vat. Nu." 0 (rest s 2)) long (over-seeds s "Het vat van de oude molenaar staat al jaren in de kelder. Nu." 0 (rest s 17)) comma (over-seeds s "Het vat, nu." 0 (rest s 2))]
+            (all (> long (* 1.2 short)) (> short (* 1.3 comma)) (> comma 0.05)))))))
+(defn test-stretched-words-are-one-long-sound []
+  (in-voice s
+    (do (teach! s)
+        (let [plain (do (say! s "Nee!" 0 1) (cell s 0 SECONDS)) one (do (say! s "Neeeeee!" 0 1) (count s)) long (cell s 0 SECONDS)
+              hmm (do (say! s "Hmmmm" 0 1) (count s)) brr (do (say! s "Brrrr!" 0 1) (count s))]
+          (all (= one 1) (> long (* 1.8 plain)) (= hmm 1) (= brr 1))))))
+(defn test-a-laugh-runs-down-and-a-sigh-sinks []
+  (in-voice s
+    (do (teach! s)
+        (let [laugh (over-seeds s "Hahahaha!" 0 (- (cell s 0 MIDDLE) (cell s -1 MIDDLE))) short (/ (cell s 1 SECONDS) (- (cell s 2 AT) (cell s 1 AT))) laughs (gestures-of s Spreker.LAUGHS)
+              apart (do (say! s "Ha ha ha!" 0 1) (gestures-of s Spreker.LAUGHS))
+              sigh (over-seeds s "Zucht." 0 (- (cell s 0 FROM) (cell s 0 TO))) sighs (gestures-of s Spreker.SIGHS)]
+          (all (> laugh 2.0) (< short 0.7) (= laughs 1) (= apart 1) (> sigh 5.0) (= sighs 1))))))
+
+(sig on-grid? (Fn [Float64 Float64] Bool))
+(defn on-grid? [x step] (let [n (/ x step)] (< (abs (- n (cast Float64 (rounded n)))) 0.0001)))
+(defn test-stresses-fall-on-the-beat []
+  (in-voice s
+    (let [good true straight 0]
+      (do (teach! s) (voice! s 55.0 0.0 1.0 0.5) (Spreker.tune! s 0.5 0.2 (Pointer.at Float64 0) 0)
+          (for [seed 0 20]
+            (let [halves true thirds true]
+              (do (say! s "De kerels van de dijk drinken bier, en de geest kijkt toe. Maar het vat is al jaren leeg!" -1 seed)
+                  (for [i 0 (count s)]
+                    (when (>= (cell s i STRESS) 2.0)
+                      (do (when (not (on-grid? (- (cell s i AT) 0.2) 0.25)) (set! halves false))
+                          (when (not (on-grid? (- (cell s i AT) 0.2) (/ 0.5 3.0))) (set! thirds false)))))
+                  (when halves (set! straight (+ straight 1)))
+                  (when (not (all (or halves thirds) (sound? s))) (set! good false)))))
+          (all good (> straight 5) (< straight 20))))))
+(defn test-half-a-beat-goes-half-way []
+  (in-voice s
+    (let [good true
+          at (fn [s beat] (do (voice! s 55.0 0.0 beat 0.0) (say! s "De kerels van de dijk drinken bier." 0 2) (keep s)))]
+      (do (teach! s) (Spreker.tune! s 1.1 0.0 (Pointer.at Float64 0) 0)
+          (let [free (at s 0.0) bound (at s 1.0) half (at s 0.5)]
+            (do (for [i 0 (count s)]
+                  (let [k (* WIDTH i) between (/ (+ (Numbers.at free k) (Numbers.at bound k)) 2.0)]
+                    (when (and (>= (cell s i STRESS) 2.0) (> (abs (- (Numbers.at half k) between)) 0.0001)) (set! good false))))
+                (Numbers.free free) (Numbers.free bound) (Numbers.free half) good))))))
+
+; --- mood --------------------------------------------------------------------
+
+(sig mood-at (Fn [(Ref Spreker.Speaker) (Ptr Byte) Int] Int))
+(defn mood-at [s text asked] (do (say! s text asked 1) (cast Int (cell s -1 MOOD))))
+(defn test-what-gives-a-mood []
+  (in-voice s
+    (all (teach! s)
+         (= (mood-at s "Het vat is leeg." -1) GEWOON) (= (mood-at s "Hoera, bier" -1) BLIJ) (= (mood-at s "Ja, wat  fijn." -1) BLIJ) (= (mood-at s "Hoeraaaa" -1) BLIJ)
+         (= (mood-at s "Jij schurken." -1) BOOS) (= (mood-at s "Hoeraatje" -1) GEWOON)
+         ; a tag before words, words before signs, and what was asked before both
+         (= (mood-at s "{droevig}Hoera!" -1) DROEVIG) (= (mood-at s "Helaas!" -1) DROEVIG) (= (mood-at s "Hoera!" BOOS) BOOS) (= (mood-at s "{bang}Hoera!" BOOS) BANG)
+         (= (mood-at s "{bang}Hoera! {}Hoera!" BOOS) BOOS)
+         ; signs, capitals and laughter; the ? is claimed
+         (= (mood-at s "Het vat is vol!" -1) BLIJ) (= (mood-at s "HET VAT IS VOL." -1) BOOS) (= (mood-at s "Het vat is op..." -1) DROEVIG) (= (mood-at s "Hahaha." -1) BLIJ)
+         (= (mood-at s "Het vat is vol?" -1) BANG)
+         ; each sentence its own
+         (do (say! s "Hoera. Helaas." -1 1) (all (= (cell s 0 MOOD) 1.0) (= (cell s -1 MOOD) 3.0))))))
+(defn test-without-moods-there-is-an-ordinary-one [] (in-voice s (all (= (mood-at s "Hoera!" -1) -1) (= (mood-at s "Hoera!" 7) -1))))
+(sig spread (Fn [(Ref Spreker.Speaker)] Float64))
+(defn spread [s] (let [m (whole s MIDDLE) t 0.0] (do (for [i 0 (count s)] (set! t (+ t (abs (- (cell s i MIDDLE) m))))) (/ t (cast Float64 (count s))))))
+(defn test-sad-is-not-slow-anger []
+  (in-voice s
+    (let [text "Het vat van de molenaar is leeg." filled (fn [s] (/ (* (whole s SECONDS) (cast Float64 (count s))) (Babbel.length s)))]
+      (do (teach! s)
+          (all (> (over-seeds s text BOOS (whole s MIDDLE)) (+ 1.5 (over-seeds s text DROEVIG (whole s MIDDLE))))       ; height
+               (> (over-seeds s text BOOS (spread s)) (* 2.0 (over-seeds s text DROEVIG (spread s))))                    ; span
+               (< (over-seeds s text BOOS (Babbel.length s)) (* 0.7 (over-seeds s text DROEVIG (Babbel.length s))))      ; pace
+               (> (over-seeds s text BOOS (whole s LOUD)) (* 1.6 (over-seeds s text DROEVIG (whole s LOUD))))            ; force
+               (< (over-seeds s text BOOS (filled s)) (- (over-seeds s text DROEVIG (filled s)) 0.08))                   ; short or tied
+               (< (over-seeds s text BOOS (whole s SHAKE)) (- (over-seeds s text DROEVIG (whole s SHAKE)) 0.2))          ; tremble
+               ; an angry stress drops far, a sad one hangs
+               (> (over-seeds s text BOOS (- (cell s 1 FROM) (cell s 1 TO))) (* 2.0 (over-seeds s text DROEVIG (- (cell s 1 FROM) (cell s 1 TO))))))))))

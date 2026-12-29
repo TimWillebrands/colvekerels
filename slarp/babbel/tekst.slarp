@@ -1,0 +1,324 @@
+; A text as a page: sentences of phrases of syllables, and what the writing says
+; about how to say them: signs, brackets, quotes, capitals, stars and tags. No
+; pitch and no time yet: babbel.slarp gives those.
+(include "../basis.slarp")
+(include "letters.slarp")
+(include "woord.slarp")
+
+(defmodule Tekst
+  (use Basis Letters)
+  (private find-tag take-codes! hash-of said-before? last-item? syllable! number! phrase-open! phrase-close!
+           sentence-close! word! short-for? signs! letters-of? short-start? digit-vowel hum! cover! apart! closing-star)
+
+  ; How a phrase ends. The first five are how a sentence ends.
+  (def SPLIT 0) (def STATES 1) (def ASKS 2) (def EXCLAIMS 3) (def TRAILS 4) (def SWOOPS 5)
+  (def COMMA 6) (def COLON 7) (def SEMICOLON 8) (def RULE 9) (def BRACKET 10) (def QUOTED 11) (def BREATH 12)
+
+  ; A syllable. `first` and `last`: its characters in the shown text. `word`
+  ; numbers the words; `head` and `tail`: the first and the last of its word.
+  ; `given`: the word was said before. `weight`: how strong its accent is.
+  (deftype Syl [
+    first Int last Int vowel Int onset Int coda Int consonants Int stress Int extra Int kind Int
+    word Int head Bool tail Bool given Bool asks Bool phrase Int
+    at Float64 seconds Float64 from Float64 middle Float64 to Float64 loud Float64 shake Float64 weight Float64])
+  ; Syllables [first, last). `aside`: in brackets.
+  (deftype Phrase [first Int last Int ends Int aside Bool quoted Bool joins Bool])
+  ; Phrases [first, last). `force`: how many signs, 1 to 4. `tag`: the mood of the
+  ; tag before it, NO-TAG for none. `opens`: begins a paragraph.
+  (deftype Sentence [
+    first Int last Int ends Int force Int tag Int question Bool opens Bool mood Int])
+  (list-of Syls Syl) (list-of Phrases Phrase) (list-of Sentences Sentence)
+  (def NO-TAG -2)
+
+  (deftype Page [
+    codes (Ptr Ints.List)             ; what is shown
+    stars (Ptr Ints.List)             ; 1 for a character between stars
+    tags (Ptr Ints.List)              ; the mood that a tag before it gave
+    raw (Ptr Ints.List) shown (Ptr Bytes.List)
+    syls (Ptr Syls.List) phrases (Ptr Phrases.List) sentences (Ptr Sentences.List)
+    said (Ptr Ints.List)              ; a number for each word with weight, to know it again
+    word Woord.Word
+    ; where the reading is
+    words Int in-phrase Bool in-sentence Bool aside Bool quoted Bool opens Bool])
+  (defmacro of [p f] `@(%(Symbol.concat 'Page. f) %p))
+  (defmacro of! [p f x] `(%(Symbol.concat 'Page.set- f '!) %p %x))
+
+  (defn make []
+    (Page.init (Ints.make 256) (Ints.make 256) (Ints.make 256) (Ints.make 256) (Bytes.make 256)
+      (Syls.make 128) (Phrases.make 32) (Sentences.make 16) (Ints.make 64) (Woord.make) 0 false false false false true))
+  (sig free (Fn [(Ref Page)] Unit))
+  (defn free [p]
+    (do (Ints.free (of p codes)) (Ints.free (of p stars)) (Ints.free (of p tags)) (Ints.free (of p raw)) (Bytes.free (of p shown))
+        (Syls.free (of p syls)) (Phrases.free (of p phrases)) (Sentences.free (of p sentences)) (Ints.free (of p said))
+        (Woord.free (Page.word p))))
+
+  (sig code (Fn [(Ptr Ints.List) Int] Int))
+  (defn code [codes i] (if (any (< i 0) (>= i (Ints.length codes))) 0 (Ints.at codes i)))
+
+  ; --- tags and stars --------------------------------------------------------
+
+  ; The names of the moods, for the tags: `names` has them after each other, each
+  ; ending in a 0. Gives the number of the one in codes [first, end), or -1.
+  (sig find-tag (Fn [(Ptr Ints.List) Int Int (Ptr Ints.List)] Int))
+  (defn find-tag [codes first end names]
+    (let [p 0 n 0 found -1]
+      (do (while (and (< found 0) (< p (Ints.length names)))
+            (let [j first]
+              (do (while (all (< j end) (/= (Ints.at names p) 0) (= (Ints.at names p) (plain-code (Ints.at codes j))))
+                    (do (set! j (+ j 1)) (set! p (+ p 1))))
+                  (when (all (= j end) (= (Ints.at names p) 0)) (set! found n))
+                  (while (/= (Ints.at names p) 0) (set! p (+ p 1)))
+                  (set! p (+ p 1)) (set! n (+ n 1)))))
+          found)))
+  ; A letter without accent or capital, anything else as it is.
+  (sig plain-code (Fn [Int] Int))
+  (defn plain-code [c] (let [l (base c)] (if (= l 0) c l)))
+  (def STAR 42)
+  ; Where the stars that close those before `from` begin, or -1.
+  (sig closing-star (Fn [(Ptr Ints.List) Int] Int))
+  (defn closing-star [raw from]
+    (let [i from end (Int.min (Ints.length raw) (+ from 200)) found -1 going (not (space? (code raw from)))]
+      (do (while (and going (< i end))
+            (let [c (Ints.at raw i)]
+              (cond (= c 10) (set! going false)
+                    (= c STAR) (do (set! going false) (when (all (> i from) (not (space? (Ints.at raw (- i 1))))) (set! found i)))
+                    (set! i (+ i 1)))))
+          found)))
+  ; From `raw` to `codes`, `stars` and `tags`.
+  (sig take-codes! (Fn [(Ref Page) (Ptr Ints.List)] Unit))
+  (defn take-codes! [p names]
+    (let [raw (of p raw) i 0 n (Ints.length raw) starred false tag NO-TAG]
+      (while (< i n)
+        (let [c (Ints.at raw i) next (+ i 1) shown true]
+          (do (when (= c 123)                                                    ; {
+                (let [end next]
+                  (do (while (all (< end n) (< (- end next) 40) (/= (Ints.at raw end) 125) (/= (Ints.at raw end) 123)) (set! end (+ end 1)))
+                      (when (= (code raw end) 125)
+                        (let [mood (if (= end next) NO-TAG (find-tag raw next end names))]
+                          (when (or (>= mood 0) (= end next)) (do (set! tag mood) (set! shown false) (set! next (+ end 1)))))))))
+              (when (= c STAR)
+                (let [after next]
+                  (do (while (= (code raw after) STAR) (set! after (+ after 1)))
+                      (cond starred (do (set! starred false) (set! shown false) (set! next after))
+                            (all (or (= i 0) (not (said? (Ints.at raw (- i 1))))) (>= (closing-star raw after) 0))
+                              (do (set! starred true) (set! shown false) (set! next after))
+                            ()))))
+              (when shown
+                (do (Ints.push! (of p codes) c) (Ints.push! (of p stars) (if starred 1 0)) (Ints.push! (of p tags) tag)
+                    (encode! (of p shown) c)))
+              (set! i next))))))
+
+  ; --- syllables, phrases and sentences --------------------------------------
+
+  (sig phrase-open! (Fn [(Ref Page) Int Bool] Unit))
+  (defn phrase-open! [p tag joins]
+    (let [here (Syls.length (of p syls))]
+      (do (when (not (of p in-sentence))
+            (do (Sentences.push! (of p sentences)
+                  (Sentence.init (Phrases.length (of p phrases)) 0 STATES 1 tag false (of p opens) -1))
+                (of! p in-sentence true) (of! p opens false)))
+          (when (not (of p in-phrase))
+            (do (Phrases.push! (of p phrases) (Phrase.init here here SPLIT (of p aside) (of p quoted) joins))
+                (of! p in-phrase true))))))
+  (sig phrase-close! (Fn [(Ref Page) Int] Unit))
+  (defn phrase-close! [p ends]
+    (when (of p in-phrase)
+      (let [i (- (Phrases.length (of p phrases)) 1) phrase (Phrases.at (of p phrases) i)]
+        (do (Phrase.set-last! &phrase (Syls.length (of p syls))) (Phrase.set-ends! &phrase ends)
+            (Phrases.put! (of p phrases) i phrase)
+            (of! p in-phrase false)))))
+  (sig sentence-close! (Fn [(Ref Page) Int Int] Unit))
+  (defn sentence-close! [p ends force]
+    (when (of p in-sentence)
+      (let [i (- (Sentences.length (of p sentences)) 1) s (Sentences.at (of p sentences) i)]
+        (do (phrase-close! p ends)
+            ; a bracket or a quote may have closed the phrase already
+            (let [last (- (Phrases.length (of p phrases)) 1) phrase (Phrases.at (of p phrases) last)]
+              (do (Phrase.set-ends! &phrase ends) (Phrases.put! (of p phrases) last phrase)))
+            (Sentence.set-last! &s (Phrases.length (of p phrases))) (Sentence.set-ends! &s ends) (Sentence.set-force! &s force)
+            (Sentences.put! (of p sentences) i s)
+            (of! p in-sentence false)))))
+
+  (sig syllable! (Fn [(Ref Page) (Ref Woord.Part) Int Bool Bool Bool Bool] Unit))
+  (defn syllable! [p part word head tail given asks]
+    (let [at @(Woord.Part.at part)]
+      (Syls.push! (of p syls)
+        (Syl.init at at @(Woord.Part.vowel part) @(Woord.Part.onset part) @(Woord.Part.coda part) @(Woord.Part.consonants part)
+                  @(Woord.Part.stress part) @(Woord.Part.extra part) @(Woord.Part.kind part)
+                  word head tail given asks (- (Phrases.length (of p phrases)) 1)
+                  0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0))))
+
+  ; Has this word been said among the last forty with weight?
+  (sig said-before? (Fn [(Ref Page) Int] Bool))
+  (defn said-before? [p hash]
+    (let [l (of p said) n (Ints.length l) found false]
+      (do (for [i (Int.max 0 (- n 40)) n] (when (= (Ints.at l i) hash) (set! found true)))
+          (Ints.push! l hash)
+          found)))
+  (sig hash-of (Fn [(Ptr Ints.List) Int Int] Int))
+  (defn hash-of [codes first end]
+    (let [h 7] (do (for [i first end] (set! h (bit-and (+ (* h 131) (plain-code (Ints.at codes i))) 0x3FFFFFFFFFFF))) h)))
+
+  ; "a, b en c": is this the word before the last thing of a list?
+  (sig last-item? (Fn [(Ref Page) Int Int] Bool))
+  (defn last-item? [p first end]
+    (let [l (of p phrases) n (Phrases.length l) phrase (Phrases.at l (- n 1)) s (Sentences.at (of p sentences) (- (Sentences.length (of p sentences)) 1))]
+      (all (> (- n 1) @(Sentence.first &s))
+           (let [before (Phrases.at l (- n 2))] (= @(Phrase.ends &before) COMMA))
+           (<= (- (Syls.length (of p syls)) @(Phrase.first &phrase)) 6)
+           (letters-of? (of p codes) first end " en of and or und et "))))
+
+  ; The Latin word in codes [first, end).
+  (sig word! (Fn [(Ref Page) Int Int] Unit))
+  (defn word! [p first end]
+    (let [codes (of p codes) w (Page.word p) starred (= (Ints.at (of p stars) first) 1)]
+      (do (Woord.begin! w)
+          (for [i first end]
+            (let [c (Ints.at codes i)] (Woord.add! w (if (= (sign c) APOSTROPHE) APOSTROPHE c) i)))
+          (Woord.split! w starred)
+          (let [parts @(Woord.Word.parts w) n (Woord.Parts.length parts) small @(Woord.Word.small w)
+                fresh (not (of p in-sentence))
+                long (and (of p in-phrase)
+                          (let [phrase (Phrases.at (of p phrases) (- (Phrases.length (of p phrases)) 1))]
+                            (>= (- (Syls.length (of p syls)) @(Phrase.first &phrase)) 9)))]
+            (when (> n 0)
+              (do (when (or (and long @(Woord.Word.joins w)) (and (of p in-phrase) (last-item? p first end))) (phrase-close! p BREATH))
+                  (phrase-open! p (Ints.at (of p tags) first) @(Woord.Word.joins w))
+                  (let [asks @(Woord.Word.asks w) given (and (not small) (said-before? p (hash-of codes first end)))
+                        i (- (Sentences.length (of p sentences)) 1) s (Sentences.at (of p sentences) i)]
+                    (do (when (and fresh asks) (Sentence.set-question! &s true))
+                        (Sentences.put! (of p sentences) i s)
+                        (for [k 0 n]
+                          (let [part (Woord.Parts.at parts k)]
+                            (syllable! p &part (of p words) (= k 0) (= k (- n 1)) given (and asks (= k @(Woord.Word.main w)))))))))))
+          (of! p words (+ (of p words) 1)))))
+
+  (sig digit-vowel (Fn [Int] Int))
+  (defn digit-vowel [d]
+    (cond (= d 0) Woord.U (any (= d 3) (= d 4)) Woord.IE (= d 5) Woord.IJ (= d 6) Woord.E (= d 8) Woord.A Woord.EE))
+  ; Digits one by one, and a character of another script: a syllable each.
+  (sig number! (Fn [(Ref Page) Int Int] Unit))
+  (defn number! [p first end]
+    (do (phrase-open! p (Ints.at (of p tags) first) false)
+        (for [i first end]
+          (let [c (Ints.at (of p codes) i) d (- c 48) edge (or (= i first) (= i (- end 1)))
+                part (if (digit? c)
+                       (Woord.Part.init i (digit-vowel d) (- (letter-in "5012333305" d) 48) (- (letter-in "6500633515" d) 48) 2
+                                        (if edge Woord.STRESSED Woord.PLAIN) 0 Woord.WORD)
+                       ; which vowel and which consonant: something of its own for each character
+                       (Woord.Part.init i (mod (* c 7) 12) (mod (+ (/ c 3) c) 8) (if (= (mod c 3) 0) Woord.NASAL Woord.NONE) 1
+                                        (if (= (mod (+ i c) 3) 0) Woord.PLAIN Woord.STRESSED) 0 Woord.WORD))]
+            (syllable! p &part (of p words) (= i first) (= i (- end 1)) false false)))
+        (of! p words (+ (of p words) 1))))
+
+  ; --- signs -----------------------------------------------------------------
+
+  ; Is the full stop at i one of "enz." or "J." or "3.5", and not an end?
+  (sig short-for? (Fn [(Ref Page) Int] Bool))
+  (defn short-for? [p i]
+    (let [codes (of p codes) after (code codes (+ i 1)) first i]
+      (do (while (/= (base (code codes (- first 1))) 0) (set! first (- first 1)))
+          (or (said? after)
+              (and (< (+ i 1) (Ints.length codes))
+                   (or (all (= (- i first) 1) (space? after))
+                       (letters-of? codes first i " dhr mevr mw mr mrs dr drs ing ir prof nr blz bijv bv ca st incl excl ")))))))
+  (sig letters-of? (Fn [(Ptr Ints.List) Int Int (Ptr Byte)] Bool))
+  (defn letters-of? [codes first end list]
+    (let [at 1 found false]
+      (do (while (all (not found) (/= (letter-in list at) 0))
+            (let [j first]
+              (do (while (all (< j end) (= (letter-in list at) (base (Ints.at codes j)))) (do (set! j (+ j 1)) (set! at (+ at 1))))
+                  (when (all (= j end) (> end first) (= (letter-in list at) 32)) (set! found true))
+                  (while (/= (letter-in list at) 32) (set! at (+ at 1)))
+                  (set! at (+ at 1)))))
+          found)))
+
+  ; What stands between two words, from `first` to `end`: closes what it ends.
+  (sig signs! (Fn [(Ref Page) Int Int] Unit))
+  (defn signs! [p first end]
+    (let [codes (of p codes) dots 0 bangs 0 asks 0 lines 0 pause -1
+          note (fn [now new] (if (< now 0) new now))]
+      (do (for [i first end]
+            (let [raw (Ints.at codes i) c (sign raw) before (code codes (- i 1)) after (code codes (+ i 1))]
+              (cond (= c 46) (when (not (and (= dots 0) (short-for? p i))) (set! dots (+ dots 1)))
+                    (= c ELLIPSIS) (set! dots (+ dots 3))
+                    (= c 33) (set! bangs (+ bangs 1))
+                    (= c 63) (set! asks (+ asks 1))
+                    (any (= c 10) (= c 0x2028) (= c 0x2029)) (set! lines (+ lines 1))
+                    (= c 44) (when (not (and (digit? before) (digit? after))) (set! pause (note pause COMMA)))
+                    (= c 58) (when (not (and (digit? before) (digit? after))) (set! pause (note pause COLON)))
+                    (= c 59) (set! pause (note pause SEMICOLON))
+                    (any (= c DASH) (all (= c 45) (space? before) (space? after))) (set! pause (note pause RULE))
+                    (= c 40) (do (set! pause (note pause BRACKET)) (of! p aside true))
+                    (= c 41) (do (set! pause (note pause BRACKET)) (of! p aside false))
+                    (= c QUOTE) (do (set! pause (note pause QUOTED)) (of! p quoted (not (of p quoted))))
+                    ())))
+          (let [ends (cond (all (> bangs 0) (> asks 0)) SWOOPS (> asks 0) ASKS (> bangs 0) EXCLAIMS (> dots 1) TRAILS
+                           (any (= dots 1) (> lines 0)) STATES -1)]
+            (cond (>= ends 0) (do (sentence-close! p ends (Int.min 4 (Int.max 1 (+ bangs asks)))) (when (> lines 0) (of! p opens true))
+                                  (when (> lines 0) (do (of! p aside false) (of! p quoted false))))
+                  (>= pause 0) (phrase-close! p pause)
+                  ())))))
+
+  ; Reads a text of n bytes; `names` as for `find-tag`. `false`: nothing to say.
+  (sig read! (Fn [(Ref Page) (Ptr Byte) Int (Ptr Ints.List)] Bool))
+  (defn read! [p text n names]
+    (do (Ints.clear! (of p codes)) (Ints.clear! (of p stars)) (Ints.clear! (of p tags)) (Ints.clear! (of p raw))
+        (Bytes.clear! (of p shown)) (Syls.clear! (of p syls)) (Phrases.clear! (of p phrases)) (Sentences.clear! (of p sentences))
+        (Ints.clear! (of p said))
+        (of! p words 0) (of! p in-phrase false) (of! p in-sentence false) (of! p aside false) (of! p quoted false) (of! p opens true)
+        (decode! (of p raw) text n)
+        (take-codes! p names)
+        (let [codes (of p codes) count (Ints.length codes) i 0 gap 0 marks 0
+              in-word (fn [i] (let [c (code codes i)]
+                (any (/= (base c) 0) (mark? c) (all (= (sign c) APOSTROPHE) (/= (base (code codes (+ i 1))) 0)))))]
+          (do (while (< i count)
+                (let [c (Ints.at codes i)
+                      starts (any (said? c) (all (= (sign c) APOSTROPHE) (not (said? (code codes (- i 1)))) (short-start? codes i)))]
+                  (if (not starts)
+                    (do (when (not (or (space? c) (mark? c))) (set! marks (+ marks 1))) (set! i (+ i 1)))
+                    (let [end (+ i 1) tag (Ints.at (of p tags) i)]
+                      (do (signs! p gap i)
+                          (when (of p in-sentence)
+                            (let [s (Sentences.at (of p sentences) (- (Sentences.length (of p sentences)) 1))]
+                              (when (/= @(Sentence.tag &s) tag) (sentence-close! p SPLIT 1))))
+                          (cond (digit? c) (while (digit? (code codes end)) (set! end (+ end 1)))
+                                (glyph? c) (while (all (glyph? (code codes end)) (< end count)) (set! end (+ end 1)))
+                                (while (all (< end count) (in-word end) (< (- end i) 40)) (set! end (+ end 1))))
+                          (if (any (digit? c) (glyph? c)) (number! p i end) (word! p i end))
+                          (set! i end) (set! gap end))))))
+              (signs! p gap count)
+              (when (all (= (Syls.length (of p syls)) 0) (> marks 0)) (hum! p count))
+              (sentence-close! p STATES 1)
+              (cover! p count)
+              (apart! p)
+              (> (Syls.length (of p syls)) 0)))))
+  ; An apostrophe that begins a word: 't, 's, 'n, 'k.
+  (sig short-start? (Fn [(Ptr Ints.List) Int] Bool))
+  (defn short-start? [codes i]
+    (let [c (base (code codes (+ i 1)))] (all (has "tsnkm" c) (/= c 0) (not (said? (code codes (+ i 2)))))))
+  ; "ha ha ha" is a laugh as much as "hahaha".
+  (sig apart! (Fn [(Ref Page)] Unit))
+  (defn apart! [p]
+    (let [l (of p syls)
+          ha? (fn [y] (all @(Syl.head y) @(Syl.tail y) (= @(Syl.onset y) Woord.BREATH) (= @(Syl.coda y) Woord.NONE) (/= @(Syl.vowel y) Woord.OE)))]
+      (for [i 1 (Syls.length l)]
+        (let [a (Syls.at l (- i 1)) b (Syls.at l i)]
+          (when (all (ha? &a) (ha? &b) (= @(Syl.vowel &a) @(Syl.vowel &b)))
+            (do (Syl.set-kind! &a Woord.LAUGH) (Syl.set-kind! &b Woord.LAUGH) (Syls.put! l (- i 1) a) (Syls.put! l i b)))))))
+  ; A text of signs alone is a murmur with their melody.
+  (sig hum! (Fn [(Ref Page) Int] Unit))
+  (defn hum! [p count]
+    (let [part (Woord.Part.init 0 Woord.HUM Woord.BREATH Woord.NASAL 1 Woord.STRESSED 1 Woord.MURMUR)]
+      (do (phrase-open! p (Ints.at (of p tags) 0) false)
+          (syllable! p &part 0 true true false false)
+          (signs! p 0 count))))
+  ; Lets every syllable reach to the next one, so the text has no holes.
+  (sig cover! (Fn [(Ref Page) Int] Unit))
+  (defn cover! [p count]
+    (let [l (of p syls) n (Syls.length l)]
+      (for [i 0 n]
+        (let [s (Syls.at l i)]
+          (do (when (= i 0) (Syl.set-first! &s 0))
+              (Syl.set-last! &s (if (= i (- n 1)) count (let [next (Syls.at l (+ i 1))] @(Syl.first &next))))
+              (Syls.put! l i s)))))))

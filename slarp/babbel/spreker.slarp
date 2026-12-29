@@ -1,0 +1,237 @@
+; Who speaks: a voice, the moods it knows, the beat and the chord of the moment,
+; and the page it reads. Also chance, and which mood a sentence has.
+(include "../basis.slarp")
+(include "tekst.slarp")
+
+(defmodule Spreker
+  (use Basis Letters)
+
+  ; stem.gd and gemoed.gd tell the units, and have exports of
+  ; these names.
+  (defrow Voice pitch range speed melody beat lilt drawl)
+  (defrow Mood pitch range speed loud fall jump jitter shake legato pause bright rough)
+  (defrow Row at seconds from middle to loud open to_open front to_front onset coda stress shake mood first last)
+  (defrow Gesture at kind weight mood pitch)
+  (list-of Moods Mood)
+  ; A word that gives a mood: codes [first, last) of `cue-text`.
+  (deftype Cue [mood Int first Int last Int])
+  (list-of Cues Cue)
+
+  ; Gestures
+  (def OPENS 0) (def STATES 1) (def ASKS 2) (def EXCLAIMS 3) (def TRAILS 4) (def PAUSES 5) (def LAUGHS 6) (def SIGHS 7)
+
+  (deftype Speaker [
+    voice Voice moods (Ptr Moods.List)
+    names (Ptr Ints.List)             ; of the moods, for Tekst.find-tag
+    cues (Ptr Cues.List) cue-text (Ptr Ints.List)
+    beat-seconds Float64 to-beat Float64 music Bool tones (Ptr Numbers.List)
+    page Tekst.Page
+    accents (Ptr Ints.List)           ; of the sentence that is being made
+    motif (Ptr Numbers.List)          ; the tune of this voice: eight steps
+    dice Int
+    turn Int                          ; the shape of the last sentence
+    rows (Ptr Numbers.List) gestures (Ptr Numbers.List) length Float64])
+  (defmacro of [s f] `@(%(Symbol.concat 'Speaker. f) %s))
+  (defmacro of! [s f x] `(%(Symbol.concat 'Speaker.set- f '!) %s %x))
+  (defmacro voice [s f] `@(%(Symbol.concat 'Voice. f) (Speaker.voice %s)))
+  (defmacro mood [m f] `@(%(Symbol.concat 'Mood. f) %m))
+  (defmacro syl [y f] `@(%(Symbol.concat 'Tekst.Syl. f) %y))
+  (defmacro syl! [y f x] `(%(Symbol.concat 'Tekst.Syl.set- f '!) &%y %x))
+  (defmacro phrase [q f] `@(%(Symbol.concat 'Tekst.Phrase. f) %q))
+  (defmacro sentence [z f] `@(%(Symbol.concat 'Tekst.Sentence. f) %z))
+  ; Runs the body with y, a copy of syllable i, and stores y again.
+  (defmacro change [y l i :rest body]
+    `(let [%y (Tekst.Syls.at %l %i)] (do %@body (Tekst.Syls.put! %l %i %y))))
+
+  (defn syls-of [s] @(Tekst.Page.syls (Speaker.page s)))
+  (defn phrases-of [s] @(Tekst.Page.phrases (Speaker.page s)))
+  (defn sentences-of [s] @(Tekst.Page.sentences (Speaker.page s)))
+
+  (sig create (Fn [] (Ptr Speaker)))
+  (defn create []
+    (let [p (buffer Speaker 1) plain [55.0 7.0 5.5 0.3 0.0 0.4 0.3]]
+      (do (Pointer.set! p 0 (Speaker.init (Voice.read (Array.unsafe-raw &plain)) (Moods.make 12) (Ints.make 64) (Cues.make 64) (Ints.make 256)
+            0.0 0.0 false (Numbers.make 12) (Tekst.make) (Ints.make 32) (Numbers.make 8) 0 -1 (Numbers.make 256) (Numbers.make 32) 0.0))
+          p)))
+  (sig destroy (Fn [(Ptr Speaker)] Unit))
+  (defn destroy [p]
+    (let [speaker (Pointer.get p 0) s &speaker]
+      (do (Moods.free (of s moods)) (Ints.free (of s names)) (Cues.free (of s cues)) (Ints.free (of s cue-text))
+          (Numbers.free (of s tones)) (Tekst.free (Speaker.page s)) (Ints.free (of s accents)) (Numbers.free (of s motif)) (Numbers.free (of s rows)) (Numbers.free (of s gestures))
+          (release p))))
+
+  ; --- what the editor says --------------------------------------------------
+
+  (sig voice-names (Fn [(Ref Speaker)] (Ptr Byte)))
+  (defn voice-names [s] (Voice.names))
+  (sig mood-names (Fn [(Ref Speaker)] (Ptr Byte)))
+  (defn mood-names [s] (Mood.names))
+  (sig syllable-names (Fn [(Ref Speaker)] (Ptr Byte)))
+  (defn syllable-names [s] (Row.names))
+  (sig gesture-names (Fn [(Ref Speaker)] (Ptr Byte)))
+  (defn gesture-names [s] (Gesture.names))
+
+  ; False for a NaN too.
+  (sig between (Fn [Float64 Float64 Float64] Bool))
+  (defn between [x low high] (and (>= x low) (<= x high)))
+  (defn unit? [x] (between x 0.0 1.0))
+  (sig set-voice! (Fn [(Ref Speaker) (Ptr Float64) Int] Bool))
+  (defn set-voice! [s row count]
+    (if (/= count (Voice.field-count))
+      false
+      (let [v (Voice.read row)]
+        (if (all (between @(Voice.pitch &v) 12.0 115.0) (between @(Voice.range &v) 0.0 36.0) (between @(Voice.speed &v) 0.2 30.0)
+                 (unit? @(Voice.melody &v)) (unit? @(Voice.beat &v)) (unit? @(Voice.lilt &v)) (unit? @(Voice.drawl &v)))
+          (do (of! s voice v) true)
+          false))))
+
+  (sig clear-moods! (Fn [(Ref Speaker)] Unit))
+  (defn clear-moods! [s]
+    (do (Moods.clear! (of s moods)) (Ints.clear! (of s names)) (Cues.clear! (of s cues)) (Ints.clear! (of s cue-text))))
+  ; `words`: a line for the name of the mood, and then one for each cue: a word or
+  ; a few, a beginning that ends in a *, or a sign as `cue-sign` knows them.
+  (sig add-mood! (Fn [(Ref Speaker) (Ptr Float64) Int (Ptr Byte) Int] Bool))
+  (defn add-mood! [s row count words n]
+    (if (any (/= count (Mood.field-count)) (< n 1))
+      false
+      (let [m (Mood.read row) factor (fn [x] (between x 0.05 8.0)) semitones (fn [x] (between x -36.0 36.0))]
+        (if (not (all (semitones (mood &m pitch)) (between (mood &m range) 0.0 8.0) (factor (mood &m speed)) (between (mood &m loud) 0.0 8.0)
+                      (semitones (mood &m fall)) (semitones (mood &m jump)) (between (mood &m jitter) 0.0 12.0) (unit? (mood &m shake))
+                      (unit? (mood &m legato)) (between (mood &m pause) 0.0 8.0) (between (mood &m bright) -1.0 1.0) (unit? (mood &m rough))))
+          false
+          (let [raw (Ints.make n) line 0 text (of s cue-text) index (Moods.length (of s moods)) first (Ints.length text)
+                close (fn [line from]
+                  (do (while (and (> (Ints.length text) from) (= (Ints.at text (- (Ints.length text) 1)) 32)) (Ints.resize! text (- (Ints.length text) 1)))
+                      (when (> (Ints.length text) from) (Cues.push! (of s cues) (Cue.init index from (Ints.length text))))))]
+            (do (decode! raw words n)
+                (Moods.push! (of s moods) m)
+                (for [i 0 (Ints.length raw)]
+                  (let [c (Ints.at raw i)]
+                    (cond (= c 10) (do (if (= line 0) (Ints.push! (of s names) 0) (close line first))
+                                       (set! line (+ line 1)) (set! first (Ints.length text)))
+                          (= line 0) (when (not (space? c)) (Ints.push! (of s names) (Tekst.plain-code c)))
+                          (all (space? c) (= (Ints.length text) first)) ()
+                          (not (mark? c)) (Ints.push! text (if (space? c) 32 (Tekst.plain-code c)))
+                          ())))
+                (if (= line 0) (Ints.push! (of s names) 0) (close line first))
+                (Ints.free raw)
+                true))))))
+
+  (sig tune! (Fn [(Ref Speaker) Float64 Float64 (Ptr Float64) Int] Bool))
+  (defn tune! [s beat-seconds to-beat tones count]
+    (let [good (all (or (= beat-seconds 0.0) (between beat-seconds 0.05 10.0)) (between to-beat -1000.0 1000.0) (or (= count 0) (= count 12))) any-tone false]
+      (do (for [i 0 count] (let [x (Pointer.get tones i)] (do (when (not (unit? x)) (set! good false)) (when (> x 0.0) (set! any-tone true)))))
+          (when good
+            (do (of! s beat-seconds beat-seconds) (of! s to-beat to-beat) (of! s music any-tone)
+                (Numbers.clear! (of s tones))
+                (for [i 0 count] (Numbers.push! (of s tones) (Pointer.get tones i)))))
+          good)))
+
+  ; --- chance ----------------------------------------------------------------
+
+  (sig chance! (Fn [(Ref Speaker)] Float64))
+  (defn chance! [s]
+    (let [next (+ (* (of s dice) 6364136223846793005i64) 1442695040888963407i64)]
+      (do (of! s dice next) (/ (cast Float64 (bit-and (bit-shift-right next 33) 0x3FFFFFFF)) 1073741824.0))))
+  ; From -1 to 1.
+  (defn whim! [s] (- (* 2.0 (chance! s)) 1.0))
+
+  ; --- moods -----------------------------------------------------------------
+
+  (sig mood-of (Fn [(Ref Speaker) Int] Mood))
+  (defn mood-of [s i]
+    (if (any (< i 0) (>= i (Moods.length (of s moods))))
+      (Mood.init 0.0 1.0 1.0 1.0 2.0 1.0 0.3 0.0 0.6 1.0 0.0 0.0)
+      (Moods.at (of s moods) i)))
+
+  ; Does the text say this cue at codes i? A repeated letter may stretch it.
+  (sig says? (Fn [(Ref Speaker) (Ref Cue) Int Int] Bool))
+  (defn says? [s cue i end]
+    (let [codes @(Tekst.Page.codes (Speaker.page s)) text (of s cue-text) p @(Cue.first cue) last @(Cue.last cue) j i going true
+          c (fn [j] (if (< j end) (Tekst.plain-code (Ints.at codes j)) 0))]
+      (do (while (and going (< p last))
+            (let [want (Ints.at text p)]
+              (cond (and (= want 42) (= p (- last 1))) (do (set! p last) (set! going false))
+                    (= (c j) want) (do (set! p (+ p 1)) (set! j (+ j 1)))
+                    (all (/= want 32) (space? (c j)) (space? (c (- j 1)))) (set! j (+ j 1))
+                    (and (= want 32) (space? (c j))) (do (set! p (+ p 1)) (set! j (+ j 1)))
+                    (all (> j i) (= (c j) (c (- j 1))) (or (= (c j) (c (+ j 1))) (= (c j) (c (- j 2))))) (set! j (+ j 1))
+                    (set! going false))))
+          (if (not going)
+            (and (= p last) (= (Ints.at text (- last 1)) 42))
+            (do (while (all (> j i) (/= (base (c j)) 0) (= (c j) (c (- j 1)))) (set! j (+ j 1)))
+                (and (= p last) (= (base (c j)) 0)))))))
+  ; The mood that the words of codes [first, end) give, the one with the most, or -1.
+  (sig told-mood (Fn [(Ref Speaker) Int Int] Int))
+  (defn told-mood [s first end]
+    (let [codes @(Tekst.Page.codes (Speaker.page s)) most 0 found -1 cues (of s cues) n (Moods.length (of s moods)) counts (Ints.make n)]
+      (do (Ints.fill! counts n 0)
+          (for [i first end]
+            (when (and (said? (Ints.at codes i)) (or (= i 0) (not (said? (Ints.at codes (- i 1))))))
+              (for [k 0 (Cues.length cues)]
+                (let [cue (Cues.at cues k)]
+                  (when (says? s &cue i end)
+                    (let [m @(Cue.mood &cue) now (+ 1 (Ints.at counts m))]
+                      (do (Ints.put! counts m now) (when (> now most) (do (set! most now) (set! found m))))))))))
+          (Ints.free counts)
+          found)))
+  ; The mood that has this sign among its cues, or -1.
+  (sig claimed (Fn [(Ref Speaker) (Ptr Byte)] Int))
+  (defn claimed [s sign]
+    (let [found -1 cues (of s cues)]
+      (do (for [k 0 (Cues.length cues)]
+            (let [cue (Cues.at cues k) i 0 n (- @(Cue.last &cue) @(Cue.first &cue))]
+              (do (while (and (< i n) (= (Ints.at (of s cue-text) (+ @(Cue.first &cue) i)) (letter-in sign i))) (set! i (+ i 1)))
+                  (when (all (< found 0) (= i n) (= (letter-in sign i) 0)) (set! found @(Cue.mood &cue))))))
+          found)))
+  ; The mood with the most of something, if that is more than `enough`, or -1.
+  (defmacro most-of [s m enough what]
+    `(let [best %enough found -1]
+       (do (for [i 0 (Moods.length (of %s moods))]
+             (let [%m (Moods.at (of %s moods) i) x %what] (when (> x best) (do (set! best x) (set! found i)))))
+           found)))
+  ; Without a word that tells it, the signs do. A mood may claim a sign; else the
+  ; numbers of the moods show which one laughs, shouts or lets its head hang.
+  (sig signed-mood (Fn [(Ref Speaker) (Ref Tekst.Sentence) Bool Bool] Int))
+  (defn signed-mood [s z shouted laughs]
+    (let [ends (sentence z ends) hard (> (sentence z force) 1)
+          first (fn [claim other] (if (>= claim 0) claim other))]
+      (cond laughs (first (claimed s "haha") (most-of s m 0.3 (mood &m bright)))
+            shouted (first (claimed s "!!") (most-of s m 1.5 (+ (mood &m loud) (mood &m rough))))
+            (= ends Tekst.SWOOPS) (first (claimed s "?!") (most-of s m 2.0 (* (mood &m range) (mood &m jump))))
+            ; one ! is glad, more of them are wild
+            (= ends Tekst.EXCLAIMS) (first (claimed s "!")
+                                      (if hard (most-of s m 1.0 (+ (mood &m jump) (mood &m bright)))
+                                        (most-of s m -9.0 (if (> (mood &m bright) 0.3) (- 0.0 (mood &m jump)) -10.0))))
+            (= ends Tekst.TRAILS) (first (claimed s "...") (most-of s m -0.8 (if (< (mood &m bright) 0.0) (- 0.0 (* (mood &m speed) (mood &m loud))) -9.0)))
+            (= ends Tekst.ASKS) (claimed s "?")
+            -1)))
+  (sig laughs? (Fn [(Ref Speaker) Int Int] Bool))
+  (defn laughs? [s first last]
+    (let [found false]
+      (do (for [i first last] (let [y (Tekst.Syls.at (syls-of s) i)] (when (= (syl &y kind) Woord.LAUGH) (set! found true)))) found)))
+  ; Are most words with weight in capitals?
+  (sig shouted? (Fn [(Ref Speaker) Int Int] Bool))
+  (defn shouted? [s first last]
+    (let [loud 0 all-of 0 codes @(Tekst.Page.codes (Speaker.page s))]
+      (do (for [i first last]
+            (let [y (Tekst.Syls.at (syls-of s) i)]
+              (when (>= (syl &y stress) 2)
+                (do (set! all-of (+ all-of 1))
+                    (when (= (syl &y stress) 3)
+                      (let [found false]
+                        (do (for [j (syl &y first) (syl &y last)]
+                              (when (and (capital? (Tekst.code codes j)) (capital? (Tekst.code codes (+ j 1)))) (set! found true)))
+                            (when found (set! loud (+ loud 1))))))))))
+          (all (> loud 0) (> (* 2 loud) all-of)))))
+  (sig moods! (Fn [(Ref Speaker) Int] Unit))
+  (defn moods! [s asked]
+    (let [l (sentences-of s)]
+      (for [i 0 (Tekst.Sentences.length l)]
+        (let [z (Tekst.Sentences.at l i) p (Tekst.Phrases.at (phrases-of s) (sentence &z first)) q (Tekst.Phrases.at (phrases-of s) (- (sentence &z last) 1))
+              from (Tekst.Syls.at (syls-of s) (phrase &p first)) to (Tekst.Syls.at (syls-of s) (- (phrase &q last) 1))
+              told (if (or (>= (sentence &z tag) 0) (>= asked 0)) -1 (told-mood s (syl &from first) (syl &to last)))
+              signed (if (or (>= (sentence &z tag) 0) (>= asked 0)) -1 (signed-mood s &z (shouted? s (phrase &p first) (phrase &q last)) (laughs? s (phrase &p first) (phrase &q last))))
+              m (cond (>= (sentence &z tag) 0) (sentence &z tag) (>= asked 0) asked (>= told 0) told (>= signed 0) signed
+                      (> (Moods.length (of s moods)) 0) 0 -1)]
+          (do (Tekst.Sentence.set-mood! &z m) (Tekst.Sentences.put! l i z)))))))

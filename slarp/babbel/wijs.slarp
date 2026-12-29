@@ -1,0 +1,323 @@
+; The melody of the babble. A sentence gets its accents, one of six shapes that
+; carries them, and an end that says what it is: told, asked, shouted or left
+; hanging. The tune of the voice goes over it, and then the key of the music.
+;
+; First all heights are levels: 0 is where the voice rests, 1 a good accent. The
+; range of voice and mood makes semitones of them.
+(include "../basis.slarp")
+(include "spreker.slarp")
+
+(defmodule Wijs
+  (use Basis Letters Spreker)
+  (private tuned promote! shape! top ground lay! hang! end! sounds! rung tone note pitches! loudness!)
+
+  ; --- the tune of a voice ---------------------------------------------------
+
+  ; Four steps in semitones and four for its rhythm, from the numbers of the voice.
+  (sig motif! (Fn [(Ref Speaker)] Unit))
+  (defn motif! [s]
+    (let [dice (of s dice) l (of s motif) whole (fn [x] (rounded (* x 1000.0)))]
+      ; not from melody, beat and lilt: those only say how much of it one hears
+      (do (of! s dice (+ (whole (voice s pitch)) (* 131 (+ (whole (voice s range)) (* 131 (+ (whole (voice s speed)) (* 131 (whole (voice s drawl)))))))))
+          (for [i 0 4] (let [skip (chance! s)] ()))
+          (Numbers.clear! l)
+          (for [i 0 4] (Numbers.push! l (* 5.0 (whim! s))))
+          ; never two steps alike
+          (for [i 1 4] (when (< (abs (- (Numbers.at l i) (Numbers.at l (- i 1)))) 2.0) (Numbers.put! l i (+ (Numbers.at l i) (if (> (Numbers.at l i) 0.0) -3.5 3.5)))))
+          (for [i 0 4] (Numbers.push! l (whim! s)))
+          ; and two voices do not say one line the same way
+          (of! s dice (+ dice (of s dice))))))
+  ; Step i of it in phrase j: as it is, then turned over, moved on, or halfway.
+  (sig tuned (Fn [(Ref Speaker) Int Int] Float64))
+  (defn tuned [s j i]
+    (let [l (of s motif) way (mod j 4)]
+      (cond (= way 1) (- 0.0 (Numbers.at l (mod i 4))) (= way 2) (Numbers.at l (mod (+ i 1) 4)) (= way 3) (* 0.6 (Numbers.at l (- 3 (mod i 4))))
+            (Numbers.at l (mod i 4)))))
+
+  ; --- accents ---------------------------------------------------------------
+
+  ; A sentence without a stress gets one, as late as it can.
+  (sig promote! (Fn [(Ref Speaker) Int Int] Unit))
+  (defn promote! [s first last]
+    (let [l (syls-of s) found -1 best -1]
+      (do (for [i first last]
+            (let [y (Tekst.Syls.at l i) worth (+ (syl &y stress) (if (/= (syl &y vowel) Woord.SCHWA) 1 0))]
+              (when (and (= (syl &y kind) Woord.WORD) (>= worth best)) (do (set! best worth) (set! found i)))))
+          (when (>= found 0)
+            (change y l found
+              (do (syl! y stress 2) (when (= (syl &y vowel) Woord.SCHWA) (syl! y vowel Woord.E))))))))
+  ; How strong each accent is. The first and the last count, what was said before
+  ; does not, and of two neighbours the second wins.
+  (sig accents! (Fn [(Ref Speaker)] Unit))
+  (defn accents! [s]
+    (let [l (syls-of s)]
+      (for [k 0 (Tekst.Sentences.length (sentences-of s))]
+        (let [z (Tekst.Sentences.at (sentences-of s) k)
+              a (Tekst.Phrases.at (phrases-of s) (sentence &z first)) b (Tekst.Phrases.at (phrases-of s) (- (sentence &z last) 1))
+              first (phrase &a first) last (phrase &b last) from -1 to -1 n 0 words 0
+              accent? (fn [i] (let [y (Tekst.Syls.at l i)] (and (>= (syl &y stress) 2) (= (syl &y kind) Woord.WORD))))]
+          (do (for [i first last] (when (accent? i) (set! n (+ n 1))))
+              (when (= n 0) (promote! s first last))
+              ; "Wat moet dat hier?!": what is asked weighs as much as the asking
+              (when (all (= n 1) (sentence &z question) (> (- last first) 2) (let [y (Tekst.Syls.at l first)] (>= (syl &y stress) 2)))
+                (promote! s (+ first 1) last))
+              (for [i first last] (when (accent? i) (do (when (< from 0) (set! from i)) (set! to i))))
+              (set! n 0)
+              (for [i first last]
+                (when (accent? i)
+                  (change y l i
+                    (let [edge (or (= i from) (= i to))
+                          base (if edge 1.0 (* (+ 0.55 (* 0.3 (chance! s))) (if (= (mod n 2) 1) 0.75 1.0)))
+                          weight (sum (* base (if (and (syl &y given) (/= from to)) 0.6 1.0)) (if (= (syl &y stress) 3) 0.35 0.0)
+                                      (if (and (< (+ i 1) last) (accent? (+ i 1))) -0.25 0.0))]
+                      (do (set! n (+ n 1))
+                          (syl! y weight weight)
+                          (when (all (< weight 0.42) (not edge) (= (syl &y stress) 2)) (syl! y stress 1))))))))))))
+
+  ; --- shapes ----------------------------------------------------------------
+
+  ; HAT rises on the first accent, stays up and falls on the last, as Dutch does
+  ; most. PEAKS makes a point of each, CLIMB and DIVE are stairs, SWING goes up and
+  ; down, and VALLEY sags between two high ends.
+  (def HAT 0) (def PEAKS 1) (def CLIMB 2) (def DIVE 3) (def SWING 4) (def VALLEY 5)
+  (sig shape! (Fn [(Ref Speaker) (Ref Mood) (Ref Tekst.Sentence) Int] Int))
+  (defn shape! [s m z accents]
+    (let [bright (mood m bright) climbing (< (mood m fall) 0.0) question (sentence z question)
+          share (fn [shape]
+            (cond (= shape HAT) (- 1.2 (* 0.4 (abs bright))) (= shape PEAKS) (sum 0.9 (max 0.0 bright) (* 0.15 (mood m jump)))
+                  (= shape CLIMB) (if climbing 1.8 (+ 0.6 (max 0.0 bright))) (= shape DIVE) (if climbing 0.2 (sum 0.6 (max 0.0 (* -2.0 bright)) (if question 3.0 0.0)))
+                  (= shape SWING) (+ 0.6 (max 0.0 bright)) 0.6))
+          ; a shape that asks for more accents than there are is not one
+          open? (fn [shape] (all (/= shape (of s turn)) (or (> accents 1) (/= shape SWING)) (or (> accents 2) (/= shape VALLEY))))
+          total 0.0 found HAT]
+      (do (for [i 0 6] (when (open? i) (set! total (+ total (max 0.05 (share i))))))
+          (let [left (* total (chance! s)) going true]
+            (for [i 0 6] (when (and going (open? i)) (do (set! found i) (set! left (- left (max 0.05 (share i)))) (when (< left 0.0) (set! going false))))))
+          (of! s turn found)
+          found)))
+  ; How high the top of an accent is, at x of the way from the first to the last.
+  (sig top (Fn [Int Float64 Int] Float64))
+  (defn top [shape x j]
+    (cond (= shape HAT) (- 0.95 (* 0.15 x)) (= shape PEAKS) (- 1.0 (* 0.3 x)) (= shape CLIMB) (+ 0.45 (* 0.75 x)) (= shape DIVE) (- 1.2 (* 0.65 x))
+          (= shape SWING) (if (= (mod j 2) 0) 1.05 0.3) (+ 0.5 (* 2.4 (* (- x 0.5) (- x 0.5))))))
+  ; Where the dull syllables stay.
+  (sig ground (Fn [Int Float64 Bool] Float64))
+  (defn ground [shape x inside]
+    (cond (= shape HAT) (if inside 0.68 0.1) (= shape PEAKS) 0.12 (= shape CLIMB) (+ 0.0 (* 0.45 x)) (= shape DIVE) (- 0.7 (* 0.6 x))
+          (= shape SWING) 0.4 (if inside 0.05 0.35)))
+
+  (defmacro glide! [y a b c] `(do (syl! %y from %a) (syl! %y middle %b) (syl! %y to %c)))
+
+  ; The levels of a sentence, without its end.
+  (sig lay! (Fn [(Ref Speaker) (Ref Mood) (Ref Tekst.Sentence) Int Int Int] Unit))
+  (defn lay! [s m z first last shape]
+    (let [l (syls-of s) accents (of s accents) n (Ints.length accents) j 0 start (if (> n 0) (Ints.at accents 0) last) end (if (> n 0) (Ints.at accents (- n 1)) last)
+          ; some sentences lead in from above
+          lead (if (< (chance! s) 0.35) 0.45 0.0) high (+ 1.0 (* 0.14 (whim! s)))
+          ; a low mood leans on its vowels, a lively one hits them
+          ; an angry one strikes them from above and lets go of the rest
+          struck (> (mood m rough) 0.4) sobs (< (mood m bright) -0.4)
+          soft (clamp (+ 0.5 (* 0.9 (- 1.0 (* (mood m speed) (mood m range))))) 0.0 1.0)
+          before (if (= shape DIVE) 0.6 0.1)]
+      (for [i first last]
+        (let [x (if (> n 1) (/ (cast Float64 (Int.min (- n 1) j)) (cast Float64 (- n 1))) 1.0) here (and (< j n) (= i (Ints.at accents (Int.min j (Int.max 0 (- n 1))))))
+              inside (and (> i start) (< i end)) base (ground shape x inside)]
+          (do (change y l i
+                (if here
+                  (let [t (+ base (* (* high (- (top shape x j) base)) (syl &y weight))) rises (all (= shape HAT) (= j 0) (> n 1)) falls (all (= shape HAT) (= j (- n 1)) (> n 1))
+                        early (chance! s) stretch (* 0.12 (cast Float64 (Int.min 5 (syl &y extra))))]
+                    (do (cond struck (let [t (sum 0.75 (* 0.35 (syl &y weight)) (* 0.15 (whim! s)))] (glide! y (+ t 0.4) t (- t 0.7)))
+                              sobs (glide! y (+ t (sum 0.2 stretch)) t (- t (sum 0.3 stretch)))
+                              rises (glide! y (- 0.05 stretch) (* 0.8 t) t)
+                              falls (glide! y t (* 0.95 t) 0.1)
+                              (and (= shape SWING) (= (mod j 2) 1)) (glide! y (+ t 0.25) t (+ t 0.35))
+                              (> early 0.45) (glide! y (- t (sum 0.2 (* 0.35 (- 1.0 soft)) stretch)) t (- t (+ 0.12 (* 0.3 soft))))
+                              (glide! y (+ (- t 0.1) (* 0.25 soft)) t (- t (sum 0.45 stretch))))
+                        (set! j (+ j 1))))
+                  ; a dull syllable falls back from where the voice was
+                  (let [own (sum (if struck (- (* 0.3 base) 0.15) base) (if (> (mood m shake) 0.5) (* 0.22 (whim! s)) 0.0) (if (< i start) lead 0.0) (if (= (syl &y stress) 1) 0.14 0.0) (* 0.07 (whim! s))) at (+ own (* 0.3 (- before own)))]
+                    (glide! y (mix before at 0.6) at (- at 0.05)))))
+              (let [y (Tekst.Syls.at l i)] (set! before (syl &y to))))))))
+
+  ; How a phrase ends that is not the last of its sentence.
+  (sig hang! (Fn [(Ref Speaker) (Ref Mood) Int Int] Unit))
+  (defn hang! [s m i ends]
+    (let [way (chance! s) low (< (* (mood m range) (mood m speed)) 0.7)]
+      (change y (syls-of s) i
+        (let [here (syl &y middle)]
+          (cond (= ends Tekst.BREATH) (syl! y to (max (syl &y to) 0.35))
+                (= ends Tekst.BRACKET) (glide! y (max here 0.3) 0.2 -0.1)
+                (= ends Tekst.QUOTED) (syl! y to (- here 0.3))
+                (= ends Tekst.COLON) (glide! y (max here 0.4) (max here 0.6) 0.65)
+                ; it is not over yet: up, or high and still, or down and up
+                low (glide! y (+ here 0.15) here (+ here 0.12))
+                (< way 0.45) (glide! y (- (min here 0.5) 0.1) (max 0.35 (min here 0.8)) (+ 0.35 (max 0.45 here)))
+                (< way 0.7) (glide! y (max here 0.5) (max here 0.62) (max here 0.62))
+                (glide! y (if (= (syl &y stress) 0) 0.3 (max here 0.55)) (min here 0.1) 0.6))))))
+
+  ; The end of a sentence, from its last accent on.
+  (sig end! (Fn [(Ref Speaker) (Ref Mood) (Ref Tekst.Sentence) Int Int] Unit))
+  (defn end! [s m z first last]
+    (let [l (syls-of s) accents (of s accents) n (Ints.length accents) at (if (> n 0) (Ints.at accents (- n 1)) (- last 1)) final (- last 1) alone (= at final)
+          ends (sentence z ends) force (cast Float64 (- (sentence z force) 1)) question (sentence z question) tail (cast Float64 (Int.max 1 (- final at)))
+          way (chance! s)
+          ; where a told sentence comes home: not at all in fear, with a hop in glee
+          home (cond (> (mood m shake) 0.5) 0.3 (all (> (mood m bright) 0.4) (< way 0.6)) 0.15 -0.38)
+          far (fn [i] (/ (cast Float64 (- i at)) tail))]
+      (cond (and (= ends Tekst.ASKS) question)                      ; who, what: high at once and then down
+              (do (when (/= (Ints.at accents 0) at) (change y l (Ints.at accents 0) (glide! y 0.9 1.3 0.8)))
+                  (change y l at (if alone (glide! y 0.75 0.6 0.1) (glide! y 0.6 0.7 0.25)))
+                  (for [i (+ at 1) last] (change y l i (glide! y 0.25 0.15 (if (= i final) 0.05 0.12)))))
+            (= ends Tekst.ASKS)                                     ; low on the accent, and up from there
+              (do (change y l at (if alone (glide! y 0.05 0.4 (+ 1.5 (* 0.15 force))) (glide! y 0.25 0.05 0.5)))
+                  (for [i (+ at 1) last]
+                    (change y l i (let [high (+ 0.4 (* 0.7 (far i)))] (glide! y (- high 0.2) high (if (= i final) (+ 1.5 (* 0.15 force)) (+ high 0.15)))))))
+            (= ends Tekst.SWOOPS)                                   ; you did WHAT?!
+              (do (change y l at (glide! y 0.0 (+ 1.6 (* 0.1 force)) (if alone 0.1 0.6)))
+                  (when (> at first) (change y l (- at 1) (glide! y 0.3 0.15 -0.05)))
+                  (for [i (+ at 1) last] (change y l i (glide! y (- 0.5 (* 0.4 (far i))) (- 0.2 (* 0.3 (far i))) (if (= i final) 0.8 0.0)))))
+            (= ends Tekst.EXCLAIMS)
+              (let [hit (if (and (< way 0.3) (> n 1)) (Ints.at accents 0) at) high (sum 1.2 (* 0.14 force) (* 0.2 way))]
+                (do (for [i (+ at 1) last] (change y l i (glide! y (- 0.35 (* 0.3 (far i))) (- 0.1 (* 0.2 (far i))) (if (= i final) (if (and (> (mood m bright) 0.3) (< way 0.55)) 0.55 -0.35) -0.05))))
+                    (change y l at (glide! y 0.5 0.75 (if alone -0.3 0.3)))
+                    (change y l hit (if (= hit final) (glide! y (- high 0.7) high -0.25) (glide! y (- high 0.7) high (- high 0.4))))))
+            (= ends Tekst.TRAILS)
+              (do (change y l at (glide! y 0.55 0.42 (if alone 0.05 0.25)))
+                  (for [i (+ at 1) last] (change y l i (glide! y (- 0.2 (* 0.2 (far i))) (- 0.1 (* 0.25 (far i))) (- 0.02 (* 0.3 (far i)))))))
+            ; told: high on the last accent, and home
+            (do (when alone (change y l at (let [t (clamp (syl &y middle) 0.55 1.1)] (if (< way 0.5) (glide! y (+ t 0.1) (* 0.8 t) home) (glide! y (- t 0.35) t home)))))
+                (for [i (+ at 1) last] (change y l i (let [f (far i)] (glide! y (- 0.25 (* 0.2 f)) (- 0.08 (* 0.2 f)) (if (= i final) home -0.02)))))))))
+
+  ; Laughs run down in steps and jump up again; a sigh sinks; a murmur has the
+  ; melody of the sign after it.
+  (sig sounds! (Fn [(Ref Speaker) Int Int Int] Unit))
+  (defn sounds! [s first last ends]
+    (let [l (syls-of s) step 0]
+      (for [i first last]
+        (let [y (Tekst.Syls.at l i) kind (syl &y kind) v (syl &y vowel)]
+          (when (/= kind Woord.WORD)
+            (change y l i
+              (cond (= kind Woord.LAUGH)
+                      (let [voice (cond (or (= v Woord.IE) (= v Woord.I)) 0.4 (or (= v Woord.OO) (= v Woord.O)) -0.45 0.0)
+                            high (sum voice 1.15 (* -0.2 (cast Float64 (mod step 5))) (* -0.25 (cast Float64 (/ step 5))) (* 0.08 (whim! s)))]
+                        (do (set! step (+ step 1))
+                            (glide! y (+ high (if (= step 1) -0.35 0.15)) high (- high 0.4))))
+                    (= kind Woord.SIGH) (glide! y 0.6 0.25 -0.75)
+                    (= ends Tekst.ASKS) (glide! y 0.1 0.1 1.3) (= ends Tekst.EXCLAIMS) (glide! y 0.1 0.9 0.1) (= ends Tekst.SWOOPS) (glide! y -0.1 1.3 0.5)
+                    (= ends Tekst.TRAILS) (glide! y 0.35 0.1 -0.15)
+                    (if (< (chance! s) 0.5) (glide! y 0.3 -0.05 0.25) (glide! y 0.0 0.35 -0.1)))))))))
+
+  ; "a, b en c": which item of a list of short things phrase j is, from 0, or -1.
+  (sig rung (Fn [(Ref Speaker) (Ref Tekst.Sentence) Int] Int))
+  (defn rung [s z j]
+    (let [l (phrases-of s) k j last (- (sentence z last) 1)
+          ends (fn [j] (let [p (Tekst.Phrases.at l j)] (phrase &p ends)))
+          short (fn [j] (let [p (Tekst.Phrases.at l j)] (<= (- (phrase &p last) (phrase &p first)) 6)))]
+      (do (while (all (< k last) (< (- k j) 12) (= (ends k) Tekst.COMMA) (short (+ k 1))) (set! k (+ k 1)))
+          (let [first j]
+            (do (while (all (> first (sentence z first)) (< (- j first) 12) (= (ends (- first 1)) Tekst.COMMA) (short first)) (set! first (- first 1)))
+                (if (all (< k last) (> k first) (= (ends k) Tekst.BREATH) (let [p (Tekst.Phrases.at l (+ k 1))] (phrase &p joins)) (short (+ k 1)))
+                  (- j first)
+                  -1))))))
+
+  ; --- pitches ---------------------------------------------------------------
+
+  ; The tones to sing on: of the music, or a scale of its own on the note where the
+  ; voice sits, with five tones.
+  (sig tone (Fn [(Ref Speaker) (Ref Mood) Int] Float64))
+  (defn tone [s m n]
+    (if (of s music)
+      (Numbers.at (of s tones) (mod n 12))
+      (let [i (mod (+ 120 (- n (rounded (voice s pitch)))) 12)]
+        (/ (cast Float64 (- (letter-in (if (< (mood m bright) 0.0) "200201020010" "201020020100") i) 48)) 2.0))))
+  ; The tone near `pitch`. `strong`: of the chord, if there is one. It is above
+  ; `low` and below `high`, and rather not `last`, where the voice just was.
+  (sig note (Fn [(Ref Speaker) (Ref Mood) Float64 Bool Float64 Float64 Float64] Float64))
+  (defn note [s m pitch strong low high last]
+    (let [most 0.0 best pitch cost 1000.0]
+      (do (for [n 0 12] (set! most (max most (tone s m n))))
+          (for [n (rounded (- pitch 13.0)) (rounded (+ pitch 14.0))]
+            (let [x (cast Float64 n) t (if (< n 0) 0.0 (tone s m n))
+                  far (sum (abs (- x pitch)) (if (= x last) 2.5 0.0) (* -1.2 t))]
+              (when (all (> t 0.0) (or (not strong) (>= t most)) (> x low) (< x high) (< far cost)) (do (set! cost far) (set! best x)))))
+          best)))
+
+  (def FAR 1000.0)
+  ; From levels to pitches: the range, the fall of the sentence, whim, the tune of
+  ; the voice, and the tones.
+  (sig pitches! (Fn [(Ref Speaker) (Ref Mood) (Ref Tekst.Sentence) Int] Unit))
+  (defn pitches! [s m z place]
+    (let [l (syls-of s) range (* (voice s range) (mood m range)) lilt (voice s lilt) ends (sentence z ends)
+          a (Tekst.Phrases.at (phrases-of s) (sentence z first)) b (Tekst.Phrases.at (phrases-of s) (- (sentence z last) 1)) first (phrase &a first) last (phrase &b last)
+          ; a story begins high and settles
+          key (sum (voice s pitch) (mood m pitch) (* range (sum (if (sentence z opens) 0.12 (* -0.05 (cast Float64 (Int.min 4 place)))) (* 0.1 (whim! s)))))
+          wanted -1000.0 sung -1000.0
+          rises (or (= ends Tekst.SWOOPS) (and (= ends Tekst.ASKS) (not (sentence z question))))]
+      (for [j (sentence z first) (sentence z last)]
+        (let [p (Tekst.Phrases.at (phrases-of s) j) from (phrase &p first) to (phrase &p last) turn (- j (sentence z first)) step 0
+              final (= j (- (sentence z last) 1)) item (rung s z j)
+              ; the last thing of a list goes on up, if there is more to say
+              crown (all (< item 0) (not final) (> turn 0) (>= (rung s z (- j 1)) 0))
+              lift (cond (phrase &p aside) (+ -2.5 (* -0.1 range)) (phrase &p quoted) (if (< (voice s pitch) 52.0) 3.5 -3.0)
+                         (or crown (>= item 0)) (* range (- (* 0.33 (cast Float64 (Int.min 6 (if crown (+ 1 (rung s z (- j 1))) item)))) 0.15)) (* (* 0.1 range) (whim! s)))
+              ; the things of a list are alike, so that one hears them climb
+              alike (if (or crown (>= item 0)) 0.6 0.0)
+              wide (* range (cond (phrase &p aside) 0.6 (phrase &p quoted) 1.25 1.0))]
+          (for [i from to]
+            (change y l i
+              (let [along (/ (cast Float64 (- i first)) (cast Float64 (Int.max 1 (- (- last first) 1)))) inside (/ (cast Float64 (- i from)) (cast Float64 (Int.max 1 (- (- to from) 1))))
+                    strong (>= (syl &y stress) 2) edge (= i (- to 1)) left (- to i)
+                    ; every comma gives back some of the fall, and a question all of it
+                    sink (* (mood m fall) (sum (* 0.6 along) (* 0.4 inside) (if (and rises final) (- 0.0 inside) 0.0)))
+                    ; the tune is on the accents and at the end of a phrase
+                    hum (* (* lilt (/ range (if (> alike 0.0) 25.0 7.0))) (cond (<= left 3) (* (if final 0.35 0.7) (tuned s turn (- 3 left))) strong (* 0.7 (tuned s turn step)) (* 0.2 (tuned s turn i))))
+                    base (sum key lift (- 0.0 sink) hum (if strong (* (mood m jump) (min 1.2 (syl &y weight))) 0.0) (* (* (mood m jitter) (if strong 0.5 1.0)) (whim! s)))
+                    high (fn [level] (+ base (* wide (mix level 0.6 alike))))
+                    pull (* (voice s melody) (cond (or strong edge) 1.0 (= (syl &y stress) 1) 0.94 0.88))
+                    middle (high (syl &y middle))
+                    ; never the same note twice where the line went on
+                    sings (note s m middle strong (- 0.0 FAR) FAR (if (> (abs (- middle wanted)) 0.8) sung -1.0))
+                    here (mix middle sings pull) narrow (- 1.0 (* 0.4 pull))
+                    end (+ here (* narrow (- (high (syl &y to)) middle)))
+                    closes (cond (not edge) end
+                                 (> end (+ here 0.4)) (note s m end true (+ here 0.4) FAR -1.0)
+                                 (< end (- here 0.4)) (note s m end true (- 0.0 FAR) (- here 0.4) -1.0) end)
+                    keep (fn [x] (clamp x 12.0 115.0))]
+                (do (when strong (set! step (+ step 1)))
+                    (set! wanted middle) (set! sung sings)
+                    (syl! y from (keep (+ here (* narrow (- (high (syl &y from)) middle)))))
+                    (syl! y middle (keep here)) (syl! y to (keep (mix end closes pull)))))))))))
+
+  ; --- loudness, and all together --------------------------------------------
+
+  (sig loudness! (Fn [(Ref Speaker) (Ref Mood) (Ref Tekst.Sentence) Int Int] Unit))
+  (defn loudness! [s m z first last]
+    (for [i first last]
+      (change y (syls-of s) i
+        (let [p (Tekst.Phrases.at (phrases-of s) (syl &y phrase)) along (/ (cast Float64 (- i first)) (cast Float64 (Int.max 1 (- (- last first) 1)))) stress (syl &y stress) kind (syl &y kind)
+              base (cond (= kind Woord.LAUGH) (- 0.75 (* 0.35 along)) (= kind Woord.SIGH) 0.42 (= kind Woord.MURMUR) 0.45
+                         (= stress 0) 0.4 (= stress 1) 0.5 (= stress 2) (+ 0.52 (* 0.18 (syl &y weight))) 0.95)
+              fades (- 1.0 (* along (if (= (sentence z ends) Tekst.TRAILS) 0.5 (if (= (sentence z ends) Tekst.EXCLAIMS) 0.0 0.12))))]
+          (do (syl! y loud (clamp (* (* base fades) (* (mood m loud) (if (phrase &p aside) 0.72 1.0))) 0.0 1.0))
+              ; a trembling voice gives way toward the end, and on long vowels
+              (syl! y shake (clamp (+ (* (mood m shake) (+ 0.7 (* 0.5 along))) (if (= kind Woord.LAUGH) 0.15 (* 0.05 (cast Float64 (Int.min 5 (syl &y extra)))))) 0.0 1.0)))))))
+
+  (sig sing! (Fn [(Ref Speaker)] Unit))
+  (defn sing! [s]
+    (let [l (syls-of s) place 0 accents (of s accents)]
+      (do (of! s turn -1)
+          (for [k 0 (Tekst.Sentences.length (sentences-of s))]
+            (let [z (Tekst.Sentences.at (sentences-of s) k) m (mood-of s (sentence &z mood))
+                  a (Tekst.Phrases.at (phrases-of s) (sentence &z first)) b (Tekst.Phrases.at (phrases-of s) (- (sentence &z last) 1)) first (phrase &a first) last (phrase &b last)]
+              (do (set! place (if (sentence &z opens) 0 (+ place 1)))
+                  (Ints.clear! accents)
+                  ; the same words in another mood are another melody
+                  (of! s dice (+ (of s dice) (* 0x9E3779B1 (sentence &z mood))))
+                  (for [i first last] (let [y (Tekst.Syls.at l i)] (when (all (>= (syl &y stress) 2) (= (syl &y kind) Woord.WORD)) (Ints.push! accents i))))
+                  (lay! s &m &z first last (shape! s &m &z (Ints.length accents)))
+                  (for [j (sentence &z first) (- (sentence &z last) 1)]
+                    (let [p (Tekst.Phrases.at (phrases-of s) j)] (hang! s &m (- (phrase &p last) 1) (phrase &p ends))))
+                  (when (> (Ints.length accents) 0) (end! s &m &z (phrase &b first) last))
+                  (sounds! s first last (sentence &z ends))
+                  (pitches! s &m &z place)
+                  (loudness! s &m &z first last))))))))
