@@ -166,10 +166,13 @@ Area3D or a RigidBody3D of Godot does nothing in the game: ask `ctx.physics`.
 
 In the core: the music's conductor, the spirits, both match directors, the ground
 of a level, the supply, the towers, and the physics with the balls and the
-walking. In this order the rest would give the most:
+walking. These are next, each in a folder of its own in `slarp/`:
 
-1. How a kolver speeds up, jumps and climbs a step: SUCC (`addons/SUCC/`), in
-   GDScript. It asks the core for each move.
-2. **`aanwas`** and **`schatkist`**: experience, the web, the purse. Nearly
-   without Godot already.
-3. **`streken`**, the tricks of the spirits.
+1. **`kolver`**: how a kolver speeds up, jumps, surfs, crouches and climbs a step
+   (SUCC, `addons/SUCC/`), the bog, and what carries it: a zipline, a ladder, a
+   ball.
+2. **`slag`**: how a stroke leaves, how a ball grows, when the next may come.
+3. **`streken`**: the tricks of the spirits.
+4. **`aanwas`** and **`schatkist`**: experience, the web, the purse.
+5. **`bouwsels`**: how pieces join, and where one may stand.
+6. **`parcours`** and the pole of **`kunsten`**.

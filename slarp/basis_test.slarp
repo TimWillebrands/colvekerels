@@ -1,0 +1,22 @@
+(include "basis.slarp")
+(use Basis)
+
+(sig near? (Fn [(Ref Vec) Float64 Float64 Float64] Bool))
+(defn near? [a x y z] (< (magnitude &(minus a &(vec x y z))) 0.000001))
+(def QUARTER 1.5707963267948966)
+
+(defn test-flat-and-off []
+  (let [v (vec 3.0 4.0 5.0)]
+    (and (near? &(flat &v) 3.0 0.0 5.0) (near? &(off &v &(vec 0.0 0.0 1.0)) 3.0 4.0 0.0))))
+
+(defn test-nearer-stops-at-the-point []
+  (let [a (vec 0.0 0.0 0.0) b (vec 0.0 0.0 10.0)]
+    (all (near? &(nearer &a &b 4.0) 0.0 0.0 4.0) (near? &(nearer &a &b 40.0) 0.0 0.0 10.0) (near? &(nearer &b &b 0.0) 0.0 0.0 10.0))))
+
+; As in Godot: a quarter turn around the upright takes +Z to +X, and -Z, the way
+; one looks, to -X.
+(defn test-turns-as-godot-does []
+  (let [z (vec 0.0 0.0 1.0) up (vec 0.0 1.0 0.0) slanted (vec 1.0 2.0 3.0)
+        a (yawed &slanted 0.7) b (spun &slanted &up 0.7)]
+    (all (near? &(yawed &z QUARTER) 1.0 0.0 0.0) (near? &(looking 0.0) 0.0 0.0 -1.0) (near? &(looking QUARTER) -1.0 0.0 0.0)
+         (near? &(minus &a &b) 0.0 0.0 0.0) (near? &(spun &up &z QUARTER) -1.0 0.0 0.0))))

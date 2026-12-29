@@ -83,6 +83,31 @@
   (defn flat-distance-squared [a b]
     (let [x (- @(Vec.x a) @(Vec.x b)) z (- @(Vec.z a) @(Vec.z b))] (+ (* x x) (* z z))))
 
+  ; v without its height: the way over the ground.
+  (sig flat (Fn [(Ref Vec)] Vec))
+  (defn flat [v] (vec @(Vec.x v) 0.0 @(Vec.z v)))
+  ; What is left of v along a side that faces `side`, which has length 1.
+  (sig off (Fn [(Ref Vec) (Ref Vec)] Vec))
+  (defn off [v side] (minus v &(times side (dot v side))))
+  ; Point a, moved toward b by at most `step` metres.
+  (sig nearer (Fn [(Ref Vec) (Ref Vec) Float64] Vec))
+  (defn nearer [a b step]
+    (let [way (minus b a) far (magnitude &way)]
+      (if (or (<= far step) (< far 0.00001)) @b (plus a &(times &way (/ step far))))))
+  ; v turned around the upright, like a node with this rotation.y.
+  (sig yawed (Fn [(Ref Vec) Float64] Vec))
+  (defn yawed [v angle]
+    (let [c (cos angle) s (sin angle) x @(Vec.x v) z @(Vec.z v)]
+      (vec (+ (* c x) (* s z)) @(Vec.y v) (- (* c z) (* s x)))))
+  ; v turned around an axis of length 1, like rotated() of Godot.
+  (sig spun (Fn [(Ref Vec) (Ref Vec) Float64] Vec))
+  (defn spun [v axis angle]
+    (let [c (cos angle) s (sin angle) along (times axis (* (dot v axis) (- 1.0 c))) across (times &(cross axis v) s)]
+      (plus &(plus &(times v c) &across) &along)))
+  ; Which way someone looks with this rotation.y, level: -Z at 0.
+  (sig looking (Fn [Float64] Vec))
+  (defn looking [yaw] (vec (- 0.0 (sin yaw)) 0.0 (- 0.0 (cos yaw))))
+
   ; Between the nearest points of the segments a-b and c-d.
   (sig segments-distance-squared (Fn [(Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec)] Float64))
   (defn segments-distance-squared [a b c d]

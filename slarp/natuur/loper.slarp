@@ -11,7 +11,7 @@
 
 (defmodule Loper
   (use Basis Natuur)
-  (private Push Feet Free MARGIN STEEPER SMALL FLOOR WALL CEILING tiny? flat off side-of freed stop-at opposing! against? pushed! kept-straight
+  (private Push Feet Free MARGIN STEEPER SMALL FLOOR WALL CEILING tiny? side-of freed stop-at opposing! against? pushed! kept-straight
            take! set-down! answer on-feet)
 
   ; How much room it keeps to what is solid.
@@ -42,11 +42,6 @@
 
   (sig tiny? (Fn [(Ref Vec)] Bool))
   (defn tiny? [v] (all (< (abs @(Vec.x v)) SMALL) (< (abs @(Vec.y v)) SMALL) (< (abs @(Vec.z v)) SMALL)))
-  (sig flat (Fn [(Ref Vec)] Vec))
-  (defn flat [v] (vec @(Vec.x v) 0.0 @(Vec.z v)))
-  ; What is left of v along a side.
-  (sig off (Fn [(Ref Vec) (Ref Vec)] Vec))
-  (defn off [v side] (minus v &(times side (dot v side))))
   ; Which way the side that was hit faces.
   (sig side-of (Fn [(Ref Hit)] Vec))
   (defn side-of [hit] (times (Hit.way hit) -1.0))
