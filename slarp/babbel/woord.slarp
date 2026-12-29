@@ -276,18 +276,21 @@
     (let [n (count-of w) first 0]
       (do (while (prefix? w first) (set! first (+ first 1)))
           (let [small (listed? w (small-words)) light (listed? w (light-words)) main (heavy w first)
-                l (mark-of w (from-of w main)) told (or loud (and @(Letter.acute &l) (or small (= n 1))))
+                l (mark-of w (from-of w main)) acute @(Letter.acute &l)
+                ; "één" is a number, and says no more than that
+                one (and (listed? w " een ") (or acute (let [l (mark-of w 1)] @(Letter.acute &l))))
+                told (or loud (all acute (not one) (or small (= n 1))))
                 ; IK is one capital too few to be sure, but TV and NEE are not
-                shout (or told (and (> (of w capitals) 1) (= (of w capitals) (size w))))]
+                shout (or told (all (> (of w capitals) 1) (= (of w capitals) (size w)) (not (listed? w " ok "))))]
             (do (of! w main main)
-                (of! w small (and (or small light) (not shout)))
+                (of! w small (all (or small light) (not shout) (not one)))
                 (for [k 0 n]
                   (let [weak (any (all (/= k main) (> k first) (tail-weak? w k)) (all (< k main) (prefix-letters? w k)) (lijk? w k)
-                                  (all small (not shout) (= n 1) (tail-weak? w k)))
-                        vowel (cond (or weak (and small (listed? w " een er the a het an "))) (if shout (kind-of-vowel w k) SCHWA)
+                                  (all small (not shout) (not one) (= n 1) (tail-weak? w k)))
+                        vowel (cond (or weak (all small (not one) (listed? w " een er the a het an "))) (if shout (kind-of-vowel w k) SCHWA)
                                     (kind-of-vowel w k))
                         i (start-of w k) at (let [l (mark-of w i)] @(Letter.at &l)) extra 0
-                        stress (cond weak DULL (/= k main) (if small DULL PLAIN) shout SHOUTED small DULL light PLAIN STRESSED)]
+                        stress (cond weak DULL (/= k main) (if small DULL PLAIN) shout SHOUTED one STRESSED small DULL light PLAIN STRESSED)]
                     (do (for [j i (start-of w (+ k 1))] (let [l (mark-of w j)] (set! extra (+ extra @(Letter.extra &l)))))
                         (Parts.push! (of w parts)
                           (Part.init at vowel (onset-of w k) (coda-of w k)
@@ -313,7 +316,7 @@
     (for [k 0 (count-of w)]
       (let [l (mark-of w (start-of w k)) v (kind-of-vowel w k)]
         (Parts.push! (of w parts) (Part.init @(Letter.at &l) v BREATH NONE 1 (if (= k 0) STRESSED PLAIN) 0 LAUGH)))))
-  ; One sound for the whole word: Hmmm, Brrr, sst, pff, 't.
+  ; One sound for the whole word: Hmm, Brrr, sst, pff, 't.
   (sig quiet! (Fn [(Ref Word) Int] Unit))
   (defn quiet! [w kind]
     (let [n (size w) l (mark-of w 0) extra 0 last (letter w (- n 1)) dull (has "'" (letter w 0))]
@@ -348,5 +351,5 @@
                 (> (count-of w) 0) (weights! w loud)
                 (and (> n 1) (has "'" (letter w 0))) (do (of! w small true) (quiet! w WORD))
                 (and (> n 1) (has "'" (letter w 1))) (do (of! w small true) (quiet! w WORD))
-                (any (listed? w " hm hmpf m sst st s pst psst br gr tsk ts z sh ssh ") (> (of w run) 2)) (quiet! w MURMUR)
+                (any (listed? w " hm hmpf m sst st s pst psst br gr tsk ts z sh ssh hmm mm brr grr pf pff shh tss zz ") (> (of w run) 2)) (quiet! w MURMUR)
                 (do (spelled! w) (of! w main (- (Parts.length (of w parts)) 1))))))))

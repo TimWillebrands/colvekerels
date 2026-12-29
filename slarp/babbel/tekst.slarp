@@ -84,12 +84,12 @@
                     (= c STAR) (do (set! going false) (when (all (> i from) (not (space? (Ints.at raw (- i 1))))) (set! found i)))
                     (set! i (+ i 1)))))
           found)))
-  ; From `raw` to `codes`, `stars` and `tags`.
+  ; From `raw` to `codes`, `stars` and `tags`. A byte order mark is no letter.
   (sig take-codes! (Fn [(Ref Page) (Ptr Ints.List)] Unit))
   (defn take-codes! [p names]
     (let [raw (of p raw) i 0 n (Ints.length raw) starred false tag NO-TAG]
       (while (< i n)
-        (let [c (Ints.at raw i) next (+ i 1) shown true]
+        (let [c (Ints.at raw i) next (+ i 1) shown (/= c 0xFEFF)]
           (do (when (= c 123)                                                    ; {
                 (let [end next]
                   (do (while (all (< end n) (< (- end next) 40) (/= (Ints.at raw end) 125) (/= (Ints.at raw end) 123)) (set! end (+ end 1)))
@@ -102,10 +102,11 @@
                       (cond starred (do (set! starred false) (set! shown false) (set! next after))
                             (all (or (= i 0) (not (said? (Ints.at raw (- i 1))))) (>= (closing-star raw after) 0))
                               (do (set! starred true) (set! shown false) (set! next after))
-                            ()))))
+                            (set! next after)))))                                 ; stars that open nothing are signs
               (when shown
-                (do (Ints.push! (of p codes) c) (Ints.push! (of p stars) (if starred 1 0)) (Ints.push! (of p tags) tag)
-                    (encode! (of p shown) c)))
+                (for [j i (if (= c STAR) next (+ i 1))]
+                  (do (Ints.push! (of p codes) c) (Ints.push! (of p stars) (if starred 1 0)) (Ints.push! (of p tags) tag)
+                      (encode! (of p shown) c))))
               (set! i next))))))
 
   ; --- syllables, phrases and sentences --------------------------------------
@@ -297,11 +298,12 @@
   (sig short-start? (Fn [(Ptr Ints.List) Int] Bool))
   (defn short-start? [codes i]
     (let [c (base (code codes (+ i 1)))] (all (has "tsnkm" c) (/= c 0) (not (said? (code codes (+ i 2)))))))
-  ; "ha ha ha" is a laugh as much as "hahaha".
+  ; "ha ha ha" is a laugh as much as "hahaha". Not "hè hè", "hé, hé" or "ho ho".
   (sig apart! (Fn [(Ref Page)] Unit))
   (defn apart! [p]
     (let [l (of p syls)
-          ha? (fn [y] (all @(Syl.head y) @(Syl.tail y) (= @(Syl.onset y) Woord.BREATH) (= @(Syl.coda y) Woord.NONE) (/= @(Syl.vowel y) Woord.OE)))]
+          ha? (fn [y] (all @(Syl.head y) @(Syl.tail y) (= @(Syl.onset y) Woord.BREATH) (= @(Syl.coda y) Woord.NONE)
+                             (any (= @(Syl.vowel y) Woord.AA) (= @(Syl.vowel y) Woord.A) (= @(Syl.vowel y) Woord.IE) (= @(Syl.vowel y) Woord.I))))]
       (for [i 1 (Syls.length l)]
         (let [a (Syls.at l (- i 1)) b (Syls.at l i)]
           (when (all (ha? &a) (ha? &b) (= @(Syl.vowel &a) @(Syl.vowel &b)))

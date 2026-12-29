@@ -228,13 +228,17 @@
         (let [plain (do (say! s "Nee!" 0 1) (cell s 0 SECONDS)) one (do (say! s "Neeeeee!" 0 1) (count s)) long (cell s 0 SECONDS)
               hmm (do (say! s "Hmmmm" 0 1) (count s)) brr (do (say! s "Brrrr!" 0 1) (count s))]
           (all (= one 1) (> long (* 1.8 plain)) (= hmm 1) (= brr 1))))))
+(sig no-laugh? (Fn [(Ref Spreker.Speaker) (Ptr Byte)] Bool))
+(defn no-laugh? [s text] (do (say! s text -1 1) (= (gestures-of s Spreker.LAUGHS) 0)))
 (defn test-a-laugh-runs-down-and-a-sigh-sinks []
   (in-voice s
     (do (teach! s)
         (let [laugh (over-seeds s "Hahahaha!" 0 (- (cell s 0 MIDDLE) (cell s -1 MIDDLE))) short (/ (cell s 1 SECONDS) (- (cell s 2 AT) (cell s 1 AT))) laughs (gestures-of s Spreker.LAUGHS)
               apart (do (say! s "Ha ha ha!" 0 1) (gestures-of s Spreker.LAUGHS))
               sigh (over-seeds s "Zucht." 0 (- (cell s 0 FROM) (cell s 0 TO))) sighs (gestures-of s Spreker.SIGHS)]
-          (all (> laugh 2.0) (< short 0.7) (= laughs 1) (= apart 1) (> sigh 5.0) (= sighs 1))))))
+          (all (> laugh 2.0) (< short 0.7) (= laughs 1) (= apart 1) (> sigh 5.0) (= sighs 1)
+               ; relief, a warning and a call are no laughs
+               (all (no-laugh? s "Hè hè, dat zit erop.") (no-laugh? s "Hé, hé, rustig aan.") (no-laugh? s "Ho ho, wacht even.") (no-laugh? s "He he.")))))))
 
 (sig on-grid? (Fn [Float64 Float64] Bool))
 (defn on-grid? [x step] (let [n (/ x step)] (< (abs (- n (cast Float64 (rounded n)))) 0.0001)))
@@ -280,6 +284,24 @@
          (= (mood-at s "Het vat is vol?" -1) BANG)
          ; each sentence its own
          (do (say! s "Hoera. Helaas." -1 1) (all (= (cell s 0 MOOD) 1.0) (= (cell s -1 MOOD) 3.0))))))
+; A word that is denied is not meant, and an abbreviation is no shout.
+(defn test-what-gives-no-mood []
+  (in-voice s
+    (all (teach! s)
+         (= (mood-at s "Niet zo, niet hoera." -1) GEWOON) (= (mood-at s "Geen schurken hier." -1) GEWOON) (= (mood-at s "Dat is niet wat fijn." -1) GEWOON)
+         (= (mood-at s "Niet hoera, helaas." -1) DROEVIG) (= (mood-at s "Nietig, hoera." -1) BLIJ)
+         (= (mood-at s "OK." -1) GEWOON) (= (mood-at s "NEE." -1) BOOS))))
+; "één" is a numeral: it is said in full and has its stress, but nobody shouts it.
+(defn test-a-numeral-is-stressed-not-shouted []
+  (in-voice s
+    (let [stress (fn [text i] (do (say! s text 0 1) (cell s i STRESS)))]
+      (all (teach! s) (= (stress "Dat is één vat." 2) 2.0) (= (stress "Eén vat nog." 0) 2.0) (= (stress "Dat is een vat." 2) 0.0)
+           (= (stress "Dat is *één* vat." 2) 3.0) (= (stress "Dat is dé molen." 2) 3.0)))))
+; A cue is sought in the text, not before it: "aab" does not say "ab".
+(defn test-a-cue-begins-with-its-word []
+  (in-voice s
+    (all (teach! s) (mood! s &[0.0 1.0 1.0 1.0 2.0 1.0 0.4 0.0 0.6 1.0 0.0 0.0] "alarm\nabel")
+         (= (mood-at s "Aabel." -1) GEWOON) (= (mood-at s "Zo Aabel." -1) GEWOON) (= (mood-at s "Abel." -1) 5))))
 (defn test-without-moods-there-is-an-ordinary-one [] (in-voice s (all (= (mood-at s "Hoera!" -1) -1) (= (mood-at s "Hoera!" 7) -1))))
 (sig spread (Fn [(Ref Spreker.Speaker)] Float64))
 (defn spread [s] (let [m (whole s MIDDLE) t 0.0] (do (for [i 0 (count s)] (set! t (+ t (abs (- (cell s i MIDDLE) m))))) (/ t (cast Float64 (count s))))))

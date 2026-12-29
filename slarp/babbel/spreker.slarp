@@ -148,7 +148,7 @@
   (sig says? (Fn [(Ref Speaker) (Ref Cue) Int Int] Bool))
   (defn says? [s cue i end]
     (let [codes @(Tekst.Page.codes (Speaker.page s)) text (of s cue-text) p @(Cue.first cue) last @(Cue.last cue) j i going true
-          c (fn [j] (if (< j end) (Tekst.plain-code (Ints.at codes j)) 0))]
+          c (fn [j] (if (and (>= j i) (< j end)) (Tekst.plain-code (Ints.at codes j)) 0))]
       (do (while (and going (< p last))
             (let [want (Ints.at text p)]
               (cond (and (= want 42) (= p (- last 1))) (do (set! p last) (set! going false))
@@ -161,13 +161,22 @@
             (and (= p last) (= (Ints.at text (- last 1)) 42))
             (do (while (all (> j i) (/= (base (c j)) 0) (= (c j) (c (- j 1)))) (set! j (+ j 1)))
                 (and (= p last) (= (base (c j)) 0)))))))
+  ; Is the word before codes i, no further back than `first`, one that takes back what follows?
+  (sig denied? (Fn [(Ref Speaker) Int Int] Bool))
+  (defn denied? [s first i]
+    (let [codes @(Tekst.Page.codes (Speaker.page s)) j i
+          word? (fn [j text] (let [k 0] (do (while (all (/= (letter-in text k) 0) (< (+ j k) i) (= (Tekst.plain-code (Ints.at codes (+ j k))) (letter-in text k))) (set! k (+ k 1)))
+                                            (all (= (letter-in text k) 0) (space? (Ints.at codes (+ j k)))))))]
+      (do (while (and (> j first) (space? (Ints.at codes (- j 1)))) (set! j (- j 1)))
+          (while (and (> j first) (said? (Ints.at codes (- j 1)))) (set! j (- j 1)))
+          (and (< j i) (any (word? j "niet") (word? j "geen") (word? j "not") (word? j "no"))))))
   ; The mood that the words of codes [first, end) give, the one with the most, or -1.
   (sig told-mood (Fn [(Ref Speaker) Int Int] Int))
   (defn told-mood [s first end]
     (let [codes @(Tekst.Page.codes (Speaker.page s)) most 0 found -1 cues (of s cues) n (Moods.length (of s moods)) counts (Ints.make n)]
       (do (Ints.fill! counts n 0)
           (for [i first end]
-            (when (and (said? (Ints.at codes i)) (or (= i 0) (not (said? (Ints.at codes (- i 1))))))
+            (when (all (said? (Ints.at codes i)) (or (= i 0) (not (said? (Ints.at codes (- i 1))))) (not (denied? s first i)))
               (for [k 0 (Cues.length cues)]
                 (let [cue (Cues.at cues k)]
                   (when (says? s &cue i end)

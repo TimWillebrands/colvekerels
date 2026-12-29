@@ -90,6 +90,17 @@ func _voices() -> void:
 			_check(Patroon.error_in(steek.pattern) == "", "%s: %s" % [where, Patroon.error_in(steek.pattern)])
 			_check(not Dirigent.lay(steek, 0, 0, [0, 2, 3, 5, 7, 9, 10], {"root": 0, "tones": [0, 3, 7], "bass": 0}).is_empty(), where + ": no note in it")
 	_music.hush()
+	# What the words of the real moods make of a sentence.
+	for told: Array in [["Hahaha!", &"blij"], ["Hihi, dat was goed.", &"blij"], ["Ga weg!", &"boos"], ["NEE!", &"boos"],
+			["Brand!", &"bang"], ["Helaas.", &"droef"], ["Hè hè, dat zit erop.", &"gewoon"], ["OK.", &"gewoon"],
+			["Zes nekkers slapen midden op de weg.", &"gewoon"], ["De bal zet in brand: 5% schade.", &"gewoon"],
+			["Ik heb genoeg kaas.", &"gewoon"], ["Houd de linkermuisknop vast.", &"gewoon"],
+			["Dat is niet leuk.", &"gewoon"], ["Ik ben niet boos.", &"gewoon"]]:
+		var praat: Praat = _music.say(told[0], &"vat")
+		_check(praat.mood() == told[1], "'%s' is %s, not %s" % [told[0], praat.mood(), told[1]])
+	var marked: Praat = _music.say("\uFEFFHallo vat", &"vat")
+	_check(int(marked.rows[-1]["last"]) == marked.text.length(), "a byte order mark shifts the letters")
+	_music.hush()
 	for empty: String in ["", "   ", "{boos}"]:
 		var nothing: Praat = _music.say(empty)
 		_check(nothing != null and not nothing.is_playing(), "'%s' is being said" % empty)

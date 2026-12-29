@@ -806,7 +806,9 @@ a syllable is a glide over three pitches with a mouth that opens and closes.
 Does it stress a word wrongly, then add the word and the number of its syllable (from 0) to `known-stress`, and a line to
 `woord_test.slarp`. `babbel_test.slarp` says what one must hear: a question ends high, a list climbs, a sad line is not slow anger.
 
-The lines under a mood's name are its cues: a word, a few words, a beginning (`schurk*`), or a sign (`!` `!!` `?` `?!` `...`).
+The `words` of a mood are its cues: a word, a few words, a beginning (`schurk*`), a word with its sign (`brand!`), or a sign
+alone (`!` `!!` `?` `?!` `...`, and `haha` for whoever laughs). One after "niet" or "geen" does not count. Choose words that
+mean one thing: "weg" is also a road, so the angry one has `ga weg`.
 The first mood is the ordinary one. A text can also name a mood: `{boos}Wat moet dat?{} Nou goed.`
 
 #### The workbench

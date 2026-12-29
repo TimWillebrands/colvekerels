@@ -9,7 +9,11 @@ extends Resource
 ## What the music room shows.
 @export var label := ""
 @export_multiline var note := ""
-## Words that put a sentence in this mood when nobody asks for one.
+## What puts a sentence in this mood when nobody asks for one: a word, a few
+## words, or a beginning ("schurk*"). After "niet" or "geen" it does not count.
+## Signs work too: "brand!" is a cry and not "in brand", and "!", "!!", "?", "?!",
+## "..." or "haha" alone claim every sentence that ends or laughs so.
+## Choose words that mean one thing. "weg" is also a road.
 @export var words: PackedStringArray = []
 
 @export_group("Melody")
