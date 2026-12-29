@@ -1,0 +1,57 @@
+; A road: points in the world at even steps along it. geesten.gd measures them
+; from the Pad in the level.
+(include "../basis.slarp")
+
+(defmodule Weg
+  (use Basis)
+  ; `hills`: the land lifts the road off its drawn line. `nearest` then ignores
+  ; height.
+  (deftype Road [lane Int width Float64 length Float64 hills Bool step Float64 count Int points (Ptr Vec)])
+  ; The direction of a road too short to have one.
+  (defn ahead [] (Vec.init 0.0 0.0 -1.0))
+
+  (sig make (Fn [Int Float64 Float64 Bool (Ptr Float64) Int] Road))
+  (defn make [lane width length hills row count]
+    (let [points (buffer Vec count)]
+      (do (for [i 0 count]
+            (let [at (* 3 i)]
+              (Pointer.set! points i (vec (Pointer.get row at) (Pointer.get row (+ at 1)) (Pointer.get row (+ at 2))))))
+          (Road.init lane width length hills (/ length (cast Float64 (- count 1))) count points))))
+
+  ; The middle of the road, this many metres along it.
+  (sig point-at (Fn [(Ref Road) Float64] Vec))
+  (defn point-at [r metres]
+    (let [last (- @(Road.count r) 1) f (/ (clamp metres 0.0 @(Road.length r)) (max @(Road.step r) 0.000001))
+          i (Int.min (cast Int f) last) a (Pointer.get @(Road.points r) i) b (Pointer.get @(Road.points r) (Int.min (+ i 1) last))]
+      (blend &a &b (- f (cast Float64 i)))))
+  ; Its direction there: level, length 1.
+  (sig forward-at (Fn [(Ref Road) Float64] Vec))
+  (defn forward-at [r metres]
+    (if (< @(Road.length r) 0.2)
+      (ahead)
+      (let [from (clamp (- metres 0.1) 0.0 (- @(Road.length r) 0.2))
+            a (point-at r from) b (point-at r (+ from 0.2))
+            along (vec (- @(Vec.x &b) @(Vec.x &a)) 0.0 (- @(Vec.z &b) @(Vec.z &a)))]
+        (unit &along &(ahead)))))
+  ; The right-hand side of a walker going that way.
+  (sig right-of (Fn [(Ref Vec)] Vec))
+  (defn right-of [forward] (vec (- 0.0 @(Vec.z forward)) 0.0 @(Vec.x forward)))
+  (sig place (Fn [(Ref Road) Float64 Float64] Vec))
+  (defn place [r metres aside]
+    (let [middle (point-at r metres) side (right-of &(forward-at r metres))]
+      (plus &middle &(times &side aside))))
+
+  ; How many metres along the road its nearest place to a point is.
+  (sig nearest (Fn [(Ref Road) (Ref Vec)] Float64))
+  (defn nearest [r p]
+    (let [best 0.0 best-far 1.0e30 high (if @(Road.hills r) 0.0 1.0)]
+      (do (for [i 0 (- @(Road.count r) 1)]
+            (let [a (Pointer.get @(Road.points r) i) b (Pointer.get @(Road.points r) (+ i 1))
+                  x (- @(Vec.x &b) @(Vec.x &a)) y (* high (- @(Vec.y &b) @(Vec.y &a))) z (- @(Vec.z &b) @(Vec.z &a))
+                  u (- @(Vec.x p) @(Vec.x &a)) v (* high (- @(Vec.y p) @(Vec.y &a))) w (- @(Vec.z p) @(Vec.z &a))
+                  span (sum (* x x) (* y y) (* z z))
+                  t (if (> span 0.0) (clamp (/ (sum (* u x) (* v y) (* w z)) span) 0.0 1.0) 0.0)
+                  dx (- u (* t x)) dy (- v (* t y)) dz (- w (* t z)) far (sum (* dx dx) (* dy dy) (* dz dz))]
+              (when (< far best-far)
+                (do (set! best-far far) (set! best (* (+ (cast Float64 i) t) @(Road.step r)))))))
+          best))))

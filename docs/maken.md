@@ -11,8 +11,8 @@ what is missing.
 ## Run from source
 
 You need Godot 4.8, without export templates. The repository includes SUCC,
-barelymusician and the native Slarp conductor; the two music extensions load
-automatically. After a fresh clone, run
+barelymusician and the part of the game that is written in Slarp, as built
+libraries; they load automatically. After a fresh clone, run
 `tools/haal_steam.sh` once: it fetches Valve's Steam library, which is not in the
 repository. Without it the game runs, but Godot logs an error and the Steam
 button is not there. Then open the project in the editor once, or run
@@ -107,6 +107,7 @@ For a match:
 | What a wave pays, the pause between waves, more players | The same | `wave_bonus_*`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player`. |
 | A kind of spirit: hp, speed, reward, how many lives it takes, gait | `modules/geesten/soorten/*.tres` | Its properties. |
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
+| The rules for how a spirit walks, is hit, burns or is thrown back | `slarp/geesten/` | Code. See [The Slarp core](#the-slarp-core). |
 | What a ball does to a spirit | any ruleset in `rulesets/`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a Boogslag does where it explodes, at its first touch: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage). What each stroke makes of these is on the stroke itself (`modules/slag/slag.tscn`). |
 | A tower: cost, damage, rate, reach, what it eats, chill, splash, gust | `modules/torens/*.tscn` | The root's properties. |
 | Where a tower may stand, the refund | any ruleset in `rulesets/`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
@@ -716,12 +717,13 @@ their tuning and loops) and `tools/schrijf_klanken.gd` the instruments from
 them. The engine reads a sample only as 16-bit PCM, mono: the script writes
 the `.import` that keeps Godot from compressing them.
 
-Godot loads the native Slarp conductor from `addons/slarp-music/`.
-The browser music room compiles the same Slarp sources to WebAssembly.
+The conductor's rules are Slarp, in `slarp/muziek/`; see
+[The Slarp core](#the-slarp-core). The browser music room compiles the same
+sources to WebAssembly.
 Each performance owns its own state. The conductor chooses phrases and active
 parts, tracks the wave clock and computes note timing and velocity. Godot
 reads the track resources, queues notes, draws the score and sends the
-host's bar decisions to the guests. The desktop libraries are included.
+host's bar decisions to the guests.
 See [tools/muziek](../tools/muziek/README.md) to rebuild it and compare both players.
 
 The engine is barelymusician 0.8.5 (MIT), in `addons/barelymusician/`;
@@ -745,12 +747,14 @@ core/        the kernel: small, and meant to stay small
 			   host-simulated bodies mirrored on clients
   shell/       the menu, its theme and the view behind it
 addons/SUCC/ the movement controller, unmodified
-addons/slarp-music/  the native Slarp conductor
+addons/slarp/  the library built from slarp/
 addons/godotsteam/  the bridge to Steam, with its binaries
 addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
+slarp/       rules written in Slarp: geesten/ the spirits, muziek/ the
+			 conductor, godot/ the bridge
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
@@ -930,7 +934,7 @@ Modules set up and start in the order they have in the ruleset scene.
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
 | `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `set_traits(peer, traits)` (level, face, hat: what a doll shows), `mirror_local(on)` (the local figure faces its own camera), `gesture(peer, name)`, `set_local_zoom(times)`, `local_zoom()` |
-| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`, `deflect_ball(id, velocity)` (a spirit turns it; the stroke goes on), `ball_in_play(id)`, `ball_flown(id)` and `ball_rolled(id)` (metres since the stroke), `ball_speed(id)` (m/s, as this peer saw it), `set_heat(id, heat)`, `ball_heat(id)`. A struck ball is live until it first touches something solid. |
+| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `ball_mass(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`, `deflect_ball(id, velocity)` (a spirit turns it; the stroke goes on), `ball_in_play(id)`, `ball_flown(id)` and `ball_rolled(id)` (metres since the stroke), `ball_speed(id)` (m/s, as this peer saw it), `set_heat(id, heat)`, `ball_heat(id)`. A struck ball is live until it first touches something solid. |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
 | `stroke` | slag | `kinds()`, `kind_ids()`, `current_kind()`, `current_label()`, `select(id)`, `cooldown()`, `charge()`, `cancel()`, `request_strike(kind, power)` (false while it recovers), `predict(kind, power)`, `boost(ball)` (on the host: what the stroke makes of that ball's hit now) |
 | `blast` | knal | `request_blast()`, `charges()` |
@@ -1031,6 +1035,48 @@ towers or structures the build wheel shows what is left.
 `world.blast` shows the pattern for anything that touches several systems:
 knal owns no bodies. It announces the blast, and each module moves what it has
 authority over: kolvers launches the local kolver, ballen pushes the balls.
+
+## The Slarp core
+
+The conductor of the music and the rules of the spirits (walking, being hit,
+burning, pushes, balls) are written in Slarp. The tricks of the spirits and all
+other modules are GDScript.
+
+- `slarp/geesten/` and `slarp/muziek/` hold the rules. They take and give
+  numbers and use nothing of Godot, so they also compile to WebAssembly.
+- `slarp/godot/brug.slarp` is the bridge: a GDExtension written in Slarp. Its
+  head lists the types that a method can take and give.
+- `slarp/spel.slarp` lists the classes and methods that GDScript can call:
+  `SlarpMusic` and `SlarpMobs`.
+- `slarp/basis.slarp` has the vectors, lists and rows of numbers that they share.
+
+The module still owns its system. `modules/geesten/geesten.gd` has the exported
+numbers, the service, the bus, the network and the bodies. It gives the core its
+numbers, the roads and the positions of the balls, calls `step` once a tick and
+passes the events on. Other modules only see the service "mobs".
+
+To add a number to tune, export it in `geesten.gd` (or `geest_soort.gd` for one
+kind), add the same name to `Rules` (or `Kind`) in `slarp/geesten/geest.slarp`,
+and add a value at that place in `slarp/geesten/wereld_test.slarp`. To add an
+event, number it at `tell!` in `slarp/geesten/wereld.slarp` and add it at the same
+place in `Event` in `geesten.gd`.
+
+After a change in `slarp/`:
+
+```sh
+tools/bouw_slarp.sh        # runs the *_test.slarp, then builds every desktop
+tests/alles.sh
+```
+
+The build makes the libraries for macOS, Linux x86-64 and Windows x86-64 in
+`addons/slarp/bin/`. Commit them with the sources, so that nobody needs Slarp to
+play or to work in the editor. It runs on a Mac with Apple silicon; it should
+also run on Linux, but that was not tried. The first run fetches the compiler at
+the commit named in `tools/haal_slarp.sh` and builds it in `build/`. After you
+change that commit, run all tests.
+
+On a system without a library, such as Linux on ARM, there are no spirits and no
+music, and the log says so.
 
 ## Network model
 

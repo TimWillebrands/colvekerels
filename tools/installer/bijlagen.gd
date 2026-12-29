@@ -14,7 +14,7 @@ const ICON_SIZES: Array[int] = [16, 24, 32, 48, 64, 128, 256]
 ## Someone else's work in the game: a file for the player and its source here.
 ## Add a line when you add a font, a sound or an addon.
 const LICENCES := {
-	"Slarp.txt": "res://tools/muziek/slarp/LICENSE",
+	"Slarp.txt": "res://slarp/LICENSE",
 	"GodotSteam.txt": "res://addons/godotsteam/LICENSE.md",
 	"SUCC.txt": "res://addons/SUCC/LICENSE",
 	"barelymusician.txt": "res://addons/barelymusician/LICENSE.md",

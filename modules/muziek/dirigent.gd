@@ -789,11 +789,11 @@ func _part_steps(index: int, part: Partij) -> Array[Step]:
 func _write_notes(candidates: Array[Step]) -> bool:
 	if candidates.is_empty():
 		return true
-	var rows: Array[PackedFloat64Array] = []
+	var rows := PackedFloat64Array()
 	for step in candidates:
-		rows.append(step.args)
-	var pairs: Variant = _player.callv(&"notes", rows)
-	if not pairs is PackedFloat64Array or pairs.size() != candidates.size() * 2:
+		rows.append_array(step.args)
+	var pairs: PackedFloat64Array = _player.music_notes(rows)
+	if pairs.size() != candidates.size() * 2:
 		return false
 	for i in candidates.size():
 		var velocity: float = pairs[2 * i + 1]

@@ -1,0 +1,150 @@
+; Shared by the cores in slarp/: operators on more than two values, vectors,
+; lists in raw memory, and structs read from a row of numbers.
+;
+; Godot holds a core by one raw pointer for as long as a match, so its lists are
+; raw memory too. They allocate only when they outgrow their room.
+(include "std.slarp")
+
+(defmodule Basis
+  (register sin (Fn [Float64] Float64))
+  (register cos (Fn [Float64] Float64))
+  (register atan2 (Fn [Float64 Float64] Float64))
+  (register exp (Fn [Float64] Float64))
+  (register sqrt (Fn [Float64] Float64))
+  (register floor (Fn [Float64] Float64))
+  (def TAU 6.283185307179586)
+
+  (defmacro sum [x :rest more] (if (empty? more) x `(+ %x (sum %@more))))
+  (defmacro all [x :rest more] (if (empty? more) x `(and %x (all %@more))))
+  (defmacro any [x :rest more] (if (empty? more) x `(or %x (any %@more))))
+
+  (sig min (Fn [Float64 Float64] Float64))
+  (defn min [a b] (if (< a b) a b))
+  (sig max (Fn [Float64 Float64] Float64))
+  (defn max [a b] (if (> a b) a b))
+  (sig clamp (Fn [Float64 Float64 Float64] Float64))
+  (defn clamp [x low high] (if (< x low) low (if (> x high) high x)))
+  (sig abs (Fn [Float64] Float64))
+  (defn abs [x] (if (< x 0.0) (- 0.0 x) x))
+  (sig mix (Fn [Float64 Float64 Float64] Float64))
+  (defn mix [a b t] (+ a (* (- b a) t)))
+  ; Moves a toward b by at most `step`.
+  (sig toward (Fn [Float64 Float64 Float64] Float64))
+  (defn toward [a b step] (if (<= (abs (- b a)) step) b (if (< a b) (+ a step) (- a step))))
+  ; To the nearest integer, halves away from 0.
+  (sig rounded (Fn [Float64] Int))
+  (defn rounded [x] (cast Int (if (< x 0.0) (- x 0.5) (+ x 0.5))))
+  (sig radians (Fn [Float64] Float64))
+  (defn radians [degrees] (/ (* degrees TAU) 360.0))
+
+  ; --- vectors: metres, Y is up ----------------------------------------------
+
+  (deftype Vec [x Float64 y Float64 z Float64])
+  (defn vec [x y z] (Vec.init x y z))
+  (defn origin [] (Vec.init 0.0 0.0 0.0))
+  (sig plus (Fn [(Ref Vec) (Ref Vec)] Vec))
+  (defn plus [a b] (Vec.init (+ @(Vec.x a) @(Vec.x b)) (+ @(Vec.y a) @(Vec.y b)) (+ @(Vec.z a) @(Vec.z b))))
+  (sig minus (Fn [(Ref Vec) (Ref Vec)] Vec))
+  (defn minus [a b] (Vec.init (- @(Vec.x a) @(Vec.x b)) (- @(Vec.y a) @(Vec.y b)) (- @(Vec.z a) @(Vec.z b))))
+  (sig times (Fn [(Ref Vec) Float64] Vec))
+  (defn times [a n] (Vec.init (* @(Vec.x a) n) (* @(Vec.y a) n) (* @(Vec.z a) n)))
+  (sig dot (Fn [(Ref Vec) (Ref Vec)] Float64))
+  (defn dot [a b] (sum (* @(Vec.x a) @(Vec.x b)) (* @(Vec.y a) @(Vec.y b)) (* @(Vec.z a) @(Vec.z b))))
+  (sig magnitude (Fn [(Ref Vec)] Float64))
+  (defn magnitude [a] (sqrt (dot a a)))
+  (sig blend (Fn [(Ref Vec) (Ref Vec) Float64] Vec))
+  (defn blend [a b t]
+    (Vec.init (mix @(Vec.x a) @(Vec.x b) t) (mix @(Vec.y a) @(Vec.y b) t) (mix @(Vec.z a) @(Vec.z b) t)))
+  (sig raised (Fn [(Ref Vec) Float64] Vec))
+  (defn raised [a metres] (Vec.init @(Vec.x a) (+ @(Vec.y a) metres) @(Vec.z a)))
+  ; a at length 1, or `other` when a is too short to have a direction.
+  (sig unit (Fn [(Ref Vec) (Ref Vec)] Vec))
+  (defn unit [a other]
+    (let [far (dot a a)] (if (> far 0.000001) (times a (/ 1.0 (sqrt far))) @other)))
+  (sig distance-squared (Fn [(Ref Vec) (Ref Vec)] Float64))
+  (defn distance-squared [a b] (let [d (minus a b)] (dot &d &d)))
+  ; The same seen from above, without the height.
+  (sig flat-distance-squared (Fn [(Ref Vec) (Ref Vec)] Float64))
+  (defn flat-distance-squared [a b]
+    (let [x (- @(Vec.x a) @(Vec.x b)) z (- @(Vec.z a) @(Vec.z b))] (+ (* x x) (* z z))))
+
+  ; Between the nearest points of the segments a-b and c-d.
+  (sig segments-distance-squared (Fn [(Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec)] Float64))
+  (defn segments-distance-squared [a b c d]
+    (let [u (minus b a) v (minus d c) r (minus a c)
+          uu (dot &u &u) vv (dot &v &v) vr (dot &v &r) ur (dot &u &r) uv (dot &u &v)
+          s 0.0 t 0.0 flat (- (* uu vv) (* uv uv))]
+      (do (cond (and (<= uu 0.000000001) (<= vv 0.000000001)) ()
+                (<= uu 0.000000001) (set! t (clamp (/ vr vv) 0.0 1.0))
+                (<= vv 0.000000001) (set! s (clamp (/ (- 0.0 ur) uu) 0.0 1.0))
+                (do (when (> flat 0.000000001) (set! s (clamp (/ (- (* uv vr) (* ur vv)) flat) 0.0 1.0)))
+                    (set! t (/ (+ (* uv s) vr) vv))
+                    (cond (< t 0.0) (do (set! t 0.0) (set! s (clamp (/ (- 0.0 ur) uu) 0.0 1.0)))
+                          (> t 1.0) (do (set! t 1.0) (set! s (clamp (/ (- uv ur) uu) 0.0 1.0)))
+                          ())))
+          (let [p (blend a b s) q (blend c d t)] (distance-squared &p &q)))))
+
+  ; --- lists -----------------------------------------------------------------
+
+  ; Raw memory for n of T. Pointer.add scales by the size of T on the target.
+  (defmacro buffer [T n]
+    `(Pointer.at %T (Pointer.address (alloc (Pointer.address (Pointer.add (Pointer.at %T 0) %n))))))
+  (defn release [p] (dealloc (Pointer.at Byte (Pointer.address p))))
+
+  ; (list-of Balls Ball) makes a module Balls for lists of a plain struct, each
+  ; behind a (Ptr Balls.List). `at` gives a copy: `put!` it back after a change.
+  (defmacro list-of [name T]
+    `(defmodule %name
+       (deftype List [data (Ptr %T) count Int room Int])
+       (sig make (Fn [Int] (Ptr List)))
+       (defn make [room]
+         (let [p (buffer List 1)] (do (Pointer.set! p 0 (List.init (buffer %T room) 0 room)) p)))
+       (sig free (Fn [(Ptr List)] Unit))
+       (defn free [p] (let [l (Pointer.get p 0)] (do (release @(List.data &l)) (release p))))
+       (sig length (Fn [(Ptr List)] Int))
+       (defn length [p] (let [l (Pointer.get p 0)] @(List.count &l)))
+       (sig data (Fn [(Ptr List)] (Ptr %T)))
+       (defn data [p] (let [l (Pointer.get p 0)] @(List.data &l)))
+       (sig at (Fn [(Ptr List) Int] %T))
+       (defn at [p i] (Pointer.get (data p) i))
+       (sig put! (Fn [(Ptr List) Int %T] Unit))
+       (defn put! [p i x] (Pointer.set! (data p) i x))
+       (sig clear! (Fn [(Ptr List)] Unit))
+       (defn clear! [p]
+         (let [l (Pointer.get p 0)] (Pointer.set! p 0 (List.init @(List.data &l) 0 @(List.room &l)))))
+       (sig push! (Fn [(Ptr List) %T] Unit))
+       (defn push! [p x]
+         (let [l (Pointer.get p 0) n @(List.count &l) room @(List.room &l) xs @(List.data &l)]
+           (do (when (= n room)
+                 (let [more (+ 8 (* 2 room)) new (buffer %T more)]
+                   (do (for [i 0 n] (Pointer.set! new i (Pointer.get xs i)))
+                       (release xs) (set! xs new) (set! room more))))
+               (Pointer.set! xs n x)
+               (Pointer.set! p 0 (List.init xs (+ n 1) room)))))
+       ; Removes one and keeps the order of the rest.
+       (sig cut! (Fn [(Ptr List) Int] Unit))
+       (defn cut! [p at]
+         (let [l (Pointer.get p 0) xs @(List.data &l) n (- @(List.count &l) 1)]
+           (do (for [i at n] (Pointer.set! xs i (Pointer.get xs (+ i 1))))
+               (Pointer.set! p 0 (List.init xs n @(List.room &l))))))))
+
+  (list-of Numbers Float64)
+  (list-of Bytes Byte)
+
+  ; --- records from outside --------------------------------------------------
+
+  ; (defrow Rules bounce hit_cooldown) defines a struct of Float64 fields.
+  ; (Rules.read row) fills one from a row of numbers in that order. The sender
+  ; asks for the order with (Rules.names), which gives "(bounce hit_cooldown)".
+  (defndynamic row-fields [names]
+    (if (empty? names) '() (append (list (car names) 'Float64) (row-fields (cdr names)))))
+  (defndynamic row-reads [names i]
+    (if (empty? names) '() (cons `(Pointer.get row %i) (row-reads (cdr names) (+ i 1)))))
+  (defmacro defrow [name :rest names]
+    `(do (deftype %name [%@(row-fields names)])
+         (defmodule %name
+           (defn width [] %(length names))
+           (sig names (Fn [] (Ptr Byte)))
+           (defn names [] %(str names))
+           (sig read (Fn [(Ptr Float64)] %name))
+           (defn read [row] (%(Symbol.concat name '.init) %@(row-reads names 0)))))))

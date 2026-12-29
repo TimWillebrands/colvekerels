@@ -12,6 +12,7 @@ extends "res://core/module.gd"
 ##   nearest_ball(position, radius) -> id, or -1        never a loose one, see below
 ##   ball_position(id) -> Vector3 or null
 ##   ball_velocity(id) -> Vector3 or null                          (host)
+##   ball_mass(id) -> float or null    in kilos
 ##   deflect_ball(id, velocity)                                    (host)
 ##     changes its course without a new stroke: it bounced off or went through
 ##   remove_ball(id)                                               (host)
@@ -225,6 +226,11 @@ func ball_velocity(id: int) -> Variant:
 	if ball == null:
 		return null
 	return ball.linear_velocity
+
+
+func ball_mass(id: int) -> Variant:
+	var ball := _sync.body(id) as RigidBody3D
+	return ball.mass if ball != null else null
 
 
 func remove_ball(id: int) -> void:

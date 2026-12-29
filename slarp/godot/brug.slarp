@@ -1,0 +1,352 @@
+; The bridge to Godot: a GDExtension in Slarp. Only this folder knows Godot. The
+; functions it binds take and give plain numbers and rows of numbers.
+;
+;   (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
+;     (music_tempo Sessie.tempo-now [] Float64)
+;     (music_round Sessie.round-now [Int32] Int32))
+;   (Brug.library colvekerels_init SlarpMusic)
+;
+; defines the GDScript class SlarpMusic, a RefCounted. `create` allocates its
+; state, `destroy` frees it, and every function gets that state as a (Ref T) it
+; may change. The functions have to be exported.
+;
+; GDScript has to pass exactly the declared types: an int for Int and Int32, a
+; float for Float64, a bool for Bool. Otherwise the function is not called and
+; Godot reports the argument. Four types differ between the two sides:
+;
+;              GDScript            the function takes        the function gives
+;   Vector3    Vector3             three Float64             (Ptr Float64) to three, or 0 for null
+;   Floats     PackedFloat64Array  (Ptr Float64) and an Int  (Ptr Basis.Numbers.List)
+;   Bytes      PackedByteArray     (Ptr Byte) and an Int     (Ptr Basis.Bytes.List)
+;   Text       String              -                         (Ptr Byte), ending in a 0
+;
+; The bridge copies what a function gives and frees nothing of it.
+;
+; The struct layouts, type numbers and hashes below come from
+; gdextension_interface.h and extension_api.json of Godot 4.8
+; (godot --dump-gdextension-interface, --dump-extension-api).
+(defmodule Brug
+  (private BOOL INT FLOAT STRING VECTOR3 STRING-NAME BYTES FLOATS
+           lookup token kind-of inside wrap sizes resizes reads writes
+           api name! drop-as! empty-as! put32!
+           wrong? count? value fits? small? length first-of axis
+           give-cell give-int give-bool give-float give-point give-text give-list give-floats give-bytes
+           make-object born free-object add-class remove-class add-method find! begin
+           kind checks passed c-types back-type answer adapter adapters entries starts stops)
+  (register memcpy (Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)))
+
+  ; Variant types
+  (def BOOL 1) (def INT 2) (def FLOAT 3) (def STRING 4) (def VECTOR3 9) (def STRING-NAME 21)
+  (def BYTES 29) (def FLOATS 33)
+
+  (def lookup 0)                 ; the address of Godot's get_proc_address
+  (def token 0)                  ; Godot's pointer for this library
+  ; Addresses of Godot's functions, looked up once. The tables are by Variant type.
+  (def kind-of 0)
+  (def inside (static Int 40))   ; from a Variant to the value in it
+  (def wrap (static Int 40))     ; from a value to a Variant
+  ; of a packed array: size(), resize(), and the address of an element
+  (def sizes (static Int 40))
+  (def resizes (static Int 40))
+  (def reads (static Int 40))
+  (def writes (static Int 40))
+
+  (sig api (Fn [(Ptr Byte)] (Ptr Byte)))
+  (defn api [name] (Pointer.call (Fn [(Ptr Byte)] (Ptr Byte)) (Pointer.at Byte lookup) name))
+  (sig name! (Fn [(Ptr Int) (Ptr Byte)] Unit))
+  (defn name! [cell text]
+    (Pointer.call (Fn [(Ptr Int) (Ptr Byte) Bool] Unit) (api "string_name_new_with_latin1_chars") cell text false))
+  (sig drop-as! (Fn [Int (Ptr Int)] Unit))
+  (defn drop-as! [type cell]
+    (Pointer.call (Fn [(Ptr Int)] Unit)
+      (Pointer.call (Fn [Int32] (Ptr Byte)) (api "variant_get_ptr_destructor") (cast Int32 type)) cell))
+  (sig empty-as! (Fn [Int (Ptr Int)] Unit))
+  (defn empty-as! [type cell]
+    (Pointer.call (Fn [(Ptr Int) Int] Unit)
+      (Pointer.call (Fn [Int32 Int32] (Ptr Byte)) (api "variant_get_ptr_constructor") (cast Int32 type) 0i32) cell 0))
+  (sig put32! (Fn [(Ptr Int) Int Int] Unit))
+  (defn put32! [p at n] (Pointer.set! (Pointer.at Int32 (+ (Pointer.address p) at)) 0 (cast Int32 n)))
+
+  ; --- one call: check, unpack, answer ---------------------------------------
+
+  ; Fills a GDExtensionCallError: error, argument, expected type or count.
+  (sig wrong? (Fn [(Ptr Int32) Int Int Int] Bool))
+  (defn wrong? [error what argument expected]
+    (do (Pointer.set! error 0 (cast Int32 what))
+        (Pointer.set! error 1 (cast Int32 argument))
+        (Pointer.set! error 2 (cast Int32 expected))
+        false))
+  (sig count? (Fn [Int Int (Ptr Int32)] Bool))
+  (defn count? [count wanted error]
+    (cond (> count wanted) (wrong? error 3 0 wanted)
+          (< count wanted) (wrong? error 4 0 wanted)
+          (do (Pointer.set! error 0 0i32) true)))
+  (sig value (Fn [(Ptr Int) Int Int] Int))
+  (defn value [args i type]
+    (Pointer.address (Pointer.call (Fn [Int] (Ptr Byte)) (Pointer.at Byte (Pointer.get inside type)) (Pointer.get args i))))
+  (sig fits? (Fn [(Ptr Int) Int Int (Ptr Int32)] Bool))
+  (defn fits? [args i type error]
+    (if (= (cast Int (Pointer.call (Fn [Int] Int32) (Pointer.at Byte kind-of) (Pointer.get args i))) type)
+      true
+      (wrong? error 2 i type)))
+  (sig small? (Fn [(Ptr Int) Int (Ptr Int32)] Bool))
+  (defn small? [args i error]
+    (if (fits? args i INT error)
+      (let [n (Pointer.get (Pointer.at Int (value args i INT)) 0)]
+        (if (and (>= n -2147483648) (<= n 2147483647)) true (wrong? error 2 i INT)))
+      false))
+  ; The size of a packed array at an address.
+  (sig length (Fn [Int Int] Int))
+  (defn length [type packed]
+    (let [out [0]]
+      (do (Pointer.call (Fn [Int Int (Ptr Int) Int32] Unit) (Pointer.at Byte (Pointer.get sizes type))
+            packed 0 (Array.unsafe-raw &out) 0i32)
+          @(Array.nth &out 0))))
+  ; Its elements, without a copy: the caller's Variant keeps them alive.
+  (sig first-of (Fn [Int Int] (Ptr Byte)))
+  (defn first-of [type packed]
+    (if (= (length type packed) 0)
+      (Pointer.at Byte 0)
+      (Pointer.call (Fn [Int Int] (Ptr Byte)) (Pointer.at Byte (Pointer.get reads type)) packed 0)))
+  ; A Vector3 holds Float32 in a normal build of Godot.
+  (sig axis (Fn [(Ptr Int) Int Int] Float64))
+  (defn axis [args i n] (cast Float64 (Pointer.get (Pointer.at Float32 (value args i VECTOR3)) n)))
+
+  (sig give-cell (Fn [Int (Ptr Byte) Int] Unit))
+  (defn give-cell [type result cell]
+    (Pointer.call (Fn [(Ptr Byte) Int] Unit) (Pointer.at Byte (Pointer.get wrap type)) result cell))
+  (sig give-int (Fn [(Ptr Byte) Int] Unit))
+  (defn give-int [result n]
+    (let [cell [n]] (give-cell INT result (Pointer.address (Array.unsafe-raw &cell)))))
+  (sig give-bool (Fn [(Ptr Byte) Bool] Unit))
+  (defn give-bool [result yes]
+    (let [cell [(if yes 1 0)]] (give-cell BOOL result (Pointer.address (Array.unsafe-raw &cell)))))
+  (sig give-float (Fn [(Ptr Byte) Float64] Unit))
+  (defn give-float [result x]
+    (let [cell [x]] (give-cell FLOAT result (Pointer.address (Array.unsafe-raw &cell)))))
+  (sig give-point (Fn [(Ptr Byte) (Ptr Float64)] Unit))
+  (defn give-point [result p]
+    (when (/= (Pointer.address p) 0)                                  ; a Variant begins as null
+      (let [cell [(cast Float32 (Pointer.get p 0)) (cast Float32 (Pointer.get p 1)) (cast Float32 (Pointer.get p 2))]]
+        (give-cell VECTOR3 result (Pointer.address (Array.unsafe-raw &cell))))))
+  (sig give-text (Fn [(Ptr Byte) (Ptr Byte)] Unit))
+  (defn give-text [result text]
+    (let [cell [0] p (Array.unsafe-raw &cell)]
+      (do (Pointer.call (Fn [(Ptr Int) (Ptr Byte)] Unit) (api "string_new_with_utf8_chars") p text)
+          (give-cell STRING result (Pointer.address p))
+          (drop-as! STRING p))))
+  (sig give-list (Fn [Int (Ptr Byte) (Ptr Byte) Int Int] Unit))
+  (defn give-list [type result from count size]
+    (let [packed [0 0] want [count] list [0] status [0] p (Array.unsafe-raw &packed)]
+      (do (empty-as! type p)
+          (Pointer.set! (Array.unsafe-raw &list) 0 (Pointer.address (Array.unsafe-raw &want)))
+          (Pointer.call (Fn [(Ptr Int) (Ptr Int) (Ptr Int) Int32] Unit) (Pointer.at Byte (Pointer.get resizes type))
+            p (Array.unsafe-raw &list) (Array.unsafe-raw &status) 1i32)
+          (when (and (> count 0) (= (length type (Pointer.address p)) count))
+            (do (memcpy (Pointer.call (Fn [(Ptr Int) Int] (Ptr Byte)) (Pointer.at Byte (Pointer.get writes type)) p 0)
+                        from (* count size))
+                ()))
+          (give-cell type result (Pointer.address p))
+          (drop-as! type p))))
+  (sig give-floats (Fn [(Ptr Byte) (Ptr Basis.Numbers.List)] Unit))
+  (defn give-floats [result l]
+    (give-list FLOATS result (Pointer.at Byte (Pointer.address (Basis.Numbers.data l))) (Basis.Numbers.length l) 8))
+  (sig give-bytes (Fn [(Ptr Byte) (Ptr Basis.Bytes.List)] Unit))
+  (defn give-bytes [result l] (give-list BYTES result (Basis.Bytes.data l) (Basis.Bytes.length l) 1))
+
+  ; --- one class -------------------------------------------------------------
+
+  ; `class` is the userdata of a class: its name, and the addresses of its create
+  ; and destroy.
+  (sig make-object (Fn [(Ptr Int) Bool] (Ptr Byte)))
+  (defn make-object [class notify]
+    (let [base [0] p (Array.unsafe-raw &base)]
+      (do (name! p "RefCounted")
+          (let [object (Pointer.call (Fn [(Ptr Int)] (Ptr Byte)) (api "classdb_construct_object3") p)]
+            (do (drop-as! STRING-NAME p)
+                (Pointer.call (Fn [(Ptr Byte) (Ptr Int) (Ptr Byte)] Unit) (api "object_set_instance") object class
+                  (Pointer.call (Fn [] (Ptr Byte)) (Pointer.at Byte (Pointer.get class 1))))
+                (when notify (born object))
+                object)))))
+  (export make-object "brug_make")
+  ; Sends NOTIFICATION_POSTINITIALIZE. Godot leaves that to the extension.
+  (sig born (Fn [(Ptr Byte)] Unit))
+  (defn born [object]
+    (let [names [0 0] what [0] reversed [0] list [0 0]
+          type (Array.unsafe-raw &names) method (Pointer.add type 1) args (Array.unsafe-raw &list)]
+      (do (name! type "Object") (name! method "notification")
+          (Pointer.set! args 0 (Pointer.address (Array.unsafe-raw &what)))
+          (Pointer.set! args 1 (Pointer.address (Array.unsafe-raw &reversed)))
+          (Pointer.call (Fn [(Ptr Byte) (Ptr Byte) (Ptr Int) Int] Unit) (api "object_method_bind_ptrcall")
+            (Pointer.call (Fn [(Ptr Int) (Ptr Int) Int] (Ptr Byte)) (api "classdb_get_method_bind") type method 4023243586)
+            object args 0)
+          (drop-as! STRING-NAME type) (drop-as! STRING-NAME method))))
+  (sig free-object (Fn [(Ptr Int) (Ptr Byte)] Unit))
+  (defn free-object [class self]
+    (Pointer.call (Fn [(Ptr Byte)] Unit) (Pointer.at Byte (Pointer.get class 2)) self))
+  (export free-object "brug_free")
+
+  ; GDExtensionClassCreationInfo6: 160 bytes.
+  (sig add-class (Fn [(Ptr Int) (Ptr Byte) (Ptr Byte) (Ptr Byte)] Unit))
+  (defn add-class [class name create destroy]
+    (let [about [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] base [0]
+          info (Array.unsafe-raw &about) parent (Array.unsafe-raw &base)]
+      (do (name! class name)
+          (Pointer.set! class 1 (Pointer.address create))
+          (Pointer.set! class 2 (Pointer.address destroy))
+          (put32! info 0 65536)                                       ; is_exposed, the third byte
+          (Pointer.set! info 13 (Pointer.address (Pointer.of make-object)))
+          (Pointer.set! info 14 (Pointer.address (Pointer.of free-object)))
+          (Pointer.set! info 19 (Pointer.address class))              ; class_userdata
+          (name! parent "RefCounted")
+          (Pointer.call (Fn [Int (Ptr Int) (Ptr Int) (Ptr Int)] Unit) (api "classdb_register_extension_class6")
+            token class parent info)
+          (drop-as! STRING-NAME parent))))
+  (sig remove-class (Fn [(Ptr Int)] Unit))
+  (defn remove-class [class]
+    (do (Pointer.call (Fn [Int (Ptr Int)] Unit) (api "classdb_unregister_extension_class") token class)
+        (drop-as! STRING-NAME class)))
+
+  ; GDExtensionClassMethodInfo, 88 bytes, with a GDExtensionPropertyInfo of 48
+  ; bytes for the result.
+  (sig add-method (Fn [(Ptr Int) (Ptr Byte) (Ptr Byte) Int] Unit))
+  (defn add-method [class name call gives]
+    (let [about [0 0 0 0 0 0 0 0 0 0 0] result [0 0 0 0 0 0] names [0 0] hints [0]
+          info (Array.unsafe-raw &about) back (Array.unsafe-raw &result)
+          method (Array.unsafe-raw &names) blank (Pointer.add method 1) hint (Array.unsafe-raw &hints)]
+      (do (name! method name) (name! blank "") (empty-as! STRING hint)
+          (put32! back 0 gives)
+          (Pointer.set! back 1 (Pointer.address blank))
+          (Pointer.set! back 2 (Pointer.address blank))
+          (Pointer.set! back 4 (Pointer.address hint))
+          (put32! back 40 6)                                          ; PROPERTY_USAGE_DEFAULT
+          (Pointer.set! info 0 (Pointer.address method))
+          (Pointer.set! info 2 (Pointer.address call))
+          (put32! info 32 17)                                         ; METHOD_FLAG_NORMAL and VARARG
+          (put32! info 36 (if (= gives 0) 0 1))
+          (Pointer.set! info 5 (Pointer.address back))
+          (Pointer.call (Fn [Int (Ptr Int) (Ptr Int)] Unit) (api "classdb_register_extension_class_method")
+            token class info)
+          (drop-as! STRING hint) (drop-as! STRING-NAME blank) (drop-as! STRING-NAME method))))
+
+  ; --- code that the macros generate for a method ----------------------------
+
+  (defndynamic kind [type]
+    (cond (= type 'Unit) 0 (= type 'Bool) 1 (= type 'Int) 2 (= type 'Int32) 2 (= type 'Float64) 3
+          (= type 'Text) 4 (= type 'Vector3) 9 (= type 'Bytes) 29 (= type 'Floats) 33
+          (macro-error "a method takes and gives Bool, Int, Int32, Float64, Vector3, Floats and Bytes, and gives Text")))
+  (defndynamic checks [types i args error]
+    (if (empty? types)
+      'true
+      `(and %(if (= (car types) 'Int32) `(small? %args %i %error) `(fits? %args %i %(kind (car types)) %error))
+            %(checks (cdr types) (+ i 1) args error))))
+  (defndynamic passed [types i args]
+    (if (empty? types)
+      '()
+      (append
+        (cond (= (car types) 'Floats) (list `(Pointer.at Float64 (Pointer.address (first-of FLOATS (value %args %i FLOATS))))
+                                            `(length FLOATS (value %args %i FLOATS)))
+              (= (car types) 'Bytes) (list `(first-of BYTES (value %args %i BYTES)) `(length BYTES (value %args %i BYTES)))
+              (= (car types) 'Vector3) (list `(axis %args %i 0) `(axis %args %i 1) `(axis %args %i 2))
+              (= (car types) 'Int32) (list `(cast Int32 (Pointer.get (Pointer.at Int (value %args %i INT)) 0)))
+              (list `(Pointer.get (Pointer.at %(car types) (value %args %i %(kind (car types)))) 0)))
+        (passed (cdr types) (+ i 1) args))))
+  (defndynamic c-types [types]
+    (if (empty? types)
+      '()
+      (append (cond (= (car types) 'Floats) '((Ptr Float64) Int)
+                    (= (car types) 'Bytes) '((Ptr Byte) Int)
+                    (= (car types) 'Vector3) '(Float64 Float64 Float64)
+                    (list (car types)))
+              (c-types (cdr types)))))
+  (defndynamic back-type [gives]
+    (cond (= gives 'Floats) '(Ptr Basis.Numbers.List) (= gives 'Bytes) '(Ptr Basis.Bytes.List)
+          (= gives 'Vector3) '(Ptr Float64) (= gives 'Text) '(Ptr Byte)
+          gives))
+  (defndynamic answer [gives result value]
+    (cond (= gives 'Unit) value
+          (= gives 'Bool) `(give-bool %result %value)
+          (= gives 'Float64) `(give-float %result %value)
+          (= gives 'Vector3) `(give-point %result %value)
+          (= gives 'Floats) `(give-floats %result %value)
+          (= gives 'Bytes) `(give-bytes %result %value)
+          (= gives 'Text) `(give-text %result %value)
+          `(give-int %result (cast Int %value))))
+  (defndynamic adapter [class T name f takes gives]
+    (let [here (Symbol.concat 'call- name) back (back-type gives)]
+      `(do (sig %here (Fn [(Ptr Byte) (Ptr Byte) (Ptr Int) Int (Ptr Byte) (Ptr Int32)] Unit))
+           (defn %here [data self args count result error]
+             (when (and (count? count %(length takes) error) %(checks takes 0 'args 'error))
+               (let [typed (the (Fn [(Ref %T) %@(c-types takes)] %back) %f)]
+                 %(answer gives 'result
+                   `(Pointer.call (Fn [(Ptr Byte) %@(c-types takes)] %back) (Pointer.of %f) self %@(passed takes 0 'args))))))
+           (export %here %(str (Symbol.concat class '_ name))))))
+  (defndynamic adapters [class T methods]
+    (if (empty? methods)
+      '()
+      (let [m (car methods)]
+        (cons (adapter class T (nth m 0) (nth m 1) (nth m 2) (nth m 3)) (adapters class T (cdr methods))))))
+  (defndynamic entries [methods]
+    (if (empty? methods)
+      '()
+      (let [m (car methods)]
+        (cons `(add-method cells %(str (nth m 0)) (Pointer.of %(Symbol.concat 'call- (nth m 0))) %(kind (nth m 3)))
+              (entries (cdr methods))))))
+
+  ; (Brug.class Name T create destroy (method function [types] type) ...)
+  (defmacro class [name T create destroy :rest methods]
+    `(defmodule %name
+       (def cells (static Int 3))
+       %@(adapters name T methods)
+       (defn start []
+         (do (add-class cells %(str name) (Pointer.of %create) (Pointer.of %destroy))
+             %@(entries methods)))
+       (defn stop [] (remove-class cells))))
+
+  ; --- the library -----------------------------------------------------------
+
+  (sig find! (Fn [] Unit))
+  (defn find! []
+    (let [names [0 0] size (Array.unsafe-raw &names) resize (Pointer.add size 1)
+          by-type (fn [name type] (Pointer.address (Pointer.call (Fn [Int32] (Ptr Byte)) (api name) (cast Int32 type))))
+          builtin (fn [type name hash] (Pointer.address (Pointer.call (Fn [Int32 (Ptr Int) Int] (Ptr Byte))
+                                                          (api "variant_get_ptr_builtin_method") (cast Int32 type) name hash)))]
+      (do (set! kind-of (Pointer.address (api "variant_get_type")))
+          (foreach [type &[BOOL INT FLOAT STRING VECTOR3 BYTES FLOATS]]
+            (do (Pointer.set! inside @type (by-type "variant_get_ptr_internal_getter" @type))
+                (Pointer.set! wrap @type (by-type "get_variant_from_type_constructor" @type))))
+          (name! size "size") (name! resize "resize")
+          (foreach [type &[BYTES FLOATS]]
+            (do (Pointer.set! sizes @type (builtin @type size 3173160232))
+                (Pointer.set! resizes @type (builtin @type resize 848867239))))
+          (Pointer.set! reads FLOATS (Pointer.address (api "packed_float64_array_operator_index_const")))
+          (Pointer.set! writes FLOATS (Pointer.address (api "packed_float64_array_operator_index")))
+          (Pointer.set! reads BYTES (Pointer.address (api "packed_byte_array_operator_index_const")))
+          (Pointer.set! writes BYTES (Pointer.address (api "packed_byte_array_operator_index")))
+          (drop-as! STRING-NAME size) (drop-as! STRING-NAME resize))))
+
+  ; Fills a GDExtensionInitialization: the level to start at (2, scenes) and what
+  ; to call when a level starts and stops.
+  (sig begin (Fn [Int Int (Ptr Int) (Ptr Byte) (Ptr Byte)] Bool))
+  (defn begin [get lib init start stop]
+    (do (set! lookup get) (set! token lib)
+        (put32! init 0 2)
+        (Pointer.set! init 2 (Pointer.address start))
+        (Pointer.set! init 3 (Pointer.address stop))
+        true))
+
+  (defndynamic starts [classes]
+    (if (empty? classes) '() (cons `(%(Symbol.concat (car classes) '.start)) (starts (cdr classes)))))
+  (defndynamic stops [classes]
+    (if (empty? classes) '() (cons `(%(Symbol.concat (car classes) '.stop)) (stops (cdr classes)))))
+  ; (Brug.library entry_symbol Class ...), once in a program
+  (defmacro library [entry :rest classes]
+    `(do (sig bridge-start (Fn [Int Int32] Unit))
+         (defn bridge-start [data level] (when (= level 2i32) (do (find!) %@(starts classes))))
+         (export bridge-start "brug_start")
+         (sig bridge-stop (Fn [Int Int32] Unit))
+         (defn bridge-stop [data level] (when (= level 2i32) (do %@(stops classes))))
+         (export bridge-stop "brug_stop")
+         (sig bridge-entry (Fn [Int Int (Ptr Int)] Bool))
+         (defn bridge-entry [get lib init] (begin get lib init (Pointer.of bridge-start) (Pointer.of bridge-stop)))
+         (export bridge-entry %(str entry)))))

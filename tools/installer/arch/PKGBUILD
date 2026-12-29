@@ -27,7 +27,7 @@ package() {
 	install -Dm755 "$SPEL/Colvekerels.x86_64" "$pkgdir/usr/lib/colvekerels/Colvekerels.x86_64"
 	install -Dm644 "$SPEL/Colvekerels.pck" "$pkgdir/usr/lib/colvekerels/Colvekerels.pck"
 	install -Dm755 "$SPEL/libbarelymusiciangodot.so" "$pkgdir/usr/lib/colvekerels/libbarelymusiciangodot.so"
-	install -Dm755 "$SPEL/libslarp-music.so" "$pkgdir/usr/lib/colvekerels/libslarp-music.so"
+	install -Dm755 "$SPEL/libcolvekerels.so" "$pkgdir/usr/lib/colvekerels/libcolvekerels.so"
 	install -Dm755 -t "$pkgdir/usr/lib/colvekerels" "$SPEL"/libgodotsteam.*.so "$SPEL/libsteam_api.so"
 	install -d "$pkgdir/usr/bin"
 	ln -s ../lib/colvekerels/Colvekerels.x86_64 "$pkgdir/usr/bin/colvekerels"

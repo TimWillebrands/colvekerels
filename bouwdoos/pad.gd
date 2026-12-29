@@ -15,11 +15,18 @@ extends Path3D
 ## and the `Veld` tells it how high the land lies along it (`lay_on`) and makes
 ## the ground level across its width. Distances stay as seen from above.
 
+## The height of the land under the road or its width changed. When its course
+## changes, Path3D emits `curve_changed`.
+signal laid
+
 const GROUP := &"pad"
 
 ## How wide the road is, in metres. Walkers spread over it and nothing is
 ## built on it, though build pieces may cross high above it.
-@export_range(0.5, 12.0, 0.1) var width := 3.0
+@export_range(0.5, 12.0, 0.1) var width := 3.0:
+	set(value):
+		width = value
+		laid.emit()
 ## Which road this is when a level has more than one. Lowest first.
 @export var lane := 0
 ## On: the road lies on the hills of its level. Off: it keeps the height it is
@@ -77,6 +84,12 @@ func point_at(distance: float) -> Vector3:
 func lay_on(rise: PackedFloat32Array, step: float) -> void:
 	_rise = rise
 	_rise_step = maxf(step, 0.01)
+	laid.emit()
+
+
+## True when the land lifts the road off its drawn line.
+func on_hills() -> bool:
+	return not _rise.is_empty()
 
 
 ## Metres the land lifts the road above its drawn line at this distance.
