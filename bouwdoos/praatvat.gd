@@ -19,9 +19,9 @@ const Metsel = preload("res://bouwdoos/metsel.gd")
 	"Ledigen geschiedt met de mond.",
 ]
 ## Whose voice it has: an id from modules/muziek/stemmen.
-@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "vat,voorzitter,buurvrouw,dwaallicht,zoemer,voorzanger,ratelaar,foet,oudste,notulist") var voice: StringName = &"vat"
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, Prater.VOICES) var voice: StringName = &"vat"
 ## An id from modules/muziek/gemoederen. Empty: the words of a remark decide.
-@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "gewoon,blij,boos,bang,droef,plechtig,dronken,geheimzinnig,spottend") var mood: StringName = &""
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, Prater.MOODS) var mood: StringName = &""
 ## How far it swells when its mouth is wide open.
 @export_range(0.0, 0.5, 0.01) var swell := 0.1
 ## Seconds before it lets itself be struck again.

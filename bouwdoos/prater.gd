@@ -14,6 +14,11 @@ extends Node3D
 const Kit = preload("res://bouwdoos/kit.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 
+## What the inspector suggests; tests/babbel_module.gd holds them against the
+## lists of the node Babbel in modules/muziek/muziek.tscn. Any other id works too.
+const VOICES := "vat,voorzitter,buurvrouw,dwaallicht,zoemer,voorzanger,ratelaar,foet,oudste,notulist"
+const MOODS := "gewoon,blij,boos,bang,droef,plechtig,dronken,geheimzinnig,spottend"
+
 enum Wanneer {
 	## A kolver comes within `near`.
 	NADERT,
@@ -30,9 +35,9 @@ enum Wanneer {
 		lines = value
 		_preview()
 ## Whose voice it has: an id from modules/muziek/stemmen. Empty: the first there is.
-@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "vat,voorzitter,buurvrouw,dwaallicht,zoemer,voorzanger,ratelaar,foet,oudste,notulist") var voice: StringName = &"vat"
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, VOICES) var voice: StringName = &"vat"
 ## An id from modules/muziek/gemoederen. Empty: the words of the line decide.
-@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "gewoon,blij,boos,bang,droef,plechtig,dronken,geheimzinnig,spottend") var mood: StringName = &""
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, MOODS) var mood: StringName = &""
 @export var when := Wanneer.NADERT:
 	set(value):
 		when = value
@@ -175,10 +180,10 @@ func _process(delta: float) -> void:
 		_rested = rest_seconds
 		_show(_praat.heard())
 		return
-	if _praat != null and _praat.at >= _praat.seconds:
-		_show(_shown.length())
 	_rested = maxf(_rested - delta, 0.0)
 	if _left > 0.0:
+		if _praat != null and _praat.at >= _praat.seconds:
+			_show(_shown.length())
 		_left = maxf(_left - delta, 0.0)
 		if _left <= 0.0:
 			_clear()

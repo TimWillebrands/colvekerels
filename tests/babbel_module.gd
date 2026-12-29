@@ -13,7 +13,6 @@ extends "res://core/module.gd"
 
 const Babbel = preload("res://modules/muziek/babbel.gd")
 const Dirigent = preload("res://modules/muziek/dirigent.gd")
-const Patroon = preload("res://modules/muziek/patroon.gd")
 
 const LINE := "Dit wordt genotuleerd. Wie heeft het vat geopend? {boos}Schande!"
 const SHOWN := "Dit wordt genotuleerd. Wie heeft het vat geopend? Schande!"
@@ -70,24 +69,19 @@ func _voices() -> void:
 	_check(_music.stems().size() >= 8, "only %d voices" % _music.stems().size())
 	_check(_music.moods().size() >= 8, "only %d moods" % _music.moods().size())
 	_check(_music.moods()[0]["id"] == &"gewoon", "the first mood is not the usual one")
+	_check(_babbel.problems().is_empty(), "; ".join(_babbel.problems()))
 	for list: Array in [_babbel.stems, _babbel.moods]:
-		var seen := {}
 		for one: Resource in list:
 			_check(one.label != "" and one.note != "", "'%s' has no label or note" % one.id)
-			_check(not seen.has(one.id), "two are called '%s'" % one.id)
-			seen[one.id] = true
+			_check((Prater.VOICES if one is Stem else Prater.MOODS).split(",").has(one.id), "a Prater does not suggest '%s'" % one.id)
 	for stem in _babbel.stems:
 		var praat: Praat = _music.say("Aa.", stem.id)
 		_check(praat.stem() == stem.id and praat.rows.size() > 0, "the voice '%s' says nothing" % stem.id)
-	var known := _babbel.gesture_klanken.map(func(klank: Klank) -> StringName: return klank.id)
 	for gemoed in _babbel.moods:
 		var praat: Praat = _music.say("Aa.", &"vat", {"mood": gemoed.id})
 		_check(praat.mood() == gemoed.id, "asked for %s, got %s" % [gemoed.id, praat.mood()])
 		for steek in gemoed.gestures:
 			var where := "%s, %s" % [gemoed.id, steek.id]
-			_check(Babbel.KINDS.has(steek.id), where + ": no such place in a text")
-			_check(known.has(steek.instrument), "%s: no instrument '%s'" % [where, steek.instrument])
-			_check(Patroon.error_in(steek.pattern) == "", "%s: %s" % [where, Patroon.error_in(steek.pattern)])
 			_check(not Dirigent.lay(steek, 0, 0, [0, 2, 3, 5, 7, 9, 10], {"root": 0, "tones": [0, 3, 7], "bass": 0}).is_empty(), where + ": no note in it")
 	_music.hush()
 	# What the words of the real moods make of a sentence.
@@ -101,9 +95,32 @@ func _voices() -> void:
 	var marked: Praat = _music.say("\uFEFFHallo vat", &"vat")
 	_check(int(marked.rows[-1]["last"]) == marked.text.length(), "a byte order mark shifts the letters")
 	_music.hush()
+	_mistakes()
 	for empty: String in ["", "   ", "{boos}"]:
 		var nothing: Praat = _music.say(empty)
 		_check(nothing != null and not nothing.is_playing(), "'%s' is being said" % empty)
+
+
+## A slip in the lists of the inspector is told, and spoils nothing else.
+func _mistakes() -> void:
+	var whole := _babbel.moods
+	var before: Praat = _music.say("Aa.", &"vat", {"mood": &"boos", "seed": 1})
+	var nameless := Gemoed.new()
+	var astray := Gemoed.new()
+	astray.id = &"astray"
+	var steek := Steek.new()
+	steek.id = &"stlt"
+	steek.instrument = &"celo"
+	astray.gestures = [steek]
+	_babbel.moods = [whole[0], null, nameless] as Array[Gemoed] + whole.slice(1) + ([astray] as Array[Gemoed])
+	var after: Praat = _music.say("Aa.", &"vat", {"mood": &"boos", "seed": 1})
+	_check(after.mood() == &"boos" and after.seconds == before.seconds, "an empty mood in the list shifts those after it")
+	_check(_music.say("{boos}Aa.", &"vat").mood() == &"boos", "an empty mood in the list shifts the tags")
+	var told := "\n".join(_babbel.problems())
+	for part: String in ["mood 2 of the list is empty", "mood 3 of the list has no id", "'stlt'", "'celo'"]:
+		_check(told.contains(part), "nobody tells of %s: %s" % [part, told])
+	_babbel.moods = whole
+	_music.hush()
 
 
 ## A text comes out whole, letter after letter, with a mouth that moves.
@@ -241,6 +258,13 @@ func _pieces() -> void:
 	prater.heed(_music, here)
 	_check(not prater.is_talking(), "it greets who was there already")
 	_check(await _while(func() -> bool: return prater.remark() != ""), "its words stay")
+	prater.rest_seconds = 1.0   # its rest is longer than its words stay
+	prater.linger_seconds = 0.2
+	prater.speak("Klaar.")
+	await _while(func() -> bool: return prater.said() == "")
+	_check(prater._label.visible, "its words do not show")
+	await _while(func() -> bool: return prater.is_processing())
+	_check(not prater._label.visible, "its words hang there after its rest")
 	prater.free()
 
 	var barrel := Praatvat.new()

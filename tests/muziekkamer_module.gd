@@ -312,6 +312,9 @@ func _check_babble() -> void:
 	_turn("NaarBabbel", true)
 	_check(_babble().visible and not (_node("Kolommen") as Control).visible, "Babbel does not turn the sheet")
 	_check((_in_babble("Tekst") as Control).has_focus(), "the text has no focus when the side opens")
+	_check((_in_babble("Tekst") as Control).find_valid_focus_neighbor(SIDE_BOTTOM) == _in_babble("Zeg"), "down from the text is not Zeg")
+	for button: String in ["Zeg", "Zwijg"]:
+		_check(_in_babble("Regels").is_ancestor_of((_in_babble(button) as Control).find_valid_focus_neighbor(SIDE_BOTTOM)), "down from %s are not the ready texts" % button)
 
 	# Typing goes into the text, and nowhere else.
 	var field := _in_babble("Tekst") as TextEdit

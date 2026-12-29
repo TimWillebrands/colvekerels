@@ -77,6 +77,10 @@ func _ready() -> void:
 		button.name = line.label
 		button.tooltip_text = line.text
 		(%Regels as Container).add_child(button)
+	# Straight down from there lies the paper; the pad has to come by the left.
+	if %Regels.get_child_count() > 0:
+		for button: Button in [%Zeg, %Zwijg]:
+			button.focus_neighbor_bottom = button.get_path_to(%Regels.get_child(0))
 	if not lines.is_empty():
 		_text.text = lines[0].text
 	set_process(false)

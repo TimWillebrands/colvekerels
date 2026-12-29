@@ -25,6 +25,7 @@ const Dirigent = preload("res://modules/muziek/dirigent.gd")
 const Harmonie = preload("res://modules/muziek/harmonie.gd")
 const Mond = preload("res://modules/muziek/mond.gd")
 const Orkest = preload("res://modules/muziek/orkest.gd")
+const Patroon = preload("res://modules/muziek/patroon.gd")
 const StilOrkest = preload("res://modules/muziek/stil_orkest.gd")
 
 const PRATER_GROUP := &"prater"
@@ -98,6 +99,7 @@ class Beurt:
 	var began := 0.0       # on the clock of speech
 	var from: Variant      # the Node3D, null for the middle; it may be freed
 	var placed := false    # it has, or had, such a node
+	var moods: Array[Gemoed] = []   # those the core knew when it was divided
 	var talker := ""       # who says it: that node's id, or the name of the voice
 	var mond: Mond         # null: nobody hears it
 	var next_gesture := 0
@@ -110,6 +112,7 @@ var _audible := false               # somebody hears what is said
 var _orkest: Orkest                 # null until there is something to say, on a silent peer
 var _dirigent: Dirigent
 var _core: RefCounted
+var _known: Array[Gemoed] = []      # the moods the core took, in its order
 var _beurten: Array[Beurt] = []
 var _monden: Array[Mond] = []       # one for every place in `at_once`
 var _written := 0.0                 # the last step of the clock
@@ -130,6 +133,8 @@ func open(ctx: Object, orkest: Orkest, dirigent: Dirigent, audible: bool) -> voi
 	_dirigent = dirigent
 	_audible = audible
 	_core = Kern.make(&"SlarpBabble")
+	for problem in problems():
+		push_warning("[babbel] " + problem)
 	if orkest != null:
 		_use(orkest)
 	set_process(true)
@@ -159,6 +164,41 @@ func close() -> void:
 	_dirigent = null
 
 
+## What is wrong with the voices, the moods and their gestures: what the
+## inspector lets one do and nobody would hear.
+func problems() -> PackedStringArray:
+	var out := PackedStringArray()
+	for kind: String in ["voice", "mood"]:
+		var seen := {}
+		var all: Array = stems if kind == "voice" else moods
+		for i in all.size():
+			if all[i] == null or all[i].id == &"":
+				out.append("%s %d of the list %s" % [kind, i + 1, "is empty" if all[i] == null else "has no id"])
+			elif seen.has(all[i].id):
+				out.append("two of the %ss are called '%s'" % [kind, all[i].id])
+			else:
+				seen[all[i].id] = true
+	for stem in stems:
+		if stem != null and stem.klank == null:
+			out.append("the voice '%s' has no klank, so it has no vowels" % stem.id)
+	var hired := {}
+	for klank in gesture_klanken:
+		if klank != null:
+			hired[klank.id] = true
+	for gemoed in moods:
+		for steek: Steek in gemoed.gestures if gemoed != null else []:
+			if steek == null:
+				continue
+			var where := "a gesture of the mood '%s'" % gemoed.id
+			if not KINDS.has(steek.id):
+				out.append("%s is for '%s'; there is only %s" % [where, steek.id, ", ".join(KINDS)])
+			if not hired.has(steek.instrument):
+				out.append("%s wants '%s', which is not in gesture_klanken" % [where, steek.instrument])
+			if Patroon.error_in(steek.pattern) != "":
+				out.append("%s: %s" % [where, Patroon.error_in(steek.pattern)])
+	return out
+
+
 func list(of: Array) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for one: Resource in of:
@@ -180,6 +220,7 @@ func say(text: String, id: StringName = &"", options: Dictionary = {}) -> Praat:
 		_use(clock)
 	var beurt := Beurt.new()
 	beurt.praat = praat
+	beurt.moods = _known
 	beurt.from = options.get("from") as Node3D
 	beurt.placed = beurt.from != null
 	beurt.talker = str(beurt.from.get_instance_id()) if beurt.placed else str(praat.stem())
@@ -212,8 +253,10 @@ func _ready() -> void:
 
 ## Lets the core make syllables of a text, as the music stands now.
 func _divide(praat: Praat, text: String, options: Dictionary) -> bool:
+	_known = []
 	for gemoed in moods:
-		praat.moods.append(gemoed.id if gemoed != null else &"")
+		if gemoed != null and gemoed.id != &"":
+			_known.append(gemoed)
 	if _core == null or praat.voice == null:
 		praat.text = text.strip_edges()
 		praat.seconds = praat.text.length() * PLAIN_SECONDS
@@ -221,10 +264,15 @@ func _divide(praat: Praat, text: String, options: Dictionary) -> bool:
 	if not _core.set_voice(Kern.row(praat.voice, _core.voice_names())):
 		push_warning("[babbel] the core refuses the voice '%s'" % praat.voice.id)
 	_core.clear_moods()
-	for gemoed in moods:
-		if gemoed == null or not _core.add_mood(Kern.row(gemoed, _core.mood_names()),
-				"\n".join(PackedStringArray([gemoed.id]) + gemoed.words).to_utf8_buffer()):
-			push_warning("[babbel] the core refuses the mood '%s'" % (gemoed.id if gemoed != null else &""))
+	# The core counts only what it takes, so this list may hold nothing else.
+	_known = _known.filter(func(gemoed: Gemoed) -> bool:
+		var taken: bool = _core.add_mood(Kern.row(gemoed, _core.mood_names()),
+				"\n".join(PackedStringArray([gemoed.id]) + gemoed.words).to_utf8_buffer())
+		if not taken:
+			push_warning("[babbel] the core refuses the mood '%s'" % gemoed.id)
+		return taken)
+	for gemoed in _known:
+		praat.moods.append(gemoed.id)
 	var now := _harmony()
 	_core.tune(now["beat"], now["to_beat"], _tones(now))
 	var asked := StringName(str(options.get("mood", &"")))
@@ -323,7 +371,7 @@ func _seat(beurt: Beurt, push: bool) -> void:
 		loser.mond = null
 	if free != null:
 		beurt.mond = free
-		free.take(beurt.praat, moods)
+		free.take(beurt.praat, beurt.moods)
 
 
 func _end(beurt: Beurt) -> void:
@@ -436,12 +484,12 @@ func _guest(id: StringName) -> StringName:
 func _answer(row: Dictionary, beurt: Beurt) -> void:
 	var mood := int(row["mood"])
 	var kind := int(row["kind"])
-	if mood < 0 or mood >= moods.size() or moods[mood] == null or kind < 0 or kind >= KINDS.size():
+	if mood < 0 or mood >= beurt.moods.size() or kind < 0 or kind >= KINDS.size():
 		return
 	var last := beurt.next_gesture == beurt.praat.gestures.size() - 1
 	if float(row["weight"]) < gesture_weight or (_written < _gesture_from and not last):
 		return
-	var gemoed := moods[mood]
+	var gemoed := beurt.moods[mood]
 	var now := _harmony()
 	var beat: float = now["beat"]
 	var bar := beat * 4.0 if beat > 0.0 else gesture_bar
