@@ -143,6 +143,19 @@ func open(ctx: Object, orkest: Orkest, dirigent: Dirigent, audible: bool) -> voi
 func _use(orkest: Orkest) -> void:
 	_orkest = orkest
 	_orkest.talked.connect(_on_step)
+	if _audible:
+		_keep_instruments.call_deferred()   # after the track, which waits for its own
+
+
+## Has everything unpacked that a talker or a gesture may ask for.
+func _keep_instruments() -> void:
+	if _orkest == null:
+		return
+	var all: Array = gesture_klanken.duplicate()
+	for stem in stems:
+		if stem != null:
+			all.append_array([stem.klank, stem.front_klank, stem.hard, stem.soft, stem.hiss])
+	_orkest.keep(all)
 
 
 func close() -> void:

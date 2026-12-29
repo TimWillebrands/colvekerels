@@ -1,13 +1,12 @@
 [gd_resource type="Resource" script_class="Klank" format=3]
 
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/snaartrom_060.wav" id="1_t3vjl"]
-[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_bx3bk"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="1_sbc77"]
 
 [resource]
-script = ExtResource("2_bx3bk")
+script = ExtResource("1_sbc77")
 id = &"snaartrom"
 label = "Snaartrom"
-samples = Array[AudioStreamWAV]([ExtResource("1_t3vjl")])
+bank = "res://modules/muziek/klanken/monsters/snaartrom.klk"
 roots = PackedInt32Array(60)
 sample_mode = 2
 attack = 0.0

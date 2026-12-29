@@ -4,6 +4,7 @@
 (include "basis.slarp")
 (include "godot/brug.slarp")
 (include "muziek/sessie.slarp")
+(include "pers/pers.slarp")
 (include "geesten/wereld.slarp")
 (include "regie/golven.slarp")
 (include "regie/bestorming.slarp")
@@ -37,6 +38,12 @@
   (follow_layer Sessie.follow-layer [Int32] Bool)
   (next_active Sessie.next-active [Int32] Int32)
   (notes Sessie.notes [Floats] Floats))
+
+; Unpacks the pressed samples of an instrument, used by modules/muziek/orkest.gd.
+(Brug.class SlarpPress Pers.Press Pers.create Pers.destroy
+  (open Pers.open! [Bytes] Int)         ; how many samples; 0: no bank, or a broken one
+  (next Pers.next! [] Bytes)            ; the next one as 16-bit sound
+  (rate Pers.rate-now [] Int))          ; its rate
 
 ; All spirits of a match, used by modules/geesten/geesten.gd.
 (Brug.class SlarpMobs Wereld.World Wereld.create Wereld.destroy
@@ -320,4 +327,4 @@
   (length Babbel.length [] Float64)
   (shown Babbel.shown [] Bytes))
 
-(Brug.library colvekerels_init SlarpMusic SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm SlarpPhysics SlarpSupply SlarpTowers SlarpBabble)
+(Brug.library colvekerels_init SlarpMusic SlarpPress SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm SlarpPhysics SlarpSupply SlarpTowers SlarpBabble)

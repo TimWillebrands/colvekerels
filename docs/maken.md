@@ -157,7 +157,7 @@ For a match:
 | Which track a match plays, and how loud | The `muziek` node in `rulesets/*.tscn` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
 | How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `loss_weight` (lives lost), `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. Between the waves: `rest_rise_seconds`, `rest_fall_seconds`, `flood_bend` (how far the tempo may bend to land a wave on its bar), `after_match`. `stings`: which bus event sets off which stinger; `rest_stings`: the same, heard only in a lull. With others: `cushion`. |
 | A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
-| An instrument of the music | `modules/muziek/klanken/*.tres` | Its samples and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
+| An instrument of the music | `modules/muziek/klanken/*.tres` | Its bank, or samples of your own, and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
 | A voice, or a mood, of the talking orchestra | `modules/muziek/stemmen/*.tres`, `modules/muziek/gemoederen/*.tres` | See "The orchestra talks". A new one also goes in the list of the node `Babbel` in `modules/muziek/muziek.tscn`. |
 | How loud talk is, how far the music gives way, how far one hears it | `modules/muziek/muziek.tscn`, node `Babbel` | `loudness`, `stand_out_db`, `give_way_db`, `give_way_loud_db`, `at_once`, `near_metres`, `far_metres`, `gesture_loudness`, `gesture_rest`. |
 | The music room: its made-up matches, its words and layout | `modules/muziekkamer/wedstrijden/*.tres`, `modules/muziekkamer/muziekkamer.tscn` | A match: `seconds`, `waves`, `won`, and the curves `spirits` and `leaks` over its length. |
@@ -728,11 +728,39 @@ strings to a course. The heavy guitars are whole power chords of its clean
 guitar, played through an amplifier that the script writes out (a chord only
 growls when its notes distort together), twice, for left and right; the toms
 are each tuned to the note they ring at and played as notes of the chord, so
-a fill is in tune. `tools/maak_klanken.py` makes the
-samples again (it needs `fluidsynth` and the soundfont; `--check` measures
-their tuning and loops) and `tools/schrijf_klanken.gd` the instruments from
-them. The engine reads a sample only as 16-bit PCM, mono: the script writes
-the `.import` that keeps Godot from compressing them.
+a fill is in tune. `tools/maak_klanken.py` makes the samples again (it needs `fluidsynth` and the
+soundfont; `--check` measures their tuning, loops and levels) and
+`tools/schrijf_klanken.gd` the instruments from them.
+
+The samples are pressed: 172 of them in 47 banks, `klanken/monsters/*.klk`,
+0.69 MB instead of 17.5. `maak_klanken.py` leaves the masters, ordinary 16-bit
+`.wav` files, in `build/klanken/`, outside git, and `tools/pers.py` presses
+those. `--pers` presses them again without the soundfont; `HERKOMST.md` tells
+how to get them out of git. `--zoek` looks again how finely each sample has to
+be pressed: until its noise lies as far under what the ear would still catch
+(a model of masking after ITU-R BS.1387) as that of Ogg Vorbis at quality 2.
+The answer is `fijner` in `klanken.json`, in dB.
+
+The core unpacks them (`slarp/pers/pers.slarp`, `SlarpPress`), to the same bits
+as `tools/pers.py` does. The orchestra does it when a track starts, for the
+instruments of that track, on all cores: 40 to 70 ms on a machine with 20 of
+them, 130 ms with four, 300 ms with one. It keeps them until the next track,
+which only unpacks what is new. Those of the voices and their gestures it
+unpacks beside the game, after the track, and keeps for as long as it is there. A bank that is missing or broken gives a warning
+and a silent instrument.
+
+**A sample of your own.** Drop a mono `.wav`, imported with Compress Mode PCM,
+in `samples` of an instrument and its note in `roots`. It plays instead of the
+bank. For ordinary files of what is in the banks:
+
+```sh
+godot --headless --path . -s tools/pak_klanken_uit.gd -- /tmp/klanken luit harp
+```
+
+Whoever changes the format changes `tools/pers.py`, `slarp/pers/pers.slarp` and
+the VERSION in both, and makes the bank in `slarp/pers/pers_test.slarp` again.
+The export takes the banks along by `include_filter="*.klk"` in
+`export_presets.cfg`: a new preset needs that too.
 
 The conductor's rules are Slarp, in `slarp/muziek/`; see
 [The Slarp core](#the-slarp-core). The browser music room compiles the same
@@ -865,8 +893,8 @@ art/         Crocotile sources, numbered revisions
 slarp/       the core, rules written in Slarp: geesten/ the spirits, regie/
 			 the match directors, torens/ the towers, aanvoer/ the supply,
 			 land/ the ground, natuur/ the physics, ballen/ the balls,
-			 muziek/ the conductor, babbel/ how a text is said, godot/ the
-			 bridge
+			 muziek/ the conductor, babbel/ how a text is said, pers/
+			 unpacks the instruments, godot/ the bridge
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
@@ -1174,12 +1202,13 @@ authority over: kolvers launches the local kolver, ballen pushes the balls.
 
 The rules of the game move to Slarp, one system at a time. [kern.md](kern.md) has
 the principles: what belongs in the core, how it talks to Godot and what moves
-next. So far it holds the conductor of the music, how a text is said, the spirits (walking, being
-hit, burning, pushes, balls), the match directors of a defence and an attack, the
-ground of a level, the supply (veins, feeding, mills), the towers, and the
-physics with the balls and the walking.
+next. So far it holds the conductor of the music, how a text is said, the
+unpacking of the instruments, the spirits (walking, being hit, burning, pushes,
+balls), the match directors of a defence and an attack, the ground of a level, the
+supply (veins, feeding, mills), the towers, and the physics with the balls and the
+walking.
 
-- `slarp/muziek/`, `babbel/`, `geesten/`, `regie/`, `land/`, `aanvoer/` and `torens/` hold the
+- `slarp/muziek/`, `babbel/`, `pers/`, `geesten/`, `regie/`, `land/`, `aanvoer/` and `torens/` hold the
   rules. They take and give numbers and use nothing of Godot, so they also
   compile to WebAssembly.
 - `slarp/natuur/` is the physics and `slarp/ballen/` the balls in it. They call
@@ -1431,6 +1460,9 @@ orchestra that only writes down what it is told:
   silent.
 
 `--muziek-verslag=FILE` writes what it counted.
+
+`tests/pers_module.gd` unpacks every bank of the instruments, tries broken ones
+and prints how long the instruments of each track take.
 
 `tests/babbel_module.gd` checks the talking orchestra: a line that is said to its
 end, cut short, or whose speaker is freed; more talkers than fit; the same seed

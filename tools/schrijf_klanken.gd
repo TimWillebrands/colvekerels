@@ -99,17 +99,14 @@ func _init() -> void:
 			klank.sample_mode = int(row[1])
 			var samples: Array = list[row[3] if row.size() > 3 else id]["monsters"]
 			samples.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["midi"]) < int(b["midi"]))
-			var streams: Array[AudioStreamWAV] = []
 			var roots := PackedInt32Array()
 			for sample: Dictionary in samples:
-				var stream: AudioStreamWAV = load(DIR + "monsters/" + str(sample["bestand"]))
-				if stream == null or stream.stereo or stream.format != AudioStreamWAV.FORMAT_16_BITS:
-					printerr("BAD SAMPLE ", sample["bestand"], " ", stream)
-					quit(1)
-					return
-				streams.append(stream)
 				roots.append(int(sample["midi"]))
-			klank.samples = streams
+			klank.bank = DIR + "monsters/" + str(list[row[3] if row.size() > 3 else id]["bank"])
+			if not FileAccess.file_exists(klank.bank):
+				printerr("NO BANK ", klank.bank)
+				quit(1)
+				return
 			klank.roots = roots
 		var props: Dictionary = row[2]
 		for key: String in props:

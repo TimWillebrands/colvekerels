@@ -38,7 +38,11 @@ enum Menging {
 @export var label := ""
 
 @export_group("Samples")
-## Mono samples, 16 bits. Without any the instrument is its oscillator alone.
+## The pressed samples it plays, a bank of tools/maak_klanken.py. Without a bank
+## and without `samples` the instrument is its oscillator alone.
+@export_file("*.klk") var bank := ""
+## Samples of your own, which it plays instead of the bank: mono .wav files,
+## imported with Compress Mode PCM (16 bits). Give `roots` as many notes.
 @export var samples: Array[AudioStreamWAV] = []
 ## The MIDI note each sample sounds at, in the same order (60 is middle C).
 @export var roots: PackedInt32Array = []
@@ -95,6 +99,11 @@ enum Menging {
 @export var retrigger := false
 ## The whole instrument up or down, in octaves.
 @export_range(-2.0, 2.0, 0.001) var tune := 0.0
+
+
+## Whether it plays samples, its own or those of its bank, next to its oscillator.
+func sampled() -> bool:
+	return not samples.is_empty() or bank != ""
 
 
 ## The note to try this instrument at: the one a sample of it was made at,

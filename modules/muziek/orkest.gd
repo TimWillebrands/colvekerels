@@ -77,6 +77,11 @@ var _bus: StringName = &"Master"
 var _volume_db := 0.0
 var _routed := false
 var _warned: Dictionary = {}
+## The unpacked samples of banks, by path: those of the instruments of now, those
+## of keep(), and those that _slices was asked for since.
+var _unpacked: Dictionary[String, Array] = {}
+var _at_work: Dictionary[String, Array] = {}   # path -> [task, where its samples come]
+var _kept: Dictionary[String, bool] = {}
 
 
 ## Whether the engine's addon is loaded on this machine.
@@ -133,6 +138,9 @@ func close() -> void:
 	if _beat != null and _beat.is_connected(&"task_begin", _on_beat):
 		_beat.disconnect(&"task_begin", _on_beat)
 	_beat = null
+	_kept.clear()
+	for path: String in _at_work.keys():
+		_samples(path)
 	set_instruments([])
 	if _clock != null:
 		_clock.queue_free()
@@ -152,6 +160,7 @@ func set_instruments(klanken: Array) -> void:
 	_voices.clear()
 	_klanken.clear()
 	_held.clear()
+	_unpack_all(klanken)
 	if _engine == null:
 		return
 	for klank: Klank in klanken:
@@ -370,21 +379,95 @@ static func _pitch(midi: float) -> float:
 	return (midi - 60.0) / 12.0
 
 
+## What the engine plays of an instrument: a slice for every sample, its own .wav
+## files or else those of its bank. A sample it cannot use is left out, with a warning.
 func _slices(klank: Klank) -> Array:
+	var streams: Array[AudioStreamWAV] = klank.samples
+	if streams.is_empty() and klank.bank != "":
+		streams = _samples(klank.bank)
+		if streams.is_empty():
+			_warn("%s: no samples in %s, so it is silent; it is missing or broken" % [klank.id, klank.bank])
+			return []
 	var out: Array = []
-	for i in klank.samples.size():
-		var stream := klank.samples[i]
+	for i in streams.size():
+		var stream := streams[i]
 		if stream == null:
 			continue
-		if stream.stereo:
-			_warn("%s: a sample is stereo; the engine wants mono" % klank.id)
+		if stream.stereo or stream.format != AudioStreamWAV.FORMAT_16_BITS:
+			_warn("%s: a sample is not mono and 16 bits, as the engine wants it" % klank.id)
 			continue
 		var slice: Resource = ClassDB.instantiate(&"BarelySliceResource")
 		slice.set(&"stream", stream)
 		slice.set(&"root_pitch", _pitch(float(klank.roots[i]) if i < klank.roots.size() else 60.0))
 		out.append(slice)
-	if out.size() < klank.samples.size() or klank.roots.size() != klank.samples.size():
-		_warn("%s: %d samples, %d roots, %d usable" % [klank.id, klank.samples.size(), klank.roots.size(), out.size()])
+	if out.size() < streams.size() or klank.roots.size() != streams.size():
+		_warn("%s: %d samples, %d roots, %d usable" % [klank.id, streams.size(), klank.roots.size(), out.size()])
+	return out
+
+
+## Unpacks the samples of these instruments in the background and holds them
+## until close(), whatever track plays. For guests: they come in the middle of a
+## bar, and nobody may wait for them then.
+func keep(klanken: Array) -> void:
+	for path in _banks_of(klanken):
+		_kept[path] = true
+		_begin(path, false)
+
+
+## Unpacks the banks of these instruments side by side, and forgets the others
+## but for those of keep().
+func _unpack_all(klanken: Array) -> void:
+	var banks := _banks_of(klanken)
+	for path: String in _unpacked.keys():
+		if not banks.has(path) and not _kept.has(path):
+			_unpacked.erase(path)
+	if _engine == null:
+		return
+	for path in banks:
+		_begin(path, true)
+	for path in banks:
+		_samples(path)
+
+
+static func _banks_of(klanken: Array) -> Array[String]:
+	var out: Array[String] = []
+	for klank: Klank in klanken:
+		if klank != null and klank.samples.is_empty() and klank.bank != "" and not out.has(klank.bank):
+			out.append(klank.bank)
+	return out
+
+
+func _begin(path: String, urgent: bool) -> void:
+	if _engine == null or _unpacked.has(path) or _at_work.has(path):
+		return
+	var found: Array[Array] = [[]]
+	_at_work[path] = [WorkerThreadPool.add_task(func() -> void: found[0] = unpack(path), urgent, "unpack an instrument"), found]
+
+
+## The samples of a bank, as soon as they are there.
+func _samples(path: String) -> Array[AudioStreamWAV]:
+	if _at_work.has(path):
+		var job: Array = _at_work[path]
+		WorkerThreadPool.wait_for_task_completion(job[0])
+		_unpacked[path] = job[1][0]
+		_at_work.erase(path)
+	elif not _unpacked.has(path):
+		_unpacked[path] = unpack(path)
+	return _unpacked[path]
+
+
+## The samples in a bank, low to high. Empty when it is missing or broken.
+static func unpack(path: String) -> Array[AudioStreamWAV]:
+	var out: Array[AudioStreamWAV] = []
+	var press := Kern.make(&"SlarpPress")
+	if press == null or not FileAccess.file_exists(path):
+		return out
+	for i: int in press.open(FileAccess.get_file_as_bytes(path)):
+		var stream := AudioStreamWAV.new()
+		stream.format = AudioStreamWAV.FORMAT_16_BITS
+		stream.data = press.next()
+		stream.mix_rate = press.rate()
+		out.append(stream)
 	return out
 
 

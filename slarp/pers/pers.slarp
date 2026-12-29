@@ -1,0 +1,503 @@
+; Unpacks the instruments of the music: a bank of pressed samples in, 16-bit sound
+; out. tools/pers.py makes the banks and tells what is in one; the names here are
+; those of there. Whoever changes the format changes both, and VERSION.
+;
+; Reading the numbers is all whole arithmetic, and the waves are made without the
+; sines of the system, so every machine gives the same sound.
+;
+; The bytes come from outside: `open!` refuses what it does not know, and past
+; that a wrong byte can only give a wrong sound.
+(include "std.slarp")
+(include "../basis.slarp")
+
+(defmodule Pers
+  (use Basis)
+  (def VERSION 1) (def HEAD 9) (def ENTRY 11) (def MOST 64) (def LONGEST 1048576)
+  (def LOOP 1) (def NOISE 2)
+  (def BANDS 40) (def STEPS 112) (def LEVELS 44) (def CASES 6) (def CLASSES 18)
+  (def SMALLEST 7) (def LARGEST 16) (def BLOCK 65536)
+  (def LEARN 120) (def LEARN-FAST 60) (def LEARN-CUT 30)
+  (def HALF 32768) (def MASK 0xFFFFFFFF)
+
+  ; Odds that learn: the chance of a 1 in 65536ths, and how often each was used.
+  (deftype Odds [chance (Ptr Int) seen (Ptr Int) count Int])
+  (deftype Press [
+    bytes (Ptr Byte) size Int     ; the bank
+    samples Int next Int hz Int
+    coder (Ptr Int)               ; low end, high end, place, the bytes being read
+    edges (Ptr Int) fixed (Ptr Int) weights (Ptr Int) rate (Ptr Int) step (Ptr Float64)
+    numbers Odds fine Odds steps Odds silences Odds cuts Odds
+    ; by row of edges: the step before, whether it was silent, the steps a sample began with
+    was (Ptr Int) silent (Ptr Int) first (Ptr Int)
+    lo (Ptr Int) hi (Ptr Int) own (Ptr Int)   ; the bands of this block
+    ; how large the numbers are: in this block, and in the two before it
+    amp (Ptr Int) pre (Ptr Int) mem (Ptr Int) old (Ptr Int)
+    sizes (Ptr Int) blocks Int
+    wave (Ptr Float64) work (Ptr Float64)
+    turns (Ptr Int)               ; addresses of tables of sines, by the exponent of a size
+    seed Int
+    out (Ptr Bytes.List)])
+
+  ; --- tables ----------------------------------------------------------------
+
+  (sig table (Fn [(Ref (Array Int))] (Ptr Int)))
+  (defn table [xs]
+    (let [n (Array.length xs) p (buffer Int n)] (do (for [i 0 n] (Pointer.set! p i @(Array.nth xs i))) p)))
+  (sig ints (Fn [Int Int] (Ptr Int)))
+  (defn ints [n x] (let [p (buffer Int n)] (do (for [i 0 n] (Pointer.set! p i x)) p)))
+  (sig floats (Fn [Int] (Ptr Float64)))
+  (defn floats [n] (let [p (buffer Float64 n)] (do (for [i 0 n] (Pointer.set! p i 0.0)) p)))
+  (sig fresh (Fn [Int] Odds))
+  (defn fresh [n] (Odds.init (ints n HALF) (ints n 0) n))
+  (sig forget! (Fn [(Ref Odds)] Unit))
+  (defn forget! [o]
+    (for [i 0 @(Odds.count o)] (do (Pointer.set! @(Odds.chance o) i HALF) (Pointer.set! @(Odds.seen o) i 0))))
+  (sig drop! (Fn [(Ref Odds)] Unit))
+  (defn drop! [o] (do (release @(Odds.chance o)) (release @(Odds.seen o))))
+
+  (sig create (Fn [] (Ptr Press)))
+  (defn create []
+    (let [fixed (ints STEPS 0) step (floats STEPS) rate (ints 256 0) p (buffer Press 1)
+          top [8589934592 10215211334 12148002000 14446490411]
+          root [1.0 1.189207115002721 1.4142135623730951 1.681792830507429]]
+      (do (for [s 0 STEPS]                                            ; 2^(s/4), and that in 64ths
+            (let [k (- 27 (/ s 4)) half (bit-shift-right (bit-shift-left 1 k) 1)]
+              (do (Pointer.set! fixed s (bit-shift-right (+ @(Array.nth &top (mod s 4)) half) k))
+                  (Pointer.set! step s (* @(Array.nth &root (mod s 4)) (cast Float64 (bit-shift-left 1 (/ s 4))))))))
+          (for [n 0 256] (Pointer.set! rate n (/ 655360 (+ (* 10 n) 16))))
+          (Pointer.set! p 0
+            (Press.init (Pointer.at Byte 0) 0  0 0 0
+              (ints 4 0)
+              (table &[0 70 140 213 287 365 447 535 628 729 838 956 1086 1228 1384 1556 1746 1956 2189 2446 2732 3049 3401 3793 4228 4711
+                       5249 5847 6512 7252 8075 8991 10010 11144 12407 13812 15375 17116 19053 21209])
+              fixed
+              (table &[85 30 15 17 0 0 0 0 14 0 40        ; no block before this one
+                       54 26 9 3 36 22 7 10 11 5 2        ; one as long
+                       37 10 0 0 64 33 2 17 12 4 1        ; a longer one
+                       56 35 23 16 24 12 13 8 14 10 2     ; a shorter one
+                       21 2 0 0 118 20 0 93 2 0 3         ; a loop with a stride
+                       92 51 43 37 0 0 0 0 15 16 5])      ; a loop without
+              rate step
+              (fresh (* CASES (* LEVELS CLASSES))) (fresh 80) (fresh 96) (fresh (* 9 BANDS)) (fresh 64)
+              (ints BANDS 0) (ints BANDS 0) (ints BANDS 0)
+              (ints BANDS 0) (ints BANDS 0) (ints BANDS 0)
+              (ints 1 0) (ints 1 0) (ints 1 0) (ints 1 0)
+              (ints 1 0) 0
+              (floats 1) (floats 1)
+              (ints 60 0)
+              1
+              (Bytes.make 16)))
+          p)))
+  (sig destroy (Fn [(Ptr Press)] Unit))
+  (defn destroy [p]
+    (let [s (Pointer.get p 0) turns @(Press.turns &s)]
+      (do (release @(Press.bytes &s)) (release @(Press.coder &s)) (release @(Press.edges &s)) (release @(Press.fixed &s))
+          (release @(Press.weights &s)) (release @(Press.rate &s)) (release @(Press.step &s))
+          (drop! (Press.numbers &s)) (drop! (Press.fine &s)) (drop! (Press.steps &s)) (drop! (Press.silences &s)) (drop! (Press.cuts &s))
+          (release @(Press.was &s)) (release @(Press.silent &s)) (release @(Press.first &s))
+          (release @(Press.lo &s)) (release @(Press.hi &s)) (release @(Press.own &s))
+          (release @(Press.amp &s)) (release @(Press.pre &s)) (release @(Press.mem &s)) (release @(Press.old &s))
+          (release @(Press.sizes &s)) (release @(Press.wave &s)) (release @(Press.work &s))
+          (for [i 0 60] (release (Pointer.at Byte (Pointer.get turns i))))
+          (release turns)
+          (Bytes.free @(Press.out &s))
+          (release p))))
+
+  ; --- the coder ---------------------------------------------------------------
+
+  (sig byte-at (Fn [(Ptr Byte) Int Int] Int))
+  (defn byte-at [bytes size i] (if (< i size) (cast Int (Pointer.get bytes i)) 0))
+
+  ; The next bit, that is a 1 with chance p.
+  (sig bit! (Fn [(Ref Press) Int] Int))
+  (defn bit! [s p]
+    (let [c @(Press.coder s) low (Pointer.get c 0) high (Pointer.get c 1) x (Pointer.get c 3) r (- high low)
+          mid (+ low (+ (* (bit-shift-right r 16) p) (bit-shift-right (* (bit-and r 65535) p) 16)))
+          y (if (<= x mid) 1 0)]
+      (do (if (= y 1) (set! high mid) (set! low (+ mid 1)))
+          (when (= (bit-and (bit-xor low high) 0xFF000000) 0)
+            (let [at (Pointer.get c 2)]
+              (do (while (= (bit-and (bit-xor low high) 0xFF000000) 0)
+                    (do (set! low (bit-and (bit-shift-left low 8) MASK))
+                        (set! high (bit-or (bit-and (bit-shift-left high 8) MASK) 255))
+                        (set! x (bit-or (bit-and (bit-shift-left x 8) MASK) (byte-at @(Press.bytes s) @(Press.size s) at)))
+                        (set! at (+ at 1))))
+                  (Pointer.set! c 2 at) (Pointer.set! c 3 x))))
+          (Pointer.set! c 0 low) (Pointer.set! c 1 high)
+          y)))
+  ; The next bit, with odds that learn as they go: quickly at first.
+  (sig learned! (Fn [(Ref Press) (Ref Odds) Int Int] Int))
+  (defn learned! [s o i most]
+    (let [chance @(Odds.chance o) seen @(Odds.seen o) p (Pointer.get chance i) n (Pointer.get seen i) y (bit! s p)
+          q (+ p (bit-shift-right (* (- (bit-shift-left y 16) p) (Pointer.get @(Press.rate s) n)) 16))]
+      (do (Pointer.set! chance i (if (< q 48) 48 (if (> q 65488) 65488 q)))
+          (when (< n most) (Pointer.set! seen i (+ n 1)))
+          y)))
+
+  ; --- the numbers of a block ----------------------------------------------------
+
+  ; 4 log2 v, rounded down, for v from 1.
+  (sig quarters (Fn [Int] Int))
+  (defn quarters [v]
+    (let [b 0 t v]
+      (do (when (>= t 4294967296) (do (set! t (bit-shift-right t 32)) (set! b 32)))
+          (when (>= t 65536) (do (set! t (bit-shift-right t 16)) (set! b (+ b 16))))
+          (when (>= t 256) (do (set! t (bit-shift-right t 8)) (set! b (+ b 8))))
+          (when (>= t 16) (do (set! t (bit-shift-right t 4)) (set! b (+ b 4))))
+          (when (>= t 4) (do (set! t (bit-shift-right t 2)) (set! b (+ b 2))))
+          (when (>= t 2) (set! b (+ b 1)))
+          (let [m (if (>= b 8) (bit-shift-right v (- b 8)) (bit-shift-left v (- 8 b)))]
+            (+ (* 4 b) (if (>= m 431) 3 (if (>= m 363) 2 (if (>= m 305) 1 0))))))))
+
+  ; The bands of a block, at least four numbers wide. Gives how many.
+  (sig spans! (Fn [(Ref Press) Int Int] Int))
+  (defn spans! [s size hz]
+    (let [lo @(Press.lo s) hi @(Press.hi s) own @(Press.own s) edges @(Press.edges s) n 0 a 0 b 0]
+      (do (while (< b BANDS)
+            (let [far (if (= b (- BANDS 1)) size (/ (* (* (Pointer.get edges (+ b 1)) 2) size) hz)) e (if (> far size) size far)]
+              (do (cond (all (= e size) (< (- size a) 4) (> n 0))
+                          (do (Pointer.set! hi (- n 1) size) (Pointer.set! own (- n 1) b))
+                        (or (>= (- e a) 4) (= e size))
+                          (do (Pointer.set! lo n a) (Pointer.set! hi n e) (Pointer.set! own n b) (set! n (+ n 1)) (set! a e))
+                        ())
+                  (set! b (if (= e size) BANDS (+ b 1))))))
+          n)))
+
+  ; How large the number at k will be, from its neighbours; in quarter octaves over the step.
+  (sig level (Fn [(Ref Press) Int Int Int Int Int] Int))
+  (defn level [s k case per stride step]
+    (let [w (Pointer.add @(Press.weights s) (* case 11)) amp @(Press.amp s)
+          v (* (Pointer.get w 10) (Pointer.get @(Press.fixed s) step))]
+      (do (if (>= k 4)
+            (set! v (+ v (sum (* (Pointer.get w 0) (Pointer.get amp (- k 1))) (* (Pointer.get w 1) (Pointer.get amp (- k 2)))
+                              (* (Pointer.get w 2) (Pointer.get amp (- k 3))) (* (Pointer.get w 3) (Pointer.get amp (- k 4))))))
+            (for [i 0 k] (set! v (+ v (* (Pointer.get w i) (Pointer.get amp (- (- k 1) i)))))))
+          (cond (= case 4)
+                  (let [i (- k (* 2 stride)) j (- i (* 2 stride))]
+                    (do (when (>= i 1)
+                          (set! v (+ v (+ (* (Pointer.get w 4) (Pointer.get amp i))
+                                          (* (Pointer.get w 5) (+ (Pointer.get amp (- i 1)) (Pointer.get amp (+ i 1))))))))
+                        (when (and (>= i 1) (>= j 0)) (set! v (+ v (* (Pointer.get w 7) (Pointer.get amp j)))))))
+                (and (> case 0) (< case 4))
+                  (let [p (Pointer.add @(Press.pre s) k)]
+                    (set! v (+ v (sum (* (Pointer.get w 4) (Pointer.get p 2)) (* (Pointer.get w 5) (+ (Pointer.get p 1) (Pointer.get p 3)))
+                                      (* (Pointer.get w 6) (+ (Pointer.get p 0) (Pointer.get p 4)))
+                                      (* (Pointer.get w 7) (Pointer.get @(Press.mem s) k))))))
+                ())
+          (when (and (> per 6) (> k per))
+            (let [p (Pointer.add amp (- k per))]
+              (set! v (+ v (+ (* (Pointer.get w 8) (Pointer.get p 0)) (* (Pointer.get w 9) (+ (Pointer.get p -1) (Pointer.get p 1))))))))
+          (let [l (- (quarters v) (+ step 34))] (if (< l 0) 0 (if (>= l LEVELS) (- LEVELS 1) l))))))
+
+  ; The numbers of a band, into the wave: how many bits each has, then those and its sign.
+  (sig numbers! (Fn [(Ref Press) (Ptr Float64) Int Int Int Int Int Int] Unit))
+  (defn numbers! [s wave lo hi case per stride step]
+    (let [amp @(Press.amp s) unit (Pointer.get @(Press.step s) step) fixed (Pointer.get @(Press.fixed s) step)
+          odds (Press.numbers s) fine (Press.fine s)]
+      (for [k lo hi]
+        (let [at (* (+ (* case LEVELS) (level s k case per stride step)) CLASSES) e 0 m 0]
+          (do (while (and (< e (- CLASSES 1)) (= (learned! s odds (+ at e) LEARN) 1)) (set! e (+ e 1)))
+              (when (> e 0)
+                (do (set! m 1)
+                    (for [b 1 e]
+                      (set! m (+ (* 2 m) (if (< m 4) (learned! s fine (+ (* e 4) m) LEARN) (bit! s HALF)))))))
+              (Pointer.set! amp k (* m fixed))
+              (Pointer.set! wave k
+                (if (= m 0) 0.0
+                  (let [v (* (cast Float64 m) unit)] (if (= (bit! s HALF) 1) (- 0.0 v) v)))))))))
+
+  (sig difference! (Fn [(Ref Press) Int] Int))
+  (defn difference! [s at]
+    (let [odds (Press.steps s)]
+      (if (= (learned! s odds at LEARN-FAST) 0) 0
+        (let [minus (learned! s odds (+ at 1) LEARN-FAST) n 1]
+          (do (while (and (< n STEPS) (= (learned! s odds (+ (+ at 1) (if (< n 12) n 12)) LEARN-FAST) 1)) (set! n (+ n 1)))
+              (if (= minus 1) (- 0 n) n))))))
+
+  (sig within (Fn [Int] Int))
+  (defn within [step] (if (< step 0) 0 (if (>= step STEPS) (- STEPS 1) step)))
+  (sig noise! (Fn [(Ref Press) (Ptr Float64) Int Int Float64] Unit))
+  (defn noise! [s wave lo hi loud]
+    (for [k lo hi]
+      (let [r (bit-and (+ (* @(Press.seed s) 1103515245) 12345) 0x7FFFFFFF)]
+        (do (Press.set-seed! s r)
+            (Pointer.set! wave k (* (- (/ (cast Float64 (bit-and (bit-shift-right r 14) 65535)) 32768.0) 1.0) (* 1.7320508 loud)))))))
+
+  ; One block: every band is silent, or has a step and its numbers.
+  (sig block! (Fn [(Ref Press) (Ptr Float64) Int Int Int Int Bool Bool] Unit))
+  (defn block! [s wave size case per stride start noise]
+    (let [n (spans! s size @(Press.hz s)) was @(Press.was s) silent @(Press.silent s) amp @(Press.amp s)
+          off 0 last 2 row 0 b 0]
+      (while (< b n)
+        (let [lo (Pointer.get @(Press.lo s) b) hi (Pointer.get @(Press.hi s) b) o (Pointer.get @(Press.own s) b)
+              before (Pointer.get was o) guess (within (+ before off))]
+          (do (if (and (not noise) (= (do (set! last (learned! s (Press.silences s) (+ (* (+ (* last 3) (Pointer.get silent o)) BANDS) b) LEARN-FAST)) last) 1))
+                (do (for [k lo hi] (do (Pointer.set! amp k 0) (Pointer.set! wave k 0.0)))
+                    (while (<= row o) (do (Pointer.set! silent row 1) (set! row (+ row 1)))))
+                (let [far (if (< off 0) (- 0 off) off)
+                      step (within (+ guess (difference! s (* (+ (if start 3 0) (if (> far 2) 2 far)) 16))))]
+                  (do (set! off (- step before))
+                      (if noise
+                        (noise! s wave lo hi (Pointer.get @(Press.step s) step))
+                        (numbers! s wave lo hi case per stride step))
+                      (while (<= row o)
+                        (do (Pointer.set! silent row 0) (Pointer.set! was row step) (set! row (+ row 1)))))))
+              (set! b (+ b 1)))))))
+
+  ; Shows the block just read to the next one, of `size`. Gives its case.
+  (sig carry! (Fn [(Ref Press) Int Int] Int))
+  (defn carry! [s now size]
+    (let [amp @(Press.amp s) pre @(Press.pre s) mem @(Press.mem s) old @(Press.old s)]
+      (do (for [k 0 (+ now 4)] (Pointer.set! old k (Pointer.get pre k)))
+          (if (>= now size)
+            (let [r (/ now size)]
+              (for [k 0 size]
+                (let [t 0 u 0 at (* k r)]
+                  (do (for [i 0 r]
+                        (do (set! t (+ t (Pointer.get amp (+ at i)))) (set! u (+ u (Pointer.get old (+ (+ at i) 2))))))
+                      (Pointer.set! pre (+ k 2) (/ t r)) (Pointer.set! mem k (/ u r))))))
+            (let [r (/ size now)]
+              (for [k 0 size]
+                (do (Pointer.set! pre (+ k 2) (Pointer.get amp (/ k r))) (Pointer.set! mem k (Pointer.get old (+ (/ k r) 2)))))))
+          (Pointer.set! pre 0 0) (Pointer.set! pre 1 0) (Pointer.set! pre (+ size 2) 0) (Pointer.set! pre (+ size 3) 0)
+          (if (= now size) 1 (if (> now size) 2 3)))))
+
+  ; The sizes of the blocks: every stretch of 65536 is halved, and halved again.
+  (sig cut! (Fn [(Ref Press) Int Int Int] Unit))
+  (defn cut! [s at e length]
+    (when (< at length)
+      (let [size (bit-shift-left 1 e) n @(Press.blocks s) sizes @(Press.sizes s)
+            smaller (cond (= e SMALLEST) false
+                          (> (+ at size) length) true
+                          (= (learned! s (Press.cuts s) (+ (* e 2) (if (and (> n 0) (>= (Pointer.get sizes (- n 1)) size)) 1 0)) LEARN-CUT) 1))]
+        (if smaller
+          (do (cut! s at (- e 1) length) (cut! s (+ at (/ size 2)) (- e 1) length))
+          (do (Pointer.set! sizes n size) (Press.set-blocks! s (+ n 1)))))))
+
+  ; --- waves -----------------------------------------------------------------
+
+  ; Sine and cosine for x from 0 to an eighth of a turn.
+  (sig small-sin (Fn [Float64] Float64))
+  (defn small-sin [x]
+    (let [y (* x x)]
+      (* x (+ 1.0 (* y (+ -0.16666666666666666 (* y (+ 0.008333333333333333 (* y (+ -0.0001984126984126984
+        (* y (+ 0.0000027557319223985893 (* y (+ -0.000000025052108385441720 (* y 0.00000000016059043836821613)))))))))))))))
+  (sig small-cos (Fn [Float64] Float64))
+  (defn small-cos [x]
+    (let [y (* x x)]
+      (+ 1.0 (* y (+ -0.5 (* y (+ 0.041666666666666664 (* y (+ -0.001388888888888889 (* y (+ 0.0000248015873015873
+        (* y (+ -0.00000027557319223985888 (* y (+ 0.0000000020876756987868100 (* y -0.000000000011470745597729725))))))))))))))))
+  ; The sine for x from 0 to a quarter of a turn.
+  (sig quarter-sin (Fn [Float64] Float64))
+  (defn quarter-sin [x] (if (> x 0.7853981633974483) (small-cos (- 1.5707963267948966 x)) (small-sin x)))
+  ; Puts the cosine and sine of i/n of a turn at p, for 0 <= i < n.
+  (sig turned! (Fn [(Ptr Float64) Int Int] Unit))
+  (defn turned! [p i n]
+    (let [q (/ (* 4 i) n) x (* (/ (cast Float64 (- (* 4 i) (* q n))) (cast Float64 n)) 1.5707963267948966)
+          c (quarter-sin (- 1.5707963267948966 x)) z (quarter-sin x)]
+      (do (Pointer.set! p 0 (cond (= q 0) c (= q 1) (- 0.0 z) (= q 2) (- 0.0 c) z))
+          (Pointer.set! p 1 (cond (= q 0) z (= q 1) c (= q 2) (- 0.0 z) (- 0.0 c))))))
+  ; Of i/n of a turn for every i below count, starting `ahead` further and `by` apart.
+  (sig circle (Fn [Int Int Int Int] (Ptr Float64)))
+  (defn circle [n count by ahead]
+    (let [p (buffer Float64 (* 2 count))] (do (for [i 0 count] (turned! (Pointer.add p (* 2 i)) (+ (* i by) ahead) n)) p)))
+  ; The tables of a power of two are kept. kind 0: a whole turn, 1: of a block, 2: of a lap.
+  (sig kept (Fn [(Ref Press) Int Int] (Ptr Float64)))
+  (defn kept [s kind size]
+    (let [e (/ (quarters size) 4) i (+ (* kind 20) e) turns @(Press.turns s)]
+      (do (when (= (Pointer.get turns i) 0)
+            (Pointer.set! turns i
+              (Pointer.address
+                (cond (= kind 0) (circle size size 1 0)
+                      (= kind 1) (circle (* 16 size) (/ size 2) 8 1)
+                      (let [p (buffer Float64 (* 2 size))]
+                        (do (for [k 0 size]
+                              (let [z (quarter-sin (* 1.5707963267948966 (+ 0.5 (/ (+ (cast Float64 k) 0.5) (* 2.0 (cast Float64 size))))))
+                                    big (quarter-sin (* 1.5707963267948966 (* z z)))]
+                                (do (Pointer.set! p (* 2 k) big) (Pointer.set! p (+ (* 2 k) 1) (sqrt (- 1.0 (* big big)))))))
+                            p))))))
+          (Pointer.at Float64 (Pointer.get turns i)))))
+
+  ; The Fourier transform of n complex numbers, n a product of 2, 3 and 5; `turn` is
+  ; the circle of n. The answer is in x or in y: it gives which.
+  (sig fourier! (Fn [(Ptr Float64) (Ptr Float64) Int (Ptr Float64)] (Ptr Float64)))
+  (defn fourier! [x y n turn]
+    (let [from x to y left n s 1]
+      (do (while (> left 1)
+            (let [p (cond (= (mod left 4) 0) 4 (= (mod left 2) 0) 2 (= (mod left 3) 0) 3 5) m (/ left p)]
+              (do (for [q 0 m]
+                    (if (= p 4)
+                      (let [t1 (Pointer.add turn (* 2 (* q s))) t2 (Pointer.add turn (* 4 (* q s))) t3 (Pointer.add turn (* 6 (* q s)))
+                            c1 (Pointer.get t1 0) z1 (Pointer.get t1 1) c2 (Pointer.get t2 0) z2 (Pointer.get t2 1)
+                            c3 (Pointer.get t3 0) z3 (Pointer.get t3 1)
+                            gap (* 2 (* s m)) a (Pointer.add from (* 2 (* s q))) b (Pointer.add to (* 2 (* s (* 4 q)))) wide (* 2 s)]
+                        (for [j 0 s]
+                          (let [i (* 2 j)
+                                ar (Pointer.get a i) ai (Pointer.get a (+ i 1))
+                                br (Pointer.get a (+ i gap)) bi (Pointer.get a (+ (+ i gap) 1))
+                                cr (Pointer.get a (+ i (* 2 gap))) ci (Pointer.get a (+ (+ i (* 2 gap)) 1))
+                                dr (Pointer.get a (+ i (* 3 gap))) di (Pointer.get a (+ (+ i (* 3 gap)) 1))
+                                er (+ ar cr) ei (+ ai ci) fr (- ar cr) fi (- ai ci)
+                                gr (+ br dr) gi (+ bi di) hr (- br dr) hi (- bi di)
+                                pr (+ fr hi) pi (- fi hr) qr (- er gr) qi (- ei gi) rr (- fr hi) ri (+ fi hr)]
+                            (do (Pointer.set! b i (+ er gr)) (Pointer.set! b (+ i 1) (+ ei gi))
+                                (Pointer.set! b (+ i wide) (+ (* pr c1) (* pi z1)))
+                                (Pointer.set! b (+ (+ i wide) 1) (- (* pi c1) (* pr z1)))
+                                (Pointer.set! b (+ i (* 2 wide)) (+ (* qr c2) (* qi z2)))
+                                (Pointer.set! b (+ (+ i (* 2 wide)) 1) (- (* qi c2) (* qr z2)))
+                                (Pointer.set! b (+ i (* 3 wide)) (+ (* rr c3) (* ri z3)))
+                                (Pointer.set! b (+ (+ i (* 3 wide)) 1) (- (* ri c3) (* rr z3)))))))
+                      (for [k 0 p]
+                        (let [w (Pointer.add turn (* 2 (* (* q k) s))) c (Pointer.get w 0) z (Pointer.get w 1)]
+                          (for [j 0 s]
+                            (let [re 0.0 im 0.0 at (* 2 (+ j (* s (+ (* p q) k))))]
+                              (do (for [a 0 p]
+                                    (let [v (Pointer.add turn (* 2 (* (mod (* a k) p) (/ n p)))) f (Pointer.add from (* 2 (+ j (* s (+ q (* m a))))))
+                                          vr (Pointer.get v 0) vi (Pointer.get v 1) fr (Pointer.get f 0) fi (Pointer.get f 1)]
+                                      (do (set! re (+ re (+ (* fr vr) (* fi vi)))) (set! im (+ im (- (* fi vr) (* fr vi)))))))
+                                  (Pointer.set! to at (+ (* re c) (* im z)))
+                                  (Pointer.set! to (+ at 1) (- (* im c) (* re z))))))))))
+                  (let [other from] (do (set! from to) (set! to other)))
+                  (set! left m) (set! s (* s p)))))
+          from)))
+
+  ; A block back to sound, in place: the cosine transform of type 4.
+  (sig unblock! (Fn [(Ref Press) (Ptr Float64) Int] Unit))
+  (defn unblock! [s x n]
+    (let [half (/ n 2) t (kept s 1 n) a @(Press.work s) b (Pointer.add a n) by (sqrt (/ 2.0 (cast Float64 n)))]
+      (do (for [i 0 half]
+            (let [re (Pointer.get x (* 2 i)) im (Pointer.get x (- (- n 1) (* 2 i))) c (Pointer.get t (* 2 i)) z (Pointer.get t (+ (* 2 i) 1))]
+              (do (Pointer.set! a (* 2 i) (+ (* re c) (* im z))) (Pointer.set! a (+ (* 2 i) 1) (- (* im c) (* re z))))))
+          (let [f (fourier! a b half (kept s 0 half))]
+            (for [i 0 half]
+              (let [re (Pointer.get f (* 2 i)) im (Pointer.get f (+ (* 2 i) 1)) c (Pointer.get t (* 2 i)) z (Pointer.get t (+ (* 2 i) 1))]
+                (do (Pointer.set! x (* 2 i) (* by (+ (* re c) (* im z))))
+                    (Pointer.set! x (- (- n 1) (* 2 i)) (* by (- (* re z) (* im c)))))))))))
+  ; Takes two blocks that meet at x out of each other, `half` samples each way.
+  (sig unlap! (Fn [(Ref Press) (Ptr Float64) Int] Unit))
+  (defn unlap! [s x half]
+    (let [t (kept s 2 half)]
+      (for [i 0 half]
+        (let [big (Pointer.get t (* 2 i)) small (Pointer.get t (+ (* 2 i) 1)) a (Pointer.get x (- -1 i)) c (Pointer.get x i)]
+          (do (Pointer.set! x (- -1 i) (+ (* big a) (* small c)))
+              (Pointer.set! x i (- (* big c) (* small a))))))))
+  ; A loop back to sound, in place: a Fourier series of n numbers, the mean, a cosine
+  ; and a sine for each frequency, and the last cosine.
+  (sig unwind! (Fn [(Ref Press) (Ptr Float64) Int] Unit))
+  (defn unwind! [s x n]
+    (let [half (/ n 2) t (circle n n 1 0) a @(Press.work s) b (Pointer.add a n) c0 (Pointer.get x 0) cn (Pointer.get x (- n 1))
+          root 1.4142135623730951 by (/ 1.0 (sqrt (* 2.0 (cast Float64 n)))) u (floats n)]
+      (do (for [k 0 half]                    ; two half waves in one, mirrored for the transform
+            (let [j (- half k)
+                  pr (if (= k 0) (* root c0) (Pointer.get x (- (* 2 k) 1))) pi (if (= k 0) 0.0 (Pointer.get x (* 2 k)))
+                  qr (if (= k 0) (* root cn) (Pointer.get x (- (* 2 j) 1))) qi (if (= k 0) 0.0 (- 0.0 (Pointer.get x (* 2 j))))
+                  dr (- pr qr) di (- pi qi) c (Pointer.get t (* 2 k)) z (Pointer.get t (+ (* 2 k) 1))
+                  er (- (* dr c) (* di z)) ei (+ (* dr z) (* di c))]
+              (do (Pointer.set! a (* 2 k) (- (+ pr qr) ei)) (Pointer.set! a (+ (* 2 k) 1) (- 0.0 (+ (+ pi qi) er))))))
+          (for [k 0 half] (do (Pointer.set! u (* 2 k) (Pointer.get t (* 4 k))) (Pointer.set! u (+ (* 2 k) 1) (Pointer.get t (+ (* 4 k) 1)))))
+          (let [f (fourier! a b half u)]
+            (for [i 0 half]
+              (do (Pointer.set! x (* 2 i) (* by (Pointer.get f (* 2 i))))
+                  (Pointer.set! x (+ (* 2 i) 1) (- 0.0 (* by (Pointer.get f (+ (* 2 i) 1))))))))
+          (release t) (release u))))
+
+  ; --- a bank ------------------------------------------------------------------
+
+  (sig little (Fn [(Ptr Byte) Int Int] Int))
+  (defn little [p at n]
+    (let [v 0] (do (for [i 0 n] (set! v (+ v (bit-shift-left (cast Int (Pointer.get p (+ at i))) (* 8 i))))) v)))
+  (sig check-of (Fn [(Ptr Byte) Int Int] Int))
+  (defn check-of [p from to]
+    (let [a 1 b 0]
+      (do (for [i from to] (do (set! a (mod (+ a (cast Int (Pointer.get p i))) 65521)) (set! b (mod (+ b a) 65521))))
+          (+ (* b 65536) a))))
+  (sig fits? (Fn [Int] Bool))
+  (defn fits? [n]
+    (let [m (/ n 2)]
+      (do (while (= (mod m 2) 0) (set! m (/ m 2)))
+          (while (= (mod m 3) 0) (set! m (/ m 3)))
+          (while (= (mod m 5) 0) (set! m (/ m 5)))
+          (= m 1))))
+  ; Where the entry of a sample begins: rate 0, length 2, trim 5, kind 6, gain 7, per 8, stride 10.
+  (sig entry (Fn [Int] Int))
+  (defn entry [i] (+ HEAD (* i ENTRY)))
+  (sig sound? (Fn [(Ptr Byte) Int] Bool))
+  (defn sound? [p at]
+    (let [hz (little p at 2) length (little p (+ at 2) 3) trim (little p (+ at 5) 1) kind (little p (+ at 6) 1)]
+      (all (>= hz 8000) (<= hz 48000) (>= length 128) (<= length LONGEST) (< trim 128) (<= kind NOISE)
+           (if (= kind LOOP) (and (= (mod length 2) 0) (fits? length)) (= (mod length 128) 0)))))
+  (sig bank? (Fn [(Ptr Byte) Int] Bool))
+  (defn bank? [p size]
+    (if (< size (+ HEAD ENTRY)) false
+      (let [n (little p 8 1) good (all (= (little p 0 3) 0x4B4C4B) (= (little p 3 1) VERSION) (> n 0) (<= n MOST) (<= (entry n) size))]
+        (do (when good (set! good (= (little p 4 4) (check-of p 8 size))))
+            (when good (for [i 0 n] (when (not (sound? p (entry i))) (set! good false))))
+            good))))
+
+  ; Takes a bank. Gives how many samples are in it: 0 when it is not one, or broken.
+  (sig open! (Fn [(Ref Press) (Ptr Byte) Int] Int))
+  (defn open! [s from size]
+    (do (Press.set-samples! s 0) (Press.set-next! s 0)
+        (if (not (bank? from size)) 0
+          (let [n (little from 8 1) bytes (buffer Byte size) room 0 c @(Press.coder s) at (entry n)]
+            (do (for [i 0 size] (Pointer.set! bytes i (Pointer.get from i)))
+                (for [i 0 n] (let [length (little from (+ (entry i) 2) 3)] (when (> length room) (set! room length))))
+                (release @(Press.bytes s)) (Press.set-bytes! s bytes) (Press.set-size! s size)
+                ; A block may be shorter than what the next one looks at.
+                (let [wide (+ (if (> room BLOCK) room BLOCK) 8)]
+                  (do (release @(Press.amp s)) (Press.set-amp! s (ints wide 0))
+                      (release @(Press.pre s)) (Press.set-pre! s (ints wide 0))
+                      (release @(Press.mem s)) (Press.set-mem! s (ints wide 0))
+                      (release @(Press.old s)) (Press.set-old! s (ints wide 0))
+                      (release @(Press.sizes s)) (Press.set-sizes! s (ints (+ (/ room 128) 1) 0))
+                      (release @(Press.wave s)) (Press.set-wave! s (floats wide))
+                      (release @(Press.work s)) (Press.set-work! s (floats (* 2 wide)))))
+                (forget! (Press.numbers s)) (forget! (Press.fine s)) (forget! (Press.steps s)) (forget! (Press.silences s)) (forget! (Press.cuts s))
+                (for [b 0 BANDS] (Pointer.set! @(Press.first s) b 24))
+                (Pointer.set! c 0 0) (Pointer.set! c 1 MASK) (Pointer.set! c 2 (+ at 4)) (Pointer.set! c 3 0)
+                (for [i 0 4] (Pointer.set! c 3 (+ (* 256 (Pointer.get c 3)) (byte-at bytes size (+ at i)))))
+                (Press.set-samples! s n)
+                n)))))
+
+  ; The next sample as 16-bit sound, lowest byte first. They come in the order of the
+  ; bank, for what one teaches helps to read the next. Empty after the last.
+  (sig next! (Fn [(Ref Press)] (Ptr Bytes.List)))
+  (defn next! [s]
+    (let [out @(Press.out s) i @(Press.next s)]
+      (do (Bytes.clear! out)
+          (when (< i @(Press.samples s))
+            (let [p @(Press.bytes s) at (entry i) length (little p (+ at 2) 3) kind (little p (+ at 6) 1)
+                  per16 (little p (+ at 8) 2) stride (little p (+ at 10) 1) wave @(Press.wave s) loop (= kind LOOP) noise (= kind NOISE)
+                  case (if loop (if (> stride 0) 4 5) 0) from 0]
+              (do (Press.set-next! s (+ i 1)) (Press.set-hz! s (little p at 2)) (Press.set-blocks! s 0) (Press.set-seed! s 1)
+                  (if loop
+                    (do (Pointer.set! @(Press.sizes s) 0 length) (Press.set-blocks! s 1))
+                    (let [a 0] (while (< a length) (do (cut! s a LARGEST length) (set! a (+ a BLOCK))))))
+                  (for [b 0 BANDS]
+                    (do (Pointer.set! @(Press.was s) b (Pointer.get @(Press.first s) b)) (Pointer.set! @(Press.silent s) b 2)))
+                  (for [k 0 (+ BLOCK 4)] (Pointer.set! @(Press.pre s) k 0))
+                  (for [b 0 @(Press.blocks s)]
+                    (let [size (Pointer.get @(Press.sizes s) b)]
+                      (do (block! s (Pointer.add wave from) size case (bit-shift-right (+ (* per16 size) 32768) 16) stride (= b 0) noise)
+                          (when (= b 0) (for [r 0 BANDS] (Pointer.set! @(Press.first s) r (Pointer.get @(Press.was s) r))))
+                          (when (< (+ b 1) @(Press.blocks s)) (set! case (carry! s size (Pointer.get @(Press.sizes s) (+ b 1)))))
+                          (if loop (unwind! s wave length) (unblock! s (Pointer.add wave from) size))
+                          (set! from (+ from size)))))
+                  (set! from 0)
+                  (for [b 1 @(Press.blocks s)]
+                    (let [one (Pointer.get @(Press.sizes s) (- b 1)) two (Pointer.get @(Press.sizes s) b)]
+                      (do (set! from (+ from one)) (unlap! s (Pointer.add wave from) (/ (if (< one two) one two) 2)))))
+                  (when noise
+                    (for [k 0 128]
+                      (let [t (+ (- length 128) k)] (Pointer.set! wave t (* (Pointer.get wave t) (/ (cast Float64 (- 127 k)) 128.0))))))
+                  (let [n (- length (little p (+ at 5) 1)) gain (+ 1.0 (/ (cast Float64 (- (little p (+ at 7) 1) 128)) 1024.0))]
+                    (do (Bytes.resize! out (* 2 n))
+                        (let [d (Bytes.data out)]
+                          (for [k 0 n]
+                            (let [v (cast Int (floor (+ (clamp (* gain (Pointer.get wave k)) -32768.0 32767.0) 0.5)))]
+                              (do (Pointer.set! d (* 2 k) (cast Byte (bit-and v 255)))
+                                  (Pointer.set! d (+ (* 2 k) 1) (cast Byte (bit-and (bit-shift-right v 8) 255))))))))))))
+          out)))
+  ; The rate of the sample that `next!` gave last.
+  (sig rate-now (Fn [(Ref Press)] Int))
+  (defn rate-now [s] @(Press.hz s)))

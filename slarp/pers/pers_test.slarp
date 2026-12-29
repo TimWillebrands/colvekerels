@@ -1,0 +1,76 @@
+; The door and the arithmetic of the unpacker. The bank is one that tools/pers.py
+; made, and the sums are those of what it says must come out.
+(include "pers.slarp")
+(use Basis)
+
+; A struck sample, a loop and a noise.
+(sig whole (Fn [] (Array Int)))
+(defn whole [] [75 76 75 1 74 201 131 245 3 34 86 0 5 0 80 0 109 65 16 0 34 86 208 2 0 0 1 78 216 2 0 34 86 0 4 0 24 2 187 0 0
+             0 20 13 122 34 88 61 119 180 251 59 104 15 96 141 51 75 95 158 121 238 249 45 90 76 106 107 136 252 83 191 33
+             201 96 43 25 46 128 126 165 101 204 28 255 85 235 108 68 92 222 186 209 174 133 106 47 232 239 198 211 203 4
+             249 38 151 175 84 179 224 84 202 80 197 186 16 109 196 56 107 138 229 88 10 60 144 223 242 231 10 244 247 117
+             203 141 252 162 25 159 48 174 119 92 111 192 27 36 162 48 22 188 20 185 66 109 68 52 33 164 197 101 65 225 3
+             83 130 92 93 192 8 7 75 54 30 135 23 179 127 129 142 102 99 108 9 73 210 144 47 59 233 16 211 75 45 211 101
+             169 75 112 186 243 235 100 135 71 91 193 142 155 106 181 100 208 230 77 239 19 109 195 203 71 78 225 125 128
+             143 234 251 232 195 84 179 222 219 117 64 239 146 118 136 153 128 136 222 43 149 206 224 180 186 90 184 117 65
+             45 0 201 138 91 162 89 56 142 13 165 185 206 179 179 132 201 192 177 36 67 179 211 119 103 74 138 201 31 177
+             231 127 41 69 129 237 16 183 123 210 20 199 214 59 114 184 202 81 20 202 83 80 218 52 185 203 210 218 15 196
+             160 110 172 86 120 138 15 163 209 167 42 163 219 216 126 153 239 24 230 197 207 113 133 240 6 237 156 21 202
+             76 245 160 214 49 147 226 24 123 37 46 12 36 33 207 244 66 150 181 11 59 187 96 36 220 216 83 31 225 158 5 191
+             243 114 139 107 201 143 96 9 0 245 138 1 122 27 237 170 38 96 171 31 47 220 132 38 80 175 174 48 247 70 54 184
+             30 65 190 33 242 8 239 121 13 228 171 75 33 163 11 149 149 3 31 212 135 193 193 109 57])
+(def SIZE 432)
+
+(defmacro with-press [s body]
+  `(let [p (Pers.create) state (Pointer.get p 0) %s &state answer %body]
+     (do (Pointer.set! p 0 state) (Pers.destroy p) answer)))
+; The first `size` bytes of the bank, with the byte at `at` made `v`.
+(sig bank (Fn [Int Int Int] (Ptr Byte)))
+(defn bank [size at v]
+  (let [p (buffer Byte (+ size 1)) b (whole)]
+    (do (for [i 0 size] (Pointer.set! p i (cast Byte @(Array.nth &b i))))
+        (when (and (>= at 0) (< at size)) (Pointer.set! p at (cast Byte v)))
+        p)))
+(sig opened (Fn [(Ref Pers.Press) Int Int Int] Int))
+(defn opened [s size at v] (let [p (bank size at v) n (Pers.open! s p size)] (do (release p) n)))
+; Every byte of a sound in one number.
+(sig folded (Fn [(Ptr Bytes.List)] Int))
+(defn folded [l]
+  (let [h 0]
+    (do (for [i 0 (Bytes.length l)] (set! h (mod (+ (* h 31) (cast Int (Pointer.get (Bytes.data l) i))) 1000000007))) h)))
+(sig gives? (Fn [(Ref Pers.Press) Int Int Int] Bool))
+(defn gives? [s rate samples total]
+  (let [l (Pers.next! s)] (all (= (Bytes.length l) (* 2 samples)) (= (Pers.rate-now s) rate) (= (folded l) total))))
+
+(sig whole? (Fn [(Ref Pers.Press)] Bool))
+(defn whole? [s]
+  (all (= (opened s SIZE -1 0) 3)
+       (gives? s 22050 1200 398805509)
+       (gives? s 22050 720 458175930)
+       (gives? s 22050 1000 628559140)
+       (= (Bytes.length (Pers.next! s)) 0)))
+
+(defn test-every-byte-as-the-encoder-says [] (with-press s (whole? s)))
+(defn test-it-starts-clean-every-time []
+  (with-press s (do (opened s SIZE -1 0) (Pers.next! s) (and (whole? s) (whole? s)))))
+
+; Nothing comes out before a bank is open, nor of what is not a whole one.
+(defn test-the-door []
+  (with-press s
+    (let [good (= (Bytes.length (Pers.next! s)) 0)]
+      (do (for [size 0 SIZE] (when (> (opened s size -1 0) 0) (set! good false)))
+          (for [at 0 SIZE] (when (> (opened s SIZE at (- 255 (let [b (whole)] @(Array.nth &b at)))) 0) (set! good false)))
+          (and good (= (Bytes.length (Pers.next! s)) 0))))))
+
+; A bank with wrong numbers and a check that fits them: any sound will do, a
+; crash or a sample of another length will not.
+(defn test-wrong-numbers []
+  (with-press s
+    (let [good true]
+      (do (for [at 42 SIZE]
+            (let [p (bank SIZE at 255) check (Pers.check-of p 8 SIZE)]
+              (do (for [i 0 4] (Pointer.set! p (+ 4 i) (cast Byte (bit-and (bit-shift-right check (* 8 i)) 255))))
+                  (when (not (and (= (Pers.open! s p SIZE) 3) (= (Bytes.length (Pers.next! s)) 2400))) (set! good false))
+                  (Pers.next! s) (Pers.next! s)
+                  (release p))))
+          good))))

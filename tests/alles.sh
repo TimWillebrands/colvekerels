@@ -101,6 +101,7 @@ TESTS=(
 	"wiron|$SOLO --ruleset=res://tests/oefenkaal.tscn --level=res://levels/wiron.tscn --with=geesten:res://modules/geesten/geesten.tscn --with=torens:res://modules/torens/torens.tscn --with=wiron:res://tests/wiron_module.gd"
 	"pop|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=aanwas:res://modules/aanwas/aanwas.tscn --with=hoeden:res://modules/hoeden/hoeden.tscn --with=test:res://tests/pop_module.gd"
 	"aanwas_boog|$SOLO $KAAL --with=test:res://tests/aanwas_boog_module.gd"
+	"pers|$SOLO $KAAL --with=test:res://tests/pers_module.gd"
 	"effecten|$SOLO $KAAL --with=effecten:res://modules/effecten/effecten.tscn --with=muziek:res://modules/muziek/muziek.tscn --muziek-zonder-beeld --with=test:res://tests/effecten_module.gd"
 	"bouwsels|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/bouwsels_module.gd"
 	"ritten|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/ritten_module.gd"

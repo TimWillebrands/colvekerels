@@ -407,9 +407,12 @@ static func problems(stuk: Stuk) -> PackedStringArray:
 			out.append("two instruments are called '%s'" % klank.id)
 		else:
 			known[klank.id] = true
-			if klank.roots.size() != klank.samples.size():
+			if klank.samples.is_empty() and klank.bank != "":
+				if not FileAccess.file_exists(klank.bank):
+					out.append("instrument '%s' plays a bank that is not there: %s" % [klank.id, klank.bank])
+			elif klank.roots.size() != klank.samples.size():
 				out.append("instrument '%s' has %d samples and %d roots" % [klank.id, klank.samples.size(), klank.roots.size()])
-			if klank.samples.is_empty() and klank.osc_mix <= 0.0:
+			if not klank.sampled() and klank.osc_mix <= 0.0:
 				out.append("instrument '%s' has no samples and no oscillator" % klank.id)
 	if stuk.acts.is_empty():
 		out.append("no acts")

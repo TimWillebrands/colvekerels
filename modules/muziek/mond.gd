@@ -111,7 +111,7 @@ func _dress(next: Stem) -> void:
 	close()
 	stem = next
 	_said.clear()
-	_plucked = stem.klank != null and stem.klank.sample_mode != Klank.Wijze.LUS and not stem.klank.samples.is_empty()
+	_plucked = stem.klank != null and stem.klank.sample_mode != Klank.Wijze.LUS and stem.klank.sampled()
 	_orkest.hire(_part("keel"), stem.klank)
 	_orkest.hire(_part("mond"), stem.front_klank if stem.front_klank != null else stem.klank)
 	for part: StringName in [_part("keel"), _part("mond")]:
@@ -140,7 +140,7 @@ func _dress(next: Stem) -> void:
 func _give_reed(part: StringName, klank: Klank) -> void:
 	if klank == null or stem.reed <= 0.0:
 		return
-	if klank.samples.is_empty():
+	if not klank.sampled():
 		_orkest.set_guest(part, &"osc_shape", lerpf(klank.osc_shape, 1.0, stem.reed))
 	else:
 		_orkest.set_guest(part, &"osc_shape", 1.0)

@@ -12,7 +12,7 @@ Its sources and license notices are under **Over dit stuk & bronnen**.
 2. Run `node tools/muziek/web/build.mjs` with Godot and FFmpeg on PATH.
    The build uses Node built-ins. Godot reads the instrument settings,
    labels and match curves from this project. FFmpeg encodes a selection
-   of the original samples as mono MP3 at 24 kHz. The files under
+   of the samples, unpacked from their banks, as mono MP3 at 24 kHz. The files under
    `build/muziek-checks/bank` cache these conversions.
 3. Open the resulting HTML and press **Speel**. Change **Druk**, **Rust**
    and **Voortgang** while listening. The conductor reads them on the
