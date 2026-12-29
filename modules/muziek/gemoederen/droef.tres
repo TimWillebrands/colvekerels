@@ -1,0 +1,72 @@
+[gd_resource type="Resource" script_class="Gemoed" format=3]
+
+[ext_resource type="Script" path="res://modules/muziek/steek.gd" id="1_dl5lc"]
+[ext_resource type="Script" path="res://modules/muziek/gemoed.gd" id="2_w7s2j"]
+
+[sub_resource type="Resource" id="Resource_pihqj"]
+script = ExtResource("1_dl5lc")
+id = &"opent"
+instrument = &"cello"
+kind = 1
+pattern = "1 _ _ ~"
+octave = 3
+velocity = 0.46
+
+[sub_resource type="Resource" id="Resource_eo8aa"]
+script = ExtResource("1_dl5lc")
+id = &"vraagt"
+instrument = &"cello"
+pattern = "3 4 5@2"
+octave = 3
+velocity = 0.56
+
+[sub_resource type="Resource" id="Resource_afci0"]
+script = ExtResource("1_dl5lc")
+id = &"roept"
+instrument = &"strijkers"
+kind = 1
+pattern = "[1,3] _ _ ~"
+octave = 3
+velocity = 0.38
+
+[sub_resource type="Resource" id="Resource_gfvus"]
+script = ExtResource("1_dl5lc")
+id = &"stelt"
+instrument = &"cello"
+pattern = "<[3 2] [5 4]> 1 _ ~"
+octave = 3
+velocity = 0.63
+
+[sub_resource type="Resource" id="Resource_kunwv"]
+script = ExtResource("1_dl5lc")
+id = &"zweeft"
+instrument = &"cello"
+pattern = "5 4 b3 _"
+octave = 3
+velocity = 0.55
+
+[sub_resource type="Resource" id="Resource_ky54c"]
+script = ExtResource("1_dl5lc")
+id = &"zucht"
+instrument = &"cello"
+pattern = "8 7 6 5"
+octave = 3
+velocity = 0.66
+
+[resource]
+script = ExtResource("2_w7s2j")
+id = &"droef"
+label = "Droef"
+note = "Het glas is leeg."
+words = PackedStringArray("helaas", "droef", "verdriet", "jammer", "dood", "verloren", "huilen", "treurig", "gemist", "arme", "voorbij", "leeg", "spijt")
+pitch = -2.0
+range = 0.65
+fall = 4.0
+jitter = 0.3
+speed = 0.74
+loud = 0.8
+pause = 1.6
+legato = 0.9
+shake = 0.2
+bright = -0.45
+gestures = Array[ExtResource("1_dl5lc")]([SubResource("Resource_pihqj"), SubResource("Resource_eo8aa"), SubResource("Resource_afci0"), SubResource("Resource_gfvus"), SubResource("Resource_kunwv"), SubResource("Resource_ky54c")])

@@ -1,0 +1,69 @@
+[gd_resource type="Resource" script_class="Gemoed" format=3]
+
+[ext_resource type="Script" path="res://modules/muziek/steek.gd" id="1_1ep01"]
+[ext_resource type="Script" path="res://modules/muziek/gemoed.gd" id="2_0aicn"]
+
+[sub_resource type="Resource" id="Resource_2fe3f"]
+script = ExtResource("1_1ep01")
+id = &"opent"
+instrument = &"tremolo"
+kind = 1
+pattern = "[1,3] _ _ ~"
+velocity = 0.33
+
+[sub_resource type="Resource" id="Resource_7h8d7"]
+script = ExtResource("1_1ep01")
+id = &"vraagt"
+instrument = &"tremolo"
+pattern = "[1,b2] _ ~ ~"
+velocity = 0.36
+
+[sub_resource type="Resource" id="Resource_5l3o7"]
+script = ExtResource("1_1ep01")
+id = &"roept"
+instrument = &"tremolo"
+pattern = "[1,b2,5]! _ ~ ~"
+octave = 5
+velocity = 0.32
+
+[sub_resource type="Resource" id="Resource_s1fbf"]
+script = ExtResource("1_1ep01")
+id = &"stelt"
+instrument = &"pizzicato"
+kind = 1
+pattern = "[1' ~ 1'] ~ ~ ~"
+octave = 3
+velocity = 0.23
+
+[sub_resource type="Resource" id="Resource_mg8gp"]
+script = ExtResource("1_1ep01")
+id = &"zweeft"
+instrument = &"tremolo"
+pattern = "[5,b6] _ _ ~"
+velocity = 0.5
+
+[sub_resource type="Resource" id="Resource_tubih"]
+script = ExtResource("1_1ep01")
+id = &"zucht"
+instrument = &"tremolo"
+pattern = "b6 5 _ ~"
+velocity = 0.55
+
+[resource]
+script = ExtResource("2_0aicn")
+id = &"bang"
+label = "Bang"
+note = "Er liep iets achter ons."
+words = PackedStringArray("bang", "help", "eng", "gevaar", "vlucht", "rennen", "schrik", "spook", "geest", "pas op", "monster", "o nee")
+pitch = 3.5
+range = 1.2
+fall = -2.0
+jump = 1.5
+jitter = 1.8
+speed = 1.25
+loud = 0.85
+pause = 0.9
+legato = 0.2
+shake = 0.75
+bright = 0.15
+gestures = Array[ExtResource("1_1ep01")]([SubResource("Resource_2fe3f"), SubResource("Resource_7h8d7"), SubResource("Resource_5l3o7"), SubResource("Resource_s1fbf"), SubResource("Resource_mg8gp"), SubResource("Resource_tubih")])

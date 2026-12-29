@@ -1,0 +1,75 @@
+[gd_resource type="Resource" script_class="Gemoed" format=3]
+
+[ext_resource type="Script" path="res://modules/muziek/steek.gd" id="1_g0cih"]
+[ext_resource type="Script" path="res://modules/muziek/gemoed.gd" id="2_1vy8n"]
+
+[sub_resource type="Resource" id="Resource_5gmsu"]
+script = ExtResource("1_g0cih")
+id = &"vraagt"
+instrument = &"tremolo"
+kind = 1
+pattern = "[1,2,3] _ ~ ~"
+octave = 3
+velocity = 0.77
+
+[sub_resource type="Resource" id="Resource_24twg"]
+script = ExtResource("1_g0cih")
+id = &"roept"
+instrument = &"hoorn"
+kind = 1
+pattern = "[1,3,4]' [1,3,4] ~ ~"
+octave = 2
+velocity = 0.6
+
+[sub_resource type="Resource" id="Resource_fmkyh"]
+script = ExtResource("1_g0cih")
+id = &"roept"
+instrument = &"pauken"
+kind = 1
+pattern = "1 1 ~ ~"
+octave = 2
+velocity = 0.31
+
+[sub_resource type="Resource" id="Resource_vvpxi"]
+script = ExtResource("1_g0cih")
+id = &"stelt"
+instrument = &"hoorn"
+kind = 1
+pattern = "[~ 1'] 1 ~ ~"
+octave = 2
+velocity = 1.0
+
+[sub_resource type="Resource" id="Resource_kbo32"]
+script = ExtResource("1_g0cih")
+id = &"zucht"
+instrument = &"contrabas"
+pattern = "3 2 1@2"
+octave = 2
+velocity = 0.7
+
+[sub_resource type="Resource" id="Resource_0ptau"]
+script = ExtResource("1_g0cih")
+id = &"lacht"
+instrument = &"fagot"
+pattern = "5' 4' 3' 1'"
+octave = 2
+velocity = 0.84
+
+[resource]
+script = ExtResource("2_1vy8n")
+id = &"boos"
+label = "Boos"
+note = "Er is iemand schuldig."
+words = PackedStringArray("boos", "schande", "verdomme", "verdorie", "genoeg", "weg", "woedend", "schaam", "dief", "schurk", "nooit", "onacceptabel", "klacht")
+pitch = 1.5
+range = 1.35
+fall = 5.0
+jump = 4.0
+jitter = 0.6
+speed = 1.15
+loud = 1.4
+pause = 0.7
+legato = 0.1
+bright = 0.45
+rough = 0.55
+gestures = Array[ExtResource("1_g0cih")]([SubResource("Resource_5gmsu"), SubResource("Resource_24twg"), SubResource("Resource_fmkyh"), SubResource("Resource_vvpxi"), SubResource("Resource_kbo32"), SubResource("Resource_0ptau")])

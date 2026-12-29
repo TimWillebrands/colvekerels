@@ -1307,7 +1307,7 @@ func _module_on_a_headless_peer() -> void:
 	var now: Dictionary = music.call(&"state")
 	_check(not bool(music.call(&"available")) and not bool(now.get("playing", true)), "the music plays on a headless peer")
 	_check(AudioServer.bus_count == buses, "the music module made an audio bus on a headless peer")
-	_check((music as Node).get_child_count() == 0, "the music module made nodes on a headless peer")
+	_check((music as Node).find_children("*", "", true, false).size() == 1, "the music module made nodes on a headless peer")
 	_check((music.call(&"track_list") as Array).size() >= 2, "track_list() is short")
 
 

@@ -1,0 +1,319 @@
+extends "res://core/module.gd"
+## Tries the talking orchestra: the service say(), hush(), stems() and moods(),
+## the Praat it gives, and the pieces that use it. Without sound it runs on the
+## game's clock; with --muziek-zonder-beeld on the engine's, and then it also
+## holds the music against itself: the same bars with and without a talker.
+##
+##   godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+##     --level=res://tests/oefenbaan.tscn \
+##     --with=muziek:res://modules/muziek/muziek.tscn \
+##     --with=test:res://tests/babbel_module.gd
+##
+## Prints BABBEL PASS or BABBEL FAIL: why, and exits 0 or 1.
+
+const Babbel = preload("res://modules/muziek/babbel.gd")
+const Dirigent = preload("res://modules/muziek/dirigent.gd")
+const Patroon = preload("res://modules/muziek/patroon.gd")
+
+const LINE := "Dit wordt genotuleerd. Wie heeft het vat geopend? {boos}Schande!"
+const SHOWN := "Dit wordt genotuleerd. Wie heeft het vat geopend? Schande!"
+
+var _problems: Array[String] = []
+var _music: Node
+var _babbel: Babbel
+
+
+## An arena with one talker in it.
+class ArenaStandIn extends RefCounted:
+	var pieces: Array = []
+
+	func markers(group: StringName) -> Array:
+		return pieces.filter(func(piece: Node) -> bool: return is_instance_valid(piece) and piece.is_in_group(group))
+
+
+func _module_start() -> void:
+	_music = ctx.service(&"music")
+	_babbel = _music.get_node(^"Babbel")
+	_voices()
+	await _to_the_end()
+	await _cut_short()
+	await _freed()
+	await _together()
+	_the_same()
+	await _pieces()
+	if _music.available():
+		await _beside_the_music()
+	await _teardown()
+	print("BABBEL PASS" if _problems.is_empty() else "BABBEL FAIL: " + "; ".join(_problems))
+	get_tree().quit(0 if _problems.is_empty() else 1)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_problems.append(what)
+
+
+## Lets the talk go on until `done`, at most so many seconds on the wall and
+## on the clock of the game.
+func _while(running: Callable, seconds := 20.0) -> bool:
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	var frames := int(seconds * 60.0)
+	while running.call():
+		frames -= 1
+		if frames < 0 and Time.get_ticks_msec() > until:
+			return false
+		await get_tree().process_frame
+	return true
+
+
+func _voices() -> void:
+	_check(_music.stems().size() >= 8, "only %d voices" % _music.stems().size())
+	_check(_music.moods().size() >= 8, "only %d moods" % _music.moods().size())
+	_check(_music.moods()[0]["id"] == &"gewoon", "the first mood is not the usual one")
+	for list: Array in [_babbel.stems, _babbel.moods]:
+		var seen := {}
+		for one: Resource in list:
+			_check(one.label != "" and one.note != "", "'%s' has no label or note" % one.id)
+			_check(not seen.has(one.id), "two are called '%s'" % one.id)
+			seen[one.id] = true
+	for stem in _babbel.stems:
+		var praat: Praat = _music.say("Aa.", stem.id)
+		_check(praat.stem() == stem.id and praat.rows.size() > 0, "the voice '%s' says nothing" % stem.id)
+	var known := _babbel.gesture_klanken.map(func(klank: Klank) -> StringName: return klank.id)
+	for gemoed in _babbel.moods:
+		var praat: Praat = _music.say("Aa.", &"vat", {"mood": gemoed.id})
+		_check(praat.mood() == gemoed.id, "asked for %s, got %s" % [gemoed.id, praat.mood()])
+		for steek in gemoed.gestures:
+			var where := "%s, %s" % [gemoed.id, steek.id]
+			_check(Babbel.KINDS.has(steek.id), where + ": no such place in a text")
+			_check(known.has(steek.instrument), "%s: no instrument '%s'" % [where, steek.instrument])
+			_check(Patroon.error_in(steek.pattern) == "", "%s: %s" % [where, Patroon.error_in(steek.pattern)])
+			_check(not Dirigent.lay(steek, 0, 0, [0, 2, 3, 5, 7, 9, 10], {"root": 0, "tones": [0, 3, 7], "bass": 0}).is_empty(), where + ": no note in it")
+	_music.hush()
+	for empty: String in ["", "   ", "{boos}"]:
+		var nothing: Praat = _music.say(empty)
+		_check(nothing != null and not nothing.is_playing(), "'%s' is being said" % empty)
+
+
+## A text comes out whole, letter after letter, with a mouth that moves.
+func _to_the_end() -> void:
+	var praat: Praat = _music.say(LINE, &"vat")
+	_check(praat.text == SHOWN, "shown: " + praat.text)
+	_check(praat.is_playing() and praat.heard() == 0, "it has been heard before it sounds")
+	var seen := {"syllables": 0, "ended": 0, "back": false, "mouth": 0.0, "last": 0, "moods": {}, "gestures": 0}
+	praat.syllable.connect(func(row: Dictionary) -> void:
+		seen["syllables"] += 1
+		seen["moods"][praat.mood()] = true
+		_check(row["at"] <= praat.at, "a syllable is told before it is heard"))
+	praat.gesture.connect(func(_row: Dictionary) -> void: seen["gestures"] += 1)
+	praat.ended.connect(func() -> void: seen["ended"] += 1)
+	var going := func() -> bool:
+		seen["back"] = seen["back"] or praat.heard() < seen["last"]
+		seen["last"] = praat.heard()
+		seen["mouth"] = maxf(seen["mouth"], praat.mouth())
+		return praat.is_playing()
+	_check(await _while(going), "it does not end")
+	_check(praat.heard() == SHOWN.length(), "heard %d of %d" % [praat.heard(), SHOWN.length()])
+	_check(not seen["back"], "heard() goes back")
+	_check(seen["syllables"] == praat.rows.size() and praat.rows.size() > 8, "%d of %d syllables told" % [seen["syllables"], praat.rows.size()])
+	_check(seen["gestures"] == praat.gestures.size() and praat.gestures.size() >= 3, "%d of %d gestures told" % [seen["gestures"], praat.gestures.size()])
+	_check(seen["ended"] == 1, "ended %d times" % seen["ended"])
+	_check(seen["mouth"] > 0.4 and praat.mouth() == 0.0, "the mouth: %.2f, then %.2f" % [seen["mouth"], praat.mouth()])
+	_check(seen["moods"].has(&"boos"), "the tag did not make it angry: %s" % [seen["moods"].keys()])
+
+
+func _cut_short() -> void:
+	var first: Praat = _music.say(LINE, &"vat")
+	await _while(func() -> bool: return first.heard() < 5)
+	var second: Praat = _music.say("Nee.", &"vat")
+	_check(not first.is_playing() and second.is_playing(), "a talker does not cut itself short")
+	_check(first.heard() < SHOWN.length(), "what was cut short is heard whole")
+	_music.hush(second)
+	_check(not second.is_playing(), "hush() of one does nothing")
+	var others: Array = [_music.say(LINE, &"vat"), _music.say(LINE, &"foet")]
+	_check(others.all(func(praat: Praat) -> bool: return praat.is_playing()), "two voices cut each other short")
+	_music.hush()
+	_check(not others.any(func(praat: Praat) -> bool: return praat.is_playing()), "hush() leaves somebody talking")
+	# Whoever listens may say the next thing at once.
+	var chain := {"next": null}
+	var one: Praat = _music.say("Ja.", &"vat")
+	one.ended.connect(func() -> void: chain["next"] = _music.say("En nee.", &"vat"))
+	await _while(func() -> bool: return one.is_playing())
+	_check(chain["next"] != null and chain["next"].is_playing(), "nothing can be said when a text ends")
+	_music.hush()
+
+
+func _freed() -> void:
+	var talker := Node3D.new()
+	add_child(talker)
+	var praat: Praat = _music.say(LINE, &"foet", {"from": talker})
+	var other := Node3D.new()
+	add_child(other)
+	var beside: Praat = _music.say(LINE, &"foet", {"from": other})
+	_check(praat.is_playing(), "the same voice from two nodes is one talker")
+	await _while(func() -> bool: return praat.heard() < 5)
+	talker.free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(not praat.is_playing(), "a freed talker talks on")
+	_check(beside.is_playing(), "it took another with it")
+	other.free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+## More talkers than may sound: all their words come, two are heard.
+func _together() -> void:
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.make_current()
+	var praten: Array[Praat] = []
+	var spots: Array[Node3D] = []
+	for metres: float in [3.0, 12.0, 6.0, 500.0]:
+		var spot := Node3D.new()
+		add_child(spot)
+		spot.global_position = camera.global_position + Vector3(0.0, 0.0, -metres)
+		spots.append(spot)
+		praten.append(_music.say("Daar gaat het bier.", &"vat", {"from": spot}))
+	if _music.available():
+		var heard: Array = _babbel._beurten.map(func(beurt: Babbel.Beurt) -> bool: return beurt.mond != null)
+		_check(heard == [true, false, true, false], "heard at 3, 12, 6 and 500 metres: %s" % [heard])
+	_check(await _while(func() -> bool: return praten.any(func(praat: Praat) -> bool: return praat.is_playing())), "four talkers do not end")
+	for praat in praten:
+		_check(praat.heard() == praat.text.length(), "a talker nobody hears loses its words")
+	for spot in spots:
+		spot.free()
+	camera.free()
+
+
+## Two peers with the same text, voice and seed make the same of it, and
+## another seed makes something else.
+func _the_same() -> void:
+	_music.stop()
+	var rows: Array = []
+	for options: Dictionary in [{"seed": 7}, {"seed": 7}, {"seed": 8}]:
+		rows.append(_music.say(LINE, &"buurvrouw", options).rows)
+	_check(rows[0] == rows[1], "the same seed gives other rows")
+	_check(rows[0] != rows[2], "another seed gives the same rows")
+	_music.hush()
+
+
+func _pieces() -> void:
+	var prater := Prater.new()
+	prater.lines = PackedStringArray(["Wie daar? Een kerel klopt eerst, dan pas komt hij binnen.", "Weer een."])
+	prater.rest_seconds = 0.2
+	add_child(prater)
+	prater.speak()   # before anybody came by: the line stands there whole
+	_check(prater.remark() != "" and prater.said() == prater.remark(), "without music a piece shows no words")
+	prater.hush()
+	prater._next = 0
+	var arena := ArenaStandIn.new()
+	arena.pieces = [prater]
+	var real := ctx.service(&"arena")
+	ctx.provide(&"arena", arena)
+	_check(await _while(func() -> bool: return prater._music == null, 2.0), "nobody came by the piece")
+	ctx.provide(&"arena", real)
+	prater.hush()
+	prater._next = 0
+	prater._rested = 0.0
+	prater._met = false
+	var here: Array[Vector3] = [prater.global_position + Vector3(2.0, 0.0, 0.0)]
+	var away: Array[Vector3] = [prater.global_position + Vector3(50.0, 0.0, 0.0)]
+	prater.heed(_music, away)
+	_check(not prater.is_talking(), "it talks to nobody")
+	prater.heed(_music, here)
+	_check(prater.is_talking() and prater.remark().begins_with("Wie daar?"), "it does not greet who comes near")
+	await _while(func() -> bool: return prater.said().length() < 6)
+	_check(prater.said().length() < prater.remark().length(), "its words are there before it says them")
+	_check(await _while(func() -> bool: return prater.is_talking()), "it does not stop")
+	_check(prater.said() == prater.remark() and prater.remark() != "", "its last words are missing")
+	prater.heed(_music, here)
+	_check(not prater.is_talking(), "it greets who was there already")
+	_check(await _while(func() -> bool: return prater.remark() != ""), "its words stay")
+	prater.free()
+
+	var barrel := Praatvat.new()
+	add_child(barrel)
+	barrel._prater.heed(_music, [] as Array[Vector3])
+	barrel.strike()
+	_check(barrel.remark() == barrel.remarks[0], "the barrel says '%s'" % barrel.remark())
+	var widest := {"y": 0.0}
+	await _while(func() -> bool:
+		widest["y"] = maxf(widest["y"], barrel._visual().scale.y if barrel._buck == null or not barrel._buck.is_running() else 0.0)
+		return barrel._prater.is_talking())
+	_check(widest["y"] > 1.02, "its belly does not move with its mouth: %.3f" % widest["y"])
+	barrel.strike()
+	remove_child(barrel)   # a level that goes, in the middle of a word
+	barrel.free()
+	await get_tree().process_frame
+
+
+# --- with sound --------------------------------------------------------------
+
+## The same track from the start, twice, once with two people talking through
+## it: the same notes, at the same place in every bar.
+func _beside_the_music() -> void:
+	_music.hush()
+	await _while(func() -> bool: return _music._orkest.is_talking())
+	_music.set_manual(true)
+	_music.set_progress(0.4)
+	_music.set_pressure(0.6)
+	_music.set_rest(0.0)
+	var takes: Array = []
+	for talking: bool in [false, true]:
+		var bars: Array = []
+		var on_bar := func(now: Dictionary) -> void:
+			bars.append([now["phrase"], now["bar"], now["tempo"], _music.score().duplicate(true), _music._dirigent._tick])
+		_music.bar_started.connect(on_bar)
+		_music.set_score(true)
+		_music.play(&"springtij")
+		var praat: Praat = null
+		var beside: Praat = null
+		var lowest := {"way": 1.0}
+		await _while(func() -> bool:
+			if talking and (praat == null or not praat.is_playing()):
+				praat = _music.say(LINE, &"vat")
+				beside = _music.say(LINE, &"buurvrouw")
+			lowest["way"] = minf(lowest["way"], _music._orkest._way)
+			return bars.size() < 5, 30.0)
+		_music.bar_started.disconnect(on_bar)
+		takes.append(bars.slice(0, 5))
+		_check((lowest["way"] < 0.7) == talking, "talking %s: the music at %.2f of its level" % [talking, lowest["way"]])
+	_check(takes[0].size() == 5 and takes[0] == takes[1], "talk changes the music")
+	_check(takes[0].any(func(bar: Array) -> bool: return not bar[3].is_empty()), "there were no notes to compare")
+	# The gesture on the last word does not wait for the rest after another.
+	_babbel._rounds.clear()
+	var short: Praat = _music.say("Nu ga ik.", &"vat", {"mood": &"droef"})
+	_babbel._gesture_from = INF
+	await _while(short.is_playing)
+	_check(_babbel._rounds.has("droef/stelt"), "the orchestra does not answer the end of a text: %s" % [_babbel._rounds.keys()])
+	_music.hush()
+	_check(await _while(func() -> bool: return _music._orkest.is_talking(), 10.0), "the clock of speech runs on after the last word")
+	_check(is_equal_approx(_music._orkest._way, 1.0), "the music does not come back: %.2f" % _music._orkest._way)
+	_check(_music.state()["playing"], "the music stopped with the talker")
+	# A note of nobody: every instrument of the talkers is silent.
+	for guest: StringName in _music._orkest._guests:
+		var voice: Node = _music._orkest._guests[guest]
+		for half in range(24 * 2, 100 * 2):
+			if voice.call(&"is_note_on", (half * 0.5 - 60.0) / 12.0):
+				_problems.append("%s hangs on a note" % guest)
+				break
+	_music.set_manual(false)
+
+
+## The match ends in the middle of a sentence.
+func _teardown() -> void:
+	var piece := Prater.new()
+	add_child(piece)
+	piece.heed(_music, [] as Array[Vector3])
+	piece.speak(LINE)
+	var praat: Praat = _music.say(LINE, &"vat")
+	await get_tree().process_frame
+	_music._module_teardown()
+	_check(not praat.is_playing() and not piece.is_talking(), "somebody talks on after the match")
+	var late: Praat = _music.say(LINE, &"vat")
+	_check(late != null and not late.is_playing(), "somebody begins after the match")
+	_music._module_teardown()   # the match itself does it again, on the way out
+	piece.speak("Nog iets.")
+	await get_tree().process_frame
+	piece.free()

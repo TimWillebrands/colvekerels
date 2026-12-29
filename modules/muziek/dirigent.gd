@@ -323,6 +323,32 @@ func place(ago: float = 0.0) -> float:
 	return maxf(_bars - 1 + minf(ticks / _bar_ticks, 1.0), 0.0)
 
 
+## What sounds at this moment, for whoever joins in: {"key" (pitch class),
+## "scale", "chord" (see harmonie.gd), "beat" (seconds), "to_beat" (seconds to
+## the next one)}. Empty when nothing plays.
+func harmony() -> Dictionary:
+	if not _playing or _zin == null:
+		return {}
+	var tick := 60.0 / (maxf(_tempo, 1.0) * TICKS)
+	return {"key": _key, "scale": _scale, "chord": _chord_at(float(_tick - _bar_tick) / maxf(_bar_ticks, 1.0)),
+			"beat": tick * TICKS, "to_beat": tick * (TICKS - posmod(_tick - _bar_tick, TICKS))}
+
+
+## The notes of a stinger that is played by itself, outside the bars of a
+## track: [begin and end as shares of its bar, midi, loudness].
+static func lay(steek: Steek, round: int, key: int, scale: Array, chord: Dictionary) -> Array[Array]:
+	var out: Array[Array] = []
+	for event: Array in Patroon.events(steek.pattern, 0, round):
+		var word := _read_word(str(event[2]))
+		if word.is_empty():
+			continue
+		var span := (float(event[1]) - float(event[0])) * steek.length * (0.5 if word.short else 1.0)
+		for midi: int in _notes(steek.kind, word, chord, steek.octave, steek.note, steek.chord_notes, key, scale):
+			if midi >= 0 and midi <= 127:
+				out.append([float(event[0]), float(event[0]) + span, midi, word.loud * steek.velocity])
+	return out
+
+
 ## Where the music is, for whoever shows it.
 func state() -> Dictionary:
 	var out := {
@@ -867,7 +893,7 @@ func steps(part: Resource, index: int, events: Array, offset := 0.0) -> Array[St
 		var begin := float(event[0])
 		var span := float(event[1]) - begin
 		var chord := {} if part.kind == Partij.Soort.SLAG else _chord_at(offset + begin)
-		var notes := _notes(part.kind, word, chord, part.octave, pitch, part.chord_notes)
+		var notes := _notes(part.kind, word, chord, part.octave, pitch, part.chord_notes, _key, _scale)
 		var first := true
 		for i in notes.size():
 			var midi := int(notes[i]) + (int(part.transpose) if part is Partij else 0)
@@ -890,7 +916,8 @@ func steps(part: Resource, index: int, events: Array, offset := 0.0) -> Array[St
 	return result
 
 
-func _notes(kind: Partij.Soort, word: Dictionary, chord: Dictionary, octave: int, note: int, chord_notes: int) -> Array:
+static func _notes(kind: Partij.Soort, word: Dictionary, chord: Dictionary, octave: int, note: int, chord_notes: int,
+		key: int, scale: Array) -> Array:
 	var number := int(word["number"])
 	var high := octave + int(word["octave"])
 	var alter := int(word["alter"])
@@ -909,7 +936,7 @@ func _notes(kind: Partij.Soort, word: Dictionary, chord: Dictionary, octave: int
 			return [Harmonie.chord_tone(chord, maxi(number, 1), high) + alter]
 	if word["root"]:
 		return [Harmonie.chord_root(chord, high) + alter]
-	return [Harmonie.degree(_key, _scale, number if number != 0 else 1, high, alter)]
+	return [Harmonie.degree(key, scale, number if number != 0 else 1, high, alter)]
 
 
 ## The chord that sounds at a moment of the bar (0..1).

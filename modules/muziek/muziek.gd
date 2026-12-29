@@ -37,6 +37,12 @@ extends "res://core/module.gd"
 ## beat, since they answer what that player sees. A host without sound
 ## conducts all the same, on a clock alone (stil_orkest.gd).
 ##
+## The orchestra also talks: say() turns a text into yapping on its
+## instruments, in the key and on the beat of the track. That is babbel.gd,
+## the node Babbel of this scene, which holds the voices (stem.gd) and the
+## moods (gemoed.gd). A Praat (praat.gd) tells how far a talker is, also where
+## nothing sounds.
+##
 ## The parts: stuk.gd and the resources it holds are a track, dirigent.gd
 ## runs the native Slarp conductor, orkest.gd plays the notes on the engine in
 ## addons/barelymusician. Without that addon, and on a headless peer, this
@@ -73,11 +79,22 @@ extends "res://core/module.gd"
 ##                                    of its sample, or middle C)
 ##   audition(id, midi, velocity = 0.8, seconds = 1.0)   one note, now
 ##   mute_part(index, muted)          silence one part of the track
+##   say(text, stem = &"", options = {}) -> Praat   says a text aloud. `stem` is
+##                                    a voice, &"" the first. Options: "mood" (a
+##                                    mood's id; without it the text decides, and
+##                                    {boos} in the text switches), "from" (a
+##                                    Node3D it sounds from and that dies with
+##                                    it; without it: the middle), "seed" (default
+##                                    from the text). Never null; a text with
+##                                    nothing in it gives a Praat that is over
+##   hush(praat = null)               silences that one, or everybody
+##   stems(), moods() -> Array[Dictionary]   [{id, label, note}]
 ##   signal bar_started(state)
 ## Uses services "waves" (phase, wave, wave_count, lives, lives_max,
 ## seconds_left, kind, targets), "mobs" (ids and standing, or alive_count;
 ## in_range) and "kolvers" (peer_ids, position_of), all optional. Spirits that
 ## stand on a post (a nest, a target on the range) do not count as out.
+## Service "arena" (markers): the talking pieces of a level, see babbel.gd.
 ## Bus: listens to "waves.phase", "waves.lost", "mob.spawned", "mob.died",
 ## "mob.leaked", "match.reset", "race.started", "race.checkpoint",
 ## "race.finished" and every event named in `stings` and
@@ -93,6 +110,7 @@ extends "res://core/module.gd"
 ## --muziek-zonder-beeld lets a headless peer play (for tests that listen).
 
 const Dirigent = preload("res://modules/muziek/dirigent.gd")
+const Babbel = preload("res://modules/muziek/babbel.gd")
 const Orkest = preload("res://modules/muziek/orkest.gd")
 const StilOrkest = preload("res://modules/muziek/stil_orkest.gd")
 
@@ -232,6 +250,9 @@ signal bar_started(state: Dictionary)
 	&"treasury.picked": &"oogst",
 }
 
+## Who talks; without that node nobody can.
+@onready var _babbel: Babbel = get_node_or_null(^"Babbel")
+
 var _orkest: Orkest
 var _dirigent: Dirigent
 var _current: Stuk
@@ -294,12 +315,14 @@ func _module_start() -> void:
 	if _audible:
 		_make_bus()
 	elif not (ctx.net.is_host() and ctx.net.is_networked()):
+		_let_talk()
 		return
 	_orkest = Orkest.new() if _audible else StilOrkest.new()
 	_orkest.name = "Orkest"
 	add_child(_orkest)
 	_orkest.open(bus, volume_db, lookahead)
 	_dirigent = Dirigent.new()
+	_let_talk()
 	_dirigent.bar_started.connect(_on_bar)
 	_read_match()
 	set_process(true)
@@ -307,6 +330,11 @@ func _module_start() -> void:
 		track = StringName(wanted)
 	if autoplay:
 		play()
+
+
+func _let_talk() -> void:
+	if _babbel != null:
+		_babbel.open(ctx, _orkest, _dirigent, _audible)
 
 
 ## The bus the music plays on, with its limiter.
@@ -338,6 +366,8 @@ func _module_teardown() -> void:
 	for event: StringName in _sting_handlers:
 		ctx.bus.off(event, _sting_handlers[event])
 	_sting_handlers.clear()
+	if _babbel != null:
+		_babbel.close()
 	if _dirigent != null:
 		_dirigent.stop()
 		_dirigent = null
@@ -507,6 +537,27 @@ func mute_part(index: int, muted: bool) -> void:
 		_dirigent.mute_part(index, muted)
 
 
+func say(text: String, stem: StringName = &"", options: Dictionary = {}) -> Praat:
+	if _babbel != null:
+		return _babbel.say(text, stem, options)
+	var nobody := Praat.new()
+	nobody.finish()
+	return nobody
+
+
+func hush(praat: Praat = null) -> void:
+	if _babbel != null:
+		_babbel.hush(praat)
+
+
+func stems() -> Array[Dictionary]:
+	return _babbel.list(_babbel.stems) if _babbel != null else []
+
+
+func moods() -> Array[Dictionary]:
+	return _babbel.list(_babbel.moods) if _babbel != null else []
+
+
 # --- the match ---------------------------------------------------------------
 
 ## Where the match stands when this module comes in: a late joiner, or a
@@ -654,7 +705,7 @@ func _look_around() -> void:
 		for target: Dictionary in waves.call(&"targets"):
 			if not bool(target.get("down", false)) and bool(target.get("open", true)):
 				nests.append(target["pos"])
-	for at in _places():
+	for at in places():
 		for nest in nests:
 			var metres := Vector2(at.x - nest.x, at.z - nest.z).length()
 			_near = maxf(_near, clampf(inverse_lerp(near_none, minf(near_full, near_none - 0.1), metres), 0.0, 1.0))
@@ -666,7 +717,8 @@ func _look_around() -> void:
 			_fight = maxf(_fight, minf(float(round_us) / fight_full, 1.0))
 
 
-func _places() -> Array[Vector3]:
+## Where every kolver is, as far as this peer knows.
+func places() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null or not kolvers.has_method(&"peer_ids") or not kolvers.has_method(&"position_of"):
