@@ -4,7 +4,8 @@ extends "res://modules/bouwsels/bouwstuk.gd"
 ## kolver in its `Klim` area takes hold and climbs when it walks or pushes
 ## toward the ladder, or when it is in the air looking at it (stepping backward
 ## off the edge above, to climb down). The bouwsels module starts the climb and
-## klim.gd carries the kolver. Ladders hung one under the other climb as one.
+## the core carries the kolver (slarp/kolver/ritten.slarp). Ladders hung one
+## under the other climb as one.
 ## Change the numbers in ladder.tscn.
 ##
 ## A look that meets `Klim` finds the ladder (to remove it with X): met_by().

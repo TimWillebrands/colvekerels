@@ -232,11 +232,11 @@ the carrier says and stops at anything solid, and other peers see it in the
 air.
 The bouwsels module decides when: a kolver in the air catches a rope on its
 way up from as far as `grab_below` under it, otherwise only when its hands
-pass the rope, and `modules/bouwsels/rit.gd` carries it. A launcher fires
+pass the rope, and the core carries it (`slarp/kolver/ritten.slarp`). A launcher fires
 when the feet of the local kolver are in its `Veer` box, once per `relaunch_seconds`. A
 kolver in a ladder's `Klim` area takes hold when it walks toward the ladder
 (at least `grab_speed`, slow enough for the bog) or is in the air looking at
-it, and `modules/bouwsels/klim.gd` carries it along the ladders hung in one
+it, and the core carries it along the ladders hung in one
 column, with no gravity. A ladder is not solid; X finds it where the
 look meets its `Klim` box. A trap is only a sloped slab under
 its steps (26.6 degrees, a floor it can walk on), so it needs no code.

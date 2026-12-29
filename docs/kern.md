@@ -166,12 +166,11 @@ Area3D or a RigidBody3D of Godot does nothing in the game: ask `ctx.physics`.
 ## What is in it, and what comes next
 
 In the core: the music's conductor, the spirits, both match directors, the ground
-of a level, the supply, the towers, and the physics with the balls and how a
-kolver moves. These are next, each in a folder of its own in `slarp/`:
+of a level, the supply, the towers, the strokes, and the physics with the balls,
+how a kolver moves and what carries it. These are next, each in a folder of its own
+in `slarp/`:
 
-1. What carries a kolver: a zipline, a ladder, a ball.
-2. **`slag`**: how a stroke leaves, how a ball grows, when the next may come.
-3. **`streken`**: the tricks of the spirits.
-4. **`aanwas`** and **`schatkist`**: experience, the web, the purse.
-5. **`bouwsels`**: how pieces join, and where one may stand.
-6. **`parcours`** and the pole of **`kunsten`**.
+1. **`streken`**: the tricks of the spirits.
+2. **`aanwas`** and **`schatkist`**: experience, the web, the purse.
+3. **`bouwsels`**: how pieces join, and where one may stand.
+4. **`parcours`**.

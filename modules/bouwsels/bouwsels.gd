@@ -59,14 +59,14 @@ extends "res://core/module.gd"
 ## Riding (local, each peer for its own kolver): a kolver in the air catches a
 ## zipline's rope when the rope is within reach (on its way up from up to
 ## `grab_below` under it, otherwise when its hands pass the rope) and hangs
-## from it while rit.gd carries it (kolvers.carry_local). Walking under a rope
+## from it while the core carries it (core/drager.gd). Walking under a rope
 ## does not catch it. A kolver whose feet come into a launcher's `Veer` box is
 ## thrown up (kolvers.launch_local, cancel_fall). The numbers are on the
 ## pieces: tokkelbaan.gd and springplank.gd. Every peer draws a strap from
 ## each rider's hands to the rope and makes the launcher's board kick.
 ## A kolver in a ladder's `Klim` area takes hold when it walks or pushes
-## toward the ladder, or is in the air looking at it, and klim.gd carries it up
-## and down the ladders hung in one column (kolvers.carry_local; numbers in ladder.gd).
+## toward the ladder, or is in the air looking at it, and is carried up
+## and down the ladders hung in one column (numbers in ladder.gd).
 ## Others see a climber through the kolvers' own position sync; climbing
 ## sends nothing. A trap is a ramp to walk on and needs no code.
 ##
@@ -151,11 +151,10 @@ const Loper = preload("res://core/loper.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
-const Klim = preload("res://modules/bouwsels/klim.gd")
+const Drager = preload("res://core/drager.gd")
 const Ladder = preload("res://modules/bouwsels/ladder.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 const Passen = preload("res://modules/bouwsels/passen.gd")
-const Rit = preload("res://modules/bouwsels/rit.gd")
 const Springplank = preload("res://modules/bouwsels/springplank.gd")
 const Tokkelbaan = preload("res://modules/bouwsels/tokkelbaan.gd")
 
@@ -269,14 +268,21 @@ var _open_spots: Dictionary = {}  # "kind index" -> whether a piece of kind fits
 var _all_unlocked := false
 ## Seconds of physics since the start: what cooldowns count in.
 var _clock := 0.0
-## The local kolver's ride, or null.
-var _rit: Rit
+## The local kolver's ride, or null; on which line, how fast its hook goes (0
+## without one), and how long after it that line is not caught.
+var _rit: Drager
+var _rit_line := -1
+var _rit_hook := 0.0
+var _rit_rest := 0.0
 ## Line id -> _clock when the local kolver may catch that rope again.
 var _regrab: Dictionary = {}
 ## _clock when the local kolver may be launched again.
 var _launch_ready := 0.0
-## The local kolver's climb, or null.
-var _klim: Klim
+## The local kolver's climb, or null; the ids of the ladders in its column, and
+## how long after it no ladder is taken hold of.
+var _klim: Drager
+var _klim_ids: Array[int] = []
+var _klim_rest := 0.0
 ## _clock when the local kolver may take hold of a ladder again.
 var _climb_ready := 0.0
 ## Every peer: who rides which line, peer id -> line id.
@@ -501,7 +507,7 @@ func line(id: int) -> Dictionary:
 
 
 func riding() -> int:
-	return _rit.id if _rit != null else -1
+	return _rit_line if _rit != null else -1
 
 
 func hint() -> String:
@@ -511,15 +517,14 @@ func hint() -> String:
 		return "{move_forward} omhoog  ·  {move_back} omlaag  ·  {jump} afspringen  ·  {crouch} loslaten"
 	if _rit != null:
 		var keys := "{jump} afspringen  ·  {crouch} loslaten"
-		return keys + "  ·  {move_forward} {move_back} haak" if _rit.hook > 0.0 else keys
+		return keys + "  ·  {move_forward} {move_back} haak" if _rit_hook > 0.0 else keys
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null or not kolvers.has_method("motion_local"):
 		return ""
 	var motion: Dictionary = kolvers.motion_local()
 	if motion.is_empty() or not motion["on_floor"] or kolvers.carried_local():
 		return ""
-	var near := _rope_near(motion["pos"])
-	if not near.is_empty() and float(near["gap"]) <= (near["piece"] as Tokkelbaan).grab_below:
+	if _rope_near(motion["pos"], 1.0, true) >= 0:
 		return "Spring om de kabel te grijpen"
 	return ""
 
@@ -1104,7 +1109,7 @@ func _on_despawn(id: int) -> void:
 		piece.queue_free()
 	if _aimed == id:
 		_aimed = -1
-	if _rit != null and _rit.id == id:
+	if _rit != null and _rit_line == id:
 		_end_ride()
 	for peer: int in _riders.keys():
 		if _riders[peer] == id:
@@ -1185,9 +1190,9 @@ func _physics_process(delta: float) -> void:
 	if _klim != null:
 		# The climb ended by itself (the top, a jump or crouch, the ground), or
 		# a ladder of its column was removed.
-		if not kolvers.carried_local() or not _klim.ids.all(func(id: int) -> bool: return _pieces.has(id)):
+		if not kolvers.carried_local() or not _klim_ids.all(func(id: int) -> bool: return _pieces.has(id)):
 			kolvers.release_local(_klim)
-			_climb_ready = _clock + _klim.tuning.regrab_seconds
+			_climb_ready = _clock + _klim_rest
 			_klim = null
 		return
 	if kolvers.carried_local():
@@ -1224,85 +1229,82 @@ func _try_launch(kolvers: Object, motion: Dictionary) -> void:
 		return
 
 
-## The local kolver in a ladder's Klim area takes hold and climbs (klim.gd)
-## when it moves toward the ladder, when it pushes toward it (what the ladder
-## hangs against may stop it from moving), or when it is in the air looking at
-## it: stepping backward off the edge the ladder hangs from.
+## The local kolver in a ladder's Klim area takes hold and climbs, when the core
+## says it does: walking, pushing or looking at the ladder.
 func _try_climb(kolvers: Object, motion: Dictionary) -> bool:
 	if _clock < _climb_ready:
 		return false
+	var core := ctx.physics.core
 	var look: Vector3 = kolvers.local_aim().get("dir", Vector3.FORWARD)
 	for id: int in _pieces:
 		var ladder := _pieces[id] as Ladder
-		if ladder == null:
+		if ladder == null or not _stands_in(ladder.get_node_or_null(^"Klim/Vorm") as CollisionShape3D):
 			continue
-		if not _stands_in(ladder.get_node_or_null(^"Klim/Vorm") as CollisionShape3D):
+		if not core.grips(motion["vel"], motion["wish"], look, motion["on_floor"], -ladder.global_basis.z, ladder.grab_speed):
 			continue
-		var toward := -ladder.global_basis.z
-		var walks_in := (motion["vel"] as Vector3).dot(toward) >= ladder.grab_speed
-		var looks_in: bool = not motion["on_floor"] and Vector2(look.x, look.z).normalized().dot(Vector2(toward.x, toward.z)) >= 0.5
-		var pushes_in := (motion["wish"] as Vector3).normalized().dot(toward) >= 0.5
-		if not walks_in and not pushes_in and not looks_in:
-			continue
-		var ladders: Dictionary = {}  # id -> Transform3D, for the climb's column
+		var ids: Array[int] = []
+		var ladders := PackedFloat64Array()
 		for other: int in _pieces:
 			if _pieces[other] is Ladder:
-				ladders[other] = (_pieces[other] as Node3D).global_transform
-		var climb := Klim.new(id, ladders, ladder)
+				var at := (_pieces[other] as Ladder).global_transform
+				ids.append(other)
+				ladders.append_array([at.origin.x, at.origin.y, at.origin.z, at.basis.z.x, at.basis.z.y, at.basis.z.z])
+		var rungs := Kern.row(ladder, core.rungs_names())
+		var row: PackedFloat64Array = core.take_ladder(rungs, ladders, ids.find(id), Ladder.HEIGHT)
+		var width := Kern.names(core.climb_names()).size()
+		var climb := Drager.new(ctx.physics, &"on_ladder", rungs, row.slice(0, width))
 		if kolvers.carry_local(climb):
 			_klim = climb
+			_klim_rest = ladder.regrab_seconds
+			_klim_ids.assign(Array(row.slice(width)).map(func(place: float) -> int: return ids[int(place)]))
 			return true
 	return false
 
 
-## The nearest rope above the feet, seen from above: {id, piece, a, b, gap
-## (rope height over the feet), side (metres beside it)}, or {}. Only where
-## the rope may be caught: within grab_side, away from the poles.
-func _rope_near(feet: Vector3) -> Dictionary:
-	var best := {}
+## The rope that a kolver with its feet here catches when it goes up this fast, or
+## -1. With `always` also one that it let go of just now.
+func _rope_near(feet: Vector3, rising: float, always: bool) -> int:
+	var core := ctx.physics.core
+	var ids: Array[int] = []
+	var ropes := PackedFloat64Array()
 	for id: int in _pieces:
 		var piece := _pieces[id] as Tokkelbaan
-		if piece == null:
-			continue
-		var rope := line(id)
+		var rope := line(id) if piece != null else {}
 		if rope.is_empty():
 			continue
 		var a: Vector3 = rope["a"]
 		var b: Vector3 = rope["b"]
-		var flat := Vector2(b.x - a.x, b.z - a.z)
-		if flat.length_squared() < 0.01:
-			continue
-		var t := Vector2(feet.x - a.x, feet.z - a.z).dot(flat) / flat.length_squared()
-		var margin := piece.end_margin / a.distance_to(b)
-		if t < margin or t > 1.0 - margin:
-			continue
-		var over := a.lerp(b, t)
-		var side := Vector2(feet.x - over.x, feet.z - over.z).length()
-		var gap := over.y - feet.y
-		if side > piece.grab_side or gap < 0.0 or (not best.is_empty() and side >= float(best["side"])):
-			continue
-		best = {"id": id, "piece": piece, "a": a, "b": b, "gap": gap, "side": side}
-	return best
+		ids.append(id)
+		ropes.append_array(Kern.row({
+			"ax": a.x, "ay": a.y, "az": a.z, "bx": b.x, "by": b.y, "bz": b.z,
+			"end_margin": piece.end_margin, "grab_side": piece.grab_side, "grab_reach": piece.grab_reach, "grab_below": piece.grab_below,
+			"ready": always or _clock >= float(_regrab.get(id, 0.0)),
+		}, core.span_names()))
+	var near: int = core.rope_near(feet, rising, ropes) if not ids.is_empty() else -1
+	return ids[near] if near >= 0 else -1
 
 
 func _try_grab(kolvers: Object, motion: Dictionary) -> void:
-	var feet: Vector3 = motion["pos"]
 	var vel: Vector3 = motion["vel"]
-	var near := _rope_near(feet)
-	if near.is_empty() or _clock < float(_regrab.get(near["id"], 0.0)):
+	var id := _rope_near(motion["pos"], vel.y, false)
+	if id < 0:
 		return
-	var piece: Tokkelbaan = near["piece"]
-	var gap := float(near["gap"])
-	if gap > piece.grab_reach and not (vel.y > 0.0 and gap <= piece.grab_below):
-		return
+	var core := ctx.physics.core
+	var piece := _pieces[id] as Tokkelbaan
+	var rope := line(id)
 	var me := ctx.net.local_id()
 	var hook := 0.0
 	if _mod(me, &"tokkel.haak") > 0.0:
 		hook = piece.hook_speed * maxf(1.0 + _mod(me, &"tokkel.snelheid"), 0.0)
-	var rit := Rit.new(near["id"], near["a"], near["b"], feet, vel, piece, hook)
+	var numbers := Kern.row(piece, core.line_names())
+	var rit := Drager.new(ctx.physics, &"on_rope", numbers,
+			core.catch_rope(numbers, rope["a"], rope["b"], motion["pos"], vel, hook))
 	if kolvers.carry_local(rit):
 		_rit = rit
-		ctx.net.send_to_host(&"bouwsels:grab", {"id": rit.id})
+		_rit_line = id
+		_rit_hook = hook
+		_rit_rest = piece.regrab_seconds
+		ctx.net.send_to_host(&"bouwsels:grab", {"id": id})
 
 
 ## The local ride is over: give the kolver back (it keeps its speed) and tell
@@ -1310,11 +1312,11 @@ func _try_grab(kolvers: Object, motion: Dictionary) -> void:
 func _end_ride() -> void:
 	var rit := _rit
 	_rit = null
-	_regrab[rit.id] = _clock + rit.tuning.regrab_seconds
+	_regrab[_rit_line] = _clock + _rit_rest
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers != null:
 		kolvers.release_local(rit)
-	ctx.net.send_to_host(&"bouwsels:let_go", {"id": rit.id})
+	ctx.net.send_to_host(&"bouwsels:let_go", {"id": _rit_line})
 
 
 ## Every peer: a strap from each rider's hands to the rope, in the rope's look.
