@@ -1,6 +1,7 @@
-extends SUCCCamera
-## SUCC's camera, moved over the shoulder in third person. The distance behind
-## the kolver is `third_person_distance` in the kolver's config.
+extends Node3D
+## The eyes of the local player: a Camera3D under this looks over the shoulder from
+## `distance` behind the kolver, or out of its eyes when that is 0. The kolver
+## places it every frame.
 ##
 ## zoom_to(times) brings the view nearer by narrowing it: 1 is the camera's own
 ## field of view, 2 shows half as much, twice as large. The kolvers module
@@ -8,10 +9,7 @@ extends SUCCCamera
 ##
 ## The camera never passes a wall. A ball of `camera_radius` is swept from the
 ## eyes to the shoulder and from there back to the camera, and the camera stops
-## where the ball does. This happens every time the view is placed: the
-## SpringArm3D's own probe is off, because it runs once per tick, behind a view
-## that turns every frame, and starts at the shoulder, which may already be
-## inside a wall.
+## where the ball does. This happens every time the view is placed.
 
 const Natuur = preload("res://core/natuur.gd")
 
@@ -28,32 +26,37 @@ const Natuur = preload("res://core/natuur.gd")
 
 ## Where the walls are. Set it before the view is placed.
 var physics: Natuur
+## How far behind the shoulder the camera is, in metres.
+var distance := 4.5
+## Up and down, in radians.
+var pitch := 0.0
 ## How many times nearer the view is now.
 var zoom := 1.0
 var _zoom_wanted := 1.0
 var _own_fov := 0.0
 ## Share of the way to the shoulder, and metres behind it, the camera is now.
 var _shoulder_share := 1.0
-var _distance := INF
+var _back := INF
+
+@onready var camera: Camera3D = get_node("Camera")
 
 
-func _enter_tree() -> void:
-	set_physics_process_internal(false)
+func _ready() -> void:
+	top_level = true
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 
-func place(origin: Vector3, facing: float) -> void:
-	super(origin, facing)
-	if camera == null:
-		return
-	if spring_length <= 0.0:
+func place(eyes: Vector3, yaw: float) -> void:
+	global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), eyes)
+	if distance <= 0.0:
 		camera.position = Vector3.ZERO
 		return
 	var aside := global_basis * shoulder
 	_shoulder_share = _ease_out(_shoulder_share, physics.sweep(camera_radius, global_position, aside))
 	global_position += aside * _shoulder_share
-	var back := global_basis.z * spring_length
-	_distance = _ease_out(_distance, spring_length * physics.sweep(camera_radius, global_position, back))
-	camera.position = Vector3(0.0, 0.0, _distance)
+	var back := global_basis.z * distance
+	_back = _ease_out(_back, distance * physics.sweep(camera_radius, global_position, back))
+	camera.position = Vector3(0.0, 0.0, _back)
 
 
 ## In at once, out smoothly; never past `free`.
@@ -68,7 +71,7 @@ func zoom_to(times: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if camera == null or is_equal_approx(zoom, _zoom_wanted):
+	if is_equal_approx(zoom, _zoom_wanted):
 		return
 	if _own_fov <= 0.0:
 		_own_fov = camera.fov

@@ -9,17 +9,6 @@
 [node name="Kolver" type="Node3D" unique_id=1988984291]
 script = ExtResource("1_x5ohf")
 config = ExtResource("3_loop1")
-input_actions = {
-"back": "move_back",
-"crouch": "crouch",
-"forward": "move_forward",
-"jump": "jump",
-"left": "move_left",
-"right": "move_right",
-"sprint": "sprint"
-}
-default_camera_mode = 1
-visual_root_path = NodePath("Rig")
 
 [node name="Rig" type="Node3D" parent="." unique_id=746018617]
 
@@ -49,9 +38,8 @@ script = ExtResource("5_vuur")
 flicker = 0.18
 sway = 0.02
 
-[node name="CameraRig" type="SpringArm3D" parent="." unique_id=551016741]
+[node name="CameraRig" type="Node3D" parent="." unique_id=551016741]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
-spring_length = 4.5
 script = ExtResource("2_kijkr")
 
 [node name="Camera" type="Camera3D" parent="CameraRig" unique_id=1847230500]

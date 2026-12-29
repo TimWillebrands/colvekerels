@@ -81,7 +81,7 @@ func _run() -> void:
 	_expect("bouwkundige holds 4 blasts", blast.max_charges_of_local() == 4, blast.max_charges_of_local())
 	var bouwkundige_windup: float = stroke.call("_windup")
 	var bouwkundige_speed := await _strike_speed(stroke)
-	var base_run: float = kolvers.local_kolver().config.max_speed
+	var base_run: float = kolvers.local_kolver().run_speed()
 
 	classes.request_class("hardrijder")
 	await _ticks(2)
@@ -94,7 +94,7 @@ func _run() -> void:
 	_expect("the hardrijder has a figure and picture of its own", hardrijder.get("look") != bouwkundige.get("look") and hardrijder.get("icon") != bouwkundige.get("icon"), hardrijder.get("icon"))
 	_expect("in its own colour", hardrijder.get("color") != bouwkundige.get("color"), hardrijder.get("color"))
 	await _ticks(2)
-	_near("hardrijder runs faster", kolvers.local_kolver().config.max_speed / base_run, 1.0 + float(granted["loop.snelheid"]))
+	_near("hardrijder runs faster", kolvers.local_kolver().run_speed() / base_run, 1.0 + float(granted["loop.snelheid"]))
 	_expect("hardrijder holds 3 blasts", blast.max_charges_of_local() == 3, blast.max_charges_of_local())
 
 	stroke.select("rol")

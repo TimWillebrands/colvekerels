@@ -630,7 +630,7 @@ func _retune_local() -> void:
 		tuning.speed_bonus = float(mods.total(me, &"loop.snelheid"))
 		tuning.jump_bonus = float(mods.total(me, &"loop.sprong"))
 		tuning.bog_bonus = float(mods.total(me, &"loop.dras"))
-	kolver.retune(tuning)
+	kolver.tuning = tuning
 
 
 ## The level changed: find the pieces that make ground firm again.

@@ -18,6 +18,7 @@ extends "res://core/module.gd"
 ## all back but the class's start.
 ## Prints AANWAS PASS or AANWAS FAIL and exits 0 or 1.
 
+const Kolver = preload("res://modules/kolvers/kolver.gd")
 const Layers = preload("res://core/layers.gd")
 
 const BASE := Vector3(0.0, 300.0, 0.0)
@@ -36,7 +37,7 @@ class ScriptedBrain extends RefCounted:
 
 
 var _brain := ScriptedBrain.new()
-var _me: SUCC
+var _me: Kolver
 var _failed := false
 var _xp_events := 0
 var _levelups: Array[int] = []

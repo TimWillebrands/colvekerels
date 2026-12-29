@@ -22,56 +22,65 @@
 (sig near? (Fn [Float64 Float64] Bool))
 (defn near? [a b] (< (abs (- a b)) 0.01))
 
-; Someone of 1.8 m who keeps a velocity for a number of ticks: x y z vx vy vz floor.
-(sig walk (Fn [(Ref (Natuur.World Int)) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Int] (Array Float64)))
+; Someone of 1.8 m who keeps a velocity for a number of ticks.
+(def TICK 0.016666666666666666)
+(sig legs (Fn [] Loper.Frame))
+(defn legs [] (Loper.Frame.init 0.35 1.8 0.8726646 0.57))
+(sig walk (Fn [(Ref (Natuur.World Int)) Float64 Float64 Float64 Float64 Float64 Float64 Bool Int] Loper.Feet))
 (defn walk [w x y z vx vy vz floor ticks]
-  (let [row [x y z vx vy vz 0.35 1.8 floor 0.8726646 0.57 (/ 1.0 60.0)]]
-    (do (for [i 0 ticks]
-          (let [found (Loper.slide w (Array.unsafe-raw &row) 12)]
-            (do (for [k 0 3] (Array.aset! &row k (Numbers.at found k)))
-                (Array.aset! &row 8 (Numbers.at found 6)))))
-        (let [found @(Natuur.World.out w)] [(Numbers.at found 0) (Numbers.at found 1) (Numbers.at found 2) (Numbers.at found 3) (Numbers.at found 4) (Numbers.at found 5) (Numbers.at found 6)]))))
-(defn of [row i] (Pointer.get (Array.unsafe-raw row) i))
+  (let [feet (Loper.standing &(vec x y z) &(vec vx vy vz)) sides (Natuur.Corners.make 6)]
+    (do (Loper.Feet.set-floor! &feet floor)
+        (for [i 0 ticks]
+          (do (Loper.Feet.set-velocity! &feet (vec vx vy vz))
+              (Loper.slide! w &(legs) &feet TICK sides)))
+        (Natuur.Corners.free sides)
+        feet)))
+(defmacro x-of [feet] `@(Vec.x (Loper.Feet.at %feet)))
+(defmacro y-of [feet] `@(Vec.y (Loper.Feet.at %feet)))
+(defmacro z-of [feet] `@(Vec.z (Loper.Feet.at %feet)))
+(defmacro stands? [feet] `@(Loper.Feet.floor %feet))
+(defmacro speed-x [feet] `@(Vec.x (Loper.Feet.velocity %feet)))
 
 (defn test-stands []
-  (on-floor w (let [end (walk w 0.0 0.3 0.0  0.0 -3.0 0.0  0.0 30)]
-    (all (near? (of &end 0) 0.0) (near? (of &end 1) 0.0) (= (of &end 6) 1.0) (= (of &end 4) 0.0)))))
+  (on-floor w (let [end (walk w 0.0 0.3 0.0  0.0 -3.0 0.0  false 30)]
+    (all (near? (x-of &end) 0.0) (near? (y-of &end) 0.0) (stands? &end) (= @(Vec.y (Loper.Feet.velocity &end)) 0.0)))))
 
 ; A second long at 6 m/s is 6 metres, also over the seams between tiles.
 (defn test-runs []
   (on-floor w
     (do (for [i 0 8] (block w (cast Float64 i) 0.5 0.0  0.5 0.5 3.0  0.0))
-        (let [end (walk w 0.0 1.001 0.3  6.0 0.0 0.5  1.0 60)]
-          (all (near? (of &end 0) 6.0) (near? (of &end 1) 1.0) (near? (of &end 2) 0.8) (near? (of &end 3) 6.0) (= (of &end 6) 1.0))))))
+        (let [end (walk w 0.0 1.001 0.3  6.0 0.0 0.5  true 60)]
+          (all (near? (x-of &end) 6.0) (near? (y-of &end) 1.0) (near? (z-of &end) 0.8) (near? (speed-x &end) 6.0) (stands? &end))))))
 
 ; Aslant along a wall it slides on; straight against it, it stands still.
 (defn test-wall []
   (on-floor w
     (do (block w 3.0 2.0 0.0  0.5 2.0 10.0  0.0)
-        (let [along (walk w 0.0 0.001 0.0  4.0 0.0 4.0  1.0 60) into (walk w 0.0 0.001 0.0  4.0 0.0 0.2  1.0 60)]
-          (all (near? (of &along 0) 2.149) (near? (of &along 2) 4.0) (near? (of &into 0) 2.149) (= (of &into 3) 0.0)
-               (< (of &into 2) 0.15))))))
+        (let [along (walk w 0.0 0.001 0.0  4.0 0.0 4.0  true 60) into (walk w 0.0 0.001 0.0  4.0 0.0 0.2  true 60)]
+          (all (near? (x-of &along) 2.149) (near? (z-of &along) 4.0) (near? (x-of &into) 2.149) (= (speed-x &into) 0.0)
+               (< (z-of &into) 0.15))))))
 
 ; A slope of 30 degrees it goes up; on one of 60 it does not stand, and slides down.
 (defn test-slope []
   (on-floor w
     (do (block w 5.0 0.0 0.0  5.0 0.5 5.0  0.5235988)
         (block w -8.0 0.0 0.0  5.0 0.5 5.0  -1.0471976)
-        (let [up (walk w 3.0 0.001 0.0  4.0 0.0 0.0  1.0 60) steep (walk w -8.5 2.5 0.0  0.0 -2.0 0.0  0.0 10)]
-          (all (> (of &up 1) 0.5) (= (of &up 6) 1.0) (= (of &steep 6) 0.0) (> (of &steep 0) -8.45))))))
+        (let [up (walk w 3.0 0.001 0.0  4.0 0.0 0.0  true 60) steep (walk w -8.5 2.5 0.0  0.0 -2.0 0.0  false 10)]
+          (all (> (y-of &up) 0.5) (stands? &up) (not (stands? &steep)) (> (x-of &steep) -8.45))))))
 
-; A push says where it stops, on what, and which way that faces.
+; A push says where it stops, on what side, and what is left of the way.
 (defn test-push []
   (on-floor w
-    (let [wall (block w 3.0 2.0 0.0  0.5 2.0 10.0  0.0) at [0.0 0.5 0.0  4.0 0.0 0.0  0.35 1.8] free [0.0 0.5 0.0  0.0 0.0 4.0  0.35 1.8]]
-      (all (let [found (Loper.push w (Array.unsafe-raw &at) 8 true)]
-             (all (= (Numbers.at found 0) 1.0) (near? (Numbers.at found 1) 2.15) (near? (Numbers.at found 4) 1.85) (near? (Numbers.at found 7) 2.5)
-                  (near? (Numbers.at found 10) -1.0) (= (cast Int (Numbers.at found 13)) wall)))
-           (let [found (Loper.push w (Array.unsafe-raw &free) 8 true)] (and (= (Numbers.at found 0) 0.0) (near? (Numbers.at found 3) 4.0)))
-           (= (Numbers.length (Loper.push w (Array.unsafe-raw &free) 7 true)) 0)))))
+    (do (block w 3.0 2.0 0.0  0.5 2.0 10.0  0.0)
+        (let [found (Loper.push w &(legs) &(vec 0.0 0.5 0.0) &(vec 4.0 0.0 0.0) true)
+              free (Loper.push w &(legs) &(vec 0.0 0.5 0.0) &(vec 0.0 0.0 4.0) true)]
+          (all @(Loper.Met.hit &found) (near? @(Vec.x (Loper.Met.way &found)) 2.15) (near? @(Vec.x (Loper.Met.rest &found)) 1.85)
+               (near? @(Vec.x (Loper.Met.at &found)) 2.5) (near? @(Vec.x (Loper.Met.side &found)) -1.0)
+               (not @(Loper.Met.hit &free)) (near? @(Vec.z (Loper.Met.way &free)) 4.0))))))
 
 (defn test-snap []
   (on-floor w
-    (let [near [0.0 0.3 0.0  0.0 0.0 0.0  0.35 1.8 0.0 0.87 0.5 0.0] high [0.0 0.9 0.0  0.0 0.0 0.0  0.35 1.8 0.0 0.87 0.5 0.0]]
-      (all (let [found (Loper.snap w (Array.unsafe-raw &near) 12)] (all (= (Numbers.at found 6) 1.0) (near? (Numbers.at found 1) 0.0) (near? (Numbers.at found 8) 1.0)))
-           (let [found (Loper.snap w (Array.unsafe-raw &high) 12)] (all (= (Numbers.at found 6) 0.0) (near? (Numbers.at found 1) 0.9)))))))
+    (let [near (Loper.standing &(vec 0.0 0.3 0.0) &(origin)) high (Loper.standing &(vec 0.0 0.9 0.0) &(origin))]
+      (do (Loper.snap! w &(legs) &near) (Loper.snap! w &(legs) &high)
+          (all (stands? &near) (near? (y-of &near) 0.0) (near? @(Vec.y (Loper.Feet.ground &near)) 1.0)
+               (not (stands? &high)) (near? (y-of &high) 0.9))))))

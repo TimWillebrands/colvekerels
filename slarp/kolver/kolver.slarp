@@ -1,0 +1,415 @@
+; How a kolver runs, jumps, crouches and climbs steps: the movement of the
+; SurfsUp Character Controller 0.2.0 by Mark Arneman (MIT, SUCC-LICENSE here),
+; which goes back to Quake and Source, with what the bog, the bonuses and jumps in
+; the air add to it.
+;
+; Nothing is kept here. The shell (modules/kolvers/kolver.gd) tells how a kolver
+; stands in a row, the `State`, and gets the next one back, with behind it what a
+; view wants to know of the tick, the `Told`. `walk` is a tick on its own legs,
+; `led` one in the hands of a ride, and `wade` says whether the ground is boggy.
+(include "../natuur/loper.slarp")
+
+(defmodule Kolver
+  (use Basis Natuur)
+  (private SKIN FLAT AHEAD FACE SLACK VOID TOP BOTTOM Pace Going on? with-y pace-of going done frame-of
+           try holds? snapped! leap jump-in-air! crouch! fits? slow! speed-up! speed-up-in-air! jump! hurry! limit!
+           top-of climb! step-up! step-up-in-air! step-up-again! set-on! step-down! clip! settle! move! sort!)
+
+  ; What it is on: nothing, a floor that holds it, or a slope it slides off.
+  (def AIR 0) (def FLOOR 1) (def RAMP 2)
+
+  ; The numbers of its movement: those of kolver_loop.gd, and what the bonuses and the
+  ; bog do. The angles are in radians.
+  (defrow Rules
+    gravity jump_height bhop_buffered_jump acceleration friction stop_speed max_speed air_acceleration max_air_speed
+    max_velocity enforce_max_velocity crouch_speed_modifier sprint_speed_modifier stand_height crouch_height width step_height
+    enable_bhop enable_surf ramp_angle_threshold max_floor_angle
+    speed_bonus jump_bonus air_jumps air_jump_floor bog_bonus bog_speed bog_jump bog_landing_keep)
+  ; Where its feet are and how fast it goes. `floor_type` is what it is on, and n
+  ; which way that faces: up in the air. `floor` is 1 when its feet touch something
+  ; level enough to stand on, `stood` when they did after its last move. `raise` is
+  ; how far a crouch in the air lifted the feet; `skip` that it just stepped onto a
+  ; slope, where it looks for no step; `held` that the jump key was down; `jumps`
+  ; how many it has left in the air; `landed` that this tick brought it down.
+  (defrow State x y z vx vy vz floor_type floor nx ny nz crouched raise stood skip held jumps bog landed)
+  ; What the player wants, by `yaw` in radians, and what pushes the kolver.
+  (defrow Wish aside ahead jump crouch sprint yaw push_x push_y push_z dt)
+  ; Where a ride takes it, and how fast it goes there.
+  (defrow Lead x y z vx vy vz jump)
+  ; Where it wants to go, as fast as it wants to; how far a step lifted it, how far
+  ; it only settled, and how far a crouch moved its feet; whether it jumped in the
+  ; air; the body under its feet, or -1, and where; whether something stopped its
+  ; ride; and whether it fell out of the level.
+  (defrow Told wish_x wish_z rise settle lifted air_jumped under under_x under_y under_z blocked fell)
+
+  (sig rule-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn rule-names [w] (Rules.names))
+  (sig state-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn state-names [w] (State.names))
+  (sig wish-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn wish-names [w] (Wish.names))
+  (sig lead-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn lead-names [w] (Lead.names))
+  (sig told-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn told-names [w] (Told.names))
+
+  (def SKIN 0.02)                     ; the room it keeps from what it tries to pass
+  (def FLAT 0.99)                     ; a side is level from this y on
+  (def FACE 0.01)                     ; and too steep to slide down up to this one
+  (def AHEAD 0.1)                     ; how far before its body it looks for the top of a step
+  (def SLACK 0.01)                    ; how much short of its ride it may come
+  (def VOID -30.0)
+  (def TOP 0.25) (def BOTTOM 0.3)     ; how far above and below its feet it looks for the ground
+
+  (deftype Pace [speed Float64 stop Float64 jump Float64])
+  ; A tick on its way. `sides` are those that its slide met.
+  (deftype Going [rules Rules pace Pace me State feet Loper.Feet told Told sides (Ptr Corners.List)])
+  (defmacro rule [go name] `@(%(Symbol.concat 'Rules. name) (Going.rules %go)))
+  (defmacro mine [go name] `@(%(Symbol.concat 'State. name) (Going.me %go)))
+  (defmacro mine! [go name x] `(%(Symbol.concat 'State.set- name '!) (Going.me %go) %x))
+  (defmacro tell! [go name x] `(%(Symbol.concat 'Told.set- name '!) (Going.told %go) %x))
+  (defmacro foot [go name] `(%(Symbol.concat 'Loper.Feet. name) (Going.feet %go)))
+  (defmacro foot! [go name x] `(%(Symbol.concat 'Loper.Feet.set- name '!) (Going.feet %go) %x))
+  (defmacro on [go kind] `(= (cast Int (mine %go floor_type)) %kind))
+
+  (defn on? [x] (/= x 0.0))
+  (sig with-y (Fn [(Ref Vec) Float64] Vec))
+  (defn with-y [v y] (vec @(Vec.x v) y @(Vec.z v)))
+
+  ; Its run and its jump with the bonuses, in the bog or out of it. Below `stop`
+  ; friction takes a fixed bite each tick, bigger than what speeding up to a slow run
+  ; gives back. As it goes down with the ground, a run through the bog is the same
+  ; run, only slower.
+  (sig pace-of (Fn [(Ref Rules) (Ref State)] Pace))
+  (defn pace-of [rules me]
+    (let [bog (on? @(State.bog me))
+          ground (if bog (min (* @(Rules.bog_speed rules) (+ 1.0 (max @(Rules.bog_bonus rules) 0.0))) 1.0) 1.0)
+          high (* @(Rules.jump_height rules) (+ 1.0 (clamp @(Rules.jump_bonus rules) -0.5 2.0)))]
+      (Pace.init (* (* @(Rules.max_speed rules) (+ 1.0 (clamp @(Rules.speed_bonus rules) -0.5 2.0))) ground)
+                 (* @(Rules.stop_speed rules) ground)
+                 (max (if bog (* high @(Rules.bog_jump rules)) high) 0.0))))
+
+  (sig going (Fn [(Ptr Float64) (Ptr Float64)] Going))
+  (defn going [rules state]
+    (let [rules (Rules.read rules) me (State.read state)
+          feet (Loper.standing &(vec @(State.x &me) @(State.y &me) @(State.z &me)) &(vec @(State.vx &me) @(State.vy &me) @(State.vz &me)))]
+      (do (Loper.Feet.set-floor! &feet (on? @(State.floor &me)))
+          (Loper.Feet.set-ground! &feet (vec @(State.nx &me) @(State.ny &me) @(State.nz &me)))
+          (Going.init rules (pace-of &rules &me) me feet (Told.init 0.0 0.0 0.0 0.0 0.0 0.0 -1.0 0.0 0.0 0.0 0.0 0.0) (Corners.make 6)))))
+  ; The tick is over: how it stands now, and what is told of it.
+  (sig done (Fn [(Ref (World a)) (Ref Going)] (Ptr Numbers.List)))
+  (defn done [w go]
+    (let [out @(World.out w) at @(foot go at) v @(foot go velocity)]
+      (do (mine! go x @(Vec.x &at)) (mine! go y @(Vec.y &at)) (mine! go z @(Vec.z &at))
+          (mine! go vx @(Vec.x &v)) (mine! go vy @(Vec.y &v)) (mine! go vz @(Vec.z &v))
+          (mine! go floor (if @(foot go floor) 1.0 0.0))
+          (when (< @(Vec.y &at) VOID) (tell! go fell 1.0))
+          (Corners.free @(Going.sides go))
+          (Numbers.clear! out)
+          (State.tell! out (Going.me go))
+          (Told.tell! out (Going.told go))
+          out)))
+
+  (sig frame-of (Fn [(Ref Going)] Loper.Frame))
+  (defn frame-of [go]
+    (Loper.Frame.init (/ (rule go width) 2.0) (if (on? (mine go crouched)) (rule go crouch_height) (rule go stand_height))
+                      (rule go max_floor_angle) (+ (rule go step_height) SKIN)))
+  ; What would it meet on this way from here?
+  (sig try (Fn [(Ref (World a)) (Ref Going) (Ref Vec) (Ref Vec)] Loper.Met))
+  (defn try [w go at way] (Loper.push w &(frame-of go) at way false))
+  (sig holds? (Fn [(Ref Going) (Ref Vec)] Bool))
+  (defn holds? [go side] (>= @(Vec.y side) (cos (rule go max_floor_angle))))
+  (sig snapped! (Fn [(Ref (World a)) (Ref Going)] Unit))
+  (defn snapped! [w go] (unless @(foot go floor) (Loper.snap! w &(frame-of go) (Going.feet go))))
+
+  ; --- jumping and crouching -------------------------------------------------
+
+  ; How fast it leaves for a jump as high as its pace says.
+  (sig leap (Fn [(Ref Going)] Float64))
+  (defn leap [go] (sqrt (* (* 2.0 (rule go gravity)) @(Pace.jump (Going.pace go)))))
+
+  ; A new press of the jump key in the air is a jump there, while it has one left.
+  ; One just above the ground is left alone, for it is meant for the next hop.
+  (sig jump-in-air! (Fn [(Ref (World a)) (Ref Going) Bool] Unit))
+  (defn jump-in-air! [w go pressed]
+    (let [v @(foot go velocity)]
+      (cond (not (on go AIR)) (mine! go jumps (rule go air_jumps))
+            (or (not pressed) (< (mine go jumps) 1.0)) ()
+            (and (<= @(Vec.y &v) 0.0)
+                 (let [below (try w go (foot go at) &(vec 0.0 (- 0.0 (rule go air_jump_floor)) 0.0))] @(Loper.Met.hit &below))) ()
+            (do (mine! go jumps (- (mine go jumps) 1.0))
+                (tell! go air_jumped 1.0)
+                (foot! go velocity (with-y &v (max @(Vec.y &v) (leap go))))))))
+
+  ; Is there room to stand up, with its feet this much higher?
+  (sig fits? (Fn [(Ref (World a)) (Ref Going) Float64] Bool))
+  (defn fits? [w go higher]
+    (let [high (rule go stand_height) half (- (/ (rule go width) 2.0) SKIN)
+          box (Natuur.box half (- (/ high 2.0) SKIN) half) free (not (Natuur.touches? w box &(raised (foot go at) (+ (/ high 2.0) higher)) WORLD))]
+      (do (Jolt.Shape.Destroy box) free)))
+  ; A crouch is there at once. In the air it pulls up the feet, and the head stays
+  ; where it is; they come down again when it stands up in the air. Under something
+  ; low it stays down.
+  (sig crouch! (Fn [(Ref (World a)) (Ref Going) Bool] Unit))
+  (defn crouch! [w go wanted]
+    (let [down (on? (mine go crouched)) raise (if down (- 0.0 (mine go raise)) (- (rule go stand_height) (rule go crouch_height)))]
+      (when (and (/= down wanted) (or wanted (fits? w go raise)))
+        (do (mine! go crouched (if wanted 1.0 0.0))
+            (unless (and wanted (on go FLOOR))
+              (do (mine! go raise (if wanted raise 0.0))
+                  (tell! go lifted raise)
+                  (foot! go at (raised (foot go at) raise))))))))
+
+  ; --- speed -----------------------------------------------------------------
+
+  (sig slow! (Fn [(Ref Going) Float64] Unit))
+  (defn slow! [go dt]
+    (let [v @(foot go velocity) speed (magnitude &(flat &v)) bite (* (* (max speed @(Pace.stop (Going.pace go))) (rule go friction)) dt)]
+      (when (> speed 0.0)
+        (foot! go velocity (with-y &(times &v (/ (max (- speed bite) 0.0) speed)) @(Vec.y &v))))))
+
+  ; Speeds up along `way`, which has length 1, by at most `step`, till it goes `most`
+  ; in that direction. That it only counts what goes that way is why a kolver who
+  ; turns in the air can gain speed.
+  (sig speed-up! (Fn [(Ref Going) (Ref Vec) Float64 Float64] Unit))
+  (defn speed-up! [go way step most]
+    (let [room (- most (dot (foot go velocity) way))]
+      (when (> room 0.0) (foot! go velocity (plus (foot go velocity) &(times way (min step room)))))))
+  ; On a slope that it slides off it speeds up along it: what goes into the slope
+  ; would be lost in the move.
+  (sig speed-up-in-air! (Fn [(Ref Going) (Ref Vec) Float64] Unit))
+  (defn speed-up-in-air! [go wish dt]
+    (let [speed (magnitude wish) way (heading wish) along (off &way &(vec (mine go nx) (mine go ny) (mine go nz)))]
+      (when (> speed 0.0)
+        (speed-up! go &(if (and (on go RAMP) (> (magnitude &along) 0.001)) (heading &along) way)
+                   (* (* (rule go air_acceleration) speed) dt) (rule go max_air_speed)))))
+
+  ; Up, and off a slope that it runs up against, so that the floor does not stop it.
+  (sig jump! (Fn [(Ref Going) Float64] Unit))
+  (defn jump! [go dt]
+    (let [v (with-y (foot go velocity) (- (leap go) (* (* (rule go gravity) dt) 0.5)))
+          side (vec (mine go nx) (mine go ny) (mine go nz)) over (flat &side) into (dot &v &side) level (dot &over &over)]
+      (foot! go velocity (if (or (>= into 0.0) (< level 0.000001)) v (minus &v &(times &over (/ into level)))))))
+
+  (sig hurry! (Fn [(Ref Going) (Ref Vec) Bool Float64] Unit))
+  (defn hurry! [go wish jumps dt]
+    (cond (not (on go FLOOR)) (speed-up-in-air! go wish dt)
+          jumps (do (jump! go dt) (speed-up-in-air! go wish dt))
+          (let [speed (magnitude wish)]
+            (do (foot! go velocity (flat (foot go velocity)))
+                (slow! go dt)
+                (speed-up! go &(heading wish) (* (* (rule go acceleration) speed) dt) speed)))))
+
+  ; No faster than this along any axis.
+  (sig limit! (Fn [(Ref Going)] Unit))
+  (defn limit! [go]
+    (when (on? (rule go enforce_max_velocity))
+      (let [v @(foot go velocity) most (rule go max_velocity) least (- 0.0 most)]
+        (foot! go velocity (vec (clamp @(Vec.x &v) least most) (clamp @(Vec.y &v) least most) (clamp @(Vec.z &v) least most))))))
+
+  ; --- steps -----------------------------------------------------------------
+
+  ; The top of a step whose edge the body touches here on its way: what lies a bit
+  ; before the body. On treads shallower than that it is the step after it, and then
+  ; it is what lies right behind the edge.
+  (sig top-of (Fn [(Ref (World a)) (Ref Going) (Ref Vec) (Ref Vec)] Struck))
+  (defn top-of [w go edge way]
+    (let [there (plus edge &(times way (+ (/ (rule go width) 2.0) AHEAD))) here (plus edge &(times way SKIN))
+          top (Natuur.look w &(raised &there (+ (rule go step_height) SKIN)) &(raised &there (- 0.0 SKIN)) WORLD)]
+      (if (or (not @(Struck.hit &top)) (<= @(Vec.y (Struck.at &top)) (+ @(Vec.y edge) SKIN))) top
+        (let [near (Natuur.look w &(raised &here SKIN) &(raised &here (- 0.0 SKIN)) WORLD)]
+          (if @(Struck.hit &near) near top)))))
+
+  ; Onto a step that is in this way: over it and then down, so that the body never
+  ; meets its front and keeps its speed. What is in the way has a side with this y.
+  ; Onto a slope it goes only from level ground, over the lip where that begins, and
+  ; not when it tries `again`; the rest of a slope is for the slide.
+  (sig climb! (Fn [(Ref (World a)) (Ref Going) (Ref Vec) Float64 Bool] Bool))
+  (defn climb! [w go way steep again]
+    (let [step (rule go step_height) clear (+ (* 2.0 step) SKIN) above (raised (foot go at) clear)
+          wall (try w go &above way) aside (heading &(flat (Loper.Met.side &wall)))
+          ; Hugging a wall it goes along it.
+          along (if @(Loper.Met.hit &wall) (off way &aside) @way)]
+      (if (and @(Loper.Met.hit &wall)
+               (any (= (magnitude &aside) 0.0) (< (magnitude &along) 0.0001)
+                    (let [more (try w go &above &along)] @(Loper.Met.hit &more))))
+        false
+        (let [there (plus &above &along) down (try w go &there &(vec 0.0 (- 0.0 (sum clear step SKIN)) 0.0))]
+          (if (not @(Loper.Met.hit &down)) false
+            (let [top (top-of w go (Loper.Met.at &down) &(heading &along)) y @(Vec.y (Struck.side &top)) level (>= y FLAT)]
+              (if (any (not @(Struck.hit &top)) (not (holds? go (Struck.side &top)))
+                       (and (not level) (any again (< (mine go ny) FLAT) (<= (- y steep) 0.001))))
+                false
+                (let [low (plus &there (Loper.Met.way &down))
+                      goal (if level (with-y &low (+ @(Vec.y (Struck.at &top)) Loper.MARGIN)) low)
+                      rise (- @(Vec.y &goal) @(Vec.y (foot go at)))]
+                  (do (unless level (mine! go skip 1.0))
+                      (if (or (<= rise 0.0001) (> rise step)) false
+                        (do (foot! go at goal) (snapped! w go) (tell! go rise rise) true)))))))))))
+
+  ; Climbs before it slides, when something too steep to walk on is in its way.
+  (sig step-up! (Fn [(Ref (World a)) (Ref Going) (Ref Vec)] Bool))
+  (defn step-up! [w go way]
+    (cond (on? (mine go skip)) (do (mine! go skip 0.0) false)
+          (< (magnitude way) 0.0001) false
+          (let [wall (try w go (foot go at) &(plus way &(times &(heading way) (* 2.0 SKIN))))]
+            (and @(Loper.Met.hit &wall) (climb! w go way @(Vec.y (Loper.Met.side &wall)) false)))))
+  ; Who hops up a stair meets the front of a step halfway. It is lifted over it, as
+  ; little as it takes, when that is no more than a step.
+  (sig step-up-in-air! (Fn [(Ref (World a)) (Ref Going) (Ref Vec)] Unit))
+  (defn step-up-in-air! [w go way]
+    (unless (or (on go RAMP) (< (magnitude way) 0.0001))
+      (let [wall (try w go (foot go at) &(plus way &(times &(heading way) (* 2.0 SKIN)))) lift SKIN most (+ (rule go step_height) SKIN)]
+        (when (and @(Loper.Met.hit &wall) (<= @(Vec.y (Loper.Met.side &wall)) FACE))
+          (while (<= lift most)
+            (let [above (raised (foot go at) lift) over (try w go &above way)]
+              (if @(Loper.Met.hit &over) (set! lift (+ lift (max SKIN (/ (rule go step_height) 4.0))))
+                (do (foot! go at above) (set! lift (+ most 1.0))))))))))
+  ; Its slide lost speed on something: could it have climbed that from where it was?
+  (sig step-up-again! (Fn [(Ref (World a)) (Ref Going) (Ref Vec) (Ref Vec) (Ref Vec)] Bool))
+  (defn step-up-again! [w go from velocity way]
+    (let [at @(foot go at) v @(foot go velocity) fast (magnitude &(flat velocity))]
+      (if (any (< fast 0.001) (>= (magnitude &(flat &v)) (- fast 0.001)) (= (Corners.length @(Going.sides go)) 0)) false
+        (do (foot! go at @from) (foot! go velocity @velocity)
+            (if (climb! w go way 1.0 true) true
+              (do (foot! go at at) (foot! go velocity v) false))))))
+
+  ; Onto the floor that this push down met.
+  (sig set-on! (Fn [(Ref (World a)) (Ref Going) (Ref Loper.Met)] Bool))
+  (defn set-on! [w go down]
+    (let [drop @(Vec.y (Loper.Met.way down))]
+      (if (any (not @(Loper.Met.hit down)) (not (holds? go (Loper.Met.side down))) (>= drop -0.0001)) false
+        (do (foot! go at (raised (foot go at) drop))
+            (foot! go velocity (flat (foot go velocity)))
+            (snapped! w go)
+            (tell! go rise drop)
+            true))))
+  ; Keeps its feet on a stair that goes down. When it goes down at an angle the body
+  ; still grazes the edge it just left, which looks like a steep slope. Then it moves
+  ; clear of that and looks once more.
+  (sig step-down! (Fn [(Ref (World a)) (Ref Going)] Bool))
+  (defn step-down! [w go]
+    (if (or @(foot go floor) (> @(Vec.y (foot go velocity)) 0.0001)) false
+      (let [fall (vec 0.0 (- 0.0 (rule go step_height)) 0.0) from @(foot go at) down (try w go &from &fall)
+            away (times &(heading &(flat (Loper.Met.side &down))) SKIN)]
+        (cond (set-on! w go &down) true
+              (or (< (magnitude &away) 0.00001) (let [wall (try w go &from &away)] @(Loper.Met.hit &wall))) false
+              (do (foot! go at (plus &from &away))
+                  (let [again (try w go (foot go at) &fall)]
+                    (if (set-on! w go &again) true (do (foot! go at from) false))))))))
+
+  ; --- a tick ----------------------------------------------------------------
+
+  ; Takes from its speed what goes into anything it touched, or it would gather
+  ; speed into a slope and slide off that. The slide did so for a floor it walks on.
+  (sig clip! (Fn [(Ref Going)] Unit))
+  (defn clip! [go]
+    (unless (and @(foot go floor) (on go FLOOR))
+      (for [i 0 (Corners.length @(Going.sides go))]
+        (let [side (Corners.at @(Going.sides go) i)]
+          (when (< (dot (foot go velocity) &side) 0.0) (foot! go velocity (off (foot go velocity) &side)))))))
+  ; The slide itself can bring it down a step, or down on the one it climbed.
+  (sig settle! (Fn [(Ref Going) Float64] Unit))
+  (defn settle! [go from]
+    (let [drop (- from @(Vec.y (foot go at)))]
+      (when (all (> drop 0.0) (<= drop (+ (rule go step_height) SKIN)) @(foot go floor) (>= @(Vec.y (foot go ground)) FLAT))
+        (if (< drop (* 2.0 SKIN)) (tell! go settle drop) (tell! go rise (- 0.0 drop))))))
+
+  (sig move! (Fn [(Ref (World a)) (Ref Going) Float64] Unit))
+  (defn move! [w go dt]
+    (let [from @(foot go at) v @(foot go velocity) way (times &(flat &v) dt)
+          stood (or @(foot go floor) (on? (mine go stood))) climbs (and stood (<= @(Vec.y &v) 0.0))]
+      (if (and climbs (step-up! w go &way)) (mine! go stood 1.0)
+        (do (unless stood (step-up-in-air! w go &way))
+            (Loper.slide! w &(frame-of go) (Going.feet go) dt @(Going.sides go))
+            (clip! go)
+            (if (and climbs (step-up-again! w go &from &v &way)) (mine! go stood 1.0)
+              (do (unless (and stood (step-down! w go)) (settle! go @(Vec.y &from)))
+                  (mine! go stood (if @(foot go floor) 1.0 0.0))))))))
+
+  ; What it is on now. Of what is too steep to stand on it takes the most level side.
+  (sig sort! (Fn [(Ref Going)] Unit))
+  (defn sort! [go]
+    (let [surf (on? (rule go enable_surf)) kind AIR side (vec 0.0 1.0 0.0) best FACE]
+      (do (cond @(foot go floor)
+                  (do (set! side @(foot go ground))
+                      (set! kind (if (and surf (<= @(Vec.y &side) (cos (rule go ramp_angle_threshold)))) RAMP FLOOR)))
+                surf
+                  (for [i 0 (Corners.length @(Going.sides go))]
+                    (let [one (Corners.at @(Going.sides go) i) y @(Vec.y &one)]
+                      (when (> y best) (do (set! best y) (set! side one) (set! kind RAMP)))))
+                ())
+          (mine! go floor_type (cast Float64 kind))
+          (mine! go nx @(Vec.x &side)) (mine! go ny @(Vec.y &side)) (mine! go nz @(Vec.z &side)))))
+
+  ; A tick on its own legs: the rules, the state and the wish, and then the state
+  ; after it and what is told; or nothing, when a row has not its length.
+  (sig walk (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn walk [w rules rule-count state state-count wish wish-count]
+    (if (not (all (= rule-count (Rules.field-count)) (= state-count (State.field-count)) (= wish-count (Wish.field-count))))
+      (do (Numbers.clear! @(World.out w)) @(World.out w))
+      (let [state (going rules state) go &state wish (Wish.read wish) dt @(Wish.dt &wish) push (vec @(Wish.push_x &wish) @(Wish.push_y &wish) @(Wish.push_z &wish))
+            ; Without any height left a jump would still lift the feet out of the bog
+            ; each tick, and the kolver would skate over it.
+            jump (and (on? @(Wish.jump &wish)) (not (and (on? (mine go bog)) (<= @(Pace.jump (Going.pace go)) 0.0))))
+            pressed (and jump (not (on? (mine go held))))
+            jumps (if (and (on? (rule go enable_bhop)) (on? (rule go bhop_buffered_jump))) jump pressed)
+            share (cond (on? (mine go crouched)) (rule go crouch_speed_modifier) (on? @(Wish.sprint &wish)) (rule go sprint_speed_modifier) 1.0)
+            wanted (times &(yawed &(heading &(vec @(Wish.aside &wish) 0.0 (- 0.0 @(Wish.ahead &wish)))) @(Wish.yaw &wish))
+                          (* @(Pace.speed (Going.pace go)) share))
+            standing (on go FLOOR)]
+        (do (tell! go wish_x @(Vec.x &wanted)) (tell! go wish_z @(Vec.z &wanted))
+            (mine! go held (if jump 1.0 0.0)) (mine! go landed 0.0)
+            (jump-in-air! w go pressed)
+            (foot! go velocity (plus (foot go velocity) &push))
+            (when (> @(Vec.y &push) 0.0) (mine! go floor_type 0.0))
+            (unless (on go FLOOR) (foot! go velocity (raised (foot go velocity) (- 0.0 (* (rule go gravity) dt)))))
+            (crouch! w go (on? @(Wish.crouch &wish)))
+            (hurry! go &wanted jumps dt)
+            (limit! go)
+            (move! w go dt)
+            (sort! go)
+            (if (on go FLOOR)
+              (let [under (Natuur.look w &(raised (foot go at) TOP) &(raised (foot go at) (- 0.0 BOTTOM)) WORLD) at (Struck.at &under)]
+                (do (mine! go raise 0.0)                          ; the feet are down now, also for who stands up
+                    (unless standing (mine! go landed 1.0))
+                    (tell! go under (cast Float64 @(Struck.body &under)))
+                    (tell! go under_x @(Vec.x at)) (tell! go under_y @(Vec.y at)) (tell! go under_z @(Vec.z at))))
+              (mine! go bog 0.0))
+            (done w go)))))
+
+  ; A tick in the hands of a ride, which takes it to a place. It is in the air, and
+  ; stops at what is solid. Rows as for `walk`.
+  (sig led (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn led [w rules rule-count state state-count lead lead-count]
+    (if (not (all (= rule-count (Rules.field-count)) (= state-count (State.field-count)) (= lead-count (Lead.field-count))))
+      (do (Numbers.clear! @(World.out w)) @(World.out w))
+      (let [state (going rules state) go &state lead (Lead.read lead) from @(foot go at)
+            met (Loper.push w &(frame-of go) &from &(minus &(vec @(Lead.x &lead) @(Lead.y &lead) @(Lead.z &lead)) &from) true)
+            blocked (> (magnitude (Loper.Met.rest &met)) SLACK) v (vec @(Lead.vx &lead) @(Lead.vy &lead) @(Lead.vz &lead))]
+        (do (mine! go held @(Lead.jump &lead)) (mine! go jumps (rule go air_jumps)) (mine! go bog 0.0) (mine! go stood 0.0)
+            (mine! go landed 0.0)
+            (foot! go floor false)
+            (sort! go)
+            (foot! go at (plus &from (Loper.Met.way &met)))
+            (foot! go velocity (if blocked (off &v (Loper.Met.side &met)) v))
+            (when blocked (tell! go blocked 1.0))
+            (done w go)))))
+
+  ; The ground under its feet is soft, or it is no longer. Who lands in the bog
+  ; keeps a share of the run-up, so that a held jump cannot hop across.
+  (sig wade (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int Bool] (Ptr Numbers.List)))
+  (defn wade [w rules rule-count state state-count soft]
+    (if (not (all (= rule-count (Rules.field-count)) (= state-count (State.field-count))))
+      (do (Numbers.clear! @(World.out w)) @(World.out w))
+      (let [state (going rules state) go &state v @(foot go velocity)]
+        (do (when (and soft (on? (mine go landed)))
+              (foot! go velocity (with-y &(times &v (rule go bog_landing_keep)) @(Vec.y &v))))
+            (mine! go bog (if soft 1.0 0.0))
+            (done w go)))))
+
+  ; How fast it runs now, in metres per second.
+  (sig run-speed (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int] Float64))
+  (defn run-speed [w rules rule-count state state-count]
+    (if (not (and (= rule-count (Rules.field-count)) (= state-count (State.field-count)))) 0.0
+      (let [rules (Rules.read rules) state (State.read state) pace (pace-of &rules &state)] @(Pace.speed &pace)))))

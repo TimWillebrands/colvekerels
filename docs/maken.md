@@ -11,7 +11,7 @@ what is missing.
 
 ## Run from source
 
-You need Godot 4.8, without export templates. The repository includes SUCC,
+You need Godot 4.8, without export templates. The repository includes
 barelymusician and the part of the game that is written in Slarp, as built
 libraries; they load automatically. After a fresh clone, run
 `tools/haal_steam.sh` once: it fetches Valve's Steam library, which is not in the
@@ -173,21 +173,19 @@ may need a restart to show.
 
 ### Movement
 
-Kolvers move with [SUCC](https://bearlikelion.github.io/SUCC/) 0.2.0 (MIT), a
-Quake and Source style controller: bunnyhopping, air strafing, surfing on steep
-slopes, stairs and crouch-jumping. `kolver.gd` extends it and feeds it from the
-brain and our own network streams.
+Kolvers move like in Quake and Source: bunnyhopping, air strafing, surfing on
+steep slopes, stairs and crouch-jumping. The core does it
+(`slarp/kolver/kolver.slarp`), after
+[SUCC](https://bearlikelion.github.io/SUCC/) 0.2.0 (MIT, its licence is beside
+it): each tick `kolver.gd` tells it how the kolver stands and what the brain
+wants, and gets back how it stands then. The body is an upright cylinder, as wide
+and high as the config says. `blik.gd` smooths what is seen of steps and crouches,
+and `kijker.gd` is the camera.
 
-SUCC says how fast a kolver goes, and `core/loper.gd` takes it there. That script
-has the calls of Godot's CharacterBody3D, but the core moves the body
-(`slarp/natuur/loper.slarp`): an upright cylinder, as wide and high as the config
-says.
-
-`kolver_loop.tres` is our tuning. To try another feel, put a preset from
-`addons/SUCC/resources/` (Quake, Half-Life, Quake 2, Half-Life 2, SurfsUp) in
-the `config` property of `kolver.tscn`. The presets put the camera at 2 m; set
-`third_person_distance` for more. The mouse settings in a config do nothing
-here; use `mouse_sensitivity` on the `kolvers` module.
+`kolver_loop.tres` is our tuning. To try another feel, put one from
+`modules/kolvers/lopen/` (Quake, Half-Life, Quake 2, Half-Life 2, SurfsUp) in the
+`config` property of `kolver.tscn`. The mouse is not in it: use
+`mouse_sensitivity` on the `kolvers` module.
 
 `max_air_speed` is 0.762, as in the Quake and Source presets. It caps how
 fast strafing in the air adds speed, and so how fast holding strafe climbs a
@@ -208,9 +206,9 @@ Each tick the local kolver looks at what is under its feet. In the bog:
 - a landing from the air keeps `bog_landing_keep` of its horizontal speed;
 - a blast still throws it out.
 
-`kolver.gd` derives its config in one place, from the base tuning, the bonuses
+The core works out run speed and jump height from the config, the bonuses
 (`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales
-`stop_speed` with the bog too: below it Quake friction takes a fixed bite each
+`stop_speed` with the bog too: below it friction takes a fixed bite each
 tick, and a slow run could not win that back. A deck's top is 0.5 m up and
 `step_height` in `kolver_loop.tres` is 0.55, so a kolver walks onto a deck from
 the square and wades back onto one out of the bog; a stacked deck (1 m more)
@@ -229,7 +227,7 @@ veils twist, part and light up there and close behind it.
 
 **Built pieces move a kolver** through the `kolvers` service: a launcher
 calls `launch_local(change, cancel_fall)`, a zipline hands the kolver to a
-carrier with `carry_local`. While carried, SUCC rests, the kolver goes where
+carrier with `carry_local`. While carried, the kolver goes where
 the carrier says and stops at anything solid, and other peers see it in the
 air.
 The bouwsels module decides when: a kolver in the air catches a rope on its
@@ -241,14 +239,7 @@ kolver in a ladder's `Klim` area takes hold when it walks toward the ladder
 it, and `modules/bouwsels/klim.gd` carries it along the ladders hung in one
 column, with no gravity. A ladder is not solid; X finds it where the
 look meets its `Klim` box. A trap is only a sloped slab under
-its steps (26.6 degrees, a walkable floor for SUCC), so it needs no code.
-
-`addons/SUCC/scripts/succ.gd` is not as released: it extends `core/loper.gd` and
-asks `ctx.physics`. `git diff e096bd0 -- addons/SUCC` shows what is ours; do that
-again after an update, and run the movement tests. Other changes go in
-`kolver.gd`. It overrides two internals of SUCC and, while carried, clears its
-floor contact and keeps its view blending, each marked with the reason. The demo
-folder is left out. The scenes in `addons/SUCC/scenes/` do not move in our game.
+its steps (26.6 degrees, a floor it can walk on), so it needs no code.
 
 ### Building a level
 
@@ -759,11 +750,10 @@ core/        the kernel: small, and meant to stay small
   bus.gd       local events between modules
   kern.gd      the door to the core in slarp/
   natuur.gd    the physics of a match, ctx.physics
-  loper.gd     what walks through them
+  loper.gd     what stands on legs in it
   net/         session, named events, state streams, replicated sets,
 			   host-simulated bodies mirrored on clients
   shell/       the menu, its theme and the view behind it
-addons/SUCC/ the movement controller, on our own physics
 addons/slarp/  the library built from slarp/, and Jolt Physics
 addons/godotsteam/  the bridge to Steam, with its binaries
 addons/barelymusician/  the engine the music plays on, with its binaries
@@ -773,7 +763,7 @@ art/         Crocotile sources, numbered revisions
 slarp/       the core, rules written in Slarp: geesten/ the spirits, regie/
 			 the match directors, torens/ the towers, aanvoer/ the supply,
 			 land/ the ground, natuur/ the physics, ballen/ the balls,
-			 muziek/ the conductor, godot/ the bridge
+			 kolver/ how a kolver moves, muziek/ the conductor, godot/ the bridge
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub

@@ -11,7 +11,7 @@
 (include "torens/torens.slarp")
 (include "land/land.slarp")
 (include "ballen/ballen.slarp")
-(include "natuur/loper.slarp")
+(include "kolver/kolver.slarp")
 
 ; One performance of the music, used by modules/muziek/dirigent.gd.
 (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
@@ -173,8 +173,8 @@
   (shape Vorm.shape! [Int Floats Floats Bytes Float64] Bool)
   (stands Vorm.stands? [Vector3 Float64] Bool))
 
-; The physics of a match and its balls, used by core/natuur.gd and
-; modules/ballen/ballen.gd.
+; The physics of a match, its balls and its kolvers, used by core/natuur.gd,
+; modules/ballen/ballen.gd and modules/kolvers/kolver.gd.
 (Brug.class SlarpPhysics (Natuur.World Ballen.Field) Ballen.create Ballen.destroy
   (open Natuur.open! [Bytes Float64 Float64 Float64] Bool)
   (shape_names Natuur.shape-names [] Text)
@@ -189,12 +189,16 @@
   (sweep Natuur.sweep [Float64 Vector3 Vector3 Int] Float64)
   (overlaps Natuur.overlaps [Floats Int] Floats)
   (flight Natuur.flight [Vector3 Vector3 Float64 Float64 Float64 Float64 Float64] Floats)
-  ; who walks
-  (shove_names Loper.shove-names [] Text)
-  (push Loper.push [Floats Bool] Floats)
-  (stride_names Loper.stride-names [] Text)
-  (slide Loper.slide [Floats] Floats)
-  (snap Loper.snap [Floats] Floats)
+  ; who walks: a tick of a kolver
+  (kolver_rule_names Kolver.rule-names [] Text)
+  (kolver_state_names Kolver.state-names [] Text)
+  (wish_names Kolver.wish-names [] Text)
+  (lead_names Kolver.lead-names [] Text)
+  (told_names Kolver.told-names [] Text)
+  (walk Kolver.walk [Floats Floats Floats] Floats)
+  (led Kolver.led [Floats Floats Floats] Floats)
+  (wade Kolver.wade [Floats Floats Bool] Floats)
+  (run_speed Kolver.run-speed [Floats Floats] Float64)
   ; the balls; `ball` and `tick` give events
   (rule_names Ballen.rule-names [] Text)
   (set_rules Ballen.set-rules! [Floats] Bool)

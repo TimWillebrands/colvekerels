@@ -155,7 +155,8 @@ so that `sample` on a Mac shows where the time goes.
 `slarp/natuur/` is the physics of a match, with Jolt Physics below it. Jolt is a
 library of its own (`addons/slarp/bin/*/libjoltc.*`); nothing else in `slarp/`
 knows it. A `World` has a hole for the rules of what moves in it, as `Match` has:
-`slarp/ballen/` fills it with the balls. `loper.slarp` moves whoever walks.
+`slarp/ballen/` fills it with the balls. `loper.slarp` pushes a body on legs
+through what is solid, and `slarp/kolver/` says where to.
 
 `core/natuur.gd` is the shell. It tells the core which StaticBody3Ds are in the
 tree, so a level is made in the editor as always. Godot's own physics is off in
@@ -165,12 +166,10 @@ Area3D or a RigidBody3D of Godot does nothing in the game: ask `ctx.physics`.
 ## What is in it, and what comes next
 
 In the core: the music's conductor, the spirits, both match directors, the ground
-of a level, the supply, the towers, and the physics with the balls and the
-walking. These are next, each in a folder of its own in `slarp/`:
+of a level, the supply, the towers, and the physics with the balls and how a
+kolver moves. These are next, each in a folder of its own in `slarp/`:
 
-1. **`kolver`**: how a kolver speeds up, jumps, surfs, crouches and climbs a step
-   (SUCC, `addons/SUCC/`), the bog, and what carries it: a zipline, a ladder, a
-   ball.
+1. What carries a kolver: a zipline, a ladder, a ball.
 2. **`slag`**: how a stroke leaves, how a ball grows, when the next may come.
 3. **`streken`**: the tricks of the spirits.
 4. **`aanwas`** and **`schatkist`**: experience, the web, the purse.

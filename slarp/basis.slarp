@@ -204,10 +204,13 @@
   ; (defrow Rules bounce hit_cooldown) defines a struct of Float64 fields.
   ; (Rules.read row) fills one from a row of numbers in that order. The sender
   ; asks for the order with (Rules.names), which gives "(bounce hit_cooldown)".
+  ; (Rules.tell! list &rules) puts them behind a list, in the same order.
   (defndynamic row-fields [names]
     (if (empty? names) '() (append (list (car names) 'Float64) (row-fields (cdr names)))))
   (defndynamic row-reads [names i]
     (if (empty? names) '() (cons `(Pointer.get row %i) (row-reads (cdr names) (+ i 1)))))
+  (defndynamic row-tells [name names]
+    (if (empty? names) '() (cons `(Numbers.push! list @(%(Symbol.concat name '. (car names)) row)) (row-tells name (cdr names)))))
   (defmacro defrow [name :rest names]
     `(do (deftype %name [%@(row-fields names)])
          (defmodule %name
@@ -215,4 +218,6 @@
            (sig names (Fn [] (Ptr Byte)))
            (defn names [] %(str names))
            (sig read (Fn [(Ptr Float64)] %name))
-           (defn read [row] (%(Symbol.concat name '.init) %@(row-reads names 0)))))))
+           (defn read [row] (%(Symbol.concat name '.init) %@(row-reads names 0)))
+           (sig tell! (Fn [(Ptr Numbers.List) (Ref %name)] Unit))
+           (defn tell! [list row] (do %@(row-tells name names)))))))
