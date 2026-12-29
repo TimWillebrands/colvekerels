@@ -176,9 +176,7 @@ func _is_far(towers: Object) -> bool:
 
 
 func _ground(at: Vector3) -> Vector3:
-	var hit := get_world_3d().direct_space_state.intersect_ray(
-			PhysicsRayQueryParameters3D.create(at + Vector3(0.011, 3.0, 0.007), at + Vector3(0.011, -6.0, 0.007), 1))
-	return hit.get("position", at)
+	return ctx.physics.ray(at + Vector3(0.011, 3.0, 0.007), at + Vector3(0.011, -6.0, 0.007)).get("position", at)
 
 
 func _wait(seconds: float) -> void:

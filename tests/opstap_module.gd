@@ -63,7 +63,7 @@ class ArenaStandIn extends RefCounted:
 var _brain := ScriptedBrain.new()
 var _arena := ArenaStandIn.new()
 var _kolvers: Object
-var _me: CharacterBody3D
+var _me: SUCC
 var _failed := false
 
 

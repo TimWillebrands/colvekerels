@@ -16,8 +16,8 @@ var _time := 0.0
 @onready var _rest_y: float = _guest.position.y if _guest != null else 0.0
 
 
-func _work(delta: float) -> void:
-	if _guest == null or headless():
+func _work(_heading: float, _wound: float, delta: float) -> void:
+	if _guest == null:
 		return
 	_time += delta * bob_speed
 	_guest.position.y = _rest_y - bob_metres * maxf(sin(_time), 0.0)

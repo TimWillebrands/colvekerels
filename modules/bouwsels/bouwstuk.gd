@@ -377,9 +377,6 @@ func _ghostly(node: Node, material: Material) -> void:
 	_ghost_material = material
 	if node is CollisionShape3D:
 		(node as CollisionShape3D).disabled = true
-	if node is Area3D:
-		(node as Area3D).monitoring = false
-		(node as Area3D).monitorable = false
 	if node is GeometryInstance3D:
 		var geometry := node as GeometryInstance3D
 		geometry.material_override = material

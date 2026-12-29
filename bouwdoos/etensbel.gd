@@ -3,10 +3,10 @@ class_name Etensbel
 extends Model
 ## The dinner bell of the korps: hit it with a ball and it swings, sounds and
 ## says what is for dinner. Looks only, and every peer sees it for itself. Its
-## origin is the beam it hangs from; it swings toward +Z.
+## origin is the beam it hangs from; it swings toward +Z. modules/ballen looks for
+## it by its group.
 
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
-const Layers = preload("res://core/layers.gd")
 const Metsel = preload("res://bouwdoos/metsel.gd")
 
 ## What it says, one after the other.
@@ -35,9 +35,15 @@ var _said := 0
 
 
 func _init() -> void:
+	add_to_group(&"balbel")
 	solid = false
 	if model == null:
 		model = load("res://modellen/korps_klok.glb")
+
+
+## Where a ball strikes it.
+func ear() -> Vector3:
+	return global_transform * Vector3(0.0, -0.9, 0.0)
 
 
 ## Struck: also for tests.
@@ -75,17 +81,6 @@ func _rebuild() -> void:
 	if not is_inside_tree() or model == null:
 		return
 	_bell = get_child(0, true) as Node3D
-	var ear := Area3D.new()
-	ear.collision_layer = 0
-	ear.collision_mask = Layers.BODY
-	var shape := CollisionShape3D.new()
-	var ball := SphereShape3D.new()
-	ball.radius = reach
-	shape.shape = ball
-	shape.position = Vector3.DOWN * 0.9
-	ear.add_child(shape)
-	if not Engine.is_editor_hint():
-		ear.body_entered.connect(func(_body: Node3D) -> void: strike())
 	_line = Label3D.new()
 	_line.font_size = 60
 	Opschrift.dress(_line)
@@ -97,6 +92,6 @@ func _rebuild() -> void:
 	_voice.stream = sound
 	_voice.unit_size = 14.0
 	_voice.max_distance = 90.0
-	for part: Node in [ear, _line, _voice]:
+	for part: Node in [_line, _voice]:
 		part.set_meta(Kit.MARK, true)
 		add_child(part, false, Node.INTERNAL_MODE_BACK)

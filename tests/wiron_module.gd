@@ -49,11 +49,7 @@ func _step(from: float, x: int, z: int) -> float:
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.3
 	shape.height = 1.2
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.collision_mask = Layers.WORLD
-	query.transform.origin = Vector3(x, floor_ + 1.25, z)
-	return NAN if not get_viewport().world_3d.direct_space_state.intersect_shape(query, 1).is_empty() else floor_
+	return floor_ if ctx.physics.overlaps(shape, Transform3D(Basis.IDENTITY, Vector3(x, floor_ + 1.25, z))).is_empty() else NAN
 
 
 ## Every floor one can walk to. `until`: stops at the first dry floor in it.

@@ -28,7 +28,7 @@ func _module_setup() -> void:
 	_sync = SyncedBodies.new()
 	_sync.name = "Sync"
 	add_child(_sync)
-	_sync.configure(ctx.net, self, &"kegels", _make, send_hz, true)
+	_sync.configure(ctx, self, &"kegels", _make, send_hz, true)
 	ctx.net.on_event(&"kegels:reset", _host_on_reset)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
 	ctx.provide(&"pins", self)

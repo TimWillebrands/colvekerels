@@ -14,7 +14,6 @@ extends "res://core/module.gd"
 
 const InputUtil = preload("res://core/input_util.gd")
 const Pad = preload("res://core/pad.gd")
-const Layers = preload("res://core/layers.gd")
 
 @export var max_charges := 3
 ## Show this module's own charge counter. Off when another HUD draws it.
@@ -106,8 +105,7 @@ func _host_on_request(sender: int, data: Variant) -> void:
 	direction = direction.normalized()
 	var eye: Vector3 = found
 	var point := eye + direction * ray_length
-	var query := PhysicsRayQueryParameters3D.create(eye, point, Layers.WORLD)
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var hit := ctx.physics.ray(eye, point)
 	if not hit.is_empty():
 		point = hit["position"]
 	ctx.net.broadcast(&"knal:boom", {

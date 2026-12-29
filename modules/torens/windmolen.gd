@@ -39,68 +39,32 @@ extends "res://modules/torens/toren.gd"
 ## Colour of the streaks and the ring.
 @export var wind_color := Color(0.96, 0.93, 0.84, 0.75)
 
-var _cooldown := 1.0
 var _spin := 0.0
-var _windup_left := -1.0
 
 @onready var _sails: Node3D = get_node_or_null(^"Wieken")
 
 
+func craft() -> Craft:
+	return Craft.GUSTS
+
+
 func _on_finished() -> void:
 	_spin = idle_spin
-	_cooldown = 0.5
 
 
-func _work(delta: float) -> void:
-	if _windup_left > 0.0:
-		_windup_left -= delta
-		var wound := 1.0 - clampf(_windup_left / maxf(windup_seconds, 0.01), 0.0, 1.0)
+func _work(_heading: float, wound: float, delta: float) -> void:
+	if wound >= 0.0:
 		_spin = lerpf(_spin, idle_spin + (gust_spin * 0.5) * wound, 1.0 - exp(-6.0 * delta))
-		if _windup_left <= 0.0:
-			_gust()
 	else:
 		_spin = lerpf(_spin, idle_spin, 1.0 - exp(-spin_settle * delta))
 	if _sails != null:
 		_sails.rotate_object_local(Vector3.BACK, -_spin * delta)
 
-	if not is_host() or _windup_left > 0.0:
-		return
-	_cooldown = maxf(_cooldown - delta * stat("tempo", 1.0), -delta)
-	if _cooldown > 0.0:
-		return
-	var service := mobs()
-	if service == null:
-		return
-	var caught: Array = service.in_range(ground_point(), reach())
-	if caught.is_empty():
-		return
-	_cooldown += interval
-	torens.host_act(self, -1, windup_seconds)
 
-
-func play_act(_target: int, _target_pos: Vector3, delay: float) -> void:
-	_windup_left = maxf(delay, 0.001)
-
-
-func _gust() -> void:
-	_windup_left = -1.0
+func play_effect(reach: float) -> void:
 	_spin = gust_spin
-	var radius := reach()
-	torens.announce_fired(self, ground_point())
-	if is_host():
-		var service := mobs()
-		if service != null:
-			var metres := push_metres * maxf(1.0 + torens.kind_bonus(self, "kracht"), 0.0)
-			var hurt := stat("schade", damage)
-			for id: int in service.in_range(ground_point(), radius):
-				if service.has_method("push"):
-					service.push(id, metres, builder)
-				if gust_slow_factor < 1.0 and service.has_method("slow"):
-					service.slow(id, gust_slow_factor, gust_slow_seconds)
-				if hurt > 0.0:
-					torens.host_damage(self, id, hurt)
 	if not headless():
-		_burst(radius)
+		_burst(reach)
 
 
 ## Streaks flying out from the mill to the edge of its reach, and a ring on
@@ -115,7 +79,7 @@ func _burst(radius: float) -> void:
 	holder.top_level = true
 	holder.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(holder)
-	holder.global_transform = Transform3D(Basis.IDENTITY, ground_point())
+	holder.global_transform = Transform3D(Basis.IDENTITY, global_position)
 	var tween := holder.create_tween()
 	tween.set_parallel(true)
 	var streak_mesh := BoxMesh.new()

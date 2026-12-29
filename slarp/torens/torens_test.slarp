@@ -1,0 +1,343 @@
+; tools/bouw_slarp.sh runs these before every build. They play the part of the
+; shell: they give the spirits, and answer what the core asks for.
+(include "../basis.slarp")
+(include "torens.slarp")
+
+(use Basis Toren)
+
+(defn near? [a b] (< (abs (- a b)) 0.001))
+(defmacro raw [row] `(Array.unsafe-raw &%row))
+; Runs the body with w, a new town, and `log`, for what it tells.
+(defmacro in-town [w log body]
+  `(let [p (Torens.create) town (Pointer.get p 0) %w &town %log (Numbers.make 64)]
+     (let [answer (do (set-up %w) %body)] (do (Pointer.set! p 0 town) (Torens.destroy p) (Numbers.free %log) answer))))
+
+; --- the shell ---------------------------------------------------------------
+
+; Four kinds without bonuses, one for each craft: kind and craft have one number.
+(sig set-up (Fn [(Ref Torens.Town)] Unit))
+(defn set-up [w]
+  (let [rules [6.0 1.0 0.3 0.3 20.0 0.4 1.0 0.7 0.25 0.5 1.0] kind [0.0 0.0 0.0 0.0]]
+    (do (Torens.set-rules! w true (raw rules) 11)
+        (for [i 0 4] (do (Torens.set-kind! w i (raw kind) 4) ())))))
+
+; Tower `id` of player 1 at x, 0, 0. It holds 10 shots of 15, reaches 10 metres
+; and eats stof 1. A `load` below 0 is a new one, which takes 2 seconds.
+(sig put! (Fn [(Ref Torens.Town) Int Float64 Int (Ptr Float64) Float64] Bool))
+(defn put! [w id x what work load]
+  (let [ready (if (< load 0.0) 0.0 1.0)
+        birth [(cast Float64 id) (cast Float64 what) 1.0 x 0.0 0.0 0.0 1.0 2.0 (- 2.0 (* 2.0 ready)) ready 0.0 0.0 load 0.0
+               1.0 0.0 1.0 0.0 1.0 0.0 0.0 0.5]
+        body [1.0 2.0 10.0 5.0 3.0 2.0 0.5 0.4]]
+    (Torens.add! w (raw birth) 23 (raw body) 8 what work (craft-width what))))
+; One shot a second of 10 damage, 0.2 seconds after it said so, 20 metres a
+; second, not nearer than 3 metres. The rest is what a test is about.
+(sig shooter! (Fn [(Ref Torens.Town) Int Float64 Float64 Float64 Float64 Float64 Float64] Bool))
+(defn shooter! [w id x turn jumps chill splash load]
+  (let [work [10.0 1.0 0.2 turn 5.0 3.0 jumps 4.0 0.5 chill 2.0 splash 0.5 20.0 0.0]] (put! w id x SHOOTS (raw work) load)))
+(defn plain! [w id x] (shooter! w id x 100.0 0.0 1.0 0.0 10.0))
+
+(sig keep! (Fn [(Ptr Numbers.List) (Ptr Numbers.List)] Unit))
+(defn keep! [log events] (for [i 0 (Numbers.length events)] (Numbers.push! log (Numbers.at events i))))
+; Ticks of 0.05 seconds with the same spirits. Everything told goes in `log`.
+(sig run! (Fn [(Ref Torens.Town) (Ptr Numbers.List) Int Bool (Ptr Float64) Int] Unit))
+(defn run! [w log ticks host row count]
+  (let [now (Numbers.make 64) looks false]
+    (do (for [tick 0 ticks]
+          (do (Numbers.clear! now)
+              (keep! now (Torens.step! w 0.05 host row count))
+              (set! looks true)
+              (while looks
+                (do (set! looks false)
+                    (for [i 0 (/ (Numbers.length now) 10)]
+                      (let [e (Pointer.add (Numbers.data now) (* 10 i)) what (cast Int (Pointer.get e 0)) id (cast Int (Pointer.get e 1))]
+                        (cond (= what Torens.LOOK) (set! looks true)
+                              (= what Torens.READY) (do (Torens.finish! w id) ())
+                              (= what Torens.ACT)
+                                (keep! log (Torens.acted! w id (cast Int (Pointer.get e 2)) (Pointer.get e 4) (Pointer.get e 5) (Pointer.get e 6)
+                                             (Pointer.get e 7) (cast Int (Pointer.get e 3)) (Pointer.get e 8) (Pointer.get e 9)))
+                              ())))
+                    (keep! log now)
+                    (Numbers.clear! now)
+                    (when looks (keep! now (Torens.go-on! w row count)))))))
+        (Numbers.free now))))
+
+; Number n of the nth event of this kind in the log, counted from 0, or -99.
+(sig told (Fn [(Ptr Numbers.List) Int Int Int] Float64))
+(defn told [log what nth n]
+  (let [found -99.0 seen 0]
+    (do (for [i 0 (/ (Numbers.length log) 10)]
+          (when (= (Numbers.at log (* 10 i)) (cast Float64 what))
+            (do (when (= seen nth) (set! found (Numbers.at log (+ n (* 10 i))))) (set! seen (+ seen 1)))))
+        found)))
+(sig count-of (Fn [(Ptr Numbers.List) Int] Int))
+(defn count-of [log what]
+  (let [count 0]
+    (do (for [i 0 (/ (Numbers.length log) 10)] (when (= (Numbers.at log (* 10 i)) (cast Float64 what)) (set! count (+ count 1)))) count)))
+; Number n of the state of a tower, in the order of Torens.State.
+(defn state [w id n] (Numbers.at (Torens.state-of w id) n))
+(def LOAD 4) (def ROOM 5) (def AWAKE 7) (def EMPTY 8)
+
+; --- coming, building, going -------------------------------------------------
+
+(defn test-a-wrong-row-is-refused []
+  (in-town w log
+    (let [row [1.0 2.0 3.0]]
+      (all (not (Torens.set-rules! w true (raw row) 3)) (not (Torens.set-team! w (raw row) 3))
+           (not (Torens.set-player! w 1 (raw row) 3)) (not (Torens.set-kind! w 0 (raw row) 3))
+           (= (Torens.spot w (raw row) 3) -1) (= (Torens.ground w (raw row) 3) -1)
+           (not (put! w 1 0.0 7 (raw row) 1.0))
+           (plain! w 1 0.0) (not (plain! w 1 5.0))                           ; an id twice
+           (= (Numbers.length (Torens.state-of w 2)) 0)))))
+
+(defn test-a-tower-is-built-by-the-host []
+  (in-town w log
+    (let [none [0.0]]
+      (do (shooter! w 1 0.0 100.0 0.0 1.0 0.0 -1.0)
+          (run! w log 20 false (raw none) 0)
+          (let [half (Numbers.at (Torens.view w) 1) early (state w 1 0)]
+            (do (run! w log 30 false (raw none) 0)
+                (let [client (count-of log Torens.READY) waits (state w 1 0)]
+                  (do (run! w log 5 true (raw none) 0)
+                      (all (near? half 0.5) (near? early 0.0) (= client 0) (near? waits 0.0)
+                           (= (count-of log Torens.READY) 1) (near? (state w 1 0) 1.0) (near? (state w 1 LOAD) 10.0)
+                           (not (Torens.finish! w 1)))))))))))
+
+; --- food and sleep ----------------------------------------------------------
+
+(defn test-what-a-feed-is-worth []
+  (in-town w log
+    (let [bonus [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 3.0]]
+      (do (plain! w 1 0.0)
+          (Torens.set-player! w 1 (raw bonus) 9)
+          (let [other (Numbers.length (Torens.feed w 1 2 1.0 1 false)) near (Numbers.at (Torens.feed w 1 1 1.0 1 false) 2)
+                ball (Torens.feed w 1 1 1.0 1 true) shots (Numbers.at ball 0) holds (Numbers.at ball 1) glow (Numbers.at ball 2)
+                most (Numbers.at (Torens.feed w 1 1 3.0 1 false) 1)]
+            (do (Torens.fed! w 1 13.0 0.0)                                   ; no room for half a ball
+                (let [full (Numbers.length (Torens.feed w 1 1 1.0 1 false))]
+                  (do (Torens.fed! w 1 12.5 0.0)
+                      (all (= other 0) (near? near 0.0) (near? shots 5.0) (near? holds 15.0) (near? glow 3.0) (near? most 15.0)
+                           (= full 0) (near? (Numbers.at (Torens.feed w 1 1 1.0 1 false) 0) 2.5))))))))))
+
+; Its last shot leaves only once it is fed again, as always in this game.
+(defn test-an-empty-tower-hungers []
+  (in-town w log
+    (let [one [7.0 5.0 1.0 0.0 1.0]]
+      (do (shooter! w 1 0.0 100.0 0.0 1.0 0.0 2.0)
+          (run! w log 100 true (raw one) 5)
+          (let [acts (count-of log Torens.ACT) left (count-of log Torens.LEFT) id (Numbers.at (Torens.hungry w) 0)]
+            (do (Torens.fed! w 1 5.0 0.0)
+                (run! w log 5 true (raw one) 5)
+                (all (= acts 2) (= left 1) (near? id 1.0) (= (count-of log Torens.HUNGRY) 1) (> (count-of log Torens.LEFT) 1)
+                     (= (Numbers.length (Torens.hungry w)) 0))))))))
+
+(defn test-need-keeps-an-empty-tower-going []
+  (in-town w log
+    (let [one [7.0 5.0 1.0 0.0 1.0] bonus [0.0 0.0 0.0 0.0 0.0 0.0 0.5 0.0 0.0]]
+      (do (shooter! w 1 0.0 100.0 0.0 1.0 0.0 0.0)
+          (Torens.set-player! w 1 (raw bonus) 9)
+          (run! w log 170 true (raw one) 5)
+          ; at half its speed: after 0.6, 2.6, 4.6, 6.6 and 8.6 seconds
+          (all (near? (state w 1 EMPTY) 1.0) (near? (state w 1 AWAKE) 1.0) (= (count-of log Torens.ACT) 4))))))
+
+(defn test-without-supply-nobody-eats []
+  (in-town w log
+    (let [one [7.0 5.0 1.0 0.0 1.0] rules [6.0 1.0 0.3 0.3 20.0 0.4 1.0 0.7 0.25 0.5 1.0]]
+      (do (Torens.set-rules! w false (raw rules) 11)
+          (shooter! w 1 0.0 100.0 0.0 1.0 0.0 0.0)
+          (run! w log 50 true (raw one) 5)
+          (all (> (count-of log Torens.ACT) 1) (= (count-of log Torens.HUNGRY) 0) (= (Numbers.length (Torens.feed w 1 1 1.0 1 false)) 0))))))
+
+(defn test-a-tower-sleeps []
+  (in-town w log
+    (let [one [7.0 5.0 1.0 0.0 1.0]]
+      (do (plain! w 1 0.0)
+          (Torens.slept! w 1 2.0) (Torens.slept! w 1 1.0)                    ; the longest counts
+          (let [again (Torens.drowsy? w 1 1.0) longer (Torens.drowsy? w 1 3.0) awake (state w 1 AWAKE)]
+            (do (run! w log 38 true (raw one) 5)
+                (let [quiet (count-of log Torens.ACT)]
+                  (do (run! w log 15 true (raw one) 5)
+                      (all (not again) longer (near? awake 0.0) (= quiet 0) (= (count-of log Torens.ACT) 1))))))))))
+
+; --- bonuses and money -------------------------------------------------------
+
+; Damage +20% of the player, +30% of the team and +10% of the kind, and +100% on
+; the tower built last. Reach -95% leaves a tenth.
+(defn test-bonuses-add-up []
+  (in-town w log
+    (let [one [7.0 5.0 1.0 0.0 1.0  8.0 15.0 1.0 0.0 1.0]
+          mine [0.2 0.0 0.0 0.2 1.0 1.0 0.0 1.0 0.0] team [0.3 0.0 0.0 1.0 0.0 0.0 0.0] kind [0.1 0.0 0.0 0.0] far [0.0 -0.95 0.0 0.0]]
+      (do (plain! w 1 0.0) (plain! w 2 10.0)
+          (Torens.set-player! w 1 (raw mine) 9) (Torens.set-team! w (raw team) 7) (Torens.set-kind! w SHOOTS (raw kind) 4)
+          (run! w log 18 true (raw one) 10)
+          (let [older (told log Torens.HURT 0 7) newest (told log Torens.HURT 1 7) room (state w 1 ROOM) mouth (state w 1 9)]
+            (do (Torens.set-kind! w SHOOTS (raw far) 4)
+                (all (near? older 16.0) (near? newest 26.0) (near? room 30.0) (near? mouth 2.0)
+                     (near? (Torens.reach-of w 1) 1.0) (near? (Torens.reach-for w 10.0 SHOOTS 1) 1.0) (near? (Torens.reach-for w 10.0 9 1) 10.0)
+                     (= (Torens.price w 100 1) 80) (= (Torens.price w 100 2) 100) (near? (Torens.building-seconds w 6.0 1) 3.0)
+                     (= (Torens.refund w 90) 63))))))))
+
+; --- shooting ----------------------------------------------------------------
+
+; 7 is furthest along the road in reach, 5 is too near, and 6 too far away.
+(defn test-it-takes-the-one-furthest-along []
+  (in-town w log
+    (let [some [4.0 5.0 1.0 0.0 10.0  5.0 2.0 1.0 0.0 90.0  6.0 0.0 1.0 11.0 80.0  7.0 0.0 1.0 6.0 20.0]]
+      (do (plain! w 1 0.0)
+          (run! w log 10 true (raw some) 20)
+          (all (= (count-of log Torens.ACT) 1) (near? (told log Torens.ACT 0 2) 7.0) (near? (told log Torens.ACT 0 9) 9.0))))))
+
+; A quarter turn at 1 radian a second, less the 5 degrees it may be off.
+(defn test-its-head-turns-first []
+  (in-town w log
+    (let [one [7.0 5.0 1.0 0.0 1.0]]
+      (do (shooter! w 1 0.0 1.0 0.0 1.0 0.0 10.0)
+          (run! w log 29 true (raw one) 5)
+          (let [early (count-of log Torens.ACT) looks (Numbers.at (Torens.view w) 3)]
+            (do (run! w log 2 true (raw one) 5)
+                (all (= early 0) (near? looks 1.45) (= (count-of log Torens.ACT) 1))))))))
+
+(defn test-a-client-never-acts []
+  (in-town w log
+    (let [one [7.0 5.0 1.0 0.0 1.0]]
+      (do (plain! w 1 0.0)
+          (run! w log 40 false (raw one) 5)
+          (let [alone (count-of log Torens.ACT)]
+            (do (Torens.acted! w 1 7 5.0 1.0 0.0 0.2 3 40.0 6.0)
+                (run! w log 12 false (raw one) 5)
+                ; the shot flies and lands, and hurts nobody
+                (all (= alone 0) (= (count-of log Torens.LEFT) 1) (= (count-of log Torens.LANDED) 1) (= (count-of log Torens.HURT) 0)
+                     (near? (state w 1 LOAD) 6.0) (near? (state w 1 2) 3.0) (near? (state w 1 3) 40.0))))))))
+
+; The muzzle is half a metre in front of the middle, so 4.5 metres take 0.225 seconds.
+(defn test-a-shot-hurts-when-it-lands []
+  (in-town w log
+    (let [two [7.0 5.0 1.0 0.0 2.0  8.0 6.0 1.0 0.0 1.0]]
+      (do (shooter! w 1 0.0 100.0 0.0 0.6 2.0 10.0)
+          (run! w log 1 true (raw two) 10)                                   ; its head turns
+          (Torens.acted! w 1 7 5.0 1.0 0.0 0.05 0 0.0 10.0)
+          (run! w log 1 true (raw two) 10)
+          (let [flying (Torens.flying w) from (told log Torens.LEFT 0 7)]
+            (do (run! w log 4 true (raw two) 10)
+                (let [early (count-of log Torens.HURT)]
+                  (do (run! w log 1 true (raw two) 10)
+                      (all (= flying 1) (near? from 0.5) (= early 0)
+                           (near? (told log Torens.HURT 0 1) 7.0) (near? (told log Torens.HURT 0 7) 10.0) (near? (told log Torens.HURT 0 9) 1.0)
+                           (near? (told log Torens.CHILLED 0 7) 0.6) (near? (told log Torens.CHILLED 0 8) 2.0)
+                           ; whoever stands beside it gets a share, and no chill
+                           (near? (told log Torens.HURT 1 1) 8.0) (near? (told log Torens.HURT 1 7) 5.0)
+                           (= (count-of log Torens.CHILLED) 1) (= (Torens.flying w) 0))))))))))
+
+(defn test-the-oath-gives-every-shot-a-bit []
+  (in-town w log
+    (let [two [7.0 5.0 1.0 0.0 2.0  8.0 6.0 1.0 0.0 1.0] team [0.0 0.0 0.0 0.0 0.0 0.0 0.1]]
+      (do (plain! w 1 0.0) (Torens.set-team! w (raw team) 7)
+          (run! w log 18 true (raw two) 10)
+          (all (near? (told log Torens.CHILLED 0 7) 0.9) (near? (told log Torens.CHILLED 0 8) 2.0)
+               (near? (told log Torens.HURT 1 1) 8.0) (near? (told log Torens.HURT 1 7) 5.0))))))
+
+; From 7 to 8, the nearest, to 9, and not back; 10 is one jump too many.
+(defn test-lightning-jumps []
+  (in-town w log
+    (let [row [7.0 5.0 1.0 0.0 9.0  8.0 7.0 1.0 0.0 1.0  9.0 10.0 1.0 0.0 1.0  10.0 13.0 1.0 0.0 1.0]]
+      (do (shooter! w 1 0.0 100.0 2.0 1.0 0.0 10.0)
+          (run! w log 18 true (raw row) 20)
+          (all (= (count-of log Torens.HURT) 3) (= (count-of log Torens.JUMPED) 3)
+               (near? (told log Torens.HURT 0 7) 10.0) (near? (told log Torens.HURT 0 9) 0.0)
+               (near? (told log Torens.HURT 1 1) 8.0) (near? (told log Torens.HURT 1 7) 5.0)
+               (near? (told log Torens.HURT 2 1) 9.0) (near? (told log Torens.HURT 2 7) 2.5))))))
+
+; After a hit the core waits for the spirits as they are then: the tower does not
+; act on the one that its shot just beat.
+(defn test-nobody-shoots-at-who-is-just-beaten []
+  (in-town w log
+    (let [one [7.0 5.0 1.0 0.0 1.0] none [0.0] beaten -1 after -1]
+      (do (plain! w 1 0.0) (plain! w 2 1.0)
+          (run! w log 5 true (raw one) 5)
+          (Torens.acted! w 1 7 5.0 1.0 0.0 0.01 0 0.0 10.0)
+          (while (< beaten 0)
+            (let [events (Torens.step! w 0.05 true (raw one) 5)]
+              (when (> (count-of events Torens.HURT) 0)
+                (do (set! beaten (count-of events Torens.LOOK))
+                    (Torens.dealt! w 1 10.0 4.0 0.0)
+                    (set! after (count-of (Torens.go-on! w (raw none) 0) Torens.ACT))))))
+          (all (= beaten 1) (= after 0) (near? (state w 1 2) 1.0) (near? (state w 1 3) 4.0))))))
+
+; A shot lands as it left, also when its tower is sold; a shot that was only
+; announced goes with the tower.
+(defn test-a-shot-outlives-its-tower []
+  (in-town w log
+    (let [one [7.0 5.0 1.0 0.0 1.0]]
+      (do (plain! w 1 0.0) (plain! w 2 0.0)
+          (Torens.acted! w 1 7 5.0 1.0 0.0 0.05 0 0.0 10.0) (Torens.acted! w 2 7 5.0 1.0 0.0 0.5 0 0.0 10.0)
+          (run! w log 1 true (raw one) 5)
+          (Torens.remove! w 1) (Torens.remove! w 2)
+          (run! w log 20 true (raw one) 5)
+          (all (= (count-of log Torens.LEFT) 1) (= (count-of log Torens.HURT) 1) (near? (told log Torens.HURT 0 7) 10.0)
+               (near? (told log Torens.HURT 0 9) 0.0) (= (Numbers.length (Torens.view w)) 0))))))
+
+; --- mills and beacons -------------------------------------------------------
+
+(defn test-a-gust-reaches-everybody []
+  (in-town w log
+    (let [row [7.0 5.0 1.0 0.0 2.0  8.0 0.0 1.0 1.0 1.0  9.0 0.0 1.0 11.0 1.0] work [2.0 1.5 4.0 0.3 0.7 1.0]]
+      (do (put! w 1 0.0 GUSTS (raw work) 10.0)
+          (run! w log 13 true (raw row) 15)
+          (let [winding (Numbers.at (Torens.view w) 4) early (count-of log Torens.GUSTED)]
+            (do (run! w log 5 true (raw row) 15)
+                (all (> winding 0.0) (= early 0) (= (count-of log Torens.ACT) 1) (near? (told log Torens.ACT 0 2) -1.0)
+                     (= (count-of log Torens.GUSTED) 1) (near? (told log Torens.GUSTED 0 7) 10.0)
+                     (= (count-of log Torens.PUSHED) 2) (near? (told log Torens.PUSHED 0 7) 1.5) (near? (told log Torens.PUSHED 1 1) 8.0)
+                     (= (count-of log Torens.CHILLED) 2) (= (count-of log Torens.HURT) 2) (near? (told log Torens.HURT 1 7) 4.0))))))))
+
+(defn test-a-beacon-burns-who-is-near []
+  (in-town w log
+    (let [row [7.0 5.0 1.0 0.0 2.0  9.0 0.0 1.0 11.0 1.0] far [9.0 0.0 1.0 11.0 1.0] work [1.0 6.0 2.0] kind [0.0 0.0 0.0 0.5]]
+      (do (put! w 1 0.0 BURNS (raw work) 10.0)
+          (Torens.set-kind! w BURNS (raw kind) 4)
+          (run! w log 40 true (raw far) 5)
+          (let [idle (count-of log Torens.ACT)]
+            (do (run! w log 2 true (raw row) 10)
+                (all (= idle 0) (= (count-of log Torens.FLARED) 1) (= (count-of log Torens.BURNED) 1)
+                     (near? (told log Torens.BURNED 0 1) 7.0) (near? (told log Torens.BURNED 0 7) 6.0) (near? (told log Torens.BURNED 0 8) 3.0))))))))
+
+; --- where one may stand -----------------------------------------------------
+
+; Asks for a place of radius 1 and price 50, 10 metres beside the only tower.
+(sig may (Fn [(Ref Torens.Town) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Int))
+(defn may [w x unlocked coins away late road ban roof]
+  (let [row [x 0.0 0.0 1.0 50.0 1.0 unlocked coins away late road ban roof]] (Torens.spot w (raw row) 13)))
+
+; Each line mends the first thing that was wrong with the one before.
+(defn test-why-not-here []
+  (in-town w log
+    (do (plain! w 1 0.0)
+        (all (= (may w 2.0 0.0 49.0 7.0 0.0 1.3 1.0 0.0) Bouwplaats.LOCKED)
+             (= (may w 2.0 1.0 49.0 7.0 0.0 1.3 1.0 0.0) Bouwplaats.POOR)
+             (= (may w 2.0 1.0 50.0 7.0 0.0 1.3 1.0 0.0) Bouwplaats.FAR)
+             (= (may w 2.0 1.0 50.0 7.0 1.0 1.3 1.0 0.0) Bouwplaats.ROAD)       ; a guest may be a metre further
+             (= (may w 2.0 1.0 50.0 6.0 0.0 1.3 1.0 1.0) Bouwplaats.BANNED)     ; on a roof the road is no matter
+             (= (may w 2.0 1.0 50.0 6.0 0.0 1.4 1.1 0.0) Bouwplaats.CROWDED)
+             (= (may w 2.4 1.0 50.0 6.0 0.0 1.4 1.1 0.0) Bouwplaats.FINE)))))
+
+; The ground: feeler 2 meets something else than the rest.
+(sig lies (Fn [(Ref Torens.Town) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Int))
+(defn lies [w hit y up tower road roof solid kolver]
+  (let [row [1.0 2.0 1.0 0.0  1.0 2.0 1.0 0.0  hit y up tower  1.0 2.0 1.0 0.0  1.0 2.0 1.0 0.0  road roof solid kolver]]
+    (Torens.ground w (raw row) 24)))
+(defn test-why-not-on-this-ground []
+  (in-town w log
+    (all (= (lies w 0.0 2.5 0.9 1.0 0.5 0.0 1.0 1.0) Bouwplaats.NO-GROUND)
+         (= (lies w 1.0 2.5 0.9 1.0 0.5 0.0 1.0 1.0) Bouwplaats.CROWDED)
+         (= (lies w 1.0 2.5 0.9 0.0 0.5 0.0 1.0 1.0) Bouwplaats.STEEP)
+         (= (lies w 1.0 2.5 1.0 0.0 0.5 0.0 1.0 1.0) Bouwplaats.UNEVEN)
+         (= (lies w 1.0 2.3 1.0 0.0 0.5 0.0 1.0 1.0) Bouwplaats.ROOF)
+         (= (lies w 1.0 2.3 1.0 0.0 0.5 1.0 1.0 1.0) Bouwplaats.SOMETHING)
+         (= (lies w 1.0 2.3 1.0 0.0 1.5 0.0 0.0 1.0) Bouwplaats.SOMEBODY)
+         (= (lies w 1.0 2.3 1.0 0.0 1.5 0.0 0.0 0.0) Bouwplaats.FINE))))
+
+(defn test-the-feelers-stand-in-the-footprint []
+  (in-town w log
+    (let [l (Torens.feelers w 3.0 1.0 4.0 1.0) far (* 0.85 (sqrt 0.5))]
+      (all (= (Numbers.length l) 15) (near? (Numbers.at l 0) 3.0) (near? (Numbers.at l 2) 4.0)
+           (near? (Numbers.at l 3) (+ 3.0 far)) (near? (Numbers.at l 4) 1.0) (near? (Numbers.at l 5) (+ 4.0 far))))))

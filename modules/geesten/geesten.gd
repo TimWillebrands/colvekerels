@@ -133,7 +133,6 @@ extends "res://core/module.gd"
 ## from the front. From the side, from behind, from above and from anything
 ## with no direction (an impact, fire, lightning) it takes all.
 
-const Layers = preload("res://core/layers.gd")
 const Geest = preload("res://modules/geesten/geest.gd")
 const Soort = preload("res://modules/geesten/geest_soort.gd")
 
@@ -769,9 +768,6 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	geest.visible = false
 	geest.name = "Geest%d" % id
 	add_child(geest)
-	geest.raak.collision_layer = Layers.MOB
-	geest.raak.collision_mask = 0
-	geest.raak.monitoring = false
 	_keep_roads()
 	var strays: Vector3 = data.get("st", Vector3.ZERO)
 	_core.set_kind(_kinds.find(soort), Kern.row(soort, _core.kind_names()))

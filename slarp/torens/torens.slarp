@@ -1,0 +1,681 @@
+; All towers of a match and their shots in the air. The head of
+; modules/torens/torens.gd explains the rules of the game, toren.slarp has those
+; of one tower and bouwplaats.slarp where one may stand.
+;
+; Each tick every peer calls `step!` with the spirits as it sees them. The core
+; goes through the shots and then the towers. After something that may have
+; changed the spirits (a hit, a gust) it stops with the event LOOK, and the shell
+; calls `go-on!` with the spirits as they are then: no tower shoots at one that
+; a shot in the same tick beat.
+;
+; Only the host lets a tower act. That is the event ACT, which the shell sends to
+; everybody; every peer, the host too, answers it with `acted!`.
+;
+; Events have ten numbers each: see `tell!`. On a peer that is not the host none
+; of them hurts.
+(include "../basis.slarp")
+(include "toren.slarp")
+(include "bouwplaats.slarp")
+
+(defmodule Torens
+  (use Basis Toren)
+
+  (deftype PlayerBonus [peer Int bonus Player])
+  (deftype Seen [id Int pos Vec way Float64])                        ; a spirit, and how far along its road
+  ; A tower that said it shoots, and does so after `left` seconds.
+  (deftype Due [tower Int spirit Int left Float64 pos Vec])
+  ; A shot in the air. Its numbers are those of the moment it left, so it lands
+  ; the same when its tower is sold meanwhile. It follows its spirit.
+  (deftype Shot [
+    id Int tower Int kind Int by Int spirit Int
+    from Vec aim Vec flown Float64 seconds Float64 arc Float64
+    damage Float64 chill Float64 chill-seconds Float64 splash Float64 splash-share Float64
+    jumps Int jump-range Float64 jump-share Float64])
+
+  (list-of Players PlayerBonus) (list-of Kinds Kind) (list-of Towers Tower)
+  (list-of Dues Due) (list-of Shots Shot) (list-of Spirits Seen) (list-of Ids Int)
+
+  ; Where a step is: first the shots (AIR), then the towers (GROUND). `after` is
+  ; the last one that had its turn. With `halfway` that turn is not over.
+  (def REST 0) (def AIR 1) (def GROUND 2)
+
+  (deftype Town [
+    rules Rules supply Bool
+    team Team players (Ptr Players.List) kinds (Ptr Kinds.List)
+    towers (Ptr Towers.List)          ; sorted by id
+    dues (Ptr Dues.List)
+    shots (Ptr Shots.List) shot-ids Int
+    spirits (Ptr Spirits.List)        ; as last seen
+    had (Ptr Ids.List)                ; which spirits a flash of lightning had
+    where Int after Int halfway Bool dt Float64 host Bool
+    ; what a call gives back; the next call overwrites it
+    events (Ptr Numbers.List) numbers (Ptr Numbers.List)])
+
+  (defmacro of [w f] `@(%(Symbol.concat 'Town. f) %w))
+  (defmacro of! [w f x] `(%(Symbol.concat 'Town.set- f '!) %w %x))
+  (defmacro rule [w f] `@(%(Symbol.concat 'Rules. f) (Town.rules %w)))
+  (defmacro team [w f] `@(%(Symbol.concat 'Team. f) (Town.team %w)))
+  ; Runs the body with t, a copy of tower i, and stores t again.
+  (defmacro change [t w i :rest body]
+    `(let [%t (Towers.at (of %w towers) %i)] (do %@body (Towers.put! (of %w towers) %i %t))))
+  ; The same for the tower with this id, if it is there.
+  (defmacro change-id [t w id :rest body]
+    `(let [index (find %w %id)] (when (>= index 0) (change %t %w index %@body))))
+  ; Something of the tower with this id, or `other` when it is not there.
+  (defmacro ask-id [t w id other answer]
+    `(let [index (find %w %id)]
+       (if (< index 0) %other (let [%t (Towers.at (of %w towers) index)] %answer))))
+
+  (def nothing (static Float64 32))
+  (sig create (Fn [] (Ptr Town)))
+  (defn create []
+    (let [p (buffer Town 1)]
+      (do (Pointer.set! p 0 (Town.init (Rules.read nothing) false
+            (Team.read nothing) (Players.make 8) (Kinds.make 16) (Towers.make 32) (Dues.make 32) (Shots.make 32) 0
+            (Spirits.make 64) (Ids.make 16) REST -1 false 0.0 false (Numbers.make 256) (Numbers.make 256)))
+          p)))
+  (sig destroy (Fn [(Ptr Town)] Unit))
+  (defn destroy [p]
+    (let [town (Pointer.get p 0) w &town]
+      (do (Players.free (of w players)) (Kinds.free (of w kinds)) (Towers.free (of w towers))
+          (Dues.free (of w dues)) (Shots.free (of w shots)) (Spirits.free (of w spirits)) (Ids.free (of w had))
+          (Numbers.free (of w events)) (Numbers.free (of w numbers)) (release p))))
+
+  ; --- the numbers of the editor, and bonuses --------------------------------
+
+  (sig rule-names (Fn [(Ref Town)] (Ptr Byte)))
+  (defn rule-names [w] (Rules.names))
+  ; `supply`: can anybody bring food here?
+  (sig set-rules! (Fn [(Ref Town) Bool (Ptr Float64) Int] Bool))
+  (defn set-rules! [w supply row count]
+    (if (= count (Rules.field-count)) (do (of! w supply supply) (of! w rules (Rules.read row)) true) false))
+  (sig body-names (Fn [(Ref Town)] (Ptr Byte)))
+  (defn body-names [w] (Body.names))
+  (sig work-names (Fn [(Ref Town) Int] (Ptr Byte)))
+  (defn work-names [w what] (craft-names what))
+
+  (sig team-names (Fn [(Ref Town)] (Ptr Byte)))
+  (defn team-names [w] (Team.names))
+  (sig set-team! (Fn [(Ref Town) (Ptr Float64) Int] Bool))
+  (defn set-team! [w row count] (if (= count (Team.field-count)) (do (of! w team (Team.read row)) true) false))
+  (sig player-names (Fn [(Ref Town)] (Ptr Byte)))
+  (defn player-names [w] (Player.names))
+  (sig set-player! (Fn [(Ref Town) Int (Ptr Float64) Int] Bool))
+  (defn set-player! [w peer row count]
+    (if (/= count (Player.field-count))
+      false
+      (let [entry (PlayerBonus.init peer (Player.read row)) l (of w players) at -1]
+        (do (for [i 0 (Players.length l)] (let [p (Players.at l i)] (when (= @(PlayerBonus.peer &p) peer) (set! at i))))
+            (if (< at 0) (Players.push! l entry) (Players.put! l at entry))
+            true))))
+  (sig player (Fn [(Ref Town) Int] Player))
+  (defn player [w peer]
+    (let [found (Player.read nothing) l (of w players)]
+      (do (for [i 0 (Players.length l)]
+            (let [p (Players.at l i)] (when (= @(PlayerBonus.peer &p) peer) (set! found @(PlayerBonus.bonus &p)))))
+          found)))
+  (sig kind-names (Fn [(Ref Town)] (Ptr Byte)))
+  (defn kind-names [w] (Kind.names))
+  ; Replaces the bonuses of kind i, or adds it when i is the number of kinds.
+  (sig set-kind! (Fn [(Ref Town) Int (Ptr Float64) Int] Bool))
+  (defn set-kind! [w i row count]
+    (let [l (of w kinds)]
+      (cond (any (/= count (Kind.field-count)) (< i 0) (> i (Kinds.length l))) false
+            (= i (Kinds.length l)) (do (Kinds.push! l (Kind.read row)) true)
+            (do (Kinds.put! l i (Kind.read row)) true))))
+
+  ; The bonus on schade, bereik or tempo of a kind built by this player: his,
+  ; that of the team and that of the kind.
+  (defmacro bonus [w by kind f]
+    `(let [p (player %w %by) k (Kinds.at (of %w kinds) %kind)]
+       (sum @(%(Symbol.concat 'Player.bouw_toren_ f) &p) @(%(Symbol.concat 'Team.toren_ f) (Town.team %w)) @(%(Symbol.concat 'Kind. f) &k))))
+  (sig strength (Fn [(Ref Town) Int] Float64))
+  (defn strength [w kind] (let [k (Kinds.at (of w kinds) kind)] @(Kind.kracht &k)))
+  ; The masterpiece of a player counts for the tower they built last.
+  (sig hurts (Fn [(Ref Town) (Ref Tower) Float64] Float64))
+  (defn hurts [w t base]
+    (let [p (player w (its t by))]
+      (more base (+ (bonus w (its t by) (its t kind) schade) (if (its t newest) @(Player.toren_meesterstuk &p) 0.0)))))
+  (sig reach (Fn [(Ref Town) (Ref Tower)] Float64))
+  (defn reach [w t] (more (body t attack_range) (bonus w (its t by) (its t kind) bereik)))
+  (sig haste (Fn [(Ref Town) (Ref Tower)] Float64))
+  (defn haste [w t]
+    (let [p (player w (its t by))]
+      (* (more 1.0 (bonus w (its t by) (its t kind) tempo)) (pace t (of w supply) &p (rule w glow_haste)))))
+  (sig up? (Fn [(Ref Town) (Ref Tower)] Bool))
+  (defn up? [w t] (let [p (player w (its t by))] (awake? t (of w supply) &p)))
+
+  ; --- buying and selling ----------------------------------------------------
+
+  ; What this player pays for something that costs `cost`.
+  (sig price (Fn [(Ref Town) Int Int] Int))
+  (defn price [w cost peer]
+    (let [p (player w peer)]
+      (Int.max (rounded (* (cast Float64 cost) (- 1.0 (clamp @(Player.bouw_korting &p) 0.0 0.9)))) 0)))
+  (sig building-seconds (Fn [(Ref Town) Float64 Int] Float64))
+  (defn building-seconds [w seconds peer] (let [p (player w peer)] (/ seconds (more 1.0 @(Player.bouw_tempo &p)))))
+  ; How far a tower of this kind would reach for this player.
+  (sig reach-for (Fn [(Ref Town) Float64 Int Int] Float64))
+  (defn reach-for [w base kind peer]
+    (if (or (< kind 0) (>= kind (Kinds.length (of w kinds)))) base (more base (bonus w peer kind bereik))))
+  (sig refund (Fn [(Ref Town) Int] Int))
+  (defn refund [w paid] (rounded (* (cast Float64 paid) (rule w sell_refund))))
+
+  ; --- where a tower may stand -----------------------------------------------
+
+  (sig spot-names (Fn [(Ref Town)] (Ptr Byte)))
+  (defn spot-names [w] (Bouwplaats.Spot.names))
+  ; Is another tower within its gap?
+  (sig crowded? (Fn [(Ref Town) (Ref Vec) Float64] Bool))
+  (defn crowded? [w at radius]
+    (let [yes false]
+      (do (for [i 0 (Towers.length (of w towers))]
+            (let [t (Towers.at (of w towers) i) gap (sum radius (body &t footprint_radius) (rule w tower_gap))]
+              (when (< (sqrt (flat-distance-squared (Tower.pos &t) at)) gap) (set! yes true))))
+          yes)))
+  ; Why a tower may not stand here, as far as one can tell without looking at the
+  ; ground: a number of Bouwplaats. -1 for a wrong row.
+  (sig spot (Fn [(Ref Town) (Ptr Float64) Int] Int))
+  (defn spot [w row count]
+    (if (/= count (Bouwplaats.Spot.field-count))
+      -1
+      (let [s (Bouwplaats.Spot.read row) at (vec @(Bouwplaats.Spot.x &s) @(Bouwplaats.Spot.y &s) @(Bouwplaats.Spot.z &s))]
+        (Bouwplaats.spot (Town.rules w) &s
+          (cast Float64 (price w (cast Int @(Bouwplaats.Spot.cost &s)) (cast Int @(Bouwplaats.Spot.by &s))))
+          (crowded? w &at @(Bouwplaats.Spot.radius &s))))))
+  ; Where to feel the ground under a footprint: three numbers for each point.
+  (sig feelers (Fn [(Ref Town) Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn feelers [w x y z radius]
+    (let [l (of w numbers)]
+      (do (Numbers.clear! l)
+          (for [i 0 Bouwplaats.FEELERS]
+            (let [f (Bouwplaats.feeler i radius)] (say-vec! l &(plus &f &(vec x y z)))))
+          l)))
+  ; The same question for the ground: a row of what each feeler met, and Around.
+  (sig ground (Fn [(Ref Town) (Ptr Float64) Int] Int))
+  (defn ground [w row count]
+    (let [felt (* Bouwplaats.FEELERS (Bouwplaats.Felt.field-count))]
+      (if (/= count (+ felt (Bouwplaats.Around.field-count)))
+        -1
+        (Bouwplaats.ground (Town.rules w) row &(Bouwplaats.Around.read (Pointer.add row felt))))))
+
+  ; --- coming and going ------------------------------------------------------
+
+  ; Index of the tower with this id, or -1.
+  (sig find (Fn [(Ref Town) Int] Int))
+  (defn find [w id]
+    (let [found -1]
+      (do (for [i 0 (Towers.length (of w towers))] (let [t (Towers.at (of w towers) i)] (when (= (its &t id) id) (set! found i))))
+          found)))
+  (sig birth-names (Fn [(Ref Town)] (Ptr Byte)))
+  (defn birth-names [w] (Birth.names))
+  ; False for a wrong row, an unknown kind or an id that is there already.
+  (sig add! (Fn [(Ref Town) (Ptr Float64) Int (Ptr Float64) Int Int (Ptr Float64) Int] Bool))
+  (defn add! [w row count size size-count what work work-count]
+    (if (any (/= count (Birth.field-count)) (/= size-count (Body.field-count)) (/= work-count (craft-width what)))
+      false
+      (let [b (Birth.read row) z (Body.read size) t (born &b &z what work (rule w food_at_start)) l (of w towers) i 0]
+        (if (any (>= (find w (its &t id)) 0) (< (its &t kind) 0) (>= (its &t kind) (Kinds.length (of w kinds))))
+          false
+          (do (for [n 0 (Towers.length l)]
+                (change other w n (when (= (its &other by) (its &t by)) (its! &other newest false))))
+              (Towers.push! l t)
+              (set! i (- (Towers.length l) 1))
+              (while (and (> i 0) (let [before (Towers.at l (- i 1))] (> (its &before id) (its &t id))))
+                (do (Towers.put! l i (Towers.at l (- i 1))) (Towers.put! l (- i 1) t) (set! i (- i 1))))
+              true)))))
+  ; The exports of a tower that stands, again.
+  (sig retell! (Fn [(Ref Town) Int Int (Ptr Float64) Int (Ptr Float64) Int] Bool))
+  (defn retell! [w id stof size size-count work work-count]
+    (let [i (find w id)]
+      (if (< i 0)
+        false
+        (let [t (Towers.at (of w towers) i) what (work-of &t)]
+          (if (or (/= size-count (Body.field-count)) (/= work-count (craft-width what)))
+            false
+            (do (set! t (Tower.set-craft t (craft-of what work)))
+                (its! &t body (Body.read size)) (its! &t stof stof)
+                (Towers.put! (of w towers) i t)
+                true))))))
+  (sig remove! (Fn [(Ref Town) Int] Unit))
+  (defn remove! [w id]
+    (let [i (find w id) n (- (Dues.length (of w dues)) 1)]
+      (when (>= i 0)
+        (do (Towers.cut! (of w towers) i)
+            (while (>= n 0)
+              (do (let [d (Dues.at (of w dues) n)] (when (= @(Due.tower &d) id) (Dues.cut! (of w dues) n)))
+                  (set! n (- n 1))))))))
+  (sig forget-shots! (Fn [(Ref Town)] Unit))
+  (defn forget-shots! [w] (Shots.clear! (of w shots)))
+
+  ; --- events ----------------------------------------------------------------
+
+  (sig say-vec! (Fn [(Ptr Numbers.List) (Ref Vec)] Unit))
+  (defn say-vec! [l v] (do (Numbers.push! l @(Vec.x v)) (Numbers.push! l @(Vec.y v)) (Numbers.push! l @(Vec.z v))))
+  ; One event: what, three whole numbers, a place (3) and three more. Beside each
+  ; kind is what it fills in, in that order; a dot is unused.
+  (sig tell! (Fn [(Ref Town) Int Int Int Int (Ref Vec) Float64 Float64 Float64] Unit))
+  (defn tell! [w what a b c pos x y z]
+    (let [l (of w events)]
+      (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 a)) (Numbers.push! l (cast Float64 b))
+          (Numbers.push! l (cast Float64 c)) (say-vec! l pos) (Numbers.push! l x) (Numbers.push! l y) (Numbers.push! l z))))
+  (def LOOK 0)         ; . . .                                   call `go-on!`
+  (def READY 1)        ; tower . .                               host: its scaffold time is over
+  (def ACT 2)          ; tower spirit kills spirit-pos delay damage food      host: every peer must hear it
+  (def HUNGRY 3)       ; tower . .                               host: that was its last shot
+  (def LEFT 4)         ; tower shot . aim-pos from (3)           a shot leaves the head
+  (def GUSTED 5)       ; tower . . pos reach . .
+  (def FLARED 6)       ; tower . . pos . . .
+  (def HURT 7)         ; spirit by kind from amount tower aimed  `from` counts when aimed is 1
+  (def CHILLED 8)      ; spirit . . . factor seconds .
+  (def PUSHED 9)       ; spirit by . . metres . .
+  (def BURNED 10)      ; spirit by kind . dps seconds .
+  (def JUMPED 11)      ; shot . . to from (3)                    lightning goes on
+  (def LANDED 12)      ; shot . . pos . . .                      it is over
+  (defmacro telling [w :rest body] `(do (Numbers.clear! (of %w events)) %@body (of %w events)))
+
+  ; --- the spirits -----------------------------------------------------------
+
+  ; Five numbers for each spirit: id, the middle of its body, metres along its road.
+  (def SEEN-WIDTH 5)
+  (sig look! (Fn [(Ref Town) (Ptr Float64) Int] Unit))
+  (defn look! [w row count]
+    (do (Spirits.clear! (of w spirits))
+        (for [i 0 (/ count SEEN-WIDTH)]
+          (let [r (Pointer.add row (* i SEEN-WIDTH))]
+            (Spirits.push! (of w spirits)
+              (Seen.init (cast Int (Pointer.get r 0)) (vec (Pointer.get r 1) (Pointer.get r 2) (Pointer.get r 3)) (Pointer.get r 4)))))))
+  (sig spirit-at (Fn [(Ref Town) Int] Int))
+  (defn spirit-at [w id]
+    (let [found -1]
+      (do (for [i 0 (Spirits.length (of w spirits))]
+            (let [s (Spirits.at (of w spirits) i)] (when (= @(Seen.id &s) id) (set! found i))))
+          found)))
+  ; Where it is, or `other` when it is gone.
+  (sig place-of (Fn [(Ref Town) Int (Ref Vec)] Vec))
+  (defn place-of [w id other]
+    (let [i (spirit-at w id)] (if (< i 0) @other (let [s (Spirits.at (of w spirits) i)] @(Seen.pos &s)))))
+  ; Runs the body for each spirit s within `far` of `at`, seen from above.
+  (defmacro each-within [s w at far :rest body]
+    `(for [n 0 (Spirits.length (of %w spirits))]
+       (let [%s (Spirits.at (of %w spirits) n)]
+         (when (<= (flat-distance-squared (Seen.pos &%s) %at) (* %far %far)) (do %@body)))))
+  ; The one furthest along its road that is in reach and not nearer than
+  ; min_range, or -1.
+  (sig choose (Fn [(Ref Town) (Ref Tower) Float64] Int))
+  (defn choose [w t nearest]
+    (let [far (reach w t) best -1 best-way -1.0]
+      (do (each-within s w (Tower.pos t) far
+            (when (and (> @(Seen.way &s) best-way) (>= (flat-distance-squared (Seen.pos &s) (Tower.pos t)) (* nearest nearest)))
+              (do (set! best @(Seen.id &s)) (set! best-way @(Seen.way &s)))))
+          best)))
+
+  ; --- shots in the air ------------------------------------------------------
+
+  ; Where a shield sees a shot of this tower come from: its top. What drops from
+  ; above or jumps over has no direction, nor has a shot of a tower that is gone.
+  (sig hurt! (Fn [(Ref Town) (Ref Shot) Int Float64] Unit))
+  (defn hurt! [w shot spirit amount]
+    (when (> amount 0.0)
+      (let [i (find w @(Shot.tower shot)) aimed (all (>= i 0) (< @(Shot.arc shot) 4.0) (= @(Shot.jumps shot) 0))
+            from (if (< i 0) (origin) (let [t (Towers.at (of w towers) i)] (top-of &t)))]
+        (tell! w HURT spirit @(Shot.by shot) @(Shot.kind shot) &from amount (cast Float64 @(Shot.tower shot)) (if aimed 1.0 0.0)))))
+
+  ; A shot leaves the head. It takes the time of a straight flight.
+  (sig leave! (Fn [(Ref Town) (Ref Tower) (Ref Shoot) (Ref Due)] Unit))
+  (defn leave! [w t s due]
+    (let [from (mouth-of-fire t) aim (place-of w @(Due.spirit due) (Due.pos due)) id (+ (of w shot-ids) 1)
+          seconds (max (/ (sqrt (distance-squared &from &aim)) (max @(Shoot.projectile_speed s) 1.0)) 0.05)
+          kracht (strength w (its t kind)) oath (team w toren_eed)
+          deep (if (< @(Shoot.chill_factor s) 1.0)
+                 (clamp (- 1.0 (* (- 1.0 @(Shoot.chill_factor s)) (max (+ 1.0 kracht) 0.0))) 0.05 1.0)
+                 1.0)
+          jumps (cast Int @(Shoot.jumps s))
+          ; the old oath: every tower a bit of everything
+          sworn (> oath 0.0)]
+      (do (of! w shot-ids id)
+          (Shots.push! (of w shots)
+            (Shot.init id (its t id) (its t kind) (its t by) @(Due.spirit due) from aim 0.0 seconds @(Shoot.arc_height s)
+              (hurts w t @(Shoot.damage s))
+              (if sworn (min deep (clamp (- 1.0 oath) 0.05 1.0)) deep)
+              (if sworn (max @(Shoot.chill_seconds s) 1.0) @(Shoot.chill_seconds s))
+              (if sworn (max @(Shoot.splash_radius s) 1.3) @(Shoot.splash_radius s)) @(Shoot.splash_share s)
+              (if (> jumps 0) (+ jumps (rounded kracht)) 0) @(Shoot.jump_range s) @(Shoot.jump_share s)))
+          (tell! w LEFT (its t id) id 0 &aim @(Vec.x &from) @(Vec.y &from) @(Vec.z &from)))))
+
+  ; It lands: hurts and chills the spirit it was meant for, and in part whoever
+  ; stands beside where it lands, also when that spirit is gone by then.
+  (sig land! (Fn [(Ref Town) (Ref Shot)] Unit))
+  (defn land! [w shot]
+    (let [target @(Shot.spirit shot) far @(Shot.splash shot)]
+      (do (when (>= (spirit-at w target) 0)
+            (do (hurt! w shot target @(Shot.damage shot))
+                (when (< @(Shot.chill shot) 1.0)
+                  (tell! w CHILLED target 0 0 &(origin) @(Shot.chill shot) @(Shot.chill-seconds shot) 0.0))))
+          (when (> far 0.0)
+            (each-within s w (Shot.aim shot) far
+              (when (/= @(Seen.id &s) target)
+                (hurt! w shot @(Seen.id &s) (* @(Shot.damage shot) @(Shot.splash-share shot)))))))))
+  ; Lightning: from the spirit that was hit to the nearest one it has not had,
+  ; and on. Every peer looks for itself; only the host's hurts.
+  (sig jump! (Fn [(Ref Town) (Ref Shot)] Unit))
+  (defn jump! [w shot]
+    (let [at @(Shot.aim shot) amount @(Shot.damage shot) left @(Shot.jumps shot) from @(Shot.from shot)]
+      (do (Ids.clear! (of w had))
+          (Ids.push! (of w had) @(Shot.spirit shot))
+          (tell! w JUMPED @(Shot.id shot) 0 0 &at @(Vec.x &from) @(Vec.y &from) @(Vec.z &from))
+          (while (> left 0)
+            (let [next -1 next-at at nearest 1.0e30]
+              (do (each-within s w &at @(Shot.jump-range shot)
+                    (let [far (distance-squared &at (Seen.pos &s))]
+                      (when (and (< far nearest) (not (had? w @(Seen.id &s))))
+                        (do (set! nearest far) (set! next @(Seen.id &s)) (set! next-at @(Seen.pos &s))))))
+                  (if (< next 0)
+                    (set! left 0)
+                    (do (set! left (- left 1))
+                        (set! amount (* amount @(Shot.jump-share shot)))
+                        (Ids.push! (of w had) next)
+                        (when (of w host) (hurt! w shot next amount))
+                        (tell! w JUMPED @(Shot.id shot) 0 0 &next-at @(Vec.x &at) @(Vec.y &at) @(Vec.z &at))
+                        (set! at next-at)))))))))
+  (sig had? (Fn [(Ref Town) Int] Bool))
+  (defn had? [w id]
+    (let [yes false]
+      (do (for [i 0 (Ids.length (of w had))] (when (= (Ids.at (of w had) i) id) (set! yes true))) yes)))
+
+  ; The turn of a shot; its second half when `halfway`: the spirits it hit were
+  ; hurt, and lightning looks for the next.
+  (sig fly! (Fn [(Ref Town) Int] Unit))
+  (defn fly! [w i]
+    (let [shot (Shots.at (of w shots) i) first (not (of w halfway))]
+      (do (of! w halfway false)
+          (when first
+            (do (Shot.set-aim! &shot (place-of w @(Shot.spirit &shot) (Shot.aim &shot)))
+                (Shot.set-flown! &shot (+ @(Shot.flown &shot) (of w dt)))
+                (Shots.put! (of w shots) i shot)))
+          (when (>= @(Shot.flown &shot) @(Shot.seconds &shot))
+            (do (when (and first (of w host)) (land! w &shot))
+                (if (and (> @(Shot.jumps &shot) 0) (stirred? w))
+                  (of! w halfway true)
+                  (do (when (> @(Shot.jumps &shot) 0) (jump! w &shot))
+                      (tell! w LANDED @(Shot.id &shot) 0 0 (Shot.aim &shot) 0.0 0.0 0.0)
+                      (Shots.cut! (of w shots) i))))))))
+
+  ; --- towers at work --------------------------------------------------------
+
+  ; The first half of a tower's turn: its clocks, and what was under way. Gives
+  ; whether it has a second half.
+  (sig tend! (Fn [(Ref Town) Int] Bool))
+  (defn tend! [w i]
+    (let [works false dt (of w dt)]
+      (do (change t w i
+            (if (not (its &t built))
+              (do (its! &t left (max (- (its &t left) dt) 0.0))
+                  (when (and (of w host) (<= (its &t left) 0.0)) (tell! w READY (its &t id) 0 0 &(origin) 0.0 0.0 0.0)))
+              (do (its! &t asleep (max (- (its &t asleep) dt) 0.0))
+                  (its! &t glow (max (- (its &t glow) dt) 0.0))
+                  (set! works (up? w &t))
+                  (when works
+                    (match-ref (Tower.craft &t)
+                      (Craft.Idle) (set! works false)
+                      (Craft.Shooter s) (send-due! w &t s)
+                      (Craft.Mill g) (wind! w &t g)
+                      (Craft.Beacon _) ())))))
+          works)))
+  ; Lets the shots go whose wind-up is over.
+  (sig send-due! (Fn [(Ref Town) (Ref Tower) (Ref Shoot)] Unit))
+  (defn send-due! [w t s]
+    (let [i 0 l (of w dues)]
+      (while (< i (Dues.length l))
+        (let [d (Dues.at l i)]
+          (if (/= @(Due.tower &d) (its t id))
+            (set! i (+ i 1))
+            (do (Due.set-left! &d (- @(Due.left &d) (of w dt)))
+                (Dues.put! l i d)
+                (if (> @(Due.left &d) 0.0) (set! i (+ i 1)) (do (Dues.cut! l i) (leave! w t s &d)))))))))
+  ; Winds the mill up, and lets the gust go that pushes, slows and hurts every
+  ; spirit in reach.
+  (sig wind! (Fn [(Ref Town) (Ref Tower) (Ref Gust)] Unit))
+  (defn wind! [w t g]
+    (when (> (its t winding) 0.0)
+      (do (its! t winding (- (its t winding) (of w dt)))
+          (when (<= (its t winding) 0.0)
+            (let [far (reach w t) metres (* @(Gust.push_metres g) (max (+ 1.0 (strength w (its t kind))) 0.0)) hurt (hurts w t @(Gust.damage g))]
+              (do (its! t winding 0.0)
+                  (tell! w GUSTED (its t id) 0 0 (Tower.pos t) far 0.0 0.0)
+                  (when (of w host)
+                    (each-within s w (Tower.pos t) far
+                      (tell! w PUSHED @(Seen.id &s) (its t by) 0 &(origin) metres 0.0 0.0)
+                      (when (< @(Gust.gust_slow_factor g) 1.0)
+                        (tell! w CHILLED @(Seen.id &s) 0 0 &(origin) @(Gust.gust_slow_factor g) @(Gust.gust_slow_seconds g) 0.0))
+                      (when (> hurt 0.0)
+                        (tell! w HURT @(Seen.id &s) (its t by) (its t kind) &(top-of t) hurt (cast Float64 (its t id)) 1.0))))))))))
+
+  ; The second half: it looks for a spirit, turns its head to it and, on the
+  ; host, acts when it is time.
+  (sig work! (Fn [(Ref Town) Int] Unit))
+  (defn work! [w i]
+    (change t w i
+      (match-ref (Tower.craft &t)
+        (Craft.Idle) ()
+        (Craft.Shooter s) (shoot! w &t s)
+        (Craft.Mill g) (when (<= (its &t winding) 0.0) (pulse! w &t @(Gust.interval g) @(Gust.windup_seconds g)))
+        (Craft.Beacon b) (pulse! w &t @(Burn.interval b) 0.0))))
+  (sig shoot! (Fn [(Ref Town) (Ref Tower) (Ref Shoot)] Unit))
+  (defn shoot! [w t s]
+    (let [target -1 off (/ TAU 2.0)]
+      (do (if (> (its t marked-left) 0.0)
+            (do (its! t marked-left (- (its t marked-left) (of w dt))) (set! target (its t marked)))
+            (set! target (choose w t @(Shoot.min_range s))))
+          (cond (< target 0) ()
+                (not (its t head)) (set! off 0.0)
+                (let [i (spirit-at w target)]
+                  (when (>= i 0)
+                    (let [seen (Spirits.at (of w spirits) i)] (set! off (aim! t (Seen.pos &seen) (* @(Shoot.turn_speed s) (of w dt))))))))
+          (when (all (of w host) (cooled! w t) (>= target 0) (not (due? w (its t id))) (<= off (radians @(Shoot.aim_tolerance_deg s))))
+            (do (its! t cooldown (+ (its t cooldown) (/ 1.0 (max @(Shoot.rate s) 0.01))))
+                (act! w t target @(Shoot.charge_seconds s)))))))
+  ; What acts on all spirits in reach at once, when there is one.
+  (sig pulse! (Fn [(Ref Town) (Ref Tower) Float64 Float64] Unit))
+  (defn pulse! [w t interval delay]
+    (when (and (of w host) (cooled! w t))
+      (when (>= (choose w t 0.0) 0)
+        (do (its! t cooldown (+ (its t cooldown) interval))
+            (act! w t -1 delay)))))
+  ; The cooldown may run a tick below zero, and the next one is added on top, so
+  ; the average rate is exact without bursts after a quiet spell.
+  (sig cooled! (Fn [(Ref Town) (Ref Tower)] Bool))
+  (defn cooled! [w t]
+    (do (its! t cooldown (max (- (its t cooldown) (* (of w dt) (haste w t))) (- 0.0 (of w dt)))) (<= (its t cooldown) 0.0)))
+  (sig due? (Fn [(Ref Town) Int] Bool))
+  (defn due? [w tower]
+    (let [yes false]
+      (do (for [i 0 (Dues.length (of w dues))] (let [d (Dues.at (of w dues) i)] (when (= @(Due.tower &d) tower) (set! yes true)))) yes)))
+  ; Every act costs a shot of its food.
+  (sig act! (Fn [(Ref Town) (Ref Tower) Int Float64] Unit))
+  (defn act! [w t target delay]
+    (let [fed (and (eats? t (of w supply)) (not (empty? t (of w supply))))]
+      (do (when fed (its! t food (max (- (its t food) (more 1.0 (team w toren_honger))) 0.0)))
+          (tell! w ACT (its t id) target (its t kills) &(place-of w target (Tower.pos t)) delay (its t damage) (its t food))
+          (when (and fed (empty? t (of w supply))) (tell! w HUNGRY (its t id) 0 0 &(origin) 0.0 0.0 0.0)))))
+
+  ; --- a tick ----------------------------------------------------------------
+
+  ; Did what was told since the last look change a spirit?
+  (sig stirred? (Fn [(Ref Town)] Bool))
+  (defn stirred? [w]
+    (let [l (of w events) yes false]
+      (do (for [i 0 (/ (Numbers.length l) 10)]
+            (let [what (cast Int (Numbers.at l (* 10 i)))] (when (any (= what HURT) (= what CHILLED) (= what PUSHED)) (set! yes true))))
+          yes)))
+  ; Index of the shot or tower whose turn it is, or -1.
+  (sig next-shot (Fn [(Ref Town)] Int))
+  (defn next-shot [w]
+    (let [found -1 l (of w shots) i (- (Shots.length l) 1)]
+      (do (while (>= i 0)
+            (do (let [s (Shots.at l i)] (when (my-turn? w @(Shot.id &s)) (set! found i))) (set! i (- i 1))))
+          found)))
+  (sig next-tower (Fn [(Ref Town)] Int))
+  (defn next-tower [w]
+    (let [found -1 l (of w towers) i (- (Towers.length l) 1)]
+      (do (while (>= i 0)
+            (do (let [t (Towers.at l i)] (when (my-turn? w (its &t id)) (set! found i))) (set! i (- i 1))))
+          found)))
+  (sig my-turn? (Fn [(Ref Town) Int] Bool))
+  (defn my-turn? [w id] (if (of w halfway) (= id (of w after)) (> id (of w after))))
+
+  (sig walk! (Fn [(Ref Town)] Unit))
+  (defn walk! [w]
+    (while (and (/= (of w where) REST) (not (stirred? w)))
+      (if (= (of w where) AIR)
+        (let [i (next-shot w)]
+          (cond (>= i 0) (do (let [s (Shots.at (of w shots) i)] (of! w after @(Shot.id &s))) (fly! w i))
+                ; a shot that was taken away halfway its turn
+                (of w halfway) (of! w halfway false)
+                (do (of! w where GROUND) (of! w after -1))))
+        (let [i (next-tower w)]
+          (cond (< i 0) (if (of w halfway) (of! w halfway false) (of! w where REST))
+                (of w halfway) (do (of! w halfway false) (work! w i))
+                (do (let [t (Towers.at (of w towers) i)] (of! w after (its &t id)))
+                    (when (tend! w i) (if (stirred? w) (of! w halfway true) (work! w i)))))))))
+  (sig walk-on! (Fn [(Ref Town) (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn walk-on! [w row count]
+    (telling w
+      (look! w row count)
+      (walk! w)
+      (when (/= (of w where) REST) (tell! w LOOK 0 0 0 &(origin) 0.0 0.0 0.0))))
+  (sig step! (Fn [(Ref Town) Float64 Bool (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn step! [w dt host row count]
+    (do (of! w dt dt) (of! w host host) (of! w where AIR) (of! w after -1) (of! w halfway false)
+        (walk-on! w row count)))
+  (sig go-on! (Fn [(Ref Town) (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn go-on! [w row count] (walk-on! w row count))
+
+  ; --- what the host said, on every peer -------------------------------------
+
+  ; A tower acts: on this spirit, or -1 for all in reach, seen last at x, y, z,
+  ; after `delay` seconds. And what the host knows of the tower by then.
+  (sig acted! (Fn [(Ref Town) Int Int Float64 Float64 Float64 Float64 Int Float64 Float64] (Ptr Numbers.List)))
+  (defn acted! [w id spirit x y z delay kills damage food]
+    (telling w
+      (change-id t w id
+        (its! &t kills kills) (its! &t damage damage) (its! &t food food)
+        (match-ref (Tower.craft &t)
+          (Craft.Idle) ()
+          (Craft.Shooter _)
+            (do (its! &t marked spirit) (its! &t marked-left (+ delay 0.2))
+                (Dues.push! (of w dues) (Due.init id spirit delay (vec x y z))))
+          (Craft.Mill _) (its! &t winding (max delay 0.001))
+          (Craft.Beacon b) (flare! w &t b)))))
+  ; Heat: on the host every spirit in reach burns.
+  (sig flare! (Fn [(Ref Town) (Ref Tower) (Ref Burn)] Unit))
+  (defn flare! [w t b]
+    (do (tell! w FLARED (its t id) 0 0 (Tower.pos t) 0.0 0.0 0.0)
+        (when (of w host)
+          (let [far (reach w t) dps (hurts w t @(Burn.burn_dps b)) seconds (more @(Burn.burn_seconds b) (strength w (its t kind)))]
+            (each-within s w (Tower.pos t) far
+              (tell! w BURNED @(Seen.id &s) (its t by) (its t kind) &(origin) dps seconds 0.0))))))
+  ; Its scaffold comes down. False when it already had.
+  (sig finish! (Fn [(Ref Town) Int] Bool))
+  (defn finish! [w id]
+    (if (ask-id t w id true (its &t built)) false (do (change-id t w id (its! &t built true) (its! &t left 0.0)) true)))
+  (sig fed! (Fn [(Ref Town) Int Float64 Float64] Unit))
+  (defn fed! [w id food glow] (change-id t w id (its! &t food food) (its! &t glow (max (its &t glow) glow))))
+  (sig slept! (Fn [(Ref Town) Int Float64] Unit))
+  (defn slept! [w id seconds] (change-id t w id (its! &t asleep (max (its &t asleep) seconds))))
+
+  ; --- on the host -----------------------------------------------------------
+
+  ; That many balls of a stof for a tower, by a player who may have struck them
+  ; from `afar`. Gives how many shots go in, what it then holds and the seconds
+  ; it glows; nothing when it does not eat that or has no room.
+  (sig feed (Fn [(Ref Town) Int Int Float64 Int Bool] (Ptr Numbers.List)))
+  (defn feed [w id stof balls by afar]
+    (let [l (of w numbers)]
+      (do (Numbers.clear! l)
+          (ask-id t w id ()
+            (let [worth (more (body &t shots_per_ball) (team w toren_rantsoen)) most (room &t (Town.team w)) p (player w by)
+                  shots (min (* worth balls) (- most (its &t food)))]
+              (when (all (its &t built) (eats? &t (of w supply)) (= (its &t stof) stof) (> balls 0.0)
+                         (<= (+ (its &t food) (* (* worth (min balls 1.0)) (rule w room_for))) most))
+                (do (Numbers.push! l shots) (Numbers.push! l (+ (its &t food) shots))
+                    (Numbers.push! l (if (and afar (> by 0)) @(Player.voer_gloei &p) 0.0))))))
+          l)))
+  ; Would this put it to sleep, or sleep longer?
+  (sig drowsy? (Fn [(Ref Town) Int Float64] Bool))
+  (defn drowsy? [w id seconds] (ask-id t w id false (and (its &t built) (> seconds (its &t asleep)))))
+  ; What became of a HURT: the health before and after. Counted for the tower.
+  (sig dealt! (Fn [(Ref Town) Int Float64 Float64 Float64] Unit))
+  (defn dealt! [w id amount before after]
+    (when (> before 0.0)
+      (change-id t w id
+        (its! &t damage (+ (its &t damage) (min amount before)))
+        (when (<= after 0.0) (its! &t kills (+ (its &t kills) 1))))))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig food-of (Fn [(Ref Town) Int] Float64))
+  (defn food-of [w id] (ask-id t w id 0.0 (its &t food)))
+  (sig reach-of (Fn [(Ref Town) Int] Float64))
+  (defn reach-of [w id] (ask-id t w id 0.0 (reach w &t)))
+  (defrow State ready left kills damage load load_max asleep awake empty mouth mouth_top)
+  (sig state-names (Fn [(Ref Town)] (Ptr Byte)))
+  (defn state-names [w] (State.names))
+  (sig yes (Fn [Bool] Float64))
+  (defn yes [x] (if x 1.0 0.0))
+  (sig state-of (Fn [(Ref Town) Int] (Ptr Numbers.List)))
+  (defn state-of [w id]
+    (let [l (of w numbers) say (fn [x] (Numbers.push! l x))]
+      (do (Numbers.clear! l)
+          (ask-id t w id ()
+            (let [p (player w (its &t by))]
+              (do (say (yes (its &t built))) (say (its &t left)) (say (cast Float64 (its &t kills))) (say (its &t damage))
+                  (say (its &t food)) (say (room &t (Town.team w)))
+                  (say (its &t asleep)) (say (yes (up? w &t))) (say (yes (empty? &t (of w supply))))
+                  (say (mouth &t &p)) (say (+ (body &t height) (body &t catch_above))))))
+          l)))
+  ; Ids of the towers that are ready and empty.
+  (sig hungry (Fn [(Ref Town)] (Ptr Numbers.List)))
+  (defn hungry [w]
+    (let [l (of w numbers)]
+      (do (Numbers.clear! l)
+          (for [i 0 (Towers.length (of w towers))]
+            (let [t (Towers.at (of w towers) i)]
+              (when (and (its &t built) (empty? &t (of w supply))) (Numbers.push! l (cast Float64 (its &t id))))))
+          l)))
+  (sig flying (Fn [(Ref Town)] Int))
+  (defn flying [w] (Shots.length (of w shots)))
+
+  ; Five numbers for each tower to draw: id, how far it is built, 1 when it is
+  ; awake, the way its head looks, and how far it is wound up for what it is about
+  ; to do, 0 to 1, or -1 when that is nothing.
+  (sig view (Fn [(Ref Town)] (Ptr Numbers.List)))
+  (defn view [w]
+    (let [l (of w numbers) say (fn [x] (Numbers.push! l x))]
+      (do (Numbers.clear! l)
+          (for [i 0 (Towers.length (of w towers))]
+            (let [t (Towers.at (of w towers) i)]
+              (do (say (cast Float64 (its &t id))) (say (progress &t)) (say (yes (up? w &t))) (say (its &t heading))
+                  (say (wound w &t)))))
+          l)))
+  (sig wound (Fn [(Ref Town) (Ref Tower)] Float64))
+  (defn wound [w t]
+    (let [left 0.0 whole 0.0]
+      (do (match-ref (Tower.craft t)
+            (Craft.Shooter s)
+              (do (set! whole @(Shoot.charge_seconds s))
+                  (for [i 0 (Dues.length (of w dues))]
+                    (let [d (Dues.at (of w dues) i)] (when (= @(Due.tower &d) (its t id)) (set! left @(Due.left &d))))))
+            (Craft.Mill g) (do (set! whole @(Gust.windup_seconds g)) (set! left (its t winding)))
+            _ ())
+          (if (<= left 0.0) -1.0 (- 1.0 (clamp (/ left (max whole 0.01)) 0.0 1.0))))))
+  ; Four numbers for each shot in the air: its id and where it is.
+  (sig flights (Fn [(Ref Town)] (Ptr Numbers.List)))
+  (defn flights [w]
+    (let [l (of w numbers)]
+      (do (Numbers.clear! l)
+          (for [i 0 (Shots.length (of w shots))]
+            (let [s (Shots.at (of w shots) i) part (clamp (/ @(Shot.flown &s) @(Shot.seconds &s)) 0.0 1.0) line (blend (Shot.from &s) (Shot.aim &s) part)]
+              (do (Numbers.push! l (cast Float64 @(Shot.id &s)))
+                  (say-vec! l &(raised &line (* (* 4.0 @(Shot.arc &s)) (* part (- 1.0 part))))))))
+          l))))

@@ -10,7 +10,6 @@ extends "res://core/module.gd"
 ##   --level=res://tests/landschap_baan.tscn --with=geesten:res://modules/geesten/geesten.tscn
 ##   --with=torens:res://modules/torens/torens.tscn --with=test:res://tests/landschap_module.gd
 
-const Layers = preload("res://core/layers.gd")
 
 class ScriptedBrain extends RefCounted:
 	var yaw := 0.0
@@ -195,8 +194,7 @@ func _put(me: Object, at: Vector3) -> void:
 
 ## The height of the ground that collides.
 func _solid(at: Vector3) -> float:
-	var query := PhysicsRayQueryParameters3D.create(Vector3(at.x, 40.0, at.z), Vector3(at.x, -20.0, at.z), Layers.WORLD)
-	var hit: Dictionary = get_viewport().world_3d.direct_space_state.intersect_ray(query)
+	var hit := ctx.physics.ray(Vector3(at.x, 40.0, at.z), Vector3(at.x, -20.0, at.z))
 	return hit["position"].y if not hit.is_empty() else -INF
 
 

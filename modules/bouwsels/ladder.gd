@@ -7,8 +7,7 @@ extends "res://modules/bouwsels/bouwstuk.gd"
 ## klim.gd carries the kolver. Ladders hung one under the other climb as one.
 ## Change the numbers in ladder.tscn.
 ##
-## `Klim` lies on the WORLD layer, so a look at the ladder finds it (to remove
-## it with X). Only areas are tested against it there; nothing bumps into it.
+## A look that meets `Klim` finds the ladder (to remove it with X): met_by().
 
 ## Metres from the foot of a ladder to its top: one deck level. Matches the
 ## model and the sockets.
@@ -49,8 +48,12 @@ const HEIGHT := 1.0
 @export_range(0.0, 3.0, 0.05) var regrab_seconds := 0.4
 
 
-func setup(id_in_set: int, second: Variant) -> void:
-	super(id_in_set, second)
-	var klim := get_node_or_null(^"Klim")
-	if klim != null:
-		klim.set_meta(&"structure_id", id_in_set)
+## Where a look from one point to another comes into `Klim`, or null.
+func met_by(from: Vector3, to: Vector3) -> Variant:
+	var part := get_node_or_null(^"Klim/Vorm") as CollisionShape3D
+	if part == null or not part.shape is BoxShape3D:
+		return null
+	var size := (part.shape as BoxShape3D).size
+	var inward := part.global_transform.affine_inverse()
+	var at: Variant = AABB(size * -0.5, size).intersects_segment(inward * from, inward * to)
+	return part.global_transform * (at as Vector3) if at is Vector3 else null

@@ -1,0 +1,739 @@
+; The physics of a match: what is solid in a level, and what moves freely there,
+; such as balls and pins. Jolt Physics does the work. It is a library of its own,
+; which tools/bouw_jolt.sh makes and `open!` loads.
+;
+; Tell it what stands: `shape!` for every shape of a body, then `body!`, or
+; `mover!` for something that falls and rolls. `step!` is a tick, `movers-now`
+; says where they are, and `rays` asks what lies between points. Everything goes
+; by the number that `body!` and `mover!` give.
+;
+; It does what Jolt does inside Godot, for the balls were tuned there: braking
+; before gravity, the lower friction of the two, the sum of both bounces, and
+; edges rounded as much. Jolt runs all its work on the thread that calls `step!`.
+; So the same calls give the same answers, and what it calls back may change
+; the state.
+;
+; A part that has rules for what moves, as ballen.slarp for the balls, keeps its
+; own state in `own`.
+(include "../basis.slarp")
+(include "../../build/slarp/jolt/jolt.slarp")
+
+(defmodule Natuur
+  (use Basis)
+  (private loaded EDGE NOTHING HALF pair holds? meet! small wide point turned give! handle
+           run-job run-jobs combined touched passes seen swept met
+           rounding spread hull mesh floor-of ground square? made settled joined forget-shapes!
+           pairs-of rules-of brake! where-is created near-to far found! keep-hit! seam? gone? flat-on?)
+
+  ; What a body is, as in core/layers.gd; a question names those it asks for.
+  (def WORLD 1) (def KOLVER 2) (def BODY 4) (def MOB 8)
+  ; What `shape!` takes, and what a, b and c of its row are.
+  (def BOX 0)                        ; half of each side
+  (def SPHERE 1)                     ; radius
+  (def CAPSULE 2)                    ; radius, and half the height between the round ends
+  (def CYLINDER 3)                   ; radius, and half the height
+  (def HULL 4)                       ; around the points
+  (def MESH 5)                       ; three points for each triangle, clockwise from its front; a: 1 for a back too
+  (def HEIGHTS 6)                    ; a by b heights a metre apart, row by row from the back
+
+  (defrow Shape x y z qx qy qz qw sx sy sz a b c)                    ; in its body: place, turn, scale
+  (defrow Stand x y z qx qy qz qw friction bounce)
+  ; `swift` is 1 for what may not fly through a thin wall between two ticks.
+  (defrow Free x y z qx qy qz qw friction bounce mass linear_damp angular_damp swift)
+
+  (deftype Part [shape (Ptr Jolt.Shape) at Jolt.Vec3 turn Jolt.Quat])
+  (deftype Mover [body UInt32 linear Float64 angular Float64])       ; what the air takes of its speed and spin
+  (list-of Parts Part) (list-of Movers Mover) (list-of Pairs Int)
+
+  ; What a shape touches somewhere: how deep it is in there (below 0 when it only
+  ; is near), the deepest point of the shape, that of the body, and which way the
+  ; body lies, at length 1. Places as seen from the middle of the shape. The side
+  ; of the body that it touches has `corners` corners.
+  (deftype Hit [body Int depth Float64 mine Vec at Vec way Vec from Int corners Int])
+  (list-of Hits Hit) (list-of Corners Vec)
+  (deftype Felt [raw (Ptr Hits.List) corners (Ptr Corners.List) gone (Ptr Corners.List)])
+
+  (deftype (World own) [
+    system (Ptr Jolt.PhysicsSystem) bodies (Ptr Jolt.BodyInterface) query (Ptr Jolt.NarrowPhaseQuery)
+    layers (Ptr Jolt.BroadPhaseLayerInterface) pairs (Ptr Jolt.ObjectLayerPairFilter)
+    broad (Ptr Jolt.ObjectVsBroadPhaseLayerFilter) listener (Ptr Jolt.ContactListener)
+    filter (Ptr Jolt.ObjectLayerFilter) memory (Ptr Jolt.TempAllocator) jobs (Ptr Jolt.JobSystem)
+    parts (Ptr Parts.List)             ; told by `shape!`, for the next body
+    movers (Ptr Movers.List)
+    gravity Float64 linear Float64 angular Float64                   ; the air takes the last two of everything
+    asked (Ptr UInt32) hit (Ptr Jolt.RayCastResult)                  ; the bits of a question, and its answer
+    ; Pairs of bodies, each a `pair`: that Jolt found in this tick, that touch, and
+    ; that began to.
+    found (Ptr Pairs.List) touching (Ptr Pairs.List) before (Ptr Pairs.List)
+    felt (Ptr Felt) hits (Ptr Hits.List)                             ; what `feel!` found
+    touches (Ptr Numbers.List) out (Ptr Numbers.List) one (Ptr Numbers.List) part (Ptr Float64)
+    own own])                          ; what only the part above this one knows
+
+  (sig shape-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn shape-names [w] (Shape.names))
+  (sig stand-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn stand-names [w] (Stand.names))
+  (sig free-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn free-names [w] (Free.names))
+
+  (defmacro of [w name] `@(%(Symbol.concat 'World. name) %w))
+  (defmacro open? [w] `(/= (Pointer.address (of %w system)) 0))
+
+  (def loaded false)
+  (def EDGE 0.6427876f32)              ; the cosine of 50 degrees: a sharper edge than that catches
+  (def NOTHING 4294967295u32)          ; no body
+
+  (sig small (Fn [Float64] Float32))
+  (defn small [x] (cast Float32 x))
+  (sig wide (Fn [Float32] Float64))
+  (defn wide [x] (cast Float64 x))
+  (sig point (Fn [Float64 Float64 Float64] Jolt.Vec3))
+  (defn point [x y z] (Jolt.Vec3.init (small x) (small y) (small z)))
+  (sig turned (Fn [Float64 Float64 Float64 Float64] Jolt.Quat))
+  (defn turned [x y z w] (Jolt.Quat.init (small x) (small y) (small z) (small w)))
+  (sig handle (Fn [UInt32] Float64))
+  (defn handle [body] (cast Float64 (cast Int body)))
+  (sig give! (Fn [(Ptr Numbers.List) (Ref Jolt.Vec3)] Unit))
+  (defn give! [out v]
+    (do (Numbers.push! out (wide @(Jolt.Vec3.x v))) (Numbers.push! out (wide @(Jolt.Vec3.y v)))
+        (Numbers.push! out (wide @(Jolt.Vec3.z v)))))
+
+  (sig far (Fn [(Ref Jolt.Vec3)] Vec))
+  (defn far [v] (vec (wide @(Jolt.Vec3.x v)) (wide @(Jolt.Vec3.y v)) (wide @(Jolt.Vec3.z v))))
+
+  ; Two bodies as one number: Jolt always names them in the same order.
+  (def HALF 4294967296)
+  (sig pair (Fn [Int Int] Int))
+  (defn pair [a b] (+ (* a HALF) b))
+  (sig holds? (Fn [(Ptr Pairs.List) Int] Bool))
+  (defn holds? [pairs one]
+    (let [n (Pairs.length pairs) i 0]
+      (do (while (and (< i n) (/= (Pairs.at pairs i) one)) (set! i (+ i 1))) (< i n))))
+
+  ; --- what Jolt calls -------------------------------------------------------
+
+  ; A job runs at once, on this thread.
+  (sig run-job (Fn [(Ptr Byte) (Ptr Byte) Int] Unit))
+  (defn run-job [context job it] (Pointer.call (Fn [Int] Unit) job it))
+  (export run-job "natuur_run_job")
+  (sig run-jobs (Fn [(Ptr Byte) (Ptr Byte) (Ptr Int) UInt32] Unit))
+  (defn run-jobs [context job them count]
+    (for [i 0 (cast Int count)] (Pointer.call (Fn [Int] Unit) job (Pointer.get them i))))
+  (export run-jobs "natuur_run_jobs")
+
+  (sig combined (Fn [(Ptr Jolt.Body) (Ptr Jolt.Body) (Ref Jolt.ContactSettings)] Unit))
+  (defn combined [a b settings]
+    (let [f (Jolt.Body.GetFriction a) g (Jolt.Body.GetFriction b)
+          bounce (+ (Jolt.Body.GetRestitution a) (Jolt.Body.GetRestitution b))]
+      (do (Jolt.ContactSettings.set-combinedFriction! settings (if (< f g) f g))
+          (Jolt.ContactSettings.set-combinedRestitution! settings (if (> bounce 1f32) 1f32 bounce)))))
+  (sig touched (Fn [(Ptr Byte) (Ptr Jolt.Body) (Ptr Jolt.Body) (Ptr Byte) (Ref Jolt.ContactSettings)] Unit))
+  (defn touched [data a b manifold settings]
+    (do (combined a b settings)
+        (Pairs.push! (Pointer.at Pairs.List (Pointer.address data)) (pair (cast Int (Jolt.Body.GetID a)) (cast Int (Jolt.Body.GetID b))))))
+  (export touched "natuur_touched")
+
+  (sig passes (Fn [(Ptr Byte) UInt32] Bool))
+  (defn passes [data layer]
+    (/= (bit-and (cast Int (Pointer.get (Pointer.at UInt32 (Pointer.address data)) 0)) (bit-shift-left 1 (cast Int layer))) 0))
+  (export passes "natuur_passes")
+  (sig seen (Fn [(Ptr Byte) (Ptr Jolt.RayCastResult)] Unit))
+  (defn seen [data hit] (Pointer.set! (Pointer.at Jolt.RayCastResult (Pointer.address data)) 0 (Pointer.get hit 0)))
+  (export seen "natuur_seen")
+  ; Keeps the first hit that is against the way: the share of the way, before the
+  ; three numbers of its direction. What a shape only slides along does not count.
+  (sig swept (Fn [(Ptr Byte) (Ptr Jolt.ShapeCastResult)] Float32))
+  (defn swept [data hit]
+    (let [part (Pointer.at Float64 (Pointer.address data)) one (Pointer.get hit 0) share (wide @(Jolt.ShapeCastResult.fraction &one))
+          into (far (Jolt.ShapeCastResult.penetrationAxis &one)) way (vec (Pointer.get part 1) (Pointer.get part 2) (Pointer.get part 3))]
+      (do (when (and (< share (Pointer.get part 0)) (> (dot &way &into) (* 0.001 (magnitude &into)))) (Pointer.set! part 0 share))
+          (small (Pointer.get part 0)))))
+  (export swept "natuur_swept")
+  (sig met (Fn [(Ptr Byte) (Ptr Jolt.CollideShapeResult)] Unit))
+  (defn met [data hit]
+    (let [one (Pointer.get hit 0)] (Numbers.push! (Pointer.at Numbers.List (Pointer.address data)) (handle @(Jolt.CollideShapeResult.bodyID2 &one)))))
+  (export met "natuur_met")
+  ; Jolt frees the corners after this. It gives how good a hit must be to count
+  ; from now on: any.
+  (sig found! (Fn [(Ptr Byte) (Ptr Jolt.CollideShapeResult)] Float32))
+  (defn found! [data hit]
+    (let [into (Pointer.get (Pointer.at Felt (Pointer.address data)) 0) one (Pointer.get hit 0)
+          corners @(Felt.corners &into) from (Corners.length corners) n (cast Int @(Jolt.CollideShapeResult.shape2FaceCount &one))
+          way (far (Jolt.CollideShapeResult.penetrationAxis &one))]
+      (do (for [i 0 n]
+            (let [corner (Pointer.get @(Jolt.CollideShapeResult.shape2Faces &one) i)] (Corners.push! corners (far &corner))))
+          (Hits.push! @(Felt.raw &into)
+            (Hit.init (cast Int @(Jolt.CollideShapeResult.bodyID2 &one)) (wide @(Jolt.CollideShapeResult.penetrationDepth &one))
+                      (far (Jolt.CollideShapeResult.contactPointOn1 &one)) (far (Jolt.CollideShapeResult.contactPointOn2 &one))
+                      (unit &way &(origin)) from n))
+          (small 3.4028234e38))))
+  (export found! "natuur_found")
+
+  ; --- shapes ----------------------------------------------------------------
+
+  ; How round the edges of something this thin are.
+  (sig rounding (Fn [Float64] Float32))
+  (defn rounding [half] (small (min 0.04 (* 0.08 half))))
+  ; How far the points lie apart along x, y or z: axis 0, 1 or 2.
+  (sig spread (Fn [(Ptr Float32) Int Int] Float64))
+  (defn spread [floats n axis]
+    (let [low (wide (Pointer.get floats axis)) high low]
+      (do (for [i 1 n]
+            (let [x (wide (Pointer.get floats (+ (* 3 i) axis)))] (do (set! low (min low x)) (set! high (max high x)))))
+          (- high low))))
+  (sig hull (Fn [(Ptr Float32) Int] (Ptr Jolt.Shape)))
+  (defn hull [floats n]
+    (let [thin (min (spread floats n 0) (min (spread floats n 1) (spread floats n 2)))
+          settings (Jolt.ConvexHullShapeSettings.Create (Pointer.at Jolt.Vec3 (Pointer.address floats)) (cast UInt32 n) (rounding (/ thin 2.0)))
+          shape (Jolt.as Jolt.Shape (Jolt.ConvexHullShapeSettings.CreateShape settings))]
+      (do (Jolt.ShapeSettings.Destroy (Jolt.as Jolt.ShapeSettings settings)) shape)))
+
+  ; Jolt wants the corners of a triangle the other way round. What is solid from
+  ; both sides, such as a deck, has every triangle in both directions.
+  (sig mesh (Fn [(Ptr Jolt.Vec3) Int Bool] (Ptr Jolt.Shape)))
+  (defn mesh [points triangles both]
+    (let [count (if both (* 2 triangles) triangles) turned (buffer Jolt.Triangle count)]
+      (do (for [i 0 triangles]
+            (let [k (* 3 i) p (Pointer.get points k) q (Pointer.get points (+ k 1)) r (Pointer.get points (+ k 2))]
+              (do (Pointer.set! turned i (Jolt.Triangle.init r q p 0u32))
+                  (when both (Pointer.set! turned (+ triangles i) (Jolt.Triangle.init p q r 0u32))))))
+          (let [settings (Jolt.MeshShapeSettings.Create turned (cast UInt32 count))]
+            (do (Jolt.MeshShapeSettings.SetActiveEdgeCosThresholdAngle settings EDGE)
+                (let [shape (Jolt.as Jolt.Shape (Jolt.MeshShapeSettings.CreateShape settings))]
+                  (do (Jolt.ShapeSettings.Destroy (Jolt.as Jolt.ShapeSettings settings))
+                      (release turned)
+                      shape)))))))
+
+  ; Two triangles for each square of the ground. A square with a hole at a corner
+  ; has one or none: a height that is not a number is a hole.
+  (sig floor-of (Fn [(Ptr Float32) Int Int] (Ptr Jolt.Shape)))
+  (defn floor-of [heights width depth]
+    (let [points (buffer Jolt.Vec3 (* 6 (* (- width 1) (- depth 1)))) n 0
+          left (/ (cast Float64 (- 1 width)) 2.0) back (/ (cast Float64 (- 1 depth)) 2.0)
+          at (fn [x z] (Jolt.Vec3.init (small (+ left (cast Float64 x))) (Pointer.get heights (+ (* z width) x)) (small (+ back (cast Float64 z)))))
+          solid? (fn [x z] (let [y (Pointer.get heights (+ (* z width) x))] (= y y)))]
+      (do (for [z 0 (- depth 1)]
+            (for [x 0 (- width 1)]
+              (when (and (solid? (+ x 1) z) (solid? x (+ z 1)))
+                (do (when (solid? x z)
+                      (do (Pointer.set! points n (at (+ x 1) z)) (Pointer.set! points (+ n 1) (at x (+ z 1)))
+                          (Pointer.set! points (+ n 2) (at x z)) (set! n (+ n 3))))
+                    (when (solid? (+ x 1) (+ z 1))
+                      (do (Pointer.set! points n (at (+ x 1) (+ z 1))) (Pointer.set! points (+ n 1) (at x (+ z 1)))
+                          (Pointer.set! points (+ n 2) (at (+ x 1) z)) (set! n (+ n 3))))))))
+          (let [shape (mesh points (/ n 3) false)] (do (release points) shape)))))
+
+  ; A square field of heights goes in as heights, any other as triangles. Jolt
+  ; halves its squares along the other diagonal, so it gets the field mirrored;
+  ; `settled` turns that back.
+  (sig ground (Fn [(Ptr Float32) Int] (Ptr Jolt.Shape)))
+  (defn ground [heights side]
+    (let [mirrored (buffer Float32 (* side side)) corner (/ (cast Float64 (- 1 side)) 2.0)]
+      (do (for [z 0 side]
+            (for [x 0 side]
+              (let [y (Pointer.get heights (+ (* z side) x))]
+                (Pointer.set! mirrored (+ (* (- (- side 1) z) side) x) (if (= y y) y 3.4028235e38f32)))))
+          (let [settings (Jolt.HeightFieldShapeSettings.Create mirrored &(point corner 0.0 corner) &(point 1.0 1.0 1.0)
+                           (cast UInt32 side) (Pointer.null))]
+            (do (Jolt.HeightFieldShapeSettings.SetBitsPerSample settings
+                  (Jolt.HeightFieldShapeSettings.CalculateBitsPerSampleForError settings 0f32))
+                (Jolt.HeightFieldShapeSettings.SetActiveEdgeCosThresholdAngle settings EDGE)
+                (let [shape (Jolt.as Jolt.Shape (Jolt.HeightFieldShapeSettings.CreateShape settings))]
+                  (do (Jolt.ShapeSettings.Destroy (Jolt.as Jolt.ShapeSettings settings))
+                      (release mirrored)
+                      shape)))))))
+
+  ; Is this a row of heights that `ground` takes?
+  (defn square? [kind row] (all (= kind HEIGHTS) (= @(Shape.a row) @(Shape.b row)) (>= @(Shape.a row) 4.0)))
+
+  (sig cylinder (Fn [Float64 Float64] (Ptr Jolt.Shape)))
+  (defn cylinder [radius half]
+    (let [settings (Jolt.CylinderShapeSettings.Create (small half) (small radius) (rounding (min radius half)))
+          shape (Jolt.as Jolt.Shape (Jolt.CylinderShapeSettings.CreateShape settings))]
+      (do (Jolt.ShapeSettings.Destroy (Jolt.as Jolt.ShapeSettings settings)) shape)))
+
+  (sig made (Fn [Int (Ref Shape) (Ptr Byte) Int] (Ptr Jolt.Shape)))
+  (defn made [kind row bytes size]
+    (let [a @(Shape.a row) b @(Shape.b row) c @(Shape.c row) n (/ size 12)
+          floats (Pointer.at Float32 (Pointer.address bytes))]
+      (cond (= kind BOX) (Jolt.as Jolt.Shape (Jolt.BoxShape.Create &(point a b c) (rounding (min a (min b c)))))
+            (= kind SPHERE) (Jolt.as Jolt.Shape (Jolt.SphereShape.Create (small a)))
+            (= kind CAPSULE) (Jolt.as Jolt.Shape (Jolt.CapsuleShape.Create (small b) (small a)))
+            (= kind CYLINDER) (cylinder a b)
+            (and (= kind HULL) (>= n 4)) (hull floats n)
+            (and (= kind MESH) (>= n 3)) (mesh (Pointer.at Jolt.Vec3 (Pointer.address bytes)) (/ n 3) (/= a 0.0))
+            (all (= kind HEIGHTS) (>= a 2.0) (>= b 2.0) (= size (* 4 (* (cast Int a) (cast Int b)))))
+              (if (square? kind row) (ground floats (cast Int a)) (floor-of floats (cast Int a) (cast Int b)))
+            (Pointer.at Jolt.Shape 0))))
+
+  ; The shape at its scale. It takes the place of the one it gets.
+  (sig settled (Fn [(Ptr Jolt.Shape) Float64 Float64 Float64] (Ptr Jolt.Shape)))
+  (defn settled [shape x y z]
+    (if (all (= x 1.0) (= y 1.0) (= z 1.0)) shape
+      (let [out (Jolt.as Jolt.Shape (Jolt.ScaledShape.Create shape &(point x y z)))]
+        (do (Jolt.Shape.Destroy shape) out))))
+
+  ; A shape for the next `body!`, with the points it needs as Float32.
+  (sig shape! (Fn [(Ref (World a)) Int (Ptr Float64) Int (Ptr Byte) Int] Bool))
+  (defn shape! [w kind numbers count bytes size]
+    (if (not (and (open? w) (= count (Shape.field-count)))) false
+      (let [row (Shape.read numbers) shape (made kind &row bytes size)
+            z (if (square? kind &row) (- 0.0 @(Shape.sz &row)) @(Shape.sz &row))]
+        (if (= (Pointer.address shape) 0) false
+          (do (Parts.push! (of w parts)
+                (Part.init (settled shape @(Shape.sx &row) @(Shape.sy &row) z) (point @(Shape.x &row) @(Shape.y &row) @(Shape.z &row))
+                           (turned @(Shape.qx &row) @(Shape.qy &row) @(Shape.qz &row) @(Shape.qw &row))))
+              true)))))
+
+  (sig forget-shapes! (Fn [(Ref (World a))] Unit))
+  (defn forget-shapes! [w]
+    (do (for [i 0 (Parts.length (of w parts))]
+          (let [part (Parts.at (of w parts) i)] (Jolt.Shape.Destroy @(Part.shape &part))))
+        (Parts.clear! (of w parts))))
+  (sig joined (Fn [(Ref (World a))] (Ptr Jolt.Shape)))
+  (defn joined [w]
+    (if (= (Parts.length (of w parts)) 1)
+      (let [part (Parts.at (of w parts) 0)]
+        (Jolt.as Jolt.Shape (Jolt.RotatedTranslatedShape.Create (Part.at &part) (Part.turn &part) @(Part.shape &part))))
+      (let [settings (Jolt.StaticCompoundShapeSettings.Create)]
+        (do (for [i 0 (Parts.length (of w parts))]
+              (let [part (Parts.at (of w parts) i)]
+                (Jolt.CompoundShapeSettings.AddShape2 (Jolt.as Jolt.CompoundShapeSettings settings) (Part.at &part) (Part.turn &part) @(Part.shape &part) 0u32)))
+            (let [shape (Jolt.as Jolt.Shape (Jolt.StaticCompoundShape.Create settings))]
+              (do (Jolt.ShapeSettings.Destroy (Jolt.as Jolt.ShapeSettings settings)) shape))))))
+
+  ; --- bodies ----------------------------------------------------------------
+
+  ; The body these settings make, or -1. It takes the settings and the shapes told.
+  (sig created (Fn [(Ref (World a)) (Ptr Jolt.BodyCreationSettings) (Ptr Jolt.Shape) Float64 Float64 Int32] Int))
+  (defn created [w settings shape friction bounce wakes]
+    (do (Jolt.BodyCreationSettings.SetFriction settings (small friction))
+        (Jolt.BodyCreationSettings.SetRestitution settings (small bounce))
+        (Jolt.BodyCreationSettings.SetEnhancedInternalEdgeRemoval settings true)
+        (let [body (Jolt.BodyInterface.CreateAndAddBody (of w bodies) settings wakes)]
+          (do (Jolt.BodyCreationSettings.Destroy settings)
+              (Jolt.Shape.Destroy shape)
+              (forget-shapes! w)
+              (if (= body NOTHING) -1 (cast Int body))))))
+
+  ; Something that stands still, of the shapes told since the last one: its
+  ; number, or -1.
+  (sig body! (Fn [(Ref (World a)) Int (Ptr Float64) Int] Int))
+  (defn body! [w layer numbers count]
+    (if (not (all (open? w) (= count (Stand.field-count)) (> (Parts.length (of w parts)) 0))) -1
+      (let [row (Stand.read numbers) shape (joined w)]
+        (created w (Jolt.BodyCreationSettings.Create3 shape &(point @(Stand.x &row) @(Stand.y &row) @(Stand.z &row))
+                     &(turned @(Stand.qx &row) @(Stand.qy &row) @(Stand.qz &row) @(Stand.qw &row))
+                     Jolt.MotionType.Static (cast UInt32 layer))
+                 shape @(Stand.friction &row) @(Stand.bounce &row) Jolt.Activation.DontActivate))))
+
+  ; Something that falls, rolls and is pushed, of the shapes told since the last
+  ; one: its number, or -1.
+  (sig mover! (Fn [(Ref (World a)) (Ptr Float64) Int] Int))
+  (defn mover! [w numbers count]
+    (if (not (all (open? w) (= count (Free.field-count)) (> (Parts.length (of w parts)) 0))) -1
+      (let [row (Free.read numbers) shape (joined w) weight (Jolt.MassProperties.zero)
+            settings (Jolt.BodyCreationSettings.Create3 shape &(point @(Free.x &row) @(Free.y &row) @(Free.z &row))
+                       &(turned @(Free.qx &row) @(Free.qy &row) @(Free.qz &row) @(Free.qw &row)) Jolt.MotionType.Dynamic 2u32)]
+        (do (Jolt.MassProperties.set-mass! &weight (small @(Free.mass &row)))
+            (Jolt.BodyCreationSettings.SetOverrideMassProperties settings Jolt.OverrideMassProperties.CalculateInertia)
+            (Jolt.BodyCreationSettings.SetMassPropertiesOverride settings &weight)
+            (Jolt.BodyCreationSettings.SetLinearDamping settings 0f32)                 ; `brake!` does it
+            (Jolt.BodyCreationSettings.SetAngularDamping settings 0f32)
+            (Jolt.BodyCreationSettings.SetMaxLinearVelocity settings 500f32)
+            (Jolt.BodyCreationSettings.SetMaxAngularVelocity settings 400f32)
+            (when (/= @(Free.swift &row) 0.0) (Jolt.BodyCreationSettings.SetMotionQuality settings Jolt.MotionQuality.LinearCast))
+            (let [body (created w settings shape @(Free.friction &row) @(Free.bounce &row) Jolt.Activation.Activate)]
+              (do (when (>= body 0)
+                    (Movers.push! (of w movers) (Mover.init (cast UInt32 body) @(Free.linear_damp &row) @(Free.angular_damp &row))))
+                  body))))))
+
+  (sig where-is (Fn [(Ref (World a)) Int] Int))
+  (defn where-is [w body]
+    (let [found -1]
+      (do (for [i 0 (Movers.length (of w movers))]
+            (let [m (Movers.at (of w movers) i)] (when (= (cast Int @(Mover.body &m)) body) (set! found i))))
+          found)))
+
+  ; Something goes. Its number may come back for another.
+  (sig remove! (Fn [(Ref (World a)) Int] Unit))
+  (defn remove! [w body]
+    (when (and (open? w) (>= body 0))
+      (let [i (where-is w body)]
+        (do (when (>= i 0) (Movers.cut! (of w movers) i))
+            (let [touching (of w touching) k 0]
+              (while (< k (Pairs.length touching))
+                (let [one (Pairs.at touching k)]
+                  (if (or (= (/ one HALF) body) (= (mod one HALF) body)) (Pairs.cut! touching k) (set! k (+ k 1))))))
+            (Jolt.BodyInterface.RemoveAndDestroyBody (of w bodies) (cast UInt32 body))))))
+
+  ; Something that moves gets this velocity, or this spin, and wakes. `body` is
+  ; the number of a mover: these do not look whether it is one.
+  (sig send! (Fn [(Ref (World a)) Int (Ref Vec)] Unit))
+  (defn send! [w body v]
+    (do (Jolt.BodyInterface.ActivateBody (of w bodies) (cast UInt32 body))
+        (Jolt.BodyInterface.SetLinearVelocity (of w bodies) (cast UInt32 body) &(point @(Vec.x v) @(Vec.y v) @(Vec.z v)))))
+  (sig spin! (Fn [(Ref (World a)) Int (Ref Vec)] Unit))
+  (defn spin! [w body v]
+    (do (Jolt.BodyInterface.ActivateBody (of w bodies) (cast UInt32 body))
+        (Jolt.BodyInterface.SetAngularVelocity (of w bodies) (cast UInt32 body) &(point @(Vec.x v) @(Vec.y v) @(Vec.z v)))))
+  ; What the air takes of its speed, besides what it takes of everything.
+  (sig slow! (Fn [(Ref (World a)) Int Float64] Unit))
+  (defn slow! [w body damp]
+    (let [i (where-is w body)]
+      (when (>= i 0) (let [m (Movers.at (of w movers) i)] (Movers.put! (of w movers) i (Mover.init @(Mover.body &m) damp @(Mover.angular &m)))))))
+  (sig place-of (Fn [(Ref (World a)) Int] Vec))
+  (defn place-of [w body]
+    (let [at (Jolt.BodyInterface.GetPosition (of w bodies) (cast UInt32 body))]
+      (vec (wide @(Jolt.Vec3.x &at)) (wide @(Jolt.Vec3.y &at)) (wide @(Jolt.Vec3.z &at)))))
+  (sig velocity-of (Fn [(Ref (World a)) Int] Vec))
+  (defn velocity-of [w body]
+    (let [v (Jolt.BodyInterface.GetLinearVelocity (of w bodies) (cast UInt32 body))]
+      (vec (wide @(Jolt.Vec3.x &v)) (wide @(Jolt.Vec3.y &v)) (wide @(Jolt.Vec3.z &v)))))
+  (sig awake? (Fn [(Ref (World a)) Int] Bool))
+  (defn awake? [w body] (Jolt.BodyInterface.IsActive (of w bodies) (cast UInt32 body)))
+
+  ; --- a tick ----------------------------------------------------------------
+
+  (sig brake! (Fn [(Ref (World a)) Float64] Unit))
+  (defn brake! [w dt]
+    (for [i 0 (Movers.length (of w movers))]
+      (let [mover (Movers.at (of w movers) i) body @(Mover.body &mover)]
+        (when (Jolt.BodyInterface.IsActive (of w bodies) body)
+          (let [v (Jolt.Vec3.zero) s (Jolt.Vec3.zero)
+                slower (fn [x damp] (small (* (wide x) (max (- 1.0 (* damp dt)) 0.0))))
+                linear (+ (of w linear) @(Mover.linear &mover)) angular (+ (of w angular) @(Mover.angular &mover))]
+            (do (Jolt.BodyInterface.GetLinearAndAngularVelocity (of w bodies) body &v &s)
+                (Jolt.BodyInterface.SetLinearAndAngularVelocity (of w bodies) body
+                  &(Jolt.Vec3.init (slower @(Jolt.Vec3.x &v) linear) (slower @(Jolt.Vec3.y &v) linear) (slower @(Jolt.Vec3.z &v) linear))
+                  &(Jolt.Vec3.init (slower @(Jolt.Vec3.x &s) angular) (slower @(Jolt.Vec3.y &s) angular) (slower @(Jolt.Vec3.z &s) angular)))))))))
+
+  ; What touches now, from what Jolt found; and in `touches` what did not yet.
+  ; Jolt tells of every triangle, and of a body that sleeps no more, until it
+  ; wakes and all is new. Neither makes a touch begin.
+  (sig meet! (Fn [(Ref (World a))] Unit))
+  (defn meet! [w]
+    (let [before (of w touching) now (of w before)]
+      (do (World.set-before! w before) (World.set-touching! w now)
+          (Pairs.clear! now)
+          (for [i 0 (Pairs.length (of w found))]
+            (let [one (Pairs.at (of w found) i)]
+              (unless (holds? now one)
+                (do (Pairs.push! now one)
+                    (unless (holds? before one)
+                      (do (Numbers.push! (of w touches) (cast Float64 (/ one HALF)))
+                          (Numbers.push! (of w touches) (cast Float64 (mod one HALF)))))))))
+          (for [i 0 (Pairs.length before)]
+            (let [one (Pairs.at before i)]
+              (when (not (any (awake? w (/ one HALF)) (awake? w (mod one HALF)) (holds? now one))) (Pairs.push! now one)))))))
+
+  ; Which bodies began to touch: the numbers of both, for each pair.
+  (sig step! (Fn [(Ref (World a)) Float64] (Ptr Numbers.List)))
+  (defn step! [w dt]
+    (do (Numbers.clear! (of w touches))
+        (Pairs.clear! (of w found))
+        (when (open? w)
+          (do (brake! w dt)
+              (Jolt.PhysicsSystem.Update (of w system) (small dt) 1i32 (of w memory) (of w jobs))
+              (meet! w)))
+        (of w touches)))
+
+  ; Everything that moves: its number, place, turn, velocity, spin, and 1 when it
+  ; is awake.
+  (sig movers-now (Fn [(Ref (World a))] (Ptr Numbers.List)))
+  (defn movers-now [w]
+    (let [out (of w out)]
+      (do (Numbers.clear! out)
+          (for [i 0 (Movers.length (of w movers))]
+            (let [mover (Movers.at (of w movers) i) body @(Mover.body &mover)
+                  at (Jolt.Vec3.zero) turn (Jolt.Quat.zero) v (Jolt.Vec3.zero) s (Jolt.Vec3.zero)]
+              (do (Jolt.BodyInterface.GetPositionAndRotation (of w bodies) body &at &turn)
+                  (Jolt.BodyInterface.GetLinearAndAngularVelocity (of w bodies) body &v &s)
+                  (Numbers.push! out (handle body))
+                  (give! out &at)
+                  (Numbers.push! out (wide @(Jolt.Quat.x &turn))) (Numbers.push! out (wide @(Jolt.Quat.y &turn)))
+                  (Numbers.push! out (wide @(Jolt.Quat.z &turn))) (Numbers.push! out (wide @(Jolt.Quat.w &turn)))
+                  (give! out &v)
+                  (give! out &s)
+                  (Numbers.push! out (if (Jolt.BodyInterface.IsActive (of w bodies) body) 1.0 0.0)))))
+          out)))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig near-to (Fn [(Ref Vec)] Jolt.Vec3))
+  (defn near-to [v] (point @(Vec.x v) @(Vec.y v) @(Vec.z v)))
+
+  ; Does something of these layers lie between two points? Puts the first in
+  ; `hit`. It meets only fronts: from inside something it goes out freely.
+  (sig blocked? (Fn [(Ref (World a)) (Ref Vec) (Ref Vec) Int] Bool))
+  (defn blocked? [w from to bits]
+    (if (not (open? w)) false
+      (do (Pointer.set! (of w asked) 0 (cast UInt32 bits))
+          (Jolt.NarrowPhaseQuery.CastRay3 (of w query) &(near-to from) &(near-to &(minus to from))
+            &(Jolt.RayCastSettings.init Jolt.BackFaceMode.IgnoreBackFaces Jolt.BackFaceMode.IgnoreBackFaces false)
+            Jolt.CollisionCollectorType.ClosestHit (Pointer.of seen) (Pointer.at Byte (Pointer.address (of w hit)))
+            (Pointer.null) (of w filter) (Pointer.null) (Pointer.null)))))
+
+  ; What a ray meets first: puts the number of the body, the place, and the side
+  ; of it that was hit in `out`; or -1 and zeros. True when it meets something.
+  (sig ray! (Fn [(Ref (World a)) (Ref Vec) (Ref Vec) Int (Ptr Numbers.List)] Bool))
+  (defn ray! [w from to bits out]
+    (if (blocked? w from to bits)
+      (let [hit (Pointer.get (of w hit) 0) body @(Jolt.RayCastResult.bodyID &hit)
+            place (blend from to (wide @(Jolt.RayCastResult.fraction &hit))) at (near-to &place)
+            locks (Jolt.PhysicsSystem.GetBodyLockInterfaceNoLock (of w system))
+            lock (Jolt.BodyLockInterface.LockRead locks body)
+            side-at (fn [p] (Jolt.Body.GetWorldSpaceSurfaceNormal @(Jolt.BodyLockRead.body &lock) @(Jolt.RayCastResult.subShapeID2 &hit) p))
+            side (side-at &at) faces (far &side)]
+        (do ; On the edge of a box Jolt takes any of its sides. One along the ray
+            ; cannot be what it hit: a little further in is the right one.
+            (when (< (abs (dot &faces &(heading &(minus to from)))) 0.0001)
+              (set! side (side-at &(near-to &(minus &place &(times &faces 0.001))))))
+            (Jolt.BodyLockInterface.UnlockRead locks &lock)
+            (Numbers.push! out (handle body)) (give! out &at) (give! out &side)
+            true))
+      (do (Numbers.push! out -1.0) (give! out &(Jolt.Vec3.zero)) (give! out &(Jolt.Vec3.zero))
+          false)))
+
+  ; From and to, six numbers for each ray, and the bits of what counts. Seven
+  ; numbers for each, as `ray!` gives them.
+  (sig rays (Fn [(Ref (World a)) (Ptr Float64) Int Int] (Ptr Numbers.List)))
+  (defn rays [w row count bits]
+    (let [out (of w out) at (fn [i] (vec (Pointer.get row i) (Pointer.get row (+ i 1)) (Pointer.get row (+ i 2))))]
+      (do (Numbers.clear! out)
+          (for [i 0 (/ count 6)] (let [met (ray! w &(at (* 6 i)) &(at (+ (* 6 i) 3)) bits out)] ()))
+          out)))
+
+  ; What share of the way a ball of this radius can go before it meets something,
+  ; and 1.0 when it meets nothing.
+  (sig sweep (Fn [(Ref (World a)) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Int] Float64))
+  (defn sweep [w radius x y z dx dy dz bits]
+    (if (not (open? w)) 1.0
+      (let [part (of w part) way (vec dx dy dz) toward (heading &way) ball (Jolt.as Jolt.Shape (Jolt.SphereShape.Create (small radius)))]
+        (do (Pointer.set! (of w asked) 0 (cast UInt32 bits))
+            (Pointer.set! part 0 1.0)
+            (Pointer.set! part 1 @(Vec.x &toward)) (Pointer.set! part 2 @(Vec.y &toward)) (Pointer.set! part 3 @(Vec.z &toward))
+            (Jolt.NarrowPhaseQuery.CastShape (of w query) ball &(Jolt.Mat4.Translation &(point x y z)) &(near-to &way)
+              &(Jolt.ShapeCastSettings.Init) &(Jolt.Vec3.zero) (Pointer.of swept) (Pointer.at Byte (Pointer.address part))
+              (Pointer.null) (of w filter) (Pointer.null) (Pointer.null))
+            (Jolt.Shape.Destroy ball)
+            (Pointer.get part 0)))))
+
+  ; Is something in this shape when its middle is here?
+  (sig touches? (Fn [(Ref (World a)) (Ptr Jolt.Shape) (Ref Vec) Int] Bool))
+  (defn touches? [w shape at bits]
+    (do (Pointer.set! (of w asked) 0 (cast UInt32 bits))
+        (Numbers.clear! (of w one))
+        (Jolt.NarrowPhaseQuery.CollideShape2 (of w query) shape &(point 1.0 1.0 1.0) &(Jolt.Mat4.Translation &(near-to at))
+          &(Jolt.CollideShapeSettings.Init) &(near-to at) Jolt.CollisionCollectorType.AnyHit
+          (Pointer.of met) (Pointer.at Byte (Pointer.address (of w one)))
+          (Pointer.null) (of w filter) (Pointer.null) (Pointer.null))))
+
+  ; Is one of the corners in `gone` at this place?
+  (sig gone? (Fn [(Ptr Corners.List) (Ref Vec)] Bool))
+  (defn gone? [gone at]
+    (let [n (Corners.length gone) i 0 found false]
+      (do (while (and (not found) (< i n))
+            (let [corner (Corners.at gone i)] (do (set! found (<= (distance-squared &corner at) 0.00000001)) (set! i (+ i 1)))))
+          found)))
+  ; Does the shape lie flat on the side it touches, within a degree?
+  (sig flat-on? (Fn [(Ptr Corners.List) (Ref Hit)] Bool))
+  (defn flat-on? [corners hit]
+    (if (< @(Hit.corners hit) 3) true
+      (let [from @(Hit.from hit) a (Corners.at corners from) b (Corners.at corners (+ from 1)) c (Corners.at corners (+ from 2))
+            side (cross &(minus &b &a) &(minus &c &a)) long (magnitude &side)]
+        (or (< long 0.000001) (> (- 0.0 (dot &side (Hit.way hit))) (* 0.999848 long))))))
+  ; Does it touch an edge or a corner that is gone?
+  (sig seam? (Fn [(Ptr Corners.List) (Ptr Corners.List) (Ref Hit)] Bool))
+  (defn seam? [corners gone hit]
+    (let [n @(Hit.corners hit) best 1.0e30 one 0 other 0 last (- n 1)
+          corner (fn [i] (Corners.at corners (+ @(Hit.from hit) i)))]
+      (do (for [i 0 n]
+            (let [a (minus &(corner last) (Hit.at hit)) b (minus &(corner i) (Hit.at hit)) ab (minus &b &a) long (dot &ab &ab)
+                  t (if (< long 0.00000000000001) 0.0 (/ (- 0.0 (dot &a &ab)) long))]
+              (do (when (< t 0.999999)                          ; past that it is b, which has its turn
+                    (let [near (if (< t 0.000001) a (plus &a &(times &ab t))) way (dot &near &near)]
+                      (when (< way best) (do (set! best way) (set! one last) (set! other (if (< t 0.000001) last i))))))
+                  (set! last i))))
+          (and (gone? gone &(corner one)) (or (= one other) (gone? gone &(corner other)))))))
+  (sig keep-hit! (Fn [(Ref (World a)) (Ref Hit) Bool] Unit))
+  (defn keep-hit! [w hit counts]
+    (let [felt (Pointer.get (of w felt) 0) gone @(Felt.gone &felt)]
+      (do (when counts (Hits.push! (of w hits) @hit))
+          (for [i 0 @(Hit.corners hit)]
+            (let [corner (Corners.at @(Felt.corners &felt) (+ @(Hit.from hit) i))]
+              (unless (gone? gone &corner) (Corners.push! gone corner)))))))
+
+  ; Puts in `hits` what this shape touches when its middle is here, or comes within
+  ; `margin` of. The seams between triangles or tiles that lie side by side do not
+  ; count, or whoever slides over a floor would trip on them. This is what Jolt's
+  ; InternalEdgeRemovingCollector does, which the bindings do not offer.
+  (sig feel! (Fn [(Ref (World a)) (Ptr Jolt.Shape) (Ref Vec) Float64 Int] Unit))
+  (defn feel! [w shape at margin bits]
+    (let [felt (Pointer.get (of w felt) 0) raw @(Felt.raw &felt) corners @(Felt.corners &felt) gone @(Felt.gone &felt)
+          settings (Jolt.CollideShapeSettings.Init) base @(Jolt.CollideShapeSettings.base &settings)]
+      (do (Hits.clear! raw) (Corners.clear! corners) (Hits.clear! (of w hits))
+          (Jolt.CollideSettingsBase.set-activeEdgeMode! &base Jolt.ActiveEdgeMode.CollideWithAll)
+          (Jolt.CollideSettingsBase.set-collectFacesMode! &base Jolt.CollectFacesMode.CollectFaces)
+          (Jolt.CollideShapeSettings.set-base! &settings base)
+          (Jolt.CollideShapeSettings.set-maxSeparationDistance! &settings (small margin))
+          (Pointer.set! (of w asked) 0 (cast UInt32 bits))
+          (Jolt.NarrowPhaseQuery.CollideShape (of w query) shape &(point 1.0 1.0 1.0) &(Jolt.Mat4.Translation &(near-to at))
+            &settings &(near-to at) (Pointer.of found!) (Pointer.at Byte (Pointer.address (of w felt)))
+            (Pointer.null) (of w filter) (Pointer.null) (Pointer.null))
+          (let [n (Hits.length raw) from 0]
+            (while (< from n)                                    ; a body at a time
+              (let [first (Hits.at raw from) to from late 0]
+                (do (Corners.clear! gone)
+                    ; What it lies flat on counts, and takes its edges with it.
+                    (while (and (< to n) (let [hit (Hits.at raw to)] (= @(Hit.body &hit) @(Hit.body &first))))
+                      (let [hit (Hits.at raw to)]
+                        (do (if (flat-on? corners &hit) (keep-hit! w &hit true)
+                              (do (Hits.put! raw (+ from late) hit) (set! late (+ late 1))))
+                            (set! to (+ to 1)))))
+                    ; Of the rest what is left, the deepest first.
+                    (while (> late 0)
+                      (let [deepest 0]
+                        (do (for [i 1 late]
+                              (let [a (Hits.at raw (+ from i)) b (Hits.at raw (+ from deepest))]
+                                (when (> @(Hit.depth &a) @(Hit.depth &b)) (set! deepest i))))
+                            (let [hit (Hits.at raw (+ from deepest))] (keep-hit! w &hit (not (seam? corners gone &hit))))
+                            (for [i deepest (- late 1)] (Hits.put! raw (+ from i) (Hits.at raw (+ (+ from i) 1))))
+                            (set! late (- late 1)))))
+                    (set! from to))))))))
+
+  ; The numbers of all bodies that the shapes told since the last one would be in,
+  ; if they stood here; a body may be named more than once.
+  (sig overlaps (Fn [(Ref (World a)) (Ptr Float64) Int Int] (Ptr Numbers.List)))
+  (defn overlaps [w numbers count bits]
+    (let [out (of w out)]
+      (do (Numbers.clear! out)
+          (when (all (open? w) (= count (Stand.field-count)) (> (Parts.length (of w parts)) 0))
+            (let [row (Stand.read numbers) shape (joined w)
+                  turn (turned @(Stand.qx &row) @(Stand.qy &row) @(Stand.qz &row) @(Stand.qw &row))
+                  ; Jolt asks where its middle is.
+                  middle (Jolt.Quat.Rotate &turn &(Jolt.Shape.GetCenterOfMass shape))
+                  at (point (+ @(Stand.x &row) (wide @(Jolt.Vec3.x &middle))) (+ @(Stand.y &row) (wide @(Jolt.Vec3.y &middle)))
+                            (+ @(Stand.z &row) (wide @(Jolt.Vec3.z &middle))))]
+              (do (Pointer.set! (of w asked) 0 (cast UInt32 bits))
+                  (Jolt.NarrowPhaseQuery.CollideShape2 (of w query) shape &(point 1.0 1.0 1.0) &(Jolt.Mat4.RotationTranslation &turn &at)
+                    &(Jolt.CollideShapeSettings.Init) &(Jolt.Vec3.zero) Jolt.CollisionCollectorType.AllHit
+                    (Pointer.of met) (Pointer.at Byte (Pointer.address out))
+                    (Pointer.null) (of w filter) (Pointer.null) (Pointer.null))
+                  (Jolt.Shape.Destroy shape)
+                  (forget-shapes! w))))
+          out)))
+
+  ; The way of something of this radius that leaves from here so fast, a tick of
+  ; `dt` at a time: as `step!` moves it, until it touches layer WORLD, or has come
+  ; `far` metres or flown for `long` seconds. Seven numbers as of a ray, and then
+  ; the places, the first of them where it left.
+  (sig flight (Fn [(Ref (World a)) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn flight [w x y z vx vy vz radius damp far long dt]
+    (let [out (of w out) one (of w one) at (vec x y z) v (vec vx vy vz) way 0.0 time 0.0 flies true
+          keeps (max 0.0 (- 1.0 (* (+ (of w linear) damp) dt)))
+          say (fn [p] (do (Numbers.push! out @(Vec.x p)) (Numbers.push! out @(Vec.y p)) (Numbers.push! out @(Vec.z p))))]
+      (do (Numbers.clear! out)
+          (for [i 0 7] (Numbers.push! out (if (= i 0) -1.0 0.0)))
+          (say &at)
+          (while (all flies (< way far) (< time long))
+            (do (set! v (raised &(times &v keeps) (- 0.0 (* (of w gravity) dt))))
+                (let [next (plus &at &(times &v dt))]
+                  (do (Numbers.clear! one)
+                      (if (ray! w &(raised &at (- 0.0 radius)) &(raised &next (- 0.0 radius)) WORLD one)
+                        (do (for [i 0 7] (Numbers.put! out i (Numbers.at one i)))
+                            (say &(vec (Numbers.at one 1) (+ (Numbers.at one 2) radius) (Numbers.at one 3)))
+                            (set! flies false))
+                        (do (set! way (+ way (sqrt (distance-squared &at &next))))
+                            (set! time (+ time dt))
+                            (set! at next)
+                            (say &at)))))))
+          out)))
+
+  ; --- a world ---------------------------------------------------------------
+
+  ; The part above frees what it made for its own.
+  (sig make (Fn [a] (Ptr (World a))))
+  (defn make [own]
+    (let [p (buffer (World a) 1) asked (buffer UInt32 1) hit (buffer Jolt.RayCastResult 1) felt (buffer Felt 1)]
+      (do (Pointer.set! felt 0 (Felt.init (Hits.make 32) (Corners.make 128) (Corners.make 128)))
+          (Pointer.set! p 0 (World.init (Pointer.null) (Pointer.null) (Pointer.null) (Pointer.null) (Pointer.null) (Pointer.null)
+                              (Pointer.null) (Pointer.null) (Pointer.null) (Pointer.null)
+                              (Parts.make 4) (Movers.make 16) 0.0 0.0 0.0 asked hit (Pairs.make 32) (Pairs.make 32) (Pairs.make 32)
+                              felt (Hits.make 32) (Numbers.make 16) (Numbers.make 64) (Numbers.make 8) (buffer Float64 4) own))
+          p)))
+
+  ; What touches what: movers the ground and each other. The rest is only asked for.
+  (sig pairs-of (Fn [] (Ptr Jolt.ObjectLayerPairFilter)))
+  (defn pairs-of []
+    (let [pairs (Jolt.ObjectLayerPairFilterTable.Create 4u32)]
+      (do (Jolt.ObjectLayerPairFilterTable.EnableCollision pairs 0u32 2u32)
+          (Jolt.ObjectLayerPairFilterTable.EnableCollision pairs 2u32 2u32)
+          pairs)))
+  (sig rules-of (Fn [(Ptr Jolt.PhysicsSystem)] Unit))
+  (defn rules-of [system]
+    (let [rules (Jolt.PhysicsSystem.GetPhysicsSettings system)]
+      (do (Jolt.PhysicsSettings.set-baumgarte! &rules 0.2f32)
+          (Jolt.PhysicsSettings.set-speculativeContactDistance! &rules 0.02f32)
+          (Jolt.PhysicsSettings.set-penetrationSlop! &rules 0.02f32)
+          (Jolt.PhysicsSettings.set-linearCastThreshold! &rules 0.75f32)
+          (Jolt.PhysicsSettings.set-linearCastMaxPenetration! &rules 0.25f32)
+          (Jolt.PhysicsSettings.set-numVelocitySteps! &rules 10u32)
+          (Jolt.PhysicsSettings.set-numPositionSteps! &rules 2u32)
+          (Jolt.PhysicsSettings.set-minVelocityForRestitution! &rules 1f32)
+          (Jolt.PhysicsSettings.set-timeBeforeSleep! &rules 0.5f32)
+          (Jolt.PhysicsSettings.set-pointVelocitySleepThreshold! &rules 0.03f32)
+          (Jolt.PhysicsSystem.SetPhysicsSettings system &rules))))
+
+  ; Loads Jolt from the file at `path`, which ends in a 0, and makes an empty
+  ; world with this gravity, and air that takes this of all speed and spin. False
+  ; when there is no such library.
+  (sig open! (Fn [(Ref (World a)) (Ptr Byte) Int Float64 Float64 Float64] Bool))
+  (defn open! [w path size gravity linear angular]
+    (do (unless loaded
+          (when (and (> size 1) (Jolt.load path))
+            (do (Jolt.RegisterDefaultAllocator) (Jolt.CreateFactory) (Jolt.RegisterTypes) (set! loaded true))))
+        (if (or (not loaded) (open? w)) false
+          (let [layers (Jolt.BroadPhaseLayerInterfaceTable.Create 4u32 2u32) pairs (pairs-of)]
+            (do (Jolt.BroadPhaseLayerInterfaceTable.MapObjectToBroadPhaseLayer layers 0u32 0u8)
+                (for [i 1 4] (Jolt.BroadPhaseLayerInterfaceTable.MapObjectToBroadPhaseLayer layers (cast UInt32 i) 1u8))
+                (let [broad (Jolt.ObjectVsBroadPhaseLayerFilterTable.Create layers 2u32 pairs 4u32)
+                      system (Jolt.PhysicsSystem.Create &(Jolt.PhysicsSystemSettings.init 10240u32 0u32 16384u32 8192u32 0u32 layers pairs broad))
+                      listener (Jolt.ContactListener.Create (Pointer.at Byte (Pointer.address (of w found))))
+                      filter (Jolt.ObjectLayerFilter.Create (Pointer.at Byte (Pointer.address (of w asked))))]
+                  (do (Jolt.ContactListener.SetProcs &(Jolt.ContactListener_Procs.init (Pointer.null) (Pointer.of touched) (Pointer.of touched) (Pointer.null)))
+                      (Jolt.ObjectLayerFilter.SetProcs &(Jolt.ObjectLayerFilter_Procs.init (Pointer.of passes)))
+                      (rules-of system)
+                      (Jolt.PhysicsSystem.SetGravity system &(point 0.0 (- 0.0 gravity) 0.0))
+                      (Jolt.PhysicsSystem.SetContactListener system listener)
+                      (World.set-system! w system) (World.set-gravity! w gravity) (World.set-linear! w linear) (World.set-angular! w angular)
+                      (World.set-bodies! w (Jolt.PhysicsSystem.GetBodyInterfaceNoLock system))
+                      (World.set-query! w (Jolt.PhysicsSystem.GetNarrowPhaseQueryNoLock system))
+                      (World.set-layers! w layers) (World.set-pairs! w pairs) (World.set-broad! w broad)
+                      (World.set-listener! w listener) (World.set-filter! w filter)
+                      (World.set-memory! w (Jolt.TempAllocator.CreateDefault))
+                      (World.set-jobs! w (Jolt.JobSystemCallback.Create
+                        &(Jolt.JobSystemConfig.init (Pointer.null) (Pointer.of run-job) (Pointer.of run-jobs) 1u32 0u32)))
+                      true)))))))
+
+  (sig free (Fn [(Ptr (World a))] Unit))
+  (defn free [p]
+    (let [world (Pointer.get p 0) w &world]
+      (do (when (open? w)
+            (do (forget-shapes! w)
+                (Jolt.PhysicsSystem.Destroy (of w system))
+                (Jolt.ObjectVsBroadPhaseLayerFilter.Destroy (of w broad))
+                (Jolt.ObjectLayerPairFilter.Destroy (of w pairs))
+                (Jolt.BroadPhaseLayerInterface.Destroy (of w layers))
+                (Jolt.ContactListener.Destroy (of w listener))
+                (Jolt.ObjectLayerFilter.Destroy (of w filter))
+                (Jolt.JobSystem.Destroy (of w jobs))
+                (Jolt.TempAllocator.Destroy (of w memory))))
+          (Parts.free (of w parts)) (Movers.free (of w movers))
+          (Pairs.free (of w found)) (Pairs.free (of w touching)) (Pairs.free (of w before))
+          (let [felt (Pointer.get (of w felt) 0)]
+            (do (Hits.free @(Felt.raw &felt)) (Corners.free @(Felt.corners &felt)) (Corners.free @(Felt.gone &felt))))
+          (release (of w felt)) (Hits.free (of w hits))
+          (Numbers.free (of w touches)) (Numbers.free (of w out)) (Numbers.free (of w one)) (release (of w part))
+          (release (of w asked)) (release (of w hit))
+          (release p)))))

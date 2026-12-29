@@ -3,7 +3,7 @@
 For who writes or moves a rule of the game. The core is the game without a
 picture: rules and numbers, written in Slarp in `slarp/`. Godot is the editor
 in which levels and numbers are made, and for now it also does the input,
-physics, picture, sound and network. The aim is that everything that makes
+picture, sound and network. The aim is that everything that makes
 Colvekerels what it is ends up in the core, so that one day another host than
 Godot can run it: another renderer, a browser, SlarpOS.
 
@@ -19,7 +19,7 @@ with none?** Then it belongs in the core.
 | --- | --- | --- |
 | **Editor** (scenes, exports, resources) | Every number and place that someone may want to change | How tough a kaasdief is, the waves of a chapter, where a hill lies |
 | **Core** (`slarp/`) | What follows from those numbers | When a wave comes, what a hit does, how high the ground is |
-| **Shell** (GDScript) | Everything that touches Godot | Nodes, Jolt, keys, meshes, sounds, packets, the bus between modules |
+| **Shell** (GDScript) | Everything that touches Godot | Nodes, keys, meshes, sounds, packets, the bus between modules |
 
 A shell script reads the editor's numbers, tells them to the core, and does what
 the core answers. When a shell starts to decide something about the game, that
@@ -31,7 +31,9 @@ decision belongs in the core.
    `slarp/godot/` and `slarp/spel.slarp` know that Godot exists.
 2. **The core never calls out.** Does it need something of the world, then its
    call ends with an event, and the shell answers with the next call. The waves
-   say SPAWN; the shell makes the spirit and says `born`.
+   say SPAWN; the shell makes the spirit and says `born`. Must the shell look
+   again halfway, then the call stops there: the towers say LOOK after a hit, and
+   the shell calls `go_on` with the spirits as they are then.
 3. **The same calls give the same answers.** No clock, no random numbers, no
    globals. Time comes in as `dt`, chance as a number.
 4. **Every fact has one owner.** Is it in the core, then the shell asks for it
@@ -54,8 +56,9 @@ decision belongs in the core.
 ## What a part looks like
 
 A part has one state that the shell owns: `Wereld` (the spirits), `Golven` (a
-defence), `Bestorming` (an attack), `Land` (the ground), `Sessie` (the music). It
-has four kinds of functions:
+defence), `Bestorming` (an attack), `Land` (the ground), `Aanvoer` (the supply),
+`Town` (the towers), `Natuur.World` (what is solid and what rolls), `Sessie` (the
+music). It has four kinds of functions:
 
 | | | A director | Ground |
 | --- | --- | --- | --- |
@@ -68,6 +71,10 @@ Numbers are told once a tick, so what changes in the inspector counts from the n
 one. A deed takes only what is new about it: `leaked!` a spirit and its lives, not
 how many play. When a deed changed something that every peer has to know, its last
 event is STATE, once; the shell then sends what `state-of` gives.
+
+A deed that needs several answers is a tick with questions. `SlarpSupply` begins
+with `tick`; `next` gives events until one is a question, the shell answers with
+a call, and the next `next` goes on in the same tick. No answer means no.
 
 Keep the door narrow. One `settle!` that does the roads, the wear and the water in
 the right order is better than five calls whose order the shell must know. Do not
@@ -103,8 +110,9 @@ A third kind of match, a race or a siege with waves, is a third `own`.
 ## Moving a system into the core
 
 1. Look for the rule, not for the file. What of it would be true without Godot?
-   A module whose rules hang on physics (movement, placing a tower) stays in the
-   shell until the physics move.
+   Does a rule hang on what is solid, then split the question from the judgement.
+   For the place of a tower the core says where to feel (`feelers`), the shell
+   casts those rays in `ctx.physics`, and the core judges the row (`ground`).
 2. Write down what the old code answers before you change it: heights, events, a
    scripted fight. Compare that with what the new code answers.
 3. Write the part with its `*_test.slarp`, then the methods in
@@ -127,17 +135,26 @@ Test a thing at the lowest place where it can go wrong. Lower is faster:
 The tests in `slarp/regie/` play a whole defence and a whole attack, with spirits,
 without Godot. When a rule spans two parts, test it like that.
 
+## The physics
+
+`slarp/natuur/` is the physics of a match, with Jolt Physics below it. Jolt is a
+library of its own (`addons/slarp/bin/*/libjoltc.*`); nothing else in `slarp/`
+knows it. A `World` has a hole for the rules of what moves in it, as `Match` has:
+`slarp/ballen/` fills it with the balls. `loper.slarp` moves whoever walks.
+
+`core/natuur.gd` is the shell. It tells the core which StaticBody3Ds are in the
+tree, so a level is made in the editor as always. Godot's own physics is off in
+the game (`3d/physics_engine` is `Dummy`), and on in the editor. So a ray, an
+Area3D or a RigidBody3D of Godot does nothing in the game: ask `ctx.physics`.
+
 ## What is in it, and what comes next
 
-In the core: the music's conductor, the spirits, both match directors and the
-ground of a level. In this order the rest would give the most:
+In the core: the music's conductor, the spirits, both match directors, the ground
+of a level, the supply, the towers, and the physics with the balls and the
+walking. In this order the rest would give the most:
 
-1. **`aanvoer`**, the supply. Of all GDScript it takes the most time in a tick.
-2. **`torens`**: choosing a target, loading and damage. Placing a tower asks the
-   physics and stays.
-3. **`aanwas`** and **`schatkist`**: experience, the web, the purse. Nearly
+1. How a kolver speeds up, jumps and climbs a step: SUCC (`addons/SUCC/`), in
+   GDScript. It asks the core for each move.
+2. **`aanwas`** and **`schatkist`**: experience, the web, the purse. Nearly
    without Godot already.
-4. **`streken`**, the tricks of the spirits.
-
-The movement of the kolvers and the flight of the balls lean on Jolt. They come
-last, together with the choice of what replaces it.
+3. **`streken`**, the tricks of the spirits.

@@ -30,8 +30,7 @@ func _ready() -> void:
 		_arm.rotation.x = deg_to_rad(rest_degrees)
 
 
-func play_act(target: int, target_pos: Vector3, delay: float) -> void:
-	super(target, target_pos, delay)
+func play_act(delay: float) -> void:
 	if _arm == null or headless():
 		return
 	if _swing != null:

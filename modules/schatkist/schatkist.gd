@@ -24,7 +24,6 @@ extends "res://core/module.gd"
 ##   "schatkist:grow", "schatkist:dropped", "schatkist:picked" (host to all).
 ##   A late joiner gets the purse when it has loaded and the coins with the set.
 
-const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 
 ## Duiten in the purse when a match begins.
@@ -216,9 +215,7 @@ func _host_collect(id: int, peer_id: int) -> void:
 
 
 func _ground(pos: Vector3) -> Vector3:
-	var space := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.5, pos + Vector3.DOWN * 30.0, Layers.WORLD)
-	var hit := space.intersect_ray(query)
+	var hit := ctx.physics.ray(pos + Vector3.UP * 0.5, pos + Vector3.DOWN * 30.0)
 	if hit.is_empty():
 		return pos
 	return (hit["position"] as Vector3) + Vector3.UP * hover

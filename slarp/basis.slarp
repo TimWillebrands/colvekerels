@@ -56,6 +56,10 @@
   (defn times [a n] (Vec.init (* @(Vec.x a) n) (* @(Vec.y a) n) (* @(Vec.z a) n)))
   (sig dot (Fn [(Ref Vec) (Ref Vec)] Float64))
   (defn dot [a b] (sum (* @(Vec.x a) @(Vec.x b)) (* @(Vec.y a) @(Vec.y b)) (* @(Vec.z a) @(Vec.z b))))
+  (sig cross (Fn [(Ref Vec) (Ref Vec)] Vec))
+  (defn cross [a b]
+    (Vec.init (- (* @(Vec.y a) @(Vec.z b)) (* @(Vec.z a) @(Vec.y b))) (- (* @(Vec.z a) @(Vec.x b)) (* @(Vec.x a) @(Vec.z b)))
+              (- (* @(Vec.x a) @(Vec.y b)) (* @(Vec.y a) @(Vec.x b)))))
   (sig magnitude (Fn [(Ref Vec)] Float64))
   (defn magnitude [a] (sqrt (dot a a)))
   (sig blend (Fn [(Ref Vec) (Ref Vec) Float64] Vec))
@@ -67,6 +71,9 @@
   (sig unit (Fn [(Ref Vec) (Ref Vec)] Vec))
   (defn unit [a other]
     (let [far (dot a a)] (if (> far 0.000001) (times a (/ 1.0 (sqrt far))) @other)))
+  ; a at length 1, however short it is; nothing stays nothing.
+  (sig heading (Fn [(Ref Vec)] Vec))
+  (defn heading [a] (let [long (magnitude a)] (if (> long 0.0) (times a (/ 1.0 long)) (origin))))
   (sig distance-squared (Fn [(Ref Vec) (Ref Vec)] Float64))
   (defn distance-squared [a b] (let [d (minus a b)] (dot &d &d)))
   ; The same seen from above, without the height.

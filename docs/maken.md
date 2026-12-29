@@ -111,12 +111,13 @@ For a match:
 | The rules for how a spirit walks, is hit, burns or is thrown back | `slarp/geesten/` | Code. See [The Slarp core](#the-slarp-core). |
 | What a ball does to a spirit | any ruleset in `rulesets/`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a Boogslag does where it explodes, at its first touch: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage). What each stroke makes of these is on the stroke itself (`modules/slag/slag.tscn`). |
 | A tower: cost, damage, rate, reach, what it eats, chill, splash, gust | `modules/torens/*.tscn` | The root's properties. |
+| The rules for how a tower is built, eats, aims and shoots, and for the supply | `slarp/torens/`, `slarp/aanvoer/` | Code. See [The Slarp core](#the-slarp-core). |
 | Where a tower may stand, the refund | any ruleset in `rulesets/`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn`, `trap.tscn`, `ladder.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
 | How finely the mouse wheel turns a piece on open ground | The same scenes | `turn_step` on the root, in degrees (15 on the glijbanen, 90 elsewhere: quarter turns only). |
 | How near an end of a long piece on open ground must be to a free end to join it | The same scenes | The root's Joining group: `pull`, in metres (1.5 on the glijbanen, 0 elsewhere: only what you aim at is joined), and `pull_angle`, how far the two ends may face off, in degrees. |
 | How a zipline ride feels: catching, hanging, sliding, letting go, the hook | `modules/bouwsels/tokkelbaan.tscn` | The root's Grabbing, Hanging, Sliding and Hook groups (`grab_below`, `grab_reach`, `hang`, `slide_gravity`, `drag`, `release_hop`, `hook_speed`, ...). |
-| How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` area is where it fires. |
+| How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` box is where the feet must come for it to fire. |
 | How a ladder climbs: taking hold, speeds, the step over the top, letting go | `modules/bouwsels/ladder.tscn` | The root's Climb, Over the top and Letting go groups (`climb_speed`, `descend_speed`, `grab_speed`, `hold_distance`, `over_height`, `release_away`, `regrab_seconds`, ...); the `Klim` area is where a kolver takes hold. |
 | How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
 | How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; any ruleset in `rulesets/`, node `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1.75, 1, 0.4, 0.4, so from a plank a quarter metre long to a deck of 3 m). `stretch_cut_share`: the model of a stretched piece is cut to measure (`maatwerk.gd`), and a part of it that runs along at least this share of that line (planks, a beam under them) is sawn shorter or goes on with the same planks again, so its paint keeps its scale; a shorter part (a post, a beam across) keeps its size and moves along. On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
@@ -177,6 +178,11 @@ Quake and Source style controller: bunnyhopping, air strafing, surfing on steep
 slopes, stairs and crouch-jumping. `kolver.gd` extends it and feeds it from the
 brain and our own network streams.
 
+SUCC says how fast a kolver goes, and `core/loper.gd` takes it there. That script
+has the calls of Godot's CharacterBody3D, but the core moves the body
+(`slarp/natuur/loper.slarp`): an upright cylinder, as wide and high as the config
+says.
+
 `kolver_loop.tres` is our tuning. To try another feel, put a preset from
 `addons/SUCC/resources/` (Quake, Half-Life, Quake 2, Half-Life 2, SurfsUp) in
 the `config` property of `kolver.tscn`. The presets put the camera at 2 m; set
@@ -229,18 +235,20 @@ air.
 The bouwsels module decides when: a kolver in the air catches a rope on its
 way up from as far as `grab_below` under it, otherwise only when its hands
 pass the rope, and `modules/bouwsels/rit.gd` carries it. A launcher fires
-when the local kolver is in its `Veer` area, once per `relaunch_seconds`. A
+when the feet of the local kolver are in its `Veer` box, once per `relaunch_seconds`. A
 kolver in a ladder's `Klim` area takes hold when it walks toward the ladder
 (at least `grab_speed`, slow enough for the bog) or is in the air looking at
 it, and `modules/bouwsels/klim.gd` carries it along the ladders hung in one
-column, with no gravity. A ladder has no solid collision, so its `Klim` area
-lies on the WORLD layer for X to find it. A trap is only a sloped slab under
+column, with no gravity. A ladder is not solid; X finds it where the
+look meets its `Klim` box. A trap is only a sloped slab under
 its steps (26.6 degrees, a walkable floor for SUCC), so it needs no code.
 
-Do not edit `addons/SUCC/`, so it can be replaced by a newer release. Its demo
-folder is left out. `kolver.gd` overrides three of its internals and, while
-carried, clears its floor contact and keeps its view blending, each marked
-with the reason; run the movement tests after an update.
+`addons/SUCC/scripts/succ.gd` is not as released: it extends `core/loper.gd` and
+asks `ctx.physics`. `git diff e096bd0 -- addons/SUCC` shows what is ours; do that
+again after an update, and run the movement tests. Other changes go in
+`kolver.gd`. It overrides two internals of SUCC and, while carried, clears its
+floor contact and keeps its view blending, each marked with the reason. The demo
+folder is left out. The scenes in `addons/SUCC/scenes/` do not move in our game.
 
 ### Building a level
 
@@ -282,8 +290,13 @@ Create Node dialog:
 
 The box pieces build themselves from their properties, for blocking out.
 Anything else Godot offers can go in a level too:
-lights, a WorldEnvironment, CSG, your own scenes. Things on physics layer
-`world` are solid for kolvers and balls.
+lights, a WorldEnvironment, CSG, your own scenes. Solid for kolvers and balls is
+every StaticBody3D on physics layer `world`, with its CollisionShape3Ds. The
+collision of a CSG shape or a GridMap does not count: the physics are not
+Godot's (see [The physics](#the-physics)).
+
+A ball that comes within `reach` metres of `ear()` strikes what is in group
+`balbel`, such as `Etensbel` and `Praatvat`: every peer calls its `strike()`.
 
 A new kind of piece is a `@tool` script in `bouwdoos/` that builds itself with
 `bouwdoos/kit.gd`; `blok.gd` is the shortest example. A new kind of marker is
@@ -745,19 +758,22 @@ core/        the kernel: small, and meant to stay small
   context.gd   what a module is handed: net, bus, services
   bus.gd       local events between modules
   kern.gd      the door to the core in slarp/
+  natuur.gd    the physics of a match, ctx.physics
+  loper.gd     what walks through them
   net/         session, named events, state streams, replicated sets,
 			   host-simulated bodies mirrored on clients
   shell/       the menu, its theme and the view behind it
-addons/SUCC/ the movement controller, unmodified
-addons/slarp/  the library built from slarp/
+addons/SUCC/ the movement controller, on our own physics
+addons/slarp/  the library built from slarp/, and Jolt Physics
 addons/godotsteam/  the bridge to Steam, with its binaries
 addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
 slarp/       the core, rules written in Slarp: geesten/ the spirits, regie/
-			 the match directors, land/ the ground, muziek/ the conductor,
-			 godot/ the bridge
+			 the match directors, torens/ the towers, aanvoer/ the supply,
+			 land/ the ground, natuur/ the physics, ballen/ the balls,
+			 muziek/ the conductor, godot/ the bridge
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
@@ -918,8 +934,28 @@ ctx.net.create_set(name, on_spawn, on_despawn) # host-owned things on all peers
 ```
 
 `core/net/synced_bodies.gd` wraps a set and a stream for the common case of
-rigid bodies that the host simulates and clients see: give it one factory
-that instantiates a scene. On clients the same scene is frozen and moved.
+things that fall and roll, which the host simulates and clients see: give it one
+factory that instantiates a scene. Its root is a RigidBody3D, whose mass, shapes
+and damping count; every peer only moves it.
+
+### The physics
+
+Godot's own physics is off in the game (`3d/physics_engine` in `project.godot` is
+`Dummy`) and on in the editor, where it finds what you click. So in the game a
+RayCast3D, an Area3D and `direct_space_state` find nothing, and a RigidBody3D does
+not fall by itself. `ctx.physics` (`core/natuur.gd`) does this work:
+
+```gdscript
+ctx.physics.ray(from, to)                      # {position, normal, collider}, or {}
+ctx.physics.rays(ways, layers)                 # many at once, as rows of numbers
+ctx.physics.sweep(radius, from, motion)        # how far a ball can go: 0 to 1
+ctx.physics.overlaps(shape, at, layers)        # the nodes this shape would be in
+ctx.physics.flight(from, velocity, radius, damp, far, seconds)  # the path of a ball
+```
+
+`Layers.WORLD` is what is solid, `Layers.KOLVER` the kolver of this peer. Bodies that
+come and go are followed. After you move a solid body or switch its shape, call
+`Kit.switch(shape, on)` (`bouwdoos/kit.gd`), or the core does not know.
 
 `ctx.travel(ruleset)` ends the match and starts one with another ruleset (a
 name from `rulesets/` or a path) for the whole session. Only the host can; it
@@ -1045,12 +1081,15 @@ authority over: kolvers launches the local kolver, ballen pushes the balls.
 The rules of the game move to Slarp, one system at a time. [kern.md](kern.md) has
 the principles: what belongs in the core, how it talks to Godot and what moves
 next. So far it holds the conductor of the music, the spirits (walking, being
-hit, burning, pushes, balls), the match directors of a defence and an attack, and
-the ground of a level.
+hit, burning, pushes, balls), the match directors of a defence and an attack, the
+ground of a level, the supply (veins, feeding, mills), the towers, and the
+physics with the balls and the walking.
 
-- `slarp/muziek/`, `slarp/geesten/`, `slarp/regie/` and `slarp/land/` hold the
+- `slarp/muziek/`, `geesten/`, `regie/`, `land/`, `aanvoer/` and `torens/` hold the
   rules. They take and give numbers and use nothing of Godot, so they also
   compile to WebAssembly.
+- `slarp/natuur/` is the physics and `slarp/ballen/` the balls in it. They call
+  Jolt Physics, a library in C++ of its own.
 - `slarp/basis.slarp` has the vectors, lists and rows of numbers that they share.
 - `slarp/godot/brug.slarp` is the bridge: a GDExtension written in Slarp. Its
   head lists the types that a method can take and give.
@@ -1064,10 +1103,11 @@ numbers, the service, the bus, the network and the bodies. It gives the core its
 numbers, the roads and the positions of the balls, calls `step` once a tick and
 passes the events on. Other modules only see the service "mobs".
 
-To add a number to tune, export it in the script (`geesten.gd`, `regie.gd`,
-`golven.gd`, `bestorming.gd`, `veld.gd`, a shape of the land) and add the same name to its `defrow` in
-`slarp/`, and a value at that place in the `*_test.slarp`. To add an event, number
-it at `tell!` in the core and add it at the same place in `Event` in the module.
+To add a number to tune, export it in the script and add the same name to its
+`defrow` in `slarp/`, and a value at that place in the `*_test.slarp`. A script that
+has such numbers asks the core for their names (`rule_names()`). To add an event,
+number it at `tell!` in the core and add it at the same place in `Event` in the
+module.
 
 After a change in `slarp/`:
 
@@ -1085,6 +1125,10 @@ runs on a Mac with Apple silicon; it should also run on Linux, but that was not
 tried. The first run fetches the compiler at the commit named in
 `tools/haal_slarp.sh` and builds it in `build/`. After you change that commit, run
 all tests.
+
+Jolt Physics lies beside them (`libjoltc.*`, `joltc.dll`), for the same systems.
+`tools/bouw_jolt.sh` builds it at the version that this Slarp knows; it stops when
+the two differ. That is only needed after another Slarp commit.
 
 ## Network model
 

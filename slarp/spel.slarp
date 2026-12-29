@@ -7,7 +7,11 @@
 (include "geesten/wereld.slarp")
 (include "regie/golven.slarp")
 (include "regie/bestorming.slarp")
+(include "aanvoer/aanvoer.slarp")
+(include "torens/torens.slarp")
 (include "land/land.slarp")
+(include "ballen/ballen.slarp")
+(include "natuur/loper.slarp")
 
 ; One performance of the music, used by modules/muziek/dirigent.gd.
 (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
@@ -169,4 +173,134 @@
   (shape Vorm.shape! [Int Floats Floats Bytes Float64] Bool)
   (stands Vorm.stands? [Vector3 Float64] Bool))
 
-(Brug.library colvekerels_init SlarpMusic SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm)
+; The physics of a match and its balls, used by core/natuur.gd and
+; modules/ballen/ballen.gd.
+(Brug.class SlarpPhysics (Natuur.World Ballen.Field) Ballen.create Ballen.destroy
+  (open Natuur.open! [Bytes Float64 Float64 Float64] Bool)
+  (shape_names Natuur.shape-names [] Text)
+  (shape Natuur.shape! [Int Floats Bytes] Bool)
+  (stand_names Natuur.stand-names [] Text)
+  (body Natuur.body! [Int Floats] Int)
+  (free_names Natuur.free-names [] Text)
+  (mover Natuur.mover! [Floats] Int)
+  (movers Natuur.movers-now [] Floats)
+  (remove Natuur.remove! [Int] Unit)
+  (rays Natuur.rays [Floats Int] Floats)
+  (sweep Natuur.sweep [Float64 Vector3 Vector3 Int] Float64)
+  (overlaps Natuur.overlaps [Floats Int] Floats)
+  (flight Natuur.flight [Vector3 Vector3 Float64 Float64 Float64 Float64 Float64] Floats)
+  ; who walks
+  (shove_names Loper.shove-names [] Text)
+  (push Loper.push [Floats Bool] Floats)
+  (stride_names Loper.stride-names [] Text)
+  (slide Loper.slide [Floats] Floats)
+  (snap Loper.snap [Floats] Floats)
+  ; the balls; `ball` and `tick` give events
+  (rule_names Ballen.rule-names [] Text)
+  (set_rules Ballen.set-rules! [Floats] Bool)
+  (kind_names Ballen.kind-names [] Text)
+  (ball Ballen.add! [Int Int Floats Vector3] Floats)
+  (forget Ballen.forget! [Int] Unit)
+  (struck Ballen.struck! [Int] Unit)
+  (strike Ballen.strike! [Int Vector3 Float64] Unit)
+  (deflect Ballen.deflect! [Int Vector3] Unit)
+  (blast Ballen.blast! [Vector3 Float64 Float64] Unit)
+  (tick Ballen.tick! [Float64] Floats)
+  (follow Ballen.follow! [Floats Float64] Unit)
+  (nearest Ballen.nearest [Vector3 Float64] Int)
+  (came_near Ballen.came-near? [Vector3 Float64] Bool)
+  (playing Ballen.playing? [Int] Bool)
+  (flown Ballen.flown-by [Int] Float64)
+  (rolled Ballen.rolled-by [Int] Float64)
+  (speed Ballen.speed-of [Int] Float64)
+  (velocity Ballen.velocity-of [Int] Vector3))
+
+; The supply of a match, used by modules/aanvoer/aanvoer.gd.
+(Brug.class SlarpSupply Aanvoer.Supply Aanvoer.create Aanvoer.destroy
+  (rule_names Aanvoer.rule-names [] Text)
+  (set_rules Aanvoer.set-rules! [Floats] Bool)
+  (set_team Aanvoer.set-team! [Int Bool Bool] Unit)
+  (role_names Aanvoer.role-names [] Text)
+  (vein_names Aanvoer.vein-names [] Text)
+  (set_vein Aanvoer.set-vein! [Int Floats] Bool)
+  (forget_veins Aanvoer.forget-veins! [] Unit)
+  (see_balls Aanvoer.see-balls! [Floats] Bool)
+  (struck Aanvoer.struck! [Int Int Vector3] Unit)
+  (changed Aanvoer.changed! [] Unit)
+  ; the host's tick; `next`, `fed`, `round`, `soul`, `reset`, `look_over` and
+  ; `survey` give events
+  (tick Aanvoer.tick! [Float64] Unit)
+  (next Aanvoer.next! [] Floats)
+  (reset Aanvoer.reset! [] Floats)
+  (soul Aanvoer.soul! [Vector3 Float64 Int Bool] Floats)
+  ; the answers to an event
+  (tower_names Aanvoer.tower-names [] Text)
+  (set_towers Aanvoer.set-towers! [Floats] Bool)
+  (drop_at Aanvoer.drop-at [Int Float64 Float64] Vector3)
+  (gave Aanvoer.gave! [Int Int] Unit)
+  (bonus_names Aanvoer.bonus-names [] Text)
+  (set_bonus Aanvoer.set-bonus! [Floats] Bool)
+  (fed Aanvoer.fed! [Bool Float64] Floats)
+  (round Aanvoer.round! [Floats] Floats)
+  (path Aanvoer.path [Vector3 Vector3 Float64] Floats)
+  (looked Aanvoer.looked! [Int Int Float64] Unit)
+  (sent Aanvoer.sent! [Int] Unit)
+  (filled Aanvoer.filled! [Int Float64] Unit)
+  ; questions
+  (survey Aanvoer.survey [Vector3 Float64 Float64 Floats] Floats)
+  (demand Aanvoer.demand! [] Floats)
+  (look_over Aanvoer.look-over! [Int] Floats)
+  (ready Aanvoer.ready [Int] Int)
+  (mouths Aanvoer.mouth-count [] Int))
+
+; All towers of a match, used by modules/torens/torens.gd.
+(Brug.class SlarpTowers Torens.Town Torens.create Torens.destroy
+  (rule_names Torens.rule-names [] Text)
+  (set_rules Torens.set-rules! [Bool Floats] Bool)
+  (body_names Torens.body-names [] Text)
+  (work_names Torens.work-names [Int] Text)
+  ; bonuses: of the team, of a player, of a kind of tower
+  (team_names Torens.team-names [] Text)
+  (set_team Torens.set-team! [Floats] Bool)
+  (player_names Torens.player-names [] Text)
+  (set_player Torens.set-player! [Int Floats] Bool)
+  (kind_names Torens.kind-names [] Text)
+  (set_kind Torens.set-kind! [Int Floats] Bool)
+  ; buying, and where one may stand: 0 for yes, else the number of a reason
+  (price Torens.price [Int Int] Int)
+  (building_seconds Torens.building-seconds [Float64 Int] Float64)
+  (reach_for Torens.reach-for [Float64 Int Int] Float64)
+  (refund Torens.refund [Int] Int)
+  (spot_names Torens.spot-names [] Text)
+  (spot Torens.spot [Floats] Int)
+  (feelers Torens.feelers [Vector3 Float64] Floats)
+  (ground Torens.ground [Floats] Int)
+  ; coming and going
+  (birth_names Torens.birth-names [] Text)
+  (add Torens.add! [Floats Floats Int Floats] Bool)
+  (retell Torens.retell! [Int Int Floats Floats] Bool)
+  (remove Torens.remove! [Int] Unit)
+  (forget_shots Torens.forget-shots! [] Unit)
+  ; a tick, on every peer; these give events, and so does `acted`
+  (step Torens.step! [Float64 Bool Floats] Floats)
+  (go_on Torens.go-on! [Floats] Floats)
+  ; what the host said
+  (acted Torens.acted! [Int Int Vector3 Float64 Int Float64 Float64] Floats)
+  (finish Torens.finish! [Int] Bool)
+  (fed Torens.fed! [Int Float64 Float64] Unit)
+  (slept Torens.slept! [Int Float64] Unit)
+  ; on the host
+  (feed Torens.feed [Int Int Float64 Int Bool] Floats)
+  (drowsy Torens.drowsy? [Int Float64] Bool)
+  (dealt Torens.dealt! [Int Float64 Float64 Float64] Unit)
+  ; questions
+  (state_names Torens.state-names [] Text)
+  (state_of Torens.state-of [Int] Floats)
+  (food_of Torens.food-of [Int] Float64)
+  (reach_of Torens.reach-of [Int] Float64)
+  (hungry Torens.hungry [] Floats)
+  (flying Torens.flying [] Int)
+  (view Torens.view [] Floats)
+  (flights Torens.flights [] Floats))
+
+(Brug.library colvekerels_init SlarpMusic SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm SlarpPhysics SlarpSupply SlarpTowers)

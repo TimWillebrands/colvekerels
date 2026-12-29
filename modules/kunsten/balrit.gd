@@ -7,7 +7,6 @@ extends RefCounted
 ##
 ## `tuning` is the kunsten module, whose "Balrijden" exports are read live.
 
-const Layers = preload("res://core/layers.gd")
 
 ## The kolver was let go: by a jump, for want of speed, or in time.
 var over := false
@@ -42,8 +41,7 @@ func carry(state: Dictionary, delta: float) -> Dictionary:
 	# ground down for as long as it rolls.
 	var height := float(_tuning.ride_height)
 	var stick := 0.2 if _rolling else 0.0
-	var query := PhysicsRayQueryParameters3D.create(next + Vector3.UP * 0.8, next + Vector3.DOWN * (height + stick), Layers.WORLD)
-	var hit := _tuning.get_world_3d().direct_space_state.intersect_ray(query)
+	var hit: Dictionary = _tuning.ctx.physics.ray(next + Vector3.UP * 0.8, next + Vector3.DOWN * (height + stick))
 	_rolling = not hit.is_empty() and (hit["normal"] as Vector3).y > 0.5
 	if _rolling:
 		next.y = (hit["position"] as Vector3).y + height

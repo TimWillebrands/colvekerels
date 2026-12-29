@@ -50,7 +50,6 @@ extends "res://core/module.gd"
 ## Key: E (kunsten_polsstok).
 
 const InputUtil = preload("res://core/input_util.gd")
-const Layers = preload("res://core/layers.gd")
 const Balrit = preload("res://modules/kunsten/balrit.gd")
 
 @export_group("Polsstok")
@@ -260,16 +259,15 @@ func _way(kolvers: Object, level: Vector3, wish: Vector3) -> Vector3:
 ## Where the foot of the pole finds ground, or null. A wall nearer than
 ## `plant_ahead` has it stand before the wall.
 func _plant(feet: Vector3, way: Vector3) -> Variant:
-	var space := get_world_3d().direct_space_state
 	var waist := feet + Vector3.UP
 	var ahead := plant_ahead
-	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(waist, waist + way * plant_ahead, Layers.WORLD))
+	var wall := ctx.physics.ray(waist, waist + way * plant_ahead)
 	if not wall.is_empty():
 		ahead = maxf(waist.distance_to(wall["position"]) - 0.15, 0.0)
 	# At the edge of a roof there is nothing ahead: then right below.
 	for distance: float in [ahead, 0.0]:
 		var top := waist + way * distance
-		var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * (1.0 + plant_below), Layers.WORLD))
+		var ground := ctx.physics.ray(top, top + Vector3.DOWN * (1.0 + plant_below))
 		if not ground.is_empty():
 			return ground["position"]
 	return null

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Prints the path of the Slarp compiler for slarp/. Fetches and builds it in
 # build/ when it is not there. Slarp changes often, so COMMIT pins one version.
+# build/slarp then points to its folder: slarp/natuur/ takes the bindings of Jolt
+# from there.
 #
 #   tools/haal_slarp.sh
 #   SLARP=../slarp/slarp tools/haal_slarp.sh    # uses that compiler instead
@@ -9,15 +11,22 @@
 # Needs git, and macOS with Apple silicon or Linux.
 set -euo pipefail
 
-COMMIT=9276d3201e8e6d8c361ab636be8a4cb2475001e2
+COMMIT=c00136b14d2e0c9323c5570cc4b89bd86609d6dc
 SOURCE="https://github.com/TimWillebrands/slarp.git"
 
 if [ -n "${SLARP:-}" ]; then
-	command -v "$SLARP" || { echo "haal_slarp: no compiler at SLARP=$SLARP" >&2; exit 1; }
-	exit 0
+	own="$(command -v "$SLARP")" || { echo "haal_slarp: no compiler at SLARP=$SLARP" >&2; exit 1; }
+	own="$(cd "$(dirname "$own")" && pwd)/$(basename "$own")"
+	[ -f "$(dirname "$own")/jolt/jolt.slarp" ] || { echo "haal_slarp: no jolt/jolt.slarp beside $own" >&2; exit 1; }
 fi
 
 cd "$(dirname "$0")/.."
+if [ -n "${SLARP:-}" ]; then
+	mkdir -p build
+	ln -sfn "$(dirname "$own")" build/slarp
+	echo "$own"
+	exit 0
+fi
 into="$PWD/build/slarp-$COMMIT"
 if [ ! -x "$into/slarp" ]; then
 	case "$(uname -s)-$(uname -m)" in
@@ -40,4 +49,5 @@ if [ ! -x "$into/slarp" ]; then
 	mv "$work" "$into"
 	trap - EXIT
 fi
+ln -sfn "slarp-$COMMIT" build/slarp
 echo "$into/slarp"

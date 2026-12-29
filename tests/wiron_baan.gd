@@ -3,7 +3,6 @@ extends "res://core/module.gd"
 ## stroe_module.gd): checks on a level with hills, its roads and its markers.
 ## Not a test by itself. Each check adds what is wrong to `_problems`.
 
-const Layers = preload("res://core/layers.gd")
 ## The steepest ground a kolver walks up, as rise per metre, with some to spare.
 const WALKABLE := 0.95
 
@@ -138,7 +137,7 @@ func _check_nothing_floats(but: Array[StringName] = []) -> void:
 				if _field.ground_at(at) > box.position.y - 0.1:
 					highest = INF
 				else:
-					highest = maxf(highest, _solid(at, box.position.y + 0.3, [piece.get_rid()]))
+					highest = maxf(highest, _solid(at, box.position.y + 0.3, piece))
 		_expect(box.position.y < highest + 0.12, "%s hangs %.2f m in the air at %s" % [piece.name, box.position.y - highest, piece.global_position])
 	print("[wiron] %d solid models stand on something" % seen)
 	_expect(seen > 40, "only %d models found" % seen)
@@ -215,19 +214,16 @@ func _blocked(at: Vector3, radius: float, floor_ := NAN) -> bool:
 	var shape := CapsuleShape3D.new()
 	shape.radius = radius
 	shape.height = 1.4
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.collision_mask = Layers.WORLD
-	query.exclude = [_field.get_rid()]
-	query.transform.origin = Vector3(at.x, (_field.ground_at(at) if is_nan(floor_) else floor_) + 1.15, at.z)
-	return not get_viewport().world_3d.direct_space_state.intersect_shape(query, 1).is_empty()
+	var place := Vector3(at.x, (_field.ground_at(at) if is_nan(floor_) else floor_) + 1.15, at.z)
+	return ctx.physics.overlaps(shape, Transform3D(Basis.IDENTITY, place)).any(func(body: Node3D) -> bool: return body != _field)
 
 
-## The height of what collides under a point.
-func _solid(at: Vector3, from := NAN, skip: Array[RID] = []) -> float:
+## The height of what collides under a point, but for `skip`.
+func _solid(at: Vector3, from := NAN, skip: Node3D = null) -> float:
 	var top: float = _field.ground_at(at) + 0.6 if is_nan(from) else from
-	var query := PhysicsRayQueryParameters3D.create(Vector3(at.x, top, at.z), Vector3(at.x, -20.0, at.z), Layers.WORLD, skip)
-	var hit: Dictionary = get_viewport().world_3d.direct_space_state.intersect_ray(query)
+	var hit := ctx.physics.ray(Vector3(at.x, top, at.z), Vector3(at.x, -20.0, at.z))
+	while not hit.is_empty() and hit["collider"] == skip:
+		hit = ctx.physics.ray(hit["position"] + Vector3.DOWN * 0.01, Vector3(at.x, -20.0, at.z))
 	return hit["position"].y if not hit.is_empty() else -INF
 
 

@@ -1,0 +1,170 @@
+; tools/bouw_slarp.sh runs these before every build. They load the Jolt that
+; tools/bouw_jolt.sh made, so run them from the root of the project.
+(include "natuur.slarp")
+(use Basis Natuur)
+
+(defn near? [a b] (< (abs (- a b)) 0.03))
+
+(sig opens (Fn [(Ref (Natuur.World Int)) (Ptr Byte)] Bool))
+(defn opens [w path] (Natuur.open! w path 64 9.8 0.1 0.1))
+; A new world that Jolt runs, for the length of the body.
+(defmacro in-world [w body]
+  `(let [p (Natuur.make 0) state (Pointer.get p 0) %w &state]
+     (do (assert (if (Native.is-darwin) (opens %w "addons/slarp/bin/macos/libjoltc.dylib")
+                   (or (opens %w "addons/slarp/bin/linux/libjoltc.so") (opens %w "addons/slarp/bin/linux/libjoltc.arm64.so")))
+                 "no Jolt: run tools/bouw_jolt.sh")
+         (let [answer %body] (do (Pointer.set! p 0 state) (Natuur.free p) answer)))))
+
+; A shape of these three sizes in the middle of its body, and points.
+(sig put (Fn [(Ref (Natuur.World Int)) Int Float64 Float64 Float64 (Ref (Array Float32))] Bool))
+(defn put [w kind a b c points]
+  (let [row [0.0 0.0 0.0  0.0 0.0 0.0 1.0  1.0 1.0 1.0  a b c]]
+    (Natuur.shape! w kind (Array.unsafe-raw &row) 13 (Pointer.at Byte (Pointer.address (Array.unsafe-raw points))) (* 4 (Array.length points)))))
+(sig stand (Fn [(Ref (Natuur.World Int)) Float64] Int))
+(defn stand [w y]
+  (let [row [0.0 y 0.0  0.0 0.0 0.0 1.0  1.0 0.0]] (Natuur.body! w 0 (Array.unsafe-raw &row) 9)))
+(sig drop-ball (Fn [(Ref (Natuur.World Int)) Float64 Float64 Float64] Int))
+(defn drop-ball [w x y z]
+  (let [row [x y z  0.0 0.0 0.0 1.0  0.7 0.45 6.0 0.12 0.4 1.0]]
+    (do (put w SPHERE 0.16 0.0 0.0 &[]) (Natuur.mover! w (Array.unsafe-raw &row) 13))))
+(sig strike (Fn [(Ref (Natuur.World Int)) Int Float64 Float64 Float64 Float64] Unit))
+(defn strike [w ball x y z spin] (do (Natuur.send! w ball &(vec x y z)) (Natuur.spin! w ball &(vec 0.0 0.0 spin))))
+; A floor of 20 by 20 metres with its top at 0.
+(defn floor [w] (do (put w BOX 10.0 1.0 10.0 &[]) (stand w -1.0)))
+
+; Number n of what `movers-now` says of the first ball.
+(defn of-ball [w n] (Numbers.at (Natuur.movers-now w) n))
+(sig run (Fn [(Ref (Natuur.World Int)) Int] Int))
+(defn run [w ticks]
+  (let [touches 0]
+    (do (for [i 0 ticks] (set! touches (+ touches (/ (Numbers.length (Natuur.step! w (/ 1.0 60.0))) 2)))) touches)))
+; A ball that drops here lies at this height in the end.
+(defn lies-at? [w x z y]
+  (do (drop-ball w x (+ y 2.0) z) (run w 600) (and (near? (of-ball w 2) y) (= (of-ball w 14) 0.0))))
+
+(defn test-floor [] (in-world w (do (floor w) (lies-at? w 0.0 0.0 0.16))))
+
+(defn test-mesh []
+  (in-world w
+    (do (put w MESH 0.0 0.0 0.0 &[-9f32 1f32 -9f32  9f32 1f32 -9f32  -9f32 1f32 9f32   9f32 1f32 -9f32  9f32 1f32 9f32  -9f32 1f32 9f32])
+        (stand w 0.0)
+        (lies-at? w 1.0 2.0 1.16))))
+
+(defn test-hull []
+  (in-world w
+    (do (floor w)
+        (put w HULL 0.0 0.0 0.0 &[-2f32 0f32 -2f32  2f32 0f32 -2f32  -2f32 0f32 2f32  2f32 0f32 2f32
+                                  -2f32 1f32 -2f32  2f32 1f32 -2f32  -2f32 1f32 2f32  2f32 1f32 2f32])
+        (stand w 0.0)
+        (lies-at? w 0.0 0.0 1.16))))
+
+; Heights with one low corner at the back on the right, whatever way they go in.
+(sig field (Fn [Int Int] (Array Float32)))
+(defn field [width depth]
+  (let [out []]
+    (do (for [z 0 depth] (for [x 0 width] (set! out (Array.push-back out (if (and (>= x (- width 3)) (< z 3)) 1f32 2f32)))))
+        out)))
+(defn stands-on-field? [width depth]
+  (in-world w
+    (let [heights (field width depth) x (* 0.45 (cast Float64 (- width 1))) z (* 0.45 (cast Float64 (- depth 1)))
+          at [x 5.0 (- 0.0 z) x 0.0 (- 0.0 z)  (- 0.0 x) 5.0 (- 0.0 z) (- 0.0 x) 0.0 (- 0.0 z)  x 5.0 z x 0.0 z]]
+      (do (put w HEIGHTS (cast Float64 width) (cast Float64 depth) 0.0 &heights)
+          (stand w 0.0)
+          (let [found (Natuur.rays w (Array.unsafe-raw &at) 18 WORLD)]
+            (all (near? (Numbers.at found 2) 1.0) (near? (Numbers.at found 9) 2.0) (near? (Numbers.at found 16) 2.0)
+                 (near? (Numbers.at found 5) 1.0)))))))
+(defn test-heights [] (and (stands-on-field? 17 17) (stands-on-field? 17 11)))
+
+; A ray names what it hits, with the side that it came from, and only what it asks for.
+(defn test-rays []
+  (in-world w
+    (let [ground (floor w) at [0.0 3.0 0.0 0.0 -3.0 0.0   0.0 3.0 0.0 0.0 1.0 0.0]]
+      (do (let [found (Natuur.rays w (Array.unsafe-raw &at) 12 WORLD)]
+            (assert (all (= (cast Int (Numbers.at found 0)) ground) (near? (Numbers.at found 2) 0.0) (near? (Numbers.at found 5) 1.0)
+                         (= (Numbers.at found 7) -1.0)) "ray to the floor"))
+          (= (Numbers.at (Natuur.rays w (Array.unsafe-raw &at) 12 KOLVER) 0) -1.0)))))
+
+; Straight down on the very edge of a floor it is still the top that it hits.
+(defn test-edge []
+  (in-world w
+    (let [ground (do (put w BOX 10.0 1.0 10.0 &[]) (stand w -1.15))             ; no round number: its top is a hair off
+          at [10.0 95.0 0.3 10.0 -5.6 0.3   0.3 95.0 -10.0 0.3 -5.6 -10.0]
+          found (Natuur.rays w (Array.unsafe-raw &at) 12 WORLD)]
+      (all (= (cast Int (Numbers.at found 0)) ground) (near? (Numbers.at found 5) 1.0)
+           (= (cast Int (Numbers.at found 7)) ground) (near? (Numbers.at found 12) 1.0)))))
+
+; A ball touches the ground when it bounces, bounces lower, and rolls on.
+(defn test-stroke []
+  (in-world w
+    (let [ground (floor w) ball (drop-ball w -8.0 0.2 0.0)]
+      (do (strike w ball 5.0 6.0 0.0 0.0)
+          (assert (= (run w 30) 0) "it touches nothing in the air")
+          (let [touches (run w 300)]
+            (all (> touches 1) (> (of-ball w 1) 0.0) (near? (of-ball w 2) 0.16)))))))
+
+; A flight says beforehand where a ball goes, and where it lands.
+(defn test-flight []
+  (in-world w
+    (let [ground (floor w) ball (drop-ball w -8.0 0.5 0.0)]
+      (do (strike w ball 5.0 6.0 1.0 0.0)
+          (run w 40)
+          (let [x (of-ball w 1) y (of-ball w 2) z (of-ball w 3)
+                way (Natuur.flight w -8.0 0.5 0.0 5.0 6.0 1.0 0.16 0.12 1000.0 8.0 (/ 1.0 60.0)) last (- (Numbers.length way) 3)]
+            (all (< (abs (- (Numbers.at way (+ 7 (* 3 40))) x)) 0.001) (< (abs (- (Numbers.at way (+ 8 (* 3 40))) y)) 0.001)
+                 (< (abs (- (Numbers.at way (+ 9 (* 3 40))) z)) 0.001)
+                 (= (cast Int (Numbers.at way 0)) ground) (near? (Numbers.at way 2) 0.0) (near? (Numbers.at way 5) 1.0)
+                 (near? (Numbers.at way (+ last 1)) 0.16)
+                 (= (Numbers.at (Natuur.flight w 0.0 1.0 0.0 0.0 5.0 0.0 0.16 0.12 1.0 8.0 (/ 1.0 60.0)) 0) -1.0)))))))
+
+; A sweep stops with its side against what is there; an overlap names it.
+(defn test-room []
+  (in-world w
+    (let [ground (floor w) low [0.0 0.4 0.0  0.0 0.0 0.3826834 0.9238795  1.0 0.0] high [0.0 1.6 0.0  0.0 0.0 0.3826834 0.9238795  1.0 0.0]
+          at (fn [row] (do (put w BOX 1.0 0.1 0.1 &[]) (Natuur.overlaps w (Array.unsafe-raw row) 9 WORLD)))]
+      (all (< (abs (- (Natuur.sweep w 0.5 0.0 2.0 0.0 0.0 -3.0 0.0 WORLD) 0.5)) 0.01)
+           (= (Natuur.sweep w 0.5 0.0 2.0 0.0 0.0 -1.0 0.0 WORLD) 1.0) (= (Natuur.sweep w 0.5 0.0 2.0 0.0 0.0 -3.0 0.0 KOLVER) 1.0)
+           (let [met (at &low)] (and (= (Numbers.length met) 1) (= (cast Int (Numbers.at met 0)) ground)))
+           (= (Numbers.length (at &high)) 0)))))
+
+; The same calls give the same answers, to the last bit.
+(sig path (Fn [] Float64))
+(defn path []
+  (in-world w
+    (do (floor w)
+        (for [i 0 12] (strike w (drop-ball w (* 0.3 (cast Float64 i)) 1.0 0.0) (- 0.0 (cast Float64 i)) 3.0 1.0 9.0))
+        (run w 240)
+        (let [row (Natuur.movers-now w) total 0.0]
+          (do (for [i 0 (Numbers.length row)] (set! total (+ (* 1.0001 total) (Numbers.at row i)))) total)))))
+(defn test-same [] (= (path) (path)))
+
+(defn test-remove []
+  (in-world w
+    (let [ground (floor w) ball (drop-ball w 0.0 1.0 0.0)]
+      (do (Natuur.remove! w ground)
+          (run w 120)
+          (assert (< (of-ball w 2) -5.0) "it falls")
+          (Natuur.remove! w ball)
+          (= (Numbers.length (Natuur.movers-now w)) 0)))))
+
+; Something of more shapes falls over when it stands on one edge, and its place
+; stays that of its own middle, not of its weight.
+(defn test-pin []
+  (in-world w
+    (let [row [0.0 0.6 0.0  0.0 0.0 0.3826834 0.9238795  1.0 0.0 0.3 0.0 0.6 0.0]]
+      (do (floor w)
+          (let [shape [0.0 0.6 0.0  0.0 0.0 0.0 1.0  1.0 1.0 1.0  0.19 0.6 0.0]]
+            (Natuur.shape! w CYLINDER (Array.unsafe-raw &shape) 13 (Pointer.null) 0))
+          (Natuur.mover! w (Array.unsafe-raw &row) 13)
+          (run w 600)
+          (near? (of-ball w 2) 0.19)))))
+
+; What does not fit is refused and changes nothing.
+(defn test-door []
+  (in-world w
+    (let [short [1.0 2.0]]
+      (all (not (Natuur.shape! w BOX (Array.unsafe-raw &short) 2 (Pointer.null) 0))
+           (not (put w MESH 0.0 0.0 0.0 &[1f32 2f32]))
+           (not (put w HEIGHTS 9.0 9.0 0.0 &[1f32 2f32]))
+           (not (put w 99 1.0 1.0 1.0 &[]))
+           (= (stand w 0.0) -1)
+           (put w SPHERE 0.16 0.0 0.0 &[]) (= (Natuur.mover! w (Array.unsafe-raw &short) 2) -1)))))

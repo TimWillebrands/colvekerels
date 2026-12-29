@@ -1,8 +1,10 @@
 class_name SUCC
-extends CharacterBody3D
+extends "res://core/loper.gd"
 
 # SurfsUp Character Controller: inheritable first/third-person controller.
 # Extend to build a player; physics tuning lives in SUCCConfig.
+# Ours: it walks on the physics of the core (core/loper.gd), not on Godot's, so
+# set `physics` before it enters the tree. Its size comes from SUCCConfig alone.
 # Needs input actions: forward, back, left, right, jump, crouch, sprint.
 
 
@@ -96,19 +98,12 @@ var _skip_step_probe_once: bool = false
 var _previous_physics_position: Vector3 = Vector3.ZERO
 var _current_physics_position: Vector3 = Vector3.ZERO
 var _clearance_shape: BoxShape3D = BoxShape3D.new()
-var _clearance_params: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 
-@onready var collision: CollisionShape3D = get_node_or_null("Collision")
 @onready var camera_rig: SUCCCamera = get_node_or_null("CameraRig")
 @onready var visual_root: Node3D = get_node_or_null(visual_root_path)
 
 
 func _ready() -> void:
-	if collision == null:
-		push_error("SUCC: missing child CollisionShape3D named 'Collision'.")
-	elif collision.shape:
-		# Instances of one scene share its shapes, and crouching resizes this one.
-		collision.shape = collision.shape.duplicate()
 	if camera_rig == null and _is_local_viewer():
 		push_error("SUCC: missing child SUCCCamera named 'CameraRig'.")
 	if config == null:
@@ -121,7 +116,6 @@ func _ready() -> void:
 
 	_validate_input_actions()
 	floor_max_angle = max_floor_angle
-	floor_block_on_wall = false
 	camera_mode = default_camera_mode
 	if visual_root:
 		_visual_root_base = visual_root.transform
@@ -154,6 +148,7 @@ func apply_config() -> void:
 	_air_crouch_raise = 0.0
 	if _crouch_tween:
 		_crouch_tween.kill()
+	body_width = config.width
 	_apply_collider_size(config.stand_height)
 	# Snap far enough to hold the floor when descending a full step.
 	floor_snap_length = config.step_height + FLOOR_COL_MARGIN
@@ -370,8 +365,7 @@ func _clip_velocity_to_contacts() -> void:
 	# trimesh seam normals turn snap residue into downhill drift.
 	if is_on_floor() and floor_type == FloorType.FLOOR:
 		return
-	for i: int in get_slide_collision_count():
-		var normal: Vector3 = get_slide_collision(i).get_normal()
+	for normal: Vector3 in slide_normals:
 		var into: float = velocity.dot(normal)
 		if into < 0.0:
 			velocity -= normal * into
@@ -551,11 +545,11 @@ func _step_up(delta: float) -> bool:
 		return false
 	# Only probe when blocked by something too steep to walk. move_and_slide climbs
 	# a walkable slope correctly; stepping it teleports the body up the whole ramp.
-	var block: KinematicCollision3D = KinematicCollision3D.new()
+	var block: Push = Push.new()
 	var block_motion: Vector3 = motion + motion.normalized() * FLOOR_COL_MARGIN * 2.0
 	if not test_move(global_transform, block_motion, block):
 		return false
-	return _attempt_step_up(motion, _lowest_collision_normal_y(block), false)
+	return _attempt_step_up(motion, block.normal.y, false)
 
 
 # Airborne counterpart to _step_up, applied through the whole arc: a hop across a
@@ -571,12 +565,11 @@ func _air_step_up(delta: float) -> bool:
 		return false
 
 	# Only act on a true wall; at or above MIN_RAMP_NORMAL_Y is a face to slide down.
-	# Uses the lowest contact, since that is what actually blocks the hop.
-	var block: KinematicCollision3D = KinematicCollision3D.new()
+	var block: Push = Push.new()
 	var block_motion: Vector3 = motion + motion.normalized() * FLOOR_COL_MARGIN * 2.0
 	if not test_move(global_transform, block_motion, block):
 		return false
-	if _lowest_collision_normal_y(block) > MIN_RAMP_NORMAL_Y:
+	if block.normal.y > MIN_RAMP_NORMAL_Y:
 		return false
 
 	# Find the lowest lift that clears the obstruction, capped at one step.
@@ -591,13 +584,6 @@ func _air_step_up(delta: float) -> bool:
 	return false
 
 
-func _lowest_collision_normal_y(hit: KinematicCollision3D) -> float:
-	var lowest: float = 1.0
-	for i: int in hit.get_collision_count():
-		lowest = minf(lowest, hit.get_normal(i).y)
-	return lowest
-
-
 func _retry_step_up(
 		start_pos: Vector3,
 		start_vel: Vector3,
@@ -608,7 +594,7 @@ func _retry_step_up(
 	var flat_speed: float = Vector2(flat_vel.x, flat_vel.z).length()
 	if entry_speed < 0.001 or flat_speed >= entry_speed - 0.001:
 		return false
-	if get_slide_collision_count() == 0:
+	if slide_normals.is_empty():
 		return false
 
 	global_position = start_pos
@@ -627,10 +613,10 @@ func _attempt_step_up(
 		flat_landing_only: bool) -> bool:
 	var clearance: float = config.step_height * 2.0 + FLOOR_COL_MARGIN
 	var above: Transform3D = global_transform.translated(Vector3.UP * clearance)
-	var hit: KinematicCollision3D = KinematicCollision3D.new()
+	var hit: Push = Push.new()
 	if test_move(above, motion, hit):
 		# Hugging a wall pushes motion into it, so step along the wall instead.
-		var wall: Vector3 = Vector3(hit.get_normal().x, 0.0, hit.get_normal().z)
+		var wall: Vector3 = Vector3(hit.normal.x, 0.0, hit.normal.z)
 		if wall.is_zero_approx():
 			return false
 		motion = motion.slide(wall.normalized())
@@ -650,7 +636,7 @@ func _attempt_step_up(
 	if landing_normal.y < cos(max_floor_angle):
 		return false
 
-	var target_position: Vector3 = landed_at.origin + hit.get_travel()
+	var target_position: Vector3 = landed_at.origin + hit.travel
 	if landing_normal.y < MIN_FLAT_STEP_NORMAL_Y:
 		# A ramp's low edge can be a small vertical lip. Permit that one transition
 		# from flat ground, then leave the slope to move_and_slide.
@@ -660,7 +646,7 @@ func _attempt_step_up(
 			return false
 		_skip_step_probe_once = true
 	else:
-		target_position.y = (ray_result["position"] as Vector3).y + safe_margin
+		target_position.y = (ray_result["position"] as Vector3).y + MARGIN
 
 	var rise: float = target_position.y - global_position.y
 	if rise <= 0.0001 or rise > config.step_height:
@@ -676,12 +662,12 @@ func _attempt_step_up(
 func _step_down() -> bool:
 	if is_on_floor() or velocity.y > 0.0:
 		return false
-	var hit: KinematicCollision3D = KinematicCollision3D.new()
+	var hit: Push = Push.new()
 	if not test_move(global_transform, Vector3.DOWN * config.step_height, hit):
 		return false
-	if hit.get_normal().y < cos(max_floor_angle):
+	if hit.normal.y < cos(max_floor_angle):
 		return false
-	var drop: float = hit.get_travel().y
+	var drop: float = hit.travel.y
 	if drop >= -0.0001:
 		return false
 	global_position.y += drop
@@ -714,24 +700,16 @@ func _absorb_upward_step_settle(drop: float) -> void:
 
 
 func _step_landing_ray(
-		landing: KinematicCollision3D,
+		landing: Push,
 		motion: Vector3) -> Dictionary:
 	var ahead_distance: float = config.width * 0.5 + STEP_RAY_AHEAD
 	var ahead: Vector3 = motion.normalized() * ahead_distance
-	var ray_origin: Vector3 = landing.get_position() + ahead
+	var ray_origin: Vector3 = landing.position + ahead
 	var ray_start: Vector3 = ray_origin + Vector3.UP * (
 		config.step_height + FLOOR_COL_MARGIN
 	)
 	var ray_end: Vector3 = ray_origin + Vector3.DOWN * FLOOR_COL_MARGIN
-	var exclude: Array[RID] = [get_rid()]
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		ray_start,
-		ray_end,
-		collision_mask,
-		exclude
-	)
-	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	return space.intersect_ray(query)
+	return physics.ray(ray_start, ray_end)
 
 
 # Source SmoothViewOnStairs (baseplayer_shared.cpp), but decaying the outstanding
@@ -829,8 +807,7 @@ func _set_floor_type(_delta: float) -> void:
 	# Too steep to stand on is still surfable, so look for a ramp face among the
 	# contacts. Mirrors SurfsUp v2 SourceMover.classify_floor_normals.
 	var best: Vector3 = Vector3.ZERO
-	for i: int in get_slide_collision_count():
-		var normal: Vector3 = get_slide_collision(i).get_normal()
+	for normal: Vector3 in slide_normals:
 		if normal.y > MIN_RAMP_NORMAL_Y and normal.y > best.y:
 			best = normal
 	if best == Vector3.ZERO:
@@ -841,17 +818,10 @@ func _set_floor_type(_delta: float) -> void:
 	floor_type = FloorType.RAMP
 
 
-# Floor contact has no setter: a slide with an empty mask clears it and a snap sets it.
 func _restore_floor_contact(on_floor: bool) -> void:
-	var saved_velocity: Vector3 = velocity
-	var saved_mask: int = collision_mask
-	collision_mask = 0
-	velocity = Vector3.ZERO
-	move_and_slide()
-	collision_mask = saved_mask
+	leave_floor()
 	if on_floor:
 		apply_floor_snap()
-	velocity = saved_velocity
 
 
 func _crouch() -> void:
@@ -934,14 +904,7 @@ func _land_air_crouch() -> void:
 
 
 func _apply_collider_size(height: float) -> void:
-	if collision == null or collision.shape == null:
-		return
-	var shape: Shape3D = collision.shape
-	if shape is BoxShape3D:
-		(shape as BoxShape3D).size.y = height
-	elif shape is CapsuleShape3D:
-		(shape as CapsuleShape3D).height = height
-	collision.position.y = height / 2.0
+	body_height = height
 
 
 # Duration scales with distance left, so an interrupted duck does not restart.
@@ -972,13 +935,8 @@ func _has_clearance(height: float, y_offset: float = 0.0) -> bool:
 	_clearance_shape.size = Vector3(
 		config.width - inset, height - inset, config.width - inset
 	)
-	_clearance_params.set_shape(_clearance_shape)
-	_clearance_params.transform.origin = global_position \
-		+ Vector3(0.0, height / 2.0 + y_offset, 0.0)
-	_clearance_params.exclude = [get_rid()]
-	_clearance_params.collision_mask = collision_mask
-	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	return space.collide_shape(_clearance_params, 1).is_empty()
+	var at: Vector3 = global_position + Vector3(0.0, height / 2.0 + y_offset, 0.0)
+	return physics.overlaps(_clearance_shape, Transform3D(Basis.IDENTITY, at)).is_empty()
 
 
 func _update_movement_state() -> void:

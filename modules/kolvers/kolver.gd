@@ -8,8 +8,11 @@ extends SUCC
 ## This script feeds SUCC from the brain and from our own network streams, so
 ## SUCC itself never reads the keyboard, the mouse or Godot's multiplayer.
 ##
+## Its body is an upright cylinder, as wide and high as `config` says: the flat
+## bottom holds on to stairs going down, where a capsule rolls off the edge and
+## flies, and unlike a box it has no corners that turn into walls.
+##
 ## How a kolver looks is edited in the scene. This script expects these nodes:
-##   Collision    the body's shape; SUCC sets its height
 ##   Rig          follows the body, smoothed between ticks and on stairs
 ##   Rig/Lijf     everything visible goes in here; it is squashed to crouch
 ##   Rig/Lijf/Figuur  the figure: the blank doll until set_look() swaps it
@@ -37,7 +40,7 @@ extends SUCC
 ## SUCC. The kolver moves to `pos` and stops at solid things; being blocked or
 ## `done` gives it back to SUCC with `vel`. While carried it is in the air.
 
-const Layers = preload("res://core/layers.gd")
+const Context = preload("res://core/context.gd")
 const Net = preload("res://core/net/net.gd")
 const Track = preload("res://core/net/track.gd")
 
@@ -132,14 +135,13 @@ var _base_config: SUCCConfig
 
 
 ## Called before the kolver enters the tree.
-func setup(p_peer: int, p_local: bool, p_net: Net, headless: bool) -> void:
+func setup(p_peer: int, p_local: bool, ctx: Context) -> void:
 	peer_id = p_peer
 	is_local = p_local
-	net = p_net
-	collision_layer = Layers.KOLVER if is_local else 0
-	collision_mask = Layers.WORLD if is_local else 0
-	# The engine interpolates physics bodies between ticks. Remote kolvers are
-	# placed every frame and must opt out.
+	net = ctx.net
+	physics = ctx.physics
+	# The engine interpolates what moves in a tick. Remote kolvers are placed
+	# every frame and must opt out.
 	if not is_local:
 		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_lijf = get_node("Rig/Lijf")
@@ -150,14 +152,26 @@ func setup(p_peer: int, p_local: bool, p_net: Net, headless: bool) -> void:
 		config = config.duplicate() as SUCCConfig
 
 	var rig := get_node_or_null("CameraRig")
-	if rig != null and (headless or not is_local):
+	if rig != null and (ctx.headless or not is_local):
 		rig.free()
+	elif rig != null and "physics" in rig:
+		rig.set("physics", physics)
 
 
 func _ready() -> void:
 	super()
 	if camera_rig != null and camera_rig.camera != null:
 		camera_rig.camera.current = true
+
+
+func _enter_tree() -> void:
+	if is_local:
+		physics.add_walker(self)
+
+
+func _exit_tree() -> void:
+	if is_local:
+		physics.remove_walker(self)
 
 
 ## Local: new bonuses and bog shares.
@@ -330,27 +344,16 @@ func _is_local_viewer() -> bool:
 	return false
 
 
-## SUCC resizes boxes and capsules only. A kolver is a cylinder: its flat bottom
-## holds on to stairs going down, where a capsule rolls off the edge and flies,
-## and unlike a box it has no corners that turn into walls.
-func _apply_collider_size(height: float) -> void:
-	super(height)
-	if collision != null and collision.shape is CylinderShape3D:
-		(collision.shape as CylinderShape3D).height = height
-
-
 ## SUCC looks for the top of a step half a body ahead of the contact. On treads
 ## shallower than that it finds the step after it, calls it too high and stops
 ## dead. When the ray lands higher than the contact, look right behind the edge.
-func _step_landing_ray(landing: KinematicCollision3D, motion: Vector3) -> Dictionary:
+func _step_landing_ray(landing: Push, motion: Vector3) -> Dictionary:
 	var found := super(landing, motion)
-	var edge := landing.get_position()
+	var edge := landing.position
 	if found.is_empty() or (found["position"] as Vector3).y <= edge.y + FLOOR_COL_MARGIN:
 		return found
 	var above := edge + motion.normalized() * FLOOR_COL_MARGIN + Vector3.UP * FLOOR_COL_MARGIN
-	var query := PhysicsRayQueryParameters3D.create(
-			above, above + Vector3.DOWN * FLOOR_COL_MARGIN * 2.0, collision_mask, [get_rid()])
-	var near := get_world_3d().direct_space_state.intersect_ray(query)
+	var near := physics.ray(above, above + Vector3.DOWN * FLOOR_COL_MARGIN * 2.0)
 	return found if near.is_empty() else near
 
 
@@ -362,10 +365,10 @@ func _step_down() -> bool:
 		return true
 	if is_on_floor() or velocity.y > 0.0:
 		return false
-	var hit := KinematicCollision3D.new()
+	var hit := Push.new()
 	if not test_move(global_transform, Vector3.DOWN * config.step_height, hit):
 		return false
-	var away := Vector3(hit.get_normal().x, 0.0, hit.get_normal().z).normalized() * FLOOR_COL_MARGIN
+	var away := Vector3(hit.normal.x, 0.0, hit.normal.z).normalized() * FLOOR_COL_MARGIN
 	if away.is_zero_approx() or test_move(global_transform, away):
 		return false
 	var before := global_position
@@ -437,9 +440,9 @@ func _ride(delta: float) -> void:
 	was_on_floor = false
 	var blocked := false
 	var hit := move_and_collide(target - global_position)
-	if hit != null and hit.get_remainder().length() > CARRY_SLACK:
+	if hit != null and hit.remainder.length() > CARRY_SLACK:
 		blocked = true
-		velocity = velocity.slide(hit.get_normal())
+		velocity = velocity.slide(hit.normal)
 	if blocked or bool(answer.get("done", false)):
 		carrier = null
 	_feel_ground(false)
@@ -463,9 +466,7 @@ func _feel_ground(was_standing: bool) -> void:
 
 func _ground_is_bog() -> bool:
 	var feet := global_position
-	var query := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * GROUND_PROBE_UP,
-			feet + Vector3.DOWN * GROUND_PROBE_DOWN, collision_mask, [get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var hit := physics.ray(feet + Vector3.UP * GROUND_PROBE_UP, feet + Vector3.DOWN * GROUND_PROBE_DOWN)
 	if hit.is_empty():
 		return false
 	var under := hit["collider"] as Node
