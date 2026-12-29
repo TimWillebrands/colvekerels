@@ -83,6 +83,23 @@ enum Menging {
 ## A lower sample rate: 0 leaves it whole.
 @export_range(0.0, 1.0, 0.01) var crush_rate := 0.0
 
+## The numbers below are read when a track starts, not at every bar. What
+## they do is in slarp/muziek/speler.slarp.
+@export_group("Player")
+## How far off the beat its player lands, typically, in milliseconds. The player
+## drifts, notices and comes back, and the loudness and length of the notes go
+## with it. Good players keep within 5 to 10. 0 is a machine: dead on the beat.
+@export_range(0.0, 30.0, 0.5, "suffix:ms") var loose := 0.0
+## How far behind the beat the player sits; below 0 ahead of it. What speaks
+## slowly (a choir, a section of strings) has to come in early to be on time.
+@export_range(-35.0, 35.0, 0.5, "suffix:ms") var behind := 0.0
+## How much of its loudness a note gains or loses by the hand that plays it, on
+## top of what its part says (Partij.wander). 0 for what cannot play softer.
+@export_range(0.0, 0.3, 0.01) var touch := 0.0
+## How far off the pitch a note is, typically, in hundredths of a semitone. For a
+## drum it is the spot that is hit. 0 for what cannot be off: keys, pipes, bells.
+@export_range(0.0, 30.0, 0.5, "suffix:cents") var cents := 0.0
+
 @export_group("Mix")
 ## How loud. The engine squares it, so 0.5 is a quarter of the level.
 @export_range(0.0, 1.0, 0.01) var gain := 0.5

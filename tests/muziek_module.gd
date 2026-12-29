@@ -28,7 +28,7 @@ const HOF := ["gildehof"]
 
 ## An orchestra without an engine: it keeps a list of what it was asked.
 class NepOrkest extends "res://modules/muziek/orkest.gd":
-	var notes: Array = []       # [tick, on, id, midi, velocity]
+	var notes: Array = []       # [tick, on, id, midi, velocity, pitch, share of a tick]
 	var values: Dictionary = {} # "id.property" -> value
 	var effects: Dictionary = {}
 	var ids: Array = []
@@ -66,11 +66,11 @@ class NepOrkest extends "res://modules/muziek/orkest.gd":
 	func set_tempo(bpm: float) -> void:
 		tempo = bpm
 
-	func note_on(id: StringName, midi: float, velocity: float) -> void:
-		notes.append([now, true, id, int(midi), velocity])
+	func note_on(id: StringName, midi: float, velocity: float, late: float = 0.0) -> void:
+		notes.append([now, true, id, roundi(midi), velocity, midi, late])
 
 	func note_off(id: StringName, midi: float) -> void:
-		notes.append([now, false, id, int(midi), 0.0])
+		notes.append([now, false, id, roundi(midi), 0.0, midi])
 
 	func all_off() -> void:
 		pass
@@ -91,6 +91,21 @@ class NepOrkest extends "res://modules/muziek/orkest.gd":
 			now += 1
 
 
+## A conductor that remembers what it had played in each bar, as it was asked for:
+## the ticks into the bar to a thousandth, instrument, key, length, loudness, pitch.
+class Schrijver extends "res://modules/muziek/dirigent.gd":
+	var bars := {}    # bar count -> Array of texts
+	var struck := {}  # bar count -> Array of "instrument key"
+
+	func _schedule(instrument: StringName, midi: int, on: float, ticks: float, velocity: float, pitch: float) -> void:
+		if not bars.has(_bars + 1):
+			bars[_bars + 1] = []
+			struck[_bars + 1] = []
+		bars[_bars + 1].append("%.3f %s %d %d %.4f %.4f" % [on - _bar_tick, instrument, midi, ticks, velocity, pitch])
+		struck[_bars + 1].append("%s %d" % [instrument, midi])
+		super(instrument, midi, on, ticks, velocity, pitch)
+
+
 var _problems: Array[String] = []
 var _report: Dictionary = {}
 
@@ -99,6 +114,8 @@ func _module_start() -> void:
 	_notation()
 	_harmony()
 	_conductor()
+	_between_two_ticks()
+	_two_parts_of_one_player()
 	_tide()
 	_clocks()
 	_together()
@@ -287,6 +304,7 @@ func _small_track() -> Stuk:
 	steek.pattern = "8 ~ ~ ~"
 	stuk.stingers = [steek]
 	stuk.ending_won = _zin(&"slot", 1, "I", {"melodie": "1 _ _ _"})
+	stuk.breath = 0.0
 	return stuk
 
 
@@ -308,14 +326,73 @@ func _wrong_notes(orkest: NepOrkest, must_be_silent: bool) -> String:
 		if note[1]:
 			if ringing.has(key):
 				return "%s was struck at tick %d while it sounded" % [key, note[0]]
-			ringing[key] = true
+			ringing[key] = note[5]
 		else:
 			if not ringing.has(key):
 				return "%s was stopped at tick %d while it did not sound" % [key, note[0]]
+			if ringing[key] != note[5]:
+				return "%s was struck at %f and stopped at %f, tick %d" % [key, ringing[key], note[5], note[0]]
 			ringing.erase(key)
 	if must_be_silent and not ringing.is_empty():
 		return "still sounding at the end: %s" % [ringing.keys()]
 	return ""
+
+
+## A voice that remembers when it was struck and how high.
+class NepStem extends Node:
+	var now := 0
+	var struck: Array = []
+
+	func set_note_on(pitch: float, _loud: float) -> void:
+		struck.append([now, snappedf(pitch * 12.0 + 60.0, 0.001)])
+
+	func set_note_off(pitch: float) -> void:
+		struck.append([-now, snappedf(pitch * 12.0 + 60.0, 0.001)])
+
+	func set_all_notes_off() -> void:
+		pass
+
+
+## The real orchestra without its engine: a note that asks for it begins within
+## its tick, and one between two samples always takes the same.
+func _between_two_ticks() -> void:
+	var orkest := Orkest.new()
+	var stem := NepStem.new()
+	orkest._voices[&"luit"] = stem
+	orkest._between[&"luit"] = Orkest._halfway(PackedInt32Array([62, 50, 56, 67]))
+	orkest.ticked.connect(func(index: int) -> void:
+		if index == 1:
+			orkest.note_on(&"luit", 60.02, 0.5, 0.5)
+			orkest.note_on(&"luit", 59.1, 0.5, 0.99)
+			orkest.note_on(&"luit", 59.02, 0.5, 0.0)
+		elif index == 2:
+			orkest.note_off(&"luit", 59.02))
+	for step in 4 * Orkest.FINE:
+		stem.now = step
+		orkest._on_step()
+	_same(stem.struck, [[Orkest.FINE, 58.98], [Orkest.FINE + Orkest.FINE / 2, 60.02], [2 * Orkest.FINE - 1, 58.9],
+			[-2 * Orkest.FINE, 58.98]], "notes between two ticks")
+	stem.free()
+	orkest.free()
+
+
+## One player does not strike one string twice at once; a machine does as it is told.
+func _two_parts_of_one_player() -> void:
+	for loose: float in [0.0, 6.0]:
+		var stuk := _small_track()
+		stuk.instruments[0].loose = loose
+		var second: Partij = stuk.parts[0].duplicate()
+		second.length = 0.5
+		stuk.parts.append(second)
+		var orkest := NepOrkest.new()
+		var dirigent := Dirigent.new()
+		dirigent.start(stuk, orkest)
+		orkest.advance(4 * TICKS * 8 + TICKS)
+		dirigent.stop()
+		var struck := orkest.notes.filter(func(note: Array) -> bool: return note[1] and note[2] == &"a").size()
+		_check(struck == 42 if loose == 0.0 else struck >= 21 and struck < 25, "two parts in unison, %.0f ms loose: %d notes struck" % [loose, struck])
+		_same(_wrong_notes(orkest, false), "", "two parts in unison, %.0f ms loose" % loose)
+		orkest.free()
 
 
 func _conductor() -> void:
@@ -603,9 +680,9 @@ func _play_together(stuk: Stuk, speed: float, bad: bool = false) -> void:
 	var guessed := {}             # bar count -> true
 	var ended := {}               # bar count -> true for the last bar of an ending
 	var gap := 0.0                # the longest the guest stood still at a bar line
-	var other := 0                # guesses with other notes, however loud
+	var other := 0                # guesses with other notes, however and whenever struck
 	var orkesten: Array = [NepOrkest.new(), NepOrkest.new()]
-	var peers: Array = [Dirigent.new(), Dirigent.new()]
+	var peers: Array = [Schrijver.new(), Schrijver.new()]
 	var began: Array = [{}, {}]   # bar count -> [second, tick]
 	var post: Array = []          # [second it arrives, sheet]
 	var chance := RandomNumberGenerator.new()
@@ -661,9 +738,9 @@ func _play_together(stuk: Stuk, speed: float, bad: bool = false) -> void:
 		var behind: float = began[1][bar][0] - began[0][bar][0]
 		most = maxf(most, behind)
 		gaps.append(behind)
-		if _bar_notes(orkesten[0], began[0], bar) != _bar_notes(orkesten[1], began[1], bar):
+		if peers[0].bars.get(bar) != peers[1].bars.get(bar):
 			wrong += 1
-			other += int(_struck(orkesten[0], began[0], bar) != _struck(orkesten[1], began[1], bar))
+			other += int(peers[0].struck.get(bar) != peers[1].struck.get(bar))
 			if bad and not guessed.has(bar):
 				_problems.append("%s: bar %d differs and was no guess" % [what, bar])
 	for bar: int in bars.slice(1):
@@ -676,7 +753,7 @@ func _play_together(stuk: Stuk, speed: float, bad: bool = false) -> void:
 	_check(bars.size() > 40, "%s: the guest played %d bars" % [what, bars.size()])
 	_same(range(bars.min(), bars.max() + 1), bars, "%s: the bars of the guest" % what)
 	if bad:
-		_check(not guessed.is_empty() and wrong < guessed.size(), "%s: %d guesses, %d wrong" % [what, guessed.size(), wrong])
+		_check(not guessed.is_empty() and other < guessed.size(), "%s: %d guesses, %d wrong" % [what, guessed.size(), other])
 		_check(gaps.back() > 0.35, "%s: the guest did not fall back with its network: %.3f s" % [what, gaps.back()])
 	else:
 		_same(wrong, 0, "%s: bars with other notes than the host's, of %d" % [what, gaps.size()])
@@ -687,28 +764,6 @@ func _play_together(stuk: Stuk, speed: float, bad: bool = false) -> void:
 		peers[i].stop()
 		orkesten[i].free()
 	peers.clear()   # each holds a function that holds this list
-
-
-## Which notes were struck in one bar, and how often each.
-func _struck(orkest: NepOrkest, began: Dictionary, bar: int) -> Array:
-	var out: Array = []
-	for note: Array in orkest.notes:
-		if note[1] and note[0] >= began[bar][1] and note[0] < began[bar + 1][1]:
-			out.append("%s %d" % [note[2], note[3]])
-	out.sort()
-	return out
-
-
-## The notes struck in one bar: [ticks into the bar, instrument, midi, velocity].
-func _bar_notes(orkest: NepOrkest, began: Dictionary, bar: int) -> Array:
-	var from: int = began[bar][1]
-	var to: int = began[bar + 1][1]
-	var out: Array = []
-	for note: Array in orkest.notes:
-		if note[1] and note[0] >= from and note[0] < to:
-			out.append("%d %s %d %.4f" % [note[0] - from, note[2], note[3], note[4]])
-	out.sort()
-	return out
 
 
 ## The lull between the waves: rest phrases, the cadence into them, the
@@ -1116,6 +1171,11 @@ func _play_tide(dirigent: Dirigent, orkest: NepOrkest, stuk: Stuk, bars: int, cl
 	return {"bars": log, "flood": flood}
 
 
+## The tick at which the first beat of a bar is heard.
+func _heard(bar: Dictionary) -> int:
+	return int(bar["tick"]) + roundi(Dirigent.BEHIND * float(bar["tempo"]) / 60.0 * TICKS)
+
+
 func _loud_per_bar(bars: Array, phrases: Array = []) -> float:
 	var sum := 0.0
 	var count := 0
@@ -1155,10 +1215,11 @@ func _lulls(stuk: Stuk) -> void:
 			var dirigent := Dirigent.new()
 			dirigent.progress = (a + 0.3) / stuk.acts.size()
 			dirigent.pressure = pressure
-			# The flood, the wave beaten, the lull.
+			# The flood, the wave beaten, the lull. Long enough for a player's
+			# louder and softer moments to even out.
 			dirigent.rest = 0.0
 			dirigent.start(stuk, orkest)
-			var flood: Array = _play_tide(dirigent, orkest, stuk, 9)["bars"]
+			var flood: Array = _play_tide(dirigent, orkest, stuk, 17)["bars"]
 			dirigent.rest = 1.0
 			var lull: Array = _play_tide(dirigent, orkest, stuk, 3 + 16)["bars"]
 			var label := "%s at pressure %.2f" % [where, pressure]
@@ -1198,7 +1259,7 @@ func _lulls(stuk: Stuk) -> void:
 					_same(bars[i]["phrase"], str(act.pickup.id), label + ": bar %d before the flood" % (first - i))
 					lead += int(bars[i]["notes"])
 				_check(lead > 0, label + ": a silent pickup")
-				_check(absi(int(bars[first]["tick"]) - int(ran["flood"])) <= 3,
+				_check(absi(_heard(bars[first]) - int(ran["flood"])) <= 3,
 						label + ": the flood fell on tick %d, its first bar on %d" % [ran["flood"], bars[first]["tick"]])
 				for i in first:
 					_check(absf(float(bars[i]["tempo"]) / (bar_seconds * orkest.tempo / bar_seconds) - 1.0) < 0.2,
@@ -1232,7 +1293,7 @@ func _lulls(stuk: Stuk) -> void:
 		if first >= act.bridge.bars:
 			for i in range(first - act.bridge.bars, first):
 				_same(bars[i]["phrase"], str(act.bridge.id), where + ": bar %d before the next act" % (first - i))
-			_check(absi(int(bars[first]["tick"]) - int(ran["flood"])) <= 3,
+			_check(absi(_heard(bars[first]) - int(ran["flood"])) <= 3,
 					where + ": the flood fell on tick %d, the next act on %d" % [ran["flood"], bars[first]["tick"]])
 		dirigent.stop()
 		orkest.free()

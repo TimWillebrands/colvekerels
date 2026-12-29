@@ -27,11 +27,14 @@
     every Int
     linger Bool
     bend Float64
+    feel Float64
+    breath Float64
     seed Int
     bars Int
-    onset Int
+    heard Note
     answers (Ptr Numbers.List)])
 
+  (defn silence [] (Note.init 0 0.0 0 0.0 0.0))
   (defn create []
     (let [p (buffer Session 1)
           lengths (buffer Int 256)
@@ -41,8 +44,8 @@
           (Pointer.set! p 0 (Session.init
             (buffer Act 32) (buffer Phrase 512) (buffer Layer 256)
             lengths (buffer Int 256) members (buffer Mix 256) (buffer Bool 256)
-            (start 0 0.0) (Bar.init 0 0 0 0 0.0 0.0 0.0 0.0 0.0) (Draw.init 0 false 0 1.0)
-            0 0 0 false false false 4 false 0.05 0 0 -1 (Numbers.make 512)))
+            (start 0 0.0) (Bar.init 0 0 0 1 1 0.0 0.0 0.0 0.0 0.0) (Draw.init 0 false 0.0 1.0 0.0)
+            0 0 0 false false false 4 false 0.05 1.0 0.0 0 0 (silence) (Numbers.make 512)))
           p)))
   (export create "music_create")
 
@@ -96,16 +99,17 @@
         false)))
   (export add-phrase "music_phrase")
 
-  (sig add-layer (Fn [(Ref Session) Int32 Float64 Float64 Int32 Float64 Float64 Float64 Float64 Float64] Bool))
-  (defn add-layer [s axis low high interval fade volume rise loose wander]
+  (sig add-layer (Fn [(Ref Session) Int32 Float64 Float64 Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool))
+  (defn add-layer [s axis low high interval fade volume rise loose wander behind cents]
     (let [i (cast Int axis) n (cast Int interval)]
       (if (and (and (not @(Session.ready s)) (< @(Session.layer-count s) 256))
             (and (and (between i 0 3) (between n 1 256))
               (and (and (unit? low) (between high low 1.0))
                 (and (and (unit? fade) (unit? volume))
-                  (and (between rise -1.0 1.0) (and (between loose 0.0 1000.0) (unit? wander)))))))
+                  (and (and (between rise -1.0 1.0) (and (between loose 0.0 1000.0) (unit? wander)))
+                    (and (between behind -100.0 100.0) (between cents 0.0 100.0)))))))
         (let [axis-type (cond (= i 0) (Axis.Force) (= i 1) (Axis.Madness) (= i 2) (Axis.Pressure) (Axis.Quiet))]
-          (do (Pointer.set! @(Session.layers s) @(Session.layer-count s) (Layer.init axis-type low high n fade volume rise loose wander))
+          (do (Pointer.set! @(Session.layers s) @(Session.layer-count s) (Layer.init axis-type low high n fade volume rise loose wander behind cents))
               (Session.set-layer-count! s (+ @(Session.layer-count s) 1)) true))
         false)))
   (export add-layer "music_layer")
@@ -129,7 +133,7 @@
                   (unless found (set! ok false)))))
           (when ok
             (do (Session.set-ready! s true) (Session.set-running! s true) (Session.set-has-bar! s false) (Session.set-bars! s 0)
-                (Session.set-bend! s 0.05) (Session.set-every! s (cast Int interval)) (Session.set-linger! s after) (Session.set-seed! s (cast Int random-seed))
+                (Session.set-bend! s 0.05) (Session.set-feel! s 1.0) (Session.set-breath! s 0.0) (Session.set-every! s (cast Int interval)) (Session.set-linger! s after) (Session.set-seed! s (cast Int random-seed))
                 (Session.set-player! s (start @(Session.act-count s) progress))
                 (for [i 0 256] (do (Pointer.set! @(Session.rounds s) i -1) (Pointer.set! @(Session.muted s) i false)
                                     (Pointer.set! @(Session.mixes s) i (Mix.init false 0.0 0.0 0.0))))))
@@ -148,10 +152,13 @@
       (if (and @(Session.running s) (valid-layer? s i)) (do (Pointer.set! @(Session.muted s) i quiet) true) false)))
   (export mute "music_mute")
 
+  ; The players of bar `number`, counted from the start.
+  (defn hand [s number]
+    (Speler.Hand.init @(Session.seed s) number @(Session.feel s) @(Session.breath s)))
   (defn open-bar [s b number]
     (do (Session.set-current! s @b)
         (Session.set-has-bar! s true)
-        (Session.set-dice! s (Draw.init (bit-and (+ @(Session.seed s) (* number 2654435761)) 4294967295) false 0 1.0))
+        (Session.set-dice! s (Draw.init (Speler.dice @(Session.seed s) number) false 0.0 1.0 0.0))
         (Session.set-bars! s (+ number 1))))
 
   (defn begin-bar [s b changed]
@@ -173,7 +180,7 @@
                 as (the (Array Act) []) zs (the (Array Phrase) [])]
             (do (for [i 0 @(Session.act-count s)] (set! as (Array.push-back as (Pointer.get @(Session.acts s) i))))
                 (for [i 0 @(Session.phrase-count s)] (set! zs (Array.push-back zs (Pointer.get @(Session.phrases s) i))))
-                (let [result (next! &p &as &zs &cue @(Session.every s) @(Session.linger s))]
+                (let [players (hand s @(Session.bars s)) result (next! &p &as &zs &cue &players @(Session.every s) @(Session.linger s))]
                   (do (Session.set-player! s p)
                       (match result (Maybe.Nothing) (do (stop s) -1i32)
                                     (Maybe.Just b) (begin-bar s &b (/= previous @(Player.phrase &p))))))))))
@@ -191,31 +198,37 @@
   (export active "music_active")
 
   ; The caller holds the score pages. Submit the selected page in order.
-  ; Return velocity, zero for silence, or -1 for an invalid row.
+  ; Return velocity, zero for silence, or -1 for an invalid row. `tick`, `length`
+  ; and `pitch` tell of the note that was submitted last.
   (sig note (Fn [(Ref Session) Int32 Int32 Int32 Int32 Int32 Float64 Float64 Float64 Float64 Float64 Int32 Int32 Bool] Float64))
   (defn note [s part voice pitch tick duration accent roll chance low high period turn first]
     (let [i (cast Int part) n (cast Int period) k (cast Int turn)]
-      (do (Session.set-onset! s -1)
+      (do (Session.set-heard! s (silence))
           (cond (not (and (and @(Session.has-bar s) (valid-layer? s i))
-                      (and (and (between pitch 0i32 127i32) (>= voice 0i32))
+                      (and (and (between pitch 0i32 127i32) (between voice 0i32 255i32))
                         (and (and (>= tick 0i32) (> duration 0i32))
                           (and (and (between accent 0.0 16.0) (between roll 0.0 10000.0))
                             (and (and (unit? chance) (between k 0 (- n 1)))
                               (and (unit? low) (between high low 2.0)))))))) -1.0
                 (Pointer.get @(Session.muted s) i) 0.0
-                (let [b (Session.current s)
+                (let [b (Session.current s) players (hand s (- @(Session.bars s) 1))
                       step (Step.init (cast Int voice) (cast Int pitch) (cast Int tick) (cast Int duration)
                                       accent roll chance low high n k)
                       result (note! (Session.dice s) &step &(Pointer.get @(Session.layers s) i) &(Pointer.get @(Session.mixes s) i)
-                                    @(Bar.tempo b) (Pointer.get @(Session.rounds s) @(Bar.phrase b)) first)]
-                  (match result (Maybe.Nothing) 0.0
-                                    (Maybe.Just event) (do (Session.set-onset! s @(Note.tick &event)) @(Note.velocity &event))))))))
+                                    b &players (Pointer.get @(Session.rounds s) @(Bar.phrase b)) first)]
+                  (do (match result (Maybe.Nothing) () (Maybe.Just event) (Session.set-heard! s event))
+                      @(Note.velocity (Session.heard s))))))))
   (export note "music_note")
-  (defn tick [s] (if @(Session.has-bar s) (cast Int32 @(Session.onset s)) -1i32))
+  (defn tick [s] @(Note.tick (Session.heard s)))
   (export tick "music_tick")
+  (defn length [s] (cast Int32 @(Note.duration (Session.heard s))))
+  (export length "music_length")
+  (defn pitch [s] @(Note.pitch (Session.heard s)))
+  (export pitch "music_pitch")
 
   ; All candidate notes of a bar, in score order: 13 numbers each, the arguments
-  ; of `note`. Gives tick and velocity for each, or nothing if a row is invalid.
+  ; of `note`. Gives tick, length, pitch and velocity for each, or nothing if a
+  ; row is invalid.
   (def width 13)
   (defn whole? [x] (and (between x -2147483648.0 2147483647.0) (= (cast Float64 (cast Int x)) x)))
   (sig row? (Fn [(Ptr Float64)] Bool))
@@ -236,7 +249,8 @@
                              -1.0)]
               (do (if (< velocity 0.0)
                     (set! ok false)
-                    (do (Numbers.push! out (cast Float64 (tick s))) (Numbers.push! out velocity)))
+                    (do (Numbers.push! out (tick s)) (Numbers.push! out (cast Float64 (length s)))
+                        (Numbers.push! out (pitch s)) (Numbers.push! out velocity)))
                   (set! i (+ i width)))))
           (unless ok (Numbers.clear! out))
           out)))
@@ -254,11 +268,13 @@
     (if @(Session.has-bar s) (cast Int32 (Pointer.get @(Session.rounds s) @(Bar.phrase (Session.current s)))) -1i32))
   (export round-now "music_round")
 
-  ; Live game settings and the public clock snapshot at a bar line.
-  (sig settings (Fn [(Ref Session) Int32 Bool Float64] Bool))
-  (defn settings [s interval after limit]
-    (if (and (> interval 0i32) (between limit 0.0 0.2))
-      (do (Session.set-every! s (cast Int interval)) (Session.set-linger! s after) (Session.set-bend! s limit) true)
+  ; Live game settings and the public clock snapshot at a bar line. `feel` and
+  ; `breath`: see Speler.Hand.
+  (sig settings (Fn [(Ref Session) Int32 Bool Float64 Float64 Float64] Bool))
+  (defn settings [s interval after limit feel breath]
+    (if (and (and (> interval 0i32) (between limit 0.0 0.2)) (and (between feel 0.0 4.0) (between breath 0.0 0.1)))
+      (do (Session.set-every! s (cast Int interval)) (Session.set-linger! s after) (Session.set-bend! s limit)
+          (Session.set-feel! s feel) (Session.set-breath! s breath) true)
       false))
   (export settings "music_settings")
   (defn run-up [s] @(Clock.lead (Player.clock (Session.player s))))
@@ -284,7 +300,7 @@
             (and (and (between i 0 (- (Pointer.get @(Session.lengths s) id) 1)) (>= turn 0i32))
               (and (and (> number 0i32) (between bpm 1.0 5000.0))
                 (and (and (unit? force) (unit? madness)) (and (unit? pressure) (unit? rest))))))
-        (let [b (Bar.init a id i @(Act.beats &(Pointer.get @(Session.acts s) a)) bpm force madness pressure rest)]
+        (let [b (Bar.init a id i (Pointer.get @(Session.lengths s) id) @(Act.beats &(Pointer.get @(Session.acts s) a)) bpm force madness pressure rest)]
           (do (open-bar s &b (- (cast Int number) 1))
               (for [j 0 @(Session.layer-count s)] (Pointer.set! @(Session.mixes s) j (Mix.init false 0.0 0.0 0.0)))
               (Pointer.set! @(Session.rounds s) id (cast Int turn))

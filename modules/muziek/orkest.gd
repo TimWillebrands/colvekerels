@@ -7,7 +7,8 @@ extends Node
 ## The clock ticks TICKS times a beat. A tick comes from the engine at the
 ## exact sample it falls on, a little ahead of when it is heard (`lookahead`),
 ## so a note asked for inside `ticked` starts on that sample however the
-## frames of the game fall. A note asked for anywhere else starts at once,
+## frames of the game fall, or a share of a tick later when it asks for that: a
+## player is not on the grid. A note asked for anywhere else starts at once,
 ## which is good enough for a key pressed in the music room and not for
 ## music.
 ##
@@ -23,6 +24,8 @@ extends Node
 
 ## Ticks in a beat: fine enough for a rolled chord, and it divides by 2 and 3.
 const TICKS := 96
+## Steps in a tick, for a note that begins between two: 1.5 ms at 105 beats a minute.
+const FINE := 4
 
 ## A Klank property and the engine's name for it.
 const VOICE_NAMES := {
@@ -66,6 +69,9 @@ var _held: Dictionary = {}       # id -> {Klank property -> value} set by set_va
 var _clock: Node
 var _beat: Resource
 var _tick := 0
+var _step := 0                   # of the FINE in the tick that is now
+var _soon: Array[Array] = []     # notes for later in this tick: [step, voice, pitch, velocity]
+var _between: Dictionary = {}    # id -> {MIDI note halfway between two samples -> true}
 var _guests: Dictionary = {}     # name -> the engine's instrument node
 var _talk_clock: Node
 var _talk_beat: Resource
@@ -104,11 +110,11 @@ func open(bus: StringName, volume_db: float, lookahead: float) -> bool:
 	add_child(_clock)
 	_beat = ClassDB.instantiate(&"BarelyTaskResource")
 	_beat.set(&"position", 0.0)
-	_beat.set(&"duration", 0.5 / TICKS)
+	_beat.set(&"duration", 0.5 / (TICKS * FINE))
 	_clock.set(&"looping", true)
-	_clock.set(&"loop_length", 1.0 / TICKS)
+	_clock.set(&"loop_length", 1.0 / (TICKS * FINE))
 	_clock.set(&"tasks", [_beat])
-	_beat.connect(&"task_begin", _on_beat)
+	_beat.connect(&"task_begin", _on_step)
 	_lookahead = lookahead
 	_talk_clock = ClassDB.instantiate(&"BarelyPerformer")
 	_talk_clock.name = "Spreekklok"
@@ -135,8 +141,8 @@ func close() -> void:
 	if _talk_clock != null:
 		_talk_clock.queue_free()
 		_talk_clock = null
-	if _beat != null and _beat.is_connected(&"task_begin", _on_beat):
-		_beat.disconnect(&"task_begin", _on_beat)
+	if _beat != null and _beat.is_connected(&"task_begin", _on_step):
+		_beat.disconnect(&"task_begin", _on_step)
 	_beat = null
 	_kept.clear()
 	for path: String in _at_work.keys():
@@ -160,6 +166,8 @@ func set_instruments(klanken: Array) -> void:
 	_voices.clear()
 	_klanken.clear()
 	_held.clear()
+	_soon.clear()
+	_between.clear()
 	_unpack_all(klanken)
 	if _engine == null:
 		return
@@ -172,6 +180,7 @@ func set_instruments(klanken: Array) -> void:
 		_voices[klank.id] = _make(klank, str(klank.id))
 		_klanken[klank.id] = klank
 		_held[klank.id] = {}
+		_between[klank.id] = _halfway(klank.roots)
 	refresh()
 
 
@@ -242,20 +251,45 @@ func set_volume_db(volume_db: float) -> void:
 
 
 ## A note of `velocity` 0..1. A MIDI note may lie between two keys. The same
-## note of one instrument cannot sound twice: stop it first.
-func note_on(id: StringName, midi: float, velocity: float) -> void:
+## note of one instrument cannot sound twice: stop it first. Inside `ticked` it
+## may ask to begin `late`, a share of a tick.
+func note_on(id: StringName, midi: float, velocity: float, late: float = 0.0) -> void:
 	var voice: Node = _voices.get(id, _guests.get(id))
-	if voice != null:
-		voice.call(&"set_note_on", _pitch(midi), clampf(velocity, 0.0, 1.0))
+	if voice == null:
+		return
+	var step := mini(roundi(late * FINE), FINE - 1)
+	if step > 0:
+		_soon.append([step, voice, _pitch(_leaning(id, midi)), clampf(velocity, 0.0, 1.0)])
+	else:
+		voice.call(&"set_note_on", _pitch(_leaning(id, midi)), clampf(velocity, 0.0, 1.0))
 
 
 func note_off(id: StringName, midi: float) -> void:
 	var voice: Node = _voices.get(id, _guests.get(id))
 	if voice != null:
-		voice.call(&"set_note_off", _pitch(midi))
+		voice.call(&"set_note_off", _pitch(_leaning(id, midi)))
+
+
+## The engine plays a note with the sample nearest to it. Halfway between two, a
+## player a hair above or below the pitch would change samples from note to
+## note: there the note always leans down, by as much.
+func _leaning(id: StringName, midi: float) -> float:
+	var key := roundi(midi)
+	return key - absf(midi - key) if _between.has(id) and _between[id].has(key) else midi
+
+
+static func _halfway(roots: PackedInt32Array) -> Dictionary:
+	var out := {}
+	var sorted := roots.duplicate()
+	sorted.sort()
+	for i in range(1, sorted.size()):
+		if (sorted[i] + sorted[i - 1]) % 2 == 0:
+			out[(sorted[i] + sorted[i - 1]) / 2] = true
+	return out
 
 
 func all_off() -> void:
+	_soon.clear()
 	for voice: Node in _voices.values():
 		voice.call(&"set_all_notes_off")
 
@@ -265,6 +299,8 @@ func start() -> void:
 	if _clock == null:
 		return
 	_tick = 0
+	_step = 0
+	_soon.clear()
 	_clock.set(&"position", 0.0)
 	_clock.call(&"start")
 
@@ -352,6 +388,18 @@ func give_way(share: float) -> void:
 	_way = clampf(share, 0.0, 1.0)
 	for id: StringName in _voices:
 		_put(_voices[id], &"gain", (_held[id] as Dictionary).get(&"gain", (_klanken[id] as Klank).gain))
+
+
+func _on_step() -> void:
+	if _step == 0:
+		_on_beat()
+	elif not _soon.is_empty():
+		for note: Array in _soon:
+			if note[0] == _step:
+				(note[1] as Node).call(&"set_note_on", note[2], note[3])
+		if _step == FINE - 1:
+			_soon.clear()
+	_step = (_step + 1) % FINE
 
 
 func _on_beat() -> void:

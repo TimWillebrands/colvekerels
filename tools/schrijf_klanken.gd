@@ -11,6 +11,23 @@ extends SceneTree
 ## the inspector: put a change that must stay in the table too.
 
 const DIR := "res://modules/muziek/klanken/"
+## Who plays them (Klank, group Player): how far off the beat in milliseconds, how
+## far behind it (what speaks slowly comes in early), how much the hand does to the
+## loudness (nothing on an organ or a harpsichord), and how far off the pitch in
+## cents. What is not listed is the machine, and exact. The music box is a
+## mechanism too, but its pins were set by hand.
+const PLAYERS := {
+	"strijkers": [11, -25, 0.08, 4], "tremolo": [10, -6, 0.06, 4], "cello": [11, -8, 0.09, 5], "viool": [11, -8, 0.1, 5],
+	"contrabas": [9, -2, 0.07, 4], "fluit": [10, -5, 0.09, 5], "hobo": [10, -4, 0.08, 4], "fagot": [10, -2, 0.08, 4],
+	"hoorn": [11, -12, 0.08, 5], "blokfluit": [9, -4, 0.04, 6], "koor": [12, -30, 0.07, 6], "orgel": [6, 0, 0, 0],
+	"klavecimbel": [8, 0, 0, 0], "speeldoos": [4, 0, 0, 0], "klokkenspel": [9, 0, 0.06, 0], "buisklokken": [9, 0, 0.06, 0],
+	"harp": [9, 0, 0.1, 2], "pizzicato": [9, 0, 0.08, 4], "luit": [9, 0, 0.1, 3], "cister": [8, 0, 0.09, 3],
+	"scheurgitaar_links": [5, 0, 0.04, 3], "scheurgitaar_rechts": [5, 0, 0.04, 3], "hakgitaar_links": [4, 0, 0.04, 2], "hakgitaar_rechts": [4, 0, 0.04, 2],
+	"sologitaar": [8, 3, 0.07, 4], "galmgitaar": [9, 0, 0.09, 3], "zweefgitaar": [10, -30, 0.06, 4], "basgitaar": [5, 3, 0.05, 2],
+	"pauken": [7, 0, 0.07, 3], "bastrom": [3, 0, 0.04, 4], "snaartrom": [4, 3, 0.07, 8], "tom": [5, 0, 0.07, 6],
+	"hihat": [4, 0, 0.08, 10], "hihat_open": [4, 0, 0.06, 8], "bekken": [5, 0, 0.05, 5], "china": [5, 0, 0.05, 5],
+	"ride": [4, 0, 0.08, 6], "tamboerijn": [7, 0, 0.08, 10],
+}
 const HOUD := 0
 const LUS := 1
 const EENS := 2
@@ -115,6 +132,11 @@ func _init() -> void:
 				quit(1)
 				return
 			klank.set(key, props[key])
+		if PLAYERS.has(id):
+			klank.loose = PLAYERS[id][0]
+			klank.behind = PLAYERS[id][1]
+			klank.touch = PLAYERS[id][2]
+			klank.cents = PLAYERS[id][3]
 		var err := ResourceSaver.save(klank, DIR + id + ".tres")
 		if err != OK:
 			printerr("SAVE FAILED ", id, " ", err)

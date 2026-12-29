@@ -149,6 +149,14 @@ signal bar_started(state: Dictionary)
 ## game sooner; under a tenth of a second notes come late.
 @export_range(0.1, 0.5, 0.01, "suffix:s") var lookahead := 0.12
 
+## How human the players are, over what each track says of its own (Stuk.human):
+## 0 plays every note exactly as written. Heard from the next bar.
+@export_range(0.0, 2.0, 0.05) var human := 1.0:
+	set(value):
+		human = value
+		if _dirigent != null:
+			_dirigent.human = value
+
 @export_group("Together")
 ## A guest keeps the next bar this long in hand. A packet that is later than
 ## that makes it play on by itself for a bar. Longer stands a worse network,
@@ -324,6 +332,7 @@ func _module_start() -> void:
 	add_child(_orkest)
 	_orkest.open(bus, volume_db, lookahead)
 	_dirigent = Dirigent.new()
+	_dirigent.human = human
 	_let_talk()
 	_dirigent.bar_started.connect(_on_bar)
 	_read_match()

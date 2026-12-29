@@ -19,7 +19,7 @@
 (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
   (act Sessie.add-act [Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool)
   (phrase Sessie.add-phrase [Int32 Int32 Int32 Int32 Float64 Float64] Bool)
-  (layer Sessie.add-layer [Int32 Float64 Float64 Int32 Float64 Float64 Float64 Float64 Float64] Bool)
+  (layer Sessie.add-layer [Int32 Float64 Float64 Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool)
   (bind Sessie.bind [Int32 Int32] Bool)
   (play Sessie.play [Float64 Int32 Int32 Bool] Bool)
   (finish Sessie.finish [Bool] Unit)
@@ -28,7 +28,7 @@
   (tempo Sessie.tempo-now [] Float64)
   (axis Sessie.axis [Int32] Float64)
   (round Sessie.round-now [] Int32)
-  (settings Sessie.settings [Int32 Bool Float64] Bool)
+  (settings Sessie.settings [Int32 Bool Float64 Float64 Float64] Bool)
   (run_up Sessie.run-up [] Bool)
   (left Sessie.left [] Int32)
   (rate Sessie.rate [] Float64)

@@ -541,6 +541,40 @@ theme_type_variation = &"Getal"
 text = "0%"
 horizontal_alignment = 2
 
+[node name="RijSpeelhand" type="HBoxContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Naam" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijSpeelhand"]
+layout_mode = 2
+custom_minimum_size = Vector2(136, 0)
+theme_type_variation = &"Kop"
+tooltip_text = "Van machine naar mens: hoe los de spelers spelen"
+mouse_filter = 1
+text = "Speelhand"
+
+[node name="Speelhand" type="HSlider" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijSpeelhand"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 58)
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 2.0
+step = 0.05
+value = 1.0
+script = ExtResource("4_schuif")
+seal = ExtResource("12_zegel")
+
+[node name="SpeelhandGetal" type="Label" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts/Schuiven/Lijst/Rijen/RijSpeelhand"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(84, 0)
+theme_type_variation = &"Getal"
+text = "100%"
+horizontal_alignment = 2
+
 [node name="Muziek" type="PanelContainer" parent="Scherm/Kamer/Vel/Lijst/Kolommen/Rechts"]
 layout_mode = 2
 theme_type_variation = &"Vak"

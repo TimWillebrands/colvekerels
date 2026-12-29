@@ -1,7 +1,8 @@
 extends "res://core/module.gd"
 ## The music room: a sheet from which the music of the match is played with,
 ## without a match. It chooses a track, moves the three numbers the music
-## follows (by hand, or with the bus events of a match it makes up), sends
+## follows (by hand, or with the bus events of a match it makes up) and how
+## loosely it is played, sends
 ## single events, silences parts and tries the instruments, and shows all the
 ## time where the music is.
 ##
@@ -88,6 +89,7 @@ var _part_names := PackedStringArray()
 @onready var _progress: Schuif = %Voortgang
 @onready var _pressure: Schuif = %Druk
 @onready var _rest: Schuif = %Rust
+@onready var _looseness: Schuif = %Speelhand
 @onready var _beats: Tellamp = %Tellamp
 @onready var _keys: Klavier = %Klavier
 @onready var _score: Partituur = %Partituur
@@ -126,6 +128,9 @@ func _module_start() -> void:
 		return
 	_music.set_score(true)
 	_music.connect(&"bar_started", _on_bar)
+	_looseness.value = _music.human
+	_looseness.value_changed.connect(_set_looseness)
+	_set_looseness(_looseness.value)
 	_set_hand(true)
 	(%Speel as Button).grab_focus()
 
@@ -215,7 +220,7 @@ func _close(why: String) -> void:
 	for button: Button in %Kolommen.find_children("*", "Button", true, false):
 		button.disabled = true
 		button.focus_mode = Control.FOCUS_NONE
-	for slider: Schuif in [_progress, _pressure, _rest]:
+	for slider: Schuif in [_progress, _pressure, _rest, _looseness]:
 		slider.editable = false
 		slider.focus_mode = Control.FOCUS_NONE
 	_keys.disabled = true
@@ -253,6 +258,13 @@ func _drive() -> void:
 	_music.set_progress(_progress.value)
 	_music.set_pressure(_pressure.value)
 	_music.set_rest(_rest.value)
+
+
+## How loosely the players play, from a machine to twice as loose as the track
+## means it. It is no number of the match, so the hand has it all the time.
+func _set_looseness(value: float) -> void:
+	_music.human = value
+	(%SpeelhandGetal as Label).text = _percent(value)
 
 
 ## How fast a made-up match is played. Its clock to the flood runs as fast.
@@ -348,6 +360,7 @@ func _turn_over(to_score: bool) -> void:
 		if panel != %Muziekpapier and not panel.is_ancestor_of(_progress):
 			panel.visible = not to_score
 	(%Muziekpapier as Control).visible = to_score
+	(%RijSpeelhand as Control).visible = not to_score
 	(%Rijen as BoxContainer).vertical = not to_score
 	(%Rijen as BoxContainer).add_theme_constant_override(&"separation", row_gap if to_score else 2)
 

@@ -381,12 +381,12 @@ func _zomeravond() -> Stuk:
 
 	var parts: Array = [
 		# --- I
-		_part("I speeldoos: de wijs", "speeldoos", TOON, &"melodie", {"acts": [1], "to": 0.42, "fade": 0.12, "velocity": 0.82, "length": 1.0, "loose": 6.0}),
+		_part("I speeldoos: de wijs", "speeldoos", TOON, &"melodie", {"acts": [1], "to": 0.42, "fade": 0.12, "velocity": 0.82, "length": 1.0}),
 		_part("I fluit: de wijs", "fluit", TOON, &"melodie", {"acts": [1], "from": 0.3, "fade": 0.15, "velocity": 0.72, "velocity_rise": 0.15, "length": 0.93, "enter_every": 4}),
 		_part("I hobo: de wijs mee", "hobo", TOON, &"melodie", {"acts": [1], "from": 0.62, "fade": 0.1, "velocity": 0.55, "length": 0.93, "enter_every": 4}),
-		_part("I harp: gebroken akkoorden", "harp", AKK, [["1 2 3", "1 2 3 4 3 2"], [0.38]], {"acts": [1], "octave": 3, "velocity": 0.6, "velocity_rise": 0.15, "length": 1.6, "loose": 8.0}),
+		_part("I harp: gebroken akkoorden", "harp", AKK, [["1 2 3", "1 2 3 4 3 2"], [0.38]], {"acts": [1], "octave": 3, "velocity": 0.6, "velocity_rise": 0.15, "length": 1.6}),
 		_part("I pizzicato: bas op de één", "pizzicato", AKK, "1 ~ ~", {"acts": [1], "octave": 2, "from": 0.1, "to": 0.45, "fade": 0.1, "velocity": 0.6}),
-		_part("I pizzicato: na de tel", "pizzicato", VLAK, "~ x x", {"acts": [1], "octave": 4, "from": 0.45, "velocity": 0.4, "loose": 6.0, "enter_every": 2}),
+		_part("I pizzicato: na de tel", "pizzicato", VLAK, "~ x x", {"acts": [1], "octave": 4, "from": 0.45, "velocity": 0.4, "enter_every": 2}),
 		_part("I strijkers: bed", "strijkers", VLAK, "x _ _", {"acts": [1], "octave": 4, "from": 0.22, "fade": 0.2, "velocity": 0.5, "velocity_rise": 0.25, "length": 1.0, "enter_every": 2}),
 		_part("I cello: bas", "cello", AKK, "1 _ _", {"acts": [1], "octave": 2, "from": 0.3, "fade": 0.1, "velocity": 0.65, "length": 1.0, "enter_every": 2}),
 		_part("I koor: neuriën", "koor", VLAK, "x _ _", {"acts": [1], "octave": 4, "chord_notes": 2, "from": 0.4, "fade": 0.2, "velocity": 0.45, "velocity_rise": 0.2, "length": 1.0, "enter_every": 4}),
@@ -399,7 +399,7 @@ func _zomeravond() -> Stuk:
 		_part("II hobo: de wijs", "hobo", TOON, &"melodie", {"acts": [2], "velocity": 0.7, "velocity_rise": 0.15, "length": 0.92}),
 		_part("II fluit: de wijs mee", "fluit", TOON, &"melodie", {"acts": [2], "from": 0.6, "fade": 0.1, "velocity": 0.55, "length": 0.92, "enter_every": 4}),
 		_part("II viool: tegenstem", "viool", TOON, &"tegenstem", {"acts": [2], "from": 0.4, "fade": 0.1, "velocity": 0.6, "enter_every": 4}),
-		_part("II klavecimbel: continuo", "klavecimbel", AKK, [["1 3 2 3 1 3 2 3", "1 2 3 2 4 3 2 3 1 2 3 2 4 3 2 3"], [0.6]], {"acts": [2], "octave": 3, "velocity": 0.55, "velocity_rise": 0.2, "length": 0.9, "loose": 5.0}),
+		_part("II klavecimbel: continuo", "klavecimbel", AKK, [["1 3 2 3 1 3 2 3", "1 2 3 2 4 3 2 3 1 2 3 2 4 3 2 3"], [0.6]], {"acts": [2], "octave": 3, "velocity": 0.55, "velocity_rise": 0.2, "length": 0.9}),
 		_part("II strijkers", "strijkers", VLAK, [["x _ _ _", "x _ x _", "x*8"], [0.5, 0.75]], {"acts": [2], "octave": 4, "velocity": 0.5, "velocity_rise": 0.3, "length": 0.9, "enter_every": 2}),
 		_part("II tremolo", "tremolo", VLAK, "x _ _ _", {"acts": [2], "octave": 5, "chord_notes": 2, "from": 0.68, "fade": 0.1, "velocity": 0.4, "length": 1.0, "enter_every": 2}),
 		_part("II cello: bas", "cello", AKK, [["1 _ _ _", "1 _ 1 _", "1*8"], [0.45, 0.75]], {"acts": [2], "octave": 2, "velocity": 0.65, "velocity_rise": 0.15, "length": 0.85}),
@@ -449,8 +449,8 @@ func _zomeravond() -> Stuk:
 	_keep_to_flood(parts)
 	parts.append_array([
 		# --- I, between the waves
-		_part("I eb: speeldoos", "speeldoos", TOON, &"doos", {"acts": [1], "tide": EB, "velocity": 0.72, "length": 1.0, "loose": 8.0}),
-		_part("I eb: harp", "harp", AKK, [["1 ~ 3", "1 2 3"], [0.4]], {"acts": [1], "tide": EB, "axis": DRUK, "octave": 3, "velocity": 0.48, "length": 1.8, "loose": 10.0}),
+		_part("I eb: speeldoos", "speeldoos", TOON, &"doos", {"acts": [1], "tide": EB, "velocity": 0.72, "length": 1.0}),
+		_part("I eb: harp", "harp", AKK, [["1 ~ 3", "1 2 3"], [0.4]], {"acts": [1], "tide": EB, "axis": DRUK, "octave": 3, "velocity": 0.48, "length": 1.8}),
 		_part("I eb: klokkenspel", "klokkenspel", TOON, &"glans", {"acts": [1], "tide": EB, "octave": 5, "velocity": 0.4, "length": 2.0}),
 		_part("I eb, onrust: tremolo", "tremolo", VLAK, "x _ _", {"acts": [1], "tide": EB, "phrases": ["onrust"], "octave": 4, "chord_notes": 2, "velocity": 0.3, "length": 1.0}),
 		_part("I eb, onrust: cello", "cello", AKK, "1 _ _", {"acts": [1], "tide": EB, "phrases": ["onrust"], "octave": 2, "velocity": 0.4, "length": 1.0}),
@@ -464,7 +464,7 @@ func _zomeravond() -> Stuk:
 
 		# --- II, between the waves
 		_part("II eb: hobo", "hobo", TOON, &"klacht", {"acts": [2], "tide": EB, "velocity": 0.6, "length": 0.95}),
-		_part("II eb: klavecimbel", "klavecimbel", AKK, "1 3 2 3", {"acts": [2], "tide": EB, "octave": 3, "velocity": 0.38, "length": 0.9, "loose": 5.0}),
+		_part("II eb: klavecimbel", "klavecimbel", AKK, "1 3 2 3", {"acts": [2], "tide": EB, "octave": 3, "velocity": 0.38, "length": 0.9}),
 		_part("II eb: cello", "cello", AKK, "1 _ _ _", {"acts": [2], "tide": EB, "octave": 2, "velocity": 0.42, "length": 1.0}),
 		_part("II eb: tik, het uurwerk", "tik", SLAG, "X ~ ~ ~ o ~ ~ ~", {"acts": [2], "tide": EB, "velocity": 0.3}),
 		_part("II eb, onrust: tremolo", "tremolo", VLAK, "x _ _ _", {"acts": [2], "tide": EB, "phrases": ["onrust"], "octave": 5, "chord_notes": 2, "velocity": 0.28, "length": 1.0}),
@@ -636,13 +636,13 @@ func _dwaallicht() -> Stuk:
 
 	var parts: Array = [
 		# --- I
-		_part("I vedel: de wijs", "viool", TOON, &"melodie", {"acts": [1], "velocity": 0.62, "velocity_rise": 0.2, "length": 0.95, "loose": 10.0}),
+		_part("I vedel: de wijs", "viool", TOON, &"melodie", {"acts": [1], "velocity": 0.62, "velocity_rise": 0.2, "length": 0.95}),
 		_part("I fagot: de wijs een octaaf lager", "fagot", TOON, &"melodie", {"acts": [1], "from": 0.5, "fade": 0.1, "velocity": 0.45, "transpose": -12, "enter_every": 4}),
 		_part("I cello: de bas", "cello", AKK, "1", {"acts": [1], "octave": 2, "velocity": 0.55, "velocity_rise": 0.15, "length": 1.0}),
 		_part("I contrabas", "contrabas", AKK, "1", {"acts": [1], "octave": 1, "from": 0.5, "velocity": 0.65, "length": 1.0, "enter_every": 2}),
-		_part("I harp: tokkel", "harp", AKK, [["1 ~ ~ 2 ~ ~", "1 ~ 3 2 ~ 3", "1 2 3 4 3 2"], [0.3, 0.55]], {"acts": [1], "octave": 3, "velocity": 0.55, "velocity_rise": 0.15, "length": 2.0, "loose": 10.0}),
+		_part("I harp: tokkel", "harp", AKK, [["1 ~ ~ 2 ~ ~", "1 ~ 3 2 ~ 3", "1 2 3 4 3 2"], [0.3, 0.55]], {"acts": [1], "octave": 3, "velocity": 0.55, "velocity_rise": 0.15, "length": 2.0}),
 		_part("I buisklokken: galm", "buisklokken", AKK, "1 ~ ~ ~ ~ ~ | ~ | ~ | ~ | 3 ~ ~ ~ ~ ~ | ~ | ~ | ~", {"acts": [1], "octave": 3, "velocity": 0.55, "length": 6.0}),
-		_part("I klokkenspel: dwaallicht", "klokkenspel", AKK, "3?0.6 ~ 5?0.7 ~ 4?0.6 6?0.8", {"acts": [1], "octave": 5, "from": 0.2, "velocity": 0.42, "velocity_rise": 0.15, "length": 3.0, "wander": 0.25, "loose": 20.0}),
+		_part("I klokkenspel: dwaallicht", "klokkenspel", AKK, "3?0.6 ~ 5?0.7 ~ 4?0.6 6?0.8", {"acts": [1], "octave": 5, "from": 0.2, "velocity": 0.42, "velocity_rise": 0.15, "length": 3.0, "wander": 0.16, "loose": 10.0}),
 		_part("I glas: zweem", "glas", VLAK, "x", {"acts": [1], "octave": 5, "chord_notes": 2, "from": 0.25, "fade": 0.15, "velocity": 0.5, "length": 1.0, "enter_every": 2}),
 		_part("I koor: zucht", "koor", VLAK, "x", {"acts": [1], "octave": 4, "chord_notes": 2, "from": 0.45, "fade": 0.15, "velocity": 0.4, "length": 1.0, "enter_every": 4}),
 		_part("I orgel: positief", "orgel", VLAK, "x", {"acts": [1], "octave": 4, "from": 0.55, "fade": 0.1, "velocity": 0.35, "length": 1.0, "enter_every": 2}),
@@ -650,11 +650,11 @@ func _dwaallicht() -> Stuk:
 		_part("I brug: tremolo", "tremolo", VLAK, "x", {"acts": [1], "phrases": ["brug1"], "octave": 4, "velocity": 0.45, "length": 1.0}),
 
 		# --- II
-		_part("II vedel: de wijs", "viool", TOON, &"melodie", {"acts": [2], "velocity": 0.7, "velocity_rise": 0.15, "length": 0.85, "loose": 6.0}),
+		_part("II vedel: de wijs", "viool", TOON, &"melodie", {"acts": [2], "velocity": 0.7, "velocity_rise": 0.15, "length": 0.85}),
 		_part("II fluit: de wijs mee", "fluit", TOON, &"melodie", {"acts": [2], "from": 0.55, "fade": 0.1, "velocity": 0.55, "length": 0.85, "enter_every": 4}),
 		_part("II fagot: de wijs een octaaf lager", "fagot", TOON, &"melodie", {"acts": [2], "from": 0.5, "fade": 0.1, "velocity": 0.45, "transpose": -12, "length": 0.7, "enter_every": 4}),
-		_part("II klavecimbel", "klavecimbel", AKK, [["1 ~ 3 2 ~ 3", "1 2 3 4 3 2"], [0.5]], {"acts": [2], "octave": 3, "velocity": 0.55, "velocity_rise": 0.2, "length": 0.9, "loose": 5.0}),
-		_part("II pizzicato: na de tel", "pizzicato", VLAK, "~ x x ~ x x", {"acts": [2], "octave": 4, "from": 0.35, "velocity": 0.42, "loose": 6.0, "enter_every": 2}),
+		_part("II klavecimbel", "klavecimbel", AKK, [["1 ~ 3 2 ~ 3", "1 2 3 4 3 2"], [0.5]], {"acts": [2], "octave": 3, "velocity": 0.55, "velocity_rise": 0.2, "length": 0.9}),
+		_part("II pizzicato: na de tel", "pizzicato", VLAK, "~ x x ~ x x", {"acts": [2], "octave": 4, "from": 0.35, "velocity": 0.42, "enter_every": 2}),
 		_part("II strijkers", "strijkers", VLAK, [["x _ _ _ _ _", "x _ _ x _ _", "x x x x x x"], [0.55, 0.8]], {"acts": [2], "octave": 4, "from": 0.3, "fade": 0.1, "velocity": 0.5, "velocity_rise": 0.3, "length": 0.9, "enter_every": 2}),
 		_part("II tremolo", "tremolo", VLAK, "x", {"acts": [2], "octave": 5, "chord_notes": 2, "from": 0.7, "fade": 0.1, "velocity": 0.4, "length": 1.0, "enter_every": 2}),
 		_part("II cello: bas", "cello", AKK, [["1 _ _ 1 _ _", "1 _ 1 1 _ 1"], [0.7]], {"acts": [2], "octave": 2, "velocity": 0.65, "velocity_rise": 0.15, "length": 0.85}),
@@ -663,7 +663,7 @@ func _dwaallicht() -> Stuk:
 		_part("II pauken", "pauken", AKK, [["r ~ ~ ~ ~ ~", "r ~ ~ r ~ r"], [0.8]], {"acts": [2], "octave": 2, "from": 0.6, "velocity": 0.6, "velocity_rise": 0.2, "enter_every": 2}),
 		_part("II koor", "koor", VLAK, "x", {"acts": [2], "octave": 4, "from": 0.8, "fade": 0.1, "velocity": 0.5, "length": 1.0, "enter_every": 4}),
 		_part("II buisklokken", "buisklokken", AKK, "r ~ ~ ~ ~ ~ | ~ | ~ | ~", {"acts": [2], "octave": 3, "velocity": 0.5, "length": 6.0}),
-		_part("II klokkenspel: dwaallicht", "klokkenspel", AKK, "3?0.5 ~ 5?0.6 4?0.5 ~ 6?0.7", {"acts": [2], "octave": 5, "velocity": 0.42, "length": 3.0, "wander": 0.25, "loose": 14.0}),
+		_part("II klokkenspel: dwaallicht", "klokkenspel", AKK, "3?0.5 ~ 5?0.6 4?0.5 ~ 6?0.7", {"acts": [2], "octave": 5, "velocity": 0.42, "length": 3.0, "wander": 0.16, "loose": 6.0}),
 		_part("II tik: het uurwerk", "tik", SLAG, [["x ~ ~ x ~ ~", "x ~ x x ~ x", "X o o X o o"], [0.4, 0.65]], {"acts": [2], "axis": WAAN, "from": 0.18, "fade": 0.15, "velocity": 0.5, "velocity_rise": 0.25}),
 		_part("II sis", "sis", SLAG, "~ ~ x ~ ~ x", {"acts": [2], "axis": WAAN, "from": 0.35, "fade": 0.1, "velocity": 0.5, "enter_every": 2}),
 		_part("II zuiger", "zuiger", SLAG, "~ ~ ~ x ~ ~", {"acts": [2], "axis": WAAN, "from": 0.45, "velocity": 0.6, "enter_every": 2}),
@@ -699,7 +699,7 @@ func _dwaallicht() -> Stuk:
 		_part("III orgel", "orgel", VLAK, "x", {"acts": [3], "octave": 4, "chord_notes": 4, "from": 0.55, "velocity": 0.45, "length": 1.0, "enter_every": 2}),
 		_part("III koor: koud", "koor", VLAK, "x", {"acts": [3], "octave": 4, "from": 0.75, "fade": 0.1, "velocity": 0.5, "length": 1.0, "enter_every": 4}),
 		_part("III buisklokken: slag", "buisklokken", AKK, "r | ~ | ~ | ~", {"acts": [3], "phrases": ["stamp", "storing"], "octave": 3, "velocity": 0.6, "length": 4.0}),
-		_part("III klokkenspel: dwaallicht", "klokkenspel", AKK, "3?0.5 ~ 5?0.6 ~ ~ 4?0.6 ~ 6?0.7 ~ ~ 5?0.6 ~", {"acts": [3], "octave": 5, "velocity": 0.45, "length": 2.0, "wander": 0.25}),
+		_part("III klokkenspel: dwaallicht", "klokkenspel", AKK, "3?0.5 ~ 5?0.6 ~ ~ 4?0.6 ~ 6?0.7 ~ ~ 5?0.6 ~", {"acts": [3], "octave": 5, "velocity": 0.45, "length": 2.0, "wander": 0.16}),
 		_part("III pauken", "pauken", AKK, "r ~ ~ ~ ~ ~ ~ ~ ~ r ~ r", {"acts": [3], "octave": 2, "from": 0.8, "velocity": 0.7, "enter_every": 2}),
 	]
 	_lift(parts, 1, 1.41)
@@ -707,11 +707,11 @@ func _dwaallicht() -> Stuk:
 	_keep_to_flood(parts)
 	parts.append_array([
 		# --- I, between the waves
-		_part("I eb: vedel, een zucht", "viool", TOON, &"zucht", {"acts": [1], "tide": EB, "velocity": 0.5, "length": 0.95, "loose": 10.0}),
+		_part("I eb: vedel, een zucht", "viool", TOON, &"zucht", {"acts": [1], "tide": EB, "velocity": 0.5, "length": 0.95}),
 		_part("I eb: cello, bourdon", "cello", AKK, "1", {"acts": [1], "tide": EB, "octave": 2, "velocity": 0.42, "length": 1.0}),
 		_part("I eb: glas", "glas", VLAK, "x", {"acts": [1], "tide": EB, "octave": 5, "chord_notes": 2, "velocity": 0.42, "length": 1.0}),
 		_part("I eb: buisklokken, ver weg", "buisklokken", AKK, "r ~ ~ ~ ~ ~ | ~ | ~ | ~", {"acts": [1], "tide": EB, "octave": 3, "velocity": 0.42, "length": 6.0}),
-		_part("I eb: klokkenspel, dwaallicht", "klokkenspel", AKK, "3?0.4 ~ 5?0.5 ~ 4?0.4 6?0.5", {"acts": [1], "tide": EB, "octave": 5, "velocity": 0.34, "length": 3.0, "wander": 0.25, "loose": 20.0}),
+		_part("I eb: klokkenspel, dwaallicht", "klokkenspel", AKK, "3?0.4 ~ 5?0.5 ~ 4?0.4 6?0.5", {"acts": [1], "tide": EB, "octave": 5, "velocity": 0.34, "length": 3.0, "wander": 0.16, "loose": 10.0}),
 		_part("I eb, onrust: tremolo", "tremolo", VLAK, "x", {"acts": [1], "tide": EB, "phrases": ["onrust"], "octave": 4, "chord_notes": 2, "velocity": 0.28, "length": 1.0}),
 		_part("I eb, onrust: contrabas", "contrabas", AKK, "1", {"acts": [1], "tide": EB, "phrases": ["onrust"], "octave": 1, "velocity": 0.5, "length": 1.0}),
 		_part("I golf geslagen: vedel", "viool", TOON, &"zucht", {"acts": [1], "phrases": ["cadens"], "velocity": 0.55, "length": 0.95}),
@@ -724,7 +724,7 @@ func _dwaallicht() -> Stuk:
 
 		# --- II, between the waves
 		_part("II eb: fluit", "fluit", TOON, &"zucht", {"acts": [2], "tide": EB, "velocity": 0.55, "length": 0.9}),
-		_part("II eb: harp", "harp", AKK, "1 ~ 3 2 ~ 3", {"acts": [2], "tide": EB, "octave": 3, "velocity": 0.45, "length": 2.0, "loose": 8.0}),
+		_part("II eb: harp", "harp", AKK, "1 ~ 3 2 ~ 3", {"acts": [2], "tide": EB, "octave": 3, "velocity": 0.45, "length": 2.0}),
 		_part("II eb: pizzicato", "pizzicato", AKK, "1 ~ ~ ~ ~ ~", {"acts": [2], "tide": EB, "octave": 2, "velocity": 0.45}),
 		_part("II eb: cello", "cello", AKK, "1", {"acts": [2], "tide": EB, "octave": 2, "velocity": 0.38, "length": 1.0}),
 		_part("II eb, onrust: tremolo", "tremolo", VLAK, "x", {"acts": [2], "tide": EB, "phrases": ["onrust"], "octave": 5, "chord_notes": 2, "velocity": 0.28, "length": 1.0}),
@@ -1050,22 +1050,22 @@ func _windeken() -> Stuk:
 	var half_time := "~ ~ ~ ~ ~ ~ ~ ~ x ~ ~ ~ ~ ~ ~ ~"
 	var parts: Array = [
 		# --- I: one lute, three voices; the rest comes when there is cause.
-		_part("I luit: de wijs", "luit", TOON, &"wijs", {"acts": [1], "to": 0.42, "velocity": 0.8, "length": 1.5, "loose": 6.0}),
-		_part("I luit: de wijs met lopen", "luit", TOON, &"loop", {"acts": [1], "from": 0.42, "velocity": 0.76, "velocity_rise": 0.1, "length": 1.2, "loose": 5.0}),
-		_part("I luit: bas", "luit", TOON, &"bas", {"acts": [1], "octave": 3, "velocity": 0.68, "length": 1.0, "loose": 4.0}),
-		_part("I luit: wat ertussen ligt", "luit", TOON, &"midden", {"acts": [1], "velocity": 0.5, "length": 1.5, "roll": 18.0, "loose": 5.0}),
-		_part("I cister: gebroken akkoorden", "cister", AKK, [["~ 2 3 2", "1 2 3 2 3 2 1 2"], [0.6]], {"acts": [1], "octave": 3, "from": 0.28, "fade": 0.12, "velocity": 0.36, "velocity_rise": 0.15, "length": 1.5, "loose": 8.0, "enter_every": 4}),
+		_part("I luit: de wijs", "luit", TOON, &"wijs", {"acts": [1], "to": 0.42, "velocity": 0.8, "length": 1.5}),
+		_part("I luit: de wijs met lopen", "luit", TOON, &"loop", {"acts": [1], "from": 0.42, "velocity": 0.76, "velocity_rise": 0.1, "length": 1.2}),
+		_part("I luit: bas", "luit", TOON, &"bas", {"acts": [1], "octave": 3, "velocity": 0.68, "length": 1.0}),
+		_part("I luit: wat ertussen ligt", "luit", TOON, &"midden", {"acts": [1], "velocity": 0.5, "length": 1.5, "roll": 18.0}),
+		_part("I cister: gebroken akkoorden", "cister", AKK, [["~ 2 3 2", "1 2 3 2 3 2 1 2"], [0.6]], {"acts": [1], "octave": 3, "from": 0.28, "fade": 0.12, "velocity": 0.36, "velocity_rise": 0.15, "length": 1.5, "enter_every": 4}),
 		_part("I cello: de bas mee", "cello", TOON, &"bas", {"acts": [1], "octave": 3, "from": 0.36, "fade": 0.1, "velocity": 0.48, "length": 1.0, "enter_every": 4}),
 		_part("I blokfluit: de wijs", "blokfluit", TOON, &"zang", {"acts": [1], "transpose": 12, "from": 0.5, "fade": 0.12, "velocity": 0.5, "velocity_rise": 0.15, "length": 0.92, "enter_every": 4}),
 		_part("I strijkers: bed", "strijkers", VLAK, "x _ _ _", {"acts": [1], "octave": 4, "from": 0.64, "fade": 0.12, "velocity": 0.34, "length": 1.0, "enter_every": 4}),
 		_part("I brug: klavecimbel", "klavecimbel", AKK, "~ | 1 2 3 4 5 6 7 8", {"acts": [1], "phrases": ["brug1"], "octave": 3, "velocity": 0.6, "length": 0.9}),
 
 		# --- II: the dance.
-		_part("II luit: de wijs met lopen", "luit", TOON, &"wijs", {"acts": [2], "velocity": 0.76, "velocity_rise": 0.1, "length": 1.1, "loose": 4.0}),
-		_part("II luit: bas", "luit", TOON, &"bas", {"acts": [2], "octave": 3, "velocity": 0.62, "length": 1.0, "loose": 4.0}),
-		_part("II klavecimbel: continuo", "klavecimbel", AKK, [["1 3 2 3 1 3 2 3", "1 2 3 2 4 3 2 3 1 2 3 2 4 3 2 3"], [0.6]], {"acts": [2], "octave": 3, "velocity": 0.5, "velocity_rise": 0.2, "length": 0.9, "loose": 4.0}),
+		_part("II luit: de wijs met lopen", "luit", TOON, &"wijs", {"acts": [2], "velocity": 0.76, "velocity_rise": 0.1, "length": 1.1}),
+		_part("II luit: bas", "luit", TOON, &"bas", {"acts": [2], "octave": 3, "velocity": 0.62, "length": 1.0}),
+		_part("II klavecimbel: continuo", "klavecimbel", AKK, [["1 3 2 3 1 3 2 3", "1 2 3 2 4 3 2 3 1 2 3 2 4 3 2 3"], [0.6]], {"acts": [2], "octave": 3, "velocity": 0.5, "velocity_rise": 0.2, "length": 0.9}),
 		_part("II klavecimbel: de wijs mee", "klavecimbel", TOON, &"wijs", {"acts": [2], "transpose": 12, "from": 0.5, "fade": 0.1, "velocity": 0.5, "velocity_rise": 0.15, "length": 0.85, "enter_every": 2}),
-		_part("II cister: slag", "cister", VLAK, [["x ~ ~ x ~ ~ x ~", "x ~ x x ~ x x x"], [0.6]], {"acts": [2], "octave": 4, "chord_notes": 4, "velocity": 0.4, "velocity_rise": 0.2, "length": 0.6, "roll": 14.0, "loose": 5.0}),
+		_part("II cister: slag", "cister", VLAK, [["x ~ ~ x ~ ~ x ~", "x ~ x x ~ x x x"], [0.6]], {"acts": [2], "octave": 4, "chord_notes": 4, "velocity": 0.4, "velocity_rise": 0.2, "length": 0.6, "roll": 14.0}),
 		_part("II blokfluit: de wijs", "blokfluit", TOON, &"zang", {"acts": [2], "transpose": 12, "from": 0.38, "fade": 0.1, "velocity": 0.55, "velocity_rise": 0.15, "length": 0.92, "enter_every": 4}),
 		_part("II viool: de wijs", "viool", TOON, &"zang", {"acts": [2], "from": 0.6, "fade": 0.1, "velocity": 0.5, "length": 0.92, "enter_every": 4}),
 		_part("II cello: bas", "cello", AKK, [["1 _ _ _", "1 _ 1 _", "1 1 1 1 1 1 1 1"], [0.5, 0.8]], {"acts": [2], "octave": 2, "velocity": 0.58, "velocity_rise": 0.15, "length": 0.85}),
@@ -1074,8 +1074,8 @@ func _windeken() -> Stuk:
 		_part("II tom: de grote trom", "tom", AKK, [["1 ~ ~ ~ ~ ~ 1 ~", "1 ~ ~ 1 ~ ~ 1 ~"], [0.78]], {"acts": [2], "octave": 2, "from": 0.52, "velocity": 0.55, "velocity_rise": 0.2, "enter_every": 2}),
 		_part("II strijkers: stoten", "strijkers", VLAK, [["x _ _ _", "x ~ x ~"], [0.85]], {"acts": [2], "octave": 4, "from": 0.7, "fade": 0.1, "velocity": 0.42, "length": 0.8, "enter_every": 2}),
 		# The band comes up from under it, the further the act and the harder the match.
-		_part("II hakgitaar links: gegrom", "hakgitaar_links", AKK, "r r r r r r r r", {"acts": [2], "axis": WAAN, "octave": 2, "from": 0.5, "fade": 0.2, "velocity": 0.4, "velocity_rise": 0.3, "length": 0.6, "loose": 3.0, "enter_every": 2}),
-		_part("II hakgitaar rechts: gegrom", "hakgitaar_rechts", AKK, "r r r r r r r r", {"acts": [2], "axis": WAAN, "octave": 2, "from": 0.5, "fade": 0.2, "velocity": 0.4, "velocity_rise": 0.3, "length": 0.6, "loose": 3.0, "enter_every": 2}),
+		_part("II hakgitaar links: gegrom", "hakgitaar_links", AKK, "r r r r r r r r", {"acts": [2], "axis": WAAN, "octave": 2, "from": 0.5, "fade": 0.2, "velocity": 0.4, "velocity_rise": 0.3, "length": 0.6, "enter_every": 2}),
+		_part("II hakgitaar rechts: gegrom", "hakgitaar_rechts", AKK, "r r r r r r r r", {"acts": [2], "axis": WAAN, "octave": 2, "from": 0.5, "fade": 0.2, "velocity": 0.4, "velocity_rise": 0.3, "length": 0.6, "enter_every": 2}),
 		_part("II bastrom: pols", "bastrom", SLAG, [["x ~ ~ ~ x ~ ~ ~", "x ~ x ~ x ~ x ~"], [0.82]], {"acts": [2], "axis": WAAN, "from": 0.6, "velocity": 0.7, "enter_every": 2}),
 		_part("II basgitaar", "basgitaar", AKK, "r r r r r r r r", {"acts": [2], "axis": WAAN, "octave": 1, "from": 0.62, "velocity": 0.55, "length": 0.7, "enter_every": 2}),
 		_part("II hihat", "hihat", SLAG, "X x X x X x X x", {"acts": [2], "axis": WAAN, "from": 0.66, "velocity": 0.4, "enter_every": 2}),
@@ -1103,12 +1103,12 @@ func _windeken() -> Stuk:
 		_part("III bekken: refrein", "bekken", SLAG, [["x ~ ~ ~ | ~", "x ~ ~ ~"], [0.6]], {"acts": [3], "axis": WAAN, "phrases": ["refrein"], "velocity": 0.7}),
 		_part("III toms: vulling", "tom", AKK, [["~ | ~ | ~ | ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 3 3 2 1", "~ | ~ | ~ | ~ ~ ~ ~ ~ ~ ~ ~ 4 4 3 3 2 2 1 1"], [0.7]], {"acts": [3], "axis": WAAN, "octave": 2, "velocity": 0.8}),
 		# The guitars: the muted ones gallop, the open ones mark the chords.
-		_part("III hakgitaar links", "hakgitaar_links", AKK, [["r r r r r r r r", "r! ~ r r r! ~ r r r! ~ r r r! ~ r r", "r! r r r r! r r r r! r r r r! r r r"], [0.55, 0.85]], {"acts": [3], "axis": WAAN, "phrases": ["thema", "ren", "razernij"], "octave": 2, "velocity": 0.48, "velocity_rise": 0.25, "length": 0.8, "loose": 3.0, "wander": 0.05}),
-		_part("III hakgitaar rechts", "hakgitaar_rechts", AKK, [["r r r r r r r r", "r! ~ r r r! ~ r r r! ~ r r r! ~ r r", "r! r r r r! r r r r! r r r r! r r r"], [0.55, 0.85]], {"acts": [3], "axis": WAAN, "phrases": ["thema", "ren", "razernij"], "octave": 2, "velocity": 0.48, "velocity_rise": 0.25, "length": 0.8, "loose": 3.0, "wander": 0.05}),
-		_part("III scheurgitaar links", "scheurgitaar_links", AKK, [["r _ _ _ r _ _ _", "r _ _ r _ _ r _"], [0.62]], {"acts": [3], "axis": WAAN, "phrases": ["thema", "ren", "razernij"], "octave": 2, "velocity": 0.4, "velocity_rise": 0.25, "length": 0.95, "loose": 3.0}),
-		_part("III scheurgitaar rechts", "scheurgitaar_rechts", AKK, [["r _ _ _ r _ _ _", "r _ _ r _ _ r _"], [0.62]], {"acts": [3], "axis": WAAN, "phrases": ["thema", "ren", "razernij"], "octave": 2, "velocity": 0.4, "velocity_rise": 0.25, "length": 0.95, "loose": 3.0}),
-		_part("III scheurgitaar links: refrein", "scheurgitaar_links", AKK, "r _ r _", {"acts": [3], "axis": WAAN, "phrases": ["refrein"], "octave": 2, "velocity": 0.5, "velocity_rise": 0.28, "length": 0.98, "loose": 3.0}),
-		_part("III scheurgitaar rechts: refrein", "scheurgitaar_rechts", AKK, "r _ r _", {"acts": [3], "axis": WAAN, "phrases": ["refrein"], "octave": 2, "velocity": 0.5, "velocity_rise": 0.28, "length": 0.98, "loose": 3.0}),
+		_part("III hakgitaar links", "hakgitaar_links", AKK, [["r r r r r r r r", "r! ~ r r r! ~ r r r! ~ r r r! ~ r r", "r! r r r r! r r r r! r r r r! r r r"], [0.55, 0.85]], {"acts": [3], "axis": WAAN, "phrases": ["thema", "ren", "razernij"], "octave": 2, "velocity": 0.48, "velocity_rise": 0.25, "length": 0.8, "wander": 0.05}),
+		_part("III hakgitaar rechts", "hakgitaar_rechts", AKK, [["r r r r r r r r", "r! ~ r r r! ~ r r r! ~ r r r! ~ r r", "r! r r r r! r r r r! r r r r! r r r"], [0.55, 0.85]], {"acts": [3], "axis": WAAN, "phrases": ["thema", "ren", "razernij"], "octave": 2, "velocity": 0.48, "velocity_rise": 0.25, "length": 0.8, "wander": 0.05}),
+		_part("III scheurgitaar links", "scheurgitaar_links", AKK, [["r _ _ _ r _ _ _", "r _ _ r _ _ r _"], [0.62]], {"acts": [3], "axis": WAAN, "phrases": ["thema", "ren", "razernij"], "octave": 2, "velocity": 0.4, "velocity_rise": 0.25, "length": 0.95}),
+		_part("III scheurgitaar rechts", "scheurgitaar_rechts", AKK, [["r _ _ _ r _ _ _", "r _ _ r _ _ r _"], [0.62]], {"acts": [3], "axis": WAAN, "phrases": ["thema", "ren", "razernij"], "octave": 2, "velocity": 0.4, "velocity_rise": 0.25, "length": 0.95}),
+		_part("III scheurgitaar links: refrein", "scheurgitaar_links", AKK, "r _ r _", {"acts": [3], "axis": WAAN, "phrases": ["refrein"], "octave": 2, "velocity": 0.5, "velocity_rise": 0.28, "length": 0.98}),
+		_part("III scheurgitaar rechts: refrein", "scheurgitaar_rechts", AKK, "r _ r _", {"acts": [3], "axis": WAAN, "phrases": ["refrein"], "octave": 2, "velocity": 0.5, "velocity_rise": 0.28, "length": 0.98}),
 		_part("III basgitaar", "basgitaar", AKK, [["r _ r _ r _ r _", "r r r r r r r r", "r ~ r r r ~ r r r ~ r r r ~ r r"], [0.55, 0.85]], {"acts": [3], "axis": WAAN, "octave": 1, "velocity": 0.6, "velocity_rise": 0.2, "length": 0.85, "wander": 0.04}),
 		# The tune and the solo.
 		_part("III sologitaar: de wijs", "sologitaar", TOON, &"zang", {"acts": [3], "phrases": ["thema", "refrein"], "transpose": 12, "velocity": 0.8, "length": 0.98}),
@@ -1125,24 +1125,24 @@ func _windeken() -> Stuk:
 	var around := ["cadens", "opmaat"]
 	parts.append_array([
 		# --- I, between the waves: the lute by itself.
-		_part("I eb: luit, de bovenstem", "luit", TOON, &"zang", {"acts": [1], "tide": EB, "velocity": 0.7, "length": 1.5, "loose": 6.0}),
-		_part("I eb: luit, gebroken akkoorden", "luit", AKK, [["~ 2 3 4", "~ 2 3 4 3 2 3 2"], [0.4]], {"acts": [1], "tide": EB, "axis": DRUK, "octave": 3, "velocity": 0.42, "length": 1.8, "loose": 7.0}),
-		_part("I eb: luit, bas", "luit", TOON, &"bas", {"acts": [1], "tide": EB, "octave": 3, "velocity": 0.6, "length": 1.0, "loose": 4.0}),
+		_part("I eb: luit, de bovenstem", "luit", TOON, &"zang", {"acts": [1], "tide": EB, "velocity": 0.7, "length": 1.5}),
+		_part("I eb: luit, gebroken akkoorden", "luit", AKK, [["~ 2 3 4", "~ 2 3 4 3 2 3 2"], [0.4]], {"acts": [1], "tide": EB, "axis": DRUK, "octave": 3, "velocity": 0.42, "length": 1.8}),
+		_part("I eb: luit, bas", "luit", TOON, &"bas", {"acts": [1], "tide": EB, "octave": 3, "velocity": 0.6, "length": 1.0}),
 		_part("I eb, onrust: cello", "cello", TOON, &"bas", {"acts": [1], "tide": EB, "phrases": ["onrust"], "octave": 3, "velocity": 0.4, "length": 1.0}),
 		_part("I eb, onrust: tom, ver weg", "tom", AKK, "1 ~ ~ ~ ~ ~ ~ ~ | ~", {"acts": [1], "tide": EB, "phrases": ["onrust"], "octave": 2, "velocity": 0.3}),
-		_part("I golf geslagen en opmaat: luit, loop", "luit", TOON, &"loop", {"acts": [1], "phrases": around, "velocity": 0.74, "length": 1.2, "loose": 4.0}),
+		_part("I golf geslagen en opmaat: luit, loop", "luit", TOON, &"loop", {"acts": [1], "phrases": around, "velocity": 0.74, "length": 1.2}),
 		_part("I golf geslagen en opmaat: luit, bas", "luit", TOON, &"bas", {"acts": [1], "phrases": around, "octave": 3, "velocity": 0.64, "length": 1.0}),
 		_part("I golf geslagen: luit, akkoord", "luit", VLAK, "~ | x ~ ~ ~", {"acts": [1], "phrases": ["cadens"], "octave": 3, "chord_notes": 4, "velocity": 0.7, "length": 3.0, "roll": 30.0}),
 
 		# --- II, between the waves: the lute asks, the harpsichord answers.
-		_part("II eb: luit, de vraag", "luit", TOON, &"vraag", {"acts": [2], "tide": EB, "velocity": 0.72, "length": 1.3, "loose": 5.0}),
-		_part("II eb: klavecimbel, het antwoord", "klavecimbel", TOON, &"antwoord", {"acts": [2], "tide": EB, "velocity": 0.5, "length": 0.9, "loose": 4.0}),
-		_part("II eb: luit, bas", "luit", TOON, &"bas", {"acts": [2], "tide": EB, "octave": 3, "velocity": 0.55, "length": 1.0, "loose": 4.0}),
-		_part("II eb: cister", "cister", VLAK, "~ ~ x ~ ~ ~ x ~", {"acts": [2], "tide": EB, "octave": 4, "velocity": 0.26, "length": 0.8, "roll": 14.0, "loose": 5.0}),
+		_part("II eb: luit, de vraag", "luit", TOON, &"vraag", {"acts": [2], "tide": EB, "velocity": 0.72, "length": 1.3}),
+		_part("II eb: klavecimbel, het antwoord", "klavecimbel", TOON, &"antwoord", {"acts": [2], "tide": EB, "velocity": 0.5, "length": 0.9}),
+		_part("II eb: luit, bas", "luit", TOON, &"bas", {"acts": [2], "tide": EB, "octave": 3, "velocity": 0.55, "length": 1.0}),
+		_part("II eb: cister", "cister", VLAK, "~ ~ x ~ ~ ~ x ~", {"acts": [2], "tide": EB, "octave": 4, "velocity": 0.26, "length": 0.8, "roll": 14.0}),
 		_part("II eb: tamboerijn", "tamboerijn", SLAG, "x ~ ~ ~ ~ ~ ~ ~", {"acts": [2], "tide": EB, "velocity": 0.22}),
 		_part("II eb, onrust: tom", "tom", AKK, "1 ~ ~ ~ ~ ~ 1 ~", {"acts": [2], "tide": EB, "phrases": ["onrust"], "octave": 2, "velocity": 0.32}),
 		_part("II eb, onrust: cello", "cello", TOON, &"bas", {"acts": [2], "tide": EB, "phrases": ["onrust"], "octave": 3, "velocity": 0.4, "length": 1.0}),
-		_part("II golf geslagen en opmaat: luit, loop", "luit", TOON, &"loop", {"acts": [2], "phrases": around, "velocity": 0.74, "length": 1.2, "loose": 4.0}),
+		_part("II golf geslagen en opmaat: luit, loop", "luit", TOON, &"loop", {"acts": [2], "phrases": around, "velocity": 0.74, "length": 1.2}),
 		_part("II golf geslagen en opmaat: luit, bas", "luit", TOON, &"bas", {"acts": [2], "phrases": around, "octave": 3, "velocity": 0.64, "length": 1.0}),
 		_part("II golf geslagen: klavecimbel", "klavecimbel", VLAK, "~ | x ~ ~ ~", {"acts": [2], "phrases": ["cadens"], "octave": 4, "chord_notes": 4, "velocity": 0.5, "length": 3.0, "roll": 20.0}),
 		_part("II golf geslagen: tamboerijn", "tamboerijn", SLAG, "x x x x x x x x | X ~ ~ ~ ~ ~ ~ ~", {"acts": [2], "phrases": ["cadens"], "velocity": 0.4}),
@@ -1151,7 +1151,7 @@ func _windeken() -> Stuk:
 		_part("II opmaat: tom", "tom", AKK, "1 ~ ~ ~ 1 ~ ~ ~ | 1 ~ 1 ~ 1 1 1 1", {"acts": [2], "phrases": ["opmaat"], "octave": 2, "velocity": 0.5}),
 
 		# --- III, between the waves: the band stops.
-		_part("III eb: luit, zonder versterker", "luit", AKK, "1 2 3 4 3 2 3 2", {"acts": [3], "tide": EB, "octave": 3, "velocity": 0.6, "length": 1.5, "loose": 4.0}),
+		_part("III eb: luit, zonder versterker", "luit", AKK, "1 2 3 4 3 2 3 2", {"acts": [3], "tide": EB, "octave": 3, "velocity": 0.6, "length": 1.5}),
 		_part("III eb: sologitaar, lange noten", "sologitaar", TOON, &"klacht", {"acts": [3], "tide": EB, "velocity": 0.6, "length": 0.98}),
 		_part("III eb: ride", "ride", SLAG, "X ~ x ~ X ~ x ~", {"acts": [3], "tide": EB, "velocity": 0.3}),
 		_part("III eb: basgitaar, wacht", "basgitaar", AKK, "r _ _ _ _ _ r _", {"acts": [3], "tide": EB, "octave": 1, "velocity": 0.45, "length": 0.95}),
@@ -1313,48 +1313,48 @@ func _gildehof() -> Stuk:
 	stuk.acts = _typed_acts([hof])
 
 	var parts: Array = [
-		_part("dans: luit", "luit", TOON, &"wijs", {"velocity": 0.75, "length": 1.2, "loose": 5.0}),
+		_part("dans: luit", "luit", TOON, &"wijs", {"velocity": 0.75, "length": 1.2}),
 		_part("dans: blokfluit mee", "blokfluit", TOON, &"wijs", {"transpose": 12, "from": 0.35, "fade": 0.1, "velocity": 0.5, "length": 0.9, "enter_every": 4}),
-		_part("dans: cister", "cister", VLAK, [["x ~ ~ x ~ ~", "x ~ x x ~ x"], [0.5]], {"octave": 4, "chord_notes": 4, "velocity": 0.38, "length": 0.6, "roll": 14.0, "loose": 5.0}),
-		_part("dans: harp", "harp", AKK, "1 ~ 3 2 ~ 3", {"octave": 3, "velocity": 0.45, "length": 1.5, "loose": 6.0}),
+		_part("dans: cister", "cister", VLAK, [["x ~ ~ x ~ ~", "x ~ x x ~ x"], [0.5]], {"octave": 4, "chord_notes": 4, "velocity": 0.38, "length": 0.6, "roll": 14.0}),
+		_part("dans: harp", "harp", AKK, "1 ~ 3 2 ~ 3", {"octave": 3, "velocity": 0.45, "length": 1.5}),
 		_part("dans: cello", "cello", AKK, "1 ~ ~ 1 ~ ~", {"octave": 2, "velocity": 0.5, "length": 0.9}),
 		_part("dans: tamboerijn", "tamboerijn", SLAG, [["X ~ ~ x ~ ~", "X ~ x X ~ x"], [0.5]], {"from": 0.25, "velocity": 0.35, "enter_every": 2}),
 	]
 	_keep_to_flood(parts)
 	parts.append_array([
-		_part("hof: speeldoos, het wiegelied", "speeldoos", TOON, &"wijs", {"tide": EB, "phrases": ["avond"], "velocity": 0.7, "length": 1.0, "loose": 8.0}),
-		_part("hof: luit, Windeken", "luit", TOON, &"wijs", {"tide": EB, "phrases": ["wind"], "velocity": 0.7, "length": 1.4, "loose": 6.0}),
+		_part("hof: speeldoos, het wiegelied", "speeldoos", TOON, &"wijs", {"tide": EB, "phrases": ["avond"], "velocity": 0.7, "length": 1.0}),
+		_part("hof: luit, Windeken", "luit", TOON, &"wijs", {"tide": EB, "phrases": ["wind"], "velocity": 0.7, "length": 1.4}),
 		_part("hof: blokfluit, de siciliano", "blokfluit", TOON, &"wijs", {"tide": EB, "phrases": ["stenen"], "velocity": 0.5, "length": 0.95}),
-		_part("hof: harp", "harp", AKK, "1 ~ 3 2 ~ 3", {"tide": EB, "phrases": ["avond", "wind"], "octave": 3, "velocity": 0.42, "length": 2.0, "loose": 10.0}),
-		_part("hof: harp, spaarzaam", "harp", AKK, "1 ~ ~ 3 ~ ~", {"tide": EB, "phrases": ["stenen", "zeevonk"], "octave": 3, "velocity": 0.36, "length": 3.0, "loose": 12.0}),
+		_part("hof: harp", "harp", AKK, "1 ~ 3 2 ~ 3", {"tide": EB, "phrases": ["avond", "wind"], "octave": 3, "velocity": 0.42, "length": 2.0}),
+		_part("hof: harp, spaarzaam", "harp", AKK, "1 ~ ~ 3 ~ ~", {"tide": EB, "phrases": ["stenen", "zeevonk"], "octave": 3, "velocity": 0.36, "length": 3.0}),
 		_part("hof: cello, bourdon", "cello", AKK, "1", {"tide": EB, "phrases": ["avond", "wind", "stenen", "dijk", "vloedlijn", "terug"], "octave": 2, "velocity": 0.34, "length": 1.0}),
-		_part("hof: klokkenspel", "klokkenspel", AKK, "3?0.3 ~ 5?0.4 ~ 4?0.3 6?0.4", {"tide": EB, "phrases": ["avond", "stenen"], "octave": 5, "velocity": 0.3, "length": 3.0, "wander": 0.25, "loose": 20.0}),
+		_part("hof: klokkenspel", "klokkenspel", AKK, "3?0.3 ~ 5?0.4 ~ 4?0.3 6?0.4", {"tide": EB, "phrases": ["avond", "stenen"], "octave": 5, "velocity": 0.3, "length": 3.0, "wander": 0.16, "loose": 10.0}),
 		# The guitar and its echo, and what gathers round it.
-		_part("tocht: gitaar", "galmgitaar", TOON, &"gitaar", {"tide": EB, "phrases": ["nevel", "dijk", "vloedlijn", "wegeb"], "octave": 3, "velocity": 0.5, "length": 2.5, "loose": 7.0, "wander": 0.12}),
+		_part("tocht: gitaar", "galmgitaar", TOON, &"gitaar", {"tide": EB, "phrases": ["nevel", "dijk", "vloedlijn", "wegeb"], "octave": 3, "velocity": 0.5, "length": 2.5, "wander": 0.1}),
 		_part("tocht: glas", "glas", VLAK, "x | ~", {"tide": EB, "phrases": ["nevel", "wegeb"], "octave": 4, "chord_notes": 2, "velocity": 0.3, "length": 1.9}),
 		_part("tocht: strijkers", "strijkers", VLAK, "x | ~", {"tide": EB, "phrases": ["dijk", "terug"], "octave": 3, "chord_notes": 3, "velocity": 0.22, "length": 1.0}),
 		_part("tocht: strijkers, vol", "strijkers", VLAK, "x", {"tide": EB, "phrases": ["vloedlijn"], "octave": 4, "chord_notes": 4, "velocity": 0.38, "length": 1.0}),
-		_part("tocht: zweefgitaar", "zweefgitaar", TOON, &"zang", {"tide": EB, "phrases": ["dijk", "vloedlijn"], "velocity": 0.55, "length": 1.1, "loose": 10.0}),
-		_part("tocht: viool mee", "viool", TOON, &"zang", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.3, "length": 1.0, "loose": 12.0}),
-		_part("tocht: gitaar, tril", "galmgitaar", TOON, &"tril", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.2, "length": 1.5, "loose": 5.0, "wander": 0.2}),
+		_part("tocht: zweefgitaar", "zweefgitaar", TOON, &"zang", {"tide": EB, "phrases": ["dijk", "vloedlijn"], "velocity": 0.55, "length": 1.1}),
+		_part("tocht: viool mee", "viool", TOON, &"zang", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.3, "length": 1.0}),
+		_part("tocht: gitaar, tril", "galmgitaar", TOON, &"tril", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.2, "length": 1.5, "wander": 0.14}),
 		_part("tocht: basgitaar", "basgitaar", AKK, "r@3 ~ ~ r", {"tide": EB, "phrases": ["dijk"], "octave": 2, "velocity": 0.42, "length": 1.0}),
 		_part("tocht: basgitaar, vol", "basgitaar", AKK, "r@2 r r@2 r", {"tide": EB, "phrases": ["vloedlijn"], "octave": 2, "velocity": 0.45, "length": 0.95}),
-		_part("tocht: ride", "ride", SLAG, "x ~ o x ~ o", {"tide": EB, "phrases": ["dijk", "vloedlijn"], "velocity": 0.24, "loose": 4.0, "wander": 0.15}),
-		_part("tocht: bastrom", "bastrom", SLAG, "x ~ ~ ~ ~ o | x ~ ~ ~ ~ ~", {"tide": EB, "phrases": ["dijk", "vloedlijn"], "velocity": 0.4, "loose": 3.0}),
-		_part("tocht: snaartrom", "snaartrom", SLAG, "~ ~ ~ x ~ ~ | ~ ~ ~ x ~ o", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.24, "loose": 4.0, "wander": 0.12}),
+		_part("tocht: ride", "ride", SLAG, "x ~ o x ~ o", {"tide": EB, "phrases": ["dijk", "vloedlijn"], "velocity": 0.24, "wander": 0.12}),
+		_part("tocht: bastrom", "bastrom", SLAG, "x ~ ~ ~ ~ o | x ~ ~ ~ ~ ~", {"tide": EB, "phrases": ["dijk", "vloedlijn"], "velocity": 0.4}),
+		_part("tocht: snaartrom", "snaartrom", SLAG, "~ ~ ~ x ~ ~ | ~ ~ ~ x ~ o", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.24, "wander": 0.1}),
 		_part("tocht: bekken", "bekken", SLAG, "x | ~ | ~ | ~ | ~ | ~ | ~ | ~", {"tide": EB, "phrases": ["vloedlijn"], "velocity": 0.24}),
 		# The strange part: one low G, and what drifts over it.
 		_part("kwel: grondtoon", "cello", TOON, &"grond", {"tide": EB, "phrases": ["kwel", "klokken", "zeevonk"], "octave": 2, "velocity": 0.32, "length": 1.02}),
 		_part("kwel: glas", "glas", VLAK, "x | ~", {"tide": EB, "phrases": ["kwel", "zeevonk"], "octave": 4, "chord_notes": 3, "velocity": 0.36, "length": 1.9}),
 		_part("kwel: harp, gestreken", "harp", VLAK, "x | ~ | ~ | ~", {"tide": EB, "phrases": ["kwel", "klokken"], "octave": 4, "chord_notes": 6, "velocity": 0.32, "length": 2.0, "roll": 75.0}),
 		_part("kwel: verre klok", "buisklokken", TOON, "~ | ~ | 1 | ~", {"tide": EB, "phrases": ["kwel"], "velocity": 0.22, "length": 2.0}),
-		_part("klokken: klok", "buisklokken", AKK, "~ | 1@4 3@2 | ~ | 2", {"tide": EB, "phrases": ["klokken"], "velocity": 0.36, "length": 2.0, "loose": 15.0}),
+		_part("klokken: klok", "buisklokken", AKK, "~ | 1@4 3@2 | ~ | 2", {"tide": EB, "phrases": ["klokken"], "velocity": 0.36, "length": 2.0, "loose": 5.0}),
 		_part("klokken: koor", "koor", VLAK, "x | ~", {"tide": EB, "phrases": ["klokken"], "octave": 3, "chord_notes": 3, "velocity": 0.42, "length": 1.9}),
 		_part("zeevonk: koor", "koor", VLAK, "x", {"tide": EB, "phrases": ["zeevonk"], "octave": 4, "chord_notes": 3, "velocity": 0.24, "length": 1.0}),
-		_part("zeevonk: fluit", "fluit", AKK, &"roep", {"tide": EB, "phrases": ["zeevonk"], "octave": 4, "velocity": 0.42, "length": 1.0, "loose": 12.0}),
-		_part("zeevonk: vonken", "speeldoos", AKK, "3?0.6 ~ 5?0.6 ~ 4?0.7 6?0.6", {"tide": EB, "phrases": ["zeevonk"], "octave": 5, "velocity": 0.24, "length": 3.0, "wander": 0.25, "loose": 25.0}),
+		_part("zeevonk: fluit", "fluit", AKK, &"roep", {"tide": EB, "phrases": ["zeevonk"], "octave": 4, "velocity": 0.42, "length": 1.0}),
+		_part("zeevonk: vonken", "speeldoos", AKK, "3?0.6 ~ 5?0.6 ~ 4?0.7 6?0.6", {"tide": EB, "phrases": ["zeevonk"], "octave": 5, "velocity": 0.24, "length": 3.0, "wander": 0.16, "loose": 12.0}),
 		# The lute with the figure of the guitar: the way home.
-		_part("terug: luit", "luit", AKK, "1 3 4 5 4 3", {"tide": EB, "phrases": ["terug"], "octave": 3, "velocity": 0.44, "length": 2.0, "loose": 8.0}),
+		_part("terug: luit", "luit", AKK, "1 3 4 5 4 3", {"tide": EB, "phrases": ["terug"], "octave": 3, "velocity": 0.44, "length": 2.0}),
 		_part("geesten weg: luit", "luit", TOON, &"wijs", {"phrases": ["cadens"], "velocity": 0.7, "length": 1.4}),
 		_part("geesten weg: harp", "harp", VLAK, "x ~ ~ ~ ~ ~", {"phrases": ["cadens"], "octave": 4, "chord_notes": 5, "velocity": 0.55, "roll": 38.0, "length": 3.0}),
 	])
@@ -1470,7 +1470,7 @@ func _springtij() -> Stuk:
 		for voice: String in ["sopraan", "alt", "tenor", "bas"]:
 			parts.append(_part(prefix + voice, "koor", TOON, StringName(voice), {"acts": act, "tide": VLOED,
 				"octave": 3 if voice == "bas" else 4, "axis": WAAN, "velocity": 0.82 if voice == "sopraan" else 0.54,
-				"length": 0.99, "loose": 5.0}))
+				"length": 0.99}))
 		# The plucked steel strings and the guitar share the same dotted
 		# echo. As the pick comes through, the cister recedes.
 		parts.append_array([
@@ -1504,14 +1504,14 @@ func _springtij() -> Stuk:
 			parts.append(_part(prefix + "scheurgitaar " + side, "scheurgitaar_" + side, AKK,
 				[["r ~ r ~", "r r r r", "r _ r r r _ r r"], [0.56, 0.82]],
 				{"acts": act, "tide": VLOED, "axis": WAAN, "octave": 2, "from": 0.43 if side == "links" else 0.46,
-				"fade": 0.21, "velocity": 0.25, "velocity_rise": 0.29, "length": 0.94, "loose": 4.0}))
+				"fade": 0.21, "velocity": 0.25, "velocity_rise": 0.29, "length": 0.94}))
 			if i == 1:
 				parts.append(_part("II hakgitaar " + side, "hakgitaar_" + side, AKK, "r! ~ r r r! ~ r r",
-					{"acts": act, "tide": VLOED, "axis": DRUK, "octave": 2, "from": 0.45, "fade": 0.38, "velocity": 0.24, "velocity_rise": 0.23, "length": 0.54, "loose": 3.0}))
+					{"acts": act, "tide": VLOED, "axis": DRUK, "octave": 2, "from": 0.45, "fade": 0.38, "velocity": 0.24, "velocity_rise": 0.23, "length": 0.54}))
 			else:
 				parts.append(_part("III hakgitaar " + side, "hakgitaar_" + side, AKK,
 					[["r! ~ r r r! ~ r r", "r! ~ ~ r r ~ r r r! ~ ~ r r ~ r r", "r! r r r r! ~ r r r! r r r r! r ~ r"], [0.75, 0.88]],
-					{"acts": act, "tide": VLOED, "axis": WAAN, "octave": 2, "from": 0.55, "fade": 0.16, "velocity": 0.29, "velocity_rise": 0.27, "length": 0.65, "loose": 3.0}))
+					{"acts": act, "tide": VLOED, "axis": WAAN, "octave": 2, "from": 0.55, "fade": 0.16, "velocity": 0.29, "velocity_rise": 0.27, "length": 0.65}))
 
 	parts.append_array([
 		# Pick out the soprano an octave higher. The final turn answers

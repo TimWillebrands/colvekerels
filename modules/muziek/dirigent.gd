@@ -49,6 +49,12 @@ const Patroon = preload("res://modules/muziek/patroon.gd")
 const TICKS := Orkest.TICKS
 const Speelplan = preload("res://modules/muziek/speelplan.gd")
 const Rol = Speelplan.Rol
+## The players sound this many seconds behind the clock: the notes of a bar are
+## written when it begins, and one of them may come before its bar, but never
+## earlier than this (REACH in slarp/muziek/music.slarp).
+const BEHIND := 0.045
+## One player does not strike one note twice within this many seconds.
+const TWICE := 0.025
 const ACCENT := 1.3
 const GHOST := 0.55
 ## How far a follower bends its tempo to stay with the one it follows.
@@ -91,6 +97,9 @@ var follows := false
 ## How long a sheet should lie ready before its bar begins: what the network
 ## may be late without a gap in the music.
 var cushion := 0.08
+
+## How human the players are, over what the track says of them (Stuk.human).
+var human := 1.0
 
 ## Keep the notes of the bar that plays, for whoever draws them (written()).
 var note_down := false
@@ -138,8 +147,9 @@ var _part_level := PackedFloat32Array()
 var _muted: Dictionary = {}    # index of a part -> true
 
 # notes on their way
-var _events: Dictionary = {}    # tick -> Array of [on, voice, midi, velocity, serial]
-var _ringing: Dictionary = {}   # voice * 256 + midi -> serial
+var _behind := 0.0              # BEHIND, or 0 when nobody in this track is human
+var _events: Dictionary = {}    # tick -> Array of [on, voice, midi, velocity, serial, pitch, share of a tick]
+var _ringing: Dictionary = {}   # voice * 256 + midi -> [serial, pitch, tick it was struck]
 var _written: Array[Array] = []
 var _serial := 0
 var _voice_ids: Array[StringName] = []
@@ -173,6 +183,10 @@ func start(stuk: Stuk, orkest: Orkest) -> void:
 		push_warning("[muziek] %s: %s" % [stuk.id, _plan.error])
 		return
 	_stuk = stuk
+	_behind = 0.0
+	for layer: Array in _plan.layers:
+		if layer[7] > 0.0 or layer[9] != 0.0:
+			_behind = BEHIND
 	_orkest = orkest
 	_orkest.set_instruments(stuk.instruments)
 	_voice_ids.clear()
@@ -319,7 +333,7 @@ func written() -> Array[Array]:
 func place(ago: float = 0.0) -> float:
 	if not _playing or _bars == 0:
 		return -1.0
-	var ticks := float(_tick - _bar_tick) - ago * _tempo / 60.0 * TICKS
+	var ticks := float(_tick - _bar_tick) - (ago + _behind) * _tempo / 60.0 * TICKS
 	return maxf(_bars - 1 + minf(ticks / _bar_ticks, 1.0), 0.0)
 
 
@@ -330,8 +344,9 @@ func harmony() -> Dictionary:
 	if not _playing or _zin == null:
 		return {}
 	var tick := 60.0 / (maxf(_tempo, 1.0) * TICKS)
-	return {"key": _key, "scale": _scale, "chord": _chord_at(float(_tick - _bar_tick) / maxf(_bar_ticks, 1.0)),
-			"beat": tick * TICKS, "to_beat": tick * (TICKS - posmod(_tick - _bar_tick, TICKS))}
+	var into := _tick - _bar_tick - _behind / tick
+	return {"key": _key, "scale": _scale, "chord": _chord_at(into / maxf(_bar_ticks, 1.0)),
+			"beat": tick * TICKS, "to_beat": tick * (TICKS - fposmod(into, TICKS))}
 
 
 ## The notes of a stinger that is played by itself, outside the bars of a
@@ -572,29 +587,38 @@ func _play(due: Array) -> void:
 	for event: Array in due:
 		if not event[0]:
 			var key := int(event[1]) * 256 + int(event[2])
-			if _ringing.get(key) == event[4]:
+			var ringing: Array = _ringing.get(key, [-1])
+			if ringing[0] == event[4]:
 				_ringing.erase(key)
-				_orkest.note_off(_voice_ids[event[1]], float(event[2]))
+				_orkest.note_off(_voice_ids[event[1]], ringing[1])
 	for event: Array in due:
 		if event[0]:
 			var key := int(event[1]) * 256 + int(event[2])
 			if _ringing.has(key):
-				_orkest.note_off(_voice_ids[event[1]], float(event[2]))
-			_ringing[key] = event[4]
-			_orkest.note_on(_voice_ids[event[1]], float(event[2]), float(event[3]))
+				var ringing: Array = _ringing[key]
+				if _behind > 0.0 and _tick - int(ringing[2]) <= _ticks_in(TWICE):
+					# Two parts of one player meet on a note: it is struck once
+					# and lasts as long as the later of the two.
+					ringing[0] = event[4]
+					continue
+				_orkest.note_off(_voice_ids[event[1]], ringing[1])
+			_ringing[key] = [event[4], event[5], _tick]
+			_orkest.note_on(_voice_ids[event[1]], event[5], event[3], event[6])
 
 
-## A note of `ticks` long from `on`; never in the past.
-func _schedule(instrument: StringName, midi: int, on: int, ticks: float, velocity: float) -> void:
+## A note of `ticks` long from `on`, which may lie between two ticks; never in
+## the past. `pitch` is `midi` as its player hits it.
+func _schedule(instrument: StringName, midi: int, on: float, ticks: float, velocity: float, pitch: float) -> void:
 	var voice := _voice_ids.find(instrument)
 	if voice == -1 or midi < 0 or midi > 127 or velocity <= 0.0:
 		return
-	on = maxi(on, _tick)
-	var off := on + maxi(int(round(ticks)), 1)
+	on = maxf(on + _behind * _tempo / 60.0 * TICKS, _tick)
+	var at := floori(on)
+	var off := at + maxi(int(round(ticks)), 1)
 	_serial += 1
-	if not _events.has(on):
-		_events[on] = []
-	(_events[on] as Array).append([true, voice, midi, velocity, _serial])
+	if not _events.has(at):
+		_events[at] = []
+	(_events[at] as Array).append([true, voice, midi, velocity, _serial, pitch, on - at])
 	if not _events.has(off):
 		_events[off] = []
 	(_events[off] as Array).append([false, voice, midi, 0.0, _serial])
@@ -605,15 +629,17 @@ func _schedule(instrument: StringName, midi: int, on: int, ticks: float, velocit
 func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 	var last_act := _act
 	var refresh_parts := _zin == null or _finishing
+	if not _player.settings(maxi(1, leave_every), linger, flood_bend, minf(_stuk.human * human, 4.0), _stuk.breath):
+		_failed("invalid settings")
+		return
 	if follows:
 		if not _read_sheet(led_by, tick):
 			_failed("rejected sheet")
 			return
 	else:
-		if not _player.settings(maxi(1, leave_every), linger, flood_bend):
-			_failed("invalid settings")
-			return
-		var id: Variant = _player.bar(progress, pressure, rest, flood_in, flood_progress)
+		# The flood falls on the bar as it is heard.
+		var until := flood_in if flood_in < 0.0 else maxf(flood_in - _behind, 0.0)
+		var id: Variant = _player.bar(progress, pressure, rest, until, flood_progress)
 		if id == null or id < -1 or id >= _plan.zinnen.size():
 			_failed("invalid cue or bar")
 			return
@@ -821,19 +847,19 @@ func _write_notes(candidates: Array[Step]) -> bool:
 	var rows := PackedFloat64Array()
 	for step in candidates:
 		rows.append_array(step.args)
-	var pairs: PackedFloat64Array = _player.notes(rows)
-	if pairs.size() != candidates.size() * 2:
+	# As it is played: tick, length, pitch and velocity of each.
+	var played: PackedFloat64Array = _player.notes(rows)
+	if played.size() != candidates.size() * 4:
 		return false
 	for i in candidates.size():
-		var velocity: float = pairs[2 * i + 1]
+		var velocity: float = played[4 * i + 3]
 		if velocity == 0.0:
 			continue
 		var step := candidates[i]
 		var instrument := _voice_ids[step.voice]
-		var on := _bar_tick + int(pairs[2 * i])
 		if note_down:
 			_written.append([step.begin, step.end, instrument, step.midi, velocity, false])
-		_schedule(instrument, step.midi, on, step.duration, velocity)
+		_schedule(instrument, step.midi, _bar_tick + played[4 * i], played[4 * i + 1], velocity, played[4 * i + 2])
 	return true
 
 
@@ -1026,7 +1052,7 @@ func _on_beat(tick: int) -> void:
 					var loud := step.accent * steek.velocity
 					if note_down:
 						_written.append([step.begin, step.end, steek.instrument, step.midi, loud, true])
-					_schedule(steek.instrument, step.midi, tick + step.tick, step.duration, loud)
+					_schedule(steek.instrument, step.midi, tick + step.tick, step.duration, loud, step.midi)
 	_stings.clear()
 
 
