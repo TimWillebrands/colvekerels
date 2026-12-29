@@ -41,8 +41,7 @@ func _exit_tree() -> void:
 	revision += 1
 
 
-## This socket as plain data {kind, fits, xf, twists, width} (see passen.gd),
-## standing at `xf`.
+## This socket as plain data {kind, fits, xf, twists, width}, standing at `xf`.
 func describe(xf: Transform3D) -> Dictionary:
 	return {"kind": kind, "fits": fits.duplicate(), "xf": xf, "twists": twists, "width": width}
 

@@ -76,6 +76,14 @@ A deed that needs several answers is a tick with questions. `SlarpSupply` begins
 with `tick`; `next` gives events until one is a question, the shell answers with
 a call, and the next `next` goes on in the same tick. No answer means no.
 
+Building (`slarp/bouwsels/`) must look at the world while it reasons. The shell
+makes a wish and answers questions until DONE; the core starts over with every
+answer, so a rule reads as if it could look. A new question goes in `vraag.slarp`
+and in `_answer()` of `bouwsels.gd`.
+
+The strokes (`slarp/slag/`) are played in two steps, because a ball that lies in
+reach is played: `launch` says where to feel, `leave` gives every ball that goes.
+
 Growth, the purse and the race go one way round, on every peer. What the host calls
 gives events or records and changes nothing that others see. The shell sends them,
 and every peer, the host too, tells its core what came in: `receive!`, `lay!`,
@@ -184,8 +192,12 @@ Area3D or a RigidBody3D of Godot does nothing in the game: ask `ctx.physics`.
 
 ## What is in it, and what comes next
 
-In the core: the music's conductor, the spirits, both match directors, the ground
-of a level, the supply, the towers, the strokes, and the physics with the balls,
-how a kolver moves and what carries it; growth, the purse and the race; and the
-tricks of the spirits. Next, in a folder of its own in `slarp/`: **`bouwsels`**, how
-pieces join, and where one may stand.
+In the core: the music's conductor, the spirits and their tricks, both match
+directors, the ground of a level, the supply, the towers, the pieces that players
+build, the strokes, the physics with the balls, how a kolver moves and what carries
+it, growth, the purse and the race.
+
+Still in GDScript, among others: the rest of the arts (`kunsten`), the six
+classes, the bonuses by name (`waarden`), the skittles, the lesson and the campaign.
+The hand that aims and turns stays in the shell; so do the camera, the screens and
+the sounds.

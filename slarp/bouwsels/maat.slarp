@@ -1,0 +1,183 @@
+; The place of a piece and how one is made to measure: what modules/bouwsels
+; calls a `rek`. All in the space of the piece, in metres.
+;
+; A piece joins with its socket a, and its socket b, which faces the other way,
+; is moved by d to reach something. `turn` then turns the face at b that many
+; radians about the upright: the piece is cut off askew there, so that one that
+; heads off from the socket it begins on lies flush against it, and the next one
+; flush against its far face.
+(include "../basis.slarp")
+
+(defmodule Maat
+  (use Basis)
+
+  ; A Transform3D: where the three axes point, and the origin.
+  (deftype Xf [x Vec y Vec z Vec at Vec])
+  (def XF-WIDTH 12)
+  (sig vec-from (Fn [(Ptr Float64)] Vec))
+  (defn vec-from [row] (vec (Pointer.get row 0) (Pointer.get row 1) (Pointer.get row 2)))
+  (sig xf-from (Fn [(Ptr Float64)] Xf))
+  (defn xf-from [row]
+    (Xf.init (vec-from row) (vec-from (Pointer.add row 3)) (vec-from (Pointer.add row 6)) (vec-from (Pointer.add row 9))))
+  (sig say-xf! (Fn [(Ptr Numbers.List) (Ref Xf)] Unit))
+  (defn say-xf! [l xf] (do (say-vec! l (Xf.x xf)) (say-vec! l (Xf.y xf)) (say-vec! l (Xf.z xf)) (say-vec! l (Xf.at xf))))
+  (sig still (Fn [] Xf))
+  (defn still [] (Xf.init (vec 1.0 0.0 0.0) (vec 0.0 1.0 0.0) (vec 0.0 0.0 1.0) (origin)))
+  ; At `at`, turned around the upright.
+  (sig standing (Fn [Float64 (Ref Vec)] Xf))
+  (defn standing [yaw at]
+    (let [s (still)] (Xf.init (yawed (Xf.x &s) yaw) (yawed (Xf.y &s) yaw) (yawed (Xf.z &s) yaw) @at)))
+
+  ; A direction and a point of what stands at xf, in the world.
+  (sig aligned (Fn [(Ref Xf) (Ref Vec)] Vec))
+  (defn aligned [xf v]
+    (let [a (times (Xf.x xf) @(Vec.x v)) b (times (Xf.y xf) @(Vec.y v)) c (times (Xf.z xf) @(Vec.z v)) ab (plus &a &b)] (plus &ab &c)))
+  (sig placed-at (Fn [(Ref Xf) (Ref Vec)] Vec))
+  (defn placed-at [xf p] (plus (Xf.at xf) &(aligned xf p)))
+  ; The direction that `aligned` takes to v.
+  (sig unaligned (Fn [(Ref Xf) (Ref Vec)] Vec))
+  (defn unaligned [xf v]
+    (let [a (cross (Xf.y xf) (Xf.z xf)) b (cross (Xf.z xf) (Xf.x xf)) c (cross (Xf.x xf) (Xf.y xf)) size (dot (Xf.x xf) &a)]
+      (vec (/ (dot &a v) size) (/ (dot &b v) size) (/ (dot &c v) size))))
+  ; What stands at `b` in something that stands at `a`.
+  (sig within-xf (Fn [(Ref Xf) (Ref Xf)] Xf))
+  (defn within-xf [a b] (Xf.init (aligned a (Xf.x b)) (aligned a (Xf.y b)) (aligned a (Xf.z b)) (placed-at a (Xf.at b))))
+  ; Its axes square and of length 1.
+  (sig squared (Fn [(Ref Xf)] Xf))
+  (defn squared [xf]
+    (let [x (heading (Xf.x xf)) y (heading &(off (Xf.y xf) &x)) z (off (Xf.z xf) &x) z2 (heading &(off &z &y))]
+      (Xf.init x y z2 @(Xf.at xf))))
+
+  ; To the nearest multiple of `step`; as it is when there is no step.
+  (sig snapped (Fn [Float64 Float64] Float64))
+  (defn snapped [x step] (if (<= step 0.0) x (* step (floor (+ (/ x step) 0.5)))))
+  (sig zero? (Fn [Float64] Bool))
+  (defn zero? [x] (< (abs x) 0.00001))
+  ; From a to b around the upright, for two that are level: positive to the left.
+  (sig angle-to (Fn [(Ref Vec) (Ref Vec)] Float64))
+  (defn angle-to [a b] (atan2 (- (* @(Vec.z a) @(Vec.x b)) (* @(Vec.x a) @(Vec.z b))) (dot a b)))
+
+  ; --- the deformation -------------------------------------------------------
+
+  ; `given` is false for a piece as its scene made it.
+  (deftype Rek [given Bool a Int b Int d Vec turn Float64])
+  (def REK-WIDTH 7)
+  (sig unstretched (Fn [] Rek))
+  (defn unstretched [] (Rek.init false -1 -1 (origin) 0.0))
+  (sig rek-from (Fn [(Ptr Float64)] Rek))
+  (defn rek-from [row]
+    (let [turn (Pointer.get row 6)]
+      (Rek.init (/= (Pointer.get row 0) 0.0) (cast Int (Pointer.get row 1)) (cast Int (Pointer.get row 2)) (vec-from (Pointer.add row 3))
+                (if (zero? turn) 0.0 turn))))
+  (sig say-rek! (Fn [(Ptr Numbers.List) (Ref Rek)] Unit))
+  (defn say-rek! [l r]
+    (do (Numbers.push! l (if @(Rek.given r) 1.0 0.0)) (Numbers.push! l (cast Float64 @(Rek.a r))) (Numbers.push! l (cast Float64 @(Rek.b r)))
+        (say-vec! l (Rek.d r)) (Numbers.push! l @(Rek.turn r))))
+
+  ; A point p goes to p + d * share(p), where the share is 0 at a, 1 at b and
+  ; `per` dotted with p - a between them: the part of d along the line
+  ; lengthens the piece, the rest shifts or slopes it. That is `by`. With a
+  ; `turn` the point also slides level along the heading of the line, `skew`
+  ; for each metre it lies toward `side`, times its share. `narrows` is what a
+  ; strip of the piece gets shorter for each of those metres.
+  (deftype Warp [by Xf from Vec per Vec side Vec skew Vec narrows Float64 turn Float64])
+  (sig stretched (Fn [(Ref Vec) (Ref Vec) (Ref Vec)] Xf))
+  (defn stretched [a d per]
+    (let [s (still) axis (fn [e n] (plus e &(times d n)))]
+      (Xf.init (axis (Xf.x &s) @(Vec.x per)) (axis (Xf.y &s) @(Vec.y per)) (axis (Xf.z &s) @(Vec.z per)) (times d (- 0.0 (dot per a))))))
+  (sig warp (Fn [(Ref Vec) (Ref Vec) (Ref Vec) Float64] Warp))
+  (defn warp [a b d turn]
+    (let [line (minus b a) per (times &line (/ 1.0 (dot &line &line))) level (flat &line) ahead (heading &level)
+          side (yawed &ahead 1.5707963267948966) ridge (plus &line d)
+          out (plus &(times &ahead (cos turn)) &(times &side (sin turn)))
+          ; how far the line runs through the turned face; none when it lies in it
+          through (dot &ridge &out) by (stretched a d &per)]
+      (if (any (zero? turn) (< (magnitude &level) 0.001) (< (abs through) 0.05))
+        (Warp.init by @a per (origin) (origin) 0.0 turn)
+        (let [narrows (/ (sin turn) through)] (Warp.init by @a per side (times &(flat &ridge) narrows) narrows turn)))))
+  (sig warped (Fn [(Ref Warp) (Ref Vec)] Vec))
+  (defn warped [w p]
+    (let [from (minus p (Warp.from w)) to (placed-at (Warp.by w) p)]
+      (minus &to &(times (Warp.skew w) (* (dot &from (Warp.per w)) (dot &from (Warp.side w)))))))
+  ; A socket moves along, and turns as far as the far face at its place, so the
+  ; one at the far end faces out of that face.
+  (sig warped-socket (Fn [(Ref Warp) (Ref Xf)] Xf))
+  (defn warped-socket [w xf]
+    (let [from (minus (Xf.at xf) (Warp.from w)) angle (* @(Warp.turn w) (clamp (dot &from (Warp.per w)) 0.0 1.0))]
+      (Xf.init (yawed (Xf.x xf) angle) (yawed (Xf.y xf) angle) (yawed (Xf.z xf) angle) (warped w (Xf.at xf)))))
+
+  ; --- how far a kind may go -------------------------------------------------
+
+  ; Metres; `slope`, `bend` and `angle` in degrees. `angle` is how far a socket
+  ; may face off that a piece reaches for.
+  (deftype Limits [shorter Float64 longer Float64 aside Float64 rise Float64 slope Float64 bend Float64 angle Float64])
+  ; Past a limit by this much still passes, for what went over the network and
+  ; came back.
+  (def SLACK 0.001)
+  (sig stretches? (Fn [(Ref Limits)] Bool))
+  (defn stretches? [l] (any (> @(Limits.shorter l) 0.0) (> @(Limits.longer l) 0.0) (> @(Limits.aside l) 0.0) (> @(Limits.rise l) 0.0)))
+  (sig between? (Fn [Float64 Float64 Float64] Bool))
+  (defn between? [x low high] (and (>= x (- low SLACK)) (<= x (+ high SLACK))))
+  (sig too-steep? (Fn [(Ref Limits) (Ref Vec)] Bool))
+  (defn too-steep? [l line]
+    (and (> @(Limits.slope l) 0.0) (> (abs @(Vec.y line)) (+ (* (magnitude &(flat line)) (tan (radians @(Limits.slope l)))) SLACK))))
+
+  ; May socket b move by d? Along the line from a, at most `shorter` back and
+  ; `longer` on; across it `aside` and `rise`.
+  (sig within? (Fn [(Ref Vec) (Ref Vec) (Ref Vec) (Ref Limits)] Bool))
+  (defn within? [d a b l]
+    (let [line (minus b a) u (heading &line) upright (vec 0.0 1.0 0.0) beside (cross &u &upright)
+          side (if (> (dot &beside &beside) 0.0001) (heading &beside) (vec 1.0 0.0 0.0)) up (cross &side &u)]
+      (all (not (too-steep? l &(plus &line d)))
+           (between? (dot d &u) (- 0.0 @(Limits.shorter l)) @(Limits.longer l))
+           (between? (abs (dot d &side)) 0.0 @(Limits.aside l))
+           (between? (abs (dot d &up)) 0.0 @(Limits.rise l)))))
+  ; The same for a kind that bends: a straight piece that leans. Seen from above
+  ; its line is `shorter` or `longer`, and leans off the face at either end no
+  ; more than `bend` or `angle`, whichever is more. `aside` does not count.
+  (sig bent-within? (Fn [(Ref Vec) Float64 (Ref Vec) (Ref Vec) (Ref Limits)] Bool))
+  (defn bent-within? [d turn a b l]
+    (let [line (minus b a) now (plus &line d) ahead (flat &line) ridge (flat &now)
+          most (+ (radians (max @(Limits.bend l) @(Limits.angle l))) 0.001) leans (angle-to &ahead &ridge)]
+      (all (>= (magnitude &ahead) 0.001) (>= (magnitude &ridge) 0.001) (not (too-steep? l &now))
+           (<= (abs leans) most) (<= (abs (- turn leans)) most)
+           (between? (- (magnitude &ridge) (magnitude &ahead)) (- 0.0 @(Limits.shorter l)) @(Limits.longer l))
+           (between? (abs @(Vec.y d)) 0.0 @(Limits.rise l)))))
+
+  ; --- one piece on its own, for the shell -----------------------------------
+
+  ; Shapes the points and sockets of one piece: what modules/bouwsels/bouwstuk.gd
+  ; and maatwerk.gd need for its nodes and its mesh.
+  (deftype Lone [warp Warp numbers (Ptr Numbers.List)])
+  (sig create (Fn [] (Ptr Lone)))
+  (defn create []
+    (let [p (buffer Lone 1) none (origin) ahead (vec 0.0 0.0 1.0)] (do (Pointer.set! p 0 (Lone.init (warp &none &ahead &none 0.0) (Numbers.make 64))) p)))
+  (sig destroy (Fn [(Ptr Lone)] Unit))
+  (defn destroy [p] (let [l (Pointer.get p 0)] (do (Numbers.free @(Lone.numbers &l)) (release p))))
+  ; Socket a at (ax ay az), b at (bx by bz), and the rek. False when the two are
+  ; in one place.
+  (sig set-out! (Fn [(Ref Lone) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool))
+  (defn set-out! [l ax ay az bx by bz dx dy dz turn]
+    (let [a (vec ax ay az) b (vec bx by bz) d (vec dx dy dz)]
+      (if (< (distance-squared &a &b) 0.000001) false (do (Lone.set-warp! l (warp &a &b &d turn)) true))))
+  ; `by` as a transform, `side`, `skew` and `narrows`.
+  (sig shape (Fn [(Ref Lone)] (Ptr Numbers.List)))
+  (defn shape [l]
+    (let [out @(Lone.numbers l) w (Lone.warp l)]
+      (do (Numbers.clear! out) (say-xf! out (Warp.by w)) (say-vec! out (Warp.side w)) (say-vec! out (Warp.skew w))
+          (Numbers.push! out @(Warp.narrows w))
+          out)))
+  ; Three numbers for each point.
+  (sig points (Fn [(Ref Lone) (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn points [l row count]
+    (let [out @(Lone.numbers l)]
+      (do (Numbers.clear! out)
+          (for [i 0 (/ count 3)] (say-vec! out &(warped (Lone.warp l) &(vec-from (Pointer.add row (* 3 i))))))
+          out)))
+  ; A transform for each socket.
+  (sig sockets (Fn [(Ref Lone) (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn sockets [l row count]
+    (let [out @(Lone.numbers l)]
+      (do (Numbers.clear! out)
+          (for [i 0 (/ count XF-WIDTH)] (say-xf! out &(warped-socket (Lone.warp l) &(xf-from (Pointer.add row (* XF-WIDTH i))))))
+          out))))

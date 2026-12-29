@@ -121,6 +121,7 @@ For a match:
 | How a ladder climbs: taking hold, speeds, the step over the top, letting go | `modules/bouwsels/ladder.tscn` | The root's Climb, Over the top and Letting go groups (`climb_speed`, `descend_speed`, `grab_speed`, `hold_distance`, `over_height`, `release_away`, `regrab_seconds`, ...); the `Klim` area is where a kolver takes hold. |
 | How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
 | How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; any ruleset in `rulesets/`, node `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1.75, 1, 0.4, 0.4, so from a plank a quarter metre long to a deck of 3 m). `stretch_cut_share`: the model of a stretched piece is cut to measure (`maatwerk.gd`), and a part of it that runs along at least this share of that line (planks, a beam under them) is sawn shorter or goes on with the same planks again, so its paint keeps its scale; a shorter part (a post, a beam across) keeps its size and moves along. On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
+| The rules for how pieces join, stretch and may stand | `slarp/bouwsels/` | Code. See [The Slarp core](#the-slarp-core). |
 | How a glijbaan is drawn out: how short and long, how far it bends, rises and slopes, what a metre costs | `modules/bouwsels/glijbaan.tscn` | The root's Drawing out group: `drawn` (two clicks: its beginning and its end), `draw_step` and `lift_step` (metres its length and the height of its far end go in), `draw_bend` (degrees it may head off from the edge it begins on; its far face turns twice as far, and where two such pieces meet the line kinks by what both head off: 7.5, so 15 at most, like the bocht) and `draw_bend_step`, `cost_by_length` (the share of `cost` that goes with its length). Its range comes from the Stretching group: `stretch_shorter` 6 and `stretch_longer` 8 from the 8 m it is made (2 to 16 m), `stretch_rise` 4, `stretch_slope` 30 (degrees, so a short one does not stand on end). A kind that bends leans to reach a socket, as far as `draw_bend` or the module's `stretch_angle`; its `stretch_aside` then does not count. |
 | Which pieces, the grid, reach, how high a piece must cross a road, the refund | any ruleset in `rulesets/`, node `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `road_clearance` (metres between the road and the lowest solid part of a piece over it; 3 lets every spirit pass, 100 forbids building over roads), `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels` (mouse pixels from the middle to the cards), `dead_zone` (the seal, where a twitch chooses nothing), `kinds_from`, `kind_step_deg`, `kind_step_max_deg`, `tap_seconds` (a shorter press puts away what is in hand). A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
@@ -763,7 +764,10 @@ art/         Crocotile sources, numbered revisions
 slarp/       the core, rules written in Slarp: geesten/ the spirits, regie/
 			 the match directors, torens/ the towers, aanvoer/ the supply,
 			 land/ the ground, natuur/ the physics, ballen/ the balls,
-			 kolver/ how a kolver moves, muziek/ the conductor, godot/ the bridge
+			 kolver/ how a kolver moves and what carries it, slag/ the strokes,
+			 streken/ the tricks, bouwsels/ the pieces to build with,
+			 aanwas/ growth, schatkist/ the purse, parcours/ the race,
+			 muziek/ the conductor, godot/ the bridge
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
@@ -1051,8 +1055,8 @@ that measure, not pulled (`maatwerk.gd`): planks keep their width and their
 paint, posts their thickness. A drawn kind (the glijbaan) carries a `rek` too,
 for its length, the height of its far end and its bend: `turn` in a `rek`
 turns the face at the far end, so a piece that heads off lies flush at both
-ends (`passen.gd`, `warp()`: its sockets, its hull and its model take the same
-shape, the model sawn askew), and the host holds it to `bent_within()`.
+ends (`warp` in `slarp/bouwsels/maat.slarp`: its sockets, its hull and its model take the same
+shape, the model sawn askew), and the host holds it to `bent-within?` there.
 
 The two build modes, towers and pieces, leave each other on the bus: picking
 one sends `towers.mode` or `structures.mode` with a kind, and the other steps
@@ -1070,14 +1074,11 @@ authority over: kolvers launches the local kolver, ballen pushes the balls.
 
 The rules of the game move to Slarp, one system at a time. [kern.md](kern.md) has
 the principles: what belongs in the core, how it talks to Godot and what moves
-next. So far it holds the conductor of the music, the spirits (walking, being
-hit, burning, pushes, balls), the match directors of a defence and an attack, the
-ground of a level, the supply (veins, feeding, mills), the towers, and the
-physics with the balls and the walking.
+next, and lists what is in it so far.
 
-- `slarp/muziek/`, `geesten/`, `regie/`, `land/`, `aanvoer/` and `torens/` hold the
-  rules. They take and give numbers and use nothing of Godot, so they also
-  compile to WebAssembly.
+- Most folders in `slarp/` hold the rules of the module or modules of that name;
+  the list is under [Layout](#layout). They take and give numbers and use nothing
+  of Godot, so they also compile to WebAssembly.
 - `slarp/natuur/` is the physics and `slarp/ballen/` the balls in it. They call
   Jolt Physics, a library in C++ of its own.
 - `slarp/basis.slarp` has the vectors, lists and rows of numbers that they share.
@@ -1103,6 +1104,15 @@ The numbers of a trick are exports of its child in `modules/streken/streken.tscn
 its rule is the file of the same name in `slarp/streken/`. For a new trick, write
 that file, add its include and name in `streken.slarp`, and give it a script and a
 child with its numbers.
+
+A new reason why a piece may not stand gets a number in
+`slarp/bouwsels/plaats.slarp`, and its Dutch text at the same place in `REASONS` of
+`modules/bouwsels/bouwsels.gd`. A new export of a kind of piece that a rule needs
+goes in the row `Make`.
+
+A `Kiempunt` or a `Korpsklok` only holds numbers. Who passes it is judged in
+`slarp/parcours/`; the module reads the markers every tick, so you can move them
+while the game runs.
 
 After a change in `slarp/`:
 

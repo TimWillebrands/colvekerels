@@ -19,6 +19,7 @@
 (include "schatkist/schatkist.slarp")
 (include "parcours/parcours.slarp")
 (include "streken/streken.slarp")
+(include "bouwsels/bouwsels.slarp")
 
 ; One performance of the music, used by modules/muziek/dirigent.gd.
 (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
@@ -492,5 +493,42 @@
   (met Streken.met! [Floats] Bool)
   (there Streken.there! [Floats] Bool))
 
+; Where the pieces of a match go and may stand, used by
+; modules/bouwsels/bouwsels.gd.
+(Brug.class SlarpPieces Bouwsels.Yard Bouwsels.create Bouwsels.destroy
+  (rule_names Bouwsels.rule-names [] Text)
+  (set_rules Bouwsels.set-rules! [Floats] Bool)
+  (make_names Bouwsels.make-names [] Text)
+  (add_kind Bouwsels.add-kind! [Floats Vector3 Floats Floats Floats Floats Floats] Bool)
+  (builder_names Bouwsels.builder-names [] Text)
+  (set_builder Bouwsels.set-builder! [Floats] Bool)
+  (set_sockets Bouwsels.set-sockets! [Floats] Bool)
+  (taken Bouwsels.taken [] Floats)
+  ; what one may wish for; `next` then asks, or gives what came of it
+  (snap Bouwsels.snap! [Int Floats Int Int Int Floats] Bool)
+  (begin Bouwsels.begin! [Int Floats Int Int] Bool)
+  (draw Bouwsels.draw! [Int Floats Int Bool Int Floats Int] Bool)
+  (place Bouwsels.place! [Int Floats Floats Bool] Bool)
+  (remove Bouwsels.remove! [Int Int Floats Floats Bool] Bool)
+  (join Bouwsels.join! [Floats Floats] Bool)
+  (stand Bouwsels.stand! [Int Int] Bool)
+  (next Bouwsels.next! [] Floats)
+  (answer Bouwsels.answer! [Floats] Bool)
+  (outcome_names Bouwsels.outcome-names [] Text)
+  ; questions
+  (price Bouwsels.price [Int Floats Float64] Int)
+  (reach Bouwsels.reach-with [Float64] Float64)
+  (refund Bouwsels.refund [Int] Int)
+  (offered Bouwsels.offered? [Int Floats Floats Bool] Bool)
+  (ways_out Bouwsels.ways-out [Int Vector3 Float64] Floats))
+
+; One piece made to measure, used by modules/bouwsels/bouwstuk.gd and
+; maatwerk.gd.
+(Brug.class SlarpMeasure Maat.Lone Maat.create Maat.destroy
+  (set_out Maat.set-out! [Vector3 Vector3 Vector3 Float64] Bool)
+  (shape Maat.shape [] Floats)
+  (points Maat.points [Floats] Floats)
+  (sockets Maat.sockets [Floats] Floats))
+
 (Brug.library colvekerels_init SlarpMusic SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm SlarpPhysics SlarpSupply SlarpTowers SlarpStroke
-  SlarpGrowth SlarpPurse SlarpRace SlarpTricks)
+  SlarpGrowth SlarpPurse SlarpRace SlarpTricks SlarpPieces SlarpMeasure)

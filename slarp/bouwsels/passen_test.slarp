@@ -1,0 +1,420 @@
+; tools/bouw_slarp.sh runs these before every build. How pieces join, stretch and
+; are drawn out, with the sockets of the scenes in modules/bouwsels and a ground
+; that is worked out here.
+(include "../basis.slarp")
+(include "maat.slarp")
+(include "vraag.slarp")
+(include "passen.slarp")
+
+(use Basis Maat)
+
+(defn near? [a b] (< (abs (- a b)) 0.001))
+(sig at? (Fn [(Ref Vec) Float64 Float64 Float64] Bool))
+(defn at? [v x y z] (let [w (vec x y z)] (< (magnitude &(minus v &w)) 0.001)))
+(sig here? (Fn [(Ref Vec) (Ref Vec)] Bool))
+(defn here? [v w] (at? v @(Vec.x w) @(Vec.y w) @(Vec.z w)))
+(sig stands? (Fn [(Ref Xf) Float64 Float64 Float64 Float64] Bool))
+(defn stands? [xf yaw x y z]
+  (let [s (standing yaw &(vec x y z))]
+    (all (here? (Xf.x xf) (Xf.x &s)) (here? (Xf.y xf) (Xf.y &s)) (here? (Xf.z xf) (Xf.z &s)) (here? (Xf.at xf) (Xf.at &s)))))
+(def HALF 3.141592653589793)
+(def NOBODY -1000000000)
+; Straight on, along +Z, turned so many degrees.
+(sig ahead (Fn [Float64] Vec))
+(defn ahead [degrees] (let [z (vec 0.0 0.0 1.0)] (yawed &z (radians degrees))))
+; That many metres that way from the near end of a slide at the origin.
+(sig from-near (Fn [Float64 Float64] Vec))
+(defn from-near [degrees metres] (let [a (vec 0.0 2.5 -4.0) z (ahead degrees)] (plus &a &(times &z metres))))
+
+; --- sockets -----------------------------------------------------------------
+
+(sig edge (Fn [Float64 Float64 Float64 Float64] Passen.Socket))
+(defn edge [yaw x y z] (Passen.Socket.init 0 1 (standing yaw &(vec x y z)) false 2.0 NOBODY (vec 1.0 0.0 0.0) (vec 0.0 0.0 1.0) false NOBODY))
+(sig upright (Fn [Bool Float64] Passen.Socket))
+(defn upright [top y]
+  (let [xf (if top (Xf.init (vec -1.0 0.0 0.0) (vec 0.0 0.0 1.0) (vec 0.0 1.0 0.0) (vec 0.0 y 0.0))
+                   (Xf.init (vec 1.0 0.0 0.0) (vec 0.0 0.0 1.0) (vec 0.0 -1.0 0.0) (vec 0.0 y 0.0)))]
+    (Passen.Socket.init (if top 1 2) (if top 4 2) xf true 2.0 NOBODY (vec 1.0 0.0 0.0) (vec 0.0 0.0 1.0) false NOBODY)))
+(sig empty-world (Fn [] (Ptr Passen.Sockets.List)))
+(defn empty-world [] (Passen.Sockets.make 16))
+; vlonder.tscn: the edges at +Z, -Z, -X and +X, its top and its foot.
+(sig deck (Fn [] (Ptr Passen.Sockets.List)))
+(defn deck []
+  (let [l (empty-world) quarter (/ HALF 2.0)]
+    (do (Passen.Sockets.push! l (edge 0.0 0.0 0.5 1.0)) (Passen.Sockets.push! l (edge HALF 0.0 0.5 -1.0))
+        (Passen.Sockets.push! l (edge (- 0.0 quarter) -1.0 0.5 0.0)) (Passen.Sockets.push! l (edge quarter 1.0 0.5 0.0))
+        (Passen.Sockets.push! l (upright true 1.0)) (Passen.Sockets.push! l (upright false 0.0))
+        l)))
+; glijbaan.tscn: its front at z 4 and its back at z -4.
+(sig ramp (Fn [] (Ptr Passen.Sockets.List)))
+(defn ramp [] (let [l (empty-world)] (do (Passen.Sockets.push! l (edge 0.0 0.0 2.5 4.0)) (Passen.Sockets.push! l (edge HALF 0.0 2.5 -4.0)) l)))
+; tokkelbaan.tscn.
+(sig pole (Fn [] (Ptr Passen.Sockets.List)))
+(defn pole [] (let [l (empty-world)] (do (Passen.Sockets.push! l (upright false 0.5)) l)))
+; glijbaan_bocht.tscn.
+(sig bend (Fn [] (Ptr Passen.Sockets.List)))
+(defn bend []
+  (let [l (empty-world)]
+    (do (Passen.Sockets.push! l (edge (/ HALF 4.0) 2.34315 2.5 2.65685)) (Passen.Sockets.push! l (edge HALF 0.0 2.5 -3.0)) l)))
+
+; Adds the sockets of piece `id` that stands at xf to the world.
+(sig put! (Fn [(Ptr Passen.Sockets.List) (Ptr Passen.Sockets.List) Int (Ref Xf)] Unit))
+(defn put! [world own id xf]
+  (do (for [i 0 (Passen.Sockets.length own)]
+        (let [s (Passen.Sockets.at own i)]
+          (do (Passen.Socket.set-xf! &s (within-xf xf (Passen.Socket.xf &s))) (Passen.Socket.set-piece! &s id)
+              (Passen.Socket.set-right! &s @(Xf.x xf)) (Passen.Socket.set-front! &s @(Xf.z xf))
+              (Passen.Sockets.push! world s))))
+      (Passen.Sockets.free own)))
+(sig up (Fn [Float64 Float64 Float64] Xf))
+(defn up [x y z] (standing 0.0 &(vec x y z)))
+(sig with (Fn [(Ptr Passen.Sockets.List) Float64 Float64 Float64] (Ptr Passen.Sockets.List)))
+(defn with [own x y z] (let [l (empty-world)] (do (put! l own 1 &(up x y z)) l)))
+; One edge of another owner, that faces -X turned so many degrees.
+(sig wall! (Fn [(Ptr Passen.Sockets.List) Float64 Float64 Float64 Float64] Unit))
+(defn wall! [world x y z degrees]
+  (let [s (edge (- (radians degrees) (/ HALF 2.0)) x y z)] (do (Passen.Socket.set-piece! &s -1) (Passen.Sockets.push! world s))))
+; One that faces -Z turned so many degrees, of owner -7.
+(sig back! (Fn [(Ptr Passen.Sockets.List) Float64 Float64 Float64 Float64] Unit))
+(defn back! [world x y z degrees]
+  (let [s (edge (+ HALF (radians degrees)) x y z)] (do (Passen.Socket.set-piece! &s -7) (Passen.Sockets.push! world s))))
+(sig facing-back (Fn [Float64 Float64 Float64 Float64] (Ptr Passen.Sockets.List)))
+(defn facing-back [x y z degrees] (let [l (empty-world)] (do (back! l x y z degrees) l)))
+
+; --- the ground --------------------------------------------------------------
+
+(def FLAT 0) (def NONE 1) (def HILLY 2) (def HILL 3)
+; Answers a question about the ground: at 0 metres, nowhere, or higher past x 5 or z 2.
+(sig answer! (Fn [(Ref Vraag.Log) Int] Bool))
+(defn answer! [q land]
+  (if (not @(Vraag.Log.open q))
+    false
+    (let [l @(Vraag.Log.question q) x (Numbers.at l 1) z (Numbers.at l 3) high (cond (and (= land HILLY) (> x 5.0)) 0.3 (and (= land HILL) (> z 2.0)) 1.0 0.0)
+          row [(if (= land NONE) 0.0 1.0) x high z 0.0]]
+      (Vraag.answer! q (Array.unsafe-raw &row) 5))))
+
+; --- a place for a spot ------------------------------------------------------
+
+(sig vlonder-limits (Fn [] Limits))
+(defn vlonder-limits [] (Limits.init 1.75 1.0 0.4 0.4 0.0 0.0 20.0))
+(defn stiff [] (Limits.init 0.0 0.0 0.0 0.0 0.0 0.0 20.0))
+(sig want (Fn [Float64 Float64 Float64 Limits] Passen.Want))
+(defn want [x y z l] (Passen.Want.init (vec x y z) 0.0 0 0 0.0 1.5 2.0 0.0 1.0 l (cos (radians 20.0))))
+(sig places (Fn [(Ptr Passen.Sockets.List) (Ptr Passen.Sockets.List) (Ref Passen.Want) Int] (Ptr Passen.Places.List)))
+(defn places [own world w land]
+  (let [q (Vraag.make) out (Passen.Places.make 16) corners (Passen.Points.make 1) busy true]
+    (do (Passen.Points.push! corners (origin))
+        (while busy (do (Vraag.rewind! &q) (Passen.places! &q out own corners world w) (set! busy (answer! &q land))))
+        (Vraag.free &q) (Passen.Points.free corners)
+        out)))
+; Is the best place there, on a socket or on open ground?
+(sig best? (Fn [(Ptr Passen.Places.List) Bool Float64 Float64 Float64 Float64] Bool))
+(defn best? [l joins yaw x y z]
+  (if (= (Passen.Places.length l) 0)
+    false
+    (let [p (Passen.Places.at l 0)] (and (= joins (>= @(Passen.Place.target &p) 0)) (stands? (Passen.Place.xf &p) yaw x y z)))))
+; Is one of the places there?
+(sig offers? (Fn [(Ptr Passen.Places.List) Float64 Float64 Float64] Bool))
+(defn offers? [l x y z]
+  (let [yes false]
+    (do (for [i 0 (Passen.Places.length l)] (let [p (Passen.Places.at l i)] (when (at? (Xf.at (Passen.Place.xf &p)) x y z) (set! yes true)))) yes)))
+(sig spot (Fn [Float64 Float64 Float64] Passen.Want))
+(defn spot [x y z] (want x y z (stiff)))
+(sig turned (Fn [Float64 Float64 Float64 Float64 Int] Passen.Want))
+(defn turned [x y z yaw turns] (let [w (spot x y z)] (do (Passen.Want.set-yaw! &w yaw) (Passen.Want.set-turns! &w turns) w)))
+
+(defn test-a-deck-lies-flush-against-an-edge [] (best? (places (deck) (with (deck) 0.0 0.0 0.0) &(spot 1.2 0.45 0.1) FLAT) true 0.0 2.0 0.0 0.0))
+(defn test-a-deck-stacks-one-higher [] (best? (places (deck) (with (deck) 0.0 0.0 0.0) &(spot 0.1 0.5 -0.2) FLAT) true 0.0 0.0 1.0 0.0))
+(defn test-r-turns-a-stacked-deck-a-quarter []
+  (best? (places (deck) (with (deck) 0.0 0.0 0.0) &(turned 0.1 0.5 -0.2 0.0 1) FLAT) true (/ HALF 2.0) 0.0 1.0 0.0))
+(defn test-r-does-not-turn-a-piece-on-an-edge []
+  (best? (places (deck) (with (deck) 0.0 0.0 0.0) &(turned 1.2 0.45 0.1 0.0 3) FLAT) true 0.0 2.0 0.0 0.0))
+; On the edge of the top of a stack three high its ridge is level with the deck and
+; it stands on the ground. Both ends are the same, so there is one way it fits.
+(defn test-a-ramp-joins-a-deck-on-the-ground []
+  (let [l (places (ramp) (with (deck) 0.0 2.0 0.0) &(spot 0.1 2.5 1.3) FLAT)] (and (best? l true 0.0 0.0 0.0 5.0) (= (Passen.Places.length l) 1))))
+(defn test-a-ramp-joins-a-ramp-end-to-end []
+  (best? (places (ramp) (with (ramp) 0.0 0.0 0.0) &(spot 0.2 2.4 4.4) FLAT) true 0.0 0.0 0.0 8.0))
+(defn test-a-deck-on-a-ramp-has-its-top-at-the-ridge []
+  (and (best? (places (deck) (with (ramp) 0.0 0.0 0.0) &(spot 0.2 2.4 4.4) FLAT) true 0.0 0.0 2.0 5.0)
+       (best? (places (deck) (with (ramp) 0.0 0.0 0.0) &(spot 0.2 2.4 -4.4) FLAT) true 0.0 0.0 2.0 -5.0)))
+(defn test-a-pole-stands-on-a-deck [] (best? (places (pole) (with (deck) 0.0 0.0 0.0) &(spot 0.0 0.5 0.0) FLAT) true 0.0 0.0 0.5 0.0))
+(sig taken-in (Fn [(Ptr Passen.Sockets.List)] Int))
+(defn taken-in [l]
+  (let [n 0] (do (for [i 0 (Passen.Sockets.length l)] (let [s (Passen.Sockets.at l i)] (when @(Passen.Socket.taken &s) (set! n (+ n 1))))) n)))
+(defn test-a-taken-socket-is-skipped []
+  (let [world (with (deck) 0.0 0.0 0.0)]
+    (do (put! world (deck) 4 &(up 2.0 0.0 0.0))
+        (Passen.mark! world)
+        (let [l (places (deck) world &(spot 1.2 0.45 0.1) FLAT) mine (Passen.Sockets.at world 3) other (Passen.Sockets.at world 8)]
+          (all (= (taken-in world) 2) (= @(Passen.Socket.mate &mine) 4) (= @(Passen.Socket.mate &other) 1)
+               (> (Passen.Places.length l) 0) (not (offers? l 2.0 0.0 0.0)))))))
+(defn test-a-taken-top-is-not-offered-again []
+  (let [world (with (deck) 0.0 0.0 0.0)]
+    (do (put! world (deck) 5 &(up 0.0 1.0 0.0))
+        (Passen.mark! world)
+        (not (offers? (places (deck) world &(spot 0.1 0.55 0.1) FLAT) 0.0 1.0 0.0)))))
+(defn test-the-wheel-goes-round-the-ways []
+  (let [world (with (deck) 0.0 0.0 0.0) aim (spot 0.9 0.5 0.0) all-ways (places (deck) world &aim FLAT) n (Passen.Places.length all-ways) good (> n 2)]
+    (do (for [i -3 n]
+          (do (Passen.Want.set-variant! &aim i)
+              (let [first (Passen.Places.at (places (deck) world &aim FLAT) 0) same (Passen.Places.at all-ways (mod (+ i (* 3 n)) n))]
+                (unless (here? (Xf.at (Passen.Place.xf &first)) (Xf.at (Passen.Place.xf &same))) (set! good false)))))
+        good)))
+
+(defn test-open-ground-snaps-to-the-grid [] (best? (places (deck) (empty-world) &(turned 3.1 0.0 -4.9 0.3 0) FLAT) false 0.0 4.0 0.0 -4.0))
+(defn test-on-the-grid-r-counts-from-where-one-faces []
+  (best? (places (deck) (empty-world) &(turned 3.1 0.0 -4.9 1.4 1) FLAT) false HALF 4.0 0.0 -4.0))
+(defn test-the-ground-under-the-cell-gives-the-height [] (best? (places (deck) (empty-world) &(spot 6.2 0.3 0.4) HILLY) false 0.0 6.0 0.3 0.0))
+(defn test-the-grid-follows-its-size []
+  (let [w (spot 6.2 0.0 0.4)] (do (Passen.Want.set-grid! &w 0.5) (best? (places (deck) (empty-world) &w FLAT) false 0.0 6.0 0.0 0.5))))
+; A hair beside the seam of two triangles a ray meets neither, so it asks at the seam.
+(defn test-the-ground-is-asked-for-at-a-whole-millimetre []
+  (let [q (Vraag.make) y (Vraag.ground! &q 4.9999999 -2.0000004 0.0) l @(Vraag.Log.question &q) ok (all (not (Vraag.ground? y)) (= (Numbers.at l 1) 5.0) (= (Numbers.at l 3) -2.0))]
+    (do (Vraag.free &q) ok)))
+(defn test-no-ground-no-place [] (= (Passen.Places.length (places (deck) (empty-world) &(spot 6.2 0.0 0.4) NONE)) 0))
+(defn test-a-socket-out-of-reach-of-the-spot-is-ignored []
+  (best? (places (deck) (with (deck) 0.0 0.0 0.0) &(spot 4.0 0.0 0.0) FLAT) false 0.0 4.0 0.0 0.0))
+; On the grid at 0, 0, 10 its back end is 1 metre off the front end of the one there.
+(defn test-an-end-near-a-free-end-is-pulled-to-it []
+  (let [w (spot 0.2 0.0 9.9)]
+    (do (Passen.Want.set-pull! &w 2.5)
+        (let [l (places (ramp) (with (ramp) 0.0 0.0 0.0) &w FLAT)]
+          (do (Passen.Want.set-pull! &w 1.5)
+              (and (best? l true 0.0 0.0 0.0 8.0) (best? (places (ramp) (with (ramp) 0.0 0.0 0.0) &w FLAT) false 0.0 0.0 0.0 10.0)))))))
+
+; --- made to measure ---------------------------------------------------------
+
+; A deck joined to the +X edge of a deck at the origin, with a wall that faces back
+; at it somewhere past its far edge, which lands at x 3. `at-edge`: the aim is on
+; the edge itself, as a look out over it gives; else just past it.
+(sig toward-wall (Fn [Float64 Float64 Float64 Float64 Bool Limits] Passen.Place))
+(defn toward-wall [x y z degrees at-edge l]
+  (let [world (with (deck) 0.0 0.0 0.0)]
+    (do (wall! world x y z degrees)
+        (let [w (if at-edge (want 1.0 0.5 0.0 l) (want 1.2 0.45 0.1 l))] (Passen.Places.at (places (deck) world &w FLAT) 0)))))
+; It stretches to the wall, `along` metres longer, and its near edge stays.
+(sig closes? (Fn [Float64 Float64 Float64 Float64 Float64 Bool] Bool))
+(defn closes? [x y z degrees along at-edge]
+  (let [p (toward-wall x y z degrees at-edge (vlonder-limits)) own (deck) r (Passen.Place.rek &p) xf (Passen.Place.xf &p)]
+    (if (not @(Rek.given r))
+      false
+      (let [a (Passen.Sockets.at own @(Rek.a r)) b (Passen.Sockets.at own @(Rek.b r)) shape (Passen.shape-of r own)
+            u (heading &(minus (Passen.at-of &b) (Passen.at-of &a)))]
+        (all (stands? xf 0.0 2.0 0.0 0.0) (at? &(placed-at xf &(warped &shape (Passen.at-of &b))) x y z)
+             (at? &(placed-at xf &(warped &shape (Passen.at-of &a))) 1.0 0.5 0.0)
+             (near? (dot (Rek.d r) &u) along) (= @(Passen.Place.far &p) 6))))))
+(sig leaves? (Fn [Float64 Float64 Float64 Float64 Bool Limits] Bool))
+(defn leaves? [x y z degrees at-edge l]
+  (let [p (toward-wall x y z degrees at-edge l)]
+    (all (not @(Rek.given (Passen.Place.rek &p))) (= @(Passen.Place.far &p) -1) (stands? (Passen.Place.xf &p) 0.0 2.0 0.0 0.0))))
+
+(defn test-a-gap-of-2-3-metres-is-closed [] (closes? 3.3 0.5 0.0 0.0 0.3 false))
+(defn test-a-gap-of-1-6-metres-is-closed [] (closes? 2.6 0.5 0.0 0.0 -0.4 false))
+(defn test-a-gap-of-0-6-metres-is-closed [] (closes? 1.6 0.5 0.0 0.0 -1.4 true))
+(defn test-a-gap-of-0-3-metres-aside-is-closed [] (closes? 1.3 0.5 0.3 0.0 -1.7 true))
+(defn test-a-wall-0-3-aside-is-reached [] (closes? 3.0 0.5 0.3 0.0 0.0 false))
+(defn test-a-wall-0-3-up-and-0-2-further-is-reached [] (closes? 3.2 0.8 0.0 0.0 0.2 false))
+(defn test-a-wall-turned-15-degrees-is-reached [] (closes? 3.4 0.5 0.1 15.0 0.4 false))
+(defn test-a-gap-of-3-2-metres-is-too-far [] (leaves? 4.2 0.5 0.0 0.0 false (vlonder-limits)))
+(defn test-a-gap-of-0-2-metres-is-too-short [] (leaves? 1.2 0.5 0.0 0.0 true (vlonder-limits)))
+(defn test-0-5-aside-is-too-far [] (leaves? 3.0 0.5 0.5 0.0 false (vlonder-limits)))
+(defn test-0-5-up-is-too-high [] (leaves? 3.0 1.0 0.0 0.0 false (vlonder-limits)))
+(defn test-a-wall-turned-25-degrees-is-not-reached [] (leaves? 3.2 0.5 0.0 25.0 false (vlonder-limits)))
+(defn test-a-kind-with-no-stretch-does-not-stretch [] (leaves? 3.3 0.5 0.0 0.0 false (stiff)))
+; It joins that wall as it is.
+(defn test-a-far-edge-that-fits-does-not-stretch []
+  (let [p (toward-wall 3.0 0.5 0.0 0.0 false (vlonder-limits))] (and (not @(Rek.given (Passen.Place.rek &p))) (stands? (Passen.Place.xf &p) 0.0 2.0 0.0 0.0))))
+
+; What the host takes from a peer.
+(sig rek (Fn [Int Int Float64 Float64 Float64 Float64] Rek))
+(defn rek [a b x y z turn] (Rek.init true a b (vec x y z) turn))
+(sig deck-ok? (Fn [Rek] Bool))
+(defn deck-ok? [r] (Passen.rek-ok? &r (deck) &(vlonder-limits)))
+(defn test-the-host-takes-a-rek-within-the-limits []
+  (all (deck-ok? (rek 2 3 0.3 0.0 0.0 0.0)) (deck-ok? (rek 2 3 -1.7 0.0 0.0 0.0)) (deck-ok? (unstretched))))
+(defn test-the-host-refuses-any-other-rek []
+  (not (any (deck-ok? (rek 2 3 1.3 0.0 0.0 0.0)) (deck-ok? (rek 2 3 -1.8 0.0 0.0 0.0)) (deck-ok? (rek 2 3 0.0 0.0 0.5 0.0))
+            (deck-ok? (rek 2 2 0.0 0.0 0.0 0.0)) (deck-ok? (rek 0 2 0.0 0.0 0.0 0.0)) (deck-ok? (rek 2 9 0.0 0.0 0.0 0.0))
+            (deck-ok? (rek -1 -1 0.0 0.0 0.0 0.0)) (deck-ok? (rek 2 3 0.0 0.0 0.0 0.2)))))
+(defn test-the-host-refuses-any-rek-for-a-stiff-kind [] (not (Passen.rek-ok? &(rek 2 3 0.3 0.0 0.0 0.0) (deck) &(stiff))))
+
+; --- drawn out ---------------------------------------------------------------
+
+; glijbaan.tscn: 6 metres shorter to 8 longer, 4 up or down, no steeper than 30
+; degrees, heading off up to 7.5.
+(sig slide-limits (Fn [] Limits))
+(defn slide-limits [] (Limits.init 6.0 8.0 2.0 4.0 30.0 7.5 20.0))
+; Drawn from its back end at `begin`, toward a spot.
+(sig pull (Fn [Bool (Ref Xf) (Ref Vec)] Passen.Pull))
+(defn pull [joined begin aim]
+  (Passen.Pull.init 1 @begin joined NOBODY @aim (slide-limits) (cos (radians 20.0)) 1.5 (origin) (origin) 0.0 0.5 (radians 15.0) (radians 3.75)
+    0.0 0.0 0.05))
+(sig drawn (Fn [(Ref Passen.Pull) (Ptr Passen.Sockets.List) Int] Passen.Drawn))
+(defn drawn [p world land]
+  (let [q (Vraag.make) own (ramp) made (Passen.draw &q own world p)]
+    (do (while (answer! &q land) (do (Vraag.rewind! &q) (set! made (Passen.draw &q own world p))))
+        (Vraag.free &q) (Passen.Sockets.free own)
+        made)))
+(sig toward-spot (Fn [Bool Float64 Float64] Passen.Drawn))
+(defn toward-spot [joined x z] (drawn &(pull joined &(still) &(vec x 0.0 z)) (empty-world) FLAT))
+(sig ok? (Fn [(Ref Passen.Drawn)] Bool))
+(defn ok? [m] (and @(Passen.Drawn.ok m) (Passen.rek-ok? (Passen.Drawn.rek m) (ramp) &(slide-limits))))
+(sig home? (Fn [(Ref Passen.Drawn)] Bool))
+(defn home? [m] (stands? (Passen.Drawn.xf m) 0.0 0.0 0.0 0.0))
+(defn turn-of [m] (let [r (Passen.Drawn.rek m)] (/ (* @(Rek.turn r) 180.0) HALF)))
+; Its far end at x y z, that many metres on, turned so many degrees.
+(sig ends-at? (Fn [(Ref Passen.Drawn) Float64 Float64 Float64 Float64 Float64] Bool))
+(defn ends-at? [m x y z long degrees]
+  (all (ok? m) (at? (Passen.Drawn.end m) x y z) (near? @(Passen.Drawn.length m) long) (near? (turn-of m) degrees)))
+(sig joins? (Fn [(Ref Passen.Drawn) Int] Bool))
+(defn joins? [m k] (and (ok? m) (= @(Passen.Drawn.far m) k)))
+
+(defn test-a-slide-is-drawn-from-back-to-front [] (and (= (Passen.near-end (ramp)) 1) (= (Passen.far-socket (ramp) 1) 0)))
+(defn test-a-bend-has-no-two-ends-to-draw-between [] (= (Passen.near-end (bend)) -1))
+(defn test-it-goes-toward-the-aim-in-steps-of-half-a-metre []
+  (let [m (toward-spot false 0.0 5.3) r (Passen.Drawn.rek &m)]
+    (all (ends-at? &m 0.0 2.5 5.5 9.5 0.0) (at? (Rek.d r) 0.0 0.0 1.5) (= @(Rek.a r) 1) (= @(Rek.b r) 0) (home? &m) (= @(Passen.Drawn.far &m) -1))))
+(defn test-with-the-aim-on-its-beginning-it-is-shortest [] (let [m (toward-spot false 0.0 -4.0)] (ends-at? &m 0.0 2.5 -2.0 2.0 0.0)))
+(defn test-it-stops-at-its-longest [] (let [m (toward-spot false 0.0 40.0)] (ends-at? &m 0.0 2.5 12.0 16.0 0.0)))
+(defn test-at-the-length-of-its-scene-it-has-no-rek []
+  (let [m (toward-spot false 0.0 4.1)] (and (ends-at? &m 0.0 2.5 4.0 8.0 0.0) (not @(Rek.given (Passen.Drawn.rek &m))))))
+
+; 7.2 metres off, 40 degrees aside.
+(sig aside (Fn [Bool] Passen.Pull))
+(defn aside [joined] (let [p (from-near 40.0 7.2)] (pull joined &(still) &(vec @(Vec.x &p) 0.0 @(Vec.z &p)))))
+(defn test-begun-on-the-ground-it-turns-toward-the-aim []
+  (let [m (drawn &(aside false) (empty-world) FLAT) end (from-near 45.0 7.0) near (vec 0.0 2.5 -4.0) z (ahead 45.0)]
+    (all (ends-at? &m @(Vec.x &end) 2.5 @(Vec.z &end) 7.0 0.0) (at? &(placed-at (Passen.Drawn.xf &m) &near) 0.0 2.5 -4.0)
+         (here? (Xf.z (Passen.Drawn.xf &m)) &z) (at? (Rek.d (Passen.Drawn.rek &m)) 0.0 0.0 -1.0))))
+(defn test-begun-on-a-socket-it-goes-straight-on [] (let [m (toward-spot true 0.2 3.2)] (and (home? &m) (ends-at? &m 0.0 2.5 3.0 7.0 0.0))))
+(defn test-with-the-aim-aside-it-heads-off-a-little []
+  (let [m (drawn &(aside true) (empty-world) FLAT) end (from-near 7.5 6.0)] (and (home? &m) (ends-at? &m @(Vec.x &end) 2.5 @(Vec.z &end) 6.0 15.0))))
+(defn test-it-heads-off-in-steps-to-either-side []
+  (let [aim (from-near -4.5 7.2) m (drawn &(pull true &(still) &aim) (empty-world) FLAT) end (from-near -3.75 7.0)]
+    (ends-at? &m @(Vec.x &end) 2.5 @(Vec.z &end) 7.0 -7.5)))
+(defn test-on-a-socket-its-shortest-is-2-metres [] (let [m (toward-spot true 0.0 -4.0)] (and (ok? &m) (near? @(Passen.Drawn.length &m) 2.0))))
+(defn test-its-shortest-heads-off-too []
+  (let [aim (from-near 7.5 2.1) m (drawn &(pull true &(still) &aim) (empty-world) FLAT) end (from-near 7.5 2.0)]
+    (ends-at? &m @(Vec.x &end) 2.5 @(Vec.z &end) 2.0 15.0)))
+; Under the click that set its beginning the aim is still by that beginning,
+; anywhere in the cell: the piece does not swing round to it.
+(sig keeps-heading? (Fn [Bool] Bool))
+(defn keeps-heading? [joined]
+  (let [near (vec 0.0 2.5 -4.0) yaw (radians 30.0) begin (standing yaw &(minus &near &(yawed &near yaw)))
+        m (drawn &(pull joined &begin &(vec 1.2 0.0 -4.7)) (empty-world) FLAT) end (from-near 30.0 2.0)]
+    (and (ends-at? &m @(Vec.x &end) 2.5 @(Vec.z &end) 2.0 0.0) (here? (Xf.z (Passen.Drawn.xf &m)) (Xf.z &begin)))))
+(defn test-with-the-aim-by-its-beginning-it-keeps-its-heading [] (and (keeps-heading? false) (keeps-heading? true)))
+(sig unbending (Fn [Passen.Pull] Passen.Pull))
+(defn unbending [p] (let [l (slide-limits)] (do (Limits.set-bend! &l 0.0) (Passen.Pull.set-limits! &p l) p)))
+(defn test-a-kind-that-does-not-bend-goes-straight-on []
+  (let [m (drawn &(unbending (aside true)) (empty-world) FLAT)]
+    (all (home? &m) (at? (Passen.Drawn.end &m) 0.0 2.5 1.5) (= (turn-of &m) 0.0))))
+
+; What the bend does to its shape: the far face is upright, turned 15 degrees, level
+; and as wide as it was, and the near face stays.
+(sig far-face? (Fn [(Ref Warp) (Ref Vec) Float64] Bool))
+(defn far-face? [w ridge foot]
+  (let [out (ahead 15.0) top (warped w &(vec 0.0 2.5 4.0)) left (warped w &(vec -2.0 0.0 4.0)) right (warped w &(vec 2.0 0.0 4.0))
+        lies (fn [p] (near? (dot &(minus p &top) &out) 0.0))]
+    (all (here? &top ridge) (lies &left) (lies &right) (near? (magnitude &(minus &left &right)) 4.0) (near? @(Vec.y &left) foot) (near? @(Vec.y &right) foot))))
+(defn test-a-bent-piece-has-a-turned-far-face []
+  (let [m (drawn &(aside true) (empty-world) FLAT) own (ramp) w (Passen.shape-of (Passen.Drawn.rek &m) own) end (from-near 7.5 6.0)
+        far (Passen.Sockets.at own 0) near (Passen.Sockets.at own 1) there (warped-socket &w (Passen.Socket.xf &far)) here (warped-socket &w (Passen.Socket.xf &near))
+        out (ahead 15.0) stays (fn [x y z] (at? &(warped &w &(vec x y z)) x y z))]
+    (all (far-face? &w &end 0.0) (stays 0.0 2.5 -4.0) (stays -2.0 0.0 -4.0) (stays 2.0 0.0 -4.0)
+         (here? (Xf.at &there) &end) (here? (Xf.z &there) &out) (stands? &here HALF 0.0 2.5 -4.0))))
+(defn test-bent-and-going-down-its-far-face-stays-upright []
+  (let [p (aside true)]
+    (do (Passen.Pull.set-begin! &p (up 0.0 2.0 0.0)) (Passen.Pull.set-lift! &p -2.0)
+        (let [m (drawn &p (empty-world) FLAT) w (Passen.shape-of (Passen.Drawn.rek &m) (ramp)) end (from-near 7.5 6.0) low (raised &end -2.0)]
+          (all (ok? &m) (near? (turn-of &m) 15.0) (far-face? &w &low -2.0))))))
+
+; Its far end joins a free socket by the aimed spot that faces back at it.
+(sig by-edge (Fn [Bool] Passen.Pull))
+(defn by-edge [joined] (pull joined &(still) &(vec 0.5 0.0 7.4)))
+(defn test-its-far-end-joins-a-free-socket []
+  (let [m (drawn &(by-edge true) (facing-back 0.6 3.5 7.0 0.0) FLAT)]
+    (all (joins? &m 0) (at? (Passen.Drawn.end &m) 0.6 3.5 7.0) (at? (Rek.d (Passen.Drawn.rek &m)) 0.6 1.0 3.0) (= (turn-of &m) 0.0))))
+(defn test-its-far-face-turns-to-a-socket-10-degrees-off []
+  (let [m (drawn &(by-edge true) (facing-back 0.6 3.5 7.0 10.0) FLAT) own (ramp) w (Passen.shape-of (Passen.Drawn.rek &m) own) far (Passen.Sockets.at own 0)
+        there (warped-socket &w (Passen.Socket.xf &far)) out (ahead 10.0)]
+    (all (joins? &m 0) (home? &m) (at? (Passen.Drawn.end &m) 0.6 3.5 7.0) (near? (turn-of &m) 10.0) (here? (Xf.z &there) &out))))
+(defn test-it-leans-to-a-socket-3-metres-aside []
+  (let [p (pull true &(still) &(vec 3.1 0.0 7.4)) m (drawn &p (facing-back 3.1 3.5 7.0 0.0) FLAT) stiffer (drawn &(unbending p) (facing-back 3.1 3.5 7.0 0.0) FLAT)]
+    (and (joins? &m 0) (= @(Passen.Drawn.far &stiffer) -1))))
+(defn test-begun-on-the-ground-it-turns-flush-to-that-socket []
+  (let [m (drawn &(by-edge false) (facing-back 0.6 3.5 7.0 10.0) FLAT) out (ahead 10.0) near (vec 0.0 2.5 -4.0) xf (Passen.Drawn.xf &m)]
+    (all (joins? &m 0) (here? (Xf.z xf) &out) (at? &(placed-at xf &near) 0.0 2.5 -4.0) (at? (Passen.Drawn.end &m) 0.6 3.5 7.0))))
+(sig passed-over? (Fn [Float64 Float64 Float64 Float64 Int] Bool))
+(defn passed-over? [x y z degrees skip]
+  (let [p (pull true &(still) &(vec x 0.0 (+ z 0.4)))]
+    (do (Passen.Pull.set-skip! &p skip) (let [m (drawn &p (facing-back x y z degrees) FLAT)] (joins? &m -1)))))
+(defn test-a-socket-that-faces-away-is-not-joined [] (passed-over? 0.6 3.5 7.0 180.0 NOBODY))
+(defn test-a-socket-30-degrees-off-is-not-joined [] (passed-over? 0.6 3.5 7.0 30.0 NOBODY))
+(defn test-a-socket-6-metres-higher-is-not-joined [] (passed-over? 0.6 8.5 7.0 0.0 NOBODY))
+(defn test-it-does-not-lean-25-degrees-to-a-socket [] (passed-over? 5.1 3.5 7.0 0.0 NOBODY))
+(defn test-what-it-begins-on-is-not-joined-again [] (and (passed-over? 0.6 3.5 7.0 0.0 -7) (not (passed-over? 0.6 3.5 7.0 0.0 -8))))
+(defn test-a-taken-socket-is-not-joined []
+  (let [world (facing-back 0.6 3.5 7.0 0.0) s (Passen.Sockets.at world 0)]
+    (do (Passen.Socket.set-taken! &s true) (Passen.Sockets.put! world 0 s) (let [m (drawn &(by-edge true) world FLAT)] (= @(Passen.Drawn.far &m) -1)))))
+(defn test-one-far-from-the-spot-is-joined-only-when-the-look-passes-it []
+  (let [m (drawn &(pull true &(still) &(vec 0.5 0.0 30.0)) (facing-back 0.6 3.5 7.0 0.0) FLAT) p (pull true &(still) &(vec 0.6 0.0 30.0))]
+    (do (Passen.Pull.set-eye! &p (vec 0.6 4.5 -6.0)) (Passen.Pull.set-end! &p (vec 0.6 0.7 30.0)) (Passen.Pull.set-sight! &p 0.75)
+        (let [seen (drawn &p (facing-back 0.6 3.5 7.0 0.0) FLAT)]
+          (all (= @(Passen.Drawn.far &m) -1) (joins? &seen 0) (at? (Passen.Drawn.end &seen) 0.6 3.5 7.0))))))
+
+; Edges above each other, as on a stack: the one level with it, or the one the
+; wheel is nearest.
+(sig stack (Fn [Int] (Ptr Passen.Sockets.List)))
+(defn stack [n] (let [l (empty-world)] (do (for [i 0 n] (back! l 0.0 (+ 0.5 (cast Float64 i)) 7.0 0.0)) l)))
+(sig up-stack? (Fn [Int Float64 Int Float64] Bool))
+(defn up-stack? [n lift far lifted]
+  (let [p (pull true &(still) &(vec 0.2 0.0 6.6))]
+    (do (Passen.Pull.set-lift! &p lift) (let [m (drawn &p (stack n) FLAT)] (and (= @(Passen.Drawn.far &m) far) (near? @(Passen.Drawn.lift &m) lifted))))))
+(defn test-of-edges-above-each-other-it-joins-the-level-one [] (up-stack? 5 0.0 2 0.0))
+(defn test-with-the-wheel-up-it-joins-a-higher-one [] (up-stack? 5 2.0 4 2.0))
+(defn test-an-edge-that-puts-it-in-the-ground-is-passed-over [] (up-stack? 5 -2.0 2 0.0))
+(defn test-with-only-such-edges-it-joins-none [] (up-stack? 2 0.0 -1 0.0))
+(defn test-it-joins-the-edge-that-is-looked-at []
+  (let [p (pull true &(up 0.0 2.0 0.0) &(vec 0.2 0.0 30.0))]
+    (do (Passen.Pull.set-eye! &p (vec 0.0 4.6 -6.0)) (Passen.Pull.set-end! &p (vec 0.0 2.6 20.0)) (Passen.Pull.set-sight! &p 0.75)
+        (let [m (drawn &p (stack 5) FLAT)] (= @(Passen.Drawn.far &m) 3)))))
+
+; Level, the wheel moves it, the ground holds it.
+(sig lifts? (Fn [Float64 Float64 Float64 Float64 Float64 Int] Bool))
+(defn lifts? [y z lift high lifted land]
+  (let [p (pull true &(up 0.0 y 0.0) &(vec 0.0 0.0 z))]
+    (do (Passen.Pull.set-lift! &p lift)
+        (let [m (drawn &p (empty-world) land)] (all (ok? &m) (near? @(Vec.y (Passen.Drawn.end &m)) high) (near? @(Passen.Drawn.lift &m) lifted))))))
+(defn test-the-wheel-lifts-its-far-end [] (lifts? 0.0 4.0 1.0 3.5 1.0 FLAT))
+(defn test-it-goes-no-lower-than-the-ground [] (lifts? 0.0 4.0 -1.0 2.5 0.0 FLAT))
+(defn test-it-goes-no-higher-than-4-metres-up [] (lifts? 0.0 4.0 9.0 6.5 4.0 FLAT))
+(defn test-its-shortest-rises-no-steeper-than-30-degrees [] (let [high (* 2.0 (tan (radians 30.0)))] (lifts? 0.0 -4.0 9.0 (+ 2.5 high) high FLAT)))
+(defn test-begun-2-metres-up-it-stays-level [] (lifts? 2.0 4.0 0.0 4.5 0.0 FLAT))
+(defn test-the-wheel-lowers-its-far-end [] (lifts? 2.0 4.0 -1.0 3.5 -1.0 FLAT))
+(defn test-down-to-standing-on-the-ground [] (lifts? 2.0 4.0 -5.0 2.5 -2.0 FLAT))
+(defn test-higher-ground-pushes-its-far-end-up [] (lifts? 0.0 4.0 0.0 3.5 1.0 HILL))
+
+; The limits, as the host checks them.
+(sig slide-ok? (Fn [Float64 Float64 Float64 Float64] Bool))
+(defn slide-ok? [x y z turn] (Passen.rek-ok? &(rek 1 0 x y z turn) (ramp) &(slide-limits)))
+(sig straight-ok? (Fn [Float64 Float64 Float64 Float64] Bool))
+(defn straight-ok? [x y z turn] (let [l (slide-limits)] (do (Limits.set-bend! &l 0.0) (Passen.rek-ok? &(rek 1 0 x y z turn) (ramp) &l))))
+(defn test-a-turn-is-only-for-a-kind-that-bends [] (and (slide-ok? 0.0 0.0 -1.0 0.2) (not (straight-ok? 0.0 0.0 -1.0 0.2))))
+(defn test-a-far-face-turns-no-further-than-the-piece-may-lean-off-it []
+  (let [none (/ 0.0 0.0)] (not (any (slide-ok? 0.0 0.0 -1.0 0.4) (slide-ok? 4.0 0.0 0.0 0.4) (slide-ok? 0.0 0.0 -1.0 none)))))
+(defn test-a-kind-that-bends-may-lean-20-degrees []
+  (all (slide-ok? 2.8 0.0 0.0 0.0) (not (slide-ok? 3.0 0.0 0.0 0.0)) (not (straight-ok? 2.8 0.0 0.0 0.0))))
+(defn test-a-rek-steeper-than-30-degrees-is-refused [] (and (slide-ok? 0.0 1.0 -6.0 0.0) (not (slide-ok? 0.0 2.0 -6.0 0.0))))
+(defn test-a-rek-past-the-longest-or-the-shortest-is-refused [] (not (or (slide-ok? 0.0 0.0 8.5 0.0) (slide-ok? 0.0 0.0 -6.5 0.0))))
+; Leaning and turned so many degrees, that long and rising that much.
+(sig heads-ok? (Fn [Float64 Float64 Float64 Float64] Bool))
+(defn heads-ok? [lean turn long rise]
+  (let [z (ahead lean) d (times &z long)] (slide-ok? @(Vec.x &d) rise (- @(Vec.z &d) 8.0) (radians turn))))
+(defn test-the-host-takes-every-slide-that-heads-off []
+  (all (heads-ok? 7.5 15.0 6.0 0.0) (heads-ok? -7.5 -15.0 12.0 -2.0) (heads-ok? 7.5 15.0 2.0 0.0) (heads-ok? 3.75 7.5 16.0 3.0)
+       (heads-ok? 15.0 25.0 8.0 1.0) (heads-ok? -12.0 0.0 7.0 0.0)))
+(defn test-a-rek-says-how-long-it-is []
+  (let [l (Passen.lengths &(rek 1 0 0.0 3.0 -4.0 0.0) (ramp)) none (Passen.lengths &(unstretched) (ramp))]
+    (all (near? @(Passen.Lengths.now &l) 5.0) (near? @(Passen.Lengths.made &l) 8.0) (= @(Passen.Lengths.now &none) 0.0))))

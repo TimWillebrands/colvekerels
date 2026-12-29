@@ -1,0 +1,367 @@
+; How pieces join: which sockets fit, and where a piece goes for a spot.
+;
+; A socket's +Z points out of its owner. Mating puts a socket of the new piece on
+; a free one with the two +Z axes opposed and the two +Y axes agreeing. When
+; either twists, the new piece turns `turns` quarter turns around the target's +Z
+; first.
+;
+; A kind that stretches closes a gap that almost fits: once one of its sockets is
+; mated, the one on its far side may reach a free socket a little off where it
+; lands (`Rek`, maat.slarp). A kind that is drawn out gets the same Rek from the
+; player's hand.
+(include "../basis.slarp")
+(include "maat.slarp")
+(include "vraag.slarp")
+
+(defmodule Passen
+  (use Basis Maat)
+
+  ; Metres: sockets this close are in one place.
+  (def SAME 0.05)
+  ; Of free sockets about as near the aim, a metre nearer the height that the far
+  ; end would have counts as this share of the snap distance.
+  (def HEIGHT-WEIGHT 0.02)
+  (def QUARTER 1.5707963267948966)
+  ; No owner. A placed piece has 0 or more, whatever else has sockets -1 or less.
+  (def NOBODY -1000000000)
+
+  ; `kind` is a number below 52, `fits` has the bit of each kind that may join.
+  ; What follows `width` is only known in the world: whose it is, where its owner's
+  ; +X and +Z point, whether another sits on it, and whose that is.
+  (deftype Socket [kind Int fits Int xf Xf twists Bool width Float64 piece Int right Vec front Vec taken Bool mate Int])
+  (list-of Sockets Socket)
+  (def OWN-WIDTH 16)     ; kind fits xf (12) twists width
+  (def WORLD-WIDTH 23)   ; and piece right (3) front (3)
+  (sig own-from (Fn [(Ptr Float64)] Socket))
+  (defn own-from [row]
+    (Socket.init (cast Int (Pointer.get row 0)) (cast Int (Pointer.get row 1)) (xf-from (Pointer.add row 2)) (/= (Pointer.get row 14) 0.0)
+                 (Pointer.get row 15) NOBODY (vec 1.0 0.0 0.0) (vec 0.0 0.0 1.0) false NOBODY))
+  (sig world-from (Fn [(Ptr Float64)] Socket))
+  (defn world-from [row]
+    (let [s (own-from row)]
+      (do (Socket.set-piece! &s (cast Int (Pointer.get row 16)))
+          (Socket.set-right! &s (vec-from (Pointer.add row 17)))
+          (Socket.set-front! &s (vec-from (Pointer.add row 20)))
+          s)))
+  (defmacro at-of [s] `(Xf.at (Socket.xf %s)))
+  (defmacro out-of [s] `(Xf.z (Socket.xf %s)))
+
+  (sig fits? (Fn [(Ref Socket) (Ref Socket)] Bool))
+  (defn fits? [a b]
+    (let [has (fn [fits kind] (/= (bit-and fits (bit-shift-left 1 kind)) 0))]
+      (and (has @(Socket.fits b) @(Socket.kind a)) (has @(Socket.fits a) @(Socket.kind b)))))
+  ; Something may join here. Nothing hangs under a piece: a socket that points
+  ; down, a foot, is where its own piece stands.
+  (sig free? (Fn [(Ref Socket)] Bool))
+  (defn free? [s] (and (not @(Socket.taken s)) (>= @(Vec.y (out-of s)) -0.7)))
+  (sig any-fits? (Fn [(Ptr Sockets.List) (Ref Socket)] Bool))
+  (defn any-fits? [own s]
+    (let [yes false] (do (for [i 0 (Sockets.length own)] (let [mine (Sockets.at own i)] (when (fits? &mine s) (set! yes true)))) yes)))
+  ; Does a sit on b?
+  (sig lands? (Fn [(Ref Socket) (Ref Socket)] Bool))
+  (defn lands? [a b] (all (< (magnitude &(minus (at-of a) (at-of b))) SAME) (< (dot (out-of a) (out-of b)) -0.9) (fits? a b)))
+  ; Marks each socket that has one of another owner on it.
+  (sig mark! (Fn [(Ptr Sockets.List)] Unit))
+  (defn mark! [l]
+    (let [n (Sockets.length l) places []]
+      (do (for [i 0 n] (let [s (Sockets.at l i)] (set! places (Array.push-back places @(at-of &s)))))
+          (for [i 0 n]
+            (for [k (+ i 1) n]
+              (when (< (distance-squared (Array.nth &places i) (Array.nth &places k)) (* SAME SAME))
+                (let [a (Sockets.at l i) b (Sockets.at l k)]
+                  (when (and (/= @(Socket.piece &a) @(Socket.piece &b)) (lands? &a &b))
+                    (do (Socket.set-taken! &a true) (Socket.set-mate! &a @(Socket.piece &b)) (Sockets.put! l i a)
+                        (Socket.set-taken! &b true) (Socket.set-mate! &b @(Socket.piece &a)) (Sockets.put! l k b))))))))))
+  ; Pushes the owners in the world that a piece at xf, shaped by `shape`, joins:
+  ; what it may touch.
+  (sig say-joined! (Fn [(Ptr Numbers.List) (Ptr Sockets.List) (Ref Xf) (Ref Warp) (Ptr Sockets.List)] Unit))
+  (defn say-joined! [out own xf shape world]
+    (for [i 0 (Sockets.length own)]
+      (let [mine (Sockets.at own i)]
+        (do (Socket.set-xf! &mine (within-xf xf &(warped-socket shape (Socket.xf &mine))))
+            (for [k 0 (Sockets.length world)]
+              (let [other (Sockets.at world k)] (when (lands? &mine &other) (Numbers.push! out (cast Float64 @(Socket.piece &other))))))))))
+
+  ; Where a piece stands whose socket `mine` sits on `target`.
+  (sig mated (Fn [(Ref Socket) (Ref Socket) Int] Xf))
+  (defn mated [mine target turns]
+    (let [t (Socket.xf target) m (Socket.xf mine)
+          angle (if (or @(Socket.twists target) @(Socket.twists mine)) (* (cast Float64 turns) QUARTER) 0.0) c (cos angle) s (sin angle)
+          x (plus &(times (Xf.x t) c) &(times (Xf.y t) s)) y (minus &(times (Xf.y t) c) &(times (Xf.x t) s))
+          facing (Xf.init (times &x -1.0) y (times (Xf.z t) -1.0) @(Xf.at t))
+          own (still) axis (fn [e] (aligned &facing &(unaligned m e)))
+          x2 (axis (Xf.x &own)) y2 (axis (Xf.y &own)) z2 (axis (Xf.z &own)) back (axis (Xf.at m))]
+      (squared &(Xf.init x2 y2 z2 (minus (Xf.at &facing) &back)))))
+
+  ; --- the two ends of a kind ------------------------------------------------
+
+  (sig opposite? (Fn [(Ref Socket) (Ref Socket)] Bool))
+  (defn opposite? [a b] (< (dot (out-of a) (out-of b)) -0.9))
+  ; The first socket that faces the other way from a, or -1.
+  (sig far-socket (Fn [(Ptr Sockets.List) Int] Int))
+  (defn far-socket [own a]
+    (let [found -1 mine (Sockets.at own a)]
+      (do (for [b 0 (Sockets.length own)]
+            (let [other (Sockets.at own b)] (when (all (< found 0) (/= b a) (opposite? &mine &other)) (set! found b))))
+          found)))
+  ; The socket a drawn kind begins with on the ground: of the first pair that
+  ; faces opposite ways and has the far one toward its front. -1 without a pair.
+  (sig near-end (Fn [(Ptr Sockets.List)] Int))
+  (defn near-end [own]
+    (let [found -1 sure false]
+      (do (for [a 0 (Sockets.length own)]
+            (let [b (far-socket own a)]
+              (when (and (not sure) (>= b 0))
+                (let [sa (Sockets.at own a) sb (Sockets.at own b) onward (> @(Vec.z (at-of &sb)) @(Vec.z (at-of &sa)))]
+                  (when (or onward (< found 0)) (do (set! found a) (set! sure onward)))))))
+          found)))
+
+  ; Do a and b name two sockets of this kind?
+  (sig ends? (Fn [(Ref Rek) (Ptr Sockets.List)] Bool))
+  (defn ends? [r own]
+    (let [n (Sockets.length own) a @(Rek.a r) b @(Rek.b r)] (all (/= a b) (>= a 0) (>= b 0) (< a n) (< b n))))
+  ; May a kind with these sockets and limits be stretched so? What a peer sent
+  ; is held to this.
+  (sig rek-ok? (Fn [(Ref Rek) (Ptr Sockets.List) (Ref Limits)] Bool))
+  (defn rek-ok? [r own l]
+    (cond (not @(Rek.given r)) true
+          (not (and (stretches? l) (ends? r own))) false
+          (let [a (Sockets.at own @(Rek.a r)) b (Sockets.at own @(Rek.b r))]
+            (cond (not (opposite? &a &b)) false
+                  (> @(Limits.bend l) 0.0) (bent-within? (Rek.d r) @(Rek.turn r) (at-of &a) (at-of &b) l)
+                  (and (= @(Rek.turn r) 0.0) (within? (Rek.d r) (at-of &a) (at-of &b) l))))))
+  (sig shape-of (Fn [(Ref Rek) (Ptr Sockets.List)] Warp))
+  (defn shape-of [r own]
+    (if @(Rek.given r)
+      (let [a (Sockets.at own @(Rek.a r)) b (Sockets.at own @(Rek.b r))] (warp (at-of &a) (at-of &b) (Rek.d r) @(Rek.turn r)))
+      (let [none (origin) ahead (vec 0.0 0.0 1.0)] (warp &none &ahead &none 0.0))))
+  ; Metres between the two sockets: as the scene made it, and now. 0 without one.
+  (deftype Lengths [made Float64 now Float64])
+  (sig lengths (Fn [(Ref Rek) (Ptr Sockets.List)] Lengths))
+  (defn lengths [r own]
+    (if (not (and @(Rek.given r) (ends? r own)))
+      (Lengths.init 0.0 0.0)
+      (let [a (Sockets.at own @(Rek.a r)) b (Sockets.at own @(Rek.b r)) line (minus (at-of &b) (at-of &a))]
+        (Lengths.init (magnitude &line) (magnitude &(plus &line (Rek.d r)))))))
+
+  ; --- a place for a spot ----------------------------------------------------
+
+  ; `spot` is what is aimed at, `yaw` where the player faces. `variant` steps
+  ; through the ways that it fits, `fine` turns it that many radians on open
+  ; ground. `snap` is how near a socket must be, `grid` the cells of open ground,
+  ; 0 for none. An end within `pull` metres of a free one joins it when the two
+  ; face each other; `pull-facing` and `facing` are the cosines of how far two
+  ; may face off, for that and for a far end.
+  (deftype Want [
+    spot Vec yaw Float64 turns Int variant Int fine Float64
+    snap Float64 grid Float64 pull Float64 pull-facing Float64 limits Limits facing Float64])
+  ; `target` and `far` are sockets of the world, `own` one of the kind; -1 for
+  ; none. `gap` and `align` rank them: nearest first, and of two in one place the
+  ; one turned most like what it joins.
+  (deftype Place [xf Xf target Int own Int rek Rek far Int gap Float64 align Float64])
+  (list-of Places Place)
+  (list-of Points Vec)
+
+  ; The cell of the grid under a spot, turned like the player in quarter turns.
+  ; Its height is Vraag.NO-GROUND when nothing is there.
+  (sig on-grid (Fn [(Ref Vraag.Log) (Ref Vec) Float64 Int Float64 Float64] Xf))
+  (defn on-grid [q spot yaw turns size fine]
+    (let [cell (max size 0.1) x (snapped @(Vec.x spot) cell) z (snapped @(Vec.z spot) cell)]
+      (standing (sum (snapped yaw QUARTER) (* (cast Float64 turns) QUARTER) fine) &(vec x (Vraag.ground! q x z @(Vec.y spot)) z))))
+
+  ; For a piece at xf that joins with its socket a: which free socket of another
+  ; owner than `skip` its far side reaches, the nearest one within its limits.
+  (deftype Reached [rek Rek far Int])
+  (sig far-end (Fn [(Ptr Sockets.List) Int (Ref Xf) (Ptr Sockets.List) Int (Ref Limits) Float64] Reached))
+  (defn far-end [own a xf world skip l facing]
+    (let [best (Reached.init (unstretched) -1) best-gap 1000000.0 near (Sockets.at own a)]
+      (do (for [b 0 (Sockets.length own)]
+            (let [mine (Sockets.at own b)]
+              (when (and (/= b a) (opposite? &near &mine))
+                (let [here (placed-at xf (at-of &mine)) out (aligned xf (out-of &mine))]
+                  (for [k 0 (Sockets.length world)]
+                    (let [other (Sockets.at world k)]
+                      (when (all (free? &other) (/= @(Socket.piece &other) skip) (fits? &mine &other) (<= (dot (out-of &other) &out) (- 0.0 facing)))
+                        (let [d (unaligned xf &(minus (at-of &other) &here)) gap (magnitude &d)]
+                          (when (and (< gap best-gap) (within? &d (at-of &near) (at-of &mine) l))
+                            (do (set! best-gap gap) (set! best (Reached.init (Rek.init true a b d 0.0) k))))))))))))
+          (if (>= best-gap 0.001) best (Reached.init (unstretched) -1)))))
+
+  (sig joining (Fn [(Ptr Sockets.List) Int (Ptr Sockets.List) Int (Ref Want) Float64] Place))
+  (defn joining [own mine world index w gap]
+    (let [m (Sockets.at own mine) target (Sockets.at world index) xf (mated &m &target @(Want.turns w))
+          align (+ (dot (Xf.z &xf) (Socket.front &target)) (dot (Xf.x &xf) (Socket.right &target)))
+          reached (if (stretches? (Want.limits w))
+                    (far-end own mine &xf world @(Socket.piece &target) (Want.limits w) @(Want.facing w))
+                    (Reached.init (unstretched) -1))]
+      (Place.init xf index mine @(Reached.rek &reached) @(Reached.far &reached) gap align)))
+  ; For a piece at xf: the nearest pair of one of its sockets and a free one that
+  ; faces it, at most `pull` apart. -1 when there is none.
+  (deftype Pair [target Int own Int])
+  (sig pulled (Fn [(Ptr Sockets.List) (Ptr Sockets.List) (Ref Xf) (Ref Want)] Pair))
+  (defn pulled [own world xf w]
+    (let [best (Pair.init -1 -1) best-gap @(Want.pull w)]
+      (do (when (> best-gap 0.0)
+            (for [i 0 (Sockets.length own)]
+              (let [mine (Sockets.at own i) here (placed-at xf (at-of &mine)) out (aligned xf (out-of &mine))]
+                (for [k 0 (Sockets.length world)]
+                  (let [target (Sockets.at world k) gap (magnitude &(minus (at-of &target) &here))]
+                    (when (all (<= gap best-gap) (free? &target) (fits? &mine &target)
+                               (<= (dot (out-of &target) &out) (- 0.001 @(Want.pull-facing w))))
+                      (do (set! best-gap gap) (set! best (Pair.init k i)))))))))
+          best)))
+
+  ; Do a piece at a and one at b fill the same space? Each of its corners at a is
+  ; then at one of them at b. An aanloop that joins by its wide end or by its
+  ; narrow one has its middle in one spot but stands two ways.
+  (sig same-place? (Fn [(Ref Xf) (Ref Xf) (Ptr Points.List)] Bool))
+  (defn same-place? [a b corners]
+    (let [same (< (magnitude &(minus (Xf.at a) (Xf.at b))) SAME) n (Points.length corners) i 0]
+      (do (while (and same (< i n))
+            (let [here (placed-at a &(Points.at corners i)) there false k 0]
+              (do (while (and (not there) (< k n))
+                    (do (set! there (< (magnitude &(minus &(placed-at b &(Points.at corners k)) &here)) SAME)) (set! k (+ k 1))))
+                  (set! same there) (set! i (+ i 1)))))
+          same)))
+  (sig before? (Fn [(Ref Place) (Ref Place)] Bool))
+  (defn before? [a b]
+    (let [ga @(Place.gap a) gb @(Place.gap b)]
+      (if (> (abs (- ga gb)) (max 0.00001 (* 0.00001 ga))) (< ga gb) (< @(Place.own a) @(Place.own b)))))
+  ; Adds a place to those sorted by `before?`, behind its equals.
+  (sig sort-in! (Fn [(Ptr Places.List) Place] Unit))
+  (defn sort-in! [l p]
+    (let [i (Places.length l)]
+      (do (Places.push! l p)
+          (while (and (> i 0) (let [other (Places.at l (- i 1))] (before? &p &other)))
+            (do (Places.put! l i (Places.at l (- i 1))) (set! i (- i 1))))
+          (Places.put! l i p))))
+
+  ; Fills `out` with where a piece may go, best first. With no free socket by the
+  ; spot it goes on the grid, unless that puts an end within `pull` of a free one:
+  ; then it joins that, by that end first.
+  (sig places! (Fn [(Ref Vraag.Log) (Ptr Places.List) (Ptr Sockets.List) (Ptr Points.List) (Ptr Sockets.List) (Ref Want)] Unit))
+  (defn places! [q out own corners world w]
+    (let [found (Places.make 16)]
+      (do (Places.clear! out)
+          (for [k 0 (Sockets.length world)]
+            (let [target (Sockets.at world k) gap (magnitude &(minus (at-of &target) (Want.spot w)))]
+              (when (and (<= gap @(Want.snap w)) (free? &target))
+                (for [i 0 (Sockets.length own)]
+                  (let [mine (Sockets.at own i)] (when (fits? &mine &target) (sort-in! found (joining own i world k w gap))))))))
+          (when (and (= (Places.length found) 0) (> @(Want.grid w) 0.0))
+            (let [cell (on-grid q (Want.spot w) @(Want.yaw w) @(Want.turns w) @(Want.grid w) @(Want.fine w))]
+              (when (Vraag.ground? @(Vec.y (Xf.at &cell)))
+                (let [pair (pulled own world &cell w) k @(Pair.target &pair)]
+                  (if (< k 0)
+                    (Places.push! out (Place.init cell -1 -1 (unstretched) -1 0.0 0.0))
+                    (let [target (Sockets.at world k)]
+                      (for [i 0 (Sockets.length own)]
+                        (let [mine (Sockets.at own i)]
+                          (when (fits? &mine &target) (sort-in! found (joining own i world k w (if (= i @(Pair.own &pair)) 0.0 1.0))))))))))))
+          (for [i 0 (Places.length found)]
+            (let [p (Places.at found i) twin -1]
+              (do (for [k 0 (Places.length out)]
+                    (when (< twin 0) (let [other (Places.at out k)] (when (same-place? (Place.xf &other) (Place.xf &p) corners) (set! twin k)))))
+                  (if (< twin 0)
+                    (Places.push! out p)
+                    (let [other (Places.at out twin)] (when (> @(Place.align &p) (+ @(Place.align &other) 0.001)) (Places.put! out twin p)))))))
+          (Places.free found)
+          (turn-to! out @(Want.variant w)))))
+  ; Puts number `variant` in front, counted around, and keeps the order.
+  (sig turn-to! (Fn [(Ptr Places.List) Int] Unit))
+  (defn turn-to! [l variant]
+    (let [n (Places.length l)]
+      (when (> n 1)
+        (for [step 0 (mod (+ (mod variant n) n) n)]
+          (let [first (Places.at l 0)] (do (Places.cut! l 0) (Places.push! l first)))))))
+
+  ; --- drawing out -----------------------------------------------------------
+
+  ; `a` is the socket it begins with, which stays where the piece at `begin` has
+  ; it, on a socket of `skip` when it is `joined`. `aim` counts as seen from above.
+  ; `snap` is how near it, seen from above, a free socket must be for the far end,
+  ; `sight` how near the line from `eye` to `end`; 0 for not at all. The length
+  ; goes in steps of `step` metres, headings in steps of `turn-step` and
+  ; `bend-step` radians. `lift` moves the far end up. The ground is looked for
+  ; around the height `foot`, and the piece may stand `sink` lower than that at a
+  ; socket.
+  (deftype Pull [
+    a Int begin Xf joined Bool skip Int aim Vec limits Limits facing Float64
+    snap Float64 eye Vec end Vec sight Float64 step Float64 turn-step Float64 bend-step Float64 lift Float64 foot Float64 sink Float64])
+  ; `far` is the socket that the far end joins, or -1; `end` where that end is.
+  (deftype Drawn [ok Bool xf Xf rek Rek far Int end Vec length Float64 lift Float64])
+
+  ; The piece turned about the upright through `pivot`, from one heading to another.
+  (sig swung (Fn [(Ref Xf) (Ref Vec) (Ref Vec) (Ref Vec)] Xf))
+  (defn swung [xf pivot ahead to]
+    (let [angle (angle-to ahead to) arm (yawed &(minus (Xf.at xf) pivot) angle)]
+      (squared &(Xf.init (yawed (Xf.x xf) angle) (yawed (Xf.y xf) angle) (yawed (Xf.z xf) angle) (plus pivot &arm)))))
+  (sig nearest-on (Fn [(Ref Vec) (Ref Vec) (Ref Vec)] Vec))
+  (defn nearest-on [p from to]
+    (let [way (minus to from) long (dot &way &way)]
+      (if (< long 0.000000000001) @from (plus from &(times &way (clamp (/ (dot &(minus p from) &way) long) 0.0 1.0))))))
+
+  ; Draws a piece out. The far end joins the nearest free socket by the aimed
+  ; spot, or that the look passes, that fits it, faces back at it, lies within the
+  ; limits and is not so low that the piece would stand in the ground there. Else
+  ; it goes toward the aimed spot as far as the limits let it, level with the near
+  ; end but for `lift`, and never lower than standing on the ground.
+  ;
+  ; Begun on a socket it stays flush there. A kind that bends may head off from
+  ; it, and its far face then turns twice as far, or flush against the socket it
+  ; reaches. Begun on the ground it turns about its beginning.
+  (sig draw (Fn [(Ref Vraag.Log) (Ptr Sockets.List) (Ptr Sockets.List) (Ref Pull)] Drawn))
+  (defn draw [q own world p]
+    (let [b (far-socket own @(Pull.a p))]
+      (if (< b 0)
+        (Drawn.init false (still) (unstretched) -1 (origin) 0.0 0.0)
+        (let [near (Sockets.at own @(Pull.a p)) far (Sockets.at own b) a (at-of &near) z (at-of &far) l (Pull.limits p) begin (Pull.begin p)
+              joined @(Pull.joined p) bend (radians @(Limits.bend l))
+              rest (minus z a) level (flat &rest) from (placed-at begin a) ahead (aligned begin &(heading &level))
+              wanted (sum @(Vec.y &from) @(Vec.y &rest) @(Pull.lift p))
+              found -1 best-gap 1000000.0 xf @begin d (origin) turn 0.0]
+          (do
+            (for [k 0 (Sockets.length world)]
+              (let [other (Sockets.at world k) at (at-of &other)
+                    aside (/ (flat-far at (Pull.aim p)) (max @(Pull.snap p) 0.001))
+                    passed (if (> @(Pull.sight p) 0.0)
+                             (/ (magnitude &(minus &(nearest-on at (Pull.eye p) (Pull.end p)) at)) @(Pull.sight p))
+                             aside)
+                    share (min aside passed) gap (+ share (* HEIGHT-WEIGHT (abs (- @(Vec.y at) wanted))))]
+                (when (all (<= share 1.0) (< gap best-gap) (free? &other)
+                           (or (= @(Pull.skip p) NOBODY) (/= @(Socket.piece &other) @(Pull.skip p))) (fits? &far &other))
+                  (let [floor-y (Vraag.ground! q @(Vec.x at) @(Vec.z at) @(Pull.foot p)) level-out (flat (out-of &other)) facing (times &level-out -1.0)
+                        back (heading &facing)]
+                    (when (and (or (not (Vraag.ground? floor-y)) (>= @(Vec.y at) (- (+ floor-y @(Vec.y z)) @(Pull.sink p))))
+                               (>= (magnitude &facing) 0.3))
+                      (let [there (if joined @begin (swung begin &from &ahead &back)) off-by (unaligned &there &(minus at &(placed-at &there z)))
+                            line (aligned &there &(plus &rest &off-by)) line-level (flat &line)
+                            askew (if (and joined (> bend 0.0)) (angle-to &ahead &back) 0.0)]
+                        (when (if (> bend 0.0)
+                                (bent-within? &off-by askew a z l)
+                                (all (>= (dot &(heading &line-level) &back) @(Pull.facing p))
+                                     (<= (dot (out-of &other) &(aligned &there (out-of &far))) (- 0.0 @(Pull.facing p)))
+                                     (within? &off-by a z l)))
+                          (do (set! best-gap gap) (set! found k) (set! xf there) (set! d off-by) (set! turn askew)))))))))
+            (when (< found 0)
+              (let [toward (flat &(minus (Pull.aim p) &from)) run (magnitude &level) shortest (- run @(Limits.shorter l))
+                    ; nearer its beginning than it is long there is nothing to aim
+                    ; at yet, so it does not swing round under the first click
+                    aimed (> (magnitude &toward) (max shortest 0.25))
+                    bent (if (all joined (> bend 0.0) aimed)
+                           (clamp (snapped (angle-to &ahead &(heading &toward)) @(Pull.bend-step p)) (- 0.0 bend) bend)
+                           0.0)
+                    yaw (snapped (atan2 @(Vec.x &toward) @(Vec.z &toward)) @(Pull.turn-step p))
+                    to (cond (and joined aimed) (yawed &ahead bent) (and (not joined) aimed) (vec (sin yaw) 0.0 (cos yaw)) ahead)
+                    long (clamp (snapped (dot &toward &to) @(Pull.step p)) (max shortest 0.1) (+ run @(Limits.longer l)))
+                    end (plus &from &(times &to long)) even (+ @(Vec.y &from) @(Vec.y &rest))
+                    floor-y (Vraag.ground! q @(Vec.x &end) @(Vec.z &end) @(Pull.foot p))
+                    most (if (> @(Limits.slope l) 0.0) (min @(Limits.rise l) (* long (tan (radians @(Limits.slope l))))) @(Limits.rise l))
+                    high (clamp (max (+ even @(Pull.lift p)) (+ floor-y @(Vec.y z))) (- even most) (+ even most))]
+                (do (unless joined (set! xf (swung begin &from &ahead &to)))
+                    (Vec.set-y! &end high)
+                    (set! d (unaligned &xf &(minus &end &(placed-at &xf z))))
+                    (set! turn (* 2.0 bent)))))
+            (let [end (plus &(placed-at &xf z) &(aligned &xf &d)) length (magnitude &(plus &rest &d)) as-made (and (< (magnitude &d) 0.001) (zero? turn))]
+              (Drawn.init true xf (if as-made (unstretched) (Rek.init true @(Pull.a p) b d (if (zero? turn) 0.0 turn)))
+                found end length (- @(Vec.y &end) (+ @(Vec.y &from) @(Vec.y &rest)))))))))))
