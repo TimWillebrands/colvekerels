@@ -158,6 +158,8 @@ For a match:
 | How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `loss_weight` (lives lost), `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. Between the waves: `rest_rise_seconds`, `rest_fall_seconds`, `flood_bend` (how far the tempo may bend to land a wave on its bar), `after_match`. `stings`: which bus event sets off which stinger; `rest_stings`: the same, heard only in a lull. With others: `cushion`. |
 | A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
 | An instrument of the music | `modules/muziek/klanken/*.tres` | Its samples and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
+| A voice, or a mood, of the talking orchestra | `modules/muziek/stemmen/*.tres`, `modules/muziek/gemoederen/*.tres` | See "The orchestra talks". A new one also goes in the list of the node `Babbel` in `modules/muziek/muziek.tscn`. |
+| How loud talk is, how far the music gives way, how far one hears it | `modules/muziek/muziek.tscn`, node `Babbel` | `loudness`, `stand_out_db`, `give_way_db`, `give_way_loud_db`, `at_once`, `near_metres`, `far_metres`, `gesture_loudness`, `gesture_rest`. |
 | The music room: its made-up matches, its words and layout | `modules/muziekkamer/wedstrijden/*.tres`, `modules/muziekkamer/muziekkamer.tscn` | A match: `seconds`, `waves`, `won`, and the curves `spirits` and `leaks` over its length. |
 | The score in the music room | `modules/muziekkamer/muziekkamer.tscn`, node `%Partituur` | `staves` (each a `Notenbalk`: its name, clef, ink, `instruments`, and where drums stand), the sizes, the ink, `unsteady` and the blots, the words. The signs are the font Veennoten: a part of Bravura under the OFL, see `sfeer/papier/letters/OFL-Veennoten.txt`. |
 
@@ -279,6 +281,7 @@ Create Node dialog:
 | `Tochtpoort` | A gate to a chapter, or back to the hub when `chapter` is empty. Its +Z is the side you come from. |
 | `Kaarttafel` | The map table: standing at it opens the map. |
 | `Lesbord`, `Kiempunt`, `Korpsklok` | A sign, a point of the race, and the bell at its end. |
+| `Prater`, `Praatvat` | One who talks, with the orchestra for a voice; and a barrel with one inside, for a ball to hit. See "The orchestra talks". |
 | `Muur`, `Metsel`, `Wenteltrap`, `Steektrap` | Walls with openings and stairs, for a house to climb in. |
 | `Schip` | A ship that lies far out and sails in along its line for the first wave of its `lane`, or for the wave in `opens_wave`. |
 | `Steiger`, `Keienweg` | A jetty or bridge on posts, drawn as a line, that can carry a `Pad`; and cobbles along a road over hills. |
@@ -748,6 +751,93 @@ libraries include a patch for a crash when Godot closes. To rebuild on a
 Mac with the Xcode Command Line Tools and CMake, run
 `tools/bouw_barelymusician.sh macos`. Without the addon the game runs, silent.
 
+### The orchestra talks
+
+A text can be said by an instrument. The core makes syllables of it (see "How a text becomes yapping"); `babbel.gd` plays them,
+in the key and on the beat of the music, and the orchestra answers at the ends of sentences while the music gives way.
+
+**In a level**: put a `Prater` (`bouwdoos/prater.gd`) anywhere, or under a model. Give it `lines`, a `voice`, a `mood` (empty: the
+words decide) and `when` it speaks: `NADERT` (a kolver comes within `near`), `GERAAKT` (a ball hits it) or `GEROEPEN` (only
+`speak()`). Its caption appears as it is said. A `Praatvat` is a barrel with one inside; it has the same `voice` and `mood`.
+
+**From a module**: `ctx.service(&"music")` has
+
+| Call | Does |
+| --- | --- |
+| `say(text, stem, {"mood", "from", "seed"}) -> Praat` | Says it. `from` is the Node3D it comes from. `Praat` tells how far it is: `heard()` (characters), `mouth()` (0..1), and the signals `syllable`, `gesture`, `ended`. |
+| `hush(praat)` | Cuts it short; without an argument everybody. |
+| `stems()`, `moods()` | What there is: `id`, `label`, `note`. |
+
+Two talkers sound at once (`at_once`). One more takes the voice of the farthest, or of the oldest when they are as far; the loser
+goes on in silence. A talker that says something new interrupts itself. Without sound all of it runs on, silently.
+
+**A voice** (`Stem`) is an instrument (`klank`) behind a mouth of two hollows. `pitch`, `range` and `speed` make the character;
+`melody` near 1 sings in the key of the music (`voorzanger`), `beat` near 1 raps on it (`ratelaar`). An instrument with few
+overtones needs `reed` or `push`, or its vowels sound alike.
+
+**A mood** (`Gemoed`) bends a voice and has the `words` that call it up. Its `gestures` are stingers (`Steek`) whose `id` is a
+place in the text: `opent`, `stelt`, `vraagt`, `roept`, `zweeft`, `rust`, `lacht`, `zucht`.
+
+`tests/babbel_opname_module.gd` records lines to a `.wav`, with every syllable in a `.json` beside it, to listen and to measure:
+
+```sh
+godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+  --level=res://tests/oefenbaan.tscn --muziek-zonder-beeld \
+  --with=muziek:res://modules/muziek/muziek.tscn \
+  --with=opname:res://tests/babbel_opname_module.gd \
+  --babbel-opname=/tmp/stemmen.wav --babbel-lijst=stemmen
+```
+
+#### How a text becomes yapping
+
+`slarp/babbel/` decides what one hears of a text: which syllables, when, how high and how loud, and where the orchestra may
+comment. It knows no instrument. `SlarpBabble` takes a voice, moods, the beat and the chord of the moment, and gives rows:
+a syllable is a glide over three pitches with a mouth that opens and closes.
+
+| File | Decides |
+| --- | --- |
+| `letters.slarp` | UTF-8, and which letter or sign a character is |
+| `woord.slarp` | Syllables, vowels, stress. Dutch first: `known-stress` lists the words the rules get wrong |
+| `tekst.slarp` | Sentences and phrases, tags, *stars*, brackets, quotes, lists |
+| `spreker.slarp` | The voice and the moods, and which mood a sentence has |
+| `maat.slarp` | Time: stresses, breath, the beat |
+| `wijs.slarp` | Melody: accents, six shapes of a sentence, its end, the tune of the voice, the tones of the music |
+
+Does it stress a word wrongly, then add the word and the number of its syllable (from 0) to `known-stress`, and a line to
+`woord_test.slarp`. `babbel_test.slarp` says what one must hear: a question ends high, a list climbs, a sad line is not slow anger.
+
+The lines under a mood's name are its cues: a word, a few words, a beginning (`schurk*`), or a sign (`!` `!!` `?` `?!` `...`).
+The first mood is the ordinary one. A text can also name a mood: `{boos}Wat moet dat?{} Nou goed.`
+
+#### The workbench
+
+**The babble side.** The button `Babbel` in the music room turns the sheet to
+its third side, the workbench of the babble engine. Type a text, choose who
+says it and in what mood, and press `Zeg` (or Ctrl+Enter); `Zwijg` breaks it
+off. Choosing a voice or a mood says the text at once, as choosing an
+instrument plays it. `Voorbeelden` are ready texts: resources (`babbelzin.gd`)
+in `lines` of `babbelblad.tscn`. Taking one replaces what was typed; Ctrl+Z
+brings that back. With `Met z'n tweeën` every line of the text is a turn, of the
+first and the second voice by turns; `1.` and `2.` say which of the two the
+lists set. `Eronder` plays a track under it, the same one the front then
+shows, or nothing. Turning to another side hushes whoever talks; the music
+plays on. Without sound the pen still writes along; without the module `muziek` the
+button is off.
+
+The pen (`babbelpapier.gd`, a line of it `babbelregel.gd`) writes down what the
+service tells through `Praat`. Each line has, from top to bottom: the gestures
+of the orchestra as red notes, and the name of a mood that begins there; the
+melody, a stroke for each syllable, heavier with stress, trembling where the
+voice does; the consonants and the vowels; and the text, dark as far as it is
+heard. The consonants are a thick tick for p t k, a thin one for b d, hatching
+for s z f v, a zigzag for g ch, an arch for m n ng, a slant for l r w j and three
+dots for h. A vowel is a round as open and as wide as the mouth. The thick
+rule is the middle of the first thing that voice said, the thin ones lie a fifth
+above and below, so two moods of one voice can be laid under each other. Time
+runs to the right (`second_wide`), but never faster than the letters have
+room. The sheet keeps `most_lines` lines. Sizes and inks are exported on the
+node `Papier`.
+
 ## Layout
 
 ```
@@ -773,7 +863,8 @@ art/         Crocotile sources, numbered revisions
 slarp/       the core, rules written in Slarp: geesten/ the spirits, regie/
 			 the match directors, torens/ the towers, aanvoer/ the supply,
 			 land/ the ground, natuur/ the physics, ballen/ the balls,
-			 muziek/ the conductor, godot/ the bridge
+			 muziek/ the conductor, babbel/ how a text is said, godot/ the
+			 bridge
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
@@ -807,8 +898,9 @@ modules/     gameplay: every folder can be deleted or replaced
   bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers, stairs, ladders
   bouwmenu/    choosing what to build: the groups and the build wheel
   effecten/    what you see and hear when something happens
-  muziek/      the music, written while it plays; stukken/ are the tracks,
-			   klanken/ the instruments and their samples
+  muziek/      the music, written while it plays, and the orchestra that
+			   talks; stukken/ are the tracks, klanken/ the instruments and
+			   their samples, stemmen/ the voices, gemoederen/ the moods
   muziekkamer/ the music room: a sheet to play with the music, off the menu
   scherm/      the screens
   veldtocht/   the campaign: chapters, the countdown, progress, the story
@@ -1020,7 +1112,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `begin(kind, aim)` and `draw(kind, from, aim, lift)` (a drawn kind: where it begins, and drawn out from there), `placing()` (what the ghost shows now), `hand_keys()`, `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 | `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, that in words and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `run()`, `request_run()`, `request_start(chapter)`, `request_return()`, `difficulties()`, `request_difficulty(id)`, `hardness()`, `request_cancel()` |
-| `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the rest, whether it is a lull or a run-up, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `set_rest(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)`, and for drawing the music `set_score(on)`, `score()` (the notes of the bar that plays), `heard()` (bars since the start) |
+| `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the rest, whether it is a lull or a run-up, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `set_rest(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)`, and for drawing the music `set_score(on)`, `score()` (the notes of the bar that plays), `heard()` (bars since the start). For talk, see "The orchestra talks": `say(text, stem, options)`, `hush(praat)`, `stems()`, `moods()` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`,
@@ -1080,12 +1172,12 @@ authority over: kolvers launches the local kolver, ballen pushes the balls.
 
 The rules of the game move to Slarp, one system at a time. [kern.md](kern.md) has
 the principles: what belongs in the core, how it talks to Godot and what moves
-next. So far it holds the conductor of the music, the spirits (walking, being
+next. So far it holds the conductor of the music, how a text is said, the spirits (walking, being
 hit, burning, pushes, balls), the match directors of a defence and an attack, the
 ground of a level, the supply (veins, feeding, mills), the towers, and the
 physics with the balls and the walking.
 
-- `slarp/muziek/`, `geesten/`, `regie/`, `land/`, `aanvoer/` and `torens/` hold the
+- `slarp/muziek/`, `babbel/`, `geesten/`, `regie/`, `land/`, `aanvoer/` and `torens/` hold the
   rules. They take and give numbers and use nothing of Godot, so they also
   compile to WebAssembly.
 - `slarp/natuur/` is the physics and `slarp/ballen/` the balls in it. They call
@@ -1121,8 +1213,8 @@ tools/bouw_slarp.sh           # only the build
 The build makes the libraries for macOS, Linux (x86-64 and ARM64) and Windows
 x86-64 in `addons/slarp/bin/`. Commit them with the sources, so that nobody needs
 Slarp to play or to work in the editor. Restart the editor to see a new build. It
-runs on a Mac with Apple silicon; it should also run on Linux, but that was not
-tried. The first run fetches the compiler at the commit named in
+runs on a Mac with Apple silicon and on Linux, and both make the same libraries. The
+first run fetches the compiler at the commit named in
 `tools/haal_slarp.sh` and builds it in `build/`. After you change that commit, run
 all tests.
 
@@ -1186,8 +1278,8 @@ GODOT=/path/to/godot tests/tweemaal.sh          # twice, and compare the logs
 `tests/alles.sh` builds the Slarp core if it changed, lets Godot import what is
 new, runs every test and prints a line as each one ends. The suite takes under a
 minute on a machine with nothing else to do, one test a second or so. The longest
-tests start first. No test waits for the wall clock, but for `muziekkamer` and
-`muziek_net`: they play real music of about half a minute, and the suite cannot be
+tests start first. No test waits for the wall clock, but for `muziekkamer`,
+`muziek_net` and `babbel_klank`: they play real music of about half a minute, and the suite cannot be
 faster than they are.
 
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
@@ -1336,18 +1428,28 @@ orchestra that only writes down what it is told:
   a flood and in a lull. `effecten_module.gd` checks that the effects then stay
   silent.
 
-`--muziek-verslag=FILE` writes what it counted. Three more run the real engine:
+`--muziek-verslag=FILE` writes what it counted.
+
+`tests/babbel_module.gd` checks the talking orchestra: a line that is said to its
+end, cut short, or whose speaker is freed; more talkers than fit; the same seed
+twice; the pieces in a level; a match that ends in the middle of a sentence.
+`tests/alles.sh` runs it twice. `babbel` has only the game's clock;
+`babbel_klank` has the real engine, and there the music must strike the same
+bars with and without a talker.
+
+More tests run the real engine:
 
 - `tests/muziekkamer_module.gd` presses the buttons of the music room while it
   plays, so it takes the seconds it takes (about 25). `--muziekkamer-stil`
-  tries the room with nothing to play on, and in a window
-  `--muziekkamer-shots=DIR` takes pictures.
+  tries the room with nothing to play on, `--muziekkamer-zonder` without the
+  module `muziek`, and in a window `--muziekkamer-shots=DIR` takes pictures.
 - `tests/muziek_net.sh` lets a host, a client and a late joiner play and
   compares the bars they played, once with a host that hears the music and once
   with a silent one. It takes about 27 seconds. On a very busy machine it can
   fail, because bars then arrive late; run it alone to be sure.
-- `tests/muziek_opname_module.gd` is not a test: it records a track (see "The
-  music").
+- `tests/muziek_opname_module.gd` and `tests/babbel_opname_module.gd` are not
+  tests: they record a track (see "The music") and talk (see "The orchestra
+  talks").
 
 None of them can hear. How a track sounds is judged in the music room.
 
@@ -1376,6 +1478,8 @@ the file.
   has now) and Stroe in 10 minutes, mostly by a small margin. Wiron and teams
   of more than one were not measured.
 - The sounds are synthesised.
+- The voices of the orchestra were set by measuring (pitch, loudness, how far the
+  vowels differ), not by ear. English words are read by the Dutch rules.
 - The tracks and sounds were written and measured (levels, timing, which parts
   play when), hardly listened to. The music room is the place to judge them.
 - A wave lands on its bar when the ebb is ten bars or longer. In a shorter ebb
