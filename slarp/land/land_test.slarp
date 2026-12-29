@@ -35,12 +35,15 @@
         (let [ok (with-line f points bytes (vec -20.0 0.0 0.0) (vec 20.0 0.0 0.0)
                    (Land.add-road! f (Array.unsafe-raw &row) 5 40.0 (Pointer.at Byte (Pointer.address points)) bytes (Numbers.data decks) 41))]
           (do (Numbers.free decks) ok)))))
-; A stream 4 wide and 1 deep along z, straight through the middle.
-(sig put-water (Fn [(Ref Land.Field)] Bool))
-(defn put-water [f]
+; A stream 4 wide and 1 deep, with banks of 2.
+(sig put-stream (Fn [(Ref Land.Field) Vec Vec] Bool))
+(defn put-stream [f a b]
   (let [row [4.0 1.0 2.0]]
-    (with-line f points bytes (vec 0.0 0.0 -20.0) (vec 0.0 0.0 20.0)
+    (with-line f points bytes a b
       (Land.add-water! f (Array.unsafe-raw &row) 3 40.0 (Pointer.at Byte (Pointer.address points)) bytes))))
+
+; Along z, straight through the middle.
+(defn put-water [f] (put-stream f (vec 0.0 0.0 -20.0) (vec 0.0 0.0 20.0)))
 
 (defmacro in-field [f body]
   `(let [p (Land.create) field (Pointer.get p 0) %f &field]
@@ -107,6 +110,22 @@
              (= (Numbers.length (Land.rise-of f 0)) 0)))))                    ; flat land lifts no road
 
 ; 40 by 40 metres in pieces of 16, with a hole of 20 by 20: 80 x 80 cells less 40 x 40.
+; Every point of the field, up to its right edge, with the distance to the stream
+; worked out one by one.
+(defn test-each-point-knows-how-far-the-water-is []
+  (in-field f
+    (let [a (vec -17.3 0.0 -9.1) b (vec 19.2 0.0 16.4) steps 0 wrong 0]
+      (do (lay-field f 0.0 0.0) (set! steps (* 40 (Land.per-metre f)))
+          (put-stream f a b) (Land.settle! f)
+          (for [gz 0 81]
+            (for [gx 0 81]
+              (let [here (vec (- (* (cast Float64 gx) 0.5) 20.0) 0.0 (- (* (cast Float64 gz) 0.5) 20.0)) far 1.0e30]
+                (do (for [i 0 (+ steps 1)]
+                      (let [p (blend &a &b (/ (cast Float64 i) (cast Float64 steps)))] (set! far (min far (distance-squared &p &here)))))
+                    (unless (near? (Land.height-at f @(Vec.x &here) @(Vec.z &here)) (- (smooth 2.0 4.0 (sqrt far)) 1.0))
+                      (set! wrong (+ wrong 1)))))))
+          (= wrong 0)))))
+
 (defn test-the-mesh-leaves-the-hole-open []
   (in-field f
     (do (lay-field f 20.0 16.0)

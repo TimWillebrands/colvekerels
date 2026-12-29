@@ -14,6 +14,8 @@
   (register tan (Fn [Float64] Float64))
   (register floor (Fn [Float64] Float64))
   (register ceil (Fn [Float64] Float64))
+  (register memcpy (Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)))    ; to, from, bytes
+  (register memmove (Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)))   ; the same, and they may overlap
   (def TAU 6.283185307179586)
 
   (defmacro sum [x :rest more] (if (empty? more) x `(+ %x (sum %@more))))
@@ -103,6 +105,11 @@
   (defmacro buffer [T n]
     `(Pointer.at %T (Pointer.address (alloc (Pointer.address (Pointer.add (Pointer.at %T 0) %n))))))
   (defn release [p] (dealloc (Pointer.at Byte (Pointer.address p))))
+  ; `copy`, memcpy or memmove, of n elements of T.
+  (defmacro copied [copy T to from n]
+    `(do (%copy (Pointer.at Byte (Pointer.address %to)) (Pointer.at Byte (Pointer.address %from))
+                (Pointer.address (Pointer.add (Pointer.at %T 0) %n)))
+         ()))
 
   ; (list-of Balls Ball) makes a module Balls for lists of a plain struct, each
   ; behind a (Ptr Balls.List). `at` gives a copy: `put!` it back after a change.
@@ -122,6 +129,15 @@
        (defn at [p i] (Pointer.get (data p) i))
        (sig put! (Fn [(Ptr List) Int %T] Unit))
        (defn put! [p i x] (Pointer.set! (data p) i x))
+       ; For a T that begins with its number, an Int: that of element i, and where
+       ; the one with number `id` is, or -1. They read nothing else of it.
+       (sig id-at (Fn [(Ptr List) Int] Int))
+       (defn id-at [p i] (Pointer.get (Pointer.at Int (Pointer.address (Pointer.add (data p) i))) 0))
+       (sig find (Fn [(Ptr List) Int] Int))
+       (defn find [p id]
+         (let [n (length p) i 0]
+           (do (while (and (< i n) (/= (id-at p i) id)) (set! i (+ i 1)))
+               (if (< i n) i -1))))
        (sig clear! (Fn [(Ptr List)] Unit))
        (defn clear! [p]
          (let [l (Pointer.get p 0)] (Pointer.set! p 0 (List.init @(List.data &l) 0 @(List.room &l)))))
@@ -130,7 +146,7 @@
          (let [l (Pointer.get p 0) n @(List.count &l) xs @(List.data &l)]
            (when (> room @(List.room &l))
              (let [new (buffer %T room)]
-               (do (for [i 0 n] (Pointer.set! new i (Pointer.get xs i)))
+               (do (copied memcpy %T new xs n)
                    (release xs)
                    (Pointer.set! p 0 (List.init new n room)))))))
        (sig push! (Fn [(Ptr List) %T] Unit))
@@ -152,7 +168,7 @@
        (sig cut! (Fn [(Ptr List) Int] Unit))
        (defn cut! [p at]
          (let [l (Pointer.get p 0) xs @(List.data &l) n (- @(List.count &l) 1)]
-           (do (for [i at n] (Pointer.set! xs i (Pointer.get xs (+ i 1))))
+           (do (copied memmove %T (Pointer.add xs at) (Pointer.add xs (+ at 1)) (- n at))
                (Pointer.set! p 0 (List.init xs n @(List.room &l))))))))
 
   (list-of Numbers Float64)

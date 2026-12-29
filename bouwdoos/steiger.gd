@@ -7,7 +7,7 @@ extends Path3D
 ## line. It is solid as one smooth strip.
 ##
 ## In group "dek" while `carries_road`: a `Pad` drawn over it takes the height of the deck
-## (`deck_at`), and the ground under it is left alone.
+## (`tops`), and the ground under it is left alone.
 
 const GROUP := &"dek"
 const MARK := &"bouwsel"
@@ -74,10 +74,27 @@ func carries(lane: int) -> bool:
 	return carries_road and (only_lane < 0 or lane == only_lane)
 
 
-## The height of the deck in the world above or under a point. NAN: not here.
-func deck_at(point: Vector3) -> float:
+## The height of the deck in the world above or under each of these points. NAN: not
+## there.
+func tops(points: PackedVector3Array) -> PackedFloat64Array:
+	var out := PackedFloat64Array()
+	out.resize(points.size())
+	out.fill(NAN)
 	var line := _world_line()
-	var at := Vector2(point.x, point.z)
+	if line.is_empty():
+		return out
+	var here := Rect2(line[0].x, line[0].z, 0.0, 0.0)
+	for point in line:
+		here = here.expand(Vector2(point.x, point.z))
+	here = here.grow(width * 0.5 + STEP)
+	for index in points.size():
+		var at := Vector2(points[index].x, points[index].z)
+		if here.has_point(at):
+			out[index] = _top_at(line, at)
+	return out
+
+
+func _top_at(line: PackedVector3Array, at: Vector2) -> float:
 	var best := width * 0.5 + 0.05
 	var top := NAN
 	for index in line.size() - 1:

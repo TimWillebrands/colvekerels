@@ -135,6 +135,21 @@ Test a thing at the lowest place where it can go wrong. Lower is faster:
 The tests in `slarp/regie/` play a whole defence and a whole attack, with spirits,
 without Godot. When a rule spans two parts, test it like that.
 
+## Speed
+
+Measure before you make a rule faster. In a match without a picture, the core's own
+code takes about 6% of the time and Jolt another 5%; the rest is Godot. `slarp asm
+slarp/spel.slarp`, linked with clang as a library, has the names of the functions,
+so that `sample` on a Mac shows where the time goes.
+
+- Do not copy a whole struct to look at its number: `find` and `id-at` of a list
+  (`slarp/basis.slarp`) read nothing else.
+- Vectors (SIMD) help in a long loop over a row of numbers. Ours are Float64, so
+  two at a time: `trace!` in `slarp/land/land.slarp` takes a quarter less time with
+  them. In a list of some tens of things they were slower than a plain loop.
+- A faster rule gives the same answers, to the last digit. Compare the ground of a
+  level, or a match that plays itself (`tests/speel_module.gd`), before and after.
+
 ## The physics
 
 `slarp/natuur/` is the physics of a match, with Jolt Physics below it. Jolt is a

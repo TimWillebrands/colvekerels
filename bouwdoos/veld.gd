@@ -393,7 +393,7 @@ func _line_of(path: Path3D) -> PackedByteArray:
 	return (global_transform.affine_inverse() * path.global_transform * points).to_byte_array()
 
 
-## Where a road runs over a deck (a bridge, a jetty: group "dek", `deck_at`):
+## Where a road runs over a deck (a bridge, a jetty: group "dek", `tops`):
 ## how high that lies above the drawn line, for every metre. -INF where there is
 ## none.
 func _decks_along(pad: Pad) -> PackedFloat64Array:
@@ -404,12 +404,14 @@ func _decks_along(pad: Pad) -> PackedFloat64Array:
 		return not deck.has_method(&"carries") or bool(deck.call(&"carries", pad.lane)))
 	if decks.is_empty():
 		return out
+	var points := PackedVector3Array()
 	for index in out.size():
-		var p := pad.global_transform * pad.curve.sample_baked(index, true)
-		for deck in decks:
-			var top: float = deck.call(&"deck_at", p)
-			if not is_nan(top):
-				out[index] = maxf(out[index], top - p.y)
+		points.append(pad.global_transform * pad.curve.sample_baked(index, true))
+	for deck in decks:
+		var tops: PackedFloat64Array = deck.call(&"tops", points)
+		for index in out.size():
+			if not is_nan(tops[index]):
+				out[index] = maxf(out[index], tops[index] - points[index].y)
 	return out
 
 

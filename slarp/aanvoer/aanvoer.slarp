@@ -171,22 +171,14 @@
     (let [i (struck-at s @(Struck.ball &stroke))]
       (if (< i 0) (Strokes.push! (of s strokes) stroke) (Strokes.put! (of s strokes) i stroke))))
   (sig struck-at (Fn [(Ref Supply) Int] Int))
-  (defn struck-at [s ball]
-    (let [found -1]
-      (do (for [i 0 (Strokes.length (of s strokes))]
-            (let [k (Strokes.at (of s strokes) i)] (when (= @(Struck.ball &k) ball) (set! found i))))
-          found)))
+  (defn struck-at [s ball] (Strokes.find (of s strokes) ball))
   (sig forget-struck! (Fn [(Ref Supply) Int] Unit))
   (defn forget-struck! [s ball] (let [i (struck-at s ball)] (when (>= i 0) (Strokes.cut! (of s strokes) i))))
 
   (sig tower-names (Fn [(Ref Supply)] (Ptr Byte)))
   (defn tower-names [s] (Tower.names))
   (sig mouth-at (Fn [(Ref Supply) Int] Int))
-  (defn mouth-at [s id]
-    (let [found -1]
-      (do (for [i 0 (Mouths.length (of s mouths))]
-            (let [m (Mouths.at (of s mouths) i)] (when (= (its &m id) id) (set! found i))))
-          found)))
+  (defn mouth-at [s id] (Mouths.find (of s mouths) id))
   ; Every tower there is, their rows behind each other. What is not in it, or
   ; not ready, is no mouth.
   (sig set-towers! (Fn [(Ref Supply) (Ptr Float64) Int] Bool))
@@ -437,14 +429,13 @@
     (let [l (of s rounds) reach (rule s round_metres)]
       (do (Numbers.clear! (of s events))
           (for [n 0 (/ count 4)]
-            (let [row (Pointer.add rows (* 4 n)) peer (cast Int (Pointer.get row 0)) at -1
+            (let [row (Pointer.add rows (* 4 n)) peer (cast Int (Pointer.get row 0)) at (Rounds.find l peer)
                   feet (vec (Pointer.get row 1) (Pointer.get row 2) (Pointer.get row 3)) until (+ (of s clock) (rule s round_seconds))]
               (when (<= (sqrt (distance-squared &feet (Supply.round-at s))) reach)
-                (do (for [i 0 (Rounds.length l)] (let [r (Rounds.at l i)] (when (= @(Round.peer &r) peer) (set! at i))))
-                    (if (>= at 0)
-                      (Rounds.put! l at (Round.init peer until))
-                      (do (Rounds.push! l (Round.init peer until))
-                          (tell! s QUICK (real peer) @(Bonus.voer_rondje (Supply.bonus s)) 0.0 0.0 0.0 0.0)))))))
+                (if (>= at 0)
+                  (Rounds.put! l at (Round.init peer until))
+                  (do (Rounds.push! l (Round.init peer until))
+                      (tell! s QUICK (real peer) @(Bonus.voer_rondje (Supply.bonus s)) 0.0 0.0 0.0 0.0))))))
           (of s events))))
   (sig end-rounds! (Fn [(Ref Supply) Float64] Unit))
   (defn end-rounds! [s now]

@@ -104,16 +104,13 @@
   (defn set-player! [w peer row count]
     (if (/= count (Player.field-count))
       false
-      (let [entry (PlayerBonus.init peer (Player.read row)) l (of w players) at -1]
-        (do (for [i 0 (Players.length l)] (let [p (Players.at l i)] (when (= @(PlayerBonus.peer &p) peer) (set! at i))))
-            (if (< at 0) (Players.push! l entry) (Players.put! l at entry))
+      (let [entry (PlayerBonus.init peer (Player.read row)) l (of w players) at (Players.find l peer)]
+        (do (if (< at 0) (Players.push! l entry) (Players.put! l at entry))
             true))))
   (sig player (Fn [(Ref Town) Int] Player))
   (defn player [w peer]
-    (let [found (Player.read nothing) l (of w players)]
-      (do (for [i 0 (Players.length l)]
-            (let [p (Players.at l i)] (when (= @(PlayerBonus.peer &p) peer) (set! found @(PlayerBonus.bonus &p)))))
-          found)))
+    (let [l (of w players) at (Players.find l peer)]
+      (if (< at 0) (Player.read nothing) (let [p (Players.at l at)] @(PlayerBonus.bonus &p)))))
   (sig kind-names (Fn [(Ref Town)] (Ptr Byte)))
   (defn kind-names [w] (Kind.names))
   ; Replaces the bonuses of kind i, or adds it when i is the number of kinds.
@@ -203,10 +200,7 @@
 
   ; Index of the tower with this id, or -1.
   (sig find (Fn [(Ref Town) Int] Int))
-  (defn find [w id]
-    (let [found -1]
-      (do (for [i 0 (Towers.length (of w towers))] (let [t (Towers.at (of w towers) i)] (when (= (its &t id) id) (set! found i))))
-          found)))
+  (defn find [w id] (Towers.find (of w towers) id))
   (sig birth-names (Fn [(Ref Town)] (Ptr Byte)))
   (defn birth-names [w] (Birth.names))
   ; False for a wrong row, an unknown kind or an id that is there already.
@@ -286,11 +280,7 @@
             (Spirits.push! (of w spirits)
               (Seen.init (cast Int (Pointer.get r 0)) (vec (Pointer.get r 1) (Pointer.get r 2) (Pointer.get r 3)) (Pointer.get r 4)))))))
   (sig spirit-at (Fn [(Ref Town) Int] Int))
-  (defn spirit-at [w id]
-    (let [found -1]
-      (do (for [i 0 (Spirits.length (of w spirits))]
-            (let [s (Spirits.at (of w spirits) i)] (when (= @(Seen.id &s) id) (set! found i))))
-          found)))
+  (defn spirit-at [w id] (Spirits.find (of w spirits) id))
   ; Where it is, or `other` when it is gone.
   (sig place-of (Fn [(Ref Town) Int (Ref Vec)] Vec))
   (defn place-of [w id other]

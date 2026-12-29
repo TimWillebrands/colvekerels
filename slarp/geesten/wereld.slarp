@@ -102,17 +102,15 @@
   (defn set-bonus! [w peer row count]
     (if (/= count (Bonus.field-count))
       false
-      (let [entry (PeerBonus.init peer (Bonus.read row)) at -1]
-        (do (for [i 0 (Bonuses.length (of w bonuses))]
-              (let [p (Bonuses.at (of w bonuses) i)] (when (= @(PeerBonus.peer &p) peer) (set! at i))))
-            (if (< at 0) (Bonuses.push! (of w bonuses) entry) (Bonuses.put! (of w bonuses) at entry))
+      (let [entry (PeerBonus.init peer (Bonus.read row)) at (Bonuses.find (of w bonuses) peer)]
+        (do (if (< at 0) (Bonuses.push! (of w bonuses) entry) (Bonuses.put! (of w bonuses) at entry))
             true))))
   (sig bonus-of (Fn [(Ref World) Int] Bonus))
   (defn bonus-of [w peer]
-    (let [found (Bonus.init 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)]
-      (do (for [i 0 (Bonuses.length (of w bonuses))]
-            (let [p (Bonuses.at (of w bonuses) i)] (when (= @(PeerBonus.peer &p) peer) (set! found @(PeerBonus.bonus &p)))))
-          found)))
+    (let [at (Bonuses.find (of w bonuses) peer)]
+      (if (< at 0)
+        (Bonus.init 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+        (let [p (Bonuses.at (of w bonuses) at)] @(PeerBonus.bonus &p)))))
 
   (sig forget-roads! (Fn [(Ref World)] Unit))
   (defn forget-roads! [w]
@@ -139,14 +137,11 @@
   ; Index of the spirit with this id, or -1.
   (sig find (Fn [(Ref World) Int] Int))
   (defn find [w id]
-    (let [xs (Spirits.data (of w spirits)) low 0 high (Spirits.length (of w spirits))]
+    (let [xs (of w spirits) low 0 high (Spirits.length (of w spirits))]
       (do (while (< low high)
             (let [middle (/ (+ low high) 2)]
-              (if (< (id-at xs middle) id) (set! low (+ middle 1)) (set! high middle))))
-          (if (and (< low (Spirits.length (of w spirits))) (= (id-at xs low) id)) low -1))))
-  ; Reads the id, the first field, without a copy of the whole spirit.
-  (sig id-at (Fn [(Ptr Spirit) Int] Int))
-  (defn id-at [xs i] (Pointer.get (Pointer.at Int (Pointer.address (Pointer.add xs i))) 0))
+              (if (< (Spirits.id-at xs middle) id) (set! low (+ middle 1)) (set! high middle))))
+          (if (and (< low (Spirits.length (of w spirits))) (= (Spirits.id-at xs low) id)) low -1))))
   (defn kind-of [w g] (Kinds.at (of w kinds) (its g kind)))
 
   ; The body's origin at this place on its road.
@@ -189,7 +184,7 @@
                 (Spirits.push! (of w spirits) g)
                 ; Ids go up, so only a late joiner has to move it to its place.
                 (set! i (- (Spirits.length (of w spirits)) 1))
-                (while (and (> i 0) (> (id-at (Spirits.data (of w spirits)) (- i 1)) id))
+                (while (and (> i 0) (> (Spirits.id-at (of w spirits) (- i 1)) id))
                   (do (Spirits.put! (of w spirits) i (Spirits.at (of w spirits) (- i 1)))
                       (Spirits.put! (of w spirits) (- i 1) g)
                       (set! i (- i 1))))
@@ -360,11 +355,7 @@
   ; --- balls -----------------------------------------------------------------
 
   (sig ball-at (Fn [(Ref World) Int] Int))
-  (defn ball-at [w id]
-    (let [found -1]
-      (do (for [i 0 (Balls.length (of w balls))]
-            (let [b (Balls.at (of w balls) i)] (when (= @(Ball.id &b) id) (set! found i))))
-          found)))
+  (defn ball-at [w id] (Balls.find (of w balls) id))
   ; Index of the ball; adds one that is new.
   (sig ball-in! (Fn [(Ref World) Int] Int))
   (defn ball-in! [w id]
