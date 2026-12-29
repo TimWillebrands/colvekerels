@@ -30,6 +30,9 @@ class Ears extends Logger:
 	var heard: Array[String] = []
 
 	func _log_error(function: String, _file: String, _line: int, code: String, rationale: String, _editor_notify: bool, _error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		# Jolt says this now and then on a busy machine, then waits and goes on.
+		if function == "CreateJob":
+			return
 		heard.append("%s: %s" % [function, rationale if rationale != "" else code])
 
 

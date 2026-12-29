@@ -25,6 +25,7 @@ extends "res://core/module.gd"
 ##   --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd
 ##   --korpshuis-alleen=NAME   one part: spullen, foet, kerel, ronde, pannen, oudste, erf,
 ##                             kapel, voer, spel, vallen, terug, vat
+##   --korpshuis-zonder=NAME   all parts but this one
 
 const Layers = preload("res://core/layers.gd")
 
@@ -104,8 +105,9 @@ func _run() -> void:
 	kolvers.set_local_brain(_brain)
 	_body = kolvers.local_kolver()
 	var only := str(ctx.args.get("korpshuis-alleen", ""))
+	var without := str(ctx.args.get("korpshuis-zonder", ""))
 	for part: Array in [["spullen", _check_things], ["foet", _check_foet], ["kerel", _check_kerel], ["ronde", _check_ronde], ["pannen", _check_surf], ["oudste", _check_oudste], ["erf", _check_yard], ["kapel", _check_chapel], ["voer", _check_feeding], ["spel", _check_games], ["vallen", _check_falls], ["terug", _check_way_back], ["vat", _check_barrel]]:
-		if only == "" or only == part[0]:
+		if (only == "" or only == part[0]) and without != part[0]:
 			await (part[1] as Callable).call()
 			print("[korpshuis] %s done, %d problems" % [part[0], _problems.size()])
 	for problem in _problems:

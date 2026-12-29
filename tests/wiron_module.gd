@@ -16,6 +16,9 @@ const SQUARES: Array[Vector2] = [Vector2(5, -1), Vector2(12, 0), Vector2(-20, -3
 const WATER: Array[Vector2] = [Vector2(-31, -42), Vector2(-31, -15), Vector2(-31, 9), Vector2(-12, 14), Vector2(-12, 22), Vector2(-45, 30), Vector2(-50, -20)]
 ## The match must last between these, in minutes.
 const LENGTH := Vector2(13.0, 22.0)
+## How many times as long a tick is while the whole match is played. No ball
+## flies in it, so nothing needs the short ones.
+const TEMPO := 4.0
 
 ## Places one can walk to: (x, z) -> the heights of the floors there.
 var _floors := {}
@@ -182,10 +185,11 @@ func _play() -> void:
 	var last := ""
 	var stolen := false
 	await _ticks(120)
+	Engine.time_scale = TEMPO
 	waves.request_next()
 	while waves.phase() not in [&"gewonnen", &"verloren"] and time < 60.0 * 30.0:
-		await _ticks(6)
-		time += 0.1
+		await _ticks(2)
+		time += TEMPO * 2.0 / Engine.physics_ticks_per_second
 		var now := "%s %d" % [waves.phase(), waves.wave()]
 		if now != last:
 			last = now
@@ -211,5 +215,5 @@ func _play() -> void:
 	_expect(waves.phase() == &"gewonnen", "the match ended as %s" % waves.phase())
 	_expect(stolen, "no spirit reached the Have")
 	_expect(time / 60.0 > LENGTH.x and time / 60.0 < LENGTH.y, "the match lasts %.1f minutes" % (time / 60.0))
-	await _ticks(60 * 12)
+	await _ticks(int(60 * 12 / TEMPO))
 	_expect(not ships[0].at_berth(), "the ships do not go after the win")
