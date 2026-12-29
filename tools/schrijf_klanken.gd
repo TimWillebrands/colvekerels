@@ -17,16 +17,16 @@ const DIR := "res://modules/muziek/klanken/"
 ## cents. What is not listed is the machine, and exact. The music box is a
 ## mechanism too, but its pins were set by hand.
 const PLAYERS := {
-	"strijkers": [11, -25, 0.08, 4], "tremolo": [10, -6, 0.06, 4], "cello": [11, -8, 0.09, 5], "viool": [11, -8, 0.1, 5],
-	"contrabas": [9, -2, 0.07, 4], "fluit": [10, -5, 0.09, 5], "hobo": [10, -4, 0.08, 4], "fagot": [10, -2, 0.08, 4],
-	"hoorn": [11, -12, 0.08, 5], "blokfluit": [9, -4, 0.04, 6], "koor": [12, -30, 0.07, 6], "orgel": [6, 0, 0, 0],
-	"klavecimbel": [8, 0, 0, 0], "speeldoos": [4, 0, 0, 0], "klokkenspel": [9, 0, 0.06, 0], "buisklokken": [9, 0, 0.06, 0],
-	"harp": [9, 0, 0.1, 2], "pizzicato": [9, 0, 0.08, 4], "luit": [9, 0, 0.1, 3], "cister": [8, 0, 0.09, 3],
-	"scheurgitaar_links": [5, 0, 0.04, 3], "scheurgitaar_rechts": [5, 0, 0.04, 3], "hakgitaar_links": [4, 0, 0.04, 2], "hakgitaar_rechts": [4, 0, 0.04, 2],
-	"sologitaar": [8, 3, 0.07, 4], "galmgitaar": [9, 0, 0.09, 3], "zweefgitaar": [10, -30, 0.06, 4], "basgitaar": [5, 3, 0.05, 2],
-	"pauken": [7, 0, 0.07, 3], "bastrom": [3, 0, 0.04, 4], "snaartrom": [4, 3, 0.07, 8], "tom": [5, 0, 0.07, 6],
-	"hihat": [4, 0, 0.08, 10], "hihat_open": [4, 0, 0.06, 8], "bekken": [5, 0, 0.05, 5], "china": [5, 0, 0.05, 5],
-	"ride": [4, 0, 0.08, 6], "tamboerijn": [7, 0, 0.08, 10],
+	"strijkers": [11, -25, 0.03, 4], "tremolo": [10, -6, 0.02, 4], "cello": [11, -8, 0.03, 5], "viool": [11, -8, 0.04, 5],
+	"contrabas": [9, -2, 0.02, 4], "fluit": [10, -5, 0.03, 5], "hobo": [10, -4, 0.03, 4], "fagot": [10, -2, 0.03, 4],
+	"hoorn": [11, -12, 0.03, 5], "blokfluit": [9, -4, 0.01, 6], "koor": [12, -30, 0.02, 6], "orgel": [6, 0, 0, 0],
+	"klavecimbel": [8, 0, 0, 0], "speeldoos": [4, 0, 0, 0], "klokkenspel": [9, 0, 0.02, 0], "buisklokken": [9, 0, 0.02, 0],
+	"harp": [9, 0, 0.04, 2], "pizzicato": [9, 0, 0.03, 4], "luit": [9, 0, 0.04, 3], "cister": [8, 0, 0.03, 3],
+	"scheurgitaar_links": [5, 0, 0.01, 3], "scheurgitaar_rechts": [5, 0, 0.01, 3], "hakgitaar_links": [4, 0, 0.02, 2], "hakgitaar_rechts": [4, 0, 0.02, 2],
+	"sologitaar": [8, 3, 0.02, 4], "galmgitaar": [9, 0, 0.02, 3], "zweefgitaar": [10, -30, 0.02, 4], "basgitaar": [5, 3, 0.02, 2],
+	"pauken": [7, 0, 0.02, 3], "bastrom": [3, 0, 0.01, 4], "snaartrom": [4, 3, 0.02, 8], "tom": [5, 0, 0.02, 6],
+	"hihat": [4, 0, 0.03, 10], "hihat_open": [4, 0, 0.02, 8], "bekken": [5, 0, 0.02, 5], "china": [5, 0, 0.02, 5],
+	"ride": [4, 0, 0.03, 6], "tamboerijn": [7, 0, 0.03, 10],
 }
 const HOUD := 0
 const LUS := 1

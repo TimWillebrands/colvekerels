@@ -612,6 +612,30 @@ are each player's own: they answer what that player sees. A host without
 sound (`--muziek=uit`, headless) conducts all the same, on a clock alone, so
 its guests hear music.
 
+**Who plays it.** Nobody strikes a note on the beat to the millisecond, and an
+orchestra that does sounds uncanny. So every instrument has a player, who drifts
+a little off the beat, hears it and comes back, within a beat and over whole
+phrases at once, each by themselves. Whoever hurries also plays louder; the
+first beat of a bar is a little firmer; a phrase swells and lies down; the tones
+of a chord do not fall quite together. The tempo gives too, and takes its time
+over the last bar of a phrase. The machine does none of that: a kick, a piston or
+a saw bass is dead on the beat, and as `madness` rises it drills whoever plays
+along with it. The more machine, the straighter the orchestra.
+
+| To change | In | Is |
+| --- | --- | --- |
+| A player | `Klank`, group Player | `loose` (how far off the beat, typically; 0 is a machine), `behind` (below 0 it comes in early, as a choir must to be on time), `touch` (how much the hand does to the loudness; nothing on an organ) and `cents` (how far off the pitch). The table `PLAYERS` in `tools/schrijf_klanken.gd` writes them. |
+| One part of a player | `Partij`, group Feel | `loose` and `wander` on top of the player's own, and `roll`, a chord from low to high. |
+| A whole track | `Stuk`, group Players | `human` (0 every note as it is written, 2 twice as loose) and `breath`, how far the tempo gives. |
+| All music, while it plays | `human` on `modules/muziek/muziek.tscn` | Over what the tracks say. In the music room it is the slider Speelhand. |
+
+A player strays 7 to 12 ms, a band player 3 to 5. A new instrument has 0: it is a
+machine until you say who plays it. The rule is `slarp/muziek/speler.slarp`. A
+deviation belongs to a player and a place in the music, so all peers hear the
+same performance, to the fraction of a tick. The players sound 45 ms behind the
+clock, or nobody could come in early at a bar line. The score in the music room
+shows the notes as written.
+
 Lines and patterns are written in one notation (`modules/muziek/patroon.gd`):
 
 ```
@@ -682,7 +706,8 @@ a track in one of the two. Add the `.tres` to `tracks` in
 
 Then listen. The music room (`Muziekkamer` in the menu, or
 `--ruleset=muziekkamer`) plays a track with nothing around it. By hand, the
-sliders Voortgang, Druk and Rust are the three numbers; otherwise one of
+sliders Voortgang, Druk and Rust are the three numbers (Speelhand is how human
+the players are, all the time); otherwise one of
 three made-up matches (calm, wrong in the middle, lost) sends the bus events
 of a real one, at up to four times the speed, with the clock of its ebbs. It
 shows the act (with `eb` behind it in a lull and `opmaat` in a run-up),
@@ -713,7 +738,7 @@ godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
 records a track to a WAV, with beside it a `.json` that says what played in
 every bar. `--muziek-plan=0.1:0.2:8,0.5:0.9:8` is the walk it takes: progress,
 pressure and bars per step (a fourth number is the rest); without it, every
-act calm, half and hard. `--muziek-getij=3:22:20` records a told match
+act calm, half and hard. `--muziek-speelhand=0` records it as it is written. `--muziek-getij=3:22:20` records a told match
 instead: three waves, floods of 22 seconds and ebbs of 20 with their clock,
 so the cadences, the lulls and the run-ups are in it, and the `.json` says
 when each flood began. Its `seconds` (of sound) beside `wall` (of the clock

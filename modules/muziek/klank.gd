@@ -93,9 +93,10 @@ enum Menging {
 ## How far behind the beat the player sits; below 0 ahead of it. What speaks
 ## slowly (a choir, a section of strings) has to come in early to be on time.
 @export_range(-35.0, 35.0, 0.5, "suffix:ms") var behind := 0.0
-## How much of its loudness a note gains or loses by the hand that plays it, on
-## top of what its part says (Partij.wander). 0 for what cannot play softer.
-@export_range(0.0, 0.3, 0.01) var touch := 0.0
+## How much of its velocity a note gains or loses by the hand that plays it, on
+## top of what its part says (Partij.wander): the two together 0.1 is typically
+## a decibel and a half. 0 for what cannot play softer.
+@export_range(0.0, 0.2, 0.01) var touch := 0.0
 ## How far off the pitch a note is, typically, in hundredths of a semitone. For a
 ## drum it is the spot that is hit. 0 for what cannot be off: keys, pipes, bells.
 @export_range(0.0, 30.0, 0.5, "suffix:cents") var cents := 0.0

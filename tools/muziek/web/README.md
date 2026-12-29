@@ -16,7 +16,8 @@ Its sources and license notices are under **Over dit stuk & bronnen**.
    `build/muziek-checks/bank` cache these conversions.
 3. Open the resulting HTML and press **Speel**. Change **Druk**, **Rust**
    and **Voortgang** while listening. The conductor reads them on the
-   next bar line. Phrase and act changes follow the score's own timing.
+   next bar line. **Speelhand** goes from a machine (0) to players twice as
+   loose as the track means them. Phrase and act changes follow the score's own timing.
    Check the other tracks, pause and resume, and stop to return to
    the opening preview. On **Klavier**, use the letter keys or tap the piano.
    **Partijen** mutes individual layers. **Gebeurtenissen** triggers a
