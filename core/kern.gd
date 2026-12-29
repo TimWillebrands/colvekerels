@@ -33,9 +33,11 @@ static func row(from: Variant, told: String) -> PackedFloat64Array:
 
 
 ## The other way round: what the core gave, by the names it has for that. They begin
-## at number `from` of the row.
+## at number `from` of the row. {} when it gave nothing.
 static func read(told: String, given: PackedFloat64Array, from: int = 0) -> Dictionary:
 	var values := {}
+	if given.is_empty():
+		return values
 	for key in names(told):
 		values[key] = given[from + values.size()]
 	return values

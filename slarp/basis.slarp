@@ -198,6 +198,9 @@
 
   (list-of Numbers Float64)
   (list-of Bytes Byte)
+  ; Puts the three numbers of a vector behind a list.
+  (sig say-vec! (Fn [(Ptr Numbers.List) (Ref Vec)] Unit))
+  (defn say-vec! [l v] (do (Numbers.push! l @(Vec.x v)) (Numbers.push! l @(Vec.y v)) (Numbers.push! l @(Vec.z v))))
 
   ; --- records from outside --------------------------------------------------
 

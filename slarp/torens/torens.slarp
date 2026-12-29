@@ -244,8 +244,6 @@
 
   ; --- events ----------------------------------------------------------------
 
-  (sig say-vec! (Fn [(Ptr Numbers.List) (Ref Vec)] Unit))
-  (defn say-vec! [l v] (do (Numbers.push! l @(Vec.x v)) (Numbers.push! l @(Vec.y v)) (Numbers.push! l @(Vec.z v))))
   ; One event: what, three whole numbers, a place (3) and three more. Beside each
   ; kind is what it fills in, in that order; a dot is unused.
   (sig tell! (Fn [(Ref Town) Int Int Int Int (Ref Vec) Float64 Float64 Float64] Unit))

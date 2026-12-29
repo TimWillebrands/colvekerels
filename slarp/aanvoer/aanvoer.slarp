@@ -245,9 +245,9 @@
   ; The same with three numbers and three places.
   (sig tell-places! (Fn [(Ref Supply) Int Float64 Float64 Float64 (Ref Vec) (Ref Vec) (Ref Vec)] Unit))
   (defn tell-places! [s what a b c p q r]
-    (let [l (of s events) place (fn [v] (do (Numbers.push! l @(Vec.x v)) (Numbers.push! l @(Vec.y v)) (Numbers.push! l @(Vec.z v))))]
+    (let [l (of s events)]
       (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l a) (Numbers.push! l b) (Numbers.push! l c)
-          (place p) (place q) (place r))))
+          (say-vec! l p) (say-vec! l q) (say-vec! l r))))
   (def TOWERS 0)       ; ?                        which towers are there: `set-towers!`; tell the veins again too
   (def GIVE 1)         ; vein                     it gives a ball: `drop-at`, and `gave!` when it lies there
   (def TAKE 2)         ; ball                     remove it
@@ -516,7 +516,7 @@
       (do (Numbers.clear! l)
           (for [i 0 (+ PIECES 1)]
             (let [p (Worp.point &from &velocity (/ (* seconds (real i)) (real PIECES)) damp gravity)]
-              (do (Numbers.push! l @(Vec.x &p)) (Numbers.push! l @(Vec.y &p)) (Numbers.push! l @(Vec.z &p)))))
+              (say-vec! l &p)))
           l)))
   ; The answer to a LOOK in a tick: the seconds of the clear flight, or -1.
   (sig looked! (Fn [(Ref Supply) Int Int Float64] Unit))

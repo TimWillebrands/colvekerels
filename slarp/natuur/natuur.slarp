@@ -640,23 +640,22 @@
   (sig flight (Fn [(Ref (World a)) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
   (defn flight [w x y z vx vy vz radius damp far long dt]
     (let [out (of w out) one (of w one) at (vec x y z) v (vec vx vy vz) way 0.0 time 0.0 flies true
-          keeps (max 0.0 (- 1.0 (* (+ (of w linear) damp) dt)))
-          say (fn [p] (do (Numbers.push! out @(Vec.x p)) (Numbers.push! out @(Vec.y p)) (Numbers.push! out @(Vec.z p))))]
+          keeps (max 0.0 (- 1.0 (* (+ (of w linear) damp) dt)))]
       (do (Numbers.clear! out)
           (for [i 0 7] (Numbers.push! out (if (= i 0) -1.0 0.0)))
-          (say &at)
+          (say-vec! out &at)
           (while (all flies (< way far) (< time long))
             (do (set! v (raised &(times &v keeps) (- 0.0 (* (of w gravity) dt))))
                 (let [next (plus &at &(times &v dt))]
                   (do (Numbers.clear! one)
                       (if (ray! w &(raised &at (- 0.0 radius)) &(raised &next (- 0.0 radius)) WORLD one)
                         (do (for [i 0 7] (Numbers.put! out i (Numbers.at one i)))
-                            (say &(vec (Numbers.at one 1) (+ (Numbers.at one 2) radius) (Numbers.at one 3)))
+                            (say-vec! out &(vec (Numbers.at one 1) (+ (Numbers.at one 2) radius) (Numbers.at one 3)))
                             (set! flies false))
                         (do (set! way (+ way (sqrt (distance-squared &at &next))))
                             (set! time (+ time dt))
                             (set! at next)
-                            (say &at)))))))
+                            (say-vec! out &at)))))))
           out)))
 
   ; --- a world ---------------------------------------------------------------
