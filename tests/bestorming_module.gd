@@ -43,6 +43,7 @@ func _run() -> void:
 	director.set(&"sortie_seconds", 6.0)
 	director.set(&"stagger_seconds", 1.0)
 	director.set(&"rest_seconds", 2.0)
+	await _wait(0.1)  # it counts from the next tick
 
 	_check(waves.kind() == &"bestorming" and waves.wave_count() == 3, "two nests and a heart: %d" % waves.wave_count())
 	var targets: Array = waves.targets()
@@ -88,7 +89,7 @@ func _run() -> void:
 
 
 func _mob(waves: Object, index: int) -> int:
-	return int((waves.get("_nests") as Array)[index].mob)
+	return waves.targets()[index]["id"]
 
 
 func _wait(seconds: float) -> void:

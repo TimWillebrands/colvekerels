@@ -103,8 +103,8 @@ func numbers() -> Array:
 	}
 	var line := _line()
 	var step := curve.get_baked_length() / (line.size() - 1) if line.size() > 1 else 0.0
-	return [_kind(), Kern.row(place, Kern.names(_form.place_names())),
-			Kern.row(self, Kern.names(_form.form_names(_kind()))), line.to_byte_array(), step]
+	return [_kind(), Kern.row(place, _form.place_names()),
+			Kern.row(self, _form.form_names(_kind())), line.to_byte_array(), step]
 
 
 ## True when it is firm and the point lies on it, seen from above.

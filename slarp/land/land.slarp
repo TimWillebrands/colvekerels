@@ -380,7 +380,4 @@
                         (put (+ n 3) (+ a 1)) (put (+ n 4) (+ c 1)) (put (+ n 5) c)
                         (set! n (+ n 6))))))))
           (Bytes.resize! out (* 4 n))
-          out)))
-
-  (export-all land_ create destroy rule-names road-names water-names lay-out! lay! per-metre
-    add-road! add-water! settle! rise-of height-at height-map blocks vertices normals colours triangles))
+          out))))

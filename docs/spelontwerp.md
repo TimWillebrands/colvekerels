@@ -161,7 +161,7 @@ The header of each module is the full contract. This is what is new.
 
 | Service | Module | New |
 | --- | --- | --- |
-| `waves` | golven or bestorming | `lives()`, `lives_max()`, `lives_words()` -> {one, many, icon}, `kind()` -> `&"verdediging"` or `&"bestorming"`, `targets()` -> [{label, hp, hp_max, pos, down, heart, open, asleep}] |
+| `waves` | golven or bestorming | `lives()`, `lives_max()`, `lives_words()` -> {one, many, icon}, `kind()` -> `&"verdediging"` or `&"bestorming"`, `targets()` -> [{label, id, hp, hp_max, pos, down, heart, open, asleep}] |
 | `towers` | torens | `feed(id, stof, shots, by, metres)` (host) -> taken, `hungry()`, `sleep(id, seconds)` (host), `info()` adds `stof`, `load`, `load_max`, `asleep` |
 | `supply` | aanvoer | `stoffen()` -> [{id, label, colour, icon}], `veins()`, `stof_of(ball)` |
 | `balls` | ballen | `ball_kind(id)` |

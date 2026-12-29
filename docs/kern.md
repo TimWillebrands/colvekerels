@@ -44,6 +44,8 @@ decision belongs in the core.
    names, so nobody counts places in a row.
 7. **Parts do not know each other.** Waves and spirits meet in whoever stands
    above them: the modules in the game, a test in Slarp, later a match in Slarp.
+   What two parts have in common is a part below them, as `Regie` is below both
+   directors. It is written once, also on the side of the shell.
 8. **The host decides.** Clients get its packets or its state and work out only
    what they show between two of them.
 9. **There is no second version.** The library is part of the game on every
@@ -51,16 +53,21 @@ decision belongs in the core.
 
 ## What a part looks like
 
-A part is a folder in `slarp/` with one state that the shell owns: `Wereld` (the
-spirits), `Golven` (the waves), `Land` (the ground), `Sessie` (the music). It
+A part has one state that the shell owns: `Wereld` (the spirits), `Golven` (a
+defence), `Bestorming` (an attack), `Land` (the ground), `Sessie` (the music). It
 has four kinds of functions:
 
-| | | Waves | Ground |
+| | | A director | Ground |
 | --- | --- | --- | --- |
-| **Tell** | the numbers of the editor | `set-rules!`, `add-wave!` | `lay-out!`, `lay!`, `add-road!` |
+| **Tell** | the numbers of the editor | `set-rules!`, `add-wave!`, `set-players!` | `lay-out!`, `lay!`, `add-road!` |
 | **Do** | time or a deed goes by; gives events | `step!`, `next!`, `leaked!` | `settle!` |
 | **Ask** | changes nothing | `phase-now`, `preview` | `height-at`, `vertices` |
 | **Follow** | on a client | `receive!`, `wait!` | |
+
+Numbers are told once a tick, so what changes in the inspector counts from the next
+one. A deed takes only what is new about it: `leaked!` a spirit and its lives, not
+how many play. When a deed changed something that every peer has to know, its last
+event is STATE, once; the shell then sends what `state-of` gives.
 
 Keep the door narrow. One `settle!` that does the roads, the wear and the water in
 the right order is better than five calls whose order the shell must know. Do not
@@ -69,11 +76,29 @@ call the core for every point of a field or every spirit: give and take rows.
 On the other side `core/kern.gd` makes a part and fills its rows:
 
 ```gdscript
-var _core := Kern.make(&"SlarpWaves")
+var _core := Kern.make(&"SlarpMobs")
 
 func _tell_rules() -> void:
-	_core.set_rules(Kern.row(self, Kern.names(_core.rule_names())))
+	_core.set_rules(Kern.row(self, _core.rule_names()))
 ```
+
+The music is the one part that takes its rows in a fixed order. The same tables go
+to the player in the browser (`tools/muziek/`), which knows no names.
+
+### Two parts that share most of what they are
+
+The directors show how. `Regie.Match` is a type with a hole, `(Match own)`: lives,
+phase, clock and what is still to come, and in `own` what only this director has.
+The functions of `Regie` work for any `own`, so the bridge binds the same ones to
+both classes: `director` in `slarp/spel.slarp` lists them once.
+
+| | Both | Defence | Attack |
+| --- | --- | --- | --- |
+| Core, `slarp/regie/` | `regie.slarp` | `golven.slarp` | `bestorming.slarp` |
+| Shell | `modules/golven/regie.gd` | `golven.gd` extends it | `modules/bestorming/bestorming.gd` extends it |
+| Numbers | `Regie.Rules` | `Golven.Pace` | `Bestorming.Pace`, `Bestorming.Place` |
+
+A third kind of match, a race or a siege with waves, is a third `own`.
 
 ## Moving a system into the core
 
@@ -95,26 +120,24 @@ Test a thing at the lowest place where it can go wrong. Lower is faster:
 | Where | Takes about | Tests |
 | --- | --- | --- |
 | `slarp check FILE` | 0.05 s | Does it compile |
-| `tools/bouw_slarp.sh --toets` | 0.3 s | The rules, up to a whole match of waves and spirits |
+| `tools/bouw_slarp.sh --toets` | 0.5 s | The rules, up to a whole match with spirits |
 | `tests/alles.sh NAME` | 1 s | One module in Godot: does the shell tell and do the right things |
 | `tests/alles.sh` | under a minute | The game: physics, network, levels, music |
 
-`slarp/golven/golven_test.slarp` plays a match to its end without Godot. When a
-rule spans two parts, test it like that.
+The tests in `slarp/regie/` play a whole defence and a whole attack, with spirits,
+without Godot. When a rule spans two parts, test it like that.
 
 ## What is in it, and what comes next
 
-In the core: the music's conductor, the spirits, the waves of a defence and the
+In the core: the music's conductor, the spirits, both match directors and the
 ground of a level. In this order the rest would give the most:
 
-1. **`bestorming`**, the attack. No physics in it, and its lives, its schedule and
-   its scaling for more players are the same rules as those of the waves.
-2. **`aanvoer`**, the supply. Of all GDScript it takes the most time in a tick.
-3. **`torens`**: choosing a target, loading and damage. Placing a tower asks the
+1. **`aanvoer`**, the supply. Of all GDScript it takes the most time in a tick.
+2. **`torens`**: choosing a target, loading and damage. Placing a tower asks the
    physics and stays.
-4. **`aanwas`** and **`schatkist`**: experience, the web, the purse. Nearly
+3. **`aanwas`** and **`schatkist`**: experience, the web, the purse. Nearly
    without Godot already.
-5. **`streken`**, the tricks of the spirits.
+4. **`streken`**, the tricks of the spirits.
 
 The movement of the kolvers and the flight of the balls lean on Jolt. They come
 last, together with the choice of what replaces it.

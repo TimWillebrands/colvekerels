@@ -1,0 +1,225 @@
+; tools/bouw_slarp.sh runs these before every build. The last ones play a whole
+; attack, director and spirits together, as the modules of the game join them.
+(include "../basis.slarp")
+(include "bestorming.slarp")
+(include "toets.slarp")
+(include "../geesten/wereld.slarp")
+
+(use Basis Toets)
+
+; Three nests on lanes 0 to 2 and a heart on lane 3. One is awake, and one more
+; for each that falls. A nest sends 2 spirits, one that got further 4, every 10
+; seconds; the finale is 3 on lane 1 and 2 on lane 2. A rest is 8 seconds.
+(sig set-up (Fn [(Ref (Regie.Match Bestorming.Attack))] Bool))
+(defn set-up [m]
+  (let [rules [1.0 2.0 0.5 0.2 3.0] pace [10.0 4.0 1.0 1.0 1.0 20.0 0.6 8.0 0.25 90.0 0.7]
+        nests [0.0 0.0 1.0  1.0 0.0 2.0  2.0 0.0 1.0  3.0 1.0 3.0]
+        light [0.0 2.0 0.5 0.0 0.0] heavy [0.0 4.0 0.5 0.0 0.0] finale [1.0 3.0 1.0 0.0 1.0  1.0 2.0 1.0 0.0 2.0]]
+    (all (Regie.set-rules! m (Array.unsafe-raw &rules) 5) (Bestorming.set-pace! m (Array.unsafe-raw &pace) 11)
+         (Regie.add-wave! m 1.0 (Array.unsafe-raw &light) 5) (Regie.add-wave! m 1.0 (Array.unsafe-raw &heavy) 5)
+         (Regie.add-wave! m 1.0 (Array.unsafe-raw &finale) 10)
+         (Bestorming.set-nests! m (Array.unsafe-raw &nests) 12) (Regie.set-lives! m 5))))
+(defmacro in-match [m body] `(in-state %m Bestorming.create Bestorming.destroy %body))
+
+; Nest i becomes spirit 100 + i.
+(sig stand (Fn [(Ref (Regie.Match Bestorming.Attack))] Unit))
+(defn stand [m] (do (Bestorming.step! m 0.0 0) (for [i 0 4] (Bestorming.stood! m i (+ 100 i)))))
+; Lets time go by, in steps of 0.1. Gives how many spirits came on this lane, or
+; on any for -1.
+(sig came-in (Fn [(Ref (Regie.Match Bestorming.Attack)) Float64 Int] Int))
+(defn came-in [m seconds lane]
+  (let [came 0]
+    (do (for [tick 0 (rounded (* seconds 10.0))]
+          (let [events (Bestorming.step! m 0.1 4)]
+            (for [i 0 (/ (Numbers.length events) 4)]
+              (when (and (= (Numbers.at events (* 4 i)) (cast Float64 Regie.SPAWN))
+                         (or (< lane 0) (= (Numbers.at events (+ 2 (* 4 i))) (cast Float64 lane))))
+                (set! came (+ came 1))))))
+        came)))
+; Number n, from 0, of what `nests-now` says of nest i: spirit, down, open, asleep.
+(sig seen (Fn [(Ref (Regie.Match Bestorming.Attack)) Int Int] Int))
+(defn seen [m i n] (cast Int (Numbers.at (Bestorming.nests-now m) (+ (* 4 i) n))))
+(def DOWN 1) (def OPEN 2) (def ASLEEP 3)
+
+(defn test-a-wrong-row-is-refused []
+  (in-match m
+    (let [row [1.0 2.0]]
+      (all (not (Bestorming.set-pace! m (Array.unsafe-raw &row) 2)) (not (Bestorming.set-nests! m (Array.unsafe-raw &row) 2))
+           (not (Bestorming.receive! m (Array.unsafe-raw &row) 2))))))
+
+(defn test-the-nests-stand-before-it-begins []
+  (in-match m
+    (do (set-up m) (Regie.set-players! m 9 2.0)
+        (let [events (Bestorming.step! m 0.1 0) stands (count-of events Regie.STAND) sleepers (count-of events Regie.SLEEPERS)
+              ; 0.7 tougher for each player more, never for more than three
+              hp (told-nth events Regie.STAND 2) states (count-of events Regie.STATE)]
+          (do (for [i 0 4] (Bestorming.stood! m i (+ 100 i)))
+              (let [later (Bestorming.step! m 60.0 4) shield (told later Regie.SHIELD) factor (told-nth later Regie.SHIELD 2)]
+                (all (= stands 4) (= sleepers 1) (= states 1) (near? hp 4.8) (= (count-of later Regie.STAND) 0)
+                     (near? shield 103.0) (near? factor 0.25) (= (Regie.phase-now m) Regie.WAITS))))))))
+
+(defn test-only-who-is-awake-sends []
+  (in-match m
+    (do (set-up m) (stand m) (Bestorming.next! m)
+        (let [shown (Numbers.at (Bestorming.preview m) 1) first (came-in m 9.0 -1) second (came-in m 10.0 0) more (came-in m 20.0 -1)]
+          (all (near? shown 2.0) (= first 2) (= second 4) (= more 8) (= (seen m 0 ASLEEP) 0) (= (seen m 1 ASLEEP) 1) (= (seen m 3 ASLEEP) 0))))))
+
+; The first hit begins the attack, and who is struck wakes up. The others only
+; have to hear of it when it changes something.
+(defn test-a-hit-wakes-a-nest []
+  (in-match m
+    (do (set-up m) (stand m)
+        (let [nobody (Numbers.length (Bestorming.hit! m 7)) begun (count-of (Bestorming.hit! m 102) Regie.STATE)
+              again (count-of (Bestorming.hit! m 102) Regie.STATE) other (count-of (Bestorming.hit! m 101) Regie.STATE)
+              awake (count-of (Bestorming.hit! m 100) Regie.STATE)]
+          (all (= nobody 0) (= begun 1) (= again 0) (= other 1) (= awake 0) (= (Regie.phase-now m) Regie.FLOOD)
+               (= (seen m 1 ASLEEP) 0) (= (came-in m 9.0 2) 2))))))
+
+; No new file while there is no room; soon after there is.
+(defn test-a-full-road-gets-no-more []
+  (in-match m
+    (do (set-up m) (stand m) (Bestorming.hit! m 101)
+        (Bestorming.step! m 0.1 21)
+        (let [none (Regie.to-come m)]
+          (do (Bestorming.step! m 3.4 20) (Bestorming.step! m 0.2 20)
+              (let [two (Regie.to-come m)]
+                ; nest 1 finds 19, one that comes now and one that is still to come
+                (do (Bestorming.step! m 0.4 19)
+                    (all (= none 0) (= two 2) (= (Regie.to-come m) 1)))))))))
+
+(defn test-a-broken-nest-gives-rest []
+  (in-match m
+    (do (set-up m) (stand m) (Bestorming.next! m)
+        (Bestorming.step! m 0.1 4)                                          ; two are on their way
+        (let [events (Bestorming.died! m 100) left (told-nth events Regie.BROKEN 2) number (told events Regie.CLEARED)
+              paid (told events Regie.PAY) flawless (told-nth events Regie.CLEARED 3)
+              rest (all (= (Regie.phase-now m) Regie.EBB) (near? (Regie.seconds-left m) 8.0) (= (Regie.to-come m) 0))
+              twice (Numbers.length (Bestorming.died! m 100))]
+          (do (Bestorming.step! m 3.0 3)
+              (let [early (told (Bestorming.next! m) Regie.PAY)]
+                (all (near? left 3.0) (near? number 1.0) (near? paid 90.0) (near? flawless 1.0) rest (= twice 0) (near? early 10.0)
+                     (= (Bestorming.wave-now m) 2) (= (seen m 0 DOWN) 1) (= (seen m 1 ASLEEP) 0) (= (seen m 2 ASLEEP) 1)
+                     (= (came-in m 9.0 1) 4))))))))                         ; and the next sends heavier files
+
+; Broken before anyone began: that begins it, and the others keep their turn.
+(defn test-the-first-blow-may-break-one []
+  (in-match m
+    (do (set-up m) (stand m) (Bestorming.died! m 100)
+        (let [rest (Regie.phase-now m) early (came-in m 11.5 -1)]
+          (all (= rest Regie.EBB) (= early 0) (> (came-in m 1.0 1) 0))))))
+
+; The heart opens when it is all that stands. Its finale comes after the rest,
+; on lanes of its own, and is tougher because it is late.
+(defn test-the-heart-comes-last []
+  (in-match m
+    (do (set-up m) (stand m) (Bestorming.next! m)
+        (Bestorming.died! m 100) (Bestorming.died! m 101)
+        (let [shut (seen m 3 OPEN) before (Numbers.at (Bestorming.preview m) 1) events (Bestorming.died! m 102) factor (told-nth events Regie.SHIELD 2)
+              shown (Numbers.length (Bestorming.preview m)) many (Numbers.at (Bestorming.preview m) 1)
+              quiet (came-in m 7.8 -1) one (came-in m 3.0 1) own (came-in m 9.0 3)
+              won (Bestorming.died! m 103)]
+          (all (= shut 0) (near? before 4.0) (near? factor 1.0) (= (seen m 3 OPEN) 1) (= shown 2) (near? many 5.0)
+               (= quiet 0) (= one 3) (= own 4)
+               (= (count-of won Regie.SWEEP) 1) (= (count-of won Regie.STATE) 1) (= (Regie.phase-now m) Regie.WON)
+               (= (Bestorming.wave-now m) 4) (= (Numbers.length (Bestorming.next! m)) 0)
+               ; and again from the start
+               (do (Bestorming.restart! m 5) (stand m) (= (seen m 3 OPEN) 0))
+               (do (for [i 0 3] (Bestorming.died! m (+ 100 i))) (= (came-in m 11.0 1) 3)))))))
+(defn test-later-is-tougher []
+  (in-match m
+    (do (set-up m) (stand m) (Bestorming.next! m)
+        (Bestorming.step! m 96.4 99) (Bestorming.step! m 3.6 0)              ; no room, and then there is
+        (near? (told-nth (Bestorming.step! m 0.0 0) Regie.SPAWN 3) 2.0))))
+
+(defn test-starting-over-puts-all-back []
+  (in-match m
+    (do (set-up m) (stand m) (Bestorming.hit! m 101) (Bestorming.died! m 100)
+        (let [lost (Bestorming.leaked! m 7 9) gone (told-nth lost Regie.LIFE-LOST 3) over (Regie.phase-now m)
+              dead (Numbers.length (Bestorming.died! m 101)) reset (count-of (Bestorming.restart! m 6) Regie.RESET)]
+          (all (near? gone 5.0) (= over Regie.LOST) (= dead 0) (= reset 1) (= (Regie.phase-now m) Regie.WAITS) (= (Regie.lives-left m) 6)
+               (= (seen m 0 DOWN) 0) (= (seen m 1 ASLEEP) 1) (= (count-of (Bestorming.step! m 0.1 0) Regie.STAND) 4))))))
+
+(defn test-a-client-follows []
+  (in-match host
+    (in-match client
+      (do (set-up host) (set-up client) (stand host) (Bestorming.next! host) (Bestorming.hit! host 102) (Bestorming.died! host 100)
+          (let [state (Bestorming.state-of host)] (Bestorming.receive! client (Numbers.data state) (Numbers.length state)))
+          (Regie.wait! client 3.0)
+          (all (= (Regie.phase-now client) Regie.EBB) (= (Bestorming.wave-now client) 2) (near? (Regie.seconds-left client) 5.0)
+               (= (seen client 0 DOWN) 1) (= (seen client 1 0) 101) (= (seen client 2 ASLEEP) 0))))))
+
+; --- the attack and the spirits together ---------------------------------------
+
+; An attack of 60 ticks a second. Every road is 40 metres straight, side by side.
+; A player strikes `bite` from what stands, the first nest first, four times a
+; second, and tries the heart at the start. Gives the match as it ended.
+(deftype Played [phase Int lives Int seconds Float64 came Int guarded Bool])
+(sig play (Fn [Float64] Played))
+(defn play [bite]
+  (let [p (Bestorming.create) match (Pointer.get p 0) m &match q (Wereld.create) world (Pointer.get q 0) w &world
+        rules [0.3 4.0 1.0 0.45 0.012 0.004 0.3 0.16  3.5 0.6 0.3 6.0 3.0 0.3
+               4.0 0.5 2.5 6.0 0.5 8.0 14.0 24.0  3.5 4.0 0.12 4.0 0.22 0.4 1.0 9.8]
+        kind [2.0 60.0 0.0 1.0 140.0 40.0 4.0  0.0 0.0 0.35 0.0 0.0]
+        ticks 0 guarded false dt (/ 1.0 60.0) todo (Numbers.make 8)
+        born-so-far (Numbers.make 256)                              ; does it stand? for each; an id is a place in it
+        born (fn [kind lane at hp stands]
+               (let [id (Numbers.length born-so-far)
+                     row [(cast Float64 id) kind lane at 0.0 hp hp 0.0 stands 0.0 0.0 0.0 0.0 0.0 0.5 0.9 0.0 1.8]]
+                 (do (Numbers.push! born-so-far stands) (Wereld.add! w (Array.unsafe-raw &row) (Array.length &row)) id)))
+        ; does what the director says; `todo` because `stood!` may come between
+        obey (fn [events]
+               (do (Numbers.clear! todo)
+                   (for [i 0 (Numbers.length events)] (Numbers.push! todo (Numbers.at events i)))
+                   (for [i 0 (/ (Numbers.length todo) 4)]
+                     (let [what (cast Int (Numbers.at todo (* 4 i))) a (Numbers.at todo (+ 1 (* 4 i)))
+                           b (Numbers.at todo (+ 2 (* 4 i))) c (Numbers.at todo (+ 3 (* 4 i)))]
+                       (cond (= what Regie.SPAWN) (do (born a b 0.0 (* 100.0 c) 0.0) ())
+                             (= what Regie.STAND) (Bestorming.stood! m (cast Int a) (born 0.0 a 3.0 (* 500.0 b) 1.0))
+                             (= what Regie.SHIELD) (Wereld.shield! w (cast Int a) b c)
+                             ())))))
+        fates (Numbers.make 8) and-so @&obey
+        pass-on (fn [events]
+                  (do (Numbers.clear! fates)
+                      (for [i 0 (/ (Numbers.length events) 12)]
+                        (let [what (cast Int (Numbers.at events (* 12 i)))]
+                          (when (or (= what Wereld.DIED) (= what Wereld.LEAKED))
+                            (do (Numbers.push! fates (cast Float64 what)) (Numbers.push! fates (Numbers.at events (+ 1 (* 12 i))))))))
+                      (for [i 0 (/ (Numbers.length fates) 2)]
+                        (let [id (cast Int (Numbers.at fates (+ 1 (* 2 i))))]
+                          (do (Wereld.remove! w id)
+                              (and-so (if (= (Numbers.at fates (* 2 i)) (cast Float64 Wereld.LEAKED)) (Bestorming.leaked! m id 1) (Bestorming.died! m id))))))))]
+    (do (set-up m)
+        (Wereld.set-rules! w (Array.unsafe-raw &rules) (Array.length &rules))
+        (Wereld.set-kind! w 0 (Array.unsafe-raw &kind) (Array.length &kind))
+        (Wereld.set-kind! w 1 (Array.unsafe-raw &kind) (Array.length &kind))
+        (for [lane 0 4]
+          (let [x (* 20.0 (cast Float64 lane)) road [x 0.0 0.0  x 0.0 20.0  x 0.0 40.0]]
+            (Wereld.add-road! w lane 4.0 40.0 false (Array.unsafe-raw &road) 9)))
+        (while (all (/= (Regie.phase-now m) Regie.WON) (/= (Regie.phase-now m) Regie.LOST) (< ticks 36000))
+          (do (obey (Bestorming.step! m dt 0))
+              (pass-on (Wereld.step! w dt))
+              (when (= ticks 10)                                            ; the shut heart takes a quarter
+                (let [heart (seen m 3 0) before (Wereld.hp-of w heart)]
+                  (do (Wereld.damage! w heart 100.0 1 0 false false 0.0 0.0 0.0)
+                      (set! guarded (near? (- before (Wereld.hp-of w heart)) 25.0))
+                      (obey (Bestorming.hit! m (seen m 0 0))))))
+              (when (all (> ticks 10) (= (mod ticks 15) 0))
+                (let [i 0]
+                  (do (while (and (< i 3) (= (seen m i DOWN) 1)) (set! i (+ i 1)))
+                      (let [target (seen m i 0) events (Wereld.damage! w target bite 1 0 false false 0.0 0.0 0.0)]
+                        (do (pass-on events) (obey (Bestorming.hit! m target)))))))
+              (set! ticks (+ ticks 1))))
+        (let [end (Played.init (Regie.phase-now m) (Regie.lives-left m) (* dt (cast Float64 ticks)) (- (Numbers.length born-so-far) 4) guarded)]
+          (do (Numbers.free todo) (Numbers.free fates) (Numbers.free born-so-far)
+              (Pointer.set! p 0 match) (Bestorming.destroy p) (Pointer.set! q 0 world) (Wereld.destroy q)
+              end)))))
+
+; They strike on through the rests, so the camp falls in 23 seconds. Only the two
+; of the first file get to the end of their road before that.
+(defn test-strong-players-break-the-camp []
+  (let [end (play 40.0)]
+    (all (= @(Played.phase &end) Regie.WON) (= @(Played.lives &end) 3) (> @(Played.came &end) 2) @(Played.guarded &end)
+         (> @(Played.seconds &end) 20.0) (< @(Played.seconds &end) 26.0))))
+; Who strikes too softly sees the spirits get through.
+(defn test-weak-players-lose []
+  (let [end (play 1.0)] (all (= @(Played.phase &end) Regie.LOST) (= @(Played.lives &end) 0))))

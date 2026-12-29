@@ -755,9 +755,9 @@ addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
-slarp/       the core, rules written in Slarp: geesten/ the spirits, golven/
-			 the waves, land/ the ground, muziek/ the conductor, godot/ the
-			 bridge
+slarp/       the core, rules written in Slarp: geesten/ the spirits, regie/
+			 the match directors, land/ the ground, muziek/ the conductor,
+			 godot/ the bridge
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
@@ -781,7 +781,8 @@ modules/     gameplay: every folder can be deleted or replaced
   hoeden/      the silly hats players are told apart by, and their faces
   schatkist/   the team's purse and the coins on the road
   geesten/     the spirits: kinds, walking the road, being hit
-  golven/      the waves of a defence, winning and losing
+  golven/      the waves of a defence, winning and losing; regie.gd is what
+			   both directors do
   kunsten/     the arts of the kolver: pole vault, riding a ball, and more
   parcours/    the race to the bell in the korpshuis
   proef/       the meters and boards of the test range
@@ -979,7 +980,7 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `hats` | hoeden | `kinds()` (each with who wears it), `hat_of(peer)`, `face_of(peer)`, `request_hat(id)`, `request_face(face)` |
 | `treasury` | schatkist | `coins()`, `add(amount)`, `spend(amount)`, `drop(pos, amount)`, `pickups()` |
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
-| `waves` | golven | `phase()`, `wave()`, `preview()`, `lives()`, `lives_max()`, `targets()`, `request_next()`, `request_restart()` |
+| `waves` | golven or bestorming | `phase()`, `wave()`, `preview()`, `lives()`, `lives_max()`, `targets()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `begin(kind, aim)` and `draw(kind, from, aim, lift)` (a drawn kind: where it begins, and drawn out from there), `placing()` (what the ghost shows now), `hand_keys()`, `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 | `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, that in words and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `run()`, `request_run()`, `request_start(chapter)`, `request_return()`, `difficulties()`, `request_difficulty(id)`, `hardness()`, `request_cancel()` |
@@ -1044,9 +1045,10 @@ authority over: kolvers launches the local kolver, ballen pushes the balls.
 The rules of the game move to Slarp, one system at a time. [kern.md](kern.md) has
 the principles: what belongs in the core, how it talks to Godot and what moves
 next. So far it holds the conductor of the music, the spirits (walking, being
-hit, burning, pushes, balls), the waves of a defence and the ground of a level.
+hit, burning, pushes, balls), the match directors of a defence and an attack, and
+the ground of a level.
 
-- `slarp/muziek/`, `slarp/geesten/`, `slarp/golven/` and `slarp/land/` hold the
+- `slarp/muziek/`, `slarp/geesten/`, `slarp/regie/` and `slarp/land/` hold the
   rules. They take and give numbers and use nothing of Godot, so they also
   compile to WebAssembly.
 - `slarp/basis.slarp` has the vectors, lists and rows of numbers that they share.
@@ -1062,8 +1064,8 @@ numbers, the service, the bus, the network and the bodies. It gives the core its
 numbers, the roads and the positions of the balls, calls `step` once a tick and
 passes the events on. Other modules only see the service "mobs".
 
-To add a number to tune, export it in the script (`geesten.gd`, `golven.gd`,
-`veld.gd`, a shape of the land) and add the same name to its `defrow` in
+To add a number to tune, export it in the script (`geesten.gd`, `regie.gd`,
+`golven.gd`, `bestorming.gd`, `veld.gd`, a shape of the land) and add the same name to its `defrow` in
 `slarp/`, and a value at that place in the `*_test.slarp`. To add an event, number
 it at `tell!` in the core and add it at the same place in `Event` in the module.
 

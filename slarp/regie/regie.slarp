@@ -1,0 +1,236 @@
+; What every match has, whoever comes to whom: phases, a clock, lives, files of
+; spirits that are still to come, and more of them for more players. A director
+; is this and a part of its own: golven.slarp (a defence) and bestorming.slarp
+; (an attack) say when files come, when something is won and when all is.
+;
+; The host tells who play (`set-players!`), lets time go by (the director's
+; `step!`) and passes on what players ask and what becomes of the spirits. These
+; deeds give events, in order, four numbers each: see `tell!`. A client calls the
+; director's `receive!` with the state of the host, and `wait!` to let its clock
+; run.
+(include "../basis.slarp")
+
+(defmodule Regie
+  (use Basis)
+  (private insert! nothing)
+
+  ; Phases, in the order of PHASES in modules/golven/regie.gd.
+  (def WAITS 0) (def EBB 1) (def FLOOD 2) (def WON 3) (def LOST 4)
+
+  ; Exports of modules/golven/regie.gd with the same names.
+  (defrow Rules difficulty early_bonus_per_second count_per_extra_player hp_per_extra_player max_players_scaled)
+  ; One file of spirits: exports of golf_groep.gd. `kind` is a number of the host's.
+  (defrow Group kind count interval delay lane)
+
+  (deftype Wave [hp-scale Float64 from Int count Int])               ; its files in `groups`
+  (deftype Due [at Float64 kind Float64 lane Float64 hp Float64])
+  (list-of Groups Group) (list-of Waves Wave) (list-of Dues Due)
+
+  (deftype (Match own) [
+    rules Rules players Float64 hardness Float64
+    waves (Ptr Waves.List) groups (Ptr Groups.List)
+    phase Int seconds Float64         ; of ebb left, 0 in any other phase
+    lives Int lives-max Int
+    clock Float64 flawless Bool       ; nothing was lost since the last ebb
+    schedule (Ptr Dues.List)          ; what is still to come, soonest first
+    changed Bool                      ; the other peers have to hear of it
+    ; what a call gives back; the next call overwrites it
+    events (Ptr Numbers.List) numbers (Ptr Numbers.List)
+    own own])                         ; what only this director has
+
+  (defmacro of [m f] `@(%(Symbol.concat 'Match. f) %m))
+  (defmacro of! [m f x] `(%(Symbol.concat 'Match.set- f '!) %m %x))
+  (defmacro rule [m f] `@(%(Symbol.concat 'Rules. f) (Match.rules %m)))
+
+  (def nothing (static Float64 8))
+  (sig make (Fn [a] (Ptr (Match a))))
+  (defn make [own]
+    (let [p (buffer (Match a) 1)]
+      (do (Pointer.set! p 0 (Match.init (Rules.read nothing) 1.0 1.0 (Waves.make 16) (Groups.make 64) WAITS 0.0 1 1 0.0 true
+            (Dues.make 64) false (Numbers.make 64) (Numbers.make 32) own))
+          p)))
+  ; The director frees what it made for its own part.
+  (sig free (Fn [(Ptr (Match a))] Unit))
+  (defn free [p]
+    (let [match (Pointer.get p 0) m &match]
+      (do (Waves.free (of m waves)) (Groups.free (of m groups)) (Dues.free (of m schedule))
+          (Numbers.free (of m events)) (Numbers.free (of m numbers)) (release p))))
+
+  ; --- what the level maker says ---------------------------------------------
+
+  (sig rule-names (Fn [(Ref (Match a))] (Ptr Byte)))
+  (defn rule-names [m] (Rules.names))
+  (sig set-rules! (Fn [(Ref (Match a)) (Ptr Float64) Int] Bool))
+  (defn set-rules! [m row count]
+    (if (= count (Rules.field-count)) (do (of! m rules (Rules.read row)) true) false))
+  (sig group-names (Fn [(Ref (Match a))] (Ptr Byte)))
+  (defn group-names [m] (Group.names))
+  (sig forget-waves! (Fn [(Ref (Match a))] Unit))
+  (defn forget-waves! [m] (do (Waves.clear! (of m waves)) (Groups.clear! (of m groups))))
+  ; The next wave: how tough it is, and the rows of its files behind each other.
+  (sig add-wave! (Fn [(Ref (Match a)) Float64 (Ptr Float64) Int] Bool))
+  (defn add-wave! [m hp-scale rows count]
+    (let [width (Group.field-count) files (/ count width) from (Groups.length (of m groups))]
+      (if (/= (mod count width) 0)
+        false
+        (do (for [i 0 files] (Groups.push! (of m groups) (Group.read (Pointer.add rows (* i width)))))
+            (Waves.push! (of m waves) (Wave.init hp-scale from files))
+            true))))
+  ; What there is to lose. Only counts before a match begins.
+  (sig set-lives! (Fn [(Ref (Match a)) Int] Bool))
+  (defn set-lives! [m lives]
+    (if (= (of m phase) WAITS) (do (of! m lives lives) (of! m lives-max lives) true) false))
+  ; How many play, and how tough they asked for it.
+  (sig set-players! (Fn [(Ref (Match a)) Int Float64] Unit))
+  (defn set-players! [m players hardness] (do (of! m players (cast Float64 players)) (of! m hardness hardness)))
+
+  ; --- events ----------------------------------------------------------------
+
+  ; What it is and three numbers; a dot is unused.
+  (sig tell! (Fn [(Ref (Match a)) Int Float64 Float64 Float64] Unit))
+  (defn tell! [m what a b c]
+    (let [l (of m events)]
+      (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l a) (Numbers.push! l b) (Numbers.push! l c))))
+  (def STATE 0)        ; . . .                  send the state to every peer
+  (def SPAWN 1)        ; kind lane hp
+  (def PAY 2)          ; amount called-early .
+  (def CLEARED 3)      ; wave of flawless
+  (def LIFE-LOST 4)    ; left lives-max lost
+  (def SWEEP 5)        ; . . .                  the spirits that are still out have to go
+  (def RESET 6)        ; . . .                  everything starts over
+  (def STAND 7)        ; nest hp .              put this nest down, and say so with `stood!`
+  (def SLEEPERS 8)     ; . . .                  lay the sleepers of the level
+  (def SHIELD 9)       ; spirit factor seconds
+  (def BROKEN 10)      ; nest left .
+  (defn yes [x] (if x 1.0 0.0))
+  ; Runs the body and gives its events. The last one is STATE if the body
+  ; changed what the other peers have to know.
+  (defmacro telling [m :rest body]
+    `(do (Numbers.clear! (of %m events)) (of! %m changed false)
+         %@body
+         (when (of %m changed) (tell! %m STATE 0.0 0.0 0.0))
+         (of %m events)))
+
+  ; --- for the directors -----------------------------------------------------
+
+  (sig turn! (Fn [(Ref (Match a)) Int Float64] Unit))
+  (defn turn! [m phase seconds] (do (of! m phase phase) (of! m seconds seconds) (of! m changed true)))
+  (sig under-way? (Fn [(Ref (Match a))] Bool))
+  (defn under-way? [m] (or (= (of m phase) EBB) (= (of m phase) FLOOD)))
+
+  ; 1, and `share` more for every player past the first.
+  (sig grown (Fn [(Ref (Match a)) Float64] Float64))
+  (defn grown [m share] (+ 1.0 (* share (- (clamp (of m players) 1.0 (max (rule m max_players_scaled) 1.0)) 1.0))))
+  (sig toughness (Fn [(Ref (Match a))] Float64))
+  (defn toughness [m] (* (rule m difficulty) (of m hardness)))
+  ; How many of a file come.
+  (sig many-of (Fn [(Ref (Match a)) (Ref Group)] Int))
+  (defn many-of [m g] (Int.max 1 (rounded (* @(Group.count g) (grown m (rule m count_per_extra_player))))))
+
+  ; Into its place, after those of the same moment.
+  (sig insert! (Fn [(Ptr Dues.List) Due] Unit))
+  (defn insert! [l due]
+    (let [i (Dues.length l)]
+      (do (Dues.push! l due)
+          (while (and (> i 0) (let [before (Dues.at l (- i 1))] (> @(Due.at &before) @(Due.at &due))))
+            (do (Dues.put! l i (Dues.at l (- i 1))) (set! i (- i 1))))
+          (Dues.put! l i due))))
+  ; Puts the files of wave i, from 0, in the schedule from now on. A lane of -1:
+  ; the lanes they name.
+  (sig plan! (Fn [(Ref (Match a)) Int Float64 Float64] Unit))
+  (defn plan! [m i lane tougher]
+    (let [wave (Waves.at (of m waves) i) from @(Wave.from &wave)
+          hp (* (* (toughness m) (grown m (rule m hp_per_extra_player))) (* tougher @(Wave.hp-scale &wave)))]
+      (for [k from (+ from @(Wave.count &wave))]
+        (let [g (Groups.at (of m groups) k)]
+          (for [n 0 (many-of m &g)]
+            (insert! (of m schedule)
+              (Due.init (sum (of m clock) @(Group.delay &g) (* @(Group.interval &g) (cast Float64 n)))
+                @(Group.kind &g) (if (< lane 0.0) @(Group.lane &g) lane) hp)))))))
+  ; Lets everything come whose time it is. Gives how many.
+  (sig send-due! (Fn [(Ref (Match a))] Int))
+  (defn send-due! [m]
+    (let [l (of m schedule) count 0]
+      (do (while (and (> (Dues.length l) 0) (let [due (Dues.at l 0)] (<= @(Due.at &due) (of m clock))))
+            (let [due (Dues.at l 0)]
+              (do (tell! m SPAWN @(Due.kind &due) @(Due.lane &due) @(Due.hp &due))
+                  (Dues.cut! l 0)
+                  (set! count (+ count 1)))))
+          count)))
+
+  ; What it pays to end the ebb now.
+  (sig early-bonus (Fn [(Ref (Match a))] Int))
+  (defn early-bonus [m] (rounded (* (seconds-left m) (rule m early_bonus_per_second))))
+  ; And pays it, when the flood did come.
+  (sig pay-early! (Fn [(Ref (Match a)) Int] Unit))
+  (defn pay-early! [m bonus]
+    (when (and (> bonus 0) (= (of m phase) FLOOD)) (tell! m PAY (cast Float64 bonus) 1.0 0.0)))
+
+  ; The end, and nobody stays on the roads.
+  (sig end! (Fn [(Ref (Match a)) Int] Unit))
+  (defn end! [m how] (do (Dues.clear! (of m schedule)) (turn! m how 0.0) (tell! m SWEEP 0.0 0.0 0.0)))
+  ; A spirit got away with `steals` lives.
+  (sig lose! (Fn [(Ref (Match a)) Int] Unit))
+  (defn lose! [m steals]
+    (when (and (> steals 0) (under-way? m))
+      (let [left (Int.max (- (of m lives) steals) 0) gone (- (of m lives) left)]
+        (do (of! m flawless false) (of! m lives left)
+            (tell! m LIFE-LOST (cast Float64 left) (cast Float64 (of m lives-max)) (cast Float64 gone))
+            (when (= left 0) (end! m LOST))))))
+  ; Starts over with this many lives, if the match has ended. Did it?
+  (sig start-over! (Fn [(Ref (Match a)) Int] Bool))
+  (defn start-over! [m lives]
+    (if (or (= (of m phase) WON) (= (of m phase) LOST))
+      (do (Dues.clear! (of m schedule)) (turn! m WAITS 0.0) (set-lives! m lives) (tell! m RESET 0.0 0.0 0.0) true)
+      false))
+
+  ; The state of the host starts with these; the director puts its own behind.
+  (def STATE-WIDTH 4)
+  (sig write-state (Fn [(Ref (Match a))] (Ptr Numbers.List)))
+  (defn write-state [m]
+    (let [l (of m numbers)]
+      (do (Numbers.clear! l)
+          (Numbers.push! l (cast Float64 (of m phase))) (Numbers.push! l (of m seconds))
+          (Numbers.push! l (cast Float64 (of m lives))) (Numbers.push! l (cast Float64 (of m lives-max)))
+          l)))
+  (sig read-state! (Fn [(Ref (Match a)) (Ptr Float64)] Unit))
+  (defn read-state! [m row]
+    (do (of! m phase (cast Int (Pointer.get row 0))) (of! m seconds (Pointer.get row 1))
+        (of! m lives (cast Int (Pointer.get row 2))) (of! m lives-max (cast Int (Pointer.get row 3)))))
+
+  ; For every kind in wave i a pair, its number and how many come. Nothing when
+  ; there is no such wave.
+  (sig preview-of (Fn [(Ref (Match a)) Int] (Ptr Numbers.List)))
+  (defn preview-of [m i]
+    (let [l (of m numbers)]
+      (do (Numbers.clear! l)
+          (when (all (>= i 0) (< i (Waves.length (of m waves))))
+            (let [wave (Waves.at (of m waves) i)]
+              (for [k @(Wave.from &wave) (+ @(Wave.from &wave) @(Wave.count &wave))]
+                (let [g (Groups.at (of m groups) k) many (cast Float64 (many-of m &g)) at 0]
+                  (do (while (and (< at (Numbers.length l)) (/= (Numbers.at l at) @(Group.kind &g))) (set! at (+ at 2)))
+                      (if (< at (Numbers.length l))
+                        (Numbers.put! l (+ at 1) (+ (Numbers.at l (+ at 1)) many))
+                        (do (Numbers.push! l @(Group.kind &g)) (Numbers.push! l many))))))))
+          l)))
+
+  ; --- on a client -----------------------------------------------------------
+
+  ; Lets the clock run until the next flood.
+  (sig wait! (Fn [(Ref (Match a)) Float64] Unit))
+  (defn wait! [m dt] (when (= (of m phase) EBB) (of! m seconds (- (of m seconds) dt))))
+  (sig take-lives! (Fn [(Ref (Match a)) Int] Unit))
+  (defn take-lives! [m left] (of! m lives left))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig phase-now (Fn [(Ref (Match a))] Int))
+  (defn phase-now [m] (of m phase))
+  (sig seconds-left (Fn [(Ref (Match a))] Float64))
+  (defn seconds-left [m] (max (of m seconds) 0.0))
+  (sig lives-left (Fn [(Ref (Match a))] Int))
+  (defn lives-left [m] (of m lives))
+  (sig lives-most (Fn [(Ref (Match a))] Int))
+  (defn lives-most [m] (of m lives-max))
+  (sig to-come (Fn [(Ref (Match a))] Int))
+  (defn to-come [m] (Dues.length (of m schedule))))

@@ -264,12 +264,6 @@ var _pads: Array[Pad] = []
 var _pads_moved := true         # the core needs them again
 var _set: RefCounted
 var _names: Array[StringName] = []  # sources of damage and kinds of stroke; the core knows them by index
-# The order of the numbers in the core's rows. Rules and kinds: names of exports.
-var _rule_names: PackedStringArray
-var _kind_names: PackedStringArray
-var _bonus_names: PackedStringArray
-var _birth_names: PackedStringArray
-var _touch_names: PackedStringArray
 var _kind_turn := 0
 var _fx_out: Array = []
 var _fx_accum := 0.0
@@ -279,18 +273,13 @@ func _module_setup() -> void:
 	_core = Kern.make(&"SlarpMobs")
 	if _core == null:
 		return
-	_rule_names = Kern.names(_core.rule_names())
-	_kind_names = Kern.names(_core.kind_names())
-	_bonus_names = Kern.names(_core.bonus_names())
-	_birth_names = Kern.names(_core.birth_names())
-	_touch_names = Kern.names(_core.touch_names())
 	for source in Kern.names(_core.source_names()):
 		_names.append(StringName(source))
-	_core.set_rules(Kern.row(self, _rule_names))
+	_core.set_rules(Kern.row(self, _core.rule_names()))
 	for soort in soorten:
 		if soort != null and soort.id != "" and not _by_id.has(soort.id):
 			_by_id[soort.id] = soort
-			_core.set_kind(_kinds.size(), Kern.row(soort, _kind_names))
+			_core.set_kind(_kinds.size(), Kern.row(soort, _core.kind_names()))
 			_kinds.append(soort)
 	_set = ctx.net.create_set(&"geesten", _on_spawn, _on_despawn, _refresh)
 	ctx.net.stream_down(&"geesten.state", send_hz, _encode, _decode)
@@ -535,7 +524,7 @@ func _know(peer: int) -> void:
 	if mods == null or not mods.has_method("total"):
 		return
 	var row := PackedFloat64Array()
-	for key in _bonus_names:
+	for key in Kern.names(_core.bonus_names()):
 		row.append(float(mods.total(peer, StringName(key.replace("_", ".")))))
 	_core.set_bonus(peer, row)
 
@@ -543,10 +532,10 @@ func _know(peer: int) -> void:
 ## Lets a change in the inspector work while the game runs. One kind a tick, so
 ## a change to a kind can take as many ticks as there are kinds.
 func _refresh_rules() -> void:
-	_core.set_rules(Kern.row(self, _rule_names))
+	_core.set_rules(Kern.row(self, _core.rule_names()))
 	if not _kinds.is_empty():
 		_kind_turn = (_kind_turn + 1) % _kinds.size()
-		_core.set_kind(_kind_turn, Kern.row(_kinds[_kind_turn], _kind_names))
+		_core.set_kind(_kind_turn, Kern.row(_kinds[_kind_turn], _core.kind_names()))
 
 
 ## Measures the roads for the core, if they changed.
@@ -618,7 +607,7 @@ func _ball_touch(balls: Object, ball: int, id: int) -> void:
 		"ball": ball, "spirit": id, "mass": mass if mass != null else default_ball_mass,
 		"x": at.x, "y": at.y, "z": at.z, "vx": velocity.x, "vy": velocity.y, "vz": velocity.z,
 	}, true)
-	_tell(_core.hit(Kern.row(touch, _touch_names)))
+	_tell(_core.hit(Kern.row(touch, _core.touch_names())))
 
 
 ## Host: the boost of the stroke that this ball is in.
@@ -785,14 +774,14 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	geest.raak.monitoring = false
 	_keep_roads()
 	var strays: Vector3 = data.get("st", Vector3.ZERO)
-	_core.set_kind(_kinds.find(soort), Kern.row(soort, _kind_names))
+	_core.set_kind(_kinds.find(soort), Kern.row(soort, _core.kind_names()))
 	_core.add(Kern.row({
 		"id": id, "kind": _kinds.find(soort), "lane": geest.lane, "d": data.get("d", 0.0), "o": data.get("o", 0.0),
 		"hp": geest.hp, "max_hp": geest.max_hp, "phase": geest.phase, "stands": geest.stands,
 		"act": maxi(ACTS.find(geest.act), 0), "burden": geest.burden,
 		"stray_x": strays.x, "stray_y": strays.y, "stray_z": strays.z,
 		"radius": geest.radius, "middle": geest.centre_height, "bottom": geest.hit_bottom, "top": geest.hit_top,
-	}, _birth_names))
+	}, _core.birth_names()))
 	if not ctx.net.is_host():
 		_core.appeared(id, float(ctx.net.host_tick()))
 	_geesten[id] = geest

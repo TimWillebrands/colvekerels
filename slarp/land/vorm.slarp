@@ -162,5 +162,4 @@
       (do (free (Lone.form l)) (Lone.set-form! l (make kind place numbers line bytes step)) true)
       false))
   (sig stands? (Fn [(Ref Lone) Float64 Float64 Float64 Float64] Bool))
-  (defn stands? [l x y z from] (covers? (Lone.form l) x z from))
-  (export-all vorm_ create destroy place-names form-names shape! stands?))
+  (defn stands? [l x y z from] (covers? (Lone.form l) x z from)))

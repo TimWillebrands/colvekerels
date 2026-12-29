@@ -769,13 +769,4 @@
     (change-id g w id (add-sample! &g &(Sample.init tick (its &g d) (its &g o) (its &g stray)))))
   ; Client: its health after a hit.
   (sig wound! (Fn [(Ref World) Int Float64] Unit))
-  (defn wound! [w id hp] (change-id g w id (its! &g hp hp)))
-
-  (export-all mobs_
-    create destroy rule-names set-rules! kind-names set-kind! bonus-names
-    set-bonus! source-names forget-roads! add-road! birth-names add!
-    remove! calm! forget-balls! step! touches touch-names hit! struck!
-    armed? landed! striker-of damage! burn! push! pull! slow! ward! shield!
-    pace! stray! act! carry! face! position-of road-position-of
-    shield-position-of stray-of progress-of hp-of act-of carried-by
-    in-range first-in-range state-of view packet receive! appeared! wound!))
+  (defn wound! [w id hp] (change-id g w id (its! &g hp hp))))

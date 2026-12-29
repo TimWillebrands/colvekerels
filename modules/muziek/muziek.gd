@@ -288,10 +288,6 @@ func _module_start() -> void:
 	set_process(false)
 	var wanted := str(ctx.args.get("muziek", ""))
 	var silenced := wanted == "uit"
-	if not Dirigent.Speelplan.available():
-		if not silenced:
-			push_warning("[muziek] no music: the native Slarp music extension is missing")
-		return
 	if not silenced and not ctx.headless and not Orkest.available():
 		push_warning("[muziek] no music: the addon in addons/barelymusician is not loaded")
 	_audible = Orkest.available() and not silenced and (not ctx.headless or ctx.args.has("muziek-zonder-beeld"))

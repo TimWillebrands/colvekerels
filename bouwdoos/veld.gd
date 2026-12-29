@@ -351,15 +351,15 @@ func _rebuild() -> void:
 		"left": -size.x * 0.5, "back": -size.y * 0.5,
 		"x": global_position.x, "y": global_position.y, "z": global_position.z,
 		"hole_x": hole.x, "hole_z": hole.y, "block": BLOCK if _has_land else 0.0,
-	}, Kern.names(_land.rule_names())))
+	}, _land.rule_names()))
 	for shape: Landvorm in land:
 		if shape.is_visible_in_tree():
 			_land.callv(&"lay", shape.numbers())
 	pads = pads.filter(_is_drawn)
 	for pad in pads:
-		_land.add_road(Kern.row(pad, Kern.names(_land.road_names())), pad.curve.get_baked_length(), _line_of(pad), _decks_along(pad))
+		_land.add_road(Kern.row(pad, _land.road_names()), pad.curve.get_baked_length(), _line_of(pad), _decks_along(pad))
 	for sloot in slooten.filter(_is_drawn):
-		_land.add_water(Kern.row(sloot, Kern.names(_land.water_names())), sloot.curve.get_baked_length(), _line_of(sloot))
+		_land.add_water(Kern.row(sloot, _land.water_names()), sloot.curve.get_baked_length(), _line_of(sloot))
 	_land.settle()
 
 	if solid:

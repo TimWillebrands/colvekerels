@@ -133,6 +133,10 @@ func _think() -> void:
 	if _max_waves > 0 and int(waves.wave()) > _max_waves:
 		_finish(true, "stopped after %d waves" % _max_waves)
 		return
+	# One of its balls may roll through a gate. It has a match to end first.
+	var campaign := ctx.service(&"campaign")
+	if campaign != null and not campaign.countdown().is_empty():
+		campaign.request_cancel()
 	_pick_class()
 	if _spends:
 		_spend()

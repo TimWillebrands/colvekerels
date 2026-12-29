@@ -2,13 +2,14 @@
 ; functions it binds take and give plain numbers and rows of numbers.
 ;
 ;   (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
-;     (music_tempo Sessie.tempo-now [] Float64)
-;     (music_round Sessie.round-now [Int32] Int32))
+;     (tempo Sessie.tempo-now [] Float64)
+;     (axis Sessie.axis [Int32] Float64))
 ;   (Brug.library colvekerels_init SlarpMusic)
 ;
 ; defines the GDScript class SlarpMusic, a RefCounted. `create` allocates its
 ; state, `destroy` frees it, and every function gets that state as a (Ref T) it
-; may change. The functions have to be exported.
+; may change. They are plain functions, also generic ones: what Godot calls is
+; what the macro makes around them.
 ;
 ; GDScript has to pass exactly the declared types: an int for Int and Int32, a
 ; float for Float64, a bool for Bool. Otherwise the function is not called and
@@ -273,13 +274,12 @@
           (= gives 'Text) `(give-text %result %value)
           `(give-int %result (cast Int %value))))
   (defndynamic adapter [class T name f takes gives]
-    (let [here (Symbol.concat 'call- name) back (back-type gives)]
-      `(do (sig %here (Fn [(Ptr Byte) (Ptr Byte) (Ptr Int) Int (Ptr Byte) (Ptr Int32)] Unit))
+    (let [here (Symbol.concat 'call- name)]
+      `(do (sig %here (Fn [(Ptr Byte) (Ref %T) (Ptr Int) Int (Ptr Byte) (Ptr Int32)] Unit))
            (defn %here [data self args count result error]
              (when (and (count? count %(length takes) error) %(checks takes 0 'args 'error))
-               (let [typed (the (Fn [(Ref %T) %@(c-types takes)] %back) %f)]
-                 %(answer gives 'result
-                   `(Pointer.call (Fn [(Ptr Byte) %@(c-types takes)] %back) (Pointer.of %f) self %@(passed takes 0 'args))))))
+               (let [typed (the (Fn [(Ref %T) %@(c-types takes)] %(back-type gives)) %f)]
+                 %(answer gives 'result `(typed self %@(passed takes 0 'args))))))
            (export %here %(str (Symbol.concat class '_ name))))))
   (defndynamic adapters [class T methods]
     (if (empty? methods)
@@ -297,9 +297,15 @@
   (defmacro class [name T create destroy :rest methods]
     `(defmodule %name
        (def cells (static Int 3))
+       (sig call-create (Fn [] (Ptr %T)))
+       (defn call-create [] (%create))
+       (export call-create %(str (Symbol.concat name '_create)))
+       (sig call-destroy (Fn [(Ptr %T)] Unit))
+       (defn call-destroy [state] (%destroy state))
+       (export call-destroy %(str (Symbol.concat name '_destroy)))
        %@(adapters name T methods)
        (defn start []
-         (do (add-class cells %(str name) (Pointer.of %create) (Pointer.of %destroy))
+         (do (add-class cells %(str name) (Pointer.of call-create) (Pointer.of call-destroy))
              %@(entries methods)))
        (defn stop [] (remove-class cells))))
 

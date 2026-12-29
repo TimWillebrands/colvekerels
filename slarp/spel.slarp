@@ -5,32 +5,33 @@
 (include "godot/brug.slarp")
 (include "muziek/sessie.slarp")
 (include "geesten/wereld.slarp")
-(include "golven/golven.slarp")
+(include "regie/golven.slarp")
+(include "regie/bestorming.slarp")
 (include "land/land.slarp")
 
 ; One performance of the music, used by modules/muziek/dirigent.gd.
 (Brug.class SlarpMusic Sessie.Session Sessie.create Sessie.destroy
-  (music_act Sessie.add-act [Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool)
-  (music_phrase Sessie.add-phrase [Int32 Int32 Int32 Int32 Float64 Float64] Bool)
-  (music_layer Sessie.add-layer [Int32 Float64 Float64 Int32 Float64 Float64 Float64 Float64 Float64] Bool)
-  (music_bind Sessie.bind [Int32 Int32] Bool)
-  (music_play Sessie.play [Float64 Int32 Int32 Bool] Bool)
-  (music_finish Sessie.finish [Bool] Unit)
-  (music_bar Sessie.bar [Float64 Float64 Float64 Float64 Float64] Int32)
-  (music_index Sessie.index [] Int32)
-  (music_tempo Sessie.tempo-now [] Float64)
-  (music_axis Sessie.axis [Int32] Float64)
-  (music_round Sessie.round-now [] Int32)
-  (music_settings Sessie.settings [Int32 Bool Float64] Bool)
-  (music_run_up Sessie.run-up [] Bool)
-  (music_left Sessie.left [] Int32)
-  (music_rate Sessie.rate [] Float64)
-  (music_lingering Sessie.lingering [] Bool)
-  (music_level Sessie.level [Int32] Float64)
-  (music_follow Sessie.follow [Int32 Int32 Int32 Int32 Int32 Float64 Float64 Float64 Float64 Float64] Bool)
-  (music_follow_layer Sessie.follow-layer [Int32] Bool)
-  (music_next_active Sessie.next-active [Int32] Int32)
-  (music_notes Sessie.notes [Floats] Floats))
+  (act Sessie.add-act [Int32 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Bool)
+  (phrase Sessie.add-phrase [Int32 Int32 Int32 Int32 Float64 Float64] Bool)
+  (layer Sessie.add-layer [Int32 Float64 Float64 Int32 Float64 Float64 Float64 Float64 Float64] Bool)
+  (bind Sessie.bind [Int32 Int32] Bool)
+  (play Sessie.play [Float64 Int32 Int32 Bool] Bool)
+  (finish Sessie.finish [Bool] Unit)
+  (bar Sessie.bar [Float64 Float64 Float64 Float64 Float64] Int32)
+  (index Sessie.index [] Int32)
+  (tempo Sessie.tempo-now [] Float64)
+  (axis Sessie.axis [Int32] Float64)
+  (round Sessie.round-now [] Int32)
+  (settings Sessie.settings [Int32 Bool Float64] Bool)
+  (run_up Sessie.run-up [] Bool)
+  (left Sessie.left [] Int32)
+  (rate Sessie.rate [] Float64)
+  (lingering Sessie.lingering [] Bool)
+  (level Sessie.level [Int32] Float64)
+  (follow Sessie.follow [Int32 Int32 Int32 Int32 Int32 Float64 Float64 Float64 Float64 Float64] Bool)
+  (follow_layer Sessie.follow-layer [Int32] Bool)
+  (next_active Sessie.next-active [Int32] Int32)
+  (notes Sessie.notes [Floats] Floats))
 
 ; All spirits of a match, used by modules/geesten/geesten.gd.
 (Brug.class SlarpMobs Wereld.World Wereld.create Wereld.destroy
@@ -90,36 +91,54 @@
   (appeared Wereld.appeared! [Int Float64] Unit)
   (wound Wereld.wound! [Int Float64] Unit))
 
-; The course of a defence, used by modules/golven/golven.gd.
-(Brug.class SlarpWaves Golven.Match Golven.create Golven.destroy
-  (rule_names Golven.rule-names [] Text)
-  (set_rules Golven.set-rules! [Floats] Bool)
-  (group_names Golven.group-names [] Text)
-  (forget_waves Golven.forget-waves! [] Unit)
-  (add_wave Golven.add-wave! [Float64 Floats] Bool)
-  (set_lives Golven.set-lives! [Int] Bool)
-  ; the host's match; these four give events
-  (step Golven.step! [Float64 Int Float64] Floats)
-  (next Golven.next! [Int Float64] Floats)
-  (restart Golven.restart! [Int] Floats)
-  (leaked Golven.leaked! [Int Int] Floats)
+; The course of a match: what modules/golven/regie.gd uses of either director,
+; and then what one director has of its own.
+(defndynamic from-module [module f] (Symbol.concat module '. f))
+(defmacro director [name module own :rest methods]
+  `(Brug.class %name (Regie.Match %own) %(from-module module 'create) %(from-module module 'destroy)
+     (rule_names Regie.rule-names [] Text)
+     (set_rules Regie.set-rules! [Floats] Bool)
+     (pace_names %(from-module module 'pace-names) [] Text)
+     (set_pace %(from-module module 'set-pace!) [Floats] Bool)
+     (group_names Regie.group-names [] Text)
+     (forget_waves Regie.forget-waves! [] Unit)
+     (add_wave Regie.add-wave! [Float64 Floats] Bool)
+     (set_lives Regie.set-lives! [Int] Bool)
+     (set_players Regie.set-players! [Int Float64] Unit)
+     ; the host's match; these give events, and so does the director's `step`
+     (next %(from-module module 'next!) [] Floats)
+     (restart %(from-module module 'restart!) [Int] Floats)
+     (died %(from-module module 'died!) [Int] Floats)
+     (leaked %(from-module module 'leaked!) [Int Int] Floats)
+     ; a client
+     (wait Regie.wait! [Float64] Unit)
+     (receive %(from-module module 'receive!) [Floats] Bool)
+     (take_lives Regie.take-lives! [Int] Unit)
+     ; questions
+     (phase Regie.phase-now [] Int)
+     (wave %(from-module module 'wave-now) [] Int)
+     (seconds Regie.seconds-left [] Float64)
+     (lives Regie.lives-left [] Int)
+     (lives_max Regie.lives-most [] Int)
+     (to_come Regie.to-come [] Int)
+     (state %(from-module module 'state-of) [] Floats)
+     (preview %(from-module module 'preview) [] Floats)
+     %@methods))
+
+; A defence, used by modules/golven/golven.gd.
+(director SlarpWaves Golven Golven.Defence
+  (step Golven.step! [Float64] Floats)
   (born Golven.born! [Int] Unit)
-  (died Golven.died! [Int] Unit)
-  (keep Golven.keep! [Floats] Unit)
-  ; a client
-  (wait Golven.wait! [Float64] Unit)
-  (receive Golven.receive! [Floats] Bool)
-  (take_lives Golven.take-lives! [Int] Unit)
-  ; questions
-  (phase Golven.phase-now [] Int)
-  (wave Golven.wave-now [] Int)
-  (seconds Golven.seconds-left [] Float64)
-  (lives Golven.lives-left [] Int)
-  (lives_max Golven.lives-most [] Int)
-  (out Golven.out-now [] Int)
-  (to_come Golven.to-come [] Int)
-  (state Golven.state-of [] Floats)
-  (preview Golven.preview [Int] Floats))
+  (keep Golven.keep! [Floats] Unit))
+
+; An attack, used by modules/bestorming/bestorming.gd.
+(director SlarpSiege Bestorming Bestorming.Attack
+  (place_names Bestorming.place-names [] Text)
+  (set_nests Bestorming.set-nests! [Floats] Bool)
+  (step Bestorming.step! [Float64 Int] Floats)
+  (stood Bestorming.stood! [Int Int] Unit)
+  (hit Bestorming.hit! [Int] Floats)
+  (nests Bestorming.nests-now [] Floats))
 
 ; The ground of a level, used by bouwdoos/veld.gd.
 (Brug.class SlarpLand Land.Field Land.create Land.destroy
@@ -150,4 +169,4 @@
   (shape Vorm.shape! [Int Floats Floats Bytes Float64] Bool)
   (stands Vorm.stands? [Vector3 Float64] Bool))
 
-(Brug.library colvekerels_init SlarpMusic SlarpMobs SlarpWaves SlarpLand SlarpForm)
+(Brug.library colvekerels_init SlarpMusic SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm)

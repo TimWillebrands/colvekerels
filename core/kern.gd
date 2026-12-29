@@ -4,6 +4,8 @@ extends RefCounted
 ## which Godot loads as the library in addons/slarp. A script makes the part of
 ## the core it needs, tells it the numbers from the editor in rows, and asks.
 
+static var _names: Dictionary[String, PackedStringArray] = {}   # what `names` split before
+
 
 ## A new part of the core, such as SlarpMobs. Null, with an error, when this
 ## system has no library.
@@ -14,15 +16,17 @@ static func make(part: StringName) -> RefCounted:
 	return ClassDB.instantiate(part)
 
 
-## The names of the numbers in a row, as the core tells them: "(cell sand)".
+## The names in a text of the core: "(cell sand)".
 static func names(told: String) -> PackedStringArray:
-	return told.trim_prefix("(").trim_suffix(")").split(" ")
+	if not _names.has(told):
+		_names[told] = told.trim_prefix("(").trim_suffix(")").split(" ")
+	return _names[told]
 
 
 ## A row for the core: the properties of an Object, or the values of a
-## Dictionary, with these names.
-static func row(from: Variant, wanted: PackedStringArray) -> PackedFloat64Array:
+## Dictionary, that the core names in `told`.
+static func row(from: Variant, told: String) -> PackedFloat64Array:
 	var numbers := PackedFloat64Array()
-	for key in wanted:
+	for key in names(told):
 		numbers.append(float(from[key]))
 	return numbers

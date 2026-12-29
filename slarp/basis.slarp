@@ -151,16 +151,6 @@
   (list-of Numbers Float64)
   (list-of Bytes Byte)
 
-  ; --- a core for the bridge -------------------------------------------------
-
-  ; The bridge can only call what is exported. (export-all mobs_ step! hit!)
-  ; exports each function under its name behind the first word.
-  (defndynamic exports [prefix names]
-    (if (empty? names)
-      '()
-      (cons `(export %(car names) %(str (Symbol.concat prefix (car names)))) (exports prefix (cdr names)))))
-  (defmacro export-all [prefix :rest names] `(do %@(exports prefix names)))
-
   ; --- records from outside --------------------------------------------------
 
   ; (defrow Rules bounce hit_cooldown) defines a struct of Float64 fields.

@@ -91,8 +91,8 @@ stingers. Godot evaluates those live.
 `modules/muziek/speelplan.gd` converts a Stuk into the tables used by both
 hosts. A rejected table leaves the orchestra stopped. The game keeps the
 live player in `dirigent.gd`. A guest supplies the host's bar, round,
-tempo and axes to `music_follow` and then restores the active parts with
-`music_follow_layer`. The host bar number seeds the random draws. Guest
+tempo and axes to `follow` and then restores the active parts with
+`follow_layer`. (In the browser every name starts with `music_`.) The host bar number seeds the random draws. Guest
 clock correction changes only the playback speed. An interrupted or
 failed performance drops its instance. Restarting creates a new one.
 

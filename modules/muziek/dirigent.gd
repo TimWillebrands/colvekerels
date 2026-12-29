@@ -243,7 +243,7 @@ func stop() -> void:
 func finish(won: bool) -> void:
 	if not _composing or _finishing or _lingering or _stuk == null:
 		return
-	_player.music_finish(won)
+	_player.finish(won)
 
 
 ## Silences one part of the track, by its place in the track's list, until
@@ -581,10 +581,10 @@ func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 			_failed("rejected sheet")
 			return
 	else:
-		if not _player.music_settings(maxi(1, leave_every), linger, flood_bend):
+		if not _player.settings(maxi(1, leave_every), linger, flood_bend):
 			_failed("invalid settings")
 			return
-		var id: Variant = _player.music_bar(progress, pressure, rest, flood_in, flood_progress)
+		var id: Variant = _player.bar(progress, pressure, rest, flood_in, flood_progress)
 		if id == null or id < -1 or id >= _plan.zinnen.size():
 			_failed("invalid cue or bar")
 			return
@@ -595,20 +595,20 @@ func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 		_zin = _plan.zinnen[id]
 		_role = _plan.roles[id]
 		_act = _plan.owners[id]
-		_bar = _player.music_index()
-		_round = _player.music_round()
-		_tempo = _player.music_tempo()
+		_bar = _player.index()
+		_round = _player.round()
+		_tempo = _player.tempo()
 		_finishing = _role == Rol.SLOT
-		_lingering = _player.music_lingering()
-		_lead_in = _player.music_run_up()
-		_to_flood = _player.music_left()
-		_rate = _player.music_rate()
+		_lingering = _player.lingering()
+		_lead_in = _player.run_up()
+		_to_flood = _player.left()
+		_rate = _player.rate()
 		for i in _axes.size():
-			_axes[i] = _player.music_axis(i)
+			_axes[i] = _player.axis(i)
 		_part_on.fill(false)
 		var next := 0
 		while next < _part_on.size():
-			var active: Variant = _player.music_next_active(next)
+			var active: Variant = _player.next_active(next)
 			if active == -1:
 				break
 			if active == null or active < next or active >= _part_on.size():
@@ -634,7 +634,7 @@ func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 		if not _part_on[i] or _muted.has(i):
 			_part_level[i] = 0.0
 			continue
-		_part_level[i] = _player.music_level(i)
+		_part_level[i] = _player.level(i)
 		candidates.append_array(_part_steps(i, _stuk.parts[i]))
 	if not _write_notes(candidates):
 		_failed("invalid note in bar")
@@ -714,11 +714,11 @@ func _read_sheet(sheet_in: Dictionary, tick: int) -> bool:
 	# The notes are written in the tempo of the sheet and played a little
 	# faster when it lay waiting too long, slower when it came just in time.
 	_tempo = sheet_in["tempo"]
-	if not _player.music_follow(_act, id, _bar, _round, _bars + 1, _tempo,
+	if not _player.follow(_act, id, _bar, _round, _bars + 1, _tempo,
 			_axes[0], _axes[1], _axes[2], _axes[3]):
 		return false
 	for i: int in sheet_in["parts"]:
-		if not _player.music_follow_layer(i):
+		if not _player.follow_layer(i):
 			return false
 	var beats: int = _stuk.acts[_act].beats
 	var seconds_a_tick := 60.0 / (maxf(_tempo, 1.0) * TICKS)
@@ -792,7 +792,7 @@ func _write_notes(candidates: Array[Step]) -> bool:
 	var rows := PackedFloat64Array()
 	for step in candidates:
 		rows.append_array(step.args)
-	var pairs: PackedFloat64Array = _player.music_notes(rows)
+	var pairs: PackedFloat64Array = _player.notes(rows)
 	if pairs.size() != candidates.size() * 2:
 		return false
 	for i in candidates.size():
