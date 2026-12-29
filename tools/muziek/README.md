@@ -59,32 +59,22 @@ of the Colvekerels scores. Keep the two license files with the bundle.
 
 ## Rebuild in Colvekerels
 
-Godot loads the native GDExtension in `addons/slarp-music/`. The repository
-includes libraries for macOS (Apple Silicon and Intel), Linux and Windows
-(x86-64). Run `godot --headless --import` after cloning. Playing the game
-requires no compiler, Node or browser runtime.
-
-Both players use [slarp/](slarp/), adapted from the Slarp adaptive-music
-module. Rebuild the desktop libraries after changing the Slarp source or
-[native bridge](native/bridge.cpp). On macOS with Xcode command line tools,
-Godot 4.8, LLVM with MLIR (tested with 23), Zig (tested with 0.17) and Slarp,
-run these commands from the repository root.
+Godot and the browser use the same source, [slarp/muziek/](../../slarp/muziek),
+adapted from the Slarp adaptive-music module. Godot loads it from
+`addons/slarp/`; see [The Slarp core](../../docs/maken.md#the-slarp-core). After a
+change, run from the repository root:
 
 ```sh
-export SLARP=../worktrees/slarp-wasm/slarp  # or the path to your compiler
-tools/muziek/native/build.sh
+tools/bouw_slarp.sh
 godot --headless --import
 tools/muziek/build.sh
 ```
 
-The native build takes the GDExtension header from Godot and lowers
-`slarp mlir` through LLVM for each target. Set `LLVM_BIN` if the LLVM tools
-are outside `/opt/homebrew/opt/llvm/bin`. Zig cross-links the Linux and
-Windows builds. The bridge owns a Slarp session per RefCounted player.
-Godot submits a bar's candidate notes together. A rejected row discards the
-batch before the conductor queues any of its notes.
+Each player owns a Slarp session. Godot submits a bar's candidate notes
+together. A rejected row discards the batch before the conductor queues any
+of its notes.
 
-The last command needs Node and a Wasm-capable Slarp compiler. It writes
+The last command needs Node. It writes
 the browser module to `build/muziek/music.wasm`, exports all five scores
 and compares both players. See [web/README.md](web/README.md) to build the room.
 
@@ -101,8 +91,8 @@ stingers. Godot evaluates those live.
 `modules/muziek/speelplan.gd` converts a Stuk into the tables used by both
 hosts. A rejected table leaves the orchestra stopped. The game keeps the
 live player in `dirigent.gd`. A guest supplies the host's bar, round,
-tempo and axes to `music_follow` and then restores the active parts with
-`music_follow_layer`. The host bar number seeds the random draws. Guest
+tempo and axes to `follow` and then restores the active parts with
+`follow_layer`. (In the browser every name starts with `music_`.) The host bar number seeds the random draws. Guest
 clock correction changes only the playback speed. An interrupted or
 failed performance drops its instance. Restarting creates a new one.
 

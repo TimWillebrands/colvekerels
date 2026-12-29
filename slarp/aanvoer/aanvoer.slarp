@@ -1,0 +1,728 @@
+; The supply of a match: the veins that give balls, the towers that eat them and
+; the mills that strike them on. The head of modules/aanvoer/aanvoer.gd explains
+; the rules of the game.
+;
+; Only the host lets time go by. Each tick it tells which balls there are
+; (`see-balls!`), begins the tick (`tick!`) and calls `next!` until that gives
+; nothing. `next!` gives events, in order, thirteen numbers each: see `tell!`.
+; The last of them can be a question, marked with a ? below. The host answers it
+; before it calls `next!` again, and the core goes on where it was: a tower that
+; refuses a ball leaves it to the next mouth in the same tick.
+;
+; Whatever a ball can go to is a mouth: a tower that eats, a mill or a barn, and
+; also the burrow that only makes a vein faster.
+(include "../basis.slarp")
+(include "worp.slarp")
+
+(defmodule Aanvoer
+  (use Basis)
+  (private nothing change change-mouth yes real tell! tell-places! write! struck-at forget-struck! mouth-at hear! ways-cut!
+           forget-mouth! flat-far middle-of haste-of tidy! run-vein! passes? next-ball! offer! has? by-hand? feed! help!
+           end-rounds! sweep! expected! arrived! aim tee-of flight! begin-seek! in-line? UNKNOWN way! seek! step-to!
+           surplus! next-mill! run-mill! strike! advance!)
+
+  ; Exports of aanvoer.gd, and what slows a ball and pulls it down.
+  (defrow Rules
+    far_metres far_worth kanjer_metres kanjer_worth look_ahead
+    haste_per_extra_player haste_max stray_metres
+    relay_speed drijf_speed boog_speed relay_lift drijf_lift boog_lift second_try hop_price lying_reach tee_out
+    share_metres round_metres round_seconds soul_metres damp gravity)
+  ; A vein of the level: exports of bouwdoos/ader.gd. A stof is a number of the
+  ; host's, from 1. `there`: its marker is in the level.
+  (defrow Source x y z there stof every_seconds ready_max spread ready_at_start)
+  ; What service "towers" tells of a tower. stof: what it eats, or 0. bereik and
+  ; tempo: the bonuses molen.bereik and molen.tempo of who built it.
+  (defrow Tower
+    id x y z stof role by ready awake height mouth mouth_top load load_max shots_per_ball
+    range seconds hold tee haste bereik tempo)
+  (defrow Ball id stof x y z vx vy vz in_play)
+  ; Of who struck a ball: keys of service "mods", with _ for the dot.
+  (defrow Bonus voer_waarde voer_ver voer_delen voer_rondje)
+
+  ; Parts of a tower in the supply. The host counts in the same order; another
+  ; name is -1.
+  (sig role-names (Fn [(Ref Supply)] (Ptr Byte)))
+  (defn role-names [s] "( molen schuur gat)")
+  (def NONE 0) (def MILL 1) (def BARN 2) (def BURROW 3)
+  ; What a feeding is called.
+  (def RAAK 0) (def VERRE 1) (def KANJER 2)
+
+  (def REFRESH 0.25)     ; seconds between two looks at which towers there are
+  (def TRUST 6.0)        ; seconds a way between two mills is trusted
+  (def STILL-TICKS 12)   ; balls that lie still are looked at once in so many ticks
+  (def IDLE-SECONDS 0.4) ; a mill without work looks again after so long
+  (def PIECES 14)        ; straight pieces in which a flight is looked at
+
+  (list-of Ids Int)
+  ; How long a ball flies to a mouth, or -1 with something in the way.
+  (deftype Way [seconds Float64 until Float64])
+  (list-of Ways Way)
+  (deftype Mouth [
+    id Int stof Int role Int by Int pos Vec
+    radius Float64 top Float64 height Float64 tee Float64 reach Float64 seconds Float64 hold Int haste Float64 awake Bool
+    per-ball Float64 food Float64 food-max Float64
+    seen Bool
+    ready-at Float64                  ; when a mill may strike again
+    store (Ptr Ids.List)              ; the balls in a mill, by their stof
+    coming (Ptr Numbers.List)         ; for every ball on its way here, when it counts as lost
+    ways (Ptr Ways.List)])            ; to every mouth, in the order of `mouths`
+  (deftype Vein [source Source clock Float64 fresh Bool balls (Ptr Ids.List)])  ; what it gave and nobody has struck
+  ; Who struck a ball, and where. mill, to: the mill that did and where it sent it, or -1.
+  (deftype Struck [ball Int by Int from Vec mill Int to Int until Float64])
+  (deftype Round [peer Int until Float64])
+  ; A mouth that a ball can come to, and the first step on the way there.
+  (deftype Step [mouth Int first Int seconds Float64 depth Int])
+  (list-of Mouths Mouth) (list-of Veins Vein) (list-of Balls Ball) (list-of Strokes Struck) (list-of Rounds Round)
+  (list-of Steps Step)
+
+  (deftype Supply [
+    rules Rules bonus Bonus
+    players Float64 drijf Bool boog Bool     ; how many kolvers; how the team's mills strike
+    clock Float64 dt Float64 ticks Int
+    due Float64                              ; until the next look at the towers
+    mouths (Ptr Mouths.List)                 ; in the order in which they became ready
+    mills (Ptr Ids.List)                     ; the towers that caught a ball, in that order
+    veins (Ptr Veins.List) balls (Ptr Balls.List) strokes (Ptr Strokes.List) rounds (Ptr Rounds.List)
+    ; where the tick is: a stage, and the vein, ball or mill it is at
+    stage Int at Int
+    mouth Int offered Int                    ; the mouth to offer the ball to, and that of the last FEED
+    known Bool                               ; `bonus` is of who struck this ball
+    worth Float64 round-at Vec               ; of the last FEED and ROUND
+    ; what a mill is looking for: the ball in its store, and how far the search is
+    load Int seeking Bool barns Bool line (Ptr Steps.List) head Int
+    best Step best-score Float64
+    sent Struck final Int sent-seconds Float64
+    ; what a call gives back; the next call overwrites it
+    events (Ptr Numbers.List) numbers (Ptr Numbers.List) point (Ptr Float64)])
+
+  (defmacro of [s f] `@(%(Symbol.concat 'Supply. f) %s))
+  (defmacro of! [s f x] `(%(Symbol.concat 'Supply.set- f '!) %s %x))
+  (defmacro rule [s f] `@(%(Symbol.concat 'Rules. f) (Supply.rules %s)))
+  (defmacro its [m f] `@(%(Symbol.concat 'Mouth. f) %m))
+  ; Runs the body with m, a copy of mouth i, and stores m again.
+  (defmacro change-mouth [m s i :rest body]
+    `(let [%m (Mouths.at (of %s mouths) %i)] (do %@body (Mouths.put! (of %s mouths) %i %m))))
+  (defmacro change [v s i :rest body]
+    `(let [%v (Veins.at (of %s veins) %i)] (do %@body (Veins.put! (of %s veins) %i %v))))
+  (defmacro yes [x] `(/= %x 0.0))
+
+  (def TOWERS-STAGE 0) (def VEINS-STAGE 1) (def BALLS-STAGE 2) (def MILLS-STAGE 3) (def DONE 4)
+  (def nothing (static Float64 32))
+  (sig create (Fn [] (Ptr Supply)))
+  (defn create []
+    (let [p (buffer Supply 1)]
+      (do (Pointer.set! p 0 (Supply.init (Rules.read nothing) (Bonus.read nothing) 1.0 false false 0.0 0.0 0 0.0
+            (Mouths.make 32) (Ids.make 16) (Veins.make 8) (Balls.make 64) (Strokes.make 32) (Rounds.make 8)
+            DONE 0 0 0 false 0.0 (origin)
+            0 false false (Steps.make 32) 0 (Step.init 0 0 0.0 0) 0.0
+            (Struck.init 0 0 (origin) 0 0 0.0) 0 0.0
+            (Numbers.make 128) (Numbers.make 64) (buffer Float64 3)))
+          p)))
+  (sig destroy (Fn [(Ptr Supply)] Unit))
+  (defn destroy [p]
+    (let [supply (Pointer.get p 0) s &supply]
+      (do (forget-veins! s)
+          (while (> (Mouths.length (of s mouths)) 0) (forget-mouth! s 0))
+          (Mouths.free (of s mouths)) (Ids.free (of s mills)) (Veins.free (of s veins)) (Balls.free (of s balls))
+          (Strokes.free (of s strokes)) (Rounds.free (of s rounds)) (Steps.free (of s line))
+          (Numbers.free (of s events)) (Numbers.free (of s numbers)) (release (of s point))
+          (release p))))
+
+  ; --- what the host tells ---------------------------------------------------
+
+  (sig rule-names (Fn [(Ref Supply)] (Ptr Byte)))
+  (defn rule-names [s] (Rules.names))
+  (sig set-rules! (Fn [(Ref Supply) (Ptr Float64) Int] Bool))
+  (defn set-rules! [s row count] (if (= count (Rules.field-count)) (do (of! s rules (Rules.read row)) true) false))
+  ; How many play, and whether the team's mills strike flat (drijf) or high (boog).
+  (sig set-team! (Fn [(Ref Supply) Int Bool Bool] Unit))
+  (defn set-team! [s players drijf boog]
+    (do (of! s players (max (cast Float64 players) 1.0)) (of! s drijf drijf) (of! s boog boog)))
+
+  (sig vein-names (Fn [(Ref Supply)] (Ptr Byte)))
+  (defn vein-names [s] (Source.names))
+  ; Replaces what is known of vein i, or adds it when i is the number of veins.
+  (sig set-vein! (Fn [(Ref Supply) Int (Ptr Float64) Int] Bool))
+  (defn set-vein! [s i row count]
+    (let [n (Veins.length (of s veins))]
+      (cond (any (/= count (Source.field-count)) (< i 0) (> i n)) false
+            (= i n) (do (Veins.push! (of s veins) (Vein.init (Source.read row) 0.0 true (Ids.make 8))) true)
+            (do (change v s i (Vein.set-source! &v (Source.read row))) true))))
+  (sig forget-veins! (Fn [(Ref Supply)] Unit))
+  (defn forget-veins! [s]
+    (do (for [i 0 (Veins.length (of s veins))] (let [v (Veins.at (of s veins) i)] (Ids.free @(Vein.balls &v))))
+        (Veins.clear! (of s veins))))
+
+  ; Takes nine numbers for every ball of a stof as it is now: id, stof, place,
+  ; velocity, and whether it is in play.
+  (sig see-balls! (Fn [(Ref Supply) (Ptr Float64) Int] Bool))
+  (defn see-balls! [s rows count]
+    (let [width (Ball.field-count) l (of s balls)]
+      (if (/= (mod count width) 0)
+        false
+        (do (Balls.clear! l)
+            (for [i 0 (/ count width)] (Balls.push! l (Ball.read (Pointer.add rows (* i width)))))
+            true))))
+  ; A kolver struck a ball here.
+  (sig struck! (Fn [(Ref Supply) Int Int Float64 Float64 Float64] Unit))
+  (defn struck! [s ball peer x y z] (write! s (Struck.init ball peer (vec x y z) -1 -1 0.0)))
+  (sig write! (Fn [(Ref Supply) Struck] Unit))
+  (defn write! [s stroke]
+    (let [i (struck-at s @(Struck.ball &stroke))]
+      (if (< i 0) (Strokes.push! (of s strokes) stroke) (Strokes.put! (of s strokes) i stroke))))
+  (sig struck-at (Fn [(Ref Supply) Int] Int))
+  (defn struck-at [s ball] (Strokes.find (of s strokes) ball))
+  (sig forget-struck! (Fn [(Ref Supply) Int] Unit))
+  (defn forget-struck! [s ball] (let [i (struck-at s ball)] (when (>= i 0) (Strokes.cut! (of s strokes) i))))
+
+  (sig tower-names (Fn [(Ref Supply)] (Ptr Byte)))
+  (defn tower-names [s] (Tower.names))
+  (sig mouth-at (Fn [(Ref Supply) Int] Int))
+  (defn mouth-at [s id] (Mouths.find (of s mouths) id))
+  ; Every tower there is, their rows behind each other. What is not in it, or
+  ; not ready, is no mouth.
+  (sig set-towers! (Fn [(Ref Supply) (Ptr Float64) Int] Bool))
+  (defn set-towers! [s rows count]
+    (let [width (Tower.field-count) l (of s mouths)]
+      (if (/= (mod count width) 0)
+        false
+        (do (for [i 0 (Mouths.length l)] (change-mouth m s i (Mouth.set-seen! &m false)))
+            (for [n 0 (/ count width)]
+              (let [t (Tower.read (Pointer.add rows (* n width))) stof (cast Int @(Tower.stof &t)) role (cast Int @(Tower.role &t))]
+                (when (and (yes @(Tower.ready &t)) (or (/= stof 0) (/= role NONE)))
+                  (hear! s &t stof role))))
+            (let [i 0]
+              (while (< i (Mouths.length l))
+                (let [m (Mouths.at l i)] (if (its &m seen) (set! i (+ i 1)) (forget-mouth! s i)))))
+            true))))
+  (sig hear! (Fn [(Ref Supply) (Ref Tower) Int Int] Unit))
+  (defn hear! [s t stof role]
+    (let [l (of s mouths) id (cast Int @(Tower.id t)) i (mouth-at s id)]
+      (do (when (< i 0)
+            (do (set! i (Mouths.length l))
+                (for [k 0 i] (let [m (Mouths.at l k)] (Ways.push! (its &m ways) (Way.init -1.0 -1.0))))
+                (Mouths.push! l (Mouth.init id 0 0 0 (origin) 0.0 0.0 0.0 0.0 0.0 0.0 0 0.0 false 1.0 0.0 0.0 true
+                                            0.0 (Ids.make 8) (Numbers.make 8) (Ways.make 32)))
+                (let [m (Mouths.at l i)] (Ways.fill! (its &m ways) (+ i 1) (Way.init -1.0 -1.0)))))
+          (change-mouth m s i
+            (Mouth.set-seen! &m true) (Mouth.set-stof! &m stof) (Mouth.set-role! &m role) (Mouth.set-by! &m (cast Int @(Tower.by t)))
+            (Mouth.set-pos! &m (vec @(Tower.x t) @(Tower.y t) @(Tower.z t)))
+            (Mouth.set-radius! &m @(Tower.mouth t)) (Mouth.set-top! &m @(Tower.mouth_top t)) (Mouth.set-height! &m @(Tower.height t))
+            (Mouth.set-food! &m @(Tower.load t)) (Mouth.set-food-max! &m @(Tower.load_max t))
+            (Mouth.set-per-ball! &m (max @(Tower.shots_per_ball t) 1.0))
+            (Mouth.set-reach! &m (* @(Tower.range t) (max (+ 1.0 @(Tower.bereik t)) 0.1)))
+            (Mouth.set-seconds! &m (/ @(Tower.seconds t) (max (+ 1.0 @(Tower.tempo t)) 0.1)))
+            (Mouth.set-hold! &m (cast Int @(Tower.hold t))) (Mouth.set-tee! &m @(Tower.tee t)) (Mouth.set-haste! &m @(Tower.haste t))
+            (Mouth.set-awake! &m (yes @(Tower.awake t)))))))
+  (sig ways-cut! (Fn [(Ref Supply) Int] Unit))
+  (defn ways-cut! [s i]
+    (for [k 0 (Mouths.length (of s mouths))] (let [m (Mouths.at (of s mouths) k)] (Ways.cut! (its &m ways) i))))
+  (sig forget-mouth! (Fn [(Ref Supply) Int] Unit))
+  (defn forget-mouth! [s i]
+    (let [m (Mouths.at (of s mouths) i) k 0]
+      (do (ways-cut! s i)
+          (Ids.free (its &m store)) (Numbers.free (its &m coming)) (Ways.free (its &m ways))
+          (Mouths.cut! (of s mouths) i)
+          (while (< k (Ids.length (of s mills)))
+            (if (= (Ids.at (of s mills) k) (its &m id)) (Ids.cut! (of s mills) k) (set! k (+ k 1)))))))
+  ; Something was built or sold: looks at the towers in the next tick, and at
+  ; every way again.
+  (sig changed! (Fn [(Ref Supply)] Unit))
+  (defn changed! [s]
+    (do (of! s due 0.0)
+        (for [i 0 (Mouths.length (of s mouths))]
+          (let [m (Mouths.at (of s mouths) i)] (Ways.fill! (its &m ways) (Ways.length (its &m ways)) (Way.init -1.0 -1.0))))))
+
+  ; --- events ----------------------------------------------------------------
+
+  ; One event: what, and twelve numbers.
+  (sig tell! (Fn [(Ref Supply) Int Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn tell! [s what a b c d e f]
+    (let [l (of s events)]
+      (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l a) (Numbers.push! l b) (Numbers.push! l c)
+          (Numbers.push! l d) (Numbers.push! l e) (Numbers.push! l f)
+          (for [i 0 6] (Numbers.push! l 0.0)))))
+  ; The same with three numbers and three places.
+  (sig tell-places! (Fn [(Ref Supply) Int Float64 Float64 Float64 (Ref Vec) (Ref Vec) (Ref Vec)] Unit))
+  (defn tell-places! [s what a b c p q r]
+    (let [l (of s events) place (fn [v] (do (Numbers.push! l @(Vec.x v)) (Numbers.push! l @(Vec.y v)) (Numbers.push! l @(Vec.z v))))]
+      (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l a) (Numbers.push! l b) (Numbers.push! l c)
+          (place p) (place q) (place r))))
+  (def TOWERS 0)       ; ?                        which towers are there: `set-towers!`; tell the veins again too
+  (def GIVE 1)         ; vein                     it gives a ball: `drop-at`, and `gave!` when it lies there
+  (def TAKE 2)         ; ball                     remove it
+  (def WHO 3)          ; peer ?                   the bonuses of this striker: `set-bonus!`
+  (def FEED 4)         ; tower stof worth by metres call ?   does it take that: `fed!`
+  (def SHARE 5)        ; tower stof worth by      feed it this too
+  (def ROUND 6)        ; ?                        who are near it: `round!`
+  (def QUICK 7)        ; peer bonus               runs this much faster
+  (def SLOW 8)         ; peer                     no longer does
+  (def CAUGHT 9)       ; mill stof held           a mill caught a ball
+  (def LOOK 10)        ; from to seconds, longer . ., from-place to-place ?   which flight is clear: `looked!`
+  (def STRIKE 11)      ; mill stof held, from-place velocity to-place ?   strike a ball: `sent!`
+  (def SOUL 12)        ; tower stof worth by shots ?   feed it a soul, and `filled!` when it takes it
+
+  (defn real [n] (cast Float64 n))
+
+  ; --- veins -----------------------------------------------------------------
+
+  (sig flat-far (Fn [(Ref Vec) (Ref Vec)] Float64))
+  (defn flat-far [a b] (sqrt (flat-distance-squared a b)))
+  (sig middle-of (Fn [(Ref Vein)] Vec))
+  (defn middle-of [v] (let [k (Vein.source v)] (vec @(Source.x k) @(Source.y k) @(Source.z k))))
+  ; How much faster than its own pace it gives: for more kolvers, and for the
+  ; burrows near it.
+  (sig haste-of (Fn [(Ref Supply) (Ref Vec)] Float64))
+  (defn haste-of [s at]
+    (let [more 0.0]
+      (do (for [i 0 (Mouths.length (of s mouths))]
+            (let [m (Mouths.at (of s mouths) i)]
+              (when (and (= (its &m role) BURROW) (<= (flat-far (Mouth.pos &m) at) (its &m reach)))
+                (set! more (+ more (its &m haste))))))
+          (* (+ 1.0 (* (rule s haste_per_extra_player) (- (of s players) 1.0))) (+ 1.0 (min more (rule s haste_max)))))))
+  ; Forgets the balls of vein i that were struck or are gone, and takes away
+  ; what strayed too far.
+  (sig tidy! (Fn [(Ref Supply) Int] Unit))
+  (defn tidy! [s i]
+    (let [v (Veins.at (of s veins) i) middle (middle-of &v) l @(Vein.balls &v)
+          far (max (rule s stray_metres) (+ @(Source.spread (Vein.source &v)) 1.0)) k 0]
+      (while (< k (Ids.length l))
+        (let [id (Ids.at l k) stays false]
+          (do (when (< (struck-at s id) 0)
+                (for [n 0 (Balls.length (of s balls))]
+                  (let [b (Balls.at (of s balls) n)]
+                    (when (= (cast Int @(Ball.id &b)) id)
+                      (if (> (flat-far &(vec @(Ball.x &b) @(Ball.y &b) @(Ball.z &b)) &middle) far)
+                        (tell! s TAKE (real id) 0.0 0.0 0.0 0.0 0.0)
+                        (set! stays true))))))
+              (if stays (set! k (+ k 1)) (Ids.cut! l k)))))))
+  (sig run-vein! (Fn [(Ref Supply) Int] Unit))
+  (defn run-vein! [s i]
+    (change v s i
+      (let [k (Vein.source &v) most (cast Int @(Source.ready_max k)) every (max @(Source.every_seconds k) 0.1)
+            give (fn [] (tell! s GIVE (real i) 0.0 0.0 0.0 0.0 0.0))]
+        (cond (not (yes @(Source.there k))) ()
+              @(Vein.fresh &v)
+                (do (Vein.set-fresh! &v false)
+                    (for [n 0 (Int.min (cast Int @(Source.ready_at_start k)) most)] (give)))
+              (do (Vein.set-clock! &v (+ @(Vein.clock &v) (* (of s dt) (haste-of s &(middle-of &v)))))
+                  (when (>= @(Vein.clock &v) every)
+                    (do (tidy! s i)
+                        (if (>= (Ids.length @(Vein.balls &v)) most)
+                          (Vein.set-clock! &v every)                 ; the next comes as soon as one is taken
+                          (do (Vein.set-clock! &v (- @(Vein.clock &v) every)) (give))))))))))
+  ; Above which place the ball of a GIVE drops; two chances, 0 to 1.
+  (sig drop-at (Fn [(Ref Supply) Int Float64 Float64] (Ptr Float64)))
+  (defn drop-at [s i turn far]
+    (if (any (< i 0) (>= i (Veins.length (of s veins))))
+      (Pointer.at Float64 0)
+      (let [v (Veins.at (of s veins) i) at (middle-of &v) p (of s point)
+            out (* @(Source.spread (Vein.source &v)) (sqrt (mix 0.1 1.0 far)))]
+        (do (Pointer.set! p 0 (+ @(Vec.x &at) (* out (sin (* turn TAU)))))
+            (Pointer.set! p 1 @(Vec.y &at))
+            (Pointer.set! p 2 (+ @(Vec.z &at) (* out (cos (* turn TAU)))))
+            p))))
+  (sig gave! (Fn [(Ref Supply) Int Int] Unit))
+  (defn gave! [s i ball]
+    (when (all (>= i 0) (< i (Veins.length (of s veins)))) (let [v (Veins.at (of s veins) i)] (Ids.push! @(Vein.balls &v) ball))))
+
+  ; --- a ball reaches a mouth ------------------------------------------------
+
+  ; Does the way from `from` to `to` come through this mouth, an upright cylinder
+  ; around the tower?
+  (sig passes? (Fn [(Ref Mouth) (Ref Vec) (Ref Vec) Float64] Bool))
+  (defn passes? [m from to wider]
+    (let [ax (- @(Vec.x from) @(Vec.x (Mouth.pos m))) az (- @(Vec.z from) @(Vec.z (Mouth.pos m)))
+          wx (- @(Vec.x to) @(Vec.x from)) wz (- @(Vec.z to) @(Vec.z from))
+          long (+ (* wx wx) (* wz wz))
+          part (if (> long 0.0001) (clamp (/ (- 0.0 (+ (* ax wx) (* az wz))) long) 0.0 1.0) 0.0)
+          x (+ ax (* wx part)) z (+ az (* wz part)) reach (+ (its m radius) wider)
+          y (- (mix @(Vec.y from) @(Vec.y to) part) @(Vec.y (Mouth.pos m)))]
+      (all (<= (sqrt (+ (* x x) (* z z))) reach) (> y -0.6) (< y (its m top)))))
+
+  (sig bonus-names (Fn [(Ref Supply)] (Ptr Byte)))
+  (defn bonus-names [s] (Bonus.names))
+  (sig set-bonus! (Fn [(Ref Supply) (Ptr Float64) Int] Bool))
+  (defn set-bonus! [s row count] (if (= count (Bonus.field-count)) (do (of! s bonus (Bonus.read row)) true) false))
+
+  (sig next-ball! (Fn [(Ref Supply)] Unit))
+  (defn next-ball! [s] (do (of! s at (+ (of s at) 1)) (of! s mouth 0) (of! s known false)))
+  ; Offers the ball the tick is at to the first mouth from `mouth` on that is in
+  ; its way.
+  (sig offer! (Fn [(Ref Supply) (Ref Ball)] Unit))
+  (defn offer! [s b]
+    (let [id (cast Int @(Ball.id b)) stof (cast Int @(Ball.stof b)) moving (yes @(Ball.in_play b))
+          ahead (* (of s dt) (rule s look_ahead)) from (vec @(Ball.x b) @(Ball.y b) @(Ball.z b))
+          to (plus &from &(vec (* ahead @(Ball.vx b)) (* ahead @(Ball.vy b)) (* ahead @(Ball.vz b))))
+          k (struck-at s id) stroke (if (< k 0) (Struck.init id 0 from -1 -1 0.0) (Strokes.at (of s strokes) k))
+          ; past `until` it missed: whoever is near may have it
+          missed (and (>= @(Struck.to &stroke) 0) (< @(Struck.until &stroke) (of s clock)))
+          own (if missed -1 @(Struck.mill &stroke)) bound (if missed -1 @(Struck.to &stroke))
+          i (of s mouth) n (Mouths.length (of s mouths)) busy true asked false]
+      (do (while (and busy (< i n))
+            (let [m (Mouths.at (of s mouths) i) wider (if (or moving (= (its &m role) NONE)) 0.0 (rule s lying_reach))]
+              (if (or (= (its &m id) own) (not (passes? &m &from &to wider)))
+                (set! i (+ i 1))
+                (cond (= (its &m stof) stof)
+                        (do (set! asked (feed! s &m &stroke)) (set! busy false))
+                      (and (or (= (its &m role) MILL) (= (its &m role) BARN)) (or (< bound 0) (= bound (its &m id))))
+                        (do (unless (has? (of s mills) (its &m id)) (Ids.push! (of s mills) (its &m id)))
+                            (if (>= (Ids.length (its &m store)) (its &m hold))
+                              (set! i (+ i 1))
+                              (do (Ids.push! (its &m store) stof)
+                                  (forget-struck! s id)
+                                  (tell! s TAKE (real id) 0.0 0.0 0.0 0.0 0.0)
+                                  (tell! s CAUGHT (real (its &m id)) (real stof) (real (Ids.length (its &m store))) 0.0 0.0 0.0)
+                                  (set! i n))))
+                      (set! i (+ i 1))))))
+          ; without an answer it was refused
+          (of! s offered i) (of! s mouth (if asked (+ i 1) i))
+          (when busy (next-ball! s)))))
+  (sig has? (Fn [(Ptr Ids.List) Int] Bool))
+  (defn has? [l id] (let [yes false] (do (for [i 0 (Ids.length l)] (when (= (Ids.at l i) id) (set! yes true))) yes)))
+  ; A kolver's stroke is worth more from further away, and by its bonuses. What a
+  ; mill struck counts once.
+  (sig by-hand? (Fn [(Ref Struck)] Bool))
+  (defn by-hand? [stroke] (and (> @(Struck.by stroke) 0) (< @(Struck.mill stroke) 0)))
+  ; Asks whether the tower takes the ball, or first who struck it. Gives whether
+  ; it was the first.
+  (sig feed! (Fn [(Ref Supply) (Ref Mouth) (Ref Struck)] Bool))
+  (defn feed! [s m stroke]
+    (let [by @(Struck.by stroke) bonus (Supply.bonus s) hand (by-hand? stroke)]
+      (if (and hand (not (of s known)))
+        (do (of! s known true) (tell! s WHO (real by) 0.0 0.0 0.0 0.0 0.0) false)
+        (let [metres (if hand (* (flat-far (Mouth.pos m) (Struck.from stroke)) (+ 1.0 @(Bonus.voer_ver bonus))) 0.0)
+              call (cond (not hand) RAAK (>= metres (rule s kanjer_metres)) KANJER (>= metres (rule s far_metres)) VERRE RAAK)
+              far (cond (= call KANJER) (rule s kanjer_worth) (= call VERRE) (rule s far_worth) 1.0)
+              worth (if hand (* far (max (+ 1.0 @(Bonus.voer_waarde bonus)) 0.1)) 1.0)]
+          (do (of! s worth worth)
+              (tell! s FEED (real (its m id)) (real (its m stof)) worth (real by) metres (real call))
+              true)))))
+  ; The answer to a FEED: did it take the ball, and what does it hold now.
+  (sig fed! (Fn [(Ref Supply) Bool Float64] (Ptr Numbers.List)))
+  (defn fed! [s taken food]
+    (do (Numbers.clear! (of s events))
+        (when (all taken (= (of s stage) BALLS-STAGE) (< (of s at) (Balls.length (of s balls))) (< (of s offered) (Mouths.length (of s mouths))))
+          (let [b (Balls.at (of s balls) (of s at)) id (cast Int @(Ball.id &b)) k (struck-at s id) i (of s offered)]
+            (do (change-mouth m s i (Mouth.set-food! &m food) (arrived! &m))
+                (when (>= k 0)
+                  (let [stroke (Strokes.at (of s strokes) k)] (when (by-hand? &stroke) (help! s i @(Struck.by &stroke)))))
+                (forget-struck! s id)
+                (tell! s TAKE (real id) 0.0 0.0 0.0 0.0 0.0)
+                (next-ball! s))))
+        (of s events)))
+  ; voer.delen: others near the fed tower get a share. voer.rondje: a round for
+  ; everyone, kolvers near it run faster for a while.
+  (sig help! (Fn [(Ref Supply) Int Int] Unit))
+  (defn help! [s i by]
+    (let [fed (Mouths.at (of s mouths) i) share (* (of s worth) @(Bonus.voer_delen (Supply.bonus s)))]
+      (do (when (> share 0.0)
+            (for [k 0 (Mouths.length (of s mouths))]
+              (let [m (Mouths.at (of s mouths) k)]
+                (when (all (/= k i) (/= (its &m stof) 0) (<= (flat-far (Mouth.pos &m) (Mouth.pos &fed)) (rule s share_metres)))
+                  (tell! s SHARE (real (its &m id)) (real (its &m stof)) share (real by) 0.0 0.0)))))
+          (when (> @(Bonus.voer_rondje (Supply.bonus s)) 0.0)
+            (do (of! s round-at (its &fed pos)) (tell! s ROUND 0.0 0.0 0.0 0.0 0.0 0.0))))))
+  ; The answer to a ROUND: peer, x, y and z of every kolver.
+  (sig round! (Fn [(Ref Supply) (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn round! [s rows count]
+    (let [l (of s rounds) reach (rule s round_metres)]
+      (do (Numbers.clear! (of s events))
+          (for [n 0 (/ count 4)]
+            (let [row (Pointer.add rows (* 4 n)) peer (cast Int (Pointer.get row 0)) at (Rounds.find l peer)
+                  feet (vec (Pointer.get row 1) (Pointer.get row 2) (Pointer.get row 3)) until (+ (of s clock) (rule s round_seconds))]
+              (when (<= (sqrt (distance-squared &feet (Supply.round-at s))) reach)
+                (if (>= at 0)
+                  (Rounds.put! l at (Round.init peer until))
+                  (do (Rounds.push! l (Round.init peer until))
+                      (tell! s QUICK (real peer) @(Bonus.voer_rondje (Supply.bonus s)) 0.0 0.0 0.0 0.0))))))
+          (of s events))))
+  (sig end-rounds! (Fn [(Ref Supply) Float64] Unit))
+  (defn end-rounds! [s now]
+    (let [l (of s rounds) i 0]
+      (while (< i (Rounds.length l))
+        (let [r (Rounds.at l i)]
+          (if (<= @(Round.until &r) now)
+            (do (tell! s SLOW (real @(Round.peer &r)) 0.0 0.0 0.0 0.0 0.0) (Rounds.cut! l i))
+            (set! i (+ i 1)))))))
+  ; Looks at one ball. After the last it forgets the strokes of balls that are gone.
+  (sig sweep! (Fn [(Ref Supply)] Unit))
+  (defn sweep! [s]
+    (if (< (of s at) (Balls.length (of s balls)))
+      (let [b (Balls.at (of s balls) (of s at))]
+        (if (or (yes @(Ball.in_play &b)) (= (mod (+ (cast Int @(Ball.id &b)) (of s ticks)) STILL-TICKS) 0))
+          (offer! s &b)
+          (next-ball! s)))
+      (let [i 0 l (of s strokes)]
+        (do (while (< i (Strokes.length l))
+              (let [k (Strokes.at l i) there false]
+                (do (for [n 0 (Balls.length (of s balls))]
+                      (let [b (Balls.at (of s balls) n)] (when (= (cast Int @(Ball.id &b)) @(Struck.ball &k)) (set! there true))))
+                    (if there (set! i (+ i 1)) (Strokes.cut! l i)))))
+            (of! s stage MILLS-STAGE) (of! s at 0) (of! s load 0) (of! s seeking false)))))
+
+  ; A spirit beaten with the ball puts `shots` in the nearest hungry tower.
+  (sig soul! (Fn [(Ref Supply) Float64 Float64 Float64 Float64 Int Bool] (Ptr Numbers.List)))
+  (defn soul! [s x y z shots by of-tower]
+    (let [at (vec x y z) best -1 best-way (rule s soul_metres)]
+      (do (Numbers.clear! (of s events))
+          (when (and (> shots 0.0) (not of-tower))
+            (do (for [i 0 (Mouths.length (of s mouths))]
+                  (let [m (Mouths.at (of s mouths) i) way (flat-far (Mouth.pos &m) &at)]
+                    (when (all (/= (its &m stof) 0) (<= (+ (its &m food) shots) (its &m food-max)) (< way best-way))
+                      (do (set! best-way way) (set! best i)))))
+                (when (>= best 0)
+                  (let [m (Mouths.at (of s mouths) best)]
+                    (tell! s SOUL (real (its &m id)) (real (its &m stof)) (/ shots (its &m per-ball)) (real by) shots 0.0)))))
+          (of s events))))
+  ; That tower holds so many shots more.
+  (sig filled! (Fn [(Ref Supply) Int Float64] Unit))
+  (defn filled! [s id shots]
+    (let [i (mouth-at s id)] (when (>= i 0) (change-mouth m s i (Mouth.set-food! &m (+ (its &m food) shots))))))
+
+  ; --- mills -----------------------------------------------------------------
+
+  ; What a tower will hold when everything under way has come, in shots.
+  (sig expected! (Fn [(Ref Supply) (Ref Mouth)] Float64))
+  (defn expected! [s m]
+    (let [l (its m coming)]
+      (do (while (and (> (Numbers.length l) 0) (< (Numbers.at l 0) (of s clock))) (Numbers.cut! l 0))
+          (+ (its m food) (* (its m per-ball) (real (Numbers.length l)))))))
+  (sig arrived! (Fn [(Ref Mouth)] Unit))
+  (defn arrived! [m] (when (> (Numbers.length (its m coming)) 0) (Numbers.cut! (its m coming) 0)))
+
+  ; Where on a tower a mill aims, and where beside it a struck ball starts.
+  (sig aim (Fn [(Ref Vec) Float64 Int] Vec))
+  (defn aim [foot height role] (raised foot (if (= role NONE) (min (* height 0.6) 2.4) (min (* height 0.5) 1.2))))
+  (sig tee-of (Fn [(Ref Supply) (Ref Vec) Float64 (Ref Vec)] Vec))
+  (defn tee-of [s foot height target]
+    (let [way (vec (- @(Vec.x target) @(Vec.x foot)) 0.0 (- @(Vec.z target) @(Vec.z foot))) out (unit &way &(origin))]
+      (raised &(plus foot &(times &out (rule s tee_out))) height)))
+  ; The only question to the physics: can a ball fly from `foot` to `target`,
+  ; past everything but the towers `own` and `goal`? The first flight, or one that
+  ; takes longer and goes higher. A ray cast in the core would answer it here.
+  (sig flight! (Fn [(Ref Supply) (Ref Vec) Float64 (Ref Vec) Int Int] Unit))
+  (defn flight! [s foot tee target own goal]
+    (let [from (tee-of s foot tee target) metres (flat-far &from target)
+          seconds (cond (of s drijf) (+ (rule s drijf_lift) (/ metres (rule s drijf_speed)))
+                        (of s boog) (+ (rule s boog_lift) (/ metres (rule s boog_speed)))
+                        (+ (rule s relay_lift) (/ metres (rule s relay_speed))))]
+      (tell-places! s LOOK (real own) (real goal) seconds &(vec (+ seconds (rule s second_try)) 0.0 0.0) &from target)))
+  ; The corners of the pieces in which such a flight is looked at, x, y and z.
+  (sig path (Fn [(Ref Supply) Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn path [s x y z to-x to-y to-z seconds]
+    (let [from (vec x y z) to (vec to-x to-y to-z) l (of s numbers) damp (rule s damp) gravity (rule s gravity)
+          velocity (Worp.leaving &from &to seconds damp gravity)]
+      (do (Numbers.clear! l)
+          (for [i 0 (+ PIECES 1)]
+            (let [p (Worp.point &from &velocity (/ (* seconds (real i)) (real PIECES)) damp gravity)]
+              (do (Numbers.push! l @(Vec.x &p)) (Numbers.push! l @(Vec.y &p)) (Numbers.push! l @(Vec.z &p)))))
+          l)))
+  ; The answer to a LOOK in a tick: the seconds of the clear flight, or -1.
+  (sig looked! (Fn [(Ref Supply) Int Int Float64] Unit))
+  (defn looked! [s from to seconds]
+    (let [i (mouth-at s from) k (mouth-at s to)]
+      (when (and (>= i 0) (>= k 0))
+        (let [m (Mouths.at (of s mouths) i)] (Ways.put! (its &m ways) k (Way.init seconds (+ (of s clock) TRUST)))))))
+  ; A LOOK for every mill and mouth that a mill at this place would reach.
+  (sig survey (Fn [(Ref Supply) Float64 Float64 Float64 Float64 Float64 (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn survey [s x y z tee metres rows count]
+    (let [foot (vec x y z) width (Tower.field-count)]
+      (do (Numbers.clear! (of s events))
+          (when (= (mod count width) 0)
+            (for [n 0 (/ count width)]
+              (let [t (Tower.read (Pointer.add rows (* n width))) role (cast Int @(Tower.role &t)) there (vec @(Tower.x &t) @(Tower.y &t) @(Tower.z &t))]
+                (when (and (or (yes @(Tower.stof &t)) (and (/= role NONE) (/= role BURROW))) (<= (flat-far &there &foot) metres))
+                  (flight! s &foot tee &(aim &there @(Tower.height &t) role) -1 (cast Int @(Tower.id &t)))))))
+          (of s events))))
+
+  ; Looks from mill to mill, nearest first, for the tower that is emptiest for
+  ; the fewest strokes. Then, if nobody is hungry, for the nearest barn.
+  (sig begin-seek! (Fn [(Ref Supply) Int] Unit))
+  (defn begin-seek! [s mill]
+    (do (Steps.clear! (of s line))
+        (Steps.push! (of s line) (Step.init mill -1 0.0 0))
+        (of! s seeking true) (of! s barns false) (of! s head 0) (of! s mouth 0)
+        (of! s best (Step.init -1 -1 0.0 0)) (of! s best-score 1.0e30)))
+  (sig in-line? (Fn [(Ref Supply) Int] Bool))
+  (defn in-line? [s mouth]
+    (let [yes false]
+      (do (for [i 0 (Steps.length (of s line))] (let [x (Steps.at (of s line) i)] (when (= @(Step.mouth &x) mouth) (set! yes true)))) yes)))
+  (def UNKNOWN -2.0)
+  ; Seconds from mouth i to mouth k, -1 when something is in the way, or UNKNOWN:
+  ; then it asks. Without an answer something is in the way.
+  (sig way! (Fn [(Ref Supply) Int Int] Float64))
+  (defn way! [s i k]
+    (let [m (Mouths.at (of s mouths) i) w (Ways.at (its &m ways) k)]
+      (if (> @(Way.until &w) (of s clock))
+        @(Way.seconds &w)
+        (let [to (Mouths.at (of s mouths) k)]
+          (do (Ways.put! (its &m ways) k (Way.init -1.0 (+ (of s clock) TRUST)))
+              (flight! s (Mouth.pos &m) (its &m tee) &(aim (Mouth.pos &to) (its &to height) (its &to role)) (its &m id) (its &to id))
+              UNKNOWN)))))
+  ; Goes on with the search until it is over or has to ask. Is it over?
+  (sig seek! (Fn [(Ref Supply) Int Int] Bool))
+  (defn seek! [s mill stof]
+    (let [n (Mouths.length (of s mouths)) asks false]
+      (do (while (all (not asks) (not (of s barns)) (< (of s head) (Steps.length (of s line))))
+            (let [at (Steps.at (of s line) (of s head)) here (Mouths.at (of s mouths) @(Step.mouth &at)) k (of s mouth)]
+              (do (while (and (not asks) (< k n))
+                    (if (step-to! s &at &here k stof) (set! k (+ k 1)) (set! asks true)))
+                  (of! s mouth k)
+                  (unless asks (do (of! s head (+ (of s head) 1)) (of! s mouth 0))))))
+          (unless asks
+            (let [m (Mouths.at (of s mouths) mill) best (of s best)]
+              (when (or (of s barns) (and (< @(Step.mouth &best) 0) (= (its &m role) MILL)))
+                (do (unless (of s barns) (do (of! s barns true) (of! s mouth 0) (of! s best-score (its &m reach))))
+                    (set! asks (not (surplus! s mill)))))))
+          (not asks))))
+  ; Looks at one step, from `here` to mouth k. False when it had to ask.
+  (sig step-to! (Fn [(Ref Supply) (Ref Step) (Ref Mouth) Int Int] Bool))
+  (defn step-to! [s at here k stof]
+    (let [m (Mouths.at (of s mouths) k)]
+      (if (or (= k @(Step.mouth at)) (> (flat-far (Mouth.pos &m) (Mouth.pos here)) (its here reach)))
+        true
+        (let [eats (= (its &m stof) stof)
+              passes (all (= (its &m role) MILL) (not (in-line? s k)) (< (Ids.length (its &m store)) (its &m hold)))]
+          (if (not (or eats passes))
+            true
+            (let [expected (expected! s &m)]
+              (if (and eats (> (+ expected (* (its &m per-ball) 0.5)) (its &m food-max)))
+                true
+                (let [seconds (way! s @(Step.mouth at) k)
+                      first (if (< @(Step.first at) 0) k @(Step.first at))
+                      flies (if (< @(Step.first at) 0) seconds @(Step.seconds at))]
+                  (cond (= seconds UNKNOWN) false
+                        (<= seconds 0.0) true
+                        eats
+                          (let [score (+ (/ expected (max (its &m food-max) 1.0)) (* (rule s hop_price) (real @(Step.depth at))))]
+                            (do (when (< score (of s best-score))
+                                  (do (of! s best-score score) (of! s best (Step.init k first flies 0))))
+                                true))
+                        (do (Steps.push! (of s line) (Step.init k first flies (+ @(Step.depth at) 1))) true))))))))))
+  ; The nearest barn with room; `best-score` is how far the nearest so far is.
+  ; False when it had to ask.
+  (sig surplus! (Fn [(Ref Supply) Int] Bool))
+  (defn surplus! [s mill]
+    (let [here (Mouths.at (of s mouths) mill) k (of s mouth) asks false]
+      (do (while (and (not asks) (< k (Mouths.length (of s mouths))))
+            (let [m (Mouths.at (of s mouths) k) way (flat-far (Mouth.pos &m) (Mouth.pos &here))]
+              (if (any (/= (its &m role) BARN) (>= (+ (Ids.length (its &m store)) (Numbers.length (its &m coming))) (its &m hold))
+                       (> way (of s best-score)))
+                (set! k (+ k 1))
+                (let [seconds (way! s mill k)]
+                  (if (= seconds UNKNOWN)
+                    (set! asks true)
+                    (do (when (> seconds 0.0) (do (of! s best-score way) (of! s best (Step.init k k seconds 0))))
+                        (set! k (+ k 1))))))))
+          (of! s mouth k)
+          (not asks))))
+
+  (sig next-mill! (Fn [(Ref Supply)] Unit))
+  (defn next-mill! [s] (do (of! s at (+ (of s at) 1)) (of! s load 0) (of! s seeking false)))
+  ; Goes on with the mill the tick is at: tries each stof in its store, the
+  ; oldest ball first.
+  (sig run-mill! (Fn [(Ref Supply)] Unit))
+  (defn run-mill! [s]
+    (if (>= (of s at) (Ids.length (of s mills)))
+      (of! s stage DONE)
+      (let [i (mouth-at s (Ids.at (of s mills) (of s at))) m (Mouths.at (of s mouths) i) l (its &m store) load (of s load)]
+        (cond (and (= load 0) (any (= (Ids.length l) 0) (> (its &m ready-at) (of s clock)) (not (its &m awake))))
+                (next-mill! s)
+              (>= load (Ids.length l))
+                (do (change-mouth m s i (Mouth.set-ready-at! &m (+ (of s clock) IDLE-SECONDS))) (next-mill! s))
+              (let [stof (Ids.at l load) before false]
+                (do (for [k 0 load] (when (= (Ids.at l k) stof) (set! before true)))
+                    (if before
+                      (of! s load (+ load 1))                        ; no better way than the first of that stof
+                      (do (unless (of s seeking) (begin-seek! s i))
+                          (when (seek! s i stof)
+                            (let [best (of s best)]
+                              (do (of! s seeking false)
+                                  (if (< @(Step.mouth &best) 0)
+                                    (of! s load (+ load 1))
+                                    (strike! s i stof)))))))))))))
+  (sig strike! (Fn [(Ref Supply) Int Int] Unit))
+  (defn strike! [s i stof]
+    (let [m (Mouths.at (of s mouths) i) best (of s best) seconds @(Step.seconds &best) end (Mouths.at (of s mouths) @(Step.mouth &best))
+          to (Mouths.at (of s mouths) @(Step.first &best)) target (aim (Mouth.pos &to) (its &to height) (its &to role))
+          from (tee-of s (Mouth.pos &m) (its &m tee) &target)
+          velocity (Worp.leaving &from &target seconds (rule s damp) (rule s gravity))]
+      (do (Ids.cut! (its &m store) (of s load))
+          (of! s sent (Struck.init -1 (its &m by) from (its &m id) (its &to id) (+ (of s clock) (+ seconds 0.6))))
+          (of! s final (its &end id)) (of! s sent-seconds seconds)
+          (change-mouth m s i (Mouth.set-ready-at! &m (+ (of s clock) (its &m seconds))))
+          (next-mill! s)
+          (tell-places! s STRIKE (real (its &m id)) (real stof) (real (Ids.length (its &m store)))
+                        &from &velocity (Mouth.pos &to)))))
+  ; The answer to a STRIKE: the ball it became.
+  (sig sent! (Fn [(Ref Supply) Int] Unit))
+  (defn sent! [s ball]
+    (let [stroke (of s sent) i (mouth-at s (of s final))]
+      (do (Struck.set-ball! &stroke ball)
+          (write! s stroke)
+          (when (>= i 0)
+            (let [m (Mouths.at (of s mouths) i)] (Numbers.push! (its &m coming) (+ (of s clock) (+ (of s sent-seconds) 3.0))))))))
+
+  ; --- host: one tick --------------------------------------------------------
+
+  (sig tick! (Fn [(Ref Supply) Float64] Unit))
+  (defn tick! [s dt]
+    (do (of! s dt dt) (of! s clock (+ (of s clock) dt)) (of! s ticks (+ (of s ticks) 1)) (of! s due (- (of s due) dt))
+        (of! s at 0) (of! s mouth 0) (of! s known false)
+        (of! s stage (if (<= (of s due) 0.0) TOWERS-STAGE VEINS-STAGE))))
+  ; What the host has to do now, until its answer is needed. Nothing: the tick is
+  ; over.
+  (sig next! (Fn [(Ref Supply)] (Ptr Numbers.List)))
+  (defn next! [s]
+    (do (Numbers.clear! (of s events))
+        (while (and (/= (of s stage) DONE) (= (Numbers.length (of s events)) 0)) (advance! s))
+        (of s events)))
+  (sig advance! (Fn [(Ref Supply)] Unit))
+  (defn advance! [s]
+    (cond (= (of s stage) TOWERS-STAGE)
+            (do (of! s due REFRESH) (of! s stage VEINS-STAGE) (end-rounds! s (of s clock)) (tell! s TOWERS 0.0 0.0 0.0 0.0 0.0 0.0))
+          (= (of s stage) VEINS-STAGE)
+            (if (< (of s at) (Veins.length (of s veins)))
+              (do (run-vein! s (of s at)) (of! s at (+ (of s at) 1)))
+              (do (of! s stage BALLS-STAGE) (of! s at 0)))
+          (= (of s stage) BALLS-STAGE) (if (= (Mouths.length (of s mouths)) 0) (do (of! s at (Balls.length (of s balls))) (sweep! s)) (sweep! s))
+          (run-mill! s)))
+  ; A new match: no towers, nothing struck, and fresh veins.
+  (sig reset! (Fn [(Ref Supply)] (Ptr Numbers.List)))
+  (defn reset! [s]
+    (do (Numbers.clear! (of s events))
+        (while (> (Mouths.length (of s mouths)) 0) (forget-mouth! s 0))
+        (Strokes.clear! (of s strokes))
+        (end-rounds! s 1.0e30)
+        (for [i 0 (Veins.length (of s veins))] (change v s i (Vein.set-clock! &v 0.0) (Vein.set-fresh! &v true)))
+        (of! s stage DONE)
+        (of s events)))
+
+  ; --- questions -------------------------------------------------------------
+
+  ; For every stof that a mouth eats a pair: the stof, and how many balls there is
+  ; room for. Forgets the balls that count as lost.
+  (sig demand! (Fn [(Ref Supply)] (Ptr Numbers.List)))
+  (defn demand! [s]
+    (let [l (of s numbers)]
+      (do (Numbers.clear! l)
+          (for [i 0 (Mouths.length (of s mouths))]
+            (let [m (Mouths.at (of s mouths) i) stof (real (its &m stof)) at 0]
+              (when (/= stof 0.0)
+                (let [room (/ (max (- (its &m food-max) (expected! s &m)) 0.0) (its &m per-ball))]
+                  (do (while (and (< at (Numbers.length l)) (/= (Numbers.at l at) stof)) (set! at (+ at 2)))
+                      (if (< at (Numbers.length l))
+                        (Numbers.put! l (+ at 1) (+ (Numbers.at l (+ at 1)) room))
+                        (do (Numbers.push! l stof) (Numbers.push! l room))))))))
+          l)))
+  ; Looks what still lies at vein i, and gives a TAKE for what strayed. After
+  ; that `ready` says how many there are.
+  (sig look-over! (Fn [(Ref Supply) Int] (Ptr Numbers.List)))
+  (defn look-over! [s i]
+    (do (Numbers.clear! (of s events)) (when (all (>= i 0) (< i (Veins.length (of s veins)))) (tidy! s i)) (of s events)))
+  (sig ready (Fn [(Ref Supply) Int] Int))
+  (defn ready [s i]
+    (if (any (< i 0) (>= i (Veins.length (of s veins)))) 0 (let [v (Veins.at (of s veins) i)] (Ids.length @(Vein.balls &v)))))
+  (sig mouth-count (Fn [(Ref Supply)] Int))
+  (defn mouth-count [s] (Mouths.length (of s mouths))))

@@ -1,0 +1,25 @@
+; For the tests of the directors.
+(include "regie.slarp")
+
+(defmodule Toets
+  (use Basis)
+  (defn near? [a b] (< (abs (- a b)) 0.001))
+  ; Runs the body with m, a new state, and gives its answer.
+  (defmacro in-state [m create destroy body]
+    `(let [p (%create) state (Pointer.get p 0) %m &state]
+       (let [answer %body] (do (Pointer.set! p 0 state) (%destroy p) answer))))
+  ; Number n, from 1, of the first event of this kind, or -1.
+  (sig told-nth (Fn [(Ptr Numbers.List) Int Int] Float64))
+  (defn told-nth [events what n]
+    (let [found -1.0 i (- (Numbers.length events) 4)]
+      (do (while (>= i 0)
+            (do (when (= (Numbers.at events i) (cast Float64 what)) (set! found (Numbers.at events (+ i n)))) (set! i (- i 4))))
+          found)))
+  (defn told [events what] (told-nth events what 1))
+  ; How many events of this kind.
+  (sig count-of (Fn [(Ptr Numbers.List) Int] Int))
+  (defn count-of [events what]
+    (let [count 0]
+      (do (for [i 0 (/ (Numbers.length events) 4)]
+            (when (= (Numbers.at events (* 4 i)) (cast Float64 what)) (set! count (+ count 1))))
+          count))))

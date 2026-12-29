@@ -1,15 +1,15 @@
 extends Node3D
-## One spirit's body. The spirits module owns the numbers and moves it: on the
-## host from its own simulation, on clients from the stream. This script keeps
-## the per-spirit state and does what belongs to the body itself: floating,
-## bobbing, swaying, facing, the hit flash and squash, the cold tint, the
-## health bar, and the way it goes (shrinks away, or whisks off with what it took).
+## One spirit's body. The spirits module gives it a place and a state every
+## frame. This script does the rest: floating, bobbing, turning, the hit flash and
+## squash, the cold tint, the health bar, and how it goes (shrinks away, or
+## whisks off with what it took).
 ##
 ## The scene: `Lijf` holds what you see (a model facing +Z); `Midden` marks
-## the middle of the body, where towers aim; `Raak` is the Area3D balls are
-## tested against. Optional: `Lijf/Buit` holds one node per stof (Ijzer, Turf,
-## Barnsteen), shown while it carries one. Its cylinder should reach from the road to the top of the
-## head, so a rolling ball bowls the spirit, and be a little generous sideways.
+## the middle of the body, where towers aim; `Raak` holds the cylinder that balls
+## are tested against. It should reach from the road to the top of the head, so a
+## rolling ball bowls the spirit, and be a little generous sideways. Optional:
+## `Lijf/Buit` holds one node per stof (Ijzer, Turf, Barnsteen), shown while it
+## carries one.
 ##
 ## A model with an AnimationPlayer (Theatre acts) plays `loop` while it walks,
 ## as fast as it goes, and the act of its trick by name (geesten.gd, ACTS). An
@@ -54,75 +54,28 @@ const Soort = preload("res://modules/geesten/geest_soort.gd")
 # Set by the module before the body enters the tree.
 var id := 0
 var soort: Soort
-var pad: Node            # the Pad it walks, or null until the level is there
 var lane := 0
 var phase := 0.0         # a per-spirit seed so they do not move in step
 var visuals := true      # false when headless: no tweens, bars or tints
-
-# Where it is: metres along the road and metres to the right of its middle.
-var d := 0.0
-var o := 0.0
-var hp := 1.0
+var stands := false      # it stands at a post instead of walking its road
 var max_hp := 1.0
+
+# Its state, set by the module every frame.
+var hp := 1.0
 var cold := false
-## The middle of the body in the world (simulated on the host, drawn on clients).
-var centre := Vector3.ZERO
-## Set once it is beaten or has left with what it took; it then frees itself.
-var ending := false
-## What its body does (geesten.gd, ACTS); &"" is walking.
-var act: StringName = &""
 var warded := false
 var burning := false
-var stray := Vector3.ZERO        # how far it is from its place on the road
-var drawn_stray := Vector3.ZERO  # the same, as drawn this frame
-var faces := false               # it looks where face_yaw says, not along its road
-var face_yaw := 0.0
-var burden := 0                  # what it carries (geesten.gd, STOFFEN)
-
-# Host simulation.
-var t := 0.0
-var base_o := 0.0
-var slide_d := 0.0       # metres still to slide back down the road
-var walked := 0.0        # metres walked on its own since a push last moved it
-var slide_o := 0.0       # metres still to slide sideways
-var pull_d := 0.0        # where an impact pulls it: distance along the road
-var pull_o := 0.0        # and offset
-var pull_left := 0.0     # seconds of pull left
-var pull_rate := 0.0     # metres a second
-var slow_factor := 1.0
-var slow_left := 0.0
-var stands := false      # it stands at a post instead of walking its road
-var post_d := 0.0        # the post: distance along the road
-var post_o := 0.0        # and offset
-var rest_left := 0.0     # seconds it still stays where it was moved to
-var ward_factor := 1.0
-var ward_left := 0.0
-var shield_factor := 1.0
-var shield_left := 0.0
-var burn_dps := 0.0
-var burn_left := 0.0
-var burn_next := 0.0
-var burn_by := 0
-var burn_source: StringName = &"bal.vuur"
-var pace_factor := 1.0
-var pace_left := 0.0
-var sway_now := 0.0
-var shown_stray := Vector3.ZERO
-var prev_stray := Vector3.ZERO
-var prev_d := 0.0
-var prev_o := 0.0
+var faces := false            # it looks where it is told, not along its road
+var act: StringName = &""     # what its body does (geesten.gd, ACTS); &"" is walking
+var burden := 0               # what it carries (geesten.gd, STOFFEN)
+## Set once it is beaten or has left with what it took; it then frees itself.
+var ending := false
 
 var radius := 0.5
 var centre_height := 0.9
 ## The hit cylinder, in metres above the origin.
 var hit_bottom := 0.0
 var hit_top := 1.8
-
-# Client interpolation: a few timestamped samples of (d, o).
-var _ticks: PackedFloat64Array = []
-var _ds: PackedFloat32Array = []
-var _os: PackedFloat32Array = []
-var _strays: PackedVector3Array = []
 
 var _yaw := 0.0
 var _yaw_set := false
@@ -178,110 +131,24 @@ func _ready() -> void:
 		_light_up()
 
 
-## The sideways wander around its own line at time `at`, in metres.
-func sway_at(at: float) -> float:
-	var w := TAU * soort.sway_speed
-	var smooth := sin(at * w + phase)
-	var jumpy := sin(at * w * 2.7 + phase * 1.7) * 0.6 + sin(at * w * 5.3 + phase * 2.3) * 0.4
-	return soort.sway * lerpf(smooth, jumpy, soort.erratic)
-
-
-## Speed factor from surging, around 1.
-func surge_at(at: float) -> float:
-	var w := TAU * soort.sway_speed * 0.8
-	return 1.0 + soort.surge * (sin(at * w * 1.9 + phase * 0.7) * 0.7 + sin(at * w * 4.1 + phase) * 0.3)
-
-
-## Where the origin of the body is for a place on the road.
-func origin_at(at_d: float, at_o: float) -> Vector3:
-	return pad.point_at(at_d) + pad.side_at(at_d) * at_o + Vector3.UP * soort.hover_height
-
-
-## True when a hit that comes from this point in the world meets its shield.
-func shields(from: Vector3) -> bool:
-	if soort.front_share >= 1.0 or pad == null:
-		return false
-	var to := from - centre
-	var flat := Vector2(to.x, to.z)
-	if flat.length() < 0.05 or rad_to_deg(atan2(to.y, flat.length())) > soort.front_over_deg:
-		return false
-	var ahead := _facing()
-	return absf(flat.angle_to(Vector2(ahead.x, ahead.z))) <= deg_to_rad(soort.front_arc_deg * 0.5)
-
-
-## The middle of its shield in the world.
-func shield_at() -> Vector3:
-	return centre + _facing() * radius if pad != null else centre
-
-
-func _facing() -> Vector3:
-	return Vector3(sin(face_yaw), 0.0, cos(face_yaw)) if faces else pad.forward_at(d)
-
-
-# --- client interpolation ----------------------------------------------------
-
-func push_sample(tick: float, sample_d: float, sample_o: float, sample_stray: Vector3 = Vector3.ZERO) -> void:
-	var count := _ticks.size()
-	if count > 0 and tick <= _ticks[count - 1]:
-		if tick == _ticks[count - 1]:
-			_ds[count - 1] = sample_d
-			_os[count - 1] = sample_o
-			_strays[count - 1] = sample_stray
-		return
-	_ticks.append(tick)
-	_ds.append(sample_d)
-	_os.append(sample_o)
-	_strays.append(sample_stray)
-	if _ticks.size() > 8:
-		_ticks.remove_at(0)
-		_ds.remove_at(0)
-		_os.remove_at(0)
-		_strays.remove_at(0)
-
-
-## Returns (d, o) at a host tick, interpolated, or a short guess past the
-## newest, and sets `stray` to what it was then.
-func sample(tick: float) -> Vector2:
-	var count := _ticks.size()
-	if count == 0:
-		return Vector2(d, o)
-	if tick >= _ticks[count - 1]:
-		stray = _strays[count - 1]
-		if count >= 2:
-			# Carry on at the last known pace for a few ticks, no further.
-			var span := _ticks[count - 1] - _ticks[count - 2]
-			var ahead := minf(tick - _ticks[count - 1], 6.0)
-			if span > 0.0:
-				var pace := (_ds[count - 1] - _ds[count - 2]) / span
-				return Vector2(_ds[count - 1] + pace * ahead, _os[count - 1])
-		return Vector2(_ds[count - 1], _os[count - 1])
-	if tick <= _ticks[0]:
-		stray = _strays[0]
-		return Vector2(_ds[0], _os[0])
-	for index in range(count - 1, 0, -1):
-		if _ticks[index - 1] <= tick:
-			var a := _ticks[index - 1]
-			var b := _ticks[index]
-			var weight := (tick - a) / (b - a) if b > a else 1.0
-			stray = _strays[index - 1].lerp(_strays[index], weight)
-			return Vector2(lerpf(_ds[index - 1], _ds[index], weight), lerpf(_os[index - 1], _os[index], weight))
-	return Vector2(_ds[0], _os[0])
-
-
 # --- drawing ---------------------------------------------------------------
 
-## Put the body where (at_d, at_o) is, turned toward where it goes.
-func place(at_d: float, at_o: float, delta: float, set_centre: bool) -> void:
-	if pad == null or ending:
+## `flags` are those of slarp/geesten/wereld.slarp: 1 cold, 2 warded, 4 burning,
+## 16 faces.
+func show_state(flags: int, does: StringName, holds: int, health: float) -> void:
+	cold = flags & 1 != 0
+	warded = flags & 2 != 0
+	burning = flags & 4 != 0
+	faces = flags & 16 != 0
+	act = does
+	burden = holds
+	hp = health
+
+
+## Puts the body at `origin`, turning toward the yaw it wants.
+func place(origin: Vector3, want: float, delta: float) -> void:
+	if ending:
 		return
-	var origin := origin_at(at_d, at_o) + drawn_stray
-	if set_centre:
-		centre = origin + Vector3.UP * centre_height
-	var forward: Vector3 = pad.forward_at(at_d)
-	# Look a little ahead along the road so turns are taken smoothly.
-	var ahead: Vector3 = pad.forward_at(at_d + 1.2)
-	var facing := (forward + ahead).normalized()
-	var want := face_yaw if faces else atan2(facing.x, facing.z)
 	if not _yaw_set:
 		_yaw = want
 		_yaw_set = true
@@ -469,15 +336,6 @@ func leak_fx(prize: Node3D = null) -> void:
 
 
 # --- building --------------------------------------------------------------
-
-## The two ends of the hit cylinder's axis in the world, from the middle of the body.
-func axis_bottom() -> Vector3:
-	return centre + Vector3.UP * (hit_bottom - centre_height)
-
-
-func axis_top() -> Vector3:
-	return centre + Vector3.UP * (hit_top - centre_height)
-
 
 # Lit copies of model materials, shared by every spirit of a kind:
 # "material id/glow/eye_glow" -> ShaderMaterial.

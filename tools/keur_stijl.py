@@ -35,7 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # Folders that are not the game: caches, other checkouts, evidence.
-SKIP = (".godot", ".claude", ".verify", ".git", "addons")
+SKIP = (".godot", ".claude", ".verify", ".git", "addons", "build")
 
 # Scenes that may bring their own sky and sun: they are not levels, they show
 # one thing on a bare stage.

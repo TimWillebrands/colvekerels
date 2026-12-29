@@ -9,18 +9,22 @@ extends "res://core/module.gd"
 ##
 ## The kinds are scenes in `tower_scenes` (pijltoren.tscn, windmolen.tscn,
 ## ijspegeltoren.tscn), in the order the build menu lists them; each scene
-## holds its numbers and the sockets on its sides (toren.gd). The rules of
+## holds its numbers and the sockets on its sides (toren.gd). The numbers of
 ## where a tower may stand are the exports below.
 ##
+## The rules are in the core: slarp/torens/ (class SlarpTowers, `_core`). This
+## script tells it the numbers of the editor, the bonuses, the spirits and what
+## lies where a tower would stand, and does what its events say.
+##
 ## Towers are a host-owned set that every peer and late joiner sees. Only the
-## host deals damage. Every peer aims the heads from its own view of the
-## spirits; the host sends one small event when a tower acts, and every peer
-## flies the projectile or blows the gust. Projectiles are visuals; the damage
-## lands on the host when its own copy arrives.
+## host deals damage. The core of every peer aims the heads from its own view of
+## the spirits; the host sends one small event when a tower acts, and every peer
+## flies the projectile or blows the gust. The damage lands on the host when its
+## own copy arrives.
 ##
 ## Towers eat (toren.gd, "Food"). The aanvoer module sees a ball reach one and
-## calls feed(); every act costs a shot (host_act). Empty means stopped. In a
-## ruleset without the service "supply" nobody eats and everything works.
+## calls feed(); every act costs a shot. Empty means stopped. In a ruleset
+## without the service "supply" nobody eats and everything works.
 ##
 ## Uses "supply" (only whether it is there), "kolvers" (aim, positions), "arena" (markers pad, bouwverbod),
 ## "structures" (join, to stand flush against a socket), "mobs"
@@ -57,11 +61,13 @@ extends "res://core/module.gd"
 ##   removes every tower; no refund). Leaves build mode on "structures.mode"
 ##   with a kind, and on "relay.struck" and "relay.caught" it shows the mill.
 ## Mods read per tower, owner = its builder: bouw.korting, bouw.tempo,
-##   bouw.toren_schade/_bereik/_tempo, toren.schade/.bereik/.tempo,
-##   toren.<kind>.schade/.bereik/.tempo/.kracht, toren.nood and toren.vang;
-##   of the team: toren.lading (holds more), toren.rantsoen (more shots from a
-##   ball), toren.honger (each act costs more); toren.meesterstuk of a builder
-##   counts for the tower they built last; voer.gloei of who fed it.
+##   bouw.toren_schade, bouw.toren_bereik, bouw.toren_tempo, toren.schade/
+##   .bereik/.tempo, toren.<kind>.schade/.bereik/.tempo/.kracht, toren.nood and
+##   toren.vang; of the team: toren.lading (holds more), toren.rantsoen (more
+##   shots from a ball), toren.honger (each act costs more), toren.eed (every
+##   shot chills and bursts a little); toren.meesterstuk of a builder counts for
+##   the tower they built last; voer.gloei of who fed it. The core names them:
+##   `Team`, `Player` and `Kind` in slarp/torens/toren.slarp.
 ## Net: set "torens"; events torens:build, torens:sell (to the host),
 ##   torens:denied (to one peer), torens:ready, torens:act, torens:sold
 ##   torens:fed, torens:hungry, torens:slept (to everyone).
@@ -73,9 +79,24 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const InputUtil = preload("res://core/input_util.gd")
 const Pad = preload("res://core/pad.gd")
 const Layers = preload("res://core/layers.gd")
+const Loper = preload("res://core/loper.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const TorenBasis = preload("res://modules/torens/toren.gd")
+
+## The core's events, ten numbers each. The same list, with what the numbers
+## are, is at `tell!` in slarp/torens/torens.slarp.
+enum Event { LOOK, READY, ACT, HUNGRY, LEFT, GUSTED, FLARED, HURT, CHILLED, PUSHED, BURNED, JUMPED, LANDED }
+const EVENT_WIDTH := 10
+## Numbers per tower from `_core.view`: id, built, awake, heading, wound up.
+const VIEW_WIDTH := 5
+## Why a tower may not stand somewhere, in the order of the core
+## (bouwplaats.slarp).
+const REASONS: Array[String] = [
+	"", "Nog op slot", "Te weinig duiten", "Te ver weg", "Niet op de weg", "Hier mag niet gebouwd worden",
+	"Te dicht bij een andere toren", "Hier is geen grond", "Te steil", "Te oneffen", "Niet op een dak",
+	"Daar staat iets in de weg", "Er staat iemand in de weg",
+]
 
 ## The tower kinds, in the order the build menu lists them. Each is a scene
 ## whose root extends toren.gd.
@@ -128,14 +149,18 @@ const TorenBasis = preload("res://modules/torens/toren.gd")
 ## The ring around the tower you look at.
 @export var select_color := Color("ffb84a")
 
+var _core: RefCounted         # SlarpTowers: what every tower does, and the shots in the air
 var _set: ReplicatedSet
 var _towers: Dictionary = {}  # id -> TorenBasis
 var _protos: Dictionary = {}  # kind id -> TorenBasis, never in the tree
 var _scenes: Dictionary = {}  # kind id -> PackedScene
 var _bodies: Dictionary = {}  # kind id -> {shape, xf}: the space it takes (_body_of)
-var _order: Array[String] = []
-var _shots: Array[Dictionary] = []
-var _last_built: Dictionary = {}  # peer -> the id of the tower they built last
+var _order: Array[String] = []  # the core knows a kind by its place in it
+var _stoffen: Array[String] = [""]  # and what is eaten by its place in this
+var _shots: Dictionary = {}  # id of a shot in the air -> how it looks; empty when headless
+var _known: Dictionary = {}  # peer -> true: whose bonuses the core has
+var _known_from := 0  # the instance of "mods" they came from
+var _retold := 0
 
 var _selected := ""
 var _ghost: TorenBasis
@@ -152,6 +177,9 @@ var _aimed_label: Label3D
 
 
 func _module_setup() -> void:
+	_core = Kern.make(&"SlarpTowers")
+	if _core == null:
+		return
 	InputUtil.ensure_key(&"torens_verkoop", KEY_X)
 	InputUtil.ensure_mouse(&"torens_plaats", MOUSE_BUTTON_LEFT)
 	InputUtil.ensure_mouse(&"torens_terug", MOUSE_BUTTON_RIGHT)
@@ -169,6 +197,8 @@ func _module_setup() -> void:
 		_scenes[made.id] = scene
 		_bodies[made.id] = _body_of(made)
 		_order.append(made.id)
+	_tell_rules()
+	_know(0)
 	_set = ctx.net.create_set(&"torens", _on_spawn, _on_despawn, _refresh)
 	ctx.net.on_event(&"torens:build", _host_on_build)
 	ctx.net.on_event(&"torens:sell", _host_on_sell)
@@ -182,6 +212,7 @@ func _module_setup() -> void:
 	ctx.bus.on(&"relay.struck", func(data: Dictionary) -> void: _on_relay(data, true))
 	ctx.bus.on(&"relay.caught", func(data: Dictionary) -> void: _on_relay(data, false))
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.bus.on(&"mods.changed", func(_data: Dictionary) -> void: _known.clear())
 	ctx.bus.on(&"structures.mode", func(data: Dictionary) -> void:
 		if str(data.get("kind", "")) != "":
 			select(""))
@@ -199,7 +230,9 @@ func _module_teardown() -> void:
 func kinds() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var me := ctx.net.local_id()
-	for kind in _order:
+	_know(me)
+	for index in _order.size():
+		var kind := _order[index]
 		var proto: TorenBasis = _protos[kind]
 		out.append({
 			"id": kind,
@@ -208,7 +241,7 @@ func kinds() -> Array[Dictionary]:
 			"category": proto.category,
 			"cost": cost_for(kind, me),
 			"base_cost": proto.cost,
-			"range": proto.attack_range * maxf(1.0 + _bonus(me, kind, "bereik"), 0.1),
+			"range": _core.reach_for(proto.attack_range, index, me),
 			"unlocked": _unlocked(kind),
 			"icon": proto.icon,
 		})
@@ -224,7 +257,7 @@ func request_sell(id: int) -> void:
 
 
 func can_place(kind: String, pos: Vector3, yaw := 0.0) -> Dictionary:
-	var verdict := _evaluate(kind, pos, yaw, ctx.net.local_id(), 0.0)
+	var verdict := _evaluate(kind, pos, yaw, ctx.net.local_id())
 	return {"ok": verdict["ok"], "reason": verdict["reason"]}
 
 
@@ -247,7 +280,7 @@ func snap(kind: String, aim: Dictionary) -> Dictionary:
 		var toward: Vector3 = (feet as Vector3) - point
 		if Vector2(toward.x, toward.z).length_squared() > 0.01:
 			yaw = atan2(toward.x, toward.z)
-	var verdict := _evaluate(kind, point, yaw, ctx.net.local_id(), 0.0)
+	var verdict := _evaluate(kind, point, yaw, ctx.net.local_id())
 	var pos: Vector3 = verdict["pos"] if verdict["ok"] else point
 	return {"pos": pos, "yaw": yaw, "on_socket": on_socket, "ok": verdict["ok"], "reason": verdict["reason"]}
 
@@ -270,7 +303,7 @@ func select(kind: String) -> void:
 func hint() -> String:
 	if _selected != "" or _aimed < 0 or not _towers.has(_aimed):
 		return ""
-	return "{torens_verkoop} Verkopen voor %d" % roundi(int((_set.items.get(_aimed, {}) as Dictionary).get("paid", 0)) * sell_refund)
+	return "{torens_verkoop} Verkopen voor %d" % _core.refund(int((_set.items.get(_aimed, {}) as Dictionary).get("paid", 0)))
 
 
 func selected() -> String:
@@ -292,14 +325,13 @@ func info(id: int) -> Dictionary:
 	var tower: TorenBasis = _towers.get(id)
 	if tower == null:
 		return {}
+	var state := _state(tower)
 	return {
 		"id": id, "kind": tower.id, "label": tower.label, "pos": tower.global_position, "by": tower.builder,
-		"ready": tower.is_ready, "kills": tower.kills, "damage": tower.damage_done,
-		"stof": tower.stof, "load": tower.food, "load_max": tower.load_max(),
-		"shots_per_ball": tower.shots_per_ball, "asleep": tower.asleep_left, "awake": tower.awake(),
-		"height": tower.height,
-		"mouth": tower.footprint_radius + tower.catch_margin * (1.0 + _mod(tower.builder, &"toren.vang")),
-		"mouth_top": tower.height + tower.catch_above,
+		"ready": state["ready"] > 0.0, "kills": int(state["kills"]), "damage": state["damage"],
+		"stof": tower.stof, "load": state["load"], "load_max": state["load_max"],
+		"shots_per_ball": tower.shots_per_ball, "asleep": state["asleep"], "awake": state["awake"] > 0.0,
+		"height": tower.height, "mouth": state["mouth"], "mouth_top": state["mouth_top"],
 		"role": tower.role,
 		"relay": {
 			"range": tower.relay_range, "seconds": tower.relay_seconds, "hold": tower.hold,
@@ -310,33 +342,28 @@ func info(id: int) -> Dictionary:
 
 func feed(id: int, stof: String, balls: float, by: int, metres := 0.0, call: StringName = &"raak") -> bool:
 	var tower: TorenBasis = _towers.get(id)
-	if not ctx.net.is_host() or tower == null or not tower.is_ready or not tower.eats() or tower.stof != stof:
+	if not ctx.net.is_host() or tower == null:
 		return false
-	var worth := tower.shots_per_ball * maxf(1.0 + team_bonus(&"toren.rantsoen"), 0.1)
-	var most := tower.load_max()
-	if balls <= 0.0 or tower.food + worth * minf(balls, 1.0) * room_for > most:
+	_know(by)
+	var goes_in: PackedFloat64Array = _core.feed(id, _stof(stof), balls, by, call != &"raak")
+	if goes_in.is_empty():
 		return false
-	var shots := minf(worth * balls, most - tower.food)
-	var glow := _mod(by, &"voer.gloei") if by > 0 and call != &"raak" else 0.0
 	ctx.net.broadcast(&"torens:fed", {
-		"id": id, "kind": tower.id, "stof": stof, "by": by, "shots": shots, "load": tower.food + shots,
-		"metres": metres, "call": String(call), "glow": glow, "pos": tower.global_position,
+		"id": id, "kind": tower.id, "stof": stof, "by": by, "shots": goes_in[0], "load": goes_in[1],
+		"metres": metres, "call": String(call), "glow": goes_in[2], "pos": tower.global_position,
 	})
 	return true
 
 
 func hungry() -> Array[int]:
 	var out: Array[int] = []
-	for id: int in _towers:
-		var tower: TorenBasis = _towers[id]
-		if tower.is_ready and tower.is_empty():
-			out.append(id)
+	out.assign(Array(_core.hungry()))
 	return out
 
 
 func sleep(id: int, seconds: float) -> void:
-	var tower: TorenBasis = _towers.get(id)
-	if ctx.net.is_host() and tower != null and tower.is_ready and seconds > tower.asleep_left:
+	if ctx.net.is_host() and _core.drowsy(id, seconds):
+		var tower: TorenBasis = _towers[id]
 		ctx.net.broadcast(&"torens:slept", {"id": id, "kind": tower.id, "pos": tower.global_position, "seconds": seconds})
 
 
@@ -345,8 +372,8 @@ func cost_for(kind: String, peer: int) -> int:
 	var proto: TorenBasis = _protos.get(kind)
 	if proto == null:
 		return 0
-	var discount := clampf(_mod(peer, &"bouw.korting"), 0.0, 0.9)
-	return maxi(roundi(proto.cost * (1.0 - discount)), 0)
+	_know(peer)
+	return _core.price(proto.cost, peer)
 
 
 ## Seconds the scaffold stands for this peer's build of this kind.
@@ -354,63 +381,215 @@ func build_seconds_for(kind: String, peer: int) -> float:
 	var proto: TorenBasis = _protos.get(kind)
 	if proto == null:
 		return 0.0
-	return proto.build_seconds / maxf(1.0 + _mod(peer, &"bouw.tempo"), 0.1)
+	_know(peer)
+	return _core.building_seconds(proto.build_seconds, peer)
 
 
 func debug_text() -> String:
 	var mode := " placing %s" % _selected if _selected != "" else ""
-	return "towers: %d, shots %d%s" % [_towers.size(), _shots.size(), mode]
+	return "towers: %d, shots %d%s" % [_towers.size(), _core.flying(), mode]
 
 
-# --- numbers for towers ----------------------------------------------------
+# --- input for the core ----------------------------------------------------
 
-## A tower's number with its bonuses: base * (1 + builder's bouw.toren_<key>
-## + team's toren.<key> + toren.<kind>.<key>).
-func boosted(tower: TorenBasis, key: String, base: float) -> float:
-	var bonus := _bonus(tower.builder, tower.id, key)
-	if key == "schade" and int(_last_built.get(tower.builder, -1)) == tower.tower_id:
-		bonus += _mod(tower.builder, &"toren.meesterstuk")
-	var out := base * maxf(1.0 + bonus, 0.1)
-	return out * tower.pace() if key == "tempo" else out
+func _tell_rules() -> void:
+	# Can anybody bring food here? Without that nobody hungers.
+	_core.set_rules(ctx.service(&"supply") != null, Kern.row(self, _core.rule_names()))
 
 
-## A bonus of the whole team, whoever built the tower.
-func team_bonus(key: StringName) -> float:
-	return _mod(0, key)
+## Lets a change in the inspector work while the game runs: the numbers of one
+## tower a tick, so it can take as many ticks as there are towers.
+func _retell() -> void:
+	_retold = (_retold + 1) % _towers.size()
+	var tower: TorenBasis = _towers.values()[_retold]
+	_core.retell(tower.tower_id, _stof(tower.stof), Kern.row(tower, _core.body_names()), _work_of(tower))
 
 
-func owner_bonus(owner_id: int, key: StringName) -> float:
-	return _mod(owner_id, key)
+## The exports that belong to what this tower does.
+func _work_of(tower: TorenBasis) -> PackedFloat64Array:
+	if tower.craft() == TorenBasis.Craft.NOTHING:
+		return PackedFloat64Array()
+	return Kern.row(tower, _core.work_names(tower.craft()))
 
 
-## Can anybody bring food here? Without that nobody hungers.
-func has_supply() -> bool:
-	return ctx.service(&"supply") != null
+## The place of something to eat in `_stoffen`. Adds a new one.
+func _stof(named: String) -> int:
+	if not _stoffen.has(named):
+		_stoffen.append(named)
+	return _stoffen.find(named)
 
 
-## The kind's own bonus, such as toren.windmolen.kracht.
-func kind_bonus(tower: TorenBasis, key: String) -> float:
-	return _mod(0, StringName("toren.%s.%s" % [tower.id, key]))
-
-
-func mobs_service() -> Object:
-	var found := ctx.service(&"mobs")
-	if found == null or not found.has_method("position_of"):
-		return null
-	return found
-
-
-func _bonus(builder: int, kind: String, key: String) -> float:
-	return _mod(builder, StringName("bouw.toren_" + key)) \
-		+ _mod(0, StringName("toren." + key)) \
-		+ _mod(0, StringName("toren.%s.%s" % [kind, key]))
-
-
-func _mod(owner_id: int, key: StringName) -> float:
+## Gives the core the bonuses of this player, and those of the team and the
+## kinds, unless it has them already.
+func _know(peer: int) -> void:
 	var mods := ctx.service(&"mods")
-	if mods == null or not mods.has_method("total"):
-		return 0.0
-	return float(mods.total(owner_id, key))
+	var from := mods.get_instance_id() if mods != null else 0
+	if from != _known_from:
+		_known.clear()
+		_known_from = from
+	if _known.is_empty():
+		_core.set_team(_bonuses(0, "", _core.team_names()))
+		for index in _order.size():
+			_core.set_kind(index, _bonuses(0, "toren.%s." % _order[index], _core.kind_names()))
+	if not _known.has(peer):
+		_known[peer] = true
+		_core.set_player(peer, _bonuses(peer, "", _core.player_names()))
+
+
+## A row of bonuses. Without a prefix the first _ of a name is the dot of its key.
+func _bonuses(owner_id: int, prefix: String, told: String) -> PackedFloat64Array:
+	var mods := ctx.service(&"mods")
+	var row := PackedFloat64Array()
+	for key in Kern.names(told):
+		if mods == null or not mods.has_method("total"):
+			row.append(0.0)
+		elif prefix != "":
+			row.append(float(mods.total(owner_id, StringName(prefix + key))))
+		else:
+			row.append(float(mods.total(owner_id, StringName(".".join(key.split("_", true, 1))))))
+	return row
+
+
+## The spirits as they are now: id, middle of the body, metres along the road.
+func _spirits() -> PackedFloat64Array:
+	var row := PackedFloat64Array()
+	var mobs := ctx.service(&"mobs")
+	if mobs == null or not mobs.has_method("position_of"):
+		return row
+	for id: int in mobs.ids():
+		var at: Variant = mobs.position_of(id)
+		if at != null:
+			row.append(id)
+			row.append(at.x)
+			row.append(at.y)
+			row.append(at.z)
+			row.append(mobs.progress_of(id))
+	return row
+
+
+## What the core knows of a tower, by its own names.
+func _state(tower: TorenBasis) -> Dictionary:
+	_know(tower.builder)
+	var state := {}
+	var row: PackedFloat64Array = _core.state_of(tower.tower_id)
+	var names := Kern.names(_core.state_names())
+	for index in names.size():
+		state[names[index]] = row[index]
+	return state
+
+
+func food_of(id: int) -> float:
+	return _core.food_of(id)
+
+
+func set_food(id: int, shots: float) -> void:
+	_core.fed(id, shots, 0.0)
+
+
+# --- the core's tick, on every peer ------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if ctx == null or _core == null or (_towers.is_empty() and _core.flying() == 0):
+		return
+	_tell_rules()
+	if not _towers.is_empty():
+		_retell()
+	for tower: TorenBasis in _towers.values():
+		_know(tower.builder)
+	var events: PackedFloat64Array = _core.step(delta, ctx.net.is_host(), _spirits())
+	while _do(events):
+		events = _core.go_on(_spirits())
+	if not ctx.headless:
+		_draw(delta)
+
+
+## Does what the core says, in order. True when it waits for a new look at the
+## spirits.
+func _do(events: PackedFloat64Array) -> bool:
+	for at in range(0, events.size(), EVENT_WIDTH):
+		var a := int(events[at + 1])
+		var b := int(events[at + 2])
+		var c := int(events[at + 3])
+		var pos := Vector3(events[at + 4], events[at + 5], events[at + 6])
+		var x := events[at + 7]
+		var y := events[at + 8]
+		var z := events[at + 9]
+		match int(events[at]):
+			Event.LOOK:
+				return true
+			Event.READY:
+				if _set.items.has(a):
+					ctx.net.broadcast(&"torens:ready", {"id": a})
+			Event.ACT:
+				ctx.net.broadcast(&"torens:act", {"t": a, "m": b, "p": pos, "d": x, "k": c, "g": y, "l": z})
+			Event.HUNGRY:
+				var tower: TorenBasis = _towers.get(a)
+				if tower != null:
+					ctx.net.broadcast(&"torens:hungry", {
+						"id": a, "kind": tower.id, "pos": tower.global_position, "stof": tower.stof,
+					})
+			Event.LEFT:
+				_play(a, pos, 0.0)
+				_launch(b, _towers.get(a), Vector3(x, y, z), pos)
+			Event.GUSTED:
+				_play(a, pos, x)
+			Event.FLARED:
+				_play(a, pos, 0.0)
+			Event.HURT:
+				_hurt(a, b, c, x, int(y), pos if z > 0.0 else null)
+			Event.CHILLED:
+				_order_mobs(&"slow", [a, x, y])
+			Event.PUSHED:
+				_order_mobs(&"push", [a, x, b])
+			Event.BURNED:
+				_order_mobs(&"burn", [a, x, y, b, StringName("toren." + _order[c])])
+			Event.JUMPED:
+				if _shots.has(a):
+					_flash(Vector3(x, y, z), pos, _shots[a]["jump_color"])
+			Event.LANDED:
+				_end_shot(a, pos)
+	return false
+
+
+## Host: damage from a tower. The core counts what became of it.
+func _hurt(spirit: int, by: int, kind: int, amount: float, tower: int, from: Variant) -> void:
+	var mobs := ctx.service(&"mobs")
+	if mobs == null:
+		return
+	var before: float = mobs.hp_of(spirit)
+	mobs.damage(spirit, amount, by, StringName("toren." + _order[kind]), from)
+	_core.dealt(tower, amount, before, mobs.hp_of(spirit))
+
+
+func _order_mobs(what: StringName, values: Array) -> void:
+	var mobs := ctx.service(&"mobs")
+	if mobs != null and mobs.has_method(what):
+		mobs.callv(what, values)
+
+
+## Every peer: a tower does what it does. Says so, for sound and effects.
+func _play(id: int, target: Vector3, reach_now: float) -> void:
+	var tower: TorenBasis = _towers.get(id)
+	if tower != null:
+		ctx.bus.emit(&"tower.fired", {"id": id, "kind": tower.id, "pos": tower.global_position, "target": target})
+		tower.play_effect(reach_now)
+
+
+## Shows the towers and the shots in the air as the core has them.
+func _draw(delta: float) -> void:
+	var rows: PackedFloat64Array = _core.view()
+	for at in range(0, rows.size(), VIEW_WIDTH):
+		var tower: TorenBasis = _towers.get(int(rows[at]))
+		if tower != null:
+			tower.draw(rows[at + 1], rows[at + 2] > 0.0, rows[at + 3], rows[at + 4], delta)
+	var flights: PackedFloat64Array = _core.flights()
+	for at in range(0, flights.size(), 4):
+		var shot: Dictionary = _shots.get(int(flights[at]), {})
+		var node: Node3D = shot.get("node")
+		if node != null:
+			var now := Vector3(flights[at + 1], flights[at + 2], flights[at + 3])
+			_face(node, now - node.global_position)
+			node.global_position = now
 
 
 func _unlocked(kind: String) -> bool:
@@ -428,44 +607,22 @@ func _unlocked(kind: String) -> bool:
 # --- where a tower may stand -------------------------------------------------
 
 ## {ok, reason, pos} for a tower of `kind` at pos, turned `yaw` around Y:
-## pos is set on the ground when ok. `slack` widens the reach.
-func _evaluate(kind: String, pos: Vector3, yaw: float, peer: int, slack: float) -> Dictionary:
+## pos is set on the ground when ok. `late`: the host judges a client's request,
+## whose kolver it sees a moment late.
+func _evaluate(kind: String, pos: Vector3, yaw: float, peer: int, late := false) -> Dictionary:
 	var proto: TorenBasis = _protos.get(kind)
 	if proto == null:
 		return _no("Onbekende toren")
-	if not _unlocked(kind):
-		return _no("Nog op slot")
-	var treasury := ctx.service(&"treasury")
-	if treasury != null and treasury.has_method("coins") and int(treasury.coins()) < cost_for(kind, peer):
-		return _no("Te weinig duiten")
-	var kolvers := ctx.service(&"kolvers")
-	if kolvers != null:
-		var seen: Variant = kolvers.position_of(peer)
-		if seen is Vector3 and _flat(seen - pos).length() > reach + slack:
-			return _no("Te ver weg")
-	var radius: float = proto.footprint_radius
-	var arena := ctx.service(&"arena")
-	var pads: Array = arena.markers(&"pad") if arena != null else []
-	var on_roof := _on_build_roof(pos)
-	for pad: Node in pads:
-		if not on_roof and pad.has_method("covers") and pad.covers(pos, radius + road_margin):
-			return _no("Niet op de weg")
-	if arena != null:
-		for verbod: Node in arena.markers(&"bouwverbod"):
-			if _inside_verbod(verbod, pos, radius):
-				return _no("Hier mag niet gebouwd worden")
-	for id: int in _towers:
-		var other: TorenBasis = _towers[id]
-		if _flat(other.global_position - pos).length() < radius + other.footprint_radius + tower_gap:
-			return _no("Te dicht bij een andere toren")
-	var ground := _ground(pos, radius, pads)
-	if not ground["ok"]:
-		return ground
-	var at: Vector3 = ground["pos"]
-	var blocked := _blocked(kind, Transform3D(Basis(Vector3.UP, yaw), at))
-	if blocked != "":
-		return _no(blocked)
-	return {"ok": true, "reason": "", "pos": at}
+	_tell_rules()
+	_know(peer)
+	var why: int = _core.spot(Kern.row(_spot(proto, pos, peer, late), _core.spot_names()))
+	if why != 0:
+		return _no(REASONS[why])
+	var ground := _survey(kind, pos, yaw, proto.footprint_radius)
+	why = _core.ground(ground)
+	if why != 0:
+		return _no(REASONS[why])
+	return {"ok": true, "reason": "", "pos": Vector3(pos.x, ground[1], pos.z)}
 
 
 func _no(reason: String) -> Dictionary:
@@ -476,11 +633,39 @@ func _flat(v: Vector3) -> Vector2:
 	return Vector2(v.x, v.z)
 
 
-func _inside_verbod(verbod: Node, pos: Vector3, radius: float) -> bool:
-	if verbod is Node3D and "radius" in verbod:
-		var middle := (verbod as Node3D).global_position
-		return _flat(middle - pos).length() <= float(verbod.get("radius")) + radius
-	return verbod.has_method("contains") and bool(verbod.contains(pos))
+## What the services know of a place, by the names of the core's `Spot`.
+func _spot(proto: TorenBasis, pos: Vector3, peer: int, late: bool) -> Dictionary:
+	var treasury := ctx.service(&"treasury")
+	var kolvers := ctx.service(&"kolvers")
+	var seen: Variant = kolvers.position_of(peer) if kolvers != null else null
+	var road := INF
+	for pad: Node in _pads():
+		if pad.has_method("distance_to"):
+			road = minf(road, pad.distance_to(pos) - pad.width * 0.5)
+	return {
+		"x": pos.x, "y": pos.y, "z": pos.z, "radius": proto.footprint_radius,
+		"cost": proto.cost, "by": peer, "unlocked": _unlocked(proto.id),
+		"coins": int(treasury.coins()) if treasury != null and treasury.has_method("coins") else INF,
+		"away": _flat(seen - pos).length() if seen is Vector3 else 0.0, "late": late,
+		"road": road, "ban": _ban_edge(pos), "roof": _on_build_roof(pos),
+	}
+
+
+func _pads() -> Array:
+	var arena := ctx.service(&"arena")
+	return arena.markers(&"pad") if arena != null else []
+
+
+## Metres to the edge of the nearest place where nobody may build.
+func _ban_edge(pos: Vector3) -> float:
+	var edge := INF
+	var arena := ctx.service(&"arena")
+	for verbod: Node in arena.markers(&"bouwverbod") if arena != null else []:
+		if verbod is Node3D and "radius" in verbod:
+			edge = minf(edge, _flat((verbod as Node3D).global_position - pos).length() - float(verbod.get("radius")))
+		elif verbod.has_method("contains") and bool(verbod.contains(pos)):
+			edge = -INF
+	return edge
 
 
 ## True on a roof, landing or wall top that the level opens for towers: a node
@@ -496,69 +681,45 @@ func _on_build_roof(pos: Vector3) -> bool:
 const SEAM := Vector3(0.011, 0.0, 0.007)
 
 
-## Looks straight down at the middle and four points of the footprint.
-func _ground(pos: Vector3, radius: float, pads: Array) -> Dictionary:
-	var space := get_world_3d().direct_space_state
-	var lowest := INF
-	var highest := -INF
-	var middle_y := 0.0
-	var min_up := cos(deg_to_rad(max_slope_deg))
-	var points: Array[Vector3] = [Vector3.ZERO]
-	for index in 4:
-		var angle := TAU * index / 4.0 + PI / 4.0
-		points.append(Vector3(sin(angle), 0.0, cos(angle)) * radius * 0.85)
-	for index in points.size():
-		var at := pos + points[index]
-		var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 2.5, at + Vector3.DOWN * 6.0, Layers.WORLD)
-		var hit := space.intersect_ray(query)
+## The one place where building asks the physics: what lies under a footprint and
+## what is in the way there, as a row for `_core.ground`. The core says where to
+## feel. For each point: hit, height, how upright, a tower or not (so the second
+## number is the height of the middle); then the road's height, a build roof or
+## not, something solid and a kolver in the way.
+func _survey(kind: String, pos: Vector3, yaw: float, radius: float) -> PackedFloat64Array:
+	var row := PackedFloat64Array()
+	var points: PackedFloat64Array = _core.feelers(pos, radius)
+	for index in range(0, points.size(), 3):
+		var at := Vector3(points[index], points[index + 1], points[index + 2])
+		var hit := ctx.physics.ray(at + Vector3.UP * 2.5, at + Vector3.DOWN * 6.0)
 		if hit.is_empty():
 			# A ray exactly along the seam of two triangles can slip through.
-			query.from += SEAM
-			query.to += SEAM
-			hit = space.intersect_ray(query)
+			at += SEAM
+			hit = ctx.physics.ray(at + Vector3.UP * 2.5, at + Vector3.DOWN * 6.0)
 		if hit.is_empty():
-			return _no("Hier is geen grond")
-		var collider: Object = hit["collider"]
-		if collider != null and collider.has_meta(&"tower_id"):
-			return _no("Te dicht bij een andere toren")
-		var normal: Vector3 = hit["normal"]
-		if normal.y < min_up:
-			return _no("Te steil")
-		var y: float = (hit["position"] as Vector3).y
-		lowest = minf(lowest, y)
-		highest = maxf(highest, y)
-		if index == 0:
-			middle_y = y
-	if highest - lowest > max_step:
-		return _no("Te oneffen")
-	var reference := 0.0
-	if not pads.is_empty() and pads[0].has_method("nearest_offset"):
-		reference = (pads[0].point_at(pads[0].nearest_offset(pos)) as Vector3).y
-	if middle_y - reference > max_ground_height and not _on_build_roof(Vector3(pos.x, middle_y, pos.z)):
-		return _no("Niet op een dak")
-	return {"ok": true, "reason": "", "pos": Vector3(pos.x, middle_y, pos.z)}
-
-
-## A Dutch reason when level geometry, a piece or a kolver stands where a
-## tower of `kind` at xf would.
-func _blocked(kind: String, xf: Transform3D) -> String:
+			row.append_array([0.0, 0.0, 0.0, 0.0])
+			continue
+		var tower: bool = hit["collider"].has_meta(&"tower_id")
+		row.append_array([1.0, hit["position"].y, hit["normal"].y, float(tower)])
+	var middle := Vector3(pos.x, row[1], pos.z)
+	var pads := _pads()
+	var on_road: bool = not pads.is_empty() and pads[0].has_method("nearest_offset")
+	row.append(pads[0].point_at(pads[0].nearest_offset(pos)).y if on_road else 0.0)
+	row.append(float(_on_build_roof(middle)))
 	var body: Dictionary = _bodies[kind]
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = body["shape"]
-	query.transform = xf * (body["xf"] as Transform3D)
-	query.collision_mask = Layers.WORLD | Layers.KOLVER
-	var hits := get_world_3d().direct_space_state.intersect_shape(query, 8)
-	var reason := ""
-	for hit in hits:
-		var collider: Object = hit["collider"]
-		if collider is CollisionObject3D and ((collider as CollisionObject3D).collision_layer & Layers.KOLVER) != 0:
-			reason = "Er staat iemand in de weg"
+	var solid := false
+	var kolver := false
+	for found in ctx.physics.overlaps(body["shape"], Transform3D(Basis(Vector3.UP, yaw), middle) * (body["xf"] as Transform3D), Layers.WORLD | Layers.KOLVER):
+		if found is Loper:
+			kolver = true
 		else:
-			return "Daar staat iets in de weg"
-	return reason
+			solid = true
+	row.append(float(solid))
+	row.append(float(kolver))
+	return row
 
 
-## The space a tower takes, in tower space, for _blocked: its Vorm (a box
+## The space a tower takes, in tower space, for _survey: its Vorm (a box
 ## or a cylinder) overlap_margin smaller on its sides and top, with its
 ## bottom 0.25 m up so the ground under it does not count. Without such a
 ## Vorm, an upright cylinder of footprint_radius and height. {shape, xf}.
@@ -602,9 +763,8 @@ func _host_on_build(sender: int, data: Variant) -> void:
 	var pos: Variant = request.get("pos")
 	if not (pos is Vector3):
 		return
-	var slack := reach_slack if sender != ctx.net.local_id() else 0.0
 	var yaw := float(request.get("yaw", 0.0))
-	var verdict := _evaluate(kind, pos, yaw, sender, slack)
+	var verdict := _evaluate(kind, pos, yaw, sender, sender != ctx.net.local_id())
 	var cost := cost_for(kind, sender)
 	if verdict["ok"]:
 		var treasury := ctx.service(&"treasury")
@@ -627,8 +787,7 @@ func _host_on_sell(sender: int, data: Variant) -> void:
 	var tower: TorenBasis = _towers.get(id)
 	if tower == null or not _set.items.has(id):
 		return
-	var paid := int((_set.items[id] as Dictionary).get("paid", 0))
-	var refund := roundi(paid * sell_refund)
+	var refund: int = _core.refund(int((_set.items[id] as Dictionary).get("paid", 0)))
 	var treasury := ctx.service(&"treasury")
 	if treasury != null and treasury.has_method("add") and refund > 0:
 		treasury.add(refund, &"toren.verkoop", tower.global_position)
@@ -638,86 +797,26 @@ func _host_on_sell(sender: int, data: Variant) -> void:
 	_set.despawn(id)
 
 
-## Host: a tower's scaffold time is over.
-func host_tower_built(tower: TorenBasis) -> void:
-	if _set.items.has(tower.tower_id):
-		ctx.net.broadcast(&"torens:ready", {"id": tower.tower_id})
-
-
-## Host: a tower decided to act on a spirit (or -1 for no single one).
-## Every peer plays it; the effect comes after `delay` seconds.
-func host_act(tower: TorenBasis, target: int, delay: float) -> void:
-	var seen := tower.global_position
-	var service := mobs_service()
-	if target >= 0 and service != null:
-		var found: Variant = service.position_of(target)
-		if found is Vector3:
-			seen = found
-	var fed := tower.eats() and not tower.is_empty()
-	if fed:
-		tower.food = maxf(tower.food - maxf(1.0 + team_bonus(&"toren.honger"), 0.1), 0.0)
-	ctx.net.broadcast(&"torens:act", {
-		"t": tower.tower_id, "m": target, "p": seen, "d": delay,
-		"k": tower.kills, "g": tower.damage_done, "l": tower.food,
-	})
-	if fed and tower.is_empty():
-		ctx.net.broadcast(&"torens:hungry", {
-			"id": tower.tower_id, "kind": tower.id, "pos": tower.global_position, "stof": tower.stof,
-		})
-
-
-## Host: damage from a tower, counted for info().
-func host_damage(tower: TorenBasis, target: int, amount: float) -> void:
-	_deal(tower.tower_id, tower.id, tower.builder, target, amount)
-
-
-## Where a shield sees the shot of this tower come from: its muzzle; null for
-## what drops from above or jumps over.
-func _hit_from(tower_id: int) -> Variant:
-	var tower: TorenBasis = _towers.get(tower_id)
-	if tower == null:
-		return null
-	var arc: Variant = tower.get("arc_height")
-	var jumps: Variant = tower.get("jumps")
-	if (arc != null and float(arc) >= 4.0) or (jumps != null and int(jumps) > 0):
-		return null
-	return tower.global_position + Vector3.UP * tower.height
-
-
-func _deal(tower_id: int, kind: String, by: int, target: int, amount: float) -> void:
-	var service := mobs_service()
-	if service == null or not service.has_method("damage") or amount <= 0.0:
-		return
-	var before := float(service.hp_of(target)) if service.has_method("hp_of") else 0.0
-	if before <= 0.0 and service.has_method("hp_of"):
-		return
-	service.damage(target, amount, by, StringName("toren." + kind), _hit_from(tower_id))
-	var after := float(service.hp_of(target)) if service.has_method("hp_of") else before
-	var tower: TorenBasis = _towers.get(tower_id)
-	if tower != null:
-		tower.damage_done += minf(amount, before) if before > 0.0 else amount
-		if before > 0.0 and after <= 0.0:
-			tower.kills += 1
-
-
+## What a late joiner has to know.
 func _refresh(id: int, data: Dictionary) -> Dictionary:
 	var current := data.duplicate()
 	var tower: TorenBasis = _towers.get(id)
 	if tower != null:
-		current["left"] = tower.build_left
-		current["ready"] = tower.is_ready
-		current["kills"] = tower.kills
-		current["damage"] = tower.damage_done
-		current["load"] = tower.food
-		current["sleep"] = tower.asleep_left
+		var state := _state(tower)
+		current["left"] = state["left"]
+		current["ready"] = state["ready"] > 0.0
+		current["kills"] = int(state["kills"])
+		current["damage"] = state["damage"]
+		current["load"] = state["load"]
+		current["sleep"] = state["asleep"]
 	current["late"] = true
 	return current
 
 
 func _on_reset(_data: Dictionary) -> void:
-	for shot in _shots:
-		_free_shot_node(shot)
-	_shots.clear()
+	_core.forget_shots()
+	for shot: int in _shots.keys():
+		_free_shot(shot)
 	if ctx.net.is_host():
 		for id: int in _set.items.keys():
 			_set.despawn(id)
@@ -735,12 +834,18 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	tower.setup(self, id, data)
 	tower.name = "TorenBasis%d" % id
 	var pos: Vector3 = data.get("pos", Vector3.ZERO)
-	tower.transform = Transform3D(Basis(Vector3.UP, float(data.get("yaw", 0.0))), pos)
+	var yaw := float(data.get("yaw", 0.0))
+	tower.transform = Transform3D(Basis(Vector3.UP, yaw), pos)
+	_tell_rules()
+	_core.add(Kern.row(tower.measures().merged({
+		"id": id, "kind": _order.find(kind), "by": tower.builder, "x": pos.x, "y": pos.y, "z": pos.z, "yaw": yaw,
+		"stof": _stof(tower.stof), "total": data.get("total", tower.build_seconds),
+		"left": data.get("left", data.get("total", tower.build_seconds)), "ready": data.get("ready", false),
+		"kills": data.get("kills", 0), "damage": data.get("damage", 0.0),
+		"load": data.get("load", -1.0), "sleep": data.get("sleep", 0.0),
+	}), _core.birth_names()), Kern.row(tower, _core.body_names()), tower.craft(), _work_of(tower))
 	add_child(tower)
 	_towers[id] = tower
-	_last_built[tower.builder] = id
-	if tower.is_ready:
-		tower.finish()
 	if not bool(data.get("late", false)):
 		ctx.bus.emit(&"tower.built", {"id": id, "kind": kind, "pos": pos, "by": tower.builder})
 
@@ -748,6 +853,7 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 func _on_despawn(id: int) -> void:
 	var tower: TorenBasis = _towers.get(id)
 	_towers.erase(id)
+	_core.remove(id)
 	if tower != null:
 		Aansluiting.strip(tower)  # its joins end now, not when the frame does
 		tower.queue_free()
@@ -758,7 +864,7 @@ func _on_despawn(id: int) -> void:
 func _on_ready(_sender: int, data: Variant) -> void:
 	var id := int((data as Dictionary).get("id", -1))
 	var tower: TorenBasis = _towers.get(id)
-	if tower == null or tower.is_ready:
+	if tower == null or not _core.finish(id):
 		return
 	if _set.items.has(id):
 		(_set.items[id] as Dictionary)["ready"] = true
@@ -771,11 +877,9 @@ func _on_act(_sender: int, data: Variant) -> void:
 	var tower: TorenBasis = _towers.get(int(act.get("t", -1)))
 	if tower == null:
 		return
-	if not ctx.net.is_host():
-		tower.kills = int(act.get("k", tower.kills))
-		tower.damage_done = float(act.get("g", tower.damage_done))
-		tower.food = float(act.get("l", tower.food))
-	tower.play_act(int(act.get("m", -1)), act.get("p", tower.global_position), float(act.get("d", 0.0)))
+	_do(_core.acted(tower.tower_id, int(act.get("m", -1)), act.get("p", tower.global_position), float(act.get("d", 0.0)),
+			int(act.get("k", 0)), float(act.get("g", 0.0)), float(act.get("l", 0.0))))
+	tower.play_act(float(act.get("d", 0.0)))
 
 
 func _on_fed(_sender: int, data: Variant) -> void:
@@ -783,8 +887,7 @@ func _on_fed(_sender: int, data: Variant) -> void:
 	var tower: TorenBasis = _towers.get(int(fed.get("id", -1)))
 	if tower == null:
 		return
-	tower.food = float(fed.get("load", tower.food))
-	tower.glow_left = maxf(tower.glow_left, float(fed.get("glow", 0.0)))
+	_core.fed(tower.tower_id, float(fed.get("load", 0.0)), float(fed.get("glow", 0.0)))
 	fed = fed.duplicate()
 	fed["call"] = StringName(str(fed.get("call", "raak")))
 	ctx.bus.emit(&"tower.fed", fed)
@@ -799,7 +902,7 @@ func _on_slept(_sender: int, data: Variant) -> void:
 	var tower: TorenBasis = _towers.get(int(slept.get("id", -1)))
 	if tower == null:
 		return
-	tower.asleep_left = maxf(tower.asleep_left, float(slept.get("seconds", 0.0)))
+	_core.slept(tower.tower_id, float(slept.get("seconds", 0.0)))
 	ctx.bus.emit(&"tower.slept", slept)
 
 
@@ -821,135 +924,32 @@ func _scene_of(kind: String) -> PackedScene:
 	return _scenes.get(kind)
 
 
-## Every peer: say a tower fired, for sound and effects.
-func announce_fired(tower: TorenBasis, target: Vector3) -> void:
-	ctx.bus.emit(&"tower.fired", {"id": tower.tower_id, "kind": tower.id, "pos": tower.global_position, "target": target})
+# --- how shots look ----------------------------------------------------------
 
-
-# --- projectiles -------------------------------------------------------------
-
-## Every peer: a shot leaves a tower's head. It homes on the spirit and lands
-## after the time a straight flight would take. On the host it then hurts.
-func launch_shot(tower: TorenBasis, target: int, from: Vector3, fallback: Vector3) -> void:
-	var service := mobs_service()
-	var aim := fallback
-	if service != null and target >= 0:
-		var found: Variant = service.position_of(target)
-		if found is Vector3:
-			aim = found
-	announce_fired(tower, aim)
-	var speed: float = tower.get("projectile_speed") if "projectile_speed" in tower else 40.0
+## A shot leaves a tower's head. The core flies it; this is its picture.
+func _launch(id: int, tower: TorenBasis, from: Vector3, aim: Vector3) -> void:
+	if ctx.headless or tower == null:
+		return
 	var shot := {
-		"tower": tower.tower_id, "kind": tower.id, "by": tower.builder,
-		"target": target, "from": from, "aim": aim, "t": 0.0,
-		"total": maxf(from.distance_to(aim) / maxf(speed, 1.0), 0.05),
-		"arc": float(tower.get("arc_height")) if "arc_height" in tower else 0.0,
+		"impact_size": float(tower.get("impact_size")), "impact_color": tower.get("impact_color"),
+		"jump_color": tower.get("jump_color"),
 	}
-	if ctx.net.is_host() and tower.has_method("shot_numbers"):
-		shot["numbers"] = tower.shot_numbers()
-	if int(tower.get("jumps") if "jumps" in tower else 0) > 0:
-		shot["jump"] = tower.jump_numbers()
-	if not ctx.headless:
-		shot["impact_size"] = float(tower.get("impact_size")) if "impact_size" in tower else 0.0
-		shot["impact_color"] = tower.get("impact_color") if "impact_color" in tower else Color.WHITE
-		var scene: PackedScene = tower.get("projectile_scene") if "projectile_scene" in tower else null
-		if scene != null:
-			var node := scene.instantiate() as Node3D
-			add_child(node)
-			node.global_position = from
-			_face(node, aim - from)
-			node.reset_physics_interpolation()
-			shot["node"] = node
-	_shots.append(shot)
+	var scene: PackedScene = tower.get("projectile_scene")
+	if scene != null:
+		var node := scene.instantiate() as Node3D
+		add_child(node)
+		node.global_position = from
+		_face(node, aim - from)
+		node.reset_physics_interpolation()
+		shot["node"] = node
+	_shots[id] = shot
 
 
-func _physics_process(delta: float) -> void:
-	if ctx == null or _shots.is_empty():
-		return
-	var service := mobs_service()
-	var index := 0
-	while index < _shots.size():
-		var shot := _shots[index]
-		var target: int = shot["target"]
-		if service != null and target >= 0:
-			var found: Variant = service.position_of(target)
-			if found is Vector3:
-				shot["aim"] = found
-		shot["t"] = float(shot["t"]) + delta
-		var part := clampf(float(shot["t"]) / float(shot["total"]), 0.0, 1.0)
-		var from: Vector3 = shot["from"]
-		var aim: Vector3 = shot["aim"]
-		var at := from.lerp(aim, part) + Vector3.UP * float(shot["arc"]) * 4.0 * part * (1.0 - part)
-		var node: Node3D = shot.get("node")
-		if node != null:
-			_face(node, at - node.global_position)
-			node.global_position = at
-		if part >= 1.0:
-			_land(shot)
-			_shots.remove_at(index)
-		else:
-			index += 1
-
-
-func _land(shot: Dictionary) -> void:
-	if ctx.net.is_host() and shot.has("numbers") and int(shot["target"]) >= 0:
-		var numbers: Dictionary = shot["numbers"]
-		var target: int = shot["target"]
-		_deal(int(shot["tower"]), str(shot["kind"]), int(shot["by"]), target, float(numbers["damage"]))
-		var factor := float(numbers.get("chill", 1.0))
-		var service := mobs_service()
-		if factor < 1.0 and service != null and service.has_method("slow"):
-			service.slow(target, factor, float(numbers.get("chill_seconds", 0.0)))
-		# A shot that bursts also hurts whoever stands beside where it lands,
-		# even when the spirit it was meant for is gone by then.
-		var splash := float(numbers.get("splash", 0.0))
-		if splash > 0.0 and service != null and service.has_method("in_range"):
-			var share := float(numbers["damage"]) * float(numbers.get("splash_share", 0.0))
-			for other: int in service.in_range(shot["aim"], splash):
-				if other != target:
-					_deal(int(shot["tower"]), str(shot["kind"]), int(shot["by"]), other, share)
-	if shot.has("jump"):
-		_jump(shot)
-	_free_shot_node(shot)
-	if not ctx.headless and float(shot.get("impact_size", 0.0)) > 0.0:
-		_puff(shot["aim"], float(shot["impact_size"]), shot["impact_color"])
-
-
-## Lightning: from the spirit that was hit to the nearest one that was not yet,
-## and on. Every peer looks for itself and draws it; the host's hurts.
-func _jump(shot: Dictionary) -> void:
-	var service := mobs_service()
-	if service == null or not service.has_method("in_range"):
-		return
-	var jump: Dictionary = shot["jump"]
-	var numbers: Dictionary = shot.get("numbers", {})
-	var amount := float(numbers.get("damage", 0.0))
-	var had: Dictionary = {int(shot["target"]): true}
-	var at: Vector3 = shot["aim"]
-	if not ctx.headless:
-		_flash(shot["from"], at, jump["color"])
-	for step in int(jump["jumps"]):
-		var next := -1
-		var next_at := Vector3.ZERO
-		var nearest := INF
-		for id: int in service.in_range(at, float(jump["range"])):
-			var seen: Variant = service.position_of(id)
-			if had.has(id) or not (seen is Vector3):
-				continue
-			var way := at.distance_to(seen)
-			if way < nearest:
-				nearest = way
-				next = id
-				next_at = seen
-		if next < 0:
-			return
-		had[next] = true
-		amount *= float(jump["share"])
-		if ctx.net.is_host():
-			_deal(int(shot["tower"]), str(shot["kind"]), int(shot["by"]), next, amount)
-		if not ctx.headless:
-			_flash(at, next_at, jump["color"])
-		at = next_at
+func _end_shot(id: int, at: Vector3) -> void:
+	var shot: Dictionary = _shots.get(id, {})
+	if float(shot.get("impact_size", 0.0)) > 0.0:
+		_puff(at, float(shot["impact_size"]), shot["impact_color"])
+	_free_shot(id)
 
 
 ## A crooked line of light that is gone at once.
@@ -988,11 +988,11 @@ func _flash(from: Vector3, to: Vector3, color: Color) -> void:
 	tween.tween_callback(flash.queue_free)
 
 
-func _free_shot_node(shot: Dictionary) -> void:
-	var node: Node3D = shot.get("node")
+func _free_shot(id: int) -> void:
+	var node: Node3D = (_shots.get(id, {}) as Dictionary).get("node")
 	if node != null and is_instance_valid(node):
 		node.queue_free()
-	shot.erase("node")
+	_shots.erase(id)
 
 
 func _face(node: Node3D, direction: Vector3) -> void:
@@ -1105,9 +1105,7 @@ func _update_target() -> void:
 func _aimed_ground(aim: Dictionary, feet: Vector3) -> Vector3:
 	var origin: Vector3 = aim["origin"]
 	var direction: Vector3 = aim["dir"]
-	var space := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * aim_distance, Layers.WORLD)
-	var hit := space.intersect_ray(query)
+	var hit := ctx.physics.ray(origin, origin + direction * aim_distance)
 	var point: Vector3
 	if not hit.is_empty():
 		point = hit["position"]
@@ -1120,9 +1118,7 @@ func _aimed_ground(aim: Dictionary, feet: Vector3) -> Vector3:
 	if out.length() > limit:
 		out = out.normalized() * limit
 		point = Vector3(feet.x + out.x, point.y, feet.z + out.z)
-		var down := PhysicsRayQueryParameters3D.create(
-			Vector3(point.x, feet.y + 6.0, point.z), Vector3(point.x, feet.y - 20.0, point.z), Layers.WORLD)
-		var ground := space.intersect_ray(down)
+		var ground := ctx.physics.ray(Vector3(point.x, feet.y + 6.0, point.z), Vector3(point.x, feet.y - 20.0, point.z))
 		if not ground.is_empty():
 			point.y = (ground["position"] as Vector3).y
 	return point
@@ -1130,7 +1126,10 @@ func _aimed_ground(aim: Dictionary, feet: Vector3) -> Vector3:
 
 func _proto_range(kind: String, peer: int) -> float:
 	var proto: TorenBasis = _protos.get(kind)
-	return proto.attack_range * maxf(1.0 + _bonus(peer, kind, "bereik"), 0.1) if proto != null else 0.0
+	if proto == null:
+		return 0.0
+	_know(peer)
+	return _core.reach_for(proto.attack_range, _order.find(kind), peer)
 
 
 func _rebuild_ghost() -> void:
@@ -1171,15 +1170,14 @@ func _find_aimed() -> int:
 	if aim.is_empty() or not (feet is Vector3):
 		return -1
 	var origin: Vector3 = aim["origin"]
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + (aim["dir"] as Vector3) * (sell_reach + 6.0), Layers.WORLD)
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var hit := ctx.physics.ray(origin, origin + (aim["dir"] as Vector3) * (sell_reach + 6.0))
 	if hit.is_empty():
 		return -1
 	var found := -1
 	var collider: Object = hit["collider"]
-	if collider != null and collider.has_meta(&"tower_id"):
+	if collider.has_meta(&"tower_id"):
 		found = int(collider.get_meta(&"tower_id"))
-	elif collider != null and collider.has_meta(&"structure_id"):
+	elif collider.has_meta(&"structure_id"):
 		return -1  # a piece beside the tower: X is for that one
 	else:
 		var point: Vector3 = hit["position"]
@@ -1211,18 +1209,19 @@ func _show_aimed(id: int) -> void:
 	var tower: TorenBasis = _towers[id]
 	_aimed_ring.visible = true
 	_aimed_label.visible = true
-	_set_ring(_aimed_ring, tower.reach(), select_color)
+	_set_ring(_aimed_ring, _core.reach_of(id), select_color)
 	_aimed_ring.global_position = tower.global_position + Vector3.UP * 0.06
 	_aimed_label.global_position = tower.global_position + Vector3.UP * (tower.height + 0.9)
-	var state := "" if tower.is_ready else " (in de steigers)"
-	if tower.is_ready and tower.asleep_left > 0.0:
+	var known := _state(tower)
+	var state := "" if known["ready"] > 0.0 else " (in de steigers)"
+	if known["ready"] > 0.0 and known["asleep"] > 0.0:
 		state = " (slaapt)"
-	var food := ""
-	if tower.eats():
-		food = "\n%s: %d van %d" % [tower.stof.capitalize(), floori(tower.food), roundi(tower.load_max())]
-		if tower.is_empty():
-			food = "\nLeeg. Wil %s." % tower.stof
-	_aimed_label.text = "%s%s%s" % [tower.label, state, food]
+	var food_line := ""
+	if known["empty"] > 0.0:
+		food_line = "\nLeeg. Wil %s." % tower.stof
+	elif tower.stof != "" and ctx.service(&"supply") != null:
+		food_line = "\n%s: %d van %d" % [tower.stof.capitalize(), floori(known["load"]), roundi(known["load_max"])]
+	_aimed_label.text = "%s%s%s" % [tower.label, state, food_line]
 	_aimed_label.modulate = Color("f4ecd6")
 
 

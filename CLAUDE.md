@@ -6,6 +6,11 @@ Inspiration and ideas can be found in ./docs/rough-ideas.md
 
 Systems and assets should be usable/changable from the editor so make parameters and placement available in the editor.
 
+## The rules: docs/kern.md
+
+Rules and numbers of the game belong in the core in `slarp/`; GDScript is the
+shell around it. Read `docs/kern.md` before you write or change a rule.
+
 ## The look: docs/design.md
 
 `docs/design.md` is the art direction ("het Zwarte Veen"): a grim marsh town

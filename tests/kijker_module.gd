@@ -42,6 +42,7 @@ func _run() -> void:
 	kolver.free()
 	add_child(_rig)
 	_rig.spring_length = DISTANCE
+	_rig.physics = ctx.physics
 	_camera = _rig.get_node("Camera")
 	await get_tree().physics_frame
 
@@ -96,16 +97,11 @@ func _place(feet: Vector3, yaw: float) -> bool:
 
 
 func _clear(eyes: Vector3, at: Vector3) -> bool:
-	var space := get_world_3d().direct_space_state
-	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(eyes, at, Layers.WORLD)).is_empty():
+	if not ctx.physics.ray(eyes, at).is_empty():
 		return false
 	var ball := SphereShape3D.new()
 	ball.radius = NEAR
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = ball
-	query.transform.origin = at
-	query.collision_mask = Layers.WORLD
-	return space.intersect_shape(query, 1).is_empty()
+	return ctx.physics.overlaps(ball, Transform3D(Basis.IDENTITY, at)).is_empty()
 
 
 func _wall(at: Vector3, size: Vector3) -> void:

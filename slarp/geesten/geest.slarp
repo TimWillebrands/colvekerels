@@ -1,0 +1,262 @@
+; One spirit: its state and the rules that need no other spirit, such as
+; walking, swaying, slowing, burning and its shield. The rest is in
+; wereld.slarp.
+;
+; A spirit is at a distance along its road (d) and an offset to the right of the
+; middle (o), in metres. No physics body moves it.
+(include "../basis.slarp")
+
+(defmodule Geest
+  (use Basis)
+
+  ; Rules for all spirits: properties of modules/geesten/geesten.gd with the same
+  ; names.
+  (defrow Rules
+    damage_per_smak min_hit_speed pass_cost bounce knock_per_smak stagger_per_smak hit_cooldown ball_radius
+    impact_radius impact_share impact_edge suck_radius suck_metres suck_seconds
+    burn_seconds burn_every frost_seconds arc_reach arc_share arc_most chain_reach chain_speed
+    hunt_reach hunt_depth hunt_seconds hunts_per_tick slide_seconds push_share post_rest_seconds gravity)
+  ; Rules for one kind: exports of modules/geesten/geest_soort.gd.
+  (defrow Kind
+    speed toughness push_resistance front_share front_arc_deg front_over_deg front_toughness
+    hover_height sway sway_speed erratic surge)
+  ; A new spirit. `act` and `burden` are indices in ACTS and STOFFEN of the
+  ; module. `middle`, `bottom` and `top` are metres above the body's origin.
+  (defrow Birth
+    id kind lane d o hp max_hp phase stands act stray_x stray_y stray_z burden radius middle bottom top)
+
+  ; Client: where the host said it was at one of the host's ticks.
+  (deftype Sample [tick Float64 d Float64 o Float64 stray Vec])
+  (def sample-room 8)
+
+  (deftype Spirit [
+    id Int kind Int lane Int phase Float64
+    d Float64 o Float64 hp Float64 max-hp Float64
+    centre Vec                        ; the middle of its body in the world
+    ending Bool                       ; beaten or past the end; `remove!` follows
+    cold Bool warded Bool burning Bool
+    act Int burden Int
+    stray Vec                         ; offset from its place on the road
+    faces Bool face-yaw Float64       ; looks that way instead of along its road
+    radius Float64 middle Float64 bottom Float64 top Float64
+    ; host only
+    age Float64 base-o Float64 sway-now Float64
+    walked Float64                    ; metres walked since the last push
+    slide-d Float64 slide-o Float64   ; metres still to slide back and sideways
+    pull-d Float64 pull-o Float64 pull-left Float64 pull-rate Float64
+    slow-factor Float64 slow-left Float64
+    stands Bool post-d Float64 post-o Float64 rest-left Float64
+    ward-factor Float64 ward-left Float64
+    shield-factor Float64 shield-left Float64
+    burn-dps Float64 burn-left Float64 burn-next Float64 burn-by Int burn-source Int burn-tower Bool
+    pace-factor Float64 pace-left Float64
+    prev-d Float64 prev-o Float64 prev-stray Vec shown-stray Vec
+    ; client only
+    samples (Ptr Sample) sample-count Int])
+
+  ; Fields of a spirit: (its g hp), (its! g hp 3.0) and (its+ g hp 3.0).
+  (defmacro its [g f] `@(%(Symbol.concat 'Spirit. f) %g))
+  (defmacro its! [g f x] `(%(Symbol.concat 'Spirit.set- f '!) %g %x))
+  (defmacro its+ [g f x] `(its! %g %f (+ (its %g %f) %x)))
+
+  (sig born (Fn [(Ref Birth)] Spirit))
+  (defn born [b]
+    (let [d @(Birth.d b) o @(Birth.o b)
+          stray (vec @(Birth.stray_x b) @(Birth.stray_y b) @(Birth.stray_z b))]
+      (Spirit.init
+        (cast Int @(Birth.id b)) (cast Int @(Birth.kind b)) (cast Int @(Birth.lane b)) @(Birth.phase b)
+        d o @(Birth.hp b) @(Birth.max_hp b) (origin) false false false false
+        (cast Int @(Birth.act b)) (cast Int @(Birth.burden b)) stray false 0.0
+        @(Birth.radius b) @(Birth.middle b) @(Birth.bottom b) @(Birth.top b)
+        0.0 o 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+        1.0 0.0 (/= @(Birth.stands b) 0.0) d o 0.0
+        1.0 0.0 1.0 0.0
+        0.0 0.0 0.0 0 0 false
+        1.0 0.0
+        d o stray stray
+        (buffer Sample sample-room) 0)))
+  (sig gone (Fn [(Ref Spirit)] Unit))
+  (defn gone [g] (release (its g samples)))
+
+  ; --- walking ---------------------------------------------------------------
+
+  ; Metres it sways from its own line after `at` seconds.
+  (sig sway-at (Fn [(Ref Spirit) (Ref Kind) Float64] Float64))
+  (defn sway-at [g k at]
+    (let [w (* (* TAU @(Kind.sway_speed k)) at) phase (its g phase)
+          smooth (sin (+ w phase))
+          jumpy (+ (* 0.6 (sin (+ (* w 2.7) (* phase 1.7)))) (* 0.4 (sin (+ (* w 5.3) (* phase 2.3)))))]
+      (* @(Kind.sway k) (mix smooth jumpy @(Kind.erratic k)))))
+  ; Factor on its speed, around 1, after `at` seconds.
+  (sig surge-at (Fn [(Ref Spirit) (Ref Kind) Float64] Float64))
+  (defn surge-at [g k at]
+    (let [w (* (* (* TAU @(Kind.sway_speed k)) 0.8) at) phase (its g phase)]
+      (+ 1.0 (* @(Kind.surge k)
+                (+ (* 0.7 (sin (+ (* w 1.9) (* phase 0.7)))) (* 0.3 (sin (+ (* w 4.1) phase))))))))
+
+  ; Metres along the road that a standing spirit walks back to its post this
+  ; tick. It waits until no push or pull moves it and it has rested. The way back
+  ; sideways happens here.
+  (sig to-post! (Fn [(Ref Spirit) (Ref Rules) Float64 Float64] Float64))
+  (defn to-post! [g r furthest delta]
+    (cond (any (> (abs (its g slide-d)) 0.01) (> (abs (its g slide-o)) 0.01) (> (its g pull-left) 0.0))
+            (do (its! g rest-left @(Rules.post_rest_seconds r)) 0.0)
+          (> (its g rest-left) 0.0)
+            (do (its+ g rest-left (- 0.0 delta)) 0.0)
+          (do (its! g base-o (toward (its g base-o) (its g post-o) furthest))
+              (clamp (- (its g post-d) (its g d)) (- 0.0 furthest) furthest))))
+
+  (sig wear-off! (Fn [(Ref Spirit) Float64] Unit))
+  (defn wear-off! [g delta]
+    (do (when (> (its g slow-left) 0.0)
+          (do (its+ g slow-left (- 0.0 delta))
+              (when (<= (its g slow-left) 0.0) (do (its! g slow-factor 1.0) (its! g cold false)))))
+        (its! g shield-left (max (- (its g shield-left) delta) 0.0))
+        (when (> (its g ward-left) 0.0)
+          (do (its+ g ward-left (- 0.0 delta))
+              (when (<= (its g ward-left) 0.0) (do (its! g ward-factor 1.0) (its! g warded false)))))))
+
+  ; One tick on a road of this width. The caller updates `centre`.
+  (sig step! (Fn [(Ref Spirit) (Ref Kind) (Ref Rules) Float64 Float64] Unit))
+  (defn step! [g k r width delta]
+    (do (its! g prev-d (its g d)) (its! g prev-o (its g o))
+        (its+ g age delta)
+        (wear-off! g delta)
+        (let [hurry (if (> (its g pace-left) 0.0) (its g pace-factor) 1.0)
+              reach (* (* @(Kind.speed k) (its g slow-factor)) (* hurry delta))
+              half (max (- (* width 0.5) (* (its g radius) 0.6)) 0.0)
+              ; the share of a slide that this tick takes
+              share (- 1.0 (exp (/ (- 0.0 delta) (max @(Rules.slide_seconds r) 0.01))))]
+          (do (when (> (its g pace-left) 0.0) (its+ g pace-left (- 0.0 delta)))
+              (let [stride (if (its g stands) (to-post! g r reach delta) (* reach (surge-at g k (its g age))))]
+                (do (its+ g d stride) (its+ g walked (abs stride))))
+              (when (> (abs (its g slide-d)) 0.0005)
+                (let [back (* (its g slide-d) share)] (do (its+ g d (- 0.0 back)) (its+ g slide-d (- 0.0 back)))))
+              (when (> (abs (its g slide-o)) 0.0005)
+                (let [aside (* (its g slide-o) share)]
+                  (do (its! g base-o (clamp (+ (its g base-o) aside) (- 0.0 half) half)) (its+ g slide-o (- 0.0 aside)))))
+              (when (> (its g pull-left) 0.0) (pulled! g half delta))
+              (its! g d (max (its g d) 0.0))
+              ; no sway during an act
+              (its! g sway-now
+                (if (its g stands) 0.0
+                  (toward (its g sway-now) (if (= (its g act) 0) (sway-at g k (its g age)) 0.0) (* 3.0 delta))))
+              (its! g o (clamp (+ (its g base-o) (its g sway-now)) (- 0.0 half) half))
+              (its! g prev-stray (its g shown-stray))
+              (its! g shown-stray (its g stray))))))
+  ; Toward the impact at an even pace, never past it.
+  (sig pulled! (Fn [(Ref Spirit) Float64 Float64] Unit))
+  (defn pulled! [g half delta]
+    (let [reach (* (its g pull-rate) (min delta (its g pull-left)))
+          x (- (its g pull-d) (its g d)) y (- (clamp (its g pull-o) (- 0.0 half) half) (its g base-o))
+          far (sqrt (+ (* x x) (* y y))) part (if (<= far reach) 1.0 (/ reach far))]
+      (do (its+ g pull-left (- 0.0 delta))
+          (its+ g d (* x part))
+          (its+ g base-o (* y part)))))
+
+  ; --- what is done to it ----------------------------------------------------
+
+  ; A stronger slow replaces a weaker one; an equal one can only last longer.
+  (sig slow! (Fn [(Ref Spirit) Float64 Float64] Unit))
+  (defn slow! [g share seconds]
+    (let [factor (clamp share 0.0 1.0)]
+      (when (all (< factor 1.0) (> seconds 0.0) (not (its g ending)))
+        (do (cond (or (<= (its g slow-left) 0.0) (< factor (- (its g slow-factor) 0.001)))
+                    (do (its! g slow-factor factor) (its! g slow-left seconds))
+                  (<= (abs (- factor (its g slow-factor))) 0.001)
+                    (its! g slow-left (max (its g slow-left) seconds))
+                  ())
+            (its! g cold true)))))
+  (sig ward! (Fn [(Ref Spirit) Float64 Float64] Unit))
+  (defn ward! [g share seconds]
+    (let [factor (clamp share 0.0 1.0)]
+      (when (> seconds 0.0)
+        (do (cond (or (<= (its g ward-left) 0.0) (< factor (- (its g ward-factor) 0.001)))
+                    (do (its! g ward-factor factor) (its! g ward-left seconds))
+                  (<= (abs (- factor (its g ward-factor))) 0.001)
+                    (its! g ward-left (max (its g ward-left) seconds))
+                  ())
+            (its! g warded true)))))
+  ; Whether it caught fire: not when a stronger fire burns already.
+  (sig burn! (Fn [(Ref Spirit) (Ref Rules) Float64 Float64 Int Int Bool] Bool))
+  (defn burn! [g r dps seconds by source tower]
+    (if (any (its g ending) (<= dps 0.0) (<= seconds 0.0)
+             (and (> (its g burn-left) 0.0) (< dps (- (its g burn-dps) 0.001))))
+      false
+      (do (when (<= (its g burn-left) 0.0) (its! g burn-next @(Rules.burn_every r)))
+          (its! g burn-dps dps) (its! g burn-left seconds)
+          (its! g burn-by by) (its! g burn-source source) (its! g burn-tower tower)
+          (its! g burning true)
+          true)))
+  ; One tick of its fire. Gives damage once per burn_every, else 0.
+  (sig bitten! (Fn [(Ref Spirit) (Ref Rules) Float64] Float64))
+  (defn bitten! [g r delta]
+    (if (<= (its g burn-left) 0.0)
+      0.0
+      (do (its+ g burn-left (- 0.0 delta))
+          (its+ g burn-next (- 0.0 delta))
+          (let [over (<= (its g burn-left) 0.0)]
+            (if (or (<= (its g burn-next) 0.0) over)
+              (let [bite (* (its g burn-dps) (- @(Rules.burn_every r) (max (its g burn-next) 0.0)))]
+                (do (its+ g burn-next @(Rules.burn_every r))
+                    (when over (its! g burning false))
+                    bite))
+              0.0)))))
+
+  ; Metres a push takes it back, or 0 for none. At most push_share of what it
+  ; walked since the last push, so pushes cannot hold it in place. A standing
+  ; spirit walks back by itself and takes the push in full. A negative push moves
+  ; it forward without a limit; only tests do that.
+  (sig push! (Fn [(Ref Spirit) (Ref Kind) (Ref Rules) Float64] Float64))
+  (defn push! [g k r metres]
+    (let [full (* metres (- 1.0 @(Kind.push_resistance k)))
+          taken (if (or (< metres 0.0) (its g stands)) full (min full (* (its g walked) @(Rules.push_share r))))]
+      (if (or (its g ending) (and (>= metres 0.0) (< taken 0.05)))
+        0.0
+        (do (when (>= metres 0.0) (its! g walked 0.0))
+            (its+ g slide-d taken)
+            taken))))
+
+  ; The direction it looks in, on a road that runs `forward`.
+  (sig facing (Fn [(Ref Spirit) (Ref Vec)] Vec))
+  (defn facing [g forward]
+    (if (its g faces) (vec (sin (its g face-yaw)) 0.0 (cos (its g face-yaw))) @forward))
+  ; Whether its shield is between it and this point: in front, and not above.
+  (sig shields? (Fn [(Ref Spirit) (Ref Kind) (Ref Vec) (Ref Vec)] Bool))
+  (defn shields? [g k forward from]
+    (let [to (minus from (Spirit.centre g)) x @(Vec.x &to) z @(Vec.z &to) far (sqrt (+ (* x x) (* z z)))
+          look (facing g forward) lx @(Vec.x &look) lz @(Vec.z &look)]
+      (all (< @(Kind.front_share k) 1.0) (>= far 0.05)
+           (<= (atan2 @(Vec.y &to) far) (radians @(Kind.front_over_deg k)))
+           (<= (abs (atan2 (- (* x lz) (* z lx)) (+ (* x lx) (* z lz)))) (radians (* 0.5 @(Kind.front_arc_deg k)))))))
+
+  ; --- client: between two samples -------------------------------------------
+
+  (sig add-sample! (Fn [(Ref Spirit) (Ref Sample)] Unit))
+  (defn add-sample! [g s]
+    (let [n (its g sample-count) p (its g samples) last (if (> n 0) @(Sample.tick &(Pointer.get p (- n 1))) -1.0e30)]
+      (cond (< @(Sample.tick s) last) ()
+            (= @(Sample.tick s) last) (Pointer.set! p (- n 1) @s)
+            (do (when (= n sample-room)
+                  (do (for [i 1 n] (Pointer.set! p (- i 1) (Pointer.get p i))) (set! n (- n 1))))
+                (Pointer.set! p n @s)
+                (its! g sample-count (+ n 1))))))
+  ; Puts it where it was at a tick of the host.
+  (sig move-to-tick! (Fn [(Ref Spirit) Float64] Unit))
+  (defn move-to-tick! [g tick]
+    (let [n (its g sample-count) p (its g samples)]
+      (when (> n 0)
+        (let [i 0]
+          (do (while (and (< i n) (<= @(Sample.tick &(Pointer.get p i)) tick)) (set! i (+ i 1)))
+              ; i: the first sample after `tick`
+              (let [b (Pointer.get p (Int.min i (- n 1))) a (Pointer.get p (Int.max (- i 1) 0))
+                    span (- @(Sample.tick &b) @(Sample.tick &a))
+                    t (if (and (> i 0) (and (< i n) (> span 0.0))) (/ (- tick @(Sample.tick &a)) span) 0.0)]
+                (do (its! g d (mix @(Sample.d &a) @(Sample.d &b) t))
+                    (its! g o (mix @(Sample.o &a) @(Sample.o &b) t))
+                    (its! g stray (blend (Sample.stray &a) (Sample.stray &b) t))))
+              ; past the newest sample: on at the last known pace, for 6 ticks at most
+              (when (and (= i n) (> n 1))
+                (let [b (Pointer.get p (- n 1)) a (Pointer.get p (- n 2)) span (- @(Sample.tick &b) @(Sample.tick &a))]
+                  (when (> span 0.0)
+                    (its+ g d (* (/ (- @(Sample.d &b) @(Sample.d &a)) span) (min (- tick @(Sample.tick &b)) 6.0))))))))))))

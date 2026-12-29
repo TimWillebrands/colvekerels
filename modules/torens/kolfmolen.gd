@@ -34,9 +34,18 @@ func _on_finished() -> void:
 	_show_held(0)
 
 
-func _work(delta: float) -> void:
-	if _turning != null and _aim != Vector3.ZERO and not headless():
-		turn_toward(_turning, _aim, turn_speed, delta)
+func _work(_heading: float, _wound: float, delta: float) -> void:
+	if _turning != null and _aim != Vector3.ZERO:
+		_turn_toward(_aim, turn_speed * delta)
+
+
+## Turns the front (+Z) of `Draai` toward a point, at most `step` radians.
+func _turn_toward(at: Vector3, step: float) -> void:
+	var parent_space := (_turning.get_parent() as Node3D).global_transform
+	var local := parent_space.affine_inverse() * at - _turning.position
+	if Vector2(local.x, local.z).length_squared() >= 0.0001:
+		var off := wrapf(atan2(local.x, local.z) - _turning.rotation.y, -PI, PI)
+		_turning.rotation.y += clampf(off, -step, step)
 
 
 func show_relay(to: Vector3, held: int, struck: bool) -> void:
@@ -47,7 +56,7 @@ func show_relay(to: Vector3, held: int, struck: bool) -> void:
 		return
 	_aim = to
 	if _turning != null:
-		turn_toward(_turning, to, 1000.0, 1.0)
+		_turn_toward(to, TAU)
 	if _club == null:
 		return
 	if _swing != null:

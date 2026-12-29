@@ -1,0 +1,32 @@
+; The mathematics of a ball that must come down on a chosen place. A ball in the
+; air is slowed by its damping, so an ordinary parabola falls short; this solves
+; the path with the damping in it. Choose how long the flight takes and the
+; velocity follows: long is a high lob, short is a flat drive.
+(include "../basis.slarp")
+
+(defmodule Worp
+  (use Basis)
+  (private still)
+  (def still 0.0001)                                                 ; less damping than this is none
+
+  ; The velocity at which a ball that leaves `from` is at `to` after `seconds`.
+  ; `damp` is its linear damping per second, `gravity` in m/s2.
+  (sig leaving (Fn [(Ref Vec) (Ref Vec) Float64 Float64 Float64] Vec))
+  (defn leaving [from to seconds damp gravity]
+    (let [way (minus to from) time (max seconds 0.05)]
+      (if (< damp still)
+        (raised &(times &way (/ 1.0 time)) (* (* 0.5 gravity) time))
+        (let [gone (/ (- 1.0 (exp (* (- 0.0 damp) time))) damp)]
+          (vec (/ @(Vec.x &way) gone)
+               (- (/ (+ @(Vec.y &way) (/ (* gravity time) damp)) gone) (/ gravity damp))
+               (/ @(Vec.z &way) gone))))))
+
+  ; Where that ball is `t` seconds after it left.
+  (sig point (Fn [(Ref Vec) (Ref Vec) Float64 Float64 Float64] Vec))
+  (defn point [from velocity t damp gravity]
+    (if (< damp still)
+      (raised &(plus from &(times velocity t)) (* (* -0.5 gravity) (* t t)))
+      (let [gone (/ (- 1.0 (exp (* (- 0.0 damp) t))) damp) fall (/ gravity damp)]
+        (plus from &(vec (* @(Vec.x velocity) gone)
+                         (- (* (+ @(Vec.y velocity) fall) gone) (* fall t))
+                         (* @(Vec.z velocity) gone)))))))

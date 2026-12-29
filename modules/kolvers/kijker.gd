@@ -13,7 +13,7 @@ extends SUCCCamera
 ## that turns every frame, and starts at the shoulder, which may already be
 ## inside a wall.
 
-const Layers = preload("res://core/layers.gd")
+const Natuur = preload("res://core/natuur.gd")
 
 ## Sideways and up from the eyes, in metres.
 @export var shoulder := Vector3(0.6, 0.3, 0.0)
@@ -26,6 +26,8 @@ const Layers = preload("res://core/layers.gd")
 ## quicker. Moving in is always at once.
 @export_range(1.0, 60.0, 0.5) var return_rate := 8.0
 
+## Where the walls are. Set it before the view is placed.
+var physics: Natuur
 ## How many times nearer the view is now.
 var zoom := 1.0
 var _zoom_wanted := 1.0
@@ -33,14 +35,10 @@ var _own_fov := 0.0
 ## Share of the way to the shoulder, and metres behind it, the camera is now.
 var _shoulder_share := 1.0
 var _distance := INF
-var _probe := SphereShape3D.new()
-var _sweep := PhysicsShapeQueryParameters3D.new()
 
 
 func _enter_tree() -> void:
 	set_physics_process_internal(false)
-	_sweep.shape = _probe
-	_sweep.collision_mask = Layers.WORLD
 
 
 func place(origin: Vector3, facing: float) -> void:
@@ -50,20 +48,12 @@ func place(origin: Vector3, facing: float) -> void:
 	if spring_length <= 0.0:
 		camera.position = Vector3.ZERO
 		return
-	_probe.radius = camera_radius
 	var aside := global_basis * shoulder
-	_shoulder_share = _ease_out(_shoulder_share, _free_share(global_position, aside))
+	_shoulder_share = _ease_out(_shoulder_share, physics.sweep(camera_radius, global_position, aside))
 	global_position += aside * _shoulder_share
 	var back := global_basis.z * spring_length
-	_distance = _ease_out(_distance, spring_length * _free_share(global_position, back))
+	_distance = _ease_out(_distance, spring_length * physics.sweep(camera_radius, global_position, back))
 	camera.position = Vector3(0.0, 0.0, _distance)
-
-
-## The share of `motion` the ball can go from `from` before it meets the world.
-func _free_share(from: Vector3, motion: Vector3) -> float:
-	_sweep.transform = Transform3D(Basis.IDENTITY, from)
-	_sweep.motion = motion
-	return get_world_3d().direct_space_state.cast_motion(_sweep)[0]
 
 
 ## In at once, out smoothly; never past `free`.

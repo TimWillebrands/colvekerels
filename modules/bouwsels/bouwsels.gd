@@ -60,7 +60,7 @@ extends "res://core/module.gd"
 ## zipline's rope when the rope is within reach (on its way up from up to
 ## `grab_below` under it, otherwise when its hands pass the rope) and hangs
 ## from it while rit.gd carries it (kolvers.carry_local). Walking under a rope
-## does not catch it. A kolver that comes into a launcher's `Veer` area is
+## does not catch it. A kolver whose feet come into a launcher's `Veer` box is
 ## thrown up (kolvers.launch_local, cancel_fall). The numbers are on the
 ## pieces: tokkelbaan.gd and springplank.gd. Every peer draws a strap from
 ## each rider's hands to the rope and makes the launcher's board kick.
@@ -135,8 +135,8 @@ extends "res://core/module.gd"
 ##   bouwsels:grab, bouwsels:let_go, bouwsels:launch (to the host) and
 ##   bouwsels:grabbed, bouwsels:released, bouwsels:launched (to everyone).
 ## --bouwsels-unlocked treats every piece as unlocked (verification runs).
-## Every piece body carries meta "structure_id", and so does a ladder's Klim
-## area, which lies on the WORLD layer: X looks for areas too.
+## Every piece body carries meta "structure_id". A ladder has nothing solid: X
+## finds it where the look meets its Klim (Ladder.met_by).
 ## Keys: X (bouwsels_weg), and in build mode left and right mouse
 ##   (bouwsels_plaats, bouwsels_terug), R (bouwsels_draai) and the mouse wheel (at a
 ##   socket the other ways the piece fits, on open ground turn_step degrees a
@@ -147,6 +147,7 @@ extends "res://core/module.gd"
 const InputUtil = preload("res://core/input_util.gd")
 const Pad = preload("res://core/pad.gd")
 const Layers = preload("res://core/layers.gd")
+const Loper = preload("res://core/loper.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
@@ -658,8 +659,7 @@ func _evaluate(kind: String, xf: Transform3D, xf2: Variant, peer: int, slack: fl
 			return _no("Te kort")
 		if length > proto.max_length:
 			return _no("Te lang")
-		var query := PhysicsRayQueryParameters3D.create(a, b, Layers.WORLD)
-		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+		if not ctx.physics.ray(a, b).is_empty():
 			return _no("Lijn geblokkeerd")
 	return {"ok": true, "reason": ""}
 
@@ -783,21 +783,14 @@ func _apart(polygon: PackedVector2Array, from: Vector2, to: Vector2) -> float:
 ## (_joined_bodies), so the far edge of a stretched deck may poke a few
 ## centimetres into a tower turned a little.
 func _blocked(entry: Dictionary, xf: Transform3D, peer: int) -> String:
-	var space := get_world_3d().direct_space_state
 	var reason := ""
 	var joined := _joined_bodies(entry, xf)
 	for test: Dictionary in entry["tests"]:
-		var query := PhysicsShapeQueryParameters3D.new()
-		query.shape = test["shape"]
-		query.transform = xf * (test["xf"] as Transform3D)
-		query.collision_mask = Layers.WORLD | Layers.KOLVER
-		query.exclude = joined
-		for hit in space.intersect_shape(query, 8):
-			var collider: Object = hit["collider"]
-			if collider is CollisionObject3D and ((collider as CollisionObject3D).collision_layer & Layers.KOLVER) != 0:
+		for found in ctx.physics.overlaps(test["shape"], xf * (test["xf"] as Transform3D), Layers.WORLD | Layers.KOLVER):
+			if found is Loper:
 				if reason == "":
-					reason = "Je staat er zelf op: stap opzij" if collider.get(&"peer_id") == peer else "Er staat iemand in de weg"
-			else:
+					reason = "Je staat er zelf op: stap opzij" if found.get(&"peer_id") == peer else "Er staat iemand in de weg"
+			elif not joined.has(found):
 				return "Daar staat iets in de weg"
 	return reason
 
@@ -810,25 +803,25 @@ func _blocked(entry: Dictionary, xf: Transform3D, peer: int) -> String:
 ## so a doorstep or a sill before the door is part of it). `me` is the
 ## piece's own id once it is built. Worked out the same on every peer from
 ## the sockets alone.
-func _joined_bodies(entry: Dictionary, xf: Transform3D, me: Variant = null) -> Array[RID]:
+func _joined_bodies(entry: Dictionary, xf: Transform3D, me: Variant = null) -> Array[Node3D]:
 	var mine: Array[Dictionary] = []
 	for socket: Dictionary in entry["sockets"]:
 		var moved := socket.duplicate()
 		moved["xf"] = xf * (socket["xf"] as Transform3D)
 		mine.append(moved)
-	var out: Array[RID] = []
+	var out: Array[Node3D] = []
 	for key: Variant in Passen.joined(mine, sockets(), me):
 		var holder := _holders.get(key) as Node
 		if holder is CollisionObject3D:
-			out.append((holder as CollisionObject3D).get_rid())
+			out.append(holder as Node3D)
 		elif holder != null:
 			for body in holder.find_children("*", "CollisionObject3D", true, false):
-				out.append((body as CollisionObject3D).get_rid())
+				out.append(body as Node3D)
 			var around := holder.get_parent()
 			while around != null and not around is CollisionObject3D:
 				around = around.get_parent()
 			if around != null:
-				out.append((around as CollisionObject3D).get_rid())
+				out.append(around as Node3D)
 	return out
 
 
@@ -857,16 +850,13 @@ func _carries(id: int) -> bool:
 	var ends: Array = [data["xf"]]
 	if data.get("xf2") != null:
 		ends.append(data["xf2"])
-	var space := get_world_3d().direct_space_state
 	for end: Transform3D in ends:
+		var joined := _joined_bodies(entry, end, id)
 		for test: Dictionary in entry["tests"]:
-			var query := PhysicsShapeQueryParameters3D.new()
-			query.shape = test["shape"]
-			query.transform = Transform3D(Basis.IDENTITY, Vector3.UP * (overlap_margin + 0.1)) * end * (test["xf"] as Transform3D)
-			query.collision_mask = Layers.WORLD
-			query.exclude = _joined_bodies(entry, end, id) + [piece.get_rid()]
-			if not space.intersect_shape(query, 1).is_empty():
-				return true
+			var raised := Transform3D(Basis.IDENTITY, Vector3.UP * (overlap_margin + 0.1)) * end * (test["xf"] as Transform3D)
+			for found in ctx.physics.overlaps(test["shape"], raised):
+				if found != piece and not joined.has(found):
+					return true
 	return false
 
 
@@ -1212,8 +1202,12 @@ func _physics_process(delta: float) -> void:
 		_try_grab(kolvers, motion)
 
 
-## The local kolver in a launcher's Veer is thrown up. Only the local kolver
-## is on the KOLVER layer, so anything in the area is it.
+## Is the local kolver in this shape? Only that one walks through our physics.
+func _stands_in(part: CollisionShape3D) -> bool:
+	return part != null and not ctx.physics.overlaps(part.shape, part.global_transform, Layers.KOLVER).is_empty()
+
+
+## The local kolver in a launcher's Veer is thrown up.
 func _try_launch(kolvers: Object, motion: Dictionary) -> void:
 	if _clock < _launch_ready:
 		return
@@ -1221,8 +1215,7 @@ func _try_launch(kolvers: Object, motion: Dictionary) -> void:
 		var piece := _pieces[id] as Springplank
 		if piece == null:
 			continue
-		var veer := piece.get_node_or_null(^"Veer") as Area3D
-		if veer == null or not veer.has_overlapping_bodies():
+		if not piece.throws(motion["pos"]):
 			continue
 		var boost := piece.launch_speed * maxf(1.0 + _mod(ctx.net.local_id(), &"springplank.kracht"), 0.0)
 		kolvers.launch_local(Vector3.UP * boost, true)
@@ -1234,8 +1227,7 @@ func _try_launch(kolvers: Object, motion: Dictionary) -> void:
 ## The local kolver in a ladder's Klim area takes hold and climbs (klim.gd)
 ## when it moves toward the ladder, when it pushes toward it (what the ladder
 ## hangs against may stop it from moving), or when it is in the air looking at
-## it: stepping backward off the edge the ladder hangs from. Only the local
-## kolver is on the KOLVER layer.
+## it: stepping backward off the edge the ladder hangs from.
 func _try_climb(kolvers: Object, motion: Dictionary) -> bool:
 	if _clock < _climb_ready:
 		return false
@@ -1244,8 +1236,7 @@ func _try_climb(kolvers: Object, motion: Dictionary) -> bool:
 		var ladder := _pieces[id] as Ladder
 		if ladder == null:
 			continue
-		var klim := ladder.get_node_or_null(^"Klim") as Area3D
-		if klim == null or not klim.has_overlapping_bodies():
+		if not _stands_in(ladder.get_node_or_null(^"Klim/Vorm") as CollisionShape3D):
 			continue
 		var toward := -ladder.global_basis.z
 		var walks_in := (motion["vel"] as Vector3).dot(toward) >= ladder.grab_speed
@@ -1402,8 +1393,7 @@ func _aimed_spot(aim: Dictionary, within_reach: bool, own: Array[Dictionary], ov
 func _look_end(aim: Dictionary) -> Dictionary:
 	var origin: Vector3 = aim["origin"]
 	var direction: Vector3 = (aim["dir"] as Vector3).normalized()
-	var hit := get_world_3d().direct_space_state.intersect_ray(
-		PhysicsRayQueryParameters3D.create(origin, origin + direction * aim_distance, Layers.WORLD))
+	var hit := ctx.physics.ray(origin, origin + direction * aim_distance)
 	if not hit.is_empty():
 		return {"point": hit["position"], "sky": false}
 	if direction.y < -0.01:
@@ -1609,13 +1599,16 @@ func _over_edge(at: Transform3D, width: float, origin: Vector3, hit: Vector3) ->
 ## The height of the ground under (x, z), near `near` in height; pieces do
 ## not count. NAN when there is none.
 func _ground_at(x: float, z: float, near: float) -> float:
-	var exclude: Array[RID] = []
-	for id: int in _pieces:
-		exclude.append((_pieces[id] as Bouwstuk).get_rid())
-	var query := PhysicsRayQueryParameters3D.create(Vector3(x, near + 3.0, z), Vector3(x, near - 12.0, z), Layers.WORLD)
-	query.exclude = exclude
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	return (hit["position"] as Vector3).y if not hit.is_empty() else NAN
+	var from := Vector3(x, near + 3.0, z)
+	while true:
+		var hit := ctx.physics.ray(from, Vector3(x, near - 12.0, z))
+		if hit.is_empty():
+			return NAN
+		var at: Vector3 = hit["position"]
+		if not hit["collider"] is Bouwstuk:
+			return at.y
+		from = at + Vector3.DOWN * 0.001  # on through the piece: a ray meets only fronts
+	return NAN
 
 
 # --- local: build mode, the ghost, removing ----------------------------------
@@ -1850,6 +1843,22 @@ func _rebuild_ghost() -> void:
 	_ghost_fresh = true
 
 
+## The piece that a look from one point to another meets first, or -1.
+func looked_at(from: Vector3, to: Vector3) -> int:
+	var id := -1
+	var hit := ctx.physics.ray(from, to)
+	if not hit.is_empty():
+		to = hit["position"]
+		id = int((hit["collider"] as Node3D).get_meta(&"structure_id", -1))
+	for other: int in _pieces:  # nothing of a ladder is solid
+		var ladder := _pieces[other] as Ladder
+		var grip: Variant = ladder.met_by(from, to) if ladder != null else null
+		if grip is Vector3:
+			to = grip
+			id = other
+	return id
+
+
 ## The piece the local player looks at and could remove, or -1.
 func _find_aimed() -> int:
 	var kolvers := ctx.service(&"kolvers")
@@ -1860,15 +1869,7 @@ func _find_aimed() -> int:
 	if aim.is_empty() or not (feet is Vector3):
 		return -1
 	var origin: Vector3 = aim["origin"]
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + (aim["dir"] as Vector3) * (reach_for(ctx.net.local_id()) + 6.0), Layers.WORLD)
-	query.collide_with_areas = true  # a ladder is only its Klim area
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return -1
-	var collider: Object = hit["collider"]
-	if collider == null or not collider.has_meta(&"structure_id"):
-		return -1
-	var id := int(collider.get_meta(&"structure_id"))
+	var id := looked_at(origin, origin + (aim["dir"] as Vector3) * (reach_for(ctx.net.local_id()) + 6.0))
 	var data: Dictionary = _set.items.get(id, {})
 	if data.is_empty() or bool(data.get("fixed", false)) \
 			or _nearest(_shaped(str(data["kind"]), data.get("rek")), data["xf"], feet) > reach_for(ctx.net.local_id()):

@@ -71,9 +71,8 @@ extends "res://core/module.gd"
 ## While the local player winds up, the arc preview shows the first metres of
 ## that path (the kind's `preview_length`) as fading amber dots, with a ring
 ## where it lands, and the view comes nearer for a kind with `zoom`. A ring
-## lies round the ball on the ground that the next stroke plays. The
-## preview simulates the ball like the physics engine does: gravity, then
-## damping, then a step, one physics tick at a time.
+## lies round the ball on the ground that the next stroke plays. The core
+## foretells the path as it moves the ball itself.
 ## Bus: emits "stroke.struck" {peer, ball, kind, power, share} on every peer,
 ## once for every ball a stroke sends off; share is 1, or less for a ball that
 ## goes beside the first. Reacts to "kolver.dazed" {peer, seconds}. For the
@@ -88,7 +87,6 @@ extends "res://core/module.gd"
 const InputUtil = preload("res://core/input_util.gd")
 const Pad = preload("res://core/pad.gd")
 const Soort = preload("res://modules/slag/slag_soort.gd")
-const Layers = preload("res://core/layers.gd")
 
 
 ## A stroke a ball is still in.
@@ -179,7 +177,6 @@ var _dazed: Dictionary = {}
 var _shots: Dictionary = {}
 ## Ids of the kinds that need a bonus and that the local player has now.
 var _granted: Array[String] = []
-var _rng := RandomNumberGenerator.new()
 var _zoom := 1.0
 var _dots: MultiMeshInstance3D
 var _ring: MeshInstance3D
@@ -524,37 +521,11 @@ func _stray(velocity: Vector3, soort: Soort, peer_id: int) -> Vector3:
 		spread /= maxf(1.0 + float(mods.total(peer_id, &"slag.spreiding")), 0.25)
 	var side := velocity.cross(Vector3.UP)
 	side = side.normalized() if side.length_squared() > 0.0001 else Vector3.RIGHT
-	return velocity.rotated(side, _rng.randf() * spread).rotated(velocity.normalized(), _rng.randf() * TAU)
+	return velocity.rotated(side, randf() * spread).rotated(velocity.normalized(), randf() * TAU)
 
 
-## Follow a ball from `from` until it touches layer WORLD, it has come
-## `max_length` metres or `max_seconds` have passed.
 func _fly(from: Vector3, velocity: Vector3, max_length: float, max_seconds: float) -> Dictionary:
-	var points := PackedVector3Array([from])
-	var dt := 1.0 / float(Engine.physics_ticks_per_second)
-	var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
-	var damp := ball_damp + float(ProjectSettings.get_setting("physics/3d/default_linear_damp", 0.1))
-	var space := get_world_3d().direct_space_state
-	var below := Vector3.DOWN * ball_radius
-	var at := from
-	var moving := velocity
-	var length := 0.0
-	var time := 0.0
-	while length < max_length and time < max_seconds:
-		moving += Vector3.DOWN * gravity * dt
-		moving *= maxf(0.0, 1.0 - damp * dt)
-		var next := at + moving * dt
-		var query := PhysicsRayQueryParameters3D.create(at + below, next + below, Layers.WORLD)
-		var hit := space.intersect_ray(query)
-		if not hit.is_empty():
-			var landing: Vector3 = hit["position"]
-			points.append(landing - below)
-			return {"points": points, "landing": landing, "normal": hit["normal"]}
-		length += at.distance_to(next)
-		at = next
-		time += dt
-		points.append(at)
-	return {"points": points, "landing": null}
+	return ctx.physics.flight(from, velocity, ball_radius, ball_damp, max_length, max_seconds)
 
 
 func _local_aim() -> Dictionary:

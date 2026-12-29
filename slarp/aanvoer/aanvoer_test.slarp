@@ -1,0 +1,311 @@
+; tools/bouw_slarp.sh runs these before every build. tests/aanvoer_module.gd
+; covers the supply in the game.
+(include "../basis.slarp")
+(include "aanvoer.slarp")
+
+(use Basis)
+
+(defn near? [a b] (< (abs (- a b)) 0.001))
+(defmacro row-of [f s row] `(%f %s (Array.unsafe-raw &%row) (Array.length &%row)))
+
+; A supply for the length of a test, and a list for what it tells.
+(defmacro in-supply [s log body]
+  `(let [p (Aanvoer.create) supply (Pointer.get p 0) %s &supply %log (Numbers.make 256)]
+     (do (set-up %s)
+         (let [ok %body] (do (Pointer.set! p 0 supply) (Aanvoer.destroy p) (Numbers.free %log) ok)))))
+; Far from 30 metres for 2, from 60 for 3. Mills strike 21 metres a second.
+(sig set-up (Fn [(Ref Aanvoer.Supply)] Bool))
+(defn set-up [s]
+  (let [rules [30.0 2.0 60.0 3.0 1.6  0.3 2.0 7.0  21.0 34.0 16.0 0.6 0.12 1.6 1.4 0.08 2.2 1.7
+               8.0 12.0 6.0 45.0 0.22 9.8]]
+    (row-of Aanvoer.set-rules! s rules)))
+
+; A row for `set-towers!`: 40 shots in a ball, room for 100, holds 2, strikes 34
+; metres far once in 1.6 seconds.
+(sig tower (Fn [Int Float64 Int Int Float64] (Array Float64)))
+(defn tower [id x stof role load]
+  [(cast Float64 id) x 0.0 0.0 (cast Float64 stof) (cast Float64 role) 1.0 1.0 1.0 3.4 2.8 5.0 load 100.0 40.0
+   34.0 1.6 2.0 2.6 1.0 0.0 0.0])
+(sig put-towers (Fn [(Ref Aanvoer.Supply) (Array (Array Float64))] Bool))
+(defn put-towers [s towers]
+  (let [rows (Numbers.make 64)]
+    (do (foreach [t &towers] (foreach [x t] (Numbers.push! rows @x)))
+        (let [ok (Aanvoer.set-towers! s (Numbers.data rows) (Numbers.length rows))] (do (Numbers.free rows) ok)))))
+; The only ball there is, of stof 1 and a metre high.
+(sig put-ball (Fn [(Ref Aanvoer.Supply) Int Float64 Float64 Bool] Bool))
+(defn put-ball [s id x vx moves]
+  (let [row [(cast Float64 id) 1.0 x 1.0 0.0 vx 0.0 0.0 (if moves 1.0 0.0)]] (row-of Aanvoer.see-balls! s row)))
+(sig no-balls (Fn [(Ref Aanvoer.Supply)] Bool))
+(defn no-balls [s] (let [row [0.0]] (Aanvoer.see-balls! s (Array.unsafe-raw &row) 0)))
+(sig put-vein (Fn [(Ref Aanvoer.Supply)] Bool))
+(defn put-vein [s] (let [row [0.0 0.0 0.0 1.0 1.0 2.0 3.0 1.5 2.0]] (Aanvoer.set-vein! s 0 (Array.unsafe-raw &row) 9)))
+
+; One tick of a 60th of a second, or longer. Adds what the core tells to `log`.
+; Tower `refuses` takes no ball, and no ball can fly to tower `hidden`. A ball of
+; a vein gets number 101, one of a mill 900. One kolver, 7, stands at 0.
+(def given 100)
+(sig tick (Fn [(Ref Aanvoer.Supply) (Ptr Numbers.List) Float64 Int Int] Unit))
+(defn tick [s log dt refuses hidden]
+  (let [events (Numbers.make 64) keep (fn [l] (for [i 0 (Numbers.length l)] (Numbers.push! log (Numbers.at l i)))) busy true]
+    (do (Aanvoer.tick! s dt)
+        (while busy
+          (let [told (Aanvoer.next! s)]
+            (do (Numbers.clear! events)
+                (for [i 0 (Numbers.length told)] (Numbers.push! events (Numbers.at told i)))
+                (keep events)
+                (set! busy (> (Numbers.length events) 0))
+                (for [n 0 (/ (Numbers.length events) 13)]
+                  (let [what (cast Int (Numbers.at events (* 13 n))) a (cast Int (Numbers.at events (+ 1 (* 13 n)))) b (cast Int (Numbers.at events (+ 2 (* 13 n))))]
+                    (cond (= what Aanvoer.GIVE) (do (set! given (+ given 1)) (Aanvoer.gave! s a given))
+                          (= what Aanvoer.FEED) (keep (Aanvoer.fed! s (/= a refuses) 50.0))
+                          (= what Aanvoer.LOOK) (Aanvoer.looked! s a b (if (= b hidden) -1.0 (Numbers.at events (+ 3 (* 13 n)))))
+                          (= what Aanvoer.STRIKE) (Aanvoer.sent! s 900)
+                          ()))))))
+        (Numbers.free events))))
+(sig count-of (Fn [(Ptr Numbers.List) Int] Int))
+(defn count-of [log what]
+  (let [count 0]
+    (do (for [i 0 (/ (Numbers.length log) 13)] (when (= (Numbers.at log (* 13 i)) (cast Float64 what)) (set! count (+ count 1)))) count)))
+; Number n, from 1, of the last event of this kind, or -1.
+(sig told (Fn [(Ptr Numbers.List) Int Int] Float64))
+(defn told [log what n]
+  (let [found -1.0]
+    (do (for [i 0 (/ (Numbers.length log) 13)]
+          (when (= (Numbers.at log (* 13 i)) (cast Float64 what)) (set! found (Numbers.at log (+ n (* 13 i))))))
+        found)))
+(def DT 0.016)
+
+(defn test-a-wrong-row-is-refused []
+  (in-supply s log
+    (let [row [1.0 2.0]]
+      (all (not (row-of Aanvoer.set-rules! s row)) (not (row-of Aanvoer.set-towers! s row)) (not (row-of Aanvoer.see-balls! s row))
+           (not (row-of Aanvoer.set-bonus! s row)) (not (Aanvoer.set-vein! s 0 (Array.unsafe-raw &row) 2)) (= (Aanvoer.mouth-count s) 0)))))
+
+(defn test-a-flight-comes-down-where-it-should []
+  (let [from (vec 1.0 2.0 3.0) to (vec 20.0 5.0 -8.0)
+        there? (fn [damp] (let [v (Worp.leaving &from &to 1.7 damp 9.8) p (Worp.point &from &v 1.7 damp 9.8)]
+                            (< (distance-squared &p &to) 0.000001)))]
+    (all (there? 0.22) (there? 0.0) (there? 3.0))))
+
+; Two at the start, a third after 2 seconds, and no fourth.
+(defn test-a-vein-stops-when-it-is-full []
+  (in-supply s log
+    (do (set! given 100) (put-vein s) (tick s log DT -1 -1)
+        (let [first (count-of log Aanvoer.GIVE) rows [101.0 1.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0  102.0 1.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0
+                                                     103.0 1.0 -1.0 0.0 0.0 0.0 0.0 0.0 0.0]]
+          (do (Aanvoer.see-balls! s (Array.unsafe-raw &rows) 18)
+              (tick s log 1.9 -1 -1)
+              (let [early (count-of log Aanvoer.GIVE)]
+                (do (tick s log 0.2 -1 -1)
+                    (let [third (count-of log Aanvoer.GIVE)]
+                      (do (Aanvoer.see-balls! s (Array.unsafe-raw &rows) 27)
+                          (tick s log 9.0 -1 -1) (tick s log 9.0 -1 -1)
+                          (let [full (count-of log Aanvoer.GIVE)]
+                            ; one is struck, one rolled away: the vein gives again, and takes the lost one
+                            (do (Aanvoer.struck! s 101 7 1.0 0.0 0.0)
+                                (Pointer.set! (Array.unsafe-raw &rows) 11 9.0)
+                                (Aanvoer.see-balls! s (Array.unsafe-raw &rows) 27)
+                                (tick s log DT -1 -1)
+                                (all (= first 2) (= early 2) (= third 3) (= full 3) (= (count-of log Aanvoer.GIVE) 4)
+                                     (= (count-of log Aanvoer.TAKE) 1) (near? (told log Aanvoer.TAKE 1) 102.0) (= (Aanvoer.ready s 0) 2)))))))))))))
+
+; Three kolvers and a burrow: 1.6 times 2 as fast.
+(defn test-company-and-a-burrow-make-a-vein-faster []
+  (in-supply s log
+    (do (put-vein s) (put-towers s [(tower 1 3.0 0 Aanvoer.BURROW 0.0)]) (Aanvoer.set-team! s 3 false false)
+        (tick s log DT -1 -1)
+        (tick s log 0.6 -1 -1)
+        (let [before (count-of log Aanvoer.GIVE)] (do (tick s log 0.05 -1 -1) (all (= before 2) (= (count-of log Aanvoer.GIVE) 3)))))))
+
+; However many burrows there are, no more than 3 times.
+(defn test-burrows-help-only-so-far []
+  (in-supply s log
+    (do (put-vein s)
+        (put-towers s [(tower 1 3.0 0 Aanvoer.BURROW 0.0) (tower 2 -3.0 0 Aanvoer.BURROW 0.0) (tower 3 0.0 0 Aanvoer.BURROW 0.0)])
+        (tick s log DT -1 -1)
+        (tick s log 0.6 -1 -1)
+        (let [before (count-of log Aanvoer.GIVE)] (do (tick s log 0.1 -1 -1) (all (= before 2) (= (count-of log Aanvoer.GIVE) 3)))))))
+
+; Struck from `metres` away, with these bonuses: how much is it worth.
+(sig worth-from (Fn [Float64 Float64 Float64 Int] Float64))
+(defn worth-from [metres more longer n]
+  (in-supply s log
+    (let [bonus [more longer 0.0 0.0]]
+      (do (put-towers s [(tower 1 0.0 1 Aanvoer.NONE 0.0)]) (row-of Aanvoer.set-bonus! s bonus)
+          (put-ball s 5 2.0 -5.0 true) (Aanvoer.struck! s 5 7 metres 0.0 0.0)
+          (tick s log DT -1 -1)
+          (if (and (= (count-of log Aanvoer.WHO) 1) (near? (told log Aanvoer.TAKE 1) 5.0)) (told log Aanvoer.FEED n) -9.0)))))
+(defn test-further-is-worth-more []
+  (all (near? (worth-from 29.0 0.0 0.0 3) 1.0) (near? (worth-from 31.0 0.0 0.0 3) 2.0) (near? (worth-from 60.0 0.0 0.0 3) 3.0)
+       (near? (worth-from 60.0 0.0 0.0 6) 2.0) (near? (worth-from 20.0 0.5 1.0 3) 3.0) (near? (worth-from 20.0 0.5 1.0 5) 40.0)))
+
+; The second takes it in the same tick.
+(defn test-a-refused-ball-goes-to-the-next []
+  (in-supply s log
+    (do (put-towers s [(tower 1 0.0 1 0 90.0) (tower 2 1.0 1 0 0.0) (tower 3 0.5 2 0 0.0)])
+        (put-ball s 5 0.5 1.0 true)
+        (tick s log DT 1 -1)
+        (let [fed (count-of log Aanvoer.FEED) by (told log Aanvoer.FEED 1) gone (count-of log Aanvoer.TAKE)]
+          (do (tick s log DT 1 -1) (tick s log DT 2 -1)
+              (all (= fed 2) (near? by 2.0) (= gone 1)))))))
+
+; A fast ball is seen between two places. One over the top is not, nor one that
+; lies still, until its turn comes.
+(defn test-who-passes-a-mouth []
+  (in-supply s log
+    (do (put-towers s [(tower 1 0.0 1 0 0.0)])
+        (put-ball s 5 -20.0 1500.0 true) (tick s log DT -1 -1)
+        (let [fast (count-of log Aanvoer.FEED) high [6.0 1.0 0.0 5.2 0.0 0.0 0.0 0.0 1.0] under [6.0 1.0 0.0 -1.0 0.0 0.0 0.0 0.0 1.0]]
+          (do (row-of Aanvoer.see-balls! s high) (tick s log DT -1 -1)
+              (row-of Aanvoer.see-balls! s under) (tick s log DT -1 -1)
+              (let [over (count-of log Aanvoer.FEED)]
+                (do (put-ball s 6 0.0 0.0 false)
+                    (for [i 0 12] (tick s log 0.001 1 -1))
+                    (all (= fast 1) (= over 1) (= (count-of log Aanvoer.FEED) 2)))))))))
+
+; A mill at 0 and one at 30, the tower at 60: too far for the first.
+(sig two-mills (Fn [(Ref Aanvoer.Supply)] Bool))
+(defn two-mills [s]
+  (put-towers s [(tower 1 0.0 0 Aanvoer.MILL 0.0) (tower 2 30.0 0 Aanvoer.MILL 0.0) (tower 3 60.0 1 0 0.0)]))
+(defn test-mills-find-the-way []
+  (in-supply s log
+    (do (two-mills s) (put-ball s 5 1.0 0.0 true) (tick s log DT -1 -1)
+        (let [caught (told log Aanvoer.CAUGHT 1) mill (told log Aanvoer.STRIKE 1) left (told log Aanvoer.STRIKE 3) to (told log Aanvoer.STRIKE 10)
+              looks (count-of log Aanvoer.LOOK)
+              ; room for 100, 40 of them are on their way
+              room (Numbers.at (Aanvoer.demand! s) 1)]
+          ; its ball is not for the mill it came from, and is worth one
+          (do (put-ball s 900 1.0 0.0 true) (tick s log DT -1 -1)
+              (let [again (count-of log Aanvoer.CAUGHT)]
+                (do (put-ball s 900 59.0 0.0 true) (tick s log DT -1 -1)
+                    (all (near? caught 1.0) (near? mill 1.0) (near? left 0.0) (near? to 30.0) (= looks 2) (near? room 1.5) (= again 1)
+                         (near? (told log Aanvoer.FEED 3) 1.0) (= (count-of log Aanvoer.WHO) 0)
+                         (near? (Numbers.at (Aanvoer.demand! s) 1) 1.25)))))))))
+
+; A mill picks up what lies still from further away. A tower does not.
+(defn test-a-mill-reaches-for-what-lies-still []
+  (in-supply s log
+    (do (put-towers s [(tower 1 0.0 0 Aanvoer.MILL 0.0) (tower 2 9.0 1 0 90.0)])
+        (put-ball s 5 4.5 0.0 true) (tick s log DT -1 -1)
+        (let [moving (count-of log Aanvoer.CAUGHT)]
+          (do (put-ball s 5 4.5 0.0 false)
+              (for [i 0 12] (tick s log 0.001 -1 -1))
+              (all (= moving 0) (= (count-of log Aanvoer.CAUGHT) 1) (= (count-of log Aanvoer.FEED) 0)))))))
+
+; Asleep it only holds what it can. Awake it strikes once in 1.6 seconds.
+(defn test-a-mill-has-room-and-a-pace []
+  (in-supply s log
+    (let [asleep (tower 1 0.0 0 Aanvoer.MILL 0.0)]
+      (do (Pointer.set! (Array.unsafe-raw &asleep) 8 0.0)
+          (put-towers s [asleep (tower 2 20.0 1 0 0.0)])
+          (for [id 1 4] (do (put-ball s id 0.5 0.0 true) (tick s log DT -1 -1)))
+          (let [held (count-of log Aanvoer.CAUGHT) slept (count-of log Aanvoer.STRIKE)]
+            (do (put-towers s [(tower 1 0.0 0 Aanvoer.MILL 0.0) (tower 2 20.0 1 0 0.0)]) (no-balls s)
+                (tick s log 0.1 -1 -1) (tick s log 1.5 -1 -1)
+                (let [one (count-of log Aanvoer.STRIKE)]
+                  (do (tick s log 0.2 -1 -1)
+                      (all (= held 2) (= slept 0) (= one 1) (= (count-of log Aanvoer.STRIKE) 2))))))))))
+
+; A tower that is a little emptier is not worth another mill on the way.
+(defn test-a-short-way-counts []
+  (in-supply s log
+    (do (put-towers s [(tower 1 0.0 0 Aanvoer.MILL 0.0) (tower 2 30.0 0 Aanvoer.MILL 0.0) (tower 3 -20.0 1 0 20.0) (tower 4 60.0 1 0 16.0)])
+        (put-ball s 5 0.5 0.0 true) (tick s log DT -1 -1)
+        (near? (told log Aanvoer.STRIKE 10) -20.0))))
+
+; With the way blocked the mill keeps it, and asks no more for six seconds
+; unless something is built.
+(defn test-a-blocked-way-is-remembered []
+  (in-supply s log
+    (do (two-mills s) (put-ball s 5 1.0 0.0 true) (tick s log DT -1 2) (no-balls s)
+        (tick s log 3.0 -1 2)
+        (let [asked (count-of log Aanvoer.LOOK) struck (count-of log Aanvoer.STRIKE)]
+          (do (Aanvoer.changed! s) (tick s log 1.0 -1 -1)
+              (all (= asked 1) (= struck 0) (= (count-of log Aanvoer.STRIKE) 1)))))))
+
+; Nobody is hungry: the barn takes it, until it has 2 with what is on its way.
+(defn test-the-barn-takes-what-is-left []
+  (in-supply s log
+    (do (put-towers s [(tower 1 0.0 0 Aanvoer.MILL 0.0) (tower 2 20.0 0 Aanvoer.BARN 0.0) (tower 3 -20.0 1 0 90.0)])
+        (for [id 1 5] (do (put-ball s id 0.5 0.0 true) (tick s log DT -1 -1) (no-balls s) (tick s log 1.7 -1 -1)))
+        (all (= (count-of log Aanvoer.STRIKE) 2) (near? (told log Aanvoer.STRIKE 10) 20.0)
+             ; two went, two more it holds itself
+             (= (count-of log Aanvoer.CAUGHT) 4) (near? (told log Aanvoer.CAUGHT 3) 2.0)))))
+
+; The emptiest tower first; then the ball under way counts too.
+(defn test-not-every-ball-goes-to-the-same []
+  (in-supply s log
+    (do (put-towers s [(tower 1 0.0 0 Aanvoer.MILL 0.0) (tower 2 20.0 1 0 10.0) (tower 3 -20.0 1 0 0.0)])
+        (put-ball s 5 0.5 0.0 true) (tick s log DT -1 -1)
+        (let [first (told log Aanvoer.STRIKE 10)]
+          (do (put-ball s 6 0.5 0.0 true) (tick s log 1.7 -1 -1)
+              (all (near? first -20.0) (near? (told log Aanvoer.STRIKE 10) 20.0)))))))
+
+(defn test-a-ball-for-another-mill-passes []
+  (in-supply s log
+    (do (two-mills s) (put-ball s 5 1.0 0.0 true) (tick s log DT -1 -1)
+        (put-towers s [(tower 1 0.0 0 Aanvoer.MILL 0.0) (tower 2 30.0 0 Aanvoer.MILL 0.0) (tower 3 60.0 1 0 0.0) (tower 4 15.0 0 Aanvoer.MILL 0.0)])
+        (put-ball s 900 15.0 0.0 true) (tick s log DT -1 -1)
+        (let [passed (count-of log Aanvoer.CAUGHT)]
+          ; it missed: whoever is near may have it
+          (do (tick s log 4.0 -1 -1) (all (= passed 1) (= (count-of log Aanvoer.CAUGHT) 2) (near? (told log Aanvoer.CAUGHT 1) 4.0)))))))
+
+; A share for who is near, and a round that ends after 6 seconds.
+(defn test-feeding-helps-others []
+  (in-supply s log
+    (let [bonus [0.0 0.0 0.5 0.3] kolvers [7.0 1.0 0.0 0.0  8.0 50.0 0.0 0.0]]
+      (do (put-towers s [(tower 1 0.0 1 0 0.0) (tower 2 7.0 2 0 0.0) (tower 3 9.0 2 0 0.0)]) (row-of Aanvoer.set-bonus! s bonus)
+          (put-ball s 5 0.0 0.0 true) (Aanvoer.struck! s 5 7 40.0 0.0 0.0) (tick s log DT -1 -1)
+          (let [shares (count-of log Aanvoer.SHARE) share (told log Aanvoer.SHARE 3) asked (count-of log Aanvoer.ROUND)
+                faster (row-of Aanvoer.round! s kolvers) who (told faster Aanvoer.QUICK 1) much (told faster Aanvoer.QUICK 2) many (count-of faster Aanvoer.QUICK)
+                twice (Numbers.length (row-of Aanvoer.round! s kolvers))]
+            (do (no-balls s) (tick s log 5.9 -1 -1)
+                (let [early (count-of log Aanvoer.SLOW)]
+                  (do (tick s log 0.3 -1 -1)                       ; they are looked at four times a second
+                      (all (= shares 1) (near? share 1.0) (= asked 1) (near? who 7.0) (near? much 0.3) (= many 1) (= twice 0)
+                           (= early 0) (near? (told log Aanvoer.SLOW 1) 7.0))))))))))
+
+(defn test-a-soul-goes-to-the-nearest-with-room []
+  (in-supply s log
+    (do (put-towers s [(tower 1 0.0 1 0 98.0) (tower 2 9.0 2 0 0.0) (tower 3 30.0 1 0 0.0)])
+        (let [events (Aanvoer.soul! s 0.0 0.0 0.0 5.0 7 false) who (told events Aanvoer.SOUL 1) worth (told events Aanvoer.SOUL 3)]
+          (all (near? who 2.0) (near? worth 0.125) (= (Numbers.length (Aanvoer.soul! s 0.0 0.0 0.0 5.0 7 true)) 0)
+               (= (Numbers.length (Aanvoer.soul! s 0.0 0.0 99.0 5.0 7 false)) 0))))))
+
+; The build menu asks for a place: the tower and the mill in its reach.
+(defn test-a-survey-changes-nothing []
+  (in-supply s log
+    (let [rows (Numbers.make 64) towers [(tower 1 10.0 1 0 0.0) (tower 2 20.0 0 Aanvoer.MILL 0.0) (tower 3 9.0 0 Aanvoer.BURROW 0.0) (tower 4 50.0 1 0 0.0)]]
+      (do (foreach [t &towers] (foreach [x t] (Numbers.push! rows @x)))
+          (let [events (Aanvoer.survey s 0.0 0.0 0.0 2.6 34.0 (Numbers.data rows) (Numbers.length rows))
+                path (Aanvoer.path s 1.7 2.6 0.0 20.0 1.2 0.0 1.5)]
+            (do (Numbers.free rows)
+                (all (= (count-of events Aanvoer.LOOK) 2) (near? (- (told events Aanvoer.LOOK 4) (told events Aanvoer.LOOK 3)) 1.4)
+                     (near? (told events Aanvoer.LOOK 2) 2.0) (near? (told events Aanvoer.LOOK 11) 1.2)
+                     (= (Aanvoer.mouth-count s) 0) (= (Numbers.length path) 45) (near? (Numbers.at path 0) 1.7) (near? (Numbers.at path 42) 20.0)
+                     (near? (Numbers.at path 43) 1.2) (> (Numbers.at path 22) 2.6))))))))
+
+; What was sold is no mouth any more; a new match begins with fresh veins.
+(defn test-starting-over []
+  (in-supply s log
+    (do (put-vein s) (two-mills s) (put-ball s 5 1.0 0.0 true) (tick s log DT -1 2)
+        (put-towers s [(tower 2 30.0 0 Aanvoer.MILL 0.0) (tower 3 60.0 1 0 0.0)])
+        (no-balls s) (tick s log 1.0 -1 -1)
+        (let [left (Aanvoer.mouth-count s) struck (count-of log Aanvoer.STRIKE)]
+          (do (Aanvoer.reset! s)
+              (let [none (Aanvoer.mouth-count s) before (count-of log Aanvoer.GIVE)]
+                (do (tick s log DT -1 -1)
+                    (all (= left 2) (= struck 0) (= none 0) (= before 2) (= (count-of log Aanvoer.GIVE) 4)
+                         (= (Numbers.length (Aanvoer.demand! s)) 0)))))))))
+
+; Who does not answer says no: the tick still ends.
+(defn test-no-answer-is-no []
+  (in-supply s log
+    (do (put-towers s [(tower 1 0.0 0 Aanvoer.MILL 0.0) (tower 2 1.0 2 0 0.0) (tower 3 20.0 1 0 0.0)])
+        (let [asked 0]
+          (do (for [stof 1 3]
+                (let [row [5.0 (cast Float64 stof) 0.5 1.0 0.0 0.0 0.0 0.0 1.0] busy true]
+                  (do (row-of Aanvoer.see-balls! s row) (Aanvoer.tick! s DT)
+                      (while (and busy (< asked 99))
+                        (if (= (Numbers.length (Aanvoer.next! s)) 0) (set! busy false) (set! asked (+ asked 1)))))))
+              (all (< asked 99) (= (Aanvoer.mouth-count s) 3)))))))

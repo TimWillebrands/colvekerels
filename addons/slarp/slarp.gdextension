@@ -1,0 +1,15 @@
+[configuration]
+entry_symbol = "colvekerels_init"
+compatibility_minimum = "4.7"
+
+[libraries]
+windows.x86_64 = "res://addons/slarp/bin/windows/colvekerels.dll"
+linux.x86_64 = "res://addons/slarp/bin/linux/libcolvekerels.so"
+linux.arm64 = "res://addons/slarp/bin/linux/libcolvekerels.arm64.so"
+macos = "res://addons/slarp/bin/macos/libcolvekerels.dylib"
+
+[dependencies]
+windows.x86_64 = { "res://addons/slarp/bin/windows/joltc.dll": "" }
+linux.x86_64 = { "res://addons/slarp/bin/linux/libjoltc.so": "" }
+linux.arm64 = { "res://addons/slarp/bin/linux/libjoltc.arm64.so": "" }
+macos = { "res://addons/slarp/bin/macos/libjoltc.dylib": "" }

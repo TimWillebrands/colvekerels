@@ -432,7 +432,7 @@ func _on_spawn(set_id: int, data: Dictionary) -> void:
 	var peer_id: int = data["peer"]
 	var is_local := peer_id == ctx.net.local_id()
 	kolver.name = "Kolver%d" % peer_id
-	kolver.setup(peer_id, is_local, ctx.net, ctx.headless)
+	kolver.setup(peer_id, is_local, ctx)
 	kolver.position = data["pos"]
 	kolver.spawn_position = data["pos"]
 	if is_local:

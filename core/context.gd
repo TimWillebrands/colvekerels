@@ -4,9 +4,12 @@ extends RefCounted
 
 const Net = preload("res://core/net/net.gd")
 const Bus = preload("res://core/bus.gd")
+const Natuur = preload("res://core/natuur.gd")
 
 var net: Net
 var bus: Bus
+## What is solid and what moves; core/natuur.gd.
+var physics: Natuur
 var args: Dictionary = {}
 var headless: bool = false
 ## The scene file of the ruleset this match was made from.

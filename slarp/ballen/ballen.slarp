@@ -1,0 +1,263 @@
+; The balls of a match: what a stroke, a blast and time do to them. They move in
+; the physics of natuur.slarp.
+;
+; A ball is live from a stroke until it first touches something solid: that is
+; where it LANDED. Rolling or bouncing on does not count again; the next stroke
+; makes it live once more.
+;
+; A ball is in play from a stroke until it has lain still for `rest_seconds`.
+; Meanwhile it is measured how far it flew and rolled: it rolls when the ground
+; is within `ground_margin` under it.
+;
+; The host tells of a new ball with `add!`, right after its `mover!`, and lets
+; time go by with `tick!`. A client has no movers: its balls are where the host
+; said, and `follow!` measures those. Balls go by the id that the host gave them.
+; `add!` and `tick!` give events, eight numbers each: what it is, the ball, and
+; for LANDED the place, and the velocity just before the touch. After GONE the
+; ball is no longer known here; the host removes its mover.
+(include "../natuur/natuur.slarp")
+
+(defmodule Ballen
+  (use Basis)
+  (private rule balls-of events-of numbers-of its its! ask-ball LOWEST SEEN-TICKS
+           event! index-of paced came! before! touched! gone!)
+
+  (def LANDED 0) (def GONE 1)
+
+  ; Exports of modules/ballen/ballen.gd with the same names.
+  (defrow Rules max_balls rest_speed rest_damp still_speed rest_seconds ground_margin blast_gain)
+  ; What the scene of a ball says. `loose` is 1 for one that is shot, not played;
+  ; `life` the seconds after which it goes by itself, or 0.
+  (defrow Kind radius damp loose life)
+
+  ; The metres of the last ticks, the newest first, and how many there are.
+  (deftype Pace [a Float64 b Float64 c Float64 d Float64 e Float64 f Float64 ticks Int])
+  (deftype Ball [
+    id Int mover Int kind Kind        ; no mover, -1, on a client
+    age Float64
+    live Bool velocity Vec            ; what it was before the last tick
+    at Vec was Vec                    ; where it is after it, and before it
+    playing Bool flown Float64 rolled Float64 still Float64 speed Float64 pace Pace])
+  (list-of Balls Ball)
+  (deftype Field [rules Rules balls (Ptr Balls.List) events (Ptr Numbers.List) numbers (Ptr Numbers.List)])
+
+  ; Below this it fell out of the level.
+  (def LOWEST -30.0)
+  ; Ticks over which a client takes the speed of a ball. A frame may show no step
+  ; or several at once; over this many that evens out.
+  (def SEEN-TICKS 6)
+
+  (defmacro rule [w f] `@(%(Symbol.concat 'Rules. f) (Field.rules (Natuur.World.own %w))))
+  (defmacro balls-of [w] `@(Field.balls (Natuur.World.own %w)))
+  (defmacro events-of [w] `@(Field.events (Natuur.World.own %w)))
+  (defmacro numbers-of [w] `@(Field.numbers (Natuur.World.own %w)))
+  (defmacro its [b f] `@(%(Symbol.concat 'Ball. f) %b))
+  (defmacro its! [b f x] `(%(Symbol.concat 'Ball.set- f '!) %b %x))
+
+  (sig create (Fn [] (Ptr (Natuur.World Field))))
+  (defn create []
+    (Natuur.make (Field.init (Rules.init 1.0 0.0 0.0 0.0 0.0 0.0 0.0) (Balls.make 64) (Numbers.make 32) (Numbers.make 8))))
+  (sig destroy (Fn [(Ptr (Natuur.World Field))] Unit))
+  (defn destroy [p]
+    (let [world (Pointer.get p 0) w &world]
+      (do (Balls.free (balls-of w)) (Numbers.free (events-of w)) (Numbers.free (numbers-of w)) (Natuur.free p))))
+
+  (sig rule-names (Fn [(Ref (Natuur.World Field))] (Ptr Byte)))
+  (defn rule-names [w] (Rules.names))
+  (sig set-rules! (Fn [(Ref (Natuur.World Field)) (Ptr Float64) Int] Bool))
+  (defn set-rules! [w row count]
+    (if (= count (Rules.field-count)) (do (Field.set-rules! (Natuur.World.own w) (Rules.read row)) true) false))
+  (sig kind-names (Fn [(Ref (Natuur.World Field))] (Ptr Byte)))
+  (defn kind-names [w] (Kind.names))
+
+  (sig event! (Fn [(Ref (Natuur.World Field)) Int Int (Ref Vec) (Ref Vec)] Unit))
+  (defn event! [w what id at velocity]
+    (let [l (events-of w) say (fn [x] (Numbers.push! l x))]
+      (do (say (cast Float64 what)) (say (cast Float64 id))
+          (say @(Vec.x at)) (say @(Vec.y at)) (say @(Vec.z at))
+          (say @(Vec.x velocity)) (say @(Vec.y velocity)) (say @(Vec.z velocity)))))
+
+  (sig index-of (Fn [(Ref (Natuur.World Field)) Int] Int))
+  (defn index-of [w id] (Balls.find (balls-of w) id))
+  ; The body with b, a copy of this ball, or `none` when there is no such ball.
+  (defmacro ask-ball [b w id none body]
+    `(let [ball-index (index-of %w %id)]
+       (if (< ball-index 0) %none (let [%b (Balls.at (balls-of %w) ball-index)] %body))))
+
+  ; --- how far and how fast --------------------------------------------------
+
+  ; The same after one tick more.
+  (sig paced (Fn [(Ref Pace) Float64 Int] Pace))
+  (defn paced [p way most]
+    (let [n (+ @(Pace.ticks p) 1)]
+      (Pace.init way @(Pace.a p) @(Pace.b p) @(Pace.c p) @(Pace.d p) @(Pace.e p) (if (> n most) most n))))
+  ; The ball is at `at` now, a tick later; its speed is that over at most `most` ticks.
+  (sig came! (Fn [(Ref (Natuur.World Field)) (Ref Ball) (Ref Vec) Float64 Int] Unit))
+  (defn came! [w b at dt most]
+    (let [way (sqrt (distance-squared at (Ball.at b)))]
+      (do (when (its b playing)
+            (let [p (paced (Ball.pace b) way most) n @(Pace.ticks &p)
+                  part (fn [i x] (if (< i n) x 0.0))
+                  sum-of (sum @(Pace.a &p) (part 1 @(Pace.b &p)) (part 2 @(Pace.c &p)) (part 3 @(Pace.d &p)) (part 4 @(Pace.e &p)) (part 5 @(Pace.f &p)))
+                  under (raised at (- 0.0 (+ @(Kind.radius (Ball.kind b)) (rule w ground_margin))))]
+              (do (its! b pace p)
+                  (its! b speed (/ sum-of (* dt (cast Float64 n))))
+                  (if (Natuur.blocked? w at &under Natuur.WORLD) (its! b rolled (+ (its b rolled) way)) (its! b flown (+ (its b flown) way)))
+                  (its! b still (if (< way (* (rule w still_speed) dt)) (+ (its b still) dt) 0.0))
+                  (when (>= (its b still) (rule w rest_seconds)) (its! b playing false)))))
+          (its! b was @(Ball.at b))
+          (its! b at @at))))
+
+  ; --- coming and going ------------------------------------------------------
+
+  ; A ball that the host gave this id, with its mover, or -1 on a client. When
+  ; there are more than `max_balls` to play, the oldest is GONE.
+  (sig add! (Fn [(Ref (Natuur.World Field)) Int Int (Ptr Float64) Int Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn add! [w id mover numbers count x y z]
+    (do (Numbers.clear! (events-of w))
+        (when (= count (Kind.field-count))
+          (do (Balls.push! (balls-of w) (Ball.init id mover (Kind.read numbers) 0.0 false (origin) (vec x y z) (vec x y z)
+                                                   false 0.0 0.0 0.0 0.0 (Pace.init 0.0 0.0 0.0 0.0 0.0 0.0 0)))
+              (let [played 0 oldest -1]
+                (do (for [i 0 (Balls.length (balls-of w))]
+                      (let [b (Balls.at (balls-of w) i)]
+                        (when (= @(Kind.loose (Ball.kind &b)) 0.0)
+                          (do (when (< oldest 0) (set! oldest i)) (set! played (+ played 1))))))
+                    (when (and (>= mover 0) (> (cast Float64 played) (rule w max_balls))) (gone! w oldest))))))
+        (events-of w)))
+  (sig gone! (Fn [(Ref (Natuur.World Field)) Int] Unit))
+  (defn gone! [w i]
+    (let [b (Balls.at (balls-of w) i)]
+      (do (event! w GONE (its &b id) (Ball.at &b) (Ball.velocity &b)) (Balls.cut! (balls-of w) i))))
+  ; This ball is no more: someone took it.
+  (sig forget! (Fn [(Ref (Natuur.World Field)) Int] Unit))
+  (defn forget! [w id] (let [i (index-of w id)] (when (>= i 0) (Balls.cut! (balls-of w) i))))
+
+  ; --- deeds -----------------------------------------------------------------
+
+  ; A ball is struck: on a client that is all it hears.
+  (sig struck! (Fn [(Ref (Natuur.World Field)) Int] Unit))
+  (defn struck! [w id]
+    (ask-ball b w id ()
+      (do (its! &b playing true) (its! &b flown 0.0) (its! &b rolled 0.0) (its! &b still 0.0) (its! &b speed 0.0)
+          (its! &b pace (Pace.init 0.0 0.0 0.0 0.0 0.0 0.0 0))
+          (Balls.put! (balls-of w) (index-of w id) b))))
+  ; It leaves with this velocity. `spin` 1 is that of a ball that rolls along the
+  ; ground this fast, -1 the same backwards.
+  (sig strike! (Fn [(Ref (Natuur.World Field)) Int Float64 Float64 Float64 Float64] Unit))
+  (defn strike! [w id x y z spin]
+    (do (struck! w id)
+        (ask-ball b w id ()
+          (when (>= (its &b mover) 0)
+            (let [turn (/ spin @(Kind.radius (Ball.kind &b)))]
+              (do (Natuur.send! w (its &b mover) &(vec x y z))
+                  (Natuur.spin! w (its &b mover) &(vec (* z turn) 0.0 (* (- 0.0 x) turn)))
+                  (its! &b live true)
+                  (its! &b velocity (vec x y z))
+                  (Balls.put! (balls-of w) (index-of w id) b)))))))
+  ; Its course changes, but this is no stroke: it bounced off or went through.
+  (sig deflect! (Fn [(Ref (Natuur.World Field)) Int Float64 Float64 Float64] Unit))
+  (defn deflect! [w id x y z]
+    (ask-ball b w id () (when (>= (its &b mover) 0) (Natuur.send! w (its &b mover) &(vec x y z)))))
+  ; A blast here throws every ball within `radius` away from it, the nearest at
+  ; `speed` times `blast_gain`.
+  (sig blast! (Fn [(Ref (Natuur.World Field)) Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn blast! [w x y z radius speed]
+    (let [from (vec x y z)]
+      (for [i 0 (Balls.length (balls-of w))]
+        (let [b (Balls.at (balls-of w) i) away (minus (Ball.at &b) &from) far (magnitude &away)]
+          (when (and (<= far radius) (>= (its &b mover) 0))
+            (let [way (if (> far 0.01) (times &away (/ 1.0 far)) (vec 0.0 1.0 0.0))
+                  now (Natuur.velocity-of w (its &b mover))
+                  thrown (times &way (* (* speed (rule w blast_gain)) (- 1.0 (/ far radius))))]
+              (Natuur.send! w (its &b mover) &(plus &now &thrown))))))))
+
+  ; --- a tick ----------------------------------------------------------------
+
+  ; What a ball does by itself before it moves: false when it goes.
+  (sig before! (Fn [(Ref (Natuur.World Field)) (Ref Ball) Float64] Bool))
+  (defn before! [w b dt]
+    (let [life @(Kind.life (Ball.kind b)) mover (its b mover) v (Natuur.velocity-of w mover)]
+      (do (its! b age (+ (its b age) dt))
+          (its! b velocity v)
+          (when (Natuur.awake? w mover)
+            ; One that creeps over the ground is braked, so it stops.
+            (Natuur.slow! w mover (if (and (< (magnitude &v) (rule w rest_speed)) (< (abs @(Vec.y &v)) 0.3))
+                                    (rule w rest_damp) @(Kind.damp (Ball.kind b)))))
+          (and (or (<= life 0.0) (< (its b age) life)) (>= @(Vec.y (Ball.at b)) LOWEST)))))
+  ; The first touch of a live ball, after a stroke.
+  (sig touched! (Fn [(Ref (Natuur.World Field)) Int] Unit))
+  (defn touched! [w body]
+    (for [i 0 (Balls.length (balls-of w))]
+      (let [b (Balls.at (balls-of w) i)]
+        (when (and (= (its &b mover) body) (its &b live))
+          (do (its! &b live false)
+              (event! w LANDED (its &b id) &(Natuur.place-of w body) (Ball.velocity &b))
+              (Balls.put! (balls-of w) i b))))))
+
+  ; On the host: time goes by for everything in the world.
+  (sig tick! (Fn [(Ref (Natuur.World Field)) Float64] (Ptr Numbers.List)))
+  (defn tick! [w dt]
+    (let [balls (balls-of w)]
+      (do (Numbers.clear! (events-of w))
+          (let [i 0]
+            (while (< i (Balls.length balls))
+              (let [b (Balls.at balls i)]
+                (cond (< (its &b mover) 0) (set! i (+ i 1))
+                      (before! w &b dt) (do (Balls.put! balls i b) (set! i (+ i 1)))
+                      (gone! w i)))))
+          (let [touches (Natuur.step! w dt)]
+            (for [i 0 (Numbers.length touches)] (touched! w (cast Int (Numbers.at touches i)))))
+          (for [i 0 (Balls.length balls)]
+            (let [b (Balls.at balls i)]
+              (when (>= (its &b mover) 0)
+                (do (came! w &b &(Natuur.place-of w (its &b mover)) dt 1) (Balls.put! balls i b)))))
+          (events-of w))))
+
+  ; On a client: where the balls are now, four numbers each: id and place.
+  (sig follow! (Fn [(Ref (Natuur.World Field)) (Ptr Float64) Int Float64] Unit))
+  (defn follow! [w row count dt]
+    (for [k 0 (/ count 4)]
+      (let [k (* 4 k) i (index-of w (cast Int (Pointer.get row k)))]
+        (when (>= i 0)
+          (let [b (Balls.at (balls-of w) i)]
+            (do (came! w &b &(vec (Pointer.get row (+ k 1)) (Pointer.get row (+ k 2)) (Pointer.get row (+ k 3))) dt SEEN-TICKS)
+                (Balls.put! (balls-of w) i b)))))))
+
+  ; --- questions -------------------------------------------------------------
+
+  ; The nearest ball that can be played within `radius`, or -1.
+  (sig nearest (Fn [(Ref (Natuur.World Field)) Float64 Float64 Float64 Float64] Int))
+  (defn nearest [w x y z radius]
+    (let [from (vec x y z) best -1 far (* radius radius)]
+      (do (for [i 0 (Balls.length (balls-of w))]
+            (let [b (Balls.at (balls-of w) i) d (distance-squared (Ball.at &b) &from)]
+              (when (and (= @(Kind.loose (Ball.kind &b)) 0.0) (<= d far)) (do (set! far d) (set! best (its &b id))))))
+          best)))
+  ; Did a ball come within `radius` of here in the last tick?
+  (sig came-near? (Fn [(Ref (Natuur.World Field)) Float64 Float64 Float64 Float64] Bool))
+  (defn came-near? [w x y z radius]
+    (let [here (vec x y z) came false]
+      (do (for [i 0 (Balls.length (balls-of w))]
+            (let [b (Balls.at (balls-of w) i) far (+ radius @(Kind.radius (Ball.kind &b)))]
+              (when (and (<= (distance-squared (Ball.at &b) &here) (* far far)) (> (distance-squared (Ball.was &b) &here) (* far far)))
+                (set! came true))))
+          came)))
+  (sig playing? (Fn [(Ref (Natuur.World Field)) Int] Bool))
+  (defn playing? [w id] (ask-ball b w id false (its &b playing)))
+  ; Metres through the air and over the ground since its last stroke, and m/s; 0
+  ; when it is not in play.
+  (sig flown-by (Fn [(Ref (Natuur.World Field)) Int] Float64))
+  (defn flown-by [w id] (ask-ball b w id 0.0 (if (its &b playing) (its &b flown) 0.0)))
+  (sig rolled-by (Fn [(Ref (Natuur.World Field)) Int] Float64))
+  (defn rolled-by [w id] (ask-ball b w id 0.0 (if (its &b playing) (its &b rolled) 0.0)))
+  (sig speed-of (Fn [(Ref (Natuur.World Field)) Int] Float64))
+  (defn speed-of [w id] (ask-ball b w id 0.0 (if (its &b playing) (its &b speed) 0.0)))
+  ; Of a ball with a mover; nothing for any other.
+  (sig velocity-of (Fn [(Ref (Natuur.World Field)) Int] (Ptr Float64)))
+  (defn velocity-of [w id]
+    (ask-ball b w id (Pointer.at Float64 0)
+      (if (< (its &b mover) 0) (Pointer.at Float64 0)
+        (let [v (Natuur.velocity-of w (its &b mover)) l (numbers-of w)]
+          (do (Numbers.clear! l) (Numbers.push! l @(Vec.x &v)) (Numbers.push! l @(Vec.y &v)) (Numbers.push! l @(Vec.z &v))
+              (Numbers.data l)))))))

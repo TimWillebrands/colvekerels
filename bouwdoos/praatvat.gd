@@ -3,10 +3,9 @@ class_name Praatvat
 extends Model
 ## A barrel of the korps that takes a stroke personally: hit it with a ball
 ## and it bucks, sprays beer and passes a remark. Looks only, and every peer
-## sees it for itself. Its tap faces +Z.
+## sees it for itself. Its tap faces +Z. modules/ballen looks for it by its group.
 
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
-const Layers = preload("res://core/layers.gd")
 const Metsel = preload("res://bouwdoos/metsel.gd")
 
 ## What it says, one after the other.
@@ -21,6 +20,8 @@ const Metsel = preload("res://bouwdoos/metsel.gd")
 @export_range(0.5, 10.0, 0.1) var remark_seconds := 2.8
 ## Seconds before it lets itself be struck again.
 @export_range(0.1, 10.0, 0.1) var rest_seconds := 0.7
+## Metres around the middle of the barrel where a ball counts as a hit.
+@export_range(0.2, 5.0, 0.1) var reach := 1.3
 @export var sound: AudioStream = preload("res://levels/korpshuis/vat.wav")
 @export var beer := Color("ffb84a")
 
@@ -33,8 +34,14 @@ var _rest_until := 0
 
 
 func _init() -> void:
+	add_to_group(&"balbel")
 	if model == null:
 		model = load("res://modellen/korps_vat.glb")
+
+
+## Where a ball strikes it.
+func ear() -> Vector3:
+	return global_transform * Vector3(0.0, 0.9, 0.0)
 
 
 ## Struck: also for tests.
@@ -73,17 +80,6 @@ func _rebuild() -> void:
 	super()
 	if not is_inside_tree() or model == null:
 		return
-	var ear := Area3D.new()
-	ear.collision_layer = 0
-	ear.collision_mask = Layers.BODY
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(2.0, 2.3, 2.3)
-	shape.shape = box
-	shape.position = Vector3.UP * 1.1
-	ear.add_child(shape)
-	if not Engine.is_editor_hint():
-		ear.body_entered.connect(func(_body: Node3D) -> void: strike())
 	_line = Label3D.new()
 	_line.font_size = 44
 	Opschrift.dress(_line)
@@ -114,6 +110,6 @@ func _rebuild() -> void:
 	_spray.mesh = drop
 	_voice = AudioStreamPlayer3D.new()
 	_voice.stream = sound
-	for part: Node in [ear, _line, _spray, _voice]:
+	for part: Node in [_line, _spray, _voice]:
 		part.set_meta(Kit.MARK, true)
 		add_child(part, false, Node.INTERNAL_MODE_BACK)

@@ -1327,8 +1327,7 @@ func _stretched_row(structures: Object, kolvers: Object, open: Vector3, degrees:
 	_expect("it is built stretched %s" % what, deck >= 0 and structures.info(deck).get("rek") == rek, structures.info(deck))
 	_expect("its near end is taken by the row %s" % what, _edge_at(structures, Vector3(row_end, 0.5, row_z), deck) == "taken", _edge_at(structures, Vector3(row_end, 0.5, row_z), deck))
 	_expect("its far end is taken by the tower's side %s" % what, _edge_at(structures, far_spot, deck) == "taken", _edge_at(structures, far_spot, deck))
-	var space := get_world_3d().direct_space_state
-	var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(far_spot + Vector3(-0.15, 1, 0), far_spot + Vector3(-0.15, -1, 0), 1))
+	var down := ctx.physics.ray(far_spot + Vector3(-0.15, 1, 0), far_spot + Vector3(-0.15, -1, 0))
 	_expect("its planks reach the tower's side %s" % what, not down.is_empty() and (down["collider"] as Object).get_meta(&"structure_id", -1) == deck
 		and absf((down["position"] as Vector3).y - 0.5) < 0.01, down)
 	me.velocity = Vector3.ZERO
@@ -1424,8 +1423,7 @@ func _two_points(structures: Object, kolvers: Object, open: Vector3) -> void:
 	var rope: Dictionary = structures.line(id)
 	_expect("line() runs top to top", not rope.is_empty() and (rope["a"] as Vector3).distance_to(first.origin + Vector3.UP * pole_top) < 0.01
 		and (rope["b"] as Vector3).distance_to(second.origin + Vector3.UP * pole_top) < 0.01, rope)
-	var space := get_world_3d().direct_space_state
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(second.origin + Vector3(0, 2, 2), second.origin + Vector3(0, 2, -2), 1))
+	var hit := ctx.physics.ray(second.origin + Vector3(0, 2, 2), second.origin + Vector3(0, 2, -2))
 	_expect("the far pole is solid", not hit.is_empty() and (hit["collider"] as Object).has_meta(&"structure_id"), hit)
 	structures.request_remove(id)
 	await _ticks(3)

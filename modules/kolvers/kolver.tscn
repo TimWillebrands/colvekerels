@@ -6,12 +6,7 @@
 [ext_resource type="PackedScene" path="res://modules/kolvers/figuren/pop.tscn" id="4_pop"]
 [ext_resource type="Script" path="res://sfeer/vuurlicht.gd" id="5_vuur"]
 
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_21vhd"]
-height = 1.8
-radius = 0.35
-
-[node name="Kolver" type="CharacterBody3D" unique_id=1988984291]
-collision_layer = 2
+[node name="Kolver" type="Node3D" unique_id=1988984291]
 script = ExtResource("1_x5ohf")
 config = ExtResource("3_loop1")
 input_actions = {
@@ -25,10 +20,6 @@ input_actions = {
 }
 default_camera_mode = 1
 visual_root_path = NodePath("Rig")
-
-[node name="Collision" type="CollisionShape3D" parent="." unique_id=1166260028]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-shape = SubResource("CylinderShape3D_21vhd")
 
 [node name="Rig" type="Node3D" parent="." unique_id=746018617]
 

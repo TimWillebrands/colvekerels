@@ -153,6 +153,7 @@ func _masters() -> void:
 
 func _keys() -> void:
 	var source := FileAccess.get_file_as_string(DESIGN) + _scripts("res://modules")
+	var in_core := _core_keys()
 	var unread: Array[String] = []
 	var silent: Array[String] = []
 	for knoop in _web.nodes:
@@ -161,18 +162,35 @@ func _keys() -> void:
 		for key: String in knoop.mods:
 			# Or read by its first half: "bouw.toren_" + which.
 			var half := key.left(key.rfind("_") + 1)
-			if not source.contains(key) and (half == "" or not source.contains('"%s"' % half)) and not unread.has(key):
+			var read := source.contains('"%s"' % key) or source.contains("`%s`" % key) \
+					or (half != "" and source.contains('"%s"' % half)) or in_core.any(func(known: String) -> bool: return key.match(known))
+			if not read and not unread.has(key):
 				unread.append(key)
 	_expect("every node gives something and says what", silent.is_empty(), silent)
 	_expect("every key has a reader or is promised in the design", unread.is_empty(), unread)
 
 
-## The text of every script that could read a key: not those that hand it out.
+## The keys that the core reads. It names them with _ for the first dot.
+func _core_keys() -> Array[String]:
+	var keys: Array[String] = []
+	var towers := Kern.make(&"SlarpTowers")
+	for told: String in [towers.team_names(), towers.player_names(),
+			Kern.make(&"SlarpSupply").bonus_names(), Kern.make(&"SlarpMobs").bonus_names()]:
+		for key in Kern.names(told):
+			keys.append(".".join(key.split("_", true, 1)))
+	for key in Kern.names(towers.kind_names()):
+		keys.append("toren.*." + key)
+	return keys
+
+
+## The text, without comments, of every script that could read a key: not those that hand it out.
 func _scripts(folder: String) -> String:
 	var text := ""
 	for file in DirAccess.get_files_at(folder):
 		if file.ends_with(".gd"):
-			text += FileAccess.get_file_as_string(folder.path_join(file))
+			for line in FileAccess.get_file_as_string(folder.path_join(file)).split("\n"):
+				if not line.strip_edges().begins_with("#"):
+					text += line + "\n"
 	for inner in DirAccess.get_directories_at(folder):
 		if inner != "aanwas" and inner != "ambachten":
 			text += _scripts(folder.path_join(inner))

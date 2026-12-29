@@ -138,8 +138,8 @@ func show_sign(title: String, line: String, state: StringName) -> void:
 	_light.visible = opened
 	if _doors != null:
 		_doors.visible = not opened
-	if _door_shape != null:
-		_door_shape.set_deferred(&"disabled", opened)
+	if _door_shape != null and _door_shape.disabled != opened:
+		Kit.switch.call_deferred(_door_shape, not opened)
 
 
 func is_open() -> bool:

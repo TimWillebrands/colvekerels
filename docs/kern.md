@@ -1,0 +1,175 @@
+# The core
+
+For who writes or moves a rule of the game. The core is the game without a
+picture: rules and numbers, written in Slarp in `slarp/`. Godot is the editor
+in which levels and numbers are made, and for now it also does the input,
+picture, sound and network. The aim is that everything that makes
+Colvekerels what it is ends up in the core, so that one day another host than
+Godot can run it: another renderer, a browser, SlarpOS.
+
+[The Slarp core](maken.md#the-slarp-core) tells how to build it and where the
+files are.
+
+## What goes where
+
+Ask of a piece of code: **would this still be true with another renderer, or
+with none?** Then it belongs in the core.
+
+| | Holds | For example |
+| --- | --- | --- |
+| **Editor** (scenes, exports, resources) | Every number and place that someone may want to change | How tough a kaasdief is, the waves of a chapter, where a hill lies |
+| **Core** (`slarp/`) | What follows from those numbers | When a wave comes, what a hit does, how high the ground is |
+| **Shell** (GDScript) | Everything that touches Godot | Nodes, keys, meshes, sounds, packets, the bus between modules |
+
+A shell script reads the editor's numbers, tells them to the core, and does what
+the core answers. When a shell starts to decide something about the game, that
+decision belongs in the core.
+
+## Principles
+
+1. **Numbers in, numbers out.** The core knows no node, scene or resource. Only
+   `slarp/godot/` and `slarp/spel.slarp` know that Godot exists.
+2. **The core never calls out.** Does it need something of the world, then its
+   call ends with an event, and the shell answers with the next call. The waves
+   say SPAWN; the shell makes the spirit and says `born`. Must the shell look
+   again halfway, then the call stops there: the towers say LOOK after a hit, and
+   the shell calls `go_on` with the spirits as they are then.
+3. **The same calls give the same answers.** No clock, no random numbers, no
+   globals. Time comes in as `dt`, chance as a number.
+4. **Every fact has one owner.** Is it in the core, then the shell asks for it
+   and keeps no copy. Does the editor own it, then the shell tells it again when
+   it may have changed.
+5. **Check once, at the door.** A call from outside refuses a row that does not
+   fit: it changes nothing and gives `false`. Inside nobody checks again.
+6. **The core names its rows.** `(defrow Rules cell sand ...)` is the only list
+   of those names. The shell asks for it and looks up exports with the same
+   names, so nobody counts places in a row.
+7. **Parts do not know each other.** Waves and spirits meet in whoever stands
+   above them: the modules in the game, a test in Slarp, later a match in Slarp.
+   What two parts have in common is a part below them, as `Regie` is below both
+   directors. It is written once, also on the side of the shell.
+8. **The host decides.** Clients get its packets or its state and work out only
+   what they show between two of them.
+9. **There is no second version.** The library is part of the game on every
+   system. A rule that moves to Slarp goes from GDScript in the same change.
+
+## What a part looks like
+
+A part has one state that the shell owns: `Wereld` (the spirits), `Golven` (a
+defence), `Bestorming` (an attack), `Land` (the ground), `Aanvoer` (the supply),
+`Town` (the towers), `Natuur.World` (what is solid and what rolls), `Sessie` (the
+music). It has four kinds of functions:
+
+| | | A director | Ground |
+| --- | --- | --- | --- |
+| **Tell** | the numbers of the editor | `set-rules!`, `add-wave!`, `set-players!` | `lay-out!`, `lay!`, `add-road!` |
+| **Do** | time or a deed goes by; gives events | `step!`, `next!`, `leaked!` | `settle!` |
+| **Ask** | changes nothing | `phase-now`, `preview` | `height-at`, `vertices` |
+| **Follow** | on a client | `receive!`, `wait!` | |
+
+Numbers are told once a tick, so what changes in the inspector counts from the next
+one. A deed takes only what is new about it: `leaked!` a spirit and its lives, not
+how many play. When a deed changed something that every peer has to know, its last
+event is STATE, once; the shell then sends what `state-of` gives.
+
+A deed that needs several answers is a tick with questions. `SlarpSupply` begins
+with `tick`; `next` gives events until one is a question, the shell answers with
+a call, and the next `next` goes on in the same tick. No answer means no.
+
+Keep the door narrow. One `settle!` that does the roads, the wear and the water in
+the right order is better than five calls whose order the shell must know. Do not
+call the core for every point of a field or every spirit: give and take rows.
+
+On the other side `core/kern.gd` makes a part and fills its rows:
+
+```gdscript
+var _core := Kern.make(&"SlarpMobs")
+
+func _tell_rules() -> void:
+	_core.set_rules(Kern.row(self, _core.rule_names()))
+```
+
+The music is the one part that takes its rows in a fixed order. The same tables go
+to the player in the browser (`tools/muziek/`), which knows no names.
+
+### Two parts that share most of what they are
+
+The directors show how. `Regie.Match` is a type with a hole, `(Match own)`: lives,
+phase, clock and what is still to come, and in `own` what only this director has.
+The functions of `Regie` work for any `own`, so the bridge binds the same ones to
+both classes: `director` in `slarp/spel.slarp` lists them once.
+
+| | Both | Defence | Attack |
+| --- | --- | --- | --- |
+| Core, `slarp/regie/` | `regie.slarp` | `golven.slarp` | `bestorming.slarp` |
+| Shell | `modules/golven/regie.gd` | `golven.gd` extends it | `modules/bestorming/bestorming.gd` extends it |
+| Numbers | `Regie.Rules` | `Golven.Pace` | `Bestorming.Pace`, `Bestorming.Place` |
+
+A third kind of match, a race or a siege with waves, is a third `own`.
+
+## Moving a system into the core
+
+1. Look for the rule, not for the file. What of it would be true without Godot?
+   Does a rule hang on what is solid, then split the question from the judgement.
+   For the place of a tower the core says where to feel (`feelers`), the shell
+   casts those rays in `ctx.physics`, and the core judges the row (`ground`).
+2. Write down what the old code answers before you change it: heights, events, a
+   scripted fight. Compare that with what the new code answers.
+3. Write the part with its `*_test.slarp`, then the methods in
+   `slarp/spel.slarp`, then make the module a shell. Exports, service, bus and
+   network events stay as they are, so nobody else notices.
+4. Take the old code out. Its tests in `tests/` stay when they check the seam;
+   the cases of a rule go to the `*_test.slarp`.
+
+## Testing at the right height
+
+Test a thing at the lowest place where it can go wrong. Lower is faster:
+
+| Where | Takes about | Tests |
+| --- | --- | --- |
+| `slarp check FILE` | 0.05 s | Does it compile |
+| `tools/bouw_slarp.sh --toets` | 0.5 s | The rules, up to a whole match with spirits |
+| `tests/alles.sh NAME` | 1 s | One module in Godot: does the shell tell and do the right things |
+| `tests/alles.sh` | under a minute | The game: physics, network, levels, music |
+
+The tests in `slarp/regie/` play a whole defence and a whole attack, with spirits,
+without Godot. When a rule spans two parts, test it like that.
+
+## Speed
+
+Measure before you make a rule faster. In a match without a picture, the core's own
+code takes about 6% of the time and Jolt another 5%; the rest is Godot. `slarp asm
+slarp/spel.slarp`, linked with clang as a library, has the names of the functions,
+so that `sample` on a Mac shows where the time goes.
+
+- Do not copy a whole struct to look at its number: `find` and `id-at` of a list
+  (`slarp/basis.slarp`) read nothing else.
+- Vectors (SIMD) help in a long loop over a row of numbers. Ours are Float64, so
+  two at a time: `trace!` in `slarp/land/land.slarp` takes a quarter less time with
+  them. In a list of some tens of things they were slower than a plain loop.
+- A faster rule gives the same answers, to the last digit. Compare the ground of a
+  level, or a match that plays itself (`tests/speel_module.gd`), before and after.
+
+## The physics
+
+`slarp/natuur/` is the physics of a match, with Jolt Physics below it. Jolt is a
+library of its own (`addons/slarp/bin/*/libjoltc.*`); nothing else in `slarp/`
+knows it. A `World` has a hole for the rules of what moves in it, as `Match` has:
+`slarp/ballen/` fills it with the balls. `loper.slarp` moves whoever walks.
+
+`core/natuur.gd` is the shell. It tells the core which StaticBody3Ds are in the
+tree, so a level is made in the editor as always. Godot's own physics is off in
+the game (`3d/physics_engine` is `Dummy`), and on in the editor. So a ray, an
+Area3D or a RigidBody3D of Godot does nothing in the game: ask `ctx.physics`.
+
+## What is in it, and what comes next
+
+In the core: the music's conductor, the spirits, both match directors, the ground
+of a level, the supply, the towers, and the physics with the balls and the
+walking. In this order the rest would give the most:
+
+1. How a kolver speeds up, jumps and climbs a step: SUCC (`addons/SUCC/`), in
+   GDScript. It asks the core for each move.
+2. **`aanwas`** and **`schatkist`**: experience, the web, the purse. Nearly
+   without Godot already.
+3. **`streken`**, the tricks of the spirits.

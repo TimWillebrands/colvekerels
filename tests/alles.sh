@@ -19,23 +19,31 @@
 # effecten has the music playing too, but looks only at what the game's own
 # clock decides.
 #
-# It first lets Godot import new and changed assets, because a sound or model
+# It first builds the Slarp core when slarp/ changed since the last build, and
+# stops when the core's own tests fail.
+#
+# Then it lets Godot import new and changed assets, because a sound or model
 # that is not imported yet fails a test for the wrong reason. It skips that
 # when no file changed since the last time. ALLES_IMPORT=0 always skips it,
 # ALLES_IMPORT=1 never does.
 #
 # A test is one line in the table below: a name, then the command. A module
 # test is a headless solo match with the test added with --with; a net test is
-# its own script, built on tests/net.sh. Add a line when you add a test.
+# its own script, built on tests/net.sh. Add a line when you add a test. They
+# start in this order: the longest first, so that none runs on by itself at the
+# end. The lines come out as the tests end.
 set -u
 
 GODOT="${GODOT:-godot}"
 export GODOT
 cd "$(dirname "$0")/.." || exit 1
-# The settings for test runs: tests/thuis/godot/app_userdata/*/override.cfg.
-export XDG_DATA_HOME="$PWD/tests/thuis"
 LOGS="${ALLES_LOGS:-$(mktemp -d)}"
 mkdir -p "$LOGS"
+if [ "${1:-}" != "--lijst" ] && ! tools/bouw_slarp.sh --zo-nodig >"$LOGS/slarp.log" 2>&1; then
+	cat "$LOGS/slarp.log"
+	exit 1
+fi
+. tests/thuis.sh
 LIMIT="${ALLES_LIMIT:-240}"
 SCRIPT_ERROR=70
 NO_VERDICT=71
@@ -48,13 +56,24 @@ SOLO="$GODOT --headless --fixed-fps 60 --path . -- --solo --seed=1 --veldtocht-t
 SPEELGOED="--ruleset=speelgoed --level=res://tests/smoke_baan.tscn"
 
 TESTS=(
+	"muziekkamer|$SOLO --ruleset=muziekkamer --muziek-zonder-beeld --with=test:res://tests/muziekkamer_module.gd"
+	"muziek_net|tests/muziek_net.sh"
+	"wiron_spel|$SOLO --ruleset=wiron --with=wiron:res://tests/wiron_module.gd"
+	"korpshuis_terug|$SOLO --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd --korpshuis-alleen=terug"
+	"duinen_net|tests/duinen_net.sh"
+	"spel_net|tests/spel_net.sh"
+	"parcours_net|tests/parcours_net.sh"
+	"steam_net|tests/steam_net.sh"
+	"korpshuis|$SOLO --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd --korpshuis-zonder=terug"
+	"surf|$SOLO $SPEELGOED --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd"
+	"muziek|$SOLO $KAAL --with=muziek:res://modules/muziek/muziek.tscn --with=test:res://tests/muziek_module.gd"
+	"smoke|tests/smoke.sh"
 	"start|$SOLO --ruleset=proefbaan --with=test:res://tests/start_module.gd"
 	"loop|$SOLO $SPEELGOED --with=loop:res://tests/loop_module.gd"
 	"dras|$SOLO $SPEELGOED --with=dras:res://tests/dras_module.gd"
 	"veennevel|$SOLO $SPEELGOED --with=veennevel:res://tests/veennevel_module.gd"
 	"opstap|$SOLO $SPEELGOED --with=opstap:res://tests/opstap_module.gd"
 	"kijker|$SOLO $SPEELGOED --with=kijker:res://tests/kijker_module.gd"
-	"surf|$SOLO $SPEELGOED --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd"
 	"glijbanen|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/glijbanen_module.gd"
 	"figuur|$SOLO --ruleset=res://tests/oefenspel.tscn --level=res://tests/oefenbaan.tscn --with=figuur:res://tests/figuur_module.gd"
 	"geesten|$SOLO $KAAL --with=geesten:res://modules/geesten/geesten.tscn --with=test:res://tests/geesten_module.gd"
@@ -75,28 +94,20 @@ TESTS=(
 	"duinen|$SOLO --ruleset=res://tests/oefenkaal.tscn --level=res://levels/duinen.tscn --with=geesten:res://modules/geesten/geesten.tscn --with=torens:res://modules/torens/torens.tscn --with=duinen:res://tests/duinen_module.gd"
 	"stroe|$SOLO --ruleset=res://tests/oefenkaal.tscn --level=res://levels/stroe.tscn --with=geesten:res://modules/geesten/geesten.tscn --with=torens:res://modules/torens/torens.tscn --with=stroe:res://tests/stroe_module.gd"
 	"wiron|$SOLO --ruleset=res://tests/oefenkaal.tscn --level=res://levels/wiron.tscn --with=geesten:res://modules/geesten/geesten.tscn --with=torens:res://modules/torens/torens.tscn --with=wiron:res://tests/wiron_module.gd"
-	"wiron_spel|$SOLO --ruleset=wiron --with=wiron:res://tests/wiron_module.gd"
 	"pop|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=aanwas:res://modules/aanwas/aanwas.tscn --with=hoeden:res://modules/hoeden/hoeden.tscn --with=test:res://tests/pop_module.gd"
 	"aanwas_boog|$SOLO $KAAL --with=test:res://tests/aanwas_boog_module.gd"
 	"effecten|$SOLO $KAAL --with=effecten:res://modules/effecten/effecten.tscn --with=muziek:res://modules/muziek/muziek.tscn --muziek-zonder-beeld --with=test:res://tests/effecten_module.gd"
-	"muziek|$SOLO $KAAL --with=muziek:res://modules/muziek/muziek.tscn --with=test:res://tests/muziek_module.gd"
-	"muziekkamer|$SOLO --ruleset=muziekkamer --muziek-zonder-beeld --with=test:res://tests/muziekkamer_module.gd"
 	"bouwsels|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/bouwsels_module.gd"
 	"ritten|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/ritten_module.gd"
 	"navigatie|$SOLO $SPEELGOED --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=navigatie:res://tests/navigatie_module.gd"
 	"bouwmenu|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=bouwmenu:res://modules/bouwmenu/bouwmenu.tscn --with=test:res://tests/bouwmenu_module.gd"
 	"scherm|$SOLO $KAAL --with=bouwmenu:res://modules/bouwmenu/bouwmenu.tscn --with=nep:res://tests/scherm_nep.gd"
 	"gildetafel|$SOLO --ruleset=res://tests/oefenkaal.tscn --level=res://tests/gildetafel_baan.tscn --with=test:res://tests/gildetafel_module.gd"
-	"korpshuis|$SOLO --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd"
 	"parcours|$SOLO --ruleset=korpshuis --with=test:res://tests/parcours_module.gd --parcours-bestand=user://parcours-toets.json"
-	"smoke|tests/smoke.sh"
 	"geesten_net|tests/geesten_net.sh"
 	"geesten_streken_net|tests/geesten_streken_net.sh"
 	"kunsten_net|tests/kunsten_net.sh"
-	"parcours_net|tests/parcours_net.sh"
-	"duinen_net|tests/duinen_net.sh"
 	"golven_net|tests/golven_net.sh"
-	"muziek_net|tests/muziek_net.sh"
 	"torens_net|tests/torens_net.sh"
 	"bouwsels_net|tests/bouwsels_net.sh"
 	"ritten_net|tests/ritten_net.sh"
@@ -104,12 +115,10 @@ TESTS=(
 	"figuur_net|tests/figuur_net.sh"
 	"hoeden_net|tests/hoeden_net.sh"
 	"hoeden_reis_net|tests/hoeden_reis_net.sh"
-	"spel_net|tests/spel_net.sh"
 	"speel|$SOLO --ruleset=res://tests/oefenspel.tscn --with=speel:res://tests/speel_module.gd --speel-tempo=8"
 	"reis_net|tests/reis_net.sh"
 	"versie_net|tests/versie_net.sh"
 	"steam_kamer|$GODOT --headless --path . --script res://tests/steam_kamer.gd"
-	"steam_net|tests/steam_net.sh"
 	"veldtocht_net|tests/veldtocht_net.sh"
 	"veldtocht|$SOLO --ruleset=res://tests/veldtocht_hub.tscn --with=test:res://tests/veldtocht_module.gd --veldtocht-terug=1 --veldtocht-bestand=user://veldtocht-toets.json"
 )
@@ -120,12 +129,18 @@ if [ "${1:-}" = "--lijst" ]; then
 fi
 
 STAMP=.godot/alles_import
-# Every file with its size and change time, and the Godot that imports them.
-# The change time also moves when a file is put back with an old date.
+# What an import depends on: the Godot that does it, the assets with their size
+# and change time (which also moves when a file is put back with an old date),
+# and which scenes, scripts and classes there are. Godot reads what is in a
+# scene or a script when it runs, so a change in one needs no import.
 fingerprint() {
+	local elsewhere=(\( -path './.*' -o -path ./build -o -path ./docs -o -path ./slarp -o -path ./tests/thuis \) -prune)
 	{
 		command -v "$GODOT"
-		find . -path './.*' -prune -o -type f -printf '%p %s %C@\n' | sort
+		find . "${elsewhere[@]}" \
+			-o -type f \( -name '*.gd' -o -name '*.tscn' -o -name '*.tres' -o -name '*.gdshader' \) -printf '%p\n' \
+			-o -type f ! -name '*.sh' ! -name '*.py' ! -name '*.md' -printf '%p %s %C@\n' | sort
+		find . "${elsewhere[@]}" -o -type f -name '*.gd' -print0 | sort -z | xargs -0 grep -HE '^(class_name|extends|@icon)'
 	} | sha256sum
 }
 FOUND="$(fingerprint)"
@@ -151,7 +166,7 @@ now_ms() {
 }
 
 run_test() {
-	local name="$1" command="$2" started code
+	local name="$1" command="$2" started code took
 	started="$(now_ms)"
 	# shellcheck disable=SC2086
 	LOGS="$LOGS/$name" timeout "$LIMIT" $command >"$LOGS/$name.log" 2>&1
@@ -159,7 +174,15 @@ run_test() {
 	if [ "$code" -eq 0 ] && grep -rqs "SCRIPT ERROR\|Parse Error" "$LOGS/$name.log" "$LOGS/$name"; then
 		code=$SCRIPT_ERROR
 	fi
-	echo "$code $(($(now_ms) - started))" >"$LOGS/$name.exit"
+	took=$(($(now_ms) - started))
+	echo "$code $took" >"$LOGS/$name.exit"
+	report "$name" "$code" "$took"
+}
+
+report() {
+	local name="$1" code="$2" took="$3" verdict=PASS
+	[ "$code" -eq 0 ] || verdict=FAIL
+	printf '%-4s %-19s %3d.%ds  exit %-3s %s\n' "$verdict" "$name" "$((took / 1000))" "$((took % 1000 / 100))" "$code" "$LOGS/$name.log"
 }
 
 names=()
@@ -179,14 +202,12 @@ wait
 
 failed=0
 for name in "${names[@]}"; do
-	code=$NO_VERDICT took=0
-	[ -f "$LOGS/$name.exit" ] && read -r code took <"$LOGS/$name.exit"
-	verdict=PASS
-	if [ "$code" -ne 0 ]; then
-		verdict=FAIL
+	if [ ! -f "$LOGS/$name.exit" ]; then
+		report "$name" "$NO_VERDICT" 0
+		failed=$((failed + 1))
+	elif read -r code _ <"$LOGS/$name.exit" && [ "$code" -ne 0 ]; then
 		failed=$((failed + 1))
 	fi
-	printf '%-4s %-14s %3d.%ds  exit %-3s %s\n' "$verdict" "$name" "$((took / 1000))" "$((took % 1000 / 100))" "$code" "$LOGS/$name.log"
 done
 ran=${#names[@]}
 took=$(($(now_ms) - suite_started))

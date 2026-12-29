@@ -31,7 +31,6 @@ extends "res://core/module.gd"
 ## "streken:throw". What a spirit does (its act, where it is, what it carries)
 ## travels with its state, so who joins late sees that too.
 
-const Layers = preload("res://core/layers.gd")
 const Palet = preload("res://sfeer/palet.gd")
 const Streek = preload("res://modules/streken/streek.gd")
 
@@ -125,17 +124,13 @@ func tell(trick: Streek, what: StringName, data: Dictionary) -> void:
 ## The ground under a point, looked for from `up` above it to `down` below;
 ## the point itself when there is none.
 func ground_at(point: Vector3, up: float = 2.0, down: float = 6.0) -> Vector3:
-	var hit := _ray(point + Vector3.UP * up, point + Vector3.DOWN * down)
+	var hit := ctx.physics.ray(point + Vector3.UP * up, point + Vector3.DOWN * down)
 	return hit["position"] if not hit.is_empty() else point
 
 
 ## True when nothing solid stands between two points.
 func clear_between(from: Vector3, to: Vector3) -> bool:
-	return _ray(from, to).is_empty()
-
-
-func _ray(from: Vector3, to: Vector3) -> Dictionary:
-	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, Layers.WORLD))
+	return ctx.physics.ray(from, to).is_empty()
 
 
 ## A ring on the ground that closes in on `radius` in `seconds` and flares as

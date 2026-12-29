@@ -7,9 +7,8 @@ Its sources and license notices are under **Over dit stuk & bronnen**.
 ## Build from the repository root
 
 1. Run `tools/muziek/build.sh` to make and verify all five scores and the
-   Slarp WebAssembly module. See [the player instructions](../README.md)
-   for the compiler and worktree locations. Skip this step if
-   `build/muziek` already contains the current verified bundle.
+   Slarp WebAssembly module. See [the player instructions](../README.md).
+   Skip this step if `build/muziek` already contains the current verified bundle.
 2. Run `node tools/muziek/web/build.mjs` with Godot and FFmpeg on PATH.
    The build uses Node built-ins. Godot reads the instrument settings,
    labels and match curves from this project. FFmpeg encodes a selection

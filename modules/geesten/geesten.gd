@@ -6,6 +6,11 @@ extends "res://core/module.gd"
 ## road's width: no physics body moves it. Kinds are GeestSoort resources in
 ## `soorten`, each with a scene for its looks.
 ##
+## The rules for walking, being hit, burning and bursting are Slarp, in
+## slarp/geesten/ (class SlarpMobs, `_core`). This script gives the core the
+## exports below, the roads and the balls, and passes its events on to the bus,
+## the clients and the bodies (geest.gd).
+##
 ## Service "mobs":
 ##   kinds() -> Array[String]           info(kind) -> {id, label, hp, speed, reward, steals, icon,
 ##                                      toughness, push_resistance, trick}
@@ -58,11 +63,11 @@ extends "res://core/module.gd"
 ## A spirit's trick lives in the state stream (act, offset, facing, burden), so
 ## whoever joins late sees it too.
 ##
-## Uses services "arena" (the pads), "balls" (ball hits, host), "stroke"
-## (boost, host) and "mods"
-## ("slag.schade", "slag.doorslag", "slag.inslag" a fraction on the impact
-## radius, "slag.zuig" a fraction on the pull of an impact, and the spirits on
-## a ball, below; owner the striker).
+## Uses services "arena" (the pads), "balls" (ball hits, host: ball_ids,
+## ball_position, ball_velocity, ball_mass, deflect_ball, remove_ball),
+## "stroke" (boost, host) and "mods" ("slag.schade", "slag.doorslag",
+## "slag.inslag" a fraction on the impact radius, "slag.zuig" a fraction on the
+## pull of an impact, and the spirits on a ball, below; owner the striker).
 ## Bus: emits "mob.spawned" {id, kind, pos}, "mob.hit" {id, kind, pos, amount,
 ## by, source, left}, "mob.died" {id, kind, pos, by, source, reward},
 ## "mob.leaked" {id, kind, pos, steals}, "mob.pushed" {id, pos, metres} and
@@ -81,11 +86,10 @@ extends "res://core/module.gd"
 ## events "geesten:fx" (hits and pushes, batched), "geesten:end" (died or
 ## leaked, just before the despawn) and "geesten:impact".
 ##
-## Ball hits (host): every ball that moves fast enough is swept against every
-## spirit's Raak cylinder (road to head, so rolling balls bowl), and the Raak
-## area reports what touches it. smak =
-## mass * speed. Damage = smak * damage_per_smak * (1 + slag.schade of the
-## striker) * boost.damage. With more smak than the spirit's toughness *
+## Ball hits (host): every ball that moves fast enough, or touched nothing since
+## its stroke, is swept against every spirit's Raak cylinder (road to head, so
+## rolling balls bowl). smak = mass * speed.
+## Damage = smak * damage_per_smak * (1 + slag.schade of the striker) * boost.damage. With more smak than the spirit's toughness *
 ## boost.pass the ball goes on through, losing some speed, and bowls the spirit
 ## back; otherwise it bounces off, keeping bounce * boost.rebound of its speed.
 ## One ball hits one spirit at most once per hit_cooldown. A ball that comes
@@ -129,7 +133,6 @@ extends "res://core/module.gd"
 ## from the front. From the side, from behind, from above and from anything
 ## with no direction (an impact, fire, lightning) it takes all.
 
-const Layers = preload("res://core/layers.gd")
 const Geest = preload("res://modules/geesten/geest.gd")
 const Soort = preload("res://modules/geesten/geest_soort.gd")
 
@@ -138,24 +141,26 @@ const END_LEAKED := 1
 const FX_HIT := 0
 const FX_PUSH := 1
 const FX_STRUCK := 2
-## What a ball does when no stroke says otherwise.
-const PLAIN_BOOST := {"kind": "", "damage": 1.0, "pass": 1.0, "rebound": 1.0, "impact": 0.0,
-		"flown": 0.0, "rolled": 0.0, "heat": 0.0}
-const PER_PACKET := 48
 const FX_BLOCKED := 3
 const FX_BURNING := 4
 const FX_ARC := 5
 const FX_BURST := 6
 const FX_CHAINED := 7
+## The core's events, twelve numbers each. The same list, with what the numbers
+## are, is at `tell!` in slarp/geesten/wereld.slarp.
+enum Event { HIT, PUSHED, STRUCK, BLOCKED, BURNING, ARCED, BURST, CHAINED, IMPACTED, DIED, LEAKED, TURNED, GONE }
+const EVENT_WIDTH := 12
+## Numbers per spirit from `_core.view`: id, origin (3), yaw, flags, act, burden, health.
+const VIEW_WIDTH := 9
+## Metres between the points of a road that the core gets.
+const ROAD_STEP := 0.1
+## The boost of a ball without a stroke.
+const PLAIN_BOOST := {"kind": "", "damage": 1.0, "pass": 1.0, "rebound": 1.0, "impact": 0.0,
+		"flown": 0.0, "rolled": 0.0, "heat": 0.0}
 ## What a body can do. The place in the list crosses the network: add at the end.
 const ACTS: Array[StringName] = [&"", &"loer", &"sprong", &"grijp", &"staar", &"stamp", &"zwaai", &"roep", &"draag"]
 ## What a spirit can hold. The place in the list crosses the network.
 const STOFFEN: Array[String] = ["", "ijzer", "turf", "barnsteen"]
-const FLAG_COLD := 1
-const FLAG_WARDED := 2
-const FLAG_BURNING := 4
-const FLAG_STRAYS := 8
-const FLAG_FACES := 16
 
 ## The kinds of spirit (named soorten because kinds() is the service call).
 ## Waves ask for them by id.
@@ -247,35 +252,34 @@ const FLAG_FACES := 16
 ## Hits and pushes are sent to clients this often, batched.
 @export var fx_hz := 20.0
 
+## The core aims a chained ball with it.
+var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+
+var _core: RefCounted           # SlarpMobs: the state of every spirit
 var _by_id: Dictionary = {}     # kind id -> Soort
+var _kinds: Array[Soort] = []   # the same; the core knows a kind by its index
 var _geesten: Dictionary = {}   # id -> Geest, alive only
-var _pads: Array[Node] = []
+var _pads: Array[Pad] = []
+var _pads_moved := true         # the core needs them again
 var _set: RefCounted
-var _striker: Dictionary = {}   # host: ball id -> peer who struck it last
-var _armed: Dictionary = {}     # host: ball id -> true from its stroke until it first touches something
-var _spent: Dictionary = {}     # host: ball id -> true once a spirit stopped it
-var _impacts: Array[Dictionary] = []  # host: pulled in, not yet hurt: {pos, radius, amount, by, struck, had, at}
-var _ball_last: Dictionary = {} # host: ball id -> position last tick
-var _cooldown: Dictionary = {}  # host: Vector2i(ball, spirit) -> seconds when it may hit again
+var _names: Array[StringName] = []  # sources of damage and kinds of stroke; the core knows them by index
+var _kind_turn := 0
 var _fx_out: Array = []
-# Where every spirit is, packed for the range queries towers make every tick.
-# Refilled on the first query after anything moved, spawned or went.
-var _cache_dirty := true
-var _cache_ids := PackedInt32Array()
-var _cache_x := PackedFloat32Array()
-var _cache_z := PackedFloat32Array()
-var _cache_d := PackedFloat32Array()
-var _chains: Dictionary = {}    # host: ball id -> times it turned to a next spirit
-var _hunts: Array[Dictionary] = []  # host: bursts to come: {pos, amount, by, depth, at}
-var _hunt_deep := 0             # host: how deep the burst is that hurts now
 var _fx_accum := 0.0
-var _clock := 0.0
 
 
 func _module_setup() -> void:
+	_core = Kern.make(&"SlarpMobs")
+	if _core == null:
+		return
+	for source in Kern.names(_core.source_names()):
+		_names.append(StringName(source))
+	_core.set_rules(Kern.row(self, _core.rule_names()))
 	for soort in soorten:
-		if soort != null and soort.id != "":
+		if soort != null and soort.id != "" and not _by_id.has(soort.id):
 			_by_id[soort.id] = soort
+			_core.set_kind(_kinds.size(), Kern.row(soort, _core.kind_names()))
+			_kinds.append(soort)
 	_set = ctx.net.create_set(&"geesten", _on_spawn, _on_despawn, _refresh)
 	ctx.net.stream_down(&"geesten.state", send_hz, _encode, _decode)
 	ctx.net.on_event(&"geesten:fx", _on_fx)
@@ -289,7 +293,8 @@ func _module_setup() -> void:
 
 
 func _module_start() -> void:
-	_find_pads()
+	if _core != null:
+		_find_pads()
 
 
 # --- service ---------------------------------------------------------------
@@ -360,18 +365,15 @@ func alive_count() -> int:
 
 
 func position_of(id: int) -> Variant:
-	var geest: Geest = _geesten.get(id)
-	return geest.centre if geest != null and geest.pad != null else null
+	return _core.position_of(id)
 
 
 func progress_of(id: int) -> float:
-	var geest: Geest = _geesten.get(id)
-	return geest.d if geest != null else -1.0
+	return _core.progress_of(id)
 
 
 func hp_of(id: int) -> float:
-	var geest: Geest = _geesten.get(id)
-	return geest.hp if geest != null else 0.0
+	return _core.hp_of(id)
 
 
 func max_hp_of(id: int) -> float:
@@ -380,159 +382,86 @@ func max_hp_of(id: int) -> float:
 
 
 func in_range(center: Vector3, radius: float) -> Array[int]:
-	_fill_cache()
 	var found: Array[int] = []
-	var reach := radius * radius
-	for index in _cache_ids.size():
-		var dx := _cache_x[index] - center.x
-		var dz := _cache_z[index] - center.z
-		if dx * dx + dz * dz <= reach:
-			found.append(_cache_ids[index])
+	found.assign(Array(_core.in_range(center, radius)))
 	return found
 
 
 func first_in_range(center: Vector3, radius: float) -> int:
-	_fill_cache()
-	var best := -1
-	var best_d := -INF
-	var reach := radius * radius
-	for index in _cache_ids.size():
-		var dx := _cache_x[index] - center.x
-		var dz := _cache_z[index] - center.z
-		if dx * dx + dz * dz <= reach and _cache_d[index] > best_d:
-			best_d = _cache_d[index]
-			best = _cache_ids[index]
-	return best
+	return _core.first_in_range(center, radius)
 
 
 func damage(id: int, amount: float, by: int = 0, source: StringName = &"", from: Variant = null) -> void:
 	if not ctx.net.is_host() or amount <= 0.0:
 		return
-	var geest: Geest = _geesten.get(id)
-	if geest == null or geest.ending:
-		return
-	var tower := String(source).begins_with("toren.")
-	if tower and geest.ward_left > 0.0:
-		amount *= geest.ward_factor
-	if geest.shield_left > 0.0:
-		amount *= geest.shield_factor
-		if amount <= 0.0:
-			_tell([FX_BLOCKED, id, 0.0, by])
-			return
-	if from is Vector3 and geest.shields(from):
-		amount *= geest.soort.front_share
-		_tell([FX_BLOCKED, id, amount, by])
-	geest.hp = maxf(geest.hp - amount, 0.0)
-	geest.hit_fx(amount)
-	_fx_out.append([FX_HIT, id, amount, by, String(source), geest.hp])
-	ctx.bus.emit(&"mob.hit", {
-		"id": id, "kind": geest.soort.id, "pos": geest.centre, "amount": amount,
-		"by": by, "source": source, "left": geest.hp,
-	})
-	if geest.hp <= 0.0 and not geest.ending:
-		if not tower:
-			_plan_hunt(geest, by)
-		_end(geest, END_DIED, by, source)
+	var tower := _is_tower(source)
+	if by != 0 and not tower:
+		_know(by)
+	var aimed := from is Vector3
+	_tell(_core.damage(id, amount, by, _number(source), tower, aimed, from if aimed else Vector3.ZERO))
 
 
 func ward(id: int, factor: float, seconds: float) -> void:
-	var geest: Geest = _geesten.get(id)
-	if geest == null or not ctx.net.is_host() or seconds <= 0.0:
-		return
-	factor = clampf(factor, 0.0, 1.0)
-	if geest.ward_left <= 0.0 or factor < geest.ward_factor - 0.001:
-		geest.ward_factor = factor
-		geest.ward_left = seconds
-	elif absf(factor - geest.ward_factor) <= 0.001:
-		geest.ward_left = maxf(geest.ward_left, seconds)
-	geest.warded = true
+	if ctx.net.is_host():
+		_core.ward(id, factor, seconds)
 
 
 func shield(id: int, factor: float, seconds: float) -> void:
-	var geest: Geest = _geesten.get(id)
-	if geest != null and ctx.net.is_host():
-		geest.shield_factor = clampf(factor, 0.0, 1.0)
-		geest.shield_left = maxf(seconds, 0.0)
+	if ctx.net.is_host():
+		_core.shield(id, factor, seconds)
 
 
 func burn(id: int, dps: float, seconds: float, by: int = 0, source: StringName = &"bal.vuur") -> void:
-	var geest: Geest = _geesten.get(id)
-	if geest == null or geest.ending or not ctx.net.is_host() or dps <= 0.0 or seconds <= 0.0:
-		return
-	if geest.burn_left > 0.0 and dps < geest.burn_dps - 0.001:
-		return
-	if geest.burn_left <= 0.0:
-		geest.burn_next = burn_every
-	geest.burn_dps = dps
-	geest.burn_left = seconds
-	geest.burn_by = by
-	geest.burn_source = source
-	geest.burning = true
-	_tell([FX_BURNING, id, seconds, by])
+	if ctx.net.is_host():
+		_tell(_core.burn(id, dps, seconds, by, _number(source), _is_tower(source)))
 
 
 # --- service: what a trick needs --------------------------------------------
 
 func pace(id: int, factor: float, seconds: float) -> void:
-	var geest: Geest = _geesten.get(id)
-	if geest != null and ctx.net.is_host():
-		geest.pace_factor = maxf(factor, 0.0)
-		geest.pace_left = maxf(seconds, 0.0)
+	if ctx.net.is_host():
+		_core.pace(id, factor, seconds)
 
 
 func stray(id: int, offset: Vector3) -> void:
-	var geest: Geest = _geesten.get(id)
-	if geest != null and ctx.net.is_host():
-		geest.stray = offset
+	if ctx.net.is_host():
+		_core.stray(id, offset)
 
 
 func stray_of(id: int) -> Vector3:
-	var geest: Geest = _geesten.get(id)
-	return geest.stray if geest != null else Vector3.ZERO
+	var offset: Variant = _core.stray_of(id)
+	return offset if offset != null else Vector3.ZERO
 
 
 func road_position_of(id: int) -> Variant:
-	var geest: Geest = _geesten.get(id)
-	if geest == null or geest.pad == null:
-		return null
-	return geest.origin_at(geest.d, geest.o) - Vector3.UP * geest.soort.hover_height
+	return _core.road_position_of(id)
 
 
 func act(id: int, what: StringName) -> void:
-	var geest: Geest = _geesten.get(id)
-	if geest == null or not ctx.net.is_host():
+	if not ctx.net.is_host():
 		return
 	if not ACTS.has(what):
 		push_error("[geesten] no act '%s'" % what)
 		return
-	geest.act = what
+	_core.act(id, ACTS.find(what))
 
 
 func act_of(id: int) -> StringName:
-	var geest: Geest = _geesten.get(id)
-	return geest.act if geest != null else &""
+	return ACTS[mini(_core.act_of(id), ACTS.size() - 1)]
 
 
 func face(id: int, point: Variant) -> void:
-	var geest: Geest = _geesten.get(id)
-	if geest == null or not ctx.net.is_host():
-		return
-	geest.faces = point is Vector3
-	if geest.faces:
-		var to: Vector3 = (point as Vector3) - geest.centre
-		if to.x * to.x + to.z * to.z > 0.0001:
-			geest.face_yaw = atan2(to.x, to.z)
+	if ctx.net.is_host():
+		_core.face(id, point is Vector3, point if point is Vector3 else Vector3.ZERO)
 
 
 func carry(id: int, stof: String) -> void:
-	var geest: Geest = _geesten.get(id)
-	if geest != null and ctx.net.is_host():
-		geest.burden = maxi(STOFFEN.find(stof), 0)
+	if ctx.net.is_host():
+		_core.carry(id, maxi(STOFFEN.find(stof), 0))
 
 
 func carried_by(id: int) -> String:
-	var geest: Geest = _geesten.get(id)
-	return STOFFEN[geest.burden] if geest != null else ""
+	return STOFFEN[mini(_core.carried_by(id), STOFFEN.size() - 1)]
 
 
 func lane_of(id: int) -> int:
@@ -546,62 +475,25 @@ func standing(id: int) -> bool:
 
 
 func push(id: int, metres: float, _by: int = 0) -> void:
-	if not ctx.net.is_host():
-		return
-	var geest: Geest = _geesten.get(id)
-	if geest == null or geest.ending:
-		return
-	var taken := metres * (1.0 - geest.soort.push_resistance)
-	if metres >= 0.0:
-		# One that stands takes the push in full: it walks back by itself.
-		if not geest.stands:
-			taken = minf(taken, geest.walked * push_share)
-		if taken < 0.05:
-			return
-		geest.walked = 0.0
-	# A negative push pulls forward, uncapped. No game rule does that; tests
-	# use it to bring a spirit to the market without waiting.
-	geest.slide_d += taken
-	_fx_out.append([FX_PUSH, id, taken])
-	ctx.bus.emit(&"mob.pushed", {"id": id, "pos": geest.centre, "metres": taken})
+	if ctx.net.is_host():
+		_tell(_core.push(id, metres))
 
 
 func pull(center: Vector3, radius: float, metres: float, _by: int = 0) -> void:
-	if not ctx.net.is_host() or metres <= 0.0:
-		return
-	var seconds := maxf(suck_seconds, 0.01)
-	for id in in_range(center, radius):
-		var geest: Geest = _geesten.get(id)
-		if geest == null or geest.ending or geest.pad == null:
-			continue
-		var at: float = geest.pad.nearest_offset(center)
-		geest.pull_d = at
-		geest.pull_o = (center - geest.pad.point_at(at)).dot(geest.pad.side_at(at))
-		geest.pull_left = seconds
-		geest.pull_rate = metres * (1.0 - geest.soort.push_resistance) / seconds
+	if ctx.net.is_host():
+		_core.pull(center, radius, metres)
 
 
 func slow(id: int, factor: float, seconds: float) -> void:
-	if not ctx.net.is_host():
-		return
-	var geest: Geest = _geesten.get(id)
-	factor = clampf(factor, 0.0, 1.0)
-	if geest == null or factor >= 1.0 or seconds <= 0.0:
-		return
-	if geest.slow_left <= 0.0 or factor < geest.slow_factor - 0.001:
-		geest.slow_factor = factor
-		geest.slow_left = seconds
-	elif absf(factor - geest.slow_factor) <= 0.001:
-		geest.slow_left = maxf(geest.slow_left, seconds)
-	geest.cold = true
+	if ctx.net.is_host():
+		_core.slow(id, factor, seconds)
 
 
 func clear() -> void:
 	if not ctx.net.is_host():
 		return
 	_fx_out.clear()
-	_impacts.clear()
-	_hunts.clear()
+	_core.calm()
 	for id: int in _geesten.keys():
 		_set.despawn(id)
 
@@ -610,473 +502,167 @@ func debug_text() -> String:
 	return "geesten: %d" % _geesten.size()
 
 
-func _fill_cache() -> void:
-	if not _cache_dirty:
+# --- input for the core ----------------------------------------------------
+
+## The index of a source of damage or a kind of stroke. Adds a new one.
+func _number(source: StringName) -> int:
+	var at := _names.find(source)
+	if at < 0:
+		at = _names.size()
+		_names.append(source)
+	return at
+
+
+func _is_tower(source: StringName) -> bool:
+	return String(source).begins_with("toren.")
+
+
+## Host: gives the core the current bonuses of this player.
+func _know(peer: int) -> void:
+	var mods := ctx.service(&"mods")
+	if mods == null or not mods.has_method("total"):
 		return
-	_cache_dirty = false
-	var count := _geesten.size()
-	_cache_ids.resize(count)
-	_cache_x.resize(count)
-	_cache_z.resize(count)
-	_cache_d.resize(count)
-	var index := 0
-	for id: int in _geesten:
-		var geest: Geest = _geesten[id]
-		_cache_ids[index] = id
-		_cache_x[index] = geest.centre.x
-		_cache_z[index] = geest.centre.z
-		_cache_d[index] = geest.d
-		index += 1
+	var row := PackedFloat64Array()
+	for key in Kern.names(_core.bonus_names()):
+		row.append(float(mods.total(peer, StringName(key.replace("_", ".")))))
+	_core.set_bonus(peer, row)
 
 
-# --- host simulation -------------------------------------------------------
+## Lets a change in the inspector work while the game runs. One kind a tick, so
+## a change to a kind can take as many ticks as there are kinds.
+func _refresh_rules() -> void:
+	_core.set_rules(Kern.row(self, _core.rule_names()))
+	if not _kinds.is_empty():
+		_kind_turn = (_kind_turn + 1) % _kinds.size()
+		_core.set_kind(_kind_turn, Kern.row(_kinds[_kind_turn], _core.kind_names()))
+
+
+## Measures the roads for the core, if they changed.
+func _keep_roads() -> void:
+	if _pads.is_empty() or not _pads.all(is_instance_valid):
+		_find_pads()
+	if not _pads_moved:
+		return
+	_pads_moved = false
+	_core.forget_roads()
+	for pad in _pads:
+		var total := pad.length()
+		var steps := maxi(ceili(total / ROAD_STEP), 1)
+		var points := PackedFloat64Array()
+		for step in steps + 1:
+			var point := pad.point_at(total * step / steps)
+			points.append(point.x)
+			points.append(point.y)
+			points.append(point.z)
+		_core.add_road(pad.lane, pad.width, total, pad.on_hills(), points)
+
+
+# --- host ------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
-	if ctx == null or not ctx.net.is_host():
+	if ctx == null or _core == null or not ctx.net.is_host():
 		return
-	_clock += delta
-	_cache_dirty = true
-	var leaked: Array[Geest] = []
-	for id: int in _geesten:
-		var geest: Geest = _geesten[id]
-		if geest.pad == null:
-			geest.pad = _pad(geest.lane)
-			if geest.pad == null:
-				continue
-		_step(geest, delta)
-		if geest.d >= geest.pad.length() and not geest.stands:
-			leaked.append(geest)
-	for geest in leaked:
-		if not geest.ending:
-			_end(geest, END_LEAKED, 0, &"")
-	_burn_all(delta)
-	_hunt_due()
-	_hurt_due()
-	_test_balls()
+	_refresh_rules()
+	if not _geesten.is_empty():
+		_keep_roads()
+	_tell(_core.step(delta))
+	_test_balls(delta)
 	_fx_accum += delta
 	if _fx_accum >= 1.0 / maxf(fx_hz, 1.0):
 		_fx_accum = 0.0
 		_flush_fx()
 
 
-func _step(geest: Geest, delta: float) -> void:
-	var soort := geest.soort
-	geest.prev_d = geest.d
-	geest.prev_o = geest.o
-	geest.t += delta
-	if geest.slow_left > 0.0:
-		geest.slow_left -= delta
-		if geest.slow_left <= 0.0:
-			geest.slow_factor = 1.0
-			geest.cold = false
-	geest.shield_left = maxf(geest.shield_left - delta, 0.0)
-	if geest.ward_left > 0.0:
-		geest.ward_left -= delta
-		if geest.ward_left <= 0.0:
-			geest.ward_factor = 1.0
-			geest.warded = false
-	var hurry := 1.0
-	if geest.pace_left > 0.0:
-		geest.pace_left -= delta
-		hurry = geest.pace_factor
-	var step_length := soort.speed * geest.slow_factor * hurry * delta
-	var stride := step_length * geest.surge_at(geest.t)
-	if geest.stands:
-		stride = _to_post(geest, step_length, delta)
-	geest.d += stride
-	geest.walked += absf(stride)
-	# A push slides it back smoothly: each tick a share of what is left.
-	var share := 1.0 - exp(-delta / maxf(slide_seconds, 0.01))
-	if absf(geest.slide_d) > 0.0005:
-		var back := geest.slide_d * share
-		geest.d -= back
-		geest.slide_d -= back
-	var half: float = maxf(geest.pad.width * 0.5 - geest.radius * 0.6, 0.0)
-	if absf(geest.slide_o) > 0.0005:
-		var aside := geest.slide_o * share
-		geest.base_o = clampf(geest.base_o + aside, -half, half)
-		geest.slide_o -= aside
-	if geest.pull_left > 0.0:
-		# Toward the impact at an even pace; walking on does not carry it past.
-		var reach := geest.pull_rate * minf(delta, geest.pull_left)
-		geest.pull_left -= delta
-		var to := Vector2(geest.pull_d - geest.d, clampf(geest.pull_o, -half, half) - geest.base_o)
-		var step := to if to.length() <= reach else to.normalized() * reach
-		geest.d += step.x
-		geest.base_o += step.y
-	geest.d = maxf(geest.d, 0.0)
-	# One that is up to something stands or goes straight.
-	var sway := 0.0 if geest.stands or geest.act != &"" else geest.sway_at(geest.t)
-	geest.sway_now = move_toward(geest.sway_now, sway, 3.0 * delta) if not geest.stands else 0.0
-	sway = geest.sway_now
-	geest.o = clampf(geest.base_o + sway, -half, half)
-	geest.prev_stray = geest.shown_stray
-	geest.shown_stray = geest.stray
-	geest.centre = geest.origin_at(geest.d, geest.o) + geest.stray + Vector3.UP * geest.centre_height
-
-
-## Host: every fire bites once per burn_every.
-func _burn_all(delta: float) -> void:
-	for id: int in _geesten.keys():
-		var geest: Geest = _geesten.get(id)
-		if geest == null or geest.burn_left <= 0.0:
-			continue
-		geest.burn_left -= delta
-		geest.burn_next -= delta
-		var over := geest.burn_left <= 0.0
-		if geest.burn_next <= 0.0 or over:
-			var bite := geest.burn_dps * (burn_every - maxf(geest.burn_next, 0.0))
-			geest.burn_next += burn_every
-			if over:
-				geest.burning = false
-			damage(id, bite, geest.burn_by, geest.burn_source)
-
-
-## Host: a spirit that a player with slag.jacht beat will burst.
-func _plan_hunt(geest: Geest, by: int) -> void:
-	var share := _mod(by, &"slag.jacht")
-	if share <= 0.0 or by == 0 or _hunt_deep >= hunt_depth:
-		return
-	_hunts.append({"pos": geest.centre, "amount": geest.max_hp * share, "by": by,
-			"depth": _hunt_deep + 1, "at": _clock + maxf(hunt_seconds, 0.0)})
-
-
-func _hunt_due() -> void:
-	var left := hunts_per_tick
-	while left > 0 and not _hunts.is_empty() and float(_hunts[0]["at"]) <= _clock:
-		left -= 1
-		var hunt: Dictionary = _hunts.pop_front()
-		var at: Vector3 = hunt["pos"]
-		_tell([FX_BURST, at, hunt_reach, hunt["by"], hunt["amount"]])
-		_hunt_deep = int(hunt["depth"])
-		for id in in_range(at, hunt_reach):
-			damage(id, float(hunt["amount"]), int(hunt["by"]), &"slag.jacht")
-		_hunt_deep = 0
-
-
-## Host: what the striker's spirits add to a direct hit of a ball.
-func _ball_spirits(geest: Geest, amount: float, by: int) -> void:
-	var id := geest.id
-	var at := geest.centre
-	var fire := _mod(by, &"bal.vuur")
-	if fire > 0.0:
-		burn(id, amount * fire / maxf(burn_seconds, 0.1), burn_seconds, by)
-	var frost := _mod(by, &"bal.vorst")
-	if frost > 0.0:
-		slow(id, 1.0 - minf(frost, 0.95), frost_seconds)
-	var jumps := mini(roundi(_mod(by, &"bal.barn")), arc_most)
-	var had := {id: true}
-	for jump in jumps:
-		amount *= arc_share
-		var next := _nearest(at, arc_reach, had)
-		if next < 0:
-			return
-		had[next] = true
-		var to: Vector3 = (_geesten[next] as Geest).centre
-		_tell([FX_ARC, next, at, to, by, amount])
-		damage(next, amount, by, &"bal.barn")
-		at = to
-
-
-## Host: after a kill the ball turns to the next spirit, if its striker may
-## still do that with this stroke.
-func _chain(ball_id: int, body: RigidBody3D, at: Vector3, by: int) -> void:
-	var most := roundi(_mod(by, &"slag.ketting"))
-	var used: int = _chains.get(ball_id, 0)
-	if used >= most:
-		return
-	var balls := ctx.service(&"balls")
-	if balls == null or balls.ball_position(ball_id) == null or not balls.has_method("deflect_ball"):
-		return
-	var next := _nearest(at, chain_reach, {})
-	if next < 0:
-		return
-	_chains[ball_id] = used + 1
-	_spent.erase(ball_id)
-	_cooldown.erase(Vector2i(ball_id, next))
-	var target: Geest = _geesten[next]
-	var from: Vector3 = balls.ball_position(ball_id)
-	var speed := maxf(body.linear_velocity.length() if body != null else 0.0, chain_speed)
-	var seconds := from.distance_to(target.centre) / speed
-	# Lead it, and hold it up against gravity on the way.
-	var lead := target.centre
-	if target.pad != null and not target.stands:
-		lead += (target.pad.forward_at(target.d) as Vector3) * target.soort.speed * target.slow_factor * seconds
-	var fall := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
-	var velocity := (lead - from) / maxf(seconds, 0.02) + Vector3.UP * fall * seconds * 0.5
-	balls.deflect_ball(ball_id, velocity)
-	_tell([FX_CHAINED, ball_id, from, target.centre, by, most - used - 1])
-
-
-## The spirit nearest to a point within `reach`, not one of `had`; or -1.
-func _nearest(at: Vector3, reach: float, had: Dictionary) -> int:
-	var best := -1
-	var best_far := reach * reach
-	for id: int in _geesten:
-		var geest: Geest = _geesten[id]
-		if had.has(id) or geest.ending or geest.pad == null:
-			continue
-		var far := geest.centre.distance_squared_to(at)
-		if far <= best_far:
-			best_far = far
-			best = id
-	return best
-
-
-func _mod(owner_id: int, key: StringName) -> float:
-	var mods := ctx.service(&"mods")
-	return float(mods.total(owner_id, key)) if mods != null and mods.has_method("total") else 0.0
-
-
-## Host: how far a spirit that stands walks along its road this tick: toward
-## its post and no further, once nothing moves it and it has rested. Brings it
-## back sideways too.
-func _to_post(geest: Geest, most: float, delta: float) -> float:
-	if absf(geest.slide_d) > 0.01 or absf(geest.slide_o) > 0.01 or geest.pull_left > 0.0:
-		geest.rest_left = post_rest_seconds
-		return 0.0
-	if geest.rest_left > 0.0:
-		geest.rest_left -= delta
-		return 0.0
-	geest.base_o = move_toward(geest.base_o, geest.post_o, most)
-	return clampf(geest.post_d - geest.d, -most, most)
-
-
-func _end(geest: Geest, how: int, by: int, source: StringName) -> void:
-	var id := geest.id
-	_flush_fx()
-	_geesten.erase(id)
-	_cache_dirty = true
-	var payload := [id, how, by, String(source)]
-	ctx.net.broadcast(&"geesten:end", payload, false)
-	# Drawn a fraction of a tick behind; go where it really is before going.
-	geest.place(geest.d, geest.o, 0.0, false)
-	_announce_end(geest, how, by, source)
-	_set.despawn(id)
-
-
-func _test_balls() -> void:
+func _test_balls(delta: float) -> void:
 	var balls := ctx.service(&"balls")
 	if balls == null or not balls.has_method("ball_ids") or not balls.has_method("ball_position"):
 		return
-	var seen := {}
-	var fast := min_hit_speed / float(Engine.physics_ticks_per_second)
-	for ball_id: int in balls.ball_ids():
-		var found: Variant = balls.ball_position(ball_id)
-		if found == null:
-			continue
-		var now: Vector3 = found
-		var before: Vector3 = _ball_last.get(ball_id, now)
-		_ball_last[ball_id] = now
-		seen[ball_id] = true
-		if before.distance_squared_to(now) < fast * fast:
-			continue
-		var middle := (before + now) * 0.5
-		var half_span := before.distance_to(now) * 0.5
-		for id: int in _geesten.keys():
-			var geest: Geest = _geesten.get(id)
-			if geest == null or geest.ending:
-				continue
-			var reach := geest.radius + ball_radius
-			# Cheap rejection from above before the exact test.
-			var dx := geest.centre.x - middle.x
-			var dz := geest.centre.z - middle.z
-			if dx * dx + dz * dz > (half_span + reach) * (half_span + reach):
-				continue
-			var closest := Geometry3D.get_closest_points_between_segments(before, now, geest.axis_bottom(), geest.axis_top())
-			if closest[0].distance_squared_to(closest[1]) <= reach * reach:
-				_ball_touch(geest, ball_id, null)
-	for ball_id: int in _ball_last.keys():
-		if not seen.has(ball_id):
-			_ball_last.erase(ball_id)
-			_striker.erase(ball_id)
-			_armed.erase(ball_id)
-			_spent.erase(ball_id)
-			_chains.erase(ball_id)
-	if _cooldown.size() > 512:
-		for key: Vector2i in _cooldown.keys():
-			if float(_cooldown[key]) < _clock:
-				_cooldown.erase(key)
+	var rows := PackedFloat64Array()
+	for ball: int in balls.ball_ids():
+		var at: Variant = balls.ball_position(ball)
+		if at != null:
+			rows.append(ball)
+			rows.append(at.x)
+			rows.append(at.y)
+			rows.append(at.z)
+	var pairs: PackedFloat64Array = _core.touches(rows, delta)
+	for index in range(0, pairs.size(), 2):
+		_ball_touch(balls, int(pairs[index]), int(pairs[index + 1]))
 
 
-## Host: a ball touched a spirit. Decides through or off, damage and knock.
-func _ball_touch(geest: Geest, ball_id: int, body: RigidBody3D) -> void:
-	if geest.ending or geest.pad == null or _spent.has(ball_id):
-		return
-	var balls := ctx.service(&"balls")
-	if balls == null or balls.ball_position(ball_id) == null:
+## Host: a ball touched a spirit.
+func _ball_touch(balls: Object, ball: int, id: int) -> void:
+	var at: Variant = balls.ball_position(ball)
+	if at == null:
 		return  # it exploded earlier this tick
-	var key := Vector2i(ball_id, geest.id)
-	if float(_cooldown.get(key, -1.0)) > _clock:
-		return
-	if body == null:
-		body = _ball_body(ball_id)
-	var velocity := Vector3.ZERO
-	if body != null:
-		velocity = body.linear_velocity
-	elif balls.has_method("ball_velocity"):
-		var found: Variant = balls.ball_velocity(ball_id)
-		velocity = found if found is Vector3 else Vector3.ZERO
-	var speed := velocity.length()
-	var mass := body.mass if body != null else default_ball_mass
-	var smak := mass * speed
-	# On the road under the ball, not at the height where it touched.
-	var touched: Vector3 = body.global_position if body != null else geest.centre
-	touched.y = geest.pad.point_at(geest.d).y
-	if speed < min_hit_speed:
-		_first_touch(ball_id, touched, smak)
-		return
-	_cooldown[key] = _clock + hit_cooldown
-	var striker: int = _striker.get(ball_id, 0)
-	var mods := ctx.service(&"mods")
-	var bonus := 0.0
-	var spared := 0.0
-	if mods != null and mods.has_method("total"):
-		bonus = float(mods.total(striker, &"slag.schade"))
-		spared = clampf(float(mods.total(striker, &"slag.doorslag")), 0.0, 1.0)
-	var boost := _boost(ball_id)
-	var amount := smak * damage_per_smak * maxf(1.0 + bonus, 0.1) * float(boost["damage"])
-	var direction := velocity / speed
-	var soort := geest.soort
-	var toughness := soort.toughness * float(boost["pass"])
-	var came_from := geest.centre - direction * 4.0
-	var shielded := geest.shields(came_from)
-	if shielded:
-		toughness *= soort.front_toughness
-	var knock: float
-	if smak > toughness:
-		var left := smak - toughness * pass_cost * (1.0 - spared)
-		velocity = direction * maxf(left / mass, min_hit_speed * 0.5)
-		knock = smak * knock_per_smak
-	else:
-		var ball_at: Vector3 = body.global_position if body != null else geest.centre - direction * geest.radius
-		# Off the side of the cylinder: away from the nearest point of its axis.
-		var axis := Geometry3D.get_closest_point_to_segment(ball_at, geest.axis_bottom(), geest.axis_top())
-		var normal := (ball_at - axis)
-		normal = normal.normalized() if normal.length_squared() > 0.0001 else -direction
-		if velocity.dot(normal) < 0.0:
-			velocity = (velocity - 2.0 * velocity.dot(normal) * normal) * bounce * float(boost["rebound"])
-		if velocity.length() < min_hit_speed:
-			_spent[ball_id] = true
-		knock = smak * stagger_per_smak
-	knock *= 1.0 - soort.push_resistance
-	var forward: Vector3 = geest.pad.forward_at(geest.d)
-	var side: Vector3 = geest.pad.side_at(geest.d)
-	geest.slide_d -= direction.dot(forward) * knock
-	geest.slide_o += direction.dot(side) * knock * 0.6
-	if body != null:
-		body.linear_velocity = velocity
-	elif balls.has_method("deflect_ball"):
-		balls.deflect_ball(ball_id, velocity)
-	if str(boost["kind"]) != "":
-		var told := [FX_STRUCK, geest.id, striker, boost["kind"], amount, boost["flown"], boost["rolled"], boost["heat"]]
-		_fx_out.append(told)
-		_tell_struck(geest, told)
-	var at := geest.centre
-	damage(geest.id, amount, striker, &"bal", came_from)
-	# What came through: an impact makes up for what a shield held back.
-	var had := amount * (soort.front_share if shielded else 1.0)
-	_ball_spirits(geest, had, striker)
-	var beaten := geest.ending
-	_first_touch(ball_id, touched, smak, geest.id, had)
-	if beaten:
-		_chain(ball_id, body, at, striker)
+	var velocity: Variant = balls.ball_velocity(ball) if balls.has_method("ball_velocity") else null
+	if velocity == null:
+		velocity = Vector3.ZERO
+	var mass: Variant = balls.ball_mass(ball) if balls.has_method("ball_mass") else null
+	_know(_core.striker_of(ball))
+	var touch := _boost(ball)
+	touch["stroke"] = _number(StringName(str(touch["kind"])))
+	touch.merge({
+		"ball": ball, "spirit": id, "mass": mass if mass != null else default_ball_mass,
+		"x": at.x, "y": at.y, "z": at.z, "vx": velocity.x, "vy": velocity.y, "vz": velocity.z,
+	}, true)
+	_tell(_core.hit(Kern.row(touch, _core.touch_names())))
 
 
-## Host: a ball touched something. The first time since its stroke it explodes
-## there, if the stroke makes an impact, and is gone. `struck` is the spirit it
-## hit directly, for `had` damage, or -1.
-func _first_touch(ball_id: int, at: Vector3, smak: float, struck: int = -1, had: float = 0.0) -> void:
-	if not _armed.erase(ball_id):
-		return
-	var factor := float(_boost(ball_id)["impact"])
-	if factor <= 0.0:
-		return
-	_impact(at, smak, _striker.get(ball_id, 0), factor, struck, had)
-	var balls := ctx.service(&"balls")
-	if balls != null and balls.has_method("remove_ball"):
-		balls.remove_ball(ball_id)
-
-
-## Host: the explosion of a stroke. Pulls now, hurts when the pull is over.
-## `factor` is the stroke's boost.impact.
-func _impact(at: Vector3, smak: float, by: int, factor: float, struck: int, had: float) -> void:
-	var mods := ctx.service(&"mods")
-	var wider := 0.0
-	var harder := 0.0
-	var stronger := 0.0
-	if mods != null and mods.has_method("total"):
-		wider = float(mods.total(by, &"slag.inslag"))
-		harder = float(mods.total(by, &"slag.schade"))
-		stronger = float(mods.total(by, &"slag.zuig"))
-	var radius := impact_radius * maxf(1.0 + wider, 0.1)
-	pull(at, suck_radius, suck_metres * maxf(1.0 + stronger, 0.0), by)
-	_impacts.append({
-		"pos": at, "radius": radius, "by": by, "struck": struck, "had": had, "at": _clock + maxf(suck_seconds, 0.0),
-		"amount": smak * damage_per_smak * maxf(1.0 + harder, 0.1) * impact_share * factor,
-	})
-	ctx.net.broadcast(&"geesten:impact", [at, radius, by, smak])
-
-
-func _hurt_due() -> void:
-	for index in range(_impacts.size() - 1, -1, -1):
-		var impact: Dictionary = _impacts[index]
-		if float(impact["at"]) > _clock:
-			continue
-		_impacts.remove_at(index)
-		var at: Vector3 = impact["pos"]
-		var radius: float = impact["radius"]
-		for id in in_range(at, radius):
-			var geest: Geest = _geesten.get(id)
-			if geest == null:
-				continue
-			var off := Vector2(geest.centre.x - at.x, geest.centre.z - at.z).length() / radius
-			var amount := float(impact["amount"]) * lerpf(1.0, impact_edge, clampf(off, 0.0, 1.0))
-			if id == int(impact["struck"]):
-				amount -= float(impact["had"])
-			damage(id, amount, int(impact["by"]), &"slag.inslag")
-
-
-## Host: what the stroke this ball is in makes of it.
-func _boost(ball_id: int) -> Dictionary:
+## Host: the boost of the stroke that this ball is in.
+func _boost(ball: int) -> Dictionary:
 	var stroke := ctx.service(&"stroke")
 	if stroke == null or not stroke.has_method("boost"):
-		return PLAIN_BOOST
-	return (stroke.boost(ball_id) as Dictionary).merged(PLAIN_BOOST)
+		return PLAIN_BOOST.duplicate()
+	return (stroke.boost(ball) as Dictionary).merged(PLAIN_BOOST)
 
 
-## Every peer: a struck ball hit this spirit; `told` is an FX_STRUCK entry.
-func _tell_struck(geest: Geest, told: Array) -> void:
-	ctx.bus.emit(&"mob.struck", {
-		"id": geest.id, "pos": geest.centre, "by": int(told[2]), "stroke": str(told[3]),
-		"amount": float(told[4]), "flown": float(told[5]), "rolled": float(told[6]), "heat": float(told[7]),
-	})
+## Host: passes on the core's events, in order.
+func _tell(events: PackedFloat64Array) -> void:
+	for at in range(0, events.size(), EVENT_WIDTH):
+		var id := int(events[at + 1])
+		var by := int(events[at + 2])
+		var source := _names[int(events[at + 3])]
+		var amount := events[at + 4]
+		var pos := Vector3(events[at + 5], events[at + 6], events[at + 7])
+		var more := Vector3(events[at + 8], events[at + 9], events[at + 10])
+		match int(events[at]):
+			Event.HIT:
+				_share([FX_HIT, id, amount, by, String(source), events[at + 11]], pos)
+			Event.PUSHED:
+				_share([FX_PUSH, id, amount], pos)
+			Event.STRUCK:
+				_share([FX_STRUCK, id, by, String(source), amount, events[at + 8], events[at + 9], events[at + 10]], pos)
+			Event.BLOCKED:
+				_share([FX_BLOCKED, id, amount, by], pos)
+			Event.BURNING:
+				_share([FX_BURNING, id, amount, by], pos)
+			Event.ARCED:
+				_share([FX_ARC, id, more, pos, by, amount], pos)
+			Event.BURST:
+				_share([FX_BURST, pos, events[at + 8], by, amount], pos)
+			Event.CHAINED:
+				_share([FX_CHAINED, id, pos, more, by, int(amount)], pos)
+			Event.IMPACTED:
+				ctx.net.broadcast(&"geesten:impact", [pos, events[at + 8], by, amount])
+			Event.DIED:
+				_end(id, END_DIED, by, source, pos)
+			Event.LEAKED:
+				_end(id, END_LEAKED, 0, &"", pos)
+			Event.TURNED:
+				var balls := ctx.service(&"balls")
+				if balls != null and balls.has_method("deflect_ball"):
+					balls.deflect_ball(id, pos)
+			Event.GONE:
+				var balls := ctx.service(&"balls")
+				if balls != null and balls.has_method("remove_ball"):
+					balls.remove_ball(id)
 
 
-func _ball_body(ball_id: int) -> RigidBody3D:
-	var balls := ctx.service(&"balls")
-	if balls == null:
-		return null
-	var found: Variant = balls.ball_position(ball_id)
-	if found == null:
-		return null
-	var sphere := SphereShape3D.new()
-	sphere.radius = 0.6
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = sphere
-	query.transform = Transform3D(Basis.IDENTITY, found)
-	query.collision_mask = Layers.BODY
-	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(query, 8):
-		var collider: Object = hit.get("collider")
-		if collider is RigidBody3D and int(collider.get_meta(&"ball_id", -1)) == ball_id:
-			return collider
-	return null
-
-
-func _on_raak(body: Node3D, geest: Geest) -> void:
-	if ctx == null or not ctx.net.is_host() or not (body is RigidBody3D) or not body.has_meta(&"ball_id"):
-		return
-	_ball_touch(geest, int(body.get_meta(&"ball_id")), body)
+## Host: handles an effect here and queues it for the clients.
+func _share(entry: Array, pos: Vector3) -> void:
+	_fx_out.append(entry)
+	_hear(entry, pos)
 
 
 func _flush_fx() -> void:
@@ -1086,57 +672,77 @@ func _flush_fx() -> void:
 	_fx_out = []
 
 
-## Host: one entry for every peer, this one at once.
-func _tell(entry: Array) -> void:
-	_fx_out.append(entry)
-	_hear(entry)
+func _end(id: int, how: int, by: int, source: StringName, pos: Vector3) -> void:
+	var geest: Geest = _geesten.get(id)
+	if geest == null:
+		return  # a listener to an earlier event called clear()
+	_flush_fx()
+	_forget(id)
+	ctx.net.broadcast(&"geesten:end", [id, how, by, String(source)], false)
+	_announce_end(geest, how, by, source, pos)
+	_set.despawn(id)
 
 
-## Every peer: a spirit's own events, from an entry of "geesten:fx".
-func _hear(entry: Array) -> void:
-	match int(entry[0]):
-		FX_BURST:
-			ctx.bus.emit(&"mob.burst", {"pos": entry[1], "radius": entry[2], "by": entry[3], "amount": entry[4]})
-		FX_CHAINED:
-			ctx.bus.emit(&"mob.chained", {"ball": entry[1], "pos": entry[2], "to": entry[3], "by": entry[4], "left": entry[5]})
-		FX_ARC:
-			ctx.bus.emit(&"mob.arc", {"id": entry[1], "from": entry[2], "pos": entry[3], "by": entry[4], "amount": entry[5]})
-		FX_BLOCKED, FX_BURNING:
-			var geest: Geest = _geesten.get(int(entry[1]))
-			if geest == null:
-				return
-			if int(entry[0]) == FX_BLOCKED:
-				ctx.bus.emit(&"mob.blocked", {"id": geest.id, "kind": geest.soort.id, "pos": geest.shield_at(),
-						"by": entry[3], "amount": entry[2]})
-			else:
-				ctx.bus.emit(&"mob.burning", {"id": geest.id, "pos": geest.centre, "seconds": entry[2], "by": entry[3]})
+func _forget(id: int) -> void:
+	_geesten.erase(id)
+	_core.remove(id)
 
 
 # --- every peer ------------------------------------------------------------
 
+## Emits the bus event of an entry of "geesten:fx". `pos` is where it happened;
+## on a client, where it draws the spirit.
+func _hear(entry: Array, pos: Vector3) -> void:
+	match int(entry[0]):
+		FX_BURST:
+			ctx.bus.emit(&"mob.burst", {"pos": entry[1], "radius": entry[2], "by": entry[3], "amount": entry[4]})
+			return
+		FX_CHAINED:
+			ctx.bus.emit(&"mob.chained", {"ball": entry[1], "pos": entry[2], "to": entry[3], "by": entry[4], "left": entry[5]})
+			return
+		FX_ARC:
+			ctx.bus.emit(&"mob.arc", {"id": entry[1], "from": entry[2], "pos": entry[3], "by": entry[4], "amount": entry[5]})
+			return
+	var id := int(entry[1])
+	var geest: Geest = _geesten.get(id)
+	if geest == null:
+		return
+	match int(entry[0]):
+		FX_HIT:
+			geest.hit_fx(float(entry[2]))
+			ctx.bus.emit(&"mob.hit", {
+				"id": id, "kind": geest.soort.id, "pos": pos, "amount": float(entry[2]),
+				"by": int(entry[3]), "source": StringName(entry[4]), "left": float(entry[5]),
+			})
+		FX_PUSH:
+			ctx.bus.emit(&"mob.pushed", {"id": id, "pos": pos, "metres": float(entry[2])})
+		FX_STRUCK:
+			ctx.bus.emit(&"mob.struck", {
+				"id": id, "pos": pos, "by": int(entry[2]), "stroke": str(entry[3]),
+				"amount": float(entry[4]), "flown": float(entry[5]), "rolled": float(entry[6]), "heat": float(entry[7]),
+			})
+		FX_BLOCKED:
+			ctx.bus.emit(&"mob.blocked", {"id": id, "kind": geest.soort.id, "pos": pos, "by": entry[3], "amount": entry[2]})
+		FX_BURNING:
+			ctx.bus.emit(&"mob.burning", {"id": id, "pos": pos, "seconds": entry[2], "by": entry[3]})
+
+
 func _process(delta: float) -> void:
-	if ctx == null:
+	if ctx == null or _core == null or _geesten.is_empty():
 		return
-	if ctx.net.is_host():
-		var fraction := Engine.get_physics_interpolation_fraction()
-		for id: int in _geesten:
-			var geest: Geest = _geesten[id]
-			geest.drawn_stray = geest.prev_stray.lerp(geest.shown_stray, fraction)
-			geest.place(lerpf(geest.prev_d, geest.d, fraction), lerpf(geest.prev_o, geest.o, fraction), delta, false)
-		return
-	var render_tick := ctx.net.host_tick() - delay_ticks
-	_cache_dirty = true
-	for id: int in _geesten:
-		var geest: Geest = _geesten[id]
-		if geest.pad == null:
-			geest.pad = _pad(geest.lane)
-			if geest.pad == null:
-				continue
-		var at := geest.sample(render_tick)
-		geest.d = at.x
-		geest.o = at.y
-		geest.drawn_stray = geest.stray
-		geest.place(at.x, at.y, delta, true)
+	var host: bool = ctx.net.is_host()
+	if not host:
+		_refresh_rules()
+	_keep_roads()
+	var at: float = Engine.get_physics_interpolation_fraction() if host else ctx.net.host_tick() - delay_ticks
+	var rows: PackedFloat64Array = _core.view(host, at)
+	for index in range(0, rows.size(), VIEW_WIDTH):
+		var geest: Geest = _geesten.get(int(rows[index]))
+		if geest == null:
+			continue
+		geest.show_state(int(rows[index + 5]), ACTS[mini(int(rows[index + 6]), ACTS.size() - 1)],
+				mini(int(rows[index + 7]), STOFFEN.size() - 1), rows[index + 8])
+		geest.place(Vector3(rows[index + 1], rows[index + 2], rows[index + 3]), rows[index + 4], delta)
 
 
 func _on_spawn(id: int, data: Dictionary) -> void:
@@ -1154,83 +760,68 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	geest.lane = int(data.get("l", 0))
 	geest.phase = float(data.get("s", 0.0))
 	geest.visuals = not ctx.headless
-	geest.d = float(data.get("d", 0.0))
-	geest.o = float(data.get("o", 0.0))
-	geest.base_o = geest.o
-	geest.prev_d = geest.d
-	geest.prev_o = geest.o
 	geest.hp = float(data.get("hp", soort.hp))
 	geest.max_hp = float(data.get("mhp", soort.hp))
 	geest.stands = bool(data.get("post", false))
-	geest.post_d = geest.d
-	geest.post_o = geest.o
 	geest.act = data.get("a", &"")
-	geest.stray = data.get("st", Vector3.ZERO)
-	geest.shown_stray = geest.stray
-	geest.prev_stray = geest.stray
-	geest.drawn_stray = geest.stray
 	geest.burden = int(data.get("b", 0))
-	geest.pad = _pad(geest.lane)
 	geest.visible = false
 	geest.name = "Geest%d" % id
 	add_child(geest)
-	var raak := geest.raak
-	raak.collision_layer = Layers.MOB
-	raak.collision_mask = Layers.BODY
-	raak.monitoring = ctx.net.is_host()
-	if ctx.net.is_host():
-		raak.body_entered.connect(_on_raak.bind(geest))
-	else:
-		geest.push_sample(ctx.net.host_tick(), geest.d, geest.o, geest.stray)
+	_keep_roads()
+	var strays: Vector3 = data.get("st", Vector3.ZERO)
+	_core.set_kind(_kinds.find(soort), Kern.row(soort, _core.kind_names()))
+	_core.add(Kern.row({
+		"id": id, "kind": _kinds.find(soort), "lane": geest.lane, "d": data.get("d", 0.0), "o": data.get("o", 0.0),
+		"hp": geest.hp, "max_hp": geest.max_hp, "phase": geest.phase, "stands": geest.stands,
+		"act": maxi(ACTS.find(geest.act), 0), "burden": geest.burden,
+		"stray_x": strays.x, "stray_y": strays.y, "stray_z": strays.z,
+		"radius": geest.radius, "middle": geest.centre_height, "bottom": geest.hit_bottom, "top": geest.hit_top,
+	}, _core.birth_names()))
+	if not ctx.net.is_host():
+		_core.appeared(id, float(ctx.net.host_tick()))
 	_geesten[id] = geest
-	_cache_dirty = true
-	if geest.pad != null:
-		geest.centre = geest.origin_at(geest.d, geest.o) + geest.stray + Vector3.UP * geest.centre_height
-		geest.place(geest.d, geest.o, 0.0, false)
-	ctx.bus.emit(&"mob.spawned", {"id": id, "kind": kind, "pos": geest.centre})
+	var at: Variant = _core.position_of(id)
+	if at == null:
+		at = Vector3.ZERO
+	else:
+		geest.global_position = at - Vector3.UP * geest.centre_height
+	ctx.bus.emit(&"mob.spawned", {"id": id, "kind": kind, "pos": at})
 
 
 func _on_despawn(id: int) -> void:
 	var geest: Geest = _geesten.get(id)
-	_geesten.erase(id)
-	_cache_dirty = true
+	_forget(id)
 	if geest != null and not geest.ending:
 		geest.queue_free()
 
 
 func _refresh(id: int, data: Dictionary) -> Dictionary:
-	var geest: Geest = _geesten.get(id)
-	if geest == null:
+	var now: PackedFloat64Array = _core.state_of(id)
+	if now.is_empty():
 		return data
 	var fresh := data.duplicate()
-	fresh["d"] = geest.d
-	fresh["o"] = geest.o
-	fresh["hp"] = geest.hp
-	fresh["a"] = geest.act
-	fresh["st"] = geest.stray
-	fresh["b"] = geest.burden
+	fresh["d"] = now[0]
+	fresh["o"] = now[1]
+	fresh["hp"] = now[2]
+	fresh["a"] = ACTS[int(now[3])]
+	fresh["st"] = Vector3(now[4], now[5], now[6])
+	fresh["b"] = int(now[7])
 	return fresh
 
 
 func _on_fx(_sender: int, payload: Variant) -> void:
 	for entry: Array in payload:
-		if int(entry[0]) >= FX_BLOCKED:
-			_hear(entry)
-			continue
-		var geest: Geest = _geesten.get(int(entry[1]))
-		if geest == null:
-			continue
-		if int(entry[0]) == FX_HIT:
-			geest.hp = float(entry[5])
-			geest.hit_fx(float(entry[2]))
-			ctx.bus.emit(&"mob.hit", {
-				"id": geest.id, "kind": geest.soort.id, "pos": geest.centre, "amount": float(entry[2]),
-				"by": int(entry[3]), "source": StringName(entry[4]), "left": geest.hp,
-			})
-		elif int(entry[0]) == FX_STRUCK:
-			_tell_struck(geest, entry)
-		else:
-			ctx.bus.emit(&"mob.pushed", {"id": geest.id, "pos": geest.centre, "metres": float(entry[2])})
+		var pos := Vector3.ZERO
+		if int(entry[0]) < FX_ARC:
+			var id := int(entry[1])
+			var here: Variant = _core.shield_position_of(id) if int(entry[0]) == FX_BLOCKED else _core.position_of(id)
+			if here == null:
+				continue
+			pos = here
+			if int(entry[0]) == FX_HIT:
+				_core.wound(id, float(entry[5]))
+		_hear(entry, pos)
 
 
 func _on_impact(_sender: int, payload: Variant) -> void:
@@ -1238,26 +829,27 @@ func _on_impact(_sender: int, payload: Variant) -> void:
 
 
 func _on_end(_sender: int, payload: Variant) -> void:
-	var geest: Geest = _geesten.get(int(payload[0]))
+	var id := int(payload[0])
+	var geest: Geest = _geesten.get(id)
 	if geest == null:
 		return
-	_geesten.erase(geest.id)
-	_cache_dirty = true
-	if int(payload[1]) == END_DIED:
-		geest.hp = 0.0
-	_announce_end(geest, int(payload[1]), int(payload[2]), StringName(payload[3]))
+	var here: Variant = _core.position_of(id)
+	_forget(id)
+	_announce_end(geest, int(payload[1]), int(payload[2]), StringName(payload[3]), here if here != null else geest.global_position)
 
 
-func _announce_end(geest: Geest, how: int, by: int, source: StringName) -> void:
+func _announce_end(geest: Geest, how: int, by: int, source: StringName, pos: Vector3) -> void:
+	# Drawn a fraction of a tick behind; go where it really is before going.
+	geest.global_position = pos - Vector3.UP * geest.centre_height
 	if how == END_DIED:
 		ctx.bus.emit(&"mob.died", {
-			"id": geest.id, "kind": geest.soort.id, "pos": geest.centre,
+			"id": geest.id, "kind": geest.soort.id, "pos": pos,
 			"by": by, "source": source, "reward": geest.soort.reward,
 		})
 		geest.die_fx()
 	else:
 		ctx.bus.emit(&"mob.leaked", {
-			"id": geest.id, "kind": geest.soort.id, "pos": geest.centre, "steals": geest.soort.steals,
+			"id": geest.id, "kind": geest.soort.id, "pos": pos, "steals": geest.soort.steals,
 		})
 		geest.leak_fx(_prize() if geest.visuals else null)
 
@@ -1282,54 +874,52 @@ func _on_arena_loaded(_data: Dictionary) -> void:
 
 func _on_struck(data: Dictionary) -> void:
 	if ctx.net.is_host():
-		var ball := int(data.get("ball", -1))
-		_striker[ball] = int(data.get("peer", 0))
-		_armed[ball] = true
-		_spent.erase(ball)
-		_chains.erase(ball)
+		_core.struck(int(data.get("ball", -1)), int(data.get("peer", 0)))
 
 
 func _on_landed(data: Dictionary) -> void:
-	if not ctx.net.is_host():
+	var ball := int(data.get("ball", -1))
+	if not ctx.net.is_host() or not _core.armed(ball):
 		return
 	var velocity: Vector3 = data.get("vel", Vector3.ZERO)
 	var smak := float(data.get("mass", default_ball_mass)) * velocity.length()
-	_first_touch(int(data.get("ball", -1)), data.get("pos", Vector3.ZERO), smak)
+	_know(_core.striker_of(ball))
+	_tell(_core.landed(ball, data.get("pos", Vector3.ZERO), smak, float(_boost(ball)["impact"])))
 
 
 func _on_reset(_data: Dictionary) -> void:
 	clear()
-	_striker.clear()
-	_armed.clear()
-	_spent.clear()
-	_chains.clear()
-	_cooldown.clear()
+	_core.forget_balls()
 
 
 func _find_pads() -> void:
+	for pad in _pads:
+		if is_instance_valid(pad):
+			pad.laid.disconnect(_on_pad_moved)
+			pad.curve_changed.disconnect(_on_pad_moved)
 	_pads.clear()
+	_pads_moved = true
 	var arena := ctx.service(&"arena")
 	if arena == null or not arena.has_method("markers"):
 		return
 	for node: Variant in arena.markers(&"pad"):
-		if node is Node and node.has_method("point_at"):
+		if node is Pad:
 			_pads.append(node)
-	_pads.sort_custom(func(a: Node, b: Node) -> bool: return int(a.get("lane")) < int(b.get("lane")))
-	for id: int in _geesten:
-		var geest: Geest = _geesten[id]
-		if geest.pad == null or not is_instance_valid(geest.pad):
-			geest.pad = _pad(geest.lane)
-
-
-func _pad(lane: int) -> Node:
+	_pads.sort_custom(func(a: Pad, b: Pad) -> bool: return a.lane < b.lane)
 	for pad in _pads:
-		if not is_instance_valid(pad):
-			_find_pads()
-			break
-	if _pads.is_empty():
+		pad.laid.connect(_on_pad_moved)
+		pad.curve_changed.connect(_on_pad_moved)
+
+
+func _on_pad_moved() -> void:
+	_pads_moved = true
+
+
+func _pad(lane: int) -> Pad:
+	if _pads.is_empty() or not _pads.all(is_instance_valid):
 		_find_pads()
 	for pad in _pads:
-		if int(pad.get("lane")) == lane:
+		if pad.lane == lane:
 			return pad
 	return _pads[0] if not _pads.is_empty() else null
 
@@ -1338,61 +928,12 @@ func _pad(lane: int) -> Node:
 
 func _encode() -> Array:
 	var packets: Array = []
-	var buffer := StreamPeerBuffer.new()
-	var count := 0
-	for id: int in _geesten:
-		var geest: Geest = _geesten[id]
-		buffer.put_u32(id)
-		buffer.put_float(geest.d)
-		buffer.put_16(int(clampf(geest.o * 1000.0, -32000.0, 32000.0)))
-		buffer.put_float(geest.hp)
-		var strays := not geest.stray.is_zero_approx()
-		var flags := FLAG_COLD if geest.cold else 0
-		flags |= FLAG_WARDED if geest.warded else 0
-		flags |= FLAG_BURNING if geest.burning else 0
-		flags |= FLAG_STRAYS if strays else 0
-		flags |= FLAG_FACES if geest.faces else 0
-		buffer.put_u8(flags)
-		buffer.put_u8(ACTS.find(geest.act) | geest.burden << 5)
-		if strays:
-			for part in 3:
-				buffer.put_16(int(clampf(geest.stray[part] * 500.0, -32000.0, 32000.0)))
-		if geest.faces:
-			buffer.put_u8(int(wrapf(geest.face_yaw, 0.0, TAU) / TAU * 255.0))
-		count += 1
-		if count == PER_PACKET:
-			packets.append(buffer.data_array)
-			buffer = StreamPeerBuffer.new()
-			count = 0
-	if count > 0:
-		packets.append(buffer.data_array)
+	var bytes: PackedByteArray = _core.packet(0)
+	while not bytes.is_empty():
+		packets.append(bytes)
+		bytes = _core.packet(packets.size())
 	return packets
 
 
 func _decode(bytes: PackedByteArray, host_tick: int) -> void:
-	var buffer := StreamPeerBuffer.new()
-	buffer.data_array = bytes
-	while buffer.get_available_bytes() >= 16:
-		var id := buffer.get_u32()
-		var at_d := buffer.get_float()
-		var at_o := buffer.get_16() / 1000.0
-		var health := buffer.get_float()
-		var flags := buffer.get_u8()
-		var doing := buffer.get_u8()
-		var strays := Vector3.ZERO
-		if flags & FLAG_STRAYS:
-			for part in 3:
-				strays[part] = buffer.get_16() / 500.0
-		var looks := buffer.get_u8() / 255.0 * TAU if flags & FLAG_FACES else 0.0
-		var geest: Geest = _geesten.get(id)
-		if geest == null:
-			continue
-		geest.push_sample(float(host_tick), at_d, at_o, strays)
-		geest.hp = health
-		geest.cold = (flags & FLAG_COLD) != 0
-		geest.warded = (flags & FLAG_WARDED) != 0
-		geest.burning = (flags & FLAG_BURNING) != 0
-		geest.faces = (flags & FLAG_FACES) != 0
-		geest.face_yaw = looks
-		geest.act = ACTS[mini(doing & 31, ACTS.size() - 1)]
-		geest.burden = mini(doing >> 5, STOFFEN.size() - 1)
+	_core.receive(bytes, float(host_tick))

@@ -164,11 +164,11 @@ func _kill_until(id: String, seconds: float) -> void:
 
 
 func _nest(index: int) -> int:
-	return int((_waves.get("_nests") as Array)[index].mob)
+	return _waves.targets()[index]["id"]
 
 
 func _is_nest(id: int) -> bool:
-	return (_waves.get("_nests") as Array).any(func(nest: Object) -> bool: return int(nest.get("mob")) == id)
+	return _waves.targets().any(func(nest: Dictionary) -> bool: return nest["id"] == id)
 
 
 func _is_far(towers: Object) -> bool:
@@ -176,9 +176,7 @@ func _is_far(towers: Object) -> bool:
 
 
 func _ground(at: Vector3) -> Vector3:
-	var hit := get_world_3d().direct_space_state.intersect_ray(
-			PhysicsRayQueryParameters3D.create(at + Vector3(0.011, 3.0, 0.007), at + Vector3(0.011, -6.0, 0.007), 1))
-	return hit.get("position", at)
+	return ctx.physics.ray(at + Vector3(0.011, 3.0, 0.007), at + Vector3(0.011, -6.0, 0.007)).get("position", at)
 
 
 func _wait(seconds: float) -> void:

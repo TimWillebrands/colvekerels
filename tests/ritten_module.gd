@@ -46,7 +46,7 @@ var _brain := Brain.new()
 var _structures: Object
 var _kolvers: Object
 var _mods: Object
-var _me: CharacterBody3D
+var _me: SUCC
 var _line: Tokkelbaan
 var _plank: Springplank
 var _gravity := 18.0

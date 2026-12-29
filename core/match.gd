@@ -7,6 +7,7 @@ extends Node3D
 
 const Context = preload("res://core/context.gd")
 const GameModule = preload("res://core/module.gd")
+const Natuur = preload("res://core/natuur.gd")
 
 ## What this ruleset is for. Shown nowhere yet; it is a note to ourselves.
 @export_multiline var description := ""
@@ -30,6 +31,11 @@ func attach(context: Context, extras: Array = []) -> void:
 	_play_mode = process_mode
 	process_mode = Node.PROCESS_MODE_DISABLED
 	ctx = context
+	# First in the tree, so it sees everything solid come in.
+	ctx.physics = Natuur.new()
+	ctx.physics.is_host = ctx.net.is_host()
+	add_child(ctx.physics)
+	move_child(ctx.physics, 0)
 	for extra: Variant in extras:
 		_add_extra(str(extra))
 	for child in get_children():

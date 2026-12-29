@@ -1,39 +1,54 @@
 extends Node
-## Rigid bodies simulated by the host and mirrored on clients as interpolated
-## puppets. A module supplies one factory and adds this node as a child;
-## spawning, late-join replay, snapshots and interpolation are handled here.
+## Things that fall and roll, simulated by the host and mirrored on clients as
+## interpolated puppets. A module supplies one factory and adds this node as a
+## child; spawning, late-join replay, snapshots and interpolation are handled here.
 ##
-## The same scene is used on every peer. On the host it simulates; on a
-## client it is frozen, stripped of collision and moved along its track.
+## The scene of such a thing is a RigidBody3D, for the editor: its mass, shapes and
+## damping count. In the game it is only a picture, on every peer. The host moves
+## it as `ctx.physics` says (core/natuur.gd), a client along its track.
 ##
 ## Awake bodies are streamed. A body that falls asleep gets one reliable
 ## "rest" event, so clients settle on the exact resting place.
 
+const Context = preload("res://core/context.gd")
 const Net = preload("res://core/net/net.gd")
+const Natuur = preload("res://core/natuur.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const Track = preload("res://core/net/track.gd")
 
 const BODIES_PER_PACKET := 40
 const DELAY_TICKS := 6.0  # clients draw this far in the past
 
-## id -> Node3D. Simulated on the host, a puppet on clients.
+## On every peer: this one is there now, or no more.
+signal came(id: int, node: Node3D)
+signal went(id: int)
+
+## id -> Node3D.
 var bodies: Dictionary = {}
 
 var _net: Net
+var _physics: Natuur
 var _set: ReplicatedSet
 var _parent: Node
 var _make: Callable
 var _with_rotation := false
 var _tracks: Dictionary = {}  # client: id -> Track
+var _movers: Dictionary[int, int] = {}  # host: id -> its number in the physics
+var _ids: Dictionary[int, int] = {}     # and back
+var _rows: Dictionary[int, int] = {}    # host: id -> where its numbers begin in _physics.movers
 var _awake: Dictionary = {}   # host: id -> bool
 var _rest_event: StringName
 
 
 ## make(id, data) -> Node3D runs on every peer; return a RigidBody3D for
 ## something that should move. Spawn data may hold "pos", "rot" (Quaternion)
-## and "vel".
-func configure(net: Net, parent: Node, set_name: StringName, make: Callable, hz: float, with_rotation: bool) -> void:
+## and "vel", which is only for clients: how it moves until the host's first
+## snapshot. On the host the module gives it its velocity.
+func configure(ctx: Context, parent: Node, set_name: StringName, make: Callable, hz: float, with_rotation: bool) -> void:
+	var net := ctx.net
 	_net = net
+	_physics = ctx.physics
+	_physics.ticked.connect(_on_ticked)
 	_parent = parent
 	_make = make
 	_with_rotation = with_rotation
@@ -63,6 +78,11 @@ func body(id: int) -> Node3D:
 	return bodies.get(id) as Node3D
 
 
+## Host: the number of this one in the physics, or -1.
+func mover(id: int) -> int:
+	return _movers.get(id, -1)
+
+
 func position_of(id: int) -> Variant:
 	var node := body(id)
 	if node == null:
@@ -78,15 +98,7 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	var rotation: Quaternion = data.get("rot", Quaternion.IDENTITY)
 	var velocity: Vector3 = data.get("vel", Vector3.ZERO)
 	var rigid := node as RigidBody3D
-	if _net.is_host():
-		if rigid != null:
-			rigid.linear_velocity = velocity
-	else:
-		if rigid != null:
-			rigid.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
-			rigid.freeze = true
-			rigid.collision_layer = 0
-			rigid.collision_mask = 0
+	if not _net.is_host():
 		# Placed every frame from the track, so not by the engine's interpolation.
 		node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		var track := Track.new()
@@ -96,6 +108,11 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 	node.quaternion = rotation
 	bodies[id] = node
 	_parent.add_child(node)
+	if _net.is_host() and rigid != null:
+		var number := _physics.mover(rigid)
+		_movers[id] = number
+		_ids[number] = id
+	came.emit(id, node)
 
 
 func _on_despawn(id: int) -> void:
@@ -105,16 +122,43 @@ func _on_despawn(id: int) -> void:
 	bodies.erase(id)
 	_tracks.erase(id)
 	_awake.erase(id)
+	_rows.erase(id)
+	if _movers.has(id):
+		_physics.remove_mover(_movers[id])
+		_ids.erase(_movers[id])
+		_movers.erase(id)
+	went.emit(id)
+
+
+## Host: everything moved.
+func _on_ticked(_events: PackedFloat64Array) -> void:
+	var row := _physics.movers
+	for k in range(0, row.size(), Natuur.WIDTH):
+		var id: int = _ids.get(int(row[k]), -1)
+		if id < 0:
+			continue
+		_rows[id] = k
+		if row[k + 14] > 0.0 or _awake.get(id, true):
+			var node: Node3D = bodies[id]
+			node.position = Vector3(row[k + 1], row[k + 2], row[k + 3])
+			node.quaternion = Quaternion(row[k + 4], row[k + 5], row[k + 6], row[k + 7])
+
+
+## Host: its velocity after the last tick; nothing when it sleeps.
+func _velocity(id: int) -> Vector3:
+	var k: int = _rows[id]
+	var row := _physics.movers
+	return Vector3(row[k + 8], row[k + 9], row[k + 10]) if row[k + 14] > 0.0 else Vector3.ZERO
 
 
 func _refresh(id: int, data: Dictionary) -> Dictionary:
-	var rigid := bodies.get(id) as RigidBody3D
-	if rigid == null:
+	if not _rows.has(id):
 		return data
+	var node := body(id)
 	var fresh := data.duplicate()
-	fresh["pos"] = rigid.global_position
-	fresh["rot"] = rigid.quaternion
-	fresh["vel"] = Vector3.ZERO if rigid.sleeping else rigid.linear_velocity
+	fresh["pos"] = node.global_position
+	fresh["rot"] = node.quaternion
+	fresh["vel"] = _velocity(id)
 	return fresh
 
 
@@ -123,26 +167,24 @@ func _encode() -> Array:
 	var buffer := StreamPeerBuffer.new()
 	var in_packet := 0
 	var rested: Array = []
-	for id: int in bodies:
-		var rigid := bodies[id] as RigidBody3D
-		if rigid == null:
-			continue
-		var awake := not rigid.sleeping
+	for id: int in _rows:
+		var node := body(id)
+		var awake := _physics.movers[_rows[id] + 14] > 0.0
 		var was_awake: bool = _awake.get(id, true)
 		_awake[id] = awake
 		if not awake:
 			if was_awake:
-				rested.append([id, rigid.global_position, rigid.quaternion])
+				rested.append([id, node.global_position, node.quaternion])
 			continue
 		buffer.put_u32(id)
-		_put_vector(buffer, rigid.global_position)
+		_put_vector(buffer, node.global_position)
 		if _with_rotation:
-			var q := rigid.quaternion
+			var q := node.quaternion
 			buffer.put_float(q.x)
 			buffer.put_float(q.y)
 			buffer.put_float(q.z)
 			buffer.put_float(q.w)
-		_put_vector(buffer, rigid.linear_velocity)
+		_put_vector(buffer, _velocity(id))
 		in_packet += 1
 		if in_packet == BODIES_PER_PACKET:
 			packets.append(buffer.data_array)

@@ -1,0 +1,106 @@
+; The director of a defence: waves of spirits come one after the other, with an
+; ebb between them. A wave is beaten when none of it is left; beat the last and
+; the match is won. The head of modules/golven/golven.gd explains the rules of
+; the game, regie.slarp what a match is.
+;
+; After a SPAWN the host makes that spirit and says with `born!` which one it is.
+(include "regie.slarp")
+
+(defmodule Golven
+  (use Basis Regie)
+  (private its its! own-rule begin! cleared! forget!)
+
+  ; Exports of golven.gd with the same names.
+  (defrow Pace eb_seconds wave_bonus_base wave_bonus_per_wave)
+  (list-of Ids Int)
+  (deftype Defence [
+    pace Pace
+    wave Int                          ; from 1: the wave that runs, or the next
+    alive (Ptr Ids.List)])            ; its spirits that are out
+
+  (defmacro its [m f] `@(%(Symbol.concat 'Defence. f) (Match.own %m)))
+  (defmacro its! [m f x] `(%(Symbol.concat 'Defence.set- f '!) (Match.own %m) %x))
+  (defmacro own-rule [m f] `@(%(Symbol.concat 'Pace. f) (Defence.pace (Match.own %m))))
+
+  (sig create (Fn [] (Ptr (Match Defence))))
+  (defn create [] (Regie.make (Defence.init (Pace.init 0.0 0.0 0.0) 1 (Ids.make 64))))
+  (sig destroy (Fn [(Ptr (Match Defence))] Unit))
+  (defn destroy [p] (let [match (Pointer.get p 0) m &match] (do (Ids.free (its m alive)) (Regie.free p))))
+
+  (sig pace-names (Fn [(Ref (Match Defence))] (Ptr Byte)))
+  (defn pace-names [m] (Pace.names))
+  (sig set-pace! (Fn [(Ref (Match Defence)) (Ptr Float64) Int] Bool))
+  (defn set-pace! [m row count] (if (= count (Pace.field-count)) (do (its! m pace (Pace.read row)) true) false))
+
+  ; --- the match, on the host ------------------------------------------------
+
+  (sig begin! (Fn [(Ref (Match Defence))] Unit))
+  (defn begin! [m]
+    (when (<= (its m wave) (Waves.length (of m waves)))
+      (do (Dues.clear! (of m schedule)) (Ids.clear! (its m alive))
+          (of! m clock 0.0) (of! m flawless true)
+          (plan! m (- (its m wave) 1) -1.0 1.0)
+          (turn! m FLOOD 0.0))))
+  ; A player asks for the next wave: begins the match, or calls the flood early.
+  (sig next! (Fn [(Ref (Match Defence))] (Ptr Numbers.List)))
+  (defn next! [m]
+    (telling m
+      (let [bonus (early-bonus m)]
+        (when (or (= (of m phase) WAITS) (= (of m phase) EBB)) (do (begin! m) (pay-early! m bonus))))))
+  ; Starts over after winning or losing, with this many lives.
+  (sig restart! (Fn [(Ref (Match Defence)) Int] (Ptr Numbers.List)))
+  (defn restart! [m lives] (telling m (when (start-over! m lives) (its! m wave 1))))
+
+  (sig cleared! (Fn [(Ref (Match Defence))] Unit))
+  (defn cleared! [m]
+    (let [wave (its m wave) count (Waves.length (of m waves))]
+      (do (tell! m PAY (+ (own-rule m wave_bonus_base) (* (own-rule m wave_bonus_per_wave) (cast Float64 wave))) 0.0 0.0)
+          (tell! m CLEARED (cast Float64 wave) (cast Float64 count) (yes (of m flawless)))
+          (if (>= wave count)
+            (turn! m WON 0.0)
+            (do (its! m wave (+ wave 1)) (turn! m EBB (own-rule m eb_seconds)))))))
+  (sig step! (Fn [(Ref (Match Defence)) Float64] (Ptr Numbers.List)))
+  (defn step! [m dt]
+    (telling m
+      (cond (= (of m phase) EBB) (do (wait! m dt) (when (<= (of m seconds) 0.0) (begin! m)))
+            (= (of m phase) FLOOD)
+              (do (of! m clock (+ (of m clock) dt))
+                  ; not in the tick of the last SPAWN: its `born!` has yet to follow
+                  (when (all (= (send-due! m) 0) (= (to-come m) 0) (= (Ids.length (its m alive)) 0)) (cleared! m)))
+            ())))
+  (sig born! (Fn [(Ref (Match Defence)) Int] Unit))
+  (defn born! [m id] (Ids.push! (its m alive) id))
+  (sig forget! (Fn [(Ref (Match Defence)) Int] Unit))
+  (defn forget! [m id]
+    (let [l (its m alive) i 0]
+      (while (< i (Ids.length l)) (if (= (Ids.at l i) id) (Ids.cut! l i) (set! i (+ i 1))))))
+  (sig died! (Fn [(Ref (Match Defence)) Int] (Ptr Numbers.List)))
+  (defn died! [m id] (telling m (forget! m id)))
+  (sig leaked! (Fn [(Ref (Match Defence)) Int Int] (Ptr Numbers.List)))
+  (defn leaked! [m id steals] (telling m (forget! m id) (lose! m steals)))
+  ; Forgets every spirit but these: a wave does not wait for one that went
+  ; without a word.
+  (sig keep! (Fn [(Ref (Match Defence)) (Ptr Float64) Int] Unit))
+  (defn keep! [m ids count]
+    (let [l (its m alive) i 0]
+      (while (< i (Ids.length l))
+        (let [id (cast Float64 (Ids.at l i)) there false]
+          (do (for [n 0 count] (when (= (Pointer.get ids n) id) (set! there true)))
+              (if there (set! i (+ i 1)) (Ids.cut! l i)))))))
+
+  ; --- questions, and the state for the other peers --------------------------
+
+  (sig wave-now (Fn [(Ref (Match Defence))] Int))
+  (defn wave-now [m] (its m wave))
+  ; What the next wave brings.
+  (sig preview (Fn [(Ref (Match Defence))] (Ptr Numbers.List)))
+  (defn preview [m]
+    (let [phase (of m phase)]
+      (preview-of m (cond (= phase FLOOD) (its m wave) (or (= phase WON) (= phase LOST)) 0 (- (its m wave) 1)))))
+  (sig state-of (Fn [(Ref (Match Defence))] (Ptr Numbers.List)))
+  (defn state-of [m] (let [l (write-state m)] (do (Numbers.push! l (cast Float64 (its m wave))) l)))
+  (sig receive! (Fn [(Ref (Match Defence)) (Ptr Float64) Int] Bool))
+  (defn receive! [m row count]
+    (if (/= count (+ STATE-WIDTH 1))
+      false
+      (do (read-state! m row) (its! m wave (cast Int (Pointer.get row STATE-WIDTH))) true))))
