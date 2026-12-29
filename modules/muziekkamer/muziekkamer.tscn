@@ -17,6 +17,7 @@
 [ext_resource type="Script" path="res://modules/muziekkamer/notenbalk.gd" id="14_balk"]
 [ext_resource type="Shader" path="res://modules/muziekkamer/inkt.gdshader" id="15_inkt"]
 [ext_resource type="Texture2D" path="res://sfeer/papier/beelden/perkament.png" id="16_perkament"]
+[ext_resource type="PackedScene" path="res://modules/muziekkamer/babbelblad.tscn" id="17_babbel"]
 
 [sub_resource type="Gradient" id="Lucht_verloop"]
 offsets = PackedFloat32Array(0, 0.65, 1)
@@ -158,6 +159,15 @@ size_flags_vertical = 4
 theme_type_variation = &"Keuze"
 toggle_mode = true
 text = "Partituur"
+
+[node name="NaarBabbel" type="Button" parent="Scherm/Kamer/Vel/Lijst/Kopregel"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(190, 52)
+size_flags_vertical = 4
+theme_type_variation = &"Keuze"
+toggle_mode = true
+text = "Babbel"
 
 [node name="Terug" type="Button" parent="Scherm/Kamer/Vel/Lijst/Kopregel"]
 unique_name_in_owner = true
@@ -822,3 +832,8 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
+
+[node name="Babbelblad" parent="Scherm/Kamer/Vel/Lijst" instance=ExtResource("17_babbel")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2

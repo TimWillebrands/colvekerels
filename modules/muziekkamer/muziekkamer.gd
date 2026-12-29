@@ -7,6 +7,8 @@ extends "res://core/module.gd"
 ##
 ## The button Partituur turns the sheet over: the sliders in one row, and under
 ## them the music as a score that is written while it plays (partituur.gd).
+## The button Babbel turns to a third side, where the orchestra talks
+## (babbelblad.gd).
 ##
 ## The layout and the words are muziekkamer.tscn, the look is
 ## sfeer/papier/thema.tres with muziekkamer_thema.tres over it. The matches it
@@ -15,13 +17,16 @@ extends "res://core/module.gd"
 ##
 ## Uses service "music" (see modules/muziek/muziek.gd). Without it, without a
 ## track, or when it has nothing to play on, the sheet says so and only the way
-## back works.
+## back works, and the babble side where there is a service: it writes along
+## in silence.
 ## Bus: emits "match.reset", "waves.phase", "waves.lost", "waves.cleared",
 ## "mob.spawned", "mob.died", "mob.leaked", "progress.levelup", "tower.built"
 ## and "treasury.picked", as the modules of a real match do. So it does not
 ## belong in a ruleset that has those.
-## Input: Esc goes back from the score, and else to the start menu.
+## Input: Esc goes back from the score and the babble side, and else to the
+## start menu.
 
+const Babbelblad = preload("res://modules/muziekkamer/babbelblad.gd")
 const Toets = preload("res://sfeer/papier/toets.gd")
 const Klavier = preload("res://modules/muziekkamer/klavier.gd")
 const Naspeler = preload("res://modules/muziekkamer/naspeler.gd")
@@ -86,6 +91,7 @@ var _part_names := PackedStringArray()
 @onready var _beats: Tellamp = %Tellamp
 @onready var _keys: Klavier = %Klavier
 @onready var _score: Partituur = %Partituur
+@onready var _babble: Babbelblad = %Babbelblad
 @onready var _part_list: Container = %Partijlijst
 @onready var _instrument_list: Container = %Instrumentlijst
 @onready var _match_list: Container = %Wedstrijden
@@ -103,6 +109,11 @@ func _module_start() -> void:
 	_list_tracks()
 	_list_matches()
 	_list_instruments([])
+	var can_play: bool = _music != null and _music.available()
+	if Babbelblad.can_babble(_music):
+		_babble.set_up(_music, _tracks if can_play else [])
+	else:
+		(%NaarBabbel as Button).disabled = true
 	var trouble := ""
 	if _music == null:
 		trouble = no_module_text
@@ -122,6 +133,8 @@ func _module_start() -> void:
 func _module_teardown() -> void:
 	set_process(false)
 	_naspeler.stop()
+	if _music != null and is_instance_valid(_music):
+		_babble.hush()
 	if _music != null and is_instance_valid(_music) and _music.is_connected(&"bar_started", _on_bar):
 		_music.disconnect(&"bar_started", _on_bar)
 		_music.set_score(false)
@@ -135,7 +148,9 @@ func _process(delta: float) -> void:
 	if _hand:
 		_drive()
 	_score.heard = _music.heard()
-	_show(_music.state())
+	var now: Dictionary = _music.state()
+	_show(now)
+	_babble.show_music(now)
 
 
 func _input(event: InputEvent) -> void:
@@ -143,6 +158,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if (%NaarPartituur as Button).button_pressed:
 			(%NaarPartituur as Button).button_pressed = false
+		elif (%NaarBabbel as Button).button_pressed:
+			(%NaarBabbel as Button).button_pressed = false
+			(%NaarBabbel as Button).grab_focus()
 		else:
 			ctx.leave()
 
@@ -153,6 +171,9 @@ func _wire() -> void:
 	_on_press(%Terug, ctx.leave)
 	Toets.on_button(%Terug, &"ui_cancel")
 	(%NaarPartituur as Button).toggled.connect(_turn_over)
+	(%NaarBabbel as Button).toggled.connect(_turn_to_babble)
+	_babble.track_wanted.connect(_play_under)
+	_babble.silence_wanted.connect(_stop)
 	_score.pressed.connect(func() -> void:
 		if not _music.state()["playing"]:
 			_play())
@@ -296,10 +317,32 @@ func _audition(midi: int) -> void:
 		_music.audition(_instrument, midi, audition_velocity, audition_seconds)
 
 
-# --- the score ---------------------------------------------------------------
+# --- the other sides ---------------------------------------------------------
+
+## Between the sheet with everything on it and the side that talks.
+func _turn_to_babble(to_babble: bool) -> void:
+	if to_babble:
+		(%NaarPartituur as Button).button_pressed = false
+	(%Kolommen as Control).visible = not to_babble
+	if to_babble:
+		_babble.open()
+	else:
+		_babble.shut()
+
+
+## The babble side asks for a track, which is then the one of this sheet too.
+func _play_under(id: StringName) -> void:
+	for index in _tracks.size():
+		if _tracks[index]["id"] == id:
+			(%Stukken.get_child(index) as Button).button_pressed = true
+	_choose_track(id)
+	_play()
+
 
 ## Between the sheet with everything on it and the score.
 func _turn_over(to_score: bool) -> void:
+	if to_score:
+		(%NaarBabbel as Button).button_pressed = false
 	(%Links as Control).visible = not to_score
 	for panel: Control in (%Muziekpapier as Control).get_parent().get_children():
 		if panel != %Muziekpapier and not panel.is_ancestor_of(_progress):

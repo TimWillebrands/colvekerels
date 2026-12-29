@@ -10,7 +10,10 @@ extends "res://core/module.gd"
 ## the test holds the game back to about the pace of the wall clock.
 ##
 ##   --muziekkamer-stil    the same room without anything to play on (leave
-##                         out --muziek-zonder-beeld): it must say so
+##                         out --muziek-zonder-beeld): it must say so, and
+##                         the babble side must write along all the same
+##   --muziekkamer-zonder  the room without the module muziek (another
+##                         ruleset, with the room in --with)
 ##   --muziekkamer-shots=DIR (in a window, under xvfb-run): walks through the
 ##                         room and saves DIR/NN_name.png
 ##
@@ -55,6 +58,8 @@ func _module_start() -> void:
 		await _shots(str(ctx.args["muziekkamer-shots"]))
 	elif ctx.args.has("muziekkamer-stil"):
 		await _silent()
+	elif ctx.args.has("muziekkamer-zonder"):
+		await _without()
 	else:
 		await _play_room()
 	_finish()
@@ -161,6 +166,7 @@ func _play_room() -> void:
 	await _check_score()
 	await _check_matches()
 	await _check_drum()
+	await _check_babble()
 
 	# The way back.
 	_press("Terug")
@@ -299,6 +305,132 @@ func _check_drum() -> void:
 	_press_in("Stukken", "Kamerproef")
 
 
+## The side that talks: types with real key events, says it, and reads what the
+## pen wrote down.
+func _check_babble() -> void:
+	var was_left := _left
+	_turn("NaarBabbel", true)
+	_check(_babble().visible and not (_node("Kolommen") as Control).visible, "Babbel does not turn the sheet")
+	_check((_in_babble("Tekst") as Control).has_focus(), "the text has no focus when the side opens")
+
+	# Typing goes into the text, and nowhere else.
+	var field := _in_babble("Tekst") as TextEdit
+	field.select_all()
+	for letter in "Dag Jan, waar is de bal?":
+		await _key(OS.find_keycode_from_string(letter.to_upper()), letter)
+	_check(field.text == "Dag Jan, waar is de bal?", "typed '%s'" % field.text)
+	_check(_babble().visible and not _now()["playing"], "a typed letter worked the room")
+
+	# Ctrl+Enter says it: it comes on, gets further, and ends.
+	await _key(KEY_ENTER, "", true)
+	_check(field.text == "Dag Jan, waar is de bal?", "Ctrl+Enter typed something: '%s'" % field.text)
+	_check(_babble().call(&"is_talking"), "Ctrl+Enter says nothing")
+	_check(await _until(func() -> bool: return _written().length() >= 5, 10.0), "nothing is written while it talks")
+	var early := _written()
+	_check(field.text.begins_with(early) and early != field.text, "halfway the sheet reads '%s'" % early)
+	_check(await _until(func() -> bool: return not _babble().call(&"is_talking"), 20.0), "the utterance does not end")
+	_check(_written() == field.text, "at the end the sheet reads '%s'" % _written())
+
+	# Hush breaks it off, and leaves what was written.
+	var lines_before := _lines().size()
+	_push(_in_babble("Zeg") as Button, "Zeg")
+	_check(await _until(func() -> bool: return _lines().size() > lines_before, 10.0), "a second utterance begins no line of its own")
+	await _seconds(0.3)
+	_push(_in_babble("Zwijg") as Button, "Zwijg")
+	_check(not _babble().call(&"is_talking"), "Zwijg does not hush")
+	var hushed := _written()
+	await _seconds(0.6)
+	_check(_written() == hushed and hushed.length() < 2 * field.text.length(), "after Zwijg the pen goes on: '%s'" % _written())
+
+	# Nothing to say.
+	_type("  ")
+	_push(_in_babble("Zeg") as Button, "Zeg")
+	_check(not _babble().call(&"is_talking"), "two spaces are said")
+	_check((_in_babble("Hint") as Label).text == _babble().get(&"nothing_text"), "the sheet does not say that there is nothing to say")
+
+	# Two voices, by turns, each on a line of its own; a track goes on under it, and changes.
+	_push(_in_babble("Samen") as Button, "Samen")
+	_type("Ja?\n\nNee!\nToch.")
+	var from := _lines().size()
+	_push(_in_babble("Zeg") as Button, "Zeg")
+	_push(_in_babble("Eronder").get_child(1) as Button, "the first track")
+	_check(await _until(func() -> bool: return _now()["playing"], 15.0), "the track under it does not play")
+	_push(_in_babble("Eronder").get_child(2) as Button, "the second track")
+	_check(_babble().call(&"is_talking"), "another track breaks off the talk")
+	_check(await _until(func() -> bool: return not _babble().call(&"is_talking"), 30.0), "the dialogue does not end")
+	await _seconds(1.5)
+	var paper := (_in_babble("Papier") as Control).get_global_rect()
+	_check(_lines().size() > 4 and (_lines()[-1] as Control).get_global_rect().end.y <= paper.end.y + 1.0,
+			"the last line is out of sight: %s below %s" % [(_lines()[-1] as Control).get_global_rect(), paper])
+	var voices := _lines().slice(from).map(func(line: Node) -> String: return str(line.get(&"heading")))
+	_check(voices.size() == 3 and voices[0] == voices[2] and voices[0] != voices[1], "the turns are of %s" % [voices])
+	var second: String = str(_music.track_list()[1]["id"])
+	_check(str(_now()["track"]) == second, "under it plays '%s'" % _now()["track"])
+	_check(_button_with("Stukken", str(_music.track_list()[1]["title"])).button_pressed, "the front does not know which track plays")
+	_push(_in_babble("Eronder").get_child(0) as Button, "Stilte")
+	_check(not _now()["playing"], "Stilte does not stop the music")
+
+	# A very long text keeps the sheet within bounds.
+	_push(_in_babble("Alleen") as Button, "Alleen")
+	_type("Een heel lang verhaal over het veen, de kerels en de bal. ".repeat(60))
+	_push(_in_babble("Zeg") as Button, "Zeg")
+	await _seconds(1.0)
+	_check(_babble().call(&"is_talking"), "a long text is not said")
+
+	# To the score and back: nobody talks on behind the sheet. Then Esc, from the text.
+	_turn("NaarPartituur", true)
+	_check(not _babble().visible and not _babble().call(&"is_talking"), "the talk goes on behind the score")
+	_check((_node("Kolommen") as Control).visible and not (_node("NaarBabbel") as Button).button_pressed, "two sides are up at once")
+	_turn("NaarBabbel", true)
+	_check(_babble().visible and not (_node("NaarPartituur") as Button).button_pressed, "Babbel does not come up from the score")
+	await _key(KEY_ESCAPE)
+	_check(not _babble().visible and (_node("Kolommen") as Control).visible, "Esc does not turn the sheet back")
+	_check((_node("Links") as Control).visible and not (_node("Muziekpapier") as Control).visible, "the front is not whole after Esc")
+	_check(_left == was_left, "Esc from the babble side leaves the room")
+
+
+func _babble() -> Control:
+	return _node("Babbelblad") as Control
+
+
+func _in_babble(unique: String) -> Node:
+	return _babble().get_node("%" + unique)
+
+
+func _turn(button: String, on: bool) -> void:
+	(_node(button) as Button).button_pressed = on
+
+
+func _type(text: String) -> void:
+	(_in_babble("Tekst") as TextEdit).text = text
+
+
+func _lines() -> Array:
+	return _in_babble("Geschreven").get_children()
+
+
+## What the pen wrote since the last heading.
+func _written() -> String:
+	var out := ""
+	for line: Node in _lines():
+		if line.get(&"heading") != "":
+			out = ""
+		out += str(line.call(&"text"))
+	return out
+
+
+func _key(code: Key, letter := "", ctrl := false) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.unicode = letter.unicode_at(0) if letter != "" else 0
+		event.ctrl_pressed = ctrl
+		event.pressed = down
+		Input.parse_input_event(event)
+		await _frames(1)
+
+
 func _check_told(wedstrijd: Schijnwedstrijd) -> void:
 	var bus := Naspeler.Bus.new()
 	var told := {"out": 0, "leaked": 0, "left": wedstrijd.lives, "cleared": 0, "phases": []}
@@ -333,6 +465,26 @@ func _silent() -> void:
 	_check(not _music.available(), "there is music; leave out --muziek-zonder-beeld")
 	_check(_label("Bericht") == _room.get(&"no_sound_text"), "the sheet says '%s'" % _label("Bericht"))
 	_check((_node("Speel") as Button).disabled, "Speel can be pressed without music")
+	# Without sound the pen writes all the same.
+	_turn("NaarBabbel", true)
+	_check(not (_in_babble("Muziekvak") as Control).visible, "the babble side offers tracks that cannot play")
+	_type("Dag kerels, is er bier?")
+	_push(_in_babble("Zeg") as Button, "Zeg")
+	_check(_babble().call(&"is_talking"), "Zeg says nothing without sound")
+	_check(await _until(func() -> bool: return not _babble().call(&"is_talking"), 20.0), "without sound the utterance does not end")
+	_check(_written() == "Dag kerels, is er bier?", "without sound the sheet reads '%s'" % _written())
+	_turn("NaarBabbel", false)
+	_press("Terug")
+	_check(_left == 1, "Terug does not leave")
+
+
+## No module muziek at all: nothing to turn to, and the way back works.
+func _without() -> void:
+	await _frames(3)
+	_check(_music == null, "there is a service 'music'")
+	_check(_label("Bericht") == _room.get(&"no_module_text"), "the sheet says '%s'" % _label("Bericht"))
+	_check((_node("NaarBabbel") as Button).disabled, "Babbel can be pressed without the module muziek")
+	_check((_node("NaarPartituur") as Button).disabled, "Partituur can be pressed without the module muziek")
 	_press("Terug")
 	_check(_left == 1, "Terug does not leave")
 

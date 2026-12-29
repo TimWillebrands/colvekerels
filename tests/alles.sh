@@ -58,6 +58,8 @@ SPEELGOED="--ruleset=speelgoed --level=res://tests/smoke_baan.tscn"
 
 TESTS=(
 	"muziekkamer|$SOLO --ruleset=muziekkamer --muziek-zonder-beeld --with=test:res://tests/muziekkamer_module.gd"
+	"muziekkamer_stil|$SOLO --ruleset=muziekkamer --muziekkamer-stil --with=test:res://tests/muziekkamer_module.gd"
+	"muziekkamer_zonder|$SOLO $KAAL --muziekkamer-zonder --with=muziekkamer:res://modules/muziekkamer/muziekkamer.tscn --with=test:res://tests/muziekkamer_module.gd"
 	"muziek_net|tests/muziek_net.sh"
 	"wiron_spel|$SOLO --ruleset=wiron --with=wiron:res://tests/wiron_module.gd"
 	"korpshuis_terug|$SOLO --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd --korpshuis-alleen=terug"
