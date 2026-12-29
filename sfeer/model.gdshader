@@ -55,6 +55,10 @@ uniform float brush_size : hint_range(0.5, 12.0) = 3.5;
 // paint would swim.
 instance uniform float variation : hint_range(0.0, 0.3) = 0.0;
 
+// How limp it is in the wind of the hour: metres sideways for each metre up when
+// it blows 10 m/s. The importer sets it for plants. Only the lantern moves them.
+uniform float sway : hint_range(0.0, 1.0) = 0.0;
+
 group_uniforms lamp;
 // Lamp texels emit lamp_color * lamp_glow: windows and lantern glass.
 uniform vec3 lamp_color : source_color = vec3(1.0, 0.722, 0.290);

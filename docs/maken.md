@@ -138,13 +138,15 @@ For a match:
 | What the team must keep | The `Have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` (what a spirit is seen to carry off). Its child `Stukken` holds one node for every life. |
 | What the team may spend before the first wave | any ruleset in `rulesets/` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
 | The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.py` checks its rules, `tools/toon_sfeer.sh` photographs the levels. |
-| The look of a level: sky, sun or moon, mist, colour grade, lens, what drifts in the air | The hour the level instances as `Licht`: a scene in `sfeer/` such as `zeeochtend.tscn`, `veennacht.tscn` or `stormnacht.tscn` | The root's groups Sky, Sun, Mist, Grade, Light (`bounce`, `contact_shade`), Lens and Zweefsel; they work live in the editor. Change the scene for every level of that hour, or the `Licht` node in one level for that level only. |
+| The look of a level: sky, sun or moon, mist, colour grade, lens, what drifts in the air | The hour the level instances as `Licht`: a scene in `sfeer/` such as `zeeochtend.tscn`, `veennacht.tscn` or `stormnacht.tscn` | The root's groups Sky, Sun, Weather, Mist, Grade, Light (`bounce`, `contact_shade`), Lens and Zweefsel; they work live in the editor. Change the scene for every level of that hour, or the `Licht` node in one level for that level only. |
 | What the picture may cost: the settings behind the button Beeld | `sfeer/beeld/laag.tres`, `midden.tres`, `hoog.tres`, `lantaarn.tres` | How many fires throw shadows (`shadows`, `moving_shadows`), bounce light, mist, mirroring, `sharpness` and `most_lines` (the pixels the world is drawn in). `--beeld=hoog` after `--` picks one for one run. `lantern` lets [the lantern](#the-lantern) draw. |
 | What every hour shares: shadows, bounce light, how the glow spreads | `sfeer/uur_basis.tscn` | `Lucht` (the Environment), `Zon`, `Grondnevel`. The hour lays its own values over these. |
 | The sky's painting: gradient, sun or moon, clouds, stars, the bank of haze on the horizon | The `sky` material of an hour; `sfeer/lucht.gdshader` | The material's parameters. `horizon_haze` and `horizon_haze_height` lay a bank of haze on the horizon; the hour gives it its `haze_colour`, so what is far off fades into the sky. |
 | How the ground is painted: grass, hay, earth, mud | A `Veld` in the level | The Colours group: the tones, `hay_amount`, `relief`, `sheen`. |
 | How the cobbles are painted | A `Straat` or `Plein` in the level | The stone tones, `stone_warm`, `joint`, `dome`, `damp`, `puddles` (they mirror the lamps), `moss`, `moss_amount`. |
 | A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
+| The weather: the wind and its gusts, the shade of the clouds, blowing sand | The hour the level instances as `Licht` | The root's group Weather: `wind_direction`, `wind`, `gusts`, `cloud_shade`, `cloud_size`, `sand`, `sand_colour`. How much land lies in shade follows from the sky's `cloud_cover`. Only the lantern shows it. |
+| How far a plant bends in that wind | `SWAY` in `sfeer/model_materiaal.gd` | Metres sideways for each metre up at 10 m/s, by the name of the model. Then `tools/herimporteer_modellen.sh`. |
 | How a flame wavers and how its shadows move | Any light with `sfeer/vuurlicht.gd` (the lantern, the kolver's own `Lantaarn` in `modules/kolvers/kolver.tscn`) | `flicker`, `speed`, `sway`, `sway_within`; `housing` names the model that holds the flame, which then throws no shadow in fire light. |
 | The flash of light of a hit, a blast or a spirit that appears | `modules/effecten/vonken/*.tscn` | The `Lichtflits` node: its colour, energy and range; `flash_seconds` on the root. |
 | The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
@@ -1150,6 +1152,8 @@ Every pixel is a ray, and so is every shadow and mirror image. There is no list 
 lights that may throw a shadow: every lamp does. The passes are in
 `slarp/toverlantaarn/glas/`, and each says at its head what it does. In short:
 
+0. `wind` bends the plants: it leans every thing that is limp over in the wind of the hour
+   before the world is built that the rays go through. So a gust moves the shadows too.
 1. `zicht` finds what the eye sees; `licht` puts the lamps and the moon on it, with two
    shadow rays a pixel; `tijd` and `zeef` smooth the shadows and leave the light alone,
    so fire flickers at once.
@@ -1158,9 +1162,13 @@ lights that may throw a shadow: every lamp does. The passes are in
    which is lit from itself again, so light bounces on without end.
 3. `spiegel` traces what wet stone and water mirror.
 4. `mist` fills a grid of boxes in front of the eye with the mist of the hour and of the
-   bog, lit by the moon, the lamps and the light that comes round.
+   bog, and with the sand that blows off the dunes, lit by the sun or the moon, the lamps
+   and the light that comes round.
 5. `samen` puts it together, `sluier` lays smoke, sparks and letters over it, and
    `rust`, `gloed` and `beeld` finish it: smooth edges, glow, film, grade and lens.
+
+The weather is in `glas/weer.glsl`: one wind for all of it, and the shade of the clouds,
+which every use of the sun asks for (`sun_light`).
 
 Where the ideas come from: Lumen for the probes on the screen in front of a cache in
 the world ([Wright and others, 2022](https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf),

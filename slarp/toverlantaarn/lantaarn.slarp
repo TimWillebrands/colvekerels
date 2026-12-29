@@ -187,8 +187,12 @@
                   (do (Toneel.face-eye! s camera)
                       (Vonken.step! s (Lantern.swarm l) (real camera 14) camera)
                       (Vonken.drift! s (Lantern.swarm l) (real camera 13) camera)))
-                (Toneel.build-world! c s)
-                (Blokken.Frame.put! f things (Toneel.send! c (Toneel.Stage.things s)))
+                (let [blown (Toneel.blown! s) count @(Toneel.Rows.count (Toneel.Stage.marks s))]
+                  (do (Blokken.Frame.put! f marks_told (Toneel.send! c (Toneel.Stage.marks s)))
+                      (Blokken.Frame.put! f things_told (Toneel.send! c (Toneel.Stage.things s)))
+                      (Blokken.Frame.put! f marks blown)
+                      (Blokken.Frame.put! f things (+ blown (* count Blokken.Mark.size)))
+                      (Blokken.Frame.put! f thing_count count)))
                 (Blokken.Frame.put! f parts (Toneel.send! c (Toneel.Stage.parts s)))
                 (Blokken.Frame.put! f paints (Toneel.send! c (Toneel.Stage.paints s)))
                 (Blokken.Frame.put! f lamps (Toneel.send! c (Toneel.Stage.lamps s)))
@@ -214,6 +218,10 @@
                 (Blokken.Frame.put! f mist_far 90.0)
                 (let [at (Gpu.take! Blokken.Frame.size)]
                   (do (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring at)) (Pointer.at Byte f) Blokken.Frame.size)
+                      (Gpu.barrier! c)
+                      (let [told (Gpu.Told.init (+ Gpu.ring-address at) 0 0 0 0 0 0 0)]
+                        (pass! c "wind" &told (/ (+ @(Toneel.Rows.count (Toneel.Stage.marks s)) 63) 64) 1 1))
+                      (Toneel.build-world! c s @(Gpu.Buffer.address (Toneel.Stage.blown s)))
                       (Gpu.barrier! c)
                       (Gpu.mark! c "wereld")
                       (passes! l c (+ Gpu.ring-address at))))

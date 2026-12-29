@@ -1,6 +1,5 @@
 // The sky: sfeer/lucht.gdshader, which Godot shows in the editor. The clouds drift
 // here, because this sky is painted anew every frame anyway.
-#define SKY Skys(F.sky).at[0]
 
 float sky_hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));

@@ -118,7 +118,7 @@ other values, and a row in the table below.
 
 | Uur | Scene | Sky | Sun | Mist | Where |
 | --- | --- | --- | --- | --- | --- |
-| Zeeochtend | `sfeer/zeeochtend.tscn` | Clear blue, thin sea cloud | Low and golden, long warm shadows, colours at their fullest | Almost none; a breath of haze over the sea | De duinen van Kinhem |
+| Zeeochtend | `sfeer/zeeochtend.tscn` | Clear blue, thin sea cloud, whose shade drifts over the land | Low and golden, long blue shadows, colours at their fullest | None; blue air in the distance, and sand that blows | De duinen van Kinhem |
 | Veennacht | `sfeer/veennacht.tscn` | Night, low cloud | None; a veiled moon | Ground fog on the dike, clear above head height | Stroe |
 | Stormnacht | `sfeer/stormnacht.tscn` | Black, with torn cloud driven past a full moon | None; the moon over the sea, bright and hard | Thin, so that ships show on the horizon; spray blows by | Wiron, the start menu |
 | Klare nacht | `sfeer/nacht.tscn` | Night blue, torn cloud, a cold moon | None; the moon, blue and hard | Dense and blue; lamps make islands | The korpshuis |
@@ -156,6 +156,8 @@ Low-poly is made by its light, so light is where the frame time goes.
   the islands of light in a level.
 - What happens gives light: a struck ball, a burst, a tower's shot, a spirit.
   A spirit carries its own zeevonk into the dark and onto the walls it passes.
+- By day there is no fire to make islands, so the sun and the clouds do it; see
+  *Daylight* below.
 - The hour does the rest: bounce light (SDFGI), contact shade (SSAO and
   SSIL), lamps mirrored in wet ground (SSR), mist that takes the colour of
   the lamps in it (volumetric fog), a glow on what is bright. The mist lies
@@ -163,6 +165,29 @@ Low-poly is made by its light, so light is where the frame time goes.
   what is far fades into the haze on the horizon. `tests/rendertijd_module.gd`
   measures what a frame costs and what each of these adds. Do not bake light into an atlas; paint the surface, not its
   shadow.
+
+### Daylight
+
+At night the dark does the composing. By day everything is lit, and a scene has to
+hold together without mist or lamps. More effects do not help; these do:
+
+- **Temperature instead of brightness.** The sun is pale and warm, and its shade is
+  lit by the sky and is blue. Shade is never the same paint, only darker: raise
+  `ambient` and give `ambient_colour` a real blue until shade on bare sand reads as
+  cool. What the sand throws back (`bounce`) warms the foot of things.
+- **Spots of sun.** The shade of clouds drifts over the land (`cloud_shade`,
+  `cloud_size` on the hour), so there is always one dune in the light and one out of
+  it. Trees, eaves and cliffs do the same nearby: put them where the eye should go.
+- **Never noon.** The sun stands at 25 to 40 degrees, so that a lit side and a shaded
+  side meet in a clear edge and shadows draw on the ground.
+- **Calm faces, small deep darks.** Sand and grass stay quiet; the shadow lies on them.
+  The black is under a bush, in a tent, between crates, and makes the sun brighter.
+- **Air, not fog.** What is far off turns towards the blue of the shade (`haze_colour`),
+  and still shows its shapes.
+- **One wind.** The grass, the trees, the clouds and the sand all move with the wind of
+  the hour (`wind`, `gusts`), and nothing moves for its own sake. Sand blows over the
+  ground in ribbons and smokes off the crests, and lies in the same sun and the same
+  shade as what it blows over.
 
 ### What it may cost
 

@@ -13,6 +13,9 @@
   ; One thing in the world: where it is, where it was a frame ago, and its look.
   (defblock Thing (mat4x3 now) (mat4x3 before) (vec4 tint) (uint first_part) (float variation) (float seed) (uint flags))
   ; One part of a mesh, with a paint of its own.
+  ; What Vulkan reads of a thing to find it with a ray: where it is by rows, its number
+  ; and mask, how it is seen, and the address of its mesh.
+  (defblock Mark (vec4 x) (vec4 y) (vec4 z) (uint number) (uint seen) (uint64_t mesh))
   (defblock Part (uint64_t places) (uint64_t corners) (uint64_t indices) (uint paint) (uint flags))
   ; What a corner of a triangle has beside its place.
   (defblock Corner (uint normal) (vec2 uv) (vec2 extra) (uint rect_low) (uint rect_high) (uint tint))
@@ -27,7 +30,7 @@
   ; sfeer/model.gdshader: its pictures are the paint, the relief and the lamps
   (defblock Verf (vec2 tiles) (vec4 albedo_color) (float alpha_scissor) (float relief) (float cavity) (float roughness) (float specular)
     (float wet) (float value) (float saturation) (float foot_shade) (vec3 damp_colour) (float damp_stain) (float facet_variation)
-    (float brush_size) (vec3 lamp_color) (float lamp_glow) (float lamp_flicker) (vec3 spirit_light) (float spirit_glow) (float spirit_eye_glow))
+    (float brush_size) (vec3 lamp_color) (float lamp_glow) (float lamp_flicker) (vec3 spirit_light) (float spirit_glow) (float spirit_eye_glow) (float sway))
   ; bouwdoos/veld.gdshader and landschap.gdshader
   (defblock Land (vec3 grass) (vec3 grass_shade) (vec3 grass_light) (vec3 hay) (vec3 earth) (vec3 mud) (float patchiness)
     (float hay_amount) (float relief) (float sheen) (float grit) (vec3 sand) (vec3 sand_shade) (vec3 sand_light) (float sand_green) (float ripples))
@@ -64,7 +67,8 @@
     (float ground_mist) (float ground_mist_height) (vec3 grade_shadow) (vec3 grade_middle) (vec3 grade_light) (float grade_middle_at)
     (float exposure) (float contrast) (float saturation) (float bounce) (float contact_shade) (float vignette) (float grain) (float halation)
     (vec3 halation_colour) (float motes) (float motes_amount) (vec3 motes_colour) (float motes_brightness) (float motes_size)
-    (vec3 motes_drift) (float motes_ceiling))
+    (vec3 motes_drift) (float motes_ceiling)
+    (float wind_direction) (float wind) (float gusts) (float cloud_shade) (float cloud_size) (float sand) (vec3 sand_colour))
   ; The mist on a bog: bouwdoos/veennevel.gdshader. `bog` is a picture, how far it is to the edge.
   (defblock Bog (mat4x3 bog_from_world) (float bog) (float bog_metres) (float bog_margin) (vec3 colour) (vec3 deep) (vec3 glow_colour)
     (float glow) (float wisps) (float thickness) (float top) (float veil_size) (vec2 drift) (float veil_speed) (float edge)
@@ -86,14 +90,14 @@
   ; --- a frame ---------------------------------------------------------------
 
   (defblock Frame
-    (uint64_t things) (uint64_t parts) (uint64_t paints) (uint64_t lamps) (uint64_t cells) (uint64_t hour) (uint64_t sky)
+    (uint64_t things) (uint64_t things_told) (uint64_t marks) (uint64_t marks_told) (uint64_t parts) (uint64_t paints) (uint64_t lamps) (uint64_t cells) (uint64_t hour) (uint64_t sky)
     (uint64_t bogs) (uint64_t stirs)
     (uint64_t cache_keys) (uint64_t cache_light) (uint64_t cache_spots) (uint64_t cache_used) (uint64_t cache_list) (uint64_t cache_todo)
     (mat4 clip) (mat4 clip_before)
     ; the camera: its place, and the way through the middle, the right edge and the top edge of the picture
     (vec3 eye) (vec3 ahead) (vec3 right) (vec3 up) (vec3 eye_before) (vec3 ahead_before) (vec3 right_before) (vec3 up_before)
     (vec3 to_sun) (float time) (float step) (float pixel) (vec2 jitter) (vec2 jitter_before)
-    (uvec2 size) (uvec2 size_out) (uint number) (uint fresh) (uint lamp_count) (uint bog_count) (uint stir_count) (vec3 cell_corner) (float mist_far)
+    (uvec2 size) (uvec2 size_out) (uint number) (uint fresh) (uint thing_count) (uint lamp_count) (uint bog_count) (uint stir_count) (vec3 cell_corner) (float mist_far)
     ; the pictures, by their number; lantaarn.slarp makes them
     (uint albedo) (uint stuff) (uint glow) (uint motion) (uint normals) (uint normals_before) (uint far) (uint far_before)
     (uint fire_diffuse) (uint fire_glint) (uint shade_now) (uint shade) (uint shade_before) (uint memory) (uint memory_before)

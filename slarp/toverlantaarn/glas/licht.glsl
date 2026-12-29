@@ -6,9 +6,9 @@
 // times its falloff, times the cosine.
 #include "wereld.glsl"
 
-#define HOUR Hours(F.hour).at[0]
-
-vec3 sun_light() { return HOUR.sun_colour * HOUR.sun_energy; }
+// What the sun gives here, under the clouds. Whether something stands between is for
+// `sun_reaches`.
+vec3 sun_light(vec3 place) { return HOUR.sun_colour * HOUR.sun_energy * through_clouds(place); }
 // The sine of the half angle of the disc that throws the shadows.
 float sun_spread() { return sin(radians(max(HOUR.sun_softness, 0.1)) * 0.5); }
 bool sun_reaches(vec3 from, vec2 u) {

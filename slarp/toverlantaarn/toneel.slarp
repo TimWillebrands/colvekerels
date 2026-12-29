@@ -74,19 +74,19 @@
                   chunks (Ptr Chunks.List) pictures (Ptr Numbers.List)
                   pending Int                       ; the first part that has no mesh yet
                   hour Int sky Int                  ; addresses of their blocks
+                  blown Gpu.Buffer                  ; the marks and the things as the wind has them
                   scratch Gpu.Buffer world Int world-buffer Gpu.Buffer world-room Int
                   paper Int])                       ; the file that `write-down!` opened
-  (def INSTANCE 64)
 
   (sig make (Fn [] Stage))
   (defn make []
     (let [blank (fn [size] (let [p (buffer Byte size)] (do (Vk.memset p 0i32 size) (Pointer.address p))))]
-      (Stage.init (rows Blokken.Part.size 1024) (rows Blokken.PAINT-ROOM 256) (rows Blokken.Thing.size 4096) (rows Blokken.Lamp.size 64) (rows INSTANCE 4096)
+      (Stage.init (rows Blokken.Part.size 1024) (rows Blokken.PAINT-ROOM 256) (rows Blokken.Thing.size 4096) (rows Blokken.Lamp.size 64) (rows Blokken.Mark.size 4096)
         (Parts.make 1024) (Meshes.make 512) (Groups.make 4096) (Numbers.make 64)
         (rows 48 4096) (Numbers.make 64) (rows Blokken.Bog.size 4) (rows Blokken.Stir.size 16) (Ranges.make 64) (Ranges.make 64) (Ranges.make 64) (Gaps.make 64) (Numbers.make 64)
         (Chunks.make 16) (Numbers.make 256)
         0 (blank Blokken.Hour.size) (blank Blokken.Sky.size)
-        (Gpu.nothing) 0 (Gpu.nothing) 0 0)))
+        (Gpu.nothing) (Gpu.nothing) 0 (Gpu.nothing) 0 0)))
 
   ; --- memory for meshes ------------------------------------------------------
 
@@ -401,7 +401,7 @@
   (sig scatter! (Fn [(Ref Stage) (Ref Group)] Unit))
   (defn scatter! [s g]
     (when (> @(Group.count g) 0)
-      (do (for [i 0 @(Group.count g)] (Vk.memset (Pointer.at Byte (row (Stage.marks s) (+ @(Group.first g) i))) 0i32 INSTANCE))
+      (do (for [i 0 @(Group.count g)] (Vk.memset (Pointer.at Byte (row (Stage.marks s) (+ @(Group.first g) i))) 0i32 Blokken.Mark.size))
           (Ranges.push! @(Stage.ranges s) (Range.init @(Group.first g) @(Group.count g)))
           (Ranges.push! @(Stage.dresses s) (Range.init @(Group.dress g) @(Group.parts g)))
           (Rows.set-fresh! (Stage.marks s) true))))
@@ -485,10 +485,19 @@
 
   ; --- the world that rays go through -----------------------------------------
 
-  ; Builds it anew from where everything stands now. The blocks lie in `marks`.
-  (sig build-world! (Fn [Int (Ref Stage)] Unit))
-  (defn build-world! [c s]
-    (let [marks (send! c (Stage.marks s)) count @(Rows.count (Stage.marks s))
+  ; Room on the card for the marks and behind them the things as they stand in the wind:
+  ; its address. wind.comp fills it from what was told.
+  (sig blown! (Fn [(Ref Stage)] Int))
+  (defn blown! [s]
+    (let [size (* @(Rows.count (Stage.marks s)) (+ Blokken.Mark.size Blokken.Thing.size))]
+      (do (when (< @(Gpu.Buffer.size (Stage.blown s)) size)
+            (do (Gpu.idle!) (Gpu.free! @(Stage.blown s)) (Stage.set-blown! s (Gpu.buffer! (* 2 size) Gpu.ON-CARD))))
+          @(Gpu.Buffer.address (Stage.blown s)))))
+
+  ; Builds it anew from where everything stands now: `marks` is the address of its marks.
+  (sig build-world! (Fn [Int (Ref Stage) Int] Unit))
+  (defn build-world! [c s marks]
+    (let [count @(Rows.count (Stage.marks s))
           about (Vk.AccelerationStructureGeometryKHR geometryType 2 geometry.instances.sType 1000150004 geometry.instances.data.deviceAddress marks)
           build (Vk.AccelerationStructureBuildGeometryInfoKHR type 0 flags 4 geometryCount 1 pGeometries about)
           sizes (Vk.AccelerationStructureBuildSizesInfoKHR) counts [(cast Int32 (Int.max count @(Stage.world-room s)))]]

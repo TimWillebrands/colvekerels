@@ -11,6 +11,9 @@ const float AIR_HEIGHT = 6.0;
 // The share of the light on a drop of mist that reaches the eye. By the book it is a
 // quarter; less keeps the night black between the lamps.
 const float THROWN = 0.14;
+// A grain of sand is no drop: it throws back most of what falls on it, so it is this
+// much brighter.
+const float SAND_THROWN = 3.0;
 
 float puff(vec3 p) {
 	vec3 i = floor(p), f = fract(p);
@@ -71,6 +74,36 @@ float on_bog(vec3 place, float from_eye, out vec3 colour, out vec3 shine) {
 	return 0.0;
 }
 
+// Sand in the air. A ray against the wind, a little down, finds where it comes from: low
+// over the ground it meets that at once, and behind a crest it meets the crest, so sand
+// smokes off the tops. How far it had to go is how thin the sand has become.
+float blown_sand(vec3 place) {
+	const float CARRY = 7.0;
+	Hour hour = HOUR;
+	if (hour.sand <= 0.0 || hour.wind <= 0.0) {
+		return 0.0;
+	}
+	float gust = wind_at(place.xz, F.time) / hour.wind;
+	if (gust < 0.4) {
+		return 0.0;
+	}
+	vec2 w = wind_way();
+	Hit h;
+	vec3 back = normalize(vec3(-w.x, -0.16, -w.y));
+	if (!meets(place, back, 0.0, CARRY * 2.5, SOLID, h)) {
+		return 0.0;
+	}
+	Spot s = spot_of(h, back, 0.05);
+	if (Verf_at(paint_at(s.paint)).head.kind != LAND) {
+		return 0.0;
+	}
+	// Bare sand gives sand, grass holds it.
+	float bare = clamp(s.tint.b * 1.4 - 0.2, 0.0, 1.0) * (1.0 - s.tint.g);
+	vec2 p = along_wind(place.xz) - vec2(F.time * hour.wind * 0.9, 0.0);
+	float rags = puff(vec3(p.x * 0.28, place.y * 1.1, p.y * 0.9)) * 0.6 + puff(vec3(p.x * 0.8, place.y * 2.3, p.y * 2.1) + 4.0) * 0.4;
+	return hour.sand * bare * 0.3 * exp(-h.far / CARRY) * smoothstep(0.3, 0.75, rags) * smoothstep(0.4, 1.5, gust);
+}
+
 void main() {
 	ivec3 at = ivec3(gl_GlobalInvocationID);
 	vec3 size = MIST_SIZE;
@@ -95,12 +128,13 @@ void main() {
 	float air = hour.mist * (0.6 + 0.8 * puff(drift * 0.05 + 9.0)) * exp(-max(place.y, 0.0) / AIR_HEIGHT);
 	vec3 bog_colour, bog_shine;
 	float bog = on_bog(place, far * length(ray), bog_colour, bog_shine);
-	float thick = air + ground + bog;
-	vec3 colour = (hour.mist_colour * air + hour.ground_mist_colour * ground + bog_colour * bog) / max(thick, 0.00001);
+	float blown = blown_sand(place);
+	float thick = air + ground + bog + blown;
+	vec3 colour = (hour.mist_colour * air + hour.ground_mist_colour * ground + bog_colour * bog + hour.sand_colour * SAND_THROWN * blown) / max(thick, 0.00001);
 
 	vec3 light = vec3(0.0);
 	if (hour.sun_energy > 0.0 && sun_reaches(place, dice2())) {
-		light += sun_light() * hour.mist_glow * towards(dot(dir, F.to_sun), hour.mist_forward) * THROWN;
+		light += sun_light(place) * hour.mist_glow * towards(dot(dir, F.to_sun), hour.mist_forward) * THROWN;
 	}
 	Lamp l;
 	float weight;

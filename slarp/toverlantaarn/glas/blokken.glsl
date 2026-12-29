@@ -9,6 +9,15 @@ struct Thing {
 	uint flags;
 };
 layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Things { Thing at[]; };
+struct Mark {
+	vec4 x;
+	vec4 y;
+	vec4 z;
+	uint number;
+	uint seen;
+	uint64_t mesh;
+};
+layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer Marks { Mark at[]; };
 struct Part {
 	uint64_t places;
 	uint64_t corners;
@@ -66,6 +75,7 @@ struct Verf {
 	vec3 spirit_light;
 	float spirit_glow;
 	float spirit_eye_glow;
+	float sway;
 };
 layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Verfs { Verf at[]; };
 struct Land {
@@ -221,6 +231,13 @@ struct Hour {
 	float motes_size;
 	vec3 motes_drift;
 	float motes_ceiling;
+	float wind_direction;
+	float wind;
+	float gusts;
+	float cloud_shade;
+	float cloud_size;
+	float sand;
+	vec3 sand_colour;
 };
 layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Hours { Hour at[]; };
 struct Bog {
@@ -286,6 +303,9 @@ struct Vonk {
 layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Vonks { Vonk at[]; };
 struct Frame {
 	uint64_t things;
+	uint64_t things_told;
+	uint64_t marks;
+	uint64_t marks_told;
 	uint64_t parts;
 	uint64_t paints;
 	uint64_t lamps;
@@ -320,6 +340,7 @@ struct Frame {
 	uvec2 size_out;
 	uint number;
 	uint fresh;
+	uint thing_count;
 	uint lamp_count;
 	uint bog_count;
 	uint stir_count;

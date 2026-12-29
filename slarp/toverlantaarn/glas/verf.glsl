@@ -2,6 +2,7 @@
 // They are the shaders of sfeer/ and bouwdoos/ that Godot shows in the editor. Keep
 // the two alike where they paint the same.
 #include "gemeen.glsl"
+#include "weer.glsl"
 
 const uint VERF = 0u, LAND = 1u, VELD = 2u, KEIEN = 3u, STIL_WATER = 4u, ZEE = 5u, VLAK = 6u, STER = 7u, STREEP = 8u, MOTE = 9u;
 const uint HOLES = 1u;
@@ -48,12 +49,6 @@ struct Look {
 // --- paint in texels: sfeer/korrel.gdshaderinc -------------------------------
 
 const float TEXELS = 64.0;
-float cell_hash(vec2 cell) {
-	uvec2 q = uvec2(ivec2(cell)) * uvec2(1597334673u, 3812015801u);
-	uint n = (q.x ^ q.y) * 1597334673u;
-	n = (n ^ (n >> 15u)) * 2246822519u;
-	return float((n ^ (n >> 13u)) & 65535u) / 65535.0;
-}
 float texels_seen(float metres) { return 1.0 - smoothstep(0.6, 1.4, metres * TEXELS); }
 vec2 in_texels(vec2 at, float metres) { return mix(at, (floor(at * TEXELS) + 0.5) / TEXELS, texels_seen(metres)); }
 float grain(vec2 at, float metres) {
@@ -211,6 +206,10 @@ Look land(Spot s, Land m, bool hills) {
 		col = mix(col, beach, sandy);
 	}
 
+	// Where a gust lays the grass flat it shows its pale side.
+	float gust = wind_at(s.place.xz, F.time) / 10.0;
+	col = mix(col, m.grass_light * 1.15, 0.45 * clamp(gust, 0.0, 1.0) * (0.6 + mottle) * (1.0 - sandy) * step(0.001, HOUR.wind));
+
 	float ragged = (clumps - 0.47) * 1.1 + mottle * 0.16;
 	float worn = smoothstep(0.3, 0.72, s.tint.r + ragged);
 	float fringe = worn * (1.0 - worn) * 4.0;
@@ -231,6 +230,12 @@ Look land(Spot s, Land m, bool hills) {
 	slope += vec2(blades, grain(at + 3.7, pixel)) * m.relief * 0.35 * (1.0 - wet);
 	slope *= 1.0 - 0.6 * sandy;
 	slope += vec2(0.94, 0.34) * cos(wave) * 0.35 * near * (1.0 - steep) * m.ripples * sandy * (1.0 - worn);
+	// Blown sand lies over all of it. It comes from bare sand and gets as far as the road.
+	if (hills) {
+		float blown = sand_over(s.place.xz, pixel) * clamp(sandy + worn * 0.7 + 0.15, 0.0, 1.0) * (1.0 - wet) * (1.0 - steep);
+		col = mix(col, HOUR.sand_colour, blown);
+		slope *= 1.0 - blown;
+	}
 	o.normal = normalize(s.normal - vec3(slope.x, 0.0, slope.y));
 	o.albedo = col;
 	float shine = max(wet * (0.75 + 0.25 * smoothstep(0.7, 0.3, dab.x)), (1.0 - sandy) * worn * 0.45 * smoothstep(0.6, 0.25, dab.x));
@@ -243,12 +248,6 @@ Look land(Spot s, Land m, bool hills) {
 
 // --- bouwdoos/keien.gdshader -------------------------------------------------
 
-float stone_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(cell_hash(i), cell_hash(i + vec2(1.0, 0.0)), u.x), mix(cell_hash(i + vec2(0.0, 1.0)), cell_hash(i + vec2(1.0)), u.x), u.y);
-}
 float from_edge(vec2 p, Keien m) {
 	float d = min(p.x, m.width - p.x);
 	return m.length_ > 0.0 ? min(d, min(p.y, m.length_ - p.y)) : d;
@@ -266,7 +265,7 @@ Look keien(Spot s, Keien m, out bool hole) {
 	bool rows = m.kerb > 0.0 && m.square_pattern < 0.5;
 	bool in_kerb = rows && edge_in > m.margin && edge_in < m.margin + m.kerb;
 	vec2 size = in_kerb ? vec2(0.75, m.kerb) : m.cobble;
-	vec2 sway = vec2(stone_noise(uv / m.cobble * 0.7), stone_noise(uv / m.cobble * 0.7 + 31.0)) - 0.5;
+	vec2 sway = vec2(soft_noise(uv / m.cobble * 0.7), soft_noise(uv / m.cobble * 0.7 + 31.0)) - 0.5;
 	vec2 p = in_kerb ? vec2(uv.y, edge_in - m.margin) : uv + sway * m.cobble * 0.22;
 	float shift = cell_hash(vec2(floor(p.y / size.y), 3.0));
 	vec2 grid = vec2(p.x / size.x + shift, p.y / size.y);
@@ -296,7 +295,7 @@ Look keien(Spot s, Keien m, out bool hole) {
 		hole = max(body, mortar) < 0.5;
 	}
 
-	float wash = stone_noise(uv / m.cobble * 0.13 + 7.0);
+	float wash = soft_noise(uv / m.cobble * 0.13 + 7.0);
 	vec3 col = mix(m.stone_shade, m.stone, 0.35 + 0.65 * smoothstep(0.0, 0.65, h));
 	col = mix(col, m.stone_light, smoothstep(0.7, 1.0, h) * 0.6);
 	col = mix(col, m.stone_warm, smoothstep(0.78, 0.9, h3) * 0.45);
@@ -306,7 +305,7 @@ Look keien(Spot s, Keien m, out bool hole) {
 	col *= 1.0 + grain(turned + h * 7.0, metres) * m.grit * 2.0;
 	col *= 1.0 - 0.22 * smoothstep(0.55, 1.0, rim) * (0.5 + cell_hash(floor(uv * TEXELS)));
 	vec3 mortar_col = mix(m.joint, m.stone_shade * 0.55, 0.35) * (1.0 + grain(uv, metres) * m.grit * 2.5);
-	float mossy = smoothstep(1.0 - m.moss_amount, 1.0 - m.moss_amount * 0.6, stone_noise(uv / m.cobble * 0.55 + 5.0) * 0.75 + h2 * 0.25);
+	float mossy = smoothstep(1.0 - m.moss_amount, 1.0 - m.moss_amount * 0.6, soft_noise(uv / m.cobble * 0.55 + 5.0) * 0.75 + h2 * 0.25);
 	mortar_col = mix(mortar_col, m.moss * (1.0 + grain(uv.yx, metres) * m.grit * 3.0), mossy);
 	col = mix(col, m.moss, mossy * 0.25 * smoothstep(0.4, 1.0, rim));
 	col = mix(mortar_col, col, body);
@@ -314,7 +313,7 @@ Look keien(Spot s, Keien m, out bool hole) {
 	col = mix(col, average * (0.96 + 0.08 * wash), far);
 	col *= 1.0 - 0.18 * wet;
 
-	float pool = smoothstep(1.0 - m.puddles - 0.12, 1.0 - m.puddles + 0.12, stone_noise(uv / m.cobble * 0.21 + 13.0) * 0.8 + wash * 0.2);
+	float pool = smoothstep(1.0 - m.puddles - 0.12, 1.0 - m.puddles + 0.12, soft_noise(uv / m.cobble * 0.21 + 13.0) * 0.8 + wash * 0.2);
 	float crown = body * (1.0 - rim * rim) * (0.55 + 0.45 * h);
 	float flood = clamp(pool * 1.7 - crown * 1.1, 0.0, 1.0) * (1.0 - far * 0.5);
 	col = mix(col, col * 0.42, flood);

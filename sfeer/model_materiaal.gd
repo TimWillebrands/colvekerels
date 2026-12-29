@@ -37,6 +37,15 @@ const LAMP_TOLERANCE := 0.04
 ## Metres over which the damp at a model's foot fades.
 const FOOT := 1.8
 
+## What the wind of the hour bends (sfeer/uur.gd, "Weather"), by the name of the
+## model: metres sideways for each metre up when it blows 10 metres per second.
+## What is not here stands stiff.
+const SWAY := {
+	"helm": 0.3, "graspol": 0.22, "riet": 0.26, "bloemen": 0.24,
+	"struik": 0.06, "duindoorn": 0.06, "heg": 0.012,
+	"boom": 0.018, "den": 0.016, "den_krom": 0.014, "knotwilg": 0.02, "dode_boom": 0.008,
+}
+
 ## Texels an edge between two tones may wander from where the atlas has it.
 const WANDER := 1.3
 ## How far paint may lie from the atlas tone, as a share of it: slow blotches,
@@ -52,8 +61,9 @@ const STEEPNESS := 2.6
 const GRAIN_DEPTH := 0.35
 
 
-## Gives every mesh under `scene` the model material and the data it reads.
-static func dress(scene: Node) -> void:
+## Gives every mesh under `scene` the model material and the data it reads. `model`
+## is its name, for what depends on which one it is.
+static func dress(scene: Node, model := "") -> void:
 	var bounds := _bounds(scene, scene, Transform3D.IDENTITY)
 	var meshes: Array[MeshInstance3D] = []
 	var done := {}  # ArrayMesh -> true
@@ -71,6 +81,8 @@ static func dress(scene: Node) -> void:
 	var materials := {}  # imported material -> ShaderMaterial
 	for source: BaseMaterial3D in used:
 		materials[source] = _material(source, used[source])
+		if SWAY.has(model):
+			materials[source].set_shader_parameter("sway", SWAY[model])
 	for instance in meshes:
 		_dress_mesh(instance.mesh as ArrayMesh, _to_root(instance, scene), bounds, materials)
 

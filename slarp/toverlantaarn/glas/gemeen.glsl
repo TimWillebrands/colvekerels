@@ -11,6 +11,8 @@
 
 layout(push_constant, scalar) uniform Told { Frames frame; int a, b, c, d, e, f, g; } told;
 #define F told.frame.at[0]
+#define HOUR Hours(F.hour).at[0]
+#define SKY Skys(F.sky).at[0]
 
 layout(set = 0, binding = 0) uniform texture2D pictures[];
 layout(set = 0, binding = 0) uniform utexture2D pictures_u[];
@@ -57,6 +59,20 @@ vec2 dice2() { float x = dice(); return vec2(x, dice()); }
 vec2 even_dice(uvec2 pixel, uint kind) {
 	vec2 still = texelFetch(pictures[F.noise], ivec2((pixel + uvec2(kind * 37u, kind * 17u)) & 127u), 0).xy;
 	return fract(still + float((F.number + kind * 7u) & 63u) * vec2(0.7548776662, 0.5698402909));
+}
+
+// Smooth chance over a plane: a number for every cell, and between them what lies between.
+float cell_hash(vec2 cell) {
+	uvec2 q = uvec2(ivec2(cell)) * uvec2(1597334673u, 3812015801u);
+	uint n = (q.x ^ q.y) * 1597334673u;
+	n = (n ^ (n >> 15u)) * 2246822519u;
+	return float((n ^ (n >> 13u)) & 65535u) / 65535.0;
+}
+float soft_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(cell_hash(i), cell_hash(i + vec2(1.0, 0.0)), u.x), mix(cell_hash(i + vec2(0.0, 1.0)), cell_hash(i + vec2(1.0)), u.x), u.y);
 }
 
 // --- directions --------------------------------------------------------------

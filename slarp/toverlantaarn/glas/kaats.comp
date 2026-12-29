@@ -19,7 +19,7 @@ void main() {
 	vec3 light = vec3(0.0);
 	float sunward = dot(normal, F.to_sun);
 	if (sunward > 0.0 && sun_reaches(from, dice2())) {
-		light += sun_light() * sunward;
+		light += sun_light(p.place) * sunward;
 	}
 	Lamp l;
 	float weight;
