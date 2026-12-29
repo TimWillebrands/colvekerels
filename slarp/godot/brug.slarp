@@ -34,7 +34,6 @@
            give-cell give-int give-bool give-float give-point give-text give-list give-floats give-bytes
            make-object born free-object add-class remove-class add-method find! begin
            kind checks passed c-types back-type answer adapter adapters entries starts stops)
-  (register memcpy (Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)))
 
   ; Variant types
   (def BOOL 1) (def INT 2) (def FLOAT 3) (def STRING 4) (def VECTOR3 9) (def STRING-NAME 21)
@@ -144,7 +143,7 @@
           (Pointer.call (Fn [(Ptr Int) (Ptr Int) (Ptr Int) Int32] Unit) (Pointer.at Byte (Pointer.get resizes type))
             p (Array.unsafe-raw &list) (Array.unsafe-raw &status) 1i32)
           (when (and (> count 0) (= (length type (Pointer.address p)) count))
-            (do (memcpy (Pointer.call (Fn [(Ptr Int) Int] (Ptr Byte)) (Pointer.at Byte (Pointer.get writes type)) p 0)
+            (do (Basis.memcpy (Pointer.call (Fn [(Ptr Int) Int] (Ptr Byte)) (Pointer.at Byte (Pointer.get writes type)) p 0)
                         from (* count size))
                 ()))
           (give-cell type result (Pointer.address p))

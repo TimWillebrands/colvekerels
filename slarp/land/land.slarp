@@ -15,7 +15,7 @@
 
 (defmodule Land
   (use Basis)
-  (private FAR none forget! points-of trace! height-in read-rise! deck-at put-decks! even! rise-at level! wear! dig!
+  (private FAR none forget! points-of pair trace! height-in read-rise! deck-at put-decks! even! rise-at level! wear! dig!
            real! block-size blocks-along span)
 
   ; cell .. solid, hole: exports of veld.gd. left back: its first point. x y z:
@@ -150,6 +150,9 @@
 
   ; --- making the ground -----------------------------------------------------
 
+  ; Element i and the next one, to read and write at once.
+  (sig pair (Fn [(Ptr Float64) Int] (Ptr Float64x2)))
+  (defn pair [p i] (Pointer.at Float64x2 (Pointer.address (Pointer.add p i))))
   ; For every point of the field within `reach` of a line: the square of its
   ; distance in `near` and, in `along`, how many metres along the line that is.
   ; `near` is FAR for the rest.
@@ -164,11 +167,25 @@
                 (for [gz (Int.max 0 (cast Int (/ (- z reach) cell))) (Int.min nz (+ 2 (cast Int (/ (+ z reach) cell))))]
                   (let [dz (- (* (cast Float64 gz) cell) z) left (- most (* dz dz))]
                     (when (>= left 0.0)
-                      (let [side (sqrt left)]
-                        (for [gx (Int.max 0 (cast Int (/ (- x side) cell))) (Int.min nx (+ 2 (cast Int (/ (+ x side) cell))))]
-                          (let [dx (- (* (cast Float64 gx) cell) x) far (+ (* dx dx) (* dz dz)) i (+ (* gz nx) gx)]
-                            (when (and (<= far most) (< far (Pointer.get near i)))
-                              (do (Pointer.set! near i far) (Pointer.set! along i metres)))))))))))))))
+                      (let [side (sqrt left) end (Int.min nx (+ 2 (cast Int (/ (+ x side) cell))))
+                            gx (Int.max 0 (cast Int (/ (- x side) cell))) row (* gz nx)]
+                        (do (let [wide (Float64x2.splat cell) middle (Float64x2.splat x) aside (Float64x2.splat (* dz dz))
+                                  most (Float64x2.splat most) here (Float64x2.splat metres) two (Float64x2.splat 2.0)
+                                  places (Float64x2.init (cast Float64 gx) (cast Float64 (+ gx 1)))]
+                              (while (<= (+ gx 2) end)     ; two points at a time
+                                (let [dx (- (* places wide) middle) far (+ (* dx dx) aside)
+                                      nears (pair near (+ row gx)) before (Pointer.get nears 0)
+                                      nearer (bit-and (Float64x2.le far most) (Float64x2.lt far before))]
+                                  (do (when (Boolx2.any nearer)
+                                        (let [alongs (pair along (+ row gx))]
+                                          (do (Pointer.set! nears 0 (Float64x2.select nearer far before))
+                                              (Pointer.set! alongs 0 (Float64x2.select nearer here (Pointer.get alongs 0))))))
+                                      (set! places (+ places two))
+                                      (set! gx (+ gx 2))))))
+                            (when (< gx end)
+                              (let [dx (- (* (cast Float64 gx) cell) x) far (+ (* dx dx) (* dz dz)) i (+ row gx)]
+                                (when (and (<= far most) (< far (Pointer.get near i)))
+                                  (do (Pointer.set! near i far) (Pointer.set! along i metres))))))))))))))))
 
   ; The ground between its points, at a place in the field; at its edge for a
   ; place outside it.

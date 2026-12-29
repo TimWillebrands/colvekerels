@@ -78,11 +78,7 @@
           (say @(Vec.x velocity)) (say @(Vec.y velocity)) (say @(Vec.z velocity)))))
 
   (sig index-of (Fn [(Ref (Natuur.World Field)) Int] Int))
-  (defn index-of [w id]
-    (let [found -1]
-      (do (for [i 0 (Balls.length (balls-of w))]
-            (let [b (Balls.at (balls-of w) i)] (when (= (its &b id) id) (set! found i))))
-          found)))
+  (defn index-of [w id] (Balls.find (balls-of w) id))
   ; The body with b, a copy of this ball, or `none` when there is no such ball.
   (defmacro ask-ball [b w id none body]
     `(let [ball-index (index-of %w %id)]

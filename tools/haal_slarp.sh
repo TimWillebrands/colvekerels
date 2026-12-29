@@ -11,7 +11,7 @@
 # Needs git, and macOS with Apple silicon or Linux.
 set -euo pipefail
 
-COMMIT=c00136b14d2e0c9323c5570cc4b89bd86609d6dc
+COMMIT=7768ba4a4dac7b6ff5fcf9d28c8b3ed6feaa83b5
 SOURCE="https://github.com/TimWillebrands/slarp.git"
 
 if [ -n "${SLARP:-}" ]; then
