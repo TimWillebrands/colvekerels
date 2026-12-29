@@ -115,6 +115,7 @@ var _core: RefCounted
 var _known: Array[Gemoed] = []      # the moods the core took, in its order
 var _beurten: Array[Beurt] = []
 var _monden: Array[Mond] = []       # one for every place in `at_once`
+var _taking_over := ""              # the talker that is cutting itself short now
 var _written := 0.0                 # the last step of the clock
 var _due: Array[Array] = []         # notes of gestures: [seconds, on, guest, midi, velocity]
 var _hired: Dictionary = {}         # klank id -> true
@@ -159,9 +160,9 @@ func _keep_instruments() -> void:
 
 
 func close() -> void:
+	_ctx = null   # first: what says a next line when one has ended is too late
 	hush()
 	set_process(false)
-	_ctx = null
 	if _orkest == null:
 		return
 	for mond in _monden:
@@ -223,7 +224,11 @@ func list(of: Array) -> Array[Dictionary]:
 func say(text: String, id: StringName = &"", options: Dictionary = {}) -> Praat:
 	var praat := Praat.new()
 	praat.voice = _stem(id)
-	if _ctx == null or not _divide(praat, text, options):
+	var from: Variant = options.get("from")
+	var placed := typeof(from) == TYPE_OBJECT
+	var gone := placed and not is_instance_valid(from)
+	var talker := str((from as Node3D).get_instance_id()) if placed and not gone else "stem:%s" % praat.stem()
+	if _ctx == null or gone or talker == _taking_over or not _divide(praat, text, options):
 		praat.finish()
 		return praat
 	if _orkest == null:
@@ -234,12 +239,14 @@ func say(text: String, id: StringName = &"", options: Dictionary = {}) -> Praat:
 	var beurt := Beurt.new()
 	beurt.praat = praat
 	beurt.moods = _known
-	beurt.from = options.get("from") as Node3D
-	beurt.placed = beurt.from != null
-	beurt.talker = str(beurt.from.get_instance_id()) if beurt.placed else str(praat.stem())
+	beurt.from = from
+	beurt.placed = placed
+	beurt.talker = talker
+	_taking_over = talker
 	for other: Beurt in _beurten.duplicate():
-		if other.talker == beurt.talker:
+		if other.talker == talker:
 			_end(other)
+	_taking_over = ""
 	if not _orkest.is_talking():
 		_written = 0.0
 		_gesture_from = 0.0

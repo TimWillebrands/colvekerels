@@ -86,8 +86,10 @@ extends "res://core/module.gd"
 ##                                    Node3D it sounds from and that dies with
 ##                                    it; without it: the middle), "seed" (default
 ##                                    from the text). Never null; a text with
-##                                    nothing in it gives a Praat that is over
-##   hush(praat = null)               silences that one, or everybody
+##                                    nothing in it, or before this module has
+##                                    started, gives a Praat that is over
+##   hush(praat = null)               silences that one, or everybody. What says a
+##                                    next line on `ended` is heard again
 ##   stems(), moods() -> Array[Dictionary]   [{id, label, note}]
 ##   signal bar_started(state)
 ## Uses services "waves" (phase, wave, wave_count, lives, lives_max,

@@ -37,6 +37,7 @@ func _module_start() -> void:
 	await _to_the_end()
 	await _cut_short()
 	await _freed()
+	await _chained()
 	await _together()
 	_the_same()
 	await _pieces()
@@ -188,6 +189,25 @@ func _freed() -> void:
 	other.free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var gone := Node3D.new()
+	var late := {"from": gone}
+	gone.free()
+	var nobody: Praat = _music.say(LINE, &"foet", late)
+	_check(nobody != null and not nobody.is_playing(), "who is freed begins to talk")
+
+
+## Who says a next line as soon as the last has ended, is cut short by a new
+## one all the same: one talker, one text.
+func _chained() -> void:
+	var next: Array[Praat] = []
+	var first: Praat = _music.say(LINE, &"vat")
+	first.ended.connect(func() -> void: next.append(_music.say("En nog iets.", &"vat")))
+	var mine: Praat = _music.say("Nu ik.", &"vat")
+	_check(next.size() == 1 and not first.is_playing(), "the line before did not end")
+	_check(mine.is_playing() and not next[0].is_playing(), "one talker says two texts")
+	_check(_babbel._beurten.size() == 1, "%d turns for one talker" % _babbel._beurten.size())
+	_music.hush()
+	await get_tree().process_frame
 
 
 ## More talkers than may sound: all their words come, two are heard.
@@ -233,6 +253,8 @@ func _pieces() -> void:
 	add_child(prater)
 	prater.speak()   # before anybody came by: the line stands there whole
 	_check(prater.remark() != "" and prater.said() == prater.remark(), "without music a piece shows no words")
+	prater.speak("{boos}Weg jij! {}Of *toch* niet, {hoor}. 2 * 3 * 4")
+	_check(prater.remark() == "Weg jij! Of toch niet, {hoor}. 2 * 3 * 4", "without music it shows '%s'" % prater.remark())
 	prater.hush()
 	prater._next = 0
 	var arena := ArenaStandIn.new()
@@ -343,8 +365,11 @@ func _teardown() -> void:
 	piece.heed(_music, [] as Array[Vector3])
 	piece.speak(LINE)
 	var praat: Praat = _music.say(LINE, &"vat")
+	var after: Array[Praat] = []
+	praat.ended.connect(func() -> void: after.append(_music.say("En nog iets.", &"vat")))
 	await get_tree().process_frame
 	_music._module_teardown()
+	_check(after.size() == 1 and not after[0].is_playing(), "a next line outlives the match")
 	_check(not praat.is_playing() and not piece.is_talking(), "somebody talks on after the match")
 	var late: Praat = _music.say(LINE, &"vat")
 	_check(late != null and not late.is_playing(), "somebody begins after the match")

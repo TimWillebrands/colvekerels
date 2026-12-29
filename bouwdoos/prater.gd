@@ -134,9 +134,9 @@ func speak(text := "") -> void:
 	hush()
 	set_process(true)
 	if not is_instance_valid(_music):
-		_write(text)
+		_write(_bare(text))
 		_left = silent_seconds
-		_show(text.length())
+		_show(_shown.length())
 		return
 	_praat = _music.call(&"say", text, voice, {"from": self, "mood": mood})
 	_write(_praat.text)
@@ -214,6 +214,14 @@ func _make_label() -> void:
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 
 
+## A text without what is for the voice alone, for where nobody divides it: the
+## tags of the moods there are, and the stars around a word.
+static func _bare(text: String) -> String:
+	var tag := RegEx.create_from_string("\\{(%s)?\\}" % MOODS.replace(",", "|"))
+	var star := RegEx.create_from_string("(?<![\\p{L}\\p{N}*])\\*+([^*\\s](?:[^*\\n]*[^*\\s])?)\\*+")
+	return star.sub(tag.sub(text, "", true), "$1", true)
+
+
 ## Breaks a line to the width there is. The words are set from the left of the
 ## whole, so none of them moves while the rest is still to come.
 func _write(text: String) -> void:
@@ -258,5 +266,5 @@ func _preview() -> void:
 	if not caption or lines.is_empty():
 		_clear()
 		return
-	_write(lines[0])
+	_write(_bare(lines[0]))
 	_show(_shown.length())
