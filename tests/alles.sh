@@ -95,6 +95,7 @@ TESTS=(
 	"aanwas|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=aanwas:res://modules/aanwas/aanwas.tscn --with=test:res://tests/aanwas_module.gd"
 	"web|$SOLO $KAAL --with=test:res://tests/web_module.gd"
 	"kunsten|$SOLO $KAAL --with=kunsten:res://modules/kunsten/kunsten.tscn --with=test:res://tests/kunsten_module.gd"
+	"knal|$SOLO $KAAL --with=test:res://tests/knal_module.gd"
 	"landschap|$SOLO --ruleset=res://tests/oefenkaal.tscn --level=res://tests/landschap_baan.tscn --with=geesten:res://modules/geesten/geesten.tscn --with=torens:res://modules/torens/torens.tscn --with=test:res://tests/landschap_module.gd"
 	"duinen|$SOLO --ruleset=res://tests/oefenkaal.tscn --level=res://levels/duinen.tscn --with=geesten:res://modules/geesten/geesten.tscn --with=torens:res://modules/torens/torens.tscn --with=duinen:res://tests/duinen_module.gd"
 	"stroe|$SOLO --ruleset=res://tests/oefenkaal.tscn --level=res://levels/stroe.tscn --with=geesten:res://modules/geesten/geesten.tscn --with=torens:res://modules/torens/torens.tscn --with=stroe:res://tests/stroe_module.gd"

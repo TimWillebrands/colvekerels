@@ -146,6 +146,7 @@ change of its own, and then the feature. The seams there are:
 | --- | --- | --- |
 | ask or tell another module something | a service of `ctx`, or the bus | preload its script |
 | give or read a bonus | `ctx.grant`, `ctx.bonus` and `ctx.bonuses`, with a key of its own such as `loop.sprong` | add a field to `waarden`, or look up "mods" itself |
+| let something rest between two uses | `core/beurten.gd`: so many at once, one back every so many seconds, with a bonus for each | count seconds itself |
 | do something with what is solid or rolls | `Brug.also` in its own door: more methods on `SlarpPhysics`, over the same world | add a method to the door of `natuur` |
 | share a rule with another part | a part below both, as `Regie` | include its neighbour |
 | be a trick, a class, a piece or a tower | a file or resource next to the others of its kind | a branch on its name somewhere else |
@@ -229,10 +230,11 @@ the script that makes it.
 | `aanwas/` | Growth: experience, choices, the guild | `SlarpGrowth` | `modules/aanwas/` |
 | `babbel/` | How a text is said: syllables with a melody | `SlarpBabble` | `modules/muziek/babbel.gd` |
 | `ballen/` | The balls that roll in the physics | `SlarpBalls` | `core/natuur.gd`, `modules/ballen/` |
+| `beurten/` | How often somebody may do a thing that has to rest: the blast, the pole | `SlarpTurns` | `core/beurten.gd` |
 | `bouwsels/` | The pieces to build with: join, stretch, may it stand | `SlarpPieces`, `SlarpMeasure` | `modules/bouwsels/` |
 | `geesten/` | The spirits: walk, get hit, burn | `SlarpMobs` | `modules/geesten/` |
 | `kolver/` | How a kolver moves, and what carries it | `SlarpWalk`, `SlarpRides` | `modules/kolvers/` |
-| `kunsten/` | The leap with the pole | `SlarpPole` | `modules/kunsten/` |
+| `kunsten/` | The leap with the pole, the stroke at a friend | `SlarpArts` | `modules/kunsten/` |
 | `land/` | The ground: heights, roads, water | `SlarpLand`, `SlarpForm` | `bouwdoos/veld.gd`, `bouwdoos/landvorm.gd` |
 | `muziek/` | The conductor | `SlarpMusic` | `modules/muziek/` |
 | `natuur/` | The physics, over Jolt | `SlarpPhysics` | `core/natuur.gd` |
@@ -244,14 +246,15 @@ the script that makes it.
 | `streken/` | The tricks of the spirits | `SlarpTricks` | `modules/streken/` |
 | `torens/` | The towers | `SlarpTowers` | `modules/torens/` |
 
-`SlarpBalls`, `SlarpWalk`, `SlarpRides` and `SlarpPole` are not classes of their own
+`SlarpBalls`, `SlarpWalk`, `SlarpRides` and `SlarpArts` are not classes of their own
 for Godot: `Brug.also` puts their methods on `SlarpPhysics`, because they work in the
 same world. So the shell calls them all on `ctx.physics.core`.
 
 `godot/` is the bridge, and `basis.slarp` has the vectors, lists and rows that all
 parts use.
 
-Still in GDScript, among others: the rest of the arts (`kunsten`), the blast, the six
-classes, the bonuses by name (`waarden`), the skittles, the lesson and the campaign.
+Still in GDScript, among others: the six classes, the hats and the bonuses by name
+(`waarden`), which only remember who has what, the skittles, the lesson and the
+campaign.
 The hand that aims and turns stays in the shell; so do the camera, the screens and
 the sounds.

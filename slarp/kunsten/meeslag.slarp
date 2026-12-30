@@ -1,0 +1,46 @@
+; A stroke at a friend who crouches: it is for them, not for a ball, and off they go
+; (modules/kunsten/).
+(include "../natuur/natuur.slarp")
+
+(defmodule Meeslag
+  (use Basis Natuur)
+  (private FLATTEST STEEPEST nearest)
+
+  ; friend_reach, friend_speed and friend_pitch of kunsten.gd, and friend_loft for this
+  ; kind of stroke, in degrees. Then who strikes: the feet, where they look, how far it
+  ; was wound up, and their bonus.
+  (defrow Swing reach slow fast loft pitch_share x y z yaw pitch power bonus)
+  ; Somebody else who crouches.
+  (defrow Friend peer x y z)
+
+  (sig swing-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn swing-names [w] (Swing.names))
+
+  ; Degrees above level that a friend leaves at least and at most.
+  (def FLATTEST 5.0)
+  (def STEEPEST 80.0)
+
+  ; The nearest friend in front and in reach, by its place in the rows, or -1.
+  (sig nearest (Fn [(Ref Swing) (Ptr Float64) Int] Int))
+  (defn nearest [swing friends many]
+    (let [from (vec @(Swing.x swing) @(Swing.y swing) @(Swing.z swing)) ahead (looking @(Swing.yaw swing)) far @(Swing.reach swing) best -1]
+      (do (for [i 0 many]
+            (let [friend (Friend.read (Pointer.add friends (* i (Friend.field-count))))
+                  way (minus &(vec @(Friend.x &friend) @(Friend.y &friend) @(Friend.z &friend)) &from)]
+              (when (and (<= (magnitude &way) far) (> (dot &way &ahead) 0.0)) (do (set! far (magnitude &way)) (set! best i)))))
+          best)))
+
+  ; Who goes and with what velocity, four numbers, or nothing when the stroke is for a
+  ; ball. They go where the player looks, and the harder the further it was wound up.
+  (sig send (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn send [w swing swing-count friends count]
+    (let [out @(World.out w) size (Friend.field-count) many (/ count size)]
+      (do (Numbers.clear! out)
+          (when (and (= swing-count (Swing.field-count)) (= (* many size) count))
+            (let [swing (Swing.read swing) friend (nearest &swing friends many)]
+              (when (>= friend 0)
+                (let [up (clamp (+ (radians @(Swing.loft &swing)) (* @(Swing.pitch &swing) @(Swing.pitch_share &swing))) (radians FLATTEST) (radians STEEPEST))
+                      speed (* (mix @(Swing.slow &swing) @(Swing.fast &swing) (clamp @(Swing.power &swing) 0.0 1.0)) (max (+ 1.0 @(Swing.bonus &swing)) 0.0))
+                      way (raised &(times &(looking @(Swing.yaw &swing)) (cos up)) (sin up))]
+                  (do (Numbers.push! out (Pointer.get friends (* friend size))) (say-vec! out &(times &way speed)))))))
+          out))))

@@ -120,6 +120,8 @@ const BOG_GROUP := &"drassig"
 @export_group("")
 ## How hard a blast throws a kolver, as a factor on the blast's own speed.
 @export var blast_gain := 1.0
+## The share of that at the edge of the blast.
+@export_range(0.0, 1.0, 0.01) var blast_edge := 0.35
 
 @export_group("Bog")
 ## Share of run speed left in the bog. The "mods" key "loop.dras" raises it.
@@ -561,16 +563,10 @@ func _on_blast(data: Dictionary) -> void:
 	var kolver := local_kolver()
 	if kolver == null:
 		return
-	var origin: Vector3 = data["pos"]
-	var radius: float = data["radius"]
-	var speed: float = data["speed"]
-	var offset := kolver.global_position + Vector3.UP * kolver.center_height() - origin
-	var distance := offset.length()
-	if distance > radius:
-		return
-	var direction := offset / distance if distance > 0.01 else Vector3.UP
-	var falloff := 1.0 - distance / radius
-	kolver.launch(direction * speed * lerpf(0.35, 1.0, falloff) * blast_gain)
+	var middle := kolver.global_position + Vector3.UP * kolver.center_height()
+	var push: Vector3 = ctx.physics.core.blown(middle, data["pos"], data["radius"], float(data["speed"]) * blast_gain, blast_edge)
+	if push != Vector3.ZERO:
+		kolver.launch(push)
 
 
 ## The local player winds up a stroke; the others get it with the state.

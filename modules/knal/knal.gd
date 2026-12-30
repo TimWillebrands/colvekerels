@@ -14,6 +14,7 @@ extends "res://core/module.gd"
 
 const InputUtil = preload("res://core/input_util.gd")
 const Pad = preload("res://core/pad.gd")
+const Beurten = preload("res://core/beurten.gd")
 
 @export var max_charges := 3
 ## Show this module's own charge counter. Off when another HUD draws it.
@@ -28,8 +29,7 @@ const Pad = preload("res://core/pad.gd")
 ## How far from the eye a blast can be set off.
 @export var ray_length := 3.0
 
-var _host_charges: Dictionary = {}  # host: peer id -> float
-var _local_charges := 0.0
+var _charges: Beurten
 
 @onready var _label: Label = %Lading
 
@@ -40,7 +40,7 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"knal:request", _host_on_request)
 	ctx.net.on_event(&"knal:boom", _on_boom)
 	ctx.provide(&"blast", self)
-	_local_charges = max_charges
+	_charges = Beurten.new(ctx, &"knal.ladingen", &"knal.herladen")
 	_label.visible = show_display
 
 
@@ -57,23 +57,11 @@ func request_blast() -> void:
 
 
 func charges() -> float:
-	return _local_charges
+	return _charges.core.left(ctx.net.local_id())
 
 
 func max_charges_of_local() -> int:
-	return _max_of(ctx.net.local_id())
-
-
-## Most charges a peer can hold, with their bonus.
-func _max_of(peer_id: int) -> int:
-	var extra := int(roundf(ctx.bonus(peer_id, &"knal.ladingen")))
-	return maxi(max_charges + extra, 1)
-
-
-## Charges a peer wins back per second.
-func _gain_of(peer_id: int) -> float:
-	var seconds := maxf(recharge_seconds, 0.1) / maxf(1.0 + ctx.bonus(peer_id, &"knal.herladen"), 0.25)
-	return 1.0 / seconds
+	return _charges.core.most(ctx.net.local_id())
 
 
 # --- host ------------------------------------------------------------------
@@ -85,11 +73,9 @@ func _host_on_request(sender: int, data: Variant) -> void:
 	var found: Variant = kolvers.eye_of(sender)
 	if found == null:
 		return
-	var left: float = _host_charges.get(sender, float(_max_of(sender)))
-	if left < 1.0:
+	var left: float = _charges.core.spend(sender, 0.0)
+	if left < 0.0:
 		return
-	left -= 1.0
-	_host_charges[sender] = left
 
 	var request: Dictionary = data
 	var direction: Vector3 = request.get("dir", Vector3.DOWN)
@@ -109,21 +95,18 @@ func _host_on_request(sender: int, data: Variant) -> void:
 func _physics_process(delta: float) -> void:
 	if ctx == null:
 		return
-	var me := ctx.net.local_id()
-	_local_charges = minf(_local_charges + delta * _gain_of(me), _max_of(me))
-	if ctx.net.is_host():
-		for peer_id: int in _host_charges:
-			_host_charges[peer_id] = minf(float(_host_charges[peer_id]) + delta * _gain_of(peer_id), _max_of(peer_id))
+	_charges.tick(max_charges, recharge_seconds, delta)
 	if show_display:
-		_label.text = "Knal: %d" % int(_local_charges)
+		_label.text = "Knal: %d" % int(charges())
 
 
 # --- every peer ------------------------------------------------------------
 
 func _on_boom(_sender: int, data: Variant) -> void:
 	var boom: Dictionary = data
-	if int(boom.get("by", 0)) == ctx.net.local_id():
-		_local_charges = float(boom.get("left", _local_charges))
+	var by := int(boom.get("by", 0))
+	if by == ctx.net.local_id():
+		_charges.core.follow(by, float(boom.get("left", charges())))
 	ctx.bus.emit(&"world.blast", boom)
 	if not ctx.headless:
 		_flash(boom["pos"], boom["radius"])

@@ -8,7 +8,7 @@
 
 (defmodule Ritten
   (use Basis Natuur)
-  (private SAME on? free? begun answer side-of-rope hang foot front above?)
+  (private CATCH-UP MOST-CATCH-UP SAME on? free? begun answer side-of-rope hang foot front above?)
 
   ; Who rides: its feet, what its player presses, and which way that looks, in radians.
   (defrow Rider x y z aside ahead jump crouch yaw dt)
@@ -238,4 +238,15 @@
                           (answer out &there &bent (or (> time @(Barrel.ride_seconds &n)) (and rolls (< (magnitude &bent) @(Barrel.ride_slowest &n)))))
                           (set! r (Roll.init @(Vec.x &bent) @(Vec.y &bent) @(Vec.z &bent) time (if rolls 1.0 0.0) (free? @(Roll.jump_free &r) @(Rider.jump &who)))))))
                   (Roll.tell! out &r))))
-          out))))
+          out)))
+
+  ; Metres per second of catching up for each metre behind, and the most of it.
+  (def CATCH-UP 10.0)
+  (def MOST-CATCH-UP 20.0)
+  ; The velocity that keeps the ball under who rides it: theirs, and what it lags.
+  (sig keep-under (Fn [(Ref (World a)) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Float64)))
+  (defn keep-under [w x y z vx vy vz ball-x ball-y ball-z high]
+    (let [lag (minus &(vec x (- y (* high 0.5)) z) &(vec ball-x ball-y ball-z)) catch (times &lag CATCH-UP) fast (magnitude &catch) out (begun w)]
+      (do (when (> fast MOST-CATCH-UP) (set! catch (times &catch (/ MOST-CATCH-UP fast))))
+          (say-vec! out &(plus &(vec vx vy vz) &catch))
+          (Numbers.data out)))))

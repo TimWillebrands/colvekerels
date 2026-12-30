@@ -895,6 +895,7 @@ core/        the kernel: small, and meant to stay small
   context.gd   what a module is handed: net, bus, services
   bus.gd       local events between modules
   kern.gd      the door to the core in slarp/
+  beurten.gd   how often a player may do a thing that has to rest
   natuur.gd    the physics of a match, ctx.physics
   loper.gd     what stands on legs in it
   net/         session, named events, state streams, replicated sets,
