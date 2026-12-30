@@ -287,4 +287,7 @@ static func _library() -> PackedByteArray:
 			"linux/libjoltc.arm64.so" if Engine.get_architecture_name() == "arm64" else "linux/libjoltc.so")
 	if OS.has_feature("editor"):
 		return ProjectSettings.globalize_path("res://addons/slarp/bin/" + name).to_utf8_buffer()
-	return OS.get_executable_path().get_base_dir().path_join(name.get_file()).to_utf8_buffer()
+	var folder := OS.get_executable_path().get_base_dir()
+	if OS.get_name() == "macOS": # the program is in Contents/MacOS of the app
+		folder = folder.get_base_dir().path_join("Frameworks")
+	return folder.path_join(name.get_file()).to_utf8_buffer()
