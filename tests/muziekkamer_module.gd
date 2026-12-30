@@ -307,7 +307,8 @@ func _check_singing() -> void:
 	_slider("Rust").value = 0.0
 	await _frames(2)
 	_press("Speel")
-	var sings := await _until(func() -> bool: return _label("Bericht").contains("babble"), 6.0)
+	# The orchestra has the first bars of the act, and then somebody whispers.
+	var sings := await _until(func() -> bool: return _label("Bericht").contains("Everything has been said"), 20.0)
 	_check(sings and _now()["act"] == 3, "the Ring has no opening voice in act 3")
 	_check(not _label("Bericht").contains("{"), "the lyrics show a mood tag")
 	_press_in("Partijlijst", "III, smid")

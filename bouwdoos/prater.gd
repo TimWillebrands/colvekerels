@@ -17,7 +17,7 @@ const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 ## What the inspector suggests; tests/babbel_module.gd holds them against the
 ## lists of the node Babbel in modules/muziek/muziek.tscn. Any other id works too.
 const VOICES := "vat,voorzitter,buurvrouw,dwaallicht,zoemer,voorzanger,ratelaar,foet,oudste,notulist,smid,nixen,heldin,mannen"
-const MOODS := "gewoon,blij,boos,bang,droef,plechtig,dronken,geheimzinnig,spottend,fluister,prevel,grom,schreeuw"
+const MOODS := "gewoon,blij,boos,bang,droef,plechtig,dronken,geheimzinnig,spottend,fluister,prevel,grom,schreeuw,duister,voluit,brul"
 
 enum Wanneer {
 	## A kolver comes within `near`.
