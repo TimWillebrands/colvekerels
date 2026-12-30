@@ -146,19 +146,6 @@ func _spirit_rows(service: Object) -> PackedFloat64Array:
 	return rows
 
 
-## Peer, x, y and z of every kolver's feet.
-func _kolver_rows() -> PackedFloat64Array:
-	var rows := PackedFloat64Array()
-	var kolvers := ctx.service(&"kolvers")
-	if kolvers == null:
-		return rows
-	for peer: int in kolvers.peer_ids():
-		var feet: Variant = kolvers.position_of(peer)
-		if feet is Vector3:
-			rows.append_array([peer, feet.x, feet.y, feet.z])
-	return rows
-
-
 ## The answer to a WHICH, in the numbers of `Thing` in the core: all, or only the
 ## one with this id.
 func _things(which: Which, only: int) -> PackedFloat64Array:
@@ -214,7 +201,7 @@ func _physics_process(delta: float) -> void:
 	_tell_numbers()
 	var service := mobs()
 	_core.see_spirits(_spirit_rows(service) if service != null else PackedFloat64Array())
-	_core.see_kolvers(_kolver_rows())
+	_core.see_kolvers(ctx.everybody())
 	_core.tick(delta)
 	var events: PackedFloat64Array = _core.next()
 	while not events.is_empty():
@@ -232,9 +219,9 @@ func _act(events: PackedFloat64Array) -> void:
 			Event.PACE:
 				service.pace(a, events[at + 7], events[at + 8])
 			Event.FACE:
-				service.face(a, _place(events, at) if b == 1 else null)
+				service.face(a, Kern.vector(events, at + 4) if b == 1 else null)
 			Event.STRAY:
-				service.stray(a, _place(events, at))
+				service.stray(a, Kern.vector(events, at + 4))
 			Event.RAY:
 				_core.met(ctx.physics.rays(events.slice(at + 4, at + EVENT_WIDTH)))
 			Event.WHICH:
@@ -242,7 +229,7 @@ func _act(events: PackedFloat64Array) -> void:
 			Event.WARD:
 				service.ward(a, events[at + 7], events[at + 8])
 			Event.TELL:
-				_tell(a, _kinds[b], _words[int(events[at + 3])], _place(events, at), events[at + 7], events[at + 8])
+				_tell(a, _kinds[b], _words[int(events[at + 3])], Kern.vector(events, at + 4), events[at + 7], events[at + 8])
 			Event.ACT:
 				service.act(a, _acts[b])
 			Event.CARRY:
@@ -252,17 +239,13 @@ func _act(events: PackedFloat64Array) -> void:
 			Event.DROP:
 				var balls := ctx.service(&"balls")
 				if balls != null:
-					balls.spawn_ball(_place(events, at), Vector3.ZERO, service.STOFFEN[b])
+					balls.spawn_ball(Kern.vector(events, at + 4), Vector3.ZERO, service.STOFFEN[b])
 			Event.SLEEP:
 				ctx.service(&"towers").sleep(a, events[at + 7])
 			Event.SPAWN:
 				service.spawn(_kinds[a], b, events[at + 7], events[at + 8])
 			Event.THROW:
-				ctx.net.broadcast(&"streken:throw", [a, _place(events, at), events[at + 7], _kinds[b]])
-
-
-func _place(events: PackedFloat64Array, at: int) -> Vector3:
-	return Vector3(events[at + 4], events[at + 5], events[at + 6])
+				ctx.net.broadcast(&"streken:throw", [a, Kern.vector(events, at + 4), events[at + 7], _kinds[b]])
 
 
 ## `trick.hear(what, data)` on every peer, this one too, with the spirit's id,

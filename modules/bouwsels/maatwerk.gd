@@ -51,8 +51,8 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, measure: RefCounted, p_a
 	# How the piece is shaped: `by`, and askew for what lies toward `side`.
 	var shape: PackedFloat64Array = measure.shape()
 	var by := Rij.place(shape)
-	var side := Rij.vector(shape, 12)
-	var skew := Rij.vector(shape, 15)
+	var side := Kern.vector(shape, 12)
+	var skew := Kern.vector(shape, 15)
 	var narrows := shape[18]
 	# How much longer the piece is along the line, and how much longer the
 	# line itself has become now that it also leans: the paint runs along it,

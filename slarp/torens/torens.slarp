@@ -157,6 +157,12 @@
     (if (or (< kind 0) (>= kind (Kinds.length (of w kinds)))) base (more base (bonus w peer kind bereik))))
   (sig refund (Fn [(Ref Town) Int] Int))
   (defn refund [w paid] (rounded (* (cast Float64 paid) (rule w sell_refund))))
+  ; May a player with the feet here sell this tower? The host sees a `late` one a
+  ; moment ago, so it may be further.
+  (sig may-sell? (Fn [(Ref Town) Int Float64 Float64 Float64 Bool] Bool))
+  (defn may-sell? [w id x y z late]
+    (ask-id t w id false
+      (<= (flat-far (Tower.pos &t) &(vec x y z)) (+ (rule w sell_reach) (if late (rule w reach_slack) 0.0)))))
 
   ; --- where a tower may stand -----------------------------------------------
 

@@ -79,20 +79,14 @@ func _module_setup() -> void:
 	ctx.bus.on(&"mob.died", _host_on_died)
 	ctx.bus.on(&"waves.cleared", _host_on_cleared)
 	ctx.bus.on(&"match.reset", _host_on_reset)
+	ctx.net.on_joined(_host_on_joined)
 	ctx.provide(&"treasury", self)
 	_core.set_coins(start_coins)
 
 
 func _module_start() -> void:
-	if not ctx.net.is_host():
-		return
-	ctx.net.peer_joined.connect(_host_on_joined)
-	ctx.net.broadcast(&"schatkist:coins", [coins(), 0, ""])
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
+	if ctx.net.is_host():
+		ctx.net.broadcast(&"schatkist:coins", [coins(), 0, ""])
 
 
 # --- service ---------------------------------------------------------------
@@ -128,7 +122,7 @@ func pickups() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var rows: PackedFloat64Array = _core.lying()
 	for at in range(0, rows.size(), 5):
-		out.append({"id": int(rows[at]), "pos": _place(rows, at + 2), "amount": int(rows[at + 1])})
+		out.append({"id": int(rows[at]), "pos": Kern.vector(rows, at + 2), "amount": int(rows[at + 1])})
 	return out
 
 
@@ -151,7 +145,7 @@ func _act(events: PackedFloat64Array) -> void:
 		var a := int(events[at + 1])
 		var b := int(events[at + 2])
 		var c := int(events[at + 3])
-		var pos := _place(events, at + 4)
+		var pos := Kern.vector(events, at + 4)
 		match int(events[at]) as Event:
 			Event.LAY:
 				var id := _set.spawn({"pos": pos, "amount": b})
@@ -201,19 +195,8 @@ func _host_on_reset(_data: Dictionary) -> void:
 func _physics_process(_delta: float) -> void:
 	if ctx == null or not ctx.net.is_host() or pickup_count() == 0:
 		return
-	var kolvers := ctx.service(&"kolvers")
-	if kolvers == null or not kolvers.has_method("position_of"):
-		return
-	var peers: Array = kolvers.peer_ids() if kolvers.has_method("peer_ids") else ctx.net.ready_peers()
-	var mods := ctx.service(&"mods")
-	var rows := PackedFloat64Array()
-	for peer_id: int in peers:
-		var feet: Variant = kolvers.position_of(peer_id)
-		if feet is Vector3:
-			var raap := float(mods.total(peer_id, &"loop.raap")) if mods != null and mods.has_method("total") else 0.0
-			rows.append_array([peer_id, feet.x, feet.y, feet.z, raap])
 	_tell_rules()
-	_act(_core.gather(rows))
+	_act(_core.gather(ctx.everybody(&"loop.raap")))
 
 
 func _ground(pos: Vector3) -> Vector3:
@@ -295,11 +278,9 @@ func _on_despawn(id: int) -> void:
 		return
 	coin.set_meta(&"landed", false)
 	var target := coin.position + Vector3.UP * 3.0
-	var kolvers := ctx.service(&"kolvers")
-	if peer_id > 0 and kolvers != null and kolvers.has_method("position_of"):
-		var found: Variant = kolvers.position_of(peer_id)
-		if found is Vector3:
-			target = (found as Vector3) + Vector3.UP * 1.1
+	var feet: Variant = ctx.feet(peer_id)
+	if feet is Vector3:
+		target = feet + Vector3.UP * 1.1
 	var tween := coin.create_tween().set_parallel(true)
 	tween.tween_property(coin, "position", target, fly_seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_property(coin, "scale", Vector3.ONE * 0.15, fly_seconds).set_ease(Tween.EASE_IN)
@@ -322,7 +303,3 @@ func _process(delta: float) -> void:
 ## Bigger amounts make a bigger coin, but not without end.
 func _size_of(amount: int) -> float:
 	return clampf(0.9 + 0.2 * sqrt(float(amount)), 1.25, 2.4)
-
-
-func _place(row: PackedFloat64Array, at: int) -> Vector3:
-	return Vector3(row[at], row[at + 1], row[at + 2])

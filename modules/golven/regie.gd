@@ -119,6 +119,7 @@ func _module_setup() -> void:
 	ctx.bus.on(&"mob.died", _host_on_died)
 	ctx.bus.on(&"mob.leaked", _host_on_leaked)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
+	ctx.net.on_joined(_host_on_joined)
 	ctx.provide(&"waves", self)
 	_tell_numbers()
 	_tell_waves()
@@ -128,7 +129,6 @@ func _module_setup() -> void:
 func _module_start() -> void:
 	if not ctx.net.is_host():
 		return
-	ctx.net.peer_joined.connect(_host_on_joined)
 	if ctx.args.has("golven-difficulty"):
 		difficulty = float(str(ctx.args["golven-difficulty"]))
 	ctx.net.broadcast(&"waves:state", _core.state())
@@ -136,11 +136,6 @@ func _module_start() -> void:
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		request_next()
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
 
 
 # --- service ---------------------------------------------------------------
@@ -251,7 +246,7 @@ func _host_act(events: PackedFloat64Array) -> void:
 			Event.SPAWN:
 				_host_spawn(_kinds[int(a)], int(b), c)
 			Event.PAY:
-				_pay(int(a), &"vroeg" if b > 0.0 else _prize())
+				ctx.earn(int(a), &"vroeg" if b > 0.0 else _prize())
 			Event.CLEARED:
 				ctx.net.broadcast(&"waves:cleared", {"wave": int(a), "of": int(b), "flawless": c > 0.0})
 			Event.LIFE_LOST:
@@ -299,12 +294,6 @@ func _host_on_leaked(data: Dictionary) -> void:
 
 func _host_on_joined(peer_id: int) -> void:
 	ctx.net.send_to(peer_id, &"waves:state", _core.state())
-
-
-func _pay(amount: int, reason: StringName) -> void:
-	var treasury := ctx.service(&"treasury")
-	if treasury != null and treasury.has_method("add"):
-		treasury.add(amount, reason)
 
 
 # --- every peer ------------------------------------------------------------
@@ -369,13 +358,8 @@ func _players() -> int:
 	return int(kolvers.kolver_count()) if kolvers != null and kolvers.has_method("kolver_count") else 1
 
 
-func _markers(group: StringName) -> Array:
-	var arena := ctx.service(&"arena")
-	return arena.markers(group) if arena != null and arena.has_method("markers") else []
-
-
 func _marker() -> Node:
-	var found := _markers(&"have")
+	var found := ctx.markers(&"have")
 	return found[0] if not found.is_empty() else null
 
 

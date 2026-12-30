@@ -27,7 +27,7 @@ extends "res://core/module.gd"
 ## compares them.
 
 const Maatwerk = preload("res://modules/bouwsels/maatwerk.gd")
-const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Aansluiting = preload("res://bouwdoos/aansluiting.gd")
 
 class StillBrain extends RefCounted:
 	var yaw := 0.0

@@ -8,7 +8,7 @@ extends StaticBody3D
 ##   Vorm    CollisionShape3D: the simple shape kolvers and balls bump into
 ##   Basis   Node3D: the part that stands still (the model, or stand-ins)
 ##   and a moving part at its pivot (Kop or Wieken), used by the behaviour.
-##   Rand*  sockets (modules/bouwsels/aansluiting.gd) of kind "rand" on the
+##   Rand*  sockets (bouwdoos/aansluiting.gd) of kind "rand" on the
 ##           faces of Vorm at deck height, so a deck lies flush against a side.
 ##           A built tower offers them, also while in the scaffold.
 ##   Honger  optional Node3D: shown only while the tower is empty, or asleep
@@ -25,7 +25,8 @@ extends StaticBody3D
 ## draw() and the play functions below with what it answers.
 
 const Layers = preload("res://core/layers.gd")
-const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Aansluiting = preload("res://bouwdoos/aansluiting.gd")
+const Schim = preload("res://sfeer/schim.gd")
 
 ## What a tower does. The numbers are the core's: see toren.slarp.
 enum Craft { NOTHING, SHOOTS, GUSTS, BURNS }
@@ -166,22 +167,7 @@ func make_ghost(material: Material) -> void:
 	collision_mask = 0
 	process_mode = Node.PROCESS_MODE_DISABLED
 	Aansluiting.strip(self)
-	for child in get_children():
-		if child is CollisionShape3D:
-			(child as CollisionShape3D).disabled = true
-	_tint(self, material)
-
-
-func _tint(node: Node, material: Material) -> void:
-	if node is Light3D:
-		# A tower that is not built yet has no fire.
-		(node as Light3D).visible = false
-	if node is GeometryInstance3D:
-		var geometry := node as GeometryInstance3D
-		geometry.material_override = material
-		geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for child in node.get_children():
-		_tint(child, material)
+	Schim.dress(self, material)
 
 
 ## Every physics tick, unless headless. `built` is 0 when the scaffold goes up

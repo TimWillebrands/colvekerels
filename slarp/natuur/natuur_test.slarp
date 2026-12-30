@@ -168,3 +168,9 @@
            (not (put w 99 1.0 1.0 1.0 &[]))
            (= (stand w 0.0) -1)
            (put w SPHERE 0.16 0.0 0.0 &[]) (= (Natuur.mover! w (Array.unsafe-raw &short) 2) -1)))))
+
+; A blast throws away from it: hardest beside it, its share at the edge, and beyond
+; that not at all. Right on top of it is up.
+(defn test-blown []
+  (let [blow (fn [x edge] (Natuur.blown &(vec x 0.0 0.0) &(origin) 5.0 20.0 edge)) half (blow -2.5 0.0) edged (blow 5.0 0.35) out (blow 5.1 0.35) top (blow 0.0 0.35)]
+    (all (near? @(Vec.x &half) -10.0) (near? @(Vec.x &edged) 7.0) (near? (magnitude &out) 0.0) (near? @(Vec.y &top) 20.0))))

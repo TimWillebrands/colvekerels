@@ -120,6 +120,8 @@ const BOG_GROUP := &"drassig"
 @export_group("")
 ## How hard a blast throws a kolver, as a factor on the blast's own speed.
 @export var blast_gain := 1.0
+## The share of that at the edge of the blast.
+@export_range(0.0, 1.0, 0.01) var blast_edge := 0.35
 
 @export_group("Bog")
 ## Share of run speed left in the bog. The "mods" key "loop.dras" raises it.
@@ -207,22 +209,16 @@ func _module_setup() -> void:
 		var how := gestures[event]
 		if how.size() >= 2:
 			ctx.bus.on(StringName(event), _on_gesture_event.bind(how[0], StringName(how[1])))
+	ctx.net.on_joined(_host_add)
+	ctx.net.on_left(_host_remove)
 	ctx.provide(&"kolvers", self)
 
 
 func _module_start() -> void:
 	if not ctx.net.is_host():
 		return
-	ctx.net.peer_joined.connect(_host_add)
-	ctx.net.peer_left.connect(_host_remove)
 	for peer_id in ctx.net.ready_peers():
 		_host_add(peer_id)
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_add):
-		ctx.net.peer_joined.disconnect(_host_add)
-		ctx.net.peer_left.disconnect(_host_remove)
 
 
 func _process(delta: float) -> void:
@@ -561,16 +557,10 @@ func _on_blast(data: Dictionary) -> void:
 	var kolver := local_kolver()
 	if kolver == null:
 		return
-	var origin: Vector3 = data["pos"]
-	var radius: float = data["radius"]
-	var speed: float = data["speed"]
-	var offset := kolver.global_position + Vector3.UP * kolver.center_height() - origin
-	var distance := offset.length()
-	if distance > radius:
-		return
-	var direction := offset / distance if distance > 0.01 else Vector3.UP
-	var falloff := 1.0 - distance / radius
-	kolver.launch(direction * speed * lerpf(0.35, 1.0, falloff) * blast_gain)
+	var middle := kolver.global_position + Vector3.UP * kolver.center_height()
+	var push: Vector3 = ctx.physics.core.blown(middle, data["pos"], data["radius"], float(data["speed"]) * blast_gain, blast_edge)
+	if push != Vector3.ZERO:
+		kolver.launch(push)
 
 
 ## The local player winds up a stroke; the others get it with the state.
@@ -623,22 +613,17 @@ func _retune_local() -> void:
 	tuning.bog_jump = bog_jump
 	tuning.bog_landing_keep = bog_landing_keep
 	tuning.air_jump_floor = air_jump_floor
-	var mods := ctx.service(&"mods")
-	if mods != null and mods.has_method("total"):
-		var me := ctx.net.local_id()
-		tuning.air_jumps = maxi(roundi(float(mods.total(me, &"loop.luchtsprong"))), 0)
-		tuning.speed_bonus = float(mods.total(me, &"loop.snelheid"))
-		tuning.jump_bonus = float(mods.total(me, &"loop.sprong"))
-		tuning.bog_bonus = float(mods.total(me, &"loop.dras"))
+	var me := ctx.net.local_id()
+	tuning.air_jumps = maxi(roundi(ctx.bonus(me, &"loop.luchtsprong")), 0)
+	tuning.speed_bonus = ctx.bonus(me, &"loop.snelheid")
+	tuning.jump_bonus = ctx.bonus(me, &"loop.sprong")
+	tuning.bog_bonus = ctx.bonus(me, &"loop.dras")
 	kolver.tuning = tuning
 
 
 ## The level changed: find the pieces that make ground firm again.
 func _on_arena_loaded(_data: Dictionary) -> void:
-	var arena := ctx.service(&"arena")
-	_firm_ground = []
-	if arena != null and arena.has_method("markers"):
-		_firm_ground = arena.markers(FIRM_GROUP)
+	_firm_ground = ctx.markers(FIRM_GROUP)
 	var kolver := local_kolver()
 	if kolver != null:
 		kolver.firm_ground = _firm_ground

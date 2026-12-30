@@ -35,7 +35,8 @@ extends "res://core/module.gd"
 ##   kinds() -> Array[Dictionary]  [{id, label, description, category, cost, base_cost, range, unlocked, icon}]
 ##                                 cost: what the local player pays; range: with their bonuses
 ##   request_build(kind, pos, yaw)   any peer; the host checks again and builds or denies
-##   request_sell(id)                any peer; refunds sell_refund of what was paid
+##   request_sell(id)                any peer; refunds sell_refund of what was paid. The
+##                                 host denies it to who stands further than sell_reach
 ##   can_place(kind, pos, yaw = 0) -> {ok, reason}   for the local player; reason is Dutch
 ##   snap(kind, aim) -> {pos, yaw, on_socket, ok, reason}   where a tower would go
 ##                                 for an aim {origin, dir} (kolvers.local_aim()):
@@ -75,12 +76,13 @@ extends "res://core/module.gd"
 ##   (torens_plaats, torens_terug), which it swallows so no stroke or blast
 ##   goes off. Choosing a kind is the build menu's.
 
-const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Aansluiting = preload("res://bouwdoos/aansluiting.gd")
 const InputUtil = preload("res://core/input_util.gd")
 const Pad = preload("res://core/pad.gd")
 const Layers = preload("res://core/layers.gd")
 const Loper = preload("res://core/loper.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
+const Schim = preload("res://sfeer/schim.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const TorenBasis = preload("res://modules/torens/toren.gd")
 
@@ -159,7 +161,6 @@ var _order: Array[String] = []  # the core knows a kind by its place in it
 var _stoffen: Array[String] = [""]  # and what is eaten by its place in this
 var _shots: Dictionary = {}  # id of a shot in the air -> how it looks; empty when headless
 var _known: Dictionary = {}  # peer -> true: whose bonuses the core has
-var _known_from := 0  # the instance of "mods" they came from
 var _retold := 0
 
 var _selected := ""
@@ -263,8 +264,7 @@ func can_place(kind: String, pos: Vector3, yaw := 0.0) -> Dictionary:
 
 func snap(kind: String, aim: Dictionary) -> Dictionary:
 	var proto: TorenBasis = _protos.get(kind)
-	var kolvers := ctx.service(&"kolvers")
-	var feet: Variant = kolvers.position_of(ctx.net.local_id()) if kolvers != null else null
+	var feet: Variant = ctx.feet(ctx.net.local_id())
 	if proto == null or aim.is_empty() or not (feet is Vector3):
 		return {"pos": Vector3.ZERO, "yaw": 0.0, "on_socket": false, "ok": false, "reason": ""}
 	var joined := _join(proto, aim)
@@ -422,32 +422,13 @@ func _stof(named: String) -> int:
 ## Gives the core the bonuses of this player, and those of the team and the
 ## kinds, unless it has them already.
 func _know(peer: int) -> void:
-	var mods := ctx.service(&"mods")
-	var from := mods.get_instance_id() if mods != null else 0
-	if from != _known_from:
-		_known.clear()
-		_known_from = from
 	if _known.is_empty():
-		_core.set_team(_bonuses(0, "", _core.team_names()))
+		_core.set_team(ctx.bonuses(0, _core.team_names()))
 		for index in _order.size():
-			_core.set_kind(index, _bonuses(0, "toren.%s." % _order[index], _core.kind_names()))
+			_core.set_kind(index, ctx.bonuses(0, _core.kind_names(), "toren.%s." % _order[index]))
 	if not _known.has(peer):
 		_known[peer] = true
-		_core.set_player(peer, _bonuses(peer, "", _core.player_names()))
-
-
-## A row of bonuses. Without a prefix the first _ of a name is the dot of its key.
-func _bonuses(owner_id: int, prefix: String, told: String) -> PackedFloat64Array:
-	var mods := ctx.service(&"mods")
-	var row := PackedFloat64Array()
-	for key in Kern.names(told):
-		if mods == null or not mods.has_method("total"):
-			row.append(0.0)
-		elif prefix != "":
-			row.append(float(mods.total(owner_id, StringName(prefix + key))))
-		else:
-			row.append(float(mods.total(owner_id, StringName(".".join(key.split("_", true, 1))))))
-	return row
+		_core.set_player(peer, ctx.bonuses(peer, _core.player_names()))
 
 
 ## The spirits as they are now: id, middle of the body, metres along the road.
@@ -594,14 +575,7 @@ func _draw(delta: float) -> void:
 
 func _unlocked(kind: String) -> bool:
 	var proto: TorenBasis = _protos.get(kind)
-	if proto == null:
-		return false
-	if proto.unlocked_from_start:
-		return true
-	var progress := ctx.service(&"progress")
-	if progress == null or not progress.has_method("unlocked"):
-		return true
-	return bool(progress.unlocked(kind))
+	return proto != null and (proto.unlocked_from_start or ctx.unlocked(kind))
 
 
 # --- where a tower may stand -------------------------------------------------
@@ -635,32 +609,24 @@ func _flat(v: Vector3) -> Vector2:
 
 ## What the services know of a place, by the names of the core's `Spot`.
 func _spot(proto: TorenBasis, pos: Vector3, peer: int, late: bool) -> Dictionary:
-	var treasury := ctx.service(&"treasury")
-	var kolvers := ctx.service(&"kolvers")
-	var seen: Variant = kolvers.position_of(peer) if kolvers != null else null
+	var seen: Variant = ctx.feet(peer)
 	var road := INF
-	for pad: Node in _pads():
+	for pad in ctx.markers(&"pad"):
 		if pad.has_method("distance_to"):
 			road = minf(road, pad.distance_to(pos) - pad.width * 0.5)
 	return {
 		"x": pos.x, "y": pos.y, "z": pos.z, "radius": proto.footprint_radius,
 		"cost": proto.cost, "by": peer, "unlocked": _unlocked(proto.id),
-		"coins": int(treasury.coins()) if treasury != null and treasury.has_method("coins") else INF,
+		"coins": ctx.coins(),
 		"away": _flat(seen - pos).length() if seen is Vector3 else 0.0, "late": late,
 		"road": road, "ban": _ban_edge(pos), "roof": _on_build_roof(pos),
 	}
 
 
-func _pads() -> Array:
-	var arena := ctx.service(&"arena")
-	return arena.markers(&"pad") if arena != null else []
-
-
 ## Metres to the edge of the nearest place where nobody may build.
 func _ban_edge(pos: Vector3) -> float:
 	var edge := INF
-	var arena := ctx.service(&"arena")
-	for verbod: Node in arena.markers(&"bouwverbod") if arena != null else []:
+	for verbod in ctx.markers(&"bouwverbod"):
 		if verbod is Node3D and "radius" in verbod:
 			edge = minf(edge, _flat((verbod as Node3D).global_position - pos).length() - float(verbod.get("radius")))
 		elif verbod.has_method("contains") and bool(verbod.contains(pos)):
@@ -671,10 +637,18 @@ func _ban_edge(pos: Vector3) -> float:
 ## True on a roof, landing or wall top that the level opens for towers: a node
 ## in group "bouwdak" (bouwdoos/bouwdak.gd) whose covers(pos) says so.
 func _on_build_roof(pos: Vector3) -> bool:
-	var arena := ctx.service(&"arena")
-	if arena == null:
-		return false
-	return arena.markers(&"bouwdak").any(func(roof: Node) -> bool: return roof.covers(pos))
+	return ctx.markers(&"bouwdak").any(func(roof: Node) -> bool: return roof.covers(pos))
+
+
+## The height of the road that is nearest, seen from above; 0 without one.
+func _road_height(pos: Vector3) -> float:
+	var nearest := INF
+	var height := 0.0
+	for pad in ctx.markers(&"pad"):
+		if pad.has_method("nearest_offset") and pad.distance_to(pos) < nearest:
+			nearest = pad.distance_to(pos)
+			height = pad.point_at(pad.nearest_offset(pos)).y
+	return height
 
 
 ## A step aside, too small to see, for a ray that hit a seam in the ground.
@@ -702,9 +676,7 @@ func _survey(kind: String, pos: Vector3, yaw: float, radius: float) -> PackedFlo
 		var tower: bool = hit["collider"].has_meta(&"tower_id")
 		row.append_array([1.0, hit["position"].y, hit["normal"].y, float(tower)])
 	var middle := Vector3(pos.x, row[1], pos.z)
-	var pads := _pads()
-	var on_road: bool = not pads.is_empty() and pads[0].has_method("nearest_offset")
-	row.append(pads[0].point_at(pads[0].nearest_offset(pos)).y if on_road else 0.0)
+	row.append(_road_height(pos))
 	row.append(float(_on_build_roof(middle)))
 	var body: Dictionary = _bodies[kind]
 	var solid := false
@@ -766,10 +738,8 @@ func _host_on_build(sender: int, data: Variant) -> void:
 	var yaw := float(request.get("yaw", 0.0))
 	var verdict := _evaluate(kind, pos, yaw, sender, sender != ctx.net.local_id())
 	var cost := cost_for(kind, sender)
-	if verdict["ok"]:
-		var treasury := ctx.service(&"treasury")
-		if treasury != null and treasury.has_method("spend") and cost > 0 and not bool(treasury.spend(cost)):
-			verdict = _no("Te weinig duiten")
+	if verdict["ok"] and not ctx.pay(cost):
+		verdict = _no("Te weinig duiten")
 	if not verdict["ok"]:
 		ctx.net.send_to(sender, &"torens:denied", {"kind": kind, "reason": verdict["reason"]})
 		return
@@ -787,14 +757,23 @@ func _host_on_sell(sender: int, data: Variant) -> void:
 	var tower: TorenBasis = _towers.get(id)
 	if tower == null or not _set.items.has(id):
 		return
+	if not _may_sell(id, sender):
+		ctx.net.send_to(sender, &"torens:denied", {"kind": tower.id, "reason": "Te ver weg"})
+		return
 	var refund: int = _core.refund(int((_set.items[id] as Dictionary).get("paid", 0)))
-	var treasury := ctx.service(&"treasury")
-	if treasury != null and treasury.has_method("add") and refund > 0:
-		treasury.add(refund, &"toren.verkoop", tower.global_position)
+	ctx.earn(refund, &"toren.verkoop", tower.global_position)
 	ctx.net.broadcast(&"torens:sold", {
 		"id": id, "kind": tower.id, "pos": tower.global_position, "refund": refund, "by": sender,
 	})
 	_set.despawn(id)
+
+
+## Whether this player stands close enough. Nobody is too far when no module knows
+## where players are.
+func _may_sell(id: int, peer: int) -> bool:
+	var feet: Variant = ctx.feet(peer)
+	_tell_rules()
+	return not (feet is Vector3) or _core.may_sell(id, feet, peer != ctx.net.local_id())
 
 
 ## What a late joiner has to know.
@@ -1073,7 +1052,7 @@ func _process(delta: float) -> void:
 			_ghost.global_position = _ghost.global_position.lerp(shown, 1.0 - exp(-ghost_glide * delta))
 		_ghost.rotation.y = lerp_angle(_ghost.rotation.y, _ghost_yaw, 1.0 - exp(-ghost_glide * delta))
 		var color := ok_color if ok else bad_color
-		_ghost_material.albedo_color = Color(color, 0.5)
+		_ghost_material.albedo_color = Color(color, Schim.ALPHA)
 		var me := ctx.net.local_id()
 		_set_ring(_ghost_ring, _proto_range(_selected, me), color)
 		_ghost_ring.global_position = _ghost.global_position + Vector3.UP * 0.06
@@ -1140,11 +1119,8 @@ func _rebuild_ghost() -> void:
 		_ghost = null
 	if _ghost_ring == null:
 		_ghost_ring = _make_ring()
-		_ghost_label = _make_label()
-		_ghost_material = StandardMaterial3D.new()
-		_ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-		_ghost_material.roughness = 1.0
-		_ghost_material.emission_enabled = false
+		_ghost_label = Opschrift.floating(self)
+		_ghost_material = Schim.material()
 	_ghost_verdict = {}
 	var showing := _selected != ""
 	_ghost_ring.visible = showing
@@ -1188,12 +1164,7 @@ func _find_aimed() -> int:
 			if gap < tower.footprint_radius + 1.0 and gap < best:
 				best = gap
 				found = id
-	if found < 0 or not _towers.has(found):
-		return -1
-	var tower: TorenBasis = _towers[found]
-	if _flat(tower.global_position - (feet as Vector3)).length() > sell_reach:
-		return -1
-	return found
+	return found if _towers.has(found) and _may_sell(found, ctx.net.local_id()) else -1
 
 
 func _show_aimed(id: int) -> void:
@@ -1205,7 +1176,7 @@ func _show_aimed(id: int) -> void:
 		return
 	if _aimed_ring == null:
 		_aimed_ring = _make_ring()
-		_aimed_label = _make_label()
+		_aimed_label = Opschrift.floating(self)
 	var tower: TorenBasis = _towers[id]
 	_aimed_ring.visible = true
 	_aimed_label.visible = true
@@ -1273,19 +1244,3 @@ func _set_ring(ring: Node3D, radius: float, color: Color) -> void:
 		disc.bottom_radius = radius
 	(edge.material_override as StandardMaterial3D).albedo_color = Color(color, 0.85)
 	(fill.material_override as StandardMaterial3D).albedo_color = Color(color, 0.12)
-
-
-func _make_label() -> Label3D:
-	var label := Label3D.new()
-	label.top_level = true
-	label.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.fixed_size = true
-	label.pixel_size = 0.0009
-	label.font_size = 36
-	Opschrift.dress(label)
-	label.render_priority = 2
-	label.outline_render_priority = 1
-	add_child(label)
-	return label

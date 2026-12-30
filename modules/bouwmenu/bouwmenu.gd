@@ -412,10 +412,7 @@ func _find_kind(id: String) -> Dictionary:
 
 ## Reads the kinds of every source and sorts them into the groups.
 func _collect() -> Array[Dictionary]:
-	var coins := -1
-	var treasury := ctx.service(&"treasury")
-	if treasury != null and treasury.has_method("coins"):
-		coins = int(treasury.coins())
+	var coins := ctx.coins()
 	var progress := ctx.service(&"progress")
 	var guild: Variant = progress.team_nodes() if progress != null and progress.has_method("team_nodes") else []
 	var listed: Array[Bouwgroep] = []
@@ -438,7 +435,7 @@ func _collect() -> Array[Dictionary]:
 			var kind: Dictionary = (entry as Dictionary).duplicate()
 			kind["source"] = String(source)
 			kind["unlocked"] = bool(kind.get("unlocked", true))
-			kind["affordable"] = coins < 0 or coins >= int(kind.get("cost", 0))
+			kind["affordable"] = coins >= int(kind.get("cost", 0))
 			kind["unlock"] = "" if kind["unlocked"] else _unlock_text(str(kind["id"]), guild)
 			var category := StringName(str(kind.get("category", "")))
 			if sorted.has(category):
@@ -486,7 +483,7 @@ func _collect() -> Array[Dictionary]:
 func _unlock_text(id: String, guild: Variant) -> String:
 	if guild is Array:
 		for node: Variant in guild:
-			if node is Dictionary and str(node.get("unlocks", "")) == id:
+			if node is Dictionary and (str(node.get("unlocks", "")) == id or id in node.get("unlocks_more", [])):
 				var cost := int(node.get("cost", 0))
 				return "Gilde, %d %s" % [cost, "punt" if cost == 1 else "punten"]
 	return ""

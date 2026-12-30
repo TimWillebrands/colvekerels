@@ -16,7 +16,7 @@
 ; A part that has rules for what moves, as ballen.slarp for the balls, keeps its
 ; own state in `own`.
 (include "../basis.slarp")
-(include "../../build/slarp/jolt/jolt.slarp")
+(include "../../build/jolt.slarp")
 
 (defmodule Natuur
   (use Basis)
@@ -394,6 +394,16 @@
   (defn velocity-of [w body]
     (let [v (Jolt.BodyInterface.GetLinearVelocity (of w bodies) (cast UInt32 body))]
       (vec (wide @(Jolt.Vec3.x &v)) (wide @(Jolt.Vec3.y &v)) (wide @(Jolt.Vec3.z &v)))))
+  ; What a blast at `from` gives to something at `at`: away from it with `speed`, and
+  ; less further away, to the share `edge` of that at `radius`; beyond that nothing.
+  (sig blown (Fn [(Ref Vec) (Ref Vec) Float64 Float64 Float64] Vec))
+  (defn blown [at from radius speed edge]
+    (let [away (minus at from) far (magnitude &away) way (if (> far 0.01) (times &away (/ 1.0 far)) (vec 0.0 1.0 0.0))]
+      (if (> far radius) (origin) (times &way (* speed (mix edge 1.0 (- 1.0 (/ far radius))))))))
+  (sig blow (Fn [(Ref (World a)) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Float64)))
+  (defn blow [w ax ay az fx fy fz radius speed edge]
+    (let [out (of w out)]
+      (do (Numbers.clear! out) (say-vec! out &(blown &(vec ax ay az) &(vec fx fy fz) radius speed edge)) (Numbers.data out))))
   (sig awake? (Fn [(Ref (World a)) Int] Bool))
   (defn awake? [w body] (Jolt.BodyInterface.IsActive (of w bodies) (cast UInt32 body)))
 

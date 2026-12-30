@@ -29,7 +29,8 @@ extends StaticBody3D
 ## its length (`cost_by_length`).
 
 const Layers = preload("res://core/layers.gd")
-const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Aansluiting = preload("res://bouwdoos/aansluiting.gd")
+const Schim = preload("res://sfeer/schim.gd")
 const Maatwerk = preload("res://modules/bouwsels/maatwerk.gd")
 const Rij = preload("res://modules/bouwsels/rij.gd")
 
@@ -291,7 +292,8 @@ func make_ghost(material: Material) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	sockets()  # read them before they go: the ghost stretches by them
 	Aansluiting.strip(self)
-	_ghostly(self, material)
+	_ghost_material = material
+	Schim.dress(self, material)
 
 
 ## Shows the second end at `relative` (a Transform3D from this end), or hides
@@ -327,7 +329,7 @@ func set_second(relative: Variant) -> void:
 	_rope.visible = true
 	_rope.mesh = rope_mesh(line_point, at * line_point)
 	if is_ghost:
-		_ghostly(_rope, _ghost_material)
+		Schim.dress(_rope, _ghost_material)
 	elif _rope.material_override == null:
 		_rope.material_override = rope_material()
 
@@ -339,18 +341,6 @@ func rope_material() -> StandardMaterial3D:
 	material.roughness = 1.0
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return material
-
-
-func _ghostly(node: Node, material: Material) -> void:
-	_ghost_material = material
-	if node is CollisionShape3D:
-		(node as CollisionShape3D).disabled = true
-	if node is GeometryInstance3D:
-		var geometry := node as GeometryInstance3D
-		geometry.material_override = material
-		geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for child in node.get_children():
-		_ghostly(child, material)
 
 
 ## A thin tube from a to b that hangs a little in the middle, in the rope's

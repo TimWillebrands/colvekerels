@@ -152,11 +152,12 @@ const Pad = preload("res://core/pad.gd")
 const Layers = preload("res://core/layers.gd")
 const Loper = preload("res://core/loper.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
-const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Aansluiting = preload("res://bouwdoos/aansluiting.gd")
 const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
 const Drager = preload("res://core/drager.gd")
 const Ladder = preload("res://modules/bouwsels/ladder.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
+const Schim = preload("res://sfeer/schim.gd")
 const Rij = preload("res://modules/bouwsels/rij.gd")
 const Springplank = preload("res://modules/bouwsels/springplank.gd")
 const Tokkelbaan = preload("res://modules/bouwsels/tokkelbaan.gd")
@@ -529,13 +530,13 @@ func hint() -> String:
 ## What a kind costs this peer, after their discount; stretched by `rek`
 ## what that length costs.
 func cost_for(kind: String, peer: int, rek: Variant = null) -> int:
-	return _core.price(_order.find(kind), Rij.of_rek(rek), _mod(peer, &"bouwsel.korting"))
+	return _core.price(_order.find(kind), Rij.of_rek(rek), ctx.bonus(peer, &"bouwsel.korting"))
 
 
 ## How far this peer may build, in metres.
 func reach_for(peer: int) -> float:
 	_tell_rules()
-	return _core.reach(_mod(peer, &"bouwsel.bereik"))
+	return _core.reach(ctx.bonus(peer, &"bouwsel.bereik"))
 
 
 ## Every socket in the world, each marked `taken` or not, and with whose sits on
@@ -552,8 +553,7 @@ func sockets() -> Array[Dictionary]:
 	_holders = {}
 	_open_spots.clear()
 	var owners: Dictionary = {}  # owner node -> its negative key
-	var arena := ctx.service(&"arena")
-	for node: Node in (arena.markers(&"aanleg") if arena != null else []):
+	for node in ctx.markers(&"aanleg"):
 		if not node.has_method("sockets"):
 			continue
 		owners[node] = -1 - owners.size()
@@ -605,23 +605,9 @@ func _proto(kind: String) -> Bouwstuk:
 	return entry.get("proto") as Bouwstuk
 
 
-func _mod(owner_id: int, key: StringName) -> float:
-	var mods := ctx.service(&"mods")
-	if mods == null or not mods.has_method("total"):
-		return 0.0
-	return float(mods.total(owner_id, key))
-
-
 func _unlocked(kind: String) -> bool:
 	var proto := _proto(kind)
-	if proto == null:
-		return false
-	if proto.unlocked_from_start or _all_unlocked:
-		return true
-	var progress := ctx.service(&"progress")
-	if progress == null or not progress.has_method("unlocked"):
-		return true
-	return bool(progress.unlocked(kind))
+	return proto != null and (proto.unlocked_from_start or _all_unlocked or ctx.unlocked(kind))
 
 
 # --- where a piece may stand -------------------------------------------------
@@ -651,14 +637,12 @@ func _tell() -> void:
 ## The same, and who builds: `peer`, a piece of `kind`.
 func _tell_builder(kind: String, peer: int) -> void:
 	_tell()
-	var treasury := ctx.service(&"treasury")
-	var kolvers := ctx.service(&"kolvers")
-	var seen: Variant = kolvers.position_of(peer) if kolvers != null else null
+	var seen: Variant = ctx.feet(peer)
 	var feet: Vector3 = seen if seen is Vector3 else Vector3.ZERO
 	_core.set_builder(Kern.row({
-		"unlocked": _unlocked(kind), "coins": int(treasury.coins()) if treasury != null and treasury.has_method("coins") else INF,
+		"unlocked": _unlocked(kind), "coins": ctx.coins(),
 		"standing": _pieces.size(), "known": seen is Vector3, "x": feet.x, "y": feet.y, "z": feet.z,
-		"late": peer != ctx.net.local_id(), "korting": _mod(peer, &"bouwsel.korting"), "bereik": _mod(peer, &"bouwsel.bereik"),
+		"late": peer != ctx.net.local_id(), "korting": ctx.bonus(peer, &"bouwsel.korting"), "bereik": ctx.bonus(peer, &"bouwsel.bereik"),
 	}, _core.builder_names()))
 
 
@@ -735,8 +719,8 @@ func _settled(kind: String, peer: int) -> Dictionary:
 	out["length"] = row[names.find("length")]
 	out["xf"] = Rij.place(row, names.find("xx"))
 	out["rek"] = Rij.rek(row, names.find("rek"))
-	out["end"] = Rij.vector(row, names.find("end_x"))
-	out["at"] = Rij.vector(row, names.find("at_x"))
+	out["end"] = Kern.vector(row, names.find("end_x"))
+	out["at"] = Kern.vector(row, names.find("at_x"))
 	var reason := REASONS[int(row[names.find("why")])]
 	if reason.contains("%s"):
 		reason = reason % [_proto(kind).label.to_lower(), String.num(row[names.find("height")], 1).replace(".", ",")]
@@ -748,7 +732,7 @@ func _settled(kind: String, peer: int) -> Dictionary:
 func _answer(asked: PackedFloat64Array, peer: int) -> PackedFloat64Array:
 	match int(asked[0]):
 		Vraag.RAY:
-			var hit := ctx.physics.ray(Rij.vector(asked, 1), Rij.vector(asked, 4))
+			var hit := ctx.physics.ray(Kern.vector(asked, 1), Kern.vector(asked, 4))
 			if hit.is_empty():
 				return PackedFloat64Array([0, 0, 0, 0, 0])
 			var at: Vector3 = hit["position"]
@@ -765,8 +749,7 @@ func _answer(asked: PackedFloat64Array, peer: int) -> PackedFloat64Array:
 ## the width of the road, and where the run goes from and to.
 func _roads_near(middle: Vector3, radius: float) -> PackedFloat64Array:
 	var out := PackedFloat64Array()
-	var arena := ctx.service(&"arena")
-	for pad: Node in (arena.markers(&"pad") if arena != null else []):
+	for pad in ctx.markers(&"pad"):
 		if not pad.has_method("runs_near"):
 			continue
 		var half := float(pad.get(&"width")) * 0.5
@@ -779,8 +762,7 @@ func _roads_near(middle: Vector3, radius: float) -> PackedFloat64Array:
 
 ## Does one of these points lie where the level lets no piece stand?
 func _banned(points: PackedVector3Array) -> bool:
-	var arena := ctx.service(&"arena")
-	for verbod: Node in (arena.markers(&"bouwverbod") if arena != null else []):
+	for verbod in ctx.markers(&"bouwverbod"):
 		if verbod.has_method("contains") and verbod.get(&"forbids_pieces") == true:
 			for point in points:
 				if verbod.contains(point):
@@ -938,10 +920,8 @@ func _host_on_build(sender: int, data: Variant) -> void:
 		xf2 = _upright(xf2)
 	var verdict := _judged(kind, xf, xf2, sender, rek, true)
 	var cost := cost_for(kind, sender, verdict["rek"])
-	if verdict["ok"]:
-		var treasury := ctx.service(&"treasury")
-		if treasury != null and treasury.has_method("spend") and cost > 0 and not bool(treasury.spend(cost)):
-			verdict = {"ok": false, "reason": "Te weinig duiten"}
+	if verdict["ok"] and not ctx.pay(cost):
+		verdict = {"ok": false, "reason": "Te weinig duiten"}
 	if not verdict["ok"]:
 		ctx.net.send_to(sender, &"bouwsels:denied", {"kind": kind, "reason": verdict["reason"]})
 		return
@@ -964,9 +944,7 @@ func _host_on_remove(sender: int, data: Variant) -> void:
 		ctx.net.send_to(sender, &"bouwsels:denied", {"kind": kind, "reason": verdict["reason"]})
 		return
 	var back: int = _core.refund(int(item.get("paid", 0)))
-	var treasury := ctx.service(&"treasury")
-	if treasury != null and treasury.has_method("add") and back > 0:
-		treasury.add(back, &"bouwsel.weg", pos)
+	ctx.earn(back, &"bouwsel.weg", pos)
 	ctx.net.broadcast(&"bouwsels:removed", {"id": id, "kind": kind, "pos": pos, "refund": back, "by": sender})
 	_set.despawn(id)
 
@@ -997,10 +975,7 @@ func _stand_level_pieces() -> void:
 	for id in _from_level:
 		_set.despawn(id)
 	_from_level.clear()
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return
-	for node: Variant in arena.markers(LEVEL_GROUP):
+	for node in ctx.markers(LEVEL_GROUP):
 		if not (node is Node3D):
 			continue
 		var kind := str(node.get(&"kind"))
@@ -1165,7 +1140,7 @@ func _try_launch(kolvers: Object, motion: Dictionary) -> void:
 			continue
 		if not piece.throws(motion["pos"]):
 			continue
-		var boost := piece.launch_speed * maxf(1.0 + _mod(ctx.net.local_id(), &"springplank.kracht"), 0.0)
+		var boost := piece.launch_speed * maxf(1.0 + ctx.bonus(ctx.net.local_id(), &"springplank.kracht"), 0.0)
 		kolvers.launch_local(Vector3.UP * boost, true)
 		_launch_ready = _clock + piece.relaunch_seconds
 		ctx.net.send_to_host(&"bouwsels:launch", {"id": id, "pos": motion["pos"]})
@@ -1237,8 +1212,8 @@ func _try_grab(kolvers: Object, motion: Dictionary) -> void:
 	var rope := line(id)
 	var me := ctx.net.local_id()
 	var hook := 0.0
-	if _mod(me, &"tokkel.haak") > 0.0:
-		hook = piece.hook_speed * maxf(1.0 + _mod(me, &"tokkel.snelheid"), 0.0)
+	if ctx.bonus(me, &"tokkel.haak") > 0.0:
+		hook = piece.hook_speed * maxf(1.0 + ctx.bonus(me, &"tokkel.snelheid"), 0.0)
 	var numbers := Kern.row(piece, core.line_names())
 	var rit := Drager.new(ctx.physics, &"on_rope", numbers,
 			core.catch_rope(numbers, rope["a"], rope["b"], motion["pos"], vel, hook))
@@ -1443,7 +1418,7 @@ func _process(delta: float) -> void:
 		_ghost.visible = false
 		label_at = _ghost.global_position
 	var color := ok_color if ok else bad_color
-	_ghost_material.albedo_color = Color(color, 0.5)
+	_ghost_material.albedo_color = Color(color, Schim.ALPHA)
 	if proto.drawn:
 		_ghost_label.global_position = label_at + Vector3.UP * 0.9
 	else:
@@ -1489,10 +1464,8 @@ func _rebuild_ghost() -> void:
 		_ghost.queue_free()
 		_ghost = null
 	if _ghost_label == null:
-		_ghost_label = _make_label()
-		_ghost_material = StandardMaterial3D.new()
-		_ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-		_ghost_material.roughness = 1.0
+		_ghost_label = Opschrift.floating(self)
+		_ghost_material = Schim.material()
 		_ghost_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_ghost_socket = _make_socket_light()
 		_ghost_socket_far = _make_socket_light()
@@ -1553,7 +1526,7 @@ func _show_aimed(id: int) -> void:
 			_aimed_label.visible = false
 		return
 	if _aimed_label == null:
-		_aimed_label = _make_label()
+		_aimed_label = Opschrift.floating(self)
 	var data: Dictionary = _set.items[id]
 	var proto := _proto(str(data["kind"]))
 	_aimed_label.visible = true
@@ -1568,8 +1541,7 @@ func _show_aimed(id: int) -> void:
 ## pointing sideways) a bar along its width, just outside it.
 func _light_spots(on: bool) -> void:
 	_lit = 0
-	var kolvers := ctx.service(&"kolvers")
-	var feet: Variant = kolvers.position_of(ctx.net.local_id()) if kolvers != null and on else null
+	var feet: Variant = ctx.feet(ctx.net.local_id()) if on else null
 	if feet is Vector3 and spot_light_range > 0.0:
 		var all := sockets()
 		for number: float in _core.ways_out(_order.find(_kind), feet, spot_light_range):
@@ -1650,19 +1622,3 @@ func _make_socket_light() -> MeshInstance3D:
 	light.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(light)
 	return light
-
-
-func _make_label() -> Label3D:
-	var label := Label3D.new()
-	label.top_level = true
-	label.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.fixed_size = true
-	label.pixel_size = 0.0009
-	label.font_size = 36
-	Opschrift.dress(label)
-	label.render_priority = 2
-	label.outline_render_priority = 1
-	add_child(label)
-	return label

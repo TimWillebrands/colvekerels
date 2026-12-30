@@ -1,0 +1,46 @@
+(include "beurten.slarp")
+(use Basis)
+
+(sig near? (Fn [Float64 Float64] Bool))
+(defn near? [a b] (< (abs (- a b)) 0.0001))
+; Three at once, and one back in 8 seconds.
+(defmacro with-three [w body]
+  `(let [p (Beurten.create) state (Pointer.get p 0) %w &state]
+     (do (Beurten.set-rules! %w 3 8.0) (let [answer %body] (do (Pointer.set! p 0 state) (Beurten.destroy p) answer)))))
+; Peer 7 with these bonuses, and peer 9 without, for so long.
+(sig both (Fn [(Ref Beurten.Turns) Float64 Float64 Float64] Bool))
+(defn both [w extra sooner dt] (let [rows [7.0 extra sooner  9.0 0.0 0.0]] (Beurten.tick! w (Array.unsafe-raw &rows) 6 dt)))
+
+(defn test-three-and-then-one-by-one []
+  (with-three w
+    (all (both w 0.0 0.0 0.1) (= (Beurten.most w 7) 3)
+         (near? (Beurten.spend! w 7 0.0) 2.0) (near? (Beurten.spend! w 7 0.0) 1.0) (near? (Beurten.spend! w 7 0.0) 0.0)
+         (near? (Beurten.spend! w 7 0.0) -1.0) (near? (Beurten.left w 9) 3.0)
+         (both w 0.0 0.0 6.0) (near? (Beurten.left w 7) 0.75) (near? (Beurten.wait w 7) 2.0) (near? (Beurten.spend! w 7 0.0) -1.0)
+         (both w 0.0 0.0 2.0) (near? (Beurten.wait w 7) 0.0) (near? (Beurten.spend! w 7 0.0) 0.0)
+         (both w 0.0 0.0 100.0) (near? (Beurten.left w 7) 3.0))))
+
+; One more at once, and twice as soon. A bad bonus takes four times as long, no more.
+(defn test-bonus []
+  (with-three w
+    (all (both w 1.0 1.0 0.1) (= (Beurten.most w 7) 4) (near? (Beurten.left w 7) 4.0) (near? (Beurten.rest w 7) 4.0)
+         (near? (Beurten.spend! w 7 0.0) 3.0) (both w 1.0 1.0 2.0) (near? (Beurten.left w 7) 3.5)
+         ; What the bonus gave goes with it.
+         (both w 0.0 0.0 0.1) (near? (Beurten.left w 7) 3.0)
+         (both w -9.0 -9.0 0.1) (= (Beurten.most w 7) 1) (near? (Beurten.rest w 7) 32.0))))
+
+; The host lets one come a little early, and the next one rests that much longer.
+(defn test-early []
+  (with-three w
+    (do (Beurten.set-rules! w 1 5.0)
+        (all (both w 0.0 0.0 0.1) (near? (Beurten.spend! w 7 0.3) 0.0) (both w 0.0 0.0 4.6) (near? (Beurten.spend! w 7 0.3) -1.0)
+             (both w 0.0 0.0 0.2) (near? (Beurten.spend! w 7 0.3) 0.0) (near? (Beurten.wait w 7) 5.2) (near? (Beurten.left w 7) 0.0)))))
+
+; What the host says counts. Who left is forgotten, and who is new has all of them.
+(defn test-follow []
+  (with-three w
+    (let [alone [9.0 0.0 0.0]]
+      (all (near? (Beurten.left w 7) 3.0) (do (Beurten.follow! w 7 1.0) (near? (Beurten.left w 7) 1.0)) (both w 0.0 0.0 0.0) (near? (Beurten.left w 7) 1.0)
+           (Beurten.tick! w (Array.unsafe-raw &alone) 3 0.0) (near? (Beurten.left w 7) 3.0)
+           (not (Beurten.tick! w (Array.unsafe-raw &alone) 2 1.0))
+           (near? (Beurten.spend! w 9 0.0) 2.0) (do (Beurten.refill! w) (near? (Beurten.left w 9) 3.0))))))

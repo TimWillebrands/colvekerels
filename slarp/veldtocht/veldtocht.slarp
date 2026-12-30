@@ -1,0 +1,418 @@
+; The campaign: which chapters are open, the run, and the countdown to a journey.
+; The head of modules/veldtocht/veldtocht.gd explains the rules of the game.
+;
+; Everything with a name is a number of the shell's here: a chapter, a difficulty,
+; the word for what was kept. As a place to go to, 0 is the hub.
+;
+; The host decides. What it calls (`watch!`, `ask!`, `cancel!`, `reset!`, `go-on!`)
+; gives events, in order, four numbers each: see LEAVING below. The shell sends them
+; to every peer, and there, on the host too, it calls `receive-countdown!`,
+; `receive-run!` or `receive-won!` with what came in.
+;
+; The rows that are kept as they came (needs, won, gates, balls, stood) are lists of
+; numbers: the compiler has little room left, and a list of a type of its own
+; takes much of it.
+(include "../basis.slarp")
+
+(defmodule Veldtocht
+  (use Basis)
+  (private nothing say! say-run! keep! place-of needs-of! circle? judge! won-at gate-at gate-count ball-was local crossed? covers?
+           count-down! call-off! begin! next-chapter use-gate! forget-gone! see-balls! seconds-in see-kolvers!)
+
+  ; Exports of veldtocht.gd and its campaign, and where this match is: whether
+  ; everyone is brought on after the end, the chapter it plays, or -1, whether there
+  ; is a hub, and whether this is it.
+  (defrow Rules start_seconds leave_seconds return_seconds gate_rest_seconds in_one_go brings_back here hub_there in_hub)
+  ; A gate: the chapter behind it, its exports in bouwdoos/tochtpoort.gd, and how a
+  ; point of the world comes in its own space: a, b and c for each metre along x, y
+  ; and z, and o.
+  (defrow Gate chapter hold_seconds width height doorstep ax ay az bx by bz cx cy cz ox oy oz)
+
+  ; Why something counts down. WON and LOST are also how a chapter ended.
+  (def NONE 0) (def GATE 1) (def WON 2) (def LOST 3)
+  ; How a chapter stands.
+  (def CLOSED 0) (def LOCKED 1) (def OPEN 2) (def BEATEN 3)
+  ; Why a chapter cannot be played. The number that goes with it: how many have
+  ; this name, or the chapter it waits for that is not there.
+  (def SOUND 0) (def UNKNOWN 1) (def TWICE 2) (def ASTRAY 3) (def CIRCLE 4) (def NO-RULESET 5)
+
+  (deftype Chapter [id Int fault Int which Int])
+  (list-of Chapters Chapter) (list-of Ids Int)
+
+  (deftype Campaign [
+    rules Rules
+    chapters (Ptr Chapters.List)      ; in the order of the story
+    needs (Ptr Numbers.List)          ; two numbers each: the place of a chapter, and one that must be won before it
+    ; every peer, as told by the host
+    won (Ptr Numbers.List)            ; four each: a chapter, lives kept or -1, of how many, and the word for them
+    active Bool run-id Int first Int peil Int
+    going Bool to Int seconds Float64 total Float64 why Int
+    ending Int                        ; NONE, WON or LOST
+    ; host
+    gates (Ptr Numbers.List) rest Float64
+    balls (Ptr Numbers.List)          ; as in `watch!`, a tick ago
+    spent (Ptr Ids.List)              ; the balls that asked, until they are struck again
+    stood (Ptr Numbers.List)          ; three each: a gate, a peer in its doorway, and for how long
+    ; what a call gives back; the next call overwrites it
+    events (Ptr Numbers.List) numbers (Ptr Numbers.List)
+    ; to work in
+    seen (Ptr Ids.List) stood-now (Ptr Numbers.List)])
+
+  (def nothing (static Float64 16))
+  (sig create (Fn [] (Ptr Campaign)))
+  (defn create []
+    (let [p (buffer Campaign 1)]
+      (do (Pointer.set! p 0 (Campaign.init (Rules.read nothing) (Chapters.make 8) (Numbers.make 16) (Numbers.make 32)
+            false 0 0 0 false 0 0.0 0.0 NONE NONE
+            (Numbers.make 128) 0.0 (Numbers.make 64) (Ids.make 8) (Numbers.make 16)
+            (Numbers.make 16) (Numbers.make 32) (Ids.make 8) (Numbers.make 16)))
+          p)))
+  (sig destroy (Fn [(Ptr Campaign)] Unit))
+  (defn destroy [p]
+    (let [campaign (Pointer.get p 0) c &campaign]
+      (do (Chapters.free @(Campaign.chapters c)) (Ids.free @(Campaign.spent c)) (Ids.free @(Campaign.seen c))
+          (foreach [l &[@(Campaign.needs c) @(Campaign.won c) @(Campaign.gates c) @(Campaign.balls c) @(Campaign.stood c)
+                        @(Campaign.events c) @(Campaign.numbers c) @(Campaign.stood-now c)]]
+            (Numbers.free @l))
+          (release p))))
+
+  ; Puts four numbers behind a list, three of them whole.
+  (sig say! (Fn [(Ptr Numbers.List) Int Int Float64 Int] Unit))
+  (defn say! [l a b x d]
+    (do (Numbers.push! l (cast Float64 a)) (Numbers.push! l (cast Float64 b)) (Numbers.push! l x) (Numbers.push! l (cast Float64 d))))
+  ; From now on the list holds this row, if it is a number of whole rows this wide.
+  (sig keep! (Fn [(Ptr Numbers.List) (Ptr Float64) Int Int] Bool))
+  (defn keep! [l row count width]
+    (if (= (mod count width) 0) (do (Numbers.clear! l) (say-row! l row count) true) false))
+
+  ; --- the numbers of the editor ---------------------------------------------
+
+  (sig rule-names (Fn [(Ref Campaign)] (Ptr Byte)))
+  (defn rule-names [c] (Rules.names))
+  (sig set-rules! (Fn [(Ref Campaign) (Ptr Float64) Int] Bool))
+  (defn set-rules! [c row count]
+    (if (= count (Rules.field-count)) (do (Campaign.set-rules! c (Rules.read row)) true) false))
+  (sig gate-names (Fn [(Ref Campaign)] (Ptr Byte)))
+  (defn gate-names [c] (Gate.names))
+  (sig set-gates! (Fn [(Ref Campaign) (Ptr Float64) Int] Bool))
+  (defn set-gates! [c rows count] (keep! @(Campaign.gates c) rows count (Gate.field-count)))
+
+  ; Where the chapter with this number is in the story, from 0, or -1.
+  (sig place-of (Fn [(Ref Campaign) Int] Int))
+  (defn place-of [c id] (if (< id 0) -1 (Chapters.find @(Campaign.chapters c) id)))
+  ; What the chapter at this place waits for comes behind `seen`, each once.
+  (sig needs-of! (Fn [(Ref Campaign) Int] Unit))
+  (defn needs-of! [c place]
+    (let [l @(Campaign.needs c) seen @(Campaign.seen c)]
+      (for [i 0 (/ (Numbers.length l) 2)]
+        (let [id (cast Int (Numbers.at l (+ 1 (* 2 i))))]
+          (when (and (= (cast Int (Numbers.at l (* 2 i))) place) (< (Ids.find seen id) 0)) (Ids.push! seen id))))))
+  ; Does the chapter at this place wait for itself, by whatever way?
+  (sig circle? (Fn [(Ref Campaign) Int] Bool))
+  (defn circle? [c place]
+    (let [seen @(Campaign.seen c) i 0]
+      (do (Ids.clear! seen)
+          (needs-of! c place)
+          (while (< i (Ids.length seen))
+            (do (needs-of! c (place-of c (Ids.at seen i))) (set! i (+ i 1))))
+          (>= (Ids.find seen (Chapters.id-at @(Campaign.chapters c) place)) 0))))
+  ; Finds the fault of the chapter at this place.
+  (sig judge! (Fn [(Ref Campaign) Int Bool] Unit))
+  (defn judge! [c place playable]
+    (let [l @(Campaign.chapters c) id (Chapters.id-at l place) seen @(Campaign.seen c) same 0 astray -1]
+      (do (for [i 0 (Chapters.length l)] (when (= (Chapters.id-at l i) id) (set! same (+ same 1))))
+          (Ids.clear! seen)
+          (needs-of! c place)
+          (for [i 0 (Ids.length seen)] (when (and (< astray 0) (< (place-of c (Ids.at seen i)) 0)) (set! astray (Ids.at seen i))))
+          (Chapters.put! l place
+            (cond (> same 1) (Chapter.init id TWICE same)
+                  (>= astray 0) (Chapter.init id ASTRAY astray)
+                  (circle? c place) (Chapter.init id CIRCLE 0)
+                  (Chapter.init id (if playable SOUND NO-RULESET) 0))))))
+  ; The chapters in the order of the story: of each its number, or -1 for a gap, and
+  ; whether its ruleset can be played. And what they wait for, as in `needs`.
+  (sig set-chapters! (Fn [(Ref Campaign) (Ptr Float64) Int (Ptr Float64) Int] Bool))
+  (defn set-chapters! [c rows count needs needs-count]
+    (let [l @(Campaign.chapters c)]
+      (if (or (/= (mod count 2) 0) (not (keep! @(Campaign.needs c) needs needs-count 2)))
+        false
+        (do (Chapters.clear! l)
+            (for [i 0 (/ count 2)] (Chapters.push! l (Chapter.init (cast Int (Pointer.get rows (* 2 i))) SOUND 0)))
+            (for [i 0 (/ count 2)] (judge! c i (/= (Pointer.get rows (+ 1 (* 2 i))) 0.0)))
+            true))))
+
+  ; --- questions -------------------------------------------------------------
+
+  ; Why this chapter cannot be played, and the number that goes with it.
+  (sig fault-of (Fn [(Ref Campaign) Int] (Ptr Numbers.List)))
+  (defn fault-of [c id]
+    (let [l @(Campaign.numbers c) place (place-of c id)
+          h (if (< place 0) (Chapter.init id UNKNOWN 0) (Chapters.at @(Campaign.chapters c) place))]
+      (do (Numbers.clear! l) (Numbers.push! l (cast Float64 @(Chapter.fault &h))) (Numbers.push! l (cast Float64 @(Chapter.which &h))) l)))
+  ; Where in `won` the numbers of this chapter begin, or -1.
+  (sig won-at (Fn [(Ref Campaign) Int] Int))
+  (defn won-at [c id]
+    (let [l @(Campaign.won c) n (Numbers.length l) i 0]
+      (do (while (and (< i n) (/= (cast Int (Numbers.at l i)) id)) (set! i (+ i 4)))
+          (if (< i n) i -1))))
+  ; The chapters that must be won before this one opens, and are not.
+  (sig waits-for (Fn [(Ref Campaign) Int] (Ptr Numbers.List)))
+  (defn waits-for [c id]
+    (let [l @(Campaign.numbers c) place (place-of c id) needs @(Campaign.needs c)]
+      (do (Numbers.clear! l)
+          (for [i 0 (/ (Numbers.length needs) 2)]
+            (let [needed (Numbers.at needs (+ 1 (* 2 i)))]
+              (when (and (= (cast Int (Numbers.at needs (* 2 i))) place) (< (won-at c (cast Int needed)) 0)) (Numbers.push! l needed))))
+          l)))
+  (sig state-of (Fn [(Ref Campaign) Int] Int))
+  (defn state-of [c id]
+    (let [r (Campaign.rules c) place (place-of c id)]
+      (cond (= id 0) (if (and (/= @(Rules.hub_there r) 0.0) (= @(Rules.in_hub r) 0.0)) OPEN CLOSED)
+            (/= (Numbers.at (fault-of c id) 0) 0.0) CLOSED
+            (>= (won-at c id) 0) BEATEN
+            (> (Numbers.length (waits-for c id)) 0) LOCKED
+            OPEN)))
+  (sig ending (Fn [(Ref Campaign)] Int))
+  (defn ending [c] @(Campaign.ending c))
+  ; Where to, the seconds left, of how many, and why. Nothing when none runs.
+  (sig countdown (Fn [(Ref Campaign)] (Ptr Numbers.List)))
+  (defn countdown [c]
+    (let [l @(Campaign.numbers c)]
+      (do (Numbers.clear! l)
+          (when @(Campaign.going c)
+            (do (Numbers.push! l (cast Float64 @(Campaign.to c))) (Numbers.push! l @(Campaign.seconds c))
+                (Numbers.push! l @(Campaign.total c)) (Numbers.push! l (cast Float64 @(Campaign.why c)))))
+          l)))
+  (sig say-run! (Fn [(Ref Campaign) Int] (Ptr Numbers.List)))
+  (defn say-run! [c peil]
+    (let [l @(Campaign.numbers c)]
+      (do (Numbers.clear! l)
+          (say! l (if @(Campaign.active c) 1 0) @(Campaign.run-id c) (cast Float64 @(Campaign.first c)) peil)
+          l)))
+  ; The run that goes on, or the last one: 1 while it lasts, its number, the place of
+  ; the chapter where it began, and the difficulty.
+  (sig run (Fn [(Ref Campaign)] (Ptr Numbers.List)))
+  (defn run [c] (say-run! c @(Campaign.peil c)))
+  (sig won (Fn [(Ref Campaign)] (Ptr Numbers.List)))
+  (defn won [c] @(Campaign.won c))
+
+  ; --- every peer ------------------------------------------------------------
+
+  ; Time goes by.
+  (sig step! (Fn [(Ref Campaign) Float64] Unit))
+  (defn step! [c dt] (when @(Campaign.going c) (Campaign.set-seconds! c (- @(Campaign.seconds c) dt))))
+  ; The match is WON or LOST, or NONE: it goes on, or begins again. Is that the end
+  ; of a chapter, and news?
+  (sig over! (Fn [(Ref Campaign) Int] Bool))
+  (defn over! [c how]
+    (if (or (= how @(Campaign.ending c)) (< @(Rules.here (Campaign.rules c)) 0.0))
+      false
+      (do (Campaign.set-ending! c how) (/= how NONE))))
+  ; What the host said: the rows that `countdown`, `run` and `won` give.
+  (sig receive-countdown! (Fn [(Ref Campaign) (Ptr Float64) Int] Bool))
+  (defn receive-countdown! [c row count]
+    (if (and (/= count 0) (/= count 4))
+      false
+      (do (Campaign.set-going! c (= count 4))
+          (when (= count 4)
+            (do (Campaign.set-to! c (cast Int (Pointer.get row 0))) (Campaign.set-seconds! c (Pointer.get row 1))
+                (Campaign.set-total! c (Pointer.get row 2)) (Campaign.set-why! c (cast Int (Pointer.get row 3)))))
+          true)))
+  (sig receive-run! (Fn [(Ref Campaign) (Ptr Float64) Int] Bool))
+  (defn receive-run! [c row count]
+    (if (/= count 4)
+      false
+      (do (Campaign.set-active! c (/= (Pointer.get row 0) 0.0)) (Campaign.set-run-id! c (cast Int (Pointer.get row 1)))
+          (Campaign.set-first! c (cast Int (Pointer.get row 2))) (Campaign.set-peil! c (cast Int (Pointer.get row 3)))
+          true)))
+  (sig receive-won! (Fn [(Ref Campaign) (Ptr Float64) Int] Bool))
+  (defn receive-won! [c rows count] (keep! @(Campaign.won c) rows count 4))
+
+  ; --- events ----------------------------------------------------------------
+
+  (def LEAVING 0)      ; to seconds why       a countdown began
+  (def STAYING 1)      ; . . .                it was called off
+  (def DENIED 2)       ; to state asker       asker: a peer, or 0 for whoever used a gate
+  (def DEPART 3)       ; to . .               it is over: the shell travels
+
+  ; --- the host: the countdown -----------------------------------------------
+
+  (sig count-down! (Fn [(Ref Campaign) Int Float64 Int] Unit))
+  (defn count-down! [c to seconds why]
+    (do (Campaign.set-going! c true) (Campaign.set-to! c to) (Campaign.set-seconds! c seconds) (Campaign.set-total! c seconds)
+        (Campaign.set-why! c why) (say! @(Campaign.events c) LEAVING to seconds why)))
+  ; Calls it off, if it began at a gate or did not, as `asked` says.
+  (sig call-off! (Fn [(Ref Campaign) Bool] Unit))
+  (defn call-off! [c asked]
+    (when (and @(Campaign.going c) (= (= @(Campaign.why c) GATE) asked))
+      (do (Campaign.set-going! c false) (say! @(Campaign.events c) STAYING 0 0.0 0))))
+  ; Somebody wants to go there. After the end the way is set already.
+  (sig begin! (Fn [(Ref Campaign) Int Int] Unit))
+  (defn begin! [c to asker]
+    (let [state (state-of c to) r (Campaign.rules c)]
+      (cond (/= @(Campaign.ending c) NONE) ()
+            (>= state OPEN) (count-down! c to (if (= to 0) @(Rules.leave_seconds r) @(Rules.start_seconds r)) GATE)
+            (say! @(Campaign.events c) DENIED to (cast Float64 state) asker))))
+  ; A peer asks to go to a chapter or the hub.
+  (sig ask! (Fn [(Ref Campaign) Int Int] (Ptr Numbers.List)))
+  (defn ask! [c to asker]
+    (do (Numbers.clear! @(Campaign.events c))
+        (when (and (not @(Campaign.going c)) (or (= to 0) (>= (place-of c to) 0))) (begin! c to asker))
+        @(Campaign.events c)))
+  ; A peer calls off what somebody asked for. What counts down after the end is
+  ; nobody's to call off.
+  (sig cancel! (Fn [(Ref Campaign)] (Ptr Numbers.List)))
+  (defn cancel! [c] (do (Numbers.clear! @(Campaign.events c)) (call-off! c true) @(Campaign.events c)))
+  ; The match is played again, so what counts down after the end stops.
+  (sig reset! (Fn [(Ref Campaign)] (Ptr Numbers.List)))
+  (defn reset! [c] (do (Numbers.clear! @(Campaign.events c)) (call-off! c false) @(Campaign.events c)))
+
+  ; --- the host: the end of a chapter, and the run ---------------------------
+
+  ; The rows of `won` as they will be with this chapter and its best result. Of two
+  ; that are as good the last one stays. Lives -1: there is no result.
+  (sig record (Fn [(Ref Campaign) Int Int Int] (Ptr Numbers.List)))
+  (defn record [c lives most many]
+    (let [here (cast Int @(Rules.here (Campaign.rules c))) found (won-at c here) l @(Campaign.numbers c)
+          at (if (< found 0) (Numbers.length @(Campaign.won c)) found)]
+      (do (Numbers.clear! l)
+          (say-row! l (Numbers.data @(Campaign.won c)) (Numbers.length @(Campaign.won c)))
+          (when (< found 0) (say! l here -1 0.0 0))
+          (when (and (>= lives 0) (>= (cast Float64 lives) (Numbers.at l (+ at 1))))
+            (do (Numbers.put! l (+ at 1) (cast Float64 lives)) (Numbers.put! l (+ at 2) (cast Float64 most))
+                (Numbers.put! l (+ at 3) (cast Float64 many))))
+          l)))
+  ; The chapter after this one that can be played now, or the hub.
+  (sig next-chapter (Fn [(Ref Campaign)] Int))
+  (defn next-chapter [c]
+    (let [l @(Campaign.chapters c) r (Campaign.rules c) i (+ 1 (place-of c (cast Int @(Rules.here r)))) found 0]
+      (do (while (all (/= @(Rules.in_one_go r) 0.0) (= found 0) (< i (Chapters.length l)))
+            (do (when (>= (state-of c (Chapters.id-at l i)) OPEN) (set! found (Chapters.id-at l i))) (set! i (+ i 1))))
+          found)))
+  ; The chapter is over, and what was won is told. Where does everyone go?
+  (sig go-on! (Fn [(Ref Campaign)] (Ptr Numbers.List)))
+  (defn go-on! [c]
+    (let [r (Campaign.rules c) how @(Campaign.ending c)]
+      (do (Numbers.clear! @(Campaign.events c))
+          (when (all (/= how NONE) (/= @(Rules.brings_back r) 0.0) (/= @(Rules.hub_there r) 0.0))
+            (count-down! c (if (= how WON) (next-chapter c) 0) @(Rules.return_seconds r) how))
+          @(Campaign.events c))))
+  ; The journey there began. A run ends on the way to the hub, and begins on the
+  ; way out of it, or in the chapter where nobody had one. Gives the run.
+  (sig set-off! (Fn [(Ref Campaign) Int] (Ptr Numbers.List)))
+  (defn set-off! [c to]
+    (let [here (cast Int @(Rules.here (Campaign.rules c)))]
+      (do (when (and (/= to 0) (not @(Campaign.active c)))
+            (do (Campaign.set-run-id! c (+ @(Campaign.run-id c) 1))
+                (Campaign.set-first! c (Int.max (place-of c (if (< here 0) to here)) 0))))
+          (Campaign.set-active! c (/= to 0))
+          (run c))))
+  ; Somebody chooses a difficulty. The run as it will be, or nothing: it is only
+  ; chosen in the hub.
+  (sig choose (Fn [(Ref Campaign) Int] (Ptr Numbers.List)))
+  (defn choose [c peil]
+    (let [l (say-run! c peil)]
+      (do (when (= @(Rules.in_hub (Campaign.rules c)) 0.0) (Numbers.clear! l)) l)))
+
+  ; --- the host: the gates ---------------------------------------------------
+
+  (sig gate-at (Fn [(Ref Campaign) Int] Gate))
+  (defn gate-at [c i] (Gate.read (Pointer.add (Numbers.data @(Campaign.gates c)) (* i (Gate.field-count)))))
+  (sig gate-count (Fn [(Ref Campaign)] Int))
+  (defn gate-count [c] (/ (Numbers.length @(Campaign.gates c)) (Gate.field-count)))
+  ; The place in a row, a number and then x, y and z, as this gate sees it: the
+  ; middle of the doorway is 0, on the ground, and its front faces +Z.
+  (sig local (Fn [(Ref Gate) (Ptr Float64)] Vec))
+  (defn local [g row]
+    (let [x (Pointer.get row 1) y (Pointer.get row 2) z (Pointer.get row 3)]
+      (vec (sum (* @(Gate.ax g) x) (* @(Gate.bx g) y) (* @(Gate.cx g) z) @(Gate.ox g))
+           (sum (* @(Gate.ay g) x) (* @(Gate.by g) y) (* @(Gate.cy g) z) @(Gate.oy g))
+           (sum (* @(Gate.az g) x) (* @(Gate.bz g) y) (* @(Gate.cz g) z) @(Gate.oz g)))))
+  ; Did what went from the one place to the other go through the doorway?
+  (sig crossed? (Fn [(Ref Gate) (Ptr Float64) (Ptr Float64)] Bool))
+  (defn crossed? [g from to]
+    (let [a (local g from) b (local g to) az @(Vec.z &a) bz @(Vec.z &b)]
+      (if (= (< az 0.0) (< bz 0.0))
+        false
+        (let [at (blend &a &b (/ az (- az bz)))]
+          (all (<= (abs @(Vec.x &at)) (* @(Gate.width g) 0.5)) (>= @(Vec.y &at) 0.0) (<= @(Vec.y &at) @(Gate.height g)))))))
+  ; Does somebody with their feet here stand in the doorway? A little below it
+  ; counts too.
+  (sig covers? (Fn [(Ref Gate) (Ptr Float64)] Bool))
+  (defn covers? [g row]
+    (let [at (local g row)]
+      (all (<= (abs @(Vec.x &at)) (* @(Gate.width g) 0.5)) (<= (abs @(Vec.z &at)) @(Gate.doorstep g))
+           (>= @(Vec.y &at) -0.5) (<= @(Vec.y &at) @(Gate.height g)))))
+
+  ; Another level: no ball has been anywhere, and nobody stands in a gate.
+  (sig open! (Fn [(Ref Campaign)] Unit))
+  (defn open! [c] (do (Numbers.clear! @(Campaign.balls c)) (Numbers.clear! @(Campaign.stood c))))
+  ; A ball was struck: it may ask again.
+  (sig struck! (Fn [(Ref Campaign) Int] Unit))
+  (defn struck! [c ball] (let [l @(Campaign.spent c) at (Ids.find l ball)] (when (>= at 0) (Ids.cut! l at))))
+
+  ; Somebody struck through this gate or stood in it. All gates then rest, and while
+  ; something counts down it is called off.
+  (sig use-gate! (Fn [(Ref Campaign) Int] Unit))
+  (defn use-gate! [c gate]
+    (let [g (gate-at c gate)]
+      (when (and (<= @(Campaign.rest c) 0.0) (= @(Campaign.ending c) NONE))
+        (do (Campaign.set-rest! c @(Rules.gate_rest_seconds (Campaign.rules c)))
+            (if @(Campaign.going c) (call-off! c true) (begin! c (cast Int @(Gate.chapter &g)) 0))))))
+  ; Where in `balls` this ball a tick ago begins, or -1.
+  (sig ball-was (Fn [(Ref Campaign) Int] Int))
+  (defn ball-was [c id]
+    (let [l @(Campaign.balls c) n (Numbers.length l) i 0]
+      (do (while (and (< i n) (/= (cast Int (Numbers.at l i)) id)) (set! i (+ i 4)))
+          (if (< i n) i -1))))
+  ; A ball that is gone asks nothing any more.
+  (sig forget-gone! (Fn [(Ref Campaign)] Unit))
+  (defn forget-gone! [c]
+    (let [l @(Campaign.spent c) i 0]
+      (while (< i (Ids.length l)) (if (< (ball-was c (Ids.at l i)) 0) (Ids.cut! l i) (set! i (+ i 1))))))
+  ; A ball asks at the first gate it goes through, once a stroke.
+  (sig see-balls! (Fn [(Ref Campaign) (Ptr Float64) Int] Unit))
+  (defn see-balls! [c rows count]
+    (do (for [i 0 (/ count 4)]
+          (let [row (Pointer.add rows (* 4 i)) id (cast Int (Pointer.get row 0)) was (ball-was c id) n 0]
+            (when (and (>= was 0) (< (Ids.find @(Campaign.spent c) id) 0))
+              (while (< n (gate-count c))
+                (let [g (gate-at c n)]
+                  (if (crossed? &g (Pointer.add (Numbers.data @(Campaign.balls c)) was) row)
+                    (do (Ids.push! @(Campaign.spent c) id) (use-gate! c n) (set! n (gate-count c)))
+                    (set! n (+ n 1))))))))
+        (keep! @(Campaign.balls c) rows count 4)
+        (forget-gone! c)))
+  ; How long this peer stood in this gate up to a tick ago.
+  (sig seconds-in (Fn [(Ref Campaign) Int Float64] Float64))
+  (defn seconds-in [c gate peer]
+    (let [l @(Campaign.stood c) seconds 0.0]
+      (do (for [i 0 (/ (Numbers.length l) 3)]
+            (when (and (= (cast Int (Numbers.at l (* 3 i))) gate) (= (Numbers.at l (+ 1 (* 3 i))) peer))
+              (set! seconds (Numbers.at l (+ 2 (* 3 i))))))
+          seconds)))
+  ; A kolver asks by standing in a gate, once a visit.
+  (sig see-kolvers! (Fn [(Ref Campaign) Float64 (Ptr Float64) Int] Unit))
+  (defn see-kolvers! [c dt rows count]
+    (let [now @(Campaign.stood-now c)]
+      (do (Numbers.clear! now)
+          (for [n 0 (gate-count c)]
+            (let [g (gate-at c n) hold @(Gate.hold_seconds &g)]
+              (for [i 0 (/ count 4)]
+                (let [row (Pointer.add rows (* 4 i)) peer (Pointer.get row 0) before (seconds-in c n peer)]
+                  (when (covers? &g row)
+                    (do (Numbers.push! now (cast Float64 n)) (Numbers.push! now peer) (Numbers.push! now (+ before dt))
+                        (when (and (< before hold) (>= (+ before dt) hold)) (use-gate! c n))))))))
+          (Campaign.set-stood-now! c @(Campaign.stood c))
+          (Campaign.set-stood! c now))))
+  ; A tick, after `step!`. Where the balls and the kolvers are now: a number, x, y
+  ; and z of each. DEPART comes every tick, until the countdown is called off.
+  (sig watch! (Fn [(Ref Campaign) Float64 (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn watch! [c dt balls balls-count kolvers kolvers-count]
+    (do (Numbers.clear! @(Campaign.events c))
+        (cond (or (/= (mod balls-count 4) 0) (/= (mod kolvers-count 4) 0)) ()
+              (and @(Campaign.going c) (<= @(Campaign.seconds c) 0.0)) (say! @(Campaign.events c) DEPART @(Campaign.to c) 0.0 0)
+              (do (Campaign.set-rest! c (max (- @(Campaign.rest c) dt) 0.0))
+                  (see-balls! c balls balls-count)
+                  (see-kolvers! c dt kolvers kolvers-count)))
+        @(Campaign.events c))))

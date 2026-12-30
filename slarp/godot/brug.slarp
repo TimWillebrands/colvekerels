@@ -6,7 +6,14 @@
 ;     (axis Sessie.axis [Int32] Float64))
 ;   (Brug.library colvekerels_init SlarpMusic)
 ;
-; defines the GDScript class SlarpMusic, a RefCounted. `create` allocates its
+; defines the GDScript class SlarpMusic, a RefCounted. Another part may add methods
+; to it, which work on the same state:
+;
+;   (Brug.also SlarpEcho SlarpMusic Sessie.Session
+;     (echo Galm.echo [Float64] Float64))
+;   (Brug.library colvekerels_init SlarpMusic SlarpEcho)
+;
+; SlarpEcho is no class of its own; the name is for the library. `create` allocates its
 ; state, `destroy` frees it, and every function gets that state as a (Ref T) it
 ; may change. They are plain functions, also generic ones: what Godot calls is
 ; what the macro makes around them.
@@ -34,7 +41,7 @@
            floats floats-long bytes bytes-long as-Bool as-Int as-Int32 as-Float64
            give-cell give-Int give-Int32 give-Bool give-Float64 give-Vector3 give-Text give-list give-Floats give-Bytes
            make-object born free-object add-class remove-class add-method find! begin
-           kind code passed adapter adapters entries starts stops)
+           kind code passed adapter adapters entries each)
 
   ; Variant types
   (def BOOL 1) (def INT 2) (def FLOAT 3) (def STRING 4) (def VECTOR3 9) (def STRING-NAME 21)
@@ -295,12 +302,12 @@
       '()
       (let [m (car methods)]
         (cons (adapter class T (nth m 0) (nth m 1) (nth m 2) (nth m 3)) (adapters class T (cdr methods))))))
-  (defndynamic entries [methods]
+  (defndynamic entries [cells methods]
     (if (empty? methods)
       '()
       (let [m (car methods)]
-        (cons `(add-method cells %(str (nth m 0)) (Pointer.of %(Symbol.concat 'call- (nth m 0))) %(kind (nth m 3)))
-              (entries (cdr methods))))))
+        (cons `(add-method %cells %(str (nth m 0)) (Pointer.of %(Symbol.concat 'call- (nth m 0))) %(kind (nth m 3)))
+              (entries cells (cdr methods))))))
 
   ; (Brug.class Name T create destroy (method function [types] type) ...)
   (defmacro class [name T create destroy :rest methods]
@@ -315,10 +322,18 @@
        (defn call-destroy [state] (%destroy state))
        (export call-destroy %(str (Symbol.concat name '_destroy)))
        %@(adapters name T methods)
-       (defn start []
-         (do (add-class cells %(str name) (Pointer.of call-create) (Pointer.of call-destroy))
-             %@(entries methods)))
+       (defn start [] (add-class cells %(str name) (Pointer.of call-create) (Pointer.of call-destroy)))
+       (defn bind [] (do %@(entries 'cells methods)))
        (defn stop [] (remove-class cells))))
+  ; (Brug.also Name Class T (method function [types] type) ...) gives Class more.
+  (defmacro also [name class T :rest methods]
+    `(defmodule %name
+       (sig own (Fn [(Ref %T)] (Ref %T)))
+       (defn own [self] self)
+       %@(adapters name T methods)
+       (defn start [] ())
+       (defn bind [] (do %@(entries (Symbol.concat class '.cells) methods)))
+       (defn stop [] ())))
 
   ; --- the library -----------------------------------------------------------
 
@@ -352,17 +367,15 @@
         (Pointer.set! init 3 (Pointer.address stop))
         true))
 
-  (defndynamic starts [classes]
-    (if (empty? classes) '() (cons `(%(Symbol.concat (car classes) '.start)) (starts (cdr classes)))))
-  (defndynamic stops [classes]
-    (if (empty? classes) '() (cons `(%(Symbol.concat (car classes) '.stop)) (stops (cdr classes)))))
+  (defndynamic each [classes what]
+    (if (empty? classes) '() (cons `(%(Symbol.concat (car classes) what)) (each (cdr classes) what))))
   ; (Brug.library entry_symbol Class ...), once in a program
   (defmacro library [entry :rest classes]
     `(do (sig bridge-start (Fn [Int Int32] Unit))
-         (defn bridge-start [data level] (when (= level 2i32) (do (find!) %@(starts classes))))
+         (defn bridge-start [data level] (when (= level 2i32) (do (find!) %@(each classes '.start) %@(each classes '.bind))))
          (export bridge-start "brug_start")
          (sig bridge-stop (Fn [Int Int32] Unit))
-         (defn bridge-stop [data level] (when (= level 2i32) (do %@(stops classes))))
+         (defn bridge-stop [data level] (when (= level 2i32) (do %@(each classes '.stop))))
          (export bridge-stop "brug_stop")
          (sig bridge-entry (Fn [Int Int (Ptr Int)] Bool))
          (defn bridge-entry [get lib init] (begin get lib init (Pointer.of bridge-start) (Pointer.of bridge-stop)))

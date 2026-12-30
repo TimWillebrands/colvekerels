@@ -95,3 +95,11 @@
       (all (not @(Trip.done &rolls)) (near? @(Vec.y (Trip.at &rolls)) 0.34) (< @(Vec.z (Trip.velocity &rolls)) -10.0)
            @(Trip.done &stops) (< @(Trip.ticks &stops) 300) (near? @(Vec.z (Trip.velocity &stops)) -4.5)
            @(Trip.done &jumps) (near? @(Vec.y (Trip.velocity &jumps)) 7.0) (< @(Vec.z (Trip.velocity &jumps)) -11.0)))))
+
+; The ball under a rider goes as fast as they do, and catches up when it lags, but
+; never by more than 20 m/s.
+(defn test-keep-under []
+  (on-floor w
+    (let [close (Ritten.keep-under w 1.0 0.34 0.0  9.0 0.0 0.0  0.5 0.17 0.0  0.34) x (Pointer.get close 0) y (Pointer.get close 1)
+          far (Ritten.keep-under w 0.0 0.17 0.0  0.0 0.0 5.0  0.0 0.0 -50.0  0.34)]
+      (all (near? x 14.0) (near? y 0.0) (near? (Pointer.get far 2) 25.0)))))

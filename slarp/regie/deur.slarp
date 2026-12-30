@@ -1,0 +1,53 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "golven.slarp")
+(include "bestorming.slarp")
+
+; The course of a match: what modules/golven/regie.gd uses of either director,
+; and then what one director has of its own.
+(defndynamic from-module [module f] (Symbol.concat module '. f))
+(defmacro director [name module own :rest methods]
+  `(Brug.class %name (Regie.Match %own) %(from-module module 'create) %(from-module module 'destroy)
+     (rule_names Regie.rule-names [] Text)
+     (set_rules Regie.set-rules! [Floats] Bool)
+     (pace_names %(from-module module 'pace-names) [] Text)
+     (set_pace %(from-module module 'set-pace!) [Floats] Bool)
+     (group_names Regie.group-names [] Text)
+     (forget_waves Regie.forget-waves! [] Unit)
+     (add_wave Regie.add-wave! [Float64 Floats] Bool)
+     (set_lives Regie.set-lives! [Int] Bool)
+     (set_players Regie.set-players! [Int Float64] Unit)
+     ; the host's match; these give events, and so does the director's `step`
+     (next %(from-module module 'next!) [] Floats)
+     (restart %(from-module module 'restart!) [Int] Floats)
+     (died %(from-module module 'died!) [Int] Floats)
+     (leaked %(from-module module 'leaked!) [Int Int] Floats)
+     ; a client
+     (wait Regie.wait! [Float64] Unit)
+     (receive %(from-module module 'receive!) [Floats] Bool)
+     (take_lives Regie.take-lives! [Int] Unit)
+     ; questions
+     (phase Regie.phase-now [] Int)
+     (wave %(from-module module 'wave-now) [] Int)
+     (seconds Regie.seconds-left [] Float64)
+     (lives Regie.lives-left [] Int)
+     (lives_max Regie.lives-most [] Int)
+     (to_come Regie.to-come [] Int)
+     (state %(from-module module 'state-of) [] Floats)
+     (preview %(from-module module 'preview) [] Floats)
+     %@methods))
+
+; A defence, used by modules/golven/golven.gd.
+(director SlarpWaves Golven Golven.Defence
+  (step Golven.step! [Float64] Floats)
+  (born Golven.born! [Int] Unit)
+  (keep Golven.keep! [Floats] Unit))
+
+; An attack, used by modules/bestorming/bestorming.gd.
+(director SlarpSiege Bestorming Bestorming.Attack
+  (place_names Bestorming.place-names [] Text)
+  (set_nests Bestorming.set-nests! [Floats] Bool)
+  (step Bestorming.step! [Float64 Int] Floats)
+  (stood Bestorming.stood! [Int Int] Unit)
+  (hit Bestorming.hit! [Int] Floats)
+  (nests Bestorming.nests-now [] Floats))

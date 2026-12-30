@@ -28,7 +28,8 @@ decision belongs in the core.
 ## Principles
 
 1. **Numbers in, numbers out.** The core knows no node, scene or resource. Only
-   `slarp/godot/` and `slarp/spel.slarp` know that Godot exists.
+   the bridge in `slarp/godot/` and the door of each part, `deur.slarp`, know that
+   Godot exists.
 2. **The core never calls out.** Does it need something of the world, then its
    call ends with an event, and the shell answers with the next call. The waves
    say SPAWN; the shell makes the spirit and says `born`. Must the shell look
@@ -117,7 +118,7 @@ to the player in the browser (`tools/muziek/`), which knows no names.
 The directors show how. `Regie.Match` is a type with a hole, `(Match own)`: lives,
 phase, clock and what is still to come, and in `own` what only this director has.
 The functions of `Regie` work for any `own`, so the bridge binds the same ones to
-both classes: `director` in `slarp/spel.slarp` lists them once.
+both classes: `director` in `slarp/regie/deur.slarp` lists them once.
 
 | | Both | Defence | Attack |
 | --- | --- | --- | --- |
@@ -127,6 +128,42 @@ both classes: `director` in `slarp/spel.slarp` lists them once.
 
 A third kind of match, a race or a siege with waves, is a third `own`.
 
+## What a new feature may touch
+
+A feature lives in its own folders: `slarp/<part>/` with its rules and its door,
+`modules/<name>/` with its shell and numbers, `tests/`. Outside them it may add one
+line to each list that exists to be added to:
+
+- `slarp/spel.slarp`: the include of a new part, and the names of its classes;
+- a ruleset in `rulesets/`: the module;
+- `tests/alles.sh`: the test;
+- the table [below](#what-is-in-it).
+
+Does it need more than that, then a seam is missing. Make the seam first, in a
+change of its own, and then the feature. `tools/keur_naden.py` checks what a program
+can check of this: that no module loads a file of another, that nothing below the
+modules loads one, that no two parts of the core need each other. It is the test
+`naden`. The few exceptions stand in it, each with its reason. The seams there are:
+
+| A feature wants to | It uses | It does not |
+| --- | --- | --- |
+| ask or tell another module something | a service of `ctx`, or the bus | preload its script |
+| know what stands in the level | `ctx.markers` with the name of a group | look up "arena" |
+| tell a late player how things are | `ctx.net.on_joined`; it ends with the match | connect a signal |
+| give or read a bonus | `ctx.grant`, `ctx.bonus` and `ctx.bonuses`, with a key of its own such as `loop.sprong` | add a field to `waarden`, or look up "mods" itself |
+| know where players stand | `ctx.feet`, or `ctx.everybody` for rows to give the core | look up "kolvers" and read positions one by one |
+| let something cost, pay or stay locked | `ctx.coins`, `ctx.pay`, `ctx.earn` and `ctx.unlocked` | look up "treasury" or "progress" itself |
+| show what is being placed | `sfeer/schim.gd` for the see-through look, `Opschrift.floating` for its label | make its own ghost material |
+| let something rest between two uses | `core/beurten.gd`: so many at once, one back every so many seconds, with a bonus for each | count seconds itself |
+| do something with what is solid or rolls | `Brug.also` in its own door: more methods on `SlarpPhysics`, over the same world | add a method to the door of `natuur` |
+| share a rule with another part | a part below both, as `Regie` | include its neighbour |
+| be a trick, a class, a piece or a tower | a file or resource next to the others of its kind | a branch on its name somewhere else |
+
+The libraries in `addons/slarp/bin/` are one piece, so two branches that both
+change the core always conflict there. Take either side, merge the sources, and run
+`tools/bouw_slarp.sh`; `tests/alles.sh` does it by itself, because the stamp
+`gebouwd_van` no longer fits.
+
 ## Moving a system into the core
 
 1. Look for the rule, not for the file. What of it would be true without Godot?
@@ -135,9 +172,9 @@ A third kind of match, a race or a siege with waves, is a third `own`.
    casts those rays in `ctx.physics`, and the core judges the row (`ground`).
 2. Write down what the old code answers before you change it: heights, events, a
    scripted fight. Compare that with what the new code answers.
-3. Write the part with its `*_test.slarp`, then the methods in
-   `slarp/spel.slarp`, then make the module a shell. Exports, service, bus and
-   network events stay as they are, so nobody else notices.
+3. Write the part with its `*_test.slarp`, then the methods in its `deur.slarp`,
+   then make the module a shell. Exports, service, bus and network events stay as
+   they are, so nobody else notices.
 4. Take the old code out. Its tests in `tests/` stay when they check the seam;
    the cases of a rule go to the `*_test.slarp`.
 
@@ -153,7 +190,9 @@ Test a thing at the lowest place where it can go wrong. Lower is faster:
 | `tests/alles.sh` | under a minute | The game: physics, network, levels, music |
 
 The tests in `slarp/regie/` play a whole defence and a whole attack, with spirits,
-without Godot. When a rule spans two parts, test it like that.
+without Godot. When a rule spans two parts, test it like that. A row of numbers that
+more than one test needs stands in one file next to the part, such as
+`slarp/geesten/oefenveld.slarp`: a new number then goes in there and nowhere else.
 
 ## Speed
 
@@ -177,6 +216,11 @@ Slarp compiles the core as one piece, and its tables are full at 500,000 nodes:
 so a long body in `list-of`, `defrow` or `Brug.class` counts for every list, row
 and class. Keep the work in a function and let the macro only call it.
 
+The bindings of Jolt that come with Slarp took 60,000 of them, for functions that
+nobody here calls. `tools/snoei_jolt.py` writes `build/jolt.slarp` with only what
+`slarp/` uses, each time that `tools/haal_slarp.sh` runs. A new `Jolt.Something`
+needs nothing but the next build.
+
 ## The physics
 
 `slarp/natuur/` is the physics of a match, with Jolt Physics below it. Jolt is a
@@ -190,15 +234,44 @@ tree, so a level is made in the editor as always. Godot's own physics is off in
 the game (`3d/physics_engine` is `Dummy`), and on in the editor. So a ray, an
 Area3D or a RigidBody3D of Godot does nothing in the game: ask `ctx.physics`.
 
-## What is in it, and what comes next
+## What is in it
 
-In the core: the music's conductor, the unpacking of its instruments, the babble (a
-text as syllables with a melody), the spirits and their tricks, both match
-directors, the ground of a level, the supply, the towers, the pieces that players
-build, the strokes, the physics with the balls, how a kolver moves and what carries
-it, growth, the purse and the race.
+One line per part. A class has its door in `slarp/<part>/deur.slarp`; the shell is
+the script that makes it.
 
-Still in GDScript, among others: the rest of the arts (`kunsten`), the six
-classes, the bonuses by name (`waarden`), the skittles, the lesson and the campaign.
+| `slarp/` | Holds | Class | Shell |
+| --- | --- | --- | --- |
+| `aanvoer/` | The supply: veins, mills, feeding | `SlarpSupply` | `modules/aanvoer/` |
+| `aanwas/` | Growth: experience, choices, the guild | `SlarpGrowth` | `modules/aanwas/` |
+| `agenda/` | The lesson of a first match, point by point | `SlarpLesson` | `modules/agenda/` |
+| `babbel/` | How a text is said: syllables with a melody | `SlarpBabble` | `modules/muziek/babbel.gd` |
+| `ballen/` | The balls that roll in the physics | `SlarpBalls` | `core/natuur.gd`, `modules/ballen/` |
+| `beurten/` | How often somebody may do a thing that has to rest: the blast, the pole | `SlarpTurns` | `core/beurten.gd` |
+| `bouwsels/` | The pieces to build with: join, stretch, may it stand | `SlarpPieces`, `SlarpMeasure` | `modules/bouwsels/` |
+| `geesten/` | The spirits: walk, get hit, burn | `SlarpMobs` | `modules/geesten/` |
+| `kolver/` | How a kolver moves, and what carries it | `SlarpWalk`, `SlarpRides` | `modules/kolvers/` |
+| `kunsten/` | The leap with the pole, the stroke at a friend | `SlarpArts` | `modules/kunsten/` |
+| `land/` | The ground: heights, roads, water | `SlarpLand`, `SlarpForm` | `bouwdoos/veld.gd`, `bouwdoos/landvorm.gd` |
+| `muziek/` | The conductor | `SlarpMusic` | `modules/muziek/` |
+| `natuur/` | The physics, over Jolt | `SlarpPhysics` | `core/natuur.gd` |
+| `parcours/` | The race | `SlarpRace` | `modules/parcours/` |
+| `pers/` | Unpacks the instruments | `SlarpPress` | `modules/muziek/orkest.gd` |
+| `regie/` | The match directors | `SlarpWaves`, `SlarpSiege` | `modules/golven/`, `modules/bestorming/` |
+| `schatkist/` | The purse and the coins | `SlarpPurse` | `modules/schatkist/` |
+| `slag/` | The strokes | `SlarpStroke` | `modules/slag/` |
+| `streken/` | The tricks of the spirits | `SlarpTricks` | `modules/streken/` |
+| `torens/` | The towers | `SlarpTowers` | `modules/torens/` |
+| `veldtocht/` | The campaign: what is open, the run, the journeys | `SlarpCampaign` | `modules/veldtocht/` |
+
+`SlarpBalls`, `SlarpWalk`, `SlarpRides` and `SlarpArts` are not classes of their own
+for Godot: `Brug.also` puts their methods on `SlarpPhysics`, because they work in the
+same world. So the shell calls them all on `ctx.physics.core`.
+
+`godot/` is the bridge, and `basis.slarp` has the vectors, lists and rows that all
+parts use.
+
+Still in GDScript, among others: the six classes, the hats and the bonuses by name
+(`waarden`), which only remember who has what, the skittles, and the test range
+(`proef`), which measures and is no part of the game.
 The hand that aims and turns stays in the shell; so do the camera, the screens and
 the sounds.

@@ -165,12 +165,9 @@
   (defn blast! [w x y z radius speed]
     (let [from (vec x y z)]
       (for [i 0 (Balls.length (balls-of w))]
-        (let [b (Balls.at (balls-of w) i) away (minus (Ball.at &b) &from) far (magnitude &away)]
-          (when (and (<= far radius) (>= (its &b mover) 0))
-            (let [way (if (> far 0.01) (times &away (/ 1.0 far)) (vec 0.0 1.0 0.0))
-                  now (Natuur.velocity-of w (its &b mover))
-                  thrown (times &way (* (* speed (rule w blast_gain)) (- 1.0 (/ far radius))))]
-              (Natuur.send! w (its &b mover) &(plus &now &thrown))))))))
+        (let [b (Balls.at (balls-of w) i) thrown (Natuur.blown (Ball.at &b) &from radius (* speed (rule w blast_gain)) 0.0)]
+          (when (and (> (magnitude &thrown) 0.0) (>= (its &b mover) 0))
+            (let [now (Natuur.velocity-of w (its &b mover))] (Natuur.send! w (its &b mover) &(plus &now &thrown))))))))
 
   ; --- a tick ----------------------------------------------------------------
 

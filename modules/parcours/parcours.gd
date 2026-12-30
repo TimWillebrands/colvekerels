@@ -105,21 +105,10 @@ func _module_setup() -> void:
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
 	ctx.bus.on(&"match.reset", _host_on_reset)
 	ctx.bus.on(&"hat.changed", func(_data: Dictionary) -> void: _write_boards())
+	ctx.net.on_joined(_host_on_joined)
+	ctx.net.on_left(_host_on_left)
 	ctx.provide(&"race", self)
 	_display.visible = false
-
-
-func _module_start() -> void:
-	if ctx.net.is_host():
-		ctx.net.peer_joined.connect(_host_on_joined)
-		ctx.net.peer_left.connect(_host_on_left)
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
-	if ctx.net.peer_left.is_connected(_host_on_left):
-		ctx.net.peer_left.disconnect(_host_on_left)
 
 
 # --- service ---------------------------------------------------------------
@@ -157,11 +146,10 @@ func debug_text() -> String:
 # --- the level -------------------------------------------------------------
 
 func _on_arena_loaded(data: Dictionary) -> void:
-	var arena := ctx.service(&"arena")
 	_course = str(data.get("path", ""))
-	_points = arena.markers(&"kiempunt")
-	_bells = arena.markers(&"korpsklok")
-	_boards = arena.markers(&"tijdenbord")
+	_points = ctx.markers(&"kiempunt")
+	_bells = ctx.markers(&"korpsklok")
+	_boards = ctx.markers(&"tijdenbord")
 	_core.open()
 	_tell_course()
 	if not _core.there():
@@ -186,17 +174,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _host_watch() -> void:
-	var kolvers := ctx.service(&"kolvers")
-	if kolvers == null:
-		return
-	var rows := PackedFloat64Array()
-	for peer_id: int in kolvers.peer_ids():
-		var place: Variant = kolvers.position_of(peer_id)
-		if place != null:
-			rows.append_array([peer_id, place.x, place.y, place.z])
 	_tell_rules()
 	_tell_course()
-	_host_act(_core.watch(rows))
+	_host_act(_core.watch(ctx.everybody()))
 
 
 func _tell_rules() -> void:

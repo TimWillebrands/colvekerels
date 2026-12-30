@@ -7,7 +7,7 @@
   (private WAIST ROOM better way-of foot-of)
 
   ; The numbers of a pole, from kunsten.gd.
-  (defrow Pole vault_height vault_forward speed_to_height vault_highest vault_in_bog plant_ahead plant_below aim_below push_seconds vault_seconds)
+  (defrow Pole vault_height vault_forward speed_to_height vault_highest vault_in_bog plant_ahead plant_below aim_below push_seconds)
   ; Who vaults: its feet, its velocity, where its player pushes and looks, its bonus
   ; for the pole, whether it stands in the bog, and how fast it falls.
   (defrow Vaulter x y z vx vy vz wish_x wish_z yaw bonus bog gravity)
@@ -24,10 +24,6 @@
 
   ; How much better than most somebody with this bonus is, however bad it is.
   (defn better [bonus] (max (+ 1.0 bonus) 0.25))
-  ; Seconds before they can plant the pole again; -1 without the numbers of a pole.
-  (sig pole-rest (Fn [(Ref (World a)) (Ptr Float64) Int Float64] Float64))
-  (defn pole-rest [w pole count bonus]
-    (if (/= count (Pole.field-count)) -1.0 (let [pole (Pole.read pole)] (/ @(Pole.vault_seconds &pole) (better bonus)))))
 
   (def WAIST 1.0)
   (def ROOM 0.15)                     ; between a wall and the pole before it

@@ -155,6 +155,8 @@ func _module_setup() -> void:
 	ctx.bus.on(&"treasury.picked", _on_picked)
 	ctx.bus.on(&"waves.cleared", _on_cleared)
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.net.on_joined(_host_on_joined)
+	ctx.net.on_left(_host_on_left)
 	ctx.provide(&"progress", self)
 	_tell_rules()
 	_tell_web()
@@ -163,8 +165,6 @@ func _module_setup() -> void:
 
 func _module_start() -> void:
 	if ctx.net.is_host():
-		ctx.net.peer_joined.connect(_host_on_joined)
-		ctx.net.peer_left.connect(_host_on_left)
 		_host_arrive()
 		for peer_id in ctx.net.ready_peers():
 			_host_settle(peer_id)
@@ -173,10 +173,6 @@ func _module_start() -> void:
 func _module_teardown() -> void:
 	if ctx.net.is_host():
 		_host_pack()
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
-	if ctx.net.peer_left.is_connected(_host_on_left):
-		ctx.net.peer_left.disconnect(_host_on_left)
 
 
 # --- service: the player ---------------------------------------------------
@@ -365,16 +361,13 @@ func _host_store(rows: PackedFloat64Array) -> void:
 
 
 func _grant(peer_id: int, nodes: Array) -> void:
-	var mods := ctx.service(&"mods")
-	if mods == null or not mods.has_method("set_source"):
-		return
 	var sum := {}
 	for id: String in nodes:
 		var knoop := _find_web(id)
 		if knoop != null:
 			for key: Variant in knoop.mods:
 				sum[key] = float(sum.get(key, 0.0)) + float(knoop.mods[key])
-	mods.set_source(peer_id, WEB_SOURCE, sum)
+	ctx.grant(peer_id, WEB_SOURCE, sum)
 
 
 func _host_on_node(_sender: int, data: Variant) -> void:
@@ -387,9 +380,8 @@ func _host_on_node(_sender: int, data: Variant) -> void:
 
 
 func _grant_team(knoop: Knoop, on: bool) -> void:
-	var mods := ctx.service(&"mods")
-	if knoop != null and mods != null and mods.has_method("set_source") and not knoop.mods.is_empty():
-		mods.set_source(TEAM, StringName("gilde." + knoop.id), knoop.mods.duplicate() if on else {})
+	if knoop != null and not knoop.mods.is_empty():
+		ctx.grant(TEAM, StringName("gilde." + knoop.id), knoop.mods.duplicate() if on else {})
 
 
 # --- host: a run ------------------------------------------------------------

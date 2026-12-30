@@ -151,7 +151,6 @@ const LEAVE_WIDTH := 8
 var _core := Kern.make(&"SlarpStroke")
 var _kinds: Array[Soort] = []  # the core knows a kind by its place in this
 var _known: Dictionary = {}  # peer -> true: whose bonuses the core has
-var _known_from := 0  # the instance of "mods" they came from
 ## The wind-up last told on the bus.
 var _told_charge := 0.0
 ## Seconds of play, for what breathes or flashes on the screen.
@@ -293,26 +292,13 @@ func _tell_numbers() -> void:
 
 ## Tells the core the bonuses of this peer, unless it has them.
 func _know(peer_id: int) -> void:
-	var mods := ctx.service(&"mods")
-	var from := mods.get_instance_id() if mods != null else 0
-	if from != _known_from:
-		_known.clear()
-		_known_from = from
 	if _known.has(peer_id):
 		return
 	_known[peer_id] = true
-	var bonuses := PackedFloat64Array()
-	for key in Kern.names(_core.bonus_names()):
-		bonuses.append(_mod(peer_id, key.replace("_", ".")))
 	var needed := PackedFloat64Array()
 	for soort in _kinds:
-		needed.append(_mod(peer_id, soort.needs) if soort.needs != "" else 0.0)
-	_core.set_player(peer_id, bonuses, needed)
-
-
-func _mod(peer_id: int, key: String) -> float:
-	var mods := ctx.service(&"mods")
-	return float(mods.total(peer_id, StringName(key))) if mods != null and mods.has_method("total") else 0.0
+		needed.append(ctx.bonus(peer_id, StringName(soort.needs)) if soort.needs != "" else 0.0)
+	_core.set_player(peer_id, ctx.bonuses(peer_id, _core.bonus_names()), needed)
 
 
 ## Local: they tried too soon.
@@ -414,7 +400,7 @@ func _launch(kind: int, power: float, at: Vector3, yaw: float, pitch: float, pee
 func _local_launch(kind: int, power: float) -> Dictionary:
 	var kolvers := ctx.service(&"kolvers")
 	var aim: Dictionary = kolvers.local_aim() if kolvers != null else {}
-	var at: Variant = kolvers.position_of(ctx.net.local_id()) if kolvers != null else null
+	var at: Variant = ctx.feet(ctx.net.local_id())
 	if aim.is_empty() or not (at is Vector3):
 		return {}
 	return _launch(kind, power, at, aim["yaw"], aim["pitch"], ctx.net.local_id())

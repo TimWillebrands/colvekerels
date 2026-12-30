@@ -51,6 +51,11 @@ extends "res://core/module.gd"
 
 const InputUtil = preload("res://core/input_util.gd")
 const Drager = preload("res://core/drager.gd")
+const Beurten = preload("res://core/beurten.gd")
+
+## Seconds that a vault may reach the host too soon: the way there takes longer one
+## time than another.
+const EARLY := 0.3
 
 @export_group("Polsstok")
 ## Metres a vault lifts a kolver who stands still.
@@ -120,8 +125,8 @@ const Drager = preload("res://core/drager.gd")
 @export_range(0.0, 1.0, 0.05) var friend_pitch := 0.5
 
 var _now := 0.0
-var _pole_ready := 0.0
-var _pole_wait := 0.0
+## How long the pole of each player still rests.
+var _rest: Beurten
 ## The way over the edge the pole still pushes: {dir, speed, began}, or empty.
 var _push := {}
 var _rit: Drager
@@ -129,7 +134,6 @@ var _rit: Drager
 var _rit_ball := -1
 ## The rider's own ball, on a client.
 var _own_ball: Node3D
-var _host_pole: Dictionary = {}  # host: peer -> when its pole is ready
 var _host_asked: Dictionary = {}  # host: peer -> when it asked for a ride
 var _host_rides: Dictionary = {}  # host: peer -> ball id
 var _poles: Dictionary = {}  # peer -> {node, foot, dir, age}
@@ -149,23 +153,16 @@ func _module_setup() -> void:
 	ctx.bus.on(&"stroke.struck", _on_struck)
 	ctx.bus.on(&"kolver.dazed", _on_dazed)
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.net.on_left(_host_on_left)
 	ctx.provide(&"arts", self)
-
-
-func _module_start() -> void:
-	if ctx.net.is_host():
-		ctx.net.peer_left.connect(_host_on_left)
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_left.is_connected(_host_on_left):
-		ctx.net.peer_left.disconnect(_host_on_left)
+	_rest = Beurten.new(ctx, &"", &"loop.polsstok")
 
 
 # --- service ---------------------------------------------------------------
 
 func state() -> Dictionary:
-	return {"pole_left": maxf(_pole_ready - _now, 0.0), "pole_total": _pole_wait, "riding": _rit != null}
+	var me := ctx.net.local_id()
+	return {"pole_left": _rest.core.wait(me), "pole_total": _rest.core.rest(me), "riding": _rit != null}
 
 
 func vault() -> bool:
@@ -175,10 +172,10 @@ func vault() -> bool:
 	var motion: Dictionary = kolvers.motion_local()
 	if motion.is_empty() or kolvers.carried_local():
 		return false
-	if _now < _pole_ready:
+	var me := ctx.net.local_id()
+	if _rest.core.wait(me) > 0.0:
 		_deny()
 		return false
-	var me := ctx.net.local_id()
 	var core := ctx.physics.solid()
 	var feet: Vector3 = motion["pos"]
 	var vel: Vector3 = motion["vel"]
@@ -186,7 +183,7 @@ func vault() -> bool:
 	var told: PackedFloat64Array = core.vault(_pole(), Kern.row({
 		"x": feet.x, "y": feet.y, "z": feet.z, "vx": vel.x, "vy": vel.y, "vz": vel.z,
 		"wish_x": wish.x, "wish_z": wish.z, "yaw": kolvers.local_aim().get("yaw", 0.0),
-		"bonus": _mod(me, &"loop.polsstok"), "bog": kolvers.on_bog_local(), "gravity": _gravity(kolvers),
+		"bonus": ctx.bonus(me, &"loop.polsstok"), "bog": kolvers.on_bog_local(), "gravity": _gravity(kolvers),
 	}, core.vaulter_names()))
 	if told.is_empty():
 		_deny()
@@ -196,9 +193,7 @@ func vault() -> bool:
 	var way := Vector3(leap["way_x"], 0.0, leap["way_z"])
 	kolvers.launch_local(Vector3(leap["push_x"], leap["push_y"], leap["push_z"]))
 	_push = {"dir": way, "speed": leap["speed"], "began": _now}
-	_pole_wait = _pole_rest(me)
-	_pole_ready = _now + _pole_wait
-
+	_rest.core.spend(me, 0.0)
 	ctx.net.send_to_host(&"kunsten:vault", [foot, way])
 	_show_vault(me, foot, way, 0.0)
 	return true
@@ -213,21 +208,21 @@ func takes_stroke(peer_id: int, kind: String, power: float, yaw: float, pitch: f
 	var from: Variant = kolvers.position_of(peer_id)
 	if from == null:
 		return false
-	var forward := Basis(Vector3.UP, yaw) * Vector3.FORWARD
-	var friend := 0
-	var nearest := friend_reach
+	var friends := PackedFloat64Array()
 	for other: int in kolvers.peer_ids():
-		if other == peer_id or not kolvers.crouched_of(other):
-			continue
-		var offset: Vector3 = kolvers.position_of(other) - (from as Vector3)
-		if offset.length() <= nearest and Vector3(offset.x, 0.0, offset.z).dot(forward) > 0.0:
-			nearest = offset.length()
-			friend = other
-	if friend == 0:
+		if other != peer_id and kolvers.crouched_of(other):
+			var feet: Vector3 = kolvers.position_of(other)
+			friends.append_array([other, feet.x, feet.y, feet.z])
+	var core := ctx.physics.core
+	var sent: PackedFloat64Array = core.send_friend(Kern.row({
+		"reach": friend_reach, "slow": friend_speed.x, "fast": friend_speed.y, "loft": friend_loft.get(kind, 30.0),
+		"pitch_share": friend_pitch, "x": from.x, "y": from.y, "z": from.z, "yaw": yaw, "pitch": pitch, "power": power,
+		"bonus": ctx.bonus(peer_id, &"kunst.meeslag"),
+	}, core.swing_names()), friends)
+	if sent.is_empty():
 		return false
-	var loft := clampf(deg_to_rad(float(friend_loft.get(kind, 30.0))) + pitch * friend_pitch, deg_to_rad(5.0), deg_to_rad(80.0))
-	var speed := lerpf(friend_speed.x, friend_speed.y, clampf(power, 0.0, 1.0)) * maxf(1.0 + _mod(peer_id, &"kunst.meeslag"), 0.0)
-	ctx.net.send_to(friend, &"kunsten:fly", (forward * cos(loft) + Vector3.UP * sin(loft)) * speed)
+	var friend := int(sent[0])
+	ctx.net.send_to(friend, &"kunsten:fly", Kern.vector(sent, 1))
 	ctx.net.broadcast(&"kunsten:launched", {"peer": friend, "pos": kolvers.position_of(friend), "by": peer_id})
 	return true
 
@@ -266,11 +261,6 @@ func _pole() -> PackedFloat64Array:
 	return Kern.row(self, ctx.physics.core.pole_names())
 
 
-## Seconds before this peer can plant the pole again after a vault.
-func _pole_rest(peer_id: int) -> float:
-	return ctx.physics.core.pole_rest(_pole(), _mod(peer_id, &"loop.polsstok"))
-
-
 func _deny() -> void:
 	ctx.bus.emit(&"arts.denied", {"peer": ctx.net.local_id(), "left": state()["pole_left"]})
 
@@ -286,10 +276,9 @@ func _gravity(kolvers: Object) -> float:
 func _host_on_vault(sender: int, data: Variant) -> void:
 	if not (data is Array) or (data as Array).size() != 2 or not (data[0] is Vector3) or not (data[1] is Vector3):
 		return
-	# A little early counts: the way here takes longer one time than another.
-	if _now < float(_host_pole.get(sender, 0.0)) - 0.3:
+	# The host's own vault was counted when it went.
+	if sender != ctx.net.local_id() and _rest.core.spend(sender, EARLY) < 0.0:
 		return
-	_host_pole[sender] = _now + _pole_rest(sender)
 	ctx.net.broadcast(&"kunsten:vaulted", [sender, data[0], data[1]])
 
 
@@ -355,7 +344,7 @@ func _on_swung(data: Dictionary) -> void:
 	var strokes := ctx.service(&"stroke")
 	var me := ctx.net.local_id()
 	if int(data.get("peer", 0)) != me or str(data.get("kind", "")) != ride_kind or _rit != null \
-			or _mod(me, &"kunst.balrijden") < 1.0 or kolvers == null or strokes == null or not kolvers.crouched_of(me):
+			or ctx.bonus(me, &"kunst.balrijden") < 1.0 or kolvers == null or strokes == null or not kolvers.crouched_of(me):
 		return
 	var points: PackedVector3Array = strokes.predict(ride_kind, float(data.get("power", 1.0)))["points"]
 	if points.size() < 2:
@@ -419,7 +408,7 @@ func _draw_own_ball(delta: float) -> void:
 
 func _host_on_ride(sender: int, data: Variant) -> void:
 	if bool(data):
-		if _mod(sender, &"kunst.balrijden") >= 1.0:
+		if ctx.bonus(sender, &"kunst.balrijden") >= 1.0:
 			_host_asked[sender] = _now
 	else:
 		_host_asked.erase(sender)
@@ -442,8 +431,7 @@ func _on_riding(_sender: int, data: Variant) -> void:
 	if peer_id == ctx.net.local_id() and _rit != null:
 		_rit_ball = data[1]
 		_show_real_ball(false)
-	var kolvers := ctx.service(&"kolvers")
-	var at: Variant = kolvers.position_of(peer_id) if kolvers != null else null
+	var at: Variant = ctx.feet(peer_id)
 	ctx.bus.emit(&"arts.ride", {"peer": peer_id, "pos": at if at != null else Vector3.ZERO})
 
 
@@ -459,8 +447,7 @@ func _host_keep_balls_under() -> void:
 		if at == null or rider == null:
 			_host_rides.erase(peer_id)
 			continue
-		var behind := (rider as Vector3) + Vector3.DOWN * ride_height * 0.5 - (at as Vector3)
-		balls.deflect_ball(_host_rides[peer_id], kolvers.velocity_of(peer_id) + (behind * 10.0).limit_length(20.0))
+		balls.deflect_ball(_host_rides[peer_id], ctx.physics.core.keep_under(rider, kolvers.velocity_of(peer_id), at, ride_height))
 
 
 # --- meeslag --------------------------------------------------------------------
@@ -484,6 +471,7 @@ func _physics_process(delta: float) -> void:
 	_now += delta
 	if ctx == null:
 		return
+	_rest.tick(1, vault_seconds, delta)
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers != null:
 		_push_on(kolvers)
@@ -511,16 +499,9 @@ func _on_dazed(data: Dictionary) -> void:
 func _on_reset(_data: Dictionary) -> void:
 	_end_ride()
 	_push = {}
-	_pole_ready = 0.0
-	_host_pole.clear()
+	_rest.core.refill()
 
 
 func _host_on_left(peer_id: int) -> void:
-	_host_pole.erase(peer_id)
 	_host_asked.erase(peer_id)
 	_host_rides.erase(peer_id)
-
-
-func _mod(peer_id: int, key: StringName) -> float:
-	var mods := ctx.service(&"mods")
-	return float(mods.total(peer_id, key)) if mods != null and mods.has_method("total") else 0.0

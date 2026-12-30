@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Prints the path of the Slarp compiler for slarp/. Fetches and builds it in
 # build/ when it is not there. Slarp changes often, so COMMIT pins one version.
-# build/slarp then points to its folder: slarp/natuur/ takes the bindings of Jolt
-# from there.
+# build/slarp then points to its folder. tools/snoei_jolt.py takes what slarp/ uses
+# of the bindings of Jolt there, for slarp/natuur/.
 #
 #   tools/haal_slarp.sh
 #   SLARP=../slarp/slarp tools/haal_slarp.sh    # uses that compiler instead
 #
 # For a newer Slarp: change COMMIT, then run tools/bouw_slarp.sh and all tests.
-# Needs git, and macOS with Apple silicon or Linux.
+# Needs git and python3, and macOS with Apple silicon or Linux.
 set -euo pipefail
 
 COMMIT=5f58e41a7f4652a5a76b440fd6e8f9dc28292c64
@@ -24,6 +24,7 @@ cd "$(dirname "$0")/.."
 if [ -n "${SLARP:-}" ]; then
 	mkdir -p build
 	ln -sfn "$(dirname "$own")" build/slarp
+	tools/snoei_jolt.py
 	echo "$own"
 	exit 0
 fi
@@ -50,4 +51,5 @@ if [ ! -x "$into/slarp" ]; then
 	trap - EXIT
 fi
 ln -sfn "slarp-$COMMIT" build/slarp
+tools/snoei_jolt.py
 echo "$into/slarp"

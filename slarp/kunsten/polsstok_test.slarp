@@ -20,13 +20,13 @@
 
 (sig near? (Fn [Float64 Float64] Bool))
 (defn near? [a b] (< (abs (- a b)) 0.02))
-(defmacro pole [] `[3.5 5.2 0.35 11.0 0.6 1.4 1.9 2.5 1.0 5.0])
+(defmacro pole [] `[3.5 5.2 0.35 11.0 0.6 1.4 1.9 2.5 1.0])
 ; A vault from this x, running so fast along x, with the player pushing along z; or a
 ; row of nothing.
 (sig vault (Fn [(Ref (Natuur.World Int)) Float64 Float64 Float64 Float64] Polsstok.Vault))
 (defn vault [w x speed push bog]
   (let [pole (pole) who [x 0.0 0.0  speed 0.0 0.0  0.0 push  0.0 0.0 bog 18.0]
-        out (Polsstok.vault w (Array.unsafe-raw &pole) 10 (Array.unsafe-raw &who) 12)]
+        out (Polsstok.vault w (Array.unsafe-raw &pole) 9 (Array.unsafe-raw &who) 12)]
     (if (= (Numbers.length out) 0) (Polsstok.Vault.init 0.0 -99.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0) (Polsstok.Vault.read (Numbers.data out)))))
 (defmacro of [vault name] `@(%(Symbol.concat 'Polsstok.Vault. name) &%vault))
 
@@ -46,12 +46,6 @@
 
 (defn test-goes-on []
   (on-roof w
-    (let [pole (pole) on (fn [vx wish since stands] (Polsstok.vault-on w (Array.unsafe-raw &pole) 10  1.0 0.0 0.0  7.0  vx 3.0 0.0  wish 0.0 0.0  since stands))]
+    (let [pole (pole) on (fn [vx wish since stands] (Polsstok.vault-on w (Array.unsafe-raw &pole) 9  1.0 0.0 0.0  7.0  vx 3.0 0.0  wish 0.0 0.0  since stands))]
       (all (= (on 1.0 7.0 0.5 false) 6.0) (= (on 6.0 7.0 0.5 false) 0.0) (= (on 1.0 7.0 0.01 true) 0.0)
            (= (on 1.0 -7.0 0.5 false) -1.0) (= (on 1.0 7.0 0.5 true) -1.0) (= (on 1.0 7.0 1.5 false) -1.0)))))
-
-; A bonus gives the next vault sooner, and a bad one never later than four times.
-(defn test-rests []
-  (on-roof w
-    (let [pole (pole) rest (fn [bonus] (Polsstok.pole-rest w (Array.unsafe-raw &pole) 10 bonus))]
-      (all (= (rest 0.0) 5.0) (= (rest 1.0) 2.5) (= (rest -3.0) 20.0)))))
