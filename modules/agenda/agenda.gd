@@ -6,6 +6,10 @@ extends "res://core/module.gd"
 ## screen; whoever is ahead of it gets it at once, and the whole team has the
 ## same agenda.
 ##
+## The rules are in the core: slarp/agenda/ (`_core`), where a point is a number:
+## its place in `points`. This script tells it the points, which events of the bus
+## fit them and who is at a place, and does what its events say.
+##
 ## Give a ruleset this module and fill `points`, each an Agendapunt. Points
 ## speak of places by the id of an Agendaplek in the level.
 ##
@@ -27,21 +31,18 @@ extends "res://core/module.gd"
 
 const InputUtil = preload("res://core/input_util.gd")
 
+## What the core tells: one of these and two whole numbers.
+enum Event { PAY, OVER, STATE }
+## What the core has to know for the point that is on.
+enum Look { NOTHING, GROWTH, PLACE }
+
 @export var points: Array[Agendapunt] = []
 ## Seconds between two points, so the closing words can be read.
 @export_range(0.0, 10.0, 0.1) var pause_seconds := 2.2
 ## Holding the key this long ends the agenda.
 @export_range(0.3, 5.0, 0.1) var close_hold_seconds := 1.0
 
-var _at := 0
-var _have := 0
-
-# host
-var _seen: Array[int] = []     # how often each point's event happened
-var _drops: Array[int] = []    # and the event that drops it
-var _pause := 0.0
-var _told_have := -1
-
+var _core := Kern.make(&"SlarpLesson")
 var _held := 0.0
 
 
@@ -60,9 +61,9 @@ func _module_setup() -> void:
 			named[point.dropped_by] = true
 	for event: String in named:
 		ctx.bus.on(StringName(event), _host_on_event.bind(event))
-	_empty_counts()
+	_tell_points()
 	if ctx.args.has("agenda-uit"):
-		_at = points.size()
+		_core.receive(points.size(), 0)
 
 
 func _module_start() -> void:
@@ -79,56 +80,76 @@ func _module_teardown() -> void:
 # --- service -------------------------------------------------------------------
 
 func now() -> Dictionary:
-	if _at >= points.size():
+	if not _core.is_open():
 		return {}
-	var point := points[_at]
+	var at: int = _core.at()
+	var point := points[at]
 	var marker := _place(point.place)
 	return {
 		"id": point.id, "title": point.title, "story": point.story, "how": point.how, "keys": point.keys,
-		"number": _at + 1, "of": points.size(), "have": mini(_have, point.count), "count": point.count,
+		"number": at + 1, "of": points.size(), "have": mini(_core.have(), point.count), "count": point.count,
 		"place": marker.global_position if marker != null else null,
 	}
 
 
 func request_skip() -> void:
-	ctx.net.send_to_host(&"agenda:ask", ["skip", _at])
+	ctx.net.send_to_host(&"agenda:ask", ["skip", _core.at()])
 
 
 func request_close() -> void:
-	ctx.net.send_to_host(&"agenda:ask", ["close", _at])
+	ctx.net.send_to_host(&"agenda:ask", ["close", _core.at()])
 
 
 func debug_text() -> String:
-	return "agenda: %s" % ("closed" if _at >= points.size() else "%d/%d %s" % [_at + 1, points.size(), points[_at].id])
+	if not _core.is_open():
+		return "agenda: closed"
+	return "agenda: %d/%d %s" % [_core.at() + 1, points.size(), points[_core.at()].id]
 
 
 # --- host ------------------------------------------------------------------------
 
-func _empty_counts() -> void:
-	_seen.resize(points.size())
-	_seen.fill(0)
-	_drops.resize(points.size())
-	_drops.fill(0)
+func _tell_points() -> void:
+	var rows := PackedFloat64Array()
+	for point in points:
+		rows.append_array(Kern.row(point, _core.point_names()))
+	_core.set_points(rows, pause_seconds)
+
+
+## Does what the core says. It gives one event at a time: what a payment or the end
+## of a point sets off counts before the next one.
+func _host_act() -> void:
+	var event: PackedFloat64Array = _core.next()
+	while not event.is_empty():
+		var a := int(event[1])
+		var b := int(event[2])
+		match int(event[0]) as Event:
+			Event.PAY:
+				var treasury := ctx.service(&"treasury")
+				if treasury != null and treasury.has_method("add"):
+					treasury.add(a, &"agenda")
+			Event.OVER:
+				ctx.net.broadcast(&"agenda:over", [a, b == 1])
+			Event.STATE:
+				ctx.net.broadcast(&"agenda:state", [a, b])
+		event = _core.next()
 
 
 func _host_begin() -> void:
 	if not ctx.net.is_host() or ctx.args.has("agenda-uit"):
 		return
-	_empty_counts()
-	_at = 0
-	_pause = 0.0
-	_host_tell(0)
+	_core.begin()
+	_host_act()
 
 
 func _host_on_event(data: Dictionary, event: String) -> void:
 	if not ctx.net.is_host():
 		return
-	for index in range(_at, points.size()):
+	for index in points.size():
 		var point := points[index]
-		if point.event == event and _fits(data, point.with) and (point.ahead or index == _at):
-			_seen[index] += 1
+		if point.event == event and _fits(data, point.with):
+			_core.happened(index)
 		if point.dropped_by == event and _fits(data, point.dropped_with):
-			_drops[index] += 1
+			_core.dropping(index)
 
 
 func _fits(data: Dictionary, wanted: Dictionary) -> bool:
@@ -147,27 +168,17 @@ func _physics_process(delta: float) -> void:
 	if ctx == null:
 		return
 	_hold(delta)
-	if not ctx.net.is_host() or _at >= points.size():
+	if not ctx.net.is_host() or not _core.is_open():
 		return
-	if _pause > 0.0:
-		_pause -= delta
-		return
-	var point := points[_at]
-	if _host_is_done(point):
-		_host_over(false)
-	elif point.dropped_by != "" and _drops[_at] >= point.dropped_count:
-		_host_over(true)
-	elif point.event != "" and _seen[_at] != _told_have:
-		_host_tell(_seen[_at])
-
-
-func _host_is_done(point: Agendapunt) -> bool:
-	if point.event != "":
-		return _seen[_at] >= point.count
-	if point.web_node:
-		return _someone_grew()
-	var marker := _place(point.place)
-	return marker != null and _someone_at(marker, point.speed)
+	_tell_points()
+	var found := -1.0
+	match _core.looks_for() as Look:
+		Look.GROWTH:
+			found = 0.0 if _someone_grew() else -1.0
+		Look.PLACE:
+			found = _fastest_at(_place(points[_core.at()].place))
+	_core.step(delta, found)
+	_host_act()
 
 
 func _someone_grew() -> bool:
@@ -182,55 +193,36 @@ func _someone_grew() -> bool:
 	return false
 
 
-func _someone_at(marker: Node3D, speed: float) -> bool:
+## The speed of the fastest who is there, or -1 when nobody is.
+func _fastest_at(marker: Node3D) -> float:
+	var fastest := -1.0
 	var kolvers := ctx.service(&"kolvers")
-	if kolvers == null:
-		return false
+	if marker == null or kolvers == null:
+		return fastest
 	for peer: int in kolvers.peer_ids():
 		var at: Variant = kolvers.position_of(peer)
-		if at is Vector3 and marker.covers(at) and (speed <= 0.0 or kolvers.velocity_of(peer).length() >= speed):
-			return true
-	return false
-
-
-func _host_over(passed: bool) -> void:
-	var point := points[_at]
-	if not passed and point.coins > 0:
-		var treasury := ctx.service(&"treasury")
-		if treasury != null and treasury.has_method("add"):
-			treasury.add(point.coins, &"agenda")
-	_at += 1
-	_pause = 0.0 if passed else pause_seconds
-	ctx.net.broadcast(&"agenda:over", [_at - 1, passed])
-	_host_tell(_seen[_at] if _at < points.size() else 0)
-
-
-func _host_tell(have: int) -> void:
-	_told_have = have
-	ctx.net.broadcast(&"agenda:state", [_at, have])
+		if at is Vector3 and marker.covers(at):
+			fastest = maxf(fastest, kolvers.velocity_of(peer).length())
+	return fastest
 
 
 func _host_on_joined(peer_id: int) -> void:
-	ctx.net.send_to(peer_id, &"agenda:state", [_at, maxi(_told_have, 0)])
+	ctx.net.send_to(peer_id, &"agenda:state", [_core.at(), _core.have()])
 
 
 func _host_on_ask(_sender: int, payload: Variant) -> void:
 	var asked: Array = payload
-	# Two players that press at once skip one point, not two.
-	if _at >= points.size() or int(asked[1]) != _at:
-		return
 	if asked[0] == "skip":
-		_host_over(true)
+		_core.skip(int(asked[1]))
 	elif asked[0] == "close":
-		_at = points.size()
-		_host_tell(0)
+		_core.close(int(asked[1]))
+	_host_act()
 
 
 # --- every peer ------------------------------------------------------------------
 
 func _on_state(_sender: int, payload: Variant) -> void:
-	_at = int(payload[0])
-	_have = int(payload[1])
+	_core.receive(int(payload[0]), int(payload[1]))
 	ctx.bus.emit(&"agenda.changed", {})
 
 
@@ -256,7 +248,7 @@ func _place(id: String) -> Node3D:
 
 
 func _hold(delta: float) -> void:
-	if ctx.headless or _at >= points.size() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if ctx.headless or not _core.is_open() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_held = 0.0
 		return
 	if Input.is_action_pressed(&"agenda_verder"):
