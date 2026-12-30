@@ -65,7 +65,7 @@ if [[ "${VERIFY_REALTIME:-0}" == 1 ]]; then
 	STEP=()
 	SEED=()
 else
-	export XDG_DATA_HOME="$REPO/tests/thuis"
+	cd "$REPO" && . tests/thuis.sh && cd - >/dev/null || exit 1
 fi
 CMD=("$GODOT" "${STEP[@]}" --path "$REPO" --resolution "$SIZE" --
 	--solo "${SEED[@]}" "--with=drive:res://.claude/skills/verify-torengolf/drive_module.gd"
@@ -84,8 +84,9 @@ RUN=(timeout -k 5 "${VERIFY_LIMIT:-600}" "$REPO/tools/met_scherm.sh" "$SIZE" "${
 printf '%q ' "${RUN[@]}" > "$OUT/command"
 echo >> "$OUT/command"
 
-# Own process group, so cleanup.sh can stop exactly this run (Xvfb and Godot).
-setsid "${RUN[@]}" > "$OUT/godot.log" 2>&1 &
+# timeout puts itself in a process group of its own, so cleanup.sh can stop exactly
+# this run (the virtual screen and Godot).
+"${RUN[@]}" > "$OUT/godot.log" 2>&1 &
 PG=$!
 echo $PG > "$OUT/pgid"
 wait $PG

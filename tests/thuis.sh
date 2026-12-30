@@ -1,4 +1,5 @@
-# Sourced by tests/alles.sh and tests/net.sh, in the root of the project. Makes
+# Sourced by tests/alles.sh, tests/net.sh and the drive.sh of the skill
+# verify-torengolf, in the root of the project. Makes
 # tests/thuis the home of user://, so Godot reads the settings for test runs
 # (tests/thuis/godot/app_userdata/*/override.cfg) and leaves the player's own
 # files alone.

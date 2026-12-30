@@ -31,6 +31,7 @@ Any other operation of Crocbrain goes through `op`.
 
 import json
 import math
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -154,8 +155,10 @@ def sheet(name, picture, views=((35, 24), (0, 4), (90, 8), (215, 30)), size=512)
             _call(Path(work), "render_export", {"source": "model.crocotile", "output": f"view{at}.png",
                                                  "yaw": yaw, "pitch": pitch, "size": size})
             shots.append(str(Path(work) / f"view{at}.png"))
-        subprocess.run(["montage", *shots, "-tile", f"{len(shots)}x", "-geometry", "+2+2",
-                        "-background", "#111111", str(picture)], check=True)
+        subprocess.run([os.environ.get("GODOT", "godot"), "--headless", "--path", str(ROOT),
+                        "--script", "res://tools/plak_blad.gd", "--", f"--out={Path(picture).resolve()}",
+                        f"--columns={len(shots)}", "--ground=111111", *shots],
+                       check=True, stdout=subprocess.DEVNULL)
     print(f"-> {picture}")
 
 

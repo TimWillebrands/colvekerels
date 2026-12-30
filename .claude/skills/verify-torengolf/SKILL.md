@@ -7,8 +7,8 @@ description: Drive the real Torengolf game (Godot 4.8) the way a player does, wi
 
 Torengolf is a co-op golf and tower-defence game in Godot 4.8. A player touches
 it through a 3D window: WASD, mouse look, left mouse to strike or build, Q for
-the build wheel to choose what to build, G, X, Tab, C. This skill starts the game solo in a virtual X display
-(`tools/met_scherm.sh`) and plays a **scenario** through `Input.parse_input_event`, the
+the build wheel to choose what to build, G, X, Tab, C. This skill starts the game solo on a virtual screen
+(`tools/met_scherm.sh`: Xvfb, and on a Mac a window that never comes on the screen) and plays a **scenario** through `Input.parse_input_event`, the
 same input path a keyboard and mouse take. Every action and its result go into
 an evidence folder.
 
@@ -34,7 +34,8 @@ Paths below are from the repo root, `/home/tim/torengolf`.
 
 Every line must say `ok` (a `warn` about import is fine; drive.sh imports).
 It checks: the Godot binary exists and is 4.8 (default: `godot` on PATH,
-override with `GODOT=`), `Xvfb` exists, the
+override with `GODOT=`), what the virtual screen needs exists (`Xvfb`, or on
+a Mac `clang`, Bash 5, `timeout` and `flock`), the
 project has been imported (`.godot/global_script_class_cache.cfg`), which
 commit and how many changed files you are on, and that no earlier run is
 still alive. Exit 0 means drive.
@@ -94,8 +95,8 @@ tools/met_scherm.sh 1600x900 $GODOT --fixed-fps 60 --audio-driver Dummy --path .
 Exit codes: `0` every `expect` held, `1` an `expect` failed (the line
 `[drive] FAIL ...` names each one), `2` timed out, `3` a module did not load, anything else is a crash.
 
-Teardown is automatic: the scenario's `quit` step ends Godot, and Xvfb goes
-with it. drive.sh puts each run in its own process group (`pgid` in the
+Teardown is automatic: the scenario's `quit` step ends Godot, and the virtual screen
+goes with it. drive.sh puts each run in its own process group (`pgid` in the
 evidence folder while it runs) so `cleanup.sh` can stop a stuck one.
 
 ## Drive

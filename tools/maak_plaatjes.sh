@@ -7,7 +7,8 @@
 #   tools/maak_plaatjes.sh kaas duit  # only these
 #
 # A new picture gets a line here, so that it can be made again.
-# GODOT is the Godot binary (default: godot). Needs Xvfb.
+# GODOT is the Godot binary (default: godot). It draws on a virtual screen
+# (tools/met_scherm.sh).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

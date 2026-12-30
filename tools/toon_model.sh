@@ -9,7 +9,8 @@
 #   LICHT=werk tools/toon_model.sh NAME   in a grey workshop light, to judge
 #                                         the shape with nothing hidden
 #
-# GODOT is the Godot binary (default: godot). Needs Xvfb.
+# GODOT is the Godot binary (default: godot). It draws on a virtual screen
+# (tools/met_scherm.sh).
 set -euo pipefail
 
 NAME="${1:-}"

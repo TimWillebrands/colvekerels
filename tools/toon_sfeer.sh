@@ -19,10 +19,13 @@
 # A new level gets a line in LEVELS: its ruleset, the shots that show it well,
 # and which module knows those shots: baan (tests/baan_shot_module.gd) or, for a
 # level with hills, landschap (tests/landschap_shot_module.gd).
-# GODOT is the Godot binary (default: godot). Needs Xvfb and ImageMagick.
+# GODOT is the Godot binary (default: godot). It draws on a virtual screen
+# (tools/met_scherm.sh), so nothing comes on yours.
 set -euo pipefail
 
-OUT="$(realpath -m "${1:-/tmp/sfeer}")"
+OUT="${1:-/tmp/sfeer}"
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
 cd "$(dirname "$0")/.."
 
 # RULESET:SHOT,SHOT,...[:MODULE]
@@ -53,7 +56,7 @@ for entry in "${LEVELS[@]}"; do
 	fi
 	mkdir -p "$OUT/$level"
 	# One run after another: two virtual displays at once can take each other's number.
-	timeout 180 tools/met_scherm.sh 1600x900 "${GODOT:-godot}" --path . --resolution 1600x900 -- \
+	timeout 180 tools/met_scherm.sh 1600x900 "${GODOT:-godot}" --audio-driver Dummy --path . --resolution 1600x900 -- \
 		--solo "--beeld=${BEELD:-hoog}" "--ruleset=$level" --veldtocht-bestand=geen --hoeden-bestand=geen \
 		"${photo[@]}" \
 		"${EXTRA[@]}" >"$OUT/$level/godot.log" 2>&1 || true
@@ -72,7 +75,9 @@ for entry in "${LEVELS[@]}"; do
 done
 
 if [[ ${#pictures[@]} -gt 0 ]]; then
-	montage "${pictures[@]}" -resize 800x450 -tile 2x -geometry +3+3 -background black "$OUT/sfeer.jpg"
+	"${GODOT:-godot}" --headless --path . --script res://tools/plak_blad.gd -- \
+		"--out=$OUT/sfeer.jpg" --columns=2 --size=800x450 "${pictures[@]}" >"$OUT/sfeer.log" 2>&1 \
+		|| { grep -F "[blad]" "$OUT/sfeer.log" >&2; exit 1; }
 	echo "-> $OUT/sfeer.jpg   compare with docs/stijl/"
 fi
 exit "$failed"

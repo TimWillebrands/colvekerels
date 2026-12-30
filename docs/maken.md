@@ -1471,6 +1471,13 @@ those of Homebrew by itself:
 brew install bash findutils coreutils flock
 ```
 
+What draws (`tools/toon_sfeer.sh`, `tools/toon_model.sh`, `tools/maak_plaatjes.sh`,
+the scenarios of `.claude/skills/verify-torengolf/`) does so on a virtual screen,
+which `tools/met_scherm.sh` makes: Xvfb on Linux. A Mac has none, so there a small
+library (`tools/met_scherm.m`) is loaded into Godot. It keeps the window off the
+screen, leaves the focus and the mouse alone, and lets Godot draw all the same. You
+can go on working while it runs. `clang` builds it the first time.
+
 ```sh
 GODOT=/path/to/godot tests/alles.sh             # every test, side by side
 GODOT=/path/to/godot tests/alles.sh loop smoke  # only the tests named

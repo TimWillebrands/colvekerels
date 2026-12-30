@@ -18,7 +18,8 @@
 # SIZE, YAW and PITCH change the picture (default 256, 35, 24). ZOOM brings
 # it nearer (default 1) and LOOK says at which share of the height it looks
 # (default 0.5): ZOOM=2 LOOK=0.75 is the top half.
-# GODOT is the Godot binary (default: godot). Needs Xvfb.
+# GODOT is the Godot binary (default: godot). It draws on a virtual screen
+# (tools/met_scherm.sh).
 set -euo pipefail
 
 NAME="${1:-}"
