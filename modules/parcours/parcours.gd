@@ -174,17 +174,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _host_watch() -> void:
-	var kolvers := ctx.service(&"kolvers")
-	if kolvers == null:
-		return
-	var rows := PackedFloat64Array()
-	for peer_id: int in kolvers.peer_ids():
-		var place: Variant = kolvers.position_of(peer_id)
-		if place != null:
-			rows.append_array([peer_id, place.x, place.y, place.z])
 	_tell_rules()
 	_tell_course()
-	_host_act(_core.watch(rows))
+	_host_act(_core.watch(ctx.everybody()))
 
 
 func _tell_rules() -> void:

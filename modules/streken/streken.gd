@@ -146,19 +146,6 @@ func _spirit_rows(service: Object) -> PackedFloat64Array:
 	return rows
 
 
-## Peer, x, y and z of every kolver's feet.
-func _kolver_rows() -> PackedFloat64Array:
-	var rows := PackedFloat64Array()
-	var kolvers := ctx.service(&"kolvers")
-	if kolvers == null:
-		return rows
-	for peer: int in kolvers.peer_ids():
-		var feet: Variant = kolvers.position_of(peer)
-		if feet is Vector3:
-			rows.append_array([peer, feet.x, feet.y, feet.z])
-	return rows
-
-
 ## The answer to a WHICH, in the numbers of `Thing` in the core: all, or only the
 ## one with this id.
 func _things(which: Which, only: int) -> PackedFloat64Array:
@@ -214,7 +201,7 @@ func _physics_process(delta: float) -> void:
 	_tell_numbers()
 	var service := mobs()
 	_core.see_spirits(_spirit_rows(service) if service != null else PackedFloat64Array())
-	_core.see_kolvers(_kolver_rows())
+	_core.see_kolvers(ctx.everybody())
 	_core.tick(delta)
 	var events: PackedFloat64Array = _core.next()
 	while not events.is_empty():

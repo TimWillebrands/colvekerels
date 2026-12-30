@@ -75,6 +75,29 @@ func markers(group: StringName) -> Array[Node]:
 	return found
 
 
+## Where this player's feet are, or null when they have no kolver.
+## modules/kolvers/kolvers.gd moves them.
+func feet(peer: int) -> Variant:
+	var kolvers := service(&"kolvers")
+	return kolvers.position_of(peer) if kolvers != null else null
+
+
+## Everybody who has a kolver, as rows for the core: peer, x, y and z of the feet, and
+## then their bonus `key` when you name one.
+func everybody(key: StringName = &"") -> PackedFloat64Array:
+	var rows := PackedFloat64Array()
+	var kolvers := service(&"kolvers")
+	if kolvers == null:
+		return rows
+	for peer: int in kolvers.peer_ids():
+		var at: Variant = kolvers.position_of(peer)
+		if at is Vector3:
+			rows.append_array([peer, at.x, at.y, at.z])
+			if key != &"":
+				rows.append(bonus(peer, key))
+	return rows
+
+
 ## A bonus of a player, or of the team (owner 0), such as `loop.sprong`: 0.0 when
 ## nobody gave one. modules/waarden/waarden.gd holds them.
 func bonus(owner_id: int, key: StringName) -> float:

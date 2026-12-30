@@ -264,8 +264,7 @@ func can_place(kind: String, pos: Vector3, yaw := 0.0) -> Dictionary:
 
 func snap(kind: String, aim: Dictionary) -> Dictionary:
 	var proto: TorenBasis = _protos.get(kind)
-	var kolvers := ctx.service(&"kolvers")
-	var feet: Variant = kolvers.position_of(ctx.net.local_id()) if kolvers != null else null
+	var feet: Variant = ctx.feet(ctx.net.local_id())
 	if proto == null or aim.is_empty() or not (feet is Vector3):
 		return {"pos": Vector3.ZERO, "yaw": 0.0, "on_socket": false, "ok": false, "reason": ""}
 	var joined := _join(proto, aim)
@@ -610,8 +609,7 @@ func _flat(v: Vector3) -> Vector2:
 
 ## What the services know of a place, by the names of the core's `Spot`.
 func _spot(proto: TorenBasis, pos: Vector3, peer: int, late: bool) -> Dictionary:
-	var kolvers := ctx.service(&"kolvers")
-	var seen: Variant = kolvers.position_of(peer) if kolvers != null else null
+	var seen: Variant = ctx.feet(peer)
 	var road := INF
 	for pad in ctx.markers(&"pad"):
 		if pad.has_method("distance_to"):
@@ -642,6 +640,17 @@ func _on_build_roof(pos: Vector3) -> bool:
 	return ctx.markers(&"bouwdak").any(func(roof: Node) -> bool: return roof.covers(pos))
 
 
+## The height of the road that is nearest, seen from above; 0 without one.
+func _road_height(pos: Vector3) -> float:
+	var nearest := INF
+	var height := 0.0
+	for pad in ctx.markers(&"pad"):
+		if pad.has_method("nearest_offset") and pad.distance_to(pos) < nearest:
+			nearest = pad.distance_to(pos)
+			height = pad.point_at(pad.nearest_offset(pos)).y
+	return height
+
+
 ## A step aside, too small to see, for a ray that hit a seam in the ground.
 const SEAM := Vector3(0.011, 0.0, 0.007)
 
@@ -667,9 +676,7 @@ func _survey(kind: String, pos: Vector3, yaw: float, radius: float) -> PackedFlo
 		var tower: bool = hit["collider"].has_meta(&"tower_id")
 		row.append_array([1.0, hit["position"].y, hit["normal"].y, float(tower)])
 	var middle := Vector3(pos.x, row[1], pos.z)
-	var pads := ctx.markers(&"pad")
-	var on_road: bool = not pads.is_empty() and pads[0].has_method("nearest_offset")
-	row.append(pads[0].point_at(pads[0].nearest_offset(pos)).y if on_road else 0.0)
+	row.append(_road_height(pos))
 	row.append(float(_on_build_roof(middle)))
 	var body: Dictionary = _bodies[kind]
 	var solid := false
@@ -764,8 +771,7 @@ func _host_on_sell(sender: int, data: Variant) -> void:
 ## Whether this player stands close enough. Nobody is too far when no module knows
 ## where players are.
 func _may_sell(id: int, peer: int) -> bool:
-	var kolvers := ctx.service(&"kolvers")
-	var feet: Variant = kolvers.position_of(peer) if kolvers != null else null
+	var feet: Variant = ctx.feet(peer)
 	_tell_rules()
 	return not (feet is Vector3) or _core.may_sell(id, feet, peer != ctx.net.local_id())
 

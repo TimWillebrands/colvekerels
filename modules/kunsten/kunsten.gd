@@ -431,8 +431,7 @@ func _on_riding(_sender: int, data: Variant) -> void:
 	if peer_id == ctx.net.local_id() and _rit != null:
 		_rit_ball = data[1]
 		_show_real_ball(false)
-	var kolvers := ctx.service(&"kolvers")
-	var at: Variant = kolvers.position_of(peer_id) if kolvers != null else null
+	var at: Variant = ctx.feet(peer_id)
 	ctx.bus.emit(&"arts.ride", {"peer": peer_id, "pos": at if at != null else Vector3.ZERO})
 
 

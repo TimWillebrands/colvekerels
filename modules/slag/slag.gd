@@ -400,7 +400,7 @@ func _launch(kind: int, power: float, at: Vector3, yaw: float, pitch: float, pee
 func _local_launch(kind: int, power: float) -> Dictionary:
 	var kolvers := ctx.service(&"kolvers")
 	var aim: Dictionary = kolvers.local_aim() if kolvers != null else {}
-	var at: Variant = kolvers.position_of(ctx.net.local_id()) if kolvers != null else null
+	var at: Variant = ctx.feet(ctx.net.local_id())
 	if aim.is_empty() or not (at is Vector3):
 		return {}
 	return _launch(kind, power, at, aim["yaw"], aim["pitch"], ctx.net.local_id())

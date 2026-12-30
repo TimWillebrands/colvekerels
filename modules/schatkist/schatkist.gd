@@ -195,17 +195,8 @@ func _host_on_reset(_data: Dictionary) -> void:
 func _physics_process(_delta: float) -> void:
 	if ctx == null or not ctx.net.is_host() or pickup_count() == 0:
 		return
-	var kolvers := ctx.service(&"kolvers")
-	if kolvers == null or not kolvers.has_method("position_of"):
-		return
-	var peers: Array = kolvers.peer_ids() if kolvers.has_method("peer_ids") else ctx.net.ready_peers()
-	var rows := PackedFloat64Array()
-	for peer_id: int in peers:
-		var feet: Variant = kolvers.position_of(peer_id)
-		if feet is Vector3:
-			rows.append_array([peer_id, feet.x, feet.y, feet.z, ctx.bonus(peer_id, &"loop.raap")])
 	_tell_rules()
-	_act(_core.gather(rows))
+	_act(_core.gather(ctx.everybody(&"loop.raap")))
 
 
 func _ground(pos: Vector3) -> Vector3:
@@ -287,11 +278,9 @@ func _on_despawn(id: int) -> void:
 		return
 	coin.set_meta(&"landed", false)
 	var target := coin.position + Vector3.UP * 3.0
-	var kolvers := ctx.service(&"kolvers")
-	if peer_id > 0 and kolvers != null and kolvers.has_method("position_of"):
-		var found: Variant = kolvers.position_of(peer_id)
-		if found is Vector3:
-			target = (found as Vector3) + Vector3.UP * 1.1
+	var feet: Variant = ctx.feet(peer_id)
+	if feet is Vector3:
+		target = feet + Vector3.UP * 1.1
 	var tween := coin.create_tween().set_parallel(true)
 	tween.tween_property(coin, "position", target, fly_seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_property(coin, "scale", Vector3.ONE * 0.15, fly_seconds).set_ease(Tween.EASE_IN)

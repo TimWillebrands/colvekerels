@@ -337,7 +337,7 @@ func _act(events: PackedFloat64Array) -> void:
 			Event.SHARE:
 				towers.feed(a, _stoffen[b], c, by)
 			Event.ROUND:
-				_act(_core.round(_kolver_rows()))
+				_act(_core.round(ctx.everybody()))
 			Event.QUICK:
 				ctx.grant(a, &"aanvoer.rondje", {"loop.snelheid": events[at + 2]})
 			Event.SLOW:
@@ -374,19 +374,6 @@ func _give(vein: int, balls: Object) -> void:
 		_core.gave(vein, ball)
 		_see_balls(balls)  # it is there now, and an old one may have gone
 		ctx.net.broadcast(&"aanvoer:ball", {"ball": ball, "stof": stof, "pos": at})
-
-
-## Peer, x, y and z of every kolver.
-func _kolver_rows() -> PackedFloat64Array:
-	var rows := PackedFloat64Array()
-	var kolvers := ctx.service(&"kolvers")
-	if ctx.service(&"mods") == null or kolvers == null or not kolvers.has_method("peer_ids"):
-		return rows
-	for peer: int in kolvers.peer_ids():
-		var feet: Variant = kolvers.position_of(peer)
-		if feet is Vector3:
-			rows.append_array([peer, feet.x, feet.y, feet.z])
-	return rows
 
 
 func _host_on_struck(data: Dictionary) -> void:

@@ -637,8 +637,7 @@ func _tell() -> void:
 ## The same, and who builds: `peer`, a piece of `kind`.
 func _tell_builder(kind: String, peer: int) -> void:
 	_tell()
-	var kolvers := ctx.service(&"kolvers")
-	var seen: Variant = kolvers.position_of(peer) if kolvers != null else null
+	var seen: Variant = ctx.feet(peer)
 	var feet: Vector3 = seen if seen is Vector3 else Vector3.ZERO
 	_core.set_builder(Kern.row({
 		"unlocked": _unlocked(kind), "coins": ctx.coins(),
@@ -1542,8 +1541,7 @@ func _show_aimed(id: int) -> void:
 ## pointing sideways) a bar along its width, just outside it.
 func _light_spots(on: bool) -> void:
 	_lit = 0
-	var kolvers := ctx.service(&"kolvers")
-	var feet: Variant = kolvers.position_of(ctx.net.local_id()) if kolvers != null and on else null
+	var feet: Variant = ctx.feet(ctx.net.local_id()) if on else null
 	if feet is Vector3 and spot_light_range > 0.0:
 		var all := sockets()
 		for number: float in _core.ways_out(_order.find(_kind), feet, spot_light_range):
