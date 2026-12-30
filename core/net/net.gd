@@ -19,6 +19,7 @@ extends Node
 
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const EnetTransport = preload("res://core/net/enet_transport.gd")
+const Lockstep = preload("res://core/net/lockstep.gd")
 
 const HOST_ID := 1
 const EV_WELCOME := &"net:welcome"
@@ -39,6 +40,8 @@ signal peer_joined(peer_id: int)
 signal peer_left(peer_id: int)
 
 var transport: RefCounted = EnetTransport.new()
+## Tests only: set when the peers of the session take turns to send.
+var lockstep: Lockstep
 ## Host: what a newcomer is told before it loads anything.
 var welcome_info: Dictionary = {}
 
@@ -99,7 +102,10 @@ func _exit_tree() -> void:
 func leave() -> void:
 	var peer := multiplayer.multiplayer_peer
 	if peer != null and not (peer is OfflineMultiplayerPeer):
-		peer.close()
+		if lockstep != null:
+			lockstep.in_turn(peer.close)
+		else:
+			peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_ready_peers = [HOST_ID]
 	_match_no = 0

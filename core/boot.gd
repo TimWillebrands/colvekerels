@@ -109,6 +109,7 @@ func _ready() -> void:
 		add_child(_lockstep)
 	net = Net.new()
 	net.name = "Net"
+	net.lockstep = _lockstep
 	add_child(net)
 	net.welcomed.connect(_on_welcomed)
 	net.session_ended.connect(_on_session_ended)

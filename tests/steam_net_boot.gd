@@ -48,6 +48,7 @@ func _run() -> void:
 		return
 	_boot = Boot.new()
 	root.add_child(_boot)
+	_boot.net.lockstep = turns
 	_boot._room.steam = _steam
 	_way = Loopback.new(_boot._room)
 	_way.port = int(args["port"])
