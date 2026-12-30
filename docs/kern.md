@@ -36,7 +36,8 @@ decision belongs in the core.
    again halfway, then the call stops there: the towers say LOOK after a hit, and
    the shell calls `go_on` with the spirits as they are then.
 3. **The same calls give the same answers.** No clock, no random numbers, no
-   globals. Time comes in as `dt`, chance as a number.
+   globals. Time comes in as `dt`, chance as a number that the shell draws from
+   `ctx.chance`. Nothing that only looks or sounds draws from it.
 4. **Every fact has one owner.** Is it in the core, then the shell asks for it
    and keeps no copy. Does the editor own it, then the shell tells it again when
    it may have changed.

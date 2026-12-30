@@ -1351,7 +1351,9 @@ faster than they are.
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
   per frame, as fast as the machine computes it. So the game must time
   things with `core/clock.gd`, never with `Time.get_ticks_msec()`.
-- `--seed=1` gives the same random numbers every run.
+- `--seed=1` gives the same random numbers every run. What the game decides by
+  chance comes from `ctx.chance`; what only looks or sounds different uses
+  `randf()`, so a sound more or less never changes a match.
 - The peers of a network test take turns, so they stay on the same tick.
   `tests/net.sh` starts them with `--lockstep`; `core/net/lockstep.gd` says
   how the turns go.

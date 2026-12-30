@@ -74,6 +74,7 @@ var _match: Match
 ## The match that starts as soon as the one before it is gone, or null.
 var _next: Match
 ## Handed to every match of the session; see core/context.gd.
+var _chance := RandomNumberGenerator.new()
 var _session: Dictionary = {}
 var _first_match := true
 ## A module asked to go back to the menu; see leave() in core/context.gd.
@@ -100,6 +101,7 @@ func _ready() -> void:
 	headless = DisplayServer.get_name() == "headless"
 	if args.has("seed"):
 		seed(int(str(args["seed"])))
+		_chance.seed = int(str(args["seed"]))
 
 	if args.has("lockstep"):
 		_lockstep = Lockstep.new()
@@ -360,6 +362,7 @@ func _start_next() -> void:
 	var ctx := Context.new()
 	ctx.net = net
 	ctx.bus = Bus.new()
+	ctx.chance = _chance
 	ctx.args = args.duplicate()
 	if not _first_match:
 		for key: String in FIRST_MATCH_ARGS:
