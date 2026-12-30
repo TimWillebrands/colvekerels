@@ -28,6 +28,13 @@ extends Resource
 ## the machine has taken over, and not while a clock runs to a flood.
 @export_range(0.0, 0.05, 0.001) var breath := 0.02
 
+@export_group("Singers")
+## How far a voice of the score stands above the same voice when it talks.
+@export_range(0.0, 6.0, 0.5, "suffix:dB") var sung_db := 0.0
+## How far the instruments with a tone step back while somebody sings. The drums
+## stay where they are, so a chorus keeps its blow.
+@export_range(-12.0, 0.0, 0.5, "suffix:dB") var sung_room_db := 0.0
+
 @export_group("Endings")
 ## Played once when the match is won. Then silence, or the rest phrases of
 ## the first act for as long as nothing new begins (see dirigent.gd, linger).

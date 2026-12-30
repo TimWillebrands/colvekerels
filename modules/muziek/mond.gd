@@ -1,48 +1,88 @@
 extends RefCounted
-## Plays one speaker’s syllables. The instrument, throat and lips follow the
-## same pitch. Only the throat and lips use reed and drive. Their filters move
-## independently so a held note can change from “aa” to “ie”.
+## The mouth of a talker, or of a part that sings. The core makes the sound of
+## its line (SlarpThroat, slarp/babbel/keel.slarp) on a worker thread, and this
+## plays it on the orchestra, from the exact sample at which a step of its clock
+## falls. Loudness, side and dullness go on changing while it sounds.
+##
+## A line sounds as soon as its first part is made. The rest follows as a second
+## sound that takes over in the middle of a syllable: two guests of the orchestra
+## in turn, the one rising as fast as the other falls, so nobody hears it.
 
 const Orkest = preload("res://modules/muziek/orkest.gd")
-const VOWEL: Array[String] = ["klank", "keel", "mond"]
 
 ## Classes of consonants, as slarp/babbel names them by number.
 enum Klasse { GEEN, HARD, ZACHT, SIS, SCHRAAP, NEUS, VLOEIEND, ADEM }
 
-## Seconds a consonant takes before or after its vowel.
-const LONG: Array[float] = [0.0, 0.045, 0.04, 0.075, 0.075, 0.075, 0.06, 0.055]
-## At most this share of the syllable, so that a vowel is left.
-const MOST := 0.35
-## Fraction of the vowel audible during each consonant class.
-const VOICED: Array[float] = [1.0, 0.0, 0.18, 0.06, 0.05, 0.4, 0.6, 0.12]
-## Resonances in Hz. The throat follows jaw opening. The front filter
-## moves from dark to bright at each jaw position.
-const THROAT := [290.0, 780.0]
-const FRONT_CLOSED := [720.0, 2350.0]
-const FRONT_OPEN := [1080.0, 1750.0]
-## Nasal consonants lower both resonances.
-const NOSE := [250.0, 900.0]
-## Lower cutoff in Hz and upper cutoff as a fraction of the mix rate.
-const FILTER_LOW := 20.0
-const FILTER_HIGH := 0.49
-## Tremolo rate in Hz, pitch depth in semitones and amplitude depth.
-const TREMBLE := 6.2
-const TREMBLE_PITCH := 0.85
-const TREMBLE_LOUD := 0.42
-## Keep the growl below half the speech clock rate (see Orkest.TALK_STEP).
-const GROWL := 29.0
-## Sustain a note across shorter gaps unless the instrument is plucked.
-const BREATH := 0.09
-## Hits: midi against the instrument's home note, velocity, cutoff, resonance.
+## A line may sound this many seconds before its first vowel: its consonants
+## come before the beat, and a breath before those.
+const HEAD := 0.45
+## Seconds of a line that are made before any of it sounds, and in a turn after that.
+const FIRST := 0.4
+const MORE := 3.0
+## Seconds in which one sound goes over into the next, and how long it needs
+## until the last of it is gone.
+const FADE := 0.005
+const FADED := 0.045
+## Decibels between what the core gives and a voice at its loudest in the mix.
+const LEVEL := 1.0
+## The drums under consonants: midi against the instrument's home note, velocity,
+## cutoff, resonance and how long before the vowel.
 const HITS := {
-	Klasse.HARD: [0.0, 0.55, 0.9, 0.5],
-	Klasse.ZACHT: [7.0, 0.75, 0.9, 0.5],
-	Klasse.SIS: [0.0, 0.62, 0.97, 0.5],
-	Klasse.SCHRAAP: [-9.0, 0.85, 0.63, 0.72],
-	Klasse.ADEM: [-7.0, 0.42, 0.66, 0.5],
+	Klasse.HARD: [0.0, 0.55, 0.9, 0.5, 0.045],
+	Klasse.ZACHT: [7.0, 0.75, 0.9, 0.5, 0.012],
+	Klasse.SIS: [0.0, 0.62, 0.97, 0.5, 0.1],
+	Klasse.SCHRAAP: [-9.0, 0.85, 0.63, 0.72, 0.09],
+	Klasse.ADEM: [-7.0, 0.42, 0.66, 0.5, 0.06],
 }
 
+## What a worker makes, and how far it is.
+class Regel:
+	var throat: RefCounted
+	var voice: PackedFloat64Array
+	var notes: PackedFloat64Array
+	var sound: AudioStreamWAV    # of the instrument; null: none
+	var root := 60.0
+	var loops := false
+	var rate := 44100
+	var began := 0.0
+	var seed := 0
+	var wide := false            # left and right differ
+	var task := -1
+	var lock := Mutex.new()
+	# between the two threads, behind `lock`
+	var sides: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()]
+	var length := -1             # samples of the whole; -1: not known, 0: the core refuses it
+	var ready := 0
+	var unwanted := false
+
+	func make() -> void:
+		var whole := 0
+		if throat.dress(voice):
+			throat.reed(sound.data if sound != null else PackedByteArray(), sound.mix_rate if sound != null else rate, root, loops)
+			whole = throat.begin(notes, rate, began, seed)
+		lock.lock()
+		length = whole
+		lock.unlock()
+		var done := 0
+		var until := int(FIRST * rate)
+		while done < whole:
+			var to: int = throat.sing(until)
+			var left: PackedByteArray = throat.cut(false, done, to, 0, 0)
+			var right: PackedByteArray = throat.cut(true, done, to, 0, 0) if wide else PackedByteArray()
+			lock.lock()
+			sides[0].append_array(left)
+			sides[1].append_array(right)
+			ready = to
+			var enough := unwanted
+			lock.unlock()
+			if enough:
+				return
+			done = to
+			until += int(MORE * rate)
+
+
 var stem: Stem
+## What it says now; null when it is silent.
 var praat: Praat
 ## babbel.gd sets volume (0..1), pan (−1 left to 1 right) and damping with distance.
 var near := 1.0
@@ -51,90 +91,159 @@ var dull := 0.0
 
 var _orkest: Orkest
 var _name := ""
-var _rows: Array[Dictionary] = []
 var _gemoederen: Array[Gemoed] = []
-var _row := 0
-var _hit_row := -1       # the syllable whose onset has been struck
-var _coda_row := -1
-var _struck := -1        # syllable that started the held note, or -1 between notes
-var _note := 48.0        # note_off needs the original key, even after a glide
-var _nyquist := 0.0
-var _plucked := false
-var _source_level := 1.0
+var _regel: Regel
+var _at_work: Array[Regel] = []    # those with a task nobody has waited for
+var _shift := 0.0                  # how far the clock of its line is ahead of the one it is told
+var _turn := 0                     # which of the two pairs of guests sounds
+var _sounding := false
+var _until := 0                    # the sample at which what sounds is at its end; 0: that of a line before
+var _now := 0                      # the sample at which the last step stood
+var _ringing := 0.0                # seconds until the end of a line that is over has died away
+var _wide := false                 # what sounds has a left and a right
+var _loud := 0.0
+var _row := 0                      # the next syllable to strike along with
+var _coda := 0
 var _hands: Array[StringName] = []   # the guests of the consonants
 var _said: Dictionary = {}   # guest.property -> the value it stands at
+static var _bare: Klank
 
 
 func _init(orkest: Orkest, called: String) -> void:
 	_orkest = orkest
 	_name = called
-	_nyquist = FILTER_HIGH * AudioServer.get_mix_rate()
 
 
-## Takes a text to say. The instruments stay when the same voice talks on.
-func take(next: Praat, gemoederen: Array[Gemoed]) -> void:
-	stop()
+## Takes a line to say or to sing. What it says already sounds on until the first
+## sound of this one. `from` is where its own sound may begin at the earliest.
+func take(next: Praat, gemoederen: Array[Gemoed], from := -INF) -> void:
+	_give_up()
 	if stem != next.voice:
 		_dress(next.voice)
 	praat = next
-	_rows = next.rows
 	_gemoederen = gemoederen
+	_shift = 0.0
+	_until = 0
+	_ringing = 0.0
 	_row = 0
-	_hit_row = -1
-	_coda_row = -1
+	_coda = 0
+	if praat.rows.is_empty():
+		return
+	var regel := Regel.new()
+	regel.throat = Kern.make(&"SlarpThroat")
+	if regel.throat == null:
+		return
+	regel.rate = int(AudioServer.get_mix_rate())
+	regel.began = maxf(float(praat.rows[0]["at"]) - HEAD, from)
+	regel.seed = praat.text.hash() & 0xFFFFFF
+	regel.voice = Kern.row(stem, regel.throat.voice_names())
+	regel.wide = stem.crowd > 1 and stem.spread > 0.0
+	var names := Kern.names(regel.throat.note_names())
+	var middle := 0.0
+	for row in praat.rows:
+		var gemoed := _gemoed(row)
+		middle += float(row["middle"]) / praat.rows.size()
+		for name in names:
+			regel.notes.append(float(row[name] if row.has(name) else gemoed.get(name) if gemoed != null else 0.0))
+	var sample := _orkest.sample_near(stem.klank, middle)
+	if not sample.is_empty():
+		regel.sound = sample[0]
+		regel.root = sample[1]
+		regel.loops = stem.klank.sample_mode == Klank.Wijze.LUS
+	_regel = regel
+	regel.task = WorkerThreadPool.add_task(regel.make, true, "a line of Babbel")
+	_at_work.append(regel)
 
 
-## Lets go of the note and of the text.
+## Whether a syllable sounds at this moment of the clock it is told, or is about to.
+func is_heard(at: float) -> bool:
+	return praat != null and not praat.rows.is_empty() \
+			and at + _shift > float(praat.rows[0]["at"]) - 0.1 and at + _shift < praat.seconds
+
+
+## A bar line: the clock it is told begins again, and what it says goes on.
+func carry(seconds: float) -> void:
+	_shift += seconds
+
+
+## Falls silent at once.
 func stop() -> void:
+	_give_up()
 	_silence()
-	praat = null
-	_rows = []
-	_gemoederen = []
+
+
+## Has no more to say, and lets the last sound die away.
+func leave() -> void:
+	if _regel != null and _sounding and _until >= _regel.length:
+		_ringing = maxf(float(_regel.length - _now) / _regel.rate, 0.001)
+		_give_up()
+	else:
+		stop()
+
+
+## The clock goes on after leave(): lets go of the note when nothing of it is left.
+func ring_out(seconds: float) -> void:
+	if _ringing <= 0.0:
+		return
+	_ringing -= seconds
+	if _ringing <= 0.0:
+		_silence()
+
+
+func is_ringing() -> bool:
+	return _ringing > 0.0
 
 
 func close() -> void:
 	stop()
-	for part in VOWEL:
-		_orkest.dismiss(_part(part))
+	for regel in _at_work:
+		WorkerThreadPool.wait_for_task_completion(regel.task)
+	_at_work.clear()
+	for turn in 2:
+		for side in 2:
+			_orkest.dismiss(_part(turn, side))
 	for guest in _hands:
 		_orkest.dismiss(guest)
 	_hands.clear()
 	stem = null
 
 
+func _give_up() -> void:
+	if _regel != null:
+		_regel.lock.lock()
+		_regel.unwanted = true
+		_regel.lock.unlock()
+	_regel = null
+	praat = null
+	_gemoederen = []
+	_at_work = _at_work.filter(func(regel: Regel) -> bool:
+		if not WorkerThreadPool.is_task_completed(regel.task):
+			return true
+		WorkerThreadPool.wait_for_task_completion(regel.task)
+		return false)
+
+
 func _dress(next: Stem) -> void:
-	close()
+	for guest in _hands:
+		_orkest.dismiss(guest)
+	_hands.clear()
 	stem = next
-	_said.clear()
-	_plucked = stem.klank != null and stem.klank.sample_mode != Klank.Wijze.LUS and stem.klank.sampled()
-	# maak_klanken.py normalizes loops to -20 dB RMS and hits to -3 dB peak.
-	# Compensate for the quieter samples in proportion to their share of the mix.
-	_source_level = 1.0
-	if stem.klank != null and stem.klank.sampled():
-		_source_level = 1.0 / lerpf(0.32 if _plucked else 0.14, 1.0, stem.klank.osc_mix)
-	for part in VOWEL:
-		var klank := stem.front_klank if part == "mond" and stem.front_klank != null else stem.klank
-		var guest := _part(part)
-		if not _orkest.hire(guest, klank):
-			continue
-		_orkest.set_guest(guest, &"attack", stem.attack)
-		_orkest.set_guest(guest, &"release", stem.release)
-		_orkest.set_guest(guest, &"gain", 0.0)
-		_orkest.set_guest(guest, &"voices", 4)
-		_orkest.set_guest(guest, &"delay", 0.0)
-		_orkest.set_guest(guest, &"pump", 0.0)
-		if klank.sample_mode == Klank.Wijze.EENMAAL:
-			_orkest.set_guest(guest, &"sample_mode", Klank.Wijze.AANGEHOUDEN)
-		if part != "klank":
-			_orkest.set_guest(guest, &"decay", 0.0)
-			_orkest.set_guest(guest, &"sustain", 1.0)
-			_orkest.set_guest(guest, &"distortion", 1.0)
-			_give_reed(guest, klank)
+	if _bare == null:
+		_bare = Klank.new()
+		_bare.sample_mode = Klank.Wijze.AANGEHOUDEN
+		_bare.sustain = 1.0
+		_bare.attack = FADE
+		_bare.release = FADE
+		_bare.voices = 2
+	if _said.is_empty():
+		for turn in 2:
+			for side in 2:
+				_orkest.hire(_part(turn, side), _bare)
 	for klasse: int in HITS:
 		var klank := _hitter(klasse)
-		if klank == null or stem.consonants <= 0.0:
+		if klank == null or stem.knock <= 0.0:
 			continue
-		var hand := _part("hand%d" % klasse)
+		var hand := StringName("%s/hand%d" % [_name, klasse])
 		_hands.append(hand)
 		_orkest.hire(hand, klank)
 		_orkest.set_guest(hand, &"cutoff", HITS[klasse][2])
@@ -143,18 +252,8 @@ func _dress(next: Stem) -> void:
 		_orkest.set_guest(hand, &"sample_mode", Klank.Wijze.EENMAAL)
 
 
-func _give_reed(part: StringName, klank: Klank) -> void:
-	if klank == null or stem.reed <= 0.0:
-		return
-	if not klank.sampled():
-		_orkest.set_guest(part, &"osc_shape", lerpf(klank.osc_shape, 1.0, stem.reed))
-	else:
-		_orkest.set_guest(part, &"osc_shape", 1.0)
-		_orkest.set_guest(part, &"osc_mix", maxf(klank.osc_mix, stem.reed))
-
-
-func _part(which: String) -> StringName:
-	return StringName("%s/%s" % [_name, which])
+func _part(turn: int, side: int) -> StringName:
+	return StringName("%s/%d%s" % [_name, turn, "r" if side == 1 else "l"])
 
 
 func _hitter(klasse: int) -> Klank:
@@ -168,160 +267,104 @@ func _hitter(klasse: int) -> Klank:
 
 # --- a step of the clock -----------------------------------------------------
 
-## Sets everything as it stands `at` seconds into the text.
+## Goes on to `at` seconds on the clock of its line. Call it on every step of
+## that clock, inside the signal of the orchestra.
 func step(at: float) -> void:
-	if praat == null or stem == null:
+	if praat == null or _regel == null:
 		return
-	while _row + 1 < _rows.size() and float(_rows[_row + 1]["at"]) <= at:
-		_row += 1
-	if _rows.is_empty():
+	at += _shift
+	_mix()
+	_strike_along(at)
+	_regel.lock.lock()
+	var length := _regel.length
+	var ready := _regel.ready
+	_regel.lock.unlock()
+	var now := roundi((at - _regel.began) * _regel.rate)
+	if length == 0:
+		push_warning("[babbel] the core cannot say '%s'" % praat.text)
+		_give_up()
 		return
-	var row := _rows[_row]
-	var into := at - float(row["at"])
-	var length := float(row["seconds"])
-	if into < 0.0:
-		return
-	if into >= length:
-		_between(at)
-		return
-	var onset := int(row["onset"])
-	var coda := int(row["coda"])
-	var before := minf(LONG[onset], MOST * length)
-	var after := minf(LONG[coda], MOST * length)
-	if _hit_row != _row:
-		_hit_row = _row
-		_hit(onset, row)
-	if coda != Klasse.GEEN and _coda_row != _row and into >= length - after:
-		_coda_row = _row
-		_hit(coda, row, 0.7)
-	if _plucked and _struck != _row:
+	_now = now
+	if length > 0 and now >= length:
 		_silence()
-		if into < before:
-			return
-	var duration := length - before - after
-	var vowel := clampf((into - before) / duration, 0.0, 1.0)
-	# Keep the two fades apart so even a short vowel reaches full volume.
-	var edge := minf(0.022, duration * 0.4)
-	var closing := vowel > 0.5
-	var consonant := coda if closing else onset
-	var left := length - after - into if closing else into - before
-	var closure := 0.0 if consonant == Klasse.GEEN else 1.0 - smoothstep(-edge, edge, left)
-	var release := 1.0 - smoothstep(0.0, edge, length - into) if coda == Klasse.GEEN else 0.0
-	var strike := _struck < 0
-	if strike:
-		if consonant == Klasse.HARD and closure == 1.0:
-			return
-		_note = roundf(row["middle"])
-		_struck = _row
-	_sing(row, at, vowel, consonant, closure, release)
-	if strike:
-		for part in VOWEL:
-			_orkest.note_on(_part(part), _note, 1.0)
+		_give_up()
+		return
+	var fade := int(FADED * _regel.rate)
+	if now < 0 or ready < mini(now + fade, length if length > 0 else ready + 1):
+		return
+	# What sounds is good for a while, or has all there is.
+	if _sounding and _until > 0 and (_until - now > 2 * fade or _until >= ready):
+		return
+	_sound(now, ready)
 
 
-## After a syllable: a short gap closes the mouth, a long one ends the note.
-func _between(at: float) -> void:
-	if _struck < 0:
-		return
-	var next := float(_rows[_row + 1]["at"]) if _row + 1 < _rows.size() else INF
-	if next - at > BREATH or _plucked:
-		_silence()
-	else:
-		for part in VOWEL:
-			_tell(part, &"gain", 0.0)
+func _sound(from: int, to: int) -> void:
+	_silence()
+	_turn = 1 - _turn
+	_regel.lock.lock()
+	var parts: Array[PackedByteArray] = []
+	for side in (2 if _regel.wide else 1):
+		parts.append(_regel.sides[side].slice(2 * from, 2 * to))
+	_regel.lock.unlock()
+	_wide = parts.size() == 2
+	_loud = stem.gain * stem.gain * LEVEL * (0.5 if _wide else 1.0)
+	_mix()
+	for side in parts.size():
+		var sound := AudioStreamWAV.new()
+		sound.format = AudioStreamWAV.FORMAT_16_BITS
+		sound.mix_rate = _regel.rate
+		sound.data = parts[side]
+		# Who was left to die away still holds its note.
+		_orkest.note_off(_part(_turn, side), 60.0)
+		_orkest.give_guest(_part(_turn, side), sound)
+		_orkest.note_on(_part(_turn, side), 60.0, 1.0)
+	_sounding = true
+	_until = to
 
 
 func _silence() -> void:
-	if _struck >= 0:
-		for part in VOWEL:
-			_orkest.note_off(_part(part), _note)
-		_struck = -1
+	if _sounding:
+		for side in 2:
+			_orkest.note_off(_part(_turn, side), 60.0)
+	_sounding = false
+	_until = 0
+	_ringing = 0.0
 
 
-func _pitch(row: Dictionary, share: float) -> float:
-	if share < 0.5:
-		return lerpf(row["from"], row["middle"], smoothstep(0.0, 0.5, share))
-	return lerpf(row["middle"], row["to"], smoothstep(0.5, 1.0, share))
-
-
-func _sing(row: Dictionary, at: float, vowel: float, consonant: int, closure: float, release: float) -> void:
-	var mood := _gemoed(row)
-	var tied := mood.legato if mood != null else 0.4
-	var nose := closure if consonant == Klasse.NEUS else 0.0
-	var bite := (1.0 - tied) * (1.0 - smoothstep(0.0, 0.38, vowel))
-	var voiced := lerpf(1.0, VOICED[consonant], closure)
-	voiced *= 1.0 - (1.0 - tied) * smoothstep(0.42, 1.0, vowel) * 0.65
-	voiced *= lerpf(1.0, 0.2 + 0.65 * tied, release)
-	var glide := smoothstep(0.18, 0.82, vowel)
-	var open := lerpf(row["open"], row["to_open"], glide) * (1.0 - 0.65 * closure)
-	var front := lerpf(row["front"], row["to_front"], glide)
-	var shake := float(row["shake"])
-	var tremble := shake * sin(TAU * TREMBLE * at + 0.5 * sin(TAU * 1.7 * at))
-	voiced *= 1.0 - TREMBLE_LOUD * 0.5 * (shake - tremble)
-	var midi := _pitch(row, vowel) + tremble * TREMBLE_PITCH
-	var shout := 1.0 if float(row["stress"]) >= 3.0 else 0.0
-	var bright := (mood.bright if mood != null else 0.0) + 0.35 * shout
-	var rough := mood.rough if mood != null else 0.0
-	if stem.air > 0.0:
-		var breath := 1.0 - clampf(float(row["loud"]), 0.0, 1.0)
-		var noise := stem.air * clampf(breath + rough * (0.45 + bite) + 0.15 * shout, 0.0, 1.0)
-		_tell("keel", &"osc_noise", noise)
-		_tell("mond", &"osc_noise", noise)
-	var growl := rough * sin(TAU * GROWL * at + sin(TAU * 4.7 * at))
-	midi += 1.6 * growl
-	voiced *= 1.0 + 0.5 * growl - 0.12 * rough
-	var push := stem.push + rough * (0.25 + 0.35 * bite) + 0.1 * shout
-	for part in VOWEL:
-		_tell(part, &"tune", (midi - _note) / 12.0)
-		_tell(part, &"pan", pan)
+func _mix() -> void:
+	for side in (2 if _wide else 1):
+		var part := _part(_turn, side)
+		# The engine squares a gain.
+		_tell(part, &"gain", sqrt(clampf(_loud * near, 0.0, 1.0)))
+		_tell(part, &"pan", clampf(pan + (0.0 if not _wide else -1.0 if side == 0 else 1.0), -1.0, 1.0))
 		_tell(part, &"reverb", clampf(stem.reverb + 0.4 * dull, 0.0, 2.0))
-		if part != "klank":
-			_tell(part, &"drive", clampf(push, 0.0, 1.0))
-
-	_filter(midi, open, front, bright, nose)
-	# Weight the attack toward the instrument and nasal sounds toward the vowel.
-	# The adjustment vanishes at both ends of the mix.
-	var mouth := stem.mouth
-	mouth += mouth * (1.0 - mouth) * (0.55 * nose + 0.45 * rough - 0.9 * bite)
-	var loud := voiced * pow(float(row["loud"]), 1.2) * near * (1.0 + 0.2 * shout)
-	# Tame high notes above MIDI 76, including unaccented syllables.
-	var level := stem.gain * stem.gain * loud * (1.0 - 0.3 * smoothstep(76.0, 94.0, midi))
-	_gain("klank", level * (1.0 - mouth) * _source_level)
-	_gain("keel", level * mouth * lerpf(1.0, 0.5, front * (1.0 - open)))
-	_gain("mond", level * mouth * stem.front_gain * lerpf(0.5, 1.6, front) * (1.0 - 0.8 * nose))
+		_tell(part, &"cutoff", 1.0 - 0.45 * dull)
 
 
-func _gain(part: String, amplitude: float) -> void:
-	_tell(part, &"gain", sqrt(clampf(amplitude, 0.0, 1.0)))
-
-
-func _filter(midi: float, open: float, front: float, bright: float, nose: float) -> void:
-	var size := stem.hollow * (1.0 + 0.16 * bright)
-	var throat := lerpf(THROAT[0], THROAT[1], open)
-	var fore := lerpf(lerpf(FRONT_CLOSED[0], FRONT_CLOSED[1], front), lerpf(FRONT_OPEN[0], FRONT_OPEN[1], front), open)
-	throat = lerpf(throat, NOSE[0], nose) * size
-	fore = lerpf(fore, NOSE[1], nose) * size
-	# A singer opens the throat until it is above the note.
-	var tone := 440.0 * pow(2.0, (midi - 69.0) / 12.0)
-	throat = maxf(throat, tone * 1.05)
-	fore = maxf(fore, throat * 1.25)
-	var far := lerpf(1.0, 0.4, dull)
-	if stem.klank != null:
-		_tell("klank", &"cutoff", minf(stem.klank.cutoff, lerpf(1.0, _cutoff(1250.0), dull)))
-	_tell("keel", &"cutoff", _cutoff(throat * far))
-	_tell("mond", &"cutoff", _cutoff(fore * far))
-	var ring := stem.ring * lerpf(1.0, 0.75, maxf(nose, dull))
-	_tell("keel", &"resonance", ring * 0.92)
-	_tell("mond", &"resonance", ring)
-	_tell("keel", &"tone", clampf(lerpf(-0.3, 0.7, open) + 0.3 * bright - 0.5 * dull, -1.0, 1.0))
-	_tell("mond", &"tone", clampf(lerpf(-0.3, 1.0, front) + 0.35 * bright - 0.8 * dull, -1.0, 1.0))
+func _strike_along(at: float) -> void:
+	if _hands.is_empty():
+		return
+	while _row < praat.rows.size():
+		var row := praat.rows[_row]
+		var onset := int(row["onset"])
+		var early: float = HITS[onset][4] if HITS.has(onset) else 0.0
+		if at < float(row["at"]) - early:
+			break
+		_row += 1
+		_hit(onset, row)
+	while _coda < praat.rows.size():
+		var row := praat.rows[_coda]
+		if at < float(row["at"]) + 0.92 * float(row["seconds"]):
+			break
+		_coda += 1
+		_hit(int(row["coda"]), row, 0.7)
 
 
 func _hit(klasse: int, row: Dictionary, share := 1.0) -> void:
 	if not HITS.has(klasse):
 		return
 	var klank := _hitter(klasse)
-	var hand := _part("hand%d" % klasse)
+	var hand := StringName("%s/hand%d" % [_name, klasse])
 	if klank == null or not _hands.has(hand):
 		return
 	var mood := _gemoed(row)
@@ -331,7 +374,7 @@ func _hit(klasse: int, row: Dictionary, share := 1.0) -> void:
 	_orkest.set_guest(hand, &"pan", pan)
 	_orkest.set_guest(hand, &"tone", 0.35 * colour - 0.5 * dull)
 	# The velocity is squared too.
-	var loud: float = HITS[klasse][1] * share * stem.consonants * lerpf(0.28, 1.0, row["loud"]) * near
+	var loud: float = HITS[klasse][1] * share * stem.knock * lerpf(0.28, 1.0, row["loud"]) * near
 	# Struck and let go: a hit plays to its end all the same.
 	_orkest.note_on(hand, midi, sqrt(clampf(loud, 0.0, 1.0)))
 	_orkest.note_off(hand, midi)
@@ -342,16 +385,11 @@ func _gemoed(row: Dictionary) -> Gemoed:
 	return _gemoederen[index] if index >= 0 and index < _gemoederen.size() else null
 
 
-## Where the engine's filter stands for a frequency.
-func _cutoff(hertz: float) -> float:
-	return clampf(log(maxf(hertz, FILTER_LOW) / FILTER_LOW) / log(_nyquist / FILTER_LOW), 0.0, 1.0)
-
-
 ## Only what changed goes to the engine.
-func _tell(part: String, property: StringName, value: float) -> void:
-	var key := part + property
+func _tell(part: StringName, property: StringName, value: float) -> void:
+	var key := String(part) + property
 	var stood: Variant = _said.get(key)
 	if stood != null and absf(float(stood) - value) < 0.0004:
 		return
 	_said[key] = value
-	_orkest.set_guest(_part(part), property, value)
+	_orkest.set_guest(part, property, value)
