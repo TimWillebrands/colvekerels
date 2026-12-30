@@ -393,6 +393,10 @@ func set_guest(guest: StringName, property: StringName, value: Variant) -> void:
 
 
 ## How loud the music may be, 0..1 of its own level.
+func accompaniment_level() -> float:
+	return _way
+
+
 func give_way(share: float) -> void:
 	if is_equal_approx(share, _way):
 		return

@@ -13,6 +13,7 @@ extends "res://core/module.gd"
 
 const Babbel = preload("res://modules/muziek/babbel.gd")
 const Dirigent = preload("res://modules/muziek/dirigent.gd")
+const Mond = preload("res://modules/muziek/mond.gd")
 
 const LINE := "Dit wordt genotuleerd. Wie heeft het vat geopend? {boos}Schande!"
 const SHOWN := "Dit wordt genotuleerd. Wie heeft het vat geopend? Schande!"
@@ -34,6 +35,7 @@ func _module_start() -> void:
 	_music = ctx.service(&"music")
 	_babbel = _music.get_node(^"Babbel")
 	_voices()
+	_articulation()
 	await _to_the_end()
 	await _cut_short()
 	await _freed()
@@ -120,6 +122,72 @@ func _mistakes() -> void:
 		_check(told.contains(part), "nobody tells of %s: %s" % [part, told])
 	_babbel.moods = whole
 	_music.hush()
+
+
+## Capture the notes and instrument settings sent to the mixer, even without audio.
+class Score extends "res://modules/muziek/orkest.gd":
+	var parts: Dictionary[StringName, Klank] = {}
+	var held: Dictionary[StringName, float] = {}
+	var strikes := 0
+	var overlap := false
+
+	func hire(guest: StringName, klank: Klank) -> bool:
+		parts[guest] = klank.duplicate()
+		return true
+
+	func dismiss(guest: StringName) -> void:
+		parts.erase(guest)
+
+	func set_guest(guest: StringName, property: StringName, value: Variant) -> void:
+		parts[guest].set(property, value)
+
+	func note_on(id: StringName, midi: float, _velocity: float, _late := 0.0) -> void:
+		overlap = overlap or held.has(id)
+		held[id] = midi
+		strikes += 1
+
+	func note_off(id: StringName, midi: float) -> void:
+		if held.get(id) == midi:
+			held.erase(id)
+
+
+func _articulation() -> void:
+	var score := Score.new()
+	var mouth := Mond.new(score, "test")
+	var line: Praat = _music.say("Sa.", &"notulist")
+	_music.hush()
+	line.voice = line.voice.duplicate()
+	line.voice.consonants = 0.0
+	var source := line.voice.klank
+	for mix: float in [0.0, 0.5, 1.0]:
+		line.voice.mouth = mix
+		mouth.take(line, _babbel.moods)
+		score.strikes = 0
+		mouth.step(0.0)
+		_check(score.strikes == 0, "the pluck starts on the s instead of the vowel")
+		mouth.step(0.1)
+		mouth.step(0.12)
+		var bare := false
+		var shaped := false
+		for id in score.held:
+			var part := score.parts[id]
+			if part.gain > 0.0:
+				if part.bank == source.bank and part.cutoff == source.cutoff and part.osc_mix == source.osc_mix and part.distortion == source.distortion:
+					bare = true
+				else:
+					shaped = true
+		_check(bare == (mix < 1.0) and shaped == (mix > 0.0), "instrument and vowel at mouth %.1f: %s, %s" % [mix, bare, shaped])
+		_check(score.strikes == score.held.size(), "one vowel triggered a second pluck")
+	# Interrupt a held note with the same voice an octave higher.
+	line.rows[0]["middle"] += 12.0
+	mouth.take(line, _babbel.moods)
+	mouth.step(0.1)
+	_check(not score.overlap and not score.held.is_empty(), "expected only the new note after interruption")
+	mouth.stop()
+	_check(score.held.is_empty(), "stop left a note playing")
+	mouth.close()
+	_check(score.parts.is_empty(), "close left instruments in the orchestra")
+	score.free()
 
 
 ## A text comes out whole, letter after letter, with a mouth that moves.

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="Stem" format=3]
+
+[ext_resource type="Script" path="res://modules/muziek/stem.gd" id="stem"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/zaagstapel.tres" id="zaag"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/scheurgitaar_links.tres" id="gitaar"]
+[ext_resource type="Resource" path="res://modules/muziek/klanken/klap.tres" id="klap"]
+
+[resource]
+script = ExtResource("stem")
+id = &"smid"
+label = "De smid"
+note = "Fluistert bij het vuur en schreeuwt boven de hamer uit. Zaagstapel en scheurgitaar."
+klank = ExtResource("zaag")
+front_klank = ExtResource("gitaar")
+gain = 0.79
+attack = 0.003
+release = 0.032
+reed = 0.26
+air = 0.54
+reverb = 0.08
+push = 0.43
+mouth = 0.73
+hollow = 1.12
+ring = 0.84
+pitch = 43.0
+range = 4.0
+speed = 6.6
+melody = 0.54
+beat = 0.85
+lilt = 0.32
+drawl = 0.13
+consonants = 0.66
+hard = ExtResource("klap")

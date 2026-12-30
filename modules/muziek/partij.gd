@@ -35,6 +35,9 @@ enum Tij {
 @export var label := ""
 ## The id of the instrument (a Klank of the track).
 @export var instrument: StringName = &""
+## Sing bars with lyrics through Babbel. The instrument plays the other bars
+## and covers the melody if the words do not fit the notes.
+@export var singer: Stem
 @export var kind := Soort.TOONLADDER
 ## The line of the phrase this part plays. Empty, or a phrase without that
 ## line: its own patterns.

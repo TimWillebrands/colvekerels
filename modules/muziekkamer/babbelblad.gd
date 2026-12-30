@@ -1,15 +1,10 @@
 extends HBoxContainer
-## The babble side of the music room: type a text, choose who says it and in
-## what mood, and hear it babbled by the orchestra while a pen writes the
-## melody of it down (babbelpapier.gd). Two voices can talk to each other: then
-## every line of the text is a turn. Under it plays a track, or nothing.
+## Choose a voice and mood, then read the melody on babbelpapier.gd.
+## In a dialogue the speakers alternate on nonempty lines. Ctrl+Enter or
+## Cmd+Enter starts over even when the text field has focus.
 ##
-## muziekkamer.gd gives it the service "music" with set_up(), opens and
-## shuts it, and shows it the state of the music every frame. It plays no music
-## itself: it asks for it with `track_wanted` and `silence_wanted`.
-##
-## The words and the layout are babbelblad.tscn; the ready texts are in `lines`.
-## Input: Ctrl+Enter says the text, wherever the focus is; on a Mac Cmd+Enter too.
+## muziekkamer.gd owns the backing track. This sheet requests changes
+## through track_wanted and silence_wanted.
 
 const Pad = preload("res://core/pad.gd")
 const Papier = preload("res://modules/muziekkamer/babbelpapier.gd")
@@ -18,25 +13,25 @@ const Toets = preload("res://sfeer/papier/toets.gd")
 const CHOICE := &"KeuzeKlein"
 const HINT := &"Cursief"
 const TROUBLE := &"Gevaar"
-## The mood that is none: the text decides.
+## An empty mood lets the words and punctuation decide each sentence.
 const BY_TEXT := &""
 
 signal track_wanted(id: StringName)
 signal silence_wanted
 
-## The ready texts, in the order of their buttons.
+## Examples in button order. The first supplies the initial text.
 @export var lines: Array[Babbelzin] = []
 ## Between two turns of a dialogue.
 @export_range(0.0, 3.0, 0.05, "suffix:s") var turn_gap := 0.2
-## The voice, by its place in the list, that is the second one at first.
+## Index of the second speaker’s initial voice.
 @export_range(0, 20) var second_voice := 1
 
 @export_group("Words")
-@export var by_text_label := "De tekst beslist"
-@export var by_text_note := "Elke zin krijgt de stemming die eruit spreekt."
-@export var alone_hint := "{boos} slaat de stemming om, {} terug, *zo* is met nadruk."
-@export var together_hint := "Elke regel is een beurt, om en om."
-@export var nothing_text := "Er staat niets om te zeggen."
+@export var by_text_label := "Automatisch"
+@export var by_text_note := "Woorden en leestekens bepalen de stemming per zin."
+@export var alone_hint := "Schrijf {boos}…{} voor woede en *zo* voor nadruk."
+@export var together_hint := "De stemmen lezen om de beurt één regel."
+@export var nothing_text := "Typ iets of kies een voorbeeld."
 @export var silence_label := "Stilte"
 
 var _music: Object
@@ -70,14 +65,14 @@ func _ready() -> void:
 	(%Tweede as Button).pressed.connect(_set_speaker.bind(1))
 	_text.text_changed.connect(_show_hint)
 	_key_cap = Toets.on_button(%Zeg, &"")
-	_key_cap.show_key("Ctrl+Enter")
+	_key_cap.show_key("Cmd+Enter" if OS.has_feature("macos") else "Ctrl+Enter")
 	for line in lines:
 		var button := _choice(line.label, _take.bind(line))
 		button.toggle_mode = false
 		button.name = line.label
 		button.tooltip_text = line.text
 		(%Regels as Container).add_child(button)
-	# Straight down from there lies the paper; the pad has to come by the left.
+	# Keep Down in the left column when the paper is closer than the examples.
 	if %Regels.get_child_count() > 0:
 		for button: Button in [%Zeg, %Zwijg]:
 			button.focus_neighbor_bottom = button.get_path_to(%Regels.get_child(0))
@@ -127,7 +122,7 @@ func open() -> void:
 		_text.set_caret_column(_text.get_line(_text.get_line_count() - 1).length())
 
 
-## Nobody goes on talking behind the sheet.
+## Leaving Babbel interrupts the dialogue.
 func shut() -> void:
 	hush()
 	set_process(false)
@@ -170,7 +165,7 @@ func is_talking() -> bool:
 	return _praat != null or not _turns.is_empty()
 
 
-## The next choice of a voice or a mood is heard at once, as an instrument is.
+## Preview the selected speaker’s first line.
 func _try_out() -> void:
 	var text := _text.text
 	if _together:
@@ -195,7 +190,7 @@ func _next_turn() -> void:
 		var turn: Array = _turns.pop_front()
 		var speaker := _speakers[turn[0]]
 		var praat: Praat = _music.say(turn[1], speaker["stem"], {"mood": speaker["mood"]})
-		# With nothing to say, as in a tag alone, it is over before it began.
+		# A line containing only a tag finishes before say() returns.
 		if praat.is_playing():
 			_praat = praat
 			_praat.ended.connect(_on_ended)
@@ -250,7 +245,7 @@ func _named(what: Dictionary, choose: Callable) -> Button:
 	return button
 
 
-## A ready text comes in the place of what was typed; Ctrl+Z brings that back.
+## Replace the selection through TextEdit so Undo restores the previous text.
 func _take(line: Babbelzin) -> void:
 	_set_together(line.together)
 	_text.select_all()

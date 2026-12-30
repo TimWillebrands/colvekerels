@@ -6,6 +6,7 @@
 [ext_resource type="Resource" path="res://modules/muziek/stukken/windeken.tres" id="4_windeken"]
 [ext_resource type="Resource" path="res://modules/muziek/stukken/gildehof.tres" id="5_gildehof"]
 [ext_resource type="Resource" path="res://modules/muziek/stukken/springtij.tres" id="6_springtij"]
+[ext_resource type="Resource" path="res://modules/muziek/stukken/ijzeren_ring.tres" id="40_ring"]
 [ext_resource type="Script" path="res://modules/muziek/babbel.gd" id="7_babbel"]
 [ext_resource type="Resource" path="res://modules/muziek/stemmen/vat.tres" id="8_vat"]
 [ext_resource type="Resource" path="res://modules/muziek/stemmen/voorzitter.tres" id="9_voorzitter"]
@@ -39,13 +40,14 @@
 [ext_resource type="Resource" path="res://modules/muziek/klanken/pizzicato.tres" id="37_pizzicato"]
 [ext_resource type="Resource" path="res://modules/muziek/klanken/strijkers.tres" id="38_strijkers"]
 [ext_resource type="Resource" path="res://modules/muziek/klanken/tremolo.tres" id="39_tremolo"]
+[ext_resource type="Resource" path="res://modules/muziek/stemmen/smid.tres" id="41_smid"]
 
 [node name="muziek" type="Node3D"]
 script = ExtResource("1_muziek")
-tracks = Array[Stuk]([ExtResource("2_zomeravond"), ExtResource("3_dwaallicht"), ExtResource("4_windeken"), ExtResource("5_gildehof"), ExtResource("6_springtij")])
+tracks = Array[Stuk]([ExtResource("2_zomeravond"), ExtResource("3_dwaallicht"), ExtResource("4_windeken"), ExtResource("5_gildehof"), ExtResource("6_springtij"), ExtResource("40_ring")])
 
 [node name="Babbel" type="Node" parent="."]
 script = ExtResource("7_babbel")
-stems = Array[Stem]([ExtResource("8_vat"), ExtResource("9_voorzitter"), ExtResource("10_buurvrouw"), ExtResource("11_dwaallicht"), ExtResource("12_zoemer"), ExtResource("13_voorzanger"), ExtResource("14_ratelaar"), ExtResource("15_foet"), ExtResource("16_oudste"), ExtResource("17_notulist")])
+stems = Array[Stem]([ExtResource("8_vat"), ExtResource("9_voorzitter"), ExtResource("10_buurvrouw"), ExtResource("11_dwaallicht"), ExtResource("12_zoemer"), ExtResource("13_voorzanger"), ExtResource("14_ratelaar"), ExtResource("15_foet"), ExtResource("16_oudste"), ExtResource("17_notulist"), ExtResource("41_smid")])
 moods = Array[Gemoed]([ExtResource("18_gewoon"), ExtResource("19_blij"), ExtResource("20_boos"), ExtResource("21_bang"), ExtResource("22_droef"), ExtResource("23_plechtig"), ExtResource("24_dronken"), ExtResource("25_geheimzinnig"), ExtResource("26_spottend")])
 gesture_klanken = Array[Klank]([ExtResource("27_cello"), ExtResource("28_contrabas"), ExtResource("29_fagot"), ExtResource("30_glas"), ExtResource("31_harp"), ExtResource("32_hoorn"), ExtResource("33_klavecimbel"), ExtResource("34_klokkenspel"), ExtResource("35_buisklokken"), ExtResource("36_pauken"), ExtResource("37_pizzicato"), ExtResource("38_strijkers"), ExtResource("39_tremolo")])

@@ -17,6 +17,10 @@ extends Resource
 ## tones, as its part reads them.
 @export var lines: Dictionary[StringName, String] = {}
 
+## Words for a named melody, one string per bar. Leave a bar empty for an
+## instrumental passage. Each note takes one Babbel syllable.
+@export var lyrics: Dictionary[StringName, PackedStringArray] = {}
+
 @export_group("When")
 ## Only chosen while the pressure lies between these.
 @export_range(0.0, 1.0, 0.01) var pressure_from := 0.0
