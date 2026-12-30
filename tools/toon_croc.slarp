@@ -1,0 +1,15 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Makes a sheet of four Crocbrain previews of a model, to look at:
+;
+;   tools/toon_croc.slarp NAME-NN.crocotile PICTURE.jpg      # of art/NAME-NN.crocotile
+;
+; tools/croc.slarp builds such a model from a script.
+(include "std.slarp")
+(include "script.slarp")
+(include "croc.slarp")
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv)]
+    (if (/= (Array.length &args) 2) (do (warn "usage: tools/toon_croc.slarp NAME-NN.crocotile PICTURE.jpg") 2)
+      (do (Croc.sheet (Array.nth &args 0) (Array.nth &args 1)) 0))))

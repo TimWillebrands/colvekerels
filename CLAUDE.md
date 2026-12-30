@@ -34,7 +34,7 @@ shader, a light, an effect, a screen, a picture. Its short form:
 - The macabre is welcome (bone, rot, hollow eyes), gore is not. The first
   campaign stays tame.
 
-Before you say a visual change is done: `tools/keur_stijl.py` prints no
+Before you say a visual change is done: `tools/keur_stijl.slarp` prints no
 failure, and you have opened the sheet of `tools/toon_sfeer.slarp` and compared
 it with `docs/stijl/`. After changing `sfeer/model_materiaal.gd` run
 `tools/herimporteer_modellen.slarp`; after changing how models look,
@@ -54,7 +54,7 @@ better. Choose it yourself, and say in a line what you used and why:
 
 `docs/design.md` holds whatever the tool. A Sculta model does not fit the
 pipeline by itself yet: without a 16-pixel atlas the importer gives it flat
-colour instead of paint, and `tools/keur_stijl.py` fails a model in `modellen/`
+colour instead of paint, and `tools/keur_stijl.slarp` fails a model in `modellen/`
 that has no `.crocotile` source. So use Sculta freely for studies, and to work
 out a shape that you then build in Crocotile. If a Sculta model should go into
 the game itself, tell the user what that needs first.
@@ -68,7 +68,7 @@ The steps for a Crocotile model:
    middle of the footprint, on the ground. Keep `tile_size` 16 and
    `base_unit` 16: the importer counts on them. Follow the art direction in `docs/design.md`.
 3. Look at it with `scene_preview` from the front and at three quarters, then
-   run `scene_check`. `tools/croc.py` scripts a build (boards, turned parts,
+   run `scene_check`. `tools/croc.slarp` scripts a build (boards, turned parts,
    brushes with square texels) and makes a sheet of four views. Do not use
    `sprite_relief`: it cuts a picture into pixel stairs.
 4. Run `tools/publish_model.slarp name [act]`. It writes `modellen/name.glb`.

@@ -1,0 +1,223 @@
+; Builds a Crocotile model from a short Slarp script, through Crocbrain.
+;
+; Crocbrain still makes the model (CLAUDE.md, "3D models: Crocotile first");
+; this only writes its operations for you, so that a wheel is round, a board
+; has square texels and a revision is one command. The .crocotile it saves is
+; the source of the model. The script that made it is scratch: keep it out of
+; the repository, start it with `tools/slarp kar.slarp`, and read the newest
+; revision again before changing a model.
+;
+;   (include "std.slarp")
+;   (include "script.slarp")
+;   (include "/path/to/colvekerels/tools/croc.slarp")
+;
+;   (defn main [argc argv]
+;     (let [_ (Script.begin argc argv) s (Croc.new)]
+;       (do (Croc.paint s [0 0] "#5e4330" lines (["#3b2a1e" 0 3 15 3]))        ; a plank tile
+;           (Croc.prefab s "wiel")
+;           (Croc.lathe s [0 0 0] [[0.45 -0.04] [0.54 -0.03] [0.54 0.03] [0.45 0.04]] 12 [0 0] prefab "wiel")
+;           (Croc.place s "wiel" "wiel_links" [0 0.54 0.7] rotation [90 0 0])
+;           (Croc.board s [0 0.3 0] [1.6 0.05 0.9] [0 0])
+;           (Croc.save &s "kar-04.crocotile")          ; art/kar-04.crocotile; never overwrites
+;           (Croc.sheet "kar-04.crocotile" "/tmp/kar.jpg")   ; four views, to look at
+;           0)))
+;
+; A place, a size or a cell is a row of numbers in brackets, or an (Array Float64)
+; that you have. What stands behind those is a name and a value, in any order.
+; A value for an argument of Crocbrain that is not named here is a Json.Value.
+;
+; Rules it keeps for you (docs/design.md, "Models"):
+;   - a board, beam or wall is `board`: each face takes as many atlas pixels as
+;     it has sixteenths of a metre, so texels stay square and one size;
+;   - anything round is `lathe` (a ring of 8 to 16 sides), never pixels cut out
+;     and pushed in (`sprite_relief` makes stairs);
+;   - anything crooked is a `board` with a `rot`, or a `quad` between four
+;     points.
+; Any other operation of Crocbrain goes through `op`. The command
+; tools/toon_croc.slarp only makes the sheet of four views.
+(include "std.slarp")
+(include "script.slarp")
+(include "json.slarp")
+(include "maths.slarp")
+(include "gedeeld.slarp")
+
+(def croc-tile 16)
+; The folder of this project, that the script is started from or lies in.
+(defn croc-project []
+  (let [up (fn [from] (let [at from] (do (while (and (not (is-file [&at "/project.godot"])) (> (Array.length &at) 1)) (set! at (Path.folder &at))) at)))
+        here (up (Folder.here)) mine (up (Script.folder))]
+    (cond (is-file [&here "/project.godot"]) here (is-file [&mine "/project.godot"]) mine
+          (do (die "start this in the folder of the project") here))))
+
+; ---------------------------------------------------------------- how an operation is written
+
+; Numbers in brackets, whole or not, as an (Array Float64), and rows of those.
+(defndynamic croc-floats [all] (if (empty? all) '() (cons `(cast Float64 %(car all)) (croc-floats (cdr all)))))
+(defndynamic croc-row [form] (if (array? form) `[%@(croc-floats form)] form))
+(defndynamic croc-rows [all] (if (empty? all) '() (cons (croc-row (car all)) (croc-rows (cdr all)))))
+(defndynamic croc-points [form] (if (array? form) `[%@(croc-rows form)] form))
+; What belongs to a name in what stands behind an operation, or `other`.
+(defndynamic croc-option [name more other]
+  (cond (empty? more) other
+        (empty? (cdr more)) (macro-error "a name stands without a value")
+        (= name (car more)) (car (cdr more))
+        (croc-option name (cdr (cdr more)) other)))
+; `form` with everything in `more` that is not in `known`, for Crocbrain itself.
+(defndynamic croc-in [name known] (cond (empty? known) false (= name (car known)) true (croc-in name (cdr known))))
+(defndynamic croc-rest [form more known]
+  (cond (empty? more) form
+        (empty? (cdr more)) (macro-error "a name stands without a value")
+        (croc-in (car more) known) (croc-rest form (cdr (cdr more)) known)
+        (croc-rest `(Json.with %form %(str (car more)) %(car (cdr more))) (cdr (cdr more)) known)))
+(defndynamic croc-names [all] (if (empty? all) '() (cons `(str %(car all)) (croc-names (cdr all)))))
+; Lines and boxes: a colour, and then x and y of both ends.
+(defndynamic croc-strokes [shape all]
+  (if (empty? all) '()
+    (cons `(Croc.stroke %shape %(car (car all)) %(croc-row (cdr (car all)))) (croc-strokes shape (cdr all)))))
+
+(defmodule Croc
+  (deftype Scene [ops (Array Json.Value) columns Int rows Int])
+  (sig new (Fn [] Scene))
+  (defn new [] (Scene.init [] 8 8))
+
+  ; Any Crocbrain operation (operation_help lists them), with its arguments as an object. This and what follows change the
+  ; variable that they get.
+  (sig add (Fn [Scene (Ptr Byte) Json.Value] Scene))
+  (defn add [s kind arguments]
+    (let [all s ops (replace! (Scene.ops &all) [])] (Scene.set-ops all (Array.push-back ops (Json.with arguments "op" (Json.string kind))))))
+  (defmacro op [s kind :rest more] `(set! %s (Croc.add %s %kind %(croc-rest '(Json.object) more '()))))
+
+  (sig numbers (Fn [(Ref (Array Float64))] Json.Value))
+  (defn numbers [all] (Json.list (Array.map all (fn [x] (Json.number @x)))))
+  (sig whole (Fn [(Ref (Array Int))] Json.Value))
+  (defn whole [all] (Json.list (Array.map all (fn [n] (Json.number @n)))))
+  (sig points (Fn [(Ref (Array (Array Float64)))] Json.Value))
+  (defn points [all] (Json.list (Array.map all (fn [p] (numbers p)))))
+  (sig pixels-of (Fn [Float64] Int))
+  (defn pixels-of [metres] (Int.max 2 (Int.min croc-tile (Maths.round (* metres (cast Float64 croc-tile))))))
+
+  ; `wide` x `high` metres out of the tile `cell`, at 16 pixels to the metre.
+  (sig make-brush (Fn [(Ref (Array Float64)) Float64 Float64] Json.Value))
+  (defn make-brush [cell wide high]
+    (let [x (cast Int @(Array.nth cell 0)) y (cast Int @(Array.nth cell 1))]
+      (Json.object "cell" (whole &[x y]) "rect" (whole &[(* x croc-tile) (* y croc-tile) (pixels-of wide) (pixels-of high)]))))
+  (defmacro brush [cell wide high :rest more]
+    (croc-rest `(Croc.make-brush &%(croc-row cell) (cast Float64 %wide) (cast Float64 %high)) more '()))
+
+  ; With the prefab that this goes in, if it has one.
+  (sig in-prefab (Fn [Json.Value (Ptr Byte)] Json.Value))
+  (defn in-prefab [o prefab] (if (cstr= prefab "") o (Json.with o "prefab" (Json.string prefab))))
+
+  (sig in-parent (Fn [Json.Value (Ptr Byte)] Json.Value))
+  (defn in-parent [o parent] (if (cstr= parent "") o (Json.with o "parent" (Json.string parent))))
+
+  (sig stroke (Fn [(Ptr Byte) (Ptr Byte) (Array Float64)] Json.Value))
+  (defn stroke [shape colour ends]
+    (Json.object "shape" (Json.string shape) "color" (Json.string colour)
+                 "points" (Json.list [(whole-numbers &(Array.slice &ends 0 2)) (whole-numbers &(Array.slice &ends 2 4))])))
+  (sig whole-numbers (Fn [(Ref (Array Float64))] Json.Value))
+  (defn whole-numbers [all] (whole &(Array.map all (fn [x] (cast Int @x)))))
+
+  ; One 16-pixel tile: a fill, then `lines` and `boxes`, both a list of [colour x y x y],
+  ; then any Crocbrain `strokes`, or rows of `pixels` with a `palette`.
+  (defmacro paint [s cell fill :rest more]
+    `(set! %s (Croc.add %s "paint"
+       (Croc.with-strokes %(croc-rest `(Json.object "cell" (Croc.whole-numbers &%(croc-row cell)) "fill" (Json.string %fill)) more '(lines boxes strokes))
+         (the (Array Json.Value) [%@(croc-strokes "line" (croc-option 'lines more '())) %@(croc-strokes "box" (croc-option 'boxes more '())) %@(croc-option 'strokes more '())])))))
+  (sig with-strokes (Fn [Json.Value (Array Json.Value)] Json.Value))
+  (defn with-strokes [o all] (if (= (Array.length &all) 0) o (Json.with o "strokes" (Json.list all))))
+
+  (defmacro prefab [s name :rest more] `(set! %s (Croc.add %s "prefab" %(croc-rest `(Json.object "name" (Json.string %name)) more '()))))
+  ; A prefab in the scene, with `rotation` in degrees, `scale` and `parent` if you like.
+  (defmacro place [s prefab name at :rest more]
+    `(set! %s (Croc.add %s "place"
+       %(croc-rest `(Croc.in-parent (Json.object "prefab" (Json.string %prefab) "name" (Json.string %name)
+                                 "pose" (Json.object "position" (Croc.numbers &%(croc-row at)) "rotation" (Croc.numbers &%(croc-row (croc-option 'rotation more '[0 0 0])))
+                                                     "scale" (Croc.numbers &%(croc-row (croc-option 'scale more '[1 1 1]))))) %(croc-option 'parent more ""))
+                   more '(rotation scale parent)))))
+
+  ; A box of `size` metres around `at`, turned `rot` degrees. `tile` dresses its
+  ; long faces, `ends` its left and right, `top` its top and bottom; `omit` has
+  ; the names of the faces to leave out. A face longer than a metre is laid in
+  ; more tiles.
+  (defmacro board [s at size tile :rest more]
+    `(set! %s (Croc.add %s "box"
+       %(croc-rest `(Croc.box &%(croc-row at) &%(croc-row size) &%(croc-row (croc-option 'rot more '[0 0 0])) &%(croc-row tile)
+                              &%(croc-row (croc-option 'ends more tile)) &%(croc-row (croc-option 'top more tile))
+                              (the (Array (Array Byte)) [%@(croc-names (croc-option 'omit more '()))]) %(croc-option 'prefab more ""))
+                   more '(rot ends top omit prefab)))))
+  (sig box (Fn [(Ref (Array Float64)) (Ref (Array Float64)) (Ref (Array Float64)) (Ref (Array Float64)) (Ref (Array Float64)) (Ref (Array Float64)) (Array (Array Byte)) (Ptr Byte)] Json.Value))
+  (defn box [at size rot tile ends top omit prefab]
+    (let [parts (Array.map size (fn [x] (Int.max 1 (Maths.up (- (Maths.abs @x) 0.25)))))
+          all &parts one (fn [k] (/ (Maths.abs @(Array.nth size k)) (cast Float64 @(Array.nth all k))))]
+      (in-prefab
+        (Json.object "center" (numbers at) "size" (numbers size) "divisions" (whole &parts) "rotation_deg" (numbers rot)
+          "sides" (Json.object "front" (make-brush tile (one 0) (one 1)) "back" (make-brush tile (one 0) (one 1))
+                               "left" (make-brush ends (one 2) (one 1)) "right" (make-brush ends (one 2) (one 1))
+                               "top" (make-brush top (one 0) (one 2)) "bottom" (make-brush top (one 0) (one 2)))
+          "omit" (Json.list (Array.map &omit (fn [name] (Json.string name)))))
+        prefab)))
+
+  ; A shape turned around Y: `profile` is [radius y] going up, radius above 0
+  ; (0.012 closes an end). `bands` gives each ring of faces its own brush, from
+  ; the bottom up; without it every face shows `tile` at the right size.
+  (defmacro lathe [s at profile sides tile :rest more]
+    `(set! %s (Croc.add %s "lathe" %(croc-rest `(Croc.turned &%(croc-row at) &%(croc-points profile) %sides &%(croc-row tile) (the (Array Json.Value) %(croc-option 'bands more '[])) %(croc-option 'prefab more ""))
+                                      more '(bands prefab)))))
+  (sig turned (Fn [(Ref (Array Float64)) (Ref (Array (Array Float64))) Int (Ref (Array Float64)) (Array Json.Value) (Ptr Byte)] Json.Value))
+  (defn turned [at profile sides tile bands prefab]
+    (let [all bands of (fn [i k] @(Array.nth (Array.nth profile i) k))]
+      (do (when (= (Array.length &all) 0)
+            (for [i 1 (Array.length profile)]
+              (let [radius (Maths.max (of (- i 1) 0) (of i 0)) long (Maths.hypot (- (of i 0) (of (- i 1) 0)) (- (of i 1) (of (- i 1) 1)))]
+                (set! all (Array.push-back all (make-brush tile (/ (* Maths.tau radius) (cast Float64 sides)) long))))))
+          (in-prefab (Json.object "center" (numbers at) "profile" (points profile) "segments" (Json.number sides)
+                                  "brush" (Json.object "cell" (whole-numbers tile)) "bands" (Json.list all)) prefab))))
+
+  ; A free face: bottom left, top left, top right, bottom right, seen from
+  ; outside. `width` and `height` are its size in metres.
+  (defmacro quad [s corners tile :rest more]
+    `(set! %s (Croc.add %s "quad"
+       %(croc-rest `(Croc.in-prefab (Json.object "points" (Croc.points &%(croc-points corners))
+                                                 "brush" (Croc.brush %tile %(croc-option 'width more 1) %(croc-option 'height more 1))) %(croc-option 'prefab more ""))
+                   more '(width height prefab)))))
+
+  ; ------------------------------------------------------------ Crocbrain
+
+  (sig call (Fn [(Ref (Array Byte)) (Ptr Byte) Json.Value] Json.Value))
+  (defn call [workspace tool request]
+    (let [said (with-input &(Json.write &request) (output-of crocbrain --workspace [workspace] --call [tool]))]
+      (Maybe.or (Json.read &said) (Json.Value.Null))))
+  (sig art (Fn [] (Array Byte)))
+  (defn art [] (str (croc-project) "/art"))
+
+  ; Writes art/NAME through Crocbrain and prints what it checked.
+  (sig save (Fn [(Ref Scene) (Ptr Byte)] Unit))
+  (defn save [s name]
+    (do (make s name false)
+        (let [check (call &(art) "scene_check" (Json.object "source" (Json.string name))) warnings (Json.of &check "warnings")]
+          (say "art/" name ": " (Json.said &(Json.of &check "placed_triangles")) " triangles, warnings "
+               (if (= (Array.length &(Json.items &warnings)) 0) (str "none") (Json.write &warnings))))))
+  ; The same, but it writes nothing.
+  (sig try-out (Fn [(Ref Scene) (Ptr Byte)] Unit))
+  (defn try-out [s name] (say name ": " (Json.said &(Json.of &(Json.of &(make s name true) "summary") "placed_tiles")) " tiles (dry run)"))
+  (sig make (Fn [(Ref Scene) (Ptr Byte) Bool] Json.Value))
+  (defn make [s name dry]
+    (call &(art) "scene_create"
+      (Json.object "output" (Json.string name) "ops" (Json.list @(Scene.ops s)) "tile_size" (Json.number croc-tile) "base_unit" (Json.number croc-tile)
+                   "columns" (Json.number @(Scene.columns s)) "rows" (Json.number @(Scene.rows s)) "fill" (Json.string "#00000000") "dry_run" (Json.Value.Bool dry))))
+
+  ; Four Crocbrain previews of art/NAME side by side in `picture`.
+  (sig make-sheet (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array (Array Int))) Int] Unit))
+  (defn make-sheet [name picture views size]
+    (let [work (temp-folder) shots (the (Array (Array Byte)) []) to (Path.joined &(Folder.here) picture)]
+      (do (copy-file [(art) "/" @name] [&work "/model.crocotile"])
+          (for [i 0 (Array.length views)]
+            (let [view (Array.nth views i) shot (str "view" i ".png")]
+              (do (call &work "render_export"
+                    (Json.object "source" (Json.string "model.crocotile") "output" (Json.string &shot) "yaw" (Json.number @(Array.nth view 0))
+                                 "pitch" (Json.number @(Array.nth view 1)) "size" (Json.number size)))
+                  (set! shots (Array.push-back shots (str &work "/" &shot))))))
+          (quietly (must (godot) --headless --path (croc-project) --script res://tools/plak_blad.gd -- ["--out=" &to] ["--columns=" (Array.length views)] --ground=111111 %@&shots))
+          (say "-> " picture))))
+  (defmacro sheet [name picture] `(Croc.make-sheet &(str %name) &(str %picture) &[[35 24] [0 4] [90 8] [215 30]] 512)))

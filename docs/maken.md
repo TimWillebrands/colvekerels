@@ -138,7 +138,7 @@ For a match:
 | A level | `levels/*.tscn` | Draw each `Pad`, move houses and trees, the `Have`, `Ader` and `Bouwverbod` markers. The scene is the source: `levels/NAME/maak_baan.py` only wrote its first version, and overwrites what was added since. |
 | What the team must keep | The `Have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` (what a spirit is seen to carry off). Its child `Stukken` holds one node for every life. |
 | What the team may spend before the first wave | any ruleset in `rulesets/` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
-| The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.py` checks its rules, `tools/toon_sfeer.slarp` photographs the levels. |
+| The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.slarp` checks its rules, `tools/toon_sfeer.slarp` photographs the levels. |
 | The look of a level: sky, sun or moon, mist, colour grade, lens, what drifts in the air | The hour the level instances as `Licht`: a scene in `sfeer/` such as `zeeochtend.tscn`, `veennacht.tscn` or `stormnacht.tscn` | The root's groups Sky, Sun, Weather, Mist, Grade, Light (`bounce`, `contact_shade`), Lens and Zweefsel; they work live in the editor. Change the scene for every level of that hour, or the `Licht` node in one level for that level only. |
 | What the picture may cost: the settings behind the button Beeld | `sfeer/beeld/laag.tres`, `midden.tres`, `hoog.tres`, `lantaarn.tres` | How many fires throw shadows (`shadows`, `moving_shadows`), bounce light, mist, mirroring, `sharpness` and `most_lines` (the pixels the world is drawn in). `--beeld=hoog` after `--` picks one for one run. `lantern` lets [the lantern](#the-lantern) draw. |
 | What every hour shares: shadows, bounce light, how the glow spreads | `sfeer/uur_basis.tscn` | `Lucht` (the Environment), `Zon`, `Grondnevel`. The hour lays its own values over these. |
@@ -393,7 +393,7 @@ the import script under `[importer_defaults]`, so a new `.glb` gets it too.
 Godot does not import a model again because that script changed: run
 `tools/herimporteer_modellen.slarp` after changing `model_materiaal.gd`, and
 after pulling such a change. Shapes are low-poly and never voxels: round
-things are turned (`lathe`), and `tools/keur_stijl.py` counts the stair faces
+things are turned (`lathe`), and `tools/keur_stijl.slarp` counts the stair faces
 of every model.
 
 **Light.** Fire is ours and amber, zeevonk is the spirits' and cyan, and the
@@ -416,7 +416,7 @@ The shader works the triangles out per fragment, so the sheet needs no mesh.
 It mirrors the scene by marching the reflected ray across the screen, and
 falls back to the sky where the ray finds nothing.
 
-`tools/keur_stijl.py` checks what a program can check of the art direction.
+`tools/keur_stijl.slarp` checks what a program can check of the art direction.
 `tools/toon_sfeer.slarp` photographs the levels into one sheet;
 `UUR=nacht tools/toon_sfeer.slarp` shows them in another hour.
 `tools/toon_model.slarp NAME` photographs one model by moon and fire, and

@@ -9,7 +9,7 @@ fraternity, loud and unafraid. The spirits are what the bog gives back.**
 
 Read this before you make or change anything a player can see: a model, a
 shader, a light, an effect, a screen, a picture. The rules are short on
-purpose. `tools/keur_stijl.py` checks the ones a program can check, and
+purpose. `tools/keur_stijl.slarp` checks the ones a program can check, and
 `tools/toon_sfeer.slarp` photographs the levels so you can check the rest by eye.
 The pictures in `docs/stijl/` are photographs of the game as it should look:
 the korpshuis (`korpshuis`, `zaal`), the levels of the campaign (`duinen`,
@@ -27,7 +27,7 @@ holds references.
 2. **Rond is rond, scheef is scheef.** Shapes are low-poly, never voxels. A
    wheel is a ring of twelve sides, a trunk tapers, a roof sags, a post leans.
    Nothing is a stair of little cubes unless it is a stair, and nothing that
-   people or weather made stands perfectly square. `tools/keur_stijl.py`
+   people or weather made stands perfectly square. `tools/keur_stijl.slarp`
    counts the pixel-wide stair faces of every model and fails above a few.
 3. **Hout, steen, ijzer, en wat rot.** Weathered timber, brick and stone,
    forged iron, thatch and slate; and on all of it damp, moss and soot.
@@ -211,7 +211,7 @@ this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.slarp`.
 ## Models
 
 - Models are made in Crocotile (`CLAUDE.md` has the steps). The atlas is 16
-  pixels per metre and stays small. `tools/croc.py` writes Crocbrain's
+  pixels per metre and stays small. `tools/croc.slarp` writes Crocbrain's
   operations from a short script and keeps the rules below for you.
 - **Shape first, and no voxels** (rule 2). Round things are turned
   (`lathe`): 8 sides for a post or a hub, 10 to 12 for a wheel or a
@@ -224,7 +224,7 @@ this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.slarp`.
 - A model is read by its outline: at 30 m it must read by outline alone, and
   that outline should not be a box.
 - **Texels are square and one size**: a face of W by H metres takes W x 16 by
-  H x 16 pixels of a tile (`brush` and `board` in `tools/croc.py` do this). A
+  H x 16 pixels of a tile (`brush` and `board` in `tools/croc.slarp` do this). A
   whole tile squeezed onto a thin face shows as stretched paint. The game keeps
   to this too: a deck made to measure in a match is sawn, not pulled
   (`modules/bouwsels/maatwerk.gd`).
@@ -338,7 +338,7 @@ rule above is thrown away, not repaired.
 
 ## Before you say it is done
 
-1. `tools/keur_stijl.py` prints no failure.
+1. `tools/keur_stijl.slarp` prints no failure.
 2. `tools/toon_sfeer.slarp` has photographed the levels, and you have opened the
    sheet and compared it with `docs/stijl/`. For an hour no level uses yet:
    `UUR=nacht tools/toon_sfeer.slarp /tmp/nacht`.
