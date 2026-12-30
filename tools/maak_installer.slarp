@@ -125,7 +125,7 @@
 (defn make-windows [build home version own]
   (let [setup (str build "/Colvekerels-" version "-setup.exe") extra (str build "/bijlagen")
         game (export-game build home version "Windows" "windows"
-               &(arguments Colvekerels.exe Colvekerels.pck barelymusiciangodot.dll colvekerels.dll joltc.dll toverlantaarn.dll
+               &(arguments Colvekerels.exe Colvekerels.pck barelymusiciangodot.dll colvekerels.dll joltc.dll toverlantaarn.dll werkplaats.dll scherm.dll muziekblad.dll
                            libgodotsteam.windows.template_release.x86_64.dll steam_api64.dll))
         ; What the uninstaller takes away: every file, then every folder, deepest first.
         line (fn [what path] (str what " \"$INSTDIR\\" (String.replace path &(str "/") &(str "\\")) "\"\n")) list (str)]
@@ -146,7 +146,7 @@
 (defn make-arch [build home version]
   (let [work (str build "/arch") package (str build "/colvekerels-" version "-1-x86_64.pkg.tar.zst") log (str build "/makepkg.log")
         game (export-game build home version "Linux" "linux"
-               &(arguments Colvekerels.x86_64 Colvekerels.pck libbarelymusiciangodot.so libcolvekerels.so libjoltc.so libtoverlantaarn.so
+               &(arguments Colvekerels.x86_64 Colvekerels.pck libbarelymusiciangodot.so libcolvekerels.so libjoltc.so libtoverlantaarn.so libwerkplaats.so libscherm.so libmuziekblad.so
                            libgodotsteam.linux.template_release.x86_64.so libsteam_api.so))]
     (do (without-returns &(str &game "/licenties"))
         (remove &work) (remove &package) (make-folder &work)
@@ -170,6 +170,8 @@
                &(arguments Colvekerels.app Colvekerels.app/Contents/MacOS/Colvekerels Colvekerels.app/Contents/Resources/Colvekerels.pck
                            Colvekerels.app/Contents/Frameworks/libbarelymusiciangodot.dylib Colvekerels.app/Contents/Frameworks/libcolvekerels.dylib
                            Colvekerels.app/Contents/Frameworks/libjoltc.dylib Colvekerels.app/Contents/Frameworks/libtoverlantaarn.dylib
+                           Colvekerels.app/Contents/Frameworks/libwerkplaats.dylib Colvekerels.app/Contents/Frameworks/libscherm.dylib
+                           Colvekerels.app/Contents/Frameworks/libmuziekblad.dylib
                            Colvekerels.app/Contents/Frameworks/libgodotsteam.macos.template_release.universal.dylib
                            Colvekerels.app/Contents/Frameworks/libsteam_api.dylib))
         app (str &game "/Colvekerels.app")]
