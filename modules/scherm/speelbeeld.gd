@@ -7,6 +7,8 @@ extends Control
 ## after a restart without replaying events; bus events only add the bumps.
 ##
 ## The player board shows unspent points and where to spend them.
+## While the player's mind is out of their body (kolvers.mind_board) a panel about that
+## stands where the hand panel stands, and the club, the blasts and the hints are gone.
 ## While the build wheel is open the hand panel, the hint line, the crosshair
 ## and the wave board make room for it.
 
@@ -19,6 +21,7 @@ const Knallen = preload("res://modules/scherm/knallen.gd")
 const Hand = preload("res://modules/scherm/hand.gd")
 const Tekens = preload("res://modules/scherm/tekens.gd")
 const Agendablad = preload("res://modules/scherm/agendablad.gd")
+const Geestblad = preload("res://modules/scherm/geestblad.gd")
 
 ## Seconds between reading the services.
 @export var refresh_seconds := 0.1
@@ -78,6 +81,7 @@ var _pulse := 0.0
 @onready var _aim: Control = %Midden
 @onready var _line: Toetsregel = %Regel
 @onready var _hand: Hand = %Hand
+@onready var _mind: Geestblad = %Geestblad
 @onready var _tekens: Tekens = %Tekens
 @onready var _agenda: Agendablad = %Agendablad
 @onready var _calls: Control = %Roep
@@ -132,9 +136,12 @@ func _process(delta: float) -> void:
 
 func _frame() -> void:
 	var wheel_open := bool(Dienst.ask(ctx, &"buildmenu", &"wheel_open", [], false))
+	var board: Dictionary = Dienst.ask(ctx, &"kolvers", &"mind_board", [], {})
+	var away := not board.is_empty()
+	_mind.show_board(board)
 	_aim.visible = not wheel_open
-	_line.visible = not wheel_open
-	_hand.modulate.a = 0.0 if wheel_open else 1.0
+	_line.visible = not wheel_open and not away
+	_hand.modulate.a = 0.0 if wheel_open or away else 1.0
 	_wave_board.modulate.a = 0.0 if wheel_open else 1.0
 	var charge := float(Dienst.ask(ctx, &"stroke", &"charge", [], 0.0))
 	_windup.value = charge
@@ -142,9 +149,12 @@ func _frame() -> void:
 	_hand.frame()
 	_crosshair.spread = 0.0 if _hand.building != "" else charge
 	_crosshair.rest = _hand.rest
-	_windup.get_parent().visible = _hand.building == "" and Dienst.has(ctx, &"stroke")
+	_windup.get_parent().visible = _hand.building == "" and not away and Dienst.has(ctx, &"stroke")
+	if away:
+		_crosshair.spread = 0.0
+		_crosshair.rest = 0.0
 	# A click on a resting club: the panel and the ring say why nothing came.
-	if _hand.rest > 0.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+	if _hand.rest > 0.0 and not away and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and InputMap.has_action(&"slag_strike") and Input.is_action_just_pressed(&"slag_strike"):
 		_hand.nudge()
 	if Dienst.has(ctx, &"blast", &"charges"):

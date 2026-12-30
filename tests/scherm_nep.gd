@@ -288,6 +288,7 @@ class NepProgress extends RefCounted:
 		var list: Array[Dictionary] = []
 		for node: Array in NODES:
 			list.append({"id": node[0], "label": node[1], "description": node[2], "cost": node[3], "requires": node[4],
+					"needs": 1, "lacks": 0 if node[4] == "" or _bought.has(node[4]) else 1,
 					"bought": _bought.has(node[0]), "available": (node[4] == "" or _bought.has(node[4])) and _team >= int(node[3]), "unlocks": node[5]})
 		return list
 

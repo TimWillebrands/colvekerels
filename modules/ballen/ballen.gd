@@ -16,6 +16,7 @@ extends "res://core/module.gd"
 ##   ball_position(id) -> Vector3 or null
 ##   ball_velocity(id) -> Vector3 or null                          (host)
 ##   ball_mass(id) -> float or null    in kilos
+##   ball_radius(id) -> float     in metres
 ##   deflect_ball(id, velocity)                                    (host)
 ##     changes its course without a new stroke: it bounced off or went through
 ##   remove_ball(id)                                               (host)
@@ -185,6 +186,11 @@ func ball_velocity(id: int) -> Variant:
 func ball_mass(id: int) -> Variant:
 	var ball := _sync.body(id) as RigidBody3D
 	return ball.mass if ball != null else null
+
+
+func ball_radius(id: int) -> float:
+	var ball := _sync.body(id)
+	return float(ball.get_meta(&"radius", 0.16)) if ball != null else 0.0
 
 
 func remove_ball(id: int) -> void:

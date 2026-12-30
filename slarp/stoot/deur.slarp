@@ -1,0 +1,16 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "stoot.slarp")
+
+; What pushes a kolver, used by modules/stoot/stoot.gd.
+(Brug.class SlarpBumps Stoot.Bumps Stoot.create Stoot.destroy
+  (rule_names Stoot.rule-names [] Text)
+  (set_rules Stoot.set-rules! [Floats] Bool)
+  (body_names Stoot.body-names [] Text)
+  (thing_names Stoot.thing-names [] Text)
+  (hit_names Stoot.hit-names [] Text)
+  (struck Stoot.struck! [Int Int] Unit)
+  (striker_of Stoot.striker-of [Int] Int)
+  (step Stoot.step! [Floats Floats Float64] Floats)
+  (shoved Stoot.shoved [Vector3 Vector3 Float64 Float64] Floats)
+  (burst_speed Stoot.burst-speed [Float64 Float64] Float64))

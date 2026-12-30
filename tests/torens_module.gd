@@ -124,7 +124,7 @@ func _run_solo() -> void:
 
 	# The kinds, in key order, with the contract's first numbers.
 	var kinds: Array = towers.kinds()
-	_expect("the kinds in key order", kinds.size() == 10 and kinds[0]["id"] == "pijltoren"
+	_expect("the kinds in key order", kinds.size() == 11 and kinds[0]["id"] == "pijltoren"
 		and kinds[1]["id"] == "windmolen" and kinds[2]["id"] == "ijspegeltoren", kinds.map(func(k: Dictionary) -> String: return k["id"]))
 	# What a pijltoren costs is its scene's to say; the test follows it.
 	var base := int(kinds[0]["base_cost"])

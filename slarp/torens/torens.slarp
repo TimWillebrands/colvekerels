@@ -267,7 +267,7 @@
   (def PUSHED 9)       ; spirit by . . metres . .
   (def BURNED 10)      ; spirit by kind . dps seconds .
   (def JUMPED 11)      ; shot . . to from (3)                    lightning goes on
-  (def LANDED 12)      ; shot . . pos . . .                      it is over
+  (def LANDED 12)      ; shot kind . pos . . .                   it is over
   (defmacro telling [w :rest body] `(do (Numbers.clear! (of %w events)) %@body (of %w events)))
 
   ; --- the spirits -----------------------------------------------------------
@@ -390,7 +390,7 @@
                 (if (and (> @(Shot.jumps &shot) 0) (stirred? w))
                   (of! w halfway true)
                   (do (when (> @(Shot.jumps &shot) 0) (jump! w &shot))
-                      (tell! w LANDED @(Shot.id &shot) 0 0 (Shot.aim &shot) 0.0 0.0 0.0)
+                      (tell! w LANDED @(Shot.id &shot) @(Shot.kind &shot) 0 (Shot.aim &shot) 0.0 0.0 0.0)
                       (Shots.cut! (of w shots) i))))))))
 
   ; --- towers at work --------------------------------------------------------
@@ -669,5 +669,6 @@
           (for [i 0 (Shots.length (of w shots))]
             (let [s (Shots.at (of w shots) i) part (clamp (/ @(Shot.flown &s) @(Shot.seconds &s)) 0.0 1.0) line (blend (Shot.from &s) (Shot.aim &s) part)]
               (do (Numbers.push! l (cast Float64 @(Shot.id &s)))
-                  (say-vec! l &(raised &line (* (* 4.0 @(Shot.arc &s)) (* part (- 1.0 part))))))))
+                  (say-vec! l &(raised &line (* (* 4.0 @(Shot.arc &s)) (* part (- 1.0 part)))))
+                  (Numbers.push! l (cast Float64 @(Shot.kind &s))))))
           l))))

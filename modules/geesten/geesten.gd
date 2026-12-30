@@ -32,6 +32,9 @@ extends "res://core/module.gd"
 ##   damage(id, amount, by = 0, source = &"", from = null)    (host) from: where the hit
 ##                                      came from (a Vector3), for a kind with a shield;
 ##                                      without it the shield does nothing
+##   blast(center, radius, amount, by = 0, source = &"")  (host) something explodes: every
+##                                      spirit within radius takes amount, falling off to
+##                                      impact_edge of that at the rim. Tells "mob.impact"
 ##   push(id, metres, by = 0)                    (host) back down the road; negative pulls forward
 ##   pull(center, radius, metres, by = 0)        (host) every spirit within radius, seen from
 ##                                               above, toward center over suck_seconds
@@ -110,7 +113,8 @@ extends "res://core/module.gd"
 ## suck_radius toward the point for suck_seconds: along its road toward the
 ## road point nearest the impact and sideways toward it, never past it. Then it hurts every spirit
 ## within impact_radius: smak * damage_per_smak * (1 + slag.schade) *
-## impact_share * boost.impact, falling off to impact_edge of that at the rim,
+## impact_share * boost.impact, falling off to impact_edge of that at the rim
+## (both circles boost.size times as wide),
 ## source "slag.inslag". A spirit hit directly takes the greater of the hit and
 ## its impact, not both: the impact only adds what the hit fell short of it. A
 ## ball that touches a spirit slower than min_hit_speed explodes without a hit.
@@ -155,7 +159,7 @@ const VIEW_WIDTH := 9
 ## Metres between the points of a road that the core gets.
 const ROAD_STEP := 0.1
 ## The boost of a ball without a stroke.
-const PLAIN_BOOST := {"kind": "", "damage": 1.0, "pass": 1.0, "rebound": 1.0, "impact": 0.0,
+const PLAIN_BOOST := {"kind": "", "damage": 1.0, "pass": 1.0, "rebound": 1.0, "impact": 0.0, "size": 1.0,
 		"flown": 0.0, "rolled": 0.0, "heat": 0.0}
 ## What a body can do. The place in the list crosses the network: add at the end.
 const ACTS: Array[StringName] = [&"", &"loer", &"sprong", &"grijp", &"staar", &"stamp", &"zwaai", &"roep", &"draag"]
@@ -469,6 +473,11 @@ func standing(id: int) -> bool:
 func push(id: int, metres: float, _by: int = 0) -> void:
 	if ctx.net.is_host():
 		_tell(_core.push(id, metres))
+
+
+func blast(center: Vector3, radius: float, amount: float, by: int = 0, source: StringName = &"") -> void:
+	if ctx.net.is_host():
+		_tell(_core.blast(center, radius, amount, by, _number(source)))
 
 
 func pull(center: Vector3, radius: float, metres: float, _by: int = 0) -> void:
@@ -867,7 +876,8 @@ func _on_landed(data: Dictionary) -> void:
 	var velocity: Vector3 = data.get("vel", Vector3.ZERO)
 	var smak := float(data.get("mass", default_ball_mass)) * velocity.length()
 	_know(_core.striker_of(ball))
-	_tell(_core.landed(ball, data.get("pos", Vector3.ZERO), smak, float(_boost(ball)["impact"])))
+	var boost := _boost(ball)
+	_tell(_core.landed(ball, data.get("pos", Vector3.ZERO), smak, float(boost["impact"]), float(boost["size"])))
 
 
 func _on_reset(_data: Dictionary) -> void:

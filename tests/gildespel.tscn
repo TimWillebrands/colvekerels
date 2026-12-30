@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://tests/oefenspel.tscn" id="1_spel"]
+
+[node name="Gildespel" instance=ExtResource("1_spel")]
+description = "The oefenspel for a team that has beaten three waves: four team points, just enough for a first fusion in the guild's tree."
+
+[node name="aanwas" parent="."]
+start_team_points = 4

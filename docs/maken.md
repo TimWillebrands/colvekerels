@@ -124,6 +124,9 @@ For a match:
 | What towers eat, and where it comes from | `modules/aanvoer/aanvoer.tscn`; an `Ader` in the level; `stof` and `shots_per_ball` on a tower | `far_metres`, `far_worth`, `kanjer_metres`, `kanjer_worth`. `every_seconds` and `ready_max` on the vein. |
 | The tricks of the spirits: leaping, bursting, stealing balls, staring | `modules/streken/streken.tscn`, `modules/geesten/soorten/*.tres` | The groups per trick; a kind names its trick. |
 | The arts of the kolver: pole vault, ball riding, an extra jump, burning and chaining balls | `modules/kunsten/kunsten.tscn` | A group per art. The web switches most of them on. |
+| Uittreding: how high the lob must go, how long the mind stays, how many bolts and how fast | `modules/uittreding/uittreding.tscn` | The groups Leaving, Bolts and View. What a bolt does: the stroke `schicht` in `modules/slag/slag.tscn`; how it looks: `modules/ballen/bal_schicht.tscn`. |
+| The Vlieger: how it flies, fuel, hail, the crash, the view | `modules/vlieger/vlieger.tscn` | The groups Flight, Fuel, Hail, Crash and View. A pellet is the stroke `hagel` in `modules/slag/slag.tscn`. The sling is a tower like any other: `modules/torens/vlieger.tscn`. |
+| Friendly fire: how hard a ball, an impact or a tower pushes a kolver | `modules/stoot/stoot.tscn`; `shot_mass` and `shove` on a tower | The groups Bump, Footing and Impact of a stroke. Take `stoot` out of the `rules` of a level and nobody is pushed there. |
 | What a wave pays, the pause between waves, more players | The same | `wave_bonus_*`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player`. |
 | A kind of spirit: hp, speed, reward, how many lives it takes, gait | `modules/geesten/soorten/*.tres` | Its properties. |
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
@@ -152,7 +155,7 @@ For a match:
 | The movements themselves, and the doll's parts | `art/kolver_pop-NN.crocotile` | The Theatre acts and the prefabs, then publish again. See "A figure that moves". |
 | What makes a kolver swing or hammer | `rules` of a level, module `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
 | The growth web: nodes, bonuses, what they show on the doll, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `shows` (a name of `trimmings` or `accents` on `pop.tscn` and an amount), `links`, `position`, `size` and `start_for`. `maak_web.slarp` beside it lays out a new web from its tables (and overwrites edits). |
-| The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
+| The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `requires_any`, `needs`: how many of those, `keuze`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | `rules` of a level, module `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
 | A level | `wereld/`, in the editor | Draw each `Pad`, move houses and trees, the `Have`, `Ader` and `Bouwverbod` markers. |
 | What the team must keep | The `Have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` (what a spirit is seen to carry off). Its child `Stukken` holds one node for every life. |
@@ -312,6 +315,10 @@ The box pieces build themselves from their properties, for blocking out. What ca
 a level is what `wereld/soorten.slarp` knows. Solid for kolvers and balls is every
 StaticBody3D on physics layer `world`, with its CollisionShape3Ds (see
 [The physics](#the-physics)).
+
+The unseen walls round a level stand in a `map` named `Rand`. The Vlieger goes
+through what is in there, and bursts on the far field behind it (a `Veld` with
+`solid` off). Walls under another name stop it in the air.
 
 A ball that comes within `reach` metres of `ear()` strikes what is in group
 `balbel`, such as `Etensbel` and `Praatvat`: every peer calls its `strike()`.
@@ -1280,7 +1287,7 @@ Modules set up and start in the order they have in the ruleset scene.
 | Service | Provided by | Offers |
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
-| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `set_traits(peer, traits)` (level, face, hat: what a doll shows), `mirror_local(on)` (the local figure faces its own camera), `gesture(peer, name)`, `set_local_zoom(times)`, `local_zoom()` |
+| `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `set_traits(peer, traits)` (level, face, hat: what a doll shows), `mirror_local(on)` (the local figure faces its own camera), `gesture(peer, name)`, `send_mind(mind)`, `call_mind_back(mind)`, `mind_away()`, `mind_board()`, `set_local_zoom(times)`, `local_zoom()` |
 | `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `ball_mass(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`, `deflect_ball(id, velocity)` (a spirit turns it; the stroke goes on), `ball_in_play(id)`, `ball_flown(id)` and `ball_rolled(id)` (metres since the stroke), `ball_speed(id)` (m/s, as this peer saw it), `set_heat(id, heat)`, `ball_heat(id)`. A struck ball is live until it first touches something solid. |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
 | `stroke` | slag | `kinds()`, `kind_ids()`, `current_kind()`, `current_label()`, `select(id)`, `cooldown()`, `charge()`, `cancel()`, `request_strike(kind, power)` (false while it recovers), `predict(kind, power)`, `boost(ball)` (on the host: what the stroke makes of that ball's hit now) |
@@ -1326,6 +1333,8 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `waves` | golven or bestorming | `phase()`, `wave()`, `preview()`, `lives()`, `lives_max()`, `targets()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `begin(kind, aim)` and `draw(kind, from, aim, lift)` (a drawn kind: where it begins, and drawn out from there), `placing()` (what the ghost shows now), `hand_keys()`, `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
+| `ascent` | uittreding | `state()`, `throw_bolt(dir)` |
+| `planes` | vlieger | `state()`, `wait(tower)`, `sling(tower)`, `steer(yaw, pitch)`, `shoot()` |
 | `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, that in words and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `run()`, `request_run()`, `request_start(chapter)`, `request_return()`, `difficulties()`, `request_difficulty(id)`, `hardness()`, `request_cancel()` |
 | `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the rest, whether it is a lull or a run-up, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `set_rest(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)`, and for drawing the music `set_score(on)`, `score()` (the notes of the bar that plays), `heard()` (bars since the start). For talk, see "The orchestra talks": `say(text, stem, options)`, `hush(praat)`, `stems()`, `moods()` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
@@ -1334,7 +1343,8 @@ The modules meet on the bus: `mob.spawned`, `mob.hit`,
 `mob.struck` (a ball hit it: which stroke, how far flown and rolled), `mob.died`,
 `mob.leaked`, `mob.pushed`, `mob.impact`, `waves.phase`, `waves.cleared`, `waves.lost`,
 `match.reset`, `tower.built`, `tower.ready`, `tower.fired`, `tower.sold`,
-`structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `hat.changed`, `progress.levelup`,
+`tower.shoved`, `kolver.pushed`, `mind.left`, `mind.back`, `plane.launched`, `plane.crashed`,
+`plane.out`, `plane.ready`, `structure.built`, `structure.removed`, `structure.grabbed`, `structure.released`, `structure.launched`, `treasury.changed`, `treasury.picked`, `class.changed`, `hat.changed`, `progress.levelup`,
 `progress.unlocked`, `mods.changed`, `buildmenu.opened`, `buildmenu.closed`,
 `campaign.story`, `campaign.countdown`, `campaign.changed`,
 `campaign.denied`, `music.bar` (at every bar line, with the state of the
@@ -1378,6 +1388,14 @@ lists of kinds, sorts them into its groups by `category` and calls `select`.
 A kind whose category no group has is listed under the rest group, with a
 warning in the log. Without bouwmenu nothing can be chosen by hand; without
 towers or structures the build wheel shows what is left.
+
+**A mind that leaves.** `kolvers.send_mind(mind)` takes the camera and the hands of
+the local player away from the kolver and gives them to any object with `gaze()`
+(where the view is) and `look(turn)` (what the mouse turned). The body kneels and
+stays where it is until `call_mind_back`, a daze or a new match. What the screen
+shows of it, a title, shots, time and keys, comes from `board()` of the mind;
+`modules/scherm/geestblad.tscn` draws it for any mind. Uittreding and the Vlieger
+both use it, and a next one (a spyglass, a gun on rails) needs nothing else.
 
 `world.blast` shows the pattern for anything that touches several systems:
 knal owns no bodies. It announces the blast, and each module moves what it has
@@ -1772,7 +1790,8 @@ expectations follow the scenes' numbers, so tuning does not break them.
   `bouwmenu_module.gd`, `ambachten_module.gd`, `aanwas_module.gd`,
   `aanwas_boog_module.gd`, `web_module.gd`, `aanvoer_module.gd`,
   `bestorming_module.gd`, `streken_module.gd`, `kunsten_module.gd`,
-  `parcours_module.gd` and `effecten_module.gd`.
+  `parcours_module.gd`, `stoot_module.gd`, `uittreding_module.gd`,
+  `vlieger_module.gd` and `effecten_module.gd`.
 - `scherm_nep.gd`: the screens through every state, with stand-ins; in a window
   it also takes pictures.
 - `gildetafel_module.gd`: where the book opens.
@@ -1794,6 +1813,8 @@ Over the network:
 
 - `geesten_net.slarp`, `golven_net.slarp`, `torens_net.slarp`, `bouwsels_net.slarp` and
   `aanwas_net.slarp` run a host, a client and a late joiner for one module each.
+- `stoot_net.slarp`, `uittreding_net.slarp` and `vlieger_net.slarp`: who is pushed,
+  whose mind is out, and where a plane flies and bursts, the same on every peer.
 - `ritten_net.slarp` has a host and a client that each must see the other's grab,
   release and launch.
 - `hoeden_net.slarp` has a host, a client and one that joins when the client has

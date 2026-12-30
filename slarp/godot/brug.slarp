@@ -272,27 +272,31 @@
 
   ; They keep the code of a method small: the compiler has room for so many names,
   ; numbers and lists, and what a macro works out on the way counts too.
+  ; So the types that most methods have come first: each comparison takes room.
   (defndynamic kind [type]
-    (cond (= type 'Floats) 33 (= type 'Int) 2 (= type 'Float64) 3 (= type 'Unit) 0 (= type 'Bool) 1 (= type 'Vector3) 9
+    (cond (= type 'Int) 2 (= type 'Floats) 33 (= type 'Unit) 0 (= type 'Float64) 3 (= type 'Bool) 1 (= type 'Vector3) 9
           (= type 'Text) 4 (= type 'Bytes) 29 (= type 'Int32) 2
           (macro-error "a method takes and gives Bool, Int, Int32, Float64, Vector3, Floats and Bytes, and gives Text")))
   ; The types it takes in one number, three bits each, the first one lowest.
   (defndynamic code [types]
     (if (empty? types)
       0
-      (if (> (length types) 20)
-        (macro-error "a method takes twenty arguments at most")
-        (let [type (car types)]
-          (+ (cond (= type 'Int32) 7 (= type 'Vector3) 4 (= type 'Floats) 5 (= type 'Bytes) 6 (= type 'Text) (macro-error "a method cannot take Text") (kind type))
-             (* 8 (code (cdr types))))))))
+      (let [type (car types)]
+        (+ (cond (= type 'Int) 2 (= type 'Float64) 3 (= type 'Floats) 5 (= type 'Vector3) 4 (= type 'Int32) 7 (= type 'Bytes) 6
+                 (= type 'Text) (macro-error "a method cannot take Text") (kind type))
+           (* 8 (code (cdr types)))))))
   (defndynamic passed [types i]
-    (cond (empty? types) '()
-          (= (car types) 'Floats) (cons `(floats args %i) (cons `(floats-long args %i) (passed (cdr types) (+ i 1))))
-          (= (car types) 'Vector3) (append `((axis args %i 0) (axis args %i 1) (axis args %i 2)) (passed (cdr types) (+ i 1)))
-          (= (car types) 'Bytes) (cons `(bytes args %i) (cons `(bytes-long args %i) (passed (cdr types) (+ i 1))))
-          (cons `(%(Symbol.concat 'as- (car types)) args %i) (passed (cdr types) (+ i 1)))))
+    (if (empty? types)
+      '()
+      (let [type (car types) more (passed (cdr types) (+ i 1))]
+        (cond (= type 'Int) (cons `(as-Int args %i) more)
+              (= type 'Float64) (cons `(as-Float64 args %i) more)
+              (= type 'Floats) (cons `(floats args %i) (cons `(floats-long args %i) more))
+              (= type 'Vector3) (append `((axis args %i 0) (axis args %i 1) (axis args %i 2)) more)
+              (= type 'Bytes) (cons `(bytes args %i) (cons `(bytes-long args %i) more))
+              (cons `(%(Symbol.concat 'as- type) args %i) more)))))
   (defndynamic adapter [class T name f takes gives]
-    (let [here (Symbol.concat 'call- name) value `(%f (own self) %@(passed takes 0))]
+    (let [here (Symbol.concat 'call- name) value `(%f (own self) %@(if (> (length takes) 20) (macro-error "a method takes twenty arguments at most") (passed takes 0)))]
       `(do (defn %here [data self args count result error]
              (when (right? data args count %(code takes) result error)
                %(if (= gives 'Unit) value `(%(Symbol.concat 'give- gives) result %value))))

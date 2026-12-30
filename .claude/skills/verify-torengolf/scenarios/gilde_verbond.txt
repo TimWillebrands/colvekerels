@@ -1,0 +1,68 @@
+# The guild's tree: a fusion (donderbus) is shut until both its spirits are bound,
+# the arrow and the fire. The team has four points, exactly what that costs. The
+# rival heavy guild (blijde) falls away with it; the other base towers stay for sale.
+# args: --ruleset=res://tests/gildespel.tscn --level=res://tests/oefenbaan.tscn
+wait 3
+tap 1                       # choose Mepper
+wait 1
+tap TAB
+wait 0.6
+tap 2                       # the guild's leaf
+wait 0.8
+state begin
+expect begin book_open == true
+expect begin team_points == 4
+expect begin guild_bought == ""
+expect begin guild_available has windmolen
+expect begin guild_available has ijspegeltoren
+expect begin guild_available has vuurbaak
+shot 01_boom
+point gilde donderbus       # shut: "2 van 3 nodig", and which are missing
+wait 0.4
+shot 02_op_slot
+click left
+wait 0.5
+state op_slot
+expect op_slot team_points == 4
+expect op_slot guild_bought == ""
+point gilde vuurbaak
+click left
+wait 0.6
+state vuur
+expect vuur guild_bought == vuurbaak
+expect vuur team_points == 3
+expect vuur guild_available has windmolen     # the spirits do not shut each other out
+expect vuur guild_closed == ""
+point gilde donderbus
+wait 0.4
+shot 03_half                # one of the two: the line names the other
+point 800 60                # the pointer off the tree, so that the keys point
+tap LEFT                    # the first node for sale: Weerhaken
+wait 0.3
+tap ENTER
+wait 0.6
+state pijl
+expect pijl guild_bought == weerhaken,vuurbaak      # in the order of the tree
+expect pijl guild_available has donderbus
+expect pijl guild_closed == snelle_pezen
+point gilde donderbus
+wait 0.4
+shot 04_open
+click left
+wait 0.6
+state verbond
+expect verbond guild_bought has donderbus
+expect verbond team_points == 0
+expect verbond guild_closed has blijde
+point gilde blijde
+wait 0.4
+shot 05_rivaal              # struck through: the guild chose the other
+tap ESC
+wait 6                      # until the banner has gone
+down Q                      # and it can be built
+look 0 -150
+wait 0.4
+shot 06_bouwwiel
+up Q
+wait 0.3
+quit

@@ -1,0 +1,93 @@
+# Proefbaan: the mind leaves at the top of a boogslag. The points of the range are spent
+# at the guild table, on the way to Uittreding in De Hoge Boog; then a full lob over the
+# dummies: the view goes up to the ball and looks down, and the left button throws small
+# bolts until there are none left. The second time the right button brings it home.
+# args: --ruleset=proefbaan
+wait 3
+click left
+wait 0.5
+state begin
+expect begin ascent_taught == false
+expect begin mind == ""
+expect begin mind_panel == false
+walkto 5.4 -4.2
+until book_open == true 3    # the table opens the book by itself
+wait 0.6
+state boek
+expect boek book_open == true
+point web aanloop
+click left
+wait 0.3
+point web dwars_erdoor
+click left
+wait 0.3
+point web gloeiende_moker
+click left
+wait 0.3
+point web hoog_in_de_bol
+click left
+wait 0.3
+point web uittreding
+wait 0.3
+shot 01_web                 # the heading of the section, and what the node says
+click left
+wait 0.5
+state geleerd
+expect geleerd ascent_taught == true
+expect geleerd points < boek.points
+tap ESC
+wait 1
+walkto 0 -5
+tap 2
+wait 0.3
+face 0 -32
+look 0 -120                 # up: a high lob
+state klaar
+expect klaar stroke == boog
+shot 02_klaar               # the hand panel says that the mind is rested
+mouse left down
+until stroke_charge >= 0.75 5
+mouse left up
+until mind == Uittreding 6
+wait 0.12
+shot 03_vertrek
+wait 0.45
+state boven
+expect boven mind_panel == true
+expect boven mind_shots == 8
+expect boven camera_y > 7
+expect boven camera_pitch < -45
+shot 04_boven               # from above, looking down at the range
+look 0 95                   # the mouse looks about up there: down on the dummies
+wait 0.2
+mouse left down
+wait 0.7
+shot 05_schichten
+wait 0.5
+shot 06_schichten
+until mind_shots == 0 5
+mouse left up
+wait 0.25
+shot 07_laatste
+until mind == "" 4
+wait 0.4
+state terug
+expect terug mind_panel == false
+expect terug impacts >= 8
+expect terug range_damage > 0
+expect terug ascent_rest > 5
+expect terug strokes == 1   # the button that threw the bolts swung no club
+shot 08_terug               # and now it has to rest
+until ascent_rest == 0 20
+mouse left down
+until stroke_charge >= 0.75 5
+mouse left up
+until mind == Uittreding 6
+wait 0.6
+state weer
+click right
+wait 0.4
+state thuis
+expect thuis mind == ""
+expect thuis blast_charges == weer.blast_charges     # the right button blew nothing up
+quit

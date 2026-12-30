@@ -37,6 +37,11 @@ extends "res://core/loper.gd"
 ## carry(state, delta) -> {pos, vel, done}, asked once per tick. The kolver moves
 ## to `pos` and stops at solid things; being blocked or `done` lets go of it with
 ## `vel`. While carried it is in the air.
+##
+## A mind (the local player's own, on its way as a spirit or in a plane) can leave
+## the body: anything with gaze() -> Transform3D, where the camera is then and what
+## it looks at, and look(turn), which gets the mouse. The body stays behind on its
+## knees: it can be pushed, but nobody steers it. See `mind`.
 
 const Context = preload("res://core/context.gd")
 const Net = preload("res://core/net/net.gd")
@@ -82,6 +87,9 @@ class Tuning:
 	var bog_jump := 1.0
 	## Share of horizontal speed kept when landing in the bog.
 	var bog_landing_keep := 1.0
+	## Share of its hold on the ground that a kolver has who was pushed off
+	## balance.
+	var reel_grip := 0.15
 
 @export var config: KolverLoop
 
@@ -124,6 +132,10 @@ var in_bog := false
 var move_dir := Vector3.ZERO
 ## What carries the kolver now, or null.
 var carrier: Object
+## Local: what the player looks through instead of the eyes of the kolver, or null.
+var mind: Object
+## Seconds the view takes to a mind that left, and back.
+var mind_seconds := 0.35
 ## Local: jumped in the air just now, from where it still is.
 signal air_jumped
 ## Newest known, on any peer.
@@ -131,6 +143,9 @@ var crouched := false
 
 var _state: Dictionary = {}       # what the core gave at the last tick, by name
 var _push := Vector3.ZERO         # velocity from outside, for the next tick
+var _reel := 0.0                  # seconds that push takes its footing away
+var _away := 0.0                  # how far the view is on its way to the mind, 0 to 1
+var _gaze := Transform3D.IDENTITY # what the mind saw last
 var _view: Blik
 var _camera: Kijker
 var _rig: Node3D
@@ -264,17 +279,20 @@ func in_bog_now() -> bool:
 
 ## Local: add velocity from outside, such as a blast. With `cancel_fall` a
 ## downward speed is zeroed first, so a launch throws as high however fast
-## the kolver came down.
-func launch(velocity_change: Vector3, cancel_fall: bool = false) -> void:
+## the kolver came down. With `reel` it loses its footing for that many seconds
+## on the ground, and slides on. Who is carried feels nothing of it, also not later.
+func launch(velocity_change: Vector3, cancel_fall: bool = false, reel: float = 0.0) -> void:
 	if cancel_fall and velocity.y < 0.0:
 		velocity.y = 0.0
 	_push += velocity_change
+	_reel = maxf(_reel, reel)
 
 
 ## Puts it somewhere else at once.
 func teleport(to: Transform3D) -> void:
 	global_transform = to
 	_push = Vector3.ZERO
+	_reel = 0.0
 
 
 ## Local: how fast it runs now, with its bonuses and the bog, in metres per second.
@@ -332,7 +350,7 @@ func known_position() -> Vector3:
 func _physics_process(delta: float) -> void:
 	if not is_local or brain == null:
 		return
-	var wish: Dictionary = brain.sample()
+	var wish: Dictionary = brain.sample() if mind == null else {"crouch": on_floor()}
 	yaw = brain.yaw
 	pitch = brain.pitch
 	basis = Basis(Vector3.UP, yaw)
@@ -351,10 +369,11 @@ func _walk(wish: Dictionary, delta: float) -> void:
 	var row: PackedFloat64Array = core.walk(rules, _stand(), Kern.row({
 		"aside": move.x, "ahead": move.y, "yaw": yaw, "jump": wish.get("jump", false),
 		"crouch": wish.get("crouch", false), "sprint": wish.get("sprint", false),
-		"push_x": _push.x, "push_y": _push.y, "push_z": _push.z, "dt": delta,
+		"push_x": _push.x, "push_y": _push.y, "push_z": _push.z, "reel": _reel, "dt": delta,
 	}, core.wish_names()))
 	var told := Kern.read(core.told_names(), row, _state.size())
 	_push = Vector3.ZERO
+	_reel = 0.0
 	move_dir = Vector3(told["wish_x"], 0.0, told["wish_z"])
 	if told["air_jumped"] > 0.0:
 		air_jumped.emit()
@@ -368,6 +387,8 @@ func _walk(wish: Dictionary, delta: float) -> void:
 
 ## One tick in the hands of the carrier.
 func _ride(wish: Dictionary, delta: float) -> void:
+	_push = Vector3.ZERO
+	_reel = 0.0
 	var answer: Variant = null
 	if is_instance_valid(carrier) and carrier.has_method(&"carry"):
 		answer = carrier.call(&"carry", {
@@ -464,6 +485,16 @@ func _process(delta: float) -> void:
 		_view.ease_crouch(crouched, delta)
 		_camera.pitch = brain.pitch
 		_camera.place(_view.eyes(share), global_rotation.y)
+		_follow_mind(delta)
+
+
+## The view goes along with a mind that left, and comes back without it.
+func _follow_mind(delta: float) -> void:
+	if is_instance_valid(mind):
+		_gaze = mind.call(&"gaze")
+	_away = move_toward(_away, 1.0 if mind != null else 0.0, delta / maxf(mind_seconds, 0.001))
+	if _away > 0.0:
+		_camera.visit(_gaze, smoothstep(0.0, 1.0, _away))
 
 
 ## Tell the figure how the kolver moves, in the kolver's own frame.

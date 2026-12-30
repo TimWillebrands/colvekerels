@@ -1,0 +1,147 @@
+; At the top of a high stroke the mind of who struck it leaves the body, hangs there
+; for a few seconds and throws bolts down. The head of modules/uittreding/uittreding.gd
+; explains the rules of the game.
+;
+; Three things are counted: the balls that still climb, who is out, and how many
+; bolts they have left and how soon the next may go. A player's own peer asks for
+; every bolt; the host counts here whether there is one.
+(include "../basis.slarp")
+
+(defmodule Uittreding
+  (use Basis)
+  (private of of! rule nothing LEAST-HOVER out-at forget-balls!)
+
+  ; Exports of uittreding.gd with the same names. Metres, seconds, degrees.
+  (defrow Rules least_height hover_seconds bolts bolt_pause early_seconds late_seconds bolt_speed highest_deg)
+  ; Bonuses of a player: keys of service "mods", the _ for the dot.
+  (defrow Bonus boog_uittreding boog_schichten boog_tempo boog_zweven boog_knal)
+  ; A ball, and how fast it goes up now.
+  (defrow Flying id x y z climb)
+  ; Somebody goes out: where to, for how long, with how many bolts, how long between
+  ; two of them, and how hard each hits (1: as its kind says).
+  (defrow Leave peer x y z seconds bolts pause worth)
+  ; A bolt that may go: from where, its velocity, how hard it hits, how many are left
+  ; after it, and whether it was the first of this time out.
+  (defrow Bolt x y z vx vy vz worth left first)
+
+  (deftype Climb [ball Int peer Int from Float64 bonus Bonus])   ; from: how high it lay when struck
+  (deftype Out [peer Int at Vec left Float64 wait Float64 pause Float64 worth Float64 bolts Int fresh Bool])
+  (list-of Climbs Climb) (list-of Outs Out)
+  (deftype Minds [rules Rules climbs (Ptr Climbs.List) outs (Ptr Outs.List) said (Ptr Numbers.List)])
+
+  (defmacro of [w f] `@(%(Symbol.concat 'Minds. f) %w))
+  (defmacro of! [w f x] `(%(Symbol.concat 'Minds.set- f '!) %w %x))
+  (defmacro rule [w f] `@(%(Symbol.concat 'Rules. f) (Minds.rules %w)))
+
+  (def nothing (static Float64 8))
+  (sig create (Fn [] (Ptr Minds)))
+  (defn create []
+    (let [p (buffer Minds 1)]
+      (do (Pointer.set! p 0 (Minds.init (Rules.read nothing) (Climbs.make 8) (Outs.make 4) (Numbers.make 16))) p)))
+  (sig destroy (Fn [(Ptr Minds)] Unit))
+  (defn destroy [p]
+    (let [minds (Pointer.get p 0) w &minds]
+      (do (Climbs.free (of w climbs)) (Outs.free (of w outs)) (Numbers.free (of w said)) (release p))))
+
+  (sig rule-names (Fn [(Ref Minds)] (Ptr Byte)))
+  (defn rule-names [w] (Rules.names))
+  (sig set-rules! (Fn [(Ref Minds) (Ptr Float64) Int] Bool))
+  (defn set-rules! [w row count] (if (= count (Rules.field-count)) (do (of! w rules (Rules.read row)) true) false))
+  (sig bonus-names (Fn [(Ref Minds)] (Ptr Byte)))
+  (defn bonus-names [w] (Bonus.names))
+  (sig flying-names (Fn [(Ref Minds)] (Ptr Byte)))
+  (defn flying-names [w] (Flying.names))
+  (sig leave-names (Fn [(Ref Minds)] (Ptr Byte)))
+  (defn leave-names [w] (Leave.names))
+  (sig bolt-names (Fn [(Ref Minds)] (Ptr Byte)))
+  (defn bolt-names [w] (Bolt.names))
+
+  (sig out-at (Fn [(Ref Minds) Int] Int))
+  (defn out-at [w peer] (Outs.find (of w outs) peer))
+  (sig out? (Fn [(Ref Minds) Int] Bool))
+  (defn out? [w peer] (>= (out-at w peer) 0))
+
+  ; --- the ball that takes a mind along ---------------------------------------
+
+  ; Somebody struck a ball high, from this height. False when it takes nobody along:
+  ; they never learned it, or are out already.
+  (sig struck! (Fn [(Ref Minds) Int Int Float64 (Ptr Float64) Int] Bool))
+  (defn struck! [w ball peer from row count]
+    (if (or (/= count (Bonus.field-count)) (out? w peer)) false
+      (let [bonus (Bonus.read row) l (of w climbs) at (Climbs.find l ball) taught (>= @(Bonus.boog_uittreding &bonus) 1.0) climb (Climb.init ball peer from bonus)]
+        (do (when (>= at 0) (Climbs.cut! l at))
+            (when taught (Climbs.push! l climb))
+            taught))))
+  (sig forget-balls! (Fn [(Ref Minds) Int] Unit))
+  (defn forget-balls! [w peer]
+    (let [l (of w climbs) i (- (Climbs.length l) 1)]
+      (while (>= i 0) (do (let [c (Climbs.at l i)] (when (= @(Climb.peer &c) peer) (Climbs.cut! l i))) (set! i (- i 1))))))
+
+  (def LEAST-HOVER 0.25)                        ; however bad the bonus, a look round
+  ; A ball no longer climbs: its player goes out there, if that is high enough.
+  (sig leave! (Fn [(Ref Minds) (Ref Climb) (Ref Vec)] Unit))
+  (defn leave! [w climb top]
+    (when (>= (- @(Vec.y top) @(Climb.from climb)) (rule w least_height))
+      (let [b (Climb.bonus climb) peer @(Climb.peer climb) l (of w said)
+            seconds (* (rule w hover_seconds) (max (+ 1.0 @(Bonus.boog_zweven b)) LEAST-HOVER))
+            bolts (Int.max (+ (rounded (rule w bolts)) (rounded @(Bonus.boog_schichten b))) 0)
+            pause (/ (rule w bolt_pause) (max (+ 1.0 @(Bonus.boog_tempo b)) 0.25)) worth (max (+ 1.0 @(Bonus.boog_knal b)) 0.0)]
+        (do (forget-balls! w peer)
+            (Outs.push! (of w outs) (Out.init peer @top seconds 0.0 pause worth bolts true))
+            (Numbers.push! l (cast Float64 peer)) (say-vec! l top) (Numbers.push! l seconds) (Numbers.push! l (cast Float64 bolts))
+            (Numbers.push! l pause) (Numbers.push! l worth)))))
+
+  ; A tick, with every ball in the air. Gives a Leave for each mind that goes out now.
+  ; A ball that is not among them any more takes nobody along.
+  (sig step! (Fn [(Ref Minds) (Ptr Float64) Int Float64] (Ptr Numbers.List)))
+  (defn step! [w balls count dt]
+    (let [wide (Flying.field-count) many (/ count wide) climbs (of w climbs) outs (of w outs) i (- (Climbs.length climbs) 1)]
+      (do (Numbers.clear! (of w said))
+          (while (>= i 0)
+            ; Somebody who goes out loses their other balls: fewer may be left.
+            (do (when (< i (Climbs.length climbs))
+                  (let [climb (Climbs.at climbs i) up false there false top (origin)]
+                    (do (for [n 0 many]
+                          (let [ball (Flying.read (Pointer.add balls (* n wide)))]
+                            (when (= (cast Int @(Flying.id &ball)) @(Climb.ball &climb))
+                              (do (set! there true) (set! up (> @(Flying.climb &ball) 0.0)) (set! top (vec @(Flying.x &ball) @(Flying.y &ball) @(Flying.z &ball)))))))
+                        (unless up (do (Climbs.cut! climbs i) (when there (leave! w &climb &top)))))))
+                (set! i (- i 1))))
+          (set! i (- (Outs.length outs) 1))
+          (while (>= i 0)
+            (do (let [o (Outs.at outs i) left (- @(Out.left &o) dt)]
+                  (if (< left (- 0.0 (rule w late_seconds))) (Outs.cut! outs i)
+                    (do (Out.set-left! &o left) (Out.set-wait! &o (max (- @(Out.wait &o) dt) 0.0)) (Outs.put! outs i o))))
+                (set! i (- i 1))))
+          (of w said))))
+
+  ; --- out there ----------------------------------------------------------------
+
+  ; Where a bolt goes for who looks that way: down, never above `highest_deg`.
+  (sig aimed (Fn [(Ref Minds) (Ref Vec)] Vec))
+  (defn aimed [w way]
+    (let [look (heading way) high (radians (rule w highest_deg)) most (sin high) level (flat &look) long (magnitude &level)]
+      (cond (< (magnitude way) 0.0001) (vec 0.0 -1.0 0.0)
+            (or (<= @(Vec.y &look) most) (< long 0.0001)) look
+            (raised &(times &level (/ (cos high) long)) most))))
+  ; This player throws a bolt that way. Nothing when they cannot: not out, none left, or
+  ; too soon after the last. It may come `early_seconds` too soon, for the way here takes
+  ; longer one time than another; the next one then waits that much longer.
+  (sig throw! (Fn [(Ref Minds) Int Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn throw! [w peer x y z]
+    (let [l (of w said) at (out-at w peer)]
+      (do (Numbers.clear! l)
+          (when (>= at 0)
+            (let [o (Outs.at (of w outs) at) way (aimed w &(vec x y z)) from (plus (Out.at &o) &(times &way 0.6)) fresh @(Out.fresh &o)]
+              (when (and (> @(Out.bolts &o) 0) (<= @(Out.wait &o) (rule w early_seconds)))
+                (do (Out.set-bolts! &o (- @(Out.bolts &o) 1)) (Out.set-wait! &o (+ @(Out.wait &o) @(Out.pause &o))) (Out.set-fresh! &o false)
+                    (Outs.put! (of w outs) at o)
+                    (say-vec! l &from) (say-vec! l &(times &way (rule w bolt_speed)))
+                    (Numbers.push! l @(Out.worth &o)) (Numbers.push! l (cast Float64 @(Out.bolts &o))) (Numbers.push! l (if fresh 1.0 0.0))))))
+          l)))
+  ; Back in the body.
+  (sig back! (Fn [(Ref Minds) Int] Unit))
+  (defn back! [w peer] (do (forget-balls! w peer) (let [at (out-at w peer)] (when (>= at 0) (Outs.cut! (of w outs) at)))))
+  ; Everybody is back, and no ball climbs.
+  (sig reset! (Fn [(Ref Minds)] Unit))
+  (defn reset! [w] (do (Climbs.clear! (of w climbs)) (Outs.clear! (of w outs)))))

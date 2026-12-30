@@ -14,12 +14,14 @@ extends "res://core/module.gd"
 ## each for a point, never another class's start; what they give reaches the
 ## mods and really makes the kolver faster and jump higher. A class change
 ## gives every point back and moves the start. Waves give team points, team
-## nodes respect cost and order and unlock towers, and match.reset puts it
+## nodes respect cost, order, choices and how many of their ways they need, and
+## unlock towers; no node of the guild's tree is out of reach. match.reset puts it
 ## all back but the class's start.
 ## Prints AANWAS PASS or AANWAS FAIL and exits 0 or 1.
 
 const Kolver = preload("res://modules/kolvers/kolver.gd")
 const Layers = preload("res://core/layers.gd")
+const Kern = preload("res://core/kern.gd")
 
 const BASE := Vector3(0.0, 300.0, 0.0)
 
@@ -51,6 +53,7 @@ const KNOWN_KEYS: Array[String] = [
 	"loop.snelheid", "loop.sprong", "loop.raap", "loop.dras", "knal.herladen", "knal.ladingen",
 	"bal.vuur", "bal.vorst", "bal.barn", "slag.ketting", "slag.jacht", "slag.drieling", "ziel.voer",
 	"loop.luchtsprong", "loop.polsstok", "kunst.balrijden", "kunst.meeslag",
+	"boog.uittreding", "boog.schichten", "boog.knal", "boog.tempo", "boog.zweven", "boog.rust",
 	"voer.waarde", "voer.ver", "voer.delen", "voer.gloei", "voer.rondje",
 	"toren.vang", "toren.lading", "toren.nood", "toren.meesterstuk", "molen.tempo",
 ]
@@ -212,52 +215,61 @@ func _run() -> void:
 	_expect("one team point to begin with", progress.team_points() == 1, progress.team_points())
 	_expect("windmolen locked", not progress.unlocked("windmolen"), progress.unlocked("windmolen"))
 	_expect("pijltoren open", progress.unlocked("pijltoren"), progress.unlocked("pijltoren"))
-	progress.request_team_node("stormwieken")
-	await _ticks(2)
+	await _buy(progress, "stormwieken")
 	_expect("stormwieken needs the windmolen", not _node(progress, "stormwieken")["bought"], progress.team_points())
 	_expect("stormwieken not available", not _node(progress, "stormwieken")["available"], "")
-	progress.request_team_node("windmolen")
-	await _ticks(2)
+	await _buy(progress, "windmolen")
 	_expect("windmolen unlocked", progress.unlocked("windmolen"), progress.team_points())
 	_expect("progress.unlocked told", _unlocked == ["windmolen"], _unlocked)
 	_expect("the point is spent", progress.team_points() == 0, progress.team_points())
-	progress.request_team_node("stormwieken")
-	await _ticks(2)
+	await _buy(progress, "stormwieken")
 	_expect("cannot buy without points", not _node(progress, "stormwieken")["bought"], progress.team_points())
 	for number in 9:
 		ctx.bus.emit(&"waves.cleared", {"wave": number + 1, "of": 9, "flawless": number == 0})
 	await _ticks(2)
 	_expect("a point a wave", progress.team_points() == 9, progress.team_points())
-	_expect("the other two of the choice are closed", _node(progress, "ijspegeltoren")["closed"] and _node(progress, "vuurbaak")["closed"], "")
-	progress.request_team_node("ijspegeltoren")
-	await _ticks(2)
-	_expect("and cannot be bought", not progress.unlocked("ijspegeltoren") and progress.team_points() == 9, progress.team_points())
-	_expect("donderbus waits for an upgrade", not _node(progress, "donderbus")["available"], "")
-	progress.request_team_node("stormwieken")
-	await _ticks(2)
+	_expect("no spirit shuts out another", _node(progress, "ijspegeltoren")["available"] and _node(progress, "vuurbaak")["available"], "")
+	await _buy(progress, "stormwieken")
 	_near("windmill push for everyone", mods.total(me, &"toren.windmolen.kracht"), 0.5)
 	_near("and on the team", mods.total(0, &"toren.windmolen.kracht"), 0.5)
-	_expect("any one upgrade opens the next step", _node(progress, "donderbus")["available"] and _node(progress, "blijde")["available"], "")
-	progress.request_team_node("blijde")
-	await _ticks(2)
-	_expect("blijde for two points", progress.unlocked("blijde") and progress.team_points() == 6, progress.team_points())
-	progress.request_team_node("blijde")
-	await _ticks(2)
-	_expect("cannot buy twice", progress.team_points() == 6, progress.team_points())
+	_expect("the other upgrade of that tower is closed", _node(progress, "brede_wieken")["closed"], "")
+	await _buy(progress, "brede_wieken")
+	_expect("and cannot be bought", not _node(progress, "brede_wieken")["bought"] and progress.team_points() == 8, progress.team_points())
+
+	# A fusion wants both its spirits.
+	_expect("the blijde lacks one of its two", _node(progress, "blijde")["needs"] == 2 and _node(progress, "blijde")["lacks"] == 1, _node(progress, "blijde"))
+	await _buy(progress, "blijde")
+	_expect("so it cannot be bought", not progress.unlocked("blijde") and progress.team_points() == 8, progress.team_points())
+	await _buy(progress, "weerhaken")
+	_expect("with the arrow it opens", _node(progress, "blijde")["available"] and _node(progress, "blijde")["lacks"] == 0, "")
+	await _buy(progress, "blijde")
+	_expect("blijde for two points", progress.unlocked("blijde") and progress.team_points() == 5, progress.team_points())
+	_expect("the heavy guilds are rivals", _node(progress, "donderbus")["closed"], "")
+	await _buy(progress, "blijde")
+	_expect("cannot buy twice", progress.team_points() == 5, progress.team_points())
 
 	# The guild unlocks building pieces the same way, several at once too.
 	_expect("the ways are locked", not progress.unlocked("tokkelbaan") and not progress.unlocked("springplank") and not progress.unlocked("glijbaan"), "")
 	_expect("vlonder open", progress.unlocked("vlonder"), "")
-	progress.request_team_node("glijbanen")
-	await _ticks(2)
+	await _buy(progress, "glijbanen")
 	_expect("one node opens every slide", progress.unlocked("glijbaan") and progress.unlocked("glijbaan_bocht"), progress.team_points())
-	_expect("and closes the other ways", _node(progress, "tokkelbaan")["closed"], "")
-	progress.request_team_node("boenwas")
-	progress.request_team_node("open_gilde")
+	await _buy(progress, "tokkelbaan")
+	_expect("beside another way", progress.unlocked("tokkelbaan") and progress.team_points() == 3, progress.team_points())
+	await _buy(progress, "boenwas")
+	_expect("waaghalzen lacks a second way", _node(progress, "waaghalzen")["lacks"] == 1, "")
+	await _buy(progress, "tokkelhaak")
+	ctx.bus.emit(&"waves.cleared", {"wave": 1, "of": 9, "flawless": false})
 	await _ticks(2)
-	_expect("open gilde opens them after all", progress.unlocked("tokkelbaan") and progress.unlocked("springplank"), progress.team_points())
+	await _buy(progress, "waaghalzen")
+	_near("who combines two ways jumps in the air", mods.total(me, &"loop.luchtsprong"), 1.0)
 	_expect("the whole tree can be drawn: a place for every node",
 			_places(progress.team_nodes()) == (progress.team_nodes() as Array).size(), _places(progress.team_nodes()))
+	_expect("every node of the tree can be reached", _out_of_reach(aanwas.get(&"gildeknopen")).is_empty(), _out_of_reach(aanwas.get(&"gildeknopen")))
+	var greedy: Array = (aanwas.get(&"gildeknopen") as Array).map(func(k: Gildeknoop) -> Gildeknoop: return k.duplicate())
+	for knoop: Gildeknoop in greedy:
+		if knoop.id == "blijde":
+			knoop.needs = 3
+	_expect("a node that asks more than its choices leave is found", _out_of_reach(greedy) == ["blijde"], _out_of_reach(greedy))
 
 	# Starting over keeps the class and its start, nothing else.
 	ctx.bus.emit(&"match.reset", {})
@@ -427,6 +439,59 @@ func _same_mods(what: String, found: Dictionary, wanted: Dictionary) -> void:
 	for key: String in wanted:
 		good = good and absf(float(found.get(key, -99.0)) - float(wanted[key])) < 0.001
 	_expect(what, good, "%s, wanted %s" % [found, wanted])
+
+
+func _buy(progress: Object, id: String) -> void:
+	progress.request_team_node(id)
+	await _ticks(2)
+
+
+## The guild nodes that no team could ever buy, however many points it had: those
+## that name a node that is not there, or need more than the choices leave them. The
+## core buys, for every way the choices can go, all it can.
+func _out_of_reach(tree: Array) -> Array[String]:
+	var number := {}
+	var choices := {}  # keuze -> the numbers of its nodes
+	for knoop: Gildeknoop in tree:
+		number[knoop.id] = number.size() + 1
+		if knoop.keuze != "":
+			choices[knoop.keuze] = choices.get(knoop.keuze, []) + [number[knoop.id]]
+	var nodes := PackedFloat64Array()
+	var ways := PackedFloat64Array()
+	for knoop: Gildeknoop in tree:
+		nodes.append_array([number[knoop.id], knoop.cost, choices.keys().find(knoop.keuze) + 1, knoop.needs])
+		var named := {}
+		for other in PackedStringArray([knoop.requires]) + knoop.requires_any:
+			if other != "" and not named.has(other):
+				named[other] = true
+				ways.append_array([number[knoop.id], number.get(other, 0)])
+	var core := Kern.make(&"SlarpGrowth")
+	core.set_guild(nodes, ways, PackedFloat64Array())
+	var routes: Array = [[]]  # each: the numbers it passes over
+	for word: String in choices:
+		var longer: Array = []
+		for route: Array in routes:
+			for kept: int in choices[word]:
+				longer.append(route + choices[word].filter(func(n: int) -> bool: return n != kept))
+		routes = longer
+	var reached := {}
+	for route: Array in routes:
+		var team := PackedFloat64Array([1000.0, 0.0])
+		var before := -1
+		while team.size() != before:
+			before = team.size()
+			for id: int in number.values():
+				if not route.has(id):
+					core.receive_team(team)
+					var bought: PackedFloat64Array = core.buy(id)
+					if not bought.is_empty():
+						team = bought
+						reached[id] = true
+	var out: Array[String] = []
+	for id: String in number:
+		if not reached.has(number[id]):
+			out.append(id)
+	return out
 
 
 func _node(progress: Object, id: String) -> Dictionary:

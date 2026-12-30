@@ -91,9 +91,32 @@ rebound = 0.6
 preview_length = 25.0
 preview_dot = 0.04
 
+[sub_resource type="Resource" id="Resource_schicht"]
+resource_name = "Schicht"
+script = ExtResource("2_aklgq")
+id = "schicht"
+label = "Schicht"
+hint = "Wat je geest omlaag gooit bij Uittreding. Knalt waar hij neerkomt."
+by_hand = false
+damage = 0.5
+rebound = 0.1
+impact = 1.0
+impact_size = 0.55
+
+[sub_resource type="Resource" id="Resource_hagel"]
+resource_name = "Hagel"
+script = ExtResource("2_aklgq")
+id = "hagel"
+label = "Hagel"
+hint = "Wat de pijp van de Vlieger schiet."
+by_hand = false
+damage = 2.0
+pass_resistance = 6.0
+rebound = 0.1
+
 [node name="slag" type="Node3D" unique_id=1324162660]
 script = ExtResource("1_vi8wk")
-soorten = Array[ExtResource("2_aklgq")]([SubResource("Resource_wotrj"), SubResource("Resource_p3tp8"), SubResource("Resource_7gr35"), SubResource("Resource_ratel")])
+soorten = Array[ExtResource("2_aklgq")]([SubResource("Resource_wotrj"), SubResource("Resource_p3tp8"), SubResource("Resource_7gr35"), SubResource("Resource_ratel"), SubResource("Resource_schicht"), SubResource("Resource_hagel")])
 
 [node name="Scherm" type="CanvasLayer" parent="." unique_id=1593365334]
 
