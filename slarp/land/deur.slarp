@@ -1,0 +1,33 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "land.slarp")
+(include "vorm.slarp")
+
+; The ground of a level, used by bouwdoos/veld.gd.
+(Brug.class SlarpLand Land.Field Land.create Land.destroy
+  (rule_names Land.rule-names [] Text)
+  (lay_out Land.lay-out! [Int Int Floats] Bool)
+  ; what lies in it
+  (lay Land.lay! [Int Floats Floats Bytes Float64] Bool)
+  (per_metre Land.per-metre [] Int)
+  (road_names Land.road-names [] Text)
+  (add_road Land.add-road! [Floats Float64 Bytes Floats] Bool)
+  (water_names Land.water-names [] Text)
+  (add_water Land.add-water! [Floats Float64 Bytes] Bool)
+  (settle Land.settle! [] Unit)
+  ; questions
+  (rise_of Land.rise-of [Int] Floats)
+  (height_at Land.height-at [Float64 Float64] Float64)
+  (height_map Land.height-map [Int Int Float64] Bytes)
+  (blocks Land.blocks [] Int)
+  (vertices Land.vertices [Int] Bytes)
+  (normals Land.normals [Int] Bytes)
+  (colours Land.colours [Int] Bytes)
+  (triangles Land.triangles [Int] Bytes))
+
+; One shape of the land on its own, used by bouwdoos/landvorm.gd.
+(Brug.class SlarpForm Vorm.Lone Vorm.create Vorm.destroy
+  (place_names Vorm.place-names [] Text)
+  (form_names Vorm.form-names [Int] Text)
+  (shape Vorm.shape! [Int Floats Floats Bytes Float64] Bool)
+  (stands Vorm.stands? [Vector3 Float64] Bool))

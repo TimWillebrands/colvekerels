@@ -906,14 +906,8 @@ addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
-slarp/       the core, rules written in Slarp: geesten/ the spirits, regie/
-			 the match directors, torens/ the towers, aanvoer/ the supply,
-			 land/ the ground, natuur/ the physics, ballen/ the balls,
-			 kolver/ how a kolver moves and what carries it, slag/ the strokes,
-			 streken/ the tricks, bouwsels/ the pieces to build with,
-			 aanwas/ growth, schatkist/ the purse, parcours/ the race,
-			 muziek/ the conductor, babbel/ how a text is said, pers/
-			 unpacks the instruments, godot/ the bridge
+slarp/       the core, rules written in Slarp, a folder per part; kern.md
+			 has the table
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
@@ -1220,19 +1214,20 @@ authority over: kolvers launches the local kolver, ballen pushes the balls.
 ## The Slarp core
 
 The rules of the game move to Slarp, one system at a time. [kern.md](kern.md) has
-the principles: what belongs in the core, how it talks to Godot and what moves
-next, and lists what is in it so far.
+the principles: what belongs in the core, how it talks to Godot and what a new
+feature may touch. It also has [the table](kern.md#what-is-in-it) of all parts.
 
-- Most folders in `slarp/` hold the rules of the module or modules of that name;
-  the list is under [Layout](#layout). They take and give numbers and use nothing
-  of Godot, so they also compile to WebAssembly.
+- Most folders in `slarp/` hold the rules of the module or modules of that name.
+  They take and give numbers and use nothing of Godot, so they also compile to
+  WebAssembly.
+- `deur.slarp` in such a folder is the exception: the class and the methods that
+  GDScript can call, such as `SlarpMobs` and `SlarpLand`.
 - `slarp/natuur/` is the physics and `slarp/ballen/` the balls in it. They call
   Jolt Physics, a library in C++ of its own.
 - `slarp/basis.slarp` has the vectors, lists and rows of numbers that they share.
 - `slarp/godot/brug.slarp` is the bridge: a GDExtension written in Slarp. Its
   head lists the types that a method can take and give.
-- `slarp/spel.slarp` lists the classes and methods that GDScript can call, such as
-  `SlarpMobs` and `SlarpLand`.
+- `slarp/spel.slarp` is the root of the library: a line for each part.
 - `core/kern.gd` is the other side of the door: it makes such a class and fills
   its rows of numbers.
 

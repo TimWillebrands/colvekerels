@@ -1,0 +1,25 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "schatkist.slarp")
+
+; The purse and the coins on the ground, used by modules/schatkist/schatkist.gd.
+(Brug.class SlarpPurse Schatkist.Purse Schatkist.create Schatkist.destroy
+  (rule_names Schatkist.rule-names [] Text)
+  (set_rules Schatkist.set-rules! [Floats] Bool)
+  ; the host; `drop`, `gather`, `sweep` and `reset` give events
+  (add Schatkist.add! [Int] Int)
+  (spend Schatkist.spend! [Int] Bool)
+  (drop Schatkist.drop! [Vector3 Int] Floats)
+  (gather Schatkist.gather! [Floats] Floats)
+  (sweep Schatkist.sweep! [] Floats)
+  (reset Schatkist.reset! [] Floats)
+  ; every peer: what the host said
+  (set_coins Schatkist.set-coins! [Int] Unit)
+  (lay Schatkist.lay! [Int Vector3 Int] Unit)
+  (grow Schatkist.grow! [Int Int] Bool)
+  (lift Schatkist.lift! [Int] Unit)
+  ; questions
+  (coins Schatkist.coins-now [] Int)
+  (lying_count Schatkist.lying-count [] Int)
+  (worth_of Schatkist.worth-of [Int] Int)
+  (lying Schatkist.lying-now [] Floats))

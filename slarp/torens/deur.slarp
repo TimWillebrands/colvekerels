@@ -1,0 +1,53 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "torens.slarp")
+
+; All towers of a match, used by modules/torens/torens.gd.
+(Brug.class SlarpTowers Torens.Town Torens.create Torens.destroy
+  (rule_names Torens.rule-names [] Text)
+  (set_rules Torens.set-rules! [Bool Floats] Bool)
+  (body_names Torens.body-names [] Text)
+  (work_names Torens.work-names [Int] Text)
+  ; bonuses: of the team, of a player, of a kind of tower
+  (team_names Torens.team-names [] Text)
+  (set_team Torens.set-team! [Floats] Bool)
+  (player_names Torens.player-names [] Text)
+  (set_player Torens.set-player! [Int Floats] Bool)
+  (kind_names Torens.kind-names [] Text)
+  (set_kind Torens.set-kind! [Int Floats] Bool)
+  ; buying, and where one may stand: 0 for yes, else the number of a reason
+  (price Torens.price [Int Int] Int)
+  (building_seconds Torens.building-seconds [Float64 Int] Float64)
+  (reach_for Torens.reach-for [Float64 Int Int] Float64)
+  (refund Torens.refund [Int] Int)
+  (spot_names Torens.spot-names [] Text)
+  (spot Torens.spot [Floats] Int)
+  (feelers Torens.feelers [Vector3 Float64] Floats)
+  (ground Torens.ground [Floats] Int)
+  ; coming and going
+  (birth_names Torens.birth-names [] Text)
+  (add Torens.add! [Floats Floats Int Floats] Bool)
+  (retell Torens.retell! [Int Int Floats Floats] Bool)
+  (remove Torens.remove! [Int] Unit)
+  (forget_shots Torens.forget-shots! [] Unit)
+  ; a tick, on every peer; these give events, and so does `acted`
+  (step Torens.step! [Float64 Bool Floats] Floats)
+  (go_on Torens.go-on! [Floats] Floats)
+  ; what the host said
+  (acted Torens.acted! [Int Int Vector3 Float64 Int Float64 Float64] Floats)
+  (finish Torens.finish! [Int] Bool)
+  (fed Torens.fed! [Int Float64 Float64] Unit)
+  (slept Torens.slept! [Int Float64] Unit)
+  ; on the host
+  (feed Torens.feed [Int Int Float64 Int Bool] Floats)
+  (drowsy Torens.drowsy? [Int Float64] Bool)
+  (dealt Torens.dealt! [Int Float64 Float64 Float64] Unit)
+  ; questions
+  (state_names Torens.state-names [] Text)
+  (state_of Torens.state-of [Int] Floats)
+  (food_of Torens.food-of [Int] Float64)
+  (reach_of Torens.reach-of [Int] Float64)
+  (hungry Torens.hungry [] Floats)
+  (flying Torens.flying [] Int)
+  (view Torens.view [] Floats)
+  (flights Torens.flights [] Floats))

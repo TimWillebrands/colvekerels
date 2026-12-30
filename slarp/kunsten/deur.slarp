@@ -1,0 +1,13 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "polsstok.slarp")
+(include "../natuur/deur.slarp")
+
+; A vault with a pole, used by modules/kunsten/kunsten.gd.
+(Brug.also SlarpPole SlarpPhysics (Solid-world)
+  (pole_names Polsstok.pole-names [] Text)
+  (vaulter_names Polsstok.vaulter-names [] Text)
+  (vault_names Polsstok.vault-names [] Text)
+  (vault Polsstok.vault [Floats Floats] Floats)
+  (vault_on Polsstok.vault-on [Floats Vector3 Float64 Vector3 Vector3 Float64 Bool] Float64)
+  (pole_rest Polsstok.pole-rest [Floats Float64] Float64))

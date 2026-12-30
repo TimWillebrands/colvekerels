@@ -1,0 +1,27 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "streken.slarp")
+
+; The tricks of the spirits, used by modules/streken/streken.gd.
+(Brug.class SlarpTricks Streken.Haunt Streken.create Streken.destroy
+  (rule_names Streken.rule-names [] Text)
+  (set_rules Streken.set-rules! [Floats] Bool)
+  (act_names Streken.act-names [] Text)
+  (word_names Streken.word-names [] Text)
+  (trick_names Streken.trick-names [] Text)
+  (number_names Streken.number-names [Int] Text)
+  (set_trick Streken.set-trick! [Int Int Floats] Bool)
+  (set_phases Streken.set-phases! [Int Floats Floats Floats Floats] Unit)
+  (set_kind Streken.set-kind! [Int Int Float64] Bool)
+  ; what is there when a tick begins
+  (see_spirits Streken.see-spirits! [Floats] Bool)
+  (see_kolvers Streken.see-kolvers! [Floats] Bool)
+  ; the host's tick; `next`, `hit` and `gone` give events
+  (tick Streken.tick! [Float64] Unit)
+  (next Streken.next! [] Floats)
+  (hit Streken.hit! [Int Float64 Float64 Bool] Floats)
+  (gone Streken.gone! [Int Vector3 Bool] Floats)
+  (reset Streken.reset! [] Unit)
+  ; the answers to an event
+  (met Streken.met! [Floats] Bool)
+  (there Streken.there! [Floats] Bool))
