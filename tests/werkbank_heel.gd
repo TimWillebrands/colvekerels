@@ -269,7 +269,7 @@ func _make() -> void:
 	await _until(func() -> bool: return _keys(_id(LEVEL + ":rules/muziek")).get("track") == "wijsje", "the level plays it")
 
 	# It is a file, the same as what the document says, and it plays.
-	var file := str(ctx.args["wereld"]).path_join(LEVEL + ".slarp")
+	var file: String = _workshop.folder.path_join(LEVEL + ".slarp")
 	await _until(func() -> bool: return FileAccess.get_file_as_string(file) == str(_ask({"do": "text", "at": LEVEL})["text"]), "the level is saved as it is")
 	var files: Dictionary = _ask({"do": "look"})
 	_check("and nothing is wrong with it", (files["problems"] as Array).is_empty() and (files["broken"] as Array).is_empty())
