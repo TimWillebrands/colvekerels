@@ -167,6 +167,7 @@ func _play_room() -> void:
 	await _check_matches()
 	await _check_drum()
 	await _check_babble()
+	await _check_singing()
 
 	# The way back.
 	_press("Terug")
@@ -305,8 +306,59 @@ func _check_drum() -> void:
 	_press_in("Stukken", "Kamerproef")
 
 
-## The side that talks: types with real key events, says it, and reads what the
-## pen wrote down.
+func _check_singing() -> void:
+	var piece := _button_with("Stukken", "De IJzeren Ring")
+	_push(piece, "De IJzeren Ring")
+	if piece == null:
+		return
+	_press("Hand")
+	_slider("Voortgang").value = 0.9
+	_slider("Druk").value = 0.95
+	_slider("Rust").value = 0.0
+	await _frames(2)
+	_press("Speel")
+	var sings := await _until(func() -> bool: return _label("Bericht").contains("Everything"), 6.0)
+	_check(sings and _now()["act"] == 3, "the Ring has no opening voice in act 3")
+	_check(not _label("Bericht").contains("{"), "the lyrics show a mood tag")
+	_press_in("Partijlijst", "Voorzang")
+	await _frames(3)
+	_check(_label("Bericht") == "", "muting the lead left its lyrics on screen")
+	_press_in("Partijlijst", "Voorzang")
+	_check(await _until(func() -> bool: return _label("Bericht") != "", 5.0), "the lead did not return")
+	var spoken: Praat = _music.say("Wie heeft er aan mijn kolf gezeten?", &"ratelaar")
+	_press("Stop")
+	await _frames(3)
+	_check(_label("Bericht") == "" and not _now()["playing"], "Stop left a singer behind")
+	_check(spoken.is_playing(), "stopping the music interrupted a speaker")
+	_music.hush(spoken)
+
+
+## Compare the same vowels across voices and moods, including a pluck after an s.
+func _check_auditions() -> void:
+	var sample := _choice(_in_babble("Regels"), "Klankproef")
+	_push(sample, "Klankproef")
+	if sample == null:
+		return
+	var text := "Aa, ie, oe. Sa, sie, soe."
+	_check(await _until(func() -> bool: return not _babble().is_talking(), 10.0), "Klankproef did not finish")
+	_check(_written() == text, "Klankproef wrote '%s'" % _written())
+	for list: String in ["Stemmen", "Gemoederen"]:
+		var choices: Array = _music.stems() if list == "Stemmen" else _music.moods()
+		var field := &"heading" if list == "Stemmen" else &"remark"
+		for choice: Dictionary in choices:
+			var label: String = choice["label"]
+			var button := _choice(_in_babble(list), label)
+			var before := _lines().size()
+			_push(button, label)
+			if button == null:
+				continue
+			var shown := await _until(func() -> bool:
+				return _lines().size() > before and _lines()[before].get(field) == label, 3.0)
+			_check(shown and button.button_pressed, "No preview for %s" % label)
+	_check((_in_babble("Tekst") as TextEdit).text == text, "Choosing a voice or mood changed the text")
+	_push(_in_babble("Zwijg") as Button, "Zwijg")
+
+
 func _check_babble() -> void:
 	var was_left := _left
 	_turn("NaarBabbel", true)
@@ -386,6 +438,7 @@ func _check_babble() -> void:
 	_check((_node("Kolommen") as Control).visible and not (_node("NaarBabbel") as Button).button_pressed, "two sides are up at once")
 	_turn("NaarBabbel", true)
 	_check(_babble().visible and not (_node("NaarPartituur") as Button).button_pressed, "Babbel does not come up from the score")
+	await _check_auditions()
 	await _key(KEY_ESCAPE)
 	_check(not _babble().visible and (_node("Kolommen") as Control).visible, "Esc does not turn the sheet back")
 	_check((_node("Links") as Control).visible and not (_node("Muziekpapier") as Control).visible, "the front is not whole after Esc")
@@ -476,6 +529,7 @@ func _silent() -> void:
 	_check(_babble().call(&"is_talking"), "Zeg says nothing without sound")
 	_check(await _until(func() -> bool: return not _babble().call(&"is_talking"), 20.0), "without sound the utterance does not end")
 	_check(_written() == "Dag kerels, is er bier?", "without sound the sheet reads '%s'" % _written())
+	await _check_auditions()
 	_turn("NaarBabbel", false)
 	_press("Terug")
 	_check(_left == 1, "Terug does not leave")
@@ -570,7 +624,11 @@ func _push(button: Button, what: String) -> void:
 
 
 func _button_with(list: String, text: String) -> Button:
-	for button: Node in _node(list).get_children():
+	return _choice(_node(list), text)
+
+
+func _choice(list: Node, text: String) -> Button:
+	for button: Node in list.get_children():
 		if (button as Button).text == text:
 			return button
 	return null

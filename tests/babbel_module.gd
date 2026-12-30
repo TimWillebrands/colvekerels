@@ -126,7 +126,7 @@ func _mistakes() -> void:
 	_music.hush()
 
 
-## Hear the notes that would go to the mixer, even on a silent peer.
+## Capture the notes and instrument settings sent to the mixer, even without audio.
 class Score extends "res://modules/muziek/orkest.gd":
 	var parts: Dictionary[StringName, Klank] = {}
 	var held: Dictionary[StringName, float] = {}
@@ -166,7 +166,7 @@ func _articulation() -> void:
 		mouth.take(line, _babbel.moods)
 		score.strikes = 0
 		mouth.step(0.0)
-		_check(score.strikes == 0, "the s spends the pluck before the vowel")
+		_check(score.strikes == 0, "the pluck starts on the s instead of the vowel")
 		mouth.step(0.1)
 		mouth.step(0.12)
 		var bare := false
@@ -179,16 +179,16 @@ func _articulation() -> void:
 				else:
 					shaped = true
 		_check(bare == (mix < 1.0) and shaped == (mix > 0.0), "instrument and vowel at mouth %.1f: %s, %s" % [mix, bare, shaped])
-		_check(score.strikes == score.held.size(), "a vowel spends two plucks")
-	# Take the next line before the previous key has been let go.
+		_check(score.strikes == score.held.size(), "one vowel triggered a second pluck")
+	# Interrupt a held note with the same voice an octave higher.
 	line.rows[0]["middle"] += 12.0
 	mouth.take(line, _babbel.moods)
 	mouth.step(0.1)
-	_check(not score.overlap and not score.held.is_empty(), "two keys at once after an interruption")
+	_check(not score.overlap and not score.held.is_empty(), "expected only the new note after interruption")
 	mouth.stop()
-	_check(score.held.is_empty(), "a vowel survives stop")
+	_check(score.held.is_empty(), "stop left a note playing")
 	mouth.close()
-	_check(score.parts.is_empty(), "a voice stays in the orchestra")
+	_check(score.parts.is_empty(), "close left instruments in the orchestra")
 	score.free()
 
 

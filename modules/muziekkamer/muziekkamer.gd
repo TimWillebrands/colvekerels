@@ -466,6 +466,7 @@ func _show(now: Dictionary) -> void:
 	(%DrukGetal as Label).text = _percent(float(now.get("pressure", 0.0)))
 	(%RustGetal as Label).text = _percent(lull)
 
+	(%Bericht as Label).text = "   ·   ".join(now["lyrics"])
 	var heading := silent_text
 	if playing and now["ending"]:
 		heading = ending_text

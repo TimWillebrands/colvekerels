@@ -1,10 +1,7 @@
 extends RefCounted
-## A mouth: turns the syllables of a text into notes, filters and hits on the
-## orchestra. babbel.gd has as many as may talk at once.
-##
-## The instrument and two resonant copies share one note and one breath.
-## Only the copies get the reed and the rasp. The throat and the front of the
-## mouth move independently, so that aa can turn into ie over a held note.
+## Plays one speaker’s syllables. The instrument, throat and lips follow the
+## same pitch. Only the throat and lips use reed and drive. Their filters move
+## independently so a held note can change from “aa” to “ie”.
 
 const Orkest = preload("res://modules/muziek/orkest.gd")
 const VOWEL: Array[String] = ["klank", "keel", "mond"]
@@ -16,26 +13,25 @@ enum Klasse { GEEN, HARD, ZACHT, SIS, SCHRAAP, NEUS, VLOEIEND, ADEM }
 const LONG: Array[float] = [0.0, 0.045, 0.04, 0.075, 0.075, 0.075, 0.06, 0.055]
 ## At most this share of the syllable, so that a vowel is left.
 const MOST := 0.35
-## How loud the voice itself is during one.
+## Fraction of the vowel audible during each consonant class.
 const VOICED: Array[float] = [1.0, 0.0, 0.18, 0.06, 0.05, 0.4, 0.6, 0.12]
-## The hollows in hertz: the throat of a closed and of an open mouth, the front
-## of a dark and of a bright vowel with the mouth closed and open.
+## Resonances in Hz. The throat follows jaw opening. The front filter
+## moves from dark to bright at each jaw position.
 const THROAT := [290.0, 780.0]
 const FRONT_CLOSED := [720.0, 2350.0]
 const FRONT_OPEN := [1080.0, 1750.0]
-## A nose has one low hollow and hardly a front.
+## Nasal consonants lower both resonances.
 const NOSE := [250.0, 900.0]
-## The lowest frequency of the engine's filter, and the highest at a mix rate
-## of one hertz.
+## Lower cutoff in Hz and upper cutoff as a fraction of the mix rate.
 const FILTER_LOW := 20.0
 const FILTER_HIGH := 0.49
-## A tremble: turns a second, semitones up and down and how much of the loudness.
+## Tremolo rate in Hz, pitch depth in semitones and amplitude depth.
 const TREMBLE := 6.2
 const TREMBLE_PITCH := 0.85
 const TREMBLE_LOUD := 0.42
-## Faster, uneven pulses in a growl, still below half the speech clock rate.
+## Keep the growl below half the speech clock rate (see Orkest.TALK_STEP).
 const GROWL := 29.0
-## Silence longer than this ends the note; shorter only closes the mouth.
+## Sustain a note across shorter gaps unless the instrument is plucked.
 const BREATH := 0.09
 ## Hits: midi against the instrument's home note, velocity, cutoff, resonance.
 const HITS := {
@@ -48,8 +44,7 @@ const HITS := {
 
 var stem: Stem
 var praat: Praat
-## Where and how the talker is heard, kept by babbel.gd: loudness 0..1,
-## -1..1 from left to right, and how much the distance dulls it.
+## babbel.gd sets volume (0..1), pan (−1 left to 1 right) and damping with distance.
 var near := 1.0
 var pan := 0.0
 var dull := 0.0
@@ -61,8 +56,8 @@ var _gemoederen: Array[Gemoed] = []
 var _row := 0
 var _hit_row := -1       # the syllable whose onset has been struck
 var _coda_row := -1
-var _struck := -1        # the syllable that began the held note, -1 in silence
-var _note := 48.0        # the key the note is held by; the glide is a shift from it
+var _struck := -1        # syllable that started the held note, or -1 between notes
+var _note := 48.0        # note_off needs the original key, even after a glide
 var _nyquist := 0.0
 var _plucked := false
 var _source_level := 1.0
@@ -112,8 +107,8 @@ func _dress(next: Stem) -> void:
 	stem = next
 	_said.clear()
 	_plucked = stem.klank != null and stem.klank.sample_mode != Klank.Wijze.LUS and stem.klank.sampled()
-	# Match the bank (loops at -20 dB RMS, hits at -3 dB peak, see
-	# maak_klanken.py) to an oscillator before blending with the mouth.
+	# maak_klanken.py normalizes loops to -20 dB RMS and hits to -3 dB peak.
+	# Compensate for the quieter samples in proportion to their share of the mix.
 	_source_level = 1.0
 	if stem.klank != null and stem.klank.sampled():
 		_source_level = 1.0 / lerpf(0.32 if _plucked else 0.14, 1.0, stem.klank.osc_mix)
@@ -205,8 +200,7 @@ func step(at: float) -> void:
 			return
 	var duration := length - before - after
 	var vowel := clampf((into - before) / duration, 0.0, 1.0)
-	# Blend into the vowel across the consonant boundary. Even the shortest
-	# syllable gets its full vowel, and a stop closes the voice completely.
+	# Keep the two fades apart so even a short vowel reaches full volume.
 	var edge := minf(0.022, duration * 0.4)
 	var closing := vowel > 0.5
 	var consonant := coda if closing else onset
@@ -217,7 +211,6 @@ func step(at: float) -> void:
 	if strike:
 		if consonant == Klasse.HARD and closure == 1.0:
 			return
-		# Choose the bank sample for this register and keep its key through the glide.
 		_note = roundf(row["middle"])
 		_struck = _row
 	_sing(row, at, vowel, consonant, closure, release)
@@ -265,11 +258,15 @@ func _sing(row: Dictionary, at: float, vowel: float, consonant: int, closure: fl
 	var shake := float(row["shake"])
 	var tremble := shake * sin(TAU * TREMBLE * at + 0.5 * sin(TAU * 1.7 * at))
 	voiced *= 1.0 - TREMBLE_LOUD * 0.5 * (shake - tremble)
-	# Land the last pitch before a stop swallows it.
 	var midi := _pitch(row, vowel) + tremble * TREMBLE_PITCH
 	var shout := 1.0 if float(row["stress"]) >= 3.0 else 0.0
 	var bright := (mood.bright if mood != null else 0.0) + 0.35 * shout
 	var rough := mood.rough if mood != null else 0.0
+	if stem.air > 0.0:
+		var breath := 1.0 - clampf(float(row["loud"]), 0.0, 1.0)
+		var noise := stem.air * clampf(breath + rough * (0.45 + bite) + 0.15 * shout, 0.0, 1.0)
+		_tell("keel", &"osc_noise", noise)
+		_tell("mond", &"osc_noise", noise)
 	var growl := rough * sin(TAU * GROWL * at + sin(TAU * 4.7 * at))
 	midi += 1.6 * growl
 	voiced *= 1.0 + 0.5 * growl - 0.12 * rough
@@ -282,12 +279,12 @@ func _sing(row: Dictionary, at: float, vowel: float, consonant: int, closure: fl
 			_tell(part, &"drive", clampf(push, 0.0, 1.0))
 
 	_filter(midi, open, front, bright, nose)
-	# Let the instrument speak first, then lean into the vowel. A nasal
-	# closure favours the throat. Keep the two ends of the dial exact.
+	# Weight the attack toward the instrument and nasal sounds toward the vowel.
+	# The adjustment vanishes at both ends of the mix.
 	var mouth := stem.mouth
 	mouth += mouth * (1.0 - mouth) * (0.55 * nose + 0.45 * rough - 0.9 * bite)
 	var loud := voiced * pow(float(row["loud"]), 1.2) * near * (1.0 + 0.2 * shout)
-	# Ease the piercing top of a high shout without flattening its pitch.
+	# Tame high notes above MIDI 76, including unaccented syllables.
 	var level := stem.gain * stem.gain * loud * (1.0 - 0.3 * smoothstep(76.0, 94.0, midi))
 	_gain("klank", level * (1.0 - mouth) * _source_level)
 	_gain("keel", level * mouth * lerpf(1.0, 0.5, front * (1.0 - open)))

@@ -816,16 +816,40 @@ words decide) and `when` it speaks: `NADERT` (a kolver comes within `near`), `GE
 Two talkers sound at once (`at_once`). One more takes the voice of the farthest, or of the oldest when they are as far; the loser
 goes on in silence. A talker that says something new interrupts itself. Without sound all of it runs on, silently.
 
-**A voice** (`Stem`) plays one note through three guests of the orchestra. Turn `mouth` to 0 to hear the instrument alone
-on the vowels, to 1 to hear only the two resonances of the throat and lips. Start near halfway and try “Aa, ie, oe.”
-If those sound alike, add a little `reed` or `push` to the resonances. If the instrument disappears, lower `mouth`.
-The direct sound leads a crisp attack. A pluck waits for the vowel, so the s of “Sa” leaves the attack intact.
+**A voice** (`Stem`) plays each vowel on three orchestra channels. The first carries the instrument.
+The other two shape the vowel with separate filters for the throat and lips. A plucked instrument waits
+for the vowel so you still hear the attack after the *s* in “sa”.
 
-`pitch`, `range` and `speed` make the character. `melody` near 1 sings in the key of the music (`voorzanger`), `beat` near 1
-raps on it (`ratelaar`). Try “{droef}Was jij dat? {boos}Blijf af!” to hear the same voice change its delivery mid-line.
+Start with `mouth` near 0.5. At 0 you hear only the instrument on vowels. At 1 you hear only the filters.
+Lower `mouth` if you lose the instrument. Raise `reed` or `push` if “aa”, “ie” and “oe” sound alike.
+Raise `air` for breath on quiet vowels and a rasp on rough ones. Try **De smid** with **Omslag** to hear both.
+
+`pitch`, `range` and `speed` set the speaker’s usual pitch, pitch range and pace. Set `melody` near 1 to sing
+in key like the `voorzanger`, or `beat` near 1 to rap in time like the `ratelaar`.
 
 **A mood** (`Gemoed`) bends a voice and has the `words` that call it up. Its `gestures` are stingers (`Steek`) whose `id` is a
 place in the text: `opent`, `stelt`, `vraagt`, `roept`, `zweeft`, `rust`, `lacht`, `zucht`.
+
+#### Singing a score
+
+In the Muziekkamer, choose **De IJzeren Ring** and **Met de hand**. Set **Rust** to 0%,
+**Voortgang** to 80% and **Druk** to 90%, then press **Speel**. Click **Voorzang** to
+mute the lead. Click again to bring it back on the next bar. The header shows the English
+words. Babbel sings their rhythm and vowels in the voice of an instrument.
+
+To write a vocal part, set `Partij.singer` to a `Stem` and give the part a named `line`.
+For a two-bar phrase with the line `roep`, set `Zin.lines[&"roep"]` to `"1! 5 | 1 _"`
+and `Zin.lyrics[&"roep"]` to `PackedStringArray(["{boos}Dag Jan!", ""])`.
+Write one note per syllable. The instrument plays the second bar and covers any bar
+where the words do not fit. Each singer follows the score clock and has its own mouth,
+so a character can speak over the music. Read the current lines from `music.state()["lyrics"]`.
+
+The arrangement draws on Wagner’s [Ride of the Valkyries, arranged by H. Ehrlich (1876)](https://urresearch.rochester.edu/institutionalPublicationPublicView.action?institutionalItemVersionId=3986)
+and the motifs in [Wolzogen’s Ring guide (1896)](https://urresearch.rochester.edu/institutionalPublicationPublicView.action?institutionalItemVersionId=25124).
+The guitar parts and English words adapt the supplied tablature and lyrics for Marilyn Manson’s
+*This Is the New Shit*. The game plays the score live.
+
+#### Recording a voice
 
 `tests/babbel_opname_module.gd` records lines to a `.wav`, with every syllable in a `.json` beside it, to listen and to measure:
 
@@ -862,18 +886,20 @@ The first mood is the ordinary one. A text can also name a mood: `{boos}Wat moet
 
 #### The workbench
 
-**The babble side.** The button `Babbel` in the music room turns the sheet to
-its third side, the workbench of the babble engine. Type a text, choose who
-says it and in what mood, and press `Zeg` (or Ctrl+Enter); `Zwijg` breaks it
-off. Choosing a voice or a mood says the text at once, as choosing an
-instrument plays it. `Voorbeelden` are ready texts: resources (`babbelzin.gd`)
-in `lines` of `babbelblad.tscn`. Taking one replaces what was typed; Ctrl+Z
-brings that back. With `Met z'n tweeën` every line of the text is a turn, of the
-first and the second voice by turns; `1.` and `2.` say which of the two the
-lists set. `Eronder` plays a track under it, the same one the front then
-shows, or nothing. Turning to another side hushes whoever talks; the music
-plays on. Without sound the pen still writes along; without the module `muziek` the
-button is off.
+**Try a voice.** Open **Muziekkamer → Babbel** and choose **Klankproef**. Switch between
+**Het vat** (bassoon) and **De buurvrouw** (oboe) to hear the same vowels on both instruments.
+Try **De notulist** (harpsichord) and listen for the pluck in “sa”. Choose **Omslag** to hear one
+voice change mood. A tag like `{boos}` overrides the selected mood until `{}` restores it.
+With **Automatisch**, words and punctuation set the mood of each sentence.
+
+Type your own line and press **Zeg** or Ctrl+Enter (Cmd+Enter also works on Mac). **Zwijg** stops
+the voice. Choosing a voice or mood replays the line immediately. An example replaces your text.
+Undo restores it. To add examples, edit `lines` in `babbelblad.tscn` using `Babbelzin` resources.
+
+With **Met z'n tweeën**, the speakers alternate on nonempty lines. Select **1.** or **2.** to set
+that speaker’s voice and mood. **Muziek** selects the same backing track as the main sheet.
+Leaving Babbel stops the voices and keeps the track playing. Without audio, the pen still follows
+the speech. Without the `muziek` module, the Babbel button is disabled.
 
 The pen (`babbelpapier.gd`, a line of it `babbelregel.gd`) writes down what the
 service tells through `Praat`. Each line has, from top to bottom: the gestures
