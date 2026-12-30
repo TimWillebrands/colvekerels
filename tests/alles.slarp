@@ -3,9 +3,15 @@
 ; Runs every test in tests/ and prints one line per test: PASS or FAIL, the
 ; seconds it took and where its log is. Exits 0 when all passed.
 ;
-;   GODOT=/path/to/godot tests/alles.slarp            # everything
+;   GODOT=/path/to/godot tests/alles.slarp            # what a change can break
+;   ALLES_OPNIEUW=1 tests/alles.slarp                  # everything
 ;   GODOT=/path/to/godot tests/alles.slarp loop torens # only the tests named
 ;   tests/alles.slarp --lijst                          # the names
+;
+; A test is left out when nothing it looked at has changed since it passed: no
+; script, scene, model or sound, nor its command, Godot or a library in addons/.
+; tests/gelezen.slarp keeps count of that. A test that is named always runs, and
+; on another system than Linux, or without a C compiler, all of them do.
 ;
 ; A test whose log has a script error fails with exit 70, whatever the test
 ; itself concluded: Godot runs on past a script that does not compile. A test
@@ -28,7 +34,8 @@
 ;
 ; A test is one line in the table below: a name, then the command. A module
 ; test is a headless solo match with the test added with --with; a net test is
-; its own script, built on tests/net.slarp. Add a line when you add a test. They
+; its own script, built on tests/net.slarp. A test in Slarp that reads files of
+; the project itself is `always`. Add a line when you add a test. They
 ; start in this order: the longest first, so that none runs on by itself at the
 ; end. The lines come out as the tests end.
 (include "std.slarp")
@@ -36,17 +43,20 @@
 (include "crypto/sha.slarp")
 (include "../tools/gedeeld.slarp")
 (include "thuis.slarp")
+(include "gelezen.slarp")
 
 (def script-error 70)
 (def no-verdict 71)
 
-(deftype Test [name (Array Byte) command (Array (Array Byte))])
-(defmacro program [name :rest command] `(Test.init (str %name) (arguments %@command)))
-(defmacro net [name] `(Test.init (str %name) [(str "tests/" %name ".slarp")]))
+; `watched`: the recorder of tests/gelezen.slarp sees all that it reads, so it can be left out.
+(deftype Test [name (Array Byte) command (Array (Array Byte)) watched Bool])
+(defmacro program [name :rest command] `(Test.init (str %name) (arguments %@command) true))
+(defmacro always [name :rest command] `(Test.init (str %name) (arguments %@command) false))
+(defmacro net [name] `(Test.init (str %name) [(str "tests/" %name ".slarp")] true))
 ; A campaign must not take a test elsewhere when it wins, nor remember it.
 (defmacro solo [name :rest args]
   `(Test.init (str %name) (arguments [(godot)] --headless --fixed-fps 60 --path . -- --solo --seed=1 --veldtocht-terug=0 --veldtocht-bestand=geen
-                                     --hoeden-bestand=geen %@args)))
+                                     --hoeden-bestand=geen %@args) true))
 (defn bare [] (arguments --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn))
 ; Only what a kolver and a ball need, on a frozen level, so the real levels can change freely.
 (defn bench [] (arguments --ruleset=res://tests/toetsbank.tscn))
@@ -133,20 +143,20 @@
    (solo "ambachten" %@&(bare) (module "ambachten") --with=test:res://tests/ambachten_module.gd)
    (program "steam_kamer" [(godot)] --headless --path . --script res://tests/steam_kamer.gd)
    (program "steam_editor" [(godot)] --headless --path . --script res://tests/steam_editor.gd)
-   (program "naden" tools/keur_naden.slarp)
+   (always "naden" tools/keur_naden.slarp)
    ; The workshop: docs/werkplaats.md.
    (net "sessie_net")
    (net "proef_net")
    (program "ingang" [(godot)] --headless --path . --script res://tests/ingang.gd)
    (net "ingang_net")
-   (program "werkplaats_live" tests/werkplaats_live.slarp)
-   (program "werkplaats_mcp" tests/werkplaats_mcp.slarp)
+   (always "werkplaats_live" tests/werkplaats_live.slarp)
+   (always "werkplaats_mcp" tests/werkplaats_mcp.slarp)
    (program "werkbank_wereld" tests/werkbank_wereld.slarp)
    (program "werkbank_heel" tests/werkbank_heel.slarp)
-   (program "werkbank_agent" tests/werkbank_agent.slarp)
+   (always "werkbank_agent" tests/werkbank_agent.slarp)
    (program "werkbank_muziek" tests/werkbank_muziek.slarp)
    (program "werkbank_samen" tests/werkbank_samen.slarp)
-   (program "notatie" tests/notatie_bewijs.slarp)
+   (always "notatie" tests/notatie_bewijs.slarp)
    (program "wereld_soorten" [(godot)] --headless --path . --script res://tests/wereld_soorten.gd)
    (program "wereld_eigen" [(godot)] --headless --path . --script res://tests/wereld_eigen.gd)
    (program "wereld_scenes" [(godot)] --headless --path . --script res://tests/wereld_scenes.gd)])
@@ -181,17 +191,30 @@
   (let [wrong (Pattern.of "SCRIPT ERROR|Parse Error")]
     (Array.any &(Array.push-back (files-in [logs "/" name]) (str logs "/" name ".log")) (fn [log] (and (is-file log) (Pattern.is-in &wrong &(read-text log)))))))
 
-(defn run-test [logs limit test]
+; `record` is where the recorder writes what the test looks at.
+(defn run-test [logs limit recorder record test]
   (let [name (Test.name test) begun (now)
-        code (with-env ["LOGS" [logs "/" name]] (with-output [logs "/" name ".log"] (with-timeout limit (run %@(Test.command test)))))
+        code (with-env ["LOGS" [logs "/" name] "GELEZEN_ROOT" [(Folder.here)] "GELEZEN_LOG" record "LD_PRELOAD" recorder]
+               (with-output [logs "/" name ".log"] (with-timeout limit (run %@(Test.command test)))))
         verdict (if (and (= code 0) (has-script-error logs name)) script-error code)]
     (do (report logs name verdict (/ (- (now) begun) 1000))
         (if (= verdict 0) 0 1))))
 
+; What tests/gelezen.slarp wants to know of tests: their names, all that has to be the same next to the files, and where the
+; recorder writes.
+(defn names-of [tests] (Array.map tests (fn [test] @(Test.name test))))
+(defn keys-of [around tests] (Array.map tests (fn [test] (str around " " (String.join (Test.command test) " ")))))
+(defn record-of [records test] (str records "/" (Test.name test)))
+; Those of them that need not run.
+(defn unchanged [around tests]
+  (let [watched (Array.filter tests (fn [test] @(Test.watched test))) same (Gelezen.unchanged &(names-of &watched) &(keys-of around &watched)) names (names-of &watched) out []]
+    (do (for [i 0 (Array.length &names)] (when @(Array.nth &same i) (set! out (Array.push-back out @(Array.nth &names i))))) out)))
+(defn is-named [test names] (let [name (Test.name test)] (Array.any names (fn [other] (String.= other name)))))
+
 (defn main [argc argv]
   (let [args (Script.begin argc argv) all (tests)]
     (if (String.is &(Script.argument &args 0 "") "--lijst") (do (foreach [test &all] (say (Test.name test))) 0)
-      (let [chosen (Array.filter &all (let [args &args] (fn [test] (or (= (Array.length args) 0) (String.is-in (Test.name test) args)))))
+      (let [asked (Array.filter &all (let [args &args] (fn [test] (or (= (Array.length args) 0) (String.is-in (Test.name test) args)))))
             given (env "ALLES_LOGS") logs (if (String.is &given "") (new-folder) (do (make-folder &given) (whole-path &given)))
             limit (Maybe.or (String.to-int &(env "ALLES_LIMIT")) 240) jobs (Maybe.or (String.to-int &(env "ALLES_JOBS")) (Script.processors))]
         (do (go-to [(Script.folder) "/.."])
@@ -202,9 +225,17 @@
               (do (String.print &(read-text [&logs "/werkplaats.log"])) (die "the workshop does not build, or its tests fail")))
             (at-home)
             (import &logs)
-            (let [begun (now) ran (Array.length &chosen)
-                  codes (Script.each-apart ran jobs (let [logs &logs chosen &chosen] (fn [i] (run-test logs limit (Array.nth chosen i)))))
+            (let [begun (now) recorder (Gelezen.recorder) records (temp-folder) around (Gelezen.surroundings &(godot))
+                  may-skip (and (= (Array.length &args) 0) (and (String.is &(env "ALLES_OPNIEUW") "") (not (String.is &recorder ""))))
+                  same (if may-skip (unchanged &around &asked) []) chosen (Array.filter &asked (let [same &same] (fn [test] (not (is-named test same)))))
+                  ran (Array.length &chosen) left-out (Array.length &same)
+                  codes (Script.each-apart ran jobs (let [logs &logs chosen &chosen recorder &recorder records &records]
+                          (fn [i] (let [test (Array.nth chosen i)] (run-test logs limit recorder &(record-of records test) test)))))
                   passed (Array.length &(Array.filter &codes (fn [code] (= @code 0))))]
               (do (for [i 0 ran] (when (> @(Array.nth &codes i) 1) (report &logs (Test.name (Array.nth &chosen i)) no-verdict 0)))
+                  (let [good []]
+                    (do (for [i 0 ran] (when (and (= @(Array.nth &codes i) 0) @(Test.watched (Array.nth &chosen i))) (set! good (Array.push-back good @(Array.nth &chosen i)))))
+                        (Gelezen.keep &(names-of &good) &(keys-of &around &good) &(Array.map &good (let [records &records] (fn [test] (record-of records test)))) begun)))
                   (say "--- " passed " of " ran " passed in " (seconds (/ (- (now) begun) 1000)) " s (logs in " &logs ")")
-                  (if (and (= passed ran) (> ran 0)) 0 1))))))))
+                  (when (> left-out 0) (say "--- " left-out " left out: nothing they looked at has changed since they passed (ALLES_OPNIEUW=1 runs them)"))
+                  (if (and (= passed ran) (> (+ ran left-out) 0)) 0 1))))))))

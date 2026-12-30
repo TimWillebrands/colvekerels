@@ -208,7 +208,7 @@ or from a shell:
 godot --headless --import                    # once after cloning
 godot --path . -- --solo                     # straight into the korpshuis
 godot --path . -- --solo --ruleset=stroe     # straight into a chapter
-tests/alles.slarp                               # every test
+tests/alles.slarp                               # the tests that a change can break
 tools/maak_installer.slarp                      # the installers
 ```
 
