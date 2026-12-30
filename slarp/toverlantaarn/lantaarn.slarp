@@ -31,6 +31,7 @@
   (def ADAPTIVE-ARGS 64)                        ; the offset in the header of the cache of the indirect arguments for the adaptive probes: first for tracing, then for filtering
   (def SKY-MAP-SIZE 256)
   (def REFERENCE-VIEW 32)                        ; added to `debug_view`: see shaders/reference.comp
+  (def GROUND-MAP-SIZE 256)                       ; as in shaders/fog.glsl
   (def FOG-WIDTH 160) (def FOG-HEIGHT 90) (def FOG-DEPTH 96)
 
   (defn zeroed [size] (let [p (buffer Byte size)] (do (Vk.memset p 0i32 size) (Pointer.address p))))
@@ -109,6 +110,7 @@
           (new-history-pair! l textures fog_scattering prev_fog_scattering FOG-WIDTH FOG-HEIGHT FOG-DEPTH half)
           (new-history-pair! l textures fog_indirect prev_fog_indirect (/ FOG-WIDTH 2) (/ FOG-HEIGHT 2) (/ FOG-DEPTH 2) half)
           (new-texture! l textures fog_integrated FOG-WIDTH FOG-HEIGHT FOG-DEPTH half Gpu.STORAGE)
+          (new-texture! l textures fog_ground GROUND-MAP-SIZE GROUND-MAP-SIZE 1 half Gpu.STORAGE)
           (new-texture! l textures sky_map SKY-MAP-SIZE SKY-MAP-SIZE 1 half Gpu.STORAGE)
           (Blocks.FrameConstants.put! frame output_size output-width output-height)
           (Lantern.set-output-width! l output-width) (Lantern.set-output-height! l output-height)
@@ -296,6 +298,7 @@
           (screen-pass! c "reflection_denoise" &push w h)
           ; fog, compositing and post-processing
           (pass! c "fog_indirect" &push (/ FOG-WIDTH 8) (/ (+ FOG-HEIGHT 7) 8) (/ FOG-DEPTH 8))
+          (for [stage 0 2] (let [t (with stage 0 0)] (screen-pass! c "fog_ground" &t GROUND-MAP-SIZE GROUND-MAP-SIZE)))
           (pass! c "fog_scatter" &push (/ FOG-WIDTH 4) (/ (+ FOG-HEIGHT 3) 4) (/ FOG-DEPTH 4))
           (screen-pass! c "fog_integrate" &push FOG-WIDTH FOG-HEIGHT)
           (screen-pass! c "composite" &push w h)

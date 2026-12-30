@@ -119,8 +119,8 @@ other values, and a row in the table below.
 | Uur | Scene | Sky | Sun | Mist | Where |
 | --- | --- | --- | --- | --- | --- |
 | Zeeochtend | `sfeer/zeeochtend.tscn` | Clear blue, thin sea cloud, whose shade drifts over the land | Low and golden, long blue shadows, colours at their fullest | None; blue air in the distance, and sand that blows | De duinen van Kinhem |
-| Veennacht | `sfeer/veennacht.tscn` | Night, low cloud | None; a veiled moon | Ground fog on the dike, clear above head height | Stroe |
-| Stormnacht | `sfeer/stormnacht.tscn` | Black, with torn cloud driven past a full moon | None; the moon over the sea, bright and hard | Thin, so that ships show on the horizon; spray blows by | Wiron, the start menu |
+| Veennacht | `sfeer/veennacht.tscn` | Night, low cloud | None; a veiled moon | Ground fog that fills the ditches and laps over the dike, clear above head height | Stroe |
+| Stormnacht | `sfeer/stormnacht.tscn` | Black, with torn cloud driven past a full moon | None; the moon over the sea, bright and hard. The shade of the clouds drives over the town, so a street is lit in patches and fire stands out | Thin, so that ships show on the horizon; low in the streets, where lamps and spirits light it; spray blows by | Wiron, the start menu |
 | Klare nacht | `sfeer/nacht.tscn` | Night blue, torn cloud, a cold moon | None; the moon, blue and hard | Dense and blue; lamps make islands | The korpshuis |
 | Grauw | `sfeer/ochtend.tscn` | A lid of grey cloud, a pale tear at the horizon | Low, cold, weak; long soft shadows | Thick and grey; the far side of a square is a shape | The test range (`proefbaan`) |
 | Veenschemer | `sfeer/schemer.tscn` | Bog green going black, a dull ember where the sun sinks | Almost down, a dull red disc that lights little | Low and green; fire turns it sallow | No level yet |
@@ -143,7 +143,8 @@ never to the models.
 Low-poly is made by its light, so light is where the frame time goes.
 
 - A lamp that matters throws a shadow: every lantern, every fire, the moon.
-  A window only glows and spills (no shadow); so do small accents. Give a
+  A window glows and spills (no shadow), and up close there is a room behind
+  its leaded panes, each with its own candle. Small accents only glow. Give a
   light its shadow without counting: only the few nearest to the camera
   really throw one (`sfeer/beeld/beeld.gd`), and how many is the player's
   choice.
@@ -259,11 +260,16 @@ this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.slarp`.
   metre, laid in the plane of the ground. Stone and mud are wet and take a
   sheen so that lamps lie on them. The tones are properties of `Veld`,
   `Straat` and `Plein`.
+- Grass near the player is short turf with depth, in blades of one texel;
+  tufts take the light of the meadow they stand in, so they are never black
+  spikes on it.
 - Water is a dark sheet of flat facets that mirrors lamps and sky.
 - Mist is the bog's own sheet (`bouwdoos/veennevel.gdshader`) plus the hour's
   fog. Mist is lit by what stands in it: amber near lamps, zeevonk near
-  spirits. The bog's sheet is thin and dark, a hint of where the bog is, and
-  its own faint light is zeevonk: the bog is theirs.
+  spirits. It lies on the land and pools where the land is low. It may be
+  thick at the feet, but a spirit at 50 m must still show by its glow. The
+  bog's sheet is thin and dark, a hint of where the bog is, and its own faint
+  light is zeevonk: the bog is theirs.
 
 ## The lens
 

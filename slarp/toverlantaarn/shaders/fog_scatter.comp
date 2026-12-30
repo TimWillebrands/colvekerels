@@ -6,11 +6,13 @@
 #include "fog.glsl"
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 
-// Scale height of the fog in metres: the sky above it stays clear.
-const float FOG_SCALE_HEIGHT = 6.0;
+// Scale height of the fog in metres, above the ground: the sky above it stays clear.
+const float FOG_SCALE_HEIGHT = 9.0;
 // How much of the light is scattered towards the camera. Isotropic scattering would be a
 // quarter; less keeps the night black between the lamps.
 const float SCATTERING = 0.14;
+// The same for the indirect light, of which isotropic scattering would send on all.
+const float INDIRECT_SCATTERING = 0.5;
 // Sand has a much higher albedo than a drop of fog, so it is this much brighter.
 const float SAND_SCATTERING = 3.0;
 
@@ -118,12 +120,15 @@ void main() {
 	vec3 dir = normalize(camera_ray);
 
 	Hour hour = HOUR;
-	// Ground fog, in slow banks that drift.
+	// Ground fog, in slow banks that drift. It lies on the smoothed ground, so it is deep and
+	// thick in a ditch and hardly there on a dike.
+	float above_ground = position.y - mist_level(position.xz);
 	vec3 drift = position + vec3(F.time * 0.22, F.time * 0.02, F.time * 0.1);
 	float banks = noise_3d(drift * vec3(0.09, 0.3, 0.09)) * 0.6 + noise_3d(drift * vec3(0.27, 0.7, 0.27) + 5.0) * 0.4;
-	float layer = clamp(exp2(-1.6 * (position.y - hour.ground_mist_height * 0.25 - (banks - 0.5) * hour.ground_mist_height)), 0.0, 1.0);
-	float ground = hour.ground_mist * layer * smoothstep(0.15, 0.75, banks) * 1.2;
-	float air = hour.mist * (0.6 + 0.8 * noise_3d(drift * 0.05 + 9.0)) * exp(-max(position.y, 0.0) / FOG_SCALE_HEIGHT);
+	float layer = clamp(exp2(-1.6 * (above_ground - hour.ground_mist_height * 0.25 - (banks - 0.5) * hour.ground_mist_height)), 0.0, 1.0);
+	float pooled = 1.0 + 1.5 * clamp(-above_ground, 0.0, 2.0);
+	float ground = hour.ground_mist * layer * pooled * smoothstep(0.15, 0.75, banks) * 1.2;
+	float air = hour.mist * (0.6 + 0.8 * noise_3d(drift * 0.05 + 9.0)) * exp(-max(above_ground, 0.0) / FOG_SCALE_HEIGHT);
 	vec3 bog_colour, bog_emission;
 	float bog = bog_fog(position, depth * length(camera_ray), bog_colour, bog_emission);
 	float blown = airborne_sand(position);
@@ -133,7 +138,11 @@ void main() {
 	// Fog scatters mostly forward. Sand scatters more evenly.
 	float forward = hour.mist_forward * mix(1.0, 0.25, blown / max(density, 0.00001));
 
-	vec3 light = vec3(0.0);
+	// The tint of the hour is that of the sky in it. By a lamp a drop of fog is white, or amber
+	// light on blue fog turns olive. Sand and the bog keep their own colour.
+	vec3 by_lamp = mix(colour, vec3(luminance(colour)), (air + ground) / max(density, 0.00001));
+
+	vec3 light = vec3(0.0), lamps = vec3(0.0);
 	if (hour.sun_energy > 0.0 && sun_visible(position, rand2())) {
 		light += sun_light(position) * hour.mist_glow * phase_hg(dot(dir, F.sun_dir), forward) * SCATTERING;
 	}
@@ -142,10 +151,10 @@ void main() {
 	if (sample_light(position, vec3(0.0), true, rand(), l, weight) && light_visible(position, l, rand2())) {
 		vec3 to = l.position - position;
 		float dist = length(to);
-		light += min(l.colour * attenuation(max(dist, 0.35), l) * l.fog * weight * phase_hg(dot(dir, to / dist), forward * 0.6) * SCATTERING, vec3(12.0));
+		lamps += min(l.colour * attenuation(max(dist, 0.35), l) * l.fog * weight * phase_hg(dot(dir, to / dist), forward * 0.6) * SCATTERING, vec3(12.0));
 	}
-	light += textureLod(sampler3D(textures_3d[F.fog_indirect], samplers[LINEAR_CLAMP]), uvw, 0.0).rgb * hour.bounce * 0.2;
-	vec4 current = vec4(light * colour * density + bog_emission * bog, density);
+	light += textureLod(sampler3D(textures_3d[F.fog_indirect], samplers[LINEAR_CLAMP]), uvw, 0.0).rgb * hour.bounce * INDIRECT_SCATTERING;
+	vec4 current = vec4((light * colour + lamps * by_lamp) * density + bog_emission * bog, density);
 
 	vec3 prev_uvw;
 	if (froxel_prev_uvw(at, size, prev_uvw)) {

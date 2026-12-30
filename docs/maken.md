@@ -143,7 +143,7 @@ For a match:
 | What the picture may cost: the settings behind the button Beeld | `sfeer/beeld/laag.tres`, `midden.tres`, `hoog.tres`, `lantaarn.tres` | How many fires throw shadows (`shadows`, `moving_shadows`), bounce light, mist, mirroring, `sharpness` and `most_lines` (the pixels the world is drawn in). `--beeld=hoog` after `--` picks one for one run. `lantern` lets [the lantern](#the-lantern) draw. |
 | What every hour shares: shadows, bounce light, how the glow spreads | `sfeer/uur_basis.tscn` | `Lucht` (the Environment), `Zon`, `Grondnevel`. The hour lays its own values over these. |
 | The sky's painting: gradient, sun or moon, clouds, stars, the bank of haze on the horizon | The `sky` material of an hour; `sfeer/lucht.gdshader` | The material's parameters. `horizon_haze` and `horizon_haze_height` lay a bank of haze on the horizon; the hour gives it its `haze_colour`, so what is far off fades into the sky. |
-| How the ground is painted: grass, hay, earth, mud | A `Veld` in the level | The Colours group: the tones, `hay_amount`, `relief`, `sheen`. |
+| How the ground is painted: grass, hay, earth, mud | A `Veld` in the level | The Colours group: the tones, `hay_amount`, `relief` (with the lantern also how high the turf stands), `sheen`. |
 | How the cobbles are painted | A `Straat` or `Plein` in the level | The stone tones, `stone_warm`, `joint`, `dome`, `damp`, `puddles` (they mirror the lamps), `moss`, `moss_amount`. |
 | A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
 | The weather: the wind and its gusts, the shade of the clouds, blowing sand | The hour the level instances as `Licht` | The root's group Weather: `wind_direction`, `wind`, `gusts`, `cloud_shade`, `cloud_size`, `sand`, `sand_colour`. How much land lies in shade follows from the sky's `cloud_cover`. Only the lantern shows it. |
@@ -151,6 +151,9 @@ For a match:
 | How much light shines through its leaves | `THIN` in the same file | 0 to 1, by the name of the model: 1 is as bright from behind as from the front. Brown paint is wood and stays dark. Then `tools/herimporteer_modellen.slarp`. Only the lantern shows it. |
 | How a flame wavers and how its shadows move | Any light with `sfeer/vuurlicht.gd` (the lantern, the kolver's own `Lantaarn` in `modules/kolvers/kolver.tscn`) | `flicker`, `speed`, `sway`, `sway_within`; `housing` names the model that holds the flame, which then throws no shadow in fire light. |
 | The flash of light of a hit, a blast or a spirit that appears | `modules/effecten/vonken/*.tscn` | The `Lichtflits` node: its colour, energy and range; `flash_seconds` on the root. |
+| Which lamp-coloured panes are windows with a room behind them, and how deep | `ROOM` in `sfeer/model_materiaal.gd` | Metres, by the name of the model. Then `tools/herimporteer_modellen.slarp`. Only the lantern shows it; elsewhere a pane glows evenly. |
+| The mist of a level: how thick, how high, its colour | The hour the level instances as `Licht` | `mist` is in the air everywhere, `ground_mist` and `ground_mist_height` lie on the ground. `mist_glow` is how much the sun or moon lights it, `mist_forward` how much stronger it glows around a light than beside it. More of either mist hides spirits that are far off; more `mist_forward` shows them again by their glow. |
+| How far a spirit's glow carries in mist | A spirit's scene in `modules/geesten/` | `mist_glow` in the group Glow. |
 | The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
 | How the models are painted: how deep the paint's relief is, how dark and wet, how lamps glow | `sfeer/model.gdshader` | The defaults of the groups surface (`relief`, `cavity`, `roughness`, `wet`), grade (`value`, `saturation`), paint (`foot_shade`, `damp_stain`, `facet_variation`) and lamp (`lamp_glow`, `lamp_flicker`). Every model follows. |
 | How a model's flat atlas becomes weathered paint | `sfeer/model_materiaal.gd` | The constants at its top: `SCALE` (texels per atlas pixel), `WANDER`, `BLOTCH`, `STREAK`, `SPECK`, `STEEPNESS`. Run `tools/herimporteer_modellen.slarp` after a change. |
@@ -1400,13 +1403,22 @@ each says at its head what it does. In order:
    hour is the weight of it.
 3. **Reflections.** `reflection` traces them for wet stone and water, and `reflection_denoise`
    denoises them.
-4. **Volumetric fog.** `fog_scatter` fills a froxel grid with the fog of the hour and of the
-   bog, and with the sand that blows off the dunes, lit by the sun or moon, the point lights
-   and the indirect light. The indirect light varies slowly, so it has a grid of half the
+4. **Volumetric fog.** `fog_ground` keeps a map of the height of the ground, smoothed over some
+   metres, and the fog of the hour lies on that: deep in a ditch, thin on the dike beside it.
+   `fog_scatter` fills a froxel grid with that fog, the fog of the bog, and the sand that blows
+   off the dunes, lit by the sun or moon, the point lights and the indirect light. The colour
+   that the hour gives its fog tints the light of the sky; by a lamp fog is white, or amber
+   on blue turns olive. The indirect light varies slowly, so it has a grid of half the
    resolution (`fog_indirect`). `fog_integrate` integrates along the view rays.
 5. **Composite and post-processing.** `composite` puts it together and `transparent` blends
    smoke, sparks and letters over it. Then `taa`, `bloom` and `tonemap`, which also has the
    colour grade, the vignette and the film grain.
+
+Two things in `shaders/materials.glsl` have depth without geometry. Behind a window lies a
+room (`room_light`, interior mapping): the ray goes on through the leaded pane into a box with
+a candle, curtains, and in one of twelve somebody in front of the light. And within some six
+metres of the camera grass is short turf (`turf`), blades one texel wide that the ray is
+followed down between.
 
 The weather is in `shaders/weather.glsl`: one wind for everything, and the cloud shadows, which
 are part of every evaluation of the sun (`sun_light`).

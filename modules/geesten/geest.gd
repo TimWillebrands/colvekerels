@@ -50,6 +50,9 @@ const Soort = preload("res://modules/geesten/geest_soort.gd")
 @export_range(0.0, 4.0, 0.05) var glow := 1.5
 ## Energy of its cyan (zeevonk) parts: eyes, core. Above about 1.2 they bloom.
 @export_range(0.0, 8.0, 0.1) var eye_glow := 4.0
+## How much its light glows in mist, so that a player sees the glow before the spirit
+## (docs/design.md, rule 4).
+@export_range(0.0, 32.0, 0.1) var mist_glow := 20.0
 
 # Set by the module before the body enters the tree.
 var id := 0
@@ -343,8 +346,10 @@ static var _lit: Dictionary = {}
 
 ## Makes the model light itself from its own texture: its cyan parts bright,
 ## the grey of its body a faint cyan inner light (sfeer/model.gdshader). Done
-## on shared copies; the model is untouched.
+## on shared copies; the model is untouched. And lets its light glow in the mist.
 func _light_up() -> void:
+	for light in lijf.find_children("*", "OmniLight3D", true, false):
+		(light as OmniLight3D).light_volumetric_fog_energy = mist_glow
 	if glow <= 0.0 and eye_glow <= 0.0:
 		return
 	for node in _meshes():

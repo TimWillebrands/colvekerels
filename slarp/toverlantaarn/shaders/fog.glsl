@@ -2,6 +2,10 @@
 #define FOG_SIZE vec3(textureSize(textures_3d[F.fog_integrated], 0))
 float fog_depth(float slice) { return F.fog_far * slice * slice; }
 float fog_slice(float depth) { return sqrt(clamp(depth / F.fog_far, 0.0, 1.0)); }
+// fog_ground.comp maps the ground around the origin of the level: metres, and texels too.
+const float GROUND_MAP_SIZE = 256.0;
+// The height that the mist lies on at a world position.
+float mist_level(vec2 at) { return SAMPLE(fog_ground, at / GROUND_MAP_SIZE + 0.5).g; }
 // The uvw that the centre of a froxel had in the previous frame. False when that was out of
 // view.
 bool froxel_prev_uvw(ivec3 at, vec3 size, out vec3 prev_uvw) {

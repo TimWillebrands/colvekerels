@@ -86,6 +86,7 @@ struct ModelMaterial {
 	float spirit_eye_glow;
 	float sway;
 	float thin;
+	float room;
 };
 layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer ModelMaterialBuffer { ModelMaterial at[]; };
 struct LandMaterial {
@@ -388,6 +389,7 @@ struct FrameConstants {
 	uint fog_integrated;
 	uint fog_indirect;
 	uint prev_fog_indirect;
+	uint fog_ground;
 	uint blue_noise;
 	uint sky_map;
 	uint scene_colour;

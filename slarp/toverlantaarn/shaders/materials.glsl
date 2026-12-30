@@ -21,6 +21,7 @@ struct HitSurface {
 	vec3 position;
 	vec3 object_position;		// in the space of the instance
 	vec3 geometric_normal;	// of the triangle, facing the ray origin
+	vec3 ray_dir;		// the direction of the ray that hit it
 	vec3 normal;		// interpolated over the vertices, facing the ray origin
 	vec2 uv;
 	vec2 extra;		// how high above the foot, and a number for its facet
@@ -97,6 +98,67 @@ vec4 tile_rect(HitSurface s, vec2 tiles) {
 	}
 	return s.atlas_rect;
 }
+
+// The room behind a window (interior mapping): the ray goes on through the pane into a box
+// with a candle in it. `cell` is the place in the tile, 0 to 1. Gives the light that comes
+// out of the pane there, and tilts `normal`, because no two pieces of old glass lie in one
+// plane.
+vec3 room_light(HitSurface s, vec4 atlas_rect, vec2 cell, float seed, float waver, ModelMaterial m, inout vec3 normal) {
+	const vec2 QUARREL = vec2(0.115, 0.15);		// a piece of glass between the lead, in metres
+	vec3 across = normalize(s.grad_u), down = normalize(s.grad_v);
+	vec2 tile = (atlas_rect.zw - atlas_rect.xy) / max(vec2(length(s.grad_u), length(s.grad_v)), vec2(0.0001));
+	// Metres from the middle of the tile, y up, z into the room.
+	vec2 pane = (cell - 0.5) * tile;
+	float up = down.y > 0.0 ? 1.0 : -1.0;
+	vec3 from = vec3(pane.x, pane.y * up, 0.0);
+	vec3 dir = vec3(dot(s.ray_dir, across), dot(s.ray_dir, down) * up, max(-dot(s.ray_dir, s.geometric_normal), 0.05));
+
+	// The lead, on the texels of the paint, in a lattice of lozenges.
+	vec2 texel = in_texels(pane, s.footprint);
+	vec2 lattice = vec2(texel.x / QUARREL.x + texel.y / QUARREL.y, texel.x / QUARREL.x - texel.y / QUARREL.y);
+	vec2 quarrel = floor(lattice), inside = abs(fract(lattice) - 0.5);
+	float lead = smoothstep(0.38, 0.44, max(inside.x, inside.y)) * (1.0 - smoothstep(0.015, 0.08, s.footprint));
+	float glass = cell_hash(quarrel + seed * 57.0);
+	normal = normalize(normal + (across * (glass - 0.5) + down * (cell_hash(quarrel + 31.0) - 0.5)) * 0.16);
+	// It bends what is behind it a little.
+	from.xy += (vec2(glass, cell_hash(quarrel + 13.0)) - 0.5) * 0.05;
+
+	vec3 low = vec3(-1.3, -1.35, 0.0), high = vec3(1.3, 0.95, m.room);
+	vec3 t = max((low - from) / dir, (high - from) / dir);
+	float t_wall = min(t.x, min(t.y, t.z));
+	vec3 wall = from + dir * t_wall;
+	vec3 wall_normal = t_wall == t.z ? vec3(0.0, 0.0, -1.0) : t_wall == t.x ? vec3(-sign(dir.x), 0.0, 0.0) : vec3(0.0, -sign(dir.y), 0.0);
+	float seed2 = fract(seed * 17.31), seed3 = fract(seed * 91.7), seed4 = fract(seed * 43.1);
+	// The candle stands on a table a little below the sill, somewhere in the room.
+	vec3 candle = vec3((seed2 - 0.5) * 1.3, -0.32 + 0.2 * seed3, m.room * (0.3 + 0.35 * seed4));
+	vec3 to_candle = candle - wall;
+	float r2 = dot(to_candle, to_candle);
+	// Plaster, darker boards underfoot, and beams under the ceiling.
+	float paint = wall_normal.y > 0.5 ? 0.35 : wall_normal.y < -0.5 ? 0.3 + 0.35 * step(0.35, fract(wall.x * 2.2 + seed)) : 0.85;
+	// A deeper room has more light in it, so that its back wall is not black.
+	float light = 0.07 + paint * (max(dot(wall_normal, to_candle) * inversesqrt(r2), 0.0) + 0.12) * 0.55 * m.room * m.room / (r2 + 0.2);
+	// The flame, and its glow in the old glass.
+	float along = dot(candle - from, dir) / dot(dir, dir);
+	vec3 miss = from + dir * along - candle;
+	float d2 = dot(miss, miss);
+	light += 14.0 * exp(-d2 / 0.0015) + 1.6 * exp(-d2 / 0.03) + 0.5 * exp(-d2 / 0.25);
+	// One window in twelve has somebody in it, between the candle and the glass.
+	if (seed3 > 0.917) {
+		vec2 at = from.xy + dir.xy * (0.5 / dir.z) - vec2((seed4 - 0.5) * 0.5 + 0.05 * sin(F.time * 0.35 + seed * 40.0), 0.0);
+		float head = length((at - vec2(0.0, 0.1)) / vec2(0.1, 0.14)), body = length((at - vec2(0.0, -0.62)) / vec2(0.3, 0.58));
+		light *= 0.06 + 0.94 * smoothstep(0.92, 1.12, min(head, body));
+	}
+	// Curtains: cloth that the light comes through.
+	float curtain = 0.5 * tile.x - (seed4 > 0.45 ? 0.16 + 0.2 * seed2 : -1.0) - 0.02 * sin(pane.y * 9.0);
+	if (abs(from.x) > curtain) {
+		light = mix(light, 0.42 + 0.14 * sin(from.x * 70.0 + seed * 9.0), 0.8);
+	}
+	// Some have a good fire in there and some a stub of tallow.
+	light *= mix(0.45, 1.15, seed) * (0.85 + 0.3 * glass) * mix(1.0, waver, 0.6);
+	vec3 colour = mix(m.lamp_color, m.lamp_color * vec3(1.0, 0.72, 0.42), smoothstep(0.9, 0.1, light));
+	return colour * light * m.lamp_glow * 0.55 * (1.0 - 0.9 * lead);
+}
+
 MaterialSample model_material(HitSurface s, MaterialHeader header, ModelMaterial m) {
 	MaterialSample o;
 	vec2 size = vec2(textureSize(textures[nonuniformEXT(header.texture0)], 0));
@@ -134,12 +196,27 @@ MaterialSample model_material(HitSurface s, MaterialHeader header, ModelMaterial
 	o.specular = m.specular;
 	o.kind = SURFACE_CLASS(o.roughness);
 	// What is much redder than green is bark or a stalk.
-	o.translucency = m.thin * smoothstep(1.5, 1.2, albedo.r / max(albedo.g, 0.001));
+	float leaf = smoothstep(1.5, 1.2, albedo.r / max(albedo.g, 0.001));
+	o.translucency = m.thin * leaf;
+	// A tuft is lit as one with the grass that it stands in, and not blade by blade: seen from
+	// the side its blades would be black on a light meadow.
+	o.normal = normalize(mix(o.normal, vec3(0.0, 1.0, 0.0), 0.65 * leaf * smoothstep(0.0, 0.3, m.thin)));
 
 	float lamp = sample_tile(header.texture2, s.uv, atlas_rect, level, size).r;
 	float seed = position_hash(position + 3.1);
 	float waver = 1.0 - m.lamp_flicker * (0.5 + 0.5 * sin(F.time * 9.0 + seed * 40.0) * sin(F.time * 13.7 + seed * 17.0));
 	o.emission = m.lamp_color * lamp * m.lamp_glow * waver;
+	if (m.room > 0.0 && lamp > 0.0) {
+		vec3 pane_normal = s.geometric_normal;
+		vec2 cell = (s.uv - atlas_rect.xy) / (atlas_rect.zw - atlas_rect.xy);
+		float window = position_hash(floor(s.position * 0.9 + s.geometric_normal * 0.3) + floor(s.origin * 2.0));
+		o.emission = room_light(s, atlas_rect, cell, window, waver, m, pane_normal) * lamp;
+		o.normal = normalize(mix(o.normal, pane_normal, lamp));
+		o.albedo *= 1.0 - 0.9 * lamp;
+		o.roughness = mix(o.roughness, 0.12, lamp);
+		o.specular = mix(o.specular, 0.5, lamp);
+		o.kind = SURFACE_CLASS(o.roughness);
+	}
 	if (m.spirit_glow > 0.0 || m.spirit_eye_glow > 0.0) {
 		o.emission += spirit_emission(to_srgb(colour), m);
 	}
@@ -166,6 +243,33 @@ float fbm(vec2 p) {
 		amp *= 0.5;
 	}
 	return total;
+}
+// Short grass near the camera. Every texel of the ground is a blade with a height of its own
+// under the surface, and the ray goes down between them. Moves `at` to the blade that it meets
+// and returns how high it meets it: 0 is the soil, 1 the tip of the tallest.
+float turf(vec3 dir, vec3 normal, float depth, float lawn, inout vec2 at) {
+	const int STEPS = 14;
+	vec2 run = dir.xz / max(-dot(dir, normal), 0.1) * depth;
+	float height = 1.0;
+	for (int i = 0; i < STEPS; i++) {
+		height = 1.0 - (float(i) + 0.5) / float(STEPS);
+		vec2 cell = floor((at + run * (1.0 - height)) * TEXELS);
+		float tuft = cell_hash(floor(cell / 5.0) + 17.0);
+		if ((0.25 + 0.75 * cell_hash(cell + 5.0)) * (0.55 + 0.45 * tuft) * lawn >= height) {
+			at = (cell + 0.5) / TEXELS;
+			return height;
+		}
+	}
+	at += run;
+	return 0.0;
+}
+// Pebbles trodden into the soil: how much of one is here, and its slope.
+vec3 pebble(vec2 at) {
+	vec2 cell = floor(at), from = fract(at) - 0.5;
+	float size = cell_hash(cell + 41.0) * 1.6 - 1.32;
+	from -= (vec2(cell_hash(cell + 3.0), cell_hash(cell + 29.0)) - 0.5) * 0.4;
+	float d = length(from * vec2(1.0, 1.35));
+	return size <= 0.0 ? vec3(0.0) : vec3(smoothstep(0.0, 0.05, size * 0.75 - d), from / (size * 0.75));
 }
 MaterialSample land_material(HitSurface s, LandMaterial m, bool hills) {
 	MaterialSample o;
@@ -194,6 +298,9 @@ MaterialSample land_material(HitSurface s, LandMaterial m, bool hills) {
 	col *= 1.0 + mottle * 0.2;
 	float blades = grain(TURN * at, pixel);
 	col *= 1.0 + blades * m.grit * 2.2;
+	// Tufts, for where a single blade is too small to see.
+	float tufts = (fleck.x - 0.5) * close * 0.55 + (noise_slope(at * 19.0).x - 0.5) * (1.0 - smoothstep(0.015, 0.05, pixel)) * 0.5;
+	col *= 1.0 + tufts;
 
 	float sandy = 0.0, steep = 0.0, wave = 0.0;
 	if (hills) {
@@ -220,6 +327,8 @@ MaterialSample land_material(HitSurface s, LandMaterial m, bool hills) {
 	vec3 soil = mix(m.earth, m.mud, 0.15 + 0.4 * smoothstep(0.35, 0.65, dab.x * 0.4 + big * 0.6));
 	soil = mix(soil, m.sand_shade * 0.95, sandy * 0.7);
 	soil *= 1.0 + mottle * 0.22 + grain(at.yx, pixel) * m.grit * 1.6;
+	vec3 stone = pebble(TURN * at * 6.5) * (1.0 - smoothstep(0.015, 0.05, pixel)) * (1.0 - sandy);
+	soil = mix(soil, mix(soil, vec3(luminance(soil)), 0.4) * 1.2, stone.x);
 	col = mix(col, soil, worn);
 	col = mix(col, m.hay * 0.7, fringe * m.hay_amount * 0.35);
 
@@ -233,6 +342,16 @@ MaterialSample land_material(HitSurface s, LandMaterial m, bool hills) {
 	slope *= 1.0 - 0.5 * wet;
 	slope += vec2(blades, grain(at + 3.7, pixel)) * m.relief * 0.35 * (1.0 - wet);
 	slope *= 1.0 - 0.6 * sandy;
+	slope -= stone.x * stone.yz * TURN * worn * 0.6;
+	float lawn = (1.0 - worn) * (1.0 - sandy) * (1.0 - steep) * (1.0 - below) * (1.0 - 0.4 * wet), seen = texels_seen(pixel);
+	if (lawn * seen > 0.02) {
+		vec2 blade = flat_at;
+		float tip = turf(s.ray_dir, s.normal, 0.22 * m.relief, lawn, blade);
+		vec2 lean = vec2(cell_hash(floor(blade * TEXELS) + 71.0), cell_hash(floor(blade * TEXELS) + 83.0)) - 0.5;
+		float part = seen * smoothstep(0.0, 0.3, lawn);
+		col *= mix(1.0, (0.35 + 1.15 * min(tip / lawn, 1.0)) * (1.0 + lean.x * 0.25), part);
+		slope += lean * part * 0.35;
+	}
 	slope += vec2(0.94, 0.34) * cos(wave) * 0.35 * near * (1.0 - steep) * m.ripples * sandy * (1.0 - worn);
 	// Blown sand lies over all of it. It comes from bare sand and gets as far as the road.
 	if (hills) {

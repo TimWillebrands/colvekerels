@@ -42,6 +42,7 @@ HitSurface load_hit(Hit h, vec3 dir, float footprint) {
 	float area = length(n);
 	n = area > 0.0 ? n / area : -dir;
 	s.geometric_normal = dot(n, dir) > 0.0 ? -n : n;
+	s.ray_dir = dir;
 	// The cofactor matrix, which is right for normals under non-uniform scale too.
 	mat3 normal_matrix = mat3(cross(rotation[1], rotation[2]), cross(rotation[2], rotation[0]), cross(rotation[0], rotation[1]));
 	vec3 interpolated = normal_matrix * (octa_decode(a.normal) * bary.x + octa_decode(b.normal) * bary.y + octa_decode(c.normal) * bary.z);
