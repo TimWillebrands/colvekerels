@@ -4,6 +4,7 @@ extends SceneTree
 
 const Boot = preload("res://core/boot.gd")
 const Args = preload("res://core/args.gd")
+const Lockstep = preload("res://core/net/lockstep.gd")
 const Fake = preload("res://tests/steam_nep.gd")
 const LOBBY := 109775240000000001
 const FRIEND := 76561190000000002
@@ -38,6 +39,13 @@ func _initialize() -> void:
 func _run() -> void:
 	var args := Args.parse(OS.get_cmdline_user_args())
 	_role = args["rol"]
+	# In turns from the first frame on, so that nobody waits for the wall clock.
+	var turns := Lockstep.new()
+	root.add_child(turns)
+	if not (turns.host(int(args["port"]), "vriend,vreemde") if _role == "waard" else turns.join("127.0.0.1", int(args["port"]), _role)):
+		_verdict(false, "the peers found each other")
+		quit(1)
+		return
 	_boot = Boot.new()
 	root.add_child(_boot)
 	_boot._room.steam = _steam

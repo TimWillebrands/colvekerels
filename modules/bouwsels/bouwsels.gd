@@ -176,6 +176,9 @@ const REASONS: Array[String] = [
 	"Te kort", "Te lang", "Lijn geblokkeerd", "Zet ook de tweede paal", "Hier is geen grond", "Te laag: een %s is %s m hoog",
 	"Dit hoort bij het huis", "Er staat iets op",
 ]
+## Nobody is in a ladder's Klim area who is this many metres from its foot. Asking the core what
+## stands in a shape costs more than all the rest of a tick here.
+const CLIMB_NEAR := 5.0
 ## What the core calls the owner of no socket.
 const NOBODY := -1000000000
 
@@ -1156,7 +1159,8 @@ func _try_climb(kolvers: Object, motion: Dictionary) -> bool:
 	var look: Vector3 = kolvers.local_aim().get("dir", Vector3.FORWARD)
 	for id: int in _pieces:
 		var ladder := _pieces[id] as Ladder
-		if ladder == null or not _stands_in(ladder.get_node_or_null(^"Klim/Vorm") as CollisionShape3D):
+		if ladder == null or ladder.global_position.distance_squared_to(motion["pos"]) > CLIMB_NEAR * CLIMB_NEAR \
+				or not _stands_in(ladder.get_node_or_null(^"Klim/Vorm") as CollisionShape3D):
 			continue
 		if not core.grips(motion["vel"], motion["wish"], look, motion["on_floor"], -ladder.global_basis.z, ladder.grab_speed):
 			continue

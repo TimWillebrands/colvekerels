@@ -6,7 +6,7 @@
 
 peer() {
 	local name="$1"
-	timeout --foreground 60 "$GODOT" --headless --path . --script res://tests/steam_net_boot.gd -- \
+	timeout --foreground 60 "$GODOT" --headless --fixed-fps 60 --path . --script res://tests/steam_net_boot.gd -- \
 		--rol="$name" --port="$PORT" --solo --ruleset=speelgoed --level=res://tests/smoke_baan.tscn \
 		--quit-after=40 >"$LOGS/$name.log" 2>&1 &
 	NAMES+=("$name")

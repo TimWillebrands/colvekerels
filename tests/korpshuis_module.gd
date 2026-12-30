@@ -452,7 +452,8 @@ func _walks_off(place: Vector3) -> bool:
 		_brain.move = Vector2(0.0, 1.0)
 		for tick in 150:
 			_brain.jump = tick % 30 > 20
-			await get_tree().physics_frame
+			# Only this kolver takes the tick, not the whole house: there are hundreds of places to try.
+			_body._physics_process(1.0 / Engine.physics_ticks_per_second)
 			if Vector2(_body.global_position.x - place.x, _body.global_position.z - place.z).length() > 4.0:
 				_brain.jump = false
 				return true
