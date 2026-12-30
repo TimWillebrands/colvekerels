@@ -1342,9 +1342,9 @@ GODOT=/path/to/godot tests/tweemaal.sh          # twice, and compare the logs
 ```
 
 `tests/alles.sh` builds the Slarp core if it changed, lets Godot import what is
-new, runs every test and prints a line as each one ends. The suite takes under a
-minute on a machine with nothing else to do, one test a second or so. The longest
-tests start first. No test waits for the wall clock.
+new, runs every test and prints a line as each one ends. The suite takes about 25
+seconds on a machine with 20 threads and nothing else to do. The longest tests
+start first. No test waits for the wall clock.
 
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
   per frame, as fast as the machine computes it. So the game must time
@@ -1352,9 +1352,9 @@ tests start first. No test waits for the wall clock.
 - `--seed=1` gives the same random numbers every run. What the game decides by
   chance comes from `ctx.chance`; what only looks or sounds different uses
   `randf()`, so a sound more or less never changes a match.
-- The peers of a network test take turns, so they stay on the same tick.
-  `tests/net.sh` starts them with `--lockstep`; `core/net/lockstep.gd` says
-  how the turns go.
+- The peers of a network test compute their frames at the same time, but take
+  turns to use the network, so they stay on the same tick. `tests/net.sh` starts
+  them with `--lockstep`; `core/net/lockstep.gd` says how the turns go.
 - Nobody hears a headless peer, so its orchestra does not wait for the sound card:
   it makes the sound of a frame every frame (`modules/muziek/orkest.gd`), some forty
   times as fast as one listens.

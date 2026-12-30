@@ -14,11 +14,13 @@ extends Node
 ##
 ## Only the network is played in turns; the peers compute their frames at the
 ## same time. Once a frame, where Godot would poll the network, every client
-## that is due sends what it has, in roster order, and then reads what the
-## host sent a frame ago. When all of them have read, the host does its own
-## poll. So a peer hears the same packets in the same frame, in the same
-## order, every run. The turns are passed over TCP on the session's port
-## number.
+## that is due sends what it has (core/net/held_peer.gd keeps it until then)
+## and takes in what the host has sent, in roster order. When all of them have
+## read that, the host does its own poll. So a peer hears the same packets in
+## the same frame, in the same order, every run. The turns are passed over TCP
+## on the session's port number.
+
+const HeldPeer = preload("res://core/net/held_peer.gd")
 
 enum State { WAITING, PLAYING, GONE }
 
@@ -117,10 +119,14 @@ func join(address: String, port: int, peer_name: String) -> bool:
 	return _has_turn
 
 
-## Any peer: does `act`, which sends packets outside a poll, when it is this
-## peer's turn to send. Closing a session is such an act. Not for a handler
-## of net.gd: those run while this peer reads, and its turn is over then.
-func in_turn(act: Callable) -> void:
+## Client: a connection that sends in this peer's turn only.
+func hold(session: MultiplayerPeer) -> MultiplayerPeer:
+	return HeldPeer.new(session, _in_turn)
+
+
+## Not for a handler of net.gd: those run while this peer reads, and its turn
+## is over then.
+func _in_turn(act: Callable) -> void:
 	_take_turn()
 	act.call()
 	_pass_turn()
@@ -133,24 +139,19 @@ func _play_in_turns() -> void:
 	get_tree().process_frame.connect(_poll)
 
 
+## The host has no turn of its own: it goes on when the clients are done.
 func _poll() -> void:
 	if _server != null:
 		_let_clients_poll()
-	elif _host_stream != null:
-		_take_turn()
-		# ENet stops a poll at the packet that makes the connection, before it
-		# answers that. The second poll answers, while it is still our turn.
-		var session := multiplayer.multiplayer_peer
-		for _poll_no in 2:
-			if session.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
-				session.poll()
-		_pass_turn()
-		# Reading may load a whole level. The others need not wait for that,
-		# but the host may not send before it is done.
-		multiplayer.poll()
-		_tell_host()
-		return
+	_take_turn()
+	var held := multiplayer.multiplayer_peer as HeldPeer
+	if held != null:
+		held.exchange()
+	_pass_turn()
+	# Reading may load a whole level. The other clients need not wait for
+	# that, but the host may not send before it is done.
 	multiplayer.poll()
+	_tell_host()
 
 
 func _let_clients_poll() -> void:

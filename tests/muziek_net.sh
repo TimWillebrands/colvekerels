@@ -43,11 +43,15 @@ session() (
 	exit $FAILED
 )
 
-session "host hears it" --muziek-zonder-beeld &
+# Each writes to a file of its own, so the two do not mix in the log.
+SAID="$(mktemp -d)"
+session "host hears it" --muziek-zonder-beeld >"$SAID/hears" 2>&1 &
 HEARS=$!
-session "host is silent" --muziek=uit &
+session "host is silent" --muziek=uit >"$SAID/silent" 2>&1 &
 SILENT=$!
 FAILED=0
 wait "$HEARS" || FAILED=1
 wait "$SILENT" || FAILED=1
+cat "$SAID/hears" "$SAID/silent"
+rm -r "$SAID"
 exit $FAILED

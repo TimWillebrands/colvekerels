@@ -109,7 +109,6 @@ func _ready() -> void:
 		add_child(_lockstep)
 	net = Net.new()
 	net.name = "Net"
-	net.lockstep = _lockstep
 	add_child(net)
 	net.welcomed.connect(_on_welcomed)
 	net.session_ended.connect(_on_session_ended)
@@ -122,8 +121,7 @@ func _ready() -> void:
 	_room.failed.connect(_on_room_failed)
 	# Leaving a session closes its connections, which Steam may be busy with here.
 	_room.invited.connect(_enter_room, CONNECT_DEFERRED)
-	if _lockstep != null:
-		net.transport.keep_every_packet = true
+	_direct.turns = _lockstep
 
 	if not headless:
 		var pad := Pad.new()
@@ -280,7 +278,6 @@ func _join(target: String) -> void:
 		if not _lockstep.join(address, port, str(args["lockstep"])):
 			_fail("Geen beurt gekregen van de waard op %s:%d." % [address, port])
 			return
-		net.transport.roster_place = _lockstep.roster_place
 	if not net.join_session(address, port):
 		_fail("Kan %s:%d niet bereiken." % [address, port])
 		return
