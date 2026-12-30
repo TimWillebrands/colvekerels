@@ -35,7 +35,8 @@ extends "res://core/module.gd"
 ##   kinds() -> Array[Dictionary]  [{id, label, description, category, cost, base_cost, range, unlocked, icon}]
 ##                                 cost: what the local player pays; range: with their bonuses
 ##   request_build(kind, pos, yaw)   any peer; the host checks again and builds or denies
-##   request_sell(id)                any peer; refunds sell_refund of what was paid
+##   request_sell(id)                any peer; refunds sell_refund of what was paid. The
+##                                 host denies it to who stands further than sell_reach
 ##   can_place(kind, pos, yaw = 0) -> {ok, reason}   for the local player; reason is Dutch
 ##   snap(kind, aim) -> {pos, yaw, on_socket, ok, reason}   where a tower would go
 ##                                 for an aim {origin, dir} (kolvers.local_aim()):
@@ -749,12 +750,24 @@ func _host_on_sell(sender: int, data: Variant) -> void:
 	var tower: TorenBasis = _towers.get(id)
 	if tower == null or not _set.items.has(id):
 		return
+	if not _may_sell(id, sender):
+		ctx.net.send_to(sender, &"torens:denied", {"kind": tower.id, "reason": "Te ver weg"})
+		return
 	var refund: int = _core.refund(int((_set.items[id] as Dictionary).get("paid", 0)))
 	ctx.earn(refund, &"toren.verkoop", tower.global_position)
 	ctx.net.broadcast(&"torens:sold", {
 		"id": id, "kind": tower.id, "pos": tower.global_position, "refund": refund, "by": sender,
 	})
 	_set.despawn(id)
+
+
+## Whether this player stands close enough. Nobody is too far when no module knows
+## where players are.
+func _may_sell(id: int, peer: int) -> bool:
+	var kolvers := ctx.service(&"kolvers")
+	var feet: Variant = kolvers.position_of(peer) if kolvers != null else null
+	_tell_rules()
+	return not (feet is Vector3) or _core.may_sell(id, feet, peer != ctx.net.local_id())
 
 
 ## What a late joiner has to know.
@@ -1145,12 +1158,7 @@ func _find_aimed() -> int:
 			if gap < tower.footprint_radius + 1.0 and gap < best:
 				best = gap
 				found = id
-	if found < 0 or not _towers.has(found):
-		return -1
-	var tower: TorenBasis = _towers[found]
-	if _flat(tower.global_position - (feet as Vector3)).length() > sell_reach:
-		return -1
-	return found
+	return found if _towers.has(found) and _may_sell(found, ctx.net.local_id()) else -1
 
 
 func _show_aimed(id: int) -> void:

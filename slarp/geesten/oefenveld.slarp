@@ -1,0 +1,17 @@
+; For tests: a world with rules and kinds of spirit to try things on. The rows
+; stand in the order of Geest.Rules and Geest.Kind. A new number goes in here, and
+; no test has to know of it.
+(include "wereld.slarp")
+
+(defmodule Oefenveld
+  (use Wereld)
+
+  ; `kinds` kinds that are all the same: 2 metres a second, health 30.
+  (sig fill! (Fn [(Ref World) Int] Bool))
+  (defn fill! [w kinds]
+    (let [rules [0.3 4.0 1.0 0.45 0.012 0.004 0.3 0.16  3.5 0.6 0.3 6.0 3.0 0.3
+                 4.0 0.5 2.5 6.0 0.5 8.0 14.0 24.0  3.5 4.0 0.12 4.0 0.22 0.4 1.0 9.8  100.0]
+          kind [2.0 60.0 0.0 1.0 140.0 40.0 4.0  0.0 0.0 0.35 0.0 0.0  30.0 0.5]
+          right (set-rules! w (Array.unsafe-raw &rules) (Array.length &rules))]
+      (do (for [i 0 kinds] (set! right (and (set-kind! w i (Array.unsafe-raw &kind) (Array.length &kind)) right)))
+          right))))

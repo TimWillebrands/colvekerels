@@ -14,6 +14,7 @@
   (forget_roads Wereld.forget-roads! [] Unit)
   (add_road Wereld.add-road! [Int Float64 Float64 Bool Floats] Bool)
   ; coming and going
+  (arrival Wereld.arrival [Int Int Float64 Float64] Floats)
   (birth_names Wereld.birth-names [] Text)
   (add Wereld.add! [Floats] Bool)
   (remove Wereld.remove! [Int] Unit)
