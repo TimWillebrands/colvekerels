@@ -1,4 +1,4 @@
-// Written by tools/bouw_glas.py from blokken.slarp. Do not edit.
+// Written by tools/bouw_glas.slarp from blokken.slarp. Do not edit.
 struct Thing {
 	mat4x3 now;
 	mat4x3 before;

@@ -40,7 +40,7 @@
   (let [k k0 key (str &parent "/" &name) n (+ 1 (Maybe.or (Table.get (Scene.used &k) &key) 0)) used (replace! (Scene.used &k) (Table.new))]
     (add-node parent (if (> n 1) (str &name n) name) kind piece props (Scene.set-used k (Table.set used &key n)))))
 (defmacro numbered [k parent name kind :rest more]
-  `(set! %k (add (str %parent) (str %name) (of-kind %kind) %(option 'piece more "") (props %@(other-options more '(piece))) %k)))
+  `(set! %k (add (str %parent) (str %name) (of-kind %kind) %(value-named 'piece more "") (props %@(values-not-named more '(piece))) %k)))
 (defmacro scene-with [k parent name path :rest more] `(set! %k (add (str %parent) (str %name) (of-scene %path) "" (props %@more) %k)))
 
 ; ---------------------------------------------------------------- masonry
@@ -48,8 +48,8 @@
 (deftype Wall [thick Float64 front (Ptr Byte) back (Ptr Byte) edge (Ptr Byte) gable Float64
                doors (Array (Array Float64)) arches (Array (Array Float64)) windows (Array (Array Float64))])
 (defndynamic wall-of [more thick front back edge]
-  `(Wall.init %(kist-real thick) %front %back %edge %(kist-real (option 'gable more 0)) %(option 'doors more '(way)) %(option 'arches more '(way)) %(option 'windows more '(way))))
-(defndynamic wall-rest [more] `(props %@(other-options more '(t out inside front back paint under edge gable doors arches windows holes steep))))
+  `(Wall.init %(kist-real thick) %front %back %edge %(kist-real (value-named 'gable more 0)) %(value-named 'doors more '(way)) %(value-named 'arches more '(way)) %(value-named 'windows more '(way))))
+(defndynamic wall-rest [more] `(props %@(values-not-named more '(t out inside front back paint under edge gable doors arches windows holes steep))))
 
 (defn rects [all] (str "Array[Rect2]([" (String.join &(Array.map all (fn [r] (str "Rect2(" (nums r) ")"))) ", ") "])"))
 (sig add-muur (Fn [(Array Byte) (Ptr Byte) (Array Byte) Float64 Float64 Wall (Array (Array Byte)) Scene] Scene))
@@ -63,7 +63,7 @@
         (add parent (str name) (of-kind "StaticBody3D") "muur" (joined own more) k))))
 (defmacro muur [k parent name at wide high :rest more]
   `(set! %k (add-muur (str %parent) %name %at %(kist-real wide) %(kist-real high)
-                      %(wall-of more (option 't more 1) (option 'front more "baksteen") (option 'back more "baksteen") (option 'edge more "natuursteen")) %(wall-rest more) %k)))
+                      %(wall-of more (value-named 't more 1) (value-named 'front more "baksteen") (value-named 'back more "baksteen") (value-named 'edge more "natuursteen")) %(wall-rest more) %k)))
 
 ; Holes along a line in the world, as they lie in a wall with this middle and
 ; foot. A wall that looks the other way counts from its other end.
@@ -86,7 +86,7 @@
     (add-muur parent name (xform x y0 middle (if (> face 0.0) 90.0 -90.0)) (- z1 z0) (- y1 y0) (with-local wall middle y0 (< face 0.0)) more k)))
 (defndynamic kist-wall [add k parent name a b y0 y1 at face more]
   `(set! %k (%add (str %parent) %name %(kist-real a) %(kist-real b) %(kist-real y0) %(kist-real y1) %(kist-real at) %(kist-real face)
-                  %(wall-of more (option 't more 1) (option 'out more "baksteen") (option 'inside more "pleister") (option 'edge more "natuursteen")) %(wall-rest more) %k)))
+                  %(wall-of more (value-named 't more 1) (value-named 'out more "baksteen") (value-named 'inside more "pleister") (value-named 'edge more "natuursteen")) %(wall-rest more) %k)))
 (defmacro wall-x [k parent name x0 x1 y0 y1 z face :rest more] (kist-wall 'add-wall-x k parent name x0 x1 y0 y1 z face more))
 (defmacro wall-z [k parent name z0 z1 y0 y1 x face :rest more] (kist-wall 'add-wall-z k parent name z0 z1 y0 y1 x face more))
 
@@ -97,18 +97,18 @@
         doors (Array.map &holes (fn [h] [(- @(Array.nth h 0) middle) (- z1 @(Array.nth h 3)) (- @(Array.nth h 1) @(Array.nth h 0)) (- @(Array.nth h 3) @(Array.nth h 2))]))]
     (add-muur parent name (xform-of middle (- top (/ thick 2.0)) z1 0.0 1.0 -90.0 0.0) (- x1 x0) (- z1 z0) (Wall.set-doors wall doors) more k)))
 (defmacro floor [k parent name x0 x1 z0 z1 top :rest more]
-  `(set! %k (add-floor (str %parent) %name %(kist-real x0) %(kist-real x1) %(kist-real z0) %(kist-real z1) %(kist-real top) %(option 'holes more '(way))
-                       %(wall-of more (option 't more 0.4) (option 'paint more "planken") (option 'under more (option 'paint more "planken")) (option 'edge more "balk")) %(wall-rest more) %k)))
+  `(set! %k (add-floor (str %parent) %name %(kist-real x0) %(kist-real x1) %(kist-real z0) %(kist-real z1) %(kist-real top) %(value-named 'holes more '(way))
+                       %(wall-of more (value-named 't more 0.4) (value-named 'paint more "planken") (value-named 'under more (value-named 'paint more "planken")) (value-named 'edge more "balk")) %(wall-rest more) %k)))
 ; A side of a roof from its foot, the way `yaw` says it looks.
 (defmacro slope [k parent name x y z yaw wide long :rest more]
-  `(set! %k (add-muur (str %parent) %name (xform-of %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real yaw) 1.0 (- %(kist-real (option 'steep more 'SURF)) 90.0) 0.0)
+  `(set! %k (add-muur (str %parent) %name (xform-of %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real yaw) 1.0 (- %(kist-real (value-named 'steep more 'SURF)) 90.0) 0.0)
                       %(kist-real wide) %(kist-real long)
-                      %(wall-of more (option 't more 0.4) (option 'paint more "leien") (option 'back more "planken") "balk") %(wall-rest more) %k)))
+                      %(wall-of more (value-named 't more 0.4) (value-named 'paint more "leien") (value-named 'back more "planken") "balk") %(wall-rest more) %k)))
 ; Up to the north, west, south or east.
 (defmacro stairs [k parent name x y z to rise run :rest more]
   `(let [yaw (cond (cstr= %to "n") 0.0 (cstr= %to "w") 90.0 (cstr= %to "s") 180.0 -90.0)]
-     (numbered %k %parent %name "StaticBody3D" transform (xform %(kist-real x) %(kist-real y) %(kist-real z) yaw) width (num %(kist-real (option 'wide more 2)))
-               rise (num %(kist-real rise)) run (num %(kist-real run)) tread (quoted %(option 'tread more "planken")) side (quoted %(option 'side more "balk")) piece "steektrap")))
+     (numbered %k %parent %name "StaticBody3D" transform (xform %(kist-real x) %(kist-real y) %(kist-real z) yaw) width (num %(kist-real (value-named 'wide more 2)))
+               rise (num %(kist-real rise)) run (num %(kist-real run)) tread (quoted %(value-named 'tread more "planken")) side (quoted %(value-named 'side more "balk")) piece "steektrap")))
 
 ; ---------------------------------------------------------------- things
 ; "korps_vat" as "Vat".
@@ -119,8 +119,8 @@
     (add parent (titled model) (of-kind "StaticBody3D") piece (joined (if solid own (put own (str "solid") (str "false"))) more) k)))
 (defmacro model [k parent model x y z yaw :rest more]
   `(set! %k (add-model (str %parent) %model
-                       (xform-of %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real yaw) %(kist-real (option 'scale more 1)) %(kist-real (option 'pitch more 0)) %(kist-real (option 'roll more 0)))
-                       %(option 'solid more true) %(option 'piece more "model") (props %@(other-options more '(scale pitch roll solid piece))) %k)))
+                       (xform-of %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real yaw) %(kist-real (value-named 'scale more 1)) %(kist-real (value-named 'pitch more 0)) %(kist-real (value-named 'roll more 0)))
+                       %(value-named 'solid more true) %(value-named 'piece more "model") (props %@(values-not-named more '(scale pitch roll solid piece))) %k)))
 ; A body with one plain shape: to fill what nobody can get into.
 (sig add-shape (Fn [(Array Byte) (Ptr Byte) (Ptr Byte) (Array Byte) (Array Byte) Scene] Scene))
 (defn add-shape [parent name kind size at k0]
@@ -159,8 +159,8 @@
          (each-row [side] [[-1.0] [1.0]]
            (slope %k &top "Vlak" (* side 3.4) (* -3.4 (rise)) (/ %long 2.0) (* 90.0 side) %long (+ (/ 3.4 (Maths.cos (Maths.radians SURF))) 0.08) t 0.25 occludes false)))))
 (defmacro works [k parent kind x y z :rest more]
-  `(numbered %k %parent &(titled %kind) "Marker3D" transform (xform %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real (option 'yaw more 0)))
-             kind (quoted %kind) fixed true %@(other-options more '(yaw)) piece "bouwwerk"))
+  `(numbered %k %parent &(titled %kind) "Marker3D" transform (xform %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real (value-named 'yaw more 0)))
+             kind (quoted %kind) fixed true %@(values-not-named more '(yaw)) piece "bouwwerk"))
 ; A launcher on a floor at y, with a crate under it for its long legs.
 (defmacro launcher [k parent x y z]
   `(let [x %(kist-real x) y %(kist-real y) z %(kist-real z)]
@@ -176,7 +176,7 @@
     (add parent (str "Vuur") (of-kind "OmniLight3D") ""
          (if shadow (joined own (props shadow_enabled true shadow_bias 0.06 shadow_blur 1.6 distance_fade_shadow 38.0)) own) k)))
 (defmacro fire [k parent x y z energy reach :rest more]
-  `(set! %k (add-fire (str %parent) %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real energy) %(kist-real reach) %(option 'shadow more false) %k)))
+  `(set! %k (add-fire (str %parent) %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real energy) %(kist-real reach) %(value-named 'shadow more false) %k)))
 (defmacro chandelier [k parent x y z scale energy reach :rest more]
   `(let [x %(kist-real x) y %(kist-real y) z %(kist-real z) size %(kist-real scale)]
      (do (model %k %parent "korps_luchter" x y z (+ (* x 7.0) (* z 3.0)) solid false scale size)
@@ -197,8 +197,8 @@
 ; Something on that roof, x metres from its ridge. A dormer looks out, a chimney stands a little askew.
 (defmacro on-roof [k model side x z scale :rest more]
   `(let [side %(kist-real side) x %(kist-real x)]
-     (model %k "Aanbouw" %model (* side x) (- (+ (+ TOP 0.4) (* (- 9.5 x) (rise))) %(kist-real (option 'sunk more 0))) %z
-            (if (cstr= %model "korps_dakkapel") (* 90.0 side) (* side 12.0)) scale %scale roll %(option 'roll more 0))))
+     (model %k "Aanbouw" %model (* side x) (- (+ (+ TOP 0.4) (* (- 9.5 x) (rise))) %(kist-real (value-named 'sunk more 0))) %z
+            (if (cstr= %model "korps_dakkapel") (* 90.0 side) (* side 12.0)) scale %scale roll %(value-named 'roll more 0))))
 
 ; ---------------------------------------------------------------- the level
 (defn sky [k0]

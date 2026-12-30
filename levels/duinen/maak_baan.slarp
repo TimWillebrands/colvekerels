@@ -34,8 +34,8 @@
 
 ; A sharp dune: a slope to surf on is 51 degrees, one to climb 27. Going west the left-hand side of a line is its south side.
 (defmacro ridge [k name points left right :rest more]
-  `(dijk %k "Land" %name %points angle_left %left angle_right %right crest %(option 'crest more 1.4) ends %(option 'ends more 5.0)
-         rounding %(option 'rounding more 0.0) sand %(option 'sand more 1.0)))
+  `(dijk %k "Land" %name %points angle_left %left angle_right %right crest %(value-named 'crest more 1.4) ends %(value-named 'ends more 5.0)
+         rounding %(value-named 'rounding more 0.0) sand %(value-named 'sand more 1.0)))
 (defmacro nest [k name x z lane label strength :rest more]
   `(marker %k "Nesten" %name "nestplek" %x %z lane %lane distance 3.0 label (quoted %label) hp_scale %strength %@more))
 (defmacro camp [k model places] `(each-row [x z yaw] %places (prop %k "Nesten" %model x z yaw y -0.08 foot 0.6 clear 0.2)))

@@ -39,7 +39,7 @@
 (defndynamic kist-maybe [x] (if (= x 'none) '(the (Maybe Float64) (Maybe.Nothing)) `(Maybe.Just %(kist-real x))))
 
 (defmacro node [k parent name kind :rest more]
-  `(set! %k (Kist.add-node (str %parent) (str %name) (Kist.of-kind %kind) %(option 'piece more "") %(kist-put '(the (Array (Array Byte)) []) (other-options more '(piece))) %k)))
+  `(set! %k (Kist.add-node (str %parent) (str %name) (Kist.of-kind %kind) %(value-named 'piece more "") %(kist-put '(the (Array (Array Byte)) []) (values-not-named more '(piece))) %k)))
 ; A scene of the project as a node.
 (defmacro scene-node [k parent name path] `(set! %k (Kist.add-node (str %parent) (str %name) (Kist.of-scene %path) "" (the (Array (Array Byte)) []) %k)))
 ; A folder. The land-folder is an OpGrond, with a button that puts its children back on the land.
@@ -51,16 +51,16 @@
 (defmacro curve [k id points bend] `(set! %k (Kist.add-curve %id &%points %(kist-real bend) %k)))
 
 (defmacro heuvel [k parent name x z radius height :rest more]
-  `(node %k %parent %name "Path3D" transform (Kist.xform %(kist-real x) %(kist-real (option 'y more 0)) %(kist-real z) %(kist-real (option 'yaw more 0)))
-         radius (Kist.num %(kist-real radius)) height (Kist.num %(kist-real height)) %@(other-options more '(y yaw)) piece "heuvel"))
+  `(node %k %parent %name "Path3D" transform (Kist.xform %(kist-real x) %(kist-real (value-named 'y more 0)) %(kist-real z) %(kist-real (value-named 'yaw more 0)))
+         radius (Kist.num %(kist-real radius)) height (Kist.num %(kist-real height)) %@(values-not-named more '(y yaw)) piece "heuvel"))
 (defmacro dijk [k parent name points :rest more]
   `(do (curve %k (str %name "_curve") %points 1)
        (node %k %parent %name "Path3D" curve (Kist.curve-of %name) height "0.0" %@more piece "dijk")))
 ; A road for the spirits along these points, `width` metres wide.
 (defmacro pad [k parent name points lane :rest more]
-  `(let [points %points width %(kist-real (option 'width more 3.2))]
+  `(let [points %points width %(kist-real (value-named 'width more 3.2))]
      (do (curve %k (str %name "_curve") @&points 1)
-         (node %k %parent %name "Path3D" curve (Kist.curve-of %name) width (Kist.num width) lane %lane %@(other-options more '(width)) piece "pad")
+         (node %k %parent %name "Path3D" curve (Kist.curve-of %name) width (Kist.num width) lane %lane %@(values-not-named more '(width)) piece "pad")
          (set! %k (Kist.add-lane (Kist.line &points 1.0) width %k)))))
 (defmacro sloot [k parent name points width depth bank :rest more]
   `(let [points %points width %(kist-real width) bank %(kist-real bank)]
@@ -73,10 +73,10 @@
 ; `clear`: metres its middle must stay off a road, or none. `at`: a fixed height
 ; instead. Also `name`, `scale`, `solid false`, and `tip-x` and `tip-z` in degrees.
 (defmacro prop [k parent model x z yaw :rest more]
-  `(set! %k (Kist.add-prop (str %parent) (str %model) (str %(option 'name more "")) %(kist-real x) %(kist-real z) %(kist-real yaw)
-                           (Kist.Stand.init %(kist-real (option 'y more 0)) %(kist-maybe (option 'at more 'none)) %(kist-real (option 'foot more 0)) %(kist-maybe (option 'clear more 0.4))
-                                            %(kist-real (option 'scale more 1)) %(kist-real (option 'tip-x more 0)) %(kist-real (option 'tip-z more 0)) %(option 'solid more true))
-                           %(kist-put '(the (Array (Array Byte)) []) (other-options more '(name y at foot clear scale tip-x tip-z solid))) %k)))
+  `(set! %k (Kist.add-prop (str %parent) (str %model) (str %(value-named 'name more "")) %(kist-real x) %(kist-real z) %(kist-real yaw)
+                           (Kist.Stand.init %(kist-real (value-named 'y more 0)) %(kist-maybe (value-named 'at more 'none)) %(kist-real (value-named 'foot more 0)) %(kist-maybe (value-named 'clear more 0.4))
+                                            %(kist-real (value-named 'scale more 1)) %(kist-real (value-named 'tip-x more 0)) %(kist-real (value-named 'tip-z more 0)) %(value-named 'solid more true))
+                           %(kist-put '(the (Array (Array Byte)) []) (values-not-named more '(name y at foot clear scale tip-x tip-z solid))) %k)))
 ; `count` of a model over the ground, by the game itself.
 (defmacro strew [k parent name model x z radius count seed smallest largest :rest more]
   `(do (resource %k &(Kist.model-path %model))
@@ -88,8 +88,8 @@
        (node %k %parent %name "Node3D" model (loaded %k &(Kist.model-path %model)) spacing (Kist.num %(kist-real spacing)) %@more piece "rij")))
 ; A marker on the ground, `y` metres above it. Also `yaw` and `kind`.
 (defmacro marker [k parent name piece x z :rest more]
-  `(let [at (Kist.xform %(kist-real x) (+ (Kist.height &%k %(kist-real x) %(kist-real z)) %(kist-real (option 'y more 0))) %(kist-real z) %(kist-real (option 'yaw more 0)))]
-     (node %k %parent %name %(option 'kind more "Marker3D") transform &at %@(other-options more '(y yaw kind)) piece %piece)))
+  `(let [at (Kist.xform %(kist-real x) (+ (Kist.height &%k %(kist-real x) %(kist-real z)) %(kist-real (value-named 'y more 0))) %(kist-real z) %(kist-real (value-named 'yaw more 0)))]
+     (node %k %parent %name %(value-named 'kind more "Marker3D") transform &at %@(values-not-named more '(y yaw kind)) piece %piece)))
 ; A sign that you read when you come close.
 (defmacro words [k parent name text x z y :rest more]
   `(let [at (Kist.xform %(kist-real x) (+ (Kist.height &%k %(kist-real x) %(kist-real z)) %(kist-real y)) %(kist-real z) 0.0)]
@@ -97,7 +97,7 @@
 ; One of these models on every spot that is free: off roads, water and what stands
 ; there. Also `clear`, `steepest`, `foot` and `solid`.
 (defmacro scatter [k parent models spots :rest more]
-  `(set! %k (Kist.scattered %parent &%models &%spots %(kist-real (option 'clear more 1.2)) %(kist-real (option 'steepest more 40)) %(kist-real (option 'foot more 0.3)) %(option 'solid more true) %k)))
+  `(set! %k (Kist.scattered %parent &%models &%spots %(kist-real (value-named 'clear more 1.2)) %(kist-real (value-named 'steepest more 40)) %(kist-real (value-named 'foot more 0.3)) %(value-named 'solid more true) %k)))
 ; Nothing is scattered this near.
 (defmacro ban [k x z radius] `(set! %k (Kist.add-ban %(kist-real x) %(kist-real z) %(kist-real radius) %k)))
 ; A random number from a to b, from the dice of the scene.

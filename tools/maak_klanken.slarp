@@ -96,10 +96,10 @@
      cents Float64])      ; how far from its note --check lets it measure
 
   (defmacro instrument [id source kind roots hz shortest longest :rest more]
-    `(Instrument.init (str %id) %source %kind %roots %hz %shortest %longest %(option 'pitch more 'KAM) %(option 'channel more 0) %(option 'settled more 0.03)
-       (str %(option 'says more "")) (the (Array Int) %(option 'keys more [])) %(option 'course more 0.0) %(option 'vibrato more 0.0)
-       (the (Array Float64) %(option 'tone more [])) (the (Array Int) %(option 'chord more [])) %(option 'drive more 0.0) %(option 'scoop more 0.0)
-       %(option 'take more 0) %(option 'period more 0) %(option 'cents more 8.0)))
+    `(Instrument.init (str %id) %source %kind %roots %hz %shortest %longest %(value-named 'pitch more 'KAM) %(value-named 'channel more 0) %(value-named 'settled more 0.03)
+       (str %(value-named 'says more "")) (the (Array Int) %(value-named 'keys more [])) %(value-named 'course more 0.0) %(value-named 'vibrato more 0.0)
+       (the (Array Float64) %(value-named 'tone more [])) (the (Array Int) %(value-named 'chord more [])) %(value-named 'drive more 0.0) %(value-named 'scoop more 0.0)
+       %(value-named 'take more 0) %(value-named 'period more 0) %(value-named 'cents more 8.0)))
 
   ; The upper bounds of hoorn and orgel are long because some of their recordings
   ; only come back to the same wave after 3.5 and 2.4 seconds.

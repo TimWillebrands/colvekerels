@@ -98,10 +98,10 @@
   `(Entry.init %(str (car e)) %(car (cdr e)) (the (Array Gift) [%@(web-gifts (car (cdr (cdr e))))])
                (the (Array Gift) [%@(web-gifts (if (empty? (cdr (cdr (cdr e)))) '() (car (cdr (cdr (cdr e))))))])))
 (defndynamic web-entries [all] (if (empty? all) '() (cons (web-entry (car all)) (web-entries (cdr all)))))
-(defndynamic web-theme [name more] `(the (Array Entry) [%@(web-entries (option name more '()))]))
+(defndynamic web-theme [name more] `(the (Array Entry) [%@(web-entries (value-named name more '()))]))
 (defmacro entry [:rest e] (web-entry e))
 (defmacro arm [class angle :rest more]
-  `(Arm.init %class (cast Float64 %angle) %(web-entry (option 'start more '())) %(web-theme 'prev more) %(web-theme 'mid more) %(web-theme 'next more)
+  `(Arm.init %class (cast Float64 %angle) %(web-entry (value-named 'start more '())) %(web-theme 'prev more) %(web-theme 'mid more) %(web-theme 'next more)
              %(web-theme 'wide more) %(web-theme 'border more)))
 
 ; One node: (id label (mods) (shows)). Its text follows from its mods, in the
