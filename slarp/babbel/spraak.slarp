@@ -9,7 +9,7 @@
 
 (defmodule Spraak
   (use Basis Letters)
-  (private at next-sound push vowel?)
+  (private at next-sound vowel?)
 
   (def P 1) (def T 2) (def K 3) (def B 4) (def D 5) (def G 6) (def F 7) (def S 8) (def SH 9) (def X 10) (def V 11) (def Z 12)
   (def H 13) (def M 14) (def N 15) (def NG 16) (def L 17) (def R 18) (def W 19) (def J 20) (def TH 21) (def DH 22)
@@ -42,6 +42,7 @@
             (any (= a 106) (= a 121)) (is (if late 0 J) 1)
             (is 0 1))))
 
+  ; A row with one sound more behind it.
   (sig push (Fn [Int Int] Int))
   (defn push [row sound]
     (let [n 1 last 0 left row]

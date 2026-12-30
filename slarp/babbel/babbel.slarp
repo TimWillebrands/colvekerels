@@ -5,12 +5,14 @@
 ; The same calls give the same babble: chance comes from the seed and the text.
 ; letters.slarp reads UTF-8, woord.slarp cuts words and tekst.slarp makes sentences.
 ; spreker.slarp gives them a mood, maat.slarp their time and wijs.slarp their melody.
+; wartaal.slarp makes nonsense of what stands between tildes.
 (include "../basis.slarp")
 (include "tekst.slarp")
 (include "spreker.slarp")
 (include "maat.slarp")
 (include "wijs.slarp")
 (include "spraak.slarp")
+(include "wartaal.slarp")
 
 (defmodule Babbel
   (use Basis Letters Spreker)
@@ -38,15 +40,20 @@
           (for [j (sentence &z first) (sentence &z last)]
             (let [p (Tekst.Phrases.at (phrases-of s) j) ends (phrase &p ends) n (cast Float64 (- (phrase &p last) (phrase &p first)))]
               (do (for [i (phrase &p first) (phrase &p last)]
-                    (let [y (Tekst.Syls.at l i) v (syl &y vowel) put (fn [x] (Numbers.push! rows x)) count (fn [n] (Numbers.push! rows (cast Float64 n)))]
+                    (let [y (Tekst.Syls.at l i) v (syl &y vowel)
+                          slur (if (and (syl &y slurred) (= (syl &y kind) Woord.WORD)) (voice s slur) 0.0)
+                          seed (Wartaal.seed-of @(Tekst.Page.codes (Speaker.page s)) (syl &y first) (syl &y last))
+                          opens (Wartaal.bend seed slur 0) fronts (Wartaal.bend seed slur 1)
+                          mouth (fn [x by] (Numbers.push! rows (clamp (+ x by) 0.0 1.0)))
+                          put (fn [x] (Numbers.push! rows x)) count (fn [n] (Numbers.push! rows (cast Float64 n)))]
                       (do (when (= i 0) (gesture! s (syl &y at) OPENS 0.5 m (syl &y middle)))
                           (when (all (= (syl &y kind) Woord.LAUGH) (or (= i 0) (let [x (Tekst.Syls.at l (- i 1))] (/= (syl &x kind) Woord.LAUGH)))) (gesture! s (syl &y at) LAUGHS 0.7 m (syl &y middle)))
                           (when (= (syl &y kind) Woord.SIGH) (gesture! s (syl &y at) SIGHS 0.6 m (syl &y middle)))
                           (put (syl &y at)) (put (syl &y seconds)) (put (syl &y from)) (put (syl &y middle)) (put (syl &y to)) (put (syl &y loud))
-                          (put (Woord.open-of v)) (put (Woord.to-open-of v)) (put (Woord.front-of v)) (put (Woord.to-front-of v))
+                          (mouth (Woord.open-of v) opens) (mouth (Woord.to-open-of v) opens) (mouth (Woord.front-of v) fronts) (mouth (Woord.to-front-of v) fronts)
                           (count (syl &y onset)) (count (syl &y coda)) (count (syl &y stress)) (put (syl &y shake)) (count m)
                           (count (Tekst.shown-at (Speaker.page s) (syl &y first))) (count (Tekst.shown-at (Speaker.page s) (syl &y last)))
-                          (count v) (count (sounds-of s &y false)) (count (sounds-of s &y true))
+                          (count v) (count (Wartaal.sounds (sounds-of s &y false) seed slur false)) (count (Wartaal.sounds (sounds-of s &y true) seed slur true))
                           (of! s length (+ (syl &y at) (syl &y seconds))))))
                   (when (/= ends Tekst.BREATH)
                     (let [y (Tekst.Syls.at l (- (phrase &p last) 1)) size (min 0.35 (* 0.02 n))]
