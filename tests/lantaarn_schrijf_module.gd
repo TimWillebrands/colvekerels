@@ -7,12 +7,14 @@ extends "res://core/module.gd"
 ##   --foto-cam=NAME:x,h,z:tx,th,tz[;NAME:...]   other shots; h above the ground
 
 const Mirror = preload("res://sfeer/toverlantaarn/nabootsing.gd")
+const Lantern = preload("res://sfeer/toverlantaarn/toverlantaarn.gd")
 const Shots = preload("res://tests/landschap_shot_module.gd")
 
 
 func _module_start() -> void:
 	var lantern := SlarpLantern.new()
-	if not lantern.open(FileAccess.get_file_as_bytes("res://addons/toverlantaarn/bin/toverlantaarn.glas"), PackedByteArray()):
+	var glass: String = Lantern.GLASS[RenderingServer.get_current_rendering_driver_name()]
+	if not lantern.open(FileAccess.get_file_as_bytes(glass), PackedByteArray()):
 		push_error("[schrijf] " + lantern.why())
 		get_tree().quit(1)
 		return

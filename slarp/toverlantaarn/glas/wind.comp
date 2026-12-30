@@ -5,7 +5,12 @@
 #include "verf.glsl"
 layout(local_size_x = 64) in;
 layout(buffer_reference, scalar, buffer_reference_align = 4) writeonly buffer New_things { Thing at[]; };
+#ifdef METAL
+// Metal takes how many there are from the card, so what nobody can meet stays out of it.
+layout(buffer_reference, scalar, buffer_reference_align = 8) buffer New_stands { uint count, a, b, c; Stand at[]; };
+#else
 layout(buffer_reference, scalar, buffer_reference_align = 8) writeonly buffer New_marks { Mark at[]; };
+#endif
 
 // Metres sideways for each metre up.
 vec2 bend(vec3 foot, float sway, float time) {
@@ -43,5 +48,12 @@ void main() {
 		}
 	}
 	New_things(F.things).at[n] = thing;
+#ifdef METAL
+	if (mark.number >> 24u != 0u) {
+		New_stands to = New_stands(F.marks);
+		to.at[atomicAdd(to.count, 1u)] = Stand(transpose(mat3x4(mark.x, mark.y, mark.z)), mark.seen >> 24u, mark.number >> 24u, 0u, mark.number & 0xffffffu, mark.mesh);
+	}
+#else
 	New_marks(F.marks).at[n] = mark;
+#endif
 }

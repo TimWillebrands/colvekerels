@@ -65,7 +65,7 @@ void main() {
 	vec3 spread = sqrt(max(square / 9.0 - mean * mean, vec3(0.0)));
 	vec2 back = uv + FETCH(motion, front).xy;
 	vec3 out_ = now;
-	if (F.fresh == 0u && all(greaterThan(back, vec2(0.0))) && all(lessThan(back, vec2(1.0)))) {
+	if (F.fresh_out == 0u && all(greaterThan(back, vec2(0.0))) && all(lessThan(back, vec2(1.0)))) {
 		vec3 was = to_ycc(tame(past(back).rgb));
 		vec3 low = mean - spread * 1.25, high = mean + spread * 1.25;
 		vec3 half_ = max((high - low) * 0.5, vec3(0.0005)), centre = (high + low) * 0.5;

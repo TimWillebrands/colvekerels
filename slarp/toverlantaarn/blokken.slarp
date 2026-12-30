@@ -16,6 +16,8 @@
   ; What Vulkan reads of a thing to find it with a ray: where it is by rows, its number
   ; and mask, how it is seen, and the address of its mesh.
   (defblock Mark (vec4 x) (vec4 y) (vec4 z) (uint number) (uint seen) (uint64_t mesh))
+  ; The same for Metal, which wants it by columns.
+  (defblock Stand (mat4x3 now) (uint seen) (uint mask) (uint table) (uint number) (uint64_t mesh))
   (defblock Part (uint64_t places) (uint64_t corners) (uint64_t indices) (uint paint) (uint flags))
   ; What a corner of a triangle has beside its place.
   (defblock Corner (uint normal) (vec2 uv) (vec2 extra) (uint rect_low) (uint rect_high) (uint tint))
@@ -97,7 +99,7 @@
     ; the camera: its place, and the way through the middle, the right edge and the top edge of the picture
     (vec3 eye) (vec3 ahead) (vec3 right) (vec3 up) (vec3 eye_before) (vec3 ahead_before) (vec3 right_before) (vec3 up_before)
     (vec3 to_sun) (float time) (float step) (float pixel) (vec2 jitter) (vec2 jitter_before)
-    (uvec2 size) (uvec2 size_out) (uint number) (uint fresh) (uint thing_count) (uint lamp_count) (uint bog_count) (uint stir_count) (vec3 cell_corner) (float mist_far)
+    (uvec2 size) (uvec2 size_out) (uint number) (uint fresh) (uint fresh_out) (uint thing_count) (uint lamp_count) (uint bog_count) (uint stir_count) (vec3 cell_corner) (float mist_far)
     ; the pictures, by their number; lantaarn.slarp makes them
     (uint albedo) (uint stuff) (uint glow) (uint motion) (uint normals) (uint normals_before) (uint far) (uint far_before)
     (uint fire_diffuse) (uint fire_glint) (uint shade_now) (uint shade) (uint shade_before) (uint memory) (uint memory_before)

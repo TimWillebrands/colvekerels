@@ -8,7 +8,7 @@
 
 (defmodule Lantaarn
   (use Basis)
-  (private real pictures! aim! halton program-of pass! over! blank programs program-count draw! passes!)
+  (private real pictures! aim! halton pictures-out! drop-all! program-of pass! over! blank programs program-count draw! passes!)
 
   ; `frame` is the address of the frame's block as it is being filled in: `draw!` copies
   ; it for the card. What is remembered from one frame to the next is remembered there.
@@ -16,8 +16,10 @@
                     wide Int high Int wide-out Int high-out Int
                     drawn Int                   ; frames so far
                     since Int                   ; frames since the picture last began anew
+                    since-out Int               ; the same for what does not depend on the size it is drawn at
                     cache Gpu.Buffer cells Gpu.Buffer
-                    own (Ptr Numbers.List)      ; the pictures of this size
+                    own (Ptr Numbers.List)      ; the pictures of the size it is drawn at
+                    own-out (Ptr Numbers.List)  ; the others
                     guest Gpu.Guest guest-device Int])  ; the picture that came out, on Godot's device
 
   (def CACHE 524288)                    ; places that the cache of light has room for: a power of two
@@ -34,64 +36,77 @@
 
   (sig make (Fn [] Lantern))
   (defn make []
-    (Lantern.init (Toneel.make) (Vonken.make) (blank Blokken.Frame.size) 0 0 0 0 0 0 (Gpu.nothing) (Gpu.nothing) (Numbers.make 64) (Gpu.Guest.init 0 0) 0))
+    (Lantern.init (Toneel.make) (Vonken.make) (blank Blokken.Frame.size) 0 0 0 0 0 0 0 (Gpu.nothing) (Gpu.nothing) (Numbers.make 64) (Numbers.make 64) (Gpu.Guest.init 0 0) 0))
 
   ; --- pictures ---------------------------------------------------------------
 
   ; What a field of the frame's block says, and a new picture under its name.
   (defmacro named [l field] `(Gpu.number (+ @(Lantern.frame %l) (Blokken.Frame.offset %field))))
-  (defmacro put-picture! [l field w h d format use]
+  (defmacro put-picture! [l own field w h d format use]
     `(let [n (Gpu.picture! %w %h %d 1 %format %use)]
-       (do (Blokken.Frame.put! @(Lantern.frame %l) %field n) (Numbers.push! @(Lantern.own %l) (cast Float64 n)))))
+       (do (Blokken.Frame.put! @(Lantern.frame %l) %field n) (Numbers.push! %own (cast Float64 n)))))
   (defmacro swap! [l a b]
     `(let [x (named %l %a) y (named %l %b)]
        (do (Blokken.Frame.put! @(Lantern.frame %l) %a y) (Blokken.Frame.put! @(Lantern.frame %l) %b x))))
   ; Two that take turns: this frame's, and the one before it.
-  (defmacro once-more! [l a b w h d format]
-    `(do (put-picture! %l %a %w %h %d %format Gpu.DRAWN) (put-picture! %l %b %w %h %d %format Gpu.DRAWN)))
+  (defmacro once-more! [l own a b w h d format]
+    `(do (put-picture! %l %own %a %w %h %d %format Gpu.DRAWN) (put-picture! %l %own %b %w %h %d %format Gpu.DRAWN)))
+  (sig drop-all! (Fn [(Ptr Numbers.List)] Unit))
+  (defn drop-all! [own]
+    (do (for [i 0 (Numbers.length own)] (Gpu.drop-picture! (cast Int (Numbers.at own i)))) (Numbers.clear! own)))
 
-  ; Everything that depends on the size of the picture: drawn at w by h, shown at
-  ; wide by high.
-  (sig pictures! (Fn [(Ref Lantern) Int Int Int Int] Unit))
-  (defn pictures! [l w h wide high]
+  ; What the drawing takes: w by h.
+  (sig pictures! (Fn [(Ref Lantern) Int Int] Unit))
+  (defn pictures! [l w h]
     (let [frame @(Lantern.frame l) own @(Lantern.own l)
           pw (/ (+ w (- SONDE 1)) SONDE) ph (/ (+ h (- SONDE 1)) SONDE)
           half Vk.FORMAT_R16G16B16A16_SFLOAT]
       (do (Gpu.idle!)
-          (for [i 0 (Numbers.length own)] (Gpu.drop-picture! (cast Int (Numbers.at own i))))
-          (Numbers.clear! own)
-          (put-picture! l albedo w h 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.DRAWN)
-          (put-picture! l stuff w h 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.DRAWN)
-          (put-picture! l glow w h 1 half Gpu.DRAWN)
-          (put-picture! l motion w h 1 Vk.FORMAT_R16G16_SFLOAT Gpu.DRAWN)
-          (once-more! l normals normals_before w h 1 Vk.FORMAT_R16G16B16A16_SNORM)
-          (once-more! l far far_before w h 1 Vk.FORMAT_R32_SFLOAT)
-          (put-picture! l fire_diffuse w h 1 half Gpu.DRAWN)
-          (put-picture! l fire_glint w h 1 half Gpu.DRAWN)
-          (put-picture! l shade_now w h 1 half Gpu.DRAWN)
-          (once-more! l shade shade_before w h 1 half)
-          (once-more! l memory memory_before w h 1 half)
-          (put-picture! l shade_a w h 1 half Gpu.DRAWN)
-          (put-picture! l shade_b w h 1 half Gpu.DRAWN)
-          (put-picture! l probes (* pw 8) (* ph 8) 1 half Gpu.DRAWN)
-          (put-picture! l probes_swept (* pw 8) (* ph 8) 1 half Gpu.DRAWN)
-          (put-picture! l probe_spots pw ph 1 Vk.FORMAT_R32G32B32A32_SFLOAT Gpu.DRAWN)
-          (put-picture! l probe_light (* pw 4) ph 1 half Gpu.DRAWN)
-          (once-more! l bounce bounce_before w h 1 half)
-          (put-picture! l mirror_now w h 1 half Gpu.DRAWN)
-          (once-more! l mirror mirror_before w h 1 half)
-          (put-picture! l whole w h 1 half Gpu.DRAWN)
-          (once-more! l steady steady_before wide high 1 half)
-          (put-picture! l glow_small (/ (+ wide 1) 2) (+ high 16) 1 half Gpu.DRAWN)
-          (put-picture! l shown wide high 1 Vk.FORMAT_R8G8B8A8_UNORM (if (/= Gpu.shares 0) Gpu.SHARED Gpu.DRAWN))
-          (once-more! l mist_now mist_before MIST-WIDE MIST-HIGH MIST-DEEP half)
-          (once-more! l mist_round mist_round_before (/ MIST-WIDE 2) (/ MIST-HIGH 2) (/ MIST-DEEP 2) half)
-          (put-picture! l mist_sum MIST-WIDE MIST-HIGH MIST-DEEP half Gpu.DRAWN)
-          (put-picture! l sky_map SKY SKY 1 half Gpu.DRAWN)
-          (Blokken.Frame.put! frame size w h) (Blokken.Frame.put! frame size_out wide high)
+          (drop-all! own)
+          (put-picture! l own albedo w h 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.DRAWN)
+          (put-picture! l own stuff w h 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.DRAWN)
+          (put-picture! l own glow w h 1 half Gpu.DRAWN)
+          (put-picture! l own motion w h 1 Vk.FORMAT_R16G16_SFLOAT Gpu.DRAWN)
+          (once-more! l own normals normals_before w h 1 Vk.FORMAT_R16G16B16A16_SNORM)
+          (once-more! l own far far_before w h 1 Vk.FORMAT_R32_SFLOAT)
+          (put-picture! l own fire_diffuse w h 1 half Gpu.DRAWN)
+          (put-picture! l own fire_glint w h 1 half Gpu.DRAWN)
+          (put-picture! l own shade_now w h 1 half Gpu.DRAWN)
+          (once-more! l own shade shade_before w h 1 half)
+          (once-more! l own memory memory_before w h 1 half)
+          (put-picture! l own shade_a w h 1 half Gpu.DRAWN)
+          (put-picture! l own shade_b w h 1 half Gpu.DRAWN)
+          (put-picture! l own probes (* pw 8) (* ph 8) 1 half Gpu.DRAWN)
+          (put-picture! l own probes_swept (* pw 8) (* ph 8) 1 half Gpu.DRAWN)
+          (put-picture! l own probe_spots pw ph 1 Vk.FORMAT_R32G32B32A32_SFLOAT Gpu.DRAWN)
+          (put-picture! l own probe_light (* pw 4) ph 1 half Gpu.DRAWN)
+          (once-more! l own bounce bounce_before w h 1 half)
+          (put-picture! l own mirror_now w h 1 half Gpu.DRAWN)
+          (once-more! l own mirror mirror_before w h 1 half)
+          (put-picture! l own whole w h 1 half Gpu.DRAWN)
+          (Blokken.Frame.put! frame size w h)
           (Blokken.Frame.put! frame probe_size SONDE)
-          (Lantern.set-wide! l w) (Lantern.set-high! l h) (Lantern.set-wide-out! l wide) (Lantern.set-high-out! l high)
+          (Lantern.set-wide! l w) (Lantern.set-high! l h)
           (Lantern.set-since! l 0)
+          (Gpu.settle!))))
+  ; What the showing takes, wide by high, with the mist and the sky, which have a size of
+  ; their own. While these stay, the drawing may change its size and hardly anybody sees it:
+  ; `steady` remembers the picture.
+  (sig pictures-out! (Fn [(Ref Lantern) Int Int] Unit))
+  (defn pictures-out! [l wide high]
+    (let [frame @(Lantern.frame l) own @(Lantern.own-out l) half Vk.FORMAT_R16G16B16A16_SFLOAT]
+      (do (Gpu.idle!)
+          (drop-all! own)
+          (once-more! l own steady steady_before wide high 1 half)
+          (put-picture! l own glow_small (/ (+ wide 1) 2) (+ high 16) 1 half Gpu.DRAWN)
+          (put-picture! l own shown wide high 1 Vk.FORMAT_R8G8B8A8_UNORM (if (/= Gpu.shares 0) Gpu.SHARED Gpu.DRAWN))
+          (once-more! l own mist_now mist_before MIST-WIDE MIST-HIGH MIST-DEEP half)
+          (once-more! l own mist_round mist_round_before (/ MIST-WIDE 2) (/ MIST-HIGH 2) (/ MIST-DEEP 2) half)
+          (put-picture! l own mist_sum MIST-WIDE MIST-HIGH MIST-DEEP half Gpu.DRAWN)
+          (put-picture! l own sky_map SKY SKY 1 half Gpu.DRAWN)
+          (Blokken.Frame.put! frame size_out wide high)
+          (Lantern.set-wide-out! l wide) (Lantern.set-high-out! l high)
+          (Lantern.set-since-out! l 0)
           (Gpu.settle!))))
 
   ; --- opening ----------------------------------------------------------------
@@ -106,8 +121,7 @@
             ; the cache: a key, when it was last used, its light and its place; then a count and a list
             (Lantern.set-cache! l (Gpu.buffer! (+ 256 (* CACHE 48)) Gpu.ON-CARD))
             (Lantern.set-cells! l (Gpu.buffer! (* 128 (* CELLS-WIDE (* CELLS-HIGH CELLS-WIDE))) Gpu.ON-CARD))
-            (Vk.CmdFillBuffer (Gpu.once!) @(Gpu.Buffer.handle (Lantern.cache l)) 0 -1 0)
-            (Gpu.settle!)
+            (Gpu.blank! (Lantern.cache l))
             (Vonken.begin! (Lantern.stage l) (Lantern.swarm l))
             true))))
 
@@ -145,7 +159,7 @@
           (Blokken.Frame.put! f pixel (/ (* 2.0 tall) (cast Float64 @(Lantern.high l))))
           (Blokken.Frame.put! f time (real from 13)) (Blokken.Frame.put! f step (real from 14))
           (let [turn (+ 1 (mod n 32))] (Blokken.Frame.put! f jitter (- (halton turn 2) 0.5) (- (halton turn 3) 0.5)))
-          (when (= @(Lantern.since l) 0)
+          (when (= @(Lantern.since-out l) 0)
             (do (before (Blokken.Frame.offset clip_before) (Blokken.Frame.offset clip) 64)
                 (before (Blokken.Frame.offset eye_before) (Blokken.Frame.offset eye) 48)))
           (let [cell 4.0 corner (fn [x cells] (* cell (- (Basis.floor (/ x cell)) (/ cells 2.0))))]
@@ -178,8 +192,8 @@
   (defn draw! [l ints blobs]
     (let [w @(Array.nth ints 0) h @(Array.nth ints 1) wide @(Array.nth ints 2) high @(Array.nth ints 3)
           f @(Lantern.frame l) s (Lantern.stage l)]
-      (do (when (not (all (= w @(Lantern.wide l)) (= h @(Lantern.high l)) (= wide @(Lantern.wide-out l)) (= high @(Lantern.high-out l))))
-            (pictures! l w h wide high))
+      (do (when (not (and (= wide @(Lantern.wide-out l)) (= high @(Lantern.high-out l)))) (pictures-out! l wide high))
+          (when (not (and (= w @(Lantern.wide l)) (= h @(Lantern.high l)))) (pictures! l w h))
           (swap! l normals normals_before) (swap! l far far_before) (swap! l shade shade_before) (swap! l memory memory_before)
           (swap! l bounce bounce_before) (swap! l mirror mirror_before) (swap! l mist_now mist_before)
           (swap! l mist_round mist_round_before) (swap! l steady steady_before)
@@ -193,7 +207,7 @@
                   (do (Blokken.Frame.put! f marks_told (Toneel.send! c (Toneel.Stage.marks s)))
                       (Blokken.Frame.put! f things_told (Toneel.send! c (Toneel.Stage.things s)))
                       (Blokken.Frame.put! f marks blown)
-                      (Blokken.Frame.put! f things (+ blown (* count Blokken.Mark.size)))
+                      (Blokken.Frame.put! f things (+ blown (Gpu.marks-room count)))
                       (Blokken.Frame.put! f thing_count count)))
                 (Blokken.Frame.put! f parts (Toneel.send! c (Toneel.Stage.parts s)))
                 (Blokken.Frame.put! f paints (Toneel.send! c (Toneel.Stage.paints s)))
@@ -216,20 +230,27 @@
                 (Blokken.Frame.put! f lamp_count @(Toneel.Rows.count (Toneel.Stage.lamps s)))
                 (Blokken.Frame.put! f number @(Lantern.drawn l))
                 (Blokken.Frame.put! f fresh (if (= @(Lantern.since l) 0) 1 0))
+                (Blokken.Frame.put! f fresh_out (if (= @(Lantern.since-out l) 0) 1 0))
                 (Blokken.Frame.put! f look @(Array.nth ints 4))
                 (Blokken.Frame.put! f mist_far 90.0)
                 (let [at (Gpu.take! Blokken.Frame.size)]
                   (do (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring at)) (Pointer.at Byte f) Blokken.Frame.size)
+                      (Gpu.no-marks! c (Toneel.Stage.blown s))
+                      ; the cache of light: none to do yet, by one row of groups
+                      (let [none (Gpu.take! 16)]
+                        (do (for [i 0 4] (Pointer.set! (Pointer.at UInt32 (+ Gpu.ring none)) i (if (or (= i 1) (= i 2)) 1u32 0u32)))
+                            (Gpu.copy! c none (Lantern.cache l) 0 16)))
                       (Gpu.barrier! c)
                       (let [told (Gpu.Told.init (+ Gpu.ring-address at) 0 0 0 0 0 0 0)]
                         (pass! c "wind" &told (/ (+ @(Toneel.Rows.count (Toneel.Stage.marks s)) 63) 64) 1 1))
-                      (Toneel.build-world! c s @(Gpu.Buffer.address (Toneel.Stage.blown s)))
+                      (Gpu.world! c (Toneel.Stage.blown s) @(Toneel.Rows.count (Toneel.Stage.marks s)))
                       (Gpu.barrier! c)
                       (Gpu.mark! c "wereld")
                       (passes! l c (+ Gpu.ring-address at))))
                 (Gpu.end!)
                 (Toneel.settle! s)
                 (Lantern.set-drawn! l (+ @(Lantern.drawn l) 1)) (Lantern.set-since! l (+ @(Lantern.since l) 1))
+                (Lantern.set-since-out! l (+ @(Lantern.since-out l) 1))
                 (named l shown))))))
 
   ; The passes of a frame, in their order.
@@ -237,15 +258,11 @@
   (defn passes! [l c at]
     (let [w @(Lantern.wide l) h @(Lantern.high l) wide @(Lantern.wide-out l) high @(Lantern.high-out l)
           told (Gpu.Told.init at 0 0 0 0 0 0 0) with (fn [a b step] (Gpu.Told.init at a b step 0 0 0 0))
-          cache @(Gpu.Buffer.handle (Lantern.cache l))
           pw (/ (+ w (- SONDE 1)) SONDE) ph (/ (+ h (- SONDE 1)) SONDE)]
       (do ; what is there
           (over! c "zicht" &told w h)
           (over! c "hemel" &told SKY SKY)
           (pass! c "lampen" &told (/ (* CELLS-WIDE (* CELLS-HIGH CELLS-WIDE)) 64) 1 1)
-          ; the cache of light: none to do yet, by one row of groups
-          (Vk.CmdFillBuffer c cache 0 4 0) (Vk.CmdFillBuffer c cache 4 8 1) (Vk.CmdFillBuffer c cache 12 4 0)
-          (Gpu.barrier! c)
           (pass! c "ruimen" &told (/ CACHE 64) 1 1)
           (Gpu.run-counted! c (program-of "kaats") &told (Lantern.cache l) 0) (Gpu.barrier! c) (Gpu.mark! c "kaats")
           ; straight light and its shadows
@@ -272,11 +289,11 @@
 
   ; The picture that comes out, on another device: see `Gpu.lend!`. Ask again after the
   ; size changed; the one from before is given back then, so nobody may use it any more.
-  (sig lend! (Fn [(Ref Lantern) Int] Int))
-  (defn lend! [l device]
+  (sig lend! (Fn [(Ref Lantern) Int Int] Int))
+  (defn lend! [l device line]
     (do (Gpu.give-back! @(Lantern.guest l) @(Lantern.guest-device l))
         (Lantern.set-guest-device! l device)
-        (Lantern.set-guest! l (if (/= Gpu.shares 0) (Gpu.lend! (named l shown) device) (Gpu.Guest.init 0 0)))
+        (Lantern.set-guest! l (if (/= Gpu.shares 0) (Gpu.lend! (named l shown) device line) (Gpu.Guest.init 0 0)))
         @(Gpu.Guest.image (Lantern.guest l))))
   ; Whether these are the pixels of the picture. Asked with what the other device finds in
   ; the one it was lent: a driver may take the memory and still show something else.
@@ -294,5 +311,5 @@
       (cond (= what Toneel.DRAW) (draw! l ints blobs)
             (= what Toneel.SPARKS) (Vonken.emitter! s (Lantern.swarm l) ints blobs)
             (= what Toneel.SPARK) (Vonken.tell! s (Lantern.swarm l) ints blobs)
-            (= what Toneel.WIPE) (do (Lantern.set-since! l 0) (Vonken.begin! s (Lantern.swarm l)) done)
+            (= what Toneel.WIPE) (do (Lantern.set-since! l 0) (Lantern.set-since-out! l 0) (Vonken.begin! s (Lantern.swarm l)) done)
             done))))

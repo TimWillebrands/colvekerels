@@ -18,6 +18,15 @@ struct Mark {
 	uint64_t mesh;
 };
 layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer Marks { Mark at[]; };
+struct Stand {
+	mat4x3 now;
+	uint seen;
+	uint mask;
+	uint table;
+	uint number;
+	uint64_t mesh;
+};
+layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer Stands { Stand at[]; };
 struct Part {
 	uint64_t places;
 	uint64_t corners;
@@ -341,6 +350,7 @@ struct Frame {
 	uvec2 size_out;
 	uint number;
 	uint fresh;
+	uint fresh_out;
 	uint thing_count;
 	uint lamp_count;
 	uint bog_count;

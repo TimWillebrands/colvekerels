@@ -11,7 +11,7 @@
 (defmodule Toneel
   (use Basis)
   (private int octa unit16 byte-of paint! picture things look drop lamps fill! wipe!
-           note! write take-range! place! scratch! spot! spot-in keep! face! bog! stirs! forget! new-dress! new-things!)
+           note! write take-range! place! spot! spot-in keep! face! bog! stirs! forget! new-dress! new-things!)
   (register fopen (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
   (register fwrite (Fn [(Ptr Byte) Int Int (Ptr Byte)] Int))
   (register fread (Fn [(Ptr Byte) Int Int (Ptr Byte)] Int))
@@ -43,7 +43,7 @@
           (when @(Rows.fresh r)
             (let [at (Gpu.take! size)]
               (do (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring at)) (Pointer.at Byte @(Rows.here r)) (* @(Rows.stride r) @(Rows.count r)))
-                  (Gpu.copy! c (Gpu.ring-buffer) at @(Gpu.Buffer.handle (Rows.card r)) 0 size)
+                  (Gpu.copy! c at (Rows.card r) 0 size)
                   (Rows.set-fresh! r false))))
           @(Gpu.Buffer.address (Rows.card r)))))
 
@@ -75,7 +75,6 @@
                   pending Int                       ; the first part that has no mesh yet
                   hour Int sky Int                  ; addresses of their blocks
                   blown Gpu.Buffer                  ; the marks and the things as the wind has them
-                  scratch Gpu.Buffer world Int world-buffer Gpu.Buffer world-room Int
                   paper Int])                       ; the file that `write-down!` opened
 
   (sig make (Fn [] Stage))
@@ -86,7 +85,7 @@
         (rows 48 4096) (Numbers.make 64) (rows Blokken.Bog.size 4) (rows Blokken.Stir.size 16) (Ranges.make 64) (Ranges.make 64) (Ranges.make 64) (Gaps.make 64) (Numbers.make 64)
         (Chunks.make 16) (Numbers.make 256)
         0 (blank Blokken.Hour.size) (blank Blokken.Sky.size)
-        (Gpu.nothing) (Gpu.nothing) 0 (Gpu.nothing) 0 0)))
+        (Gpu.nothing) 0)))
 
   ; --- memory for meshes ------------------------------------------------------
 
@@ -250,60 +249,32 @@
           (release made)
           (- (Parts.length @(Stage.mesh-parts s)) 1))))
 
-  ; Memory to build in, at an address that the card likes.
-  (sig scratch! (Fn [(Ref Stage) Int] Int))
-  (defn scratch! [s size]
-    (do (when (< @(Gpu.Buffer.size (Stage.scratch s)) (+ size Gpu.scratch-step))
-          (do (Gpu.idle!) (Gpu.free! @(Stage.scratch s))
-              (Stage.set-scratch! s (Gpu.buffer! (+ Gpu.scratch-step (Int.max 16777216 (* 2 size))) Gpu.ON-CARD))))
-        (* Gpu.scratch-step (/ (+ @(Gpu.Buffer.address (Stage.scratch s)) (- Gpu.scratch-step 1)) Gpu.scratch-step))))
-
   ; The parts since the last mesh become one: a tree of boxes that the card finds
   ; triangles with.
   (sig mesh (Fn [(Ref Stage)] Int))
   (defn mesh [s]
-    (let [parts @(Stage.mesh-parts s) first @(Stage.pending s) count (- (Parts.length parts) first)
-          about (Vk.room (* count Vk.AccelerationStructureGeometryKHR-size)) ranges (Vk.room (* 16 count)) counts (Vk.room (* 4 count))]
+    (let [parts @(Stage.mesh-parts s) first @(Stage.pending s) count (- (Parts.length parts) first) shapes (Gpu.Shapes.make (Int.max 1 count))]
       (do (assert (> count 0) "toverlantaarn: a mesh without parts")
           (for [i 0 count]
             (let [p (Parts.at parts (+ first i))]
-              (do (Vk.AccelerationStructureGeometryKHR! (+ about (* i Vk.AccelerationStructureGeometryKHR-size))
-                    geometryType 0 geometry.triangles.sType 1000150005 geometry.triangles.vertexFormat Vk.FORMAT_R32G32B32_SFLOAT
-                    geometry.triangles.vertexData.deviceAddress @(Part.places &p) geometry.triangles.vertexStride 12
-                    geometry.triangles.maxVertex (- @(Part.corner-count &p) 1) geometry.triangles.indexType 1
-                    geometry.triangles.indexData.deviceAddress @(Part.indices &p)
-                    flags (if (= (bit-and @(Part.flags &p) HOLES) 0) 1 2))
-                  (Vk.AccelerationStructureBuildRangeInfoKHR! (+ ranges (* 16 i)) primitiveCount @(Part.triangles &p))
-                  (Pointer.set! (Pointer.at Int32 counts) i (cast Int32 @(Part.triangles &p))))))
-          (let [build (Vk.AccelerationStructureBuildGeometryInfoKHR type 1 flags 4 geometryCount count pGeometries about)
-                sizes (Vk.AccelerationStructureBuildSizesInfoKHR)]
-            (do (Vk.GetAccelerationStructureBuildSizesKHR Gpu.device 1 build counts sizes)
-                (let [size (Pointer.get (Pointer.at Int sizes) 2) work (Pointer.get (Pointer.at Int sizes) 4)
-                      spot (spot! s size) at (scratch! s work)
-                      structure (Gpu.made out (Vk.CreateAccelerationStructureKHR Gpu.device
-                                  (Vk.AccelerationStructureCreateInfoKHR buffer @(Gpu.Buffer.handle (Spot.buffer &spot)) offset @(Spot.at &spot) size size type 1) 0 out))
-                      cell [ranges]]
-                  (do (Vk.AccelerationStructureBuildGeometryInfoKHR! build type 1 flags 4 geometryCount count pGeometries about
-                        dstAccelerationStructure structure scratchData.deviceAddress at)
-                      (Gpu.barrier! (Gpu.once!))
-                      (Vk.CmdBuildAccelerationStructuresKHR (Gpu.once!) 1 build (Gpu.raw cell))
-                      (Gpu.settle!)
-                      (Stage.set-pending! s (Parts.length parts))
-                      (let [made (Mesh.init structure (Vk.GetAccelerationStructureDeviceAddressKHR Gpu.device
-                                                         (Vk.AccelerationStructureDeviceAddressInfoKHR accelerationStructure structure))
-                                            first count @(Spot.gap &spot))
-                            idle @(Stage.idle-meshes s) last (- (Numbers.length idle) 1)]
-                        (if (>= last 0)
-                          (let [n (cast Int (Numbers.at idle last))] (do (Numbers.resize! idle last) (Meshes.put! @(Stage.meshes s) n made) n))
-                          (do (Meshes.push! @(Stage.meshes s) made) (- (Meshes.length @(Stage.meshes s)) 1)))))))))))
+              (Gpu.Shapes.push! shapes (Gpu.Shape.init @(Part.places &p) @(Part.corner-count &p) @(Part.indices &p) @(Part.triangles &p)
+                                         (/= (bit-and @(Part.flags &p) HOLES) 0)))))
+          (let [spot (spot! s (Gpu.tree-room shapes)) tree (Gpu.tree! shapes (Spot.buffer &spot) @(Spot.at &spot))
+                made (Mesh.init @(Gpu.Tree.structure &tree) @(Gpu.Tree.address &tree) first count @(Spot.gap &spot))
+                idle @(Stage.idle-meshes s) last (- (Numbers.length idle) 1)]
+            (do (Gpu.Shapes.free shapes)
+                (Stage.set-pending! s (Parts.length parts))
+                (if (>= last 0)
+                  (let [n (cast Int (Numbers.at idle last))] (do (Numbers.resize! idle last) (Meshes.put! @(Stage.meshes s) n made) n))
+                  (do (Meshes.push! @(Stage.meshes s) made) (- (Meshes.length @(Stage.meshes s)) 1))))))))
   ; Gives back the memory of a mesh that no thing has any more, and its number.
   (sig forget! (Fn [(Ref Stage) Int] Int))
   (defn forget! [s n]
     (let [m (Meshes.at @(Stage.meshes s) n) gaps @(Stage.gaps s)]
       (do (when (/= @(Mesh.structure &m) 0)
             (do (Gpu.finish!)
-                (Vk.DestroyAccelerationStructureKHR Gpu.device @(Mesh.structure &m) 0)
-                (Gaps.push! gaps @(Mesh.gap &m))
+                (Gpu.drop-tree! @(Mesh.structure &m))
+                (when (> @(Gap.size (Mesh.gap &m)) 0) (Gaps.push! gaps @(Mesh.gap &m)))
                 (for [i 0 @(Mesh.parts &m)]
                   (let [p (Parts.at @(Stage.mesh-parts s) (+ @(Mesh.first &m) i))]
                     (when (> @(Gap.size (Part.a &p)) 0)
@@ -493,7 +464,7 @@
   (defn wipe! [s]
     (do (Gpu.idle!)
         (for [i 0 (Meshes.length @(Stage.meshes s))]
-          (let [m (Meshes.at @(Stage.meshes s) i)] (when (/= @(Mesh.structure &m) 0) (Vk.DestroyAccelerationStructureKHR Gpu.device @(Mesh.structure &m) 0))))
+          (let [m (Meshes.at @(Stage.meshes s) i)] (when (/= @(Mesh.structure &m) 0) (Gpu.drop-tree! @(Mesh.structure &m)))))
         (for [i 0 (Chunks.length @(Stage.chunks s))] (let [c (Chunks.at @(Stage.chunks s) i)] (Gpu.free! @(Chunk.buffer &c))))
         (for [i 0 (Numbers.length @(Stage.pictures s))] (Gpu.drop-picture! (cast Int (Numbers.at @(Stage.pictures s) i))))
         (Meshes.clear! @(Stage.meshes s)) (Chunks.clear! @(Stage.chunks s)) (Numbers.clear! @(Stage.pictures s)) (Ranges.clear! @(Stage.dresses s)) (Gaps.clear! @(Stage.gaps s)) (Numbers.clear! @(Stage.idle-meshes s))
@@ -534,35 +505,10 @@
   ; its address. wind.comp fills it from what was told.
   (sig blown! (Fn [(Ref Stage)] Int))
   (defn blown! [s]
-    (let [size (* @(Rows.count (Stage.marks s)) (+ Blokken.Mark.size Blokken.Thing.size))]
+    (let [count @(Rows.count (Stage.marks s)) size (+ (Gpu.marks-room count) (* count Blokken.Thing.size))]
       (do (when (< @(Gpu.Buffer.size (Stage.blown s)) size)
             (do (Gpu.idle!) (Gpu.free! @(Stage.blown s)) (Stage.set-blown! s (Gpu.buffer! (* 2 size) Gpu.ON-CARD))))
           @(Gpu.Buffer.address (Stage.blown s)))))
-
-  ; Builds it anew from where everything stands now: `marks` is the address of its marks.
-  (sig build-world! (Fn [Int (Ref Stage) Int] Unit))
-  (defn build-world! [c s marks]
-    (let [count @(Rows.count (Stage.marks s))
-          about (Vk.AccelerationStructureGeometryKHR geometryType 2 geometry.instances.sType 1000150004 geometry.instances.data.deviceAddress marks)
-          build (Vk.AccelerationStructureBuildGeometryInfoKHR type 0 flags 4 geometryCount 1 pGeometries about)
-          sizes (Vk.AccelerationStructureBuildSizesInfoKHR) counts [(cast Int32 (Int.max count @(Stage.world-room s)))]]
-      (do (Vk.GetAccelerationStructureBuildSizesKHR Gpu.device 1 build (Gpu.raw counts) sizes)
-          (when (or (= @(Stage.world s) 0) (> count @(Stage.world-room s)))
-            (let [room (Int.max 4096 (* 2 count)) more [(cast Int32 room)]]
-              (do (Gpu.idle!)
-                  (when (/= @(Stage.world s) 0) (Vk.DestroyAccelerationStructureKHR Gpu.device @(Stage.world s) 0))
-                  (Gpu.free! @(Stage.world-buffer s))
-                  (Vk.GetAccelerationStructureBuildSizesKHR Gpu.device 1 build (Gpu.raw more) sizes)
-                  (let [size (Pointer.get (Pointer.at Int sizes) 2) b (Gpu.buffer! size Gpu.ON-CARD)]
-                    (do (Stage.set-world-buffer! s b) (Stage.set-world-room! s room)
-                        (Stage.set-world! s (Gpu.made out (Vk.CreateAccelerationStructureKHR Gpu.device
-                          (Vk.AccelerationStructureCreateInfoKHR buffer @(Gpu.Buffer.handle &b) size size type 0) 0 out)))
-                        (Gpu.tell-world! @(Stage.world s)))))))
-          (let [work (scratch! s (Pointer.get (Pointer.at Int sizes) 4)) cell [(Vk.AccelerationStructureBuildRangeInfoKHR primitiveCount count)]]
-            (do (Vk.AccelerationStructureBuildGeometryInfoKHR! build type 0 flags 4 geometryCount 1 pGeometries about
-                  dstAccelerationStructure @(Stage.world s) scratchData.deviceAddress work)
-                (Gpu.barrier! c)
-                (Vk.CmdBuildAccelerationStructuresKHR c 1 build (Gpu.raw cell)))))))
 
   ; After a frame: where things were is where they are, unless they move again.
   (sig settle! (Fn [(Ref Stage)] Unit))

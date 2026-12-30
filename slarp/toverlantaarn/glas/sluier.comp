@@ -14,9 +14,9 @@ void main() {
 		return;
 	}
 	vec2 uv = (vec2(at) + 0.5 + F.jitter) / vec2(F.size);
-	vec3 ray = way(uv);
-	float stretch = length(ray);
-	vec3 dir = ray / stretch;
+	vec3 ahead = way(uv);
+	float stretch = length(ahead);
+	vec3 dir = ahead / stretch;
 	float behind = FETCH(far, at).x * stretch;
 	behind = behind == 0.0 ? FAR : behind;
 

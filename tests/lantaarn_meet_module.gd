@@ -26,6 +26,9 @@ func _module_start() -> void:
 	var passes := {}
 	var view := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(view, true)
+	if lantern != null:
+		lantern.spent()   # from now on the card times every pass by itself
+		lantern.most_time = 0.0   # as many lines as the setting has, however long it takes
 	RenderingServer.render_loop_enabled = false
 	for i in FRAMES:
 		await get_tree().process_frame

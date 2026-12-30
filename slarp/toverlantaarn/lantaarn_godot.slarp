@@ -1,13 +1,13 @@
 ; The root of the library of the lantern, as slarp/spel.slarp is for the rules of the
 ; game. It is one of its own because the two together are more than the compiler
-; takes, and because a system without Vulkan can do without it.
+; takes, and because a system without a card for it can do without it.
 (include "../godot/brug.slarp")
 (include "deur.slarp")
 
 ; Used by sfeer/toverlantaarn/.
 (Brug.class SlarpLantern Lantaarn.Lantern Deur.create Deur.destroy
   (open Deur.open [Bytes Bytes] Bool)
-  (lend Deur.lend [Int] Int)
+  (lend Deur.lend [Int Int] Int)
   (same Deur.same [Bytes] Bool)
   (finish Deur.finish [] Unit)
   (why Deur.why [] Text)
@@ -15,6 +15,7 @@
   (ask Deur.ask [Int Floats Bytes Bytes Bytes Bytes Bytes Bytes Bytes Bytes] Int)
   (write_down Deur.write-down [Bytes] Bool)
   (stop_writing Deur.stop-writing [] Unit)
+  (cost Deur.cost [] Float64)
   (spent Deur.spent [] Floats)
   (spent_name Deur.spent-name [Int] Text))
 

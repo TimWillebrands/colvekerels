@@ -1143,22 +1143,49 @@ or `--beeld=lantaarn` after `--`). Godot keeps the editor, the window, the HUD a
 everything else. It is made for this game only: it knows our kinds of paint, our hours
 and our mist, and nothing more general.
 
-It needs Linux or Windows, a card that traces rays (Vulkan ray query), and a Godot that
-draws with Vulkan, as it does on both here. Elsewhere the setting falls back to Godot's
-own picture, and the log says why (`[toverlantaarn] off: ...`).
+It needs a card that traces rays. On Linux and Windows that is one with Vulkan ray query,
+and a Godot that draws with Vulkan, as it does on both here. On a Mac it is an M3 or newer
+with macOS 15 or newer, and a Godot that draws with Metal, as it does there. Elsewhere the
+setting falls back to Godot's own picture, and the log says why (`[toverlantaarn] off: ...`).
 
-The lantern and Godot each have their own Vulkan device on the same card, and one piece
+With Vulkan the lantern and Godot each have their own device on the same card, and one piece
 of memory in common: the finished picture. It is handed over by a file descriptor on
 Linux and by a handle on Windows; `Gpu.shares` says which. Godot copies it into a
 texture of its own every frame. On Windows Godot does not ask its device for the
 extension that this needs. Drivers may still do it, so the first time the shell compares
 what Godot finds with what the lantern drew, and turns the lantern off when that differs.
 
+With Metal they have the same device, and Godot gets the picture itself. The lantern sends
+its commands down Godot's own queue, so the card keeps the two in order and the processor
+never waits for a picture.
+
 - **Tried on Windows under wine only**, and on NVIDIA only. On Windows the log is
   `%APPDATA%\Godot\app_userdata\Colvekerels\logs\godot.log`.
 - **A program without a window hangs in wine 11** at its first call to Vulkan, before any
   of our code. So `kijk.slarp` built with `--target windows-x64` needs a call to
   `GetDesktopWindow` in front to run there.
+
+### How many lines it draws
+
+`rust` puts the frames together at the size of the window, so the world itself may be drawn
+smaller. `most_time` of the Beeldstand (`sfeer/beeld/lantaarn.tres`) says how many
+milliseconds a picture may take on the card. When it takes more, `toverlantaarn.gd` draws
+fewer lines, down to `least_lines`, and more again when there is room. A change begins the
+smoothing of the shadows anew, but not the picture (`steady`) nor the mist, so it hardly
+shows. For the measurements below it is off: `kijk` draws what you ask.
+
+An M4 Pro (20 cores) in low power mode, level Stroe, shown at 3456 by 2160:
+
+| Lines drawn | On the card |
+| --- | --- |
+| 2160 | 67 ms |
+| 1200 | 33 ms |
+| 1080 | 27 ms |
+| 900 | 21 ms |
+| 720 | 18 ms |
+
+**Low power mode** holds the card of that Mac at about half its clock. Look at
+`pmset -g | grep powermode` (1 is low) before you compare times.
 
 ### How it draws
 
@@ -1196,10 +1223,18 @@ Shadows* (2018) for smoothing only the shadows; the mist in boxes after Wronski'
 
 ### Where it is
 
-- `slarp/toverlantaarn/gpu.slarp` talks to Vulkan, `toneel.slarp` holds the world on the
-  card, `vonken.slarp` moves the particles, `lantaarn.slarp` runs the passes.
+- `slarp/toverlantaarn/gpu.slarp` is the card for everything else here. It passes each call
+  on to `vulkan.slarp` or to `metaal.slarp`, by the system it runs on; both are always
+  compiled, so an error in one shows on any computer. `objc.slarp` lets Slarp talk to the
+  frameworks of macOS.
+- `toneel.slarp` holds the world on the card, `vonken.slarp` moves the particles,
+  `lantaarn.slarp` runs the passes.
 - `blokken.slarp` lists every block of numbers that the shaders read, once.
   `tools/bouw_glas.py` writes `glas/blokken.glsl` from it.
+- `tools/bouw_glas.py` makes two packs of the shaders: `toverlantaarn.glas` for Vulkan, and
+  `toverlantaarn.metaal`, which is the same GLSL turned into the language of Metal. macOS
+  compiles that the first time the game runs (some seconds), and remembers it. `METAL` is
+  defined for the second; only `wind.comp` needs it.
 - `sfeer/toverlantaarn/` is the shell. `nabootsing.gd` reads the scene tree and tells
   the lantern what is there and what changed, so a level stays made of ordinary nodes,
   and every number of an hour or a material is still set in the editor.
@@ -1220,11 +1255,17 @@ tools/bouw_toverlantaarn.sh            # for every system; commit addons/toverla
 BEELD=lantaarn tools/toon_sfeer.sh     # the sheet of all levels, drawn by the lantern
 ```
 
-Needs `glslc` (package shaderc). Everything the shell says goes through one door
+Needs `glslc` (package shaderc) and `spirv-cross`; `tools/haal_glas.sh` builds them in
+`build/` when they are not there, for which it takes `cmake`. Everything the shell says goes through one door
 (`ask`), so it can be written down: `tests/lantaarn_schrijf_module.gd` keeps a level in a
 file, and `slarp/toverlantaarn/kijk.slarp` draws it again without Godot, which makes a
 change to a shader visible in seconds. `tests/lantaarn_meet_module.gd` prints what a
-picture costs, pass by pass.
+picture costs, pass by pass. On a Mac the card only times passes that it does one after the
+other, so the first call of `spent` slows it a little; `kijk` with `parts` 0 gives the whole
+without that.
+
+A window that is covered is not drawn on a Mac, and then the lantern rests too. The modules
+that take pictures draw by hand (`RenderingServer.force_draw`), so they work all the same.
 
 ## Network model
 

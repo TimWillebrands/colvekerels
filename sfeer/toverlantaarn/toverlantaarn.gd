@@ -11,17 +11,31 @@ extends Node
 
 const Mirror = preload("res://sfeer/toverlantaarn/nabootsing.gd")
 const GROUP := &"toverlantaarn"
-const GLASS := "res://addons/toverlantaarn/bin/toverlantaarn.glas"
+## Pictures between two looks at whether the card keeps up: the middle one of them counts.
+const LOOK_EVERY := 30
+## Below this share of `most_time` there is room for more lines, once it was so for PATIENCE
+## looks in a row. Far enough under 1 that the step up does not have to be taken back.
+const ROOM := 0.72
+const PATIENCE := 6
+## The shaders, by how Godot draws. Any other way it cannot take the lantern's picture.
+const GLASS: Dictionary[String, String] = {
+	"vulkan": "res://addons/toverlantaarn/bin/toverlantaarn.glas",
+	"metal": "res://addons/toverlantaarn/bin/toverlantaarn.metaal",
+}
 
 ## One for as long as the game runs: it holds the graphics card.
 static var _lantern: RefCounted
 static var _tried := false
 ## Whether Godot was seen to find the lantern's picture in what it borrowed.
 static var _proven := false
+## How many lines the card has time for, so a next level begins with what this one found.
+static var _lines := 4320.0
 
-## The share of the window's pixels that is drawn; see Beeldstand.
+## The share of the window's pixels that is drawn, at most and at least; see Beeldstand.
 var sharpness := 1.0
 var most_lines := 2160
+var most_time := 0.0
+var least_lines := 720
 ## Shows one part of the light by itself: the numbers in glas/beeld.comp.
 var look := 0
 ## Milliseconds this frame took here: telling the lantern what changed, and
@@ -37,6 +51,8 @@ var _lent := RID()
 var _shown := RID()
 var _size := Vector2i.ZERO
 var _time := 0.0
+var _costs: Array[float] = []
+var _easy := 0
 
 
 ## Opens the lantern the first time. False when this computer cannot use it.
@@ -46,13 +62,14 @@ static func can() -> bool:
 	_tried = true
 	if DisplayServer.get_name() == "headless" or not ClassDB.class_exists(&"SlarpLantern"):
 		return false
-	if RenderingServer.get_current_rendering_driver_name() != "vulkan":
-		print("[toverlantaarn] off: Godot does not draw with Vulkan here")
+	var driver := RenderingServer.get_current_rendering_driver_name()
+	if driver != ("metal" if OS.get_name() == "macOS" else "vulkan"):
+		print("[toverlantaarn] off: Godot draws with ", driver, " here")
 		return false
 	var lantern: RefCounted = ClassDB.instantiate(&"SlarpLantern")
 	var card := RenderingServer.get_video_adapter_name().to_utf8_buffer()
 	card.append(0)
-	if not lantern.open(FileAccess.get_file_as_bytes(GLASS), card):
+	if not lantern.open(FileAccess.get_file_as_bytes(GLASS[driver]), card):
 		print("[toverlantaarn] off: ", lantern.why())
 		return false
 	_lantern = lantern
@@ -97,13 +114,16 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	_time += delta
+	# A window that is covered or put away does not show anything, so then the card rests. Who
+	# draws by hand (`force_draw`) wants the picture anyway.
+	if RenderingServer.render_loop_enabled and not DisplayServer.window_can_draw():
+		return
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
-	_time += delta
 	var size: Vector2i = get_tree().root.size.max(Vector2i(16, 16))
-	var share := minf(sharpness, most_lines / float(size.y))
-	var drawn := Vector2i(Vector2(size) * share)
+	var drawn := _drawn(size)
 	if size != _size:
 		_let_go()
 	var began := Time.get_ticks_usec()
@@ -120,12 +140,46 @@ func _process(delta: float) -> void:
 		_copy()
 
 
-## Makes the lantern's picture a texture of Godot. Both have their own device on the
-## same card, and this is the one piece of memory they share. Godot does not ask its
-## device for what this needs on Windows, so the first time we look whether it worked.
+## How large the world is drawn for a window of this size.
+func _drawn(size: Vector2i) -> Vector2i:
+	var most := minf(size.y * sharpness, most_lines)
+	if most_time <= 0.0:
+		return Vector2i(Vector2(size) * most / size.y)
+	_look_at_cost(most)
+	# In steps of 8, the size of a group on the card: every change begins the shadows anew.
+	var lines := snappedf(clampf(_lines, minf(least_lines, most), most), 8.0)
+	return Vector2i(Vector2(size) * minf(lines, most) / size.y)
+
+
+func _look_at_cost(most: float) -> void:
+	var cost: float = _lantern.cost()
+	if cost > 0.0:
+		_costs.append(cost)
+	if _costs.size() < LOOK_EVERY:
+		return
+	# The first ones may still be from before the last change.
+	var late := _costs.slice(LOOK_EVERY / 3)
+	late.sort()
+	var share: float = late[late.size() / 2] / most_time
+	_costs.clear()
+	_lines = clampf(_lines, minf(least_lines, most), most)
+	_easy = _easy + 1 if share < ROOM else 0
+	if share > 1.0:
+		_lines *= clampf(sqrt(1.0 / share), 0.7, 0.95)
+	elif _easy >= PATIENCE:
+		_easy = 0
+		_lines *= 1.08
+
+
+## Makes the lantern's picture a texture of Godot. With Vulkan both have their own device
+## on the same card, and this is the one piece of memory they share. With Metal they have
+## one device, and from here on the lantern sends its commands down Godot's queue. Godot does
+## not ask its device for what this needs on Windows, so the first time we look whether it
+## worked.
 func _borrow() -> void:
 	var godot := RenderingServer.get_rendering_device()
-	var image: int = _lantern.lend(godot.get_driver_resource(RenderingDevice.DRIVER_RESOURCE_LOGICAL_DEVICE, RID(), 0))
+	var image: int = _lantern.lend(godot.get_driver_resource(RenderingDevice.DRIVER_RESOURCE_LOGICAL_DEVICE, RID(), 0),
+			godot.get_driver_resource(RenderingDevice.DRIVER_RESOURCE_COMMAND_QUEUE, RID(), 0))
 	if image != 0:
 		_lent = godot.texture_create_from_extension(RenderingDevice.TEXTURE_TYPE_2D, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM,
 				RenderingDevice.TEXTURE_SAMPLES_1, RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT, image, _size.x, _size.y, 1, 1, 1)

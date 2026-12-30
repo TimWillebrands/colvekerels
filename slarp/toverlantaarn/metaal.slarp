@@ -1,0 +1,457 @@
+; The half of gpu.slarp that drives the card of a Mac, with Metal. What each call is for is
+; said there.
+;
+; A Mac has one memory for the processor and the card. So what Vulkan loads through a
+; buffer of its own is written in place here.
+;
+; Metal keeps the order of things only for what it is told about one by one, and the
+; shaders find almost everything by an address. So we say it ourselves:
+;   - One residency set holds all memory, and every row of commands uses it.
+;   - Commands go in stretches of one kind: running programs, copying or building trees.
+;     Each waits for the fence that the one before it raised.
+;   - Within a stretch of programs `barrier!` holds back what follows.
+; Only the SHARED picture is watched by Metal, for Godot copies it on the same queue.
+(include "../basis.slarp")
+(include "objc.slarp")
+(include "vk.slarp")
+(include "gpu.slarp")
+
+(defmodule Metal
+  (use Basis Gpu)
+  (private samplers commands encoders kinds pools sent whole rings-at buffers-at temporary temporary-used
+           three home on! off! timed start! send! wait! complain resident! gone! sizes describe format-of)
+
+  (def device 0) (def queue 0) (def fence 0)
+  (def borrowed? false)                 ; whether the queue is that of who shows the picture
+  (def residents 0) (def moved? false)  ; the residency set, and whether it has something new to say
+  (def table 0) (def table-here 0)      ; the pictures by their number, as shaders find them
+  (def samplers (static Int 4))
+  (def shown 0)                         ; the SHARED picture
+
+  ; --- small tools -----------------------------------------------------------
+
+  ; Three Ints for one call, as MTLSize and MTLOrigin have them.
+  (def temporary (static Int 192)) (def temporary-used 0)
+  (sig three (Fn [Int Int Int] Int))
+  (defn three [a b c]
+    (let [at (Pointer.add temporary temporary-used)]
+      (do (set! temporary-used (mod (+ temporary-used 3) 192))
+          (Pointer.set! at 0 a) (Pointer.set! at 1 b) (Pointer.set! at 2 c)
+          (Pointer.address at))))
+  ; When something must work and does not, there is nothing left to draw with.
+  (sig complain (Fn [(Ptr Byte) Int] Unit))
+  (defn complain [what wrong]
+    (do (eprint "toverlantaarn: ") (eprint what) (eprint ": ")
+        (when (/= wrong 0) (eprint (Pointer.at Byte (Objc.say (Objc.say wrong "localizedDescription") "UTF8String"))))
+        (eprint "\n") (panic "toverlantaarn: the graphics card refuses")))
+
+  ; --- memory ----------------------------------------------------------------
+
+  (sig resident! (Fn [Int] Unit))
+  (defn resident! [memory] (do (Objc.say residents "addAllocation:" memory) (set! moved? true)))
+  (sig gone! (Fn [Int] Unit))
+  (defn gone! [memory] (do (Objc.say residents "removeAllocation:" memory) (set! moved? true) (Objc.let-go! memory)))
+
+  (list-of Buffers Buffer)
+  (def buffers-at 0)
+  (sig buffer! (Fn [Int Int] Buffer))
+  (defn buffer! [size place]
+    ; 256: Metal does not watch over it
+    (let [room (Int.max size 16) handle (Objc.say device "newBufferWithLength:options:" room 256)]
+      (do (when (= handle 0) (complain "no memory" 0))
+          (resident! handle)
+          (let [b (Buffer.init handle 0 (Objc.say handle "gpuAddress") (Objc.say handle "contents") room)]
+            (do (Buffers.push! (Pointer.at Buffers.List buffers-at) b) b)))))
+  (sig free! (Fn [Buffer] Unit))
+  (defn free! [b]
+    (when (/= @(Buffer.handle &b) 0)
+      (let [all (Pointer.at Buffers.List buffers-at) i (Buffers.find all @(Buffer.handle &b))]
+        (do (Buffers.cut! all i) (gone! @(Buffer.handle &b))))))
+  ; The buffer that an address lies in.
+  (sig home (Fn [Int] Buffer))
+  (defn home [address]
+    (let [all (Pointer.at Buffers.List buffers-at) found (nothing)]
+      (do (for [i 0 (Buffers.length all)]
+            (let [b (Buffers.at all i) from @(Buffer.address &b)]
+              (when (and (>= address from) (< address (+ from @(Buffer.size &b)))) (set! found b))))
+          (assert (/= @(Buffer.handle &found) 0) "toverlantaarn: an address outside all buffers")
+          found)))
+  (sig load! (Fn [(Ref Buffer) Int (Ptr Byte) Int] Unit))
+  (defn load! [to at bytes size] (when (> size 0) (do (Gpu.memcpy (Pointer.at Byte (+ @(Buffer.here to) at)) bytes size) ())))
+  (sig blank! (Fn [(Ref Buffer)] Unit))
+  (defn blank! [b] (do (Vk.memset (Pointer.at Byte @(Buffer.here b)) 0i32 @(Buffer.size b)) ()))
+
+  ; --- pictures --------------------------------------------------------------
+
+  (sig format-of (Fn [Int] Int))
+  (defn format-of [format]
+    (cond (= format Vk.FORMAT_R8G8B8A8_UNORM) 70 (= format Vk.FORMAT_R8G8B8A8_SRGB) 71
+          (= format Vk.FORMAT_R16G16_SFLOAT) 65 (= format Vk.FORMAT_R32_SFLOAT) 55
+          (= format Vk.FORMAT_R16G16B16A16_SNORM) 112 (= format Vk.FORMAT_R16G16B16A16_SFLOAT) 115
+          (= format Vk.FORMAT_R32G32B32A32_SFLOAT) 125
+          (do (complain "a picture in a format that metaal.slarp does not know" 0) 0)))
+  ; Nothing clears it: whoever reads a new picture before it was drawn, asks `fresh` first.
+  (sig picture! (Fn [Int Int Int Int Int Int] Int))
+  (defn picture! [width height depth mips format use]
+    (let [about (Objc.new "MTLTextureDescriptor")]
+      (do (Objc.say about "setTextureType:" (if (> depth 1) 7 2))
+          (Objc.say about "setPixelFormat:" (format-of format))
+          (Objc.say about "setWidth:" width) (Objc.say about "setHeight:" height) (Objc.say about "setDepth:" depth)
+          (Objc.say about "setMipmapLevelCount:" mips)
+          (Objc.say about "setStorageMode:" 2)                    ; on the card alone
+          (Objc.say about "setHazardTrackingMode:" (if (= use SHARED) 2 1))
+          (Objc.say about "setUsage:" (if (= use PAINT) 1 3))     ; read, and written
+          (let [handle (Objc.say device "newTextureWithDescriptor:" about)
+                n (numbered! (Picture.init handle 0 0 width height depth mips format 0))]
+            (do (Objc.let-go! about)
+                (when (= handle 0) (complain "no memory for a picture" 0))
+                (resident! handle)
+                (when (= use SHARED) (set! shown handle))
+                (Pointer.set! (Pointer.at Int table-here) n (Objc.say handle "gpuResourceID"))
+                n)))))
+  (sig drop-picture! (Fn [Int] Unit))
+  (defn drop-picture! [n]
+    (let [handle @(Picture.handle &(Pictures.at (pictures) n))]
+      (when (/= handle 0)
+        (do (when (= handle shown) (set! shown 0)) (gone! handle) (unnumbered! n)))))
+  (sig load-picture! (Fn [Int (Ptr Byte) Int] Unit))
+  (defn load-picture! [n bytes size]
+    (let [p (Pictures.at (pictures) n) w @(Picture.width &p) h @(Picture.height &p) d @(Picture.depth &p) handle @(Picture.handle &p)
+          through (buffer! size TO-CARD) row (/ size (* h d))]
+      (do (load! &through 0 bytes size)
+          (let [e (on! (once!) COPIES)]
+            (do (Objc.say e "copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:"
+                  @(Buffer.handle &through) 0 row (* row h) (three w h d) handle 0 0 (three 0 0 0))
+                (when (> @(Picture.mips &p) 1) (do (Objc.say e "generateMipmapsForTexture:" handle) ()))))
+          (settle!)
+          (free! through))))
+  (sig read-picture (Fn [Int (Ptr Bytes.List)] Unit))
+  (defn read-picture [n out]
+    (let [p (Pictures.at (pictures) n) w @(Picture.width &p) h @(Picture.height &p) size (* 4 (* w h)) back (buffer! size FROM-CARD)]
+      (do (idle!)
+          (Objc.say (on! (once!) COPIES) "copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:"
+            @(Picture.handle &p) 0 0 (three 0 0 0) (three w h 1) @(Buffer.handle &back) 0 (* 4 w) size)
+          (settle!)
+          (Bytes.resize! out size)
+          (Gpu.memcpy (Bytes.data out) (Pointer.at Byte @(Buffer.here &back)) size)
+          (free! back))))
+
+  ; Godot draws on the same device, so it can have the picture itself. From then on we send
+  ; our commands down its queue, before its own: so the card keeps them in order, and the
+  ; processor never waits for a picture.
+  (sig lend! (Fn [Int Int Int] Guest))
+  (defn lend! [n there line]
+    (if (or (/= there device) (= line 0))
+      (Guest.init 0 0)
+      (do (when (/= line queue)
+            (do (idle!) (Objc.let-go! queue) (set! queue (Objc.keep! line)) (set! borrowed? true)))
+          (Guest.init @(Picture.handle &(Pictures.at (pictures) n)) 0))))
+  (sig give-back! (Fn [Guest Int] Unit))
+  (defn give-back! [g there] ())
+  (sig ready! (Fn [] Unit))
+  (defn ready! [] (unless borrowed? (finish!)))
+
+  ; --- programs --------------------------------------------------------------
+
+  ; A program in the pack is how large its groups are, three Ints and one of nothing, and then
+  ; its text. macOS compiles that, and remembers what came of it for the next time. A program
+  ; here is the address of four Ints: what came of it, and that size.
+  (sig program! (Fn [(Ptr Byte)] Int))
+  (defn program! [name]
+    (let [pool (Objc.pool!) from (glass-data name) size (glass-size name) wrong [0] to (buffer Int 4)
+          text (Objc.say (Objc.say (Objc.class "NSString") "alloc") "initWithBytes:length:encoding:" (+ from 32) (- size 32) 4)
+          how (Objc.new "MTLCompileOptions")]
+      (do (Objc.say how "setLanguageVersion:" 196609)             ; 3.1, of macOS 14
+          (let [library (Objc.say device "newLibraryWithSource:options:error:" text how (raw wrong))]
+            (do (when (= library 0) (complain name @(Array.nth &wrong 0)))
+                (let [function (Objc.say library "newFunctionWithName:" (Objc.text "main0"))
+                      done (Objc.say device "newComputePipelineStateWithFunction:error:" function (raw wrong))]
+                  (do (when (= done 0) (complain name @(Array.nth &wrong 0)))
+                      (Pointer.set! to 0 done)
+                      (for [i 0 3] (Pointer.set! to (+ i 1) (Pointer.get (Pointer.at Int from) i)))
+                      (Objc.let-go! function) (Objc.let-go! library)))))
+          (Objc.let-go! text) (Objc.let-go! how) (Objc.drain! pool)
+          (Pointer.address to))))
+
+  ; --- commands --------------------------------------------------------------
+
+  ; Where commands go is a number from 1: the slots of the frames, and then what `once!` has.
+  (def commands (static Int 3)) (def sent (static Int 3)) (def pools (static Int 3)) (def whole (static Float64 3))
+  (def encoders (static Int 3)) (def kinds (static Int 3))     ; the stretch that is open, and its kind:
+  (def RUNS 1) (def COPIES 2) (def BUILDS 3)
+
+  (sig start! (Fn [Int] Unit))
+  (defn start! [c]
+    (let [i (- c 1)]
+      (do (Pointer.set! pools i (Objc.pool!))
+          (Pointer.set! commands i (Objc.keep! (Objc.say queue "commandBuffer")))
+          (Pointer.set! sent i 0)
+          (Objc.say (Pointer.get commands i) "useResidencySet:" residents)
+          ())))
+  (sig send! (Fn [Int] Unit))
+  (defn send! [c]
+    (let [i (- c 1)]
+      (do (off! c)
+          (when moved? (do (Objc.say residents "commit") (set! moved? false)))
+          (Objc.say (Pointer.get commands i) "commit")
+          (Pointer.set! sent i 1)
+          (Objc.drain! (Pointer.get pools i)))))
+  ; Waits for what was sent, if anything was.
+  (sig wait! (Fn [Int] Unit))
+  (defn wait! [c]
+    (let [i (- c 1) it (Pointer.get commands i)]
+      (when (= (Pointer.get sent i) 1)
+        (do (Objc.say it "waitUntilCompleted")
+            (let [wrong (Objc.say it "error")] (when (/= wrong 0) (complain "a frame" wrong)))
+            (Pointer.set! whole i (* 1000.0 (- (Objc.say-real it "GPUEndTime") (Objc.say-real it "GPUStartTime"))))
+            (Objc.let-go! it) (Pointer.set! commands i 0) (Pointer.set! sent i 0)))))
+
+  ; The stretch of this kind to put a command in: the one that is open, or else a new one.
+  (sig on! (Fn [Int Int] Int))
+  (defn on! [c kind]
+    (let [i (- c 1)]
+      (do (when (/= (Pointer.get kinds i) kind)
+            (do (off! c)
+                (let [to (Pointer.get commands i)
+                      e (cond (and precise (< i SLOTS)) (timed to kind)
+                              (= kind RUNS) (Objc.say to "computeCommandEncoderWithDispatchType:" 1)
+                              (= kind COPIES) (Objc.say to "blitCommandEncoder")
+                              (Objc.say to "accelerationStructureCommandEncoder"))]
+                  (do (Objc.say e "waitForFence:" fence)
+                      (when (= kind RUNS)
+                        (do (for [k 0 2] (do (Objc.say e "setBuffer:offset:atIndex:" table 0 k) ()))
+                            (for [k 0 4] (do (Objc.say e "setSamplerState:atIndex:" (Pointer.get samplers k) (+ 2 k)) ()))
+                            (when (/= world 0) (do (Objc.say e "setAccelerationStructure:atBufferIndex:" world 3) ()))
+                            (when (/= shown 0) (do (Objc.say e "useResource:usage:" shown 2) ()))))
+                      (Pointer.set! encoders i e) (Pointer.set! kinds i kind)))))
+          (Pointer.get encoders i))))
+  (sig off! (Fn [Int] Unit))
+  (defn off! [c]
+    (let [i (- c 1) e (Pointer.get encoders i)]
+      (when (/= (Pointer.get kinds i) 0)
+        (do (Objc.say e "updateFence:" fence) (Objc.say e "endEncoding") (Pointer.set! kinds i 0)))))
+
+  (def ONCE 3) (def once? false)
+  (sig once! (Fn [] Int))
+  (defn once! [] (do (unless once? (do (start! ONCE) (set! once? true))) ONCE))
+  (sig settle! (Fn [] Unit))
+  (defn settle! [] (when once? (do (set! once? false) (send! ONCE) (wait! ONCE))))
+  (sig idle! (Fn [] Unit))
+  (defn idle! [] (do (settle!) (for [i 0 SLOTS] (wait! (+ i 1)))))
+
+  (sig barrier! (Fn [Int] Unit))
+  (defn barrier! [c]
+    (if (= (Pointer.get kinds (- c 1)) RUNS)
+      (do (Objc.say (Pointer.get encoders (- c 1)) "memoryBarrierWithScope:" 3) ())     ; buffers and pictures
+      (off! c)))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  (def rings-at 0)
+  (sig begin! (Fn [] Int))
+  (defn begin! []
+    (do (settle!)
+        (set! slot (mod frames SLOTS))
+        (let [c (+ slot 1) mine (Pointer.get (Pointer.at Buffer rings-at) slot)]
+          (do (wait! c)
+              (read-clock!)
+              (set! ring @(Buffer.here &mine)) (set! ring-address @(Buffer.address &mine)) (set! ring-used 0)
+              (start! c)
+              (mark! c "begin")
+              c))))
+  (sig end! (Fn [] Unit))
+  (defn end! [] (do (settle!) (send! (+ slot 1)) (set! frames (+ frames 1))))
+  (sig finish! (Fn [] Unit))
+  (defn finish! [] (wait! (+ slot 1)))
+
+  (sig copy! (Fn [Int Int (Ref Buffer) Int Int] Unit))
+  (defn copy! [c at to there size]
+    (when (> size 0)
+      (do (Objc.say (on! c COPIES) "copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:"
+            @(Buffer.handle &(Pointer.get (Pointer.at Buffer rings-at) slot)) at @(Buffer.handle to) there size)
+          ())))
+  (def told-at (static Int 8))
+  (sig told! (Fn [Int Int (Ref Told)] Unit))
+  (defn told! [e program told]
+    (let [room (Pointer.address told-at)]
+      (do (told-room! room told)
+          (Objc.say e "setComputePipelineState:" (Pointer.get (Pointer.at Int program) 0))
+          (Objc.say e "setBytes:length:atIndex:" room PUSH 4)
+          ())))
+  (sig run! (Fn [Int Int (Ref Told) Int Int Int] Unit))
+  (defn run! [c program told x y z]
+    (let [e (on! c RUNS)]
+      (do (told! e program told) (Objc.say e "dispatchThreadgroups:threadsPerThreadgroup:" (three x y z) (+ program 8)) ())))
+  (sig run-counted! (Fn [Int Int (Ref Told) (Ref Buffer) Int] Unit))
+  (defn run-counted! [c program told counts at]
+    (let [e (on! c RUNS)]
+      (do (told! e program told)
+          (Objc.say e "dispatchThreadgroupsWithIndirectBuffer:indirectBufferOffset:threadsPerThreadgroup:" @(Buffer.handle counts) at (+ program 8))
+          ())))
+
+  ; --- the clock -------------------------------------------------------------
+
+  ; The card writes its clock down only where a stretch of commands begins and ends. So while
+  ; somebody wants it `precise`, each mark ends a stretch.
+  (def clocks (static Int 2))           ; for each slot where the card writes
+  (def stretches (static Int 2))        ; how many it has had
+  (def ends (static Int 128))           ; which of the numbers there belongs to a mark
+  (def CLOCK 512)
+  (sig timed (Fn [Int Int] Int))
+  (defn timed [to kind]
+    (let [k (* 2 (Pointer.get stretches slot))
+          about (Objc.say (cond (= kind RUNS) (Objc.class "MTLComputePassDescriptor") (= kind COPIES) (Objc.class "MTLBlitPassDescriptor")
+                                (Objc.class "MTLAccelerationStructurePassDescriptor"))
+                          (cond (= kind RUNS) "computePassDescriptor" (= kind COPIES) "blitPassDescriptor" "accelerationStructurePassDescriptor"))
+          clock (Objc.say (Objc.say about "sampleBufferAttachments") "objectAtIndexedSubscript:" 0)]
+      (do (assert (< k CLOCK) "toverlantaarn: too many stretches to time")
+          (when (= kind RUNS) (do (Objc.say about "setDispatchType:" 1) ()))
+          (Objc.say clock "setSampleBuffer:" (Pointer.get clocks slot))
+          (Objc.say clock "setStartOfEncoderSampleIndex:" k) (Objc.say clock "setEndOfEncoderSampleIndex:" (+ k 1))
+          (Pointer.set! stretches slot (+ 1 (Pointer.get stretches slot)))
+          (Objc.say to (cond (= kind RUNS) "computeCommandEncoderWithDescriptor:" (= kind COPIES) "blitCommandEncoderWithDescriptor:"
+                             "accelerationStructureCommandEncoderWithDescriptor:") about))))
+  (sig mark! (Fn [Int (Ptr Byte)] Unit))
+  (defn mark! [c name]
+    (when (and precise (< recorded MARKS))
+      (let [i (+ (* slot MARKS) recorded)]
+        (do (off! c)
+            (Pointer.set! ends i (Int.max 0 (- (* 2 (Pointer.get stretches slot)) 1)))
+            (Pointer.set! marks i (Pointer.address name))
+            (set! recorded (+ recorded 1))))))
+  ; Reads what the frame in this slot took, and makes it ready for the next.
+  (sig read-clock! (Fn [] Unit))
+  (defn read-clock! []
+    (let [base (* slot MARKS) stretches-had (Pointer.get stretches slot)]
+      (do (if (and precise (> stretches-had 0))
+            (let [pool (Objc.pool!) data (Objc.say (Pointer.get clocks slot) "resolveCounterRange:" 0 (* 2 stretches-had)) n 0]
+              (do (when (/= data 0)
+                    (let [ticks (Pointer.at Int (Objc.say data "bytes"))]
+                      (do (while (and (< n MARKS) (/= (Pointer.get marks (+ base n)) 0))
+                            (do (Pointer.set! spent n (/ (cast Float64 (- (Pointer.get ticks (Pointer.get ends (+ base n))) (Pointer.get ticks 0))) 1000000.0))
+                                (Pointer.set! spent-names n (Pointer.get marks (+ base n)))
+                                (set! n (+ n 1))))
+                          (set! spent-count n))))
+                  (Objc.drain! pool)))
+            (do (Pointer.set! spent 0 0.0) (Pointer.set! spent 1 (Pointer.get whole slot))
+                (Pointer.set! spent-names 0 (Pointer.address "begin")) (Pointer.set! spent-names 1 (Pointer.address "alles"))
+                (set! spent-count (if (< frames SLOTS) 0 2))))
+          (Pointer.set! stretches slot 0) (set! recorded 0)
+          (for [i 0 MARKS] (Pointer.set! marks (+ base i) 0)))))
+
+  ; --- what rays go through --------------------------------------------------
+
+  (def scratch-at 0)
+  (def world 0) (def world-room 0) (def about-world 0)
+  ; The sizes of a tree: itself, room to build it in, and room to change it in.
+  (def sizes (static Int 3))
+  (sig describe (Fn [(Ptr Shapes.List)] Int))
+  (defn describe [shapes]
+    (let [all (Objc.say (Objc.class "NSMutableArray") "array") about (Objc.say (Objc.class "MTLPrimitiveAccelerationStructureDescriptor") "descriptor")]
+      (do (for [i 0 (Shapes.length shapes)]
+            (let [s (Shapes.at shapes i) g (Objc.say (Objc.class "MTLAccelerationStructureTriangleGeometryDescriptor") "descriptor")
+                  places @(Shape.places &s) indices @(Shape.indices &s) a (home places) b (home indices)]
+              (do (Objc.say g "setVertexBuffer:" @(Buffer.handle &a)) (Objc.say g "setVertexBufferOffset:" (- places @(Buffer.address &a)))
+                  (Objc.say g "setVertexFormat:" 30) (Objc.say g "setVertexStride:" 12)              ; three floats
+                  (Objc.say g "setIndexBuffer:" @(Buffer.handle &b)) (Objc.say g "setIndexBufferOffset:" (- indices @(Buffer.address &b)))
+                  (Objc.say g "setIndexType:" 1) (Objc.say g "setTriangleCount:" @(Shape.triangles &s))
+                  (Objc.say g "setOpaque:" (if @(Shape.holed &s) 0 1)) (Objc.say g "setAllowDuplicateIntersectionFunctionInvocation:" 0)
+                  (Objc.say all "addObject:" g)
+                  ())))
+          (Objc.say about "setGeometryDescriptors:" all)
+          about)))
+  ; Room to build in: `sizes` says how much.
+  (sig scratch! (Fn [] Int))
+  (defn scratch! []
+    (let [now (Pointer.get (Pointer.at Buffer scratch-at) 0) size (Pointer.get sizes 1)]
+      (do (when (< @(Buffer.size &now) size)
+            (do (idle!) (free! now) (Pointer.set! (Pointer.at Buffer scratch-at) 0 (buffer! (Int.max 16777216 (* 2 size)) ON-CARD))))
+          @(Buffer.handle &(Pointer.get (Pointer.at Buffer scratch-at) 0)))))
+  (sig new-structure! (Fn [Int] Int))
+  (defn new-structure! [size]
+    (let [structure (Objc.say device "newAccelerationStructureWithSize:" size)]
+      (do (when (= structure 0) (complain "no memory for a tree" 0)) (resident! structure) structure)))
+
+  ; Metal keeps a tree in memory of its own.
+  (sig tree-room (Fn [(Ptr Shapes.List)] Int))
+  (defn tree-room [shapes] 0)
+  (sig tree! (Fn [(Ptr Shapes.List) (Ref Buffer) Int] Tree))
+  (defn tree! [shapes in at]
+    (let [pool (do (settle!) (Objc.pool!)) about (describe shapes)]
+      (do (Objc.ask-struct! device "accelerationStructureSizesWithDescriptor:" about (Pointer.address sizes))
+          (let [scratch (scratch!) structure (new-structure! (Pointer.get sizes 0))]
+            (do (Objc.say (on! (once!) BUILDS) "buildAccelerationStructure:descriptor:scratchBuffer:scratchBufferOffset:" structure about scratch 0)
+                (settle!)
+                (Objc.drain! pool)
+                (Tree.init structure (Objc.say structure "gpuResourceID")))))))
+  (sig drop-tree! (Fn [Int] Unit))
+  (defn drop-tree! [structure] (gone! structure))
+
+  ; How many stand there, in 16 bytes, and then a Stand for each: see wind.comp.
+  (sig marks-room (Fn [Int] Int))
+  (defn marks-room [count] (* 16 (/ (+ 31 (* count Blokken.Stand.size)) 16)))
+  (sig no-marks! (Fn [Int (Ref Buffer)] Unit))
+  (defn no-marks! [c standing]
+    (let [at (take! 16)] (do (Vk.memset (Pointer.at Byte (+ ring at)) 0i32 16) (copy! c at standing 0 16))))
+  (sig world! (Fn [Int (Ref Buffer) Int] Unit))
+  (defn world! [c standing count]
+    (do (when (or (= world 0) (> count world-room))
+          (do (idle!)
+              (when (/= world 0) (gone! world))
+              (when (= about-world 0) (set! about-world (Objc.new "MTLIndirectInstanceAccelerationStructureDescriptor")))
+              (set! world-room (Int.max 4096 (* 2 count)))
+              (Objc.say about-world "setMaxInstanceCount:" world-room)
+              (Objc.say about-world "setInstanceDescriptorType:" 3)         ; how a Stand is laid down
+              (Objc.say about-world "setInstanceDescriptorStride:" Blokken.Stand.size)
+              (Objc.say about-world "setInstanceDescriptorBufferOffset:" 16)
+              (Objc.say about-world "setInstanceDescriptorBuffer:" @(Buffer.handle standing))
+              (Objc.say about-world "setInstanceCountBuffer:" @(Buffer.handle standing))
+              (Objc.ask-struct! device "accelerationStructureSizesWithDescriptor:" about-world (Pointer.address sizes))
+              (scratch!)
+              (set! world (new-structure! (Pointer.get sizes 0)))))
+        (Objc.say about-world "setInstanceDescriptorBuffer:" @(Buffer.handle standing))
+        (Objc.say about-world "setInstanceCountBuffer:" @(Buffer.handle standing))
+        (Objc.say (on! c BUILDS) "buildAccelerationStructure:descriptor:scratchBuffer:scratchBufferOffset:"
+          world about-world @(Buffer.handle &(Pointer.get (Pointer.at Buffer scratch-at) 0)) 0)
+        ()))
+
+  ; --- opening ---------------------------------------------------------------
+
+  (sig here? (Fn [] Bool))
+  (defn here? [] (Objc.here?))
+  (sig open! (Fn [] Bool))
+  (defn open! []
+    (let [pool (Objc.pool!) maker (Objc.function "/System/Library/Frameworks/Metal.framework/Metal" "MTLCreateSystemDefaultDevice")
+          card (if (= maker 0) 0 (Pointer.call (Fn [] Int) (Pointer.at Byte maker)))
+          good (cond (= card 0) (say! "this Mac has no Metal")
+                     (not (Objc.says? card "supportsFamily:" 1009)) (say! "this Mac does not trace rays in hardware; that takes an M3 or newer")
+                     (not (Objc.knows? card "newResidencySetWithDescriptor:error:")) (say! "it takes macOS 15 or newer")
+                     true)]
+      (do (when good
+            (let [wrong [0] about (Objc.new "MTLResidencySetDescriptor") how (Objc.new "MTLCounterSampleBufferDescriptor") sets (Objc.say card "counterSets")
+                  rings (buffer Buffer SLOTS)]
+              (do (set! device card)
+                  (set! queue (Objc.say device "newCommandQueue")) (set! fence (Objc.say device "newFence"))
+                  (set! residents (Objc.say device "newResidencySetWithDescriptor:error:" about (raw wrong)))
+                  (set! buffers-at (Pointer.address (Buffers.make 64)))
+                  (for [i 0 SLOTS] (Pointer.set! rings i (buffer! RING TO-CARD)))
+                  (set! rings-at (Pointer.address rings))
+                  (set! scratch-at (Pointer.address (buffer Buffer 1))) (Pointer.set! (Pointer.at Buffer scratch-at) 0 (nothing))
+                  (let [t (buffer! (* 8 ROOM) TO-CARD)] (do (set! table @(Buffer.handle &t)) (set! table-here @(Buffer.here &t))))
+                  ; 0 nearest, 1 smooth, 2 smooth and repeating, 3 nearest and repeating
+                  (for [i 0 4]
+                    (let [s (Objc.new "MTLSamplerDescriptor") smooth (if (or (= i 0) (= i 3)) 0 1) wrap (if (< i 2) 0 2)]
+                      (do (Objc.say s "setMinFilter:" smooth) (Objc.say s "setMagFilter:" smooth) (Objc.say s "setMipFilter:" (+ smooth 1))
+                          (Objc.say s "setSAddressMode:" wrap) (Objc.say s "setTAddressMode:" wrap) (Objc.say s "setRAddressMode:" wrap)
+                          (Pointer.set! samplers i (Objc.say device "newSamplerStateWithDescriptor:" s))
+                          (Objc.let-go! s))))
+                  ; the clock: of the counters that the card has, those of time
+                  (for [i 0 (Objc.say sets "count")]
+                    (let [set (Objc.say sets "objectAtIndex:" i)]
+                      (when (Objc.says? (Objc.say set "name") "isEqualToString:" (Objc.text "timestamp")) (do (Objc.say how "setCounterSet:" set) ()))))
+                  (Objc.say how "setStorageMode:" 0) (Objc.say how "setSampleCount:" CLOCK)
+                  (for [i 0 SLOTS] (Pointer.set! clocks i (Objc.say device "newCounterSampleBufferWithDescriptor:error:" how (raw wrong))))
+                  (set! shares 1)
+                  (Objc.let-go! about) (Objc.let-go! how))))
+          (Objc.drain! pool)
+          good))))

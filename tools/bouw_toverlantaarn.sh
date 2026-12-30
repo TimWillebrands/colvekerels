@@ -5,7 +5,7 @@
 #   tools/bouw_toverlantaarn.sh
 #   tools/bouw_toverlantaarn.sh --hier    # only for this computer, which is quicker
 #
-# Needs glslc (package shaderc) for the shaders; tools/haal_slarp.sh gets the rest.
+# tools/haal_glas.sh and tools/haal_slarp.sh get what it needs.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
