@@ -897,8 +897,7 @@ record it (`tests/muziek_opname_module.gd`) and look at the peaks: they should s
 
 The notes of the opera come from the piano score in the
 [Wagner Ring Dataset](https://zenodo.org/records/7672157) by Weiß, Arifi-Müller, Krause, Zalkow, Klauk, Kleinertz and
-Müller (CC BY 3.0), moved to the key of the act and thinned out. The opera itself is in the public domain. The song is not:
-its riffs and its words need a licence before a game with this track is given to others.
+Müller (CC BY 3.0), moved to the key of the act and thinned out.
 
 #### How a voice was measured
 
