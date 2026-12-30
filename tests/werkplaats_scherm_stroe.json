@@ -1,0 +1,117 @@
+{"rev": 214,
+"files": [
+ {"path": "thuis/korpshuis", "kind": "level", "name": "korpshuis"},
+ {"path": "thuis/proefbaan", "kind": "level", "name": "proefbaan"},
+ {"path": "thuis/muziekkamer", "kind": "level", "name": "muziekkamer"},
+ {"path": "kist/erf", "kind": "prefab", "name": "erf"},
+ {"path": "kist/kade", "kind": "prefab", "name": "kade"},
+ {"path": "kist/molenwerf", "kind": "prefab", "name": "molenwerf"},
+ {"path": "stukken/dwaallicht", "kind": "track", "name": "dwaallicht"},
+ {"path": "stukken/gildehof", "kind": "track", "name": "gildehof"},
+ {"path": "stukken/ijzeren_ring", "kind": "track", "name": "ijzeren_ring"},
+ {"path": "stukken/springtij", "kind": "track", "name": "springtij"},
+ {"path": "stukken/windeken", "kind": "track", "name": "windeken"},
+ {"path": "stukken/zomeravond", "kind": "track", "name": "zomeravond"},
+ {"path": "veldtochten/wiron/veldtocht", "kind": "campaign", "name": "wiron"},
+ {"path": "veldtochten/wiron/duinen", "kind": "level", "name": "duinen"},
+ {"path": "veldtochten/wiron/stroe", "kind": "level", "name": "stroe"},
+ {"path": "veldtochten/wiron/wiron", "kind": "level", "name": "wiron"},
+ {"path": "notities", "kind": "note", "name": ""},
+ {"path": "soorten", "kind": "kind", "name": ""}],
+"kinds": [
+ {"kind": "heuvel", "group": "grond", "help": "A round rise in the ground.", "node": "Path3D", "shell": "res://bouwdoos/heuvel.gd", "fields": [{"sort": "number", "name": "radius", "default": 8.0, "from": 1.0, "to": 80.0, "step": 0.5, "unit": "m", "help": "How far it reaches, from the middle to the foot."}, {"sort": "number", "name": "height", "default": 2.0, "from": -12.0, "to": 25.0, "step": 0.1, "unit": "m", "help": "How high the top lies above the land."}, {"sort": "number", "name": "rounding", "default": 0.3, "from": 0.0, "to": 1.0, "step": 0.05, "help": "0 is a straight slope, 1 a round one."}, {"sort": "choice", "name": "meets", "default": "highest", "of": ["add", "highest", "level"], "help": "What happens where it meets other land."}, {"sort": "switch", "name": "firm", "default": false, "help": "Firm ground: nobody sinks in here."}]},
+ {"kind": "dijk", "group": "grond", "help": "A dike along a line, with a flat crest.", "node": "Path3D", "shell": "res://bouwdoos/dijk.gd", "line": true, "fields": [{"sort": "number", "name": "crest", "default": 5.0, "from": 0.5, "to": 40.0, "step": 0.1, "unit": "m", "help": "How wide the crest is."}, {"sort": "number", "name": "height", "default": 2.5, "from": -12.0, "to": 25.0, "step": 0.1, "unit": "m", "help": "How high the crest lies above the line."}, {"sort": "number", "name": "angle_left", "default": 30.0, "from": 5.0, "to": 75.0, "step": 1.0, "unit": "°", "help": "How steep the left side is, seen along the line."}, {"sort": "number", "name": "angle_right", "default": 30.0, "from": 5.0, "to": 75.0, "step": 1.0, "unit": "°", "help": "The same on the right."}, {"sort": "choice", "name": "meets", "default": "highest", "of": ["add", "highest", "level"], "help": "What happens where it meets other land."}, {"sort": "switch", "name": "firm", "default": false, "help": "Firm ground: nobody sinks in here."}, {"sort": "text", "name": "label", "default": "", "help": ""}]},
+ {"kind": "model", "group": "bouw", "help": "A building or a thing that does not move.", "node": "Node3D", "shell": "res://bouwdoos/model.gd", "fields": [{"sort": "ref", "name": "model", "to": "model", "help": "Which model stands here."}, {"sort": "number", "name": "variation", "default": 0.1, "from": 0.0, "to": 1.0, "step": 0.05, "help": "How much its tint differs from its neighbours."}, {"sort": "switch", "name": "solid", "default": true, "help": "Whether somebody can walk into it."}]},
+ {"kind": "lamp", "group": "licht", "help": "A lantern: fire, so it is ours.", "node": "Node3D", "fields": [{"sort": "number", "name": "strength", "default": 3.0, "from": 0.0, "to": 20.0, "step": 0.1, "help": "How bright it is."}, {"sort": "number", "name": "reach", "default": 9.0, "from": 2.0, "to": 30.0, "step": 0.5, "unit": "m", "help": "How far its light reaches."}, {"sort": "choice", "name": "colour", "default": "barnsteen", "of": ["barnsteen", "vlam"], "help": "The tint of the fire."}]},
+ {"kind": "golven", "group": "module", "help": "The defence: wave after wave along the roads.", "fields": [{"sort": "number", "name": "eb_seconds", "default": 25.0, "from": 1.0, "to": 300.0, "step": 0.5, "unit": "s", "help": "How long it is quiet between two waves."}, {"sort": "number", "name": "lives", "default": 20, "from": 1, "to": 200, "step": 1, "help": "How many lives the village has."}, {"sort": "list", "name": "waves", "of": "golf"}]},
+ {"kind": "golf", "group": "level", "help": "One wave: a few files of spirits.", "fields": [{"sort": "number", "name": "hp_scale", "default": 1.0, "from": 0.1, "to": 20.0, "step": 0.05, "unit": "×", "help": "How tough the spirits of this wave are."}, {"sort": "list", "name": "groups", "of": "groep"}]},
+ {"kind": "groep", "group": "level", "help": "One file of spirits of one kind.", "fields": [{"sort": "ref", "name": "kind", "to": "spirit", "help": "Which spirit comes."}, {"sort": "number", "name": "count", "default": 6, "from": 1, "to": 200, "step": 1, "help": "How many come, for one player."}, {"sort": "number", "name": "interval", "default": 1.5, "from": 0.1, "to": 30.0, "step": 0.1, "unit": "s", "help": "Time between two spirits in this file."}, {"sort": "number", "name": "delay", "default": 0.0, "from": 0.0, "to": 300.0, "step": 0.5, "unit": "s", "help": "How long after the wave begins the first one comes."}, {"sort": "number", "name": "lane", "default": 0, "from": 0, "to": 7, "step": 1, "help": "Which road they take."}]},
+ {"kind": "muziek", "group": "module", "help": "The track that plays in this level.", "fields": [{"sort": "ref", "name": "track", "to": "track", "help": "Which track plays."}]},
+ {"kind": "kolvers", "group": "module", "help": "The players and how they move.", "fields": []},
+ {"kind": "story", "group": "level", "help": "What the players read.", "fields": [{"sort": "text", "name": "title", "default": "", "help": ""}, {"sort": "text", "name": "place", "default": "", "help": "Where it is, in one line."}, {"sort": "list", "name": "words", "of": "text", "help": "What the crier says, line by line."}]},
+ {"kind": "veennacht", "group": "uur", "help": "Night over the marsh, with low mist.", "node": "Node3D", "fields": [{"sort": "number", "name": "mist", "default": 0.6, "from": 0.0, "to": 1.0, "step": 0.05, "help": "How thick the ground mist is."}]},
+ {"kind": "map", "group": "map", "help": "A folder: it keeps together what belongs together.", "fields": []},
+ {"kind": "place", "group": "level", "node": "Node3D", "help": "What stands in the world.", "fields": []},
+ {"kind": "rules", "group": "level", "node": "Node3D", "help": "The rules of the match, in their order.", "fields": []},
+ {"kind": "level", "group": "level", "help": "A level.", "fields": []},
+ {"kind": "erf", "group": "prefab", "help": "A yard with a farm, a barn and light.", "fields": [{"sort": "number", "name": "strength", "default": 3.0, "from": 0.0, "to": 20.0, "step": 0.1, "help": "How bright the lamps are."}]}],
+"notes": [
+ {"note": 12, "at": "veldtochten/wiron/stroe:place/Land/Westdonk", "text": "Hier is het te kaal. Maak er een oud kerkhof van, met scheve zerken en een hek dat half in het veen gezakt is.", "state": "open", "replies": [], "by": "Tim", "id": 34, "sets": []},
+ {"note": 13, "at": "veldtochten/wiron/stroe:place/Land/WesterDijk", "key": "crest", "text": "Hier wil je kunnen landen. Is dit breed genoeg?", "state": "open", "replies": [{"text": "Vier meter haalde ik net niet.", "by": "Bram"}], "by": "Tim", "id": 40, "sets": []},
+ {"note": 9, "at": "veldtochten/wiron/stroe:rules/golven/Een onverwacht grote groep", "text": "De weerwolven komen te dicht op elkaar.", "state": "taken", "replies": [{"text": "Ik probeer 4 seconden ertussen.", "by": "Agent"}], "by": "Bram", "id": 18, "sets": []},
+ {"note": 7, "at": "veldtochten/wiron/stroe:place/Huizen/De smederij", "text": "De smederij keek de verkeerde kant op.", "state": "done", "replies": [{"text": "Gedraaid, hij kijkt nu naar het plein.", "by": "Agent"}], "by": "Tim", "id": 44, "sets": []},
+ {"note": 3, "at": "veldtochten/wiron/duinen:place/Land", "text": "Meer helm op de toppen.", "state": "closed", "replies": [], "by": "Bram", "id": null, "sets": []}],
+"things": {
+ "veldtochten/wiron/stroe":
+  {"id": 60, "kind": "level", "name": "stroe", "at": "veldtochten/wiron/stroe", "keys": {}, "parts": [
+   {"id": 50, "kind": "story", "at": "veldtochten/wiron/stroe:story.1", "keys": {"title": "Stroe", "place": "Een terp op het eiland Wiron", "words": ["Het water staat hoog.", "Iemand heeft het hek opengelaten."]}, "parts": []},
+   {"id": 54, "kind": "rules", "at": "veldtochten/wiron/stroe:rules.1", "keys": {}, "parts": [
+    {"id": 51, "kind": "kolvers", "at": "veldtochten/wiron/stroe:rules.1/kolvers.1", "keys": {}, "parts": []},
+    {"id": 52, "kind": "golven", "at": "veldtochten/wiron/stroe:rules.1/golven.1", "keys": {"eb_seconds": 45.0}, "parts": [
+     {"id": 3, "kind": "golf", "name": "Geritsel op de dijk", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Geritsel op de dijk", "keys": {"hp_scale": 1.4}, "parts": [
+      {"id": 1, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Geritsel op de dijk/groep.1", "keys": {"kind": "nekker", "count": 9, "interval": 1.6}, "parts": []},
+      {"id": 2, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Geritsel op de dijk/groep.2", "keys": {"kind": "nekker", "count": 6, "interval": 1.2, "delay": 20.0}, "parts": []}]},
+     {"id": 7, "kind": "golf", "name": "Lichtjes boven het veen", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Lichtjes boven het veen", "keys": {"hp_scale": 1.9}, "parts": [
+      {"id": 4, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Lichtjes boven het veen/groep.1", "keys": {"kind": "nekker", "count": 10, "interval": 1.3}, "parts": []},
+      {"id": 5, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Lichtjes boven het veen/groep.2", "keys": {"kind": "dwaallicht", "count": 7, "interval": 1.8, "delay": 10.0}, "parts": []},
+      {"id": 6, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Lichtjes boven het veen/groep.3", "keys": {"kind": "aardman", "count": 3, "interval": 5.0, "delay": 26.0}, "parts": []}]},
+     {"id": 12, "kind": "golf", "name": "Ook over de planken", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Ook over de planken", "keys": {"hp_scale": 2.4}, "parts": [
+      {"id": 8, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Ook over de planken/groep.1", "keys": {"kind": "nekker", "count": 9, "interval": 1.4}, "parts": []},
+      {"id": 9, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Ook over de planken/groep.2", "keys": {"kind": "dwaallicht", "count": 8, "interval": 1.5, "delay": 12.0, "lane": 1}, "parts": []},
+      {"id": 10, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Ook over de planken/groep.3", "keys": {"kind": "nekker", "count": 9, "interval": 1.2, "delay": 24.0, "lane": 1}, "parts": []},
+      {"id": 11, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Ook over de planken/groep.4", "keys": {"kind": "weerwolf", "count": 2, "interval": 6.0, "delay": 38.0, "lane": 1}, "parts": []}]},
+     {"id": 18, "kind": "golf", "name": "Een onverwacht grote groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Een onverwacht grote groep", "keys": {"hp_scale": 3.0}, "parts": [
+      {"id": 13, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Een onverwacht grote groep/groep.1", "keys": {"kind": "aardman", "count": 5, "interval": 3.5}, "parts": []},
+      {"id": 14, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Een onverwacht grote groep/groep.2", "keys": {"kind": "nekker", "count": 12, "interval": 1.0, "delay": 8.0, "lane": 2}, "parts": []},
+      {"id": 15, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Een onverwacht grote groep/groep.3", "keys": {"kind": "dwaallicht", "count": 8, "interval": 1.4, "delay": 20.0, "lane": 1}, "parts": []},
+      {"id": 16, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Een onverwacht grote groep/groep.4", "keys": {"kind": "weerwolf", "count": 4, "interval": 4.0, "delay": 32.0, "lane": 2}, "parts": []},
+      {"id": 17, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Een onverwacht grote groep/groep.5", "keys": {"kind": "witwief", "count": 1, "interval": 1.0, "delay": 40.0}, "parts": []}]},
+     {"id": 25, "kind": "golf", "name": "Van drie kanten", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Van drie kanten", "keys": {"hp_scale": 3.8}, "parts": [
+      {"id": 19, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Van drie kanten/groep.1", "keys": {"kind": "nekker", "count": 12, "interval": 1.0, "lane": 1}, "parts": []},
+      {"id": 20, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Van drie kanten/groep.2", "keys": {"kind": "weerwolf", "count": 5, "interval": 3.0, "delay": 8.0}, "parts": []},
+      {"id": 21, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Van drie kanten/groep.3", "keys": {"kind": "mare", "count": 4, "interval": 3.5, "delay": 18.0, "lane": 2}, "parts": []},
+      {"id": 22, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Van drie kanten/groep.4", "keys": {"kind": "witwief", "count": 2, "interval": 8.0, "delay": 24.0, "lane": 1}, "parts": []},
+      {"id": 23, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Van drie kanten/groep.5", "keys": {"kind": "aardman", "count": 6, "interval": 3.0, "delay": 34.0, "lane": 2}, "parts": []},
+      {"id": 24, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/Van drie kanten/groep.6", "keys": {"kind": "dwaallicht", "count": 10, "interval": 1.2, "delay": 44.0}, "parts": []}]},
+     {"id": 33, "kind": "golf", "name": "De bullebak van Stroe", "at": "veldtochten/wiron/stroe:rules.1/golven.1/De bullebak van Stroe", "keys": {"hp_scale": 4.6}, "parts": [
+      {"id": 26, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/De bullebak van Stroe/groep.1", "keys": {"kind": "nekker", "count": 14, "interval": 0.9, "lane": 2}, "parts": []},
+      {"id": 27, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/De bullebak van Stroe/groep.2", "keys": {"kind": "dwaallicht", "count": 10, "interval": 1.1, "delay": 8.0, "lane": 1}, "parts": []},
+      {"id": 28, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/De bullebak van Stroe/groep.3", "keys": {"kind": "aardman", "count": 7, "interval": 2.6, "delay": 16.0}, "parts": []},
+      {"id": 29, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/De bullebak van Stroe/groep.4", "keys": {"kind": "witwief", "count": 2, "interval": 6.0, "delay": 22.0, "lane": 2}, "parts": []},
+      {"id": 30, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/De bullebak van Stroe/groep.5", "keys": {"kind": "mare", "count": 5, "interval": 3.0, "delay": 30.0, "lane": 1}, "parts": []},
+      {"id": 31, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/De bullebak van Stroe/groep.6", "keys": {"kind": "bullebak", "count": 1, "interval": 1.0, "delay": 36.0}, "parts": []},
+      {"id": 32, "kind": "groep", "at": "veldtochten/wiron/stroe:rules.1/golven.1/De bullebak van Stroe/groep.7", "keys": {"kind": "weerwolf", "count": 6, "interval": 2.4, "delay": 48.0, "lane": 2}, "parts": []}]}]},
+    {"id": 53, "kind": "muziek", "at": "veldtochten/wiron/stroe:rules.1/muziek.1", "keys": {"track": "windeken"}, "parts": []}]},
+   {"id": 59, "kind": "place", "at": "veldtochten/wiron/stroe:place.1", "keys": {}, "parts": [
+    {"id": 55, "kind": "veennacht", "at": "veldtochten/wiron/stroe:place.1/veennacht.1", "keys": {}, "parts": []},
+    {"id": 56, "kind": "map", "name": "Land", "at": "veldtochten/wiron/stroe:place.1/Land", "keys": {}, "parts": [
+     {"id": 34, "kind": "heuvel", "name": "Westdonk", "at": "veldtochten/wiron/stroe:place.1/Land/Westdonk", "keys": {"at": [-46.0, 0.0, -9.0], "radius": 12.5, "height": 1.7}, "parts": []},
+     {"id": 35, "kind": "heuvel", "name": "Zuiddonk", "at": "veldtochten/wiron/stroe:place.1/Land/Zuiddonk", "keys": {"at": [4.0, 0.0, 38.0], "radius": 14.0, "height": 1.4}, "parts": []},
+     {"id": 36, "kind": "heuvel", "name": "Noorddonk", "at": "veldtochten/wiron/stroe:place.1/Land/Noorddonk", "keys": {"at": [10.0, 0.0, -41.0], "radius": 11.0, "height": 2.1}, "parts": []},
+     {"id": 37, "kind": "heuvel", "name": "Oostdonk", "at": "veldtochten/wiron/stroe:place.1/Land/Oostdonk", "keys": {"at": [48.0, 0.0, 3.0], "radius": 13.0, "height": 1.6}, "parts": []},
+     {"id": 38, "kind": "heuvel", "name": "Kerkterp", "at": "veldtochten/wiron/stroe:place.1/Land/Kerkterp", "keys": {"at": [0.0, 0.0, 0.0], "radius": 18.0, "height": 3.2}, "parts": []},
+     {"id": 39, "kind": "heuvel", "name": "Pestdonk", "at": "veldtochten/wiron/stroe:place.1/Land/Pestdonk", "keys": {"at": [33.0, 0.0, -30.0], "radius": 8.0, "height": 1.2}, "parts": []},
+     {"id": 40, "kind": "dijk", "name": "WesterDijk", "at": "veldtochten/wiron/stroe:place.1/Land/WesterDijk", "keys": {"way": [[-60.0, 0.0, 24.0], [-48.5, 0.4, 10.0], [-31.0, 0.6, 4.25], [-14.0, 0.8, 2.0]], "crest": 4.0, "height": 2.2, "meets": "highest"}, "parts": []},
+     {"id": 41, "kind": "dijk", "name": "Plankendam", "at": "veldtochten/wiron/stroe:place.1/Land/Plankendam", "keys": {"way": [[14.0, 0.6, -3.0], [26.0, 0.4, -9.0], [41.0, 0.2, -1.0]], "crest": 2.5, "firm": true}, "parts": []}]},
+    {"id": 57, "kind": "map", "name": "Huizen", "at": "veldtochten/wiron/stroe:place.1/Huizen", "keys": {}, "parts": [
+     {"id": 42, "kind": "model", "at": "veldtochten/wiron/stroe:place.1/Huizen/model.1", "keys": {"model": "boerderij_lang", "at": [-3.0, 3.2, 6.0]}, "parts": []},
+     {"id": 43, "kind": "model", "at": "veldtochten/wiron/stroe:place.1/Huizen/model.2", "keys": {"model": "boerderij_schuur", "at": [8.0, 3.2, 10.0], "yaw": 90}, "parts": []},
+     {"id": 44, "kind": "model", "name": "De smederij", "at": "veldtochten/wiron/stroe:place.1/Huizen/De smederij", "keys": {"model": "huis_scheef", "at": [-9.5, 3.1, -4.0], "yaw": -35, "scale": 1.1}, "parts": []},
+     {"id": 45, "kind": "model", "at": "veldtochten/wiron/stroe:place.1/Huizen/model.4", "keys": {"model": "kerkje", "at": [1.0, 3.2, -6.0]}, "parts": []},
+     {"id": 46, "kind": "erf", "name": "Erf van Harm", "at": "veldtochten/wiron/stroe:place.1/Huizen/Erf van Harm", "keys": {"at": [40.0, 1.6, 10.0], "strength": 7.0}, "parts": []}]},
+    {"id": 58, "kind": "map", "name": "Lampen", "at": "veldtochten/wiron/stroe:place.1/Lampen", "keys": {}, "parts": [
+     {"id": 47, "kind": "lamp", "name": "Bij de deur", "at": "veldtochten/wiron/stroe:place.1/Lampen/Bij de deur", "keys": {"at": [5.0, 3.2, 8.0], "strength": 3.0}, "parts": []},
+     {"id": 48, "kind": "lamp", "at": "veldtochten/wiron/stroe:place.1/Lampen/lamp.2", "keys": {"at": [-5.0, 3.2, 8.0]}, "parts": []},
+     {"id": 49, "kind": "lamp", "name": "Aan de dijk", "at": "veldtochten/wiron/stroe:place.1/Lampen/Aan de dijk", "keys": {"at": [-31.0, 2.8, 4.2], "strength": 4.5, "colour": "vlam"}, "parts": []}]}]}]},
+ "stukken/windeken":
+  {"id": 64, "kind": "track", "name": "windeken", "at": "stukken/windeken", "keys": {"label": "Windeken"}, "parts": [
+   {"id": 61, "kind": "act", "name": "Op de luit", "at": "stukken/windeken:Op de luit", "keys": {"tempo": 84.0, "key": "D"}, "parts": []},
+   {"id": 62, "kind": "act", "name": "De wind steekt op", "at": "stukken/windeken:De wind steekt op", "keys": {"tempo": 104.0, "key": "D"}, "parts": []},
+   {"id": 63, "kind": "act", "name": "Storm", "at": "stukken/windeken:Storm", "keys": {"tempo": 148.0, "key": "D"}, "parts": []}]},
+ "kist/erf":
+  {"id": 68, "kind": "prefab", "name": "erf", "at": "kist/erf", "keys": {}, "parts": [
+   {"id": 65, "kind": "model", "at": "kist/erf:model.1", "keys": {"model": "boerderij_lang"}, "parts": []},
+   {"id": 66, "kind": "model", "at": "kist/erf:model.2", "keys": {"model": "boerderij_schuur", "at": [11.0, 0.0, 4.0], "yaw": 90}, "parts": []},
+   {"id": 67, "kind": "lamp", "name": "Bij de deur", "at": "kist/erf:Bij de deur", "keys": {"at": [5.0, 0.0, 8.0], "strength": "strength"}, "parts": []}]}},
+"people": [{"name": "Tim", "colour": "one"}, {"name": "Bram", "colour": "two"}, {"name": "Agent", "colour": "four"}],
+"offers": {"model": ["boerderij_lang", "boerderij_schuur", "hek", "huis_klein", "huis_scheef", "huis_smal", "kar", "kerkje", "knotwilg", "lantaarn", "molen", "put", "steiger", "ton", "vlonder", "waterput"], "spirit": ["aardman", "dwaallicht", "kaasdief", "nekker", "schipper", "weerwolf", "witwief"]}}

@@ -70,7 +70,7 @@ func _rebuild() -> void:
 	_title = _make_label()
 	_text = _make_label()
 	_place()
-	if Engine.is_editor_hint():
+	if Kit.is_edited():
 		show_story("De kroniek", "Hier staat straks het verhaal van de veldtocht, met wat er al gewonnen is. " \
 				+ "Een paar zinnen, op ooghoogte, voor wie even stilstaat.\n\nHet eerste hoofdstuk: gewonnen\nHet tweede hoofdstuk: open")
 

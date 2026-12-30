@@ -1,0 +1,355 @@
+; Reads a file of the workshop: text to a flat tree in which every thing, key and value
+; knows its place in that text. See "How a file is written" in docs/werkplaats.md.
+;
+; A Sheet has its things in the order of the text, a thing in front of what is in it. So
+; the parts of thing i are i + 1, then `last` of that one, and so on until `last` of i.
+; Nobody changes a Sheet: who changes the text reads it again.
+(include "std.slarp")
+(include-safe "json.slarp")
+(include-safe "table.slarp")
+
+(defmodule Lezer
+  (defmacro all [x :rest more] (if (empty? more) x `(and %x (all %@more))))
+  (defmacro any [x :rest more] (if (empty? more) x `(or %x (any %@more))))
+  ; Puts these parts behind a text.
+  (defmacro more! [out :rest parts] `(set! %out (String.append %out &(String.of %@parts))))
+
+  ; Places are bytes in the text; the end is the place behind it. `up` is the thing around
+  ; it, -1 at the top. `keys` and `pars` are places in those arrays. `base` is the end of
+  ; the kind, name and numbers, `head` that of the last key.
+  (deftype Thing [id Int from Int to Int up Int last Int kind Int kind-end Int name Int name-end Int
+                  pars Int pars-end Int keys Int keys-end Int base Int head Int seen Int])
+  (deftype Key [from Int end Int value Int to Int])
+  ; `wrong` is the place of the first mistake, or -1.
+  (deftype Sheet [text (Array Byte) things (Array Thing) keys (Array Key) pars (Array Key) wrong Int why (Ptr Byte)])
+  (deftype Value (Number [(Array Byte)]) (Word [(Array Byte)]) (Text [(Array Byte)]) (List [(Array Value)]))
+
+  (def MOST-BYTES 4000000)
+  (def MOST-THINGS 200000)
+  (def DEEPEST 64)
+  (def DEEPEST-LIST 8)
+
+  (sig at (Fn [(Ref (Array Byte)) Int] Byte))
+  (defn at [s i] (Json.at s i))
+  (sig is-space (Fn [Byte] Bool))
+  (defn is-space [c] (any (= c 32u8) (= c 10u8) (= c 9u8) (= c 13u8)))
+
+  ; --- pieces of text --------------------------------------------------------
+
+  ; UTF-8, without bytes that no text has.
+  (sig is-clean (Fn [(Ref (Array Byte))] Bool))
+  (defn is-clean [s]
+    (let [i 0 n (Array.length s) good true]
+      (do (while (and good (< i n))
+            (let [c (cast Int @(Array.nth s i)) long (cond (< c 0x80) 1 (< c 0xC2) 0 (< c 0xE0) 2 (< c 0xF0) 3 (< c 0xF5) 4 0)
+                  second (cast Int (at s (+ i 1)))]
+              (do (set! good (any (> c 127) (> c 31) (= c 10) (= c 9) (= c 13)))
+                  (when (or (= long 0) (= c 127)) (set! good false))
+                  (for [k 1 long] (when (/= (bit-and (cast Int (at s (+ i k))) 0xC0) 0x80) (set! good false)))
+                  (when (any (and (= c 0xE0) (< second 0xA0)) (and (= c 0xED) (> second 0x9F)) (and (= c 0xF0) (< second 0x90)) (and (= c 0xF4) (> second 0x8F)))
+                    (set! good false))
+                  (set! i (+ i (Int.max 1 long))))))
+          good)))
+
+  (sig is-number-part (Fn [(Ref (Array Byte)) Int Int] Bool))
+  (defn is-number-part [s from to]
+    (let [digits (fn [k] (let [e k] (do (while (and (< e to) (Byte.is-digit (at s e))) (set! e (+ e 1))) e)))
+          a (if (= (at s from) \-) (+ from 1) from) b (digits a) good (and (> b a) (or (/= (at s a) \0) (= b (+ a 1)))) k b]
+      (do (when (and (< k to) (= (at s k) \.)) (let [e (digits (+ k 1))] (do (when (= e (+ k 1)) (set! good false)) (set! k e))))
+          (when (and (< k to) (= (Byte.lower (at s k)) \e))
+            (let [c (at s (+ k 1)) start (if (or (= c \+) (= c \-)) (+ k 2) (+ k 1)) e (digits start)]
+              (do (when (= e start) (set! good false)) (set! k e))))
+          (all good (= k to) (or (/= k b) (<= (- b a) 18))))))
+  (sig is-word-part (Fn [(Ref (Array Byte)) Int Int] Bool))
+  (defn is-word-part [s from to]
+    (let [good (and (< from to) (or (Byte.is-letter (at s from)) (= (at s from) \_)))]
+      (do (for [i from to] (let [c (at s i)] (unless (any (Byte.is-letter c) (Byte.is-digit c) (= c \_) (= c \-) (= c \.)) (set! good false)))) good)))
+  (sig is-word (Fn [(Ref (Array Byte))] Bool))
+  (defn is-word [s] (and (< (Array.length s) 200) (is-word-part s 0 (Array.length s))))
+
+  ; The first place from i on that is no space and no comment.
+  (sig past-space (Fn [(Ref (Array Byte)) Int] Int))
+  (defn past-space [s i]
+    (let [k i n (Array.length s) going true]
+      (do (while going
+            (let [c (at s k)]
+              (cond (>= k n) (set! going false)
+                    (is-space c) (set! k (+ k 1))
+                    (= c 59u8) (while (and (< k n) (/= (at s k) 10u8)) (set! k (+ k 1)))
+                    (set! going false))))
+          k)))
+
+  ; What stands at a place: the end, a bracket, a text, a number, a word, or nothing good.
+  (def END 0) (def OPEN 1) (def CLOSE 2) (def LIST 3) (def UNLIST 4) (def TEXT 5) (def NUMBER 6) (def WORD 7) (def BAD 8)
+  (deftype Token [sort Int from Int to Int])
+  (sig token (Fn [(Ref (Array Byte)) Int] Token))
+  (defn token [s i]
+    (let [from (past-space s i) c (at s from) k (+ from 1) n (Array.length s) one (fn [sort] (Token.init sort from (+ from 1)))]
+      (cond (>= from n) (Token.init END from from)
+            (= c 40u8) (one OPEN) (= c 41u8) (one CLOSE) (= c 91u8) (one LIST) (= c 93u8) (one UNLIST)
+            (= c 34u8)
+            (let [good true]
+              (do (while (all good (< k n) (/= (at s k) 34u8))
+                    (if (= (at s k) 92u8)
+                      (let [d (at s (+ k 1))]
+                        (do (set! good (any (= d \n) (= d \t) (= d \r) (= d \e) (= d 34u8) (= d 92u8))) (set! k (+ k 2))))
+                      (set! k (+ k 1))))
+                  (if (and good (< k n)) (Token.init TEXT from (+ k 1)) (Token.init BAD from (+ from 1)))))
+            (do (while (let [d (at s k)] (and (< k n) (not (any (is-space d) (= d 40u8) (= d 41u8) (= d 91u8) (= d 93u8) (= d 34u8) (= d 59u8))))) (set! k (+ k 1)))
+                (Token.init (cond (is-word-part s from k) WORD (is-number-part s from k) NUMBER BAD) from k)))))
+
+  ; Behind the value that begins at i, or -1.
+  (sig value-end (Fn [(Ref (Array Byte)) Int] Int))
+  (defn value-end [s i]
+    (let [k i deep 0 going true]
+      (do (while going
+            (let [t (token s k) sort @(Token.sort &t)]
+              (do (set! k @(Token.to &t))
+                  (cond (= sort LIST) (set! deep (+ deep 1))
+                        (= sort UNLIST) (set! deep (- deep 1))
+                        (any (= sort TEXT) (= sort NUMBER) (= sort WORD)) ()
+                        (set! deep -1))
+                  (when (or (< deep 0) (> deep DEEPEST-LIST)) (set! k -1))
+                  (when (or (< k 0) (= deep 0)) (set! going false)))))
+          k)))
+
+  ; --- the tree --------------------------------------------------------------
+
+  (sig is-part (Fn [(Ref (Array Byte)) Int Int (Ref (Array Byte))] Bool))
+  (defn is-part [s from to what] (and (= (- to from) (Array.length what)) (String.at s from what)))
+  (sig is-definition (Fn [(Ref (Array Byte))] Bool))
+  (defn is-definition [word] (any (String.is word "prefab") (String.is word "level") (String.is word "track") (String.is word "campaign") (String.is word "kind") (String.is word "note")))
+  ; Is there a key with the name of the last one among the others from `from` on?
+  (sig twice (Fn [(Ref (Array Byte)) (Ref (Array Key)) Int] Bool))
+  (defn twice [s keys from]
+    (let [n (- (Array.length keys) 1) k (Array.nth keys n) name (String.slice s @(Key.from k) @(Key.end k)) found false]
+      (do (for [i from n] (let [o (Array.nth keys i)] (when (is-part s @(Key.from o) @(Key.end o) &name) (set! found true)))) found)))
+
+  ; `loose`: things without a definition around them, to put into a file.
+  (sig parse (Fn [(Ref (Array Byte)) Bool] Sheet))
+  (defn parse [s loose]
+    (let [things (the (Array Thing) []) keys (the (Array Key) []) pars (the (Array Key) [])
+          i 0 cur -1 depth 0 going true wrong -1 why "" bare false]
+      (do
+        (cond (> (Array.length s) MOST-BYTES) (do (set! wrong 0) (set! why "this is too much text for one file"))
+              (not (is-clean s)) (do (set! wrong 0) (set! why "this is no text in UTF-8"))
+              ())
+        (while (and going (< wrong 0))
+          (let [t (token s i) sort @(Token.sort &t) from @(Token.from &t) to @(Token.to &t)
+                now (if (< cur 0) (Thing.init 0 0 0 -1 0 0 0 0 0 0 0 0 0 0 0 0) @(Array.nth &things cur)) seen @(Thing.seen &now) top (= depth 1)]
+            (do (set! i to)
+                (cond
+                  (= sort BAD) (do (set! wrong from) (set! why "this is no word, number or text"))
+                  (= sort OPEN)
+                  (cond (any (= seen 0) (and top (and (not loose) (= seen 1))))
+                        (if (< cur 0)
+                          (do (set! things (Array.push-back things (Thing.init 0 from 0 -1 0 0 0 0 0 0 0 0 0 0 0 0))) (set! cur (- (Array.length &things) 1)) (set! depth 1))
+                          (do (set! wrong from) (set! why (if (= seen 0) "a thing begins with its kind" "this has no name"))))
+                        (>= depth DEEPEST) (do (set! wrong from) (set! why "this is too deep"))
+                        (>= (Array.length &things) MOST-THINGS) (do (set! wrong from) (set! why "there are too many things"))
+                        (do (Thing.set-seen! (Array.nth &things cur) 5)
+                            (set! things (Array.push-back things (Thing.init 0 from 0 cur 0 0 0 0 0 0 0 0 0 0 0 0)))
+                            (set! cur (- (Array.length &things) 1)) (set! depth (+ depth 1))))
+                  (< cur 0) (if (= sort END) (set! going false) (do (set! wrong from) (set! why "only things between ( and ) can stand here")))
+                  (= sort END) (do (set! wrong @(Thing.from &now)) (set! why "this is not closed"))
+                  (= seen 0)
+                  (if (/= sort WORD) (do (set! wrong from) (set! why "a thing begins with its kind"))
+                    (let [word (String.slice s from to) here (Array.nth &things cur) keys-now (Array.length &keys) pars-now (Array.length &pars)]
+                      (do (when (all top (not loose))
+                            (do (set! bare (String.is &word "kind"))
+                                (unless (is-definition &word) (do (set! wrong from) (set! why "a file holds a prefab, level, track or campaign")))))
+                          (Array.aset! &things cur (Thing.init 0 @(Thing.from &now) 0 @(Thing.up &now) 0 from to 0 0 pars-now pars-now keys-now keys-now to to 1)))))
+                  (= sort CLOSE)
+                  (if (all top (not loose) (= seen 1)) (do (set! wrong @(Thing.from &now)) (set! why "this has no name"))
+                    (do (Thing.set-to! (Array.nth &things cur) to) (Thing.set-last! (Array.nth &things cur) (Array.length &things))
+                        (set! cur @(Thing.up &now)) (set! depth (- depth 1))))
+                  (and (= seen 1) (if (or bare (and top (not loose))) (or (= sort WORD) (= sort NUMBER)) (= sort TEXT)))
+                  (let [here (Array.nth &things cur)]
+                    (do (Thing.set-name! here from) (Thing.set-name-end! here to) (Thing.set-base! here to) (Thing.set-head! here to) (Thing.set-seen! here 2)))
+                  (all (= sort LIST) top (not loose) (= seen 2))
+                  (let [k to open true]
+                    (do (while (and open (< wrong 0))
+                          (let [p (token s k) name @(Token.sort &p) value (past-space s @(Token.to &p)) end (if (= name WORD) (value-end s value) -1)]
+                            (cond (= name UNLIST) (do (set! open false) (set! k @(Token.to &p)))
+                                  (< end 0) (do (set! wrong @(Token.from &p)) (set! why "between [ and ] stand names, each with a value"))
+                                  (do (set! pars (Array.push-back pars (Key.init @(Token.from &p) @(Token.to &p) value end)))
+                                      (when (twice s &pars @(Thing.pars &now)) (do (set! wrong @(Token.from &p)) (set! why "this number is there twice")))
+                                      (set! k end)))))
+                        (set! i k)
+                        (let [here (Array.nth &things cur) many (Array.length &pars)]
+                          (do (Thing.set-pars-end! here many) (Thing.set-base! here k) (Thing.set-head! here k) (Thing.set-seen! here 3)))))
+                  (and (= sort WORD) (< seen 5))
+                  (let [value (past-space s to) end (value-end s value)]
+                    (if (< end 0) (do (set! wrong from) (set! why "this key has no good value"))
+                      (do (set! keys (Array.push-back keys (Key.init from to value end)))
+                          (when (twice s &keys @(Thing.keys &now)) (do (set! wrong from) (set! why "this key is there twice")))
+                          (let [here (Array.nth &things cur) many (Array.length &keys)]
+                            (do (Thing.set-keys-end! here many) (Thing.set-head! here end) (Thing.set-seen! here 4)))
+                          (set! i end))))
+                  (do (set! wrong from) (set! why (if (= seen 5) "the keys come first, and then the things in it" "a value without a key")))))))
+        (Sheet.init (the (Array Byte) []) things keys pars wrong why))))
+
+  ; A text with a mistake has no things: half a tree is none.
+  (sig read (Fn [(Array Byte) Bool] Sheet))
+  (defn read [text loose]
+    (let [sheet (parse &text loose)]
+      (Sheet.set-text (if (< @(Sheet.wrong &sheet) 0) sheet (Sheet.init (the (Array Byte) []) (the (Array Thing) []) (the (Array Key) []) (the (Array Key) []) @(Sheet.wrong &sheet) @(Sheet.why &sheet))) text)))
+  (sig nothing (Fn [] Sheet))
+  (defn nothing [] (read (the (Array Byte) []) false))
+
+  (sig line-of (Fn [(Ref (Array Byte)) Int] Int))
+  (defn line-of [s place] (let [n 1] (do (for [i 0 (Int.min place (Array.length s))] (when (= (at s i) 10u8) (set! n (+ n 1)))) n)))
+  ; What is wrong with it, or "".
+  (sig fault (Fn [(Ref Sheet)] (Array Byte)))
+  (defn fault [sheet]
+    (if (< @(Sheet.wrong sheet) 0) (str "") (str "line " (line-of (Sheet.text sheet) @(Sheet.wrong sheet)) ": " @(Sheet.why sheet))))
+
+  ; --- to look in it ---------------------------------------------------------
+
+  (sig count (Fn [(Ref Sheet)] Int))
+  (defn count [sheet] (Array.length (Sheet.things sheet)))
+  (sig thing (Fn [(Ref Sheet) Int] (Ref Thing)))
+  (defn thing [sheet i] (Array.nth (Sheet.things sheet) i))
+  (sig part (Fn [(Ref Sheet) Int Int] (Array Byte)))
+  (defn part [sheet from to] (String.slice (Sheet.text sheet) from to))
+  (sig kind-of (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn kind-of [sheet i] (let [t (thing sheet i)] (part sheet @(Thing.kind t) @(Thing.kind-end t))))
+  (sig has-name (Fn [(Ref Sheet) Int] Bool))
+  (defn has-name [sheet i] (> @(Thing.name-end (thing sheet i)) 0))
+  ; "" if it has none.
+  (sig name-of (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn name-of [sheet i]
+    (let [t (thing sheet i) raw (part sheet @(Thing.name t) @(Thing.name-end t))] (if (= (at &raw 0) 34u8) (unquoted &raw) raw)))
+  (sig key-name (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn key-name [sheet k] (let [key (Array.nth (Sheet.keys sheet) k)] (part sheet @(Key.from key) @(Key.end key))))
+  (sig key-value (Fn [(Ref Sheet) Int] Value))
+  (defn key-value [sheet k] (value-at (Sheet.text sheet) @(Key.value (Array.nth (Sheet.keys sheet) k))))
+  ; The place of a key of thing i in `keys`, or -1.
+  (sig find-key (Fn [(Ref Sheet) Int (Ref (Array Byte))] Int))
+  (defn find-key [sheet i name]
+    (let [t (thing sheet i) found -1]
+      (do (for [k @(Thing.keys t) @(Thing.keys-end t)]
+            (let [key (Array.nth (Sheet.keys sheet) k)] (when (is-part (Sheet.text sheet) @(Key.from key) @(Key.end key) name) (set! found k))))
+          found)))
+  (sig value-of (Fn [(Ref Sheet) Int (Ptr Byte)] (Maybe Value)))
+  (defn value-of [sheet i name] (let [k (find-key sheet i &(str name))] (if (< k 0) (Maybe.Nothing) (Maybe.Just (key-value sheet k)))))
+  ; What stands in thing i, or at the top for -1.
+  (sig parts (Fn [(Ref Sheet) Int] (Array Int)))
+  (defn parts [sheet i]
+    (let [all (the (Array Int) []) k (+ i 1) end (if (< i 0) (count sheet) @(Thing.last (thing sheet i)))]
+      (do (while (< k end) (do (set! all (Array.push-back all k)) (set! k @(Thing.last (thing sheet k))))) all)))
+  ; The definition that thing i stands in.
+  (sig root-of (Fn [(Ref Sheet) Int] Int))
+  (defn root-of [sheet i] (let [k i] (do (while (>= @(Thing.up (thing sheet k)) 0) (set! k @(Thing.up (thing sheet k)))) k)))
+  (sig ids (Fn [(Ref Sheet)] (Array Int)))
+  (defn ids [sheet] (Array.map (Sheet.things sheet) (fn [t] @(Thing.id t))))
+  (sig with-ids! (Fn [(Ref Sheet) (Ref (Array Int))] Unit))
+  (defn with-ids! [sheet ids] (for [i 0 (count sheet)] (Thing.set-id! (thing sheet i) @(Array.nth ids i))))
+
+  ; --- values ----------------------------------------------------------------
+
+  ; What a text between quotes says, and back.
+  (sig unquoted (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn unquoted [raw]
+    (let [out (the (Array Byte) []) i 1 end (- (Array.length raw) 1)]
+      (do (while (< i end)
+            (let [c (at raw i) d (at raw (+ i 1))]
+              (if (= c 92u8) (do (set! out (Array.push-back out (cond (= d \n) 10u8 (= d \t) 9u8 (= d \r) 13u8 (= d \e) 27u8 d))) (set! i (+ i 2)))
+                (do (set! out (Array.push-back out c)) (set! i (+ i 1))))))
+          out)))
+  (sig quoted (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn quoted [s]
+    (let [out [34u8]]
+      (do (foreach [b s]
+            (let [c @b escape (cond (= c 10u8) \n (= c 9u8) \t (= c 13u8) \r (= c 27u8) \e (or (= c 34u8) (= c 92u8)) c 0u8)]
+              (set! out (if (= escape 0u8) (Array.push-back out c) (Array.push-back (Array.push-back out 92u8) escape)))))
+          (Array.push-back out 34u8))))
+  ; The value at i of a text that was read.
+  (sig value-at (Fn [(Ref (Array Byte)) Int] Value))
+  (defn value-at [s i]
+    (let [t (token s i) sort @(Token.sort &t) raw (String.slice s @(Token.from &t) @(Token.to &t))]
+      (cond (= sort TEXT) (Value.Text (unquoted &raw))
+            (= sort NUMBER) (Value.Number raw)
+            (= sort LIST)
+            (let [all (the (Array Value) []) k (past-space s @(Token.to &t))]
+              (do (while (/= (at s k) 93u8) (do (set! all (Array.push-back all (value-at s k))) (set! k (past-space s (value-end s k))))) (Value.List all)))
+            (Value.Word raw))))
+  (sig written (Fn [(Ref Value)] (Array Byte)))
+  (defn written [v]
+    (match-ref v
+      (Value.Number n) @n (Value.Word w) @w (Value.Text t) (quoted t)
+      (Value.List all) (str "[" (String.join &(Array.map all (fn [x] (written x))) " ") "]")))
+  (sig json (Fn [(Ref Value)] (Array Byte)))
+  (defn json [v]
+    (match-ref v
+      (Value.Number n) @n (Value.Text t) (Json.quote t)
+      (Value.Word w) (if (or (String.is w "true") (String.is w "false")) @w (Json.quote w))
+      (Value.List all) (str "[" (String.join &(Array.map all (fn [x] (json x))) ",") "]")))
+  ; The text of a Text or a Word, "" for all else; and the values of a List.
+  (sig said (Fn [(Ref Value)] (Array Byte)))
+  (defn said [v] (match-ref v (Value.Text t) @t (Value.Word w) @w _ (str "")))
+  (sig values (Fn [(Ref Value)] (Array Value)))
+  (defn values [v] (match-ref v (Value.List all) @all _ (the (Array Value) [])))
+  ; `else` if this is no number.
+  (sig real (Fn [(Ref Value) Float64] Float64))
+  (defn real [v else] (match-ref v (Value.Number n) (Maybe.or (String.to-float n) else) _ else))
+  ; Do these say the same? 4 is 4.0.
+  (sig same (Fn [(Ref Value) (Ref Value)] Bool))
+  (defn same [a b]
+    (match-ref a
+      (Value.Number _) (match-ref b (Value.Number _) (= (real a 0.0) (real b 0.0)) _ false)
+      (Value.Word x) (match-ref b (Value.Word y) (String.= x y) _ false)
+      (Value.Text x) (match-ref b (Value.Text y) (String.= x y) _ false)
+      (Value.List xs)
+      (match-ref b
+        (Value.List ys) (let [good (= (Array.length xs) (Array.length ys)) i 0]
+                          (do (while (and good (< i (Array.length xs))) (do (set! good (same (Array.nth xs i) (Array.nth ys i))) (set! i (+ i 1)))) good))
+        _ false)))
+
+  ; --- to cut and paste text -------------------------------------------------
+
+  (deftype Span [from Int to Int])
+  ; Behind the comment that stands on the same line after `i`, or i if there is none.
+  (sig past-remark (Fn [(Ref (Array Byte)) Int] Int))
+  (defn past-remark [s i]
+    (let [k i n (Array.length s)]
+      (do (while (or (= (at s k) 32u8) (= (at s k) 9u8)) (set! k (+ k 1)))
+          (if (/= (at s k) 59u8) i (do (while (all (< k n) (/= (at s k) 10u8) (/= (at s k) 13u8)) (set! k (+ k 1))) k)))))
+  (sig ends-line (Fn [(Ref (Array Byte)) Int] Bool))
+  (defn ends-line [s i] (let [k i] (do (while (or (= (at s k) 32u8) (= (at s k) 9u8)) (set! k (+ k 1))) (any (>= k (Array.length s)) (= (at s k) 10u8) (= (at s k) 13u8)))))
+  ; What goes when from..to goes: the space in front of it, and the remark behind it when it has
+  ; a line of its own. `low` is the end of what stands before it. No other comment goes, and
+  ; none gets something behind it on its line.
+  (sig cut-of (Fn [(Ref (Array Byte)) Int Int Int] Span))
+  (defn cut-of [s from to low]
+    (let [start from own false]
+      (do (while (and (> start low) (is-space (at s (- start 1)))) (do (set! start (- start 1)) (when (= (at s start) 10u8) (set! own true))))
+          (let [end (if own (past-remark s to) to)]
+            (do (when (and (> start low) (not (ends-line s end)))
+                  (do (while (/= (at s start) 10u8) (set! start (+ start 1))) (set! start (+ start 1))))
+                (Span.init start end))))))
+  ; Spaces in front of what begins the line of this place.
+  (sig indent-at (Fn [(Ref (Array Byte)) Int] Int))
+  (defn indent-at [s place]
+    (let [k place n 0] (do (while (and (> k 0) (/= (at s (- k 1)) 10u8)) (set! k (- k 1))) (while (= (at s (+ k n)) 32u8) (set! n (+ n 1))) n)))
+  ; This text with every line behind the first moved by so many spaces. A text between quotes
+  ; stays as it is.
+  (sig shifted (Fn [(Ref (Array Byte)) Int] (Array Byte)))
+  (defn shifted [s by]
+    (let [out (the (Array Byte) []) i 0 n (Array.length s) text false remark false]
+      (do (while (< i n)
+            (let [c (at s i)]
+              (do (set! out (Array.push-back out c))
+                  (set! i (+ i 1))
+                  (cond text (cond (= c 92u8) (do (set! out (Array.push-back out (at s i))) (set! i (+ i 1))) (= c 34u8) (set! text false) ())
+                        (= c 10u8)
+                        (do (set! remark false)
+                            (unless (ends-line s i)
+                              (if (< by 0)
+                                (let [k 0] (while (and (< k (- 0 by)) (= (at s i) 32u8)) (do (set! i (+ i 1)) (set! k (+ k 1)))))
+                                (for [k 0 by] (set! out (Array.push-back out 32u8))))))
+                        remark ()
+                        (= c 59u8) (set! remark true)
+                        (= c 34u8) (set! text true)
+                        ()))))
+          out))))

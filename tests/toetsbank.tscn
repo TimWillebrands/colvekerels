@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://core/match.gd" id="1_wawag"]
 [ext_resource type="PackedScene" path="res://modules/arena/arena.tscn" id="2_8ebd2"]
-[ext_resource type="PackedScene" path="res://levels/proefbaan.tscn" id="3_hi4gh"]
+[ext_resource type="PackedScene" path="res://tests/smoke_baan.tscn" id="3_hi4gh"]
 [ext_resource type="PackedScene" path="res://modules/kolvers/kolvers.tscn" id="4_irrww"]
 [ext_resource type="PackedScene" path="res://modules/ballen/ballen.tscn" id="5_ad2q6"]
 [ext_resource type="PackedScene" path="res://modules/kegels/kegels.tscn" id="6_w1jsp"]
@@ -11,9 +11,9 @@
 [ext_resource type="PackedScene" path="res://modules/hud/hud.tscn" id="9_gk7hd"]
 [ext_resource type="PackedScene" path="res://modules/hoeden/hoeden.tscn" id="90_hoeden"]
 
-[node name="Speelgoed" type="Node3D" unique_id=1270259521]
+[node name="Toetsbank" type="Node3D"]
 script = ExtResource("1_wawag")
-description = "The toy: one test course, kolvers, balls, pins, the stroke and the blast."
+description = "Only for tests, no part of the game: kolvers, balls, pins, the stroke and the blast on a frozen level. It has no classes, spirits, towers or waves; a test adds what it needs with --with."
 
 [node name="arena" parent="." unique_id=1763887534 instance=ExtResource("2_8ebd2")]
 level = ExtResource("3_hi4gh")

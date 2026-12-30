@@ -1,0 +1,398 @@
+; Changes to a bar of music. Each takes a text, which of its bars, and the place of a word in it, and gives a new text in
+; which only that bar is other; or the reason why it cannot.
+;
+; What a pattern makes (x(3,8), x*4, <5 6>, [3 4]*2) is changed through its word: another pitch goes for every note of it,
+; and removing it removes them all. What moves one note in time is refused there; write-out gives such a note a word of its own.
+(include "notatie.slarp")
+(use Basis)
+
+(defmodule Bewerk
+  (private Bit MOST CLOSE off-grid by-pattern WORD ROW STACK TURNS near splice bare decimal at-width chance-text times-text wide-text body-text
+           cells grid as-step open note-at check-word cut plain sort-of sort-at up-of spread Spread weight-of when-of once anchor free beside into-row settle
+           Piece written)
+  ; `at` is where the changed word stands now, or -1.
+  (deftype Edited [text (Array Byte) at Int])
+  ; A piece of a bar, and where in it the word stands. steps: how many it has.
+  (deftype Bit [text (Array Byte) at Int steps Int])
+  ; The finest grid: so many steps in the group that a note comes in.
+  (def MOST 4096)
+  (def CLOSE 0.000000001)
+
+  (sig near (Fn [Float64 Float64] Bool))
+  (defn near [a b] (< (abs (- a b)) CLOSE))
+
+  ; --- writing ---------------------------------------------------------------
+
+  ; A number as the notation reads it: no exponent, and no zeroes behind it.
+  (sig decimal (Fn [Float64] (Array Byte)))
+  (defn decimal [x]
+    (let [s (Float64.to-string x 12) n (Array.length &s)]
+      (do (while (= (Notatie.byte-at &s (- n 1)) \0) (set! n (- n 1)))
+          (when (= (Notatie.byte-at &s (- n 1)) \.) (set! n (- n 1)))
+          (String.slice &s 0 n))))
+  (sig at-width (Fn [Float64] (Array Byte)))
+  (defn at-width [w] (if (near w 1.0) [] (str "@" (decimal w))))
+  (sig chance-text (Fn [(Ref Notatie.Step)] (Array Byte)))
+  (defn chance-text [s] (if (> @(Notatie.Step.miss s) 0.0) (str "?" (decimal @(Notatie.Step.miss s))) []))
+  (sig times-text (Fn [(Ref Notatie.Step)] (Array Byte)))
+  (defn times-text [s]
+    (str &(if (> @(Notatie.Step.times s) 1) (str "*" @(Notatie.Step.times s)) [])
+         &(if (> @(Notatie.Step.over s) 0) (str "(" @(Notatie.Step.hits s) "," @(Notatie.Step.over s) "," @(Notatie.Step.turn s) ")") [])))
+  ; The @ of a step as it stands, without what the _ behind it add.
+  (sig wide-text (Fn [(Ref Notatie.Step)] (Array Byte)))
+  (defn wide-text [s] (if (< @(Notatie.Step.wide s) 0.0) [] (str "@" (decimal @(Notatie.Step.wide s)))))
+  (sig body-text (Fn [(Ref Notatie.Tree) (Ref Notatie.Step)] (Array Byte)))
+  (defn body-text [t s] (String.slice (Notatie.Tree.text t) @(Notatie.Step.from s) @(Notatie.Step.body s)))
+
+  ; A ? * or @ right before `at` that has no number of its own would take the one that comes there: "x? 5" is x?5. This is
+  ; the number to give it then.
+  (sig bare (Fn [(Ref (Array Byte)) Int] (Array Byte)))
+  (defn bare [s at]
+    (let [i (- at 1)]
+      (do (while (Notatie.is-blank (Notatie.byte-at s i)) (set! i (- i 1)))
+          (let [c (Notatie.byte-at s i)] (cond (= c \?) (str "0.5") (or (= c \*) (= c \@)) (str "1") [])))))
+  ; `new` in the place of from..to. mark: where in `new` the word stands, or -1.
+  (sig splice (Fn [(Ref (Array Byte)) Int Int (Ref (Array Byte)) Int] Edited))
+  (defn splice [s from to new mark]
+    (let [first (Notatie.byte-at new 0) numeric (or (Byte.is-digit first) (= first \.)) number (if numeric (bare s from) [])
+          before (Notatie.byte-at s (- from 1)) after (Notatie.byte-at s to) last (Notatie.byte-at new (- (Array.length new) 1))
+          in-word (fn [c] (not (or (= c 0u8) (Notatie.is-structure c))))
+          hole (= (Array.length new) 0)
+          gap (all (not hole) (not (Notatie.is-structure first))
+                   (or (in-word before) (any (= before \?) (= before \*) (= before \@))))
+          ; The number goes right behind its sign, in front of the spaces.
+          sign (let [i from] (do (when (> (Array.length &number) 0) (while (Notatie.is-blank (Notatie.byte-at s (- i 1))) (set! i (- i 1)))) i))
+          front (str (String.slice s 0 sign) &number (String.slice s sign from) (if gap " " ""))]
+      (Edited.init (str &front new (if (all (not hole) (in-word last) (in-word after)) " " "") (String.slice s to (Array.length s)))
+                   (if (< mark 0) -1 (+ (Array.length &front) mark)))))
+
+  ; The smallest number of steps in which all of these moments, from 0 to 1, begin one. 0: more than MOST.
+  (sig grid (Fn [(Ref (Array Float64))] Int))
+  (defn grid [moments]
+    (let [n 1 found 0]
+      (do (while (and (= found 0) (<= n MOST))
+            (let [size (cast Float64 n)]
+              (do (when (Array.all moments (fn [x] (let [y (* @x size)] (< (abs (- y (cast Float64 (rounded y)))) (* size 0.0000000005))))) (set! found n))
+                  (set! n (+ n 1)))))
+          found)))
+  (defn off-grid [] (str "that moment is on no grid of 4096 steps or fewer"))
+  ; A word from x to y in a room from 0 to 1, with rests around it.
+  (sig cells (Fn [Float64 Float64 (Ref (Array Byte))] (Result Bit (Array Byte))))
+  (defn cells [x y word]
+    (let [n (grid &[x y]) size (cast Float64 n) a (rounded (* x size)) b (rounded (* y size))
+          rest (fn [k] (if (> k 0) (str "~" (at-width (cast Float64 k))) []))
+          front (if (> a 0) (str (rest a) " ") []) back (if (< b n) (str " " (rest (- n b))) [])]
+      (if (or (= n 0) (= a b)) (Result.Err (off-grid))
+        (Result.Ok (Bit.init (str &front word (at-width (if (= (- b a) n) 1.0 (cast Float64 (- b a)))) &back) (Array.length &front)
+                             (sum 1 (if (> a 0) 1 0) (if (< b n) 1 0)))))))
+  ; The same as one step.
+  (sig as-step (Fn [Bit] Bit))
+  (defn as-step [b] (if (= @(Bit.steps &b) 1) b (Bit.init (str "[" (Bit.text &b) "]") (+ @(Bit.at &b) 1) 1)))
+
+  ; --- reading ---------------------------------------------------------------
+
+  ; The bar of a text, which has to be sound.
+  (sig open (Fn [(Ref (Array Byte)) Int] (Result Notatie.Tree (Array Byte))))
+  (defn open [text bar]
+    (let [n (Int.max (Array.length &(Notatie.bars text)) 1) t (Notatie.read-bar text (Int.max bar 0))]
+      (cond (or (< bar 0) (>= bar n)) (Result.Err (str "there is no bar " (+ bar 1)))
+            (> (Array.length (Notatie.Tree.wrong &t)) 0) (Result.Err (str "the text does not read: " (Notatie.Tree.wrong &t)))
+            (Result.Ok t))))
+  ; The step of the note whose word stands at `place`.
+  (sig note-at (Fn [(Ref Notatie.Tree) Int] (Result Int (Array Byte))))
+  (defn note-at [t place]
+    (let [found -1]
+      (do (for [i 0 (Array.length (Notatie.Tree.steps t))]
+            (let [s (Notatie.step-of t i)]
+              (when (all (Notatie.is-word &s) (= @(Notatie.Step.from &s) place) (/= (Notatie.byte-at (Notatie.Tree.text t) place) \_) (not (Notatie.is-rest t i)))
+                (set! found i))))
+          (if (< found 0) (Result.Err (str "there is no note at " place)) (Result.Ok found)))))
+  (sig check-word (Fn [(Ref (Array Byte))] (Result Int (Array Byte))))
+  (defn check-word [w]
+    (if (any (= (Array.length w) 0) (Array.any w (fn [c] (or (Notatie.is-structure @c) (< (cast Int @c) 32)))) (String.is w "~") (String.is w "_"))
+      (Result.Err (str "'" w "' is no word for a note"))
+      (Result.Ok 0)))
+
+  ; Does it sound once, without chance?
+  (sig plain (Fn [(Ref Notatie.Step)] Bool))
+  (defn plain [s] (all (= @(Notatie.Step.times s) 1) (= @(Notatie.Step.over s) 0) (= @(Notatie.Step.miss s) 0.0)))
+  (sig sort-of (Fn [(Ref Notatie.Step)] Int))
+  (defn sort-of [s]
+    (match-ref (Notatie.Step.sort s) (Notatie.Sort.Word) 0 (Notatie.Sort.Row) 1 (Notatie.Sort.Stack) 2 (Notatie.Sort.Turns) 3))
+  (def WORD 0) (def ROW 1) (def STACK 2) (def TURNS 3)
+  (sig up-of (Fn [(Ref Notatie.Tree) Int] Int))
+  (defn up-of [t i] (let [s (Notatie.step-of t i)] @(Notatie.Step.up &s)))
+  (sig sort-at (Fn [(Ref Notatie.Tree) Int] Int))
+  (defn sort-at [t i] (let [s (Notatie.step-of t i)] (sort-of &s)))
+
+  ; From where to where each part of a Row goes, and how many steps wide the Row is.
+  (deftype Spread [begins (Array Float64) ends (Array Float64) weight Float64])
+  (sig weight-of (Fn [(Ref Notatie.Tree) Int] Float64))
+  (defn weight-of [t k] (let [s (Notatie.step-of t k)] @(Notatie.Step.weight &s)))
+  (sig spread (Fn [(Ref Notatie.Tree) Int Float64 Float64] Spread))
+  (defn spread [t row begin end]
+    (let [parts (Notatie.parts-of t row) total (Array.reduce &parts 0.0 (fn [n k] (+ n (weight-of t @k)))) at 0.0 begins [] ends []]
+      (do (foreach [k &parts]
+            (let [w (if (> total 0.0) (/ (weight-of t @k) total) 0.0)]
+              (do (set! begins (Array.push-back begins (+ begin (* at (- end begin)))))
+                  (set! at (+ at w))
+                  (set! ends (Array.push-back ends (+ begin (* at (- end begin))))))))
+          (Spread.init begins ends total))))
+  ; When step i sounds, as long as nothing around it repeats: [begin end].
+  (sig when-of (Fn [(Ref Notatie.Tree) Int] (Array Float64)))
+  (defn when-of [t i]
+    (let [up (up-of t i)]
+      (if (< up 0) [0.0 1.0]
+        (let [out (when-of t up)]
+          (if (/= (sort-at t up) ROW) out
+            (let [all (spread t up @(Array.nth &out 0) @(Array.nth &out 1)) parts (Notatie.parts-of t up) mine [0.0 0.0]]
+              (do (for [k 0 (Array.length &parts)]
+                    (when (= @(Array.nth &parts k) i) (set! mine [@(Array.nth (Spread.begins &all) k) @(Array.nth (Spread.ends &all) k)])))
+                  mine)))))))
+
+  ; Sounds the note of step i once in a round of the bar?
+  (sig once (Fn [(Ref Notatie.Tree) Int] Bool))
+  (defn once [t i]
+    (let [k i good true]
+      (do (while (>= k 0)
+            (let [s (Notatie.step-of t k)]
+              (do (when (or (/= @(Notatie.Step.times &s) 1) (/= @(Notatie.Step.over &s) 0)) (set! good false)) (set! k @(Notatie.Step.up &s)))))
+          good)))
+  (defn by-pattern [] (str "a pattern makes this note: write the bar out first"))
+  ; The step that a note cannot leave: its turn of a < >, the group that plays by chance, or the bar.
+  (sig anchor (Fn [(Ref Notatie.Tree) Int] Int))
+  (defn anchor [t i]
+    (let [k i going true]
+      (do (while (and going (> k 0))
+            (let [s (Notatie.step-of t k)]
+              (if (or (= (sort-at t @(Notatie.Step.up &s)) TURNS) (and (/= k i) (> @(Notatie.Step.miss &s) 0.0)))
+                (set! going false)
+                (set! k @(Notatie.Step.up &s)))))
+          k)))
+
+  ; --- taking out ------------------------------------------------------------
+
+  ; The bar without step i. It takes the group with it when nothing else sounds in there, but not what is around `keep`.
+  (sig cut (Fn [(Ref Notatie.Tree) Int Int] Edited))
+  (defn cut [t i keep]
+    (let [c i going true text (Notatie.Tree.text t)]
+      (do (while going
+            (let [up (up-of t c)]
+              (if (or (= c keep) (or (<= up 0) (= up keep))) (set! going false)
+                (if (Array.all &(Notatie.parts-of t up) (let [c c] (fn [k] (or (= @k c) (Notatie.is-silent t @k))))) (set! c up) (set! going false)))))
+          (let [s (Notatie.step-of t c) up @(Notatie.Step.up &s) group (Notatie.step-of t up) layers (Notatie.parts-of t up)]
+            (if (or (/= (sort-of &group) STACK) (= (Array.length &layers) 1))
+              (splice text @(Notatie.Step.from &s) @(Notatie.Step.to &s) &(str "~" (wide-text &s)) 0)
+              (if (> (Array.length &layers) 2)
+                (if (= c @(Array.nth &layers 0))
+                  (let [next (Notatie.step-of t @(Array.nth &layers 1)) kept (Notatie.trimmed text @(Notatie.Step.from &next) @(Notatie.Step.to &next))]
+                    (splice text @(Notatie.Step.from &s) @(Notatie.Span.from &kept) &[] -1))
+                  (splice text (- @(Notatie.Step.from &s) 1) @(Notatie.Step.to &s) &[] -1))
+                ; One layer is left, which needs no brackets when it is one step or all of the bar.
+                (let [other @(Array.nth &layers (if (= c @(Array.nth &layers 0)) 1 0)) row (Notatie.step-of t other) steps (Notatie.parts-of t other)
+                      kept (Notatie.trimmed text @(Notatie.Step.from &row) @(Notatie.Step.to &row)) inside (String.slice text @(Notatie.Span.from &kept) @(Notatie.Span.to &kept))
+                      from @(Notatie.Step.from &group) alone (all (= @(Notatie.Step.up &group) 0) (= (Array.length &(Notatie.parts-of t 0)) 1) (plain &group))]
+                  (if (and alone (/= up keep)) (splice text from @(Notatie.Step.until &group) &inside -1)
+                    (let [one (Notatie.step-of t @(Array.nth &steps 0)) bare (= @(Notatie.Step.body &one) @(Notatie.Step.to &one))]
+                      (if (and (= (Array.length &steps) 1) (or bare (and (/= up keep) (plain &group))))
+                        (splice text from @(Notatie.Step.body &group) &(str (body-text t &one) (times-text &one) (chance-text &one)) 0)
+                        (splice text from @(Notatie.Step.body &group) &(str "[" &inside "]") 0)))))))))))
+
+  ; --- putting in ------------------------------------------------------------
+
+  ; A word to put into step `row`, a Row from begin to end, at the rests that are there. Nothing if something sounds there.
+  (sig free (Fn [(Ref Notatie.Tree) Int Float64 Float64 Float64 Float64 (Ref (Array Byte))] (Maybe (Result Edited (Array Byte)))))
+  (defn free [t row begin end from to word]
+    (let [parts (Notatie.parts-of t row) all (spread t row begin end) i -1 j -1 before 0.0 weight 0.0 silent true text (Notatie.Tree.text t)
+          s (Notatie.step-of t row)]
+      (if (= @(Spread.weight &all) 0.0)
+        (if (> (Array.length &parts) 0) (Maybe.Nothing)
+          ; Nothing stands in it at all.
+          (let [group (= (Notatie.byte-at text @(Notatie.Step.from &s)) \[) from-at (if (and group (> row 0)) (+ @(Notatie.Step.from &s) 1) @(Notatie.Step.from &s))]
+            (Maybe.Just (Result.map (cells (/ (- from begin) (- end begin)) (/ (- to begin) (- end begin)) word)
+                                    (fn [b] (splice text from-at from-at (Bit.text &b) @(Bit.at &b)))))))
+        (do (for [k 0 (Array.length &parts)]
+              (let [p (Notatie.step-of t @(Array.nth &parts k)) w @(Notatie.Step.weight &p)]
+                (if (and (< @(Array.nth (Spread.begins &all) k) (- to CLOSE)) (> @(Array.nth (Spread.ends &all) k) (+ from CLOSE)))
+                  (do (when (< i 0) (set! i k)) (set! j k) (set! weight (+ weight w))
+                      (unless (Notatie.is-silent t @(Array.nth &parts k)) (set! silent false)))
+                  (when (< i 0) (set! before (+ before w))))))
+            (if silent
+              (let [unit (/ (- end begin) @(Spread.weight &all)) x (- (/ (- from begin) unit) before) y (- (/ (- to begin) unit) before)
+                    whole (near weight (cast Float64 (rounded weight)))
+                    lo (if whole (floor (+ x CLOSE)) 0.0) hi (if whole (ceil (- y CLOSE)) weight) room (- hi lo)
+                    first (Notatie.step-of t @(Array.nth &parts i)) last (Notatie.step-of t @(Array.nth &parts j))
+                    front (if (> lo 0.0) (str "~" (at-width lo) " ") []) back (if (> (- weight hi) CLOSE) (str " ~" (at-width (- weight hi))) [])]
+                (Maybe.Just (Result.map (cells (max (/ (- x lo) room) 0.0) (min (/ (- y lo) room) 1.0) word)
+                  (fn [b] (let [one (as-step b)]
+                    (splice text @(Notatie.Step.from &first) @(Notatie.Step.until &last)
+                            &(str &front (Bit.text &one) (at-width room) &back) (+ (Array.length &front) @(Bit.at &one))))))))
+              (let [k @(Array.nth &parts i) p (Notatie.step-of t k) b @(Array.nth (Spread.begins &all) i) e @(Array.nth (Spread.ends &all) i)]
+                (if (and (= i j) (plain &p))
+                  (cond (= (sort-of &p) ROW) (free t k b e from to word)
+                        (= (sort-of &p) STACK)
+                        (let [found (the (Maybe (Result Edited (Array Byte))) (Maybe.Nothing)) going true]
+                          (do (foreach [layer &(Notatie.parts-of t k)]
+                                (when going
+                                  (do (set! found (free t @layer b e from to word)) (match-ref &found (Maybe.Just _) (set! going false) _ ()))))
+                              found))
+                        (Maybe.Nothing))
+                  (Maybe.Nothing))))))))
+
+  ; A word over what sounds: beside all of step i, which goes from begin to end. `whole`: its modifiers go for the word too.
+  (sig beside (Fn [(Ref Notatie.Tree) Int Float64 Float64 Float64 Float64 (Ref (Array Byte)) Bool] (Result Edited (Array Byte))))
+  (defn beside [t i begin end from to word whole]
+    (let [s (Notatie.step-of t i) text (Notatie.Tree.text t) sort (sort-of &s)
+          root (= i 0) all (if root (Notatie.trimmed text @(Notatie.Step.from &s) @(Notatie.Step.to &s)) (Notatie.Span.init @(Notatie.Step.from &s) @(Notatie.Step.body &s)))
+          inner (String.slice text @(Notatie.Span.from &all) @(Notatie.Span.to &all)) open (or root (and (or whole (plain &s)) (or (= sort ROW) (= sort STACK))))
+          front (cond root (str "[" &inner ", ")
+                      open (str (String.slice &inner 0 (- (Array.length &inner) 1)) ", ")
+                      (str "[" &inner &(if whole [] (str (times-text &s) (chance-text &s))) ", "))]
+      (Result.map (cells (/ (- from begin) (- end begin)) (/ (- to begin) (- end begin)) word)
+        (fn [b]
+          (let [new (str &front (Bit.text &b) "]")]
+            (if (or root whole) (splice text @(Notatie.Span.from &all) @(Notatie.Span.to &all) &new (+ (Array.length &front) @(Bit.at &b)))
+              (splice text @(Notatie.Step.from &s) @(Notatie.Step.to &s) &(str &new (wide-text &s)) (+ (Array.length &front) @(Bit.at &b)))))))))
+
+  ; A word anywhere in a Row: at a rest, or else beside the smallest step that has room for it.
+  (sig into-row (Fn [(Ref Notatie.Tree) Int Float64 Float64 Float64 Float64 (Ref (Array Byte)) Bool] (Result Edited (Array Byte))))
+  (defn into-row [t row begin end from to word whole]
+    (match (free t row begin end from to word)
+      (Maybe.Just made) made
+      (Maybe.Nothing)
+      (let [parts (Notatie.parts-of t row) all (spread t row begin end) k -1]
+        (do (for [i 0 (Array.length &parts)]
+              (when (and (<= @(Array.nth (Spread.begins &all) i) (+ from CLOSE)) (>= @(Array.nth (Spread.ends &all) i) (- to CLOSE))) (set! k i)))
+            (if (< k 0) (beside t row begin end from to word whole)
+              (let [i @(Array.nth &parts k) p (Notatie.step-of t i) b @(Array.nth (Spread.begins &all) k) e @(Array.nth (Spread.ends &all) k)]
+                (if (and (plain &p) (= (sort-of &p) ROW)) (into-row t i b e from to word false)
+                  (beside t i b e from to word false))))))))
+
+  ; A word somewhere in the bar, but not outside step `root`.
+  (sig settle (Fn [(Ref Notatie.Tree) Int Float64 Float64 (Ref (Array Byte))] (Result Edited (Array Byte))))
+  (defn settle [t root from to word]
+    (let [span (when-of t root) begin @(Array.nth &span 0) end @(Array.nth &span 1) s (Notatie.step-of t root) text (Notatie.Tree.text t)]
+      (cond (or (< from (- begin CLOSE)) (> to (+ end CLOSE)))
+            (Result.Err (if (= root 0) (str "that is outside the bar") (str "that is outside its turn or its group: write the bar out first")))
+            (Notatie.is-silent t root)
+            (if (= root 0) (into-row t 0 0.0 1.0 from to word false)
+              (Result.map (cells (/ (- from begin) (- end begin)) (/ (- to begin) (- end begin)) word)
+                (fn [b]
+                  ; A ? on the word and one on the group are two.
+                  (let [one (as-step (if (> @(Notatie.Step.miss &s) 0.0) (Bit.set-steps b 2) b))]
+                    (splice text @(Notatie.Step.from &s) @(Notatie.Step.body &s) (Bit.text &one) @(Bit.at &one))))))
+            (= (sort-of &s) ROW) (into-row t root begin end from to word (/= root 0))
+            (= (sort-of &s) STACK)
+            (let [found (the (Maybe (Result Edited (Array Byte))) (Maybe.Nothing)) going true]
+              (do (foreach [layer &(Notatie.parts-of t root)]
+                    (when going (do (set! found (free t @layer begin end from to word)) (match-ref &found (Maybe.Just _) (set! going false) _ ()))))
+                  (match found (Maybe.Just made) made (Maybe.Nothing) (beside t root begin end from to word true))))
+            (beside t root begin end from to word true))))
+
+  ; --- what an editor calls --------------------------------------------------
+
+  ; Another word for a note, for all that a pattern makes of it.
+  (sig pitch (Fn [(Ref (Array Byte)) Int Int (Ref (Array Byte))] (Result Edited (Array Byte))))
+  (defn pitch [text bar place word]
+    (try [_ (check-word word) t (open text bar) i (note-at &t place)]
+      (let [s (Notatie.step-of &t i)] (Result.Ok (splice text place @(Notatie.Step.body &s) word 0)))))
+  ; A rest for a note, for all that a pattern makes of it.
+  (sig remove (Fn [(Ref (Array Byte)) Int Int] (Result Edited (Array Byte))))
+  (defn remove [text bar place]
+    (try [t (open text bar) i (note-at &t place)]
+      (let [made (cut &t i -1)] (Result.Ok (Edited.set-at made -1)))))
+  ; Another begin and end for a note, as fractions of the bar. What sounds there already goes on sounding.
+  (sig retime (Fn [(Ref (Array Byte)) Int Int Float64 Float64] (Result Edited (Array Byte))))
+  (defn retime [text bar place begin end]
+    (try [t (open text bar) i (note-at &t place)]
+      (let [now (when-of &t i) s (Notatie.step-of &t i) root (anchor &t i) was (Notatie.step-of &t root)
+            word (str (body-text &t &s) (chance-text &s))]
+        (cond (not (once &t i)) (Result.Err (by-pattern))
+              (not (< (- @(Array.nth &now 0) 0.0) @(Array.nth &now 1))) (Result.Err (str "this note has no length"))
+              (not (< begin end)) (Result.Err (str "a note ends after it begins"))
+              (and (near begin @(Array.nth &now 0)) (near end @(Array.nth &now 1))) (Result.Ok (Edited.init @text place))
+              (let [bare-t (cut &t i root) at (if (= i root) @(Edited.at &bare-t) @(Notatie.Step.from &was))]
+                (try [left (open (Edited.text &bare-t) bar)]
+                  (let [home 0]
+                    (do (when (> root 0)
+                          (for [k 1 (Array.length (Notatie.Tree.steps &left))]
+                            (let [p (Notatie.step-of &left k)]
+                              (when (and (= @(Notatie.Step.from &p) at) (= (sort-at &left @(Notatie.Step.up &p)) (sort-at &t (up-of &t root)))) (set! home k)))))
+                        (settle &left home begin end &word)))))))))
+  ; The same length, from another moment on.
+  (sig move (Fn [(Ref (Array Byte)) Int Int Float64] (Result Edited (Array Byte))))
+  (defn move [text bar place begin]
+    (try [t (open text bar) i (note-at &t place)]
+      (let [now (when-of &t i)] (retime text bar place begin (+ begin (- @(Array.nth &now 1) @(Array.nth &now 0)))))))
+  ; Another length, from the same moment on.
+  (sig resize (Fn [(Ref (Array Byte)) Int Int Float64] (Result Edited (Array Byte))))
+  (defn resize [text bar place length]
+    (try [t (open text bar) i (note-at &t place)]
+      (let [now (when-of &t i)] (retime text bar place @(Array.nth &now 0) (+ @(Array.nth &now 0) length)))))
+  ; One more note, in every round.
+  (sig add (Fn [(Ref (Array Byte)) Int Float64 Float64 (Ref (Array Byte))] (Result Edited (Array Byte))))
+  (defn add [text bar begin end word]
+    (try [_ (check-word word) t (open text bar)]
+      (if (< begin end) (settle &t 0 begin end word) (Result.Err (str "a note ends after it begins")))))
+  ; Two notes for one: it ends at `moment`, where the same word begins again.
+  (sig split (Fn [(Ref (Array Byte)) Int Int Float64] (Result Edited (Array Byte))))
+  (defn split [text bar place moment]
+    (try [t (open text bar) i (note-at &t place)]
+      (let [now (when-of &t i) begin @(Array.nth &now 0) end @(Array.nth &now 1) s (Notatie.step-of &t i) word (str (body-text &t &s) (chance-text &s))
+            x (if (> end begin) (/ (- moment begin) (- end begin)) 0.0) n (grid &[x]) a (rounded (* x (cast Float64 n)))]
+        (cond (not (once &t i)) (Result.Err (by-pattern))
+              (or (< x CLOSE) (> x (- 1.0 CLOSE))) (Result.Err (str "that moment is not in this note"))
+              (= n 0) (Result.Err (off-grid))
+              (Result.Ok (splice text place @(Notatie.Step.to &s)
+                                 &(str "[" &word (at-width (cast Float64 a)) " " &word (at-width (cast Float64 (- n a))) "]" (wide-text &s)) 1))))))
+
+  ; --- writing out -----------------------------------------------------------
+
+  ; Words that begin and end together.
+  (deftype Piece [begin Float64 end Float64 text (Array Byte)])
+  ; What sounds in a round, each note a word of its own.
+  (sig written (Fn [(Ref Notatie.Tree) Int] (Result (Array Byte) (Array Byte))))
+  (defn written [t round]
+    (let [pieces (the (Array Piece) []) layers (the (Array (Array Piece)) []) rows (the (Array (Array Byte)) []) bad false]
+      (do (foreach [s &(Notatie.sounds t round)]
+            (let [step (Notatie.step-of t @(Notatie.Sound.step s)) word (str (body-text t &step) (chance-text &step)) at -1]
+              (do (for [k 0 (Array.length &pieces)]
+                    (let [p (Array.nth &pieces k)] (when (and (near @(Piece.begin p) @(Notatie.Sound.begin s)) (near @(Piece.end p) @(Notatie.Sound.end s))) (set! at k))))
+                  (if (< at 0) (set! pieces (Array.push-back pieces (Piece.init @(Notatie.Sound.begin s) @(Notatie.Sound.end s) word)))
+                    (let [old (replace! (Piece.text (Array.nth &pieces at)) [])] (do (replace! (Piece.text (Array.nth &pieces at)) (str &old "," &word)) ()))))))
+          (foreach [p &pieces]
+            (let [at -1]
+              (do (for [k 0 (Array.length &layers)]
+                    (let [row (Array.nth &layers k)]
+                      (when (and (< at 0) (<= @(Piece.end (Array.nth row (- (Array.length row) 1))) (+ @(Piece.begin p) CLOSE))) (set! at k))))
+                  (if (< at 0) (set! layers (Array.push-back layers [@p]))
+                    (let [old (replace! (Array.nth &layers at) [])] (do (replace! (Array.nth &layers at) (Array.push-back old @p)) ()))))))
+          (foreach [row &layers]
+            (let [n (grid &(Array.append (Array.map row (fn [p] @(Piece.begin p))) &(Array.map row (fn [p] @(Piece.end p))))) at 0 words (the (Array (Array Byte)) [])
+                  size (cast Float64 n) wide (fn [k] (if (= k n) [] (at-width (cast Float64 k))))]
+              (if (= n 0) (set! bad true)
+                (do (foreach [p row]
+                      (let [a (rounded (* @(Piece.begin p) size)) b (rounded (* @(Piece.end p) size)) text (Piece.text p)]
+                        (do (when (> a at) (set! words (Array.push-back words (str "~" (at-width (cast Float64 (- a at)))))))
+                            (set! words (Array.push-back words (str &(if (< (String.find text &(str ",") 0) 0) @text (str "[" text "]")) (wide (- b a)))))
+                            (set! at b))))
+                    (when (< at n) (set! words (Array.push-back words (str "~" (at-width (cast Float64 (- n at)))))))
+                    (set! rows (Array.push-back rows (String.join &words " ")))))))
+          (cond bad (Result.Err (off-grid))
+                (= (Array.length &rows) 0) (Result.Ok (str "~"))
+                (= (Array.length &rows) 1) (Result.Ok @(Array.nth &rows 0))
+                (Result.Ok (str "[" (String.join &rows ", ") "]"))))))
+  ; The same bar with every note written by itself. A bar with turns becomes a < > with a group for each round.
+  (sig write-out (Fn [(Ref (Array Byte)) Int] (Result Edited (Array Byte))))
+  (defn write-out [text bar]
+    (try [t (open text bar)]
+      (let [n (Notatie.period &t 0) all (Notatie.trimmed text @(Notatie.Tree.from &t) @(Notatie.Tree.to &t)) rounds (the (Array (Array Byte)) []) wrong (the (Array Byte) [])
+            chance (Array.any (Notatie.Tree.steps &t) (fn [s] (and (> @(Notatie.Step.miss s) 0.0) (not (Notatie.is-word s)))))]
+        (if (= n 0)
+          (Result.Err (if chance (str "a group in this bar plays by chance as a whole, which single notes cannot") (str "it takes more than 64 rounds before this bar is the same again")))
+          (do (for [round 0 n]
+                (match (written &t round)
+                  (Result.Ok made) (set! rounds (Array.push-back rounds (if (= n 1) made (str "[" &made "]"))))
+                  (Result.Err why) (set! wrong why)))
+              (if (> (Array.length &wrong) 0) (Result.Err wrong)
+                (Result.Ok (splice text @(Notatie.Span.from &all) @(Notatie.Span.to &all) &(if (= n 1) @(Array.nth &rounds 0) (str "<" (String.join &rounds " ") ">")) -1)))))))))

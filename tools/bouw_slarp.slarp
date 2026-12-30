@@ -13,7 +13,7 @@
 (include "crypto/sha.slarp")
 (include "gedeeld.slarp")
 
-(defn is-core [path] (and (String.ends path ".slarp") (not (String.starts path "slarp/toverlantaarn/"))))
+(defn is-core [path] (and (String.ends path ".slarp") (not (or (String.starts path "slarp/toverlantaarn/") (String.starts path "slarp/werkplaats/")))))
 
 (defn main [argc argv]
   (let [args (Script.begin argc argv) asked (Script.argument &args 0 "")

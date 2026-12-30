@@ -8,7 +8,7 @@
 ;
 ;   (defn main [argc argv]
 ;     (let [net (Net.begin argc argv)
-;           peers [(host "client@120,late@client" --ruleset=speelgoed --quit-after=60)
+;           peers [(host "client@120,late@client" --ruleset=res://tests/toetsbank.tscn --quit-after=60)
 ;                  (join "client" --quit-after=50)
 ;                  (join "late" --quit-after=40)]]
 ;       (Net.test &net &peers "^\\[smoke\\]")))
@@ -67,7 +67,7 @@
               (with-output [(Session.logs net) "/" name ".log"]
                 (with-timeout (Maybe.or (String.to-int &(env "NET_LIMIT")) 120)
                   (set! pids (Array.push-back pids
-                    (start [(godot)] --headless --fixed-fps 60 --path . -- ["--seed=" (+ i 1)] --veldtocht-terug=0 --veldtocht-bestand=geen --hoeden-bestand=geen
+                    (start [(godot)] --headless --fixed-fps 60 --path . -- ["--seed=" (+ i 1)] --veldtocht-terug=0 --veldtocht-bestand=geen --hoeden-bestand=geen --sleutel=toets
                            %@&to %@(Peer.args peer))))))))
           pids)))
   ; Waits for them. Their exit codes.

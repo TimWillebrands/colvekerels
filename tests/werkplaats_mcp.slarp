@@ -1,0 +1,73 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; A session with tools/werkplaats_mcp.slarp as an agent has it, over stdin and stdout, in a
+; folder of its own. Meanwhile somebody else changes a file. With --toon it shows all answers.
+(include "std.slarp")
+(include "script.slarp")
+(include-safe "json.slarp")
+
+(defn kinds-text [] (String.of "(kind place  group level)\n(kind map  group plaats)\n(kind note_free  group plaats)\n(kind heuvel  group grond  help \"A hill. Round.\"\n  (number radius  default 6.0  from 1.0  to 50.0)\n  (number height  default 2.0))\n"))
+(defn stroe-text [] (String.of "; Stroe, by hand.\n(level stroe\n  (place\n    (map \"Land\"\n      (heuvel \"Westdonk\"  at [-46 0 -9]  radius   12.5  height 1.7)   ; the old one\n      (heuvel  at [1 0 1]))))\n"))
+
+; One line for a tool; ' stands for ".
+(defn quoted-as [s] (let [out (String.of "")] (do (foreach [c s] (set! out (Array.push-back out (if (= @c \') 34u8 @c)))) out)))
+(defn line-of [id method params] (quoted-as &(String.of "{'jsonrpc':'2.0','id':" id ",'method':'" method "','params':" params "}\n")))
+(defn call [id tool input] (line-of id "tools/call" &(String.of "{'name':'" tool "','arguments':" input "}")))
+; The answer with this id, and in it the text that a tool gave.
+(defn answer-of [out id]
+  (let [found (String.of "") start (String.of "{\"jsonrpc\":\"2.0\",\"id\":" id ",")]
+    (do (foreach [l &(String.lines out)] (when (String.starts l &start) (set! found @l))) found)))
+(defn text-in [answer] (let [result (Json.field answer (Json.begin answer 0) "result")] (Json.text answer (Json.field answer (Json.first answer (Json.field answer result "content")) "text"))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) show (String.is &(Script.argument &args 0 "") "--toon") tool (String.of (Script.folder) "/../tools/werkplaats_mcp.slarp") at (temp-folder) root (String.of &at "/wereld") bad 0
+        first (String.of (line-of 1 "initialize" "{'protocolVersion':'2025-06-18','clientInfo':{'name':'claude','version':'1'}}") (quoted-as &(String.of "{'jsonrpc':'2.0','method':'notifications/initialized'}\n"))
+                         (line-of 2 "tools/list" "{}") (call 3 "look" "{}") (call 4 "look" "{'at':'thuis/stroe:place/Land','deep':1}") (call 5 "kinds" "{}")
+                         (call 6 "change" "{'on':0,'why':'wider','ops':[{'op':'set','at':'thuis/stroe:place/Land/Westdonk','key':'radius','value':14}]}")
+                         (call 7 "change" "{'on':1,'ops':[{'op':'set','at':'thuis/stroe:place/Land/Westdonk','key':'radius','value':900}]}")
+                         (call 8 "text" "{'at':'thuis/stroe'}") (call 9 "undo" "{}") (call 10 "change" "{'ops':[]}")
+                         (call 11 "change" "{'on':2,'ops':[{'op':'file','path':'../buiten','text':'(prefab buiten)'}]}")
+                         (call 12 "change" "{'on':2,'ops':[{'op':'file','path':'weg/buiten','text':'(prefab buiten)'}]}")
+                         (call 13 "change" "{'on':2,'ops':[{'op':'file','path':'kist/nieuw/erf','text':'(prefab erf (heuvel))'}]}")
+                         (call 14 "wait_note" "{'seconds':0}") (call 15 "nothing" "{}") (call 16 "look" "{'att':'thuis/stroe'}") (String.of "no json\n"))
+        second (String.of (call 20 "wait_note" "{'seconds':20}"))
+        third (String.of (call 21 "look" "{'since':0}") (call 22 "reply" "{'note':1,'state':'taken'}") (call 23 "change" "{'on':1,'ops':[{'op':'set','at':'thuis/stroe:place/Land/Westdonk','key':'height','value':3}]}")
+                         (call 24 "note" "{'at':'thuis/stroe:place/Land/Westdonk','text':'Mooi.','key':'radius'}"))]
+    (do (make-folder [&root "/thuis"]) (make-folder [&at "/elders"]) (link-to [&at "/elders"] [&root "/weg"])
+        (write-text [&root "/soorten.slarp"] &(kinds-text)) (write-text [&root "/thuis/stroe.slarp"] &(stroe-text))
+        (write-text [&at "/1"] &first) (write-text [&at "/2"] &second) (write-text [&at "/3"] &third)
+        (write-text [&at "/anders"] &(String.of "; Stroe, by hand.\n(level stroe\n  (place\n    (map \"Land\"\n      (heuvel \"Westdonk\"  at [-46 0 -9]  radius   12.5  height 9)   ; the old one\n      (heuvel  at [1 0 1]))))\n"))
+        (write-text [&at "/noten"] &(String.of "(note 1  at \"thuis/stroe:place/Land/Westdonk\"  by \"tim\"  state open  text \"Hoger\")\n"))
+        ; While it waits for a note somebody else saves the level and then the notes.
+        (let [script (String.of "(cat 1; sleep 4; cat 2; sleep 2; cp anders wereld/thuis/stroe.slarp; cp wereld/thuis/stroe.slarp tussen; cp noten wereld/notities.slarp; sleep 2; cat 3) | \"$0\" wereld")
+              out (in-folder [&at] (output-of sh -c [&script] [&tool])) o &out a (fn [id] (answer-of o id))
+              check (fn [name good] (do (say (if good "ok      " "FAILED  ") name) (if good 0 1))) in (fn [id words] (String.has &(text-in &(answer-of o id)) (Array.unsafe-raw &(Array.push-back (quoted-as &(String.of words)) 0u8))))]
+          (do (when show (foreach [l &(String.lines &out)] (say l)))
+              (set! bad (+ bad (check "initialize" (String.has &(a 1) "\"serverInfo\":{\"name\":\"werkplaats\""))))
+              (foreach [name &["look" "kinds" "change" "notes" "note" "reply" "wait_note" "undo" "text"]]
+                (set! bad (+ bad (check @name (String.has &(a 2) (Array.unsafe-raw &(Array.push-back (String.of "{\"name\":\"" @name "\"") 0u8)))))))
+              (set! bad (+ bad (check "look: the files" (in 3 "'path':'thuis/stroe','kind':'level'"))))
+              (set! bad (+ bad (check "look: a thing" (in 4 "'at':'thuis/stroe:place/Land/heuvel.2'"))))
+              (set! bad (+ bad (check "kinds, in short" (in 5 "{'kind':'heuvel','group':'grond','help':'A hill.'}"))))
+              (set! bad (+ bad (check "change" (in 6 "'ok':true,'rev':1,'set':1"))))
+              (set! bad (+ bad (check "a refusal is an error" (and (in 7 "'ok':false,'rev':1") (String.has &(a 7) "\"isError\":true")))))
+              (set! bad (+ bad (check "only the number changed" (in 8 "radius   14  height 1.7)   ; the old one"))))
+              (set! bad (+ bad (check "undo" (in 9 "'ok':true,'rev':2"))))
+              (set! bad (+ bad (check "a change names a revision" (in 10 "'ok':false"))))
+              (set! bad (+ bad (check "no path out of the folder" (and (in 11 "that is no path") (not (is-there [&at "/buiten.slarp"]))))))
+              (set! bad (+ bad (check "no link out of the folder" (and (in 12 "leads out of the workshop") (not (is-there [&at "/elders/buiten.slarp"]))))))
+              (set! bad (+ bad (check "a new file in a new folder" (is-file [&root "/kist/nieuw/erf.slarp"]))))
+              (set! bad (+ bad (check "no note, no waiting" (in 14 "'notes':[]"))))
+              (set! bad (+ bad (check "no such tool" (String.has &(a 15) "-32602"))))
+              (set! bad (+ bad (check "an argument that it does not have" (and (in 16 "look has no argument att") (String.has &(a 16) "\"isError\":true")))))
+              (set! bad (+ bad (check "which tools only look" (and (String.has &(a 2) "\"readOnlyHint\":true,\"destructiveHint\":false") (String.has &(a 2) "\"readOnlyHint\":false,\"destructiveHint\":true")))))
+              (set! bad (+ bad (check "a line that is no JSON" (String.has &out "-32700"))))
+              (set! bad (+ bad (check "wait_note sees a note that comes in" (in 20 "'text':'Hoger'"))))
+              (set! bad (+ bad (check "what changed on disk is by file" (in 21 "'who':'file'"))))
+              (set! bad (+ bad (check "reply" (in 22 "'ok':true"))))
+              (set! bad (+ bad (check "an old revision is refused" (in 23 "'ok':false"))))
+              (set! bad (+ bad (check "note" (in 24 "'note':2"))))
+              (set! bad (+ bad (check "the file is as somebody else saved it" (String.= &(read-text [&root "/thuis/stroe.slarp"]) &(read-text [&at "/anders"])))))
+              (set! bad (+ bad (check "nothing is left beside the files" (= (Array.length &(files-in [&root])) 5))))
+              (say (if (= bad 0) "all good" "NOT good"))))
+        (if (= bad 0) 0 1))))

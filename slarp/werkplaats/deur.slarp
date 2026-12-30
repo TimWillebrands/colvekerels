@@ -1,0 +1,80 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../basis.slarp")
+(include "../godot/brug.slarp")
+(include "vraag.slarp")
+
+; Godot holds the document by one raw pointer, and a Doc owns memory, which Slarp does not read
+; or write through a pointer. So a call swaps the bytes of the Doc behind the pointer with
+; those of an empty one, works on it as on any value, and swaps them back: there is one owner
+; at any time.
+(defmodule Werkplaats
+  (use Lezer Document)
+  (private size swap! take put say!)
+  ; `doc` are the bytes of a Doc. `said` is what the last call gave, for Godot to copy.
+  (deftype Desk [doc (Ptr Byte) said (Ptr Basis.Bytes.List)])
+  (sig size (Fn [] Int))
+  (defn size [] (Pointer.address (Pointer.add (Pointer.at Doc 0) 1)))
+  (sig swap! (Fn [(Ref Doc) (Ptr Byte)] Unit))
+  (defn swap! [d held]
+    (let [p (Pointer.at Int (Pointer.address (Pointer.to d))) q (Pointer.at Int (Pointer.address held))]
+      (for [i 0 (/ (size) 8)] (let [x (Pointer.get-volatile p i)] (do (Pointer.set-volatile! p i (Pointer.get-volatile q i)) (Pointer.set-volatile! q i x))))))
+  (sig take (Fn [(Ref Desk)] Doc))
+  (defn take [w] (let [d (Document.create)] (do (swap! &d @(Desk.doc w)) d)))
+  (sig put (Fn [(Ref Desk) Doc] Unit))
+  (defn put [w d0] (let [d d0] (swap! &d @(Desk.doc w))))
+
+  (sig create (Fn [] (Ptr Desk)))
+  (defn create []
+    (let [p (Basis.buffer Desk 1) held (Basis.buffer Doc 1) bytes (Pointer.at Byte (Pointer.address held)) w (Desk.init bytes (Basis.Bytes.make 256)) d (Document.create)]
+      (do (for [i 0 (size)] (Pointer.set! bytes i 0u8)) (swap! &d bytes) (Pointer.set! p 0 w) p)))
+  ; The empty document that `take` leaves behind stays: some hundreds of bytes.
+  (sig destroy (Fn [(Ptr Desk)] Unit))
+  (defn destroy [p] (let [w (Pointer.get p 0) d (take &w)] (do (Basis.Bytes.free @(Desk.said &w)) (Basis.release @(Desk.doc &w)) (Basis.release p))))
+
+  (sig bytes-of (Fn [(Ptr Byte) Int] (Array Byte)))
+  (defn bytes-of [p n] (if (= n 0) (the (Array Byte) []) (Array.append-raw (the (Array Byte) []) p n)))
+  (sig say! (Fn [(Ref Desk) (Ref (Array Byte)) Bool] Unit))
+  (defn say! [w s text]
+    (let [out @(Desk.said w) n (Array.length s)]
+      (do (Basis.Bytes.resize! out n)
+          (when (> n 0) (do (Basis.memcpy (Basis.Bytes.data out) (Array.unsafe-raw s) n) ()))
+          (when text (Basis.Bytes.push! out 0u8)))))
+  (sig as-text (Fn [(Ref Desk) (Ref (Array Byte))] (Ptr Byte)))
+  (defn as-text [w s] (do (say! w s true) (Basis.Bytes.data @(Desk.said w))))
+
+  ; A path as the shell may have it: with .slarp behind it or not.
+  (sig path-of (Fn [(Ptr Byte) Int] (Array Byte)))
+  (defn path-of [p n] (let [path (bytes-of p n)] (if (String.ends &path ".slarp") (String.slice &path 0 (- n 6)) path)))
+
+  ; What stands on disk: at the start, and each time that a file is other or gone (an empty
+  ; text). "", or why the text cannot be read.
+  (sig load! (Fn [(Ref Desk) (Ptr Byte) Int (Ptr Byte) Int] (Ptr Byte)))
+  (defn load! [w path n text m]
+    (match (Wijzigen.load (take w) &(path-of path n) &(bytes-of text m)) (Wijzigen.Loaded.Loaded d why) (do (put w d) (as-text w &why))))
+  ; All words that a `(ref ... to SORT)` may have, one on a line.
+  (sig tell-names! (Fn [(Ref Desk) (Ptr Byte) Int (Ptr Byte) Int] Unit))
+  (defn tell-names! [w sort n names m] (put w (Wijzigen.tell-names (take w) &(bytes-of sort n) (String.words &(bytes-of names m)))))
+  (sig answer! (Fn [(Ref Desk) (Ptr Byte) Int (Ptr Byte) Int] (Ptr Byte)))
+  (defn answer! [w who n request m]
+    (match (Vraag.answer (take w) &(bytes-of who n) &(bytes-of request m)) (Vraag.Answer.Answer d text) (do (put w d) (as-text w &text))))
+  ; Empty for a file that is not there.
+  (sig text-of (Fn [(Ref Desk) (Ptr Byte) Int] (Ptr Basis.Bytes.List)))
+  (defn text-of [w path n]
+    (let [d (take w) text (Wijzigen.page-text &d &(path-of path n))] (do (put w d) (say! w &text false) @(Desk.said w))))
+  ; The paths that the disk does not have as they are here, one on a line.
+  (sig changed-files (Fn [(Ref Desk)] (Ptr Byte)))
+  (defn changed-files [w] (let [d (take w) all (Wijzigen.dirty-files &d)] (do (put w d) (as-text w &(String.join &all "\n")))))
+  ; The shell wrote this one.
+  (sig saved! (Fn [(Ref Desk) (Ptr Byte) Int] Unit))
+  (defn saved! [w path n] (put w (Wijzigen.saved (take w) &(path-of path n))))
+  (sig revision (Fn [(Ref Desk)] Int))
+  (defn revision [w] (let [d (take w) n (rev &d)] (do (put w d) n))))
+
+(Brug.class SlarpWorkshop Werkplaats.Desk Werkplaats.create Werkplaats.destroy
+  (load Werkplaats.load! [Bytes Bytes] Text)
+  (tell_names Werkplaats.tell-names! [Bytes Bytes] Unit)
+  (answer Werkplaats.answer! [Bytes Bytes] Text)
+  (text_of Werkplaats.text-of [Bytes] Bytes)
+  (changed_files Werkplaats.changed-files [] Text)
+  (saved Werkplaats.saved! [Bytes] Unit)
+  (revision Werkplaats.revision [] Int))

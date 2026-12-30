@@ -19,6 +19,8 @@ extends Path3D
 ##
 ## A `firm` shape is in group "vaste_grond": on a boggy field it is an island.
 
+const Kit = preload("res://bouwdoos/kit.gd")
+
 signal changed_shape
 ## For a boggy `Veld`: lay the mist again.
 signal ground_changed
@@ -74,7 +76,7 @@ var _told := false
 
 func _enter_tree() -> void:
 	add_to_group(GROUP)
-	set_notify_transform(Engine.is_editor_hint())
+	set_notify_transform(Kit.is_edited())
 	if not curve_changed.is_connected(_changed):
 		curve_changed.connect(_changed)
 

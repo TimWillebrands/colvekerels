@@ -1,0 +1,55 @@
+; Run: tools/slarp test slarp/notatie/toon_test.slarp
+(include "toon.slarp")
+(use Basis)
+
+(defn text [s] (String.from-cstr s))
+(defn voice [reads octave] (Toon.Voice.init reads octave 60 false 3 0 0.5 0.9))
+(defn drum [note in-key] (Toon.Voice.init (Toon.Reads.Hit) 4 note in-key 3 0 0.5 0.9))
+; The notes of one bar, over these chords.
+(defn played [v pitch mode chords s]
+  (let [h (Toon.harmony (Toon.key &(text pitch) &(text mode)) &[(text chords)] 0 0) t (Notatie.read-bar &(text s) 0)] (Toon.notes &t 0 &v &h 0.0)))
+(defn midis [v pitch mode chords s] (Array.map &(played v pitch mode chords s) (fn [n] @(Toon.Note.midi n))))
+(defn same [a b] (String.= &(show &a) &(show &b)))
+(defn degrees [] (voice (Toon.Reads.Degrees) 4))
+(defn tones [] (voice (Toon.Reads.Tones) 3))
+(defn strum [] (voice (Toon.Reads.Strum) 4))
+
+(defn test-keys [] (all (= (Toon.pitch-class &(text "Bb")) 10) (= (Toon.pitch-class &(text "F#")) 6) (= (Toon.pitch-class &(text "Cb")) 11) (= (Toon.pitch-class &(text "")) 0)))
+(defn test-degrees [] (same (midis (degrees) "C" "majeur" "I" "1 3 8 10 5- 1++") [60 64 72 76 55 84]))
+(defn test-modes [] (and (same (midis (degrees) "D" "mineur" "i" "3 6 7") [65 70 72]) (same (midis (degrees) "D" "harmonisch" "i" "7 #7 b7") [73 74 72])))
+(defn test-a-zero-and-a-hit-are-the-key-note [] (same (midis (degrees) "C" "majeur" "I" "0 x") [60 60]))
+(defn test-root-of-the-chord [] (same (midis (degrees) "C" "majeur" "IV" "r r+") [65 77]))
+(defn test-chord-tones [] (and (same (midis (tones) "C" "majeur" "V7^1" "1 2 3 4 5 r") [59 62 65 67 71 55]) (same (midis (tones) "C" "majeur" "vi" "1 2 3 4") [57 60 64 69])))
+(defn test-chords-follow-the-bar [] (same (midis (tones) "C" "majeur" "I V" "1 1 1 1") [48 48 55 55]))
+(defn test-chord-kinds []
+  (all (same (midis (tones) "C" "majeur" "bVI" "1") [56]) (same (midis (tones) "C" "majeur" "vii°7" "1 2 3 4") [59 62 65 68])
+       (same (midis (tones) "C" "majeur" "V7/V" "1 2") [50 54]) (same (midis (tones) "C" "majeur" "Isus4" "2") [53]) (same (midis (tones) "C" "majeur" "I9" "2") [50])))
+(defn wrong [s] (let [r (Toon.read-chord &(text s) 0)] @(Toon.Read.wrong &r)))
+(defn test-unreadable-chords []
+  (all (String.is &(wrong "H") "no chord: 'H'") (String.is &(wrong "Iq") "unknown chord kind 'q' in 'Iq'") (String.is &(wrong "V/x") "no degree after the slash: 'V/x'")
+       (String.is &(wrong "I^3") "no tone 3 to put in the bass of 'I^3'") (= (Array.length &(wrong "iiø7^2/V")) 0)))
+(defn test-strum [] (and (same (midis (strum) "C" "majeur" "I" "x") [60 64 67]) (same (midis (strum) "C" "majeur" "V7" "2") [67])))
+(defn test-more-notes-than-tones [] (same (midis (Toon.Voice.set-tones (strum) 5) "C" "majeur" "I" "x") [55 60 64 67 72]))
+(defn test-drum [] (and (same (midis (drum 36 false) "D" "mineur" "i" "x X o x+ #x") [36 36 36 48 37]) (same (midis (drum 36 true) "D" "mineur" "i" "x") [38])))
+(defn test-transpose-and-range [] (and (same (midis (Toon.Voice.set-transpose (degrees) 12) "C" "majeur" "I" "1") [72]) (same (midis (degrees) "C" "majeur" "I" "1++++++ 1") [60])))
+(defn test-strength [] (let [n (played (degrees) "C" "majeur" "I" "1 1! X o")]
+  (same (Array.map &n (fn [x] (rounded (* 1000.0 @(Toon.Note.strength x))))) [500 650 650 275])))
+(defn test-short [] (let [n (played (degrees) "C" "majeur" "I" "1 1'")] (same (Array.map &n (fn [x] (rounded (* 1000.0 @(Toon.Note.sounds x))))) [450 225])))
+(defn test-place-of-the-word [] (let [n (played (degrees) "C" "majeur" "I" "1 b7+*2")] (same (Array.map &n (fn [x] @(Toon.Note.from x))) [0 2 2])))
+(defn test-words-that-say-nothing [] (same (midis (degrees) "C" "majeur" "I" "1 h 5z b") [60]))
+(defn test-no-chords [] (same (midis (tones) "D" "majeur" "" "1") [50]))
+
+; Every note that a part can play has a word that gives it back.
+(defn back [v pitch mode low high]
+  (let [h (Toon.harmony (Toon.key &(text pitch) &(text mode)) &[(text "V7^2")] 0 0) good true]
+    (do (for [m low high]
+          (match (Toon.word-for &v &h 0.0 m &(text "3!'"))
+            (Maybe.Nothing) (set! good false)
+            (Maybe.Just w) (let [t (Notatie.read-bar &w 0) n (Toon.notes &t 0 &v &h 0.0) first (Array.nth &n 0)]
+                             (unless (all (= @(Toon.Note.midi first) m) (close @(Toon.Note.strength first) 0.65) (close @(Toon.Note.sounds first) 0.45)) (set! good false)))))
+        good)))
+(defn close [a b] (< (abs (- a b)) 0.000000001))
+(defn test-word-for-a-note [] (all (back (degrees) "D" "zigeuner" 36 84) (back (tones) "Bb" "majeur" 34 70) (back (drum 36 true) "D" "mineur" 20 60)))
+(defn word [v m old] (let [h (Toon.harmony (Toon.key &(text "C") &(text "majeur")) &[(text "I")] 0 0)] (Maybe.or (Toon.word-for &v &h 0.0 m &(text old)) (text "-"))))
+(defn test-word-is-the-plainest [] (all (String.is &(word (degrees) 72 "1") "8") (String.is &(word (degrees) 61 "1!") "#1!") (String.is &(word (degrees) 59 "1") "7-")
+                                        (String.is &(word (drum 36 false) 38 "o") "##o") (String.is &(word (strum) 60 "x") "-")))

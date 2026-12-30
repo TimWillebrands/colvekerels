@@ -1,0 +1,52 @@
+; What may stand in what, for the list of Add, for paste and for a drag in the tree. The kinds say
+; it themselves with `in`; where they do not yet, it follows from their group. The document has
+; the last word.
+(include "stand.slarp")
+
+(defmodule Fits
+  (use Basis Screen Read)
+  (deftype Place [up Int index Int])      ; index -1 is behind the last
+
+  (defmacro kind-at [s k] `(Array.nth (Screen.kinds %s) %k))
+  (sig one-of (Fn [(Ref (Array Byte)) (Ref (Array (Ptr Byte)))] Bool))
+  (defn one-of [word list] (Array.any list (fn [w] (String.is word @w))))
+  ; Is this kind what a list of another kind is made of, as a wave is of its `golven`?
+  (sig held? (Fn [(Ref Screen) (Ref (Array Byte))] Bool))
+  (defn held? [s name] (Array.any (Screen.kinds s) (fn [k] (String.is-in name (Kind.holds k)))))
+  ; May a thing of this kind stand in thing `up`?
+  (sig stands? (Fn [(Ref Screen) (Ref (Array Byte)) Int] Bool))
+  (defn stands? [s name up]
+    (let [k (kind-of s name) around (kind-name s up) a (kind-of s &around) into (if (< k 0) (the (Array (Array Byte)) []) @(Kind.into (kind-at s k))) group (if (< k 0) (the (Array Byte) []) @(Kind.group (kind-at s k)))]
+      (cond (< k 0) false
+            (> (Array.length &into) 0) (or (String.is-in &around &into) (and (>= a 0) (String.is-in (Kind.group (kind-at s a)) &into)))
+            (held? s name) (and (>= a 0) (String.is-in name (Kind.holds (kind-at s a))))
+            (String.is &group "module") (String.is &around "rules")
+            (one-of name &["place" "rules" "story"]) (String.is &around "level")
+            (one-of &group &["level" "campaign" "track" "namen"]) false
+            (String.is name "rij") (and (>= a 0) @(Kind.line (kind-at s a)))
+            (String.is name "vorm") (String.is &around "lichaam")
+            (or (one-of &around &["place" "map" "knoop" "op_grond" "prefab"]) (and (String.is &around "pad") (one-of name &["straat" "keienweg"]))))))
+  ; Its number among the parts of what it stands in.
+  (sig index-of (Fn [(Ref Screen) Int] Int))
+  (defn index-of [s i] (let [n 0 k (+ @(Thing.parent (thing s i)) 1)] (do (while (< k i) (do (set! k @(Thing.end (thing s k))) (set! n (+ n 1)))) n)))
+  (sig parts-of (Fn [(Ref Screen) Int] (Array Int)))
+  (defn parts-of [s i] (let [out (the (Array Int) []) k (+ i 1) end @(Thing.end (thing s i))] (do (while (< k end) (do (set! out (Array.push-back out k)) (set! k @(Thing.end (thing s k))))) out)))
+  ; Where a new thing of this kind goes: into the chosen one, else into the nearest thing around it
+  ; that allows it, right behind. Without a choice: the file, or one of its own parts. `up` is -1
+  ; when there is no such place.
+  (sig place-for (Fn [(Ref Screen) (Ref (Array Byte))] Place))
+  (defn place-for [s name]
+    (let [c (chosen-index s) a c out (Place.init -1 -1)]
+      (cond (= (Array.length (Screen.things s)) 0) out
+            (<= c 0) (do (foreach [k &(Array.append [0] &(parts-of s 0))] (when (and (< @(Place.up &out) 0) (stands? s name @k)) (set! out (Place.init @k -1)))) out)
+            (stands? s name c) (Place.init c -1)
+            (do (while (and (>= a 0) (< @(Place.up &out) 0))
+                  (let [up @(Thing.parent (thing s a))]
+                    (do (when (and (>= up 0) (stands? s name up)) (set! out (Place.init up (+ 1 (index-of s a))))) (set! a up))))
+                out))))
+  ; Is thing i, or one that it stands in, one of these?
+  (sig in-one? (Fn [(Ref Screen) Int (Ref (Array Int))] Bool))
+  (defn in-one? [s i those] (let [k i found false] (do (while (and (>= k 0) (not found)) (if (Array.any those (fn [t] (= @t k))) (set! found true) (set! k @(Thing.parent (thing s k))))) found)))
+  ; What is chosen without the file itself and without what stands in another chosen thing.
+  (sig tops (Fn [(Ref Screen)] (Array Int)))
+  (defn tops [s] (let [all (Array.filter &(picked-places s) (fn [i] (> @i 0))) r &all] (Array.filter r (fn [i] (not (in-one? s @(Thing.parent (thing s @i)) r)))))))

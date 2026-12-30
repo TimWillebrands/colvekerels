@@ -1,0 +1,65 @@
+; What a new file begins with. A new level can be played and a new track can be heard at once:
+; docs/werkplaats.md, "Making things". tests/werkbank_heel.gd plays them.
+(include "std.slarp")
+
+(defmodule New
+  (sig level (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn level [name]
+    (str "(level " name "
+  (rules
+    (arena)
+    (kolvers  gestures [[\"arts.launched\" [\"by\" \"slag\"]] [\"stroke.struck\" [\"peer\" \"slag\"]] [\"stroke.swung\" [\"peer\" \"slag\"]] [\"structure.built\" [\"by\" \"bouw\"]] [\"tower.built\" [\"by\" \"bouw\"]]])
+    (ballen)
+    (slag  show_display false  show_crosshair false)
+    (knal  show_display false)
+    (waarden)
+    (kunsten)
+    (ambachten)
+    (hoeden)
+    (aanwas  start_points 3  start_team_points 2)
+    (schatkist  start_coins 400)
+    (geesten)
+    (streken)
+    (golven  eb_seconds 45.0
+      (golf \"Eerste golf\"
+        (groep  kind nekker  count 8  interval 1.5)))
+    (torens)
+    (bouwsels)
+    (aanvoer)
+    (bouwmenu)
+    (veldtocht)
+    (effecten)
+    (muziek  track windeken)
+    (scherm)
+    (hud  start_visible false  show_help false))
+
+  (place
+    (ochtend \"Licht\")
+    (veld \"Veld\"  size [120 100])
+    (pad \"Weg\"  way [[-45 0 -30] [-20 0 -25] [5 0 -5] [30 0 5]]  width 3.4)
+    (geestenpoort \"Poort\"  at [-45 0 -30]  yaw 80)
+    (have \"Have\"  at [30 0 5])
+    (map \"Start\"
+      (startplek  at [18 0.3 14])
+      (startplek  at [20 0.3 14])
+      (startplek  at [22 0.3 14])
+      (startplek  at [18 0.3 16])
+      (startplek  at [20 0.3 16])
+      (startplek  at [22 0.3 16]))))
+"))
+  (sig prefab (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn prefab [name] (str "(prefab " name ")\n"))
+  (sig campaign (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn campaign [name]
+    (str "(campaign " name "  title \"" (Array.push-back [(Byte.upper @(Array.nth name 0))] \space) "\"
+  (peil \"gewoon\"  label \"Gewoon\"))
+"))
+  (sig track (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn track [name]
+    (str "(track " name "  instruments [luit cello]
+  (act \"Begin\"  key \"D\"  mode mineur  tempo 90.0  beats 4  order [wijs]
+    (phrase \"wijs\"  bars 4  chords [\"i\" \"iv\" \"V\" \"i\"]
+      (line \"wijs\"  notes [\"1 3 5 3\" \"4 6 8 6\" \"5 7 9 7\" \"8 5 3 1\"])))
+  (part \"Luit\"  instrument luit  line wijs)
+  (part \"Cello\"  instrument cello  kind vlak  patterns [\"x@4\"]  octave 3))
+")))

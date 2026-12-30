@@ -21,7 +21,7 @@ class StillBrain extends RefCounted:
 		return {"move": Vector2.ZERO, "jump": false}
 
 
-const COURSE := "res://levels/korpshuis.tscn"
+const COURSE := "thuis/korpshuis"
 
 var _role := ""
 var _reports: Dictionary = {}

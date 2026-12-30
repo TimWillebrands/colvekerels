@@ -1,0 +1,441 @@
+; The document of the workshop: its files as trees, who is who in them, and what happened. Here
+; are the pieces of a change; wijzigen.slarp makes changes of them. See docs/werkplaats.md.
+;
+; A function that changes the document takes it and gives it back. Went something wrong, then
+; `why` says what, and who began the change calls `take-back`.
+(include "soorten.slarp")
+(include "zelfde.slarp")
+
+(defmodule Document
+  (use Lezer)
+  ; `path`: as in wereld/, without .slarp. A file without text is not there. `dirty`: the disk
+  ; has something else. `broken`: why the text on disk cannot be read; `sheet` is the last good one.
+  (deftype File [path (Array Byte) sheet Sheet dirty Bool broken (Array Byte)])
+  ; What was put into thing `up` or taken out of it: all its text, with the space in front of
+  ; it, `lead` bytes. `gap` stood between it and what is before it.
+  (deftype Piece [up Int index Int text (Array Byte) lead Int gap (Array Byte)])
+  (deftype Step
+    ; id, key, before and after as text ("" is not there), and for a key that came or went:
+    ; the piece of text, its lead, the key before it, and the gap.
+    (Key [Int (Array Byte) (Array Byte) (Array Byte) (Array Byte) Int (Array Byte) (Array Byte)])
+    (Put [Piece (Array Int)])
+    (Take [Piece (Array Int)])
+    (Move [Int Piece Piece])
+    ; A file has another path: from, to, and the name of its definition before and after.
+    (Called [(Array Byte) (Array Byte) (Array Byte) (Array Byte)])
+    ; A whole file: path, and text and ids before and after.
+    (Page [(Array Byte) (Array Byte) (Array Int) (Array Byte) (Array Int)]))
+  ; One change. `undone`: the change that took it back, or 0. `undoes`: those that it takes back.
+  (def CHANGE 0) (def UNDO 1) (def NOTE 2) (def OUTSIDE 3)
+  (deftype Set [number Int who (Array Byte) note Int why (Array Byte) sort Int steps (Array Step) touches (Array Zelfde.Touch) gone (Array Int)
+                files (Array (Array Byte)) undoes (Array Int) undone Int])
+  (deftype Told [sort (Array Byte) words (Array (Array Byte))])
+  (deftype Anchor [note Int thing Int])
+  ; Of the change that is being made: `steps`, `saved` (the files as they were), `why`, `made`
+  ; (ids), `moved` (addresses are others now) and `renewed` (kinds are).
+  (deftype Doc [files (Array File) book Soorten.Book told (Array Told) next Int sets (Array Set) anchors (Array Anchor) open Bool
+                steps (Array Step) saved (Array File) why (Array Byte) made (Array Int) moved Bool renewed Bool first Int])
+
+  (sig create (Fn [] Doc))
+  (defn create []
+    (Doc.init (the (Array File) []) (Soorten.empty-book) (the (Array Told) []) 1 (the (Array Set) []) (the (Array Anchor) []) false
+      (the (Array Step) []) (the (Array File) []) (str "") (the (Array Int) []) false false 1))
+  (sig rev (Fn [(Ref Doc)] Int))
+  (defn rev [d] (Array.length (Doc.sets d)))
+  (sig good (Fn [(Ref Doc)] Bool))
+  (defn good [d] (= (Array.length (Doc.why d)) 0))
+  (sig fail (Fn [Doc (Array Byte)] Doc))
+  (defn fail [d0 why] (let [d d0] (do (when (good &d) (do (replace! (Doc.why &d) why) ())) d)))
+
+  ; --- files -----------------------------------------------------------------
+
+  ; Small letters, digits, _ and - with a / between: nothing that leads out of the folder.
+  (sig is-path (Fn [(Ref (Array Byte))] Bool))
+  (defn is-path [path]
+    (let [good (all (> (Array.length path) 0) (< (Array.length path) 200)) before \/]
+      (do (foreach [c path]
+            (do (unless (any (and (>= @c \a) (<= @c \z)) (Byte.is-digit @c) (= @c \_) (= @c \-) (and (= @c \/) (/= before \/))) (set! good false)) (set! before @c)))
+          (and good (/= before \/)))))
+  ; Kinds stand in `soorten`, and in any file whose own name begins so: stukken/soorten_stukken.
+  (sig is-kinds (Fn [(Ref (Array Byte))] Bool))
+  (defn is-kinds [path]
+    (let [from 0] (do (for [i 0 (Array.length path)] (when (= (at path i) \/) (set! from (+ i 1)))) (String.at path from &(str "soorten")))))
+  ; The notes and the kinds: files with many definitions, that no op may touch.
+  (sig is-list (Fn [(Ref (Array Byte))] Bool))
+  (defn is-list [path] (or (String.is path "notities") (is-kinds path)))
+
+  (sig file-at (Fn [(Ref Doc) Int] (Ref File)))
+  (defn file-at [d f] (Array.nth (Doc.files d) f))
+  (sig sheet-at (Fn [(Ref Doc) Int] (Ref Sheet)))
+  (defn sheet-at [d f] (File.sheet (file-at d f)))
+  (sig text-at (Fn [(Ref Doc) Int] (Ref (Array Byte))))
+  (defn text-at [d f] (Sheet.text (sheet-at d f)))
+  (sig is-full (Fn [(Ref Doc) Int] Bool))
+  (defn is-full [d f] (> (Array.length (text-at d f)) 0))
+  ; Its place, also if it has no text; -1 for a path that was never there.
+  (sig find-file (Fn [(Ref Doc) (Ref (Array Byte))] Int))
+  (defn find-file [d path] (let [found -1] (do (for [f 0 (Array.length (Doc.files d))] (when (String.= path (File.path (file-at d f))) (set! found f))) found)))
+  ; With a place for this path. They stay in the order of their paths.
+  (sig with-file (Fn [Doc (Ref (Array Byte))] Doc))
+  (defn with-file [d0 path]
+    (if (>= (find-file &d0 path) 0) d0
+      (let [d d0 old (replace! (Doc.files &d) []) new (Array.push-back old (File.init @path (nothing) false (str ""))) i (- (Array.length &new) 1)]
+        (do (while (and (> i 0) (String.< path (File.path (Array.nth &new (- i 1)))))
+              (let [other (replace! (Array.nth &new (- i 1)) (File.init (str "") (nothing) false (str ""))) mine (replace! (Array.nth &new i) other)]
+                (do (replace! (Array.nth &new (- i 1)) mine) (set! i (- i 1)))))
+            (replace! (Doc.files &d) new)
+            d))))
+  ; Is this what a file with this path may hold? Not what is in it: that is for `check`.
+  (sig check-shape (Fn [(Ref (Array Byte)) (Ref Sheet)] (Array Byte)))
+  (defn check-shape [path sheet]
+    (let [tops (parts sheet -1) n (Array.length &tops) all-are (fn [kind] (Array.all &tops (fn [t] (String.= &(kind-of sheet @t) &(str kind)))))
+          first (if (> n 0) (kind-of sheet 0) (str ""))]
+      (cond (>= @(Sheet.wrong sheet) 0) (fault sheet)
+            (is-kinds path) (if (all-are "kind") (str "") (str "in " path " stand only kinds"))
+            (String.is path "notities") (if (all-are "note") (str "") (str "in notities stand only notes"))
+            (/= n 1) (str "a file holds one prefab, level, track or campaign, and this has " n)
+            (or (String.is &first "kind") (String.is &first "note")) (str "a " &first " stands in another file")
+            (str ""))))
+
+  ; --- where things are ------------------------------------------------------
+
+  (deftype Spot [file Int thing Int])
+  (sig is-found (Fn [(Ref Spot)] Bool))
+  (defn is-found [spot] (>= @(Spot.file spot) 0))
+  (sig find-id (Fn [(Ref Doc) Int] Spot))
+  (defn find-id [d id]
+    (let [found (Spot.init -1 -1) f 0 n (Array.length (Doc.files d))]
+      (do (while (< f n)
+            (let [things (Sheet.things (sheet-at d f)) i 0 many (Array.length things)]
+              (do (while (< i many) (if (= @(Thing.id (Array.nth things i)) id) (do (set! found (Spot.init f i)) (set! i many) (set! f n)) (set! i (+ i 1)))) (set! f (+ f 1)))))
+          found)))
+  (sig id-at (Fn [(Ref Doc) (Ref Spot)] Int))
+  (defn id-at [d spot] @(Thing.id (thing (sheet-at d @(Spot.file spot)) @(Spot.thing spot))))
+
+  ; What the parts of a thing are called in an address, in their order: the name, or the kind
+  ; and its number among those of that kind. An only one needs no number.
+  (sig segments (Fn [(Ref Sheet) Int] (Array (Array Byte))))
+  (defn segments [sheet up]
+    (let [kids (parts sheet up) names (the (Table.Table Int) (Table.new)) kinds (the (Table.Table Int) (Table.new)) seen (the (Table.Table Int) (Table.new)) out (the (Array (Array Byte)) [])
+          count-in (fn [t name] (Maybe.or (Table.get t name) 0))]
+      (do (foreach [k &kids]
+            (let [kind (kind-of sheet @k)]
+              (do (let [n (+ 1 (count-in &kinds &kind))] (set! kinds (Table.set kinds &kind n)))
+                  (when (has-name sheet @k) (let [name (name-of sheet @k) n (+ 1 (count-in &names &name))] (set! names (Table.set names &name n)))))))
+          (foreach [k &kids]
+            (let [kind (kind-of sheet @k) name (name-of sheet @k) nth (+ 1 (count-in &seen &kind))]
+              (do (set! seen (Table.set seen &kind nth))
+                  (set! out (Array.push-back out
+                    (cond (all (> (Array.length &name) 0) (= (count-in &names &name) 1) (= (Array.length &(Soorten.check-name &name)) 0)) name
+                          (and (= (count-in &kinds &kind) 1) (= (count-in &names &kind) 0)) kind
+                          (str &kind "." nth)))))))
+          out)))
+  (sig segment (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn segment [sheet i]
+    (let [up @(Thing.up (thing sheet i)) kids (parts sheet up) all (segments sheet up) found (str "")]
+      (do (for [k 0 (Array.length &kids)] (when (= @(Array.nth &kids k) i) (set! found @(Array.nth &all k)))) found)))
+  ; A definition is called by its file, except where a file has many.
+  (sig address (Fn [(Ref Doc) (Ref Spot)] (Array Byte)))
+  (defn address [d spot]
+    (let [f @(Spot.file spot) sheet (sheet-at d f) path (File.path (file-at d f)) i @(Spot.thing spot) way (str "")]
+      (do (while (>= i 0)
+            (let [up @(Thing.up (thing sheet i))]
+              (do (when (or (>= up 0) (is-list path)) (set! way (if (= (Array.length &way) 0) (segment sheet i) (str (segment sheet i) "/" &way)))) (set! i up))))
+          (if (= (Array.length &way) 0) @path (str path ":" &way)))))
+  (sig below (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn below [address segment] (str address (if (String.has address ":") "/" ":") segment))
+
+  ; The thing at an address, or why there is none.
+  (deftype Found [spot Spot why (Array Byte)])
+  (sig no-thing (Fn [(Array Byte)] Found))
+  (defn no-thing [why] (Found.init (Spot.init -1 -1) why))
+  (sig find-address (Fn [(Ref Doc) (Ref (Array Byte))] Found))
+  (defn find-address [d address]
+    (let [colon (String.find address &(str ":") 0) path (if (< colon 0) @address (String.slice address 0 colon)) f (if (is-path &path) (find-file d &path) -1)]
+      (if (or (< f 0) (not (is-full d (Int.max f 0)))) (no-thing (str "there is no file " &path))
+        (let [sheet (sheet-at d f) i (if (is-list &path) -1 0) why (str "") names (if (< colon 0) (the (Array (Array Byte)) []) (String.split &(String.slice address (+ colon 1) (Array.length address)) \/))]
+          (do (foreach [name &names]
+                (when (= (Array.length &why) 0)
+                  (let [kids (parts sheet i) found -1 kind (str "") nth 0 dot (String.last name \.) many 0]
+                    (do (foreach [k &kids] (when (and (< found 0) (and (has-name sheet @k) (String.= name &(name-of sheet @k)))) (set! found @k)))
+                        (when (< found 0)
+                          (do (set! kind (if (< dot 0) @name (String.slice name 0 dot)))
+                              (set! nth (if (< dot 0) 0 (Maybe.or (String.to-int &(String.slice name (+ dot 1) (Array.length name))) -1)))
+                              (foreach [k &kids] (when (String.= &kind &(kind-of sheet @k)) (do (set! many (+ many 1)) (when (or (= many nth) (= nth 0)) (set! found @k)))))
+                              (when (and (= nth 0) (> many 1)) (do (set! found -1) (set! why (str "there are " many " things of the kind " &kind " there: say " &kind ".1, " &kind ".2 and so on"))))))
+                        (when (and (< found 0) (= (Array.length &why) 0)) (set! why (str "there is no " name " in " (if (< i 0) @&path (Document.address d &(Spot.init f i))))))
+                        (set! i found)))))
+              (cond (> (Array.length &why) 0) (no-thing why)
+                    (< i 0) (no-thing (str &path " has many things: say " &path ":NAME"))
+                    (Found.init (Spot.init f i) (str ""))))))))
+
+  ; --- the pieces of a change ------------------------------------------------
+
+  ; Keeps the file as it is now, for when the change fails and to see what is different.
+  (sig remember (Fn [Doc Int] Doc))
+  (defn remember [d0 f]
+    (let [d d0 path @(File.path (file-at &d f))]
+      (if (Array.any (Doc.saved &d) (let [p &path] (fn [s] (String.= (File.path s) p)))) d
+        (let [copy @(file-at &d f) saved (replace! (Doc.saved &d) [])] (do (replace! (Doc.saved &d) (Array.push-back saved copy)) d)))))
+  (sig new-ids (Fn [Doc Int] Doc))
+  (defn new-ids [d n] (let [next @(Doc.next &d)] (Doc.set-next d (+ next n))))
+  ; These ids, with new ones for -1. Take as many `new-ids` as `missing` says.
+  (sig missing (Fn [(Ref (Array Int))] Int))
+  (defn missing [ids] (Array.reduce ids 0 (fn [n id] (if (< @id 0) (+ n 1) n))))
+  (sig numbered (Fn [(Ref (Array Int)) Int] (Array Int)))
+  (defn numbered [ids next] (let [k next out (the (Array Int) [])] (do (foreach [id ids] (set! out (Array.push-back out (if (< @id 0) (do (set! k (+ k 1)) (- k 1)) @id)))) out)))
+  ; Those that live somewhere else now become -1: an id belongs to one thing.
+  (sig not-alive (Fn [(Ref Doc) Int (Ref (Array Int))] (Array Int)))
+  (defn not-alive [d but ids]
+    (let [used (Array.repeat @(Doc.next d) false)]
+      (do (for [f 0 (Array.length (Doc.files d))] (when (/= f but) (foreach [t (Sheet.things (sheet-at d f))] (Array.aset! &used @(Thing.id t) true))))
+          (Array.map ids (let [u &used] (fn [id] (if (or (< @id 0) @(Array.nth u @id)) -1 @id)))))))
+
+  ; File f gets this text, and its things these ids.
+  (sig with-text (Fn [Doc Int (Array Byte) (Ref (Array Int))] Doc))
+  (defn with-text [d0 f text ids]
+    (let [sheet (read text false) why (check-shape (File.path (file-at &d0 f)) &sheet) empty (= (Array.length (Sheet.text &sheet)) 0)]
+      (cond (and (> (Array.length &why) 0) (not empty)) (fail d0 (str "this would break the file: " &why))
+            (/= (count &sheet) (Array.length ids)) (fail d0 (str "this does not fit between what is around it"))
+            (let [d (remember d0 f)]
+              (do (with-ids! &sheet ids) (replace! (File.sheet (Array.nth (Doc.files &d) f)) sheet) (replace! (File.dirty (Array.nth (Doc.files &d) f)) true) d)))))
+  ; One piece of text for another, worked out before the document changes: bytes from..to of a
+  ; file, the text for them, the ids of all things after it, and what it was.
+  (deftype Edit [file Int from Int to Int text (Array Byte) ids (Array Int) step Step])
+  (sig edit (Fn [Doc Edit] Doc))
+  (defn edit [d0 e]
+    (let [text (let [s (text-at &d0 @(Edit.file &e))] (str (String.slice s 0 @(Edit.from &e)) (Edit.text &e) (String.slice s @(Edit.to &e) (Array.length s))))
+          d (with-text d0 @(Edit.file &e) text (Edit.ids &e)) steps (replace! (Doc.steps &d) [])]
+      (do (replace! (Doc.steps &d) (Array.push-back steps @(Edit.step &e))) d)))
+
+  ; Does this text end in a comment?
+  (sig ends-in-remark (Fn [(Ref (Array Byte))] Bool))
+  (defn ends-in-remark [s]
+    (let [i 0 n (Array.length s) text false remark false]
+      (do (while (< i n)
+            (let [c (at s i)]
+              (do (cond text (cond (= c 92u8) (set! i (+ i 1)) (= c 34u8) (set! text false) ()) (= c 10u8) (set! remark false) remark () (= c 59u8) (set! remark true) (= c 34u8) (set! text true) ())
+                  (set! i (+ i 1)))))
+          remark)))
+  ; Where a piece goes behind what ends at `anchor`, and the text to put there so that it stays
+  ; apart from what is around it. `lead` grows with what comes in front.
+  (deftype Paste [place Int text (Array Byte) lead Int])
+  (sig paste (Fn [(Ref (Array Byte)) Int (Ref (Array Byte)) (Ref (Array Byte)) Int] Paste))
+  (defn paste [s anchor gap text lead]
+    (let [own (String.has &(String.slice text 0 lead) "\n")
+          place (cond (and (> (Array.length gap) 0) (String.at s anchor gap)) (+ anchor (Array.length gap)) own (past-remark s anchor) anchor)
+          before (if (and (> place 0) (not (or (is-space (at s (- place 1))) (is-space (at text 0))))) " " "")
+          after (if (and (ends-in-remark text) (not (ends-line s place))) (str "\n" (Array.repeat (indent-at s anchor) 32u8)) (str ""))]
+      (Paste.init place (str before text &after) (+ lead (cstr-length before)))))
+
+  ; Where a key stands in thing i, from -1 if it does not. "the name" is one too, behind the kind,
+  ; and so is "the kind", that is always there.
+  (sig key-span (Fn [(Ref Sheet) Int (Ref (Array Byte))] Key))
+  (defn key-span [sheet i key]
+    (let [t (thing sheet i) k (find-key sheet i key)]
+      (cond (String.is key "the kind") (Key.init @(Thing.kind t) @(Thing.kind-end t) @(Thing.kind t) @(Thing.kind-end t))
+            (String.is key "the name") (if (has-name sheet i) (Key.init @(Thing.name t) @(Thing.name t) @(Thing.name t) @(Thing.name-end t)) (Key.init -1 -1 -1 -1))
+            (< k 0) (Key.init -1 -1 -1 -1)
+            @(Array.nth (Sheet.keys sheet) k))))
+  ; What it has as text, "" if it is not there.
+  (sig raw-of (Fn [(Ref Sheet) Int (Ref (Array Byte))] (Array Byte)))
+  (defn raw-of [sheet i key] (let [k (key-span sheet i key)] (if (< @(Key.from &k) 0) (str "") (part sheet @(Key.value &k) @(Key.to &k)))))
+  ; Sets a key to this text; "" takes it away.
+  (sig set-key (Fn [Doc Spot (Ref (Array Byte)) (Ref (Array Byte))] Doc))
+  (defn set-key [d spot key value]
+    (let [old (raw-of (sheet-at &d @(Spot.file &spot)) @(Spot.thing &spot) key)]
+      (cond (String.= &old value) d
+            (= (Array.length value) 0) (drop-key d spot key &(str "") 0)
+            (let [e (setting &d &spot key value)] (edit d e)))))
+  (sig setting (Fn [(Ref Doc) (Ref Spot) (Ref (Array Byte)) (Ref (Array Byte))] Edit))
+  (defn setting [d spot key value]
+    (let [f @(Spot.file spot) i @(Spot.thing spot) sheet (sheet-at d f) k (key-span sheet i key) t @(thing sheet i) all (ids sheet) none (str "") old (raw-of sheet i key)]
+      (if (< @(Key.from &k) 0)
+        (let [name (String.is key "the name") text (if name (str " " value) (str " " key " " value)) place (if name @(Thing.kind-end &t) @(Thing.head &t))]
+          (Edit.init f place place @&text all (Step.Key @(Thing.id &t) @key old @value text 1 (str "") none)))
+        (Edit.init f @(Key.value &k) @(Key.to &k) @value all (Step.Key @(Thing.id &t) @key old @value (str "") 0 (str "") none)))))
+  ; Takes a key away. When exactly `text` stands there, just that goes.
+  (sig drop-key (Fn [Doc Spot (Ref (Array Byte)) (Ref (Array Byte)) Int] Doc))
+  (defn drop-key [d spot key text lead] (let [e (dropping &d &spot key text lead)] (edit d e)))
+  (sig dropping (Fn [(Ref Doc) (Ref Spot) (Ref (Array Byte)) (Ref (Array Byte)) Int] Edit))
+  (defn dropping [d spot key text lead]
+    (let [f @(Spot.file spot) i @(Spot.thing spot) sheet (sheet-at d f) s (Sheet.text sheet) k (key-span sheet i key) t @(thing sheet i) at (find-key sheet i key) all (ids sheet)
+          first (<= at @(Thing.keys &t)) name (String.is key "the name")
+          low (cond name @(Thing.kind-end &t) first @(Thing.base &t) @(Key.to (Array.nth (Sheet.keys sheet) (- at 1))))
+          behind (if (or name first) (str "") (key-name sheet (- at 1))) from @(Key.from &k)
+          span (if (and (> (Array.length text) 0) (String.at s (- from lead) text)) (Span.init (- from lead) (+ (- from lead) (Array.length text))) (cut-of s from @(Key.to &k) low))
+          a @(Span.from &span) b @(Span.to &span) old (raw-of sheet i key) gone (part sheet a b) gap (part sheet low (Int.max low a))]
+      (Edit.init f a b (str "") all (Step.Key @(Thing.id &t) @key old (str "") gone (- from a) behind gap))))
+  ; Puts back what was taken away: this piece of text, behind that key.
+  (sig return-key (Fn [Doc Spot (Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte)) Int (Ref (Array Byte)) (Ref (Array Byte))] Doc))
+  (defn return-key [d spot key value text lead behind gap] (let [e (returning &d &spot key value text lead behind gap)] (edit d e)))
+  (sig returning (Fn [(Ref Doc) (Ref Spot) (Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte)) Int (Ref (Array Byte)) (Ref (Array Byte))] Edit))
+  (defn returning [d spot key value text lead behind gap]
+    (let [f @(Spot.file spot) i @(Spot.thing spot) sheet (sheet-at d f) t @(thing sheet i) all (ids sheet) before (if (= (Array.length behind) 0) -1 (find-key sheet i behind))
+          anchor (cond (String.is key "the name") @(Thing.kind-end &t) (>= before 0) @(Key.to (Array.nth (Sheet.keys sheet) before)) (= (Array.length behind) 0) @(Thing.base &t) @(Thing.head &t))
+          p (paste (Sheet.text sheet) anchor gap text lead) place @(Paste.place &p)]
+      (Edit.init f place place @(Paste.text &p) all (Step.Key @(Thing.id &t) @key (str "") @value @(Paste.text &p) @(Paste.lead &p) (str "") (str "")))))
+
+  ; Takes a thing out, with all that is in it. When exactly `text` stands there, just that goes.
+  (sig take-out (Fn [Doc Spot (Ref (Array Byte)) Int] Doc))
+  (defn take-out [d spot text lead] (let [e (taking &d &spot text lead)] (edit d e)))
+  (sig taking (Fn [(Ref Doc) (Ref Spot) (Ref (Array Byte)) Int] Edit))
+  (defn taking [d spot text lead]
+    (let [f @(Spot.file spot) i @(Spot.thing spot) sheet (sheet-at d f) s (Sheet.text sheet) t @(thing sheet i) up @(Thing.up &t) kids (parts sheet up) index (let [n 0] (do (while (/= @(Array.nth &kids n) i) (set! n (+ n 1))) n))
+          low (if (> index 0) @(Thing.to (thing sheet @(Array.nth &kids (- index 1)))) @(Thing.head (thing sheet up))) from @(Thing.from &t)
+          span (if (and (> (Array.length text) 0) (String.at s (- from lead) text)) (Span.init (- from lead) (+ (- from lead) (Array.length text))) (cut-of s from @(Thing.to &t) low))
+          a @(Span.from &span) b @(Span.to &span) all (ids sheet) gone (Array.slice &all i @(Thing.last &t)) rest (Array.append (Array.slice &all 0 i) &(Array.slice &all @(Thing.last &t) (Array.length &all)))
+          piece (Piece.init @(Thing.id (thing sheet up)) index (part sheet a b) (- from a) (part sheet low (Int.max low a)))]
+      (Edit.init f a b (str "") rest (Step.Take piece gone))))
+  ; Puts a piece into thing `spot`, in front of its part `index`. -1 is at the end.
+  (sig put-in (Fn [Doc Spot Int (Ref (Array Byte)) Int (Ref (Array Byte)) (Array Int)] Doc))
+  (defn put-in [d spot index text lead gap new] (let [e (putting &d &spot index text lead gap new)] (edit d e)))
+  (sig putting (Fn [(Ref Doc) (Ref Spot) Int (Ref (Array Byte)) Int (Ref (Array Byte)) (Array Int)] Edit))
+  (defn putting [d spot index text lead gap new]
+    (let [f @(Spot.file spot) i @(Spot.thing spot) sheet (sheet-at d f) t @(thing sheet i) kids (parts sheet i) n (Array.length &kids) at (if (or (< index 0) (> index n)) n index)
+          anchor (if (> at 0) @(Thing.to (thing sheet @(Array.nth &kids (- at 1)))) @(Thing.head &t)) p (paste (Sheet.text sheet) anchor gap text lead) place @(Paste.place &p)
+          k (if (< at n) @(Array.nth &kids at) @(Thing.last &t)) all (ids sheet)
+          ids (Array.append (Array.append (Array.slice &all 0 k) &new) &(Array.slice &all k (Array.length &all)))]
+      (Edit.init f place place @(Paste.text &p) ids (Step.Put (Piece.init @(Thing.id &t) at @(Paste.text &p) @(Paste.lead &p) @gap) new))))
+  ; How far a new part of this thing goes in.
+  (sig indent-in (Fn [(Ref Sheet) Int Int] Int))
+  (defn indent-in [sheet i index]
+    (let [s (Sheet.text sheet) kids (parts sheet i) n (Array.length &kids) place (if (or (< index 0) (> index n)) n index) mine (indent-at s @(Thing.from (thing sheet i)))]
+      (if (= n 0) (+ mine 2)
+        (let [from @(Thing.from (thing sheet @(Array.nth &kids (Int.max 0 (- place 1))))) indent (indent-at s from) first (or (= from indent) (= (at s (- (- from indent) 1)) 10u8))]
+          (if (and first (> from 0)) indent (+ mine 2))))))
+
+  ; --- kinds, and who uses what ----------------------------------------------
+
+  (sig renew (Fn [Doc] Doc))
+  (defn renew [d0]
+    (let [d d0 b (Soorten.empty-book)]
+      (do (foreach [t (Doc.told &d)] (foreach [w (Told.words t)] (set! b (Soorten.with-name b (Told.sort t) w))))
+          (for [f 0 (Array.length (Doc.files &d))]
+            (let [path (File.path (file-at &d f)) sheet (sheet-at &d f)]
+              (cond (is-kinds path) (foreach [i &(parts sheet -1)] (set! b (Soorten.with-kind b (Soorten.kind-from sheet @i))))
+                    (or (is-list path) (not (is-full &d f))) ()
+                    (let [kind (kind-of sheet 0)]
+                      (do (set! b (Soorten.with-name b &kind &(name-of sheet 0)))
+                          (when (and (or (String.is &kind "prefab") (String.is &kind "level")) (< (Soorten.find-kind &b &(name-of sheet 0)) 0)) (set! b (Soorten.with-kind b (Soorten.prefab-from sheet 0 path)))))))))
+          (replace! (Doc.book &d) b)
+          d)))
+  (sig is-usable (Fn [(Ref (Array Byte))] Bool))
+  (defn is-usable [kind] (or (String.is kind "prefab") (String.is kind "level")))
+  ; Does something else than file f already have the name of its definition?
+  (sig check-taken (Fn [(Ref Doc) Int] (Array Byte)))
+  (defn check-taken [d f]
+    (let [sheet (sheet-at d f) kind (kind-of sheet 0) name (name-of sheet 0) why (str "")]
+      (do (for [s 0 (Array.length (Doc.files d))]
+            (when (and (is-usable &kind) (is-kinds (File.path (file-at d s))))
+              (foreach [i &(parts (sheet-at d s) -1)] (when (String.= &name &(name-of (sheet-at d s) @i)) (set! why (str "there is a kind called " &name))))))
+          (for [g 0 (Array.length (Doc.files d))]
+            (when (all (/= f g) (is-full d g) (not (is-list (File.path (file-at d g)))))
+              (let [other (kind-of (sheet-at d g) 0)]
+                (when (and (String.= &name &(name-of (sheet-at d g) 0)) (or (String.= &kind &other) (and (is-usable &kind) (is-usable &other))))
+                  (set! why (str (File.path (file-at d g)) " is called " &name " already"))))))
+          why)))
+
+  ; A thing that uses a name, and the key that does, or "" if the name is its kind.
+  (deftype Use [spot Spot key (Array Byte)])
+  ; `sort`: only what means the name of such a thing; "" for all.
+  (sig uses (Fn [(Ref Doc) (Ref (Array Byte)) (Ref (Array Byte))] (Array Use)))
+  (defn uses [d sort name]
+    (let [out (the (Array Use) []) as-kind (or (= (Array.length sort) 0) (is-usable sort))]
+      (do (for [f 0 (Array.length (Doc.files d))]
+            (unless (is-list (File.path (file-at d f)))
+              (let [sheet (sheet-at d f) s (Sheet.text sheet) by-number (> (Array.length (Sheet.pars sheet)) 0)]
+                (for [i 0 (count sheet)]
+                  (let [t (thing sheet i)]
+                    (do (when (all as-kind (>= @(Thing.up t) 0) (is-part s @(Thing.kind t) @(Thing.kind-end t) name)) (set! out (Array.push-back out (Use.init (Spot.init f i) (str "")))))
+                        (for [k @(Thing.keys t) @(Thing.keys-end t)]
+                          (let [key (Array.nth (Sheet.keys sheet) k) raw (part sheet @(Key.value key) @(Key.to key))]
+                            (when (and (or by-number (String.has &raw name)) (/= (at &raw 0) 34u8))
+                              (match (Soorten.find-field (Doc.book d) &(kind-of sheet i) &(key-name sheet k))
+                                (Maybe.Nothing) ()
+                                (Maybe.Just field)
+                                (when (and (or (String.is (Soorten.Field.sort &field) "ref") (Array.any (Soorten.Field.of &field) (fn [o] (String.is o "ref"))))
+                                           (or (= (Array.length sort) 0) (String.= sort (Soorten.Field.to &field))))
+                                  (when (String.is-in name &(Soorten.words &(Soorten.filled &(key-value sheet k) &(Soorten.numbers-of sheet i))))
+                                    (set! out (Array.push-back out (Use.init (Spot.init f i) (key-name sheet k)))))))))))))))) 
+          out)))
+  ; Is the definition of file f in itself, through what it uses?
+  (sig holds-itself (Fn [(Ref Doc) Int] Bool))
+  (defn holds-itself [d f]
+    (let [own (name-of (sheet-at d f) 0) work [f] seen (Array.repeat (Array.length (Doc.files d)) false) found false k 0]
+      (do (while (< k (Array.length &work))
+            (let [g @(Array.nth &work k) sheet (sheet-at d g)]
+              (do (for [i 1 (count sheet)]
+                    (let [kind (kind-of sheet i) at (Soorten.find-kind (Doc.book d) &kind)]
+                      (when (>= at 0)
+                        (let [path (Soorten.Kind.path (Soorten.kind-at (Doc.book d) at)) h (if (> (Array.length path) 0) (find-file d path) -1)]
+                          (when (>= h 0) (do (when (= h f) (set! found true)) (unless @(Array.nth &seen h) (do (Array.aset! &seen h true) (set! work (Array.push-back work h))))))))))
+                  (set! k (+ k 1)))))
+          found)))
+
+  ; Things from..to of file f: is all well with them?
+  (sig check-things (Fn [Doc Int Int Int] Doc))
+  (defn check-things [d f from to]
+    (if (not (good &d)) d
+      (let [bad (Soorten.check (Doc.book &d) (sheet-at &d f) from to false)]
+        (if (= (Array.length &bad) 0) d
+          (let [p (Array.nth &bad 0) why (str (address &d &(Spot.init f @(Soorten.Problem.thing p))) ": " (Soorten.Problem.why p))] (fail d why))))))
+  (sig check-parts (Fn [Doc Spot] Doc))
+  (defn check-parts [d spot]
+    (if (not (good &d)) d (let [why (Soorten.check-neighbours (sheet-at &d @(Spot.file &spot)) @(Spot.thing &spot))] (if (= (Array.length &why) 0) d (fail d why)))))
+  (sig check-loop (Fn [Doc Int] Doc))
+  (defn check-loop [d f]
+    (if (or (not (good &d)) (not (holds-itself &d f))) d (let [why (str (name-of (sheet-at &d f) 0) " would hold itself")] (fail d why))))
+
+  ; --- to begin and end a change ---------------------------------------------
+
+  (sig clear (Fn [Doc] Doc))
+  (defn clear [d0]
+    (let [d d0]
+      (do (replace! (Doc.steps &d) []) (replace! (Doc.saved &d) []) (replace! (Doc.why &d) (str "")) (replace! (Doc.made &d) [])
+          (Doc.set-moved (Doc.set-renewed (let [n @(Doc.next &d)] (Doc.set-first d n)) false) false))))
+  ; As if nothing happened. `why` goes too, so read it before.
+  (sig take-back (Fn [Doc] Doc))
+  (defn take-back [d0]
+    (let [d d0 saved (replace! (Doc.saved &d) []) renewed @(Doc.renewed &d) first @(Doc.first &d)]
+      (do (foreach [s &saved] (let [f (find-file &d (File.path s))] (do (replace! (Array.nth (Doc.files &d) f) @s) ())))
+          (set! d (Doc.set-next d first))
+          (when renewed (set! d (renew d)))
+          (clear d))))
+
+  ; The notes say the address of what they are about. After a change that can be another.
+  (sig follow-anchors (Fn [Doc] Doc))
+  (defn follow-anchors [d0]
+    (let [d d0 anchors @(Doc.anchors &d) f (find-file &d &(str "notities"))]
+      (do (when (and (>= f 0) (> (Array.length &anchors) 0))
+            (foreach [a &anchors]
+              (let [note (find-id &d @(Anchor.note a)) spot (find-id &d @(Anchor.thing a))]
+                (when (and (is-found &note) (is-found &spot))
+                  (let [now (quoted &(address &d &spot)) steps (Array.length (Doc.steps &d))]
+                    (do (set! d (set-key d note &(str "at") &now))
+                        ; No step of the change: an undo does this again by itself.
+                        (let [all (replace! (Doc.steps &d) [])] (do (replace! (Doc.steps &d) (Array.slice &all 0 steps)) ()))))))))
+          d)))
+
+  ; Change `number` took these back. What they had taken back is there again, and so on.
+  (sig in-effect! (Fn [(Ref (Array Set)) Int (Ref (Array Int))] Unit))
+  (defn in-effect! [sets number undoes]
+    (foreach [u undoes]
+      (do (Set.set-undone! (Array.nth sets (- @u 1)) number)
+          (foreach [b (Set.undoes (Array.nth sets (- @u 1)))]
+            (do (Set.set-undone! (Array.nth sets (- @b 1)) 0) (in-effect! sets @b (Set.undoes (Array.nth sets (- @b 1)))))))))
+  (sig commit (Fn [Doc (Ref (Array Byte)) Int (Ref (Array Byte)) Int (Array Int)] Doc))
+  (defn commit [d0 who note why sort undoes]
+    (let [d (if @(Doc.moved &d0) (follow-anchors d0) d0) touches (the (Array Zelfde.Touch) []) files (the (Array (Array Byte)) []) gone (the (Array Int) []) alive (Array.repeat @(Doc.next &d) false) number (+ 1 (rev &d))]
+      (do (foreach [s (Doc.saved &d)]
+            (let [f (find-file &d (File.path s)) now (sheet-at &d f)]
+              (unless (String.= (Sheet.text (File.sheet s)) (Sheet.text now))
+                (do (set! files (Array.push-back files @(File.path s))) (set! touches (Zelfde.differences touches (File.sheet s) now))
+                    (foreach [t (Sheet.things now)] (Array.aset! &alive @(Thing.id t) true))))))
+          (foreach [s (Doc.saved &d)]
+            (when (String.is-in (File.path s) &files) (foreach [t (Sheet.things (File.sheet s))] (unless @(Array.nth &alive @(Thing.id t)) (set! gone (Array.push-back gone @(Thing.id t)))))))
+          (foreach [s (Doc.steps &d)] (match-ref s (Step.Move id _ _) (set! touches (Array.push-back touches (Zelfde.Touch.init @id (str "*")))) _ ()))
+          (let [steps (replace! (Doc.steps &d) []) sets (replace! (Doc.sets &d) [])]
+            (do (in-effect! &sets number &undoes)
+                (replace! (Doc.sets &d) (Array.push-back sets (Set.init number @who note @why sort steps touches gone files undoes 0)))))
+          (let [made (replace! (Doc.made &d) [])] (do (set! d (clear d)) (replace! (Doc.made &d) made) d))))))

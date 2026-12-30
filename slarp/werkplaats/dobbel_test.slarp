@@ -1,0 +1,54 @@
+; Many changes by chance: each one can be taken back to the byte, from the last to the first,
+; and after each the document is well.
+(include "oefenwereld.slarp")
+(include "../basis.slarp")
+(use Lezer Document)
+
+(defn next-of [seed] (bit-and (+ (* seed 1103515245) 12345) 0x7fffffff))
+; An op on things that chance picks. Many are refused.
+(defn some-op [d seed]
+  (let [pick (fn [k n] (mod (/ seed (+ 1 (* k 97))) n)) thing (fn [k] (+ 1 (mod (/ seed (+ 3 (* k 31))) @(Doc.next d)))) what (pick 0 12) names [(str "") (str "A") (str "B c") (str "D")] paths [(str "kist/een") (str "kist/twee") (str "drie") (str "kist/yard")]]
+    (cond (= what 0) (str "{'op':'set','at':" (thing 1) ",'key':'" (Array.nth &[(str "radius") (str "height") (str "strength") (str "yaw") (str "crest")] (pick 2 5)) "','value':" (Array.nth &[(str "null") (str "3") (str "10") (str "7.5")] (pick 3 4)) "}")
+          (= what 1) (str "{'op':'name','at':" (thing 1) ",'name':'" (Array.nth &[(str "") (str "A") (str "B c") (str "D")] (pick 2 4)) "'}")
+          (= what 2) (str "{'op':'add','in':" (thing 1) ",'index':" (pick 2 4) ",'text':'" (Array.nth &[(str "(part)") (str "(map (part) ; x\\n (part))") (str "; y\\n(lamp strength 2) ; z")] (pick 3 3)) "'}")
+          (= what 3) (str "{'op':'remove','at':" (thing 1) "}")
+          (or (= what 4) (= what 5)) (str "{'op':'copy','at':" (thing 1) (if (= (pick 4 2) 0) (str "") (str ",'in':" (thing 2) ",'index':" (pick 3 4))) "}")
+          (= what 6) (str "{'op':'group','at':[" (thing 1) (if (= (pick 4 2) 0) (str "") (str "," (+ 1 (thing 1)))) "],'name':'" (Array.nth &names (pick 2 4)) "'}")
+          (or (= what 7) (= what 8)) (str "{'op':'prefab','at':[" (thing 1) (if (= (pick 4 2) 0) (str "") (str "," (+ 1 (thing 1)))) "],'path':'" (Array.nth &paths (pick 3 4)) "'}")
+          (= what 9) (str "{'op':'rename','path':'" (Array.nth &paths (pick 2 4)) "','to':'" (Array.nth &paths (pick 3 4)) "'}")
+          (str "{'op':'move','at':" (thing 1) ",'in':" (thing 2) ",'index':" (pick 3 5) "}"))))
+; A file without a text is not there, so where it was says nothing.
+(defn all-there [d] (Array.reduce &(Array.filter &(Array.range 0 (Array.length (Doc.files d))) (fn [f] (is-full d @f))) (str "") (fn [all f] (str &all "\n=" (File.path (file-at d @f)) "\n" (text-at d @f)))))
+; Where everything of Stroe stands in the world, with what its prefabs make, as millimetres.
+(defn all-places [d f i around numbers out0]
+  (let [sheet (sheet-at d f) k (Soorten.find-kind (Doc.book d) &(kind-of sheet i)) path (if (or (< k 0) (= i 0)) (str "") @(Soorten.Kind.path (Soorten.kind-at (Doc.book d) k))) p (if (= i 0) @around (Maken.pose-of around sheet i numbers)) out out0]
+    (if (> (Array.length &path) 0)
+      (let [g (find-file d &path) inner (Soorten.numbers-of (sheet-at d g) 0) t (thing sheet i)]
+        (do (for [n @(Thing.keys t) @(Thing.keys-end t)] (let [name (key-name sheet n)] (when (Table.has &inner &name) (set! inner (Table.set inner &name (Soorten.filled &(key-value sheet n) numbers))))))
+            (all-places d g 0 &p &inner out)))
+      (let [kids (parts sheet i)]
+        (do (foreach [kid &kids] (set! out (all-places d f @kid &p numbers out)))
+            (if (or (> (Array.length &kids) 0) (String.is &(kind-of sheet i) "map")) out
+              (Array.push-back out (str (kind-of sheet i) " " (Array.reduce (Maken.Pose.at &p) (str "") (fn [s x] (str &s " " (Basis.rounded (* @x 1000.0)))))))))))))
+(defn world-of [d] (let [f (find-file d &(str "veldtochten/wiron/stroe"))] (String.join &(Array.sort &(all-places d f 0 &(Maken.nowhere) &(Soorten.numbers-of (sheet-at d f) 0) (the (Array (Array Byte)) [])) (fn [a b] (String.< a b))) "\n")))
+(defn play [first]
+  (let [d (world) seed first texts [(all-there &d)] good true done 0 made 0]
+    (do (for [n 0 150]
+          (let [op (some-op &d seed) stood (world-of &d) text (ask! d "tim" &(str "{'do':'change','ops':[" &op "]}"))]
+            (do (set! seed (next-of seed))
+                (when (and (is-ok @&text) (any (String.has &op "'group'") (String.has &op "'prefab'") (String.has &op "'rename'")))
+                  (do (set! made (+ made 1))
+                      (unless (String.= &stood &(world-of &d)) (do (print "moved something: ") (String.print &op) (println "") (String.print &stood) (println "\n--- now") (String.print &(world-of &d)) (set! good false)))))
+                (if (is-ok text) (do (set! done (+ done 1)) (set! texts (Array.push-back texts (all-there &d))))
+                  (unless (String.= &(all-there &d) (Array.nth &texts done)) (do (print "refused, but other: ") (String.print &op) (println "") (set! good false)))))))
+        (let [look (ask! d "tim" "{'do':'look'}")] (unless (String.has &look "\"problems\":[]") (do (String.print &look) (set! good false))))
+        (while (and good (> done 0))
+          (let [text (ask! d "tim" "{'do':'undo'}")]
+            (do (set! done (- done 1))
+                (unless (expect (and (String.starts &text "{\"ok\":true") (String.= &(all-there &d) (Array.nth &texts done))) text)
+                  (do (set! good false) (String.print &(all-there &d)) (println "\n-------- wanted") (String.print (Array.nth &texts done)))))))
+        ; And all of it again.
+        (while (and good (< done (- (Array.length &texts) 1)))
+          (let [text (ask! d "tim" "{'do':'redo'}")] (do (set! done (+ done 1)) (unless (expect (and (String.starts &text "{\"ok\":true") (String.= &(all-there &d) (Array.nth &texts done))) text) (set! good false)))))
+        good)))
+(defn test-by-chance [] (Array.all &(Array.range 1 40) (fn [n] (play (next-of (* @n 7919))))))

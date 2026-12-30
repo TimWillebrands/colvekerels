@@ -1,0 +1,634 @@
+; The whole screen, driven as the shell drives it: size, pointer, keys and answers in, and
+; a list to draw and requests out. The answers are those of tests/werkplaats_scherm_stroe.json.
+(include "scherm.slarp")
+(use Screen Workshop)
+
+(defn t [s] (String.from-cstr s))
+(defn fixture [] (Maybe.or (read-file "tests/werkplaats_scherm_stroe.json") []))
+(defn same [a b] (String.= &a &(t b)))
+; A part of the fixture, as an answer.
+(sig from (Fn [(Ref (Array Byte)) (Ptr Byte) Int] (Array Byte)))
+(defn from [all name at] (str "{\"ok\":true,\"rev\":214,\"" name "\":" (Read.raw all at) "}"))
+(sig told! (Fn [(Ref Screen) Int (Ref (Array Byte))] Bool))
+(defn told! [s n words] (answer! s n (Array.unsafe-raw words) (Array.length words)))
+; Answers what is asked, except what changes something: that comes back.
+(sig serve! (Fn [(Ref Screen)] (Array Byte)))
+(defn serve! [s]
+  (let [all (fixture) left (t "") n (ask-next! s)]
+    (do (while (/= n 0)
+          (let [r @(Screen.letter s) what (Read.said &r 0 "do") at (Read.said &r 0 "at")]
+            (do (cond (String.is &what "since") (do (told! s n &(t "{\"ok\":true,\"rev\":214,\"sets\":[]}")) ())
+                      (String.is &what "kinds") (do (told! s n &(from &all "kinds" (Json.field &all 0 "kinds"))) ())
+                      (String.is &what "notes") (do (told! s n &(from &all "notes" (Json.field &all 0 "notes"))) ())
+                      (and (String.is &what "look") (= (Array.length &at) 0)) (do (told! s n &(from &all "files" (Json.field &all 0 "files"))) ())
+                      (String.is &what "look")
+                      (let [path (Array.push-back @&at 0u8) k (Json.field &all (Json.field &all 0 "things") (Array.unsafe-raw &path))]
+                        (do (if (< k 0) (told! s n &(str "{\"ok\":false,\"rev\":214,\"why\":\"there is no " &at "\"}")) (told! s n &(from &all "thing" k))) ()))
+                      (set! left (str &left &r "\n")))
+                (set! n (ask-next! s)))))
+        left)))
+(sig feed! (Fn [(Ref Screen)] Unit))
+(defn feed! [s]
+  (for [f 0 Letters.FONTS] (for [c 32 0x2200] (Array.aset! (Sheet.Sheet.widths (Screen.sheet s)) (+ (* f Letters.CODES) c) 0.45))))
+(defn ready []
+  (let [s (Screen.fresh) path (t "veldtochten/wiron/stroe")]
+    (do (feed! &s) (Workshop.size! &s 1600.0 900.0)
+        (offer! &s (Array.unsafe-raw &(t "{\"model\":[\"kar\",\"molen\",\"kerkje\"],\"spirit\":[\"nekker\",\"weerwolf\"]}")) 65)
+        (open! &s (Array.unsafe-raw &path) (Array.length &path)) (serve! &s) (serve! &s) (tick! &s 1.0) (serve! &s) (tick! &s 1.1) s)))
+; The spot of this sort, or one of nothing.
+(sig spot (Fn [(Ref Screen) Int Int Int] Sheet.Spot))
+(defn spot [s what a b]
+  (let [out (Sheet.Spot.init 0 0 0 -50.0 -50.0 0.0 0.0 false)]
+    (do (fresh! s) (foreach [q (Sheet.Sheet.spots (Screen.sheet s))] (when (and (= @(Sheet.Spot.what q) what) (and (= @(Sheet.Spot.a q) a) (= @(Sheet.Spot.b q) b))) (set! out @q))) out)))
+(sig middle! (Fn [(Ref Screen) (Ref Sheet.Spot) Float64] Unit))
+(defn middle! [s q x] (do (press! s (+ @(Sheet.Spot.x q) x) (+ @(Sheet.Spot.y q) (* 0.5 @(Sheet.Spot.h q))) 0) ()))
+(sig click! (Fn [(Ref Screen) Int Int Int] Unit))
+(defn click! [s what a b]
+  (let [q (spot s what a b) x (+ @(Sheet.Spot.x &q) 5.0) y (+ @(Sheet.Spot.y &q) (* 0.5 @(Sheet.Spot.h &q)))]
+    (do (tick! s (+ (of s now) 1.0)) (press! s x y 0) (release! s x y))))
+(sig drag! (Fn [(Ref Screen) Int Int Int Float64] Unit))
+(defn drag! [s what a b by]
+  (let [q (spot s what a b) x (+ @(Sheet.Spot.x &q) 5.0) y (+ @(Sheet.Spot.y &q) (* 0.5 @(Sheet.Spot.h &q)))]
+    (do (tick! s (+ (of s now) 1.0)) (press! s x y 0) (point! s (+ x (* 0.5 by)) y) (point! s (+ x by) y) (release! s (+ x by) y))))
+; What glides comes to rest.
+(sig settle! (Fn [(Ref Screen)] Unit))
+(defn settle! [s] (for [i 0 60] (do (tick! s (+ (of s now) 0.05)) (fresh! s) ())))
+(sig typed! (Fn [(Ref Screen) (Ptr Byte)] Unit))
+(defn typed! [s words] (do (type! s words (cstr-length words)) ()))
+(sig named (Fn [(Ref Screen) (Ptr Byte)] Int))
+(defn named [s name] (let [k -1] (do (for [i 0 (Array.length (Screen.things s))] (when (String.= &(own-name s i) &(t name)) (set! k @(Read.Thing.id (Array.nth (Screen.things s) i))))) k)))
+(sig pick! (Fn [(Ref Screen) (Ptr Byte)] Unit))
+(defn pick! [s name] (Screen.choose! s (named s name) true))
+(sig at-key (Fn [(Ref Screen) (Ptr Byte)] Int))
+(defn at-key [s name] (field-named s &(t name)))
+(sig drawn (Fn [(Ref Screen)] (Array Byte)))
+(defn drawn [s] (do (fresh! s) (let [l @(Sheet.Sheet.block (Screen.sheet s))] (Array.append-raw (the (Array Byte) []) (Basis.Bytes.data l) (Basis.Bytes.length l)))))
+(defn shows [s words] (>= (String.find &(drawn s) &(t words) 0) 0))
+(defn wishes [s] (let [out (t "")] (do (while (wish-next! s) (set! out (str &out (Screen.letter s) "\n"))) out)))
+(defn value [s key] (field-value s (at-key s key)))
+(defn number-asked [s] (of s number))
+
+; --- what is there ---------------------------------------------------------
+
+(defn test-the-whole-project-shows []
+  (let [s (ready)] (Array.all &["Home" "Korpshuis" "Library" "Campaigns" "Tracks" "Wiron" "Stroe" "Inspector" "Notes" "Play"] (fn [w] (shows &s @w)))))
+(defn test-the-middle-is-the-world [] (let [s (ready)] (do (point! &s 800.0 400.0) (not (on-panel &s)))))
+(defn test-the-tree-is-a-panel [] (let [s (ready)] (do (point! &s 100.0 400.0) (on-panel &s))))
+(defn test-a-press-in-the-world-is-for-the-world [] (let [s (ready)] (not (press! &s 800.0 400.0 0))))
+
+; --- the tree --------------------------------------------------------------
+
+(defn test-fold-and-unfold []
+  (let [s (ready) before (Array.length (Screen.rows &s)) land -1]
+    (do (for [i 0 before] (when (same (Tree.label &s (Array.nth (Screen.rows &s) i)) "place") (set! land i)))
+        (click! &s FOLD-ROW land 0) (fresh! &s)
+        (let [open (Array.length (Screen.rows &s))] (do (click! &s FOLD-ROW land 0) (fresh! &s) (and (/= open before) (= before (Array.length (Screen.rows &s)))))))))
+(defn test-choosing-unfolds-and-shows-the-row []
+  (let [s (ready)] (do (pick! &s "Bij de deur") (fresh! &s) (> @(Sheet.Spot.h &(spot &s ROW (of &s cursor) 0)) 20.0))))
+(defn test-search-shows-what-fits-and-what-it-is-in []
+  (let [s (ready)] (do (click! &s SEARCH 0 0) (typed! &s "SMED") (and (and (shows &s "De smederij") (shows &s "Huizen")) (not (shows &s "Korpshuis"))))))
+(defn test-enter-in-search-chooses-the-first []
+  (let [s (ready)] (do (click! &s SEARCH 0 0) (typed! &s "smed") (key! &s ENTER 0) (and (= (of &s chosen) (named &s "De smederij")) (shows &s "Korpshuis")))))
+(defn test-the-cross-ends-the-search [] (let [s (ready)] (do (click! &s SEARCH 0 0) (typed! &s "smed") (click! &s CLEAR 0 0) (shows &s "Korpshuis"))))
+(defn test-escape-ends-the-search [] (let [s (ready)] (do (click! &s SEARCH 0 0) (typed! &s "smed") (key! &s ESCAPE 0) (shows &s "Korpshuis"))))
+(defn test-the-wheel-scrolls-to-the-end-and-no-further []
+  (let [s (ready)]
+    (do (click! &s SEARCH 0 0) (typed! &s "e") (fresh! &s)
+        (for [i 0 200] (wheel! &s 100.0 400.0 1.0))
+        (let [most (Page.most &s TREE)] (and (> most 0.0) (= (at-area &s scroll TREE) most))))))
+(defn test-the-wheel-in-the-world-scrolls-nothing [] (let [s (ready)] (not (wheel! &s 800.0 400.0 1.0))))
+(defn test-the-arrows-walk-and-unfold []
+  (let [s (ready)] (do (Workshop.focus! &s ROW -1 0) (key! &s HOME 0) (key! &s LEFT 0) (not (shows &s "Korpshuis")))))
+(defn test-what-is-in-the-open-file-stands-below-it []
+  (let [s (ready) row (row-of &s 0)] (and (same (Tree.label &s (Array.nth (Screen.rows &s) row)) "Stroe") (= @(Screen.Row.what (Array.nth (Screen.rows &s) (+ row 1))) THING))))
+(defn test-the-open-file-folds []
+  (let [s (ready) before (Array.length (Screen.rows &s))] (do (click! &s FOLD-ROW (row-of &s 0) 0) (fresh! &s) (< (Array.length (Screen.rows &s)) before))))
+(defn test-the-row-of-the-open-file-chooses-it [] (let [s (ready)] (do (click! &s ROW (row-of &s 0) 0) (= (chosen-index &s) 0))))
+(defn test-choosing-in-the-world-unfolds-the-folders []
+  (let [s (ready)] (do (Screen.fold-folder! &s &(t "veldtochten")) (fresh! &s) (let [gone (< (row-of &s 0) 0)] (do (pick! &s "Westdonk") (fresh! &s) (and gone (>= (row-of &s (chosen-index &s)) 0)))))))
+(defn test-the-shell-hears-what-is-open [] (let [s (ready)] (String.has &(wishes &s) "{\"wish\":\"open\",\"path\":\"veldtochten/wiron/stroe\"}")))
+(defn test-opening-a-file-asks-for-it []
+  (let [s (ready) row -1]
+    (do (for [i 0 (Array.length (Screen.rows &s))] (when (same (Tree.label &s (Array.nth (Screen.rows &s) i)) "Duinen") (set! row i)))
+        (click! &s ROW row 0) (while (and (/= (ask-next! &s) 0) (not (String.has (Screen.letter &s) "duinen"))) ())
+        (same @(Screen.letter &s) "{\"do\":\"look\",\"at\":\"veldtochten/wiron/duinen\"}"))))
+(defn test-a-file-that-is-not-there-is-said-once []
+  (let [s (ready)]
+    (do (Screen.open-file! &s (t "kist/nergens")) (serve! &s)
+        (let [first (shows &s "nergens")]
+          (do (key! &s ESCAPE 0) (Screen.refresh! &s) (serve! &s) (Basis.all first (not (shows &s "nergens")) (same @(Screen.opening &s) "veldtochten/wiron/stroe") (shows &s "Stroe")))))))
+(defn test-a-late-answer-of-another-file-is-left []
+  (let [s (ready)]
+    (do (Screen.open-file! &s (t "kist/erf")) (Screen.open-file! &s (t "veldtochten/wiron/stroe")) (serve! &s) (same @(Screen.path &s) "veldtochten/wiron/stroe"))))
+
+; --- the inspector ---------------------------------------------------------
+
+(defn test-drag-to-the-edge-of-the-range []
+  (let [s (ready)] (do (pick! &s "Westdonk") (drag! &s VALUE (at-key &s "radius") 0 5000.0) (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"set\",\"at\":34,\"key\":\"radius\",\"value\":80.0}]}\n"))))
+(defn test-drag-to-the-other-edge []
+  (let [s (ready)] (do (pick! &s "Westdonk") (drag! &s VALUE (at-key &s "radius") 0 -5000.0) (same (value &s "radius") "1.0"))))
+(defn test-a-drag-is-one-change [] (let [s (ready)] (do (pick! &s "Westdonk") (drag! &s VALUE (at-key &s "height") 0 30.0) (= (Array.length &(String.lines &(serve! &s))) 1))))
+(defn test-a-drag-lands-on-a-step [] (let [s (ready)] (do (pick! &s "Westdonk") (drag! &s VALUE (at-key &s "radius") 0 4.0) (same (value &s "radius") "13.5"))))
+(defn test-escape-gives-up-a-drag []
+  (let [s (ready)]
+    (do (pick! &s "Westdonk") (let [q (spot &s VALUE (at-key &s "radius") 0)] (do (middle! &s &q 5.0) (point! &s (+ @(Sheet.Spot.x &q) 90.0) (+ @(Sheet.Spot.y &q) 5.0)) (key! &s ESCAPE 0) (release! &s 0.0 0.0)))
+        (same (str (value &s "radius") (serve! &s)) "12.5"))))
+(defn test-type-a-number-with-a-comma []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s VALUE (at-key &s "height") 0) (typed! &s "2,5") (key! &s ENTER 0) (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"set\",\"at\":34,\"key\":\"height\",\"value\":2.5}]}\n"))))
+(defn test-the-same-number-asks-nothing []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s VALUE (at-key &s "height") 0) (typed! &s "1.7") (key! &s ENTER 0) (same (serve! &s) ""))))
+(defn test-a-word-in-a-number-goes-as-a-word []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s VALUE (at-key &s "height") 0) (typed! &s "hoog") (key! &s ENTER 0) (String.has &(serve! &s) "\"value\":\"hoog\""))))
+(defn test-one-axis-of-a-place []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s VALUE (at-key &s "at") 32) (typed! &s "4") (key! &s ENTER 0) (same (value &s "at") "[-46.0, 0.0, 4.0]"))))
+(defn test-choose-from-a-list []
+  (let [s (ready)]
+    (do (pick! &s "Westdonk") (click! &s VALUE (at-key &s "meets") 0) (click! &s OPTION 2 0) (String.has &(serve! &s) "\"key\":\"meets\",\"value\":\"level\""))))
+(defn test-choose-a-model-by-typing []
+  (let [s (ready)]
+    (do (pick! &s "De smederij") (click! &s VALUE (at-key &s "model") 0) (typed! &s "mol") (key! &s ENTER 0) (String.has &(serve! &s) "\"key\":\"model\",\"value\":\"molen\""))))
+(defn test-the-tracks-come-from-the-files []
+  (let [s (ready)] (= (Array.length &(names-for &s &(t "track"))) 6)))
+(defn test-beside-a-list-it-closes []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s VALUE (at-key &s "meets") 0) (press! &s 800.0 300.0 0) (release! &s 800.0 300.0) (same (str (of &s menu) (serve! &s)) "-1"))))
+(defn test-a-switch []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s VALUE (at-key &s "firm") 0) (String.has &(serve! &s) "\"key\":\"firm\",\"value\":true"))))
+(defn test-back-to-the-default []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s RESET (at-key &s "height") 0) (and (String.has &(serve! &s) "\"key\":\"height\",\"value\":null") (same (value &s "height") "2.0")))))
+(defn test-only-what-differs-has-the-mark []
+  (let [s (ready)] (do (pick! &s "Westdonk") (and (other? &s (at-key &s "height")) (not (other? &s (at-key &s "rounding")))))))
+(defn test-the-arrows-are-one-change-after-a-while []
+  (let [s (ready)]
+    (do (pick! &s "Westdonk") (Workshop.focus! &s VALUE (at-key &s "height") 0) (key! &s UP 0) (key! &s UP 0) (key! &s UP 1)
+        (let [soon (serve! &s)] (do (tick! &s (+ (of &s now) 0.6)) (same (str &soon (serve! &s)) "{\"do\":\"change\",\"ops\":[{\"op\":\"set\",\"at\":34,\"key\":\"height\",\"value\":2.9}]}\n"))))))
+(defn test-a-point-more []
+  (let [s (ready)] (do (pick! &s "Plankendam") (add-point! &s (at-key &s "way")) (= (Read.count &(value &s "way") 0) 4))))
+(defn test-a-point-less []
+  (let [s (ready)] (do (pick! &s "Plankendam") (click! &s DROP-ROW (at-key &s "way") 0) (= (Read.count &(value &s "way") 0) 2))))
+(defn test-another-name-in-utf-8 []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s NAME 0 0) (key! &s A 2) (typed! &s "Wéstdonk €") (key! &s BACKSPACE 0) (key! &s ENTER 0) (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"name\",\"at\":34,\"name\":\"Wéstdonk \"}]}\n"))))
+(defn test-copy-and-paste []
+  (let [s (ready)] (do (pick! &s "Westdonk") (wishes &s) (click! &s NAME 0 0) (key! &s A 2) (key! &s C 2) (key! &s V 2) (same (wishes &s) "{\"wish\":\"copy\",\"text\":\"Westdonk\"}\n{\"wish\":\"paste\"}\n"))))
+(defn test-tab-goes-to-the-next-field []
+  (let [s (ready)] (do (pick! &s "Westdonk") (Workshop.focus! &s VALUE (at-key &s "rounding") 0) (key! &s TAB 0) (= (of &s focus-a) (at-key &s "meets")))))
+; All stops of Tab, once around, and never stuck.
+(defn test-tab-comes-around []
+  (let [s (ready) n 0]
+    (do (pick! &s "Westdonk") (key! &s TAB 0) (let [what (of &s focus) a (of &s focus-a) b (of &s focus-b)] (do (key! &s TAB 0) (set! n 1) (while (and (< n 500) (not (Page.focus? &s what a b))) (do (key! &s TAB 0) (set! n (+ n 1))))))
+        (and (> n 20) (< n 100)))))
+
+(defn test-the-numbers-of-another-kind-with-few-all-show []
+  (let [s (ready)] (do (pick! &s "Westdonk") (and (= (of &s placed-many) 3) (= (of &s front-many) (Array.length (Screen.fields &s)))))))
+(defn test-a-section-folds []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s SECTION TRANSFORM 0) (and (not (shows &s "Position")) (shows &s "Radius")))))
+(defn test-a-list-folds []
+  (let [s (ready) f 0] (do (pick! &s "Plankendam") (set! f (at-key &s "way")) (click! &s FOLD-LIST f 0) (= @(Sheet.Spot.w &(spot &s DROP-ROW f 0)) 0.0))))
+; Of a kind with many numbers only what somebody gave stands in front, and it stays there
+; when it goes back to its default.
+(defn many-numbers []
+  (let [s (ready) w (t "{\"ok\":true,\"rev\":214,\"kinds\":[{\"kind\":\"heuvel\",\"group\":\"grond\",\"node\":\"Node3D\",\"fields\":[")]
+    (do (for [i 0 12] (set! w (str &w (if (> i 0) "," "") "{\"sort\":\"number\",\"name\":\"" (if (= i 7) "radius" (if (= i 9) "height" "other")) (if (or (= i 7) (= i 9)) (t "") (str i)) "\",\"default\":1.0}")))
+        (set! w (str &w "]}]}")) (pick! &s "Westdonk") (Screen.ask! &s ASK-KINDS [] (t "{}")) (told! &s (of &s number) &w) s)))
+(defn test-many-numbers-stand-behind-more []
+  (let [s (many-numbers)] (Basis.all (= (at-key &s "radius") 3) (= (at-key &s "height") 4) (= (of &s front-many) 5) (shows &s "More (10)") (not (shows &s "Other3")))))
+(defn test-a-reset-number-keeps-its-place []
+  (let [s (many-numbers)] (do (click! &s RESET 3 0) (serve! &s) (= (at-key &s "radius") 3))))
+
+; --- the time line ---------------------------------------------------------
+
+(defn test-six-waves [] (let [s (ready)] (= (Array.length &(Timeline.waves &s)) 6)))
+(defn test-the-time-line-starts-hidden []
+  (let [s (ready)] (do (fresh! &s) (let [before (shows &s "Op de luit")] (do (click! &s FOLD-PANEL TIMELINE 0) (and (not before) (shows &s "Op de luit")))))))
+(defn test-a-file-without-waves-has-no-time-line []
+  (let [s (ready)] (do (click! &s FOLD-PANEL TIMELINE 0) (let [before (shows &s "Timeline")] (do (Screen.open-file! &s (t "kist/erf")) (serve! &s) (and before (Basis.all (not (shows &s "Timeline")) (= @(Sheet.Spot.w &(spot &s FOLD-PANEL TIMELINE 0)) 0.0))))))))
+
+; --- the panes -------------------------------------------------------------
+
+; Hides a pane by its sign and shows it again by its key.
+(defn hides [area key word]
+  (let [s (ready) before (shows &s word)]
+    (do (click! &s FOLD-PANEL area 0) (settle! &s) (let [gone (not (shows &s word))] (do (key! &s key 2) (settle! &s) (Basis.all before gone (shows &s word)))))))
+(defn test-the-tree-hides [] (hides TREE B "Korpshuis"))
+(defn test-the-right-pane-hides [] (hides INSPECTOR R "Inspector"))
+(defn test-the-world-gets-the-room-of-a-hidden-pane []
+  (let [s (ready)] (do (click! &s FOLD-PANEL TREE 0) (settle! &s) (point! &s 100.0 400.0) (not (on-panel &s)))))
+; The world fills the window, so beside and below a pane there is world too.
+(defn test-beside-a-pane-is-the-world [] (let [s (ready)] (do (point! &s 4.0 400.0) (let [beside (on-panel &s)] (do (point! &s 100.0 895.0) (not (or beside (on-panel &s))))))))
+(defn test-search-shows-the-tree [] (let [s (ready)] (do (key! &s B 2) (key! &s F 2) (typed! &s "smed") (shows &s "De smederij"))))
+(defn test-a-new-note-shows-its-pane []
+  (let [s (ready)] (do (pick! &s "Westdonk") (key! &s R 2) (compose! &s) (typed! &s "Hoger") (shows &s "Hoger"))))
+(defn test-what-was-typed-in-a-hidden-pane-counts []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s VALUE (at-key &s "height") 0) (typed! &s "3") (key! &s R 2) (String.has &(serve! &s) "\"key\":\"height\",\"value\":3"))))
+(defn test-the-signs-of-our-font-have-a-place []
+  (Basis.all (= (Letters.place-of 65) 65) (= (Letters.place-of 0x21FF) 0x21FF) (= (Letters.place-of 0x2200) -1) (= (Letters.place-of 0x2500) 0x2200) (= (Letters.place-of 0x27FF) 0x24FF)
+             (= (Letters.place-of 0xE000) 0x2500) (= (Letters.place-of 0xE1FF) 0x26FF) (= (Letters.place-of 0xE200) -1)))
+(defn test-choose-a-wave []
+  (let [s (ready) w (Timeline.waves &s)] (do (click! &s FOLD-PANEL TIMELINE 0) (click! &s WAVE @(Timeline.Wave.index (Array.nth &w 3)) 0) (same (label-of &s (chosen-index &s)) "Een onverwacht grote groep"))))
+(defn test-a-row-of-spirits-shows-its-numbers []
+  (let [s (ready) w (Timeline.waves &s)] (do (click! &s FOLD-PANEL TIMELINE 0) (click! &s GROUP (+ 1 @(Timeline.Wave.index (Array.nth &w 0))) 0) (same (value &s "count") "9"))))
+(defn test-the-arrows-go-to-the-next-wave []
+  (let [s (ready) w (Timeline.waves &s)] (do (click! &s FOLD-PANEL TIMELINE 0) (click! &s WAVE @(Timeline.Wave.index (Array.nth &w 0)) 0) (key! &s RIGHT 0) (same (label-of &s (chosen-index &s)) "Lichtjes boven het veen"))))
+
+; A drag on the time line, over so many seconds and rows, with the modifiers `mods`.
+(sig line-of (Fn [(Ref Screen) Int] Float64))
+(defn line-of [s i] (do (fresh! s) @(Array.nth (Screen.line s) i)))
+(sig on-line! (Fn [(Ref Screen) Int Int Float64 Float64 Int] Unit))
+(defn on-line! [s what a seconds rows mods]
+  (let [q (spot s what a 0) x (+ @(Sheet.Spot.x &q) 5.0) y (+ @(Sheet.Spot.y &q) (if (= what WAVE) (- @(Sheet.Spot.h &q) 5.0) 5.0)) dx (* seconds (line-of s 2)) dy (* rows (line-of s 3))]
+    (do (press! s x y mods) (point! s (+ x (* 0.5 dx)) (+ y (* 0.5 dy))) (point! s (+ x dx) (+ y dy)) (release! s (+ x dx) (+ y dy)))))
+(sig wave-at (Fn [(Ref Screen) Int] Int))
+(defn wave-at [s n] @(Timeline.Wave.index (Array.nth &(Timeline.waves s) n)))
+(defn with-line [] (let [s (ready)] (do (click! &s FOLD-PANEL TIMELINE 0) (settle! &s) (serve! &s) s)))
+; What a drag of thing a asks of the document.
+(sig drag-asks (Fn [Int Int Float64 Float64 Int] (Array Byte)))
+(defn drag-asks [what part seconds rows mods]
+  (let [s (with-line) a (+ (wave-at &s 0) part)] (do (on-line! &s what a seconds rows mods) (serve! &s))))
+(defn test-a-group-goes-to-another-moment [] (let [asks (drag-asks GROUP 2 3.0 0.0 0)] (and (String.has &asks "\"key\":\"delay\",\"value\":23.0") (not (String.has &asks "lane")))))
+(defn test-a-group-goes-to-another-road [] (let [asks (drag-asks GROUP 2 0.0 2.0 0)] (and (String.has &asks "\"key\":\"lane\",\"value\":2") (not (String.has &asks "delay")))))
+(defn test-a-group-does-not-begin-before-its-wave [] (String.has &(drag-asks GROUP 2 -60.0 0.0 0) "\"key\":\"delay\",\"value\":null"))
+(defn test-a-group-goes-to-another-wave []
+  (let [s (with-line) list (Timeline.waves &s) a (wave-at &s 0) to @(Array.nth &list 1) by (- @(Timeline.Wave.from &to) 10.0) into @(Read.Thing.id (Array.nth (Screen.things &s) @(Timeline.Wave.index &to)))]
+    (do (on-line! &s GROUP (+ a 2) by 0.0 0)
+        (let [asks (serve! &s)] (Basis.all (String.has &asks "\"op\":\"move\"") (>= (String.find &asks &(str "\"in\":" into ",\"index\":3") 0) 0) (String.has &asks "\"key\":\"delay\",\"value\":10.0"))))))
+(defn test-pull-for-more-spirits [] (String.has &(drag-asks GROUP-END 1 3.2 0.0 0) "\"key\":\"count\",\"value\":11"))
+(defn test-pull-for-fewer [] (String.has &(drag-asks GROUP-END 1 -60.0 0.0 0) "\"key\":\"count\",\"value\":1}"))
+(defn test-pull-with-shift-for-how-far-apart [] (String.has &(drag-asks GROUP-END 1 3.2 0.0 1) "\"key\":\"interval\",\"value\":2.0"))
+(defn test-a-short-drag-changes-nothing [] (String.is &(drag-asks GROUP 2 0.1 0.0 0) ""))
+(defn test-the-drag-says-what-it-does []
+  (let [s (with-line) q (spot &s GROUP (+ (wave-at &s 0) 2) 0) x (+ @(Sheet.Spot.x &q) 2.0) y (+ @(Sheet.Spot.y &q) 5.0)]
+    (do (press! &s x y 0) (point! &s (+ x (* 3.0 (line-of &s 2))) y) (let [during (shows &s "After 23 s, lane 0")] (do (key! &s ESCAPE 0) (release! &s x y) (and during (String.is &(serve! &s) "")))))))
+(defn test-a-wave-goes-behind-another []
+  (let [s (with-line) list (Timeline.waves &s) a (wave-at &s 0) id @(Read.Thing.id (Array.nth (Screen.things &s) a)) third (Array.nth &list 2)]
+    (do (on-line! &s WAVE a (+ @(Timeline.Wave.from third) @(Timeline.Wave.long third)) 0.0 0) (>= (String.find &(serve! &s) &(str "\"op\":\"move\",\"at\":" id ",\"in\":" @(Read.Thing.id (Array.nth (Screen.things &s) (Timeline.home &s))) ",\"index\":2") 0) 0))))
+(defn test-a-wave-that-stays-asks-nothing [] (String.is &(drag-asks WAVE 0 6.0 0.0 0) ""))
+(defn test-add-a-wave []
+  (let [s (with-line)] (do (click! &s ADD-WAVE 0 0) (let [asks (serve! &s)] (and (String.has &asks "\"index\":6") (String.has &asks "(golf  hp_scale 4.6\\n  (groep  kind weerwolf))"))))))
+(defn test-add-a-group-behind-the-last []
+  (let [s (with-line)] (do (click! &s WAVE (wave-at &s 0) 0) (serve! &s) (settle! &s) (click! &s ADD-GROUP 0 0) (String.has &(serve! &s) "(groep  kind nekker  delay 28.0)"))))
+(defn test-no-group-without-a-wave [] (let [s (with-line)] (= @(Sheet.Spot.w &(spot &s ADD-GROUP 0 0)) 0.0)))
+(defn test-the-head-counts-the-spirits []
+  (let [s (with-line) before (shows &s "6 waves, ")] (do (click! &s WAVE (wave-at &s 0) 0) (and before (shows &s "Wave 1: 15 spirits, 0:26")))))
+
+; --- notes -----------------------------------------------------------------
+
+(defn test-write-a-note-on-a-number []
+  (let [s (ready)]
+    (do (pick! &s "WesterDijk") (click! &s LABEL (at-key &s "crest") 0) (click! &s ADD-NOTE 0 0) (typed! &s "Té smal") (key! &s ENTER 1) (typed! &s "hier") (key! &s ENTER 0)
+        (same (serve! &s) "{\"do\":\"note\",\"at\":40,\"text\":\"Té smal\\nhier\",\"key\":\"crest\"}\n"))))
+(defn test-a-note-is-sent-once []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s ADD-NOTE 0 0) (typed! &s "Hoger") (key! &s ENTER 0) (key! &s ENTER 0) (= (Array.length &(String.lines &(serve! &s))) 1))))
+(defn test-a-refused-note-is-not-lost []
+  (let [s (ready)]
+    (do (pick! &s "Westdonk") (click! &s ADD-NOTE 0 0) (typed! &s "Hoger") (key! &s ENTER 0) (told! &s (of &s number) &(t "{\"ok\":false,\"rev\":214,\"why\":\"vol\"}"))
+        (and (shows &s "Hoger") (shows &s "Note: vol")))))
+(defn test-an-empty-note-is-not-sent [] (let [s (ready)] (do (pick! &s "Westdonk") (click! &s ADD-NOTE 0 0) (key! &s ENTER 0) (same (str (of &s bad) (serve! &s)) "true"))))
+(defn test-no-field-until-somebody-asks [] (let [s (ready)] (do (pick! &s "Westdonk") (click! &s SIDE-TAB NOTES 0) (= @(Sheet.Spot.w &(spot &s COMPOSE 0 0)) 0.0))))
+(defn test-a-note-without-a-choice-is-about-the-file []
+  (let [s (ready)] (do (click! &s SIDE-TAB NOTES 0) (click! &s ADD-NOTE 0 0) (typed! &s "Te leeg") (let [there (shows &s "On Stroe")] (do (key! &s ENTER 0)
+    (and there (String.= &(serve! &s) &(str "{\"do\":\"note\",\"at\":" @(Read.Thing.id (Array.nth (Screen.things &s) 0)) ",\"text\":\"Te leeg\"}\n"))))))))
+(defn paint! [s] (let [w (t "[[1,2,3,0.5]]")] (painted! s (Array.unsafe-raw &w) (Array.length &w))))
+(defn test-a-note-on-a-painted-area []
+  (let [s (ready)]
+    (do (pick! &s "Westdonk") (click! &s ADD-NOTE 0 0) (typed! &s "Hoger") (wishes &s) (click! &s AREA 0 0)
+        (let [asked (wishes &s) taken (paint! &s) shown (wishes &s)]
+          (do (click! &s STICK 0 0)
+              (Basis.all taken (same asked "{\"wish\":\"brush\"}\n") (same shown "{\"wish\":\"area\",\"strokes\":[[1,2,3,0.5]]}\n") (shows &s "Clear area")
+                         (same (serve! &s) "{\"do\":\"note\",\"at\":34,\"text\":\"Hoger\",\"strokes\":[[1,2,3,0.5]]}\n")))))))
+(defn test-painting-first-begins-a-note [] (let [s (ready)] (do (paint! &s) (and (of &s composing) (shows &s "Clear area")))))
+(defn test-cancel-takes-the-area-away [] (let [s (ready)] (do (paint! &s) (wishes &s) (click! &s CANCEL 0 0) (same (wishes &s) "{\"wish\":\"area\",\"strokes\":[]}\n"))))
+(defn test-half-a-stroke-is-refused [] (let [s (ready) w (t "[[1,2")] (not (painted! &s (Array.unsafe-raw &w) (Array.length &w)))))
+(defn test-cancel-keeps-what-was-written []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s ADD-NOTE 0 0) (typed! &s "Hoger") (click! &s CANCEL 0 0) (let [gone (not (shows &s "Hoger"))] (do (click! &s ADD-NOTE 0 0) (Basis.all gone (shows &s "Hoger") (same (serve! &s) "")))))))
+(defn test-escape-leaves-the-note []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s ADD-NOTE 0 0) (typed! &s "Hoger") (key! &s ESCAPE 0) (not (of &s composing)))))
+(defn test-closed-notes-are-folded []
+  (let [s (ready)] (do (click! &s SIDE-TAB NOTES 0) (let [before (shows &s "Meer helm")] (do (click! &s SECTION CLOSED 0) (and (not before) (shows &s "Meer helm")))))))
+(defn test-take-a-note []
+  (let [s (ready)] (do (click! &s SIDE-TAB NOTES 0) (click! &s NOTE 0 0) (click! &s NOTE-STATE 0 1) (same (serve! &s) "{\"do\":\"reply\",\"note\":13,\"text\":\"\",\"state\":\"taken\"}\n"))))
+(defn test-answer-a-note []
+  (let [s (ready)] (do (click! &s SIDE-TAB NOTES 0) (click! &s NOTE 0 0) (click! &s REPLY 13 0) (typed! &s "Ja") (key! &s ENTER 0) (same (serve! &s) "{\"do\":\"reply\",\"note\":13,\"text\":\"Ja\"}\n"))))
+(defn test-a-note-shows-its-place []
+  (let [s (ready)] (do (click! &s SIDE-TAB NOTES 0) (click! &s NOTE 0 0) (click! &s NOTE-PLACE 0 0) (same (str (label-of &s (chosen-index &s)) (Screen.about-key &s)) "WesterDijkcrest"))))
+
+; --- answers ---------------------------------------------------------------
+
+(defn change-refused [why]
+  (let [s (ready)] (do (pick! &s "Westdonk") (Screen.set-field! &s (at-key &s "height") (t "99")) (serve! &s) (told! &s (of &s number) &(t why)) s)))
+(defn test-refused-shows-why-and-the-old-value []
+  (let [s (change-refused "{\"ok\":false,\"rev\":214,\"why\":\"height: 99 is more than 25\"}")]
+    (and (shows &s "Height: 99 is more than 25") (same (value &s "height") "1.7"))))
+(defn test-the-message-goes-away []
+  (let [s (change-refused "{\"ok\":false,\"rev\":214,\"why\":\"no\"}") there (shows &s "Height: no")] (do (tick! &s (+ (of &s now) 9.0)) (and there (not (shows &s "Height: no"))))))
+(defn test-a-press-takes-the-message-away []
+  (let [s (change-refused "{\"ok\":false,\"rev\":214,\"why\":\"no\"}")] (do (click! &s SAID 0 0) (not (shows &s "Height: no")))))
+(defn test-an-accepted-value-stays-until-the-tree-has-it []
+  (let [s (change-refused "{\"ok\":true,\"rev\":215,\"set\":31}")] (same (value &s "height") "99")))
+(defn test-an-older-tree-does-not-take-it-away []
+  (let [s (change-refused "{\"ok\":true,\"rev\":215}")] (do (Screen.refresh! &s) (serve! &s) (same (value &s "height") "99"))))
+(defn test-broken-json-is-said-and-not-sent-again []
+  (let [s (change-refused "{\"ok\":tr")] (and (shows &s "Could not read the answer") (same (serve! &s) ""))))
+(defn test-an-answer-to-nothing [] (let [s (ready)] (not (told! &s 9999 &(t "{\"ok\":true}")))))
+(defn test-news-asks-again []
+  (let [s (ready) n (of &s number) w (t "{\"ok\":true,\"rev\":220,\"sets\":[{\"set\":40,\"touched\":[12],\"gone\":[]}]}")] (do (news-of! &s (Array.unsafe-raw &w) (Array.length &w)) (= (of &s number) (+ n 4)))))
+(defn after-news [files]
+  (let [s (ready) w (str "{\"ok\":true,\"rev\":220,\"sets\":[{\"set\":220,\"touched\":{\"ids\":[],\"files\":" (String.from-cstr files) "},\"gone\":[]}]}")]
+    (do (serve! &s) (news-of! &s (Array.unsafe-raw &w) (Array.length &w))
+        (let [out (t "") n (ask-next! &s)]
+          (do (while (/= n 0) (do (set! out (str &out (Read.said (Screen.letter &s) 0 "do") (Read.said (Screen.letter &s) 0 "at") " ")) (set! n (ask-next! &s)))) out)))))
+(defn test-news-of-this-level-asks-no-kinds [] (same (after-news "[\"veldtochten/wiron/stroe\"]") "look notes lookveldtochten/wiron/stroe "))
+(defn test-news-of-a-prefab-asks-the-kinds [] (same (after-news "[\"kist/erf\"]") "look kinds notes "))
+(defn test-news-of-the-track-asks-the-track [] (same (after-news "[\"stukken/windeken\"]") "look notes lookstukken/windeken "))
+(defn test-a-search-without-a-find-says-so [] (let [s (ready)] (do (click! &s SEARCH 0 0) (typed! &s "qqq") (shows &s "No results"))))
+; Every answer that there is, cut off at many places and with other things in it.
+(defn test-hostile-answers []
+  (let [all (fixture) s (ready) bad ["" "{" "[]" "null" "{\"ok\":true}" "{\"ok\":true,\"rev\":\"x\",\"thing\":[],\"files\":7,\"kinds\":{},\"notes\":[[[]]]}" "{\"ok\":true,\"rev\":1e99,\"thing\":{\"id\":1e40,\"kind\":[],\"keys\":\"x\",\"parts\":[1,{}]}}"
+         "{\"ok\":true,\"rev\":300,\"thing\":{\"id\":1,\"keys\":{\"at\":{\"a\":1}},\"parts\":[{\"id\":2,\"kind\":\"golf\",\"parts\":[{\"id\":3,\"kind\":\"groep\",\"keys\":{\"count\":1e300,\"interval\":-5,\"delay\":\"x\",\"lane\":-9}}]}]},\"kinds\":[{\"kind\":\"groep\",\"fields\":[{\"name\":\"count\",\"sort\":\"number\",\"from\":9,\"to\":1,\"step\":-1}]}]}"]]
+    (do (foreach [b &bad]
+          (do (Screen.refresh! &s) (tick! &s (+ (of &s now) 2.0))
+              (let [n (ask-next! &s)] (while (/= n 0) (do (told! &s n &(t @b)) (fresh! &s) (set! n (ask-next! &s)))))
+              (for [i 0 4] (do (Screen.choose! &s i true) (fresh! &s) (key! &s TAB 0) (key! &s UP 0)))))
+        (for [cut 0 60]
+          (do (Screen.refresh! &s) (let [n (ask-next! &s)] (while (/= n 0) (do (told! &s n &(String.slice &all 0 (* cut (/ (Array.length &all) 60)))) (fresh! &s) (set! n (ask-next! &s)))))))
+        true)))
+(defn test-a-very-long-name []
+  (let [s (ready) long (Array.repeat 300000 \w) w (str "{\"ok\":true,\"rev\":900,\"thing\":{\"id\":1,\"kind\":\"level\",\"name\":\"" &long "\",\"parts\":[{\"id\":2,\"kind\":\"" &long "\",\"name\":\"" &long "\",\"keys\":{\"" &long "\":\"" &long "\"}}]}}")]
+    (do (Screen.open-file! &s (t "veldtochten/wiron/stroe")) (told! &s (of &s number) &w) (Screen.choose! &s 2 true) (fresh! &s) (< (Array.length &(drawn &s)) 20000))))
+(defn test-a-window-of-nothing [] (let [s (ready)] (do (Workshop.size! &s 0.0 0.0) (fresh! &s) (Workshop.size! &s 100.0 90.0) (fresh! &s) (pick! &s "Westdonk") (fresh! &s))))
+
+; --- several things -----------------------------------------------------------
+
+; The number of the next request that changes something.
+(sig change-next! (Fn [(Ref Screen)] Int))
+(defn change-next! [s] (let [n (ask-next! s)] (do (while (and (/= n 0) (String.has (Screen.letter s) "\"since\"")) (set! n (ask-next! s))) n)))
+; A window so high that every row is in sight.
+(sig roomy! (Fn [(Ref Screen)] Bool))
+(defn roomy! [s] (do (of! s scale 1.0) (of! s high 2400.0) (of! s dirty true) true))
+; A press on the row of a thing, with these mods.
+(sig row-press! (Fn [(Ref Screen) (Ptr Byte) Int] Unit))
+(defn row-press! [s name mods]
+  (let [tall (roomy! s) q (spot s ROW (row-with s (named s name)) 0) x (+ @(Sheet.Spot.x &q) 60.0) y (+ @(Sheet.Spot.y &q) 6.0)]
+    (do (tick! s (+ (of s now) 1.0)) (press! s x y mods) (release! s x y))))
+(defn picked-names [s] (String.join &(Array.map &(picked-places s) (fn [i] (own-name s @i))) ","))
+(sig both! (Fn [(Ref Screen) (Ptr Byte) (Ptr Byte)] Unit))
+(defn both! [s a b] (do (pick! s b) (pick! s a) (fresh! s) (row-press! s a 0) (row-press! s b 2) (serve! s) (wishes s) ()))
+
+(defn test-shift-takes-a-range []
+  (let [s (ready)] (do (pick! &s "Westdonk") (row-press! &s "Westdonk" 0) (row-press! &s "Oostdonk" 1) (same (picked-names &s) "Westdonk,Zuiddonk,Noorddonk,Oostdonk"))))
+(defn test-shift-takes-a-range-upward-from-the-same-start []
+  (let [s (ready)] (do (pick! &s "Noorddonk") (row-press! &s "Noorddonk" 0) (row-press! &s "Kerkterp" 1) (row-press! &s "Westdonk" 1) (same (picked-names &s) "Westdonk,Zuiddonk,Noorddonk"))))
+(defn test-a-command-key-takes-one-more-and-one-less []
+  (let [s (ready)]
+    (do (both! &s "Westdonk" "Oostdonk") (let [two (picked-names &s)] (do (row-press! &s "Westdonk" 2) (and (same two "Westdonk,Oostdonk") (same (picked-names &s) "Oostdonk")))))))
+(defn test-the-world-hears-of-all-of-them []
+  (let [s (ready)] (do (pick! &s "Westdonk") (row-press! &s "Westdonk" 0) (wishes &s) (row-press! &s "Oostdonk" 2) (String.has &(wishes &s) "{\"wish\":\"choose\",\"ids\":[34,37]}"))))
+(defn test-a-press-on-one-of-several-leaves-that-one []
+  (let [s (ready)] (do (both! &s "Westdonk" "Oostdonk") (row-press! &s "Westdonk" 0) (same (picked-names &s) "Westdonk"))))
+(defn test-shift-and-an-arrow []
+  (let [s (ready)] (do (pick! &s "Westdonk") (row-press! &s "Westdonk" 0) (key! &s DOWN 1) (key! &s DOWN 1) (same (picked-names &s) "Westdonk,Zuiddonk,Noorddonk"))))
+(defn test-what-differs-is-a-dash []
+  (let [s (ready)] (do (both! &s "Westdonk" "Oostdonk") (and (shows &s "2 selected") (shows &s "–")))))
+(defn test-one-number-for-all []
+  (let [s (ready)]
+    (do (both! &s "Westdonk" "Oostdonk") (click! &s VALUE (at-key &s "height") 0) (typed! &s "5") (key! &s ENTER 0)
+        (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"set\",\"at\":34,\"key\":\"height\",\"value\":5.0},{\"op\":\"set\",\"at\":37,\"key\":\"height\",\"value\":5.0}]}\n"))))
+(defn test-a-dash-that-stays-asks-nothing []
+  (let [s (ready)] (do (both! &s "Westdonk" "Oostdonk") (click! &s VALUE (at-key &s "height") 0) (key! &s ENTER 0) (same (serve! &s) ""))))
+; One axis for all: each keeps its own other two.
+(defn test-one-axis-for-all []
+  (let [s (ready)]
+    (do (both! &s "Westdonk" "Oostdonk") (click! &s VALUE (at-key &s "at") 16) (typed! &s "2") (key! &s ENTER 0)
+        (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"set\",\"at\":34,\"key\":\"at\",\"value\":[-46.0, 2.0, -9.0]},{\"op\":\"set\",\"at\":37,\"key\":\"at\",\"value\":[48.0, 2.0, 3.0]}]}\n"))))
+(defn test-only-the-shared-numbers-show []
+  (let [s (ready)] (do (both! &s "Westdonk" "Bij de deur") (Basis.all (>= (at-key &s "at") 0) (< (at-key &s "radius") 0) (< (at-key &s "colour") 0)))))
+(defn test-who-is-gone-is-no-longer-chosen []
+  (let [s (ready) w (t "{\"ok\":true,\"rev\":300,\"thing\":{\"id\":60,\"kind\":\"level\",\"name\":\"stroe\",\"parts\":[{\"id\":59,\"kind\":\"place\",\"parts\":[{\"id\":34,\"kind\":\"heuvel\",\"name\":\"Westdonk\"}]}]}}")]
+    (do (both! &s "Westdonk" "Oostdonk") (Screen.ask! &s ASK-OPEN (t "veldtochten/wiron/stroe") (t "{}")) (told! &s (number-asked &s) &w) (same (picked-names &s) "Westdonk"))))
+
+; --- deeds --------------------------------------------------------------------
+
+(defn test-delete-is-one-change []
+  (let [s (ready)] (do (both! &s "Westdonk" "Oostdonk") (key! &s DELETE 0) (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"remove\",\"at\":34},{\"op\":\"remove\",\"at\":37}]}\n"))))
+(defn test-what-stands-in-another-goes-with-it []
+  (let [s (ready)] (do (both! &s "Land" "Oostdonk") (key! &s DELETE 0) (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"remove\",\"at\":56}]}\n"))))
+(defn test-duplicate-is-one-change []
+  (let [s (ready)] (do (both! &s "Westdonk" "Oostdonk") (key! &s D 2) (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"copy\",\"at\":34},{\"op\":\"copy\",\"at\":37}]}\n"))))
+(defn test-group-is-one-op []
+  (let [s (ready)] (do (both! &s "Westdonk" "Oostdonk") (key! &s G 2) (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"group\",\"at\":[34,37]}]}\n"))))
+(defn test-no-group-of-what-stands-apart []
+  (let [s (ready)] (do (both! &s "Westdonk" "Bij de deur") (key! &s G 2) (and (same (serve! &s) "") (shows &s "Select things that stand in the same part.")))))
+(defn test-no-group-of-waves []
+  (let [s (ready)] (do (pick! &s "Geritsel op de dijk") (key! &s G 2) (and (same (serve! &s) "") (shows &s "Only things in the world go together")))))
+(defn test-the-keys-are-of-the-text-while-somebody-types []
+  (let [s (ready)]
+    (do (pick! &s "Westdonk") (click! &s NAME 0 0) (key! &s DELETE 0) (key! &s BACKSPACE 0) (key! &s D 2) (key! &s G 2) (typed! &s "a") (key! &s ESCAPE 0) (same (serve! &s) ""))))
+(defn test-a-value-is-not-the-thing []
+  (let [s (ready)] (do (pick! &s "Westdonk") (Workshop.focus! &s VALUE (at-key &s "height") 0) (key! &s DELETE 0) (not (String.has &(serve! &s) "remove")))))
+(defn test-redo []
+  (let [s (ready)] (do (key! &s Z 2) (key! &s Z 3) (same (serve! &s) "{\"do\":\"undo\"}\n{\"do\":\"redo\"}\n"))))
+; The clipboard gets all of it, when the last answer is there.
+(defn test-copy-two-things []
+  (let [s (ready)]
+    (do (both! &s "Westdonk" "Oostdonk") (key! &s C 2)
+        (let [a (ask-next! &s) b (ask-next! &s)]
+          (do (told! &s b &(t "{\"ok\":true,\"rev\":214,\"text\":\"(heuvel b)\"}"))
+              (let [soon (wishes &s)]
+                (do (told! &s a &(t "{\"ok\":true,\"rev\":214,\"text\":\"(heuvel a)\"}")) (and (same soon "") (same (str (wishes &s) (serve! &s)) "{\"wish\":\"copy\",\"text\":\"(heuvel a)\\n(heuvel b)\"}\n")))))))))
+(defn test-cut-takes-away-what-is-on-the-clipboard []
+  (let [s (ready)]
+    (do (pick! &s "Westdonk") (wishes &s) (key! &s X 2) (told! &s (ask-next! &s) &(t "{\"ok\":true,\"rev\":214,\"text\":\"(heuvel a)\"}"))
+        (and (String.has &(wishes &s) "\"wish\":\"copy\"") (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"remove\",\"at\":34}]}\n")))))
+(defn test-a-refused-cut-takes-nothing-away []
+  (let [s (ready)] (do (pick! &s "Westdonk") (wishes &s) (key! &s X 2) (told! &s (ask-next! &s) &(t "{\"ok\":false,\"rev\":214,\"why\":\"no\"}")) (same (str (wishes &s) (serve! &s)) ""))))
+(sig pasted (Fn [(Ref Screen) (Ptr Byte)] (Array Byte)))
+(defn pasted [s words] (do (wishes s) (key! s V 2) (let [w (wishes s)] (do (typed! s words) (if (String.has &w "\"wish\":\"paste\"") (serve! s) (t "no wish"))))))
+(defn test-paste-goes-behind-what-is-chosen []
+  (let [s (ready)] (do (pick! &s "Westdonk") (same (pasted &s "(heuvel  radius 3)") "{\"do\":\"change\",\"ops\":[{\"op\":\"paste\",\"in\":56,\"index\":1,\"text\":\"(heuvel  radius 3)\"}]}\n"))))
+(defn test-paste-goes-into-the-chosen-folder []
+  (let [s (ready)] (do (pick! &s "Lampen") (String.has &(pasted &s "; from a friend\n(lamp)") "\"in\":58,\"index\":-1"))))
+(defn test-a-wave-finds-the-waves []
+  (let [s (ready)] (do (pick! &s "Geritsel op de dijk") (String.has &(pasted &s "(golf \"Nog een\")") "\"in\":52,\"index\":1"))))
+(defn test-paste-says-why-not []
+  (let [s (ready)]
+    (do (pick! &s "Westdonk")
+        (let [a (pasted &s "just some words") one (shows &s "There is nothing on the clipboard") b (pasted &s "(draak)") two (shows &s "There is no kind draak") c (pasted &s "(golf)") three (shows &s "A golf cannot stand in")]
+          (and (and one (and two three)) (same (str &a &b &c) ""))))))
+(defn test-paste-of-nothing-and-of-noise []
+  (let [s (ready)] (do (pick! &s "Westdonk") (pasted &s "") (pasted &s "(((((") (pasted &s "((\"\\") (pasted &s ";;;;") (fresh! &s) (same (serve! &s) ""))))
+; What was made is chosen as soon as it is there, with its name ready to type.
+(sig made-one (Fn [Bool] Screen))
+(defn made-one [typing]
+  (let [s (ready) w (t "{\"ok\":true,\"rev\":300,\"thing\":{\"id\":60,\"kind\":\"level\",\"name\":\"stroe\",\"parts\":[{\"id\":59,\"kind\":\"place\",\"parts\":[{\"id\":90,\"kind\":\"map\",\"name\":\"Folder\",\"parts\":[{\"id\":34,\"kind\":\"heuvel\",\"name\":\"Westdonk\"}]}]}]}}")]
+    (do (both! &s "Westdonk" "Oostdonk") (key! &s G 2) (told! &s (change-next! &s) &(t "{\"ok\":true,\"rev\":300,\"set\":300,\"ids\":[90]}"))
+        (when typing (click! &s SEARCH 0 0))
+        (Screen.ask! &s ASK-OPEN (t "veldtochten/wiron/stroe") (t "{}")) (told! &s (number-asked &s) &w) (fresh! &s) s)))
+(defn test-what-was-made-is-chosen-and-named []
+  (let [s (made-one false)] (do (key! &s A 2) (typed! &s "Heuvels") (key! &s ENTER 0) (and (same (picked-names &s) "Folder") (String.has &(serve! &s) "{\"op\":\"name\",\"at\":90,\"name\":\"Heuvels\"}")))))
+(defn test-who-types-goes-on-typing []
+  (let [s (made-one true)] (do (typed! &s "west") (same @(Typing.text (now-typing &s)) "west"))))
+
+; --- who is here -----------------------------------------------------------
+
+(defn crowd [words] (let [s (ready) w (t words)] (do (people! &s (Array.unsafe-raw &w) (Array.length &w)) (settle! &s) (click! &s PEOPLE 0 0) (settle! &s) (wishes &s) s)))
+(defn ours [] "{\"people\":[{\"name\":\"Tim\",\"colour\":\"one\",\"tag\":\"You\",\"peer\":1},{\"name\":\"Bram\",\"colour\":\"two\",\"peer\":7,\"out\":true},{\"name\":\"Claude\",\"colour\":\"three\",\"tag\":\"Agent\",\"peer\":0}],\"invites\":true,\"agents\":1}")
+(defn test-the-list-of-who-is-here []
+  (let [s (crowd (ours))] (Array.all &["Bram" "You" "Agent" "Agents may join" "Invite a friend"] (fn [w] (shows &s @w)))))
+(defn test-agents-can-be-shut-out []
+  (let [s (crowd (ours))] (do (click! &s AGENTS 0 0) (and (same (wishes &s) "{\"wish\":\"agents\",\"on\":false}\n") (= (of &s menu) MENU-PEOPLE)))))
+(defn test-somebody-is-put-out [] (let [s (crowd (ours))] (do (click! &s PUT-OUT 1 0) (same (wishes &s) "{\"wish\":\"out\",\"peer\":7}\n"))))
+(defn test-only-who-may-go-has-a-cross [] (let [s (crowd (ours))] (and (< @(Sheet.Spot.x &(spot &s PUT-OUT 0 0)) 0.0) (< @(Sheet.Spot.x &(spot &s PUT-OUT 2 0)) 0.0))))
+(defn test-a-friend-is-invited [] (let [s (crowd (ours))] (do (click! &s INVITE 0 0) (same (wishes &s) "{\"wish\":\"invite\"}\n"))))
+(defn test-a-guest-only-sees-who-is-here []
+  (let [s (crowd "{\"people\":[{\"name\":\"Bram\",\"colour\":\"one\"}]}")] (Basis.all (shows &s "Bram") (not (shows &s "Agents may join")) (not (shows &s "Invite")))))
+(defn test-a-press-beside-it-closes-it [] (let [s (crowd (ours))] (do (press! &s 800.0 500.0 0) (= (of &s menu) -1))))
+
+; --- help under the pointer --------------------------------------------------------
+
+(sig over! (Fn [(Ref Screen) Int Int Int] Unit))
+(defn over! [s what a b] (let [q (spot s what a b)] (do (point! s (+ @(Sheet.Spot.x &q) 5.0) (+ @(Sheet.Spot.y &q) 5.0)) (settle! s))))
+(defn test-help-comes-when-the-pointer-waits []
+  (let [s (ready)] (do (over! &s FOLD-PANEL TIMELINE 0) (shows &s "the timeline"))))
+(defn test-no-help-for-what-was-just-pressed []
+  (let [s (ready)] (do (over! &s FOLD-PANEL TIMELINE 0) (click! &s FOLD-PANEL TIMELINE 0) (settle! &s) (not (shows &s "e the timeline")))))
+(defn test-the-help-goes-with-its-button []
+  (let [s (ready)] (do (over! &s ADD 0 0) (let [before (shows &s "Add something")] (do (Array.aset! (Screen.shut &s) TREE true) (Screen.set-dirty! &s true) (settle! &s) (and before (not (shows &s "Add something"))))))))
+
+; --- the menu of the right button -----------------------------------------------
+
+(sig right! (Fn [(Ref Screen) (Ptr Byte)] Bool))
+(defn right! [s name] (let [q (spot s ROW (row-with s (named s name)) 0)] (press-right! s (+ @(Sheet.Spot.x &q) 60.0) (+ @(Sheet.Spot.y &q) 6.0))))
+; Presses the line of the open list that says this.
+(sig line! (Fn [(Ref Screen) (Ptr Byte)] Unit))
+(defn line! [s words] (let [k -1 w (t words)] (do (for [i 0 (Array.length (Screen.options s))] (when (String.= (Array.nth (Screen.options s) i) &w) (set! k i))) (click! s OPTION k 0))))
+(defn test-the-right-button-chooses-and-asks []
+  (let [s (ready)] (do (pick! &s "Westdonk") (fresh! &s) (let [on (right! &s "Zuiddonk")] (and (and on (same (picked-names &s) "Zuiddonk")) (and (shows &s "Duplicate") (shows &s "Make prefab")))))))
+(defn test-the-right-button-keeps-several []
+  (let [s (ready)] (do (both! &s "Westdonk" "Oostdonk") (right! &s "Westdonk") (line! &s "Delete") (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"remove\",\"at\":34},{\"op\":\"remove\",\"at\":37}]}\n"))))
+(defn test-the-right-button-in-the-world-is-for-the-world [] (let [s (ready)] (not (press-right! &s 800.0 400.0))))
+(defn test-the-menu-from-the-world []
+  (let [s (ready)] (do (menu-of! &s [34 37] 800.0 400.0) (and (same (picked-names &s) "Westdonk,Oostdonk") (> @(Sheet.Spot.x &(spot &s OPTION 0 0)) 700.0)))))
+(defn test-the-menu-beside-everything []
+  (let [s (ready)] (do (menu-of! &s [] 1590.0 890.0) (settle! &s) (let [q (spot &s OPTION 1 0)] (and (> @(Sheet.Spot.h &q) 0.0) (< (+ @(Sheet.Spot.y &q) @(Sheet.Spot.h &q)) 900.0))))))
+(defn test-escape-closes-the-menu [] (let [s (ready)] (do (menu-of! &s [34] 800.0 400.0) (key! &s ESCAPE 0) (= (of &s menu) -1))))
+(defn test-rename-from-the-menu []
+  (let [s (ready)] (do (pick! &s "Westdonk") (fresh! &s) (right! &s "Westdonk") (line! &s "Rename") (key! &s A 2) (typed! &s "Dorp") (key! &s ENTER 0) (String.has &(serve! &s) "\"op\":\"name\",\"at\":34,\"name\":\"Dorp\""))))
+(defn test-make-a-prefab []
+  (let [s (ready)]
+    (do (both! &s "Westdonk" "Oostdonk") (right! &s "Westdonk") (line! &s "Make prefab…") (key! &s A 2) (typed! &s "Twee Heuvels") (key! &s ENTER 0)
+        (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"prefab\",\"at\":[34,37],\"path\":\"kist/twee_heuvels\"}]}\n"))))
+
+; --- the list of Add ------------------------------------------------------------
+
+(defn test-add-in-the-world-goes-by-the-pointer []
+  (let [s (ready)] (do (pick! &s "Westdonk") (fresh! &s) (wishes &s) (click! &s ADD 0 0) (typed! &s "dijk") (key! &s ENTER 0) (and (same (serve! &s) "") (String.has &(wishes &s) "{\"wish\":\"place\",\"kind\":\"dijk\",\"keys\":{}}")))))
+(defn test-the-key-of-add []
+  (let [s (ready)] (do (pick! &s "Westdonk") (Workshop.focus! &s NOTHING 0 0) (key! &s A 0) (= (of &s menu) MENU-ADD))))
+(defn test-add-a-model []
+  (let [s (ready)] (do (pick! &s "Huizen") (wishes &s) (click! &s ADD 0 0) (typed! &s "molen") (key! &s ENTER 0) (String.has &(wishes &s) "\"kind\":\"model\",\"keys\":{\"model\":\"molen\"}"))))
+(defn test-add-what-is-in-no-place []
+  (let [s (ready)] (do (pick! &s "Geritsel op de dijk") (click! &s ADD 0 0) (typed! &s "golf") (key! &s ENTER 0) (String.has &(serve! &s) "{\"op\":\"add\",\"in\":52,\"index\":1,\"text\":\"(golf)\"}"))))
+(defn test-only-what-may-stand-there []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s ADD 0 0) (Array.all (Screen.items &s) (fn [i] (not (String.is-in (Item.kind i) &[(t "golf") (t "groep") (t "level") (t "story") (t "rules")])))))))
+(defn test-a-search-of-add-without-a-find []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s ADD 0 0) (typed! &s "qqq") (let [none (shows &s "No results")] (do (key! &s ENTER 0) (and none (same (serve! &s) "")))))))
+(defn test-a-name-goes-before-a-group []
+  (let [s (ready)] (do (pick! &s "Westdonk") (click! &s ADD 0 0) (typed! &s "l") (let [k @(Array.nth &(Lists.lines-of &s) 0)] (String.at &(String.lower (Item.label (Array.nth (Screen.items &s) k))) 0 &(t "l"))))))
+
+; A friend takes away what stood before it, while the list hangs there.
+(defn test-the-list-of-add-goes-with-the-tree []
+  (let [s (ready) w (t "{\"ok\":true,\"rev\":300,\"thing\":{\"id\":60,\"kind\":\"level\",\"name\":\"stroe\",\"parts\":[{\"id\":54,\"kind\":\"rules\",\"parts\":[{\"id\":52,\"kind\":\"golven\",\"parts\":[{\"id\":7,\"kind\":\"golf\"}]}]}]}}")]
+    (do (pick! &s "Lichtjes boven het veen") (click! &s ADD 0 0) (typed! &s "golf") (Screen.ask! &s ASK-OPEN (t "veldtochten/wiron/stroe") (t "{}")) (told! &s (number-asked &s) &w)
+        (key! &s ENTER 0) (String.has &(serve! &s) "{\"op\":\"add\",\"in\":52,\"index\":1,"))))
+
+; --- a drag in the tree -----------------------------------------------------------
+
+(sig carry! (Fn [(Ref Screen) (Ptr Byte) (Ptr Byte) Float64] Unit))
+(defn carry! [s name onto part]
+  (let [tall (roomy! s) q (spot s ROW (row-with s (named s name)) 0) x (+ @(Sheet.Spot.x &q) 60.0) to (spot s ROW (row-with s (named s onto)) 0)]
+    (do (tick! s (+ (of s now) 1.0)) (press! s x (+ @(Sheet.Spot.y &q) 6.0) 0) (point! s x (+ @(Sheet.Spot.y &to) (* part @(Sheet.Spot.h &to)))))))
+(sig carried (Fn [(Ref Screen) (Ptr Byte) (Ptr Byte) Float64] (Array Byte)))
+(defn carried [s name onto part] (do (carry! s name onto part) (release! s (of s px) (of s py)) (serve! s)))
+(defn test-drag-into-a-folder []
+  (let [s (ready)] (do (pick! &s "Westdonk") (same (carried &s "Westdonk" "Huizen" 0.5) "{\"do\":\"change\",\"ops\":[{\"op\":\"move\",\"at\":34,\"in\":57,\"index\":5}]}\n"))))
+(defn test-drag-to-another-order []
+  (let [s (ready)] (do (pick! &s "Westdonk") (same (carried &s "Westdonk" "Noorddonk" 0.9) "{\"do\":\"change\",\"ops\":[{\"op\":\"move\",\"at\":34,\"in\":56,\"index\":2}]}\n"))))
+(defn test-drag-to-the-front []
+  (let [s (ready)] (do (pick! &s "Oostdonk") (same (carried &s "Oostdonk" "Westdonk" 0.1) "{\"do\":\"change\",\"ops\":[{\"op\":\"move\",\"at\":37,\"in\":56,\"index\":0}]}\n"))))
+(defn test-drag-to-its-own-place-asks-nothing []
+  (let [s (ready)] (do (pick! &s "Zuiddonk") (same (carried &s "Zuiddonk" "Westdonk" 0.9) ""))))
+(defn test-a-folder-does-not-go-into-itself []
+  (let [s (ready)] (do (pick! &s "Westdonk") (fresh! &s) (same (carried &s "Land" "Westdonk" 0.9) ""))))
+(defn test-a-hill-is-no-wave []
+  (let [s (ready)] (do (pick! &s "Geritsel op de dijk") (pick! &s "Westdonk") (fresh! &s) (carry! &s "Westdonk" "Geritsel op de dijk" 0.5) (let [dark (= (of &s drop-up) -1)] (do (release! &s 100.0 0.0) (and dark (same (serve! &s) "")))))))
+(defn test-escape-gives-up-the-drag []
+  (let [s (ready)] (do (pick! &s "Westdonk") (carry! &s "Westdonk" "Huizen" 0.5) (key! &s ESCAPE 0) (release! &s 100.0 0.0) (same (serve! &s) ""))))
+(defn test-drag-two []
+  (let [s (ready)] (do (both! &s "Westdonk" "Oostdonk") (same (carried &s "Westdonk" "Huizen" 0.5) "{\"do\":\"change\",\"ops\":[{\"op\":\"move\",\"at\":34,\"in\":57,\"index\":5},{\"op\":\"move\",\"at\":37,\"in\":57,\"index\":6}]}\n"))))
+; A friend takes it away while it is dragged.
+(defn test-a-drag-of-what-is-gone []
+  (let [s (ready) w (t "{\"ok\":true,\"rev\":300,\"thing\":{\"id\":60,\"kind\":\"level\",\"name\":\"stroe\",\"parts\":[{\"id\":59,\"kind\":\"place\"}]}}")]
+    (do (pick! &s "Westdonk") (carry! &s "Westdonk" "Huizen" 0.5) (Screen.ask! &s ASK-OPEN (t "veldtochten/wiron/stroe") (t "{}")) (told! &s (number-asked &s) &w)
+        (point! &s 100.0 300.0) (fresh! &s) (release! &s 100.0 300.0) (not (String.has &(serve! &s) "move")))))
+
+; --- files ------------------------------------------------------------------------
+
+(sig right-row! (Fn [(Ref Screen) (Ptr Byte)] Unit))
+(defn right-row! [s label]
+  (let [row -1] (do (fresh! s) (for [i 0 (Array.length (Screen.rows s))] (when (and (= row -1) (same (Tree.label s (Array.nth (Screen.rows s) i)) label)) (set! row i)))
+                    (let [q (spot s ROW row 0)] (press-right! s (+ @(Sheet.Spot.x &q) 60.0) (+ @(Sheet.Spot.y &q) 6.0))) ())))
+(defn test-a-new-level []
+  (let [s (ready)]
+    (do (right-row! &s "Home") (line! &s "New level…") (typed! &s "Mijn Dorp!") (let [path (shows &s "thuis/mijn_dorp")] (do (key! &s ENTER 0) (and path (String.at &(serve! &s) 0 &(t "{\"do\":\"change\",\"ops\":[{\"op\":\"file\",\"path\":\"thuis/mijn_dorp\",\"text\":\"(level mijn_dorp"))))))))
+(defn test-a-new-level-opens []
+  (let [s (ready)]
+    (do (right-row! &s "Home") (line! &s "New level…") (typed! &s "dorp") (key! &s ENTER 0) (told! &s (change-next! &s) &(t "{\"ok\":true,\"rev\":300,\"set\":300,\"ids\":[90]}")) (same @(Screen.opening &s) "thuis/dorp"))))
+(defn test-a-name-that-is-taken []
+  (let [s (ready)] (do (right-row! &s "Home") (line! &s "New level…") (typed! &s "proefbaan") (key! &s ENTER 0) (and (same (serve! &s) "") (shows &s "There is a proefbaan there already.")))))
+(defn test-a-name-without-letters []
+  (let [s (ready)] (do (right-row! &s "Home") (line! &s "New level…") (typed! &s "../..") (key! &s ENTER 0) (and (same (serve! &s) "") (= (of &s menu) MENU-NAME)))))
+(defn test-rename-a-file []
+  (let [s (ready)] (do (right-row! &s "Stroe") (line! &s "Rename…") (key! &s A 2) (typed! &s "terp") (key! &s ENTER 0) (String.has &(serve! &s) "{\"op\":\"rename\",\"path\":\"veldtochten/wiron/stroe\",\"to\":\"veldtochten/wiron/terp\"}"))))
+(defn test-duplicate-a-file []
+  (let [s (ready)] (do (right-row! &s "Stroe") (line! &s "Duplicate…") (key! &s ENTER 0) (String.has &(serve! &s) "{\"op\":\"copy\",\"path\":\"veldtochten/wiron/stroe\",\"to\":\"veldtochten/wiron/stroe2\"}"))))
+(defn test-delete-a-file []
+  (let [s (ready)] (do (right-row! &s "Stroe") (line! &s "Delete") (same (serve! &s) "{\"do\":\"change\",\"ops\":[{\"op\":\"unfile\",\"path\":\"veldtochten/wiron/stroe\"}]}\n"))))
+; The open file is gone: its id is nowhere, so another one opens. When it is only called
+; otherwise, its id is at the new path.
+(sig lost (Fn [(Ptr Byte)] Screen))
+(defn lost [found]
+  (let [s (ready)]
+    (do (Screen.ask! &s ASK-OPEN (t "veldtochten/wiron/stroe") (t "{}")) (told! &s (number-asked &s) &(t "{\"ok\":false,\"rev\":300,\"why\":\"there is no veldtochten/wiron/stroe\"}"))
+        (told! &s (number-asked &s) &(t found)) (fresh! &s) s)))
+(defn test-a-file-that-was-deleted []
+  (let [s (lost "{\"ok\":false,\"rev\":300,\"why\":\"there is no thing with the id 60\"}")] (and (shows &s "Stroe was deleted.") (not (same @(Screen.opening &s) "veldtochten/wiron/stroe")))))
+(defn test-a-file-that-was-renamed []
+  (let [s (lost "{\"ok\":true,\"rev\":300,\"thing\":{\"id\":60,\"at\":\"veldtochten/wiron/terp\",\"kind\":\"level\",\"name\":\"terp\",\"parts\":[]}}")] (and (same @(Screen.path &s) "veldtochten/wiron/terp") (String.has &(wishes &s) "{\"wish\":\"open\",\"path\":\"veldtochten/wiron/terp\"}"))))
+
+; --- over the world -----------------------------------------------------------------
+
+(defn test-the-buttons-over-the-world []
+  (let [s (ready)] (do (wishes &s) (click! &s MODE 1 0) (click! &s GRID 0 0) (settle! &s) (click! &s OPTION 2 0) (and (same (wishes &s) "{\"wish\":\"mode\",\"mode\":1}\n{\"wish\":\"grid\",\"metres\":0.25,\"degrees\":15.0}\n") (shows &s "Grid 0.25 m")))))
+(defn test-the-middle-is-told-once-and-when-it-changes []
+  (let [s (ready) first (wishes &s)] (do (fresh! &s) (let [same-again (wishes &s)] (do (Workshop.show-pane! &s TREE) (click! &s MODE 1 0) (Workshop.size! &s 1500.0 900.0) (fresh! &s) (and (String.has &first "\"wish\":\"middle\"") (and (not (String.has &same-again "middle")) (String.has &(wishes &s) "\"wish\":\"middle\""))))))))
+(defn test-a-note-about-bars []
+  (let [s (ready) w (t "{\"bars\":[3,5],\"parts\":[34,123456]}")]
+    (do (about! &s (Array.unsafe-raw &w) (Array.length &w)) (typed! &s "Zachter") (key! &s ENTER 2) (let [asked (serve! &s)] (and (String.has &asked "\"bars\":[3,5]") (String.has &asked "\"parts\":[\"Westdonk\"]"))))))
+(defn test-noise-about-nothing []
+  (let [s (ready)] (Array.all &["" "{" "{\"bars\":7}" "{\"strokes\":{}}" "[]" "7"] (fn [w] (let [b (t @w)] (not (about! &s (Array.unsafe-raw &b) (Array.length &b))))))))
+
+; --- many things -----------------------------------------------------------
+
+; 1,500 things in the open file, all unfolded. How long that takes: tests/werkplaats_scherm.gd.
+(defn many []
+  (let [w (t "{\"ok\":true,\"rev\":300,\"thing\":{\"id\":1,\"kind\":\"level\",\"name\":\"Veel\",\"parts\":[") s (ready)]
+    (do (for [i 0 50]
+          (do (when (> i 0) (set! w (str &w ","))) (set! w (str &w "{\"id\":" (+ 1000 (* i 30)) ",\"kind\":\"land\",\"name\":\"Land " i "\",\"parts\":["))
+              (for [j 1 30] (do (when (> j 1) (set! w (str &w ","))) (set! w (str &w "{\"id\":" (+ 1000 (+ (* i 30) j)) ",\"kind\":\"heuvel\",\"name\":\"Heuvel " i " " j "\",\"keys\":{\"at\":[1,0,2],\"radius\":12.5}}"))))
+              (set! w (str &w "]}"))))
+        (set! w (str &w "]}}"))
+        (Screen.open-file! &s (t "veldtochten/wiron/stroe")) (told! &s (of &s number) &w)
+        (for [i 0 (Array.length (Screen.things &s))] (Screen.choose! &s @(Read.Thing.id (Array.nth (Screen.things &s) i)) true))
+        s)))
+(defn test-many-things []
+  (let [s (many)]
+    (do (fresh! &s) (for [i 0 200] (wheel! &s 100.0 400.0 1.0)) (fresh! &s)
+        (and (>= (Array.length (Screen.rows &s)) 1500) (< (Array.length &(drawn &s)) 4000)))))

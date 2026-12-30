@@ -1,0 +1,49 @@
+; Random bars of music for the tests: every feature of the notation, in all kinds of nests. The same seed gives the same bars.
+(include "notatie.slarp")
+
+(defmodule Gooi
+  (private seed)
+  (def seed 1)
+  (sig begin (Fn [Int] Unit))
+  (defn begin [n] (set! seed n))
+  ; A whole number from 0 up to, not including, n.
+  (sig below (Fn [Int] Int))
+  (defn below [n] (do (set! seed (mod (+ (* seed 48271) 11) 2147483647)) (mod (/ seed 7) n)))
+  (sig word (Fn [] (Array Byte)))
+  (defn word []
+    (let [n (below 16)]
+      (cond (= n 0) (str "x") (= n 1) (str "X") (= n 2) (str "o'") (= n 3) (str "r") (= n 4) (str "#4") (= n 5) (str "b7-") (= n 6) (str "5+!")
+            (< n 10) (str "~") (str (+ 1 (below 12))))))
+  (sig modifiers (Fn [] (Array Byte)))
+  (defn modifiers []
+    (let [n (below 24)]
+      (cond (= n 0) (str "*" (+ 1 (below 4))) (= n 1) (str "@" (+ 1 (below 4))) (= n 2) (str "?") (= n 3) (str "?0." (below 10))
+            (= n 4) (str "(" (below 5) "," (+ 1 (below 8)) ")") (= n 5) (str "( 3 , 8," (below 8) ")") (= n 6) (str "@1.5") (= n 7) (str "@2?0.25")
+            (= n 8) (str "*2?") (= n 9) (str "*") [])))
+  (sig row (Fn [Int] (Array Byte)))
+  (defn row [deep]
+    (let [n (+ 1 (below 5)) out (the (Array Byte) [])]
+      (do (for [i 0 n]
+            (do (when (> i 0) (set! out (str &out (if (= (below 12) 0) "  " " "))))
+                (set! out (str &out &(step deep)))))
+          out)))
+  (sig step (Fn [Int] (Array Byte)))
+  (defn step [deep]
+    (let [n (below 12)]
+      (cond (= n 0) (str "_")
+            (or (= deep 0) (< n 8)) (str (word) (modifiers))
+            (= n 8) (str "[" (row (- deep 1)) "]" (modifiers))
+            (= n 9) (str "[" (row (- deep 1)) "," (row (- deep 1)) "]" (modifiers))
+            (= n 10) (str "<" (row (- deep 1)) ">" (modifiers))
+            (str "[" (word) "," (word) "," (word) "]"))))
+  ; One to three bars.
+  (sig text (Fn [] (Array Byte)))
+  (defn text []
+    (let [n (below 6) out (row 2)] (do (for [i 0 (if (> n 3) (- n 3) 0)] (set! out (str &out " | " (row 2)))) out)))
+  ; A text with something wrong in it, most of the time.
+  (sig broken (Fn [] (Array Byte)))
+  (defn broken []
+    (let [s (text) at (below (+ (Array.length &s) 1)) n (below 11)]
+      (str (String.slice &s 0 at)
+           (cond (= n 0) "[" (= n 1) "]" (= n 2) "<" (= n 3) ">" (= n 4) "," (= n 5) "(" (= n 6) ")" (= n 7) "(3" (= n 8) "?" (= n 9) " ° *" "|")
+           (String.slice &s (if (= (below 2) 0) at (Int.min (+ at 1) (Array.length &s))) (Array.length &s))))))

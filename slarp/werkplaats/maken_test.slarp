@@ -1,0 +1,115 @@
+; The ops that make more of what there is, and to do again what was taken back.
+(include "oefenwereld.slarp")
+(use Lezer Document)
+
+(defn whole [d] (Array.reduce &(Array.range 0 (Array.length (Doc.files d))) (str "") (fn [all f] (if (is-full d @f) (str &all "\n=" (File.path (file-at d @f)) "\n" (text-at d @f)) all))))
+; Does this op leave this text in a file? An undo brings back every byte, a redo does it again.
+(defmacro leaves [op path want] `(leaves-of &(str %op) %path &(quotes %want)))
+(defn leaves-of [op path want]
+  (let [d (world) before (whole &d)]
+    (all (does! d op) (expect (String.has &(page &d path) want) (page &d path)) (says! d "tim" "{'do':'look'}" "'problems':[]")
+      (let [after (whole &d)]
+        (all (is-ok (ask! d "tim" "{'do':'undo'}")) (same-text (whole &d) @&before) (is-ok (ask! d "tim" "{'do':'redo'}")) (same-text (whole &d) after) (is-ok (ask! d "tim" "{'do':'undo'}")) (same-text (whole &d) before))))))
+(defmacro refused [ops why] `(let [d (world)] (refuses! d &(str "{'do':'change','ops':[" %ops "]}") %why)))
+
+; --- copy -------------------------------------------------------------------
+
+(defn test-copy-beside []
+  (leaves (str "{'op':'copy','at':" (at-land "Westdonk") "}") "veldtochten/wiron/stroe"
+    "(heuvel 'Westdonk'  at [-46 0 -9]  radius 12.5  height 1.7)   ; the old one
+      (heuvel 'Westdonk2'  at [-46 0 -9]  radius 12.5  height 1.7)
+      ; low ones"))
+(defn test-copy-all-in-it [] (leaves "{'op':'copy','at':'veldtochten/wiron/stroe:rules/golven/Geritsel op de dijk'}" "veldtochten/wiron/stroe" "(golf 'Geritsel op de dijk2'  hp_scale 1.4)"))
+(defn test-copy-lines [] (leaves (str "{'op':'copy','at':" (at-land "heuvel.3") ",'in':'veldtochten/wiron/stroe:place','index':0}") "veldtochten/wiron/stroe" "(place
+    (heuvel  at [2 0 2]
+             radius   6.0  ; wide enough
+             height 3)"))
+(defn test-copy-to-file []
+  (all (refused "{'op':'copy','at':'kist/yard:Bij de deur','in':'kist/hamlet'}" "strength takes a number, not strength") (leaves "{'op':'copy','at':'kist/yard:lamp.2','in':'kist/hamlet'}" "kist/hamlet" "strength light)
+  (lamp                at [-5 0 8]))")))
+(defn test-copy-refused []
+  (all (refused "{'op':'copy','at':'kist/yard'}" "that is a whole file") (refused (str "{'op':'copy','at':" (at-land "Westdonk") ",'in':'veldtochten/wiron/stroe:rules'}") "a heuvel cannot stand in a rules") (refused "{'op':'copy','at':'veldtochten/wiron/stroe:place/Buurt','in':'kist/yard'}" "would hold itself")))
+(defn test-copy-file [] (leaves "{'op':'copy','path':'kist/yard','to':'erven/erf'}" "erven/erf" "; A yard by the dike.
+(prefab erf [strength 3.0]"))
+(defn test-copy-file-refused [] (all (refused "{'op':'copy','path':'kist/yard','to':'kist/hamlet'}" "there is a file") (refused "{'op':'copy','path':'kist/yard','to':'ver/hamlet'}" "is called hamlet already") (refused "{'op':'copy','path':'soorten','to':'x'}" "not for this") (refused "{'op':'copy','path':'kist/yard','to':'../x'}" "that is no path")))
+(defn test-paste []
+  (leaves (str "{'op':'paste','in':'veldtochten/wiron/stroe:place/Land','index':1,'text':'(heuvel \\'Westdonk\\' ; high\\n   radius 4) (dijk) ; x\\n (heuvel \\'Westdonk\\')'}") "veldtochten/wiron/stroe" "   ; the old one
+      (heuvel 'Westdonk2' ; high
+         radius 4)
+      (dijk)
+      (heuvel 'Westdonk3')
+      ; low ones"))
+(defn test-paste-refused [] (all (refused "{'op':'paste','in':'veldtochten/wiron/stroe:place','text':'(heuvel'}" "in the text, line 1") (refused "{'op':'paste','in':'veldtochten/wiron/stroe:place','text':' ; x'}" "there is no thing in that text") (refused "{'op':'paste','in':'veldtochten/wiron/stroe:rules','text':'(golven) (heuvel)'}" "a heuvel cannot stand in a rules")))
+(defn test-loose-text [] (let [d (world)] (says! d "tim" &(str "{'do':'text','loose':true,'at':" (at-land "heuvel.3") "}") "'text':'(heuvel  at [2 0 2]\\n         radius   6.0  ; wide enough\\n         height 3)'")))
+
+; --- group ------------------------------------------------------------------
+
+(defn test-group []
+  (leaves (str "{'op':'group','at':[" (at-land "dijk") "," (at-land "Westdonk") "],'name':'Oud'}") "veldtochten/wiron/stroe"
+    "(map 'Land'
+      (map 'Oud'
+        (heuvel 'Westdonk'  at [-46 0 -9]  radius 12.5  height 1.7)   ; the old one
+        (dijk  way [[0 0 0] [10 0 0]]  crest 4))
+      ; low ones
+      (heuvel  at [1 0 1]"))
+(defn test-group-kind [] (leaves "{'op':'group','at':['veldtochten/wiron/stroe:place/Buurt'],'kind':'part'}" "veldtochten/wiron/stroe" "    (part
+      (hamlet 'Buurt'  at [100 0 0]))"))
+(defn test-group-refused []
+  (all (refused "{'op':'group','at':[]}" "say of which things") (refused (str "{'op':'group','at':[" (at-land "Westdonk") ",'veldtochten/wiron/stroe:place/Buurt']}") "do not all stand in the same thing") (refused "{'op':'group','at':['kist/yard']}" "that is a whole file")
+    (refused (str "{'op':'group','at':[" (at-land "dijk") "],'name':'Westdonk'}") "that name is taken") (refused (str "{'op':'group','at':[" (at-land "dijk") "],'kind':'berg'}") "there is no kind berg") (refused (str "{'op':'group','at':[" (at-land "dijk") "],'kind':'yard'}") "nothing can stand in a yard")))
+
+; --- prefab -----------------------------------------------------------------
+
+(defn test-prefab []
+  (leaves (str "{'op':'prefab','path':'kist/duo','at':[" (at-land "heuvel.2") "," (at-land "heuvel.3") "]}") "kist/duo"
+    "(prefab duo
+  (heuvel  at [-0.5 0 -0.5]  radius 5)
+  (heuvel  at [0.5 0 0.5]
+           radius   6.0  ; wide enough
+           height 3))
+"))
+(defn test-prefab-use [] (leaves (str "{'op':'prefab','path':'kist/duo','at':[" (at-land "heuvel.2") "," (at-land "heuvel.3") "]}") "veldtochten/wiron/stroe" "      (duo  at [1.5 0 1.5])
+      ; low ones
+      (dijk "))
+(defn test-prefab-of-numbers [] (all (leaves "{'op':'prefab','path':'kist/deurlamp','at':['kist/yard:Bij de deur']}" "kist/deurlamp" "(prefab deurlamp [strength 3.0]
+  (lamp 'Bij de deur'  strength strength))")
+  (leaves "{'op':'prefab','path':'kist/deurlamp','at':['kist/yard:Bij de deur']}" "kist/yard" "(deurlamp  at [5 0 8]  strength strength)")))
+(defn test-prefab-refused []
+  (all (refused "{'op':'prefab','path':'kist/yard','at':['veldtochten/wiron/stroe:place/Buurt']}" "there is a file kist/yard already") (refused "{'op':'prefab','path':'ver/yard','at':['veldtochten/wiron/stroe:place/Buurt']}" "is called yard already") (refused "{'op':'prefab','path':'ver/lamp','at':['veldtochten/wiron/stroe:place/Buurt']}" "there is a kind called lamp")
+    (refused "{'op':'prefab','path':'../x','at':['veldtochten/wiron/stroe:place/Buurt']}" "that is no path") (refused "{'op':'prefab','path':'kist/far','at':['kist/hamlet:yard.2']}" "hangs on a number") (refused "{'op':'prefab','path':'kist/x','at':[]}" "say of which things")))
+
+; --- rename -----------------------------------------------------------------
+
+(defn test-rename [] (all (leaves "{'op':'rename','path':'kist/yard','to':'erven/erf'}" "erven/erf" "(prefab erf [strength 3.0]") (leaves "{'op':'rename','path':'kist/yard','to':'erven/erf'}" "kist/hamlet" "(erf  at [0 0 0])\n  (erf  at [far 0 10]")))
+(defn test-rename-track [] (leaves "{'op':'rename','path':'stukken/windeken','to':'stukken/wind'}" "veldtochten/wiron/stroe" "(muziek  track wind)"))
+(defn test-rename-folder [] (leaves "{'op':'rename','path':'kist/yard','to':'erven/yard'}" "kist/hamlet" "(yard  at [0 0 0])"))
+(defn test-rename-keeps []
+  (let [d (world)]
+    (all (is-ok (ask! d "tim" "{'do':'note','at':'kist/yard:Bij de deur','text':'Dark.'}")) (does! d "{'op':'rename','path':'kist/yard','to':'erven/erf'}") (says! d "tim" "{'do':'notes'}" "'at':'erven/erf:Bij de deur'") (String.is &(page &d "kist/yard") "")
+      ; What somebody else does in it, and with it, stays when the old name comes back.
+      (is-ok (ask! d "claude" "{'do':'change','ops':[{'op':'add','in':'veldtochten/wiron/stroe:place','text':'(erf)'},{'op':'set','at':'erven/erf:Bij de deur','key':'yaw','value':5}]}"))
+        (is-ok (ask! d "tim" "{'do':'undo'}")) (String.has &(page &d "kist/yard") "strength strength yaw 5") (String.has &(stroe &d) "(yard))") (says! d "tim" "{'do':'look'}" "'problems':[]"))))
+(defn test-rename-refused []
+  (all (refused "{'op':'rename','path':'kist/yard','to':'kist/hamlet'}" "there is a file kist/hamlet already") (refused "{'op':'rename','path':'kist/yard','to':'ver/hamlet'}" "hamlet") (refused "{'op':'rename','path':'kist/yard','to':'kist/lamp'}" "lamp") (refused "{'op':'rename','path':'kist/yard','to':'Kist'}" "that is no path")
+    (refused "{'op':'rename','path':'soorten','to':'x'}" "the kinds do not change here") (refused "{'op':'rename','path':'kist/yard','to':'notities'}" "that file is not for this") (refused "{'op':'rename','path':'niets','to':'x'}" "there is no file niets") (refused "{'op':'rename','path':'kist/yard','to':'kist/12'}" "has a word as its name")))
+; A number of a definition can be what calls it: then that has to change by hand.
+(defn test-rename-by-number []
+  (let [d (world)]
+    (all (does! d "{'op':'file','path':'kist/zaal','text':'(prefab zaal [lied windeken]\\n  (part (huis  stuk lied)))'}") (refuses! d "{'do':'change','ops':[{'op':'rename','path':'stukken/windeken','to':'stukken/wind'}]}" "windeken is a number of the definition that kist/zaal:part/huis stands in"))))
+
+; --- to do again ------------------------------------------------------------
+
+(defn radius [n] (str "{'op':'set','at':" (at-land "Westdonk") ",'key':'radius','value':" n "}"))
+(defn has-radius [d n] (String.has &(stroe d) &(str "at [-46 0 -9]  radius " n " ")))
+(defn test-back-and-forth []
+  (let [d (world) undo "{'do':'undo'}" redo "{'do':'redo'}"]
+    (all (does! d (radius "20")) (does! d (radius "21")) (does! d (radius "22")) (is-ok (ask! d "tim" undo)) (is-ok (ask! d "tim" undo)) (has-radius &d "20") (is-ok (ask! d "tim" redo)) (has-radius &d "21") (is-ok (ask! d "tim" undo)) (has-radius &d "20")
+      (is-ok (ask! d "tim" undo)) (has-radius &d "12.5") (is-ok (ask! d "tim" redo)) (is-ok (ask! d "tim" redo)) (is-ok (ask! d "tim" redo)) (has-radius &d "22") (refuses! d redo "you have nothing to do again") (is-ok (ask! d "tim" undo)) (has-radius &d "21"))))
+(defn test-redo-after-change [] (let [d (world)] (all (does! d (radius "20")) (is-ok (ask! d "tim" "{'do':'undo'}")) (does! d (radius "30")) (refuses! d "{'do':'redo'}" "you have nothing to do again") (is-ok (ask! d "tim" "{'do':'undo'}")) (is-ok (ask! d "tim" "{'do':'redo'}")) (has-radius &d "30") (refuses! d "{'do':'redo'}" "nothing to do again"))))
+(defn test-redo-of-others []
+  (let [d (world)]
+    (all (does! d (radius "20")) (is-ok (ask! d "tim" "{'do':'undo'}")) (says! d "claude" "{'do':'redo'}" "nothing to do again") (is-ok (ask! d "claude" &(str "{'do':'change','ops':[" (radius "40") "]}"))) (refuses! d "{'do':'redo'}" "was changed since by claude, in change 3") (has-radius &d "40"))))
+; Takes back a redo by its number: then the first undo stands again.
+(defn test-undo-of-redo []
+  (let [d (world)]
+    (all (does! d (radius "20")) (is-ok (ask! d "tim" "{'do':'undo'}")) (is-ok (ask! d "tim" "{'do':'redo'}")) (is-ok (ask! d "tim" "{'do':'undo','set':3}")) (has-radius &d "12.5") (refuses! d "{'do':'undo'}" "you have no change to take back") (is-ok (ask! d "tim" "{'do':'redo'}")) (has-radius &d "20"))))

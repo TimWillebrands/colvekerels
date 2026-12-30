@@ -15,6 +15,7 @@ extends Marker3D
 ## far_end() for the second end. The game shows the piece itself; the editor
 ## shows `editor_model`, or the model of this kind's name from modellen/.
 
+const Kit = preload("res://bouwdoos/kit.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 
 const GROUP := &"bouwwerk"
@@ -61,7 +62,7 @@ func far_end() -> Variant:
 
 ## The piece's model at each end and a line between them, in the editor only.
 func _refresh() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree():
+	if not Kit.is_edited() or not is_inside_tree():
 		return
 	for child in get_children(true):
 		if child.has_meta(PREVIEW_MARK):

@@ -1,0 +1,229 @@
+; The document through its requests, as docs/werkplaats.md says them.
+(include "oefenwereld.slarp")
+(use Lezer Document)
+
+(defn swapped [text from to] (String.replace &text &(str from) &(str to)))
+; Does this op make of Stroe what these two texts say? And does an undo bring back every byte?
+(defmacro makes [op from to] `(makes-of &(str %op) %from %to))
+(defn makes-of [op from to]
+  (let [d (world) before (stroe &d) want (swapped (stroe &d) from to)]
+    (all (does! d op) (same-text (stroe &d) want) (is-ok (ask! d "tim" "{'do':'undo'}")) (same-text (stroe &d) before))))
+(defn set-of [name key value] (str "{'op':'set','at':" (at-land name) ",'key':'" key "','value':" value "}"))
+
+; --- looking ----------------------------------------------------------------
+
+(defn test-all-is-well [] (let [d (world)] (says! d "tim" "{'do':'look'}" "'broken':[],'problems':[]")))
+(defn test-files [] (let [d (world)] (says! d "tim" "{'do':'look'}" "{'path':'kist/yard','kind':'prefab','name':'yard'}")))
+(defn test-bytes-stay [] (let [d (world)] (do (ask! d "tim" "{'do':'look'}") (all (same-text (stroe &d) (stroe-text)) (same-text (page &d "soorten") (kinds-text))))))
+(defn test-look [] (let [d (world)] (says! d "tim" &(str "{'do':'look','at':" (at-land "Westdonk") "}") "'kind':'heuvel','name':'Westdonk','at':'veldtochten/wiron/stroe:place/Land/Westdonk','keys':{'at':[-46,0,-9],'radius':12.5,'height':1.7},'parts':[]}")))
+(defn test-look-deep [] (let [d (world)] (says! d "tim" "{'do':'look','at':'veldtochten/wiron/stroe:place','deep':1}" "'name':'Land','at':'veldtochten/wiron/stroe:place/Land','keys':{},'parts':[],'more':4}")))
+(defn test-address-by-number [] (let [d (world)] (says! d "tim" &(str "{'do':'look','at':" (at-land "heuvel.3") ",'deep':0}") "'radius':6.0")))
+(defn test-id-is-address [] (let [d (world)] (says! d "tim" "{'do':'look','at':1}" "'at':'kist/hamlet'")))
+(defn test-text [] (let [d (world)] (says! d "tim" &(str "{'do':'text','at':" (at-land "heuvel.2") "}") "{'ok':true,'rev':0,'text':'(heuvel  at [1 0 1]  radius 5)','from':")))
+(defn test-text-of-file [] (let [d (world)] (says! d "tim" "{'do':'text','at':'kist/hamlet'}" "'text':'(prefab hamlet [light 4.0  far 40]")))
+(defn test-kinds [] (let [d (world)] (says! d "tim" "{'do':'kinds','kind':'dijk'}" "[{'kind':'dijk','group':'grond','in':['place','folder'],'line':true,'fields':[{'sort':'number','name':'crest','default':5.0,'from':0.5,'to':40.0},{'sort':'choice','name':'meets','default':'highest','of':['add','highest','level']}]}]")))
+(defn test-prefab-is-kind [] (let [d (world)] (says! d "tim" "{'do':'kinds','kind':'hamlet'}" "[{'kind':'hamlet','group':'prefab','path':'kist/hamlet','fields':[{'sort':'number','name':'light','default':4.0},{'sort':'number','name':'far','default':40}]}]")))
+(defn test-uses [] (let [d (world)] (says! d "tim" "{'do':'uses','of':'windeken'}" "'at':'veldtochten/wiron/stroe:rules/muziek','key':'track'}]")))
+(defn test-uses-kind [] (let [d (world)] (says! d "tim" "{'do':'uses','of':'yard'}" "'at':'kist/hamlet:yard.1'},")))
+
+; A prefab in a prefab, with a number passed on twice, and a place that is a number.
+(defn test-made []
+  (let [d (world) text (ask! d "tim" "{'do':'made','at':'veldtochten/wiron/stroe:place/Buurt'}")]
+    (expect (all (String.has &text &(quotes "'keys':{'at':[40,0,10],'yaw':90,'strength':4.0},'parts':[{'id':")) (String.has &text &(quotes "'name':'Bij de deur','at':'kist/yard:Bij de deur','keys':{'at':[5,0,8],'strength':4.0}"))
+                 (String.has &text &(quotes "'name':'Bij de deur','at':'kist/yard:Bij de deur','keys':{'at':[5,0,8],'strength':3.0}"))) text)))
+
+; --- changing ---------------------------------------------------------------
+
+(defn test-set [] (makes (set-of "Westdonk" "radius" "13.25") "radius 12.5" "radius 13.25"))
+(defn test-set-in-lines [] (makes (set-of "heuvel.3" "radius" "7") "radius   6.0  ;" "radius   7  ;"))
+(defn test-set-new [] (makes (set-of "Westdonk" "firm" "true") "height 1.7)" "height 1.7 firm true)"))
+(defn test-set-choice [] (makes (set-of "dijk" "meets" "'add'") "crest 4)" "crest 4 meets add)"))
+(defn test-set-list [] (makes (set-of "dijk" "way" "[[0,0,0],[5.5,0,0]]") "[10 0 0]]" "[5.5 0 0]]"))
+(defn test-null-is-default [] (makes (set-of "Westdonk" "radius" "null") "  radius 12.5" ""))
+(defn test-default-is-not-written [] (makes (set-of "Westdonk" "radius" "10") "  radius 12.5" ""))
+(defn test-key-with-line-goes [] (makes (set-of "heuvel.3" "height" "null") "wide enough\n               height 3" "wide enough\n"))
+(defn test-key-with-remark-goes [] (makes (set-of "heuvel.3" "radius" "null") "\n               radius   6.0  ; wide enough" ""))
+(defn test-same-value [] (let [d (world)] (all (does! d (set-of "heuvel.3" "radius" "6")) (same-text (stroe &d) (stroe-text)))))
+(defn test-text-value [] (let [d (world)] (all (does! d "{'op':'set','at':'kist/yard:Bij de deur','key':'label','value':'a \\'b\\'\\n\\ud83d\\ude00'}") (String.has &(page &d "kist/yard") "strength strength label \"a \\\"b\\\"\\n😀\")"))))
+(defn test-word-of-prefab [] (let [d (world)] (all (does! d "{'op':'set','at':'kist/yard:lamp.2','key':'strength','value':'strength'}") (String.has &(page &d "kist/yard") "(lamp                at [-5 0 8] strength strength))"))))
+(defn test-name [] (makes (str "{'op':'name','at':" (at-land "Westdonk") ",'name':'Oostdonk'}") "\"Westdonk\"" "\"Oostdonk\""))
+(defn test-name-new [] (makes (str "{'op':'name','at':" (at-land "heuvel.2") ",'name':'Laag'}") "(heuvel  at [1" "(heuvel \"Laag\"  at [1"))
+(defn test-name-away [] (makes (str "{'op':'name','at':" (at-land "Westdonk") ",'name':''}") "heuvel \"Westdonk\"" "heuvel"))
+(defn test-add [] (makes "{'op':'add','in':'veldtochten/wiron/stroe:place/Land','text':'(heuvel \\'Nieuw\\'  at [9 0 9])'}" "crest 4))" "crest 4)\n      (heuvel \"Nieuw\"  at [9 0 9]))"))
+(defn test-add-at-index [] (makes "{'op':'add','in':'veldtochten/wiron/stroe:place/Land','index':1,'text':'; mine\\n(heuvel) ; so'}" "; the old one\n" "; the old one\n      ; mine\n      (heuvel) ; so\n"))
+(defn test-add-in-front [] (makes "{'op':'add','in':'veldtochten/wiron/stroe:rules','index':0,'text':'(golven)'}" "; the modules\n" "; the modules\n    (golven)\n"))
+(defn test-add-in-empty [] (let [d (world)] (all (does! d "{'op':'add','in':'veldtochten/wiron/stroe:place','text':'(map \\'Lucht\\')'}") (does! d "{'op':'add','in':'veldtochten/wiron/stroe:place/Lucht','text':'(part) ; one'}") (String.has &(stroe &d) "    (map \"Lucht\"\n      (part) ; one\n    )))"))))
+(defn test-remove [] (makes (str "{'op':'remove','at':" (at-land "Westdonk") "}") "\n      (heuvel \"Westdonk\"  at [-46 0 -9]  radius 12.5  height 1.7)   ; the old one" ""))
+(defn test-remove-after-comment [] (makes (str "{'op':'remove','at':" (at-land "heuvel.2") "}") "\n      (heuvel  at [1 0 1]  radius 5)" ""))
+(defn test-move-text []
+  (let [d (world)]
+    (all (does! d (str "{'op':'move','at':" (at-land "heuvel.3") ",'in':'veldtochten/wiron/stroe:place'}"))
+      (String.has &(stroe &d) "at [100 0 0])\n    (heuvel  at [2 0 2]\n             radius   6.0  ; wide enough\n             height 3)))")
+        (is-ok (ask! d "tim" "{'do':'undo'}")) (same-text (stroe &d) (stroe-text)))))
+; To another file: the id goes along.
+(defn test-move-to-file []
+  (let [d (world) id @(Thing.id (thing (sheet-at &d (find-file &d &(str "kist/yard"))) 4))]
+    (all (does! d (str "{'op':'move','at':" id ",'in':'kist/hamlet','index':1}"))
+      (says! d "tim" &(str "{'do':'look','at':" id "}") "'at':'kist/hamlet:lamp'") (is-ok (ask! d "tim" "{'do':'undo'}")) (same-text (page &d "kist/yard") (yard-text)) (same-text (page &d "kist/hamlet") (hamlet-text)))))
+(defn test-file []
+  (let [d (world)]
+    (all (does! d "{'op':'file','path':'kist/hut','text':'(prefab hut [] (yard))\\n'},{'op':'add','in':'veldtochten/wiron/stroe:place','text':'(hut)'}")
+      (same-text (Wijzigen.page-text &d &(str "kist/hut")) (str "(prefab hut [] (yard))\n"))
+        (is-ok (ask! d "tim" "{'do':'undo'}")) (= (Array.length &(page &d "kist/hut")) 0) (same-text (stroe &d) (stroe-text)))))
+(defn test-unfile [] (let [d (world)] (all (does! d "{'op':'set','at':'veldtochten/wiron/stroe:rules/muziek','key':'track','value':null},{'op':'unfile','path':'stukken/windeken'}") (String.is &(String.join &(Wijzigen.dirty-files &d) " ") "stukken/windeken veldtochten/wiron/stroe"))))
+(defn test-made-ids [] (let [d (world) next @(Doc.next &d)] (says! d "tim" "{'do':'change','ops':[{'op':'add','in':'kist/yard','text':'(map (part))'},{'op':'add','in':'kist/yard','text':'(part)'}]}" &(str "'set':1,'ids':[" next "," (+ next 2) "]"))))
+
+; --- refusing ---------------------------------------------------------------
+
+(defmacro refused [ops why] `(refused-ops &(str %ops) %why))
+(defn refused-ops [ops why] (let [d (world)] (refuses! d &(str "{'do':'change','ops':[" ops "]}") why)))
+(defn add-text [text] (str "{'op':'add','in':'veldtochten/wiron/stroe:place/Land','text':'" text "'}"))
+(defn test-no-kind [] (refused (add-text "(berg)") "there is no kind berg"))
+(defn test-no-key [] (all (refused (set-of "Westdonk" "wide" "1") "a heuvel has no wide") (refused (add-text "(heuvel wide 1)") "a heuvel has no wide")))
+(defn test-out-of-range [] (all (refused (set-of "Westdonk" "radius" "321") "radius cannot be 321: it goes from 2.0 to 320.0") (refused (set-of "Westdonk" "radius" "1.99") "goes from 2.0") (refused (set-of "Westdonk" "radius" "1e999") "radius takes a number")))
+(defn test-wrong-sort []
+  (all (refused (set-of "Westdonk" "radius" "'wide'") "radius takes a number, not wide") (refused (set-of "Westdonk" "radius" "[1]") "takes a number") (refused (set-of "Westdonk" "firm" "1") "firm takes true or false")
+    (refused (set-of "dijk" "meets" "'under'") "meets takes one of add, highest, level, not under") (refused (set-of "Westdonk" "at" "[1,2]") "at takes [x y z]") (refused (set-of "Westdonk" "radius" "{'a':1}") "radius cannot be") (refused (set-of "dijk" "way" "[[1,2]]") "way takes points of [x y z]")))
+(defn test-no-line [] (refused (set-of "Westdonk" "way" "[[1,2,3]]") "a heuvel has no way"))
+(defn test-name-taken [] (all (refused (str "{'op':'name','at':" (at-land "heuvel.2") ",'name':'Westdonk'}") "that name is taken: Westdonk") (refused (add-text "(part \\'Westdonk\\')") "that name is taken")))
+(defn test-name-as-address [] (all (refused (str "{'op':'name','at':" (at-land "heuvel.2") ",'name':'a/b'}") "a name has no /") (refused (str "{'op':'name','at':" (at-land "heuvel.2") ",'name':'heuvel.3'}") "how a thing without a name is called")))
+(defn test-no-such-word [] (all (refused "{'op':'set','at':'veldtochten/wiron/stroe:rules/muziek','key':'track','value':'polka'}" "there is no track called polka") (refused (add-text "(model model kerk)") "there is no model called kerk")))
+(defn test-in-itself [] (all (refused "{'op':'add','in':'kist/yard','text':'(yard)'}" "yard would hold itself") (refused "{'op':'add','in':'kist/yard','text':'(map (hamlet))'}" "yard would hold itself")))
+(defn test-file-in-itself [] (refused "{'op':'file','path':'kist/lus','text':'(prefab lus [] (lus))'}" "lus would hold itself"))
+(defn test-moved-into-itself [] (all (refused "{'op':'move','at':'veldtochten/wiron/stroe:place','in':'veldtochten/wiron/stroe:place/Land'}" "a thing cannot stand in itself") (refused "{'op':'move','at':'veldtochten/wiron/stroe:place/Buurt','in':'kist/yard'}" "yard would hold itself")))
+(defn test-in-use [] (all (refused "{'op':'unfile','path':'kist/yard'}" "yard is used by kist/hamlet:yard.1") (refused "{'op':'unfile','path':'stukken/windeken'}" "windeken is used by veldtochten/wiron/stroe:rules/muziek")))
+(defn test-number-in-use [] (refused "{'op':'file','path':'kist/yard','text':'(prefab yard [])'}" "a yard has no strength"))
+(defn test-wrong-place [] (all (refused "{'op':'add','in':'veldtochten/wiron/stroe:rules','text':'(heuvel)'}" "a heuvel cannot stand in a rules, only in place, map") (refused "{'op':'add','in':'veldtochten/wiron/stroe:place/Buurt','text':'(part)'}" "nothing can stand in a hamlet")))
+(defn test-pose [] (refused (str (set-of "Westdonk" "yaw" "3") "," (set-of "Westdonk" "turn" "[1,2,3]")) "op 2: a thing has yaw or turn, not both"))
+(defn test-all-or-nothing [] (refused (str (set-of "Westdonk" "radius" "20") ",{'op':'remove','at':'kist/hamlet:yard.1'},{'op':'dig'}") "op 3: there is no op dig"))
+(defn test-definition-stays [] (all (refused "{'op':'remove','at':'kist/yard'}" "take it away with the op unfile") (refused "{'op':'name','at':'kist/yard','name':'erf'}" "yard is used by") (refused "{'op':'file','path':'kist/tweede','text':'(prefab yard [])'}" "kist/yard is called yard already")))
+(defn test-kind-taken [] (refused "{'op':'file','path':'kist/lamp','text':'(prefab lamp [])'}" "there is a kind called lamp"))
+(defn test-lists-stay [] (all (refused "{'op':'set','at':'soorten:dijk','key':'group','value':'x'}" "the kinds do not change here") (refused "{'op':'file','path':'notities','text':'x'}" "that file is not for this")))
+(defn test-old-revision []
+  (let [d (world)]
+    (all (does! d (set-of "Westdonk" "radius" "20"))
+      (refuses! d &(str "{'do':'change','on':0,'ops':[" (set-of "Westdonk" "radius" "30") "]}") "this is newer than revision 0: it was changed by tim, in change 1. Look again")
+        (refuses! d "{'do':'change','on':0,'ops':[{'op':'remove','at':'veldtochten/wiron/stroe:place'}]}" "newer than revision 0")
+          (says! d "claude" &(str "{'do':'change','on':0,'ops':[" (set-of "Westdonk" "height" "3") "]}") "'set':2") (says! d "claude" &(str "{'do':'change','on':1,'ops':[" (set-of "Westdonk" "radius" "30") "]}") "'set':3"))))
+(defn test-no-revision [] (refused "{'op':'remove','at':999}" "there is no thing with the id 999"))
+(defn test-future-revision [] (let [d (world)] (refuses! d &(str "{'do':'change','on':5,'ops':[" (set-of "Westdonk" "radius" "30") "]}") "there is no such revision")))
+
+; --- taking back ------------------------------------------------------------
+
+(defn test-undo-one []
+  (let [d (world)]
+    (all (does! d (set-of "Westdonk" "radius" "20")) (does! d (set-of "Westdonk" "height" "9")) (says! d "tim" "{'do':'undo','set':1}" "'set':3") (same-text (stroe &d) (swapped (stroe-text) "height 1.7" "height 9")) (refuses! d "{'do':'undo','set':1}" "that was taken back already, in change 3"))))
+; Tim's own last change, and then the one before it; an undo of the undo brings it back.
+(defn test-undo-own []
+  (let [d (world)]
+    (all (does! d (set-of "Westdonk" "radius" "20")) (does! d (set-of "Westdonk" "radius" "21"))
+      (is-ok (ask! d "claude" &(str "{'do':'change','ops':[" (set-of "Westdonk" "height" "9") "]}")))
+        (is-ok (ask! d "tim" "{'do':'undo'}")) (String.has &(stroe &d) "radius 20  height 9") (is-ok (ask! d "tim" "{'do':'undo'}")) (String.has &(stroe &d) "radius 12.5  height 9")
+          (refuses! d "{'do':'undo'}" "you have no change to take back") (is-ok (ask! d "tim" "{'do':'undo','set':5}")) (String.has &(stroe &d) "radius 20  height 9"))))
+(defn test-undo-changed-since []
+  (let [d (world)]
+    (all (does! d (set-of "Westdonk" "radius" "20")) (is-ok (ask! d "claude" &(str "{'do':'change','ops':[" (set-of "Westdonk" "radius" "30") "]}")))
+      (refuses! d "{'do':'undo','set':1}" "radius of veldtochten/wiron/stroe:place/Land/Westdonk was changed since by claude, in change 2")
+        ; When claude takes that back, there is nothing in the way.
+        (is-ok (ask! d "claude" "{'do':'undo'}")) (is-ok (ask! d "tim" "{'do':'undo'}")) (same-text (stroe &d) (stroe-text)))))
+(defn test-undo-add-changed-since []
+  (let [d (world)]
+    (all (does! d (add-text "(map \\'Nieuw\\' (heuvel \\'Top\\'))")) (is-ok (ask! d "claude" &(str "{'do':'change','ops':[" (set-of "Nieuw/Top" "radius" "30") "]}"))) (refuses! d "{'do':'undo','set':1}" "this was changed since by claude, in change 2"))))
+; The id that a thing had comes back with it.
+(defn test-undo-remove-id [] (let [d (world) before (ask! d "tim" &(str "{'do':'look','at':" (at-land "Westdonk") "}"))]
+  (all (does! d (str "{'op':'remove','at':" (at-land "Westdonk") "}")) (is-ok (ask! d "tim" "{'do':'undo'}")) (same-text (swapped (ask! d "tim" &(str "{'do':'look','at':" (at-land "Westdonk") "}")) "\"rev\":2" "\"rev\":0") before))))
+; What somebody else did inside a thing that was moved stays when the move goes back.
+(defn test-undo-move-keeps []
+  (let [d (world)]
+    (all (does! d "{'op':'move','at':'veldtochten/wiron/stroe:place/Land','in':'veldtochten/wiron/stroe:place'}") (is-ok (ask! d "claude" &(str "{'do':'change','ops':[" (set-of "Westdonk" "radius" "30") "]}")))
+      (is-ok (ask! d "tim" "{'do':'undo','set':1}")) (same-text (stroe &d) (swapped (stroe-text) "radius 12.5" "radius 30")))))
+(defn note-on [name] (str "{'do':'note','at':" (at-land name) ",'text':'Too steep.'}"))
+(defmacro for-note [n ops] `(with-note %n &(str %ops)))
+(defn with-note [n ops] (str "{'do':'change','note':" n ",'why':'lower','ops':[" ops "]}"))
+(defn test-undo-note []
+  (let [d (world)]
+    (all (is-ok (ask! d "tim" &(note-on "Westdonk")))
+      (is-ok (ask! d "claude" &(for-note 1 (str (set-of "Westdonk" "height" "1") "," (add-text "(part)"))))) (does! d (set-of "heuvel.2" "radius" "8")) (is-ok (ask! d "claude" &(for-note 1 (set-of "Westdonk" "height" "0.5"))))
+        (says! d "tim" "{'do':'notes'}" "'sets':[2,4]") (says! d "tim" "{'do':'undo','note':1}" "'set':5") (same-text (stroe &d) (swapped (stroe-text) "radius 5)" "radius 8)")) (refuses! d "{'do':'undo','note':1}" "that note has no change to take back"))))
+(defn test-undo-note-changed-since []
+  (let [d (world)]
+    (all (is-ok (ask! d "tim" &(note-on "Westdonk"))) (is-ok (ask! d "claude" &(for-note 1 (set-of "Westdonk" "height" "1")))) (does! d (set-of "Westdonk" "height" "3")) (refuses! d "{'do':'undo','note':1}" "height of veldtochten/wiron/stroe:place/Land/Westdonk was changed since by tim, in change 3"))))
+
+; --- notes, and what happened ------------------------------------------------
+
+(defn test-note []
+  (let [d (world)]
+    (all (says! d "tim" &(str "{'do':'note','at':" (at-land "heuvel.2") ",'key':'radius','text':'Wider','strokes':[[1,2,3,0.5]]}") "{'ok':true,'rev':1,'note':1}")
+      (says! d "tim" "{'do':'notes','state':'open'}" "'at':'veldtochten/wiron/stroe:place/Land/heuvel 1','key':'radius','by':'tim','state':'open','text':'Wider','strokes':[[1,2,3,0.5]],'replies':[],'sets':[]}]")
+        (String.has &(stroe &d) "(heuvel \"heuvel 1\"  at [1 0 1]")
+          (is-ok (ask! d "claude" "{'do':'reply','note':1,'text':'It is.','state':'done'}")) (says! d "tim" "{'do':'notes','state':'open'}" "'notes':[]")
+            (same-text (page &d "notities") (str "(note 1  at \"veldtochten/wiron/stroe:place/Land/heuvel 1\"  key radius  by \"tim\"  state done  text \"Wider\"  strokes [[1 2 3 0.5]]\n  (reply  by \"claude\"  state done  text \"It is.\"))\n")))))
+(defn test-note-follows []
+  (let [d (world)]
+    (all (is-ok (ask! d "tim" &(note-on "Westdonk"))) (does! d "{'op':'name','at':'veldtochten/wiron/stroe:place/Land','name':'Grond'}") (says! d "tim" "{'do':'notes'}" "'at':'veldtochten/wiron/stroe:place/Grond/Westdonk'")
+      (is-ok (ask! d "tim" "{'do':'undo'}")) (says! d "tim" "{'do':'notes'}" "'at':'veldtochten/wiron/stroe:place/Land/Westdonk'"))))
+(defn test-note-refused []
+  (let [d (world)]
+    (all (refuses! d "{'do':'note','at':'kist/yard:nee','text':'x'}" "there is no nee in kist/yard") (refuses! d "{'do':'note','at':'kist/yard','text':' '}" "a note says something") (refuses! d "{'do':'note','at':'kist/yard','text':'x','bars':[1]}" "bars are [from to]") (refuses! d "{'do':'note','at':'kist/yard','text':'x','key':'wide'}" "a prefab has no wide")
+      (refuses! d "{'do':'reply','note':3,'text':'x'}" "there is no such note") (is-ok (ask! d "tim" "{'do':'note','at':'kist/yard','text':'x','key':'strength'}")) (refuses! d "{'do':'reply','note':1,'state':'lost'}" "the state of a note is") (refuses! d "{'do':'undo','set':1}" "notes are not taken back") (refuses! d &(for-note 2 (set-of "Westdonk" "height" "1")) "there is no such note"))))
+(defn test-since []
+  (let [d (world) id (fn [d name] @(Thing.id (thing (sheet-at d @(Spot.file (Found.spot &(find-address d &(quotes &(str "veldtochten/wiron/stroe:place/Land/" name)))))) @(Spot.thing (Found.spot &(find-address d &(quotes &(str "veldtochten/wiron/stroe:place/Land/" name))))))))
+        west (id &d "Westdonk") low (id &d "heuvel.2") land (- (id &d "Westdonk") 1)]
+    (all (does! d (set-of "Westdonk" "height" "3")) (does! d (str "{'op':'remove','at':" low "}"))
+      (says! d "claude" "{'do':'since','rev':0}" &(str "'sets':[{'set':1,'who':'tim','note':null,'why':'','touched':{'ids':[" west "],'files':['veldtochten/wiron/stroe']},'gone':[]},{'set':2,'who':'tim','note':null,'why':'','touched':{'ids':[" land "],'files':['veldtochten/wiron/stroe']},'gone':[" low "]}]")))))
+
+; --- from outside, and twice the same ----------------------------------------
+
+(defn test-outside []
+  (let [d (world) low (ask! d "tim" &(str "{'do':'look','at':" (at-land "heuvel.3") "}")) id @(Thing.id (thing (sheet-at &d 4) 9))]
+    (do (set! d (loaded d "veldtochten/wiron/stroe" &(swapped (swapped (stroe-text) "      (heuvel  at [1 0 1]  radius 5)\n" "") "radius   6.0" "radius 7")))
+        (all (String.has &low &(str "\"id\":" id ",")) (says! d "tim" &(str "{'do':'look','at':" id "}") "'rev':1,'thing':{'id':") (says! d "tim" &(str "{'do':'look','at':" id "}") "'radius':7,")
+          (says! d "tim" "{'do':'since','rev':0}" "'who':'file'") (= (Array.length &(Wijzigen.dirty-files &d)) 0) (is-ok (ask! d "tim" "{'do':'undo','set':1}")) (same-text (stroe &d) (stroe-text))))))
+(defn test-outside-broken []
+  (let [d (world)]
+    (do (set! d (loaded d "veldtochten/wiron/stroe" &(str "(level stroe (place")))
+        (all (refuses! d &(str "{'do':'change','ops':[" (set-of "Westdonk" "height" "3") "]}") "is broken on disk, and has to be mended there first: line 1") (says! d "tim" "{'do':'look'}" "'broken':[{'path':'veldtochten/wiron/stroe','why':'line 1: this is not closed'}]")
+          (do (set! d (loaded d "veldtochten/wiron/stroe" &(stroe-text))) (does! d (set-of "Westdonk" "height" "3")))))))
+(defn test-outside-unknown [] (let [d (world)] (do (set! d (loaded d "kist/yard" &(str "(prefab yard [] (berg))"))) (all (says! d "tim" "{'do':'look'}" "'problems':[{'at':'kist/hamlet:yard.2','why':'a yard has no strength'},{'at':'kist/yard:berg','why':'there is no kind berg'}]") (is-ok (ask! d "tim" "{'do':'made','at':'kist/hamlet'}"))))))
+(defn test-outside-in-itself [] (let [d (world)] (do (set! d (loaded d "kist/yard" &(str "(prefab yard [strength 1] (hamlet))"))) (all (says! d "tim" "{'do':'made','at':'kist/hamlet'}" "a prefab holds itself") (says! d "tim" "{'do':'look'}" "holds itself")))))
+(defn test-ids-stay []
+  (let [d (world) id (ask! d "tim" &(str "{'do':'look','at':" (at-land "dijk") "}")) at (String.slice &id 0 (String.find &id &(str ",\"kind\"") 0))]
+    (all (does! d (str (add-text "(part)") ",{'op':'remove','at':" (at-land "Westdonk") "},{'op':'move','at':" (at-land "dijk") ",'in':'veldtochten/wiron/stroe:place','index':0}"))
+      (let [now (ask! d "tim" "{'do':'look','at':'veldtochten/wiron/stroe:place/dijk'}")] (expect (String.starts &(swapped @&now "\"rev\":1" "\"rev\":0") &at) now)))))
+(defn test-twice-the-same []
+  (let [a (world) b (world) good true]
+    (do (foreach [r &[(note-on "heuvel.2") (str "{'do':'change','ops':[" (add-text "(map (part) (part \\'P\\'))") "," (set-of "Westdonk" "radius" "11") "]}") (str "{'do':'change','ops':[" (add-text "(berg)") "]}") (str "{'do':'undo'}")
+                      (str "{'do':'change','ops':[{'op':'file','path':'kist/hut','text':'(prefab hut [a 1] (yard) (lamp strength a))'}]}") (for-note 1 (str "{'op':'move','at':" (at-land "dijk") ",'in':'kist/hut'}")) (str "{'do':'undo','note':1}") (str "{'do':'reply','note':1,'state':'taken'}")
+                      (str "{'do':'look'}") (str "{'do':'look','at':'kist/hut'}") (str "{'do':'look','at':'veldtochten/wiron/stroe'}") (str "{'do':'since','rev':0}") (str "{'do':'notes'}")]]
+          (let [x (ask! a "tim" r) y (ask! b "tim" r)] (unless (same-text x y) (set! good false))))
+        (all good (same-text (stroe &a) (stroe &b)) (= @(Doc.next &a) @(Doc.next &b)) (= (rev &a) 7)))))
+
+; --- hostile -----------------------------------------------------------------
+
+(defn no-thing-breaks [requests] (let [d (world)] (all (Array.all &(Array.map &requests (fn [r] (let [e (world) text (ask! e "x" r)] (expect (all (String.starts &text "{\"ok\":false") (= (rev &e) 0)) text)))) (fn [b] @b)) (same-text (stroe &d) (stroe-text)))))
+(defn test-hostile []
+  (no-thing-breaks [(str "") (str "{") (str "[]") (str "null") (str "{'do':}") (str "{'do':'look','at':") (str "{'do':'nothing'}") (str "{'do':7}") (Array.repeat 100000 91u8) (str "{'do':'look','at':" (Array.repeat 100000 91u8)) (str "{'do':'look','at':-1}") (str "{'do':'look','at':99999999999999999999999}") (str "{'do':'look','at':1.5}")
+                    (str "{'do':'look','at':'../../etc/passwd'}") (str "{'do':'text','at':'kist/../kist/yard'}") (str "{'do':'look','at':'/kist/yard'}") (str "{'do':'look','at':'kist/yard:'}") (str "{'do':'look','at':'kist/yard:lamp.0'}") (str "{'do':'look','at':'kist/yard:lamp.99999999999999999999'}")
+                    (str "{'do':'look','at':'kist/yard','deep':-1}") (str "{'do':'look','at':'kist/yard','deep':'x'}") (str "{'do':'change'}") (str "{'do':'change','ops':{}}") (str "{'do':'change','ops':[1]}") (str "{'do':'change','ops':[null]}") (str "{'do':'change','ops':[{'op':'file','path':'../x','text':'(prefab x)'}]}")
+                    (str "{'do':'change','ops':[{'op':'file','path':'a/../../x','text':'(prefab x)'}]}") (str "{'do':'change','ops':[{'op':'file','path':'a//x','text':'(prefab x)'}]}") (str "{'do':'change','ops':[{'op':'file','path':'a.b','text':'(prefab x)'}]}") (str "{'do':'change','ops':[{'op':'file','path':'x','text':'(prefab x'}]}")
+                    (str "{'do':'change','ops':[{'op':'file','path':'x','text':'(prefab x) (prefab y)'}]}") (str "{'do':'change','ops':[{'op':'file','path':'x','text':'" (Array.repeat 200000 40u8) "'}]}") (str "{'do':'change','ops':[{'op':'add','in':'kist/yard','text':') (part'}]}") (str "{'do':'change','ops':[{'op':'add','in':'kist/yard','text':'; x'}]}")
+                    (str "{'do':'change','ops':[{'op':'add','in':'kist/yard','text':'(part) (part)'}]}") (str "{'do':'change','ops':[{'op':'set','at':'kist/yard:lamp.2','key':'label','value':'\\u0000'}]}") (str "{'do':'change','ops':[{'op':'set','at':'kist/yard:lamp.2','key':'label','value':'\\ud800'}]}") (str "{'do':'change','ops':[{'op':'set','at':'kist/yard:lamp.2','key':'label','value':'\\uZZZZ'}]}")
+                    (str "{'do':'change','ops':[{'op':'set','at':'kist/yard:lamp.2','key':'strength) (part','value':1}]}") (str "{'do':'change','ops':[{'op':'name','at':'kist/yard:lamp.2','name':'a\\nb'}]}") (str "{'do':'undo','set':-5}") (str "{'do':'undo','set':'x'}") (str "{'do':'undo','set':1,'note':1}") (str "{'do':'since'}") (str "{'do':'uses'}") (str 255u8 254u8)]))
+; A word or a text of a value never gets out of its place in the file.
+(defn test-no-way-out [] (refused (set-of "dijk" "meets" "'add) (part'") "meets takes one of"))
+(defn test-hostile-who [] (let [d (world)] (all (says! d "" "{'do':'look'}" "'ok':false") (says! d "file" "{'do':'look'}" "'ok':false") (says! d "a\nb" "{'do':'look'}" "'ok':false"))))
+; Kinds may stand in more files, each with a name that begins with soorten.
+(defn test-more-kinds []
+  (let [d (world)]
+    (do (set! d (loaded d "stukken/soorten_stukken" &(str "(kind berg  (number hoogte  default 1.0))")))
+        (all (says! d "tim" "{'do':'change','ops':[{'op':'add','in':'veldtochten/wiron/stroe:place','text':'(berg hoogte 2)'}]}" "'ok':true")
+             (says! d "tim" "{'do':'kinds','kind':'berg'}" "'name':'hoogte'")
+             (says! d "tim" "{'do':'change','ops':[{'op':'file','path':'stukken/soorten_stukken','text':'(kind a)'}]}" "the kinds do not change here")
+             (says! d "tim" "{'do':'change','ops':[{'op':'file','path':'kist/berg','text':'(prefab berg)'}]}" "there is a kind called berg")))))
+(defn test-hostile-load [] (let [d (world)] (match (Wijzigen.load d &(str "../x") &(str "(prefab x)")) (Wijzigen.Loaded.Loaded _ why) (> (Array.length &why) 0))))
+; Prefabs that would make thousands of millions of things.
+(defn test-too-much []
+  (let [d (world)]
+    (do (set! d (loaded d "a0" &(str "(prefab a0 (part))")))
+        (for [k 1 12] (let [p (str "a" k)] (match (Wijzigen.load d &p &(str "(prefab a" k " " (String.join &(Array.repeat 10 (str "(a" (- k 1) ")")) " ") ")")) (Wijzigen.Loaded.Loaded e _) (set! d e))))
+        (says! d "tim" "{'do':'made','at':'a11'}" "that makes too many things"))))

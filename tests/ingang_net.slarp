@@ -1,0 +1,20 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; Into the editor, and out of it, with the whole game: an editor that began offline invites,
+; a friend comes in, who was invited for a match does not, and the other way round. See
+; tests/ingang_module.gd. What the host itself does with who lies is in tests/ingang.gd.
+(include "std.slarp")
+(include "net.slarp")
+
+(defn main [argc argv]
+  (let [net (Net.begin argc argv) place (new-folder) logs (Net.logs &net)
+        code (do (must cp -R tests/sessie_wereld [&place "/wereld"])
+                 (with-output [&logs "/waard.log"]
+                   (with-timeout 170
+                     (run [(godot)] --headless --path . -- --solo --ruleset=werkplaats --werkbank --geen-agenten --naam=gastheer ["--wereld=" &place "/wereld"]
+                          ["--port=" (Net.port &net)] --with=persoon:res://tests/ingang_module.gd --ingang=waard ["--place=" &logs] --quit-after=160))))
+        said (read-text [&logs "/waard.log"]) kept (Pattern.fits "radius 15.5" &(read-text [&place "/wereld/thuis/erf.slarp"]))]
+    (do (foreach [l &(String.lines &said)] (when (Pattern.fits "^\\[ingang\\]|^INGANG|^\\[boot\\]|SCRIPT ERROR" l) (say l)))
+        (say (if kept "ok   " "FAIL ") "back in the menu, and the last change is on disk")
+        (say "--- logs in " &logs)
+        (if (and kept (and (= code 0) (Pattern.fits "INGANG PASS" &said))) 0 1))))

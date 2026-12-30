@@ -23,7 +23,7 @@ button is not there. Then open the project in the editor once, or run
 | --- | --- |
 | F5 | The menu: play alone, with friends on Steam, open a session (host) or join one by address or code. Arrow keys or `Tab` and `Enter` choose, `Esc` quits. |
 | F5, then `Muziekkamer` | The music room: the music of a match with no match around it. See "The music". |
-| F6 on a level (`levels/*.tscn`) | Plays that level offline. |
+| F5, then `Editor` | The editor of the game itself: levels, prefabs, tracks and rules, with friends and agents. See [The editor](#the-editor). |
 | F6 on a ruleset (`rulesets/*.tscn`) | Plays that ruleset offline. |
 
 From a shell:
@@ -32,13 +32,13 @@ From a shell:
 godot --path . -- --solo                     # straight into an offline match
 godot --path . -- --host                     # open a session on port 24565
 godot --path . -- --join=192.168.1.20        # join one (address[:port])
-godot --path . -- --solo --ruleset=speelgoed # the toy: a test course and pins
 godot --path . -- --solo --ruleset=duinen    # chapter 1: the dunes, an attack
 godot --path . -- --solo --ruleset=stroe     # chapter 2: the village in the bog
 godot --path . -- --solo --ruleset=wiron     # chapter 3: the town, by night
 godot --path . -- --solo --ruleset=proefbaan # the test range: every system, no waves
 godot --headless --path . -- --host          # dedicated host, no window
 godot --path . -- --solo --ruleset=muziekkamer # straight into the music room
+godot --path . -- --solo --ruleset=werkplaats --bestand=veldtochten/wiron/stroe # the editor, with that file open
 godot --path . -- --steam=uit                # the menu, without telling Steam
 godot --path . -- --solo --muziek=uit        # no music; --muziek=dwaallicht plays that track
 ```
@@ -58,16 +58,35 @@ Input Map has a controller button for that action already. Bind a trigger as the
 button `Pad.TRIGGER_LEFT` or `Pad.TRIGGER_RIGHT`: `core/pad.gd` makes one clean
 press of its many events. `Pad.word(action, key)` names the control on screen.
 
+## The editor
+
+The game has an editor of its own, which takes the place of Godot's: `Editor` in the menu. Levels,
+prefabs, tracks and rules are the text files in `wereld/`; you, your friends and agents change them
+at the same time. Play goes into the level that is open, F8 comes back. [werkplaats.md](werkplaats.md)
+says how it works and how those files are written.
+
+**A match plays the levels from `wereld/`**, with their rules: a ruleset in `rulesets/` only names the
+file. A host sends its own to who joins. Two things are not there yet, and still come from Godot's
+files: the tracks (`modules/muziek/stukken/*.tres`; `tools/stukken_naar_wereld.slarp` takes them over, and
+only Play in the editor uses those of `wereld/`) and the campaign (`veldtochten/*.tres`). The scenes in
+`levels/` are what the levels were made from. Nothing reads them any more: a change there does nothing.
+
+An agent comes in with the server `tools/werkplaats_mcp.slarp`:
+
+```sh
+claude mcp add werkplaats -- tools/werkplaats_mcp.slarp
+```
+
 ## Where to change what
 
 Almost everything is a scene or a property. Code is for behaviour.
 
 | To change | Open | And edit |
 | --- | --- | --- |
-| The test range: dummies, spirit sources, pieces that stand from the start | `levels/proefbaan.tscn` | `Oefenpop` is a spirit that stands still and comes back (kind, health, board). `Geestenbron` sends walkers down its lane while G is on. `Bouwwerk` is a build piece placed in the level. Add them from `bouwdoos/`. |
-| The korpshuis: rooms, the climb, the yard, the signs | `levels/korpshuis.tscn` | Move and add pieces. `Lesbord` is a sign that teaches one thing (`title`, `text`), `Kiempunt` a point of the race (`order`, `route`), `Korpsklok` the bell that stops the clock, `Kaarttafel` opens the map. `levels/korpshuis/maak_baan.slarp` wrote the first version; running it again overwrites edits. |
+| The test range: dummies, spirit sources, pieces that stand from the start | `thuis/proefbaan`, in the editor | `Oefenpop` is a spirit that stands still and comes back (kind, health, board). `Geestenbron` sends walkers down its lane while G is on. `Bouwwerk` is a build piece placed in the level. Add them from `bouwdoos/`. |
+| The korpshuis: rooms, the climb, the yard, the signs | `thuis/korpshuis`, in the editor | Move and add pieces. `Lesbord` is a sign that teaches one thing (`title`, `text`), `Kiempunt` a point of the race (`order`, `route`), `Korpsklok` the bell that stops the clock, `Kaarttafel` opens the map. The sounds and the map on the table are in `levels/korpshuis/`. |
 | The race to the bell | `modules/parcours/parcours.tscn`, the `Kiempunt` markers | Its exported numbers and words. Times are kept in `user://parcours.json`. |
-| The test range's purse, points, boards and meter | `rulesets/proefbaan.tscn` | Nodes `schatkist`, `aanwas` and `proef`. |
+| The test range's purse, points, boards and meter | `rules` of `thuis/proefbaan` | Modules `schatkist`, `aanwas` and `proef`. |
 | A campaign: its story, its chapters, their order, the difficulties | `veldtochten/wiron.tres` | `prologue`, `hub`, `in_one_go`, `peilen`, `chapters`; each chapter's `ruleset`, `requires`, `advance_points`, `map_at` and texts. See "A campaign". |
 | How long a countdown to a journey runs, the words on the gates | `modules/veldtocht/veldtocht.tscn`, or the node `veldtocht` in a ruleset | `start_seconds`, `leave_seconds`, `return_seconds`, `gate_rest_seconds`, the Words group. |
 | The map on the table | `veldtochten/gouwen.jpg`, `modules/scherm/kaart.tscn` | The picture, and the sheet around it. `map_at` on a chapter and `hub_at` on the campaign place the marks. |
@@ -76,15 +95,15 @@ Almost everything is a scene or a property. Code is for behaviour.
 | The hats: which there are, their order and names | `modules/hoeden/hoeden.tscn`, and a `.tres` per hat beside it | `hoeden`: the list, in the order of the hat rack and of handing out. A hat has `id`, `label`, `model` and `icon`. `file` is where a player's choice is kept. See "The doll and its hat". |
 | The hat rack: how near the view comes, its lines | `modules/scherm/kapstok.tscn`, `kapstokvak.tscn` (one card); `modules/scherm/scherm.tscn` | On the rack `view_zoom`, `taken_text`, `face_later_text`; on a card the texts and `focus_scale`; on the module, Hat rack: `rack_text`, `rack_text_seconds`, `no_hats_text`. |
 | How a kolver moves, its height, the camera distance | `modules/kolvers/kolver_loop.tres` | Speed, friction, gravity, jump, crouch, sprint, step height. |
-| How the bog holds a kolver | any ruleset in `rulesets/`, node `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |
-| The mist on the bog: on or off, thickness, height, colours, glow, drift, how it reacts to a kolver | The level, its boggy `Veld` (`levels/stroe.tscn`, node `Grond/Veld`) | The Mist group: `mist`, `mist_colour`, `mist_deep_colour`, `mist_thickness`, `mist_height`, `mist_edge`, `mist_clear_near`; Glow: `mist_glow_colour`, `mist_glow`, `mist_glow_wisps` (the wandering lights); Veils: `mist_veil_size`, `mist_veil_speed`, `mist_drift`; Stir: `mist_stir`, `mist_stir_reach`, `mist_stir_settle`. All work live in the editor. |
+| How the bog holds a kolver | `rules` of a level, module `kolvers` | The Bog group: `bog_speed`, `bog_jump`, `bog_landing_keep`. |
+| The mist on the bog: on or off, thickness, height, colours, glow, drift, how it reacts to a kolver | The level, its boggy `Veld` (in `veldtochten/wiron/stroe`: `place`, `Grond`, `Veld`) | The Mist group: `mist`, `mist_colour`, `mist_deep_colour`, `mist_thickness`, `mist_height`, `mist_edge`, `mist_clear_near`; Glow: `mist_glow_colour`, `mist_glow`, `mist_glow_wisps` (the wandering lights); Veils: `mist_veil_size`, `mist_veil_speed`, `mist_drift`; Stir: `mist_stir`, `mist_stir_reach`, `mist_stir_settle`. All work live in the editor. |
 | How the veils of the mist are drawn, and the clouds they are drawn from | `bouwdoos/veennevel.gdshader`, `bouwdoos/veennevel_ruis.tres` | The shader (`VEILS` is how many lie above each other: fewer is cheaper); the noise's `frequency`, octaves and warp. |
 | A ball: mass, bounce, size, look | `modules/ballen/bal_klei.tscn` | The RigidBody3D and its children. |
 | A pin | `modules/kegels/kegel.tscn` | The same. |
 | The strokes: cooldown, loft, speed, damage, impact, growth, zoom, preview line, how many | `modules/slag/slag.tscn` | The `soorten` list; each kind's groups are Flight, Hitting spirits, Growth with distance flown, Growth with distance rolled (also the speed below which a ball cools, `cools_below`, and how fast, `cooling_rate`) and Aiming. |
 | How a rolling ball colours, glows and throws sparks | `modules/ballen/gloed.tscn` | The root's colours and energies, `heat` (0 to 3) to look at a stage in the editor, and the nodes `Licht`, `Halo` and `Vonken`. |
-| The blast, the wind-up time, ball limits | `rulesets/speelgoed.tscn` | The module node's properties. |
-| Which systems are in the game | `rulesets/speelgoed.tscn` | Add, remove or swap child nodes. |
+| The blast, the wind-up time, ball limits | `rules` of `thuis/proefbaan`, or of a chapter | The numbers of the module. |
+| Which systems are in a match | `rules` of a level | Add, remove or swap modules. |
 | The HUD, the wind-up bar | `modules/hud/hud.tscn`, `modules/slag/slag.tscn` | The `Scherm` layer and its controls. |
 | The start menu: its words and layout | `core/shell/menu.tscn` | The controls. `{poort}` in the host button’s tooltip becomes the port. On the root, `no_address_text` and the styles of the status note. |
 | The paper look of everything a player reads: fonts, colours, buttons, sheets | `sfeer/papier/thema.tres` | The one theme, used by the menu, the screens and the debug lines. Its `Opschrift` styles are for text in the world (`sfeer/papier/opschrift.gd` gives them to a `Label3D`). |
@@ -99,9 +118,9 @@ For a match:
 
 | To change | Open | And edit |
 | --- | --- | --- |
-| The waves of a defence: which spirits, how many, how close, how tough, which road | `rulesets/stroe.tscn` and `wiron.tscn`, node `golven` | The `waves` list. A wave has groups (kind, count, interval, delay, lane) and an `hp_scale`. `difficulty` makes the whole match harder or easier. |
-| An attack: which nests wake when, what they send | `rulesets/duinen.tscn`, node `bestorming`; the `Nestplek` markers in the level | `awake_at_start`, `awake_per_nest`, `sortie_seconds`, `tougher_per_minute` and the sorties. |
-| The lesson of the first level | `rulesets/duinen.tscn`, node `agenda` | `points`: a list of `Agendapunt`: what it says (`story`, `how`, `keys`, `closing`), the bus event that ticks it off (`event`, `with`, `count`), where it points (`place`, an `Agendaplek` in the level) and the `coins` it pays. |
+| The waves of a defence: which spirits, how many, how close, how tough, which road | `rules` of `stroe` and `wiron`, module `golven`; the timeline in the editor | The `waves` list. A wave has groups (kind, count, interval, delay, lane) and an `hp_scale`. `difficulty` makes the whole match harder or easier. |
+| An attack: which nests wake when, what they send | `rules` of `duinen`, module `bestorming`; the `Nestplek` markers in the level | `awake_at_start`, `awake_per_nest`, `sortie_seconds`, `tougher_per_minute` and the sorties. |
+| The lesson of the first level | `rules` of `duinen`, module `agenda` | `points`: a list of `Agendapunt`: what it says (`story`, `how`, `keys`, `closing`), the bus event that ticks it off (`event`, `with`, `count`), where it points (`place`, an `Agendaplek` in the level) and the `coins` it pays. |
 | What towers eat, and where it comes from | `modules/aanvoer/aanvoer.tscn`; an `Ader` in the level; `stof` and `shots_per_ball` on a tower | `far_metres`, `far_worth`, `kanjer_metres`, `kanjer_worth`. `every_seconds` and `ready_max` on the vein. |
 | The tricks of the spirits: leaping, bursting, stealing balls, staring | `modules/streken/streken.tscn`, `modules/geesten/soorten/*.tres` | The groups per trick; a kind names its trick. |
 | The arts of the kolver: pole vault, ball riding, an extra jump, burning and chaining balls | `modules/kunsten/kunsten.tscn` | A group per art. The web switches most of them on. |
@@ -109,10 +128,10 @@ For a match:
 | A kind of spirit: hp, speed, reward, how many lives it takes, gait | `modules/geesten/soorten/*.tres` | Its properties. |
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
 | The rules for how a spirit walks, is hit, burns or is thrown back | `slarp/geesten/` | Code. See [The Slarp core](#the-slarp-core). |
-| What a ball does to a spirit | any ruleset in `rulesets/`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a Boogslag does where it explodes, at its first touch: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage). What each stroke makes of these is on the stroke itself (`modules/slag/slag.tscn`). |
+| What a ball does to a spirit | `rules` of a level, module `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a Boogslag does where it explodes, at its first touch: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage). What each stroke makes of these is on the stroke itself (`modules/slag/slag.tscn`). |
 | A tower: cost, damage, rate, reach, what it eats, chill, splash, gust | `modules/torens/*.tscn` | The root's properties. |
 | The rules for how a tower is built, eats, aims and shoots, and for the supply | `slarp/torens/`, `slarp/aanvoer/` | Code. See [The Slarp core](#the-slarp-core). |
-| Where a tower may stand, the refund | any ruleset in `rulesets/`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
+| Where a tower may stand, the refund | `rules` of a level, module `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn`, `trap.tscn`, `ladder.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
 | How finely the mouse wheel turns a piece on open ground | The same scenes | `turn_step` on the root, in degrees (15 on the glijbanen, 90 elsewhere: quarter turns only). |
 | How near an end of a long piece on open ground must be to a free end to join it | The same scenes | The root's Joining group: `pull`, in metres (1.5 on the glijbanen, 0 elsewhere: only what you aim at is joined), and `pull_angle`, how far the two ends may face off, in degrees. |
@@ -120,10 +139,10 @@ For a match:
 | How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` box is where the feet must come for it to fire. |
 | How a ladder climbs: taking hold, speeds, the step over the top, letting go | `modules/bouwsels/ladder.tscn` | The root's Climb, Over the top and Letting go groups (`climb_speed`, `descend_speed`, `grab_speed`, `hold_distance`, `over_height`, `release_away`, `regrab_seconds`, ...); the `Klim` area is where a kolver takes hold. |
 | How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
-| How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; any ruleset in `rulesets/`, node `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1.75, 1, 0.4, 0.4, so from a plank a quarter metre long to a deck of 3 m). `stretch_cut_share`: the model of a stretched piece is cut to measure (`maatwerk.gd`), and a part of it that runs along at least this share of that line (planks, a beam under them) is sawn shorter or goes on with the same planks again, so its paint keeps its scale; a shorter part (a post, a beam across) keeps its size and moves along. On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
+| How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; `rules` of a level, module `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1.75, 1, 0.4, 0.4, so from a plank a quarter metre long to a deck of 3 m). `stretch_cut_share`: the model of a stretched piece is cut to measure (`maatwerk.gd`), and a part of it that runs along at least this share of that line (planks, a beam under them) is sawn shorter or goes on with the same planks again, so its paint keeps its scale; a shorter part (a post, a beam across) keeps its size and moves along. On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
 | The rules for how pieces join, stretch and may stand | `slarp/bouwsels/` | Code. See [The Slarp core](#the-slarp-core). |
 | How a glijbaan is drawn out: how short and long, how far it bends, rises and slopes, what a metre costs | `modules/bouwsels/glijbaan.tscn` | The root's Drawing out group: `drawn` (two clicks: its beginning and its end), `draw_step` and `lift_step` (metres its length and the height of its far end go in), `draw_bend` (degrees it may head off from the edge it begins on; its far face turns twice as far, and where two such pieces meet the line kinks by what both head off: 7.5, so 15 at most, like the bocht) and `draw_bend_step`, `cost_by_length` (the share of `cost` that goes with its length). Its range comes from the Stretching group: `stretch_shorter` 6 and `stretch_longer` 8 from the 8 m it is made (2 to 16 m), `stretch_rise` 4, `stretch_slope` 30 (degrees, so a short one does not stand on end). A kind that bends leans to reach a socket, as far as `draw_bend` or the module's `stretch_angle`; its `stretch_aside` then does not count. |
-| Which pieces, the grid, reach, how high a piece must cross a road, the refund | any ruleset in `rulesets/`, node `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `road_clearance` (metres between the road and the lowest solid part of a piece over it; 3 lets every spirit pass, 100 forbids building over roads), `reach`, `overlap_margin`, `max_pieces`, `refund`. |
+| Which pieces, the grid, reach, how high a piece must cross a road, the refund | `rules` of a level, module `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `road_clearance` (metres between the road and the lowest solid part of a piece over it; 3 lets every spirit pass, 100 forbids building over roads), `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels` (mouse pixels from the middle to the cards), `dead_zone` (the seal, where a twitch chooses nothing), `kinds_from`, `kind_step_deg`, `kind_step_max_deg`, `tap_seconds` (a shorter press puts away what is in hand). A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
 | The build wheel's look and motion | `modules/scherm/bouwwiel.tscn`, `wielvak.tscn` (a card), `wielgroep.tscn` (a group's name) | The root's Size, Colours and Motion groups (`radius`, `caption_gap` for the text block beside it, `needle_short`, `group_alpha`, `open_seconds`, `fan_seconds`, ...), the nodes (`Uitleg` is the text block). |
 | The panel that shows what is in hand | `modules/scherm/hand.tscn`, `slagvak.tscn` (another stroke beside it) | The nodes, and on the root `ready_text`, `resting_text`, `too_dear_colour`, `seal_colour`. The ring of a resting club is on `speelbeeld.tscn`, node `Vizier` (`rest_radius`, `rest_colour`). |
@@ -131,13 +150,13 @@ For a match:
 | A class: bonuses, text, look, colour | `modules/ambachten/*.tres` | `mods`, `look` (a figure from `modules/kolvers/figuren/`), `color`, the texts. Add a class to the `ambachten` list in `ambachten.tscn` and give it a start node in the web. |
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/pop.tscn`; the scenes of the classes inherit it | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
 | The movements themselves, and the doll's parts | `art/kolver_pop-NN.crocotile` | The Theatre acts and the prefabs, then publish again. See "A figure that moves". |
-| What makes a kolver swing or hammer | any ruleset in `rulesets/`, node `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
+| What makes a kolver swing or hammer | `rules` of a level, module `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
 | The growth web: nodes, bonuses, what they show on the doll, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `shows` (a name of `trimmings` or `accents` on `pop.tscn` and an amount), `links`, `position`, `size` and `start_for`. `maak_web.slarp` beside it lays out a new web from its tables (and overwrites edits). |
 | The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
-| The purse: starting coins, picking up, the sweep | any ruleset in `rulesets/`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
-| A level | `levels/*.tscn` | Draw each `Pad`, move houses and trees, the `Have`, `Ader` and `Bouwverbod` markers. The scene is the source: `levels/NAME/maak_baan.slarp` only wrote its first version, and overwrites what was added since. |
+| The purse: starting coins, picking up, the sweep | `rules` of a level, module `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
+| A level | `wereld/`, in the editor | Draw each `Pad`, move houses and trees, the `Have`, `Ader` and `Bouwverbod` markers. |
 | What the team must keep | The `Have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` (what a spirit is seen to carry off). Its child `Stukken` holds one node for every life. |
-| What the team may spend before the first wave | any ruleset in `rulesets/` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
+| What the team may spend before the first wave | `rules` of a level | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
 | The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.slarp` checks its rules, `tools/toon_sfeer.slarp` photographs the levels. |
 | The look of a level: sky, sun or moon, mist, colour grade, lens, what drifts in the air | The hour the level instances as `Licht`: a scene in `sfeer/` such as `zeeochtend.tscn`, `veennacht.tscn` or `stormnacht.tscn` | The root's groups Sky, Sun, Weather, Mist, Grade, Light (`bounce`, `contact_shade`), Lens and Zweefsel; they work live in the editor. Change the scene for every level of that hour, or the `Licht` node in one level for that level only. |
 | What the picture may cost: the settings behind the button Beeld | `sfeer/beeld/laag.tres`, `midden.tres`, `hoog.tres`, `lantaarn.tres` | How many fires throw shadows (`shadows`, `moving_shadows`), bounce light, mist, mirroring, `sharpness` and `most_lines` (the pixels the world is drawn in). `--beeld=hoog` after `--` picks one for one run. `lantern` lets [the lantern](#the-lantern) draw. |
@@ -161,7 +180,7 @@ For a match:
 | The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `sfeer/papier/thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
 | Effects and sounds, and what sets them off | `modules/effecten/effecten.tscn` | The `effects` list: a bus event, a scene from `vonken/`, a sound from `geluid/`. A sound stays out exactly when the music answers the event with a stinger; an event in `stings` needs none. |
-| Which track a match plays, and how loud | The `muziek` node in `rulesets/*.tscn` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
+| Which track a match plays, and how loud | `rules` of a level, module `muziek` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
 | How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `loss_weight` (lives lost), `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. Between the waves: `rest_rise_seconds`, `rest_fall_seconds`, `flood_bend` (how far the tempo may bend to land a wave on its bar), `after_match`. `stings`: which bus event sets off which stinger; `rest_stings`: the same, heard only in a lull. With others: `cushion`. |
 | A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
 | An instrument of the music | `modules/muziek/klanken/*.tres` | Its bank, or samples of your own, and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
@@ -252,9 +271,9 @@ its steps (26.6 degrees, a floor it can walk on), so it needs no code.
 
 ### Building a level
 
-A level is a scene whose root has the `Baan` script. Make a new one by
-duplicating a level, or start empty and add nodes from the
-Create Node dialog:
+A level is a file in `wereld/`: its rules, what is told of it and the place itself
+([werkplaats.md](werkplaats.md) has the form). Make a new one in the editor, or duplicate
+one, and add things to it. In the files the names are small: `Heuvel` is `heuvel`.
 
 | Piece | What it is |
 | --- | --- |
@@ -289,12 +308,10 @@ Create Node dialog:
 | `Kroniek` | A board that shows the campaign's story. |
 | `Strooisel` | Strews one model over a circle: grass, flowers, bushes. Keeps off roads and water. |
 
-The box pieces build themselves from their properties, for blocking out.
-Anything else Godot offers can go in a level too:
-lights, a WorldEnvironment, CSG, your own scenes. Solid for kolvers and balls is
-every StaticBody3D on physics layer `world`, with its CollisionShape3Ds. The
-collision of a CSG shape or a GridMap does not count: the physics are not
-Godot's (see [The physics](#the-physics)).
+The box pieces build themselves from their properties, for blocking out. What can stand in
+a level is what `wereld/soorten.slarp` knows. Solid for kolvers and balls is every
+StaticBody3D on physics layer `world`, with its CollisionShape3Ds (see
+[The physics](#the-physics)).
 
 A ball that comes within `reach` metres of `ear()` strikes what is in group
 `balbel`, such as `Etensbel` and `Praatvat`: every peer calls its `strike()`.
@@ -302,17 +319,17 @@ A ball that comes within `reach` metres of `ear()` strikes what is in group
 A new kind of piece is a `@tool` script in `bouwdoos/` that builds itself with
 `bouwdoos/kit.gd`; `blok.gd` is the shortest example. A new kind of marker is
 a node that adds itself to a group; a module finds it with
-`arena.markers(group)`.
+`arena.markers(group)`. Its exported numbers come in the editor with
+`tools/schrijf_soorten.slarp`, which writes `wereld/soorten.slarp` again.
 
 ### A campaign
 
 A campaign (a *veldtocht*) is a hub, a row of chapters and a story. The hub
 and every chapter are ordinary rulesets, and the module `veldtocht` takes the
-whole session from one to the other. Everything is made in the editor:
+whole session from one to the other:
 
-1. **A chapter.** Make a ruleset with the module
-   `modules/veldtocht/veldtocht.tscn` in it and the campaign's file in its
-   `campaign`. Without that module nobody would come back, so the chapter stays
+1. **A chapter.** Make a level with the module `veldtocht` in its `rules`, with the
+   campaign in its `campaign`, and a ruleset in `rulesets/` that names its file. Without that module nobody would come back, so the chapter stays
    shut. It is won or lost when its waves or its attack are (`waves.phase`).
 2. **Its place in the story.** Open the campaign (`veldtochten/*.tres`), add a
    `Hoofdstuk` to `chapters` and fill in its `id`, `title`, `place`, `ruleset`,
@@ -1016,11 +1033,12 @@ addons/toverlantaarn/  the library and shaders of the renderer
 addons/godotsteam/  the bridge to Steam, with its binaries
 addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
-levels/      level scenes
+levels/      sounds and pictures of the korpshuis; the scenes that the levels came from
 art/         Crocotile sources, numbered revisions
 slarp/       the core, rules written in Slarp, a folder per part; kern.md
 			 has the table. And toverlantaarn/, the renderer
 docs/        this manual, the art direction, the rules, the world, ideas
+wereld/      the levels, prefabs, tracks and notes that the editor changes
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
 sfeer/       the look: the hours (sky, sun, mist, grade, lens), the
@@ -1059,7 +1077,7 @@ modules/     gameplay: every folder can be deleted or replaced
   muziekkamer/ the music room: a sheet to play with the music, off the menu
   scherm/      the screens
   veldtocht/   the campaign: chapters, the countdown, progress, the story
-rulesets/    ruleset scenes: which modules make up a match
+rulesets/    what can be played: each names a file of wereld/
 tests/       modules that test and inspect, added with --with
 tools/       publishing models, pictures and sounds; checking the look;
 			 writing tracks and instruments, building the music engine
@@ -1141,9 +1159,8 @@ cheap:
    kernel is missing a general tool; add that instead.
 
 To replace a system, make a new module scene that provides the same service
-name and swap it into the ruleset. To try a variant next to the original,
-make an inherited scene of `rulesets/speelgoed.tscn`, change what differs,
-and press F6 on it (or run with `--ruleset=NAME`). To add a system to a
+name and swap it into the `rules` of a level. To try a variant next to the original,
+duplicate `thuis/proefbaan` in the editor, change what differs, and press Play. To add a system to a
 running ruleset without editing it, use `--with=NAME:res://path/to/module.gd`
 (or `.tscn`).
 
@@ -1224,7 +1241,7 @@ in it: nodes and resources of a match are gone after it.
 
 Modules set up and start in the order they have in the ruleset scene.
 
-### Contracts in the speelgoed ruleset
+### Contracts of the modules that every match has
 
 | Service | Provided by | Offers |
 | --- | --- | --- |
@@ -1675,11 +1692,12 @@ GODOT=/path/to/godot tests/smoke.slarp
 Starts a headless host, a client that walks, bowls a ball into the pins,
 drives a second one down the lane and blast-jumps, and a client that joins
 afterwards. It passes when all three agree on where everything ended up. It
-plays on its own frozen level, `tests/smoke_baan.tscn`, so the real levels
-can change freely.
+plays on the test bench, `tests/toetsbank.tscn`: a ruleset only for tests, with
+no more than a kolver and a ball need, on a frozen level, so the real levels can
+change freely.
 
 ```sh
-godot --headless --fixed-fps 60 --path . -- --solo --ruleset=speelgoed --with=loop:res://tests/loop_module.gd
+godot --headless --fixed-fps 60 --path . -- --solo --ruleset=res://tests/toetsbank.tscn --with=loop:res://tests/loop_module.gd
 ```
 
 Checks movement: speeds, jump height, bunnyhopping, stairs, crouching under a
@@ -1718,8 +1736,7 @@ expectations follow the scenes' numbers, so tuning does not break them.
 - `pop_module.gd`: a doll takes shape with the nodes its player takes, wears
   the hat and takes the face.
 - `inslag_module.gd`: the impact of a struck ball.
-- `slag_module.gd`: the cooldown, what each stroke does, keys 1 to 3, on
-  `speelgoed`.
+- `slag_module.gd`: the cooldown, what each stroke does, keys 1 to 3.
 - `ritten_module.gd`: riding a zipline and being thrown by a launcher, with
   measured speeds and heights.
 - `duinen_module.gd`, `stroe_module.gd` and `wiron_module.gd`: the levels.
@@ -1861,7 +1878,7 @@ the file.
   patch. Under wine it closes cleanly. Should it crash on a real
   Windows, `tools/bouw_barelymusician.slarp windows` builds a patched one.
 - The figures' movements were judged from pictures, not from playing. The
-  box figure of the speelgoed ruleset does not move its limbs.
+  box figure of a ruleset without classes does not move its limbs.
 - A zipline rider keeps the figure's in-the-air pose; there is no hanging
   pose, so the strap to the rope ends above the head, not in the hands.
 - The look was tuned from pictures on two machines (an RTX 4070 and a Mac). On

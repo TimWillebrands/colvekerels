@@ -4,7 +4,7 @@ extends "res://core/module.gd"
 ## After every placing it checks what would be drawn: nothing solid between
 ## the eyes and the camera, and nothing solid right around the camera.
 ##
-##   godot --headless --path . -- --solo --ruleset=speelgoed --with=kijker:res://tests/kijker_module.gd
+##   godot --headless --path . -- --solo --ruleset=res://tests/toetsbank.tscn --with=kijker:res://tests/kijker_module.gd
 ##
 ## Prints KIJKER PASS or KIJKER FAIL and exits 0 or 1.
 

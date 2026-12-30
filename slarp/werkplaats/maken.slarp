@@ -1,0 +1,239 @@
+; The ops that make more of what there is: copy, group, prefab and rename; and which op is which.
+; See "Requests" in docs/werkplaats.md.
+(include "wijzigen.slarp")
+
+(defmodule Maken
+  (use Lezer Document Wijzigen)
+  (register sin (Fn [Float64] Float64))
+  (register cos (Fn [Float64] Float64))
+
+  ; --- a copy ----------------------------------------------------------------
+
+  (sig last-word (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn last-word [path] (String.slice path (+ (String.last path \/) 1) (Array.length path)))
+  (sig index-in (Fn [(Ref Sheet) Int] Int))
+  (defn index-in [sheet i] (Array.reduce &(parts sheet @(Thing.up (thing sheet i))) 0 (fn [n k] (if (< @k i) (+ n 1) n))))
+  ; This name, or when a part of thing `up` has it, the same with the next number that is free.
+  (sig free-name (Fn [(Ref Sheet) Int (Ref (Array Byte))] (Array Byte)))
+  (defn free-name [sheet up name]
+    (let [taken (the (Table.Table Int) (Table.new)) end (Array.length name)]
+      (do (foreach [k &(parts sheet up)] (when (has-name sheet @k) (set! taken (Table.set taken &(name-of sheet @k) 1))))
+          (if (not (Table.has &taken name)) @name
+            (do (while (and (> end 0) (Byte.is-digit (at name (- end 1)))) (set! end (- end 1)))
+                (let [begin (String.slice name 0 end) n (+ 1 (Maybe.or (String.to-int &(String.slice name end (Array.length name))) 1))]
+                  (do (while (Table.has &taken &(str &begin n)) (set! n (+ n 1))) (str &begin n))))))))
+  ; Text of one thing, called so that it can stand in thing `up`.
+  (sig free-text (Fn [(Array Byte) (Ref Sheet) Int] (Array Byte)))
+  (defn free-text [text to up]
+    (let [sheet (read text true)]
+      (if (any (>= @(Sheet.wrong &sheet) 0) (= (count &sheet) 0) (not (has-name &sheet 0))) @(Sheet.text &sheet)
+        (let [t (thing &sheet 0) name (name-of &sheet 0) free (free-name to up &name)]
+          (if (String.= &name &free) @(Sheet.text &sheet)
+            (str (part &sheet 0 @(Thing.name t)) (quoted &free) (part &sheet @(Thing.name-end t) (Array.length (Sheet.text &sheet)))))))))
+  ; The text of a thing as if it stood at the begin of a line.
+  (sig text-of-thing (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn text-of-thing [sheet i] (let [t (thing sheet i)] (shifted &(part sheet @(Thing.from t) @(Thing.to t)) (- 0 (indent-at (Sheet.text sheet) @(Thing.from t))))))
+  (sig op-copy (Fn [Doc Spot (Ref Json.Value) Int] Doc))
+  (defn op-copy [d spot j on]
+    (let [f @(Spot.file &spot) i @(Spot.thing &spot) beside (not (has j "in")) up @(Thing.up (thing (sheet-at &d f) i)) found (if beside (Found.init (Spot.init f up) (str "")) (meant-open &d &(part-of j "in"))) to @(Found.spot &found)]
+      (cond (= i 0) (fail d (str "that is a whole file: make another with path and to"))
+            (not (is-found &to)) (fail d @(Found.why &found))
+            (let [text (free-text (text-of-thing (sheet-at &d f) i) (sheet-at &d @(Spot.file &to)) @(Spot.thing &to)) index (if (and beside (not (has j "index"))) (+ 1 (index-in (sheet-at &d f) i)) (index-of j))]
+              (add-written d to index &text (if (has j "index") on -1))))))
+  (sig op-add (Fn [Doc Spot (Ref Json.Value) Int] Doc))
+  (defn op-add [d spot j on] (add-written d spot (index-of j) &(text-of j "text") on))
+  ; One thing or more from somewhere else: each gets a name that is free here.
+  (sig op-paste (Fn [Doc Spot (Ref Json.Value) Int] Doc))
+  (defn op-paste [d0 spot j on]
+    (let [d d0 sheet (read (String.trim &(text-of j "text")) true) why (fault &sheet) index (index-of j) up (id-at &d &spot)]
+      (cond (> (Array.length &why) 0) (fail d (str "in the text, " &why))
+            (= (count &sheet) 0) (fail d (str "there is no thing in that text"))
+            (do (foreach [i &(parts &sheet -1)]
+                  (when (good &d)
+                    (let [to (find-id &d up) text (free-text (text-of-thing &sheet @i) (sheet-at &d @(Spot.file &to)) @(Spot.thing &to))]
+                      (do (set! d (add-written d to index &text on)) (when (>= index 0) (set! index (+ index 1)))))))
+                d))))
+  ; A whole file once more, at another path. Is it called as its path, then the new one is too.
+  (sig op-copy-file (Fn [Doc (Ref Json.Value)] Doc))
+  (defn op-copy-file [d0 j]
+    (let [path (text-of j "path") to (text-of j "to") f (if (is-path &path) (find-file &d0 &path) -1) g (if (is-path &to) (find-file &d0 &to) -1)]
+      (cond (not (is-path &to)) (fail d0 (str "that is no path in the workshop: small letters, digits, _ and -, with a / between"))
+            (or (< f 0) (not (is-full &d0 (Int.max f 0)))) (fail d0 (str "there is no file " &path))
+            (or (is-list &path) (is-list &to)) (fail d0 (str "that file is not for this"))
+            (and (>= g 0) (or (is-full &d0 (Int.max g 0)) (> (Array.length (File.broken (file-at &d0 (Int.max g 0)))) 0))) (fail d0 (str "there is a file " &to " already"))
+            (not (is-word &(last-word &to))) (let [why (str "a " (definition-kind &d0 f) " has a word as its name: " (last-word &to))] (fail d0 why))
+            (let [sheet @(sheet-at &d0 f) t (thing &sheet 0) end (Array.length (Sheet.text &sheet)) named (has-name &sheet 0) from (if named @(Thing.name t) @(Thing.kind-end t)) behind (if named @(Thing.name-end t) from)
+                  text (str (part &sheet 0 from) (if named "" " ") (last-word &to) (part &sheet behind end)) id @(Doc.next &d0) d (set-page d0 &to text &(the (Array Int) [])) h (find-file &d &to) taken (if (good &d) (check-taken &d h) (str ""))]
+              (if (> (Array.length &taken) 0) (fail d taken) (add-made d id))))))
+
+  ; --- things beside each other ----------------------------------------------
+
+  ; The things of `at`, as ids in the order in which they stand; or why they are no such things.
+  (deftype Several [things (Array Int) why (Array Byte)])
+  (sig several (Fn [(Ref Doc) (Ref Json.Value)] Several))
+  (defn several [d j]
+    (let [spots (the (Array Int) []) why (str "") file -1 up -1]
+      (do (foreach [one &(Json.items &(part-of j "at"))]
+            (when (= (Array.length &why) 0)
+              (let [found (meant-open d one) f @(Spot.file (Found.spot &found)) i @(Spot.thing (Found.spot &found))]
+                (cond (< f 0) (set! why @(Found.why &found))
+                      (= i 0) (set! why (str "that is a whole file: say the things in it"))
+                      (let [around @(Thing.up (thing (sheet-at d f) i))]
+                        (cond (and (>= file 0) (or (/= f file) (/= around up))) (set! why (str "these do not all stand in the same thing"))
+                              (do (set! file f) (set! up around) (unless (in-list i &spots) (set! spots (Array.push-back spots i))))))))))
+          (when (and (= (Array.length &spots) 0) (= (Array.length &why) 0)) (set! why (str "say of which things: at is a list")))
+          (if (> (Array.length &why) 0) (Several.init (the (Array Int) []) why)
+            (Several.init (Array.map &(Array.sort &spots (fn [a b] (< @a @b))) (fn [i] (id-at d &(Spot.init file @i)))) why)))))
+  (sig seen-all (Fn [Doc Int (Ref (Array Int))] Doc))
+  (defn seen-all [d0 on things]
+    (let [d (Doc.set-moved d0 true)] (do (foreach [id things] (let [all (all-ids &d &(find-id &d @id))] (set! d (seen d on &all &(str ""))))) d)))
+  (sig op-group (Fn [Doc (Ref Json.Value) Int] Doc))
+  (defn op-group [d0 j on]
+    (let [who (several &d0 j) things (Several.things &who) kind (if (has j "kind") (text-of j "kind") (str "map")) name (text-of j "name")]
+      (cond (> (Array.length (Several.why &who)) 0) (fail d0 @(Several.why &who))
+            (not (is-word &kind)) (fail d0 (str "there is no kind " &kind))
+            (not (is-clean &name)) (fail d0 (str "that name has signs that no file can hold"))
+            (let [d (seen-all d0 on things) first (find-id &d @(Array.nth things 0)) f @(Spot.file &first) up @(Thing.up (thing (sheet-at &d f) @(Spot.thing &first))) index (index-in (sheet-at &d f) @(Spot.thing &first))
+                  id @(Doc.next &d) new (fresh &(str "(" &kind ")") (indent-in (sheet-at &d f) up index))]
+              (do (set! d (add-made (put-in (new-ids d 1) (Spot.init f up) index (Fresh.text &new) @(Fresh.lead &new) &(str "") [id]) id))
+                  ; From the last to the first, so that a comment behind one keeps its line.
+                  (for [k 0 (Array.length things)] (when (good &d) (set! d (carry d @(Array.nth things (- (- (Array.length things) 1) k)) id 0))))
+                  ; The name comes last: a thing in it can have the same, and an undo goes the other way.
+                  (when (and (good &d) (> (Array.length &name) 0)) (set! d (let [spot (find-id &d id)] (set-key d spot &(str "the name") &(quoted &name)))))
+                  (check-arrival d id))))))
+
+  ; --- a prefab of things ----------------------------------------------------
+
+  ; Where a thing stands in the world of who holds it: nine numbers of a matrix, row by row, and
+  ; its place. As modules/werkplaats/bouwer_plaats.gd reads the keys.
+  (sig value-in (Fn [(Ref Sheet) Int (Ptr Byte) (Ref (Table.Table Value))] (Array Value)))
+  (defn value-in [sheet i name numbers] (match (value-of sheet i name) (Maybe.Just v) [(Soorten.filled &v numbers)] (Maybe.Nothing) (the (Array Value) [])))
+  (sig reals (Fn [(Ref (Array Value)) Float64 Int] (Array Float64)))
+  (defn reals [v else n]
+    (if (= (Array.length v) 0) (Array.repeat n else)
+      (match-ref (Array.nth v 0) (Value.List all) (Array.map &(Array.range 0 n) (fn [k] (if (< @k (Array.length all)) (real (Array.nth all @k) else) else))) _ (Array.repeat n (real (Array.nth v 0) else)))))
+  (sig matrix-times (Fn [(Ref (Array Float64)) (Ref (Array Float64))] (Array Float64)))
+  (defn matrix-times [a b]
+    (Array.map &(Array.range 0 9) (fn [n] (let [r (* 3 (/ @n 3)) c (mod @n 3)] (+ (* @(Array.nth a r) @(Array.nth b c)) (+ (* @(Array.nth a (+ r 1)) @(Array.nth b (+ c 3))) (* @(Array.nth a (+ r 2)) @(Array.nth b (+ c 6)))))))))
+  (deftype Pose [turn (Array Float64) at (Array Float64)])
+  (sig nowhere (Fn [] Pose))
+  (defn nowhere [] (Pose.init [1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0] [0.0 0.0 0.0]))
+  ; A point of who stands so, for who holds that one.
+  (sig out-of (Fn [(Ref Pose) (Ref (Array Float64))] (Array Float64)))
+  (defn out-of [p v]
+    (Array.map &(Array.range 0 3) (fn [n] (let [m (Pose.turn p) r (* 3 @n)] (+ @(Array.nth (Pose.at p) @n) (+ (* @(Array.nth m r) @(Array.nth v 0)) (+ (* @(Array.nth m (+ r 1)) @(Array.nth v 1)) (* @(Array.nth m (+ r 2)) @(Array.nth v 2)))))))))
+  (sig pose-of (Fn [(Ref Pose) (Ref Sheet) Int (Ref (Table.Table Value))] Pose))
+  (defn pose-of [around sheet i numbers]
+    (let [get (fn [name else n] (reals &(value-in sheet i name numbers) else n)) at (get "at" 0.0 3) basis (value-in sheet i "basis" numbers) scale (get "scale" 1.0 3)
+          turn (if (>= (find-key sheet i &(str "yaw")) 0) [0.0 @(Array.nth &(get "yaw" 0.0 1) 0) 0.0] (get "turn" 0.0 3)) angle (fn [k] (/ (* @(Array.nth &turn k) 3.141592653589793) 180.0))
+          sx (sin (angle 0)) cx (cos (angle 0)) sy (sin (angle 1)) cy (cos (angle 1)) sz (sin (angle 2)) cz (cos (angle 2))
+          m (if (> (Array.length &basis) 0) (reals &basis 0.0 9)
+              (matrix-times &(matrix-times &[cy 0.0 sy 0.0 1.0 0.0 (- 0.0 sy) 0.0 cy] &[1.0 0.0 0.0 0.0 cx (- 0.0 sx) 0.0 sx cx])
+                            &(matrix-times &[cz (- 0.0 sz) 0.0 sz cz 0.0 0.0 0.0 1.0] &[@(Array.nth &scale 0) 0.0 0.0 0.0 @(Array.nth &scale 1) 0.0 0.0 0.0 @(Array.nth &scale 2)])))]
+      (Pose.init (matrix-times (Pose.turn around) &m) (out-of around &at))))
+  ; Where a thing and all that is in it stand: the points of a line, the parts of who has parts,
+  ; and else its own place.
+  (sig places (Fn [(Array (Array Float64)) (Ref Pose) (Ref Sheet) Int (Ref (Table.Table Value))] (Array (Array Float64))))
+  (defn places [out0 around sheet i numbers]
+    (let [out out0 p (pose-of around sheet i numbers) line (Array.append (value-in sheet i "way" numbers) &(value-in sheet i "curve" numbers)) kids (parts sheet i)]
+      (do (foreach [v &line] (foreach [point &(values v)] (set! out (Array.push-back out (out-of &p &(reals &[@point] 0.0 3))))))
+          (foreach [k &kids] (set! out (places out &p sheet @k numbers)))
+          (if (and (= (Array.length &line) 0) (= (Array.length &kids) 0)) (Array.push-back out @(Pose.at &p)) out))))
+
+  ; A number as a file has it, with at most six decimals.
+  (sig tidy (Fn [Float64] (Array Byte)))
+  (defn tidy [x]
+    (if (any (> x 1e9) (< x -1e9)) (str x)
+      (let [millionths (cast Int (if (< x 0.0) (- (* x 1e6) 0.5) (+ (* x 1e6) 0.5))) size (if (< millionths 0) (- 0 millionths) millionths) whole (/ size 1000000) rest (mod size 1000000) out (str (if (< millionths 0) "-" "") whole)]
+        (if (= rest 0) out
+          (let [digits (String.slice &(str (+ 1000000 rest)) 1 7) end 6] (do (while (= (at &digits (- end 1)) \0) (set! end (- end 1))) (str &out "." (String.slice &digits 0 end))))))))
+  (sig point-text (Fn [(Ref (Array Float64))] (Array Byte)))
+  (defn point-text [p] (str "[" (String.join &(Array.map p (fn [x] (tidy @x))) " ") "]"))
+  ; The middle of these places, to the centimetre, at the height of the lowest.
+  (sig middle-of (Fn [(Ref (Array (Array Float64)))] (Array Float64)))
+  (defn middle-of [all]
+    (Array.map &(Array.range 0 3) (fn [n] (let [low (Array.reduce all 1e300 (fn [m p] (if (< @(Array.nth p @n) m) @(Array.nth p @n) m))) high (Array.reduce all -1e300 (fn [m p] (if (> @(Array.nth p @n) m) @(Array.nth p @n) m)))
+                                                x (if (= @n 1) low (/ (+ low high) 2.0))] (/ (cast Float64 (cast Int (if (< x 0.0) (- (* x 100.0) 0.5) (+ (* x 100.0) 0.5)))) 100.0)))))
+  (sig has-word (Fn [(Ref Value) (Ref (Array Byte))] Bool))
+  (defn has-word [v name] (match-ref v (Value.Word w) (String.= w name) (Value.List all) (Array.any all (fn [x] (has-word x name))) _ false))
+
+  ; Can this become part of a prefab? "" or why not.
+  (sig check-part (Fn [(Ref Doc) (Ref Spot)] (Array Byte)))
+  (defn check-part [d spot]
+    (let [sheet (sheet-at d @(Spot.file spot)) i @(Spot.thing spot) kind (kind-of sheet i) numbers (Soorten.numbers-of sheet i) k (find-key sheet i &(str "at")) told (if (< k 0) (str "") (written &(key-value sheet k)))]
+      (cond (not (Soorten.is-in-world (Doc.book d) &kind)) (str "a " &kind " does not stand in the world, and a prefab is a piece of the world")
+            (and (>= k 0) (not (String.= &told &(written &(Soorten.filled &(key-value sheet k) &numbers))))) (str "the place of " (address d spot) " hangs on a number of the prefab it is in: give it a place of its own first")
+            (str ""))))
+  (sig op-prefab (Fn [Doc (Ref Json.Value) Int] Doc))
+  (defn op-prefab [d0 j on]
+    (let [who (several &d0 j) things @(Several.things &who) path (text-of j "path") name (last-word &path) g (if (is-path &path) (find-file &d0 &path) -1) why (str "")]
+      (do (foreach [id &things] (when (= (Array.length &why) 0) (set! why (check-part &d0 &(find-id &d0 @id)))))
+          (cond (> (Array.length (Several.why &who)) 0) (fail d0 @(Several.why &who))
+                (not (is-path &path)) (fail d0 (str "that is no path in the workshop: small letters, digits, _ and -, with a / between"))
+                (is-list &path) (fail d0 (str "that file is not for this"))
+                (not (is-word &name)) (fail d0 (str "a prefab has a word as its name: " &name))
+                (and (>= g 0) (or (is-full &d0 (Int.max g 0)) (> (Array.length (File.broken (file-at &d0 (Int.max g 0)))) 0))) (fail d0 (str "there is a file " &path " already"))
+                (> (Array.length &why) 0) (fail d0 why)
+                (let [d (seen-all d0 on &things) first (find-id &d @(Array.nth &things 0)) f @(Spot.file &first) sheet @(sheet-at &d f) up @(Thing.up (thing &sheet @(Spot.thing &first))) into (id-at &d &(Spot.init f up))
+                      index (index-in &sheet @(Spot.thing &first)) numbers (Soorten.numbers-of &sheet 0) root (thing &sheet 0) all (the (Array (Array Float64)) []) middle (the (Array Float64) []) told (str "") given (str "") body (str "") known (the (Array Int) []) id @(Doc.next &d)]
+                  (do (foreach [one &things] (set! all (places all &(nowhere) &sheet @(Spot.thing &(find-id &d @one)) &numbers)))
+                      (set! middle (middle-of &all))
+                      ; The numbers of the definition around it that these use become numbers of the prefab.
+                      (for [n @(Thing.pars root) @(Thing.pars-end root)]
+                        (let [par (Array.nth (Sheet.pars &sheet) n) word (part &sheet @(Key.from par) @(Key.end par)) used false]
+                          (do (foreach [one &things]
+                                (let [i @(Spot.thing &(find-id &d @one)) t (thing &sheet i)] (for [k @(Thing.keys t) @(Thing.keys-end (thing &sheet (- @(Thing.last t) 1)))] (when (has-word &(key-value &sheet k) &word) (set! used true)))))
+                              (when used (do (more! told "  " &word " " (part &sheet @(Key.value par) @(Key.to par))) (more! given "  " &word " " &word))))))
+                      (foreach [one &things]
+                        (when (good &d)
+                          (let [spot (find-id &d @one) at (Pose.at &(pose-of &(nowhere) (sheet-at &d f) @(Spot.thing &spot) &numbers)) moved (Array.map &(Array.range 0 3) (let [m &middle a at] (fn [n] (- @(Array.nth a @n) @(Array.nth m @n))))) kids (all-ids &d &spot) now (point-text &moved)]
+                            (do (set! d (set-key d spot &(str "at") &(if (String.is &now "[0 0 0]") (str "") now)))
+                                (let [there (find-id &d @one) was (indent-at (text-at &d f) @(Thing.from (thing (sheet-at &d f) @(Spot.thing &there))))]
+                                  (do (set! d (take-out d there &(str "") 0))
+                                      (when (good &d)
+                                        (let [piece (last-piece &d)]
+                                          (do (more! body "\n  " (shifted &(String.slice (Piece.text &piece) @(Piece.lead &piece) (Array.length (Piece.text &piece))) (- 2 was)))
+                                              (set! known (Array.append known &kids)))))))))))
+                      (when (good &d)
+                        (let [text (str "(prefab " &name (if (= (Array.length &told) 0) (str "") (str " [" (String.trim &told) "]")) &body (if (ends-in-remark &body) "\n" "") ")\n")]
+                          (do (set! d (set-page (new-ids d 1) &path text &(Array.append [id] &known)))
+                              (when (good &d) (let [h (find-file &d &path) taken (check-taken &d h) n (count (sheet-at &d h))] (if (> (Array.length &taken) 0) (set! d (fail d taken)) (set! d (check-things d h 0 n))))))))
+                      (if (not (good &d)) d
+                        (let [use @(Doc.next &d) spot (find-id &d into) at (point-text &middle) new (fresh &(str "(" &name (if (String.is &at "[0 0 0]") (str "") (str "  at " &at)) &given ")") (indent-in (sheet-at &d @(Spot.file &spot)) @(Spot.thing &spot) index))]
+                          (check-arrival (add-made (put-in (new-ids d 1) spot index (Fresh.text &new) @(Fresh.lead &new) &(str "") [use]) use) use)))))))))
+
+  ; --- a file that is called otherwise ---------------------------------------
+
+  (sig op-rename (Fn [Doc (Ref Json.Value) Int] Doc))
+  (defn op-rename [d j on]
+    (let [path (text-of j "path") to (text-of j "to") f (if (is-path &path) (find-file &d &path) -1) g (if (is-path &to) (find-file &d &to) -1) newer (if (< on 0) 0 (touched-file &d on &path &(str "") &(the (Array Int) []))) blocked (if (>= f 0) (check-open &d f) (str ""))]
+      (cond (not (is-path &to)) (fail d (str "that is no path in the workshop: small letters, digits, _ and -, with a / between"))
+            (or (< f 0) (not (is-full &d (Int.max f 0)))) (fail d (str "there is no file " &path))
+            (> (Array.length &blocked) 0) (fail d blocked)
+            (is-list &to) (fail d (str "that file is not for this"))
+            (String.= &path &to) d
+            (and (>= g 0) (> (Array.length (File.broken (file-at &d (Int.max g 0)))) 0)) (fail d (str "there is a file " &to " already"))
+            (> newer 0) (let [why (str &path " is newer than revision " on ": it was changed by " (who-did &d newer) ". Look again")] (fail d why))
+            (let [old (definition-name &d f) kind (definition-kind &d f) id (id-at &d &(Spot.init f 0)) new (if (String.= &old &(last-word &path)) (last-word &to) @&old)]
+              (if (not (is-word &new)) (fail d (str "a " &kind " has a word as its name: " &new))
+                (add-made (call-file d &path &to &old &new) id))))))
+
+  (sig one-op (Fn [Doc (Ref Json.Value) Int] Doc))
+  (defn one-op [d j on]
+    (let [op (text-of j "op") is-op (fn [name] (String.= &(text-of j "op") &(str name)))]
+      (cond (is-op "file") (op-file d j on false)
+            (is-op "unfile") (op-file d j on true)
+            (is-op "rename") (op-rename d j on)
+            (and (is-op "copy") (has j "path")) (op-copy-file d j)
+            (is-op "group") (op-group d j on)
+            (is-op "prefab") (op-prefab d j on)
+            (not (any (is-op "set") (is-op "name") (is-op "add") (is-op "remove") (is-op "move") (is-op "copy") (is-op "paste"))) (fail d (str "there is no op " &op))
+            (let [found (meant-open &d &(Json.part j &(str (if (or (is-op "add") (is-op "paste")) "in" "at")))) spot @(Found.spot &found)]
+              (cond (not (is-found &spot)) (fail d @(Found.why &found))
+                    (is-op "set") (op-set d spot j on)
+                    (is-op "name") (op-name d spot j on)
+                    (is-op "add") (op-add d spot j on)
+                    (is-op "copy") (op-copy d spot j on)
+                    (is-op "paste") (op-paste d spot j on)
+                    (is-op "remove") (op-remove d spot on)
+                    (op-move d spot j on)))))))

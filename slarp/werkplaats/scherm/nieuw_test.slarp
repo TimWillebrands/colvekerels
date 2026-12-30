@@ -1,0 +1,22 @@
+; What a new file begins with is well for the kinds of the game itself. That it plays: tests/werkbank_heel.gd.
+(include "../oefenwereld.slarp")
+(include "nieuw.slarp")
+(use Lezer Document)
+
+(defn game []
+  (let [d (Document.create) from (fn [path] (Maybe.or (read-file path) (str "")))]
+    (Wijzigen.open (loaded (loaded (loaded d "soorten" &(from "wereld/soorten.slarp")) "stukken/soorten_stukken" &(from "wereld/stukken/soorten_stukken.slarp")) "stukken/windeken" &(from "wereld/stukken/windeken.slarp")))))
+(sig quoted-text (Fn [(Ref (Array Byte))] (Array Byte)))
+(defn quoted-text [t] (String.replace &(String.replace &(String.replace t &(str "\\") &(str "\\\\")) &(str "\"") &(str "\\\"")) &(str "\n") &(str "\\n")))
+; Is it well as a new file, and does nothing in it have a problem?
+(sig well (Fn [(Ptr Byte) (Array Byte)] Bool))
+(defn well [path words]
+  (let [d (game) before (match (Vraag.answer d &(str "tim") &(str "{\"do\":\"look\"}")) (Vraag.Answer.Answer after text) (do (set! d after) text))]
+    (match (Vraag.answer d &(str "tim") &(str "{\"do\":\"change\",\"ops\":[{\"op\":\"file\",\"path\":\"" path "\",\"text\":\"" (quoted-text &words) "\"}]}"))
+      (Vraag.Answer.Answer after text)
+      (do (set! d after)
+          (and (expect (String.starts &text "{\"ok\":true") text) (says! d "tim" "{'do':'look'}" "'problems':[]"))))))
+(defn test-a-level [] (well "thuis/nieuw" (New.level &(str "nieuw"))))
+(defn test-a-prefab [] (well "kist/nieuw" (New.prefab &(str "nieuw"))))
+(defn test-a-track [] (well "stukken/nieuw" (New.track &(str "nieuw"))))
+(defn test-a-campaign [] (well "veldtochten/nieuw/veldtocht" (New.campaign &(str "nieuw"))))

@@ -1,0 +1,224 @@
+; The kinds of things, and the checks that follow from them. They come from wereld/soorten.slarp
+; and from the prefabs, that are kinds too. See "Kinds" in docs/werkplaats.md.
+;
+; A check gives "" when all is well, and else why not.
+(include "lezer.slarp")
+
+(defmodule Soorten
+  (use Lezer)
+  ; `sort`: number, switch, choice, text, ref or list, as in the file; those of a place have
+  ; sorts of their own. A field that takes anything has the sort any.
+  (deftype Field [sort (Array Byte) name (Array Byte) default (Array Value) low Float64 high Float64 to (Array Byte) of (Array (Array Byte))])
+  ; `path` is the file of a prefab, "" for a kind. `into`: the kinds and groups it may stand in;
+  ; [] is everywhere.
+  (deftype Kind [name (Array Byte) path (Array Byte) group (Array Byte) line Bool into (Array (Array Byte)) fields (Array Field)])
+  ; `names` has a line "sort word" for everything that a word can call, `sorts` the sorts of
+  ; which these are known.
+  (deftype Book [kinds (Table.Table Kind) names (Table.Table Int) sorts (Table.Table Int)])
+
+  (sig empty-book (Fn [] Book))
+  (defn empty-book [] (Book.init (Table.new) (Table.new) (Table.new)))
+  (sig with-name (Fn [Book (Ref (Array Byte)) (Ref (Array Byte))] Book))
+  (defn with-name [b0 sort word]
+    (let [b b0 names (replace! (Book.names &b) (Table.new)) sorts (replace! (Book.sorts &b) (Table.new))]
+      (do (replace! (Book.names &b) (Table.set names &(str sort " " word) 1)) (replace! (Book.sorts &b) (Table.set sorts sort 1)) b)))
+  (sig with-kind (Fn [Book Kind] Book))
+  (defn with-kind [b0 kind]
+    (let [b b0 kinds (replace! (Book.kinds &b) (Table.new)) name @(Kind.name &kind)]
+      (do (replace! (Book.kinds &b) (Table.set kinds &name kind)) b)))
+  ; False only when the names of this sort are known and this is none of them.
+  (sig is-called (Fn [(Ref Book) (Ref (Array Byte)) (Ref (Array Byte))] Bool))
+  (defn is-called [b sort word] (or (not (Table.has (Book.sorts b) sort)) (Table.has (Book.names b) &(str sort " " word))))
+  (sig find-kind (Fn [(Ref Book) (Ref (Array Byte))] Int))
+  (defn find-kind [b name] (Table.find (Book.kinds b) name))
+  (sig kind-at (Fn [(Ref Book) Int] (Ref Kind)))
+  (defn kind-at [b i] (Table.at (Book.kinds b) i))
+  (sig is-prefab (Fn [(Ref Book) (Ref (Array Byte))] Bool))
+  (defn is-prefab [b name] (let [i (find-kind b name)] (and (>= i 0) (> (Array.length (Kind.path (kind-at b i))) 0))))
+
+  ; Does a thing of this kind stand somewhere in the world? The rules, a campaign and a track do not.
+  (sig is-in-world (Fn [(Ref Book) (Ref (Array Byte))] Bool))
+  (defn is-in-world [b name]
+    (let [i (find-kind b name) group (if (< i 0) (str "") @(Kind.group (kind-at b i)))]
+      (not (any (String.is &group "level") (String.is &group "module") (String.is &group "story") (String.is &group "campaign") (String.is &group "track") (String.is &group "namen")))))
+
+  ; --- from a file -----------------------------------------------------------
+
+  (sig words (Fn [(Ref Value)] (Array (Array Byte))))
+  (defn words [v] (match-ref v (Value.List all) (Array.map all (fn [x] (said x))) _ [(said v)]))
+  (sig words-of (Fn [(Ref Sheet) Int (Ptr Byte)] (Array (Array Byte))))
+  (defn words-of [sheet i name] (match (value-of sheet i name) (Maybe.Just v) (words &v) (Maybe.Nothing) (the (Array (Array Byte)) [])))
+  (sig word-of (Fn [(Ref Sheet) Int (Ptr Byte)] (Array Byte)))
+  (defn word-of [sheet i name] (match (value-of sheet i name) (Maybe.Just v) (said &v) (Maybe.Nothing) (str "")))
+  (sig real-of (Fn [(Ref Sheet) Int (Ptr Byte) Float64] Float64))
+  (defn real-of [sheet i name else] (match (value-of sheet i name) (Maybe.Just v) (real &v else) (Maybe.Nothing) else))
+  (sig is-sort (Fn [(Ref (Array Byte))] Bool))
+  (defn is-sort [s] (any (String.is s "number") (String.is s "switch") (String.is s "choice") (String.is s "text") (String.is s "ref") (String.is s "list")))
+
+  (sig field-of (Fn [(Ref Sheet) Int] Field))
+  (defn field-of [sheet i]
+    (Field.init (kind-of sheet i) (name-of sheet i) (match (value-of sheet i "default") (Maybe.Just v) [v] (Maybe.Nothing) (the (Array Value) []))
+      (real-of sheet i "from" -1e300) (real-of sheet i "to" 1e300) (word-of sheet i "to") (words-of sheet i "of")))
+  (sig kind-from (Fn [(Ref Sheet) Int] Kind))
+  (defn kind-from [sheet i]
+    (Kind.init (name-of sheet i) (str "") (word-of sheet i "group") (String.is &(word-of sheet i "line") "true") (words-of sheet i "in")
+      (Array.map &(parts sheet i) (fn [p] (field-of sheet @p)))))
+  ; The named number k of a definition, as a field: its default says what it takes.
+  (sig field-from (Fn [(Ref Sheet) Int] Field))
+  (defn field-from [sheet k]
+    (let [key (Array.nth (Sheet.pars sheet) k) v (value-at (Sheet.text sheet) @(Key.value key))
+          sort (match-ref &v (Value.Number _) "number" (Value.Text _) "text" (Value.List _) "any" (Value.Word w) (if (or (String.is w "true") (String.is w "false")) "switch" "word"))]
+      (Field.init (str sort) (part sheet @(Key.from key) @(Key.end key)) [v] -1e300 1e300 (str "") (the (Array (Array Byte)) []))))
+  (sig prefab-from (Fn [(Ref Sheet) Int (Ref (Array Byte))] Kind))
+  (defn prefab-from [sheet i path]
+    (let [t (thing sheet i)]
+      (Kind.init (name-of sheet i) @path (str "") false (the (Array (Array Byte)) [])
+        (Array.map &(Array.range @(Thing.pars t) @(Thing.pars-end t)) (fn [k] (field-from sheet @k))))))
+
+  ; --- fields ----------------------------------------------------------------
+
+  (sig zeros (Fn [Int] Value))
+  (defn zeros [n] (Value.List (Array.repeat n (Value.Number (str "0")))))
+  (sig plain (Fn [(Ptr Byte) (Ref (Array Byte)) (Array Value)] Field))
+  (defn plain [sort name default] (Field.init (str sort) @name default -1e300 1e300 (str "") (the (Array (Array Byte)) [])))
+  ; Where a thing stands, and the line that some have. No kind has these itself.
+  (sig place-field (Fn [(Ref (Array Byte)) Bool] (Maybe Field)))
+  (defn place-field [name line]
+    (cond (String.is name "at") (Maybe.Just (plain "3 numbers" name [(zeros 3)]))
+          (String.is name "yaw") (Maybe.Just (plain "number" name [(Value.Number (str "0"))]))
+          (String.is name "turn") (Maybe.Just (plain "3 numbers" name [(zeros 3)]))
+          (String.is name "scale") (Maybe.Just (plain "scale" name [(Value.Number (str "1"))]))
+          (String.is name "basis") (Maybe.Just (plain "9 numbers" name (the (Array Value) [])))
+          (and line (String.is name "way")) (Maybe.Just (plain "points of 3" name (the (Array Value) [])))
+          (and line (String.is name "curve")) (Maybe.Just (plain "points of 9" name (the (Array Value) [])))
+          (Maybe.Nothing)))
+  ; The field that this key of this kind is.
+  (sig find-field (Fn [(Ref Book) (Ref (Array Byte)) (Ref (Array Byte))] (Maybe Field)))
+  (defn find-field [b kind name]
+    (let [k (find-kind b kind)]
+      (if (< k 0) (Maybe.Nothing)
+        (let [all (Kind.fields (kind-at b k)) found -1]
+          (do (for [i 0 (Array.length all)] (when (String.= (Field.name (Array.nth all i)) name) (set! found i)))
+              (if (>= found 0) (Maybe.Just @(Array.nth all found)) (place-field name @(Kind.line (kind-at b k)))))))))
+
+  ; The names and numbers of the definition around a thing: what its words stand for.
+  (sig numbers-of (Fn [(Ref Sheet) Int] (Table.Table Value)))
+  (defn numbers-of [sheet i]
+    (let [all (the (Table.Table Value) (Table.new)) t (thing sheet (root-of sheet i))]
+      (do (for [k @(Thing.pars t) @(Thing.pars-end t)]
+            (let [key (Array.nth (Sheet.pars sheet) k)] (set! all (Table.set all &(part sheet @(Key.from key) @(Key.end key)) (value-at (Sheet.text sheet) @(Key.value key))))))
+          all)))
+  (sig filled (Fn [(Ref Value) (Ref (Table.Table Value))] Value))
+  (defn filled [v numbers]
+    (match-ref v
+      (Value.Word w) (Maybe.or (Table.get numbers w) @v)
+      (Value.List all) (Value.List (Array.map all (fn [x] (filled x numbers))))
+      _ @v))
+
+  ; --- values ----------------------------------------------------------------
+
+  (sig are-numbers (Fn [(Ref Value) Int] Bool))
+  (defn are-numbers [v n] (match-ref v (Value.List all) (and (= (Array.length all) n) (Array.all all (fn [x] (is-good x)))) _ false))
+  ; A number that a level can use. NaN and the like are not.
+  (sig is-good (Fn [(Ref Value)] Bool))
+  (defn is-good [v] (match-ref v (Value.Number n) (let [x (real v 1e300)] (and (> x -1e15) (< x 1e15))) _ false))
+  (sig are-points (Fn [(Ref Value) Int] Bool))
+  (defn are-points [v n] (match-ref v (Value.List all) (Array.all all (fn [x] (are-numbers x n))) _ false))
+  (sig is-switch (Fn [(Ref Value)] Bool))
+  (defn is-switch [v] (match-ref v (Value.Word w) (or (String.is w "true") (String.is w "false")) _ false))
+
+  ; May this field have this value, in which no word stands for a number any more?
+  (sig fits (Fn [(Ref Book) (Ref Field) (Ref Value)] (Array Byte)))
+  (defn fits [b f v]
+    (let [sort (Field.sort f) name (Field.name f) good (str "")
+          no (fn [what] (str name " takes " what ", not " (written v)))]
+      (cond
+        (String.is sort "number")
+        (if (not (is-good v)) (no &(str "a number"))
+          (let [x (real v 0.0)]
+            (if (or (< x @(Field.low f)) (> x @(Field.high f)))
+              (str name " cannot be " (written v) ": it goes from " (if (< @(Field.low f) -1e299) (str "anything") (str @(Field.low f))) " to " (if (> @(Field.high f) 1e299) (str "anything") (str @(Field.high f))))
+              good)))
+        (String.is sort "switch") (if (is-switch v) good (no &(str "true or false")))
+        (String.is sort "text") (match-ref v (Value.Text _) good _ (no &(str "a text")))
+        (String.is sort "word") (match-ref v (Value.Word _) good _ (no &(str "a word")))
+        (String.is sort "choice") (match-ref v (Value.Word w) (if (String.is-in w (Field.of f)) good (no &(str "one of " (String.join (Field.of f) ", ")))) _ (no &(str "one of " (String.join (Field.of f) ", "))))
+        (String.is sort "ref")
+        (match-ref v (Value.Word w) (if (is-called b (Field.to f) w) good (str "there is no " (Field.to f) " called " w)) _ (no &(str "the name of a " (Field.to f))))
+        (String.is sort "list")
+        (match-ref v
+          (Value.List all)
+          (let [one (if (= (Array.length (Field.of f)) 0) (plain "any" name (the (Array Value) [])) (Field.set-of (Field.set-sort @f @(Array.nth (Field.of f) 0)) (the (Array (Array Byte)) []))) why (str "")]
+            (do (foreach [x all] (when (= (Array.length &why) 0) (set! why (fits b &one x)))) why))
+          _ (no &(str "a list")))
+        (String.is sort "3 numbers") (if (are-numbers v 3) good (no &(str "[x y z]")))
+        (String.is sort "9 numbers") (if (are-numbers v 9) good (no &(str "nine numbers")))
+        (String.is sort "scale") (if (or (is-good v) (are-numbers v 3)) good (no &(str "a number or [x y z]")))
+        (String.is sort "points of 3") (if (are-points v 3) good (no &(str "points of [x y z]")))
+        (String.is sort "points of 9") (if (are-points v 9) good (no &(str "points of nine numbers")))
+        good)))
+  ; Is this what the field has when nobody says a thing?
+  (sig is-default (Fn [(Ref Field) (Ref Value)] Bool))
+  (defn is-default [f v]
+    (or (and (> (Array.length (Field.default f)) 0) (same (Array.nth (Field.default f) 0) v))
+        (and (String.is (Field.sort f) "scale") (same v &(Value.List (Array.repeat 3 (Value.Number (str "1"))))))))
+
+  ; --- things ----------------------------------------------------------------
+
+  ; A name that an address can say: no /, and not what a thing without a name is called.
+  (sig check-name (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn check-name [name]
+    (let [dot (String.last name \.) end (Array.length name)]
+      (cond (> end 200) (str "that name is too long")
+            (any (String.has name "/") (String.has name "\n") (String.has name "\r") (String.has name "\t") (String.has name "\e")) (str "a name has no / and no more than one line: " name)
+            (and (> dot 0) (and (is-word-part name 0 dot) (match (String.to-int &(String.slice name (+ dot 1) end)) (Maybe.Just _) true (Maybe.Nothing) false)))
+            (str "that is how a thing without a name is called: " name)
+            (str ""))))
+  ; Do two of the parts of thing i have the same name?
+  (sig check-neighbours (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn check-neighbours [sheet i]
+    (let [seen (the (Table.Table Int) (Table.new)) why (str "")]
+      (do (foreach [p &(parts sheet i)]
+            (when (has-name sheet @p)
+              (let [name (name-of sheet @p)]
+                (do (when (Table.has &seen &name) (set! why (str "that name is taken: " &name))) (set! seen (Table.set seen &name 1))))))
+          why)))
+  ; What cannot stand next to each other.
+  (sig check-pose (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn check-pose [sheet i]
+    (let [has (fn [name] (>= (find-key sheet i &(str name)) 0))]
+      (cond (and (has "yaw") (has "turn")) (str "a thing has yaw or turn, not both")
+            (and (has "basis") (any (has "yaw") (has "turn") (has "scale"))) (str "with basis there is no yaw, turn or scale")
+            (and (has "way") (has "curve")) (str "a line has way or curve, not both")
+            (str ""))))
+  ; May a thing of this kind stand in thing `up`?
+  (sig check-place (Fn [(Ref Book) (Ref Sheet) Int (Ref (Array Byte))] (Array Byte)))
+  (defn check-place [b sheet up kind]
+    (let [k (find-kind b kind) around (kind-of sheet up) a (find-kind b &around)]
+      (cond (is-prefab b &around) (str "nothing can stand in a " &around ": only its numbers can be set from outside")
+            (< k 0) (str "there is no kind " kind)
+            (let [into (Kind.into (kind-at b k))]
+              (if (any (= (Array.length into) 0) (String.is &around "prefab") (String.is-in &around into) (and (>= a 0) (String.is-in (Kind.group (kind-at b a)) into))) (str "")
+                (str "a " kind " cannot stand in a " &around ", only in " (String.join into ", ")))))))
+  (sig check-one (Fn [(Ref Book) (Ref Sheet) (Ref (Table.Table Value)) Int] (Array Byte)))
+  (defn check-one [b sheet numbers i]
+    (let [t (thing sheet i) kind (kind-of sheet i) why (if (< @(Thing.up t) 0) (str "") (check-place b sheet @(Thing.up t) &kind))]
+      (do (when (all (= (Array.length &why) 0) (has-name sheet i)) (set! why (check-name &(name-of sheet i))))
+          (when (= (Array.length &why) 0) (set! why (check-pose sheet i)))
+          (for [k @(Thing.keys t) @(Thing.keys-end t)]
+            (when (= (Array.length &why) 0)
+              (let [name (key-name sheet k)]
+                (match (find-field b &kind &name)
+                  (Maybe.Nothing) (set! why (str "a " &kind " has no " &name))
+                  (Maybe.Just f) (set! why (fits b &f &(filled &(key-value sheet k) numbers)))))))
+          why)))
+  ; What is wrong with things from..to of one definition: the first of it, or all.
+  (deftype Problem [thing Int why (Array Byte)])
+  (sig check (Fn [(Ref Book) (Ref Sheet) Int Int Bool] (Array Problem)))
+  (defn check [b sheet from to every]
+    (let [all (the (Array Problem) []) i from numbers (if (< from to) (numbers-of sheet from) (Table.new))]
+      (do (while (and (< i to) (or every (= (Array.length &all) 0)))
+            (let [one (check-one b sheet &numbers i) why (if (= (Array.length &one) 0) (check-neighbours sheet i) one)]
+              (do (when (> (Array.length &why) 0) (set! all (Array.push-back all (Problem.init i why))))
+                  (set! i (+ i 1)))))
+          all))))

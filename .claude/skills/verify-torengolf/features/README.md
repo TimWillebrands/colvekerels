@@ -10,8 +10,8 @@ use the matching feature file as the recipe.
 - Every run is started by `drive.slarp` in solo mode, in its own virtual display. Never drive the
   user's own editor or game window.
 - `drive.slarp` starts in `oefenspel` on `tests/oefenmarkt.tscn`, with the campaign's way back
-  switched off. The game itself starts in `korpshuis`, the hub of the campaign. The toy ruleset needs
-  `--ruleset=speelgoed` (level `proefbaan`).
+  switched off. The game itself starts in `korpshuis`, the hub of the campaign. The test bench needs
+  `--ruleset=res://tests/toetsbank.tscn --level=proefbaan`.
 - An oefenspel run starts at wave 1 in phase `wacht`, 150 coins, 2 points, 1 guild point, 20 lives, no class, the book
   open on the growth web in choose mode and the mouse free.
 
@@ -20,7 +20,7 @@ use the matching feature file as the recipe.
 - Start every scenario with `wait 3`.
 - In oefenspel, pick a class (`tap 1`) before anything else. That captures the mouse; without
   it the game ignores G, the build wheel (Q), strikes and blasts.
-- In speelgoed, `click left` once to capture the mouse before the first strike.
+- On the test bench, `click left` once to capture the mouse before the first strike.
 - Move with `walkto X Z` over known waypoints, not with timed `hold W`, so a scenario survives
   movement tuning.
 - Use only scenario steps. Never change the game through a service from the driver.
@@ -52,7 +52,7 @@ then has exactly four H2 sections, in this order:
 - [Build and sell a tower](./toren-bouwen.md): the group Torens on the build wheel (1 is the arrow tower), place with left mouse, sell with X. Proven: `scenarios/toren_bouwen.txt`.
 - [Build decks and other pieces](./bouwsels.md): the groups Basis, Glijbanen and Navigatie, edge, stack and grid, the glijbaan drop, bend and run-up, fine turning on open ground, X removes. Proven: `scenarios/vlonders_bouwen.txt`, `scenarios/trap_en_ladder.txt`, `scenarios/surflijn_bouwen.txt`, `scenarios/toren_aan_vlonder.txt`, `scenarios/brug_over_weg.txt` (a bridge over the road).
 - [Start a wave](./golven.md): G begins the first wave and calls the next one early. Proven: `scenarios/golf_starten.txt`.
-- [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, the cooldown, the three strokes, keys 1 to 3, R and the mouse wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt`, `slag_herstel.txt`, `slag_drijven.txt`, `slag_rollen.txt`, `slag_afkoelen.txt`, `slag_boog.txt` (speelgoed).
+- [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, the cooldown, the three strokes, keys 1 to 3, R and the mouse wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt`, `slag_herstel.txt`, `slag_drijven.txt`, `slag_rollen.txt`, `slag_afkoelen.txt`, `slag_boog.txt` (test bench).
 - [The mist on the bog](./veennevel.md): a glowing sheet of mist on the bog, none on the square, that parts and closes round a wading kolver. Proven: `scenarios/veennevel.txt` (screenshots).
 - [The campaign](./veldtocht.md): the korpshuis, the map table, the chapters, the end tally that leads on. Proven: `scenarios/veldtocht_begin.txt`, `scenarios/duinen_agenda.txt`, `scenarios/veldtocht_einde.txt`.
 - [The book](./boek.md): it lies on the guild table where a level has one, else Tab opens it anywhere: the growth web and the guild tree, where points are spent. Proven: `scenarios/gildetafel.txt`, `scenarios/boek.txt`.

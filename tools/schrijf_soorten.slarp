@@ -1,0 +1,18 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Writes wereld/soorten.slarp, the list of every kind of thing: from the exports of
+; the pieces and the modules, with their comments as help, and behind those the
+; kinds that are written by hand in tools/schrijf_soorten_zelf.slarp.
+;
+;     GODOT=godot tools/schrijf_soorten.slarp
+;
+; Run it after you changed an export. tests/wereld_soorten.gd fails until you do.
+(include "std.slarp")
+(include "script.slarp")
+(include "gedeeld.slarp")
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv)]
+    (do (go-to &(str (Script.folder) "/.."))
+        (must @&(godot) --headless --path . --script "res://tools/schrijf_soorten.gd")
+        0)))

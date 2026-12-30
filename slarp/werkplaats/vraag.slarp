@@ -1,0 +1,252 @@
+; The requests: one JSON object in, one out. See "Requests" in docs/werkplaats.md. The same
+; requests in the same order give the same document, ids and answers.
+(include "notities.slarp")
+
+(defmodule Vraag
+  (use Lezer Document Wijzigen Maken)
+  (deftype Answer (Answer [Doc (Array Byte)]))
+
+  ; --- reading a request -----------------------------------------------------
+
+  (def MOST-REQUEST 6000000)
+  ; Four hex digits as a number, or -1.
+  (sig hex-at (Fn [(Ref (Array Byte)) Int] Int))
+  (defn hex-at [s i]
+    (let [n 0]
+      (do (for [k i (+ i 4)]
+            (let [c (Byte.lower (at s k)) v (cond (Byte.is-digit c) (- (cast Int c) 48) (and (>= c \a) (<= c \f)) (- (cast Int c) 87) -1)] (set! n (if (or (< n 0) (< v 0)) -1 (+ (* n 16) v)))))
+          n)))
+  ; The request, or [] when it is no text, too long or too deep. The reader of JSON goes as deep
+  ; as the text does, and does not know that two \u can be one character.
+  (sig prepared (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn prepared [s]
+    (let [out (the (Array Byte) []) n (Array.length s) i 0 deep 0 text false good (and (<= n MOST-REQUEST) (is-clean s)) put (fn [x] (cast Byte x))]
+      (do (while (and good (< i n))
+            (let [c (at s i)]
+              (cond
+                (and text (= c 92u8))
+                (let [a (if (= (at s (+ i 1)) \u) (hex-at s (+ i 2)) 0) b (if (all (>= a 0xD800) (< a 0xDC00) (= (at s (+ i 6)) 92u8) (= (at s (+ i 7)) \u)) (hex-at s (+ i 8)) 0)]
+                  (cond (< a 0) (set! good false)
+                        (and (>= b 0xDC00) (< b 0xE000))
+                        (let [x (+ 0x10000 (+ (* 1024 (- a 0xD800)) (- b 0xDC00)))]
+                          (do (set! out (Array.push-back out (put (+ 0xF0 (bit-shift-right x 18))))) (set! out (Array.push-back out (put (+ 0x80 (bit-and (bit-shift-right x 12) 63)))))
+                              (set! out (Array.push-back out (put (+ 0x80 (bit-and (bit-shift-right x 6) 63))))) (set! out (Array.push-back out (put (+ 0x80 (bit-and x 63)))))
+                              (set! i (+ i 12))))
+                        (do (set! out (Array.push-back (Array.push-back out c) (at s (+ i 1)))) (set! i (+ i 2)))))
+                (do (cond (= c 34u8) (set! text (not text)) text () (or (= c \{) (= c \[)) (set! deep (+ deep 1)) (or (= c \}) (= c \])) (set! deep (- deep 1)) ())
+                    (when (> deep 40) (set! good false))
+                    (set! out (Array.push-back out c))
+                    (set! i (+ i 1))))))
+          (if good out (the (Array Byte) [])))))
+
+  ; --- to look ---------------------------------------------------------------
+
+  ; What it says about one thing, `deep` levels of parts down; -1 is all. With `fill` the
+  ; prefabs in it are made, and no word stands for a number any more. `budget` counts down.
+  (sig thing-json (Fn [(Ref Doc) Int Int (Ref (Array Byte)) Int Bool (Ref (Table.Table Value)) (Ref (Array Int))] (Array Byte)))
+  (defn thing-json [d f i address deep fill numbers budget]
+    (let [sheet (sheet-at d f) t (thing sheet i) kind (kind-of sheet i) out (str "{\"id\":" @(Thing.id t) ",\"kind\":" (Json.quote &kind) ",\"name\":" (Json.quote &(name-of sheet i)) ",\"at\":" (Json.quote address) ",\"keys\":{")]
+      (do
+        (Array.aset! budget 0 (- @(Array.nth budget 0) 1))
+        (for [k @(Thing.keys t) @(Thing.keys-end t)]
+          (let [v (key-value sheet k)] (more! out (if (= k @(Thing.keys t)) "" ",") (Json.quote &(key-name sheet k)) ":" (if fill (json &(Soorten.filled &v numbers)) (json &v)))))
+        (more! out "}")
+        (when (< @(Thing.up t) 0)
+          (do (more! out ",\"numbers\":{")
+              (for [k @(Thing.pars t) @(Thing.pars-end t)]
+                (let [key (Array.nth (Sheet.pars sheet) k)] (more! out (if (= k @(Thing.pars t)) "" ",") (Json.quote &(part sheet @(Key.from key) @(Key.end key))) ":" (json &(value-at (Sheet.text sheet) @(Key.value key))))))
+              (more! out "}")))
+        (let [b (Soorten.find-kind (Doc.book d) &kind) path (if (and fill (>= b 0)) @(Soorten.Kind.path (Soorten.kind-at (Doc.book d) b)) (str "")) g (if (and (> (Array.length &path) 0) (>= @(Thing.up t) 0)) (find-file d &path) -1)]
+          (if (>= g 0)
+            ; The parts that this prefab makes, with its numbers as they are here.
+            (let [inner (Soorten.numbers-of (sheet-at d g) 0)]
+              (do (for [k @(Thing.keys t) @(Thing.keys-end t)] (let [name (key-name sheet k)] (when (Table.has &inner &name) (set! inner (Table.set inner &name (Soorten.filled &(key-value sheet k) numbers))))))
+                  (more! out (parts-json d g 0 &path deep fill &inner budget))))
+            (more! out (parts-json d f i address deep fill numbers budget))))
+        (more! out "}")
+        out)))
+  (sig parts-json (Fn [(Ref Doc) Int Int (Ref (Array Byte)) Int Bool (Ref (Table.Table Value)) (Ref (Array Int))] (Array Byte)))
+  (defn parts-json [d f i address deep fill numbers budget]
+    (let [sheet (sheet-at d f) kids (parts sheet i) n (Array.length &kids) names (if (= deep 0) (the (Array (Array Byte)) []) (segments sheet i)) out (str ",\"parts\":[")]
+      (do (for [k 0 (Array.length &names)]
+            (when (> @(Array.nth budget 0) 0) (more! out (if (= k 0) "" ",") (thing-json d f @(Array.nth &kids k) &(below address (Array.nth &names k)) (- deep 1) fill numbers budget))))
+          (more! out "]")
+          (when (and (= deep 0) (> n 0)) (more! out ",\"more\":" n))
+          out)))
+  (sig listed (Fn [(Ref (Array (Array Byte)))] (Array Byte)))
+  (defn listed [all] (str "[" (String.join all ",") "]"))
+  ; All files; which are broken on disk; and what is wrong in those that can be read.
+  (sig files-json (Fn [(Ref Doc)] (Array Byte)))
+  (defn files-json [d]
+    (let [files (the (Array (Array Byte)) []) broken (the (Array (Array Byte)) []) problems (the (Array (Array Byte)) [])
+          say (fn [f i why] (str "{\"at\":" (Json.quote &(address d &(Spot.init f i))) ",\"why\":" (Json.quote &why) "}"))]
+      (do (for [f 0 (Array.length (Doc.files d))]
+            (let [path (File.path (file-at d f)) sheet (sheet-at d f) list (is-list path)]
+              (do (when (> (Array.length (File.broken (file-at d f))) 0) (set! broken (Array.push-back broken (str "{\"path\":" (Json.quote path) ",\"why\":" (Json.quote (File.broken (file-at d f))) "}"))))
+                  (when (is-full d f)
+                    (do (set! files (Array.push-back files (str "{\"path\":" (Json.quote path) ",\"kind\":" (cond (is-kinds path) (str "\"kind\"") (String.is path "notities") (str "\"note\"") (Json.quote &(kind-of sheet 0)))
+                                                                ",\"name\":" (if list (str "\"\"") (Json.quote &(name-of sheet 0))) "}")))
+                        (when (is-kinds path)
+                          (for [i 0 (count sheet)] (when (and (>= @(Thing.up (thing sheet i)) 0) (not (Soorten.is-sort &(kind-of sheet i)))) (set! problems (Array.push-back problems (say f i (str "there is no field of the sort " (kind-of sheet i))))))))
+                        (unless list
+                          (let [taken (check-taken d f)]
+                            (do (when (> (Array.length &taken) 0) (set! problems (Array.push-back problems (say f 0 taken))))
+                                (when (holds-itself d f) (set! problems (Array.push-back problems (say f 0 (str (name-of sheet 0) " holds itself")))))
+                                (when (< (Array.length &problems) 100)
+                                  (foreach [p &(Soorten.check (Doc.book d) sheet 0 (count sheet) true)] (set! problems (Array.push-back problems (say f @(Soorten.Problem.thing p) @(Soorten.Problem.why p)))))))))))))) 
+          (str ",\"files\":" (listed &files) ",\"broken\":" (listed &broken) ",\"problems\":" (listed &(if (> (Array.length &problems) 100) (Array.slice &problems 0 100) problems))))))
+
+  (sig keys-json (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn keys-json [sheet i] (let [t (thing sheet i) out (str "")] (do (for [k @(Thing.keys t) @(Thing.keys-end t)] (more! out "," (Json.quote &(key-name sheet k)) ":" (json &(key-value sheet k)))) out)))
+  ; The kinds with all that the file says of them, and the prefabs. `only`: "" for all.
+  (sig kinds-json (Fn [(Ref Doc) (Ref (Array Byte))] (Array (Array Byte))))
+  (defn kinds-json [d only]
+    (let [out (the (Array (Array Byte)) []) wanted (fn [name] (or (= (Array.length only) 0) (String.= &name only)))]
+      (do (for [f 0 (Array.length (Doc.files d))]
+            (let [path (File.path (file-at d f)) sheet (sheet-at d f)]
+              (cond (is-kinds path)
+                    (foreach [i &(parts sheet -1)]
+                      (when (wanted (name-of sheet @i))
+                        (let [fields (Array.map &(parts sheet @i) (fn [p] (str "{\"sort\":" (Json.quote &(kind-of sheet @p)) ",\"name\":" (Json.quote &(name-of sheet @p)) (keys-json sheet @p) "}")))]
+                          (set! out (Array.push-back out (str "{\"kind\":" (Json.quote &(name-of sheet @i)) (keys-json sheet @i) ",\"fields\":" (listed &fields) "}"))))))
+                    (or (is-list path) (not (is-full d f))) ()
+                    (when (and (is-usable &(kind-of sheet 0)) (wanted (name-of sheet 0)))
+                      (let [fields (Array.map (Soorten.Kind.fields &(Soorten.prefab-from sheet 0 path))
+                                     (fn [x] (str "{\"sort\":" (Json.quote (Soorten.Field.sort x)) ",\"name\":" (Json.quote (Soorten.Field.name x)) ",\"default\":" (json (Array.nth (Soorten.Field.default x) 0)) "}")))]
+                        (set! out (Array.push-back out (str "{\"kind\":" (Json.quote &(name-of sheet 0)) ",\"group\":" (Json.quote &(kind-of sheet 0)) ",\"path\":" (Json.quote path) ",\"fields\":" (listed &fields) "}"))))))))
+          out)))
+
+  (sig since-json (Fn [(Ref Doc) Int] (Array Byte)))
+  (defn since-json [d after]
+    (let [out (the (Array (Array Byte)) [])]
+      (do (for [n (+ after 1) (+ (rev d) 1)]
+            (let [s (Array.nth (Doc.sets d) (- n 1)) ids (the (Array (Array Byte)) []) last -1 seen (Array.repeat @(Doc.next d) false)]
+              (do (foreach [t (Set.touches s)] (let [id @(Zelfde.Touch.id t)] (unless @(Array.nth &seen id) (do (Array.aset! &seen id true) (set! ids (Array.push-back ids (str id)))))))
+                  (set! out (Array.push-back out
+                    (str "{\"set\":" n ",\"who\":" (Json.quote (Set.who s)) ",\"note\":" (if (= @(Set.note s) 0) (str "null") (str @(Set.note s))) ",\"why\":" (Json.quote (Set.why s))
+                         ",\"touched\":{\"ids\":" (listed &ids) ",\"files\":" (listed &(Array.map (Set.files s) (fn [p] (Json.quote p)))) "},\"gone\":" (listed &(Array.map (Set.gone s) (fn [g] (str @g)))) 
+                         (if (= (Array.length (Set.undoes s)) 0) (str "") (str ",\"undoes\":" (listed &(Array.map (Set.undoes s) (fn [u] (str @u)))))) "}"))))))
+          (listed &out))))
+
+  ; --- the answers -----------------------------------------------------------
+
+  (sig yes (Fn [Doc (Array Byte)] Answer))
+  (defn yes [d more] (let [n (rev &d)] (Answer.Answer d (str "{\"ok\":true,\"rev\":" n &more "}"))))
+  (sig no (Fn [Doc (Array Byte)] Answer))
+  (defn no [d why] (let [n (rev &d)] (Answer.Answer d (str "{\"ok\":false,\"rev\":" n ",\"why\":" (Json.quote &why) "}"))))
+  ; Ends a change: all of it, or nothing.
+  (sig ended (Fn [Doc (Ref (Array Byte)) Int (Ref (Array Byte)) Int (Array Int)] Answer))
+  (defn ended [d who note why sort undoes]
+    (if (not (good &d)) (let [no-why @(Doc.why &d)] (no (take-back d) no-why))
+      (let [e (commit d who note why sort undoes) made @(Doc.made &e) set (rev &e)]
+        (yes e (if (= sort NOTE) (if (= (Array.length &made) 0) (str "") (str ",\"note\":" @(Array.nth &made 0)))
+                 (str ",\"set\":" set (if (= sort CHANGE) (str ",\"ids\":" (listed &(Array.map &made (fn [m] (str @m))))) (str ""))))))))
+
+  (sig change (Fn [Doc (Ref (Array Byte)) (Ref Json.Value)] Answer))
+  (defn change [d0 who j]
+    (let [on (number-of j "on") note (number-of j "note") why (text-of j "why") ops (Json.items &(part-of j "ops")) n (Array.length &ops)]
+      (cond (and (has j "on") (or (< on 0) (> on (rev &d0)))) (no d0 (str "there is no such revision: on"))
+            (and (has j "note") (not (is-found &(Notities.find-note &d0 note)))) (no d0 (str "there is no such note"))
+            (not (is-clean &why)) (no d0 (str "that why is no text"))
+            (= n 0) (no d0 (str "a change has ops: a list of what to do"))
+            (> n 10000) (no d0 (str "that are too many ops for one change"))
+            (let [d (clear d0)]
+              (do (for [k 0 n]
+                    (when (good &d)
+                      (do (set! d (one-op d (Array.nth &ops k) on))
+                          (when (and (> n 1) (not (good &d))) (let [first (replace! (Doc.why &d) (str ""))] (do (replace! (Doc.why &d) (str "op " (+ k 1) ": " &first)) ()))))))
+                  (ended d who (Int.max 0 note) &why CHANGE (the (Array Int) [])))))))
+
+  ; Which changes go back: one, all of a note, or the last of who asks. From the last to the first.
+  (sig group-of (Fn [(Ref Doc) (Ref (Array Byte)) Int Int] (Array Int)))
+  (defn group-of [d who set note]
+    (let [out (the (Array Int) []) n (rev d)]
+      (do (while (> n 0)
+            (let [s (Array.nth (Doc.sets d) (- n 1)) plain (and (= @(Set.sort s) CHANGE) (= @(Set.undone s) 0))]
+              (do (when (cond (>= set 0) (= n set) (>= note 0) (and plain (= note @(Set.note s))) (all plain (String.= who (Set.who s)) (= (Array.length &out) 0))) (set! out (Array.push-back out n)))
+                  (set! n (- n 1)))))
+          out)))
+  (sig take-undo (Fn [Doc (Ref (Array Byte)) (Ref Json.Value)] Answer))
+  (defn take-undo [d who j]
+    (let [set (if (has j "set") (Int.max 0 (number-of j "set")) -1) note (if (has j "note") (Int.max 0 (number-of j "note")) -1) group (group-of &d who set note)]
+      (cond (and (>= set 0) (>= note 0)) (no d (str "undo takes a set or a note, not both"))
+            (= (Array.length &group) 0) (no d (str (cond (>= set 0) "there is no such change" (>= note 0) "that note has no change to take back" "you have no change to take back")))
+            (let [first @(Array.nth &group 0) undone (let [s (Array.nth (Doc.sets &d) (- first 1))] @(Set.undone s)) sort (let [s (Array.nth (Doc.sets &d) (- first 1))] @(Set.sort s))
+                  about (if (>= note 0) note (let [s (Array.nth (Doc.sets &d) (- first 1))] @(Set.note s)))]
+              (cond (> undone 0) (no d (str "that was taken back already, in change " undone))
+                    (= sort NOTE) (no d (str "notes are not taken back: reply to them, or close them"))
+                    (ended (undo (clear d) &group) who about &(str "") UNDO group))))))
+
+  ; The last change of this one that took something back and still stands, or 0. A redo is none, and
+  ; behind a change of theirs that stands there is nothing to do again.
+  (sig last-undo (Fn [(Ref Doc) (Ref (Array Byte))] Int))
+  (defn last-undo [d who]
+    (let [n (rev d) found 0]
+      (do (while (> n 0)
+            (let [s (Array.nth (Doc.sets d) (- n 1)) mine (and (String.= who (Set.who s)) (= @(Set.undone s) 0)) sort @(Set.sort s)
+                  redo (Array.any (Set.undoes s) (fn [u] (= @(Set.sort (Array.nth (Doc.sets d) (- @u 1))) UNDO)))]
+              (cond (all mine (= sort UNDO) (not redo)) (do (set! found n) (set! n 0))
+                    (and mine (= sort CHANGE)) (set! n 0)
+                    (set! n (- n 1)))))
+          found)))
+  (sig redo (Fn [Doc (Ref (Array Byte))] Answer))
+  (defn redo [d who]
+    (let [n (last-undo &d who)]
+      (if (= n 0) (no d (str "you have nothing to do again"))
+        (let [about (let [s (Array.nth (Doc.sets &d) (- n 1))] @(Set.note s))] (ended (undo (clear d) &[n]) who about &(str "") UNDO [n])))))
+
+  (sig look (Fn [Doc (Ref Json.Value) Bool] Answer))
+  (defn look [d j fill]
+    (if (and (not fill) (not (has j "at"))) (let [files (files-json &d)] (yes d files))
+      (let [found (meant &d &(part-of j "at")) spot @(Found.spot &found) deep (if (and (has j "deep") (not fill)) (number-of j "deep") -1) budget [MOST-THINGS]]
+        (cond (not (is-found &spot)) (no d @(Found.why &found))
+              (all (has j "deep") (not fill) (< deep 0)) (no d (str "deep is how many levels: 0 or more"))
+              (and fill (loops &d)) (no d (str "a prefab holds itself: look says which"))
+              (let [f @(Spot.file &spot) i @(Spot.thing &spot) out (thing-json &d f i &(address &d &spot) deep fill &(Soorten.numbers-of (sheet-at &d f) i) &budget)]
+                (if (<= @(Array.nth &budget 0) 0) (no d (str "that makes too many things")) (yes d (str ",\"thing\":" &out))))))))
+  ; A file that came from the disk can hold itself.
+  (sig loops (Fn [(Ref Doc)] Bool))
+  (defn loops [d] (Array.any &(Array.range 0 (Array.length (Doc.files d))) (fn [f] (all (is-full d @f) (not (is-list (File.path (file-at d @f)))) (holds-itself d @f)))))
+
+  ; An address without a : is the whole file, with the comments around its definition.
+  (deftype Said [good Bool text (Array Byte)])
+  (sig text-json (Fn [(Ref Doc) (Ref Json.Value)] Said))
+  (defn text-json [d at]
+    (let [path (match-ref at (Json.Value.Text t) @t _ (str "")) f (if (is-path &path) (find-file d &path) -1) found (meant d at) spot (Found.spot &found)
+          tell (fn [s from to] (Said.init true (str ",\"text\":" (Json.quote &(String.slice s from to)) ",\"from\":" from ",\"to\":" to)))]
+      (cond (and (>= f 0) (is-full d (Int.max 0 f))) (tell (text-at d f) 0 (Array.length (text-at d f)))
+            (and (>= f 0) (> (Array.length (File.broken (file-at d (Int.max 0 f)))) 0)) (Said.init false @(File.broken (file-at d f)))
+            (not (is-found spot)) (Said.init false @(Found.why &found))
+            (let [t (thing (sheet-at d @(Spot.file spot)) @(Spot.thing spot))] (tell (text-at d @(Spot.file spot)) @(Thing.from t) @(Thing.to t))))))
+  ; With `loose` a thing says its text as if it began its line: to paste somewhere else.
+  (sig text (Fn [Doc (Ref Json.Value)] Answer))
+  (defn text [d j]
+    (let [found (meant &d &(part-of j "at")) spot @(Found.spot &found)]
+      (if (and (has j "loose") (is-found &spot))
+        (let [words (text-of-thing (sheet-at &d @(Spot.file &spot)) @(Spot.thing &spot))] (yes d (str ",\"text\":" (Json.quote &words))))
+        (whole-text d j))))
+  (sig whole-text (Fn [Doc (Ref Json.Value)] Answer))
+  (defn whole-text [d j] (let [said (text-json &d &(part-of j "at"))] (if @(Said.good &said) (yes d @(Said.text &said)) (no d @(Said.text &said)))))
+
+  (sig answer (Fn [Doc (Ref (Array Byte)) (Ref (Array Byte))] Answer))
+  (defn answer [d0 who request]
+    (let [d (open d0) ready (prepared request) what (Maybe.or (Json.read &ready) (Json.Value.Null)) j &what is-it (fn [name] (String.= &(text-of j "do") &(str name)))]
+      (cond
+        (any (= (Array.length who) 0) (> (Array.length who) 100) (not (is-clean who)) (String.has who "\n") (String.is who "file")) (no d (str "who asks has no good name"))
+        (match-ref j (Json.Value.Object _ _) false _ true) (no d (str "a request is one object of JSON"))
+        (is-it "look") (look d j false)
+        (is-it "made") (look d j true)
+        (is-it "text") (text d j)
+        (is-it "kinds") (let [only (text-of j "kind") all (kinds-json &d &only)] (if (and (> (Array.length &only) 0) (= (Array.length &all) 0)) (no d (str "there is no kind " &only)) (yes d (str ",\"kinds\":" (listed &all)))))
+        (is-it "uses")
+        (let [name (text-of j "of") places (Array.map &(uses &d &(str "") &name) (let [r &d] (fn [u] (str "{\"id\":" (id-at r (Use.spot u)) ",\"at\":" (Json.quote &(address r (Use.spot u))) (if (= (Array.length (Use.key u)) 0) (str "") (str ",\"key\":" (Json.quote (Use.key u)))) "}"))))]
+          (if (= (Array.length &name) 0) (no d (str "say of what: of")) (yes d (str ",\"places\":" (listed &places)))))
+        (is-it "change") (change d who j)
+        (is-it "undo") (take-undo d who j)
+        (is-it "redo") (redo d who)
+        (is-it "since") (let [after (number-of j "rev")] (if (< after 0) (no d (str "say since when: rev")) (let [sets (since-json &d after)] (yes d (str ",\"sets\":" &sets)))))
+        (is-it "notes")
+        (let [state (text-of j "state")] (if (and (has j "state") (not (Notities.is-state &state))) (no d (str "the state of a note is open, taken, done or closed")) (let [all (Notities.all-json &d &state)] (yes d (str ",\"notes\":" &all)))))
+        (is-it "note") (let [n (Notities.next-number &d)] (ended (Notities.add (clear d) who j) who n &(str "") NOTE (the (Array Int) [])))
+        (is-it "reply") (ended (Notities.reply (clear d) who j) who (Int.max 0 (number-of j "note")) &(str "") NOTE (the (Array Int) []))
+        (no d (str "there is no request " (text-of j "do")))))))

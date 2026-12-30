@@ -14,5 +14,5 @@
                    (with-output [(Net.logs net) "/" (Peer.name peer) ".log"]
                      (with-timeout 60
                        (start [(godot)] --headless --fixed-fps 60 --path . --script res://tests/steam_net_boot.gd --
-                              ["--rol=" (Peer.name peer)] ["--port=" (Net.port net)] --solo --ruleset=speelgoed --level=res://tests/smoke_baan.tscn --quit-after=40))))))]
+                              ["--rol=" (Peer.name peer)] ["--port=" (Net.port net)] --solo --ruleset=res://tests/toetsbank.tscn --quit-after=40))))))]
     (Net.finish &net &peers &(Net.wait-all &pids) "^\\[steam_net\\]|^\\[net\\]")))

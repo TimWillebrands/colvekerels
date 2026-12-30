@@ -36,6 +36,8 @@ extends StaticBody3D
 ##                  Call it every frame; without a call it settles.
 ##   mist_at(point) -> float   how much mist may lie there: 0 none, 1 all
 
+const Kit = preload("res://bouwdoos/kit.gd")
+
 signal rebuilt
 
 const PAD_GROUP := &"pad"
@@ -86,7 +88,7 @@ class Stir:
 ## Distance between the points of the ground's mesh. Smaller is smoother
 ## banks and more triangles. Collision has a point per metre, or on land with
 ## hills one for every point of the mesh.
-@export_range(0.25, 2.0, 0.25) var cell := 0.5:
+@export_range(0.25, 4.0, 0.25) var cell := 0.5:
 	set(value):
 		cell = value
 		_queue_rebuild()
@@ -341,7 +343,7 @@ func _rebuild() -> void:
 	var pads := _level_paths(PAD_GROUP)
 	var slooten := _level_paths(SLOOT_GROUP)
 	var land := _level_nodes(LAND_GROUP)
-	if Engine.is_editor_hint():
+	if Kit.is_edited():
 		_watch(pads + slooten + _level_paths(DECK_GROUP), _level_nodes(FIRM_GROUP), land)
 	_has_land = not land.is_empty() or sand > 0.0
 

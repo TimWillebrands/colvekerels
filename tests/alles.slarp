@@ -18,8 +18,8 @@
 ; hears a headless peer, so its orchestra makes the sound on the game's clock
 ; (modules/muziek/orkest.gd).
 ;
-; It first builds the Slarp core when slarp/ changed since the last build, and
-; stops when the core's own tests fail.
+; It first builds the Slarp core and the workshop when slarp/ changed since the
+; last build, and stops when their own tests fail.
 ;
 ; Then it lets Godot import new and changed assets, because a sound or model
 ; that is not imported yet fails a test for the wrong reason. It skips that
@@ -48,8 +48,8 @@
   `(Test.init (str %name) (arguments [(godot)] --headless --fixed-fps 60 --path . -- --solo --seed=1 --veldtocht-terug=0 --veldtocht-bestand=geen
                                      --hoeden-bestand=geen %@args)))
 (defn bare [] (arguments --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn))
-; The toy on a frozen level, so the real levels can change freely.
-(defn toy [] (arguments --ruleset=speelgoed --level=res://tests/smoke_baan.tscn))
+; Only what a kolver and a ball need, on a frozen level, so the real levels can change freely.
+(defn bench [] (arguments --ruleset=res://tests/toetsbank.tscn))
 (defn module [name] (str "--with=" name ":res://modules/" name "/" name ".tscn"))
 
 (defn tests []
@@ -58,18 +58,18 @@
    (solo "korpshuis" --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd --korpshuis-zonder=terug)
    (net "duinen_net")
    (solo "muziek" %@&(bare) (module "muziek") --with=test:res://tests/muziek_module.gd)
-   (solo "surf" %@&(toy) (module "bouwsels") --with=surf:res://tests/surf_module.gd)
+   (solo "surf" %@&(bench) (module "bouwsels") --with=surf:res://tests/surf_module.gd)
    (solo "korpshuis_terug" --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd --korpshuis-alleen=terug)
    (net "parcours_net")
    (net "muziek_net")
    (net "smoke")
    (solo "agenda" --ruleset=duinen --with=test:res://tests/agenda_module.gd)
-   (solo "wiron" --ruleset=res://tests/oefenkaal.tscn --level=res://levels/wiron.tscn (module "geesten") (module "torens")
+   (solo "wiron" --ruleset=res://tests/oefenkaal.tscn --level=wiron (module "geesten") (module "torens")
          --with=wiron:res://tests/wiron_module.gd)
    (solo "slag" %@&(bare) (module "geesten") --with=test:res://tests/slag_module.gd)
    (solo "speel" --ruleset=res://tests/oefenspel.tscn --with=speel:res://tests/speel_module.gd --speel-tempo=8)
    (solo "babbel_klank" %@&(bare) (module "muziek") --muziek-zonder-beeld --with=test:res://tests/babbel_module.gd)
-   (solo "duinen" --ruleset=res://tests/oefenkaal.tscn --level=res://levels/duinen.tscn (module "geesten") (module "torens")
+   (solo "duinen" --ruleset=res://tests/oefenkaal.tscn --level=duinen (module "geesten") (module "torens")
          --with=duinen:res://tests/duinen_module.gd)
    (solo "parcours" --ruleset=korpshuis --with=test:res://tests/parcours_module.gd --parcours-bestand=user://parcours-toets.json)
    (net "geesten_net")
@@ -77,14 +77,14 @@
    (net "steam_net")
    (solo "glijbanen" %@&(bare) (module "bouwsels") --with=test:res://tests/glijbanen_module.gd)
    (solo "streken" %@&(bare) (module "geesten") (module "streken") --with=test:res://tests/streken_module.gd)
-   (solo "stroe" --ruleset=res://tests/oefenkaal.tscn --level=res://levels/stroe.tscn (module "geesten") (module "torens")
+   (solo "stroe" --ruleset=res://tests/oefenkaal.tscn --level=stroe (module "geesten") (module "torens")
          --with=stroe:res://tests/stroe_module.gd)
    (solo "effecten" %@&(bare) (module "effecten") (module "muziek") --muziek-zonder-beeld --with=test:res://tests/effecten_module.gd)
    (net "kunsten_net")
    (net "torens_net")
    (net "figuur_net")
    (solo "muziekkamer" --ruleset=muziekkamer --muziek-zonder-beeld --with=test:res://tests/muziekkamer_module.gd)
-   (solo "kijker" %@&(toy) --with=kijker:res://tests/kijker_module.gd)
+   (solo "kijker" %@&(bench) --with=kijker:res://tests/kijker_module.gd)
    (solo "torens" %@&(bare) (module "torens") --with=test:res://tests/torens_module.gd)
    (solo "web" %@&(bare) --with=test:res://tests/web_module.gd)
    (solo "aanwas_boog" %@&(bare) --with=test:res://tests/aanwas_boog_module.gd)
@@ -101,7 +101,7 @@
    (solo "pop" %@&(bare) (module "ambachten") (module "aanwas") (module "hoeden") --with=test:res://tests/pop_module.gd)
    (solo "pers" %@&(bare) --with=test:res://tests/pers_module.gd)
    (solo "bouwsels" %@&(bare) (module "torens") (module "bouwsels") --with=test:res://tests/bouwsels_module.gd)
-   (solo "navigatie" %@&(toy) (module "bouwsels") --with=navigatie:res://tests/navigatie_module.gd)
+   (solo "navigatie" %@&(bench) (module "bouwsels") --with=navigatie:res://tests/navigatie_module.gd)
    (solo "scherm" %@&(bare) (module "bouwmenu") --with=nep:res://tests/scherm_nep.gd)
    (net "ritten_net")
    (net "hoeden_net")
@@ -111,10 +111,10 @@
    (net "veldtocht_net")
    (program "schriften" [(godot)] --headless --path . --script res://tests/schriften.gd)
    (solo "babbel" %@&(bare) (module "muziek") --with=test:res://tests/babbel_module.gd)
-   (solo "loop" %@&(toy) --with=loop:res://tests/loop_module.gd)
-   (solo "dras" %@&(toy) --with=dras:res://tests/dras_module.gd)
-   (solo "veennevel" %@&(toy) --with=veennevel:res://tests/veennevel_module.gd)
-   (solo "opstap" %@&(toy) --with=opstap:res://tests/opstap_module.gd)
+   (solo "loop" %@&(bench) --with=loop:res://tests/loop_module.gd)
+   (solo "dras" %@&(bench) --with=dras:res://tests/dras_module.gd)
+   (solo "veennevel" %@&(bench) --with=veennevel:res://tests/veennevel_module.gd)
+   (solo "opstap" %@&(bench) --with=opstap:res://tests/opstap_module.gd)
    (solo "geesten" %@&(bare) (module "geesten") --with=test:res://tests/geesten_module.gd)
    (solo "inslag" %@&(bare) (module "geesten") --with=test:res://tests/inslag_module.gd)
    (solo "aanwas" %@&(bare) (module "ambachten") (module "aanwas") --with=test:res://tests/aanwas_module.gd)
@@ -132,7 +132,22 @@
    (solo "schatkist" %@&(bare) (module "schatkist") --with=test:res://tests/schatkist_module.gd)
    (solo "ambachten" %@&(bare) (module "ambachten") --with=test:res://tests/ambachten_module.gd)
    (program "steam_kamer" [(godot)] --headless --path . --script res://tests/steam_kamer.gd)
-   (program "naden" tools/keur_naden.slarp)])
+   (program "steam_editor" [(godot)] --headless --path . --script res://tests/steam_editor.gd)
+   (program "naden" tools/keur_naden.slarp)
+   ; The workshop: docs/werkplaats.md.
+   (net "sessie_net")
+   (net "proef_net")
+   (program "ingang" [(godot)] --headless --path . --script res://tests/ingang.gd)
+   (net "ingang_net")
+   (program "werkplaats_live" tests/werkplaats_live.slarp)
+   (program "werkplaats_mcp" tests/werkplaats_mcp.slarp)
+   (program "werkbank_wereld" tests/werkbank_wereld.slarp)
+   (program "werkbank_heel" tests/werkbank_heel.slarp)
+   (program "werkbank_muziek" tests/werkbank_muziek.slarp)
+   (program "werkbank_samen" tests/werkbank_samen.slarp)
+   (program "notatie" tests/notatie_bewijs.slarp)
+   (program "wereld_soorten" [(godot)] --headless --path . --script res://tests/wereld_soorten.gd)
+   (program "wereld_scenes" [(godot)] --headless --path . --script res://tests/wereld_scenes.gd)])
 
 ; What an import depends on: the Godot that does it, the assets with their size and time, and which scenes, scripts and classes
 ; there are. Godot reads what is in a scene or a script when it runs, so a change in one needs no import.
@@ -181,6 +196,8 @@
             (set-env "GODOT" [(godot)])
             (when (/= (with-output [&logs "/slarp.log"] (run tools/bouw_slarp.slarp --zo-nodig)) 0)
               (do (String.print &(read-text [&logs "/slarp.log"])) (die "the core does not build, or its tests fail")))
+            (when (/= (with-output [&logs "/werkplaats.log"] (run tools/bouw_werkplaats.slarp --zo-nodig)) 0)
+              (do (String.print &(read-text [&logs "/werkplaats.log"])) (die "the workshop does not build, or its tests fail")))
             (at-home)
             (import &logs)
             (let [begun (now) ran (Array.length &chosen)

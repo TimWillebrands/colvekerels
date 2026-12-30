@@ -1,0 +1,213 @@
+; What somebody does with things and files: each is one change of the document. Here is what to
+; ask; the pointer and the keys that lead to it are in scherm.slarp.
+(include "passen.slarp")
+(include "nieuw.slarp")
+
+(defmodule Deeds
+  (use Basis Screen Read Fits)
+
+  ; The acts, by number: the lists of the right button show them, and the keys do them.
+  (def ADD-THING 1) (def DUPLICATE 2) (def COPY 3) (def CUT 4) (def PASTE 5) (def GROUP-THINGS 6) (def PREFAB 7) (def NOTE-ON 8) (def NAME-IT 9) (def DELETE-IT 10) (def REDO 11)
+  (def NEW-LEVEL 20) (def NEW-PREFAB 21) (def NEW-TRACK 22) (def NEW-CAMPAIGN 23) (def RENAME-FILE 24) (def COPY-FILE 25) (def DELETE-FILE 26) (def OPEN-FILE 27)
+  (def STEPS 40)       ; and further: the steps of the grid
+
+  (sig act-label (Fn [Int] (Ptr Byte)))
+  (defn act-label [act]
+    (cond (= act ADD-THING) "Add…" (= act DUPLICATE) "Duplicate" (= act COPY) "Copy" (= act CUT) "Cut" (= act PASTE) "Paste" (= act GROUP-THINGS) "Group" (= act PREFAB) "Make prefab…"
+          (= act NOTE-ON) "Add note" (= act NAME-IT) "Rename" (= act DELETE-IT) "Delete" (= act REDO) "Redo" (= act NEW-LEVEL) "New level…" (= act NEW-PREFAB) "New prefab…" (= act NEW-TRACK) "New track…"
+          (= act NEW-CAMPAIGN) "New campaign…" (= act RENAME-FILE) "Rename…" (= act COPY-FILE) "Duplicate…" (= act DELETE-FILE) "Delete" (= act OPEN-FILE) "Open" ""))
+  ; The key that does the same, "" for none.
+  (sig act-key (Fn [Int] (Ptr Byte)))
+  (defn act-key [act] (cond (= act DUPLICATE) "D" (= act COPY) "C" (= act CUT) "X" (= act PASTE) "V" (= act GROUP-THINGS) "G" ""))
+
+  (sig made! (Fn [(Ref Screen) Int (Ptr Byte) (Array Byte)] Unit))
+  (defn made! [s what about ops] (do (send! s) (ask! s what (text about) (text "{\"do\":\"change\",\"ops\":[" &ops "]}")) ()))
+  (sig redo! (Fn [(Ref Screen)] Unit))
+  (defn redo! [s] (do (send! s) (ask! s ASK-UNDO (text "Redo") (text "{\"do\":\"redo\"}")) ()))
+  (sig id-at (Fn [(Ref Screen) Int] Int))
+  (defn id-at [s i] @(Thing.id (thing s i)))
+  ; An op for each of these things.
+  (sig each-of (Fn [(Ref Screen) (Ref (Array Int)) (Ptr Byte)] (Array Byte)))
+  (defn each-of [s all op] (String.join &(Array.map all (fn [i] (text "{\"op\":\"" op "\",\"at\":" (id-at s @i) "}"))) ","))
+  (sig ids-of (Fn [(Ref Screen) (Ref (Array Int))] (Array Byte)))
+  (defn ids-of [s all] (text "[" (String.join &(Array.map all (fn [i] (text (id-at s @i)))) ",") "]"))
+
+  (sig duplicate! (Fn [(Ref Screen)] Unit))
+  (defn duplicate! [s] (let [all (tops s)] (when (> (Array.length &all) 0) (made! s ASK-MADE "Duplicate" (each-of s &all "copy")))))
+  (sig delete! (Fn [(Ref Screen)] Unit))
+  (defn delete! [s] (let [all (tops s)] (when (> (Array.length &all) 0) (made! s ASK-CHANGE "Delete" (each-of s &all "remove")))))
+
+  ; Asks the text of each thing; the last answer brings all of it to the clipboard.
+  (sig copy! (Fn [(Ref Screen) Bool] Unit))
+  (defn copy! [s cut]
+    (let [all (if (= (of s chosen) -1) (the (Array Int) []) (let [t (tops s)] (if (and (= (Array.length &t) 0) (= (chosen-index s) 0)) [0] t))) out (the (Array Letter) [])]
+      (do (send! s)
+          (foreach [i &all] (let [n (ask! s ASK-TEXT (text (if cut "Cut" "Copy")) (text "{\"do\":\"text\",\"loose\":true,\"at\":" (id-at s @i) "}"))] (set! out (Array.push-back out (Letter.init n [])))))
+          (Keep.store! (Screen.clip s) out) (of! s cut cut))))
+  (sig copied! (Fn [(Ref Screen) Int (Array Byte)] Unit))
+  (defn copied! [s number words]
+    (do (foreach [l (Screen.clip s)] (when (= @(Letter.number l) number) (Keep.store! (Letter.text l) @&words)))
+        (when (and (> (Array.length (Screen.clip s)) 0) (Array.all (Screen.clip s) (fn [l] (> (Array.length (Letter.text l)) 0))))
+          (do (wish! s (text "{\"wish\":\"copy\",\"text\":" (quoted &(String.join &(Array.map (Screen.clip s) (fn [l] @(Letter.text l))) "\n")) "}"))
+              (Keep.store! (Screen.clip s) [])
+              (when (of s cut) (do (of! s cut false) (delete! s)))))))
+
+  ; The kind of the first thing in a text in the notation, "" for none.
+  (sig first-kind (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn first-kind [t]
+    (let [i 0 n (Array.length t) at (fn [k] (if (< k n) @(Array.nth t k) 0u8)) end 0]
+      (do (while (and (< i n) (/= (at i) \()) (if (= (at i) \;) (while (and (< i n) (/= (at i) 10u8)) (set! i (+ i 1))) (if (<= (at i) \space) (set! i (+ i 1)) (set! i n))))
+          (set! end (+ i 1))
+          (while (or (= (at end) \_) (or (Byte.is-digit (at end)) (and (>= (Byte.lower (at end)) \a) (<= (Byte.lower (at end)) \z)))) (set! end (+ end 1)))
+          (if (>= i n) (the (Array Byte) []) (String.slice t (+ i 1) (Int.min n end))))))
+  (sig paste! (Fn [(Ref Screen) (Ref (Array Byte))] Unit))
+  (defn paste! [s words]
+    (let [kind (first-kind words) to (place-for s &kind) up @(Place.up &to)]
+      (cond (= (Array.length &kind) 0) (tell! s (text "There is nothing on the clipboard that can stand here.") true)
+            (= (Array.length (Screen.things s)) 0) (tell! s (text "Open a file first.") true)
+            (< (kind-of s &kind) 0) (tell! s (text "There is no kind " (Letters.clean &kind false 60) ", so it cannot be pasted.") true)
+            (< up 0) (tell! s (text "A " &kind " cannot stand in " (about-label s (Int.max 0 (chosen-index s))) ", or in what that is in.") true)
+            (made! s ASK-MADE "Paste" (text "{\"op\":\"paste\",\"in\":" (id-at s up) ",\"index\":" @(Place.index &to) ",\"text\":" (quoted words) "}")))))
+
+  (sig together? (Fn [(Ref Screen) (Ref (Array Int))] Bool))
+  (defn together? [s all] (Array.all all (fn [i] (= @(Thing.parent (thing s @i)) @(Thing.parent (thing s @(Array.nth all 0)))))))
+  ; Can what is chosen go into a folder of its own, or become a prefab? Else it says why not.
+  (sig groupable? (Fn [(Ref Screen)] Bool))
+  (defn groupable? [s]
+    (let [all (tops s)]
+      (cond (= (Array.length &all) 0) (do (tell! s (text "Select something in the file first.") true) false)
+            (not (together? s &all)) (do (tell! s (text "Select things that stand in the same part.") true) false)
+            (not (stands? s &(text "map") @(Thing.parent (thing s @(Array.nth &all 0))))) (do (tell! s (text "Only things in the world go together: not a " (kind-name s @(Array.nth &all 0)) ".") true) false)
+            true)))
+  (sig group! (Fn [(Ref Screen)] Unit))
+  (defn group! [s] (when (groupable? s) (made! s ASK-MADE-NAMED "Group" (text "{\"op\":\"group\",\"at\":" (ids-of s &(tops s)) "}"))))
+
+  ; --- a drag in the tree ----------------------------------------------------
+
+  (sig before-of (Fn [(Ref Screen) Int] Int))
+  (defn before-of [s i] (let [n (index-of s i)] (if (= n 0) -1 @(Array.nth &(parts-of s @(Thing.parent (thing s i))) (- n 1)))))
+  ; Where what is dragged goes when it is let go over row r, `part` of the way down in it.
+  (sig aim! (Fn [(Ref Screen) Int Float64] Unit))
+  (defn aim! [s r part]
+    (let [moved (tops s) row (if (and (>= r 0) (< r (Array.length (Screen.rows s)))) @(Array.nth (Screen.rows s) r) (Row.init HEAD -1 0 0 [])) own (own-row? s &row) t (cond own 0 (= @(Row.what &row) THING) @(Row.index &row) -1)
+          open (= @(Row.fold &row) 2)
+          may (let [m &moved] (fn [up] (all (>= up 0) (not (in-one? s up m)) (Array.all m (fn [i] (or (= @(Thing.parent (thing s @i)) up) (stands? s &(kind-name s @i) up)))))))
+          put (fn [up after side] (do (of! s drop-up up) (of! s drop-after after) (of! s drop-row r) (of! s drop-side side)))
+          kids (if (< t 0) (the (Array Int) []) (parts-of s t)) up (if (<= t 0) -1 @(Thing.parent (thing s t))) into (and (>= t 0) (may t)) beside (may up) edge (if into 0.28 0.5)]
+      (do (of! s drop-up -1) (of! s drop-row -1)
+          (cond (or (< t 0) (= (Array.length &moved) 0)) ()
+                (and beside (< part edge)) (put up (before-of s t) -1)
+                (and into (and open (>= part 0.72))) (put t -1 1)
+                (and beside (all (>= part (- 1.0 edge)) (not open))) (put up t 1)
+                into (put t (if (= (Array.length &kids) 0) -1 @(Array.nth &kids (- (Array.length &kids) 1))) 0)
+                (and beside open) (put up (before-of s t) -1)
+                ())
+          (of! s dirty true))))
+  ; Puts it there: a move for each, in the order in which they stood.
+  (sig drop! (Fn [(Ref Screen)] Unit))
+  (defn drop! [s]
+    (let [up (of s drop-up) moved (tops s) moving (Array.map &moved (fn [i] (id-at s @i)))]
+      (do (when (all (>= up 0) (< up (Array.length (Screen.things s))) (> (Array.length &moved) 0))
+            (let [now (Array.map &(parts-of s up) (fn [i] (id-at s @i))) was @&now anchor (if (< (of s drop-after) 0) -1 (id-at s (of s drop-after))) place (fn [list id] (let [n -1] (do (for [k 0 (Array.length list)] (when (= @(Array.nth list k) id) (set! n k))) n))) ops (the (Array Byte) [])]
+              (do ; What it goes behind can be on its way too: then behind what stood before that.
+                  (while (and (>= anchor 0) (>= (place &moving anchor) 0)) (let [n (place &now anchor)] (set! anchor (if (= n 0) -1 @(Array.nth &now (- n 1))))))
+                  (foreach [id &moving]
+                    (let [without (Array.filter &now (fn [x] (/= @x @id))) at (if (< anchor 0) 0 (+ 1 (place &without anchor)))]
+                      (do (set! now (Array.append (Array.push-back (Array.slice &without 0 at) @id) &(Array.slice &without at (Array.length &without))))
+                          (set! ops (text &ops (if (> (Array.length &ops) 0) "," "") "{\"op\":\"move\",\"at\":" @id ",\"in\":" (id-at s up) ",\"index\":" at "}"))
+                          (set! anchor @id))))
+                  (unless (same-ids? &now &was) (made! s ASK-CHANGE "Move" ops)))))
+          (of! s drop-up -1) (of! s drop-row -1) (of! s dirty true))))
+
+  ; --- what can be added -----------------------------------------------------
+
+  (sig rank-of (Fn [(Ref (Array Byte))] Int))
+  (defn rank-of [group] (let [order ["map" "prefab" "grond" "groei" "bouw" "ding" "licht" "uur" "merk"] n (Array.length &order)] (do (for [i 0 (Array.length &order)] (when (String.is group @(Array.nth &order i)) (set! n i))) n)))
+  ; Every kind that may stand in the chosen part or around it, with a line for each model and each
+  ; spirit; and then the files that can be made.
+  (sig items-of (Fn [(Ref Screen)] (Array Item)))
+  (defn items-of [s]
+    (let [out (the (Array Item) [])]
+      (do (foreach [k (Screen.kinds s)]
+            (let [name (Kind.name k) group (Kind.group k) to (place-for s name) up @(Place.up &to) path (Kind.path k)
+                  once (and (>= up 0) (and (Fits.one-of name &["place" "rules" "story"]) (Array.any &(parts-of s up) (fn [p] (String.= &(kind-name s @p) name)))))]
+              ; A level is no piece of another one, and a prefab is none of itself.
+              (unless (any (< up 0) once (and (> (Array.length path) 0) (or (String.is group "level") (String.= path (Screen.path s)))))
+                (let [each (the (Array (Array Byte)) []) key (the (Array Byte) []) item (fn [keys label] (Item.init @name keys label @group @(Kind.help k) @(Kind.placed k) @(Kind.named k) up @(Place.index &to) 0))]
+                  (do (foreach [q (Kind.keys k)]
+                        (when (and (= @(Key.sort q) REF) (or (String.= (Key.to q) name) (and (String.is (Key.to q) "geest") (held? s name)))) (do (set! each (offered s (Key.to q))) (set! key @(Key.name q)))))
+                      (if (= (Array.length &each) 0) (set! out (Array.push-back out (item (text "{}") (file-label &(the (Array Byte) []) name))))
+                        (foreach [word &each] (set! out (Array.push-back out (item (text "{" (quoted &key) ":" (quoted word) "}") (file-label &(the (Array Byte) []) word)))))))))))
+          (set! out (Array.sort &out (fn [a b] (let [da (depth-of s @(Item.up a)) db (depth-of s @(Item.up b)) ra (rank-of (Item.group a)) rb (rank-of (Item.group b))]
+                                                 (cond (/= da db) (> da db) (/= ra rb) (< ra rb) (String.< (Item.label a) (Item.label b)))))))
+          (foreach [act &[NEW-LEVEL NEW-PREFAB NEW-TRACK NEW-CAMPAIGN]]
+            (set! out (Array.push-back out (Item.init [] [] (String.replace &(text (act-label @act)) &(text "…") &(text "")) (text "file") (text "A new file in " (folder-label &(folder-for s @act)) ".") false false -1 -1 @act))))
+          out)))
+  (sig depth-of (Fn [(Ref Screen) Int] Int))
+  (defn depth-of [s i] @(Thing.depth (thing s i)))
+  ; The names that the shell gave for a sort.
+  (sig offered (Fn [(Ref Screen) (Ref (Array Byte))] (Array (Array Byte))))
+  (defn offered [s sort]
+    (let [out (the (Array (Array Byte)) []) t (Screen.offers s) name (Array.push-back @sort 0u8)]
+      (do (Read.each-item k t (Json.field t (Json.begin t 0) (Array.unsafe-raw &name)) (set! out (Array.push-back out (Json.text t k)))) out)))
+  ; Makes what has no place in the world, with its name ready to type.
+  (sig add! (Fn [(Ref Screen) (Ref Item)] Unit))
+  (defn add! [s item]
+    (let [t (Item.keys item) k (Json.first t 0) keys (the (Array Byte) [])]
+      (do (while (>= k 0) (let [value (Json.of-name t k)] (do (set! keys (text &keys "  " (Json.text t k) " " (Json.text t value))) (set! k (Json.next t value)))))
+          (made! s (if @(Item.named item) ASK-MADE-NAMED ASK-MADE) "Add" (text "{\"op\":\"add\",\"in\":" (id-at s @(Item.up item)) ",\"index\":" @(Item.index item) ",\"text\":" (quoted &(text "(" (Item.kind item) &keys ")")) "}")))))
+
+  ; --- files -----------------------------------------------------------------
+
+  (sig folder-label (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn folder-label [path]
+    (cond (String.is path "thuis") (text "Home") (String.is path "veldtochten") (text "Campaigns") (String.is path "kist") (text "Library") (String.is path "stukken") (text "Tracks") (file-label &(the (Array Byte) []) path)))
+  (sig folder-of (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn folder-of [path] (String.slice path 0 (Int.max 0 (String.last path \/))))
+  ; Where a new file goes when nobody pointed at a folder: a level beside the open one.
+  (sig folder-for (Fn [(Ref Screen) Int] (Array Byte)))
+  (defn folder-for [s act]
+    (cond (= act NEW-PREFAB) (text "kist") (= act NEW-TRACK) (text "stukken") (= act NEW-CAMPAIGN) (text "veldtochten")
+          (let [here (folder-of (Screen.path s))] (if (String.at &here 0 &(text "veldtochten/")) here (text "thuis")))))
+  ; A name as the last word of a path: small letters, digits and _, a letter first.
+  (sig slug (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn slug [name]
+    (let [out (the (Array Byte) [])]
+      (do (foreach [b &(String.trim name)]
+            (let [c (Byte.lower @b)]
+              (cond (and (>= c \a) (<= c \z)) (set! out (Array.push-back out c))
+                    (or (= c \_) (or (= c \space) (= c \-))) (when (and (> (Array.length &out) 0) (/= @(Array.nth &out (- (Array.length &out) 1)) \_)) (set! out (Array.push-back out \_)))
+                    (and (Byte.is-digit c) (> (Array.length &out) 0)) (set! out (Array.push-back out c))
+                    ())))
+          (while (and (> (Array.length &out) 0) (= @(Array.nth &out (- (Array.length &out) 1)) \_)) (set! out (Array.slice &out 0 (- (Array.length &out) 1))))
+          (String.slice &out 0 (Int.min 60 (Array.length &out))))))
+  (sig campaign? (Fn [(Ref (Array Byte))] Bool))
+  (defn campaign? [path] (String.ends path "/veldtocht"))
+  ; The path that the name in the little window gives; `at` is the folder of a new file, else the file.
+  (sig path-of (Fn [Int (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn path-of [task at name]
+    (cond (= task PREFAB) (text "kist/" name) (= task NEW-CAMPAIGN) (text at "/" name "/veldtocht") (>= task RENAME-FILE) (if (campaign? at) (text (folder-of &(folder-of at)) "/" name "/veldtocht") (text (folder-of at) "/" name)) (text at "/" name)))
+  ; All files of the campaign that this file is the head of, the head first.
+  (sig files-with (Fn [(Ref Screen) (Ref (Array Byte))] (Array (Array Byte))))
+  (defn files-with [s path]
+    (let [out [@path] under (text (folder-of path) "/")]
+      (do (when (campaign? path) (foreach [f (Screen.files s)] (when (and (String.at (File.path f) 0 &under) (not (String.= (File.path f) path))) (set! out (Array.push-back out @(File.path f)))))) out)))
+  ; Does what the little window was for, with this name.
+  (sig task! (Fn [(Ref Screen) (Ref (Array Byte))] Unit))
+  (defn task! [s name]
+    (let [task (of s task) at @(Screen.task-at s) to (path-of task &at name) old (last-part &(if (campaign? &at) (folder-of &at) @&at))
+          file (let [to &to] (fn [words] (do (send! s) (ask! s ASK-FILE @to (text "{\"do\":\"change\",\"ops\":[{\"op\":\"file\",\"path\":" (quoted to) ",\"text\":" (quoted &words) "}]}")) ())))]
+      (cond (= task PREFAB) (when (groupable? s) (made! s ASK-MADE "Prefab" (text "{\"op\":\"prefab\",\"at\":" (ids-of s &(tops s)) ",\"path\":" (quoted &to) "}")))
+            (let [to &to] (Array.any (Screen.files s) (fn [f] (String.= (File.path f) to)))) (unless (and (= task RENAME-FILE) (String.= &at &to)) (tell! s (text "There is a " name " there already.") true))
+            (= task NEW-LEVEL) (file (New.level name)) (= task NEW-PREFAB) (file (New.prefab name)) (= task NEW-TRACK) (file (New.track name)) (= task NEW-CAMPAIGN) (file (New.campaign name))
+            (= task COPY-FILE) (do (send! s) (ask! s ASK-FILE @&to (text "{\"do\":\"change\",\"ops\":[{\"op\":\"copy\",\"path\":" (quoted &at) ",\"to\":" (quoted &to) "}]}")) ())
+            (= task RENAME-FILE)
+            (let [from (folder-of &at) into (folder-of &to) ops (the (Array Byte) []) called (let [at &at old &old] (Array.any (Screen.files s) (fn [f] (and (String.= (File.path f) at) (String.= (File.name f) old)))))]
+              (do (foreach [p &(files-with s &at)]
+                    (set! ops (text &ops (if (> (Array.length &ops) 0) "," "") "{\"op\":\"rename\",\"path\":" (quoted p) ",\"to\":" (quoted &(if (String.= p &at) @&to (text &into (String.slice p (Array.length &from) (Array.length p))))) "}")))
+                  (when (and (campaign? &at) called) (set! ops (text &ops ",{\"op\":\"name\",\"at\":" (quoted &to) ",\"name\":" (quoted name) "}")))
+                  (made! s ASK-CHANGE "Rename" ops)))
+            ())))
+  (sig delete-file! (Fn [(Ref Screen) (Ref (Array Byte))] Unit))
+  (defn delete-file! [s path]
+    (made! s ASK-CHANGE "Delete" (String.join &(Array.map &(files-with s path) (fn [p] (text "{\"op\":\"unfile\",\"path\":" (quoted p) "}"))) ","))))

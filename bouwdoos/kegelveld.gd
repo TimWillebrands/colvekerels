@@ -5,6 +5,7 @@ extends Marker3D
 ## its -Z. In the editor it shows where the pins will stand; in the game the
 ## pins themselves are made by whichever module looks for this marker.
 
+const Kit = preload("res://bouwdoos/kit.gd")
 const GROUP := &"kegelveld"
 const PREVIEW_SIZE := Vector3(0.4, 1.2, 0.4)
 const PREVIEW_MARK := &"bouwsel"
@@ -61,7 +62,7 @@ func _local_positions() -> Array[Vector3]:
 
 
 func _refresh() -> void:
-	if Engine.is_editor_hint() and is_inside_tree():
+	if Kit.is_edited() and is_inside_tree():
 		build_preview()
 
 

@@ -1,0 +1,82 @@
+; A small world for the tests of the workshop, and how they ask it things. In a request here
+; ' stands for ".
+(include "vraag.slarp")
+
+; A literal or a text.
+(defmacro quotes [s] `(with-quotes &(str %s)))
+(defn with-quotes [s] (String.replace s &(str "'") &(str "\"")))
+(defn kinds-text []
+  (str "; The kinds of the tests.
+(kind place  group folder)
+(kind rules  group folder)
+(kind map  group folder  help \"A folder.\")
+(kind heuvel  group grond  in [place map]  help \"A hill.\"
+  (number radius  default 10.0  from 2.0  to 320.0  unit \"m\")
+  (number height  default 2.0  from -20.0  to 60.0)
+  (switch firm  default false))
+(kind dijk  group grond  in [place folder]  line true
+  (number crest  default 5.0  from 0.5  to 40.0)
+  (choice meets  default highest  of [add highest level]))
+(kind model  (ref model  to model) (switch solid  default true))
+(kind lamp  (number strength  default 5.5  from 0.0  to 20.0) (text label  default \"\"))
+(kind golven  in [rules]  (number eb_seconds  default 30.0  from 0.0  to 600.0))
+(kind golf  in [golven]  (number hp_scale  default 1.0  from 0.1  to 100.0) (list spots  of number))
+(kind muziek  in [rules]  (ref track  to track))
+(kind part)
+(kind huis  (ref stuk  to track))
+"))
+(defn yard-text []
+  (str "; A yard by the dike.
+(prefab yard [strength 3.0]
+  (model model boerderij_lang    at [0 0 0])
+  (model model boerderij_schuur  at [11 0 4]  yaw 90)   ; the barn looks at the farm
+  (lamp \"Bij de deur\"  at [5 0 8]  strength strength)
+  (lamp                at [-5 0 8]))
+"))
+(defn hamlet-text []
+  (str "(prefab hamlet [light 4.0  far 40]
+  (yard  at [0 0 0])
+  (yard  at [far 0 10]  yaw 90  strength light))
+"))
+(defn stroe-text []
+  (str "; Stroe, on the island.
+(level stroe
+  (rules                                 ; the modules
+    (golven  eb_seconds 45.0
+      (golf \"Geritsel op de dijk\"  hp_scale 1.4))
+    (muziek  track windeken))
+  (place
+    ; the land
+    (map \"Land\"
+      (heuvel \"Westdonk\"  at [-46 0 -9]  radius 12.5  height 1.7)   ; the old one
+      ; low ones
+      (heuvel  at [1 0 1]  radius 5)
+      (heuvel  at [2 0 2]\n               radius   6.0  ; wide enough
+               height 3)
+      (dijk  way [[0 0 0] [10 0 0]]  crest 4))
+    (hamlet \"Buurt\"  at [100 0 0])))
+"))
+
+(defn loaded [d path text] (match (Wijzigen.load d &(str path) text) (Wijzigen.Loaded.Loaded e _) e))
+(defn world []
+  (let [d (Wijzigen.tell-names (Document.create) &(str "model") [(str "boerderij_lang") (str "boerderij_schuur")])]
+    (Wijzigen.open (loaded (loaded (loaded (loaded (loaded d "kist/hamlet" &(hamlet-text)) "kist/yard" &(yard-text)) "soorten" &(kinds-text)) "stukken/windeken" &(str "(track windeken (part \"viool\"))\n"))
+      "veldtochten/wiron/stroe" &(stroe-text)))))
+
+; Asks, and puts the document back in d. Its answer is the text.
+(defmacro ask! [d who request]
+  `(match (Vraag.answer %d &(str %who) &(quotes %request)) (Vraag.Answer.Answer after text) (do (set! %d after) text)))
+(defn is-ok [answer] (String.starts &answer "{\"ok\":true"))
+; Says what came when it is not this.
+(defn expect [good got] (do (unless good (do (print "    got: ") (String.print &got) (println ""))) good))
+(defmacro says! [d who request part] `(let [text (ask! %d %who %request) want (quotes %part)] (expect (String.has &text &want) text)))
+; One change of Tim, in Stroe, with these ops.
+(defmacro does! [d ops] `(let [text (ask! %d "tim" &(str "{'do':'change','ops':[" %ops "]}"))] (expect (String.starts &text "{\"ok\":true") text)))
+(defn page [d path] (Wijzigen.page-text d &(str path)))
+(defn stroe [d] (page d "veldtochten/wiron/stroe"))
+(defn same-text [a b] (let [good (String.= &a &b)] (do (unless good (do (print "    got: ") (String.print &a) (print "    want: ") (String.print &b))) good)))
+; Refused, for this reason, and nothing is other than it was.
+(defmacro refuses! [d request why]
+  `(let [before (stroe &%d) rev (Document.rev &%d) next @(Document.Doc.next &%d) text (ask! %d "tim" %request) want (quotes %why)]
+     (and (expect (and (String.starts &text "{\"ok\":false") (String.has &text &want)) text) (and (= (Document.rev &%d) rev) (and (= @(Document.Doc.next &%d) next) (same-text (stroe &%d) before))))))
+(defn at-land [name] (str "'veldtochten/wiron/stroe:place/Land/" name "'"))

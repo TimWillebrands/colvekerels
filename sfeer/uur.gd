@@ -167,7 +167,7 @@ var _apply_queued := false
 	set(value):
 		ground_mist = value
 		_apply()
-@export_range(0.2, 20.0, 0.1) var ground_mist_height := 2.0:
+@export_range(-10.0, 20.0, 0.1) var ground_mist_height := 2.0:
 	set(value):
 		ground_mist_height = value
 		_apply()

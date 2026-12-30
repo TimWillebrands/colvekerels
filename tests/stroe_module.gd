@@ -1,12 +1,13 @@
 extends "res://tests/wiron_baan.gd"
-## Checks levels/stroe.tscn and the waves of rulesets/stroe.tscn, the defence of
+## Checks wereld/veldtochten/wiron/stroe.slarp and its waves, the defence of
 ## the terp in the bog: three roads to the church, dry feet on every road and to
 ## every vein, bog beside them, donken that take towers, and waves that open the
 ## roads one after another. Prints STROE PASS or STROE FAIL: why.
 ##
-##   --level=res://levels/stroe.tscn --with=geesten:res://modules/geesten/geesten.tscn
+##   --level=stroe --with=geesten:res://modules/geesten/geesten.tscn
 ##   --with=torens:res://modules/torens/torens.tscn --with=stroe:res://tests/stroe_module.gd
 
+const Wereldboek = preload("res://modules/werkplaats/wereldboek.gd")
 const FLATS: Array[Vector2] = [Vector2(-42, -16), Vector2(-20, 34), Vector2(47, -31), Vector2(47, 27), Vector2(-15, -30), Vector2(-18, 2), Vector2(9, -37), Vector2(26, 33), Vector2(-45, 35), Vector2(-3, 9), Vector2(24, -2)]
 const BOG: Array[Vector2] = [Vector2(-56, 0), Vector2(-52, 24), Vector2(-26, -4), Vector2(28, -24), Vector2(2, 42), Vector2(58, -20), Vector2(-20, -52)]
 
@@ -37,7 +38,7 @@ func _is_firm(at: Vector3) -> bool:
 
 
 func _check_waves() -> void:
-	var rules: Node = (load("res://rulesets/stroe.tscn") as PackedScene).instantiate()
+	var rules := Wereldboek.build(Wereldboek.read("stroe"), "rules")
 	var waves: Array = rules.get_node("golven").waves
 	_expect(waves.size() == 6, "%d waves" % waves.size())
 	var opened := {}

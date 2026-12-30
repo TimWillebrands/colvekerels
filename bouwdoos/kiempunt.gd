@@ -10,6 +10,7 @@ extends Marker3D
 ## read its numbers. The core judges who passes (slarp/parcours/). In the editor
 ## it shows as a pale drum with its order and route above it.
 
+const Kit = preload("res://bouwdoos/kit.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 
 const GROUP := &"kiempunt"
@@ -47,7 +48,7 @@ func _ready() -> void:
 
 
 func _refresh() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree():
+	if not Kit.is_edited() or not is_inside_tree():
 		return
 	for child in get_children(true):
 		if child.has_meta(PREVIEW_MARK):

@@ -65,7 +65,7 @@ func _hang() -> void:
 		_bell = model.instantiate() as Node3D
 		_bell.position = Vector3.UP * hangs_at
 		add_child(_bell, false, Node.INTERNAL_MODE_BACK)
-	if DisplayServer.get_name() != "headless" and not Engine.is_editor_hint():
+	if DisplayServer.get_name() != "headless" and not Kit.is_edited():
 		_voice = AudioStreamPlayer3D.new()
 		_voice.stream = sound
 		_voice.volume_db = volume_db

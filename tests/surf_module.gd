@@ -2,7 +2,7 @@ extends "res://core/module.gd"
 ## Measures surfing a line of three glijbanen built through the real
 ## "structures" service, far above the level:
 ##
-##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=speelgoed \
+##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=res://tests/toetsbank.tscn \
 ##     --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd
 ##
 ## (--fixed-fps runs the physics as fast as the machine allows; without it the

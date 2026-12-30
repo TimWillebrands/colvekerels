@@ -1,0 +1,52 @@
+; The brush of the workshop: a stroke over the ground, and what is set out along one.
+; It works on the bench of greep.slarp.
+(include "greep.slarp")
+
+(defmodule Penseel
+  (use Basis Greep)
+  (private next far-from-all)
+  (def WIDTH 4)
+  ; A point comes this share of the radius after the one before it.
+  (def PITCH 0.4)
+  ; More than this in one stroke is a slip: nobody can undo it in their head.
+  (def MOST 500)
+
+  (sig lift! (Fn [(Ref Bench)] Unit))
+  (defn lift! [w] (Numbers.clear! @(Bench.stroke w)))
+  (sig length (Fn [(Ref Bench)] Int))
+  (defn length [w] (/ (Numbers.length @(Bench.stroke w)) WIDTH))
+  ; The brush is here now. False when that is too near to the last point to say anything.
+  (sig paint! (Fn [(Ref Bench) Float64 Float64 Float64 Float64] Bool))
+  (defn paint! [w x y z r]
+    (let [l @(Bench.stroke w) n (Numbers.length l) here (vec x y z)
+          near (and (> n 0) (let [last (vec-from (Pointer.add (Numbers.data l) (- n WIDTH)))] (< (distance-squared &last &here) (* (* PITCH r) (* PITCH r)))))]
+      (if (or near (<= r 0.0)) false (do (say-vec! l &here) (Numbers.push! l r) true))))
+  (sig stroke (Fn [(Ref Bench)] (Ptr Numbers.List)))
+  (defn stroke [w] @(Bench.stroke w))
+
+  ; The next number of a row that chance began: 1 to 2147483646.
+  (sig next (Fn [Int] Int))
+  (defn next [n] (mod (* n 48271) 2147483647))
+  (sig share (Fn [Int] Float64))
+  (defn share [n] (/ (cast Float64 n) 2147483647.0))
+  (sig far-from-all (Fn [(Ptr Numbers.List) (Ref Vec) Float64] Bool))
+  (defn far-from-all [l at apart]
+    (let [good true k 0 n (Numbers.length l)]
+      (do (while (and good (< k n)) (let [p (vec-from (Pointer.add (Numbers.data l) k))] (do (set! good (>= (flat-distance-squared &p at) (* apart apart))) (set! k (+ k 5))))) good)))
+  ; What the stroke sets out: five numbers for each, its place, the degrees it is turned and
+  ; its size. No two are nearer than `apart`, seen from above. `turn` is how many degrees they
+  ; may differ, `spread` how much of their size. The height is that of the stroke there.
+  (sig set-out (Fn [(Ref Bench) Float64 Float64 Float64 Int] (Ptr Numbers.List)))
+  (defn set-out [w apart turn spread seed]
+    (let [out @(Bench.out w) l @(Bench.stroke w) n (+ 1 (mod (Int.max seed 0) 2147483646)) wide (max apart 0.05)]
+      (do (Numbers.clear! out)
+          (for [k 0 (length w)]
+            (let [p (Pointer.add (Numbers.data l) (* k WIDTH)) at (vec-from p) r (Pointer.get p 3) tries (Int.min 60 (+ 4 (cast Int (/ (* 6.0 (* r r)) (* wide wide)))))]
+              (for [i 0 tries]
+                (do (set! n (next n))
+                    (let [angle (* TAU (share n)) far (do (set! n (next n)) (* r (sqrt (share n)))) d (vec (* far (cos angle)) 0.0 (* far (sin angle))) here (plus &at &d)]
+                      (when (and (< (Numbers.length out) (* 5 MOST)) (far-from-all out &here wide))
+                        (do (say-vec! out &here)
+                            (set! n (next n)) (Numbers.push! out (* turn (- (share n) 0.5)))
+                            (set! n (next n)) (Numbers.push! out (+ 1.0 (* spread (- (* 2.0 (share n)) 1.0)))))))))))
+          out))))

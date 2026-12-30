@@ -1,0 +1,111 @@
+; The lists that hang in the screen: what can be done (the right button), what can be added, and the
+; little window that asks for a name. And the bar with the tools for the world.
+(include "doen.slarp")
+(include "blad.slarp")
+
+(defmodule Lists
+  (use Basis Sheet Screen Page Read Deeds)
+  (def ITEM-HIGH 44.0)
+  (def MOST-ITEMS 9)
+
+  ; The steps of the grid: metres and degrees, off first.
+  (sig steps (Fn [] (Array (Array Float64))))
+  (defn steps [] [[0.0 0.0] [0.1 5.0] [0.25 15.0] [0.5 15.0] [1.0 45.0] [2.0 90.0]])
+  (sig step-label (Fn [Float64 Float64] (Array Byte)))
+  (defn step-label [metres degrees] (if (= metres 0.0) (text "Off") (text (short metres) " m, " (short degrees) "°")))
+  (sig short (Fn [Float64] (Array Byte)))
+  (defn short [x] (let [t (text x)] (if (String.ends &t ".0") (String.slice &t 0 (- (Array.length &t) 2)) t)))
+
+  ; --- what fits what is typed ------------------------------------------------
+
+  ; How well an item fits all words of the search: 0 its name begins so, 1 its name has it, 2 its
+  ; group, 3 its help; 9 when one word is nowhere.
+  (sig fit (Fn [(Ref Item) (Ref (Array (Array Byte)))] Int))
+  (defn fit [item words]
+    (let [most 0]
+      (do (foreach [w words]
+            (let [name (Item.label item)
+                  one (cond (= (Array.length w) 0) 0 (String.at &(String.lower name) 0 w) 0 (Letters.has? name w) 1 (Letters.has? (Item.kind item) w) 1 (Letters.has? (Item.group item) w) 2 (Letters.has? (Item.help item) w) 3 9)]
+              (set! most (Int.max most one))))
+          most)))
+  (sig typed-words (Fn [(Ref Screen)] (Array (Array Byte))))
+  (defn typed-words [s] (if (= (Array.length (Screen.typing s)) 0) (the (Array (Array Byte)) []) (String.split &(String.lower &(String.trim (Typing.text (Array.nth (Screen.typing s) 0)))) \space)))
+  ; The numbers of the lines that the open list shows, the best first.
+  (sig lines-of (Fn [(Ref Screen)] (Array Int)))
+  (defn lines-of [s]
+    (if (/= (Screen.of s menu) MENU-ADD) (Array.range 0 (Array.length (Screen.options s)))
+      (let [words (typed-words s) fits (Array.map (Screen.items s) (fn [i] (fit i &words))) out (the (Array Int) [])]
+        (do (for [rank 0 4] (for [i 0 (Array.length &fits)] (when (= @(Array.nth &fits i) rank) (set! out (Array.push-back out i))))) out))))
+  (sig line-high (Fn [(Ref Screen)] Float64))
+  (defn line-high [s] (if (= (Screen.of s menu) MENU-ADD) ITEM-HIGH LINE-HIGH))
+
+  ; --- to draw ----------------------------------------------------------------
+
+  (sig item! (Fn [(Ref Screen) (Ref Item) Float64 Float64 Float64] Unit))
+  (defn item! [s item x y w]
+    (let [p (sheet s) group (Item.group item) group-wide (width p Letters.TEXT SMALL group) left (+ x 54.0) sign (cond (/= @(Item.act item) 0) Sign.FILE @(Item.world item) Sign.CUBE Sign.SLIDERS)]
+      (do (if @(Item.world item) (picture! p (+ x 12.0) (+ y 4.0) 36.0 Colour.SOFT sign &(text (Item.kind item) "\n" (Item.keys item))) (sign! p (+ x 22.0) y ITEM-HIGH 24.0 Colour.SOFT sign))
+          (say-in! p left (+ y 3.0) (- (- (+ x w) left) (+ group-wide 24.0)) 20.0 Letters.TEXT SIZE Colour.INK (Item.label item))
+          (say! p (- (+ x w) (+ group-wide 14.0)) (+ y 3.0) 20.0 Letters.TEXT SMALL Colour.SOFT group)
+          (say-in! p left (+ y 22.0) (- (- (+ x w) left) 14.0) 18.0 Letters.TEXT SMALL Colour.SOFT (Item.help item))
+          ())))
+  (sig act! (Fn [(Ref Screen) Int Float64 Float64 Float64] Unit))
+  (defn act! [s i x y w]
+    (let [p (sheet s) act @(Array.nth (Screen.codes s) i) key (act-key act)
+          held (and (>= act STEPS) (let [step @(Array.nth &(steps) (- act STEPS))] (= @(Array.nth &step 0) (Screen.of s metres))))]
+      (do (say-in! p (+ x 20.0) y (- w 40.0) LINE-HIGH (if held Letters.BOLD Letters.TEXT) SIZE Colour.INK (Array.nth (Screen.options s) i))
+          (when (> (cstr-length key) 0) (let [words (command s key)] (say! p (- (+ x w) (+ 20.0 (width p Letters.TEXT SMALL &words))) y LINE-HIGH Letters.TEXT SMALL Colour.GOLD &words))))))
+  (sig draw! (Fn [(Ref Screen)] Unit))
+  (defn draw! [s]
+    (let [p (sheet s) menu (Screen.of s menu) place (fn [at size most] (clamp at PAD (max PAD (- most (+ size PAD)))))]
+      (cond (= menu MENU-NAME)
+            (let [w 360.0 h 128.0 x (place (Screen.of s menu-x) w (Screen.of s wide)) y (place (Screen.of s menu-y) h (Screen.of s high)) in (+ x PAD) dy (- (hang! s 1 (+ x (* 0.5 w)) y 0.0 0.0 x y w h false) y)
+                  name (slug (if (> (Array.length (Screen.typing s)) 0) (Typing.text (Array.nth (Screen.typing s) 0)) (Screen.title s)))]
+              (do (say-in! p (+ in 12.0) (sum y dy 8.0) (- w 40.0) 28.0 Letters.BOLD SIZE Colour.INK (Screen.title s))
+                  (asked! s in (sum y dy 42.0) (- w (* 2.0 PAD)) BUTTON-HIGH "Name")
+                  (say-in! p (+ in 12.0) (+ y 88.0) (- w 110.0) BUTTON-HIGH Letters.TEXT SMALL Colour.SOFT &(if (= (Array.length &name) 0) (text "Letters and digits") (path-of (Screen.of s task) (Screen.task-at s) &name)))
+                  (button! s OPTION 0 0 (- (+ x w) (+ PAD (button-wide s "OK" MAIN))) (+ y 88.0) BUTTON-HIGH "OK" MAIN)
+                  (done! s)))
+            (or (= menu MENU-ADD) (= menu MENU-ACTS))
+            (let [adding (= menu MENU-ADD) list (lines-of s) n (Array.length &list) each (line-high s) head (if adding (+ BUTTON-HIGH (* 2.0 PAD)) PAD) rows (cast Float64 (Int.max 1 (Int.min (if adding MOST-ITEMS 20) n)))
+                  w (if adding 430.0 240.0) high (sum head (* each rows) PAD)
+                  ; The field stays where it is while the list gets shorter.
+                  longest (if adding (sum head PAD (* each (cast Float64 (Int.min MOST-ITEMS (Array.length (Screen.items s)))))) high)
+                  fx (Screen.of s menu-x) fy (Screen.of s menu-y) fw (Screen.of s menu-w) fh (Screen.of s menu-h) hung (> fw 0.0) under (sum fy fh 10.0) up (and hung (> (+ under longest) (Screen.of s high)))
+                  x (place fx w (Screen.of s wide)) y (cond (not hung) (place fy longest (Screen.of s high)) up (max PAD (- fy (+ high 10.0))) under)
+                  dy (- (hang! s 2 fx fy fw fh x y w high up) y) in (+ x PAD) wide (- w (* 2.0 PAD))]
+              (do (when adding (asked! s in (sum y dy PAD) wide BUTTON-HIGH "Search what to add"))
+                  (let [first (+ dy (begin-area! s MENU x (+ y head) w (* each rows)))]
+                    (do (when (= n 0) (say! p (+ x 20.0) (+ y head) each Letters.TEXT SIZE Colour.SOFT &(text "No results")))
+                        (for [i 0 n]
+                          (let [ry (+ first (* each (cast Float64 i)))]
+                            (when (seen? p ry each)
+                              (do (Look.chosen! p in ry wide each ROUND (if (= i (Screen.of s menu-pick)) 1.0 0.0))
+                                  (glow! s OPTION i 0 in ry wide each ROUND)
+                                  (if adding (item! s (Array.nth (Screen.items s) @(Array.nth &list i)) in ry (- wide 4.0)) (act! s i x ry w))
+                                  (spot! p OPTION i 0 in ry wide each false)))))
+                        (end-area! s MENU (+ x (- w 2.0)) (* each (cast Float64 n)))))
+                  (done! s)))
+            ())))
+
+  ; --- over the world ---------------------------------------------------------
+
+  ; Is the open file one that stands in the world?
+  (sig in-world? (Fn [(Ref Screen)] Bool))
+  (defn in-world? [s] (and (> (Array.length (Screen.things s)) 0) (let [kind (kind-name s 0)] (or (String.is &kind "level") (String.is &kind "prefab")))))
+  ; The tools for the world, in the middle of `left` to `right` and with their underside at `floor`.
+  (sig handles! (Fn [(Ref Screen) Float64 Float64 Float64] Unit))
+  (defn handles! [s left right floor]
+    (when (in-world? s)
+      (let [p (sheet s) words ["Move" "Rotate" "Scale"] grid (text "Grid " (if (= (Screen.of s metres) 0.0) (text "off") (text (short (Screen.of s metres)) " m"))) grid-wide (Look.button-wide p &grid QUIET)
+            each (Array.reduce &words 0.0 (fn [most word] (max most (button-wide s @word QUIET)))) w (sum (* 2.0 PAD) (* 3.0 each) 10.0 grid-wide) h BUTTON-HIGH r (* 0.5 BUTTON-HIGH)
+            x (glides s PANEL -2 0 2 (- (* 0.5 (+ left right)) (* 0.5 w))) y (- floor BAR-HIGH) at (+ x PAD) top (+ y PAD) from (+ at (* each (cast Float64 (Screen.of s mode)))) last (+ at (+ 10.0 (* 3.0 each)))]
+        (do (panel! s -2 x y w BAR-HIGH)
+            (track! s MODE at top (* 3.0 each) h from (+ from each))
+            (for [i 0 3]
+              (let [word (text @(Array.nth &words i)) on (= (Screen.of s mode) i) mx (+ at (* each (cast Float64 i))) font (if on Letters.BOLD Letters.TEXT)]
+                (do (unless on (glow! s MODE i 0 (+ mx 3.0) (+ top 3.0) (- each 6.0) (- h 6.0) (- r 3.0)))
+                    (say! p (+ mx (* 0.5 (- each (width p font SIZE &word)))) top h font SIZE (if on Colour.INK Colour.SOFT) &word)
+                    (spot! p MODE i 0 mx top each h true) (ring! s MODE i 0 mx top each h r))))
+            (Look.button! p last top grid-wide h &grid QUIET (shine s GRID 0 0) 0.0)
+            (spot! p GRID 0 0 last top grid-wide h true) (ring! s GRID 0 0 last top grid-wide h r))))))

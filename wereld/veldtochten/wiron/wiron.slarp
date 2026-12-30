@@ -1,0 +1,466 @@
+; Wiron, seen from above (x to the east, z to the south, 152 x 132 m):
+;
+;         north wall and rampart ________________________
+;    mole |  warehouse   houses                          |
+;    =====|== lane 0 (wave 1) ====\\      THE CHURCH     |
+;    sea  |  warehouses  houses    \\___  hill, square   |  east wall
+;    =====|== lane 1 (wave 3) =\\      __> HAVE          |
+;         |                    ||bridge/  /              |
+;    ===gate== lane 2 (wave 4) =||======_/   houses      |
+;         |  harbour basin     ||___ lane 1             |
+;         |______ gate ________________________ rampart _|
+;    beach   lane 3 (wave 5) ^
+;
+; Everybody can walk everywhere; the ramparts, the wall and the roofs make the
+; fast way round.
+(level wiron
+  (story  title "Wiron"
+    place "De stad aan het Maresdeop"
+    intro "Nacht, springtij, wind uit het noordwesten. De torenwachter van Wiron ziet zeilen zonder licht, meer dan er ooit zijn uitgevaren. Houd de lantaarns van de stad brandend."
+    won_text "De zee is gezakt en in de stad brandt nog licht. Op de kade liggen jassen van Hollands laken. De namen in de kragen staan in het register van de Volksplanting. In het voorjaar vaart het korps naar Eirland."
+    lost_text "In Wiron brandt geen lantaarn meer. De vloot is weer uitgevaren, met de mensen van de stad aan boord.")
+
+  (rules  description "The third chapter of Wiron, its finale: 40 lanterns of a harbour town at spring tide. Seven waves and then the Schipper; the first two come over the north jetty, from the third on also over the south jetty, then through the water gate, then over the beach."
+    (arena)
+    (kolvers  gestures [["arts.launched" ["by" "slag"]] ["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
+    (ballen)
+    (slag  show_display false  show_crosshair false)
+    (knal  show_display false)
+    (waarden)
+    (kunsten)
+    (ambachten)
+    (hoeden)
+    (aanwas  start_points 3  start_team_points 2)
+    (schatkist  start_coins 400)
+    (geesten)
+    (streken)
+    (golven  eb_seconds 45.0  wave_bonus_base 50
+      (golf "Zeilen zonder licht"  hp_scale 2.0
+        (groep  kind nekker  count 12  interval 1.3  delay 9.0)
+        (groep  kind drenkeling  count 4  interval 4.0  delay 22.0)
+        (groep  kind nekker  count 8  interval 1.0  delay 40.0))
+      (golf "De eerste wacht komt aan land"  hp_scale 2.6
+        (groep  kind drenkeling  count 8  interval 2.6)
+        (groep  kind dwaallicht  count 8  delay 12.0)
+        (groep  kind aardman  count 5  interval 3.4  delay 26.0)
+        (groep  kind nekker  count 10  interval 1.0  delay 42.0))
+      (golf "Het tweede schip"  hp_scale 3.2
+        (groep  kind nekker  count 12  interval 1.0  lane 1)
+        (groep  kind drenkeling  count 8  interval 2.4  delay 6.0)
+        (groep  kind weerwolf  count 4  interval 3.6  delay 24.0  lane 1)
+        (groep  kind dwaallicht  count 9  interval 1.3  delay 36.0  lane 1)
+        (groep  kind mare  count 3  interval 4.0  delay 46.0))
+      (golf "Door de waterpoort"  hp_scale 3.9
+        (groep  kind drenkeling  count 10  interval 2.0  lane 2)
+        (groep  kind aardman  count 7  interval 2.8  delay 8.0  lane 1)
+        (groep  kind witwief  count 2  interval 8.0  delay 24.0)
+        (groep  kind nekker  count 14  interval 0.9  delay 32.0  lane 2)
+        (groep  kind weerwolf  count 5  interval 3.0  delay 46.0  lane 1))
+      (golf "Iemand draagt een lantaarn"  hp_scale 3.4
+        (groep  kind dwaallicht  count 9  interval 1.6)
+        (groep  kind dwaallicht  count 9  interval 1.6  delay 4.0  lane 1)
+        (groep  kind dwaallicht  count 9  interval 1.6  delay 8.0  lane 2)
+        (groep  kind dwaallicht  count 12  interval 1.2  delay 12.0  lane 3)
+        (groep  kind mare  count 3  interval 5.0  delay 30.0  lane 3))
+      (golf "Over het strand, langs de muur"  hp_scale 5.0
+        (groep  kind drenkeling  count 12  interval 1.8  lane 3)
+        (groep  kind weerwolf  interval 2.6  delay 8.0)
+        (groep  kind witwief  count 2  interval 7.0  delay 18.0  lane 2)
+        (groep  kind nekker  count 16  interval 0.8  delay 26.0  lane 1)
+        (groep  kind bullebak  count 1  interval 1.0  delay 34.0  lane 3)
+        (groep  kind aardman  count 8  interval 2.4  delay 44.0))
+      (golf "De hele vloot"  hp_scale 5.8
+        (groep  kind drenkeling  count 10  interval 1.8  lane 1)
+        (groep  kind drenkeling  count 10  interval 1.8  delay 6.0  lane 2)
+        (groep  kind mare  interval 2.8  delay 14.0)
+        (groep  kind weerwolf  count 7  interval 2.2  delay 24.0  lane 3)
+        (groep  kind witwief  count 3  interval 6.0  delay 32.0  lane 1)
+        (groep  kind dwaallicht  count 14  interval 0.9  delay 40.0  lane 2)
+        (groep  kind bullebak  count 2  interval 9.0  delay 46.0)
+        (groep  kind nekker  count 16  interval 0.8  delay 58.0  lane 3))
+      (golf "De Schipper"  hp_scale 5.8
+        (groep  kind schipper  count 1  interval 1.0  delay 6.0)
+        (groep  kind drenkeling  count 10  interval 2.2  delay 14.0  lane 1)
+        (groep  kind drenkeling  count 10  interval 2.2  delay 22.0  lane 2)
+        (groep  kind aardman  count 8  interval 2.6  delay 36.0  lane 3)
+        (groep  kind weerwolf  interval 2.8  delay 50.0  lane 1)
+        (groep  kind witwief  count 2  interval 8.0  delay 60.0)
+        (groep  kind nekker  count 18  interval 0.9  delay 70.0  lane 2)
+        (groep  kind mare  count 5  interval 3.4  delay 78.0  lane 3)))
+    (torens)
+    (bouwsels)
+    (aanvoer)
+    (bouwmenu)
+    (veldtocht)
+    (effecten)
+    (muziek  track springtij)
+    (scherm)
+    (hud  start_visible false  show_help false))
+
+  (place
+    (stormnacht "Licht")
+
+    ; the land
+    (map "Land"
+      (heuvel "Kerkheuvel"  at [38 0 -2]  radius 24.0  height 2.6  top 16.5  rounding 0.3  worn 0.5  firm true  firm_from 0.0)
+      ; Ramparts inside the wall: a slope to surf on the town's side, a ramp to walk up at each end.
+      (dijk "Zuidwal"  way [[22 3.9 35.4] [40 3.9 35.4] [60 3.9 35.4]]  height 0.0  angle_left 50.0  angle_right 60.0  ends 7.0
+        rounding 0.12  firm true  firm_from 0.0)
+      (dijk "Noordwal"  way [[56 3.9 -47.4] [30 3.9 -47.4] [6 3.9 -47.4]]  height 0.0  angle_left 50.0  angle_right 60.0  ends 7.0
+        rounding 0.12  firm true  firm_from 0.0))
+
+    (map "Grond"
+      (sloot "Zee"  way [[-135 0 -200] [-135 0 0] [-135 0 200]]  width 180.0  depth 2.5  bank 18.0)
+      (sloot "Kadegeul"  way [[-33 0 -200] [-33 0 -60] [-33 0 32]]  width 12.0  depth 2.3  bank 1.0)
+      (sloot "Havenkom"  way [[-40 0 18] [-24 0 18] [-9 0 18]]  width 14.0  depth 2.3  bank 1.0)
+      (sloot "Helling"  way [[-3 0 18] [2 0 18]]  width 2.0  depth 2.3  bank 8.0)
+      (veld  size [152 132]  wear_width 2.6  dam_under_roads false  sand_colour [0.4353 0.4 0.3255]
+        sand_shade [0.2902 0.2706 0.2196]  sand_light [0.5451 0.502 0.4078]  grass [0.2902 0.2745 0.2039]
+        grass_shade [0.1804 0.1843 0.149]  grass_light [0.4039 0.3725 0.2588]  hay [0.4784 0.4039 0.251]  hay_amount 0.4)
+      (veld "Verte"  at [0 -0.06 0]  size [400 400]  cell 2.0  wear_width 2.6  dam_under_roads false  hole [150 130]  solid false
+        sand_colour [0.4353 0.4 0.3255]  sand_shade [0.2902 0.2706 0.2196]  sand_light [0.5451 0.502 0.4078]
+        grass [0.2902 0.2745 0.2039]  grass_shade [0.1804 0.1843 0.149]  grass_light [0.4039 0.3725 0.2588]
+        hay [0.4784 0.4039 0.251]  hay_amount 0.4)
+      (zee "Zeewater"  at [-190 -0.9 0]  size [420 640]  deep [0.0157 0.0314 0.051]  shallow [0.0471 0.1098 0.1333]
+        light [0.2902 0.4 0.4471]  wave_height 0.16  flow [0.5 0.12])
+      (map "Rand"
+        (lichaam "Noord"  at [0 35 -62]
+          (vorm  size [144 80 1]))
+        (lichaam "Zuid"  at [0 35 62]
+          (vorm  size [144 80 1]))
+        (lichaam "West"  at [-72 35 0]
+          (vorm  size [1 80 124]))
+        (lichaam "Oost"  at [72 35 0]
+          (vorm  size [1 80 124]))))
+
+    (map "Wegen"
+      (pad "WegNoord"  way [[-62 0 -30] [-44 0 -30] [-26 0 -30] [-8 0 -29.5] [12 0 -29.5] [19.5 0 -24] [20 0 -10] [26 0 1] [33 0 4] [38 0 4.5]]
+        width 3.4
+        (keienweg "Keien"  from_metres 36.7505  extra 0.5))
+      (pad "WegZuid"  way [[-60 0 0] [-44 0 0] [-26 0 0] [-14 0 -1] [-8.6 0 5] [-8 0 10] [-8 0 26] [-5 0 30] [4 0 31.6] [13 0 29.6] [22 0 25] [30 0 17] [35 0 9] [38 0 4.5]]
+        width 3.4  lane 1
+        (keienweg "KeienStad"  from_metres 90.3361  extra 0.5  lift 0.038)
+        (keienweg "Keien"  from_metres 34.504  to_metres 45.6409  extra 0.5  lift 0.038))
+      (pad "WegPoort"  way [[-52 0 18] [-26 0 18] [3 0 18] [13 0 17] [22 0 12] [30 0 7] [38 0 4.5]]  width 3.4  lane 2
+        (keienweg "Keien"  from_metres 62.999  extra 0.5  lift 0.046))
+      (pad "WegStrand"  way [[-46 0 53] [-28 0 51] [-6 0 50] [6 0 47] [10 0 41] [10 0 34] [15 0 28.6] [22 0 25] [30 0 17] [35 0 9] [38 0 4.5]]
+        width 3.4  lane 3  wades true
+        (keienweg "Keien"  from_metres 55.622  extra 0.5  lift 0.022)))
+
+    (map "Steigers"
+      (steiger "SteigerNoord"  model steigerdek  way [[-62 0.05 -30] [-44 0.05 -30] [-25.4 0.05 -30]]  width 4.4)
+      (steiger "SteigerZuid"  model steigerdek  way [[-60 0.05 0] [-44 0.05 0] [-25.4 0.05 0]]  width 4.4)
+      (steiger "SteigerPoort"  model steigerdek  way [[-52 -0.3 18] [-26 -0.3 18] [-2 -0.3 18] [4 -0.2 18] [11.4 0.06 17.3]]
+        width 4.4)
+      (steiger "Brug"  model brugdek  way [[-14 0.03 -1] [-8.6 1.9 5] [-8 3.4 10] [-8 3.4 26] [-5 2.4 30] [4 0.04 31.6]]
+        width 4.8  only_lane 1)
+      (steiger "Havendam"  model havendam  way [[-25.4 0.05 -44] [-44 0.05 -46] [-56 0.05 -44] [-63 0.05 -38]]  width 5.0
+        model_width 5.0)
+      (steiger "TrapKadeNoord"  model brugdek  way [[-27.6 -2.2 -40] [-27.6 0.1 -35]]  width 1.7  carries_road false)
+      (steiger "TrapKadeMidden"  model brugdek  way [[-27.6 -2.2 -12] [-27.6 0.1 -17]]  width 1.7  carries_road false)
+      (steiger "TrapKadeZuid"  model brugdek  way [[-29.2 -2.2 6.2] [-29.2 0.05 1.4]]  width 1.7  carries_road false)
+      (steiger "TrapKom"  model brugdek  way [[-16 -2.2 24.9] [-21 0.1 24.9]]  width 1.7  carries_road false)
+      (steiger "TrapKomNoord"  model brugdek  way [[-14 -2.2 11.1] [-19 0.1 11.1]]  width 1.7  carries_road false)
+      (steiger "OpMarktTwee"  model brugdek  way [[18 0 -13.6] [13 3.5 -13.6]]  width 1.8  carries_road false)
+      (steiger "OpPakhuisZuid"  model brugdek  way [[-19.8 0 -2.5] [-19.8 4.2 -7.2]]  width 1.6  carries_road false)
+      (steiger "PakhuisBrug"  model brugdek  way [[-19.8 4.2 -12.2] [-19.8 4.2 -17.8]]  width 2.0  carries_road false)
+      (steiger "DakBrug"  model brugdek  way [[9.6 3.5 -15.4] [4.4 3.5 -17.2]]  width 1.6  carries_road false)
+      (steiger "OpZuidWest"  model brugdek  way [[-8.2 0 34.4] [-13.2 3.5 34.4]]  width 1.7  carries_road false)
+      (steiger "OpPoort"  model brugdek  way [[23.4 4.05 37.7] [15 8.2 37.7]]  width 1.6  carries_road false)
+      (steiger "OpToren"  model brugdek  way [[-17.6 3.5 33.9] [-23.9 8 28.4]]  width 1.6  carries_road false)
+      (steiger "OpTorenZuid"  model brugdek  way [[-27 7.03 20.8] [-27 8 23.2]]  width 1.7  carries_road false)
+      (steiger "OpTorenNoord"  model brugdek  way [[-27 7.03 15.2] [-27 8 12.8]]  width 1.7  carries_road false)
+      (steiger "OpPakhuisNoord"  model brugdek  way [[-19.8 0 -32.4] [-19.8 4.2 -37.8]]  width 1.6  carries_road false)
+      (steiger "OpNoordwest"  model brugdek  way [[-14 4.05 -50.8] [-23 8 -50.6]]  width 1.6  carries_road false)
+      (steiger "OpNoordoost"  model brugdek  way [[69.8 4.05 -39] [69.6 8 -47]]  width 1.6  carries_road false)
+      (steiger "OpZuidoost"  model brugdek  way [[69.8 4.05 26] [69.6 8 34]]  width 1.6  carries_road false)
+      (map "Bokken"
+        (model "Bok1"  model brugbok  at [-8 3.3 9.4]  solid false)
+        (model "Bok2"  model brugbok  at [-8 3.4 13.6]  solid false)
+        (model "Bok3"  model brugbok  at [-8 3.4 22.4]  solid false)
+        (model "Bok4"  model brugbok  at [-8 3.35 26.4]  solid false)
+        (model "Bok5"  model brugbok  at [-3.6 2 30.6]  yaw 70  solid false))
+      (bouwwerk "Kabelbaan"  kind tokkelbaan  at [7.4 7.07 36.4]  far [21.1 -4.8768 -24.8]))
+
+    ; quay wall and town wall
+    (map "Muren"
+      (lijn "KadeNoord"  way [[-26.9 0 6] [-26.9 0 -52]]
+        (rij "Stukken"  model kademuur  spacing 2.0  from_metres 1.0  turned 90.0  follows_slope false))
+      (lichaam "KadeNoordVorm"  at [-26.4 -1.4 -23]  yaw 180
+        (vorm  size [1 3 58]))
+      (lijn "KadeZuid"  way [[-26.9 0 38] [-26.9 0 30]]
+        (rij "Stukken"  model kademuur  spacing 2.0  from_metres 1.0  turned 90.0  follows_slope false))
+      (lichaam "KadeZuidVorm"  at [-26.4 -1.4 34]  yaw 180
+        (vorm  size [1 3 8]))
+      (lijn "KomNoord"  way [[-3 0 10.1] [-23.4 0 10.1]]
+        (rij "Stukken"  model kademuur  spacing 2.0  from_metres 1.0  turned 90.0  follows_slope false))
+      (lichaam "KomNoordVorm"  at [-13.2 -1.4 9.6]  yaw -90
+        (vorm  size [1 3 20.4]))
+      (lijn "KomZuid"  way [[-23.4 0 25.9] [-3 0 25.9]]
+        (rij "Stukken"  model kademuur  spacing 2.0  from_metres 1.0  turned 90.0  follows_slope false))
+      (lichaam "KomZuidVorm"  at [-13.2 -1.4 26.4]  yaw 90
+        (vorm  size [1 3 20.4]))
+      (lijn "MuurNoord"  way [[-26 0 -51] [70 0 -51]]
+        (rij "Stukken"  model stadsmuur  spacing 4.0  from_metres 2.0  turned 90.0  follows_slope false))
+      (lichaam "MuurNoordVorm"  at [22 1.25 -51]  yaw 90
+        (vorm  size [2.1 5.6 96]))
+      (lichaam "MuurNoordBorst"  at [22 4.5 -51.82]  yaw 90
+        (vorm  size [0.4 0.9 96]))
+      (lijn "MuurOost"  way [[70 0 -51] [70 0 38]]
+        (rij "Stukken"  model stadsmuur  spacing 4.0  from_metres 2.0  turned 90.0  follows_slope false))
+      (lichaam "MuurOostVorm"  at [70 1.25 -6.5]
+        (vorm  size [2.1 5.6 89]))
+      (lichaam "MuurOostBorst"  at [70.82 4.5 -6.5]
+        (vorm  size [0.4 0.9 89]))
+      (lijn "MuurZuidOost"  way [[70 0 38] [15 0 38]]
+        (rij "Stukken"  model stadsmuur  spacing 4.0  from_metres 2.0  turned 90.0  follows_slope false))
+      (lichaam "MuurZuidOostVorm"  at [42.5 1.25 38]  yaw -90
+        (vorm  size [2.1 5.6 55]))
+      (lichaam "MuurZuidOostBorst"  at [42.5 4.5 38.82]  yaw -90
+        (vorm  size [0.4 0.9 55]))
+      (lijn "MuurZuidWest"  way [[5 0 38] [-27 0 38]]
+        (rij "Stukken"  model stadsmuur  spacing 4.0  from_metres 2.0  turned 90.0  follows_slope false))
+      (lichaam "MuurZuidWestVorm"  at [-11 1.25 38]  yaw -90
+        (vorm  size [2.1 5.6 32]))
+      (lichaam "MuurZuidWestBorst"  at [-11 4.5 38.82]  yaw -90
+        (vorm  size [0.4 0.9 32]))
+      (model "Stadspoort"  model stadspoort  at [10 0 38])
+      (model "TorenNoord"  model muurtoren  at [-27 0 9.1]  yaw -90)
+      (model "TorenZuid"  model muurtoren  at [-27 0 26.9]  yaw -90)
+      (model "TorenHoekNW"  model muurtoren  at [-26.5 0 -50.5]  yaw -45)
+      (model "TorenHoekNO"  model muurtoren  at [69.5 0 -50.5]  yaw -135)
+      (model "TorenHoekZO"  model muurtoren  at [69.5 0 37.5]  yaw 135)
+      (model "TorenHoekZW"  model muurtoren  at [-26.5 0 38]  yaw 45)
+      (model "Waterpoort"  model waterpoort  at [-27 0 18]  yaw -90)
+      (plein "Vismarkt"  at [5.5 0 -1.4]  size [19 10]  lift 0.014)
+      (plein "Kade"  at [-21 0 -34.9]  size [9 6]  lift 0.014)
+      (plein "KadeZuid2"  at [-18 0 5.6]  size [9 7]  lift 0.014)
+      (plein "Poortplein"  at [18 0.0001 31]  size [9 5]  lift 0.014)
+      (plein "Kaaipunt"  at [16 0 22]  size [7 5]  lift 0.014))
+
+    ; the square, the church, the Have
+    (map "Kerkplein"
+      (model "Kerk"  model kerk_wiron  at [37 2.55 -10])
+      (plein  at [38 2.5999 4]  size [24 11])
+      (have  at [38 2.5999 4.5]  lives 40  one "licht"  many "lichten"  icon "res://sfeer/papier/beelden/lantaarn.png"
+        (map "Stukken"
+          (stadslicht "Licht1"  at [4.2 0.0001 -2.3]  shadows true)
+          (stadslicht "Licht2"  at [-4.8 0 -3.5])
+          (stadslicht "Licht3"  at [-8.4 0.0001 -5.5])
+          (stadslicht "Licht4"  at [9.6 0.0001 4.5]  shadows true)
+          (stadslicht "Licht5"  at [-14 -0.0739 0.9])
+          (stadslicht "Licht6"  at [-1.1 -2.129 15.9]  windows ["../../../../Stad/ZuidEen"])
+          (stadslicht "Licht7"  at [7.7 -2.5668 16.2]  windows ["../../../../Stad/ZuidTwee"])
+          (stadslicht "Licht8"  at [20.6 -2.5999 7.7]  shadows true  windows ["../../../../Stad/OostDrie"])
+          (stadslicht "Licht9"  at [15.059 -2.5999 16.1354]  windows ["../../../../Stad/ZuidDrie"])
+          (stadslicht "Licht10"  at [-20.6 -1.1985 -9.5])
+          (stadslicht "Licht11"  at [-11.6 -2.4021 19.9])
+          (stadslicht "Licht12"  at [20.4 -1.554 -11]  windows ["../../../../Stad/OostTwee"])
+          (stadslicht "Licht13"  at [19.9 -2.5999 16.6]  windows ["../../../../Stad/OostVier"])
+          (stadslicht "Licht14"  at [-25.2 -2.5999 -10.9]  windows ["../../../../Stad/MarktTwee"])
+          (stadslicht "Licht15"  at [19.9 -2.5999 -20.8]  shadows true  windows ["../../../../Stad/OostEen"])
+          (stadslicht "Licht16"  at [-24.4 -2.5994 15.9])
+          (stadslicht "Licht17"  at [0.1 -2.5999 -33.3]  windows ["../../../../Stad/NoordVijf"])
+          (stadslicht "Licht18"  at [7.6452 -2.5999 -32.7841]  windows ["../../../../Stad/NoordZes"])
+          (stadslicht "Licht19"  at [-8.8 -2.5999 -32.9]  windows ["../../../../Stad/NoordVier"])
+          (stadslicht "Licht20"  at [16.2953 -2.5999 -30.8744]  windows ["../../../../Stad/NoordZeven"])
+          (stadslicht "Licht21"  at [-33.7 -2.5999 -10.3]  windows ["../../../../Stad/MarktEen"])
+          (stadslicht "Licht22"  at [-24.4 -2.5999 28.1])
+          (stadslicht "Licht23"  at [-24.6 -2.5999 -30.9])
+          (stadslicht "Licht24"  at [-17.7508 -2.5999 -36.2008]  windows ["../../../../Stad/NoordDrie"])
+          (stadslicht "Licht25"  at [-30.6 -2.5999 28.9]  shadows true)
+          (stadslicht "Licht26"  at [-34.6 -2.5999 24.1])
+          (stadslicht "Licht27"  at [-42.4 -2.5999 4.1])
+          (stadslicht "Licht28"  at [-31.1 -2.5999 -31]  windows ["../../../../Stad/MiddenTwee"])
+          (stadslicht "Licht29"  at [-25.9 -2.5999 -36.5]  windows ["../../../../Stad/NoordTwee"])
+          (stadslicht "Licht30"  at [-39.8 -2.5999 -30.5]  windows ["../../../../Stad/MiddenEen"])
+          (stadslicht "Licht31"  at [-34.3 -2.5999 -36.8]  windows ["../../../../Stad/NoordEen"])
+          (stadslicht "Licht32"  at [-43 -2.5999 -31.4])
+          (stadslicht "Licht33"  at [-57.6 -2.5999 -8.7]  windows ["../../../../Stad/PakhuisZuid"])
+          (stadslicht "Licht34"  at [-57.6 -2.5999 -19.5]  shadows true  windows ["../../../../Stad/PakhuisMidden"])
+          (stadslicht "Licht35"  at [-57.8 -2.5999 22.5]  windows ["../../../../Stad/ZuidWest"])
+          (stadslicht "Licht36"  at [-62.6 -2.5999 -1.3])
+          (stadslicht "Licht37"  at [-62.8 -2.5999 -12.5])
+          (stadslicht "Licht38"  at [-57.6 -2.5999 -39.6]  windows ["../../../../Stad/PakhuisNoord"])
+          (stadslicht "Licht39"  at [-62.6 -2.5999 -31.3])
+          (stadslicht "Licht40"  at [-62.6 -2.5999 -37.9])))
+      (bouwverbod  at [38 2.5999 4.5]  radius 5.0)
+      (gildetafel  at [46.6 2.6 3]  yaw -80)
+      (bouwverbod "TafelVrij"  at [46.6 2.6 3]  radius 3.4)
+      (map "Start"
+        (startplek "Startplek1"  at [42 2.9 7.6]  yaw 100)
+        (startplek "Startplek2"  at [44 2.9 6.6]  yaw 100)
+        (startplek "Startplek3"  at [44.4 2.9 9.2]  yaw 100)
+        (startplek "Startplek4"  at [41.8 2.9 10]  yaw 100)
+        (startplek "Startplek5"  at [43.2 2.9 1]  yaw 100)
+        (startplek "Startplek6"  at [45 2.9 -0.4]  yaw 100))
+      (model "Put"  model put  at [31.6 2.2789 9.6]  yaw 20))
+
+    ; houses
+    (map "Stad"
+      (model "PakhuisNoord"  model pakhuis  at [-12 -0.05 -40.5]  yaw -90)
+      (model "PakhuisMidden"  model pakhuis  at [-12 -0.05 -20.4]  yaw -90)
+      (model "PakhuisZuid"  model pakhuis  at [-12 -0.05 -9.6]  yaw -90)
+      (model "NoordEen"  model stadshuis_steen  at [1 -0.05 -37.4])
+      (model "NoordTwee"  model stadshuis_hout  at [9 -0.05 -37.2])
+      (model "NoordDrie"  model stadshuis_steen  at [17.2 -0.05 -36.6]  yaw 4)
+      (model "NoordVier"  model stadshuis_laag  at [26 -0.05 -33.4])
+      (model "NoordVijf"  model stadshuis_hout  at [35 -0.05 -34])
+      (model "NoordZes"  model stadshuis_steen  at [43.4 -0.05 -33.6]  yaw -5)
+      (model "NoordZeven"  model stadshuis_laag  at [52.4 -0.05 -32]  yaw -14)
+      (model "MiddenEen"  model stadshuis_laag  at [1.4 -0.05 -21]  yaw 180)
+      (model "MiddenTwee"  model stadshuis_steen  at [9.6 -0.05 -21.4]  yaw 180)
+      (model "MarktEen"  model stadshuis_hout  at [1.2 -0.05 -11])
+      (model "MarktTwee"  model stadshuis_laag  at [9.6 -0.05 -11.4])
+      (model "OostEen"  model stadshuis_steen  at [63 -0.05 -19]  yaw -90)
+      (model "OostTwee"  model stadshuis_hout  at [63.6 -0.05 -9.6]  yaw -90)
+      (model "OostDrie"  model stadshuis_laag  at [63.6 -0.05 9]  yaw -90)
+      (model "OostVier"  model stadshuis_steen  at [63 -0.05 18.4]  yaw -90)
+      (model "ZuidEen"  model stadshuis_hout  at [40 -0.05 25.6]  yaw 180)
+      (model "ZuidTwee"  model stadshuis_steen  at [48.4 -0.05 25.8]  yaw 180)
+      (model "ZuidDrie"  model stadshuis_laag  at [56.6 -0.05 25.4]  yaw -176)
+      (model "ZuidWest"  model stadshuis_laag  at [-16.6 -0.05 32]  yaw 180))
+
+    ; Where a tower may stand high up.
+    (map "Daken"
+      (bouwdak "DakPakhuisNoord"  at [-19.7 4.16 -40.5]  yaw -90  size [6 3.3])
+      (bouwdak "DakPakhuisMidden"  at [-19.7 4.16 -20.4]  yaw -90  size [6 3.3])
+      (bouwdak "DakPakhuisZuid"  at [-19.7 4.16 -9.6]  yaw -90  size [6 3.3])
+      (bouwdak "DakNoordVier"  at [26 3.47 -35.6]  size [7.3 4.2])
+      (bouwdak "DakNoordZeven"  at [52.9322 3.47 -34.1347]  yaw -14  size [7.3 4.2])
+      (bouwdak "DakMiddenEen"  at [1.4 3.47 -18.8]  yaw 180  size [7.3 4.2])
+      (bouwdak "DakMarktTwee"  at [9.6 3.47 -13.6]  size [7.3 4.2])
+      (bouwdak "DakOostDrie"  at [65.8 3.47 9]  yaw -90  size [7.3 4.2])
+      (bouwdak "DakZuidDrie"  at [56.7535 3.47 27.5946]  yaw -176  size [7.3 4.2])
+      (bouwdak "DakZuidWest"  at [-16.6 3.47 34.2]  yaw 180  size [7.3 4.2])
+      (bouwdak "DakTorenNoord"  at [-27 7.03 9.1]  size [6.4 6.4])
+      (bouwdak "DakTorenZuid"  at [-27 7.03 26.9]  size [6.4 6.4])
+      (bouwdak "DakTorenNW"  at [-26.5 7.03 -50.5]  size [6.4 6.4])
+      (bouwdak "DakTorenNO"  at [69.5 7.03 -50.5]  size [6.4 6.4])
+      (bouwdak "DakTorenZO"  at [69.5 7.03 37.5]  size [6.4 6.4])
+      (bouwdak "DakTorenZW"  at [-26.5 7.03 38]  size [6.4 6.4])
+      (bouwdak "DakPoort"  at [10 7.07 38]  size [10 5.4])
+      (bouwdak "DakZuidwal"  at [40 3.9 35.4]  size [32 3])
+      (bouwdak "DakNoordwal"  at [30 3.9 -47.4]  size [32 3]))
+
+    ; veins
+    (map "Aders"
+      (ader "IJzerPlein"  at [50.5 2.4729 9.5]  every_seconds 5.0)
+      (model "IJzerPleinBank"  model ijzerbank  at [52.1 1.2263 11.3]  yaw -60)
+      (bouwverbod "IJzerPleinVrij"  at [50.5 2.4729 9.5]  radius 2.0)
+      (ader "IJzerNoord"  at [28 0 -24.5]  every_seconds 5.0)
+      (model "IJzerNoordBank"  model ijzerbank  at [28 -0.1 -26.9])
+      (bouwverbod "IJzerNoordVrij"  at [28 0 -24.5]  radius 2.0)
+      (ader "TurfZuidwal"  at [30 0 27.6]  stof turf  ready_max 5)
+      (model "TurfZuidwalBank"  model turfbank  at [30 -0.1 29.8]  yaw 180)
+      (bouwverbod "TurfZuidwalVrij"  at [30 0 27.6]  radius 2.0)
+      (ader "TurfOostmuur"  at [58 0 -29]  stof turf  ready_max 5)
+      (model "TurfOostmuurBank"  model turfbank  at [60 -0.1 -30.8]  yaw -40)
+      (bouwverbod "TurfOostmuurVrij"  at [58 0 -29]  radius 2.0)
+      (ader "BarnsteenStrand"  at [-14 0 56]  stof barnsteen  every_seconds 6.0)
+      (model "BarnsteenStrandBank"  model barnsteenbult  at [-14 -0.1 58.4])
+      (bouwverbod "BarnsteenStrandVrij"  at [-14 0 56]  radius 2.0)
+      (ader "BarnsteenKom"  at [2.6 0 7.4]  stof barnsteen  every_seconds 7.0  ready_max 3)
+      (model "BarnsteenKomBank"  model barnsteenbult  at [2.6 -0.2831 9.6]  yaw 90)
+      (bouwverbod "BarnsteenKomVrij"  at [2.6 0 7.4]  radius 2.0)
+      ; The seventh lies out on the mole, on its deck.
+      (ader "BarnsteenHavendam"  at [-60.6 0.05 -40.6]  stof barnsteen  every_seconds 3.5  ready_max 6)
+      (model "BarnsteenHavendamBank"  model barnsteenbult  at [-62.4 0 -38.4]  yaw 40  scale 0.8))
+
+    ; the ships
+    (map "Vloot"
+      (schip "SchipNoord"  model koggeschip  way [[-175 -0.9 -64] [-130 -0.9 -48] [-92 -0.9 -36] [-69.4 -0.9 -30]])
+      (schip "SchipZuid"  model koggeschip  way [[-180 -0.9 22] [-130 -0.9 10] [-92 -0.9 2] [-67.4 -0.9 0]]  lane 1)
+      (schip "SchipPoort"  model koggeschip  way [[-172 -0.9 60] [-130 -0.9 40] [-90 -0.9 22] [-59.4 -0.9 18]]  lane 2)
+      (schip "SchipStrand"  model koggeschip  way [[-168 -0.9 96] [-130 -0.9 78] [-90 -0.9 60] [-53 -0.9 54.5]]  lane 3)
+      (schip "Schipper"  model koggeschip  way [[-190 -0.9 -20] [-140 -0.9 -14] [-96 -0.9 -16] [-62 -0.9 -22.4]]  opens_wave -1
+        ship_size 1.55  sail_seconds 38.0  lamp schipperslamp  lamp_at [0 3.1 -5.4])
+      (model "Zeil1"  model koggeschip  at [-142 -0.9 -78]  turn [0 80 5]  scale 1.1  solid false)
+      (model "Zeil2"  model koggeschip  at [-160 -0.9 -4]  turn [0 100 2.6]  scale 1.2  solid false)
+      (model "Zeil3"  model koggeschip  at [-150 -0.9 44]  turn [0 85 0.2]  solid false)
+      (model "Zeil4"  model koggeschip  at [-186 -0.9 -40]  turn [0 95 -2.2]  scale 1.2  solid false)
+      (model "Zeil5"  model koggeschip  at [-190 -0.9 74]  turn [0 70 -4.6]  scale 1.1  solid false))
+
+    ; what lies about
+    (map "Kade"
+      (model "Kist1"  model kist  at [-22.6 -0.03 -36.4]  yaw -10.02)
+      (model "Kist2"  model kist  at [-21.7 -0.03 -36.8]  yaw -5.79)
+      (model "Kist3"  model kist  at [-22.2 0.77 -36.6]  yaw 17.4)
+      (model "Kist4"  model kist  at [-23.4 -0.03 -14]  yaw 15.384)
+      (model "Kist5"  model kist  at [-23.6 -0.03 -12.8]  yaw -0.43)
+      (model "Kist6"  model kist  at [-15.4 -0.03 8.2]  yaw 19.88)
+      (model "Kist7"  model kist  at [-16.3 -0.03 8]  yaw 10.375)
+      (model "Kist8"  model kist  at [-15.8 0.77 8.1]  yaw -0.756)
+      (model "Kist9"  model kist  at [16.4 0.2394 -16.6]  yaw -13.144)
+      (model "Kist10"  model kist  at [-1.2 -0.03 3.2]  yaw 5.05)
+      (model "Kist11"  model kist  at [21 -0.03 31.6]  yaw 9.5)
+      (model "Kist12"  model kist  at [22 -0.03 31.9]  yaw 15.165)
+      (model "Ton1"  model ton  at [-24.2 -0.03 -23.6]  yaw 101.03  scale 1.0311)
+      (model "Ton2"  model ton  at [-23.4 -0.03 -23.9]  yaw 128.7  scale 1.0145)
+      (model "Ton3"  model ton  at [-23.8 -0.03 -22.9]  yaw -54.38  scale 1.0072)
+      (model "Ton4"  model ton  at [-18.4 -0.03 8.4]  yaw -20.67  scale 0.9775)
+      (model "Ton5"  model ton  at [-24.3 -0.03 5]  yaw -85.42  scale 0.9305)
+      (model "Ton6"  model ton  at [15.4 0.1984 -7.2]  yaw 37.64  scale 0.9039)
+      (model "Ton7"  model ton  at [16.2 0.6302 -6.6]  yaw -9.217  scale [0.9815 0.9814 0.9815])
+      (model "Ton8"  model ton  at [13.4 -0.03 24.2]  yaw -168.75  scale 0.9261)
+      (model "Ton9"  model ton  at [-22.6 -0.03 33.6]  yaw -10.54  scale 1.0386)
+      (model "Ton10"  model ton  at [26.6 -0.03 -28.6]  yaw 150.03  scale [0.9038 0.9037 0.9038])
+      (model "Ton11"  model ton  at [52 0.2138 16.4]  yaw 16.8  scale [1.0039 1.0038 1.0039])
+      (model "Ton12"  model ton  at [46 1.4896 -20]  yaw -25.52  scale [0.9559 0.9558 0.9559])
+      (model "Marktkraam1"  model marktkraam  at [8.6 0 0.6]  yaw 10)
+      (model "Marktkraam2"  model marktkraam  at [3 0 1.2]  yaw -8)
+      (model "Kar1"  model kar  at [-18 0 -26]  yaw 80)
+      (model "Kar2"  model kar  at [15.6 0.0113 4]  yaw 30)
+      (model "Kar3"  model kar  at [54 2.4604 -3]  yaw 100)
+      (model "Fuikenrek1"  model fuikenrek  at [-24.2 -0.05 -5.2]  yaw 80)
+      (model "Fuikenrek2"  model fuikenrek  at [-21.6 -0.05 -46.4]  yaw 100)
+      (model "Fuikenrek3"  model fuikenrek  at [-20 -0.05 55.4]  yaw 20)
+      (model "Fuikenrek4"  model fuikenrek  at [-33.6 -0.9704 47]  yaw 70)
+      (model "Drijfhout1"  model drijfhout  at [-24 -0.05 47]  yaw 30)
+      (model "Drijfhout2"  model drijfhout  at [-18 -0.05 46.4]  yaw 80)
+      (model "Drijfhout3"  model drijfhout  at [-2 -0.05 55.6]  yaw 10)
+      (model "Drijfhout4"  model drijfhout  at [-30 -0.3105 57]  yaw 120)
+      (model "Wrak"  model scheepswrak  at [18 -0.3 54]  yaw 20))
+    (op_grond "Bomen"
+      (model "DodeBoom1"  model dode_boom  at [54 1.5131 -13]  yaw -139.87  scale 0.8936)
+      (model "DodeBoom2"  model dode_boom  at [56 1.691 4]  yaw -67.53  scale 0.8594)
+      (model "DodeBoom3"  model dode_boom  at [30 0 57]  yaw -105.84  scale 0.867)
+      (model "DodeBoom4"  model dode_boom  at [44 0 52]  yaw -88.3  scale 0.9224)
+      (model "DodeBoom5"  model dode_boom  at [60 0 46]  yaw -113.02  scale 1.0391)
+      (model "DodeBoom6"  model dode_boom  at [-6 0 44]  yaw -28.414  scale [0.9178 0.9177 0.9178])
+      (model "DodeBoom7"  model dode_boom  at [36 0 44]  yaw -86.53  scale 1.0091)
+      (model "DodeBoom8"  model dode_boom  at [66 0 56]  yaw -102.577  scale 1.178)
+      (model "DodeBoom9"  model dode_boom  at [52 0 58]  yaw 16.355  scale 1.1744)
+      (model "Knotwilg1"  model knotwilg  at [24 0.1893 18]  yaw 57.67  scale 0.9512)
+      (model "Knotwilg2"  model knotwilg  at [57 0 -24]  yaw -165.235  scale 1.0104)
+      (model "Knotwilg3"  model knotwilg  at [46 1.0443 17]  yaw -39.66  scale 0.9407))
+
+    (map "Strooisel"
+      (begroeiing "Gras1"  model graspol  at [40 0 50]  count 420  radius 22.0  random_seed 60  scale_min 0.7  scale_max 1.3)
+      (begroeiing "Gras2"  model graspol  at [8 0 55]  count 160  radius 12.0  random_seed 61  scale_min 0.7  scale_max 1.3)
+      (begroeiing "Gras3"  model graspol  at [60 0 2]  count 110  radius 9.0  random_seed 62  scale_min 0.7  scale_max 1.3)
+      (begroeiing "Gras4"  model graspol  at [28 0 20]  count 80  random_seed 63  scale_min 0.7  scale_max 1.3)
+      (begroeiing "Gras5"  model graspol  at [50 0 -24]  count 110  radius 10.0  random_seed 64  scale_min 0.7  scale_max 1.3)
+      (begroeiing "Gras6"  model graspol  at [22 0 57]  count 120  radius 9.0  random_seed 65  scale_min 0.7  scale_max 1.3)
+      (begroeiing "Riet1"  model riet  at [4 0 58]  sink 0.08  count 110  radius 7.0  random_seed 80  scale_max 1.4)
+      (begroeiing "Riet2"  model riet  at [0 0 43]  sink 0.08  count 60  radius 6.0  random_seed 81  scale_max 1.4))
+
+    ; who came, and in which coat
+    (map "Spoor"
+      (model "Jassen"  model jassenhoop  at [-21.6 -0.03 -25.4]  yaw 20)
+      (model "NatteJas"  model natte_jas  at [-24.2 0 -19.6]  yaw 100)
+      (bordje "JassenBord"  text "Aangespoeld goed.\nOp te halen door de eigenaar."  at [-21.6 2.2 -25.4]  letters 32  pixel 0.004
+        seen_from 8.0)
+      (model "Register"  model naambord  at [-21 -0.04 6.3]  yaw 180)
+      (bordje "Namen"  text "Uitgevaren naar Eirland, 1036\nWobbe Tammes · Geertrui Wobbes\nSyvert de Kuiper en zes kinderen\nMachteld van der Laan\nNoch 214. De schipper heeft de lijst."
+        at [-21 3.5 6.3]  letters 30  pixel 0.004  seen_from 9.0)
+      (bordje "KlokBord"  text "Luiden bij onraad.\nBij twijfel ook."  at [30 5 -3.6]  letters 30  pixel 0.004  seen_from 7.0)
+      (bordje "MuurBord"  text "Muur tegen de Denen.\nTot op heden geen Denen."  at [14.4 2.4 34.2]  letters 30  pixel 0.004
+        seen_from 8.0))
+
+    ; nobody looks here
+    (map "Geheim"
+      (model "Torenwacht"  model standbeeld  at [70.4 7.03 38.4]  yaw -120  scale 0.5)
+      (bordje "WachtBord"  text "Aflossing volgt.\n- het stadsbestuur, 987"  at [70.4 9.3 38.4]  letters 30  pixel 0.004
+        seen_from 8.0)
+      (model "Avondeten"  model kist  at [71.4 7 36.6]  yaw 20))))

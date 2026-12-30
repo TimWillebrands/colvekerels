@@ -1,0 +1,105 @@
+; The notes: a new one when somebody asks for it, then the list by state, one of them open.
+(include "blad.slarp")
+
+(defmodule Notes
+  (use Basis Sheet Screen Page Read)
+
+  (def LEFT 14.0)
+  (sig state-word (Fn [Int] (Ptr Byte)))
+  (defn state-word [n] (cond (= n 0) "Open" (= n 1) "Taken" (= n 2) "Done" "Closed"))
+  (sig state-colour (Fn [Int] Int))
+  (defn state-colour [n] (cond (= n 0) Colour.KOI (= n 1) Colour.GOLD (= n 2) Colour.LILY Colour.FAINT))
+  ; How many notes still ask for something.
+  (sig waiting (Fn [(Ref Screen)] Int))
+  (defn waiting [s] (let [open 0] (do (foreach [n (Screen.notes s)] (when (< @(Note.state n) 2) (set! open (+ open 1)))) open)))
+  ; The thing in the open file that a note is about, or -1.
+  (sig thing-of (Fn [(Ref Screen) (Ref Note)] Int))
+  (defn thing-of [s n]
+    (if (>= @(Note.id n) 0) (Read.find (Screen.things s) @(Note.id n))
+      (let [k -1]
+        (do (when (> (Array.length (Note.at n)) 0)
+              (for [i 0 (Array.length (Screen.things s))] (when (String.= &(Json.text (Screen.tree s) @(Thing.at (thing s i))) (Note.at n)) (set! k i))))
+            k))))
+  (sig with-key (Fn [(Array Byte) (Ref (Array Byte))] (Array Byte)))
+  (defn with-key [name key] (if (> (Array.length key) 0) (text &name ", " (key-label key)) name))
+  (sig place-label (Fn [(Ref Screen) (Ref Note)] (Array Byte)))
+  (defn place-label [s n]
+    (let [i (thing-of s n)] (with-key (cond (>= i 0) (about-label s i) (> (Array.length (Note.at n)) 0) (capital (last-part (Note.at n))) (text "Elsewhere")) (Note.key n))))
+
+  ; One note. Gives how high it is.
+  (sig note! (Fn [(Ref Screen) Int Float64 Float64 Float64] Float64))
+  (defn note! [s i x y w]
+    (let [p (sheet s) n (Array.nth (Screen.notes s) i) state @(Note.state n) open (= (Screen.of s note) @(Note.number n)) left (+ x 18.0) room (- w 18.0) at (+ y 5.0) who (Note.who n)]
+      (do (unless open (glow! s NOTE i 0 (- x 6.0) y (+ w 12.0) 48.0 ROUND))
+          (dot! p (+ x 1.0) (+ at 6.0) 8.0 (state-colour state))
+          (if open (set! at (+ at (lines! s left at room Letters.TEXT SIZE Colour.INK (Note.text n) 40)))
+            (do (say-in! p left at room TEXT-HIGH Letters.TEXT SIZE (if (= state 3) Colour.SOFT Colour.INK) &(Letters.clean (Note.text n) false 400)) (set! at (+ at TEXT-HIGH))))
+          (say-in! p left at room 18.0 Letters.TEXT SMALL Colour.SOFT &(text (state-word state) " · " (place-label s n) (if (> (Array.length who) 0) " · " "") who))
+          (spot! p NOTE i 0 (- x 4.0) y (+ w 8.0) (- (+ at 18.0) y) true)
+          (when open (spot! p NOTE-PLACE i 0 left at room 18.0 false))
+          (ring! s NOTE i 0 (- x 6.0) y (+ w 12.0) (- (+ at 22.0) y) ROUND)
+          (set! at (+ at 18.0))
+          (when open
+            (do (foreach [r (Note.replies n)]
+                  (let [quiet (= (Array.length (Reply.text r)) 0)]
+                    (do (set! at (+ at 6.0))
+                        (say-in! p left at room 18.0 Letters.TEXT SMALL Colour.SOFT &(if quiet (text (Reply.who r) " · " (state-word @(Reply.state r))) @(Reply.who r)))
+                        (set! at (+ at 18.0))
+                        (unless quiet (set! at (+ at (lines! s left at room Letters.TEXT SIZE Colour.INK (Reply.text r) 20)))))))
+                (set! at (+ at 8.0))
+                (set! at (+ at (+ 6.0 (field-lines! s REPLY @(Note.number n) left at room (Screen.reply s) "Reply" 1))))
+                (let [bx left]
+                  (for [to 0 4]
+                    ; From done or closed it can only open again.
+                    (when (cond (= to 0) (>= state 2) (= to 1) (= state 0) (= to 2) (< state 2) (/= state 3))
+                      (set! bx (+ bx (+ 6.0 (button! s NOTE-STATE i to bx at 28.0 (cond (= to 0) "Reopen" (= to 1) "Take" (= to 2) "Done" "Close") PLAIN)))))))
+                (set! at (+ at 34.0))))
+          (- (+ at 5.0) y))))
+
+  ; What is written for a new note so far.
+  (sig written (Fn [(Ref Screen)] (Array Byte)))
+  (defn written [s] (if (typing? s COMPOSE 0 0) @(Typing.text (Array.nth (Screen.typing s) 0)) @(Screen.draft s)))
+  ; It grows with its text, and never takes more than half of the panel. Of a long text the last lines show.
+  (sig box-lines (Fn [(Ref Screen) Float64 Float64] Int))
+  (defn box-lines [s wide h]
+    (let [words (written s) all (Array.length &(wrap (sheet s) Letters.TEXT SIZE &words (- wide LINES-EDGE) 200))]
+      (Int.max 3 (Int.min all (Int.max 3 (cast Int (/ (- (* h 0.5) 90.0) TEXT-HIGH)))))))
+  ; How high the new note is, or the button that begins one, in a panel with room `h`.
+  (sig new-high (Fn [(Ref Screen) Float64 Float64] Float64))
+  (defn new-high [s wide h] (if (Screen.of s composing) (sum 34.0 LINES-PAD (* TEXT-HIGH (cast Float64 (box-lines s wide h))) 48.0) 38.0))
+  (sig new! (Fn [(Ref Screen) Float64 Float64 Float64 Float64] Unit))
+  (defn new! [s left y wide h]
+    (let [p (sheet s) i (about-index s)]
+      (if (not (Screen.of s composing))
+        (do (button! s ADD-NOTE 0 0 (- left 6.0) y 28.0 "Add note" PLAIN) ())
+        (let [words (written s) all (Array.length &(wrap p Letters.TEXT SIZE &words (- wide LINES-EDGE) 200))
+              high (+ LINES-PAD (* TEXT-HIGH (cast Float64 (box-lines s wide h)))) tall (+ LINES-PAD (* TEXT-HIGH (cast Float64 (Int.max 3 all)))) top (+ y 30.0) under (+ top (+ high 8.0))
+              used (say-in! p left (+ y 2.0) (- wide 24.0) LINE-HIGH Letters.TEXT SMALL Colour.SOFT &(if (< i 0) (text "Open a file first") (with-key (text "On " (about-label s i)) (Screen.about-key s))))]
+          (do (when (> (Array.length (Screen.about-key s)) 0)
+                (do (say! p (+ left (+ used 8.0)) (+ y 2.0) LINE-HIGH Letters.TEXT SIZE Colour.SOFT &(text "×"))
+                    (spot! p FORGET-KEY 0 0 (+ left used) (+ y 2.0) 24.0 LINE-HIGH false)))
+              (clip! p (- left 6.0) top (+ wide 12.0) high)
+              (field-lines! s COMPOSE 0 (- left 6.0) (- top (- tall high)) (+ wide 12.0) (Screen.draft s) "What should change here?" 3)
+              (unclip! p)
+              (let [add (button! s STICK 0 0 (- left 6.0) under 28.0 "Add" MAIN)]
+                (button! s CANCEL 0 0 (+ left add) under 28.0 "Cancel" QUIET))
+              (let [word (if (> (Array.length (Screen.strokes s)) 0) "Clear area" "Paint area")]
+                (button! s AREA 0 0 (- (+ left (+ wide 6.0)) (button-wide s word QUIET)) under 28.0 word QUIET))
+              ())))))
+
+  (sig draw! (Fn [(Ref Screen) Float64 Float64 Float64 Float64] Unit))
+  (defn draw! [s x y w h]
+    (let [p (sheet s) left (+ x LEFT) wide (- w (* 2.0 LEFT)) used (do (new! s left y wide h) (new-high s wide h)) list (+ y used) room (max 20.0 (- h used)) n (Array.length (Screen.notes s))
+          first (begin-area! s NOTES x list w room) at first mine -1.0 mine-high 0.0 closed 0]
+      (do (foreach [q (Screen.notes s)] (when (= @(Note.state q) 3) (set! closed (+ closed 1))))
+          (when (= n 0) (do (nothing! s x first w "No notes yet") (set! at (+ first NOTHING-HIGH))))
+          (for [i 0 n]
+            (do (when (= i (- n closed)) (set! at (+ at (section! s CLOSED (- left 6.0) at (+ wide 12.0) &(text "Closed (" closed ")")))))
+                (unless (and (>= i (- n closed)) (section-shut? s CLOSED))
+                  (let [high (note! s i left at wide)]
+                    (do (when (= @(Note.number (Array.nth (Screen.notes s) i)) (Screen.of s note)) (do (set! mine (- at first)) (set! mine-high (Basis.min high room))))
+                        (set! at (+ at high)))))))
+          (end-area! s NOTES (+ x w) (+ 4.0 (- at first)))
+          ; An opened note comes into sight, once.
+          (when (and (>= mine 0.0) (not (Screen.of s note-shown)))
+            (do (of! s note-shown true) (show-part! s NOTES mine mine-high) (of! s dirty true)))))))

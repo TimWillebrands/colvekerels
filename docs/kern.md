@@ -272,6 +272,12 @@ same world. So the shell calls them all on `ctx.physics.core`.
 `godot/` is the bridge, and `basis.slarp` has the vectors, lists and rows that all
 parts use.
 
+Beside the core stand the libraries of the editor, with the same rules: `werkplaats/`
+(the document, its panels, the handles in the world and the music sheet) and `notatie/`
+(the notation of music). They are all about text, which the core does not know. See
+[The workshop](werkplaats.md); `tools/bouw_werkplaats.slarp` builds them. What their
+screens are made of is `slarp/ui/`, see [The toolkit](ui.md).
+
 Still in GDScript, among others: the six classes, the hats and the bonuses by name
 (`waarden`), which only remember who has what, the skittles, and the test range
 (`proef`), which measures and is no part of the game.

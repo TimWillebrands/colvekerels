@@ -1,0 +1,110 @@
+; The notes: work for someone, at a place. They stand in wereld/notities.slarp, as
+;
+;   (note 12  at "veldtochten/wiron/stroe:place/Land"  by "Tim"  state open  text "Too steep."
+;     (reply  by "claude"  state done  text "It is 2 metres lower."))
+;
+; with `key`, `strokes`, `bars` and `parts` when the note has those. See "Notes" in
+; docs/werkplaats.md.
+(include "maken.slarp")
+
+(defmodule Notities
+  (use Lezer Document Wijzigen)
+  (def MOST-TEXT 20000)
+  (sig list-file (Fn [(Ref Doc)] Int))
+  (defn list-file [d] (find-file d &(str "notities")))
+  ; Where note n stands, or -1 as file.
+  (sig find-note (Fn [(Ref Doc) Int] Spot))
+  (defn find-note [d n]
+    (let [f (list-file d) found (Spot.init -1 -1) name (str n)]
+      (do (when (>= f 0) (foreach [i &(parts (sheet-at d f) -1)] (when (String.= &name &(name-of (sheet-at d f) @i)) (set! found (Spot.init f @i))))) found)))
+  (sig next-number (Fn [(Ref Doc)] Int))
+  (defn next-number [d]
+    (let [f (list-file d) most 0]
+      (do (when (>= f 0) (foreach [i &(parts (sheet-at d f) -1)] (set! most (Int.max most (Maybe.or (String.to-int &(name-of (sheet-at d f) @i)) 0))))) (+ most 1))))
+  (sig is-state (Fn [(Ref (Array Byte))] Bool))
+  (defn is-state [s] (any (String.is s "open") (String.is s "taken") (String.is s "done") (String.is s "closed")))
+  (sig check-text (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn check-text [s] (cond (> (Array.length s) MOST-TEXT) (str "that is too long for a note") (not (is-clean s)) (str "that text has signs that no file can hold") (str "")))
+
+  ; A thing with a note has a name: this one, if it had none.
+  (sig named (Fn [Doc Spot] Doc))
+  (defn named [d spot]
+    (let [name (new-name (sheet-at &d @(Spot.file &spot)) @(Spot.thing &spot))]
+      (if (= (Array.length &name) 0) d (set-key (Doc.set-moved d true) spot &(str "the name") &(quoted &name)))))
+  ; Its kind and a number, or "" if it needs none.
+  (sig new-name (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn new-name [sheet i]
+    (let [up @(Thing.up (thing sheet i)) names (Array.map &(parts sheet up) (fn [p] (name-of sheet @p))) n 1 kind (kind-of sheet i)]
+      (if (or (< up 0) (has-name sheet i)) (str "")
+        (do (while (String.is-in &(str &kind " " n) &names) (set! n (+ n 1))) (str &kind " " n)))))
+
+  ; The keys of a note that only some have, as text, or a "?" and why not.
+  (sig more-keys (Fn [(Ref Json.Value)] (Array Byte)))
+  (defn more-keys [j]
+    (let [out (str "") why (str "")]
+      (do (foreach [name &["strokes" "bars" "parts"]]
+            (let [value (part-of j @name) is-it (fn [what] (cstr-is @name what))]
+              (unless (Json.is-null &value)
+                (match (from-json &value true)
+                  (Maybe.Nothing) (set! why (str @name " is no list"))
+                  (Maybe.Just v)
+                  (cond (not (cond (cstr-is @name "strokes") (Soorten.are-points &v 4) (cstr-is @name "bars") (Soorten.are-numbers &v 2)
+                                   (match-ref &v (Value.List all) (Array.all all (fn [x] (match-ref x (Value.Text t) (is-clean t) _ false))) _ false)))
+                        (set! why (str @name (cond (cstr-is @name "strokes") " are points of [x y z r]" (cstr-is @name "bars") " are [from to]" " are the names of parts")))
+                        (more! out "  " @name " " (written &v)))))))
+          (if (> (Array.length &why) 0) (str "?" &why) out))))
+  (sig cstr-is (Fn [(Ptr Byte) (Ptr Byte)] Bool))
+  (defn cstr-is [a b] (String.= &(str a) &(str b)))
+
+  (sig add (Fn [Doc (Ref (Array Byte)) (Ref Json.Value)] Doc))
+  (defn add [d0 who j]
+    (let [found (meant &d0 &(part-of j "at")) spot @(Found.spot &found) f @(Spot.file &spot) text (text-of j "text") key (text-of j "key") more (more-keys j) wrong (check-text &text) number (next-number &d0)
+          list (list-file &d0) broken (and (>= list 0) (> (Array.length (File.broken (file-at &d0 (Int.max 0 list)))) 0)) closed (if (< f 0) (str "") (check-open &d0 f))]
+      (cond (< f 0) (fail d0 @(Found.why &found))
+            (> (Array.length &closed) 0) (fail d0 closed)
+            broken (fail d0 (str "the file with the notes is broken on disk, and has to be mended there first"))
+            (= (Array.length &(String.trim &text)) 0) (fail d0 (str "a note says something: text"))
+            (> (Array.length &wrong) 0) (fail d0 wrong)
+            (= (at &more 0) \?) (fail d0 (String.slice &more 1 (Array.length &more)))
+            (and (> (Array.length &key) 0) (not (knows-key &d0 &spot &key))) (let [why (str "a " (kind-of (sheet-at &d0 f) @(Spot.thing &spot)) " has no " &key)] (fail d0 why))
+            (let [thing-id (id-at &d0 &spot) d1 (with-file (named d0 spot) &(str "notities")) l (list-file &d1) id @(Doc.next &d1) address (address &d1 &(find-id &d1 thing-id))
+                  old @(text-at &d1 l) line (str "(note " number "  at " (quoted &address) (if (= (Array.length &key) 0) (str "") (str "  key " &key)) "  by " (quoted who) "  state open  text " (quoted &text) &more ")\n")
+                  ids (Array.push-back (ids (sheet-at &d1 l)) id) d (with-text (new-ids d1 1) l (str &old (if (or (= (Array.length &old) 0) (= (at &old (- (Array.length &old) 1)) 10u8)) "" "\n") &line) &ids)
+                  anchors (replace! (Doc.anchors &d) [])]
+              (do (replace! (Doc.anchors &d) (Array.push-back anchors (Anchor.init id thing-id))) (add-made d number))))))
+  (sig knows-key (Fn [(Ref Doc) (Ref Spot) (Ref (Array Byte))] Bool))
+  (defn knows-key [d spot key]
+    (let [sheet (sheet-at d @(Spot.file spot)) i @(Spot.thing spot)]
+      (or (and (< @(Thing.up (thing sheet i)) 0) (Table.has &(Soorten.numbers-of sheet i) key))
+          (match (Soorten.find-field (Doc.book d) &(kind-of sheet i) key) (Maybe.Just _) true (Maybe.Nothing) false))))
+
+  (sig reply (Fn [Doc (Ref (Array Byte)) (Ref Json.Value)] Doc))
+  (defn reply [d who j]
+    (let [spot (find-note &d (number-of j "note")) f @(Spot.file &spot) text (text-of j "text") state (text-of j "state") wrong (check-text &text) says (> (Array.length &(String.trim &text)) 0) has-state (> (Array.length &state) 0)]
+      (cond (< f 0) (fail d (str "there is no such note"))
+            (> (Array.length (File.broken (file-at &d f))) 0) (fail d (str "the file with the notes is broken on disk, and has to be mended there first"))
+            (> (Array.length &wrong) 0) (fail d wrong)
+            (and (has j "state") (not (is-state &state))) (fail d (str "the state of a note is open, taken, done or closed"))
+            (not (or says has-state)) (fail d (str "a reply has a text, a state or both"))
+            (let [id @(Doc.next &d) line (str "\n  (reply  by " (quoted who) (if has-state (str "  state " &state) (str "")) (if says (str "  text " (quoted &text)) (str "")) ")")
+                  e (put-in (new-ids d 1) spot -1 &line 3 &(str "") [id])]
+              (if has-state (set-key e spot &(str "state") &state) e)))))
+
+  (sig optional (Fn [(Ref Sheet) Int (Ptr Byte)] (Array Byte)))
+  (defn optional [sheet i name] (match (value-of sheet i name) (Maybe.Just v) (str ",\"" name "\":" (json &v)) (Maybe.Nothing) (str "")))
+  (sig json-of (Fn [(Ref Doc) (Ref Spot)] (Array Byte)))
+  (defn json-of [d spot]
+    (let [sheet (sheet-at d @(Spot.file spot)) i @(Spot.thing spot) id (id-at d spot) number (name-of sheet i) about -1 replies (the (Array (Array Byte)) []) sets (the (Array (Array Byte)) [])]
+      (do (foreach [a (Doc.anchors d)] (when (and (= @(Anchor.note a) id) (is-found &(find-id d @(Anchor.thing a)))) (set! about @(Anchor.thing a))))
+          (foreach [p &(parts sheet i)] (set! replies (Array.push-back replies (str "{\"by\":" (Json.quote &(Soorten.word-of sheet @p "by")) (optional sheet @p "text") (optional sheet @p "state") "}"))))
+          (foreach [s (Doc.sets d)] (when (and (= @(Set.sort s) CHANGE) (and (= @(Set.undone s) 0) (String.= &number &(str @(Set.note s))))) (set! sets (Array.push-back sets (str @(Set.number s))))))
+          (str "{\"note\":" &number ",\"id\":" (if (< about 0) (str "null") (str about)) (optional sheet i "at") (optional sheet i "key") (optional sheet i "by") (optional sheet i "state") (optional sheet i "text")
+               (optional sheet i "strokes") (optional sheet i "bars") (optional sheet i "parts") ",\"replies\":[" (String.join &replies ",") "],\"sets\":[" (String.join &sets ",") "]}"))))
+  ; All notes, or those with this state.
+  (sig all-json (Fn [(Ref Doc) (Ref (Array Byte))] (Array Byte)))
+  (defn all-json [d state]
+    (let [f (list-file d) out (the (Array (Array Byte)) [])]
+      (do (when (>= f 0)
+            (foreach [i &(parts (sheet-at d f) -1)]
+              (when (or (= (Array.length state) 0) (String.= state &(Soorten.word-of (sheet-at d f) @i "state"))) (set! out (Array.push-back out (json-of d &(Spot.init f @i)))))))
+          (str "[" (String.join &out ",") "]")))))

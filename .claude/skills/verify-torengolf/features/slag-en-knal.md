@@ -20,11 +20,11 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
   gone, spirits around it are pulled together and hurt.
 - `stroke-cycle`: R or the mouse wheel changes the stroke.
 - `blast-jump`: right mouse at your feet launches you.
-- `pins-reset`: T stands the pins up again (speelgoed).
+- `pins-reset`: T stands the pins up again (test bench).
 
 ## How to get to it (user POV)
 
-- In speelgoed (`--ruleset=speelgoed`), click once to capture the mouse, then hold and release
+- On the test bench (`--ruleset=res://tests/toetsbank.tscn --level=proefbaan`), click once to capture the mouse, then hold and release
   left mouse.
 - In oefenspel the same keys work once a class is chosen.
 
@@ -32,7 +32,7 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
 
 Preconditions:
 
-- A speelgoed run: `drive.slarp slag_en_knal` (its `# args:` line says `--ruleset=speelgoed`).
+- A run on the test bench: `drive.slarp slag_en_knal` (its `# args:` line names it).
 - Proven scenarios: `scenarios/slag_en_knal.txt`, and `slag_herstel.txt`, `slag_drijven.txt`,
   `slag_rollen.txt`, `slag_afkoelen.txt` and `slag_boog.txt` for the strokes.
 
@@ -61,7 +61,7 @@ Preconditions:
 
 - The first click with a free mouse only captures it; it does not strike.
 - A strike within the cooldown (2 to 4 s) is refused. Wait, or expect `strokes_denied`.
-- The number keys choose strokes in speelgoed. Where the build menu runs it may still take them.
+- The number keys choose strokes on the test bench. Where the build menu runs it may still take them.
 - A wind-up shorter than about 0.3 s is a weak strike. Use `wait 0.8` or more.
 - The kolver's height after a blast peaks and falls; take `state` about 0.3 s after the click.
-- In oefenspel a strike also hits spirits. Use speelgoed to test the stroke on its own.
+- In oefenspel a strike also hits spirits. Use the test bench to test the stroke on its own.

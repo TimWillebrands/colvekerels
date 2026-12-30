@@ -1,0 +1,23 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; The panels and the world of the workshop together, with real mouse and key events
+; (tests/werkbank_heel.gd), on a copy of wereld/. Says HEEL PASS or FAIL.
+;
+;   tests/werkbank_heel.slarp            # the test, without a window
+;   tests/werkbank_heel.slarp /tmp/map   # in a window, and pictures of it in this folder
+(include "std.slarp")
+(include "script.slarp")
+(include "../tools/gedeeld.slarp")
+(include "thuis.slarp")
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) asked (Script.argument &args 0 "") seen (not (String.is &asked "")) out (Path.joined &(Folder.here) &asked) place (new-folder)
+        pictures (if seen (str "--foto-map=" &out) (str "--zonder-foto"))]
+    (do (go-to [(Script.folder) "/.."])
+        (if seen (make-folder &out) (at-home))
+        (must cp -R wereld [&place "/wereld"])
+        (let [godot-in (if seen (arguments tools/met_scherm.slarp "1600x900" [(godot)] --resolution "1600x900") (arguments [(godot)] --headless))]
+          (with-timeout 300
+            (run %@&godot-in --audio-driver Dummy --path . -- --solo --seed=1 --ruleset=werkplaats --werkbank --geen-agenten --naam=Tim
+                 ["--wereld=" &place "/wereld"] ["--bestand=" "veldtochten/wiron/stroe"]
+                 --with=heel:res://tests/werkbank_heel.gd [&pictures] --quit-after=280))))))

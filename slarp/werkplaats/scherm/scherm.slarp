@@ -1,0 +1,980 @@
+; The screen as a whole: where the panels lie, what the pointer and the keys do, and what
+; the answers change.
+(include "boom.slarp")
+(include "inspecteur.slarp")
+(include "notities.slarp")
+(include "tijdlijn.slarp")
+(include "balk.slarp")
+(include "lijst.slarp")
+
+(defmodule Workshop
+  (use Basis Sheet Screen Page Read)
+
+  ; --- layout ----------------------------------------------------------------
+
+  (sig grid! (Fn [(Ref Screen)] Unit))
+  (defn grid! [s] (wish! s (text "{\"wish\":\"grid\",\"metres\":" (Screen.of s metres) ",\"degrees\":" (Screen.of s degrees) "}")))
+  ; Tells the middle where it is, in pixels, when that is somewhere else than before.
+  (sig middle! (Fn [(Ref Screen) Float64 Float64 Float64 Float64] Unit))
+  (defn middle! [s x y w h]
+    (let [v (sheet s) box [(Sheet.pixel v x) (Sheet.pixel v y) (Sheet.pixel v w) (Sheet.pixel v h)] old (Screen.middle s)]
+      (unless (and (= (Array.length old) 4) (let [b &box] (Array.all &(Array.range 0 4) (fn [i] (= @(Array.nth b @i) @(Array.nth old @i))))))
+        (do (when (= (Array.length old) 0) (grid! s))      ; the world begins with the grid that the button says
+            (wish! s (text "{\"wish\":\"middle\",\"box\":[" (String.join &(Array.map &box (fn [n] (text (rounded @n)))) ",") "]}")) (Keep.store! (Screen.middle s) box)))))
+  ; The world fills the whole window, and all of this floats over it.
+  (sig lay-out! (Fn [(Ref Screen)] Unit))
+  (defn lay-out! [s]
+    (let [w (Screen.of s wide) h (Screen.of s high) wide-tree (clamp (* w 0.18) 240.0 310.0) wide-side (clamp (* w 0.22) 300.0 380.0) top (+ BAR-HIGH (* 2.0 GAP)) tall (- h (+ top GAP))
+          left (if (at-area s shut TREE) GAP (+ wide-tree (* 2.0 GAP))) right (if (at-area s shut INSPECTOR) (- w GAP) (- w (+ wide-side (* 2.0 GAP)))) middle (- right left)
+          low (Timeline.high s) floor (- h (if (> low 0.0) (+ low (* 2.0 GAP)) GAP)) tools (if (Lists.in-world? s) (- floor (+ BAR-HIGH GAP)) floor)
+          ; How far each pane is on its way out of the window.
+          tree-out (glides s FOLD-PANEL TREE 0 2 (if (at-area s shut TREE) 1.0 0.0)) side-out (glides s FOLD-PANEL INSPECTOR 0 2 (if (at-area s shut INSPECTOR) 1.0 0.0))]
+      (do (Sheet.begin! (sheet s) (Screen.of s scale)) (Motion.begin! (Screen.springs s))
+          (when (< tree-out 0.98) (Tree.draw! s (- GAP (* tree-out left)) top wide-tree tall))
+          (when (< side-out 0.98)
+            (let [side (+ (- w (+ GAP wide-side)) (* side-out (+ wide-side (* 2.0 GAP)))) notes (= (Screen.of s side) NOTES) area (Screen.of s side)
+                  more (if notes (Notes.new-high s (- wide-side (* 2.0 Notes.LEFT)) (- tall (+ BAR-HIGH PAD))) 0.0) high (pane-high s area (sum BAR-HIGH PAD more) tall)]
+              (do (panel! s area side top wide-side high)
+                  (let [tabs (Bars.tabs! s side top wide-side) room (- high (+ tabs PAD))]
+                    (if notes (Notes.draw! s side (+ top tabs) wide-side room) (Inspector.draw! s side (+ top tabs) wide-side room))))))
+          (Timeline.draw! s left (- h (+ GAP low)) middle low)
+          (Lists.handles! s left right floor)
+          (middle! s left top middle (- tools top))
+          (let [doing (Bars.doing! s (- w GAP) GAP) half (* w 0.4)] (do (Bars.place! s GAP GAP half) (Bars.people! s (+ half (* 2.0 GAP)) (- doing GAP) GAP)))
+          (Bars.said! s left middle tools)
+          (Bars.menu! s) (Lists.draw! s) (Bars.crowd! s)
+          (Bars.help! s))))
+  ; A frame for what the state is now. What scrolls learns how long it is by drawing it,
+  ; so that may ask for a second round.
+  (sig fresh! (Fn [(Ref Screen)] Bool))
+  (defn fresh! [s]
+    (let [again (Screen.of s dirty) round 0]
+      (do (while (and (Screen.of s dirty) (< round 3))
+            (do (of! s dirty false) (when (Screen.of s stale) (rows! s)) (lay-out! s) (set! round (+ round 1))))
+          (of! s dirty false)
+          again)))
+
+  ; --- focus and typing ------------------------------------------------------
+
+  (sig focus! (Fn [(Ref Screen) Int Int Int] Unit))
+  (defn focus! [s what a b] (do (of! s focus what) (of! s focus-a a) (of! s focus-b b) (of! s dirty true)))
+  (sig typing! (Fn [(Ref Screen) Typing] Unit))
+  (defn typing! [s t] (do (Keep.store! (Screen.typing s) [t]) (of! s dirty true)))
+  (sig typed? (Fn [(Ref Screen)] Bool))
+  (defn typed? [s] (> (Array.length (Screen.typing s)) 0))
+  (defmacro now-typing [s] `(Array.nth (Screen.typing %s) 0))
+
+  ; What somebody typed in a number, as JSON: a comma is a point, and a number without
+  ; one stays whole where there was a whole number. What is no number goes as a word, and
+  ; the document says what it thinks of that.
+  (sig as-number (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn as-number [typed old]
+    (let [t (String.replace &(String.trim typed) &(text ",") &(text "."))]
+      (match (String.to-float &t)
+        (Maybe.Just x) (cond (not (Float64.is-finite x)) (quoted typed)
+                             (and (not (Letters.has? &t &(text "."))) (not (Letters.has? old &(text ".")))) (match (String.to-int &t) (Maybe.Just n) (text n) (Maybe.Nothing) (text x))
+                             (text x))
+        (Maybe.Nothing) (quoted &(String.trim typed)))))
+  ; Is this cell of a field a number, also when it holds nothing yet?
+  (sig numbers? (Fn [(Ref Screen) Int Int] Bool))
+  (defn numbers? [s f b]
+    (let [k (sort (field s f)) v (field-value s f)]
+      (or (Inspector.number? &v b) (any (= k NUMBER) (= k VECTOR) (= k POINTS)))))
+  ; Stops typing; `keep`: what was typed counts.
+  (sig finish! (Fn [(Ref Screen) Bool] Unit))
+  (defn finish! [s keep]
+    (let [what (Screen.of s focus) f (Screen.of s focus-a) b (Screen.of s focus-b)]
+      (do (when (typed? s)
+            (let [words @(Typing.text (now-typing s))]
+              (do (Keep.store! (Screen.typing s) []) (of! s shift 0.0) (of! s dirty true)
+                  (cond (>= (Screen.of s menu) 0) (of! s menu -1)
+                        ; Of a note nothing is lost: it waits here until somebody puts it up.
+                        (= what COMPOSE) (Keep.store! (Screen.draft s) words)
+                        (= what REPLY) (Keep.store! (Screen.reply s) words)
+                        (not keep) ()
+                        (and (= what VALUE) (< f (Array.length (Screen.fields s))))
+                        (let [v (field-value s f) old (Inspector.cell-text &v b) new (if (numbers? s f b) (as-number &words &old) (quoted &words))]
+                          (unless (if (Inspector.mixed? s f b) (= (Array.length &words) 0) (String.= &words &old))
+                            (do (hope-cell! s f b new) (send! s))))
+                        (= what NAME)
+                        (let [i (chosen-index s)]
+                          (when (and (>= i 0) (not (String.= &words &(own-name s i))))
+                            (do (change! s (text "Name") (text "{\"op\":\"name\",\"at\":" (Screen.of s chosen) ",\"name\":" (quoted &words) "}")) ())))
+                        ()))))
+          (when (>= (Screen.of s menu) 0) (do (of! s menu -1) (of! s dirty true))))))
+  ; Begins to type where the focus is, with all selected. Not every place has a text.
+  (sig start! (Fn [(Ref Screen)] Unit))
+  (defn start! [s]
+    (let [what (Screen.of s focus) f (Screen.of s focus-a) b (Screen.of s focus-b)]
+      (do (of! s shift 0.0)
+          (cond (= what SEARCH) (typing! s (Typing.on @(Screen.filter s)))
+                (= what COMPOSE) (typing! s (Typing.behind @(Screen.draft s)))
+                (= what REPLY) (typing! s (Typing.behind @(Screen.reply s)))
+                (= what NAME) (let [i (chosen-index s)] (when (and (> i 0) (not (several? s))) (typing! s (Typing.on (own-name s i)))))
+                (and (= what VALUE) (< f (Array.length (Screen.fields s))))
+                (let [k (sort (field s f))]
+                  (cond (or (= k CHOICE) (= k REF)) (menu-up! s f)
+                        (= k SWITCH) (set-field! s f (text (if (and (not (Inspector.mixed? s f 0)) (String.is &(field-value s f) "true")) "false" "true")))
+                        (typing! s (Typing.on (if (Inspector.mixed? s f b) (text "") (Inspector.cell-text &(field-value s f) b))))))
+                ()))))
+  ; Goes to a spot, as a click or Tab does. A text field begins at once.
+  (sig go! (Fn [(Ref Screen) Int Int Int Bool] Unit))
+  (defn go! [s what a b start]
+    (do (unless (focus? s what a b)
+          (do (finish! s true) (send! s) (focus! s what a b)
+              (when (and (= what VALUE) (< a (Array.length (Screen.fields s)))) (Keep.store! (Screen.about-key s) @(Key.name (field s a))))))
+        (when (and start (not (typed? s))) (start! s))))
+
+  ; --- the list of a choice --------------------------------------------------
+
+  ; What a reference can be: the names that the shell gave for it, and the files of that kind.
+  (sig names-for (Fn [(Ref Screen) (Ref (Array Byte))] (Array (Array Byte))))
+  (defn names-for [s kind]
+    (let [out (the (Array (Array Byte)) []) t (Screen.offers s) name (Array.push-back @kind 0u8)]
+      (do (each-item k t (Json.field t (Json.begin t 0) (Array.unsafe-raw &name)) (set! out (Array.push-back out (Json.text t k))))
+          (foreach [f (Screen.files s)]
+            (when (String.= (File.kind f) kind)
+              (let [name (last-part (File.path f))] (unless (String.is-in &name &out) (set! out (Array.push-back out name))))))
+          (Array.sort &out (fn [a b] (String.< a b))))))
+  (sig menu-up! (Fn [(Ref Screen) Int] Unit))
+  (defn menu-up! [s f]
+    (let [k (field s f) ref (= (sort k) REF) now (Read.plain &(field-value s f)) list (if ref (names-for s (Key.to k)) @(Key.options k)) at 0]
+      (do (when (and ref (= (Array.length (Key.normal k)) 0)) (set! list (Array.append [(text "")] &list)))
+          (for [i 0 (Array.length &list)] (when (String.= (Array.nth &list i) &now) (set! at i)))
+          (Keep.store! (Screen.options s) list)
+          (of! s menu f) (of! s menu-pick at) (of! s dirty true)
+          (Array.aset! (Screen.tall s) MENU 1000000.0) (Array.aset! (Screen.room s) MENU (* 10.0 LINE-HIGH))
+          (scroll-to! s MENU (* LINE-HIGH (cast Float64 (- at 4))))
+          (when ref (typing! s (Typing.on (text "")))))))
+  (sig take-option! (Fn [(Ref Screen) Int] Unit))
+  (defn take-option! [s i] (if (>= (Screen.of s menu) MENU-ACTS) (take-line! s i) (take-word! s i)))
+  ; A line of the lists that hang in the screen.
+  (sig take-line! (Fn [(Ref Screen) Int] Unit))
+  (defn take-line! [s i]
+    (let [menu (Screen.of s menu) lines (Lists.lines-of s) k (if (and (>= i 0) (< i (Array.length &lines))) @(Array.nth &lines i) -1) name (if (typed? s) (Deeds.slug (Typing.text (now-typing s))) [])]
+      (cond (and (= menu MENU-NAME) (= (Array.length &name) 0)) (tell! s (text "Give it a name of letters and digits.") true)
+            (do (Keep.store! (Screen.typing s) []) (of! s menu -1) (of! s dirty true)
+                (cond (= menu MENU-NAME) (Deeds.task! s &name)
+                      (< k 0) ()
+                      (= menu MENU-ADD) (let [item @(Array.nth (Screen.items s) k)] (take-item! s &item))
+                      (act! s @(Array.nth (Screen.codes s) k)))))))
+  (sig take-item! (Fn [(Ref Screen) (Ref Item)] Unit))
+  (defn take-item! [s item]
+    (cond (/= @(Item.act item) 0) (act! s @(Item.act item))
+          (>= @(Item.up item) (Array.length (Screen.things s))) ()       ; the file is another one since
+          (not @(Item.world item)) (Deeds.add! s item)
+          ; The world puts it in the nearest folder around what is chosen.
+          (do (when (< (chosen-index s) 1) (choose! s @(Thing.id (thing s @(Item.up item))) true))
+              (focus! s NOTHING 0 0)
+              (wish! s (text "{\"wish\":\"place\",\"kind\":" (quoted (Item.kind item)) ",\"keys\":" (Item.keys item) "}")))))
+  ; Hangs a list of acts here, with their names.
+  (sig acts-up! (Fn [(Ref Screen) (Array Int) Float64 Float64] Unit))
+  (defn acts-up! [s codes x y]
+    (let [names (Array.map &codes (fn [c] (if (>= @c Deeds.STEPS) (let [step @(Array.nth &(Lists.steps) (- @c Deeds.STEPS))] (Lists.step-label @(Array.nth &step 0) @(Array.nth &step 1))) (text (Deeds.act-label @c)))))]
+      (do (finish! s true) (send! s)
+          (Keep.store! (Screen.options s) names) (Keep.store! (Screen.codes s) codes)
+          (list-up! s MENU-ACTS x y) (of! s menu-pick -1))))
+  (sig list-up! (Fn [(Ref Screen) Int Float64 Float64] Unit))
+  (defn list-up! [s menu x y]
+    (do (of! s menu menu) (of! s menu-pick 0) (of! s menu-x x) (of! s menu-y y) (of! s menu-w 0.0) (of! s menu-h 0.0) (Array.aset! (Screen.scroll s) MENU 0.0) (of! s told false) (of! s dirty true)))
+  ; The list that is up hangs on this button, when that can be seen.
+  (sig hang-on! (Fn [(Ref Screen) Int] Unit))
+  (defn hang-on! [s what]
+    (foreach [q (Sheet.spots (sheet s))]
+      (when (and (= @(Spot.what q) what) (> @(Spot.h q) 0.0)) (do (of! s menu-x @(Spot.x q)) (of! s menu-y @(Spot.y q)) (of! s menu-w @(Spot.w q)) (of! s menu-h @(Spot.h q))))))
+  ; The list of all that can be added: at the pointer in the world, else under its button.
+  (sig add-up! (Fn [(Ref Screen)] Unit))
+  (defn add-up! [s]
+    (let [in-world (< (Sheet.at (sheet s) (Screen.of s px) (Screen.of s py)) 0)]
+      (do (finish! s true) (send! s) (Keep.store! (Screen.items s) (Deeds.items-of s))
+          (list-up! s MENU-ADD (Screen.of s px) (Screen.of s py)) (unless in-world (hang-on! s ADD))
+          (typing! s (Typing.on (text ""))))))
+  ; The little window that asks for a name, for this act about this folder or file.
+  (sig name-up! (Fn [(Ref Screen) Int (Array Byte) (Array Byte) (Array Byte)] Unit))
+  (defn name-up! [s act at title name]
+    (do (finish! s true) (send! s) (of! s task act) (Keep.store! (Screen.task-at s) at) (Keep.store! (Screen.title s) title)
+        (list-up! s MENU-NAME (* 0.5 (- (Screen.of s wide) 340.0)) (* 0.3 (Screen.of s high)))
+        (typing! s (Typing.on name))))
+  ; Does an act of the lists or the keys. The menu of a file or folder left which in `task-at`.
+  (sig act! (Fn [(Ref Screen) Int] Unit))
+  (defn act! [s act]
+    (let [root (= (chosen-index s) 0) own @(Screen.path s) at @(Screen.task-at s) file-name (fn [path] (last-part &(if (Deeds.campaign? path) (Deeds.folder-of path) @path)))]
+      (cond (= act Deeds.ADD-THING) (add-up! s)
+            (= act Deeds.PASTE) (do (of! s pasting true) (wish! s (text "{\"wish\":\"paste\"}")))
+            (= act Deeds.REDO) (Deeds.redo! s)
+            (>= act Deeds.STEPS)
+            (let [step @(Array.nth &(Lists.steps) (- act Deeds.STEPS)) metres @(Array.nth &step 0) degrees @(Array.nth &step 1)]
+              (do (of! s metres metres) (of! s degrees degrees) (grid! s)))
+            (= act Deeds.OPEN-FILE) (open-file! s at)
+            (= act Deeds.DELETE-FILE) (Deeds.delete-file! s &at)
+            (= act Deeds.RENAME-FILE) (name-up! s act @&at (text "Rename " (file-label &(text "") &(file-name &at))) (file-name &at))
+            (= act Deeds.COPY-FILE) (name-up! s act @&at (text "Duplicate " (file-label &(text "") &(file-name &at))) (text (file-name &at) "2"))
+            (>= act Deeds.NEW-LEVEL)
+            (let [folder (if (= (Array.length &at) 0) (Deeds.folder-for s act) @&at)]
+              (name-up! s act @&folder (text (String.replace &(text (Deeds.act-label act)) &(text "…") &(text "")) " in " (Deeds.folder-label &folder)) (text "")))
+            ; The rest is about what is chosen.
+            (< (chosen-index s) 0) (tell! s (text "Select something first.") true)
+            (= act Deeds.NOTE-ON) (compose! s)
+            (= act Deeds.COPY) (Deeds.copy! s false)
+            (and root (= act Deeds.DUPLICATE)) (about-file! s own Deeds.COPY-FILE)
+            (and root (= act Deeds.DELETE-IT)) (about-file! s own Deeds.DELETE-FILE)
+            (and root (= act Deeds.NAME-IT)) (about-file! s own Deeds.RENAME-FILE)
+            (= act Deeds.DUPLICATE) (Deeds.duplicate! s)
+            (= act Deeds.CUT) (Deeds.copy! s (not root))
+            (= act Deeds.DELETE-IT) (Deeds.delete! s)
+            (= act Deeds.GROUP-THINGS) (Deeds.group! s)
+            (= act Deeds.NAME-IT) (do (show-pane! s INSPECTOR) (of! s side INSPECTOR) (go! s NAME 0 0 true))
+            (= act Deeds.PREFAB) (when (Deeds.groupable? s) (name-up! s act (text "kist") (text "Make a prefab") (let [i (chosen-index s)] (Deeds.slug &(own-name s i)))))
+            ())))
+  (sig about-file! (Fn [(Ref Screen) (Array Byte) Int] Unit))
+  (defn about-file! [s path act] (do (Keep.store! (Screen.task-at s) path) (act! s act)))
+
+  ; --- the menu of the right button ------------------------------------------
+
+  ; What can be done with what is chosen.
+  (sig things-up! (Fn [(Ref Screen) Float64 Float64] Unit))
+  (defn things-up! [s x y]
+    (let [c (chosen-index s)]
+      (do (Keep.store! (Screen.task-at s) [])
+          (acts-up! s (cond (< c 0) [Deeds.ADD-THING Deeds.PASTE] (= c 0) [Deeds.ADD-THING Deeds.PASTE Deeds.NOTE-ON Deeds.NAME-IT Deeds.DUPLICATE Deeds.DELETE-IT]
+                            (several? s) [Deeds.ADD-THING Deeds.DUPLICATE Deeds.COPY Deeds.CUT Deeds.PASTE Deeds.GROUP-THINGS Deeds.PREFAB Deeds.DELETE-IT]
+                            [Deeds.ADD-THING Deeds.DUPLICATE Deeds.COPY Deeds.CUT Deeds.PASTE Deeds.GROUP-THINGS Deeds.PREFAB Deeds.NOTE-ON Deeds.NAME-IT Deeds.DELETE-IT]) x y))))
+  ; What can be done with a file or a folder of the tree.
+  (sig files-up! (Fn [(Ref Screen) Int] Unit))
+  (defn files-up! [s i]
+    (let [r @(Array.nth (Screen.rows s) i) what @(Screen.Row.what &r) index @(Screen.Row.index &r) path (if (>= index 0) @(File.path (Array.nth (Screen.files s) index)) @(Screen.Row.name &r)) name (Screen.Row.name &r) x (Screen.of s px) y (Screen.of s py)
+          here (cond (= what FILE) (the (Array Int) []) (String.is name "thuis") [Deeds.NEW-LEVEL] (String.is name "veldtochten") [Deeds.NEW-CAMPAIGN] (String.is name "kist") [Deeds.NEW-PREFAB] (String.is name "stukken") [Deeds.NEW-TRACK] [Deeds.NEW-LEVEL])]
+      (do (acts-up! s (Array.append here &(cond (< index 0) (the (Array Int) []) (= what FOLDER) [Deeds.OPEN-FILE Deeds.RENAME-FILE Deeds.DELETE-FILE] [Deeds.OPEN-FILE Deeds.RENAME-FILE Deeds.COPY-FILE Deeds.DELETE-FILE])) x y)
+          (Keep.store! (Screen.task-at s) path))))
+  ; The right button, in pixels. False when that is in the world: then the world says what lies there.
+  (sig press-right! (Fn [(Ref Screen) Float64 Float64] Bool))
+  (defn press-right! [s x y]
+    (do (fresh! s) (place! s x y) (look-under! s)
+        (let [q (spot-here s) what @(Spot.what &q) a @(Spot.a &q)]
+          (do (when (>= (Screen.of s menu) 0) (finish! s false))
+              (when (all (or (= what ROW) (= what FOLD-ROW)) (>= a 0) (< a (Array.length (Screen.rows s))))
+                (let [r @(Array.nth (Screen.rows s) a) i (cond (own-row? s &r) 0 (= @(Screen.Row.what &r) THING) @(Screen.Row.index &r) -1)]
+                  (do (finish! s true) (send! s) (focus! s ROW -1 0) (of! s cursor a)
+                      (if (or (< i 0) (= i 0)) (files-up! s a)
+                        (do (unless (picked? s @(Thing.id (thing s i))) (choose! s @(Thing.id (thing s i)) true)) (things-up! s (Screen.of s px) (Screen.of s py)))))))
+              (/= what NOTHING)))))
+  ; The same for these things of the world, that lie at this pixel.
+  (sig menu-of! (Fn [(Ref Screen) (Array Int) Float64 Float64] Unit))
+  (defn menu-of! [s ids x y] (do (finish! s true) (pick-all! s ids false) (fresh! s) (place! s x y) (things-up! s (Screen.of s px) (Screen.of s py))))
+
+  (sig take-word! (Fn [(Ref Screen) Int] Unit))
+  (defn take-word! [s i]
+    (let [list (Bars.fitting s) f (Screen.of s menu)]
+      (do (when (all (>= i 0) (< i (Array.length &list)) (>= f 0) (< f (Array.length (Screen.fields s))))
+            (let [word @(Array.nth (Screen.options s) @(Array.nth &list i))]
+              (unless (and (not (Inspector.mixed? s f 0)) (String.= &word &(Read.plain &(field-value s f))))
+                (set-field! s f (if (= (Array.length &word) 0) (text "null") (quoted &word))))))
+          (Keep.store! (Screen.typing s) []) (of! s menu -1) (of! s dirty true))))
+  (sig pick! (Fn [(Ref Screen) Int] Unit))
+  (defn pick! [s to]
+    (let [n (Array.length &(Bars.fitting s)) new (Int.max 0 (Int.min to (- n 1)))]
+      (do (of! s menu-pick new) (show-part! s MENU (* (Lists.line-high s) (cast Float64 new)) (Lists.line-high s)) (of! s dirty true))))
+
+  ; --- numbers that move -----------------------------------------------------
+
+  ; How many decimals a step asks for: 0.25 asks for two.
+  (sig decimals (Fn [Float64] Int))
+  (defn decimals [step]
+    (let [n 0 x step]
+      (do (while (and (< n 4) (> (abs (- x (cast Float64 (rounded x)))) 0.0001)) (do (set! x (* x 10.0)) (set! n (+ n 1)))) n)))
+  (sig step-of (Fn [(Ref Key) (Ref (Array Byte))] Float64))
+  (defn step-of [k old] (cond (> @(Key.step k) 0.0) @(Key.step k) (Letters.has? old &(text ".")) 0.1 1.0))
+  ; A number for a cell, on a step and between its limits. Shown, not sent.
+  (sig move! (Fn [(Ref Screen) Int Int Float64] Unit))
+  (defn move! [s f b to]
+    (let [k (field s f) v (field-value s f) old (Inspector.cell-text &v b) step (step-of k &old)
+          low (= (bit-and @(Key.limits k) 1) 1) high (= (bit-and @(Key.limits k) 2) 2) grid (* step (cast Float64 (rounded (/ (clamp to -1000000000.0 1000000000.0) step))))
+          x (if (and high (> grid @(Key.high k))) @(Key.high k) (if (and low (< grid @(Key.low k))) @(Key.low k) grid)) places (decimals step)
+          new (if (and (not (Letters.has? &old &(text "."))) (and (= places 0) (= x (cast Float64 (rounded x))))) (text (rounded x)) (Float64.to-string x (Int.max 1 (Int.max places (decimals x)))))]
+      (unless (and (String.= &new &old) (not (Inspector.mixed? s f b))) (hope-cell! s f b new))))
+  (sig nudge! (Fn [(Ref Screen) Float64] Unit))
+  (defn nudge! [s steps]
+    (let [f (Screen.of s focus-a) b (Screen.of s focus-b)]
+      (when (< f (Array.length (Screen.fields s)))
+        (let [old (Inspector.cell-text &(field-value s f) b)]
+          (when (Inspector.number? &(field-value s f) b)
+            ; Some presses in a row are one change.
+            (do (move! s f b (+ (Read.real &old 0.0) (* steps (step-of (field s f) &old)))) (of! s nudged (+ (Screen.of s now) 0.5))))))))
+  (sig reset! (Fn [(Ref Screen) Int] Unit))
+  (defn reset! [s f] (when (and (< f (Array.length (Screen.fields s))) (other? s f)) (set-field! s f (text "null"))))
+  (sig add-point! (Fn [(Ref Screen) Int] Unit))
+  (defn add-point! [s f]
+    (let [rows (Read.rows &(field-value s f)) n (Array.length &rows) k (field s f)
+          new (cond (> n 0) @(Array.nth &rows (- n 1)) (= (sort k) POINTS) (text (if (String.is (Key.name k) "curve") "[0,0,0,0,0,0,0,0,0]" "[0,0,0]"))
+                    (Array.any (Key.options k) (fn [o] (String.is o "text"))) (text "\"\"") (text "0"))]
+      (set-field! s f (Read.list-of &(Array.push-back rows new)))))
+  (sig drop-point! (Fn [(Ref Screen) Int Int] Unit))
+  (defn drop-point! [s f r]
+    (let [rows (Read.rows &(field-value s f)) kept (the (Array (Array Byte)) [])]
+      (do (for [i 0 (Array.length &rows)] (when (/= i r) (set! kept (Array.push-back kept @(Array.nth &rows i)))))
+          (set-field! s f (Read.list-of &kept)))))
+
+  ; --- notes -----------------------------------------------------------------
+
+  (sig draft-of! (Fn [(Ref Screen) Int (Ref (Array Byte))] (Array Byte)))
+  (defn draft-of! [s what kept] (Letters.clean &(if (and (typed? s) (= (Screen.of s focus) what)) @(Typing.text (now-typing s)) @kept) true MOST-NOTE))
+  (def MOST-NOTE 16384)
+  (sig stick! (Fn [(Ref Screen)] Unit))
+  (defn stick! [s]
+    (let [words (draft-of! s COMPOSE (Screen.draft s)) i (about-index s)]
+      (cond (asking? s ASK-NOTE) ()                         ; still on its way: not twice
+            (= (Array.length &(String.trim &words)) 0) (tell! s (text "Write something first.") true)
+            (< i 0) (tell! s (text "Open a file first.") true)
+            (do (ask! s ASK-NOTE (text "Note")
+                  (text "{\"do\":\"note\",\"at\":" @(Thing.id (thing s i)) ",\"text\":" (quoted &words)
+                        &(if (> (Array.length (Screen.about-key s)) 0) (text ",\"key\":" (quoted (Screen.about-key s))) [])
+                        &(if (> (Array.length (Screen.strokes s)) 0) (text ",\"strokes\":" (Screen.strokes s)) [])
+                        &(if (> (Array.length (Screen.bars s)) 0) (text ",\"bars\":" (Screen.bars s) ",\"parts\":" (Screen.sung-by s)) []) "}"))
+                (Keep.store! (Screen.draft s) words)))))
+  ; Answers the open note, with another state when `state` is one.
+  (sig reply! (Fn [(Ref Screen) Int Int] Unit))
+  (defn reply! [s number state]
+    (let [words (draft-of! s REPLY (Screen.reply s)) states (Read.states)]
+      (when (and (not (asking? s ASK-REPLY)) (or (>= state 0) (> (Array.length &(String.trim &words)) 0)))
+        (do (ask! s ASK-REPLY (text "Reply")
+              (text "{\"do\":\"reply\",\"note\":" number ",\"text\":" (quoted &words) &(if (>= state 0) (text ",\"state\":\"" (Array.nth &states state) "\"") []) "}"))
+            (Keep.store! (Screen.reply s) words)))))
+  (sig open-note! (Fn [(Ref Screen) Int] Unit))
+  (defn open-note! [s i]
+    (let [number @(Note.number (Array.nth (Screen.notes s) i))]
+      (do (Keep.store! (Screen.reply s) []) (of! s note (if (= (Screen.of s note) number) -1 number)) (of! s note-shown false) (of! s dirty true))))
+  ; Shows what a note is about, in its own file when that is another one.
+  (sig show-place! (Fn [(Ref Screen) Int] Unit))
+  (defn show-place! [s i]
+    (let [n @(Array.nth (Screen.notes s) i) at (Notes.thing-of s &n) end (String.find (Note.at &n) &(text ":") 0)]
+      (cond (>= at 0) (do (choose! s @(Thing.id (thing s at)) true) (Keep.store! (Screen.about-key s) @(Note.key &n)))
+            (> end 0) (do (Keep.store! (Screen.goal s) @(Note.at &n)) (open-file! s (String.slice (Note.at &n) 0 end)))
+            ())))
+
+  (sig show-pane! (Fn [(Ref Screen) Int] Unit))
+  (defn show-pane! [s area] (do (Array.aset! (Screen.shut s) area false) (of! s dirty true)))
+  ; Shows or hides a pane. What was typed in it counts.
+  (sig fold-pane! (Fn [(Ref Screen) Int] Unit))
+  (defn fold-pane! [s area]
+    (do (finish! s true) (send! s) (focus! s NOTHING 0 0) (Array.aset! (Screen.shut s) area (not (at-area s shut area)))))
+  ; Begins a new note about what is chosen. What was written before is still there.
+  (sig compose! (Fn [(Ref Screen)] Unit))
+  (defn compose! [s]
+    (if (< (about-index s) 0) (tell! s (text "Open a file first.") true)
+      (do (show-pane! s INSPECTOR) (of! s side NOTES) (of! s composing true) (go! s COMPOSE 0 0 true))))
+  ; Lets somebody paint the ground that the new note is about, or takes that away again.
+  (sig area! (Fn [(Ref Screen)] Unit))
+  (defn area! [s]
+    (if (> (Array.length (Screen.strokes s)) 0) (strokes! s [])
+      (do (tell! s (text "Drag over the ground to paint the area.") false) (wish! s (text "{\"wish\":\"brush\"}")))))
+  ; The stroke that was painted: [[x, y, z, r], ...].
+  (sig painted! (Fn [(Ref Screen) (Ptr Byte) Int] Bool))
+  (defn painted! [s bytes n]
+    (let [t (Array.append-raw (the (Array Byte) []) bytes n)]
+      (if (not (Read.one? &t \[)) false
+        (do (tell! s [] false) (strokes! s t) (unless (Screen.of s composing) (compose! s)) true))))
+  ; Begins a note about what somebody pointed at in the middle: {"strokes":...}, or {"bars":[from,to],"parts":[...]}.
+  ; The middle knows parts by their ids; a note keeps their names, for ids end with the session.
+  (sig part-names (Fn [(Ref Screen) (Ref (Array Byte))] (Array Byte)))
+  (defn part-names [s ids]
+    (let [names (the (Array (Array Byte)) [])]
+      (do (Read.each-item k ids (Json.begin ids 0)
+            (let [i (Read.find (Screen.things s) (Read.whole ids k -1)) name (if (< i 0) (the (Array Byte) []) (own-name s i))]
+              (when (> (Array.length &name) 0) (set! names (Array.push-back names (quoted &name))))))
+          (text "[" (String.join &names ",") "]"))))
+  (sig about! (Fn [(Ref Screen) (Ptr Byte) Int] Bool))
+  (defn about! [s bytes n]
+    (let [t (Array.append-raw (the (Array Byte) []) bytes n) good (Read.whole? &t) part (fn [name] (if good (Read.raw &t (Json.field &t (Json.begin &t 0) name)) [])) strokes (part "strokes") bars (part "bars") parts (part "parts")]
+      (cond (Read.one? &strokes \[) (painted! s (Array.unsafe-raw &strokes) (Array.length &strokes))
+            (Read.one? &bars \[) (do (Keep.store! (Screen.bars s) bars) (Keep.store! (Screen.sung-by s) (if (Read.one? &parts \[) (part-names s &parts) (text "[]"))) (tell! s [] false) (compose! s) true)
+            false)))
+  (sig leave-note! (Fn [(Ref Screen)] Unit))
+  (defn leave-note! [s] (do (of! s composing false) (strokes! s []) (Keep.store! (Screen.bars s) []) (focus! s NOTHING 0 0)))
+  (sig fold-key! (Fn [(Ref Screen) (Array Byte)] Unit))
+  (defn fold-key! [s key] (do (fold-folder! s &key) (of! s dirty true)))
+
+  ; --- what a spot does ------------------------------------------------------
+
+  (sig in-things? (Fn [(Ref Screen) Int] Bool))
+  (defn in-things? [s i] (and (>= i 0) (< i (Array.length (Screen.things s)))))
+  (sig fold-row! (Fn [(Ref Screen) Int] Unit))
+  (defn fold-row! [s i]
+    (let [what @(Screen.Row.what (Array.nth (Screen.rows s) i)) index @(Screen.Row.index (Array.nth (Screen.rows s) i))]
+      (do (cond (or (= what THING) (= what FILE)) (let [k (if (= what FILE) 0 index)] (Thing.set-open! (thing s k) (not @(Thing.open (thing s k)))))
+                (> @(Screen.Row.fold (Array.nth (Screen.rows s) i)) 0) (fold-folder! s &@(Screen.Row.name (Array.nth (Screen.rows s) i)))
+                ())
+          (of! s stale true) (of! s dirty true))))
+  ; Row i of the tree: choose the thing, open the file, or fold.
+  (sig row-does! (Fn [(Ref Screen) Int Bool] Unit))
+  (defn row-does! [s i enter]
+    (let [r (Array.nth (Screen.rows s) i) what @(Screen.Row.what r) index @(Screen.Row.index r)]
+      (do (of! s cursor i) (of! s dirty true)
+          (cond (or (= what THING) (own-row? s r)) (choose! s @(Thing.id (thing s (if (= what THING) index 0))) true)
+                (not enter) ()
+                (and (>= index 0) (or (= what FILE) (= what FOLDER))) (open-file! s @(File.path (Array.nth (Screen.files s) index)))
+                (fold-row! s i)))))
+  ; A press on it, or Enter when it has the focus.
+  (sig does! (Fn [(Ref Screen) Int Int Int] Unit))
+  (defn does! [s what a b]
+    (cond (= what FOLD-PANEL) (fold-pane! s a)
+          (= what ROW) (when (and (>= a 0) (< a (Array.length (Screen.rows s)))) (row-does! s a true))
+          (= what FOLD-ROW) (fold-row! s a)
+          (= what RESET) (reset! s a)
+          (= what ADD-ROW) (add-point! s a)
+          (= what DROP-ROW) (drop-point! s a b)
+          (= what NOTE) (open-note! s a)
+          (= what NOTE-STATE) (reply! s @(Note.number (Array.nth (Screen.notes s) a)) b)
+          (= what NOTE-PLACE) (show-place! s a)
+          (= what STICK) (stick! s)
+          (= what FORGET-KEY) (do (Keep.store! (Screen.about-key s) []) (of! s dirty true))
+          (= what SAID) (tell! s [] false)
+          (= what CLEAR) (all-again! s)
+          (= what SECTION) (fold-key! s (section-key a))
+          (= what FOLD-LIST) (fold-key! s (list-key s a))
+          (= what SIDE-TAB) (do (of! s side a) (of! s dirty true))
+          (= what ADD-NOTE) (compose! s)
+          (= what CANCEL) (leave-note! s)
+          (= what AREA) (area! s)
+          (any (= what WAVE) (= what GROUP) (= what GROUP-END)) (when (in-things? s a) (choose! s @(Thing.id (thing s a)) true))
+          (= what ADD-WAVE) (Timeline.add-wave! s)
+          (= what ADD-GROUP) (Timeline.add-group! s)
+          (= what UNDO) (do (finish! s true) (send! s) (undo! s))
+          (= what TRY) (do (finish! s true) (send! s) (wish! s (text "{\"wish\":\"try\"}")))
+          (= what OPTION) (take-option! s a)
+          (= what ADD) (add-up! s)
+          (or (= what PEOPLE) (= what PERSON)) (do (finish! s true) (send! s) (Keep.store! (Screen.options s) []) (list-up! s MENU-PEOPLE 0.0 0.0) (hang-on! s PEOPLE))
+          (= what PUT-OUT) (when (and (>= a 0) (< a (Array.length (Screen.people s)))) (wish! s (text "{\"wish\":\"out\",\"peer\":" @(Person.peer (Array.nth (Screen.people s) a)) "}")))
+          (= what INVITE) (wish! s (text "{\"wish\":\"invite\"}"))
+          (= what AGENTS) (wish! s (text "{\"wish\":\"agents\",\"on\":" (= (Screen.of s agents) 0) "}"))
+          (= what ACT) (about-file! s @(Screen.path s) a)
+          (= what MODE) (do (of! s mode a) (wish! s (text "{\"wish\":\"mode\",\"mode\":" a "}")))
+          (= what GRID) (do (acts-up! s (Array.map &(Array.range 0 (Array.length &(Lists.steps))) (fn [i] (+ Deeds.STEPS @i))) (Screen.of s px) (Screen.of s py)) (hang-on! s GRID))
+          ()))
+  ; The row of the tree of a thing by its id, or -1.
+  (sig row-with (Fn [(Ref Screen) Int] Int))
+  (defn row-with [s id] (let [i (Read.find (Screen.things s) id)] (if (< i 0) -1 (row-of s i))))
+  ; All things from the row where Shift began to row `to`.
+  (sig range-to! (Fn [(Ref Screen) Int] Unit))
+  (defn range-to! [s to]
+    (let [from (row-with s (Screen.of s range-from)) way (if (< to from) -1 1) i from ids (the (Array Int) [])]
+      (if (< from 0) (row-does! s to false)
+        (do (while (/= i (+ to way))
+              (let [r (Array.nth (Screen.rows s) i)] (do (when (= @(Screen.Row.what r) THING) (set! ids (Array.push-back ids @(Thing.id (thing s @(Screen.Row.index r)))))) (set! i (+ i way)))))
+            (pick-all! s ids true) (of! s cursor to) (of! s dirty true)))))
+  ; A press on row a of the tree. Shift takes all from the last one, a command key one more or less.
+  (sig press-row! (Fn [(Ref Screen) Int Int] Unit))
+  (defn press-row! [s a mods]
+    (let [r @(Array.nth (Screen.rows s) a) is-thing (= @(Screen.Row.what &r) THING) id (if is-thing @(Thing.id (thing s @(Screen.Row.index &r))) -1) held (and is-thing (picked? s id))]
+      (cond (not is-thing) (does! s ROW a 0)
+            (= (bit-and mods 1) 1) (range-to! s a)
+            (= (bit-and mods 2) 2)
+            (let [others (Array.filter (Screen.picked s) (fn [p] (and (/= @p id) (/= @p @(Thing.id (thing s 0))))))] (do (of! s range-from id) (pick-all! s (if held others (Array.push-back others id)) true) (of! s cursor a)))
+            (do ; One of several: only when it is let go without a drag is it the only one.
+                (unless held (does! s ROW a 0))
+                (of! s cursor a) (of! s grab ROW) (of! s grab-a id) (of! s grab-b (if (several? s) 1 0)) (of! s grab-x (Screen.of s py)) (of! s range-from id)))))
+  ; What is dragged goes along: the tree scrolls at its edges.
+  (sig drag-row! (Fn [(Ref Screen)] Unit))
+  (defn drag-row! [s]
+    (let [y (- (Screen.of s py) (at-area s top TREE)) room (at-area s room TREE) under (/ (+ y (at-area s scroll TREE)) LINE-HIGH) row (if (all (>= y 0.0) (< y room) (>= under 0.0) (let [what @(Spot.what &(spot-here s))] (or (= what ROW) (= what FOLD-ROW)))) (cast Int under) -1)]
+      (do (of! s moved true)
+          (Deeds.aim! s row (- under (Basis.floor under)))
+          (cond (and (< y 16.0) (> y -60.0)) (scroll-to! s TREE (- (at-area s scroll TREE) 8.0)) (and (> y (- room 16.0)) (< y (+ room 60.0))) (scroll-to! s TREE (+ (at-area s scroll TREE) 8.0)) ()))))
+
+  ; --- the pointer -----------------------------------------------------------
+
+  (sig spot-here (Fn [(Ref Screen)] Spot))
+  (defn spot-here [s]
+    (let [i (Sheet.at (sheet s) (Screen.of s px) (Screen.of s py))]
+      (if (< i 0) (Spot.init NOTHING 0 0 0.0 0.0 0.0 0.0 false) @(Array.nth (Sheet.spots (sheet s)) i))))
+  (def NEVER 1.0e18)
+  (sig look-under! (Fn [(Ref Screen)] Unit))
+  (defn look-under! [s]
+    (let [q (spot-here s)]
+      (unless (hot? s @(Spot.what &q) @(Spot.a &q) @(Spot.b &q))
+        (do (of! s hot @(Spot.what &q)) (of! s hot-a @(Spot.a &q)) (of! s hot-b @(Spot.b &q))
+            (of! s hot-since (Screen.of s now)) (of! s told false) (of! s dirty true)))))
+  ; Is the pointer on a panel? Else it is in the world.
+  (sig on-panel (Fn [(Ref Screen)] Bool))
+  (defn on-panel [s] (do (fresh! s) (or (/= (Screen.of s grab) NOTHING) (>= (Sheet.at (sheet s) (Screen.of s px) (Screen.of s py)) 0))))
+  ; Do the keys go into a text?
+  (sig is-typing (Fn [(Ref Screen)] Bool))
+  (defn is-typing [s] (or (typed? s) (>= (Screen.of s menu) 0)))
+  (sig place! (Fn [(Ref Screen) Float64 Float64] Unit))
+  (defn place! [s x y] (let [k (Screen.of s scale)] (do (of! s px (/ x k)) (of! s py (/ y k)))))
+
+  ; The place in the text that is being typed under the pointer.
+  (sig gap-here (Fn [(Ref Screen)] Int))
+  (defn gap-here [s]
+    (let [words (Typing.text (now-typing s)) v (sheet s) n (Array.length words) x (- (Screen.of s px) (Screen.of s type-x)) widths (Sheet.widths v)]
+      (if (= (Screen.of s type-line) 0.0)
+        (Letters.gap-at widths Letters.TEXT words 0 n (letters v (Screen.of s type-size) (+ x (Screen.of s shift))))
+        (let [lines (wrap v Letters.TEXT SIZE words (Screen.of s type-room) 200)
+              i (Int.max 0 (Int.min (- (Array.length &lines) 1) (cast Int (Basis.floor (/ (- (Screen.of s py) (Screen.of s type-y)) (Screen.of s type-line)))))) l (Array.nth &lines i)]
+          (Letters.gap-at widths Letters.TEXT words @(Letters.Span.from l) @(Letters.Span.to l) (letters v SIZE x))))))
+  (sig point! (Fn [(Ref Screen) Float64 Float64] Unit))
+  (defn point! [s x y]
+    (do (fresh! s) (place! s x y)
+        (let [grab (Screen.of s grab) f (Screen.of s grab-a) b (Screen.of s grab-b) dx (- (Screen.of s px) (Screen.of s grab-x))]
+          (cond (= grab BAR)
+                (let [area f room (at-area s room area) long (bar-long s area)]
+                  (scroll-to! s area (+ (Screen.of s grab-from) (* (- (Screen.of s py) (Screen.of s grab-x)) (/ (most s area) (max 1.0 (- room long)))))))
+                (= grab VALUE)
+                (when (or (Screen.of s moved) (> (abs dx) 3.0))
+                  (let [k (field s f) old (Inspector.cell-text &(field-value s f) b) step (step-of k &old)
+                        ; All of its range in 300 units; without a range a step per unit.
+                        each (if (and (= @(Key.limits k) 3) (> @(Key.high k) @(Key.low k))) (/ (- @(Key.high k) @(Key.low k)) 300.0) step)]
+                    (do (of! s moved true) (move! s f b (+ (Screen.of s grab-from) (* dx each))))))
+                (= grab ROW) (when (or (Screen.of s moved) (> (abs (- (Screen.of s py) (Screen.of s grab-x))) 5.0)) (drag-row! s))
+                (Timeline.drags? grab)
+                (when (or (Screen.of s moved) (> (max (abs dx) (abs (- (Screen.of s py) (Screen.of s press-y)))) 4.0)) (do (of! s moved true) (of! s dirty true)))
+                (and (= grab SEARCH) (typed? s)) (typing! s (Typing.to (now-typing s) (gap-here s) true))
+                (= grab NOTHING) (look-under! s)
+                ()))))
+  (sig press! (Fn [(Ref Screen) Float64 Float64 Int] Bool))
+  (defn press! [s x y mods]
+    (do (fresh! s) (place! s x y) (look-under! s)
+        (let [q (spot-here s) what @(Spot.what &q) a @(Spot.a &q) b @(Spot.b &q)
+              double (all (< (- (Screen.of s now) (Screen.of s pressed)) 0.4) (< (abs (- (Screen.of s px) (Screen.of s press-x))) 4.0) (< (abs (- (Screen.of s py) (Screen.of s press-y))) 4.0))]
+          (do (of! s pressed (if double -9.0 (Screen.of s now))) (of! s press-x (Screen.of s px)) (of! s press-y (Screen.of s py))
+              (of! s ring false) (of! s told false) (of! s hot-since NEVER) (of! s moved false) (of! s dirty true)     ; no help for what was just pressed
+              ; Beside an open list it closes, and that is all.
+              (if (all (>= (Screen.of s menu) 0) (/= what OPTION) (/= what BAR) (not (any (= what PUT-OUT) (= what INVITE) (= what AGENTS))) (not (and (= what PANEL) (= a -3))))
+                (do (finish! s false) (/= what NOTHING))
+                (do (cond (or (= what NOTHING) (= what PANEL)) (unless (and (= what PANEL) (= a -3)) (do (finish! s true) (send! s) (focus! s NOTHING 0 0)))
+                          (= what BAR) (do (of! s grab BAR) (of! s grab-a a) (of! s grab-x (Screen.of s py)) (of! s grab-from (at-area s scroll a)))
+                          (any (= what SEARCH) (= what COMPOSE) (= what REPLY) (= what NAME) (and (= what VALUE) (typing? s VALUE a b)))
+                          (let [here (typing? s what a b)]
+                            (do (go! s what a b true) (fresh! s)
+                                (when (typed? s)
+                                  (do (cond double (typing! s (Typing.word-at (now-typing s) (gap-here s)))
+                                            (or here (/= what NAME)) (typing! s (Typing.to (now-typing s) (gap-here s) (and here (= (bit-and mods 1) 1))))
+                                            ())
+                                      (of! s grab SEARCH)))))
+                          (= what VALUE)
+                          (let [v (field-value s a)]
+                            (do (go! s VALUE a b false)
+                                (if (Inspector.number? &v b)
+                                  (do (of! s grab VALUE) (of! s grab-a a) (of! s grab-b b) (of! s grab-x (Screen.of s px)) (of! s grab-from (Read.real &(Inspector.cell-text &v b) 0.0)))
+                                  (start! s))))
+                          (= what LABEL) (go! s VALUE a 0 false)
+                          (any (= what OPTION) (= what PUT-OUT) (= what INVITE) (= what AGENTS)) (does! s what a b)
+                          (= what ROW) (do (finish! s true) (send! s) (focus! s ROW -1 0) (when (and (>= a 0) (< a (Array.length (Screen.rows s)))) (press-row! s a mods)))
+                          (any (= what WAVE) (= what GROUP) (= what GROUP-END))
+                          (do (finish! s true) (send! s) (focus! s WAVE -1 0) (does! s what a b)
+                              (when (in-things? s a) (do (of! s grab what) (of! s grab-a @(Thing.id (thing s a))) (of! s grab-b (bit-and mods 1)) (of! s grab-x (Screen.of s px)))))
+                          (= what STICK) (do (finish! s true) (does! s what a b))
+                          (= what FORGET-KEY) (does! s what a b)
+                          (do (finish! s true) (send! s) (does! s what a b)))
+                    (/= what NOTHING)))))))
+  (sig release! (Fn [(Ref Screen) Float64 Float64] Unit))
+  (defn release! [s x y]
+    (do (point! s x y)
+        (let [grab (Screen.of s grab)]
+          (do (of! s grab NOTHING)
+              (when (= grab VALUE) (if (Screen.of s moved) (send! s) (start! s)))      ; a press without a move is a click: type
+              (when (and (Timeline.drags? grab) (Screen.of s moved)) (Timeline.drop! s grab))
+              (when (= grab ROW)
+                (if (Screen.of s moved) (do (fresh! s) (look-under! s) (drag-row! s) (Deeds.drop! s))
+                  (when (and (= (Screen.of s grab-b) 1) (>= (Read.find (Screen.things s) (Screen.of s grab-a)) 0)) (choose! s (Screen.of s grab-a) true))))
+              (of! s dirty true)))))
+  ; `steps`: down is more than 0. False when the pointer is in the world.
+  (sig wheel! (Fn [(Ref Screen) Float64 Float64 Float64] Bool))
+  (defn wheel! [s x y steps]
+    (do (fresh! s) (place! s x y)
+        (let [found -1 on (>= (Sheet.at (sheet s) (Screen.of s px) (Screen.of s py)) 0)]
+          (do (foreach [q (Sheet.spots (sheet s))]
+                (when (all (= @(Spot.what q) PANEL) (>= (Screen.of s px) @(Spot.x q)) (>= (Screen.of s py) @(Spot.y q)) (< (Screen.of s px) (+ @(Spot.x q) @(Spot.w q))) (< (Screen.of s py) (+ @(Spot.y q) @(Spot.h q))))
+                  (set! found (if (= @(Spot.a q) -3) MENU @(Spot.a q)))))
+              (when (and (>= found 0) (/= found TIMELINE)) (scroll-to! s found (+ (at-area s scroll found) (* steps (* 3.0 LINE-HIGH)))))
+              (fresh! s) (look-under! s)
+              on))))
+
+  ; --- the keys --------------------------------------------------------------
+
+  ; The shell asks for these names, and gives a key by its place in the list.
+  (defmacro keys [:rest names] `(do %@(Colour.numbered names 0) (sig key-names (Fn [] (Ptr Byte))) (defn key-names [] %(str names))))
+  (keys LEFT RIGHT UP DOWN HOME END TAB ENTER ESCAPE BACKSPACE DELETE PAGE_UP PAGE_DOWN SPACE A C V X Z F B J R D G)
+  ; Modifiers: 1 shift, 2 what begins a command (Cmd on a Mac, else Ctrl), 4 what makes it
+  ; a word (Alt on a Mac, else Ctrl).
+
+  (sig copy! (Fn [(Ref Screen)] Unit))
+  (defn copy! [s]
+    (let [t (Typing.selected (now-typing s))] (when (> (Array.length &t) 0) (wish! s (text "{\"wish\":\"copy\",\"text\":" (quoted &t) "}")))))
+  ; What changes with every letter: the tree while searching, the list while choosing.
+  (sig follow! (Fn [(Ref Screen)] Unit))
+  (defn follow! [s]
+    (cond (>= (Screen.of s menu) 0) (do (of! s menu-pick 0) (Array.aset! (Screen.scroll s) MENU 0.0))
+          (= (Screen.of s focus) SEARCH) (do (Keep.store! (Screen.filter s) @(Typing.text (now-typing s))) (of! s stale true) (Array.aset! (Screen.scroll s) TREE 0.0))
+          ()))
+  (sig lined? (Fn [(Ref Screen)] Bool))
+  (defn lined? [s] (or (= (Screen.of s focus) COMPOSE) (= (Screen.of s focus) REPLY)))
+  ; Text that somebody typed or that the shell pasted.
+  (sig type! (Fn [(Ref Screen) (Ptr Byte) Int] Bool))
+  (defn type! [s bytes n]
+    (if (and (Screen.of s pasting) (not (typed? s)))
+      (do (of! s pasting false) (fresh! s) (Deeds.paste! s &(Array.append-raw (the (Array Byte) []) bytes (Int.min n 4000000))) true)
+      (type-text! s bytes n)))
+  (sig type-text! (Fn [(Ref Screen) (Ptr Byte) Int] Bool))
+  (defn type-text! [s bytes n]
+    (let [new (Letters.clean &(Array.append-raw (the (Array Byte) []) bytes (Int.min n 65536)) (lined? s) 65536)]
+      (if (= (Array.length &new) 0) false
+        (do (fresh! s)
+            ; A number that has the focus begins with what you type.
+            (when (all (not (typed? s)) (= (Screen.of s focus) VALUE) (< (Screen.of s focus-a) (Array.length (Screen.fields s))))
+              (let [k (sort (field s (Screen.of s focus-a)))] (unless (any (= k SWITCH) (= k CHOICE) (String.is &new " ")) (start! s))))
+            (if (not (typed? s)) false
+              (do (typing! s (Typing.put (now-typing s) &new)) (follow! s) true))))))
+  ; To the line above or below, at the same height of the line.
+  (sig line-step! (Fn [(Ref Screen) Int Bool] Unit))
+  (defn line-step! [s way keep]
+    (let [t (now-typing s) words (Typing.text t) v (sheet s) lines (wrap v Letters.TEXT SIZE words (Screen.of s type-room) 200) i (Letters.line-of &lines @(Typing.caret t)) to (+ i way)
+          at (cond (< to 0) 0 (>= to (Array.length &lines)) (Array.length words)
+                   (Letters.gap-at (Sheet.widths v) Letters.TEXT words @(Letters.Span.from (Array.nth &lines to)) @(Letters.Span.to (Array.nth &lines to))
+                     (Letters.width (Sheet.widths v) Letters.TEXT words @(Letters.Span.from (Array.nth &lines i)) @(Typing.caret t))))]
+      (typing! s (Typing.to t at keep))))
+  (sig line-end (Fn [(Ref Screen) Bool] Int))
+  (defn line-end [s last]
+    (let [t (now-typing s) words (Typing.text t)]
+      (if (not (lined? s)) (if last (Array.length words) 0)
+        (let [lines (wrap (sheet s) Letters.TEXT SIZE words (Screen.of s type-room) 200) l (Array.nth &lines (Letters.line-of &lines @(Typing.caret t)))] (if last @(Letters.Span.to l) @(Letters.Span.from l))))))
+
+  ; A key in a text. False when it means nothing there.
+  (sig text-key! (Fn [(Ref Screen) Int Bool Bool Bool] Bool))
+  (defn text-key! [s key shift command word]
+    (let [t (now-typing s) lined (lined? s) end (and command (not word))]
+      (cond (and (= key LEFT) end) (do (typing! s (Typing.to t (line-end s false) shift)) true)
+            (and (= key RIGHT) end) (do (typing! s (Typing.to t (line-end s true) shift)) true)
+            (= key LEFT) (do (typing! s (Typing.step t -1 word shift)) true)
+            (= key RIGHT) (do (typing! s (Typing.step t 1 word shift)) true)
+            (= key HOME) (do (typing! s (Typing.to t (line-end s false) shift)) true)
+            (= key END) (do (typing! s (Typing.to t (line-end s true) shift)) true)
+            (and lined (= key UP)) (do (line-step! s -1 shift) true)
+            (and lined (= key DOWN)) (do (line-step! s 1 shift) true)
+            (= key BACKSPACE) (do (typing! s (Typing.erase t -1 word)) (follow! s) true)
+            (= key DELETE) (do (typing! s (Typing.erase t 1 word)) (follow! s) true)
+            (and command (= key A)) (do (typing! s (Typing.init @(Typing.text t) (Array.length (Typing.text t)) 0)) true)
+            (and command (= key C)) (do (copy! s) true)
+            (and command (= key X)) (do (copy! s) (when (/= (Typing.first t) (Typing.last t)) (typing! s (Typing.put t &(the (Array Byte) [])))) (follow! s) true)
+            (and command (= key V)) (do (wish! s (text "{\"wish\":\"paste\"}")) true)
+            (and (all lined shift) (= key ENTER)) (do (typing! s (Typing.put t &[\newline])) true)
+            false)))
+
+  ; The next or the last spot where Tab stops, around.
+  (sig tab! (Fn [(Ref Screen) Int] Unit))
+  (defn tab! [s way]
+    (do (finish! s true) (send! s) (fresh! s)
+        (let [spots (Array.filter (Sheet.spots (sheet s)) (fn [q] @(Spot.tab q))) n (Array.length &spots) at (if (> way 0) -1 n)]
+          (when (> n 0)
+            (do (for [i 0 n] (let [q (Array.nth &spots i)] (when (focus? s @(Spot.what q) @(Spot.a q) @(Spot.b q)) (set! at i))))
+                (let [q (Array.nth &spots (Int.wrap (+ at way) n)) what @(Spot.what q) a @(Spot.a q) b @(Spot.b q)]
+                  (do (go! s what a b (any (= what SEARCH) (= what COMPOSE) (= what REPLY) (= what NAME)))
+                      (of! s ring true) (when (= what ROW) (of! s reveal true))
+                      (into-sight! s what a b))))))))
+  ; What Tab went to may be scrolled away: move its panel until it can be seen.
+  (sig into-sight! (Fn [(Ref Screen) Int Int Int] Unit))
+  (defn into-sight! [s what a b]
+    (let [area (cond (any (= what VALUE) (= what RESET) (= what ADD-ROW) (= what DROP-ROW) (= what FOLD-LIST) (= what NAME) (and (= what SECTION) (/= a CLOSED))) INSPECTOR (any (= what NOTE) (= what NOTE-STATE) (= what REPLY) (= what SECTION)) NOTES -1) tries 0]
+      (when (>= area 0)
+        (while (< tries 200)
+          (do (of! s dirty true) (fresh! s) (set! tries (+ tries 1))
+              (let [y 0.0 h 0.0 from (at-area s scroll area)]
+                (do (foreach [q (Sheet.spots (sheet s))] (when (all (= @(Spot.what q) what) (= @(Spot.a q) a) (= @(Spot.b q) b)) (do (set! y @(Spot.y q)) (set! h @(Spot.h q)))))
+                    (if (>= h 20.0) (set! tries 200)
+                      (do (scroll-to! s area (+ from (if (<= y (at-area s top area)) -40.0 40.0)))
+                          (when (= from (at-area s scroll area)) (set! tries 200)))))))))))
+
+  (sig sibling! (Fn [(Ref Screen) Int] Unit))
+  (defn sibling! [s way]
+    (let [list (Timeline.waves s) n (Array.length &list) c (chosen-index s) at -1 group (and (>= c 0) (String.is &(kind-name s c) "groep"))]
+      (do (for [i 0 n] (when (Timeline.holds-chosen? s @(Timeline.Wave.index (Array.nth &list i))) (set! at i)))
+          (if group
+            (let [to (if (> way 0) @(Thing.end (thing s c)) (let [k (+ @(Thing.parent (thing s c)) 1) last c] (do (while (< k c) (do (set! last k) (set! k @(Thing.end (thing s k))))) last)))]
+              (when (and (in-things? s to) (= @(Thing.parent (thing s to)) @(Thing.parent (thing s c)))) (choose! s @(Thing.id (thing s to)) true)))
+            (when (> n 0)
+              (choose! s @(Thing.id (thing s @(Timeline.Wave.index (Array.nth &list (if (< at 0) 0 (Int.max 0 (Int.min (- n 1) (+ at way)))))))) true))))))
+  (sig tree-key! (Fn [(Ref Screen) Int Bool] Bool))
+  (defn tree-key! [s key shift]
+    (let [i (Screen.of s cursor) n (Array.length (Screen.rows s)) page (Int.max 1 (- (cast Int (/ (at-area s room TREE) LINE-HIGH)) 1))
+          to (cond (= key UP) (- i 1) (= key DOWN) (+ i 1) (= key PAGE_UP) (- i page) (= key PAGE_DOWN) (+ i page) (= key HOME) 0 (= key END) (- n 1) -99999)]
+      (cond (= n 0) false
+            (/= to -99999) (do (of! s ring true) (let [r (Int.max 0 (Int.min (- n 1) to))] (if (and shift (= @(Screen.Row.what (Array.nth (Screen.rows s) r)) THING)) (range-to! s r) (row-does! s r false))) (of! s reveal true) true)
+            (or (= key RIGHT) (= key LEFT))
+            (let [r (Array.nth (Screen.rows s) i) fold @(Screen.Row.fold r) depth @(Screen.Row.depth r) up (- i 1)]
+              (do (cond (= fold (if (= key RIGHT) 1 2)) (fold-row! s i)
+                        (= key LEFT) (do (while (and (>= up 0) (>= @(Screen.Row.depth (Array.nth (Screen.rows s) up)) depth)) (set! up (- up 1))) (when (>= up 0) (do (row-does! s up false) (of! s reveal true))))
+                        ())
+                  true))
+            (or (= key ENTER) (= key SPACE)) (do (row-does! s i true) true)
+            false)))
+  ; The keys of the acts, for when nobody types.
+  (sig key-act! (Fn [(Ref Screen) Int Bool Bool] Bool))
+  (defn key-act! [s key shift command]
+    (let [f (Screen.of s focus) free (or (= f NOTHING) (= f ROW))
+          act (cond command (cond shift 0 (= key D) Deeds.DUPLICATE (= key C) Deeds.COPY (= key X) Deeds.CUT (= key V) Deeds.PASTE (= key G) Deeds.GROUP-THINGS 0)
+                    (and free (= key A)) Deeds.ADD-THING
+                    (and (/= f VALUE) (or (= key DELETE) (= key BACKSPACE))) Deeds.DELETE-IT 0)]
+      (if (or (= act 0) (and (= act Deeds.DELETE-IT) (< (chosen-index s) 0))) false (do (act! s act) true))))
+  ; False when the key means nothing here, so that the world may have it.
+  (sig key! (Fn [(Ref Screen) Int Int] Bool))
+  (defn key! [s key mods]
+    (do (fresh! s)
+        (let [shift (= (bit-and mods 1) 1) command (= (bit-and mods 2) 2) word (= (bit-and mods 4) 4) f (Screen.of s focus) a (Screen.of s focus-a) b (Screen.of s focus-b)
+              menu (>= (Screen.of s menu) 0)]
+          (do (of! s told false) (of! s dirty true) (of! s pasting false)
+              (cond (and menu (= key ESCAPE)) (do (finish! s false) true)
+                    (and menu (= key ENTER)) (do (take-option! s (Screen.of s menu-pick)) true)
+                    (and menu (or (= key UP) (= key DOWN))) (do (pick! s (+ (Screen.of s menu-pick) (if (= key UP) -1 1))) true)
+                    (and menu (= key TAB)) (do (take-option! s (Screen.of s menu-pick)) (tab! s (if shift -1 1)) true)
+                    (= key TAB) (do (tab! s (if shift -1 1)) true)
+                    (= key ESCAPE)
+                    (cond (/= (Screen.of s grab) NOTHING) (do (of! s grab NOTHING) (of! s drop-up -1) (of! s drop-row -1) (drop-hopes! s 0) true)
+                          (typed? s) (do (finish! s false) (when (= f SEARCH) (do (Keep.store! (Screen.filter s) []) (of! s stale true))) (when (= f COMPOSE) (do (of! s composing false) (strokes! s []))) (focus! s NOTHING 0 0) true)
+                          (> (Array.length (Screen.said s)) 0) (do (tell! s [] false) true)
+                          (/= f NOTHING) (do (drop-hopes! s 0) (focus! s NOTHING 0 0) true)
+                          false)
+                    (and command (= key B)) (do (fold-pane! s TREE) true)
+                    (and command (= key J)) (do (fold-pane! s TIMELINE) true)
+                    (and command (= key R)) (do (fold-pane! s INSPECTOR) true)
+                    (and (typed? s) (= key ENTER))
+                    (cond shift (text-key! s key shift command word)
+                          (= f COMPOSE) (do (stick! s) true)
+                          (= f REPLY) (do (reply! s a -1) true)
+                          (= f SEARCH) (do (first-found! s) true)
+                          (do (finish! s true) (of! s ring true) true))
+                    (typed? s) (text-key! s key shift command word)
+                    (and command (= key Z)) (do (send! s) (if shift (Deeds.redo! s) (undo! s)) true)
+                    (and command (= key F)) (do (show-pane! s TREE) (go! s SEARCH 0 0 true) true)
+                    (and (= f ROW) (tree-key! s key shift)) true
+                    (key-act! s key shift command) true
+                    (= f WAVE)
+                    (cond (= key LEFT) (do (sibling! s -1) true) (= key RIGHT) (do (sibling! s 1) true)
+                          (= key DOWN) (let [c (chosen-index s)] (do (when (and (>= c 0) (> @(Thing.end (thing s c)) (+ c 1))) (choose! s @(Thing.id (thing s (+ c 1))) true)) true))
+                          (= key UP) (let [c (chosen-index s)] (do (when (and (>= c 0) (String.is &(kind-name s c) "groep")) (choose! s @(Thing.id (thing s @(Thing.parent (thing s c)))) true)) true))
+                          false)
+                    (and (= f VALUE) (< a (Array.length (Screen.fields s))))
+                    (cond (or (= key ENTER) (= key SPACE)) (do (start! s) true)
+                          (or (= key UP) (= key RIGHT)) (do (nudge! s (if shift 10.0 1.0)) true)
+                          (or (= key DOWN) (= key LEFT)) (do (nudge! s (if shift -10.0 -1.0)) true)
+                          (or (= key DELETE) (= key BACKSPACE)) (do (reset! s a) true)
+                          false)
+                    (= f NOTHING) false
+                    (or (= key ENTER) (= key SPACE)) (do (does! s f a b) true)
+                    false)))))
+  ; The whole tree again, with what is chosen in sight.
+  (sig all-again! (Fn [(Ref Screen)] Unit))
+  (defn all-again! [s]
+    (do (Keep.store! (Screen.typing s) []) (Keep.store! (Screen.filter s) []) (rows! s) (of! s dirty true)
+        (let [i (chosen-index s) r (if (< i 0) -1 (row-of s i))] (when (>= r 0) (do (of! s cursor r) (of! s reveal true))))))
+  (sig first-found! (Fn [(Ref Screen)] Unit))
+  (defn first-found! [s]
+    (let [small (String.lower (Screen.filter s)) i 0 n (Array.length (Screen.rows s)) found -1]
+      (do (while (and (< i n) (< found 0))
+            (let [r (Array.nth (Screen.rows s) i)]
+              (do (when (and (>= @(Screen.Row.what r) FILE) (Letters.has? &(Tree.label s r) &small)) (set! found i))
+                  (set! i (+ i 1)))))
+          (when (>= found 0) (do (finish! s true) (focus! s ROW -1 0) (row-does! s found true) (all-again! s))))))
+
+  ; --- answers ---------------------------------------------------------------
+
+  ; Another tree for the open file: the same file again, or another one.
+  (sig tree! (Fn [(Ref Screen) (Ref (Array Byte)) Int (Ref (Array Byte)) Int] Unit))
+  (defn tree! [s t at path rev]
+    (let [new (Read.things t at) same (String.= path (Screen.path s)) was (Array.map (Screen.things s) (fn [q] @(Thing.id q))) stays (or same (all (> (Array.length &new) 0) (> (Array.length &was) 0) (= @(Thing.id (Array.nth &new 0)) @(Array.nth &was 0))))]
+      (do (if stays (Read.keep-open! &new (Screen.things s))
+            (foreach [q &new] (when (= @(Thing.depth q) 0) (Thing.set-open! q true))))
+          (Keep.store! (Screen.tree s) @t) (Keep.store! (Screen.things s) new) (Keep.store! (Screen.path s) @path)
+          ; What the document now shows itself needs no hope.
+          (Keep.store! (Screen.hopes s) (Array.filter (Screen.hopes s) (fn [h] (or (< @(Hope.rev h) 0) (> @(Hope.rev h) rev)))))
+          (of! s seen (Int.max rev (Screen.of s seen)))
+          (unless same (do (unfold-to! s) (wish! s (text "{\"wish\":\"open\",\"path\":" (quoted path) "}"))))
+          (rows! s)
+          (unless same (do (of! s cursor (Int.max 0 (row-of s 0))) (of! s reveal true)))
+          ; Of several things some can be gone.
+          (let [left (Array.filter (Screen.picked s) (fn [id] (>= (Read.find (Screen.things s) @id) 0)))]
+            (when (and (> (Array.length &left) 0) (< (Array.length &left) (Array.length (Screen.picked s)))) (let [coming @(Screen.coming s)] (do (pick-all! s left true) (Keep.store! (Screen.coming s) coming)))))
+          (if (and (>= (Screen.of s chosen) 0) (>= (chosen-index s) 0))
+            (let [n (Array.length (Screen.fields s))]
+              (do (fields-of! s)
+                  ; Other fields than before: what was typed has no place any more.
+                  (when (and (= (Screen.of s focus) VALUE) (/= n (Array.length (Screen.fields s)))) (do (Keep.store! (Screen.typing s) []) (of! s menu -1) (of! s grab NOTHING) (of! s focus NOTHING)))))
+            (do (when (= (Screen.of s focus) VALUE) (of! s grab NOTHING)) (choose! s -1 true) (fields-of! s)))
+          (made-here! s rev)
+          ; What the list of Add would put in a part counts from the things of now.
+          (when (= (Screen.of s menu) MENU-ADD) (Keep.store! (Screen.items s) (Deeds.items-of s)))
+          (when (> (Array.length (Screen.goal s)) 0)
+            (do (for [i 0 (Array.length (Screen.things s))]
+                  (when (String.= &(Json.text (Screen.tree s) @(Thing.at (thing s i))) (Screen.goal s)) (choose! s @(Thing.id (thing s i)) true)))
+                (Keep.store! (Screen.goal s) [])))
+          (track! s))))
+  ; What was made is there: choose it, and when it has a name to give, begin with that. Who is
+  ; typing something else goes on with that.
+  (sig made-here! (Fn [(Ref Screen) Int] Unit))
+  (defn made-here! [s rev]
+    (when (and (> (Array.length (Screen.coming s)) 0) (>= rev (Screen.of s coming-rev)))
+      (let [ids (Array.filter (Screen.coming s) (fn [id] (>= (Read.find (Screen.things s) @id) 0))) name (Screen.of s coming-name)]
+        (do (Keep.store! (Screen.coming s) [])
+            (when (all (> (Array.length &ids) 0) (not (typed? s)) (= (Screen.of s grab) NOTHING))
+              (do (of! s range-from @(Array.nth &ids 0)) (pick-all! s ids true) (when name (act! s Deeds.NAME-IT))))))))
+  ; Asks for the track of this level. It is named in the thing `muziek`.
+  (sig track! (Fn [(Ref Screen)] Unit))
+  (defn track! [s]
+    (let [name (the (Array Byte) []) muziek (text "muziek")]
+      (do (for [i 0 (Array.length (Screen.things s))]
+            (when (and (= (Array.length &name) 0) (String.= &(kind-name s i) &muziek)) (set! name (Read.plain &(value-of s i "track")))))
+          (cond (= (Array.length &name) 0) (do (Keep.store! (Screen.track s) []) (Keep.store! (Screen.acts s) []))
+            (String.= &name (Screen.track s)) ()             ; it is there, or on its way
+            (let [path (text "stukken/" &name)]
+              (do (Keep.store! (Screen.track s) @&name)
+                  (foreach [f (Screen.files s)] (when (and (String.is (File.kind f) "track") (String.= &(last-part (File.path f)) &name)) (set! path @(File.path f))))
+                  (let [request (text "{\"do\":\"look\",\"at\":" (quoted &path) "}")] (ask! s ASK-TRACK path request)) ()))))))
+  (sig acts! (Fn [(Ref Screen) (Ref (Array Byte)) Int] Unit))
+  (defn acts! [s t at]
+    (let [out (the (Array Act) [])]
+      (do (foreach [q &(Read.things t at)]
+            (when (String.is &(Json.text t @(Thing.kind q)) "act")
+              (set! out (Array.push-back out (Act.init (Json.text t @(Thing.name q)) (Read.number t (Json.field t @(Thing.keys q) "tempo") 0.0))))))
+          (Keep.store! (Screen.acts s) out))))
+  ; What kind of file this is, "" for one that is not known yet.
+  (sig file-kind (Fn [(Ref Screen) (Ref (Array Byte))] (Array Byte)))
+  (defn file-kind [s path] (let [out (the (Array Byte) [])] (do (foreach [f (Screen.files s)] (when (String.= (File.path f) path) (set! out @(File.kind f)))) out)))
+  ; News: the sets of `since`. What they touched is asked again, and no more: the kinds are
+  ; hundreds of kilobytes, and only another prefab or list of kinds changes them.
+  (sig news-in! (Fn [(Ref Screen) (Ref (Array Byte)) Int] Unit))
+  (defn news-in! [s t rev]
+    (let [sets (Json.field t (Json.begin t 0) "sets") paths (Read.touched t sets) seen rev]
+      (do (of! s seen seen)
+          (when (>= (Read.first-in t sets) 0)
+            (if (= (Array.length &paths) 0) (do (Keep.store! (Screen.track s) []) (refresh! s))
+              (let [kinds false open false tune false]
+                (do (foreach [p &paths]
+                      (let [k (file-kind s p)]
+                        (do (unless (any (String.is &k "level") (String.is &k "track") (String.is &k "note") (String.is &k "campaign")) (set! kinds true))
+                            (when (String.= p (Screen.opening s)) (set! open true))
+                            (when (and (String.is &k "track") (String.= &(last-part p) (Screen.track s))) (set! tune true)))))
+                    (look-again! s kinds open)
+                    (when tune (do (Keep.store! (Screen.track s) []) (track! s))))))))))
+
+  (sig answered! (Fn [(Ref Screen) (Ref Ask) (Ref (Array Byte)) Int] Unit))
+  (defn answered! [s ask t rev]
+    (let [what @(Ask.what ask) root (Json.begin t 0) part (fn [name] (Json.field t root name))]
+      (cond (= what ASK-FILES) (do (Keep.store! (Screen.files s) (Read.files t (part "files"))) (of! s stale true))
+            (= what ASK-KINDS) (do (Keep.store! (Screen.kinds s) (Read.kinds t (part "kinds"))) (in-front! s) (fields-of! s))
+            (= what ASK-NOTES) (Keep.store! (Screen.notes s) (Read.notes t (part "notes")))
+            ; An answer about a file that nobody waits for any more is late: leave it.
+            (= what ASK-OPEN) (when (and (String.= (Ask.about ask) (Screen.opening s)) (>= rev (if (String.= (Ask.about ask) (Screen.path s)) (Screen.of s rev) 0))) (tree! s t (part "thing") (Ask.about ask) rev))
+            (= what ASK-TRACK) (when (String.= &(last-part (Ask.about ask)) (Screen.track s)) (acts! s t (part "thing")))
+            (= what ASK-SINCE) (news-in! s t rev)
+            (= what ASK-NOTE) (do (when (= (Screen.of s focus) COMPOSE) (do (Keep.store! (Screen.typing s) []) (of! s focus NOTHING)))
+                                  (Keep.store! (Screen.draft s) []) (of! s composing false) (strokes! s []) (Keep.store! (Screen.bars s) [])
+                                  (of! s note (Read.whole t (part "note") -1)) (of! s note-shown false) (tell! s [] false) (news! s))
+            (or (= what ASK-MADE) (= what ASK-MADE-NAMED))
+            (let [ids (the (Array Int) []) list (part "ids")]
+              (do (Read.each-item k t list (set! ids (Array.push-back ids (Read.whole t k -1))))
+                  (Keep.store! (Screen.coming s) ids) (of! s coming-rev rev) (of! s coming-name (= what ASK-MADE-NAMED)) (tell! s [] false) (news! s)))
+            (= what ASK-FILE) (do (tell! s [] false) (news! s) (open-file! s @(Ask.about ask)))
+            (= what ASK-TEXT) (Deeds.copied! s @(Ask.number ask) (Read.said t root "text"))
+            ; The open file is at another path now.
+            (= what ASK-MOVED)
+            (let [path (Read.said t (part "thing") "at")]
+              (when (and (String.= (Ask.about ask) (Screen.path s)) (not (String.has &path ":"))) (do (Keep.store! (Screen.opening s) @&path) (tell! s [] false) (tree! s t (part "thing") &path rev))))
+            (= what ASK-REPLY) (do (Keep.store! (Screen.reply s) []) (when (= (Screen.of s focus) REPLY) (typing! s (Typing.behind (text "")))) (tell! s [] false) (news! s))
+            (do (for [i 0 (Array.length (Screen.hopes s))]
+                  (let [h (Array.nth (Screen.hopes s) i)] (when (= @(Hope.number h) @(Ask.number ask)) (Hope.set-rev! h rev))))
+                (tell! s [] false) (news! s)))))
+  ; The open file is taken away: then the next one in the list.
+  (sig gone! (Fn [(Ref Screen) (Ref (Array Byte))] Unit))
+  (defn gone! [s path]
+    (let [folder (Deeds.folder-of path) next (the (Array Byte) [])]
+      (when (open-path? s path)
+        (do (foreach [f (Screen.files s)]
+              (when (and (or (String.is (File.kind f) "level") (String.is (File.kind f) "prefab")) (not (String.= (File.path f) path)))
+                (when (or (= (Array.length &next) 0) (and (String.= &(Deeds.folder-of (File.path f)) &folder) (not (String.= &(Deeds.folder-of &next) &folder)))) (set! next @(File.path f)))))
+            (when (> (Array.length &next) 0) (open-file! s next))
+            (tell! s (text (file-label &(text "") path) " was deleted.") false)))))
+  ; What to say of a refusal: what it was about, unless the reason says that already.
+  (sig refusal (Fn [(Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn refusal [about why]
+    (let [words (Letters.clean &(if (= (Array.length why) 0) (text "refused, without a reason") @why) false 2000)]
+      (if (or (= (Array.length about) 0) (Letters.has? &words &(String.lower about))) (capital words) (text about ": " &words))))
+  ; The answer to request `number`. False when nobody asked that, or when it is no JSON.
+  (sig answer! (Fn [(Ref Screen) Int (Ptr Byte) Int] Bool))
+  (defn answer! [s number bytes n]
+    (let [t (Array.append-raw (the (Array Byte) []) bytes n) k -1]
+      (do (for [i 0 (Array.length (Screen.asks s))] (when (= @(Ask.number (Array.nth (Screen.asks s) i)) number) (set! k i)))
+          (if (< k 0) false
+            (let [ask @(Array.nth (Screen.asks s) k) good (Read.whole? &t) root (Json.begin &t 0) rev (if good (Read.whole &t (Json.field &t root "rev") (Screen.of s rev)) (Screen.of s rev))
+                  own (>= @(Ask.what &ask) ASK-CHANGE)]
+              (do (Keep.store! (Screen.asks s) (Array.filter (Screen.asks s) (fn [a] (/= @(Ask.number a) number))))
+                  (of! s dirty true)
+                  (cond (not good) (do (drop-hopes! s number) (tell! s (text "Could not read the answer" (if (> (Array.length (Ask.about &ask)) 0) " about " "") (Ask.about &ask) ".") true)
+                                       ; Did it happen or not? Look, do not send it again.
+                                       (when own (news! s)))
+                        (Json.is-true &t (Json.field &t root "ok")) (do (answered! s &ask &t rev) (of! s rev (Int.max rev (Screen.of s rev))))
+                        (let [why (Read.said &t root "why")]
+                          (do (drop-hopes! s number)
+                              (when (= @(Ask.what &ask) ASK-TEXT) (do (Keep.store! (Screen.clip s) []) (of! s cut false)))
+                              (cond (and (= @(Ask.what &ask) ASK-OPEN) (open-path? s (Ask.about &ask)))
+                                    ; Taken away, or only called otherwise? Its id tells.
+                                    (do (ask! s ASK-MOVED @(Ask.about &ask) (text "{\"do\":\"look\",\"at\":" @(Thing.id (thing s 0)) "}")) ())
+                                    (= @(Ask.what &ask) ASK-MOVED) (gone! s (Ask.about &ask))
+                                    (do ; A file that is not there is not asked for again: what was open stays open.
+                                        (when (and (= @(Ask.what &ask) ASK-OPEN) (String.= (Ask.about &ask) (Screen.opening s)))
+                                          (Keep.store! (Screen.opening s) (if (> (Array.length (Screen.things s)) 0) @(Screen.path s) (text ""))))
+                                        (tell! s (refusal (Ask.about &ask) &why) true))))))
+                  good))))))
+  ; News that the shell brings by itself, in the shape of the answer to `since`.
+  (sig news-of! (Fn [(Ref Screen) (Ptr Byte) Int] Bool))
+  (defn news-of! [s bytes n]
+    (let [t (Array.append-raw (the (Array Byte) []) bytes n)]
+      (if (not (Read.whole? &t)) false (do (news-in! s &t (Read.whole &t (Json.field &t (Json.begin &t 0) "rev") (Screen.of s seen))) true))))
+  ; Who is there: {"people":[{"name":"...","colour":"one","tag":"You","peer":1,"out":false}],"invites":true,"agents":1}.
+  (sig people! (Fn [(Ref Screen) (Ptr Byte) Int] Bool))
+  (defn people! [s bytes n]
+    (let [t (Array.append-raw (the (Array Byte) []) bytes n)]
+      (if (not (Read.whole? &t)) false
+        (do (Keep.store! (Screen.people s) (Read.people &t (Json.field &t (Json.begin &t 0) "people"))) (of! s invites (Json.is-true &t (Json.field &t (Json.begin &t 0) "invites"))) (of! s agents (Read.whole &t (Json.field &t (Json.begin &t 0) "agents") -1)) (of! s dirty true) true))))
+  ; What a reference can point to besides files: {"model":["boerderij_lang"],"spirit":["nekker"]}.
+  (sig offer! (Fn [(Ref Screen) (Ptr Byte) Int] Bool))
+  (defn offer! [s bytes n]
+    (let [t (Array.append-raw (the (Array Byte) []) bytes n)] (if (not (Read.whole? &t)) false (do (Keep.store! (Screen.offers s) t) true))))
+
+  ; --- for the shell ---------------------------------------------------------
+
+  ; A file to open. The first time this also asks for all the rest.
+  (sig open! (Fn [(Ref Screen) (Ptr Byte) Int] Unit))
+  (defn open! [s bytes n]
+    (let [path (Array.append-raw (the (Array Byte) []) bytes n)]
+      (if (= (Array.length (Screen.files s)) 0) (do (Keep.store! (Screen.opening s) path) (refresh! s)) (open-file! s path))))
+  ; In pixels. The unit grows half as fast as the window: a larger one has larger letters
+  ; and more room.
+  (sig size! (Fn [(Ref Screen) Float64 Float64] Unit))
+  (defn size! [s w h]
+    (let [scale (clamp (+ 1.0 (* 0.5 (- (/ h 900.0) 1.0))) 1.0 3.0)]
+      (do (of! s scale scale) (of! s wide (/ (max w 1.0) scale)) (of! s high (/ (max h 1.0) scale)) (of! s dirty true))))
+  ; The time in seconds. True when there is something else to draw.
+  (sig tick! (Fn [(Ref Screen) Float64] Bool))
+  (defn tick! [s time]
+    (let [old (blink? s) moving (Motion.step! (Screen.springs s) (- time (Screen.of s now)))]
+      (do (of! s now time)
+          (when (or moving (Screen.of s moving)) (of! s dirty true))            ; once more when it stands still
+          (of! s moving moving)
+          (when (and (typed? s) (/= old (blink? s))) (of! s dirty true))
+          (when (and (> (Array.length (Screen.said s)) 0) (> (- time (Screen.of s said-at)) (if (Screen.of s bad) 8.0 3.0))) (tell! s [] false))
+          (when (and (> (Screen.of s nudged) 0.0) (>= time (Screen.of s nudged))) (send! s))
+          (when (and (= (Screen.of s grab) ROW) (Screen.of s moved)) (drag-row! s))     ; at the edge the tree goes on scrolling
+          (when (= (Screen.of s grab) NOTHING) (look-under! s))                         ; something else can come under a pointer that lies still
+          (when (all (not (Screen.of s told)) (/= (Screen.of s hot) NOTHING) (> (- time (Screen.of s hot-since)) 0.45)) (do (of! s told true) (of! s dirty true)))
+          ; One question at a time; an answer that never comes is asked for again after a while.
+          (when (and (>= time (Screen.of s next-since)) (or (not (asking? s ASK-SINCE)) (>= time (+ (Screen.of s next-since) 5.0)))) (news! s))
+          (fresh! s))))
+  ; The next request: its number, 0 for none, and then its text.
+  (sig ask-next! (Fn [(Ref Screen)] Int))
+  (defn ask-next! [s]
+    (if (= (Array.length (Screen.out s)) 0) 0
+      (let [first @(Array.nth (Screen.out s) 0) out (Keep.take! (Screen.out s))]
+        (do (Keep.store! (Screen.out s) (Array.slice &out 1 (Array.length &out))) (Keep.store! (Screen.letter s) @(Letter.text &first)) @(Letter.number &first)))))
+  (sig wish-next! (Fn [(Ref Screen)] Bool))
+  (defn wish-next! [s]
+    (if (= (Array.length (Screen.wishes s)) 0) false
+      (let [out (Keep.take! (Screen.wishes s))]
+        (do (Keep.store! (Screen.letter s) @(Array.nth &out 0)) (Keep.store! (Screen.wishes s) (Array.slice &out 1 (Array.length &out))) true)))))

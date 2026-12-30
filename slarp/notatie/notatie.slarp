@@ -1,0 +1,293 @@
+; The notation that every line of music is written in. modules/muziek/patroon.gd tells what it means; this reads the same
+; text into a tree in which every step knows its place, and gives the same answers.
+;
+;   5 3 4 5     four steps in a bar        ~        a rest           _        holds the step before it
+;   [3 4]       a group fills one step     [1,3,5]  together         <5 [5 6]> one of them a round, in turn
+;   x*4  x@3    4 times; 3 steps wide      x? x?0.2 by chance        x(3,8,2) 3 hits over 8 steps, turned 2
+;
+; A place is a number of bytes from the start of the text.
+(include "../basis.slarp")
+(use Basis)
+
+(defmodule Notatie
+  (private Reading MOST DEEPEST at-end here skip! fail! number! whole! expect! modifiers! step! into! link! layer! Walk walk! walk-step!)
+  ; A bar never has more sounds or empty slots than this: x*999999999 is a slip of the finger.
+  (def MOST 100000)
+  (def DEEPEST 200)
+
+  (deftype Sort Word Row Stack Turns)
+  ; from..body is the word or the group itself, body..to are its modifiers, to..until the _ that hold it.
+  ; up, first and next are steps too, or -1. The parts of a Stack are Rows. miss: how often it stays silent. over: 0 when
+  ; it has no (hits,over,turn). wide: the number behind its @, and -1 without one.
+  (deftype Step [sort Sort up Int first Int next Int from Int body Int to Int until Int weight Float64 wide Float64
+                 times Int hits Int over Int turn Int miss Float64])
+  (list-of Steps Step)
+  ; One bar. Step 0 is the Row of all of it. wrong is empty when it reads well.
+  (deftype Tree [text (Array Byte) from Int to Int steps (Array Step) wrong (Array Byte)])
+  (deftype Span [from Int to Int])
+  ; What sounds: begin and end as fractions of the bar, and the step with its word. chance is that of the word itself,
+  ; group that of the groups around it.
+  (deftype Sound [begin Float64 end Float64 step Int chance Float64 group Float64])
+  (list-of Sounds Sound)
+
+  ; --- bytes -----------------------------------------------------------------
+
+  (sig is-blank (Fn [Byte] Bool))
+  (defn is-blank [c] (or (= c 32u8) (or (= c 9u8) (= c 10u8))))
+  ; What ends a word.
+  (sig is-structure (Fn [Byte] Bool))
+  (defn is-structure [c]
+    (or (is-blank c)
+        (any (= c \[) (= c \]) (= c \<) (= c \>) (= c \,) (= c \*) (= c \@) (= c \?) (= c \() (= c \)) (= c \|))))
+  (sig byte-at (Fn [(Ref (Array Byte)) Int] Byte))
+  (defn byte-at [s i] (if (and (>= i 0) (< i (Array.length s))) @(Array.nth s i) 0u8))
+  ; This part of a text without what is empty at its ends.
+  (sig trimmed (Fn [(Ref (Array Byte)) Int Int] Span))
+  (defn trimmed [s from to]
+    (let [a from b to]
+      (do (while (and (< a b) (<= (cast Int (byte-at s a)) 32)) (set! a (+ a 1)))
+          (while (and (< a b) (<= (cast Int (byte-at s (- b 1))) 32)) (set! b (- b 1)))
+          (Span.init a b))))
+
+  ; --- reading ---------------------------------------------------------------
+
+  ; problem: 0 none, 1 missing a character, 2 an unexpected one, 3 too deep.
+  (deftype Reading [text (Ref (Array Byte)) at Int end Int steps (Ptr Steps.List) problem Int byte Byte place Int deep Int])
+
+  (sig at-end (Fn [(Ref Reading)] Bool))
+  (defn at-end [r] (>= @(Reading.at r) @(Reading.end r)))
+  (sig here (Fn [(Ref Reading)] Byte))
+  (defn here [r] (if (at-end r) 0u8 (byte-at @(Reading.text r) @(Reading.at r))))
+  (sig skip! (Fn [(Ref Reading)] Unit))
+  (defn skip! [r] (while (is-blank (here r)) (Reading.set-at! r (+ @(Reading.at r) 1))))
+  (sig fail! (Fn [(Ref Reading) Int Byte] Unit))
+  (defn fail! [r what c]
+    (when (= @(Reading.problem r) 0)
+      (do (Reading.set-problem! r what) (Reading.set-byte! r c) (Reading.set-place! r @(Reading.at r)))))
+  ; The number that stands here, also behind a space, or `other`. "1.2.3" is 1.2.
+  (sig number! (Fn [(Ref Reading) Float64] Float64))
+  (defn number! [r other]
+    (let [_ (do (skip! r) 0) from @(Reading.at r) digits (String.from-cstr "0") dots 0]
+      (do (while (or (Byte.is-digit (here r)) (= (here r) \.))
+            (do (when (= (here r) \.) (set! dots (+ dots 1)))
+                (when (< dots 2) (set! digits (Array.push-back digits (here r))))
+                (Reading.set-at! r (+ @(Reading.at r) 1))))
+          (if (= from @(Reading.at r)) other
+            (Maybe.or (String.to-float &(if (> dots 0) (Array.push-back digits \0) digits)) other)))))
+  (sig whole! (Fn [(Ref Reading) Float64] Int))
+  (defn whole! [r other] (cast Int (min (number! r other) 1000000000.0)))
+  (sig expect! (Fn [(Ref Reading) Byte] Unit))
+  (defn expect! [r c]
+    (do (skip! r) (if (= (here r) c) (Reading.set-at! r (+ @(Reading.at r) 1)) (fail! r 1 c))))
+
+  (sig modifiers! (Fn [(Ref Reading) Step] Step))
+  (defn modifiers! [r made]
+    (let [s made going true next (fn [] (Reading.set-at! r (+ @(Reading.at r) 1)))]
+      (do (while going
+            (let [c (here r)]
+              (cond (= c \*) (do (next) (set! s (Step.set-times s (Int.max (whole! r 1.0) 1))))
+                    (= c \@) (let [_ (do (next) 0) n (max (number! r 1.0) 0.0)] (set! s (Step.set-wide (Step.set-weight s n) n)))
+                    (= c \?) (do (next) (set! s (Step.set-miss s (clamp (number! r 0.5) 0.0 1.0))))
+                    (= c \()
+                    (let [_ (do (next) 0) hits (whole! r 1.0) _ (do (expect! r \,) 0) over (whole! r 8.0) _ (do (skip! r) 0)
+                          turn (if (= (here r) \,) (let [_ (do (next) 0)] (whole! r 0.0)) 0)]
+                      (do (expect! r \))
+                          (set! s (Step.set-turn (Step.set-over (Step.set-hits s hits) (Int.max over 1)) turn))))
+                    (set! going false))))
+          s)))
+
+  (sig link! (Fn [(Ref Reading) Int Int Int] Unit))
+  (defn link! [r up before i]
+    (let [all @(Reading.steps r)]
+      (if (< before 0) (Steps.put! all up (Step.set-first (Steps.at all up) i))
+        (Steps.put! all before (Step.set-next (Steps.at all before) i)))))
+  (sig new! (Fn [(Ref Reading) Sort Int] Int))
+  (defn new! [r sort up]
+    (let [i (Steps.length @(Reading.steps r)) at @(Reading.at r)]
+      (do (Steps.push! @(Reading.steps r) (Step.init sort up -1 -1 at at at at 1.0 -1.0 1 0 0 0 0.0)) i)))
+
+  ; Steps as parts of `up`, until one of the two characters, which it leaves there.
+  (sig into! (Fn [(Ref Reading) Int Byte Byte] Unit))
+  (defn into! [r up c1 c2]
+    (let [all @(Reading.steps r) last -1 going true]
+      (while going
+        (do (skip! r)
+            (if (any (at-end r) (= (here r) c1) (= (here r) c2)) (set! going false)
+              (let [i (step! r up)]
+                (if (< i 0) (set! going false)
+                  (let [s (Steps.at all i)]
+                    (if (and (is-word &s) (and (= (- @(Step.body &s) @(Step.from &s)) 1) (= (byte-at @(Reading.text r) @(Step.from &s)) \_)))
+                      (if (< last 0)
+                        ; Nothing to hold: a rest, whatever stands behind it.
+                        (let [rest (Step.init (Sort.Word) up -1 -1 @(Step.from &s) @(Step.body &s) @(Step.to &s) @(Step.to &s) 1.0 -1.0 1 0 0 0 0.0)]
+                          (do (Steps.put! all i rest) (link! r up last i) (set! last i)))
+                        (let [held (Steps.at all last)]
+                          (Steps.put! all last (Step.set-until (Step.set-weight held (+ @(Step.weight &held) 1.0)) @(Step.to &s)))))
+                      (do (link! r up last i) (set! last i)))))))))))
+  (sig is-word (Fn [(Ref Step)] Bool))
+  (defn is-word [s] (match-ref (Step.sort s) (Sort.Word) true _ false))
+
+  ; One layer of a [ , ].
+  (sig layer! (Fn [(Ref Reading) Int] Int))
+  (defn layer! [r up]
+    (let [all @(Reading.steps r) i (new! r (Sort.Row) up)]
+      (do (into! r i \, \])
+          (let [at @(Reading.at r)]
+            (Steps.put! all i (Step.set-until (Step.set-to (Step.set-body (Steps.at all i) at) at) at)))
+          i)))
+
+  ; The step that stands here, or -1.
+  (sig step! (Fn [(Ref Reading) Int] Int))
+  (defn step! [r up]
+    (let [all @(Reading.steps r) c (here r) from @(Reading.at r) next (fn [] (Reading.set-at! r (+ @(Reading.at r) 1)))
+          i (new! r (Sort.Word) up) ok true]
+      (do (Reading.set-deep! r (+ @(Reading.deep r) 1))
+          (cond
+            (> @(Reading.deep r) DEEPEST) (do (fail! r 3 c) (Reading.set-at! r @(Reading.end r)) (set! ok false))
+            (= c \[)
+            (let [_ (do (next) 0) one (layer! r i) last one]
+              (do (Steps.put! all i (Step.set-first (Step.set-sort (Steps.at all i) (Sort.Stack)) one))
+                  (while (= (here r) \,)
+                    (let [_ (do (next) 0) more (layer! r i)] (do (link! r i last more) (set! last more))))
+                  (when (= last one)
+                    ; No comma, so it is a Row itself.
+                    (let [k (let [s (Steps.at all one)] @(Step.first &s))]
+                      (do (Steps.put! all i (Step.set-first (Step.set-sort (Steps.at all i) (Sort.Row)) k))
+                          (while (>= k 0)
+                            (let [s (Steps.at all k)] (do (Steps.put! all k (Step.set-up s i)) (set! k @(Step.next &s))))))))
+                  (if (= (here r) \]) (next) (fail! r 1 \]))))
+            (= c \<)
+            (do (next)
+                (Steps.put! all i (Step.set-sort (Steps.at all i) (Sort.Turns)))
+                (into! r i \> \>)
+                (if (= (here r) \>) (next) (fail! r 1 \>)))
+            (do (while (and (not (at-end r)) (not (is-structure (here r)))) (next))
+                (when (= from @(Reading.at r)) (do (fail! r 2 c) (next) (set! ok false)))))
+          (Reading.set-deep! r (- @(Reading.deep r) 1))
+          (if ok
+            (let [body @(Reading.at r) s (modifiers! r (Steps.at all i)) to @(Reading.at r)]
+              (do ; A modifier without a number has looked for one behind the space.
+                  (while (and (> to body) (is-blank (byte-at @(Reading.text r) (- to 1)))) (set! to (- to 1)))
+                  (Steps.put! all i (Step.set-until (Step.set-to (Step.set-body s body) to) to))
+                  i))
+            -1))))
+
+  ; What is wrong, as patroon.gd says it: the place in characters.
+  (sig problem-of (Fn [(Ref Reading) Int] (Array Byte)))
+  (defn problem-of [r from]
+    (let [text @(Reading.text r) n 0 all (trimmed text from @(Reading.end r)) c [@(Reading.byte r)]]
+      (do (for [i from @(Reading.place r)] (when (/= (bit-and (cast Int (byte-at text i)) 0xC0) 0x80) (set! n (+ n 1))))
+          (if (= @(Reading.problem r) 0) []
+            (str (cond (= @(Reading.problem r) 1) (str "missing " &c)
+                       (= @(Reading.problem r) 2) (str "unexpected '" &c "'")
+                       (str "too many brackets"))
+                 " at " n " in '" (String.slice text @(Span.from &all) @(Span.to &all)) "'")))))
+
+  ; The part from..to of a text as one bar.
+  (sig read (Fn [(Ref (Array Byte)) Int Int] Tree))
+  (defn read [text from to]
+    (let [steps (Steps.make 32) r (Reading.init text from to steps 0 0u8 0 0) _ (new! &r (Sort.Row) -1) _ (do (into! &r 0 0u8 0u8) 0) made []]
+      (do (for [i 0 (Steps.length steps)] (set! made (Array.push-back made (Steps.at steps i))))
+          (Steps.free steps)
+          (let [s @(Array.nth &made 0)] (Array.aset! &made 0 (Step.set-until (Step.set-to (Step.set-body s to) to) to)))
+          (Tree.init @text from to made (problem-of &r from)))))
+
+  ; Where the bars of a text are, which stand apart with |. An empty text has none.
+  (sig bars (Fn [(Ref (Array Byte))] (Array Span)))
+  (defn bars [text]
+    (let [all (trimmed text 0 (Array.length text)) out [] from 0]
+      (if (= @(Span.from &all) @(Span.to &all)) out
+        (do (for [i 0 (Array.length text)]
+              (when (= (byte-at text i) \|) (do (set! out (Array.push-back out (Span.init from i))) (set! from (+ i 1)))))
+            (Array.push-back out (Span.init from (Array.length text)))))))
+  ; Bar `bar` of a text: it goes around. An empty text gives a bar without steps.
+  (sig read-bar (Fn [(Ref (Array Byte)) Int] Tree))
+  (defn read-bar [text bar]
+    (let [all (bars text) n (Array.length &all)]
+      (if (= n 0) (read text 0 (Array.length text))
+        (let [s @(Array.nth &all (Int.wrap bar n))] (read text @(Span.from &s) @(Span.to &s))))))
+  ; What is wrong in a text, in its first bad bar. Empty when nothing is.
+  (sig error-in (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn error-in [text]
+    (let [all (bars text) wrong (the (Array Byte) [])]
+      (do (for [i 0 (Array.length &all)]
+            (when (= (Array.length &wrong) 0)
+              (let [s @(Array.nth &all i) t (read text @(Span.from &s) @(Span.to &s))] (set! wrong @(Tree.wrong &t)))))
+          wrong)))
+
+  ; --- asking ----------------------------------------------------------------
+
+  (sig step-of (Fn [(Ref Tree) Int] Step))
+  (defn step-of [t i] @(Array.nth (Tree.steps t) i))
+  (sig parts-of (Fn [(Ref Tree) Int] (Array Int)))
+  (defn parts-of [t i]
+    (let [out [] k (let [s (step-of t i)] @(Step.first &s))]
+      (do (while (>= k 0) (let [s (step-of t k)] (do (set! out (Array.push-back out k)) (set! k @(Step.next &s))))) out)))
+  (sig word-of (Fn [(Ref Tree) Int] (Array Byte)))
+  (defn word-of [t i] (let [s (step-of t i)] (String.slice (Tree.text t) @(Step.from &s) @(Step.body &s))))
+  ; A word that is no note: ~, or a _ with nothing before it.
+  (sig is-rest (Fn [(Ref Tree) Int] Bool))
+  (defn is-rest [t i]
+    (let [s (step-of t i) c (byte-at (Tree.text t) @(Step.from &s))]
+      (all (is-word &s) (= (- @(Step.body &s) @(Step.from &s)) 1) (or (= c \~) (= c \_)))))
+  ; Does nothing sound in it, in any round?
+  (sig is-silent (Fn [(Ref Tree) Int] Bool))
+  (defn is-silent [t i]
+    (if (let [s (step-of t i)] (is-word &s)) (is-rest t i) (Array.all &(parts-of t i) (fn [k] (is-silent t @k)))))
+
+  (deftype Walk [out (Ptr Sounds.List) left Int])
+  (sig walk! (Fn [(Ref Tree) Int Float64 Float64 Int Float64 (Ref Walk)] Unit))
+  (defn walk! [t i begin end round group w]
+    (let [s (step-of t i)]
+      (match-ref (Step.sort &s)
+        (Sort.Word) ()
+        (Sort.Stack) (foreach [k &(parts-of t i)] (walk! t @k begin end round group w))
+        (Sort.Turns)
+        (let [parts (parts-of t i) n (Array.length &parts)]
+          (when (> n 0) (walk-step! t @(Array.nth &parts (Int.wrap round n)) begin end (/ round n) group w)))
+        (Sort.Row)
+        (let [parts (parts-of t i) total (Array.reduce &parts 0.0 (fn [sum k] (let [s (step-of t @k)] (+ sum @(Step.weight &s))))) at 0.0 span (- end begin)]
+          (when (> total 0.0)
+            (foreach [k &parts]
+              (let [width (let [s (step-of t @k)] (/ @(Step.weight &s) total))]
+                (do (walk-step! t @k (+ begin (* at span)) (+ begin (* (+ at width) span)) round group w)
+                    (set! at (+ at width))))))))))
+  (sig walk-step! (Fn [(Ref Tree) Int Float64 Float64 Int Float64 (Ref Walk)] Unit))
+  (defn walk-step! [t i begin end round group w]
+    (unless (is-rest t i)
+      (let [s (step-of t i) over @(Step.over &s) hits @(Step.hits &s) n (if (> over 0) over @(Step.times &s))
+            width (/ (- end begin) (cast Float64 n)) chance (- 1.0 @(Step.miss &s)) k 0]
+        (while (and (< k n) (> @(Walk.left w) 0))
+          (let [from (+ begin (* (cast Float64 k) width)) to (+ begin (* (cast Float64 (+ k 1)) width))
+                ; Bjorklund's spread, as the line that rises `hits` over `over` steps.
+                hit (or (= over 0) (< (mod (* (mod (+ k @(Step.turn &s)) (Int.max over 1)) hits) (Int.max over 1)) hits))]
+            (do (Walk.set-left! w (- @(Walk.left w) 1))
+                (when hit
+                  (if (is-word &s) (Sounds.push! @(Walk.out w) (Sound.init from to i chance group))
+                    (walk! t i from to round (* group chance) w)))
+                (set! k (+ k 1))))))))
+  ; What sounds in the bar when it comes by for the `round`th time, from 0, in order of begin.
+  (sig sounds (Fn [(Ref Tree) Int] (Array Sound)))
+  (defn sounds [t round]
+    (let [list (Sounds.make 32) w (Walk.init list MOST) _ (do (walk! t 0 0.0 1.0 round 1.0 &w) 0) out []]
+      (do (for [i 0 (Sounds.length list)] (set! out (Array.push-back out (Sounds.at list i))))
+          (Sounds.free list)
+          (Array.sort &out (fn [a b] (< @(Sound.begin a) @(Sound.begin b)))))))
+
+  (sig common (Fn [Int Int] Int))
+  (defn common [a b] (let [x a y b] (do (while (> y 0) (let [z (mod x y)] (do (set! x y) (set! y z)))) x)))
+  ; After how many rounds it is the same again. 0: never, as a whole group plays by chance, or only after more than 64.
+  (sig period (Fn [(Ref Tree) Int] Int))
+  (defn period [t i]
+    (let [s (step-of t i) parts (parts-of t i) all 1]
+      (if (is-word &s) 1
+        (do (foreach [k &parts]
+              (let [part (step-of t @k) n (if (and (> @(Step.miss &part) 0.0) (not (is-word &part))) 0 (period t @k))]
+                (set! all (if (or (= n 0) (= all 0)) 0 (* all (/ n (common all n)))))))
+            (match-ref (Step.sort &s) (Sort.Turns) (set! all (* all (Array.length &parts))) _ ())
+            (if (or (< all 1) (> all 64)) 0 all)))))
+
+  ; Which of n bars plays when bar `bar` of a phrase comes by for the `round`th time, and the round of that one.
+  (deftype Turn [bar Int round Int])
+  (sig turn (Fn [Int Int Int] Turn))
+  (defn turn [n bar round] (Turn.init (mod bar n) (+ round (/ bar n)))))

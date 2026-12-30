@@ -1,0 +1,82 @@
+; The door of the screen: what GDScript can call. See slarp/godot/brug.slarp, and
+; modules/werkplaats/scherm.gd for how it is used.
+(include "../../godot/brug.slarp")
+(include "scherm.slarp")
+
+(defmodule Door
+  (use Screen)
+  (sig draw-names (Fn [(Ref Screen)] (Ptr Byte)))
+  (defn draw-names [s] (Sheet.kinds))
+  (sig row-names (Fn [(Ref Screen)] (Ptr Byte)))
+  (defn row-names [s] (Sheet.Row.names))
+  (sig colour-names (Fn [(Ref Screen)] (Ptr Byte)))
+  (defn colour-names [s] (Colour.names))
+  (sig key-names (Fn [(Ref Screen)] (Ptr Byte)))
+  (defn key-names [s] (Workshop.key-names))
+  (sig letters! (Fn [(Ref Screen) Int (Ptr Float64) Int] Bool))
+  (defn letters! [s font row n] (do (of! s dirty true) (Letters.tell! (Sheet.Sheet.widths (Screen.sheet s)) font row n)))
+  (sig rows (Fn [(Ref Screen)] (Ptr Basis.Numbers.List)))
+  (defn rows [s] @(Sheet.Sheet.rows (Screen.sheet s)))
+  (sig words (Fn [(Ref Screen)] (Ptr Basis.Bytes.List)))
+  (defn words [s] @(Sheet.Sheet.block (Screen.sheet s)))
+  ; The text of what `next_ask` or `next_wish` found.
+  (sig letter (Fn [(Ref Screen)] (Ptr Basis.Bytes.List)))
+  (defn letter [s]
+    (let [l @(Screen.post s)] (do (Basis.Bytes.clear! l) (foreach [c (Screen.letter s)] (Basis.Bytes.push! l @c)) l)))
+  ; On a Mac a command begins with another key, and the help says which.
+  (sig mac! (Fn [(Ref Screen) Bool] Unit))
+  (defn mac! [s yes] (do (of! s mac yes) (of! s dirty true)))
+  ; Something to say, `bad` when it went wrong.
+  (sig say! (Fn [(Ref Screen) (Ptr Byte) Int Bool] Unit))
+  (defn say! [s bytes n bad] (tell! s (Letters.clean &(Array.append-raw (the (Array Byte) []) bytes n) false 2000) bad))
+  ; Whole numbers as Godot passes them.
+  (sig ids-from (Fn [(Ptr Float64) Int] (Array Int)))
+  (defn ids-from [p n] (Array.map &(Array.range 0 n) (fn [i] (cast Int (Pointer.get p @i)))))
+  (sig choose! (Fn [(Ref Screen) (Ptr Float64) Int] Unit))
+  (defn choose! [s p n] (do (when (> n 0) (of! s range-from (cast Int (Pointer.get p 0)))) (pick-all! s (ids-from p n) false)))
+  (sig menu! (Fn [(Ref Screen) (Ptr Float64) Int Float64 Float64] Unit))
+  (defn menu! [s p n x y] (Workshop.menu-of! s (ids-from p n) x y))
+  ; The world has other handles now.
+  (sig mode! (Fn [(Ref Screen) Int] Unit))
+  (defn mode! [s mode] (do (of! s mode mode) (of! s dirty true)))
+  (sig chosen (Fn [(Ref Screen)] Int))
+  (defn chosen [s] (of s chosen)))
+
+(Brug.class SlarpWorkshopScreen Screen.Screen Screen.create Screen.destroy
+  ; once
+  (draw_names Door.draw-names [] Text)
+  (row_names Door.row-names [] Text)
+  (colour_names Door.colour-names [] Text)
+  (key_names Door.key-names [] Text)
+  (letters Door.letters! [Int Floats] Bool)
+  (mac Door.mac! [Bool] Unit)
+  (offer Workshop.offer! [Bytes] Bool)
+  (open Workshop.open! [Bytes] Unit)
+  ; what somebody does, in pixels
+  (size Workshop.size! [Float64 Float64] Unit)
+  (point Workshop.point! [Float64 Float64] Unit)
+  (press Workshop.press! [Float64 Float64 Int] Bool)
+  (press_right Workshop.press-right! [Float64 Float64] Bool)
+  (release Workshop.release! [Float64 Float64] Unit)
+  (wheel Workshop.wheel! [Float64 Float64 Float64] Bool)
+  (key Workshop.key! [Int Int] Bool)
+  (type Workshop.type! [Bytes] Bool)
+  (tick Workshop.tick! [Float64] Bool)
+  (on_panel Workshop.on-panel [] Bool)
+  (typing Workshop.is-typing [] Bool)
+  (choose Door.choose! [Floats] Unit)
+  (menu Door.menu! [Floats Float64 Float64] Unit)
+  (mode Door.mode! [Int] Unit)
+  (chosen Door.chosen [] Int)
+  (about Workshop.about! [Bytes] Bool)
+  (say Door.say! [Bytes Bool] Unit)
+  ; what there is to draw
+  (rows Door.rows [] Floats)
+  (words Door.words [] Bytes)
+  ; to the document and back
+  (next_ask Workshop.ask-next! [] Int)
+  (next_wish Workshop.wish-next! [] Bool)
+  (letter Door.letter [] Bytes)
+  (answer Workshop.answer! [Int Bytes] Bool)
+  (news Workshop.news-of! [Bytes] Bool)
+  (people Workshop.people! [Bytes] Bool))

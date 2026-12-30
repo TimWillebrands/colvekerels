@@ -261,7 +261,7 @@ func _clear() -> void:
 
 ## In the editor its first line hangs there, to put it in its place.
 func _preview() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree():
+	if not Kit.is_edited() or not is_inside_tree():
 		return
 	if not caption or lines.is_empty():
 		_clear()

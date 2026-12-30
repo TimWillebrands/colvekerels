@@ -3,7 +3,7 @@ extends "res://core/module.gd"
 ## built far above the real one: a boggy Veld with a firm Plein, a firm road,
 ## a road that is not firm, and a stream with water in it.
 ##
-##   godot --headless --path . -- --solo --ruleset=speelgoed --with=veennevel:res://tests/veennevel_module.gd
+##   godot --headless --path . -- --solo --ruleset=res://tests/toetsbank.tscn --with=veennevel:res://tests/veennevel_module.gd
 ##
 ## The mist must lie where a kolver sinks in and nowhere a kolver walks firm:
 ## not on the square, not on the firm road, not over open water, not in the

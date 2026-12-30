@@ -22,6 +22,7 @@ func steamInitEx(app_id: int, _embed: bool) -> Dictionary:
 func run_callbacks() -> void: pass
 func initRelayNetworkAccess() -> void: pass
 func getSteamID() -> int: return ME
+func getPersonaName() -> String: return "Kees"
 func createLobby(kind: int, most: int) -> void: calls.append("create %d %d" % [kind, most])
 func joinLobby(lobby: int) -> void: calls.append("join %d" % lobby)
 func leaveLobby(lobby: int) -> void: calls.append("leave %d" % lobby)

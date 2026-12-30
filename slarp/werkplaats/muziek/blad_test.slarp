@@ -1,0 +1,181 @@
+; The music sheet, driven as the shell drives it: a track, the pointer and keys go in, and
+; requests and wishes come out.
+(include "doen.slarp")
+(include "spelen.slarp")
+(use Score)
+
+(defn t [s] (String.from-cstr s))
+; A track of two acts in the JSON of `look`: a line with notes, one with a pattern, a drum, a
+; part of the other act, a phrase that both acts use, and an ending.
+(defn track [notes]
+  (str "{\"ok\":true,\"rev\":7,\"thing\":{\"id\":1,\"name\":\"proef\",\"kind\":\"track\",\"keys\":{\"title\":\"Proef\"},\"parts\":["
+    "{\"id\":2,\"name\":\"Een\",\"kind\":\"act\",\"keys\":{\"key\":\"C\",\"force_low\":0.2,\"force_high\":0.9,\"madness_low\":0.1,\"madness_high\":0.4,\"madness_build\":0.3,\"build_from\":0.25},\"parts\":["
+      "{\"id\":3,\"name\":\"A\",\"kind\":\"phrase\",\"keys\":{\"bars\":2,\"chords\":[\"I\",\"V\"]},\"parts\":["
+        "{\"id\":4,\"name\":\"wijs\",\"kind\":\"line\",\"keys\":{\"notes\":" notes "},\"parts\":[]},"
+        "{\"id\":5,\"name\":\"loop\",\"kind\":\"line\",\"keys\":{\"notes\":[\"1*4\",\"<5 6>\"]},\"parts\":[]}]},"
+      "{\"id\":6,\"kind\":\"use\",\"keys\":{\"phrase\":\"rust\",\"role\":\"rest\"},\"parts\":[]}]},"
+    "{\"id\":7,\"name\":\"Twee\",\"kind\":\"act\",\"keys\":{\"key\":\"D\"},\"parts\":[{\"id\":8,\"name\":\"B\",\"kind\":\"phrase\",\"keys\":{\"bars\":1},\"parts\":[]},"
+      "{\"id\":9,\"kind\":\"use\",\"keys\":{\"phrase\":\"rust\",\"role\":\"rest\"},\"parts\":[]}]},"
+    "{\"id\":10,\"name\":\"rust\",\"kind\":\"phrase\",\"keys\":{\"bars\":3,\"chords\":[\"I\"]},\"parts\":[]},"
+    "{\"id\":11,\"name\":\"goed\",\"kind\":\"phrase\",\"keys\":{\"bars\":1,\"role\":\"won\"},\"parts\":[]},"
+    "{\"id\":12,\"name\":\"fluit\",\"kind\":\"part\",\"keys\":{\"instrument\":\"blokfluit\",\"line\":\"wijs\",\"acts\":[1]},\"parts\":[]},"
+    "{\"id\":13,\"name\":\"harp\",\"kind\":\"part\",\"keys\":{\"instrument\":\"harp\",\"line\":\"loop\",\"acts\":[1]},\"parts\":[]},"
+    "{\"id\":14,\"name\":\"trom\",\"kind\":\"part\",\"keys\":{\"instrument\":\"trom\",\"kind\":\"slag\",\"patterns\":[\"x ~ x ~\"],\"acts\":[2]},\"parts\":[]}]}}"))
+(defn plain [] (track &(t "[\"1 2 3 4\",\"5 _ _ _\"]")))
+(defn ready []
+  (let [s (fresh)]
+    (do (for [f 0 Letters.FONTS] (for [c 32 0x2200] (Array.aset! (Sheet.Sheet.widths (Score.sheet &s)) (+ (* f Letters.CODES) c) 0.45)))
+        (Sheetwork.size! &s 300.0 44.0 930.0 848.0 900.0) (Sheetwork.load! &s &(plain)) (Sheetwork.tick! &s 0.0) (Sheetwork.choose! &s 12) (Sheetwork.tick! &s 0.1) s)))
+
+(sig spot (Fn [(Ref Score) Int Int Int] Sheet.Spot))
+(defn spot [s what a b]
+  (let [out (Sheet.Spot.init 0 0 0 -50.0 -50.0 0.0 0.0 false)]
+    (do (Layout.fresh! s) (foreach [q (Sheet.Sheet.spots (Score.sheet s))] (when (and (= @(Sheet.Spot.what q) what) (and (= @(Sheet.Spot.a q) a) (= @(Sheet.Spot.b q) b))) (set! out @q))) out)))
+(sig drag! (Fn [(Ref Score) Int Int Int Float64 Float64] Unit))
+(defn drag! [s what a b dx dy]
+  (let [q (spot s what a b) x (+ @(Sheet.Spot.x &q) 3.0) y (+ @(Sheet.Spot.y &q) (* 0.5 @(Sheet.Spot.h &q)))]
+    (do (Sheetwork.press! s x y 0) (Sheetwork.point! s (+ x dx) (+ y dy)) (Sheetwork.release! s (+ x dx) (+ y dy)))))
+(sig click! (Fn [(Ref Score) Int Int Int] Unit))
+(defn click! [s what a b] (drag! s what a b 0.0 0.0))
+; All that waits to go out, requests or wishes, and then nothing does.
+(sig asked! (Fn [(Ref Score)] (Array Byte)))
+(defn asked! [s] (let [all (Array.map (Score.out s) (fn [l] @(Letter.text l)))] (do (Keep.store! (Score.out s) []) (String.join &all "\n"))))
+(sig wished! (Fn [(Ref Score)] (Array Byte)))
+(defn wished! [s] (let [all @(Score.wishes s)] (do (Keep.store! (Score.wishes s) []) (String.join &all "\n"))))
+(sig has (Fn [(Ref (Array Byte)) (Ptr Byte)] Bool))
+(defn has [all words] (>= (String.find all &(t words) 0) 0))
+(sig shows (Fn [(Ref Score) (Ptr Byte)] Bool))
+(defn shows [s words]
+  (do (Layout.fresh! s) (let [l @(Sheet.Sheet.block (Score.sheet s))] (has &(Array.append-raw (the (Array Byte) []) (Basis.Bytes.data l) (Basis.Bytes.length l)) words))))
+(sig beat (Fn [(Ref Score)] Float64))
+(defn beat [s] (/ (of s bar-wide) 4.0))
+(sig told! (Fn [(Ref Score) (Ptr Byte)] Unit))
+(defn told! [s answer] (Sheetwork.answer! s (of s number) &(t answer)))
+
+; --- reading -----------------------------------------------------------------
+
+(defn test-a-track-is-read []
+  (let [k (Track.read &(plain))]
+    (Basis.all (= (Track.act-count &k) 2) (= (Array.length (Track.Track.acts &k)) 3) (Track.ending? &k 2) (= (Array.length (Track.Track.players &k)) 3)
+      ; The phrase of the track is in both acts, with one id.
+      (= @(Track.Verse.id (Array.nth (Track.Act.verses (Array.nth (Track.Track.acts &k) 0)) 1)) 10) (= @(Track.Verse.id (Array.nth (Track.Act.verses (Array.nth (Track.Track.acts &k) 1)) 1)) 10))))
+(defn test-what-is-no-track-is-refused []
+  (let [s (ready)] (Basis.all (not (Sheetwork.load! &s &(t "{\"ok\":true,\"rev\":1,\"thing\":{\"id\":1,\"name\":\"x\",\"kind\":\"place\",\"keys\":{},\"parts\":[]}}"))) (not (Sheetwork.load! &s &(t "{\"ok\":false,\"why\":\"no\"}"))) (any? &s))))
+; The four axes are those of the conductor's own session.
+(defn test-axes-are-those-of-the-conductor []
+  (let [k (Track.read &(plain)) good true]
+    (do (for [i 0 60]
+          (let [progress (/ (cast Float64 (mod i 10)) 20.0) pressure (/ (cast Float64 (mod (* i 7) 11)) 10.0) rest (if (= (mod i 3) 0) 0.2 0.7) made (Sessie.create) state (Pointer.get made 0) p &state mine (Track.axes &k 0 progress pressure rest)]
+            (do (Sessie.add-act p 4i32 100.0 0.0 0.0 0.25 0.2 0.9 0.1 0.4 0.3) (Sessie.add-act p 4i32 100.0 0.0 0.0 0.6 0.2 0.8 0.0 0.3 0.0)
+                (Sessie.add-phrase p 0i32 0i32 0i32 2i32 0.0 1.0) (Sessie.add-phrase p 1i32 0i32 1i32 2i32 0.0 1.0) (Sessie.play p progress 1i32 4i32 false) (Sessie.bar p progress pressure rest -1.0 -1.0)
+                (for [a 0 4] (when (> (Basis.abs (- @(Array.nth &mine a) (Sessie.axis p (cast Int32 a)))) 0.000001) (set! good false)))
+                (do (Pointer.set! made 0 state) (Sessie.destroy made)))))
+        good)))
+(defn test-a-session-begins-at-any-phrase []
+  (let [made (Sessie.create) state (Pointer.get made 0) p &state]
+    (do (Sessie.add-act p 4i32 100.0 0.0 0.0 0.6 0.2 0.8 0.0 0.3 0.0)
+        (for [i 0 3] (Sessie.add-phrase p 0i32 0i32 (cast Int32 i) 2i32 0.0 1.0)) (Sessie.play p 0.0 1i32 9i32 false)
+        (let [no (Spelen.jump! p 3) yes (Spelen.jump! p 1) a (Sessie.bar p 0.0 0.5 0.0 -1.0 -1.0) b (Sessie.bar p 0.0 0.5 0.0 -1.0 -1.0) c (Sessie.bar p 0.0 0.5 0.0 -1.0 -1.0) rounds (Spelen.rounds p 1)]
+          (do (do (Pointer.set! made 0 state) (Sessie.destroy made)) (Basis.all (not no) yes (= a 1i32) (= b 1i32) (= c 2i32) (= rounds 0)))))))
+
+; --- the look ----------------------------------------------------------------
+
+(defn test-only-what-plays-has-a-row []
+  (let [s (ready)] (Basis.all (= (Array.length (Score.rows &s)) 2) (= (Array.length (Score.others &s)) 1) (shows &s "1 part does not play here") (shows &s "Line wijs"))))
+(defn test-a-pattern-is-one-word [] (let [s (ready)] (do (Sheetwork.choose! &s 13) (shows &s "1*4"))))
+(defn test-a-line-opens-the-part-that-plays-it [] (let [s (ready)] (do (Sheetwork.choose! &s 5) (= (of &s part) 13))))
+(defn test-a-shared-phrase-stays-in-this-act []
+  (let [s (ready)] (do (Sheetwork.choose! &s 7) (Sheetwork.choose! &s 10) (let [there (of &s act)] (do (Sheetwork.choose! &s 3) (Sheetwork.choose! &s 10) (and (= there 1) (= (of &s act) 0)))))))
+; The highest note of the second part.
+(sig highest (Fn [(Ref Score)] Int))
+(defn highest [s] (do (rows! s) @(Row.high (Array.nth (Score.rows s) 1))))
+(defn test-the-second-round-has-other-notes []
+  (let [s (ready)] (do (Sheetwork.choose! &s 13) (Layout.fresh! &s) (let [first (highest &s)] (do (click! &s ROUND 0 0) (/= first (highest &s)))))))
+
+; Scrolled away, a note lies under the names of the parts: there it can be neither seen nor pressed.
+(defn test-nothing-lies-over-the-names []
+  (let [s (ready) q (spot &s GRID 0 0) x (+ @(Sheet.Spot.x &q) 300.0) y (+ @(Sheet.Spot.y &q) 20.0) good true]
+    (do (for [i 0 4] (do (Sheetwork.wheel! &s x y -3.0 2) ())) (for [i 0 3] (do (Sheetwork.wheel! &s x y 1.5 1) ())) (Layout.fresh! &s)
+        (foreach [k (Sheet.Sheet.spots (Score.sheet &s))]
+          (when (and (any? &s) (in? @(Sheet.Spot.what k) &[NOTE NOTE-END TEXT GRID BAR CHORD])) (when (< @(Sheet.Spot.x k) (- (of &s left) 0.001)) (set! good false))))
+        (and good (> (of &s sx) 10.0)))))
+
+; --- the pointer -------------------------------------------------------------
+
+(defn test-a-drag-changes-one-bar []
+  (let [s (ready)] (do (asked! &s) (drag! &s NOTE 0 0 0.0 (* -2.0 Layout.LANE)) (String.= &(asked! &s) &(t "{\"do\":\"change\",\"on\":7,\"ops\":[{\"op\":\"set\",\"at\":4,\"key\":\"notes\",\"value\":[\"2 2 3 4\",\"5 _ _ _\"]}]}")))))
+(defn test-a-press-that-does-not-move-changes-nothing []
+  (let [s (ready)] (do (asked! &s) (drag! &s NOTE 0 0 2.0 0.0) (and (= (Array.length &(asked! &s)) 0) (= (of &s note-bar) 0)))))
+(defn test-delete-takes-the-chosen-note []
+  (let [s (ready)] (do (asked! &s) (click! &s NOTE 0 1) (Sheetwork.key! &s Sheetwork.DELETE 0) (has &(asked! &s) "\"1 ~ 3 4\""))))
+(defn test-a-second-delete-takes-nothing []
+  (let [s (ready)] (do (click! &s NOTE 0 1) (Sheetwork.key! &s Sheetwork.DELETE 0) (asked! &s) (and (Sheetwork.key! &s Sheetwork.DELETE 0) (= (Array.length &(asked! &s)) 0)))))
+(defn test-an-end-makes-a-note-shorter []
+  (let [s (ready)] (do (asked! &s) (drag! &s NOTE-END 1 0 (* -2.0 (beat &s)) 0.0) (has &(asked! &s) "\"5@2 ~@2\""))))
+(defn test-what-a-pattern-makes-is-refused-with-what-works []
+  (let [s (ready)] (do (Sheetwork.choose! &s 13) (asked! &s) (wished! &s) (drag! &s NOTE 0 1 (beat &s) 0.0) (and (= (Array.length &(asked! &s)) 0) (has &(wished! &s) "Choose Write bar out")))))
+(defn test-a-pattern-can-be-written-out []
+  (let [s (ready)] (do (Sheetwork.choose! &s 13) (click! &s NOTE 0 1) (asked! &s) (click! &s WRITE-OUT 1 0) (has &(asked! &s) "\"1 1 1 1\""))))
+(defn test-escape-lets-a-drag-go []
+  (let [s (ready) q (spot &s NOTE 0 0)]
+    (do (asked! &s) (Sheetwork.press! &s (+ @(Sheet.Spot.x &q) 3.0) (+ @(Sheet.Spot.y &q) 3.0) 0) (Sheetwork.point! &s 700.0 300.0) (Sheetwork.key! &s Sheetwork.ESCAPE 0) (Sheetwork.release! &s 700.0 300.0) (= (Array.length &(asked! &s)) 0))))
+
+; --- typing ------------------------------------------------------------------
+
+(sig retyped! (Fn [(Ref Score) Int Int (Ptr Byte)] Unit))
+(defn retyped! [s what a words] (do (click! s what a 0) (Sheetwork.key! s Sheetwork.A 2) (Sheetwork.type! s &(t words)) (Sheetwork.key! s Sheetwork.ENTER 0) ()))
+(defn test-a-chord-can-be-typed [] (let [s (ready)] (do (asked! &s) (retyped! &s CHORD 1 "IV V7") (has &(asked! &s) "\"at\":3,\"key\":\"chords\",\"value\":[\"I\",\"IV V7\"]"))))
+(defn test-a-broken-text-stays-with-why []
+  (let [s (ready)]
+    (do (asked! &s) (wished! &s) (retyped! &s TEXT 0 "1 [2") (let [one (has &(wished! &s) "refuse")] (do (Sheetwork.key! &s Sheetwork.ESCAPE 0) (retyped! &s TEXT 0 "1 | 2")
+        (Basis.all one (has &(wished! &s) "One bar at a time") (Sheetwork.typing? &s) (= (Array.length &(asked! &s)) 0)))))))
+; The text of a bar can come from anybody. Whatever is in it, the sheet stands.
+(defn test-any-text-can-be-shown []
+  (let [good true]
+    (do (foreach [w &[(t "[[[[") (t "]") (t "1*999999999") (t "x(999999,3)") (t "x(3,0)") (t "<") (t "<>") (t "1@1e308") (t "\\u0000") (t "1/0") (t "") (t "~~~|||") (t "99999999999999999999") (t "\\\"}]") (t "1?-5") (t "[1 2,3 4]@0.0001")]]
+          (let [s (ready) text (track &(str "[\"" w "\",\"" w " " w "\"]"))]
+            (do (unless (Sheetwork.load! &s &text) (set! good false)) (Sheetwork.tick! &s 1.0) (click! &s TEXT 0 0) (Sheetwork.key! &s Sheetwork.ENTER 0) (Sheetwork.key! &s Sheetwork.ESCAPE 0) (Sheetwork.tick! &s 2.0) (drag! &s GRID 0 0 40.0 0.0) (Sheetwork.tick! &s 3.0))))
+        good)))
+(defn test-a-name-is-no-more-than-a-name []
+  (Basis.all (String.is &(Sheetwork.ref &(t "blok_fluit")) "blok_fluit") (String.is &(Sheetwork.ref &(t "a)(b")) "\"a)(b\"") (String.is &(Sheetwork.ref &(t "a\" x")) "\"a\\\" x\"")))
+
+; --- bars and parts ----------------------------------------------------------
+
+(defn test-a-bar-comes-in-with-all-that-goes-along []
+  (let [s (ready)]
+    (do (asked! &s) (click! &s BAR 0 0) (click! &s ADD-BAR 0 0)
+        (let [all (asked! &s)] (Basis.all (has &all "\"key\":\"bars\",\"value\":3") (has &all "[\"I\",\"I\",\"V\"]") (has &all "[\"1 2 3 4\",\"~\",\"5 _ _ _\"]") (has &all "[\"1*4\",\"~\",\"<5 6>\"]"))))))
+(defn test-a-bar-goes []
+  (let [s (ready)] (do (asked! &s) (click! &s BAR 0 0) (click! &s DROP-BAR 0 0) (let [all (asked! &s)] (Basis.all (has &all "\"key\":\"bars\",\"value\":1") (has &all "[\"V\"]") (has &all "[\"5 _ _ _\"]"))))))
+(defn test-the-last-bar-stays []
+  (let [s (ready)] (do (asked! &s) (Sheetwork.bars! &s 0 1 false) (and (= (Array.length &(asked! &s)) 0) (has &(wished! &s) "at least one bar")))))
+
+; --- somebody else -----------------------------------------------------------
+
+; A list that was newer: the track comes in again, and the deed goes on top of what is there now.
+(defn test-a-deed-goes-out-again-on-top []
+  (let [s (ready)]
+    (do (drag! &s NOTE 0 0 0.0 (* -2.0 Layout.LANE)) (asked! &s) (wished! &s) (told! &s "{\"ok\":false,\"rev\":8,\"why\":\"op 1: this is newer than revision 7\"}")
+        (let [quiet (has &(wished! &s) "refuse")] (do (Sheetwork.load! &s &(track &(t "[\"1 2 3 4\",\"6 _ _ _\"]"))) (and (not quiet) (has &(asked! &s) "[\"2 2 3 4\",\"6 _ _ _\"]")))))))
+(defn test-the-same-bar-of-another-is-kept []
+  (let [s (ready)]
+    (do (drag! &s NOTE 0 0 0.0 (* -2.0 Layout.LANE)) (asked! &s) (told! &s "{\"ok\":false,\"rev\":8,\"why\":\"op 1: this is newer than revision 7\"}") (wished! &s)
+        (Sheetwork.load! &s &(track &(t "[\"7 7 7 7\",\"5 _ _ _\"]"))) (and (= (Array.length &(asked! &s)) 0) (has &(wished! &s) "Somebody else changed this bar")))))
+; While a note is held its line becomes another: letting go does not write over it.
+(defn test-a-drag-on-a-bar-that-went []
+  (let [s (ready) q (spot &s NOTE 0 0) x (+ @(Sheet.Spot.x &q) 3.0) y (+ @(Sheet.Spot.y &q) 3.0)]
+    (do (Sheetwork.press! &s x y 0) (asked! &s) (wished! &s) (Sheetwork.load! &s &(track &(t "[\"7 7 7 7\",\"5 _ _ _\"]"))) (Sheetwork.tick! &s 1.0) (Sheetwork.release! &s x (- y 20.0))
+        (and (= (Array.length &(asked! &s)) 0) (has &(wished! &s) "Somebody else changed this bar")))))
+(defn test-the-phrase-went-while-dragging []
+  (let [s (ready) q (spot &s NOTE 0 0) x (+ @(Sheet.Spot.x &q) 3.0) y (+ @(Sheet.Spot.y &q) 3.0)
+        less (t "{\"ok\":true,\"rev\":9,\"thing\":{\"id\":1,\"name\":\"proef\",\"kind\":\"track\",\"keys\":{},\"parts\":[]}}")]
+    (do (Sheetwork.press! &s x y 0) (Sheetwork.load! &s &less) (Sheetwork.tick! &s 1.0) (Sheetwork.point! &s x (- y 20.0)) (Sheetwork.release! &s x (- y 20.0)) (Sheetwork.tick! &s 2.0) (not (any? &s)))))
+
+; --- what is only for this person --------------------------------------------
+
+(defn test-solo-silences-the-others []
+  (let [s (ready)] (do (wished! &s) (click! &s SOLO 1 0) (has &(wished! &s) "{\"wish\":\"silent\",\"parts\":[12,14]}"))))
+(defn test-play-begins-at-the-chosen-bar []
+  (let [s (ready)] (do (click! &s BAR 1 0) (wished! &s) (Sheetwork.key! &s Sheetwork.SPACE 0) (has &(wished! &s) "{\"wish\":\"play\",\"act\":2,\"phrase\":3,\"bar\":1}"))))
+(defn test-an-area-for-a-note []
+  (let [s (ready)] (do (click! &s BAR 1 0) (wished! &s) (click! &s LEAVE-NOTE 0 0) (has &(wished! &s) "{\"wish\":\"area\",\"bars\":[2,2],\"parts\":[12]}"))))

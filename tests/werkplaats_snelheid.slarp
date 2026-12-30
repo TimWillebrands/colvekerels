@@ -1,0 +1,26 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; How long the workshop takes for one request in a level of 2,000 things.
+(include "std.slarp")
+(include "unix.slarp")
+(include "../slarp/werkplaats/oefenwereld.slarp")
+(use Lezer Document)
+
+(defn big [n]
+  (let [s (str "(level groot (place (map \"Land\"\n")]
+    (do (for [i 0 n] (more! s "      (heuvel" (if (= (mod i 2) 0) (str " \"Heuvel " i "\"") (str "")) "  at [" i ".5 0 -" i "]  radius 12.5  height 1.7)   ; number " i "\n")) (more! s ")))\n") s)))
+(defmacro timed [d name n times request]
+  `(let [least 1000000000 all 0 last (str "")]
+     (do (for [%n 0 %times] (let [text %request start (Unix.now) answer (ask! %d "tim" &text) took (- (Unix.now) start)] (do (set! least (Int.min least took)) (set! all (+ all took)) (set! last answer))))
+         (String.print &(str %name ": " (/ all %times) " us on average, " least " us at best, " (Array.length &last) " bytes " (if (is-ok last) "" "REFUSED") "\n")))))
+(defn main []
+  (let [d (world) start (Unix.now)]
+    (do (set! d (loaded d "groot" &(big 2000)))
+        (String.print &(str "load: " (- (Unix.now) start) " us, " (Array.length &(page &d "groot")) " bytes, " (count (sheet-at &d (find-file &d &(str "groot")))) " things\n"))
+        (timed d "set" n 200 (str "{'do':'change','ops':[{'op':'set','at':'groot:place/Land/Heuvel 1000','key':'radius','value':" (+ 20 (mod n 9)) "}]}"))
+        (timed d "add" n 50 (str "{'do':'change','ops':[{'op':'add','in':'groot:place/Land','index':1000,'text':'(heuvel)'}]}"))
+        (timed d "undo" n 50 (str "{'do':'undo'}"))
+        (timed d "look at all" n 20 (str "{'do':'look','at':'groot'}"))
+        (timed d "look" n 20 (str "{'do':'look'}"))
+        (timed d "made" n 20 (str "{'do':'made','at':'groot'}"))
+        0)))

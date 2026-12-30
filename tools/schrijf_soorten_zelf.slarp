@@ -1,0 +1,58 @@
+; The kinds that no export describes. tools/schrijf_soorten.slarp puts them in
+; wereld/soorten.slarp as they stand here, so change them here.
+;
+; `named` says which property of Godot the name of a thing goes to, `prop` that a
+; number has another name there.
+
+(kind map  group map  node "Node3D"
+  help "A folder: nothing of its own, but what is in it moves along.")
+
+(kind punt  group merk  node "Marker3D"
+  help "A place without a meaning of its own.")
+
+(kind lijn  group merk  node "Path3D"  line true
+  help "A line for others to follow, such as a row of things.")
+
+(kind knoop  group map  node "Node"
+  help "A folder without a place.")
+
+(kind lichaam  group bouw  node "StaticBody3D"
+  help "Something solid that nobody sees. Its shapes are the parts of it.")
+
+(kind vorm  group bouw  node "CollisionShape3D"
+  help "A shape of the body around it: a box with a size, or the hull around points."
+  (list size    of number  unit "m"  help "Of a box, along x, y and z.")
+  (list points  of row     unit "m"  help "Or the points x y z that it is stretched around."))
+
+(kind opschrift  group merk  node "Label3D"
+  help "Words in the world, in the letters of the game. A bordje does the same with fewer numbers."
+  (text   text)
+  (ref    font              to letter  default opschrift)
+  (number font_size         default 32     from 1      to 256   step 1)
+  (number pixel_size        default 0.007  from 0.001  to 0.05  step 0.001  unit "m"  help "The size of a letter's pixel.")
+  (number outline_size      default 6      from 0      to 64    step 1)
+  (list   modulate          of number  unit "colour"  default [0.957 0.925 0.839])
+  (list   outline_modulate  of number  unit "colour"  default [0.169 0.129 0.094])
+  (choice billboard         of [disabled enabled fixed_y]  default fixed_y  help "How it turns to whoever looks.")
+  (choice alpha_cut         of [disabled discard opaque_prepass hash]  default discard))
+
+; Its first four numbers are exports of the script, and the rest is of the light itself.
+(kind vuurlicht  group licht  shell "res://sfeer/vuurlicht.gd"  node "OmniLight3D"
+  help "The light of a fire: a lantern, a torch, a hearth behind a window. It wavers as a flame does."
+  (number flicker                     default 0.3    from 0.0  to 1.0    step 0.01   help "The share of its energy the light loses when the flame ducks.")
+  (number speed                       default 6.0    from 0.1  to 20.0   step 0.1    help "How fast the flame moves.")
+  (number sway                        default 0.035  from 0.0  to 0.2    step 0.005  unit "m"  help "How far the light wanders around its place.")
+  (number sway_within                 default 22.0   from 0.0  to 100.0  step 1.0    unit "m"  help "From the camera within which it wanders.")
+  (list   light_color                 of number  unit "colour"  default [1 0.7216 0.2902])
+  (number light_energy                default 1.0    from 0.0  to 16.0   step 0.01)
+  (number light_size                  default 0.12   from 0.0  to 1.0    step 0.01   unit "m")
+  (number light_volumetric_fog_energy default 2.0    from 0.0  to 16.0   step 0.01)
+  (number omni_range                  default 5.0    from 0.1  to 60.0   step 0.1    unit "m")
+  (number omni_attenuation            default 1.3    from 0.0  to 8.0    step 0.01)
+  (switch shadow_enabled              default false  help "Few lights throw shadows.")
+  (number shadow_bias                 default 0.1    from 0.0  to 1.0    step 0.01)
+  (number shadow_blur                 default 1.0    from 0.0  to 4.0    step 0.1)
+  (switch distance_fade_enabled       default true)
+  (number distance_fade_begin         default 45.0   from 0.0  to 400.0  step 1.0    unit "m")
+  (number distance_fade_shadow        default 50.0   from 0.0  to 400.0  step 1.0    unit "m")
+  (number distance_fade_length        default 15.0   from 0.0  to 400.0  step 1.0    unit "m"))
