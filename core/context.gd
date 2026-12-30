@@ -66,6 +66,15 @@ func service_names() -> Array:
 	return _services.keys()
 
 
+## The nodes of a group in the level, such as every `pad`; none without a level.
+func markers(group: StringName) -> Array[Node]:
+	var found: Array[Node] = []
+	var arena := service(&"arena")
+	if arena != null:
+		found.assign(arena.markers(group))
+	return found
+
+
 ## A bonus of a player, or of the team (owner 0), such as `loop.sprong`: 0.0 when
 ## nobody gave one. modules/waarden/waarden.gd holds them.
 func bonus(owner_id: int, key: StringName) -> float:

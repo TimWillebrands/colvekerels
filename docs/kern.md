@@ -145,6 +145,8 @@ change of its own, and then the feature. The seams there are:
 | A feature wants to | It uses | It does not |
 | --- | --- | --- |
 | ask or tell another module something | a service of `ctx`, or the bus | preload its script |
+| know what stands in the level | `ctx.markers` with the name of a group | look up "arena" |
+| tell a late player how things are | `ctx.net.on_joined`; it ends with the match | connect a signal |
 | give or read a bonus | `ctx.grant`, `ctx.bonus` and `ctx.bonuses`, with a key of its own such as `loop.sprong` | add a field to `waarden`, or look up "mods" itself |
 | let something rest between two uses | `core/beurten.gd`: so many at once, one back every so many seconds, with a bonus for each | count seconds itself |
 | do something with what is solid or rolls | `Brug.also` in its own door: more methods on `SlarpPhysics`, over the same world | add a method to the door of `natuur` |

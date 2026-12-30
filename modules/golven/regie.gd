@@ -119,6 +119,7 @@ func _module_setup() -> void:
 	ctx.bus.on(&"mob.died", _host_on_died)
 	ctx.bus.on(&"mob.leaked", _host_on_leaked)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
+	ctx.net.on_joined(_host_on_joined)
 	ctx.provide(&"waves", self)
 	_tell_numbers()
 	_tell_waves()
@@ -128,7 +129,6 @@ func _module_setup() -> void:
 func _module_start() -> void:
 	if not ctx.net.is_host():
 		return
-	ctx.net.peer_joined.connect(_host_on_joined)
 	if ctx.args.has("golven-difficulty"):
 		difficulty = float(str(ctx.args["golven-difficulty"]))
 	ctx.net.broadcast(&"waves:state", _core.state())
@@ -136,11 +136,6 @@ func _module_start() -> void:
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		request_next()
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
 
 
 # --- service ---------------------------------------------------------------
@@ -369,13 +364,8 @@ func _players() -> int:
 	return int(kolvers.kolver_count()) if kolvers != null and kolvers.has_method("kolver_count") else 1
 
 
-func _markers(group: StringName) -> Array:
-	var arena := ctx.service(&"arena")
-	return arena.markers(group) if arena != null and arena.has_method("markers") else []
-
-
 func _marker() -> Node:
-	var found := _markers(&"have")
+	var found := ctx.markers(&"have")
 	return found[0] if not found.is_empty() else null
 
 

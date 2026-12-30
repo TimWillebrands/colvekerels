@@ -850,10 +850,7 @@ func _announce_end(geest: Geest, how: int, by: int, source: StringName, pos: Vec
 
 ## What a spirit that got through carries off, as the level's Have tells; or null.
 func _prize() -> Node3D:
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return null
-	for have: Variant in arena.markers(&"have"):
+	for have in ctx.markers(&"have"):
 		if have is Have and (have as Have).taken != null:
 			var prize := (have as Have).taken.instantiate() as Node3D
 			if prize != null:
@@ -893,10 +890,7 @@ func _find_pads() -> void:
 			pad.curve_changed.disconnect(_on_pad_moved)
 	_pads.clear()
 	_pads_moved = true
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return
-	for node: Variant in arena.markers(&"pad"):
+	for node in ctx.markers(&"pad"):
 		if node is Pad:
 			_pads.append(node)
 	_pads.sort_custom(func(a: Pad, b: Pad) -> bool: return a.lane < b.lane)

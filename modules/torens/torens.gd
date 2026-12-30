@@ -625,7 +625,7 @@ func _spot(proto: TorenBasis, pos: Vector3, peer: int, late: bool) -> Dictionary
 	var kolvers := ctx.service(&"kolvers")
 	var seen: Variant = kolvers.position_of(peer) if kolvers != null else null
 	var road := INF
-	for pad: Node in _pads():
+	for pad in ctx.markers(&"pad"):
 		if pad.has_method("distance_to"):
 			road = minf(road, pad.distance_to(pos) - pad.width * 0.5)
 	return {
@@ -637,16 +637,10 @@ func _spot(proto: TorenBasis, pos: Vector3, peer: int, late: bool) -> Dictionary
 	}
 
 
-func _pads() -> Array:
-	var arena := ctx.service(&"arena")
-	return arena.markers(&"pad") if arena != null else []
-
-
 ## Metres to the edge of the nearest place where nobody may build.
 func _ban_edge(pos: Vector3) -> float:
 	var edge := INF
-	var arena := ctx.service(&"arena")
-	for verbod: Node in arena.markers(&"bouwverbod") if arena != null else []:
+	for verbod in ctx.markers(&"bouwverbod"):
 		if verbod is Node3D and "radius" in verbod:
 			edge = minf(edge, _flat((verbod as Node3D).global_position - pos).length() - float(verbod.get("radius")))
 		elif verbod.has_method("contains") and bool(verbod.contains(pos)):
@@ -657,10 +651,7 @@ func _ban_edge(pos: Vector3) -> float:
 ## True on a roof, landing or wall top that the level opens for towers: a node
 ## in group "bouwdak" (bouwdoos/bouwdak.gd) whose covers(pos) says so.
 func _on_build_roof(pos: Vector3) -> bool:
-	var arena := ctx.service(&"arena")
-	if arena == null:
-		return false
-	return arena.markers(&"bouwdak").any(func(roof: Node) -> bool: return roof.covers(pos))
+	return ctx.markers(&"bouwdak").any(func(roof: Node) -> bool: return roof.covers(pos))
 
 
 ## A step aside, too small to see, for a ray that hit a seam in the ground.
@@ -688,7 +679,7 @@ func _survey(kind: String, pos: Vector3, yaw: float, radius: float) -> PackedFlo
 		var tower: bool = hit["collider"].has_meta(&"tower_id")
 		row.append_array([1.0, hit["position"].y, hit["normal"].y, float(tower)])
 	var middle := Vector3(pos.x, row[1], pos.z)
-	var pads := _pads()
+	var pads := ctx.markers(&"pad")
 	var on_road: bool = not pads.is_empty() and pads[0].has_method("nearest_offset")
 	row.append(pads[0].point_at(pads[0].nearest_offset(pos)).y if on_road else 0.0)
 	row.append(float(_on_build_roof(middle)))

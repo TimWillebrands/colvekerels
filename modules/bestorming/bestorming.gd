@@ -130,7 +130,7 @@ func _waves() -> Array[Golf]:
 func _find_nests() -> void:
 	_nests.clear()
 	var hearts: Array[Dictionary] = []
-	for marker in _markers(&"nestplek"):
+	for marker in ctx.markers(&"nestplek"):
 		var nest := {"pos": (marker as Node3D).global_position}
 		for key: String in ["label", "kind", "lane", "distance", "hp_scale", "heart"]:
 			nest[key] = marker.get(key)
@@ -158,7 +158,7 @@ func _host_do(what: Event, a: float, b: float, c: float) -> void:
 		Event.STAND:
 			_host_stand(mobs, int(a), b)
 		Event.SLEEPERS:
-			for sleeper in _markers(&"slaper"):
+			for sleeper in ctx.markers(&"slaper"):
 				for spot: Vector2 in sleeper.spots():
 					mobs.stand(str(sleeper.get("kind")), int(sleeper.get("lane")), spot.y, spot.x, float(sleeper.get("hp_scale")))
 		Event.SHIELD:

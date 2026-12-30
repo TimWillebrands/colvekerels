@@ -79,20 +79,14 @@ func _module_setup() -> void:
 	ctx.bus.on(&"mob.died", _host_on_died)
 	ctx.bus.on(&"waves.cleared", _host_on_cleared)
 	ctx.bus.on(&"match.reset", _host_on_reset)
+	ctx.net.on_joined(_host_on_joined)
 	ctx.provide(&"treasury", self)
 	_core.set_coins(start_coins)
 
 
 func _module_start() -> void:
-	if not ctx.net.is_host():
-		return
-	ctx.net.peer_joined.connect(_host_on_joined)
-	ctx.net.broadcast(&"schatkist:coins", [coins(), 0, ""])
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
+	if ctx.net.is_host():
+		ctx.net.broadcast(&"schatkist:coins", [coins(), 0, ""])
 
 
 # --- service ---------------------------------------------------------------

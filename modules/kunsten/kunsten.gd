@@ -153,18 +153,9 @@ func _module_setup() -> void:
 	ctx.bus.on(&"stroke.struck", _on_struck)
 	ctx.bus.on(&"kolver.dazed", _on_dazed)
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.net.on_left(_host_on_left)
 	ctx.provide(&"arts", self)
 	_rest = Beurten.new(ctx, &"", &"loop.polsstok")
-
-
-func _module_start() -> void:
-	if ctx.net.is_host():
-		ctx.net.peer_left.connect(_host_on_left)
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_left.is_connected(_host_on_left):
-		ctx.net.peer_left.disconnect(_host_on_left)
 
 
 # --- service ---------------------------------------------------------------

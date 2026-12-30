@@ -155,6 +155,8 @@ func _module_setup() -> void:
 	ctx.bus.on(&"treasury.picked", _on_picked)
 	ctx.bus.on(&"waves.cleared", _on_cleared)
 	ctx.bus.on(&"match.reset", _on_reset)
+	ctx.net.on_joined(_host_on_joined)
+	ctx.net.on_left(_host_on_left)
 	ctx.provide(&"progress", self)
 	_tell_rules()
 	_tell_web()
@@ -163,8 +165,6 @@ func _module_setup() -> void:
 
 func _module_start() -> void:
 	if ctx.net.is_host():
-		ctx.net.peer_joined.connect(_host_on_joined)
-		ctx.net.peer_left.connect(_host_on_left)
 		_host_arrive()
 		for peer_id in ctx.net.ready_peers():
 			_host_settle(peer_id)
@@ -173,10 +173,6 @@ func _module_start() -> void:
 func _module_teardown() -> void:
 	if ctx.net.is_host():
 		_host_pack()
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
-	if ctx.net.peer_left.is_connected(_host_on_left):
-		ctx.net.peer_left.disconnect(_host_on_left)
 
 
 # --- service: the player ---------------------------------------------------

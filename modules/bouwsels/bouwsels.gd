@@ -552,8 +552,7 @@ func sockets() -> Array[Dictionary]:
 	_holders = {}
 	_open_spots.clear()
 	var owners: Dictionary = {}  # owner node -> its negative key
-	var arena := ctx.service(&"arena")
-	for node: Node in (arena.markers(&"aanleg") if arena != null else []):
+	for node in ctx.markers(&"aanleg"):
 		if not node.has_method("sockets"):
 			continue
 		owners[node] = -1 - owners.size()
@@ -758,8 +757,7 @@ func _answer(asked: PackedFloat64Array, peer: int) -> PackedFloat64Array:
 ## the width of the road, and where the run goes from and to.
 func _roads_near(middle: Vector3, radius: float) -> PackedFloat64Array:
 	var out := PackedFloat64Array()
-	var arena := ctx.service(&"arena")
-	for pad: Node in (arena.markers(&"pad") if arena != null else []):
+	for pad in ctx.markers(&"pad"):
 		if not pad.has_method("runs_near"):
 			continue
 		var half := float(pad.get(&"width")) * 0.5
@@ -772,8 +770,7 @@ func _roads_near(middle: Vector3, radius: float) -> PackedFloat64Array:
 
 ## Does one of these points lie where the level lets no piece stand?
 func _banned(points: PackedVector3Array) -> bool:
-	var arena := ctx.service(&"arena")
-	for verbod: Node in (arena.markers(&"bouwverbod") if arena != null else []):
+	for verbod in ctx.markers(&"bouwverbod"):
 		if verbod.has_method("contains") and verbod.get(&"forbids_pieces") == true:
 			for point in points:
 				if verbod.contains(point):
@@ -990,10 +987,7 @@ func _stand_level_pieces() -> void:
 	for id in _from_level:
 		_set.despawn(id)
 	_from_level.clear()
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return
-	for node: Variant in arena.markers(LEVEL_GROUP):
+	for node in ctx.markers(LEVEL_GROUP):
 		if not (node is Node3D):
 			continue
 		var kind := str(node.get(&"kind"))

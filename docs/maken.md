@@ -1054,6 +1054,7 @@ ctx.bus.on(&"world.blast", handler)            # local events
 ctx.bus.emit(&"stroke.struck", {...})
 ctx.provide(&"balls", self)                    # offer a service
 ctx.service(&"balls")                          # use one; may be null
+ctx.markers(&"pad")                            # the nodes of a group in the level
 ctx.bonus(peer, &"loop.sprong")                # what someone's bonuses add up to
 ctx.grant(peer, &"ambacht", {"loop.sprong": 0.2})  # the host gives them
 
@@ -1066,6 +1067,8 @@ ctx.net.on_event(&"slag:strike", handler)      # handler(sender_id, data)
 ctx.net.send_to_host(&"slag:strike", data)     # any peer asks the host
 ctx.net.on_host_event(&"slag:struck", handler) # only the host tells this: a client who sends it is not heard
 ctx.net.broadcast(&"slag:struck", data)        # the host tells everyone
+ctx.net.on_joined(handler)                     # the host: handler(peer) for who has loaded the match
+ctx.net.on_left(handler)                       # and for who leaves it
 ctx.net.stream_down(name, hz, encode, decode)  # host to clients, unreliable
 ctx.net.stream_up(name, hz, encode, decode)    # client to host, unreliable
 ctx.net.create_set(name, on_spawn, on_despawn) # host-owned things on all peers

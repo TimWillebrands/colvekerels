@@ -52,6 +52,7 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"agenda:over", _on_over)
 	ctx.net.on_event(&"agenda:ask", _host_on_ask)
 	ctx.bus.on(&"match.reset", func(_data: Dictionary) -> void: _host_begin())
+	ctx.net.on_joined(_host_on_joined)
 	ctx.provide(&"agenda", self)
 	var named := {}
 	for point in points:
@@ -67,14 +68,7 @@ func _module_setup() -> void:
 
 
 func _module_start() -> void:
-	if ctx.net.is_host():
-		ctx.net.peer_joined.connect(_host_on_joined)
 	ctx.bus.emit(&"agenda.changed", {})
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
 
 
 # --- service -------------------------------------------------------------------
@@ -238,11 +232,8 @@ func _on_over(_sender: int, payload: Variant) -> void:
 
 
 func _place(id: String) -> Node3D:
-	var arena := ctx.service(&"arena")
-	if id == "" or arena == null or not arena.has_method("markers"):
-		return null
-	for marker: Node in arena.markers(&"agendaplek"):
-		if str(marker.get("id")) == id:
+	for marker in ctx.markers(&"agendaplek"):
+		if id != "" and str(marker.get("id")) == id:
 			return marker as Node3D
 	return null
 

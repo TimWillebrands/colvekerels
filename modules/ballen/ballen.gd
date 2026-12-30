@@ -248,8 +248,7 @@ func _on_ticked(events: PackedFloat64Array) -> void:
 
 ## Strikes each bell of the level that a ball has come to.
 func _ring_bells() -> void:
-	var arena := ctx.service(&"arena")
-	for bell: Node in arena.markers(BELL_GROUP) if arena != null else []:
+	for bell in ctx.markers(BELL_GROUP):
 		if _core.came_near(bell.ear(), bell.reach):
 			bell.strike()
 

@@ -226,10 +226,7 @@ func _tell_numbers() -> void:
 func _find_veins() -> void:
 	_veins.clear()
 	_core.forget_veins()
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return
-	for marker: Node in arena.markers(&"ader"):
+	for marker in ctx.markers(&"ader"):
 		if marker is Node3D and _numbers.has(str(marker.get("stof"))):
 			_veins.append(marker)
 	_tell_veins()

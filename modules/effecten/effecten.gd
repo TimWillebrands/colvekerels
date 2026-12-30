@@ -648,9 +648,7 @@ func _emitter_of(trail: Node3D) -> GPUParticles3D:
 # --- bus ---------------------------------------------------------------------
 
 func _on_arena_loaded(_data: Dictionary) -> void:
-	var arena := ctx.service(&"arena")
-	if arena != null and arena.has_method(&"markers"):
-		_pads = arena.markers(&"pad")
+	_pads = ctx.markers(&"pad")
 
 
 func _on_match_reset(_data: Dictionary) -> void:
