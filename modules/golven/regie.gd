@@ -246,7 +246,7 @@ func _host_act(events: PackedFloat64Array) -> void:
 			Event.SPAWN:
 				_host_spawn(_kinds[int(a)], int(b), c)
 			Event.PAY:
-				_pay(int(a), &"vroeg" if b > 0.0 else _prize())
+				ctx.earn(int(a), &"vroeg" if b > 0.0 else _prize())
 			Event.CLEARED:
 				ctx.net.broadcast(&"waves:cleared", {"wave": int(a), "of": int(b), "flawless": c > 0.0})
 			Event.LIFE_LOST:
@@ -294,12 +294,6 @@ func _host_on_leaked(data: Dictionary) -> void:
 
 func _host_on_joined(peer_id: int) -> void:
 	ctx.net.send_to(peer_id, &"waves:state", _core.state())
-
-
-func _pay(amount: int, reason: StringName) -> void:
-	var treasury := ctx.service(&"treasury")
-	if treasury != null and treasury.has_method("add"):
-		treasury.add(amount, reason)
 
 
 # --- every peer ------------------------------------------------------------

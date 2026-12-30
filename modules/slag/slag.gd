@@ -151,7 +151,6 @@ const LEAVE_WIDTH := 8
 var _core := Kern.make(&"SlarpStroke")
 var _kinds: Array[Soort] = []  # the core knows a kind by its place in this
 var _known: Dictionary = {}  # peer -> true: whose bonuses the core has
-var _known_from := 0  # the instance of "mods" they came from
 ## The wind-up last told on the bus.
 var _told_charge := 0.0
 ## Seconds of play, for what breathes or flashes on the screen.
@@ -293,11 +292,6 @@ func _tell_numbers() -> void:
 
 ## Tells the core the bonuses of this peer, unless it has them.
 func _know(peer_id: int) -> void:
-	var mods := ctx.service(&"mods")
-	var from := mods.get_instance_id() if mods != null else 0
-	if from != _known_from:
-		_known.clear()
-		_known_from = from
 	if _known.has(peer_id):
 		return
 	_known[peer_id] = true

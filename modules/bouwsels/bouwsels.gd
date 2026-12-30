@@ -157,6 +157,7 @@ const Bouwstuk = preload("res://modules/bouwsels/bouwstuk.gd")
 const Drager = preload("res://core/drager.gd")
 const Ladder = preload("res://modules/bouwsels/ladder.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
+const Schim = preload("res://sfeer/schim.gd")
 const Rij = preload("res://modules/bouwsels/rij.gd")
 const Springplank = preload("res://modules/bouwsels/springplank.gd")
 const Tokkelbaan = preload("res://modules/bouwsels/tokkelbaan.gd")
@@ -606,14 +607,7 @@ func _proto(kind: String) -> Bouwstuk:
 
 func _unlocked(kind: String) -> bool:
 	var proto := _proto(kind)
-	if proto == null:
-		return false
-	if proto.unlocked_from_start or _all_unlocked:
-		return true
-	var progress := ctx.service(&"progress")
-	if progress == null or not progress.has_method("unlocked"):
-		return true
-	return bool(progress.unlocked(kind))
+	return proto != null and (proto.unlocked_from_start or _all_unlocked or ctx.unlocked(kind))
 
 
 # --- where a piece may stand -------------------------------------------------
@@ -643,12 +637,11 @@ func _tell() -> void:
 ## The same, and who builds: `peer`, a piece of `kind`.
 func _tell_builder(kind: String, peer: int) -> void:
 	_tell()
-	var treasury := ctx.service(&"treasury")
 	var kolvers := ctx.service(&"kolvers")
 	var seen: Variant = kolvers.position_of(peer) if kolvers != null else null
 	var feet: Vector3 = seen if seen is Vector3 else Vector3.ZERO
 	_core.set_builder(Kern.row({
-		"unlocked": _unlocked(kind), "coins": int(treasury.coins()) if treasury != null and treasury.has_method("coins") else INF,
+		"unlocked": _unlocked(kind), "coins": ctx.coins(),
 		"standing": _pieces.size(), "known": seen is Vector3, "x": feet.x, "y": feet.y, "z": feet.z,
 		"late": peer != ctx.net.local_id(), "korting": ctx.bonus(peer, &"bouwsel.korting"), "bereik": ctx.bonus(peer, &"bouwsel.bereik"),
 	}, _core.builder_names()))
@@ -928,10 +921,8 @@ func _host_on_build(sender: int, data: Variant) -> void:
 		xf2 = _upright(xf2)
 	var verdict := _judged(kind, xf, xf2, sender, rek, true)
 	var cost := cost_for(kind, sender, verdict["rek"])
-	if verdict["ok"]:
-		var treasury := ctx.service(&"treasury")
-		if treasury != null and treasury.has_method("spend") and cost > 0 and not bool(treasury.spend(cost)):
-			verdict = {"ok": false, "reason": "Te weinig duiten"}
+	if verdict["ok"] and not ctx.pay(cost):
+		verdict = {"ok": false, "reason": "Te weinig duiten"}
 	if not verdict["ok"]:
 		ctx.net.send_to(sender, &"bouwsels:denied", {"kind": kind, "reason": verdict["reason"]})
 		return
@@ -954,9 +945,7 @@ func _host_on_remove(sender: int, data: Variant) -> void:
 		ctx.net.send_to(sender, &"bouwsels:denied", {"kind": kind, "reason": verdict["reason"]})
 		return
 	var back: int = _core.refund(int(item.get("paid", 0)))
-	var treasury := ctx.service(&"treasury")
-	if treasury != null and treasury.has_method("add") and back > 0:
-		treasury.add(back, &"bouwsel.weg", pos)
+	ctx.earn(back, &"bouwsel.weg", pos)
 	ctx.net.broadcast(&"bouwsels:removed", {"id": id, "kind": kind, "pos": pos, "refund": back, "by": sender})
 	_set.despawn(id)
 
@@ -1430,7 +1419,7 @@ func _process(delta: float) -> void:
 		_ghost.visible = false
 		label_at = _ghost.global_position
 	var color := ok_color if ok else bad_color
-	_ghost_material.albedo_color = Color(color, 0.5)
+	_ghost_material.albedo_color = Color(color, Schim.ALPHA)
 	if proto.drawn:
 		_ghost_label.global_position = label_at + Vector3.UP * 0.9
 	else:
@@ -1476,10 +1465,8 @@ func _rebuild_ghost() -> void:
 		_ghost.queue_free()
 		_ghost = null
 	if _ghost_label == null:
-		_ghost_label = _make_label()
-		_ghost_material = StandardMaterial3D.new()
-		_ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-		_ghost_material.roughness = 1.0
+		_ghost_label = Opschrift.floating(self)
+		_ghost_material = Schim.material()
 		_ghost_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_ghost_socket = _make_socket_light()
 		_ghost_socket_far = _make_socket_light()
@@ -1540,7 +1527,7 @@ func _show_aimed(id: int) -> void:
 			_aimed_label.visible = false
 		return
 	if _aimed_label == null:
-		_aimed_label = _make_label()
+		_aimed_label = Opschrift.floating(self)
 	var data: Dictionary = _set.items[id]
 	var proto := _proto(str(data["kind"]))
 	_aimed_label.visible = true
@@ -1637,19 +1624,3 @@ func _make_socket_light() -> MeshInstance3D:
 	light.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(light)
 	return light
-
-
-func _make_label() -> Label3D:
-	var label := Label3D.new()
-	label.top_level = true
-	label.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.fixed_size = true
-	label.pixel_size = 0.0009
-	label.font_size = 36
-	Opschrift.dress(label)
-	label.render_priority = 2
-	label.outline_render_priority = 1
-	add_child(label)
-	return label

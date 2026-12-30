@@ -118,9 +118,7 @@ func _host_act() -> void:
 		var b := int(event[2])
 		match int(event[0]) as Event:
 			Event.PAY:
-				var treasury := ctx.service(&"treasury")
-				if treasury != null and treasury.has_method("add"):
-					treasury.add(a, &"agenda")
+				ctx.earn(a, &"agenda")
 			Event.OVER:
 				ctx.net.broadcast(&"agenda:over", [a, b == 1])
 			Event.STATE:

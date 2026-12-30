@@ -98,3 +98,30 @@ func grant(owner_id: int, source: StringName, values: Dictionary) -> void:
 	var mods := service(&"mods")
 	if mods != null:
 		mods.set_source(owner_id, source, values)
+
+
+## What the team has to spend: INF when nothing keeps a purse, and then all is free.
+## modules/schatkist/schatkist.gd keeps it.
+func coins() -> float:
+	var treasury := service(&"treasury")
+	return float(treasury.coins()) if treasury != null else INF
+
+
+## Host: takes `cost` out of the purse. False, and nothing taken, when there is not enough.
+func pay(cost: int) -> bool:
+	var treasury := service(&"treasury")
+	return treasury == null or cost <= 0 or bool(treasury.spend(cost))
+
+
+## Host: puts `amount` in the purse. `reason` and `at` tell the screens why and where.
+func earn(amount: int, reason: StringName, at: Variant = null) -> void:
+	var treasury := service(&"treasury")
+	if treasury != null and amount > 0:
+		treasury.add(amount, reason, at)
+
+
+## Whether the team may use what has this id, such as a tower. True when no module
+## keeps anything locked; modules/aanwas/aanwas.gd does.
+func unlocked(id: String) -> bool:
+	var progress := service(&"progress")
+	return progress == null or bool(progress.unlocked(id))
