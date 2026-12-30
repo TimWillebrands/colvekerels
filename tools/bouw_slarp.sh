@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 bin=addons/slarp/bin
 # The sources and the compiler that the libraries in $bin were built from.
 made_from="$bin/gebouwd_van"
-sources="$(find slarp -name '*.slarp' | LC_ALL=C sort | xargs cat tools/haal_slarp.sh tools/bouw_slarp.sh | git hash-object --stdin)"
+sources="$(find slarp -name '*.slarp' | LC_ALL=C sort | xargs cat tools/haal_slarp.sh tools/snoei_jolt.py tools/bouw_slarp.sh | git hash-object --stdin)"
 if [ "${1:-}" = --zo-nodig ] && [ "$(cat "$made_from" 2>/dev/null)" = "$sources" ]; then
 	exit 0
 fi

@@ -216,6 +216,11 @@ Slarp compiles the core as one piece, and its tables are full at 500,000 nodes:
 so a long body in `list-of`, `defrow` or `Brug.class` counts for every list, row
 and class. Keep the work in a function and let the macro only call it.
 
+The bindings of Jolt that come with Slarp took 60,000 of them, for functions that
+nobody here calls. `tools/snoei_jolt.py` writes `build/jolt.slarp` with only what
+`slarp/` uses, each time that `tools/haal_slarp.sh` runs. A new `Jolt.Something`
+needs nothing but the next build.
+
 ## The physics
 
 `slarp/natuur/` is the physics of a match, with Jolt Physics below it. Jolt is a
@@ -256,6 +261,7 @@ the script that makes it.
 | `slag/` | The strokes | `SlarpStroke` | `modules/slag/` |
 | `streken/` | The tricks of the spirits | `SlarpTricks` | `modules/streken/` |
 | `torens/` | The towers | `SlarpTowers` | `modules/torens/` |
+| `veldtocht/` | The campaign: what is open, the run, the journeys | `SlarpCampaign` | `modules/veldtocht/` |
 
 `SlarpBalls`, `SlarpWalk`, `SlarpRides` and `SlarpArts` are not classes of their own
 for Godot: `Brug.also` puts their methods on `SlarpPhysics`, because they work in the
@@ -265,6 +271,7 @@ same world. So the shell calls them all on `ctx.physics.core`.
 parts use.
 
 Still in GDScript, among others: the six classes, the hats and the bonuses by name
-(`waarden`), which only remember who has what, the skittles and the campaign.
+(`waarden`), which only remember who has what, the skittles, and the test range
+(`proef`), which measures and is no part of the game.
 The hand that aims and turns stays in the shell; so do the camera, the screens and
 the sounds.
