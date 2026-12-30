@@ -12,7 +12,15 @@
 (include "torens/torens.slarp")
 (include "land/land.slarp")
 (include "ballen/ballen.slarp")
-(include "natuur/loper.slarp")
+(include "kolver/kolver.slarp")
+(include "kolver/ritten.slarp")
+(include "kolver/polsstok.slarp")
+(include "slag/slag.slarp")
+(include "aanwas/aanwas.slarp")
+(include "schatkist/schatkist.slarp")
+(include "parcours/parcours.slarp")
+(include "streken/streken.slarp")
+(include "bouwsels/bouwsels.slarp")
 (include "babbel/babbel.slarp")
 
 ; One performance of the music, used by modules/muziek/dirigent.gd.
@@ -181,8 +189,8 @@
   (shape Vorm.shape! [Int Floats Floats Bytes Float64] Bool)
   (stands Vorm.stands? [Vector3 Float64] Bool))
 
-; The physics of a match and its balls, used by core/natuur.gd and
-; modules/ballen/ballen.gd.
+; The physics of a match, its balls and its kolvers, used by core/natuur.gd,
+; modules/ballen/ballen.gd and modules/kolvers/kolver.gd.
 (Brug.class SlarpPhysics (Natuur.World Ballen.Field) Ballen.create Ballen.destroy
   (open Natuur.open! [Bytes Float64 Float64 Float64] Bool)
   (shape_names Natuur.shape-names [] Text)
@@ -197,12 +205,39 @@
   (sweep Natuur.sweep [Float64 Vector3 Vector3 Int] Float64)
   (overlaps Natuur.overlaps [Floats Int] Floats)
   (flight Natuur.flight [Vector3 Vector3 Float64 Float64 Float64 Float64 Float64] Floats)
-  ; who walks
-  (shove_names Loper.shove-names [] Text)
-  (push Loper.push [Floats Bool] Floats)
-  (stride_names Loper.stride-names [] Text)
-  (slide Loper.slide [Floats] Floats)
-  (snap Loper.snap [Floats] Floats)
+  ; who walks: a tick of a kolver
+  (kolver_rule_names Kolver.rule-names [] Text)
+  (kolver_state_names Kolver.state-names [] Text)
+  (wish_names Kolver.wish-names [] Text)
+  (lead_names Kolver.lead-names [] Text)
+  (told_names Kolver.told-names [] Text)
+  (walk Kolver.walk [Floats Floats Floats] Floats)
+  (led Kolver.led [Floats Floats Floats] Floats)
+  (wade Kolver.wade [Floats Floats Bool] Floats)
+  (run_speed Kolver.run-speed [Floats Floats] Float64)
+  ; what carries a kolver. A row of a ride begins it; a tick gives the place, the
+  ; velocity, 1 when it is over, and the next row
+  (rider_names Ritten.rider-names [] Text)
+  (line_names Ritten.line-names [] Text)
+  (span_names Ritten.span-names [] Text)
+  (rope_near Ritten.rope-near [Vector3 Float64 Floats] Int)
+  (catch_rope Ritten.catch-rope [Floats Vector3 Vector3 Vector3 Vector3 Float64] Floats)
+  (on_rope Ritten.on-rope [Floats Floats Floats] Floats)
+  (rungs_names Ritten.rungs-names [] Text)
+  (climb_names Ritten.climb-names [] Text)
+  (grips Ritten.grips? [Vector3 Vector3 Vector3 Bool Vector3 Float64] Bool)
+  (take_ladder Ritten.take-ladder [Floats Floats Int Float64] Floats)
+  (on_ladder Ritten.on-ladder [Floats Floats Floats] Floats)
+  (barrel_names Ritten.barrel-names [] Text)
+  (mount_ball Ritten.mount-ball [Vector3 Float64 Float64] Floats)
+  (on_ball Ritten.on-ball [Floats Floats Floats] Floats)
+  ; a vault with a pole
+  (pole_names Polsstok.pole-names [] Text)
+  (vaulter_names Polsstok.vaulter-names [] Text)
+  (vault_names Polsstok.vault-names [] Text)
+  (vault Polsstok.vault [Floats Floats] Floats)
+  (vault_on Polsstok.vault-on [Floats Vector3 Float64 Vector3 Vector3 Float64 Bool] Float64)
+  (pole_rest Polsstok.pole-rest [Floats Float64] Float64)
   ; the balls; `ball` and `tick` give events
   (rule_names Ballen.rule-names [] Text)
   (set_rules Ballen.set-rules! [Floats] Bool)
@@ -218,6 +253,7 @@
   (nearest Ballen.nearest [Vector3 Float64] Int)
   (came_near Ballen.came-near? [Vector3 Float64] Bool)
   (playing Ballen.playing? [Int] Bool)
+  (in_play Ballen.in-play [] Floats)
   (flown Ballen.flown-by [Int] Float64)
   (rolled Ballen.rolled-by [Int] Float64)
   (speed Ballen.speed-of [Int] Float64)
@@ -311,6 +347,197 @@
   (view Torens.view [] Floats)
   (flights Torens.flights [] Floats))
 
+; The strokes of a match, used by modules/slag/slag.gd.
+(Brug.class SlarpStroke Slag.Club Slag.create Slag.destroy
+  (rule_names Slag.rule-names [] Text)
+  (set_rules Slag.set-rules! [Int Floats] Bool)
+  (kind_names Slag.kind-names [] Text)
+  (set_kinds Slag.set-kinds! [Floats] Bool)
+  (bonus_names Slag.bonus-names [] Text)
+  (set_player Slag.set-player! [Int Floats Floats] Bool)
+  (tick Slag.tick! [Float64 Bool] Bool)
+  ; a player
+  (has Slag.has? [Int Int] Bool)
+  (rest_of Slag.rest-of [Int Int] Float64)
+  (daze Slag.daze! [Int Float64] Unit)
+  ; the host: 0 for a turn, else the seconds to wait
+  (turn Slag.turn! [Int Int] Float64)
+  ; the player at this peer: the club, and the kind in hand
+  (rest_left Slag.rest-left [] Float64)
+  (rest_all Slag.rest-all [] Float64)
+  (barred Slag.barred [] Float64)
+  (begin Slag.begin! [] Bool)
+  (wind Slag.wind! [Float64] Float64)
+  (charge Slag.charge-now [] Float64)
+  (cancel Slag.cancel! [] Unit)
+  (let_go Slag.let-go! [] Float64)
+  (swing Slag.swing! [Int] Bool)
+  (refused Slag.refused! [Float64] Unit)
+  (choices Slag.choices [] Floats)
+  (in_hand Slag.in-hand [] Int)
+  (choose Slag.choose! [Int] Bool)
+  (cycle Slag.cycle! [Int] Bool)
+  (regrant Slag.regrant! [] Bool)
+  ; how a stroke leaves
+  (launch_names Slag.launch-names [] Text)
+  (launch Slag.launch [Int Int Float64 Vector3 Float64 Float64] Floats)
+  (leave Slag.leave [Int Int Int Vector3 Vector3 Float64 Float64] Floats)
+  ; the balls that were struck
+  (struck Slag.struck! [Int Int Float64] Unit)
+  (grow Slag.grow! [Floats Float64] Floats)
+  (boost_names Slag.boost-names [] Text)
+  (boost Slag.boost [Int Bool Float64 Float64] Floats))
+
+; Experience, the web and the guild, used by modules/aanwas/aanwas.gd.
+(Brug.class SlarpGrowth Aanwas.Growth Aanwas.create Aanwas.destroy
+  (rule_names Aanwas.rule-names [] Text)
+  (set_rules Aanwas.set-rules! [Floats] Bool)
+  (set_web Aanwas.set-web! [Floats Floats] Bool)
+  (set_guild Aanwas.set-guild! [Floats Floats Floats] Bool)
+  ; the host; these give records or a team, for every peer to receive
+  (earn Aanwas.earn! [Int Int Float64 Bool Vector3] Unit)
+  (step Aanwas.step! [Float64] Floats)
+  (cleared Aanwas.cleared! [Bool Floats] Floats)
+  (take Aanwas.take [Int Int] Floats)
+  (settle Aanwas.settle [Int Int Bool] Floats)
+  (buy Aanwas.buy [Int] Floats)
+  (left Aanwas.left! [Int] Bool)
+  (forget_gains Aanwas.forget-gains! [] Unit)
+  (afresh Aanwas.afresh [Floats] Floats)
+  ; the levels of a run
+  (arrive Aanwas.arrive! [Floats Floats] Bool)
+  (advance Aanwas.advance! [Int Int Floats] Unit)
+  (arrived Aanwas.arrived? [] Bool)
+  (restored Aanwas.restored [Floats] Floats)
+  (restored_team Aanwas.restored-team [] Floats)
+  ; every peer; `receive` and `receive_all` give events
+  (receive Aanwas.receive! [Int Floats] Floats)
+  (receive_team Aanwas.receive-team! [Floats] Bool)
+  (receive_all Aanwas.receive-all! [Floats Floats] Floats)
+  ; questions
+  (level Aanwas.level-of [Int] Int)
+  (progress Aanwas.progress-of [Int] Float64)
+  (points Aanwas.points-of [Int] Int)
+  (xp Aanwas.xp-of [Int] Float64)
+  (team_points Aanwas.team-points [] Int)
+  (records Aanwas.records [Bool] Floats)
+  (team Aanwas.team [] Floats)
+  (held Aanwas.held [Int] Floats)
+  (web Aanwas.web-of [Int] Floats)
+  (guild Aanwas.guild-now [] Floats)
+  (unlocked Aanwas.unlocked? [Int] Bool))
+
+; The purse and the coins on the ground, used by modules/schatkist/schatkist.gd.
+(Brug.class SlarpPurse Schatkist.Purse Schatkist.create Schatkist.destroy
+  (rule_names Schatkist.rule-names [] Text)
+  (set_rules Schatkist.set-rules! [Floats] Bool)
+  ; the host; `drop`, `gather`, `sweep` and `reset` give events
+  (add Schatkist.add! [Int] Int)
+  (spend Schatkist.spend! [Int] Bool)
+  (drop Schatkist.drop! [Vector3 Int] Floats)
+  (gather Schatkist.gather! [Floats] Floats)
+  (sweep Schatkist.sweep! [] Floats)
+  (reset Schatkist.reset! [] Floats)
+  ; every peer: what the host said
+  (set_coins Schatkist.set-coins! [Int] Unit)
+  (lay Schatkist.lay! [Int Vector3 Int] Unit)
+  (grow Schatkist.grow! [Int Int] Bool)
+  (lift Schatkist.lift! [Int] Unit)
+  ; questions
+  (coins Schatkist.coins-now [] Int)
+  (lying_count Schatkist.lying-count [] Int)
+  (worth_of Schatkist.worth-of [Int] Int)
+  (lying Schatkist.lying-now [] Floats))
+
+; The race to the bell, used by modules/parcours/parcours.gd.
+(Brug.class SlarpRace Parcours.Race Parcours.create Parcours.destroy
+  (rule_names Parcours.rule-names [] Text)
+  (set_rules Parcours.set-rules! [Floats] Bool)
+  (spot_names Parcours.spot-names [] Text)
+  (set_course Parcours.set-course! [Floats Floats] Bool)
+  (open Parcours.open! [] Unit)
+  (step Parcours.step! [Float64] Unit)
+  ; the host; `watch` and `stop_all` give events
+  (watch Parcours.watch! [Floats] Floats)
+  (stop_all Parcours.stop-all! [] Floats)
+  (claim Parcours.claim! [Int Float64 Int] Bool)
+  (left Parcours.left! [Int] Bool)
+  ; every peer: what the host said
+  (started Parcours.started! [Int] Unit)
+  (passed Parcours.passed! [Int Int Float64] Unit)
+  (finished Parcours.finished! [Int Float64 Float64 Int] Bool)
+  (stopped Parcours.stopped! [Int] Unit)
+  (set_times Parcours.set-times! [Floats] Bool)
+  ; questions
+  (there Parcours.there? [] Bool)
+  (steps Parcours.steps [] Int)
+  (now Parcours.now [] Float64)
+  (running_count Parcours.running-count [] Int)
+  (running Parcours.running [Int] Floats)
+  (best_of Parcours.best-of [Int] Float64)
+  (standings Parcours.standings [] Floats))
+
+; The tricks of the spirits, used by modules/streken/streken.gd.
+(Brug.class SlarpTricks Streken.Haunt Streken.create Streken.destroy
+  (rule_names Streken.rule-names [] Text)
+  (set_rules Streken.set-rules! [Floats] Bool)
+  (act_names Streken.act-names [] Text)
+  (word_names Streken.word-names [] Text)
+  (trick_names Streken.trick-names [] Text)
+  (number_names Streken.number-names [Int] Text)
+  (set_trick Streken.set-trick! [Int Int Floats] Bool)
+  (set_phases Streken.set-phases! [Int Floats Floats Floats Floats] Unit)
+  (set_kind Streken.set-kind! [Int Int Float64] Bool)
+  ; what is there when a tick begins
+  (see_spirits Streken.see-spirits! [Floats] Bool)
+  (see_kolvers Streken.see-kolvers! [Floats] Bool)
+  ; the host's tick; `next`, `hit` and `gone` give events
+  (tick Streken.tick! [Float64] Unit)
+  (next Streken.next! [] Floats)
+  (hit Streken.hit! [Int Float64 Float64 Bool] Floats)
+  (gone Streken.gone! [Int Vector3 Bool] Floats)
+  (reset Streken.reset! [] Unit)
+  ; the answers to an event
+  (met Streken.met! [Floats] Bool)
+  (there Streken.there! [Floats] Bool))
+
+; Where the pieces of a match go and may stand, used by
+; modules/bouwsels/bouwsels.gd.
+(Brug.class SlarpPieces Bouwsels.Yard Bouwsels.create Bouwsels.destroy
+  (rule_names Bouwsels.rule-names [] Text)
+  (set_rules Bouwsels.set-rules! [Floats] Bool)
+  (make_names Bouwsels.make-names [] Text)
+  (add_kind Bouwsels.add-kind! [Floats Vector3 Floats Floats Floats Floats Floats] Bool)
+  (builder_names Bouwsels.builder-names [] Text)
+  (set_builder Bouwsels.set-builder! [Floats] Bool)
+  (set_sockets Bouwsels.set-sockets! [Floats] Bool)
+  (taken Bouwsels.taken [] Floats)
+  ; what one may wish for; `next` then asks, or gives what came of it
+  (snap Bouwsels.snap! [Int Floats Int Int Int Floats] Bool)
+  (begin Bouwsels.begin! [Int Floats Int Int] Bool)
+  (draw Bouwsels.draw! [Int Floats Int Bool Int Floats Int] Bool)
+  (place Bouwsels.place! [Int Floats Floats Bool] Bool)
+  (remove Bouwsels.remove! [Int Int Floats Floats Bool] Bool)
+  (join Bouwsels.join! [Floats Floats] Bool)
+  (stand Bouwsels.stand! [Int Int] Bool)
+  (next Bouwsels.next! [] Floats)
+  (answer Bouwsels.answer! [Floats] Bool)
+  (outcome_names Bouwsels.outcome-names [] Text)
+  ; questions
+  (price Bouwsels.price [Int Floats Float64] Int)
+  (reach Bouwsels.reach-with [Float64] Float64)
+  (refund Bouwsels.refund [Int] Int)
+  (offered Bouwsels.offered? [Int Floats Floats Bool] Bool)
+  (ways_out Bouwsels.ways-out [Int Vector3 Float64] Floats))
+
+; One piece made to measure, used by modules/bouwsels/bouwstuk.gd and
+; maatwerk.gd.
+(Brug.class SlarpMeasure Maatwerk.Lone Maatwerk.create Maatwerk.destroy
+  (set_out Maatwerk.set-out! [Vector3 Vector3 Vector3 Float64] Bool)
+  (shape Maatwerk.shape [] Floats)
+  (points Maatwerk.points [Floats] Floats)
+  (sockets Maatwerk.sockets [Floats] Floats))
+
 ; Text as yapping, used by modules/muziek/babbel.gd.
 (Brug.class SlarpBabble Spreker.Speaker Spreker.create Spreker.destroy
   (voice_names Spreker.voice-names [] Text)
@@ -327,4 +554,5 @@
   (length Babbel.length [] Float64)
   (shown Babbel.shown [] Bytes))
 
-(Brug.library colvekerels_init SlarpMusic SlarpPress SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm SlarpPhysics SlarpSupply SlarpTowers SlarpBabble)
+(Brug.library colvekerels_init SlarpMusic SlarpPress SlarpMobs SlarpWaves SlarpSiege SlarpLand SlarpForm SlarpPhysics SlarpSupply SlarpTowers SlarpStroke
+  SlarpGrowth SlarpPurse SlarpRace SlarpTricks SlarpPieces SlarpMeasure SlarpBabble)

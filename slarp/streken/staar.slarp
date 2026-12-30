@@ -1,0 +1,58 @@
+; The stare of the mare. The head of modules/streken/staar.gd explains it.
+; `target` is the tower she stares at, `to` its place.
+(include "streek.slarp")
+
+(defmodule Staar
+  (use Basis Streek)
+  (private LOOK TOWER choose! stop!)
+
+  (defrow Numbers reach stare_seconds sleep_seconds rest_seconds stare_pace foil_share tower_height)
+  (def LOOK 1) (def TOWER 2)
+
+  (sig fresh! (Fn [(Ref Mind) (Ref Numbers)] Unit))
+  (defn fresh! [m n] (its! m left 0.5))
+
+  (sig step! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn step! [s m n]
+    (let [over (passes! s m)]
+      (if (< (its m target) 0)
+        (when over (do (its! m left 0.3) (ask-which! s LOOK TOWERS -1)))
+        (do (pace! s m @(Numbers.stare_pace n))
+            (face! s m (Mind.to m))
+            (ask-which! s TOWER TOWERS (its m target))))))
+  (sig heard! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn heard! [s m n]
+    (cond (= (of s why) LOOK) (choose! s m n)
+          (or (= (Things.length (of s things)) 0) (> (flat-far (Mind.pos m) (Mind.to m)) (+ @(Numbers.reach n) 1.5)))
+            (stop! s m n false)
+          (when (over? m)
+            (do (tell! s SLEEP (its m target) 0 0 &(origin) @(Numbers.sleep_seconds n) 0.0 0.0)
+                (stop! s m n true)))))
+  ; The nearest tower that is awake and that no other mare stares at.
+  (sig choose! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn choose! [s m n]
+    (let [best -1 best-far @(Numbers.reach n)]
+      (do (for [i 0 (Things.length (of s things))]
+            (let [t (Things.at (of s things) i) at (place-of &t) far (flat-far (Mind.pos m) &at) id (cast Int @(Thing.id &t))]
+              (when (all (/= @(Thing.ready &t) 0.0) (<= @(Thing.asleep &t) 0.0) (< far best-far) (not (claimed? s m id)))
+                (do (set! best id) (set! best-far far) (its! m to at)))))
+          (when (>= best 0)
+            (do (its! m target best)
+                (its! m left @(Numbers.stare_seconds n))
+                (act! s m Act.staar)
+                (say! s m Word.gaze &(raised (Mind.to m) @(Numbers.tower_height n)) @(Numbers.stare_seconds n) (cast Float64 best)))))))
+  ; `done`: the tower sleeps.
+  (sig stop! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers) Bool] Unit))
+  (defn stop! [s m n done]
+    (do (its! m target -1)
+        (its! m left @(Numbers.rest_seconds n))
+        (act! s m 0) (look-ahead! s m)
+        (say! s m Word.end &(origin) (if done 1.0 0.0) 0.0)))
+
+  ; A good hit with a ball breaks the thread.
+  (sig hit! (Fn [(Ref Scene) (Ref Mind) Float64 (Ref Numbers)] Unit))
+  (defn hit! [s m amount n]
+    (when (and (>= (its m target) 0) (>= amount (* (its m max-hp) @(Numbers.foil_share n))))
+      (do (stop! s m n false) (say! s m Word.foiled &(origin) 0.0 0.0))))
+  (sig gone! (Fn [(Ref Scene) (Ref Mind) (Ref Vec) Bool (Ref Numbers)] Unit))
+  (defn gone! [s m at beaten n] ()))

@@ -146,16 +146,16 @@ func _surf(line: float) -> Dictionary:
 		if _entry == "deck" and not jumped and at.z >= start_z - JUMP_LEAD:
 			_brain.jump = true
 			jumped = true
-		elif jumped and _me.floor_type != SUCC.FloorType.FLOOR:
+		elif jumped and _me.floor_type != Kolver.FloorType.FLOOR:
 			_brain.jump = false
-		var riding := _me.floor_type == SUCC.FloorType.RAMP
+		var riding := _me.floor_type == Kolver.FloorType.RAMP
 		var started: bool = ride["entry"] >= 0.0
 		if riding and not started:
 			ride["entry"] = _me.velocity.length()
 			touch_z = at.z
 			touch_depth = _ridge_y(at.z) - at.y
 			started = true
-		if at.z > start_z - 0.3 and _me.floor_type != SUCC.FloorType.FLOOR:
+		if at.z > start_z - 0.3 and _me.floor_type != Kolver.FloorType.FLOOR:
 			var strafe := true
 			if started and _policy == "veer" and Vector2(_me.velocity.x, _me.velocity.z).length() > 1.0:
 				_brain.yaw = atan2(-_me.velocity.x, -_me.velocity.z)

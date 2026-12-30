@@ -117,7 +117,7 @@ func _run_client() -> void:
 	while not _held(progress, me).has("aanloop"):
 		await get_tree().physics_frame
 	await _ticks(10)
-	var speed: float = kolvers.local_kolver().config.max_speed
+	var speed: float = kolvers.local_kolver().run_speed()
 	var wanted: float = 7.0 * (1.0 + mods.total(me, &"loop.snelheid"))
 	print("[aanwasnet] client run speed %.2f, wanted %.2f (base 7 with the web's loop.snelheid)" % [speed, wanted])
 	if absf(speed - wanted) > 0.01 or mods.total(me, &"loop.snelheid") <= 0.0:

@@ -6,6 +6,7 @@ extends "res://core/module.gd"
 ## Expectations follow the kolver's config, so tuning it does not break them.
 ## Prints LOOP PASS or LOOP FAIL and exits 0 or 1.
 
+const Kolver = preload("res://modules/kolvers/kolver.gd")
 const Layers = preload("res://core/layers.gd")
 
 const BASE := Vector3(0.0, 300.0, 0.0)
@@ -26,7 +27,7 @@ class ScriptedBrain extends RefCounted:
 
 
 var _brain := ScriptedBrain.new()
-var _me: SUCC
+var _me: Kolver
 var _failed := false
 
 
@@ -100,7 +101,7 @@ func _run() -> void:
 		var airborne := 0
 		for tick in 90:
 			await _ticks(1)
-			if not _me.is_on_floor():
+			if not _me.on_floor():
 				airborne += 1
 		_check("stairs descended at %.1f rad" % angle, _height(), 0.0, 0.05)
 		_expect("feet stay on the stairs", airborne <= 2, airborne)

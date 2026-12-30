@@ -1,0 +1,216 @@
+; What all tricks of the spirits share: the mind of one spirit, what is around
+; it, the orders and questions a trick gives, near and far, throwing a kolver,
+; and the way back to the road. Each trick has a file of its own; streken.slarp
+; is above them.
+(include "../basis.slarp")
+
+(defmodule Streek
+  (use Basis)
+
+  ; Exports of modules/streken/streken.gd.
+  (defrow Rules mercy_seconds)
+  ; A living spirit with a trick when the tick begins. x, y, z: the middle of its
+  ; body. home: its place on the road, at the ground. way: metres along the road.
+  (defrow Seen id kind x y z home_x home_y home_z stray_x stray_y stray_z hp max_hp lane way)
+  ; A spirit, ball or tower in the answer to a WHICH. kind: of a spirit, or the
+  ; stof of a ball, 0 when nobody carries that. speed: of a ball. ready, asleep:
+  ; of a tower; it sleeps when asleep is above 0.
+  (defrow Thing id kind x y z speed ready asleep)
+
+  (deftype Kind [trick Int hp Float64])              ; trick: its number, or -1. hp: of one at scale 1
+  ; Of a trick that goes in phases, such as the schipper's.
+  (deftype Phase [trick Int at Float64 crew Int pace Float64 pause Float64])
+  (deftype Kolver [peer Int pos Vec far Float64])    ; far: metres from what `near!` looked around
+  (deftype Mercy [peer Int until Float64])
+
+  ; What the host remembers of a spirit with a trick.
+  (deftype Mind [
+    id Int trick Int
+    kind Int pos Vec home Vec stray Vec hp Float64 max-hp Float64 lane Int way Float64   ; as last seen
+    here Bool                         ; false once it is gone
+    doing Int left Float64            ; a state of its trick, and seconds in it
+    target Int                        ; the kolver, ball or tower it is after, or -1
+    from Vec to Vec
+    locked Bool                       ; `to` is fixed
+    stof Int                          ; what it stole, or 0
+    phase Int calling Float64 next-call Float64 count Int])
+  (def WALKS 0)                       ; `doing` of every trick when it does nothing special
+
+  (list-of Kinds Kind) (list-of Phases Phase) (list-of Minds Mind) (list-of Kolvers Kolver) (list-of Mercies Mercy)
+  (list-of Things Thing)
+
+  (deftype Scene [
+    rules Rules clock Float64 dt Float64
+    kinds (Ptr Kinds.List) phases (Ptr Phases.List)
+    minds (Ptr Minds.List)                           ; in the order in which they were first seen
+    kolvers (Ptr Kolvers.List) spared (Ptr Mercies.List)
+    ; the question that waits for its answer: a trick's own number for why it asks
+    asking Bool why Int
+    clear Bool spot Vec                              ; the answer to a RAY
+    things (Ptr Things.List)                         ; the answer to a WHICH
+    ; how far a trick is that looks at things or kolvers one by one, across its questions
+    near (Ptr Kolvers.List) pick Int best Int best-far Float64
+    events (Ptr Numbers.List)])
+
+  ; Fields: (of s clock), (of! s clock 1.0), (its m left), (its! m left 1.0).
+  (defmacro of [s f] `@(%(Symbol.concat 'Scene. f) %s))
+  (defmacro of! [s f x] `(%(Symbol.concat 'Scene.set- f '!) %s %x))
+  (defmacro its [m f] `@(%(Symbol.concat 'Mind. f) %m))
+  (defmacro its! [m f x] `(%(Symbol.concat 'Mind.set- f '!) %m %x))
+
+  (def nothing (static Float64 32))
+  (sig empty-scene (Fn [] Scene))
+  (defn empty-scene []
+    (Scene.init (Rules.read nothing) 0.0 0.0 (Kinds.make 16) (Phases.make 8) (Minds.make 32) (Kolvers.make 8) (Mercies.make 8)
+                false 0 false (origin) (Things.make 64) (Kolvers.make 8) 0 -1 0.0 (Numbers.make 256)))
+  (sig free-scene (Fn [(Ref Scene)] Unit))
+  (defn free-scene [s]
+    (do (Kinds.free (of s kinds)) (Phases.free (of s phases)) (Minds.free (of s minds)) (Kolvers.free (of s kolvers))
+        (Mercies.free (of s spared)) (Things.free (of s things)) (Kolvers.free (of s near)) (Numbers.free (of s events))))
+
+  ; --- names that the shell shares -------------------------------------------
+
+  ; (named Act loer sprong) makes Act.loer 1 and Act.sprong 2, and Act.names,
+  ; which gives "(loer sprong)".
+  (defndynamic numbered [names n]
+    (if (empty? names) '() (cons `(def %(car names) %n) (numbered (cdr names) (+ n 1)))))
+  (defmacro named [name :rest names]
+    `(defmodule %name %@(numbered names 1) (sig names (Fn [] (Ptr Byte))) (defn names [] %(str names))))
+  ; What a body does: ACTS of modules/geesten/geesten.gd. 0 is walking. A trick can
+  ; also have one as an export.
+  (named Act loer sprong grijp draag staar roep)
+  ; What every peer hears of a trick: `hear` in modules/streken/.
+  (named Word howl aim leap land foiled stole dropped lost gaze end raised stamped phase calls)
+
+  ; --- events ----------------------------------------------------------------
+
+  ; One event: what, three whole numbers, a place (3) and three more. Beside each
+  ; kind is what it fills in, in that order; a dot is unused. A ? is a question.
+  (sig tell! (Fn [(Ref Scene) Int Int Int Int (Ref Vec) Float64 Float64 Float64] Unit))
+  (defn tell! [s what a b c pos x y z]
+    (say-event! (of s events) what a b c pos x y z))
+  (def RAY 0)          ; . . . from to (3) ?             is anything solid between these: `met!`
+  (def WHICH 1)        ; what id ?                       SPIRITS, BALLS or TOWERS there are: `there!`. id -1: all
+  (def TELL 2)         ; spirit kind word place . .      every peer hears this Word; . . are its own
+  (def ACT 3)          ; spirit act
+  (def PACE 4)         ; spirit . . . . . factor seconds
+  (def FACE 5)         ; spirit at . place               at 0: along its road again
+  (def STRAY 6)        ; spirit . . offset
+  (def WARD 7)         ; spirit . . . . . factor seconds
+  (def CARRY 8)        ; spirit stof
+  (def TAKE 9)         ; ball                            remove it
+  (def DROP 10)        ; . stof . place                  a new ball
+  (def SLEEP 11)       ; tower . . . . . seconds
+  (def SPAWN 12)       ; kind lane . . . . scale way     a new spirit
+  (def THROW 13)       ; peer kind . velocity seconds    kind: of the spirit that throws
+
+  (def SPIRITS 0) (def BALLS 1) (def TOWERS 2)
+
+  (def MOMENT 0.2)     ; an order that is given again every tick lasts so long
+  (sig pace! (Fn [(Ref Scene) (Ref Mind) Float64] Unit))
+  (defn pace! [s m factor] (tell! s PACE (its m id) 0 0 &(origin) factor MOMENT 0.0))
+  (sig act! (Fn [(Ref Scene) (Ref Mind) Int] Unit))
+  (defn act! [s m act] (tell! s ACT (its m id) act 0 &(origin) 0.0 0.0 0.0))
+  (sig face! (Fn [(Ref Scene) (Ref Mind) (Ref Vec)] Unit))
+  (defn face! [s m at] (tell! s FACE (its m id) 1 0 at 0.0 0.0 0.0))
+  (sig look-ahead! (Fn [(Ref Scene) (Ref Mind)] Unit))
+  (defn look-ahead! [s m] (tell! s FACE (its m id) 0 0 &(origin) 0.0 0.0 0.0))
+  (sig stray! (Fn [(Ref Scene) (Ref Mind) (Ref Vec)] Unit))
+  (defn stray! [s m offset] (tell! s STRAY (its m id) 0 0 offset 0.0 0.0 0.0))
+  (sig ward! (Fn [(Ref Scene) Int Float64 Float64] Unit))
+  (defn ward! [s id factor seconds] (tell! s WARD id 0 0 &(origin) factor seconds 0.0))
+  (sig say! (Fn [(Ref Scene) (Ref Mind) Int (Ref Vec) Float64 Float64] Unit))
+  (defn say! [s m word place a b] (tell! s TELL (its m id) (its m kind) word place a b 0.0))
+
+  ; --- questions -------------------------------------------------------------
+
+  ; A trick that asks is done for now. Its `heard!` goes on when the answer is
+  ; there, and finds in `why` which question it was. Without an answer a way is
+  ; not clear, the ground is where the point is, and there are no things.
+  (sig ask-way! (Fn [(Ref Scene) Int (Ref Vec) (Ref Vec) (Ref Vec)] Unit))
+  (defn ask-way! [s why from to otherwise]
+    (do (of! s asking true) (of! s why why) (of! s clear false) (of! s spot @otherwise)
+        (tell! s RAY 0 0 0 from @(Vec.x to) @(Vec.y to) @(Vec.z to))))
+  ; The ground under a point, from `up` above it to `down` below: `spot`.
+  (sig ask-ground! (Fn [(Ref Scene) Int (Ref Vec) Float64 Float64] Unit))
+  (defn ask-ground! [s why point up down] (ask-way! s why &(raised point up) &(raised point (- 0.0 down)) point))
+  (sig ask-which! (Fn [(Ref Scene) Int Int Int] Unit))
+  (defn ask-which! [s why what id]
+    (do (of! s asking true) (of! s why why) (Things.clear! (of s things))
+        (tell! s WHICH what id 0 &(origin) 0.0 0.0 0.0)))
+
+  ; --- around it -------------------------------------------------------------
+
+  (sig place-of (Fn [(Ref Thing)] Vec))
+  (defn place-of [t] (vec @(Thing.x t) @(Thing.y t) @(Thing.z t)))
+  ; Is another spirit with this trick after this ball or tower?
+  (sig claimed? (Fn [(Ref Scene) (Ref Mind) Int] Bool))
+  (defn claimed? [s m id]
+    (let [yes false]
+      (do (for [i 0 (Minds.length (of s minds))]
+            (let [other (Minds.at (of s minds) i)]
+              (when (all (its &other here) (= (its &other trick) (its m trick)) (= (its &other target) id)) (set! yes true))))
+          yes)))
+  ; Fills `near` with the kolvers whose feet are within `reach` of a point seen
+  ; from above, and at most `rise` higher or lower. The nearest is first.
+  (sig near! (Fn [(Ref Scene) (Ref Vec) Float64 Float64] Unit))
+  (defn near! [s at reach rise]
+    (let [l (of s near)]
+      (do (Kolvers.clear! l)
+          (of! s pick 0)
+          (for [n 0 (Kolvers.length (of s kolvers))]
+            (let [k (Kolvers.at (of s kolvers) n) far (flat-far (Kolver.pos &k) at) i (Kolvers.length l)]
+              (when (and (<= (abs (- @(Vec.y (Kolver.pos &k)) @(Vec.y at))) rise) (<= far reach))
+                (do (Kolver.set-far! &k far)
+                    (Kolvers.push! l k)
+                    (while (and (> i 0) (let [before (Kolvers.at l (- i 1))] (> @(Kolver.far &before) far)))
+                      (do (Kolvers.put! l i (Kolvers.at l (- i 1))) (Kolvers.put! l (- i 1) k) (set! i (- i 1)))))))))))
+
+  ; A kolver that was thrown is left alone while it is dazed, and
+  ; `mercy_seconds` after that.
+  (sig spared? (Fn [(Ref Scene) Int] Bool))
+  (defn spared? [s peer]
+    (let [l (of s spared) i (Mercies.find l peer)]
+      (if (< i 0) false (let [p (Mercies.at l i)] (> @(Mercy.until &p) (of s clock))))))
+  ; Throws a kolver and leaves them dazed. False when they are spared.
+  (sig throw! (Fn [(Ref Scene) (Ref Mind) Int (Ref Vec) Float64] Bool))
+  (defn throw! [s m peer velocity seconds]
+    (if (spared? s peer)
+      false
+      (let [l (of s spared) i (Mercies.find l peer)
+            mercy (Mercy.init peer (+ (of s clock) (+ seconds @(Rules.mercy_seconds (Scene.rules s)))))]
+        (do (if (< i 0) (Mercies.push! l mercy) (Mercies.put! l i mercy))
+            (tell! s THROW peer (its m kind) 0 velocity seconds 0.0 0.0)
+            true))))
+  ; The speed of a throw: so fast along `away`, which has length 1, and up.
+  (sig thrown (Fn [(Ref Vec) Float64 Float64] Vec))
+  (defn thrown [away along up] (raised &(times away along) up))
+
+  ; --- time and place --------------------------------------------------------
+
+  (sig go! (Fn [(Ref Mind) Int Float64] Unit))
+  (defn go! [m doing seconds] (do (its! m doing doing) (its! m left seconds)))
+  (sig over? (Fn [(Ref Mind)] Bool))
+  (defn over? [m] (<= (its m left) 0.0))
+  ; A tick of what it is doing goes by. Is that over?
+  (sig passes! (Fn [(Ref Scene) (Ref Mind)] Bool))
+  (defn passes! [s m] (do (its! m left (- (its m left) (of s dt))) (over? m)))
+  (sig stands-at (Fn [(Ref Mind)] Vec))
+  (defn stands-at [m] (plus (Mind.home m) (Mind.stray m)))
+
+  (def STEPS 0)        ; `why` of the ground under a step. Tricks count theirs from 1
+  ; One step over the ground toward a point, at `speed`. The last thing a trick
+  ; does in a tick: `stepped!` puts it on the ground.
+  (sig step-to! (Fn [(Ref Scene) (Ref Mind) (Ref Vec) Float64] Unit))
+  (defn step-to! [s m to speed]
+    (let [at (stands-at m) next (nearer &(flat &at) &(flat to) (* speed (of s dt)))]
+      (do (face! s m to)
+          (ask-ground! s STEPS &(raised &next @(Vec.y &at)) 1.2 4.0))))
+  (sig stepped! (Fn [(Ref Scene) (Ref Mind)] Unit))
+  (defn stepped! [s m] (stray! s m &(minus (Scene.spot s) (Mind.home m))))
+  ; One step back to its road. True when it is there.
+  (sig step-home! (Fn [(Ref Scene) (Ref Mind) Float64] Bool))
+  (defn step-home! [s m speed]
+    (if (<= (magnitude &(flat (Mind.stray m))) (* speed (of s dt)))
+      (do (stray! s m &(origin)) (look-ahead! s m) true)
+      (do (step-to! s m (Mind.home m) speed) false))))

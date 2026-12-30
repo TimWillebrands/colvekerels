@@ -21,7 +21,7 @@ const ROOM := 6.0
 ## The near plane's corners lie within this of the camera.
 const NEAR := 0.12
 
-var _rig: SpringArm3D
+var _rig: Node3D
 var _camera: Camera3D
 var _failed := false
 
@@ -41,7 +41,7 @@ func _run() -> void:
 	kolver.remove_child(_rig)
 	kolver.free()
 	add_child(_rig)
-	_rig.spring_length = DISTANCE
+	_rig.distance = DISTANCE
 	_rig.physics = ctx.physics
 	_camera = _rig.get_node("Camera")
 	await get_tree().physics_frame
@@ -92,7 +92,7 @@ func _walk() -> void:
 
 func _place(feet: Vector3, yaw: float) -> bool:
 	await get_tree().physics_frame
-	_rig.place(BASE + feet, yaw)
+	_rig.place(BASE + feet + Vector3.UP * EYES, yaw)
 	return _clear(BASE + feet + Vector3.UP * EYES, _camera.global_position)
 
 

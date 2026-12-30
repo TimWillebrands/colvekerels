@@ -79,9 +79,9 @@ func _run() -> void:
 	_near("bouwkundige schade", mods.total(me, &"slag.schade"), -0.25)
 	_near("bouwkundige has no kracht", mods.total(me, &"slag.kracht"), 0.0)
 	_expect("bouwkundige holds 4 blasts", blast.max_charges_of_local() == 4, blast.max_charges_of_local())
-	var bouwkundige_windup: float = stroke.call("_windup")
+	var bouwkundige_windup: float = await _windup(stroke)
 	var bouwkundige_speed := await _strike_speed(stroke)
-	var base_run: float = kolvers.local_kolver().config.max_speed
+	var base_run: float = kolvers.local_kolver().run_speed()
 
 	classes.request_class("hardrijder")
 	await _ticks(2)
@@ -94,7 +94,7 @@ func _run() -> void:
 	_expect("the hardrijder has a figure and picture of its own", hardrijder.get("look") != bouwkundige.get("look") and hardrijder.get("icon") != bouwkundige.get("icon"), hardrijder.get("icon"))
 	_expect("in its own colour", hardrijder.get("color") != bouwkundige.get("color"), hardrijder.get("color"))
 	await _ticks(2)
-	_near("hardrijder runs faster", kolvers.local_kolver().config.max_speed / base_run, 1.0 + float(granted["loop.snelheid"]))
+	_near("hardrijder runs faster", kolvers.local_kolver().run_speed() / base_run, 1.0 + float(granted["loop.snelheid"]))
 	_expect("hardrijder holds 3 blasts", blast.max_charges_of_local() == 3, blast.max_charges_of_local())
 
 	stroke.select("rol")
@@ -113,7 +113,7 @@ func _run() -> void:
 	_near("mepper opwinden", mods.total(me, &"slag.opwinden"), -0.2)
 	_near("bouwkundige korting is gone", mods.total(me, &"bouw.korting"), 0.0)
 	_expect("mepper holds 3 blasts", blast.max_charges_of_local() == 3, blast.max_charges_of_local())
-	var mepper_windup: float = stroke.call("_windup")
+	var mepper_windup: float = await _windup(stroke)
 	_near("mepper winds up slower", mepper_windup, bouwkundige_windup / 0.8)
 	var mepper_speed := await _strike_speed(stroke)
 	_expect("mepper's ball flies faster", mepper_speed > bouwkundige_speed * 1.3,
@@ -153,6 +153,17 @@ func _strike_speed(stroke: Object) -> float:
 	var balls := ctx.service(&"balls")
 	var found: Variant = balls.ball_velocity(int(_struck[0]["ball"]))
 	return (found as Vector3).length() if found != null else 1.0
+
+
+## Seconds of a full wind-up, from how far it comes in a hundredth of one.
+func _windup(stroke: Object) -> float:
+	while float(stroke.cooldown()["left"]) > 0.0:
+		await _ticks(1)
+	var club: RefCounted = stroke.get(&"_core")
+	club.begin()
+	var charge: float = club.wind(0.01)
+	club.cancel()
+	return 0.01 / charge
 
 
 func _ticks(count: int) -> void:

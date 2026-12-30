@@ -204,16 +204,16 @@ func _surf(line: float, top: float, jump: bool, policy: String, line_end: float)
 		if jump and not jumped and at.z >= edge_z - JUMP_LEAD:
 			_brain.jump = true
 			jumped = true
-		elif jumped and _me.floor_type != SUCC.FloorType.FLOOR:
+		elif jumped and _me.floor_type != Kolver.FloorType.FLOOR:
 			_brain.jump = false
-		var riding := _me.floor_type == SUCC.FloorType.RAMP
+		var riding := _me.floor_type == Kolver.FloorType.RAMP
 		var started: bool = ride["entry"] >= 0.0
 		if riding and not started:
 			ride["entry"] = _me.velocity.length()
 			touch_z = at.z
 			touch_depth = RIDGE - at.y
 			started = true
-		if at.z > edge_z - 0.3 and _me.floor_type != SUCC.FloorType.FLOOR:
+		if at.z > edge_z - 0.3 and _me.floor_type != Kolver.FloorType.FLOOR:
 			var strafe := true
 			if started and policy != "vast":
 				var along := clampf((at.z - touch_z) / maxf(line_end - touch_z, 1.0), 0.0, 1.0)

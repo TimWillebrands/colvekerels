@@ -13,7 +13,7 @@ extends "res://core/module.gd"
 ## and 1 + v times as soon ready.
 ##
 ## Balrijden ("kunst.balrijden" 1 or more): a Drijfslag (`ride_kind`) while
-## crouched takes the kolver along on the ball. See balrit.gd for how it goes.
+## crouched takes the kolver along on the ball (slarp/kolver/ritten.slarp).
 ## The host keeps the ball under the rider, so whatever stands in the way is
 ## hit by it.
 ##
@@ -50,7 +50,7 @@ extends "res://core/module.gd"
 ## Key: E (kunsten_polsstok).
 
 const InputUtil = preload("res://core/input_util.gd")
-const Balrit = preload("res://modules/kunsten/balrit.gd")
+const Drager = preload("res://core/drager.gd")
 
 @export_group("Polsstok")
 ## Metres a vault lifts a kolver who stands still.
@@ -122,9 +122,9 @@ const Balrit = preload("res://modules/kunsten/balrit.gd")
 var _now := 0.0
 var _pole_ready := 0.0
 var _pole_wait := 0.0
-## The way over the edge the pole still pushes: {dir, speed, until}, or empty.
+## The way over the edge the pole still pushes: {dir, speed, began}, or empty.
 var _push := {}
-var _rit: Balrit
+var _rit: Drager
 ## The ball of the local ride, as the host named it, or -1.
 var _rit_ball := -1
 ## The rider's own ball, on a client.
@@ -178,30 +178,29 @@ func vault() -> bool:
 	if _now < _pole_ready:
 		_deny()
 		return false
+	var me := ctx.net.local_id()
+	var core := ctx.physics.solid()
+	var feet: Vector3 = motion["pos"]
 	var vel: Vector3 = motion["vel"]
-	var level := Vector3(vel.x, 0.0, vel.z)
-	var way := _way(kolvers, level, motion["wish"])
-	var found: Variant = _plant(motion["pos"], way)
-	if found == null:
+	var wish: Vector3 = motion["wish"]
+	var told: PackedFloat64Array = core.vault(_pole(), Kern.row({
+		"x": feet.x, "y": feet.y, "z": feet.z, "vx": vel.x, "vy": vel.y, "vz": vel.z,
+		"wish_x": wish.x, "wish_z": wish.z, "yaw": kolvers.local_aim().get("yaw", 0.0),
+		"bonus": _mod(me, &"loop.polsstok"), "bog": kolvers.on_bog_local(), "gravity": _gravity(kolvers),
+	}, core.vaulter_names()))
+	if told.is_empty():
 		_deny()
 		return false
-
-	var me := ctx.net.local_id()
-	var better := maxf(1.0 + _mod(me, &"loop.polsstok"), 0.25)
-	var gravity := _gravity(kolvers)
-	var rising := maxf(vel.y, 0.0)
-	var energy := (level.length_squared() + rising * rising) / (2.0 * gravity)
-	var share := vault_in_bog if kolvers.on_bog_local() else 1.0
-	var height := minf(vault_height * better * share + energy * speed_to_height, vault_highest)
-	var speed := maxf(level.length(), vault_forward * sqrt(better))
-	var wanted := way * speed + Vector3.UP * sqrt(2.0 * gravity * height)
-	kolvers.launch_local(wanted - vel)
-	_push = {"dir": way, "speed": speed, "until": _now + push_seconds}
-	_pole_wait = vault_seconds / better
+	var leap := Kern.read(core.vault_names(), told)
+	var foot := Vector3(leap["foot_x"], leap["foot_y"], leap["foot_z"])
+	var way := Vector3(leap["way_x"], 0.0, leap["way_z"])
+	kolvers.launch_local(Vector3(leap["push_x"], leap["push_y"], leap["push_z"]))
+	_push = {"dir": way, "speed": leap["speed"], "began": _now}
+	_pole_wait = _pole_rest(me)
 	_pole_ready = _now + _pole_wait
 
-	ctx.net.send_to_host(&"kunsten:vault", [found, way])
-	_show_vault(me, found, way, 0.0)
+	ctx.net.send_to_host(&"kunsten:vault", [foot, way])
+	_show_vault(me, foot, way, 0.0)
 	return true
 
 
@@ -246,48 +245,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		vault()
 
 
-## Where a vault goes: on with a run, else where the player pushes, else where
-## they look.
-func _way(kolvers: Object, level: Vector3, wish: Vector3) -> Vector3:
-	if level.length() >= aim_below:
-		return level.normalized()
-	if Vector3(wish.x, 0.0, wish.z).length() > 0.1:
-		return Vector3(wish.x, 0.0, wish.z).normalized()
-	return Basis(Vector3.UP, float(kolvers.local_aim().get("yaw", 0.0))) * Vector3.FORWARD
-
-
-## Where the foot of the pole finds ground, or null. A wall nearer than
-## `plant_ahead` has it stand before the wall.
-func _plant(feet: Vector3, way: Vector3) -> Variant:
-	var waist := feet + Vector3.UP
-	var ahead := plant_ahead
-	var wall := ctx.physics.ray(waist, waist + way * plant_ahead)
-	if not wall.is_empty():
-		ahead = maxf(waist.distance_to(wall["position"]) - 0.15, 0.0)
-	# At the edge of a roof there is nothing ahead: then right below.
-	for distance: float in [ahead, 0.0]:
-		var top := waist + way * distance
-		var ground := ctx.physics.ray(top, top + Vector3.DOWN * (1.0 + plant_below))
-		if not ground.is_empty():
-			return ground["position"]
-	return null
-
-
 ## A wall took the kolver's speed on the way up: over the edge the pole gives
-## it back. Whoever pushes the other way is let go.
+## it back.
 func _push_on(kolvers: Object) -> void:
 	if _push.is_empty():
 		return
 	var motion: Dictionary = kolvers.motion_local()
-	var way: Vector3 = _push["dir"]
-	var began := float(_push["until"]) - push_seconds
-	if motion.is_empty() or _now > float(_push["until"]) or kolvers.carried_local() \
-			or (motion["wish"] as Vector3).dot(way) < -0.1 or (motion["on_floor"] and _now > began + 0.1):
+	var more := -1.0
+	if not motion.is_empty() and not kolvers.carried_local():
+		more = ctx.physics.core.vault_on(_pole(), _push["dir"], _push["speed"], motion["vel"], motion["wish"],
+				_now - float(_push["began"]), motion["on_floor"])
+	if more < 0.0:
 		_push = {}
-		return
-	var vel: Vector3 = motion["vel"]
-	if Vector2(vel.x, vel.z).length() < float(_push["speed"]) * 0.5 and _now > began + 0.05:
-		kolvers.launch_local(way * (float(_push["speed"]) - vel.dot(way)))
+	elif more > 0.0:
+		kolvers.launch_local((_push["dir"] as Vector3) * more)
+
+
+## The numbers of the pole, for the core.
+func _pole() -> PackedFloat64Array:
+	return Kern.row(self, ctx.physics.core.pole_names())
+
+
+## Seconds before this peer can plant the pole again after a vault.
+func _pole_rest(peer_id: int) -> float:
+	return ctx.physics.core.pole_rest(_pole(), _mod(peer_id, &"loop.polsstok"))
 
 
 func _deny() -> void:
@@ -297,7 +278,7 @@ func _deny() -> void:
 func _gravity(kolvers: Object) -> float:
 	var kolver: Node3D = kolvers.local_kolver()
 	var config: Variant = kolver.get(&"config") if kolver != null else null
-	return maxf(float(config.gravity), 1.0) if config != null else 18.0
+	return float(config.gravity) if config != null else 18.0
 
 
 # --- the pole, for everyone -----------------------------------------------------
@@ -308,7 +289,7 @@ func _host_on_vault(sender: int, data: Variant) -> void:
 	# A little early counts: the way here takes longer one time than another.
 	if _now < float(_host_pole.get(sender, 0.0)) - 0.3:
 		return
-	_host_pole[sender] = _now + vault_seconds / maxf(1.0 + _mod(sender, &"loop.polsstok"), 0.25)
+	_host_pole[sender] = _now + _pole_rest(sender)
 	ctx.net.broadcast(&"kunsten:vaulted", [sender, data[0], data[1]])
 
 
@@ -380,7 +361,9 @@ func _on_swung(data: Dictionary) -> void:
 	if points.size() < 2:
 		return
 	var leaves := (points[1] - points[0]) * float(Engine.physics_ticks_per_second)
-	var rit := Balrit.new(self, leaves.normalized() * clampf(leaves.length(), ride_start.x, ride_start.y))
+	var core := ctx.physics.core
+	var rit := Drager.new(ctx.physics, &"on_ball", Kern.row(self, core.barrel_names()),
+			core.mount_ball(leaves, ride_start.x, ride_start.y))
 	if not kolvers.carry_local(rit):
 		return
 	_rit = rit

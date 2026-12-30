@@ -1,0 +1,523 @@
+; Growth: the experience and levels of every player, the nodes of the web they
+; hold, and the guild's tree that the team buys. The head of
+; modules/aanwas/aanwas.gd explains the rules of the game.
+;
+; Everything with a name is a number of the shell's here: a node, a class, a
+; thing that a guild node unlocks, a choice between guild nodes. 0 is no name.
+;
+; The host decides and every peer knows. So what the host calls (`step!`, `take`,
+; `settle`, `buy`, `cleared!`, `afresh`, `restored`) gives what somebody will
+; have, as records or a team, and changes nothing of that itself. The shell sends
+; it to every peer, and there, on the host too, it counts from `receive!`,
+; `receive-all!` or `receive-team!`. Those give events, three numbers each: see
+; `tell!`.
+;
+; A record is what one player has: the nine numbers of `Head`, and then `many`
+; nodes in the order they were taken. Records stand behind each other in a row. A
+; team is what it earned and spent, and then the guild nodes it bought.
+(include "../basis.slarp")
+
+(defmodule Aanwas
+  (use Basis)
+  (private nothing whole flag clear-numbers! forget-holdings! write-record! write-team! fits? each-record
+           apply! gain! worth late-xp start-of settled? joined? closed? way? can-buy? tell! remember! same-as-before?)
+
+  ; Exports of aanwas.gd.
+  (defrow Rules
+    first_level_xp level_xp_growth start_points points_per_level node_cost
+    xp_per_damage xp_per_tower_damage xp_per_kill xp_per_tower_kill xp_per_tower_built xp_per_structure_built
+    xp_per_coin xp_per_wave xp_send_seconds
+    start_team_points everything_unlocked team_points_per_wave team_points_flawless late_share)
+  ; A record begins with these. gained: how much of xp is new, and x y z where it
+  ; was earned, if `placed`.
+  (defrow Head peer xp spent gained placed x y z many)
+
+  ; What gives experience, in the order of Deed in aanwas.gd.
+  (def HIT 0) (def TOWER-HIT 1)          ; a point of damage, by a ball or by a tower
+  (def KILL 2) (def TOWER-KILL 3)
+  (def TOWER-BUILT 4) (def PIECE-BUILT 5)
+  (def COIN 6)
+
+  (deftype Node [id Int start Bool kind Int])                       ; `kind`: the class that starts here
+  (deftype Guild [id Int cost Int choice Int])                      ; of one choice only one can be bought
+  (deftype Pair [a Int b Int])
+  (deftype Player [peer Int xp Float64 spent Int])
+  (deftype Gain [peer Int amount Float64 placed Bool pos Vec])
+  (list-of Nodes Node) (list-of Guilds Guild) (list-of Pairs Pair)
+  (list-of Players Player) (list-of Gains Gain) (list-of Ids Int)
+
+  (deftype Growth [
+    rules Rules
+    web (Ptr Nodes.List) links (Ptr Pairs.List)                     ; a link holds both ways
+    guild (Ptr Guilds.List)
+    ways (Ptr Pairs.List)             ; a guild node, and one that opens the way to it
+    unlocks (Ptr Pairs.List)          ; a guild node, and a thing it unlocks
+    players (Ptr Players.List)
+    holdings (Ptr Pairs.List)         ; a player and a node, in the order they were taken
+    earned Int spent Int bought (Ptr Ids.List)
+    ; host: what was earned since the last records, and for how long
+    gains (Ptr Gains.List) clock Float64
+    ; host: what everybody had when this level of a run began
+    arrived Bool arrival (Ptr Numbers.List) arrival-team (Ptr Numbers.List)
+    before (Ptr Ids.List)
+    ; what a call gives back; the next call overwrites it
+    events (Ptr Numbers.List) numbers (Ptr Numbers.List)])
+
+  (defmacro of [g f] `@(%(Symbol.concat 'Growth. f) %g))
+  (defmacro of! [g f x] `(%(Symbol.concat 'Growth.set- f '!) %g %x))
+  (defmacro rule [g f] `@(%(Symbol.concat 'Rules. f) (Growth.rules %g)))
+  (defmacro whole [g f] `(cast Int (rule %g %f)))
+
+  (def nothing (static Float64 32))
+  (sig create (Fn [] (Ptr Growth)))
+  (defn create []
+    (let [p (buffer Growth 1)]
+      (do (Pointer.set! p 0 (Growth.init (Rules.read nothing) (Nodes.make 160) (Pairs.make 256)
+            (Guilds.make 32) (Pairs.make 32) (Pairs.make 32) (Players.make 8) (Pairs.make 64) 0 0 (Ids.make 32)
+            (Gains.make 8) 0.0 false (Numbers.make 64) (Numbers.make 32) (Ids.make 32) (Numbers.make 64) (Numbers.make 256)))
+          p)))
+  (sig destroy (Fn [(Ptr Growth)] Unit))
+  (defn destroy [p]
+    (let [growth (Pointer.get p 0) g &growth]
+      (do (Nodes.free (of g web)) (Pairs.free (of g links)) (Guilds.free (of g guild)) (Pairs.free (of g ways))
+          (Pairs.free (of g unlocks)) (Players.free (of g players)) (Pairs.free (of g holdings)) (Ids.free (of g bought))
+          (Gains.free (of g gains)) (Numbers.free (of g arrival)) (Numbers.free (of g arrival-team)) (Ids.free (of g before))
+          (Numbers.free (of g events)) (Numbers.free (of g numbers)) (release p))))
+
+  ; --- the numbers of the editor ---------------------------------------------
+
+  (sig rule-names (Fn [(Ref Growth)] (Ptr Byte)))
+  (defn rule-names [g] (Rules.names))
+  (sig set-rules! (Fn [(Ref Growth) (Ptr Float64) Int] Bool))
+  (defn set-rules! [g row count]
+    (if (= count (Rules.field-count)) (do (of! g rules (Rules.read row)) true) false))
+
+  ; Place `i` of a row that holds whole numbers.
+  (sig whole-at (Fn [(Ptr Float64) Int] Int))
+  (defn whole-at [row i] (cast Int (Pointer.get row i)))
+  (sig read-pairs! (Fn [(Ptr Pairs.List) (Ptr Float64) Int] Unit))
+  (defn read-pairs! [l row count]
+    (do (Pairs.clear! l)
+        (for [i 0 (/ count 2)] (Pairs.push! l (Pair.init (whole-at row (* 2 i)) (whole-at row (+ 1 (* 2 i))))))))
+  ; The web. Of each node its number, whether it is a start and of which class;
+  ; of each link the two nodes it joins.
+  (sig set-web! (Fn [(Ref Growth) (Ptr Float64) Int (Ptr Float64) Int] Bool))
+  (defn set-web! [g nodes count links links-count]
+    (if (or (/= (mod count 3) 0) (/= (mod links-count 2) 0))
+      false
+      (do (Nodes.clear! (of g web))
+          (for [i 0 (/ count 3)]
+            (let [row (Pointer.add nodes (* 3 i))]
+              (Nodes.push! (of g web) (Node.init (whole-at row 0) (/= (whole-at row 1) 0) (whole-at row 2)))))
+          (read-pairs! (of g links) links links-count)
+          true)))
+  ; The guild's tree. Of each node its number, its cost and its choice. A node
+  ; without any way to it is open from the beginning.
+  (sig set-guild! (Fn [(Ref Growth) (Ptr Float64) Int (Ptr Float64) Int (Ptr Float64) Int] Bool))
+  (defn set-guild! [g nodes count ways ways-count unlocks unlocks-count]
+    (if (any (/= (mod count 3) 0) (/= (mod ways-count 2) 0) (/= (mod unlocks-count 2) 0))
+      false
+      (do (Guilds.clear! (of g guild))
+          (for [i 0 (/ count 3)]
+            (let [row (Pointer.add nodes (* 3 i))]
+              (Guilds.push! (of g guild) (Guild.init (whole-at row 0) (whole-at row 1) (whole-at row 2)))))
+          (read-pairs! (of g ways) ways ways-count)
+          (read-pairs! (of g unlocks) unlocks unlocks-count)
+          true)))
+
+  ; --- levels and points -----------------------------------------------------
+
+  ; Experience needed to reach a level; level 1 needs none.
+  (sig xp-for (Fn [(Ref Growth) Int] Float64))
+  (defn xp-for [g level]
+    (let [n (cast Float64 (- level 1))]
+      (if (<= n 0.0)
+        0.0
+        (+ (* (rule g first_level_xp) n) (* (* (* (rule g level_xp_growth) n) (- n 1.0)) 0.5)))))
+  (sig level-for (Fn [(Ref Growth) Float64] Int))
+  (defn level-for [g xp]
+    (let [level 1]
+      (do (while (and (< level 999) (<= (xp-for g (+ level 1)) xp)) (set! level (+ level 1)))
+          level)))
+  (sig xp-of (Fn [(Ref Growth) Int] Float64))
+  (defn xp-of [g peer]
+    (let [l (of g players) at (Players.find l peer)]
+      (if (< at 0) 0.0 (let [p (Players.at l at)] @(Player.xp &p)))))
+  (sig spent-of (Fn [(Ref Growth) Int] Int))
+  (defn spent-of [g peer]
+    (let [l (of g players) at (Players.find l peer)]
+      (if (< at 0) 0 (let [p (Players.at l at)] @(Player.spent &p)))))
+  (sig level-of (Fn [(Ref Growth) Int] Int))
+  (defn level-of [g peer] (level-for g (xp-of g peer)))
+  ; How far on the way to the next level: 0 to 1.
+  (sig progress-of (Fn [(Ref Growth) Int] Float64))
+  (defn progress-of [g peer]
+    (let [xp (xp-of g peer) level (level-for g xp) low (xp-for g level) high (xp-for g (+ level 1))]
+      (clamp (/ (- xp low) (max (- high low) 0.001)) 0.0 1.0)))
+  (sig points-of (Fn [(Ref Growth) Int] Int))
+  (defn points-of [g peer]
+    (Int.max (- (+ (whole g start_points) (* (- (level-of g peer) 1) (whole g points_per_level))) (spent-of g peer)) 0))
+  (sig team-points (Fn [(Ref Growth)] Int))
+  (defn team-points [g] (Int.max (- (+ (whole g start_team_points) (of g earned)) (of g spent)) 0))
+
+  ; --- records ---------------------------------------------------------------
+
+  (sig flag (Fn [Bool] Float64))
+  (defn flag [yes] (if yes 1.0 0.0))
+  (sig clear-numbers! (Fn [(Ref Growth)] (Ptr Numbers.List)))
+  (defn clear-numbers! [g] (let [l (of g numbers)] (do (Numbers.clear! l) l)))
+  ; Of a player with these numbers. Nodes: those they hold if `kept`, and `more` if
+  ; that is not -1.
+  (sig write-record! (Fn [(Ref Growth) (Ptr Numbers.List) (Ref Player) (Ref Gain) Bool Int] Unit))
+  (defn write-record! [g l p gain kept more]
+    (let [peer @(Player.peer p) held (of g holdings) pos (Gain.pos gain) at (Numbers.length l) many 0]
+      (do (Numbers.push! l (cast Float64 peer)) (Numbers.push! l @(Player.xp p)) (Numbers.push! l (cast Float64 @(Player.spent p)))
+          (Numbers.push! l @(Gain.amount gain)) (Numbers.push! l (flag @(Gain.placed gain)))
+          (Numbers.push! l @(Vec.x pos)) (Numbers.push! l @(Vec.y pos)) (Numbers.push! l @(Vec.z pos)) (Numbers.push! l 0.0)
+          (when kept
+            (for [i 0 (Pairs.length held)]
+              (let [h (Pairs.at held i)]
+                (when (= @(Pair.a &h) peer) (do (Numbers.push! l (cast Float64 @(Pair.b &h))) (set! many (+ many 1)))))))
+          (when (>= more 0) (do (Numbers.push! l (cast Float64 more)) (set! many (+ many 1))))
+          (Numbers.put! l (+ at 8) (cast Float64 many)))))
+  (defn no-gain [peer] (Gain.init peer 0.0 false (origin)))
+  ; Runs the body for each record in a row, with `at` where it begins and `h`, its
+  ; Head.
+  (defmacro each-record [at h row count :rest body]
+    `(let [%at 0]
+       (while (< %at %count)
+         (let [%h (Head.read (Pointer.add %row %at))]
+           (do %@body (set! %at (sum %at (Head.field-count) (cast Int @(Head.many &%h)))))))))
+  ; Is this row a number of whole records?
+  (sig fits? (Fn [(Ptr Float64) Int] Bool))
+  (defn fits? [row count]
+    (let [at 0 good true]
+      (do (while (and good (< at count))
+            (if (> (+ at (Head.field-count)) count)
+              (set! good false)
+              (let [many (whole-at row (+ at 8))]
+                (do (set! good (>= many 0)) (set! at (sum at (Head.field-count) many))))))
+          (and good (= at count)))))
+  (sig forget-holdings! (Fn [(Ref Growth) Int] Unit))
+  (defn forget-holdings! [g peer]
+    (let [l (of g holdings) i 0]
+      (while (< i (Pairs.length l))
+        (let [h (Pairs.at l i)] (if (= @(Pair.a &h) peer) (Pairs.cut! l i) (set! i (+ i 1)))))))
+  ; From now on this player has what the record says.
+  (sig apply! (Fn [(Ref Growth) (Ptr Float64) (Ref Head)] Unit))
+  (defn apply! [g row h]
+    (let [peer (cast Int @(Head.peer h)) p (Player.init peer @(Head.xp h) (cast Int @(Head.spent h)))
+          l (of g players) at (Players.find l peer)]
+      (do (if (< at 0) (Players.push! l p) (Players.put! l at p))
+          (forget-holdings! g peer)
+          (for [i 0 (cast Int @(Head.many h))]
+            (Pairs.push! (of g holdings) (Pair.init peer (whole-at row (+ i (Head.field-count)))))))))
+
+  (sig write-team! (Fn [(Ref Growth) Int Int] (Ptr Numbers.List)))
+  (defn write-team! [g earned spent]
+    (let [l (clear-numbers! g)]
+      (do (Numbers.push! l (cast Float64 earned)) (Numbers.push! l (cast Float64 spent))
+          (for [i 0 (Ids.length (of g bought))] (Numbers.push! l (cast Float64 (Ids.at (of g bought) i))))
+          l)))
+
+  ; --- host: experience ------------------------------------------------------
+
+  (sig gain! (Fn [(Ref Growth) (Ref Gain)] Unit))
+  (defn gain! [g new]
+    (let [l (of g gains) at (Gains.find l @(Gain.peer new))]
+      (when (> @(Gain.amount new) 0.0)
+        (if (< at 0)
+          (Gains.push! l @new)
+          (let [old (Gains.at l at) with (if @(Gain.placed new) new &old)]
+            (Gains.put! l at (Gain.init @(Gain.peer new) (+ @(Gain.amount &old) @(Gain.amount new))
+                               @(Gain.placed with) @(Gain.pos with))))))))
+  (sig worth (Fn [(Ref Growth) Int] Float64))
+  (defn worth [g deed]
+    (cond (= deed HIT) (rule g xp_per_damage)
+          (= deed TOWER-HIT) (rule g xp_per_tower_damage)
+          (= deed KILL) (rule g xp_per_kill)
+          (= deed TOWER-KILL) (rule g xp_per_tower_kill)
+          (= deed TOWER-BUILT) (rule g xp_per_tower_built)
+          (= deed PIECE-BUILT) (rule g xp_per_structure_built)
+          (= deed COIN) (rule g xp_per_coin)
+          0.0))
+  ; A player did something, `amount` times. Peer 0 is nobody.
+  (sig earn! (Fn [(Ref Growth) Int Int Float64 Bool Float64 Float64 Float64] Unit))
+  (defn earn! [g deed peer amount placed x y z]
+    (when (> peer 0) (gain! g &(Gain.init peer (* amount (worth g deed)) placed (vec x y z)))))
+  ; A wave was beaten: experience for these peers. Gives the team.
+  (sig cleared! (Fn [(Ref Growth) Bool (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn cleared! [g flawless peers count]
+    (do (for [i 0 count] (gain! g &(Gain.init (whole-at peers i) (rule g xp_per_wave) false (origin))))
+        (write-team! g (sum (of g earned) (whole g team_points_per_wave) (if flawless (whole g team_points_flawless) 0)) (of g spent))))
+  ; Time goes by. Gives the records of who earned something, every so often.
+  (sig step! (Fn [(Ref Growth) Float64] (Ptr Numbers.List)))
+  (defn step! [g dt]
+    (let [l (clear-numbers! g) gains (of g gains)]
+      (do (when (> (Gains.length gains) 0)
+            (do (of! g clock (+ (of g clock) dt))
+                (when (>= (of g clock) (rule g xp_send_seconds))
+                  (do (of! g clock 0.0)
+                      (for [i 0 (Gains.length gains)]
+                        (let [gain (Gains.at gains i) peer @(Gain.peer &gain)]
+                          (write-record! g l &(Player.init peer (+ (xp-of g peer) @(Gain.amount &gain)) (spent-of g peer)) &gain true -1)))
+                      (Gains.clear! gains)))))
+          l)))
+  (sig forget-gains! (Fn [(Ref Growth)] Unit))
+  (defn forget-gains! [g] (Gains.clear! (of g gains)))
+
+  ; --- host: the web ---------------------------------------------------------
+
+  (sig holds? (Fn [(Ref Growth) Int Int] Bool))
+  (defn holds? [g peer node]
+    (let [l (of g holdings) yes false]
+      (do (for [i 0 (Pairs.length l)]
+            (let [h (Pairs.at l i)] (when (and (= @(Pair.a &h) peer) (= @(Pair.b &h) node)) (set! yes true))))
+          yes)))
+  ; Is this node next to one they hold? Without a class they hold nothing, so
+  ; nothing is.
+  (sig joined? (Fn [(Ref Growth) Int Int] Bool))
+  (defn joined? [g peer node]
+    (let [l (of g links) yes false]
+      (do (for [i 0 (Pairs.length l)]
+            (let [k (Pairs.at l i) a @(Pair.a &k) b @(Pair.b &k)]
+              (when (or (and (= a node) (holds? g peer b)) (and (= b node) (holds? g peer a))) (set! yes true))))
+          yes)))
+  ; A start is given, never taken.
+  (sig may-take? (Fn [(Ref Growth) Int Int] Bool))
+  (defn may-take? [g peer id]
+    (let [at (Nodes.find (of g web) id)]
+      (all (>= at 0) (let [n (Nodes.at (of g web) at)] (not @(Node.start &n)))
+           (>= (points-of g peer) (whole g node_cost)) (not (holds? g peer id)) (joined? g peer id))))
+  ; Their record once they took this node, or nothing when they may not.
+  (sig take (Fn [(Ref Growth) Int Int] (Ptr Numbers.List)))
+  (defn take [g peer node]
+    (let [l (clear-numbers! g)]
+      (do (when (may-take? g peer node)
+            (write-record! g l &(Player.init peer (xp-of g peer) (+ (spent-of g peer) (whole g node_cost))) &(no-gain peer) true node))
+          l)))
+  ; The node where a class begins, or -1.
+  (sig start-of (Fn [(Ref Growth) Int] Int))
+  (defn start-of [g kind]
+    (let [l (of g web) i 0 found -1]
+      (do (while (all (/= kind 0) (< found 0) (< i (Nodes.length l)))
+            (let [n (Nodes.at l i)]
+              (do (when (and @(Node.start &n) (= @(Node.kind &n) kind)) (set! found @(Node.id &n))) (set! i (+ i 1)))))
+          found)))
+  ; Is `start` the one start they hold, or do they hold none when it is -1?
+  (sig settled? (Fn [(Ref Growth) Int Int] Bool))
+  (defn settled? [g peer start]
+    (let [l (of g holdings) starts 0 right (< start 0)]
+      (do (for [i 0 (Pairs.length l)]
+            (let [h (Pairs.at l i) at (Nodes.find (of g web) @(Pair.b &h))]
+              (when (all (= @(Pair.a &h) peer) (>= at 0) (let [n (Nodes.at (of g web) at)] @(Node.start &n)))
+                (do (set! starts (+ starts 1)) (set! right (= @(Pair.b &h) start))))))
+          (and right (= starts (if (< start 0) 0 1))))))
+  ; What somebody who comes into a run halfway begins with: a share of what the
+  ; others have on average.
+  (sig late-xp (Fn [(Ref Growth)] Float64))
+  (defn late-xp [g]
+    (let [l (of g players) count (Players.length l) total 0.0]
+      (do (for [i 0 count] (let [p (Players.at l i)] (set! total (+ total @(Player.xp &p)))))
+          (if (> count 0) (* (/ total (cast Float64 count)) (rule g late_share)) 0.0))))
+  ; The start a player holds follows their class. If it does not, this gives their
+  ; new record: every point back, and only the new start. Else nothing.
+  (sig settle (Fn [(Ref Growth) Int Int Bool] (Ptr Numbers.List)))
+  (defn settle [g peer kind in-run]
+    (let [l (clear-numbers! g) start (start-of g kind)]
+      (do (when (not (settled? g peer start))
+            (let [xp (if (>= (Players.find (of g players) peer) 0) (xp-of g peer) (if in-run (late-xp g) 0.0))]
+              (write-record! g l &(Player.init peer xp 0) &(no-gain peer) false start)))
+          l)))
+
+  ; --- host: the guild -------------------------------------------------------
+
+  (sig bought? (Fn [(Ref Growth) Int] Bool))
+  (defn bought? [g node] (>= (Ids.find (of g bought) node) 0))
+  ; Was a node of its choice bought? For one that is not bought itself.
+  (sig closed? (Fn [(Ref Growth) Int] Bool))
+  (defn closed? [g at]
+    (let [l (of g guild) n (Guilds.at l at) yes false]
+      (do (when (/= @(Guild.choice &n) 0)
+            (for [i 0 (Guilds.length l)]
+              (let [other (Guilds.at l i)]
+                (when (and (= @(Guild.choice &other) @(Guild.choice &n)) (bought? g @(Guild.id &other))) (set! yes true)))))
+          yes)))
+  ; Any one of its ways is enough.
+  (sig way? (Fn [(Ref Growth) Int] Bool))
+  (defn way? [g node]
+    (let [l (of g ways) needs false open false]
+      (do (for [i 0 (Pairs.length l)]
+            (let [w (Pairs.at l i)]
+              (when (= @(Pair.a &w) node) (do (set! needs true) (when (bought? g @(Pair.b &w)) (set! open true))))))
+          (or open (not needs)))))
+  (sig can-buy? (Fn [(Ref Growth) Int] Bool))
+  (defn can-buy? [g at]
+    (let [n (Guilds.at (of g guild) at) id @(Guild.id &n)]
+      (all (not (bought? g id)) (>= (team-points g) @(Guild.cost &n)) (not (closed? g at)) (way? g id))))
+  ; The team once it bought this node, or nothing when it cannot.
+  (sig buy (Fn [(Ref Growth) Int] (Ptr Numbers.List)))
+  (defn buy [g node]
+    (let [at (Guilds.find (of g guild) node)]
+      (if (and (>= at 0) (can-buy? g at))
+        (let [n (Guilds.at (of g guild) at) l (write-team! g (of g earned) (+ (of g spent) @(Guild.cost &n)))]
+          (do (Numbers.push! l (cast Float64 node)) l))
+        (clear-numbers! g))))
+
+  ; --- host: a run, starting over, leaving -----------------------------------
+
+  ; A level of a run begins with what the last one left.
+  (sig arrive! (Fn [(Ref Growth) (Ptr Float64) Int (Ptr Float64) Int] Bool))
+  (defn arrive! [g records count team team-count]
+    (if (and (fits? records count) (>= team-count 2))
+      (do (Numbers.clear! (of g arrival)) (Numbers.clear! (of g arrival-team))
+          (for [i 0 count] (Numbers.push! (of g arrival) (Pointer.get records i)))
+          (for [i 0 team-count] (Numbers.push! (of g arrival-team) (Pointer.get team i)))
+          (of! g arrived true)
+          true)
+      false))
+  ; Or it is the first, and these peers and the team get an advance.
+  (sig advance! (Fn [(Ref Growth) Int Int (Ptr Float64) Int] Unit))
+  (defn advance! [g points team-points peers count]
+    (let [l (of g arrival) team (of g arrival-team)]
+      (do (Numbers.clear! l) (Numbers.clear! team)
+          (for [i 0 count]
+            (let [peer (whole-at peers i)]
+              (write-record! g l &(Player.init peer (xp-for g (+ 1 points)) 0) &(no-gain peer) false -1)))
+          (Numbers.push! team (cast Float64 team-points)) (Numbers.push! team 0.0)
+          (of! g arrived true))))
+  (sig arrived? (Fn [(Ref Growth)] Bool))
+  (defn arrived? [g] (of g arrived))
+  ; The records of these peers as the level began, and the team's.
+  (sig restored (Fn [(Ref Growth) (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn restored [g peers count]
+    (let [l (clear-numbers! g) row (Numbers.data (of g arrival)) size (Numbers.length (of g arrival))]
+      (do (each-record at h row size
+            (for [i 0 count]
+              (when (= (Pointer.get peers i) @(Head.peer &h))
+                (for [k 0 (+ (Head.field-count) (cast Int @(Head.many &h)))] (Numbers.push! l (Pointer.get row (+ at k)))))))
+          l)))
+  (sig restored-team (Fn [(Ref Growth)] (Ptr Numbers.List)))
+  (defn restored-team [g] (of g arrival-team))
+  ; Records of who begin from nothing: a peer and its class, for each.
+  (sig afresh (Fn [(Ref Growth) (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn afresh [g rows count]
+    (let [l (clear-numbers! g)]
+      (do (for [i 0 (/ count 2)]
+            (let [peer (whole-at rows (* 2 i))]
+              (write-record! g l &(Player.init peer 0.0 0) &(no-gain peer) false (start-of g (whole-at rows (+ 1 (* 2 i)))))))
+          l)))
+  ; Somebody left. Is there a record of them, that every peer has to forget?
+  (sig left! (Fn [(Ref Growth) Int] Bool))
+  (defn left! [g peer]
+    (let [at (Gains.find (of g gains) peer)]
+      (do (when (>= at 0) (Gains.cut! (of g gains) at))
+          (>= (Players.find (of g players) peer) 0))))
+
+  ; --- every peer: what the host said ----------------------------------------
+
+  (sig tell! (Fn [(Ref Growth) Int Int Float64] Unit))
+  (defn tell! [g what peer n]
+    (let [l (of g events)] (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 peer)) (Numbers.push! l n))))
+  (def GAINED 0)       ; peer amount
+  (def GREW 1)         ; peer .                 they hold other nodes
+  (def LEVEL 2)        ; peer level             they reached it
+  (def CHANGED 3)      ; peer .                 0: the team
+
+  (sig remember! (Fn [(Ref Growth) Int] Unit))
+  (defn remember! [g peer]
+    (do (Ids.clear! (of g before))
+        (for [i 0 (Pairs.length (of g holdings))]
+          (let [h (Pairs.at (of g holdings) i)] (when (= @(Pair.a &h) peer) (Ids.push! (of g before) @(Pair.b &h)))))))
+  (sig same-as-before? (Fn [(Ref Growth) (Ptr Float64) Int] Bool))
+  (defn same-as-before? [g nodes many]
+    (let [l (of g before) same (= many (Ids.length l))]
+      (do (when same (for [i 0 many] (when (/= (Ids.at l i) (whole-at nodes i)) (set! same false))))
+          same)))
+  ; One record. An empty row: this player is gone.
+  (sig receive! (Fn [(Ref Growth) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn receive! [g peer row count]
+    (do (Numbers.clear! (of g events))
+        (if (= count 0)
+          (let [at (Players.find (of g players) peer)]
+            (do (when (>= at 0) (Players.cut! (of g players) at)) (forget-holdings! g peer) (tell! g CHANGED peer 0.0)))
+          (when (fits? row count)
+            (let [h (Head.read row) level (level-of g peer)]
+              (do (remember! g peer)
+                  (apply! g row &h)
+                  (when (> @(Head.gained &h) 0.0) (tell! g GAINED peer @(Head.gained &h)))
+                  (when (not (same-as-before? g (Pointer.add row (Head.field-count)) (cast Int @(Head.many &h)))) (tell! g GREW peer 0.0))
+                  (when (> (level-of g peer) level) (tell! g LEVEL peer (cast Float64 (level-of g peer))))
+                  (tell! g CHANGED peer 0.0)))))
+        (of g events)))
+  (sig receive-team! (Fn [(Ref Growth) (Ptr Float64) Int] Bool))
+  (defn receive-team! [g team count]
+    (if (< count 2)
+      false
+      (do (of! g earned (whole-at team 0)) (of! g spent (whole-at team 1))
+          (Ids.clear! (of g bought))
+          (for [i 2 count] (Ids.push! (of g bought) (whole-at team i)))
+          true)))
+  ; Everybody, and the team. Who is not in it is gone.
+  (sig receive-all! (Fn [(Ref Growth) (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn receive-all! [g records count team team-count]
+    (let [before (of g before) players (of g players)]
+      (do (Numbers.clear! (of g events))
+          (when (and (fits? records count) (receive-team! g team team-count))
+            (do (Ids.clear! before)
+                (for [i 0 (Players.length players)] (Ids.push! before (Players.id-at players i)))
+                (Players.clear! players) (Pairs.clear! (of g holdings))
+                (each-record at h records count (apply! g (Pointer.add records at) &h))
+                (for [i 0 (Ids.length before)]
+                  (when (< (Players.find players (Ids.at before i)) 0) (tell! g CHANGED (Ids.at before i) 0.0)))
+                (for [i 0 (Players.length players)]
+                  (do (tell! g GREW (Players.id-at players i) 0.0) (tell! g CHANGED (Players.id-at players i) 0.0)))
+                (tell! g CHANGED 0 0.0)))
+          (of g events))))
+
+  ; --- questions -------------------------------------------------------------
+
+  ; Everybody's record. With `gains`, also what they earned since the last one.
+  (sig records (Fn [(Ref Growth) Bool] (Ptr Numbers.List)))
+  (defn records [g gains]
+    (let [l (clear-numbers! g)]
+      (do (for [i 0 (Players.length (of g players))]
+            (let [p (Players.at (of g players) i) peer @(Player.peer &p) at (Gains.find (of g gains) peer)
+                  more (if (and gains (>= at 0)) (let [gain (Gains.at (of g gains) at)] @(Gain.amount &gain)) 0.0)]
+              (write-record! g l &(Player.init peer (+ @(Player.xp &p) more) @(Player.spent &p)) &(no-gain peer) true -1)))
+          l)))
+  (sig team (Fn [(Ref Growth)] (Ptr Numbers.List)))
+  (defn team [g] (write-team! g (of g earned) (of g spent)))
+  ; The nodes a player holds.
+  (sig held (Fn [(Ref Growth) Int] (Ptr Numbers.List)))
+  (defn held [g peer]
+    (let [l (clear-numbers! g)]
+      (do (for [i 0 (Pairs.length (of g holdings))]
+            (let [h (Pairs.at (of g holdings) i)] (when (= @(Pair.a &h) peer) (Numbers.push! l (cast Float64 @(Pair.b &h))))))
+          l)))
+  ; For each node of the web: do they hold it, and could they take it now?
+  (sig web-of (Fn [(Ref Growth) Int] (Ptr Numbers.List)))
+  (defn web-of [g peer]
+    (let [l (clear-numbers! g)]
+      (do (for [i 0 (Nodes.length (of g web))]
+            (let [id (Nodes.id-at (of g web) i)]
+              (do (Numbers.push! l (flag (holds? g peer id))) (Numbers.push! l (flag (may-take? g peer id))))))
+          l)))
+  ; For each guild node: is it bought, can it be bought now, was another of its
+  ; choice bought instead?
+  (sig guild-now (Fn [(Ref Growth)] (Ptr Numbers.List)))
+  (defn guild-now [g]
+    (let [l (clear-numbers! g)]
+      (do (for [i 0 (Guilds.length (of g guild))]
+            (let [has (bought? g (Guilds.id-at (of g guild) i))]
+              (do (Numbers.push! l (flag has)) (Numbers.push! l (flag (can-buy? g i)))
+                  (Numbers.push! l (flag (and (not has) (closed? g i)))))))
+          l)))
+  ; What no node unlocks is never locked.
+  (sig unlocked? (Fn [(Ref Growth) Int] Bool))
+  (defn unlocked? [g thing]
+    (let [l (of g unlocks) some false open (/= (rule g everything_unlocked) 0.0)]
+      (do (for [i 0 (Pairs.length l)]
+            (let [u (Pairs.at l i)]
+              (when (= @(Pair.b &u) thing) (do (set! some true) (when (bought? g @(Pair.a &u)) (set! open true))))))
+          (or open (not some))))))

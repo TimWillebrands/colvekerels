@@ -25,6 +25,8 @@ class ScriptedBrain extends RefCounted:
 	func sample() -> Dictionary:
 		return {"move": move, "jump": jump, "crouch": crouch, "sprint": sprint}
 
+const Kolver = preload("res://modules/kolvers/kolver.gd")
+
 var _brain := ScriptedBrain.new()
 var _problems: PackedStringArray = []
 var _field: Node
@@ -170,10 +172,10 @@ func _check_kolver() -> void:
 	var last_z := -30.0
 	for tick in 600:
 		await _ticks(1)
-		if tick > 30 and me.floor_type != SUCC.FloorType.RAMP and me.global_position.y < _solid(me.global_position) + 0.3:
+		if tick > 30 and me.floor_type != Kolver.FloorType.RAMP and me.global_position.y < _solid(me.global_position) + 0.3:
 			break
 		last_z = me.global_position.z
-		if me.floor_type == SUCC.FloorType.RAMP:
+		if me.floor_type == Kolver.FloorType.RAMP:
 			ticks += 1
 			fastest = maxf(fastest, me.velocity.length())
 		_brain.yaw = atan2(-me.velocity.x, -me.velocity.z)

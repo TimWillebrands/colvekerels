@@ -520,7 +520,7 @@ func _surf(key: String, seconds: float) -> void:
 	var yaw := float(kolver.brain.yaw)
 	while Clock.now() < limit:
 		await get_tree().physics_frame
-		var ramp := int(kolver.floor_type) == SUCC.FloorType.RAMP
+		var ramp := kolver.floor_type == kolver.FloorType.RAMP
 		off = 0 if ramp else off + 1
 		if on_ticks > 0 and off > Engine.physics_ticks_per_second / 4:
 			break

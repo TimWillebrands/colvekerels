@@ -9,7 +9,7 @@ extends HBoxContainer
 ## itself: it asks for it with `track_wanted` and `silence_wanted`.
 ##
 ## The words and the layout are babbelblad.tscn; the ready texts are in `lines`.
-## Input: Ctrl+Enter says the text, wherever the focus is.
+## Input: Ctrl+Enter says the text, wherever the focus is; on a Mac Cmd+Enter too.
 
 const Pad = preload("res://core/pad.gd")
 const Papier = preload("res://modules/muziekkamer/babbelpapier.gd")
@@ -225,7 +225,7 @@ func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or not is_visible_in_tree():
 		return
-	if key.is_command_or_control_pressed() and key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+	if (key.ctrl_pressed or key.meta_pressed) and key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		get_viewport().set_input_as_handled()
 		if not key.echo:
 			say()

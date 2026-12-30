@@ -76,6 +76,26 @@ A deed that needs several answers is a tick with questions. `SlarpSupply` begins
 with `tick`; `next` gives events until one is a question, the shell answers with
 a call, and the next `next` goes on in the same tick. No answer means no.
 
+Building (`slarp/bouwsels/`) must look at the world while it reasons. The shell
+makes a wish and answers questions until DONE; the core starts over with every
+answer, so a rule reads as if it could look. A new question goes in `vraag.slarp`
+and in `_answer()` of `bouwsels.gd`.
+
+The strokes (`slarp/slag/`) are played in two steps, because a ball that lies in
+reach is played: `launch` says where to feel, `leave` gives every ball that goes.
+
+Growth, the purse and the race go one way round, on every peer. What the host calls
+gives events or records and changes nothing that others see. The shell sends them,
+and every peer, the host too, tells its core what came in: `receive!`, `lay!`,
+`passed!`.
+
+The tricks of the spirits (`slarp/streken/`, state `Haunt`) work the same way: a
+tick asks which spirits, balls or towers there are and what a ray meets. Each trick
+is one file with the same six names, and the list `tricks` makes the dispatch.
+
+The core knows no text. The id of a node, or a route, is a number that the shell
+gives it (`core/woorden.gd`); 0 is no text.
+
 Keep the door narrow. One `settle!` that does the roads, the wear and the water in
 the right order is better than five calls whose order the shell must know. Do not
 call the core for every point of a field or every spirit: give and take rows.
@@ -150,12 +170,20 @@ so that `sample` on a Mac shows where the time goes.
 - A faster rule gives the same answers, to the last digit. Compare the ground of a
   level, or a match that plays itself (`tests/speel_module.gd`), before and after.
 
+## The room of the compiler
+
+Slarp compiles the core as one piece, and its tables are full at 500,000 nodes:
+"input too large, a compiler table is full". A macro is copied out at every use,
+so a long body in `list-of`, `defrow` or `Brug.class` counts for every list, row
+and class. Keep the work in a function and let the macro only call it.
+
 ## The physics
 
 `slarp/natuur/` is the physics of a match, with Jolt Physics below it. Jolt is a
 library of its own (`addons/slarp/bin/*/libjoltc.*`); nothing else in `slarp/`
 knows it. A `World` has a hole for the rules of what moves in it, as `Match` has:
-`slarp/ballen/` fills it with the balls. `loper.slarp` moves whoever walks.
+`slarp/ballen/` fills it with the balls. `loper.slarp` pushes a body on legs
+through what is solid, and `slarp/kolver/` says where to.
 
 `core/natuur.gd` is the shell. It tells the core which StaticBody3Ds are in the
 tree, so a level is made in the editor as always. Godot's own physics is off in
@@ -164,13 +192,13 @@ Area3D or a RigidBody3D of Godot does nothing in the game: ask `ctx.physics`.
 
 ## What is in it, and what comes next
 
-In the core: the music's conductor, the babble (a text as syllables with a melody),
-the unpacking of its instruments, the spirits, both match directors, the ground of
-a level, the supply, the towers, and the physics with the balls and the walking. In
-this order the rest would give the most:
+In the core: the music's conductor, the unpacking of its instruments, the babble (a
+text as syllables with a melody), the spirits and their tricks, both match
+directors, the ground of a level, the supply, the towers, the pieces that players
+build, the strokes, the physics with the balls, how a kolver moves and what carries
+it, growth, the purse and the race.
 
-1. How a kolver speeds up, jumps and climbs a step: SUCC (`addons/SUCC/`), in
-   GDScript. It asks the core for each move.
-2. **`aanwas`** and **`schatkist`**: experience, the web, the purse. Nearly
-   without Godot already.
-3. **`streken`**, the tricks of the spirits.
+Still in GDScript, among others: the rest of the arts (`kunsten`), the six
+classes, the bonuses by name (`waarden`), the skittles, the lesson and the campaign.
+The hand that aims and turns stays in the shell; so do the camera, the screens and
+the sounds.

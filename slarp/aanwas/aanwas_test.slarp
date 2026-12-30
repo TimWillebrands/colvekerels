@@ -1,0 +1,251 @@
+; tools/bouw_slarp.sh runs these before every build. They play part of the shell:
+; what the host decides goes back in with `receive!`, as on every peer.
+(include "../basis.slarp")
+(include "aanwas.slarp")
+
+(use Basis)
+
+(defn near? [a b] (< (abs (- a b)) 0.000001))
+(defmacro raw [row] `(Array.unsafe-raw &%row))
+; Runs the body with g, a new growth.
+(defmacro in-growth [g body]
+  `(let [p (Aanwas.create) growth (Pointer.get p 0) %g &growth]
+     (let [answer (do (set-up %g) %body)] (do (Pointer.set! p 0 growth) (Aanwas.destroy p) answer))))
+
+; Level 2 takes 50, 3 takes 120, 4 takes 210. The web: 1 is the start of class 7,
+; 2 that of class 8, and between them 1 - 3 - 4 - 2; 5 hangs on 4.
+; The guild: 11 and 12 are one choice, 13 needs either of them, 14 costs 2 and
+; needs 13. 11 unlocks 21, 14 unlocks 22 and 12 both.
+(sig rules! (Fn [(Ref Aanwas.Growth) Float64] Unit))
+(defn rules! [g everything]
+  (let [rules [50.0 20.0 1.0 1.0 1.0
+               0.1 0.04 3.0 1.0 8.0 4.0
+               0.4 15.0 0.25
+               1.0 everything 1.0 2.0 0.5]]
+    (do (Aanwas.set-rules! g (raw rules) 19) ())))
+(sig set-up (Fn [(Ref Aanwas.Growth)] Unit))
+(defn set-up [g]
+  (let [nodes [1.0 1.0 7.0  2.0 1.0 8.0  3.0 0.0 0.0  4.0 0.0 0.0  5.0 0.0 0.0]
+        links [1.0 3.0  4.0 3.0  4.0 2.0  5.0 4.0]
+        guild [11.0 1.0 9.0  12.0 1.0 9.0  13.0 1.0 0.0  14.0 2.0 0.0]
+        ways [13.0 11.0  13.0 12.0  14.0 13.0]
+        unlocks [11.0 21.0  12.0 21.0  12.0 22.0  14.0 22.0]]
+    (do (rules! g 0.0)
+        (Aanwas.set-web! g (raw nodes) 15 (raw links) 8)
+        (Aanwas.set-guild! g (raw guild) 12 (raw ways) 6 (raw unlocks) 8)
+        ())))
+
+; --- the shell ---------------------------------------------------------------
+
+; Every peer receives this one record. Gives how many events that made.
+(sig pass! (Fn [(Ref Aanwas.Growth) (Ptr Numbers.List)] Int))
+(defn pass! [g rows]
+  (if (= (Numbers.length rows) 0)
+    0
+    (/ (Numbers.length (Aanwas.receive! g (cast Int (Numbers.at rows 0)) (Numbers.data rows) (Numbers.length rows))) 3)))
+(defn take! [g peer node] (> (pass! g (Aanwas.take g peer node)) 0))
+(defn settle! [g peer kind] (> (pass! g (Aanwas.settle g peer kind false)) 0))
+(sig team! (Fn [(Ref Aanwas.Growth) (Ptr Numbers.List)] Bool))
+(defn team! [g row] (Aanwas.receive-team! g (Numbers.data row) (Numbers.length row)))
+(sig buy! (Fn [(Ref Aanwas.Growth) Int] Bool))
+(defn buy! [g node] (team! g (Aanwas.buy g node)))
+(sig wave! (Fn [(Ref Aanwas.Growth) Bool] Unit))
+(defn wave! [g flawless] (let [peers [1.0]] (do (team! g (Aanwas.cleared! g flawless (raw peers) 1)) ())))
+; This much experience for a peer, at once.
+(sig learn! (Fn [(Ref Aanwas.Growth) Int Float64] Int))
+(defn learn! [g peer xp]
+  (do (Aanwas.earn! g Aanwas.HIT peer (* xp 10.0) false 0.0 0.0 0.0)
+      (pass! g (Aanwas.step! g 1.0))))
+(sig all! (Fn [(Ref Aanwas.Growth) (Ptr Numbers.List)] (Ptr Numbers.List)))
+(defn all! [g rows]
+  (let [team [0.0 0.0]] (Aanwas.receive-all! g (Numbers.data rows) (Numbers.length rows) (raw team) 2)))
+
+; Does this row hold exactly these numbers?
+(sig row? (Fn [(Ptr Numbers.List) (Ref (Array Float64))] Bool))
+(defn row? [l wanted]
+  (let [same (= (Numbers.length l) (Array.length wanted))]
+    (do (when same (for [i 0 (Array.length wanted)] (when (not (near? (Numbers.at l i) @(Array.nth wanted i))) (set! same false))))
+        same)))
+
+; --- experience ----------------------------------------------------------------
+
+(defn test-levels-take-ever-more []
+  (in-growth g
+    (all (near? (Aanwas.xp-for g 1) 0.0) (near? (Aanwas.xp-for g 2) 50.0) (near? (Aanwas.xp-for g 3) 120.0) (near? (Aanwas.xp-for g 5) 320.0)
+         (= (Aanwas.level-for g 49.9) 1) (= (Aanwas.level-for g 50.0) 2) (= (Aanwas.level-for g 119.0) 2) (= (Aanwas.level-for g 120.0) 3))))
+
+(defn test-levels-come-to-an-end []
+  (in-growth g
+    (let [none [0.0 0.0 1.0 1.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]]
+      (do (Aanwas.set-rules! g (raw none) 19) (= (Aanwas.level-for g 0.0) 999)))))
+
+(defn test-how-far-to-the-next-level []
+  (in-growth g
+    (do (learn! g 1 85.0)
+        (all (near? (Aanwas.progress-of g 1) 0.5) (= (Aanwas.level-of g 1) 2) (= (Aanwas.points-of g 1) 2)
+             (near? (Aanwas.progress-of g 2) 0.0) (= (Aanwas.points-of g 2) 1)))))
+
+(sig worth? (Fn [(Ref Aanwas.Growth) Int Float64 Float64] Bool))
+(defn worth? [g deed amount xp]
+  (do (Aanwas.forget-gains! g)
+      (Aanwas.earn! g deed 1 amount false 0.0 0.0 0.0)
+      (near? (Numbers.at (Aanwas.step! g 1.0) 3) xp)))
+(defn test-what-each-deed-gives []
+  (in-growth g
+    (all (worth? g Aanwas.HIT 30.0 3.0) (worth? g Aanwas.TOWER-HIT 100.0 4.0) (worth? g Aanwas.KILL 1.0 3.0)
+         (worth? g Aanwas.TOWER-KILL 1.0 1.0) (worth? g Aanwas.TOWER-BUILT 1.0 8.0) (worth? g Aanwas.PIECE-BUILT 1.0 4.0)
+         (worth? g Aanwas.COIN 10.0 4.0))))
+
+(defn test-nobody-earns-nothing []
+  (in-growth g
+    (do (Aanwas.earn! g Aanwas.KILL 0 1.0 false 0.0 0.0 0.0)
+        (Aanwas.earn! g Aanwas.HIT 1 -5.0 false 0.0 0.0 0.0)
+        (= (Numbers.length (Aanwas.step! g 1.0)) 0))))
+
+; Gathered until it is time, together, at the last known place.
+(defn test-experience-goes-out-together []
+  (in-growth g
+    (do (Aanwas.earn! g Aanwas.KILL 4 1.0 true 1.0 2.0 3.0)
+        (Aanwas.earn! g Aanwas.KILL 4 1.0 false 0.0 0.0 0.0)
+        (all (= (Numbers.length (Aanwas.step! g 0.2)) 0)
+             (row? (Aanwas.step! g 0.05) &[4.0 6.0 0.0 6.0 1.0 1.0 2.0 3.0 0.0])
+             (= (Numbers.length (Aanwas.step! g 1.0)) 0)))))
+
+(defn test-a-level-is-told-once []
+  (in-growth g
+    (let [first (learn! g 1 60.0) second (learn! g 1 10.0)]
+      (all (= first 3) (= second 2) (near? (Aanwas.xp-of g 1) 70.0)))))    ; gained, level, changed; gained, changed
+
+; --- the web -------------------------------------------------------------------
+
+(defn test-a-class-begins-at-its-start []
+  (in-growth g
+    (all (settle! g 1 7) (row? (Aanwas.held g 1) &[1.0]) (= (Aanwas.points-of g 1) 1)
+         (not (settle! g 1 7)) (not (settle! g 2 0)) (not (settle! g 2 99)))))
+
+(defn test-a-start-of-no-class-is-nobodys []
+  (in-growth g
+    (let [nodes [1.0 1.0 0.0] links [0.0 0.0]]
+      (do (Aanwas.set-web! g (raw nodes) 3 (raw links) 0) (not (settle! g 1 0))))))
+
+(defn test-only-what-is-joined-can-be-taken []
+  (in-growth g
+    (do (learn! g 1 400.0) (settle! g 1 7)
+        (all (not (take! g 1 4)) (not (take! g 1 1)) (not (take! g 1 77)) (not (take! g 1 -1))
+             (take! g 1 3) (not (take! g 1 3)) (take! g 1 4) (take! g 1 5)
+             (not (take! g 1 2))                                    ; another's start
+             (row? (Aanwas.held g 1) &[1.0 3.0 4.0 5.0])))))
+
+(defn test-a-node-costs-a-point []
+  (in-growth g
+    (do (settle! g 1 7)
+        (all (row? (Aanwas.web-of g 1) &[1.0 0.0  0.0 0.0  0.0 1.0  0.0 0.0  0.0 0.0])
+             (take! g 1 3) (= (Aanwas.points-of g 1) 0) (not (take! g 1 4))
+             (row? (Aanwas.web-of g 1) &[1.0 0.0  0.0 0.0  1.0 0.0  0.0 0.0  0.0 0.0])))))
+
+(defn test-without-a-class-the-web-is-shut []
+  (in-growth g (do (learn! g 1 400.0) (and (not (take! g 1 3)) (not (take! g 1 1))))))
+
+(defn test-another-class-gives-the-points-back []
+  (in-growth g
+    (do (learn! g 1 60.0) (settle! g 1 7) (take! g 1 3) (take! g 1 4)
+        (all (= (Aanwas.points-of g 1) 0) (settle! g 1 8) (= (Aanwas.points-of g 1) 2) (near? (Aanwas.xp-of g 1) 60.0)
+             (row? (Aanwas.held g 1) &[2.0])
+             (settle! g 1 0) (= (Numbers.length (Aanwas.held g 1)) 0)))))
+
+; In a run a newcomer gets half of what the others have on average here.
+(defn test-who-comes-late-gets-a-share []
+  (in-growth g
+    (do (learn! g 1 100.0) (learn! g 2 60.0)
+        (all (near? (Numbers.at (Aanwas.settle g 3 7 true) 1) 40.0) (near? (Numbers.at (Aanwas.settle g 3 7 false) 1) 0.0)
+             (near? (Numbers.at (Aanwas.settle g 1 7 true) 1) 100.0)))))
+
+; --- the guild -----------------------------------------------------------------
+
+(defn test-waves-give-the-team-points []
+  (in-growth g
+    (do (wave! g false)
+        (let [plain (Aanwas.team-points g)]
+          (do (wave! g true)
+              (all (= plain 2) (= (Aanwas.team-points g) 5) (near? (Numbers.at (Aanwas.step! g 1.0) 1) 30.0)))))))
+
+(defn test-one-of-a-choice-and-in-order []
+  (in-growth g
+    (do (wave! g true) (wave! g true)                               ; 7 points
+        (all (not (buy! g 13)) (not (buy! g 14)) (not (buy! g 99))
+             (buy! g 12) (not (buy! g 12)) (not (buy! g 11))
+             (row? (Aanwas.guild-now g) &[0.0 0.0 1.0  1.0 0.0 0.0  0.0 1.0 0.0  0.0 0.0 0.0])
+             (buy! g 13) (not (buy! g 13)) (buy! g 14) (= (Aanwas.team-points g) 3)
+             (row? (Aanwas.team g) &[6.0 4.0 12.0 13.0 14.0])))))
+
+(defn test-the-team-cannot-overspend []
+  (in-growth g (all (buy! g 11) (= (Aanwas.team-points g) 0) (not (buy! g 13)))))
+
+(defn test-what-is-unlocked []
+  (in-growth g
+    (let [before (all (not (Aanwas.unlocked? g 21)) (not (Aanwas.unlocked? g 22)) (Aanwas.unlocked? g 23) (Aanwas.unlocked? g -1))]
+      (do (buy! g 11)
+          (let [after (all (Aanwas.unlocked? g 21) (not (Aanwas.unlocked? g 22)))]
+            (do (rules! g 1.0) (all before after (Aanwas.unlocked? g 22))))))))
+
+; --- a run, leaving, and packets -------------------------------------------------
+
+(defn test-a-run-begins-with-an-advance []
+  (in-growth g
+    (let [peers [1.0 2.0]]
+      (do (Aanwas.advance! g 2 4 (raw peers) 2)
+          (all (Aanwas.arrived? g)
+               (row? (Aanwas.restored g (raw peers) 2) &[1.0 120.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0  2.0 120.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0])
+               (row? (Aanwas.restored-team g) &[4.0 0.0]))))))
+
+; What was earned but not sent yet goes along, and who is not there stays behind.
+(defn test-the-next-level-takes-it-up []
+  (in-growth g
+    (let [there [2.0] team [3.0 1.0 11.0] kept (Numbers.make 16)]
+      (do (settle! g 1 7) (settle! g 2 7) (take! g 2 3) (Aanwas.earn! g Aanwas.KILL 2 1.0 false 0.0 0.0 0.0)
+          (let [rows (Aanwas.records g true)] (for [i 0 (Numbers.length rows)] (Numbers.push! kept (Numbers.at rows i))))
+          (Aanwas.arrive! g (Numbers.data kept) (Numbers.length kept) (raw team) 3)
+          (Numbers.free kept)
+          (all (row? (Aanwas.restored g (raw there) 1) &[2.0 3.0 1.0 0.0 0.0 0.0 0.0 0.0 2.0 1.0 3.0])
+               (row? (Aanwas.restored-team g) &[3.0 1.0 11.0]) (near? (Aanwas.xp-of g 2) 0.0))))))
+
+(defn test-starting-afresh []
+  (in-growth g
+    (let [rows [1.0 7.0 2.0 0.0]]
+      (do (learn! g 1 90.0) (settle! g 1 7) (take! g 1 3)
+          (all! g (Aanwas.afresh g (raw rows) 4))
+          (all (row? (Aanwas.held g 1) &[1.0]) (near? (Aanwas.xp-of g 1) 0.0) (= (Aanwas.points-of g 1) 1)
+               (= (Numbers.length (Aanwas.held g 2)) 0))))))
+
+(defn test-who-leaves-is-forgotten []
+  (in-growth g
+    (let [none [0.0]]
+      (do (settle! g 1 7) (Aanwas.earn! g Aanwas.KILL 1 1.0 false 0.0 0.0 0.0)
+          (all (Aanwas.left! g 1) (not (Aanwas.left! g 2)) (= (Numbers.length (Aanwas.step! g 1.0)) 0)
+               (row? (Aanwas.receive! g 1 (raw none) 0) &[3.0 1.0 0.0])
+               (= (Numbers.length (Aanwas.held g 1)) 0) (not (Aanwas.left! g 1)))))))
+
+; Other nodes are told also when they are as many as before.
+(defn test-other-nodes-are-told []
+  (in-growth g
+    (let [row [1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 1.0 2.0]]
+      (do (settle! g 1 7)
+          (all (row? (Aanwas.receive! g 1 (raw row) 10) &[1.0 1.0 0.0  3.0 1.0 0.0])
+               (row? (Aanwas.receive! g 1 (raw row) 10) &[3.0 1.0 0.0]))))))
+
+; Who is not in it is gone, and hears that first.
+(defn test-everybody-at-once []
+  (in-growth g
+    (let [rows [2.0 5.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0 3.0] team [2.0 1.0 11.0]]
+      (do (settle! g 1 7)
+          (all (row? (Aanwas.receive-all! g (raw rows) 10 (raw team) 3) &[3.0 1.0 0.0  1.0 2.0 0.0  3.0 2.0 0.0  3.0 0.0 0.0])
+               (row? (Aanwas.records g false) &[2.0 5.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0 3.0]) (Aanwas.bought? g 11))))))
+
+(defn test-wrong-rows-change-nothing []
+  (in-growth g
+    (let [row [1.0 5.0 0.0 0.0 0.0 0.0 0.0 0.0 2.0 1.0]]
+      (all (= (Numbers.length (Aanwas.receive! g 1 (raw row) 10)) 0) (= (Numbers.length (Aanwas.receive! g 1 (raw row) 4)) 0)
+           (= (Numbers.length (Aanwas.receive-all! g (raw row) 10 (raw row) 2)) 0) (near? (Aanwas.xp-of g 1) 0.0)
+           (not (Aanwas.set-rules! g (raw row) 10)) (not (Aanwas.set-web! g (raw row) 10 (raw row) 2))
+           (not (Aanwas.set-guild! g (raw row) 9 (raw row) 3 (raw row) 2)) (not (Aanwas.receive-team! g (raw row) 1))
+           (not (Aanwas.arrive! g (raw row) 10 (raw row) 2)) (not (Aanwas.arrived? g))))))

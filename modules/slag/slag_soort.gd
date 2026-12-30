@@ -95,36 +95,9 @@ extends Resource
 @export_range(0.1, 5.0, 0.05) var preview_spacing := 0.8
 @export_range(0.01, 0.3, 0.005) var preview_dot := 0.07
 
-
-## What a ball's growth, in metres, becomes in `seconds` in which it rolled
-## `way` metres at `speed`. It never grows past `blazing_at`, so a ball that
-## rolled on for long does not stay hot for longer once it is slow.
-func growth_after(growth: float, way: float, speed: float, seconds: float) -> float:
-	if speed < cools_below:
-		return maxf(growth - cooling_rate * seconds, 0.0)
-	return minf(growth + way, blazing_at)
-
-
-## How hot a ball is with this growth: 0 cold, 1 coloured, 2 glowing,
-## 3 blazing, and everything in between.
-func heat_after(growth: float) -> float:
-	if blazing_at <= 0.0:
-		return 0.0
-	if growth < coloured_at:
-		return growth / coloured_at
-	if growth < glowing_at:
-		return 1.0 + (growth - coloured_at) / (glowing_at - coloured_at)
-	if growth < blazing_at:
-		return 2.0 + (growth - glowing_at) / (blazing_at - glowing_at)
-	return 3.0
-
-
-## Factor on a direct hit's damage after flying this far, with this growth.
-func damage_after(flown: float, growth: float) -> float:
-	return damage * lerpf(1.0, flown_damage, clampf(flown / maxf(flown_full, 0.1), 0.0, 1.0)) \
-			* lerpf(1.0, rolled_damage, heat_after(growth) / 3.0)
-
-
-## Factor on a spirit's toughness with this growth.
-func resistance_after(growth: float) -> float:
-	return pass_resistance * lerpf(1.0, rolled_resistance, heat_after(growth) / 3.0)
+## Two facts for the core, which knows no names: a player needs a bonus for it,
+## and it always tees a ball of its own.
+var earned: bool:
+	get: return needs != ""
+var own_ball: bool:
+	get: return ball != ""

@@ -346,7 +346,7 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
   under it but the model's posts, which have no collision. A kolver can walk under it.
 - The aanloop's two ends are both `rand` sockets and it looks the same to the sockets turned
   around, so pieces joined in one spot count as the same only when their collision corners land on
-  each other too (`points` in passen.gd); otherwise the mouse wheel would offer one of its two ends only.
+  each other too (`points` in slarp/bouwsels/passen.slarp); otherwise the mouse wheel would offer one of its two ends only.
 - Surfing the line (tests/glijbanen_module.gd): where a level ridge tips into an afdaling a fast
   kolver leaves the face for 4 to 7 ticks and lands back on it. The bocht's joints each cost about
   3 J/kg (0.25 m/s at 12 m/s) and the afdaling-to-bocht joint about 4.5; nothing snags.

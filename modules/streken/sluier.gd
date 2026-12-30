@@ -16,24 +16,11 @@ extends "res://modules/streken/streek.gd"
 @export var mist_height := 1.1
 @export_range(0.0, 1.0, 0.01) var mist_alpha := 0.2
 
-const EVERY := 0.25
-
 var _walls: Dictionary = {}  # spirit id -> MeshInstance3D
 
 
-func fresh() -> Dictionary:
-	return {"left": 0.0}
-
-
-func host_step(spirit: int, mine: Dictionary, mobs: Object, delta: float) -> void:
-	mine["left"] = float(mine["left"]) - delta
-	var at: Variant = mobs.position_of(spirit)
-	if float(mine["left"]) > 0.0 or at == null:
-		return
-	mine["left"] = EVERY
-	for near: int in mobs.in_range(at, reach):
-		if near != spirit or veils_herself:
-			mobs.ward(near, factor, linger_seconds)
+func rule() -> String:
+	return "Sluier"
 
 
 func draw(spirits: Array[int], delta: float) -> void:
