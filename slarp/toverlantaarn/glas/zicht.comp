@@ -33,7 +33,7 @@ void main() {
 	}
 	STORE(far, at, vec4(h.far / stretch));
 	STORE(albedo, at, vec4(sqrt(clamp(o.albedo, 0.0, 1.0)), 1.0));
-	STORE(stuff, at, vec4(o.rough, o.specular, 0.0, float(o.kind) / 255.0));
+	STORE(stuff, at, vec4(o.rough, o.specular, o.thin, float(o.kind) / 255.0));
 	STORE(normals, at, vec4(octa(o.normal), octa(s.flat_normal)));
 	STORE(glow, at, vec4(o.glow, float(s.paint)));
 	STORE(motion, at, vec4(on_screen_before(thing.before * vec4(s.at_home, 1.0)) - on_screen(s.place), 0.0, 0.0));

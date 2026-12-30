@@ -41,6 +41,7 @@ struct Look {
 	float rough;
 	float specular;
 	uint kind;
+	float thin;		// how much light shines through from behind
 };
 
 // What is this smooth shows an image of the world around it: it gets rays for it.
@@ -132,6 +133,8 @@ Look verf(Spot s, Head head, Verf m) {
 	o.rough = clamp(m.roughness - m.wet * up * (0.25 + 0.5 * shape.a) + (0.5 - shape.b) * 0.3, 0.05, 1.0);
 	o.specular = m.specular;
 	o.kind = WET_BELOW(o.rough);
+	// What is much redder than green is bark or a stalk.
+	o.thin = m.thin * smoothstep(1.5, 1.2, albedo.r / max(albedo.g, 0.001));
 
 	float lamp = in_tile(head.third, s.uv, rect, seen, size).r;
 	float seed = place_hash(place + 3.1);
@@ -166,6 +169,7 @@ float fbm(vec2 p) {
 }
 Look land(Spot s, Land m, bool hills) {
 	Look o;
+	o.thin = 0.0;
 	float pixel = s.metres;
 	vec3 up = s.normal;
 	vec2 flat_at = s.place.xz;
@@ -255,6 +259,7 @@ float from_edge(vec2 p, Keien m) {
 // `hole` says that no stone lies here.
 Look keien(Spot s, Keien m, out bool hole) {
 	Look o;
+	o.thin = 0.0;
 	hole = false;
 	float metres = s.metres * max(length(s.across), length(s.along));
 	float pixel = metres / min(m.cobble.x, m.cobble.y);
@@ -370,6 +375,7 @@ vec3 facet(vec2 p, Water m, out float height) {
 }
 Look water(Spot s, Water m, bool sea) {
 	Look o;
+	o.thin = 0.0;
 	float height;
 	vec3 n = facet(s.place.xz, m, height);
 	float facets = s.metres / m.facet_size;
@@ -402,6 +408,7 @@ Look water(Spot s, Water m, bool sea) {
 
 Look vlak(Spot s, Head head, Vlak m) {
 	Look o;
+	o.thin = 0.0;
 	vec4 paint = m.albedo_color * mix(vec4(1.0), s.tint, m.vertex_colour);
 	if (head.first > 0u) {
 		vec2 size = vec2(textureSize(pictures[nonuniformEXT(head.first)], 0));

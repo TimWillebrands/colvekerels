@@ -58,6 +58,9 @@ instance uniform float variation : hint_range(0.0, 0.3) = 0.0;
 // How limp it is in the wind of the hour: metres sideways for each metre up when
 // it blows 10 m/s. The importer sets it for plants. Only the lantern moves them.
 uniform float sway : hint_range(0.0, 1.0) = 0.0;
+// How much of the light that falls on the back of a leaf shines through it; the wood
+// of a plant lets none through. Only the lantern shows it, as with sway.
+uniform float thin : hint_range(0.0, 1.0) = 0.0;
 
 group_uniforms lamp;
 // Lamp texels emit lamp_color * lamp_glow: windows and lantern glass.

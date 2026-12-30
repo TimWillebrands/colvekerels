@@ -46,6 +46,14 @@ const SWAY := {
 	"boom": 0.018, "den": 0.016, "den_krom": 0.014, "knotwilg": 0.02, "dode_boom": 0.008,
 }
 
+## Leaves that glow when the light stands behind them, by the name of the model: the
+## share that shines through. Brown paint counts as wood and lets none through.
+const THIN := {
+	"helm": 0.9, "graspol": 0.9, "riet": 0.8, "bloemen": 0.9,
+	"struik": 0.7, "duindoorn": 0.7, "heg": 0.4,
+	"boom": 0.7, "den": 0.7, "den_krom": 0.7, "knotwilg": 0.7,
+}
+
 ## Texels an edge between two tones may wander from where the atlas has it.
 const WANDER := 1.3
 ## How far paint may lie from the atlas tone, as a share of it: slow blotches,
@@ -83,6 +91,8 @@ static func dress(scene: Node, model := "") -> void:
 		materials[source] = _material(source, used[source])
 		if SWAY.has(model):
 			materials[source].set_shader_parameter("sway", SWAY[model])
+		if THIN.has(model):
+			materials[source].set_shader_parameter("thin", THIN[model])
 	for instance in meshes:
 		_dress_mesh(instance.mesh as ArrayMesh, _to_root(instance, scene), bounds, materials)
 

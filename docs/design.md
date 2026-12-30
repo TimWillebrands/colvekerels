@@ -182,6 +182,9 @@ hold together without mist or lamps. More effects do not help; these do:
   side meet in a clear edge and shadows draw on the ground.
 - **Calm faces, small deep darks.** Sand and grass stay quiet; the shadow lies on them.
   The black is under a bush, in a tent, between crates, and makes the sun brighter.
+- **Leaves against the light.** Towards the sun, grass and crowns glow where it shines
+  through them, brightest along the rim, and the trunks stay dark. A path that leads
+  into the sun shows this best.
 - **Air, not fog.** What is far off turns towards the blue of the shade (`haze_colour`),
   and still shows its shapes.
 - **One wind.** The grass, the trees, the clouds and the sand all move with the wind of

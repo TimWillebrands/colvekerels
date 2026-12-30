@@ -136,6 +136,7 @@ struct Surface {
 	vec3 glow;
 	float rough;
 	float specular;
+	float thin;		// how much light shines through it from behind
 	float far;		// along the middle of the view; 0 is the sky
 	uint kind;
 };
@@ -151,6 +152,7 @@ Surface surface_at(ivec2 at) {
 	s.albedo = paint.rgb * paint.rgb;
 	s.rough = stuff.x;
 	s.specular = stuff.y;
+	s.thin = stuff.z;
 	s.kind = uint(stuff.w * 255.0 + 0.5);
 	s.glow = texelFetch(pictures[F.glow], at, 0).rgb;
 	s.place = F.eye + way((vec2(at) + 0.5 + F.jitter) / vec2(F.size)) * s.far;

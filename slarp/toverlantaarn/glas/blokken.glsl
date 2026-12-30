@@ -76,6 +76,7 @@ struct Verf {
 	float spirit_glow;
 	float spirit_eye_glow;
 	float sway;
+	float thin;
 };
 layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Verfs { Verf at[]; };
 struct Land {

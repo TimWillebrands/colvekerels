@@ -132,16 +132,19 @@ void main() {
 	float thick = air + ground + bog + blown;
 	vec3 colour = (hour.mist_colour * air + hour.ground_mist_colour * ground + bog_colour * bog + hour.sand_colour * SAND_THROWN * blown) / max(thick, 0.00001);
 
+	// Drops throw most of the light on, away from where it came from. Grains throw it all ways.
+	float forward = hour.mist_forward * mix(1.0, 0.25, blown / max(thick, 0.00001));
+
 	vec3 light = vec3(0.0);
 	if (hour.sun_energy > 0.0 && sun_reaches(place, dice2())) {
-		light += sun_light(place) * hour.mist_glow * towards(dot(dir, F.to_sun), hour.mist_forward) * THROWN;
+		light += sun_light(place) * hour.mist_glow * towards(dot(dir, F.to_sun), forward) * THROWN;
 	}
 	Lamp l;
 	float weight;
 	if (pick_lamp(place, vec3(0.0), true, dice(), l, weight) && lamp_reaches(place, l, dice2())) {
 		vec3 to = l.place - place;
 		float off = length(to);
-		light += min(l.colour * falloff(max(off, 0.35), l) * l.mist * weight * towards(dot(dir, to / off), hour.mist_forward * 0.6) * THROWN, vec3(12.0));
+		light += min(l.colour * falloff(max(off, 0.35), l) * l.mist * weight * towards(dot(dir, to / off), forward * 0.6) * THROWN, vec3(12.0));
 	}
 	light += textureLod(sampler3D(volumes[F.mist_round], samplers[SMOOTH]), spot, 0.0).rgb * hour.bounce * 0.2;
 	vec4 now = vec4(light * colour * thick + bog_shine * bog, thick);

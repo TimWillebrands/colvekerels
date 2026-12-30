@@ -27,7 +27,9 @@ void main() {
 		vec3 fire = FETCH(fire_diffuse, at).rgb * shade.rgb;
 		float sunward = max(dot(s.normal, F.to_sun), 0.0) * smoothstep(0.0, 0.08, dot(s.flat_normal, F.to_sun));
 		vec3 sun = sun_light(s.place) * shade.a;
-		vec3 light = fire + sun * sunward + round.rgb * hour.bounce * open;
+		// What comes through a leaf has been through its paint once more.
+		vec3 through = s.thin * max(-dot(s.flat_normal, F.to_sun), 0.0) * s.albedo / max(highest(s.albedo), 0.001);
+		vec3 light = fire + sun * (sunward + through) + round.rgb * hour.bounce * open;
 		float shape = glint(s.normal, -dir, F.to_sun, max(s.rough, 0.08), reflectance(s.specular));
 		colour = s.albedo * light + FETCH(fire_glint, at).rgb * shade.rgb + sun * shape + s.glow + FETCH(mirror, at).rgb;
 		if (s.kind == WATER) {
