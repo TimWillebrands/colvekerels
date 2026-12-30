@@ -863,6 +863,12 @@ of `{grom}` puts almost half of the smith’s sound between 2 and 4.5 kHz.
 **Another language.** Babbel reads letters as a Dutch reader does. Write `{what the caption shows|what the mouth reads}`
 where that goes wrong: `{Stand up and admit|stend up end edmit}`.
 
+**Gibberish.** What stands `~between tildes~` is a language that sounds like the one you wrote, and is none. A consonant
+becomes another of its kind, so “sex” still bites and “rebel” still rolls; a vowel moves in the mouth; an end may fall off. The
+time, the melody and the mood stay, and the reader still sees the words. `slur` on the voice says how much of it happens: at 0 every
+word is as you wrote it, at 1 only the sound of a language is left. The same word always becomes the same nonsense. Voices that
+sing a line together should have the same `slur`, or they say different things.
+
 #### Singing a score
 
 In the Muziekkamer, choose **De IJzeren Ring** and **Met de hand**. Set **Rust** to 0%,
@@ -913,6 +919,11 @@ scenes, and the bridge (`schemer`) has it nearly alone: four beats against the o
 the celli. `onthulling` opens the last act with the Ride over the riff of the chorus, drops everything and has the smith
 whisper the first line of the song. Nobody sings a word of it before that. A bridge or an opening with the words in it
 makes the change sound like another track.
+
+The words of the song stand between tildes, so they are mostly gibberish. Only “new shit” is not: it is what the babble has been
+working toward, and it comes out clean. Wagner’s own words (“Nothung!”) stay what they are. At the `slur` of 0.4 that every voice has, a speech
+recogniser finds about one word in six of the smith’s lines sung alone; without it, one in two. Turn `slur` down on `smid.tres`
+and `mannen.tres` for more of the song, up for less.
 
 The Ride of the Valkyries holds the acts together. A scene that has it writes it twice, as `zang` and as `rit`: the second
 line is for brass and strings of its own (the parts `rit, …`). It opens the second act, comes back after the fire and at the
@@ -968,7 +979,8 @@ a syllable is a glide over three pitches with a mouth that opens and closes.
 | --- | --- |
 | `letters.slarp` | UTF-8, and which letter or sign a character is |
 | `woord.slarp` | Syllables, vowels, stress. Dutch first: `known-stress` lists the words the rules get wrong |
-| `tekst.slarp` | Sentences and phrases, tags, *stars*, brackets, quotes, lists |
+| `tekst.slarp` | Sentences and phrases, tags, \*stars\*, ~tildes~, brackets, quotes, lists |
+| `wartaal.slarp` | Gibberish: which sounds and vowels take the place of those that were written |
 | `spreker.slarp` | The voice and the moods, and which mood a sentence has |
 | `maat.slarp` | Time: stresses, breath, the beat |
 | `wijs.slarp` | Melody: accents, six shapes of a sentence, its end, the tune of the voice, the tones of the music |

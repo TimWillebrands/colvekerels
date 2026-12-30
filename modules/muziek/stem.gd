@@ -60,6 +60,10 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var lilt := 0.4
 ## How much longer a stressed syllable is.
 @export_range(0.0, 1.0, 0.01) var drawl := 0.3
+## How much of what stands ~between tildes~ in a text is gibberish: 0 every word as
+## it is written, 1 only the sound of a language. The melody and the beat stay, and
+## the reader still sees the words.
+@export_range(0.0, 1.0, 0.01) var slur := 0.4
 ## How loud it draws breath after a rest.
 @export_range(0.0, 1.0, 0.01) var inhale := 0.3
 

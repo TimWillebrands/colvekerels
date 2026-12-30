@@ -1132,7 +1132,7 @@ func _sung_as_written(phrase: Zin, conductor: Dirigent, band: NepOrkest, bar_tic
 				continue
 			if text.begins_with("{") and not text.substr(0, text.find("}")).contains("|"):
 				text = text.substr(text.find("}") + 1)
-			text = spelled.sub(text, "$1", true)
+			text = spelled.sub(text, "$1", true).replace("~", "")
 			wanted[text] = true
 			_check(words.has(text), "%s bar %d lost %s: %s" % [phrase.id, bar + 1, line, text])
 		_same(words.size(), wanted.size(), "%s bar %d captions" % [phrase.id, bar + 1])

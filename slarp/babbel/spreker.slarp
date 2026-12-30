@@ -8,7 +8,7 @@
 
   ; stem.gd and gemoed.gd tell the units, and have exports of
   ; these names.
-  (defrow Voice pitch range speed melody beat lilt drawl)
+  (defrow Voice pitch range speed melody beat lilt drawl slur)
   (defrow Mood pitch range speed loud fall jump jitter shake legato pause bright rough)
   (defrow Row at seconds from middle to loud open to_open front to_front onset coda stress shake mood first last vowel lead tail)
   (defrow Gesture at kind weight mood pitch)
@@ -49,7 +49,7 @@
 
   (sig create (Fn [] (Ptr Speaker)))
   (defn create []
-    (let [p (buffer Speaker 1) plain [55.0 7.0 5.5 0.3 0.0 0.4 0.3]]
+    (let [p (buffer Speaker 1) plain [55.0 7.0 5.5 0.3 0.0 0.4 0.3 0.0]]
       (do (Pointer.set! p 0 (Speaker.init (Voice.read (Array.unsafe-raw &plain)) (Moods.make 12) (Ints.make 64) (Cues.make 64) (Ints.make 256)
             0.0 0.0 false (Numbers.make 12) (Tekst.make) (Ints.make 32) (Numbers.make 8) 0 -1 (Numbers.make 256) (Numbers.make 32) 0.0))
           p)))
@@ -81,7 +81,7 @@
       false
       (let [v (Voice.read row)]
         (if (all (between @(Voice.pitch &v) 12.0 115.0) (between @(Voice.range &v) 0.0 36.0) (between @(Voice.speed &v) 0.2 30.0)
-                 (unit? @(Voice.melody &v)) (unit? @(Voice.beat &v)) (unit? @(Voice.lilt &v)) (unit? @(Voice.drawl &v)))
+                 (unit? @(Voice.melody &v)) (unit? @(Voice.beat &v)) (unit? @(Voice.lilt &v)) (unit? @(Voice.drawl &v)) (unit? @(Voice.slur &v)))
           (do (of! s voice v) true)
           false))))
 
