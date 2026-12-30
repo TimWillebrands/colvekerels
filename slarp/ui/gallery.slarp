@@ -1,0 +1,171 @@
+; Every part of the toolkit on one screen, over whatever the shell draws behind it: to try
+; how it feels, and as an example of how it is used. Nothing in it does anything.
+; tests/ui_gallery.tscn shows it.
+(include "../godot/brug.slarp")
+(include "ui.slarp")
+
+(defmodule Gallery
+  (use Basis Sheet)
+  (def TREE 1) (def SIDE 2) (def TRAIL 3) (def ROW 4) (def FOLD 5) (def FIND 6) (def TOOL 7) (def UNDO 8) (def REDO 9) (def PLAY 10) (def SIDE-OF 11)
+  (def NAME 12) (def KIND 13) (def SIZE 14) (def LIGHT 15) (def SHADOW 16) (def STORY 17) (def SAY 18) (def PERSON 19) (def HOW 20) (def WRONG 21) (def ADD 22)
+
+  (deftype Gallery [ui Ui.Ui tree Bool side Bool open (Array Bool) row Int tool Int tab Int size Float64 light Float64 shadow Bool how Int
+                    find (Array Byte) name (Array Byte) kind Int story (Array Byte) words (Array Byte) wants Int post (Ptr Bytes.List)])
+  (defmacro of [g f] `@(%(Symbol.concat 'Gallery. f) %g))
+  (defmacro of! [g f x] `(%(Symbol.concat 'Gallery.set- f '!) %g %x))
+  (defmacro text [:rest parts] `(String.of %@parts))
+  (sig start (Fn [Ui.Ui (Ptr Bytes.List)] Gallery))
+  (defn start [ui post] (Gallery.init ui true true [] 3 0 0 0.42 0.7 true 0 [] [] 0 [] [] 0 post))
+
+  (sig kinds (Fn [] (Array (Array Byte))))
+  (defn kinds [] [(text "Farmhouse") (text "Church") (text "Mill") (text "Lock") (text "Hay barn") (text "") (text "Ruin")])
+  (sig things (Fn [] (Array (Array Byte))))
+  (defn things [] [(text "Dike and road") (text "Church hill") (text "Farmhouse") (text "Old mill") (text "Reed along the ditch") (text "Hay barn") (text "Lantern at the lock") (text "Gate of the marsh") (text "Where spirits rise")])
+  (sig group! (Fn [(Ref Gallery) Int Float64 Float64 Float64 (Ptr Byte) Int Int] Float64))
+  (defn group! [g i x y w name from to]
+    (let [u (Gallery.ui g) s (Ui.Ui.sheet u) open @(Array.nth (Gallery.open g) i) high (Ui.section! u FOLD i 0 x y w &(text name) open) at (+ y high) all (things) small (String.lower (Gallery.find g))]
+      (do (when open
+            (for [k from to]
+              (let [word (Array.nth &all k)]
+                (when (Letters.has? word &small)
+                  (do (Ui.line! u ROW k 0 x at w Look.LINE-HIGH (= k (of g row)))
+                      (sign! s (+ x 24.0) at Look.LINE-HIGH 18.0 (if (= k (of g row)) Colour.INK Colour.SOFT) Sign.CUBE)
+                      (say-in! s (+ x 46.0) at (- w 54.0) Look.LINE-HIGH Letters.TEXT Look.SIZE Colour.INK word)
+                      (set! at (+ at Look.LINE-HIGH)))))))
+          at)))
+  (sig tree! (Fn [(Ref Gallery) Float64 Float64 Float64 Float64] Unit))
+  (defn tree! [g x y w h]
+    (let [u (Gallery.ui g) in (+ x Look.PAD) room (- w (* 2.0 Look.PAD))]
+      (do (Ui.pane! u x y w h)
+          (Ui.field! u FIND 0 0 in (+ y Look.PAD) (- room 36.0) (Gallery.find g) "Search")
+          (Ui.sign! u ADD 0 0 (- (+ x w) (+ Look.PAD 30.0)) (+ y Look.PAD) 43 Colour.LILY) (Ui.tip! u "Add something")
+          (let [top (+ y 46.0) at (Ui.begin-area! u TREE in top room (- h (+ 46.0 Look.PAD))) y0 at]
+            (do (set! at (group! g 0 in at room "Land" 0 2)) (set! at (group! g 1 in at room "Buildings" 2 6)) (set! at (group! g 2 in at room "Gameplay" 6 9))
+                (Ui.end-area! u TREE (+ 4.0 (- at y0))))))))
+  (sig label! (Fn [(Ref Gallery) Float64 Float64 (Ptr Byte)] Unit))
+  (defn label! [g x y word] (say! (Ui.Ui.sheet (Gallery.ui g)) x y Look.BUTTON-HIGH Letters.TEXT Look.SIZE Colour.SOFT &(text word)))
+  (sig side! (Fn [(Ref Gallery) Float64 Float64 Float64 Float64] Unit))
+  (defn side! [g x y w h]
+    (let [u (Gallery.ui g) s (Ui.Ui.sheet u) in (+ x Look.PAD) room (- w (* 2.0 Look.PAD)) left (+ in 100.0) wide (- room 100.0) line 38.0 all (kinds)]
+      (do (Ui.pane! u x y w h)
+          (Ui.one-of! u SIDE-OF in (+ y Look.PAD) room &[(text "Properties") (text "Notes")] (of g tab))
+          (let [top (+ y 48.0) at (Ui.begin-area! u SIDE in top room (- h (+ 48.0 Look.PAD))) y0 at]
+            (do (if (= (of g tab) 1)
+                  (do (set! at (+ at 6.0))
+                      (set! at (+ (+ at 10.0) (Ui.page! u STORY 0 0 in at room (Gallery.story g) "Write a note for a friend or an agent" 4)))
+                      (Ui.button! u SAY 0 0 in at "Add note" Look.MAIN) (Ui.button! u WRONG 0 0 (+ in 112.0) at "Cancel" Look.QUIET) (set! at (+ at line)))
+                  (do (set! at (+ at (Ui.section! u FOLD 3 0 in at room &(text "Shape") @(Array.nth (Gallery.open g) 3))))
+                      (when @(Array.nth (Gallery.open g) 3)
+                        (do (label! g (+ in 8.0) at "Name") (Ui.field! u NAME 0 0 left at wide (Gallery.name g) "No name") (set! at (+ at line))
+                            (label! g (+ in 8.0) at "Model") (Ui.button! u KIND 0 0 left at (Array.unsafe-raw &(Array.push-back @(Array.nth &all (of g kind)) 0u8)) Look.PLAIN) (set! at (+ at line))
+                            (label! g (+ in 8.0) at "Size") (Ui.slider! u SIZE 0 0 left at (- wide 50.0) (of g size))
+                            (say! s (- (+ in room) 40.0) at Look.BUTTON-HIGH Letters.TEXT Look.SIZE Colour.INK &(text (/ (cast Float64 (rounded (* 100.0 (* 4.0 (of g size))))) 100.0))) (set! at (+ at line))))
+                      (set! at (+ at (Ui.section! u FOLD 4 0 in at room &(text "Light") @(Array.nth (Gallery.open g) 4))))
+                      (when @(Array.nth (Gallery.open g) 4)
+                        (do (label! g (+ in 8.0) at "Shadow") (Ui.switch! u SHADOW 0 0 left (+ at 3.0) (of g shadow)) (set! at (+ at line))
+                            (label! g (+ in 8.0) at "Bright") (Ui.slider! u LIGHT 0 0 left at (- wide 50.0) (of g light))
+                            (say! s (- (+ in room) 40.0) at Look.BUTTON-HIGH Letters.TEXT Look.SIZE Colour.INK &(text (/ (cast Float64 (rounded (* 100.0 (of g light)))) 100.0))) (set! at (+ at line))
+                            (label! g (+ in 8.0) at "Burns") (Ui.one-of! u HOW left at wide &[(text "Always") (text "At night")] (of g how)) (set! at (+ at line))))))
+                (Ui.end-area! u SIDE (+ 4.0 (- at y0))))))))
+  ; A bar as high as its buttons with PAD around them.
+  (def BAR 46.0)
+  (sig draw! (Fn [(Ref Gallery)] Unit))
+  (defn draw! [g]
+    (let [u (Gallery.ui g) s (Ui.Ui.sheet u) wide (Ui.of u wide) high (Ui.of u high) gap Look.GAP low (+ gap (+ BAR gap)) tall (- high (+ low gap))
+          left (Ui.glides u TREE 0 0 5 (if (of g tree) 0.0 1.0)) right (Ui.glides u SIDE 0 0 5 (if (of g side) 0.0 1.0)) wide-tree 270.0 wide-side 330.0]
+      (do (Ui.begin! u)
+          (when (< left 0.99) (tree! g (- gap (* left (+ wide-tree (* 2.0 gap)))) low wide-tree (Ui.glides u TREE 0 0 6 (min tall (+ (Ui.tall u TREE) (+ 46.0 Look.PAD))))))
+          (when (< right 0.99) (side! g (+ (- wide (+ gap wide-side)) (* right (+ wide-side (* 2.0 gap)))) low wide-side (Ui.glides u SIDE 0 0 6 (min tall (+ (Ui.tall u SIDE) (+ 48.0 Look.PAD))))))
+          ; Where you are.
+          (let [trail (text "Wiron") file (text "Stroe") w (sum 86.0 (Look.button-wide s &trail Look.QUIET) (Look.button-wide s &file Look.QUIET)) x (+ gap Look.PAD) y (+ gap Look.PAD)]
+            (do (Ui.pane! u gap gap w BAR)
+                (Ui.sign! u TREE 0 0 x y Sign.FOLDER (if (of g tree) Colour.INK Colour.SOFT)) (Ui.tip! u "Files and things")
+                (let [a (+ x 34.0) b (+ a (Ui.button! u TRAIL 0 0 a y "Wiron" Look.QUIET))]
+                  (do (sign! s b y Look.BUTTON-HIGH 18.0 Colour.SOFT Sign.SHUT) (Ui.button! u TRAIL 1 0 (+ b 14.0) y "Stroe" Look.QUIET) ()))))
+          ; What you do.
+          (let [play (Look.button-wide s &(text "Play") Look.MAIN) w (sum play 122.0) x (- wide (+ gap w)) y (+ gap Look.PAD)]
+            (do (Ui.pane! u x gap w BAR)
+                (Ui.sign! u UNDO 0 0 (+ x Look.PAD) y 0x2190 Colour.INK) (Ui.tip! u "Undo")
+                (Ui.sign! u REDO 0 0 (+ x 42.0) y 0x2192 Colour.SOFT) (Ui.tip! u "Redo")
+                (Ui.sign! u SIDE 0 0 (+ x 76.0) y Sign.SLIDERS (if (of g side) Colour.INK Colour.SOFT)) (Ui.tip! u "Properties and notes")
+                (Ui.button! u PLAY 0 0 (+ x 114.0) y "Play" Look.MAIN)
+                ; Who is here.
+                (let [px (- x (+ gap 82.0))]
+                  (do (Ui.pane! u px gap 82.0 BAR)
+                      (for [i 0 3]
+                        (let [at (+ px (+ 11.0 (* 21.0 (cast Float64 i)))) names &[(text "T") (text "R") (text "A")]]
+                          (do (round! s at (+ gap 14.0) 18.0 18.0 9.0 (+ Colour.ONE i) 1.0)
+                              (say! s (+ at (* 0.5 (- 18.0 (width s Letters.BOLD Look.SMALL (Array.nth names i))))) (+ gap 14.0) 18.0 Letters.BOLD Look.SMALL Colour.DARK (Array.nth names i))
+                              (Ui.button-spot! u PERSON i 0 at (+ gap 14.0) 18.0 18.0) (Ui.tip! u (cond (= i 0) "Tim" (= i 1) "Robin" "Agent"))))))))) 
+          ; With what.
+          (let [signs &[Sign.CUBE Sign.CARP Sign.MUSIC Sign.TASKS Sign.CLOCK] w (+ (* 2.0 Look.PAD) 166.0) from (if (of g tree) (+ gap wide-tree) 0.0) to (if (of g side) (- wide (+ gap wide-side)) wide)
+                x (Ui.glides u TOOL 0 0 5 (- (* 0.5 (+ from to)) (* 0.5 w))) y (- high (+ gap BAR))]
+            (do (Ui.pane! u x y w BAR) (Ui.tools! u TOOL (+ x Look.PAD) (+ y Look.PAD) signs (of g tool)) ()))
+          (Ui.end! u))))
+
+  (sig happened! (Fn [(Ref Gallery) (Ref Event)] Unit))
+  (defn happened! [g e]
+    (let [u (Gallery.ui g) what @(Event.what e) spot @(Event.spot e) a @(Event.a e)]
+      (cond (= what Ui.MOVED) (cond (= spot SIZE) (of! g size @(Event.x e)) (= spot LIGHT) (of! g light @(Event.x e)) ())
+            (= what Ui.TYPED) (when (= spot FIND) (Keep.store! (Gallery.find g) @(Event.text e)))
+            (= what Ui.DONE) (cond (= spot FIND) (Keep.store! (Gallery.find g) @(Event.text e)) (= spot NAME) (Keep.store! (Gallery.name g) @(Event.text e)) (= spot STORY) (Keep.store! (Gallery.story g) @(Event.text e)) ())
+            (= what Ui.LEFT) (when (= spot FIND) (Keep.store! (Gallery.find g) []))
+            (= what Ui.PICKED) (cond (= spot KIND) (of! g kind (rounded @(Event.x e))) (Ui.say-it! u (text (Event.text e) ", chosen.") false))
+            (= what Ui.COPY) (do (Keep.store! (Gallery.words g) @(Event.text e)) (of! g wants 1))
+            (= what Ui.PASTE) (of! g wants 2)
+            (/= what Ui.DID) ()
+            (= spot ROW) (do (of! g row a) (Keep.store! (Gallery.name g) @(Array.nth &(things) a)))
+            (= spot FOLD) (Array.aset! (Gallery.open g) a (not @(Array.nth (Gallery.open g) a)))
+            (= spot TREE) (of! g tree (not (of g tree)))
+            (= spot SIDE) (of! g side (not (of g side)))
+            (= spot TOOL) (of! g tool a)
+            (= spot SIDE-OF) (of! g tab a)
+            (= spot HOW) (of! g how a)
+            (= spot SHADOW) (of! g shadow (not (of g shadow)))
+            (= spot KIND) (Ui.open-menu! u KIND 0 0 (kinds) (of g kind))
+            (= spot ADD) (Ui.open-menu! u ADD 0 0 [(text "Building") (text "Tree or bush") (text "Light") (text "") (text "Wave of spirits") (text "Group")] -1)
+            (= spot TRAIL) (Ui.open-menu! u TRAIL a 0 (if (= a 0) [(text "Hub") (text "Testing grounds") (text "") (text "Wiron") (text "Duinen")] [(text "Stroe") (text "Westdonk") (text "Korpshuis")]) (if (= a 0) 3 0))
+            (= spot SAY) (Ui.say-it! u (text "Note added. An agent can pick it up now.") false)
+            (= spot WRONG) (Ui.say-it! u (text "That did not work: nobody is here to read it.") true)
+            (Ui.say-it! u (text "This is only the gallery: nothing happens.") false))))
+
+  ; --- the door --------------------------------------------------------------
+
+  (sig create (Fn [] (Ptr Gallery)))
+  (defn create []
+    (let [g (start (Ui.make) (Bytes.make 256))]
+      (do (Keep.store! (Gallery.open &g) (Array.repeat 5 true)) (Keep.store! (Gallery.name &g) (text "Old mill")) (of! &g kind 2)
+          (Keep.out g))))
+  (sig destroy (Fn [(Ptr Gallery)] Unit))
+  (defn destroy [p] (let [g (Keep.back p (start (Ui.blank) (Pointer.null)))] (do (Ui.free! (Gallery.ui &g)) (Bytes.free (of &g post)))))
+  (sig tick! (Fn [(Ref Gallery) Float64] Bool))
+  (defn tick! [g time]
+    (let [u (Gallery.ui g)]
+      (do (while (Ui.next! u) (let [e (Ui.did u)] (happened! g &e)))
+          (if (Ui.step! u time) (do (draw! g) (when (Ui.again? u) (draw! g)) true) false))))
+  (sig colour-names (Fn [(Ref Gallery)] (Ptr Byte))) (defn colour-names [g] (Colour.names))
+  (sig row-names (Fn [(Ref Gallery)] (Ptr Byte))) (defn row-names [g] (Sheet.Row.names))
+  (sig key-names (Fn [(Ref Gallery)] (Ptr Byte))) (defn key-names [g] (Ui.key-names))
+  (sig letters! (Fn [(Ref Gallery) Int (Ptr Float64) Int] Bool)) (defn letters! [g font row n] (Ui.letters! (Gallery.ui g) font row n))
+  (sig size! (Fn [(Ref Gallery) Float64 Float64] Unit)) (defn size! [g w h] (Ui.size! (Gallery.ui g) w h))
+  (sig point! (Fn [(Ref Gallery) Float64 Float64] Unit)) (defn point! [g x y] (Ui.point! (Gallery.ui g) x y))
+  (sig press! (Fn [(Ref Gallery) Float64 Float64 Int] Bool)) (defn press! [g x y mods] (Ui.press! (Gallery.ui g) x y mods))
+  (sig release! (Fn [(Ref Gallery) Float64 Float64] Unit)) (defn release! [g x y] (Ui.release! (Gallery.ui g) x y))
+  (sig wheel! (Fn [(Ref Gallery) Float64 Float64 Float64] Bool)) (defn wheel! [g x y n] (Ui.wheel! (Gallery.ui g) x y n))
+  (sig key! (Fn [(Ref Gallery) Int Int] Bool)) (defn key! [g k mods] (Ui.key! (Gallery.ui g) k mods))
+  (sig type! (Fn [(Ref Gallery) (Ptr Byte) Int] Bool)) (defn type! [g b n] (Ui.type! (Gallery.ui g) b n))
+  (sig on-it (Fn [(Ref Gallery)] Bool)) (defn on-it [g] (Ui.on-it (Gallery.ui g)))
+  (sig rows (Fn [(Ref Gallery)] (Ptr Basis.Numbers.List))) (defn rows [g] @(Sheet.Sheet.rows (Ui.Ui.sheet (Gallery.ui g))))
+  (sig words (Fn [(Ref Gallery)] (Ptr Basis.Bytes.List))) (defn words [g] @(Sheet.Sheet.block (Ui.Ui.sheet (Gallery.ui g))))
+  ; Of the clipboard: 1 to copy `copied`, 2 to give what is on it with `type`.
+  (sig clip-wants! (Fn [(Ref Gallery)] Int)) (defn clip-wants! [g] (let [n (of g wants)] (do (of! g wants 0) n)))
+  (sig copied (Fn [(Ref Gallery)] (Ptr Basis.Bytes.List)))
+  (defn copied [g] (let [l (of g post)] (do (Bytes.clear! l) (foreach [c (Gallery.words g)] (Bytes.push! l @c)) l))))
+
+(Brug.class SlarpUiGallery Gallery.Gallery Gallery.create Gallery.destroy
+  (row_names Gallery.row-names [] Text) (colour_names Gallery.colour-names [] Text) (key_names Gallery.key-names [] Text)
+  (letters Gallery.letters! [Int Floats] Bool) (size Gallery.size! [Float64 Float64] Unit) (tick Gallery.tick! [Float64] Bool)
+  (point Gallery.point! [Float64 Float64] Unit) (press Gallery.press! [Float64 Float64 Int] Bool) (release Gallery.release! [Float64 Float64] Unit)
+  (wheel Gallery.wheel! [Float64 Float64 Float64] Bool) (key Gallery.key! [Int Int] Bool) (type Gallery.type! [Bytes] Bool) (on_it Gallery.on-it [] Bool)
+  (rows Gallery.rows [] Floats) (words Gallery.words [] Bytes) (clipboard Gallery.clip-wants! [] Int) (copied Gallery.copied [] Bytes))
+(Brug.library gallery_init SlarpUiGallery)

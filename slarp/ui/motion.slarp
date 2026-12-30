@@ -1,0 +1,59 @@
+; Numbers that move to where they should be, as water does: quick, and a little too far. Who
+; draws asks for a number by a key with where it should go, and gets where it is now. Each
+; frame `step!` moves them all; as long as it says true there is something to draw again.
+(include "keep.slarp")
+
+; `pull`: how hard, as a part of what is usual. `brief`: at rest at 0 it can be forgotten.
+(deftype Spring [key Int at Float64 speed Float64 to Float64 pull Float64 asked Bool brief Bool])
+
+(defmodule Motion
+  (use Basis)
+  ; How hard it pulls, and how much holds it back: 0.8 of what would stop it dead.
+  (def PULL 520.0) (def DRAG 37.0)
+  (def STEP 0.004)
+  (def CLOSE 0.004)
+
+  ; A key out of what a thing is, two numbers of its own, and which of its numbers this is (0 to 7).
+  (sig key (Fn [Int Int Int Int] Int))
+  (defn key [what a b which]
+    (+ (* 8 (+ (* 4096 (+ (* 16777216 what) (bit-and a 16777215))) (bit-and b 4095))) which))
+  (sig find (Fn [(Ref (Array Spring)) Int] Int))
+  (defn find [all k] (let [found -1] (do (for [i 0 (Array.length all)] (when (= @(Spring.key (Array.nth all i)) k) (set! found i))) found)))
+  ; Where it is now. A new one begins at `from`.
+  (sig from! (Fn [(Ref (Array Spring)) Int Float64 Float64] Float64))
+  (defn from! [all k from to]
+    (let [i (find all k)]
+      (if (< i 0) (do (Keep.add! all (Spring.init k from 0.0 to 1.0 true false)) from)
+        (let [s (Array.nth all i)] (do (Spring.set-to! s to) (Spring.set-asked! s true) @(Spring.at s))))))
+  (sig to! (Fn [(Ref (Array Spring)) Int Float64] Float64))
+  (defn to! [all k to] (from! all k to to))
+  ; A number between 0 and 1 for what something is just now, such as under the pointer. Most
+  ; things are nothing most of the time, and those cost no spring.
+  (sig glow! (Fn [(Ref (Array Spring)) Int Bool] Float64))
+  (defn glow! [all k on]
+    (if (and (not on) (< (find all k) 0)) 0.0
+      (let [now (from! all k 0.0 (if on 1.0 0.0))] (do (Spring.set-brief! (Array.nth all (find all k)) true) (clamp now 0.0 1.0)))))
+  ; An edge of a drop: the one that goes first is quick, the one behind it lags, so that the
+  ; drop is long while it moves. `ahead`: is that this one, when the number grows?
+  (sig edge! (Fn [(Ref (Array Spring)) Int Float64 Bool] Float64))
+  (defn edge! [all k to ahead]
+    (let [old (let [i (find all k)] (if (< i 0) to @(Spring.to (Array.nth all i)))) now (to! all k to)]
+      (do (when (/= old to) (Spring.set-pull! (Array.nth all (find all k)) (if (= ahead (> to old)) 1.0 0.45))) now)))
+  (sig still? (Fn [(Ref Spring)] Bool))
+  (defn still? [s] (and (< (abs (- @(Spring.at s) @(Spring.to s))) CLOSE) (< (abs @(Spring.speed s)) (* 12.0 CLOSE))))
+  ; Moves everything `seconds` on. What nobody asked for since the last time is forgotten.
+  (sig step! (Fn [(Ref (Array Spring)) Float64] Bool))
+  (defn step! [all seconds]
+    (let [moving false left (clamp seconds 0.0 0.1)]
+      (do (Keep.store! all (Array.filter all (fn [s] (and @(Spring.asked s) (not (and @(Spring.brief s) (and (still? s) (= @(Spring.to s) 0.0))))))))
+          (for [i 0 (Array.length all)]
+            (let [s (Array.nth all i) t left]
+              (if (still? s) (do (Spring.set-at! s @(Spring.to s)) (Spring.set-speed! s 0.0))
+                (do (set! moving true)
+                    (while (> t 0.0)
+                      (let [dt (min t STEP) speed (+ @(Spring.speed s) (* dt (- (* (* PULL @(Spring.pull s)) (- @(Spring.to s) @(Spring.at s))) (* (* DRAG (sqrt @(Spring.pull s))) @(Spring.speed s)))))]
+                        (do (Spring.set-speed! s speed) (Spring.set-at! s (+ @(Spring.at s) (* dt speed))) (set! t (- t dt)))))))))
+          moving)))
+  ; A frame begins: who still wants a number asks for it again.
+  (sig begin! (Fn [(Ref (Array Spring))] Unit))
+  (defn begin! [all] (for [i 0 (Array.length all)] (Spring.set-asked! (Array.nth all i) false))))

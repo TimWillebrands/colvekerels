@@ -1,0 +1,33 @@
+(include "typing.slarp")
+(use Letters)
+
+(defn t [s] (String.from-cstr s))
+(defn widths [] (let [w (Letters.none)] (do (for [f 0 Letters.FONTS] (for [c 32 400] (Array.aset! &w (+ (* f Letters.CODES) c) 0.5))) w)))
+(defn cuts [s room] (Array.map &(Letters.wrap &(widths) 0 &(t s) room 99) (fn [l] (String.slice &(t s) @(Letters.Span.from l) @(Letters.Span.to l)))))
+
+; é is two bytes, € three and the last one four.
+(defn test-letters-of-more-bytes []
+  (let [s (t "é€😀a")] (String.= &(show &[(Letters.after &s 0) (Letters.after &s 2) (Letters.after &s 5) (Letters.after &s 9) (Letters.before &s 9) (Letters.before &s 5) (Letters.before &s 2) (Letters.before &s 0)])
+                          &(show &[2 5 9 10 5 2 0 0]))))
+(defn same [a b] (String.= &a &(String.from-cstr b)))
+(defn test-codes [] (= (Letters.code-at &(t "€") 0) 0x20AC))
+(defn test-a-code-of-four-bytes [] (= (Letters.code-at &(t "😀") 0) 0x1F600))
+(defn test-half-a-letter-is-one-byte [] (let [s [226u8 130u8]] (= (Letters.after &s 0) 1)))
+(defn test-type-over-a-selection [] (same (show &(Typing.put &(Typing.init (t "Wéstdonk") 3 1) &(t "e"))) "(Typing \"Westdonk\" 2 2)"))
+(defn test-backspace-takes-a-whole-letter [] (same (show &(Typing.erase &(Typing.behind (t "café")) -1 false)) "(Typing \"caf\" 3 3)"))
+(defn test-delete-in-front-does-nothing [] (same (show &(Typing.erase &(Typing.init (t "ab") 0 0) -1 false)) "(Typing \"ab\" 0 0)"))
+(defn test-erase-a-word [] (same (show &(Typing.erase &(Typing.behind (t "op de dijk")) -1 true)) "(Typing \"op de \" 6 6)"))
+(defn test-select-by-word [] (same (Typing.selected &(Typing.step &(Typing.init (t "op de dijk") 3 3) 1 true true)) "de "))
+(defn test-left-ends-a-selection [] (same (show &(Typing.step &(Typing.init (t "abcd") 3 1) -1 false false)) "(Typing \"abcd\" 1 1)"))
+(defn test-a-double-click-takes-the-word [] (same (Typing.selected &(Typing.word-at &(Typing.behind (t "op de dijk")) 7)) "dijk"))
+(defn test-a-paste-that-is-too-long-changes-nothing []
+  (= (Array.length (Typing.text &(Typing.put &(Typing.behind (t "ab")) &(Array.repeat 20000 \x)))) 2))
+(defn test-clean-one-line [] (same (Letters.clean &(t "a\nb\tc") false 100) "a b c"))
+(defn test-clean-more-lines [] (same (Letters.clean &(t "a\r\nb") true 100) "a\nb"))
+(defn test-clean-what-is-no-text [] (same (Letters.clean &[\a 255u8 \b] false 100) "a?b"))
+(defn test-wrap-behind-a-space [] (same (show &(cuts "een hoge dijk" 4.6)) "[\"een hoge \" \"dijk\"]"))
+(defn test-wrap-at-a-newline [] (same (show &(cuts "een\n\ndijk" 9.0)) "[\"een\" \"\" \"dijk\"]"))
+(defn test-wrap-cuts-a-long-word [] (same (show &(cuts "abcdefgh" 1.6)) "[\"abc\" \"def\" \"gh\"]"))
+(defn test-wrap-without-room-ends [] (= (Array.length &(cuts "abc" 0.0)) 3))
+(defn test-wrap-nothing [] (= (Array.length &(cuts "" 5.0)) 1))
+(defn test-the-nearest-gap [] (= (Letters.gap-at &(widths) 0 &(t "éa") 0 3 0.3) 2))

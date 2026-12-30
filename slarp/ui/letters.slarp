@@ -1,0 +1,134 @@
+; Text that is measured without a renderer: UTF-8, how wide the letters are, where a
+; line breaks. The shell tells the widths once, for a letter of size 1.
+(include "keep.slarp")
+
+(defmodule Letters
+  (use Basis)
+  ; Fonts: plain text, and the same in bold.
+  (def TEXT 0) (def BOLD 1) (def FONTS 2)
+  ; The widths stand in pieces behind each other: the letters, the shapes and ticks, and the
+  ; signs of our own font. Any other code is shown as a question mark, and so is every
+  ; letter without a width.
+  (def CODES 0x2700)
+  (sig place-of (Fn [Int] Int))
+  (defn place-of [code]
+    (cond (< code 0) -1 (< code 0x2200) code
+          (and (>= code 0x2500) (< code 0x2800)) (- code 0x300)
+          (and (>= code 0xE000) (< code 0xE200)) (- code 0xBB00) -1))
+
+  (sig byte-at (Fn [(Ref (Array Byte)) Int] Int))
+  (defn byte-at [s i] (if (all (>= i 0) (< i (Array.length s))) (cast Int @(Array.nth s i)) 0))
+  (sig inner? (Fn [(Ref (Array Byte)) Int] Bool))
+  (defn inner? [s i] (= (bit-and (byte-at s i) 0xC0) 0x80))
+  ; How many bytes the letter at i has. A byte that is no UTF-8 is a letter by itself.
+  (sig size-at (Fn [(Ref (Array Byte)) Int] Int))
+  (defn size-at [s i]
+    (let [c (byte-at s i) n (cond (< c 0x80) 1 (< c 0xC2) 1 (< c 0xE0) 2 (< c 0xF0) 3 (< c 0xF5) 4 1) good true]
+      (do (for [k 1 n] (when (not (inner? s (+ i k))) (set! good false)))
+          (if good n 1))))
+  (sig code-at (Fn [(Ref (Array Byte)) Int] Int))
+  (defn code-at [s i]
+    (let [c (byte-at s i) n (size-at s i) low (fn [k] (bit-and (byte-at s (+ i k)) 0x3F))]
+      (cond (= n 2) (+ (* 64 (bit-and c 0x1F)) (low 1))
+            (= n 3) (+ (* 4096 (bit-and c 0x0F)) (+ (* 64 (low 1)) (low 2)))
+            (= n 4) (+ (* 262144 (bit-and c 7)) (sum (* 4096 (low 1)) (* 64 (low 2)) (low 3)))
+            (< c 0x80) c
+            0xFFFD)))
+  ; The letter behind the one at i, and the one before i.
+  (sig after (Fn [(Ref (Array Byte)) Int] Int))
+  (defn after [s i] (Int.min (Array.length s) (+ i (size-at s i))))
+  (sig before (Fn [(Ref (Array Byte)) Int] Int))
+  (defn before [s i]
+    (let [k (- i 1)]
+      (do (while (all (> k 0) (> k (- i 4)) (inner? s k)) (set! k (- k 1)))
+          (if (= (+ k (size-at s k)) i) (Int.max k 0) (Int.max 0 (- i 1))))))
+
+  ; --- widths ----------------------------------------------------------------
+
+  (sig none (Fn [] (Array Float64)))
+  (defn none [] (Array.repeat (* FONTS CODES) -1.0))
+  ; Rows of a code and a width. False, and nothing changes, if they are no widths.
+  (sig tell! (Fn [(Ref (Array Float64)) Int (Ptr Float64) Int] Bool))
+  (defn tell! [widths font row count]
+    (let [good (all (>= font 0) (< font FONTS) (= (mod count 2) 0) (> count 0))]
+      (do (when good
+            (for [i 0 (/ count 2)]
+              (let [code (Pointer.get row (* 2 i)) wide (Pointer.get row (+ 1 (* 2 i)))]
+                (unless (all (>= code 0.0) (< code 65536.0) (>= wide 0.0) (<= wide 8.0) (>= (place-of (cast Int code)) 0)) (set! good false)))))
+          (when good
+            (for [i 0 (/ count 2)]
+              (Array.aset! widths (+ (* font CODES) (place-of (cast Int (Pointer.get row (* 2 i))))) (Pointer.get row (+ 1 (* 2 i))))))
+          good)))
+  (sig known? (Fn [(Ref (Array Float64)) Int Int] Bool))
+  (defn known? [widths font code] (let [k (place-of code)] (if (>= k 0) (>= @(Array.nth widths (+ (* font CODES) k)) 0.0) false)))
+  (sig width-of (Fn [(Ref (Array Float64)) Int Int] Float64))
+  (defn width-of [widths font code]
+    (if (known? widths font code) @(Array.nth widths (+ (* font CODES) (place-of code))) (max 0.0 @(Array.nth widths (+ (* font CODES) 63)))))
+  ; Of the bytes [from, to), in letters of size 1.
+  (sig width (Fn [(Ref (Array Float64)) Int (Ref (Array Byte)) Int Int] Float64))
+  (defn width [widths font s from to]
+    (let [i from w 0.0]
+      (do (while (< i to) (do (set! w (+ w (width-of widths font (code-at s i)))) (set! i (after s i))))
+          w)))
+  ; Up to where the text from `from` fits in `room`.
+  (sig fits (Fn [(Ref (Array Float64)) Int (Ref (Array Byte)) Int Int Float64] Int))
+  (defn fits [widths font s from to room]
+    (let [i from w 0.0 going true]
+      (do (while (and going (< i to))
+            (let [more (+ w (width-of widths font (code-at s i)))]
+              (if (> more room) (set! going false) (do (set! w more) (set! i (after s i))))))
+          i)))
+  ; The gap between two letters that lies nearest to `x`.
+  (sig gap-at (Fn [(Ref (Array Float64)) Int (Ref (Array Byte)) Int Int Float64] Int))
+  (defn gap-at [widths font s from to x]
+    (let [i from w 0.0 going true]
+      (do (while (and going (< i to))
+            (let [wide (width-of widths font (code-at s i))]
+              (if (> (+ w (* 0.5 wide)) x) (set! going false) (do (set! w (+ w wide)) (set! i (after s i))))))
+          i)))
+
+  ; --- lines -----------------------------------------------------------------
+
+  (deftype Span [from Int to Int])
+  ; The lines of a text in this room. A line ends at a newline, else behind a space,
+  ; and a word that does not fit on a line of its own is cut. Always one line at least.
+  (sig wrap (Fn [(Ref (Array Float64)) Int (Ref (Array Byte)) Float64 Int] (Array Span)))
+  (defn wrap [widths font s room most]
+    (let [out (the (Array Span) []) from 0 n (Array.length s) going true]
+      (do (while (and going (< (Array.length &out) most))
+            (let [end (fits widths font s from n (max room 0.01)) line (String.find &(String.slice s from end) &[\newline] 0)]
+              (cond (>= line 0) (do (set! out (Array.push-back out (Span.init from (+ from line)))) (set! from (+ (+ from line) 1)))
+                    (>= end n) (do (set! out (Array.push-back out (Span.init from n))) (set! going false))
+                    (= (byte-at s end) 10) (do (set! out (Array.push-back out (Span.init from end))) (set! from (+ end 1)))
+                    (let [cut end]
+                      (do (unless (= (byte-at s end) 32)
+                            (while (and (> cut from) (/= (byte-at s (- cut 1)) 32)) (set! cut (- cut 1))))
+                          (when (= cut from) (set! cut (Int.max end (after s from))))
+                          (set! out (Array.push-back out (Span.init from cut)))
+                          (set! from (if (= (byte-at s cut) 32) (+ cut 1) cut))
+                          (when (>= from n) (set! going false)))))))
+          out)))
+  ; The line that byte `at` is on.
+  (sig line-of (Fn [(Ref (Array Span)) Int] Int))
+  (defn line-of [lines at]
+    (let [k 0]
+      (do (for [i 0 (Array.length lines)] (when (<= @(Span.from (Array.nth lines i)) at) (set! k i)))
+          k)))
+
+  ; What came from outside, as text to keep: no control characters, a `?` for what is no
+  ; UTF-8, and a newline only where there may be more lines.
+  (sig clean (Fn [(Ref (Array Byte)) Bool Int] (Array Byte)))
+  (defn clean [s lines most]
+    (let [out (the (Array Byte) []) i 0 n (Array.length s)]
+      (do (while (all (< i n) (< (+ (Array.length &out) 4) most))
+            (let [c (byte-at s i) to (after s i)]
+              (do (cond (= c 13) ()
+                        (all lines (= c 10)) (set! out (Array.push-back out \newline))
+                        (any (< c 32) (= c 127)) (set! out (Array.push-back out \space))
+                        (= (code-at s i) 0xFFFD) (set! out (Array.push-back out \?))
+                        (for [k i to] (set! out (Array.push-back out @(Array.nth s k)))))
+                  (set! i to))))
+          out)))
+  ; Does `small`, in lower case already, stand in this text? Only a to z know a lower case.
+  (sig has? (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Bool))
+  (defn has? [s small] (or (= (Array.length small) 0) (>= (String.find &(String.lower s) small 0) 0))))

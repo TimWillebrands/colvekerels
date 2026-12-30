@@ -1,0 +1,39 @@
+; A shell holds a core by one raw pointer, and every function here gets it as a
+; reference. A reference cannot replace a field that owns memory, so this does: it
+; exchanges two arrays, and what was there is dropped as usual.
+;
+; Hold no reference into an array while you store another in its place.
+(include "../basis.slarp")
+
+(defmodule Keep
+  (use Basis)
+  (private swap!)
+  (sig swap! (Fn [(Ref (Array a)) (Ref (Array a))] Unit))
+  (defn swap! [one other]
+    (let [a (Pointer.at Int (Pointer.address (Pointer.to one))) b (Pointer.at Int (Pointer.address (Pointer.to other)))]
+      (for [i 0 3]                                       ; pointer, length, room
+        (let [x (Pointer.get a i)] (do (Pointer.set! a i (Pointer.get b i)) (Pointer.set! b i x))))))
+  (sig store! (Fn [(Ref (Array a)) (Array a)] Unit))
+  (defn store! [place xs] (let [old xs] (swap! place &old)))
+  ; What was there; the place is empty now.
+  (sig take! (Fn [(Ref (Array a))] (Array a)))
+  (defn take! [place] (let [out (the (Array a) [])] (do (swap! place &out) out)))
+  (sig add! (Fn [(Ref (Array a)) a] Unit))
+  (defn add! [place x] (store! place (Array.push-back (take! place) x)))
+
+  ; --- a whole core, in raw memory of its own ----------------------------------
+
+  (private exchange!)
+  (sig exchange! (Fn [(Ptr a) (Ref a)] Unit))
+  (defn exchange! [p x]
+    (let [from (Pointer.to x) a (Pointer.at Int (Pointer.address p)) b (Pointer.at Int (Pointer.address from))]
+      (for [i 0 (/ (- (Pointer.address (Pointer.add from 1)) (Pointer.address from)) 8)]
+        (let [w (Pointer.get a i)] (do (Pointer.set! a i (Pointer.get b i)) (Pointer.set! b i w))))))
+  ; For `create` of a door. `x` leaves with zeroes, and drops nothing.
+  (sig out (Fn [a] (Ptr a)))
+  (defn out [x]
+    (let [p (buffer a 1) raw (Pointer.at Byte (Pointer.address p)) n (- (Pointer.address (Pointer.add p 1)) (Pointer.address p))]
+      (do (for [i 0 n] (Pointer.set! raw i 0u8)) (exchange! p &x) p)))
+  ; For `destroy`: gives it back, to be dropped. `empty` must own no memory at all.
+  (sig back (Fn [(Ptr a) a] a))
+  (defn back [p empty] (do (exchange! p &empty) (release p) empty)))

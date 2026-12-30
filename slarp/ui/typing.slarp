@@ -1,0 +1,65 @@
+; A text that somebody is typing: where the caret is and what is selected. Places are
+; bytes, always between two letters.
+(include "letters.slarp")
+
+(deftype Typing [text (Array Byte) caret Int anchor Int])
+
+(defmodule Typing
+  (use Basis Letters)
+  ; The longest text that a field takes.
+  (def MOST 16384)
+
+  (sig on (Fn [(Array Byte)] Typing))
+  (defn on [text] (let [n (Array.length &text)] (Typing.init text n 0)))         ; all of it selected
+  (sig behind (Fn [(Array Byte)] Typing))
+  (defn behind [text] (let [n (Array.length &text)] (Typing.init text n n)))
+  (sig first (Fn [(Ref Typing)] Int))
+  (defn first [t] (Int.min @(Typing.caret t) @(Typing.anchor t)))
+  (sig last (Fn [(Ref Typing)] Int))
+  (defn last [t] (Int.max @(Typing.caret t) @(Typing.anchor t)))
+  (sig selected (Fn [(Ref Typing)] (Array Byte)))
+  (defn selected [t] (String.slice (Typing.text t) (first t) (last t)))
+  ; Something else instead of what is selected.
+  (sig put (Fn [(Ref Typing) (Ref (Array Byte))] Typing))
+  (defn put [t new]
+    (let [s (Typing.text t) head (String.slice s 0 (first t)) rest (String.slice s (last t) (Array.length s))
+          at (+ (first t) (Array.length new))]
+      (if (> (sum (Array.length &head) (Array.length new) (Array.length &rest)) MOST) @t
+        (Typing.init (String.append (String.append head new) &rest) at at))))
+  (sig to (Fn [(Ref Typing) Int Bool] Typing))
+  (defn to [t at keep]
+    (let [k (Int.max 0 (Int.min at (Array.length (Typing.text t))))]
+      (Typing.init @(Typing.text t) k (if keep @(Typing.anchor t) k))))
+
+  (sig space-at? (Fn [(Ref (Array Byte)) Int] Bool))
+  (defn space-at? [s i] (let [c (byte-at s i)] (or (= c 32) (= c 10))))
+  (sig word-left (Fn [(Ref (Array Byte)) Int] Int))
+  (defn word-left [s i]
+    (let [k i]
+      (do (while (and (> k 0) (space-at? s (- k 1))) (set! k (- k 1)))
+          (while (and (> k 0) (not (space-at? s (- k 1)))) (set! k (- k 1)))
+          k)))
+  (sig word-right (Fn [(Ref (Array Byte)) Int] Int))
+  (defn word-right [s i]
+    (let [k i n (Array.length s)]
+      (do (while (and (< k n) (not (space-at? s k))) (set! k (+ k 1)))
+          (while (and (< k n) (space-at? s k)) (set! k (+ k 1)))
+          k)))
+  ; One letter, or one word, to the left (-1) or right (1). Without `keep` a selection
+  ; ends at that side.
+  (sig step (Fn [(Ref Typing) Int Bool Bool] Typing))
+  (defn step [t way word keep]
+    (let [s (Typing.text t) at @(Typing.caret t)]
+      (if (all (not keep) (not word) (/= at @(Typing.anchor t)))
+        (to t (if (< way 0) (first t) (last t)) false)
+        (to t (cond (and word (< way 0)) (word-left s at) word (word-right s at) (< way 0) (before s at) (after s at)) keep))))
+  (sig erase (Fn [(Ref Typing) Int Bool] Typing))
+  (defn erase [t way word]
+    (put &(if (= @(Typing.caret t) @(Typing.anchor t)) (step t way word true) @t) &(the (Array Byte) [])))
+  ; The word around a place, for a double click.
+  (sig word-at (Fn [(Ref Typing) Int] Typing))
+  (defn word-at [t at]
+    (let [s (Typing.text t) a at b at n (Array.length s)]
+      (do (while (and (> a 0) (not (space-at? s (- a 1)))) (set! a (- a 1)))
+          (while (and (< b n) (not (space-at? s b))) (set! b (+ b 1)))
+          (Typing.init @s b a)))))

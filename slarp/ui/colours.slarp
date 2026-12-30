@@ -1,0 +1,15 @@
+; The names of the colours, and the signs. What each name looks like the shell knows
+; (core/ui/colours.gd): they are those of Pond, the desktop of Slarp OS. Water is dark and
+; deep, and what has your attention lies at the surface. Bright colours are for few things:
+; koi is where you change something, gold what you hold and the keys, lily what does
+; something, sky a word from a list. ONE to SIX tell people, or anything else, apart.
+(defmodule Colour
+  (defndynamic numbered [names n] (if (empty? names) '() (cons `(def %(car names) %n) (numbered (cdr names) (+ n 1)))))
+  (defmacro palette [:rest names] `(do %@(numbered names 0) (sig names (Fn [] (Ptr Byte))) (defn names [] %(str names)) (def MANY %(length names))))
+  (palette DEEP WATER WAVE SUNK SURFACE RAISED INK SOFT FAINT KOI GOLD LILY SKY PETAL HELD DARK ROW
+           ONE TWO THREE FOUR FIVE SIX))
+
+; The signs in our own font, Graat. Each is one letter wide.
+(defmodule Sign
+  (def FISH 0xE100) (def FOLDER 0xE102) (def FILE 0xE103) (def CLOCK 0xE105) (def SLIDERS 0xE109) (def CUBE 0xE10A) (def TASKS 0xE10B) (def MUSIC 0xE10C)
+  (def CARP 0xE10D) (def SHUT 0x25B8) (def OPEN 0x25BE) (def CROSS 0xD7) (def PLUS 0x2B) (def BACK 0x2190))
