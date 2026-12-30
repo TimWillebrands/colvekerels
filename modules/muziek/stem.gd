@@ -24,19 +24,18 @@ extends Resource
 ## Seconds a vowel takes to begin and to die away.
 @export_range(0.0, 0.3, 0.001, "suffix:s") var attack := 0.008
 @export_range(0.005, 0.6, 0.001, "suffix:s") var release := 0.05
-## A reed in the throat: a sawtooth beside the samples, or the wave of a voice
-## without samples made sharper. An instrument with few overtones (a choir, a
-## glass, a flute) has nothing for the mouth to shape without it.
+## Add a sawtooth to the filtered samples, or sharpen a filtered oscillator.
+## Helps the mouth shape a glass, choir or flute. Leaves the direct sound alone.
 @export_range(0.0, 1.0, 0.01) var reed := 0.0
 ## How much of it goes to the reverb of the track that plays.
 @export_range(0.0, 2.0, 0.01) var reverb := 0.12
-## How hard it is blown: louder and with more overtones, up to a rasp. The
-## samples are soft, so all but the oscillators need some.
+## How hard the two resonances are driven, up to a rasp.
 @export_range(0.0, 1.0, 0.01) var push := 0.2
 
 @export_group("Mouth")
-## How far the mouth shapes the sound: 0 plays the bare instrument, 1 speaks.
-@export_range(0.0, 1.0, 0.01) var mouth := 1.0
+## Blend the direct instrument (0) with the two vowel resonances (1).
+## In between, the instrument leads the attack and the mouth takes over.
+@export_range(0.0, 1.0, 0.01) var mouth := 0.55
 ## The size of the hollows of the mouth: below 1 a large head, above 1 a small one.
 @export_range(0.5, 2.0, 0.01) var hollow := 1.0
 ## How sharply those hollows ring. High is nasal and clear, low is dull.

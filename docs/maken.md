@@ -816,9 +816,13 @@ words decide) and `when` it speaks: `NADERT` (a kolver comes within `near`), `GE
 Two talkers sound at once (`at_once`). One more takes the voice of the farthest, or of the oldest when they are as far; the loser
 goes on in silence. A talker that says something new interrupts itself. Without sound all of it runs on, silently.
 
-**A voice** (`Stem`) is an instrument (`klank`) behind a mouth of two hollows. `pitch`, `range` and `speed` make the character;
-`melody` near 1 sings in the key of the music (`voorzanger`), `beat` near 1 raps on it (`ratelaar`). An instrument with few
-overtones needs `reed` or `push`, or its vowels sound alike.
+**A voice** (`Stem`) plays one note through three guests of the orchestra. Turn `mouth` to 0 to hear the instrument alone
+on the vowels, to 1 to hear only the two resonances of the throat and lips. Start near halfway and try “Aa, ie, oe.”
+If those sound alike, add a little `reed` or `push` to the resonances. If the instrument disappears, lower `mouth`.
+The direct sound leads a crisp attack. A pluck waits for the vowel, so the s of “Sa” leaves the attack intact.
+
+`pitch`, `range` and `speed` make the character. `melody` near 1 sings in the key of the music (`voorzanger`), `beat` near 1
+raps on it (`ratelaar`). Try “{droef}Was jij dat? {boos}Blijf af!” to hear the same voice change its delivery mid-line.
 
 **A mood** (`Gemoed`) bends a voice and has the `words` that call it up. Its `gestures` are stingers (`Steek`) whose `id` is a
 place in the text: `opent`, `stelt`, `vraagt`, `roept`, `zweeft`, `rust`, `lacht`, `zucht`.
