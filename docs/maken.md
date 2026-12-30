@@ -1344,9 +1344,7 @@ GODOT=/path/to/godot tests/tweemaal.sh          # twice, and compare the logs
 `tests/alles.sh` builds the Slarp core if it changed, lets Godot import what is
 new, runs every test and prints a line as each one ends. The suite takes under a
 minute on a machine with nothing else to do, one test a second or so. The longest
-tests start first. No test waits for the wall clock, but for `muziekkamer`,
-`muziek_net` and `babbel_klank`: they play real music of about half a minute, and the suite cannot be
-faster than they are.
+tests start first. No test waits for the wall clock.
 
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
   per frame, as fast as the machine computes it. So the game must time
@@ -1357,6 +1355,9 @@ faster than they are.
 - The peers of a network test take turns, so they stay on the same tick.
   `tests/net.sh` starts them with `--lockstep`; `core/net/lockstep.gd` says
   how the turns go.
+- Nobody hears a headless peer, so its orchestra does not wait for the sound card:
+  it makes the sound of a frame every frame (`modules/muziek/orkest.gd`), some forty
+  times as fast as one listens.
 - `tests/thuis` holds the settings for test runs: one worker thread and no
   log file. `project.godot` reads `user://override.cfg`, and the test
   scripts make `tests/thuis` the home of `user://`.

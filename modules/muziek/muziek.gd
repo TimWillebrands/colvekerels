@@ -260,6 +260,10 @@ signal bar_started(state: Dictionary)
 	&"treasury.picked": &"oogst",
 }
 
+## Somebody records the bus. Then a headless peer too plays through the sound
+## server, in the time of the sound card. Set it before the match starts.
+var recorded := false
+
 ## Who talks; without that node nobody can.
 @onready var _babbel: Babbel = get_node_or_null(^"Babbel")
 
@@ -330,7 +334,7 @@ func _module_start() -> void:
 	_orkest = Orkest.new() if _audible else StilOrkest.new()
 	_orkest.name = "Orkest"
 	add_child(_orkest)
-	_orkest.open(bus, volume_db, lookahead)
+	_orkest.open(bus, volume_db, lookahead, ctx.headless and not recorded)
 	_dirigent = Dirigent.new()
 	_dirigent.human = human
 	_let_talk()

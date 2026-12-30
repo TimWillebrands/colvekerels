@@ -17,6 +17,11 @@ extends Node
 ## Its instruments are guests, hire(): they stay when the track changes and do
 ## not give way with the music (give_way).
 ##
+## Where nobody listens (open() with `unheard`) the sound card's clock means
+## nothing. There the engine makes its sound on the clock of the game, a frame's
+## worth every frame: a minute of music takes as long as it takes to make, and
+## goes the same every time.
+##
 ## The engine is one for the whole program and plays through one player it
 ## hangs on the root, BarelyAudioPlayer. Nothing here names the engine's
 ## classes as types, so the game runs without the addon: available() says
@@ -82,6 +87,8 @@ var _way := 1.0                  # how loud the music may be now, 0..1
 var _bus: StringName = &"Master"
 var _volume_db := 0.0
 var _routed := false
+var _source: AudioStreamPlayback   # what the engine plays through, when we draw the sound out of it
+var _owed := 0.0                   # samples that were due and not drawn yet
 var _warned: Dictionary = {}
 ## The unpacked samples of banks, by path: those of the instruments of now, those
 ## of keep(), and those that _slices was asked for since.
@@ -96,9 +103,13 @@ static func available() -> bool:
 
 
 ## Takes the engine. False, and nothing was made, when the addon is missing.
-func open(bus: StringName, volume_db: float, lookahead: float) -> bool:
+func open(bus: StringName, volume_db: float, lookahead: float, unheard := false) -> bool:
 	if not available():
 		return false
+	if unheard:
+		get_tree().root.child_entered_tree.connect(_take_from_player)
+		_source = (ClassDB.instantiate(&"BarelyAudioStream") as AudioStream).instantiate_playback()
+		_source.start()
 	_engine = Engine.get_singleton(&"BarelyEngine")
 	_engine.set(&"lookahead", lookahead)
 	_bus = bus
@@ -410,7 +421,11 @@ func _on_beat() -> void:
 
 ## The engine hangs its player on the root a frame after it is first asked
 ## for anything; until it is there, there is nothing to send to a bus.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _source != null:
+		_owed += delta * AudioServer.get_mix_rate()
+		_source.mix_audio(1.0, int(_owed))
+		_owed -= int(_owed)
 	if _routed or _engine == null:
 		return
 	var player := get_node_or_null(ENGINE_NODE) as AudioStreamPlayer
@@ -420,6 +435,14 @@ func _process(_delta: float) -> void:
 		player.bus = _bus
 	player.volume_db = _volume_db
 	_routed = true
+
+
+## The player of the engine must not draw the sound too, from the thread of the
+## sound card: without a stream it has nothing to play.
+func _take_from_player(node: Node) -> void:
+	if get_tree().root.get_path_to(node) == NodePath(String(ENGINE_NODE).trim_prefix("/root/")):
+		(node as AudioStreamPlayer).stream = null
+		get_tree().root.child_entered_tree.disconnect(_take_from_player)
 
 
 ## The engine counts in octaves from middle C.

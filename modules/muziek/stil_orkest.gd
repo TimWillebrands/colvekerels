@@ -10,7 +10,7 @@ var _into := 0.0   # ticks gone by that were not counted yet
 var _talk_into := 0.0   # the same in seconds, for the clock of speech
 
 
-func open(_bus_name: StringName, _db: float, _seconds: float) -> bool:
+func open(_bus_name: StringName, _db: float, _seconds: float, _nobody := true) -> bool:
 	return true
 
 

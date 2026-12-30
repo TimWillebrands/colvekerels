@@ -4,9 +4,6 @@
 # the clients, which differ per run and are taken out first. Prints SAME or
 # DIFFERS per test. Exits 0 when every test passed twice and wrote the same.
 #
-# muziek_net has to pass twice but is not compared: it plays real music on the
-# wall clock and logs the bars it got to.
-#
 #   GODOT=/path/to/godot tests/tweemaal.sh             # everything
 #   GODOT=/path/to/godot tests/tweemaal.sh smoke loop   # only the tests named
 #
@@ -47,9 +44,7 @@ done
 same=0
 differs=0
 while read -r _ name _; do
-	if [ "$name" = muziek_net ]; then
-		echo "SKIPPED $name  (runs on the wall clock)"
-	elif diff -r "$LOGS/n1/$name.log" "$LOGS/n2/$name.log" >"$LOGS/$name.diff" \
+	if diff -r "$LOGS/n1/$name.log" "$LOGS/n2/$name.log" >"$LOGS/$name.diff" \
 		&& { [ ! -d "$LOGS/n1/$name" ] || diff -r "$LOGS/n1/$name" "$LOGS/n2/$name" >>"$LOGS/$name.diff"; }; then
 		same=$((same + 1))
 		echo "SAME    $name"

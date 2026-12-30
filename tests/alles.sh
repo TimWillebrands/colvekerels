@@ -13,12 +13,9 @@
 # The tests run side by side, ALLES_JOBS at a time (default: one per core).
 # Each runs at a fixed 60 frames per second with a fixed seed, so it does not
 # wait for the wall clock and plays the same way every time, however busy the
-# machine is. tests/tweemaal.sh checks that. Three tests are the exception:
-# muziekkamer, muziek_net and babbel_klank play real music, which runs on the
-# clock of the sound card, so they take the seconds they take and are not the
-# same twice.
-# effecten has the music playing too, but looks only at what the game's own
-# clock decides.
+# machine is. tests/tweemaal.sh checks that. That goes for music too: nobody
+# hears a headless peer, so its orchestra makes the sound on the game's clock
+# (modules/muziek/orkest.gd).
 #
 # It first builds the Slarp core when slarp/ changed since the last build, and
 # stops when the core's own tests fail.
