@@ -25,7 +25,7 @@
     (do (go-to [(Script.folder) "/../addons/godotsteam/bin"])
         (if (Array.all &(libraries) (fn [file] (> (size-of &(place file)) 0))) (say "haal_steam: already there")
           (let [work (temp-folder) zip (str &work "/steam.zip")]
-            (do (when (/= (run curl -fL --retry 3 -sS -o &zip (source)) 0) (die "cannot download " (source)))
+            (do (when (/= (run curl -fL --retry 6 --retry-all-errors -sS -o &zip (source)) 0) (die "cannot download " (source)))
                 (unless (String.is &(Bits.hex &(Sha.of &(read-text &zip))) (sum)) (die "the download does not have the expected SHA-256"))
                 (foreach [file &(libraries)]
                   (do (must unzip -qjo &zip ["addons/godotsteam/" (Array.nth file 0)] -d [&work "/uit"])
