@@ -16,6 +16,11 @@ extends Node
 ## match is dropped where it arrives, however late it comes. The host tells
 ## every peer about the next match with a welcome, and from then on hears a
 ## peer only once that peer has loaded it.
+##
+## A session is a match or an editor (`room`), and nobody gets from the one into the
+## other. A client says first what it came for, and the host sends away who came for the
+## other sort. Into an editor comes only who also has the key of its invitation: until
+## then the host tells that peer nothing and hears nothing else of it.
 
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 const EnetTransport = preload("res://core/net/enet_transport.gd")
@@ -23,6 +28,17 @@ const EnetTransport = preload("res://core/net/enet_transport.gd")
 const HOST_ID := 1
 const EV_WELCOME := &"net:welcome"
 const EV_READY := &"net:ready"
+## Client: [room, key], before anything else.
+const EV_KNOCK := &"net:knock"
+## Host: this peer has to go, and why.
+const EV_OUT := &"net:out"
+
+const MATCH := "match"
+const EDITOR := "editor"
+## Who has not said by then what it came for has to go.
+const KNOCK_SECONDS := 5.0
+## So long a peer that has to go is still connected, to hear why.
+const OUT_SECONDS := 0.5
 
 ## Where this peer is with the match of now. CLOSED: there is none, and what
 ## is sent goes nowhere. LOADING: modules register; what a client sends waits
@@ -37,10 +53,19 @@ signal welcomed(info: Dictionary)
 ## Host: a client finished loading and has received the state of every set.
 signal peer_joined(peer_id: int)
 signal peer_left(peer_id: int)
+## Host: the old invitations are worth nothing any more.
+signal key_changed
 
 var transport: RefCounted = EnetTransport.new()
 ## Host: what a newcomer is told before it loads anything.
 var welcome_info: Dictionary = {}
+## Host: what this session is. Client: what it came for.
+var room := MATCH
+## Of an editor: what an invitation gives.
+var key := ""
+## Opens the session for others: invite(over, done), see modules/werkplaats/werkplaats.gd.
+## core/boot.gd sets it.
+var on_invite := Callable()
 
 var _events: Dictionary = {}  # StringName -> Callable(sender_id, data)
 var _host_tells: Dictionary = {}  # StringName -> true: an event only the host sends
@@ -59,6 +84,8 @@ var _join_elapsed := 0.0
 var _tick := 0
 var _offset := 0.0
 var _have_offset := false
+var _knocking: Dictionary[int, float] = {}   # host of an editor: who has not shown the key -> seconds
+var _going: Dictionary[int, float] = {}      # host: who has to go -> seconds that are left
 
 
 func _ready() -> void:
@@ -105,6 +132,36 @@ func leave() -> void:
 	_match_no = 0
 	_have_offset = false
 	_joining = false
+	_knocking.clear()
+	_going.clear()
+	room = MATCH
+	key = ""
+
+
+static func new_key() -> String:
+	return Crypto.new().generate_random_bytes(12).hex_encode()
+
+
+func can_invite() -> bool:
+	return on_invite.is_valid() and room == EDITOR and is_host()
+
+
+func invite(over: String, done: Callable) -> void:
+	if can_invite():
+		on_invite.call(over, done)
+	else:
+		done.call("Only the host of an editor can invite.", false)
+
+
+## Host: this peer has to go and cannot come back with the invitation it had.
+func put_out(peer_id: int) -> void:
+	if not is_host() or not multiplayer.get_peers().has(peer_id):
+		return
+	transport.bar(multiplayer.multiplayer_peer, peer_id)
+	_turn_away(peer_id, "put out")
+	if room == EDITOR:
+		key = new_key()
+		key_changed.emit()
 
 
 ## A match is about to be loaded. On the host a new match begins with nobody
@@ -123,7 +180,8 @@ func mark_ready() -> void:
 	_phase = Phase.PLAYING
 	if is_host():
 		for peer_id in multiplayer.get_peers():
-			_welcome(peer_id)
+			if not _knocking.has(peer_id) and not _going.has(peer_id):
+				_welcome(peer_id)
 		return
 	_rx_event.rpc_id(HOST_ID, _match_no, String(EV_READY), null)
 	for waiting: Array in _unsent:
@@ -298,6 +356,8 @@ func _physics_process(delta: float) -> void:
 		if _join_elapsed > transport.join_timeout_seconds:
 			_end_session("no answer from the host")
 		return
+	if is_host():
+		_mind_the_door(delta)
 	if not is_networked() or _phase != Phase.PLAYING:
 		return
 	if is_host():
@@ -335,6 +395,9 @@ func _dispatch(event_name: StringName, sender: int, data: Variant) -> void:
 		if not is_host():
 			_joining = false
 			var info: Dictionary = data
+			if str(info.get("room", MATCH)) != room:
+				_end_session.call_deferred("an editor" if room == MATCH else "a match")
+				return
 			_offset = float(info.get("tick", 0)) - float(_tick)
 			_have_offset = true
 			welcomed.emit(info)
@@ -368,35 +431,45 @@ func _observe_host_tick(host_tick_seen: int) -> void:
 @rpc("any_peer", "call_remote", "reliable", 0)
 func _rx_event(match_no: int, event_name: String, data: Variant) -> void:
 	var sender := multiplayer.get_remote_sender_id()
-	var key := StringName(event_name)
+	var named := StringName(event_name)
 	if is_host():
-		if match_no != _match_no or not (key == EV_READY or _ready_peers.has(sender)):
+		if _going.has(sender):
 			return
-		if _host_tells.has(key):
+		if named == EV_KNOCK:
+			_on_knock(sender, data)
+			return
+		if _knocking.has(sender):
+			return  # not a word before it has shown the key
+		if match_no != _match_no or not (named == EV_READY or _ready_peers.has(sender)):
+			return
+		if _host_tells.has(named):
 			return  # a client that speaks for the host is not heard
 	elif sender != HOST_ID:
 		return
-	elif key == EV_WELCOME:
+	elif named == EV_OUT:
+		_end_session.call_deferred(str(data))
+		return
+	elif named == EV_WELCOME:
 		if match_no <= _match_no:
 			return
 		_match_no = match_no
 	elif match_no != _match_no:
 		return
-	if _phase == Phase.CLOSED and key != EV_WELCOME:
+	if _phase == Phase.CLOSED and named != EV_WELCOME:
 		return  # sent before its sender heard that this match is over
-	_dispatch(key, sender, data)
+	_dispatch(named, sender, data)
 
 
 @rpc("any_peer", "call_remote", "unreliable", 1)
 func _rx_stream(match_no: int, stream_name: String, sent_tick: int, bytes: PackedByteArray) -> void:
 	var sender := multiplayer.get_remote_sender_id()
-	var key := StringName(stream_name)
+	var named := StringName(stream_name)
 	if match_no != _match_no:
 		return
 	if is_host():
-		if not _ready_peers.has(sender) or not _up.has(key):
+		if not _ready_peers.has(sender) or not _up.has(named):
 			return
-		var up: Dictionary = _up[key]
+		var up: Dictionary = _up[named]
 		var last: Dictionary = up["last"]
 		if sent_tick < int(last.get(sender, -1)):
 			return
@@ -405,9 +478,9 @@ func _rx_stream(match_no: int, stream_name: String, sent_tick: int, bytes: Packe
 		decode_up.call(sender, bytes, sent_tick)
 	elif sender == HOST_ID:
 		_observe_host_tick(sent_tick)
-		if not _down.has(key):
+		if not _down.has(named):
 			return
-		var down: Dictionary = _down[key]
+		var down: Dictionary = _down[named]
 		if sent_tick < int(down["last_tick"]):
 			return
 		down["last_tick"] = sent_tick
@@ -421,19 +494,69 @@ func _on_peer_connected(peer_id: int) -> void:
 		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
 		return
 	transport.connected(multiplayer.multiplayer_peer, peer_id)
+	if not is_host():
+		if peer_id == HOST_ID:
+			_rx_event.rpc_id(HOST_ID, 0, String(EV_KNOCK), [room, key])
+		return
+	if room == EDITOR:
+		_knocking[peer_id] = 0.0
+		return
 	# Between two matches there is nothing to be welcomed into yet;
 	# mark_ready() then does it.
-	if is_host() and _phase == Phase.PLAYING:
+	if _phase == Phase.PLAYING:
 		_welcome(peer_id)
+
+
+## Host: what a peer came for, and with which key.
+func _on_knock(sender: int, said: Variant) -> void:
+	var good: bool = said is Array and said.size() == 2 and said[0] is String and said[1] is String
+	if not good or said[0] != room:
+		_turn_away(sender, "an editor" if room == EDITOR else "a match")
+	elif _knocking.has(sender):
+		if key == "" or said[1] != key:
+			_turn_away(sender, "no invitation")
+			return
+		_knocking.erase(sender)
+		if _phase == Phase.PLAYING:
+			_welcome(sender)
+
+
+## Host: nothing goes to this peer any more but why, and nothing of it is heard.
+func _turn_away(peer_id: int, reason: String) -> void:
+	print("[net] turned away peer %d: %s" % [peer_id, reason])
+	_knocking.erase(peer_id)
+	_going[peer_id] = OUT_SECONDS
+	_forget_peer(peer_id)
+	_rx_event.rpc_id(peer_id, _match_no, String(EV_OUT), reason)
+
+
+func _mind_the_door(delta: float) -> void:
+	for peer_id: int in _knocking.keys():
+		_knocking[peer_id] += delta
+		if _knocking[peer_id] > KNOCK_SECONDS:
+			_turn_away(peer_id, "no invitation")
+	for peer_id: int in _going.keys():
+		if _going[peer_id] <= 0.0:
+			continue     # it was told to go: until it has, nobody hears it
+		_going[peer_id] -= delta
+		if _going[peer_id] <= 0.0:
+			multiplayer.multiplayer_peer.disconnect_peer(peer_id)
 
 
 func _welcome(peer_id: int) -> void:
 	var info := welcome_info.duplicate()
+	info["room"] = room
 	info["tick"] = _tick
 	_rx_event.rpc_id(peer_id, _match_no, String(EV_WELCOME), info)
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	_knocking.erase(peer_id)
+	_going.erase(peer_id)
+	_forget_peer(peer_id)
+
+
+func _forget_peer(peer_id: int) -> void:
 	if is_host() and _ready_peers.has(peer_id):
 		_ready_peers.erase(peer_id)
 		for handler in _left:

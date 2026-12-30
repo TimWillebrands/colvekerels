@@ -23,6 +23,8 @@ const Beeld = preload("res://sfeer/beeld/beeld.gd")
 @export var no_address_text := "Vul een IP-adres of de code van een spel in."
 ## The ruleset behind the button Muziekkamer.
 @export var music_room := "muziekkamer"
+## And the one behind the button Editor.
+@export var editor := "werkplaats"
 
 ## Where the focus goes when the menu opens: the last choice made.
 var _choice: Control
@@ -41,7 +43,8 @@ func _ready() -> void:
 	(%Host as Button).pressed.connect(_choose.bind(%Host, host_requested))
 	(%Vrienden as Button).pressed.connect(_choose.bind(%Vrienden, friends_requested))
 	(%Join as Button).pressed.connect(_request_join)
-	(%Muziekkamer as Button).pressed.connect(_request_room)
+	(%Muziekkamer as Button).pressed.connect(_request_room.bind(%Muziekkamer, music_room))
+	(%Editor as Button).pressed.connect(_request_room.bind(%Editor, editor))
 	(%Sluiten as Button).pressed.connect(quit_requested.emit)
 	(%Beeld as Button).pressed.connect(func() -> void: _show_picture(Beeld.choose_next(get_tree())))
 	_show_picture(Beeld.stand(Beeld.chosen()))
@@ -90,6 +93,18 @@ func offer_friends(offered: bool) -> void:
 	(%Vrienden as Button).visible = offered
 
 
+## Not where the game came without its document.
+func offer_editor(offered: bool) -> void:
+	(%Editor as Button).visible = offered
+
+
+## An invitation that came in by itself: one press on Meedoen takes it.
+func offer_invitation(address: String, text: String) -> void:
+	_address.text = address
+	set_status(text)
+	(%Join as Button).grab_focus()
+
+
 func set_port(port: int) -> void:
 	(%Host as Button).tooltip_text = _port_hint.format({"poort": port})
 
@@ -104,9 +119,9 @@ func _choose(choice: Control, request: Signal) -> void:
 	request.emit()
 
 
-func _request_room() -> void:
-	_choice = %Muziekkamer
-	ruleset_requested.emit(music_room)
+func _request_room(choice: Control, ruleset: String) -> void:
+	_choice = choice
+	ruleset_requested.emit(ruleset)
 
 
 func _request_join() -> void:

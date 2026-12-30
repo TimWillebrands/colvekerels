@@ -30,13 +30,18 @@
    ["modules/muziekkamer" "modules/muziek" "the music room is a bench for that module"]
    ["modules/ambachten" "modules/kolvers/figuren" "a class names its doll"]
    ["modules/kolvers/figuren" "modules/aanwas/groeiweb.tres" "the bench for the dolls shows how they grow"]
+   ["modules/arena" "modules/werkplaats/wereldboek.gd" "a level is a file of the document"]
+   ["modules/veldtocht" "modules/werkplaats/uit_wereld.gd" "it knows a chapter from the document by the name of that script"]
    ["core/shell" "modules/kolvers/pop.gd" "the view behind the menu is a picture of the game"]
    ["core/shell" "modules/kolvers/figuren" "the same"]
    ["core/shell" "modules/effecten/vonken" "the same"]
+   ["modules/werkplaats" "modules/geesten/soorten" "the workshop is an editor: it lists the names that a level can use"]
+   ["modules/werkplaats" "modules/muziek" "the same"]
    ["sfeer/toverlantaarn" "modules/effecten/vonken" "the lantern draws itself, so it has to know every shader by name"]])
 
-; The file that makes a library of the parts; it includes doors, as slarp/spel.slarp does.
-(defn library [] "slarp/toverlantaarn/lantaarn_godot.slarp")
+; The files that make a library of the parts; they include doors, as slarp/spel.slarp does.
+(defn is-library [path]
+  (Array.any &["slarp/toverlantaarn/lantaarn_godot.slarp" "slarp/werkplaats/werkplaats_godot.slarp" "slarp/werkplaats/scherm/scherm_godot.slarp"] (fn [one] (String.is path @one))))
 
 ; What not to write in a module, and what to write.
 (defn by-hand []
@@ -104,7 +109,7 @@
 (defn check-core []
   (let [needs [] include (Pattern.of "^\\s*\\(include \"([^\"]+)\"\\)")]
     (do (foreach [path &(files "slarp" &["slarp"])]
-          (unless (or (String.ends path "_test.slarp") (or (String.is &(Path.folder path) "slarp") (or (String.is path (library)) (String.ends path "/deur.slarp"))))
+          (unless (or (String.ends path "_test.slarp") (or (String.is &(Path.folder path) "slarp") (or (is-library path) (String.ends path "/deur.slarp"))))
             (let [lines (String.lines &(read-text path)) from (Path.name &(Path.folder path))]
               (for [i 0 (Array.length &lines)]
                 (match (Pattern.find &include (Array.nth &lines i) 0)

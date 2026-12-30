@@ -21,7 +21,7 @@ const Metsel = preload("res://bouwdoos/metsel.gd")
 
 
 func _ready() -> void:
-	if Metsel.seen() and not Engine.is_editor_hint():
+	if Metsel.seen() and not Kit.is_edited():
 		_join.call_deferred()
 
 

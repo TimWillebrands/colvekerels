@@ -1,0 +1,24 @@
+; Run: tools/slarp test slarp/notatie/blad_test.slarp
+(include "blad.slarp")
+(use Basis)
+
+(defn text [s] (String.from-cstr s))
+(defn part [line acts phrases tide]
+  (Blad.Part.init (Toon.Voice.init (Toon.Reads.Degrees) 4 60 false 3 0 1.0 1.0) (text line) [(text "1 | 2") (text "3")] [0.35] acts phrases tide))
+(defn phrase [id role] (Blad.Phrase.init (text id) role 4 [(text "I")] [(Blad.Line.init (text "wijs") [(text "5 6") (text "<7 8>")])]))
+(defn any-part [] (part "" [] [] (Blad.Tide.Always)))
+
+(defn test-tide []
+  (let [flood (part "" [] [] (Blad.Tide.Flood)) ebb (part "" [] [] (Blad.Tide.Ebb)) z (phrase "a" (Blad.Role.Flood)) r (phrase "a" (Blad.Role.Rest)) b (phrase "a" (Blad.Role.Bridge))]
+    (all (Blad.plays &flood &z 1) (not (Blad.plays &ebb &z 1)) (not (Blad.plays &flood &r 1)) (Blad.plays &ebb &r 1) (Blad.plays &flood &b 1) (Blad.plays &(any-part) &r 1))))
+(defn test-acts [] (let [p (part "" [2 3] [] (Blad.Tide.Always)) z (phrase "a" (Blad.Role.Flood))] (all (not (Blad.plays &p &z 1)) (Blad.plays &p &z 3))))
+(defn test-only-who-is-named-plays-these []
+  (let [named (part "" [] [(text "a")] (Blad.Tide.Always)) far (part "" [2] [(text "a")] (Blad.Tide.Always)) cadence (phrase "a" (Blad.Role.Cadence)) won (phrase "a" (Blad.Role.Won))]
+    (all (not (Blad.plays &(any-part) &cadence 1)) (Blad.plays &named &cadence 1) (not (Blad.plays &far &cadence 1)) (Blad.plays &far &won 1) (not (Blad.plays &(any-part) &won 1)))))
+(defn page [p bar value]
+  (let [z (phrase "a" (Blad.Role.Flood)) h (Toon.harmony (Toon.key &(text "C") &(text "majeur")) (Blad.Phrase.chords &z) bar 0) g (Blad.page &p &z &h bar 0 value)]
+    (Array.append [@(Blad.Page.bar &g)] &(Array.map (Blad.Page.notes &g) (fn [n] @(Toon.Note.midi n))))))
+(defn same [a b] (String.= &(show &a) &(show &b)))
+(defn test-line [] (and (same (page (part "wijs" [] [] (Blad.Tide.Always)) 0 0.0) [0 67 69]) (same (page (part "wijs" [] [] (Blad.Tide.Always)) 3 0.0) [1 72])))
+(defn test-a-part-without-that-line-has-its-own [] (same (page (part "bas" [] [] (Blad.Tide.Always)) 1 0.0) [1 62]))
+(defn test-thresholds [] (and (same (page (any-part) 0 0.34) [0 60]) (same (page (any-part) 0 0.35) [0 64])))

@@ -1,0 +1,41 @@
+; The door of the handles and the brush: what GDScript can call. See
+; slarp/godot/brug.slarp, and modules/werkplaats/wereld.gd for how it is used.
+(include "../../godot/brug.slarp")
+(include "penseel.slarp")
+
+(defmodule GreepDeur
+  (use Greep)
+  (sig kind-names (Fn [(Ref Bench)] (Ptr Byte)))
+  (defn kind-names [w] (Greep.kinds))
+  (sig size-names (Fn [(Ref Bench)] (Ptr Byte)))
+  (defn size-names [w] (Greep.size-names)))
+
+(Brug.class SlarpWorkshopGrips Greep.Bench Greep.create Greep.destroy
+  (kind_names GreepDeur.kind-names [] Text)
+  (size_names GreepDeur.size-names [] Text)
+  (set_steps Greep.set-steps! [Float64 Float64 Float64] Unit)
+  (set_mode Greep.set-mode! [Int] Unit)
+  (look_from Greep.look-from! [Vector3 Float64] Unit)
+  ; what is chosen
+  (choose Greep.choose! [Floats] Bool)
+  (set_line Greep.set-line! [Floats Floats] Bool)
+  (add_size Greep.add-size! [Floats] Bool)
+  (handles Greep.handles [] Floats)
+  (handle_at Greep.handle-at [Vector3 Vector3 Float64] Int)
+  ; to pull one
+  (grab Greep.grab! [Vector3 Vector3 Float64] Int)
+  (pull Greep.pull! [Vector3 Vector3 Bool Bool] Bool)
+  (let_go Greep.let-go! [] Unit)
+  (held_kind Greep.held-kind [] Int)
+  (held_index Greep.held-index [] Int)
+  (is_other Greep.is-other [] Bool)
+  (things_now Greep.things-now [] Floats)
+  (line_now Greep.line-now [] Floats)
+  (number_now Greep.number-now [] Float64)
+  (raised_by Greep.raised-by [Floats] Floats)
+  (rest_at Greep.rest-at [Float64 Float64] Floats)
+  ; the brush
+  (lift Penseel.lift! [] Unit)
+  (paint Penseel.paint! [Vector3 Float64] Bool)
+  (stroke Penseel.stroke [] Floats)
+  (set_out Penseel.set-out [Float64 Float64 Float64 Int] Floats))

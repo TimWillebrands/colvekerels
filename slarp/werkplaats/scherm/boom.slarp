@@ -1,0 +1,74 @@
+; The tree: home, the campaigns, the library and the tracks. What is in the open file
+; stands below its own row.
+(include "blad.slarp")
+
+(defmodule Tree
+  (use Basis Sheet Screen Page Read)
+
+  ; What one of the four roots is called; "" for any other folder.
+  (sig root-label (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn root-label [name]
+    (cond (String.is name "thuis") (text "Home") (String.is name "veldtochten") (text "Campaigns") (String.is name "kist") (text "Library") (String.is name "stukken") (text "Tracks") []))
+  (sig label (Fn [(Ref Screen) (Ref Screen.Row)] (Array Byte)))
+  (defn label [s r]
+    (let [what @(Screen.Row.what r) name (Screen.Row.name r) root (root-label name)]
+      (cond (= what THING) (label-of s @(Screen.Row.index r))
+            (= what FILE) @name
+            (> (Array.length &root) 0) root
+            (String.is name "dingen") (file-label &(own-name s 0) (Screen.path s))
+            (and (= what FOLDER) (>= @(Screen.Row.index r) 0)) (let [f (Array.nth (Screen.files s) @(Screen.Row.index r))] (file-label (File.name f) name))
+            (file-label &(text "") name))))
+  ; The sign before a file or a campaign, 0 for none.
+  (sig sign-of (Fn [(Ref Screen) (Ref Screen.Row)] Int))
+  (defn sign-of [s r]
+    (let [what @(Screen.Row.what r) index @(Screen.Row.index r)]
+      (cond (= what FOLDER) Sign.FOLDER (/= what FILE) 0 (< index 0) Sign.FILE
+            (let [kind (File.kind (Array.nth (Screen.files s) index))] (cond (String.is kind "track") Sign.MUSIC (String.is kind "level") Sign.FILE Sign.CUBE)))))
+  (sig row! (Fn [(Ref Screen) Int Float64 Float64 Float64] Unit))
+  (defn row! [s i x y w]
+    (let [v (sheet s) r (Array.nth (Screen.rows s) i) what @(Screen.Row.what r) index @(Screen.Row.index r) depth (Int.min 9 @(Screen.Row.depth r)) at (fn [d] (+ x (+ 20.0 (* 14.0 (cast Float64 d)))))
+          left (at depth) sign (sign-of s r) words-at (if (> sign 0) (+ left 20.0) left)
+          own (own-row? s r) chosen (if own (picked? s @(Thing.id (thing s 0))) (and (= what THING) (picked? s @(Thing.id (thing s (Int.max index 0))))))
+          into (and (= (Screen.of s drop-row) i) (= (Screen.of s drop-side) 0)) hot (or (hot? s ROW i 0) (hot? s FOLD-ROW i 0))]
+      (do (Look.chosen! v x y w LINE-HIGH ROUND (if chosen 1.0 0.0))
+          (Look.light! v x y w LINE-HIGH ROUND (max (shine s ROW i 0) (shine s FOLD-ROW i 0)) 0.0)
+          ; Lines down from what this is in.
+          (for [d 1 depth] (fill! v (- (at d) 9.0) y 1.0 LINE-HIGH Colour.INK 0.10))
+          (spot! v ROW i 0 x y w LINE-HIGH false)
+          (when (> @(Screen.Row.fold r) 0)
+            (do (fold! s (- left 13.0) y LINE-HIGH (= @(Screen.Row.fold r) 2) (if (or chosen hot) Colour.INK Colour.SOFT))
+                (spot! v FOLD-ROW i 0 (- left 18.0) y 18.0 LINE-HIGH false)))
+          (when (> sign 0) (sign! v left y LINE-HIGH 20.0 (cond own Colour.KOI (or chosen hot) Colour.INK Colour.SOFT) sign))
+          ; The kind of a thing only where you are: it is the same word many times.
+          (let [kind (if (and (= what THING) (or chosen hot)) (kind-name s index) (the (Array Byte) [])) words (label s r) twice (String.= &kind &words)
+                kind-wide (if (or twice (= (Array.length &kind) 0)) 0.0 (min 90.0 (+ 8.0 (width v Letters.TEXT SMALL &kind)))) room (- (- (+ x w) words-at) 12.0)]
+            (do (say-in! v words-at y (max 60.0 (- room kind-wide)) LINE-HIGH (if (or own (= what HEAD)) Letters.BOLD Letters.TEXT) SIZE Colour.INK &words)
+                (when (> kind-wide 0.0) (do (say-in! v (- (- (+ x w) kind-wide) 4.0) y (- kind-wide 6.0) LINE-HIGH Letters.TEXT SMALL Colour.SOFT &kind) ()))))
+          (when into (box! v x y w LINE-HIGH ROUND Colour.GOLD Colour.GOLD 1.5 0.0))
+          (when (all (Screen.of s ring) (= (Screen.of s focus) ROW) (= (Screen.of s cursor) i)) (box! v x y w LINE-HIGH ROUND Colour.KOI Colour.KOI 1.5 0.0)))))
+  ; No higher than `most`, and no higher than it needs.
+  (sig draw! (Fn [(Ref Screen) Float64 Float64 Float64 Float64] Unit))
+  (defn draw! [s x y w most]
+    (let [v (sheet s) n (Array.length (Screen.rows s)) in (+ x PAD) wide (- w (* 2.0 PAD)) list (+ y BAR-HIGH) long (* LINE-HIGH (cast Float64 (Int.max n 1))) h (min most (+ long (+ BAR-HIGH PAD))) room (- h (+ BAR-HIGH PAD))
+          finding (> (Array.length (Screen.filter s)) 0) field (- wide 36.0) top (+ y PAD)]
+      (do (panel! s TREE x y w h)
+          (field! s SEARCH 0 0 in top field BUTTON-HIGH (Screen.filter s) "Search")
+          (if finding (sign-button! s CLEAR 0 0 (- (+ in field) BUTTON-HIGH) top BUTTON-HIGH Sign.CROSS Colour.SOFT)
+            (unless (typing? s SEARCH 0 0) (keys! s (- (+ in field) 12.0) top BUTTON-HIGH "F")))
+          (sign-button! s ADD 0 0 (- (+ in wide) BUTTON-HIGH) top BUTTON-HIGH Sign.PLUS (if (= (Array.length (Screen.things s)) 0) Colour.FAINT Colour.LILY))
+          ; The whole list is one stop for Tab; the arrow keys walk in it.
+          (Keep.add! (Sheet.spots v) (Spot.init ROW -1 0 in list 0.0 0.0 true))
+          (when (Screen.of s reveal)
+            (do (of! s reveal false) (Array.aset! (Screen.room s) TREE room) (Array.aset! (Screen.tall s) TREE long)
+                (show-part! s TREE (- (* LINE-HIGH (cast Float64 (Screen.of s cursor))) LINE-HIGH) (* 3.0 LINE-HIGH))))
+          (let [first (begin-area! s TREE in list wide room) from (Int.max 0 (cast Int (/ (- list first) LINE-HIGH)))
+                to (Int.min n (+ from (+ 2 (cast Int (/ room LINE-HIGH)))))]
+            (do (for [i from to] (row! s i in (+ first (* LINE-HIGH (cast Float64 i))) wide))
+                ; Where what is dragged goes when it stays beside others: a line at its depth.
+                (let [r (Screen.of s drop-row) side (Screen.of s drop-side)]
+                  (when (all (>= r 0) (< r n) (/= side 0) (>= (Screen.of s drop-up) 0))
+                    (let [depth (Int.min 9 (+ @(Screen.Row.depth (Array.nth (Screen.rows s) r)) (if (= (Screen.of s drop-up) @(Screen.Row.index (Array.nth (Screen.rows s) r))) 1 0))) left (+ in (+ 14.0 (* 14.0 (cast Float64 depth))))
+                          ly (+ first (* LINE-HIGH (cast Float64 (+ r (if (> side 0) 1 0)))))]
+                      (do (dot! v (- left 3.0) (- ly 3.0) 6.0 Colour.GOLD) (round! v left (- ly 1.0) (- (- (+ in wide) left) 6.0) 2.0 1.0 Colour.GOLD 1.0)))))
+                (when (= n 0) (say! v (+ in 12.0) list LINE-HIGH Letters.TEXT SIZE Colour.SOFT &(text (if finding "No results" "No files yet"))))
+                (end-area! s TREE (+ in wide) long)))))))

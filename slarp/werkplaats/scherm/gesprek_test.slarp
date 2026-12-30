@@ -1,0 +1,82 @@
+; The conversation with an agent, from what its program tells. tests/werkplaats_gesprek.jsonl is what the
+; real one told about two questions, without what is of no use here and with other numbers.
+(include "gesprek.slarp")
+(use Talk)
+(defn t [s] (String.from-cstr s))
+(defn same [a b] (String.= &a &(t b)))
+(sig hears! (Fn [(Ref Talk.Talk) (Ref (Array Byte))] Bool))
+(defn hears! [k line] (heard! k (Array.unsafe-raw line) (Array.length line)))
+(sig asks! (Fn [(Ref Talk.Talk) (Ptr Byte)] Unit))
+(defn asks! [k words] (asked! k words (cstr-length words)))
+(sig ends! (Fn [(Ref Talk.Talk) (Ptr Byte) Bool] Unit))
+(defn ends! [k words bad] (ended! k words (cstr-length words) bad))
+; One line for each line: its sort, what it says, how it goes with it and what it changed.
+(sig told-short (Fn [(Ref Talk.Talk)] (Array Byte)))
+(defn told-short [k]
+  (String.join &(Array.map (Talk.Talk.lines k) (fn [l] (str @(Talk.Line.sort l) " " (Talk.Line.tool l) (Talk.Line.at l) " " (Talk.Line.text l) (Talk.Line.why l) " " @(Talk.Line.steps l) @(Talk.Line.state l) @(Talk.Line.set l)))) "\n"))
+(defn calls [name input] (str "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"c-" (t name) "\",\"name\":\"mcp__werkplaats__" (t name) "\",\"input\":" (t input) "}]}}"))
+(defn gives [name bad words] (str "{\"message\":{\"content\":[{\"tool_use_id\":\"c-" (t name) "\",\"is_error\":" bad ",\"type\":\"tool_result\",\"content\":[{\"type\":\"text\",\"text\":" (Json.quote &(t words)) "}]}]},\"type\":\"user\"}"))
+(defn says [words] (str "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":" (Json.quote &(t words)) "}]}}"))
+(defn over [] (t "{\"is_error\":false,\"type\":\"result\",\"result\":\"x\"}"))
+
+(defn test-a-real-conversation []
+  (let [k (Talk.fresh) lines (String.lines &(Maybe.or (read-file "tests/werkplaats_gesprek.jsonl") [])) asked 0]
+    (do (foreach [l &lines]
+          (do (when (String.has l "\"init\"") (do (set! asked (+ asked 1)) (asks! &k (if (= asked 1) "How many waves?" "A height of 2.5."))))
+              (hears! &k l)))
+        (and (not (working &k)) (same (told-short &k) "0  How many waves? 110
+2 look\"veldtochten/wiron/stroe:rules/golven\"  210
+1  Stroe has six waves, confirmed by the six wave parts under rules/golven (the rules description also says six). 110
+0  A height of 2.5. 110
+2 look\"veldtochten/wiron/stroe:place/Land\"  110
+2 change Set the height of the hill Westdonk to 2.5 as asked. 111
+1  I set the height of Westdonk to 2.5 (it was 1.7). 110")))))
+(defn test-its-name-is-kept-to-go-on []
+  (let [k (Talk.fresh)] (do (hears! &k &(t "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"abc\"}")) (and (same @(Talk.Talk.session &k) "abc") (do (clear! &k) (same @(Talk.Talk.session &k) ""))))))
+(defn test-it-works-until-the-answer-is-over []
+  (let [k (Talk.fresh)] (do (asks! &k "a") (hears! &k &(says "b")) (let [on (working &k)] (do (hears! &k &(over)) (and on (not (working &k))))))))
+(defn test-a-refusal-says-why []
+  (let [k (Talk.fresh)] (do (hears! &k &(calls "change" "{\"why\":\"Higher\"}")) (hears! &k &(gives "change" true "{\"ok\":false,\"why\":\"height goes to 40\"}")) (same (told-short &k) "2 change Higherheight goes to 40 120"))))
+(defn test-a-refusal-that-is-no-json []
+  (let [k (Talk.fresh)] (do (hears! &k &(calls "look" "{\"at\":34}")) (hears! &k &(gives "look" true "no such tool")) (same (told-short &k) "2 look34 no such tool 120"))))
+; A look behind a refused one stays apart, so that the refusal can be read.
+(defn test-looks-in-a-row-are-one []
+  (let [k (Talk.fresh)]
+    (do (for [i 0 3] (do (hears! &k &(calls "look" "{}")) (hears! &k &(gives "look" false "{\"ok\":true}")))) (hears! &k &(calls "kinds" "{\"kind\":\"dijk\"}")) (hears! &k &(gives "kinds" true "no")) (hears! &k &(calls "notes" "{}"))
+        (same (told-short &k) "2 kinds dijkno 420\n2 notes  100"))))
+(defn test-only-a-change-can-be-taken-back []
+  (let [k (Talk.fresh)] (do (hears! &k &(calls "undo" "{}")) (hears! &k &(gives "undo" false "{\"ok\":true,\"set\":7}")) (same (told-short &k) "2 undo  110"))))
+; It was stopped while a change was on its way. Did it happen? Nobody knows, and it says so.
+(defn test-stopped-halfway []
+  (let [k (Talk.fresh)] (do (asks! &k "a") (hears! &k &(calls "change" "{\"why\":\"Higher\"}")) (ends! &k "Stopped." false) (and (not (working &k)) (same (told-short &k) "0  a 110\n2 change Higher 130\n3  Stopped. 110")))))
+(defn test-not-signed-in-is-said-once []
+  (let [k (Talk.fresh)]
+    (do (asks! &k "a") (hears! &k &(t "{\"type\":\"assistant\",\"error\":\"authentication_failed\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Not logged in · Please run /login\"}]}}"))
+        (hears! &k &(t "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Not logged in · Please run /login\"}")) (ends! &k "exit 1" true)
+        (same (told-short &k) "0  a 110\n4  Claude Code is not signed in. Open a terminal, run claude, and sign in there. 110"))))
+(defn test-a-conversation-that-is-gone-begins-again []
+  (let [k (Talk.fresh)]
+    (do (hears! &k &(t "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"abc\"}")) (hears! &k &(t "{\"type\":\"result\",\"is_error\":true,\"errors\":[\"No conversation found with session ID: abc\"]}"))
+        (and (same @(Talk.Talk.session &k) "") (String.has &(told-short &k) "Try again")))))
+(defn test-tools-that-do-not-start []
+  (let [k (Talk.fresh)] (do (hears! &k &(t "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"a\",\"mcp_servers\":[{\"name\":\"werkplaats\",\"status\":\"failed\"}]}")) (String.has &(told-short &k) "did not start"))))
+; What a helper of the agent says is not for the person.
+(defn test-of-a-helper-nothing-shows []
+  (let [k (Talk.fresh)] (do (hears! &k &(t "{\"type\":\"assistant\",\"parent_tool_use_id\":\"x\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"b\"}]}}")) (same (told-short &k) ""))))
+(defn test-noise-is-passed-over []
+  (let [k (Talk.fresh)]
+    (and (Array.all &["" "{" "7" "[]" "null" "hello" "{\"type\":7}" "{\"type\":\"assistant\"}" "{\"type\":\"assistant\",\"message\":{\"content\":\"x\"}}" "{\"type\":\"user\",\"message\":{\"content\":[7,{},[]]}}" "{\"type\":\"thinking\"}" "{\"type\":\"system\",\"subtype\":\"status\"}"]
+           (let [c &k] (fn [w] (let [l (t @w)] (not (hears! c &l))))))
+         (same (told-short &k) ""))))
+(defn test-letters-that-steer-are-taken-out [] (let [k (Talk.fresh)] (do (hears! &k &(says "a\e[31mb\nc")) (same (told-short &k) "1  a [31mb\nc 110"))))
+(defn test-a-long-conversation-keeps-its-end []
+  (let [k (Talk.fresh)] (do (for [i 0 1000] (hears! &k &(says "a"))) (= (Array.length (Talk.Talk.lines &k)) MOST-LINES))))
+; Try again asks the last question again, however long the answer was.
+(defn test-the-last-question-stays []
+  (let [k (Talk.fresh) ask! (fn [k w] (Talk.asked! k w (cstr-length w))) first (fn [k] @(Talk.Line.text (Array.nth (Talk.Talk.lines k) 0)))]
+    (do (ask! &k "one") (ask! &k "two") (for [i 0 1000] (hears! &k &(says "a")))
+        (let [two (String.is &(first &k) "two")]
+          (do (ask! &k "three") (hears! &k &(says "a")) (Basis.all two (= (Array.length (Talk.Talk.lines &k)) MOST-LINES) (String.is &(first &k) "a")))))))
+(defn test-the-rows-are-json []
+  (let [k (Talk.fresh)] (do (asks! &k "a \"b\"\nc") (hears! &k &(calls "look" "{\"at\":\"a:b\"}"))
+    (same (json &k) "{\"working\":true,\"rows\":[{\"sort\":0,\"text\":\"a \\\"b\\\"\\nc\",\"tool\":\"\",\"at\":\"\",\"why\":\"\",\"steps\":1,\"state\":1,\"set\":0},{\"sort\":2,\"text\":\"\",\"tool\":\"look\",\"at\":\"\\\"a:b\\\"\",\"why\":\"\",\"steps\":1,\"state\":0,\"set\":0}]}"))))

@@ -1,0 +1,452 @@
+; De Duinen van Kinhem, seen from above (x to the east, z to the south, 144 x 124 m):
+;
+;   sea  | nest 3 \   the high dunes      nest 1      pine wood
+;        |         \  (ridge, surf on its  \          (Uitkijkduin)
+;   beach|  camp    \  south side)          \____
+;        |  WRECK ----\_____________________ ____\====  THE WAGON
+;        |  (heart)     middle ridge             /
+;   amber|        \____ (surf on its south) ____/  iron
+;        |  nest 2 ____/  wet valley, peat
+;
+; An attack: three roads run from the nests to the wagon and join late. Each nest
+; can be reached along its road, slow and in sight, and from a ridge: climb the
+; gentle side, surf the steep one. The heart lies in a bowl round the wreck.
+;
+; It is where players learn the game, on a bright morning. The places the agenda
+; speaks of are the Agendaplek markers; six nekkers sleep on the road (Slaper).
+(level duinen
+  (story  title "De duinen van Kinhem"
+    place "Aan het Maresdeop"
+    intro "Het is prachtig weer en de weg langs de Boorne staat onder water, dus het korps gaat door de duinen. Het baken op de punt brandt niet en eronder ligt een kamp vol geesten. Ruim het op, en houd ze weg bij de vaten op de wagen."
+    won_text "Het kamp is opgeruimd. Het lag rond het wrak van een schip uit Medemblik, dat in het voorjaar naar de Volksplanting was vertrokken. De bemanning is niet gevonden. Iemand heeft het baken met opzet gedoofd."
+    lost_text "De vaten zijn weg en het korps is terug naar Medemblik gelopen. In de notulen heet het een verkenning.")
+
+  (rules  description "The first chapter of Wiron and the introduction to the game: a bright morning in the dunes of Kinhem. The korps's wagon with twenty barrels stands at their inland edge. Three nests, one after the other, send files down three roads that join before the wagon; behind them, round the wreck of a ship from Medemblik, lies the heart of the camp. The agenda (module agenda) teaches what is needed when it is needed."
+    (arena)
+    (kolvers  gestures [["arts.launched" ["by" "slag"]] ["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
+    (ballen)
+    (slag  show_display false  show_crosshair false)
+    (knal  show_display false)
+    (waarden)
+    (kunsten)
+    (ambachten)
+    (hoeden)
+    (aanwas)
+    (schatkist  start_coins 400)
+    (geesten)
+    (streken)
+    (torens  food_at_start 0.0)
+    (bouwsels)
+    (aanvoer)
+    (bestorming  sortie_seconds 30.0  steps_per_nest 1  awake_at_start 1  tougher_per_minute 0.03  difficulty 0.8)
+    (agenda
+      (agendapunt "kegels"  title "Opening"
+        story "Zes nekkers slapen midden op de weg, netjes in een driehoek."
+        how "Houd {slag_strike} vast, richt en laat los. Hoe langer je vasthoudt, hoe harder de slag."
+        closing "De vergadering is geopend."  coins 30  event "mob.died"  with [["kind" "nekker"]]  count 6  place "weg"
+        dropped_by "nest.broken")
+      (agendapunt "toren"  title "Bouwzaken"
+        story "De volgende groep slaapt niet. Zet een pijltoren aan de weg. Er woont al een kabouter in."
+        how "Houd {bouwmenu_wiel} vast, kies bij Torens de pijltoren en laat los. Zet hem met {torens_plaats} op een plek naast de weg."
+        closing "De toren staat."  event "tower.ready"  place "toren")
+      (agendapunt "voeren"  title "Foerage"  story "Een toren schiet alleen als hij ijzer heeft."
+        how "Bij de ader liggen ijzeren ballen. Sla er een {slag_strike} de toren in."  closing "Smakelijk."  coins 20
+        event "tower.fed"  place "ader")
+      (agendapunt "aanvang"  title "Aanvang"
+        story "In het bos slaapt een nest. Als het wakker wordt, komen er nekkers uit."
+        how "Druk op {golven_next} om te beginnen."  closing "Het nest is wakker."  event "waves.phase"  with [["phase" "vloed"]])
+      (agendapunt "bezoek"  title "Bezoek"  story "Daar komen ze."
+        how "Eén harde bal gaat door alle nekkers die achter elkaar lopen."  closing "Dat waren de eersten."  coins 40
+        event "mob.died"  count 5  ahead false  dropped_by "nest.broken")
+      (agendapunt "bevordering"  title "Bevordering"  story "Je hebt een punt verdiend."
+        how "Loop naar de gildetafel, open het boek {scherm_boek} en neem een knoop in je web."
+        closing "Bevorderd. Er volgt geen toespraak."  web_node true  place "tafel")
+      (agendapunt "gilde"  title "De gilden"
+        story "Drie gilden bieden het team hun geesten aan. Jullie kunnen er maar één kiezen."
+        how "Open in het boek {scherm_boek} het tweede blad {rechts} en kies een tak. De takken ernaast vervallen."
+        closing "De andere twee gilden zijn beledigd."  event "progress.unlocked"  place "tafel")
+      (agendapunt "uitzicht"  title "Uitzicht"
+        story "Het nest ligt achter de duin. Vanaf de top kun je het raken."
+        how "Spring met de polsstok {kunsten_polsstok}, of richt op de grond en knal jezelf omhoog {knal_blast}. Omlopen kan ook."
+        closing "Mooi hier."  coins 40  place "uitkijk"  dropped_by "nest.broken")
+      (agendapunt "huisvrede"  title "Huisvredebreuk"  story "Het nest ligt recht onder je."
+        how "Sla het stuk {slag_strike}. Of glijd eerst de steile kant af: laat {move_forward} los en houd {move_left} of {move_right} naar de duin toe."
+        closing "Het nest is ontruimd."  event "nest.broken")
+      (agendapunt "afstand"  title "Afstand"
+        story "Hoe verder een bal vliegt, hoe meer schoten een toren eruit haalt."
+        how "Voer een toren van meer dan dertig meter ver."  closing "Dat komt in de notulen."  coins 60  event "tower.fed"
+        with [["call" ["verre" "kanjer"]]])
+      (agendapunt "boog"  title "Over de duin"  story "Het tweede nest ligt in de vallei, achter een duin."
+        how "Kies met {slag_kies_2} de Boogslag. Die gaat over de duin heen en ontploft waar hij neerkomt."  closing "Raak."
+        event "mob.impact"  place "vallei"  dropped_by "nest.broken"  dropped_count 2)
+      (agendapunt "molen"  title "Vrije tijd"  story "Een kolfmolen voert torens terwijl jij iets anders doet."
+        how "Bouw er een {bouwmenu_wiel} tussen een ader en een toren. Hij vangt de ballen en slaat ze door."
+        closing "Het korps heeft weer tijd om te zingen."  coins 60  event "relay.struck"  dropped_by "nest.broken"
+        dropped_count 3)
+      (agendapunt "restpunten"  title "Restpunten"  story "Er staan nog nesten."
+        how "Breek alle drie de nesten. Torens die je naar voren bouwt, houden de weg vrij."  closing "Alle nesten zijn weg."
+        event "nest.broken"  count 3)
+      (agendapunt "rondvraag"  title "Rondvraag"
+        story "Rond het wrak van een schip uit Medemblik ligt een kamp. Geesten slaan anders nooit een kamp op."
+        how "Het hart is open. Sla het stuk."  closing "De vergadering is gesloten."  event "waves.phase"
+        with [["phase" "gewonnen"]]))
+    (bouwmenu)
+    (veldtocht)
+    (effecten)
+    (muziek  track dwaallicht)
+    (scherm)
+    (hud  start_visible false  show_help false))
+
+  (place
+    (zeeochtend "Licht")
+
+    ; the land
+    (map "Land"
+      (golving  radius 200.0  height 1.3  wave 24.0  meets add)
+      ; The wet valley: a long shallow hollow, with pools.
+      (heuvel "Vallei"  at [2 0 42]  yaw 4  radius 40.0  roundness 0.42  height -1.15  top 14.0  meets add)
+      ; The sand comes from the west and lies thick on everything up to the wood.
+      (heuvel "Zandvlakte"  at [-46 0 -4]  yaw 90  radius 62.0  roundness 0.8  height 0.8  top 24.0  meets add  sand 1.0)
+      (dijk "Hoofdkam"  way [[16 9 -20] [0 10 -27] [-18 8.6 -34] [-36 6.4 -45] [-52 3.6 -52]]  height 0.0  crest 1.4
+        angle_left 51.0  angle_right 27.0  ends 5.0  rounding 0.0  sand 1.0)
+      (dijk "Uitkijkkam"  way [[47 6.5 -46] [36 9.5 -51] [22 7.8 -55] [6 5 -56]]  height 0.0  crest 1.4  angle_left 51.0
+        angle_right 27.0  ends 5.0  rounding 0.0  sand 1.0)
+      (dijk "Middenkam"  way [[25 5.6 11.5] [12 8.4 14.5] [-4 7.2 19] [-22 4.8 24]]  height 0.0  crest 1.4  angle_left 51.0
+        angle_right 27.0  ends 5.0  rounding 0.0  sand 1.0)
+      (dijk "Kampkam"  way [[-10 7.6 -16] [-20 7.4 -13] [-34 5 -17]]  height 0.0  crest 1.4  angle_left 51.0  angle_right 27.0
+        ends 4.0  rounding 0.0  sand 1.0)
+      (dijk "Zuidkam"  way [[34 5 53] [12 8 56] [-14 6.5 57] [-34 4 52]]  height 0.0  crest 1.4  angle_left 27.0  angle_right 51.0
+        ends 5.0  rounding 0.0  sand 1.0)
+      (dijk "Zeereep"  way [[-52 3.6 -29] [-55 5.2 -20] [-56 3.4 -13]]  height 0.0  crest 2.5  angle_left 32.0  ends 5.0
+        rounding 0.4  sand 1.0)
+      (dijk "ZeereepZuid"  way [[-56 3.2 15] [-53 5 22] [-46 3.4 26]]  height 0.0  crest 2.5  angle_left 32.0  ends 5.0
+        rounding 0.4  sand 1.0)
+      (dijk "Bosrand"  way [[74 7 -62] [75 5 -20] [75 5 24] [72 8 62]]  height 0.0  crest 6.0  angle_left 22.0  ends 5.0
+        rounding 1.0  sand 0.1)
+      (heuvel "Verte1"  at [-30 0 -84]  radius 36.0  height 15.0  sand 1.0)
+      (heuvel "Verte2"  at [30 0 -92]  radius 44.0  height 13.0  sand 1.0)
+      (heuvel "Verte3"  at [90 0 -70]  radius 40.0  height 15.0  sand 0.15)
+      (heuvel "Verte4"  at [-20 0 92]  radius 46.0  height 14.0  sand 1.0)
+      (heuvel "Verte5"  at [50 0 90]  radius 42.0  height 12.0  sand 1.0)
+      (heuvel "Verte6"  at [118 0 10]  radius 48.0  height 15.0  sand 0.15)
+      (heuvel "Verte7"  at [112 0 66]  radius 38.0  height 12.0  sand 0.15)
+      (heuvel "Verte8"  at [-74 0 -92]  radius 30.0  height 9.0  sand 1.0)
+      (heuvel "Verte9"  at [-70 0 86]  radius 30.0  height 8.0  sand 1.0)
+      ; Level places: the wagon's clearing, the camp's floor, and flats for towers.
+      (heuvel "Wagenplaats"  at [57 0 6]  radius 17.0  height 0.9  top 11.0  meets level  worn 0.5)
+      (heuvel "Kampvloer"  at [-36 0 3]  radius 17.0  height 1.2  top 11.5  meets level  sand 0.9  worn 0.35)
+      ; Broad heads on three ridges: room for a tower, or a mill that passes balls on.
+      (heuvel "KopHoofdkam"  at [15 0 -21]  radius 11.0  height 8.4  top 4.0  rounding 0.0  sand 1.0)
+      (heuvel "KopUitkijk"  at [40 0 -49]  radius 11.0  height 8.6  top 4.0  rounding 0.0  sand 1.0)
+      (heuvel "KopMidden"  at [-20 0 24]  radius 9.0  height 5.4  top 4.0  rounding 0.0  sand 1.0)
+      (heuvel "Plat1"  at [49 0 -6.5]  radius 7.5  height 0.9  top 4.0  meets level)
+      (heuvel "Plat2"  at [36 0 -14]  radius 7.5  height 1.6  top 4.0  meets level)
+      (heuvel "Plat3"  at [23 0 -8.5]  radius 7.5  height 1.2  top 4.0  meets level)
+      (heuvel "Plat4"  at [41 0 21]  radius 7.5  height 1.4  top 4.0  meets level)
+      (heuvel "Plat5"  at [24 0 22]  radius 7.5  height 1.0  top 4.0  meets level)
+      (heuvel "Plat6"  at [19 0 -39.5]  radius 7.5  height 1.6  top 4.0  meets level  sand 0.6)
+      (heuvel "Plat7"  at [4 0 -12]  radius 7.5  height 2.2  top 4.0  meets level  sand 0.6)
+      (heuvel "Plat8"  at [-8 0 4]  radius 7.5  height 2.0  top 4.0  meets level  sand 0.6)
+      (heuvel "Plat9"  at [4 0 28]  radius 7.5  height 0.2  top 4.0  meets level  sand 0.6)
+      (heuvel "Plat10"  at [-24 0 -24]  radius 7.5  height 2.4  top 4.0  meets level  sand 0.6)
+      (heuvel "Plat11"  at [-34 0 30]  radius 7.5  height 1.0  top 4.0  meets level  sand 0.6)
+      (heuvel "Plat12"  at [-14 0 9]  radius 7.5  height 1.8  top 4.0  meets level  sand 0.6))
+
+    (map "Wegen"
+      (pad "WegNoord"  way [[6 0 -44] [17 0 -46] [28 0 -37] [34 0 -24] [40 0 -9] [47 0 1.5] [54 0 4.5]]  width 3.2)
+      (pad "WegVallei"  way [[-16 0 41] [-4 0 37] [12 0 36] [26 0 30] [36 0 16] [41 0 6] [47 0 1.5] [54 0 4.5]]  width 3.2  lane 1)
+      (pad "WegStrand"  way [[-46 0 -36] [-44 0 -26] [-30 0 -24] [-16 0 -22] [-4 0 -14] [8 0 -7] [24 0 1] [38 0 0.5] [47 0 1.5] [54 0 4.5]]
+        width 3.2  lane 2)
+      (pad "WegKamp"  way [[-36 0 4] [-27 0 7] [-18 0 1] [-8 0 -2] [6 0 0] [15 0 -0.4] [24 0 1] [32 0 1.2] [38 0 0.5] [47 0 1.5] [54 0 4.5]]
+        width 3.2  lane 3))
+
+    (map "Grond"
+      (sloot "Zee"  way [[-79 0 -90] [-80 0 0] [-79 0 90]]  width 24.0  depth 3.4  bank 14.0)
+      (sloot "PoelOost"  way [[10 0 45] [17 0 43]]  width 5.0  depth 0.7  bank 2.5)
+      (sloot "PoelMidden"  way [[-3 0 45.5] [2 0 44]]  depth 0.7  bank 2.5)
+      (sloot "PoelWest"  way [[-22 0 48] [-17 0 47]]  width 3.0  depth 0.6  bank 2.0)
+      (veld  size [152 132]  wear_width 1.8  dam_under_roads false  sand_green 0.45  grass [0.4353 0.4784 0.2706]
+        grass_shade [0.2941 0.3412 0.2]  grass_light [0.5922 0.5843 0.3529]  hay [0.7216 0.6039 0.3451]  hay_amount 0.6)
+      (veld "Verte"  at [0 -0.5 0]  size [480 480]  cell 2.0  wear_width 1.8  dam_under_roads false  hole [144 124]  solid false
+        sand_green 0.45  grass [0.4353 0.4784 0.2706]  grass_shade [0.2941 0.3412 0.2]  grass_light [0.5922 0.5843 0.3529]
+        hay [0.7216 0.6039 0.3451]  hay_amount 0.6)
+      (water  at [0 -0.75 0]  size [480 480]  deep [0.1216 0.302 0.4]  shallow [0.3098 0.5608 0.5882]  light [0.949 0.9176 0.8235]
+        wave_height 0.07  flow [0.35 0.05])
+      (map "Rand"
+        (lichaam "Noord"  at [0 35 -61]
+          (vorm  size [142 80 1]))
+        (lichaam "Zuid"  at [0 35 61]
+          (vorm  size [142 80 1]))
+        (lichaam "West"  at [-71 35 0]
+          (vorm  size [1 80 122]))
+        (lichaam "Oost"  at [71 35 0]
+          (vorm  size [1 80 122]))))
+
+    ; the wagon
+    (map "Wagen"
+      (model "Korpswagen"  model korpswagen  at [57.5 0.897 6.5]  yaw -160)
+      (have  at [56 0.8907 4.6]  taken ton  taken_scale 0.62
+        (map "Stukken"
+          (model "Vat1"  model ton  at [2.8838 0.9863 1.0239]  yaw 40.68  scale 0.62  solid false)
+          (model "Vat2"  model ton  at [3.0719 0.9863 1.5407]  yaw 91.49  scale 0.62  solid false)
+          (model "Vat3"  model ton  at [2.414 0.9863 1.1949]  yaw 44.78  scale 0.62  solid false)
+          (model "Vat4"  model ton  at [2.6021 0.9863 1.7117]  yaw 176.25  scale 0.62  solid false)
+          (model "Vat5"  model ton  at [1.9441 0.9863 1.3659]  yaw 164.91  scale 0.62  solid false)
+          (model "Vat6"  model ton  at [2.1322 0.9863 1.8827]  yaw 168.72  scale 0.62  solid false)
+          (model "Vat7"  model ton  at [1.4743 0.9863 1.5369]  yaw 53.45  scale 0.62  solid false)
+          (model "Vat8"  model ton  at [1.6624 0.9863 2.0537]  yaw 14.85  scale 0.62  solid false)
+          (model "Vat9"  model ton  at [1.0044 0.9863 1.7079]  yaw -25.07  scale 0.62  solid false)
+          (model "Vat10"  model ton  at [1.1925 0.9863 2.2247]  yaw 95.71  scale 0.62  solid false)
+          (model "Vat11"  model ton  at [-2.6 0.0032 3.6]  yaw 32.75  scale 0.62  solid false)
+          (model "Vat12"  model ton  at [-2.08 0.0032 3.72]  yaw -58.44  scale 0.62  solid false)
+          (model "Vat13"  model ton  at [-1.56 0.0032 3.6]  yaw 25.7  scale 0.62  solid false)
+          (model "Vat14"  model ton  at [-1.04 0.0032 3.72]  yaw -132.7  scale 0.62  solid false)
+          (model "Vat15"  model ton  at [-2.34 0.0032 3.6]  yaw -127.72  scale 0.62  solid false)
+          (model "Vat16"  model ton  at [-1.82 0.0032 3.72]  yaw -31.31  scale 0.62  solid false)
+          (model "Vat17"  model ton  at [-1.3 0.0032 3.6]  yaw -28.8  scale 0.62  solid false)
+          (model "Vat18"  model ton  at [-2.34 0.6232 3.72]  yaw -0.65  scale 0.62  solid false)
+          (model "Vat19"  model ton  at [-3.64 0.6232 3.6]  yaw 141.09  scale 0.62  solid false)
+          (model "Vat20"  model ton  at [-3.12 0.6232 3.72]  yaw 169.58  scale 0.62  solid false)))
+      (bouwverbod  at [55 0.8907 5]  radius 9.0)
+      (gildetafel  at [60.5 0.9 -2.6]  yaw -60  reach 4.5)
+      (bouwverbod "TafelVrij"  at [60.5 0.9 -2.6])
+      (map "Start"
+        (startplek "Startplek1"  at [48.5 1.2 8]  yaw 90)
+        (startplek "Startplek2"  at [47.6 1.2 10.5]  yaw 90)
+        (startplek "Startplek3"  at [49.8 1.2 11.6]  yaw 90)
+        (startplek "Startplek4"  at [51 1.2 13.8]  yaw 90)
+        (startplek "Startplek5"  at [46.5 1.2468 13]  yaw 90)
+        (startplek "Startplek6"  at [53 1.2 15.2]  yaw 90))
+      (model "Kist1"  model kist  at [63.4 0.87 12]  yaw -7.296)
+      (model "Kist2"  model kist  at [64.3 0.87 11.2]  yaw -13.19)
+      (model "Kist3"  model kist  at [63.8 1.67 11.6]  yaw -2.476)
+      (model "Kist4"  model kist  at [49.4 0.8694 -3.6]  yaw -12.944)
+      (model "Kar"  model kar  at [65 0.88 1]  yaw 70)
+      (model "Vaandel"  model vaandel  at [59.6 0.85 11.8]  yaw -145)
+      (model "Wegwijzer"  model wegwijzer  at [44.2 0.8442 7.6]  yaw -110)
+      (bordje "NaarHetStrand"  text "Naar het strand\nNaar de vallei"  at [44.2 3.4442 7.6]  letters 40  pixel 0.004
+        seen_from 14.0))
+
+    ; nests, camp, veins
+    (map "Nesten"
+      (nestplek "NestNoord"  at [8.8 0.836 -44.7]  label "Het nest in het bos"  hp_scale 0.7)
+      (nestplek "NestVallei"  at [-13.2 -0.2997 40.1]  lane 1  label "Het nest in de vallei")
+      (nestplek "NestStrand"  at [-45.6 1.6086 -33]  lane 2  label "Het nest aan het strand"  hp_scale 1.3)
+      (nestplek "Hart"  at [-33.3 1.2 5.2]  lane 3  label "Het hart van het kamp"  hp_scale 2.2  heart true)
+      (model "Kamptent1"  model kamptent  at [3.4 1.5868 -41.2]  yaw -30)
+      (model "Kamptent2"  model kamptent  at [-20.4 0.0018 38.4]  yaw 20)
+      (model "Kamptent3"  model kamptent  at [-51 1.2364 -36.5]  yaw 10)
+      (model "Kamptent4"  model kamptent  at [-41.5 1.4259 -38.5]  yaw 120)
+      (model "Kamptent5"  model kamptent  at [-43.6 1.12 9.2]  yaw 40)
+      (model "Kamptent6"  model kamptent  at [-30.4 1.12 -4.6]  yaw -70)
+      (model "Kamptent7"  model kamptent  at [-44.4 1.12 -2.4]  yaw 5)
+      (model "Kamptent8"  model kamptent  at [-29.6 1.1211 13.4]  yaw 110)
+      (model "Bottotem1"  model bottotem  at [9.6 1.1199 -40.8]  yaw -160)
+      (model "Bottotem2"  model bottotem  at [2.4 0.693 -47.4]  yaw 100)
+      (model "Bottotem3"  model bottotem  at [-17.6 -0.4744 44.8]  yaw 60)
+      (model "Bottotem4"  model bottotem  at [-10 -0.7765 43.4]  yaw -150)
+      (model "Bottotem5"  model bottotem  at [-49.8 1.0583 -31.2]  yaw 90)
+      (model "Bottotem6"  model bottotem  at [-41 1.7368 -33]  yaw -110)
+      (model "Bottotem7"  model bottotem  at [-29 1.12 1.4]  yaw 60)
+      (model "Bottotem8"  model bottotem  at [-31.6 1.1205 9.4]  yaw 150)
+      (model "Bottotem9"  model bottotem  at [-39.5 1.1199 13.6]  yaw -160)
+      (model "Scheepswrak"  model scheepswrak  at [-39.5 0.65 2.2]  yaw 66)
+      (bordje "Naambord"  text "Goede Verwachting\nMedemblik"  at [-36.2 4.1 -4.8]  letters 32  pixel 0.005  seen_from 9.0)
+      ; Six nekkers asleep on the last stretch, in a triangle: the first stroke.
+      (slaper "Kegels"  at [32 0.7876 1.2]  lane 3  distance 71.0))
+
+    ; What the agenda speaks of.
+    (map "Agenda"
+      (agendaplek "Weg"  at [32 0.7876 1.2]  id "weg")
+      (agendaplek "Toren"  at [49 0.9 -6.5]  id "toren"  radius 4.0)
+      (agendaplek "Ader"  at [47.5 0.8727 16.5]  id "ader")
+      (agendaplek "Tafel"  at [60.5 0.9 -2.6]  id "tafel"  radius 4.0)
+      (agendaplek "Uitkijk"  at [40 8.7527 -49]  id "uitkijk"  radius 6.0)
+      (agendaplek "Vallei"  at [-13.2 -0.2997 40.1]  id "vallei"  radius 6.0))
+
+    (map "Aders"
+      (ader "IJzerWagen"  at [47.5 0.8727 16.5]  ready_max 5)
+      (model "IJzerWagenBank"  model ijzerbank  at [49.1 0.5376 18.4]  yaw -160)
+      (ader "IJzerBos"  at [42.6 0.5656 -30.5]  every_seconds 5.0)
+      (model "IJzerBosBank"  model ijzerbank  at [45 0.3909 -31.1]  yaw -100)
+      (ader "TurfVallei"  at [21 -0.0743 36.6]  stof turf  every_seconds 4.5)
+      (model "TurfValleiBank"  model turfbank  at [21.4 -0.9063 39.2]  yaw -175)
+      (ader "TurfWest"  at [-7.5 0.0304 31.4]  stof turf  every_seconds 5.0)
+      (model "TurfWestBank"  model turfbank  at [-7.7 0.1314 28.7]  yaw 10)
+      (ader "BarnsteenStrand"  at [-47.5 1.315 36]  stof barnsteen  every_seconds 5.0)
+      (model "BarnsteenStrandBank"  model barnsteenbult  at [-50.3 1.0059 36.2]  yaw 90)
+      (ader "BarnsteenVloed"  at [-57.5 4.0704 -20.5]  stof barnsteen  every_seconds 6.0)
+      (model "BarnsteenVloedBank"  model barnsteenbult  at [-60.2 0.339 -20.5]  yaw 70)
+      (bouwverbod "AderVrij1"  at [47.5 0.8727 16.5]  radius 2.2)
+      (bouwverbod "AderVrij2"  at [42.6 0.5656 -30.5]  radius 2.2)
+      (bouwverbod "AderVrij3"  at [21 -0.0743 36.6]  radius 2.2)
+      (bouwverbod "AderVrij4"  at [-7.5 0.0304 31.4]  radius 2.2)
+      (bouwverbod "AderVrij5"  at [-47.5 1.315 36]  radius 2.2)
+      (bouwverbod "AderVrij6"  at [-57.5 4.0704 -20.5]  radius 2.2))
+    (op_grond "Bos"
+      (model "Den1"  model den  at [52.604 0.1906 -27.9588]  yaw -109.26  scale [0.9875 0.9874 0.9875])
+      (model "Den2"  model den  at [48.6655 0.5787 -14.2791]  yaw 124.9  scale 0.9204)
+      (model "Den3"  model den  at [65.5754 1.0184 -28.5601]  yaw 11.51  scale 1.0354)
+      (model "Den4"  model den  at [48.9281 0.4621 -31.3173]  yaw -74.72  scale [1.0228 1.0227 1.0228])
+      (model "DenKrom1"  model den_krom  at [56.4022 0.4483 -26.1205]  yaw -132.55  scale 0.9609)
+      (model "Den5"  model den  at [56.5598 1.1283 -16.8935]  yaw -44.14  scale 0.8646)
+      (model "Den6"  model den  at [64.7297 1.156 -39.4146]  yaw 104.776  scale [0.9563 0.9564 0.9563])
+      (model "DenKrom2"  model den_krom  at [47.6499 0.6323 -21.9473]  yaw 89.29  scale [1.0862 1.0861 1.0862])
+      (model "Den7"  model den  at [38.2079 0.8806 -35.8136]  yaw 117.72  scale 0.9435)
+      (model "Den8"  model den  at [52.7762 0.3887 -33.2252]  yaw -53.92  scale 1.1933)
+      (model "Den9"  model den  at [39.8921 0.8793 -37.5814]  yaw 162.23  scale [1.1123 1.1122 1.1123])
+      (model "DenKrom3"  model den_krom  at [37.722 0.8887 -28.5841]  yaw -82.1  scale 1.1355)
+      (model "Den10"  model den  at [52.5683 0.294 -30.9023]  yaw 102.15  scale [0.8952 0.8953 0.8952])
+      (model "Den11"  model den  at [40.1476 1.0452 -23.3836]  yaw 146.42  scale 1.0499)
+      (model "Den12"  model den  at [60.806 1.0637 -13.7783]  yaw 67.655  scale 1.1037)
+      (model "Den13"  model den  at [59.688 0.5102 -33.1682]  yaw 54.695  scale 1.0157)
+      (model "Den14"  model den  at [50.3121 0.8263 -17.805]  yaw 140.79  scale 0.9447)
+      (model "DenKrom4"  model den_krom  at [46.251 0.4738 -16.8019]  yaw -76.195  scale 1.1219)
+      (model "Den15"  model den  at [42.8758 0.3095 -13.3064]  yaw 164.45  scale [0.9986 0.9987 0.9986])
+      (model "Den16"  model den  at [41.1824 0.7684 -34.5449]  yaw -157.284  scale 1.1518)
+      (model "DenKrom5"  model den_krom  at [40.5272 0.9697 -19.1636]  yaw 176.81  scale 0.9606)
+      (model "Den17"  model den  at [68.6125 3.23 -23.8412]  yaw -111.08  scale [1.0827 1.0828 1.0827])
+      (model "Den18"  model den  at [59.8138 0.9608 -17.7758]  yaw 122.35  scale 1.0731)
+      (model "DenKrom6"  model den_krom  at [45.2611 0.8039 -23.2094]  yaw 79.734  scale 0.973)
+      (model "Den19"  model den  at [62.6018 0.865 -30.615]  yaw 123.457  scale [0.8658 0.8657 0.8658])
+      (model "DenKrom7"  model den_krom  at [55.8821 0.8599 -21.4605]  yaw -114.346  scale 0.9492)
+      (model "Den20"  model den  at [62.3365 0.7796 -42.8792]  yaw 34.935  scale [1.0204 1.0203 1.0204])
+      (model "DenKrom8"  model den_krom  at [57.6196 0.7231 -23.0949]  yaw 58.433  scale 1.1228)
+      (model "DenKrom9"  model den_krom  at [64.1476 0.4891 -24.8705]  yaw -112.046  scale [1.1472 1.1471 1.1472])
+      (model "Den21"  model den  at [43.9965 0.422 -10.5328]  yaw 91.49  scale 1.175)
+      (model "DenKrom10"  model den_krom  at [52.6906 0.8429 -12.9714]  yaw 43.14  scale [0.9012 0.9011 0.9012])
+      (model "Den22"  model den  at [43.0439 0.794 -19.2747]  yaw -32.496  scale [1.095 1.0951 1.095])
+      (model "Den23"  model den  at [37.6602 0.9928 -26.346]  yaw -6.49  scale 0.8929)
+      (model "DenKrom11"  model den_krom  at [59.0915 0.8438 -20.2973]  yaw 22.84  scale 1.0022)
+      (model "DenKrom12"  model den_krom  at [57.9416 0.8531 -45.8274]  yaw -58.07  scale [1.0907 1.0908 1.0907])
+      (model "Den24"  model den  at [34.4502 0.4503 -39.9946]  yaw -160.637  scale 1.1555)
+      (model "DenKrom13"  model den_krom  at [55.7799 0.3815 -39.6639]  yaw -31.74  scale 1.0398)
+      (model "DenKrom14"  model den_krom  at [63.7051 0.7641 -34.9407]  yaw 63.49  scale 1.1376)
+      (model "Den25"  model den  at [54.1778 1.0766 -15.514]  yaw 7.26  scale 0.9601)
+      (model "Den26"  model den  at [59.0574 0.5515 36.1994]  yaw 45.985  scale 1.065)
+      (model "Den27"  model den  at [48.3286 0.2308 33.2577]  yaw -115.85  scale [0.9988 0.9989 0.9988])
+      (model "DenKrom15"  model den_krom  at [61.7017 0.8159 18.0984]  yaw 4.36  scale 1.1201)
+      (model "Den28"  model den  at [56.4537 0.9327 42.4599]  yaw 26.37  scale 0.9415)
+      (model "Den29"  model den  at [54.6348 0.1725 34.781]  yaw -120.22  scale [1.0629 1.0628 1.0629])
+      (model "DenKrom16"  model den_krom  at [59.6667 0.9154 50.5564]  yaw 18.076  scale [0.8744 0.8743 0.8744])
+      (model "Den30"  model den  at [58.9141 0.8999 16.3075]  yaw -125.52  scale 1.0217)
+      (model "DenKrom17"  model den_krom  at [45.4684 0.6854 37.6956]  yaw 102.51  scale 1.171)
+      (model "DenKrom18"  model den_krom  at [52.4688 0.3618 37.609]  yaw 73.93  scale 0.8521)
+      (model "Den31"  model den  at [58.7313 0.6946 39.4717]  yaw 171.754  scale 1.1707)
+      (model "DenKrom19"  model den_krom  at [46.5261 0.5818 48.5892]  yaw 3.596  scale 1.1129)
+      (model "Den32"  model den  at [60.2925 0.7633 26.6813]  yaw -67.69  scale 0.9944)
+      (model "Den33"  model den  at [62.9102 0.9373 30.9074]  yaw -64.97  scale 0.8652)
+      (model "Den34"  model den  at [47.421 0.6698 23.3615]  yaw -96.265  scale 1.1877)
+      (model "Den35"  model den  at [51.5497 0.6579 24.2675]  yaw 87.43  scale [1.1109 1.111 1.1109])
+      (model "Den36"  model den  at [41.4095 0.4253 30.2145]  yaw -94.64  scale [0.8591 0.8592 0.8591])
+      (model "DenKrom20"  model den_krom  at [46.2903 0.3834 28.3416]  yaw 82.32  scale 1.017)
+      (model "Den37"  model den  at [62.5389 1.8258 48.4705]  yaw 123.59  scale [0.9803 0.9804 0.9803])
+      (model "Den38"  model den  at [43.9723 0.3918 27.7256]  yaw 104.9  scale [0.9347 0.9348 0.9347])
+      (model "Den39"  model den  at [53.1158 0.8157 18.1886]  yaw -65.505  scale [1.1215 1.1216 1.1215])
+      (model "DenKrom21"  model den_krom  at [43.7081 0.8099 39.6143]  yaw -106.173  scale 1.1955)
+      (model "DenKrom22"  model den_krom  at [61.5874 0.6772 41.6883]  yaw 83.56  scale 1.007)
+      (model "Den40"  model den  at [70.2938 5.8403 39.3008]  yaw -176.68  scale [0.9677 0.9678 0.9677])
+      (model "Den41"  model den  at [48.6333 0.3265 29.5006]  yaw -155.06  scale 1.033)
+      (model "Den42"  model den  at [53.4495 0.8697 41.6982]  yaw -71.02  scale [1.1467 1.1466 1.1467])
+      (model "Den43"  model den  at [63.0203 0.7614 39.7014]  yaw -16.056  scale 0.8707)
+      (model "DenKrom23"  model den_krom  at [56.6943 0.9 15.26]  yaw 102.42  scale 1.1489)
+      (model "Den44"  model den  at [66.1023 0.9343 19.6863]  yaw -61.76  scale 1.1979)
+      (model "DenKrom24"  model den_krom  at [52.1713 0.8614 45.2294]  yaw 76.2  scale [0.8576 0.8575 0.8576])
+      (model "Den45"  model den  at [42.7754 0.7775 35.27]  yaw 121.76  scale [0.8683 0.8684 0.8683])
+      (model "Den46"  model den  at [63.965 1.0234 -13.4681]  yaw -48.73  scale 1.0953)
+      (model "Den47"  model den  at [66.466 0.9 10.2398]  yaw 54.67  scale [0.9572 0.9571 0.9572])
+      (model "DenKrom25"  model den_krom  at [67.1648 0.9883 -2.1993]  yaw -161.916  scale 1.0119)
+      (model "Den48"  model den  at [69.9995 3.6817 -5.5614]  yaw 132.41  scale 0.9491)
+      (model "Den49"  model den  at [65.8231 0.8619 -12.1789]  yaw -123.958  scale 1.1817)
+      (model "Den50"  model den  at [66.1065 0.688 -8.5912]  yaw -173.39  scale 1.1274)
+      (model "Den51"  model den  at [21.3052 0.8862 -30.9756]  yaw 160.54  scale 0.86)
+      (model "DenKrom26"  model den_krom  at [14.5178 5.5637 -29.1798]  yaw -34.537  scale 1.0902)
+      (model "DenKrom27"  model den_krom  at [27.5211 0.5524 -21.0736]  yaw -73.29  scale 0.9198)
+      (model "Den52"  model den  at [13.1415 4.6495 -32.2603]  yaw -63.75  scale [0.8665 0.8666 0.8665])
+      (model "Den53"  model den  at [12.5991 6.8904 -27.4373]  yaw 40.46  scale [1.1669 1.1668 1.1669])
+      (model "Den54"  model den  at [23.7578 0.7349 -30.6547]  yaw 40.2  scale 0.9092)
+      (model "DenKrom28"  model den_krom  at [30 0.4399 38]  yaw 46.396  scale 1.1698)
+      (model "DenKrom29"  model den_krom  at [-26 0.7511 34]  yaw 118.04  scale [0.992 0.9921 0.992])
+      (model "DenKrom30"  model den_krom  at [-2 1.9725 6]  yaw -104.83  scale [0.894 0.8939 0.894])
+      (model "DenKrom31"  model den_krom  at [-12 0.7852 -8]  yaw -155.206  scale 1.1594)
+      (model "DenKrom32"  model den_krom  at [-40 1.6981 24]  yaw -157.83  scale 0.8744)
+      (model "DenKrom33"  model den_krom  at [28 0.3735 13]  yaw -49.75  scale 1.1038)
+      (model "Drijfhout1"  model drijfhout  at [-50 0.547 46]  yaw -148.574  scale [1.15 1.1499 1.15])
+      (model "Drijfhout2"  model drijfhout  at [-44 0.8472 44]  yaw 172.42  scale [0.989 0.9891 0.989])
+      (model "Duindoorn1"  model duindoorn  at [-2.5655 0.8033 -5.3687]  yaw -71.973  scale [1.1155 1.1154 1.1155]  solid false)
+      (model "Duindoorn2"  model duindoorn  at [29.9987 0.7813 -4.6878]  yaw 31.75  scale 1.0763  solid false)
+      (model "Duindoorn3"  model duindoorn  at [9.2894 8.2356 14.3537]  yaw -163.44  scale 0.9241  solid false)
+      (model "Duindoorn4"  model duindoorn  at [-7.1734 0.903 -12.1078]  yaw -138.48  scale 0.9944  solid false)
+      (model "Duindoorn5"  model duindoorn  at [-14.0741 0.7771 -4.1755]  yaw -29.43  scale 0.8903  solid false)
+      (model "Duindoorn6"  model duindoorn  at [-16.1486 0.7423 -6.0245]  yaw 114.884  scale [0.9085 0.9086 0.9085]  solid false)
+      (model "Duindoorn7"  model duindoorn  at [-18.8638 1.0554 -6.4877]  yaw 31.125  scale 1.1178  solid false)
+      (model "Duindoorn8"  model duindoorn  at [-21.9177 1.3513 10.9115]  yaw 29.527  scale 1.1909  solid false)
+      (model "Duindoorn9"  model duindoorn  at [-15.3683 7.6126 -14.0323]  yaw -91.82  scale 1.1963  solid false)
+      (model "Duindoorn10"  model duindoorn  at [-34.3169 0.5311 43.9464]  yaw 87.875  scale 1.0088  solid false)
+      (model "Duindoorn11"  model duindoorn  at [-23.5998 0.6305 35.8703]  yaw -20.88  scale 0.9582  solid false)
+      (model "Duindoorn12"  model duindoorn  at [-42.7472 1.77 25.0985]  yaw 31.52  scale 1.0002  solid false)
+      (model "Duindoorn13"  model duindoorn  at [-30.6858 0.685 39.3619]  yaw -19.536  scale [1.0667 1.0668 1.0667]  solid false)
+      (model "Duindoorn14"  model duindoorn  at [-45.0217 1.1578 39.32]  yaw -135.48  scale 0.9706  solid false)
+      (model "Duindoorn15"  model duindoorn  at [-39.6362 1.4157 34.5177]  yaw -119.71  scale 1.0705  solid false)
+      (model "Duindoorn16"  model duindoorn  at [-35.6406 1.0076 40.0853]  yaw -11.2  scale [1.1117 1.1116 1.1117]  solid false)
+      (model "Duindoorn17"  model duindoorn  at [-20.3483 0.8265 32.8628]  yaw 16.6  scale 1.0853  solid false)
+      (model "Duindoorn18"  model duindoorn  at [-36.4286 0.4678 44.7066]  yaw 9  scale 1.1471  solid false)
+      (model "Duindoorn19"  model duindoorn  at [-38.0584 1.136 40.9122]  yaw -36.34  scale [1.1212 1.1213 1.1212]  solid false)
+      (model "Duindoorn20"  model duindoorn  at [-29.1992 0.6038 44.1309]  yaw 53.46  scale [1.0287 1.0288 1.0287]  solid false)
+      (model "Duindoorn21"  model duindoorn  at [-40.1212 1.0436 42.4173]  yaw 105.505  scale 1.0938  solid false))
+
+    (map "Strooisel"
+      (begroeiing "Helm1"  model helm  at [4 0 -28]  steepest 40.0  count 868  radius 24.0  random_seed 10  scale_min 0.7
+        scale_max 1.35  road_margin 0.9)
+      (begroeiing "Helm2"  model helm  at [-24 0 -36]  steepest 40.0  count 728  radius 22.0  random_seed 11  scale_min 0.7
+        scale_max 1.35  road_margin 0.9)
+      (begroeiing "Helm3"  model helm  at [30 0 -52]  steepest 40.0  count 532  radius 20.0  random_seed 12  scale_min 0.7
+        scale_max 1.35  road_margin 0.9)
+      (begroeiing "Helm4"  model helm  at [8 0 14]  steepest 40.0  count 728  radius 24.0  random_seed 13  scale_min 0.7
+        scale_max 1.35  road_margin 0.9)
+      (begroeiing "Helm5"  model helm  at [-14 0 22]  steepest 40.0  count 461  radius 18.0  random_seed 14  scale_min 0.7
+        scale_max 1.35  road_margin 0.9)
+      (begroeiing "Helm6"  model helm  at [-50 0 -4]  steepest 40.0  count 728  radius 20.0  random_seed 15  scale_min 0.7
+        scale_max 1.35  road_margin 0.9)
+      (begroeiing "Helm7"  model helm  at [8 0 56]  steepest 40.0  count 588  radius 26.0  random_seed 16  scale_min 0.7
+        scale_max 1.35  road_margin 0.9)
+      (begroeiing "Helm8"  model helm  at [-24 0 54]  steepest 40.0  count 364  radius 18.0  random_seed 17  scale_min 0.7
+        scale_max 1.35  road_margin 0.9)
+      (begroeiing "Helm9"  model helm  at [-36 0 26]  steepest 40.0  count 336  radius 16.0  random_seed 18  scale_min 0.7
+        scale_max 1.35  road_margin 0.9)
+      (begroeiing "Helm10"  model helm  at [-16 0 -10]  steepest 40.0  count 420  radius 16.0  random_seed 19  scale_min 0.7
+        scale_max 1.35  road_margin 0.9)
+      (begroeiing "Gras1"  model graspol  at [50 0 -26]  count 520  radius 24.0  random_seed 40  scale_max 1.5)
+      (begroeiing "Gras2"  model graspol  at [56 0 30]  count 420  radius 22.0  random_seed 41  scale_max 1.5)
+      (begroeiing "Gras3"  model graspol  at [24 0 28]  count 460  radius 20.0  random_seed 42  scale_max 1.5)
+      (begroeiing "Gras4"  model graspol  at [-4 0 40]  count 520  radius 22.0  random_seed 43  scale_max 1.5)
+      (begroeiing "Gras5"  model graspol  at [30 0 -8]  count 330  radius 18.0  random_seed 44  scale_max 1.5)
+      (begroeiing "Ondergroei1"  model struik  at [48 0 -34]  throws_shadow true  count 46  radius 20.0  random_seed 60
+        scale_min 0.7  scale_max 1.5)
+      (begroeiing "Ondergroei2"  model struik  at [57 0 36]  throws_shadow true  radius 17.0  random_seed 61  scale_min 0.7
+        scale_max 1.5)
+      (begroeiing "Ondergroei3"  model struik  at [30 0 -30]  throws_shadow true  count 22  radius 14.0  random_seed 62
+        scale_min 0.7  scale_max 1.5)
+      (begroeiing "Riet1"  model riet  at [13.5 0 44]  sink 0.1  to_height -0.35  count 150  random_seed 70  scale_max 1.35
+        water_margin -1.0)
+      (begroeiing "Riet2"  model riet  at [-0.5 0 44.8]  sink 0.1  to_height -0.35  count 110  radius 6.5  random_seed 71
+        scale_max 1.35  water_margin -1.0)
+      (begroeiing "Riet3"  model riet  at [-19.5 0 47.5]  sink 0.1  to_height -0.35  count 90  radius 6.0  random_seed 72
+        scale_max 1.35  water_margin -1.0))
+
+    (map "Lantaarns"
+      (model "Lantaarn1"  model lantaarn  at [62.8 0.86 13.8]  yaw -136.584)
+      (model "Lantaarn2"  model lantaarn  at [27.6 0.5286 -33.6]  yaw 114.356))
+
+    ; nobody looks here
+    (map "Geheim"
+      (model "DeVoorzitter"  model kaas  at [-52 1.005 53.5]  scale 1.2)
+      (model "Zetel1"  model ton  at [-50.8487 1.0759 53.9868]  scale 0.5)
+      (model "Lid1"  model hoed_puntmuts  at [-50.8487 1.5759 53.9868]  yaw -22.92  scale 1.1  solid false)
+      (model "Zetel2"  model ton  at [-52.4868 0.9696 54.6513]  scale 0.5)
+      (model "Lid2"  model hoed_kaasbol  at [-52.4868 1.4696 54.6513]  yaw -112.92  scale 1.1  solid false)
+      (model "Zetel3"  model ton  at [-53.1513 0.8899 53.0132]  scale 0.5)
+      (model "Lid3"  model hoed_theepot  at [-53.1513 1.3899 53.0132]  yaw 157.08  scale 1.1  solid false)
+      (model "Zetel4"  model ton  at [-51.5132 0.9988 52.3487]  scale 0.5)
+      (model "Lid4"  model hoed_bloempot  at [-51.5132 1.4988 52.3487]  yaw 67.08  scale 1.1  solid false)
+      (bordje "Notulen"  text "Vergadering.\nNiet storen."  at [-52 2.725 53.5]  letters 36  pixel 0.004  seen_from 7.0))))

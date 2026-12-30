@@ -1,0 +1,119 @@
+; How everything looks, and nothing else: each function draws one thing on a sheet and
+; gives how much room it took. What is under the pointer, what is held and what is open
+; come in as numbers from 0 to 1, so that they can grow and fade. `ui.slarp` knows those.
+;
+; Two layers, and no more. What floats is frosted glass: a pane, a bar, a list. What lies on
+; glass is never glass itself: a field is sunk and dark, and all else is a breath of light.
+; Only what you hold is clear glass, for as long as you hold it. A corner follows the one
+; around it: a pane has PANE-ROUND, and what lies PAD inside it ROUND.
+(include "sheet.slarp")
+(include "motion.slarp")
+
+(defmodule Look
+  (use Basis Sheet)
+  (def SIZE 16.0) (def SMALL 14.0) (def LINE-HIGH 26.0) (def BUTTON-HIGH 30.0) (def BAR-HIGH 40.0) (def TEXT-HIGH 20.0)
+  (def PANE-ROUND 20.0) (def PAD 8.0) (def ROUND 12.0) (def GAP 10.0)
+  (def STRONG 0.56)                                      ; the tint of a pane
+
+  (sig pane! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64] Unit))
+  (defn pane! [s x y w h] (glass! s x y w h (min PANE-ROUND (* 0.5 h)) Colour.RAISED STRONG (of s fade) false))
+  ; Over other glass: a list, a word of help.
+  (sig above! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn above! [s x y w h r there] (glass! s x y w h r Colour.RAISED 0.66 there true))
+
+  ; A list that grows out of the box at `fx fy`: it is `there` (0 to 1) of the way to its own box
+  ; at `x y`, above that one when `up`. As long as it grows it hangs on the edge of what it comes
+  ; out of; the word there stays readable. Gives where its top is now.
+  (sig grown! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Bool] Float64))
+  (defn grown! [s there fx fy fw fh x y w h up]
+    (let [grown (clamp there 0.0 1.2) solid (clamp there 0.0 1.0) edge (if up fy (+ fy fh))
+          gx (mix (+ fx (* 0.25 fw)) x grown) gy (mix edge y grown) gw (max 4.0 (mix (* 0.5 fw) w grown)) gh (max 4.0 (mix 4.0 h grown))]
+      (do (above! s gx gy gw gh (min PANE-ROUND (* 0.5 gh)) (smooth 0.0 0.35 there))
+          (when (and (> fw 0.0) (< grown 0.98)) (drop! s (+ fx 10.0) (- edge 4.0) (max 4.0 (- fw 20.0)) 8.0 4.0 (+ 1.0 (* 30.0 (- 1.0 solid)))))
+          gy)))
+
+  ; Light on the glass, for what is under the pointer (`hot`) and what is `held`.
+  (sig light! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn light! [s x y w h r hot held]
+    (let [much (+ (* 0.09 hot) (* 0.11 held))] (when (> much 0.002) (round! s x y w h r Colour.INK much))))
+  ; What is chosen.
+  (sig chosen! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn chosen! [s x y w h r much] (when (> much 0.002) (round! s x y w h r Colour.HELD (* 0.85 much))))
+  ; A line around what has the keys, for who came there by key.
+  (sig ring! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Bool] Unit))
+  (defn ring! [s x y w h r on]
+    (when on (box! s (- x 2.0) (- y 2.0) (+ w 4.0) (+ h 4.0) (+ r 2.0) Colour.KOI Colour.KOI 1.5 0.0)))
+
+  ; --- buttons ---------------------------------------------------------------
+
+  ; A QUIET button is only its word until the pointer is on it, a PLAIN one has a place of
+  ; its own, and MAIN is the one thing that you do here.
+  (def QUIET 0) (def PLAIN 1) (def MAIN 2)
+  (sig word-font (Fn [Int] Int))
+  (defn word-font [look] (if (= look MAIN) Letters.BOLD Letters.TEXT))
+  (sig button-wide (Fn [(Ref Sheet) (Ref (Array Byte)) Int] Float64))
+  (defn button-wide [s word look] (+ 28.0 (width s (word-font look) SIZE word)))
+  (sig button! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 (Ref (Array Byte)) Int Float64 Float64] Unit))
+  (defn button! [s x y w h word look hot held]
+    (let [r (* 0.5 h)]
+      (do (cond (= look MAIN) (do (round! s x y w h r Colour.LILY 1.0) (light! s x y w h r (* 3.0 hot) (* -1.0 held)))
+                (= look PLAIN) (do (round! s x y w h r Colour.INK 0.10) (light! s x y w h r hot held))
+                (light! s x y w h r hot held))
+          (say! s (+ x (* 0.5 (- w (width s (word-font look) SIZE word)))) y h (word-font look) SIZE (if (= look MAIN) Colour.DARK Colour.INK) word))))
+  ; A sign to press, in a circle as high as the button.
+  (sig sign-button! (Fn [(Ref Sheet) Float64 Float64 Float64 Int Int Float64 Float64] Unit))
+  (defn sign-button! [s x y h code colour hot held]
+    (let [wide (/ (* (Letters.width-of (Sheet.widths s) Letters.TEXT code) (em s 22.0)) (of s scale))]
+      (do (light! s x y h h (* 0.5 h) hot held) (sign! s (+ x (* 0.5 (- h wide))) y h 22.0 colour code))))
+  (def SWITCH-WIDE 42.0) (def SWITCH-HIGH 24.0)
+  ; `on` from 0 to 1: the drop is on its way.
+  (sig switch! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn switch! [s x y on hot held]
+    (let [long (+ 18.0 (* 5.0 held)) at (+ x (+ 3.0 (* (clamp on -0.1 1.1) (- SWITCH-WIDE (+ long 6.0)))))]
+      (do (round! s x y SWITCH-WIDE SWITCH-HIGH 12.0 Colour.DEEP 0.65)
+          (round! s x y SWITCH-WIDE SWITCH-HIGH 12.0 Colour.LILY (clamp on 0.0 1.0))
+          (light! s x y SWITCH-WIDE SWITCH-HIGH 12.0 hot 0.0)
+          (round! s at (+ y 3.0) long 18.0 9.0 Colour.INK 1.0))))
+  ; `value` from 0 to 1. What you hold is a lens over the line.
+  (sig slider! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn slider! [s x y w h value hot held]
+    (let [middle (+ y (* 0.5 h)) at (+ x (+ 8.0 (* (clamp value 0.0 1.0) (- w 16.0)))) big (+ 8.0 hot)]
+      (do (round! s x (- middle 3.0) w 6.0 3.0 Colour.DEEP 0.65)
+          (round! s x (- middle 3.0) (max 6.0 (- at x)) 6.0 3.0 Colour.LILY 1.0)
+          (when (< held 0.98) (row! s FILL (- at big) (- middle big) (* 2.0 big) (* 2.0 big) Colour.INK 0 0 0.0 (- 1.0 held) (rounded (pixel s big)) 0))
+          (when (> held 0.02)
+            (let [r (mix big 13.0 held)] (glass! s (- at (* r 1.35)) (- middle r) (* r 2.7) (* 2.0 r) r Colour.INK 0.10 held true))))))
+  ; What several choices of one row lie in; the drop is on the chosen one, from `left` to `right`.
+  (sig track! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn track! [s x y w h left right]
+    (do (round! s x y w h (* 0.5 h) Colour.DEEP 0.55)
+        (when (> right left) (round! s (+ left 3.0) (+ y 3.0) (- (- right left) 6.0) (- h 6.0) (- (* 0.5 h) 3.0) Colour.HELD 1.0))))
+
+  ; --- fields and lines ------------------------------------------------------
+
+  ; What a text stands in. `here`: the keys go there.
+  (sig slip! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Bool Float64] Unit))
+  (defn slip! [s x y w h here hot]
+    (let [r (min ROUND (* 0.5 h))]
+      (do (round! s x y w h r Colour.DEEP (if here 0.85 0.62))
+          (if here (box! s x y w h r Colour.KOI Colour.KOI 1.5 0.0) (light! s x y w h r (* 0.6 hot) 0.0)))))
+  ; Some lines of text. Gives how high they are; what does not fit ends in an ellipsis.
+  (sig lines! (Fn [(Ref Sheet) Float64 Float64 Float64 Int Float64 Int (Ref (Array Byte)) Int] Float64))
+  (defn lines! [s x y w font size colour words most]
+    (let [lines (wrap s font size words w (+ most 1)) n (Int.min most (Array.length &lines)) more (> (Array.length &lines) most)]
+      (do (for [i 0 n]
+            (let [l (Array.nth &lines i) top (+ y (* TEXT-HIGH (cast Float64 i)))]
+              (if (and more (= i (- n 1)))
+                (do (say-in! s x top w TEXT-HIGH font size colour &(String.slice words @(Letters.Span.from l) (Array.length words))) ())
+                (write! s x top TEXT-HIGH font size colour words @(Letters.Span.from l) @(Letters.Span.to l) false))))
+          (* TEXT-HIGH (cast Float64 n)))))
+  ; The keys of a command, such as Cmd+F, right before `right`.
+  (sig keys! (Fn [(Ref Sheet) Float64 Float64 Float64 (Ref (Array Byte))] Unit))
+  (defn keys! [s right y h words] (say! s (- right (width s Letters.TEXT SMALL words)) y h Letters.TEXT SMALL Colour.SOFT words))
+  ; The bar of what scrolls: `tall` of which `h` can be seen, from `at`.
+  (sig long-bar (Fn [Float64 Float64] Float64))
+  (defn long-bar [h tall] (max 28.0 (* h (/ h (max tall 1.0)))))
+  (sig scroll-bar! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn scroll-bar! [s right y h tall at hot]
+    (let [long (long-bar h tall) wide (+ 4.0 (* 3.0 hot))]
+      (round! s (- right (+ 2.0 wide)) (+ y (* (- h long) (clamp (/ at (max 1.0 (- tall h))) 0.0 1.0))) wide long (* 0.5 wide) Colour.INK (+ 0.18 (* 0.25 hot))))))

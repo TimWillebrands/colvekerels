@@ -1,0 +1,117 @@
+; Run: tools/slarp test slarp/notatie/bewerk_test.slarp
+(include "bewerk.slarp")
+(include "gooi.slarp")
+(use Basis)
+
+(defn text [s] (String.from-cstr s))
+(defn said [r] (match r (Result.Ok e) (str (Bewerk.Edited.text &e)) (Result.Err why) (str "no: " &why)))
+(defn is [got want] (String.= &got &(text want)))
+
+(defn test-pitch [] (is (said (Bewerk.pitch &(text "5 3 | 4 5") 1 6 &(text "b7+"))) "5 3 | b7+ 5"))
+(defn test-pitch-in-a-pattern [] (and (is (said (Bewerk.pitch &(text "x(3,8) 2") 0 0 &(text "o"))) "o(3,8) 2") (is (said (Bewerk.pitch &(text "<5 6>*2") 0 3 &(text "7"))) "<5 7>*2")))
+(defn test-pitch-keeps-a-bare-mark [] (is (said (Bewerk.pitch &(text "x? x") 0 3 &(text "5"))) "x?0.5 5"))
+(defn test-remove [] (is (said (Bewerk.remove &(text "5 3 4 5") 0 2)) "5 ~ 4 5"))
+(defn test-remove-from-a-chord [] (and (is (said (Bewerk.remove &(text "[1,3,5]@2 4") 0 3)) "[1,5]@2 4") (is (said (Bewerk.remove &(text "[1,3]@2 4") 0 1)) "3@2 4")))
+(defn test-remove-a-pattern [] (is (said (Bewerk.remove &(text "x(3,8)@2 4") 0 0)) "~@2 4"))
+(defn test-remove-the-last-of-a-group [] (is (said (Bewerk.remove &(text "[3 ~] 4") 0 1)) "~ 4"))
+(defn test-shorter [] (is (said (Bewerk.resize &(text "5 3 4 5") 0 2 0.125)) "5 [3 ~] 4 5"))
+(defn test-longer-into-a-rest [] (is (said (Bewerk.resize &(text "5 3 ~ 5") 0 2 0.5)) "5 3@2 5"))
+(defn test-longer-over-a-note [] (is (said (Bewerk.resize &(text "5 3 4 5") 0 2 0.5)) "[5 ~ 4 5, ~ 3@2 ~]"))
+(defn test-and-back-again [] (is (said (Bewerk.resize &(text "[5 ~ 4 5, ~ 3@2 ~]") 0 12 0.25)) "5 3 4 5"))
+(defn test-move [] (is (said (Bewerk.move &(text "5 3 ~ 5") 0 2 0.5)) "5 ~ 3 5"))
+(defn test-move-keeps-chance [] (is (said (Bewerk.move &(text "5 3?0.2 ~ 5") 0 2 0.5)) "5 ~ 3?0.2 5"))
+(defn test-move-in-its-turn [] (is (said (Bewerk.retime &(text "<5 6> 3") 0 1 0.0 0.25)) "<[5 ~] 6> 3"))
+(defn test-add [] (and (is (said (Bewerk.add &(text "5 ~ 4 5") 0 0.25 0.5 &(text "3"))) "5 3 4 5") (is (said (Bewerk.add &(text "5 3 4 5") 0 0.25 0.5 &(text "1"))) "5 [3, 1] 4 5")))
+(defn test-add-to-nothing [] (and (is (said (Bewerk.add &(text "") 0 0.25 0.5 &(text "3"))) "~ 3 ~@2") (is (said (Bewerk.add &(text "~") 0 0.0 1.0 &(text "3"))) "3")))
+(defn test-split [] (and (is (said (Bewerk.split &(text "5@2 3") 0 0 0.33333333333333333)) "[5 5]@2 3") (is (said (Bewerk.split &(text "5?") 0 0 0.25)) "[5?0.5 5?0.5@3]")))
+(defn test-write-out [] (and (is (said (Bewerk.write-out &(text "1 | x(3,8) | 2") 1)) "1 | x ~@2 x ~@2 x ~ | 2") (is (said (Bewerk.write-out &(text "<5 6> [3,4?]") 0)) "<[5 [3,4?0.5]] [6 [3,4?0.5]]>")))
+
+(defn test-refused []
+  (all (is (said (Bewerk.resize &(text "x*4") 0 0 0.5)) "no: a pattern makes this note: write the bar out first")
+       (is (said (Bewerk.move &(text "[3 4]*2") 0 1 0.5)) "no: a pattern makes this note: write the bar out first")
+       (is (said (Bewerk.move &(text "<5 6> 3") 0 1 0.5)) "no: that is outside its turn or its group: write the bar out first")
+       (is (said (Bewerk.move &(text "5 3") 0 2 0.75)) "no: that is outside the bar")
+       (is (said (Bewerk.pitch &(text "5 3") 0 1 &(text "4"))) "no: there is no note at 1")
+       (is (said (Bewerk.pitch &(text "5 ~") 0 2 &(text "4"))) "no: there is no note at 2")
+       (is (said (Bewerk.pitch &(text "5 3") 0 0 &(text "4 5"))) "no: '4 5' is no word for a note")
+       (is (said (Bewerk.pitch &(text "5 3") 0 0 &(text "~"))) "no: '~' is no word for a note")
+       (is (said (Bewerk.pitch &(text "5 [3") 0 0 &(text "4"))) "no: the text does not read: missing ] at 4 in '5 [3'")
+       (is (said (Bewerk.pitch &(text "5 | 3") 2 0 &(text "4"))) "no: there is no bar 3")
+       (is (said (Bewerk.add &(text "5") 0 0.5 0.25 &(text "4"))) "no: a note ends after it begins")
+       (is (said (Bewerk.add &(text "5") 0 0.0 0.00001 &(text "4"))) "no: that moment is on no grid of 4096 steps or fewer")
+       (is (said (Bewerk.split &(text "5 3") 0 0 0.5)) "no: that moment is not in this note")
+       (is (said (Bewerk.write-out &(text "[1 2]?") 0)) "no: a group in this bar plays by chance as a whole, which single notes cannot")))
+
+; --- many random edits -------------------------------------------------------
+
+(deftype Heard [begin Float64 end Float64 chance Float64 word (Array Byte)])
+(defn heard [t round]
+  (Array.map &(Notatie.sounds t round)
+    (fn [s] (Heard.init @(Notatie.Sound.begin s) @(Notatie.Sound.end s) (* @(Notatie.Sound.chance s) @(Notatie.Sound.group s)) (Notatie.word-of t @(Notatie.Sound.step s))))))
+(defn close [a b] (< (abs (- a b)) 0.000000001))
+; Do they have the same notes, in whatever order?
+(sig same (Fn [(Ref (Array Heard)) (Ref (Array Heard))] Bool))
+(defn same [a b]
+  (let [used (Array.repeat (Array.length b) false) good (= (Array.length a) (Array.length b))]
+    (do (foreach [x a]
+          (let [found false]
+            (do (for [i 0 (Array.length b)]
+                  (let [y (Array.nth b i)]
+                    (when (all good (not found) (not @(Array.nth &used i)) (close @(Heard.begin x) @(Heard.begin y)) (close @(Heard.end x) @(Heard.end y))
+                               (close @(Heard.chance x) @(Heard.chance y)) (String.= (Heard.word x) (Heard.word y)))
+                      (do (set! found true) (Array.aset! &used i true)))))
+                (unless found (set! good false)))))
+        good)))
+
+(def done 0)
+(def refused 0)
+; what: 0 pitch, 1 remove, 2 retime, 3 add, 4 split, 5 write out.
+(defn tried []
+  (let [s (Gooi.text) bar (Gooi.below (Array.length &(Notatie.bars &s))) t (Notatie.read-bar &s bar) what (Gooi.below 6) all-rounds 13
+        there (Notatie.sounds &t (Gooi.below 4)) n (Array.length &there)]
+    (if (or (= n 0) (> (Array.length (Notatie.Tree.wrong &t)) 0)) true
+      (let [it @(Array.nth &there (Gooi.below n)) step (Notatie.step-of &t @(Notatie.Sound.step &it)) place @(Notatie.Step.from &step)
+            ; Most of the time on the grid of a sixteenth or a triplet.
+            size (let [k (Gooi.below 4)] (cond (= k 0) 12 (= k 1) 7 16)) a (Gooi.below size) b (+ a (+ 1 (Gooi.below (- size a))))
+            begin (/ (cast Float64 a) (cast Float64 size)) end (/ (cast Float64 b) (cast Float64 size))
+            middle (/ (+ @(Notatie.Sound.begin &it) (* 2.0 @(Notatie.Sound.end &it))) 3.0) word (text "9")
+            made (cond (= what 0) (Bewerk.pitch &s bar place &word) (= what 1) (Bewerk.remove &s bar place) (= what 2) (Bewerk.retime &s bar place begin end)
+                       (= what 3) (Bewerk.add &s bar begin end &word) (= what 4) (Bewerk.split &s bar place middle) (Bewerk.write-out &s bar))]
+        (match made
+          (Result.Err why) (do (set! refused (+ refused 1)) true)
+          (Result.Ok e)
+          (let [new (Bewerk.Edited.text &e) t2 (Notatie.read-bar new bar) good (= (Array.length &(Notatie.error-in new)) 0) old-bars (Notatie.bars &s) new-bars (Notatie.bars new)]
+            (do (set! done (+ done 1))
+                ; The other bars are the same text.
+                (when (/= (Array.length &old-bars) (Array.length &new-bars)) (set! good false))
+                (for [k 0 (Array.length &old-bars)]
+                  (when (and good (/= k bar))
+                    (let [x (Array.nth &old-bars k) y (Array.nth &new-bars k)]
+                      (unless (String.= &(String.slice &s @(Notatie.Span.from x) @(Notatie.Span.to x)) &(String.slice new @(Notatie.Span.from y) @(Notatie.Span.to y))) (set! good false)))))
+                (for [round 0 all-rounds]
+                  (let [want (the (Array Heard) [])]
+                    (do (foreach [x &(Notatie.sounds &t round)]
+                          (let [p (Notatie.step-of &t @(Notatie.Sound.step x)) mine (= @(Notatie.Step.from &p) place)
+                                now (Heard.init @(Notatie.Sound.begin x) @(Notatie.Sound.end x) (* @(Notatie.Sound.chance x) @(Notatie.Sound.group x)) (Notatie.word-of &t @(Notatie.Sound.step x)))]
+                            (cond (or (not mine) (or (= what 3) (= what 5))) (set! want (Array.push-back want now))
+                                  (= what 0) (set! want (Array.push-back want (Heard.set-word now @&word)))
+                                  (= what 1) ()
+                                  (= what 2) (set! want (Array.push-back want (Heard.set-end (Heard.set-begin now begin) end)))
+                                  (do (set! want (Array.push-back want (Heard.set-end @&now middle))) (set! want (Array.push-back want (Heard.set-begin now middle)))))))
+                        (when (= what 3) (set! want (Array.push-back want (Heard.init begin end 1.0 @&word))))
+                        (unless (same &want &(heard &t2 round)) (set! good false)))))
+                ; The new place is that of the word.
+                (when (and good (>= @(Bewerk.Edited.at &e) 0))
+                  (let [want (if (or (= what 0) (= what 3)) @&word (Notatie.word-of &t @(Notatie.Sound.step &it))) found false]
+                    (do (for [k 0 (Array.length (Notatie.Tree.steps &t2))]
+                          (let [p (Notatie.step-of &t2 k)] (when (all (Notatie.is-word &p) (= @(Notatie.Step.from &p) @(Bewerk.Edited.at &e)) (String.= &(Notatie.word-of &t2 k) &want)) (set! found true))))
+                        (unless found (set! good false)))))
+                (when (and (= what 5) (not (Array.all (Notatie.Tree.steps &t2) (fn [p] (and (= @(Notatie.Step.times p) 1) (= @(Notatie.Step.over p) 0)))))) (set! good false))
+                (unless good (println-show &(str "what " what " bar " bar " place " place " " begin ".." end ": " &s " => " new " @" @(Bewerk.Edited.at &e))))
+                good)))))))
+(defn test-random-edits []
+  (let [bad 0]
+    (do (Gooi.begin 20260)
+        (for [i 0 60000] (when (< bad 12) (unless (tried) (set! bad (+ bad 1)))))
+        (println-show &(str done " edits, " refused " refused, " bad " wrong"))
+        (and (= bad 0) (> done 25000)))))

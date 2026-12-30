@@ -232,7 +232,7 @@ func _fitting(label: Label3D, size: int) -> int:
 ## What the sign says until someone runs a campaign: the chapter this gate is
 ## for. The doors are left open in the editor, so the doorway shows.
 func _show_preview() -> void:
-	if _title == null or not Engine.is_editor_hint():
+	if _title == null or not Kit.is_edited():
 		if _title != null and _title.text == "":
 			show_sign("", "", _state)
 		return

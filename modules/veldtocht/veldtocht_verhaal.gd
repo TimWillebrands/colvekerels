@@ -6,6 +6,8 @@ extends Resource
 ## of the hub's ruleset and of every chapter's ruleset.
 
 const MATCH_SCRIPT := "res://core/match.gd"
+## A match from the document: its modules stand in the file of wereld/ that it names.
+const DOCUMENT_SCRIPT := "res://modules/werkplaats/uit_wereld.gd"
 const MODULE_SCENE := "res://modules/veldtocht/veldtocht.tscn"
 const Woorden = preload("res://core/woorden.gd")
 
@@ -126,11 +128,25 @@ func _ruleset_fault(path: String) -> String:
 		return "it has no ruleset"
 	if not ResourceLoader.exists(path, "PackedScene"):
 		return "its ruleset %s is missing" % path
+	if _files_of(path).has(DOCUMENT_SCRIPT):
+		return _document_fault(path)
 	if not _uses(path, MATCH_SCRIPT):
 		return "%s is no ruleset" % path
 	if not _uses(path, MODULE_SCENE):
 		return "%s has no veldtocht module, so nobody would come back from it" % path
 	return ""
+
+
+func _document_fault(path: String) -> String:
+	var state := (load(path) as PackedScene).get_state()
+	for index in state.get_node_property_count(0):
+		if state.get_node_property_name(0, index) != &"file":
+			continue
+		var file := "res://wereld/%s.slarp" % state.get_node_property_value(0, index)
+		if not FileAccess.file_exists(file):
+			return "%s, of %s, is missing" % [file, path]
+		return "" if FileAccess.get_file_as_string(file).contains("(veldtocht") else "%s has no veldtocht module, so nobody would come back from it" % file
+	return "%s names no file" % path
 
 
 ## Whether a ruleset scene, or the ruleset it inherits from, names `wanted`.

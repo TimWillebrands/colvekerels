@@ -19,6 +19,12 @@ func admits(_session: MultiplayerPeer, _peer_id: int) -> bool:
 	return true
 
 
+## Host: whoever this peer is, `admits` refuses them from now on. Only where a peer is
+## somebody; elsewhere the key of the invitation changes.
+func bar(_session: MultiplayerPeer, _peer_id: int) -> void:
+	pass
+
+
 ## A peer of `session` has connected; on a client that is the host. A place
 ## to tune the link to it.
 func connected(_session: MultiplayerPeer, _peer_id: int) -> void:

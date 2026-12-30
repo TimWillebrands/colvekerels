@@ -1,0 +1,138 @@
+; The inspector: the numbers of the chosen thing, as its kind says they are.
+(include "blad.slarp")
+(include "doen.slarp")
+
+(defmodule Inspector
+  (use Basis Sheet Screen Page Read)
+  (def BOX-HIGH 28.0) (def STEP 33.0) (def SIDE-LEFT 14.0)
+
+  (sig cell-of (Fn [Int Int] Int))
+  (defn cell-of [row column] (+ (* row 16) column))
+  ; What stands in a cell, as somebody reads it.
+  (sig cell-text (Fn [(Ref (Array Byte)) Int] (Array Byte)))
+  (defn cell-text [v b]
+    (let [c (Read.cell v (/ b 16) (mod b 16))] (if (< @(Cell.from &c) 0) (the (Array Byte) []) (Read.plain &(String.slice v @(Cell.from &c) @(Cell.to &c))))))
+  ; The same as it stands on the screen: 12.0 is 12. Who types in it gets the number itself.
+  (sig short (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn short [words] (if (String.ends words ".0") (String.slice words 0 (- (Array.length words) 2)) @words))
+  ; Can somebody drag it?
+  (sig number? (Fn [(Ref (Array Byte)) Int] Bool))
+  (defn number? [v b]
+    (let [c (Read.cell v (/ b 16) (mod b 16)) d (Json.at v @(Cell.from &c))] (or (= d \-) (Byte.is-digit d))))
+
+  ; Do the chosen things have another value here? Then a dash stands there until you give one.
+  (sig mixed? (Fn [(Ref Screen) Int Int] Bool))
+  (defn mixed? [s f b]
+    (if (not (several? s)) false
+      (let [own (cell-text &(field-value s f) b) k (field s f)]
+        (Array.any &(picked-places s)
+          (fn [i] (let [v (given s @i (Key.name k)) normal (if (> (Array.length &v) 0) v (let [n (normal-of s @i (Key.name k))] (if (> (Array.length &n) 0) n @(Key.normal k)))) other (cell-text &normal b)]
+                    (and (not (String.= &(short &own) &(short &other))) (or (= (Array.length &own) 0) (or (not (number? &(field-value s f) b)) (/= (Read.real &own 0.0) (Read.real &other 1e300)))))))))))
+
+  (def INSET 9.0)        ; between the edge of a box and its words
+  ; One value in a box. How far a number is between its limits shows while you are on it.
+  (sig value! (Fn [(Ref Screen) Int Int Float64 Float64 Float64 (Ref (Array Byte)) Bool] Unit))
+  (defn value! [s f b x y w v unit]
+    (let [k (field s f) mixed (mixed? s f b) words (if mixed (text "–") (cell-text v b)) p (sheet s) number (and (not mixed) (number? v b)) more (if unit (Key.unit k) (Key.help k))
+          unit-wide (if (and unit (> (Array.length more) 0)) (+ 8.0 (width p Letters.TEXT SMALL more)) 0.0)
+          held (all (= (Screen.of s grab) VALUE) (= (Screen.of s grab-a) f) (= (Screen.of s grab-b) b))]
+      (do (slip! s VALUE f b x y w BOX-HIGH)
+          (if (typing? s VALUE f b)
+            (typed-line! s (+ x INSET) y (- w (* 2.0 INSET)) BOX-HIGH SIZE)
+            (do (say-in! p (+ x INSET) y (- (- w (+ INSET 5.0)) unit-wide) BOX-HIGH Letters.TEXT SIZE Colour.INK &(if number (short &words) @&words))
+                (when (> unit-wide 0.0) (say! p (- (+ x w) (+ unit-wide 3.0)) y BOX-HIGH Letters.TEXT SMALL Colour.SOFT more))
+                (when (all number (= @(Key.limits k) 3) (> @(Key.high k) @(Key.low k)) (or held (hot? s VALUE f b)))
+                  (let [part (clamp (/ (- (Read.real &words 0.0) @(Key.low k)) (- @(Key.high k) @(Key.low k))) 0.0 1.0)]
+                    (round! p (+ x INSET) (- (+ y BOX-HIGH) 4.0) (* part (- w (* 2.0 INSET))) 2.0 1.0 (if held Colour.GOLD Colour.SOFT) 1.0))))))))
+  (sig switch! (Fn [(Ref Screen) Int Float64 Float64 (Ref (Array Byte))] Unit))
+  (defn switch! [s f x y v]
+    (let [mixed (mixed? s f 0) to (cond mixed 0.5 (String.is v "true") 1.0 0.0)]
+      (do (Look.switch! (sheet s) x (+ y 2.0) (glides s VALUE f 0 2 to) (shine s VALUE f 0) 0.0)
+          (spot! (sheet s) VALUE f 0 x y Look.SWITCH-WIDE BOX-HIGH true)
+          (ring! s VALUE f 0 x (+ y 2.0) Look.SWITCH-WIDE Look.SWITCH-HIGH 12.0))))
+  (sig choice! (Fn [(Ref Screen) Int Float64 Float64 Float64 (Ref (Array Byte))] Unit))
+  (defn choice! [s f x y w v]
+    (let [p (sheet s) words (if (mixed? s f 0) (text "–") (Read.plain v)) none (= (Array.length &words) 0)]
+      (do (slip! s VALUE f 0 x y w BOX-HIGH)
+          (say-in! p (+ x INSET) y (- w 32.0) BOX-HIGH Letters.TEXT SIZE (if none Colour.SOFT Colour.SKY) &(if none (text "None") words))
+          (fold! s (- (+ x w) 20.0) y BOX-HIGH true Colour.SOFT))))
+
+  ; The rows of a list: up to three values next to each other, so nine numbers take three
+  ; lines. Gives how high it is.
+  (sig list! (Fn [(Ref Screen) Int Float64 Float64 Float64 (Ref (Array Byte))] Float64))
+  (defn list! [s f x y w v]
+    (let [p (sheet s) at y n (Read.count v 0) left (+ x 24.0) room (- w 50.0)]
+      (do (for [r 0 (Int.min n 400)]
+            (let [columns (Int.min 15 (Read.columns v r)) lines (Int.max 1 (/ (+ columns 2) 3)) across (Int.min 3 (Int.max 1 columns)) each (/ (- room (* 4.0 (cast Float64 (- across 1)))) (cast Float64 across))]
+              (do (when (seen? p at (* STEP (cast Float64 lines)))
+                    (do (say! p x at BOX-HIGH Letters.TEXT SMALL Colour.SOFT &(text (+ r 1)))
+                        (glow! s DROP-ROW f r (- (+ x w) 24.0) (+ at 2.0) 24.0 24.0 12.0)
+                        (say! p (- (+ x w) 16.0) at BOX-HIGH Letters.TEXT SIZE Colour.SOFT &(text "×"))))
+                  (for [c 0 columns]
+                    (value! s f (cell-of r c) (+ left (* (cast Float64 (mod c 3)) (+ each 4.0))) (+ at (* STEP (cast Float64 (/ c 3)))) each v false))
+                  (spot! p DROP-ROW f r (- (+ x w) 24.0) at 24.0 BOX-HIGH true)
+                  (ring! s DROP-ROW f r (- (+ x w) 24.0) (+ at 2.0) 24.0 24.0 12.0)
+                  (set! at (+ at (* STEP (cast Float64 lines)))))))
+          (button! s ADD-ROW f 0 left at BOX-HIGH "Add" QUIET)
+          (- (+ at STEP) y))))
+
+  (def SIDE 0.42)      ; the part of a row that the name of the number has
+  (sig field-row! (Fn [(Ref Screen) Int Float64 Float64 Float64] Float64))
+  (defn field-row! [s f x y w]
+    (let [k (field s f) p (sheet s) v (field-value s f) other (other? s f) how (sort k)
+          side (* w SIDE) right (+ x side) room (- w side) long (or (= how LIST) (= how POINTS))]
+      (do (when (and (Screen.of s composing) (String.= (Key.name k) (Screen.about-key s))) (round! p (- x 7.0) (+ y 5.0) 3.0 (- BOX-HIGH 10.0) 1.5 Colour.KOI 1.0))
+          (say-in! p x y (- side 18.0) BOX-HIGH Letters.TEXT SIZE (if other Colour.INK Colour.SOFT) &(key-label (Key.name k)))
+          (spot! p LABEL f 0 x y (- side 18.0) BOX-HIGH false)
+          ; A dot for what is not the default: press it to go back.
+          (when other
+            (do (glow! s RESET f 0 (- right 20.0) (+ y 5.0) 18.0 18.0 9.0)
+                (dot! p (- right 13.5) (+ y 11.5) 5.0 Colour.KOI)
+                (spot! p RESET f 0 (- right 18.0) y 16.0 BOX-HIGH true)
+                (ring! s RESET f 0 (- right 20.0) (+ y 5.0) 18.0 18.0 9.0)))
+          (cond (= how SWITCH) (switch! s f right y &v)
+                (or (= how CHOICE) (= how REF)) (choice! s f right y room &v)
+                (= how VECTOR)
+                (let [n (Int.max 1 (Int.min 4 (Read.count &v 0))) each (/ (- room (* 3.0 (cast Float64 (- n 1)))) (cast Float64 n))]
+                  (for [i 0 n] (value! s f (cell-of i 0) (+ right (* (cast Float64 i) (+ each 3.0))) y each &v false)))
+                (= how RAW) (do (say-in! p right y room BOX-HIGH Letters.TEXT SMALL Colour.SOFT &(Read.plain &v)) ())
+                long
+                (do (glow! s FOLD-LIST f 0 (- right 4.0) y (+ room 4.0) BOX-HIGH ROUND)
+                    (fold! s (+ right 4.0) y BOX-HIGH (not (list-shut? s f)) Colour.SOFT)
+                    (say! p (+ right 18.0) y BOX-HIGH Letters.TEXT SIZE Colour.INK &(text (Read.count &v 0)))
+                    (spot! p FOLD-LIST f 0 (- right 4.0) y (+ room 4.0) BOX-HIGH true)
+                    (ring! s FOLD-LIST f 0 (- right 4.0) y (+ room 4.0) BOX-HIGH ROUND))
+                (value! s f 0 right y room &v true))
+          (if (and long (not (list-shut? s f))) (+ STEP (list! s f x (+ y STEP) w &v)) STEP))))
+
+  (sig draw! (Fn [(Ref Screen) Float64 Float64 Float64 Float64] Unit))
+  (defn draw! [s x y w h]
+    (let [i (chosen-index s) p (sheet s) left (+ x SIDE-LEFT) wide (- w (* 2.0 SIDE-LEFT)) first (begin-area! s INSPECTOR x y w h) at (+ first 2.0)]
+      (do (if (< i 0) (do (nothing! s x first w "Nothing selected") (set! at (+ first NOTHING-HIGH)))
+            (let [kind (kind-name s i) name (label-of s i)]
+              (do ; The file itself is called by its path: the buttons below change that.
+                  (cond (several? s) (do (say-in! p left at wide BOX-HIGH Letters.BOLD SIZE Colour.INK &(text (Array.length (Screen.picked s)) " selected")) ())
+                    (> i 0) (field! s NAME 0 0 left at wide BOX-HIGH &(own-name s i) "Name")
+                    (do (say-in! p left at wide BOX-HIGH Letters.BOLD SIZE Colour.INK &(file-label &name (Screen.path s))) ()))
+                  (set! at (+ at STEP))
+                  (let [used (say-in! p left at (* wide 0.6) BOX-HIGH Letters.TEXT SMALL Colour.SOFT &(if (let [k &kind] (Array.all &(picked-places s) (fn [q] (String.= &(kind-name s @q) k)))) @&kind (text "of different kinds"))) add (button-wide s "Add note" QUIET)]
+                    (do (spot! p KIND 0 0 left at used BOX-HIGH false)
+                        (button! s ADD-NOTE 0 0 (- (+ left (+ wide 8.0)) add) at BOX-HIGH "Add note" QUIET)))
+                  (set! at (+ at STEP))
+                  (when (and (= i 0) (not (several? s)))
+                    (let [bx (- left 14.0)]
+                      (do (foreach [act &[Deeds.RENAME-FILE Deeds.COPY-FILE Deeds.DELETE-FILE]]
+                            (unless (and (= @act Deeds.COPY-FILE) (Deeds.campaign? (Screen.path s)))
+                              (set! bx (+ bx (button! s ACT @act 0 bx at BOX-HIGH (cond (= @act Deeds.RENAME-FILE) "Rename" (= @act Deeds.COPY-FILE) "Duplicate" "Delete") QUIET)))))
+                          (set! at (+ at STEP)))))
+                  (let [placed (Screen.of s placed-many) front (Screen.of s front-many) n (Array.length (Screen.fields s))
+                        ; One part alone needs no head.
+                        alone (or (= placed 0) (= placed n))]
+                    (for [part TRANSFORM CLOSED]
+                      (let [from (cond (= part TRANSFORM) 0 (= part PROPERTIES) placed front) to (cond (= part TRANSFORM) placed (= part PROPERTIES) front n)]
+                        (when (> to from)
+                          (let [head (or (= part MORE) (not alone))]
+                            (do (when head (set! at (+ at (section! s part (- left 6.0) at (+ wide 12.0) &(cond (= part TRANSFORM) (text "Transform") (= part PROPERTIES) (text "Properties") (text "More (" (- to from) ")"))))))
+                                (unless (and head (section-shut? s part))
+                                  (for [f from to] (set! at (+ at (field-row! s f left at wide)))))))))))))) 
+          (end-area! s INSPECTOR (+ x w) (+ 4.0 (- at first)))))))

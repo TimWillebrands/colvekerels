@@ -23,6 +23,17 @@ func _ready() -> void:
 		boot.launch_from(self, {"solo": true, "ruleset": scene_file_path})
 
 
+## Host: what a peer has to know before it can make this match, next to which ruleset it
+## is. Most matches need nothing: every peer has the same scenes.
+func newcomer(_context: Context) -> Dictionary:
+	return {}
+
+
+## Client: what `newcomer` said on the host, before attach().
+func welcomed(_info: Dictionary) -> void:
+	pass
+
+
 ## Before entering the tree: hand every module its context. `extras` are
 ## modules to add on this peer, as "name:res://module.gd" or "name:res://module.tscn".
 ## Returns false when one of the extra modules cannot be had.

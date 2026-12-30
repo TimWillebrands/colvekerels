@@ -1,0 +1,221 @@
+; What the answers of docs/werkplaats.md say, as rows that the screen can use. An answer
+; comes from outside: what is missing or of another sort is left out, and nothing stops.
+;
+; What this reads of `kinds`, as slarp/werkplaats/vraag.slarp writes them:
+;   {"kind":K,"group":G,"help":"...","node":"Path3D","line":true,"fields":[
+;     {"sort":"number","name":"crest","default":5.0,"from":0.5,"to":40.0,"step":0.1,"unit":"m","help":"..."},
+;     {"sort":"choice","name":"meets","of":["add","highest"], ...}, {"sort":"ref","to":"model"}, {"sort":"list","of":"number"}]}
+; and of `notes`:
+;   {"note":N,"id":ID or null,"at":ADDRESS,"key":K,"by":W,"text":"...","state":S,"replies":[{"by":W,"text":"...","state":S}]}
+(include "../../ui/letters.slarp")
+(include "json.slarp")
+
+(defmodule Read
+  (use Basis)
+  ; How a key is shown.
+  (def NUMBER 0) (def SWITCH 1) (def CHOICE 2) (def TEXT 3) (def REF 4) (def LIST 5) (def VECTOR 6) (def POINTS 7) (def RAW 8) (def PARTS 9)
+
+  ; `keys`, `kind`, `name` and `at` are where those stand in the text of the answer, -1 for none.
+  ; `end` is the number of the first thing behind this one and all that is in it.
+  (deftype Thing [id Int depth Int parent Int end Int kind Int name Int at Int keys Int open Bool])
+  (deftype File [path (Array Byte) kind (Array Byte) name (Array Byte)])
+  ; `normal` is the default, as JSON. `limits`: 1 when `low` counts, 2 for `high`.
+  (deftype Key [name (Array Byte) sort Int normal (Array Byte) low Float64 high Float64 step Float64 limits Int
+                unit (Array Byte) help (Array Byte) options (Array (Array Byte)) to (Array Byte)])
+  ; `into`: the kinds and groups that it may stand in, [] when its file does not say. `holds`: the
+  ; kinds that its lists are made of. `named`: it is called by a name. `path`: the file of a prefab.
+  (deftype Kind [name (Array Byte) help (Array Byte) placed Bool line Bool keys (Array Key)
+                 group (Array Byte) into (Array (Array Byte)) holds (Array (Array Byte)) named Bool path (Array Byte)])
+  (deftype Reply [who (Array Byte) text (Array Byte) state Int])      ; without a text it only set the state
+  (deftype Note [number Int id Int at (Array Byte) key (Array Byte) who (Array Byte) text (Array Byte) state Int replies (Array Reply)])
+  (deftype Act [name (Array Byte) tempo Float64])
+  ; `tag`: what they are besides a name, such as You or Agent. `out`: this person can put them out.
+  (deftype Person [name (Array Byte) colour (Array Byte) tag (Array Byte) peer Int out Bool])
+
+  ; Runs the body with k at every value of the list at `at`.
+  (defmacro each-item [k t at :rest body]
+    `(let [%k (Read.first-in %t %at)] (while (>= %k 0) (do %@body (set! %k (Json.next %t %k))))))
+  (sig first-in (Fn [(Ref (Array Byte)) Int] Int))
+  (defn first-in [t at] (if (= (Json.at t at) \[) (Json.first t at) -1))
+  (sig said (Fn [(Ref (Array Byte)) Int (Ptr Byte)] (Array Byte)))
+  (defn said [t at name] (Json.text t (Json.field t at name)))
+  ; A number at a place, or `else`: also for one that is too large to be a number.
+  (sig number (Fn [(Ref (Array Byte)) Int Float64] Float64))
+  (defn number [t at else]
+    (let [end (Json.skip t at)]
+      (if (any (< end 0) (> (- end at) 40)) else
+        (let [x (Maybe.or (String.to-float &(String.slice t at end)) else)] (if (Float64.is-finite x) x else)))))
+  (sig real (Fn [(Ref (Array Byte)) Float64] Float64))
+  (defn real [t else] (number t 0 else))
+  ; A whole number at a place, or `else`. Some write 34 as 34.0, Godot among them.
+  (sig whole (Fn [(Ref (Array Byte)) Int Int] Int))
+  (defn whole [t at else]
+    (let [x (number t at 0.5) n (if (< (abs x) 9000000000000000.0) (cast Int x) 0)] (if (= (cast Float64 n) x) n else)))
+  ; The JSON of the value at a place, "" for none.
+  (sig raw (Fn [(Ref (Array Byte)) Int] (Array Byte)))
+  (defn raw [t at] (let [end (Json.skip t at)] (if (< end 0) (the (Array Byte) []) (String.slice t at end))))
+
+  ; Is this one whole piece of JSON that begins with `first`? And one whole object?
+  (sig one? (Fn [(Ref (Array Byte)) Byte] Bool))
+  (defn one? [t first]
+    (let [at (Json.begin t 0) end (if (= (Json.at t at) first) (Json.skip t at) -1)] (and (>= end 0) (< (Json.begin t end) 0))))
+  (sig whole? (Fn [(Ref (Array Byte))] Bool))
+  (defn whole? [t] (one? t \{))
+
+  ; --- files, kinds, notes ---------------------------------------------------
+
+  (sig files (Fn [(Ref (Array Byte)) Int] (Array File)))
+  (defn files [t at]
+    (let [out (the (Array File) [])]
+      (do (each-item k t at
+            (let [path (said t k "path")]
+              (when (> (Array.length &path) 0) (set! out (Array.push-back out (File.init path (said t k "kind") (said t k "name")))))))
+          out)))
+  ; The numbers of a prefab have no sort: then the default tells.
+  (sig sort-of (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Int))
+  (defn sort-of [word normal]
+    (cond (String.is word "number") NUMBER (String.is word "switch") SWITCH (String.is word "choice") CHOICE
+          (String.is word "text") TEXT (String.is word "ref") REF (String.is word "list") LIST
+          (let [c (Json.at normal 0)]
+            (cond (or (= c \-) (Byte.is-digit c)) NUMBER (or (= c \t) (= c \f)) SWITCH (= c \") TEXT
+                  (all (= c \[) (>= (count normal 0) 2) (<= (count normal 0) 4) (/= (Json.at normal (Json.first normal 0)) \[)) VECTOR RAW))))
+  ; A list of a few numbers, such as a size, stands in one row. One of rows can only be
+  ; looked at, and one of things is no field: those are its parts, in the tree.
+  (sig list-sort (Fn [Int (Ref (Array (Array Byte))) (Ref (Array Byte))] Int))
+  (defn list-sort [sort of normal]
+    (if (or (/= sort LIST) (= (Array.length of) 0)) sort
+      (let [word (Array.nth of 0) n (count normal 0)]
+        (cond (String.is word "number") (if (and (>= n 2) (<= n 4)) VECTOR LIST) (String.is word "text") LIST (String.is word "row") RAW PARTS))))
+  (sig key (Fn [(Ref (Array Byte)) Int] Key))
+  (defn key [t k]
+    (let [low (Json.field t k "from") high (Json.field t k "to") normal (raw t (Json.field t k "default")) sort (sort-of &(said t k "sort") &normal) many (Json.field t k "of") options (the (Array (Array Byte)) [])]
+      (do (if (= (Json.at t many) \[) (each-item o t many (set! options (Array.push-back options (Json.text t o))))
+            (when (>= many 0) (set! options (Array.push-back options (Json.text t many)))))
+          (Key.init (said t k "name") (list-sort sort &options &normal) @&normal (number t low 0.0) (number t high 0.0)
+            (max 0.0 (number t (Json.field t k "step") 0.0)) (if (= sort NUMBER) (+ (if (>= low 0) 1 0) (if (>= high 0) 2 0)) 0)
+            (said t k "unit") (said t k "help") options (said t k "to")))))
+  ; One word or a list of them.
+  (sig words (Fn [(Ref (Array Byte)) Int] (Array (Array Byte))))
+  (defn words [t at]
+    (let [out (the (Array (Array Byte)) [])]
+      (do (if (= (Json.at t at) \[) (each-item o t at (set! out (Array.push-back out (Json.text t o)))) (when (>= at 0) (set! out (Array.push-back out (Json.text t at))))) out)))
+  (sig kinds (Fn [(Ref (Array Byte)) Int] (Array Kind)))
+  (defn kinds [t at]
+    (let [out (the (Array Kind) [])]
+      (do (each-item k t at
+            (let [keys (the (Array Key) []) holds (the (Array (Array Byte)) []) node (said t k "node") name (said t k "kind") group (said t k "group")
+                  loose (not (any (String.is &group "level") (String.is &group "campaign") (String.is &group "module")))]
+              (do (each-item q t (Json.field t k "fields")
+                    (let [new (key t q)]
+                      (cond (= (Array.length (Key.name &new)) 0) () (/= @(Key.sort &new) PARTS) (set! keys (Array.push-back keys new))
+                            (String.is (Array.nth (Key.options &new) 0) "ref") () (set! holds (Array.append holds (Key.options &new))))))
+                  (when (> (Array.length &name) 0)
+                    ; What stands in the world has a place: a prefab, and what is a node in space. The parts
+                    ; that a level is made of are nodes too, but they stand nowhere. A thing that is a scene of
+                    ; its own says no node.
+                    (set! out (Array.push-back out (Kind.init name (said t k "help") (any (and loose (String.ends &node "3D")) (String.is &group "prefab") (and (String.is &group "ding") (= (Array.length &node) 0)))
+                                                     (Json.is-true t (Json.field t k "line")) keys @&group (words t (Json.field t k "in")) holds (or (>= (Json.field t k "named") 0) (String.is &group "map")) (said t k "path"))))))))
+          out)))
+
+  ; The states of a note, in the order in which the list shows them.
+  (defn states [] [(str "open") (str "taken") (str "done") (str "closed")])
+  (sig state-of (Fn [(Ref (Array Byte))] Int))
+  (defn state-of [word] (cond (String.is word "taken") 1 (String.is word "done") 2 (String.is word "closed") 3 0))
+  (sig notes (Fn [(Ref (Array Byte)) Int] (Array Note)))
+  (defn notes [t at]
+    (let [out (the (Array Note) [])]
+      (do (each-item k t at
+            (let [replies (the (Array Reply) []) number (whole t (Json.field t k "note") -1)]
+              (do (each-item r t (Json.field t k "replies") (set! replies (Array.push-back replies (Reply.init (said t r "by") (said t r "text") (state-of &(said t r "state"))))))
+                  (when (>= number 0)
+                    (set! out (Array.push-back out (Note.init number (whole t (Json.field t k "id") -1) (said t k "at") (said t k "key") (said t k "by")
+                                                     (Letters.clean &(said t k "text") true 65536) (state-of &(said t k "state")) replies)))))))
+          (Array.sort &out (fn [a b] (if (= @(Note.state a) @(Note.state b)) (> @(Note.number a) @(Note.number b)) (< @(Note.state a) @(Note.state b))))))))
+  (sig people (Fn [(Ref (Array Byte)) Int] (Array Person)))
+  (defn people [t at]
+    (let [out (the (Array Person) [])]
+      (do (each-item k t at (set! out (Array.push-back out (Person.init (said t k "name") (said t k "colour") (said t k "tag") (whole t (Json.field t k "peer") 0) (Json.is-true t (Json.field t k "out")))))) out)))
+
+  ; The files that the sets of `since` touched. [] when a set does not say which: then it can be any.
+  (sig touched (Fn [(Ref (Array Byte)) Int] (Array (Array Byte))))
+  (defn touched [t at]
+    (let [out (the (Array (Array Byte)) []) known true]
+      (do (each-item k t at
+            (let [files (Json.field t (Json.field t k "touched") "files")]
+              (do (when (< (first-in t files) 0) (set! known false))
+                  (each-item f t files (let [path (Json.text t f) this &path] (unless (Array.any &out (fn [p] (String.= p this))) (set! out (Array.push-back out @this))))))))
+          (if known out (the (Array (Array Byte)) [])))))
+
+  ; --- a thing and all that is in it -----------------------------------------
+
+  ; Is the name at k this one?
+  (sig named? (Fn [(Ref (Array Byte)) Int (Ptr Byte)] Bool))
+  (defn named? [t k name] (let [want (String.from-cstr name)] (and (String.at t (+ k 1) &want) (= (Json.at t (+ (+ k 1) (Array.length &want))) \"))))
+  (def DEEPEST 60)
+  (sig thing! (Fn [(Ref (Array Thing)) (Ref (Array Byte)) Int Int Int] Unit))
+  (defn thing! [out t at depth parent]
+    (when (all (= (Json.at t at) \{) (< depth DEEPEST))
+      (let [me (Array.length out) k (Json.first t at) id -1 kind -1 name -1 where -1 keys -1 parts -1]
+        (do (while (>= k 0)
+              (let [value (Json.of-name t k)]
+                (do (cond (named? t k "id") (set! id (whole t value -1))
+                          (named? t k "kind") (set! kind value)
+                          (named? t k "name") (set! name value)
+                          (named? t k "at") (set! where value)
+                          (named? t k "keys") (set! keys value)
+                          (named? t k "parts") (set! parts value)
+                          ())
+                    (set! k (if (< value 0) -1 (Json.next t value))))))
+            (Keep.add! out (Thing.init id depth parent (+ me 1) kind name where keys false))
+            (each-item p t parts (thing! out t p (+ depth 1) me))
+            (Thing.set-end! (Array.nth out me) (Array.length out))))))
+  (sig things (Fn [(Ref (Array Byte)) Int] (Array Thing)))
+  (defn things [t at] (let [out (the (Array Thing) [])] (do (thing! &out t at 0 -1) out)))
+  ; The one with this id, or -1.
+  (sig find (Fn [(Ref (Array Thing)) Int] Int))
+  (defn find [list id]
+    (let [n (Array.length list) i 0]
+      (do (while (and (< i n) (/= @(Thing.id (Array.nth list i)) id)) (set! i (+ i 1)))
+          (if (and (< i n) (>= id 0)) i -1))))
+  ; What was unfolded stays so. Most things keep their place, so the search begins there.
+  (sig keep-open! (Fn [(Ref (Array Thing)) (Ref (Array Thing))] Unit))
+  (defn keep-open! [new old]
+    (let [n (Array.length old) from 0]
+      (foreach [q new]
+        (let [i 0]
+          (do (while (and (< i n) (/= @(Thing.id (Array.nth old (mod (+ from i) n))) @(Thing.id q))) (set! i (+ i 1)))
+              (when (< i n)
+                (let [at (mod (+ from i) n)] (do (Thing.set-open! q @(Thing.open (Array.nth old at))) (set! from (+ at 1))))))))))
+
+  ; --- a value: JSON that can be a word, a row, or a list of rows ------------
+
+  (deftype Cell [from Int to Int])
+  ; Where cell (row, column) of a value stands. A single value is cell (0, 0), and in a
+  ; plain list every value is a row of one.
+  (sig cell (Fn [(Ref (Array Byte)) Int Int] Cell))
+  (defn cell [v row column]
+    (let [none (Cell.init -1 -1) nth (fn [at n] (let [k (first-in v at) i 0] (do (while (and (>= k 0) (< i n)) (do (set! k (Json.next v k)) (set! i (+ i 1)))) k)))
+          here (fn [k] (let [end (Json.skip v k)] (if (< end 0) (Cell.init -1 -1) (Cell.init k end))))]
+      (if (/= (Json.at v 0) \[) (if (and (= row 0) (= column 0)) (here 0) none)
+        (let [k (nth 0 row)]
+          (cond (= (Json.at v k) \[) (here (nth k column)) (= column 0) (here k) none)))))
+  (sig count (Fn [(Ref (Array Byte)) Int] Int))
+  (defn count [v at] (let [n 0] (do (each-item k v at (set! n (+ n 1))) n)))
+  ; The number of values in row `row`.
+  (sig columns (Fn [(Ref (Array Byte)) Int] Int))
+  (defn columns [v row]
+    (let [c (cell v row 0)]
+      (if (< @(Cell.from &c) 0) 0
+        (let [k (first-in v 0) i 0] (do (while (and (>= k 0) (< i row)) (do (set! k (Json.next v k)) (set! i (+ i 1)))) (if (= (Json.at v k) \[) (count v k) 1))))))
+  (sig with-cell (Fn [(Ref (Array Byte)) Int Int (Ref (Array Byte))] (Array Byte)))
+  (defn with-cell [v row column new]
+    (let [c (cell v row column) from @(Cell.from &c)]
+      (if (< from 0) @v (str (String.slice v 0 from) new (String.slice v @(Cell.to &c) (Array.length v))))))
+  ; The rows of a list, each as JSON.
+  (sig rows (Fn [(Ref (Array Byte))] (Array (Array Byte))))
+  (defn rows [v] (let [out (the (Array (Array Byte)) [])] (do (each-item k v 0 (set! out (Array.push-back out (raw v k)))) out)))
+  (sig list-of (Fn [(Ref (Array (Array Byte)))] (Array Byte)))
+  (defn list-of [rows] (str "[" (String.join rows ",") "]"))
+  ; A value as somebody reads it: a text without its quotes.
+  (sig plain (Fn [(Ref (Array Byte))] (Array Byte)))
+  (defn plain [v] (if (= (Json.at v 0) \") (Letters.clean &(Json.text v 0) false 65536) @v)))

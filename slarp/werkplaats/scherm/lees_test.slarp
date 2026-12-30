@@ -1,0 +1,44 @@
+(include "lees.slarp")
+(use Read)
+(defn t [s] (String.from-cstr s))
+(defn same [a b] (String.= &a &(String.from-cstr b)))
+(defn tree [] (t "{\"id\":1,\"kind\":\"level\",\"name\":\"stroe\",\"parts\":[{\"id\":2,\"kind\":\"map\",\"name\":\"Land\",\"keys\":{},\"parts\":[{\"id\":5,\"kind\":\"heuvel\"}]},{\"id\":3,\"kind\":\"lamp\"}]}"))
+(defn test-things [] (same (show &(Array.map &(Read.things &(tree) 0) (fn [q] [@(Thing.id q) @(Thing.depth q) @(Thing.parent q) @(Thing.end q)]))) "[[1 0 -1 4] [2 1 0 3] [5 2 1 3] [3 1 0 4]]"))
+(defn test-find [] (= (Read.find &(Read.things &(tree) 0) 3) 3))
+(defn test-no-id-is-never-found [] (= (Read.find &(Read.things &(t "{\"kind\":\"x\"}") 0) -1) -1))
+(defn test-half-an-answer-is-refused [] (= (Read.whole? &(t "{\"ok\":true,\"files\":[{")) false))
+(defn test-text-behind-it-is-refused [] (= (Read.whole? &(t "{\"ok\":true} nee")) false))
+(defn test-nothing-is-refused [] (= (Read.whole? &(t "")) false))
+(defn test-parts-that-are-no-list [] (= (Array.length &(Read.things &(t "{\"id\":1,\"parts\":\"boe\",\"kind\":7}") 0)) 1))
+; A nest deeper than anybody makes must not fill the stack.
+(defn test-a-deep-nest-ends []
+  (let [s (the (Array Byte) [])]
+    (do (for [i 0 5000] (set! s (String.append-cstr s "{\"parts\":["))) (for [i 0 5000] (set! s (String.append-cstr s "]}")))
+        (= (Array.length &(Read.things &s 0)) Read.DEEPEST))))
+(defn test-unfolded-stays []
+  (let [old (Read.things &(tree) 0) new (Read.things &(tree) 0)]
+    (do (Thing.set-open! (Array.nth &old 1) true) (Read.keep-open! &new &old)
+        (and @(Thing.open (Array.nth &new 1)) (not @(Thing.open (Array.nth &new 2)))))))
+(defn points [] (t "[[1,2.5,3],[4,5,6]]"))
+(defn test-one-cell-of-a-list [] (same (Read.with-cell &(points) 1 2 &(t "9")) "[[1,2.5,3],[4,5,9]]"))
+(defn test-one-cell-of-a-row [] (same (Read.with-cell &(t "[1,2,3]") 1 0 &(t "9")) "[1,9,3]"))
+(defn test-a-single-value [] (same (Read.with-cell &(t "2.5") 0 0 &(t "9")) "9"))
+(defn test-a-cell-that-is-not-there [] (same (Read.with-cell &(points) 7 0 &(t "9")) "[[1,2.5,3],[4,5,6]]"))
+(defn test-columns [] (= (Read.columns &(points) 1) 3))
+(defn test-a-number-too-large [] (= (cast Int (Read.real &(t "1e999") 7.0)) 7))
+(defn test-kinds []
+  (let [k (Read.kinds &(t "[{\"kind\":\"dijk\",\"node\":\"Path3D\",\"line\":true,\"fields\":[{\"name\":\"crest\",\"sort\":\"number\",\"default\":5.0,\"from\":0.5,\"to\":40.0,\"step\":0.1,\"unit\":\"m\"},{\"name\":\"meets\",\"sort\":\"choice\",\"of\":[\"add\",\"level\"]},7]}, 3]") 0)]
+    (same (show &k) "[(Read.Kind \"dijk\" \"\" true true [(Read.Key \"crest\" 0 \"5.0\" 0.5 40.0 0.1 3 \"m\" \"\" [] \"\") (Read.Key \"meets\" 2 \"\" 0.0 0.0 0.0 0 \"\" \"\" [\"add\" \"level\"] \"\")] \"\" [] [] false \"\")]")))
+(defn test-notes-open-first []
+  (same (show &(Array.map &(Read.notes &(t "[{\"note\":1,\"state\":\"done\"},{\"note\":2,\"state\":\"open\"},{\"note\":3,\"state\":\"open\"},{\"text\":\"?\"}]") 0) (fn [n] @(Note.number n)))) "[3 2 1]"))
+(defn test-a-whole-number-with-a-point []
+  (same (show &(Array.map &[(t "34") (t "34.0") (t "34.5") (t "1e99") (t "\"34\"") (t "[]")] (fn [w] (Read.whole w 0 -1)))) "[34 34 -1 -1 -1 -1]"))
+(defn test-the-numbers-of-a-prefab []
+  (let [k (Read.kinds &(t "[{\"kind\":\"erf\",\"group\":\"prefab\",\"fields\":[{\"sort\":\"any\",\"name\":\"strength\",\"default\":5},{\"sort\":\"any\",\"name\":\"on\",\"default\":true},{\"sort\":\"any\",\"name\":\"size\",\"default\":[1,2,3]}]}]") 0)]
+    (same (str @(Read.Kind.placed (Array.nth &k 0)) (Array.map (Read.Kind.keys (Array.nth &k 0)) (fn [q] @(Read.Key.sort q)))) "true[0 1 6]")))
+(defn test-one-word-is-a-list-of-one []
+  (let [k (Read.kinds &(t "[{\"kind\":\"a\",\"fields\":[{\"sort\":\"list\",\"name\":\"tags\",\"of\":\"text\"},{\"sort\":\"list\",\"name\":\"waves\",\"of\":\"golf\"}]}]") 0)]
+    (same (str (Array.map (Read.Kind.keys (Array.nth &k 0)) (fn [q] @(Read.Key.name q)))) "[\"tags\"]")))
+(defn test-a-note-of-a-thing-that-is-gone []
+  (let [n (Read.notes &(t "[{\"note\":1,\"id\":null,\"at\":\"a:b\",\"by\":\"tim\",\"state\":\"taken\",\"text\":\"x\",\"replies\":[{\"by\":\"claude\",\"state\":\"taken\"}]}]") 0) q (Array.nth &n 0)]
+    (same (str @(Read.Note.id q) (Read.Note.at q) (Read.Note.who q) @(Read.Reply.state (Array.nth (Read.Note.replies q) 0))) "-1a:btim1")))

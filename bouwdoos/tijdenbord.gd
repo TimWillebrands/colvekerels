@@ -73,7 +73,7 @@ func _rebuild() -> void:
 	_names = _make_label(HORIZONTAL_ALIGNMENT_LEFT)
 	_times = _make_label(HORIZONTAL_ALIGNMENT_RIGHT)
 	_place()
-	show_times([["Puntmuts, oudste", "0:19,4"], ["Kaasbol, foet", "1:07,0"]] if Engine.is_editor_hint() else [])
+	show_times([["Puntmuts, oudste", "0:19,4"], ["Kaasbol, foet", "1:07,0"]] if Kit.is_edited() else [])
 
 
 func _make_label(side: HorizontalAlignment) -> Label3D:

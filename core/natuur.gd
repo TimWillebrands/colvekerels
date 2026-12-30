@@ -4,8 +4,8 @@ extends Node
 ##
 ## Whatever StaticBody3D on layer WORLD is in the tree of the match is solid here,
 ## by itself: this follows its CollisionShape3Ds as they come and go. When one is
-## switched on or off, or its body has moved, it has to go out and come back:
-## Kit.switch() does that.
+## switched on or off it has to go out and come back: Kit.switch() does that. When a
+## body has moved, say so with moved().
 ##
 ## What falls and rolls is a mover: mover() makes one of a RigidBody3D, whose scene
 ## says what it is like. core/net/synced_bodies.gd does that for the modules. On the
@@ -69,6 +69,15 @@ func _physics_process(delta: float) -> void:
 		var events: PackedFloat64Array = core.tick(delta)
 		movers = core.movers()
 		ticked.emit(events)
+
+
+## This node was moved, turned or scaled: what is solid in it goes along. A level stands
+## still in a match, so only the workshop needs it.
+func moved(node: Node) -> void:
+	if node is StaticBody3D:
+		_changed[node.get_instance_id()] = true
+	for child in node.get_children(true):
+		moved(child)
 
 
 ## Something that falls and rolls, where this body is now: its number.

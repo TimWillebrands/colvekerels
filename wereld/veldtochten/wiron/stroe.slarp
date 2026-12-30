@@ -1,0 +1,343 @@
+; Stroe, seen from above (x to the east, z to the south, 132 x 120 m):
+;
+;                  peat          lane 1: plank way (from wave 3)
+;    lane 0 ___   donk            |
+;    (first)   \_farm_           /  eel nets
+;               dike \    THE TERP: church, Have, barn
+;        bog         |       /      \      the Hoeve
+;                    \_dike_/        \____/
+;                   farm     lane 2: the south road (from wave 4)
+;
+; The bog holds whoever steps in it; terps, dikes and planks are firm. The dikes
+; are the roads, so a tower stands on a donk beside them or on the church's terp.
+(level stroe
+  (story  title "Stroe"
+    place "Een terp op het eiland Wiron"
+    intro "Stroe is een straat, een kerk en een schuur vol gebonden geesten. De dorpelingen schuilen bij de kerk. De verkenners telden dertig nekkers. De boerin aan de dijk telde er driehonderd."
+    won_text "Stroe staat er nog. Het vee en het kerkzilver zijn niet aangeraakt: alles liep recht op de schuur met de gebonden geesten af. Volgens de boerin kwamen ze die ophalen."
+    lost_text "De schuur is leeg en het dorp verlaten. Er is niets verbrand of geplunderd. De boerin aan de dijk heeft het korps gevraagd niet terug te komen.")
+
+  (rules  description "The second chapter of Wiron, a defence: 25 villagers on the church's terp of Stroe, in the bog. Six waves; the first two come over the west dike, from the third on also over the plank way, from the fourth also over the south road."
+    (arena)
+    (kolvers  gestures [["arts.launched" ["by" "slag"]] ["stroke.struck" ["peer" "slag"]] ["stroke.swung" ["peer" "slag"]] ["structure.built" ["by" "bouw"]] ["tower.built" ["by" "bouw"]]])
+    (ballen)
+    (slag  show_display false  show_crosshair false)
+    (knal  show_display false)
+    (waarden)
+    (kunsten)
+    (ambachten)
+    (hoeden)
+    (aanwas  start_points 3  start_team_points 2)
+    (schatkist  start_coins 400)
+    (geesten)
+    (streken)
+    (golven  eb_seconds 45.0  wave_bonus_base 50
+      (golf "Geritsel op de dijk"  hp_scale 1.4
+        (groep  kind nekker  count 9  interval 1.6)
+        (groep  kind nekker  interval 1.2  delay 20.0))
+      (golf "Lichtjes boven het veen"  hp_scale 1.9
+        (groep  kind nekker  count 10  interval 1.3)
+        (groep  kind dwaallicht  count 7  interval 1.8  delay 10.0)
+        (groep  kind aardman  count 3  interval 5.0  delay 26.0))
+      (golf "Ook over de planken"  hp_scale 2.4
+        (groep  kind nekker  count 9  interval 1.4)
+        (groep  kind dwaallicht  count 8  delay 12.0  lane 1)
+        (groep  kind nekker  count 9  interval 1.2  delay 24.0  lane 1)
+        (groep  kind weerwolf  count 2  interval 6.0  delay 38.0  lane 1))
+      (golf "Een onverwacht grote groep"  hp_scale 3.0
+        (groep  kind aardman  count 5  interval 3.5)
+        (groep  kind nekker  count 12  interval 1.0  delay 8.0  lane 2)
+        (groep  kind dwaallicht  count 8  interval 1.4  delay 20.0  lane 1)
+        (groep  kind weerwolf  count 4  interval 4.0  delay 32.0  lane 2)
+        (groep  kind witwief  count 1  interval 1.0  delay 40.0))
+      (golf "Van drie kanten"  hp_scale 3.8
+        (groep  kind nekker  count 12  interval 1.0  lane 1)
+        (groep  kind weerwolf  count 5  interval 3.0  delay 8.0)
+        (groep  kind mare  count 4  interval 3.5  delay 18.0  lane 2)
+        (groep  kind witwief  count 2  interval 8.0  delay 24.0  lane 1)
+        (groep  kind aardman  interval 3.0  delay 34.0  lane 2)
+        (groep  kind dwaallicht  count 10  interval 1.2  delay 44.0))
+      (golf "De bullebak van Stroe"  hp_scale 4.6
+        (groep  kind nekker  count 14  interval 0.9  lane 2)
+        (groep  kind dwaallicht  count 10  interval 1.1  delay 8.0  lane 1)
+        (groep  kind aardman  count 7  interval 2.6  delay 16.0)
+        (groep  kind witwief  count 2  interval 6.0  delay 22.0  lane 2)
+        (groep  kind mare  count 5  interval 3.0  delay 30.0  lane 1)
+        (groep  kind bullebak  count 1  interval 1.0  delay 36.0)
+        (groep  kind weerwolf  interval 2.4  delay 48.0  lane 2)))
+    (torens)
+    (bouwsels)
+    (aanvoer)
+    (bouwmenu)
+    (veldtocht)
+    (effecten)
+    (muziek  track windeken)
+    (scherm)
+    (hud  start_visible false  show_help false))
+
+  (place
+    (veennacht "Licht")
+
+    ; the land
+    (map "Land"
+      ; The bog itself lies just under the water, with humps that stick out.
+      (heuvel "Veen"  radius 200.0  height -0.34  top 190.0  meets add)
+      (golving  radius 200.0  height 0.36  wave 9.0  meets add)
+      (heuvel "KerkterpVoet"  at [9 0 0]  radius 29.0  height 1.3  top 20.0  rounding 0.6  firm true  firm_from 0.12)
+      (heuvel "Kerkterp"  at [9 0 0]  radius 24.5  height 3.6  top 16.5  rounding 0.35  firm true  firm_from 0.12)
+      (dijk "WesterDijk"  way [[-66 1.5 -20] [-61 1.6 -22] [-45 1.9 -27] [-31 2.2 -16] [-34 2.2 6] [-22 2 23] [-3 1.7 27] [9 1.6 19]]
+        height 0.0  crest 5.6  angle_left 32.0  angle_right 32.0  ends 3.0  rounding 0.25  firm true  firm_from 0.12)
+      (dijk "Plankendam"  way [[28 0.5 -61] [27 0.5 -56] [23 0.5 -43] [35 0.6 -31] [44 0.8 -15] [39 1.2 5] [27 1.4 13]]
+        height 0.0  crest 5.0  angle_left 24.0  angle_right 24.0  ends 3.0  firm true  firm_from 0.12)
+      (dijk "Zuiderweg"  way [[-27 0.9 60] [-22 0.9 56] [-5 1.1 47] [16 1.3 50] [36 1.4 45] [43 1.3 30] [33 1.3 17] [21 1.4 14]]
+        height 0.0  crest 5.4  angle_left 28.0  angle_right 28.0  ends 3.0  firm true  firm_from 0.12)
+      ; Donken: humps of firm ground beside the dikes, for farms and towers.
+      (heuvel "Westdonk"  at [-46 0 -9]  radius 12.5  height 1.7  top 7.75  rounding 0.35  firm true  firm_from 0.12)
+      (heuvel "Zuiddonk"  at [-15 0 38]  height 1.5  top 7.44  rounding 0.35  firm true  firm_from 0.12)
+      (heuvel "Noorddonk"  at [48 0 -36]  radius 10.5  height 1.5  top 6.51  rounding 0.35  firm true  firm_from 0.12)
+      (heuvel "Oostdonk"  at [52 0 26]  height 1.7  top 7.44  rounding 0.35  firm true  firm_from 0.12)
+      (heuvel "Veendonk"  at [-19 0 -33]  radius 12.5  height 1.4  top 7.75  rounding 0.35  firm true  firm_from 0.12)
+      (heuvel "Middendonk"  at [-17 0 4]  radius 9.5  height 1.5  top 5.89  rounding 0.35  firm true  firm_from 0.12)
+      (heuvel "Roggedonk"  at [9 0 -39]  radius 9.5  height 1.4  top 5.89  rounding 0.35  firm true  firm_from 0.12)
+      (heuvel "Pestdonk"  at [24 0 34]  radius 9.0  height 1.5  top 5.58  rounding 0.35  firm true  firm_from 0.12)
+      (heuvel "Achterdonk"  at [-46 0 34]  radius 8.0  height 1.4  top 4.96  rounding 0.35  firm true  firm_from 0.12)
+      ; Low dams that join the donken: the quick way round, off the spirits' road.
+      (dijk "VeenPad"  way [[-29 0.6 -25] [-19 0.6 -33] [-5 0.6 -33] [3 0.6 -24]]  height 0.0  crest 2.6  ends 2.0  firm true
+        firm_from 0.12
+        (rij "Knuppels"  model knuppelplank  spacing 0.98  size [0.7 1 1]  lift 0.02  stray_turn 3.0  gaps 0.08))
+      (dijk "MiddenPad"  way [[-32 0.8 2] [-17 0.8 4] [-8 0.8 3]]  height 0.0  crest 2.6  ends 2.0  firm true  firm_from 0.12)
+      (dijk "RoggePad"  way [[9 0.6 -26] [9 0.6 -39] [24 0.6 -42]]  height 0.0  crest 2.6  ends 2.0  firm true  firm_from 0.12
+        (rij "Knuppels"  model knuppelplank  spacing 0.98  from_metres 11.0  size [0.7 1 1]  lift 0.02  stray_turn 3.0  gaps 0.06))
+      (dijk "AchterPad"  way [[-32 0.5 13] [-46 0.5 34] [-24 0.5 43]]  height 0.0  crest 2.6  ends 2.0  firm true  firm_from 0.12)
+      (dijk "PestPad"  way [[20 0.8 25] [24 0.8 34] [26 0.8 46]]  height 0.0  crest 2.6  ends 2.0  firm true  firm_from 0.12)
+      (dijk "WestPad"  way [[-46 0.9 -24] [-46 0.9 -9] [-35 0.9 -3]]  height 0.0  crest 2.6  ends 2.0  firm true  firm_from 0.12)
+      (dijk "OostPad"  way [[44 0.6 -8] [54 0.6 8] [52 0.6 26]]  height 0.0  crest 2.6  ends 2.0  firm true  firm_from 0.12))
+
+    (map "Wegen"
+      (pad "WegDijk"  way [[-61 0 -22] [-45 0 -27] [-31 0 -16] [-34 0 6] [-22 0 23] [-3 0 27] [9 0 19] [10 0 10]]  width 3.4)
+      (pad "WegPlanken"  way [[27 0 -56] [23 0 -43] [35 0 -31] [44 0 -15] [39 0 5] [27 0 13] [17 0 13] [10 0 10]]  lane 1
+        (rij "Knuppelpad"  model knuppelplank  spacing 0.98  to_metres 54.0  lift 0.03  stray_turn 2.0  gaps 0.03  firm true))
+      (pad "WegZuid"  way [[-22 0 56] [-5 0 47] [16 0 50] [36 0 45] [43 0 30] [33 0 17] [21 0 14] [10 0 10]]  width 3.4  lane 2))
+
+    (map "Grond"
+      (sloot "Zwarte"  way [[-60 0 8] [-50 0 14] [-58 0 24]]  width 8.0  depth 1.1  bank 2.5)
+      (sloot "Kerkpoel"  way [[-20 0 -14] [-10 0 -15]]  width 7.0  depth 1.1  bank 2.5)
+      (sloot "Palingpoel"  way [[27 0 -27] [28 0 -20]]  width 7.0  depth 1.1  bank 2.5)
+      (sloot "Doodpoel"  way [[59 0 -14] [62 0 2]]  width 7.0  depth 1.1  bank 2.5)
+      (sloot "Zuidpoel"  way [[3 0 38] [10 0 40]]  width 5.0  depth 1.1  bank 2.5)
+      (sloot "Wierpoel"  way [[-36 0 50] [-42 0 54]]  width 7.0  depth 1.1  bank 2.5)
+      (sloot "Noordpoel"  way [[-8 0 -50] [-30 0 -52]]  width 7.0  depth 1.1  bank 2.5)
+      (sloot "Oostpoel"  way [[58 0 46] [50 0 54]]  width 6.0  depth 1.1  bank 2.5)
+      (veld  size [140 128]  wear_width 1.4  dam_under_roads false  boggy true  grass [0.3608 0.3725 0.2078]
+        grass_shade [0.2275 0.251 0.1569]  grass_light [0.5255 0.502 0.2902]  hay [0.6039 0.5059 0.2824]  hay_amount 0.55)
+      (veld "Verte"  at [0 -0.16 0]  size [400 400]  cell 2.0  wear_width 1.4  dam_under_roads false  hole [132 120]  solid false
+        grass [0.3608 0.3725 0.2078]  grass_shade [0.2275 0.251 0.1569]  grass_light [0.5255 0.502 0.2902]
+        hay [0.6039 0.5059 0.2824]  hay_amount 0.55)
+      (water  at [0 -0.2 0]  size [400 400]  deep [0.051 0.102 0.1098]  shallow [0.1098 0.1961 0.1922]
+        light [0.4353 0.5804 0.6039]  wave_height 0.02  flow [0.04 0.02])
+      (map "Rand"
+        (lichaam "Noord"  at [0 35 -59]
+          (vorm  size [130 80 1]))
+        (lichaam "Zuid"  at [0 35 59]
+          (vorm  size [130 80 1]))
+        (lichaam "West"  at [-65 35 0]
+          (vorm  size [1 80 118]))
+        (lichaam "Oost"  at [65 35 0]
+          (vorm  size [1 80 118]))))
+
+    ; the church's terp
+    (map "Dorp"
+      (model "Kerk"  model kerk_stroe  at [8 3.54 -5.5])
+      (have  at [9.6 3.598 7.4]  lives 25  one "dorpeling"  many "dorpelingen"  taken dorpeling  taken_scale 0.7
+        (map "Stukken"
+          (model "Dorpeling1"  model dorpeling  at [-6.0227 0.002 -4.4187]  yaw -20.68  solid false)
+          (model "Dorpeling2"  model dorpeling  at [-5.1964 0.002 -4.2912]  yaw -3.15  solid false)
+          (model "Dorpeling3"  model dorpeling  at [-4.1172 0.002 -4.569]  yaw 1.405  scale 1.06  solid false)
+          (model "Dorpeling4"  model dorpeling  at [-3.0448 0.002 -4.2327]  yaw 27.995  solid false)
+          (model "Dorpeling5"  model dorpeling  at [-1.8696 0.002 -4.3917]  yaw 14.075  solid false)
+          (model "Dorpeling6"  model dorpeling  at [-5.8195 0.002 -3.3295]  yaw 4.86  solid false)
+          (model "Dorpeling7"  model dorpeling  at [-5.0173 0.002 -3.5606]  yaw -22.74  scale 0.92  solid false)
+          (model "Dorpeling8"  model dorpeling  at [-4.015 0.002 -3.3786]  yaw 26.445  scale 0.92  solid false)
+          (model "Dorpeling9"  model dorpeling  at [-3.1562 0.002 -3.2619]  yaw 19.81  scale 1.06  solid false)
+          (model "Dorpeling10"  model dorpeling  at [-1.8698 0.002 -3.3698]  yaw 25.82  solid false)
+          (model "Dorpeling11"  model dorpeling  at [-5.8179 0.002 -2.4725]  yaw 10.86  scale 1.06  solid false)
+          (model "Dorpeling12"  model dorpeling  at [-4.9391 0.002 -2.6221]  yaw 23.165  scale 0.92  solid false)
+          (model "Dorpeling13"  model dorpeling  at [-3.8449 0.002 -2.6787]  yaw -24.85  scale 1.06  solid false)
+          (model "Dorpeling14"  model dorpeling  at [-2.9255 0.002 -2.6131]  yaw 5.08  scale 0.72  solid false)
+          (model "Dorpeling15"  model dorpeling  at [-2.0098 0.002 -2.37]  yaw -6.955  scale 0.92  solid false)
+          (model "Dorpeling16"  model dorpeling  at [2.8681 0.002 -4.4393]  yaw -17.59  solid false)
+          (model "Dorpeling17"  model dorpeling  at [3.623 0.002 -4.2219]  yaw 19.95  scale 0.92  solid false)
+          (model "Dorpeling18"  model dorpeling  at [4.6207 0.002 -4.2524]  yaw 10.12  solid false)
+          (model "Dorpeling19"  model dorpeling  at [5.6431 0.002 -4.3198]  yaw -8.3  solid false)
+          (model "Dorpeling20"  model dorpeling  at [6.7771 0.002 -4.4558]  yaw -6.67  solid false)
+          (model "Dorpeling21"  model dorpeling  at [2.796 0.002 -3.3896]  yaw -18.31  solid false)
+          (model "Dorpeling22"  model dorpeling  at [3.9218 0.002 -3.3474]  yaw -22.78  solid false)
+          (model "Dorpeling23"  model dorpeling  at [4.638 0.002 -3.5863]  yaw -18.61  scale 0.92  solid false)
+          (model "Dorpeling24"  model dorpeling  at [5.5883 0.002 -3.4869]  yaw -11.19  solid false)
+          (model "Dorpeling25"  model dorpeling  at [6.6504 0.002 -3.3457]  yaw -5.765  scale 0.92  solid false)))
+      (bouwverbod  at [9.6 3.5987 6.4]  radius 8.0)
+      (gildetafel  at [20.4 3.6 4.2]  yaw -70  reach 4.5)
+      (bouwverbod "TafelVrij"  at [20.4 3.6 4.2]  radius 3.6)
+      (map "Start"
+        (startplek "Startplek1"  at [0.6 3.9 5.5]  yaw 180)
+        (startplek "Startplek2"  at [0.6 3.9 8.5]  yaw 180)
+        (startplek "Startplek3"  at [3 3.9 10.6]  yaw 180)
+        (startplek "Startplek4"  at [17.4 3.9 5.8]  yaw 180)
+        (startplek "Startplek5"  at [18.4 3.863 8.2]  yaw 180)
+        (startplek "Startplek6"  at [15.6 3.8038 8.4]  yaw 180))
+      (model "Schuur"  model boerderij_schuur  at [-5.6 2.4701 -7]  yaw 62)
+      (bordje "SchuurBord"  text "Verboden toegang.\nGebonden geesten."  at [-2.4 6.2 -5.2]  letters 36  pixel 0.004
+        seen_from 9.0)
+      (model "Wegwijzer"  model wegwijzer  at [13.4 3.4659 13.6]  yaw -160)
+      (bordje "Wegen"  text "Westerdijk\nPlankenpad\nZuiderweg"  at [13.4 6.0659 13.6]  letters 40  pixel 0.004  seen_from 14.0)
+      (model "Put"  model put  at [-2.6 3.56 1.8])
+      (model "Kar"  model kar  at [22 3.6 -6]  yaw 40)
+      (model "Heg"  model heg  at [24.6 3.5993 0.4]  yaw 90)
+      (model "Knotwilg1"  model knotwilg  at [18.8 3.6 -11.5]  yaw 20)
+      (model "Knotwilg2"  model knotwilg  at [0.5 3.5556 -13.8]  yaw -30)
+      (model "Ton1"  model ton  at [20.6 3.57 -8.6]  yaw -0.905)
+      (model "Ton2"  model ton  at [17.6 3.5648 -13.8]  yaw 142.48  scale 0.8)
+      (model "Ton3"  model ton  at [-1.4 3.4688 -13.2]  yaw 20.18  scale 0.9))
+
+    ; farms and what people do here
+    (map "Hoeven"
+      (model "Westhoeve"  model boerderij_lang  at [-48.5 1.6 -8.5]  yaw 84)
+      (model "Zuidhoeve"  model boerderij_lang  at [-16.5 1.3943 41]  yaw 176)
+      (model "Oosthoeve"  model boerderij_schuur  at [54.5 1.6 27]  yaw -78)
+      (model "Noordhoeve"  model boerderij_schuur  at [51 1.2866 -38.5]  yaw -40)
+      (model "Koe1"  model koe  at [-41.5 1.6488 -3]  yaw 30)
+      (model "Koe2"  model koe  at [-10 1.5 34.5]  yaw -160)
+      (model "Koe3"  model koe  at [47.5 1.6641 20.5]  yaw 120)
+      (model "Koe4"  model koe  at [12 1.4 -36]  yaw 70)
+      (model "Koe5"  model koe  at [-14 1.5 6.6]  yaw 160)
+      (model "Fuikenrek1"  model fuikenrek  at [30.5 -0.9755 -16.5]  yaw 20)
+      (model "Fuikenrek2"  model fuikenrek  at [22.5 -0.5989 -30.5]  yaw -70)
+      (model "Fuikenrek3"  model fuikenrek  at [45.5 1.038 -29.5]  yaw 40)
+      (model "Fuikenrek4"  model fuikenrek  at [15.8 -0.2263 38]  yaw 100)
+      (model "Fuikenrek5"  model fuikenrek  at [-24.6 -1.1625 -12.4]  yaw 60)
+      (model "Kar2"  model kar  at [-41 1.6855 -13.4])
+      (model "Kar3"  model kar  at [-19.6 1.4103 33]  yaw 90)
+      (model "Kar4"  model kar  at [46 1.3097 31]  yaw 30)
+      (model "Ton4"  model ton  at [-40.6 1.67 -11])
+      (model "Ton5"  model ton  at [-41.6 1.67 -11.6])
+      (model "Ton6"  model ton  at [-9.6 1.47 40.6])
+      (model "Ton7"  model ton  at [47 1.3279 32.8])
+      (model "Ton8"  model ton  at [43.6 1.47 -36.4])
+      (model "Kist1"  model kist  at [6.6 1.37 -42]  yaw 14)
+      (model "Kist2"  model kist  at [7.6 1.37 -41.6]  yaw 14)
+      (model "Kist3"  model kist  at [7 2.17 -41.8]  yaw 14)
+      (model "Kist4"  model kist  at [26.6 1.47 36.4]  yaw 14)
+      (model "Kist5"  model kist  at [-48 1.37 36]  yaw 14)
+      (bordje "Pest"  text "Geheel onbeschadigd\ndoor de overstroming"  at [24 3.1 30.4]  letters 30  pixel 0.004  seen_from 8.0))
+
+    (map "Aders"
+      (ader "TurfVeendonk"  at [-19 1.4 -31]  stof turf  ready_max 5)
+      (model "TurfVeendonkBank"  model turfbank  at [-19 1.3 -34])
+      (bouwverbod "TurfVeendonkVrij"  at [-19 1.4 -31]  radius 2.0)
+      (ader "IJzerRogge"  at [10 1.4 -41.5]  every_seconds 5.0)
+      (model "IJzerRoggeBank"  model ijzerbank  at [10.4 1.2691 -43.9]  yaw 180)
+      (bouwverbod "IJzerRoggeVrij"  at [10 1.4 -41.5]  radius 2.0)
+      (ader "IJzerAchter"  at [-46 1.4 32.4]  every_seconds 5.0)
+      (model "IJzerAchterBank"  model ijzerbank  at [-45.4 1.3 35])
+      (bouwverbod "IJzerAchterVrij"  at [-46 1.4 32.4]  radius 2.0)
+      (ader "TurfPest"  at [23 1.5 36.4]  stof turf  every_seconds 5.0)
+      (model "TurfPestBank"  model turfbank  at [22.6 1.2637 39])
+      (bouwverbod "TurfPestVrij"  at [23 1.5 36.4]  radius 2.0)
+      (ader "BarnsteenNoord"  at [46.6 1.5 -39]  stof barnsteen  every_seconds 5.0)
+      (model "BarnsteenNoordBank"  model barnsteenbult  at [47 1.3845 -41.6])
+      (bouwverbod "BarnsteenNoordVrij"  at [46.6 1.5 -39]  radius 2.0)
+      (ader "BarnsteenMidden"  at [-20 1.5 6]  stof barnsteen  every_seconds 6.0)
+      (model "BarnsteenMiddenBank"  model barnsteenbult  at [-22.4 1.0879 6.6]  yaw -60)
+      (bouwverbod "BarnsteenMiddenVrij"  at [-20 1.5 6]  radius 2.0))
+
+    ; planks, posts, reed
+    (map "Planken")
+    (op_grond "Bomen"
+      (model "DodeBoom1"  model dode_boom  at [-56 0.7565 -10]  yaw -164.866  scale [1.1169 1.117 1.1169])
+      (model "DodeBoom2"  model dode_boom  at [-38 0.5 20]  yaw -84.484  scale [1.1985 1.1986 1.1985])
+      (model "DodeBoom3"  model dode_boom  at [-25 -0.194 -22]  yaw -29.107  scale 1.1537)
+      (model "DodeBoom4"  model dode_boom  at [-8 -0.1704 -24]  yaw 176.646  scale [1.1383 1.1382 1.1383])
+      (model "DodeBoom5"  model dode_boom  at [-28 -0.2166 34]  yaw -75.73  scale 1.1556)
+      (model "DodeBoom6"  model dode_boom  at [31 -0.065 -48]  yaw 135.26  scale 1.1031)
+      (model "DodeBoom7"  model dode_boom  at [56 -0.1379 -24]  yaw 170.21  scale 1.0094)
+      (model "DodeBoom8"  model dode_boom  at [61 -0.1782 12]  yaw -159.69  scale 0.9039)
+      (model "DodeBoom9"  model dode_boom  at [33 -0.2145 28]  yaw -143.1  scale 0.8832)
+      (model "DodeBoom10"  model dode_boom  at [-6 -0.0974 55]  yaw 159.864  scale 1.0481)
+      (model "DodeBoom11"  model dode_boom  at [-55 -0.2168 44]  yaw -125.133  scale 1.0861)
+      (model "DodeBoom12"  model dode_boom  at [-52 -0.12 -44]  yaw -3.58  scale 0.9167)
+      (model "DodeBoom13"  model dode_boom  at [-34 -0.1622 -40]  yaw -174.41  scale 1.1789)
+      (model "DodeBoom14"  model dode_boom  at [14 -0.2069 -51]  yaw -165.21  scale 1.0948)
+      (model "DodeBoom15"  model dode_boom  at [-24 -0.1511 -4]  yaw -135.32  scale 0.9168)
+      (model "DodeBoom16"  model dode_boom  at [52 0.0001 8]  yaw -83.195  scale 0.9368)
+      (model "DodeBoom17"  model dode_boom  at [39 -0.1215 -47]  yaw 155.15  scale 0.9446)
+      (model "DodeBoom18"  model dode_boom  at [34 0.3758 -6]  yaw 115.34  scale 0.9376)
+      (model "DodeBoom19"  model dode_boom  at [-59 -0.1882 -34]  yaw 54.98  scale [1.0567 1.0568 1.0567])
+      (model "DodeBoom20"  model dode_boom  at [62 -0.1508 36]  yaw -80.976  scale [1.0648 1.0647 1.0648])
+      (model "Knotwilg3"  model knotwilg  at [-38 1.7826 -28]  yaw -48.27  scale 1.0295)
+      (model "Knotwilg4"  model knotwilg  at [-40 0.1516 3]  yaw -120.5  scale 1.0535)
+      (model "Knotwilg5"  model knotwilg  at [24 0.4067 44]  yaw 35.47  scale 1.1336)
+      (model "Knotwilg6"  model knotwilg  at [-22 0.3037 46]  yaw 82.44  scale 1.134)
+      (model "Knotwilg7"  model knotwilg  at [56 1.6608 20]  yaw -90.797  scale [1.179 1.1791 1.179])
+      (model "Knotwilg8"  model knotwilg  at [-50 1.2156 -17]  yaw 172.95  scale 1.1613))
+
+    (map "Strooisel"
+      (begroeiing "Riet1"  model riet  at [-54 0 14]  sink 0.08  to_height 0.32  count 420  radius 14.0  random_seed 10
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Riet2"  model riet  at [-16 0 -15]  sink 0.08  to_height 0.32  count 330  radius 12.0  random_seed 11
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Riet3"  model riet  at [27 0 -23]  sink 0.08  to_height 0.32  count 300  radius 11.0  random_seed 12
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Riet4"  model riet  at [58 0 -6]  sink 0.08  to_height 0.32  count 320  radius 12.0  random_seed 13
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Riet5"  model riet  at [6 0 39]  sink 0.08  to_height 0.32  count 230  radius 9.0  random_seed 14
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Riet6"  model riet  at [-38 0 51]  sink 0.08  to_height 0.32  count 300  radius 13.0  random_seed 15
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Riet7"  model riet  at [-18 0 -51]  sink 0.08  to_height 0.32  count 340  radius 16.0  random_seed 16
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Riet8"  model riet  at [54 0 50]  sink 0.08  to_height 0.32  count 260  radius 12.0  random_seed 17
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Riet9"  model riet  at [-28 0 -2]  sink 0.08  to_height 0.32  count 130  radius 9.0  random_seed 18
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Riet10"  model riet  at [-6 0 14]  sink 0.08  to_height 0.32  count 130  radius 9.0  random_seed 19
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Riet11"  model riet  at [40 0 -2]  sink 0.08  to_height 0.32  count 90  radius 10.0  random_seed 20
+        scale_max 1.45  road_margin 1.6  water_margin -1.6)
+      (begroeiing "Gras1"  model graspol  at [9 0 0]  count 620  radius 27.0  random_seed 40  scale_min 0.7  scale_max 1.35)
+      (begroeiing "Gras2"  model graspol  at [-46 0 -9]  count 300  radius 16.0  random_seed 41  scale_min 0.7  scale_max 1.35)
+      (begroeiing "Gras3"  model graspol  at [-15 0 38]  count 300  radius 16.0  random_seed 42  scale_min 0.7  scale_max 1.35)
+      (begroeiing "Gras4"  model graspol  at [48 0 -34]  count 260  radius 15.0  random_seed 43  scale_min 0.7  scale_max 1.35)
+      (begroeiing "Gras5"  model graspol  at [50 0 27]  count 280  radius 16.0  random_seed 44  scale_min 0.7  scale_max 1.35)
+      (begroeiing "Gras6"  model graspol  at [-19 0 -32]  count 280  radius 16.0  random_seed 45  scale_min 0.7  scale_max 1.35)
+      (begroeiing "Gras7"  model graspol  at [-30 0 6]  count 330  radius 18.0  random_seed 46  scale_min 0.7  scale_max 1.35)
+      (begroeiing "Gras8"  model graspol  at [24 0 34]  count 260  radius 15.0  random_seed 47  scale_min 0.7  scale_max 1.35)
+      (begroeiing "Gras9"  model graspol  at [9 0 -39]  count 230  radius 13.0  random_seed 48  scale_min 0.7  scale_max 1.35)
+      (begroeiing "Gras10"  model graspol  at [30 0 48]  count 260  radius 18.0  random_seed 49  scale_min 0.7  scale_max 1.35)
+      (begroeiing "Gras11"  model graspol  at [-44 0 32]  count 200  radius 14.0  random_seed 50  scale_min 0.7  scale_max 1.35))
+
+    (map "Lantaarns"
+      (model "Lantaarn1"  model lantaarn  at [18.6 3.0995 10.8]  yaw -21.55)
+      (model "Lantaarn2"  model lantaarn  at [5.6 3.5595 10.2]  yaw 87.67)
+      (model "Lantaarn3"  model lantaarn  at [15.4 3.56 1.4]  yaw -21.045)
+      (model "Lantaarn4"  model lantaarn  at [-0.4 1.0026 20.2]  yaw 33.08)
+      (model "Lantaarn5"  model lantaarn  at [-37.2 1.9422 -1.4]  yaw 74.39)
+      (model "Lantaarn6"  model lantaarn  at [-32.6 1.666 -25]  yaw -43.71)
+      (model "Lantaarn7"  model lantaarn  at [41 -0.2343 13.4]  yaw -137.88))
+
+    ; the clue: wet feet, and a coat
+    (map "Spoor"
+      (lijn "Voeten"  way [[-11.5 0 -17.5] [-14 0 -23] [-19 0 -27.4] [-23.6 0 -28.4]]
+        (rij "Voetstappen"  model voetstap  spacing 0.8  lift 0.03  stray 0.06  stray_turn 8.0))
+      (model "NatteJas"  model natte_jas  at [-24.4 1.4 -29]  yaw 30)
+      (bordje "JasBord"  text "Merk van de Volksplanting,\nEirland. Nog nat."  at [-24.4 4 -29]  letters 32  pixel 0.004
+        seen_from 6.0)
+      (model "Drijfhout1"  model drijfhout  at [-26 1.346 -30.5]  yaw 60))
+
+    ; nobody looks here
+    (map "Geheim"
+      ; Behind the peat bank a saint of one ell high, who has a cow for a parish.
+      (heuvel "Hobbel"  at [-10.4 0 -39.2]  radius 3.4  height 0.9  top 1.8  rounding 0.3  firm true  firm_from 0.12)
+      (model "HeiligeStroeier"  model standbeeld  at [-10.4 0.88 -39.2]  yaw 160  scale 0.3)
+      (model "Gemeente"  model koe  at [-9.6 0.86 -38.3]  yaw -145  scale 0.32  solid false)
+      (bordje "Preek"  text "Heilige Stroeier,\npatroon van één koe."  at [-10.4 2.5357 -39.2]  letters 30  pixel 0.004
+        seen_from 6.0))))

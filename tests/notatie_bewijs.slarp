@@ -1,0 +1,200 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; Proves that slarp/notatie/ and wereld/stukken/ say the same as the game:
+;
+;   1. tools/stukken_naar_wereld.slarp gives the same files twice, and those are the ones in wereld/stukken.
+;   2. They are good files, by their own kinds, for the reader of the workshop.
+;   3. On thousands of random texts, good and broken, Notatie gives what patroon.gd gives: sounds, chances, periods, errors.
+;   4. Of every bar of every phrase in every act of the tracks, and of every sting, the notes from the files are those of the
+;      conductor: which parts play, their pitch, begin and end (to 1e-9), strength, chance, and their ticks.
+;   5. Converted back, the files are the same tracks, value by value.
+;
+;   GODOT=/path/to/godot tests/notatie_bewijs.slarp            # the files in wereld/stukken
+;   GODOT=/path/to/godot tests/notatie_bewijs.slarp FOLDER     # only 2 to 5, with the files in another folder
+(include "std.slarp")
+(include "script.slarp")
+(include "../tools/gedeeld.slarp")
+(include "../slarp/notatie/blad.slarp")
+(include "../slarp/notatie/gooi.slarp")
+(include "../slarp/werkplaats/soorten.slarp")
+
+(def failures 0)
+(defn fail [what] (do (set! failures (+ failures 1)) (when (< failures 20) (say "[bewijs] WRONG " &what))))
+
+; --- a track out of its file -------------------------------------------------
+
+(deftype Track [name (Array Byte) sheet Lezer.Sheet])
+; What a key of a thing says, or the default of its kind.
+(defn value [book sheet i key]
+  (match (Lezer.value-of sheet i key)
+    (Maybe.Just v) v
+    (Maybe.Nothing)
+    (match (Soorten.find-field book &(Lezer.kind-of sheet i) &(str key))
+      (Maybe.Just f) (if (> (Array.length (Soorten.Field.default &f)) 0) @(Array.nth (Soorten.Field.default &f) 0) (Lezer.Value.Text (str "")))
+      (Maybe.Nothing) (do (die "no key " key " in a " (Lezer.kind-of sheet i)) (Lezer.Value.Text (str ""))))))
+(defn number [b s i key] (Lezer.real &(value b s i key) 0.0))
+(defn whole [b s i key] (cast Int (number b s i key)))
+(defn word [b s i key] (Lezer.said &(value b s i key)))
+(defn words [b s i key] (Array.map &(Lezer.values &(value b s i key)) (fn [v] (Lezer.said v))))
+(defn numbers [b s i key] (Array.map &(Lezer.values &(value b s i key)) (fn [v] (Lezer.real v 0.0))))
+(defn of-kind [s i kind] (Array.filter &(Lezer.parts s i) (fn [p] (String.= &(Lezer.kind-of s @p) &(str kind)))))
+
+(defn voice-of [b s i transpose]
+  (Toon.Voice.init (Toon.reads-of &(word b s i "kind")) (whole b s i "octave") (whole b s i "note") (String.is &(word b s i "follow_key") "true")
+                   (whole b s i "chord_notes") transpose (number b s i "velocity") (number b s i "length")))
+(defn part-of [b s i]
+  (let [tide (word b s i "tide")]
+    (Blad.Part.init (voice-of b s i (whole b s i "transpose")) (word b s i "line") (words b s i "patterns") (numbers b s i "thresholds")
+      (Array.map &(numbers b s i "acts") (fn [x] (cast Int @x))) (words b s i "phrases")
+      (cond (String.is &tide "vloed") (Blad.Tide.Flood) (String.is &tide "eb") (Blad.Tide.Ebb) (Blad.Tide.Always)))))
+(defn parts-in [b s] (Array.map &(of-kind s 0 "part") (fn [p] (part-of b s @p))))
+(defn role-of [name]
+  (cond (String.is name "bridge") (Blad.Role.Bridge) (String.is name "rest") (Blad.Role.Rest) (String.is name "cadence") (Blad.Role.Cadence)
+        (String.is name "pickup") (Blad.Role.Pickup) (String.is name "won") (Blad.Role.Won) (String.is name "lost") (Blad.Role.Lost) (Blad.Role.Flood)))
+(defn phrase-of [b s i role]
+  (Blad.Phrase.init (Lezer.name-of s i) (role-of role) (whole b s i "bars") (words b s i "chords")
+    (Array.map &(of-kind s i "line") (fn [k] (Blad.Line.init (Lezer.name-of s @k) (words b s @k "notes"))))))
+; The phrase with this id and role in act `act`, from 1: it stands there, or in the track. The thing, or -1.
+(defn find-phrase [b s act role id]
+  (let [found -1 acts (of-kind s 0 "act") a @(Array.nth &acts (- act 1))]
+    (do (foreach [p &(of-kind s 0 "phrase")]
+          (when (and (or (String.is role "won") (String.is role "lost")) (and (String.= &(Lezer.name-of s @p) id) (String.= &(word b s @p "role") role))) (set! found @p)))
+        (foreach [p &(of-kind s a "phrase")] (when (and (String.= &(Lezer.name-of s @p) id) (String.= &(word b s @p "role") role)) (set! found @p)))
+        (foreach [u &(of-kind s a "use")]
+          (when (and (String.= &(word b s @u "phrase") id) (String.= &(word b s @u "role") role))
+            (foreach [p &(of-kind s 0 "phrase")] (when (String.= &(Lezer.name-of s @p) id) (set! found @p)))))
+        found)))
+(defn key-of [b s act] (let [acts (of-kind s 0 "act") a @(Array.nth &acts (- act 1))] (Toon.key &(word b s a "key") &(word b s a "mode"))))
+
+; --- comparing ---------------------------------------------------------------
+
+(defn float-in [w] (Maybe.or (String.to-float w) -999.0))
+(defn int-in [w] (Maybe.or (String.to-int w) -999))
+(sig near (Fn [Float64 Float64] Bool))
+(defn near [a b] (< (Basis.abs (- a b)) 0.000000001))
+(defn to-tick [x] (cast Int (+ x 0.5)))
+; What the game says of a note: midi begin end strength chance tick duration first.
+(deftype Row [midi Int begin Float64 end Float64 strength Float64 chance Float64 tick Int duration Int first Int])
+(defn row-of [w] (let [at (fn [i] (Array.nth w i))] (Row.init (int-in (at 1)) (float-in (at 2)) (float-in (at 3)) (float-in (at 4)) (float-in (at 5)) (int-in (at 6)) (int-in (at 7)) (cast Int (float-in (at 8))))))
+(def notes 0)
+; Are these the same notes? Godot sorts what begins together in any order.
+(sig same-notes (Fn [(Ref (Array Row)) (Ref (Array Toon.Note)) Int Float64 Bool] Bool))
+(defn same-notes [want got ticks later first]
+  (let [used (Array.repeat (Array.length got) false) good (= (Array.length want) (Array.length got))]
+    (do (foreach [w want]
+          (let [found false]
+            (do (for [i 0 (Array.length got)]
+                  (let [n (Array.nth got i) size (cast Float64 ticks)]
+                    (when (and (not found) (and (not @(Array.nth &used i)) (= @(Row.midi w) @(Toon.Note.midi n))))
+                      (when (Basis.all (near @(Row.begin w) @(Toon.Note.begin n)) (near @(Row.end w) @(Toon.Note.end n)) (near @(Row.strength w) @(Toon.Note.strength n))
+                                 (near @(Row.chance w) @(Toon.Note.chance n)) (= @(Row.tick w) (to-tick (* size (- @(Toon.Note.begin n) later))))
+                                 (= @(Row.duration w) (Int.max 1 (to-tick (* size @(Toon.Note.sounds n)))))
+                                 (or (not first) (= (= @(Row.first w) 1) @(Toon.Note.first n))))
+                        (do (set! found true) (Array.aset! &used i true))))))
+                (set! notes (+ notes 1))
+                (unless found (set! good false)))))
+        good)))
+
+(defn starts-with [line c] (= (Notatie.byte-at line 0) c))
+; The lines from i on that begin with c.
+(defn run-of [lines i c] (let [k i] (do (while (and (< k (Array.length lines)) (starts-with (Array.nth lines k) c)) (set! k (+ k 1))) (- k i))))
+(defn rows [lines i n] (Array.map &(Array.range i (+ i n)) (fn [k] (row-of &(String.split (Array.nth lines @k) \space)))))
+
+(deftype Said [begin Float64 end Float64 chance Float64 word (Array Byte)])
+; Text `t` against the lines from i on. Gives the line behind them.
+(defn compare-text [text lines i]
+  (let [error (Notatie.error-in text) said (Array.nth lines i) k (+ i 1) all (Notatie.bars text) n (Array.length &all)]
+    (do (unless (String.= said &(str "T " &error)) (fail (str "error in '" text "': " &error ", and the game says " said)))
+        (while (and (< k (Array.length lines)) (starts-with (Array.nth lines k) \B))
+          (let [head (String.split (Array.nth lines k) \space) bar (int-in (Array.nth &head 1)) round (int-in (Array.nth &head 2)) t (Notatie.read-bar text bar)
+                now (if (> n 0) (Notatie.turn n bar round) (Notatie.Turn.init 0 round)) got (Notatie.sounds &t @(Notatie.Turn.round &now)) count (run-of lines (+ k 1) \e)
+                used (Array.repeat (Array.length &got) false) good (= count (Array.length &got))]
+            (do (when (/= (Notatie.period &t 0) (int-in (Array.nth &head 3))) (fail (str "period of '" text "' bar " bar)))
+                (for [j 0 count]
+                  (let [w (String.split (Array.nth lines (+ (+ k 1) j)) \space) found false]
+                    (do (for [g 0 (Array.length &got)]
+                          (let [s (Array.nth &got g)]
+                            (when (Basis.all (not found) (not @(Array.nth &used g)) (near (float-in (Array.nth &w 1)) @(Notatie.Sound.begin s)) (near (float-in (Array.nth &w 2)) @(Notatie.Sound.end s))
+                                       (near (float-in (Array.nth &w 3)) @(Notatie.Sound.chance s)) (String.= (Array.nth &w 4) &(Notatie.word-of &t @(Notatie.Sound.step s))))
+                              (do (set! found true) (Array.aset! &used g true)))))
+                        (unless found (set! good false)))))
+                (unless good (fail (str "'" text "' bar " bar " round " round ": " (Array.length &got) " sounds, the game " count)))
+                (set! k (+ (+ k 1) count)))))
+        k)))
+
+(defn sheet-of [tracks name] (let [found 0] (do (for [i 0 (Array.length tracks)] (when (String.= (Track.name (Array.nth tracks i)) name) (set! found i))) (Track.sheet (Array.nth tracks found)))))
+
+(defn json [s i]
+  (let [t (Lezer.thing s i) keys (Array.map &(Array.range @(Lezer.Thing.keys t) @(Lezer.Thing.keys-end t)) (fn [k] (str (Json.quote &(Lezer.key-name s @k)) ":" (Lezer.json &(Lezer.key-value s @k)))))]
+    (str "{\"kind\":" (Json.quote &(Lezer.kind-of s i)) ",\"name\":" (Json.quote &(Lezer.name-of s i)) ",\"keys\":{" (String.join &keys ",") "},\"parts\":["
+         (String.join &(Array.map &(Lezer.parts s i) (fn [p] (json s @p))) ",") "]}")))
+
+(defn run-godot [script a b]
+  (let [made (Command.capture-all (sh [(godot)] --headless --path . --script [script] -- [a] [b]))]
+    (do (say-lines "\\[stukken\\]|SCRIPT ERROR|Parse Error" (Capture.text &made))
+        (unless (= @(Capture.code &made) 0) (fail (str script " stopped with " @(Capture.code &made)))))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) given (Script.argument &args 0 "") folder (if (= (Array.length &given) 0) (str "wereld/stukken") (whole-path &given))
+        _ (do (go-to [(Script.folder) "/.."]) 0) work (temp-folder) book (Soorten.empty-book) tracks (the (Array Track) []) texts (the (Array (Array Byte)) [])]
+    (do
+      (when (= (Array.length &given) 0)
+        (do (make-folder [&work "/1"]) (make-folder [&work "/2"])
+            (quietly (do (must tools/stukken_naar_wereld.slarp [&work "/1"]) (must tools/stukken_naar_wereld.slarp [&work "/2"])))
+            (unless (= (run diff -r [&work "/1"] [&work "/2"]) 0) (fail (str "the converter gives other files the second time")))
+            (unless (= (run diff -r [&work "/1"] [&folder]) 0) (fail (str "wereld/stukken is not what the converter gives")))
+            (say "[bewijs] the converter gives the same " (Array.length &(files-in [&work "/1"])) " files twice, and they are those of " &folder)))
+      ; The files, by their kinds.
+      (let [sheet (Lezer.read (read-text [&folder "/soorten_stukken.slarp"]) false)]
+        (do (when (> (Array.length &(Lezer.fault &sheet)) 0) (die "soorten_stukken.slarp: " (Lezer.fault &sheet)))
+            (foreach [i &(Lezer.parts &sheet -1)] (set! book (Soorten.with-kind book (Soorten.kind-from &sheet @i))))))
+      (let [things 0]
+        (do (foreach [file &(files-like [&folder "/*.slarp"])]
+              (unless (String.is &(Path.stem file) "soorten_stukken")
+                (let [sheet (Lezer.read (read-text file) false)]
+                  (do (when (> (Array.length &(Lezer.fault &sheet)) 0) (die file ": " (Lezer.fault &sheet)))
+                      (foreach [p &(Soorten.check &book &sheet 0 (Lezer.count &sheet) true)] (fail (str file ": " (Soorten.Problem.why p))))
+                      (set! things (+ things (Lezer.count &sheet)))
+                      (set! tracks (Array.push-back tracks (Track.init (Path.stem file) sheet)))))))
+            (say "[bewijs] " (Array.length &tracks) " tracks with " things " things, all of them good by their kinds")))
+      ; What the game says, of random texts and of the tracks.
+      (Gooi.begin 1887)
+      (for [i 0 6000] (set! texts (Array.push-back texts (if (= (mod i 3) 0) (Gooi.broken) (Gooi.text)))))
+      (write-text [&work "/teksten"] &(String.join &texts "\n"))
+      (run-godot "tests/notatie_referentie.gd" &(str &work "/teksten") &(str &work "/spel"))
+      (let [lines (String.split &(read-text [&work "/spel"]) \newline) i 0 bars 0 pages 0 stings 0 last (the (Array Byte) []) errors 0 parts (the (Array Blad.Part) [])]
+        (do
+          (foreach [t &texts] (do (when (> (Array.length &(Notatie.error-in t)) 0) (set! errors (+ errors 1))) (set! i (compare-text t &lines i))))
+          (say "[bewijs] " (Array.length &texts) " random texts as in patroon.gd, " errors " of them broken")
+          (while (< i (Array.length &lines))
+            (let [w (String.split (Array.nth &lines i) \space) s (sheet-of &tracks (Array.nth &w 1)) act (int-in (Array.nth &w 2)) kind (Notatie.byte-at (Array.nth &w 0) 0)
+                  sting (= kind \S) role (if sting (str "flood") @(Array.nth &w 3)) id (Array.nth &w (if sting 3 4)) thing (find-phrase &book s act &role id)]
+              (if (< thing 0) (do (fail (str "no phrase for " (Array.nth &lines i))) (set! i (+ i 1)) (while (and (< i (Array.length &lines)) (not (or (starts-with (Array.nth &lines i) \P) (starts-with (Array.nth &lines i) \S)))) (set! i (+ i 1))))
+                (let [z (phrase-of &book s thing &role)]
+                  (if sting
+                    (let [k (of-kind s 0 "sting") it @(Array.nth &k (int-in (Array.nth &w 4))) beats (whole &book s (let [a (of-kind s 0 "act")] @(Array.nth &a (- act 1))) "beats")
+                          later (/ (cast Float64 (int-in (Array.nth &w 5))) (cast Float64 beats)) v (voice-of &book s it 0) t (Notatie.read-bar &(word &book s it "pattern") 0)
+                          h (Toon.harmony (key-of &book s act) (Blad.Phrase.chords &z) 0 0) n (run-of &lines (+ i 1) \n)]
+                      (do (unless (same-notes &(rows &lines (+ i 1) n) &(Toon.notes &t (int-in (Array.nth &w 6)) &v &h later) (* 96 beats) later false) (fail (str "sting " (Array.nth &lines i))))
+                          (set! stings (+ stings 1)) (set! i (+ (+ i 1) n))))
+                    (let [bar (int-in (Array.nth &w 5)) round (int-in (Array.nth &w 6)) h (Toon.harmony (key-of &book s act) (Blad.Phrase.chords &z) bar round) bound (the (Array (Array Byte)) [])]
+                      (do (unless (String.= &last (Array.nth &w 1))
+                            (do (set! last @(Array.nth &w 1)) (set! parts (parts-in &book s))))
+                          (when (= round 0) (set! bars (+ bars 1)))
+                          (when (>= bar @(Blad.Phrase.bars &z)) (fail (str "too few bars: " (Array.nth &lines i))))
+                          (for [p 0 (Array.length &parts)] (when (Blad.plays (Array.nth &parts p) &z act) (set! bound (Array.push-back bound (Int.to-string p)))))
+                          (unless (String.= &(String.join &bound ",") (Array.nth &w 8)) (fail (str "other parts play: " (Array.nth &lines i))))
+                          (set! i (+ i 1))
+                          (while (and (< i (Array.length &lines)) (starts-with (Array.nth &lines i) \p))
+                            (let [q (String.split (Array.nth &lines i) \space) part (Array.nth &parts (int-in (Array.nth &q 1))) n (run-of &lines (+ i 1) \n)
+                                  page (Blad.page part &z &h bar round (float-in (Array.nth &q 2)))]
+                              (do (unless (same-notes &(rows &lines (+ i 1) n) (Blad.Page.notes &page) (int-in (Array.nth &w 7)) 0.0 true)
+                                    (fail (str (String.join &w " ") ", part " (Array.nth &q 1) " at " (Array.nth &q 2))))
+                                  (set! pages (+ pages 1)) (set! i (+ (+ i 1) n))))))))))))
+          (say "[bewijs] " bars " bars, " pages " times a part in one, " stings " stings: " notes " notes compared")
+          (when (or (< bars 540) (< notes 50000)) (fail (str "that is too few")))))
+      ; And back.
+      (write-text [&work "/terug.json"] &(str "{" (String.join &(Array.map &tracks (fn [t] (str (Json.quote (Track.name t)) ":" (json (Track.sheet t) 0)))) ",") "}"))
+      (run-godot "tools/stukken_naar_wereld.gd" &(str "terug") &(str &work "/terug.json"))
+      (if (= failures 0) (say "[bewijs] PASSED") (say "[bewijs] FAILED: " failures " things are wrong"))
+      (if (= failures 0) 0 1))))

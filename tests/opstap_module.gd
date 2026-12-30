@@ -4,7 +4,7 @@ extends "res://core/module.gd"
 ## deck against the Plein, a deck alone in the bog and a two-step stair of
 ## decks.
 ##
-##   godot --headless --path . -- --solo --ruleset=speelgoed --with=opstap:res://tests/opstap_module.gd
+##   godot --headless --path . -- --solo --ruleset=res://tests/toetsbank.tscn --with=opstap:res://tests/opstap_module.gd
 ##
 ## Prints OPSTAP PASS or OPSTAP FAIL and exits 0 or 1.
 

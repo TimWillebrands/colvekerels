@@ -1,0 +1,16 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://tests/ui_gallery.gd" id="1"]
+[ext_resource type="PackedScene" path="res://levels/stroe.tscn" id="2"]
+
+[node name="Gallery" type="Node"]
+
+[node name="Level" parent="." instance=ExtResource("2")]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(0.8, 0.22, -0.56, 0, 0.93, 0.367, 0.6, -0.294, 0.744, -14, 14, 24)
+current = true
+fov = 60.0
+
+[node name="Screen" type="Node2D" parent="."]
+script = ExtResource("1")

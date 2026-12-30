@@ -60,7 +60,7 @@ const MARK := &"bouwsel"
 @export_range(0.0, 1.0, 0.01) var show_at := 1.0:
 	set(value):
 		show_at = value
-		if Engine.is_editor_hint():
+		if Kit.is_edited():
 			_way = value
 
 var _way := 0.0
@@ -79,7 +79,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	_rebuild()
-	if Engine.is_editor_hint():
+	if Kit.is_edited():
 		_way = show_at
 
 
@@ -116,7 +116,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	if _hull == null or curve == null or curve.point_count < 2:
 		return
-	if not Engine.is_editor_hint():
+	if not Kit.is_edited():
 		_sail(delta)
 	_put()
 

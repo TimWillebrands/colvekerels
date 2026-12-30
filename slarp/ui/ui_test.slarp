@@ -1,0 +1,127 @@
+; The toolkit, driven as a shell drives it: pointer and keys in, events and rows out.
+(include "ui.slarp")
+
+(defn t [s] (String.from-cstr s))
+(def GO 1) (def SOUND 2) (def LOUD 3) (def NAME 4) (def KIND 5) (def LINE 6) (def TAB-OF 7) (def STORY 8) (def GRIP 9)
+(deftype App [ui Ui.Ui sound Bool loud Float64 name (Array Byte) tab Int story (Array Byte) log (Array Byte) wrong Int])
+(defn make []
+  (let [a (App.init (Ui.make) false 0.5 (t "Stroe") 0 (t "one two") (t "") 0)]
+    (do (for [f 0 Letters.FONTS] (for [c 32 0x2200] (Array.aset! (Sheet.Sheet.widths (Ui.Ui.sheet (App.ui &a))) (+ (* f Letters.CODES) c) 0.5))) (Ui.size! (App.ui &a) 1600.0 900.0) a)))
+; Says what is not so, and counts it. The app of a test is called `a`.
+(defmacro must-be [a x] `(unless %x (do (println %(str x)) (App.set-wrong! &%a (+ 1 @(App.wrong &%a))))))
+(sig draw! (Fn [(Ref App)] Unit))
+(defn draw! [a]
+  (let [u (App.ui a)]
+    (do (Ui.begin! u)
+        (Ui.pane! u 20.0 20.0 400.0 600.0)
+        (Ui.button! u GO 0 0 40.0 40.0 "Go" Look.MAIN) (Ui.tip! u "Goes")
+        (Ui.switch! u SOUND 0 0 40.0 80.0 @(App.sound a))
+        (Ui.slider! u LOUD 0 0 40.0 120.0 216.0 @(App.loud a))
+        (Ui.field! u NAME 0 0 40.0 160.0 200.0 (App.name a) "Name")
+        (Ui.button! u KIND 0 0 40.0 200.0 "Kind" Look.PLAIN)
+        (Ui.one-of! u TAB-OF 40.0 240.0 300.0 &[(t "One") (t "Two") (t "Three")] @(App.tab a))
+        (let [y (Ui.begin-area! u 1 40.0 300.0 300.0 100.0)]
+          (do (for [i 0 20] (Ui.line! u LINE i 0 40.0 (+ y (* 26.0 (cast Float64 i))) 280.0 26.0 (= i 3))) (Ui.end-area! u 1 520.0)))
+        (Ui.page! u STORY 0 0 40.0 420.0 300.0 (App.story a) "Story" 3)
+        (Ui.handle! u GRIP 0 0 40.0 540.0 40.0 40.0)
+        (Ui.end! u))))
+; Takes what was done, writes it down, and draws again.
+(sig run! (Fn [(Ref App) Float64] Unit))
+(defn run! [a time]
+  (let [u (App.ui a)]
+    (do (while (Ui.next! u)
+          (let [e (Ui.did u) spot @(Event.spot &e) what @(Event.what &e)]
+            (do (Keep.store! (App.log a) (str (App.log a) what ":" spot "." @(Event.a &e) " "))
+                (cond (= spot SOUND) (App.set-sound! a (not @(App.sound a)))
+                      (and (= spot LOUD) (= what Ui.MOVED)) (App.set-loud! a @(Event.x &e))
+                      (and (= spot NAME) (= what Ui.DONE)) (Keep.store! (App.name a) @(Event.text &e))
+                      (and (= spot STORY) (= what Ui.DONE)) (Keep.store! (App.story a) @(Event.text &e))
+                      (and (= spot TAB-OF) (= what Ui.DID)) (App.set-tab! a @(Event.a &e))
+                      ()))))
+        (when (Ui.step! u time) (do (draw! a) (when (Ui.again? u) (draw! a)))))))
+(defn ready [] (let [a (make)] (do (run! &a 1.0) (run! &a 1.1) a)))
+(sig told? (Fn [(Ref App) (Ptr Byte)] Bool))
+(defn told? [a words] (let [ok (String.is (App.log a) words)] (do (unless ok (do (String.print (App.log a)) (println ""))) (Keep.store! (App.log a) []) ok)))
+(sig click! (Fn [(Ref App) Float64 Float64 Float64] Unit))
+(defn click! [a x y time] (do (run! a time) (Ui.press! (App.ui a) x y 0) (Ui.release! (App.ui a) x y) (run! a (+ time 0.01))))
+(sig type! (Fn [(Ref App) (Ptr Byte)] Unit))
+(defn type! [a words] (do (Ui.type! (App.ui a) words (cstr-length words)) ()))
+(sig key! (Fn [(Ref App) Int Int Float64] Bool))
+(defn key! [a k mods time] (let [took (Ui.key! (App.ui a) k mods)] (do (run! a time) took)))
+(sig rows-of (Fn [(Ref App) Int] Int))
+(defn rows-of [a what]
+  (let [l @(Sheet.Sheet.rows (Ui.Ui.sheet (App.ui a))) wide (Sheet.Row.field-count) n 0]
+    (do (for [i 0 (/ (Basis.Numbers.length l) wide)] (when (= (Basis.Numbers.at l (* i wide)) (cast Float64 what)) (set! n (+ n 1)))) n)))
+
+(defn test-a-button-does-it-when-it-is-let-go []
+  (let [a (ready) u (App.ui &a)]
+    (do (must-be a (Ui.press! u 60.0 55.0 0))
+        (run! &a 2.0) (must-be a (told? &a ""))
+        (Ui.release! u 60.0 55.0) (run! &a 2.1) (must-be a (told? &a "0:1.0 "))
+        ; Let go beside it: nothing.
+        (Ui.press! u 60.0 55.0 0) (Ui.release! u 300.0 55.0) (run! &a 3.0) (must-be a (told? &a ""))
+        ; Beside everything the press is for what lies under the screen.
+        (must-be a (not (Ui.press! u 800.0 500.0 0))) (must-be a (not (Ui.on-it u)))
+        (Ui.point! u 60.0 600.0) (must-be a (Ui.on-it u))
+        (= @(App.wrong &a) 0))))
+(defn test-a-switch-and-a-slider []
+  (let [a (ready) u (App.ui &a)]
+    (do (click! &a 50.0 90.0 2.0) (must-be a @(App.sound &a)) (told? &a "0:2.0 ")
+        (Ui.press! u 48.0 135.0 0) (run! &a 3.0) (must-be a (= @(App.loud &a) 0.0))
+        (Ui.point! u 148.0 200.0) (run! &a 3.1) (must-be a (= @(App.loud &a) 0.5))
+        (Ui.point! u 900.0 200.0) (run! &a 3.2) (must-be a (= @(App.loud &a) 1.0))
+        (Ui.release! u 900.0 200.0) (run! &a 3.3) (must-be a (told? &a "1:3.0 1:3.0 1:3.0 2:3.0 "))
+        (must-be a (key! &a Ui.LEFT-KEY 0 3.4)) (must-be a (< (Basis.abs (- @(App.loud &a) 0.98)) 0.0001))
+        (= @(App.wrong &a) 0))))
+(defn test-typing-in-a-field []
+  (let [a (ready) u (App.ui &a)]
+    (do (Ui.go! u NAME 0 0) (run! &a 2.0) (must-be a (Ui.typing? u))
+        (type! &a "Wiron") (must-be a (key! &a Ui.ENTER 0 2.1)) (must-be a (String.is (App.name &a) "Wiron")) (must-be a (told? &a "3:4.0 4:4.0 "))
+        (must-be a (key! &a Ui.ENTER 0 2.2)) (type! &a "x") (must-be a (key! &a Ui.ESCAPE 0 2.3)) (must-be a (String.is (App.name &a) "Wiron")) (must-be a (told? &a "3:4.0 5:4.0 "))
+        ; A click puts the caret between two letters: a letter is 8 wide here.
+        (click! &a (+ 52.0 17.0) 175.0 3.0) (type! &a "-") (key! &a Ui.ENTER 0 3.1) (must-be a (String.is (App.name &a) "Wi-ron"))
+        ; Cut and paste go over the clipboard of the shell.
+        (Keep.store! (App.log &a) []) (key! &a Ui.ENTER 0 3.2) (key! &a Ui.X 2 3.3) (key! &a Ui.V 2 3.4) (must-be a (told? &a "7:4.0 3:4.0 8:4.0 "))
+        ; What is pressed elsewhere takes the text along.
+        (type! &a "Korps") (click! &a 60.0 55.0 4.0) (must-be a (String.is (App.name &a) "Korps")) (must-be a (not (Ui.typing? u)))
+        (= @(App.wrong &a) 0))))
+(defn test-a-text-of-more-lines []
+  (let [a (ready) u (App.ui &a)]
+    (do (Ui.go! u STORY 0 0) (run! &a 2.0) (key! &a Ui.ENTER 1 2.1) (type! &a "three") (key! &a Ui.UP 0 2.2) (type! &a "!") (key! &a Ui.ENTER 0 2.3)
+        (must-be a (String.= (App.story &a) &(t "one t!wo\nthree")))
+        (= @(App.wrong &a) 0))))
+(defn test-a-list-grows-out-of-its-button []
+  (let [a (ready) u (App.ui &a) glass (rows-of &a Sheet.GLASS)]
+    (do (Ui.open-menu! u KIND 0 0 [(t "Mill") (t "") (t "Church") (t "Farm")] 0) (run! &a 2.0) (run! &a 2.02)
+        (must-be a (= (rows-of &a Sheet.GLASS) (+ glass 1))) (must-be a (= (rows-of &a Sheet.DROP) 1))
+        (for [i 0 60] (run! &a (+ 2.02 (* 0.016 (cast Float64 i))))) (must-be a (= (rows-of &a Sheet.DROP) 0))
+        (key! &a Ui.DOWN 0 3.1) (key! &a Ui.ENTER 0 3.2) (must-be a (told? &a "6:5.0 ")) (must-be a (not (Ui.menu? u KIND 0 0)))
+        (for [i 0 60] (run! &a (+ 3.2 (* 0.016 (cast Float64 i))))) (must-be a (= (rows-of &a Sheet.GLASS) glass))
+        ; Pressed beside it: it shuts, and what lies there gets nothing.
+        (Ui.open-menu! u KIND 0 0 [(t "Mill") (t "Farm")] 0) (run! &a 5.0) (run! &a 6.0) (click! &a 60.0 55.0 6.1) (must-be a (told? &a ""))
+        ; A choice with the pointer.
+        (Ui.open-menu! u KIND 0 0 [(t "Mill") (t "Farm")] 0) (run! &a 7.0) (run! &a 8.0) (click! &a 70.0 285.0 8.1) (must-be a (told? &a "6:5.0 "))
+        (= @(App.wrong &a) 0))))
+(defn test-scrolling-and-tab []
+  (let [a (ready) u (App.ui &a)]
+    (do (must-be a (Ui.wheel! u 100.0 350.0 1.0)) (run! &a 2.0) (click! &a 100.0 305.0 2.1) (must-be a (told? &a "0:6.2 "))
+        (must-be a (not (Ui.wheel! u 900.0 350.0 1.0)))
+        (Ui.wheel! u 100.0 350.0 100.0) (run! &a 3.0) (click! &a 100.0 395.0 3.1) (must-be a (told? &a "0:6.19 "))
+        ; Tab goes round everything, also what does not stand in sight, and brings it there.
+        (Ui.press! u 900.0 500.0 0) (Ui.release! u 900.0 500.0) (Ui.wheel! u 100.0 350.0 -100.0) (run! &a 4.0)
+        (key! &a Ui.TAB 0 4.1) (must-be a (Ui.focus? u GO 0 0)) (key! &a Ui.TAB 1 4.2) (must-be a (Ui.focus? u STORY 0 0))
+        (= @(App.wrong &a) 0))))
+(defn test-a-place-to-drag []
+  (let [a (ready) u (App.ui &a)]
+    (do (Ui.press! u 50.0 550.0 0) (Ui.point! u 90.0 530.0)
+        (let [e (Ui.did u)] (do (must-be a (= @(Event.x &e) 40.0)) (must-be a (= @(Event.y &e) -20.0)) (must-be a (= @(Event.what &e) Ui.MOVED))))
+        (Ui.release! u 90.0 530.0) (must-be a (= @(Event.what &(Ui.did u)) Ui.LET-GO))
+        (= @(App.wrong &a) 0))))
+(defn test-drops-move-and-come-to-rest []
+  (let [a (ready) u (App.ui &a) time 2.0]
+    (do (for [i 0 80] (do (set! time (+ time 0.016)) (run! &a time)))
+        (must-be a (not (Ui.step! u (+ time 0.016))))                       ; nothing moves: nothing to draw
+        (click! &a 300.0 255.0 4.0) (must-be a (= @(App.tab &a) 2)) (run! &a 4.05)
+        (let [k (fn [which] (Motion.to! (Ui.Ui.springs u) (Motion.key TAB-OF 0 4095 which) (if (= which 3) 200.0 300.0))) left (k 3) right (k 4)]
+          (do (must-be a (> (- right left) 105.0)) (must-be a (< right 310.0))))
+        (= @(App.wrong &a) 0))))

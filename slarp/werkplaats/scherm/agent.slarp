@@ -1,0 +1,135 @@
+; The agent: what somebody asked it, what it said and did, and the field for the next question. What
+; it all is comes from gesprek.slarp; here it gets its words and its place.
+(include "blad.slarp")
+(include "notities.slarp")
+
+(defmodule Agent
+  (use Basis Sheet Screen Page Read)
+  (def LEFT 14.0)
+  (def LEAST 2)          ; lines of an empty field
+
+  ; Can somebody ask an agent here? If not, `why-not` says it.
+  (sig may? (Fn [(Ref Screen)] Bool))
+  (defn may? [s] (and (= (Screen.of s agents) 1) (= (Array.length (Screen.lacks s)) 0)))
+  (sig why-not (Fn [(Ref Screen)] (Array Byte)))
+  (defn why-not [s]
+    (cond (= (Screen.of s agents) 0) (text "Agents may not join this session.")
+          (< (Screen.of s agents) 0) (text "Only the person who opened this session can ask an agent here.")
+          @(Screen.lacks s)))
+
+  ; --- words -----------------------------------------------------------------
+
+  ; What a place is called: `at` is an address or an id, as JSON. "" for none.
+  (sig place-word (Fn [(Ref Screen) (Ref (Array Byte))] (Array Byte)))
+  (defn place-word [s at]
+    (if (= (Json.at at 0) 34u8) (file-label &(text "") &(Json.text at 0))
+      (let [i (Read.find (Screen.things s) (Read.whole at 0 -1))] (cond (= (Array.length at) 0) (text "") (>= i 0) (about-label s i) (text "something")))))
+  (sig deed-words (Fn [(Ref Screen) (Ref Said)] (Array Byte)))
+  (defn deed-words [s q]
+    (let [tool (Said.tool q) is-it (fn [name] (String.is tool name)) about (Said.text q) place (place-word s (Said.at q)) some (> (Array.length &place) 0)]
+      (cond (is-it "change") (if (> (Array.length about) 0) @about (text "Changed something"))
+            (is-it "look") (if some (text "Looked at " &place) (text "Looked at the list of files"))
+            (is-it "text") (text "Read " &place)
+            (is-it "kinds") (if (> (Array.length about) 0) (text "Looked up " about) (text "Looked up what there is"))
+            (is-it "notes") (text "Read the notes")
+            (is-it "note") (text "Left a note" (if some " on " "") &place)
+            (is-it "reply") (text "Replied to note " (Said.at q))
+            (is-it "picture") (text "Took a picture" (if some " of " "") &place)
+            (is-it "see") (text "Looked at your screen")
+            (is-it "undo") (text "Took a change back")
+            (is-it "redo") (text "Put a change back")
+            (is-it "play") (text "Started the match")
+            (is-it "stop") (text "Stopped the match")
+            (is-it "state") (text "Looked at the match")
+            (capital (String.replace tool &(text "_") &(text " "))))))
+  (sig undone? (Fn [(Ref Screen) (Ref Said)] Bool))
+  (defn undone? [s q] (Array.any (Screen.undone s) (fn [n] (= @n @(Said.set q)))))
+  ; What the pointer says about it.
+  (sig help-of (Fn [(Ref Screen) Int] (Array Byte)))
+  (defn help-of [s i]
+    (if (or (< i 0) (>= i (Array.length (Screen.talk s)))) (text "")
+      (let [q (Array.nth (Screen.talk s) i)]
+        (cond (= @(Said.state q) REFUSED) @(Said.why q) (= @(Said.state q) UNSURE) (text "It was stopped before the answer came, so this may have happened.") (text "")))))
+
+  ; What the agent has to know with a question: what is open and chosen here, and what of its work was
+  ; taken back, for nobody tells it that.
+  (sig about-now (Fn [(Ref Screen)] (Array Byte)))
+  (defn about-now [s]
+    (if (= (Array.length (Screen.things s)) 0) (text "Nothing is open in the editor.")
+      (let [back (Array.map &(Array.filter (Screen.talk s) (fn [q] (and (> @(Said.set q) 0) (undone? s q)))) (fn [q] (text "set " @(Said.set q))))
+            places (picked-places s) n (Array.length &places) t (Screen.tree s)
+            one (fn [i] (text (Json.text t @(Thing.kind (thing s @i))) " " (Json.quote &(Json.text t @(Thing.at (thing s @i))))))]
+        (text "Open in the editor: " (one &0) ". "
+          (cond (= n 0) (text "Nothing is selected.") (<= n 12) (text "Selected: " (String.join &(Array.map &places one) ", ") ".")
+                (text "Selected: " n " things, with the ids " (String.join &(Array.map (Screen.picked s) (fn [p] (text @p))) ", ") "."))
+          (if (= (Array.length &back) 0) (text "") (text " Taken back since, of what you changed: " (String.join &back ", ") "."))))))
+
+  ; --- one line of it --------------------------------------------------------
+
+  ; A word to press, among small text. Gives how wide it is.
+  (sig word! (Fn [(Ref Screen) Int Int Float64 Float64 (Ptr Byte)] Float64))
+  (defn word! [s what a right y word]
+    (let [p (sheet s) w (+ 16.0 (width p Letters.TEXT SMALL &(text word))) x (- right w)]
+      (do (glow! s what a 0 x y w 22.0 11.0)
+          (say! p (+ x 8.0) y 22.0 Letters.TEXT SMALL Colour.INK &(text word))
+          (spot! p what a 0 x y w 22.0 true) (ring! s what a 0 x y w 22.0 11.0)
+          w)))
+  (sig deed! (Fn [(Ref Screen) Int Float64 Float64 Float64] Float64))
+  (defn deed! [s i x y w]
+    (let [p (sheet s) q (Array.nth (Screen.talk s) i) state @(Said.state q) made (> @(Said.set q) 0) back (and made (undone? s q)) left (+ x 18.0) end (+ x w)
+          used (cond back (let [wide (width p Letters.TEXT SMALL &(text "Undone"))] (do (say! p (- end wide) (+ y 1.0) TEXT-HIGH Letters.TEXT SMALL Colour.FAINT &(text "Undone")) wide)) made (word! s TAKE-BACK @(Said.set q) (+ end 8.0) y "Undo") 0.0)
+          words (text (deed-words s q) (cond (= state REFUSED) (text " · refused") (= state UNSURE) (text " · no answer") (> @(Said.steps q) 1) (text " · " @(Said.steps q) " steps") (text "")))
+          high (lines! s left (+ y 1.0) (- (- end left) (if (> used 0.0) (+ used 6.0) 0.0)) Letters.TEXT SMALL (cond back Colour.FAINT made Colour.INK Colour.SOFT) &words 4)]
+      (do (dot! p (+ x 2.0) (+ y 8.0) 6.0 (cond (= state REFUSED) Colour.KOI (or (= state BUSY) (= state UNSURE)) Colour.GOLD (and made (not back)) Colour.LILY Colour.FAINT))
+          (when (or (= state REFUSED) (= state UNSURE)) (spot! p DEED i 0 x y w high false))
+          (+ high 4.0))))
+  (sig line! (Fn [(Ref Screen) Int Float64 Float64 Float64] Float64))
+  (defn line! [s i x y w]
+    (let [p (sheet s) q (Array.nth (Screen.talk s) i) sort @(Said.sort q) words (Said.text q)]
+      (cond (= sort DEED-LINE) (deed! s i x y w)
+            ; Your own words lie in a box, as wide as they are.
+            (= sort MINE)
+            (let [room (- w 48.0) lines (wrap p Letters.TEXT SIZE words room 200) n (Array.length &lines)
+                  wide (if (> n 1) room (min room (+ 1.0 (width p Letters.TEXT SIZE words)))) high (+ 12.0 (* TEXT-HIGH (cast Float64 n))) bx (- (+ x w) (+ wide 18.0))]
+              (do (round! p bx (+ y 6.0) (+ wide 24.0) high ROUND Colour.INK 0.10) (lines! s (+ bx 12.0) (+ y 12.0) (+ wide 1.0) Letters.TEXT SIZE Colour.INK words 200) (+ high 14.0)))
+            (= sort SIGN) (+ 8.0 (lines! s x (+ y 4.0) w Letters.TEXT SMALL Colour.SOFT words 6))
+            (= sort WRONG)
+            (let [high (lines! s (+ x 18.0) (+ y 4.0) (- w 18.0) Letters.TEXT SIZE Colour.INK words 12) last (and (= i (- (Array.length (Screen.talk s)) 1)) (not (Screen.of s working)))]
+              (do (dot! p (+ x 1.0) (+ y 10.0) 8.0 Colour.KOI)
+                  (if (not last) (+ high 10.0) (do (button! s AGAIN 0 0 (+ x 18.0) (sum y high 10.0) 28.0 "Try again" PLAIN) (+ high 46.0)))))
+            (+ 8.0 (lines! s x (+ y 4.0) w Letters.TEXT SIZE Colour.INK words 400)))))
+
+  ; --- the pane --------------------------------------------------------------
+
+  ; What is written for the next question so far.
+  (sig written (Fn [(Ref Screen)] (Array Byte)))
+  (defn written [s] (if (typing? s ASKING 0 0) @(Typing.text (Array.nth (Screen.typing s) 0)) @(Screen.question s)))
+  ; How high the field and its buttons are, in a panel with room `h`.
+  (sig low-high (Fn [(Ref Screen) Float64 Float64] Float64))
+  (defn low-high [s wide h] (if (may? s) (sum 6.0 LINES-PAD (* TEXT-HIGH (cast Float64 (Notes.box-lines s &(written s) wide h LEAST))) 42.0) 0.0))
+  (sig field! (Fn [(Ref Screen) Float64 Float64 Float64 Float64] Unit))
+  (defn field! [s left y wide h]
+    (let [words (written s) high (+ LINES-PAD (* TEXT-HIGH (cast Float64 (Notes.box-lines s &words wide h LEAST)))) under (sum y high 14.0)]
+      (do (Notes.box! s ASKING &words (Screen.question s) left (+ y 6.0) wide high "Ask for a change" LEAST)
+          (if (Screen.of s working) (button! s HALT 0 0 (- left 6.0) under 28.0 "Stop" PLAIN) (button! s SEND 0 0 (- left 6.0) under 28.0 "Send" MAIN))
+          (when (> (Array.length (Screen.talk s)) 0) (do (button! s NEW-CHAT 0 0 (- (+ left (+ wide 6.0)) (button-wide s "New chat" QUIET)) under 28.0 "New chat" QUIET) ())))))
+  ; Nothing to show yet, or nobody to ask.
+  (sig empty! (Fn [(Ref Screen) Float64 Float64 Float64 Float64] Float64))
+  (defn empty! [s x y w wide]
+    (if (may? s) (do (nothing! s x y w "Nothing asked yet") NOTHING-HIGH)
+      (let [high (do (nothing! s x y w "No agent here") (lines! s (+ x LEFT) (+ y NOTHING-HIGH) wide Letters.TEXT SIZE Colour.SOFT &(why-not s) 8)) under (sum y NOTHING-HIGH high 10.0)]
+        (if (/= (Screen.of s agents) 0) (sum NOTHING-HIGH high 14.0)
+          (do (button! s AGENTS 0 0 (+ x (- LEFT 6.0)) under 28.0 "Let agents join" PLAIN) (sum NOTHING-HIGH high 48.0))))))
+  (sig draw! (Fn [(Ref Screen) Float64 Float64 Float64 Float64] Unit))
+  (defn draw! [s x y w h]
+    (let [p (sheet s) left (+ x LEFT) wide (- w (* 2.0 LEFT)) low (low-high s wide h) room (max 20.0 (- h low)) n (Array.length (Screen.talk s))
+          ; Who reads the end stays at the end when more comes.
+          at-end (>= (at-area s scroll AGENT) (- (most s AGENT) 2.0)) first (begin-area! s AGENT x y w room) at first]
+      (do (if (or (= n 0) (not (may? s))) (set! at (+ at (empty! s x first w wide)))
+            (do (for [i 0 n] (set! at (+ at (line! s i left at wide))))
+                (when (Screen.of s working)
+                  (do (say! p left (+ at 4.0) TEXT-HIGH Letters.TEXT SMALL Colour.SOFT &(text "Working" (let [dots (mod (cast Int (* (Screen.of s now) 2.0)) 4)] (cond (= dots 0) "" (= dots 1) "." (= dots 2) ".." "..."))))
+                      (set! at (+ at 28.0))))))
+          (end-area! s AGENT (+ x w) (+ 4.0 (- at first)))
+          (when (and at-end (> n 0)) (scroll-to! s AGENT (most s AGENT)))
+          (when (may? s) (field! s left (+ y room) wide h))))))

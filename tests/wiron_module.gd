@@ -1,16 +1,17 @@
 extends "res://tests/wiron_baan.gd"
-## Checks levels/wiron.tscn and the waves of rulesets/wiron.tscn, the defence of
+## Checks wereld/veldtochten/wiron/wiron.slarp and its waves, the defence of
 ## the harbour town: four roads to the church, a ship for each, 40 lights that
 ## go out one by one, stairs out of the water and up to the roofs, places for
 ## towers, veins one can walk to. Prints WIRON PASS or WIRON FAIL: why.
 ##
-##   --level=res://levels/wiron.tscn --with=geesten:res://modules/geesten/geesten.tscn
+##   --level=wiron --with=geesten:res://modules/geesten/geesten.tscn
 ##   --with=torens:res://modules/torens/torens.tscn --with=wiron:res://tests/wiron_module.gd
 ##
 ## With a "waves" service (the ruleset wiron itself) it plays the whole match
 ## instead, every spirit struck down on its way, up to the win:
 ##   --ruleset=wiron --with=wiron:res://tests/wiron_module.gd
 
+const Wereldboek = preload("res://modules/werkplaats/wereldboek.gd")
 const SQUARES: Array[Vector2] = [Vector2(5, -1), Vector2(12, 0), Vector2(-20, -35), Vector2(-18, 5), Vector2(16, 22), Vector2(18, 32), Vector2(16, -14), Vector2(-19, -46), Vector2(46, 12), Vector2(33, -1), Vector2(54, 18), Vector2(24, -28), Vector2(-18, 48), Vector2(16, 50)]
 ## In the water, at the places from which somebody must get out.
 const WATER: Array[Vector2] = [Vector2(-31, -42), Vector2(-31, -15), Vector2(-31, 9), Vector2(-12, 14), Vector2(-12, 22), Vector2(-45, 30), Vector2(-50, -20)]
@@ -150,7 +151,7 @@ func _check_lights() -> void:
 
 
 func _check_waves() -> void:
-	var rules: Node = (load("res://rulesets/wiron.tscn") as PackedScene).instantiate()
+	var rules := Wereldboek.build(Wereldboek.read("wiron"), "rules")
 	var waves: Array = rules.get_node("golven").waves
 	_expect(waves.size() == 8, "%d waves" % waves.size())
 	var opened := {}

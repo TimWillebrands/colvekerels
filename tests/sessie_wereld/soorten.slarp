@@ -1,0 +1,8 @@
+; A small list of kinds for tests/sessie_net.slarp.
+(kind map  group grond  help "A folder.")
+(kind heuvel  group grond  help "A hill."  node "Path3D"
+  (number radius  default 10.0  from 0.5  to 400.0  step 0.5  unit "m"  help "From its middle to its foot.")
+  (number height  default 2.0   from -10.0  to 60.0  step 0.1  unit "m"  help "Its top above the ground.")
+  (switch firm    default false  help "The bog does not hold who stands here."))
+(kind lantaarn  group licht  help "A lantern."
+  (number strength  default 5.5  from 0.0  to 20.0  step 0.1  help "How bright."))

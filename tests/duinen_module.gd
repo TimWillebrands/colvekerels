@@ -1,10 +1,10 @@
 extends "res://tests/wiron_baan.gd"
-## Checks levels/duinen.tscn, the attack on the camp in the dunes: the roads of
+## Checks wereld/veldtochten/wiron/duinen.slarp, the attack on the camp in the dunes: the roads of
 ## the three nests and of the heart, a way round to each of them that is not its
 ## road, ridges with a side to climb and a side to surf, veins far enough apart
 ## for a long shot, and flats for towers. Prints DUINEN PASS or DUINEN FAIL: why.
 ##
-##   --level=res://levels/duinen.tscn --with=geesten:res://modules/geesten/geesten.tscn
+##   --level=duinen --with=geesten:res://modules/geesten/geesten.tscn
 ##   --with=torens:res://modules/torens/torens.tscn --with=duinen:res://tests/duinen_module.gd
 
 const FLATS: Array[Vector2] = [Vector2(36, -14), Vector2(23, -8), Vector2(41, 21), Vector2(24, 22), Vector2(18, -40), Vector2(4, -12),

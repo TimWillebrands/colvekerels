@@ -1,0 +1,125 @@
+; Two texts of one file: which thing in the new one is which in the old one. So a file that
+; was changed outside, or replaced as a whole, keeps its ids; and what is different is known.
+(include "lezer.slarp")
+
+(defmodule Zelfde
+  (use Lezer)
+  (deftype Pair [old Int new Int])
+
+  (sig like (Fn [(Ref Sheet) Int (Ref Sheet) Int] Int))
+  ; How many keys of these have the same value.
+  (defn like [a i b j]
+    (let [t (thing b j) n 0]
+      (do (for [k @(Thing.keys t) @(Thing.keys-end t)]
+            (let [there (find-key a i &(key-name b k))] (when (>= there 0) (when (same &(key-value a there) &(key-value b k)) (set! n (+ n 1))))))
+          n)))
+  (sig whole (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn whole [s i] (part s @(Thing.from (thing s i)) @(Thing.to (thing s i))))
+
+  ; For each thing of `new` the id that it has in `old`, or -1. In turn: the same kind and
+  ; name; the same text; the same kind between the same neighbours; and the same text anywhere.
+  ; Of two with another name one key at least has to be the same.
+  (sig match-up (Fn [(Ref Sheet) (Ref Sheet)] (Array Int)))
+  (defn match-up [old new]
+    (let [found (Array.repeat (count new) -1) taken (Array.repeat (count old) false) work [(Pair.init -1 -1)]]
+      (do
+        (let [found &found taken &taken]
+          (while (> (Array.length &work) 0)
+            (let [pair @(Array.nth &work (- (Array.length &work) 1)) olds (parts old @(Pair.old &pair)) news (parts new @(Pair.new &pair))
+                  n (Array.length &olds) m (Array.length &news)
+                  places (Array.repeat m -1)                          ; which of olds each of news is
+                  names (the (Table.Table Int) (Table.new)) texts (the (Table.Table Int) (Table.new)) next (Array.repeat n -1)]
+              (do
+                (set! work (Array.slice &work 0 (- (Array.length &work) 1)))
+                (for [q 0 n]
+                  (let [a (- (- n 1) q) i @(Array.nth &olds a)]
+                    (if (has-name old i) (set! names (Table.set names &(str (kind-of old i) " " (name-of old i)) a))
+                      (let [text (whole old i)]
+                        (do (Array.aset! &next a (Maybe.or (Table.get &texts &text) -1)) (set! texts (Table.set texts &text a)))))))
+                (for [b 0 m]
+                  (let [j @(Array.nth &news b)]
+                    (if (has-name new j)
+                      (let [a (Maybe.or (Table.get &names &(str (kind-of new j) " " (name-of new j))) -1)]
+                        (when (>= a 0) (unless @(Array.nth taken @(Array.nth &olds a)) (do (Array.aset! &places b a) (Array.aset! taken @(Array.nth &olds a) true)))))
+                      (let [text (whole new j) a (Maybe.or (Table.get &texts &text) -1)]
+                        (when (>= a 0) (do (set! texts (Table.set texts &text @(Array.nth &next a))) (Array.aset! &places b a) (Array.aset! taken @(Array.nth &olds a) true)))))))
+                ; What is left between two neighbours that are known.
+                (let [after (Array.repeat m n) low -1]
+                  (do (for [q 1 m] (let [b (- (- m 1) q) p @(Array.nth &places (+ b 1))] (Array.aset! &after b (if (>= p 0) p @(Array.nth &after (+ b 1))))))
+                      (for [b 0 m]
+                        (let [p @(Array.nth &places b) j @(Array.nth &news b)]
+                          (if (>= p 0) (set! low p)
+                            (let [best -1 most -1 kind (kind-of new j)]
+                              (do (for [a (+ low 1) @(Array.nth &after b)]
+                                    (let [i @(Array.nth &olds a)]
+                                      (when (and (not @(Array.nth taken i)) (String.= &kind &(kind-of old i)))
+                                        (let [n (like old i new j)] (when (and (> n most) (or (> n 0) (not (and (has-name old i) (has-name new j))))) (do (set! best a) (set! most n)))))))
+                                  (when (>= best 0) (do (Array.aset! &places b best) (Array.aset! taken @(Array.nth &olds best) true) (set! low best))))))))))
+                (for [b 0 m]
+                  (when (>= @(Array.nth &places b) 0)
+                    (let [i @(Array.nth &olds @(Array.nth &places b)) j @(Array.nth &news b)]
+                      (do (Array.aset! found j i) (set! work (Array.push-back work (Pair.init i j)))))))))))
+        ; A thing that went to another place in the file as it was.
+        (let [texts (the (Table.Table Int) (Table.new)) j 0]
+          (do (for [i 0 (count old)] (unless @(Array.nth &taken i) (set! texts (Table.set texts &(whole old i) i))))
+              (when (> (Table.size &texts) 0)
+                (while (< j (count new))
+                  (let [i (if (>= @(Array.nth &found j) 0) -1 (Maybe.or (Table.get &texts &(whole new j)) -1)) long (- @(Thing.last (thing new j)) j) free (>= i 0)]
+                    (do (when free (for [k 0 long] (when (or @(Array.nth &taken (+ i k)) (>= @(Array.nth &found (+ j k)) 0)) (set! free false))))
+                        (when free (for [k 0 long] (do (Array.aset! &found (+ j k) (+ i k)) (Array.aset! &taken (+ i k) true))))
+                        (set! j (+ j (if free long 1)))))))))
+        (Array.map &found (fn [i] (if (< @i 0) -1 @(Thing.id (thing old @i))))))))
+
+  ; --- what is different -----------------------------------------------------
+
+  ; A thing and what of it is new: a key, or one of three that are no key: "*", it is new or
+  ; stands somewhere else; "( )", other things stand in it; "the name".
+  (deftype Touch [id Int key (Array Byte)])
+  (defn is-whole [t] (String.is (Touch.key t) "*"))
+  (defn is-parts [t] (String.is (Touch.key t) "( )"))
+  (defn is-name [t] (String.is (Touch.key t) "the name"))
+  (sig top-id (Fn [(Ref Sheet) Int] Int))
+  (defn top-id [s i] (let [up @(Thing.up (thing s i))] (if (< up 0) -1 @(Thing.id (thing s up)))))
+
+  ; Behind `all`: what `new` has that `old` has not.
+  (sig differences (Fn [(Array Touch) (Ref Sheet) (Ref Sheet)] (Array Touch)))
+  (defn differences [all0 old new]
+    (let [all all0 most 0]
+      (do
+        (foreach [t (Sheet.things old)] (set! most (Int.max most @(Thing.id t))))
+        (let [place (Array.repeat (+ most 1) -1)]
+          (do
+            (for [i 0 (count old)] (Array.aset! &place @(Thing.id (thing old i)) i))
+            (for [j 0 (count new)]
+              (let [id @(Thing.id (thing new j)) i (if (> id most) -1 @(Array.nth &place id)) add (fn [key] (Touch.init id (str key)))]
+               (do
+                (if (< i 0) (set! all (Array.push-back all (add "*")))
+                  ; The text is the same, so what is in it is the same.
+                  (unless (String.= &(head-text old i) &(head-text new j))
+                    (let [a (thing old i) b (thing new j)]
+                      (do (unless (String.= &(kind-of old i) &(kind-of new j)) (set! all (Array.push-back all (add "*"))))
+                          (unless (String.= &(name-of old i) &(name-of new j)) (set! all (Array.push-back all (add "the name"))))
+                          (for [k @(Thing.keys b) @(Thing.keys-end b)]
+                            (let [key (Array.nth (Sheet.keys new) k) name (key-name new k) there (find-key old i &name)]
+                              (unless (and (>= there 0) (let [o (Array.nth (Sheet.keys old) there)] (String.= &(part new @(Key.value key) @(Key.to key)) &(part old @(Key.value o) @(Key.to o)))))
+                                (set! all (Array.push-back all (Touch.init id name))))))
+                          (for [k @(Thing.keys a) @(Thing.keys-end a)]
+                            (let [name (key-name old k)] (when (< (find-key new j &name) 0) (set! all (Array.push-back all (Touch.init id name))))))
+                          (unless (same-numbers old i new j) (set! all (Array.push-back all (add "*"))))))))
+                (when (>= i 0)
+                  (do (when (/= (top-id old i) (top-id new j)) (set! all (Array.push-back all (add "*"))))
+                      (unless (same-parts old i new j) (set! all (Array.push-back all (add "( )")))))))))
+            all)))))
+  ; A thing without what is in it.
+  (sig head-text (Fn [(Ref Sheet) Int] (Array Byte)))
+  (defn head-text [s i] (part s @(Thing.from (thing s i)) @(Thing.head (thing s i))))
+  (sig same-numbers (Fn [(Ref Sheet) Int (Ref Sheet) Int] Bool))
+  (defn same-numbers [old i new j]
+    (let [of (fn [s i] (let [t (thing s i) all (str "")] (do (for [k @(Thing.pars t) @(Thing.pars-end t)] (let [p (Array.nth (Sheet.pars s) k)] (more! all (part s @(Key.from p) @(Key.end p)) " " (part s @(Key.value p) @(Key.to p)) " "))) all)))]
+      (String.= &(of old i) &(of new j))))
+  (sig same-parts (Fn [(Ref Sheet) Int (Ref Sheet) Int] Bool))
+  (defn same-parts [old i new j]
+    (let [k (+ i 1) l (+ j 1) k-end @(Thing.last (thing old i)) l-end @(Thing.last (thing new j)) good true]
+      (do (while (all good (< k k-end) (< l l-end))
+            (do (set! good (= @(Thing.id (thing old k)) @(Thing.id (thing new l)))) (set! k @(Thing.last (thing old k))) (set! l @(Thing.last (thing new l)))))
+          (all good (= k k-end) (= l l-end))))))

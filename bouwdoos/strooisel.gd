@@ -66,7 +66,7 @@ const BOUWVERBOD_GROUP := &"bouwverbod"
 		road_margin = value
 		_queue_rebuild()
 ## Metres to stay clear of water and its bank. Negative: never mind water.
-@export_range(-1.0, 20.0, 0.1) var water_margin := 0.3:
+@export_range(-2.0, 20.0, 0.1) var water_margin := 0.3:
 	set(value):
 		water_margin = value
 		_queue_rebuild()

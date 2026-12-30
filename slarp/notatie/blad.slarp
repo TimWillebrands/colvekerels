@@ -1,0 +1,67 @@
+; The sheet: which parts of a track play in a phrase, from which text, and the notes of a bar. The conductor
+; (modules/muziek/dirigent.gd and speelplan.gd) decides the same.
+(include "toon.slarp")
+(use Basis)
+
+(defmodule Blad
+  (private has-id)
+  ; What a phrase is in its act or, for the last two, in its track.
+  (deftype Role Flood Bridge Rest Cadence Pickup Won Lost)
+  (deftype Tide Always Flood Ebb)
+  ; A line has a text for each bar, and starts over when the phrase is longer. So have the chords.
+  (deftype Line [name (Array Byte) notes (Array (Array Byte))])
+  (deftype Phrase [id (Array Byte) role Role bars Int chords (Array (Array Byte)) lines (Array Line)])
+  ; line: "" for none. patterns: the calmest first, each with its bars apart by |; thresholds: where each next one takes over.
+  ; acts from 1, and phrases by id: empty for all.
+  (deftype Part [voice Toon.Voice line (Array Byte) patterns (Array (Array Byte)) thresholds (Array Float64)
+                 acts (Array Int) phrases (Array (Array Byte)) tide Tide])
+  ; Where a part has its notes: a line of the phrase, one of its own patterns, or nowhere.
+  (deftype Source Nowhere (Line [Int]) (Pattern [Int]))
+
+  (sig has-id (Fn [(Ref Part) (Ref Phrase)] Bool))
+  (defn has-id [p z] (String.is-in (Phrase.id z) (Part.phrases p)))
+  ; Does this part play in this phrase of act `act`, from 1?
+  (sig plays (Fn [(Ref Part) (Ref Phrase) Int] Bool))
+  (defn plays [p z act]
+    (let [named (has-id p z) here (or (= (Array.length (Part.acts p)) 0) (Array.any (Part.acts p) (fn [a] (= @a act))))
+          open (or named (= (Array.length (Part.phrases p)) 0))
+          ebb (match-ref (Part.tide p) (Tide.Ebb) true _ false) flood (match-ref (Part.tide p) (Tide.Flood) true _ false)]
+      (match-ref (Phrase.role z)
+        (Role.Won) named
+        (Role.Lost) named
+        (Role.Cadence) (and here named)
+        (Role.Pickup) (and here named)
+        (Role.Rest) (all here (not flood) open)
+        (Role.Flood) (all here (not ebb) open)
+        (Role.Bridge) (all here (not ebb) open))))
+
+  ; Where a part has its notes while what it listens to (force, madness, pressure or rest) stands at `value`.
+  (sig source (Fn [(Ref Part) (Ref Phrase) Float64] Source))
+  (defn source [p z value]
+    (let [line -1 pick 0 n (Array.length (Part.patterns p)) all (Phrase.lines z)]
+      (do (when (> (Array.length (Part.line p)) 0)
+            (for [i 0 (Array.length all)] (when (String.= (Line.name (Array.nth all i)) (Part.line p)) (set! line i))))
+          ; The game keeps both in 32 bits.
+          (foreach [t (Part.thresholds p)] (when (>= (cast Float32 value) (cast Float32 @t)) (set! pick (+ pick 1))))
+          (cond (>= line 0) (Source.Line line)
+                (= n 0) (Source.Nowhere)
+                (Source.Pattern (Int.min pick (- n 1)))))))
+
+  ; The notes of a part in a bar. bar: which text of the line, or which bar of the pattern, they stand in; the places of
+  ; the notes are in that text.
+  (deftype Page [source Source bar Int notes (Array Toon.Note)])
+  (sig page (Fn [(Ref Part) (Ref Phrase) (Ref Toon.Harmony) Int Int Float64] Page))
+  (defn page [p z h bar round value]
+    (let [from (source p z value) none (fn [] (Page.init (Source.Nowhere) 0 []))]
+      (match-ref &from
+        (Source.Nowhere) (none)
+        (Source.Line i)
+        (let [bars (Line.notes (Array.nth (Phrase.lines z) @i))]
+          (if (= (Array.length bars) 0) (none)
+            (let [now (Notatie.turn (Array.length bars) bar round) text (Array.nth bars @(Notatie.Turn.bar &now)) t (Notatie.read text 0 (Array.length text))]
+              (Page.init from @(Notatie.Turn.bar &now) (Toon.notes &t @(Notatie.Turn.round &now) (Part.voice p) h 0.0)))))
+        (Source.Pattern i)
+        (let [text (Array.nth (Part.patterns p) @i) n (Array.length &(Notatie.bars text))]
+          (if (= n 0) (none)
+            (let [now (Notatie.turn n bar round) t (Notatie.read-bar text @(Notatie.Turn.bar &now))]
+              (Page.init from @(Notatie.Turn.bar &now) (Toon.notes &t @(Notatie.Turn.round &now) (Part.voice p) h 0.0)))))))))

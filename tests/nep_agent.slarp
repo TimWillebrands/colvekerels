@@ -1,0 +1,42 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; Stands in for `claude` in tests/werkbank_agent.gd: it takes a question on a line and tells what the
+; real one told once (tests/werkplaats_gesprek.jsonl), or goes wrong in the way that the question asks for.
+; It does nothing in the document. How it was started goes to the file $NEP_AGENT.
+(include "std.slarp")
+(include "script.slarp")
+(include "unix.slarp")
+(include "json.slarp")
+(include "../tools/gedeeld.slarp")
+
+(defn tell [line] (let [all (Array.push-back @line \newline)] (do (write-bytes 1 (Array.unsafe-raw &all) (Array.length &all)) ())))
+(defn tells [content] (tell &(str "{\"type\":\"assistant\",\"message\":{\"content\":[" &content "]}}")))
+(defn gives [id words] (tell &(str "{\"type\":\"user\",\"message\":{\"content\":[{\"tool_use_id\":\"" (String.from-cstr id) "\",\"type\":\"tool_result\",\"content\":[{\"type\":\"text\",\"text\":" (Json.quote &words) "}]}]}}")))
+(defn says [words] (do (tells (str "{\"type\":\"text\",\"text\":" (Json.quote &(str words)) "}")) (tell &(str "{\"type\":\"result\",\"is_error\":false,\"result\":\"\"}"))))
+(defn begins [] (tell &(str "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"11111111-2222-4333-8444-555555555555\",\"mcp_servers\":[{\"name\":\"werkplaats\",\"status\":\"connected\"}]}")))
+
+(defn answer [question]
+  (cond (String.has question "waves") (foreach [line &(Array.slice &(String.lines &(read-text "tests/werkplaats_gesprek.jsonl")) 0 9)] (tell line))
+        (String.has question "set ")
+        (let [from (+ (String.find question &(str "set ") 0) 4) end (String.find question &(str " ") from)]
+          (do (begins) (tells (str "{\"type\":\"tool_use\",\"id\":\"a\",\"name\":\"mcp__werkplaats__change\",\"input\":{\"why\":\"Raised the hill to 3.5 m\"}}"))
+              (gives "a" (str "{\"ok\":true,\"set\":" (String.slice question from end) "}")) (says "The hill is higher now.")))
+        (String.has question "wait")
+        (do (begins) (tells (str "{\"type\":\"tool_use\",\"id\":\"b\",\"name\":\"mcp__werkplaats__change\",\"input\":{\"why\":\"Dug a very long ditch\"}}")) (run sleep 60) ())
+        (String.has question "break") (do (run sh -c "echo out of peat >&2") (exit 3) ())
+        (String.has question "log ") (do (begins) (says &(str "I read " (Array.length question) " bytes.")))
+        (String.has question "picture")
+        (do (begins) (tells (str "{\"type\":\"tool_use\",\"id\":\"c\",\"name\":\"mcp__werkplaats__picture\",\"input\":{}}")) (gives "c" (Array.repeat 3000000 \A)) (says "That is how it looks."))
+        (do (begins) (says "Done."))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) kept (str "") going true log (env "NEP_AGENT")]
+    (do (go-to [(Script.folder) "/.."])
+        (unless (String.is &log "") (write-text &log &(str (if (is-file &log) (read-text &log) (str)) (String.join &args " ") "\n")))
+        (while going
+          (let [part (Unix.read 0 65536)]
+            (if (= (Array.length &part) 0) (set! going false)
+              (do (set! kept (String.append kept &part))
+                  (while (String.has &kept "\n")
+                    (let [end (String.find &kept &(str "\n") 0) line (String.slice &kept 0 end)] (do (set! kept (String.slice &kept (+ end 1) (Array.length &kept))) (answer &line))))))))
+        0)))

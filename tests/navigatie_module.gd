@@ -3,7 +3,7 @@ extends "res://core/module.gd"
 ## them through the real "structures" service on a bog far above the level,
 ## then walks and climbs with a scripted kolver:
 ##
-##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=speelgoed \
+##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=res://tests/toetsbank.tscn \
 ##     --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=navigatie:res://tests/navigatie_module.gd
 ##
 ## Stairs: aimed at a deck's edge a trap joins it rising away from the deck

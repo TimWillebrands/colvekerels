@@ -6,7 +6,7 @@ extends Landvorm
 ## See `Landvorm` for how it meets the land around it.
 
 ## Metres from the middle to the foot.
-@export_range(1.0, 120.0, 0.5) var radius := 12.0:
+@export_range(1.0, 200.0, 0.5) var radius := 12.0:
 	set(value):
 		radius = value
 		_changed()
@@ -21,7 +21,7 @@ extends Landvorm
 		height = value
 		_changed()
 ## Metres from the middle that are level: the top of a terp.
-@export_range(0.0, 100.0, 0.5) var top := 0.0:
+@export_range(0.0, 200.0, 0.5) var top := 0.0:
 	set(value):
 		top = value
 		_changed()

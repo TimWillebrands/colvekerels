@@ -1,0 +1,249 @@
+(track springtij  title "Springtij"
+    note "Belle qui tiens ma vie, een liefdeslied uit de Orchésographie van Thoinot Arbeau. Het begint met één stem; drie andere vallen in, met een cister ertussen. In het tweede bedrijf komen er een gitaar en de trom van de pavane bij, in het derde een metalband. Het koor zingt er overheen."
+    seed 1589
+    instruments [koor cister sologitaar basgitaar tom bastrom snaartrom ride bekken china scheurgitaar_links scheurgitaar_rechts hakgitaar_links hakgitaar_rechts buisklokken]
+  (engine  delay_beats 0.75  delay_feedback 0.32  delay_mix 0.55  reverb_room_size 0.78)
+  (phrase "pavane"  chords ["i _ i V" "i bVII bIII _" "bIII _ IV bIII^1" "iv7^1 bVII bIII _"]
+    (line "alt"  notes ["5- _ 5- 5-" "5- 7- 7- _" "7- 7- #6- 7-" "1 7- 7- _"])
+    (line "bas"  notes ["1 _ 1 5-" "1 7- 3- _" "3- 3- 4- 5-" "6- 7- 3- _"])
+    (line "sopraan"  notes ["1 _ 1 #7-" "1 2 3 _" "3 5 4 3" "3 2 3 _"])
+    (line "tegenzang"  notes ["~ 5 _ 2" "3 4 5 _" "7 _ [#6 4] 5" "1 4 5 _"])
+    (line "tenor"  notes ["3- _ 3- 2-" "3- 4- 5- _" "5- 3- 1- 5-" "4- 4- 5- _"]))
+  (phrase "antwoord"  chords ["bIII _ bVII v" "i iv V _" "bIII _ IV i" "Vsus4 V I _"]
+    (line "alt"  notes ["7- _ 7- 7-" "5- 6- 5- _" "7- _ 4- 5-" "5- 5- #3- _"])
+    (line "bas"  notes ["3 _ 7- 5-" "1 4- 5- _" "3- _ 4- 1-" "5- 5- 1- _"])
+    (line "sopraan"  notes ["3 _ 2 2" "1 1 #7- _" "5- _ [#6- 7-] 1" "1 #7- 1 _"])
+    (line "tegenzang"  notes ["5 _ 4 5" "3 4 2 _" "~ [3 5] 4 3" "2 _ 1 _"])
+    (line "tenor"  notes ["5- _ 4- 5-" "3- 4- 2- _" "3- _ 1- 3-" "2- 2- 1- _"]))
+  (phrase "weerklank"  chords ["bIII _ bVII v" "i iv V _" "bIII _ IV i" "Vsus4 V i5 _"]
+    (line "alt"  notes ["3- _ 7- 7-" "5- 6- 5- _" "7- _ #6- 5-" "5- 5- 5- _"])
+    (line "bas"  notes ["3- _ 7- 5-" "1 4- 5- _" "3- _ 4- 1-" "5- 5- 1- _"])
+    (line "sopraan"  notes ["3 _ 2 2" "1 1 #7- _" "5- _ [#6- 7-] 1" "1 #7- 1 _"])
+    (line "tegenzang"  notes ["7 _ 4 5" "5 6 5 _" "[3 5] 7 [#6 7] 8" "8 #7 8 _"])
+    (line "tenor"  notes ["5- _ 4- 5-" "3- 4- 2- _" "3- _ 1- 3-" "2- 2- 1- _"]))
+  (act "De voorzang"  key "G"  mode mineur  tempo 68.0  tempo_rise 4.0  tempo_build 16.0  force_low 0.25  force_high 0.52
+      madness_high 0.16  madness_build 0.25  build_from 0.12
+    (phrase "roep"  chords ["i _ i V" "i bVII bIII _" "bIII _ IV bIII^1" "iv7^1 bVII bIII _"]
+      (line "alt"  notes ["~" "~" "7- 7- #6- 7-" "1 7- 7- _"])
+      (line "bas"  notes ["~" "1 7- 3- _" "3- 3- 4- 5-" "6- 7- 3- _"])
+      (line "sopraan"  notes ["1 _ 1 #7-" "1 2 3 _" "3 5 4 3" "3 2 3 _"])
+      (line "tegenzang"  notes ["~ 5 _ 2" "3 4 5 _" "7 _ [#6 4] 5" "1 4 5 _"])
+      (line "tenor"  notes ["~" "~" "~" "4- 4- 5- _"]))
+    (use  phrase pavane)
+    (use  phrase antwoord)
+    (use  phrase weerklank)
+    (phrase "deining"  role bridge  chords ["bIII" "iv7" "i^2" "Vsus4 V"]
+      (line "alt"  notes ["7-" "6-" "5-" "5-"])
+      (line "bas"  notes ["3-" "4-" "5-" "5-"])
+      (line "sopraan"  notes ["3 _ 2 3" "4 _ 3 _" "1 _ 1 _" "1 _ #7- _"])
+      (line "tegenzang"  notes ["~ ~ 5 _" "~ 4 _ 6" "5 _ 3 5" "2 _ [1 2] 5"])
+      (line "tenor"  notes ["5-" "4-" "3-" "2-"]))
+    (phrase "adem"  role rest  chords ["i" "V" "i bVII" "bIII"]  pressure_to 0.55
+      (line "bodem"  notes ["1" "5-" "1 7-" "3-"])
+      (line "zang"  notes ["1" "1 _ #7- _" "1 _ 2 _" "3 _ _ ~"]))
+    (phrase "onderstroom"  role rest  chords ["bIII" "IV i" "Vsus4 V" "i5"]  pressure_from 0.45
+      (line "bodem"  notes ["3-" "4- 1-" "5-" "1-"])
+      (line "zang"  notes ["5-" "[#6- 7-] 1 _ _" "1 #7-" "1 _ 5- ~"]))
+    (phrase "uitloop"  role cadence  bars 2  chords ["Vsus4 V" "i5"])
+    (phrase "aanloop"  role pickup  bars 2  chords ["iv7" "Vsus4 V"]))
+  (act "De lange deining"  key "G"  mode mineur  tempo 84.0  tempo_rise 4.0  tempo_build 20.0
+      order [pavane pavane antwoord weerklank]  force_low 0.45  force_high 0.75  madness_low 0.25  madness_high 0.41
+      madness_build 0.25  build_from 0.0
+    (use  phrase pavane)
+    (use  phrase antwoord)
+    (use  phrase weerklank)
+    (phrase "overslag"  role bridge  chords ["i" "bVI" "iv7" "Vsus4 V"]
+      (line "alt"  notes ["5-" "6-" "6-" "5-"])
+      (line "bas"  notes ["1-" "6-" "4-" "5-"])
+      (line "sopraan"  notes ["1 _ 1 2" "3 _ 3 _" "4 _ 3 _" "1 _ #7- _"])
+      (line "tegenzang"  notes ["5 _ 5 3" "6 3 [6 8] 6" "8 [6 4] 6 8" "[8 5] 8 [#7 5] #7"])
+      (line "tenor"  notes ["3-" "1-" "4-" "2-"]))
+    (phrase "adem"  role rest  chords ["i" "V" "i bVII" "bIII"]  pressure_to 0.55
+      (line "bodem"  notes ["1" "5-" "1 7-" "3-"])
+      (line "zang"  notes ["1" "1 _ #7- _" "1 _ 2 _" "3 _ _ ~"]))
+    (phrase "onderstroom"  role rest  chords ["bIII" "IV i" "Vsus4 V" "i5"]  pressure_from 0.45
+      (line "bodem"  notes ["3-" "4- 1-" "5-" "1-"])
+      (line "zang"  notes ["5-" "[#6- 7-] 1 _ _" "1 #7-" "1 _ 5- ~"]))
+    (phrase "uitloop"  role cadence  bars 2  chords ["Vsus4 V" "i5"])
+    (phrase "aanloop"  role pickup  bars 2  chords ["iv7" "Vsus4 V"]))
+  (act "De dijk breekt"  key "G"  mode mineur  tempo 104.0  tempo_rise 4.0  tempo_build 12.0
+      order [pavane pavane antwoord weerklank]  force_low 0.7  force_high 1.0  madness_low 0.5  madness_high 0.66
+      madness_build 0.34  build_from 0.0
+    (use  phrase pavane)
+    (use  phrase antwoord)
+    (use  phrase weerklank)
+    (phrase "adem"  role rest  chords ["i" "V" "i bVII" "bIII"]  pressure_to 0.55
+      (line "bodem"  notes ["1" "5-" "1 7-" "3-"])
+      (line "zang"  notes ["1" "1 _ #7- _" "1 _ 2 _" "3 _ _ ~"]))
+    (phrase "onderstroom"  role rest  chords ["bIII" "IV i" "Vsus4 V" "i5"]  pressure_from 0.45
+      (line "bodem"  notes ["3-" "4- 1-" "5-" "1-"])
+      (line "zang"  notes ["5-" "[#6- 7-] 1 _ _" "1 #7-" "1 _ 5- ~"]))
+    (phrase "uitloop"  role cadence  bars 2  chords ["Vsus4 V" "i5"])
+    (phrase "aanloop"  role pickup  bars 2  chords ["iv7" "Vsus4 V"]))
+  (phrase "gewonnen"  role won  chords ["bIII _ IV i" "Vsus4 V I _" "I" "I5"]
+    (line "zang"  notes ["5- _ [#6- 7-] 1" "1 #7- 1 _" "5" "1"]))
+  (phrase "verloren"  role lost  chords ["iv7" "Vsus4 V" "i" "i5"]
+    (line "zang"  notes ["3 _ 1 _" "1 #7-" "1" "5-"]))
+  (part "I sopraan"  instrument koor  line sopraan  velocity 0.82  length 0.99  acts [1]  tide vloed  axis waan)
+  (part "I alt"  instrument koor  line alt  velocity 0.54  length 0.99  acts [1]  tide vloed  axis waan)
+  (part "I tenor"  instrument koor  line tenor  velocity 0.54  length 0.99  acts [1]  tide vloed  axis waan)
+  (part "I bas"  instrument koor  line bas  octave 3  velocity 0.54  length 0.99  acts [1]  tide vloed  axis waan)
+  (part "I cister"  instrument cister  kind akkoord  patterns ["~ 3 ~ 2" "1 3 4 3 2 3 4 3"]  thresholds [0.29]  octave 3
+      velocity 0.48  length 1.35  acts [1]  tide vloed  axis waan  from 0.11  to 0.74  fade 0.13)
+  (part "I gitaar, tegenzang"  instrument sologitaar  line tegenzang  velocity 0.54  length 0.97  acts [1]  tide vloed  axis waan
+      from 0.19  fade 0.06)
+  (part "I eb, voorzang"  instrument koor  line zang  velocity 0.64  length 0.98  acts [1]  tide eb)
+  (part "I eb, bas"  instrument koor  line bodem  octave 3  velocity 0.38  length 1.0  acts [1]  tide eb)
+  (part "I uitloop"  instrument koor  patterns ["[1,5-,2-] [#7-,5-,2-] | [1,5-,1-]"]  velocity 0.55  length 1.0  acts [1]
+      phrases [uitloop])
+  (part "I aanloop"  instrument koor  patterns ["[3,6-,4-] [1,6-,4-] | [1,5-,2-] [#7-,5-,2-]"]  velocity 0.62  length 1.0  acts [1]
+      phrases [aanloop])
+  (part "I aanloop, snaren"  instrument cister  kind akkoord  patterns ["~ 3 ~ 2 | ~ 3 4 3"]  octave 3  velocity 0.4  acts [1]
+      phrases [aanloop]  axis waan  from 0.1  fade 0.12)
+  (part "II sopraan"  instrument koor  line sopraan  velocity 0.82  length 0.99  acts [2]  tide vloed  axis waan)
+  (part "II alt"  instrument koor  line alt  velocity 0.54  length 0.99  acts [2]  tide vloed  axis waan)
+  (part "II tenor"  instrument koor  line tenor  velocity 0.54  length 0.99  acts [2]  tide vloed  axis waan)
+  (part "II bas"  instrument koor  line bas  octave 3  velocity 0.54  length 0.99  acts [2]  tide vloed  axis waan)
+  (part "II cister"  instrument cister  kind akkoord  patterns ["~ 3 ~ 2" "1 3 4 3 2 3 4 3"]  thresholds [0.29]  octave 3
+      velocity 0.48  length 1.35  acts [2]  tide vloed  axis waan  from 0.11  to 0.74  fade 0.13)
+  (part "II gitaar, tegenzang"  instrument sologitaar  line tegenzang  velocity 0.54  length 0.97  acts [2]  tide vloed  axis waan
+      from 0.19  fade 0.06)
+  (part "II eb, voorzang"  instrument koor  line zang  velocity 0.64  length 0.98  acts [2]  tide eb)
+  (part "II eb, bas"  instrument koor  line bodem  octave 3  velocity 0.38  length 1.0  acts [2]  tide eb)
+  (part "II uitloop"  instrument koor  patterns ["[1,5-,2-] [#7-,5-,2-] | [1,5-,1-]"]  velocity 0.55  length 1.0  acts [2]
+      phrases [uitloop])
+  (part "II aanloop"  instrument koor  patterns ["[3,6-,4-] [1,6-,4-] | [1,5-,2-] [#7-,5-,2-]"]  velocity 0.62  length 1.0  acts [2]
+      phrases [aanloop])
+  (part "II trom van de pavane"  instrument tom  kind slag  patterns ["x _ o o x _ o o"]  note 43  velocity 0.32  acts [2]
+      tide vloed  axis waan  from 0.29  to 0.79  fade 0.13)
+  (part "II basgitaar"  instrument basgitaar  kind akkoord  patterns ["1 1 1 1" "1 _ 1 1 1 _ 1 1" "1! 1 1 1 1! 1 1 1"]
+      thresholds [0.52 0.76]  octave 1  velocity 0.38  velocity_rise 0.36  length 0.92  acts [2]  tide vloed  axis waan  from 0.32
+      fade 0.16)
+  (part "II bastrom"  instrument bastrom  kind slag
+      patterns ["x ~ ~ ~ x ~ ~ o" "X _ x x X _ x x" "X ~ x x x x x ~ X ~ x x x x x x" "X x x x X x x x X x x x X x x x"]
+      thresholds [0.54 0.74 0.91]  note 38  follow_key true  velocity 0.38  velocity_rise 0.36  acts [2]  tide vloed  axis waan
+      from 0.38  fade 0.14)
+  (part "II snaartrom"  instrument snaartrom  kind slag  patterns ["~ ~ x ~" "~ x ~ x" "~ ~ ~ ~ X ~ o ~ ~ ~ ~ o X ~ <~ x> o"]
+      thresholds [0.69 0.87]  velocity 0.4  velocity_rise 0.33  acts [2]  tide vloed  axis waan  from 0.41  fade 0.16)
+  (part "II ride"  instrument ride  kind slag  patterns ["x o x o" "X o x o X o x o"]  thresholds [0.64]  velocity 0.37
+      velocity_rise 0.22  acts [2]  tide vloed  axis waan  from 0.42  fade 0.18)
+  (part "II eb, boventoon"  instrument sologitaar  kind akkoord  patterns ["~ 3 | 3 ~ | ~ 3 | 3 ~"]  velocity 0.3  length 0.97
+      acts [2]  tide eb)
+  (part "II uitloop, gitaar"  instrument sologitaar  patterns ["5 _ 2 _ | 1"]  velocity 0.4  acts [2]  phrases [uitloop])
+  (part "II aanloop, gitaar"  instrument sologitaar  patterns ["~ 4 _ 6 | 5 _ 2 5"]  velocity 0.42  acts [2]  phrases [aanloop])
+  (part "II aanloop, trom"  instrument tom  kind slag  patterns ["x ~ ~ ~ | x _ o o x _ x x"]  note 43  velocity 0.38  acts [2]
+      phrases [aanloop])
+  (part "II scheurgitaar links"  instrument scheurgitaar_links  kind akkoord  patterns ["r ~ r ~" "r r r r" "r _ r r r _ r r"]
+      thresholds [0.56 0.82]  octave 2  velocity 0.25  velocity_rise 0.29  length 0.94  acts [2]  tide vloed  axis waan  from 0.43
+      fade 0.21)
+  (part "II hakgitaar links"  instrument hakgitaar_links  kind akkoord  patterns ["r! ~ r r r! ~ r r"]  octave 2  velocity 0.24
+      velocity_rise 0.23  length 0.54  acts [2]  tide vloed  axis druk  from 0.45  fade 0.38)
+  (part "II scheurgitaar rechts"  instrument scheurgitaar_rechts  kind akkoord  patterns ["r ~ r ~" "r r r r" "r _ r r r _ r r"]
+      thresholds [0.56 0.82]  octave 2  velocity 0.25  velocity_rise 0.29  length 0.94  acts [2]  tide vloed  axis waan  from 0.46
+      fade 0.21)
+  (part "II hakgitaar rechts"  instrument hakgitaar_rechts  kind akkoord  patterns ["r! ~ r r r! ~ r r"]  octave 2  velocity 0.24
+      velocity_rise 0.23  length 0.54  acts [2]  tide vloed  axis druk  from 0.45  fade 0.38)
+  (part "III sopraan"  instrument koor  line sopraan  velocity 0.82  length 0.99  acts [3]  tide vloed  axis waan)
+  (part "III alt"  instrument koor  line alt  velocity 0.54  length 0.99  acts [3]  tide vloed  axis waan)
+  (part "III tenor"  instrument koor  line tenor  velocity 0.54  length 0.99  acts [3]  tide vloed  axis waan)
+  (part "III bas"  instrument koor  line bas  octave 3  velocity 0.54  length 0.99  acts [3]  tide vloed  axis waan)
+  (part "III cister"  instrument cister  kind akkoord  patterns ["~ 3 ~ 2" "1 3 4 3 2 3 4 3"]  thresholds [0.29]  octave 3
+      velocity 0.48  length 1.35  acts [3]  tide vloed  axis waan  from 0.11  to 0.74  fade 0.13)
+  (part "III gitaar, tegenzang"  instrument sologitaar  line tegenzang  velocity 0.54  length 0.97  acts [3]  tide vloed  axis waan
+      from 0.19  fade 0.06)
+  (part "III eb, voorzang"  instrument koor  line zang  velocity 0.64  length 0.98  acts [3]  tide eb)
+  (part "III eb, bas"  instrument koor  line bodem  octave 3  velocity 0.38  length 1.0  acts [3]  tide eb)
+  (part "III uitloop"  instrument koor  patterns ["[1,5-,2-] [#7-,5-,2-] | [1,5-,1-]"]  velocity 0.55  length 1.0  acts [3]
+      phrases [uitloop])
+  (part "III aanloop"  instrument koor  patterns ["[3,6-,4-] [1,6-,4-] | [1,5-,2-] [#7-,5-,2-]"]  velocity 0.62  length 1.0
+      acts [3]  phrases [aanloop])
+  (part "III trom van de pavane"  instrument tom  kind slag  patterns ["x _ o o x _ o o"]  note 43  velocity 0.32  acts [3]
+      tide vloed  axis waan  from 0.29  to 0.79  fade 0.13)
+  (part "III basgitaar"  instrument basgitaar  kind akkoord  patterns ["1 1 1 1" "1 _ 1 1 1 _ 1 1" "1! 1 1 1 1! 1 1 1"]
+      thresholds [0.52 0.76]  octave 1  velocity 0.38  velocity_rise 0.36  length 0.92  acts [3]  tide vloed  axis waan  from 0.32
+      fade 0.16)
+  (part "III bastrom"  instrument bastrom  kind slag
+      patterns ["x ~ ~ ~ x ~ ~ o" "X _ x x X _ x x" "X ~ x x x x x ~ X ~ x x x x x x" "X x x x X x x x X x x x X x x x"]
+      thresholds [0.54 0.74 0.91]  note 38  follow_key true  velocity 0.38  velocity_rise 0.36  acts [3]  tide vloed  axis waan
+      from 0.38  fade 0.14)
+  (part "III snaartrom"  instrument snaartrom  kind slag  patterns ["~ ~ x ~" "~ x ~ x" "~ ~ ~ ~ X ~ o ~ ~ ~ ~ o X ~ <~ x> o"]
+      thresholds [0.69 0.87]  velocity 0.4  velocity_rise 0.33  acts [3]  tide vloed  axis waan  from 0.41  fade 0.16)
+  (part "III ride"  instrument ride  kind slag  patterns ["x o x o" "X o x o X o x o"]  thresholds [0.64]  velocity 0.37
+      velocity_rise 0.22  acts [3]  tide vloed  axis waan  from 0.42  fade 0.18)
+  (part "III eb, boventoon"  instrument sologitaar  kind akkoord  patterns ["~ 3 | 3 ~ | ~ 3 | 3 ~"]  velocity 0.3  length 0.97
+      acts [3]  tide eb)
+  (part "III uitloop, gitaar"  instrument sologitaar  patterns ["5 _ 2 _ | 1"]  velocity 0.4  acts [3]  phrases [uitloop])
+  (part "III aanloop, gitaar"  instrument sologitaar  patterns ["~ 4 _ 6 | 5 _ 2 5"]  velocity 0.42  acts [3]  phrases [aanloop])
+  (part "III aanloop, trom"  instrument tom  kind slag  patterns ["x ~ ~ ~ | x _ o o x _ x x"]  note 43  velocity 0.38  acts [3]
+      phrases [aanloop])
+  (part "III scheurgitaar links"  instrument scheurgitaar_links  kind akkoord  patterns ["r ~ r ~" "r r r r" "r _ r r r _ r r"]
+      thresholds [0.56 0.82]  octave 2  velocity 0.25  velocity_rise 0.29  length 0.94  acts [3]  tide vloed  axis waan  from 0.43
+      fade 0.21)
+  (part "III hakgitaar links"  instrument hakgitaar_links  kind akkoord
+      patterns ["r! ~ r r r! ~ r r" "r! ~ ~ r r ~ r r r! ~ ~ r r ~ r r" "r! r r r r! ~ r r r! r r r r! r ~ r"]
+      thresholds [0.75 0.88]  octave 2  velocity 0.29  velocity_rise 0.27  length 0.65  acts [3]  tide vloed  axis waan  from 0.55
+      fade 0.16)
+  (part "III scheurgitaar rechts"  instrument scheurgitaar_rechts  kind akkoord  patterns ["r ~ r ~" "r r r r" "r _ r r r _ r r"]
+      thresholds [0.56 0.82]  octave 2  velocity 0.25  velocity_rise 0.29  length 0.94  acts [3]  tide vloed  axis waan  from 0.46
+      fade 0.21)
+  (part "III hakgitaar rechts"  instrument hakgitaar_rechts  kind akkoord
+      patterns ["r! ~ r r r! ~ r r" "r! ~ ~ r r ~ r r r! ~ ~ r r ~ r r" "r! r r r r! ~ r r r! r r r r! r ~ r"]
+      thresholds [0.75 0.88]  octave 2  velocity 0.29  velocity_rise 0.27  length 0.65  acts [3]  tide vloed  axis waan  from 0.55
+      fade 0.16)
+  (part "III gitaar, tremolo"  instrument sologitaar
+      patterns ["1*4 1*4 1*4 #7-*4 | 1*4 2*4 3*4 3*4 | 3*4 5*4 4*4 3*4 | 3*4 2*4 3 _"]  transpose 12  velocity 0.31
+      velocity_rise 0.14  length 0.82  acts [3]  phrases [pavane]  axis waan  from 0.74  fade 0.2)
+  (part "III gitaar, omspeling"  instrument sologitaar
+      patterns ["3*4 3*4 2*4 2*4 | 1*4 1*4 #7-*4 #7-*4 | 5-*4 [#6- 7- 1 2] 3*4 1*4 | 1 #7- 1 _"]  transpose 12  velocity 0.35
+      length 0.85  acts [3]  phrases [antwoord]  axis waan  from 0.71  fade 0.21)
+  (part "III bekken"  instrument bekken  kind slag  patterns ["X ~ ~ ~ | ~ | ~ | ~ ~ x ~"]  velocity 0.55  acts [3]  tide vloed
+      axis waan  from 0.68  fade 0.2)
+  (part "III china"  instrument china  kind slag  patterns ["~ | ~ ~ ~ x | ~ | x ~ ~ x"]  velocity 0.51  acts [3]  tide vloed
+      axis waan  from 0.85  fade 0.14)
+  (part "III uitloop, bas"  instrument basgitaar  kind akkoord  patterns ["r r | r ~"]  octave 1  velocity 0.57  acts [3]
+      phrases [uitloop])
+  (part "III aanloop, bas"  instrument basgitaar  kind akkoord  patterns ["r r | r _ r r r _ r r"]  octave 1  velocity 0.49
+      acts [3]  phrases [aanloop])
+  (part "III aanloop, slag"  instrument bastrom  kind slag  patterns ["~ ~ x ~ | X _ x x X x x x"]  note 38  follow_key true
+      velocity 0.5  acts [3]  phrases [aanloop])
+  (part "slot, voorzang"  instrument koor  line zang  velocity 0.78  length 1.0  phrases [gewonnen verloren])
+  (part "slot, onderstemmen"  instrument koor  kind vlak  patterns ["x _ x x | x x x _ | x | x"]  octave 3  chord_notes 2
+      velocity 0.53  length 1.0  phrases [gewonnen verloren])
+  (part "slot, bas"  instrument basgitaar  kind akkoord  patterns ["r _ r r | r r r _ | r ~ | ~"]  octave 1  velocity 0.52
+      phrases [gewonnen verloren]  axis waan  from 0.32  fade 0.2)
+  (part "slot, gitaar"  instrument sologitaar  kind akkoord  patterns ["3 _ 3 3 | 3 _ 3 _ | 3 | ~"]  velocity 0.46
+      phrases [gewonnen verloren]  axis waan  from 0.19  fade 0.22)
+  (part "slot, laatste slag"  instrument bekken  kind slag  patterns ["x ~ ~ ~ | ~ | x ~ ~ ~ | ~"]  velocity 0.48
+      phrases [gewonnen verloren]  axis waan  from 0.63  fade 0.2)
+  (part "gewonnen, cister"  instrument cister  kind akkoord  patterns ["1 3 4 3 | 2 3 4 _ | 1 3 5 6 | 3 ~"]  octave 3  velocity 0.55
+      length 1.45  phrases [gewonnen])
+  (part "verloren, trom"  instrument tom  kind slag  patterns ["x _ o o x _ o o | x ~ x ~ | x ~ ~ ~ | ~"]  note 43  velocity 0.34
+      phrases [verloren])
+  (control  parameter "delay_beats"  low 0.75  high 0.75)
+  (control  parameter "reverb_mix"  from 0.12  to 0.95  low 0.43  high 0.21)
+  (control  instrument koor  parameter "attack"  to 0.9  low 0.18  high 0.055)
+  (control  instrument koor  parameter "release"  to 0.9  low 0.42  high 0.14)
+  (control  instrument koor  parameter "gain"  from 0.3  to 0.95  low 0.75  high 0.98)
+  (control  instrument cister  parameter "delay"  from 0.11  to 0.36  low 0.24  high 0.5)
+  (control  instrument sologitaar  parameter "gain"  from 0.19  to 0.79  low 0.32  high 0.78)
+  (control  instrument sologitaar  parameter "delay"  from 0.4  to 0.89  low 0.55  high 0.14)
+  (control  instrument sologitaar  parameter "attack"  from 0.3  to 0.72  low 0.23  high 0.003)
+  (control  instrument sologitaar  parameter "cutoff"  from 0.21  to 0.84  low 0.52  high 0.96)
+  (control  instrument sologitaar  parameter "release"  from 0.4  to 0.77  low 0.46  high 0.06)
+  (control  instrument basgitaar  parameter "drive"  from 0.4  to 0.93  low 0.1  high 0.64)
+  (control  instrument hakgitaar_links  parameter "gain"  from 0.39  to 0.52  low 0.12  high 0.9)
+  (control  instrument hakgitaar_rechts  parameter "gain"  from 0.39  to 0.52  low 0.12  high 0.9)
+  (control  parameter "reverb_mix"  axis rust  from 0.5  low 0.35  high 0.49  tide eb)
+  (control  instrument sologitaar  parameter "delay"  axis rust  from 0.5  low 0.35  high 0.55  tide eb)
+  (sting  id "vloed"  instrument tom  kind slag  pattern "x _ o o"  note 43  velocity 0.5)
+  (sting  id "eb"  instrument cister  kind akkoord  pattern "3 2 1 ~"  octave 3  velocity 0.45  length 2.0)
+  (sting  id "golf_klaar"  instrument cister  kind akkoord  pattern "[1 3] 4 ~ ~"  octave 3  velocity 0.53  length 2.0)
+  (sting  id "foutloos"  instrument cister  kind akkoord  pattern "[1 3 4] [6 5] 6 ~"  octave 3  velocity 0.6  length 2.0)
+  (sting  id "lek"  instrument tom  kind akkoord  pattern "3 1 ~ ~"  octave 2  velocity 0.65)
+  (sting  id "niveau"  instrument cister  kind akkoord  pattern "[1 2 3] 4 ~ ~"  velocity 0.58  length 2.0)
+  (sting  id "bouw"  instrument cister  kind akkoord  pattern "<1 3 2 4 3 5> ~ ~ ~"  velocity 0.52  length 2.0)
+  (sting  id "sloop"  instrument cister  kind akkoord  pattern "[3 2] 1 ~ ~"  octave 3  velocity 0.5)
+  (sting  id "oogst"  instrument cister  kind akkoord  pattern "<1 2 3 4 3 2> ~ ~ ~"  velocity 0.4  length 2.0)
+  (sting  id "kanjer"  instrument buisklokken  kind akkoord  pattern "[1 3] 4 ~ ~"  velocity 0.6  length 3.0)
+  (sting  id "nest"  instrument tom  kind slag  pattern "[x x] x ~ ~"  note 43  velocity 0.6)
+  (sting  id "nest"  instrument buisklokken  kind akkoord  pattern "~ r ~ ~"  octave 3  velocity 0.65  length 3.0))

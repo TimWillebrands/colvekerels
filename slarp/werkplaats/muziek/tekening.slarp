@@ -1,0 +1,370 @@
+; What the sheet looks like: from top to bottom the acts, the phrases of the act, the bars with
+; their chords, and a row for each part that plays. One part is open: there its notes have
+; room, and there they can be changed. The rest are folded to one line each. All of this lies
+; on dark water, which fills the window, so that the panels have something to float over. The
+; only glass of the sheet itself is the bar that plays, below.
+(include "staat.slarp")
+
+(defmodule Layout
+  (use Basis Sheet Score)
+  (def SIZE 16.0) (def SMALL 14.0) (def EDGE 10.0) (def CORNER 12.0)
+  (def LABEL 178.0)      ; the names of the parts
+  (def FOLDED 26.0)      ; a part of one line
+  (def LANE 9.0)         ; a semitone of the open part
+  (def TEXT-HIGH 28.0)   ; its text below
+  (def LEAST 170.0)      ; its least height, for what stands beside it
+  (def NARROW 64.0) (def WIDEST 900.0)
+  (def BUTTON 24.0) (def BAR-HIGH 46.0) (def PAD 8.0)
+  (def WHOLE 20000.0)    ; more than any window
+
+  (sig hot? (Fn [(Ref Score) Int Int Int] Bool))
+  (defn hot? [s what a b] (all (= (Score.of s hot) what) (= (Score.of s hot-a) a) (= (Score.of s hot-b) b)))
+  (sig held? (Fn [(Ref Score) Int Int] Bool))
+  (defn held? [s what a] (and (= (Score.of s grab) what) (= (Score.of s grab-a) a)))
+  ; How much something shines, from 0 to 1, and how much it is held.
+  (sig shine (Fn [(Ref Score) Int Int] Float64))
+  (defn shine [s what a] (Motion.glow! (Score.springs s) (Motion.key what a 0 0) (or (held? s what a) (and (hot? s what a 0) (= (Score.of s grab) NOTHING)))))
+  (sig grip (Fn [(Ref Score) Int Int] Float64))
+  (defn grip [s what a] (Motion.glow! (Score.springs s) (Motion.key what a 0 1) (held? s what a)))
+  ; A button of one word. Gives where the next can begin.
+  (sig button! (Fn [(Ref Score) Int Int Float64 Float64 (Ref (Array Byte)) Bool Int] Float64))
+  (defn button! [s what a x y word on colour]
+    (let [v (sheet s) w (+ 22.0 (width v Letters.TEXT SMALL word)) r (* 0.5 BUTTON)]
+      (do (if on (round! v x y w BUTTON r Colour.HELD 1.0) (round! v x y w BUTTON r Colour.INK 0.08))
+          (Look.light! v x y w BUTTON r (shine s what a) 0.0)
+          (say! v (+ x 11.0) y BUTTON Letters.TEXT SMALL (if on Colour.INK colour) word)
+          (spot! v what a 0 x y w BUTTON true)
+          (+ x (+ w 6.0)))))
+
+  ; --- the bar that plays ----------------------------------------------------
+
+  (sig slider! (Fn [(Ref Score) Int Float64 Float64 Float64 (Ref (Array Byte))] Float64))
+  (defn slider! [s i x y long name]
+    (let [v (sheet s) w (width v Letters.TEXT SMALL name) at (+ x (+ w 8.0))]
+      (do (say! v x y Look.BUTTON-HIGH Letters.TEXT SMALL Colour.SOFT name)
+          (Look.slider! v at y long Look.BUTTON-HIGH @(Array.nth (Score.numbers s) i) (shine s SLIDER i) (grip s SLIDER i))
+          (spot! v SLIDER i 0 at y long Look.BUTTON-HIGH false)
+          (+ at (+ long 16.0)))))
+  ; In the middle of `x` to `x + w`, with its underside at `floor`. The sliders take the room that is left.
+  (sig player! (Fn [(Ref Score) Float64 Float64 Float64] Unit))
+  (defn player! [s x w floor]
+    (let [v (sheet s) on (Score.of s playing) loop (Score.of s loop) names [(text "Progress") (text "Pressure") (text "Rest")] word (text (if on "Stop" "Play")) round-of (text "Loop") h Look.BUTTON-HIGH
+          play-wide (max (Look.button-wide v &(text "Play") Look.MAIN) (Look.button-wide v &(text "Stop") Look.MAIN)) loop-wide (Look.button-wide v &round-of Look.PLAIN)
+          words (Array.reduce &names 0.0 (fn [sum name] (+ sum (+ 24.0 (width v Letters.TEXT SMALL name))))) fixed (sum (* 2.0 PAD) play-wide loop-wide 24.0 words)
+          long (clamp (/ (- w fixed) 3.0) 44.0 110.0) wide (+ fixed (* 3.0 long)) left (+ x (* 0.5 (- w wide))) top (- floor (- BAR-HIGH PAD)) at (+ left PAD)]
+      (do (Look.pane! v left (- floor BAR-HIGH) wide BAR-HIGH) (spot! v PANE 0 0 left (- floor BAR-HIGH) wide BAR-HIGH false)
+          (Look.button! v at top play-wide h &word Look.MAIN (shine s PLAY 0) 0.0) (spot! v PLAY 0 0 at top play-wide h true)
+          (set! at (+ at (+ play-wide 8.0)))
+          (when loop (round! v at top loop-wide h (* 0.5 h) Colour.HELD 1.0))
+          (Look.button! v at top loop-wide h &round-of Look.QUIET (shine s LOOP 0) 0.0) (spot! v LOOP 0 0 at top loop-wide h true)
+          (set! at (+ at (+ loop-wide 16.0)))
+          (for [i 0 3] (set! at (slider! s i at top long (Array.nth &names i)))))))
+
+  ; --- on top ----------------------------------------------------------------
+
+  ; The acts, side by side in one track with a drop on the open one.
+  (sig acts! (Fn [(Ref Score) Float64 Float64 Float64] Unit))
+  (defn acts! [s x y w]
+    (let [v (sheet s) acts (Track.Track.acts (the-track s)) n (Array.length acts) most (/ w (cast Float64 (Int.max n 1))) h Look.BUTTON-HIGH at x from x to x
+          all-of (Array.map acts (fn [a] (min most (+ 30.0 (width v Letters.BOLD SIZE (Track.Act.name a)))))) long (Array.reduce &all-of 0.0 (fn [sum one] (+ sum @one)))]
+      (do (for [i 0 n] (do (when (= i (Score.of s act)) (do (set! from at) (set! to (+ at @(Array.nth &all-of i))))) (set! at (+ at @(Array.nth &all-of i)))))
+          (let [edge (fn [which end ahead] (+ x (Motion.edge! (Score.springs s) (Motion.key ACT 0 0 which) (- end x) ahead)))] (when (> n 0) (Look.track! v x y long h (edge 3 from false) (edge 4 to true))))
+          (set! at x)
+          (for [i 0 n]
+            (let [name (Track.Act.name (Array.nth acts i)) here (= i (Score.of s act)) wide @(Array.nth &all-of i) font (if here Letters.BOLD Letters.TEXT) used (min (- wide 20.0) (width v font SIZE name))]
+              (do (unless here (Look.light! v (+ at 3.0) (+ y 3.0) (- wide 6.0) (- h 6.0) (- (* 0.5 h) 3.0) (shine s ACT i) 0.0))
+                  (say-in! v (+ at (* 0.5 (- wide used))) y (+ used 1.0) h font SIZE (if here Colour.INK Colour.SOFT) name)
+                  (spot! v ACT i 0 at y wide h true)
+                  (set! at (+ at wide))))))))
+
+  ; The phrases as blocks, as wide as they are long: first those of the flood, then by what they
+  ; are, with that in front. Gives how high they are.
+  (sig verses! (Fn [(Ref Score) Float64 Float64 Float64] Float64))
+  (defn verses! [s x y w]
+    (let [v (sheet s) all-of (Track.Act.verses (the-act s)) at x line y was 0 role-at (fn [i] (Track.role-number (Blad.Phrase.role (Track.Verse.z (Array.nth all-of i)))))
+          sorted (the (Array Int) [])]
+      (do (for [r 0 7] (for [i 0 (Array.length all-of)] (when (= (role-at i) r) (set! sorted (Array.push-back sorted i)))))
+          (foreach [k &sorted]
+            (let [i @k z (Track.Verse.z (Array.nth all-of i)) role (Track.role-number (Blad.Phrase.role z)) name (Blad.Phrase.id z) here (= i (Score.of s verse)) word (text (Track.role-name role))
+                  lead (if (and (/= role was) (> role 0)) (+ 14.0 (width v Letters.TEXT SMALL &word)) 0.0)
+                  wide (max (+ 22.0 (width v Letters.TEXT SMALL name)) (* 7.0 (cast Float64 @(Blad.Phrase.bars z))))
+                  sounds (and (Score.of s playing) (and (= (Score.of s play-verse) @(Track.Verse.id (Array.nth all-of i))) (= (Score.of s play-act) @(Track.Act.id (the-act s)))))]
+              (do (when (and (> (+ at (+ lead wide)) (+ x w)) (> at x)) (do (set! at x) (set! line (+ line 28.0))))
+                  (when (> lead 0.0) (do (say! v (+ at 6.0) line 24.0 Letters.TEXT SMALL Colour.SOFT &word) (set! at (+ at lead))))
+                  (set! was role)
+                  (if here (round! v at line wide 24.0 CORNER Colour.HELD 1.0) (round! v at line wide 24.0 CORNER Colour.INK 0.08))
+                  (Look.light! v at line wide 24.0 CORNER (shine s VERSE i) 0.0)
+                  (say! v (+ at (* 0.5 (- wide (width v Letters.TEXT SMALL name)))) line 24.0 Letters.TEXT SMALL (if here Colour.INK Colour.SOFT) name)
+                  (when sounds (round! v (+ at 10.0) (+ line 20.0) (- wide 20.0) 2.0 1.0 Colour.GOLD 1.0))
+                  (spot! v VERSE i 0 at line wide 24.0 true)
+                  (set! at (+ at (+ wide 4.0))))))
+          (unless (Track.ending? (the-track s) (Score.of s act))
+            (let [word (text "+ Phrase") wide (+ 22.0 (width v Letters.TEXT SMALL &word))]
+              (do (when (> (+ at wide) (+ x w)) (do (set! at x) (set! line (+ line 28.0))))
+                  (button! s ADD-VERSE 0 at line &word false Colour.SOFT) ())))
+          (+ (- line y) 24.0))))
+
+  ; --- the bars --------------------------------------------------------------
+
+  (sig bar-x (Fn [(Ref Score) Float64] Float64))
+  (defn bar-x [s b] (+ (Score.of s left) (- (* b (Score.of s bar-wide)) (Score.of s sx))))
+  ; How wide a bar is now, and how far it can scroll.
+  (sig measure! (Fn [(Ref Score)] Unit))
+  (defn measure! [s]
+    (let [n (cast Float64 (Int.max (bars s) 1)) fit (max NARROW (/ (Score.of s room) n)) wide (if (> (Score.of s zoom) 0.0) (clamp (Score.of s zoom) (min fit NARROW) WIDEST) fit)]
+      (do (of! s bar-wide wide) (of! s sx (clamp (Score.of s sx) 0.0 (max 0.0 (- (* n wide) (Score.of s room))))))))
+  ; The finest step that still has room: a beat, or a half, a fourth or an eighth of it.
+  (sig steps (Fn [(Ref Score)] Int))
+  (defn steps [s]
+    (let [beats @(Track.Act.beats (the-act s)) beat (/ (Score.of s bar-wide) (cast Float64 beats)) n (cond (>= beat 96.0) 8 (>= beat 48.0) 4 (>= beat 24.0) 2 1)] (* beats n)))
+  (sig clip-bars! (Fn [(Ref Score) Float64 Float64] Unit))
+  (defn clip-bars! [s y h] (clip! (sheet s) (Score.of s left) y (Score.of s room) h))
+
+  ; A spot over the bars: only what of it is not scrolled away.
+  (sig bar-spot! (Fn [(Ref Score) Int Int Int Float64 Float64 Float64 Float64 Bool] Unit))
+  (defn bar-spot! [s what a b x y w h tab]
+    (let [from (max x (Score.of s left)) to (min (+ x w) (+ (Score.of s left) (Score.of s room)))] (when (> to from) (spot! (sheet s) what a b from y (- to from) h tab))))
+  ; Between these two, what a part draws stays in the bars, and in the pane.
+  (sig only-bars! (Fn [(Ref Score) Float64 Float64] Unit))
+  (defn only-bars! [s y h]
+    (let [from (max y (Score.of s top)) to (min (+ y h) (+ (Score.of s top) (Score.of s tall)))] (do (unclip! (sheet s)) (clip-bars! s from (max 0.0 (- to from))))))
+  (sig all-parts! (Fn [(Ref Score)] Unit))
+  (defn all-parts! [s]
+    (do (unclip! (sheet s)) (clip! (sheet s) (- (Score.of s left) (+ LABEL 6.0)) (Score.of s top) (+ (Score.of s room) (+ LABEL 12.0)) (Score.of s tall))))
+
+  ; What can be done with the chosen bars.
+  (sig phrase-line! (Fn [(Ref Score) Float64 Float64 Float64] Unit))
+  (defn phrase-line! [s x y w]
+    (let [v (sheet s) z (the-phrase s) from (Score.of s from) to (Score.of s to) n (bars s) role (Track.role-number (Blad.Phrase.role z))
+          name (Blad.Phrase.id z) at (+ x (+ 10.0 (width v Letters.BOLD SIZE name)))
+          words (cond (< from 0) (text n (if (= n 1) " bar" " bars")) (= from to) (text "Bar " (+ from 1) " of " n) (text "Bars " (+ from 1) " to " (+ to 1) " of " n))]
+      (do (say! v x y 24.0 Letters.BOLD SIZE Colour.LILY name)
+          (say! v at y 24.0 Letters.TEXT SMALL Colour.SOFT &words)
+          (set! at (+ at (+ 14.0 (width v Letters.TEXT SMALL &words))))
+          (when (> (Score.of s rounds) 1) (set! at (button! s ROUND 0 at y &(text "Round " (+ (mod (Score.of s round) (Score.of s rounds)) 1) " of " (Score.of s rounds)) false Colour.SKY)))
+          (when (>= from 0) (do (set! at (button! s ADD-BAR 0 at y &(text "Add bar") false Colour.SOFT)) (set! at (button! s DROP-BAR 0 at y &(text "Remove") false Colour.SOFT))))
+          (button! s LEAVE-NOTE 0 at y &(text "Leave a note") false Colour.SOFT) ())))
+
+  (sig typed! (Fn [(Ref Score) Float64 Float64 Float64 Float64] Unit))
+  (defn typed! [s x y w h]
+    (let [v (sheet s) t @(Array.nth (Score.typing s) 0) words (Typing.text &t) n (Array.length words) room (- w 24.0) at (+ x 12.0)
+caret (wide v Letters.TEXT SMALL words 0 @(Typing.caret &t)) shift (cond (> (- caret (Score.of s shift)) (- room 2.0)) (- caret (- room 2.0)) (< caret (Score.of s shift)) caret (Score.of s shift))
+          a (max 0.0 (- (wide v Letters.TEXT SMALL words 0 (Typing.first &t)) shift)) b (min room (- (wide v Letters.TEXT SMALL words 0 (Typing.last &t)) shift))
+          from (Letters.gap-at (Sheet.widths v) Letters.TEXT words 0 n (letters v SMALL shift)) to (Letters.fits (Sheet.widths v) Letters.TEXT words from n (letters v SMALL room))]
+      (do (of! s shift shift)
+          (round! v x y w h (* 0.5 h) Colour.DEEP 1.0) (box! v x y w h (* 0.5 h) Colour.KOI Colour.KOI 1.5 0.0)
+          (when (> b a) (round! v (+ at a) (+ y 3.0) (- b a) (- h 6.0) 4.0 Colour.HELD 1.0))
+          (write! v (+ at (- (wide v Letters.TEXT SMALL words 0 from) shift)) y h Letters.TEXT SMALL Colour.INK words from to false)
+          (when (= (mod (cast Int (* (Score.of s now) 2.0)) 2) 0) (round! v (+ at (- caret shift)) (+ y 4.0) 2.0 (- h 8.0) 1.0 Colour.KOI 1.0))
+          (spot! v (Score.of s field) (Score.of s field-bar) 0 x y w h false))))
+  ; The field that somebody types in, over the bar that it is about, with room for its words.
+  (sig field! (Fn [(Ref Score) Int Float64 Float64] Unit))
+  (defn field! [s what y h]
+    (when (and (> (Array.length (Score.typing s)) 0) (= (Score.of s field) what))
+      (let [room (Score.of s room) w (min room (max (Score.of s bar-wide) 360.0)) x (clamp (bar-x s (cast Float64 (Score.of s field-bar))) (Score.of s left) (- (+ (Score.of s left) room) w))] (typed! s x y w h))))
+
+  ; The numbers of the bars, and their chords.
+  (sig heads! (Fn [(Ref Score) Float64 Float64] Unit))
+  (defn heads! [s x y]
+    (let [v (sheet s) n (bars s) wide (Score.of s bar-wide) chords (Blad.Phrase.chords (the-phrase s)) many (Array.length chords)]
+      (do (say! v x (+ y 22.0) 24.0 Letters.TEXT SMALL Colour.SOFT &(text "Chords"))
+          (clip-bars! s y 48.0)
+          (for [b 0 n]
+            (let [at (bar-x s (cast Float64 b)) here (and (>= b (Score.of s from)) (<= b (Score.of s to)))]
+              (do (cond here (round! v at y (- wide 2.0) 20.0 8.0 Colour.HELD 1.0) (hot? s BAR b 0) (round! v at y (- wide 2.0) 20.0 8.0 Colour.INK 0.09) ())
+                  (say! v (+ at 6.0) y 20.0 Letters.TEXT SMALL (if here Colour.INK Colour.SOFT) &(text (+ b 1)))
+                  (when (hot? s CHORD b 0) (round! v at (+ y 22.0) (- wide 2.0) 24.0 8.0 Colour.INK 0.09))
+                  (when (> many 0)
+                    (do (say-in! v (+ at 6.0) (+ y 22.0) (- wide 10.0) 24.0 Letters.BOLD SMALL (if (< b many) Colour.SKY Colour.SOFT) (Array.nth chords (mod b many))) ()))
+                  (bar-spot! s BAR b 0 at y wide 20.0 false) (bar-spot! s CHORD b 0 at (+ y 22.0) wide 24.0 true))))
+          (unclip! v) (field! s CHORD (+ y 22.0) 24.0))))
+
+  ; --- a part ----------------------------------------------------------------
+
+  (sig hits? (Fn [(Ref Score) (Ref Score.Row)] Bool))
+  (defn hits? [s r] (match-ref (Toon.Voice.reads (Blad.Part.voice (Track.Player.p (player s @(Score.Row.player r))))) (Toon.Reads.Hit) true _ false))
+  ; The lowest and the highest pitch that the open part has room for.
+  (sig floor-of (Fn [(Ref Score) (Ref Score.Row)] Int))
+  (defn floor-of [s r] (cond (< @(Score.Row.high r) 0) (Int.max 0 (- (Int.min 120 (centre s r)) 7)) (hits? s r) (Int.max 0 (- @(Score.Row.low r) 2)) (Int.max 0 (- @(Score.Row.low r) 4))))
+  (sig centre (Fn [(Ref Score) (Ref Score.Row)] Int))
+  (defn centre [s r] (let [v (Blad.Part.voice (Track.Player.p (player s @(Score.Row.player r))))] (if (hits? s r) @(Toon.Voice.note v) (sum 12 (* 12 @(Toon.Voice.octave v)) @(Toon.Key.pitch (Track.Act.key (the-act s))) @(Toon.Voice.transpose v)))))
+  (sig lanes (Fn [(Ref Score) (Ref Score.Row)] Int))
+  (defn lanes [s r] (if (< @(Score.Row.high r) 0) 15 (Int.max (if (hits? s r) 6 14) (+ (- @(Score.Row.high r) (floor-of s r)) (if (hits? s r) 3 5)))))
+  (sig grid-high (Fn [(Ref Score) (Ref Score.Row)] Float64))
+  (defn grid-high [s r] (* LANE (cast Float64 (lanes s r))))
+  (sig row-high (Fn [(Ref Score) (Ref Score.Row)] Float64))
+  (defn row-high [s r] (if (= @(Track.Player.id (player s @(Score.Row.player r))) (Score.of s part)) (+ 6.0 (max LEAST (+ (grid-high s r) TEXT-HIGH))) FOLDED))
+  ; Where the top of a pitch is, in an open part whose notes begin at `y`.
+  (sig pitch-y (Fn [(Ref Score) (Ref Score.Row) Float64 Int] Float64))
+  (defn pitch-y [s r y midi] (+ y (* LANE (cast Float64 (- (- (+ (floor-of s r) (lanes s r)) 1) midi)))))
+  (sig pitch-at (Fn [(Ref Score) (Ref Score.Row) Float64 Float64] Int))
+  (defn pitch-at [s r y at] (- (- (+ (floor-of s r) (lanes s r)) 1) (cast Int (floor (/ (- at y) LANE)))))
+
+  ; A thin edge around the bars that an open note is about.
+  (sig edge! (Fn [(Ref Score) (Ref Mark) Float64 Float64] Unit))
+  (defn edge! [s m y h]
+    (let [n (bars s) from (Int.max 0 (- @(Mark.from m) 1)) to (Int.min n @(Mark.to m)) a (bar-x s (cast Float64 from)) b (bar-x s (cast Float64 to))]
+      (when (> to from) (box! (sheet s) (+ a 1.0) y (- (- b a) 3.0) h 6.0 Colour.PETAL Colour.PETAL 1.0 0.0))))
+  (sig about? (Fn [(Ref Score) (Ref Mark)] Bool))
+  (defn about? [s m]
+    (let [id @(Mark.id m)] (any (= id @(Track.Verse.id (the-verse s))) (= id @(Track.Track.id (the-track s))) (= id @(Track.Act.id (the-act s))) (Array.any (Track.Track.players (the-track s)) (fn [p] (= @(Track.Player.id p) id))))))
+  (sig edges! (Fn [(Ref Score) (Ref (Array Byte)) Float64 Float64] Unit))
+  (defn edges! [s name y h]
+    (foreach [m (Score.marks s)] (when (and (about? s m) (String.is-in name (Mark.parts m))) (do (only-bars! s y h) (edge! s m y h) (all-parts! s)))))
+
+  (sig bar-lines! (Fn [(Ref Score) Float64 Float64 Bool] Unit))
+  (defn bar-lines! [s y h fine]
+    (let [v (sheet s) n (if fine (steps s) 1) beats @(Track.Act.beats (the-act s))]
+      (for [b 0 (+ (bars s) 1)]
+        (for [k 0 (if (< b (bars s)) n 1)]
+          (let [x (bar-x s (+ (cast Float64 b) (/ (cast Float64 k) (cast Float64 n))))]
+            (when (and (>= x (Score.of s left)) (<= x (+ (Score.of s left) (Score.of s room))))
+              (fill! v x y 1.0 h Colour.WAVE (cond (= k 0) 1.0 (= (mod k (/ n beats)) 0) 0.7 0.35))))))))
+
+  ; A part of one line: its name, and the shape of what it plays.
+  (sig folded! (Fn [(Ref Score) Int (Ref Score.Row) Float64 Float64 Float64] Unit))
+  (defn folded! [s i r x y w]
+    (let [v (sheet s) q (player s @(Score.Row.player r)) id @(Track.Player.id q) quiet (quiet? s id) hot (any (hot? s PART i 0) (hot? s MUTE i 0) (hot? s SOLO i 0)) span (cast Float64 (Int.max 1 (- @(Score.Row.high r) @(Score.Row.low r))))
+          thick (if (hits? s r) 8.0 3.0) high (- FOLDED (+ 8.0 thick)) wide (Score.of s bar-wide) colour (cond quiet Colour.FAINT @(Score.Row.heard r) Colour.SOFT Colour.FAINT)
+          letter (fn [what at on word] (do (when (or on (hot? s what i 0)) (if on (round! v at (+ y 4.0) 18.0 18.0 9.0 Colour.HELD 1.0) (round! v at (+ y 4.0) 18.0 18.0 9.0 Colour.INK 0.12))) (say! v (+ at 4.0) (+ y 4.0) 18.0 Letters.TEXT SMALL (if on Colour.INK Colour.SOFT) &(text word)) (spot! v what i 0 at (+ y 4.0) 18.0 18.0 false)))]
+      (do (when (or hot (in? id (Score.marked s))) (if (in? id (Score.marked s)) (round! v (- x 6.0) (+ y 1.0) (- LABEL 2.0) (- FOLDED 2.0) CORNER Colour.HELD 0.85) (round! v (- x 6.0) (+ y 1.0) (- LABEL 2.0) (- FOLDED 2.0) CORNER Colour.INK 0.09)))
+          (fill! v (Score.of s left) (- (+ y FOLDED) 1.0) (Score.of s room) 1.0 Colour.WAVE 0.5)
+          (spot! v PART i 0 (- x 6.0) y (+ w 12.0) FOLDED true)
+          (say-in! v x y (- LABEL 56.0) FOLDED Letters.TEXT SMALL colour (Track.Player.name q))
+          (letter MUTE (+ x (- LABEL 52.0)) (in? id (Score.muted s)) "M") (letter SOLO (+ x (- LABEL 32.0)) (in? id (Score.solo s)) "S")
+          (when (seen? v y FOLDED)
+            (for [b 0 (Array.length (Score.Row.cells r))]
+              (foreach [n (Cell.boxes (Array.nth (Score.Row.cells r) b))]
+                (let [a (bar-x s (+ (cast Float64 b) @(Box.begin n))) z (bar-x s (+ (cast Float64 b) @(Box.end n))) from (max a (Score.of s left)) to (min (if (hits? s r) (+ a 3.0) (- z 1.0)) (+ (Score.of s left) (Score.of s room)))
+                      at (+ y (+ 4.0 (if (= @(Score.Row.high r) @(Score.Row.low r)) (* 0.5 high) (* high (/ (cast Float64 (- @(Score.Row.high r) @(Box.midi n))) span)))))]
+                  (when (> to from) (fill! v from at (max 1.0 (- to from)) thick (if @(Box.made n) Colour.SKY colour) (if (and @(Score.Row.heard r) (not quiet)) 0.9 0.35))))))))))
+
+  (sig chosen? (Fn [(Ref Score) Int (Ref Box)] Bool))
+  (defn chosen? [s b n] (all (= (Score.of s note-bar) b) (= (Score.of s note-place) @(Box.place n)) (= (Score.of s note-order) @(Box.order n))))
+  (sig note! (Fn [(Ref Score) (Ref Score.Row) Float64 Int (Ref Box) Int Float64] Unit))
+  (defn note! [s r y b n colour alpha]
+    (let [v (sheet s) a (bar-x s (+ (cast Float64 b) @(Box.begin n))) z (bar-x s (+ (cast Float64 b) @(Box.end n))) at (pitch-y s r y @(Box.midi n))]
+      (if (hits? s r) (round! v a at (min 7.0 (max 2.0 (- (- z a) 1.0))) (- LANE 1.0) 2.0 colour alpha)
+        (round! v a at (max 2.0 (- (- z a) 1.0)) (- LANE 1.0) 2.0 colour alpha))))
+
+  ; What the pointer holds, where it would come.
+  (sig held-box (Fn [(Ref Score) (Ref Score.Row) Float64] Box))
+  (defn held-box [s r y]
+    (let [n @(Array.nth (Score.held s) 0) wide (Score.of s bar-wide) step (/ 1.0 (cast Float64 (steps s))) by (* step (cast Float64 (rounded (/ (/ (- (Score.of s px) (Score.of s grab-x)) wide) step))))
+          up (- (pitch-at s r y (Score.of s py)) (pitch-at s r y (Score.of s grab-y))) long (- @(Box.end &n) @(Box.begin &n))]
+      (if (= (Score.of s grab) NOTE-END) (Box.set-end n (clamp (+ @(Box.end &n) by) (+ @(Box.begin &n) (min long step)) 1.0))
+        (if (= (Score.of s grab) GRID) (Box.set-end n (clamp (max @(Box.end &n) (+ @(Box.begin &n) (* step (ceil (/ (- (/ (- (Score.of s px) (bar-x s (cast Float64 (Score.of s grab-a)))) wide) @(Box.begin &n)) step))))) 0.0 1.0))
+          (let [begin (clamp (+ @(Box.begin &n) by) 0.0 (- 1.0 long))]
+            (Box.set-midi (Box.set-end (Box.set-begin n begin) (+ begin long)) (Int.max 0 (Int.min 127 (+ @(Box.midi &n) up)))))))))
+
+  ; The words of patterns, over the notes that they make.
+  (sig patterns! (Fn [(Ref Score) (Ref Score.Row) Float64 Int] Unit))
+  (defn patterns! [s r y b]
+    (let [v (sheet s) c (Array.nth (Score.Row.cells r) b) done (the (Array Int) [])]
+      (when (Array.any (Cell.boxes c) (fn [n] @(Box.made n)))
+        (let [p (place-of s r b)]
+          (foreach [n (Cell.boxes c)]
+            (when (and @(Box.made n) (not (in? @(Box.place n) &done)))
+              (let [place @(Box.place n) mine (Array.filter (Cell.boxes c) (fn [m] (= @(Box.place m) place))) from 1.0 to 0.0 high 0 t (Place.text &p) all-of (Notatie.read t 0 (Array.length t)) end @(Box.until n)]
+                (do (set! done (Array.push-back done place))
+                    (foreach [m &mine] (do (set! from (min from @(Box.begin m))) (set! to (max to @(Box.end m))) (set! high (Int.max high @(Box.midi m)))))
+                    (foreach [q (Notatie.Tree.steps &all-of)] (when (and (= @(Notatie.Step.from q) place) (Notatie.is-word q)) (set! end @(Notatie.Step.to q))))
+                    (let [a (bar-x s (+ (cast Float64 b) from)) z (bar-x s (+ (cast Float64 b) to)) at (- (pitch-y s r y high) 16.0)]
+                      (when (> (- z a) 20.0) (do (say-in! v a (max at y) (- z a) 15.0 Letters.TEXT SMALL Colour.SKY &(String.trim &(String.slice t place end))) ()))))))))))) 
+
+  (sig opened! (Fn [(Ref Score) Int (Ref Score.Row) Float64 Float64 Float64] Unit))
+  (defn opened! [s i r x y w]
+    (let [v (sheet s) q (player s @(Score.Row.player r)) id @(Track.Player.id q) high (row-high s r) grid (grid-high s r) quiet (quiet? s id) wide (Score.of s bar-wide) n (bars s) at (+ x 0.0) source @(Score.Row.source r)
+          line (if (= source 1) (text "Line " (Blad.Line.name (Array.nth (Blad.Phrase.lines (the-phrase s)) @(Score.Row.item r)))) (let [m (Array.length (Blad.Part.patterns (Track.Player.p q)))] (cond (= m 0) (text "Nothing to play here") (= m 1) (text "Its own pattern") (text "Its own pattern, " (+ @(Score.Row.item r) 1) " of " m))))]
+      (do (round! v (- x 6.0) y (+ w 12.0) (- high 4.0) CORNER Colour.SUNK 1.0)
+          (spot! v PART i 0 (- x 6.0) y LABEL (- high 4.0) true)
+          (say-in! v x (+ y 4.0) (- LABEL 16.0) 24.0 Letters.BOLD SIZE Colour.LILY (Track.Player.name q))
+          (say-in! v x (+ y 26.0) (- LABEL 16.0) 20.0 Letters.TEXT SMALL Colour.SOFT (Track.Player.instrument q))
+          (set! at (button! s MUTE i x (+ y 50.0) &(text "Mute") (in? id (Score.muted s)) Colour.SOFT))
+          (button! s SOLO i at (+ y 50.0) &(text "Solo") (in? id (Score.solo s)) Colour.SOFT)
+          (say-in! v x (+ y 80.0) (- LABEL 16.0) 20.0 Letters.TEXT SMALL (cond (/= source 1) Colour.SOFT (hot? s Score.LINE i 0) Colour.INK Colour.SKY) &line)
+          (when (= source 1) (spot! v Score.LINE i 0 x (+ y 80.0) (- LABEL 16.0) 20.0 true))
+          (if (/= source 1) (button! s WRITE-LINE i x (+ y 104.0) &(text "Write a line here") false Colour.LILY)
+            (button! s WRITE-OUT i x (+ y 104.0) &(text "Write bar out") false Colour.SOFT))
+          (unless @(Score.Row.heard r) (do (say-in! v x (+ y 132.0) (- LABEL 16.0) 20.0 Letters.TEXT SMALL Colour.GOLD &(text "Silent at this " (let [a @(Track.Player.axis q)] (cond (= a 3) "rest" (= a 1) "madness" (= a 2) "pressure" "force")))) ()))
+          (when (seen? v y high)
+            (do (only-bars! s y high)
+                (round! v (Score.of s left) (+ y 2.0) (Score.of s room) grid 8.0 Colour.DEEP 1.0)
+                ; The notes of the key, so that a pitch can be found.
+                (unless (hits? s r)
+                  (for [m (floor-of s r) (+ (floor-of s r) (lanes s r))]
+                    (when (= (Int.wrap (- m @(Toon.Key.pitch (Track.Act.key (the-act s)))) 12) 0) (fill! v (Score.of s left) (pitch-y s r (+ y 2.0) m) (Score.of s room) LANE Colour.WAVE 0.55))))
+                (spot! v GRID i 0 (Score.of s left) (+ y 2.0) (Score.of s room) grid false)
+                (bar-lines! s (+ y 2.0) grid true)
+                (for [b 0 n]
+                  (let [c (Array.nth (Score.Row.cells r) b) left (bar-x s (cast Float64 b)) right (+ left wide)]
+                    (when (and (> right (Score.of s left)) (< left (+ (Score.of s left) (Score.of s room))))
+                      (do (for [k 0 (Array.length (Cell.boxes c))]
+                            (let [m (Array.nth (Cell.boxes c) k) a (bar-x s (+ (cast Float64 b) @(Box.begin m))) z (bar-x s (+ (cast Float64 b) @(Box.end m))) top (pitch-y s r (+ y 2.0) @(Box.midi m)) long (- (- z a) 1.0)
+                                  held (all (> (Array.length (Score.held s)) 0) (Score.of s moved) (chosen? s b m)) hot (or (hot? s NOTE b k) (hot? s NOTE-END b k))]
+                              (do (note! s r (+ y 2.0) b m (cond (chosen? s b m) Colour.GOLD @(Box.made m) Colour.SKY hot Colour.INK Colour.SOFT) (cond held 0.3 quiet 0.4 1.0))
+                                  (bar-spot! s NOTE b k a (- top 1.0) (max 6.0 long) (+ LANE 1.0) false)
+                                  (when (> long 13.0) (do (bar-spot! s NOTE-END b k (- (+ a long) 6.0) (- top 1.0) 7.0 (+ LANE 1.0) false) (when (and hot (not @(Box.made m))) (fill! v (- (+ a long) 3.0) (+ top 1.0) 2.0 (- LANE 3.0) Colour.KOI 1.0)))))))
+                          (patterns! s r (+ y 2.0) b)))))
+                (when (and (> (Array.length (Score.held s)) 0) (or (Score.of s moved) (= (Score.of s grab) GRID))) (note! s r (+ y 2.0) (Score.of s grab-a) &(held-box s r (+ y 2.0)) Colour.GOLD 1.0))
+                (when (> source 0)
+                  (for [b 0 n]
+                    (let [left (bar-x s (cast Float64 b)) c (Array.nth (Score.Row.cells r) b) p (place-of s r b) again (/= @(Cell.bar c) b) at-y (+ y (+ grid 5.0))]
+                      (when (and (> (+ left wide) (Score.of s left)) (< left (+ (Score.of s left) (Score.of s room))))
+                        (do (when (hot? s TEXT b 0) (round! v left at-y (- wide 2.0) 22.0 11.0 Colour.INK 0.09))
+                            (say-in! v (+ left 6.0) at-y (- wide 12.0) 22.0 Letters.TEXT SMALL (if again Colour.FAINT Colour.INK) &(bar-text &p))
+                            (bar-spot! s TEXT b 0 left at-y wide 22.0 false))))))
+                (all-parts! s)))
+          (field! s TEXT (+ y (+ grid 5.0)) 22.0))))
+
+  ; --- all of it -------------------------------------------------------------
+
+  (sig parts! (Fn [(Ref Score) Float64 Float64 Float64 Float64] Unit))
+  (defn parts! [s x y w h]
+    (let [v (sheet s) at (- y (Score.of s sy)) n (Array.length (Score.rows s)) many (Array.length (Score.others s))]
+      (do (of! s top y) (of! s tall h)
+          ; What stands beside the bars may not be over them, so the names have the clip for themselves.
+          (clip! v (- x 6.0) y (+ w 12.0) h)
+          (for [i 0 n]
+            (let [r (Array.nth (Score.rows s) i) high (row-high s r) name (Track.Player.name (player s @(Score.Row.player r)))]
+              (do (if (= @(Track.Player.id (player s @(Score.Row.player r))) (Score.of s part)) (opened! s i r x at w) (folded! s i r x at w))
+                  (edges! s name (+ at 1.0) (- high (if (> high FOLDED) 6.0 3.0)))
+                  (set! at (+ at high)))))
+          (when (= n 0) (say! v x (+ at 6.0) 24.0 Letters.TEXT SMALL Colour.SOFT &(text "Nobody plays in this phrase yet.")))
+          (set! at (+ at (if (= n 0) 34.0 6.0)))
+          (let [next (button! s ADD-PART 0 x at &(text "+ Part") false Colour.SOFT)]
+            (when (> many 0) (do (button! s OTHERS 0 next at &(text many (if (= many 1) " part does" " parts do") " not play here") (Score.of s others-open) Colour.SOFT) ())))
+          (set! at (+ at 30.0))
+          (when (Score.of s others-open)
+            (let [wide 200.0 across (Int.max 1 (cast Int (/ w wide)))]
+              (do (for [k 0 many]
+                    (let [q (player s @(Array.nth (Score.others s) k)) left (+ x (* wide (cast Float64 (mod k across)))) line (+ at (* 24.0 (cast Float64 (/ k across))))]
+                      (do (when (hot? s OTHER k 0) (round! v (- left 6.0) line (- wide 4.0) 24.0 CORNER Colour.INK 0.09))
+                          (say-in! v left line (- wide 16.0) 24.0 Letters.TEXT SMALL Colour.SOFT (Track.Player.name q)) (spot! v OTHER k 0 (- left 6.0) line (- wide 4.0) 24.0 true))))
+                  (set! at (+ at (* 24.0 (cast Float64 (/ (+ many (- across 1)) across))))))))
+          (unclip! v)
+          ; The last part can come out from under the bar that plays.
+          (of! s bottom (max 0.0 (- (sum at (Score.of s sy) BAR-HIGH 10.0) (+ y h))))
+          (when (> (Score.of s bottom) 0.5)
+            (Look.scroll-bar! v (+ x (+ w 10.0)) y h (+ h (Score.of s bottom)) (Score.of s sy) 0.0)))))
+
+  (sig lay-out! (Fn [(Ref Score)] Unit))
+  (defn lay-out! [s]
+    (let [v (sheet s) x (+ (Score.of s x) EDGE) w (- (Score.of s w) (* 2.0 EDGE)) y (Score.of s y) floor (+ y (Score.of s h))]
+      (do (rows! s) (begin! v (Score.of s scale)) (Motion.begin! (Score.springs s))
+          (fill! v 0.0 0.0 WHOLE WHOLE Colour.WATER 1.0) (waves! v 0.0 0.0 WHOLE WHOLE Colour.WAVE 0.35)
+          (spot! v PANE 0 0 (Score.of s x) y (Score.of s w) (Score.of s h) false)
+          (of! s left (+ x LABEL)) (of! s room (max 40.0 (- w LABEL)))
+          (acts! s x y w)
+          (when (any? s)
+            (let [high (verses! s x (+ y 40.0) w) at (+ y (+ 52.0 high)) head (+ at 32.0)]
+              (do (measure! s)
+                  (phrase-line! s x at w)
+                  (heads! s x head)
+                  (clip-bars! s head 48.0) (foreach [m (Score.marks s)] (when (and (about? s m) (= (Array.length (Mark.parts m)) 0)) (edge! s m (+ head 1.0) 46.0))) (unclip! v)
+                  (of! s sy (clamp (Score.of s sy) 0.0 (max 0.0 (Score.of s bottom))))
+                  (parts! s x (+ head 52.0) w (max 40.0 (- floor (+ head 52.0)))))))
+          (player! s x w floor))))
+  ; The list to draw is about what is so now.
+  (sig fresh! (Fn [(Ref Score)] Unit))
+  (defn fresh! [s] (when (Score.of s dirty) (do (of! s dirty false) (lay-out! s) (let [was (Score.of s sy)] (do (of! s sy (clamp was 0.0 (Score.of s bottom))) (when (/= was (Score.of s sy)) (lay-out! s))))))))

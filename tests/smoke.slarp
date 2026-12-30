@@ -12,7 +12,7 @@
 (defn main [argc argv]
   (let [net (Net.begin argc argv) with (str "--with=smoke:res://tests/smoke_module.gd")]
     (Net.test &net
-      &[(host "striker@120,late@striker" --ruleset=speelgoed --level=res://tests/smoke_baan.tscn &with --smoke-reports=2 --quit-after=110)
+      &[(host "striker@120,late@striker" --ruleset=res://tests/toetsbank.tscn &with --smoke-reports=2 --quit-after=110)
         (join "striker" &with --smoke=striker --quit-after=90)
         (join "late" &with --smoke=late --quit-after=15)]
       "^\\[smoke\\]|^SMOKE")))

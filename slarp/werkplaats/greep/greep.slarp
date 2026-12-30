@@ -1,0 +1,379 @@
+; The handles of the workshop: where they are, which one a ray meets, and what the
+; things become while somebody pulls one. Numbers in and out, metres, Y up. A ray is
+; an eye and a direction of length 1. modules/werkplaats/wereld.gd is the shell: it
+; tells what is chosen, passes the rays on, and writes in the document what this gives.
+;
+; A transform is a row of twelve: where the axes x, y and z point, and the origin.
+; Nothing here moves by a ray that has no answer, such as one that runs along the plane
+; it should meet or away from it: then all stays as the last ray left it.
+(include "../../basis.slarp")
+
+(defmodule Greep
+  (use Basis)
+  (private of of! n-of row-at)
+
+  ; What can be pulled:
+  ;   GROUND   over the ground, or up and down
+  ;   AXIS     along the axis x, y or z of the world
+  ;   TURN     around one of them
+  ;   SCALE    along an axis of the first thing itself
+  ;   EVEN     all three sizes at once. Of many it is the only one: they grow around their
+  ;            middle and keep their shape, however each is turned
+  ;   POINT    a point of the line, as GROUND
+  ;   BETWEEN  a new point, halfway after this one
+  ;   NUMBER   a number of the kind that has a size in the world
+  (defn kinds [] "(GROUND AXIS TURN SCALE EVEN POINT BETWEEN NUMBER)")
+  (def GROUND 0) (def AXIS 1) (def TURN 2) (def SCALE 3) (def EVEN 4) (def POINT 5) (def BETWEEN 6) (def NUMBER 7)
+  ; The modes: what of all this shows.
+  (def MOVING 0) (def TURNING 1) (def SCALING 2)
+
+  ; Past this a hit with the ground is a slip of the hand near the horizon.
+  (def FAR 600.0)
+  (def SMALLEST 0.05)
+
+  (deftype Xf [x Vec y Vec z Vec at Vec])
+  (sig vec-from (Fn [(Ptr Float64)] Vec))
+  (defn vec-from [p] (vec (Pointer.get p 0) (Pointer.get p 1) (Pointer.get p 2)))
+  (sig xf-from (Fn [(Ptr Float64)] Xf))
+  (defn xf-from [p] (Xf.init (vec-from p) (vec-from (Pointer.add p 3)) (vec-from (Pointer.add p 6)) (vec-from (Pointer.add p 9))))
+  (sig say-xf! (Fn [(Ptr Numbers.List) (Ref Xf)] Unit))
+  (defn say-xf! [l a] (do (say-vec! l (Xf.x a)) (say-vec! l (Xf.y a)) (say-vec! l (Xf.z a)) (say-vec! l (Xf.at a))))
+  (sig aligned (Fn [(Ref Xf) (Ref Vec)] Vec))
+  (defn aligned [a v]
+    (let [x (times (Xf.x a) @(Vec.x v)) y (times (Xf.y a) @(Vec.y v)) z (times (Xf.z a) @(Vec.z v)) xy (plus &x &y)] (plus &xy &z)))
+  (sig placed (Fn [(Ref Xf) (Ref Vec)] Vec))
+  (defn placed [a p] (plus (Xf.at a) &(aligned a p)))
+  ; The direction that `aligned` takes to v. A flat parent has none: then v itself.
+  (sig unaligned (Fn [(Ref Xf) (Ref Vec)] Vec))
+  (defn unaligned [a v]
+    (let [x (cross (Xf.y a) (Xf.z a)) y (cross (Xf.z a) (Xf.x a)) z (cross (Xf.x a) (Xf.y a)) size (dot (Xf.x a) &x)]
+      (if (< (abs size) 0.000000001) @v (vec (/ (dot &x v) size) (/ (dot &y v) size) (/ (dot &z v) size)))))
+  (sig unplaced (Fn [(Ref Xf) (Ref Vec)] Vec))
+  (defn unplaced [a p] (let [d (minus p (Xf.at a))] (unaligned a &d)))
+  ; To the nearest multiple of `step`; as it is without one.
+  (sig snapped (Fn [Float64 Float64] Float64))
+  (defn snapped [x step] (if (<= step 0.0) x (* step (floor (+ (/ x step) 0.5)))))
+  (sig axis-of (Fn [Int] Vec))
+  (defn axis-of [a] (vec (if (= a 0) 1.0 0.0) (if (= a 1) 1.0 0.0) (if (= a 2) 1.0 0.0)))
+
+  ; A thing that is chosen: what it stands in, where it stands in there, and its heart:
+  ; where one sees it, in the world. The first one is the one that snaps.
+  (deftype Thing [in Xf own Xf heart Vec])
+  (list-of Things Thing)
+  (def THING-WIDTH 27)
+  ; A number with a size: its foot in the world and which way it grows, how much of it
+  ; goes in a metre, what it is, and what it may be.
+  (defrow Size x y z dx dy dz per value low high step)
+  (list-of Sizes Size)
+  ; `at` is the knob, or the middle of a ring. `way` is where an arrow points or a ring
+  ; faces, and `long` how long it is, or the radius.
+  (deftype Handle [kind Int index Int at Vec way Vec long Float64])
+  (list-of Handles Handle)
+
+  ; `held` is the handle in somebody's hand, or -1 as its kind. `from` is what it was
+  ; about when they took it, and `off` how far beside it they took it, along the way it goes.
+  (deftype Hand [kind Int index Int from Vec off Vec now Vec first Float64 last Float64 by Float64])
+
+  (deftype Bench [mode Int step Float64 degrees Float64 share Float64 eye Vec size Float64
+    things (Ptr Things.List) line Xf points (Ptr Numbers.List) sizes (Ptr Sizes.List) handles (Ptr Handles.List) out (Ptr Numbers.List)
+    hand Hand stroke (Ptr Numbers.List)])
+  (defmacro of [w f] `@(%(Symbol.concat 'Bench. f) %w))
+  (defmacro of! [w f x] `(%(Symbol.concat 'Bench.set- f '!) %w %x))
+
+  (sig still (Fn [] Xf))
+  (defn still [] (Xf.init (axis-of 0) (axis-of 1) (axis-of 2) (origin)))
+  (sig empty-hand (Fn [] Hand))
+  (defn empty-hand [] (Hand.init -1 0 (origin) (origin) (origin) 0.0 0.0 0.0))
+  (sig create (Fn [] (Ptr Bench)))
+  (defn create []
+    (let [p (buffer Bench 1)]
+      (do (Pointer.set! p 0 (Bench.init MOVING 0.25 15.0 0.1 (origin) 0.12 (Things.make 8) (still) (Numbers.make 32) (Sizes.make 8) (Handles.make 32) (Numbers.make 64)
+                              (empty-hand) (Numbers.make 256)))
+          p)))
+  (sig destroy (Fn [(Ptr Bench)] Unit))
+  (defn destroy [p]
+    (let [b (Pointer.get p 0) w &b]
+      (do (Things.free (of w things)) (Numbers.free (of w points)) (Sizes.free (of w sizes)) (Handles.free (of w handles)) (Numbers.free (of w out)) (Numbers.free (of w stroke))
+          (release p))))
+
+  ; --- what is told ----------------------------------------------------------
+
+  ; Metres, degrees, and a share of the size: what is pulled goes to multiples of these.
+  (sig set-steps! (Fn [(Ref Bench) Float64 Float64 Float64] Unit))
+  (defn set-steps! [w metres degrees share] (do (of! w step metres) (of! w degrees degrees) (of! w share share)))
+  (sig set-mode! (Fn [(Ref Bench) Int] Unit))
+  (defn set-mode! [w mode] (of! w mode mode))
+  ; Where one looks from, and how long an arrow is for each metre from there.
+  (sig look-from! (Fn [(Ref Bench) Float64 Float64 Float64 Float64] Unit))
+  (defn look-from! [w x y z size] (do (of! w eye (vec x y z)) (of! w size size)))
+  ; What is chosen, a row for each: in what (12), where in there (12), its heart (3).
+  ; It has no line and no sizes until they are told.
+  (sig choose! (Fn [(Ref Bench) (Ptr Float64) Int] Bool))
+  (defn choose! [w rows n]
+    (if (/= (mod n THING-WIDTH) 0) false
+      (do (Things.clear! (of w things)) (Numbers.clear! (of w points)) (Sizes.clear! (of w sizes)) (of! w hand (empty-hand))
+          (for [k 0 (/ n THING-WIDTH)]
+            (let [p (Pointer.add rows (* k THING-WIDTH))] (Things.push! (of w things) (Thing.init (xf-from p) (xf-from (Pointer.add p 12)) (vec-from (Pointer.add p 24))))))
+          true)))
+  ; The points of the line of the first thing, and where that thing stands in the world.
+  (sig set-line! (Fn [(Ref Bench) (Ptr Float64) Int (Ptr Float64) Int] Bool))
+  (defn set-line! [w place m points n]
+    (if (or (/= m 12) (/= (mod n 3) 0)) false
+      (do (of! w line (xf-from place)) (Numbers.clear! (of w points)) (say-row! (of w points) points n) true)))
+  (defn size-names [] (Size.names))
+  (sig add-size! (Fn [(Ref Bench) (Ptr Float64) Int] Bool))
+  (defn add-size! [w row n] (if (or (/= n (Size.field-count)) (= (Pointer.get row 6) 0.0)) false (do (Sizes.push! (of w sizes) (Size.read row)) true)))
+
+  ; --- where the handles are -------------------------------------------------
+
+  (sig n-of (Fn [(Ref Bench)] Int))
+  (defn n-of [w] (Things.length (of w things)))
+  ; The middle of the hearts.
+  (sig pivot (Fn [(Ref Bench)] Vec))
+  (defn pivot [w]
+    (let [n (n-of w) all (origin)]
+      (do (for [k 0 n] (let [t (Things.at (of w things) k)] (set! all (plus &all (Thing.heart &t))))) (times &all (/ 1.0 (cast Float64 (Int.max n 1)))))))
+  (sig row-at (Fn [(Ref Bench) Int] Vec))
+  (defn row-at [w k] (vec-from (Pointer.add (Numbers.data (of w points)) (* k 3))))
+  (sig point-count (Fn [(Ref Bench)] Int))
+  (defn point-count [w] (/ (Numbers.length (of w points)) 3))
+  (sig point-place (Fn [(Ref Bench) Int] Vec))
+  (defn point-place [w k] (placed &(of w line) &(row-at w k)))
+  ; Which way the axis of the first thing points.
+  (sig own-axis (Fn [(Ref Bench) Int] Vec))
+  (defn own-axis [w a]
+    (let [t (Things.at (of w things) 0) own (Thing.own &t) v (cond (= a 0) @(Xf.x own) (= a 1) @(Xf.y own) @(Xf.z own)) up (axis-of a)] (unit &(aligned (Thing.in &t) &v) &up)))
+  ; Up and to the right, as seen from the eye.
+  (sig corner (Fn [(Ref Bench) (Ref Vec)] Vec))
+  (defn corner [w at]
+    (let [away (minus at &(of w eye)) up (axis-of 1) x (axis-of 0) right (unit &(cross &away &up) &x)] (heading &(plus &right &up))))
+  (sig knob (Fn [(Ref Size) Float64] Vec))
+  (defn knob [s value] (let [foot (vec @(Size.x s) @(Size.y s) @(Size.z s)) way (vec @(Size.dx s) @(Size.dy s) @(Size.dz s))] (plus &foot &(times &way (/ value @(Size.per s))))))
+  (sig way-of (Fn [(Ref Size)] Vec))
+  (defn way-of [s] (vec @(Size.dx s) @(Size.dy s) @(Size.dz s)))
+
+  (sig add! (Fn [(Ref Bench) Int Int (Ref Vec) (Ref Vec) Float64] Unit))
+  (defn add! [w kind index at way long] (Handles.push! (of w handles) (Handle.init kind index @at @way long)))
+  ; Works out the handles from what was told, and gives how many there are.
+  (sig lay-out! (Fn [(Ref Bench)] Int))
+  (defn lay-out! [w]
+    (let [l (of w handles) at (pivot w) long (* (of w size) (sqrt (distance-squared &at &(of w eye)))) mode (of w mode) up (axis-of 1)]
+      (do (Handles.clear! l)
+          (when (> (n-of w) 0)
+            (cond
+              (= mode TURNING) (for [a 0 3] (add! w TURN a &at &(axis-of a) long))
+              (= mode SCALING) (do (when (= (n-of w) 1) (for [a 0 3] (add! w SCALE a &at &(own-axis w a) long))) (let [c (corner w &at)] (add! w EVEN 0 &(plus &at &(times &c (* long 0.7))) &c (* long 0.7))))
+              ; Of two that lie on each other the first one goes.
+              (do (add! w GROUND 0 &at &up 0.0)
+                  (for [k 0 (point-count w)] (add! w POINT k &(point-place w k) &up 0.0))
+                  (for [k 0 (- (point-count w) 1)] (let [a (point-place w k) b (point-place w (+ k 1))] (add! w BETWEEN k &(blend &a &b 0.5) &up 0.0)))
+                  (for [k 0 (Sizes.length (of w sizes))] (let [s (Sizes.at (of w sizes) k)] (add! w NUMBER k &(knob &s @(Size.value &s)) &(way-of &s) 0.0)))
+                  (for [a 0 3] (add! w AXIS a &at &(axis-of a) long)))))
+          (Handles.length l))))
+  ; Nine numbers for each: kind, index, place (3), way (3), how long.
+  (sig handles (Fn [(Ref Bench)] (Ptr Numbers.List)))
+  (defn handles [w]
+    (let [out (of w out) n (lay-out! w)]
+      (do (Numbers.clear! out)
+          (for [k 0 n]
+            (let [h (Handles.at (of w handles) k)]
+              (do (Numbers.push! out (cast Float64 @(Handle.kind &h))) (Numbers.push! out (cast Float64 @(Handle.index &h)))
+                  (say-vec! out (Handle.at &h)) (say-vec! out (Handle.way &h)) (Numbers.push! out @(Handle.long &h)))))
+          out)))
+
+  ; --- rays ------------------------------------------------------------------
+
+  (deftype Hit [good Bool at Vec])
+  ; Where a ray meets the plane through `at` that faces `side`: before the eye, not too
+  ; far, and not when it nearly runs along it.
+  (sig on-plane (Fn [(Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec)] Hit))
+  (defn on-plane [eye dir at side]
+    (let [down (dot dir side) t (if (< (abs down) 0.004) -1.0 (/ (dot &(minus at eye) side) down))]
+      (if (or (<= t 0.0) (> t FAR)) (Hit.init false (origin)) (Hit.init true (plus eye &(times dir t))))))
+  ; How far along a line through `at` the ray comes closest to it.
+  (deftype Along [good Bool far Float64])
+  (sig on-line (Fn [(Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec)] Along))
+  (defn on-line [eye dir at way]
+    (let [r (minus at eye) both (dot dir way) flat (- 1.0 (* both both)) d (dot &r dir) e (dot &r way) t (/ (- (* both d) e) (max flat 0.0000001)) ahead (+ d (* t both))]
+      (if (any (< flat 0.0004) (<= ahead 0.0) (> ahead FAR)) (Along.init false 0.0) (Along.init true t))))
+  ; How far beside the eye's ray a stretch from a to b lies, as a share of how far off it is.
+  (sig beside (Fn [(Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec)] Float64))
+  (defn beside [eye dir a b]
+    (let [end (plus eye &(times dir FAR)) far (max (dot &(minus &(blend a b 0.5) eye) dir) 0.0)]
+      (if (<= far 0.05) 1000.0 (/ (sqrt (segments-distance-squared eye &end a b)) far))))
+  ; Two directions square on `side`.
+  (sig across (Fn [(Ref Vec)] Vec))
+  (defn across [side] (if (> (abs @(Vec.x side)) 0.9) (axis-of 1) (axis-of 0)))
+  (sig ring-point (Fn [(Ref Handle) Float64] Vec))
+  (defn ring-point [h angle]
+    (let [side (Handle.way h) a (across side) u (heading &(off &a side)) v (cross side &u)]
+      (plus (Handle.at h) &(plus &(times &u (* @(Handle.long h) (cos angle))) &(times &v (* @(Handle.long h) (sin angle)))))))
+  (def PIECES 48)
+  (sig miss (Fn [(Ref Handle) (Ref Vec) (Ref Vec)] Float64))
+  (defn miss [h eye dir]
+    (let [kind @(Handle.kind h) at (Handle.at h)]
+      (cond (= kind TURN)
+            (let [best 1000.0 last (ring-point h 0.0)]
+              (do (for [k 1 (+ PIECES 1)] (let [next (ring-point h (/ (* TAU (cast Float64 k)) (cast Float64 PIECES)))] (do (set! best (min best (beside eye dir &last &next))) (set! last next)))) best))
+            (or (= kind AXIS) (= kind SCALE))
+            (let [a (plus at &(times (Handle.way h) (* 0.25 @(Handle.long h)))) b (plus at &(times (Handle.way h) @(Handle.long h)))] (beside eye dir &a &b))
+            ; A knob goes before an arrow or a ring behind it.
+            (* 0.7 (beside eye dir at at)))))
+  ; Which handle a ray meets, within `slack` metres for each metre of distance, or -1.
+  (sig handle-at (Fn [(Ref Bench) Float64 Float64 Float64 Float64 Float64 Float64 Float64] Int))
+  (defn handle-at [w x y z dx dy dz slack]
+    (let [eye (vec x y z) dir (vec dx dy dz) n (lay-out! w) found -1 best slack]
+      (do (for [k 0 n] (let [h (Handles.at (of w handles) k) m (miss &h &eye &dir)] (when (< m best) (do (set! best m) (set! found k))))) found)))
+
+  ; --- to take one -----------------------------------------------------------
+
+  ; What the ray says for a handle that goes along `way`; the start of a pull says how far
+  ; beside it the hand is.
+  (sig angle-at (Fn [(Ref Vec) (Ref Vec) (Ref Vec) (Ref Vec)] Along))
+  (defn angle-at [eye dir at side]
+    (let [hit (on-plane eye dir at side) q (minus (Hit.at &hit) at) a (across side) u (heading &(off &a side)) v (cross side &u)]
+      (if (or (not @(Hit.good &hit)) (< (magnitude &q) 0.0001)) (Along.init false 0.0) (Along.init true (atan2 (dot &q &v) (dot &q &u))))))
+  ; Takes the handle that a ray meets: which one, or -1.
+  (sig grab! (Fn [(Ref Bench) Float64 Float64 Float64 Float64 Float64 Float64 Float64] Int))
+  (defn grab! [w x y z dx dy dz slack]
+    (let [k (handle-at w x y z dx dy dz slack) eye (vec x y z) dir (vec dx dy dz)]
+      (do (of! w hand (empty-hand))
+          (when (>= k 0)
+            (let [h (Handles.at (of w handles) k) kind @(Handle.kind &h) index @(Handle.index &h) at @(Handle.at &h) way @(Handle.way &h)
+                  up (axis-of 1) flat (on-plane &eye &dir &at &up) line (on-line &eye &dir &at &way) angle (if (= kind TURN) (angle-at &eye &dir &at &way) (Along.init false 0.0))
+                  first (cond (= kind NUMBER) (let [s (Sizes.at (of w sizes) index)] @(Size.value &s))
+                              (= kind TURN) (if @(Along.good &angle) @(Along.far &angle) 1000.0)
+                              (= kind EVEN) @(Handle.long &h)
+                              (= kind SCALE) (max @(Along.far &line) 0.0001)
+                              0.0)
+                  base (if (= kind EVEN) (minus &at &(times &way @(Handle.long &h))) at)
+                  beside (if (or (= kind AXIS) (= kind NUMBER)) (if @(Along.good &line) (times &way @(Along.far &line)) (origin)) (if @(Hit.good &flat) (minus (Hit.at &flat) &at) (origin)))]
+              (of! w hand (Hand.init kind index base beside (if (= kind TURN) (origin) base) first first (if (or (= kind SCALE) (= kind EVEN)) 1.0 (if (= kind NUMBER) first 0.0))))))
+          k)))
+  (sig let-go! (Fn [(Ref Bench)] Unit))
+  (defn let-go! [w] (of! w hand (empty-hand)))
+  (sig held-kind (Fn [(Ref Bench)] Int))
+  (defn held-kind [w] (let [h (of w hand)] @(Hand.kind &h)))
+  (sig held-index (Fn [(Ref Bench)] Int))
+  (defn held-index [w] (let [h (of w hand)] @(Hand.index &h)))
+
+  ; --- to pull ---------------------------------------------------------------
+
+  ; What snaps: where the first thing stands in the world, or the point itself.
+  (sig anchor (Fn [(Ref Bench) (Ref Hand)] Vec))
+  (defn anchor [w h]
+    (let [kind @(Hand.kind h)] (if (or (= kind POINT) (= kind BETWEEN)) @(Hand.from h) (let [t (Things.at (of w things) 0)] (placed (Thing.in &t) (Xf.at (Thing.own &t)))))))
+  ; One number of the hand's place: `free`, or so that the anchor lands on a step.
+  (sig landed (Fn [Float64 Float64 Float64 Float64] Float64))
+  (defn landed [from to anchor step] (if (= from to) to (+ from (- (snapped (+ anchor (- to from)) step) anchor))))
+  (sig pull-place (Fn [(Ref Bench) (Ref Hand) (Ref Vec) (Ref Vec) Float64 Bool] Hand))
+  (defn pull-place [w h eye dir step up]
+    (let [from (Hand.from h) now (Hand.now h) a (anchor w h) y (axis-of 1) out @h]
+      (if up
+        (let [line (on-line eye dir now &y) start (- @(Along.far &line) 0.0)]
+          (do (when @(Along.good &line) (Hand.set-now! &out (vec @(Vec.x now) (landed @(Vec.y from) (+ @(Vec.y now) start) @(Vec.y &a) step) @(Vec.z now)))) out))
+        (let [level (vec @(Vec.x from) @(Vec.y now) @(Vec.z from)) hit (on-plane eye dir &level &y) to (minus (Hit.at &hit) (Hand.off h))]
+          (do (when @(Hit.good &hit)
+                (Hand.set-now! &out (vec (landed @(Vec.x from) @(Vec.x &to) @(Vec.x &a) step) @(Vec.y now) (landed @(Vec.z from) @(Vec.z &to) @(Vec.z &a) step))))
+              out)))))
+  (sig pull-axis (Fn [(Ref Bench) (Ref Hand) (Ref Vec) (Ref Vec) Float64] Hand))
+  (defn pull-axis [w h eye dir step]
+    (let [way (axis-of @(Hand.index h)) from (Hand.from h) line (on-line eye dir from &way) a (anchor w h) out @h]
+      (do (when @(Along.good &line)
+            (let [far (- @(Along.far &line) (dot (Hand.off h) &way)) at (dot from &way)] (Hand.set-now! &out (plus from &(times &way (- (landed at (+ at far) (dot &a &way) step) at))))))
+          out)))
+  (sig half (Fn [Float64] Float64))
+  (defn half [a] (- a (* TAU (floor (+ (/ a TAU) 0.5)))))
+  ; `last` is where the hand was on the ring, and `now` holds how far it went around.
+  (sig pull-turn (Fn [(Ref Hand) (Ref Vec) (Ref Vec) Float64] Hand))
+  (defn pull-turn [h eye dir step]
+    (let [way (axis-of @(Hand.index h)) angle (angle-at eye dir (Hand.from h) &way) out @h]
+      (do (when @(Along.good &angle)
+            ; Who took a ring from its side has no first angle: the first that is good is it.
+            (if (> @(Hand.last h) 100.0) (Hand.set-last! &out @(Along.far &angle))
+              (let [raw (+ @(Vec.x (Hand.now h)) (half (- @(Along.far &angle) @(Hand.last h))))]
+                (do (Hand.set-now! &out (vec raw 0.0 0.0)) (Hand.set-last! &out @(Along.far &angle)) (Hand.set-by! &out (snapped raw (radians step)))))))
+          out)))
+  ; The size of a thing along one of its axes.
+  (sig size-along (Fn [(Ref Xf) Int] Float64))
+  (defn size-along [own a] (magnitude (cond (= a 0) (Xf.x own) (= a 1) (Xf.y own) (Xf.z own))))
+  (sig pull-scale (Fn [(Ref Bench) (Ref Hand) (Ref Vec) (Ref Vec) Float64] Hand))
+  (defn pull-scale [w h eye dir step]
+    (let [even (= @(Hand.kind h) EVEN) way (if even (corner w (Hand.from h)) (own-axis w @(Hand.index h))) line (on-line eye dir (Hand.from h) &way)
+          t (Things.at (of w things) 0) was (if (> (n-of w) 1) 1.0 (max (size-along (Thing.own &t) (if even 0 @(Hand.index h))) 0.000001)) out @h]
+      (do (when @(Along.good &line) (Hand.set-by! &out (/ (max (snapped (* was (/ @(Along.far &line) @(Hand.first h))) step) SMALLEST) was)))
+          out)))
+  (sig pull-number (Fn [(Ref Bench) (Ref Hand) (Ref Vec) (Ref Vec) Bool] Hand))
+  (defn pull-number [w h eye dir free]
+    (let [s (Sizes.at (of w sizes) @(Hand.index h)) way (way-of &s) line (on-line eye dir (Hand.from h) &way) step (if free (* 0.1 @(Size.step &s)) @(Size.step &s)) out @h]
+      (do (when @(Along.good &line)
+            (let [far (- @(Along.far &line) (dot (Hand.off h) &way))] (Hand.set-by! &out (clamp (snapped (+ @(Hand.first h) (* far @(Size.per &s))) step) @(Size.low &s) @(Size.high &s)))))
+          out)))
+  ; The hand goes on along this ray. `free`: without steps. `up`: what goes over the
+  ; ground goes up and down now. False when nothing became other.
+  (sig pull! (Fn [(Ref Bench) Float64 Float64 Float64 Float64 Float64 Float64 Bool Bool] Bool))
+  (defn pull! [w x y z dx dy dz free up]
+    (let [h (of w hand) kind @(Hand.kind &h) eye (vec x y z) dir (vec dx dy dz) step (if free 0.0 (of w step))]
+      (if (< kind 0) false
+        (let [new (cond (any (= kind GROUND) (= kind POINT) (= kind BETWEEN)) (pull-place w &h &eye &dir step up)
+                        (= kind AXIS) (pull-axis w &h &eye &dir step)
+                        (= kind TURN) (pull-turn &h &eye &dir (if free 0.0 (of w degrees)))
+                        (= kind NUMBER) (pull-number w &h &eye &dir free)
+                        (pull-scale w &h &eye &dir (if free 0.0 (of w share))))]
+          (do (of! w hand new)
+              (or (/= @(Hand.by &new) @(Hand.by &h)) (and (/= kind TURN) (> (distance-squared (Hand.now &new) (Hand.now &h)) 0.0))))))))
+
+  ; --- what came of it -------------------------------------------------------
+
+  ; Whether anything is other than when it was taken.
+  (sig is-other (Fn [(Ref Bench)] Bool))
+  (defn is-other [w]
+    (let [h (of w hand) kind @(Hand.kind &h)]
+      (cond (< kind 0) false (= kind BETWEEN) true (= kind TURN) (/= @(Hand.by &h) 0.0) (= kind NUMBER) (/= @(Hand.by &h) @(Hand.first &h))
+            (or (= kind SCALE) (= kind EVEN)) (/= @(Hand.by &h) 1.0) (> (distance-squared (Hand.now &h) (Hand.from &h)) 0.0))))
+  (sig sized (Fn [(Ref Xf) Int Float64] Xf))
+  (defn sized [own a by]
+    (let [n (fn [k] (if (or (< a 0) (= a k)) by 1.0))] (Xf.init (times (Xf.x own) (n 0)) (times (Xf.y own) (n 1)) (times (Xf.z own) (n 2)) @(Xf.at own))))
+  ; One thing as it is now, in what it stands in.
+  (sig become (Fn [(Ref Bench) (Ref Hand) (Ref Thing)] Xf))
+  (defn become [w h t]
+    (let [kind @(Hand.kind h) in (Thing.in t) own (Thing.own t)]
+      (cond (or (= kind GROUND) (= kind AXIS))
+            (let [d (minus (Hand.now h) (Hand.from h)) at (plus (Xf.at own) &(unaligned in &d))] (Xf.init @(Xf.x own) @(Xf.y own) @(Xf.z own) at))
+            (= kind TURN)
+            (let [way (axis-of @(Hand.index h)) by @(Hand.by h) turned (fn [v] (let [out (aligned in v)] (unaligned in &(spun &out &way by))))
+                  from (minus &(placed in (Xf.at own)) (Hand.from h)) at (plus (Hand.from h) &(spun &from &way by))]
+              (Xf.init (turned (Xf.x own)) (turned (Xf.y own)) (turned (Xf.z own)) (unplaced in &at)))
+            (= kind SCALE) (sized own @(Hand.index h) @(Hand.by h))
+            (= kind EVEN)
+            (let [grown (sized own -1 @(Hand.by h)) from (minus &(placed in (Xf.at own)) (Hand.from h)) at (plus (Hand.from h) &(times &from @(Hand.by h)))]
+              (if (= (n-of w) 1) grown (Xf.init @(Xf.x &grown) @(Xf.y &grown) @(Xf.z &grown) (unplaced in &at))))
+            @own)))
+  ; Twelve numbers for each thing that is chosen.
+  (sig things-now (Fn [(Ref Bench)] (Ptr Numbers.List)))
+  (defn things-now [w]
+    (let [out (of w out) h (of w hand)] (do (Numbers.clear! out) (for [k 0 (n-of w)] (let [t (Things.at (of w things) k)] (say-xf! out &(become w &h &t)))) out)))
+  ; The points of the line as they are now, three numbers for each, with the new one in it.
+  (sig line-now (Fn [(Ref Bench)] (Ptr Numbers.List)))
+  (defn line-now [w]
+    (let [out (of w out) h (of w hand) kind @(Hand.kind &h) index @(Hand.index &h) at (unplaced &(of w line) (Hand.now &h))]
+      (do (Numbers.clear! out)
+          (for [k 0 (point-count w)]
+            (do (say-vec! out &(if (and (= kind POINT) (= k index)) at (row-at w k)))
+                (when (and (= kind BETWEEN) (= k index)) (say-vec! out &at))))
+          out)))
+  (sig number-now (Fn [(Ref Bench)] Float64))
+  (defn number-now [w] (let [h (of w hand)] @(Hand.by &h)))
+  ; Everything that is chosen, each so many metres higher.
+  (sig raised-by (Fn [(Ref Bench) (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn raised-by [w metres n]
+    (let [out (of w out)]
+      (do (Numbers.clear! out)
+          (when (= n (n-of w))
+            (for [k 0 n]
+              (let [t (Things.at (of w things) k) own (Thing.own &t) d (vec 0.0 (Pointer.get metres k) 0.0)]
+                (say-xf! out &(Xf.init @(Xf.x own) @(Xf.y own) @(Xf.z own) (plus (Xf.at own) &(unaligned (Thing.in &t) &d)))))))
+          out)))
+  ; A place on the ground for something new: on a step, seen from above.
+  (sig rest-at (Fn [(Ref Bench) Float64 Float64] (Ptr Numbers.List)))
+  (defn rest-at [w x z] (let [out (of w out)] (do (Numbers.clear! out) (Numbers.push! out (snapped x (of w step))) (Numbers.push! out (snapped z (of w step))) out))))

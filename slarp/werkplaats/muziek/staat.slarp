@@ -1,0 +1,249 @@
+; The state of the music sheet of one person: what they look at, what they hold, and what is
+; on its way to the document. The track itself is what the last answer said, with the deeds on
+; top of it that have no answer yet.
+(include "../../ui/typing.slarp")
+(include "../../ui/looks.slarp")
+(include "stuk.slarp")
+(include "../../notatie/bewerk.slarp")
+
+(defmodule Score
+  (use Basis)
+  ; What a spot is. `a` and `b` say which one.
+  (def NOTHING 0) (def PANE 1) (def PLAY 2) (def LOOP 3)
+  (def SLIDER 4)         ; number a of the match: progress, pressure, rest
+  (def ACT 5) (def VERSE 6) (def ADD-VERSE 7) (def ADD-PART 8)
+  (def BAR 9) (def CHORD 10)          ; bar a
+  (def PART 11) (def MUTE 12) (def SOLO 13)      ; row a
+  (def GRID 14)          ; the notes of the open part
+  (def NOTE 15) (def NOTE-END 16)     ; note b of bar a of the open part
+  (def TEXT 17)          ; the text of bar a of the open part
+  (def ROUND 18) (def OTHERS 19)      ; the next round; the parts that do not play here
+  (def OTHER 20)         ; part a, which does not play here
+  (def ADD-BAR 21) (def DROP-BAR 22) (def LEAVE-NOTE 23)
+  (def LINE 24) (def WRITE-LINE 25) (def WRITE-OUT 26)
+
+  ; A note where the sheet shows it. `place` is where its word stands in the text of its bar.
+  ; `made`: a pattern makes it, so it has no word of its own.
+  (deftype Box [begin Float64 end Float64 midi Int strength Float64 place Int until Int order Int made Bool])
+  ; A bar of a part. `bar`: which text of its line, or which bar of its pattern. -1: nothing.
+  (deftype Cell [bar Int period Int boxes (Array Box)])
+  ; A part that plays in this phrase. `source`: 0 nowhere, 1 line `item` of the phrase, 2 its own pattern `item`.
+  (deftype Row [player Int source Int item Int cells (Array Cell) low Int high Int heard Bool])
+  ; Where the text of a bar stands in the document: text `index` of list `key` of thing `id`, and
+  ; which bar of that text.
+  (deftype Place [id Int key (Array Byte) index Int inner Int text (Array Byte)])
+  ; A change of one text. `number` is its request, 0 while it waits to be sent again.
+  (deftype Deed [number Int id Int key (Array Byte) index Int before (Array Byte) after (Array Byte)])
+  (deftype Letter [number Int text (Array Byte)])
+  ; What an open note is about. `verse`: the thing it stands at.
+  (deftype Mark [id Int from Int to Int parts (Array (Array Byte))])
+
+  (deftype Score [
+    sheet Sheet.Sheet scale Float64 x Float64 y Float64 w Float64 h Float64 now Float64 dirty Bool stale Bool
+    px Float64 py Float64 hot Int hot-a Int hot-b Int
+    grab Int grab-a Int grab-b Int grab-x Float64 grab-y Float64 moved Bool
+    number Int out (Array Letter) letter (Array Byte) post (Ptr Bytes.List) wishes (Array (Array Byte))
+    rev Int track (Array Track.Track) deeds (Array Deed) goal Int
+    act Int verse Int part Int chosen Int                         ; indices of the act and the phrase; ids of the open part and of what is chosen
+    rows (Array Row) others (Array Int) others-open Bool round Int rounds Int
+    from Int to Int                                               ; the chosen bars, -1 for none
+    zoom Float64 sx Float64 sy Float64                            ; how wide a bar is, 0 for what fits; how far it is scrolled
+    left Float64 room Float64 bar-wide Float64 top Float64 tall Float64 bottom Float64   ; where the bars begin and how much of them there is; the rows
+    numbers (Array Float64) loop Bool playing Bool play-verse Int play-act Int play-bar Int
+    muted (Array Int) solo (Array Int) marked (Array Int) marks (Array Mark)
+    note-bar Int note-place Int note-order Int                    ; the chosen note, in the open part
+    held (Array Box) hold (Array Place) long Float64             ; what the hand has, as it was; how long the next note is, in beats
+    typing (Array Typing) field Int field-bar Int behind (Array Place) shift Float64
+    springs (Array Spring) moving Bool])                   ; what glides and glows
+  (defmacro of [s f] `@(%(Symbol.concat 'Score. f) %s))
+  (defmacro of! [s f x] `(%(Symbol.concat 'Score.set- f '!) %s %x))
+  (defmacro sheet [s] `(Score.sheet %s))
+  (defmacro text [:rest parts] `(String.of %@parts))
+  (defmacro the-track [s] `(Array.nth (Score.track %s) 0))
+  (defmacro the-act [s] `(Array.nth (Track.Track.acts (the-track %s)) @(Score.act %s)))
+  (defmacro the-verse [s] `(Array.nth (Track.Act.verses (the-act %s)) @(Score.verse %s)))
+  (defmacro the-phrase [s] `(Track.Verse.z (the-verse %s)))
+  (defmacro player [s i] `(Array.nth (Track.Track.players (the-track %s)) %i))
+
+  (sig blank (Fn [] Score))
+  (defn blank []
+    (Score.init (Sheet.Sheet.init (Pointer.null) (Pointer.null) [] [] 1.0 0.0 0.0 1.0) 1.0 0.0 0.0 0.0 0.0 0.0 true true
+      -1.0 -1.0 NOTHING 0 0  NOTHING 0 0 0.0 0.0 false  0 [] [] (Pointer.null) []  0 [] [] -1  0 0 -1 -1  [] [] false 0 1  -1 -1  0.0 0.0 0.0  0.0 1.0 1.0 0.0 0.0 0.0
+      [] false false -1 -1 0  [] [] [] []  -1 -1 0  [] [] 1.0  [] NOTHING 0 [] 0.0  [] false))
+  (sig fresh (Fn [] Score))
+  (defn fresh []
+    (let [s (Score.set-post (Score.set-sheet (blank) (Sheet.make)) (Bytes.make 1024))]
+      (do (Keep.store! (Score.numbers &s) [0.0 0.5 0.0]) (Keep.store! (Score.track &s) [(Track.none)]) s)))
+
+  ; For Godot: the state in memory of its own, as slarp/werkplaats/scherm/stand.slarp has it.
+  (sig size! (Fn [(Ref Score)] Int))
+  (defn size! [s] (let [p (Pointer.to s)] (- (Pointer.address (Pointer.add p 1)) (Pointer.address p))))
+  (sig swap-all! (Fn [(Ptr Score) (Ref Score)] Unit))
+  (defn swap-all! [p s]
+    (let [a (Pointer.at Int (Pointer.address p)) b (Pointer.at Int (Pointer.address (Pointer.to s)))]
+      (for [i 0 (/ (size! s) 8)] (let [x (Pointer.get a i)] (do (Pointer.set! a i (Pointer.get b i)) (Pointer.set! b i x))))))
+  (sig create (Fn [] (Ptr Score)))
+  (defn create []
+    (let [p (buffer Score 1) raw (Pointer.at Byte (Pointer.address p)) new (fresh)]
+      (do (for [i 0 (size! &new)] (Pointer.set! raw i 0u8)) (swap-all! p &new) p)))
+  (sig destroy (Fn [(Ptr Score)] Unit))
+  (defn destroy [p]
+    (let [old (blank)] (do (swap-all! p &old) (Sheet.free! (Score.sheet &old)) (Bytes.free @(Score.post &old)) (release p))))
+
+  ; --- out -------------------------------------------------------------------
+
+  ; Something for the shell: play, stop, loop, numbers, silent, choose, refuse, area, again, copy, paste.
+  (sig wish! (Fn [(Ref Score) (Array Byte)] Unit))
+  (defn wish! [s w] (Keep.add! (Score.wishes s) w))
+  (sig refuse! (Fn [(Ref Score) (Array Byte)] Unit))
+  (defn refuse! [s why] (wish! s (text "{\"wish\":\"refuse\",\"why\":" (Json.quote &why) "}")))
+  (sig ask! (Fn [(Ref Score) (Array Byte)] Int))
+  (defn ask! [s request] (let [n (+ (of s number) 1)] (do (of! s number n) (Keep.add! (Score.out s) (Letter.init n request)) n)))
+  ; Some ops as one change.
+  (sig change! (Fn [(Ref Score) (Ref (Array (Array Byte)))] Int))
+  (defn change! [s ops] (ask! s (text "{\"do\":\"change\",\"on\":" (of s rev) ",\"ops\":[" (String.join ops ",") "]}")))
+  (sig set-op (Fn [Int (Ptr Byte) (Array Byte)] (Array Byte)))
+  (defn set-op [id key value] (text "{\"op\":\"set\",\"at\":" id ",\"key\":\"" key "\",\"value\":" &value "}"))
+  (sig add-op (Fn [Int (Array Byte)] (Array Byte)))
+  (defn add-op [id thing] (text "{\"op\":\"add\",\"in\":" id ",\"text\":" (Json.quote &thing) "}"))
+  (sig list-json (Fn [(Ref (Array (Array Byte)))] (Array Byte)))
+  (defn list-json [all] (let [q (Array.map all (fn [x] (Json.quote x)))] (text "[" (String.join &q ",") "]")))
+
+  ; --- what is there ---------------------------------------------------------
+
+  (sig any? (Fn [(Ref Score)] Bool))
+  (defn any? [s]
+    (and (> (Array.length (Track.Track.acts (the-track s))) 0) (and (< (of s act) (Array.length (Track.Track.acts (the-track s)))) (< (of s verse) (Array.length (Track.Act.verses (the-act s)))))))
+  (sig bars (Fn [(Ref Score)] Int))
+  (defn bars [s] (if (any? s) @(Blad.Phrase.bars (the-phrase s)) 0))
+  ; The row of the open part, or -1.
+  (sig open-row (Fn [(Ref Score)] Int))
+  (defn open-row [s]
+    (let [k -1] (do (for [i 0 (Array.length (Score.rows s))] (when (= @(Track.Player.id (player s @(Row.player (Array.nth (Score.rows s) i)))) (of s part)) (set! k i))) k)))
+  (sig in? (Fn [Int (Ref (Array Int))] Bool))
+  (defn in? [n all] (Array.any all (fn [x] (= @x n))))
+  (sig toggled (Fn [(Ref (Array Int)) Int] (Array Int)))
+  (defn toggled [all n] (if (in? n all) (Array.filter all (fn [x] (/= @x n))) (Array.push-back @all n)))
+  (sig quiet? (Fn [(Ref Score) Int] Bool))
+  (defn quiet? [s id] (or (in? id (Score.muted s)) (and (> (Array.length (Score.solo s)) 0) (not (in? id (Score.solo s))))))
+
+  ; A list of texts of a thing: the notes of a line, the chords of a phrase, the patterns of a part.
+  (sig texts-of (Fn [(Ref Score) Int (Ref (Array Byte))] (Array (Array Byte))))
+  (defn texts-of [s id key]
+    (let [out (the (Array (Array Byte)) [])]
+      (do (foreach [p (Track.Track.players (the-track s))] (when (and (= @(Track.Player.id p) id) (String.is key "patterns")) (set! out @(Blad.Part.patterns (Track.Player.p p)))))
+          (foreach [a (Track.Track.acts (the-track s))]
+            (foreach [v (Track.Act.verses a)]
+              (do (when (and (= @(Track.Verse.id v) id) (String.is key "chords")) (set! out @(Blad.Phrase.chords (Track.Verse.z v))))
+                  (for [i 0 (Array.length (Track.Verse.lines v))]
+                    (when (and (= @(Array.nth (Track.Verse.lines v) i) id) (String.is key "notes")) (set! out @(Blad.Line.notes (Array.nth (Blad.Phrase.lines (Track.Verse.z v)) i))))))))
+          out)))
+  ; The same list, with one text other; a list that is too short grows with rests.
+  (sig with-text (Fn [(Array (Array Byte)) Int (Ref (Array Byte))] (Array (Array Byte))))
+  (defn with-text [list index new]
+    (let [out list] (do (while (<= (Array.length &out) index) (set! out (Array.push-back out (str "~")))) (replace! (Array.nth &out index) @new) out)))
+  ; Puts such a list into the track that the sheet shows, wherever that thing stands in it.
+  (sig show-texts! (Fn [(Ref Score) Int (Ref (Array Byte)) (Ref (Array (Array Byte)))] Unit))
+  (defn show-texts! [s id key new]
+    (do (foreach [p (Track.Track.players (the-track s))] (when (and (= @(Track.Player.id p) id) (String.is key "patterns")) (Keep.store! (Blad.Part.patterns (Track.Player.p p)) @new)))
+        (foreach [a (Track.Track.acts (the-track s))]
+          (foreach [v (Track.Act.verses a)]
+            (do (when (and (= @(Track.Verse.id v) id) (String.is key "chords")) (Keep.store! (Blad.Phrase.chords (Track.Verse.z v)) @new))
+                (for [i 0 (Array.length (Track.Verse.lines v))]
+                  (when (and (= @(Array.nth (Track.Verse.lines v) i) id) (String.is key "notes")) (Keep.store! (Blad.Line.notes (Array.nth (Blad.Phrase.lines (Track.Verse.z v)) i)) @new))))))
+        (of! s stale true)))
+  (sig text-at (Fn [(Ref (Array (Array Byte))) Int] (Array Byte)))
+  (defn text-at [list i] (if (and (>= i 0) (< i (Array.length list))) @(Array.nth list i) (str "")))
+
+  ; --- one text other --------------------------------------------------------
+
+  ; Sends a deed whose text is still as it was, on top of what the list is now.
+  (sig send-deed! (Fn [(Ref Score) Deed] Unit))
+  (defn send-deed! [s d]
+    (let [now (with-text (texts-of s @(Deed.id &d) (Deed.key &d)) @(Deed.index &d) (Deed.after &d))
+          key (Array.push-back @(Deed.key &d) 0u8) n (change! s &[(set-op @(Deed.id &d) (Array.unsafe-raw &key) (list-json &now))])]
+      (do (show-texts! s @(Deed.id &d) (Deed.key &d) &now) (Keep.add! (Score.deeds s) (Deed.set-number d n)))))
+  (sig put-text! (Fn [(Ref Score) (Ref Place) (Array Byte)] Unit))
+  (defn put-text! [s p new]
+    (let [now (text-at &(texts-of s @(Place.id p) (Place.key p)) @(Place.index p))]
+      (cond (not (String.= &now (Place.text p))) (refuse! s (text "Somebody else changed this bar in the meantime. Look at it and try again."))
+            (String.= &now &new) ()
+            (send-deed! s (Deed.init 0 @(Place.id p) @(Place.key p) @(Place.index p) now new)))))
+  ; The track has come in again: what is not in it yet goes on top. A deed that was refused
+  ; because its list was newer goes out once more, when its own text is still as it was.
+  (sig again! (Fn [(Ref Score)] Unit))
+  (defn again! [s]
+    (let [all (Keep.take! (Score.deeds s))]
+      (foreach [d &all]
+        (let [now (texts-of s @(Deed.id d) (Deed.key d)) here (text-at &now @(Deed.index d)) same (String.= &here (Deed.before d))]
+          (cond (and (= @(Deed.number d) 0) same) (send-deed! s @d)
+                (= @(Deed.number d) 0)
+                (unless (String.= &here (Deed.after d)) (refuse! s (text "Somebody else changed this bar at the same moment, so yours is not in it.")))
+                (do (when same (show-texts! s @(Deed.id d) (Deed.key d) &(with-text now @(Deed.index d) (Deed.after d)))) (Keep.add! (Score.deeds s) @d)))))))
+
+  ; --- the notes of the phrase -----------------------------------------------
+
+  ; Is this step, or something it stands in, played more than once?
+  (sig made? (Fn [(Ref Notatie.Tree) Int] Bool))
+  (defn made? [t i]
+    (let [k i yes false]
+      (do (while (>= k 0)
+            (let [q (Notatie.step-of t k)] (do (when (or (/= @(Notatie.Step.times &q) 1) (/= @(Notatie.Step.over &q) 0)) (set! yes true)) (set! k @(Notatie.Step.up &q)))))
+          yes)))
+  ; The notes that Blad.page gives, and which of them a pattern makes.
+  (sig cell (Fn [(Ref Notatie.Tree) Int Int (Ref Toon.Voice) (Ref Toon.Harmony)] Cell))
+  (defn cell [t bar round v h]
+    (let [made (Array.map &(Array.range 0 (Array.length (Notatie.Tree.steps t))) (fn [i] (and (made? t @i) (Notatie.is-word &(Notatie.step-of t @i)))))
+          patterned (Array.any &made (fn [m] @m))
+          is-made (fn [from] (and patterned (let [yes false] (do (for [i 0 (Array.length &made)] (when (and @(Array.nth &made i) (= @(Notatie.Step.from &(Notatie.step-of t i)) from)) (set! yes true))) yes))))]
+      (Cell.init bar (Notatie.period t 0)
+        (Array.map &(Toon.notes t round v h 0.0)
+          (fn [n] (Box.init @(Toon.Note.begin n) @(Toon.Note.end n) @(Toon.Note.midi n) @(Toon.Note.strength n) @(Toon.Note.from n) @(Toon.Note.to n) @(Toon.Note.order n) (is-made @(Toon.Note.from n))))))))
+  (sig row-of (Fn [(Ref Score) Int (Ref (Array Toon.Harmony)) (Ref (Array Float64))] Row))
+  (defn row-of [s i harmonies axes]
+    (let [q (player s i) p (Track.Player.p q) z (the-phrase s) value @(Array.nth axes @(Track.Player.axis q)) from (Blad.source p z value)
+          cells (the (Array Cell) []) low 200 high -1 none (fn [] (Cell.init -1 1 []))
+          source (match-ref &from (Blad.Source.Nowhere) 0 (Blad.Source.Line _) 1 (Blad.Source.Pattern _) 2) item (match-ref &from (Blad.Source.Nowhere) 0 (Blad.Source.Line k) @k (Blad.Source.Pattern k) @k)
+          list (cond (= source 1) @(Blad.Line.notes (Array.nth (Blad.Phrase.lines z) item)) (= source 2) [@(Array.nth (Blad.Part.patterns p) item)] (the (Array (Array Byte)) []))
+          n (cond (= source 1) (Array.length &list) (= source 2) (Array.length &(Notatie.bars (Array.nth &list 0))) 0)]
+      (do (for [b 0 @(Blad.Phrase.bars z)]
+            (set! cells (Array.push-back cells
+              (if (= n 0) (none)
+                (let [now (Notatie.turn n b (of s round)) at @(Notatie.Turn.bar &now) t (if (= source 1) (let [w (Array.nth &list at)] (Notatie.read w 0 (Array.length w))) (Notatie.read-bar (Array.nth &list 0) at))]
+                  (cell &t at @(Notatie.Turn.round &now) (Blad.Part.voice p) (Array.nth harmonies b)))))))
+          (foreach [c &cells] (foreach [b (Cell.boxes c)] (do (set! low (Int.min low @(Box.midi b))) (set! high (Int.max high @(Box.midi b))))))
+          (Row.init i source item cells low high (and (>= value (- @(Track.Player.from q) 0.000001)) (<= value (+ @(Track.Player.to q) 0.000001)))))))
+  ; What plays here, and its notes. Only when something is other.
+  (sig rows! (Fn [(Ref Score)] Unit))
+  (defn rows! [s]
+    (when (of s stale)
+      (do (of! s stale false)
+          (Keep.store! (Score.rows s) []) (Keep.store! (Score.others s) []) (of! s rounds 1)
+          (when (any? s)
+            (let [z (the-phrase s) a (the-act s) axes (Track.axes (the-track s) (of s act) @(Array.nth (Score.numbers s) 0) @(Array.nth (Score.numbers s) 1) @(Array.nth (Score.numbers s) 2))
+                  harmonies (Array.map &(Array.range 0 (bars s)) (fn [b] (Toon.harmony @(Track.Act.key a) (Blad.Phrase.chords z) @b (of s round)))) most 1]
+              (do (for [i 0 (Array.length (Track.Track.players (the-track s)))]
+                    (let [p (Track.Player.p (player s i)) mine (= @(Track.Player.id (player s i)) (of s part))]
+                      (if (not (or mine (Blad.plays p z (+ (of s act) 1)))) (Keep.add! (Score.others s) i)
+                        (let [r (row-of s i &harmonies &axes)]
+                          ; Without a note in this phrase it is with the others, unless somebody opened it.
+                          (if (and (< @(Row.high &r) 0) (not mine)) (Keep.add! (Score.others s) i)
+                            (do (foreach [c (Row.cells &r)] (set! most (Int.max most @(Cell.period c)))) (Keep.add! (Score.rows s) r)))))))
+                  (of! s rounds most))))
+          (of! s from (if (>= (of s from) (bars s)) -1 (of s from))) (of! s to (if (< (of s from) 0) -1 (Int.min (of s to) (- (bars s) 1)))))))
+
+  ; Where the text of bar `b` of a row stands.
+  (sig place-of (Fn [(Ref Score) (Ref Row) Int] Place))
+  (defn place-of [s r b]
+    (let [c (Array.nth (Row.cells r) b) at (Int.max @(Cell.bar c) 0)]
+      (if (= @(Row.source r) 1)
+        (let [id @(Array.nth (Track.Verse.lines (the-verse s)) @(Row.item r)) key (text "notes")] (Place.init id @&key at 0 (text-at &(texts-of s id &key) at)))
+        (let [id @(Track.Player.id (player s @(Row.player r))) key (text "patterns")] (Place.init id @&key @(Row.item r) at (text-at &(texts-of s id &key) @(Row.item r)))))))
+  ; That bar itself, as somebody reads it.
+  (sig span-of (Fn [(Ref Place)] Notatie.Span))
+  (defn span-of [p]
+    (let [all (Notatie.bars (Place.text p)) i @(Place.inner p)]
+      (if (String.is (Place.key p) "patterns") (if (< i (Array.length &all)) (let [q @(Array.nth &all i)] (Notatie.trimmed (Place.text p) @(Notatie.Span.from &q) @(Notatie.Span.to &q))) (Notatie.Span.init 0 0))
+        (Notatie.trimmed (Place.text p) 0 (Array.length (Place.text p))))))
+  (sig bar-text (Fn [(Ref Place)] (Array Byte)))
+  (defn bar-text [p] (let [q (span-of p)] (String.slice (Place.text p) @(Notatie.Span.from &q) @(Notatie.Span.to &q)))))

@@ -1,0 +1,18 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; An agent in a game that runs: the real server of tools/werkplaats_mcp.slarp, a real game,
+; and a person in it. See tests/werkplaats_mcp.gd. With a folder behind it the game has a
+; window, and the pictures that the agent asks for go there: look at them.
+;
+;   tests/werkplaats_live.slarp [FOLDER]
+(include "std.slarp")
+(include "script.slarp")
+(include "../tools/gedeeld.slarp")
+(include "thuis.slarp")
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) to (Script.argument &args 0 "") place (temp-folder)
+        with (if (String.is &to "") [] (arguments ["--pictures=" &to]))]
+    (do (go-to [(Script.folder) "/.."]) (at-home)
+        (must cp -R wereld [&place "/wereld"])
+        (run [(godot)] --headless --path . --script res://tests/werkplaats_mcp.gd -- ["--place=" &place] %@&with))))

@@ -381,7 +381,9 @@ func _ghost_follow(seconds: float) -> void:
 func _kept() -> Dictionary:
 	if not (ctx.session.get(SESSION_KEY) is Dictionary):
 		ctx.session[SESSION_KEY] = _load()
-	return ctx.session[SESSION_KEY].get(_course, {})
+	# A run from before the levels were in wereld/ is kept under the scene that the level was.
+	var before := "res://levels/%s.tscn" % _course.get_file()
+	return ctx.session[SESSION_KEY].get(_course, ctx.session[SESSION_KEY].get(before, {}))
 
 
 func _keep(run: Dictionary) -> void:

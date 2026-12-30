@@ -1,0 +1,213 @@
+; What the panels are made of. How it looks is all in slarp/ui/looks.slarp; here that meets the
+; state of this screen: what lies under the pointer, what has the keys, what is folded, and
+; how far something has been scrolled.
+(include "stand.slarp")
+
+(defmodule Page
+  (use Basis Sheet Screen)
+  (def SIZE 16.0) (def SMALL 14.0) (def LINE-HIGH 26.0) (def BUTTON-HIGH 30.0) (def TEXT-HIGH 20.0)
+  (def PAD 8.0) (def GAP 10.0) (def ROUND 12.0)
+  (def BAR-HIGH 46.0)                                    ; a bar: a button with PAD around it
+
+  (sig focus? (Fn [(Ref Screen) Int Int Int] Bool))
+  (defn focus? [s what a b] (all (= (Screen.of s focus) what) (= (Screen.of s focus-a) a) (= (Screen.of s focus-b) b)))
+  (sig hot? (Fn [(Ref Screen) Int Int Int] Bool))
+  (defn hot? [s what a b] (all (= (Screen.of s hot) what) (= (Screen.of s hot-a) a) (= (Screen.of s hot-b) b)))
+  (sig held? (Fn [(Ref Screen) Int Int Int] Bool))
+  (defn held? [s what a b] (all (= (Screen.of s grab) what) (= (Screen.of s grab-a) a) (= (Screen.of s grab-b) b)))
+
+  ; --- what moves ------------------------------------------------------------
+
+  ; How much something shines, from 0 to 1: it lies under the pointer. And how much it is held.
+  (sig shine (Fn [(Ref Screen) Int Int Int] Float64))
+  (defn shine [s what a b] (Motion.glow! (Screen.springs s) (Motion.key what a b 0) (and (hot? s what a b) (or (= (Screen.of s grab) NOTHING) (held? s what a b)))))
+  (sig grip (Fn [(Ref Screen) Int Int Int] Float64))
+  (defn grip [s what a b] (Motion.glow! (Screen.springs s) (Motion.key what a b 1) (held? s what a b)))
+  ; A number that glides to where it goes. `which` from 2 to 7 tells those of one thing apart.
+  (sig glides (Fn [(Ref Screen) Int Int Int Int Float64] Float64))
+  (defn glides [s what a b which to] (Motion.to! (Screen.springs s) (Motion.key what a b which) to))
+  ; Something that comes up: from 0 to 1 since it is there.
+  (sig comes (Fn [(Ref Screen) Int Int Int] Float64))
+  (defn comes [s what a b] (Motion.from! (Screen.springs s) (Motion.key what a b 5) 0.0 1.0))
+
+  ; Light under the pointer, in a box with corners of `r`.
+  (sig glow! (Fn [(Ref Screen) Int Int Int Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn glow! [s what a b x y w h r] (Look.light! (sheet s) x y w h r (shine s what a b) 0.0))
+  ; A line around what has the keys, for who came there by key.
+  (sig ring! (Fn [(Ref Screen) Int Int Int Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn ring! [s what a b x y w h r] (Look.ring! (sheet s) x y w h r (and (Screen.of s ring) (focus? s what a b))))
+
+  ; The keys of a command, such as Ctrl+F, right before `right`.
+  (sig command (Fn [(Ref Screen) (Ptr Byte)] (Array Byte)))
+  (defn command [s key] (text (if (Screen.of s mac) "Cmd+" "Ctrl+") key))
+  (sig keys! (Fn [(Ref Screen) Float64 Float64 Float64 (Ptr Byte)] Unit))
+  (defn keys! [s right y h key] (Look.keys! (sheet s) right y h &(command s key)))
+
+  ; --- panes -----------------------------------------------------------------
+
+  ; A pane of glass over the world.
+  (sig panel! (Fn [(Ref Screen) Int Float64 Float64 Float64 Float64] Unit))
+  (defn panel! [s area x y w h] (do (Look.pane! (sheet s) x y w h) (spot! (sheet s) PANEL area 0 x y w h false)))
+  ; What hangs over the rest: a list or a small window. It grows out of the box at `fx fy`, above
+  ; that when `up`. Gives where its top is now; what is written on it fades in with it, until `done!`.
+  (sig hang! (Fn [(Ref Screen) Int Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Bool] Float64))
+  (defn hang! [s which fx fy fw fh x y w h up]
+    (let [there (comes s MENU-SPOT which 0) top (Look.grown! (sheet s) there fx fy fw fh x y w h up)]
+      (do (spot! (sheet s) PANEL -3 0 x y w h false) (Sheet.set-fade! (sheet s) (smooth 0.6 1.0 there)) top)))
+  (def MENU-SPOT 100)      ; for the springs alone: no spot has this number
+  (sig done! (Fn [(Ref Screen)] Unit))
+  (defn done! [s] (Sheet.set-fade! (sheet s) 1.0))
+
+  ; The triangle of what folds.
+  (sig fold! (Fn [(Ref Screen) Float64 Float64 Float64 Bool Int] Unit))
+  (defn fold! [s x y h open colour] (sign! (sheet s) x y h SIZE colour (if open Sign.OPEN Sign.SHUT)))
+  ; The head of a part that folds. Gives how high it is.
+  (sig section! (Fn [(Ref Screen) Int Float64 Float64 Float64 (Ref (Array Byte))] Float64))
+  (defn section! [s n x y w word]
+    (let [v (sheet s) top (+ y 8.0) h LINE-HIGH r (* 0.5 LINE-HIGH)]
+      (do (glow! s SECTION n 0 x top w h r)
+          (fold! s (+ x 6.0) top h (not (section-shut? s n)) Colour.SOFT)
+          (say! v (+ x 24.0) top h Letters.BOLD SIZE Colour.INK word)
+          (spot! v SECTION n 0 x top w h true)
+          (ring! s SECTION n 0 x top w h r)
+          (+ h 12.0))))
+
+  ; The middle of a pane without anything in it: our carp, asleep, and why. It is NOTHING-HIGH high.
+  (def NOTHING-HIGH 130.0)
+  (sig nothing! (Fn [(Ref Screen) Float64 Float64 Float64 (Ptr Byte)] Unit))
+  (defn nothing! [s x y w why]
+    (let [v (sheet s) words (text why)]
+      (do (sign! v (+ x (* 0.5 (- w 36.0))) (+ y 14.0) 72.0 72.0 Colour.SOFT Sign.CARP)
+          (say! v (+ x (* 0.5 (- w (width v Letters.TEXT SIZE &words)))) (+ y 86.0) LINE-HIGH Letters.TEXT SIZE Colour.SOFT &words))))
+
+  ; --- what scrolls ----------------------------------------------------------
+
+  ; Gives where its first line goes.
+  (sig begin-area! (Fn [(Ref Screen) Int Float64 Float64 Float64 Float64] Float64))
+  (defn begin-area! [s area x y w h]
+    (do (clip! (sheet s) x y w h) (Array.aset! (Screen.room s) area h) (Array.aset! (Screen.top s) area y)
+        (- y (at-area s scroll area))))
+  (sig most (Fn [(Ref Screen) Int] Float64))
+  (defn most [s area] (max 0.0 (- (at-area s tall area) (at-area s room area))))
+  (sig scroll-to! (Fn [(Ref Screen) Int Float64] Unit))
+  (defn scroll-to! [s area to]
+    (let [new (clamp to 0.0 (most s area))]
+      (when (/= new (at-area s scroll area)) (do (Array.aset! (Screen.scroll s) area new) (of! s dirty true)))))
+  ; What stands at `at` in the area, `high` high, comes into sight.
+  (sig show-part! (Fn [(Ref Screen) Int Float64 Float64] Unit))
+  (defn show-part! [s area at high]
+    (let [from (at-area s scroll area)]
+      (cond (< at from) (scroll-to! s area at) (> (+ at high) (+ from (at-area s room area))) (scroll-to! s area (- (+ at high) (at-area s room area))) ())))
+  ; The bar of an area, as long as it is drawn: how long it is itself.
+  (sig bar-long (Fn [(Ref Screen) Int] Float64))
+  (defn bar-long [s area] (Look.long-bar (at-area s room area) (at-area s tall area)))
+  (sig end-area! (Fn [(Ref Screen) Int Float64 Float64] Unit))
+  (defn end-area! [s area right tall]
+    (let [v (sheet s) y (at-area s top area) h (at-area s room area)]
+      (do (unclip! v)
+          ; A pane is as high as what is in it, so it is drawn once more when that is new.
+          (when (/= tall (at-area s tall area)) (of! s dirty true))
+          (Array.aset! (Screen.tall s) area tall) (scroll-to! s area (at-area s scroll area))
+          (when (> tall (+ h 0.5))
+            (do (Look.scroll-bar! v right y h tall (at-area s scroll area) (max (shine s BAR area 0) (grip s BAR area 0)))
+                (spot! v BAR area 0 (- right 10.0) y 10.0 h false))))))
+  ; How high a pane is around this area: as high as what is in it, and no higher than `most`.
+  (sig pane-high (Fn [(Ref Screen) Int Float64 Float64] Float64))
+  (defn pane-high [s area around most] (min most (+ around (at-area s tall area))))
+
+  ; --- fields and buttons ----------------------------------------------------
+
+  (sig slip! (Fn [(Ref Screen) Int Int Int Float64 Float64 Float64 Float64] Unit))
+  (defn slip! [s what a b x y w h]
+    (do (Look.slip! (sheet s) x y w h (focus? s what a b) (shine s what a b))
+        (spot! (sheet s) what a b x y w h true)))
+  (sig typing? (Fn [(Ref Screen) Int Int Int] Bool))
+  (defn typing? [s what a b] (and (focus? s what a b) (> (Array.length (Screen.typing s)) 0)))
+  (sig blink? (Fn [(Ref Screen)] Bool))
+  (defn blink? [s] (= (mod (cast Int (* (Screen.of s now) 2.0)) 2) 0))
+  (sig caret! (Fn [(Ref Screen) Float64 Float64 Float64] Unit))
+  (defn caret! [s x y h] (when (blink? s) (round! (sheet s) x y 2.0 h 1.0 Colour.KOI 1.0)))
+
+  ; One line of text that is being typed, in this box. The text moves along with the caret.
+  (sig typed-line! (Fn [(Ref Screen) Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn typed-line! [s x y w h size]
+    (let [v (sheet s) t @(Array.nth (Screen.typing s) 0) words (Typing.text &t) n (Array.length words)
+          caret (wide v Letters.TEXT size words 0 @(Typing.caret &t)) shift (Screen.of s shift)
+          moved (cond (> (- caret shift) (- w 2.0)) (- caret (- w 2.0)) (< caret shift) caret shift)
+          a (wide v Letters.TEXT size words 0 (Typing.first &t)) b (wide v Letters.TEXT size words 0 (Typing.last &t))
+          left (max (- a moved) 0.0) right (min (- b moved) w)
+          from (Letters.gap-at (Sheet.widths v) Letters.TEXT words 0 n (letters v size moved))
+          to (Letters.fits (Sheet.widths v) Letters.TEXT words from n (letters v size w))]
+      (do (of! s shift moved)
+          (of! s type-x x) (of! s type-y y) (of! s type-room w) (of! s type-line 0.0) (of! s type-size size)
+          (when (> right left) (round! v (+ x left) (+ y 4.0) (- right left) (- h 8.0) 4.0 Colour.HELD 1.0))
+          (write! v (+ x (- (wide v Letters.TEXT size words 0 from) moved)) y h Letters.TEXT size Colour.INK words from to false)
+          (caret! s (+ x (- caret moved)) (+ y 5.0) (- h 10.0)))))
+  ; What stands in an empty field.
+  (sig hint! (Fn [(Ref Screen) Float64 Float64 Float64 Float64 (Ptr Byte)] Unit))
+  (defn hint! [s x y w h words] (do (say-in! (sheet s) x y w h Letters.TEXT SIZE Colour.SOFT &(text words)) ()))
+  ; A field of one line. `shown` is what stands there when nobody types in it.
+  (sig field! (Fn [(Ref Screen) Int Int Int Float64 Float64 Float64 Float64 (Ref (Array Byte)) (Ptr Byte)] Unit))
+  (defn field! [s what a b x y w h shown empty]
+    (do (slip! s what a b x y w h)
+        (cond (typing? s what a b)
+              (do (when (= (Array.length (Typing.text (Array.nth (Screen.typing s) 0))) 0) (hint! s (+ x 15.0) y (- w 24.0) h empty))
+                  (typed-line! s (+ x 12.0) y (- w 24.0) h SIZE))
+              (= (Array.length shown) 0) (hint! s (+ x 12.0) y (- w 24.0) h empty)
+              (do (say-in! (sheet s) (+ x 12.0) y (- w 24.0) h Letters.TEXT SIZE Colour.INK shown) ()))))
+  ; A field that is typed in as long as it is there, in a list or a small window.
+  (sig asked! (Fn [(Ref Screen) Float64 Float64 Float64 Float64 (Ptr Byte)] Unit))
+  (defn asked! [s x y w h empty]
+    (do (Look.slip! (sheet s) x y w h true 0.0)
+        (when (> (Array.length (Screen.typing s)) 0)
+          (do (when (= (Array.length (Typing.text (Array.nth (Screen.typing s) 0))) 0) (hint! s (+ x 15.0) y (- w 24.0) h empty))
+              (typed-line! s (+ x 12.0) y (- w 24.0) h SIZE)))))
+  ; Some lines of text, drawn. Gives how high they are.
+  (sig lines! (Fn [(Ref Screen) Float64 Float64 Float64 Int Float64 Int (Ref (Array Byte)) Int] Float64))
+  (defn lines! [s x y w font size colour words most] (Look.lines! (sheet s) x y w font size colour words most))
+  ; A field of more lines, which grows with its text. Gives how high it is.
+  (def LINES-PAD 16.0)       ; above and below its text together
+  (def LINES-EDGE 24.0)      ; and beside it
+  (sig field-lines! (Fn [(Ref Screen) Int Int Float64 Float64 Float64 (Ref (Array Byte)) (Ptr Byte) Int] Float64))
+  (defn field-lines! [s what a x y w shown empty least]
+    (let [v (sheet s) typed (typing? s what a 0) words (if typed @(Typing.text (Array.nth (Screen.typing s) 0)) @shown) seen &words room (- w LINES-EDGE)
+          lines (wrap v Letters.TEXT SIZE &words room 200) h (+ LINES-PAD (* TEXT-HIGH (cast Float64 (Int.max least (Array.length &lines))))) left (+ x 12.0) top (+ y 8.0)]
+      (do (slip! s what a 0 x y w h)
+          (when typed
+            (let [t (Array.nth (Screen.typing s) 0) from (Typing.first t) to (Typing.last t) caret @(Typing.caret t)]
+              (do (of! s type-x left) (of! s type-y top) (of! s type-room room) (of! s type-line TEXT-HIGH)
+                  (for [i 0 (Array.length &lines)]
+                    (let [l (Array.nth &lines i) a (Int.max from @(Letters.Span.from l)) b (Int.min to @(Letters.Span.to l)) ly (+ top (* TEXT-HIGH (cast Float64 i)))
+                          at (fn [k] (+ left (wide v Letters.TEXT SIZE seen @(Letters.Span.from l) k)))]
+                      (when (> b a) (round! v (at a) ly (- (at b) (at a)) TEXT-HIGH 4.0 Colour.HELD 1.0))))
+                  (let [i (Letters.line-of &lines caret) l (Array.nth &lines i)]
+                    (caret! s (+ left (wide v Letters.TEXT SIZE &words @(Letters.Span.from l) (Int.min caret @(Letters.Span.to l)))) (+ top (+ 2.0 (* TEXT-HIGH (cast Float64 i)))) (- TEXT-HIGH 4.0))))))
+          (if (= (Array.length &words) 0)
+            (hint! s (+ left (if typed 3.0 0.0)) top room TEXT-HIGH empty)
+            (for [i 0 (Array.length &lines)]
+              (let [l (Array.nth &lines i)] (write! v left (+ top (* TEXT-HIGH (cast Float64 i))) TEXT-HIGH Letters.TEXT SIZE Colour.INK &words @(Letters.Span.from l) @(Letters.Span.to l) false))))
+          h)))
+
+  ; A button as wide as its word. Gives that width.
+  (def QUIET 0) (def PLAIN 1) (def MAIN 2)
+  (sig button-wide (Fn [(Ref Screen) (Ptr Byte) Int] Float64))
+  (defn button-wide [s word look] (Look.button-wide (sheet s) &(text word) look))
+  (sig button! (Fn [(Ref Screen) Int Int Int Float64 Float64 Float64 (Ptr Byte) Int] Float64))
+  (defn button! [s what a b x y h word look]
+    (let [v (sheet s) w (button-wide s word look)]
+      (do (Look.button! v x y w h &(text word) look (shine s what a b) 0.0)
+          (spot! v what a b x y w h true)
+          (ring! s what a b x y w h (* 0.5 h))
+          w)))
+  ; A sign to press. It is as wide as it is high.
+  (sig sign-button! (Fn [(Ref Screen) Int Int Int Float64 Float64 Float64 Int Int] Unit))
+  (defn sign-button! [s what a b x y h code colour]
+    (do (Look.sign-button! (sheet s) x y h code colour (shine s what a b) 0.0)
+        (spot! (sheet s) what a b x y h h true)
+        (ring! s what a b x y h h (* 0.5 h))))
+  ; What several choices lie in, with the drop on the one from `left` to `right`. It glides there,
+  ; and is long while it moves. `what` is the spot of the choices.
+  (sig track! (Fn [(Ref Screen) Int Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn track! [s what x y w h left right]
+    (let [all (Screen.springs s) edge (fn [which to ahead] (+ x (Motion.edge! all (Motion.key what 0 4095 which) (- to x) ahead)))]
+      (Look.track! (sheet s) x y w h (edge 3 left false) (edge 4 right true)))))

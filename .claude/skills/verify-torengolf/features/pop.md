@@ -35,7 +35,7 @@ its face.
 
 Preconditions:
 
-- A ruleset with the aanwas and hoeden modules (every one but speelgoed).
+- A ruleset with the aanwas and hoeden modules (every one of the game).
 
 Proven scenarios: `scenarios/pop_groeit.txt` (real strokes, to level 2: the doll stays a blank)
 and `scenarios/pop_gekleed.txt` (a stand-in gives the experience of level 15; the nodes are

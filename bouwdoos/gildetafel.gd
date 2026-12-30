@@ -117,7 +117,7 @@ func _refresh() -> void:
 		label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		label.position = Vector3.UP * sign_height
 		_add(label)
-	if Engine.is_editor_hint():
+	if Kit.is_edited():
 		var disc := CylinderMesh.new()
 		disc.top_radius = reach
 		disc.bottom_radius = reach

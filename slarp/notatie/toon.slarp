@@ -1,0 +1,259 @@
+; From the words of a bar to notes: keys, scales, chords, and what a word says. A note is a MIDI number, middle C is 60 and
+; octave 4 runs from it up to the B above. modules/muziek/harmonie.gd tells how a chord is written, partij.gd what a word may
+; carry; this gives the same answers.
+(include "notatie.slarp")
+(use Basis)
+
+(defmodule Toon
+  (private digit-at tones-of numeral Numeral to-int nearest)
+  (def ACCENT 1.3)
+  (def GHOST 0.55)
+
+  ; --- keys and chords -------------------------------------------------------
+
+  (deftype Key [pitch Int steps (Array Int)])
+  ; tones: semitones above the root, rising. bass: which of them is the lowest.
+  (deftype Chord [root Int tones (Array Int) bass Int])
+
+  ; The pitch class of C, F#, Bb. C when it cannot be read.
+  (sig pitch-class (Fn [(Ref (Array Byte))] Int))
+  (defn pitch-class [text]
+    (let [name (String.trim text) c (Byte.upper (Notatie.byte-at &name 0))
+          n (cond (= c \D) 2 (= c \E) 4 (= c \F) 5 (= c \G) 7 (= c \A) 9 (= c \B) 11 0)]
+      (do (for [i 1 (Array.length &name)]
+            (cond (= @(Array.nth &name i) \#) (set! n (+ n 1)) (= @(Array.nth &name i) \b) (set! n (- n 1)) ()))
+          (Int.wrap n 12))))
+  ; The semitones of a scale by its name, major when there is none of that name.
+  (sig scale (Fn [(Ref (Array Byte))] (Array Int)))
+  (defn scale [name]
+    (cond (String.is name "mineur") [0 2 3 5 7 8 10]
+          (String.is name "harmonisch") [0 2 3 5 7 8 11]
+          (String.is name "melodisch") [0 2 3 5 7 9 11]
+          (String.is name "dorisch") [0 2 3 5 7 9 10]
+          (String.is name "frygisch") [0 1 3 5 7 8 10]
+          (String.is name "lydisch") [0 2 4 6 7 9 11]
+          (String.is name "mixolydisch") [0 2 4 5 7 9 10]
+          (String.is name "zigeuner") [0 2 3 6 7 8 11]
+          (String.is name "frygisch_dominant") [0 1 4 5 7 8 10]
+          [0 2 4 5 7 9 11]))
+  (sig key (Fn [(Ref (Array Byte)) (Ref (Array Byte))] Key))
+  (defn key [name mode] (Key.init (pitch-class name) (scale mode)))
+
+  (sig floor-div (Fn [Int Int] Int))
+  (defn floor-div [a b] (/ (- a (Int.wrap a b)) b))
+  ; Degree 1 is the key note in `octave`, 8 the one above it, 0 the note below it.
+  (sig degree (Fn [(Ref Key) Int Int] Int))
+  (defn degree [k number octave]
+    (let [steps (Key.steps k) n (Array.length steps) i (- number 1)]
+      (sum (* 12 (+ octave 1)) @(Key.pitch k) @(Array.nth steps (Int.wrap i n)) (* 12 (floor-div i n)))))
+
+  (deftype Numeral [offset Int minor Bool rest (Array Byte)])
+  ; The numeral that a text begins with: its semitones above the key note, and what stands behind it.
+  (sig numeral (Fn [(Ref (Array Byte))] (Maybe Numeral)))
+  (defn numeral [text]
+    (let [i 0 alter 0 at (fn [k] (Notatie.byte-at text k))]
+      (do (while (or (= (at i) \b) (= (at i) \#)) (do (set! alter (+ alter (if (= (at i) \#) 1 -1))) (set! i (+ i 1))))
+          (let [end i]
+            (do (while (any (= (at end) \i) (= (at end) \v) (= (at end) \I) (= (at end) \V)) (set! end (+ end 1)))
+                (let [letters (String.slice text i end) low (String.lower &letters)
+                      offset (cond (String.is &low "i") 0 (String.is &low "ii") 2 (String.is &low "iii") 4 (String.is &low "iv") 5
+                                   (String.is &low "v") 7 (String.is &low "vi") 9 (String.is &low "vii") 11 -1)]
+                  (if (< offset 0) (Maybe.Nothing)
+                    (Maybe.Just (Numeral.init (+ offset alter) (String.= &letters &low) (String.slice text end (Array.length text)))))))))))
+  ; The tones of a kind of chord, [] for an unknown one.
+  (sig tones-of (Fn [Bool (Ref (Array Byte))] (Array Int)))
+  (defn tones-of [minor kind]
+    (let [third (if minor 3 4)]
+      (cond (String.is kind "") [0 third 7]
+            (or (String.is kind "°") (String.is kind "o")) [0 3 6]
+            (String.is kind "+") [0 4 8]
+            (String.is kind "7") [0 third 7 10]
+            (String.is kind "M7") [0 third 7 11]
+            (or (String.is kind "°7") (String.is kind "o7")) [0 3 6 9]
+            (or (String.is kind "ø7") (String.is kind "h7")) [0 3 6 10]
+            (String.is kind "6") [0 third 7 9]
+            (String.is kind "9") [0 2 third 7 10]
+            (String.is kind "sus4") [0 5 7]
+            (String.is kind "sus2") [0 2 7]
+            (String.is kind "5") [0 7]
+            [])))
+  ; What int() of Godot makes of a text: its digits, whatever stands between them, up to a point.
+  (sig to-int (Fn [(Ref (Array Byte))] Int))
+  (defn to-int [s]
+    (let [n 0 minus false going true]
+      (do (foreach [c s]
+            (cond (= @c \.) (set! going false)
+                  (not going) ()
+                  (Byte.is-digit @c) (when (< n 100000000000) (set! n (+ (* n 10) (- (cast Int @c) 48))))
+                  (and (= @c \-) (= n 0)) (set! minus (not minus))
+                  ()))
+          (if minus (- 0 n) n))))
+
+  ; What a symbol such as bVI, V7^1 or V7/V says in a key. wrong is empty, or why it is another chord than it says.
+  (deftype Read [chord Chord wrong (Array Byte)])
+  (sig read-chord (Fn [(Ref (Array Byte)) Int] Read))
+  (defn read-chord [symbol pitch]
+    (let [all (String.trim symbol) n (Array.length &all) slash (String.find &all &(str "/") 0) front (String.slice &all 0 (if (< slash 0) n slash))
+          hat (String.find &front &(str "^") 0) name (String.slice &front 0 (if (< hat 0) (Array.length &front) hat))
+          bass (if (< hat 0) 0 (to-int &(String.slice &front (+ hat 1) (Array.length &front)))) wrong (the (Array Byte) [])]
+      (match (numeral &name)
+        (Maybe.Nothing) (Read.init (Chord.init pitch [0 4 7] 0) (str "no chord: '" symbol "'"))
+        (Maybe.Just read)
+        (let [root (+ pitch @(Numeral.offset &read)) minor @(Numeral.minor &read) tones (tones-of minor (Numeral.rest &read))]
+          (do (when (>= slash 0)
+                (match (numeral &(String.slice &all (+ slash 1) n))
+                  (Maybe.Nothing) (set! wrong (str "no degree after the slash: '" symbol "'"))
+                  (Maybe.Just of) (set! root (+ root @(Numeral.offset &of)))))
+              (when (= (Array.length &tones) 0)
+                (do (set! wrong (str "unknown chord kind '" (Numeral.rest &read) "' in '" symbol "'")) (set! tones [0 (if minor 3 4) 7])))
+              (when (or (< bass 0) (>= bass (Array.length &tones)))
+                (do (set! wrong (str "no tone " bass " to put in the bass of '" symbol "'")) (set! bass 0)))
+              (Read.init (Chord.init (Int.wrap root 12) tones bass) wrong))))))
+
+  ; Tone `number` of a chord counted from its bass note up: 1 is the bass note in `octave`.
+  (sig chord-tone (Fn [(Ref Chord) Int Int] Int))
+  (defn chord-tone [c number octave]
+    (let [tones (Chord.tones c) n (Array.length tones) low @(Array.nth tones @(Chord.bass c)) i (- number 1)]
+      (sum (* 12 (+ octave 1)) (Int.wrap (+ @(Chord.root c) low) 12)
+           (Int.wrap (- @(Array.nth tones (Int.wrap (+ @(Chord.bass c) (Int.wrap i n)) n)) low) 12) (* 12 (floor-div i n)))))
+  (sig chord-root (Fn [(Ref Chord) Int] Int))
+  (defn chord-root [c octave] (+ (* 12 (+ octave 1)) @(Chord.root c)))
+  (sig nearest (Fn [Int Int] Int))
+  (defn nearest [pitch centre]
+    (let [note (- centre (Int.wrap (- centre pitch) 12))] (if (> (- centre note) 6) (+ note 12) note)))
+  ; The chord as `count` notes close around `centre`, low to high. More notes than it has tones go on outward, above and
+  ; below in turn.
+  (sig voicing (Fn [(Ref Chord) Int Int] (Array Int)))
+  (defn voicing [c centre count]
+    (let [classes (Array.map (Chord.tones c) (let [root @(Chord.root c)] (fn [t] (Int.wrap (+ root @t) 12))))
+          near (Array.map &(Array.slice &classes 0 (Int.min (Int.max count 1) (Array.length &classes))) (fn [pc] (nearest @pc centre)))
+          out (Array.sort &near (fn [a b] (< @a @b))) above true]
+      (do (while (< (Array.length &out) count)
+            (let [way (if above 1 -1) note (+ way @(Array.nth &out (if above (- (Array.length &out) 1) 0))) pc (fn [x] (Int.wrap x 12))]
+              (do (while (let [now (pc note)] (not (Array.any &classes (fn [k] (= @k now))))) (set! note (+ note way)))
+                  (set! out (if above (Array.push-back out note) (Array.append [note] &out)))
+                  (set! above (not above)))))
+          out)))
+
+  ; --- words -----------------------------------------------------------------
+
+  ; number: 0 for a hit. loud: 1 as it is.
+  (deftype Word [number Int alter Int octave Int loud Float64 short Bool root Bool])
+  (sig digit-at (Fn [(Ref (Array Byte)) Int] Bool))
+  (defn digit-at [s i] (Byte.is-digit (Notatie.byte-at s i)))
+  ; What a word says: #4 b7 5+ 5- 5! 5' x X o r. Nothing for a word that says nothing.
+  (sig read-word (Fn [(Ref (Array Byte))] (Maybe Word)))
+  (defn read-word [s]
+    (let [i 0 n (Array.length s) number 0 alter 0 octave 0 loud 1.0 short false root false ok true at (fn [k] (Notatie.byte-at s k))]
+      (do (while (or (= (at i) \#) (and (= (at i) \b) (< (+ i 1) n)))
+            (do (set! alter (+ alter (if (= (at i) \#) 1 -1))) (set! i (+ i 1))))
+          (let [c (at i)]
+            (cond (digit-at s i)
+                  (while (digit-at s i) (do (when (< number 1000000) (set! number (+ (* number 10) (- (cast Int (at i)) 48)))) (set! i (+ i 1))))
+                  (any (= c \x) (= c \X) (= c \o) (= c \r))
+                  (do (when (= c \X) (set! loud ACCENT)) (when (= c \o) (set! loud GHOST)) (when (= c \r) (set! root true)) (set! i (+ i 1)))
+                  (set! ok false)))
+          (while (and ok (< i n))
+            (let [c (at i)]
+              (do (cond (= c \+) (set! octave (+ octave 1))
+                        (= c \-) (set! octave (- octave 1))
+                        (= c \!) (set! loud (* loud ACCENT))
+                        (= c \') (set! short true)
+                        (set! ok false))
+                  (set! i (+ i 1)))))
+          (if ok (Maybe.Just (Word.init number alter octave loud short root)) (Maybe.Nothing)))))
+
+  ; --- notes -----------------------------------------------------------------
+
+  ; How a part reads its words. Degrees: of the scale. Tones: of the chord. Strum: the whole chord. Hit: one note.
+  (deftype Reads Degrees Tones Strum Hit)
+  ; By the names that a track has for them: toonladder, akkoord, vlak, slag.
+  (sig reads-of (Fn [(Ref (Array Byte))] Reads))
+  (defn reads-of [name]
+    (cond (String.is name "akkoord") (Reads.Tones) (String.is name "vlak") (Reads.Strum) (String.is name "slag") (Reads.Hit) (Reads.Degrees)))
+  ; What a part or a sting says about its notes. note and in-key are for a Hit, tones for a Strum. in-key: the note
+  ; nearest to `note` that has the name of the key. length: how much of its time a note sounds.
+  (deftype Voice [reads Reads octave Int note Int in-key Bool tones Int transpose Int velocity Float64 length Float64])
+  ; A chord from its moment in the bar on.
+  (deftype Stand [begin Float64 chord Chord])
+  (deftype Harmony [key Key chords (Array Stand)])
+  ; begin and end: as written, in fractions of the bar. sounds: how much of the bar it really sounds. from: the place of its
+  ; word in the text. order: which it is of the notes of one word, low to high. first: the first of those that can sound.
+  (deftype Note [midi Int begin Float64 end Float64 sounds Float64 strength Float64 chance Float64 group Float64 from Int to Int order Int first Bool])
+
+  ; The chords of a bar out of a list with a text for each bar, which goes around.
+  (sig harmony (Fn [Key (Ref (Array (Array Byte))) Int Int] Harmony))
+  (defn harmony [k bars bar round]
+    (let [out (the (Array Stand) []) n (Array.length bars) pitch @(Key.pitch &k)]
+      (do (when (> n 0)
+            (let [now (Notatie.turn n bar round) text (Array.nth bars @(Notatie.Turn.bar &now)) t (Notatie.read text 0 (Array.length text))]
+              (foreach [s &(Notatie.sounds &t @(Notatie.Turn.round &now))]
+                (let [read (read-chord &(Notatie.word-of &t @(Notatie.Sound.step s)) pitch)]
+                  (set! out (Array.push-back out (Stand.init @(Notatie.Sound.begin s) @(Read.chord &read))))))))
+          (Harmony.init k out))))
+  ; The chord at a moment: the triad on the key note when the bar has none.
+  (sig chord-at (Fn [(Ref Harmony) Float64] Chord))
+  (defn chord-at [h moment]
+    (let [all (Harmony.chords h) at -1]
+      (do (for [i 0 (Array.length all)] (when (or (= i 0) (<= @(Stand.begin (Array.nth all i)) (+ moment 0.0001))) (set! at i)))
+          (if (< at 0) (Chord.init @(Key.pitch (Harmony.key h)) [0 4 7] 0) @(Stand.chord (Array.nth all at))))))
+
+  ; The notes of one word, without the transposition.
+  (sig pitches (Fn [(Ref Voice) (Ref Word) (Ref Key) (Ref Chord)] (Array Int)))
+  (defn pitches [v w k c]
+    (let [number @(Word.number w) high (+ @(Voice.octave v) @(Word.octave w)) alter @(Word.alter w) note @(Voice.note v)]
+      (match-ref (Voice.reads v)
+        (Reads.Hit)
+        [(sum (if @(Voice.in-key v) (- (+ note (Int.wrap (+ (- @(Key.pitch k) note) 6) 12)) 6) note) alter (* 12 @(Word.octave w)))]
+        (Reads.Strum)
+        (let [close (voicing c (+ (* 12 (+ high 1)) 6) @(Voice.tones v)) n (Array.length &close) i (- number 1)]
+          (if (<= number 0) close [(sum @(Array.nth &close (Int.wrap i n)) (* 12 (floor-div i n)) alter)]))
+        (Reads.Tones) [(+ alter (if @(Word.root w) (chord-root c high) (chord-tone c (Int.max number 1) high)))]
+        (Reads.Degrees) [(+ alter (if @(Word.root w) (chord-root c high) (degree k (if (= number 0) 1 number) high)))])))
+
+  ; The notes of a bar in its `round`th round, in order of begin. `later` is where in the bar of the chords this one begins:
+  ; 0, but for a sting that begins at a beat. A word that says nothing gives nothing, nor does a note outside MIDI.
+  (sig notes (Fn [(Ref Notatie.Tree) Int (Ref Voice) (Ref Harmony) Float64] (Array Note)))
+  (defn notes [t round v h later]
+    (let [out (the (Array Note) [])]
+      (do (foreach [s &(Notatie.sounds t round)]
+            (match (read-word &(Notatie.word-of t @(Notatie.Sound.step s)))
+              (Maybe.Nothing) ()
+              (Maybe.Just w)
+              (let [begin (+ later @(Notatie.Sound.begin s)) span (- @(Notatie.Sound.end s) @(Notatie.Sound.begin s)) step (Notatie.step-of t @(Notatie.Sound.step s))
+                    chord (chord-at h begin) midis (pitches v &w (Harmony.key h) &chord) first true]
+                (for [i 0 (Array.length &midis)]
+                  (let [midi (+ @(Array.nth &midis i) @(Voice.transpose v))]
+                    (when (and (>= midi 0) (<= midi 127))
+                      (do (set! out (Array.push-back out
+                            (Note.init midi begin (+ begin span) (* (* span @(Voice.length v)) (if @(Word.short &w) 0.5 1.0))
+                              (* @(Word.loud &w) @(Voice.velocity v)) @(Notatie.Sound.chance s) @(Notatie.Sound.group s)
+                              @(Notatie.Step.from &step) @(Notatie.Step.body &step) i first)))
+                          (set! first false))))))))
+          out)))
+
+  ; The word that gives this MIDI note at this moment of the bar, as loud and as short as the old one. It takes the plainest: no #
+  ; or b if it can, then the fewest + and -. Nothing for a Strum, which is a whole chord.
+  (sig word-for (Fn [(Ref Voice) (Ref Harmony) Float64 Int (Ref (Array Byte))] (Maybe (Array Byte))))
+  (defn word-for [v h moment midi old]
+    (let [want (- midi @(Voice.transpose v)) chord (chord-at h moment) found (the (Array Byte) []) tail (the (Array Byte) [])
+          hit (match-ref (Voice.reads v) (Reads.Hit) true _ false) name (the (Array Byte) [])
+          most (match-ref (Voice.reads v) (Reads.Degrees) 14 (Reads.Tones) 8 (Reads.Hit) 1 (Reads.Strum) 0)]
+      (do (foreach [c old]
+            (cond (or (= @c \!) (= @c \')) (set! tail (Array.push-back tail @c))
+                  (any (= @c \x) (= @c \X) (= @c \o)) (set! name [@c])
+                  ()))
+          (each-row [alter sign] [[0 ""] [1 "#"] [-1 "b"] [2 "##"] [-2 "bb"]]
+            (each-row [octave marks] [[0 ""] [1 "+"] [-1 "-"] [2 "++"] [-2 "--"] [3 "+++"] [-3 "---"]]
+              (for [number 1 (+ most 1)]
+                (let [w (Word.init number alter octave 1.0 false false)]
+                  (when (and (= (Array.length &found) 0) (= @(Array.nth &(pitches v &w (Harmony.key h) &chord) 0) want))
+                    (set! found (str sign (if hit (if (= (Array.length &name) 0) (str "x") @&name) (Int.to-string number)) marks &tail)))))))
+          (if (= (Array.length &found) 0)
+            ; A drum goes anywhere: by as many semitones as it takes.
+            (if hit
+              (let [plain (Word.init 0 0 0 1.0 false false) off (- want @(Array.nth &(pitches v &plain (Harmony.key h) &chord) 0)) signs (the (Array Byte) [])]
+                (do (for [i 0 (Int.abs off)] (set! signs (Array.push-back signs (if (> off 0) \# \b))))
+                    (Maybe.Just (str &signs (if (= (Array.length &name) 0) (str "x") @&name) &tail))))
+              (Maybe.Nothing))
+            (Maybe.Just found))))))

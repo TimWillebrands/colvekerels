@@ -6,6 +6,7 @@ const Room = preload("res://core/net/steam_room.gd")
 const HOST_ID := 1
 
 var _room: Room
+var _barred: Array[int] = []   # Steam ids
 
 
 func _init(room: Room) -> void:
@@ -31,7 +32,14 @@ func join(address: String, _port: int) -> MultiplayerPeer:
 
 
 func admits(session: MultiplayerPeer, peer_id: int) -> bool:
-	return session.get_unique_id() != HOST_ID or _room.welcomes(_steam_id_of(session, peer_id))
+	if session.get_unique_id() != HOST_ID:
+		return true
+	var steam_id := _steam_id_of(session, peer_id)
+	return not _barred.has(steam_id) and _room.welcomes(steam_id)
+
+
+func bar(session: MultiplayerPeer, peer_id: int) -> void:
+	_barred.append(_steam_id_of(session, peer_id))
 
 
 func _new_peer() -> MultiplayerPeer:

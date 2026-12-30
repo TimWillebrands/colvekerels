@@ -9,6 +9,7 @@ extends Marker3D
 ## Modules find it with arena.markers("bouwverbod") and ask contains(point);
 ## the building module also reads forbids_pieces.
 
+const Kit = preload("res://bouwdoos/kit.gd")
 const GROUP := &"bouwverbod"
 
 const PREVIEW_MARK := &"bouwsel"
@@ -37,7 +38,7 @@ func contains(point: Vector3) -> bool:
 
 ## A red disc on the ground, in the editor only.
 func _refresh() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree():
+	if not Kit.is_edited() or not is_inside_tree():
 		return
 	for child in get_children(true):
 		if child.has_meta(PREVIEW_MARK):

@@ -1,5 +1,5 @@
 extends "res://core/module.gd"
-## Checks the korpshuis (levels/korpshuis.tscn):
+## Checks the korpshuis (wereld/thuis/korpshuis.slarp):
 ##   - what the hub needs is there, and the six start spots are free;
 ##   - the way of the foeten can be done: a scripted kolver runs and jumps from
 ##     the start to the bell, and the clock says so;

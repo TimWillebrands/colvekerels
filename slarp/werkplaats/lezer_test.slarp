@@ -1,0 +1,42 @@
+; The reader: places in the text, what is refused, and that nothing else changes.
+(include "zelfde.slarp")
+(use Lezer)
+
+(defn wrong-at [text] @(Sheet.wrong &(read (str text) false)))
+(defn why [text] (fault &(read (str text) false)))
+(defn deep [n open close] (let [s (str "(prefab a ")] (do (for [i 0 n] (more! s open)) (for [i 0 n] (more! s close)) (more! s ")") s)))
+
+(defn test-places []
+  (let [s (read (str "; c\n(prefab yard [far 3.0] ; d\n  (lamp \"A b\"  at [1 0 -2.5e1]  on true)\n  (map (lamp)))") false)]
+    (and (= (count &s) 4)
+      (and (String.is &(name-of &s 0) "yard") (and (String.is &(name-of &s 1) "A b") (and (String.is &(written &(key-value &s 0)) "[1 0 -2.5e1]") (and (= (Array.length &(parts &s 0)) 2) (= @(Thing.last (thing &s 2)) 4))))))))
+(defn test-good [] (= (wrong-at "(level a [b 1 c \"x\"] (d e f))") -1))
+(defn test-empty [] (= (count &(read (str " ; nothing\n") false)) 0))
+(defn test-line [] (String.is &(why "(prefab a\n  (b c))") "line 2: this key has no good value"))
+(defn test-not-closed [] (String.is &(why "(prefab a\n  (b") "line 2: this is not closed"))
+(defn test-key-twice [] (String.is &(why "(prefab a (b c 1 c 2))") "line 1: this key is there twice"))
+(defn test-number-twice [] (String.is &(why "(prefab a [c 1 c 2])") "line 1: this number is there twice"))
+(defn test-key-after-thing [] (String.is &(why "(prefab a (b (c) d 1))") "line 1: the keys come first, and then the things in it"))
+(defn test-no-name [] (String.is &(why "(prefab (b))") "line 1: this has no name"))
+(defn test-no-definition [] (String.is &(why "(house a)") "line 1: a file holds a prefab, level, track or campaign"))
+(defn test-refused []
+  (Array.all &[(str ")") (str "(") (str "((") (str "(prefab a))") (str "(prefab a [") (str "(prefab a [b])") (str "(prefab a b [1)") (str "(prefab a b \"x)") (str "(prefab a b \"\\x\")") (str "(prefab a b 1.)") (str "(prefab a b 01)")
+               (str "(prefab a b 5i32)") (str "(prefab a b 1234567890123456789)") (str "(prefab a b [1, 2])") (str "(prefab a b (c))") (str "(prefab a 'b)") (str "(prefab a \"b\" \"c\")") (str "prefab") (str [0u8]) (str "(prefab a b \"" 200u8 "\")") (str "(prefab a b \"" 0u8 "\")")]
+    (fn [s] (let [bad (>= @(Sheet.wrong &(read @s false)) 0)] (do (unless bad (println-show s)) bad)))))
+(defn test-deep [] (and (= @(Sheet.wrong &(read (deep 60 "(a " ")") false)) -1) (>= @(Sheet.wrong &(read (deep 100000 "(a " ")") false)) 0)))
+(defn test-deep-list [] (>= @(Sheet.wrong &(read (str "(prefab a b " (Array.repeat 100000 91u8)) false)) 0))
+(defn test-text-back [] (let [s (str "a \"b\" \\ c\n\t\e")] (String.= &(unquoted &(quoted &s)) &s)))
+(defn test-clean [] (and (is-clean &(str "é € 😀")) (and (not (is-clean &(str 237u8 160u8 128u8))) (not (is-clean &(str 192u8 128u8))))))
+(defn test-shifted [] (String.is &(shifted &(str "(a\n  (b c \"x\n  y\")\n)") 2) "(a\n    (b c \"x\n  y\")\n  )"))
+
+; --- which thing is which ---------------------------------------------------
+
+(defn numbered-sheet [text] (let [s (read (str text) false)] (do (with-ids! &s &(Array.range 1 (+ 1 (count &s)))) s)))
+(defn ids-after [old new] (show &(Zelfde.match-up &(numbered-sheet old) &(read (str new) false))))
+(defn test-same-things [] (String.is &(ids-after "(prefab a (b x 1) (c \"N\") (b x 2))" "(prefab a (b x 2) (b x 1) (c \"N\" y 2))") "[1 4 2 3]"))
+; The second is gone, and the fourth has another number.
+(defn test-between-neighbours [] (String.is &(ids-after "(prefab a (b x 1) (b x 2) (b x 3) (b x 4) (b x 5))" "(prefab a (b x 1) (b x 3) (b x 44) (b x 5))") "[1 2 4 5 6]"))
+(defn test-new-name [] (String.is &(ids-after "(prefab a (b \"P\" x 1 y 2))" "(prefab a (b \"Q\" x 1 y 3))") "[1 2]"))
+(defn test-other-thing [] (String.is &(ids-after "(prefab a (b \"P\" x 1))" "(prefab a (b \"Q\" x 2))") "[1 -1]"))
+(defn test-moved-away [] (String.is &(ids-after "(prefab a (m \"M\" (b x 1 (c))) (m \"N\"))" "(prefab a (m \"M\") (m \"N\" (b x 1 (c))))") "[1 2 5 3 4]"))
+(defn test-same-twice [] (String.is &(ids-after "(prefab a (b) (b) (b))" "(prefab a (b) (b))") "[1 2 3]"))

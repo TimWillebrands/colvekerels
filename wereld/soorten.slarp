@@ -1,0 +1,1598 @@
+; Every kind of thing that can be in the document, with its numbers.
+;
+; tools/schrijf_soorten.slarp writes this file from the exports of bouwdoos/, sfeer/ and
+; modules/, and from tools/schrijf_soorten_zelf.slarp. Do not change it here.
+
+; ------------------------------------------------------------ what a level and a campaign are made of
+
+(kind place  group level  shell "res://bouwdoos/baan.gd"  node "Node3D"
+  help "The root of a level scene. A level is built in the editor from the pieces in bouwdoos/ and from anything else Godot offers; the markers in it (Startplek, Kegelveld) tell the modules where things go.")
+
+(kind rules  group level  shell "res://core/match.gd"  node "Node3D"
+  help "A running match, and the root of every ruleset scene. The children that extend core/module.gd are the game: add, remove or swap one in the editor and the game is a different game."
+  (text description  default ""  help "What this ruleset is for. Shown nowhere yet; it is a note to ourselves."))
+
+(kind story  group level  shell "res://modules/veldtocht/hoofdstuk.gd"  node "Resource"
+  help "One chapter of a campaign: what is told about it, and the ruleset it is played in. Edit it in the campaign's file in veldtochten/."
+  (text title  default "")
+  (text place  default ""  help "Where it plays, shown under the title.")
+  (text intro  default ""  help "Read on arriving. A few sentences.")
+  (text won_text  default ""  help "Read when the chapter is won.")
+  (text lost_text  default ""  help "Read when it is lost."))
+
+(kind golf  group level  shell "res://modules/golven/golf.gd"  node "Resource"  named label
+  help "One wave: a few files of spirits, each with its own start delay. The wave is over when every spirit of it has been beaten or has reached the market."
+  (list groups  of groep  help "The files of spirits. They run side by side, each after its own delay.")
+  (number hp_scale  default 1.0  from 0.1  to 20.0  step 0.05  help "How tough the spirits of this wave are: 1.5 gives each half as much hp again."))
+
+(kind groep  group level  shell "res://modules/golven/golf_groep.gd"  node "Resource"
+  help "One file of spirits within a wave: so many of one kind, one after another with a steady gap, so a good drive down the road bowls several at once."
+  (ref kind  to geest  default kaasdief  help "The kind of spirit, as the mobs service names it (e.g. \"kaasdief\").")
+  (number count  default 6  from 1  to 200  step 1  help "How many come, for one player. More players bring more (see the module).")
+  (number interval  default 1.5  from 0.1  to 30.0  step 0.1  unit "s"  help "Seconds between one spirit and the next in this file.")
+  (number delay  default 0.0  from 0.0  to 300.0  step 0.5  unit "s"  help "Seconds after the flood begins before the first of this file appears.")
+  (number lane  default 0  step 1  help "Which road they take, when the level has more than one."))
+
+(kind agendapunt  group level  shell "res://modules/agenda/agendapunt.gd"  node "Resource"  named id
+  help "One point of the agenda: something the players learn by doing it, in the middle of the match and with the match's own things. See agenda.gd."
+  (text title  default ""  help "What it is called in the minutes.")
+  (text story  default ""  help "A line from the minutes: why the korps does this.")
+  (text how  default ""  help "What to do, plainly. An action between braces is drawn as its key or its button on a controller: \"Houd {slag_strike} vast.\"")
+  (list keys  of text  default []  help "Keys to draw under it, for what the line above does not name: an action, or a letter.")
+  (text closing  default ""  help "Read for a moment when it is done.")
+  (number coins  default 0  from 0  to 1000  step 1  help "Duiten for the team when it is done.")
+  (text event  default ""  help "This event of the bus happened `count` times, by anyone.")
+  (list with  of row  default []  help "Only events that carry these values count: {\"phase\": \"vloed\"}. A list means any of its values.")
+  (number count  default 1  from 1  to 200  step 1)
+  (switch ahead  default true  help "On: what happened before its turn counts too, so a team that is ahead gets its point at once.")
+  (switch web_node  default false  help "Or: someone took a node in the web, beyond where their class starts.")
+  (text place  default ""  help "The Agendaplek (its id) this is about. Without an event, someone has to get there.")
+  (number speed  default 0.0  from 0.0  to 40.0  step 0.5  help "And with at least this speed, in metres a second.")
+  (text dropped_by  default ""  help "When this happens first the point is passed over without a word.")
+  (list dropped_with  of row  default [])
+  (number dropped_count  default 1  from 1  to 200  step 1))
+
+(kind campaign  group campaign  shell "res://modules/veldtocht/veldtocht_verhaal.gd"  node "Resource"  named id
+  help "A campaign: a hub and the chapters that are played from it. Make one in veldtochten/, edit it in the inspector, and give it to the veldtocht module of the hub's ruleset and of every chapter's ruleset."
+  (text title  default "")
+  (text prologue  default ""  help "What is told in the hub, before the first chapter. A few sentences.")
+  (ref hub  to level  help "The ruleset scene (rulesets/*.tscn) everyone comes back to.")
+  (ref map  to kaart  help "The map the journey is drawn on.")
+  (text hub_name  default ""  help "The hub on that map: its name, and where it is (0..1, as `map_at` of a chapter).")
+  (list hub_at  of number  default [0 0])
+  (list chapters  of hoofdstuk  help "The chapters, in the order the story tells them.")
+  (switch in_one_go  default true  help "On: whoever wins a chapter goes straight on to the next, and what players and team have learned goes along (a run). Off: everyone goes back to the hub after each chapter.")
+  (list peilen  of peil  help "The difficulties to choose from. The one named by `peil_at_start` counts until somebody chooses. None: everything is ordinary.")
+  (text peil_at_start  default ""))
+
+(kind hoofdstuk  group campaign  shell "res://modules/veldtocht/hoofdstuk.gd"  node "Resource"  named id
+  help "One chapter of a campaign: what is told about it, and the ruleset it is played in. Edit it in the campaign's file in veldtochten/."
+  (list map_at  of number  default [0 0]  help "Where that is on the campaign's map: 0,0 its upper left corner, 1,1 its lower right.")
+  (ref level  prop "ruleset"  to level  help "The ruleset scene (rulesets/*.tscn) that is the chapter: its level, its waves, its modules. It needs the veldtocht module among them, or nobody would come back. While the scene is missing the chapter's gate stays shut.")
+  (list requires  of text  default []  help "Chapters that must be won before this one opens, by their id.")
+  (number advance_points  default 0  from 0  to 60  step 1  help "Points of the web every player gets, and points the team gets, when a run begins at this chapter instead of the first: about what the chapters before it would have given.")
+  (number advance_team_points  default 0  from 0  to 60  step 1))
+
+(kind peil  group campaign  shell "res://modules/veldtocht/peil.gd"  node "Resource"  named id
+  help "How high the water stands: one difficulty a campaign can be played at."
+  (text label  default "")
+  (text line  default ""  help "One line for whoever chooses.")
+  (number hardness  default 1.0  from 0.1  to 5.0  step 0.05  help "How tough every spirit is, against the ordinary."))
+
+; ------------------------------------------------------------ pieces: grond
+
+(kind dijk  group grond  shell "res://bouwdoos/dijk.gd"  node "Path3D"  line true
+  help "A long rise along a line you draw: a dike, a ridge of dunes, the bank of a harbour; with a height below 0, a gully. Seen along the line, `angle_left` and `angle_right` are its two sides, so a dune gets one long side to climb and one steep side to surf. Lift or lower a point of the line and the crest goes with it; the sides keep their angle and grow narrower. See `Landvorm` for how it meets the land around it."
+  (number height  default 2.5  from -12.0  to 25.0  step 0.1  unit "m"  help "Metres the crest lies above the line.")
+  (number crest  default 3.0  from 0.0  to 60.0  step 0.25  unit "m"  help "Metres across the crest that are level.")
+  (number angle_left  default 30.0  from 5.0  to 75.0  step 1.0  help "How steep its side is on the left of the line, in degrees. Up to 40 a kolver walks up; 48 to 55 is good to surf on.")
+  (number angle_right  default 30.0  from 5.0  to 75.0  step 1.0  help "The same on the right.")
+  (number ends  default 6.0  from 0.0  to 60.0  step 0.5  unit "m"  help "Metres over which it comes up out of the land at each end.")
+  (number rounding  default 0.3  from 0.0  to 1.0  step 0.05  help "0: straight slopes, good to surf on. 1: rounded off.")
+  (choice meets  of [add highest level]  default highest)
+  (number sand  default 0.0  from 0.0  to 1.0  step 0.05  help "How much sand lies on it instead of grass.")
+  (number worn  default 0.0  from 0.0  to 1.0  step 0.05  help "How trodden its ground is: a yard, the crown of a dike.")
+  (switch firm  default false  help "On: firm ground, even on a boggy field.")
+  (number firm_from  default 0.25  from 0.0  to 1.0  step 0.01  help "It is firm where at least this share of it stands."))
+
+(kind golving  group grond  shell "res://bouwdoos/golving.gd"  node "Path3D"
+  help "Uneven land: a circle in which the ground rolls gently, so that nothing between the hills is flat as a table. It needs no curve and is best laid with \"Meets\" on Add, after the big shapes. A level place (`Heuvel` that meets with Level) or a road that comes after it stays level."
+  (number radius  default 40.0  from 2.0  to 200.0  step 1.0  unit "m"  help "Metres from the middle to where it dies out.")
+  (number height  default 0.6  from 0.0  to 5.0  step 0.05  unit "m"  help "Metres from the lowest place to the highest. The ground only rises, so that nothing sinks into the water beside it.")
+  (number wave  default 15.0  from 3.0  to 80.0  step 0.5  unit "m"  help "Metres from one top to the next.")
+  (number random_seed  default 1  step 1  help "Another number, another pattern.")
+  (choice meets  of [add highest level]  default highest)
+  (number sand  default 0.0  from 0.0  to 1.0  step 0.05  help "How much sand lies on it instead of grass.")
+  (number worn  default 0.0  from 0.0  to 1.0  step 0.05  help "How trodden its ground is: a yard, the crown of a dike.")
+  (switch firm  default false  help "On: firm ground, even on a boggy field.")
+  (number firm_from  default 0.25  from 0.0  to 1.0  step 0.01  help "It is firm where at least this share of it stands."))
+
+(kind heuvel  group grond  shell "res://bouwdoos/heuvel.gd"  node "Path3D"
+  help "A hill, a terp or, with a height below 0, a hollow. Its origin is its middle, on the ground. Turn the node to turn an oval one. It needs no curve. See `Landvorm` for how it meets the land around it."
+  (number radius  default 12.0  from 1.0  to 200.0  step 0.5  unit "m"  help "Metres from the middle to the foot.")
+  (number roundness  default 1.0  from 0.1  to 1.0  step 0.01  help "The other way across: 1 round, less is an oval, long along its X axis.")
+  (number height  default 4.0  from -12.0  to 25.0  step 0.1  unit "m"  help "Metres the top lies above the node. Below 0: a hollow.")
+  (number top  default 0.0  from 0.0  to 200.0  step 0.5  unit "m"  help "Metres from the middle that are level: the top of a terp.")
+  (number rounding  default 1.0  from 0.0  to 1.0  step 0.05  help "0: a straight slope from top to foot, good to surf on. 1: round over the top and at the foot; halfway it is half as steep again as a straight one.")
+  (choice meets  of [add highest level]  default highest)
+  (number sand  default 0.0  from 0.0  to 1.0  step 0.05  help "How much sand lies on it instead of grass.")
+  (number worn  default 0.0  from 0.0  to 1.0  step 0.05  help "How trodden its ground is: a yard, the crown of a dike.")
+  (switch firm  default false  help "On: firm ground, even on a boggy field.")
+  (number firm_from  default 0.25  from 0.0  to 1.0  step 0.01  help "It is firm where at least this share of it stands."))
+
+(kind pad  group grond  shell "res://bouwdoos/pad.gd"  node "Path3D"  line true
+  help "The road the enemy takes: a Path3D drawn in the editor, from where they appear to the thing they are after. Draw it on the ground; whoever walks it decides how high above it they float."
+  (number width  default 3.0  from 0.5  to 12.0  step 0.1  help "How wide the road is, in metres. Walkers spread over it and nothing is built on it, though build pieces may cross high above it.")
+  (number lane  default 0  step 1  help "Which road this is when a level has more than one. Lowest first.")
+  (switch follows_ground  default true  help "On: the road lies on the hills of its level. Off: it keeps the height it is drawn at, as over a bridge.")
+  (switch wades  default false  help "On: where the road runs through a `Sloot` it goes down to the bed, as for who wades ashore over a beach. Off: it runs level across, as over a dam or a jetty.")
+  (number even_out  default 8.0  from 0.0  to 40.0  step 0.5  unit "m"  help "Metres of road over which bumps in the land are evened out.")
+  (number shoulder  default 3.0  from 0.5  to 20.0  step 0.25  unit "m"  help "Metres beside the road over which its level ground runs into the land."))
+
+(kind sloot  group grond  shell "res://bouwdoos/sloot.gd"  node "Path3D"  line true
+  help "Water that cuts into the ground: a stream, a ditch, or (drawn wide along an edge) a harbour or the sea. Draw it like a road. A `Veld` lowers its ground along it; a `Water` plane at the right height fills it."
+  (number width  default 4.0  from 0.5  to 200.0  step 0.1  help "Width of the flat bed, in metres.")
+  (number depth  default 1.2  from 0.1  to 10.0  step 0.05  help "How far the bed lies below the ground.")
+  (number bank  default 1.6  from 0.0  to 20.0  step 0.1  help "Width of the sloping bank on each side, in metres."))
+
+(kind veld  group grond  shell "res://bouwdoos/veld.gd"  node "StaticBody3D"
+  help "The ground of a level: one big field of grass. It wears to bare earth beside every `Pad` and sinks along every `Sloot` in the same level, so drawing a road or a stream is all it takes; the field follows when they change. Its origin is the middle of the field, at ground height (y = 0)."
+  (list size  of number  default [140 120]  help "Width (x) and depth (z) of the field, in whole metres.")
+  (number cell  default 0.5  from 0.25  to 4.0  step 0.25  help "Distance between the points of the ground's mesh. Smaller is smoother banks and more triangles. Collision has a point per metre, or on land with hills one for every point of the mesh.")
+  (number wear_width  default 2.2  from 0.0  to 8.0  step 0.1  unit "m"  help "Metres of trodden earth beside a road, on each side.")
+  (switch dam_under_roads  default true  help "Where a road crosses a stream the ground under the road stays up, like a dam with a culvert, so the road stays level.")
+  (list hole  of number  default [0 0]  help "A hole in the middle, x by z metres, where no ground is made: for a coarse far field around a fine one that lies in the hole.")
+  (switch solid  default true  help "Off: nothing collides with it, as for a far field outside the walls.")
+  (switch boggy  default false  help "On: the field is a bog that holds a kolver fast, outside the firm pieces.")
+  (switch mist  default true  help "On: a low mist lies on the bog of a `boggy` field and stops where the ground is firm.")
+  (list mist_colour  of number  default [0.2902 0.3294 0.4235]  unit "colour"  help "The colour of the veils on top, where the sky lights them.")
+  (list mist_deep_colour  of number  default [0.1725 0.2 0.3137]  unit "colour"  help "The colour of the veils low down, in the folds.")
+  (number mist_thickness  default 0.17  from 0.0  to 1.0  step 0.01  help "How much the mist hides: 0 clear, 1 milk.")
+  (number mist_height  default 0.7  from 0.1  to 3.0  step 0.05  help "How high the top veil floats above the field, in metres. A deck's top is 0.5 m up.")
+  (number mist_edge  default 3.5  from 0.1  to 7.0  step 0.1  unit "m"  help "Metres over which the mist comes up from the edge of the bog.")
+  (number mist_clear_near  default 3.0  from 0.0  to 20.0  step 0.1  unit "m"  help "Metres from the camera within which the mist thins, so it never blinds a player who wades in it.")
+  (list mist_glow_colour  of number  default [0.349 0.8784 0.8157]  unit "colour"  help "The colour of the light in the mist. The bog is the spirits', so it is their zeevonk, far dimmer than a spirit (docs/design.md, the horror ladder).")
+  (number mist_glow  default 0.05  from 0.0  to 4.0  step 0.01  help "How strongly the mist gives light. Keep it dimmer than a spirit.")
+  (number mist_glow_wisps  default 1.0  from 0.0  to 4.0  step 0.05  help "How bright the lights are that wander underneath, next to the glow.")
+  (number mist_veil_size  default 12.0  from 1.0  to 40.0  step 0.5  unit "m"  help "Metres from one fold of a veil to the next.")
+  (number mist_veil_speed  default 1.0  from 0.0  to 10.0  step 0.1  help "How fast the veils fold through each other: 0 still, 1 slow.")
+  (list mist_drift  of number  default [0.12 0.05]  help "Which way the mist drifts and how fast, in metres per second (x, z).")
+  (number mist_stir  default 1.0  from 0.0  to 2.0  step 0.05  help "How strongly the mist reacts to a kolver that wades: 0 not at all.")
+  (number mist_stir_reach  default 1.3  from 0.2  to 5.0  step 0.1  help "How far around a kolver the mist reacts, in metres.")
+  (number mist_stir_settle  default 3.0  from 0.1  to 20.0  step 0.1  unit "s"  help "Seconds the mist takes to close behind a kolver.")
+  (number sand  default 0.0  from 0.0  to 1.0  step 0.05  help "How much of the field is sand by itself: 0 none. A `Landvorm` brings its own.")
+  (list sand_colour  of number  default [0.6588 0.5647 0.3725]  unit "colour")
+  (list sand_shade  of number  default [0.4353 0.3608 0.251]  unit "colour")
+  (list sand_light  of number  default [0.8039 0.7137 0.5216]  unit "colour")
+  (number sand_green  default 0.35  from 0.0  to 1.0  step 0.05  help "Tufts of green in the sand: 0 none, 1 nearly overgrown.")
+  (number ripples  default 0.5  from 0.0  to 1.0  step 0.05  help "How deep the wind's ripples in the sand look. Paint only.")
+  (list grass  of number  default [0.3569 0.4784 0.2196]  unit "colour")
+  (list grass_shade  of number  default [0.2039 0.3216 0.1725]  unit "colour")
+  (list grass_light  of number  default [0.4902 0.5686 0.2706]  unit "colour")
+  (list hay  of number  default [0.6627 0.549 0.2902]  unit "colour"  help "Dry grass, here and there in the green and along the trodden earth.")
+  (list earth  of number  default [0.4314 0.3373 0.2353]  unit "colour"  help "Bare, trodden ground beside the roads.")
+  (list mud  of number  default [0.2902 0.2392 0.1765]  unit "colour"  help "Wet ground on the banks and the bed of the water.")
+  (number patchiness  default 0.6  from 0.0  to 1.0  step 0.05  help "How patchy the grass is: 0 even, 1 very patchy.")
+  (number hay_amount  default 0.35  from 0.0  to 1.0  step 0.05  help "How much dry grass shows: 0 none, 1 a parched field.")
+  (number relief  default 0.4  from 0.0  to 1.0  step 0.05  help "How uneven the ground lies under the light: 0 a smooth sheet. Paint only.")
+  (number sheen  default 0.7  from 0.0  to 1.0  step 0.05  help "How much wet mud shines, so that lamps and sky lie on it."))
+
+(kind water  group grond  shell "res://bouwdoos/water.gd"  node "Node3D"
+  help "A flat sheet of water, size x by z, its origin in the middle. Lay it a little below the ground: it shows only where a `Sloot` lowers the ground beneath it. Not solid; what lies under it is the bed. It looks like a mesh of flat triangles that rise and fall gently and mirror the scene."
+  (list size  of number  default [200 200])
+  (list deep  of number  default [0.1725 0.3725 0.5255]  unit "colour")
+  (list shallow  of number  default [0.2471 0.498 0.651]  unit "colour")
+  (list light  of number  default [0.4353 0.6902 0.8118]  unit "colour"  help "The thin line of light where the water meets the bank.")
+  (number clear_depth  default 1.6  from 0.1  to 10.0  step 0.1  help "How far light gets through the water before it looks fully deep, in metres.")
+  (number facet_size  default 1.2  from 0.2  to 10.0  step 0.05  help "The side of one triangle of the surface, in metres.")
+  (number wave_height  default 0.08  from 0.0  to 0.5  step 0.005  help "How far a corner of the triangles rises and falls, in metres.")
+  (list flow  of number  default [0 0.15]  help "Which way the swell runs and how fast, in metres per second."))
+
+(kind zee  group grond  shell "res://bouwdoos/zee.gd"  node "Node3D"
+  help "The sea at night: a `Water` with a rough swell and zeevonk, the cold light of the sea, in the tops of its waves."
+  (list zeevonk  of number  default [0.3098 0.8392 0.7843]  unit "colour")
+  (number zeevonk_strength  default 0.9  from 0.0  to 8.0  step 0.05)
+  (number zeevonk_share  default 0.35  from 0.0  to 1.0  step 0.01  help "The share of the waves that carries it.")
+  (list size  of number  default [200 200])
+  (list deep  of number  default [0.1725 0.3725 0.5255]  unit "colour")
+  (list shallow  of number  default [0.2471 0.498 0.651]  unit "colour")
+  (list light  of number  default [0.4353 0.6902 0.8118]  unit "colour"  help "The thin line of light where the water meets the bank.")
+  (number clear_depth  default 1.6  from 0.1  to 10.0  step 0.1  help "How far light gets through the water before it looks fully deep, in metres.")
+  (number facet_size  default 1.2  from 0.2  to 10.0  step 0.05  help "The side of one triangle of the surface, in metres.")
+  (number wave_height  default 0.08  from 0.0  to 0.5  step 0.005  help "How far a corner of the triangles rises and falls, in metres.")
+  (list flow  of number  default [0 0.15]  help "Which way the swell runs and how fast, in metres per second."))
+
+(kind keienweg  group grond  shell "res://bouwdoos/keienweg.gd"  node "Node3D"
+  help "Cobbles along a road over hills: a `Straat` that lies on the ground its `Pad` was laid on, and that may cover only a part of the road, so a road can begin on a jetty and go on as a street."
+  (number from_metres  default 0.0  unit "m"  help "Where the cobbles begin and end, in metres along the road. 0 as the end: all the way.")
+  (number to_metres  default 0.0  unit "m")
+  (switch firm  default false  help "On: the ground under the cobbles is firm, even on a boggy `Veld`. Off, the road is as boggy as the field beside it.")
+  (number extra  default 0.35  from 0.0  to 3.0  step 0.05  help "Cobbles beyond the road's width on each side, in metres. The outer part is the ragged edge.")
+  (number lift  default 0.03  from 0.0  to 0.3  step 0.005  help "How high the cobbles lie above the road's line, against flickering.")
+  (number kerb  default 0.25  from 0.0  to 1.0  step 0.05  help "Width of the kerbstones along each edge; 0 for none.")
+  (list cobble  of number  default [0.375 0.3125]  help "Size of one cobble: across the road and along it.")
+  (list stone  of number  default [0.5529 0.5412 0.502]  unit "colour")
+  (list stone_shade  of number  default [0.4353 0.4235 0.3922]  unit "colour")
+  (list stone_light  of number  default [0.6627 0.651 0.6078]  unit "colour")
+  (list stone_warm  of number  default [0.6196 0.5216 0.4196]  unit "colour"  help "The tone of the few warm stones among the others.")
+  (list joint  of number  default [0.2902 0.2431 0.2]  unit "colour"  help "The earth between the stones.")
+  (number dome  default 0.6  from 0.0  to 1.5  step 0.05  help "How round the stones stand up, for the light to rake over: 0 is flat.")
+  (number damp  default 0.45  from 0.0  to 1.0  step 0.05  help "How many stones are worn and damp and take a sheen: 0 none, 1 all.")
+  (number puddles  default 0.35  from 0.0  to 1.0  step 0.05  help "How much of the paving lies under rain water, where lamps lie mirrored: 0 dry, 1 a sheet.")
+  (list moss  of number  default [0.1608 0.251 0.1098]  unit "colour"  help "Moss in the joints: its colour, and how many joints have it.")
+  (number moss_amount  default 0.45  from 0.0  to 1.0  step 0.05))
+
+(kind plein  group grond  shell "res://bouwdoos/plein.gd"  node "Node3D"
+  help "A cobbled square or yard: a rectangle of cobbles, size x by z, with a ragged edge. Its origin is its middle. Only paint: the ground carries the feet. It lies a hair above a `Straat`, so it wins where they meet."
+  (switch firm  default true  help "On: the ground under the square is firm, even on a boggy `Veld`.")
+  (switch build_from_edges  default true  help "On: pieces may stand on a row of spots along each edge, the first piece of a way out of the square.")
+  (number spot_spacing  default 2.0  from 0.5  to 20.0  step 0.25  unit "m"  help "Metres between the spots along an edge: the width of a deck.")
+  (number spot_inset  default 1.0  from 0.0  to 10.0  step 0.05  help "How far in from the edge the spots lie. Half a deck puts the deck's outer edge on the square's edge, where the ground under the square is still firm.")
+  (list size  of number  default [16 12])
+  (number margin  default 0.6  from 0.0  to 3.0  step 0.05  help "The ragged part of the edge, in metres.")
+  (number lift  default 0.045  from 0.0  to 0.3  step 0.005)
+  (list cobble  of number  default [0.375 0.375])
+  (list stone  of number  default [0.5804 0.5529 0.502]  unit "colour")
+  (list stone_shade  of number  default [0.4353 0.4235 0.3922]  unit "colour")
+  (list stone_light  of number  default [0.6902 0.6549 0.5882]  unit "colour")
+  (list stone_warm  of number  default [0.6196 0.5216 0.4196]  unit "colour"  help "The tone of the few warm stones among the others.")
+  (list joint  of number  default [0.2902 0.2431 0.2]  unit "colour"  help "The earth between the stones.")
+  (number dome  default 0.6  from 0.0  to 1.5  step 0.05  help "How round the stones stand up, for the light to rake over: 0 is flat.")
+  (number damp  default 0.45  from 0.0  to 1.0  step 0.05  help "How many stones are worn and damp and take a sheen: 0 none, 1 all.")
+  (number puddles  default 0.35  from 0.0  to 1.0  step 0.05  help "How much of the paving lies under rain water, where lamps lie mirrored: 0 dry, 1 a sheet.")
+  (list moss  of number  default [0.1608 0.251 0.1098]  unit "colour"  help "Moss in the joints: its colour, and how many joints have it.")
+  (number moss_amount  default 0.45  from 0.0  to 1.0  step 0.05))
+
+(kind straat  group grond  shell "res://bouwdoos/straat.gd"  node "Node3D"
+  help "Cobbles along a road: put it under a `Pad` (or any Path3D) and it lays a cobbled strip as wide as the road, with kerbstones and a ragged edge. It follows when the road is redrawn. Only paint: the ground carries the feet."
+  (switch firm  default false  help "On: the ground under the cobbles is firm, even on a boggy `Veld`. Off, the road is as boggy as the field beside it.")
+  (number extra  default 0.35  from 0.0  to 3.0  step 0.05  help "Cobbles beyond the road's width on each side, in metres. The outer part is the ragged edge.")
+  (number lift  default 0.03  from 0.0  to 0.3  step 0.005  help "How high the cobbles lie above the road's line, against flickering.")
+  (number kerb  default 0.25  from 0.0  to 1.0  step 0.05  help "Width of the kerbstones along each edge; 0 for none.")
+  (list cobble  of number  default [0.375 0.3125]  help "Size of one cobble: across the road and along it.")
+  (list stone  of number  default [0.5529 0.5412 0.502]  unit "colour")
+  (list stone_shade  of number  default [0.4353 0.4235 0.3922]  unit "colour")
+  (list stone_light  of number  default [0.6627 0.651 0.6078]  unit "colour")
+  (list stone_warm  of number  default [0.6196 0.5216 0.4196]  unit "colour"  help "The tone of the few warm stones among the others.")
+  (list joint  of number  default [0.2902 0.2431 0.2]  unit "colour"  help "The earth between the stones.")
+  (number dome  default 0.6  from 0.0  to 1.5  step 0.05  help "How round the stones stand up, for the light to rake over: 0 is flat.")
+  (number damp  default 0.45  from 0.0  to 1.0  step 0.05  help "How many stones are worn and damp and take a sheen: 0 none, 1 all.")
+  (number puddles  default 0.35  from 0.0  to 1.0  step 0.05  help "How much of the paving lies under rain water, where lamps lie mirrored: 0 dry, 1 a sheet.")
+  (list moss  of number  default [0.1608 0.251 0.1098]  unit "colour"  help "Moss in the joints: its colour, and how many joints have it.")
+  (number moss_amount  default 0.45  from 0.0  to 1.0  step 0.05))
+
+; ------------------------------------------------------------ pieces: groei
+
+(kind begroeiing  group groei  shell "res://bouwdoos/begroeiing.gd"  node "Node3D"
+  help "A `Strooisel` for land with hills: every copy stands on the ground of the `Veld` under it, and keeps to the heights and slopes you choose: marram on the tops, reed in the wet, nothing on a side that people surf on. The copies are drawn in blocks, so what is behind the camera costs nothing."
+  (number sink  default 0.03  from -1.0  to 2.0  step 0.01  unit "m"  help "Metres into the ground.")
+  (number steepest  default 32.0  from 1.0  to 90.0  step 1.0  help "Nothing on ground steeper than this, in degrees.")
+  (number from_height  default -100.0  help "Only on ground from this height in the world to the next.")
+  (number to_height  default 100.0)
+  (number block  default 24.0  from 4.0  to 200.0  step 1.0  help "The side of a block that is drawn or skipped as one, in metres.")
+  (number seen_from  default 90.0  from 0.0  to 400.0  step 5.0  help "Beyond this many metres from the camera a block is not drawn. 0: always.")
+  (switch throws_shadow  default false)
+  (ref model  to model)
+  (number count  default 40  from 1  to 5000  step 1)
+  (number radius  default 8.0  from 0.5  to 100.0  step 0.1  help "The circle it strews over, in metres.")
+  (number roundness  default 1.0  from 0.05  to 1.0  step 0.01  help "Squash the circle: 1 round, less is an ellipse along x.")
+  (number random_seed  default 1  step 1)
+  (number falloff  default 0.3  from 0.0  to 1.0  step 0.05  help "Copies thin out toward the rim: 0 even, 1 mostly near the middle.")
+  (number variation  default 0.1  from 0.0  to 0.3  step 0.01  help "How far the paint of one copy may differ from the next (sfeer/model.gdshader, `variation`).")
+  (number scale_min  default 0.8  from 0.1  to 5.0  step 0.05)
+  (number scale_max  default 1.2  from 0.1  to 5.0  step 0.05)
+  (number tilt  default 4.0  from 0.0  to 30.0  step 0.5  help "Lean a little this way or that, in degrees.")
+  (number road_margin  default 0.6  from -1.0  to 20.0  step 0.1  unit "m"  help "Metres to stay clear of a road's edge. Negative: never mind roads.")
+  (number water_margin  default 0.3  from -2.0  to 20.0  step 0.1  unit "m"  help "Metres to stay clear of water and its bank. Negative: never mind water.")
+  (switch keep_off_bouwverbod  default false))
+
+(kind strooisel  group groei  shell "res://bouwdoos/strooisel.gd"  node "Node3D"
+  help "Strews many copies of one model over a circle: grass tufts, flowers, bushes, pebbles. It keeps off roads, water and no-build circles in the same level, and the same seed always gives the same strewing. The copies are drawn in one go and are not solid."
+  (ref model  to model)
+  (number count  default 40  from 1  to 5000  step 1)
+  (number radius  default 8.0  from 0.5  to 100.0  step 0.1  help "The circle it strews over, in metres.")
+  (number roundness  default 1.0  from 0.05  to 1.0  step 0.01  help "Squash the circle: 1 round, less is an ellipse along x.")
+  (number random_seed  default 1  step 1)
+  (number falloff  default 0.3  from 0.0  to 1.0  step 0.05  help "Copies thin out toward the rim: 0 even, 1 mostly near the middle.")
+  (number variation  default 0.1  from 0.0  to 0.3  step 0.01  help "How far the paint of one copy may differ from the next (sfeer/model.gdshader, `variation`).")
+  (number scale_min  default 0.8  from 0.1  to 5.0  step 0.05)
+  (number scale_max  default 1.2  from 0.1  to 5.0  step 0.05)
+  (number tilt  default 4.0  from 0.0  to 30.0  step 0.5  help "Lean a little this way or that, in degrees.")
+  (number road_margin  default 0.6  from -1.0  to 20.0  step 0.1  unit "m"  help "Metres to stay clear of a road's edge. Negative: never mind roads.")
+  (number water_margin  default 0.3  from -2.0  to 20.0  step 0.1  unit "m"  help "Metres to stay clear of water and its bank. Negative: never mind water.")
+  (switch keep_off_bouwverbod  default false))
+
+(kind rij  group groei  shell "res://bouwdoos/rij.gd"  node "Node3D"
+  help "A row of one model along the path it hangs under (a `Pad`, a `Dijk`, a `Sloot` or any Path3D): the planks of a way over the bog, posts along a dike, footprints. It follows the path and the hills when they change. The copies are drawn in one go and are not solid: the ground carries the feet."
+  (ref model  to model)
+  (number spacing  default 1.0  from 0.1  to 40.0  step 0.05  unit "m"  help "Metres from one copy to the next.")
+  (number aside  default 0.0  from -40.0  to 40.0  step 0.05  unit "m"  help "Metres to the right of the path; below 0 to the left.")
+  (number from_metres  default 0.0  unit "m"  help "Where the row begins and ends, in metres along the path. 0 as the end: all the way.")
+  (number to_metres  default 0.0  unit "m")
+  (number turned  prop "turn"  default 0.0  from -180.0  to 180.0  step 1.0  unit "degrees"  help "Degrees each copy is turned from the way the path runs.")
+  (list size  of number  default [1 1 1])
+  (number lift  default 0.0  from -2.0  to 2.0  step 0.01  unit "m"  help "Metres above the ground.")
+  (switch follows_slope  default true  help "On: a copy leans along with the slope.")
+  (number stray  default 0.0  from 0.0  to 2.0  step 0.01  help "How far copies stray: metres out of place, degrees out of line.")
+  (number stray_turn  default 0.0  from 0.0  to 45.0  step 0.5)
+  (number gaps  default 0.0  from 0.0  to 1.0  step 0.01  help "This share of the copies is missing.")
+  (number random_seed  default 1  step 1)
+  (switch firm  default false)
+  (number firm_width  default 3.0  from 0.5  to 20.0  step 0.1  help "Width of the firm strip, in metres."))
+
+(kind op_grond  group groei  shell "res://bouwdoos/op_grond.gd"  node "Node3D"
+  help "A group whose children stand on hills. After you changed the land, press the button and every child is put back on the ground below it, sunk by `sink`. Children of a child move along with it. Nothing happens by itself: what you placed by hand (a crate on a crate, a lamp on a wall) stays where it is until you ask, and undo brings it back."
+  (number sink  default 0.05  from -2.0  to 2.0  step 0.01  unit "m"  help "Metres into the ground, so that nothing hangs over a slope."))
+
+; ------------------------------------------------------------ pieces: bouw
+
+(kind blok  group bouw  shell "res://bouwdoos/blok.gd"  node "StaticBody3D"
+  help "One box of the world: ground, wall, dike, ramp, kerb. Move, turn and size it in the editor. Its origin is its middle."
+  (list size  of number  default [1 1 1])
+  (list color  of number  default [0.6039 0.4824 0.3529]  unit "colour")
+  (switch glow  default false  help "Lit from within, like a window.")
+  (switch solid  default true  help "Off for paint and decoration: things that are seen but not bumped into."))
+
+(kind huis  group bouw  shell "res://bouwdoos/huis.gd"  node "StaticBody3D"
+  help "A house of boxes: walls, a stepped gable roof and lit windows on its front, which is its +X side. Its origin is the middle of its footprint, on the ground. Turn it in the editor to face the street."
+  (list size  of number  default [8 5 6])
+  (list wall_color  of number  default [0.549 0.2902 0.2275]  unit "colour")
+  (list roof_color  of number  default [0.149 0.149 0.1686]  unit "colour")
+  (number roof_step  default 0.9  from 0.3  to 3.0  step 0.1  help "Height of one step of the gable.")
+  (number overhang  default 0.3  from 0.0  to 2.0  step 0.1  help "How far the roof sticks out past the walls.")
+  (number floors  default 2  from 0  to 6  step 1)
+  (number windows_per_floor  default 2  from 0  to 8  step 1)
+  (list window_color  of number  default [1 0.7216 0.302]  unit "colour")
+  (switch lit  default true  help "Dark windows: nobody home."))
+
+(kind model  group bouw  shell "res://bouwdoos/model.gd"  node "StaticBody3D"
+  help "A model made in Crocotile: pick a .glb from modellen/. Its collision is made from its triangles, in the pose it has at rest."
+  (ref model  to model)
+  (switch solid  default true  help "Off: balls and kolvers pass through it.")
+  (number variation  default 0.08  from 0.0  to 0.3  step 0.01  help "How far its paint may differ from the next copy of the same model, and drift across its own faces (sfeer/model.gdshader, `variation`)."))
+
+(kind muur  group bouw  shell "res://bouwdoos/muur.gd"  node "StaticBody3D"
+  help "A slab of building of any size: a wall, a gable, a floor, a side of a roof. Its origin is the middle of its foot; it stands along X, is `size.z` thick and faces +Z. Laid down (turned -90 degrees about X) it is a floor whose top is the front; leaned over it is a roof."
+  (list size  of number  default [4 4 1])
+  (number gable  default 0.0  from 0.0  to 40.0  step 0.1  unit "m"  help "Metres the slab rises to a point above `size.y`: a gable, or a side of a spire.")
+  (list doors  of row  default [])
+  (list arches  of row  default [])
+  (list windows  of row  default [])
+  (choice front  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro]  default baksteen)
+  (choice back  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro]  default baksteen)
+  (choice edge  of [baksteen natuursteen pleister planken balk leien plavuizen kasseien lood stro]  default natuursteen  help "The narrow sides, and the insides of the holes.")
+  (number warp  default 0.06  from 0.0  to 0.3  step 0.01  help "How far, in metres, it is out of true. Looks only.")
+  (switch damp  default false  help "Damp creeps up from its foot: for what stands on the ground.")
+  (switch solid  default true)
+  (switch occludes  default true  help "Hides what is behind it from the renderer. For whole walls only."))
+
+(kind schip  group bouw  shell "res://bouwdoos/schip.gd"  node "Path3D"  line true
+  help "A ship that brings the enemy. It lies far out, a dark sail, until the wave in which its road opens, and then sails in along its own line: the first point is out at sea, the last its berth. The bow follows the line."
+  (ref model  to model)
+  (number lane  default 0  step 1  help "The road it brings its crew to. Its wave is the first that uses that road.")
+  (number opens_wave  default 0  from -1  to 50  step 1  help "The wave it comes in for. 0: see `lane`. -1: the last wave.")
+  (number ship_size  default 1.0)
+  (number sail_seconds  default 26.0  from 1.0  to 120.0  step 1.0  unit "s"  help "Seconds it takes to come in during the eb.")
+  (number hurry_seconds  default 9.0  from 1.0  to 60.0  step 0.5  unit "s"  help "Seconds the whole way takes at most when the flood is already running.")
+  (number waits_at  default 0.55  from 0.0  to 1.0  step 0.01  help "Where the ship of wave 1 waits for the match to begin: a share of the way.")
+  (number heave  default 0.22  from 0.0  to 3.0  step 0.05  unit "m"  help "Metres it rises and falls, and degrees it rolls, on the swell.")
+  (number roll  default 4.0  from 0.0  to 30.0  step 0.5)
+  (ref lamp  to model  help "A light it carries, such as the skipper's. Empty: it sails without one.")
+  (list lamp_at  of number  default [0 3.2 -6.2]  help "Where, in metres of the model.")
+  (number show_at  default 1.0  from 0.0  to 1.0  step 0.01  help "In the editor: where on its way it is shown."))
+
+(kind steektrap  group bouw  shell "res://bouwdoos/steektrap.gd"  node "StaticBody3D"
+  help "A straight flight of stairs. Its origin is the middle of its lowest edge; it climbs `rise` metres over `run` metres toward -Z. The steps are looks: it collides as one smooth slope, so a kolver keeps their speed on it."
+  (number width  default 2.0  from 0.5  to 10.0  step 0.1)
+  (number rise  default 3.0  from 0.1  to 30.0  step 0.05)
+  (number run  default 6.0  from 0.2  to 60.0  step 0.05)
+  (choice tread  of [planken natuursteen baksteen plavuizen]  default planken)
+  (choice side  of [balk natuursteen baksteen]  default balk))
+
+(kind steiger  group bouw  shell "res://bouwdoos/steiger.gd"  node "Path3D"  line true
+  help "A wooden way on posts: a jetty over water or a bridge over a street. Draw it as a line; its points carry the deck, so a point 3 m up is a deck 3 m up. The model is one length of it, its top at y 0, laid end to end along the line. It is solid as one smooth strip."
+  (ref model  to model)
+  (number piece_length  default 2.5  from 0.25  to 20.0  step 0.05  unit "m"  help "Metres one model covers along the line.")
+  (number width  default 4.0  from 0.5  to 20.0  step 0.1  help "Width of the deck that carries feet and balls.")
+  (number model_width  default 4.0  from 0.5  to 20.0  step 0.1  help "Width of the deck of the model: it is drawn wider or narrower to fit `width`.")
+  (switch carries_road  default true  help "On: a `Pad` that runs over it takes its height. Off for stairs, and for planks from roof to roof high above a road, which must not lift that road.")
+  (number only_lane  default -1  from -1  to 20  step 1  help "The one road it carries, by its lane, where another road passes under it. -1: every road drawn over it.")
+  (number thickness  default 0.2  from 0.05  to 2.0  step 0.01))
+
+(kind toren  group bouw  shell "res://bouwdoos/toren.gd"  node "StaticBody3D"
+  help "A hollow tower with a door on its +Z side: what the lane ends in. Its origin is the middle of its footprint, on the ground. A ball that goes through the door ends up inside."
+  (number width  default 6.0  from 3.0  to 30.0  step 0.5)
+  (number height  default 10.0  from 3.0  to 60.0  step 0.5)
+  (number wall  default 1.0  from 0.3  to 3.0  step 0.1)
+  (number door_width  default 2.0  from 0.5  to 10.0  step 0.1)
+  (number door_height  default 2.5  from 0.5  to 20.0  step 0.1)
+  (list stone_color  of number  default [0.4902 0.498 0.5216]  unit "colour")
+  (list roof_color  of number  default [0.149 0.149 0.1686]  unit "colour")
+  (list glow_color  of number  default [1 0.7216 0.302]  unit "colour"))
+
+(kind wenteltrap  group bouw  shell "res://bouwdoos/wenteltrap.gd"  node "StaticBody3D"
+  help "A spiral stair around a post. Its origin is the foot of the post. The first step lies toward +Z; it climbs `height` metres in `turns` turns, against the clock seen from above, or with it when `turns` is negative. The steps are looks: it collides as one smooth winding slope, fair to run and hop on. At the post it is steepest; keep it below 45 degrees there, or kolvers stick: `post` at least 0.16 times the metres it climbs per turn."
+  (number radius  default 3.0  from 1.0  to 12.0  step 0.1)
+  (number post  default 0.45  from 0.1  to 6.0  step 0.05)
+  (number height  default 8.0  from 0.5  to 60.0  step 0.1)
+  (number turns  default 1.0  from -10.0  to 10.0  step 0.05)
+  (number post_over  default 1.0  from 0.0  to 10.0  step 0.1  unit "m"  help "Metres the post stands out above the last step.")
+  (choice tread  of [planken natuursteen baksteen plavuizen]  default natuursteen))
+
+(kind samen  group bouw  shell "res://bouwdoos/samen.gd"  node "Node"
+  help "Put one in a level built of `Muur`, `Steektrap` and `Wenteltrap`: when the game starts it joins the masonry that stands together into one mesh, so a house of hundreds of slabs costs the renderer a few dozen draws. Small models are no longer drawn from far away; the smallest throw no shadow. Looks only; collisions stay, and nothing happens in the editor. Do not move the slabs after that."
+  (number cell  default 10.0  from 4.0  to 100.0  step 1.0  unit "m"  help "Masonry within a cube of this many metres becomes one mesh. Smaller is more draws, but a lamp draws only the cubes its light reaches for its shadows.")
+  (number models_seen_to  default 28.0  from 0.0  to 200.0  step 1.0  help "A model is drawn up to this many times its own size away. 0: always.")
+  (number models_large  default 6.0  from 0.5  to 50.0  step 0.5  unit "m"  help "Models larger than this are drawn at any distance.")
+  (number shadow_from  default 1.6  from 0.0  to 10.0  step 0.1  unit "m"  help "Models smaller than this throw no shadow."))
+
+(kind doorzicht  group bouw  shell "res://bouwdoos/doorzicht.gd"  node "Node"
+  help "Put one in a level of rooms: while the level stands, the renderer skips what is hidden behind its walls (every `Muur` without holes hides what is behind it). An open level is better off without: the test costs time too."
+  (switch hides_behind_walls  default true))
+
+; ------------------------------------------------------------ pieces: merk
+
+(kind aanleg  group merk  shell "res://bouwdoos/aanleg.gd"  node "Marker3D"
+  help "A row of spots where a build piece may stand, so players can build out from here: the edge of a quay, a platform, a jetty. The row runs along the marker's X axis, centred on it, `length` long, a spot every `spacing` metres. A piece on a spot faces the marker's +Z, so put the marker where the first piece should stand, its +Z pointing away from the firm side. A `Plein` offers the same row along each of its edges by itself."
+  (switch offers  default true  help "On: pieces may stand on the spots.")
+  (number length  default 8.0  from 0.5  to 200.0  step 0.5  help "The length of the row, in metres.")
+  (number spacing  default 2.0  from 0.5  to 20.0  step 0.25  unit "m"  help "Metres between spots: the width of the piece that should stand on them."))
+
+(kind aansluiting  group merk  shell "res://bouwdoos/aansluiting.gd"  node "Marker3D"
+  help "A socket: a place where a piece may join. Put it as a child of anything that should offer a join: a piece scene (bouwstuk.gd), a tower scene, a scenery scene or a node in a level. Its +Z axis points out of its owner (its parent); a joining piece puts one of its own sockets here with its +Z pointing back in. For an edge, keep +Y up: the two then agree on up."
+  (text kind  default "rand"  help "What this socket is, such as \"rand\" (an edge), \"top\" or \"voet\" (a foot).")
+  (list fits  of text  default ["rand"]  help "The kinds of socket that may join this one.")
+  (switch twists  default false  help "On: a piece joined here may turn in quarter turns around this socket's axis (R while placing). Off: the join fixes how the piece stands.")
+  (number width  default 2.0  from 0.0  to 20.0  step 0.05  help "For an edge: how long it is, in metres. A look that crosses out over the edge anywhere along this length joins it, so it should match its owner."))
+
+(kind ader  group merk  shell "res://bouwdoos/ader.gd"  node "Marker3D"
+  help "A vein: a place where balls of one stof come out of the ground, for the towers to eat. Put it on open ground; put the model of the peat cutting, the iron bank or the amber beach under it as a child, or beside it."
+  (choice stof  of [ijzer turf barnsteen]  default ijzer  help "What comes out of it.")
+  (number every_seconds  default 4.0  from 0.5  to 60.0  step 0.1  unit "s"  help "Seconds between one ball and the next.")
+  (number ready_max  default 4  from 1  to 20  step 1  help "It waits while this many of its balls lie within `spread` of it.")
+  (number spread  default 1.6  from 0.5  to 6.0  step 0.1  unit "m"  help "Metres around it in which its balls lie.")
+  (number ready_at_start  default 3  from 0  to 20  step 1  help "How many lie there when the level begins."))
+
+(kind agendaplek  group merk  shell "res://bouwdoos/agendaplek.gd"  node "Marker3D"
+  help "A place that a point of the agenda (Agendapunt.place) speaks of: the sign on the screen points at it, and some points are done by getting there. Move it in the editor."
+  (text id  default ""  help "The name the points know it by.")
+  (number radius  default 5.0  from 0.5  to 40.0  step 0.5  help "Whoever comes this near is there, in metres."))
+
+(kind bouwdak  group merk  shell "res://bouwdoos/bouwdak.gd"  node "Marker3D"
+  help "A roof, a landing or a wall top where towers may stand, though it lies high above the road. Its origin is the middle of the place, on the floor of it."
+  (list size  of number  default [4 4]  help "Width and depth of the place, in metres, along this marker's x and z."))
+
+(kind bouwverbod  group merk  shell "res://bouwdoos/bouwverbod.gd"  node "Marker3D"
+  help "A circle of ground where no tower may be built: the market square, a doorstep, the place where kolvers appear. Roads keep themselves clear and need none. Decks and other build pieces may go here, so players can build out of the square, unless `forbids_pieces` is on."
+  (number radius  default 4.0  from 0.5  to 60.0  step 0.1)
+  (switch forbids_pieces  default false  help "On: build pieces (decks, ramps, ...) may not stand here either."))
+
+(kind bouwwerk  group merk  shell "res://bouwdoos/bouwwerk.gd"  node "Marker3D"
+  help "A build piece that stands in the level from the start: a deck, a ramp, a launcher, stairs, a zipline. The building module stands the piece of this `kind` here when the level loads. Players join their own pieces to it and may remove it, unless it is `fixed`. The marker's origin is the piece's: the middle of its footprint, on the ground or on what it stands on, its front facing +Z. A deck on a deck stands 1 m higher; a zipline pole on a deck 0.5 m."
+  (ref kind  to bouwsel  default vlonder  help "The kind of piece, by its id in the building module: \"vlonder\", \"trap\", \"ladder\", \"springplank\", \"tokkelbaan\", \"glijbaan\", \"glijbaan_afdaling\", \"glijbaan_bocht\" or \"glijbaan_aanloop\".")
+  (list far  of number  default [0 0 0]  help "Where the second end stands, from this one, for a piece with two ends. Zero for a piece with one.")
+  (switch fixed  default false  help "Part of the level: no player can take it down with X.")
+  (ref editor_model  to model  help "What the editor shows here when no model in modellen/ has this kind's name (a zipline shows its pole: tokkelpaal.glb). Looks only."))
+
+(kind geestenbron  group merk  shell "res://bouwdoos/geestenbron.gd"  node "Marker3D"
+  help "A source of spirits for a training ground: while it runs, a spirit of `kind` sets out every `interval` seconds, with no wave or match around it. It feeds the road (`Pad`) nearest to it, from that road's start; put it there, so the level shows where they come from. Several sources may feed one road."
+  (ref kind  to geest  default kaasdief  help "The kind of spirit, by its id in the spirits module: \"kaasdief\", \"dwaallicht\" or \"bullebak\".")
+  (number interval  default 2.5  from 0.2  to 120.0  step 0.1  unit "s"  help "Seconds between one spirit and the next.")
+  (number hp_scale  default 1.0  from 0.1  to 1000.0  step 0.1  help "Their health, as a factor on the kind's own.")
+  (switch runs_at_start  default false  help "On: it runs as soon as the level is there. Off: it waits until the players switch the sources on."))
+
+(kind have  group merk  shell "res://bouwdoos/have.gd"  node "Marker3D"
+  help "What the team must keep (\"have en goed\"): the barrels on the wagon, the people of a village, the lights of a town. Put it where the enemy's road ends. How many are left are the team's lives."
+  (number lives  default 20  from 1  to 200  step 1  help "How many there are at the start.")
+  (text one  default "vat"  help "One of them, as the player reads it: \"vat\", \"dorpeling\", \"licht\".")
+  (text many  default "vaten"  help "Several of them.")
+  (text icon  default ""  help "The picture beside the count on the HUD, 256 x 256. Empty: only the word.")
+  (ref taken  to model  help "What a spirit is seen to carry off when it gets here. Empty: a small flame.")
+  (number taken_scale  default 0.8  from 0.1  to 3.0  step 0.05  help "How large it is in the spirit's arms, against its own size."))
+
+(kind kegelveld  group merk  shell "res://bouwdoos/kegelveld.gd"  node "Marker3D"
+  help "A block of pins. Put it on the ground; the ranks run away from it along its -Z. In the editor it shows where the pins will stand; in the game the pins themselves are made by whichever module looks for this marker."
+  (number files  default 8  from 1  to 24  step 1  help "Pins side by side.")
+  (number per_file  default 7  from 1  to 24  step 1  help "Pins behind each other.")
+  (number file_spacing  default 1.1  from 0.5  to 6.0  step 0.05)
+  (number pin_spacing  default 1.5  from 0.5  to 6.0  step 0.05)
+  (switch stagger  default true  help "Every other rank shifts half a file, so no ball rolls through untouched."))
+
+(kind kiempunt  group merk  shell "res://bouwdoos/kiempunt.gd"  node "Marker3D"
+  help "A point of the race up the house. The one with the lowest `order` is the start: the clock runs from the moment a kolver leaves it. The one with the highest `order` is the finish. In between, points with the same `order` are the same step on different routes: whichever a kolver passes counts."
+  (number order  default 0  from 0  to 50  step 1  help "The step this is: 0 for the start, then up to the finish.")
+  (text route  default ""  help "The route it lies on, such as \"foet\", \"kerel\" or \"oudste\". Empty: all.")
+  (number radius  default 2.5  from 0.5  to 30.0  step 0.1  unit "m"  help "Metres around the point, seen from above.")
+  (number height  default 3.0  from 0.5  to 30.0  step 0.1  unit "m"  help "Metres above the point that still count. A little below it counts too."))
+
+(kind nestplek  group merk  shell "res://bouwdoos/nestplek.gd"  node "Marker3D"
+  help "Where a nest stands in a level that is attacked. The nest itself is a spirit that does not walk (service \"mobs\", stand()), so balls and towers hurt it like any other. The bestorming module (group \"nestplek\") puts it there."
+  (number lane  default 0  step 1  help "The road it stands on, and that its files walk.")
+  (number distance  default 3.0  from 0.0  to 200.0  step 0.5  unit "m"  help "Metres from the beginning of that road.")
+  (text label  default "Nest"  help "What the players read.")
+  (ref kind  to geest  default nest  help "The kind of spirit that is the nest.")
+  (number hp_scale  default 1.0  from 0.1  to 20.0  step 0.1  help "How tough it is, against the kind's own health.")
+  (switch heart  default false  help "The heart of the camp: shut until every other nest is broken."))
+
+(kind oefenpop  group merk  shell "res://bouwdoos/oefenpop.gd"  node "Marker3D"
+  help "A training dummy's post: a spirit that stands here instead of walking its road, to strike balls at and to try towers on. Put it on a `Pad`: it belongs to the road nearest to it and faces the way that road runs, so stand at the road's end to meet it head-on. Beaten, a fresh one stands here after `respawn_seconds`."
+  (ref kind  to geest  default kaasdief  help "The kind of spirit, by its id in the spirits module: \"kaasdief\", \"dwaallicht\" or \"bullebak\".")
+  (number hp_scale  default 1.0  from 0.1  to 1000.0  step 0.1  help "Its health, as a factor on the kind's own. A high factor makes a dummy that outlasts a long test.")
+  (number respawn_seconds  default 3.0  from 0.0  to 120.0  step 0.5  unit "s"  help "Seconds after it is beaten until a fresh one stands here.")
+  (switch board  default true  help "On: a board at the post shows the numbers: health, the last hit, damage per second, the hardest hit and the total.")
+  (list board_offset  of number  default [0 3.2 0]  help "Where the board hangs, from the post, in the post's own space."))
+
+(kind slaper  group merk  shell "res://bouwdoos/slaper.gd"  node "Marker3D"
+  help "Spirits that stand asleep on a road from the first minute, in a triangle like skittles, its point toward the players. They do not walk and do not wake: the first thing to strike a ball at. The bestorming module (group \"slaper\") puts them there; this marker only says where, and its own place in the scene is for the editor."
+  (number lane  default 0  step 1  help "The road they stand on.")
+  (number distance  default 60.0  from 0.0  to 300.0  step 0.5  unit "m"  help "Metres from the beginning of that road to the spirit in front.")
+  (ref kind  to geest  default nekker)
+  (number rows  default 3  from 1  to 4  step 1  help "Rows of the triangle: 1, 3, 6 or 10 spirits.")
+  (number spacing  default 1.15  from 0.5  to 4.0  step 0.05  unit "m"  help "Metres between two that stand next to each other.")
+  (number hp_scale  default 0.5  from 0.05  to 5.0  step 0.05  help "How tough they are, against the kind's own health."))
+
+(kind startplek  group merk  shell "res://bouwdoos/startplek.gd"  node "Marker3D"
+  help "Where a kolver appears. Put up to six in a level, on the ground or a little above it; they are handed out in the order of the scene tree.")
+
+(kind bordje  group merk  shell "res://bouwdoos/bordje.gd"  node "Node3D"
+  help "A few words in the world, in the ink and letters of the game: the name of a place over a signpost, what somebody wrote on a board. Its +Z is the side that is read."
+  (text text  default "Stroe")
+  (number letters  default 48  from 8  to 128  step 1)
+  (number pixel  default 0.006  from 0.001  to 0.05  step 0.001  help "The size of a letter's pixel, in metres.")
+  (switch ink  default false  help "On: ink without an outline, for words that stand on wood or paper.")
+  (switch turns  default true  help "On: it turns toward whoever looks.")
+  (number seen_from  default 22.0  from 2.0  to 100.0  step 1.0  help "Beyond this many metres it cannot be read and is not shown."))
+
+; ------------------------------------------------------------ pieces: ding
+
+(kind etensbel  group ding  shell "res://bouwdoos/etensbel.gd"  node "StaticBody3D"
+  help "The dinner bell of the korps: hit it with a ball and it swings, sounds and says what is for dinner. Looks only, and every peer sees it for itself. Its origin is the beam it hangs from; it swings toward +Z. modules/ballen looks for it by its group."
+  (list remarks  of text  default ["Aan tafel. Er is kaas." "Tweede ronde. Er is nog kaas." "De kok is gewekt. De kok is niet blij." "Wie luidt, dekt."]  help "What it says, one after the other.")
+  (number remark_seconds  default 3.0  from 0.5  to 10.0  step 0.1  unit "s")
+  (number rest_seconds  default 0.5  from 0.1  to 10.0  step 0.1  unit "s")
+  (number reach  default 1.1  from 0.2  to 5.0  step 0.1  unit "m"  help "Metres around the middle of the bell where a ball counts as a hit.")
+  (number pitch  default 1.9  from 0.5  to 4.0  step 0.05  help "A small bell sounds higher than the large one it was recorded from.")
+  (number swing  default 48.0  from 0.0  to 80.0  step 1.0  unit "degrees"  help "Degrees it swings out at first, and how long it takes to come to rest.")
+  (number swing_seconds  default 5.0  from 0.5  to 20.0  step 0.5  unit "s")
+  (ref model  to model  default korps_klok)
+  (switch solid  default false  help "Off: balls and kolvers pass through it.")
+  (number variation  default 0.08  from 0.0  to 0.3  step 0.01  help "How far its paint may differ from the next copy of the same model, and drift across its own faces (sfeer/model.gdshader, `variation`)."))
+  ; not in the document, it stays in Godot: sound
+
+(kind gildetafel  group ding  shell "res://bouwdoos/gildetafel.gd"  node "StaticBody3D"
+  help "The guild table: the heavy table with the guild's open book on it, a lantern and a banner. Put one near where the kolvers appear. In a level that has one the book, where points are spent and a class is chosen, opens here and nowhere else: before the first wave, and between two waves. The reader stands on its +Z side. Its origin is the middle of its footprint, on the ground. More tables in one level all hold the same book."
+  (ref model  to model  default gildetafel)
+  (number reach  default 3.2  from 1.0  to 15.0  step 0.1  unit "m"  help "Metres from the middle of the table, seen from above, within which a kolver stands at it.")
+  (number reach_height  default 1.5  from 0.5  to 10.0  step 0.1  unit "m"  help "Metres above or below the table's foot within which it still counts: a kolver on a deck or a roof over the table is not at it.")
+  (text sign_text  default "Gildetafel"  help "What hangs in the air over the banner. Empty: nothing.")
+  (number sign_height  default 3.6  from 0.5  to 10.0  step 0.1  unit "m"  help "Metres above the ground.")
+  (number sign_pixel  default 0.008  from 0.001  to 0.05  step 0.001  help "The size of a letter's pixel, in metres.")
+  (ref sign_font  to letter  help "Another font for the sign. Empty: the small caps of the paper look.")
+  (list lantern_colour  of number  default [1 0.7216 0.2902]  unit "colour")
+  (number lantern_energy  default 2.0  from 0.0  to 16.0  step 0.1  help "0 puts it out.")
+  (number lantern_range  default 6.0  from 0.5  to 20.0  step 0.5)
+  (list lantern_at  of number  default [0.98 1.3 0.1]  help "Where the light is, in the table's own space: the lantern of the model."))
+
+(kind kaarttafel  group ding  shell "res://bouwdoos/kaarttafel.gd"  node "StaticBody3D"
+  help "The map table: a heavy table with the map of the Gouwen on it, where the Oudste picks a campaign. In a level that has one the map screen opens here. The reader stands on its +Z side, north lies away from them. Its origin is the middle of its footprint, on the ground."
+  (ref model  to model  default korps_kaarttafel)
+  (list map_size  of number  default [2.05 2.05]  help "Its size in metres and its middle, in the table's own space.")
+  (list map_at  of number  default [0 0.995 0.02])
+  (number map_turn  default -2.5  from -45.0  to 45.0  step 0.5  unit "degrees"  help "Degrees it lies askew.")
+  (number reach  default 3.4  from 1.0  to 15.0  step 0.1  unit "m"  help "Metres from the middle of the table, seen from above, within which a kolver stands at it.")
+  (number reach_height  default 1.5  from 0.5  to 10.0  step 0.1  unit "m"  help "Metres above or below the table's foot within which it still counts.")
+  (text sign_text  default "Kaarttafel"  help "What hangs in the air over it. Empty: nothing.")
+  (number sign_height  default 2.9  from 0.5  to 10.0  step 0.1)
+  (number sign_pixel  default 0.008  from 0.001  to 0.05  step 0.001)
+  (list light_colour  of number  default [1 0.7216 0.2902]  unit "colour")
+  (number light_energy  default 1.6  from 0.0  to 16.0  step 0.1  help "0 puts them out.")
+  (number light_range  default 5.0  from 0.5  to 20.0  step 0.5)
+  (list light_at  of number  default [0.5 2.1 -0.3]))
+  ; not in the document, it stays in Godot: map
+
+(kind korpsklok  group ding  shell "res://bouwdoos/korpsklok.gd"  node "Marker3D"
+  help "The bell in the loft: the finish of the race. It hangs `hangs_at` above its origin, which is on the floor under it. Whoever runs the race calls ring() when somebody touches it; it swings and sounds."
+  (ref model  to model  default korps_klok)
+  (number hangs_at  default 3.6  from 1.0  to 12.0  step 0.1  unit "m"  help "Metres from the floor to the beam it hangs from.")
+  (number volume_db  default 0.0  from -40.0  to 12.0  step 0.5)
+  (number heard_to  default 160.0  from 10.0  to 400.0  step 5.0  unit "m"  help "Metres at which it is still heard.")
+  (number swing  default 32.0  from 0.0  to 80.0  step 1.0  unit "degrees"  help "Degrees it swings out at first, how fast it swings, and how long it takes.")
+  (number swing_speed  default 4.2  from 0.5  to 12.0  step 0.1)
+  (number swing_seconds  default 7.0  from 0.5  to 20.0  step 0.5  unit "s")
+  (number order  default 0  from 0  to 50  step 1  help "The step this is: 0 for the start, then up to the finish.")
+  (text route  default ""  help "The route it lies on, such as \"foet\", \"kerel\" or \"oudste\". Empty: all.")
+  (number radius  default 2.5  from 0.5  to 30.0  step 0.1  unit "m"  help "Metres around the point, seen from above.")
+  (number height  default 3.0  from 0.5  to 30.0  step 0.1  unit "m"  help "Metres above the point that still count. A little below it counts too."))
+  ; not in the document, it stays in Godot: sound
+
+(kind kroniek  group ding  shell "res://bouwdoos/kroniek.gd"  node "StaticBody3D"
+  help "A board with the story so far: a title and a text on a sheet of parchment. Its front faces +Z. It knows no module: whoever runs the campaign finds it with arena.markers(\"kroniek\") and calls show_story(). In the editor it shows a sample, so its place and size can be judged."
+  (list text_offset  of number  default [0 2.66 0.1]  help "The top middle of the text, from the board, in the board's own space.")
+  (number text_width  default 2.6  from 0.5  to 20.0  step 0.05  help "The width of the text, in metres.")
+  (number title_size  default 72  from 8  to 256  step 1)
+  (number text_size  default 38  from 8  to 256  step 1)
+  (ref title_font  to letter  help "Another font for the title. Empty: the small caps of the paper look.")
+  (ref font  to letter  help "Another font for the text. Empty: that of the paper look.")
+  (list ink  of number  default [0.1686 0.1294 0.0941]  unit "colour")
+  (ref model  to model  default kroniek)
+  (switch solid  default true  help "Off: balls and kolvers pass through it.")
+  (number variation  default 0.08  from 0.0  to 0.3  step 0.01  help "How far its paint may differ from the next copy of the same model, and drift across its own faces (sfeer/model.gdshader, `variation`)."))
+
+(kind lesbord  group ding  shell "res://bouwdoos/lesbord.gd"  node "StaticBody3D"
+  help "A small sign that teaches one thing: a word in small caps and a line or two in ink on a sheet. Its front faces +Z. Kolvers and balls go through it."
+  (text title  default "")
+  (text text  default "")
+  (number title_size  default 76  from 8  to 256  step 1)
+  (number text_size  default 50  from 8  to 256  step 1)
+  (ref model  to model  default korps_bordje)
+  (switch solid  default false  help "Off: balls and kolvers pass through it.")
+  (number variation  default 0.08  from 0.0  to 0.3  step 0.01  help "How far its paint may differ from the next copy of the same model, and drift across its own faces (sfeer/model.gdshader, `variation`)."))
+
+(kind praatvat  group ding  shell "res://bouwdoos/praatvat.gd"  node "StaticBody3D"
+  help "A barrel of the korps that takes a stroke personally: hit it with a ball and it bucks, sprays beer and passes a remark, with a voice of the orchestra (a Prater inside it) and a belly that moves with the words. Looks and sound only, and every peer sees it for itself. Its tap faces +Z. modules/ballen looks for it by its group."
+  (list remarks  of text  default ["Het vat is geraakt. Het bier niet." "Dit wordt genotuleerd." "Een kerel klopt eerst." "Dat was de goede jaargang." "Het vat vraagt het woord." "Ledigen geschiedt met de mond."]  help "What it says, one after the other.")
+  (ref voice  to stem  default vat  help "Whose voice it has: an id from modules/muziek/stemmen.")
+  (ref mood  to gemoed  help "An id from modules/muziek/gemoederen. Empty: the words of a remark decide.")
+  (number swell  default 0.1  from 0.0  to 0.5  step 0.01  help "How far it swells when its mouth is wide open.")
+  (number rest_seconds  default 0.7  from 0.1  to 10.0  step 0.1  unit "s"  help "Seconds before it lets itself be struck again.")
+  (number reach  default 1.3  from 0.2  to 5.0  step 0.1  unit "m"  help "Metres around the middle of the barrel where a ball counts as a hit.")
+  (list beer  of number  default [1 0.7216 0.2902]  unit "colour")
+  (ref model  to model  default korps_vat)
+  (switch solid  default true  help "Off: balls and kolvers pass through it.")
+  (number variation  default 0.08  from 0.0  to 0.3  step 0.01  help "How far its paint may differ from the next copy of the same model, and drift across its own faces (sfeer/model.gdshader, `variation`)."))
+  ; not in the document, it stays in Godot: sound
+
+(kind prater  group ding  shell "res://bouwdoos/prater.gd"  node "Node3D"
+  help "Something that talks, anywhere in a level or under a model: a voice of the orchestra (modules/muziek/stemmen) that says its lines, with the words above it as they are said. It speaks when a kolver comes near, when a ball strikes it, or when somebody calls speak(). Looks and sound only, and every peer hears it for itself, in the same words."
+  (list lines  of text  default ["Wie daar?"]  help "What it says, one line after the other, and round again. {boos} in a line changes the mood from there, {} changes it back.")
+  (ref voice  to stem  default vat  help "Whose voice it has: an id from modules/muziek/stemmen. Empty: the first there is.")
+  (ref mood  to gemoed  help "An id from modules/muziek/gemoederen. Empty: the words of the line decide.")
+  (choice when  of [nadert geraakt geroepen]  default nadert)
+  (number near  default 5.0  from 0.5  to 40.0  step 0.5  unit "m"  help "How near a kolver must come. It speaks again once everybody has been out of this circle.")
+  (number reach  default 1.3  from 0.2  to 5.0  step 0.1  unit "m"  help "Where a ball counts as a hit.")
+  (number rest_seconds  default 3.0  from 0.0  to 120.0  step 0.5  unit "s"  help "The least time between the end of one line and the start of the next.")
+  (switch caption  default true  help "The words above it.")
+  (list caption_at  of number  default [0 0.6 0]  help "Where they hang, from this node.")
+  (number caption_size  default 44  from 16  to 128  step 1)
+  (number caption_width  default 2.6  from 0.5  to 10.0  step 0.1  unit "m"  help "Metres a line of it may be wide.")
+  (number linger_seconds  default 1.4  from 0.0  to 10.0  step 0.1  unit "s"  help "How long they stay when all is said.")
+  (number silent_seconds  default 2.8  from 0.5  to 20.0  step 0.1  unit "s"  help "Seconds a line stands there where nobody can say it."))
+
+(kind tijdenbord  group ding  shell "res://bouwdoos/tijdenbord.gd"  node "StaticBody3D"
+  help "The board with the best times up the house. Its front faces +Z. It knows no module: whoever runs the race finds it with arena.markers(\"tijdenbord\") and calls show_times(). In the editor it shows a sample."
+  (text title  default "De klim naar de klok")
+  (text empty_text  default "Nog niemand boven."  help "What it says while nobody has a time.")
+  (list text_offset  of number  default [0 2.66 0.1]  help "The top middle of the text, in the board's own space.")
+  (number text_width  default 2.6  from 0.5  to 20.0  step 0.05)
+  (number title_size  default 72  from 8  to 256  step 1)
+  (number text_size  default 46  from 8  to 256  step 1)
+  (ref model  to model  default kroniek)
+  (switch solid  default true  help "Off: balls and kolvers pass through it.")
+  (number variation  default 0.08  from 0.0  to 0.3  step 0.01  help "How far its paint may differ from the next copy of the same model, and drift across its own faces (sfeer/model.gdshader, `variation`)."))
+
+(kind tochtpoort  group ding  shell "res://bouwdoos/tochtpoort.gd"  node "StaticBody3D"
+  help "A gate to a chapter of the campaign: a brick gate with doors. Strike a ball through its doorway, or stand in it for a moment, and the party sets out. Its front, with the sign, faces +Z."
+  (text chapter  default ""  help "The id of the chapter behind this gate. Empty: back to the hub.")
+  (list doorway  of number  default [3 2.9]  help "The opening a ball goes through and a kolver stands in, in metres: how wide, and how high from the ground.")
+  (number doorstep  default 1.1  from 0.3  to 5.0  step 0.1  help "How far before and behind the doors a kolver still stands in the doorway, in metres.")
+  (number hold_seconds  default 1.5  from 0.2  to 10.0  step 0.1  unit "s"  help "How long a kolver stands in the doorway before that counts as asking.")
+  (list board_offset  of number  default [0 4.25 0.66]  help "The middle of the sign, from the gate, in the gate's own space.")
+  (number board_width  default 3.7  from 0.5  to 20.0  step 0.1  help "The widest a line on the sign gets, in metres; a longer one gets smaller letters.")
+  (number title_size  default 112  from 8  to 256  step 1)
+  (number line_size  default 62  from 8  to 256  step 1)
+  (ref title_font  to letter  help "Another font for the title. Empty: the small caps of the paper look.")
+  (ref font  to letter  help "Another font for the second line. Empty: that of the paper look.")
+  (list title_color  of number  default [0.9569 0.9255 0.8392]  unit "colour")
+  (list open_color  of number  default [1 0.7216 0.2902]  unit "colour"  help "The colour of the second line while the gate is open, while its chapter is won, while it waits for another chapter, and while it cannot be used.")
+  (list won_color  of number  default [0.6235 0.8196 0.5451]  unit "colour")
+  (list locked_color  of number  default [0.7255 0.698 0.6353]  unit "colour")
+  (list closed_color  of number  default [0.851 0.5412 0.4353]  unit "colour")
+  (list light_color  of number  default [1 0.7216 0.2902]  unit "colour"  help "The lamplight before an open gate; a shut one has none.")
+  (number light_energy  default 4.0  from 0.0  to 16.0  step 0.1)
+  (number light_range  default 9.0  from 1.0  to 30.0  step 0.5)
+  (list light_offset  of number  default [0 2.6 1.6])
+  (ref model  to model  default tochtpoort)
+  (switch solid  default true  help "Off: balls and kolvers pass through it.")
+  (number variation  default 0.08  from 0.0  to 0.3  step 0.01  help "How far its paint may differ from the next copy of the same model, and drift across its own faces (sfeer/model.gdshader, `variation`)."))
+
+; ------------------------------------------------------------ pieces: licht
+
+(kind stadslicht  group licht  shell "res://bouwdoos/stadslicht.gd"  node "Node3D"
+  help "One light of the town: a lantern on a post, or a candle behind a window. Put it under the \"Stukken\" of a `Have`: it burns while it is kept and goes out when it is lost (`keep`). `windows` names the houses that go dark with it. Its origin is on the ground, or on the sill when it has no `post`."
+  (switch post  default true  help "On: a lantern on a post. Off: only the light, for in a window.")
+  (list colour  of number  default [1 0.7216 0.2902]  unit "colour")
+  (number energy  default 3.2  from 0.0  to 20.0  step 0.1)
+  (number reach  default 8.0  from 1.0  to 30.0  step 0.5  unit "m"  help "Metres it reaches.")
+  (switch shadows  default false  help "On: it throws shadows. A few in a level, where people walk.")
+  (number dies_in  default 0.9  from 0.0  to 5.0  step 0.1  unit "s"  help "Seconds it takes to go out.")
+  (list windows  of text  default []  help "Pieces whose lit panes go dark when this light does."))
+
+; ------------------------------------------------------------ scenes of sfeer/
+
+(kind boerderij_lang  group ding  shell "res://sfeer/boerderij_lang.tscn")
+
+(kind boerderij_schuur  group ding  shell "res://sfeer/boerderij_schuur.tscn")
+
+(kind bottotem  group ding  shell "res://sfeer/bottotem.tscn")
+
+(kind geestenpoort  group ding  shell "res://sfeer/geestenpoort.tscn")
+
+(kind huis_klein  group ding  shell "res://sfeer/huis_klein.tscn")
+
+(kind huis_scheef  group ding  shell "res://sfeer/huis_scheef.tscn")
+
+(kind huis_trapgevel  group ding  shell "res://sfeer/huis_trapgevel.tscn")
+
+(kind kerk_stroe  group ding  shell "res://sfeer/kerk_stroe.tscn")
+
+(kind koepel  group ding  shell "res://sfeer/koepel.tscn")
+
+(kind korpswagen  group ding  shell "res://sfeer/korpswagen.tscn")
+
+(kind lantaarn  group ding  shell "res://sfeer/lantaarn.tscn")
+
+(kind nacht  group uur  shell "res://sfeer/nacht.tscn"
+  help "One hour of the day: the whole look of a level in one node. A level instances an hour (`ochtend.tscn`, `schemer.tscn`, `nacht.tscn`); an hour is this script with its own values, so everything that sets one hour apart from another is in the inspector of its root. A level may change a value on its own instance."
+  (number ambient  default 0.8  from 0.0  to 4.0  step 0.01  help "How strongly the sky lights what the sun does not reach.")
+  (list ambient_colour  of number  default [0.2 0.3 0.62]  unit "colour"  help "A flat light that comes from everywhere, on top of the sky's, and how much of the ambient light it is. It keeps the shade of a dark hour readable.")
+  (number ambient_flat  default 0.5  from 0.0  to 1.0  step 0.01)
+  (list sun_colour  of number  default [0.55 0.7 1]  unit "colour"  help "The sun, or at night the moon.")
+  (number sun_energy  default 2.3  from 0.0  to 16.0  step 0.05)
+  (number sun_height  default 34.0  from 1.0  to 90.0  step 0.5  unit "degrees"  help "Degrees above the horizon. Lower is longer shadows.")
+  (number sun_direction  default 150.0  from -180.0  to 180.0  step 1.0  help "Where it stands around the level, in degrees: 0 is +Z, 90 is +X.")
+  (number sun_softness  default 1.6  from 0.0  to 6.0  step 0.1  help "How soft the edge of a shadow gets away from what throws it.")
+  (number wind_direction  default 90.0  from -180.0  to 180.0  step 1.0  help "The one wind of the hour. It bends the plants, carries the sand and drives the shade of the clouds. Where it blows to, in degrees: 0 is +Z, 90 is +X. (The weather shows only when the lantern draws, see docs/maken.md.)")
+  (number wind  default 2.5  from 0.0  to 20.0  step 0.1  help "How fast it blows, in metres per second. 0 is a dead calm.")
+  (number gusts  default 0.6  from 0.0  to 1.0  step 0.01  help "How much of the wind comes in gusts, that you see roll over the grass.")
+  (number cloud_shade  default 0.0  from 0.0  to 1.0  step 0.01  help "How much of the sun a cloud takes away from the land under it. How much of the land lies in shade follows from the sky's `cloud_cover`.")
+  (number cloud_size  default 70.0  from 5.0  to 500.0  step 1.0  help "About how many metres such a patch of shade is across.")
+  (number sand  default 0.0  from 0.0  to 1.0  step 0.01  help "Sand that blows: over the ground in ribbons, and off the crests as a plume.")
+  (list sand_colour  of number  default [0.902 0.7961 0.5882]  unit "colour")
+  (list haze_colour  of number  default [0.14 0.215 0.36]  unit "colour"  help "The haze in the distance: its colour, how much it hides, and the metres between which it comes up. The sky takes this colour for the bank of haze on its horizon (`horizon_haze` on the sky), so what is far off fades into it.")
+  (number haze  default 1.0  from 0.0  to 1.0  step 0.01)
+  (number haze_begin  default 6.0  from 0.0  to 500.0  step 1.0)
+  (number haze_end  default 110.0  from 1.0  to 1000.0  step 1.0)
+  (number haze_glow  default 0.12  from 0.0  to 2.0  step 0.01  help "How much the haze lights up towards the sun.")
+  (number haze_over_sky  default 0.3  from 0.0  to 1.0  step 0.01  help "How much the haze lies over the sky itself.")
+  (list mist_colour  of number  default [0.5 0.64 0.95]  unit "colour"  help "The mist in the air nearby, in which light makes shafts.")
+  (number mist  default 0.008  from 0.0  to 0.1  step 0.0005)
+  (number mist_glow  default 0.9  from 0.0  to 8.0  step 0.05  help "How much the mist lights up around the sun, and how closely around it.")
+  (number mist_forward  default 0.5  from -0.9  to 0.9  step 0.01)
+  (list ground_mist_colour  of number  default [0.5 0.66 1]  unit "colour"  help "The mist that lies on the ground, and how many metres it reaches up.")
+  (number ground_mist  default 0.07  from 0.0  to 0.2  step 0.001)
+  (number ground_mist_height  default 2.6  from -10.0  to 20.0  step 0.1)
+  (list grade_shadow  of number  default [0.004 0.007 0.028]  unit "colour"  help "What black, the middle grey and white become.")
+  (list grade_middle  of number  default [0.3 0.33 0.41]  unit "colour")
+  (list grade_light  of number  default [1 0.97 0.9]  unit "colour")
+  (number grade_middle_at  default 0.3  from 0.05  to 0.95  step 0.01  help "Where the middle grey lies between black and white; lower is lighter.")
+  (number exposure  default 1.0  from 0.1  to 4.0  step 0.01)
+  (number contrast  default 1.08  from 0.5  to 1.5  step 0.01)
+  (number saturation  default 0.95  from 0.0  to 2.0  step 0.01)
+  (number bounce  default 1.3  from 0.0  to 4.0  step 0.05  help "How much light the world throws back: lamp light off a wall, moonlight off the square (the hour's bounce light).")
+  (number contact_shade  default 2.6  from 0.0  to 6.0  step 0.05  help "How dark it is where two things meet: under eaves, between cobbles.")
+  (switch lens  default true  help "Off: the bare picture, without vignette and grain.")
+  (number vignette  default 0.6  from 0.0  to 1.0  step 0.01  help "How dark the corners of the picture are.")
+  (number grain  default 0.032  from 0.0  to 0.2  step 0.001)
+  (number halation  default 0.7  from 0.0  to 4.0  step 0.01  help "The glow around everything bright, and its colour: fire burns into the picture.")
+  (list halation_colour  of number  default [1 0.74 0.5]  unit "colour")
+  (choice motes  of [dust fireflies wisps]  default wisps  help "What drifts in the air around the camera.")
+  (number motes_amount  default 60  from 0  to 2000  step 10  help "How many there are in the box around the camera; 0 is none.")
+  (list motes_colour  of number  default [0.4 0.75 0.85]  unit "colour")
+  (number motes_brightness  default 0.14  from 0.0  to 8.0  step 0.05)
+  (number motes_size  default 0.42  from 0.002  to 1.0  step 0.001  help "Radius in metres.")
+  (list motes_drift  of number  default [0.1 0.02 0.05]  unit "m"  help "Metres per second they drift.")
+  (number motes_ceiling  default 4.0  from 0.0  to 40.0  step 0.5  unit "m"  help "Metres above y = 0 up to which they fly; 0 is everywhere."))
+  ; not in the document, it stays in Godot: sky
+
+(kind ochtend  group uur  shell "res://sfeer/ochtend.tscn"
+  help "One hour of the day: the whole look of a level in one node. A level instances an hour (`ochtend.tscn`, `schemer.tscn`, `nacht.tscn`); an hour is this script with its own values, so everything that sets one hour apart from another is in the inspector of its root. A level may change a value on its own instance."
+  (number ambient  default 1.0  from 0.0  to 4.0  step 0.01  help "How strongly the sky lights what the sun does not reach.")
+  (list ambient_colour  of number  default [0.52 0.58 0.66]  unit "colour"  help "A flat light that comes from everywhere, on top of the sky's, and how much of the ambient light it is. It keeps the shade of a dark hour readable.")
+  (number ambient_flat  default 0.45  from 0.0  to 1.0  step 0.01)
+  (list sun_colour  of number  default [0.92 0.88 0.8]  unit "colour"  help "The sun, or at night the moon.")
+  (number sun_energy  default 1.7  from 0.0  to 16.0  step 0.05)
+  (number sun_height  default 16.0  from 1.0  to 90.0  step 0.5  unit "degrees"  help "Degrees above the horizon. Lower is longer shadows.")
+  (number sun_direction  default 44.0  from -180.0  to 180.0  step 1.0  help "Where it stands around the level, in degrees: 0 is +Z, 90 is +X.")
+  (number sun_softness  default 3.0  from 0.0  to 6.0  step 0.1  help "How soft the edge of a shadow gets away from what throws it.")
+  (number wind_direction  default 90.0  from -180.0  to 180.0  step 1.0  help "The one wind of the hour. It bends the plants, carries the sand and drives the shade of the clouds. Where it blows to, in degrees: 0 is +Z, 90 is +X. (The weather shows only when the lantern draws, see docs/maken.md.)")
+  (number wind  default 2.5  from 0.0  to 20.0  step 0.1  help "How fast it blows, in metres per second. 0 is a dead calm.")
+  (number gusts  default 0.6  from 0.0  to 1.0  step 0.01  help "How much of the wind comes in gusts, that you see roll over the grass.")
+  (number cloud_shade  default 0.0  from 0.0  to 1.0  step 0.01  help "How much of the sun a cloud takes away from the land under it. How much of the land lies in shade follows from the sky's `cloud_cover`.")
+  (number cloud_size  default 70.0  from 5.0  to 500.0  step 1.0  help "About how many metres such a patch of shade is across.")
+  (number sand  default 0.0  from 0.0  to 1.0  step 0.01  help "Sand that blows: over the ground in ribbons, and off the crests as a plume.")
+  (list sand_colour  of number  default [0.902 0.7961 0.5882]  unit "colour")
+  (list haze_colour  of number  default [0.36 0.4 0.44]  unit "colour"  help "The haze in the distance: its colour, how much it hides, and the metres between which it comes up. The sky takes this colour for the bank of haze on its horizon (`horizon_haze` on the sky), so what is far off fades into it.")
+  (number haze  default 0.95  from 0.0  to 1.0  step 0.01)
+  (number haze_begin  default 10.0  from 0.0  to 500.0  step 1.0)
+  (number haze_end  default 150.0  from 1.0  to 1000.0  step 1.0)
+  (number haze_glow  default 0.25  from 0.0  to 2.0  step 0.01  help "How much the haze lights up towards the sun.")
+  (number haze_over_sky  default 0.6  from 0.0  to 1.0  step 0.01  help "How much the haze lies over the sky itself.")
+  (list mist_colour  of number  default [0.78 0.82 0.88]  unit "colour"  help "The mist in the air nearby, in which light makes shafts.")
+  (number mist  default 0.014  from 0.0  to 0.1  step 0.0005)
+  (number mist_glow  default 0.8  from 0.0  to 8.0  step 0.05  help "How much the mist lights up around the sun, and how closely around it.")
+  (number mist_forward  default 0.5  from -0.9  to 0.9  step 0.01)
+  (list ground_mist_colour  of number  default [0.75 0.8 0.86]  unit "colour"  help "The mist that lies on the ground, and how many metres it reaches up.")
+  (number ground_mist  default 0.04  from 0.0  to 0.2  step 0.001)
+  (number ground_mist_height  default 1.6  from -10.0  to 20.0  step 0.1)
+  (list grade_shadow  of number  default [0.01 0.012 0.018]  unit "colour"  help "What black, the middle grey and white become.")
+  (list grade_middle  of number  default [0.33 0.34 0.355]  unit "colour")
+  (list grade_light  of number  default [0.98 0.98 0.96]  unit "colour")
+  (number grade_middle_at  default 0.33  from 0.05  to 0.95  step 0.01  help "Where the middle grey lies between black and white; lower is lighter.")
+  (number exposure  default 1.0  from 0.1  to 4.0  step 0.01)
+  (number contrast  default 1.06  from 0.5  to 1.5  step 0.01)
+  (number saturation  default 0.82  from 0.0  to 2.0  step 0.01)
+  (number bounce  default 1.0  from 0.0  to 4.0  step 0.05  help "How much light the world throws back: lamp light off a wall, moonlight off the square (the hour's bounce light).")
+  (number contact_shade  default 2.6  from 0.0  to 6.0  step 0.05  help "How dark it is where two things meet: under eaves, between cobbles.")
+  (switch lens  default true  help "Off: the bare picture, without vignette and grain.")
+  (number vignette  default 0.52  from 0.0  to 1.0  step 0.01  help "How dark the corners of the picture are.")
+  (number grain  default 0.03  from 0.0  to 0.2  step 0.001)
+  (number halation  default 0.5  from 0.0  to 4.0  step 0.01  help "The glow around everything bright, and its colour: fire burns into the picture.")
+  (list halation_colour  of number  default [1 0.7843 0.5647]  unit "colour")
+  (choice motes  of [dust fireflies wisps]  default dust  help "What drifts in the air around the camera.")
+  (number motes_amount  default 220  from 0  to 2000  step 10  help "How many there are in the box around the camera; 0 is none.")
+  (list motes_colour  of number  default [0.8 0.82 0.86]  unit "colour")
+  (number motes_brightness  default 0.5  from 0.0  to 8.0  step 0.05)
+  (number motes_size  default 0.015  from 0.002  to 1.0  step 0.001  help "Radius in metres.")
+  (list motes_drift  of number  default [0.12 0.015 0.06]  unit "m"  help "Metres per second they drift.")
+  (number motes_ceiling  default 0.0  from 0.0  to 40.0  step 0.5  unit "m"  help "Metres above y = 0 up to which they fly; 0 is everywhere."))
+  ; not in the document, it stays in Godot: sky
+
+(kind schemer  group uur  shell "res://sfeer/schemer.tscn"
+  help "One hour of the day: the whole look of a level in one node. A level instances an hour (`ochtend.tscn`, `schemer.tscn`, `nacht.tscn`); an hour is this script with its own values, so everything that sets one hour apart from another is in the inspector of its root. A level may change a value on its own instance."
+  (number ambient  default 1.9  from 0.0  to 4.0  step 0.01  help "How strongly the sky lights what the sun does not reach.")
+  (list ambient_colour  of number  default [0.2 0.4 0.38]  unit "colour"  help "A flat light that comes from everywhere, on top of the sky's, and how much of the ambient light it is. It keeps the shade of a dark hour readable.")
+  (number ambient_flat  default 0.5  from 0.0  to 1.0  step 0.01)
+  (list sun_colour  of number  default [1 0.4 0.24]  unit "colour"  help "The sun, or at night the moon.")
+  (number sun_energy  default 0.8  from 0.0  to 16.0  step 0.05)
+  (number sun_height  default 7.0  from 1.0  to 90.0  step 0.5  unit "degrees"  help "Degrees above the horizon. Lower is longer shadows.")
+  (number sun_direction  default -105.0  from -180.0  to 180.0  step 1.0  help "Where it stands around the level, in degrees: 0 is +Z, 90 is +X.")
+  (number sun_softness  default 1.2  from 0.0  to 6.0  step 0.1  help "How soft the edge of a shadow gets away from what throws it.")
+  (number wind_direction  default 90.0  from -180.0  to 180.0  step 1.0  help "The one wind of the hour. It bends the plants, carries the sand and drives the shade of the clouds. Where it blows to, in degrees: 0 is +Z, 90 is +X. (The weather shows only when the lantern draws, see docs/maken.md.)")
+  (number wind  default 2.5  from 0.0  to 20.0  step 0.1  help "How fast it blows, in metres per second. 0 is a dead calm.")
+  (number gusts  default 0.6  from 0.0  to 1.0  step 0.01  help "How much of the wind comes in gusts, that you see roll over the grass.")
+  (number cloud_shade  default 0.0  from 0.0  to 1.0  step 0.01  help "How much of the sun a cloud takes away from the land under it. How much of the land lies in shade follows from the sky's `cloud_cover`.")
+  (number cloud_size  default 70.0  from 5.0  to 500.0  step 1.0  help "About how many metres such a patch of shade is across.")
+  (number sand  default 0.0  from 0.0  to 1.0  step 0.01  help "Sand that blows: over the ground in ribbons, and off the crests as a plume.")
+  (list sand_colour  of number  default [0.902 0.7961 0.5882]  unit "colour")
+  (list haze_colour  of number  default [0.08 0.16 0.14]  unit "colour"  help "The haze in the distance: its colour, how much it hides, and the metres between which it comes up. The sky takes this colour for the bank of haze on its horizon (`horizon_haze` on the sky), so what is far off fades into it.")
+  (number haze  default 0.95  from 0.0  to 1.0  step 0.01)
+  (number haze_begin  default 8.0  from 0.0  to 500.0  step 1.0)
+  (number haze_end  default 130.0  from 1.0  to 1000.0  step 1.0)
+  (number haze_glow  default 0.08  from 0.0  to 2.0  step 0.01  help "How much the haze lights up towards the sun.")
+  (number haze_over_sky  default 0.3  from 0.0  to 1.0  step 0.01  help "How much the haze lies over the sky itself.")
+  (list mist_colour  of number  default [0.3 0.5 0.42]  unit "colour"  help "The mist in the air nearby, in which light makes shafts.")
+  (number mist  default 0.016  from 0.0  to 0.1  step 0.0005)
+  (number mist_glow  default 0.3  from 0.0  to 8.0  step 0.05  help "How much the mist lights up around the sun, and how closely around it.")
+  (number mist_forward  default 0.6  from -0.9  to 0.9  step 0.01)
+  (list ground_mist_colour  of number  default [0.3 0.52 0.4]  unit "colour"  help "The mist that lies on the ground, and how many metres it reaches up.")
+  (number ground_mist  default 0.05  from 0.0  to 0.2  step 0.001)
+  (number ground_mist_height  default 1.6  from -10.0  to 20.0  step 0.1)
+  (list grade_shadow  of number  default [0.012 0.014 0.02]  unit "colour"  help "What black, the middle grey and white become.")
+  (list grade_middle  of number  default [0.33 0.34 0.33]  unit "colour")
+  (list grade_light  of number  default [1 0.96 0.9]  unit "colour")
+  (number grade_middle_at  default 0.31  from 0.05  to 0.95  step 0.01  help "Where the middle grey lies between black and white; lower is lighter.")
+  (number exposure  default 1.0  from 0.1  to 4.0  step 0.01)
+  (number contrast  default 1.08  from 0.5  to 1.5  step 0.01)
+  (number saturation  default 0.95  from 0.0  to 2.0  step 0.01)
+  (number bounce  default 1.2  from 0.0  to 4.0  step 0.05  help "How much light the world throws back: lamp light off a wall, moonlight off the square (the hour's bounce light).")
+  (number contact_shade  default 2.6  from 0.0  to 6.0  step 0.05  help "How dark it is where two things meet: under eaves, between cobbles.")
+  (switch lens  default true  help "Off: the bare picture, without vignette and grain.")
+  (number vignette  default 0.58  from 0.0  to 1.0  step 0.01  help "How dark the corners of the picture are.")
+  (number grain  default 0.032  from 0.0  to 0.2  step 0.001)
+  (number halation  default 0.65  from 0.0  to 4.0  step 0.01  help "The glow around everything bright, and its colour: fire burns into the picture.")
+  (list halation_colour  of number  default [1 0.7 0.45]  unit "colour")
+  (choice motes  of [dust fireflies wisps]  default fireflies  help "What drifts in the air around the camera.")
+  (number motes_amount  default 220  from 0  to 2000  step 10  help "How many there are in the box around the camera; 0 is none.")
+  (list motes_colour  of number  default [0.62 0.85 0.3]  unit "colour")
+  (number motes_brightness  default 2.2  from 0.0  to 8.0  step 0.05)
+  (number motes_size  default 0.045  from 0.002  to 1.0  step 0.001  help "Radius in metres.")
+  (list motes_drift  of number  default [0.12 0.015 0.06]  unit "m"  help "Metres per second they drift.")
+  (number motes_ceiling  default 4.0  from 0.0  to 40.0  step 0.5  unit "m"  help "Metres above y = 0 up to which they fly; 0 is everywhere."))
+  ; not in the document, it stays in Godot: sky
+
+(kind schipperslamp  group ding  shell "res://sfeer/schipperslamp.tscn")
+
+(kind stormnacht  group uur  shell "res://sfeer/stormnacht.tscn"
+  help "One hour of the day: the whole look of a level in one node. A level instances an hour (`ochtend.tscn`, `schemer.tscn`, `nacht.tscn`); an hour is this script with its own values, so everything that sets one hour apart from another is in the inspector of its root. A level may change a value on its own instance."
+  (number ambient  default 1.05  from 0.0  to 4.0  step 0.01  help "How strongly the sky lights what the sun does not reach.")
+  (list ambient_colour  of number  default [0.27 0.28 0.46]  unit "colour"  help "A flat light that comes from everywhere, on top of the sky's, and how much of the ambient light it is. It keeps the shade of a dark hour readable.")
+  (number ambient_flat  default 0.5  from 0.0  to 1.0  step 0.01)
+  (list sun_colour  of number  default [0.62 0.72 1]  unit "colour"  help "The sun, or at night the moon.")
+  (number sun_energy  default 1.6  from 0.0  to 16.0  step 0.05)
+  (number sun_height  default 24.0  from 1.0  to 90.0  step 0.5  unit "degrees"  help "Degrees above the horizon. Lower is longer shadows.")
+  (number sun_direction  default -68.0  from -180.0  to 180.0  step 1.0  help "Where it stands around the level, in degrees: 0 is +Z, 90 is +X.")
+  (number sun_softness  default 1.0  from 0.0  to 6.0  step 0.1  help "How soft the edge of a shadow gets away from what throws it.")
+  (number wind_direction  default 60.0  from -180.0  to 180.0  step 1.0  help "The one wind of the hour. It bends the plants, carries the sand and drives the shade of the clouds. Where it blows to, in degrees: 0 is +Z, 90 is +X. (The weather shows only when the lantern draws, see docs/maken.md.)")
+  (number wind  default 8.0  from 0.0  to 20.0  step 0.1  help "How fast it blows, in metres per second. 0 is a dead calm.")
+  (number gusts  default 0.7  from 0.0  to 1.0  step 0.01  help "How much of the wind comes in gusts, that you see roll over the grass.")
+  (number cloud_shade  default 0.7  from 0.0  to 1.0  step 0.01  help "How much of the sun a cloud takes away from the land under it. How much of the land lies in shade follows from the sky's `cloud_cover`.")
+  (number cloud_size  default 45.0  from 5.0  to 500.0  step 1.0  help "About how many metres such a patch of shade is across.")
+  (number sand  default 0.0  from 0.0  to 1.0  step 0.01  help "Sand that blows: over the ground in ribbons, and off the crests as a plume.")
+  (list sand_colour  of number  default [0.902 0.7961 0.5882]  unit "colour")
+  (list haze_colour  of number  default [0.085 0.09 0.135]  unit "colour"  help "The haze in the distance: its colour, how much it hides, and the metres between which it comes up. The sky takes this colour for the bank of haze on its horizon (`horizon_haze` on the sky), so what is far off fades into it.")
+  (number haze  default 0.9  from 0.0  to 1.0  step 0.01)
+  (number haze_begin  default 30.0  from 0.0  to 500.0  step 1.0)
+  (number haze_end  default 210.0  from 1.0  to 1000.0  step 1.0)
+  (number haze_glow  default 0.12  from 0.0  to 2.0  step 0.01  help "How much the haze lights up towards the sun.")
+  (number haze_over_sky  default 0.3  from 0.0  to 1.0  step 0.01  help "How much the haze lies over the sky itself.")
+  (list mist_colour  of number  default [0.5 0.52 0.68]  unit "colour"  help "The mist in the air nearby, in which light makes shafts.")
+  (number mist  default 0.007  from 0.0  to 0.1  step 0.0005)
+  (number mist_glow  default 1.6  from 0.0  to 8.0  step 0.05  help "How much the mist lights up around the sun, and how closely around it.")
+  (number mist_forward  default 0.35  from -0.9  to 0.9  step 0.01)
+  (list ground_mist_colour  of number  default [0.45 0.5 0.66]  unit "colour"  help "The mist that lies on the ground, and how many metres it reaches up.")
+  (number ground_mist  default 0.09  from 0.0  to 0.2  step 0.001)
+  (number ground_mist_height  default 1.6  from -10.0  to 20.0  step 0.1)
+  (list grade_shadow  of number  default [0.006 0.006 0.018]  unit "colour"  help "What black, the middle grey and white become.")
+  (list grade_middle  of number  default [0.325 0.32 0.365]  unit "colour")
+  (list grade_light  of number  default [1 0.97 0.9]  unit "colour")
+  (number grade_middle_at  default 0.3  from 0.05  to 0.95  step 0.01  help "Where the middle grey lies between black and white; lower is lighter.")
+  (number exposure  default 1.0  from 0.1  to 4.0  step 0.01)
+  (number contrast  default 1.12  from 0.5  to 1.5  step 0.01)
+  (number saturation  default 0.95  from 0.0  to 2.0  step 0.01)
+  (number bounce  default 1.3  from 0.0  to 4.0  step 0.05  help "How much light the world throws back: lamp light off a wall, moonlight off the square (the hour's bounce light).")
+  (number contact_shade  default 2.6  from 0.0  to 6.0  step 0.05  help "How dark it is where two things meet: under eaves, between cobbles.")
+  (switch lens  default true  help "Off: the bare picture, without vignette and grain.")
+  (number vignette  default 0.6  from 0.0  to 1.0  step 0.01  help "How dark the corners of the picture are.")
+  (number grain  default 0.032  from 0.0  to 0.2  step 0.001)
+  (number halation  default 0.7  from 0.0  to 4.0  step 0.01  help "The glow around everything bright, and its colour: fire burns into the picture.")
+  (list halation_colour  of number  default [1 0.74 0.5]  unit "colour")
+  (choice motes  of [dust fireflies wisps]  default dust  help "What drifts in the air around the camera.")
+  (number motes_amount  default 420  from 0  to 2000  step 10  help "How many there are in the box around the camera; 0 is none.")
+  (list motes_colour  of number  default [0.6 0.68 0.85]  unit "colour")
+  (number motes_brightness  default 0.5  from 0.0  to 8.0  step 0.05)
+  (number motes_size  default 0.016  from 0.002  to 1.0  step 0.001  help "Radius in metres.")
+  (list motes_drift  of number  default [5.5 -3 1.6]  unit "m"  help "Metres per second they drift.")
+  (number motes_ceiling  default 4.0  from 0.0  to 40.0  step 0.5  unit "m"  help "Metres above y = 0 up to which they fly; 0 is everywhere."))
+  ; not in the document, it stays in Godot: sky
+
+(kind veennacht  group uur  shell "res://sfeer/veennacht.tscn"
+  help "One hour of the day: the whole look of a level in one node. A level instances an hour (`ochtend.tscn`, `schemer.tscn`, `nacht.tscn`); an hour is this script with its own values, so everything that sets one hour apart from another is in the inspector of its root. A level may change a value on its own instance."
+  (number ambient  default 1.05  from 0.0  to 4.0  step 0.01  help "How strongly the sky lights what the sun does not reach.")
+  (list ambient_colour  of number  default [0.2 0.34 0.42]  unit "colour"  help "A flat light that comes from everywhere, on top of the sky's, and how much of the ambient light it is. It keeps the shade of a dark hour readable.")
+  (number ambient_flat  default 0.5  from 0.0  to 1.0  step 0.01)
+  (list sun_colour  of number  default [0.6 0.78 0.95]  unit "colour"  help "The sun, or at night the moon.")
+  (number sun_energy  default 1.9  from 0.0  to 16.0  step 0.05)
+  (number sun_height  default 27.0  from 1.0  to 90.0  step 0.5  unit "degrees"  help "Degrees above the horizon. Lower is longer shadows.")
+  (number sun_direction  default -140.0  from -180.0  to 180.0  step 1.0  help "Where it stands around the level, in degrees: 0 is +Z, 90 is +X.")
+  (number sun_softness  default 1.6  from 0.0  to 6.0  step 0.1  help "How soft the edge of a shadow gets away from what throws it.")
+  (number wind_direction  default 90.0  from -180.0  to 180.0  step 1.0  help "The one wind of the hour. It bends the plants, carries the sand and drives the shade of the clouds. Where it blows to, in degrees: 0 is +Z, 90 is +X. (The weather shows only when the lantern draws, see docs/maken.md.)")
+  (number wind  default 2.5  from 0.0  to 20.0  step 0.1  help "How fast it blows, in metres per second. 0 is a dead calm.")
+  (number gusts  default 0.6  from 0.0  to 1.0  step 0.01  help "How much of the wind comes in gusts, that you see roll over the grass.")
+  (number cloud_shade  default 0.0  from 0.0  to 1.0  step 0.01  help "How much of the sun a cloud takes away from the land under it. How much of the land lies in shade follows from the sky's `cloud_cover`.")
+  (number cloud_size  default 70.0  from 5.0  to 500.0  step 1.0  help "About how many metres such a patch of shade is across.")
+  (number sand  default 0.0  from 0.0  to 1.0  step 0.01  help "Sand that blows: over the ground in ribbons, and off the crests as a plume.")
+  (list sand_colour  of number  default [0.902 0.7961 0.5882]  unit "colour")
+  (list haze_colour  of number  default [0.16 0.22 0.26]  unit "colour"  help "The haze in the distance: its colour, how much it hides, and the metres between which it comes up. The sky takes this colour for the bank of haze on its horizon (`horizon_haze` on the sky), so what is far off fades into it.")
+  (number haze  default 1.0  from 0.0  to 1.0  step 0.01)
+  (number haze_begin  default 25.0  from 0.0  to 500.0  step 1.0)
+  (number haze_end  default 130.0  from 1.0  to 1000.0  step 1.0)
+  (number haze_glow  default 0.12  from 0.0  to 2.0  step 0.01  help "How much the haze lights up towards the sun.")
+  (number haze_over_sky  default 0.3  from 0.0  to 1.0  step 0.01  help "How much the haze lies over the sky itself.")
+  (list mist_colour  of number  default [0.55 0.62 0.7]  unit "colour"  help "The mist in the air nearby, in which light makes shafts.")
+  (number mist  default 0.006  from 0.0  to 0.1  step 0.0005)
+  (number mist_glow  default 1.2  from 0.0  to 8.0  step 0.05  help "How much the mist lights up around the sun, and how closely around it.")
+  (number mist_forward  default 0.5  from -0.9  to 0.9  step 0.01)
+  (list ground_mist_colour  of number  default [0.55 0.63 0.7]  unit "colour"  help "The mist that lies on the ground, and how many metres it reaches up.")
+  (number ground_mist  default 0.13  from 0.0  to 0.2  step 0.001)
+  (number ground_mist_height  default 1.7  from -10.0  to 20.0  step 0.1)
+  (list grade_shadow  of number  default [0.005 0.01 0.018]  unit "colour"  help "What black, the middle grey and white become.")
+  (list grade_middle  of number  default [0.318 0.32 0.365]  unit "colour")
+  (list grade_light  of number  default [1 0.97 0.9]  unit "colour")
+  (number grade_middle_at  default 0.3  from 0.05  to 0.95  step 0.01  help "Where the middle grey lies between black and white; lower is lighter.")
+  (number exposure  default 1.0  from 0.1  to 4.0  step 0.01)
+  (number contrast  default 1.08  from 0.5  to 1.5  step 0.01)
+  (number saturation  default 0.95  from 0.0  to 2.0  step 0.01)
+  (number bounce  default 1.3  from 0.0  to 4.0  step 0.05  help "How much light the world throws back: lamp light off a wall, moonlight off the square (the hour's bounce light).")
+  (number contact_shade  default 2.6  from 0.0  to 6.0  step 0.05  help "How dark it is where two things meet: under eaves, between cobbles.")
+  (switch lens  default true  help "Off: the bare picture, without vignette and grain.")
+  (number vignette  default 0.6  from 0.0  to 1.0  step 0.01  help "How dark the corners of the picture are.")
+  (number grain  default 0.032  from 0.0  to 0.2  step 0.001)
+  (number halation  default 0.7  from 0.0  to 4.0  step 0.01  help "The glow around everything bright, and its colour: fire burns into the picture.")
+  (list halation_colour  of number  default [1 0.74 0.5]  unit "colour")
+  (choice motes  of [dust fireflies wisps]  default wisps  help "What drifts in the air around the camera.")
+  (number motes_amount  default 80  from 0  to 2000  step 10  help "How many there are in the box around the camera; 0 is none.")
+  (list motes_colour  of number  default [0.4 0.75 0.85]  unit "colour")
+  (number motes_brightness  default 0.14  from 0.0  to 8.0  step 0.05)
+  (number motes_size  default 0.42  from 0.002  to 1.0  step 0.001  help "Radius in metres.")
+  (list motes_drift  of number  default [0.1 0.02 0.05]  unit "m"  help "Metres per second they drift.")
+  (number motes_ceiling  default 4.0  from 0.0  to 40.0  step 0.5  unit "m"  help "Metres above y = 0 up to which they fly; 0 is everywhere."))
+  ; not in the document, it stays in Godot: sky
+
+(kind waag  group ding  shell "res://sfeer/waag.tscn")
+
+(kind zeeochtend  group uur  shell "res://sfeer/zeeochtend.tscn"
+  help "One hour of the day: the whole look of a level in one node. A level instances an hour (`ochtend.tscn`, `schemer.tscn`, `nacht.tscn`); an hour is this script with its own values, so everything that sets one hour apart from another is in the inspector of its root. A level may change a value on its own instance."
+  (number ambient  default 1.9  from 0.0  to 4.0  step 0.01  help "How strongly the sky lights what the sun does not reach.")
+  (list ambient_colour  of number  default [0.333 0.537 0.871]  unit "colour"  help "A flat light that comes from everywhere, on top of the sky's, and how much of the ambient light it is. It keeps the shade of a dark hour readable.")
+  (number ambient_flat  default 0.55  from 0.0  to 1.0  step 0.01)
+  (list sun_colour  of number  default [1 0.847 0.612]  unit "colour"  help "The sun, or at night the moon.")
+  (number sun_energy  default 5.0  from 0.0  to 16.0  step 0.05)
+  (number sun_height  default 30.0  from 1.0  to 90.0  step 0.5  unit "degrees"  help "Degrees above the horizon. Lower is longer shadows.")
+  (number sun_direction  default 58.0  from -180.0  to 180.0  step 1.0  help "Where it stands around the level, in degrees: 0 is +Z, 90 is +X.")
+  (number sun_softness  default 0.8  from 0.0  to 6.0  step 0.1  help "How soft the edge of a shadow gets away from what throws it.")
+  (number wind_direction  default 70.0  from -180.0  to 180.0  step 1.0  help "The one wind of the hour. It bends the plants, carries the sand and drives the shade of the clouds. Where it blows to, in degrees: 0 is +Z, 90 is +X. (The weather shows only when the lantern draws, see docs/maken.md.)")
+  (number wind  default 8.0  from 0.0  to 20.0  step 0.1  help "How fast it blows, in metres per second. 0 is a dead calm.")
+  (number gusts  default 0.6  from 0.0  to 1.0  step 0.01  help "How much of the wind comes in gusts, that you see roll over the grass.")
+  (number cloud_shade  default 0.85  from 0.0  to 1.0  step 0.01  help "How much of the sun a cloud takes away from the land under it. How much of the land lies in shade follows from the sky's `cloud_cover`.")
+  (number cloud_size  default 55.0  from 5.0  to 500.0  step 1.0  help "About how many metres such a patch of shade is across.")
+  (number sand  default 0.65  from 0.0  to 1.0  step 0.01  help "Sand that blows: over the ground in ribbons, and off the crests as a plume.")
+  (list sand_colour  of number  default [0.902 0.7961 0.5882]  unit "colour")
+  (list haze_colour  of number  default [0.612 0.761 0.871]  unit "colour"  help "The haze in the distance: its colour, how much it hides, and the metres between which it comes up. The sky takes this colour for the bank of haze on its horizon (`horizon_haze` on the sky), so what is far off fades into it.")
+  (number haze  default 0.5  from 0.0  to 1.0  step 0.01)
+  (number haze_begin  default 30.0  from 0.0  to 500.0  step 1.0)
+  (number haze_end  default 330.0  from 1.0  to 1000.0  step 1.0)
+  (number haze_glow  default 0.25  from 0.0  to 2.0  step 0.01  help "How much the haze lights up towards the sun.")
+  (number haze_over_sky  default 0.15  from 0.0  to 1.0  step 0.01  help "How much the haze lies over the sky itself.")
+  (list mist_colour  of number  default [1 0.94 0.84]  unit "colour"  help "The mist in the air nearby, in which light makes shafts.")
+  (number mist  default 0.002  from 0.0  to 0.1  step 0.0005)
+  (number mist_glow  default 0.6  from 0.0  to 8.0  step 0.05  help "How much the mist lights up around the sun, and how closely around it.")
+  (number mist_forward  default 0.6  from -0.9  to 0.9  step 0.01)
+  (list ground_mist_colour  of number  default [0.94 0.92 0.86]  unit "colour"  help "The mist that lies on the ground, and how many metres it reaches up.")
+  (number ground_mist  default 0.004  from 0.0  to 0.2  step 0.001)
+  (number ground_mist_height  default 1.0  from -10.0  to 20.0  step 0.1)
+  (list grade_shadow  of number  default [0.01 0.014 0.022]  unit "colour"  help "What black, the middle grey and white become.")
+  (list grade_middle  of number  default [0.36 0.36 0.36]  unit "colour")
+  (list grade_light  of number  default [1 0.98 0.94]  unit "colour")
+  (number grade_middle_at  default 0.33  from 0.05  to 0.95  step 0.01  help "Where the middle grey lies between black and white; lower is lighter.")
+  (number exposure  default 1.0  from 0.1  to 4.0  step 0.01)
+  (number contrast  default 1.1  from 0.5  to 1.5  step 0.01)
+  (number saturation  default 1.24  from 0.0  to 2.0  step 0.01)
+  (number bounce  default 1.2  from 0.0  to 4.0  step 0.05  help "How much light the world throws back: lamp light off a wall, moonlight off the square (the hour's bounce light).")
+  (number contact_shade  default 2.2  from 0.0  to 6.0  step 0.05  help "How dark it is where two things meet: under eaves, between cobbles.")
+  (switch lens  default true  help "Off: the bare picture, without vignette and grain.")
+  (number vignette  default 0.12  from 0.0  to 1.0  step 0.01  help "How dark the corners of the picture are.")
+  (number grain  default 0.012  from 0.0  to 0.2  step 0.001)
+  (number halation  default 0.25  from 0.0  to 4.0  step 0.01  help "The glow around everything bright, and its colour: fire burns into the picture.")
+  (list halation_colour  of number  default [1 0.86 0.62]  unit "colour")
+  (choice motes  of [dust fireflies wisps]  default dust  help "What drifts in the air around the camera.")
+  (number motes_amount  default 220  from 0  to 2000  step 10  help "How many there are in the box around the camera; 0 is none.")
+  (list motes_colour  of number  default [1 0.95 0.8]  unit "colour")
+  (number motes_brightness  default 0.5  from 0.0  to 8.0  step 0.05)
+  (number motes_size  default 0.012  from 0.002  to 1.0  step 0.001  help "Radius in metres.")
+  (list motes_drift  of number  default [0.9 0.03 0.25]  unit "m"  help "Metres per second they drift.")
+  (number motes_ceiling  default 0.0  from 0.0  to 40.0  step 0.5  unit "m"  help "Metres above y = 0 up to which they fly; 0 is everywhere."))
+  ; not in the document, it stays in Godot: sky
+
+; ------------------------------------------------------------ modules, for `rules`
+
+(kind aanvoer  group module  shell "res://modules/aanvoer/aanvoer.tscn"
+  help "The supply. Towers eat balls of a stof (iron, peat, amber); this module makes those balls come out of the ground, sees them reach a tower, and runs the mills that strike them on."
+  (number far_metres  default 30.0  from 1.0  to 200.0  step 1.0  unit "m"  help "From so many metres a stroke is a \"verre raak\".")
+  (number far_worth  default 2.0  from 1.0  to 20.0  step 0.25)
+  (number kanjer_metres  default 60.0  from 1.0  to 300.0  step 1.0  unit "m"  help "From so many metres it is a \"kanjer\".")
+  (number kanjer_worth  default 3.0  from 1.0  to 20.0  step 0.25)
+  (number look_ahead  default 1.6  from 0.0  to 5.0  step 0.1  help "A ball is looked at this many ticks ahead of where it is.")
+  (number haste_per_extra_player  default 0.3  from 0.0  to 2.0  step 0.05  help "Every kolver past the first makes every vein this much faster.")
+  (number haste_max  default 2.0  from 0.0  to 10.0  step 0.1  help "However many gaten stand near it, a vein gets no faster than this much.")
+  (number stray_metres  default 7.0  from 1.0  to 60.0  step 0.5  unit "m"  help "A ball that rolls this far from its vein before anyone has struck it is gone, and the vein gives another: a vein on a slope never floods the level.")
+  (number relay_speed  default 21.0  from 5.0  to 80.0  step 0.5  unit "m"  help "Metres per second over the ground of an ordinary stroke of a mill.")
+  (number drijf_speed  default 34.0  from 5.0  to 80.0  step 0.5  help "The same for molen.drijf (flat and hard) and molen.boog (high).")
+  (number boog_speed  default 16.0  from 5.0  to 80.0  step 0.5)
+  (number relay_lift  default 0.6  from 0.0  to 5.0  step 0.05  unit "s"  help "Seconds in the air on top of what the speed asks for: more is higher.")
+  (number drijf_lift  default 0.12  from 0.0  to 5.0  step 0.05)
+  (number boog_lift  default 1.6  from 0.0  to 5.0  step 0.05)
+  (number second_try  default 1.4  from 0.0  to 5.0  step 0.1  help "A mill that finds something in the way tries a flight this much longer.")
+  (number hop_price  default 0.08  from 0.0  to 1.0  step 0.01  help "What one more mill on the way counts for, against a tower that is fuller.")
+  (number lying_reach  default 2.2  from 0.0  to 10.0  step 0.1  help "A ball that lies still is picked up by a mill from this much further, so a mill beside a vein empties all of it.")
+  (number tee_out  default 1.7  from 0.0  to 5.0  step 0.1  unit "m"  help "Metres from the middle of a mill where a struck ball starts.")
+  (number share_metres  default 8.0  from 0.0  to 40.0  step 0.5  unit "m"  help "Metres around a fed tower in which voer.delen finds others.")
+  (number round_metres  default 12.0  from 0.0  to 60.0  step 0.5  unit "m"  help "Metres around a fed tower in which kolvers get voer.rondje, and for how long.")
+  (number round_seconds  default 6.0  from 0.0  to 60.0  step 0.5  unit "s")
+  (number soul_metres  default 45.0  from 0.0  to 200.0  step 1.0  unit "m"  help "Metres in which ziel.voer looks for a hungry tower."))
+  ; not in the document, it stays in Godot: stoffen_lijst
+
+(kind aanwas  group module  shell "res://modules/aanwas/aanwas.tscn"
+  help "Growth. Every player earns experience from what they do, climbs levels and spends the points those give on a web of linked nodes (`web`, a Groeiweb). Each class starts on its own node of the web; a player holds that one for free and takes the others one at a time, each next to a node they hold already. Without a class nothing can be taken. A class change gives every point back and moves the player to the new class's start. The team earns team points by beating waves and spends them on guild nodes (`gildeknopen`) that unlock towers and building pieces and make them better."
+  (number first_level_xp  default 50.0  help "Experience to reach level 2.")
+  (number level_xp_growth  default 20.0  help "How much more each next level takes than the one before.")
+  (number start_points  default 1  step 1  help "Points a player has before the first level.")
+  (number points_per_level  default 1  step 1)
+  (number node_cost  default 1  step 1  help "Points one node of the web costs.")
+  (number xp_per_damage  default 0.1  help "Per point of damage a player's ball deals.")
+  (number xp_per_tower_damage  default 0.04  help "Per point of damage a player's tower deals.")
+  (number xp_per_kill  default 3.0)
+  (number xp_per_tower_kill  default 1.0)
+  (number xp_per_tower_built  default 8.0  help "When a player's tower is up as a scaffold.")
+  (number xp_per_structure_built  default 4.0  help "When a player builds a piece (a deck, a ramp, a zipline pole ...).")
+  (number xp_per_coin  default 0.4  help "Per coin a player picks up for the team.")
+  (number xp_per_wave  default 15.0  help "To every player when a wave is beaten.")
+  (number xp_send_seconds  default 0.25  unit "s"  help "Experience is sent to everyone at most this often, in seconds.")
+  (number start_team_points  default 1  step 1  help "Team points the team has before it beats a wave.")
+  (switch everything_unlocked  default false  help "On: every tower and piece may be built without the guild node that unlocks it. The nodes can still be bought, for what else they give. For a ruleset that tries things out instead of playing a match.")
+  (number team_points_per_wave  default 1  step 1)
+  (number team_points_flawless  default 0  step 1  help "Extra when a wave is beaten without losing a life.")
+  (number late_share  default 0.9  from 0.0  to 1.0  step 0.05  help "Whoever joins a run halfway gets this share of what the others have earned on average."))
+  ; not in the document, it stays in Godot: web, gildeknopen
+
+(kind agenda  group module  shell "res://modules/agenda/agenda.tscn"
+  help "The agenda: what a first match teaches, as points on the korps's agenda. No lesson stands apart from the match. A point is done by doing the thing where it is of use: striking the spirits on the road, feeding the tower that is empty, climbing the dune above the nest. One point at a time stands on the screen; whoever is ahead of it gets it at once, and the whole team has the same agenda."
+  (list points  of agendapunt)
+  (number pause_seconds  default 2.2  from 0.0  to 10.0  step 0.1  unit "s"  help "Seconds between two points, so the closing words can be read.")
+  (number close_hold_seconds  default 1.0  from 0.3  to 5.0  step 0.1  unit "s"  help "Holding the key this long ends the agenda."))
+
+(kind ambachten  group module  shell "res://modules/ambachten/ambachten.tscn"
+  help "Classes. Every kolver is one of `ambachten`: a Mepper, a Bezweerder, a Hardrijder, a Bouwkundige, a Foerier or a Ratelaar. A class is an Ambacht resource: its text, its colour, its look, the stroke it has in hand and the bonuses it grants through the \"mods\" service, under source \"ambacht\" of that peer. It is also where its player starts on the growth web (aanwas). The host decides; every peer knows everyone's class."
+  (text default_class  default "mepper"  help "Given to a peer who has not chosen when the first wave starts, so the game works without a class picker.")
+  (list change_phases  of text  default ["wacht" "eb"]  help "The phases of the \"waves\" service in which a class may be chosen or changed.")
+  (switch default_without_waves  default true  help "Without a \"waves\" service there is no moment to wait for: hand out the default class as soon as a peer arrives."))
+  ; not in the document, it stays in Godot: ambachten
+
+(kind arena  group module  shell "res://modules/arena/arena.tscn"
+  help "Opens a level on every peer and answers questions about it. The level itself is a file of the document, wereld/ (docs/werkplaats.md), made in the editor of the game; or a scene, as in the tests.")
+
+(kind ballen  group module  shell "res://modules/ballen/ballen.tscn"
+  help "Balls: simulated by the host, mirrored on clients. Each kind of ball is a scene; its mass, bounce, damping, size and look are edited there."
+  (number max_balls  default 200  step 1  help "The oldest ball goes when there are more than this.")
+  (number rest_speed  default 0.7  help "Below this speed a ball on the ground is braked, so it stops instead of creeping.")
+  (number rest_damp  default 2.5)
+  (number still_speed  default 0.15  help "A struck ball slower than this for `rest_seconds` is no longer in play.")
+  (number rest_seconds  default 0.4  unit "s")
+  (number ground_margin  default 0.08  from 0.0  to 0.5  step 0.01  help "A ball with ground within this many metres under it rolls; higher up it flies.")
+  (number blast_gain  default 1.3  help "How hard a blast throws a ball, as a factor on the blast's own speed.")
+  (number send_hz  default 20.0  help "Position updates per second. Read once, when the match starts."))
+  ; not in the document, it stays in Godot: kinds
+
+(kind bestorming  group module  shell "res://modules/bestorming/bestorming.tscn"
+  help "The match director of an attack: the players go to the enemy instead of waiting for them. Its brother for a defence is golven; regie.gd tells what both do."
+  (list sorties  of golf  help "What a nest sends, lightest first. The lane of a file is that of its nest.")
+  (number sortie_seconds  default 26.0  from 3.0  to 120.0  step 0.5  unit "s"  help "Seconds between two files of one nest.")
+  (number stagger_seconds  default 9.0  from 0.0  to 60.0  step 0.5  unit "s"  help "Seconds between the first files of one nest and the next.")
+  (number steps_per_nest  default 2  from 0  to 10  step 1  help "Every nest that is broken makes the others send files so many steps heavier.")
+  (number awake_at_start  default 0  from 0  to 12  step 1  help "How many nests, in the order they have in the level, send files from the beginning. 0: all of them.")
+  (number awake_per_nest  default 1  from 0  to 12  step 1  help "And how many more wake each time one falls.")
+  (number most_alive  default 70  from 5  to 300  step 1  help "No new file while more spirits than this are on the roads.")
+  (number tougher_per_minute  default 0.06  from 0.0  to 1.0  step 0.01  help "Every minute of the attack makes new spirits this much tougher.")
+  (number rest_seconds  default 20.0  from 0.0  to 120.0  step 0.5  unit "s"  help "Seconds of quiet after a nest falls.")
+  (number shut_factor  default 0.0  from 0.0  to 1.0  step 0.01  help "While the heart is shut it takes this share of any damage.")
+  (number nest_bonus  default 90  step 1  help "Duiten for a broken nest.")
+  (number nest_hp_per_extra_player  default 0.7  from 0.0  to 2.0  step 0.05  help "Every kolver past the first makes a nest this much tougher.")
+  (number lives_fallback  default 20  from 1  to 200  step 1  help "Lives when the level has no Have marker.")
+  (number difficulty  default 1.0  from 0.1  to 10.0  step 0.05  help "How tough every spirit of the match is, on top of each wave's own `hp_scale`: the one knob to make the whole match harder or easier.")
+  (number early_bonus_per_second  default 1.0  from 0.0  to 20.0  step 0.1  help "Duiten for every second of eb left when someone calls the flood early.")
+  (number count_per_extra_player  default 0.45  from 0.0  to 2.0  step 0.05  help "Every kolver past the first brings this share of each file again (0.5: two kolvers face one and a half times as many spirits).")
+  (number hp_per_extra_player  default 0.15  from 0.0  to 2.0  step 0.05  help "Every kolver past the first makes each spirit this much tougher.")
+  (number max_players_scaled  default 6  from 1  to 12  step 1  help "Never scale for more kolvers than this."))
+  ; not in the document, it stays in Godot: finale
+
+(kind bouwmenu  group module  shell "res://modules/bouwmenu/bouwmenu.tscn"
+  help "The build menu: everything the local player can build, sorted into groups, and the choosing of one kind. It builds nothing itself: it tells the module that owns the kind (towers, structures) to take it up, and that module shows the ghost and places it."
+  (number steer_pixels  default 320.0  from 60.0  to 1200.0  step 10.0  help "How far the mouse travels from the middle of the wheel to the ring of kinds, in pixels of mouse movement (screen pixels, the same at every window size). Lower is a quicker wheel. 320 is about a centimetre at 800 dpi: a flick is enough.")
+  (number dead_zone  default 0.25  from 0.05  to 0.45  step 0.01  help "The middle of the wheel, as a share of the way to the ring of kinds. Inside it nothing is pointed at: letting go there chooses nothing. 0.25 of 320 is 80 pixels, so the twitch of a hand pressing Q chooses nothing.")
+  (number kinds_from  default 0.6  from 0.2  to 0.95  step 0.01  help "From this share of the way out the pointer holds on to its group and chooses between that group's kinds. Nearer the middle it changes group.")
+  (number kind_step_deg  default 30.0  from 10.0  to 90.0  step 1.0  help "The least angle between two kinds on the ring, in degrees. A group with many kinds fans out wider than its own part of the wheel.")
+  (number kind_step_max_deg  default 45.0  from 10.0  to 180.0  step 1.0  help "The most angle between two kinds, in degrees. A group with few kinds spreads them over its part of the wheel, up to this.")
+  (number tap_seconds  default 0.25  from 0.0  to 1.0  step 0.01  unit "s"  help "Letting go of the wheel key within this many seconds, without steering, is a tap: it puts away what is in hand.")
+  (number stick_from  default 0.5  from 0.2  to 0.95  step 0.01  help "On a controller the right stick points straight at a kind. Nearer the middle than this it says nothing, and what it pointed at last stays."))
+  ; not in the document, it stays in Godot: wheel_groups, rest_group
+
+(kind bouwsels  group module  shell "res://modules/bouwsels/bouwsels.tscn"
+  help "Building out over the bog: decks, ramps, ziplines, launchers, stairs and ladders that join at their sockets. Take up a piece (select(), which the build menu calls): a see-through ghost of it glides to where it would go, green where it may stand, red with the reason where not, and the socket it would join lights up. Aim at a deck's edge and the next deck lies flush against it; aim at its middle and the next one stacks on top; aim near the edge of a square (or any level piece in group \"aanleg\") and it stands on the spot there, ready to build out from; aim at a tower's side or a house's door and it lies flush against that; aim at open ground and it lands on a grid, or, for a kind with `pull` (the glijbanen), joins a free end that one of its own ends would nearly touch. A kind that may stretch (the vlonder) placed between two things that almost fit, such as a row built toward a tower off the grid, stretches a little to join both (its `rek`, rij.gd): its ghost says \"op maat gemaakt\" and both sockets light up. A kind that is drawn out (bouwstuk.gd `drawn`: the glijbaan) takes two clicks. The first sets where it begins: its end on the free socket aimed at, or on the ground there; until then the ghost is its shortest self. The second sets where it ends: the ghost follows the aim, as long as the kind's Stretching limits allow, its far end on a free socket by the aimed spot or that the look passes, and else level with its beginning; the wheel moves the far end up or down. Its label says how long it is and what that costs. In build mode the free spots and edges near you that are not on a piece light up. Left mouse places (and stays in build mode), R turns a quarter, the mouse wheel tries the other ways it fits (on open ground, where there is one, it turns the piece by the kind's turn_step instead; while a piece is drawn out it moves the far end up or down), right mouse steps back. X removes the piece you look at."
+  (number snap_radius  default 1.5  from 0.2  to 5.0  step 0.05  help "How close to a free socket the aimed spot must be to join it, in metres.")
+  (number sight_radius  default 0.75  from 0.0  to 3.0  step 0.05  help "How close the line of sight must pass a free socket to join it, in metres. Of the sockets it passes, the one furthest along wins.")
+  (number sight_height  default 2.5  from 0.0  to 10.0  step 0.1  help "A look that crosses out over a free edge (anywhere along the edge's width) joins it when it passes no more than this many metres above it.")
+  (number grid  default 2.0  from 0.25  to 8.0  step 0.25  help "Away from sockets a piece lands on a world grid of this many metres.")
+  (number stretch_angle  default 20.0  from 0.0  to 45.0  step 1.0  help "A kind that may stretch (bouwstuk.gd, Stretching) reaches a free socket past its far side only when that socket faces back at it within this many degrees: a tower turned a little still takes a deck's far edge.")
+  (number road_clearance  default 3.0  from 0.0  step 0.05  help "How high above a road (`Pad`) every solid part of a piece over it must be, in metres, so what walks the road passes under. The tallest spirit, the bullebak, is 2.45 m and its health bar reaches 2.9 m. Decks rise a metre a level, their planks 0.35 m above their foot: at 3 a row may cross at the height of the fourth deck of a stack. To forbid building over roads altogether, set it higher than anyone builds, such as 100.")
+  (number reach  default 7.0  from 1.0  to 40.0  step 0.5  help "How far from the builder a piece may be placed, in metres.")
+  (number reach_slack  default 2.0  from 0.0  to 10.0  step 0.1  help "Extra metres the host allows, because it sees a client's kolver a moment late.")
+  (number overlap_margin  default 0.05  from 0.0  to 0.3  step 0.005  help "A piece's shapes are shrunk by this many metres before checking that nothing stands where it would, so pieces may touch.")
+  (number max_pieces  default 200  from 1  to 2000  step 1  help "The most pieces that may stand at once.")
+  (number refund  default 0.5  from 0.0  to 1.0  step 0.05  help "The share of what was paid that removing gives back.")
+  (number ghost_glide  default 18.0  from 1.0  to 60.0  step 0.5  help "How quickly the ghost glides to its place (per second). Higher is snappier.")
+  (number aim_distance  default 60.0  from 5.0  to 200.0  step 1.0  help "How far the aim looks for something to build on, in metres.")
+  (list ok_color  of number  default [0.5608 0.7216 0.2902]  unit "colour")
+  (list bad_color  of number  default [0.7843 0.2157 0.1765]  unit "colour")
+  (list socket_color  of number  default [1 0.8784 0.5412]  unit "colour"  help "The socket the ghost would join.")
+  (number spot_light_range  default 14.0  from 0.0  to 60.0  step 0.5  help "In build mode, free sockets within this many metres that are not on a piece (the spots along a square's edge, the sides of towers, a house's door) light up softly where the chosen kind fits: where a way out can start. A spot shows as a ring, an edge as a bar along it. 0 shows none."))
+  ; not in the document, it stays in Godot: pieces
+
+(kind effecten  group module  shell "res://modules/effecten/effecten.tscn"
+  help "The juice: particles, flashes, floating numbers and sound in answer to what happens. Owns no gameplay and sends nothing over the network: every peer hears the same bus events and makes its own effects. Does nothing at all when headless."
+  (number effects_volume_db  default 0.0  from -60.0  to 12.0  step 0.5  help "Everything in the world: hits, towers, coins.")
+  (number music_volume_db  default 0.0  from -60.0  to 12.0  step 0.5  help "The ambience loop, and the music when it plays on this bus.")
+  (number ui_volume_db  default 0.0  from -60.0  to 12.0  step 0.5  help "Interface clicks.")
+  (number ambience_db  default -14.0  from -60.0  to 12.0  step 0.5)
+  (number voices_3d  default 24  from 4  to 64  step 1  help "Sounds in the world that may play at once; the oldest is cut after that. Read once.")
+  (number voices_flat  default 8  from 2  to 16  step 1  help "Flat sounds (the interface) that may play at once. Read once.")
+  (number unit_size  default 9.0  help "Distance in metres at which a world sound is at its own volume; it gets quieter beyond.")
+  (number max_distance  default 90.0  help "World sounds farther than this from the camera are not played.")
+  (number max_effect_distance  default 120.0  help "Scenes farther than this from the camera are not shown.")
+  (number max_texts  default 20  from 1  to 64  step 1  help "Texts on screen at once; the oldest goes after that.")
+  (number text_seconds  default 1.0  unit "s")
+  (number text_rise  default 1.3  help "How far a text floats up, in metres.")
+  (number text_pixel_size  default 0.008  unit "m"  help "Metres per font pixel at text size 1.")
+  (number trail_speed  default 16.0  help "Balls faster than this, in m/s, leave a trail.")
+  (number trail_max_heat  default 0.5  from 0.0  to 3.0  step 0.1  help "A ball hotter than this (balls.ball_heat: 1 coloured, 2 glowing, 3 blazing) leaves no puffs: they would hide its glow, and it throws its own sparks.")
+  (number trail_spacing  default 0.15  unit "m"  help "Metres between the puffs of a trail.")
+  (number max_trails  default 10  from 0  to 32  step 1  help "Most trails at once."))
+  ; not in the document, it stays in Godot: effects, ambience, trail_scene
+
+(kind geesten  group module  shell "res://modules/geesten/geesten.tscn"
+  help "The spirits. They come down a road (a Pad in the level) toward what they are after. The host simulates them; every peer sees them."
+  (number max_spirits  default 300  step 1  help "No more spirits than this at once; spawn returns -1 past it.")
+  (number damage_per_smak  default 0.3  help "Damage per unit of smak (ball mass times speed). A full clay drive is about 192 smak.")
+  (number min_hit_speed  default 4.0  help "Balls slower than this, in m/s, do nothing.")
+  (number pass_cost  default 1.0  from 0.0  to 2.0  step 0.05  help "Share of a spirit's toughness, in smak, that a ball loses going through it. With 0.5 a full drive goes through five kaasdieven in a row.")
+  (number bounce  default 0.45  from 0.0  to 1.0  step 0.05  help "Share of its speed a ball keeps when it bounces off.")
+  (number knock_per_smak  default 0.012  unit "m"  help "Metres a spirit is bowled back per unit of smak of a ball that goes through.")
+  (number stagger_per_smak  default 0.004  unit "m"  help "Metres a spirit staggers back per unit of smak of a ball that bounces off.")
+  (number hit_cooldown  default 0.3  unit "s"  help "Seconds before the same ball can hit the same spirit again.")
+  (number ball_radius  default 0.16  help "Radius of a ball for the sweep test, in metres.")
+  (number default_ball_mass  default 4.0  help "Mass used when a ball's body cannot be found.")
+  (number impact_radius  default 3.5  unit "m"  help "Metres around the impact, seen from above, within which spirits are hurt. slag.inslag of the striker adds a fraction.")
+  (number impact_share  default 0.6  from 0.0  to 2.0  step 0.05  help "Share of a direct hit's damage that the impact does at its middle.")
+  (number impact_edge  default 0.3  from 0.0  to 1.0  step 0.05  help "Share of the impact's damage left at its rim; it falls off linearly.")
+  (number suck_radius  default 6.0  unit "m"  help "Metres around the impact, seen from above, within which spirits are pulled in.")
+  (number suck_metres  default 3.0  unit "m"  help "Metres a spirit is pulled toward the impact, before its kind's push resistance; never past the impact. slag.zuig of the striker adds a fraction.")
+  (number suck_seconds  default 0.3  unit "s"  help "Seconds the pull takes; the impact hurts when it is over.")
+  (number burn_seconds  default 4.0  unit "s"  help "Seconds that \"bal.vuur\" burns on.")
+  (number burn_every  default 0.5  from 0.1  to 2.0  step 0.05  unit "s"  help "Seconds between two bites of a fire.")
+  (number frost_seconds  default 2.5  unit "s"  help "Seconds that \"bal.vorst\" slows.")
+  (number arc_reach  default 6.0  unit "m"  help "Metres that the lightning of \"bal.barn\" jumps.")
+  (number arc_share  default 0.5  from 0.0  to 1.0  step 0.05  help "Share of the damage left after each jump.")
+  (number arc_most  default 8  from 1  to 20  step 1  help "Most jumps, whatever the bonuses say.")
+  (number chain_reach  default 14.0  unit "m"  help "Metres within which \"slag.ketting\" finds the next spirit.")
+  (number chain_speed  default 24.0  help "Speed of a ball that turns to the next spirit, at least, in m/s.")
+  (number hunt_reach  default 3.5  unit "m"  help "Metres around the victim that \"slag.jacht\" hurts.")
+  (number hunt_depth  default 4  from 1  to 10  step 1  help "How many bursts deep one kill can go.")
+  (number hunt_seconds  default 0.12  unit "s"  help "Seconds between a kill and its burst.")
+  (number hunts_per_tick  default 4  from 1  to 20  step 1  help "Bursts worked out in one physics tick; the rest wait for the next.")
+  (number slide_seconds  default 0.22  unit "s"  help "A push or a knock slides the spirit over roughly this many seconds.")
+  (number push_share  default 0.4  from 0.05  to 1.0  step 0.05  help "Pushes take back at most this share of the road a spirit has walked on its own since it was last pushed. Mills side by side, or a mill and a chill, slow a file down; they cannot hold it in place.")
+  (number post_rest_seconds  default 1.0  from 0.0  to 10.0  step 0.1  unit "s"  help "Seconds a spirit that stands at a post (stand()) stays where a knock, a push or a pull left it, before it walks back.")
+  (number send_hz  default 20.0  help "State updates per second. Read once, when the match starts.")
+  (number delay_ticks  default 7.0  help "Clients draw spirits this many host ticks in the past.")
+  (number fx_hz  default 20.0  help "Hits and pushes are sent to clients this often, batched."))
+  ; not in the document, it stays in Godot: soorten
+
+(kind golven  group module  shell "res://modules/golven/golven.tscn"
+  help "The match director of a defence: waves of spirits come for what the Have keeps. Its brother for an attack is bestorming; regie.gd tells what both do."
+  (list waves  of golf  help "The waves of the match, in order.")
+  (number eb_seconds  default 25.0  from 1.0  to 300.0  step 0.5  unit "s"  help "Seconds to build between one wave and the next.")
+  (number wave_bonus_base  default 40  step 1  help "Duiten for beating a wave: this, plus `wave_bonus_per_wave` times its number.")
+  (number wave_bonus_per_wave  default 10  step 1)
+  (number lives_fallback  default 20  from 1  to 200  step 1  help "Lives when the level has no Have marker.")
+  (number difficulty  default 1.0  from 0.1  to 10.0  step 0.05  help "How tough every spirit of the match is, on top of each wave's own `hp_scale`: the one knob to make the whole match harder or easier.")
+  (number early_bonus_per_second  default 1.0  from 0.0  to 20.0  step 0.1  help "Duiten for every second of eb left when someone calls the flood early.")
+  (number count_per_extra_player  default 0.45  from 0.0  to 2.0  step 0.05  help "Every kolver past the first brings this share of each file again (0.5: two kolvers face one and a half times as many spirits).")
+  (number hp_per_extra_player  default 0.15  from 0.0  to 2.0  step 0.05  help "Every kolver past the first makes each spirit this much tougher.")
+  (number max_players_scaled  default 6  from 1  to 12  step 1  help "Never scale for more kolvers than this."))
+
+(kind hoeden  group module  shell "res://modules/hoeden/hoeden.tscn"
+  help "Hats. Every player wears a silly hat, so that the others can tell who is who: no two players wear the same one. A hat is a Hoed resource in `hoeden`. With the hat goes a face: a number that a kolver's doll makes its own looks from (pop.gd). The host decides; every peer knows everyone's hat and face."
+  (text file  default "user://hoed.json"  help "Where the local player's hat and face are kept between sessions."))
+  ; not in the document, it stays in Godot: hoeden
+
+(kind hud  group module  shell "res://modules/hud/hud.tscn"
+  help "Debug overlay. Shows the network state and one line from every service that offers `debug_text()`. It knows no module by name. The layout and the help line are in hud.tscn. F3 shows and hides it."
+  (switch start_visible  default true  help "Off: the overlay starts hidden and F3 brings it up.")
+  (switch show_help  default true  help "The line of keys at the bottom. Off in a ruleset that explains itself."))
+
+(kind kegels  group module  shell "res://modules/kegels/kegels.tscn"
+  help "Pins: the stand-in for enemies until there are enemies. They exist to answer one question: is bowling a crowd fun?"
+  (number send_hz  default 20.0  help "Position updates per second. Read once, when the match starts."))
+  ; not in the document, it stays in Godot: pin_scene
+
+(kind knal  group module  shell "res://modules/knal/knal.tscn"
+  help "The blast. A kolver sets off a charge where they aim, at most a few metres away. Everything nearby is thrown: kolvers, balls, pins. Aim at your feet and it is a blast jump."
+  (number max_charges  default 3  step 1)
+  (switch show_display  default true  help "Show this module's own charge counter. Off when another HUD draws it.")
+  (number recharge_seconds  default 8.0  unit "s"  help "Seconds to win one charge back.")
+  (number radius  default 5.0  help "How far the blast reaches, in metres.")
+  (number speed  default 15.0  help "The speed it gives to something right next to it, in m/s.")
+  (number ray_length  default 3.0  help "How far from the eye a blast can be set off."))
+
+(kind kolvers  group module  shell "res://modules/kolvers/kolvers.tscn"
+  help "Player bodies. Each client simulates its own kolver and streams it up; the host relays everyone's state down. What a kolver is lives in kolver.tscn."
+  (number mouse_sensitivity  default 0.0025  help "Radians of turn per pixel of mouse travel, at every window size.")
+  (number pad_turn_speed  default 240.0  from 30.0  to 720.0  step 5.0  unit "degrees"  help "Degrees of turn per second with the right stick all the way over.")
+  (number pad_tilt_speed  default 150.0  from 30.0  to 720.0  step 5.0  help "The same, for looking up and down.")
+  (number pad_curve  default 2.0  from 1.0  to 4.0  step 0.1  help "How the turn grows with the stick: 1 is evenly, higher is finer near the middle, for aiming.")
+  (number pad_dead_zone  default 0.15  from 0.0  to 0.5  step 0.01  help "The part of the stick's way that does nothing.")
+  (switch pad_invert_y  default false)
+  (number blast_gain  default 1.0  help "How hard a blast throws a kolver, as a factor on the blast's own speed.")
+  (number blast_edge  default 0.35  from 0.0  to 1.0  step 0.01  help "The share of that at the edge of the blast.")
+  (number bog_speed  default 0.08  from 0.0  to 1.0  step 0.01  help "Share of run speed left in the bog. The \"mods\" key \"loop.dras\" raises it.")
+  (number bog_jump  default 0.0  from 0.0  to 1.0  step 0.01  help "Share of jump height left in the bog. At 0 the jump key does nothing there. Above 0, holding jump hops through the bog at about 0.8 m/s whatever `bog_speed` is, because the air gives speed the bog does not.")
+  (number bog_landing_keep  default 0.15  from 0.0  to 1.0  step 0.01  help "Share of horizontal speed kept when a kolver lands in the bog from the air.")
+  (number bog_sink  default 0.22  from 0.0  to 0.6  step 0.01  unit "m"  help "Metres a kolver's figure sinks into the bog, on every peer's screen: how you see that someone is stuck. Looks only.")
+  (number send_hz  default 30.0  help "Position updates per second. Read once, when the match starts.")
+  (list gestures  of row  default [["stroke.swung" ["peer" "slag"]] ["stroke.struck" ["peer" "slag"]] ["tower.built" ["by" "bouw"]] ["arts.launched" ["by" "slag"]]]  help "Bus events that make a kolver's figure do something once: event -> [the key in the event that holds the peer, the gesture]. Read once, when the match starts.")
+  (number air_jump_floor  default 0.6  from 0.0  to 3.0  step 0.05  help "A press of the jump key this close above the ground, falling, waits for the landing instead of spending a jump in the air (\"loop.luchtsprong\")."))
+  ; not in the document, it stays in Godot: kolver_scene
+
+(kind kunsten  group module  shell "res://modules/kunsten/kunsten.tscn"
+  help "The arts of getting about: the vaulting pole, riding a ball and the stroke that sends a friend flying."
+  (number vault_height  default 3.5  from 0.5  to 10.0  step 0.1  unit "m"  help "Metres a vault lifts a kolver who stands still.")
+  (number vault_forward  default 5.2  from 0.0  to 20.0  step 0.1  help "The least speed forward it gives, in m/s. More speed than this is kept.")
+  (number speed_to_height  default 0.35  from 0.0  to 1.0  step 0.01  help "Share of the energy of the kolver's speed that is added as height. The speed itself is kept: a good run is worth it.")
+  (number vault_highest  default 11.0  from 1.0  to 30.0  step 0.5  help "No vault goes higher than this, in metres.")
+  (number vault_in_bog  default 0.6  from 0.0  to 1.0  step 0.05  help "Share of the height left when the pole stands in the bog.")
+  (number vault_seconds  default 5.0  from 0.0  to 30.0  step 0.1  unit "s"  help "Seconds before the pole can be planted again.")
+  (number plant_ahead  default 1.4  from 0.0  to 4.0  step 0.1  unit "m"  help "Metres ahead of the feet where the pole is planted.")
+  (number plant_below  default 1.9  from 0.0  to 4.0  step 0.1  help "How far below the feet the pole still finds the ground, in metres.")
+  (number push_seconds  default 1.0  from 0.0  to 3.0  step 0.05  unit "s"  help "Seconds the pole still pushes a kolver on when a wall stopped them.")
+  (number aim_below  default 2.5  from 0.0  to 10.0  step 0.1  help "Below this speed a kolver vaults where they push or look, not where they drift, in m/s.")
+  (ref pole_scene  to model  default polsstok  help "The pole: a model standing on its foot at the origin.")
+  (number pole_length  default 3.4  help "Its length in metres.")
+  (number planted_seconds  default 0.32  unit "s"  help "Seconds its foot stays planted, and seconds the kolver holds on to it after.")
+  (number held_seconds  default 0.75  unit "s")
+  (number others_late  default 0.1  from 0.0  to 0.5  step 0.01  unit "s"  help "Seconds a vault of another player is shown later, because their figure is drawn that much in the past.")
+  (text ride_kind  default "drijf"  help "The stroke whose ball can be ridden.")
+  (list ride_start  of number  default [11 26]  help "The slowest and the fastest a ride begins, in m/s: a kolver is heavy.")
+  (number ride_slowest  default 4.5  help "A rolling ball slower than this ends the ride.")
+  (number ride_seconds  default 7.0  unit "s"  help "The ride ends after this many seconds.")
+  (number ride_drag  default 0.16  from 0.0  to 2.0  step 0.01  help "Share of its speed the rolling ball loses per second.")
+  (number ride_steer  default 65.0  from 0.0  to 360.0  step 1.0  unit "degrees"  help "Degrees per second a sideways key bends the way.")
+  (number ride_gravity  default 18.0)
+  (number ride_jump  default 7.0  help "Speed upward when jumping off, in m/s.")
+  (number ride_height  default 0.34  from 0.1  to 1.0  step 0.01  help "How high the feet are above the ground: the size of the ball.")
+  (number friend_reach  default 2.2  help "How near a crouching friend must be, in metres.")
+  (list friend_speed  of number  default [9 19]  help "Their speed at the weakest and at the fullest wind-up, in m/s.")
+  (list friend_loft  of row  default [["drijf" 30] ["boog" 60] ["rol" 14]]  help "How steeply they leave, in degrees, by kind of stroke.")
+  (number friend_pitch  default 0.5  from 0.0  to 1.0  step 0.05  help "How much looking up or down adds to that: 1 is all of it."))
+  ; not in the document, it stays in Godot: ridden_ball
+
+(kind muziek  group module  shell "res://modules/muziek/muziek.tscn"
+  help "The music of a match. It is not a recording: a track (a Stuk in `tracks`) is written a bar at a time while it plays, from three numbers this module keeps of the match:"
+  (ref track  to track  help "The id of the one this ruleset plays. Empty: the first. The inspector offers the ids there are; any other id in `tracks` may be typed.")
+  (switch autoplay  default true  help "Begin when the match does. Off: wait for play().")
+  (text bus  default "Muziek")
+  (number bus_volume_db  default 0.0  from -60.0  to 12.0  step 0.5  help "The level of that bus when this module has to make it.")
+  (number volume_db  default 8.0  from -40.0  to 24.0  step 0.5  unit "dB"  help "The music against everything else on its bus. The engine leaves a lot of headroom, so this stands well above 0.")
+  (number ceiling_db  default -1.0  from -12.0  to 0.0  step 0.1  unit "dB"  help "Keeps the loudest moments from clipping: a limiter on the bus, at this ceiling. 0 or above: none.")
+  (number lookahead  default 0.12  from 0.1  to 0.5  step 0.01  unit "s"  help "How far ahead of the sound the notes are written. Shorter follows the game sooner; under a tenth of a second notes come late.")
+  (number human  default 1.0  from 0.0  to 2.0  step 0.05  help "How human the players are, over what each track says of its own (Stuk.human): 0 plays every note exactly as written. Heard from the next bar.")
+  (number cushion  default 0.08  from 0.0  to 0.5  step 0.01  unit "s"  help "A guest keeps the next bar this long in hand. A packet that is later than that makes it play on by itself for a bar. Longer stands a worse network, and is that much further behind the host.")
+  (number flood_share  default 0.5  from 0.0  to 1.0  step 0.01  help "How much of its wave a flood counts for: in the ebb before wave 3 of 6 the match is at 2/6, in that flood at 2/6 plus this much of a sixth.")
+  (number leave_every  default 4  from 1  to 16  step 1  help "An act may cut a phrase short at a bar that divides by this.")
+  (number spirits_full  default 22  from 1  to 300  step 1  help "Spirits out at once that count as all the pressure spirits can give.")
+  (number spirit_weight  default 0.75  from 0.0  to 1.0  step 0.01)
+  (number loss_weight  default 0.45  from 0.0  to 1.0  step 0.01  help "The pressure of having lost all there was to keep; it stays through the ebb.")
+  (number leak_kick  default 0.22  from 0.0  to 1.0  step 0.01  help "A spirit that gets through adds this, and it wears off over `leak_seconds`.")
+  (number leak_seconds  default 9.0  from 0.5  to 60.0  step 0.5  unit "s")
+  (number rise_seconds  default 3.0  from 0.1  to 30.0  step 0.1  unit "s"  help "How fast the pressure follows the match up, and how slowly it lets go.")
+  (number fall_seconds  default 11.0  from 0.1  to 60.0  step 0.1  unit "s")
+  (number memory_seconds  default 50.0  from 1.0  to 300.0  step 1.0  unit "s"  help "The music remembers how hard it has been over about this long...")
+  (number memory_share  default 0.55  from 0.0  to 1.0  step 0.01  help "...and never plays calmer than this share of that memory.")
+  (number heart_from  default 0.67  from 0.0  to 1.0  step 0.01  help "Where the match stands when the heart opens, 0..1. From here to 1 it goes as the heart gives way. Two thirds is the start of the last of three acts.")
+  (number nest_share  default 0.75  from 0.0  to 1.0  step 0.01  help "How much of the next nest counts as done while it still stands: with 0.75, and three nests, the first is the first act and the other two the second.")
+  (number near_weight  default 0.3  from 0.0  to 1.0  step 0.01  help "The pressure of a kolver right at a living nest.")
+  (number near_full  default 12.0  from 0.0  to 100.0  step 0.5  unit "m"  help "It is all of that within the first distance, and nothing beyond the second.")
+  (number near_none  default 45.0  from 0.0  to 200.0  step 0.5  unit "m")
+  (number fight_weight  default 0.35  from 0.0  to 1.0  step 0.01  help "The pressure of a fight: so many spirits within so many metres of one kolver.")
+  (number fight_full  default 6  from 1  to 50  step 1)
+  (number fight_metres  default 14.0  from 1.0  to 60.0  step 0.5  unit "m")
+  (number present_full  default 6  from 2  to 12  step 1  help "So many kolvers together are as lively as company makes it.")
+  (number present_weight  default 0.4  from 0.0  to 1.0  step 0.01)
+  (number race_weight  default 0.85  from 0.0  to 1.0  step 0.01  help "The pressure of a run at `race_par` or faster; half as fast is half of it.")
+  (number race_par  default 45.0  from 5.0  to 600.0  step 1.0  unit "s"  help "Seconds a good run takes from the first point to the bell.")
+  (number race_patience  default 20.0  from 2.0  to 120.0  step 1.0  unit "s"  help "A run that reaches no next point for so long is over, for the music.")
+  (number race_after  default 8.0  from 0.0  to 60.0  step 0.5  unit "s"  help "The dance goes on this long after the bell.")
+  (number rest_rise_seconds  default 1.2  from 0.0  to 10.0  step 0.05  unit "s"  help "How long after the last spirit of a wave the music takes it for a lull, and how fast it takes a flood for a flood.")
+  (number rest_fall_seconds  default 0.25  from 0.0  to 10.0  step 0.05  unit "s")
+  (number flood_bend  default 0.05  from 0.0  to 0.2  step 0.01  help "How far the tempo may bend in a lull to make the first bar of the flood fall on the flood: 0.05 is a twentieth faster or slower. 0: the music keeps its tempo and the wave comes where it comes.")
+  (switch after_match  default true  help "After the ending of a won or lost match the music plays on in rest phrases until the next match begins. Off: silence after the ending.")
+  (list stings  of row  default [["waves.phase:vloed" "vloed"] ["waves.phase:eb" "eb"] ["waves.cleared" "golf_klaar"] ["waves.cleared:flawless" "foutloos"] ["nest.broken" "nest"] ["tower.fed:kanjer" "kanjer"] ["race.finished" "gehaald"] ["mob.leaked" "lek"] ["progress.levelup" "niveau"] ["progress.unlocked" "niveau"]]  help "Bus event -> the id of the stingers it sets off. An event with a \"phase\" (waves.phase) is looked up as \"waves.phase:vloed\" first, one with a \"call\" (tower.fed) as \"tower.fed:kanjer\", and one that says \"flawless\" (waves.cleared, of a wave that let nothing through) as \"waves.cleared:flawless\".")
+  (list rest_stings  of row  default [["tower.built" "bouw"] ["tower.sold" "sloop"] ["treasury.picked" "oogst"]]  help "The same, for what is only heard in a lull: what the players do between the waves becomes notes in the key of the moment. A stinger sounds at most once a beat."))
+  ; not in the document, it stays in Godot: tracks, progress_curve
+
+(kind muziekkamer_module  group module  shell "res://modules/muziekkamer/muziekkamer.tscn"
+  help "The music room: a sheet from which the music of the match is played with, without a match. It chooses a track, moves the three numbers the music follows (by hand, or with the bus events of a match it makes up) and how loosely it is played, sends single events, silences parts and tries the instruments, and shows all the time where the music is."
+  (number event_waves  default 6  from 1  to 30  step 1  help "Waves of the match that the event buttons tell of when none was played.")
+  (number row_gap  default 34  from 0  to 100  step 1  help "Between the sliders when they stand in a row, over the score.")
+  (number audition_note  default 60  from 0  to 127  step 1  help "The note an instrument plays when it is chosen and does not say where it is at home (60 is middle C). A kick says so: it is tried as a kick.")
+  (number audition_velocity  default 0.8  from 0.05  to 1.0  step 0.05)
+  (number audition_seconds  default 1.0  from 0.05  to 10.0  step 0.05  unit "s")
+  (text no_module_text  default "Geen muziek in dit spel.")
+  (text no_sound_text  default "Muziek staat uit of kon niet laden.")
+  (text no_tracks_text  default "Geen muziekstukken beschikbaar.")
+  (text silent_text  default "Stil")
+  (text ending_text  default "Slot")
+  (text after_text  default "Na de wedstrijd"  help "After the ending, while the music plays on.")
+  (text lull_text  default "eb"  help "Behind the act while its rest phrases play, and while it runs up to a flood.")
+  (text run_up_text  default "opmaat")
+  (text no_match_text  default "Geen wedstrijd.")
+  (text no_instruments_text  default "Speel eerst een stuk.")
+  (list phase_names  of row  default [["wacht" "voor het begin"] ["eb" "eb"] ["vloed" "vloed"] ["gewonnen" "gewonnen"] ["verloren" "verloren"]]  help "What the phases of a match are called on the sheet."))
+  ; not in the document, it stays in Godot: matches, part_button
+
+(kind parcours  group module  shell "res://modules/parcours/parcours.tscn"
+  help "The race up the house: a time trial over the level's `Kiempunt` markers. The clock of a kolver runs from the moment it leaves the first point (the lowest `order`) until it reaches the last, the bell. Points with the same `order` lie on different routes; one of them is enough. Standing in the first point again puts the clock back."
+  (text file  default "user://parcours.json"  help "Where the local player's best runs are kept between sessions.")
+  (switch strict  default false  help "On: every step has to be passed in turn. Off: whoever finds a way past some of them is a clever kerel, and only the start and the bell count.")
+  (number give_up_seconds  default 600.0  from 10.0  to 3600.0  step 10.0  unit "s"  help "A clock that runs longer than this stops by itself.")
+  (number fastest_believed  default 3.0  from 0.0  to 60.0  step 0.5  unit "s"  help "Nobody is faster than this: a kept time below it is not believed.")
+  (switch show_display  default true  help "The local player's clock on the screen.")
+  (number show_finish_seconds  default 6.0  from 0.5  to 20.0  step 0.5  unit "s"  help "Seconds the end time stays on the screen.")
+  (switch show_ghost  default true)
+  (ref ghost_model  to model  default kolver_pop)
+  (number ghost_rate  default 8.0  from 1.0  to 30.0  step 1.0  unit "Hz"  help "How often a second the run is written down."))
+  ; not in the document, it stays in Godot: ghost_material
+
+(kind proef  group module  shell "res://modules/proef/proef.tscn"
+  help "The keeper of a training ground: what a level needs to try things out with no match around it. It stands where the wave director would: there are no waves and no lives, and nothing is won or lost."
+  (number dps_window  default 5.0  from 0.5  to 30.0  step 0.5  help "The damage of this many seconds back counts for a board's damage per second.")
+  (number refresh_hz  default 8.0  from 1.0  to 30.0  step 1.0  help "How often the boards and the meter are written, per second.")
+  (number board_pixel_size  default 0.006  unit "m"  help "Metres per font pixel of a board.")
+  (number board_font_size  default 56  step 1)
+  (number board_distance  default 70.0  help "A board farther than this from the camera is not drawn, in metres.")
+  (number board_grow_from  default 12.0  from 1.0  to 60.0  step 0.5  help "Beyond this distance a board grows with the distance, so it stays as large on screen, in metres.")
+  (number board_grow_limit  default 1.6  from 1.0  to 6.0  step 0.1  help "How many times its own size a far board grows at most.")
+  (switch show_meter  default true  help "Show the line with the local kolver's speed and last jump, and the keys."))
+
+(kind schatkist  group module  shell "res://modules/schatkist/schatkist.tscn"
+  help "The team's purse: one heap of duiten for everyone. Spirits that fall drop their reward as a coin on the road; a kolver who comes near picks it up for the team. Coins still lying when a wave is beaten are swept up, but only part of them, so running around pays and nothing is lost outright."
+  (number start_coins  default 150  step 1  help "Duiten in the purse when a match begins.")
+  (number pickup_radius  default 1.8  from 0.2  to 10.0  step 0.1  unit "m"  help "Metres from a kolver at which a coin flies to them, before loop.raap.")
+  (number max_raap_bonus  default 3.0  from 0.0  to 10.0  step 0.1  help "The most loop.raap may add, as a fraction (3.0: four times the radius).")
+  (number pickup_height  default 2.5  from 0.5  to 10.0  step 0.1  help "A kolver this far above or below a coin is not near it.")
+  (number sweep_rate  default 0.5  from 0.0  to 1.0  step 0.05  help "Part of a coin's worth that is paid when it is swept up at a wave's end.")
+  (number merge_radius  default 2.0  from 0.0  to 10.0  step 0.1  help "A new coin this close to one already lying joins it.")
+  (number max_pickups  default 60  from 1  to 500  step 1  help "With this many coins lying, a new one joins the nearest, however far.")
+  (number hover  default 0.45  from 0.0  to 2.0  step 0.05  help "How high above the ground a coin floats.")
+  (number spin_speed  default 0.6  help "Turns per second.")
+  (number bob_height  default 0.08  unit "m"  help "Metres up and down.")
+  (number fly_seconds  default 0.3  unit "s"  help "Seconds a picked-up coin takes to fly to whoever took it."))
+  ; not in the document, it stays in Godot: coin_scene
+
+(kind scherm  group module  shell "res://modules/scherm/scherm.tscn"
+  help "Everything the player sees on screen for a match: the play HUD, the build wheel (bouwwiel.gd), the progression book (where a class is chosen too), the hat rack (kapstok.gd), the map table (kaart.gd), banners and toasts, and the end of the match. It provides no gameplay. It only reads other modules' services, listens to their bus events and calls their request_* methods, so every one of those may be missing; what cannot be shown is hidden."
+  (switch pick_class_at_start  default true  help "Open the book by itself, to choose where to start, while the local player has no class.")
+  (switch table_opens_book  default true  help "Walking up to a guild table opens the book by itself.")
+  (number table_visit_ends_seconds  default 1.0  from 0.0  to 10.0  step 0.1  unit "s"  help "A visit to the table ends after this many seconds away from it. Coming back after that opens the book again; a step back and forth does not.")
+  (text table_text  default "Open het boek aan de gildetafel."  help "The line for a player who asks for the book away from the table.")
+  (switch map_table_opens_map  default true)
+  (text map_table_text  default "De kaart ligt op de kaarttafel.")
+  (text rack_text  default "{scherm_kapstok}  ·  Kapstok"  help "The line that tells the player of the hat rack, once per match.")
+  (number rack_text_seconds  default 2.5  from 1.0  to 20.0  step 0.5  unit "s")
+  (text no_hats_text  default "Geen hoeden beschikbaar."))
+
+(kind slag  group module  shell "res://modules/slag/slag.tscn"
+  help "The stroke. Hold to wind up, release to strike. The client asks; the host decides which ball is hit, or tees a new one, and sets its velocity."
+  (number early_seconds  default 0.2  from 0.0  to 1.0  step 0.01  unit "s"  help "A stroke that reaches the host this many seconds too soon still counts: the way there takes longer one time than the other.")
+  (number windup_seconds  default 0.9  unit "s"  help "Seconds of holding for a full stroke.")
+  (switch show_display  default true  help "Show this module's own wind-up bar and stroke name. Off when another HUD draws them.")
+  (switch show_crosshair  default true  help "Show the dot in the middle of the screen.")
+  (number full_power  default 0.98  from 0.5  to 1.0  step 0.01  help "A stroke at or above this wind-up counts as full for \"slag.vol\".")
+  (number reach  default 2.2  help "A ball within this distance is played; otherwise a new one is teed.")
+  (number tee_forward  default 0.9)
+  (number tee_up  default 0.3)
+  (text tee_ball  default "klei"  help "The kind of ball that is teed, by its name in the balls module.")
+  (number extra_share  default 0.6  from 0.0  to 1.0  step 0.05  help "What a ball beside a teed one (\"slag.drieling\") does of the damage.")
+  (number extra_spread  default 6.0  from 0.0  to 45.0  step 0.5  unit "degrees"  help "Degrees between two balls of one stroke.")
+  (number extra_apart  default 0.4  from 0.0  to 2.0  step 0.01  unit "m"  help "Metres between them on the tee, so they do not touch.")
+  (switch show_arc  default true  help "Show the path the ball would take while winding up.")
+  (switch show_foot  default true  help "Lay a ring round the ball on the ground that the next stroke will play.")
+  (list arc_color  of number  default [1 0.72 0.29 0.95]  unit "colour"  help "Colour of the first dot; later dots fade to `arc_fade` of its alpha.")
+  (number arc_fade  default 0.2  from 0.0  to 1.0  step 0.05)
+  (number ball_damp  default 0.12  help "The teed ball's own linear_damp (its scene). The project's default damping is added to it, as the engine does.")
+  (number ball_radius  default 0.16  help "The teed ball's radius: the path ends where the ball, not its middle, touches.")
+  (number predict_seconds  default 8.0  unit "s"  help "Longest flight predict() follows, in seconds.")
+  (list charge_color  of number  default [1 0.72 0.29]  unit "colour"  help "The bar's colour while the stroke is wound up, and while it cools down.")
+  (list cooling_color  of number  default [0.62 0.64 0.68]  unit "colour")
+  (list denied_color  of number  default [0.85 0.25 0.18]  unit "colour"  help "Its colour for a moment when the player tries too soon.")
+  (number denied_seconds  default 0.35  unit "s"))
+  ; not in the document, it stays in Godot: soorten
+
+(kind streken  group module  shell "res://modules/streken/streken.tscn"
+  help "The tricks of the spirits: what makes each kind a problem of its own. The host decides; every peer sees it."
+  (number mercy_seconds  default 2.5  from 0.0  to 20.0  step 0.1  unit "s"  help "After a throw a kolver cannot be thrown again for this long, on top of the daze: one pack cannot keep a player down.")
+  (list warn_color  of number  default [0.3098 0.8392 0.7843]  unit "colour"  help "Colour of the rings and threads that announce a trick."))
+
+(kind torens  group module  shell "res://modules/torens/torens.tscn"
+  help "Towers: built anywhere on open ground, not on a grid. Take up a kind (select(), which the build menu calls): a see-through ghost of it follows the ground you aim at, with its reach as a ring, green where it may stand and red with the reason where not. Aim at a free edge of a deck (or any free \"rand\" socket) and the tower stands flush against it, turned with it. Left mouse builds, right mouse leaves. X sells the tower you look at. A new tower stands in a scaffold for a few seconds, then works on its own."
+  (number reach  default 14.0  from 1.0  to 60.0  step 0.5  help "How far from the builder a tower may be placed, in metres, seen from above.")
+  (number reach_slack  default 2.0  from 0.0  to 10.0  step 0.1  help "Extra metres the host allows, because it sees a client's kolver a moment late.")
+  (number road_margin  default 0.3  from 0.0  to 5.0  step 0.05  unit "m"  help "Metres between a tower's footprint and the edge of a road.")
+  (number tower_gap  default 0.2  from 0.0  to 5.0  step 0.05  unit "m"  help "Metres between the footprints of two towers.")
+  (number max_slope_deg  default 10.0  from 0.0  to 45.0  step 0.5  help "The ground under a tower may be this steep, in degrees, and no steeper.")
+  (number max_step  default 0.35  from 0.0  to 2.0  step 0.05  help "The ground under the footprint may differ this much in height, in metres.")
+  (number max_ground_height  default 1.2  from 0.0  to 20.0  step 0.1  help "Ground higher than this above the road is a roof or a wall top, in metres.")
+  (number overlap_margin  default 0.05  from 0.0  to 0.3  step 0.005  help "A tower's Vorm is shrunk by this many metres on its sides and top before checking that nothing stands where it would, so a deck may lie flush against it.")
+  (number sell_refund  default 0.7  from 0.0  to 1.0  step 0.05  help "The share of what was paid that selling gives back.")
+  (number sell_reach  default 9.0  from 1.0  to 40.0  step 0.5  help "How close a kolver must be to the tower it sells, in metres.")
+  (number glow_haste  default 0.5  from 0.0  to 3.0  step 0.05  help "A far ball (voer.gloei) makes a tower work this much faster while it glows.")
+  (number room_for  default 0.5  from 0.0  to 1.0  step 0.05  help "It takes a ball when there is room for at least this share of it.")
+  (number food_at_start  default 1.0  from 0.0  to 3.0  step 0.05  help "What a new tower holds, against its own `balls_at_start`: 0 is empty, so it has to be fed before it does anything. A level that teaches feeding uses it.")
+  (number ghost_glide  default 16.0  from 1.0  to 60.0  step 0.5  help "How quickly the ghost glides to the aimed point (per second). Higher is snappier.")
+  (number aim_distance  default 60.0  from 5.0  to 200.0  step 1.0  help "How far the aim looks for ground, in metres.")
+  (list ok_color  of number  default [0.5608 0.7216 0.2902]  unit "colour")
+  (list bad_color  of number  default [0.7843 0.2157 0.1765]  unit "colour")
+  (list select_color  of number  default [1 0.7216 0.2902]  unit "colour"  help "The ring around the tower you look at."))
+  ; not in the document, it stays in Godot: tower_scenes, scaffold_scene
+
+(kind veldtocht  group module  shell "res://modules/veldtocht/veldtocht.tscn"
+  help "The campaign: which chapters there are, which are open, and the journeys between the hub and them. The campaign itself is a resource (`campaign`, a Veldtocht with its Hoofdstukken), edited in the inspector. The same module stands in the hub's ruleset and in every chapter's; it knows where it is from the ruleset it runs in."
+  (ref campaign  to campaign  default wiron  help "The campaign this ruleset belongs to: a file from veldtochten/.")
+  (number start_seconds  default 8.0  from 0.0  to 60.0  step 0.5  unit "s"  help "Seconds between asking at a gate and leaving. Everyone sees them count.")
+  (number leave_seconds  default 8.0  from 0.0  to 60.0  step 0.5  unit "s"  help "The same for the way back to the hub in the middle of a chapter.")
+  (number return_seconds  default 16.0  from 0.0  to 120.0  step 0.5  unit "s"  help "Seconds the end tally stands before everyone goes back to the hub.")
+  (number gate_rest_seconds  default 1.5  from 0.0  to 10.0  step 0.1  unit "s"  help "After a gate was used, all gates rest this long, so that two balls on each other's heels do not call off what the first one asked.")
+  (text hub_title  default "Terug naar het korpshuis")
+  (text open_line  default "Sla een bal door de poort")
+  (text leave_line  default "Sla een bal door de poort")
+  (text won_line  default "Gewonnen: %d van de %d %s behouden")
+  (text won_line_plain  default "Gewonnen")
+  (text locked_line  default "Eerst: %s")
+  (text closed_line  default "Deze weg is nog niet aangelegd")
+  (text unknown_line  default "Hierachter weet niemand de weg")
+  (text countdown_line  default "Vertrek over %d")
+  (text blocked_line  default "De weg is versperd. Niemand vertrekt."))
+
+(kind waarden  group module  shell "res://modules/waarden/waarden.tscn"
+  help "Values that change how other modules behave: a class strikes harder, a path makes a kolver faster, a team gift makes towers reach further. Whoever grants such a thing writes it here and whoever is affected reads it here, so neither has to know the other.")
+
+; ------------------------------------------------------------ names
+
+(kind namen  group namen  help "No thing: the words that a ref may be, by what it is `to`."
+  (choice model of [aardmansgat aardmansgat_gast barnsteenbult blijde blijde_arm blijde_kop blijde_steen bloemen boerderij_lang boerderij_schuur boom bottotem brug brugbok brugdek den den_krom dode_boom donderbus donderbus_kop dorpeling drijfhout duindoorn duit duizel feesttafel fontein fuikenrek geest_aardman geest_bullebak geest_drenkeling geest_dwaallicht geest_kaasdief geest_mare geest_nekker geest_nest geest_schipper geest_weerwolf geest_witwief geestenpoort gildetafel glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht graspol havendam heg hek helm hoed_bloempot hoed_kaasbol hoed_kachelpijp hoed_klomp hoed_molen hoed_puntmuts hoed_steelpan hoed_theepot huis_klein huis_scheef huis_trapgevel ijspegel ijspegeltoren ijspegeltoren_kop ijzerbank jassenhoop kaas kaasberrie kademuur kamptent kampvuur kar kegel kerk_stroe kerk_wiron kist knotwilg knuppelplank koe koepel koggeschip kolfmolen kolfmolen_kolf kolfmolen_kop kolver_bouwkundige kolver_delen kolver_hardrijder kolver_mepper kolver_pop korps_banier korps_bar korps_boot korps_bordje korps_dakkapel korps_erker korps_haard korps_heimelijk korps_hooi korps_kaarttafel korps_kapstok korps_klok korps_kraan korps_langetafel korps_luchtboog korps_luchter korps_pijler korps_portret_drie korps_portret_een korps_portret_twee korps_rib korps_schip korps_schoorsteen korps_spant korps_spiegel korps_spits korps_stelling korps_steunbeer korps_tafel korps_traptoren korps_trofee korps_vat korps_verf korpswagen kroniek ladder lantaarn marktkraam muurtoren naambord natte_jas pakhuis parkbank parkbrug pijl pijltoren pijltoren_kop polsstok put riet scheepswrak schipperslamp slinger springplank stadshuis_hout stadshuis_laag stadshuis_steen stadslicht stadsmuur stadspoort stadsvlam standbeeld steiger steigerdek struik tochtpoort tokkelpaal ton trap turfbank vaandel vlonder voetstap voorraadschuur vuurbaak waag waterpoort weerlicht weerlicht_kop wegwijzer windmolen windmolen_wieken])
+  (choice letter of [Graat-Bold Graat-Regular IMFellEnglish-Italic IMFellEnglish-Regular IMFellEnglishSC-Regular UnifrakturMaguntia-Book Veennoten opschrift opschrift_kop])
+  (choice kaart of [gouwen])
+  (choice campaign of [wiron])
+  (choice track of [dwaallicht gildehof ijzeren_ring springtij windeken zomeravond])
+  (choice stem of [buurvrouw dwaallicht foet heldin mannen nixen notulist oudste ratelaar smid vat voorzanger voorzitter zoemer])
+  (choice gemoed of [bang blij boos brul droef dronken duister fluister geheimzinnig gewoon grom plechtig prevel schreeuw spottend voluit])
+  (choice geest of [aardman bullebak drenkeling dwaallicht kaasdief mare nekker nest schipper weerwolf witwief])
+  (choice bouwsel of [aardmansgat blijde donderbus glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht ijspegel ijspegeltoren kolfmolen ladder pijl pijltoren schroot springplank steen steiger tokkelbaan trap vlonder voorraadschuur vuurbaak weerlicht windmolen]))
+
+; ------------------------------------------------------------ by hand
+
+; The kinds that no export describes. tools/schrijf_soorten.slarp puts them in
+; wereld/soorten.slarp as they stand here, so change them here.
+;
+; `named` says which property of Godot the name of a thing goes to, `prop` that a
+; number has another name there.
+
+(kind map  group map  node "Node3D"
+  help "A folder: nothing of its own, but what is in it moves along.")
+
+(kind punt  group merk  node "Marker3D"
+  help "A place without a meaning of its own.")
+
+(kind lijn  group merk  node "Path3D"  line true
+  help "A line for others to follow, such as a row of things.")
+
+(kind knoop  group map  node "Node"
+  help "A folder without a place.")
+
+(kind lichaam  group bouw  node "StaticBody3D"
+  help "Something solid that nobody sees. Its shapes are the parts of it.")
+
+(kind vorm  group bouw  node "CollisionShape3D"
+  help "A shape of the body around it: a box with a size, or the hull around points."
+  (list size    of number  unit "m"  help "Of a box, along x, y and z.")
+  (list points  of row     unit "m"  help "Or the points x y z that it is stretched around."))
+
+(kind opschrift  group merk  node "Label3D"
+  help "Words in the world, in the letters of the game. A bordje does the same with fewer numbers."
+  (text   text)
+  (ref    font              to letter  default opschrift)
+  (number font_size         default 32     from 1      to 256   step 1)
+  (number pixel_size        default 0.007  from 0.001  to 0.05  step 0.001  unit "m"  help "The size of a letter's pixel.")
+  (number outline_size      default 6      from 0      to 64    step 1)
+  (list   modulate          of number  unit "colour"  default [0.957 0.925 0.839])
+  (list   outline_modulate  of number  unit "colour"  default [0.169 0.129 0.094])
+  (choice billboard         of [disabled enabled fixed_y]  default fixed_y  help "How it turns to whoever looks.")
+  (choice alpha_cut         of [disabled discard opaque_prepass hash]  default discard))
+
+; Its first four numbers are exports of the script, and the rest is of the light itself.
+(kind vuurlicht  group licht  shell "res://sfeer/vuurlicht.gd"  node "OmniLight3D"
+  help "The light of a fire: a lantern, a torch, a hearth behind a window. It wavers as a flame does."
+  (number flicker                     default 0.3    from 0.0  to 1.0    step 0.01   help "The share of its energy the light loses when the flame ducks.")
+  (number speed                       default 6.0    from 0.1  to 20.0   step 0.1    help "How fast the flame moves.")
+  (number sway                        default 0.035  from 0.0  to 0.2    step 0.005  unit "m"  help "How far the light wanders around its place.")
+  (number sway_within                 default 22.0   from 0.0  to 100.0  step 1.0    unit "m"  help "From the camera within which it wanders.")
+  (list   light_color                 of number  unit "colour"  default [1 0.7216 0.2902])
+  (number light_energy                default 1.0    from 0.0  to 16.0   step 0.01)
+  (number light_size                  default 0.12   from 0.0  to 1.0    step 0.01   unit "m")
+  (number light_volumetric_fog_energy default 2.0    from 0.0  to 16.0   step 0.01)
+  (number omni_range                  default 5.0    from 0.1  to 60.0   step 0.1    unit "m")
+  (number omni_attenuation            default 1.3    from 0.0  to 8.0    step 0.01)
+  (switch shadow_enabled              default false  help "Few lights throw shadows.")
+  (number shadow_bias                 default 0.1    from 0.0  to 1.0    step 0.01)
+  (number shadow_blur                 default 1.0    from 0.0  to 4.0    step 0.1)
+  (switch distance_fade_enabled       default true)
+  (number distance_fade_begin         default 45.0   from 0.0  to 400.0  step 1.0    unit "m")
+  (number distance_fade_shadow        default 50.0   from 0.0  to 400.0  step 1.0    unit "m")
+  (number distance_fade_length        default 15.0   from 0.0  to 400.0  step 1.0    unit "m"))

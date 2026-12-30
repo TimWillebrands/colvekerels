@@ -1,0 +1,47 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Tests slarp/werkplaats/ and slarp/ui/, and builds the libraries of the workshop
+; (docs/werkplaats.md) that Godot loads: the document, its screen, the music sheet and the
+; gallery of the toolkit (docs/ui.md).
+;
+;   tools/bouw_werkplaats.slarp             # all, for this computer
+;   tools/bouw_werkplaats.slarp document    # only the document; or: scherm, muziek, ui
+;   tools/bouw_werkplaats.slarp --alles     # all, for every system
+;   tools/bouw_werkplaats.slarp --toets     # only the tests
+;   tools/bouw_werkplaats.slarp --zo-nodig  # all, when the sources changed since the last build of all
+(include "std.slarp")
+(include "script.slarp")
+(include "crypto/sha.slarp")
+(include "gedeeld.slarp")
+
+; Which of the four a file belongs to.
+(defn part-of [path]
+  (cond (String.starts path "slarp/ui/") "ui" (String.starts path "slarp/werkplaats/scherm/") "scherm" (or (String.starts path "slarp/werkplaats/muziek/") (String.starts path "slarp/notatie/")) "muziek" "document"))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) asked (Script.argument &args 0 "") system (Script.system) all (String.is &asked "--alles")
+        one-only (String.is-in &asked &(arguments document scherm muziek ui)) wanted (let [asked @&asked] (fn [part] (or (not one-only) (String.is &asked part))))
+        build (fn [root name]
+                (let [one (fn [target file] (build-library root target &(str "addons/werkplaats/bin/" file)))]
+                  (do (when (or all (String.starts &system "macos")) (one "macos-universal" &(str "macos/lib" name ".dylib")))
+                      (when (or all (String.is &system "linux-x64")) (one "linux-x64" &(str "linux/lib" name ".so")))
+                      (when (or all (String.is &system "linux")) (one "linux" &(str "linux/lib" name ".arm64.so")))
+                      (when all (one "windows-x64" &(str "windows/" name ".dll"))))))
+        ; What the libraries of this computer were built from.
+        stamp (do (go-to [(Script.folder) "/.."]) (str "addons/werkplaats/bin/gebouwd_van"))
+        parts (Array.map &(Array.append [(str "tools/slarp") (str "tools/bouw_werkplaats.slarp") (str "tools/gedeeld.slarp")] &(Array.filter &(files-in "slarp") (fn [path] (String.ends path ".slarp"))))
+                (fn [path] (read-text path)))
+        sources (Bits.hex &(Sha.of &(String.join &parts "")))]
+    (if (and (String.is &asked "--zo-nodig") (and (is-file &stamp) (String.is &(String.trim &(read-text &stamp)) &sources))) 0
+     (do
+        (foreach [folder &["slarp/ui" "slarp/werkplaats" "slarp/notatie"]]
+          (foreach [file &(files-in @folder)]
+            (when (and (String.ends file "_test.slarp") (wanted (part-of file))) (must tools/slarp test [file]))))
+        (unless (String.is &asked "--toets")
+          (do (when (wanted "document") (build "slarp/werkplaats/werkplaats_godot.slarp" "werkplaats"))
+              (when (wanted "scherm") (build "slarp/werkplaats/scherm/scherm_godot.slarp" "scherm"))
+              (when (wanted "muziek") (build "slarp/werkplaats/muziek/deur.slarp" "muziekblad"))
+              (when (wanted "ui") (build "slarp/ui/gallery.slarp" "gallery"))
+              (unless one-only (write-text &stamp &(str &sources "\n")))))
+        (say "bouw_werkplaats: done")
+        0))))

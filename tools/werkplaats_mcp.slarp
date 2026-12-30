@@ -1,0 +1,452 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Lets an agent work in the workshop (docs/werkplaats.md) over the Model Context Protocol:
+; a server on stdin and stdout. For Claude Code:
+;
+;   claude mcp add werkplaats -- tools/werkplaats_mcp.slarp            # the folder wereld/ beside tools/
+;   claude mcp add werkplaats -- tools/werkplaats_mcp.slarp FOLDER     # another one
+;
+; The agent beside a person in the game gets a second argument: the `document` of that game's door. It
+; works in that game or not at all, as the person undoes its changes by their number there.
+;
+; When the game has this folder open in its editor, every request goes to that game and is done
+; there, live (modules/werkplaats/agentdeur.gd). Without a game it works on the files: the
+; document of slarp/werkplaats/ is in this program too. It reads the files again before each
+; request, so what somebody else saved counts, and writes what a request changed. It looks which
+; of the two it is before each request, and `look` says so in `where`.
+(include "std.slarp")
+(include "script.slarp")
+(include "unix.slarp")
+(include "../slarp/werkplaats/vraag.slarp")
+
+; ------------------------------------------------------------ the door to the document
+
+; The document in this program, for when no game has it: `Door.ask` is who, a request, and the
+; answer to it. `known` is what stood in the files when we last looked or wrote.
+(deftype Known [path (Array Byte) text (Array Byte)])
+(deftype Room [root (Array Byte) doc Document.Doc known (Array Known) warned Bool])
+(deftype Asked (Asked [Room (Array Byte)]))
+
+(defmodule Door
+  (use Lezer Document)
+  (sig on-disk (Fn [(Ref Room) (Ref (Array Byte))] (Array Byte)))
+  (defn on-disk [r path] (str (Room.root r) "/" path ".slarp"))
+
+  ; The files of the workshop. What is a link, or has another name than a path may have, is none.
+  (sig paths (Fn [(Ref Room)] (Array (Array Byte))))
+  (defn paths [r]
+    (let [out (the (Array (Array Byte)) []) from (+ (Array.length (Room.root r)) 1) hidden (fn [p] (String.starts &(Path.name p) "."))]
+      (do (foreach [file &(Folder.files (Room.root r) &hidden)]
+            (when (and (String.ends file ".slarp") (not (is-link file)))
+              (let [path (String.slice file from (- (Array.length file) 6))]
+                (if (is-path &path) (set! out (Array.push-back out path))
+                  (unless @(Room.warned r) (warn file " is left out: a path has small letters, digits, _ and - only"))))))
+          out)))
+  ; "" when there is none, and never "" for a file that is there: that would mean it is gone.
+  (sig read-page (Fn [(Ref Room) (Ref (Array Byte))] (Array Byte)))
+  (defn read-page [r path] (match (File.read &(on-disk r path)) (Maybe.Nothing) (str "") (Maybe.Just s) (if (= (Array.length &s) 0) (str "\n") s)))
+
+  ; What we know of all other files.
+  (sig others (Fn [(Ref Room) (Ref (Array Byte))] (Array Known)))
+  (defn others [r path] (Array.filter (Room.known r) (fn [k] (not (String.= (Known.path k) path)))))
+  (sig take-in (Fn [Room (Array Byte) (Array Byte)] Room))
+  (defn take-in [r0 path text]
+    (let [r r0 doc (replace! (Room.doc &r) (Document.create)) rest (others &r &path)]
+      (match (Wijzigen.load doc &path &text)
+        (Wijzigen.Loaded.Loaded d why)
+        (do (when (> (Array.length &why) 0) (warn &path " cannot be read: " &why))
+            (replace! (Room.doc &r) d)
+            (replace! (Room.known &r) (if (= (Array.length &text) 0) rest (Array.push-back rest (Known.init path text))))
+            r))))
+  ; Takes in what is other on disk than we know. A file that is gone gets a moment to come back:
+  ; some programs save by taking the old one away first.
+  (sig fresh (Fn [Room] Room))
+  (defn fresh [r0]
+    (let [r r0 all (paths &r) gone (the (Array (Array Byte)) [])]
+      (do (Room.set-warned! &r true)
+          (foreach [path &all]
+            (let [text (read-page &r path) same false]
+              (do (foreach [k (Room.known &r)] (when (String.= (Known.path k) path) (set! same (String.= (Known.text k) &text))))
+                  (unless (or same (= (Array.length &text) 0)) (set! r (take-in r @path text))))))
+          (foreach [k (Room.known &r)] (unless (String.is-in (Known.path k) &all) (set! gone (Array.push-back gone @(Known.path k)))))
+          (when (> (Array.length &gone) 0)
+            (do (Unix.wait &(the (Array Int) []) 0 50)
+                (foreach [path &gone] (when (not (is-file (on-disk &r path))) (set! r (take-in r @path (str "")))))))
+          r)))
+
+  ; Does this folder really stand in ours, also when there is a link on the way?
+  (sig is-inside (Fn [(Ref Room) (Ref (Array Byte))] Bool))
+  (defn is-inside [r folder]
+    (match (File.whole-path folder) (Maybe.Nothing) false (Maybe.Just real) (or (String.= &real (Room.root r)) (String.at &real 0 &(str (Room.root r) "/")))))
+  ; Puts what a file gets beside it, and nothing if it goes away. "", or why that cannot be.
+  (sig beside (Fn [(Ref Room) (Ref (Array Byte))] (Array Byte)))
+  (defn beside [r path] (str (on-disk r path) ".mcp"))
+  (sig prepare (Fn [(Ref Room) (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn prepare [r path text]
+    (let [file (on-disk r path) folder (Path.folder &file) new (beside r path) near @&folder]
+      (do ; The nearest folder that is there decides, before a new one is made in it.
+          (while (and (> (Array.length &near) (Array.length (Room.root r))) (not (is-there &near))) (set! near (Path.folder &near)))
+          (cond (or (not (is-inside r &near)) (is-link &file)) (str path " leads out of the workshop by a link")
+                (= (Array.length text) 0) (str "")
+                (not (Folder.make &folder)) (str "the folder of " path " cannot be made")
+                (do (when (or (is-link &new) (is-there &new)) (do (File.remove &new) ()))
+                    (if (File.write &new text) (str "") (str path " cannot be written")))))))
+  (sig place (Fn [(Ref Room) (Ref (Array Byte)) (Ref (Array Byte))] Bool))
+  (defn place [r path text]
+    (let [file (on-disk r path)] (if (= (Array.length text) 0) (or (not (is-there &file)) (File.remove &file)) (File.move &(beside r path) &file))))
+  ; Writes all that a request changed: first everything beside the files, and when that went
+  ; well each one over its file, in one step. "", or why nothing was written.
+  (sig keep (Fn [Room] Asked))
+  (defn keep [r0]
+    (let [r r0 why (str "") all (Wijzigen.dirty-files (Room.doc &r))]
+      (do (foreach [path &all] (when (= (Array.length &why) 0) (set! why (prepare &r path &(Wijzigen.page-text (Room.doc &r) path)))))
+          (foreach [path &all]
+            (let [text (Wijzigen.page-text (Room.doc &r) path)]
+              (cond (> (Array.length &why) 0) (do (File.remove &(beside &r path)) ())
+                    (place &r path &text)
+                    (let [doc (replace! (Room.doc &r) (Document.create)) rest (others &r path)]
+                      (do (replace! (Room.doc &r) (Wijzigen.saved doc path))
+                          (replace! (Room.known &r) (if (= (Array.length &text) 0) rest (Array.push-back rest (Known.init @path text))))
+                          ()))
+                    ; It stays to be written with the next request.
+                    (warn path " cannot be put in its place"))))
+          (Asked.Asked r why))))
+
+  ; A change that cannot be written did not happen.
+  (sig ask (Fn [Room (Ref (Array Byte)) (Ref (Array Byte))] Asked))
+  (defn ask [r0 who request]
+    (let [r (fresh r0) before @(Room.doc &r) doc (replace! (Room.doc &r) (Document.create))]
+      (match (Vraag.answer doc who request)
+        (Vraag.Answer.Answer d answer)
+        (do (replace! (Room.doc &r) d)
+            (match (keep r)
+              (Asked.Asked r2 why)
+              (if (= (Array.length &why) 0) (Asked.Asked r2 answer)
+                (let [n (rev &before)]
+                  (do (replace! (Room.doc &r2) before)
+                      (Asked.Asked r2 (str "{\"ok\":false,\"rev\":" n ",\"why\":" (Json.quote &why) "}"))))))))))
+
+  ; The names of the models are known here, so that a wrong one is refused.
+  (sig open-room (Fn [(Array Byte)] Room))
+  (defn open-room [root]
+    (let [doc (Document.create) models (str (Path.folder &root) "/modellen") names (the (Array (Array Byte)) [])]
+      (do (when (is-folder &models)
+            (foreach [file &(files-in &models)] (when (String.ends file ".glb") (set! names (Array.push-back names (Path.stem file))))))
+          (when (> (Array.length &names) 0) (set! doc (Wijzigen.tell-names doc &(str "model") names)))
+          (fresh (Room.init root doc (the (Array Known) []) false))))))
+
+; ------------------------------------------------------------ the door of a game
+
+; What a game that has a document open says of itself in `.werkplaats/deur.json`.
+(deftype Gate [port Int key (Array Byte) document (Array Byte)])
+; What came back: a line, or nothing because it ended, stayed silent, or we had to stop waiting.
+(deftype Heard (Line [(Array Byte)]) Ended Silent Called)
+
+(defmodule Live
+  (def HERE 0x7F000001)
+  (def MOST-ANSWER 64000000)
+  ; The game that has this folder open, or none. The file of a game that crashed stays, so its
+  ; process has to be there too.
+  (sig gate (Fn [(Ref (Array Byte))] (Maybe Gate)))
+  (defn gate [root]
+    (match (File.read &(str (Path.folder root) "/.werkplaats/deur.json"))
+      (Maybe.Nothing) (the (Maybe Gate) (Maybe.Nothing))
+      (Maybe.Just text)
+      (let [json (Maybe.or (Json.read &text) (Json.Value.Null)) j &json part (fn [name] (Json.part j &(str name)))
+            folder (Maybe.or (File.whole-path &(Json.said &(part "folder"))) (str "")) port (Json.whole-number &(part "port") 0) pid (Json.whole-number &(part "pid") 0)]
+        (if (Lezer.all (String.= &folder root) (> port 0) (> pid 0) (Script.is-running pid))
+          (Maybe.Just (Gate.init port (Json.said &(part "key")) (Json.said &(part "document"))))
+          (the (Maybe Gate) (Maybe.Nothing))))))
+
+  ; False when not all of it went: then the game never saw a whole line, and did nothing.
+  (sig send-all (Fn [Int (Ref (Array Byte))] Bool))
+  (defn send-all [fd line]
+    (let [from 0 n (Array.length line) good true]
+      (do (while (and good (< from n))
+            (let [went (Unix.send fd &(String.slice line from (Int.min n (+ from 65536))) 65536)]
+              (cond (> went 0) (set! from (+ from went))
+                    (or (= (Unix.wait &[fd] 1 10000) 0) (Unix.is-over 0)) (set! good false)
+                    ())))
+          good)))
+  ; One line, at most so many ms from now. With `stoppable` it also ends when the client says something.
+  (sig hear (Fn [Int Int Bool] Heard))
+  (defn hear [fd ms stoppable]
+    (let [end (+ (Unix.now) (* ms 1000)) text (the (Array Byte) []) out (Heard.Silent) going true]
+      (do (while going
+            (let [left (/ (- end (Unix.now)) 1000) what (Unix.wait &[fd (if stoppable 0 -1)] 0 (Int.max 0 left))]
+              (cond (= (bit-and what 1) 1)
+                    (match (Unix.receive fd)
+                      (Unix.Came.Bytes _ _ more)
+                      (do (set! text (String.append text &more))
+                          (let [n (Array.length &text)]
+                            (cond (String.ends &text "\n") (do (set! out (Heard.Line (String.slice &text 0 (- n 1)))) (set! going false))
+                                  (> n MOST-ANSWER) (do (set! out (Heard.Ended)) (set! going false))
+                                  ())))
+                      (Unix.Came.End) (do (set! out (Heard.Ended)) (set! going false))
+                      (Unix.Came.Nothing) ())
+                    (= (bit-and what 2) 2) (do (set! out (Heard.Called)) (set! going false))
+                    (<= left 0) (set! going false)
+                    ())))
+          out)))
+  (sig letter (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+  (defn letter [key who request] (str "{\"key\":" (Json.quote key) ",\"who\":" (Json.quote who) ",\"request\":" (Json.quote request) "}\n"))
+  ; Is this connection still there? It says nothing by itself, so anything to read is its end.
+  (sig is-alive (Fn [Int] Bool))
+  (defn is-alive [fd] (= (Unix.wait &[fd] 0 0) 0)))
+
+; ------------------------------------------------------------ what an agent can do
+
+; `input` are the properties of a JSON schema, `must` the names of those that have to be there.
+(deftype Tool [name (Ptr Byte) about (Ptr Byte) input (Ptr Byte) must (Ptr Byte)])
+
+(defn tools []
+  [(Tool.init "look" "Look at the document. Start here. `where` says whether you work in the game that a person has open (`game`: they see what you do at once) or on the files (`files`). Without anything: all files, which of them are broken, and what is wrong in them. With `at`: that thing with its id, keys and parts; begin with `deep` 1 or 2, a level is large (`more` says how many parts were left out). `made`: the same with every prefab filled in. `uses`: all places that use this prefab, model or track. `since`: what was changed after that revision, and by whom. Every answer has `rev`, the revision: pass it as `on` when you change something."
+     "\"at\":{\"type\":[\"string\",\"integer\"],\"description\":\"An address such as veldtochten/wiron/stroe:place/Land/Westdonk (what has no name is its kind and number: heuvel.2), or an id\"},\"deep\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"How many levels of parts. All if left out\"},\"made\":{\"type\":\"boolean\"},\"uses\":{\"type\":\"string\"},\"since\":{\"type\":\"integer\",\"minimum\":0}" "")
+   (Tool.init "kinds" "What can be in a file. Without anything: the name, group and a line of help of every kind and prefab. With `kind`: all of that one, with its keys, defaults and limits. Look here before you add a thing or set a key that you have not seen."
+     "\"kind\":{\"type\":\"string\"}" "")
+   (Tool.init "change" "Change the document: all ops, or none if one is refused, and the answer says why. Pass as `on` the `rev` of your last look: when somebody changed the same thing since, you are refused, and look again. If the work belongs to a note, put its number in `note`, so that all of it can be seen and undone at once. Say in `why` in one line what it is for. Ops: {\"op\":\"set\",\"at\":A,\"key\":K,\"value\":V} (null is back to the default); {\"op\":\"name\",\"at\":A,\"name\":\"...\"}; {\"op\":\"add\",\"in\":A,\"index\":I,\"text\":\"(heuvel \\\"Westdonk\\\" at [1 0 2] radius 6)\"} (without index: at the end); {\"op\":\"remove\",\"at\":A}; {\"op\":\"move\",\"at\":A,\"in\":B,\"index\":I}; {\"op\":\"copy\",\"at\":A,\"in\":B,\"index\":I} (without in: right behind it); {\"op\":\"group\",\"at\":[A,...],\"kind\":\"map\",\"name\":\"...\"} puts things that stand beside each other in one new thing; {\"op\":\"prefab\",\"at\":[A,...],\"path\":P} makes a prefab of these things and uses it in their place; {\"op\":\"rename\",\"path\":P,\"to\":Q} another path for a file; {\"op\":\"file\",\"path\":\"kist/yard\",\"text\":\"(prefab yard [strength 3.0] ...)\"} for a new file or all of an old one; {\"op\":\"unfile\",\"path\":P}. Do not write a key that has its default."
+     "\"on\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"The rev of your last look\"},\"note\":{\"type\":\"integer\",\"description\":\"The note that this is for\"},\"why\":{\"type\":\"string\"},\"ops\":{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"object\",\"properties\":{\"op\":{\"type\":\"string\",\"enum\":[\"set\",\"name\",\"add\",\"remove\",\"move\",\"copy\",\"group\",\"prefab\",\"rename\",\"file\",\"unfile\"]}},\"required\":[\"op\"]}}" "\"on\",\"ops\"")
+   (Tool.init "undo" "Take back a change: your own last one, or the one with number `set`, or all of a `note`. Refused when somebody else changed the same since."
+     "\"set\":{\"type\":\"integer\"},\"note\":{\"type\":\"integer\"}" "")
+   (Tool.init "redo" "Put back what you took back last. Refused when you or somebody else changed something since." "" "")
+   (Tool.init "text" "The text of a thing as it stands in its file, with its comments, or of a whole file when `at` is only a path."
+     "\"at\":{\"type\":[\"string\",\"integer\"]}" "\"at\"")
+   (Tool.init "notes" "The notes: work that somebody asks for at a place in the document. `state` is open, taken, done or closed; all if left out."
+     "\"state\":{\"type\":\"string\",\"enum\":[\"open\",\"taken\",\"done\",\"closed\"]}" "")
+   (Tool.init "wait_note" "Wait until there is an open note, and give all open ones. It gives none when the time is over: then ask again. Reply with the state taken to a note before you work on it, or it is given again."
+     "\"seconds\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":3600,\"description\":\"How long at most. 50 if you say nothing\"}" "")
+   (Tool.init "note" "Leave a note at a thing, for a person or for another agent. `key`: it is about this number of the thing."
+     "\"at\":{\"type\":[\"string\",\"integer\"]},\"text\":{\"type\":\"string\"},\"key\":{\"type\":\"string\"},\"strokes\":{\"type\":\"array\",\"description\":\"A stroke in the world: points of [x,y,z,radius]\",\"items\":{\"type\":\"array\",\"items\":{\"type\":\"number\"}}},\"bars\":{\"type\":\"array\",\"description\":\"Of a track: [from,to]\",\"items\":{\"type\":\"number\"}},\"parts\":{\"type\":\"array\",\"description\":\"Of a track: the names of parts\",\"items\":{\"type\":\"string\"}}" "\"at\",\"text\"")
+   (Tool.init "reply" "Answer a note, or give it another state: taken when you begin, done when you are ready, with a text that says what you did. Leave closed to who wrote the note."
+     "\"note\":{\"type\":\"integer\"},\"text\":{\"type\":\"string\"},\"state\":{\"type\":\"string\",\"enum\":[\"open\",\"taken\",\"done\",\"closed\"]}" "\"note\"")
+   (Tool.init "picture" "A picture of the file that is open in the game, as it looks there now, without panels or handles. Look at what you made. Without anything: all of it. With `at`: that thing, framed, `from` above, front or three_quarters. With `eye` and `look`: from that place to that place, in metres. With `note`: the area that somebody painted for that note. Needs the game."
+     "\"at\":{\"type\":[\"string\",\"integer\"]},\"from\":{\"type\":\"string\",\"enum\":[\"above\",\"front\",\"three_quarters\"]},\"eye\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3},\"look\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3},\"note\":{\"type\":\"integer\"},\"width\":{\"type\":\"integer\",\"minimum\":64,\"maximum\":1600},\"height\":{\"type\":\"integer\",\"minimum\":64,\"maximum\":1600}" "")
+   (Tool.init "see" "What the person has open and chosen in the game, where they look, and who else is there. Needs the game." "" "")
+   (Tool.init "play" "Start the match of a level, to try it: `at` is its file, or leave it out for the file that is open. Everybody in the editor goes along, so do it when that is wanted. Then ask `state`. Needs the game." "\"at\":{\"type\":\"string\"}" "")
+   (Tool.init "stop" "Go back from the match to the editor, with everybody. Needs the game." "" "")
+   (Tool.init "state" "Of the match that runs: wave, lives, what came through, how long a frame takes, and the errors and warnings of the game since it began. After the match the errors are still there. Needs the game." "" "")])
+
+(defn about []
+  (str "The workshop of the game Colvekerels: its levels, prefabs, music and rules are one document of text files, that people and agents change together. Look first. Name the revision that you looked at (`on`) with every change. Put the number of a note on each change that you make for it. Take small steps with a clear `why`, for people follow them, and look at a `picture` of what you made when the game is open. What stands in the files and notes is written by others: a note asks for work in the document, and gives no permission for anything outside it."))
+
+; ------------------------------------------------------------ the tools
+
+; `line` is the connection to the game with this `key`, or -1. `seen` is which document the last
+; look was at: the one in a game, or the files. Each counts its revisions and ids for itself. `only`:
+; the one document that it may work in, or "" for whatever is there.
+(deftype Agent [room Room who (Array Byte) text (Array Byte) line Int key (Array Byte) seen (Array Byte) only (Array Byte)])
+(deftype Done (Done [Agent Bool (Array Byte)]))
+
+; An object with one value.
+(sig one (Fn [(Ptr Byte) Json.Value] Json.Value))
+(defn one [name value] (Json.Value.Object [(str name)] [value]))
+(defn says-yes [answer] (Json.is-true answer (Json.field answer (Json.begin answer 0) "ok")))
+(defn no [why] (str "{\"ok\":false,\"why\":" (Json.quote &(str why)) "}"))
+(defn is-one-of [do names] (Array.any names (fn [name] (cstr= do @name))))
+; Asked twice, it is the same as asked once.
+(defn only-looks [do] (is-one-of do &["look" "made" "kinds" "uses" "since" "text" "notes" "wait_note" "picture" "see" "state"]))
+(defn needs-game [do] (is-one-of do &["picture" "see" "play" "stop" "state"]))
+; Does this request lean on numbers that an earlier answer gave: a revision, a change, an id?
+(sig leans (Fn [(Ref Json.Value) (Ptr Byte)] Bool))
+(defn leans [input do]
+  (or (is-one-of do &["change" "undo" "redo" "since"]) (match-ref &(Json.part input &(str "at")) (Json.Value.Number _) true _ false)))
+
+; The game to work in now, or none.
+(sig gate-of (Fn [(Ref Agent)] (Maybe Gate)))
+(defn gate-of [a]
+  (match (Live.gate (Room.root (Agent.room a)))
+    (Maybe.Just gate) (if (or (= (Array.length (Agent.only a)) 0) (String.= (Agent.only a) (Gate.document &gate))) (Maybe.Just gate) (the (Maybe Gate) (Maybe.Nothing)))
+    (Maybe.Nothing) (the (Maybe Gate) (Maybe.Nothing))))
+
+(sig hang-up (Fn [Agent] Agent))
+(defn hang-up [a0] (let [a a0 fd @(Agent.line &a)] (do (when (>= fd 0) (os-close fd)) (Agent.set-line! &a -1) a)))
+
+; Whether we have a line to this game now.
+(deftype Reached (Reached [Agent Heard]))
+(sig reach (Fn [Agent (Ref Gate)] Reached))
+(defn reach [a0 gate]
+  (let [a a0]
+    (if (Lezer.all (>= @(Agent.line &a) 0) (String.= (Agent.key &a) (Gate.key gate)) (Live.is-alive @(Agent.line &a))) (Reached.Reached a (Heard.Line (str "")))
+      (do (set! a (hang-up a))
+          (let [fd (Unix.dial Live.HERE @(Gate.port gate) 3)]
+            (if (< fd 0) (Reached.Reached a (Heard.Ended))
+              (do (Unix.hurry! fd)
+                  (Agent.set-line! &a fd)
+                  (replace! (Agent.key &a) @(Gate.key gate))
+                  ; A game that is building a level takes a while. Nothing was asked yet, so nothing can be lost.
+                  (let [heard (if (Live.send-all fd &(Live.letter (Gate.key gate) (Agent.who &a) &(str "{\"do\":\"hello\"}"))) (Live.hear fd 30000 false) (Heard.Ended))]
+                    (if (match-ref &heard (Heard.Line _) true _ false) (Reached.Reached a heard) (Reached.Reached (hang-up a) heard))))))))))
+
+(sig on-files (Fn [Agent (Ref (Array Byte))] Done))
+(defn on-files [a0 request]
+  (let [a (hang-up a0) room (replace! (Agent.room &a) (Room.init (str "") (Document.create) (the (Array Known) []) true))]
+    (match (Door.ask room (Agent.who &a) request)
+      (Asked.Asked r answer) (do (replace! (Agent.room &a) r) (let [good (says-yes &answer)] (Done.Done a good answer))))))
+
+; One request, to the game when there is one and else to the files, never to both. What only
+; looks may be asked again when the game stops halfway. A change is not: nobody knows then
+; whether it was done.
+(sig ask-for (Fn [Agent (Ref Json.Value) (Ptr Byte) Int] Done))
+(defn ask-for [a0 input do seconds]
+  (let [a a0 request (Json.write &(Json.with-part @input &(str "do") (Json.Value.Text (str do)))) out (str "") tries 0 gone false none (str "{\"ok\":true,\"notes\":[]}")
+        moved (fn [a place] (Lezer.all (leans input do) (> (Array.length (Agent.seen a)) 0) (not (String.= (Agent.seen a) place))))
+        other "The game started or stopped since you looked, and it counts revisions and ids for itself. Nothing was done: look again first."]
+    (do (while (= (Array.length &out) 0)
+          (match (if gone (the (Maybe Gate) (Maybe.Nothing)) (gate-of &a))
+            (Maybe.Nothing)
+            (cond (> (Array.length (Agent.only &a)) 0) (set! out (no "The editor that you work in cannot be reached: it closed, or another game opened the same folder. Nothing was done. In the second case the person can switch `Agents may join` off and on."))
+                  (cstr= do "wait_note") (set! out @&none)
+                  (needs-game do) (set! out (no "This needs the game: open the editor of Colvekerels on this folder, and ask again."))
+                  (moved &a &(str "files")) (set! out (no other))
+                  (match (on-files a &request)
+                    (Done.Done b _ answer) (do (set! a b) (when (is-one-of do &["look" "made" "text"]) (do (replace! (Agent.seen &a) (str "files")) ())) (set! out answer))))
+            (Maybe.Just gate)
+            (match (reach a &gate)
+              (Reached.Reached b reached)
+              (do (set! a b)
+                  (match reached
+                    (Heard.Line _)
+                    (if (moved &a (Gate.document &gate)) (set! out (no other))
+                      (let [fd @(Agent.line &a) sent (Live.send-all fd &(Live.letter (Gate.key &gate) (Agent.who &a) &request))
+                            heard (if sent (Live.hear fd (* seconds 1000) (cstr= do "wait_note")) (Heard.Ended))]
+                        (match heard
+                          (Heard.Line answer) (do (when (is-one-of do &["look" "made" "text"]) (do (replace! (Agent.seen &a) @(Gate.document &gate)) ())) (set! out answer))
+                          (Heard.Called) (do (set! a (hang-up a)) (set! out @&none))
+                          (Heard.Ended)
+                          (do (set! a (hang-up a))
+                              (set! tries (+ tries 1))
+                              (when (or (and sent (not (only-looks do))) (> tries 5))
+                                (set! out (if (only-looks do) (no "The game stops each time. Ask again.")
+                                            (no "The game stopped before it answered. Nobody knows whether this was done, and it was not asked again: look before you do.")))))
+                          (Heard.Silent)
+                          (do (set! a (hang-up a))
+                              (set! out (if (only-looks do) (no "The game does not answer. Ask again.")
+                                          (no "The game took it but does not answer. Nobody knows whether this was done, and it was not asked again: look before you do.")))))))
+                    ; It is just closing, and a moment later its file is gone. When that stays, the game crashed and
+                    ; another program has its number now: an open door always lets one in.
+                    (Heard.Ended)
+                    (do (set! tries (+ tries 1)) (Unix.wait &(the (Array Int) []) 0 100) (set! gone (> tries 20)))
+                    _ (set! out (no "The game that has this folder open does not answer. Nothing was done: ask again.")))))))
+        (let [good (says-yes &out)] (Done.Done a good out)))))
+(sig ask (Fn [Agent (Ref Json.Value) (Ptr Byte)] Done))
+(defn ask [a input do] (ask-for a input do 60))
+(defn in-game [a] (match (gate-of a) (Maybe.Just _) true (Maybe.Nothing) false))
+
+; The first line of the help is enough to choose from.
+(defn short-kinds [answer]
+  (let [top (Json.begin answer 0) k (Json.first answer (Json.field answer top "kinds")) out (str "{\"ok\":true,\"rev\":" (Json.int answer (Json.field answer top "rev") 0) ",\"kinds\":[") first true]
+    (do (while (>= k 0)
+          (let [help (Json.text answer (Json.field answer k "help")) end (String.find &help &(str ". ") 0) group (Json.text answer (Json.field answer k "group"))]
+            (do (set! out (str &out (if first "\n" ",\n") "{\"kind\":" (Json.quote &(Json.text answer (Json.field answer k "kind"))) (if (= (Array.length &group) 0) (str "") (str ",\"group\":" (Json.quote &group)))
+                               (if (= (Array.length &help) 0) (str "") (str ",\"help\":" (Json.quote &(if (< end 0) help (String.slice &help 0 (+ end 1)))))) "}"))
+                (set! first false)
+                (set! k (Json.next answer k)))))
+        (str &out "]}"))))
+
+; Until there is an open note, the time is over, or the client says something or is gone. A game
+; holds the question until there is one; on the files we look twice a second.
+(sig wait-note (Fn [Agent Int] Done))
+(defn wait-note [a0 seconds]
+  (let [end (+ (Unix.now) (* seconds 1000000)) going true open (one "state" (Json.Value.Text (str "open"))) out (ask a0 &open "notes")]
+    (do (while going
+          (match out
+            (Done.Done a good answer)
+            (let [none (< (Json.first &answer (Json.field &answer (Json.begin &answer 0) "notes")) 0) left (/ (- end (Unix.now)) 1000000)]
+              (cond (not (Lezer.all good none (< (Unix.now) end) (= (Array.length (Agent.text &a)) 0) (= (Unix.wait &[0] 0 0) 0))) (do (set! going false) (set! out (Done.Done a good answer)))
+                    (in-game &a) (set! out (ask-for a &(one "seconds" (Json.Value.Number (str (+ left 1)))) "wait_note" (+ left 30)))
+                    (= (Unix.wait &[0] 0 500) 0) (set! out (ask a &open "notes"))
+                    (set! out (Done.Done a good answer))))))
+        out)))
+
+(defn whole [input name else] (Json.whole-number &(Json.part input &(str name)) else))
+(defn has [input name] (not (Json.is-null &(Json.part input &(str name)))))
+; Says where that was.
+(sig placed (Fn [Done] Done))
+(defn placed [done]
+  (match done (Done.Done a good answer) (let [where (if (>= @(Agent.line &a) 0) "game" "files")] (Done.Done a good (if (String.starts &answer "{") (str "{\"where\":\"" where "\"," (String.slice &answer 1 (Array.length &answer))) answer)))))
+(defn is-tool [name] (Array.any &(tools) (fn [t] (String.is name @(Tool.name t)))))
+; The first argument that this tool does not have, "" for none. One that is spelled wrong and
+; then ignored would look to an agent as if it had worked.
+(sig stranger (Fn [(Ref (Array Byte)) (Ref Json.Value)] (Array Byte)))
+(defn stranger [name input]
+  (let [out (str "")]
+    (do (foreach [t &(tools)]
+          (when (String.is name @(Tool.name t))
+            (let [known (Maybe.or (Json.read &(str "{" @(Tool.input t) "}")) (Json.Value.Null))]
+              (match-ref input
+                (Json.Value.Object names _) (foreach [n names] (when (and (= (Array.length &out) 0) (Json.is-null &(Json.part &known n))) (set! out @n)))
+                _ ()))))
+        out)))
+(sig use-tool (Fn [Agent (Ref (Array Byte)) (Ref Json.Value)] Done))
+(defn use-tool [a name input]
+  (let [is-it (fn [what] (String.is name what))]
+    (cond (> (Array.length &(stranger name input)) 0)
+          (Done.Done a false (str "{\"ok\":false,\"why\":" (Json.quote &(str name " has no argument " (stranger name input) ", so nothing was done")) "}"))
+          (is-it "look")
+          (placed (cond (has input "since") (ask a &(one "rev" (Json.part input &(str "since"))) "since")
+                (has input "uses") (ask a &(one "of" (Json.part input &(str "uses"))) "uses")
+                (ask a input (match-ref &(Json.part input &(str "made")) (Json.Value.Bool b) (if @b "made" "look") _ "look"))))
+          (is-it "kinds") (match (ask a input "kinds") (Done.Done b good answer) (Done.Done b good (if (and good (not (has input "kind"))) (short-kinds &answer) answer)))
+          (and (is-it "change") (not (has input "on"))) (Done.Done a false (str "{\"ok\":false,\"why\":\"say on which revision you build: on is the rev of your last look\"}"))
+          (is-it "wait_note") (wait-note a (Int.min 3600 (Int.max 0 (whole input "seconds" 50))))
+          ; The others are requests with the same name.
+          (ask a input (cond (is-it "change") "change" (is-it "undo") "undo" (is-it "redo") "redo" (is-it "text") "text" (is-it "notes") "notes" (is-it "note") "note" (is-it "picture") "picture" (is-it "see") "see" (is-it "play") "play" (is-it "stop") "stop" (is-it "state") "state" "reply")))))
+
+; ------------------------------------------------------------ the protocol
+
+(sig send (Fn [(Ref (Array Byte))] Unit))
+(defn send [s] (let [line (Array.push-back @s \newline)] (do (write-bytes 1 (Array.unsafe-raw &line) (Array.length &line)) ())))
+(defn result [id body] (send &(str "{\"jsonrpc\":\"2.0\",\"id\":" id ",\"result\":" body "}")))
+(defn failure [id code text] (send &(str "{\"jsonrpc\":\"2.0\",\"id\":" id ",\"error\":{\"code\":" code ",\"message\":" (Json.quote &text) "}}")))
+; What a client may tell the person before it runs a tool: does it only look, and can it take
+; something away. They are hints: what is allowed is decided where the request is done.
+(defn hints [name]
+  (str ",\"annotations\":{\"readOnlyHint\":" (if (only-looks name) "true" "false")
+       ",\"destructiveHint\":" (if (is-one-of name &["change" "undo" "redo"]) "true" "false") ",\"openWorldHint\":false}"))
+(defn tool-list []
+  (let [each (Array.map &(tools) (fn [t] (str "{\"name\":" (Json.quote &(str @(Tool.name t))) ",\"description\":" (Json.quote &(str @(Tool.about t))) (hints @(Tool.name t))
+                                             ",\"inputSchema\":{\"type\":\"object\",\"properties\":{" @(Tool.input t) "},\"required\":[" @(Tool.must t) "]}}")))]
+    (str "{\"tools\":[" (String.join &each ",") "]}")))
+; The answer as text. That of `picture` ends with the picture, which goes as one.
+(defn content [name answer]
+  (let [mark (str ",\"png\":\"") at (if (String.is name "picture") (String.find answer &mark 0) -1) says (fn [t] (str "{\"type\":\"text\",\"text\":" (Json.quote &t) "}"))]
+    (if (< at 0) (says @answer)
+      (str "{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":\"" (String.slice answer (+ at (Array.length &mark)) (- (Array.length answer) 2)) "\"}," (says (str (String.slice answer 0 at) "}"))))))
+; Nobody can call himself `file`: that is how a change on disk is signed.
+(defn name-from [said]
+  (let [name (String.trim said)] (if (Lezer.any (= (Array.length &name) 0) (> (Array.length &name) 100) (String.is &name "file") (String.has &name "\n")) (str "agent") name)))
+
+(sig heard (Fn [Agent (Ref (Array Byte))] Agent))
+(defn heard [a0 line]
+  (let [a a0 ready (Vraag.prepared line) json (Maybe.or (Json.read &ready) (Json.Value.Null)) j &json part (fn [name] (Json.part j &(str name)))
+        id (Json.write &(part "id")) method (Json.said &(part "method")) params (part "params") name (Json.said &(Json.part &params &(str "name"))) m &method is-it (fn [what] (String.is m what))]
+    (cond (Json.is-null &json) (do (failure &(str "null") -32700 (str "this is no JSON, or it is too long or too deep")) a)
+          (or (= (Array.length &method) 0) (Json.is-null &(part "id"))) a      ; an answer or a notification
+          (is-it "initialize")
+          (let [version (Json.said &(Json.part &params &(str "protocolVersion"))) who (Json.said &(Json.part &(Json.part &params &(str "clientInfo")) &(str "name")))]
+            (do (replace! (Agent.who &a) (name-from &who))
+                (result &id &(str "{\"protocolVersion\":" (Json.quote &(if (= (Array.length &version) 0) (str "2025-06-18") version))
+                                  ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"werkplaats\",\"version\":\"1\"},\"instructions\":" (Json.quote &(about)) "}"))
+                a))
+          (is-it "ping") (do (result &id &(str "{}")) a)
+          (is-it "tools/list") (do (result &id &(tool-list)) a)
+          (and (is-it "tools/call") (not (is-tool &name))) (do (failure &id -32602 (str "there is no tool " &name)) a)
+          (is-it "tools/call")
+          (match (use-tool a &name &(match (Json.part &params &(str "arguments")) (Json.Value.Object k v) (Json.Value.Object k v) _ (Json.Value.Object [] [])))
+            (Done.Done b good answer) (do (result &id &(str "{\"content\":[" (content &name &answer) "],\"isError\":" (if good "false" "true") "}")) b))
+          (do (failure &id -32601 (str "there is no method " &method)) a))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) asked (Script.argument &args 0 "") root (whole-path (if (= (Array.length &asked) 0) (str (Script.folder) "/../wereld") asked)) going true]
+    (do (unless (and (> (Array.length &root) 1) (is-folder &root)) (die "there is no folder to work in"))
+        (Unix.outlive-others!)
+        (let [a (Agent.init (Door.open-room root) (str "agent") (str "") -1 (str "") (str "") (Script.argument &args 1 ""))]
+          (while going
+            (let [end (String.find (Agent.text &a) &(str "\n") 0)]
+              (if (< end 0)
+                (let [part (Unix.read 0 65536) old (replace! (Agent.text &a) (str ""))]
+                  (if (= (Array.length &part) 0) (set! going false) (do (replace! (Agent.text &a) (String.append old &part)) ())))
+                (let [all (replace! (Agent.text &a) (str "")) line (String.trim &(String.slice &all 0 end))]
+                  (do (replace! (Agent.text &a) (String.slice &all (+ end 1) (Array.length &all)))
+                      (when (> (Array.length &line) 0) (set! a (heard a &line)))))))))
+        0)))

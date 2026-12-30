@@ -1,0 +1,19 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Writes the tracks of modules/muziek/stukken/ as files of the workshop, in wereld/stukken/, with the kinds that they need in
+; soorten_stukken.slarp. It writes over what is there, so what the workshop has changed in a track since is lost.
+; tests/notatie_bewijs.slarp proves that nothing gets lost on the way.
+;
+;   tools/stukken_naar_wereld.slarp            # to wereld/stukken
+;   tools/stukken_naar_wereld.slarp FOLDER     # to another folder that is there
+(include "std.slarp")
+(include "script.slarp")
+(include "gedeeld.slarp")
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) given (Script.argument &args 0 "")
+        out (if (= (Array.length &given) 0) (str (whole-path [(Script.folder) "/.."]) "/wereld/stukken") (whole-path &given))
+        _ (do (go-to [(Script.folder) "/.."]) 0)
+        made (Command.capture-all (sh [(godot)] --headless --path . --script tools/stukken_naar_wereld.gd -- schrijf &out))]
+    (do (say-lines "\\[stukken\\]|SCRIPT ERROR|Parse Error" (Capture.text &made))
+        @(Capture.code &made))))

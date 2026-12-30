@@ -3,7 +3,7 @@ extends "res://core/module.gd"
 ## far above the real one: a boggy Veld, a firm Plein on part of it and a
 ## block standing in the bog.
 ##
-##   godot --headless --path . -- --solo --ruleset=speelgoed --with=dras:res://tests/dras_module.gd
+##   godot --headless --path . -- --solo --ruleset=res://tests/toetsbank.tscn --with=dras:res://tests/dras_module.gd
 ##
 ## Expectations follow the kolver's config and the kolvers module's exports,
 ## so tuning does not break them. It stands in for the "mods" service, and

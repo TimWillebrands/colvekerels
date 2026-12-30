@@ -14,6 +14,7 @@ extends Node3D
 ## out of the square. A module asks sockets(), as for an `Aanleg`. The editor
 ## shows the spots as yellow dots.
 
+const Kit = preload("res://bouwdoos/kit.gd")
 const SHADER := preload("res://bouwdoos/keien.gdshader")
 const FIRM_GROUP := &"vaste_grond"
 
@@ -118,7 +119,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	set_notify_transform(Engine.is_editor_hint())
+	set_notify_transform(Kit.is_edited())
 	_rebuild()
 
 
@@ -189,7 +190,7 @@ func _rebuild() -> void:
 	_material.set_shader_parameter(&"puddles", puddles)
 	_material.set_shader_parameter(&"moss", moss)
 	_material.set_shader_parameter(&"moss_amount", moss_amount)
-	if Engine.is_editor_hint():
+	if Kit.is_edited():
 		if _spots != null:
 			_spots.queue_free()
 		_spots = Aanleg.preview(sockets(), global_transform)

@@ -12,6 +12,7 @@ extends Marker3D
 ## sockets [{kind, fits, xf, twists, base}] (see slarp/bouwsels/passen.slarp).
 ## A spot is a socket of kind "top" pointing up; a piece's "voet" fits it.
 
+const Kit = preload("res://bouwdoos/kit.gd")
 const GROUP := &"aanleg"
 const PREVIEW_MARK := &"aanleg"
 
@@ -66,7 +67,7 @@ static func row(xf: Transform3D, row_length: float, step: float) -> Array[Dictio
 
 ## Small yellow dots on the spots, in the editor only.
 func _refresh() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree():
+	if not Kit.is_edited() or not is_inside_tree():
 		return
 	for child in get_children(true):
 		if child.has_meta(PREVIEW_MARK):

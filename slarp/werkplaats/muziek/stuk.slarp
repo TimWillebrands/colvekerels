@@ -1,0 +1,117 @@
+; A track as the answer to `look` tells it: its acts with their phrases, and its parts, in the
+; shape that slarp/notatie/ takes. What is missing has the default of its kind
+; (wereld/stukken/soorten_stukken.slarp); what is of another sort is left out.
+(include "../scherm/lees.slarp")
+(include "../../notatie/blad.slarp")
+
+(defmodule Track
+  (use Basis Read)
+  ; What a part listens to.
+  (def FORCE 0) (def MADNESS 1) (def PRESSURE 2) (def REST 3)
+
+  ; A phrase in an act. `id`: the thing it is, also when more than one act uses it. `lines`: the
+  ; ids of its lines, in the order of those in `z`; `lyrics`: what is sung on each, a text for each bar.
+  (deftype Verse [id Int z Blad.Phrase lines (Array Int) lyrics (Array (Array (Array Byte)))])
+  ; The last one of a track holds its endings, and has the id of the track itself.
+  (deftype Act [id Int name (Array Byte) key Toon.Key beats Int low Float64 high Float64 calm Float64 wild Float64 more Float64 from Float64
+                order (Array (Array Byte)) verses (Array Verse)])
+  (deftype Player [id Int name (Array Byte) instrument (Array Byte) p Blad.Part axis Int from Float64 to Float64])
+  (deftype Track [id Int title (Array Byte) acts (Array Act) players (Array Player)])
+  (defn none [] (Track.init -1 [] [] []))
+
+  (sig texts (Fn [(Ref (Array Byte)) Int (Ptr Byte)] (Array (Array Byte))))
+  (defn texts [t at name]
+    (let [out (the (Array (Array Byte)) [])] (do (each-item k t (Json.field t at name) (set! out (Array.push-back out (Json.text t k)))) out)))
+  (sig numbers (Fn [(Ref (Array Byte)) Int (Ptr Byte)] (Array Float64)))
+  (defn numbers [t at name]
+    (let [out (the (Array Float64) [])] (do (each-item k t (Json.field t at name) (set! out (Array.push-back out (number t k 0.0)))) out)))
+  (sig num (Fn [(Ref (Array Byte)) Int (Ptr Byte) Float64] Float64))
+  (defn num [t at name else] (number t (Json.field t at name) else))
+  (sig int (Fn [(Ref (Array Byte)) Int (Ptr Byte) Int Int Int] Int))
+  (defn int [t at name else low high] (Int.max low (Int.min high (whole t (Json.field t at name) else))))
+  (sig word (Fn [(Ref (Array Byte)) Int (Ptr Byte) (Ptr Byte)] (Array Byte)))
+  (defn word [t at name else] (let [w (said t at name)] (if (> (Array.length &w) 0) w (str else))))
+
+  (sig role-of (Fn [(Ref (Array Byte))] Blad.Role))
+  (defn role-of [w]
+    (cond (String.is w "bridge") (Blad.Role.Bridge) (String.is w "rest") (Blad.Role.Rest) (String.is w "cadence") (Blad.Role.Cadence)
+          (String.is w "pickup") (Blad.Role.Pickup) (String.is w "won") (Blad.Role.Won) (String.is w "lost") (Blad.Role.Lost) (Blad.Role.Flood)))
+  ; The number of a role, in the order of Blad.Role.
+  (sig role-number (Fn [(Ref Blad.Role)] Int))
+  (defn role-number [r]
+    (match-ref r (Blad.Role.Flood) 0 (Blad.Role.Bridge) 1 (Blad.Role.Rest) 2 (Blad.Role.Cadence) 3 (Blad.Role.Pickup) 4 (Blad.Role.Won) 5 (Blad.Role.Lost) 6))
+  (sig role-name (Fn [Int] (Ptr Byte)))
+  (defn role-name [n] (cond (= n 1) "Bridge" (= n 2) "Rest" (= n 3) "Cadence" (= n 4) "Pickup" (= n 5) "Won" (= n 6) "Lost" "Flood"))
+
+  (defmacro name-of [t q] `(Json.text %t @(Thing.name %q)))
+  (defmacro kind-is [t q name] `(String.is &(Json.text %t @(Thing.kind %q)) %name))
+  (sig verse (Fn [(Ref (Array Byte)) (Ref (Array Thing)) Int Blad.Role] Verse))
+  (defn verse [t things i role]
+    (let [q (Array.nth things i) keys @(Thing.keys q) lines (the (Array Blad.Line) []) ids (the (Array Int) []) lyrics (the (Array (Array (Array Byte))) []) k (+ i 1) chords (texts t keys "chords")]
+      (do (while (< k @(Thing.end q))
+            (let [l (Array.nth things k)]
+              (do (when (kind-is t l "line")
+                    (do (set! lines (Array.push-back lines (Blad.Line.init (name-of t l) (texts t @(Thing.keys l) "notes")))) (set! ids (Array.push-back ids @(Thing.id l))) (set! lyrics (Array.push-back lyrics (texts t @(Thing.keys l) "lyrics")))))
+                  (set! k @(Thing.end l)))))
+          (Verse.init @(Thing.id q)
+            (Blad.Phrase.init (name-of t q) role (int t keys "bars" 4 1 64) (if (< (Json.field t keys "chords") 0) [(str "I")] chords) lines) ids lyrics))))
+  (sig act (Fn [(Ref (Array Byte)) (Ref (Array Thing)) Int] Act))
+  (defn act [t things i]
+    (let [q (Array.nth things i) keys @(Thing.keys q) verses (the (Array Verse) []) k (+ i 1)
+          high (fn [name else] (clamp (num t keys name else) 0.0 1.0))]
+      (do (while (< k @(Thing.end q))
+            (let [p (Array.nth things k) role (role-of &(said t @(Thing.keys p) "role"))]
+              (do (cond (kind-is t p "phrase") (set! verses (Array.push-back verses (verse t things k role)))
+                        (kind-is t p "use")
+                        (let [want (said t @(Thing.keys p) "phrase")]
+                          (for [j 1 (Array.length things)]
+                            (let [o (Array.nth things j)]
+                              (when (all (= @(Thing.depth o) 1) (kind-is t o "phrase") (String.= &(name-of t o) &want)) (set! verses (Array.push-back verses (verse t things j @&role)))))))
+                        ())
+                  (set! k @(Thing.end p)))))
+          (Act.init @(Thing.id q) (name-of t q) (Toon.key &(word t keys "key" "C") &(word t keys "mode" "majeur")) (int t keys "beats" 4 1 12)
+            (high "force_low" 0.2) (high "force_high" 0.8) (high "madness_low" 0.0) (high "madness_high" 0.3) (high "madness_build" 0.0) (high "build_from" 0.6)
+            (texts t keys "order") verses))))
+  (sig player (Fn [(Ref (Array Byte)) (Ref Thing)] Player))
+  (defn player [t q]
+    (let [k @(Thing.keys q) kind (word t k "kind" "toonladder") tide (said t k "tide") axis (said t k "axis")]
+      (Player.init @(Thing.id q) (let [label (said t k "label")] (if (> (Array.length &label) 0) label (name-of t q))) (said t k "instrument")
+        (Blad.Part.init
+          (Toon.Voice.init (Toon.reads-of &kind) (int t k "octave" 4 0 8) (int t k "note" 60 0 127) (Json.is-true t (Json.field t k "follow_key")) (int t k "chord_notes" 3 1 8)
+            (int t k "transpose" 0 -36 36) (num t k "velocity" 0.7) (num t k "length" 0.95))
+          (said t k "line") (texts t k "patterns") (numbers t k "thresholds") (Array.map &(numbers t k "acts") (fn [x] (cast Int @x))) (texts t k "phrases")
+          (cond (String.is &tide "vloed") (Blad.Tide.Flood) (String.is &tide "eb") (Blad.Tide.Ebb) (Blad.Tide.Always)))
+        (cond (String.is &axis "waan") MADNESS (String.is &axis "druk") PRESSURE (String.is &axis "rust") REST FORCE)
+        (num t k "from" 0.0) (num t k "to" 1.0))))
+  ; The track in an answer, or none.
+  (sig read (Fn [(Ref (Array Byte))] Track))
+  (defn read [t]
+    (let [all (things t (Json.field t 0 "thing"))]
+      (if (or (= (Array.length &all) 0) (not (kind-is t (Array.nth &all 0) "track"))) (none)
+        (let [acts (the (Array Act) []) players (the (Array Player) []) ends (the (Array Verse) []) me (Array.nth &all 0) k 1 title (said t @(Thing.keys me) "title")]
+          (do (while (< k (Array.length &all))
+                (let [q (Array.nth &all k) role (role-of &(said t @(Thing.keys q) "role")) n (role-number &role)]
+                  (do (cond (kind-is t q "act") (set! acts (Array.push-back acts (act t &all k)))
+                            (kind-is t q "part") (set! players (Array.push-back players (player t q)))
+                            (and (kind-is t q "phrase") (>= n 5)) (set! ends (Array.push-back ends (verse t &all k role)))
+                            ())
+                      (set! k @(Thing.end q)))))
+              (when (and (> (Array.length &ends) 0) (> (Array.length &acts) 0))
+                (let [last @(Array.nth &acts (- (Array.length &acts) 1))]
+                  (set! acts (Array.push-back acts (Act.init @(Thing.id me) (str "Endings") @(Act.key &last) @(Act.beats &last) @(Act.low &last) @(Act.high &last)
+                    @(Act.calm &last) @(Act.wild &last) @(Act.more &last) @(Act.from &last) [] ends)))))
+              (Track.init @(Thing.id me) (if (> (Array.length &title) 0) title (name-of t me)) acts players))))))
+
+  (sig ending? (Fn [(Ref Track) Int] Bool))
+  (defn ending? [t a] (= @(Act.id (Array.nth (Track.acts t) a)) @(Track.id t)))
+  ; How many acts a match has.
+  (sig act-count (Fn [(Ref Track)] Int))
+  (defn act-count [t] (let [n (Array.length (Track.acts t))] (if (and (> n 0) (ending? t (- n 1))) (- n 1) n)))
+
+  ; Force, madness, pressure and rest in act `a`, from the three numbers of the match: as
+  ; slarp/muziek/music.slarp has them (blad_test.slarp compares).
+  (sig axes (Fn [(Ref Track) Int Float64 Float64 Float64] (Array Float64)))
+  (defn axes [t a progress pressure rest]
+    (let [act (Array.nth (Track.acts t) a) at (clamp (- (* progress (cast Float64 (act-count t))) (cast Float64 a)) 0.0 1.0) from @(Act.from act)
+          growth (if (>= from 1.0) 0.0 (smooth from 1.0 at))]
+      [(mix @(Act.low act) @(Act.high act) pressure) (clamp (+ (mix @(Act.calm act) @(Act.wild act) pressure) (* growth @(Act.more act))) 0.0 1.0) pressure rest])))

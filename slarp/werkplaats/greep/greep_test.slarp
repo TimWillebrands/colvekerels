@@ -1,0 +1,215 @@
+; Every handle with rays that go where a hand would: from an eye to a point.
+; tools/bouw_werkplaats.slarp runs these.
+(include "greep.slarp")
+(include "penseel.slarp")
+(use Basis Greep)
+
+(sig near? (Fn [Float64 Float64] Bool))
+(defn near? [a b] (< (abs (- a b)) 0.0001))
+(sig is-at (Fn [(Ref Vec) Float64 Float64 Float64] Bool))
+(defn is-at [v x y z] (all (near? @(Vec.x v) x) (near? @(Vec.y v) y) (near? @(Vec.z v) z)))
+; The bench, with an eye at 0 10 10.
+(defmacro with-bench [w body]
+  `(let [p (Greep.create) state (Pointer.get p 0) %w &state]
+     (do (look-from! %w 0.0 10.0 10.0 0.12) (let [answer %body] (do (Pointer.set! p 0 state) (Greep.destroy p) answer)))))
+(def EYE-Y 10.0) (def EYE-Z 10.0)
+(sig to (Fn [Float64 Float64 Float64] Vec))
+(defn to [x y z] (heading &(vec x (- y EYE-Y) (- z EYE-Z))))
+(sig take (Fn [(Ref Bench) Float64 Float64 Float64] Int))
+(defn take [w x y z] (let [d (to x y z)] (do (grab! w 0.0 EYE-Y EYE-Z @(Vec.x &d) @(Vec.y &d) @(Vec.z &d) 0.015) (held-kind w))))
+(sig drag (Fn [(Ref Bench) Float64 Float64 Float64 Bool Bool] Bool))
+(defn drag [w x y z free up] (let [d (to x y z)] (pull! w 0.0 EYE-Y EYE-Z @(Vec.x &d) @(Vec.y &d) @(Vec.z &d) free up)))
+(sig way (Fn [(Ref Bench) Float64 Float64 Float64] Bool))
+(defn way [w x y z] (pull! w 0.0 EYE-Y EYE-Z x y z false false))
+
+; A thing at x y z in a parent that stands at the origin, turned so many degrees.
+(sig thing (Fn [Float64 Float64 Float64 Float64] (Array Float64)))
+(defn thing [turned x y z]
+  (let [c (cos (radians turned)) s (sin (radians turned)) in (Xf.init (vec c 0.0 (- 0.0 s)) (vec 0.0 1.0 0.0) (vec s 0.0 c) (origin)) at (vec x y z) heart (placed &in &at)]
+    [c 0.0 (- 0.0 s)  0.0 1.0 0.0  s 0.0 c  0.0 0.0 0.0   1.0 0.0 0.0  0.0 1.0 0.0  0.0 0.0 1.0  x y z  @(Vec.x &heart) @(Vec.y &heart) @(Vec.z &heart)]))
+(sig pick! (Fn [(Ref Bench) (Ref (Array Float64))] Bool))
+(defn pick! [w rows] (choose! w (Array.unsafe-raw rows) (Array.length rows)))
+(sig both (Fn [(Array Float64) (Ref (Array Float64))] (Array Float64)))
+(defn both [a b] (let [out a] (do (foreach [x b] (set! out (Array.push-back out @x))) out)))
+; Where thing k is now, and one of its axes: 0, 1, 2; 3 is its place.
+(sig now-of (Fn [(Ref Bench) Int Int] Vec))
+(defn now-of [w k part] (vec-from (Pointer.add (Numbers.data (things-now w)) (+ (* 12 k) (* 3 part)))))
+(sig stands (Fn [(Ref Bench) Int Float64 Float64 Float64] Bool))
+(defn stands [w k x y z] (is-at &(now-of w k 3) x y z))
+
+; --- over the ground ---------------------------------------------------------
+
+(defn test-ground-goes-with-the-hand-and-lands-on-steps []
+  (with-bench w
+    (all (pick! w &(thing 0.0 1.1 0.0 0.0)) (= (take w 1.1 0.0 0.0) GROUND) (not (is-other w))
+         (drag w 4.0 0.0 -2.05 false false) (stands w 0 4.0 0.0 -2.0) (is-other w)
+         (drag w 4.1 0.0 -2.05 true false) (stands w 0 4.1 0.0 -2.05)
+         ; back where it was is no change
+         (drag w 1.1 0.0 0.0 true false) (not (is-other w)))))
+(defn test-ground-of-a-turned-parent []
+  (with-bench w
+    (all (pick! w &(thing 90.0 2.0 0.0 0.0)) (= (take w 0.0 0.0 -2.0) GROUND)
+         (drag w 3.0 0.0 -2.0 false false) (stands w 0 2.0 0.0 3.0))))
+(defn test-a-ray-without-an-answer-changes-nothing []
+  (with-bench w
+    (all (pick! w &(thing 0.0 1.0 0.0 0.0)) (= (take w 1.0 0.0 0.0) GROUND) (drag w 3.0 0.0 0.0 false false)
+         ; along the ground, up into the sky, and so flat that it meets the ground at the horizon
+         (not (way w 0.0 0.0 -1.0)) (not (way w 0.0 0.6 -0.8)) (not (way w 0.0 -0.001 -0.9999995)) (stands w 0 3.0 0.0 0.0))))
+(defn test-up-and-down []
+  (with-bench w
+    (all (pick! w &(thing 0.0 0.0 0.0 0.0)) (= (take w 0.0 0.0 0.0) GROUND)
+         (drag w 0.0 3.1 0.0 false true) (stands w 0 0.0 3.0 0.0)
+         ; over the ground again: at the height it has now
+         (drag w 2.0 3.0 0.0 false false) (stands w 0 2.0 3.0 0.0))))
+
+; --- along an axis -----------------------------------------------------------
+
+(defn test-axes []
+  (let [long (* 0.12 (sqrt 200.0))]
+    (with-bench w
+      (all (pick! w &(thing 0.0 0.0 0.0 0.0))
+           (= (take w (* 0.8 long) 0.0 0.0) AXIS) (= (held-index w) 0) (drag w (+ 3.05 (* 0.8 long)) 0.0 -1.0 false false) (near? @(Vec.z &(now-of w 0 3)) 0.0)
+           (= (take w (* 0.8 long) 0.0 0.0) AXIS) (drag w (+ 3.05 (* 0.8 long)) 0.0 0.0 false false) (stands w 0 3.0 0.0 0.0)
+           (drag w (+ 3.05 (* 0.8 long)) 0.0 0.0 true false) (stands w 0 3.05 0.0 0.0)
+           (= (take w 0.0 (* 0.8 long) 0.0) AXIS) (= (held-index w) 1) (drag w 0.0 (+ 2.0 (* 0.8 long)) 0.0 false false) (stands w 0 0.0 2.0 0.0)
+           ; a ray that runs along the axis, and one that leaves it behind
+           (not (pull! w 0.0 20.0 0.0 0.0 -1.0 0.0 false false)) (not (way w 0.0 0.0 1.0)) (stands w 0 0.0 2.0 0.0)))))
+(defn test-axis-z []
+  (let [p (Greep.create) state (Pointer.get p 0) w &state]
+    (do (look-from! w 10.0 10.0 0.0 0.12) (pick! w &(thing 0.0 0.0 0.0 0.1))
+        (let [ray (fn [z] (heading &(vec -10.0 -10.0 z))) a (ray 1.4) b (ray 3.4)
+              good (all (>= (grab! w 10.0 10.0 0.0 @(Vec.x &a) @(Vec.y &a) @(Vec.z &a) 0.015) 0) (= (held-kind w) AXIS) (= (held-index w) 2)
+                        (pull! w 10.0 10.0 0.0 @(Vec.x &b) @(Vec.y &b) @(Vec.z &b) false false) (stands w 0 0.0 0.0 2.0))]
+          (do (Greep.destroy p) good)))))
+
+; --- around ------------------------------------------------------------------
+
+(sig on-ring (Fn [Float64] Vec))
+(defn on-ring [degrees] (let [long (* 0.12 (sqrt 200.0))] (vec (* long (cos (radians degrees))) 0.0 (- 0.0 (* long (sin (radians degrees)))))))
+(sig turn-to (Fn [(Ref Bench) Float64 Bool] Bool))
+(defn turn-to [w degrees free] (let [q (on-ring degrees)] (drag w @(Vec.x &q) 0.0 @(Vec.z &q) free false)))
+(sig faces (Fn [(Ref Bench) Int Float64] Bool))
+(defn faces [w k degrees] (is-at &(now-of w k 0) (cos (radians degrees)) 0.0 (- 0.0 (sin (radians degrees)))))
+(defn test-turn []
+  (with-bench w
+    (let [q (on-ring 30.0)]
+      (all (do (set-mode! w TURNING) (pick! w &(thing 0.0 0.0 0.0 0.0))) (= (take w @(Vec.x &q) 0.0 @(Vec.z &q)) TURN) (= (held-index w) 1)
+           (turn-to w 64.0 false) (faces w 0 30.0) (turn-to w 64.0 true) (faces w 0 34.0)
+           ; on past half a turn, and all the way round
+           (do (turn-to w 150.0 false) (turn-to w 260.0 false) (faces w 0 225.0) ) (do (turn-to w 350.0 false) (turn-to w 30.0 false) (faces w 0 0.0))
+           ; the middle of the ring says nothing of an angle, and neither does the sky
+           (not (drag w 0.0 0.0 0.0 false false)) (not (way w 0.0 0.5 -0.8))))))
+(defn test-turn-in-a-turned-parent []
+  (with-bench w
+    (let [q (on-ring 0.0)]
+      (all (do (set-mode! w TURNING) (pick! w &(thing 40.0 0.0 0.0 0.0))) (= (take w @(Vec.x &q) 0.0 @(Vec.z &q)) TURN) (turn-to w 45.0 false) (faces w 0 45.0) (stands w 0 0.0 0.0 0.0)))))
+; Two of them go around the middle of the two.
+(defn test-turn-two []
+  (with-bench w
+    (let [q (on-ring 0.0)]
+      (all (do (set-mode! w TURNING) (pick! w &(both (thing 0.0 -1.0 0.0 0.0) &(thing 0.0 1.0 0.0 0.0)))) (= (take w @(Vec.x &q) 0.0 @(Vec.z &q)) TURN) (turn-to w 90.0 false)
+           (stands w 0 0.0 0.0 1.0) (stands w 1 0.0 0.0 -1.0) (faces w 0 90.0) (faces w 1 90.0)))))
+; Where the middle lies says nothing of how far it went.
+(defn test-turn-far-from-the-origin []
+  (with-bench w
+    (let [q (on-ring 30.0) to (on-ring 120.0)]
+      (all (do (set-mode! w TURNING) (pick! w &(thing 0.0 2.0 0.0 0.0))) (= (take w (+ 2.0 @(Vec.x &q)) 0.0 @(Vec.z &q)) TURN) (drag w (+ 2.0 @(Vec.x &to)) 0.0 @(Vec.z &to) false false)
+           (faces w 0 90.0) (stands w 0 2.0 0.0 0.0)))))
+
+; --- the size ----------------------------------------------------------------
+
+(defn test-scale []
+  (let [long (* 0.12 (sqrt 200.0))]
+    (with-bench w
+      (all (do (set-mode! w SCALING) (pick! w &(thing 0.0 0.0 0.0 0.0))) (= (take w (* 0.9 long) 0.0 0.0) SCALE) (= (held-index w) 0)
+           (drag w (* 1.83 long) 0.0 0.0 false false) (is-at &(now-of w 0 0) 2.0 0.0 0.0) (is-at &(now-of w 0 1) 0.0 1.0 0.0)
+           (drag w (* 1.83 long) 0.0 0.0 true false) (near? @(Vec.x &(now-of w 0 0)) (/ 1.83 0.9))
+           ; through itself: as small as it goes, never inside out
+           (drag w -3.0 0.0 0.0 false false) (is-at &(now-of w 0 0) 0.05 0.0 0.0)))))
+(defn test-even []
+  (with-bench w
+    (let [at (origin) c (corner w &at) long (* 0.12 (sqrt 200.0)) k (times &c (* 0.7 long)) far (times &c (* 1.4 long))]
+      (all (do (set-mode! w SCALING) (pick! w &(both (thing 0.0 0.0 0.0 0.0) &(thing 0.0 0.0 0.0 0.0)))) (= (take w @(Vec.x &k) @(Vec.y &k) @(Vec.z &k)) EVEN)
+           (drag w @(Vec.x &far) @(Vec.y &far) @(Vec.z &far) false false) (is-at &(now-of w 0 0) 2.0 0.0 0.0) (is-at &(now-of w 0 1) 0.0 2.0 0.0) (is-at &(now-of w 1 2) 0.0 0.0 2.0)
+           (stands w 1 0.0 0.0 0.0)))))
+; Two of them grow away from the middle of the two, also in a turned parent, and none of
+; their axes can be pulled on its own.
+(defn test-even-two []
+  (with-bench w
+    (let [at (origin) c (corner w &at) long (* 0.12 (sqrt 200.0)) k (times &c (* 0.7 long)) far (times &c (* 1.4 long))]
+      (all (do (set-mode! w SCALING) (pick! w &(both (thing 0.0 -3.0 0.0 0.0) &(thing 90.0 0.0 0.0 3.0)))) (= (lay-out! w) 1)
+           (= (take w @(Vec.x &k) @(Vec.y &k) @(Vec.z &k)) EVEN) (drag w @(Vec.x &far) @(Vec.y &far) @(Vec.z &far) false false)
+           (stands w 0 -6.0 0.0 0.0) (stands w 1 0.0 0.0 6.0) (is-at &(now-of w 0 0) 2.0 0.0 0.0) (is-at &(now-of w 1 1) 0.0 2.0 0.0)))))
+
+; --- many --------------------------------------------------------------------
+
+; Each keeps its place among the others, and the first one lands on the step.
+(defn test-many-go-together []
+  (with-bench w
+    (all (pick! w &(both (both (thing 0.0 -2.1 0.0 0.0) &(thing 90.0 0.0 0.0 2.0)) &(thing 0.0 0.1 0.0 1.0))) (= (Numbers.length (things-now w)) 36)
+         (let [at (pivot w)] (all (is-at &at 0.0 0.0 (/ 1.0 3.0)) (= (take w 0.0 0.0 @(Vec.z &at)) GROUND) (drag w 3.0 0.0 @(Vec.z &at) false false)))
+         (stands w 0 1.0 0.0 0.0) (stands w 1 0.0 0.0 5.1) (stands w 2 3.2 0.0 1.0))))
+(defn test-a-row-that-does-not-fit []
+  (with-bench w (let [rows [1.0 2.0]] (all (not (pick! w &rows)) (not (add-size! w (Array.unsafe-raw &rows) 2)) (not (set-line! w (Array.unsafe-raw &rows) 2 (Array.unsafe-raw &rows) 2))))))
+(defn test-nothing-in-hand []
+  (with-bench w (all (= (take w 0.0 0.0 0.0) -1) (not (drag w 1.0 0.0 0.0 false false)) (not (is-other w)) (= (Numbers.length (things-now w)) 0))))
+(defn test-dropped []
+  (with-bench w
+    (let [metres [-2.0 1.0] p (do (pick! w &(both (thing 0.0 1.0 2.0 0.0) &(thing 90.0 0.0 0.0 0.0))) (Numbers.data (raised-by w (Array.unsafe-raw &metres) 2))) a (vec-from (Pointer.add p 9)) b (vec-from (Pointer.add p 21))]
+      (all (is-at &a 1.0 0.0 0.0) (is-at &b 0.0 1.0 0.0)))))
+
+; --- a line ------------------------------------------------------------------
+
+(sig bend (Fn [(Ref Bench)] Bool))
+(defn bend [w]
+  (let [place [1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0 1.0 0.0] points [-4.0 0.0 0.0  0.0 0.0 0.0  4.0 0.0 -2.0]]
+    (and (pick! w &(thing 0.0 0.0 1.0 0.0)) (set-line! w (Array.unsafe-raw &place) 12 (Array.unsafe-raw &points) 9))))
+(sig line-at (Fn [(Ref Bench) Int] Vec))
+(defn line-at [w k] (vec-from (Pointer.add (Numbers.data (line-now w)) (* 3 k))))
+(defn test-points []
+  (with-bench w
+    (all (bend w) (= (take w -4.0 1.0 0.0) POINT) (= (held-index w) 0) (drag w -5.0 1.0 1.05 false false)
+         (is-at &(line-at w 0) -5.0 0.0 1.0) (is-at &(line-at w 1) 0.0 0.0 0.0) (= (Numbers.length (line-now w)) 9)
+         (drag w -5.0 3.0 1.0 false true) (is-at &(line-at w 0) -5.0 2.0 1.0)
+         ; the thing itself stays
+         (stands w 0 0.0 1.0 0.0) (do (let-go! w) (not (is-other w))) (is-at &(line-at w 0) -4.0 0.0 0.0))))
+(defn test-a-point-between-two []
+  (with-bench w
+    (all (bend w) (= (take w 2.0 1.0 -1.0) BETWEEN) (= (held-index w) 1) (is-other w) (= (Numbers.length (line-now w)) 12) (is-at &(line-at w 2) 2.0 0.0 -1.0)
+         (drag w 2.0 1.0 -3.0 false false) (is-at &(line-at w 2) 2.0 0.0 -3.0) (is-at &(line-at w 1) 0.0 0.0 0.0) (is-at &(line-at w 3) 4.0 0.0 -2.0))))
+
+; --- a number ----------------------------------------------------------------
+
+(sig with-radius (Fn [(Ref Bench)] Bool))
+(defn with-radius [w] (let [row [0.0 0.0 0.0  1.0 0.0 0.0  1.0  6.0 1.0 9.0 0.5]] (and (pick! w &(thing 0.0 0.0 0.0 0.0)) (add-size! w (Array.unsafe-raw &row) 11))))
+(defn test-number []
+  (with-bench w
+    (all (with-radius w) (= (take w 6.0 0.0 0.0) NUMBER) (not (is-other w))
+         (drag w 7.6 0.0 0.0 false false) (near? (number-now w) 7.5) (drag w 7.61 0.0 0.0 true false) (near? (number-now w) 7.6)
+         (drag w 30.0 0.0 0.0 false false) (near? (number-now w) 9.0) (drag w -3.0 0.0 0.0 false false) (near? (number-now w) 1.0)
+         (not (way w 0.0 0.0 1.0)) (near? (number-now w) 1.0) (stands w 0 0.0 0.0 0.0))))
+; Half of a width lies on each side, and what goes down has a way down.
+(defn test-width-and-depth []
+  (with-bench w
+    (let [wide [0.0 0.0 0.0  0.0 0.0 1.0  2.0  4.0 0.5 12.0 0.1] deep [0.0 0.0 0.0  0.0 -1.0 0.0  1.0  2.0 0.1 10.0 0.05]]
+      (all (pick! w &(thing 0.0 0.0 0.0 0.0)) (add-size! w (Array.unsafe-raw &wide) 11) (add-size! w (Array.unsafe-raw &deep) 11)
+           (= (take w 0.0 0.0 2.0) NUMBER) (= (held-index w) 0) (drag w 0.0 0.0 3.0 false false) (near? (number-now w) 6.0)
+           (= (take w 0.0 -2.0 0.0) NUMBER) (= (held-index w) 1) (drag w 0.0 -4.0 0.0 false false) (near? (number-now w) 4.0)))))
+
+; --- the brush ---------------------------------------------------------------
+
+(defn test-stroke-keeps-its-distance []
+  (with-bench w
+    (all (Penseel.paint! w 0.0 0.0 0.0 1.0) (not (Penseel.paint! w 0.3 0.0 0.0 1.0)) (Penseel.paint! w 0.5 0.0 0.0 1.0) (not (Penseel.paint! w 9.0 0.0 0.0 0.0)) (= (Penseel.length w) 2)
+         (do (Penseel.lift! w) (= (Penseel.length w) 0)))))
+(defn test-set-out []
+  (with-bench w
+    (do (for [k 0 20] (Penseel.paint! w (cast Float64 k) 2.0 0.0 3.0))
+        (let [l (Penseel.set-out w 1.5 360.0 0.2 7) n (/ (Numbers.length l) 5) good (> n 20) first (Pointer.get (Numbers.data l) 0)]
+          (do (for [a 0 n]
+                (let [p (Pointer.add (Numbers.data l) (* 5 a)) at (vec-from p)]
+                  (do (unless (all (near? @(Vec.y &at) 2.0) (<= (abs (Pointer.get p 3)) 180.0) (>= (Pointer.get p 4) 0.8) (<= (Pointer.get p 4) 1.2) (<= (abs @(Vec.z &at)) 3.0)) (set! good false))
+                      (for [b 0 a] (let [q (vec-from (Pointer.add (Numbers.data l) (* 5 b)))] (when (< (flat-far &at &q) 1.4999) (set! good false)))))))
+              ; the same chance gives the same, another gives something else
+              (all good (= n (/ (Numbers.length (Penseel.set-out w 1.5 360.0 0.2 7)) 5)) (near? first (Pointer.get (Numbers.data @(Bench.out w)) 0))
+                   (do (Penseel.set-out w 1.5 360.0 0.2 8) (not (near? first (Pointer.get (Numbers.data @(Bench.out w)) 0))))))))))

@@ -1,0 +1,605 @@
+; A toolkit for screens: panes, buttons, fields, lists and menus, and all that a pointer and
+; keys do with them. It knows nothing of what it is used for, and nothing of Godot.
+;
+; Who uses it draws the whole screen again when something changed, from its own state, and
+; gets back what somebody did:
+;
+;   (deftype App [ui Ui.Ui sound Bool])
+;   (defn draw! [app]
+;     (let [u (App.ui app)]
+;       (do (Ui.begin! u)
+;           (Ui.pane! u 20.0 20.0 240.0 60.0)
+;           (Ui.switch! u SOUND 0 0 32.0 38.0 @(App.sound app))
+;           (Ui.end! u))))
+;   (defn tick! [app time]
+;     (let [u (App.ui app)]
+;       (do (while (Ui.next! u)
+;             (let [e (Ui.did u)] (when (= @(Event.spot &e) SOUND) (App.set-sound! app (not @(App.sound app))))))
+;           (when (Ui.step! u time) (do (draw! app) (when (Ui.again? u) (draw! app)))))))
+;
+; A spot is a place for the pointer: `what`, `a` and `b` are numbers of the app that say which
+; one it is. Numbers below 0 are of the toolkit. All sizes are in units (see sheet.slarp).
+(include "looks.slarp")
+(include "typing.slarp")
+
+; What somebody did, to which spot. `x` and `y` say how much, `text` what stands there now.
+(deftype Event [what Int spot Int a Int b Int x Float64 y Float64 text (Array Byte)])
+
+(defmodule Ui
+  (use Basis Sheet)
+
+  ; What an event says.
+  (def DID 0)        ; pressed and let go, or Enter; x is 2 for a double click
+  (def MOVED 1)      ; a slider: x is where it is, 0 to 1. A handle: x and y are how far it is from where it was taken
+  (def LET-GO 2)     ; and that was the last of it
+  (def TYPED 3)      ; another letter: the text so far
+  (def DONE 4)       ; the text is ready
+  (def LEFT 5)       ; it is not: leave it as it was
+  (def PICKED 6)     ; choice x of the menu that belongs to this spot
+  (def COPY 7)       ; put the text on the clipboard
+  (def PASTE 8)      ; the clipboard is wanted: give it with `type!`
+
+  ; How a spot answers to a hand.
+  (def STILL 0) (def BUTTON 1) (def SLIDER 2) (def FIELD 3) (def HANDLE 4) (def BAR 5) (def CHOICE 6)
+  ; The spots of the toolkit itself.
+  (def NOTHING 0) (def PANE -1) (def SCROLL -2) (def OPTION -3) (def SAID -4) (def OWN-MENU -5)
+
+  ; `text` is what a field shows, `tip` a word of help, `area` what scrolls it, and `y` where it
+  ; would be if nothing was cut off.
+  (deftype Part [how Int lines Bool text (Array Byte) tip (Array Byte) area Int y Float64 h Float64])
+  (deftype Area [id Int x Float64 y Float64 w Float64 h Float64 tall Float64 at Float64 here Bool bar Bool])
+  (deftype Ui [
+    sheet Sheet.Sheet springs (Array Spring) parts (Array Part) areas (Array Area) area Int
+    wide Float64 high Float64 now Float64 dirty Bool moving Bool mac Bool
+    px Float64 py Float64 hot Int hot-a Int hot-b Int since Float64 told Bool
+    grab Int how Int grab-a Int grab-b Int grab-x Float64 grab-y Float64 grab-from Float64 grab-wide Float64
+    pressed Float64 press-x Float64 press-y Float64 twice Bool
+    focus Int focus-a Int focus-b Int ring Bool
+    typing (Array Typing) lined Bool shift Float64 type-x Float64 type-y Float64 type-room Float64
+    options (Array (Array Byte)) open Bool pick Int owner Int owner-a Int owner-b Int
+    from-x Float64 from-y Float64 from-w Float64 from-h Float64
+    said (Array Byte) bad Bool said-at Float64
+    events (Array Event)])
+  (defmacro of [u f] `@(%(Symbol.concat 'Ui. f) %u))
+  (defmacro of! [u f x] `(%(Symbol.concat 'Ui.set- f '!) %u %x))
+  (defmacro sheet [u] `(Ui.sheet %u))
+  (defmacro text [:rest parts] `(String.of %@parts))
+  (sig empty (Fn [Sheet.Sheet] Ui))
+  (defn empty [sheet]
+    (Ui.init sheet [] [] [] -1  1600.0 900.0 0.0 true false false  -1.0 -1.0 NOTHING 0 0 0.0 false
+      NOTHING STILL 0 0 0.0 0.0 0.0 0.0  -9.0 0.0 0.0 false  NOTHING 0 0 false  [] false 0.0 0.0 0.0 0.0
+      [] false 0 NOTHING 0 0 0.0 0.0 0.0 0.0  [] false 0.0  []))
+  (sig make (Fn [] Ui))
+  (defn make [] (empty (Sheet.make)))
+  ; For who holds it in raw memory: what owns nothing yet, and the end.
+  (sig blank (Fn [] Ui))
+  (defn blank [] (empty (Sheet.Sheet.init (Pointer.null) (Pointer.null) [] [] 1.0 0.0 0.0 1.0)))
+  (sig free! (Fn [(Ref Ui)] Unit))
+  (defn free! [u] (Sheet.free! (sheet u)))
+
+  (sig tell! (Fn [(Ref Ui) Int Int Int Int Float64 Float64 (Array Byte)] Unit))
+  (defn tell! [u what spot a b x y text] (do (Keep.add! (Ui.events u) (Event.init what spot a b x y text)) (of! u dirty true)))
+  ; Is there something that somebody did? Then `did` gives the first and takes it away.
+  (sig next! (Fn [(Ref Ui)] Bool))
+  (defn next! [u] (> (Array.length (Ui.events u)) 0))
+  (sig did (Fn [(Ref Ui)] Event))
+  (defn did [u]
+    (let [all (Keep.take! (Ui.events u)) first @(Array.nth &all 0)] (do (Keep.store! (Ui.events u) (Array.slice &all 1 (Array.length &all))) first)))
+
+  (sig hot? (Fn [(Ref Ui) Int Int Int] Bool))
+  (defn hot? [u what a b] (all (= (of u hot) what) (= (of u hot-a) a) (= (of u hot-b) b)))
+  (sig held? (Fn [(Ref Ui) Int Int Int] Bool))
+  (defn held? [u what a b] (all (= (of u grab) what) (= (of u grab-a) a) (= (of u grab-b) b)))
+  (sig focus? (Fn [(Ref Ui) Int Int Int] Bool))
+  (defn focus? [u what a b] (all (= (of u focus) what) (= (of u focus-a) a) (= (of u focus-b) b)))
+  (sig typing? (Fn [(Ref Ui)] Bool))
+  (defn typing? [u] (> (Array.length (Ui.typing u)) 0))
+  (defmacro now-typing [u] `(Array.nth (Ui.typing %u) 0))
+
+  ; --- motion ----------------------------------------------------------------
+
+  ; Numbers of an app of its own that move: `which` from 3 to 7 is free for it.
+  (sig hot (Fn [(Ref Ui) Int Int Int] Float64))
+  (defn hot [u what a b] (Motion.glow! (Ui.springs u) (Motion.key what a b 0) (and (hot? u what a b) (or (= (of u grab) NOTHING) (held? u what a b)))))
+  (sig held (Fn [(Ref Ui) Int Int Int] Float64))
+  (defn held [u what a b] (Motion.glow! (Ui.springs u) (Motion.key what a b 1) (held? u what a b)))
+  (sig on (Fn [(Ref Ui) Int Int Int Bool] Float64))
+  (defn on [u what a b yes] (Motion.to! (Ui.springs u) (Motion.key what a b 2) (if yes 1.0 0.0)))
+  (sig glides (Fn [(Ref Ui) Int Int Int Int Float64] Float64))
+  (defn glides [u what a b which to] (Motion.to! (Ui.springs u) (Motion.key what a b which) to))
+
+  ; --- spots -----------------------------------------------------------------
+
+  (sig place! (Fn [(Ref Ui) Int Bool (Ref (Array Byte)) Int Int Int Float64 Float64 Float64 Float64 Bool] Unit))
+  (defn place! [u how lines text what a b x y w h tab]
+    (let [n (Array.length (Sheet.spots (sheet u)))]
+      (do (spot! (sheet u) what a b x y w h tab)
+          (when (> (Array.length (Sheet.spots (sheet u))) n) (Keep.add! (Ui.parts u) (Part.init how lines @text [] (of u area) y h))))))
+  (sig button-spot! (Fn [(Ref Ui) Int Int Int Float64 Float64 Float64 Float64] Unit))
+  (defn button-spot! [u what a b x y w h] (place! u BUTTON false &(the (Array Byte) []) what a b x y w h true))
+  ; A word of help for the last spot. It comes when the pointer stays there.
+  (sig tip! (Fn [(Ref Ui) (Ptr Byte)] Unit))
+  (defn tip! [u words]
+    (let [n (Array.length (Ui.parts u))] (when (> n 0) (Keep.store! (Part.tip (Array.nth (Ui.parts u) (- n 1))) (String.from-cstr words)))))
+  (sig find (Fn [(Ref Ui) Int Int Int] Int))
+  (defn find [u what a b]
+    (let [k -1 spots (Sheet.spots (sheet u))]
+      (do (for [i 0 (Array.length spots)] (let [q (Array.nth spots i)] (when (all (= @(Spot.what q) what) (= @(Spot.a q) a) (= @(Spot.b q) b)) (set! k i)))) k)))
+  (sig under (Fn [(Ref Ui)] Int))
+  (defn under [u] (Sheet.at (sheet u) (of u px) (of u py)))
+
+  ; --- parts of a screen -----------------------------------------------------
+
+  ; A pane of glass that floats over the content.
+  (sig pane! (Fn [(Ref Ui) Float64 Float64 Float64 Float64] Unit))
+  (defn pane! [u x y w h] (do (Look.pane! (sheet u) x y w h) (place! u STILL false &(the (Array Byte) []) PANE 0 0 x y w h false)))
+
+  (sig button! (Fn [(Ref Ui) Int Int Int Float64 Float64 (Ptr Byte) Int] Float64))
+  (defn button! [u what a b x y word look]
+    (let [s (sheet u) words (String.from-cstr word) w (Look.button-wide s &words look) h Look.BUTTON-HIGH]
+      (do (Look.button! s x y w h &words look (hot u what a b) (held u what a b))
+          (button-spot! u what a b x y w h)
+          (Look.ring! s x y w h (* 0.5 h) (and (of u ring) (focus? u what a b)))
+          w)))
+  (sig sign! (Fn [(Ref Ui) Int Int Int Float64 Float64 Int Int] Float64))
+  (defn sign! [u what a b x y code colour]
+    (let [s (sheet u) h Look.BUTTON-HIGH]
+      (do (Look.sign-button! s x y h code colour (hot u what a b) (held u what a b))
+          (button-spot! u what a b x y h h)
+          (Look.ring! s x y h h (* 0.5 h) (and (of u ring) (focus? u what a b)))
+          h)))
+  (sig switch! (Fn [(Ref Ui) Int Int Int Float64 Float64 Bool] Float64))
+  (defn switch! [u what a b x y yes]
+    (do (Look.switch! (sheet u) x y (on u what a b yes) (hot u what a b) (held u what a b))
+        (button-spot! u what a b x y Look.SWITCH-WIDE Look.SWITCH-HIGH)
+        (Look.ring! (sheet u) x y Look.SWITCH-WIDE Look.SWITCH-HIGH 12.0 (and (of u ring) (focus? u what a b)))
+        Look.SWITCH-WIDE))
+  ; `value` from 0 to 1; it says MOVED for every step and LET-GO at the end.
+  (sig slider! (Fn [(Ref Ui) Int Int Int Float64 Float64 Float64 Float64] Unit))
+  (defn slider! [u what a b x y w value]
+    (let [h Look.BUTTON-HIGH]
+      (do (place! u SLIDER false &(text value) what a b x y w h true)
+          (Look.ring! (sheet u) x y w h (* 0.5 h) (and (of u ring) (focus? u what a b)))
+          (Look.slider! (sheet u) x y w h value (hot u what a b) (held u what a b)))))
+  ; A place that can be dragged. What it looks like is for the app.
+  (sig handle! (Fn [(Ref Ui) Int Int Int Float64 Float64 Float64 Float64] Unit))
+  (defn handle! [u what a b x y w h] (place! u HANDLE false &(the (Array Byte) []) what a b x y w h false))
+
+  ; One of several, next to each other: choice i is spot `what` with a = i. The drop glides
+  ; to the chosen one, and is long while it moves.
+  (sig one-of! (Fn [(Ref Ui) Int Float64 Float64 Float64 (Ref (Array (Array Byte))) Int] Unit))
+  (defn one-of! [u what x y w words chosen]
+    (let [s (sheet u) h Look.BUTTON-HIGH n (Array.length words) each (/ w (cast Float64 (Int.max n 1)))
+          left (+ x (* each (cast Float64 chosen))) k (fn [which] (Motion.key what 0 4095 which))]
+      (do (if (and (>= chosen 0) (< chosen n))
+            (Look.track! s x y w h (+ x (Motion.edge! (Ui.springs u) (k 3) (- left x) false)) (+ x (Motion.edge! (Ui.springs u) (k 4) (+ (- left x) each) true)))
+            (Look.track! s x y w h 0.0 0.0))
+          (for [i 0 n]
+            (let [at (+ x (* each (cast Float64 i))) word (Array.nth words i) font (if (= i chosen) Letters.BOLD Letters.TEXT)]
+              (do (unless (= i chosen) (Look.light! s (+ at 3.0) (+ y 3.0) (- each 6.0) (- h 6.0) (- (* 0.5 h) 3.0) (hot u what i 0) 0.0))
+                  (say! s (+ at (* 0.5 (- each (width s font Look.SIZE word)))) y h font Look.SIZE (if (= i chosen) Colour.INK Colour.SOFT) word)
+                  (button-spot! u what i 0 at y each h)
+                  (Look.ring! s at y each h (* 0.5 h) (and (of u ring) (focus? u what i 0)))))))))
+  ; The same with signs, for tools. Each is as wide as it is high; gives how wide all are.
+  (sig tools! (Fn [(Ref Ui) Int Float64 Float64 (Ref (Array Int)) Int] Float64))
+  (defn tools! [u what x y signs chosen]
+    (let [s (sheet u) h Look.BUTTON-HIGH step (+ h 4.0) left (* step (cast Float64 chosen)) k (fn [which] (Motion.key what 0 4095 which))]
+      (do (when (>= chosen 0)
+            (let [a (Motion.edge! (Ui.springs u) (k 3) left false) b (Motion.edge! (Ui.springs u) (k 4) (+ left h) true)]
+              (round! s (+ x a) y (- b a) h (* 0.5 h) Colour.HELD 1.0)))
+          (for [i 0 (Array.length signs)]
+            (do (sign! u what i 0 (+ x (* step (cast Float64 i))) y @(Array.nth signs i) (if (= i chosen) Colour.INK Colour.SOFT)) ()))
+          (- (* step (cast Float64 (Array.length signs))) 4.0))))
+
+  ; A line of a list: light under the pointer, and a drop under what is chosen.
+  (sig line! (Fn [(Ref Ui) Int Int Int Float64 Float64 Float64 Float64 Bool] Unit))
+  (defn line! [u what a b x y w h chosen]
+    (when (seen? (sheet u) y h)
+      (do (Look.chosen! (sheet u) x y w h (min Look.ROUND (* 0.5 h)) (if chosen 1.0 0.0))
+          (Look.light! (sheet u) x y w h (min Look.ROUND (* 0.5 h)) (hot u what a b) (held u what a b))
+          (button-spot! u what a b x y w h)
+          (Look.ring! (sheet u) (+ x 2.0) (+ y 2.0) (- w 4.0) (- h 4.0) 10.0 (and (of u ring) (focus? u what a b))))))
+  ; The head of a part that folds. Gives how high it is.
+  (sig section! (Fn [(Ref Ui) Int Int Int Float64 Float64 Float64 (Ref (Array Byte)) Bool] Float64))
+  (defn section! [u what a b x y w word open]
+    (let [s (sheet u) h Look.LINE-HIGH top (+ y 8.0)]
+      (do (Look.light! s x top w h (* 0.5 h) (hot u what a b) (held u what a b))
+          (Sheet.sign! s (+ x 6.0) top h Look.SIZE Colour.SOFT (if open Sign.OPEN Sign.SHUT))
+          (say! s (+ x 24.0) top h Letters.BOLD Look.SIZE Colour.INK word)
+          (button-spot! u what a b x top w h)
+          (Look.ring! s x top w h (* 0.5 h) (and (of u ring) (focus? u what a b)))
+          (+ h 12.0))))
+
+  ; --- fields ----------------------------------------------------------------
+
+  (sig blink? (Fn [(Ref Ui)] Bool))
+  (defn blink? [u] (= (mod (cast Int (* (of u now) 2.0)) 2) 0))
+  (sig caret! (Fn [(Ref Ui) Float64 Float64 Float64] Unit))
+  (defn caret! [u x y h] (when (blink? u) (round! (sheet u) x y 2.0 h 1.0 Colour.KOI 1.0)))
+  (sig typed-line! (Fn [(Ref Ui) Float64 Float64 Float64 Float64] Unit))
+  (defn typed-line! [u x y w h]
+    (let [s (sheet u) t @(now-typing u) words (Typing.text &t) n (Array.length words) font Letters.TEXT size Look.SIZE
+          caret (wide s font size words 0 @(Typing.caret &t)) shift (of u shift)
+          moved (cond (> (- caret shift) (- w 2.0)) (- caret (- w 2.0)) (< caret shift) caret shift)
+          left (max (- (wide s font size words 0 (Typing.first &t)) moved) 0.0) right (min (- (wide s font size words 0 (Typing.last &t)) moved) w)
+          from (Letters.gap-at (Sheet.widths s) font words 0 n (letters s size moved))
+          to (Letters.fits (Sheet.widths s) font words from n (letters s size w))]
+      (do (of! u shift moved) (of! u type-x x) (of! u type-y y) (of! u type-room w)
+          (when (> right left) (round! s (+ x left) (+ y 4.0) (- right left) (- h 8.0) 4.0 Colour.HELD 1.0))
+          (write! s (+ x (- (wide s font size words 0 from) moved)) y h font size Colour.INK words from to false)
+          (caret! u (+ x (- caret moved)) (+ y 5.0) (- h 10.0)))))
+  ; One line of text. `shown` is what stands there, `empty` what to say when that is nothing.
+  (sig field! (Fn [(Ref Ui) Int Int Int Float64 Float64 Float64 (Ref (Array Byte)) (Ptr Byte)] Unit))
+  (defn field! [u what a b x y w shown empty]
+    (let [s (sheet u) here (focus? u what a b) h Look.BUTTON-HIGH typed (and here (typing? u)) hint (String.from-cstr empty)]
+      (do (Look.slip! s x y w h here (hot u what a b))
+          (place! u FIELD false shown what a b x y w h true)
+          (when (if typed (= (Array.length (Typing.text (now-typing u))) 0) (= (Array.length shown) 0))
+            (do (say-in! s (+ x (if typed 15.0 12.0)) y (- w 24.0) h Letters.TEXT Look.SIZE Colour.SOFT &hint) ()))
+          (if typed (typed-line! u (+ x 12.0) y (- w 24.0) h)
+            (do (say-in! s (+ x 12.0) y (- w 24.0) h Letters.TEXT Look.SIZE Colour.INK shown) ())))))
+  ; More lines of text, at least `least`. It grows, and gives how high it is.
+  (sig page! (Fn [(Ref Ui) Int Int Int Float64 Float64 Float64 (Ref (Array Byte)) (Ptr Byte) Int] Float64))
+  (defn page! [u what a b x y w shown empty least]
+    (let [s (sheet u) here (focus? u what a b) typed (and here (typing? u)) words (if typed @(Typing.text (now-typing u)) @shown) seen &words
+          room (- w 24.0) line Look.TEXT-HIGH font Letters.TEXT size Look.SIZE lines (wrap s font size &words room 400)
+          h (+ 16.0 (* line (cast Float64 (Int.max least (Array.length &lines))))) left (+ x 12.0) top (+ y 8.0)]
+      (do (Look.slip! s x y w h here (hot u what a b))
+          (place! u FIELD true shown what a b x y w h true)
+          (when typed
+            (let [t (now-typing u) from (Typing.first t) to (Typing.last t) caret @(Typing.caret t)]
+              (do (of! u type-x left) (of! u type-y top) (of! u type-room room)
+                  (for [i 0 (Array.length &lines)]
+                    (let [l (Array.nth &lines i) a (Int.max from @(Letters.Span.from l)) b (Int.min to @(Letters.Span.to l)) ly (+ top (* line (cast Float64 i)))
+                          at (fn [k] (+ left (wide s font size seen @(Letters.Span.from l) k)))]
+                      (when (> b a) (round! s (at a) ly (- (at b) (at a)) line 4.0 Colour.HELD 1.0))))
+                  (let [i (Letters.line-of &lines caret) l (Array.nth &lines i)]
+                    (caret! u (+ left (wide s font size &words @(Letters.Span.from l) (Int.min caret @(Letters.Span.to l)))) (+ top (+ 2.0 (* line (cast Float64 i)))) (- line 4.0))))))
+          (if (= (Array.length &words) 0)
+            (say! s (+ left (if typed 3.0 0.0)) top line font size Colour.SOFT &(String.from-cstr empty))
+            (do (Look.lines! s left top room font size Colour.INK &words 400) ()))
+          h)))
+
+  ; --- what scrolls ----------------------------------------------------------
+
+  (sig area-of (Fn [(Ref Ui) Int] Int))
+  (defn area-of [u id] (let [k -1] (do (for [i 0 (Array.length (Ui.areas u))] (when (= @(Area.id (Array.nth (Ui.areas u) i)) id) (set! k i))) k)))
+  ; What stands between this and `end-area!` scrolls. Gives where its first line goes.
+  (sig begin-area! (Fn [(Ref Ui) Int Float64 Float64 Float64 Float64] Float64))
+  (defn begin-area! [u id x y w h]
+    (let [k (area-of u id) at (if (< k 0) 0.0 @(Area.at (Array.nth (Ui.areas u) k))) tall (if (< k 0) 0.0 @(Area.tall (Array.nth (Ui.areas u) k))) bar (if (< k 0) false @(Area.bar (Array.nth (Ui.areas u) k)))]
+      (do (when (>= k 0) (Keep.store! (Ui.areas u) (Array.filter (Ui.areas u) (fn [q] (/= @(Area.id q) id)))))
+          (Keep.add! (Ui.areas u) (Area.init id x y w h tall at true bar))      ; the last one lies on top
+          (clip! (sheet u) x y w h) (of! u area id)
+          (- y at))))
+  (sig scroll! (Fn [(Ref Ui) Int Float64] Unit))
+  (defn scroll! [u id to]
+    (let [k (area-of u id)]
+      (when (>= k 0)
+        (let [q (Array.nth (Ui.areas u) k) new (clamp to 0.0 (max 0.0 (- @(Area.tall q) @(Area.h q))))]
+          (when (/= new @(Area.at q)) (do (Area.set-at! q new) (of! u dirty true)))))))
+  ; How long all of it is, as far as that is known: a pane need not be higher than that.
+  (sig tall (Fn [(Ref Ui) Int] Float64))
+  (defn tall [u id] (let [k (area-of u id)] (if (< k 0) 0.0 @(Area.tall (Array.nth (Ui.areas u) k)))))
+  (sig end-area! (Fn [(Ref Ui) Int Float64] Unit))
+  (defn end-area! [u id tall]
+    (let [q (Array.nth (Ui.areas u) (area-of u id)) x @(Area.x q) y @(Area.y q) w @(Area.w q) h @(Area.h q)]
+      (do (unclip! (sheet u)) (of! u area -1) (when (/= tall @(Area.tall q)) (of! u dirty true)) (Area.set-tall! q tall) (scroll! u id @(Area.at q))
+          ; A pane that is on its way to another height does not show and hide its bar.
+          (unless (of u moving) (Area.set-bar! q (> tall (+ h 0.5))))
+          (when (and @(Area.bar q) (> tall (+ h 0.5)))
+            (do (Look.scroll-bar! (sheet u) (+ x w) y h tall @(Area.at q) (max (hot u SCROLL id 0) (held u SCROLL id 0)))
+                (place! u BAR false &(the (Array Byte) []) SCROLL id 0 (- (+ x w) 10.0) y 10.0 h false))))))
+
+  ; --- a list that grows out of what opened it -------------------------------
+
+  ; The spot must have been drawn. An empty text in between is a thin line. PICKED tells which.
+  (sig open-menu! (Fn [(Ref Ui) Int Int Int (Array (Array Byte)) Int] Unit))
+  (defn open-menu! [u what a b words at]
+    (let [k (find u what a b)]
+      (when (>= k 0)
+        (let [q (Array.nth (Sheet.spots (sheet u)) k)]
+          (do (finish! u true)
+              (Keep.store! (Ui.options u) words) (of! u open true) (of! u pick at) (of! u dirty true)
+              (of! u owner what) (of! u owner-a a) (of! u owner-b b)
+              (of! u from-x @(Spot.x q)) (of! u from-y @(Spot.y q)) (of! u from-w @(Spot.w q)) (of! u from-h @(Spot.h q)))))))
+  ; The same where the pointer is, for the other button of the mouse.
+  (sig open-menu-here! (Fn [(Ref Ui) Int Int Int (Array (Array Byte))] Unit))
+  (defn open-menu-here! [u what a b words]
+    (do (finish! u true)
+        (Keep.store! (Ui.options u) words) (of! u open true) (of! u pick -1) (of! u dirty true)
+        (of! u owner what) (of! u owner-a a) (of! u owner-b b)
+        (of! u from-x (of u px)) (of! u from-y (of u py)) (of! u from-w 0.0) (of! u from-h 0.0)))
+  (sig menu? (Fn [(Ref Ui) Int Int Int] Bool))
+  (defn menu? [u what a b] (all (of u open) (= (of u owner) what) (= (of u owner-a) a) (= (of u owner-b) b)))
+  (sig option-high (Fn [(Ref (Array Byte))] Float64))
+  (defn option-high [word] (if (= (Array.length word) 0) 11.0 28.0))
+  (sig menu-over! (Fn [(Ref Ui)] Unit))
+  (defn menu-over! [u]
+    (let [s (sheet u) there (Motion.from! (Ui.springs u) (Motion.key OWN-MENU 0 0 0) 0.0 (if (of u open) 1.0 0.0)) n (Array.length (Ui.options u))]
+      (when (and (> n 0) (or (of u open) (> there 0.02)))
+        (let [tall 0.0 room (max 150.0 (of u from-w)) fx (of u from-x) fy (of u from-y) fw (of u from-w) fh (of u from-h) pad Look.PAD]
+          (do (foreach [word (Ui.options u)] (do (set! tall (+ tall (option-high word))) (set! room (max room (+ 40.0 (width s Letters.TEXT Look.SIZE word))))))
+              (let [w (min room 420.0) below (- (of u high) (+ (+ fy fh) 24.0)) above (- fy 24.0) up (and (< below (+ tall (* 2.0 pad))) (> above below))
+                    h (min (+ tall (* 2.0 pad)) (max 60.0 (if up above below)))
+                    x (clamp fx 8.0 (max 8.0 (- (of u wide) (+ w 8.0)))) y (if up (- fy (+ h 12.0)) (+ (+ fy fh) 12.0))
+                    gy (Look.grown! s there fx fy fw fh x y w h up)]
+                (do (when (of u open) (place! u STILL false &(the (Array Byte) []) PANE 1 0 x y w h false))
+                    (Sheet.set-fade! s (smooth 0.6 1.0 there))
+                    (let [top (begin-area! u OWN-MENU x (+ y pad) w (- h (* 2.0 pad))) at (+ top (- gy y))]
+                      (do (for [i 0 n]
+                            (let [word (Array.nth (Ui.options u) i) high (option-high word)]
+                              (do (if (= (Array.length word) 0) (fill! s (+ x 16.0) (+ at 5.0) (- w 32.0) 1.0 Colour.INK 0.16)
+                                    (do (when (= i (of u pick)) (round! s (+ x pad) at (- w (* 2.0 pad)) high Look.ROUND Colour.HELD 0.85))
+                                        (say-in! s (+ x 20.0) at (- w 36.0) high Letters.TEXT Look.SIZE Colour.INK word)
+                                        (when (of u open) (place! u CHOICE false &(the (Array Byte) []) OPTION i 0 (+ x pad) at (- w (* 2.0 pad)) high false))))
+                                  (set! at (+ at high)))))
+                          (end-area! u OWN-MENU tall)))
+                    (Sheet.set-fade! s 1.0))))))))
+
+  ; Something to say, at the bottom of the screen; `bad` when it went wrong.
+  (sig say-it! (Fn [(Ref Ui) (Array Byte) Bool] Unit))
+  (defn say-it! [u words bad] (do (Keep.store! (Ui.said u) words) (of! u bad bad) (of! u said-at (of u now)) (of! u dirty true)))
+  (sig said-over! (Fn [(Ref Ui)] Unit))
+  (defn said-over! [u]
+    (let [s (sheet u) n (Array.length (Ui.said u)) fresh (and (> n 0) (< (- (of u now) (of u said-at)) (if (of u bad) 8.0 3.5)))
+          there (Motion.from! (Ui.springs u) (Motion.key SAID 0 0 0) 0.0 (if fresh 1.0 0.0))]
+      (when (and (> n 0) (> there 0.02))
+        (let [room (min 640.0 (- (of u wide) 80.0)) lines (wrap s Letters.TEXT Look.SIZE (Ui.said u) room 6) high (+ 20.0 (* Look.TEXT-HIGH (cast Float64 (Array.length &lines))))
+              one (= (Array.length &lines) 1) w (+ 48.0 (if one (width s Letters.TEXT Look.SIZE (Ui.said u)) room)) x (* 0.5 (- (of u wide) w)) y (- (of u high) (+ high (* 24.0 there)))]
+          (do (Look.above! s x y w high (min Look.PANE-ROUND (* 0.5 high)) (clamp there 0.0 1.0))
+              (Sheet.set-fade! s (clamp there 0.0 1.0))
+              (round! s (+ x 16.0) (+ y (- (* 0.5 high) 4.0)) 8.0 8.0 4.0 (if (of u bad) Colour.KOI Colour.LILY) 1.0)
+              (Look.lines! s (+ x 32.0) (+ y 10.0) (+ room 1.0) Letters.TEXT Look.SIZE Colour.INK (Ui.said u) 6)
+              (Sheet.set-fade! s 1.0)
+              (when fresh (button-spot! u SAID 0 0 x y w high)))))))
+  ; The word of help for what lies under the pointer.
+  (sig tip-over! (Fn [(Ref Ui)] Unit))
+  (defn tip-over! [u]
+    (let [s (sheet u) k (under u)]
+      (when (all (of u told) (not (of u open)) (= (of u grab) NOTHING) (>= k 0) (< k (Array.length (Ui.parts u))))
+        (let [words (Part.tip (Array.nth (Ui.parts u) k)) q (Array.nth (Sheet.spots s) k)]
+          (when (> (Array.length words) 0)
+            (let [w (+ 28.0 (width s Letters.TEXT Look.SMALL words)) h 28.0 x (clamp (+ @(Spot.x q) (* 0.5 (- @(Spot.w q) w))) 8.0 (max 8.0 (- (of u wide) (+ w 8.0))))
+                  low (+ (+ @(Spot.y q) @(Spot.h q)) 8.0) y (if (> (+ low (+ h 4.0)) (of u high)) (- @(Spot.y q) (+ h 8.0)) low)]
+              (do (Look.above! s x y w h (* 0.5 h) 1.0) (say! s (+ x 14.0) y h Letters.TEXT Look.SMALL Colour.INK words))))))))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  (sig begin! (Fn [(Ref Ui)] Unit))
+  (defn begin! [u]
+    (do (of! u dirty false) (Sheet.begin! (sheet u) @(Sheet.scale (sheet u))) (Keep.store! (Ui.parts u) []) (of! u area -1)
+        (Motion.begin! (Ui.springs u))
+        (for [i 0 (Array.length (Ui.areas u))] (Area.set-here! (Array.nth (Ui.areas u) i) false))))
+  (sig end! (Fn [(Ref Ui)] Unit))
+  (defn end! [u]
+    (do (said-over! u) (menu-over! u) (tip-over! u)
+        ; What was not drawn does not scroll, and what had the keys and is gone has them no more.
+        (Keep.store! (Ui.areas u) (Array.filter (Ui.areas u) (fn [q] @(Area.here q))))
+        (when (and (/= (of u focus) NOTHING) (< (find u (of u focus) (of u focus-a) (of u focus-b)) 0)) (do (Keep.store! (Ui.typing u) []) (of! u focus NOTHING)))
+        (look-under! u)))
+  ; Something that end! or a first drawing changed: draw it once more.
+  (sig again? (Fn [(Ref Ui)] Bool))
+  (defn again? [u] (of u dirty))
+  ; The time in seconds. True when there is something to draw.
+  (sig step! (Fn [(Ref Ui) Float64] Bool))
+  (defn step! [u time]
+    (let [old (blink? u) moving (Motion.step! (Ui.springs u) (- time (of u now)))]
+      (do (of! u now time)
+          (when (or moving (of u moving)) (of! u dirty true))              ; once more when it stands still
+          (of! u moving moving)
+          (when (and (typing? u) (/= old (blink? u))) (of! u dirty true))
+          (when (and (> (Array.length (Ui.said u)) 0) (> (- time (of u said-at)) (if (of u bad) 8.0 3.5))) (do (of! u dirty true) (when (> (- time (of u said-at)) 10.0) (Keep.store! (Ui.said u) []))))
+          (when (all (not (of u told)) (/= (of u hot) NOTHING) (> (- time (of u since)) 0.5)) (do (of! u told true) (of! u dirty true)))
+          (of u dirty))))
+  ; In pixels. The unit grows half as fast as the window: a larger one has larger letters
+  ; and more room.
+  (sig size! (Fn [(Ref Ui) Float64 Float64] Unit))
+  (defn size! [u w h]
+    (let [scale (clamp (+ 1.0 (* 0.5 (- (/ h 900.0) 1.0))) 1.0 3.0)]
+      (do (Sheet.set-scale! (sheet u) scale) (of! u wide (/ (max w 1.0) scale)) (of! u high (/ (max h 1.0) scale)) (of! u dirty true))))
+  (sig letters! (Fn [(Ref Ui) Int (Ptr Float64) Int] Bool))
+  (defn letters! [u font row n] (do (of! u dirty true) (Letters.tell! (Sheet.widths (sheet u)) font row n)))
+
+  ; --- typing ----------------------------------------------------------------
+
+  (sig focus! (Fn [(Ref Ui) Int Int Int] Unit))
+  (defn focus! [u what a b] (do (of! u focus what) (of! u focus-a a) (of! u focus-b b) (of! u dirty true)))
+  (sig type-on! (Fn [(Ref Ui) Typing] Unit))
+  (defn type-on! [u t] (do (Keep.store! (Ui.typing u) [t]) (of! u dirty true)))
+  ; Stops typing, and shuts the list. `keep`: what was typed counts.
+  (sig finish! (Fn [(Ref Ui) Bool] Unit))
+  (defn finish! [u keep]
+    (do (when (typing? u)
+          (let [words @(Typing.text (now-typing u))]
+            (do (Keep.store! (Ui.typing u) []) (of! u shift 0.0) (tell! u (if keep DONE LEFT) (of u focus) (of u focus-a) (of u focus-b) 0.0 0.0 words))))
+        (when (of u open) (do (of! u open false) (of! u dirty true)))))
+  ; Goes to a spot, as a press or Tab does. A field takes letters at once.
+  (sig go! (Fn [(Ref Ui) Int Int Int] Unit))
+  (defn go! [u what a b]
+    (let [k (find u what a b)]
+      (do (unless (focus? u what a b) (do (finish! u true) (focus! u what a b)))
+          (when (and (>= k 0) (not (typing? u)))
+            (let [p @(Array.nth (Ui.parts u) k)]
+              (when (= @(Part.how &p) FIELD)
+                (do (of! u lined @(Part.lines &p)) (of! u shift 0.0) (type-on! u (if @(Part.lines &p) (Typing.behind @(Part.text &p)) (Typing.on @(Part.text &p)))))))))))
+  (sig lines-now (Fn [(Ref Ui)] (Array Letters.Span)))
+  (defn lines-now [u] (wrap (sheet u) Letters.TEXT Look.SIZE (Typing.text (now-typing u)) (of u type-room) 400))
+  (sig gap-here (Fn [(Ref Ui)] Int))
+  (defn gap-here [u]
+    (let [s (sheet u) words (Typing.text (now-typing u)) x (- (of u px) (of u type-x)) widths (Sheet.widths s)]
+      (if (not (of u lined)) (Letters.gap-at widths Letters.TEXT words 0 (Array.length words) (letters s Look.SIZE (+ x (of u shift))))
+        (let [lines (lines-now u) i (Int.max 0 (Int.min (- (Array.length &lines) 1) (cast Int (Basis.floor (/ (- (of u py) (of u type-y)) Look.TEXT-HIGH))))) l (Array.nth &lines i)]
+          (Letters.gap-at widths Letters.TEXT words @(Letters.Span.from l) @(Letters.Span.to l) (letters s Look.SIZE x))))))
+  ; Text that somebody typed, or that was on the clipboard.
+  (sig type! (Fn [(Ref Ui) (Ptr Byte) Int] Bool))
+  (defn type! [u bytes n]
+    (if (not (typing? u)) false
+      (let [new (Letters.clean &(Array.append-raw (the (Array Byte) []) bytes (Int.min n 65536)) (of u lined) 65536)]
+        (if (= (Array.length &new) 0) false (do (type-on! u (Typing.put (now-typing u) &new)) (follow! u) true)))))
+  (sig follow! (Fn [(Ref Ui)] Unit))
+  (defn follow! [u] (tell! u TYPED (of u focus) (of u focus-a) (of u focus-b) 0.0 0.0 @(Typing.text (now-typing u))))
+
+  ; --- the pointer -----------------------------------------------------------
+
+  (sig look-under! (Fn [(Ref Ui)] Unit))
+  (defn look-under! [u]
+    (let [k (under u) q (if (< k 0) (Spot.init NOTHING 0 0 0.0 0.0 0.0 0.0 false) @(Array.nth (Sheet.spots (sheet u)) k))]
+      (unless (hot? u @(Spot.what &q) @(Spot.a &q) @(Spot.b &q))
+        (do (of! u hot @(Spot.what &q)) (of! u hot-a @(Spot.a &q)) (of! u hot-b @(Spot.b &q)) (of! u since (of u now)) (of! u told false) (of! u dirty true)
+            (when (= (of u hot) OPTION) (of! u pick (of u hot-a)))))))
+  (sig pointer! (Fn [(Ref Ui) Float64 Float64] Unit))
+  (defn pointer! [u x y] (let [k @(Sheet.scale (sheet u))] (do (of! u px (/ x k)) (of! u py (/ y k)))))
+  ; Is the pointer on something of this screen, or does that hold it? Else it is on the content.
+  (sig on-it (Fn [(Ref Ui)] Bool))
+  (defn on-it [u] (or (/= (of u grab) NOTHING) (>= (under u) 0)))
+  (sig slide! (Fn [(Ref Ui) Int] Unit))
+  (defn slide! [u what]
+    (tell! u what (of u grab) (of u grab-a) (of u grab-b) (clamp (/ (- (of u px) (+ (of u grab-from) 8.0)) (max 1.0 (- (of u grab-wide) 16.0))) 0.0 1.0) 0.0 []))
+  (sig carry! (Fn [(Ref Ui) Int] Unit))
+  (defn carry! [u what] (tell! u what (of u grab) (of u grab-a) (of u grab-b) (- (of u px) (of u grab-x)) (- (of u py) (of u grab-y)) []))
+  (sig point! (Fn [(Ref Ui) Float64 Float64] Unit))
+  (defn point! [u x y]
+    (do (pointer! u x y)
+        (let [how (of u how)]
+          (cond (= (of u grab) NOTHING) (look-under! u)
+                (= how SLIDER) (slide! u MOVED)
+                (= how HANDLE) (carry! u MOVED)
+                (= how FIELD) (when (typing? u) (type-on! u (Typing.to (now-typing u) (gap-here u) true)))
+                (= how BAR)
+                (let [k (area-of u (of u grab-a))]
+                  (when (>= k 0)
+                    (let [q (Array.nth (Ui.areas u) k) h @(Area.h q) tall @(Area.tall q)]
+                      (scroll! u (of u grab-a) (+ (of u grab-from) (* (- (of u py) (of u grab-y)) (/ (- tall h) (max 1.0 (- h (Look.long-bar h tall))))))))))
+                (look-under! u)))))
+  ; `mods`: 1 shift. False when the press is for the content.
+  (sig press! (Fn [(Ref Ui) Float64 Float64 Int] Bool))
+  (defn press! [u x y mods]
+    (do (pointer! u x y) (look-under! u)
+        (let [k (under u) q (if (< k 0) (Spot.init NOTHING 0 0 0.0 0.0 0.0 0.0 false) @(Array.nth (Sheet.spots (sheet u)) k)) what @(Spot.what &q) a @(Spot.a &q) b @(Spot.b &q)
+              how (if (< k 0) STILL @(Part.how (Array.nth (Ui.parts u) k)))
+              twice (all (< (- (of u now) (of u pressed)) 0.4) (< (abs (- (of u px) (of u press-x))) 4.0) (< (abs (- (of u py) (of u press-y))) 4.0))]
+          (do (of! u pressed (if twice -9.0 (of u now))) (of! u press-x (of u px)) (of! u press-y (of u py)) (of! u twice twice)
+              (of! u ring false) (of! u told false) (of! u since 1.0e18) (of! u dirty true)     ; no help for what was just pressed
+              (if (all (of u open) (/= how CHOICE) (/= how BAR) (not (and (= what PANE) (= a 1))))
+                (do (of! u open false) (/= what NOTHING))                       ; beside an open list it shuts, and that is all
+                (do (unless (= what NOTHING) (do (of! u grab what) (of! u how how) (of! u grab-a a) (of! u grab-b b) (of! u grab-x (of u px)) (of! u grab-y (of u py)) (of! u grab-from @(Spot.x &q)) (of! u grab-wide @(Spot.w &q))))
+                    (cond (= how FIELD)
+                          (let [here (and (focus? u what a b) (typing? u))]
+                            (do (go! u what a b) (of! u type-x (+ @(Spot.x &q) 12.0)) (unless here (do (of! u type-y (+ @(Part.y (Array.nth (Ui.parts u) k)) 8.0)) (of! u type-room (- @(Spot.w &q) 24.0))))
+                                (type-on! u (if twice (Typing.word-at (now-typing u) (gap-here u)) (Typing.to (now-typing u) (gap-here u) (and here (= (bit-and mods 1) 1)))))))
+                          (= how SLIDER) (do (go! u what a b) (slide! u MOVED))
+                          (= how BAR) (let [i (area-of u a)] (of! u grab-from (if (< i 0) 0.0 @(Area.at (Array.nth (Ui.areas u) i)))))
+                          (= how CHOICE) ()
+                          (or (= how BUTTON) (= how HANDLE)) (go! u what a b)
+                          (unless (and (= what PANE) (= a 1)) (do (finish! u true) (focus! u NOTHING 0 0))))
+                    (/= what NOTHING)))))))
+  (sig release! (Fn [(Ref Ui) Float64 Float64] Unit))
+  (defn release! [u x y]
+    (do (pointer! u x y)
+        (let [what (of u grab) how (of u how) a (of u grab-a) b (of u grab-b)]
+          (do (cond (= what NOTHING) ()
+                    (= how SLIDER) (slide! u LET-GO)
+                    (= how HANDLE) (carry! u LET-GO)
+                    (let [k (under u)]
+                      (when (and (>= k 0) (let [q (Array.nth (Sheet.spots (sheet u)) k)] (all (= @(Spot.what q) what) (= @(Spot.a q) a) (= @(Spot.b q) b))))
+                        (cond (= how CHOICE) (take! u a) (= how BUTTON) (does! u what a b (if (of u twice) 2.0 1.0)) ()))))
+              (of! u grab NOTHING) (of! u dirty true) (look-under! u)))))
+  (sig does! (Fn [(Ref Ui) Int Int Int Float64] Unit))
+  (defn does! [u what a b times] (if (= what SAID) (do (Keep.store! (Ui.said u) []) (of! u dirty true)) (tell! u DID what a b times 0.0 [])))
+  ; Choice i of the open list.
+  (sig take! (Fn [(Ref Ui) Int] Unit))
+  (defn take! [u i]
+    (do (of! u open false) (of! u dirty true)
+        (when (all (>= i 0) (< i (Array.length (Ui.options u))) (> (Array.length (Array.nth (Ui.options u) i)) 0))
+          (tell! u PICKED (of u owner) (of u owner-a) (of u owner-b) (cast Float64 i) 0.0 @(Array.nth (Ui.options u) i)))))
+  ; `steps`: down is more than 0. False when the pointer is on the content.
+  (sig wheel! (Fn [(Ref Ui) Float64 Float64 Float64] Bool))
+  (defn wheel! [u x y steps]
+    (do (pointer! u x y)
+        (let [found -1000 at 0.0]
+          (do (foreach [q (Ui.areas u)]
+                (when (all (>= (of u px) @(Area.x q)) (>= (of u py) @(Area.y q)) (< (of u px) (+ @(Area.x q) @(Area.w q))) (< (of u py) (+ @(Area.y q) @(Area.h q))))
+                  (do (set! found @(Area.id q)) (set! at @(Area.at q)))))
+              (when (/= found -1000) (scroll! u found (+ at (* steps 72.0))))
+              (>= (under u) 0)))))
+
+  ; --- the keys --------------------------------------------------------------
+
+  ; The shell asks for these names, and gives a key by its place in the list.
+  (defmacro keys [:rest names] `(do %@(Colour.numbered names 0) (sig key-names (Fn [] (Ptr Byte))) (defn key-names [] %(str names))))
+  (keys LEFT-KEY RIGHT-KEY UP DOWN HOME END TAB ENTER ESCAPE BACKSPACE DELETE PAGE_UP PAGE_DOWN SPACE A C V X)
+  ; Modifiers: 1 shift, 2 what begins a command (Cmd on a Mac, else Ctrl), 4 what makes it
+  ; a word (Alt on a Mac, else Ctrl).
+  (sig line-step! (Fn [(Ref Ui) Int Bool] Unit))
+  (defn line-step! [u way keep]
+    (let [t @(now-typing u) words (Typing.text &t) s (sheet u) lines (lines-now u) i (Letters.line-of &lines @(Typing.caret &t)) to (+ i way)
+          at (cond (< to 0) 0 (>= to (Array.length &lines)) (Array.length words)
+                   (Letters.gap-at (Sheet.widths s) Letters.TEXT words @(Letters.Span.from (Array.nth &lines to)) @(Letters.Span.to (Array.nth &lines to))
+                     (Letters.width (Sheet.widths s) Letters.TEXT words @(Letters.Span.from (Array.nth &lines i)) @(Typing.caret &t))))]
+      (type-on! u (Typing.to &t at keep))))
+  (sig line-end (Fn [(Ref Ui) Bool] Int))
+  (defn line-end [u last]
+    (let [t (now-typing u) n (Array.length (Typing.text t))]
+      (if (not (of u lined)) (if last n 0)
+        (let [lines (lines-now u) l (Array.nth &lines (Letters.line-of &lines @(Typing.caret t)))] (if last @(Letters.Span.to l) @(Letters.Span.from l))))))
+  (sig text-key! (Fn [(Ref Ui) Int Bool Bool Bool] Bool))
+  (defn text-key! [u key shift command word]
+    (let [t @(now-typing u) n (Array.length (Typing.text &t)) seen &t copy (fn [] (when (/= (Typing.first seen) (Typing.last seen)) (tell! u COPY (of u focus) (of u focus-a) (of u focus-b) 0.0 0.0 (Typing.selected seen))))]
+      (cond (or (= key LEFT-KEY) (= key RIGHT-KEY))
+            (let [way (if (= key LEFT-KEY) -1 1)] (do (type-on! u (if command (Typing.to &t (line-end u (> way 0)) shift) (Typing.step &t way word shift))) true))
+            (or (= key UP) (= key DOWN)) (do (if (of u lined) (line-step! u (if (= key UP) -1 1) shift) (type-on! u (Typing.to &t (if (= key UP) 0 n) shift))) true)
+            (or (= key HOME) (= key END)) (do (type-on! u (Typing.to &t (line-end u (= key END)) shift)) true)
+            (or (= key BACKSPACE) (= key DELETE)) (do (type-on! u (Typing.erase &t (if (= key BACKSPACE) -1 1) word)) (follow! u) true)
+            (and command (= key A)) (do (type-on! u (Typing.init @(Typing.text &t) n 0)) true)
+            (and command (= key C)) (do (copy) true)
+            (and command (= key X)) (do (copy) (when (/= (Typing.first &t) (Typing.last &t)) (do (type-on! u (Typing.put &t &(the (Array Byte) []))) (follow! u))) true)
+            (and command (= key V)) (do (tell! u PASTE (of u focus) (of u focus-a) (of u focus-b) 0.0 0.0 []) true)
+            (all (of u lined) shift (= key ENTER)) (do (type-on! u (Typing.put &t &[\newline])) (follow! u) true)
+            false)))
+  ; To the next spot where Tab stops, or the one before, around. What scrolled away comes into sight.
+  (sig tab! (Fn [(Ref Ui) Int] Unit))
+  (defn tab! [u way]
+    (let [spots (Sheet.spots (sheet u)) n (Array.length spots) here (find u (of u focus) (of u focus-a) (of u focus-b)) i (if (and (< here 0) (< way 0)) 0 here) tries 0 found -1]
+      (do (finish! u true)
+          (while (and (< tries n) (< found 0))
+            (do (set! i (Int.wrap (+ i way) n)) (set! tries (+ tries 1)) (when @(Spot.tab (Array.nth spots i)) (set! found i))))
+          (when (>= found 0)
+            (let [q @(Array.nth spots found) p @(Array.nth (Ui.parts u) found) k (area-of u @(Part.area &p))]
+              (do (go! u @(Spot.what &q) @(Spot.a &q) @(Spot.b &q)) (of! u ring true)
+                  (when (>= k 0)
+                    (let [r (Array.nth (Ui.areas u) k) low (- (+ @(Part.y &p) @(Part.h &p)) (+ @(Area.y r) @(Area.h r))) high (- @(Area.y r) @(Part.y &p))]
+                      (cond (> high 0.0) (scroll! u @(Part.area &p) (- @(Area.at r) (+ high 6.0))) (> low 0.0) (scroll! u @(Part.area &p) (+ @(Area.at r) (+ low 6.0))) ())))))))))
+  (sig pick! (Fn [(Ref Ui) Int] Unit))
+  (defn pick! [u way]
+    (let [n (Array.length (Ui.options u)) i (of u pick) tries 0 going true]
+      (do (when (and (< i 0) (< way 0)) (set! i 0))
+          (while (and going (< tries n))
+            (do (set! i (Int.wrap (+ i way) n)) (set! tries (+ tries 1)) (when (> (Array.length (Array.nth (Ui.options u) i)) 0) (set! going false))))
+          (of! u pick i) (of! u dirty true)
+          (let [y 0.0 k (area-of u OWN-MENU)]
+            (do (for [j 0 i] (set! y (+ y (option-high (Array.nth (Ui.options u) j)))))
+                (when (>= k 0)
+                  (let [q (Array.nth (Ui.areas u) k)]
+                    (cond (< y @(Area.at q)) (scroll! u OWN-MENU y) (> (+ y 28.0) (+ @(Area.at q) @(Area.h q))) (scroll! u OWN-MENU (- (+ y 28.0) @(Area.h q))) ()))))))))
+  ; False when the key means nothing here, so that the app may have it.
+  (sig key! (Fn [(Ref Ui) Int Int] Bool))
+  (defn key! [u key mods]
+    (let [shift (= (bit-and mods 1) 1) command (= (bit-and mods 2) 2) word (= (bit-and mods 4) 4) what (of u focus) a (of u focus-a) b (of u focus-b)
+          k (find u what a b) how (if (or (< k 0) (= what NOTHING)) STILL @(Part.how (Array.nth (Ui.parts u) k)))]
+      (do (of! u told false) (of! u dirty true)
+          (cond (of u open)
+                (cond (= key ESCAPE) (do (of! u open false) true) (= key ENTER) (do (take! u (of u pick)) true)
+                      (or (= key UP) (= key DOWN)) (do (pick! u (if (= key UP) -1 1)) true) (= key TAB) (do (of! u open false) true) false)
+                (= key TAB) (do (tab! u (if shift -1 1)) true)
+                (= key ESCAPE)
+                (cond (typing? u) (do (finish! u false) (focus! u NOTHING 0 0) true) (/= what NOTHING) (do (focus! u NOTHING 0 0) true) false)
+                (and (typing? u) (and (= key ENTER) (not shift))) (do (finish! u true) (of! u ring true) true)
+                (typing? u) (text-key! u key shift command word)
+                (= what NOTHING) false
+                (and (= how SLIDER) (or (= key LEFT-KEY) (= key RIGHT-KEY)))
+                (let [old (match (String.to-float (Part.text (Array.nth (Ui.parts u) k))) (Maybe.Just x) x (Maybe.Nothing) 0.0) new (clamp (+ old (* (if (= key LEFT-KEY) -1.0 1.0) (if shift 0.1 0.02))) 0.0 1.0)]
+                  (do (tell! u MOVED what a b new 0.0 []) (tell! u LET-GO what a b new 0.0 []) true))
+                (and (= how BUTTON) (or (= key ENTER) (= key SPACE))) (do (does! u what a b 1.0) true)
+                (and (= how FIELD) (= key ENTER)) (do (go! u what a b) true)
+                false)))))

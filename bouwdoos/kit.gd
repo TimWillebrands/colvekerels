@@ -9,8 +9,19 @@ extends RefCounted
 
 const MARK := &"bouwsel"
 
+## On while somebody works on the level in the workshop (docs/werkplaats.md). The module
+## there switches it on before the level comes and off when it goes.
+static var workshop := false
+
+
 static var _unit_box: BoxMesh
 static var _materials: Dictionary = {}
+
+
+## Whether somebody is making the level now, in Godot's editor or in the workshop: then a
+## piece follows every change around it, and shows what a player does not get to see.
+static func is_edited() -> bool:
+	return workshop or Engine.is_editor_hint()
 
 
 static func material(color: Color, glow: bool) -> StandardMaterial3D:

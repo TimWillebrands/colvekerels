@@ -10,6 +10,7 @@ extends Marker3D
 ## Modules find it with arena.markers("oefenpop"). In the editor it shows as
 ## a pale figure with its kind above it.
 
+const Kit = preload("res://bouwdoos/kit.gd")
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 
 const GROUP := &"oefenpop"
@@ -58,7 +59,7 @@ func board_position() -> Vector3:
 
 ## A pale figure and a label, in the editor only.
 func _refresh() -> void:
-	if not Engine.is_editor_hint() or not is_inside_tree():
+	if not Kit.is_edited() or not is_inside_tree():
 		return
 	for child in get_children(true):
 		if child.has_meta(PREVIEW_MARK):

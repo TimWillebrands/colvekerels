@@ -22,12 +22,19 @@ enum Phase { CLOSED, OPENING, ENTERING, OPEN }
 
 const APP_ID_SETTING := "steam/initialization/app_data/app_id"
 const HOST_KEY := "colvekerels_waard"
+## What an editor says of itself: that it is one, who keeps it, and the key that its host
+## wants to see. Who knows the number of the lobby can read them, and that is the invitation.
+const SORT_KEY := "colvekerels_soort"
+const NAME_KEY := "colvekerels_naam"
+const ENTRY_KEY := "colvekerels_sleutel"
+const EDITOR := "editor"
 const ANSWER_SECONDS := 15.0
 const CODE_DIGITS_AT_LEAST := 17
 # Steam's own numbers. The class Steam is missing where the addon has no
 # library, and a script that names it would not compile there.
 const INIT_OK := 0
 const RESULT_OK := 1
+const LOBBY_PRIVATE := 0
 const LOBBY_FRIENDS_ONLY := 1
 const ENTER_OK := 1
 const ENTER_FULL := 4
@@ -40,6 +47,7 @@ var _running := false
 var _phase := Phase.CLOSED
 var _lobby := 0
 var _waited := 0.0
+var _as_editor := false
 
 
 ## The code a player can type is the number of the lobby.
@@ -74,10 +82,12 @@ func start() -> bool:
 	return true
 
 
-func open(max_players: int) -> void:
+## An editor is not shown to friends: only who is invited finds it.
+func open(max_players: int, as_editor := false) -> void:
 	leave()
+	_as_editor = as_editor
 	_ask(Phase.OPENING)
-	steam.createLobby(LOBBY_FRIENDS_ONLY, max_players)
+	steam.createLobby(LOBBY_PRIVATE if as_editor else LOBBY_FRIENDS_ONLY, max_players)
 
 
 func enter(lobby_id: int) -> void:
@@ -102,8 +112,32 @@ func lobby_id() -> int:
 	return _lobby
 
 
+## In a room: the Steam id of its host, or 0.
+func host_id() -> int:
+	return str(steam.getLobbyData(_lobby, HOST_KEY)).to_int() if is_open() else 0
+
+
 func code() -> String:
 	return str(_lobby) if is_open() else ""
+
+
+## In a room: is it an editor?
+func is_editor() -> bool:
+	return is_open() and str(steam.getLobbyData(_lobby, SORT_KEY)) == EDITOR
+
+
+func host_name() -> String:
+	return str(steam.getLobbyData(_lobby, NAME_KEY)) if is_open() else ""
+
+
+func entry_key() -> String:
+	return str(steam.getLobbyData(_lobby, ENTRY_KEY)) if is_open() else ""
+
+
+## Host of an editor: what who enters has to show.
+func tell_key(key: String) -> void:
+	if is_open():
+		steam.setLobbyData(_lobby, ENTRY_KEY, key)
 
 
 ## Opens Steam's own list of friends, where the overlay works.
@@ -156,6 +190,9 @@ func _on_lobby_created(result: int, lobby: int) -> void:
 	_lobby = lobby
 	_phase = Phase.OPEN
 	steam.setLobbyData(lobby, HOST_KEY, str(steam.getSteamID()))
+	if _as_editor:
+		steam.setLobbyData(lobby, SORT_KEY, EDITOR)
+		steam.setLobbyData(lobby, NAME_KEY, str(steam.getPersonaName()))
 	opened.emit()
 
 
@@ -170,7 +207,7 @@ func _on_lobby_joined(lobby: int, _permissions: int, _locked: bool, response: in
 		return
 	_phase = Phase.OPEN
 	# Not getLobbyOwner(): when the host leaves, Steam makes a guest the owner.
-	var host := str(steam.getLobbyData(lobby, HOST_KEY)).to_int()
+	var host := host_id()
 	if host == 0:
 		_give_up("not our room")
 		return

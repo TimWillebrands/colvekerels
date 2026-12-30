@@ -1,0 +1,162 @@
+; The sheet that a frame is drawn on: rows of numbers with one block of text, and beside
+; it the spots, which say what lies where under the pointer. Everything here is in units;
+; a unit is a pixel in a window of 900 high, and more in a higher one. Out go pixels.
+(include "letters.slarp")
+(include "colours.slarp")
+
+(defmodule Sheet
+  (use Basis Letters)
+
+  ; What a row draws. x, y, w and h are its box; `colour` and `second` are numbers in the
+  ; palette, `alpha` counts for `colour`.
+  (def FILL 0)       ; the box
+  (def BOX 1)        ; the box, with a border of `second`, `size` thick
+  (def LINE 2)       ; from x, y, and w and h further, `size` thick
+  (def TEXT-ROW 3)   ; bytes [from, to) of the block, x is its left side and y its base line
+  (def CLIP 4)       ; only inside the box, until UNCLIP
+  (def UNCLIP 5)
+  (def HOLE 6)       ; a frame of `colour` around the box, `size` thick
+  (def DOT 7)        ; a circle in the box
+  (def WAVES 8)      ; the scales of the water in the box, as lines
+  (def PICTURE 9)    ; a small picture: bytes [from, to) say which. Without it the letter `second` stands there
+  ; Glass: what lies behind it shows through, frosted, and bends at the edge. `colour` is its
+  ; tint and `alpha` how strong that is, `size` how wide the edge is that bends, `second` how much
+  ; of it there is in percent, for what is still coming up. `font` 1: it lies over other
+  ; glass, so that has to show through as well. That costs one more copy of the picture.
+  (def GLASS 10)
+  (def DROP 11)      ; a second box for the GLASS right before it; they melt together over `size` pixels
+  ; For a FILL, a BOX, a HOLE, a GLASS and a DROP `from` is how round the corners are, and `to` how far the
+  ; shadow of it goes, both in pixels.
+  (defrow Row what x y w h colour second font size alpha from to)
+  (sig kinds (Fn [] (Ptr Byte)))
+  (defn kinds [] "(FILL BOX LINE TEXT CLIP UNCLIP HOLE DOT WAVES PICTURE GLASS DROP)")
+
+  ; A place that the pointer or Tab can find: `what` it is, with two numbers of its own.
+  ; Its box is what of it can be seen. `tab`: Tab stops here.
+  (deftype Spot [what Int a Int b Int x Float64 y Float64 w Float64 h Float64 tab Bool])
+
+  (deftype Sheet [
+    rows (Ptr Numbers.List) block (Ptr Bytes.List) widths (Array Float64) spots (Array Spot)
+    scale Float64 top Float64 bottom Float64       ; what the clip leaves
+    fade Float64])                                 ; what is drawn now is this much there: 0 to 1
+  (defmacro of [s f] `@(%(Symbol.concat 'Sheet. f) %s))
+  (defn make [] (Sheet.init (Numbers.make 8192) (Bytes.make 8192) (Letters.none) [] 1.0 -1000000.0 1000000.0 1.0))
+  (sig free! (Fn [(Ref Sheet)] Unit))
+  (defn free! [s] (do (Numbers.free (of s rows)) (Bytes.free (of s block))))
+  (sig begin! (Fn [(Ref Sheet) Float64] Unit))
+  (defn begin! [s scale]
+    (do (Numbers.clear! (of s rows)) (Bytes.clear! (of s block)) (Keep.store! (Sheet.spots s) [])
+        (Sheet.set-scale! s scale) (Sheet.set-fade! s 1.0) (Sheet.set-top! s -1000000.0) (Sheet.set-bottom! s 1000000.0)))
+
+  (sig pixel (Fn [(Ref Sheet) Float64] Float64))
+  (defn pixel [s x] (cast Float64 (rounded (* x (of s scale)))))
+  ; Edges fall on whole pixels, so what touches in units touches on the screen.
+  (sig row! (Fn [(Ref Sheet) Int Float64 Float64 Float64 Float64 Int Int Int Float64 Float64 Int Int] Unit))
+  (defn row! [s what x y w h colour second font size alpha from to]
+    (let [n (fn [i] (cast Float64 i)) left (pixel s x) top (pixel s y) l (of s rows)]
+      (Row.tell! l &(Row.init (n what) left top (- (pixel s (+ x w)) left) (- (pixel s (+ y h)) top) (n colour) (n second) (n font) size (* alpha (if (or (= what GLASS) (= what CLIP)) 1.0 (of s fade))) (n from) (n to)))))
+  (defn thick [s size] (max 1.0 (pixel s size)))
+
+  (sig fill! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Int Float64] Unit))
+  (defn fill! [s x y w h colour alpha] (row! s FILL x y w h colour 0 0 0.0 alpha 0 0))
+  ; With corners of `r`, in units.
+  (sig round! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Int Float64] Unit))
+  (defn round! [s x y w h r colour alpha] (row! s FILL x y w h colour 0 0 0.0 alpha (rounded (pixel s r)) 0))
+  (sig raise! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Int] Unit))
+  (defn raise! [s x y w h r colour] (row! s FILL x y w h colour 0 0 0.0 1.0 (rounded (pixel s r)) (rounded (pixel s 14.0))))
+  (sig box! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Int Int Float64 Float64] Unit))
+  (defn box! [s x y w h r colour border size alpha] (row! s BOX x y w h colour border 0 (thick s size) alpha (rounded (pixel s r)) 0))
+  (sig hole! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Int Float64] Unit))
+  (defn hole! [s x y w h r colour size] (row! s HOLE x y w h colour 0 0 (thick s size) 1.0 (rounded (pixel s r)) 0))
+  (sig waves! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Int Float64] Unit))
+  (defn waves! [s x y w h colour alpha] (row! s WAVES x y w h colour 0 0 0.0 alpha 0 0))
+  (sig line! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Int Float64 Float64] Unit))
+  (defn line! [s x y w h colour size alpha] (row! s LINE x y w h colour 0 0 (thick s size) alpha 0 0))
+  (sig dot! (Fn [(Ref Sheet) Float64 Float64 Float64 Int] Unit))
+  (defn dot! [s x y size colour] (row! s DOT x y size size colour 0 0 0.0 1.0 0 0))
+  ; A pane of glass with corners of `r`. `there`: how much of it, 0 to 1. `over`: it lies on glass.
+  (sig glass! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Int Float64 Float64 Bool] Unit))
+  (defn glass! [s x y w h r colour strong there over]
+    (row! s GLASS x y w h colour (rounded (* 100.0 (clamp there 0.0 1.0))) (if over 1 0) (pixel s (min (* 0.5 (min w h)) 18.0)) strong (rounded (pixel s r)) (rounded (pixel s 26.0))))
+  ; The drop that the glass before it comes out of, or goes to.
+  (sig drop! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn drop! [s x y w h r reach] (row! s DROP x y w h 0 0 0 (pixel s reach) 1.0 (rounded (pixel s r)) 0))
+  (sig picture! (Fn [(Ref Sheet) Float64 Float64 Float64 Int Int (Ref (Array Byte))] Unit))
+  (defn picture! [s x y size colour sign which]
+    (let [start (Bytes.length (of s block))]
+      (do (foreach [c which] (put-byte! s @c)) (row! s PICTURE x y size size colour sign 0 (em s 24.0) 1.0 start (Bytes.length (of s block))))))
+  (sig clip! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64] Unit))
+  (defn clip! [s x y w h]
+    (do (row! s CLIP x y w h 0 0 0 0.0 1.0 0 0) (Sheet.set-top! s y) (Sheet.set-bottom! s (+ y h))))
+  (sig unclip! (Fn [(Ref Sheet)] Unit))
+  (defn unclip! [s]
+    (do (row! s UNCLIP 0.0 0.0 0.0 0.0 0 0 0 0.0 1.0 0 0) (Sheet.set-top! s -1000000.0) (Sheet.set-bottom! s 1000000.0)))
+  ; Is anything of this height inside the clip?
+  (sig seen? (Fn [(Ref Sheet) Float64 Float64] Bool))
+  (defn seen? [s y h] (and (> (+ y h) (of s top)) (< y (of s bottom))))
+
+  ; --- text ------------------------------------------------------------------
+
+  ; A letter is drawn in a whole number of pixels, so that is what it is measured in.
+  (sig em (Fn [(Ref Sheet) Float64] Float64))
+  (defn em [s size] (max 1.0 (pixel s size)))
+  (sig wide (Fn [(Ref Sheet) Int Float64 (Ref (Array Byte)) Int Int] Float64))
+  (defn wide [s font size text from to] (/ (* (Letters.width (Sheet.widths s) font text from to) (em s size)) (of s scale)))
+  (sig width (Fn [(Ref Sheet) Int Float64 (Ref (Array Byte))] Float64))
+  (defn width [s font size text] (wide s font size text 0 (Array.length text)))
+  ; A room in units, in letters of size 1.
+  (sig letters (Fn [(Ref Sheet) Float64 Float64] Float64))
+  (defn letters [s size room] (/ (* room (of s scale)) (em s size)))
+  (sig wrap (Fn [(Ref Sheet) Int Float64 (Ref (Array Byte)) Float64 Int] (Array Span)))
+  (defn wrap [s font size text room most] (Letters.wrap (Sheet.widths s) font text (letters s size room) most))
+
+  (sig put-byte! (Fn [(Ref Sheet) Byte] Unit))
+  (defn put-byte! [s c] (Bytes.push! (of s block) c))
+  ; Bytes [from, to) of a text, in the middle of a row that begins at `y` and is `h` high.
+  (sig write! (Fn [(Ref Sheet) Float64 Float64 Float64 Int Float64 Int (Ref (Array Byte)) Int Int Bool] Unit))
+  (defn write! [s x y h font size colour text from to more]
+    (when (seen? s y h)
+      (let [start (Bytes.length (of s block)) i from]
+        (do (while (< i to)
+              (let [next (after text i) code (code-at text i)]
+                (do (cond (= code 10) (put-byte! s \space)
+                          (known? (Sheet.widths s) font code) (for [k i next] (put-byte! s @(Array.nth text k)))
+                          (put-byte! s \?))
+                    (set! i next))))
+            (when more (do (put-byte! s 226u8) (put-byte! s 128u8) (put-byte! s 166u8)))          ; an ellipsis
+            (row! s TEXT-ROW x (+ y (+ (* 0.5 h) (* 0.33 size))) 0.0 0.0 colour 0 font (em s size) 1.0 start (Bytes.length (of s block)))))))
+  (sig say! (Fn [(Ref Sheet) Float64 Float64 Float64 Int Float64 Int (Ref (Array Byte))] Unit))
+  (defn say! [s x y h font size colour text] (write! s x y h font size colour text 0 (Array.length text) false))
+  ; A sign of our own font, in the middle of such a row.
+  (sig sign! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Int Int] Unit))
+  (defn sign! [s x y h size colour code]
+    (when (seen? s y h)
+      (let [start (Bytes.length (of s block)) put (fn [b] (put-byte! s (cast Byte b)))]
+        (do (cond (< code 0x80) () (< code 0x800) (put (+ 0xC0 (/ code 64))) (do (put (+ 0xE0 (/ code 4096))) (put (+ 0x80 (mod (/ code 64) 64)))))
+            (put (if (< code 0x80) code (+ 0x80 (mod code 64))))
+            (row! s TEXT-ROW x (+ y (+ (* 0.5 h) (* 0.37 size))) 0.0 0.0 colour 0 TEXT (em s size) 1.0 start (Bytes.length (of s block)))))))
+  ; The same in this room: what does not fit ends in an ellipsis. Gives how wide it is.
+  (sig say-in! (Fn [(Ref Sheet) Float64 Float64 Float64 Float64 Int Float64 Int (Ref (Array Byte))] Float64))
+  (defn say-in! [s x y room h font size colour text]
+    (let [n (Array.length text) space (letters s size room) end (Letters.fits (Sheet.widths s) font text 0 n space)]
+      (if (>= end n)
+        (do (say! s x y h font size colour text) (width s font size text))
+        (let [cut (Letters.fits (Sheet.widths s) font text 0 n (- space (width-of (Sheet.widths s) font 0x2026)))]
+          (do (when (> room 0.0) (write! s x y h font size colour text 0 cut true)) (max room 0.0))))))
+
+  ; --- spots -----------------------------------------------------------------
+
+  (sig spot! (Fn [(Ref Sheet) Int Int Int Float64 Float64 Float64 Float64 Bool] Unit))
+  (defn spot! [s what a b x y w h tab]
+    (let [top (max y (of s top)) bottom (min (+ y h) (of s bottom))]
+      ; What is scrolled away has no height: the pointer cannot find it, but Tab can.
+      (when (or tab (> bottom top)) (Keep.add! (Sheet.spots s) (Spot.init what a b x top w (max 0.0 (- bottom top)) tab)))))
+  ; The number of the spot on top here, or -1.
+  (sig at (Fn [(Ref Sheet) Float64 Float64] Int))
+  (defn at [s x y]
+    (let [spots (Sheet.spots s) i (- (Array.length spots) 1) found -1]
+      (do (while (and (>= i 0) (< found 0))
+            (let [p (Array.nth spots i)]
+              (do (when (all (>= x @(Spot.x p)) (>= y @(Spot.y p)) (< x (+ @(Spot.x p) @(Spot.w p))) (< y (+ @(Spot.y p) @(Spot.h p)))) (set! found i))
+                  (set! i (- i 1)))))
+          found))))

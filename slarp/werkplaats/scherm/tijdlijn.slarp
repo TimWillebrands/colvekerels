@@ -1,0 +1,216 @@
+; The time line: the waves of the open level, and below them the acts of its track, on one
+; axis. A wave lasts here until its last spirit has come, with the ebb of the level behind
+; it. In a match it lasts until the last spirit is gone, so this is where things begin at
+; the earliest.
+(include "blad.slarp")
+(include "doen.slarp")
+(include "inspecteur.slarp")
+
+(defmodule Timeline
+  (use Basis Sheet Screen Page Read Fits)
+  (deftype Wave [index Int from Float64 long Float64])
+
+  ; A number of a thing, within what time can be here.
+  (sig amount (Fn [(Ref Screen) Int (Ptr Byte) Float64 Float64] Float64))
+  (defn amount [s i key else most] (clamp (Read.real &(value-of s i key) else) 0.0 most))
+  (sig group-long (Fn [(Ref Screen) Int] Float64))
+  (defn group-long [s i] (* (max 0.0 (- (amount s i "count" 1.0 1000.0) 1.0)) (amount s i "interval" 1.0 600.0)))
+  ; The module that the waves are in, -1 when this file has none.
+  (sig home (Fn [(Ref Screen)] Int))
+  (defn home [s] (let [at -1 golven (text "golven")] (do (for [i 0 (Array.length (Screen.things s))] (when (and (< at 0) (String.= &(kind-name s i) &golven)) (set! at i))) at)))
+  ; How many spirits a wave brings, for one player.
+  (sig spirits (Fn [(Ref Screen) Int] Int))
+  (defn spirits [s i] (let [n 0.0] (do (foreach [g &(parts-of s i)] (set! n (+ n (amount s @g "count" 1.0 1000.0)))) (cast Int n))))
+  (sig waves (Fn [(Ref Screen)] (Array Wave)))
+  (defn waves [s]
+    (let [out (the (Array Wave) []) at 0.0 ebb 0.0 golf (text "golf") golven (text "golven")]
+      (do (for [i 0 (Array.length (Screen.things s))]
+            (let [kind (kind-name s i)]
+              (cond (String.= &kind &golven) (set! ebb (amount s i "eb_seconds" 25.0 3600.0))
+                    (String.= &kind &golf)
+                    (let [long 0.0 g (+ i 1)]
+                      (do (while (< g @(Thing.end (thing s i)))
+                            (do (set! long (max long (+ (amount s g "delay" 0.0 3600.0) (group-long s g)))) (set! g @(Thing.end (thing s g)))))
+                          (set! out (Array.push-back out (Wave.init i at (max long 1.0))))
+                          (set! at (sum at (max long 1.0) ebb))))
+                    ())))
+          out)))
+
+  ; --- a drag ----------------------------------------------------------------
+
+  ; What it comes to when it is let go now. Until then the document stays as it is, and so does
+  ; the time line under the pointer. `wave` is the thing that a group goes into, or the wave that a
+  ; dragged one comes to stand behind (-1: in front of all).
+  (deftype Aim [thing Int wave Int lane Int delay Float64 count Int gap Float64])
+  (sig drags? (Fn [Int] Bool))
+  (defn drags? [grab] (any (= grab WAVE) (= grab GROUP) (= grab GROUP-END)))
+  (sig on-step (Fn [Float64 Float64] Float64))
+  (defn on-step [x step] (* step (cast Float64 (rounded (/ x step)))))
+  (sig aim (Fn [(Ref Screen) Int] Aim))
+  (defn aim [s grab]
+    (let [i (Read.find (Screen.things s) (Screen.of s grab-a)) none (Aim.init -1 -1 0 0.0 0 0.0)]
+      (if (any (< i 1) (not (drags? grab)) (< (Array.length (Screen.line s)) 4)) none
+        (let [line (Screen.line s) left @(Array.nth line 0) scale (max 0.0001 @(Array.nth line 2)) row (max 1.0 @(Array.nth line 3)) list (waves s) under (/ (- (Screen.of s px) left) scale) up @(Thing.parent (thing s i))
+              by (/ (- (Screen.of s px) (Screen.of s grab-x)) scale) aside (> (abs (- (Screen.of s px) (Screen.of s grab-x))) 3.0) delay (amount s i "delay" 0.0 3600.0) lane (cast Int (amount s i "lane" 0.0 1000.0)) count (cast Int (amount s i "count" 1.0 1000.0)) gap (amount s i "interval" 1.0 600.0)]
+          (cond (= grab WAVE)
+                (let [behind -1]
+                  (do (foreach [w &list] (when (all (/= @(Wave.index w) i) (= @(Thing.parent (thing s @(Wave.index w))) up) (< (+ @(Wave.from w) (* 0.5 @(Wave.long w))) under)) (set! behind @(Wave.index w))))
+                      (Aim.init i behind 0 0.0 0 0.0)))
+                (= grab GROUP-END)
+                (let [long (max 0.0 (+ (group-long s i) by))]
+                  (if (and (= (Screen.of s grab-b) 1) (> count 1))
+                    (Aim.init i up lane delay count (clamp (on-step (/ long (cast Float64 (- count 1))) 0.1) 0.1 30.0))
+                    (Aim.init i up lane delay (Int.max 1 (Int.min 200 (+ 1 (rounded (/ long (max 0.05 gap)))))) gap)))
+                ; A group: over another wave it goes in there, else it stays in its own.
+                (let [to up own 0.0 from 0.0 was (mod lane 4) now (Int.max 0 (Int.min 3 (+ was (rounded (/ (- (Screen.of s py) (Screen.of s press-y)) row)))))]
+                  (do (foreach [w &list]
+                        (do (when (= @(Wave.index w) up) (do (set! own @(Wave.from w)) (when (= to up) (set! from own))))
+                            (when (all aside (>= under @(Wave.from w)) (< under (+ @(Wave.from w) @(Wave.long w)))) (do (set! to @(Wave.index w)) (set! from @(Wave.from w))))))
+                      (Aim.init i to (+ lane (- now was)) (if (or aside (/= to up)) (clamp (on-step (- (sum own delay by) from) 0.5) 0.0 300.0) delay) count gap))))))))
+  (sig set-op (Fn [(Ref Screen) Int (Ptr Byte) (Array Byte)] (Array Byte)))
+  (defn set-op [s i key value]
+    (let [normal (Read.real &(normal-of s i &(text key)) -1.0)]
+      (text ",{\"op\":\"set\",\"at\":" (Deeds.id-at s i) ",\"key\":\"" key "\",\"value\":" (if (= (Read.real &value -2.0) normal) (text "null") value) "}")))
+  ; Lets go of it: one change, or none when all is as it was.
+  (sig drop! (Fn [(Ref Screen) Int] Unit))
+  (defn drop! [s grab]
+    (let [a (aim s grab) i @(Aim.thing &a) to @(Aim.wave &a)]
+      (when (>= i 0)
+        (let [up @(Thing.parent (thing s i)) id (Deeds.id-at s i) ops (the (Array Byte) []) about "Move"
+              move (fn [into index] (text ",{\"op\":\"move\",\"at\":" id ",\"in\":" (Deeds.id-at s into) ",\"index\":" index "}"))]
+          (do (cond (= grab WAVE)
+                    (let [others (Array.filter &(parts-of s up) (fn [p] (/= @p i))) index 0]
+                      (do (for [k 0 (Array.length &others)] (when (= @(Array.nth &others k) to) (set! index (+ k 1))))
+                          (when (/= index (index-of s i)) (set! ops (move up index)))))
+                    (= grab GROUP-END)
+                    (do (when (/= @(Aim.count &a) (cast Int (amount s i "count" 1.0 1000.0))) (do (set! about "Count") (set! ops (set-op s i "count" (text @(Aim.count &a))))))
+                        (when (/= @(Aim.gap &a) (amount s i "interval" 1.0 600.0)) (do (set! about "Interval") (set! ops (set-op s i "interval" (Float64.to-string @(Aim.gap &a) 1))))))
+                    (do (when (/= to up) (set! ops (move to (Array.length &(parts-of s to)))))
+                        (when (/= @(Aim.delay &a) (amount s i "delay" 0.0 3600.0)) (set! ops (text &ops (set-op s i "delay" (Float64.to-string @(Aim.delay &a) 1)))))
+                        (when (/= @(Aim.lane &a) (cast Int (amount s i "lane" 0.0 1000.0))) (set! ops (text &ops (set-op s i "lane" (text @(Aim.lane &a))))))))
+              (when (> (Array.length &ops) 0) (Deeds.made! s ASK-CHANGE about (String.slice &ops 1 (Array.length &ops)))))))))
+  ; What the drag says beside the pointer, "" for nothing.
+  (sig says (Fn [(Ref Screen)] (Array Byte)))
+  (defn says [s]
+    (let [grab (Screen.of s grab) a (if (Screen.of s moved) (aim s grab) (Aim.init -1 -1 0 0.0 0 0.0)) i @(Aim.thing &a)]
+      (cond (or (< i 0) (= grab WAVE)) (the (Array Byte) [])
+            (= grab GROUP-END) (text (label-of s i) " × " @(Aim.count &a) ", one every " (Inspector.short &(Float64.to-string @(Aim.gap &a) 2)) " s")
+            (text "After " (Inspector.short &(Float64.to-string @(Aim.delay &a) 1)) " s, lane " @(Aim.lane &a)))))
+
+  ; --- more of them ----------------------------------------------------------
+
+  ; The kind of spirit in a group as an op writes it, with a space in front; "" for the default.
+  (sig same-spirit (Fn [(Ref Screen) Int] (Array Byte)))
+  (defn same-spirit [s g] (let [k (if (< g 0) (the (Array Byte) []) (Read.plain &(told-value s g &(text "kind"))))] (if (= (Array.length &k) 0) k (text "  kind " &k))))
+  (sig last-of (Fn [(Ref Screen) Int] Int))
+  (defn last-of [s i] (let [all (if (< i 0) (the (Array Int) []) (parts-of s i))] (if (= (Array.length &all) 0) -1 @(Array.nth &all (- (Array.length &all) 1)))))
+  ; The wave that is chosen or that holds what is; else the last one, -1 without any.
+  (sig here (Fn [(Ref Screen)] Int))
+  (defn here [s] (let [list (waves s) at -1] (do (foreach [w &list] (when (holds-chosen? s @(Wave.index w)) (set! at @(Wave.index w)))) at)))
+  ; Behind the chosen wave, or at the end: as tough as the one before it, with one group.
+  (sig add-wave! (Fn [(Ref Screen)] Unit))
+  (defn add-wave! [s]
+    (let [up (home s) list (waves s) n (Array.length &list) now (here s) before (cond (>= now 0) now (> n 0) @(Wave.index (Array.nth &list (- n 1))) -1) tough (if (< before 0) (the (Array Byte) []) (told-value s before &(text "hp_scale")))]
+      (when (>= up 0)
+        (Deeds.made! s ASK-MADE-NAMED "Add" (text "{\"op\":\"add\",\"in\":" (Deeds.id-at s up) ",\"index\":" (if (< before 0) 0 (+ 1 (index-of s before)))
+          ",\"text\":" (quoted &(text "(golf" (if (> (Array.length &tough) 0) (text "  hp_scale " &tough) (text "")) "\n  (groep" (same-spirit s (last-of s before)) "))")) "}")))))
+  ; In the chosen wave, when the last of it has come: the same spirit as the chosen group, or the last.
+  (sig add-group! (Fn [(Ref Screen)] Unit))
+  (defn add-group! [s]
+    (let [w (here s) c (chosen-index s)]
+      (when (>= w 0)
+        (let [end 0.0 all (parts-of s w)]
+          (do (foreach [g &all] (set! end (max end (+ (amount s @g "delay" 0.0 3600.0) (group-long s @g)))))
+              (Deeds.made! s ASK-MADE "Add" (text "{\"op\":\"add\",\"in\":" (Deeds.id-at s w) ",\"index\":" (Array.length &all)
+                ",\"text\":" (quoted &(text "(groep" (same-spirit s (if (= c w) (last-of s w) c)) (if (= (Array.length &all) 0) (text "") (text "  delay " (Float64.to-string (min 300.0 (on-step (+ end 2.0) 0.5)) 1))) ")")) "}")))))))
+
+  ; --- drawing ---------------------------------------------------------------
+
+  ; Is thing i the chosen one, or is that in it?
+  (sig holds-chosen? (Fn [(Ref Screen) Int] Bool))
+  (defn holds-chosen? [s i] (let [c (chosen-index s)] (and (>= c i) (< c @(Thing.end (thing s i))))))
+  ; `room` is how far the next wave is: so far its name may go.
+  (sig wave! (Fn [(Ref Screen) (Ref Wave) Int Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn wave! [s wave number x y w h scale room]
+    (let [p (sheet s) i @(Wave.index wave) on (holds-chosen? s i) name (own-name s i) lanes (max 5.0 (* (- h 34.0) 0.25)) box (+ y 24.0)]
+      (do (round! p x box w (- h 24.0) (min ROUND (* 0.5 w)) Colour.INK 0.08)
+          (Look.chosen! p x box w (- h 24.0) (min ROUND (* 0.5 w)) (if on 1.0 0.0))
+          (glow! s WAVE i 0 x box w (- h 24.0) (min ROUND (* 0.5 w)))
+          (spot! p WAVE i 0 x y (max w (- room 8.0)) 24.0 false) (spot! p WAVE i 0 x box w (- h 24.0) false)
+          (say-in! p (+ x 1.0) y (- room 8.0) 24.0 (if on Letters.BOLD Letters.TEXT) SMALL (if (or on (hot? s WAVE i 0)) Colour.INK Colour.SOFT) &(if (and (> room 90.0) (> (Array.length &name) 0)) (text number ". " &name) (text number)))
+          (let [g (+ i 1)]
+            (while (< g @(Thing.end (thing s i)))
+              (let [q @(Thing.id (thing s g)) lane (cast Float64 (mod (cast Int (amount s g "lane" 0.0 1000.0)) 4)) gx (+ x (* scale (amount s g "delay" 0.0 3600.0)))
+                    gw (max 6.0 (* scale (group-long s g))) gy (+ box (+ 5.0 (* lane lanes))) here (= q (Screen.of s chosen)) thin (- lanes 3.0) gone (all (Screen.of s moved) (= q (Screen.of s grab-a)) (or (= (Screen.of s grab) GROUP) (= (Screen.of s grab) GROUP-END)))]
+                (do (round! p gx gy gw thin (* 0.5 (min thin 8.0)) (if here Colour.GOLD Colour.SKY) (cond gone 0.25 here 1.0 (or (hot? s GROUP g 0) (hot? s GROUP-END g 0)) 1.0 0.6))
+                    (spot! p GROUP g 0 gx gy gw lanes false)
+                    (spot! p GROUP-END g 0 (+ gx (- gw (if (> gw 14.0) 6.0 1.0))) gy 10.0 lanes false)
+                    (when (and (hot? s GROUP-END g 0) (not gone)) (round! p (+ gx (- gw 3.0)) (- gy 1.0) 3.0 (+ thin 2.0) 1.5 Colour.INK 1.0))
+                    (set! g @(Thing.end (thing s g))))))))))
+  ; What is dragged, where it goes when it is let go.
+  (sig dragged! (Fn [(Ref Screen) (Ref (Array Wave)) Float64 Float64 Float64 Float64] Unit))
+  (defn dragged! [s list left top tall scale]
+    (let [p (sheet s) a (aim s (Screen.of s grab)) lanes (max 5.0 (* (- tall 34.0) 0.25))]
+      (when (>= @(Aim.thing &a) 0)
+        (if (= (Screen.of s grab) WAVE)
+          (let [x (- left 5.0)]
+            (do (foreach [w list] (when (= @(Wave.index w) @(Aim.wave &a)) (set! x (sum left (* scale (+ @(Wave.from w) @(Wave.long w))) 5.0))))
+                (round! p (- x 1.5) (+ top 20.0) 3.0 (- tall 16.0) 1.5 Colour.GOLD 1.0)))
+          (let [from 0.0]
+            (do (foreach [w list] (when (= @(Wave.index w) @(Aim.wave &a)) (set! from @(Wave.from w))))
+                (round! p (+ left (* scale (+ from @(Aim.delay &a)))) (sum top 29.0 (* lanes (cast Float64 (mod @(Aim.lane &a) 4)))) (max 6.0 (* scale (* (cast Float64 (- @(Aim.count &a) 1)) @(Aim.gap &a)))) (- lanes 3.0) (* 0.5 (min (- lanes 3.0) 8.0)) Colour.GOLD 1.0)))))))
+  ; What there is of it, in the head: of the chosen wave, or else of all.
+  (sig summary (Fn [(Ref Screen) (Ref (Array Wave))] (Array Byte)))
+  (defn summary [s list]
+    (let [now (here s) n (Array.length list) all 0 number 0 long 0.0 clock (fn [t] (let [whole (cast Int t)] (text (/ whole 60) ":" (Int.with-zeros (mod whole 60) 2))))]
+      (do (for [i 0 n] (let [w (Array.nth list i)] (when (or (< now 0) (= @(Wave.index w) now)) (do (set! number (+ i 1)) (set! all (+ all (spirits s @(Wave.index w)))) (set! long (if (< now 0) (+ @(Wave.from w) @(Wave.long w)) @(Wave.long w)))))))
+          (cond (= n 0) (text "No waves yet")
+                (< now 0) (text n (if (= n 1) " wave, " " waves, ") all " spirits, " (clock long))
+                (text "Wave " number ": " all (if (= all 1) " spirit, " " spirits, ") (clock long))))))
+  ; How high its pane is: nothing for a file without waves, or while it is hidden.
+  (sig any? (Fn [(Ref Screen)] Bool))
+  (defn any? [s] (>= (home s) 0))
+  (sig high (Fn [(Ref Screen)] Float64))
+  (defn high [s] (if (or (at-area s shut TIMELINE) (not (any? s))) 0.0 (clamp (* (Screen.of s high) 0.24) 184.0 250.0)))
+  (sig draw! (Fn [(Ref Screen) Float64 Float64 Float64 Float64] Unit))
+  (defn draw! [s x y w h]
+    (let [p (sheet s) list (waves s) n (Array.length &list)]
+      (when (> h 0.0)
+        (let [left (+ x 14.0) wide (- w 28.0) top (+ y 42.0) tall (- (- h 42.0) 68.0)
+              seconds (if (= n 0) 60.0 (let [last (Array.nth &list (- n 1))] (+ @(Wave.from last) @(Wave.long last)))) scale (/ wide seconds) at (fn [t] (+ left (* t scale)))
+              more (if (>= (here s) 0) (button-wide s "Add group" QUIET) 0.0) add (button-wide s "Add wave" QUIET) right (- (+ x w) PAD) after (sum left 32.0 (width p Letters.BOLD SIZE &(text "Timeline")))]
+          (do (panel! s TIMELINE x y w h)
+              (Keep.store! (Screen.line s) [left (+ top 29.0) scale (max 5.0 (* (- tall 34.0) 0.25))])
+              (sign! p left (+ y 8.0) 28.0 22.0 Colour.SOFT Sign.CLOCK)
+              (say! p (+ left 20.0) (+ y 8.0) 28.0 Letters.BOLD SIZE Colour.INK &(text "Timeline"))
+              (say-in! p after (+ y 8.0) (- (- right (sum add more 12.0)) after) 28.0 Letters.TEXT SMALL Colour.SOFT &(summary s &list))
+              (button! s ADD-WAVE 0 0 (- right add) (+ y 7.0) BUTTON-HIGH "Add wave" QUIET)
+              (when (> more 0.0) (do (button! s ADD-GROUP 0 0 (- right (sum add more 2.0)) (+ y 7.0) BUTTON-HIGH "Add group" QUIET) ()))
+              (Keep.add! (Sheet.spots p) (Spot.init WAVE -1 0 left top 0.0 0.0 true))
+              (for [i 0 n]
+                (let [q (Array.nth &list i) from (at @(Wave.from q))]
+                  (wave! s q (+ i 1) from top (* scale @(Wave.long q)) tall scale (- (if (< (+ i 1) n) (at @(Wave.from (Array.nth &list (+ i 1)))) (+ left wide)) from))))
+              (when (Screen.of s moved) (dragged! s &list left top tall scale))
+              (when (and (Screen.of s ring) (= (Screen.of s focus) WAVE)) (box! p (- left 3.0) (- top 3.0) (+ wide 6.0) (+ tall 6.0) ROUND Colour.KOI Colour.KOI 1.5 0.0))
+              (music! s &list left wide (+ (+ top tall) 6.0) scale seconds))))))
+  ; Below the waves the acts of the track, and the time in minutes and seconds.
+  (sig music! (Fn [(Ref Screen) (Ref (Array Wave)) Float64 Float64 Float64 Float64 Float64] Unit))
+  (defn music! [s list left wide y scale seconds]
+    (let [p (sheet s) n (Array.length list) acts (Array.length (Screen.acts s)) at (fn [t] (+ left (* t scale)))]
+      (do ; An act begins with the wave that brings the match that far.
+          (for [a 0 acts]
+            (let [first (/ (+ (* a n) (- acts 1)) acts) next (/ (+ (* (+ a 1) n) (- acts 1)) acts) act (Array.nth (Screen.acts s) a)]
+              (when (< first next)
+                (let [from (at @(Wave.from (Array.nth list first))) to (if (< next n) (- (at @(Wave.from (Array.nth list next))) 3.0) (+ left wide))]
+                  (do (round! p from y (- to from) 24.0 12.0 Colour.LILY 0.16)
+                      (when (> (- to from) 24.0) (sign! p (+ from 7.0) y 24.0 22.0 Colour.LILY Sign.MUSIC))
+                      (let [used (+ 18.0 (say-in! p (+ from 24.0) y (- (- to from) 28.0) 24.0 Letters.TEXT SMALL Colour.INK (Act.name act)))]
+                        (when (> @(Act.tempo act) 0.0)
+                          (do (say-in! p (sum from used 14.0) y (- (- to from) (+ used 18.0)) 24.0 Letters.TEXT SMALL Colour.SOFT &(text (rounded @(Act.tempo act)) " bpm")) ()))))))))
+          (when (= acts 0) (say! p left y 24.0 Letters.TEXT SMALL Colour.SOFT &(text "No music")))
+          (let [step (cond (> (* scale 30.0) 60.0) 30.0 (> (* scale 60.0) 60.0) 60.0 (> (* scale 300.0) 60.0) 300.0 (max 300.0 (/ seconds 8.0))) t 0.0 under (+ y 28.0)]
+            (while (and (<= t seconds) (> step 0.0))
+              (let [whole (cast Int t) minute (/ whole 60) rest (mod whole 60)]
+                (do (fill! p (at t) (+ under 3.0) 1.0 6.0 Colour.INK 0.3)
+                    (when (< (+ (at t) 34.0) (+ left wide)) (say! p (+ (at t) 5.0) (+ under 2.0) 20.0 Letters.TEXT SMALL Colour.SOFT &(text minute ":" (Int.with-zeros rest 2))))
+                    (set! t (+ t step))))))))))

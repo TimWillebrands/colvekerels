@@ -56,12 +56,12 @@ runs alone; use it for what depends on the real frame rate.
 
 ```sh
 .claude/skills/verify-torengolf/drive.slarp toren_bouwen                       # oefenspel (drive.slarp's default; the game starts in korpshuis)
-.claude/skills/verify-torengolf/drive.slarp slag_en_knal                       # the toy ruleset, from its "# args:" line
+.claude/skills/verify-torengolf/drive.slarp slag_en_knal                       # the test bench, from its "# args:" line
 .claude/skills/verify-torengolf/drive.slarp my_check --level=proefbaan         # any game argument passes through
 ```
 
 A scenario can carry its own game arguments on lines that start with
-`# args: ` (for example `# args: --ruleset=speelgoed`, or a stand-in module
+`# args: ` (for example `# args: --ruleset=res://tests/toetsbank.tscn`, or a stand-in module
 with `--with=`); drive.slarp puts them before the ones on its command line, so
 every scenario in `scenarios/` runs with its name alone.
 
@@ -138,7 +138,7 @@ Rules for the user path:
 - **The book lies on the guild table** in a level that has one (group `gildetafel`): Tab and C open
   it there only. A scenario about the book itself runs on a level without a table
   (`# args: --level=res://tests/oefenbaan.tscn`). See `features/boek.md`.
-- **Speelgoed has no classes**: the first `click left` only captures the
+- **The test bench (`tests/toetsbank.tscn`) has no classes**: the first `click left` only captures the
   mouse; strike after that.
 - The only places the driver reads game state are `state` and the aim math
   in `face`/`walkto`. It never calls `request_*` or other setters. Do not add
