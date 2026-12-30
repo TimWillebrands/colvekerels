@@ -623,13 +623,11 @@ func _retune_local() -> void:
 	tuning.bog_jump = bog_jump
 	tuning.bog_landing_keep = bog_landing_keep
 	tuning.air_jump_floor = air_jump_floor
-	var mods := ctx.service(&"mods")
-	if mods != null and mods.has_method("total"):
-		var me := ctx.net.local_id()
-		tuning.air_jumps = maxi(roundi(float(mods.total(me, &"loop.luchtsprong"))), 0)
-		tuning.speed_bonus = float(mods.total(me, &"loop.snelheid"))
-		tuning.jump_bonus = float(mods.total(me, &"loop.sprong"))
-		tuning.bog_bonus = float(mods.total(me, &"loop.dras"))
+	var me := ctx.net.local_id()
+	tuning.air_jumps = maxi(roundi(ctx.bonus(me, &"loop.luchtsprong")), 0)
+	tuning.speed_bonus = ctx.bonus(me, &"loop.snelheid")
+	tuning.jump_bonus = ctx.bonus(me, &"loop.sprong")
+	tuning.bog_bonus = ctx.bonus(me, &"loop.dras")
 	kolver.tuning = tuning
 
 

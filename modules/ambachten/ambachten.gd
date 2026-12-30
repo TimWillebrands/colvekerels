@@ -134,10 +134,7 @@ func _host_on_ask(sender: int, data: Variant) -> void:
 
 func _host_assign(peer_id: int, kind: String) -> void:
 	var soort := _find(kind)
-	var mods := ctx.service(&"mods")
-	if mods != null and mods.has_method("set_source"):
-		var granted: Dictionary = soort.mods.duplicate() if soort != null else {}
-		mods.set_source(peer_id, &"ambacht", granted)
+	ctx.grant(peer_id, &"ambacht", soort.mods.duplicate() if soort != null else {})
 	ctx.net.broadcast(&"ambachten:set", [peer_id, kind])
 
 
@@ -160,9 +157,7 @@ func _host_on_joined(peer_id: int) -> void:
 func _host_on_left(peer_id: int) -> void:
 	if not _classes.has(peer_id):
 		return
-	var mods := ctx.service(&"mods")
-	if mods != null and mods.has_method("set_source"):
-		mods.set_source(peer_id, &"ambacht", {})
+	ctx.grant(peer_id, &"ambacht", {})
 	ctx.net.broadcast(&"ambachten:set", [peer_id, ""])
 
 

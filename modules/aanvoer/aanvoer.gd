@@ -220,7 +220,7 @@ func _tell_numbers() -> void:
 	_core.set_rules(Kern.row(self, _core.rule_names()))
 	var kolvers := ctx.service(&"kolvers")
 	var players := int(kolvers.kolver_count()) if kolvers != null and kolvers.has_method("kolver_count") else 1
-	_core.set_team(players, _mod(0, &"molen.drijf") > 0.0, _mod(0, &"molen.boog") > 0.0)
+	_core.set_team(players, ctx.bonus(0, &"molen.drijf") > 0.0, ctx.bonus(0, &"molen.boog") > 0.0)
 
 
 func _find_veins() -> void:
@@ -284,7 +284,7 @@ func _tower_rows(towers: Object) -> PackedFloat64Array:
 			"shots_per_ball": info.get("shots_per_ball", 1),
 			"range": relay.get("range", 0.0), "seconds": relay.get("seconds", 1.0), "hold": relay.get("hold", 0),
 			"tee": relay.get("height", 2.0), "haste": relay.get("haste", 0.0),
-			"bereik": _mod(by, &"molen.bereik"), "tempo": _mod(by, &"molen.tempo"),
+			"bereik": ctx.bonus(by, &"molen.bereik"), "tempo": ctx.bonus(by, &"molen.tempo"),
 		}, _core.tower_names()))
 	return rows
 
@@ -333,7 +333,7 @@ func _act(events: PackedFloat64Array) -> void:
 			Event.TAKE:
 				balls.remove_ball(a)
 			Event.WHO:
-				_core.set_bonus(_bonus_row(a))
+				_core.set_bonus(ctx.bonuses(a, _core.bonus_names()))
 			Event.FEED:
 				var fed := towers != null and bool(towers.feed(a, _stoffen[b], c, by, events[at + 5], CALLS[int(events[at + 6])]))
 				_act(_core.fed(fed, float(towers.info(a).get("load", 0.0)) if fed else 0.0))
@@ -342,20 +342,20 @@ func _act(events: PackedFloat64Array) -> void:
 			Event.ROUND:
 				_act(_core.round(_kolver_rows()))
 			Event.QUICK:
-				_set_round(a, {"loop.snelheid": events[at + 2]})
+				ctx.grant(a, &"aanvoer.rondje", {"loop.snelheid": events[at + 2]})
 			Event.SLOW:
-				_set_round(a, {})
+				ctx.grant(a, &"aanvoer.rondje", {})
 			Event.CAUGHT:
 				ctx.net.broadcast(&"aanvoer:caught", {"id": a, "stof": _stoffen[b], "held": int(c)})
 			Event.LOOK:
 				_core.looked(a, b, _clear_flight(events, at))
 			Event.STRIKE:
-				var from := _place(events, at + 4)
-				var ball := int(balls.spawn_ball(from, _place(events, at + 7), _stoffen[b]))
+				var from := Kern.vector(events, at + 4)
+				var ball := int(balls.spawn_ball(from, Kern.vector(events, at + 7), _stoffen[b]))
 				if ball >= 0:
 					_core.sent(ball)
 					ctx.net.broadcast(&"aanvoer:struck", {
-						"id": a, "ball": ball, "stof": _stoffen[b], "from": from, "to": _place(events, at + 10), "held": int(c),
+						"id": a, "ball": ball, "stof": _stoffen[b], "from": from, "to": Kern.vector(events, at + 10), "held": int(c),
 					})
 			Event.SOUL:
 				if towers != null and towers.feed(a, _stoffen[b], c, by):
@@ -379,13 +379,6 @@ func _give(vein: int, balls: Object) -> void:
 		ctx.net.broadcast(&"aanvoer:ball", {"ball": ball, "stof": stof, "pos": at})
 
 
-func _bonus_row(peer: int) -> PackedFloat64Array:
-	var row := PackedFloat64Array()
-	for key in Kern.names(_core.bonus_names()):
-		row.append(_mod(peer, StringName(key.replace("_", "."))))
-	return row
-
-
 ## Peer, x, y and z of every kolver.
 func _kolver_rows() -> PackedFloat64Array:
 	var rows := PackedFloat64Array()
@@ -397,13 +390,6 @@ func _kolver_rows() -> PackedFloat64Array:
 		if feet is Vector3:
 			rows.append_array([peer, feet.x, feet.y, feet.z])
 	return rows
-
-
-## A round for everyone: this kolver runs faster, or no longer.
-func _set_round(peer: int, bonus: Dictionary) -> void:
-	var mods := ctx.service(&"mods")
-	if mods != null:
-		mods.set_source(peer, &"aanvoer.rondje", bonus)
 
 
 func _host_on_struck(data: Dictionary) -> void:
@@ -420,15 +406,15 @@ func _host_on_died(data: Dictionary) -> void:
 	var by := int(data.get("by", 0))
 	var at: Variant = data.get("pos")
 	if ctx.net.is_host() and by > 0 and at is Vector3:
-		_act(_core.soul(at, _mod(by, &"ziel.voer"), by, str(data.get("source", "")).begins_with("toren.")))
+		_act(_core.soul(at, ctx.bonus(by, &"ziel.voer"), by, str(data.get("source", "")).begins_with("toren.")))
 
 
 # --- the physics: is a flight clear? -----------------------------------------
 
 ## Seconds of the first flight of a LOOK that nothing is in the way of, or -1.
 func _clear_flight(events: PackedFloat64Array, at: int) -> float:
-	var from := _place(events, at + 7)
-	var to := _place(events, at + 10)
+	var from := Kern.vector(events, at + 7)
+	var to := Kern.vector(events, at + 10)
 	for seconds: float in [events[at + 3], events[at + 4]]:
 		if _clear(_core.path(from, to, seconds), int(events[at + 1]), int(events[at + 2])):
 			return seconds
@@ -493,14 +479,3 @@ func _on_reset(_data: Dictionary) -> void:
 func _balls() -> Object:
 	var balls := ctx.service(&"balls")
 	return balls if balls != null and balls.has_method("ball_kind") else null
-
-
-func _mod(owner_id: int, key: StringName) -> float:
-	var mods := ctx.service(&"mods")
-	if mods == null or not mods.has_method("total"):
-		return 0.0
-	return float(mods.total(owner_id, key))
-
-
-func _place(row: PackedFloat64Array, at: int) -> Vector3:
-	return Vector3(row[at], row[at + 1], row[at + 2])

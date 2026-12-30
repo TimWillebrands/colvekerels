@@ -301,18 +301,10 @@ func _know(peer_id: int) -> void:
 	if _known.has(peer_id):
 		return
 	_known[peer_id] = true
-	var bonuses := PackedFloat64Array()
-	for key in Kern.names(_core.bonus_names()):
-		bonuses.append(_mod(peer_id, key.replace("_", ".")))
 	var needed := PackedFloat64Array()
 	for soort in _kinds:
-		needed.append(_mod(peer_id, soort.needs) if soort.needs != "" else 0.0)
-	_core.set_player(peer_id, bonuses, needed)
-
-
-func _mod(peer_id: int, key: String) -> float:
-	var mods := ctx.service(&"mods")
-	return float(mods.total(peer_id, StringName(key))) if mods != null and mods.has_method("total") else 0.0
+		needed.append(ctx.bonus(peer_id, StringName(soort.needs)) if soort.needs != "" else 0.0)
+	_core.set_player(peer_id, ctx.bonuses(peer_id, _core.bonus_names()), needed)
 
 
 ## Local: they tried too soon.

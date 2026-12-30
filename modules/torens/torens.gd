@@ -428,26 +428,12 @@ func _know(peer: int) -> void:
 		_known.clear()
 		_known_from = from
 	if _known.is_empty():
-		_core.set_team(_bonuses(0, "", _core.team_names()))
+		_core.set_team(ctx.bonuses(0, _core.team_names()))
 		for index in _order.size():
-			_core.set_kind(index, _bonuses(0, "toren.%s." % _order[index], _core.kind_names()))
+			_core.set_kind(index, ctx.bonuses(0, _core.kind_names(), "toren.%s." % _order[index]))
 	if not _known.has(peer):
 		_known[peer] = true
-		_core.set_player(peer, _bonuses(peer, "", _core.player_names()))
-
-
-## A row of bonuses. Without a prefix the first _ of a name is the dot of its key.
-func _bonuses(owner_id: int, prefix: String, told: String) -> PackedFloat64Array:
-	var mods := ctx.service(&"mods")
-	var row := PackedFloat64Array()
-	for key in Kern.names(told):
-		if mods == null or not mods.has_method("total"):
-			row.append(0.0)
-		elif prefix != "":
-			row.append(float(mods.total(owner_id, StringName(prefix + key))))
-		else:
-			row.append(float(mods.total(owner_id, StringName(".".join(key.split("_", true, 1))))))
-	return row
+		_core.set_player(peer, ctx.bonuses(peer, _core.player_names()))
 
 
 ## The spirits as they are now: id, middle of the body, metres along the road.

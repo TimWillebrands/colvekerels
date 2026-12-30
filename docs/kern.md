@@ -145,7 +145,7 @@ change of its own, and then the feature. The seams there are:
 | A feature wants to | It uses | It does not |
 | --- | --- | --- |
 | ask or tell another module something | a service of `ctx`, or the bus | preload its script |
-| give or read a bonus | the service "mods" and a name of its own, such as `loop.sprong` | add a field to `waarden` |
+| give or read a bonus | `ctx.grant`, `ctx.bonus` and `ctx.bonuses`, with a key of its own such as `loop.sprong` | add a field to `waarden`, or look up "mods" itself |
 | do something with what is solid or rolls | `Brug.also` in its own door: more methods on `SlarpPhysics`, over the same world | add a method to the door of `natuur` |
 | share a rule with another part | a part below both, as `Regie` | include its neighbour |
 | be a trick, a class, a piece or a tower | a file or resource next to the others of its kind | a branch on its name somewhere else |

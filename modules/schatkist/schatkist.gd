@@ -128,7 +128,7 @@ func pickups() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var rows: PackedFloat64Array = _core.lying()
 	for at in range(0, rows.size(), 5):
-		out.append({"id": int(rows[at]), "pos": _place(rows, at + 2), "amount": int(rows[at + 1])})
+		out.append({"id": int(rows[at]), "pos": Kern.vector(rows, at + 2), "amount": int(rows[at + 1])})
 	return out
 
 
@@ -151,7 +151,7 @@ func _act(events: PackedFloat64Array) -> void:
 		var a := int(events[at + 1])
 		var b := int(events[at + 2])
 		var c := int(events[at + 3])
-		var pos := _place(events, at + 4)
+		var pos := Kern.vector(events, at + 4)
 		match int(events[at]) as Event:
 			Event.LAY:
 				var id := _set.spawn({"pos": pos, "amount": b})
@@ -205,13 +205,11 @@ func _physics_process(_delta: float) -> void:
 	if kolvers == null or not kolvers.has_method("position_of"):
 		return
 	var peers: Array = kolvers.peer_ids() if kolvers.has_method("peer_ids") else ctx.net.ready_peers()
-	var mods := ctx.service(&"mods")
 	var rows := PackedFloat64Array()
 	for peer_id: int in peers:
 		var feet: Variant = kolvers.position_of(peer_id)
 		if feet is Vector3:
-			var raap := float(mods.total(peer_id, &"loop.raap")) if mods != null and mods.has_method("total") else 0.0
-			rows.append_array([peer_id, feet.x, feet.y, feet.z, raap])
+			rows.append_array([peer_id, feet.x, feet.y, feet.z, ctx.bonus(peer_id, &"loop.raap")])
 	_tell_rules()
 	_act(_core.gather(rows))
 
@@ -322,7 +320,3 @@ func _process(delta: float) -> void:
 ## Bigger amounts make a bigger coin, but not without end.
 func _size_of(amount: int) -> float:
 	return clampf(0.9 + 0.2 * sqrt(float(amount)), 1.25, 2.4)
-
-
-func _place(row: PackedFloat64Array, at: int) -> Vector3:
-	return Vector3(row[at], row[at + 1], row[at + 2])

@@ -17,11 +17,7 @@ static func of_place(xf: Transform3D) -> PackedFloat64Array:
 
 
 static func place(row: PackedFloat64Array, at := 0) -> Transform3D:
-	return Transform3D(vector(row, at), vector(row, at + 3), vector(row, at + 6), vector(row, at + 9))
-
-
-static func vector(row: PackedFloat64Array, at: int) -> Vector3:
-	return Vector3(row[at], row[at + 1], row[at + 2])
+	return Transform3D(Kern.vector(row, at), Kern.vector(row, at + 3), Kern.vector(row, at + 6), Kern.vector(row, at + 9))
 
 
 static func of_points(points: Variant) -> PackedFloat64Array:
@@ -34,7 +30,7 @@ static func of_points(points: Variant) -> PackedFloat64Array:
 static func points(row: PackedFloat64Array) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for at in range(0, row.size(), 3):
-		out.append(vector(row, at))
+		out.append(Kern.vector(row, at))
 	return out
 
 
@@ -82,7 +78,7 @@ static func of_rek(rek: Variant) -> PackedFloat64Array:
 static func rek(row: PackedFloat64Array, at := 0) -> Variant:
 	if row[at] == 0.0:
 		return null
-	var out := {"a": int(row[at + 1]), "b": int(row[at + 2]), "d": vector(row, at + 3)}
+	var out := {"a": int(row[at + 1]), "b": int(row[at + 2]), "d": Kern.vector(row, at + 3)}
 	if row[at + 6] != 0.0:
 		out["turn"] = row[at + 6]
 	return out

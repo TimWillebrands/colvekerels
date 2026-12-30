@@ -64,3 +64,28 @@ func service(service_name: StringName) -> Object:
 
 func service_names() -> Array:
 	return _services.keys()
+
+
+## A bonus of a player, or of the team (owner 0), such as `loop.sprong`: 0.0 when
+## nobody gave one. modules/waarden/waarden.gd holds them.
+func bonus(owner_id: int, key: StringName) -> float:
+	var mods := service(&"mods")
+	return float(mods.total(owner_id, key)) if mods != null else 0.0
+
+
+## The bonuses that the core names in `told`, as a row for it. The first _ of a name
+## is the dot of its key: `bouw_toren_tempo` is bouw.toren_tempo. With a `prefix` a
+## name is what comes after that in the key.
+func bonuses(owner_id: int, told: String, prefix := "") -> PackedFloat64Array:
+	var row := PackedFloat64Array()
+	for named in Kern.names(told):
+		row.append(bonus(owner_id, StringName(prefix + named if prefix != "" else ".".join(named.split("_", true, 1)))))
+	return row
+
+
+## Host: `source` gives these bonuses, {key: bonus}, and no longer what it gave
+## before. {} ends it.
+func grant(owner_id: int, source: StringName, values: Dictionary) -> void:
+	var mods := service(&"mods")
+	if mods != null:
+		mods.set_source(owner_id, source, values)

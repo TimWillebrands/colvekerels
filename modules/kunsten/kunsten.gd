@@ -186,7 +186,7 @@ func vault() -> bool:
 	var told: PackedFloat64Array = core.vault(_pole(), Kern.row({
 		"x": feet.x, "y": feet.y, "z": feet.z, "vx": vel.x, "vy": vel.y, "vz": vel.z,
 		"wish_x": wish.x, "wish_z": wish.z, "yaw": kolvers.local_aim().get("yaw", 0.0),
-		"bonus": _mod(me, &"loop.polsstok"), "bog": kolvers.on_bog_local(), "gravity": _gravity(kolvers),
+		"bonus": ctx.bonus(me, &"loop.polsstok"), "bog": kolvers.on_bog_local(), "gravity": _gravity(kolvers),
 	}, core.vaulter_names()))
 	if told.is_empty():
 		_deny()
@@ -226,7 +226,7 @@ func takes_stroke(peer_id: int, kind: String, power: float, yaw: float, pitch: f
 	if friend == 0:
 		return false
 	var loft := clampf(deg_to_rad(float(friend_loft.get(kind, 30.0))) + pitch * friend_pitch, deg_to_rad(5.0), deg_to_rad(80.0))
-	var speed := lerpf(friend_speed.x, friend_speed.y, clampf(power, 0.0, 1.0)) * maxf(1.0 + _mod(peer_id, &"kunst.meeslag"), 0.0)
+	var speed := lerpf(friend_speed.x, friend_speed.y, clampf(power, 0.0, 1.0)) * maxf(1.0 + ctx.bonus(peer_id, &"kunst.meeslag"), 0.0)
 	ctx.net.send_to(friend, &"kunsten:fly", (forward * cos(loft) + Vector3.UP * sin(loft)) * speed)
 	ctx.net.broadcast(&"kunsten:launched", {"peer": friend, "pos": kolvers.position_of(friend), "by": peer_id})
 	return true
@@ -268,7 +268,7 @@ func _pole() -> PackedFloat64Array:
 
 ## Seconds before this peer can plant the pole again after a vault.
 func _pole_rest(peer_id: int) -> float:
-	return ctx.physics.core.pole_rest(_pole(), _mod(peer_id, &"loop.polsstok"))
+	return ctx.physics.core.pole_rest(_pole(), ctx.bonus(peer_id, &"loop.polsstok"))
 
 
 func _deny() -> void:
@@ -355,7 +355,7 @@ func _on_swung(data: Dictionary) -> void:
 	var strokes := ctx.service(&"stroke")
 	var me := ctx.net.local_id()
 	if int(data.get("peer", 0)) != me or str(data.get("kind", "")) != ride_kind or _rit != null \
-			or _mod(me, &"kunst.balrijden") < 1.0 or kolvers == null or strokes == null or not kolvers.crouched_of(me):
+			or ctx.bonus(me, &"kunst.balrijden") < 1.0 or kolvers == null or strokes == null or not kolvers.crouched_of(me):
 		return
 	var points: PackedVector3Array = strokes.predict(ride_kind, float(data.get("power", 1.0)))["points"]
 	if points.size() < 2:
@@ -419,7 +419,7 @@ func _draw_own_ball(delta: float) -> void:
 
 func _host_on_ride(sender: int, data: Variant) -> void:
 	if bool(data):
-		if _mod(sender, &"kunst.balrijden") >= 1.0:
+		if ctx.bonus(sender, &"kunst.balrijden") >= 1.0:
 			_host_asked[sender] = _now
 	else:
 		_host_asked.erase(sender)
@@ -519,8 +519,3 @@ func _host_on_left(peer_id: int) -> void:
 	_host_pole.erase(peer_id)
 	_host_asked.erase(peer_id)
 	_host_rides.erase(peer_id)
-
-
-func _mod(peer_id: int, key: StringName) -> float:
-	var mods := ctx.service(&"mods")
-	return float(mods.total(peer_id, key)) if mods != null and mods.has_method("total") else 0.0

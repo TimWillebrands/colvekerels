@@ -66,21 +66,14 @@ func max_charges_of_local() -> int:
 
 ## Most charges a peer can hold, with their bonus.
 func _max_of(peer_id: int) -> int:
-	var extra := int(roundf(_mod(peer_id, &"knal.ladingen")))
+	var extra := int(roundf(ctx.bonus(peer_id, &"knal.ladingen")))
 	return maxi(max_charges + extra, 1)
 
 
 ## Charges a peer wins back per second.
 func _gain_of(peer_id: int) -> float:
-	var seconds := maxf(recharge_seconds, 0.1) / maxf(1.0 + _mod(peer_id, &"knal.herladen"), 0.25)
+	var seconds := maxf(recharge_seconds, 0.1) / maxf(1.0 + ctx.bonus(peer_id, &"knal.herladen"), 0.25)
 	return 1.0 / seconds
-
-
-func _mod(peer_id: int, key: StringName) -> float:
-	var mods := ctx.service(&"mods")
-	if mods == null or not mods.has_method("total"):
-		return 0.0
-	return float(mods.total(peer_id, key))
 
 
 # --- host ------------------------------------------------------------------

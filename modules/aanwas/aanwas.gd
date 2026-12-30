@@ -365,16 +365,13 @@ func _host_store(rows: PackedFloat64Array) -> void:
 
 
 func _grant(peer_id: int, nodes: Array) -> void:
-	var mods := ctx.service(&"mods")
-	if mods == null or not mods.has_method("set_source"):
-		return
 	var sum := {}
 	for id: String in nodes:
 		var knoop := _find_web(id)
 		if knoop != null:
 			for key: Variant in knoop.mods:
 				sum[key] = float(sum.get(key, 0.0)) + float(knoop.mods[key])
-	mods.set_source(peer_id, WEB_SOURCE, sum)
+	ctx.grant(peer_id, WEB_SOURCE, sum)
 
 
 func _host_on_node(_sender: int, data: Variant) -> void:
@@ -387,9 +384,8 @@ func _host_on_node(_sender: int, data: Variant) -> void:
 
 
 func _grant_team(knoop: Knoop, on: bool) -> void:
-	var mods := ctx.service(&"mods")
-	if knoop != null and mods != null and mods.has_method("set_source") and not knoop.mods.is_empty():
-		mods.set_source(TEAM, StringName("gilde." + knoop.id), knoop.mods.duplicate() if on else {})
+	if knoop != null and not knoop.mods.is_empty():
+		ctx.grant(TEAM, StringName("gilde." + knoop.id), knoop.mods.duplicate() if on else {})
 
 
 # --- host: a run ------------------------------------------------------------

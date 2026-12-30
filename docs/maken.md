@@ -1053,6 +1053,8 @@ ctx.bus.on(&"world.blast", handler)            # local events
 ctx.bus.emit(&"stroke.struck", {...})
 ctx.provide(&"balls", self)                    # offer a service
 ctx.service(&"balls")                          # use one; may be null
+ctx.bonus(peer, &"loop.sprong")                # what someone's bonuses add up to
+ctx.grant(peer, &"ambacht", {"loop.sprong": 0.2})  # the host gives them
 
 ctx.travel("stroe")                            # the host takes everyone to another ruleset
 ctx.leave()                                    # this peer goes back to the start menu

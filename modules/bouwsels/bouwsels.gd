@@ -529,13 +529,13 @@ func hint() -> String:
 ## What a kind costs this peer, after their discount; stretched by `rek`
 ## what that length costs.
 func cost_for(kind: String, peer: int, rek: Variant = null) -> int:
-	return _core.price(_order.find(kind), Rij.of_rek(rek), _mod(peer, &"bouwsel.korting"))
+	return _core.price(_order.find(kind), Rij.of_rek(rek), ctx.bonus(peer, &"bouwsel.korting"))
 
 
 ## How far this peer may build, in metres.
 func reach_for(peer: int) -> float:
 	_tell_rules()
-	return _core.reach(_mod(peer, &"bouwsel.bereik"))
+	return _core.reach(ctx.bonus(peer, &"bouwsel.bereik"))
 
 
 ## Every socket in the world, each marked `taken` or not, and with whose sits on
@@ -605,13 +605,6 @@ func _proto(kind: String) -> Bouwstuk:
 	return entry.get("proto") as Bouwstuk
 
 
-func _mod(owner_id: int, key: StringName) -> float:
-	var mods := ctx.service(&"mods")
-	if mods == null or not mods.has_method("total"):
-		return 0.0
-	return float(mods.total(owner_id, key))
-
-
 func _unlocked(kind: String) -> bool:
 	var proto := _proto(kind)
 	if proto == null:
@@ -658,7 +651,7 @@ func _tell_builder(kind: String, peer: int) -> void:
 	_core.set_builder(Kern.row({
 		"unlocked": _unlocked(kind), "coins": int(treasury.coins()) if treasury != null and treasury.has_method("coins") else INF,
 		"standing": _pieces.size(), "known": seen is Vector3, "x": feet.x, "y": feet.y, "z": feet.z,
-		"late": peer != ctx.net.local_id(), "korting": _mod(peer, &"bouwsel.korting"), "bereik": _mod(peer, &"bouwsel.bereik"),
+		"late": peer != ctx.net.local_id(), "korting": ctx.bonus(peer, &"bouwsel.korting"), "bereik": ctx.bonus(peer, &"bouwsel.bereik"),
 	}, _core.builder_names()))
 
 
@@ -735,8 +728,8 @@ func _settled(kind: String, peer: int) -> Dictionary:
 	out["length"] = row[names.find("length")]
 	out["xf"] = Rij.place(row, names.find("xx"))
 	out["rek"] = Rij.rek(row, names.find("rek"))
-	out["end"] = Rij.vector(row, names.find("end_x"))
-	out["at"] = Rij.vector(row, names.find("at_x"))
+	out["end"] = Kern.vector(row, names.find("end_x"))
+	out["at"] = Kern.vector(row, names.find("at_x"))
 	var reason := REASONS[int(row[names.find("why")])]
 	if reason.contains("%s"):
 		reason = reason % [_proto(kind).label.to_lower(), String.num(row[names.find("height")], 1).replace(".", ",")]
@@ -748,7 +741,7 @@ func _settled(kind: String, peer: int) -> Dictionary:
 func _answer(asked: PackedFloat64Array, peer: int) -> PackedFloat64Array:
 	match int(asked[0]):
 		Vraag.RAY:
-			var hit := ctx.physics.ray(Rij.vector(asked, 1), Rij.vector(asked, 4))
+			var hit := ctx.physics.ray(Kern.vector(asked, 1), Kern.vector(asked, 4))
 			if hit.is_empty():
 				return PackedFloat64Array([0, 0, 0, 0, 0])
 			var at: Vector3 = hit["position"]
@@ -1165,7 +1158,7 @@ func _try_launch(kolvers: Object, motion: Dictionary) -> void:
 			continue
 		if not piece.throws(motion["pos"]):
 			continue
-		var boost := piece.launch_speed * maxf(1.0 + _mod(ctx.net.local_id(), &"springplank.kracht"), 0.0)
+		var boost := piece.launch_speed * maxf(1.0 + ctx.bonus(ctx.net.local_id(), &"springplank.kracht"), 0.0)
 		kolvers.launch_local(Vector3.UP * boost, true)
 		_launch_ready = _clock + piece.relaunch_seconds
 		ctx.net.send_to_host(&"bouwsels:launch", {"id": id, "pos": motion["pos"]})
@@ -1237,8 +1230,8 @@ func _try_grab(kolvers: Object, motion: Dictionary) -> void:
 	var rope := line(id)
 	var me := ctx.net.local_id()
 	var hook := 0.0
-	if _mod(me, &"tokkel.haak") > 0.0:
-		hook = piece.hook_speed * maxf(1.0 + _mod(me, &"tokkel.snelheid"), 0.0)
+	if ctx.bonus(me, &"tokkel.haak") > 0.0:
+		hook = piece.hook_speed * maxf(1.0 + ctx.bonus(me, &"tokkel.snelheid"), 0.0)
 	var numbers := Kern.row(piece, core.line_names())
 	var rit := Drager.new(ctx.physics, &"on_rope", numbers,
 			core.catch_rope(numbers, rope["a"], rope["b"], motion["pos"], vel, hook))

@@ -519,13 +519,7 @@ func _is_tower(source: StringName) -> bool:
 
 ## Host: gives the core the current bonuses of this player.
 func _know(peer: int) -> void:
-	var mods := ctx.service(&"mods")
-	if mods == null or not mods.has_method("total"):
-		return
-	var row := PackedFloat64Array()
-	for key in Kern.names(_core.bonus_names()):
-		row.append(float(mods.total(peer, StringName(key.replace("_", ".")))))
-	_core.set_bonus(peer, row)
+	_core.set_bonus(peer, ctx.bonuses(peer, _core.bonus_names()))
 
 
 ## Lets a change in the inspector work while the game runs. One kind a tick, so
