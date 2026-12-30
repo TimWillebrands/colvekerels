@@ -622,21 +622,23 @@
                     (set! from to))))))))
 
   ; The numbers of all bodies that the shapes told since the last one would be in,
-  ; if they stood here; a body may be named more than once.
+  ; if they stood here; a body may be named more than once. The back of a side
+  ; counts too: what stands with its middle under the ground is still in it.
   (sig overlaps (Fn [(Ref (World a)) (Ptr Float64) Int Int] (Ptr Numbers.List)))
   (defn overlaps [w numbers count bits]
     (let [out (of w out)]
       (do (Numbers.clear! out)
           (when (all (open? w) (= count (Stand.field-count)) (> (Parts.length (of w parts)) 0))
-            (let [row (Stand.read numbers) shape (joined w)
+            (let [row (Stand.read numbers) shape (joined w) settings (Jolt.CollideShapeSettings.Init)
                   turn (turned @(Stand.qx &row) @(Stand.qy &row) @(Stand.qz &row) @(Stand.qw &row))
                   ; Jolt asks where its middle is.
                   middle (Jolt.Quat.Rotate &turn &(Jolt.Shape.GetCenterOfMass shape))
                   at (point (+ @(Stand.x &row) (wide @(Jolt.Vec3.x &middle))) (+ @(Stand.y &row) (wide @(Jolt.Vec3.y &middle)))
                             (+ @(Stand.z &row) (wide @(Jolt.Vec3.z &middle))))]
               (do (Pointer.set! (of w asked) 0 (cast UInt32 bits))
+                  (Jolt.CollideShapeSettings.set-backFaceMode! &settings Jolt.BackFaceMode.CollideWithBackFaces)
                   (Jolt.NarrowPhaseQuery.CollideShape2 (of w query) shape &(point 1.0 1.0 1.0) &(Jolt.Mat4.RotationTranslation &turn &at)
-                    &(Jolt.CollideShapeSettings.Init) &(Jolt.Vec3.zero) Jolt.CollisionCollectorType.AllHit
+                    &settings &(Jolt.Vec3.zero) Jolt.CollisionCollectorType.AllHit
                     (Pointer.of met) (Pointer.at Byte (Pointer.address out))
                     (Pointer.null) (of w filter) (Pointer.null) (Pointer.null))
                   (Jolt.Shape.Destroy shape)

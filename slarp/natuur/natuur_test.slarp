@@ -126,6 +126,16 @@
            (let [met (at &low)] (and (= (Numbers.length met) 1) (= (cast Int (Numbers.at met 0)) ground)))
            (= (Numbers.length (at &high)) 0)))))
 
+; A box of 2 metres high that stands in ground made of triangles is in it, also
+; when most of it is below; one that is wholly above or below is not.
+(defn test-sunk-in-the-ground []
+  (in-world w
+    (do (put w MESH 0.0 0.0 0.0 &[-9f32 1f32 -9f32  9f32 1f32 -9f32  -9f32 1f32 9f32   9f32 1f32 -9f32  9f32 1f32 9f32  -9f32 1f32 9f32])
+        (stand w 0.0)
+        (let [met (fn [y] (let [row [1.0 y 2.0  0.0 0.0 0.0 1.0  1.0 0.0]]
+                            (do (put w BOX 0.5 1.0 0.5 &[]) (Numbers.length (Natuur.overlaps w (Array.unsafe-raw &row) 9 WORLD)))))]
+          (all (> (met 1.5) 0) (> (met 0.5) 0) (> (met 0.1) 0) (= (met 2.1) 0) (= (met -0.1) 0))))))
+
 ; The same calls give the same answers, to the last bit.
 (sig path (Fn [] Float64))
 (defn path []
