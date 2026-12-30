@@ -84,6 +84,7 @@ var _talk_steps := 0
 var _talking := false
 var _lookahead := 0.0
 var _way := 1.0                  # how loud the music may be now, 0..1
+var _room := 1.0                 # and of that what has a tone, while a voice sings
 var _bus: StringName = &"Master"
 var _volume_db := 0.0
 var _routed := false
@@ -205,9 +206,13 @@ func _make(klank: Klank, called: String) -> Node:
 
 ## Every number of an instrument of the track goes through here, so that it
 ## gives way whatever its Klank, the controls or a bar line say.
-func _put(voice: Node, property: StringName, value: Variant) -> void:
-	# The engine squares a gain: half as loud is a root of that.
-	voice.set(VOICE_NAMES[property], float(value) * sqrt(_way) if property == &"gain" else value)
+func _put(id: StringName, property: StringName, value: Variant) -> void:
+	if property == &"gain":
+		# The engine squares a gain: half as loud is a root of that. What is struck
+		# keeps its place beside a singer; what has a tone makes room.
+		var struck: bool = (_klanken[id] as Klank).sample_mode == Klank.Wijze.EENMAAL
+		value = float(value) * sqrt(_way * (1.0 if struck else _room))
+	(_voices[id] as Node).set(VOICE_NAMES[property], value)
 
 
 func has_instrument(id: StringName) -> bool:
@@ -218,30 +223,27 @@ func has_instrument(id: StringName) -> bool:
 ## heard. A number that set_value holds stays as it was set.
 func refresh() -> void:
 	for id: StringName in _voices:
-		var voice: Node = _voices[id]
 		var klank: Klank = _klanken[id]
 		var held: Dictionary = _held[id]
 		for property: StringName in VOICE_NAMES:
 			if not held.has(property):
-				_put(voice, property, klank.get(property))
+				_put(id, property, klank.get(property))
 
 
 ## Moves one number of an instrument away from what its Klank says, until
 ## release_value gives it back.
 func set_value(id: StringName, property: StringName, value: float) -> void:
-	var voice: Node = _voices.get(id)
-	if voice == null or not VOICE_NAMES.has(property):
+	if not _voices.has(id) or not VOICE_NAMES.has(property):
 		return
 	_held[id][property] = value
-	_put(voice, property, value)
+	_put(id, property, value)
 
 
 func release_value(id: StringName, property: StringName) -> void:
-	var voice: Node = _voices.get(id)
-	if voice == null or not (_held[id] as Dictionary).has(property):
+	if not _voices.has(id) or not (_held[id] as Dictionary).has(property):
 		return
 	(_held[id] as Dictionary).erase(property)
-	_put(voice, property, (_klanken[id] as Klank).get(property))
+	_put(id, property, (_klanken[id] as Klank).get(property))
 
 
 ## One of the engine's own effects; see ENGINE_REST for the names.
@@ -392,6 +394,31 @@ func set_guest(guest: StringName, property: StringName, value: Variant) -> void:
 		voice.set(VOICE_NAMES[property], value)
 
 
+## Gives a guest a sound of its own instead of the samples of its instrument: it
+## plays that as it is at MIDI note 60. What the guest played before stops.
+func give_guest(guest: StringName, sound: AudioStreamWAV) -> void:
+	var voice: Node = _guests.get(guest)
+	if voice != null:
+		var slice: Resource = ClassDB.instantiate(&"BarelySliceResource")
+		slice.set(&"stream", sound)
+		slice.set(&"root_pitch", 0.0)
+		voice.set(&"slices", [slice])
+
+
+## The sample of an instrument nearest to a note: [the sound, its MIDI note].
+## Empty when the instrument has no samples.
+func sample_near(klank: Klank, midi: float) -> Array:
+	if klank == null or not klank.sampled():
+		return []
+	var streams: Array[AudioStreamWAV] = klank.samples if not klank.samples.is_empty() else _samples(klank.bank)
+	var best := -1
+	for i in mini(streams.size(), klank.roots.size()):
+		if streams[i] != null and streams[i].format == AudioStreamWAV.FORMAT_16_BITS and not streams[i].stereo \
+				and (best < 0 or absf(klank.roots[i] - midi) < absf(klank.roots[best] - midi)):
+			best = i
+	return [streams[best], float(klank.roots[best])] if best >= 0 else []
+
+
 ## How loud the music may be, 0..1 of its own level.
 func accompaniment_level() -> float:
 	return _way
@@ -401,8 +428,20 @@ func give_way(share: float) -> void:
 	if is_equal_approx(share, _way):
 		return
 	_way = clampf(share, 0.0, 1.0)
+	_level()
+
+
+## How loud what has a tone may be beside a voice of the score, 0..1.
+func make_room(share: float) -> void:
+	if is_equal_approx(share, _room):
+		return
+	_room = clampf(share, 0.0, 1.0)
+	_level()
+
+
+func _level() -> void:
 	for id: StringName in _voices:
-		_put(_voices[id], &"gain", (_held[id] as Dictionary).get(&"gain", (_klanken[id] as Klank).gain))
+		_put(id, &"gain", (_held[id] as Dictionary).get(&"gain", (_klanken[id] as Klank).gain))
 
 
 func _on_step() -> void:

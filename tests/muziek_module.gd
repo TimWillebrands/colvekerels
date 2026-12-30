@@ -35,6 +35,10 @@ class NepOrkest extends "res://modules/muziek/orkest.gd":
 	var tempo := 0.0
 	var running := false
 	var now := 0
+	var room := 1.0
+
+	func make_room(share: float) -> void:
+		room = share
 
 	func open(_bus: StringName, _volume_db: float, _lookahead: float, _unheard := false) -> bool:
 		return true
@@ -1045,56 +1049,96 @@ func _sung_melody() -> void:
 	piece.parts[0].singer = load("res://modules/muziek/stemmen/smid.tres")
 	var phrase := piece.acts[0].phrases[0]
 	phrase.lyrics[&"melodie"] = PackedStringArray(["Dag Jan, dag Piet!", "Dag Jan"])
+	piece.acts[0].sung_room_db = -6.0
 	var band := NepOrkest.new()
 	var conductor := Dirigent.new()
 	conductor.sing = get_parent().get_node(^"muziek/Babbel").sing
 	conductor.start(piece, band)
-	band.advance(4 * TICKS)
+	band.advance(2 * TICKS)
+	_check(absf(linear_to_db(band.room) + 6.0) < 0.1, "the band stands %.1f dB back for a singer, not 6" % -linear_to_db(band.room))
+	band.advance(2 * TICKS)
 	_same(_ons(band, &"a"), [], "the instrument doubled a sung melody")
 	# Two syllables cannot fit on the second bar's single note.
 	band.advance(4 * TICKS)
 	_same(_ons(band, &"a").size(), 1, "the instrument did not cover a mismatched lyric")
 	_check(conductor.state()["lyrics"].is_empty(), "the rejected line left a caption")
+	_same(band.room, 1.0, "the band's level when nobody sings")
 	conductor.stop()
 	band.free()
 
 
 ## Walk every bar at score speed. The room test covers the controls on the audio clock.
+## Every bar with words is sung by the voice it was written for: in the flood of
+## each act, in its lull, on the way to the next act and in both endings.
 func _singers() -> void:
 	var piece := load("res://modules/muziek/stukken/ijzeren_ring.tres") as Stuk
-	var babbel := get_parent().get_node(^"muziek/Babbel")
 	for a in piece.acts.size():
 		var act := piece.acts[a]
-		var band := NepOrkest.new()
-		var conductor := Dirigent.new()
-		conductor.progress = (a + 0.5) / piece.acts.size()
-		conductor.pressure = 1.0
-		conductor.sing = babbel.sing
-		conductor.start(piece, band)
+		var stage := _stage(piece, (a + 0.5) / piece.acts.size())
+		var band: NepOrkest = stage[0]
+		var conductor: Dirigent = stage[1]
 		var bar_ticks := act.beats * Dirigent.TICKS
+		var order: Array = Array(act.order) if not act.order.is_empty() else act.phrases.map(func(z: Zin) -> String: return z.id)
 		var lines := 0
-		for id in act.order:
+		for id: String in order:
 			var phrase: Zin = act.phrases[act.phrases.find_custom(func(z: Zin) -> bool: return z.id == id)]
-			for bar in phrase.bars:
-				band.advance(1)
-				var now := conductor.state()
-				_same(now["phrase"], phrase.id, "Ring phrase")
-				var words: PackedStringArray = now["lyrics"]
-				var count := 0
-				for line in phrase.lyrics:
-					var text := phrase.lyrics[line][bar]
-					if not text.is_empty():
-						count += 1
-						_check(words.has(text.substr(text.find("}") + 1)), "%s bar %d lost %s" % [id, bar + 1, line])
-				_same(words.size(), count, "%s bar %d captions" % [id, bar + 1])
-				lines += words.size()
-				band.advance(bar_ticks - 1)
-		_check((lines > 0) == (a > 0), "unexpected singing in act %d" % (a + 1))
+			lines += _sung_as_written(phrase, conductor, band, bar_ticks)
+		_check(lines > 0, "nobody sings in act %d" % (a + 1))
 		conductor.rest = 1.0
 		band.advance(bar_ticks + 1)
 		_check(conductor.state()["resting"] and conductor.state()["lyrics"].is_empty(), "a singer crossed into the lull")
+		band.advance(bar_ticks * act.cadence.bars - bar_ticks - 1)
+		var quiet := 0
+		for phrase in act.rest_phrases:
+			conductor.pressure = (phrase.pressure_from + phrase.pressure_to) / 2.0
+			quiet += _sung_as_written(phrase, conductor, band, bar_ticks)
+		_check(quiet > 0, "nobody sings in the lull of act %d" % (a + 1))
 		conductor.stop()
 		band.free()
+	for won: bool in [true, false]:
+		var stage := _stage(piece, 0.99)
+		var band: NepOrkest = stage[0]
+		var conductor: Dirigent = stage[1]
+		var bar_ticks := piece.acts[-1].beats * Dirigent.TICKS
+		conductor.finish(won)
+		_check(_sung_as_written(piece.ending_won if won else piece.ending_lost, conductor, band, bar_ticks) > 0, "nobody sings at the end")
+		conductor.stop()
+		band.free()
+
+
+func _stage(piece: Stuk, progress: float) -> Array:
+	var band := NepOrkest.new()
+	var conductor := Dirigent.new()
+	conductor.progress = progress
+	conductor.pressure = 1.0
+	conductor.sing = get_parent().get_node(^"muziek/Babbel").sing
+	conductor.start(piece, band)
+	return [band, conductor]
+
+
+## Plays the phrase that begins with the next tick, and counts the lines in it.
+func _sung_as_written(phrase: Zin, conductor: Dirigent, band: NepOrkest, bar_ticks: int) -> int:
+	var spelled := RegEx.create_from_string("\\{([^|}]*)\\|[^}]*\\}")
+	var total := 0
+	for bar in phrase.bars:
+		band.advance(1)
+		var now := conductor.state()
+		_same(now["phrase"], phrase.id, "Ring phrase")
+		var words: PackedStringArray = now["lyrics"]
+		var wanted := {}
+		for line in phrase.lyrics:
+			var text := phrase.lyrics[line][bar]
+			if text.is_empty():
+				continue
+			if text.begins_with("{") and not text.substr(0, text.find("}")).contains("|"):
+				text = text.substr(text.find("}") + 1)
+			text = spelled.sub(text, "$1", true)
+			wanted[text] = true
+			_check(words.has(text), "%s bar %d lost %s: %s" % [phrase.id, bar + 1, line, text])
+		_same(words.size(), wanted.size(), "%s bar %d captions" % [phrase.id, bar + 1])
+		total += words.size()
+		band.advance(bar_ticks - 1)
+	return total
 
 
 func _tracks() -> void:
@@ -1227,12 +1271,12 @@ func _play_tide(dirigent: Dirigent, orkest: NepOrkest, stuk: Stuk, bars: int, cl
 			at += 1
 		log[at]["notes"] += 1
 		log[at]["loud"] += float(note[4])
-	return {"bars": log, "flood": flood}
+	return {"bars": log, "flood": flood, "behind": dirigent.behind()}
 
 
 ## The tick at which the first beat of a bar is heard.
-func _heard(bar: Dictionary) -> int:
-	return int(bar["tick"]) + roundi(Dirigent.BEHIND * float(bar["tempo"]) / 60.0 * TICKS)
+func _heard(bar: Dictionary, behind: float) -> int:
+	return int(bar["tick"]) + roundi(behind * float(bar["tempo"]) / 60.0 * TICKS)
 
 
 func _loud_per_bar(bars: Array, phrases: Array = []) -> float:
@@ -1318,7 +1362,7 @@ func _lulls(stuk: Stuk) -> void:
 					_same(bars[i]["phrase"], str(act.pickup.id), label + ": bar %d before the flood" % (first - i))
 					lead += int(bars[i]["notes"])
 				_check(lead > 0, label + ": a silent pickup")
-				_check(absi(_heard(bars[first]) - int(ran["flood"])) <= 3,
+				_check(absi(_heard(bars[first], ran["behind"]) - int(ran["flood"])) <= 3,
 						label + ": the flood fell on tick %d, its first bar on %d" % [ran["flood"], bars[first]["tick"]])
 				for i in first:
 					_check(absf(float(bars[i]["tempo"]) / (bar_seconds * orkest.tempo / bar_seconds) - 1.0) < 0.2,
@@ -1352,7 +1396,7 @@ func _lulls(stuk: Stuk) -> void:
 		if first >= act.bridge.bars:
 			for i in range(first - act.bridge.bars, first):
 				_same(bars[i]["phrase"], str(act.bridge.id), where + ": bar %d before the next act" % (first - i))
-			_check(absi(_heard(bars[first]) - int(ran["flood"])) <= 3,
+			_check(absi(_heard(bars[first], ran["behind"]) - int(ran["flood"])) <= 3,
 					where + ": the flood fell on tick %d, the next act on %d" % [ran["flood"], bars[first]["tick"]])
 		dirigent.stop()
 		orkest.free()

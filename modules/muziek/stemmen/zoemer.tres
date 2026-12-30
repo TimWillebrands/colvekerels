@@ -1,10 +1,8 @@
 [gd_resource type="Resource" script_class="Stem" format=3]
 
 [ext_resource type="Resource" path="res://modules/muziek/klanken/zuiger.tres" id="1_tj3th"]
-[ext_resource type="Resource" path="res://modules/muziek/klanken/sis.tres" id="2_3kkdd"]
 [ext_resource type="Resource" path="res://modules/muziek/klanken/zoemer.tres" id="3_u2lxl"]
 [ext_resource type="Script" path="res://modules/muziek/stem.gd" id="4_dwxby"]
-[ext_resource type="Resource" path="res://modules/muziek/klanken/bastrom.tres" id="5_fq34g"]
 
 [resource]
 script = ExtResource("4_dwxby")
@@ -13,11 +11,9 @@ label = "De zoemer"
 note = "Een gebonden geest in een machine. Zegt wat zij moet zeggen."
 klank = ExtResource("3_u2lxl")
 gain = 0.77
-attack = 0.002
-release = 0.02
 reverb = 0.02
 push = 0.0
-mouth = 0.44
+mouth = 0.6
 ring = 0.84
 pitch = 50.0
 range = 2.0
@@ -28,3 +24,5 @@ lilt = 0.1
 drawl = 0.05
 consonants = 0.6
 hard = ExtResource("1_tj3th")
+reed = 0.15
+inhale = 0.0

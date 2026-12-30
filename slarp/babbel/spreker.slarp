@@ -10,7 +10,7 @@
   ; these names.
   (defrow Voice pitch range speed melody beat lilt drawl)
   (defrow Mood pitch range speed loud fall jump jitter shake legato pause bright rough)
-  (defrow Row at seconds from middle to loud open to_open front to_front onset coda stress shake mood first last)
+  (defrow Row at seconds from middle to loud open to_open front to_front onset coda stress shake mood first last vowel lead tail)
   (defrow Gesture at kind weight mood pitch)
   (list-of Moods Mood)
   ; A word that gives a mood: codes [first, last) of `cue-text`.
@@ -193,11 +193,17 @@
               (do (while (and (< i n) (= (Ints.at (of s cue-text) (+ @(Cue.first &cue) i)) (letter-in sign i))) (set! i (+ i 1)))
                   (when (all (< found 0) (= i n) (= (letter-in sign i) 0)) (set! found @(Cue.mood &cue))))))
           found)))
+  ; Whether any word or sign brings this mood on. One without comes only when it is
+  ; asked for, by a tag or by who talks.
+  (sig cued? (Fn [(Ref Speaker) Int] Bool))
+  (defn cued? [s mood]
+    (let [found false cues (of s cues)]
+      (do (for [k 0 (Cues.length cues)] (let [cue (Cues.at cues k)] (when (= @(Cue.mood &cue) mood) (set! found true)))) found)))
   ; The mood with the most of something, if that is more than `enough`, or -1.
   (defmacro most-of [s m enough what]
     `(let [best %enough found -1]
        (do (for [i 0 (Moods.length (of %s moods))]
-             (let [%m (Moods.at (of %s moods) i) x %what] (when (> x best) (do (set! best x) (set! found i)))))
+             (let [%m (Moods.at (of %s moods) i) x %what] (when (and (> x best) (cued? %s i)) (do (set! best x) (set! found i)))))
            found)))
   ; Without a word that tells it, the signs do. A mood may claim a sign; else the
   ; numbers of the moods show which one laughs, shouts or lets its head hang.

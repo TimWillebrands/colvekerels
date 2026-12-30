@@ -822,38 +822,98 @@ words decide) and `when` it speaks: `NADERT` (a kolver comes within `near`), `GE
 Two talkers sound at once (`at_once`). One more takes the voice of the farthest, or of the oldest when they are as far; the loser
 goes on in silence. A talker that says something new interrupts itself. Without sound all of it runs on, silently.
 
-**A voice** (`Stem`) plays each vowel on three orchestra channels. The first carries the instrument.
-The other two shape the vowel with separate filters for the throat and lips. A plucked instrument waits
-for the vowel so you still hear the attack after the *s* in “sa”.
+**A voice** (`Stem`) is an instrument in a throat. The core makes its sound, sample by sample
+(`slarp/babbel/keel.slarp`): vocal folds and the instrument go through the five resonances of a mouth, and breath
+and consonants are noise beside them. A line is made ahead of time on another thread and played by the orchestra.
 
-Start with `mouth` near 0.5. At 0 you hear only the instrument on vowels. At 1 you hear only the filters.
-Lower `mouth` if you lose the instrument. Raise `reed` or `push` if “aa”, “ie” and “oe” sound alike.
-Raise `air` for breath on quiet vowels and a rasp on rough ones. Try **De smid** with **Omslag** to hear both.
+`reed` is how much the folds do and how much the instrument. At 0 a bassoon says “aa”; raise it when “aa”, “ie” and
+“oe” sound alike, as they do on glass or a flute. `mouth` near 0 leaves the instrument bare. `hollow` makes the head
+larger (below 1) or smaller. `air` is breath, `push` overdrives the throat. `crowd` puts up to eight of them side by
+side, each with a head, a pitch and a moment of its own; `spread` sets them apart. `consonants` is how loud the mouth
+makes them, `knock` how loud the drums of the orchestra strike along.
 
 `pitch`, `range` and `speed` set the speaker’s usual pitch, pitch range and pace. Set `melody` near 1 to sing
 in key like the `voorzanger`, or `beat` near 1 to rap in time like the `ratelaar`.
 
-**A mood** (`Gemoed`) bends a voice and has the `words` that call it up. Its `gestures` are stingers (`Steek`) whose `id` is a
-place in the text: `opent`, `stelt`, `vraagt`, `roept`, `zweeft`, `rust`, `lacht`, `zucht`.
+**A mood** (`Gemoed`) bends a voice and has the `words` that call it up. `breath` turns the voice into breath: at 1
+nobody hears a pitch. `scream` forces it through a tight throat: louder, brighter, and too rough to be polite.
+Its `gestures` are stingers (`Steek`) whose `id` is a place in the text: `opent`, `stelt`, `vraagt`, `roept`, `zweeft`,
+`rust`, `lacht`, `zucht`. A mood without `words` only comes when a text or a talker names it: `{fluister}`, `{prevel}`,
+`{grom}` and `{schreeuw}` are such ones.
+
+**Another language.** Babbel reads letters as a Dutch reader does. Write `{what the caption shows|what the mouth reads}`
+where that goes wrong: `{Stand up and admit|stend up end edmit}`.
 
 #### Singing a score
 
 In the Muziekkamer, choose **De IJzeren Ring** and **Met de hand**. Set **Rust** to 0%,
-**Voortgang** to 80% and **Druk** to 90%, then press **Speel**. Click **Voorzang** to
-mute the lead. Click again to bring it back on the next bar. The header shows the English
-words. Babbel sings their rhythm and vowels in the voice of an instrument.
+**Voortgang** to 80% and **Druk** to 90%, then press **Speel**. Click **III, smid** to mute
+the lead. Click again to bring it back on the next bar. The header shows the words.
 
 To write a vocal part, set `Partij.singer` to a `Stem` and give the part a named `line`.
 For a two-bar phrase with the line `roep`, set `Zin.lines[&"roep"]` to `"1! 5 | 1 _"`
 and `Zin.lyrics[&"roep"]` to `PackedStringArray(["{boos}Dag Jan!", ""])`.
 Write one note per syllable. The instrument plays the second bar and covers any bar
-where the words do not fit. Each singer follows the score clock and has its own mouth,
-so a character can speak over the music. Read the current lines from `music.state()["lyrics"]`.
+where the words do not fit; the log says which. Words that begin with `_` go on with the last
+note of the bar before, so a note can be held over the bar line. A text can begin with a mood,
+as above. Several parts can sing at once: each has its own mouth, so a character can speak over the music.
+Read the current lines from `music.state()["lyrics"]`.
 
-The arrangement draws on Wagner’s [Ride of the Valkyries, arranged by H. Ehrlich (1876)](https://urresearch.rochester.edu/institutionalPublicationPublicView.action?institutionalItemVersionId=3986)
-and the motifs in [Wolzogen’s Ring guide (1896)](https://urresearch.rochester.edu/institutionalPublicationPublicView.action?institutionalItemVersionId=25124).
-The guitar parts and English words adapt the supplied tablature and lyrics for Marilyn Manson’s
-*This Is the New Shit*. The game plays the score live.
+A track in which somebody sings sounds 0.14 seconds behind its clock (`BEHIND_SUNG` in `dirigent.gd`).
+A consonant comes before its beat, and that is the room for it.
+
+Two numbers of an act (`Bedrijf`, group Singers) say who is the star. `sung_db` lifts the voices, or below 0 makes them one
+more colour of the orchestra. `sung_room_db` says how far the instruments with a tone step back while somebody sings; drums
+(a `Klank` that plays its sample once) stay where they are, so a chorus keeps its blow. In the first act of De IJzeren Ring
+the voices stand 5 to 10 dB under the band. In the last they stand 0 to 8 under it, and 0 to 5 in the recording of the song.
+
+#### De IJzeren Ring
+
+The track for the last level of a campaign: the whole *Ring*, in the order of the opera, with the
+machine of Marilyn Manson’s *This Is the New Shit* in it. `_ijzeren_ring()` in `tools/schrijf_stukken.gd`
+is where to change it; the text above it says how the two hang together.
+
+| | Act I, *Rheingold* | Act II, *Walküre*, *Siegfried* | Act III, *Götterdämmerung* |
+| --- | --- | --- | --- |
+| Key and metre | E♭ major, twelve-eight | B minor, nine-eight | D minor, four |
+| In the flood | 11 scenes, 88 bars | 14 scenes, 112 bars | 16 scenes, 120 bars |
+| In the lull | 4 scenes | 4 scenes | 4 scenes |
+| Who has the tune | the orchestra; the voices only colour it | both | the smith says it once, the orchestra answers |
+| Who sings | the nixen without words, Alberich after them, Donner | the Valkyries, Siegfried at the forge; the first whispered “babble” | the smith has the words, the hall shouts back, the nixen return |
+
+After a lull the opera goes on where it was, so each scene is heard before one comes back.
+A scene names a rhythm of `RITMES`, which writes the lines of the drums, the guitars and the bass, and of the bed
+under them: `dek` (strings), `zaal` (choir) and `bodem` (basses). What a scene writes itself (`ijzer` is a riff for the
+guitars) goes before that. Leave the bed out of a verse: the chorus is only big when what comes before it is not.
+`STILTES` names the bars in which a scene holds its breath: the band falls silent, the opera stands alone, and a roll
+brings everything back. Keep those away from the first bars of a scene, because a wave begins there.
+
+The last act does not sing the whole song. Each line of it is heard, and then the brass gets the bars that are left: the
+curse and the spear in the verse, the Valkyries in the chorus. `refrein_koper` is the chorus as the orchestra has it. The
+orchestra stands about 5 dB under the machine there; at 8 dB under it, what is left is a cover of the song.
+
+The track turns the engine’s compressor off (`comp_mix`), which made a verse as loud as a chorus. When you add a scene,
+record it (`tests/muziek_opname_module.gd`) and look at the peaks: they should stay just under the ceiling of the limiter.
+
+The notes of the opera come from the piano score in the
+[Wagner Ring Dataset](https://zenodo.org/records/7672157) by Weiß, Arifi-Müller, Krause, Zalkow, Klauk, Kleinertz and
+Müller (CC BY 3.0), moved to the key of the act and thinned out. The opera itself is in the public domain. The song is not:
+its riffs and its words need a licence before a game with this track is given to others.
+
+#### How a voice was measured
+
+The mouth was set against the voice in a recording of the song: stripped from the band, one line at a time, with the same
+notes and words sung by Babbel beside it. What was compared, the recording first:
+
+| Line | Tone over noise (dB) | 1–2 kHz | 2–4 kHz | 4–8 kHz |
+| --- | --- | --- | --- | --- |
+| Muttered (“Babble, babble”) | 0 / 1 | −8 / −5 | −8 / −7 | −10 / −12 |
+| Whispered (“Everything has been said”) | 0.5 / −0.4 | −7 / −10 | −8 / −12 | −3 / −6 |
+| Screamed (“This is the new shit”) | −0.5 / 1 | 0 / −4 | 3 / 5 | −5 / −3 |
+| Growled (“Now it’s you know who”) | −0.2 / 2 | −5 / −4 | −8 / −10 | −10 / −15 |
+
+The bands are in dB against what lies below them. Before this a line had 10 to 16 dB more tone than noise and next to
+nothing above 4 kHz. That is the difference between an organ pipe and somebody who is angry.
 
 #### Recording a voice
 

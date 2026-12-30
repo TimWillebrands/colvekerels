@@ -30,7 +30,7 @@ const DRUM_NOTE := {"stamp": 28, "stamp_hard": 28, "dreun": 28, "zuiger": 40, "k
 
 
 func _init() -> void:
-	var known := {"zomeravond": _zomeravond, "dwaallicht": _dwaallicht, "windeken": _windeken, "gildehof": _gildehof, "springtij": _springtij}
+	var known := {"zomeravond": _zomeravond, "dwaallicht": _dwaallicht, "windeken": _windeken, "gildehof": _gildehof, "springtij": _springtij, "ijzeren_ring": _ijzeren_ring}
 	var wanted := OS.get_cmdline_user_args()
 	if wanted.is_empty():
 		print("Name the tracks to write: %s" % ", ".join(known.keys()))
@@ -1576,3 +1576,1017 @@ func _springtij() -> Stuk:
 		_steek("nest", "buisklokken", AKK, "~ r ~ ~", {"octave": 3, "velocity": 0.65, "length": 3.0}),
 	])
 	return stuk
+
+
+# --- 6. De IJzeren Ring --------------------------------------------------------
+# The Ring of the Nibelung as the last level of a campaign: every scene the
+# floods come to is one of the opera, in the order of the opera, and an act
+# goes on after a lull where it stopped. What the machine does with it comes
+# from This Is the New Shit.
+#
+# Why the two fit. The hook of the song is A, B flat, A over D: the sixth of
+# the minor scale that falls on the fifth. That is also the "Wehe!" of the
+# Nibelungs, and the C, D flat, C of Hagen's call. The riff of its bridge is
+# D, E flat, D, so the first act stands in E flat, where the opera begins, and
+# the last in D. The pad of the bridge is the tritone Fafner sleeps on. And the
+# song asks what is left when every word has been said: the opera opens on
+# three voices that sing "Weia! Waga!", words that never meant a thing.
+# So the last scene lays the one babble over the other.
+#
+# The notes of the opera were taken from the piano score in the Wagner Ring
+# Dataset (see docs/maken.md), moved to the key of the act: act I a semitone to
+# five up, act II three down where it was D minor, act III two up from C minor.
+
+## What the band does under a scene: lines of drums, of the guitars and the bass in
+## chord tones, and of the bed under it (`dek` strings, `zaal` choir, `bodem` basses).
+## A scene without a bed is as loud as its drums: that is what makes the next one
+## big. Of each line: a bar, the bar after it, the fill of every fourth bar and
+## that of the last. A scene that writes the line itself keeps its own.
+const RITMES := {
+	# The first act, in twelve: a boot on one and three, the rest shuffles.
+	"stamp": {
+		"trap": ["[X ~ ~] [~ ~ x] [X ~ x] ~", "[X ~ x] [~ ~ x] [X ~ ~] [~ ~ x]", "[X ~ ~] [~ ~ x] [X ~ x] [x ~ x]", "[X ~ x] ~ [X ~ x] [X x x]"],
+		"slag": ["~ X ~ X", "~ X ~ X", "~ X ~ [X ~ x]", "~ X [~ ~ x] [X x X]"],
+		"hoed": ["[x ~ o] [x ~ o] [x ~ o] [x ~ o]", "[x ~ o] [x ~ o] [x ~ o] [x o o]", "", ""],
+		"aambeeld": ["~ ~ ~ [~ ~ x]", "~ ~ ~ ~", "~ ~ ~ [x x x]", "[X ~ x] [X x x] [X ~ x] [X x x]"],
+		"dubbel": ["[x x x] [o o o] [x x x] [o o o]", "", "", "[x x x] [x x x] [X x x] [X x x]"],
+		"donder": ["X ~ ~ ~", "x ~ ~ [~ ~ o]", "X ~ ~ [o o o]", "X ~ [o o o] [x x X]"],
+		"klets": ["X ~ ~ ~", "~", "~", "~ ~ ~ x"],
+		"gitaar": ["[r! ~ r] [~ ~ r] [r! ~ r] ~", "[r! ~ r] [~ ~ r] [r ~ r] [~ ~ r]", "[r! ~ r] [~ ~ r] [r! ~ r] [r ~ r]", "[r! ~ r] [r ~ r] [r! ~ r] [r r r]"],
+		"muur": ["r _ [_ _ r] _", "r _ r _", "r _ [_ _ r] r", "r _ r r"],
+		"grond": ["[r _ r] [~ ~ r] [r _ r] [_ _ 3]", "[r _ r] [~ ~ r] [r _ r] [r _ r]", "", "[r _ r] [r _ r] [r r r] [r r r]"],
+		"golf": ["[1 2 3] [4 3 2] [1 2 3] [5 4 3]", "[1 2 3] [4 5 6] [5 4 3] [4 3 2]", "", ""],
+		"dek": ["x _ x _", "", "", ""],
+		"zaal": ["~", "", "", ""],
+		"bodem": ["r _ r _", "", "", ""],
+	},
+	# Nibelheim: eighteen anvils, and nothing that swings.
+	"nibel": {
+		"trap": ["[X ~ x] [X ~ ~] [X ~ x] [X ~ ~]", "", "[X ~ x] [X ~ ~] [X ~ x] [X x x]", "[X x x] [X x x] [X x x] [X x X]"],
+		"slag": ["~ X ~ X", "", "~ X ~ [X ~ x]", "~ X [~ x x] [X x X]"],
+		"hoed": ["[x ~ x] [x x x] [x ~ x] [x x x]", "", "", ""],
+		"aambeeld": ["[X ~ x] [X x x] [X ~ x] [X x x]", "", "", ""],
+		"dubbel": ["[x ~ x] [x x x] [x ~ x] [x x x]", "", "", "[x x x] [x x x] [X x x] [X x x]"],
+		"donder": ["X ~ x ~", "X ~ x ~", "X ~ x [x x x]", "X ~ [x x x] [X x X]"],
+		"klets": ["X ~ ~ ~", "~", "~ ~ ~ x", "~ ~ x x"],
+		"gitaar": ["[r! ~ r] [r r r] [r! ~ r] [r r r]", "", "", "[r! r r] [r! r r] [r! r r] [r! r r]"],
+		"muur": ["r _ _ _", "r _ _ _", "r _ r _", "r _ r r"],
+		"grond": ["[r _ r] [r r r] [r _ r] [r r r]", "", "", ""],
+		"golf": ["[1 ~ 1] [1 2 1] [1 ~ 1] [1 3 1]", "", "", ""],
+		"dek": ["~", "", "", ""],
+		"zaal": ["~", "", "", ""],
+		"bodem": ["r _ _ _", "", "", ""],
+	},
+	# The second act, in three. The snare falls on every other beat, so two
+	# bars together march: what gallops above it stays in three.
+	"galop": {
+		"trap": ["[X ~ ~ x x ~] ~ [X ~ ~ x x ~]", "[~ ~ ~ ~ x ~] [X ~ ~ x x ~] [~ ~ ~ ~ x ~]", "[X ~ ~ x x ~] ~ [X ~ ~ x x x]", "[X x ~ x x ~] [X x ~ x x ~] [X x x X x x]"],
+		"slag": ["~ X ~", "X ~ X", "~ X ~", "X ~ [X ~ x X x X]"],
+		"hoed": ["[x ~ ~ o x ~] [x ~ ~ o x ~] [x ~ ~ o x ~]", "", "", ""],
+		"aambeeld": ["~ ~ [x ~ ~ ~ ~ ~]", "~", "~ ~ [~ ~ ~ o x ~]", "[x ~ ~] [x ~ ~] [x x x]"],
+		"dubbel": ["[x x x o o o] [x x x o o o] [x x x o o o]", "", "", "[X x x x x x] [X x x x x x] [X x X x X x]"],
+		"donder": ["[X ~ ~ o x ~] x x", "[x ~ ~ o x ~] ~ x", "[X ~ ~ o x ~] x [x x x]", "[X ~ ~ o x ~] [x ~ ~ o x ~] [x x x X x X]"],
+		"klets": ["X ~ ~", "~", "~", "~ ~ x"],
+		"gitaar": ["[r! ~ ~ r r ~] [r ~ ~ r r ~] [r! ~ ~ r r ~]", "[r ~ ~ r r ~] [r! ~ ~ r r ~] [r ~ ~ r r ~]", "", "[r! ~ ~ r r ~] [r! ~ ~ r r ~] [r! r r r r r]"],
+		"muur": ["r _ _", "r _ _", "r _ _", "r _ r"],
+		"grond": ["[r _ _ r r _] [r _ _ r r _] [r _ _ r r _]", "", "", ""],
+		"golf": ["[6 5 4 3 5 4] [5 4 3 2 4 3] [4 3 2 1 3 2]", "[4 5 6 7 5 6] [5 6 7 8 6 7] [7 6 5 4 6 5]", "", ""],
+		"dek": ["x _ _", "", "", ""],
+		"zaal": ["~", "", "", ""],
+		"bodem": ["r _ _", "", "", ""],
+	},
+	# The hammer: it falls on one, and on the way up again.
+	"hamer": {
+		"trap": ["X ~ [X ~ x]", "X ~ [X ~ ~]", "X ~ [X ~ x]", "[X ~ x] [X ~ x] [X x x]"],
+		"slag": ["~ X ~", "~ X [~ ~ x]", "~ X ~", "~ X [X x X]"],
+		"hoed": ["[x ~ o] [x ~ o] [x ~ o]", "", "", ""],
+		"aambeeld": ["X [~ ~ x] [x ~ x]", "X [~ ~ x] x", "X [~ ~ x] [x x x]", "[X ~ x] [X ~ x] [X x x]"],
+		"dubbel": ["[x x x] [o o o] [x x x]", "", "", "[x x x] [x x x] [X x X]"],
+		"donder": ["X ~ x", "X ~ x", "X ~ [x x x]", "X x [x x X]"],
+		"klets": ["X ~ ~", "~", "~", "~ ~ x"],
+		"gitaar": ["r! [~ ~ r] [r! ~ r]", "r! [~ ~ r] r", "", "[r! ~ r] [r! ~ r] [r! r r]"],
+		"muur": ["r _ _", "r _ r", "r _ _", "r r r"],
+		"grond": ["r [_ _ r] [r _ r]", "r [_ _ r] r", "", "[r _ r] [r _ r] [r r r]"],
+		"golf": ["[1 2 3] [4 3 2] [3 2 1]", "", "", ""],
+		"dek": ["x ~ ~", "", "", ""],
+		"zaal": ["~", "", "", ""],
+		"bodem": ["r _ _", "", "", ""],
+	},
+	# The last act. The verse leaves room for the voice: the band is a pulse.
+	"couplet": {
+		"trap": ["x ~ ~ o ~ ~ x ~ ~ ~ ~ ~ ~ ~ ~ ~", "", "x ~ ~ o ~ ~ x ~ x ~ ~ ~ o ~ ~ ~", "x ~ ~ x ~ ~ x ~ X ~ x ~ X x x x"],
+		"slag": ["~ ~ o ~ ~ o ~ ~ ~ ~ ~ ~ ~ o o x", "", "~ ~ o ~ x ~ ~ ~ ~ ~ o ~ x ~ o ~", "~ ~ o ~ X ~ ~ ~ X ~ x x X x X X"],
+		"hoed": ["x ~ o ~ x ~ o ~ x ~ o ~ x ~ o ~", "", "", ""],
+		"aambeeld": ["~ ~ ~ ~ ~ ~ ~ ~ x ~ o o ~ ~ ~ ~", "~ ~ ~ ~ ~ ~ ~ ~ x ~ o o o ~ ~ ~", "", "X ~ x x X ~ x x X ~ x x X x x x"],
+		"dubbel": ["~ ~ ~ [o o o o]", "~ ~ [~ ~ o o] [o o o o]", "~ ~ [o o o o] [o o o o]", "x x x x x x x x X x x x X x x x"],
+		"donder": ["x ~ ~ ~", "~", "~", "X ~ x [x x x x]"],
+		"klets": ["X ~ ~ ~", "~", "~", "~ ~ ~ x"],
+		"gitaar": ["r! r ~ r r ~ r r ~ ~ ~ ~ ~ ~ ~ ~", "r! r ~ r r ~ r r ~ ~ ~ ~ ~ ~ r r", "", "r! r ~ r r ~ r r r! ~ r ~ r! r r r"],
+		"muur": ["~", "~", "~", "~ ~ r r"],
+		"grond": ["r r ~ r r ~ r r ~ ~ ~ ~ ~ ~ ~ ~", "", "", "r r ~ r r ~ r r r _ r _ r r r r"],
+		"golf": ["~", "~", "~", "~"],
+		"dek": ["~", "", "", ""],
+		"zaal": ["~", "", "", ""],
+		"bodem": ["r ~ ~ ~", "", "", ""],
+	},
+	# The chorus: everything, on every beat.
+	"refrein": {
+		"trap": ["X ~ ~ x ~ ~ ~ ~ ~ x x ~ ~ x ~ x", "", "X ~ ~ x ~ ~ x ~ ~ x x ~ ~ x x x", "X ~ ~ x ~ ~ x ~ X ~ x ~ X x X x"],
+		"slag": ["~ X ~ X", "", "~ X ~ [X ~ ~ x]", "~ X [~ ~ x x] [X x X X]"],
+		"hoed": ["X x X x X x X x", "", "", ""],
+		"aambeeld": ["~ ~ [~ ~ x ~] ~", "~", "~ ~ ~ [X ~ x x]", "[X ~ x x] [X ~ x x] [X ~ x x] [X x x x]"],
+		"dubbel": ["[x x x x] [o o o o] [x x x x] [o o o o]", "", "", "[X x x x] [X x x x] [X x x x] [X x X x]"],
+		"donder": ["X ~ x ~", "X ~ x ~", "X ~ x [~ ~ x x]", "X ~ x [x x x x]"],
+		"klets": ["X ~ ~ ~", "~ ~ x ~", "X ~ ~ ~", "~ ~ x x"],
+		"gitaar": ["r! ~ ~ r! ~ ~ r! ~ ~ r! ~ ~ r! ~ r r", "", "", "r! ~ ~ r! ~ ~ r! ~ r! r r r r! r r r"],
+		"muur": ["r _ r _", "", "r _ r _", "r _ r r"],
+		"grond": ["r _ r r _ r r _ r r _ r r _ r r", "", "", ""],
+		"golf": ["[4 3 2 3] [4 3 2 3] [5 4 3 4] [5 4 3 4]", "[4 5 6 5] [4 5 6 5] [6 5 4 5] [6 5 4 3]", "", ""],
+		"dek": ["x _ x _", "", "", ""],
+		"zaal": ["x _ x _", "", "", ""],
+		"bodem": ["r _ r _", "", "", ""],
+	},
+	# The funeral march: two blows, a breath, and two again.
+	"mars": {
+		"trap": ["[X X ~ ~] [~ ~ ~ X] X ~", "", "", "[X X ~ ~] [~ ~ ~ X] [X ~ X ~] [X X X X]"],
+		"slag": ["[X X ~ ~] [~ ~ ~ X] X [o o o o x x x X]", "", "", "[X X ~ ~] [~ ~ ~ X] [X ~ X ~] [x x x x X X X X]"],
+		"hoed": ["~", "~", "~", "~"],
+		"aambeeld": ["~ ~ X ~", "~", "~ ~ X ~", "~ ~ X X"],
+		"dubbel": ["~ ~ ~ [x x x x]", "~ ~ ~ [x x x x]", "~ ~ ~ [x x x x]", "~ ~ [x x x x] [X x X x]"],
+		"donder": ["[X X ~ ~] [~ ~ ~ X] X [o o o o x x x X]", "", "", ""],
+		"klets": ["X ~ ~ ~", "X ~ ~ ~", "X ~ ~ ~", "X ~ x x"],
+		"gitaar": ["[r! r! ~ ~] [~ ~ ~ r!] r! ~", "", "", "[r! r! ~ ~] [~ ~ ~ r!] r! [r r r r]"],
+		"muur": ["[r! r! ~ ~] [~ ~ ~ r!] r! ~", "", "", "[r! r! ~ ~] [~ ~ ~ r!] r! _"],
+		"grond": ["[r r ~ ~] [~ ~ ~ r] r ~", "", "", "[r r ~ ~] [~ ~ ~ r] r [r r r r]"],
+		"golf": ["~", "~", "~", "~"],
+		"dek": ["[x x ~ ~] [~ ~ ~ x] x ~", "", "", ""],
+		"zaal": ["~", "", "", ""],
+		"bodem": ["[r r ~ ~] [~ ~ ~ r] r ~", "", "", ""],
+	},
+	# Half as fast and twice as heavy, for what crawls.
+	"sleep": {
+		"trap": ["X ~ ~ ~ ~ ~ x ~ ~ ~ x ~ ~ ~ ~ ~", "X ~ ~ x ~ ~ ~ ~ ~ ~ x ~ ~ ~ ~ ~", "X ~ ~ ~ ~ ~ x ~ ~ ~ x ~ ~ ~ x x", "X ~ ~ ~ X ~ ~ ~ X ~ X ~ X x X x"],
+		"slag": ["~ ~ X ~", "~ ~ X ~", "~ ~ X [~ ~ x x]", "~ ~ X [X x X X]"],
+		"hoed": ["X ~ x ~ X ~ x ~", "", "", ""],
+		"aambeeld": ["~ ~ X ~", "~ ~ X [~ ~ x ~]", "", "~ ~ X [X x x x]"],
+		"dubbel": ["~ ~ ~ [~ ~ x x]", "~ ~ ~ ~", "~ ~ ~ [x x x x]", "~ ~ [x x x x] [X x X x]"],
+		"donder": ["X ~ x ~", "x ~ x ~", "X ~ x ~", "X ~ x [x x x x]"],
+		"klets": ["X ~ ~ ~", "~", "X ~ ~ ~", "~ ~ x x"],
+		"gitaar": ["r! ~ ~ ~ ~ ~ r r ~ ~ r! ~ ~ ~ ~ ~", "r! ~ ~ r ~ ~ ~ ~ ~ ~ r! ~ ~ ~ r r", "", ""],
+		"muur": ["r _ r _", "r _ r _", "r _ r _", "r _ r r"],
+		"grond": ["r _ _ _ _ _ r r _ _ r _ _ _ _ _", "", "", ""],
+		"golf": ["[1 2 3 2] [1 2 3 2] [1 2 3 4] [3 2 1 2]", "", "", ""],
+		"dek": ["~", "", "", ""],
+		"zaal": ["~", "", "", ""],
+		"bodem": ["r _ _ _", "", "", ""],
+	},
+	# No drums to speak of: a scene that holds its breath before the next.
+	"adem": {
+		"trap": ["X ~ ~ ~", "x ~ ~ ~", "x ~ ~ ~", "x ~ x x"],
+		"slag": ["~", "~", "~", "~ ~ [o o o o] [x x x X]"],
+		"hoed": ["x o x o", "", "", ""],
+		"aambeeld": ["~", "~", "~", "~"],
+		"dubbel": ["~", "~", "~", "~ ~ ~ [x x x x]"],
+		"donder": ["X ~ ~ ~", "x ~ ~ ~", "x ~ ~ ~", "x ~ [o o o o] [x x x X]"],
+		"klets": ["~", "~", "~", "~ ~ ~ x"],
+		"gitaar": ["r! ~ ~ ~", "r! ~ ~ ~", "", "r! ~ r r"],
+		"muur": ["r _ _ _", "", "", "r _ _ _"],
+		"grond": ["r _ _ _", "", "", "r _ r r"],
+		"golf": ["[1 2 3 4] [5 4 3 2] [1 2 3 4] [5 4 3 2]", "", "", ""],
+		"dek": ["~", "", "", ""],
+		"zaal": ["~", "", "", ""],
+		"bodem": ["r _ _ _", "", "", ""],
+	},
+}
+
+
+## Where a scene holds its breath: from this bar to that one (from 1) the band is
+## silent and the opera stands alone, until a roll brings all of it back at once.
+## Never the first bars: a wave has to land on something.
+const STILTES := {
+	"verzaking": [3, 4], "wehe": [5, 6], "vloek": [3, 4], "regenboog": [5, 6], "intocht": [5, 6],
+	"hojotoho": [3, 4], "walse": [5, 6], "speer": [5, 6], "vuur": [4, 4], "draak": [8, 8], "ontwaken": [5, 6],
+	"wraak": [5, 6],
+}
+
+
+func _houd_adem(zin: Zin, van: int, tot: int, drie: bool) -> void:
+	for line: StringName in [&"trap", &"slag", &"hoed", &"aambeeld", &"dubbel", &"gitaar", &"muur", &"grond", &"ijzer", &"klets"]:
+		if not zin.lines.has(line):
+			continue
+		var given := str(zin.lines[line]).split(" | ")
+		var out := PackedStringArray()
+		for bar in zin.bars:
+			out.append("~" if bar >= van - 1 and bar < tot else given[bar % given.size()])
+		if line == &"slag":
+			out[tot - 1] = "~ [~ o o] [x x X]" if drie else "~ ~ [o o o o] [x x x X]"
+		if line == &"klets" and tot < zin.bars:
+			out[tot] = "X ~ ~" if drie else "X ~ ~ ~"
+		zin.lines[line] = " | ".join(out)
+
+
+## A scene: a phrase with the band's lines under it. `voices` holds the words:
+## the line of a singer, then one text for each bar.
+func _scene(id: String, bars: int, ritme: String, chords: String, lines: Dictionary, voices: Dictionary = {}) -> Zin:
+	var zin := _zin(id, bars, chords, lines)
+	if ritme != "":
+		for line: String in RITMES[ritme]:
+			if zin.lines.has(StringName(line)) or (lines.has("ijzer") and (line in ["gitaar", "muur"] or (line == "grond" and ritme != "nibel"))):
+				continue
+			var kinds: Array = RITMES[ritme][line]
+			var out := PackedStringArray()
+			for bar in bars:
+				var kind := 3 if bar == bars - 1 else 2 if bar % 4 == 3 else bar % 2
+				var text: String = kinds[kind]
+				if text == "" and kind == 3:
+					text = kinds[2]
+				out.append(text if text != "" else str(kinds[0]))
+			zin.lines[StringName(line)] = " | ".join(out)
+	if STILTES.has(id):
+		_houd_adem(zin, STILTES[id][0], STILTES[id][1], ritme in ["galop", "hamer"] or id == "draak")
+	for line: String in voices:
+		var words := PackedStringArray(voices[line])
+		assert(words.size() == bars, "%s: %d bars of words for %s, and %d bars" % [id, words.size(), line, bars])
+		zin.lyrics[StringName(line)] = words
+	return zin
+
+
+## A phrase that is only chosen while the pressure lies between these.
+func _bij_druk(zin: Zin, from: float, to: float) -> Zin:
+	zin.pressure_from = from
+	zin.pressure_to = to
+	return zin
+
+
+## The words of the song, spelled so that a Dutch mouth says them in English.
+const GEBABBEL := "{babble, babble, bitch, bitch|bäbbel bäbbel bitsj bitsj}, {rebel, rebel, party, party|rebbel rebbel partie partie}"
+const GEWELD := "{Sex, sex, sex, and don't forget the violence|seks seks seks end doont forget dhe vaajelens}"
+const BLABLA := "{Blah, blah, blah, got your lovey-dovey sad-and-lonely|bla bla bla gat joer lavvie davvie sed end loonlie}"
+const LEUS := "{Stick your stupid slogan in, everybody sing along|stik joer stoepit slookun in evrie baddie sing elong}"
+const ALLES := "{Everything has been said before|evrie thing hes bin sed biffor}"
+const NIETS := "{There's nothing left to say anymore|dhers nathing left toe see ennie mor}"
+const NAAM := "{When it's all the same you can ask for it by name|wen its ol dhe seem joe ken esk for it bai neem}"
+const KLAAR := "{Are you motherfuckers ready for the new shit?|ar joe madher fakkers reddie for dhe njoe sjit}"
+const STA_OP := "{Stand up and admit|stend up end edmit}"
+const MORGEN := "{tomorrow's never coming|toe marroos nevver kamming}"
+const DIT_IS := "{This is the new shit|dhis is dhe njoe sjit}"
+const SNAPPEN := "{Do we get it?|doe wie get it}"
+const WILLEN := "{Do we want it?|doe wie want it}"
+const WIE := "{Now it's you know who|nou its joe noo hoe}"
+const WAT := "{I got the you know what|ai gat dhe joe noo wat}"
+const WAAR := "{I stick it you know where|ai stik it joe noo weer}"
+const WAAROM := "{You know why, you don't care|joe noo wai joe doont keer}"
+const VERMAAK_1 := "{So let us|soo let us}"
+const VERMAAK_2 := "{entertain you|enter teen joe}"
+
+
+func _ijzeren_ring() -> Stuk:
+	var stuk := Stuk.new()
+	stuk.id = &"ijzeren_ring"
+	stuk.title = "De IJzeren Ring"
+	stuk.note = "De hele Ring van Wagner voor een laatste level, met de machine van This Is the New Shit erin. Na een adempauze gaat de opera verder waar hij was. De nixen beginnen met gebrabbel zonder woorden, de smid eindigt ermee. Bevat grove taal."
+	stuk.seed = 1876
+	stuk.instruments = _instruments(["hoorn", "strijkers", "cello", "contrabas", "fagot", "viool", "tremolo", "koor", "harp", "fluit", "hobo",
+		"pauken", "buisklokken", "speeldoos", "klavecimbel", "ketel", "klap", "zuiger", "dreun", "stamp_hard", "snaartrom", "bastrom",
+		"hihat", "hihat_open", "bekken", "china", "ride", "tik", "ruis_op", "ruis_neer", "sub", "basgitaar", "zaagstapel", "sologitaar",
+		"scheurgitaar_links", "scheurgitaar_rechts", "hakgitaar_links", "hakgitaar_rechts"])
+	stuk.engine[&"delay_mix"] = 0.2
+	stuk.engine[&"delay_beats"] = 0.75
+	stuk.engine[&"delay_feedback"] = 0.22
+	stuk.engine[&"reverb_room_size"] = 0.78
+	# Room for the loud scenes to be louder than the others, and a boot that
+	# pushes the band aside when it lands.
+	# The engine's own compressor makes a verse as loud as a chorus, so it is out;
+	# the limiter on the bus holds what is left.
+	stuk.engine[&"gain"] = 0.7
+	stuk.engine[&"comp_mix"] = 0.0
+	stuk.engine[&"sidechain_ratio"] = 0.45
+	stuk.engine[&"sidechain_threshold"] = 0.25
+	stuk.acts = _typed_acts([_ring_rijngoud(), _ring_walkure(), _ring_schemering()])
+	_ring_slot(stuk)
+	var parts := _ring_partijen()
+	parts.append_array(_ring_slotpartijen())
+	stuk.parts = _typed_parts(parts)
+	stuk.controls = _typed_controls(_ring_knoppen())
+	stuk.stingers = _typed_stingers(_ring_steken())
+	return stuk
+
+
+# I. The Rhinegold, in E flat. A beat is a dotted quarter of the opera's six
+# eighths; what stood in three keeps its first note a beat longer.
+func _ring_rijngoud() -> Bedrijf:
+	var scenes := [
+		# The river, as it rose out of the prelude in the lull: now with boots on.
+		_scene("golven", 8, "stamp", "I | I | I | I | vi | vi | IV | V", {
+			"zaal": "~ | ~ | ~ | ~ | x _ _ _ | x _ _ _ | x _ _ _ | x _ x _",
+			"zang": "1- _ [5- _ 1] _ | 3 _ _ [~ ~ 3] | 5 _ [3 _ 5] _ | 1+ _ _ ~ | 1- _ [5- _ 1] _ | 3 _ _ [~ ~ 3] | 6 _ [4 _ 6] _ | 7 _ 2+ _",
+			"haak": "~ | ~ ~ [5 ~ 5] [5 ~ 5] | ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4] | ~ | ~ ~ [5 ~ 5] [5 ~ 5] | ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4]",
+		}),
+		# The first words of the opera are no words. The orchestra has the tune, and
+		# the second time round there are voices in it. Alberich has them after them.
+		_scene("weia", 8, "stamp", "IV^2 | IV^2 | IV^2 _ Vsus4 _ | I | IV^2 | IV^2 | IV^2 _ Vsus4 V | i", {
+			"nixen": "~ | ~ | ~ | ~ | [2+ _ 1+] [6 _ 5] [4 1 4] [5 _ 4] | [6 4 6] [1+ _ 6] [2+ 1+ 6] [4+ _ 1+] | [6 4 1] [1+ 6 4] 2+ 1+ | ~",
+			"smid": "~ | ~ | ~ | ~ | ~ | ~ | ~ | [5 _ 5] [b6 _ 5] [b6 _ 5] 4",
+			"haak": "~ | ~ | ~ | ~ ~ [5 ~ 5] [b6 ~ 4] | ~ | ~ | ~ | ~",
+			"zang": "[2+ _ 1+] [6 _ 5] [4 1 4] [5 _ 4] | [6 4 6] [1+ _ 6] [2+ 1+ 6] [4+ _ 1+] | [6 4 1] [1+ 6 4] 2+ 1+ | 1 _ [5 _ 1+] _ | [2+ _ 1+] [6 _ 5] [4 1 4] [5 _ 4] | [6 4 6] [1+ _ 6] [2+ 1+ 6] [4+ _ 1+] | [6 4 1] [1+ 6 4] 2+ 1+ | 1 _ _ ~",
+		}, {
+			"nixen": ["", "", "", "", "Weia! Waga! Woge, du Welle", "walle zur Wiege! Wagala weia!", "Wallala weiala weia!", ""],
+			"smid": ["", "", "", "", "", "", "", "{grom}Weia! Waga! Waga! Bah!"],
+		}),
+		_scene("rijngoud", 8, "stamp", "I6 | I6 | V9 _ I _ | V9 _ I _ | I6 | I6 | V9 _ I _ | ii7 _ V7 _", {
+			"nixen": "~ | ~ | 6 _ 5 _ | 6 _ 5 _ | ~ | ~ | 2+ _ 1+ _ | 4+ _ 2+ _",
+			"zang": "[5 6 5] [3 _ 3] [5 6 5] [3 _ 3] | [5 6 5] [3 2 1] [2 3 5] 1+ | 1+ _ [5- _ 1] [3 _ 5] | 1+ _ [5- _ 1] [3 _ 5] | [5 6 5] [3 _ 3] [5 6 5] [3 _ 3] | [5 6 5] [3 2 1] [2 3 5] 1+ | 1+ _ [5- _ 1] [3 _ 5] | 6 _ 7 _",
+			"haak": "~ | ~ | ~ [~ ~ 5] [b6 ~ 5] ~ | ~ [~ ~ 5] [b6 ~ 5] ~ | ~ | ~ | ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4]",
+		}, {
+			"nixen": ["", "", "{blij}Rheingold!", "{blij}Rheingold!", "", "", "{blij}Rheingold!", "{blij}Rheingold!"],
+		}),
+		# Who swears off love may make the ring. C minor, and the band half as fast.
+		_scene("verzaking", 8, "sleep", "III7 | vi | ii _ III7 _ | IV | II7 | IVM7 | bVI _ iv _ | V7", {
+			"heldin": "~ ~ 3 [3 _ 3] | 1+ [_ _ 7] 6 [~ ~ 3] | 4 ~ 3 [3 _ 3] | 1+ [_ _ 7] 6 [~ ~ 4] | 5 _ _ ~ | ~ | ~ | ~",
+			"zang": "~ ~ 3 [3 _ 3] | 1+ [_ _ 7] 6 [~ ~ 3] | 4 ~ 3 [3 _ 3] | 1+ [_ _ 7] 6 [~ ~ 4] | [2+ _ 7] [5 _ 3] [1 _ 3] [5 _ 7] | [3+ _ 1+] [6 _ 4] [2 _ 4] [6 _ 1+] | b6 _ _ [_ _ 5] | 5 _ 7 _",
+			"haak": "~ | ~ | ~ | ~ | ~ | ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4] | [5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4]",
+		}, {
+			"heldin": ["{plechtig}Nur wer der", "{plechtig}Minne Macht ent", "{plechtig}sagt, nur wer der", "{plechtig}Liebe Lust ver", "{plechtig}jagt", "", "", ""],
+		}),
+		_scene("walhalla", 8, "stamp", "I | IV _ I _ | I | IV _ I V | I _ V _ | I _ vi _ | IV _ Isus4 _ | ii7 _ V _", {
+			"zaal": "x _ x _",
+			"zang": "5 _ 3 [_ _ 1] | [6- _ 1] [1 _ 2] 3 _ | 5 _ 3 [_ _ 1] | [6- _ 1] [1 _ 2] 5 _ | [1 _ 2] [2 _ 3] 5 _ | [1 _ 2] [2 _ 3] 1+ _ | [4 _ 5] [5 _ 6] 1+ _ | [4 _ 5] [5 _ 6] 7 _",
+			"koper": "x _ x [_ _ x] | [x _ x] [x _ x] x _ | x _ x [_ _ x] | [x _ x] [x _ x] x _ | [x _ x] [x _ x] x _ | [x _ x] [x _ x] x _ | [x _ x] [x _ x] x _ | [x _ x] [x _ x] x _",
+		}),
+		# Down to the forge. The anvils, and the fifth that will not let go.
+		_scene("nibelheim", 8, "nibel", "v | v | v | v | bVI | bVI | iv | V7", {
+			"ijzer": "[5- ~ 5-] [5- b3- 4-] [5- ~ 5-] [5- 5- 5-] | [5- ~ 5-] [5- b3- 4-] [5- ~ 5-] [5- 5- 5-] | [5- ~ 5-] [5- b3- 4-] [5- ~ 5-] [5- 5- 5-] | [5- ~ 5-] [5- b3- 4-] [5- ~ 5-] [5- 5- 5-] | [b6- ~ b6-] [b6- 4- 5-] [b6- ~ b6-] [b6- b6- b6-] | [b6- ~ b6-] [b6- 4- 5-] [b6- ~ b6-] [b6- b6- b6-] | [4- ~ 4-] [4- 2- b3-] [4- ~ 4-] [4- 4- 4-] | [5- ~ 5-] [5- b3- 4-] [5- ~ 5-] [5- 7- 2]",
+			"zang": "b6 _ 5 _ | 4 _ 5 _ | b3 _ 5 _ | 2 _ 5 _ | b6 _ _ [_ _ 5] | b3+ _ _ [_ _ 2+] | 1+ _ b7 _ | b6 _ 5 _",
+			"smid": "~ | ~ | ~ | ~ | [1 1 1] [b3 _ 1] ~ ~ | ~ ~ [1 _ 1] [1 ~ ~] | [1 _ 1] 4 ~ ~ | ~",
+			"mannen": "~ | [5- ~ ~] [5 ~ ~] ~ ~ | ~ | [5- ~ ~] [5 ~ ~] ~ ~ | ~ | ~ | ~ | [5- ~ ~] [5 ~ ~] [5- ~ ~] 5",
+		}, {
+			"smid": ["", "", "", "", "{grom}Nibelungen all'!", "{grom}Neigt euch nun", "{schreeuw}Alberich!", ""],
+			"mannen": ["", "{boos}Ho! Hei!", "", "{boos}Ho! Hei!", "", "", "", "{boos}Ho! Hei! Ho! Hei!"],
+		}),
+		# "Wehe!" is the hook of the song. Here they meet for the first time.
+		_scene("wehe", 8, "nibel", "i | i | bVI | i | i | i | bVI _ iv _ | V7", {
+			"ijzer": "[1 ~ 1] [~ ~ 1] [1 ~ 1] ~ | [1 ~ 1] [~ ~ 1] [b2 ~ b2] [1 ~ ~] | [1 ~ 1] [~ ~ 1] [1 ~ 1] ~ | [1 ~ 1] [~ ~ 1] [b2 ~ b2] [1 ~ 1] | [1 ~ 1] [~ ~ 1] [1 ~ 1] ~ | [1 ~ 1] [~ ~ 1] [b2 ~ b2] [1 ~ ~] | [b6- ~ b6-] [~ ~ b6-] [4- ~ 4-] [~ ~ 4-] | [5- ~ 5-] [5- 5- 5-] [5- ~ 5-] [5- 5- 5-]",
+			"haak": "[5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4] | [5 ~ 5] [5 ~ 5] [b6 ~ 5] ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4] | [5 ~ 5] [5 ~ 5] [b6 ~ 5] ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4] | [5 ~ 5] [5 ~ 5] [b6 ~ 5] ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4] | [5 5 5] [5 5 5] [b6 b6 b6] [7 7 7]",
+			"nixen": "b6 _ 5 _ | ~ | b6 _ 5 _ | ~ | b6 _ 5 _ | ~ | b3+ _ 2+ _ | ~",
+			"zang": "~ | b6 _ 5 _ | ~ | b6 _ 5 _ | ~ | b6 _ 5 _ | b3+ _ 2+ _ | 7 _ _ _",
+		}, {
+			"nixen": ["{bang}Wehe!", "", "{bang}Wehe!", "", "{bang}Wehe!", "", "{schreeuw}Wehe!", ""],
+		}),
+		# The curse stands on a fifth that shakes. The chord is Wagner's.
+		_scene("vloek", 8, "sleep", "vø7 | vø7 | iv^2 | V7 | vø7 | vø7 | bII | V7", {
+			"smid": "5- _ b7- b2 | [4 _ 4] [2 _ 1] ~ ~ | ~ [~ ~ 1] 4 _ | 5 [_ _ 4] b3 5 | ~ | ~ | ~ | ~",
+			"zang": "5- _ b7- b2 | 4 _ b6- _ | ~ [~ ~ 1] 4 _ | 5 [_ _ 4] b3 5- | 5- _ b7- _ | b2 _ _ [_ _ b2] | 4 _ b6 _ | [b2+ _ 7] [b6 _ 5] [4 _ 2] 7-",
+			"haak": "~ | ~ | ~ | ~ | ~ [~ ~ 5] [b6 ~ 5] ~ | ~ [~ ~ 5] [b6 ~ 5] ~ | ~ [~ ~ 5] [b6 ~ 5] ~ | [5 5 5] [b6 b6 b6] [5 5 5] [b6 b6 b6]",
+		}, {
+			"smid": ["{grom}Wie durch Fluch", "{grom}er mir geriet", "{boos}verflucht", "{schreeuw}sei dieser Ring!", "", "", "", ""],
+		}),
+		# Donner swings his hammer to clear the sky, and a hall full shouts with him.
+		_scene("donder", 8, "stamp", "I | iii | I | V | II | II | bVII | V7", {
+			"mannen": "[1 _ 5-] [1 _ 5-] 3 [_ _ 1] | ~ | [5- _ 5-] [1 _ 3] 5 ~ | ~ | [2 _ 6-] [2 _ 6-] #4 [_ _ 2] | ~ | [4 _ 4] [4 _ 5] 4 ~ | ~",
+			"zang": "~ | 3 [_ _ 1] 5- _ | ~ | [7- _ 2] [5 _ 7] 2+ _ | ~ | #4 [_ _ 2] 6- _ | ~ | [5- _ 7-] [2 _ 4] [5 _ 7] [2+ _ 4+]",
+			"haak": "~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] ~ | ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] ~ | ~ | ~ | ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4]",
+		}, {
+			"mannen": ["{schreeuw}Heda! Heda! Hedo!", "", "{schreeuw}zu mir, du Gedüft!", "", "{schreeuw}Heda! Heda! Hedo!", "", "{schreeuw}ihr Dünste, zu mir!", ""],
+		}),
+		# The bridge of the rainbow, and the sword that nobody has made yet.
+		_scene("regenboog", 8, "stamp", "I | I | IV^2 | I | I _ vi _ | IV | bVI _ bVII _ | V7", {
+			"zaal": "~ | ~ | x _ _ _ | x _ _ _ | ~ | ~ | x _ x _ | x _ _ _",
+			"zang": "1+ _ 1 [_ _ 3] | [5 _ 1+] 3+ _ _ | 4+ _ _ [_ _ 1+] | 3+ _ _ ~ | 1+ _ 1 [_ _ 3] | [6 _ 1+] 4+ _ _ | b3+ _ 4+ _ | 5+ _ 7+ _",
+			"golf": "[1 2 3] [4 5 6] [7 6 5] [4 3 2] | [1 2 3] [4 5 6] [7 6 5] [4 3 2] | [1 2 3] [4 5 6] [7 6 5] [4 3 2] | [1 2 3] [4 5 6] [7 6 5] [4 3 2] | [1 2 3] [4 5 6] [7 6 5] [4 3 2] | [1 2 3] [4 5 6] [7 6 5] [4 3 2] | [1 2 3] [4 5 6] [7 6 5] [4 3 2] | [1 2 3] [4 5 6] [7 8 9] [10 11 12]",
+		}),
+		# The gods go in. Those who were robbed call after them from below.
+		_scene("intocht", 8, "stamp", "I | IV _ I _ | vi _ V _ | IV _ I V | I _ V _ | vi _ iii _ | IV _ I^1 _ | ii7 _ V _", {
+			"zaal": "x _ x _",
+			"zang": "5 _ 3 [_ _ 1] | [6- _ 1] [1 _ 2] 3 _ | 5 _ 3 [_ _ 1] | [6- _ 1] [1 _ 2] 5 _ | [1 _ 2] [2 _ 3] 5 _ | [1 _ 2] [2 _ 3] 1+ _ | [4 _ 5] [5 _ 6] 1+ _ | [4 _ 5] [5 _ 6] 7 _",
+			"koper": "x _ x [_ _ x] | [x _ x] [x _ x] x _ | x _ x [_ _ x] | [x _ x] [x _ x] x _ | [x _ x] [x _ x] x _ | [x _ x] [x _ x] x _ | [x _ x] [x _ x] x _ | [x _ x] [x _ x] x _",
+			"nixen": "~ | ~ ~ 2+ 1+ | ~ | ~ ~ 2+ 7 | ~ | ~ ~ 3+ 2+ | [1+ _ 6] 4 _ ~ | ~",
+		}, {
+			"nixen": ["", "{droef}Rheingold!", "", "{droef}Rheingold!", "", "{droef}Rheingold!", "{droef}Reines Gold!", ""],
+		}),
+	]
+	var act := _act("Het Rijngoud", "Eb", "majeur", 84, 4, scenes, [], {
+		"tempo_rise": 6.0, "tempo_build": 4.0, "build_from": 0.55,
+		"force_low": 0.56, "force_high": 0.94, "madness_low": 0.2, "madness_high": 0.62, "madness_build": 0.12,
+		# The orchestra is the star here: a voice is one of its colours.
+		"sung_db": -5.5})
+	# E flat, G flat, B, and the last chord of the act is already the fifth of the next.
+	act.bridge = _scene("daling", 4, "nibel", "i | bIII | bVI | bIII7", {
+		"zang": "1+ _ _ [_ _ 5] | b3+ _ _ [_ _ b7] | b6 _ b3+ _ | b7 _ [b3+ _ b5+] [b7+ _ b7+]",
+		"ijzer": "[1 ~ 1] [1 b7- 1] [1 ~ 1] [1 1 1] | [b3 ~ b3] [b3 1 2] [b3 ~ b3] [b3 b3 b3] | [b6- ~ b6-] [b6- 4- 5-] [b6- ~ b6-] [b6- b6- b6-] | [b3 b3 b3] [b3 b3 b3] [b3 b3 b3] [b3 b3 b3]",
+	})
+	_lull(act, [
+		# A hundred bars of one chord, in eight. The match starts here.
+		_bij_druk(_scene("oorsprong", 8, "", "I", {
+			"zang": "1- _ _ _ | 5- _ _ [_ _ 1] | 3 _ _ _ | ~ | 1- _ [5- _ 1] _ | 3 _ _ [_ _ 5-] | 1 _ [3 _ 5] _ | 1+ _ _ ~",
+			"golf": "~ | ~ | [1 2 3] _ _ _ | [3 2 1] _ _ _ | [1 2 3] [4 5 6] [5 4 3] [2 3 4] | [1 2 3] [4 5 6] [5 4 3] [2 3 4] | [1 2 3] [4 5 6] [7 6 5] [4 3 2] | [1 2 3] [4 5 6] [7 8 9] [8 7 6]",
+			"haak": "~ | ~ | ~ | ~ | ~ | ~ | ~ | ~ ~ [5 ~ 5] [b6 ~ 5]",
+		}), 0.0, 0.45),
+		_scene("wieg", 8, "", "IV^2 | IV^2 | IV^2 _ Vsus4 _ | I | vi | IV | ii7 _ V _ | I", {
+			"nixen": "[2+ _ 1+] [6 _ 5] [4 1 4] [5 _ 4] | [6 4 6] [1+ _ 6] [2+ 1+ 6] [4+ _ 1+] | [6 4 1] [1+ 6 4] 2+ 1+ | ~ | ~ | ~ | ~ | ~",
+			"zang": "[2+ _ 1+] [6 _ 5] [4 1 4] [5 _ 4] | [6 4 6] [1+ _ 6] [2+ 1+ 6] [4+ _ 1+] | [6 4 1] [1+ 6 4] 2+ 1+ | ~ ~ 5 _ | 6 _ _ [_ _ 3] | 4 _ 6 _ | 1+ _ 7 _ | 1+ _ _ ~",
+			"golf": "[1 2 3] [4 5 6] [5 4 3] [2 3 4] | [1 2 3] [4 5 6] [5 4 3] [2 3 4] | [1 2 3] [4 5 6] [5 4 3] [2 3 4] | [1 2 3] [4 5 6] [7 6 5] [4 3 2]",
+		}, {
+			"nixen": ["Weia! Waga! Woge, du Welle", "walle zur Wiege! Wagala weia!", "Wallala weiala weia!", "", "", "", "", ""],
+		}),
+		_bij_druk(_scene("erda", 8, "", "i | i | iv | i | bVI | bIII | bII | V7", {
+			"heldin": "~ | ~ | [5 _ 5] [b6 _ 5] [4 _ 4] ~ | ~ | ~ | ~ | ~ | ~",
+			"zang": "5- _ [1 _ 2] b3 | 4 _ 5 _ | ~ | b3 _ 5 _ | b6 _ [_ _ 5] b3 | b7 _ _ 5 | b6 _ 4 _ | 5 _ _ ~",
+			"golf": "~ | [1 2 3] [4 3 2] _ _ | ~ | [1 2 3] [4 3 2] _ _",
+		}, {
+			"heldin": ["", "", "{plechtig}Weiche, Wotan, weiche!", "", "", "", "", ""],
+		}), 0.4, 1.0),
+		_scene("klacht", 8, "", "IVM7 | ii7 | IV _ iv _ | I | vi | IVM7 | ii7 | Vsus4 _ V _", {
+			"nixen": "2+ _ 1+ _ | 2+ _ 1+ _ | [3+ _ 2+] 1+ _ ~ | ~ | ~ | ~ | ~ | ~",
+			"zang": "2+ _ 1+ _ | 2+ _ 1+ _ | [3+ _ 2+] 1+ _ ~ | 5 _ 3 _ | 6 _ [_ _ 5] 3 | 4 _ _ 6 | 2+ _ 1+ _ | 1+ _ 7 _",
+			"golf": "[1 2 3] [4 5 6] [5 4 3] [2 3 4]",
+			"haak": "~ | ~ | ~ | ~ ~ [5 ~ 5] [b6 ~ 5]",
+		}, {
+			"nixen": ["{droef}Rheingold!", "{droef}Rheingold!", "{droef}Reines Gold!", "", "", "", "", ""],
+		}),
+	], _zin("uitstroom", 2, "IV _ I _ | I"), _zin("opkomst", 2, "ii7 _ IV _ | Vsus4 _ V _"))
+	return act
+
+
+# II. The Valkyrie and Siegfried, in B minor and in three: a third below the
+# D minor of the storm and the forge, and the key the Valkyries ride in.
+func _ring_walkure() -> Bedrijf:
+	var scenes := [
+		_scene("storm", 8, "galop", "i | i | i | i | iv | iv | bII | V", {
+			"ijzer": "[1 2 3 4 5 5] 6 5 | 4 3 2 | 1 2 3 | 4 5 3 | [4 5 6 7 1+ 1+] 2+ 1+ | 7 6 5 | b2 #3 4 | 5 [5 ~ ~ 5 5 ~] [5 5 5 5 5 5]",
+			"zang": "~ | ~ | 5 _ _ | 6 _ 5 | ~ | ~ | b2+ _ 1+ | #7 _ _",
+			"haak": "~ | ~ | [5 ~ 5] [5 ~ 5] [6 ~ 4] | [5 ~ 5] [5 ~ 5] [6 ~ 4] | ~ | ~ | [5 ~ 5] [5 ~ 5] [6 ~ 4] | [5 5 5] [6 6 6] [#7 #7 #7]",
+		}),
+		_scene("rit", 8, "galop", "i | i | bIII | bIII | bIII | bIII | v | V", {
+			"zang": "[1 _ _ 5- 1 _] 3 1 | [3 _ _ 1 3 _] 5 3 | [5 _ _ 3 5 _] 7 7- | [3 _ _ 7- 3 _] 5 _ | [3 _ _ 7- 3 _] 5 3 | [5 _ _ 3 5 _] 7 5 | [7 _ _ 5 7 _] 2+ 2 | [5 _ _ 2 5 _] #7 _",
+		}),
+		# A scream that starts on a chord that will not close.
+		_scene("hojotoho", 8, "galop", "bVI+ | bVI+ | I | I | bVII+ | bVII+ | V | V7", {
+			"heldin": "[6- _ _ 1 #3 _] 6 ~ | [6- _ _ 1 #3 _] 6 ~ | [5 _ _ 5 ~ ~] 5+ _ | ~ | [7- _ _ #2 4 _] 7 ~ | [7- _ _ #2 4 _] 7 ~ | [5 _ _ 5 ~ ~] 5+ _ | ~",
+			"zang": "~ ~ [6- _ _ 1 #3 _] | 6 _ [6- _ _ 1 #3 _] | 5 _ _ | [5+ #4+ 4+ #3+ 3+ 2+] [#1+ 1+ #7 7 #6 6] 5 | ~ ~ [7- _ _ #2 4 _] | 7 _ [7- _ _ #2 4 _] | 5 _ _ | [5+ #4+ 4+ #3+ 3+ 2+] [#1+ 1+ #7 7 #6 6] 5",
+		}, {
+			"heldin": ["{blij}Hojotoho!", "{blij}Hojotoho!", "{schreeuw}Heiaha!", "", "{blij}Hojotoho!", "{blij}Hojotoho!", "{schreeuw}Heiaha!", ""],
+		}),
+		_scene("rit_majeur", 8, "galop", "I | I | iii | I | iv _ i | iv _ i | iv _ bII | V7", {
+			"zaal": "x _ _",
+			"zang": "[1 _ _ 5- 1 _] #3 1 | [#3 _ _ 1 #3 _] 5 #3 | [5 _ _ #3 5 _] #7 5 | [#3 _ _ 1 #3 _] 5 _ | [6- _ _ 4- 6- _] 1 _ | [6 _ _ 4 6 _] 1+ _ | [6 _ _ 4 6 _] b2+ _ | 5 _ #7 _",
+			"mannen": "~ | ~ | ~ | ~ ~ [5- _ _ 5- 5- _] | 5 ~ ~ | ~ ~ [5- _ _ 5- 5- _] | 5 ~ ~ | ~",
+		}, {
+			"mannen": ["", "", "", "{schreeuw}Hojoto", "{schreeuw}ho!", "{schreeuw}Hojoto", "{schreeuw}ho!", ""],
+		}),
+		# Siegmund calls his father. Two notes, an octave, as long as a breath lasts.
+		_scene("walse", 8, "galop", "i | i | bVI | bVI | bIII | bIII | V | V7", {
+			"smid": "5 _ [_ _ 5-] | ~ | 6 _ [_ _ 6-] | ~ | [~ ~ 3] [3 _ 4] 5 | ~ | 5 _ 5- | 1+ _ 1",
+			"zang": "~ | 1 _ _ | ~ | 6- _ _ | 3+ _ [3 _ 5] | [7 _ 3+] 5+ _ | 5+ _ _ | #7 _ _",
+		}, {
+			"smid": ["{schreeuw}Wälse!", "", "{schreeuw}Wälse!", "", "{boos}Wo ist dein Schwert?", "", "{schreeuw}Nothung!", "{schreeuw}Nothung!"],
+		}),
+		# The spear that holds the world: a scale that only goes down.
+		_scene("speer", 8, "hamer", "i | bVI | iv | V | i | bVI | bII | V7", {
+			"ijzer": "[1+ _ 7] [6 _ 5] [4 _ 3] | [2 _ 1] 6 [~ ~ 6] | [4+ _ 3+] [2+ _ 1+] [7 _ 6] | 5 [~ ~ 5] [5 5 5] | [1+ _ 7] [6 _ 5] [4 _ 3] | [2 _ 1] 6 [~ ~ 6] | b2 [~ ~ b2] [b2 _ 1] | 5 [5 ~ 5] [5 5 5]",
+			"zang": "[1+ _ 7] [6 _ 5] [4 _ 3] | [2 _ 1] 6- _ | [4+ _ 3+] [2+ _ 1+] [7 _ 6] | 5 _ _ | ~ | ~ | ~ | 5 _ #7",
+			"smid": "~ | ~ | ~ | ~ | [~ ~ 5] 1+ 1 | ~ | [~ ~ 5] b2+ b2 | ~",
+		}, {
+			"smid": ["", "", "", "", "{droef}Das Ende!", "", "{schreeuw}Das Ende!", ""],
+		}),
+		# Loge's fire, and in it the first of the words that are to come.
+		_scene("vuur", 8, "hamer", "bIII | bIII | bVI | bVI | bVII | i | iv | V7", {
+			"zang": "3 1+ [7 _ 5] | 3 1+ [7 _ 5] | 6 4+ [3+ _ 1+] | 6 4+ [3+ _ 1+] | 7 5+ [4+ _ 2+] | 1+ 6+ [5+ _ 3+] | 4 2+ [1+ _ 6] | 5 #3+ [2+ _ #7]",
+			"golf": "[5 4 5 6 5 4] [5 4 5 6 5 4] [5 4 5 6 5 4] | [6 5 6 7 6 5] [6 5 6 7 6 5] [6 5 6 7 6 5]",
+			"smid": "~ | ~ | ~ | [5- ~ 5-] [5- ~ 5-] [6- ~ 5-] | ~ | ~ | ~ | [5- ~ 5-] [5- ~ 5-] [6- ~ 5-]",
+		}, {
+			"smid": ["", "", "", "{fluister}{babble, babble, bitch, bitch|bäbbel bäbbel bitsj bitsj}", "", "", "", "{fluister}{rebel, rebel, party|rebbel rebbel partie}"],
+		}),
+		_scene("smeden", 8, "hamer", "bIII+ | bIII+ | V7 | i | bVI _ v | iv _ bIII | iiø7 | V7", {
+			"smid": "3 _ [_ _ 3-] | 3 _ [_ _ 3-] | 2 [_ _ 3] 2 | 1 _ ~ | [~ ~ 1] [3 _ 1] [3 _ 1] | 4 [_ _ 3] ~ | ~ | ~",
+			"zang": "3+ _ [_ _ 3] | 3+ _ [_ _ 3] | 2+ [_ _ 3+] 2+ | 1+ _ 7 | [3 _ 5] [4 _ 3] [2 _ 4] | [3 _ 2] [1 _ 3] [2 _ 1] | [2 _ 4] [6 _ 1+] 2+ | #7 _ _",
+		}, {
+			"smid": ["{schreeuw}Nothung!", "{schreeuw}Nothung!", "{boos}Neidliches", "{schreeuw}Schwert!", "{boos}Was musstest du zer", "{boos}springen?", "", ""],
+		}),
+		_scene("hoho", 8, "hamer", "i | i | bVI | V | i | i | iv _ bII | V7", {
+			"mannen": "[1 _ 5] [1 _ 5] ~ | [1 _ 1+] _ ~ | ~ | ~ | [1 _ 5] [1 _ 5] ~ | [1 _ 1+] _ ~ | [1 _ 4] [1 _ 4] [b2 _ 4] | 5 _ ~",
+			"smid": "~ | ~ | [5 _ 5] [_ _ 4] [3 _ 1] | [~ ~ 1] [3 _ 2] 5 | ~ | ~ | ~ | ~",
+			"zang": "~ | ~ ~ [5 6 7] | 1+ _ _ | #7 _ 5 | ~ | ~ ~ [5 6 7] | 1+ _ b2+ | #7 _ _",
+			"haak": "~ ~ [5 ~ 5] | [5 ~ 5] [6 ~ 5] [6 ~ 4] | ~ | ~ | ~ ~ [5 ~ 5] | [5 ~ 5] [6 ~ 5] [6 ~ 4] | ~ | [5 5 5] [6 6 6] [#7 #7 #7]",
+		}, {
+			"mannen": ["{boos}Hoho! Hoho!", "{boos}Hohei!", "", "", "{boos}Hoho! Hoho!", "{boos}Hohei!", "{schreeuw}Hoho! Hoho! Hahei!", "{schreeuw}Ho!"],
+			"smid": ["", "", "{boos}Schmiede, mein Hammer", "{boos}ein hartes Schwert!", "", "", "", ""],
+		}),
+		# The dragon sleeps on a tritone. The bridge of the song wakes on it.
+		_scene("draak", 8, "sleep", "i° | i° | bII | i° | i° | i° | bII | V7", {
+			"ijzer": "1 ~ [~ ~ 1] | b5 _ [1 ~ 1] | b2 ~ [~ ~ b2] | 1 _ [b5 _ 4] | 1 ~ [~ ~ 1] | b5 _ [1 ~ 1] | b2 ~ [~ ~ b2] | 5 [5 ~ 5] [5 5 5]",
+			"zang": "~ | b5- _ 1- | ~ | b5- _ 1- | ~ | b5- _ 1- | b2 _ _ | 5- _ #7-",
+			"smid": "[1- _ 1-] [1 _ 1-] b2- | ~ | [b2- _ b2-] [b2 _ 1-] ~ | ~ | ~ | ~ | ~ | [5- ~ 5-] [6- ~ 5-] [6- 5- 4-]",
+		}, {
+			"smid": ["{grom}Ich lieg' und besitz'", "", "{grom}lasst mich schlafen!", "", "", "", "", "{fluister}{babble, babble, babble, blah|bäbbel bäbbel bäbbel bla}"],
+		}),
+		_scene("hoornroep", 8, "galop", "bIII | bVII | bIII | bVII | iv | bVII | bVI | V", {
+			"zang": "[3 7 _] [5 3 4] [5 6 5] | [4 7 _] _ ~ | [3 7 _] [5 3 4] [5 6 5] | [4 7 6] [5 6 5] [4 5 3] | [4 1+ _] [6 4 5] [6 7 6] | [5 7 _] _ [7 1+ 2+] | [3+ _ 1+] [6 _ 1+] 3+ | #7 _ 5",
+			"vogel": "~ | ~ [7 5 7] [3+ _ 5+] | ~ | ~ | ~ | ~ [2+ 7 2+] [5+ _ 7+] | [6+ 5+ 3+] [1+ 3+ 5+] 6+ | 5+ _ ~",
+		}),
+		_scene("wala", 8, "galop", "i | bII | bVI | iv | i | bII | vi° | V7", {
+			"smid": "5 _ [_ _ 5] | 1+ _ [_ _ 5] | ~ | [~ ~ 1] 5 _ | ~ | ~ | ~ | ~",
+			"zang": "~ ~ [1 _ 2] | 3 [_ _ 4] 5 | 6 _ [_ _ 3] | 4 _ _ | 1 _ [1 _ 2] | b2 [_ _ 3] 4 | #6 _ [_ _ 1+] | #7 _ 5",
+		}, {
+			"smid": ["{schreeuw}Wache,", "{schreeuw}Wala!", "", "{schreeuw}Erwach!", "", "", "", ""],
+		}),
+		# Two chords, and somebody opens their eyes.
+		_scene("ontwaken", 8, "hamer", "i | bVI | i | bvii | i | bVI | bIII | bVII7", {
+			"zaal": "~ | x _ _ | ~ | x _ _ | ~ | x _ _ | x _ _ | x _ _",
+			"heldin": "~ | 1+ [_ _ 1+] [3+ _ 1+] | ~ | 7 [_ _ 7] 2+ | ~ | [1+ _ 1+] [3+ 1+ 3+] 6+ | ~ | ~",
+			"zang": "5 _ _ | ~ | 5 _ _ | ~ | 5 _ _ | ~ | 5 _ [_ _ 7] | 2+ _ 4+",
+			"golf": "[1 2 3] [4 5 6] [7 8 9] | [9 8 7] [6 5 4] [3 2 1]",
+		}, {
+			"heldin": ["", "{plechtig}Heil dir, Sonne!", "", "{plechtig}Heil dir, Licht!", "", "{blij}Heil dir, leuchtender Tag!", "", ""],
+		}),
+		_scene("lachende_dood", 8, "galop", "bIII | bVI | bIII^1 | bVII | iv | bVII7 | bIII _ bVI | V7", {
+			"zaal": "x _ _",
+			"heldin": "[3+ _ 4+] 3+ [7 _ 5] | [1+ _ 2+] 1+ 6 | [5+ _ 6+] 5+ [3+ _ 7] | [2+ _ 4+] 3+ 2+ | ~ | ~ | ~ | ~",
+			"zang": "3 _ _ | 6 _ _ | 7 _ _ | 7 _ 5 | 4 _ [6 _ 1+] | 2+ _ [4+ _ 2+] | 3+ _ 1+ | #7 _ _",
+		}, {
+			"heldin": ["{blij}Leuchtende Liebe", "{blij}lachender Tod!", "{schreeuw}Leuchtende Liebe", "{schreeuw}lachender Tod!", "", "", "", ""],
+		}),
+	]
+	var act := _act("De Walkure en Siegfried", "B", "mineur", 91, 3, scenes, [], {
+		"tempo_rise": 7.0, "tempo_build": -2.0, "build_from": 0.55,
+		"force_low": 0.56, "force_high": 0.96, "madness_low": 0.34, "madness_high": 0.84, "madness_build": 0.12,
+		"sung_db": 2.0, "sung_room_db": -4.0})
+	# The chords of the awakening are those of the Norns, half a tone away; the
+	# last of them is the fifth of D.
+	act.bridge = _scene("schemer", 4, "sleep", "i | bVI | iv | bVII7", {
+		"zang": "5 _ _ | 6 _ [_ _ 1+] | 1+ _ 6 | 7 _ [2+ _ 4+]",
+		"smid": "~ | ~ | ~ | [5- ~ 5-] [5- ~ 5-] [6- 5- 4-]",
+	}, {"smid": ["", "", "", "{prevel}{babble, babble, bitch, bitch, bitch|bäbbel bäbbel bitsj bitsj bitsj}"]})
+	_lull(act, [
+		_bij_druk(_scene("noodlot", 8, "", "i | VII7 | VII7 | VII7 | ii | bII7 | V7 | V7", {
+			"zang": "5- _ [_ _ #4-] | #6- _ _ | ~ | ~ | #6- _ [_ _ 6-] | #7- _ _ | ~ | ~ ~ 5-",
+			"hart": "~ | ~ | X ~ [o o o] | x ~ ~ | ~ | ~ | X ~ [o o o] | x ~ ~",
+		}), 0.4, 1.0),
+		_scene("sluimer", 8, "", "bIII | bVI | bIII | bVII | bVI | iv | iiø7 | V7", {
+			"zang": "3+ 1++ [7+ _ 5+] | 6 4+ [3+ _ 1+] | 3+ 1++ [7+ _ 5+] | 7 5+ [4+ _ 2+] | 6 4+ [3+ _ 1+] | 4 2+ [1+ _ 6] | 2 7 [6 _ 4] | 5 _ _",
+			"golf": "[5 4 5 6 5 4] [5 4 5 6 5 4] [5 4 5 6 5 4]",
+		}),
+		_bij_druk(_scene("woud", 8, "", "bIII | bIII | bVI | bVII | bIII | v | bVI | V", {
+			"vogel": "~ | [7 5 7] [3+ _ 5+] ~ | [6 3 6] [1+ _ 3+] ~ | [2+ 7 2+] [5+ _ 4+] 2+ | ~ | [7 5 7] [2+ _ 5+] ~ | [6+ 5+ 3+] [1+ 3+ 5+] 6+ | ~",
+			"golf": "[1 2 1 2 1 2] [3 2 3 2 3 2] [4 3 4 3 4 3]",
+			"zang": "3- _ _ | _ _ _ | 6- _ _ | 7- _ _ | 3- _ _ | 5- _ _ | 6- _ _ | 5- _ _",
+		}), 0.0, 0.5),
+		_scene("vaarwel", 8, "", "i | iv | bVII | bIII | bVI | iv | iiø7 | V", {
+			"oudste": "~ | [1 _ 1] [4 _ 4] 3 | [4 3 2] 7- ~ | 3 1 ~ | ~ | ~ | ~ | ~",
+			"zang": "5 [_ _ 4] 3 | ~ | ~ | ~ ~ [5 _ 7] | 1+ _ [_ _ 7] | 6 _ 4 | 2 [_ _ 3] 4 | 5 _ _",
+		}, {
+			"oudste": ["", "{droef}Leb wohl, du kühnes", "{droef}herrliches Kind!", "{droef}Leb wohl!", "", "", "", ""],
+		}),
+	], _zin("sintels", 2, "bVI _ iv | i"), _zin("oploop", 2, "iv _ bII | V7"))
+	return act
+
+
+# III. Twilight of the gods, in D minor and in four. Here the words come.
+func _ring_schemering() -> Bedrijf:
+	var haak := "[5 5 5 5] [6 ~ ~ 5] [~ ~ 6 ~] [4 ~ 6 ~]"
+	var haak_kort := "[5 5 5 5] [6 ~ ~ 5] [~ ~ 6 ~] [4 ~ ~ ~]"
+	var sprong := "1 ~ ~ 1+ ~ ~ 1 ~ ~ 1+ ~ ~ 1 ~ 1+ ~"
+	# The tune is the one that is sung on the record: the verse mutters the hook
+	# on its fifth, and what "has been said before" is the riff of the bridge.
+	var babbel := "[5- 4-] [5- 4-] 6- 5- [5- 4-] [6- 4-] [5- 4-] [6- 4-]"
+	var geweld := "5- 5- 6- [~ 4-] [5- 4-] [5- 4-] [6- 5-] 4-"
+	var blabla := "5- 5- 6- [4- 4-] [5- 4-] [5- 4-] [6- 4-] [5- 4-]"
+	var leus := "[5- 4-] [5- 4-] [5- 4-] 6- [5- 4-] [5- 4-] [6- 5-] 1"
+	# The same an octave up, once muttering will not do.
+	var luid := [babbel.replace("-", ""), geweld.replace("-", ""), blabla.replace("-", ""), leus.replace("-", "").replace(" 1", " 5")]
+	# Two lines of the song and two bars of the opera, twice: he says it, and the
+	# brass answers with the curse, and then with the spear that falls.
+	var verse := {
+		"smid": " | ".join([babbel, geweld, "~", "~", luid[2], luid[3], "~", "~"]),
+		"haak": " | ".join(["~", "~", "~", "~ ~ ~ [4 ~ 6 ~]", haak, haak_kort, "~", haak]),
+		"zang": "~ | ~ | 5- _ 7- b2 | 4 _ [_ _ _ 3] #7- | 6- _ 5- _ | 6- _ 5- _ | [1+ 7 6 5] [4 3 2 1] 6- _ | [2+ 1+ #7 6] [5 4 3 2] #7- _",
+	}
+	var verse_words := {"smid": ["{spottend}" + GEBABBEL, "{boos}" + GEWELD, "", "", "{dronken}" + BLABLA, "{schreeuw}" + LEUS, "", ""]}
+	var scenes := [
+		_scene("couplet", 8, "couplet", "i | i | vø7 | V7 | i | i | bVI | V", verse, verse_words),
+		# Everything has been said before. The last bar is the run at the wall.
+		_scene("alles", 4, "adem", "i | bIII | bVII | i", {
+			"smid": "~ [1 1] [7- 1] b2 1 7- 1 ~ | ~ [1 1] [7- 1] [b2 1] 7- b2 1 ~ | [1 1] [7- 1] b2 [1 1] [7- 1] [b2 1] 5 _ | [5 5] [5+ 5+] [4+ 4+] [5+ 5+] [6+ 6+] [5+ 5+] ~ ~",
+			"zang": "5 _ _ _ | 7 _ _ _ | 4 _ 5 _ | ~",
+			"zaal": "x _ _ _ | x _ _ _ | x _ x _ | ~",
+			"haak": "~ | ~ | ~ | ~ ~ ~ [5 5 6 6]",
+			"trap": "X ~ ~ ~ | x ~ ~ ~ | x ~ x ~ | X ~ ~ ~",
+			"slag": "~ | ~ | ~ ~ [o o o o] [x x x x] | ~ ~ ~ [X X X X]",
+			"gitaar": "r! ~ ~ ~ | r! ~ ~ ~ | r! ~ r! ~ | r! ~ ~ ~",
+			"muur": "r _ _ _ | r _ _ _ | r _ r _ | r ~ ~ ~",
+		}, {"smid": ["{prevel}" + ALLES, "{prevel}" + NIETS, "{boos}" + NAAM, "{schreeuw}" + KLAAR]}),
+		_scene("refrein", 8, "refrein", "i | bIII | bVII | i | i | bIII | bVII | i _ _ bVII", _refrein_lijnen(sprong), _refrein_woorden()),
+		# The same chorus when the orchestra has it: the Valkyries ride over the
+		# riff, and the hall shouts no more than the two lines that say it all.
+		_scene("refrein_koper", 8, "refrein", "i | bIII | bVII | i | i | bIII | bVII | i _ _ bVII", {
+			"sprong": _refrein_lijnen(sprong)["sprong"],
+			"mannen": "~ | ~ | ~ | 5 5 4 6 5 _ ~ ~ | ~ | ~ | ~ | 5 5 4 6 5 _ ~ ~",
+			"zang": "[1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 7- 3 _] 5 _ 3 | [4 _ _ 2 4 _] 7 _ 4 | [5 _ _ 3 5 _] 1+ _ _ | [1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 7- 3 _] 5 _ 3 | [4 _ _ 2 4 _] 7 _ 2+ | 1+ _ _ 2+",
+		}, {"mannen": ["", "", "", "{schreeuw}" + DIT_IS, "", "", "", "{schreeuw}" + STA_OP]}),
+		# Hagen calls the men to arms with the hook of the song in his mouth.
+		_scene("hoiho", 8, "sleep", "i | i° | i | i° | i | i° | bII | V7", {
+			"mannen": "1 [b2 _ _ _] _ ~ | ~ | [1 ~ b2 _] _ [1 1] ~ | ~ | ~ | ~ | ~ | ~ ~ [b2 ~ ~ ~] 1",
+			"smid": "~ | ~ | ~ | ~ | [1+ 1+ 1+ 3+] 3+ [~ ~ ~ 4+] 5+ | ~ | [5+ _ 4+ _] [5+ _ 4+ _] ~ ~ | [5+ _ 5+ _] 6+ ~ ~",
+			"ijzer": "1 ~ 1 1 ~ 1 b2 ~ 1 ~ ~ ~ ~ ~ ~ ~ | 1 ~ 1 1 ~ 1 b2 ~ b5 ~ ~ ~ 4 ~ ~ ~ | 1 ~ 1 1 ~ 1 b2 ~ 1 ~ ~ ~ ~ ~ ~ ~ | 1 ~ 1 1 ~ 1 b2 ~ b5 ~ ~ ~ 4 ~ ~ ~ | 1 ~ 1 1 ~ 1 b2 ~ 1 ~ ~ ~ ~ ~ ~ ~ | 1 ~ 1 1 ~ 1 b2 ~ b5 ~ ~ ~ 4 ~ ~ ~ | b2 ~ b2 b2 ~ b2 1 ~ b2 ~ ~ ~ ~ ~ ~ ~ | 5- ~ ~ ~ 5- ~ ~ ~ 5- ~ 5- ~ 5- 5- 5- 5-",
+			"zang": "~ | 1 _ b5- _ | ~ | 1 _ b5- _ | ~ | 1 _ b5- _ | b2 _ _ _ | 5 _ #7 _",
+		}, {
+			"mannen": ["{schreeuw}Hoiho!", "", "{schreeuw}Hoihohoho!", "", "", "", "", "{schreeuw}Hoiho!"],
+			"smid": ["", "", "", "", "{schreeuw}Ihr Gibichsmannen, macht auf!", "", "{schreeuw}Waffen! Waffen!", "{schreeuw}Gute Wehr!"],
+		}),
+		# Three who swear, each a step above the last.
+		_scene("wraak", 8, "refrein", "bVI _ V _ | i | bII _ V _ | iv | bVI _ iv _ | V | i _ bVI _ | iv _ V7 _", {
+			"smid": "~ [5 5] 5 1+ | 7 [~ 6] 5 3 | ~ | ~ | ~ [5 5] 5 1+ | 2+ [~ 1+] #7 5 | ~ | ~",
+			"heldin": "~ | ~ | ~ [6 6] 6 2+ | 1+ [~ 7] 6 4 | ~ [1+ 1+] 1+ 4+ | 5+ [~ 4+] 2+ #7 | ~ | ~",
+			"zang": "6 _ 5 _ | 3 _ _ _ | 4 _ 5 _ | 6 _ _ _ | 1+ _ 6 _ | 5 _ #7 _ | [1+ 7 6 5] [4 3 2 1] 6- _ | [4 3 2 1] [7- 6- 5- 4-] 5- _",
+			"gitaar": "r! ~ ~ r r ~ r! ~ r! ~ ~ r r ~ r! ~",
+		}, {
+			"smid": ["{boos}So soll es sein!", "{schreeuw}Siegfried falle!", "", "", "{schreeuw}So soll es sein!", "{schreeuw}Siegfried falle!", "", ""],
+			"heldin": ["", "", "{boos}So soll es sein!", "{schreeuw}Siegfried falle!", "{schreeuw}So soll es sein!", "{schreeuw}Siegfried falle!", "", ""],
+		}),
+		# D, E flat, D, and Hagen's fifth that is not one. He has said it after four
+		# bars; what is left is the dragon.
+		_scene("brug", 8, "couplet", "i° | i° | bII | i° | i° | i° | bII | V7", {
+			"smid": "[1 1] [b2 b2] 3 _ ~ ~ ~ ~ | [1 1] [7- b2] b2 1 ~ ~ ~ ~ | [1+ 1+] [7 b2+] b2+ 1+ ~ ~ ~ ~ | [1+ 1+] b2+ ~ [5+ 5+] 5+ _ ~ | ~ | ~ | ~ | ~",
+			"ijzer": "1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ ~ ~ | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ ~ ~ | b2 b2 ~ b2 b2 ~ b2 b2 ~ ~ 3 ~ b2 ~ ~ ~ | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ ~ ~ | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ ~ ~ | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ ~ ~ | b2 b2 ~ b2 b2 ~ b2 b2 ~ ~ 3 ~ b2 ~ ~ ~ | 5- 5- ~ 5- 5- ~ 5- 5- 5- ~ 5- ~ 5- 5- 5- 5-",
+			"zang": "~ ~ b5 _ | ~ ~ 3 _ | ~ ~ b5 _ | ~ ~ b5 3 | 1 _ b5- _ | 1 _ b5 3 | b2+ _ 7 _ | 5 _ #7 _",
+		}, {"smid": ["{grom}" + WIE, "{grom}" + WAT, "{boos}" + WAAR, "{schreeuw}" + WAAROM, "", "", "", ""]}),
+		# They carry Siegfried out. For four bars the machine keeps its mouth shut.
+		_scene("dodenmars", 8, "mars", "i | i | i | i | iv | bVI | iiø7 | V7", {
+			"zaal": "~ | ~ | ~ | ~ | x _ _ _ | x _ _ _ | x _ _ _ | x _ x _",
+			"gitaar": "~ | ~ | ~ | ~ ~ ~ [r r r r] | [r! r! ~ ~] [~ ~ ~ r!] r! ~ | [r! r! ~ ~] [~ ~ ~ r!] r! ~ | [r! r! ~ ~] [~ ~ ~ r!] r! ~ | [r! r! ~ ~] [~ ~ ~ r!] r! [r r r r]",
+			"muur": "~ | ~ | ~ | ~ | [r! r! ~ ~] [~ ~ ~ r!] r! ~ | [r! r! ~ ~] [~ ~ ~ r!] r! ~ | [r! r! ~ ~] [~ ~ ~ r!] r! ~ | [r! r! ~ ~] [~ ~ ~ r!] r! _",
+			"zang": "~ | ~ ~ ~ [1- 2- 3- 5-] | 1 _ _ [_ _ _ 5-] | 1 3 [_ 2] 5 | ~ ~ ~ [4 _ _ 1] | 6 [_ _ _ 5] 3 _ | 4 _ [_ 3] 2 | 5 _ #7 _",
+			"klok": "1 ~ ~ ~ | ~ | 1 ~ ~ ~ | ~ | 4 ~ ~ ~ | 6- ~ ~ ~ | 2 ~ ~ ~ | 5 ~ ~ ~",
+		}),
+		# And the sword blazes once more, in major, for the one who had it.
+		_scene("zwaardlicht", 8, "refrein", "I | I | bVI _ IV _ | I | bVI | iv | bII | V7", {
+			"zang": "1+ _ 1 [_ _ _ #3] | [5 _ _ 1+] #3+ _ _ | b6+ _ 4+ _ | 5+ _ _ [5 _ _ 1+] | 3+ _ 1+ [_ _ _ 6] | 4+ _ [_ 3+] 1+ | b2+ _ _ [_ _ _ 1+] | #7 _ 2+ _",
+			"golf": "[1 2 3 4] [5 6 7 8] [9 8 7 6] [5 4 3 2]",
+		}),
+		# The verse once more, and the Valkyries ride through what he leaves open.
+		_scene("couplet_vol", 8, "refrein", "i | i | i | i | i | i | bVI | V", {
+			"dek": "~",
+			"zaal": "~ | ~ | ~ | ~ | ~ | ~ | x _ _ _ | x _ x _",
+			"smid": " | ".join([luid[0], "~", "~", luid[3], "~", "~", "~", "~"]),
+			"ijzer": "1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ 1 1 | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ 1 1 | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ 1 1 | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 3 ~ b2 ~ | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ 1 1 | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ 1 1 | 6- 6- ~ 6- 6- ~ 6- 6- ~ ~ 5- ~ 6- ~ 6- 6- | 5- 5- ~ 5- 5- ~ 5- 5- 5- ~ 5- ~ 5- 5- 5- 5-",
+			"haak": " | ".join([haak, "~", "~", haak_kort, haak, "~", "~", haak]),
+			"mannen": "~ ~ ~ ~ ~ ~ [5 5] [6 5] | ~ | ~ | ~ | ~ ~ ~ ~ ~ ~ [5 5] [6 5] | ~ | ~ | ~",
+			"zang": "6 _ 5 _ | [1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 1 3 _] 5 _ 3 | b2+ _ 1+ _ | [1 _ _ 5- 1 _] 3 _ 1 | [5 _ _ 3 5 _] 1+ _ 5 | [6 _ _ 3 6 _] 1+ _ 3+ | #7 _ _ 2+",
+		}, {
+			"smid": ["{spottend}" + GEBABBEL, "", "", "{schreeuw}" + LEUS, "", "", "", ""],
+			"mannen": ["{boos}{party, party|partie partie}", "", "", "", "{boos}{party, party|partie partie}", "", "", ""],
+		}),
+		# The pyre. She sings what the song says to the hall, and the orchestra goes on
+		# with her tune when the words are used up.
+		_scene("brandstapel", 8, "refrein", "i | bVI | bIII | bVII | i | bVI | iv | V7", {
+			"heldin": "5 _ 3+ [_ 2+] | 1+ [_ 7] 6 3 | 7 _ 5+ [_ 4+] | 2+ [_ 1+] 7 2 | ~ | ~ | ~ | ~",
+			"smid": "~ | ~ | ~ | ~ | " + babbel + " | ~ | ~ | ~",
+			"zang": "1 _ _ [5- _ _ 1] | 3 _ 1 _ | 3 _ _ [7- _ _ 3] | 5 _ 4 _ | 5 _ 3+ [_ 4+] | 5+ [_ 3+] 1+ 6 | 4+ _ _ [1+ _ _ 4+] | 5+ _ #7 _",
+		}, {
+			"heldin": ["{plechtig}" + VERMAAK_1, "{plechtig}" + VERMAAK_2, "{plechtig}" + VERMAAK_1, "{plechtig}" + VERMAAK_2, "", "", "", ""],
+			"smid": ["", "", "", "", "{spottend}" + GEBABBEL, "", "", ""],
+		}),
+		# The river comes up for its gold: the two babbles, one over the other, and
+		# then the water over both.
+		_scene("vloedgolf", 8, "refrein", "IV^2 | IV^2 | IV^2 _ Vsus4 _ | I | IV^2 | IV^2 | IV^2 _ V _ | V7", {
+			"nixen": "[2+ _ 1+] [#6 _ 5] [4 1 4] [5 _ 4] | [#6 4 #6] [1+ _ #6] [2+ 1+ #6] [4+ _ 1+] | [#6 4 1] [1+ #6 4] 2+ 1+ | ~ | ~ | ~ | ~ | ~",
+			"smid": babbel.replace("6-", "#6-") + " | ~ | ~ | ~ | ~ | ~ | ~ | [~ 5] 1+ ~ 1+ 5+ _ _ ~",
+			"zang": "4 _ _ _ | #6 _ _ _ | 4 _ 5 _ | 1+ _ 5 #3 | [2+ _ 1+] [#6 _ 5] [4 1 4] [5 _ 4] | [#6 4 #6] [1+ _ #6] [2+ 1+ #6] [4+ _ 1+] | [#6 4 1] [1+ #6 4] 2+ 1+ | #7 _ _ _",
+		}, {
+			"nixen": ["Weia! Waga! Woge, du Welle", "walle zur Wiege! Wagala weia!", "Wallala weiala weia!", "", "", "", "", ""],
+			"smid": ["{spottend}" + GEBABBEL, "", "", "", "", "", "", "{schreeuw}Zurück vom Ring!"],
+		}),
+		# The melody that ends the opera, on the chorus of the song.
+		_scene("verlossing", 8, "refrein", "IV | I | IV | I | ii7 | IV | bVI _ bVII _ | I _ V _", {
+			"zang": "1+ 2 [_ #3 4] [5 #6 #7] | 1+ 2 [_ #3 4] [5 #6 #7] | 1+ 2 [_ #3 4] [5 #6 #7] | #3+ _ 1+ _ | 2+ 4 [_ 5 #6] [1+ 2+ #3+] | 4+ _ [_ #3+ 2+] 1+ | 1+ _ 2+ _ | 1+ _ _ [5 #6 #7]",
+			"heldin": "~ | ~ | ~ | 5 _ 1+ _ | ~ | ~ | 1+ _ 2+ _ | ~",
+			"mannen": "~ | ~ | ~ | ~ | ~ | 5 5 4 #6 5 _ ~ ~ | ~ | ~",
+		}, {
+			"heldin": ["", "", "", "{blij}Weia!", "", "", "{blij}Waga!", ""],
+			"mannen": ["", "", "", "", "", "{schreeuw}" + STA_OP, "", ""],
+		}),
+	]
+	var order := ["couplet", "alles", "refrein", "hoiho", "wraak", "refrein_koper", "brug", "dodenmars", "zwaardlicht",
+		"couplet_vol", "alles", "refrein", "brandstapel", "vloedgolf", "verlossing", "refrein_koper"]
+	var act := _act("Godenschemering", "D", "mineur", 87, 4, scenes, order, {
+		"tempo_rise": 4.0, "tempo_build": 3.0, "build_from": 0.5,
+		"force_low": 0.5, "force_high": 1.0, "madness_low": 0.5, "madness_high": 1.0, "madness_build": 0.12,
+		"sung_db": 4.0, "sung_room_db": -4.0})
+	_lull(act, [
+		# The rope of the Norns: the chords of the awakening, gone cold.
+		_scene("nornen", 8, "", "i | bVI | i | bvii | i | bVI | iiø7 | V", {
+			"heldin": "~ | 5 [_ 5] [3 3] 1 | ~ | ~ | ~ | ~ | ~ | ~",
+			"zang": "5 _ _ _ | ~ | 5 _ 4 _ | b2 _ _ _ | 5 _ _ [_ 3] | 6 _ 3 _ | 4 _ 2 _ | 5- _ _ ~",
+			"golf": "[1 ~ 2 ~] [3 ~ 4 ~] [5 ~ 4 ~] [3 ~ 2 ~]",
+		}, {"heldin": ["", "{bang}Welch Licht leuchtet dort?", "", "", "", "", "", ""]}),
+		_bij_druk(_scene("wacht", 8, "", "i° | i° | bII | i° | i° | bVI | iiø7 | V7", {
+			"smid": "~ | ~ [1 1] 1 b5 | ~ [1 ~] ~ ~ | ~ | ~ | ~ | ~ | ~",
+			"zang": "~ [1- 1-] [~ 1-] [~ 1-] | ~ | ~ [1- 1-] [~ 1-] [~ 1-] | b2- _ 1- _ | ~ [1- 1-] [~ 1-] [~ 1-] | 1 _ b5- _ | 4- _ 2- _ | 5- _ _ ~",
+			"haak": "~ | ~ | ~ | ~ | " + haak + " | ~ | " + haak_kort + " | ~",
+		}, {"smid": ["", "{grom}Hier sitz' ich zur", "{grom}Wacht", "", "", "", "", ""]}), 0.4, 1.0),
+		# What is left of the words when nobody shouts them.
+		_scene("gefluister", 8, "", "i | bIII | bVII | i | i | bIII | bVII | V", {
+			"smid": "~ | [5- 5-] [5- 5-] [6- 6-] 5- | ~ | ~ | ~ | [5- 5-] [5- 5-] [6- 6-] 5- | ~ | ~",
+			"haak": haak + " | " + haak_kort + " | " + haak + " | ~",
+			"zang": "1 _ _ _ | 3 _ _ _ | 4 _ 3 _ | 1 _ _ ~ | 5 _ _ _ | 7 _ _ _ | 4 _ 2 _ | 5 _ _ ~",
+		}, {"smid": ["", "{fluister}{babble, babble, babble, blah|bäbbel bäbbel bäbbel bla}", "", "", "", "{fluister}{rebel, rebel, rebel, blah|rebbel rebbel rebbel bla}", "", ""]}),
+		_bij_druk(_scene("vrouw_zon", 8, "", "IV^2 | IV^2 | bVII | i | bIII | iv | iiø7 | V", {
+			"nixen": "[1+ _ 3+] 7 [1+ _ 3+] 7 | [1+ 3+ 7] [2+ 1+ 6] 1+ ~ | ~ | ~ | ~ | ~ | ~ | ~",
+			"zang": "~ | ~ | 4+ _ 2+ _ | 1+ _ _ ~ | 7 _ [_ 6] 5 | 4 _ 6 _ | 2+ _ 1+ _ | #7 _ _ ~",
+			"golf": "[1 2 3] [4 5 6] [5 4 3] [2 3 4]",
+		}, {"nixen": ["{droef}Weialala, leia", "{droef}Wallala leialala", "", "", "", "", "", ""]}), 0.0, 0.5),
+	], _zin("as", 2, "bVI _ iv _ | i"), _zin("oproep", 2, "iv _ bII _ | V7"))
+	return act
+
+
+func _refrein_lijnen(sprong: String) -> Dictionary:
+	return {
+		"smid": "5+ 5+ 4+ 6+ 5+ _ ~ ~ | [~ 5+] [5+ 5+] 4+ 4+ 6+ 5+ _ ~ | ~ | ~ | [~ 5+] 5+ 6+ 5+ ~ ~ ~ ~ | [~ 5+] 5+ 6+ 5+ ~ ~ ~ ~ | 5+ 5+ 4+ 6+ 5+ _ ~ ~ | ~",
+		"mannen": "5 5 4 6 5 _ ~ ~ | ~ | ~ | ~ | ~ ~ ~ ~ ~ ~ 5 _ | ~ ~ ~ ~ ~ ~ 1+ _ | 5 5 4 6 5 _ ~ ~ | ~",
+		# The song jumps an octave every three sixteenths; under it lies the fall
+		# of the gods, the river of the first act upside down.
+		"sprong": sprong + " | 3 ~ ~ 3+ ~ ~ 3 ~ ~ 3+ ~ ~ 3 ~ 3+ ~ | 7- ~ ~ 7 ~ ~ 7- ~ ~ 7 ~ ~ 1 ~ 1+ ~ | " + sprong + " | " + sprong + " | 3 ~ ~ 3+ ~ ~ 3 ~ ~ 3+ ~ ~ 3 ~ 3+ ~ | 7- ~ ~ 7 ~ ~ 7- ~ ~ 7 ~ ~ 1 ~ 1+ ~ | 1 ~ ~ 1+ ~ ~ 1 ~ ~ 1+ ~ ~ 7- ~ 7 ~",
+		# In the bars he leaves open, the call of the Valkyries.
+		"zang": "1+ _ _ [_ 7] | 5 _ 3 _ | [4 _ _ 2 4 _] 7 _ 4 | [5 _ _ 3 5 _] 1+ _ 5 | 1+ _ _ [_ 7] | 5 _ 3 _ | 4 _ 2+ _ | [5 _ _ 3 5 _] 1+ _ 2+",
+	}
+
+
+func _refrein_woorden() -> Dictionary:
+	return {
+		"smid": ["{schreeuw}" + STA_OP, "{schreeuw}" + MORGEN, "", "", "{boos}" + SNAPPEN, "{boos}" + WILLEN, "{schreeuw}" + DIT_IS, ""],
+		"mannen": ["{schreeuw}" + STA_OP, "", "", "", "{schreeuw}No!", "{schreeuw}{Yeah!|jèh}", "{schreeuw}" + DIT_IS, ""],
+	}
+
+
+func _ring_partijen() -> Array:
+	var parts := []
+	# What the parts of an act differ in: the octave of the guitars and of the
+	# voices, whose bar it is, and what sings the great tunes.
+	for i in 3:
+		var act := [i + 1]
+		var naam: String = ["I ", "II ", "III "][i]
+		var drie := i == 1
+		var gitaar: int = [2, 1, 2][i]
+		parts.append_array([
+			# --- the opera ---
+			_part(naam + "hoorns", "hoorn", TOON, &"zang", {"acts": act, "octave": 3, "velocity": [0.78, 0.66, 0.78][i], "velocity_rise": 0.2}),
+			_part(naam + "bazuinen", "fagot", TOON, &"zang", {"acts": act, "octave": 2, "axis": KRACHT, "from": [0.76, 0.5, 0.5][i], "fade": 0.12, "velocity": [0.48, 0.48, 0.6][i], "velocity_rise": 0.18}),
+			_part(naam + "strijkers, zang", "strijkers", TOON, &"zang", {"acts": act, "octave": 4, "axis": KRACHT, "from": 0.52, "fade": 0.12, "velocity": [0.74, 0.6, 0.7][i], "velocity_rise": 0.22}),
+			_part(naam + "violen, zang", "viool", TOON, &"zang", {"acts": act, "octave": 5 if not drie else 4, "axis": KRACHT, "from": [0.6, 0.78, 0.74][i], "fade": 0.1, "velocity": 0.5, "velocity_rise": 0.2}),
+			_part(naam + "golven", "tremolo" if i == 0 else "strijkers", AKK, &"golf", {"acts": act, "octave": 3, "velocity": 0.42, "velocity_rise": 0.2, "length": 0.9}),
+			_part(naam + "golven, hoog", "viool", AKK, &"golf", {"acts": act, "octave": 4, "axis": KRACHT, "from": [0.8, 0.68, 0.68][i], "fade": 0.12, "velocity": 0.36, "velocity_rise": 0.16, "length": 0.85}),
+			_part(naam + "akkoord", "strijkers", VLAK, &"dek", {"acts": act, "octave": 4, "chord_notes": 4, "velocity": 0.36, "velocity_rise": 0.18, "length": 1.0}),
+			_part(naam + "zaal", "koor", VLAK, &"zaal", {"acts": act, "octave": 4, "chord_notes": 4, "axis": KRACHT, "from": 0.6, "fade": 0.12, "velocity": 0.5, "velocity_rise": 0.2, "length": 1.0}),
+			_part(naam + "bodem", "contrabas", AKK, &"bodem", {"acts": act, "octave": 1, "velocity": 0.5, "velocity_rise": 0.1, "length": 1.0}),
+			_part(naam + "pauken", "pauken", SLAG, &"donder", {"acts": act, "note": 38, "follow_key": true, "velocity": 0.5, "velocity_rise": 0.25}),
+			_part(naam + "bekkens", "bekken", SLAG, &"klets", {"acts": act, "axis": KRACHT, "from": 0.4, "fade": 0.15, "velocity": 0.8, "velocity_rise": 0.2}),
+			# --- the forge ---
+			_part(naam + "aambeeld", "ketel", SLAG, &"aambeeld", {"acts": act, "velocity": 0.5, "velocity_rise": 0.2}),
+			_part(naam + "zuiger", "zuiger", SLAG, &"aambeeld", {"acts": act, "axis": WAAN, "from": [0.48, 0.52, 0.72][i], "fade": 0.12, "velocity": 0.42, "velocity_rise": 0.16}),
+			_part(naam + "laars", "stamp_hard", SLAG, &"trap", {"acts": act, "axis": WAAN, "from": 0.14, "fade": 0.16, "velocity": [0.62, 0.7, 0.7][i], "velocity_rise": 0.24}),
+			_part(naam + "snaartrom", "snaartrom", SLAG, &"slag", {"acts": act, "axis": WAAN, "from": 0.24, "fade": 0.16, "velocity": [0.6, 0.7, 0.7][i], "velocity_rise": 0.28}),
+			_part(naam + "handen", "klap", SLAG, &"slag", {"acts": act, "axis": WAAN, "from": [0.42, 0.48, 0.7][i], "fade": 0.14, "velocity": 0.55, "velocity_rise": 0.22}),
+			_part(naam + "hoed", "hihat", SLAG, &"hoed", {"acts": act, "axis": WAAN, "from": [0.54, 0.3, 0.3][i], "fade": 0.14, "to": 0.86 if i == 2 else 1.0, "velocity": 0.72, "velocity_rise": 0.2}),
+			_part(naam + "dubbele trap", "bastrom", SLAG, &"dubbel", {"acts": act, "axis": WAAN, "from": [0.62, 0.7, 0.86][i], "fade": 0.1, "velocity": 0.42, "velocity_rise": 0.2}),
+			_part(naam + "china", "china", SLAG, "X ~ ~ | ~ | ~ | ~ ~ x" if drie else "X ~ ~ ~ | ~ | ~ ~ x ~ | ~ ~ ~ x", {"acts": act, "axis": WAAN, "from": [0.58, 0.6, 0.74][i], "fade": 0.14, "velocity": 0.7, "velocity_rise": 0.2}),
+			_part(naam + "onderstroom", "sub", AKK, "r _ _" if drie else "r _ r _", {"acts": act, "octave": 1, "axis": WAAN, "from": [0.5, 0.52, 0.7][i], "fade": 0.18, "velocity": 0.26, "velocity_rise": 0.12}),
+			_part(naam + "basgitaar", "basgitaar", AKK, &"grond", {"acts": act, "octave": 1, "axis": WAAN, "from": 0.18, "fade": 0.16, "velocity": [0.6, 0.66, 0.66][i], "velocity_rise": 0.22, "length": 0.86}),
+			_part(naam + "aanloop naar de slag", "ruis_op", SLAG, "~ | ~ | ~ | ~ | ~ | ~ | ~ | x", {"acts": act, "axis": WAAN, "from": 0.45, "fade": 0.2, "velocity": 0.32}),
+			_part(naam + "machine, zang", "zaagstapel", TOON, &"zang", {"acts": act, "octave": 3, "axis": WAAN, "from": [0.66, 0.6, 0.88][i], "fade": 0.14, "velocity": 0.32, "velocity_rise": 0.16}),
+			_part(naam + "gitaar, zang", "sologitaar", TOON, &"zang", {"acts": act, "octave": 3 if drie else 4, "axis": WAAN, "from": [0.6, 0.62, 0.84][i], "fade": 0.12, "velocity": 0.46, "velocity_rise": 0.22, "length": 0.98}),
+		])
+		if i > 0:
+			parts.append(_part(naam + "basgitaar, loop", "basgitaar", TOON, &"ijzer", {"acts": act, "octave": 1, "axis": WAAN, "from": 0.18, "fade": 0.16, "velocity": 0.68, "velocity_rise": 0.22, "length": 0.86}))
+		for kant: String in ["links", "rechts"]:
+			var los := 0.02 if kant == "rechts" else 0.0
+			parts.append_array([
+				_part(naam + "hakgitaar " + kant, "hakgitaar_" + kant, AKK, &"gitaar", {"acts": act, "octave": gitaar, "axis": WAAN, "from": 0.26 + los, "fade": 0.14, "velocity": 0.58, "velocity_rise": 0.26, "length": 0.62}),
+				_part(naam + "hakgitaar, loop " + kant, "hakgitaar_" + kant, TOON, &"ijzer", {"acts": act, "octave": gitaar, "axis": WAAN, "from": 0.22 + los, "fade": 0.14, "velocity": 0.62, "velocity_rise": 0.26, "length": 0.8}),
+				_part(naam + "scheurgitaar " + kant, "scheurgitaar_" + kant, AKK, &"muur", {"acts": act, "octave": gitaar, "axis": WAAN, "from": 0.4 + los, "fade": 0.16, "velocity": 0.6, "velocity_rise": 0.28, "length": 0.98}),
+				_part(naam + "scheurgitaar, loop " + kant, "scheurgitaar_" + kant, TOON, &"ijzer", {"acts": act, "octave": gitaar, "axis": WAAN, "from": 0.44 + los, "fade": 0.16, "velocity": 0.56, "velocity_rise": 0.28, "length": 0.92}),
+			])
+
+	# The hook of the song: a music box in the first act, a harpsichord in the
+	# second, and in the last what it always was.
+	parts.append_array([
+		_part("I haak", "speeldoos", TOON, &"haak", {"acts": [1], "octave": 5, "velocity": 0.6, "velocity_rise": 0.2}),
+		_part("I haak, ijzer", "klavecimbel", TOON, &"haak", {"acts": [1], "octave": 4, "axis": WAAN, "from": 0.4, "fade": 0.15, "velocity": 0.5, "velocity_rise": 0.2}),
+		_part("II haak", "klavecimbel", TOON, &"haak", {"acts": [2], "octave": 4, "velocity": 0.6, "velocity_rise": 0.2}),
+		_part("II haak, gitaar", "sologitaar", TOON, &"haak", {"acts": [2], "octave": 4, "axis": WAAN, "from": 0.5, "fade": 0.15, "velocity": 0.42, "velocity_rise": 0.2}),
+		_part("III haak", "sologitaar", TOON, &"haak", {"acts": [3], "octave": 4, "velocity": 0.6, "velocity_rise": 0.2, "length": 0.9}),
+		_part("III haak, violen", "viool", TOON, &"haak", {"acts": [3], "octave": 5, "velocity": 0.6, "velocity_rise": 0.2, "length": 0.8}),
+		_part("III sprong, hoorns", "hoorn", TOON, &"sprong", {"acts": [3], "octave": 3, "axis": KRACHT, "from": 0.56, "fade": 0.12, "velocity": 0.56, "velocity_rise": 0.2, "length": 0.7}),
+		_part("III haak, laag", "zaagstapel", TOON, &"haak", {"acts": [3], "octave": 3, "axis": WAAN, "from": 0.7, "fade": 0.15, "velocity": 0.46, "velocity_rise": 0.2, "length": 0.8}),
+		_part("III haak, speeldoos", "speeldoos", TOON, &"haak", {"acts": [3], "octave": 5, "velocity": 0.5}),
+		_part("III sprong", "sologitaar", TOON, &"sprong", {"acts": [3], "octave": 4, "velocity": 0.6, "velocity_rise": 0.2, "length": 0.9}),
+		_part("III sprong, machine", "zaagstapel", TOON, &"sprong", {"acts": [3], "octave": 3, "axis": WAAN, "from": 0.75, "fade": 0.15, "velocity": 0.4, "velocity_rise": 0.2, "length": 0.7}),
+		_part("III open hoed", "hihat_open", SLAG, &"hoed", {"acts": [3], "axis": WAAN, "from": 0.84, "fade": 0.1, "velocity": 0.74, "velocity_rise": 0.2}),
+		_part("I koper", "strijkers", VLAK, &"koper", {"acts": [1], "octave": 4, "chord_notes": 5, "velocity": 0.7, "velocity_rise": 0.2}),
+		_part("I koper, laag", "hoorn", VLAK, &"koper", {"acts": [1], "octave": 3, "chord_notes": 3, "axis": KRACHT, "from": 0.45, "fade": 0.12, "velocity": 0.68, "velocity_rise": 0.2}),
+		_part("II vogel", "fluit", TOON, &"vogel", {"acts": [2], "octave": 4, "velocity": 0.72, "velocity_rise": 0.1}),
+		_part("III klok", "buisklokken", TOON, &"klok", {"acts": [3], "octave": 4, "velocity": 0.7, "length": 3.0}),
+	])
+	_keep_to_flood(parts)
+
+	# --- the lull ---
+	for i in 3:
+		var act := [i + 1]
+		var naam: String = ["I ", "II ", "III "][i] + "eb, "
+		var drie := i == 1
+		parts.append_array([
+			_part(naam + "zang", ["hoorn", "cello", "cello"][i], TOON, &"zang", {"acts": act, "tide": EB, "octave": 3 if not drie else 2, "velocity": [0.8, 0.56, 0.7][i], "length": 1.0}),
+			_part(naam + "zang, hoog", ["hobo", "hobo", "viool"][i], TOON, &"zang", {"acts": act, "tide": EB, "octave": 4 if not drie else 3, "axis": DRUK, "from": [0.0, 0.2, 0.2][i], "fade": 0.3, "velocity": [0.55, 0.4, 0.4][i], "length": 1.0}),
+			_part(naam + "harp", "harp", AKK, &"golf", {"acts": act, "tide": EB, "octave": 3, "velocity": 0.46, "length": 1.6}),
+			_part(naam + "haak", "speeldoos", TOON, &"haak", {"acts": act, "tide": EB, "octave": 5, "velocity": 0.42}),
+			_part(naam + "dek", "tremolo", VLAK, "x _ _" if drie else "x _ _ _", {"acts": act, "tide": EB, "octave": 4, "chord_notes": 3, "velocity": 0.34, "length": 1.0}),
+			_part(naam + "bodem", "contrabas", AKK, "r _ _" if drie else "r _ _ _", {"acts": act, "tide": EB, "octave": 1, "velocity": 0.52, "length": 1.0}),
+		])
+	parts.append_array([
+		_part("II eb, vogel", "fluit", TOON, &"vogel", {"acts": [2], "tide": EB, "octave": 4, "velocity": 0.58}),
+		_part("II eb, hart", "pauken", SLAG, &"hart", {"acts": [2], "tide": EB, "note": 38, "follow_key": true, "velocity": 0.5}),
+		_part("III eb, klok", "tik", SLAG, "x o x o x o x o", {"acts": [3], "tide": EB, "velocity": 0.3}),
+		_part("III eb, hart", "dreun", SLAG, "x ~ ~ ~ | ~ | x ~ [~ x] ~ | ~", {"acts": [3], "tide": EB, "velocity": 0.42}),
+	])
+
+	# --- who sings ---
+	# A voice sings in the flood and in the lull. Its instrument is what plays
+	# the line where it has no words, and where nobody has a mouth.
+	var stemmen := "res://modules/muziek/stemmen/"
+	for wie: Array in [
+		["nixen", "koor", [4, 4, 4], 0.9], ["heldin", "hoorn", [4, 3, 4], 0.95], ["smid", "zaagstapel", [3, 3, 3], 1.0],
+		["mannen", "fagot", [3, 2, 3], 0.95], ["oudste", "cello", [2, 2, 2], 0.85],
+	]:
+		for i in 3:
+			if wie[0] == "oudste" and i != 1:
+				continue
+			# In the lulls of the first act there is so little under them that they
+			# have to be far away.
+			var ver := i == 0
+			parts.append(_part("%s, %s" % [["I", "II", "III"][i], wie[0]], wie[1], TOON, StringName(wie[0]), {
+				"acts": [i + 1], "singer": load(stemmen + wie[0] + ".tres"), "octave": wie[2][i], "velocity": wie[3], "length": 0.96, "wander": 0.03,
+				"tide": VLOED if ver else Partij.Tij.ALTIJD}))
+			if ver:
+				parts.append(_part("I eb, " + wie[0], wie[1], TOON, StringName(wie[0]), {
+					"acts": [1], "tide": EB, "singer": load(stemmen + wie[0] + ".tres"), "octave": wie[2][i], "velocity": 0.32, "length": 0.96, "wander": 0.03}))
+
+	# --- the close of a wave, and the run into the next ---
+	var dicht := ["uitstroom", "sintels", "as"]
+	var open := ["opkomst", "oploop", "oproep"]
+	parts.append_array([
+		_part("uitloop, strijkers", "strijkers", VLAK, "x _ x _ | x _ _ _", {"phrases": dicht, "octave": 4, "chord_notes": 5, "velocity": 0.66, "length": 1.0}),
+		_part("uitloop, hoorns", "hoorn", AKK, "3 _ 2 _ | 1 _ _ _", {"phrases": dicht, "octave": 3, "velocity": 0.7, "length": 1.0}),
+		_part("uitloop, bodem", "contrabas", AKK, "r _ r _ | r _ _ _", {"phrases": dicht, "octave": 1, "velocity": 0.7, "length": 1.0}),
+		_part("uitloop, pauken", "pauken", SLAG, "X ~ x ~ | X ~ ~ ~", {"phrases": dicht, "note": 38, "follow_key": true, "velocity": 0.7}),
+		_part("uitloop, muur links", "scheurgitaar_links", AKK, "r _ r _ | r _ _ _", {"phrases": dicht, "octave": 2, "axis": WAAN, "from": 0.4, "fade": 0.15, "velocity": 0.55, "length": 1.0}),
+		_part("uitloop, muur rechts", "scheurgitaar_rechts", AKK, "r _ r _ | r _ _ _", {"phrases": dicht, "octave": 2, "axis": WAAN, "from": 0.42, "fade": 0.15, "velocity": 0.55, "length": 1.0}),
+		_part("uitloop, laars", "stamp_hard", SLAG, "X ~ X ~ | X ~ ~ ~", {"phrases": dicht, "axis": WAAN, "from": 0.2, "fade": 0.1, "velocity": 0.8}),
+		_part("uitloop, bekken", "bekken", SLAG, "x ~ ~ ~ | X ~ ~ ~", {"phrases": dicht, "velocity": 0.6}),
+		_part("uitloop, harp", "harp", AKK, "~ | ~ [1 2 3] [4 5 6] 7", {"phrases": dicht, "octave": 3, "velocity": 0.5, "length": 2.0}),
+		_part("aanloop, hoorns", "hoorn", AKK, "1 _ _ [1 1] | 1 [1 1] 2 3", {"phrases": open, "octave": 3, "velocity": 0.74, "velocity_rise": 0.15}),
+		_part("aanloop, strijkers", "tremolo", VLAK, "x _ x _ | x x x x", {"phrases": open, "octave": 4, "chord_notes": 4, "velocity": 0.52, "velocity_rise": 0.2, "length": 1.0}),
+		_part("aanloop, bodem", "contrabas", AKK, "r _ r _ | r r r r", {"phrases": open, "octave": 1, "velocity": 0.66}),
+		_part("aanloop, pauken", "pauken", SLAG, "x ~ [o o] [o o] | [o o o o] [x x x x] [x x x x] [X X X X]", {"phrases": open, "note": 38, "follow_key": true, "velocity": 0.66}),
+		_part("aanloop, roffel", "snaartrom", SLAG, "~ | [o o] [o o o o] [x x x x] [x x X X]", {"phrases": open, "velocity": 0.55}),
+		_part("aanloop, hakgitaar links", "hakgitaar_links", AKK, "~ | [r r] [r r] [r r r r] [r! r! ~ ~]", {"phrases": open, "octave": 2, "velocity": 0.6, "length": 0.6}),
+		_part("aanloop, hakgitaar rechts", "hakgitaar_rechts", AKK, "~ | [r r] [r r] [r r r r] [r! r! ~ ~]", {"phrases": open, "octave": 2, "velocity": 0.6, "length": 0.6}),
+		_part("aanloop, wind", "ruis_op", SLAG, "~ | x", {"phrases": open, "velocity": 0.5}),
+	])
+	return parts
+
+
+# Won: the hall burns, the river takes the ring back, and the opera's last melody
+# comes down over it. Then the first word there ever was, and the last one.
+# Lost: the curse, the two blows of the march, and the smith is right.
+func _ring_slot(stuk: Stuk) -> void:
+	stuk.ending_won = _scene("gewonnen", 10, "", "bII _ V7 _ | IV | I | IV | I | ii7 _ iv _ | bVI _ bVII _ | I | I | I", {
+		"zang": "[5- _ _ 5-] [7- _ _ b2] 4 _ | 1+ 2 [_ #3 4] [5 #6 #7] | 1+ 2 [_ #3 4] [5 #6 #7] | 1+ 2 [_ #3 4] [5 #6 #7] | #3+ _ 1+ _ | 2+ 4 [_ 5 #6] [1+ 2+ 3+] | 1+ _ 2+ _ | 1+ _ _ _ | _ _ _ _ | ~",
+		"heldin": "~ | ~ | 5 _ 1+ _ | ~ | #3+ _ 1+ _ | ~ | ~ | ~ | ~ | ~",
+		"nixen": "~ | ~ | ~ | ~ | ~ | ~ | ~ | ~ | [5 _ 4] [5 _ #3] 2 1 | ~",
+		"smid": "~ | ~ | ~ | ~ | ~ | ~ | ~ | ~ | ~ | ~ [5- ~ 5- ~] [6- ~ 5- ~] ~",
+		"haak": "~ | ~ | ~ | ~ | ~ | ~ | ~ | ~ ~ [5 5 5 5] [b6 5 _ _] | ~ | [5 5 5 5] ~ ~ ~",
+	}, {
+		"heldin": ["", "", "{blij}Weia!", "", "{blij}Waga!", "", "", "", "", ""],
+		"nixen": ["", "", "", "", "", "", "", "", "{blij}Weia! Waga! Weia!", ""],
+		"smid": ["", "", "", "", "", "", "", "", "", "{fluister}{babble, babble|bäbbel bäbbel}"],
+	})
+	stuk.ending_lost = _scene("verloren", 6, "", "vø7 | vø7 | i | i | bII | i5", {
+		"smid": "~ | ~ | ~ | ~ [5 _ 1+ _] [_ _ 1+ _] 5- | ~ | [~ ~ 1 1] [1 _ b2 _] 1 ~",
+	}, {
+		"smid": ["", "", "", "{grom}Zurück vom Ring", "", "{fluister}" + DIT_IS],
+	})
+
+
+func _ring_slotpartijen() -> Array:
+	var won := ["gewonnen"]
+	var lost := ["verloren"]
+	var stemmen := "res://modules/muziek/stemmen/"
+	var out := [
+		_part("gewonnen, hoorns", "hoorn", TOON, &"zang", {"phrases": won, "octave": 3, "velocity": 0.95, "length": 1.0}),
+		_part("gewonnen, bazuinen", "fagot", TOON, &"zang", {"phrases": won, "octave": 2, "velocity": 0.85, "length": 1.0}),
+		_part("gewonnen, strijkers", "strijkers", TOON, &"zang", {"phrases": won, "octave": 4, "velocity": 0.9, "length": 1.0}),
+		_part("gewonnen, violen", "viool", TOON, &"zang", {"phrases": won, "octave": 5, "velocity": 0.7, "length": 1.0}),
+		_part("gewonnen, gitaar", "sologitaar", TOON, &"zang", {"phrases": won, "octave": 4, "velocity": 0.8, "length": 1.0}),
+		_part("gewonnen, zaal", "koor", VLAK, "x _ x _ | x _ _ _ | x _ _ _ | x _ _ _ | x _ _ _ | x _ x _ | x _ x _ | x _ _ _ | _ _ _ ~ | ~", {"phrases": won, "octave": 4, "chord_notes": 5, "velocity": 0.8, "length": 1.0}),
+		_part("gewonnen, golven", "harp", AKK, "~ | [1 2 3 4] [5 6 7 8] [9 8 7 6] [5 4 3 2] | [1 2 3 4] [5 6 7 8] [9 8 7 6] [5 4 3 2] | [1 2 3 4] [5 6 7 8] [9 8 7 6] [5 4 3 2] | [1 2 3 4] [5 6 7 8] [9 8 7 6] [5 4 3 2] | [1 2 3 4] [5 6 7 8] [1 2 3 4] [5 6 7 8] | [1 2 3 4] [5 6 7 8] [1 2 3 4] [5 6 7 8] | [1 2 3 4] [5 6 7 8] ~ ~ | [1 2 3 4] 5 ~ ~ | ~", {"phrases": won, "octave": 3, "velocity": 0.62, "length": 1.5}),
+		_part("gewonnen, bodem", "contrabas", AKK, "r _ r _ | r _ _ _ | r _ _ _ | r _ _ _ | r _ _ _ | r _ r _ | r _ r _ | r _ _ _ | r _ _ _ | ~", {"phrases": won, "octave": 1, "velocity": 0.85, "length": 1.0}),
+		_part("gewonnen, basgitaar", "basgitaar", AKK, "r _ r _ | r _ r r | r _ r r | r _ r r | r _ r r | r _ r _ | r _ r _ | r _ _ _ | ~ | ~", {"phrases": won, "octave": 1, "velocity": 0.8, "length": 1.0}),
+		_part("gewonnen, laars", "stamp_hard", SLAG, "X ~ [X ~ x x] X | X ~ ~ [~ ~ x ~] | X ~ [~ ~ x ~] ~ | X ~ ~ [~ ~ x ~] | X ~ [~ ~ x ~] ~ | X ~ X ~ | X ~ X [x x x x] | X ~ ~ ~ | ~ | ~", {"phrases": won, "velocity": 0.95}),
+		_part("gewonnen, snaartrom", "snaartrom", SLAG, "~ ~ X [x x X X] | ~ ~ X ~ | ~ ~ X ~ | ~ ~ X ~ | ~ ~ X [~ ~ x x] | ~ X ~ X | ~ X [x x x x] [X X X X] | X ~ ~ ~ | ~ | ~", {"phrases": won, "velocity": 0.85}),
+		_part("gewonnen, pauken", "pauken", SLAG, "X ~ [x x x x] [X X X X] | X ~ ~ ~ | X ~ x ~ | X ~ ~ ~ | X ~ x ~ | X ~ X ~ | X ~ X [x x x x] | [X x x x] [x x x o] [o o o o] ~ | ~ | ~", {"phrases": won, "note": 38, "follow_key": true, "velocity": 0.85}),
+		_part("gewonnen, bekkens", "bekken", SLAG, "X ~ X ~ | X ~ ~ ~ | x ~ ~ ~ | X ~ ~ ~ | x ~ ~ ~ | X ~ x ~ | X ~ X ~ | X ~ ~ ~ | ~ | ~", {"phrases": won, "velocity": 0.8}),
+		_part("gewonnen, klokken", "buisklokken", AKK, "~ | r ~ ~ ~ | 3 ~ ~ ~ | r ~ ~ ~ | 2 ~ ~ ~ | r ~ ~ ~ | r ~ r ~ | r ~ ~ ~ | 2 ~ ~ ~ | ~", {"phrases": won, "octave": 4, "velocity": 0.6, "length": 3.0}),
+		_part("gewonnen, hoed", "hihat_open", SLAG, "~ | X x X x X x X x | X x X x X x X x | X x X x X x X x | X x X x X x X x | X x X x X x X x | X X X X X X X X | ~ | ~ | ~", {"phrases": won, "axis": WAAN, "from": 0.4, "fade": 0.15, "velocity": 0.85}),
+		_part("gewonnen, china", "china", SLAG, "~ | X ~ ~ ~ | ~ ~ X ~ | X ~ ~ ~ | ~ ~ X ~ | X ~ X ~ | X ~ X ~ | X ~ ~ ~ | ~ | ~", {"phrases": won, "axis": WAAN, "from": 0.4, "fade": 0.15, "velocity": 0.9}),
+		_part("gewonnen, dubbele trap", "bastrom", SLAG, "~ | [x x x x]*4 | [x x x x]*4 | [x x x x]*4 | [x x x x]*4 | [x x x x]*4 | [X x X x]*4 | ~ | ~ | ~", {"phrases": won, "axis": WAAN, "from": 0.7, "fade": 0.1, "velocity": 0.55}),
+		_part("gewonnen, haak", "speeldoos", TOON, &"haak", {"phrases": won, "octave": 5, "velocity": 0.5}),
+
+		_part("verloren, vloek", "hoorn", AKK, "1 _ 2 _ | 3 _ 4 _ | ~ | ~ | ~ | ~", {"phrases": lost, "octave": 3, "velocity": 0.95, "length": 1.0}),
+		_part("verloren, vloek laag", "fagot", AKK, "1 _ 2 _ | 3 _ 4 _ | ~ | ~ | ~ | ~", {"phrases": lost, "octave": 2, "velocity": 0.95, "length": 1.0}),
+		_part("verloren, strijkers", "tremolo", VLAK, "x _ _ _ | x _ _ _ | ~ ~ ~ ~ | ~ | x _ _ _ | x _ _ ~", {"phrases": lost, "octave": 4, "chord_notes": 4, "velocity": 0.7, "length": 1.0}),
+		_part("verloren, zaal", "koor", VLAK, "~ | x _ _ _ | ~ | ~ | x _ _ _ | ~", {"phrases": lost, "octave": 3, "chord_notes": 4, "velocity": 0.7, "length": 1.0}),
+		_part("verloren, bodem", "contrabas", AKK, "r _ _ _ | r _ _ _ | [r r ~ ~] [~ ~ ~ r] r ~ | [r r ~ ~] [~ ~ ~ r] r ~ | r _ _ _ | r _ _ _", {"phrases": lost, "octave": 1, "velocity": 0.9}),
+		_part("verloren, pauken", "pauken", SLAG, "[o o o o] [o o o o] [x x x x] [x x x x] | [x x x x] [x x x x] [X x x x] [X X X X] | [X X ~ ~] [~ ~ ~ X] X ~ | [X X ~ ~] [~ ~ ~ X] X ~ | X ~ ~ ~ | [o o ~ ~] ~ ~ ~", {"phrases": lost, "note": 38, "follow_key": true, "velocity": 0.85}),
+		_part("verloren, klok", "buisklokken", AKK, "r ~ ~ ~ | ~ | r ~ ~ ~ | r ~ ~ ~ | r ~ ~ ~ | r ~ ~ ~", {"phrases": lost, "octave": 3, "velocity": 0.7, "length": 4.0}),
+		_part("verloren, laars", "stamp_hard", SLAG, "X ~ ~ ~ | X ~ ~ ~ | [X X ~ ~] [~ ~ ~ X] X ~ | [X X ~ ~] [~ ~ ~ X] X ~ | X ~ ~ ~ | ~", {"phrases": lost, "axis": WAAN, "from": 0.2, "fade": 0.1, "velocity": 0.9}),
+		_part("verloren, dreun", "dreun", SLAG, "~ | ~ | ~ | ~ | X ~ ~ ~ | [o o ~ ~] ~ ~ ~", {"phrases": lost, "velocity": 0.8}),
+	]
+	for kant: String in ["links", "rechts"]:
+		out.append(_part("gewonnen, muur " + kant, "scheurgitaar_" + kant, AKK, "r _ r _ | r _ r _ | r _ r _ | r _ r _ | r _ r _ | r _ r _ | r _ r r | r _ _ _ | ~ | ~", {"phrases": won, "octave": 2, "velocity": 0.92, "length": 1.0}))
+		out.append(_part("gewonnen, hakgitaar " + kant, "hakgitaar_" + kant, AKK, "~ | " + "r! ~ ~ r! ~ ~ r! ~ ~ r! ~ ~ r! ~ r r | ".repeat(5) + "r! ~ ~ r! ~ ~ r! ~ r! r r r r! r r r | r! ~ ~ ~ | ~ | ~", {"phrases": won, "octave": 2, "axis": WAAN, "from": 0.4, "fade": 0.15, "velocity": 0.85, "length": 0.62}))
+		out.append(_part("verloren, muur " + kant, "scheurgitaar_" + kant, AKK, "r _ _ _ | r _ _ _ | [r! r! ~ ~] [~ ~ ~ r!] r! ~ | [r! r! ~ ~] [~ ~ ~ r!] r! ~ | r _ _ _ | ~", {"phrases": lost, "octave": 2, "axis": WAAN, "from": 0.2, "fade": 0.1, "velocity": 0.75, "length": 0.95}))
+	for wie: Array in [["heldin", "hoorn", 4, won], ["nixen", "koor", 4, won], ["smid", "zaagstapel", 3, won + lost]]:
+		out.append(_part("slot, " + wie[0], wie[1], TOON, StringName(wie[0]), {"phrases": wie[3], "singer": load(stemmen + wie[0] + ".tres"), "octave": wie[2], "velocity": 0.95, "wander": 0.03}))
+	return out
+
+
+# The hall shrinks from a theatre to a cellar as the machine comes in. The orchestra
+# gives way to it in the second act only: the first is its own, and in the last it
+# stands up again. What a lull may hear is wide again.
+func _ring_knoppen() -> Array:
+	return [
+		_ctl("", "reverb_mix", WAAN, 0.1, 1.0, 0.36, 0.17, [], 1.0, VLOED),
+		_ctl("", "reverb_mix", RUST, 0.5, 1.0, 0.34, 0.44, [], 1.0, EB),
+		_ctl("basgitaar", "drive", WAAN, 0.3, 1.0, 0.15, 0.6),
+		_ctl("zaagstapel", "cutoff", WAAN, 0.4, 1.0, 0.45, 0.85),
+		_ctl("zaagstapel", "drive", WAAN, 0.5, 1.0, 0.1, 0.45),
+		_ctl("tremolo", "gain", WAAN, 0.3, 1.0, 0.74, 0.56, [2, 3], 1.0, VLOED),
+		_ctl("strijkers", "gain", WAAN, 0.4, 1.0, 0.82, 0.74, [2], 1.0, VLOED),
+		# In the first act the machine is a guest, and the tunes are theirs.
+		_ctl("strijkers", "gain", WAAN, 0.4, 1.0, 0.97, 0.9, [1], 1.0, VLOED),
+		_ctl("hoorn", "gain", WAAN, 0.4, 1.0, 0.97, 0.92, [1]),
+		_ctl("tremolo", "gain", WAAN, 0.3, 1.0, 0.92, 0.8, [1], 1.0, VLOED),
+		_ctl("stamp_hard", "gain", WAAN, 0.2, 0.7, 0.76, 0.86, [1]),
+		_ctl("snaartrom", "gain", WAAN, 0.2, 0.7, 0.76, 0.86, [1]),
+		_ctl("basgitaar", "gain", WAAN, 0.2, 0.7, 0.62, 0.72, [1]),
+		# In the last it has to be heard over all of that, or this is only a song.
+		_ctl("strijkers", "gain", WAAN, 0.4, 1.0, 0.88, 0.96, [3], 1.0, VLOED),
+		_ctl("hoorn", "gain", WAAN, 0.4, 1.0, 0.9, 1.0, [3], 1.0, VLOED),
+		_ctl("fagot", "gain", WAAN, 0.4, 1.0, 0.86, 1.0, [3], 1.0, VLOED),
+		_ctl("viool", "gain", WAAN, 0.4, 1.0, 0.86, 0.97, [3], 1.0, VLOED),
+		_ctl("koor", "gain", WAAN, 0.4, 1.0, 0.8, 0.92, [3], 1.0, VLOED),
+		_ctl("strijkers", "pump", WAAN, 0.4, 0.9, 0.0, 0.4, [], 1.0, VLOED),
+		_ctl("koor", "pump", WAAN, 0.4, 0.9, 0.0, 0.4, [], 1.0, VLOED),
+		_ctl("scheurgitaar_links", "pump", WAAN, 0.4, 0.9, 0.0, 0.3, [], 1.0, VLOED),
+		_ctl("scheurgitaar_rechts", "pump", WAAN, 0.4, 0.9, 0.0, 0.3, [], 1.0, VLOED),
+		# The iron gets an edge as the opera goes mad, and the hall makes room.
+		_ctl("scheurgitaar_links", "tone", WAAN, 0.2, 0.9, 0.12, 0.42),
+		_ctl("scheurgitaar_links", "gain", WAAN, 0.2, 0.9, 0.82, 0.95, [1, 2]),
+		_ctl("scheurgitaar_links", "gain", WAAN, 0.4, 0.9, 0.82, 0.87, [3]),
+		_ctl("hakgitaar_links", "gain", WAAN, 0.4, 0.9, 0.82, 0.84, [3]),
+		_ctl("scheurgitaar_rechts", "tone", WAAN, 0.2, 0.9, 0.12, 0.42),
+		_ctl("scheurgitaar_rechts", "gain", WAAN, 0.2, 0.9, 0.82, 0.95, [1, 2]),
+		_ctl("scheurgitaar_rechts", "gain", WAAN, 0.4, 0.9, 0.82, 0.87, [3]),
+		_ctl("hakgitaar_rechts", "gain", WAAN, 0.4, 0.9, 0.82, 0.84, [3]),
+		_ctl("hakgitaar_links", "tone", WAAN, 0.2, 0.9, 0.1, 0.34),
+		_ctl("hakgitaar_rechts", "tone", WAAN, 0.2, 0.9, 0.1, 0.34),
+		_ctl("strijkers", "tone", WAAN, 0.2, 0.9, 0.0, 0.18),
+		_ctl("hihat", "gain", WAAN, 0.2, 0.8, 0.6, 0.85),
+		_ctl("hihat_open", "gain", WAAN, 0.2, 0.8, 0.6, 0.85),
+		_ctl("bekken", "gain", WAAN, 0.2, 0.8, 0.7, 0.9),
+		_ctl("china", "gain", WAAN, 0.2, 0.8, 0.6, 0.85),
+	]
+
+
+func _ring_steken() -> Array:
+	return [
+		_steek("vloed", "pauken", SLAG, "X [x x] X ~", {"note": 38, "follow_key": true, "velocity": 0.9}),
+		_steek("vloed", "bekken", SLAG, "X ~ ~ ~", {"velocity": 0.8}),
+		_steek("vloed", "stamp_hard", SLAG, "X ~ ~ ~", {"velocity": 0.9}),
+		_steek("eb", "harp", AKK, "[1 2 3 4] [5 6 7 8] ~ ~", {"octave": 3, "velocity": 0.55, "length": 3.0}),
+		_steek("golf_klaar", "hoorn", AKK, "[1 1] 3 _ ~", {"octave": 3, "velocity": 0.6}),
+		_steek("golf_klaar", "buisklokken", AKK, "r ~ ~ ~", {"octave": 4, "velocity": 0.55, "length": 3.0}),
+		# The sword, for a wave that let nothing through.
+		_steek("foutloos", "hoorn", AKK, "[1 ~ 1] [3 4 6] 7 _", {"octave": 3, "velocity": 0.75}),
+		# "Wehe!" for a leak: the hook in two notes.
+		_steek("lek", "koor", TOON, "5+ ~ ~ ~", {"octave": 3, "velocity": 0.55}),
+		_steek("lek", "ketel", SLAG, "X ~ ~ ~", {"velocity": 0.7}),
+		_steek("lek", "buisklokken", AKK, "r ~ ~ ~", {"octave": 3, "velocity": 0.7, "length": 3.0}),
+		_steek("niveau", "speeldoos", AKK, "[1 2 3 4] 5 ~ ~", {"octave": 5, "velocity": 0.65, "length": 2.0}),
+		_steek("bouw", "ketel", SLAG, "[x x x] ~ ~ ~", {"velocity": 0.45}),
+		_steek("sloop", "zuiger", SLAG, "x ~ ~ ~", {"velocity": 0.5}),
+		_steek("oogst", "speeldoos", AKK, "<1 2 3 4 5 6 5 4 3 2> ~ ~ ~", {"octave": 5, "velocity": 0.42, "length": 2.0}),
+		_steek("kanjer", "hoorn", AKK, "[1 1] 3 _ ~", {"octave": 3, "velocity": 0.7}),
+		_steek("kanjer", "buisklokken", AKK, "[1 3] 4 ~ ~", {"octave": 4, "velocity": 0.7, "length": 3.0}),
+		_steek("nest", "pauken", SLAG, "[x x X] X ~ ~", {"note": 38, "follow_key": true, "velocity": 0.9}),
+		_steek("nest", "china", SLAG, "X ~ ~ ~", {"velocity": 0.6}),
+		_steek("nest", "hoorn", AKK, "1 _ 4 _", {"octave": 3, "velocity": 0.7}),
+	]

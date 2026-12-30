@@ -7,7 +7,7 @@
 
 (defmodule Tekst
   (use Basis Letters)
-  (private find-tag take-codes! hash-of said-before? last-item? syllable! number! phrase-open! phrase-close!
+  (private find-tag find-code take-code! take-said! take-codes! hash-of said-before? last-item? syllable! number! phrase-open! phrase-close!
            sentence-close! word! short-for? signs! letters-of? short-start? digit-vowel hum! cover! apart! closing-star)
 
   ; How a phrase ends. The first five are how a sentence ends.
@@ -31,7 +31,9 @@
   (def NO-TAG -2)
 
   (deftype Page [
-    codes (Ptr Ints.List)             ; what is shown
+    codes (Ptr Ints.List)             ; what is said
+    places (Ptr Ints.List)            ; for each of those, which character of `shown` it stands for
+    count Int                         ; the characters of `shown`
     stars (Ptr Ints.List)             ; 1 for a character between stars
     tags (Ptr Ints.List)              ; the mood that a tag before it gave
     raw (Ptr Ints.List) shown (Ptr Bytes.List)
@@ -44,11 +46,11 @@
   (defmacro of! [p f x] `(%(Symbol.concat 'Page.set- f '!) %p %x))
 
   (defn make []
-    (Page.init (Ints.make 256) (Ints.make 256) (Ints.make 256) (Ints.make 256) (Bytes.make 256)
+    (Page.init (Ints.make 256) (Ints.make 256) 0 (Ints.make 256) (Ints.make 256) (Ints.make 256) (Bytes.make 256)
       (Syls.make 128) (Phrases.make 32) (Sentences.make 16) (Ints.make 64) (Woord.make) 0 false false false false true))
   (sig free (Fn [(Ref Page)] Unit))
   (defn free [p]
-    (do (Ints.free (of p codes)) (Ints.free (of p stars)) (Ints.free (of p tags)) (Ints.free (of p raw)) (Bytes.free (of p shown))
+    (do (Ints.free (of p codes)) (Ints.free (of p places)) (Ints.free (of p stars)) (Ints.free (of p tags)) (Ints.free (of p raw)) (Bytes.free (of p shown))
         (Syls.free (of p syls)) (Phrases.free (of p phrases)) (Sentences.free (of p sentences)) (Ints.free (of p said))
         (Woord.free (Page.word p))))
 
@@ -84,6 +86,20 @@
                     (= c STAR) (do (set! going false) (when (all (> i from) (not (space? (Ints.at raw (- i 1))))) (set! found i)))
                     (set! i (+ i 1)))))
           found)))
+  ; The first c in raw [from, end), or -1.
+  (sig find-code (Fn [(Ptr Ints.List) Int Int Int] Int))
+  (defn find-code [raw from end c]
+    (let [i from] (do (while (and (< i end) (/= (Ints.at raw i) c)) (set! i (+ i 1))) (if (< i end) i -1))))
+  (defn take-code! [p c place starred tag]
+    (do (Ints.push! (of p codes) c) (Ints.push! (of p places) place) (Ints.push! (of p stars) (if starred 1 0)) (Ints.push! (of p tags) tag)))
+  (def BAR 124)
+  ; {new|njoe}: shows what stands before the bar, raw [first, bar), and says what
+  ; stands behind it, up to `end`. The letters that are said point at those shown.
+  (defn take-said! [p first bar end starred tag]
+    (let [raw (of p raw) from (of p count) n (- bar first) m (- (- end bar) 1)]
+      (do (for [i first bar] (encode! (of p shown) (Ints.at raw i)))
+          (for [i 0 m] (take-code! p (Ints.at raw (sum bar 1 i)) (+ from (/ (* i n) m)) starred tag))
+          (of! p count (+ from n)))))
   ; From `raw` to `codes`, `stars` and `tags`. A byte order mark is no letter.
   (sig take-codes! (Fn [(Ref Page) (Ptr Ints.List)] Unit))
   (defn take-codes! [p names]
@@ -92,10 +108,12 @@
         (let [c (Ints.at raw i) next (+ i 1) shown (/= c 0xFEFF)]
           (do (when (= c 123)                                                    ; {
                 (let [end next]
-                  (do (while (all (< end n) (< (- end next) 40) (/= (Ints.at raw end) 125) (/= (Ints.at raw end) 123)) (set! end (+ end 1)))
+                  (do (while (all (< end n) (< (- end next) 400) (/= (Ints.at raw end) 125) (/= (Ints.at raw end) 123)) (set! end (+ end 1)))
                       (when (= (code raw end) 125)
-                        (let [mood (if (= end next) NO-TAG (find-tag raw next end names))]
-                          (when (or (>= mood 0) (= end next)) (do (set! tag mood) (set! shown false) (set! next (+ end 1)))))))))
+                        (let [mood (if (= end next) NO-TAG (find-tag raw next end names)) bar (find-code raw next end BAR)]
+                          (if (all (> bar next) (< (+ bar 1) end))
+                          (do (take-said! p next bar end starred tag) (set! shown false) (set! next (+ end 1)))
+                          (when (or (>= mood 0) (= end next)) (do (set! tag mood) (set! shown false) (set! next (+ end 1))))))))))
               (when (= c STAR)
                 (let [after next]
                   (do (while (= (code raw after) STAR) (set! after (+ after 1)))
@@ -105,7 +123,7 @@
                             (set! next after)))))                                 ; stars that open nothing are signs
               (when shown
                 (for [j i (if (= c STAR) next (+ i 1))]
-                  (do (Ints.push! (of p codes) c) (Ints.push! (of p stars) (if starred 1 0)) (Ints.push! (of p tags) tag)
+                  (do (take-code! p c (of p count) starred tag) (of! p count (+ (of p count) 1))
                       (encode! (of p shown) c))))
               (set! i next))))))
 
@@ -264,7 +282,7 @@
   ; Reads a text of n bytes; `names` as for `find-tag`. `false`: nothing to say.
   (sig read! (Fn [(Ref Page) (Ptr Byte) Int (Ptr Ints.List)] Bool))
   (defn read! [p text n names]
-    (do (Ints.clear! (of p codes)) (Ints.clear! (of p stars)) (Ints.clear! (of p tags)) (Ints.clear! (of p raw))
+    (do (Ints.clear! (of p codes)) (Ints.clear! (of p places)) (of! p count 0) (Ints.clear! (of p stars)) (Ints.clear! (of p tags)) (Ints.clear! (of p raw))
         (Bytes.clear! (of p shown)) (Syls.clear! (of p syls)) (Phrases.clear! (of p phrases)) (Sentences.clear! (of p sentences))
         (Ints.clear! (of p said))
         (of! p words 0) (of! p in-phrase false) (of! p in-sentence false) (of! p aside false) (of! p quoted false) (of! p opens true)
@@ -315,6 +333,9 @@
       (do (phrase-open! p (Ints.at (of p tags) 0) false)
           (syllable! p &part 0 true true false false)
           (signs! p 0 count))))
+  ; The character of `shown` that code i stands for.
+  (sig shown-at (Fn [(Ref Page) Int] Int))
+  (defn shown-at [p i] (if (>= i (Ints.length (of p places))) (of p count) (Ints.at (of p places) i)))
   ; Lets every syllable reach to the next one, so the text has no holes.
   (sig cover! (Fn [(Ref Page) Int] Unit))
   (defn cover! [p count]

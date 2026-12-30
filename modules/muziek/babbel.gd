@@ -44,6 +44,8 @@ const PEAK_DB := 9.0
 const METER_SECONDS := 2.0
 ## Seconds a text lasts per character when there is no core to divide it.
 const PLAIN_SECONDS := 0.06
+## Seconds a talker needs before the first vowel, for the consonants and the core.
+const PREPARE := 0.16
 
 ## Who can talk. The first is the voice of whoever names none.
 @export var stems: Array[Stem] = []
@@ -155,7 +157,7 @@ func _keep_instruments() -> void:
 	var all: Array = gesture_klanken.duplicate()
 	for stem in stems:
 		if stem != null:
-			all.append_array([stem.klank, stem.front_klank, stem.hard, stem.soft, stem.hiss])
+			all.append_array([stem.klank, stem.hard, stem.soft, stem.hiss])
 	_orkest.keep(all)
 
 
@@ -192,9 +194,6 @@ func problems() -> PackedStringArray:
 				out.append("two of the %ss are called '%s'" % [kind, all[i].id])
 			else:
 				seen[all[i].id] = true
-	for stem in stems:
-		if stem != null and stem.klank == null:
-			out.append("the voice '%s' has no klank, so it has no vowels" % stem.id)
 	var hired := {}
 	for klank in gesture_klanken:
 		if klank != null:
@@ -249,10 +248,12 @@ func say(text: String, id: StringName = &"", options: Dictionary = {}) -> Praat:
 	_taking_over = ""
 	if not _orkest.is_talking():
 		_written = 0.0
+		beurt.began = 0.0
 		_gesture_from = 0.0
 		_orkest.talk()
 	else:
 		beurt.began = _written + Orkest.TALK_STEP
+	beurt.began += PREPARE   # for the consonants before its first vowel
 	_place(beurt)
 	_seat(beurt, true)
 	_beurten.append(beurt)
@@ -260,35 +261,37 @@ func say(text: String, id: StringName = &"", options: Dictionary = {}) -> Praat:
 
 
 ## A singer belongs to a score part. It uses the music clock and leaves the
-## dialogue mouths, gesture queue and ducking envelope to the speakers.
-func sing(mouth: Mond, voice: Stem, text: String, notes: Array[Dirigent.SungNote]) -> void:
+## dialogue mouths, gesture queue and ducking envelope to the speakers. False
+## when the words do not fit the notes.
+func sing(mouth: Mond, voice: Stem, text: String, notes: Array[Dirigent.SungNote]) -> bool:
 	var line := Praat.new()
 	line.voice = voice
-	if voice.klank == null or not _divide(line, text, {}) or line.rows.is_empty():
-		return
+	if not _divide(line, text, {}) or line.rows.is_empty():
+		return false
 	if line.rows.size() != notes.size():
 		push_warning("[babbel] Cannot sing '%s' (%d syllables, %d notes)" % [text, line.rows.size(), notes.size()])
-		return
+		return false
 	for i in notes.size():
 		var note := notes[i]
 		var row := line.rows[i]
 		var span := note.seconds
 		if i + 1 < notes.size():
 			span = minf(span, notes[i + 1].at - note.at)
-		if span <= 0.0:
-			return
+		if span < 0.01:
+			return false
 		row["at"] = note.at
 		row["seconds"] = span
 		var old := float(row["middle"])
 		row["from"] = note.pitch + clampf((float(row["from"]) - old) * 0.55, -3.0, 3.0)
 		row["middle"] = note.pitch
 		row["to"] = note.pitch + clampf((float(row["to"]) - old) * 0.65, -4.0, 3.0)
-		row["loud"] = clampf((0.22 + 0.78 * float(row["loud"])) * note.velocity, 0.0, 1.0)
+		row["loud"] = clampf((0.22 + 0.78 * float(row["loud"])) * note.velocity, 0.0, 1.2)
 		if note.velocity > 1.05:
 			row["stress"] = 3.0
 			row["to"] = note.pitch - minf(3.5, 9.0 * span)
 	line.seconds = notes[-1].at + notes[-1].seconds
-	mouth.take(line, _known)
+	mouth.take(line, _known, 0.0)
+	return true
 
 
 func hush(praat: Praat = null) -> void:
@@ -423,13 +426,17 @@ func _seat(beurt: Beurt, push: bool) -> void:
 		loser.mond = null
 	if free != null:
 		beurt.mond = free
-		free.take(beurt.praat, beurt.moods)
+		free.take(beurt.praat, beurt.moods, -PREPARE)
 
 
-func _end(beurt: Beurt) -> void:
+## `cut`: in the middle of a word, so what sounds stops too.
+func _end(beurt: Beurt, cut := true) -> void:
 	_beurten.erase(beurt)
 	if beurt.mond != null:
-		beurt.mond.stop()
+		if cut:
+			beurt.mond.stop()
+		else:
+			beurt.mond.leave()
 		beurt.mond = null
 	beurt.praat.finish()
 
@@ -452,7 +459,7 @@ func _process(delta: float) -> void:
 		_seat(beurt, false)
 		beurt.praat.hear(_written - _orkest.ahead() - beurt.began)
 		if not beurt.praat.is_playing():
-			_end(beurt)
+			_end(beurt, false)
 
 
 ## Tells the talking pieces of the level whom to talk through.
@@ -475,7 +482,7 @@ func _on_step(seconds: float) -> void:
 	_raised = level / maxf(loudness * loudness, 0.01)
 	for beurt in _beurten:
 		var at := seconds - beurt.began
-		if at < 0.0:
+		if at < -PREPARE:
 			continue
 		if beurt.mond != null and at <= beurt.praat.seconds:
 			loudest = maxf(loudest, beurt.near)
@@ -483,17 +490,19 @@ func _on_step(seconds: float) -> void:
 			beurt.mond.pan = beurt.pan
 			beurt.mond.dull = beurt.dull
 			beurt.mond.step(at)
-		elif beurt.mond != null:
-			beurt.mond.stop()
 		# Also past the end: the last gesture stands on it.
 		var gestures := beurt.praat.gestures
 		while beurt.next_gesture < gestures.size() and float(gestures[beurt.next_gesture]["at"]) <= at:
 			if beurt.mond != null:
 				_answer(gestures[beurt.next_gesture], beurt)
 			beurt.next_gesture += 1
+	var ringing := false
+	for mond in _monden:
+		mond.ring_out(Orkest.TALK_STEP)
+		ringing = ringing or mond.is_ringing()
 	_play_due(seconds)
 	_give_way(loudest)
-	if _beurten.is_empty() and _due.is_empty() and _share >= 1.0:
+	if _beurten.is_empty() and _due.is_empty() and not ringing and _share >= 1.0:
 		_orkest.hush()
 
 

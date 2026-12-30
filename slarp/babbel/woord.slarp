@@ -14,16 +14,16 @@
   ; Vowels. Each has a column in the tables below.
   (def AA 0) (def A 1) (def EE 2) (def E 3) (def OO 4) (def O 5) (def UU 6) (def U 7) (def IE 8) (def I 9) (def OE 10)
   (def EU 11) (def SCHWA 12) (def IJ 13) (def UI 14) (def OU 15) (def AAI 16) (def OOI 17) (def OEI 18) (def EEUW 19)
-  (def IEUW 20) (def HUM 21)
+  (def IEUW 20) (def HUM 21) (def AE 22)
   (sig from-table (Fn [(Ptr Byte) Int] Float64))
   (defn from-table [table v] (/ (cast Float64 (- (letter-in table v) 48)) 9.0))
   ; How open the mouth is and how bright the vowel, at its start and at its end.
-  (defn open-of [v] (from-table "9745451413043667950410" v))
-  (defn front-of [v] (from-table "5387127598054752510894" v))
-  (defn to-open-of [v] (from-table "9745451413043111111110" v))
-  (defn to-front-of [v] (from-table "5387127598054970999004" v))
+  (defn open-of [v] (from-table "97454514130436679504108" v))
+  (defn front-of [v] (from-table "53871275980547525108945" v))
+  (defn to-open-of [v] (from-table "97454514130431111111108" v))
+  (defn to-front-of [v] (from-table "53871275980549709990045" v))
   ; How long it lasts beside the others.
-  (defn length-of [v] (+ 0.55 (* 0.6 (from-table "7474746454573888998986" v))))
+  (defn length-of [v] (+ 0.55 (* 0.6 (from-table "74747464545738889989866" v))))
 
   ; Consonants
   (def NONE 0) (def HARD 1) (def SOFT 2) (def HISS 3) (def GUTTURAL 4) (def NASAL 5) (def LIQUID 6) (def BREATH 7)
@@ -216,12 +216,17 @@
             (and (= c 104) (= before 99)) GUTTURAL
             (has "bd" c) HARD
             (class-of c 0))))
+  ; "Mädchen", and not "coördinator".
+  (sig umlaut? (Fn [(Ref Word) Int] Bool))
+  (defn umlaut? [w i]
+    (let [l (mark-of w i)] (all @(Letter.trema &l) (has "aou" @(Letter.is &l)) (not (vowel-letter? (letter w (- i 1)))))))
   ; A single vowel is long at the end of a syllable, and short before a consonant.
   (sig kind-of-vowel (Fn [(Ref Word) Int] Int))
   (defn kind-of-vowel [w k]
     (let [v (vowel-of w k) c (letter w (from-of w k)) end (to-of w k)
           long (and (= end (start-of w (+ k 1))) (not (is2 w end \c \h)))]
       (cond (>= v 0) v
+            (umlaut? w (from-of w k)) (cond (= c 97) AE (= c 111) EU (= c 117) UU IE)
             (= c 97) (if long AA A) (= c 101) (if long EE E) (= c 111) (if long OO O) (= c 117) (if long UU U)
             (if long IE I))))
 

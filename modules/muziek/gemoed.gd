@@ -13,7 +13,8 @@ extends Resource
 ## words, or a beginning ("schurk*"). After "niet" or "geen" it does not count.
 ## Signs work too: "brand!" is a cry and not "in brand", and "!", "!!", "?", "?!",
 ## "..." or "haha" alone claim every sentence that ends or laughs so.
-## Choose words that mean one thing. "weg" is also a road.
+## Choose words that mean one thing. "weg" is also a road. A mood without words
+## comes only when a tag or a talker asks for it.
 @export var words: PackedStringArray = []
 
 @export_group("Melody")
@@ -43,8 +44,12 @@ extends Resource
 @export_group("Colour")
 ## Below 0 a dark, covered mouth, above 0 a bright, open one.
 @export_range(-1.0, 1.0, 0.01) var bright := 0.0
-## How much the voice growls.
+## How much the voice growls: the false folds swing along, a third as fast.
 @export_range(0.0, 1.0, 0.01) var rough := 0.0
+## How much of the voice is breath. 1 is a whisper and has no pitch.
+@export_range(0.0, 1.0, 0.01) var breath := 0.0
+## How much it screams: the throat tight and wide open, the folds overblown.
+@export_range(0.0, 1.0, 0.01) var scream := 0.0
 
 @export_group("Orchestra")
 ## What the orchestra adds, behind the voice, in the key and on the chord of

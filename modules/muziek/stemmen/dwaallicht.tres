@@ -1,11 +1,7 @@
 [gd_resource type="Resource" script_class="Stem" format=3]
 
-[ext_resource type="Resource" path="res://modules/muziek/klanken/koor.tres" id="1_y3jta"]
-[ext_resource type="Resource" path="res://modules/muziek/klanken/tik.tres" id="2_jwuv5"]
-[ext_resource type="Resource" path="res://modules/muziek/klanken/sis.tres" id="3_yo42c"]
 [ext_resource type="Resource" path="res://modules/muziek/klanken/glas.tres" id="4_qshc1"]
 [ext_resource type="Script" path="res://modules/muziek/stem.gd" id="5_iruj2"]
-[ext_resource type="Resource" path="res://modules/muziek/klanken/bastrom.tres" id="6_g1a85"]
 
 [resource]
 script = ExtResource("5_iruj2")
@@ -13,16 +9,12 @@ id = &"dwaallicht"
 label = "Het dwaallicht"
 note = "Een ziel zonder plaats die de weg wijst, de verkeerde. Glas met een koor erachter."
 klank = ExtResource("4_qshc1")
-front_klank = ExtResource("1_y3jta")
 gain = 0.65
-attack = 0.05
-release = 0.3
-reed = 0.27
+reed = 0.35
 reverb = 0.8
 push = 0.0
-mouth = 0.53
+mouth = 0.7
 hollow = 1.2
-front_gain = 1.0
 pitch = 66.0
 range = 6.0
 speed = 3.4
@@ -31,3 +23,8 @@ lilt = 0.8
 drawl = 0.6
 consonants = 0.25
 consonant_pitch = 5.0
+air = 0.6
+vibrato = 0.3
+crowd = 3
+spread = 0.8
+knock = 0.15
