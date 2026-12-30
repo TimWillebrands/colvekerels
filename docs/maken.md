@@ -143,7 +143,7 @@ For a match:
 | What the picture may cost: the settings behind the button Beeld | `sfeer/beeld/laag.tres`, `midden.tres`, `hoog.tres`, `lantaarn.tres` | How many fires throw shadows (`shadows`, `moving_shadows`), bounce light, mist, mirroring, `sharpness` and `most_lines` (the pixels the world is drawn in). `--beeld=hoog` after `--` picks one for one run. `lantern` lets [the lantern](#the-lantern) draw. |
 | What every hour shares: shadows, bounce light, how the glow spreads | `sfeer/uur_basis.tscn` | `Lucht` (the Environment), `Zon`, `Grondnevel`. The hour lays its own values over these. |
 | The sky's painting: gradient, sun or moon, clouds, stars, the bank of haze on the horizon | The `sky` material of an hour; `sfeer/lucht.gdshader` | The material's parameters. `horizon_haze` and `horizon_haze_height` lay a bank of haze on the horizon; the hour gives it its `haze_colour`, so what is far off fades into the sky. |
-| How the ground is painted: grass, hay, earth, mud | A `Veld` in the level | The Colours group: the tones, `hay_amount`, `relief`, `sheen`. |
+| How the ground is painted: grass, hay, earth, mud | A `Veld` in the level | The Colours group: the tones, `hay_amount`, `relief` (with the lantern also how high the turf stands), `sheen`. |
 | How the cobbles are painted | A `Straat` or `Plein` in the level | The stone tones, `stone_warm`, `joint`, `dome`, `damp`, `puddles` (they mirror the lamps), `moss`, `moss_amount`. |
 | A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
 | The weather: the wind and its gusts, the shade of the clouds, blowing sand | The hour the level instances as `Licht` | The root's group Weather: `wind_direction`, `wind`, `gusts`, `cloud_shade`, `cloud_size`, `sand`, `sand_colour`. How much land lies in shade follows from the sky's `cloud_cover`. Only the lantern shows it. |
@@ -151,6 +151,9 @@ For a match:
 | How much light shines through its leaves | `THIN` in the same file | 0 to 1, by the name of the model: 1 is as bright from behind as from the front. Brown paint is wood and stays dark. Then `tools/herimporteer_modellen.slarp`. Only the lantern shows it. |
 | How a flame wavers and how its shadows move | Any light with `sfeer/vuurlicht.gd` (the lantern, the kolver's own `Lantaarn` in `modules/kolvers/kolver.tscn`) | `flicker`, `speed`, `sway`, `sway_within`; `housing` names the model that holds the flame, which then throws no shadow in fire light. |
 | The flash of light of a hit, a blast or a spirit that appears | `modules/effecten/vonken/*.tscn` | The `Lichtflits` node: its colour, energy and range; `flash_seconds` on the root. |
+| Which lamp-coloured panes are windows with a room behind them, and how deep | `ROOM` in `sfeer/model_materiaal.gd` | Metres, by the name of the model. Then `tools/herimporteer_modellen.slarp`. Only the lantern shows it; elsewhere a pane glows evenly. |
+| The mist of a level: how thick, how high, its colour | The hour the level instances as `Licht` | `mist` is in the air everywhere, `ground_mist` and `ground_mist_height` lie on the ground. `mist_glow` is how much the sun or moon lights it, `mist_forward` how much stronger it glows around a light than beside it. More of either mist hides spirits that are far off; more `mist_forward` shows them again by their glow. |
+| How far a spirit's glow carries in mist | A spirit's scene in `modules/geesten/` | `mist_glow` in the group Glow. |
 | The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
 | How the models are painted: how deep the paint's relief is, how dark and wet, how lamps glow | `sfeer/model.gdshader` | The defaults of the groups surface (`relief`, `cavity`, `roughness`, `wet`), grade (`value`, `saturation`), paint (`foot_shade`, `damp_stain`, `facet_variation`) and lamp (`lamp_glow`, `lamp_flicker`). Every model follows. |
 | How a model's flat atlas becomes weathered paint | `sfeer/model_materiaal.gd` | The constants at its top: `SCALE` (texels per atlas pixel), `WANDER`, `BLOTCH`, `STREAK`, `SPECK`, `STEEPNESS`. Run `tools/herimporteer_modellen.slarp` after a change. |
@@ -1383,46 +1386,48 @@ the two differ. That is only needed after another Slarp commit.
 
 ## The lantern
 
-The *toverlantaarn* (magic lantern) is our own renderer. It draws the 3D world of a
-match in place of Godot when the setting *Toverlantaarn* is chosen (the button Beeld,
-or `--beeld=lantaarn` after `--`). Godot keeps the editor, the window, the HUD and
-everything else. It is made for this game only: it knows our kinds of paint, our hours
-and our mist, and nothing more general.
+The *toverlantaarn* (magic lantern) is our own renderer: a ray tracer in compute shaders. It
+draws the 3D world of a match in place of Godot when the setting *Toverlantaarn* is chosen
+(the button Beeld, or `--beeld=lantaarn` after `--`). Godot keeps the editor, the window, the
+HUD and everything else. It is made for this game only: it knows our materials, our hours and
+our fog, and nothing more general.
 
-It needs a card that traces rays. On Linux and Windows that is one with Vulkan ray query,
-and a Godot that draws with Vulkan, as it does on both here. On a Mac it is an M3 or newer
-with macOS 15 or newer, and a Godot that draws with Metal, as it does there. Elsewhere the
-setting falls back to Godot's own picture, and the log says why (`[toverlantaarn] off: ...`).
+It needs a GPU that traces rays in hardware. On Linux and Windows that is one with Vulkan ray
+query, and a Godot that draws with Vulkan, as it does on both here. On a Mac it is an M3 or
+newer with macOS 15 or newer, and a Godot that draws with Metal, as it does there. Elsewhere
+the setting falls back to Godot's own renderer, and the log says why
+(`[toverlantaarn] off: ...`).
 
-With Vulkan the lantern and Godot each have their own device on the same card, and one piece
-of memory in common: the finished picture. It is handed over by a file descriptor on
-Linux and by a handle on Windows; `Gpu.shares` says which. Godot copies it into a
-texture of its own every frame. On Windows Godot does not ask its device for the
-extension that this needs. Drivers may still do it, so the first time the shell compares
-what Godot finds with what the lantern drew, and turns the lantern off when that differs.
+With Vulkan the lantern and Godot each have their own device on the same GPU, and share the
+memory of one texture: the final image. It is exported as a file descriptor on Linux and as a
+handle on Windows; `Gpu.external-memory-type` says which. Godot copies it into a texture of its
+own every frame. On Windows Godot does not enable the device extension that this needs. Drivers
+may still allow it, so the first time the shell reads the texture back, compares it with what
+the lantern rendered, and turns the lantern off when that differs.
 
-With Metal they have the same device, and Godot gets the picture itself. The lantern sends
-its commands down Godot's own queue, so the card keeps the two in order and the processor
-never waits for a picture.
+With Metal they have the same device, and Godot uses the texture itself. The lantern submits
+its command buffers to Godot's own queue, so the GPU keeps the two in order and the CPU never
+waits for a frame.
 
 - **Tried on Windows under wine only**, and on NVIDIA only. On Windows the log is
   `%APPDATA%\Godot\app_userdata\Colvekerels\logs\godot.log`.
 - **A program without a window hangs in wine 11** at its first call to Vulkan, before any
-  of our code. So `kijk.slarp` built with `--target windows-x64` needs a call to
+  of our code. So `replay.slarp` built with `--target windows-x64` needs a call to
   `GetDesktopWindow` in front to run there.
 
-### How many lines it draws
+### Render resolution
 
-`rust` puts the frames together at the size of the window, so the world itself may be drawn
-smaller. `most_time` of the Beeldstand (`sfeer/beeld/lantaarn.tres`) says how many
-milliseconds a picture may take on the card. When it takes more, `toverlantaarn.gd` draws
-fewer lines, down to `least_lines`, and more again when there is room. A change begins the
-smoothing of the shadows anew, but not the picture (`steady`) nor the mist, so it hardly
-shows. For the measurements below it is off: `kijk` draws what you ask.
+`taa` accumulates the frames at the resolution of the window (temporal upscaling), so the world
+itself may be rendered at a lower one. That resolution is dynamic: `most_time` of the
+Beeldstand (`sfeer/beeld/lantaarn.tres`) is the GPU time in milliseconds that a frame may take.
+When it takes more, `toverlantaarn.gd` renders fewer lines, down to `least_lines`, and more
+again when there is time left. A change resets the history of the shadows, reflections and indirect
+light, but not that of the image or the fog, so it hardly shows. The measurements below are
+without it: `replay` renders at the resolution you ask for.
 
-An M4 Pro (20 cores) in low power mode, level Stroe, shown at 3456 by 2160:
+An M4 Pro (20 cores) in low power mode, level Stroe, output 3456 by 2160:
 
-| Lines drawn | On the card |
+| Lines rendered | GPU time |
 | --- | --- |
 | 2160 | 67 ms |
 | 1200 | 33 ms |
@@ -1430,88 +1435,140 @@ An M4 Pro (20 cores) in low power mode, level Stroe, shown at 3456 by 2160:
 | 900 | 21 ms |
 | 720 | 18 ms |
 
-**Low power mode** holds the card of that Mac at about half its clock. Look at
+**Low power mode** holds the GPU of that Mac at about half its clock. Look at
 `pmset -g | grep powermode` (1 is low) before you compare times.
 
-### How it draws
+### The passes
 
-Every pixel is a ray, and so is every shadow and mirror image. There is no list of
-lights that may throw a shadow: every lamp does. The passes are in
-`slarp/toverlantaarn/glas/`, and each says at its head what it does. In short:
+Primary visibility, shadows and reflections are all ray traced. Every point light casts
+shadows; there is no limit to how many. The passes are in `slarp/toverlantaarn/shaders/`, and
+each says at its head what it does. In order:
 
-0. `wind` bends the plants: it leans every thing that is limp over in the wind of the hour
-   before the world is built that the rays go through. So a gust moves the shadows too.
-1. `zicht` finds what the eye sees; `licht` puts the lamps and the moon on it, with two
-   shadow rays a pixel; `tijd` and `zeef` smooth the shadows and leave the light alone,
-   so fire flickers at once.
-2. Light that comes round: `sonde` lays a probe on every 16 pixels and sends rays out of
-   it. What they meet is looked up in a cache of lit patches of the world (`kaats`),
-   which is lit from itself again, so light bounces on without end. A patch is lit where
-   it was last asked for, so one that lies half under a bank gets the light of the half
-   in view.
-3. `spiegel` traces what wet stone and water mirror.
-4. `mist` fills a grid of boxes in front of the eye with the mist of the hour and of the
-   bog, and with the sand that blows off the dunes, lit by the sun or the moon, the lamps
-   and the light that comes round. That last light is smooth, so it has a coarser grid of
-   its own (`mist_rond`).
-5. `samen` puts it together, `sluier` lays smoke, sparks and letters over it, and
-   `rust`, `gloed` and `beeld` finish it: smooth edges, glow, film, grade and lens.
+0. **Wind.** `wind` bends the plants: it writes the instance transforms before the TLAS is
+   built, so a gust moves the shadows too.
+1. **G-buffer and direct light.** `gbuffer` traces the primary rays. `light_grid` culls the
+   point lights into a world-space grid. `direct_light` shades with the point lights and the
+   sun or moon, with two shadow rays per pixel for the point lights. `shadow_temporal` and
+   `shadow_filter` denoise the shadows and not the light, so fire flickers at once.
+2. **Global illumination.** `probe_place` puts a screen probe in every tile of 16 by 16
+   pixels, and up to 8 adaptive ones where a tile has surfaces that its probe does not cover:
+   leaves, a railing, the frame of a painting. `probe_trace` traces 64 rays per probe. Their
+   hits look up a world-space irradiance cache (`cache_evict`, `cache_update`), whose points
+   are lit from the cache in turn, so light bounces without a limit. A point is lit at the
+   position where it was last looked up, so one that lies half under a bank gets the light of
+   the half in view. `probe_filter` projects each probe onto L1 spherical harmonics.
+   `final_gather` interpolates the probes for every pixel, and traces one short contact ray
+   for geometry that is too close for a probe to know: the kerb, the foot of a pin. What that
+   ray hits replaces the radiance that the probe has for its direction; `contact_shade` of the
+   hour is the weight of it.
+3. **Reflections.** `reflection` traces them for wet stone and water, and `reflection_denoise`
+   denoises them.
+4. **Volumetric fog.** `fog_ground` keeps a map of the height of the ground, smoothed over some
+   metres, and the fog of the hour lies on that: deep in a ditch, thin on the dike beside it.
+   `fog_scatter` fills a froxel grid with that fog, the fog of the bog, and the sand that blows
+   off the dunes, lit by the sun or moon, the point lights and the indirect light. The colour
+   that the hour gives its fog tints the light of the sky; by a lamp fog is white, or amber
+   on blue turns olive. The indirect light varies slowly, so it has a grid of half the
+   resolution (`fog_indirect`). `fog_integrate` integrates along the view rays.
+5. **Composite and post-processing.** `composite` puts it together and `transparent` blends
+   smoke, sparks and letters over it. Then `taa`, `bloom` and `tonemap`, which also has the
+   colour grade, the vignette and the film grain.
 
-The weather is in `glas/weer.glsl`: one wind for all of it, and the shade of the clouds,
-which every use of the sun asks for (`sun_light`).
+Two things in `shaders/materials.glsl` have depth without geometry. Behind a window lies a
+room (`room_light`, interior mapping): the ray goes on through the leaded pane into a box with
+a candle, curtains, and in one of twelve somebody in front of the light. And within some six
+metres of the camera grass is short turf (`turf`), blades one texel wide that the ray is
+followed down between.
 
-Where the ideas come from: Lumen for the probes on the screen in front of a cache in
-the world ([Wright and others, 2022](https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf),
+The weather is in `shaders/weather.glsl`: one wind for everything, and the cloud shadows, which
+are part of every evaluation of the sun (`sun_light`).
+
+Sources: Lumen for screen probes in front of a world-space cache
+([Wright and others, 2022](https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf),
 and its forerunner on [radiance caching, 2021](https://advances.realtimerendering.com/s2021/Radiance%20Caching%20for%20real-time%20Global%20Illumination%20%28SIGGRAPH%202021%29.pptx));
 Heitz, Hill and McGuire's *Combining Analytic Direct Illumination and Stochastic
-Shadows* (2018) for smoothing only the shadows; the mist in boxes after Wronski's
-*Volumetric Fog* (2014).
+Shadows* (2018) for denoising only the shadows; Wronski's *Volumetric Fog* (2014) for the
+froxels.
 
-### Where it is
+### The code
 
-- `slarp/toverlantaarn/gpu.slarp` is the card for everything else here. It passes each call
-  on to `vulkan.slarp` or to `metaal.slarp`, by the system it runs on; both are always
-  compiled, so an error in one shows on any computer. `objc.slarp` lets Slarp talk to the
-  frameworks of macOS.
-- `toneel.slarp` holds the world on the card, `vonken.slarp` moves the particles,
-  `lantaarn.slarp` runs the passes.
-- `blokken.slarp` lists every block of numbers that the shaders read, once.
-  `tools/bouw_glas.slarp` writes `glas/blokken.glsl` from it.
-- `tools/bouw_glas.slarp` makes two packs of the shaders: `toverlantaarn.glas` for Vulkan, and
-  `toverlantaarn.metaal`, which is the same GLSL turned into the language of Metal. macOS
-  compiles that the first time the game runs (some seconds), and remembers it. `METAL` is
-  defined for the second; only `wind.comp` needs it.
-- `sfeer/toverlantaarn/` is the shell. `nabootsing.gd` reads the scene tree and tells
-  the lantern what is there and what changed, so a level stays made of ordinary nodes,
-  and every number of an hour or a material is still set in the editor.
+- `slarp/toverlantaarn/gpu.slarp` is the interface to the GPU for everything else here. It
+  passes each call on to `vulkan.slarp` or to `metal.slarp`, by the system it runs on; both are
+  always compiled, so an error in one shows on any computer. `objc.slarp` lets Slarp call the
+  Objective-C frameworks of macOS.
+- `scene.slarp` holds the scene on the GPU, `particles.slarp` simulates the particles, and
+  `lantaarn.slarp` records the passes.
+- `blocks.slarp` lists every struct that the CPU and the shaders share, once.
+  `tools/bouw_shaders.slarp` writes `shaders/blocks.glsl` from it.
+- `tools/bouw_shaders.slarp` makes two shader packs: `toverlantaarn.spirv` for Vulkan, and
+  `toverlantaarn.metal`, the same GLSL translated to Metal source. macOS compiles that the
+  first time the game runs (some seconds), and caches it. `METAL` is defined for the second;
+  only `wind.comp` needs it.
+- `sfeer/toverlantaarn/` is the shell. `scene_sync.gd` reads the scene tree and sends the
+  lantern what is there and what changed, so a level stays made of ordinary nodes, and every
+  number of an hour or a material is still set in the editor.
 
-The lantern does not know a material by itself: a new shader has to be written in
-`glas/verf.glsl` too and listed in `KINDS` in `nabootsing.gd`. What it does not know it
-leaves out. `tests/lantaarn_schrijf_module.gd` prints those as `not shown`.
+The lantern does not read Godot's shaders: a new one has to be written in
+`shaders/materials.glsl` too and listed in `KINDS` in `scene_sync.gd`. It leaves out a surface
+with a material it does not know. `tests/lantaarn_schrijf_module.gd` prints those as
+`unsupported material`.
 
-Holes in paint are dear: at each one a ray has to stop and look at the picture. So when a
-mesh is told, `part!` in `toneel.slarp` sets the triangles that have a hole apart from
-those that have none, and a tile without a transparent pixel costs nothing extra.
+Alpha testing is expensive: the ray query has to stop at each candidate hit and sample the
+texture. So `partition-triangles!` in `scene.slarp` splits a mesh into an opaque geometry and
+one with the triangles that have transparent texels, and a mesh without those costs nothing
+extra.
 
 ### Working on it
 
 ```sh
 tools/bouw_toverlantaarn.slarp --hier     # shaders and library for this computer
 tools/bouw_toverlantaarn.slarp            # for every system; commit addons/toverlantaarn/bin/
-BEELD=lantaarn tools/toon_sfeer.slarp     # the sheet of all levels, drawn by the lantern
+BEELD=lantaarn tools/toon_sfeer.slarp     # the sheet of all levels, rendered by the lantern
 ```
 
-Needs `glslc` (package shaderc) and `spirv-cross`; `tools/haal_glas.slarp` builds them in
-`build/` when they are not there, for which it takes `cmake`. Everything the shell says goes through one door
-(`ask`), so it can be written down: `tests/lantaarn_schrijf_module.gd` keeps a level in a
-file, and `slarp/toverlantaarn/kijk.slarp` draws it again without Godot, which makes a
-change to a shader visible in seconds. `tests/lantaarn_meet_module.gd` prints what a
-picture costs, pass by pass. On a Mac the card only times passes that it does one after the
-other, so the first call of `spent` slows it a little; `kijk` with `parts` 0 gives the whole
+Needs `glslc` (package shaderc) and `spirv-cross`; `tools/haal_shadertools.slarp` builds them
+in `build/` when they are not there, for which it takes `cmake`.
+
+The shell changes the scene through one function (`command`), so that can be captured:
+`tests/lantaarn_schrijf_module.gd` captures a level to a file, and
+`slarp/toverlantaarn/replay.slarp` renders it without Godot, which makes a change to a shader
+visible in seconds. `tests/lantaarn_meet_module.gd` prints the frame time and the GPU time of
+each pass. Metal only times passes that wait for each other, so from the first call of
+`gpu_times` a frame takes a little longer; `replay` with `passes` 0 times the whole frame
 without that.
 
-A window that is covered is not drawn on a Mac, and then the lantern rests too. The modules
-that take pictures draw by hand (`RenderingServer.force_draw`), so they work all the same.
+**Is the indirect light right?** `shaders/reference.comp` is a path tracer for it, without
+probes or cache: 16 paths per pixel of up to 12 bounces, for as many frames as you ask. That is
+far too slow for the game, but it is what `final_gather` should converge to. `replay` with
+`reference` renders it and prints the RMS error against it, so a change can be judged by a
+number:
+
+```sh
+replay PACK LEVEL out.ppm 0 64 1600 900 8 1600 900 1 96      # render the reference too, 96 frames of it
+replay PACK LEVEL out.ppm 0 64 1600 900 8 1600 900 1 -1      # measure against the one that is there already
+replay PACK LEVEL out.ppm 0 64 1600 900 8 1600 900 1 -1 40   # the same, with the camera moving 40 mm a frame
+```
+
+Debug view 8 is the indirect light alone; 0 is the final image. The error
+is the same to about 0.01 every time you run it. The GPU times are not: run the old and the new
+version in turns, a few times over, to compare those.
+
+The RMS error over eight shots of four levels, in steps of 1/255:
+
+| | One frame | One frame, camera moving | Average of 16 frames |
+| --- | --- | --- | --- |
+| One probe per tile, contact shade as a grey factor | 8.0 | 7.5 | 6.2 |
+| As it is now | 4.4 | 4.6 | 4.4 |
+
+Most of what is left is at the edges of leaves and grass, and where a flame stands close to a
+wall. Three things made the difference, in this order: a pixel whose history is rejected
+searches the neighbourhood for a valid one before it starts again; adaptive probes; and a probe
+that corrects its spherical harmonics with the irradiance for its own normal, because L1 alone
+made sand under a blue sky too red.
+
+A covered window is not drawn on a Mac, and then the lantern does not render either. The
+modules that take pictures draw by hand (`RenderingServer.force_draw`), so they work all the
+same.
 
 ## Network model
 

@@ -1,0 +1,85 @@
+#version 460
+// Temporal anti-aliasing and upscaling. Every frame is rendered with another subpixel
+// jitter, and this accumulates them at the output size, so the render size may be smaller.
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+vec3 to_ycc(vec3 c) { return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * (c.r - c.b), -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
+vec3 from_ycc(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
+// A reversible tone map, so that a bright sample weighs less. Otherwise its edges would
+// crawl.
+vec3 tonemap(vec3 c) { return c / (1.0 + max_component(c)); }
+vec3 inverse_tonemap(vec3 c) { return c / max(1.0 - max_component(c), 0.001); }
+
+vec4 sample_history(vec2 uv) {
+	// Catmull-Rom in five bilinear samples: the history does not blur when it is reprojected.
+	vec2 size = vec2(F.output_size);
+	vec2 pixel = uv * size;
+	vec2 middle = floor(pixel - 0.5) + 0.5;
+	vec2 f = pixel - middle;
+	vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+	vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+	vec2 w12 = w1 + w2;
+	vec2 p0 = (middle - 1.0) / size, p3 = (middle + 2.0) / size, p12 = (middle + w2 / w12) / size;
+	vec4 c = SAMPLE(taa_history, vec2(p12.x, p0.y)) * w12.x * w0.y + SAMPLE(taa_history, vec2(p0.x, p12.y)) * w0.x * w12.y
+			+ SAMPLE(taa_history, p12) * w12.x * w12.y + SAMPLE(taa_history, vec2(p3.x, p12.y)) * w3.x * w12.y
+			+ SAMPLE(taa_history, vec2(p12.x, p3.y)) * w12.x * w3.y;
+	return max(c / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), vec4(0.0));
+}
+
+void main() {
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(pixel, ivec2(F.output_size)))) {
+		return;
+	}
+	vec2 uv = (vec2(pixel) + 0.5) / vec2(F.output_size);
+	// The rendered pixels around this output pixel, weighted by the distance to their jittered
+	// samples.
+	vec2 render_pos = uv * vec2(F.render_size) - F.jitter;
+	ivec2 middle = ivec2(floor(render_pos));
+	vec3 current = vec3(0.0), mean = vec3(0.0), square = vec3(0.0);
+	float weight = 0.0, nearest = 1e9, best = 0.0, reactive = 0.0;
+	ivec2 front = middle;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			ivec2 tap = clamp(middle + ivec2(x, y), ivec2(0), ivec2(F.render_size) - 1);
+			vec4 tap_colour = FETCH(scene_colour, tap);
+			vec3 c = to_ycc(tonemap(tap_colour.rgb));
+			vec2 d = vec2(tap) + 0.5 - render_pos;
+			float w = exp(-2.3 * dot(d, d));
+			current += c * w;
+			weight += w;
+			best = max(best, w);
+			reactive = max(reactive, tap_colour.a * w);
+			mean += c;
+			square += c * c;
+			float depth = FETCH(depth, tap).x;
+			depth = depth == 0.0 ? 1e8 : depth;
+			if (depth < nearest) {
+				nearest = depth;
+				front = tap;
+			}
+		}
+	}
+	current /= weight;
+	mean /= 9.0;
+	vec3 sigma = sqrt(max(square / 9.0 - mean * mean, vec3(0.0)));
+	vec2 prev_uv = uv + FETCH(motion_vectors, front).xy;
+	vec3 out_ = current;
+	if (F.reset_output_history == 0u && all(greaterThan(prev_uv, vec2(0.0))) && all(lessThan(prev_uv, vec2(1.0)))) {
+		vec3 history = to_ycc(tonemap(sample_history(prev_uv).rgb));
+		vec3 low = mean - sigma * 1.25, high = mean + sigma * 1.25;
+		vec3 half_ = max((high - low) * 0.5, vec3(0.0005)), centre = (high + low) * 0.5;
+		vec3 offset = history - centre;
+		vec3 far_out = abs(offset / half_);
+		float most = max(far_out.x, max(far_out.y, far_out.z));
+		if (most > 1.0) {
+			history = centre + offset / most;
+		}
+		float speed = length((prev_uv - uv) * vec2(F.output_size));
+		float alpha = mix(0.055, 0.14, clamp(speed / 12.0, 0.0, 1.0)) * mix(0.5, 1.0, best);
+		// Particles and smoke write no motion vectors, so the history counts for less there.
+		out_ = mix(history, current, max(alpha, reactive * 0.7));
+	}
+	STORE(taa_output, pixel, vec4(inverse_tonemap(from_ycc(out_)), 1.0));
+}

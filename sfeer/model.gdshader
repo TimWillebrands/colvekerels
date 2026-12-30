@@ -68,6 +68,10 @@ uniform vec3 lamp_color : source_color = vec3(1.0, 0.722, 0.290);
 uniform float lamp_glow : hint_range(0.0, 8.0) = 3.4;
 // How much a lamp wavers, as a flame behind glass does.
 uniform float lamp_flicker : hint_range(0.0, 1.0) = 0.22;
+// Metres deep of the room behind the lamp texels: they are panes then, and you look
+// into a room with a candle in it. 0 is a flame or the glass of a lantern, which glows by
+// itself. The importer sets it for houses. Only the lantern shows it, as with sway.
+uniform float room : hint_range(0.0, 6.0) = 0.0;
 
 group_uniforms spirit;
 // The grey of a spirit's body gives off a faint inner light of this colour.

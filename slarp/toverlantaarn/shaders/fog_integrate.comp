@@ -1,0 +1,26 @@
+#version 460
+// Integrates the fog along the view rays: the light scattered towards the camera up to each
+// froxel, and the transmittance for what lies behind it.
+#include "common.glsl"
+#include "fog.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+void main() {
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	ivec3 size = ivec3(FOG_SIZE);
+	if (any(greaterThanEqual(at, size.xy))) {
+		return;
+	}
+	float ray_length = length(view_ray((vec2(at) + 0.5) / vec2(size.xy)));
+	vec3 light = vec3(0.0);
+	float transmittance = 1.0, prev_depth = 0.0;
+	for (int z = 0; z < size.z; z++) {
+		vec4 froxel = texelFetch(textures_3d[F.fog_scattering], ivec3(at, z), 0);
+		float depth = fog_depth(float(z + 1) / float(size.z));
+		float slice_transmittance = exp(-froxel.a * (depth - prev_depth) * ray_length);
+		light += froxel.rgb * (1.0 - slice_transmittance) / max(froxel.a, 0.00001) * transmittance;
+		transmittance *= slice_transmittance;
+		prev_depth = depth;
+		imageStore(images_3d[F.fog_integrated], ivec3(at, z), vec4(light, transmittance));
+	}
+}

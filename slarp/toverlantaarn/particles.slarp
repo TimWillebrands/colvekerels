@@ -1,0 +1,291 @@
+; The particles: the sparks, smoke and shards of the emitters, and the motes that drift
+; around the camera. They are simulated on the CPU, a few hundred at a time, and are
+; instances in the scene like all others, so rays hit them.
+;
+; An emitter is a GPUParticles3D with a ParticleProcessMaterial, and does what the game uses
+; of that. Its particles spawn one after another over a lifetime (`explosiveness` 1 is all
+; at once), and respawn when they die, unless `one_shot`.
+(include "../basis.slarp")
+(include "scene.slarp")
+
+(defmodule Particles
+  (use Basis)
+  (private real put seed rand-range transform in-basis spawn! integrate! set-column! write-instance! emit-at! free-emitter! squared sample-curve hash3)
+
+  (deftype Particle [cycle Int alive Bool birth-time Float64 position Vec velocity Vec size Float64 angle Float64 angular-velocity Float64 damping Float64 radial-accel Float64])
+  (list-of ParticleList Particle)
+  (deftype Emitter [group Scene.Group params Int colour-ramp Int size-curve Int transform Int particles (Ptr ParticleList.List) facing Int
+                    age Float64 emitting Bool active Bool next-particle Int])
+  (list-of Emitters Emitter)
+  ; All emitters, and the motes with their mesh and material.
+  (deftype System [emitters (Ptr Emitters.List) motes Scene.Group quad Int material Int])
+
+  ; How a particle is oriented: by its transform, facing the camera with its spin, or
+  ; as a streak along its velocity.
+  (def FACE-NONE 0) (def FACE-CAMERA 1) (def FACE-VELOCITY 2)
+  ; What EMITTER-COMMAND does with an emitter.
+  (def STOP 0) (def START 1) (def SET-TRANSFORM 2) (def EMIT-AT 3) (def FREE 4)
+  (def CURVE-SAMPLES 32)                        ; samples in the colour ramp and the size curve
+  (def MOTE 9)                          ; the material kind of a mote, in shaders/materials.glsl
+
+  (sig real (Fn [Int Int] Float64))
+  (defn real [at i] (cast Float64 (Pointer.get (Pointer.at Float32 at) i)))
+  (sig put (Fn [Int Int Float64] Unit))
+  (defn put [at i x] (Pointer.set! (Pointer.at Float32 at) i (cast Float32 x)))
+  (defmacro of [e field] `(real (+ @(Emitter.params %e) (Blocks.EmitterParams.offset %field)) 0))
+  (defmacro of-vec [e field]
+    `(let [at (+ @(Emitter.params %e) (Blocks.EmitterParams.offset %field))] (Vec.init (real at 0) (real at 1) (real at 2))))
+  (defmacro on? [e field] `(> (of %e %field) 0.5))
+
+  ; A linear congruential generator. The state stays below 2147483648, so that a step does
+  ; not overflow an Int and `rand` stays in 0 to 1.
+  (def seed 88172645)
+  (sig rand (Fn [] Float64))
+  (defn rand []
+    (do (set! seed (mod (+ (* seed 1103515245) 12345) 2147483648))
+        (/ (cast Float64 (bit-shift-right seed 8)) 8388608.0)))
+  (sig rand-range (Fn [Float64 Float64] Float64))
+  (defn rand-range [a b] (mix a b (rand)))
+  (sig squared (Fn [Float64] Float64))
+  (defn squared [x] (* x x))
+
+  ; Transforms p by a row-major 3x4 matrix. `moves` is its w: 0 for a direction, which
+  ; leaves the translation out.
+  (sig transform (Fn [Int (Ref Vec) Float64] Vec))
+  (defn transform [at p moves]
+    (let [r (fn [k] (sum (* (real at k) @(Vec.x p)) (* (real at (+ k 1)) @(Vec.y p)) (* (real at (+ k 2)) @(Vec.z p)) (* moves (real at (+ k 3)))))]
+      (Vec.init (r 0) (r 4) (r 8))))
+  ; The vector with x, y and z along the axes right, up and `way`.
+  (sig in-basis (Fn [(Ref Vec) Float64 Float64 Float64] Vec))
+  (defn in-basis [way x y z]
+    (let [other (if (< (Basis.abs @(Vec.y way)) 0.99) (vec 0.0 1.0 0.0) (vec 1.0 0.0 0.0))
+          c (cross &other way) right (heading &c) up (cross way &right)
+          a (times &right x) b (times &up y) d (times way z) ab (plus &a &b)]
+      (plus &ab &d)))
+
+  (sig spawn! (Fn [(Ref Emitter) Int Int Float64] Unit))
+  (defn spawn! [e i cycle born]
+    (let [shape (cast Int (of e emission_shape)) angle (radians (of e spread))
+          a (* angle (rand-range -1.0 1.0)) b (* (* angle (- 1.0 (of e flatness))) (rand-range -1.0 1.0))
+          direction (of-vec e direction) axis-dir (heading &direction)
+          out (in-basis &axis-dir (* (sin a) (cos b)) (sin b) (* (cos a) (cos b)))
+          speed (times &out (rand-range (of e initial_velocity_min) (of e initial_velocity_max)))
+          place (cond (or (= shape 1) (= shape 2))
+                      (let [z (rand-range -1.0 1.0) round (* TAU (rand)) flat (sqrt (- 1.0 (* z z)))
+                            far (* (of e emission_sphere_radius) (if (= shape 2) 1.0 (Basis.max (rand) (Basis.max (rand) (rand)))))]
+                        (Vec.init (* far (* flat (cos round))) (* far z) (* far (* flat (sin round)))))
+                      (= shape 3)
+                      (let [box (of-vec e emission_box_extents)]
+                        (Vec.init (* @(Vec.x &box) (rand-range -1.0 1.0)) (* @(Vec.y &box) (rand-range -1.0 1.0)) (* @(Vec.z &box) (rand-range -1.0 1.0))))
+                      (= shape 6)
+                      (let [up (of-vec e emission_ring_axis) axis (heading &up) round (* TAU (rand))
+                            far (sqrt (rand-range (squared (of e emission_ring_inner_radius)) (squared (of e emission_ring_radius))))]
+                        (in-basis &axis (* far (cos round)) (* far (sin round)) (* (of e emission_ring_height) (rand-range -0.5 0.5))))
+                      (origin))
+          local (on? e local_coords) at @(Emitter.transform e)]
+      (ParticleList.put! @(Emitter.particles e) i
+        (Particle.init cycle true born (if local place (transform at &place 1.0)) (if local speed (transform at &speed 0.0))
+          (rand-range (of e scale_min) (of e scale_max)) (radians (rand-range (of e angle_min) (of e angle_max)))
+          (radians (rand-range (of e angular_velocity_min) (of e angular_velocity_max)))
+          (rand-range (of e damping_min) (of e damping_max)) (rand-range (of e radial_accel_min) (of e radial_accel_max))))))
+
+  ; Integrates one time step.
+  (sig integrate! (Fn [(Ref Emitter) Int Float64] Unit))
+  (defn integrate! [e i step]
+    (let [p (ParticleList.at @(Emitter.particles e) i) at @(Emitter.transform e) here @(Particle.position &p)
+          middle (if (on? e local_coords) (origin) (Vec.init (real at 3) (real at 7) (real at 11)))
+          out (minus &here &middle) away (heading &out) pull (times &away (* step @(Particle.radial-accel &p)))
+          gravity-vec (of-vec e gravity) fall (times &gravity-vec step) a (plus (Particle.velocity &p) &fall) b (plus &a &pull)
+          length (magnitude &b) damped-length (Basis.max 0.0 (- length (* step @(Particle.damping &p))))
+          speed (times &b (/ damped-length (Basis.max length 0.000001)))
+          ; turbulence: three crossing sine waves
+          strength (of e turbulence_noise_strength) k (of e turbulence_noise_scale) t @(Emitter.age e)
+          wave (fn [u v] (* strength (sin (sum (* k u) (* 1.7 (* k v)) (* 2.1 t)))))
+          eddy (Vec.init (wave @(Vec.y &here) @(Vec.z &here)) (wave @(Vec.z &here) @(Vec.x &here)) (wave @(Vec.x &here) @(Vec.y &here)))
+          total (if (> strength 0.0) (plus &speed &eddy) speed) offset (times &total step)]
+      (ParticleList.put! @(Emitter.particles e) i
+        (Particle.init @(Particle.cycle &p) true @(Particle.birth-time &p) (plus &here &offset) speed @(Particle.size &p)
+          (+ @(Particle.angle &p) (* step @(Particle.angular-velocity &p))) @(Particle.angular-velocity &p) @(Particle.damping &p) @(Particle.radial-accel &p)))))
+
+  ; Samples a curve of CURVE-SAMPLES elements with `channels` floats each, with linear
+  ; interpolation.
+  (sig sample-curve (Fn [Int Int Int Float64] Float64))
+  (defn sample-curve [at channels k t]
+    (let [x (* (Basis.clamp t 0.0 1.0) (cast Float64 (- CURVE-SAMPLES 1))) i (Int.min (cast Int x) (- CURVE-SAMPLES 2))]
+      (mix (real at (+ k (* channels i))) (real at (+ k (* channels (+ i 1)))) (- x (cast Float64 i)))))
+
+  ; Sets column c of a row-major 3x4 matrix to a times `size`.
+  (sig set-column! (Fn [Int Int (Ref Vec) Float64] Unit))
+  (defn set-column! [to c a size] (do (put to c (* size @(Vec.x a))) (put to (+ 4 c) (* size @(Vec.y a))) (put to (+ 8 c) (* size @(Vec.z a)))))
+  ; Writes the instance of a particle. `camera`: its position, and its right, up and forward
+  ; axes.
+  (sig write-instance! (Fn [(Ref Scene.State) (Ref Emitter) Int Int Bool] Unit))
+  (defn write-instance! [s e i camera first-frame]
+    (let [p (ParticleList.at @(Emitter.particles e) i) n (+ @(Scene.Group.first (Emitter.group e)) i) at @(Emitter.transform e) local (on? e local_coords)
+          age (/ (- @(Emitter.age e) @(Particle.birth-time &p)) (of e lifetime))
+          scale (sqrt (sum (squared (real at 0)) (squared (real at 4)) (squared (real at 8))))
+          size (* scale (* @(Particle.size &p) (sample-curve @(Emitter.size-curve e) 1 0 age)))
+          place (if local (transform at (Particle.position &p) 1.0) @(Particle.position &p))
+          speed (if local (transform at (Particle.velocity &p) 0.0) @(Particle.velocity &p))
+          v (fn [k] (Vec.init (real camera k) (real camera (+ k 1)) (real camera (+ k 2))))
+          face @(Emitter.facing e)]
+      (if (< size 0.0001)
+        (Scene.set-mask! s n 0)
+        (let [none (vec 0.0 1.0 0.0) direction (unit &speed &none)
+              y (cond (= face FACE-CAMERA) (let [r (v 3) u (v 6) a (times &r (- 0.0 (sin @(Particle.angle &p)))) b (times &u (cos @(Particle.angle &p)))] (plus &a &b))
+                      (or (= face FACE-VELOCITY) (on? e particle_flag_align_y)) direction
+                      (let [up (vec 0.0 1.0 0.0) u (transform at &up 0.0)] (heading &u)))
+              back (cond (= face FACE-CAMERA) (let [h (v 9)] (times &h -1.0))
+                         (= face FACE-VELOCITY) (let [camera-pos (v 0) to (minus &camera-pos &place) up (vec 0.0 0.0 1.0)] (unit &to &up))
+                         (let [b (vec 0.0 0.0 1.0) u (transform at &b 0.0)] (heading &u)))
+              right (cross &y &back) other (vec 1.0 0.0 0.0) x (unit &right &other) z (cross &x &y)
+              rows [0 0 0 0 0 0] to (Pointer.address (Array.unsafe-raw &rows)) instance (Scene.element (Scene.State.instances s) n)]
+          (do (set-column! to 0 &x size) (set-column! to 1 &y size) (set-column! to 2 &z size) (set-column! to 3 &place 1.0)
+              (Gpu.memcpy (Pointer.at Byte (+ instance 48)) (Pointer.at Byte instance) 48)
+              (Scene.set-transform! s n to first-frame)
+              (let [c (fn [k] (sample-curve @(Emitter.colour-ramp e) 4 k age))] (Blocks.Instance.put! instance tint (c 0) (c 1) (c 2) (c 3)))
+              (Scene.set-mask! s n @(Scene.Group.mask (Emitter.group e))))))))
+
+  ; --- a frame ----------------------------------------------------------------
+
+  (sig update! (Fn [(Ref Scene.State) (Ref System) Float64 Int] Unit))
+  (defn update! [s system step camera]
+    (let [emitters @(System.emitters system)]
+      (for [n 0 (Emitters.length emitters)]
+        (let [e (Emitters.at emitters n)]
+          (when @(Emitter.active &e)
+            (let [particles @(Emitter.particles &e) count (ParticleList.length particles) life (Basis.max 0.01 (of &e lifetime)) left 0
+                  now (+ @(Emitter.age &e) step) moved (Emitter.set-age e now)]
+              (do (for [i 0 count]
+                    (let [p (ParticleList.at particles i) begin (* (/ (cast Float64 i) (cast Float64 count)) (* life (- 1.0 (of &moved explosiveness))))
+                          cycle (if (< now begin) -1 (cast Int (/ (- now begin) life)))
+                          due (all @(Emitter.emitting &moved) (> cycle @(Particle.cycle &p)) (or (= cycle 0) (not (on? &moved one_shot))))]
+                      (do (cond due (spawn! &moved i cycle (+ begin (* life (cast Float64 cycle))))
+                                (not @(Particle.alive &p)) ()
+                                (>= (- now @(Particle.birth-time &p)) life) (do (ParticleList.put! particles i (Particle.set-alive p false)) (Scene.set-mask! s (+ @(Scene.Group.first (Emitter.group &moved)) i) 0))
+                                (integrate! &moved i step))
+                          (let [q (ParticleList.at particles i)] (when @(Particle.alive &q) (do (set! left (+ left 1)) (write-instance! s &moved i camera due)))))))
+                  (Scene.GpuArray.set-dirty! (Scene.State.instances s) true) (Scene.GpuArray.set-dirty! (Scene.State.tlas-instances s) true)
+                  ; inactive once the last particle has died and no more will spawn
+                  (let [over (and (= left 0) (or (not @(Emitter.emitting &moved)) (and (on? &moved one_shot) (> now (* 2.0 life)))))]
+                    (Emitters.put! emitters n (Emitter.set-active moved (not over)))))))))))
+
+  ; --- commands of the shell --------------------------------------------------
+
+  (sig copy-block (Fn [Int Int] Int))
+  (defn copy-block [from size] (let [p (buffer Byte (Int.max size 16))] (do (Gpu.memcpy p (Pointer.at Byte from) size) (Pointer.address p))))
+  ; ints: mesh, particle count, mask, facing. blobs: the materials of the mesh, the block
+  ; EmitterParams, and CURVE-SAMPLES samples of the colour ramp and of the size curve.
+  (sig add-emitter! (Fn [(Ref Scene.State) (Ref System) (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn add-emitter! [s system ints blobs]
+    (let [i (fn [k] @(Array.nth ints k)) b (fn [k] @(Array.nth blobs k)) count (i 1) particles (ParticleList.make count)
+          instance-ints [(i 0) count (i 2) Scene.BILLBOARD-NONE] instance-blobs [(b 0) (b 1)]]
+      (do (ParticleList.fill! particles count (Particle.init -1 false 0.0 (origin) (origin) 0.0 0.0 0.0 0.0 0.0))
+          (Emitters.push! @(System.emitters system)
+            (Emitter.init (Scene.create-group s &instance-ints &instance-blobs) (copy-block (b 2) (b 3)) (copy-block (b 4) (b 5)) (copy-block (b 6) (b 7))
+              (copy-block (b 6) 48) particles (i 3) 0.0 false false 0))
+          (- (Emitters.length @(System.emitters system)) 1))))
+
+  (sig emit-at! (Fn [Emitter Int Int] Emitter))
+  (defn emit-at! [e from count]
+    (let [n @(Emitter.next-particle &e) capacity (ParticleList.length @(Emitter.particles &e))]
+      (do (for [k 0 count]
+            (let [i (mod (+ n k) capacity)]
+              (do (spawn! &e i 0 @(Emitter.age &e))
+                  (let [p (ParticleList.at @(Emitter.particles &e) i)]
+                    (ParticleList.put! @(Emitter.particles &e) i
+                      (Particle.set-position p (Vec.init (real from (* 3 k)) (real from (+ 1 (* 3 k))) (real from (+ 2 (* 3 k))))))))))
+          (Emitter.set-active (Emitter.set-next-particle e (mod (+ n count) capacity)) true))))
+  (sig free-emitter! (Fn [(Ref Scene.State) (Ref Emitter)] Unit))
+  (defn free-emitter! [s e]
+    (do (Scene.release-group! s (Emitter.group e))
+        (release (Pointer.at Byte @(Emitter.params e))) (release (Pointer.at Byte @(Emitter.colour-ramp e))) (release (Pointer.at Byte @(Emitter.size-curve e)))
+        (release (Pointer.at Byte @(Emitter.transform e))) (ParticleList.free @(Emitter.particles e))))
+  ; ints: which emitter, and the command. blobs: its transform (SET-TRANSFORM), or the world
+  ; positions to spawn particles at (EMIT-AT).
+  (sig emitter-command! (Fn [(Ref Scene.State) (Ref System) (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn emitter-command! [s system ints blobs]
+    (let [n @(Array.nth ints 0) what @(Array.nth ints 1) emitters @(System.emitters system) e (Emitters.at emitters n) particles @(Emitter.particles &e)]
+      (do (cond (= what STOP) (Emitters.put! emitters n (Emitter.set-emitting e false))
+                (= what START)
+                (do (for [i 0 (ParticleList.length particles)]
+                      (do (ParticleList.put! particles i (Particle.init -1 false 0.0 (origin) (origin) 0.0 0.0 0.0 0.0 0.0))
+                          (Scene.set-mask! s (+ @(Scene.Group.first (Emitter.group &e)) i) 0)))
+                    (Emitters.put! emitters n (Emitter.set-age (Emitter.set-active (Emitter.set-emitting e true) true) 0.0)))
+                (= what SET-TRANSFORM) (do (Gpu.memcpy (Pointer.at Byte @(Emitter.transform &e)) (Pointer.at Byte @(Array.nth blobs 0)) 48) ())
+                (= what EMIT-AT) (Emitters.put! emitters n (emit-at! e @(Array.nth blobs 0) (Int.min (ParticleList.length particles) (/ @(Array.nth blobs 1) 12))))
+                (= what FREE)
+                (do (free-emitter! s &e)
+                    (Emitters.put! emitters n (Emitter.init (Scene.Group.init 0 0 0 0 0 0) 0 0 0 0 (ParticleList.make 0) 0 0.0 false false 0)))
+                ())
+          0)))
+
+  ; --- the motes --------------------------------------------------------------
+
+  (sig hash3 (Fn [Float64] Vec))
+  (defn hash3 [n]
+    (let [f (fn [x] (- x (floor x))) x (f (* n 0.1031)) y (f (* n 0.1030)) z (f (* n 0.0973))
+          d (sum (* x (+ y 33.33)) (* y (+ z 33.33)) (* z (+ x 33.33))) a (+ x d) b (+ y d) c (+ z d)]
+      (Vec.init (f (* (+ a b) c)) (f (* (+ a c) b)) (f (* (+ b c) a)))))
+
+  ; The motes in the air: dust, fireflies or wisps, as the hour has them (its group
+  ; Zweefsel). Each has its position in a box that repeats through the world, and shows in
+  ; the copy of the box around the camera, so they never run out.
+  (sig update-motes! (Fn [(Ref Scene.State) (Ref System) Float64 Int] Unit))
+  (defn update-motes! [s system time camera]
+    (let [hour @(Scene.State.hour s) h (fn [at] (real (+ hour at) 0)) count (cast Int (h (Blocks.Hour.offset motes_amount)))
+          kind (cast Int (h (Blocks.Hour.offset motes))) size (h (Blocks.Hour.offset motes_size)) light (h (Blocks.Hour.offset motes_brightness))
+          ceiling (h (Blocks.Hour.offset motes_ceiling)) colour (+ hour (Blocks.Hour.offset motes_colour)) drift (+ hour (Blocks.Hour.offset motes_drift))]
+      (do (when (/= count @(Scene.Group.count (System.motes system)))
+            (do (Scene.release-group! s (System.motes system))
+                (let [material [@(System.material system)] ints [@(System.quad system) count 16 Scene.BILLBOARD-NONE] blobs [(Pointer.address (Array.unsafe-raw &material)) 4]]
+                  (System.set-motes! system (if (= count 0) (Scene.Group.init 0 0 0 0 0 0) (Scene.create-group s &ints &blobs))))))
+          (let [rows [0 0 0 0 0 0] to (Pointer.address (Array.unsafe-raw &rows)) first @(Scene.Group.first (System.motes system))]
+            (for [i 0 count]
+              (let [id (+ 1.0 (cast Float64 i)) cell-pos (hash3 id) random (hash3 (+ id 917.0)) dx @(Vec.x &random) dy @(Vec.y &random) dz @(Vec.z &random)
+                    along (fn [k a own slow]
+                            (let [box (if (= k 1) 9.0 24.0) eye (real camera k)
+                                  x (sum (* a box) (* (* (real drift k) time) (+ 0.6 (* 0.8 dx))) (* 0.4 (sin (+ (* time (+ 0.25 (* 0.35 slow))) (* TAU own)))))
+                                  corner (- eye (* 0.5 box)) r (/ (- x corner) box)]
+                              (+ corner (* box (- r (floor r))))))
+                    x (along 0 @(Vec.x &cell-pos) dx dy) y (along 1 @(Vec.y &cell-pos) dy dz) z (along 2 @(Vec.z &cell-pos) dz dx)
+                    ex (Basis.abs (- x (real camera 0))) ey (Basis.abs (- y (real camera 1))) ez (Basis.abs (- z (real camera 2)))
+                    away (sqrt (sum (* ex ex) (* ey ey) (* ez ez)))
+                    edge (Basis.max (/ ex 12.0) (Basis.max (/ ey 4.5) (/ ez 12.0)))
+                    blink (+ 0.5 (* 0.5 (sin (+ (* time (+ 0.7 dx)) (* TAU dy)))))
+                    brightness (* (* (- 1.0 (smooth 0.7 1.0 edge)) (smooth 1.2 2.4 away))
+                             (* (* (if (> ceiling 0.0) (- 1.0 (smooth (* 0.5 ceiling) ceiling y)) 1.0) (+ 0.4 (* 0.6 dz)))
+                                (cond (= kind 1) (+ 0.06 (* 0.94 (* blink (* blink blink))))
+                                      (= kind 2) (+ 0.55 (* 0.45 (sin (+ (* 0.3 time) (* TAU dz))))) 1.0)))
+                    radius (* 2.0 (* size (+ 0.6 (* 0.8 dy)))) width (if (= kind 2) (* radius (+ 1.5 dx)) radius) height (if (= kind 2) (* 0.5 radius) radius)
+                    n (+ first i) instance (Scene.element (Scene.State.instances s) n)]
+                (if (< brightness 0.004)
+                  (Scene.set-mask! s n 0)
+                  (do (for [k 0 3]
+                        (do (put to (* 4 k) (* width (real camera (+ 3 k)))) (put to (+ 1 (* 4 k)) (* height (real camera (+ 6 k))))
+                            (put to (+ 2 (* 4 k)) (* (- 0.0 radius) (real camera (+ 9 k)))) (put to (+ 3 (* 4 k)) (if (= k 0) x (if (= k 1) y z)))))
+                      (Scene.set-transform! s n to true)
+                      (Blocks.Instance.put! instance tint (* light (real colour 0)) (* light (real colour 1)) (* light (real colour 2)) brightness)
+                      (Blocks.Instance.put! instance variation (cast Float64 kind))
+                      (Scene.set-mask! s n 16))))))
+          (when (> count 0) (do (Scene.GpuArray.set-dirty! (Scene.State.instances s) true) (Scene.GpuArray.set-dirty! (Scene.State.tlas-instances s) true))))))
+
+  ; --- setup ------------------------------------------------------------------
+
+  ; Creates the quad and the material of the motes. Whatever the shell creates gets its
+  ; numbers after these.
+  (sig reset! (Fn [(Ref Scene.State) (Ref System)] Unit))
+  (defn reset! [s system]
+    (let [positions [-0.5f32 -0.5f32 0f32 0.5f32 -0.5f32 0f32 0.5f32 0.5f32 0f32 -0.5f32 0.5f32 0f32] uvs [0f32 1f32 1f32 1f32 1f32 0f32 0f32 0f32]
+          indices [0i32 1i32 2i32 0i32 2i32 3i32] ints [0] material-ints [MOTE 0 0 0] params [0f32 0f32]
+          blobs [(Pointer.address (Array.unsafe-raw &positions)) 48 0 0 (Pointer.address (Array.unsafe-raw &uvs)) 32 0 0 0 0 0 0 (Pointer.address (Array.unsafe-raw &indices)) 24]
+          material-blobs [(Pointer.address (Array.unsafe-raw &params)) 8]]
+      (do (for [i 0 (Emitters.length @(System.emitters system))]
+            (let [e (Emitters.at @(System.emitters system) i)] (when (/= @(Emitter.params &e) 0) (free-emitter! s &e))))
+          (Emitters.clear! @(System.emitters system))
+          (System.set-motes! system (Scene.Group.init 0 0 0 0 0 0))
+          (Scene.add-geometry! s &ints &blobs)
+          (System.set-quad! system (Scene.build-mesh! s))
+          (System.set-material! system (Scene.add-material! s &material-ints &material-blobs)))))
+  (sig make (Fn [] System))
+  (defn make [] (System.init (Emitters.make 64) (Scene.Group.init 0 0 0 0 0 0) 0 0)))

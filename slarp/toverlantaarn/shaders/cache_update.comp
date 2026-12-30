@@ -1,0 +1,39 @@
+#version 460
+// Updates the points of the irradiance cache that cache_evict.comp listed, with the sun,
+// one light by importance sampling, and two rays for the indirect light. A point keeps the
+// running average over the frames.
+#include "lighting.glsl"
+layout(local_size_x = 64) in;
+
+void main() {
+	CacheArgs args = CacheArgs(F.cache_args);
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= args.count) {
+		return;
+	}
+	uint slot = UintBuffer(F.cache_update_list).at[i];
+	seed_rng(uvec2(slot, 77u), 5u);
+	CachePoint p = CachePointBuffer(F.cache_points).at[slot];
+	vec3 normal = octa_decode(p.normal);
+	vec3 origin = offset_origin(p.position, normal);
+	vec3 light = vec3(0.0);
+	float n_dot_l = dot(normal, F.sun_dir);
+	if (n_dot_l > 0.0 && sun_visible(origin, rand2())) {
+		light += sun_light(p.position) * n_dot_l;
+	}
+	PointLight l;
+	float weight;
+	if (sample_light(origin, normal, false, rand(), l, weight) && light_visible(origin, l, rand2())) {
+		vec3 to = l.position - origin;
+		float dist = length(to);
+		light += min(l.colour * attenuation(dist, l) * max(dot(normal, to / dist), 0.0) * weight, vec3(24.0));
+	}
+	const int RAYS = 2;
+	for (int r = 0; r < RAYS; r++) {
+		float dist;
+		light += trace_radiance(origin, sample_cosine_hemisphere(normal, rand2()), 0.2, false, dist) / float(RAYS);
+	}
+	vec4 history = Vec4Buffer(F.cache_irradiance).at[slot];
+	float count = min(history.w + 1.0, 48.0);
+	Vec4Buffer(F.cache_irradiance).at[slot] = vec4(mix(history.rgb, light, 1.0 / count), count);
+}

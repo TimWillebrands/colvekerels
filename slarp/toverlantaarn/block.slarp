@@ -1,0 +1,46 @@
+; Structs that the CPU writes and a shader reads, declared once.
+;
+;   (Block.defblock PointLight (vec3 position) (float range) (vec3 colour) (uint flags))
+;
+; gives a module PointLight with `size` in bytes and
+;
+;   (PointLight.put! at colour 1.0 0.7 0.3)   writes one field of the struct at an address
+;   (PointLight.offset colour)                 its offset in bytes
+;   (PointLight.fields)                        "((vec3 position) (float range) ...)"
+;
+; tools/bouw_shaders.slarp makes shaders/blocks.glsl from what `fields` returns, so a shader
+; has the same struct with the same names. The layout is scalar, without padding: put a
+; uint64_t where its offset is a multiple of 8.
+(include "../basis.slarp")
+
+(defmodule Block
+  (defndynamic parts [type]
+    (cond (= type 'float) 1 (= type 'uint) 1 (= type 'int) 1 (= type 'vec2) 2 (= type 'vec3) 3 (= type 'vec4) 4
+          (= type 'uvec2) 2 (= type 'mat4) 16 (= type 'mat4x3) 12 (= type 'uint64_t) 2
+          (macro-error "a block holds float, uint, int, vec2, vec3, vec4, uvec2, mat4, mat4x3 and uint64_t")))
+  (defndynamic cell [type]
+    (cond (= type 'uint) 'UInt32 (= type 'uvec2) 'UInt32 (= type 'int) 'Int32 (= type 'uint64_t) 'Int 'Float32))
+  (defndynamic bytes [fields] (if (empty? fields) 0 (+ (* 4 (parts (car (car fields)))) (bytes (cdr fields)))))
+  ; The (type offset) of a field.
+  (defndynamic found [fields name at]
+    (cond (empty? fields) (macro-error "the block has no such field")
+          (= (nth (car fields) 1) name) (list (car (car fields)) at)
+          (found (cdr fields) name (+ at (* 4 (parts (car (car fields))))))))
+  (defndynamic writes [at type offset values]
+    (if (empty? values)
+      '()
+      (cons `(Pointer.set! (Pointer.at %(cell type) (+ %at %offset)) 0 (cast %(cell type) %(car values)))
+            (writes at type (+ offset 4) (cdr values)))))
+  (defndynamic written [at spot values]
+    (if (= (length values) (if (= (car spot) 'uint64_t) 1 (parts (car spot))))
+      (writes at (car spot) (nth spot 1) values)
+      (macro-error "this field takes another number of values")))
+
+  (defmacro defblock [name :rest list]
+    `(defmodule %name
+       (def size %(bytes list))
+       (sig fields (Fn [] (Ptr Byte)))
+       (defn fields [] %(str list))
+       (defndynamic layout [] '%list)
+       (defmacro offset [name] (nth (found (layout) name 0) 1))
+       (defmacro put! [at name :rest values] (cons 'do (written at (found (layout) name 0) values))))))

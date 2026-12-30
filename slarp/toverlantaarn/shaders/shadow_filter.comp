@@ -1,0 +1,60 @@
+#version 460
+// An edge-avoiding a-trous filter for the shadows, in steps of 1, 2 and 4 pixels (pc.c).
+// pc.a is the texture to read and pc.b the one to write.
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+void main() {
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	if (!in_bounds(pixel)) {
+		return;
+	}
+	vec4 centre = texelFetch(textures[pc.a], pixel, 0);
+	float depth = FETCH(depth, pixel).x;
+	if (depth == 0.0) {
+		imageStore(images[pc.b], pixel, centre);
+		return;
+	}
+	vec3 normal = octa_decode(FETCH(normals, pixel).zw);
+	// The mean and the second moment of the shadows over time, and over how many frames.
+	vec4 moments = FETCH(shadow_moments, pixel);
+	// With a short history a wide blur is better than noise.
+	float sigma = moments.z < 4.0 ? 1.0 : sqrt(max(moments.y - moments.x * moments.x, 0.0));
+	if (moments.z >= 8.0 && sigma < 0.01) {
+		// Converged: there is no noise to filter.
+		imageStore(images[pc.b], pixel, centre);
+		return;
+	}
+	float luminance_scale = 1.0 / (sigma * 1.6 + 0.03);
+	vec3 position = view_ray((vec2(pixel) + 0.5) / vec2(F.render_size)) * depth;
+	float plane_scale = 1.0 / (0.004 * depth * float(pc.c) + 0.006);
+	vec4 total = centre;
+	float weight = 1.0;
+	for (int y = -2; y <= 2; y++) {
+		for (int x = -2; x <= 2; x++) {
+			// A checkerboard of the 5 by 5 kernel is enough: the next step fills in what this one
+			// left out.
+			if (((x + y) & 1) != 0 || (x == 0 && y == 0)) {
+				continue;
+			}
+			ivec2 tap = pixel + ivec2(x, y) * pc.c;
+			if (!in_bounds(tap)) {
+				continue;
+			}
+			float tap_depth = FETCH(depth, tap).x;
+			if (tap_depth == 0.0) {
+				continue;
+			}
+			vec3 to = view_ray((vec2(tap) + 0.5) / vec2(F.render_size)) * tap_depth - position;
+			float w = exp(-0.35 * float(x * x + y * y));
+			w *= exp(-abs(dot(to, normal)) * plane_scale);
+			w *= pow(max(dot(octa_decode(FETCH(normals, tap).zw), normal), 0.0), 16.0);
+			vec4 c = texelFetch(textures[pc.a], tap, 0);
+			vec4 difference = abs(c - centre);
+			w *= exp(-(max(max(difference.r, difference.g), difference.b) + difference.a) * luminance_scale);
+			total += c * w;
+			weight += w;
+		}
+	}
+	imageStore(images[pc.b], pixel, total / weight);
+}

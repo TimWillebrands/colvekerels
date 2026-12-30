@@ -1,0 +1,68 @@
+#version 460
+// Accumulates the shadows over time: reprojects each pixel into the previous frame and
+// blends with the history there, unless another surface was in view.
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+void main() {
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	if (!in_bounds(pixel)) {
+		return;
+	}
+	float depth = FETCH(depth, pixel).x;
+	vec4 current = FETCH(shadow_raw, pixel);
+	if (depth == 0.0) {
+		STORE(shadow, pixel, vec4(1.0));
+		STORE(shadow_moments, pixel, vec4(0.0));
+		return;
+	}
+	vec3 normal = octa_decode(FETCH(normals, pixel).zw);
+	vec2 uv = (vec2(pixel) + 0.5) / vec2(F.render_size);
+	vec2 prev_uv = uv + FETCH(motion_vectors, pixel).xy;
+	vec3 position = F.camera_pos + view_ray(uv) * depth;
+
+	vec4 history = vec4(0.0), moments = vec4(0.0);
+	float weight = 0.0;
+	if (F.reset_history == 0u && all(greaterThan(prev_uv, vec2(0.0))) && all(lessThan(prev_uv, vec2(1.0)))) {
+		vec2 p = prev_uv * vec2(F.render_size) - 0.5;
+		ivec2 low = ivec2(floor(p));
+		vec2 f = fract(p);
+		// The view depth that this position had in the previous frame.
+		float expected = dot(position - F.prev_camera_pos, F.prev_camera_forward);
+		for (int i = 0; i < 4; i++) {
+			ivec2 o = ivec2(i & 1, i >> 1);
+			ivec2 tap = low + o;
+			if (!history_matches(tap, expected, normal)) {
+				continue;
+			}
+			float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+			history += FETCH(prev_shadow, tap) * w;
+			moments += FETCH(prev_shadow_moments, tap) * w;
+			weight += w;
+		}
+	}
+	float level = (current.r + current.g + current.b) / 3.0 + current.a;
+	if (weight < 0.05) {
+		STORE(shadow, pixel, current);
+		STORE(shadow_moments, pixel, vec4(level, level * level, 1.0, 0.0));
+		return;
+	}
+	history /= weight;
+	moments /= weight;
+	// Variance clipping: the neighbourhood in this frame bounds the history.
+	vec4 mean = vec4(0.0), square = vec4(0.0);
+	for (int y = -2; y <= 2; y++) {
+		for (int x = -2; x <= 2; x++) {
+			vec4 c = FETCH(shadow_raw, clamp(pixel + ivec2(x, y) * 2, ivec2(0), ivec2(F.render_size) - 1));
+			mean += c;
+			square += c * c;
+		}
+	}
+	mean /= 25.0;
+	vec4 sigma = sqrt(max(square / 25.0 - mean * mean, vec4(0.0)));
+	history = clamp(history, mean - sigma * 1.0 - 0.08, mean + sigma * 1.0 + 0.08);
+	float count = min(moments.z + 1.0, 24.0);
+	float alpha = max(1.0 / count, 0.06);
+	STORE(shadow, pixel, mix(history, current, alpha));
+	STORE(shadow_moments, pixel, vec4(mix(moments.x, level, alpha), mix(moments.y, level * level, alpha), count, 0.0));
+}

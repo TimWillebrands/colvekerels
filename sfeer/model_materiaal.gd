@@ -8,7 +8,8 @@ extends RefCounted
 ##
 ## What it prepares for the shader:
 ##   - the paint: every tile a model uses, SCALE times as fine. Stair-stepped
-##     pixel edges become slanted ones, edges wander a little as a brush does,
+##     pixel edges become slanted ones, the edge of a cut-out becomes round,
+##     edges between tones wander a little as a brush does,
 ##     and grain, streaks and blotches are painted in, so a flat brown tile
 ##     becomes weathered wood and no 16-pixel block is left to count;
 ##   - the relief of that paint: which way each texel leans (so lamps rake
@@ -54,6 +55,15 @@ const THIN := {
 	"boom": 0.7, "den": 0.7, "den_krom": 0.7, "knotwilg": 0.7,
 }
 
+## Models whose lamp texels are windows, by name: metres deep of the room behind them.
+const ROOM := {
+	"boerderij_lang": 2.4, "huis_klein": 2.2, "huis_scheef": 2.4, "huis_trapgevel": 2.6,
+	"kerk_stroe": 4.0, "kerk_wiron": 5.0, "koepel": 3.0, "waag": 3.0, "tochtpoort": 2.0,
+	"korps_dakkapel": 2.0, "korps_erker": 3.0, "korps_traptoren": 2.0,
+	"muurtoren": 2.0, "stadspoort": 2.0, "pakhuis": 3.0,
+	"stadshuis_hout": 2.4, "stadshuis_laag": 2.2, "stadshuis_steen": 2.6,
+}
+
 ## Texels an edge between two tones may wander from where the atlas has it.
 const WANDER := 1.3
 ## How far paint may lie from the atlas tone, as a share of it: slow blotches,
@@ -93,6 +103,8 @@ static func dress(scene: Node, model := "") -> void:
 			materials[source].set_shader_parameter("sway", SWAY[model])
 		if THIN.has(model):
 			materials[source].set_shader_parameter("thin", THIN[model])
+		if ROOM.has(model):
+			materials[source].set_shader_parameter("room", ROOM[model])
 	for instance in meshes:
 		_dress_mesh(instance.mesh as ArrayMesh, _to_root(instance, scene), bounds, materials)
 
@@ -343,6 +355,8 @@ static func _paint_tile(source: PackedByteArray, width: int, tile: Vector2i,
 	if size != TILE * SCALE:
 		keys = _nearest(keys, size, TILE * SCALE)
 		size = TILE * SCALE
+	if solid < TILE * TILE:
+		keys = _smooth_cut(keys, size)
 
 	var noise := RandomNumberGenerator.new()
 	noise.seed = hash(tile) + 77
@@ -411,6 +425,38 @@ static func _paint_tile(source: PackedByteArray, width: int, tile: Vector2i,
 			relief[to] = clampi(roundi(127.5 + lean_x * STEEPNESS * 127.5), 0, 255)
 			relief[to + 1] = clampi(roundi(127.5 + lean_y * STEEPNESS * 127.5), 0, 255)
 			relief[to + 2] = clampi(roundi(127.5 + deep * 127.5), 0, 255)
+
+
+## Rounds the edge of a cut-out. A leaf or a blade is drawn in 16 pixels to the metre, and
+## against the sky even slanted pixel edges read as a saw. The outline follows the mean over
+## half an atlas pixel, a little to the wide side, so that a stalk of one pixel stays.
+static func _smooth_cut(keys: PackedInt32Array, size: int) -> PackedInt32Array:
+	var mask := PackedFloat32Array()
+	mask.resize(size * size)
+	for at in size * size:
+		mask[at] = 0.0 if keys[at] < 0 else 1.0
+	var soft := _blurred(_blurred(mask, size, 2), size, 2)
+	var made := keys.duplicate()
+	for y in size:
+		for x in size:
+			var at := y * size + x
+			if soft[at] < 0.42:
+				made[at] = -1
+			elif keys[at] < 0:
+				made[at] = _nearest_solid(keys, size, x, y)
+	return made
+
+
+static func _nearest_solid(keys: PackedInt32Array, size: int, x: int, y: int) -> int:
+	var found := -1
+	var best := 1000
+	for down in range(maxi(y - 4, 0), mini(y + 5, size)):
+		for across in range(maxi(x - 4, 0), mini(x + 5, size)):
+			var far := (across - x) * (across - x) + (down - y) * (down - y)
+			if far < best and keys[down * size + across] >= 0:
+				best = far
+				found = keys[down * size + across]
+	return found
 
 
 static func _is_lamp(key: int, lamp_rgb: Array, near: int) -> bool:

@@ -143,7 +143,7 @@ func _animate_flashes(elapsed: float) -> void:
 func _burst() -> void:
 	for emitter in _particles:
 		emitter.restart()
-		get_tree().call_group(&"toverlantaarn", &"burst", emitter)
+		get_tree().call_group(&"toverlantaarn", &"restart", emitter)
 
 
 func _finish() -> void:

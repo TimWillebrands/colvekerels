@@ -1,0 +1,111 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Compiles the shaders of the renderer: slarp/toverlantaarn/shaders/*.comp become two shader
+; packs in addons/toverlantaarn/bin/. toverlantaarn.spirv holds SPIR-V for Vulkan, on Linux and
+; Windows. toverlantaarn.metal holds Metal source, which macOS compiles at run time. Run it
+; after a change in shaders/ or in blocks.slarp, and commit what it makes. Any system can make
+; both.
+;
+;   tools/bouw_shaders.slarp
+;   tools/bouw_shaders.slarp --zo-nodig    only when something changed since the last build
+;
+; tools/haal_shadertools.slarp gets what it needs: glslc and spirv-cross.
+(include "std.slarp")
+(include "script.slarp")
+(include "pattern.slarp")
+(include "crypto/sha.slarp")
+
+(defn shaders [] "slarp/toverlantaarn/shaders")
+(defn blocks [] "slarp/toverlantaarn/blocks.slarp")
+(defn pack [] "addons/toverlantaarn/bin/toverlantaarn.spirv")
+(defn pack-metal [] "addons/toverlantaarn/bin/toverlantaarn.metal")
+(defn hash-file [] "addons/toverlantaarn/bin/toverlantaarn.shaders_hash")
+
+(defn those-like [end] (files-like [(shaders) "/*." end]))
+
+; A hash of everything that the packs are made from.
+(defn source-hash []
+  (let [all (Array.append (Array.append (Array.append [(str "tools/bouw_shaders.slarp") (str (blocks))] &(those-like "comp")) &(those-like "glsl")) &(those-like "bin"))
+        text (str)]
+    (do (foreach [path &all] (unless (String.ends path "/blocks.glsl") (add! text &(Path.name path) &(read-text path))))
+        (Bits.hex &(Sha.of &text)))))
+
+; The blocks of blocks.slarp as GLSL structs, and a buffer reference type for each.
+(defn block-text []
+  (let [names (Pattern.each "^\\s*\\(defblock (\\w+)" &(read-text (blocks)) 1)
+        asked (Array.map &names (fn [name] (str "(String.from-cstr (Blocks." name ".fields))")))
+        reply (String.lines &(output-of tools/slarp eval (blocks) %@&asked))
+        out (str "// Written by tools/bouw_shaders.slarp from blocks.slarp. Do not edit.\n")]
+    (do (for [i 0 (Array.length &names)]
+          (let [name (Array.nth &names i) text (Array.nth &reply i) field (Pattern.of "\\((\\w+) (\\w+)\\)")]
+            (do (add! out "struct " name " {\n")
+                (foreach [f &(Pattern.all &field text)] (add! out "\t" (Pattern.text f text 1) " " (Pattern.text f text 2) ";\n"))
+                (add! out "};\nlayout(buffer_reference, scalar, buffer_reference_align = " (if (String.has text "uint64_t") 8 4)
+                          ") readonly buffer " name "Buffer { " name " at[]; };\n"))))
+        out)))
+
+; Moves the descriptor tables to the constant address space, which tells Metal that they do
+; not change while the shader runs. Otherwise it loads from them again after every write, which
+; costs some 3% of a frame.
+(defn constant-tables [text]
+  (String.replace &(Pattern.swap "device (?:const )?void\\* (spvDescriptorSet|spvBufferAliasSet)" text "constant void* $1")
+                  &(str "const device ") &(str "constant ")))
+
+; Compiles a shader for Vulkan and for Metal, to NAME.spv and NAME.metal in this folder. Gives
+; the errors, or nothing.
+(defn compiled [path folder tools]
+  (let [name (Path.stem path) made (str folder "/" &name ".spv") plain (str folder "/" &name ".plain") text (str folder "/" &name ".msl")
+        to-spirv [(str tools "/glslc") (str "--target-env=vulkan1.3") (str "-I") (str (shaders))]
+        tries [(sh %@&to-spirv -O -o &made [path])
+               (sh %@&to-spirv -DMETAL -o &plain [path])
+               ; The textures are buffers 0 and 1, the samplers begin at 2 and the TLAS is buffer 3, as in
+               ; the descriptor set of common.glsl. The push constants are buffer 4.
+               (sh [tools "/spirv-cross"] --msl --msl-version 30100 --msl-argument-buffer-tier 1 --msl-decoration-binding
+                   --msl-resource-binding "4294967295" 0 4 0 0 &plain --output &text)]
+        wrong (str)]
+    (do (foreach [c &tries]
+          (when (= (Array.length &wrong) 0)
+            (let [done (Command.capture-all @c)]
+              (when (/= @(Capture.code &done) 0) (set! wrong (str (Capture.text &done) &name " does not compile\n"))))))
+        (when (= (Array.length &wrong) 0)
+          ; Metal source does not hold the workgroup size, so three numbers in front of it do.
+          (let [source (read-text path) out (the (Array Byte) [])]
+            (do (foreach [axis &["x" "y" "z"]]
+                  (let [pattern (str "local_size_" axis " = (\\d+)" 0u8) size (Pattern.first (Array.unsafe-raw &pattern) &source 1)]
+                    (set! out (Bits.add out 8 (Maybe.or (String.to-int &size) 1)))))
+                (write-text [folder "/" &name ".metal"] &(String.append (Bits.add out 8 0) &(constant-tables &(read-text &text)))))))
+        wrong)))
+
+; The files that `compiled` makes of all these.
+(defn made [folder paths end] (Array.map paths (let [folder @folder] (fn [path] (str &folder "/" (Path.stem path) end)))))
+
+; A shader pack: the number of entries, then for each its name in 32 bytes, its offset and its
+; size, and then the data.
+(defn packed [paths]
+  (let [table (the (Array Byte) []) body (the (Array Byte) []) from (+ 16 (* 48 (Array.length paths)))]
+    (do (foreach [path paths]
+          (let [name (Path.stem path) code (read-text path) n (Array.length &code)]
+            (do (assert (< (Array.length &name) 32) "the name of a shader is too long")
+                (set! table (Bits.add (Bits.add (String.append (String.append table &name) &(Bits.zeros (- 32 (Array.length &name)))) 8 (+ from (Array.length &body))) 8 n))
+                (set! body (String.append (String.append body &code) &(Bits.zeros (mod (- 16 (mod n 16)) 16)))))))
+        (String.append (String.append (Bits.add (Bits.add (the (Array Byte) []) 8 (Array.length paths)) 8 0) &table) &body))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) now (do (go-to [(Script.folder) "/.."]) (source-hash))]
+    (if (and (String.is-in &(str "--zo-nodig") &args)
+             (and (is-file (pack)) (and (is-file (pack-metal)) (and (is-file (hash-file)) (String.is &(String.trim &(read-text (hash-file))) &now)))))
+      0
+      (let [tools (output-of tools/haal_shadertools.slarp) folder (temp-folder)]
+        (do (write-text [(shaders) "/blocks.glsl"] &(block-text))
+            (let [all (those-like "comp")
+                  codes (Script.each-apart (Array.length &all) (Script.processors)
+                          (let [all @&all folder @&folder tools @&tools]
+                            (fn [i] (let [wrong (compiled (Array.nth &all i) &folder &tools)]
+                                      (if (= (Array.length &wrong) 0) 0 (do (Script.say &wrong 2) 1))))))]
+              (if (Array.any &codes (fn [code] (/= @code 0))) 1
+                (let [data (those-like "bin") count (+ (Array.length &all) (Array.length &data))]
+                  (do (write-text (pack) &(packed &(Array.append (made &folder &all ".spv") &data)))
+                      (write-text (pack-metal) &(packed &(Array.append (made &folder &all ".metal") &data)))
+                      (write-text (hash-file) &(str &now "\n"))
+                      (say "bouw_shaders: " count " shaders, " (/ (size-of (pack)) 1024) " kB and " (/ (size-of (pack-metal)) 1024) " kB")
+                      0)))))))))

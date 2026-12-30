@@ -613,7 +613,7 @@ func _lay_trail(emitter: GPUParticles3D, from: Vector3, to: Vector3) -> void:
 		places.append(at)
 		emitter.emit_particle(Transform3D(Basis.IDENTITY, at), Vector3.ZERO, Color.WHITE, Color.WHITE,
 				GPUParticles3D.EMIT_FLAG_POSITION)
-	get_tree().call_group(&"toverlantaarn", &"lay", emitter, places)
+	get_tree().call_group(&"toverlantaarn", &"emit_at", emitter, places)
 
 
 func _take_trail(ball_id: int) -> int:
