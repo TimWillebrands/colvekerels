@@ -243,6 +243,7 @@ the script that makes it.
 | `slag/` | The strokes | `SlarpStroke` | `modules/slag/` |
 | `streken/` | The tricks of the spirits | `SlarpTricks` | `modules/streken/` |
 | `torens/` | The towers | `SlarpTowers` | `modules/torens/` |
+| `veldtocht/` | The campaign: what is open, the run, the journeys | `SlarpCampaign` | `modules/veldtocht/` |
 
 `SlarpBalls`, `SlarpWalk`, `SlarpRides` and `SlarpPole` are not classes of their own
 for Godot: `Brug.also` puts their methods on `SlarpPhysics`, because they work in the
@@ -252,6 +253,6 @@ same world. So the shell calls them all on `ctx.physics.core`.
 parts use.
 
 Still in GDScript, among others: the rest of the arts (`kunsten`), the blast, the six
-classes, the bonuses by name (`waarden`), the skittles, the lesson and the campaign.
+classes, the bonuses by name (`waarden`), the skittles and the lesson.
 The hand that aims and turns stays in the shell; so do the camera, the screens and
 the sounds.

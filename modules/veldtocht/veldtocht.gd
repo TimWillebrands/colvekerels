@@ -5,6 +5,10 @@ extends "res://core/module.gd"
 ## stands in the hub's ruleset and in every chapter's; it knows where it is
 ## from the ruleset it runs in.
 ##
+## The rules are in slarp/veldtocht/: what is open, when a journey begins and who
+## may call it off, and the run. Here are the words, the signs, the story, the
+## file and the journey itself.
+##
 ## Gates. Every `Tochtpoort` in the level (group "tochtpoort") gets its sign
 ## and its doors from here. A ball struck through an open one, or a kolver who
 ## stands in it for the gate's `hold_seconds`, starts the countdown; while a
@@ -68,12 +72,22 @@ extends "res://core/module.gd"
 ## The last one given counts, so a test can overrule its runner.
 
 const Args = preload("res://core/args.gd")
+const Woorden = preload("res://core/woorden.gd")
 
 const GATES := &"tochtpoort"
 const BOARDS := &"kroniek"
 const HUB := ""
 const NO_FILE := "geen"
 const SESSION_KEY := "veldtocht"
+## What the core tells: one of these and three numbers.
+enum Event { LEAVING, STAYING, DENIED, DEPART }
+const EVENT_WIDTH := 4
+## The rows of what was won: a chapter, lives kept (-1: no result), of how many,
+## and the word for them.
+const RESULT_WIDTH := 4
+## How a chapter stands, and why something counts down, by the numbers of the core.
+const STATES: Array[String] = ["closed", "locked", "open", "won"]
+const REASONS: Array[String] = ["", "gate", "won", "lost"]
 
 ## The campaign this ruleset belongs to: a file from veldtochten/.
 @export var campaign: Veldtocht
@@ -103,26 +117,15 @@ const SESSION_KEY := "veldtocht"
 
 var _here: Hoofdstuk            # the chapter this ruleset is, or null
 var _hub_there := false         # the hub's ruleset exists
-var _won: Dictionary = {}       # chapter id -> {lives, max}
-var _faults: Dictionary = {}    # chapter id -> fault, "" when there is none
-var _ending := ""               # "won" or "lost" once the chapter is over
-var _to: Variant = null         # where the countdown leads (id, or HUB); null: none runs
-var _seconds := 0.0
-var _total := 0.0
-var _why := ""
 var _gates: Array[Node] = []
 var _boards: Array[Node] = []
-var _shown_second := -1
-var _run: Dictionary = {}       # {active, id, first} of the run going on
-var _peil := ""                 # the difficulty chosen
+
+var _core := Kern.make(&"SlarpCampaign")
+var _names := Woorden.new()     # chapters, difficulties and what is kept
 
 # host only
 var _file := ""
 var _brings_back := true
-var _rest := 0.0
-var _ball_was: Dictionary = {}  # ball id -> where it was last tick
-var _ball_spent: Dictionary = {}  # ball id -> true once it asked, until it is struck again
-var _stood: Dictionary = {}     # "gate:peer" -> seconds in the doorway
 
 
 func _module_setup() -> void:
@@ -131,16 +134,14 @@ func _module_setup() -> void:
 		campaign = Veldtocht.new()
 	_here = campaign.chapter_in(ctx.ruleset)
 	_hub_there = campaign.hub != "" and ResourceLoader.exists(campaign.hub, "PackedScene")
-	for entry in campaign.chapters:
-		if entry != null:
-			_faults[entry.id] = campaign.fault_of(entry.id)
+	campaign.tell(_core, _names)
 	ctx.net.on_event(&"veldtocht:ask", _host_on_ask)
 	ctx.net.on_host_event(&"veldtocht:progress", _on_progress)
 	ctx.net.on_host_event(&"veldtocht:run", _on_run)
 	ctx.net.on_host_event(&"veldtocht:countdown", _on_countdown)
 	ctx.net.on_host_event(&"veldtocht:denied", _on_denied)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
-	ctx.bus.on(&"stroke.struck", func(data: Dictionary) -> void: _ball_spent.erase(int(data.get("ball", -1))))
+	ctx.bus.on(&"stroke.struck", func(data: Dictionary) -> void: _core.struck(int(data.get("ball", -1))))
 	ctx.bus.on(&"waves.phase", _on_phase)
 	ctx.bus.on(&"match.reset", _on_reset)
 	ctx.provide(&"campaign", self)
@@ -149,8 +150,8 @@ func _module_setup() -> void:
 		_file = _argument("veldtocht-bestand", "user://veldtocht-%s.json" % campaign.id)
 		_host_warn()
 		_host_recall()
-		_run = (_session().get("run", {}) as Dictionary).duplicate()
-		_peil = str(_session().get("peil", campaign.peil_at_start))
+		_learn_run(_session().get("run", {}), str(_session().get("peil", campaign.peil_at_start)))
+	_tell_rules()
 
 
 func _module_start() -> void:
@@ -182,13 +183,14 @@ func current() -> Dictionary:
 
 func chapters() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var won := _won(_core.won())
 	for entry in campaign.chapters:
 		if entry == null:
 			continue
 		var state := _state_of(entry.id)
 		out.append({
 			"id": entry.id, "title": entry.title, "place": entry.place, "state": state,
-			"line": _line_of(entry.id, state), "best": (_won.get(entry.id, {}) as Dictionary).duplicate(),
+			"line": _line_of(entry.id, state), "best": won.get(entry.id, {}),
 			"intro": entry.intro, "map_at": entry.map_at,
 		})
 	return out
@@ -206,15 +208,18 @@ func story() -> Dictionary:
 	if in_hub():
 		told = {"kind": "prologue", "title": campaign.title, "place": "", "text": campaign.prologue}
 	elif _here != null:
-		var text: String = {"won": _here.won_text, "lost": _here.lost_text}.get(_ending, _here.intro)
-		told = {"kind": _ending if _ending != "" else "intro", "title": _here.title, "place": _here.place, "text": text}
+		var ending := REASONS[_core.ending()]
+		var text: String = {"won": _here.won_text, "lost": _here.lost_text}.get(ending, _here.intro)
+		told = {"kind": ending if ending != "" else "intro", "title": _here.title, "place": _here.place, "text": text}
 	return told if str(told.get("text", "")) != "" else {}
 
 
 func countdown() -> Dictionary:
-	if _to == null:
+	var going: PackedFloat64Array = _core.countdown()
+	if going.is_empty():
 		return {}
-	return {"to": str(_to), "title": _title_of(str(_to)), "seconds": maxf(_seconds, 0.0), "total": _total, "why": _why}
+	var to := _names.text(int(going[0]))
+	return {"to": to, "title": _title_of(to), "seconds": maxf(going[1], 0.0), "total": going[2], "why": REASONS[int(going[3])]}
 
 
 func request_start(chapter: String) -> void:
@@ -230,13 +235,15 @@ func request_return() -> void:
 
 
 func run() -> Dictionary:
-	var first := campaign.chapters[int(_run.get("first", 0))] if int(_run.get("first", 0)) < campaign.chapters.size() else null
+	var run_now := _run(_core.run())
+	var at: int = run_now["first"]
+	var first := campaign.chapters[at] if at < campaign.chapters.size() else null
 	return {
-		"active": bool(_run.get("active", false)) and _here != null, "id": int(_run.get("id", 0)),
+		"active": run_now["active"] and _here != null, "id": run_now["id"],
 		"chapter": campaign.index_of(_here.id) + 1 if _here != null else 0, "of": campaign.chapters.size(),
 		"points": first.advance_points if first != null else 0,
 		"team_points": first.advance_team_points if first != null else 0,
-		"difficulty": _peil,
+		"difficulty": _peil(),
 	}
 
 
@@ -251,7 +258,7 @@ func difficulties() -> Array[Dictionary]:
 		if entry != null:
 			out.append({
 				"id": entry.id, "label": entry.label, "line": entry.line, "hardness": entry.hardness,
-				"chosen": entry.id == _peil,
+				"chosen": entry.id == _peil(),
 			})
 	return out
 
@@ -261,77 +268,75 @@ func request_difficulty(peil_id: String) -> void:
 
 
 func hardness() -> float:
-	var entry := campaign.peil(_peil)
+	var entry := campaign.peil(_peil())
 	return entry.hardness if entry != null else 1.0
 
 
 func debug_text() -> String:
 	var where := "hub" if in_hub() else (_here.id if _here != null else "no chapter")
-	var going := ", to '%s' in %.0f s" % [_to, _seconds] if _to != null else ""
-	return "campaign: %s, %s, won %s%s" % [campaign.id, where, _won.keys(), going]
+	var to := countdown()
+	var going := ", to '%s' in %.0f s" % [to["to"], to["seconds"]] if not to.is_empty() else ""
+	return "campaign: %s, %s, won %s%s" % [campaign.id, where, _won(_core.won()).keys(), going]
 
 
-# --- host: asking ----------------------------------------------------------
+# --- host ------------------------------------------------------------------
+
+func _tell_rules() -> void:
+	_core.set_rules(Kern.row({
+		"start_seconds": start_seconds, "leave_seconds": leave_seconds, "return_seconds": return_seconds,
+		"gate_rest_seconds": gate_rest_seconds, "in_one_go": campaign.in_one_go, "brings_back": _brings_back,
+		"here": _names.number(_here.id) if _here != null else -1, "hub_there": _hub_there, "in_hub": in_hub(),
+	}, _core.rule_names()))
+
 
 func _host_on_ask(sender: int, data: Variant) -> void:
 	if not (data is Array) or (data as Array).size() != 2:
 		return
-	if str(data[0]) == "cancel":
-		_host_cancel()
-	elif str(data[0]) == "peil":
-		if in_hub() and campaign.peil(str(data[1])) != null:
-			_session()["peil"] = str(data[1])
-			_peil = str(data[1])
-			_host_tell_run()
-	elif str(data[0]) == "start" and _to == null:
-		var to := str(data[1])
-		if to == HUB or campaign.chapter(to) != null:
-			_host_begin(to, sender)
+	var what := str(data[1])
+	match str(data[0]):
+		"start":
+			_host_act(_core.ask(_names.known(what), sender))
+		"cancel":
+			_host_act(_core.cancel())
+		"peil":
+			var run_then: PackedFloat64Array = _core.choose(_names.number(what)) if campaign.peil(what) != null else PackedFloat64Array()
+			if not run_then.is_empty():
+				_session()["peil"] = what
+				ctx.net.broadcast(&"veldtocht:run", [_run(run_then), what])
 
 
-## Someone struck through a gate or stood in it.
-func _host_gate_used(gate: Node) -> void:
-	if _rest > 0.0 or _ending != "":
-		return
-	_rest = gate_rest_seconds
-	if _to != null:
-		_host_cancel()
+## Does what the core says, in order.
+func _host_act(events: PackedFloat64Array) -> void:
+	for at in range(0, events.size(), EVENT_WIDTH):
+		var to := _names.text(int(events[at + 1]))
+		match int(events[at]) as Event:
+			Event.LEAVING:
+				ctx.net.broadcast(&"veldtocht:countdown", [to, events[at + 2], events[at + 2], REASONS[int(events[at + 3])]])
+			Event.STAYING:
+				ctx.net.broadcast(&"veldtocht:countdown", [])
+			Event.DENIED:
+				_host_deny(to, STATES[int(events[at + 2])], int(events[at + 3]))
+			Event.DEPART:
+				_host_depart(to)
+
+
+## A refusal is told to the peer that asked, or to all when a gate was used, which
+## everyone saw: then `asker` is 0.
+func _host_deny(to: String, state: String, asker: int) -> void:
+	var refusal := [to, "%s. %s." % [_title_of(to), _line_of(to, state)]]
+	if asker == 0:
+		ctx.net.broadcast(&"veldtocht:denied", refusal)
 	else:
-		_host_begin(str(gate.get(&"chapter")))
+		ctx.net.send_to(asker, &"veldtocht:denied", refusal)
 
 
-## `asker` is the peer that asked for it; 0 when a gate was used, which
-## everyone saw. A refusal is told to the asker alone, or to all at a gate.
-func _host_begin(to: String, asker := 0) -> void:
-	if _ending != "":
-		return  # the way back is under way already, or this match is started over
-	var state := _state_of(to)
-	if state != "open" and state != "won":
-		var refusal := [to, "%s. %s." % [_title_of(to), _line_of(to, state)]]
-		if asker == 0:
-			ctx.net.broadcast(&"veldtocht:denied", refusal)
-		else:
-			ctx.net.send_to(asker, &"veldtocht:denied", refusal)
-		return
-	_host_count_down(to, leave_seconds if to == HUB else start_seconds, "gate")
-
-
-## What counts down after a win or a loss is nobody's to call off.
-func _host_cancel() -> void:
-	if _to != null and _why == "gate":
-		ctx.net.broadcast(&"veldtocht:countdown", [])
-
-
-func _host_count_down(to: String, seconds: float, why: String) -> void:
-	ctx.net.broadcast(&"veldtocht:countdown", [to, seconds, seconds, why])
-
-
-func _host_depart() -> void:
-	var to := str(_to)
+func _host_depart(to: String) -> void:
 	var there := campaign.chapter(to)
 	var path := campaign.hub if to == HUB else (there.ruleset if there != null else "")
 	if path != "" and ctx.travel(path):
-		_host_carry_on(to)
+		# Only now: the match that ends still packs for the next one, so the run
+		# changes together with what the session remembers.
+		_session()["run"] = _run(_core.set_off(_names.number(to)))
 		set_physics_process(false)
 		return
 	# Never again by itself: whoever wants to go asks once more.
@@ -340,114 +345,81 @@ func _host_depart() -> void:
 	ctx.net.broadcast(&"veldtocht:denied", [to, blocked_line])
 
 
-## The run as it is from here on: it ends on the way to the hub, and begins on
-## the way out of it. The match that ends now still packs for the next one, so
-## `_run` changes together with what the session remembers.
-func _host_carry_on(to: String) -> void:
-	if to == HUB:
-		_run["active"] = false
-	elif not bool(_run.get("active", false)):
-		var first := campaign.index_of(_here.id) if _here != null else campaign.index_of(to)
-		_run = {"active": true, "id": int(_run.get("id", 0)) + 1, "first": maxi(first, 0)}
-	_session()["run"] = _run.duplicate()
-
-
-func _host_tell_run() -> void:
-	ctx.net.broadcast(&"veldtocht:run", [_run, _peil])
-
-
-## The chapter after this one that can be played now, or HUB.
-func _next_chapter() -> String:
-	if not campaign.in_one_go:
-		return HUB
-	for index in range(campaign.index_of(_here.id) + 1, campaign.chapters.size()):
-		var entry := campaign.chapters[index]
-		if entry != null and _state_of(entry.id) in ["open", "won"]:
-			return entry.id
-	return HUB
-
-
-# --- host: watching the gates ----------------------------------------------
-
 func _physics_process(delta: float) -> void:
 	if ctx == null:
 		return
-	if _to != null:
-		_seconds -= delta
-		if ceili(_seconds) != _shown_second:
-			_shown_second = ceili(_seconds)
-			_refresh_signs()
-	if not ctx.net.is_host():
-		return
-	if _to != null and _seconds <= 0.0:
-		_host_depart()
-		return
-	_rest = maxf(_rest - delta, 0.0)
-	_host_watch_balls()
-	_host_watch_kolvers(delta)
+	var shown := _seconds_shown()
+	_core.step(delta)
+	if _seconds_shown() != shown:
+		_refresh_signs()
+	if ctx.net.is_host():
+		_tell_rules()
+		_core.set_gates(_gate_rows())
+		_host_act(_core.watch(delta, _ball_rows(), _kolver_rows()))
 
 
-func _host_watch_balls() -> void:
+func _gate_rows() -> PackedFloat64Array:
+	var rows := PackedFloat64Array()
+	for gate: Node3D in _gates:
+		var inward := gate.global_transform.affine_inverse()
+		var x := inward.basis.x
+		var y := inward.basis.y
+		var z := inward.basis.z
+		var doorway: Vector2 = gate.get(&"doorway")
+		rows.append_array(Kern.row({
+			"chapter": _names.number(str(gate.get(&"chapter"))), "hold_seconds": gate.get(&"hold_seconds"),
+			"width": doorway.x, "height": doorway.y, "doorstep": gate.get(&"doorstep"),
+			"ax": x.x, "ay": x.y, "az": x.z, "bx": y.x, "by": y.y, "bz": y.z, "cx": z.x, "cy": z.y, "cz": z.z,
+			"ox": inward.origin.x, "oy": inward.origin.y, "oz": inward.origin.z,
+		}, _core.gate_names()))
+	return rows
+
+
+func _ball_rows() -> PackedFloat64Array:
+	var rows := PackedFloat64Array()
 	var balls := ctx.service(&"balls")
-	if balls == null or _gates.is_empty() or not balls.has_method(&"ball_ids") or not balls.has_method(&"ball_position"):
-		return
-	var now := {}
+	if balls == null or not balls.has_method(&"ball_ids") or not balls.has_method(&"ball_position"):
+		return rows
 	for id: int in balls.ball_ids():
 		var at: Variant = balls.ball_position(id)
-		if not (at is Vector3) or (balls.has_method(&"is_loose") and balls.is_loose(id)):
-			continue  # a loose one is spray, not somebody asking to leave
-		now[id] = at
-		if not _ball_was.has(id) or _ball_spent.has(id):
-			continue
-		for gate in _gates:
-			if gate.call(&"crossed", _ball_was[id], at):
-				_ball_spent[id] = true
-				_host_gate_used(gate)
-				break
-	_ball_was = now
-	for id: int in _ball_spent.keys():
-		if not now.has(id):
-			_ball_spent.erase(id)
+		if at is Vector3 and not (balls.has_method(&"is_loose") and balls.is_loose(id)):
+			rows.append_array([id, at.x, at.y, at.z])  # a loose one is spray, not somebody asking to leave
+	return rows
 
 
-func _host_watch_kolvers(delta: float) -> void:
+func _kolver_rows() -> PackedFloat64Array:
+	var rows := PackedFloat64Array()
 	var kolvers := ctx.service(&"kolvers")
 	if kolvers == null or not kolvers.has_method(&"position_of"):
-		return
-	var standing := {}
-	for index in _gates.size():
-		for peer_id in ctx.net.ready_peers():
-			var at: Variant = kolvers.position_of(peer_id)
-			if not (at is Vector3) or not _gates[index].call(&"covers", at):
-				continue
-			var key := "%d:%d" % [index, peer_id]
-			var before := float(_stood.get(key, 0.0))
-			var hold := float(_gates[index].get(&"hold_seconds"))
-			standing[key] = before + delta
-			if before < hold and before + delta >= hold:
-				_host_gate_used(_gates[index])
-	_stood = standing
+		return rows
+	for peer_id: int in ctx.net.ready_peers():
+		var at: Variant = kolvers.position_of(peer_id)
+		if at is Vector3:
+			rows.append_array([peer_id, at.x, at.y, at.z])
+	return rows
 
 
 # --- host: progress --------------------------------------------------------
 
 func _host_on_joined(peer_id: int) -> void:
-	ctx.net.send_to(peer_id, &"veldtocht:progress", _won)
-	ctx.net.send_to(peer_id, &"veldtocht:run", [_run, _peil])
-	if _to != null:
-		ctx.net.send_to(peer_id, &"veldtocht:countdown", [_to, _seconds, _total, _why])
+	ctx.net.send_to(peer_id, &"veldtocht:progress", _won(_core.won()))
+	ctx.net.send_to(peer_id, &"veldtocht:run", [_run(_core.run()), _peil()])
+	var going: PackedFloat64Array = _core.countdown()
+	if not going.is_empty():
+		ctx.net.send_to(peer_id, &"veldtocht:countdown", [_names.text(int(going[0])), going[1], going[2], REASONS[int(going[3])]])
 
 
 func _host_write_down() -> void:
-	var best: Dictionary = (_won.get(_here.id, {}) as Dictionary).duplicate()
+	var lives := -1
+	var most := 0
+	var many := ""
 	var waves := ctx.service(&"waves")
 	if waves != null and waves.has_method(&"lives") and waves.has_method(&"lives_max"):
-		if int(waves.lives()) >= int(best.get("lives", 0)):
-			best = {"lives": int(waves.lives()), "max": int(waves.lives_max())}
-			if waves.has_method(&"lives_words"):
-				best["many"] = str(waves.lives_words().get("many", ""))
-	var won := _won.duplicate(true)
-	won[_here.id] = best
+		lives = int(waves.lives())
+		most = int(waves.lives_max())
+		if waves.has_method(&"lives_words"):
+			many = str(waves.lives_words().get("many", ""))
+	var won := _won(_core.record(lives, most, _names.number(many)))
 	_session()["won"] = won
 	_host_save(won)
 	ctx.net.broadcast(&"veldtocht:progress", won)
@@ -458,7 +430,7 @@ func _host_recall() -> void:
 	var mine := _session()
 	if not mine.has("won"):
 		mine["won"] = _host_load()
-	_won = (mine["won"] as Dictionary).duplicate(true)
+	_learn_won(mine["won"])
 
 
 func _host_load() -> Dictionary:
@@ -500,35 +472,31 @@ func _host_warn() -> void:
 	if _session().get("warned", false):
 		return
 	_session()["warned"] = true
-	for id: String in _faults:
-		if _faults[id] != "":
-			push_warning("[veldtocht] chapter '%s' stays shut: %s" % [id, _faults[id]])
+	for entry in campaign.chapters:
+		var fault := campaign.fault_in(_core, _names, entry.id) if entry != null else ""
+		if fault != "":
+			push_warning("[veldtocht] chapter '%s' stays shut: %s" % [entry.id, fault])
 
 
 # --- every peer ------------------------------------------------------------
 
 func _on_progress(_sender: int, payload: Variant) -> void:
-	_won = (payload as Dictionary).duplicate(true)
+	_learn_won(payload)
 	_refresh_signs()
 	ctx.bus.emit(&"campaign.changed", {})
 
 
 func _on_run(_sender: int, payload: Variant) -> void:
-	_run = (payload[0] as Dictionary).duplicate()
-	_peil = str(payload[1])
+	_learn_run(payload[0], str(payload[1]))
 	ctx.bus.emit(&"campaign.changed", {})
 
 
 func _on_countdown(_sender: int, payload: Variant) -> void:
 	var told: Array = payload
-	if told.is_empty():
-		_to = null
-	else:
-		_to = str(told[0])
-		_seconds = told[1]
-		_total = told[2]
-		_why = told[3]
-	_shown_second = ceili(_seconds)
+	var row := PackedFloat64Array()
+	if not told.is_empty():
+		row = [_names.number(str(told[0])), told[1], told[2], REASONS.find(str(told[3]))]
+	_core.receive_countdown(row)
 	_refresh_signs()
 	ctx.bus.emit(&"campaign.countdown", countdown())
 
@@ -539,32 +507,27 @@ func _on_denied(_sender: int, payload: Variant) -> void:
 
 func _on_phase(data: Dictionary) -> void:
 	var over: String = {"gewonnen": "won", "verloren": "lost"}.get(str(data.get("phase", "")), "")
-	if over == _ending or _here == null:
-		return
-	_ending = over
-	if over == "":
+	if not _core.over(REASONS.find(over)):
 		return
 	ctx.bus.emit(&"campaign.story", story())
 	if not ctx.net.is_host():
 		return
 	if over == "won":
 		_host_write_down()
-	if _brings_back and _hub_there:
-		_host_count_down(_next_chapter() if over == "won" else HUB, return_seconds, over)
+	_host_act(_core.go_on())
 
 
 ## The chapter is played again: nobody goes back yet.
 func _on_reset(_data: Dictionary) -> void:
-	_ending = ""
-	if ctx.net.is_host() and _to != null and _why != "gate":
-		ctx.net.broadcast(&"veldtocht:countdown", [])
+	_core.over(0)
+	if ctx.net.is_host():
+		_host_act(_core.reset())
 
 
 func _on_arena_loaded(_data: Dictionary) -> void:
 	_gates = _markers(GATES)
 	_boards = _markers(BOARDS)
-	_ball_was.clear()
-	_stood.clear()
+	_core.open()
 	if ctx.net.is_host():
 		for gate in _gates:
 			var id := str(gate.get(&"chapter"))
@@ -574,14 +537,15 @@ func _on_arena_loaded(_data: Dictionary) -> void:
 
 
 func _refresh_signs() -> void:
+	var going := countdown()
 	for gate in _gates:
 		if not is_instance_valid(gate):
 			continue
 		var id := str(gate.get(&"chapter"))
 		var state := _state_of(id)
 		var line := _line_of(id, state)
-		if _to != null and str(_to) == id:
-			line = countdown_line % maxi(ceili(_seconds), 0)
+		if going.get("to") == id:
+			line = countdown_line % ceili(going["seconds"])
 		gate.call(&"show_sign", _title_of(id), line, StringName(state))
 	for board in _boards:
 		if is_instance_valid(board):
@@ -599,17 +563,49 @@ func _chronicle() -> String:
 # --- helpers ---------------------------------------------------------------
 
 func _state_of(id: String) -> String:
-	if id == HUB:
-		return "open" if _hub_there and not in_hub() else "closed"
-	var entry := campaign.chapter(id)
-	if entry == null or _faults.get(id, "") != "":
-		return "closed"
-	if _won.has(id):
-		return "won"
-	for needed in entry.requires:
-		if not _won.has(needed):
-			return "locked"
-	return "open"
+	return STATES[_core.state_of(_names.known(id))]
+
+
+## What was won, as it goes over the net and in the file: chapter id -> {lives, max,
+## many}, or {} without a result.
+func _won(rows: PackedFloat64Array) -> Dictionary:
+	var won := {}
+	for at in range(0, rows.size(), RESULT_WIDTH):
+		won[_names.text(int(rows[at]))] = {
+			"lives": int(rows[at + 1]), "max": int(rows[at + 2]), "many": _names.text(int(rows[at + 3])),
+		} if rows[at + 1] >= 0.0 else {}
+	return won
+
+
+func _learn_won(won: Dictionary) -> void:
+	var rows := PackedFloat64Array()
+	for id: String in won:
+		var best: Dictionary = won[id]
+		rows.append_array([_names.number(id), best.get("lives", -1), best.get("max", 0), _names.number(str(best.get("many", "")))])
+	_core.receive_won(rows)
+
+
+## The run, as it goes over the net and to the next match. `first`: the place in the
+## story of the chapter it began at.
+func _run(row: PackedFloat64Array) -> Dictionary:
+	return {"active": row[0] != 0.0, "id": int(row[1]), "first": int(row[2])}
+
+
+## The difficulty chosen.
+func _peil() -> String:
+	return _names.text(int(_core.run()[3]))
+
+
+func _learn_run(run_now: Dictionary, peil: String) -> void:
+	_core.receive_run(PackedFloat64Array([
+		bool(run_now.get("active", false)), int(run_now.get("id", 0)), int(run_now.get("first", 0)), _names.number(peil),
+	]))
+
+
+## The whole seconds that the signs show; -1 when nothing counts down.
+func _seconds_shown() -> int:
+	var going: PackedFloat64Array = _core.countdown()
+	return ceili(going[1]) if not going.is_empty() else -1
 
 
 func _line_of(id: String, state: String) -> String:
@@ -620,16 +616,15 @@ func _line_of(id: String, state: String) -> String:
 		return unknown_line
 	match state:
 		"won":
-			var best: Dictionary = _won[id]
+			var best: Dictionary = _won(_core.won())[id]
 			if not best.has("lives"):
 				return won_line_plain
 			var many := str(best.get("many", ""))
 			return won_line % [best["lives"], best["max"], many if many != "" else "levens"]
 		"locked":
 			var titles: PackedStringArray = []
-			for needed in entry.requires:
-				if not _won.has(needed):
-					titles.append(_title_of(needed))
+			for needed: float in _core.waits_for(_names.known(id)):
+				titles.append(_title_of(_names.text(int(needed))))
 			return locked_line % ", ".join(titles)
 		"closed":
 			return closed_line
