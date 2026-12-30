@@ -213,8 +213,8 @@ so that `sample` on a Mac shows where the time goes.
 
 ## The room of the compiler
 
-Slarp compiles the core as one piece, and its tables are full at 500,000 nodes:
-"input too large, a compiler table is full". A macro is copied out at every use,
+Slarp compiles the core as one piece, and its tables are full at 1,500,000 nodes. The
+error then says which macro made the most. A macro is copied out at every use,
 so a long body in `list-of`, `defrow` or `Brug.class` counts for every list, row
 and class. Keep the work in a function and let the macro only call it. What a macro
 works out on the way counts too, and each call copies all of its arguments: let a
