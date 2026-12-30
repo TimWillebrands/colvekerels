@@ -1451,7 +1451,7 @@ After a change in `slarp/`:
 ```sh
 tools/bouw_slarp.slarp --toets   # only the *_test.slarp: a fraction of a second
 tests/alles.slarp golven         # builds the core if it changed, then this test
-tests/alles.slarp                # the same, then every test
+tests/alles.slarp                # the same, then every test that the change can break
 tools/bouw_slarp.slarp           # only the build
 ```
 
@@ -1706,15 +1706,24 @@ screen, leaves the focus and the mouse alone, and lets Godot draw all the same. 
 can go on working while it runs. `clang` builds it the first time.
 
 ```sh
-GODOT=/path/to/godot tests/alles.slarp             # every test, side by side
+GODOT=/path/to/godot tests/alles.slarp             # what a change can break, side by side
+ALLES_OPNIEUW=1 tests/alles.slarp                  # every test
 GODOT=/path/to/godot tests/alles.slarp loop smoke  # only the tests named
 GODOT=/path/to/godot tests/tweemaal.slarp          # twice, and compare the logs
 ```
 
 `tests/alles.slarp` builds the Slarp core if it changed, lets Godot import what is
-new, runs every test and prints a line as each one ends. The suite takes about 25
+new, runs the tests and prints a line as each one ends. All of them take about 25
 seconds on a machine with 20 threads and nothing else to do. The longest tests
 start first. No test waits for the wall clock.
+
+On Linux it leaves out a test when nothing the test looked at has changed since it
+passed, and says how many it left out. A small library (`tests/gelezen.c`, built with
+`cc`) writes down which files of the project a test opens, lists or asks about, and
+`tests/gelezen.slarp` compares those. What it knows is in `.godot/alles_gelezen/`. A
+test that you name always runs. The library does not see what a program in Slarp
+reads, so a test in Slarp that reads files of the project itself is `always` in the
+table of `tests/alles.slarp`, and not `program`.
 
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
   per frame, as fast as the machine computes it. So the game must time

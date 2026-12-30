@@ -44,7 +44,7 @@
     (do (go-to [(Script.folder) "/.."])
         (for [turn 1 3]
           (let [said (str &logs "/" turn ".txt")
-                code (with-env ["ALLES_LOGS" [&logs "/" turn]] (with-output &said (run tests/alles.slarp %@&args))) lines (String.lines &(read-text &said))]
+                code (with-env ["ALLES_OPNIEUW" "1" "ALLES_LOGS" [&logs "/" turn]] (with-output &said (run tests/alles.slarp %@&args))) lines (String.lines &(read-text &said))]
             (do (when (/= code 0) (set! failed true))
                 (say (Maybe.or (Array.last &lines) (str)))
                 (foreach [line &lines] (when (String.starts line "FAIL") (say line)))
