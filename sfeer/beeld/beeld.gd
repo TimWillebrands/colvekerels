@@ -3,16 +3,20 @@ extends Node
 ## itself) and hands out the shadows: of all fires and spirits only the ones
 ## nearest to the camera throw them, and they come up and go down softly.
 ##
+## With the setting Toverlantaarn it adds the lantern (`toverlantaarn/`), which then
+## draws the world and all its shadows itself.
+##
 ## The choice is kept in a file on this machine. `--beeld=laag` (or midden,
-## hoog) after "--" goes before it and is not kept.
+## hoog, lantaarn) after "--" goes before it and is not kept.
 
 const Args = preload("res://core/args.gd")
 
 const FILE := "user://beeld.cfg"
-const NAMES: Array[String] = ["laag", "midden", "hoog"]
+const NAMES: Array[String] = ["laag", "midden", "hoog", "lantaarn"]
 const DEFAULT := "midden"
 const GROUP := &"beeld"
 const Veld = preload("res://bouwdoos/veld.gd")
+const Toverlantaarn = preload("res://sfeer/toverlantaarn/toverlantaarn.gd")
 ## Seconds between two looks at which lights are near.
 const LOOK_EVERY := 0.25
 ## Seconds a shadow takes to come up or go down.
@@ -27,11 +31,15 @@ var environment: Environment
 var sun: DirectionalLight3D
 ## The light from everywhere as the hour wants it.
 var ambient := 1.0
+## The hour's vignette and grain, and whether it wants them. The lantern has its own.
+var lens: CanvasItem
+var lens_on := true
 
 var _stand: Beeldstand
 var _lights: Array[Light3D] = []
 var _throwing: Array[Light3D] = []
 var _wait := 0.0
+var _lantern: Toverlantaarn
 
 
 ## The name of the setting in use.
@@ -89,11 +97,36 @@ func lay() -> void:
 	RenderingServer.environment_set_sdfgi_frames_to_update_light(
 			RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_16_FRAMES if coarse else RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_4_FRAMES)
 	get_viewport().msaa_3d = _stand.edge_smoothing as Viewport.MSAA
+	_light_lantern(_stand.lantern and Toverlantaarn.can())
+	if lens != null:
+		lens.visible = lens_on and not by_lantern()
 	_scale()
 	_wait = 0.0
 
 
+func _light_lantern(on: bool) -> void:
+	if on == (_lantern != null):
+		return
+	if on:
+		_lantern = Toverlantaarn.new()
+		_lantern.name = "Toverlantaarn"
+		add_child(_lantern)
+	else:
+		_lantern.queue_free()
+		_lantern = null
+
+
+## Whether the lantern draws the world.
+func by_lantern() -> bool:
+	return _lantern != null
+
+
 func _scale() -> void:
+	if _lantern != null:
+		_lantern.sharpness = _stand.sharpness
+		_lantern.most_lines = _stand.most_lines
+		_lantern.most_time = _stand.most_time
+		_lantern.least_lines = _stand.least_lines
 	var view := get_viewport()
 	var lines := maxf(view.get_visible_rect().size.y, 1.0)
 	if view is Window:
@@ -110,6 +143,11 @@ func _meet(node: Node) -> void:
 			light.shadow_enabled = false
 			light.shadow_opacity = 0.0
 			light.shadow_caster_mask &= ~Veld.GROUND_LAYER
+
+
+## Whether this light throws shadows when its turn comes.
+func throws(light: Light3D) -> bool:
+	return _lights.has(light)
 
 
 func _forget(light: Light3D) -> void:
@@ -151,4 +189,4 @@ func _hand_out() -> void:
 	_throwing.assign(near.slice(0, _stand.shadows))
 	for i in near.size():
 		if &"may_sway" in near[i]:
-			near[i].may_sway = i < _stand.moving_shadows
+			near[i].may_sway = i < _stand.moving_shadows or _lantern != null

@@ -1,0 +1,25 @@
+#version 460
+// Goes through the cache of light: forgets the patches that nobody asked for lately,
+// and lists those that kaats.comp has to light again. A patch that has been lit many
+// times has its turn once in four frames.
+#include "licht.glsl"
+layout(local_size_x = 64) in;
+
+void main() {
+	uint slot = gl_GlobalInvocationID.x;
+	Keys keys = Keys(F.cache_keys);
+	if (keys.at[slot] == 0u) {
+		return;
+	}
+	uint age = F.number - Keys(F.cache_used).at[slot];
+	if (age > 120u) {
+		keys.at[slot] = 0u;
+		return;
+	}
+	if (age <= 8u && (Lights(F.cache_light).at[slot].w < 24.0 || ((slot + F.number) & 3u) == 0u)) {
+		Todo todo = Todo(F.cache_list);
+		uint n = atomicAdd(todo.count, 1u);
+		Keys(F.cache_todo).at[n] = slot;
+		atomicMax(todo.x, n / 64u + 1u);
+	}
+}

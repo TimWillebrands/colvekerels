@@ -1,0 +1,18 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; End-to-end smoke test: a headless host, a client that strikes a ball and
+; blast-jumps, and a client that joins late. Passes when all three agree.
+; It plays on tests/smoke_baan.tscn, a frozen copy of the first test course,
+; so that the real levels can change freely.
+;
+;   GODOT=/path/to/godot tests/smoke.slarp
+(include "std.slarp")
+(include "net.slarp")
+
+(defn main [argc argv]
+  (let [net (Net.begin argc argv) with (str "--with=smoke:res://tests/smoke_module.gd")]
+    (Net.test &net
+      &[(host "striker@120,late@striker" --ruleset=speelgoed --level=res://tests/smoke_baan.tscn &with --smoke-reports=2 --quit-after=110)
+        (join "striker" &with --smoke=striker --quit-after=90)
+        (join "late" &with --smoke=late --quit-after=15)]
+      "^\\[smoke\\]|^SMOKE")))

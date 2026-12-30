@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## Host, client and a later joiner agree on who wears which hat and which
-## face, and each sees the others' dolls wear them. Run by tests/hoeden_net.sh,
+## face, and each sees the others' dolls wear them. Run by tests/hoeden_net.slarp,
 ## with the ambachten, aanwas and hoeden modules.
 ##
 ## Host:   --hoeden-net=host    wears the first hat, picks a class, grows to level 2

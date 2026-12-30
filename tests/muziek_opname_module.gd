@@ -48,6 +48,10 @@ var _events: Array = []
 var _step_bars := 0
 
 
+func _module_setup() -> void:
+	ctx.service(&"music").set(&"recorded", true)
+
+
 func _module_start() -> void:
 	_music = ctx.service(&"music")
 	var path := str(ctx.args.get("muziek-opname", ""))

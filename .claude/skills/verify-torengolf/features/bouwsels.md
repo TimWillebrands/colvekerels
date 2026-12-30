@@ -160,7 +160,7 @@ time, and climb a ladder hung from an edge.
   far edge over the brook and click again.
 - Look at a piece (outside build mode) and press `X`.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
 Riding and launching: `scenarios/tokkelen_en_springen.txt`, which runs with `--bouwsels-unlocked`
 from its `# args:` line (the guild unlocks the zipline and the launcher only after a wave; the flag
@@ -387,7 +387,7 @@ A row and a stack on the square (`vlonders_bouwen.txt`):
 - Only the sockets where a deck may stand light up, but an aim within `snap_radius` (1.5 m) of
   any free socket (a tower's side, a house's door) takes that socket, even where the deck is
   blocked there and the grid cell beside it was free: the ghost turns red. Aim further away.
-- Run one drive.sh at a time: two Xvfb runs side by side ended one run early ("NO GRAB").
+- Run one drive.slarp at a time: two Xvfb runs side by side ended one run early ("NO GRAB").
 - Without a "progress" service that has `unlocked(id)` every piece is unlocked. With the guild's
   unlocks in, Tokkelbaan and Springplank show a lock on the build wheel until bought.
 - Coin amounts follow the scenes (`cost` on each piece, `refund` on the module). Compare with

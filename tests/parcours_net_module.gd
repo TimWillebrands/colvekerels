@@ -1,5 +1,5 @@
 extends "res://core/module.gd"
-## The race with three peers. Run by tests/parcours_net.sh.
+## The race with three peers. Run by tests/parcours_net.slarp.
 ##
 ## Host:   --parcours-net=host    has a best time of 99 s from before. Watches
 ##                                the client's run, then compares what client

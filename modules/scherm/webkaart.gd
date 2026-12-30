@@ -86,6 +86,11 @@ var _moved := false  # the player panned or zoomed since the last fit
 var _pointed := ""
 ## Where names stand in this drawing.
 var _names: Array[Rect2] = []
+## The view as it was last drawn.
+var _drawn_view: Array = []
+## The halos breathe, so they are drawn anew for every picture. The rest is
+## much work (every name is laid out) and is drawn only when it changes.
+var _halos := Control.new()
 
 @onready var _tip: PanelContainer = %Uitleg
 @onready var _tip_name: Label = %Naam
@@ -95,6 +100,10 @@ var _names: Array[Rect2] = []
 
 func _ready() -> void:
 	_tip.visible = false
+	_halos.show_behind_parent = true
+	_halos.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_halos.draw.connect(_draw_halos)
+	add_child(_halos, false, Node.INTERNAL_MODE_FRONT)
 	# Until the player moves the map, it keeps fitting its size.
 	resized.connect(func() -> void:
 		if not _moved:
@@ -105,8 +114,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_clock += delta
-	queue_redraw()
+	_halos.queue_redraw()
+	var view := [size, _zoom, _pan, _hovered, _focused]
+	if view != _drawn_view:
+		_drawn_view = view
+		queue_redraw()
 
 
 ## Replaces what is shown. Keeps the view, the hover and the focus.
@@ -188,9 +203,8 @@ func _draw() -> void:
 		var width := heading.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, heading_size).x
 		draw_string(heading, _to_screen(entry[0]) + Vector2(-width * 0.5, 0.0), words, HORIZONTAL_ALIGNMENT_LEFT, -1,
 				heading_size, Color(ink, 0.8))
-	var pulse := 0.5 + 0.5 * sin(_clock * 4.0)
 	for node in _nodes:
-		_draw_node(node, pulse, heading)
+		_draw_node(node, heading)
 	# The names, the most telling first; one that finds no room stays out
 	# until the player zooms in or points at its node.
 	_names.clear()
@@ -245,7 +259,16 @@ func _draw_choices(font: Font) -> void:
 					or_size, Color(ink, 0.7))
 
 
-func _draw_node(node: Dictionary, pulse: float, heading: Font) -> void:
+## A soft halo that breathes round every node that can be taken now.
+func _draw_halos() -> void:
+	var pulse := 0.5 + 0.5 * sin(_clock * 4.0)
+	for node in _nodes:
+		if str(node.get("state", "")) == "open":
+			_halos.draw_circle(_to_screen(node.get("pos", Vector2.ZERO)), _radius(node) + (5.0 + 4.0 * pulse) * _scale(),
+					Color(open_ring, 0.18 + 0.2 * pulse))
+
+
+func _draw_node(node: Dictionary, heading: Font) -> void:
 	var id := str(node.get("id", ""))
 	var at := _to_screen(node.get("pos", Vector2.ZERO))
 	var radius := _radius(node)
@@ -253,9 +276,6 @@ func _draw_node(node: Dictionary, pulse: float, heading: Font) -> void:
 	var kind := str(node.get("size", "klein"))
 	var tint: Color = node.get("tint", ink)
 	var lit := id == _hovered or id == _focused
-	if state == "open":
-		# A soft halo that breathes: this one can be taken now.
-		draw_circle(at, radius + (5.0 + 4.0 * pulse) * _scale(), Color(open_ring, 0.18 + 0.2 * pulse))
 	var fill := closed_fill
 	var edge := closed_ink
 	var edge_width := 2.0

@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## The bench that picked the glijbaan's shape: surf ramp shapes as plain
-## collision, chained n times, one body per piece. Not in tests/alles.sh; run
+## collision, chained n times, one body per piece. Not in tests/alles.slarp; run
 ## it by hand to compare a new shape:
 ##   godot --headless --fixed-fps 60 --path . -- --solo --ruleset=speelgoed \
 ##     --with=surf:res://tests/surf_vormen_module.gd --surf-vorm=B5 --surf-n=3 --surf-in=deck --surf-beleid=veer

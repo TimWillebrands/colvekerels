@@ -71,6 +71,45 @@ var _apply_queued := false
 		sun_softness = value
 		_apply()
 
+@export_group("Weather")
+## The one wind of the hour. It bends the plants, carries the sand and drives
+## the shade of the clouds. Where it blows to, in degrees: 0 is +Z, 90 is +X.
+## (The weather shows only when the lantern draws, see docs/maken.md.)
+@export_range(-180.0, 180.0, 1.0) var wind_direction := 90.0:
+	set(value):
+		wind_direction = value
+		_apply()
+## How fast it blows, in metres per second. 0 is a dead calm.
+@export_range(0.0, 20.0, 0.1) var wind := 2.5:
+	set(value):
+		wind = value
+		_apply()
+## How much of the wind comes in gusts, that you see roll over the grass.
+@export_range(0.0, 1.0, 0.01) var gusts := 0.6:
+	set(value):
+		gusts = value
+		_apply()
+## How much of the sun a cloud takes away from the land under it. How much of
+## the land lies in shade follows from the sky's `cloud_cover`.
+@export_range(0.0, 1.0, 0.01) var cloud_shade := 0.0:
+	set(value):
+		cloud_shade = value
+		_apply()
+## About how many metres such a patch of shade is across.
+@export_range(5.0, 500.0, 1.0) var cloud_size := 70.0:
+	set(value):
+		cloud_size = value
+		_apply()
+## Sand that blows: over the ground in ribbons, and off the crests as a plume.
+@export_range(0.0, 1.0, 0.01) var sand := 0.0:
+	set(value):
+		sand = value
+		_apply()
+@export_color_no_alpha var sand_colour := Color("e6cb96"):
+	set(value):
+		sand_colour = value
+		_apply()
+
 @export_group("Mist")
 ## The haze in the distance: its colour, how much it hides, and the metres
 ## between which it comes up. The sky takes this colour for the bank of haze
@@ -249,6 +288,8 @@ func _ready() -> void:
 		_beeld.environment = _environment()
 		_beeld.sun = _basis.get_node("Zon") as DirectionalLight3D
 		_beeld.ambient = ambient
+		_beeld.lens = _basis.get_node("Lens") as CanvasItem
+		_beeld.lens_on = lens
 		add_child(_beeld)
 	_lay_values()
 
@@ -271,6 +312,7 @@ func _lay_values() -> void:
 	_lay_motes()
 	if _beeld != null:
 		_beeld.ambient = ambient
+		_beeld.lens_on = lens
 		_beeld.lay()
 
 

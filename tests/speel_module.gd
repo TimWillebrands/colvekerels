@@ -405,11 +405,11 @@ func _fight() -> void:
 	var info: Dictionary = mobs.info(_kind_of(mobs, target))
 	var ahead: float = float(info.get("speed", 2.6)) * seconds
 	at += pad.forward_at(mobs.progress_of(target)) * ahead
-	var aimed_well := randf() < _skill
+	var aimed_well: bool = ctx.chance.randf() < _skill
 	var offset := at - here
 	var flat := Vector2(offset.x, offset.z).length()
-	_brain.yaw = atan2(-offset.x, -offset.z) + (0.0 if aimed_well else randf_range(-0.12, 0.12))
-	_brain.pitch = 0.0 if aimed_well else randf_range(-0.05, 0.1)
+	_brain.yaw = atan2(-offset.x, -offset.z) + (0.0 if aimed_well else ctx.chance.randf_range(-0.12, 0.12))
+	_brain.pitch = 0.0 if aimed_well else ctx.chance.randf_range(-0.05, 0.1)
 	var power := 1.0
 	if kind == "drijf":
 		# The drive leaves 5.5 degrees above where it looks, from 0.3 m up.

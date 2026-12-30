@@ -1,0 +1,35 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Puts Valve's Steam library where addons/godotsteam looks for it. Valve lets us
+; ship it with the game, but says nothing about a public repository, so git
+; ignores it. Run this once after a clone; tools/maak_installer.slarp does it too.
+;
+;   tools/haal_steam.slarp
+;
+; It takes the three files from the GodotSteam release that the other libraries
+; in addons/godotsteam/bin come from, and checks that release's SHA-256. When
+; the files are there it downloads nothing. Needs curl and unzip.
+(include "std.slarp")
+(include "script.slarp")
+(include "crypto/sha.slarp")
+
+(defn source [] "https://codeberg.org/godotsteam/godotsteam/releases/download/v4.24-gde/godotsteam-4.24-gdextension-plugin-4.4.zip")
+(defn sum [] "d4358888959a03f4df0c71aafbcdca8f34b8cb9d4522aa5c8454f0e9e3debbf7")
+; Where it is in the release, and the folder here.
+(defn libraries [] [["linux64/libsteam_api.so" "linux"] ["osx/libsteam_api.dylib" "macos"] ["win64/steam_api64.dll" "windows"]])
+
+(defn place [file] (str (Array.nth file 1) "/" (Path.name &(str (Array.nth file 0)))))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv)]
+    (do (go-to [(Script.folder) "/../addons/godotsteam/bin"])
+        (if (Array.all &(libraries) (fn [file] (> (size-of &(place file)) 0))) (say "haal_steam: already there")
+          (let [work (temp-folder) zip (str &work "/steam.zip")]
+            (do (when (/= (run curl -fL --retry 3 -sS -o &zip (source)) 0) (die "cannot download " (source)))
+                (unless (String.is &(Bits.hex &(Sha.of &(read-text &zip))) (sum)) (die "the download does not have the expected SHA-256"))
+                (foreach [file &(libraries)]
+                  (do (must unzip -qjo &zip ["addons/godotsteam/" (Array.nth file 0)] -d [&work "/uit"])
+                      (make-folder (Array.nth file 1))
+                      (move [&work "/uit/" (Path.name &(str (Array.nth file 0)))] &(place file))))
+                (say "haal_steam: done"))))
+        0)))

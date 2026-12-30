@@ -1,0 +1,223 @@
+; The graphics card: memory, pictures, programs, the trees that rays go through, and the
+; commands of a frame. This file has what is the same for every card. Below, each call
+; goes to the half that drives the one that is open: vulkan.slarp on Linux and Windows,
+; metaal.slarp on a Mac. Nothing else knows Vulkan or Metal.
+;
+; It is small because it decides much, once:
+;   - Every program is a compute shader, and all get the same things. A shader gets the
+;     address of the frame's block and seven numbers, and finds the rest from there.
+;   - Buffers are addresses. Pictures have a number, and that is their place in the
+;     one table that every shader sees, to read (binding 0) and to write (binding 1).
+;   - `barrier!` waits for everything. A card of today loses next to nothing by it, and
+;     nobody has to say who uses what.
+;   - The card must trace rays in hardware. `open!` says no otherwise, with `why`.
+;
+; There is one card for the process, so it is kept in globals. Everything happens on
+; the thread that calls.
+(include "../basis.slarp")
+(include "blokken.slarp")
+
+(defmodule Gpu
+  (use Basis)
+  (private reason pictures-at spare-at)
+  (register strstr (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
+  (register memcpy (Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)))
+  (register memcmp (Fn [(Ptr Byte) (Ptr Byte) Int] Int32))
+
+  (def metal? false)                    ; which half drives the card
+  (def reason 0)
+  (sig why (Fn [] (Ptr Byte)))
+  (defn why [] (if (= reason 0) "" (Pointer.at Byte reason)))     ; what went wrong, in words
+  (sig say! (Fn [(Ptr Byte)] Bool))
+  (defn say! [text] (do (set! reason (Pointer.address text)) false))
+
+  (defmacro raw [xs] `(Pointer.address (Array.unsafe-raw &%xs)))
+  (sig address (Fn [(Ptr Byte)] Int))
+  (defn address [p] (Pointer.address p))
+  ; The 32 bits at an address.
+  (sig number (Fn [Int] Int))
+  (defn number [at] (cast Int (Pointer.get (Pointer.at UInt32 at) 0)))
+
+  ; --- memory and pictures ---------------------------------------------------
+
+  ; `here` is where the processor writes in it, 0 for memory on the card alone;
+  ; `address` is what a shader calls it.
+  (deftype Buffer [handle Int memory Int address Int here Int size Int])
+  (defn nothing [] (Buffer.init 0 0 0 0 0))
+  (def ON-CARD 1) (def TO-CARD 14) (def FROM-CARD 10)
+
+  ; Its number is its place in the list, and in the table of the shaders. A format is a
+  ; FORMAT of vk.slarp, for Metal too.
+  (deftype Picture [handle Int memory Int view Int width Int height Int depth Int mips Int format Int size Int])
+  (list-of Pictures Picture)
+  (list-of Empty Int)
+  (def ROOM 4096)                       ; in the table
+  (def PAINT 0) (def DRAWN 1) (def SHARED 2)    ; only read by shaders; written by them; also seen by another device
+  (def pictures-at 0) (def spare-at 0)
+  (sig pictures (Fn [] (Ptr Pictures.List)))
+  (defn pictures [] (Pointer.at Pictures.List pictures-at))
+  (sig spare (Fn [] (Ptr Empty.List)))
+  (defn spare [] (Pointer.at Empty.List spare-at))       ; numbers that are free again
+  ; Gives a picture a number, and takes it back.
+  (sig numbered! (Fn [Picture] Int))
+  (defn numbered! [p]
+    (let [free (- (Empty.length (spare)) 1) n (if (>= free 0) (Empty.at (spare) free) (Pictures.length (pictures)))]
+      (do (assert (< n ROOM) "toverlantaarn: too many pictures")
+          (if (>= free 0) (do (Pictures.put! (pictures) n p) (Empty.resize! (spare) free)) (Pictures.push! (pictures) p))
+          n)))
+  (sig unnumbered! (Fn [Int] Unit))
+  (defn unnumbered! [n] (do (Pictures.put! (pictures) n (Picture.init 0 0 0 0 0 0 0 0 0)) (Empty.push! (spare) n)))
+
+  ; A picture on another device of this process, as Godot's: the image there and its memory.
+  (deftype Guest [image Int memory Int])
+  ; How the card hands a picture over; 0 when it cannot. Which number it is is up to the half.
+  (def shares 0)
+
+  ; --- programs --------------------------------------------------------------
+
+  ; The shaders, as tools/bouw_glas.slarp packs them: how many there are, then for each
+  ; 32 bytes of name, where it is and how long; 48 bytes together.
+  (def glass 0)
+  (sig glass! (Fn [(Ptr Byte) Int] Bool))
+  (defn glass! [bytes count]
+    (if (< count 16)
+      (say! "there are no shaders; run tools/bouw_glas.slarp")
+      (let [kept (buffer Byte count)] (do (memcpy kept bytes count) (set! glass (Pointer.address kept)) true))))
+  ; The address of what has this name in the pack, and its size.
+  (sig glass-row (Fn [(Ptr Byte)] Int))
+  (defn glass-row [name]
+    (let [count (Pointer.get (Pointer.at Int glass) 0) i 0 at (+ glass 16)]
+      (do (while (and (< i count) (or (/= (cstr-length (Pointer.at Byte at)) (cstr-length name)) (Pointer.null? (strstr (Pointer.at Byte at) name))))
+            (do (set! i (+ i 1)) (set! at (+ at 48))))
+          (assert (< i count) "toverlantaarn: a shader is missing; run tools/bouw_glas.slarp")
+          at)))
+  (sig glass-data (Fn [(Ptr Byte)] Int))
+  (defn glass-data [name] (+ glass (Pointer.get (Pointer.at Int (glass-row name)) 4)))
+  (sig glass-size (Fn [(Ptr Byte)] Int))
+  (defn glass-size [name] (Pointer.get (Pointer.at Int (glass-row name)) 5))
+
+  ; What a program is told about itself: the address of the frame, then seven numbers.
+  ; `told-room` lays that down at an address as the shader has it.
+  (deftype Told [frame Int a Int b Int c Int d Int e Int f Int g Int])
+  (def PUSH 64)
+  (sig told-room! (Fn [Int (Ref Told)] Unit))
+  (defn told-room! [room told]
+    (let [rest (Pointer.at Int32 (+ room 8))]
+      (do (Pointer.set! (Pointer.at Int room) 0 @(Told.frame told))
+          (Pointer.set! rest 0 (cast Int32 @(Told.a told))) (Pointer.set! rest 1 (cast Int32 @(Told.b told)))
+          (Pointer.set! rest 2 (cast Int32 @(Told.c told))) (Pointer.set! rest 3 (cast Int32 @(Told.d told)))
+          (Pointer.set! rest 4 (cast Int32 @(Told.e told))) (Pointer.set! rest 5 (cast Int32 @(Told.f told)))
+          (Pointer.set! rest 6 (cast Int32 @(Told.g told))))))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  ; Two frames are under way at most: one is drawn while the next is written.
+  (def SLOTS 2) (def RING 33554432) (def MARKS 64)
+  (def slot 0) (def frames 0)
+  (def ring 0) (def ring-address 0) (def ring-used 0)    ; memory that both sides see, for this frame alone
+  (def recorded 0)                      ; how many marks this frame has
+  (def marks (static Int 128))          ; the names of the marks, for each slot
+  (def spent (static Float64 64))       ; milliseconds up to each mark, of the frame that came back last
+  (def spent-names (static Int 64)) (def spent-count 0)
+  ; Whether somebody wants to know that. Vulkan writes the clock down anyway. A Mac does it
+  ; only between passes that wait for each other, so without this it tells the whole alone.
+  (def precise false)
+
+  ; Room in the ring for this frame: where it begins in it, a multiple of 16.
+  (sig take! (Fn [Int] Int))
+  (defn take! [size]
+    (let [at ring-used]
+      (do (set! ring-used (* 16 (/ (+ (+ at size) 15) 16)))
+          (assert (<= ring-used RING) "toverlantaarn: a frame brings too much at once")
+          at)))
+
+  ; --- what rays go through --------------------------------------------------
+
+  ; A part of a mesh: addresses of its corners' places and of its triangles, and whether
+  ; a ray has to look for holes in it.
+  (deftype Shape [places Int corners Int indices Int triangles Int holed Bool])
+  (list-of Shapes Shape)
+  ; The tree of boxes that the card finds the triangles of a mesh with: `structure` is for
+  ; `drop-tree!`, `address` is what a Mark says to stand for the mesh.
+  (deftype Tree [structure Int address Int]))
+
+; --- either half -------------------------------------------------------------
+
+(include "vulkan.slarp")
+(include "metaal.slarp")
+
+(defmodule Gpu
+  (use Basis)
+  (private each-card open?)
+
+  ; (each-card free! (Fn [Buffer] Unit) [b]) makes the function that hands its call on.
+  (defmacro each-card [name type takes]
+    `(do (sig %name %type)
+         (defn %name %takes
+           (if metal? (%(Symbol.concat 'Metal. name) %@takes) (%(Symbol.concat 'Vulkan. name) %@takes)))))
+
+  ; Whether there is a card to draw with; `why` says what is missing. `wanted` is
+  ; the name of the card to take, or "" for the best.
+  (def open? false)
+  (sig open! (Fn [(Ptr Byte)] Bool))
+  (defn open! [wanted]
+    (do (unless open?
+          (do (when (= pictures-at 0)
+                (do (set! pictures-at (Pointer.address (Pictures.make 256))) (set! spare-at (Pointer.address (Empty.make 16)))))
+              (set! metal? (Metal.here?))
+              (set! open? (if metal? (Metal.open!) (Vulkan.open! wanted)))))
+        open?))
+
+  (each-card buffer! (Fn [Int Int] Buffer) [size place])
+  (each-card free! (Fn [Buffer] Unit) [b])
+  ; Writes in a buffer, outside a frame; what `once!` had is done by then.
+  (each-card load! (Fn [(Ref Buffer) Int (Ptr Byte) Int] Unit) [to at bytes size])
+  ; Fills a buffer with zeroes, outside a frame.
+  (each-card blank! (Fn [(Ref Buffer)] Unit) [b])
+
+  (each-card picture! (Fn [Int Int Int Int Int Int] Int) [width height depth mips format use])
+  ; Nothing on the card may still use it: call `idle!` first.
+  (each-card drop-picture! (Fn [Int] Unit) [n])
+  ; Fills a picture, and makes its smaller sizes.
+  (each-card load-picture! (Fn [Int (Ptr Byte) Int] Unit) [n bytes size])
+  ; The pixels of a picture with 4 bytes for each, as the last frame left it.
+  (each-card read-picture (Fn [Int (Ptr Bytes.List)] Unit) [n out])
+  ; The same picture for another device of this process, as Godot's. `there` is that device,
+  ; on the same card, and `line` its queue. Gives two times 0 when it cannot take it.
+  (each-card lend! (Fn [Int Int Int] Guest) [n there line])
+  ; Nobody there may ask for it any more. What was asked before is waited for.
+  (each-card give-back! (Fn [Guest Int] Unit) [g there])
+  ; Waits until who borrowed the picture may look at it.
+  (each-card ready! (Fn [] Unit) [])
+
+  (each-card program! (Fn [(Ptr Byte)] Int) [name])
+
+  ; Commands outside a frame: (once!) gives where they go, `settle!` sends them and waits.
+  (each-card once! (Fn [] Int) [])
+  (each-card settle! (Fn [] Unit) [])
+  (each-card idle! (Fn [] Unit) [])
+  ; Waits until the oldest frame is done, reads its clock, and begins the next one.
+  (each-card begin! (Fn [] Int) [])
+  (each-card end! (Fn [] Unit) [])
+  ; Waits for the frame that `end!` sent.
+  (each-card finish! (Fn [] Unit) [])
+  (each-card barrier! (Fn [Int] Unit) [c])
+  ; The time up to here gets this name.
+  (each-card mark! (Fn [Int (Ptr Byte)] Unit) [c name])
+  ; Copies `size` bytes that lie at `at` in the ring to a buffer.
+  (each-card copy! (Fn [Int Int (Ref Buffer) Int Int] Unit) [c at to there size])
+  ; Runs a program over x by y by z groups, or as many as the three numbers in a buffer say.
+  (each-card run! (Fn [Int Int (Ref Told) Int Int Int] Unit) [c program told x y z])
+  (each-card run-counted! (Fn [Int Int (Ref Told) (Ref Buffer) Int] Unit) [c program told counts at])
+
+  ; What a tree for these shapes takes in a buffer, and making it there. When that comes
+  ; back it can be used.
+  (each-card tree-room (Fn [(Ptr Shapes.List)] Int) [shapes])
+  (each-card tree! (Fn [(Ptr Shapes.List) (Ref Buffer) Int] Tree) [shapes in at])
+  (each-card drop-tree! (Fn [Int] Unit) [structure])
+  ; What `count` things take in the buffer where wind.comp puts how they stand, for the
+  ; card to read: rows of Mark for Vulkan, of Stand for Metal. `no-marks!` comes before that pass.
+  (each-card marks-room (Fn [Int] Int) [count])
+  (each-card no-marks! (Fn [Int (Ref Buffer)] Unit) [c standing])
+  ; Builds the world anew from what is in that buffer: the one structure that rays go through.
+  (each-card world! (Fn [Int (Ref Buffer) Int] Unit) [c standing count]))

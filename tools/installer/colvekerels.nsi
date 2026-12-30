@@ -1,4 +1,4 @@
-﻿; The setup program of Colvekerels, for tools/maak_installer.sh, which passes:
+﻿; The setup program of Colvekerels, for tools/maak_installer.slarp, which passes:
 ;   VERSIE       1.2.3, from project.godot
 ;   SPEL         folder with the exported game and its licences
 ;   LIJST        folder with bestanden.nsh: a Delete or RMDir for every file of SPEL

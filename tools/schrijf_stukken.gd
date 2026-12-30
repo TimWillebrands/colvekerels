@@ -24,7 +24,7 @@ const RUST := Partij.As.RUST
 const EB := Partij.Tij.EB
 const VLOED := Partij.Tij.VLOED
 ## The drums that have a pitch, and the note their sample sounds at (see the
-## table in tools/maak_klanken.py). A part or stinger that strikes one gets
+## table in tools/maak_klanken.slarp). A part or stinger that strikes one gets
 ## that note and follows the key of its act, so the drum is in tune there.
 const DRUM_NOTE := {"stamp": 28, "stamp_hard": 28, "dreun": 28, "zuiger": 40, "ketel": 52, "klap": 52, "bastrom": 38}
 

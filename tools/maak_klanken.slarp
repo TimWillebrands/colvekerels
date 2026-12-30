@@ -1,0 +1,1017 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Makes the instrument samples of the adaptive music: modules/muziek/klanken/monsters.
+;
+;   tools/maak_klanken.slarp                   make everything
+;   tools/maak_klanken.slarp --check           make, unpack and measure every sample, exit 1 on a failure
+;   tools/maak_klanken.slarp --pers            make no .wav, press those in build/klanken again
+;   tools/maak_klanken.slarp --pers --zoek     and look again how finely each has to be pressed (needs ffmpeg)
+;   tools/maak_klanken.slarp strijkers stamp   only these instruments
+;   tools/maak_klanken.slarp synthese          only the ones that need no soundfont
+;   tools/maak_klanken.slarp --proef           break the samples on purpose, in a temporary
+;                                              folder, and see that the checks catch it
+;   --soundfont PATH    default $SOUNDFONT, else /usr/share/soundfonts/FluidR3_GM.sf2
+;
+; This script is the source of the samples. It works in two steps. The masters are
+; .wav files in build/klanken, outside the game. Then tools/pers.slarp presses those of
+; one instrument into one bank, monsters/ID.klk, which the game unpacks itself
+; (slarp/pers/). Without the soundfont the masters cannot be made again, but they
+; can be fetched and pressed: git archive 8efbaad modules/muziek/klanken/monsters
+; has them all.
+;
+; The table `instruments` is what a person edits. Most
+; of the instruments are notes of FluidR3_GM played by the `fluidsynth` program,
+; cut and looped here; the rest is synthesised from nothing but numbers, each
+; seeded from its name, so running the script again gives the same bytes. Three
+; things can happen to a note of the soundfont on its way: a lute gets two
+; strings for one (`course`), a lead guitar its vibrato, and the heavy guitars
+; are whole chords played through an amplifier that is written out below
+; (`chord`), because a chord only growls when its notes distort together.
+;
+; Two kinds of sample, because the engine plays them in two ways:
+;
+; lus     The engine loops the whole sample, from its end straight to its
+;         beginning. Only steady tone, no attack, every one at -20 dBFS RMS.
+; slag    Played once from the first sample: the attack and the decay of the
+;         instrument itself, peak at -3 dBFS.
+(include "pers.slarp")
+(include "script.slarp")
+(include "json.slarp")
+(include "random.slarp")
+
+(defmodule Klanken
+  (use Maths) (use Sound)
+  (defn monsters [] "modules/muziek/klanken/monsters")
+  (defn masters [] "build/klanken")
+  (defn unpacked [] "build/klanken/uitgepakt")
+  (defn soundfont-path [] "/usr/share/soundfonts/FluidR3_GM.sf2")
+  (def SR 44100.0)
+  ; Everything that distorts runs at four times the rate, so what the distortion
+  ; adds above hearing is filtered out instead of folding back down.
+  (def OVER 4)
+  (def FAST 176400.0)
+  (def LUS-RMS-DB -20.0)
+  (def SLAG-PEAK-DB -3.0)
+  (def BAR 2.2857142857142856)                                          ; four beats, 105 to the minute
+
+  ; What --check accepts.
+  (def MAX-SEAM 1.5)
+  (def MAX-SILENCE-MS 2.0)
+  (def ONSET-DB -46.0)                                                  ; relative to the peak: below this counts as silence
+  (def MAX-MEGABYTES 1.0)
+  (def MAX-RATE-OFF 0.02)                                               ; a loop may be pressed a little longer or shorter, at a rate that makes up for it
+
+  ; --- the instruments -----------------------------------------------------------
+
+  (def LUS 1)
+  (def SLAG 0)
+  (def SYNTHESE -1)
+  ; How to measure the tuning: by the first six harmonics; by the partial at the note itself, for bars and drums; or not.
+  (def KAM 1)
+  (def DEELTOON 2)
+  (def UNPITCHED 0)
+
+  (deftype Instrument
+    [id (Array Byte)
+     source Int           ; a GM program number (0-based), or SYNTHESE: the function of that name below; with `keys`, the number of the drum kit
+     kind Int
+     roots (Array Int)    ; MIDI notes
+     hz Int
+     shortest Float64     ; lus: shortest and longest loop, in seconds; slag: 0 and the longest
+     longest Float64
+     pitch Int
+     channel Int          ; which side of the stereo recording; mixing the sides cancels tone
+     settled Float64      ; slag: seconds after its start from which the pitch is measured; a drum falls to its note first
+     says (Array Byte)    ; the General MIDI name
+     keys (Array Int)     ; a drum kit: the General MIDI drum key struck for each root
+     course Float64       ; cents between the two strings of a course, as a lute has; 0 is one string
+     vibrato Float64      ; cents either way, from a third of a second into the note
+     tone (Array Float64) ; Hz, dB, Hz, dB ...: bands lifted or cut after playing
+     chord (Array Int)    ; played through the guitar amplifier: semitones over the note that sound with it. (0 7 12) is a power chord
+     drive Float64        ; how hard the valves are driven
+     scoop Float64        ; dB taken out of the middle afterwards
+     take Int             ; the soundfont plays this many semitones lower and is tuned up: a second take of the same notes, for the other ear
+     period Int           ; semitones from a root to the note its wave repeats at: a fifth over the root makes that an octave lower, and
+                          ; there the tuning is measured
+     cents Float64])      ; how far from its note --check lets it measure
+
+  (defmacro instrument [id source kind roots hz shortest longest :rest more]
+    `(Instrument.init (str %id) %source %kind %roots %hz %shortest %longest %(value-named 'pitch more 'KAM) %(value-named 'channel more 0) %(value-named 'settled more 0.03)
+       (str %(value-named 'says more "")) (the (Array Int) %(value-named 'keys more [])) %(value-named 'course more 0.0) %(value-named 'vibrato more 0.0)
+       (the (Array Float64) %(value-named 'tone more [])) (the (Array Int) %(value-named 'chord more [])) %(value-named 'drive more 0.0) %(value-named 'scoop more 0.0)
+       %(value-named 'take more 0) %(value-named 'period more 0) %(value-named 'cents more 8.0)))
+
+  ; The upper bounds of hoorn and orgel are long because some of their recordings
+  ; only come back to the same wave after 3.5 and 2.4 seconds.
+  (sig instruments (Fn [] (Array Instrument)))
+  (defn instruments []
+    [(instrument "strijkers" 48 LUS [36 43 50 57 64 71 78] 32000 1.7 2.7 channel 1 says "String Ensemble 1")
+     (instrument "tremolo" 44 LUS [43 50 57 64 71] 32000 1.4 2.7 channel 1 says "Tremolo Strings")
+     (instrument "cello" 42 LUS [36 43 50 57] 32000 1.2 2.1 says "Cello")
+     (instrument "viool" 40 LUS [55 62 69 76 83] 32000 1.2 2.1 says "Violin")
+     (instrument "contrabas" 43 LUS [28 35 42] 22050 1.2 2.1 says "Contrabass")
+     (instrument "fluit" 73 LUS [60 67 74 81 88] 32000 1.2 2.1 says "Flute")
+     (instrument "hobo" 68 LUS [58 65 72 79] 32000 1.2 2.1 says "Oboe")
+     (instrument "fagot" 70 LUS [34 41 48 55] 22050 1.2 2.1 says "Bassoon")
+     (instrument "hoorn" 60 LUS [41 48 55 62] 22050 1.4 3.6 says "French Horn")
+     (instrument "koor" 53 LUS [48 55 62 69 76] 32000 1.7 3.0 says "Voice Oohs")
+     (instrument "orgel" 19 LUS [36 48 60 72 84] 32000 1.2 2.5 says "Church Organ")
+     (instrument "klokkenspel" 9 SLAG [72 79 86 93 100] 44100 0.0 1.5 pitch DEELTOON says "Glockenspiel")
+     (instrument "speeldoos" 10 SLAG [60 67 74 81 88] 32000 0.0 2.0 pitch DEELTOON says "Music Box")
+     (instrument "klavecimbel" 6 SLAG [36 43 50 57 64 71 78] 32000 0.0 2.0 says "Harpsichord")
+     (instrument "harp" 46 SLAG [36 43 50 57 64 71 78 85] 32000 0.0 2.5 says "Orchestral Harp")
+     (instrument "pizzicato" 45 SLAG [36 43 50 57 64 71] 32000 0.0 0.8 says "Pizzicato Strings")
+     (instrument "buisklokken" 14 SLAG [55 60 65 70 75] 32000 0.0 3.5 says "Tubular Bells")
+     (instrument "pauken" 47 SLAG [36 41 46] 22050 0.0 2.5 pitch DEELTOON channel 1 says "Timpani")
+     ; The lutes: a nylon guitar with two strings to a course and less body, and
+     ; a steel one for the cittern.
+     (instrument "luit" 24 SLAG [38 44 50 56 62 68 74 80] 32000 0.0 2.2 course 5.0 tone [180.0 -4.0 3000.0 4.0] says "Nylon String Guitar")
+     (instrument "cister" 25 SLAG [48 54 60 66 72 78] 32000 0.0 1.8 course 8.0 tone [200.0 -5.0 4200.0 3.0] says "Steel String Guitar")
+     (instrument "blokfluit" 74 LUS [60 67 74 81 88] 32000 1.2 2.1 says "Recorder")
+     ; The band. The heavy guitars are power chords (root, fifth, octave) of a
+     ; clean guitar through the amplifier, in two takes for left and right.
+     (instrument "scheurgitaar_links" 27 SLAG [38 42 46 50 54 58] 22050 0.0 2.4 period -12 chord [0 7 12] drive 14.0 scoop 5.0 says "Clean Guitar")
+     (instrument "scheurgitaar_rechts" 27 SLAG [38 42 46 50 54 58] 22050 0.0 2.4 period -12 chord [0 7 12] drive 17.0 scoop 4.0 take 1 says "Clean Guitar")
+     (instrument "hakgitaar_links" 28 SLAG [38 42 46 50] 22050 0.0 0.5 period -12 chord [0 7] drive 18.0 scoop 6.0 says "Palm Muted Guitar")
+     (instrument "hakgitaar_rechts" 28 SLAG [38 42 46 50] 22050 0.0 0.5 period -12 chord [0 7] drive 21.0 scoop 5.0 take 1 says "Palm Muted Guitar")
+     (instrument "sologitaar" 30 SLAG [50 55 60 65 70 75 80 85] 22050 0.0 2.0 vibrato 14.0 says "Distortion Guitar")
+     (instrument "basgitaar" 34 SLAG [26 31 36 41 46] 22050 0.0 1.6 says "Picked Bass")
+     ; Its drums: the toms each at the note they ring at, so a fill is in tune.
+     (instrument "snaartrom" 16 SLAG [60] 32000 0.0 0.6 pitch UNPITCHED keys [38] says "Power kit, Acoustic Snare")
+     (instrument "tom" 16 SLAG [37 39 43 46 48 51] 32000 0.0 1.0 pitch DEELTOON settled 0.12 keys [41 43 45 47 48 50] says "Power kit, the six toms")
+     (instrument "hihat" 0 SLAG [60] 32000 0.0 0.3 pitch UNPITCHED keys [42] says "Standard kit, Closed Hi-Hat")
+     (instrument "hihat_open" 0 SLAG [60] 32000 0.0 0.9 pitch UNPITCHED keys [46] says "Standard kit, Open Hi-Hat")
+     (instrument "bekken" 0 SLAG [60] 32000 0.0 2.4 pitch UNPITCHED keys [49] says "Standard kit, Crash Cymbal 1")
+     (instrument "china" 0 SLAG [60] 32000 0.0 1.5 pitch UNPITCHED keys [52] says "Standard kit, Chinese Cymbal")
+     (instrument "ride" 0 SLAG [60] 32000 0.0 1.4 pitch UNPITCHED keys [51] says "Standard kit, Ride Cymbal 1")
+     (instrument "tamboerijn" 0 SLAG [60] 32000 0.0 0.35 pitch UNPITCHED keys [54] says "Standard kit, Tambourine")
+     ; The drums with a pitch are made at an E and say so: the music moves each
+     ; hit to the key of its act (follow_key on the part), which only works when
+     ; the root named here is the note that sounds.
+     (instrument "stamp" SYNTHESE SLAG [28] 44100 0.0 0.45 pitch DEELTOON settled 0.18)
+     (instrument "stamp_hard" SYNTHESE SLAG [28] 44100 0.0 0.5 pitch DEELTOON settled 0.18)
+     (instrument "klap" SYNTHESE SLAG [52] 44100 0.0 0.35 pitch DEELTOON settled 0.07)
+     (instrument "tik" SYNTHESE SLAG [60] 44100 0.0 0.06 pitch UNPITCHED)
+     (instrument "sis" SYNTHESE SLAG [60] 44100 0.0 0.4 pitch UNPITCHED)
+     (instrument "ketel" SYNTHESE SLAG [52] 44100 0.0 1.1 pitch DEELTOON)
+     (instrument "zuiger" SYNTHESE SLAG [40] 44100 0.0 0.3 pitch DEELTOON settled 0.07)
+     (instrument "dreun" SYNTHESE SLAG [28] 44100 0.0 2.5 pitch DEELTOON settled 0.7)
+     ; A bass drum for fast feet. Four of it, three semitones apart: it follows
+     ; the key of the music, and a drum moved further than that changes its beater.
+     ; It ends on its note by construction, but rings there for a few periods
+     ; only, and so short a tone cannot be measured (or heard) to 8 cents.
+     (instrument "bastrom" SYNTHESE SLAG [32 35 38 41] 44100 0.0 0.2 pitch DEELTOON settled 0.05 cents 15.0)
+     (instrument "ruis_op" SYNTHESE SLAG [60] 44100 0.0 4.571428571428571 pitch UNPITCHED)
+     (instrument "ruis_neer" SYNTHESE SLAG [60] 44100 0.0 2.2857142857142856 pitch UNPITCHED)
+     (instrument "zaagstapel" SYNTHESE LUS [36 48 60] 32000 2.0 2.0)])
+
+  (sig is-lus (Fn [(Ref Instrument)] Bool))
+  (defn is-lus [i] (= @(Instrument.kind i) LUS))
+  ; Pressed as noise: only how loud each band is, moment by moment. For what is made
+  ; of nothing but noise, where another throw of the dice is the same sound.
+  (sig is-noise (Fn [(Ref Instrument)] Bool))
+  (defn is-noise [i] (String.starts (Instrument.id i) "ruis_"))
+  ; The riser ends in a hard stop, so it only gets enough fade not to click.
+  (sig fade-out (Fn [(Ref Instrument)] Float64))
+  (defn fade-out [i] (if (String.is (Instrument.id i) "ruis_op") 0.003 0.03))
+
+  ; How fine a sample is pressed: no worse than Ogg Vorbis at quality 2 would make it by
+  ; the measures of `Pressing.compare`, but never coarser than `must` and never finer than `may`
+  ; because of Vorbis alone. In its order: nmr, worst, nmr short, worst short, off, off 99.
+  (sig must-be (Fn [] (Array Float64)))
+  (defn must-be [] [-20.0 -13.0 -13.0 -5.0 0.6 3.0])
+  (sig may-be (Fn [] (Array Float64)))
+  (defn may-be [] [-99.0 -14.0 -99.0 -6.0 0.4 2.0])
+
+  (sig pitch-of (Fn [Int] Float64))
+  (defn pitch-of [midi] (* 440.0 (pow 2.0 (/ (cast Float64 (- midi 69)) 12.0))))
+  (sig power-of-2 (Fn [Float64] Float64))
+  (defn power-of-2 [x] (pow 2.0 x))
+  (sig samples-in (Fn [Float64 Int] Int))
+  (defn samples-in [seconds hz] (cast Int (* seconds (cast Float64 hz))))
+  (sig fixed (Fn [Float64 Int Int] (Array Byte)))
+  (defn fixed [x decimals wide] (String.pad-left (Float64.to-string x decimals) wide))
+  ; With its sign, also if that is a +.
+  (sig signed (Fn [Float64] (Array Byte)))
+  (defn signed [x] (str (if (< (Float64.bits-of x) 0) "" "+") (Float64.to-string x 1)))
+
+  ; --- playing the soundfont ---------------------------------------------------
+
+  ; One note at velocity 100, no reverb and no chorus, 480 ticks to 0.5 s. With
+  ; `drums` on the percussion channel, where the program is the kit and the note
+  ; a drum.
+  (sig midi-file (Fn [Int Int Float64 Bool] (Array Byte)))
+  (defn midi-file [program note hold drums]
+    (let [channel (if drums 9 0) put (fn [to xs] (let [out (the (Array Byte) to)] (do (foreach [x (the (Ref (Array Int)) xs)] (set! out (Array.push-back out (cast Byte @x)))) out)))
+          ticks (cast Int (* hold 960.0)) long (the (Array Int) [(bit-and ticks 127)]) left (bit-shift-right ticks 7)]
+      (do (while (> left 0) (do (set! long (Array.append [(bit-or (bit-and left 127) 128)] &long)) (set! left (bit-shift-right left 7))))
+          (let [track (put (put (put [] &[0 0xFF 0x51 3 7 0xA1 0x20 0 (bit-or 0xC0 channel) program 0 (bit-or 0xB0 channel) 0x5B 0 0 (bit-or 0xB0 channel) 0x5D 0
+                                          0 (bit-or 0x90 channel) note 100]) &long)
+                           &[(bit-or 0x80 channel) note 0 0x83 0x60 0xFF 0x2F 0])] ; 0x83 0x60: 480 ticks later
+            (Array.append (put (str "MThd") &[0 0 0 6 0 0 0 1 1 0xE0 0x4D 0x54 0x72 0x6B 0 0 (bit-shift-right (Array.length &track) 8) (bit-and (Array.length &track) 255)]) &track)))))
+
+  (sig read-wav (Fn [(Ref (Array Byte))] Wav.Sound))
+  (defn read-wav [path] (match (Wav.of &(read-text path)) (Maybe.Just s) s (Maybe.Nothing) (do (die path " is no sound") (Wav.Sound.init 1 1 16 []))))
+
+  ; The note as fluidsynth plays it, one side, 44100 Hz. For a drum kit
+  ; `midi` is the root, and the drum of that root is struck.
+  (sig play (Fn [(Ref Instrument) Int Float64 (Ref (Array Byte))] (Array Float64)))
+  (defn play [i midi hold soundfont]
+    (let [folder (new-folder) song (str &folder "/noot.mid") wav (str &folder "/noot.wav") said (str &folder "/noot.txt") key midi drums (> (Array.length (Instrument.keys i)) 0)]
+      (do (when drums (for [k 0 (Array.length (Instrument.roots i))] (when (= @(Array.nth (Instrument.roots i) k) midi) (set! key @(Array.nth (Instrument.keys i) k)))))
+          (write-text &song &(midi-file @(Instrument.source i) key hold drums))
+          (let [code (with-output &said (run fluidsynth -ni -q -g 1.0 -R 0 -C 0 -r 44100 -O float -F &wav [soundfont] &song))]
+            (when (or (/= code 0) (not (is-file &wav)))
+              (let [why (read-text &said) from (Int.max 0 (- (Array.length &why) 400))]
+                (do (remove &folder) (die "fluidsynth could not play " (Instrument.id i) " " midi ": " (String.trim &(String.slice &why from (Array.length &why))))))))
+          (let [sound (read-wav &wav) data (Wav.Sound.data &sound) sides @(Wav.Sound.channels &sound) side @(Instrument.channel i) most -1.0
+                one (fn [side] (over [k (/ (Array.length data) sides)] @(Array.nth data (+ (* k sides) side))))]
+            (do (remove &folder)
+                ; A kit has every drum somewhere else between the ears: the louder side.
+                (when drums (for [s 0 sides] (let [p (peak &(one s))] (when (> p most) (do (set! most p) (set! side s))))))
+                (let [x (one side)]
+                  (do (when (< (peak &x) 0.001) (die (Instrument.id i) " (program " @(Instrument.source i) ") is silent at note " midi ": move that root"))
+                      x)))))))
+
+  ; To read a wave of 44100 Hz between its samples, band-limited for a file of hz: a windowed sinc of 128 samples, so moving and
+  ; retuning costs no treble. This is that sinc for 1024 places between two samples; in between those, a line.
+  (sig sinc-table (Fn [Int] (Array Float64)))
+  (defn sinc-table [hz]
+    (let [cutoff (* 0.92 (min 1.0 (/ (cast Float64 hz) SR))) around (bessel 9.0)]
+      (over [i (* 1025 128)]
+        (let [away (- (cast Float64 (- (mod i 128) 63)) (/ (cast Float64 (/ i 128)) 1024.0)) far (/ away 64.0)]
+          (/ (product cutoff (sinc (* cutoff away)) (bessel (* 9.0 (sqrt (max (- 1.0 (* far far)) 0.0))))) around)))))
+  ; The wave x at each of these places.
+  (sig read-at (Fn [(Ref (Array Float64)) (Ref (Array Float64)) (Array Float64)] (Array Float64)))
+  (defn read-at [table x at]
+    (let [t (Array.unsafe-raw table) w (Array.unsafe-raw x) size (Array.length x)]
+      (each [place _ at]
+        (let [whole (down place) phase (* (- place (cast Float64 whole)) 1024.0) row (Int.min (cast Int phase) 1023) between (- phase (cast Float64 row)) but (- 1.0 between)
+              one (Pointer.add t (* row 128)) two (Pointer.add one 128) from (- whole 63) sum 0.0]
+          (do (for [k (Int.max 0 (- 0 from)) (Int.min 128 (- size from))]
+                (set! sum (+ sum (* (Pointer.get w (+ from k)) (+ (* (Pointer.get one k) but) (* (Pointer.get two k) between))))))
+              sum)))))
+
+  ; --- tuning ------------------------------------------------------------------
+
+  ; For how well a sound repeats: the power of its spectrum, as a part of the whole, at those frequencies that count. Only below `highest` Hz.
+  (deftype Comb [power (Array Float64) turn (Array Float64)])
+  (sig comb (Fn [(Ref (Array Float64)) Int Float64] Comb))
+  (defn comb [x hz highest]
+    (let [size (Fourier.fast-size (Array.length x)) all (Fourier.power &(Fourier.spectrum x size)) most (peak &all) power (the (Array Float64) []) turn (the (Array Float64) [])]
+      (do (for [k 0 (Array.length &all)]
+            (let [f (Fourier.frequency k size (cast Float64 hz)) p @(Array.nth &all k)]
+              (when (and (> f 20.0) (and (< f highest) (> p (* most 1e-8)))) (do (set! power (Array.push-back power p)) (set! turn (Array.push-back turn (* tau f)))))))
+          (let [sum (total &power)] (Comb.init (scaled power (/ 1.0 sum)) turn)))))
+  ; Autocorrelation (1 = repeats exactly) at any lag in seconds, also between samples: it is the power spectrum summed against a cosine comb.
+  (sig periodicity (Fn [(Ref Comb) Float64] Float64))
+  (defn periodicity [c lag]
+    (let [p (Array.unsafe-raw (Comb.power c)) t (Array.unsafe-raw (Comb.turn c)) sum 0.0]
+      (do (for [i 0 (Array.length (Comb.power c))] (set! sum (+ sum (* (Pointer.get p i) (cos (* (Pointer.get t i) lag)))))) sum)))
+
+  ; How far the true top lies from the highest value, in steps. The first and
+  ; last value are only neighbours.
+  (sig parabola (Fn [(Ref (Array Float64))] Float64))
+  (defn parabola [around]
+    (let [i (+ 1 (top &(Array.slice around 1 (- (Array.length around) 1)))) a @(Array.nth around (- i 1)) b @(Array.nth around i) c @(Array.nth around (+ i 1)) d (+ (- a (* 2.0 b)) c)]
+      (if (= d 0.0) 0.0 (clamp (/ (* 0.5 (- a c)) d) -0.5 0.5))))
+
+  ; Cents away from the note; how well the wave repeats at the note's period
+  ; and at half of it (1 there too means the note is really an octave higher).
+  (deftype Tuning [cents Float64 own Float64 half Float64])
+  (sig tuning (Fn [(Ref (Array Float64)) Int Int Int] Tuning))
+  (defn tuning [x hz midi method]
+    ; The ear takes the pitch from the first six harmonics or so. Those above
+    ; are sharp on a stiff string and would pull the whole measurement with them.
+    (let [note (pitch-of midi) period (/ 1.0 note) c (comb x hz (/ 6.5 period)) half (periodicity &c (/ period 2.0))
+          at (let [c &c] (fn [cents] (periodicity c (* period (power-of-2 (/ (- 0.0 cents) 1200.0))))))]
+      (if (= method DEELTOON)
+        (let [size 1048576 s (each [p _ (Fourier.power &(Fourier.spectrum x size))] (sqrt p)) rate (cast Float64 hz)
+              place (fn [cents] (cast Int (/ (product note (power-of-2 (/ cents 1200.0)) (cast Float64 size)) rate))) low (place -90.0) high (place 90.0)
+              found (+ (cast Float64 (+ low (top &(Array.slice &s low (+ high 1))))) (parabola &(Array.slice &s (- low 1) (+ high 2))))]
+          (Tuning.init (* 1200.0 (log2 (/ (/ (* found rate) (cast Float64 size)) note))) (periodicity &c period) half))
+        (let [middle (+ -100.0 (* 2.0 (cast Float64 (top &(over [i 101] (at (+ -100.0 (* 2.0 (cast Float64 i)))))))))
+              from (- middle 3.0) step (- (+ from 0.1) from) cents (over [i 61] (+ from (* step (cast Float64 i)))) values (over [i 61] (at @(Array.nth &cents i))) best (top &values)]
+          (Tuning.init @(Array.nth &cents best) @(Array.nth &values best) half)))))
+
+  ; The part of a file to listen to for its tuning, faded at its ends: a lus
+  ; three times round; the first second of a slag from just after its attack
+  ; (from `settled` seconds, for a drum that falls to its note), where the loud
+  ; beginning counts for more than the tail, as it does by ear.
+  (sig tuned-part (Fn [(Ref (Array Float64)) Int Bool Float64] (Array Float64)))
+  (defn tuned-part [x hz lus settled]
+    (let [n (Array.length x)]
+      (if lus (each [h i (hill (* 3 n))] (* @(Array.nth x (mod i n)) h))
+        (let [from (samples-in settled hz) size (- (Int.min n (samples-in (max 1.0 (+ settled 1.0)) hz)) from) rising (samples-in 0.005 hz)
+              fall (line size 0.0 (/ pi 2.0)) rise (line rising 0.0 (/ pi 2.0))]
+          (over [i size]
+            (let [c (cos @(Array.nth &fall i)) s (if (< i rising) (sin @(Array.nth &rise i)) 1.0)] (* @(Array.nth x (+ from i)) (* (* c c) (* s s)))))))))
+
+  ; --- loops -------------------------------------------------------------------
+
+  ; How well the wave at `at` comes back after each lag (1 = exactly).
+  (sig matches (Fn [(Ref (Array Float64)) Int Int Int Int] (Array Float64)))
+  (defn matches [x at shortest longest window]
+    (let [head (Array.slice x at (+ at window)) rest (Array.slice x (+ at shortest) (Int.min (Array.length x) (+ at (+ longest window))))
+          back (over [i window] @(Array.nth &head (- (- window 1) i))) all (Fourier.convolved &rest &back)
+          energy (running (over [i (+ (Array.length &rest) 1)] (if (= i 0) 0.0 (let [v @(Array.nth &rest (- i 1))] (* v v))))) own 0.0]
+      (do (foreach [v &head] (set! own (+ own (* @v @v))))
+          (over [i (+ 1 (- (Array.length &rest) window))]
+            (/ @(Array.nth &all (+ i (- window 1))) (sqrt (max (* (- @(Array.nth &energy (+ i window)) @(Array.nth &energy i)) own) 1e-18)))))))
+
+  (deftype Loop [start Float64 length Float64 alike Float64])
+  (deftype Found [score Float64 at Int lag Int])
+  ; Where in a held note to cut: start, length (44100 Hz samples, fractional)
+  ; and how alike the two ends are.
+  ;
+  ; After its attack a soundfont note repeats a recorded loop, under a vibrato or
+  ; tremolo of its own. The lag at which a third of a second comes back the same
+  ; is therefore a whole number of periods of all of them at once. Looks at a
+  ; quarter of the rate first, then exactly. Skips the first three seconds.
+  (sig find-loop (Fn [(Ref (Array Float64)) Float64 Float64 Float64] Loop))
+  (defn find-loop [x least most fade]
+    (let [slow (Filter.resampled x 1 4) rate 11025 window (samples-in fade rate) shortest (samples-in least rate) longest (samples-in most rate)
+          found (the (Array Found) []) at (* 3 rate) end (- (- (- (Array.length &slow) longest) window) (samples-in 1.2 rate)) best (Loop.init 0.0 0.0 -2.0)]
+      (do (while (< at end)
+            (let [value (matches &slow at shortest longest window) score -1000000000.0 lag 0]
+              (do (foreach [top &(tops &value)]
+                    ; The top between samples, so a short period is not judged by its luck.
+                    (let [a @(Array.nth &value (- @top 1)) b @(Array.nth &value @top) c @(Array.nth &value (+ @top 1))
+                          height (- b (/ (* 0.125 (* (- a c) (- a c))) (min (+ (- a (* 2.0 b)) c) -1e-12)))
+                          s (- (min height 0.997) (/ (* 0.002 (cast Float64 (+ @top shortest))) (cast Float64 rate)))]
+                      (when (> s score) (do (set! score s) (set! lag (+ @top shortest))))))
+                  (when (> lag 0) (set! found (Array.push-back found (Found.init score at lag))))
+                  (set! at (+ at (samples-in 0.23 rate))))))
+          (set! found (Array.sort &found (fn [a b] (if (= @(Found.score a) @(Found.score b)) (< @(Found.at a) @(Found.at b)) (> @(Found.score a) @(Found.score b))))))
+          (for [k 0 (Int.min 6 (Array.length &found))]
+            (let [f (Array.nth &found k) at (* 4 @(Found.at f)) lag (* 4 @(Found.lag f)) value (matches x at (- lag 8) (+ lag 8) (samples-in fade 44100)) i (top &value)
+                  between (if (and (< 0 i) (< i (- (Array.length &value) 1))) (parabola &(Array.slice &value (- i 1) (+ i 2))) 0.0)
+                  one (Loop.init (cast Float64 at) (+ (cast Float64 (+ (- lag 8) i)) between) (rounded @(Array.nth &value i) 4))]
+              (when (or (> @(Loop.alike &one) @(Loop.alike &best))
+                        (and (= @(Loop.alike &one) @(Loop.alike &best))
+                             (or (< @(Loop.start &one) @(Loop.start &best)) (and (= @(Loop.start &one) @(Loop.start &best)) (> @(Loop.length &one) @(Loop.length &best))))))
+                (set! best one))))
+          best)))
+
+  ; The first place at or after `near` where the wave crosses zero upwards.
+  (sig rising-zero (Fn [(Ref (Array Float64)) Float64] Float64))
+  (defn rising-zero [x near]
+    (let [i (up near)]
+      (do (while (not (and (< @(Array.nth x i) 0.0) (>= @(Array.nth x (+ i 1)) 0.0))) (set! i (+ i 1)))
+          (+ (cast Float64 i) (/ @(Array.nth x i) (- @(Array.nth x i) @(Array.nth x (+ i 1))))))))
+
+  ; Cuts the loop, retuned by -cents. The end runs on into its own future,
+  ; which fades out under the beginning. The gains keep the power equal for two
+  ; waves that are `alike`: cosine and sine for strangers, less for twins.
+  (sig cut-loop (Fn [(Ref (Array Float64)) (Ref (Array Float64)) (Ref Loop) Int Float64 Float64] (Array Float64)))
+  (defn cut-loop [table x cut hz cents fade]
+    (let [start @(Loop.start cut) length @(Loop.length cut) alike @(Loop.alike cut) count (round (* (/ (* length (cast Float64 hz)) SR) (power-of-2 (/ cents 1200.0))))
+          step (/ length (cast Float64 count)) mix (Int.min (samples-in fade hz) (/ count 3)) turn (/ (/ pi 2.0) (cast Float64 mix))
+          wave (read-at table x (over [i (+ count mix)] (+ start (* (cast Float64 i) step))))]
+      (over [i count]
+        (let [v @(Array.nth &wave i)]
+          (if (>= i mix) v
+            (let [new (sin (* (cast Float64 i) turn)) old (cos (* (cast Float64 i) turn))]
+              (/ (+ (* new v) (* old @(Array.nth &wave (+ count i)))) (sqrt (+ 1.0 (product 2.0 (max alike 0.0) new old))))))))))
+
+  ; Takes the slow swell out of a loop, so holding it does not pump. Measures
+  ; round the loop, and slower than any vibrato or tremolo. Twice, because a
+  ; smoothed measurement sees only part of a quick swell.
+  (sig level-out (Fn [(Array Float64) Int] (Array Float64)))
+  (defn level-out [xs hz]
+    (let [x xs n (Array.length &x) by (over [k (+ (/ n 2) 1)] (let [w (* (* pi (Fourier.frequency k n (cast Float64 hz))) 0.1)] (exp (* -2.0 (* w w)))))]
+      (do (for [_ 0 2]
+            (let [smooth (Fourier.back &(Fourier.scaled (Fourier.spectrum &(each [v _ @&x] (* v v)) n) &by) n) loud (rms &x) even (* loud loud)]
+              (set! x (each [v i x] (* v (clamp (sqrt (/ even (max @(Array.nth &smooth i) 1e-12))) 0.5 2.0))))))
+          x)))
+
+  (sig held-note (Fn [(Ref Instrument) Int (Ref (Array Byte))] (Array Float64)))
+  (defn held-note [i midi soundfont]
+    (let [fade 0.3 hz @(Instrument.hz i) table (sinc-table hz) x (Filter.both-ways &(Filter.high 2 15.0 SR) &(play i midi 20.0 soundfont))
+          cut (find-loop &x @(Instrument.shortest i) @(Instrument.longest i) fade) length @(Loop.length &cut)
+          start (- (rising-zero &x (+ @(Loop.start &cut) length)) length)]
+      (do (Loop.set-start! &cut start)
+          (let [first (cut-loop &table &x &cut hz 0.0 fade) cents @(Tuning.cents &(tuning &(tuned-part &first hz true 0.03) hz midi KAM)) loop (cut-loop &table &x &cut hz cents fade)]
+            (do (say "  " (Instrument.id i) " " midi ": loop " (Float64.to-string (/ length SR) 3) " s from " (Float64.to-string (/ start SR) 2) " s, ends alike "
+                     (Float64.to-string @(Loop.alike &cut) 3) ", retuned " (signed (- 0.0 cents)) " cents")
+                (level-out loop hz))))))
+
+  ; --- one-shots ---------------------------------------------------------------
+
+  (sig onset (Fn [(Ref (Array Float64))] Int))
+  (defn onset [x]
+    (let [least (* (peak x) (gain ONSET-DB)) i 0 n (Array.length x)] (do (while (and (< i n) (<= (abs @(Array.nth x i)) least)) (set! i (+ i 1))) (if (= i n) 0 i))))
+
+  ; Ends a note sooner: cuts it where it has become inaudible, or lets a
+  ; string that would still ring at the cut die over its last 40 percent.
+  (sig damp (Fn [(Ref (Array Float64)) Int] (Array Float64)))
+  (defn damp [x hz]
+    (let [block (samples-in 0.02 hz) n (Array.length x) level (over [i (/ (+ (- n block) (- block 1)) block)] (decibels (rms &(Array.slice x (* i block) (* (+ i 1) block)))))
+          most @(Array.nth &level (top &level)) loud 0]
+      (do (for [i 0 (Array.length &level)] (when (> @(Array.nth &level i) (- most 50.0)) (set! loud i)))
+          (let [size (Int.min (* (+ loud 3) block) n) left (- @(Array.nth &level (Int.min loud (- (Array.length &level) 1))) most) tail (cast Int (* 0.4 (cast Float64 size)))
+                fall (line tail 0.0 1.0) y (Array.slice x 0 size)]
+            (if (<= left -45.0) y
+              (each [v i y] (let [k (- i (- size tail))] (if (< k 0) v (* v (pow 10.0 (* (/ (- -45.0 left) 20.0) (pow @(Array.nth &fall k) 1.5))))))))))))
+
+  (sig struck-note (Fn [(Ref Instrument) Int (Ref (Array Byte))] (Array Float64)))
+  (defn struck-note [i midi soundfont]
+    (let [hz @(Instrument.hz i) rate (cast Float64 hz) table (sinc-table hz) size (samples-in @(Instrument.longest i) hz)
+          x (Filter.run &(Filter.high 1 15.0 SR) (play i midi (+ @(Instrument.longest i) 0.5) soundfont)) start (max (- (cast Float64 (onset &x)) 44.1) 0.0)
+          cents (if (= @(Instrument.pitch i) UNPITCHED) 0.0
+                  (let [first (read-at &table &x (over [k size] (+ start (/ (* (cast Float64 k) SR) rate))))]
+                    @(Tuning.cents &(tuning &(tuned-part &first hz false @(Instrument.settled i)) hz midi @(Instrument.pitch i)))))
+          ; With vibrato, a hand that starts to shake a note once it is held; a run stays straight.
+          speed (over [k size]
+                  (let [t (- (/ (cast Float64 k) rate) 0.33) depth (* @(Instrument.vibrato i) (clamp (/ t 0.25) 0.0 1.0)) straight (power-of-2 (/ (- 0.0 cents) 1200.0))]
+                    (if (= @(Instrument.vibrato i) 0.0) straight (* straight (power-of-2 (/ (* depth (sin (product 2.0 pi 5.6 t))) 1200.0))))))
+          first @(Array.nth &speed 0) at (each [v _ (running speed)] (/ (* (- v first) SR) rate))
+          y (if (= @(Instrument.course i) 0.0) (read-at &table &x (each [a _ @&at] (+ start a)))
+              ; The second string of the course: a little apart, a little later.
+              (let [apart (power-of-2 (/ @(Instrument.course i) 2400.0)) one (read-at &table &x (each [a _ @&at] (+ start (* a apart))))
+                    two (read-at &table &x (each [a _ @&at] (max (+ (- start (* 0.006 SR)) (/ a apart)) 0.0)))]
+                (each [v k one] (* 0.5 (+ v @(Array.nth &two k))))))]
+      (do (when (/= @(Instrument.pitch i) UNPITCHED) (say "  " (Instrument.id i) " " midi ": retuned " (signed (- 0.0 cents)) " cents"))
+          (for [k 0 (/ (Array.length (Instrument.tone i)) 2)]
+            (set! y (Filter.run &(Filter.bell @(Array.nth (Instrument.tone i) (* 2 k)) @(Array.nth (Instrument.tone i) (+ (* 2 k) 1)) 0.8 rate) y)))
+          ; One string alone is under the level a start is found at: begin where the two do.
+          (when (/= @(Instrument.course i) 0.0) (set! y (Array.slice &y (Int.max 0 (- (onset &y) (samples-in 0.001 hz))) (Array.length &y))))
+          (damp &y hz))))
+
+  (sig unit (Fn [(Array Float64)] (Array Float64)))
+  (defn unit [xs] (let [most (peak &xs)] (each [x _ xs] (/ x most))))
+  ; What of a wave at four times the rate lies between low and high Hz: 0 is no limit.
+  (sig band (Fn [(Array Float64) Float64 Float64 Int] (Array Float64)))
+  (defn band [xs low high order]
+    (Filter.run &(cond (= high 0.0) (Filter.high order low FAST) (= low 0.0) (Filter.low order high FAST) (Filter.between order low high FAST)) xs))
+
+  ; A guitar amplifier and its cabinet, for a wave at four times the rate. In
+  ; front a pedal that keeps the lows out of the valves and pushes the middle;
+  ; two valves, the first a little lopsided; the middle taken out again; and a
+  ; cabinet, which has nothing above 5 kHz.
+  (sig amplifier (Fn [(Array Float64) Float64 Float64] (Array Float64)))
+  (defn amplifier [xs drive scoop]
+    (let [pedal (Filter.run &(Filter.bell 850.0 8.0 0.7 FAST) (band (unit xs) 150.0 0.0 1)) rest (tanh 0.2)
+          one (each [x _ pedal] (- (tanh (+ (* drive x) 0.2)) rest)) two (each [x _ (band one 70.0 6500.0 1)] (tanh (* (* 0.6 drive) x)))
+          mid (Filter.run &(Filter.bell 600.0 (- 0.0 scoop) 0.8 FAST) (Filter.run &(Filter.bell 110.0 3.0 0.9 FAST) two))]
+      (band (band (Filter.run &(Filter.bell 2800.0 4.0 1.0 FAST) mid) 85.0 0.0 2) 0.0 5000.0 4)))
+
+  (deftype Plucked [x (Array Float64) start Float64 cents Float64])
+  ; The chord, a little more retuned, through the amplifier.
+  (sig amplified (Fn [(Ref Instrument) (Ref (Array Float64)) (Ref (Array Plucked)) Float64] (Array Float64)))
+  (defn amplified [i table strings more]
+    (let [hz @(Instrument.hz i) size (samples-in @(Instrument.longest i) 44100) chord (zeros size)]
+      (do (for [k 0 (Array.length strings)]
+            (let [s (Array.nth strings k) from (- @(Plucked.start s) (product (cast Float64 k) 0.003 SR)) by (power-of-2 (/ (+ @(Plucked.cents s) more) 1200.0))]
+              (set! chord (mixed chord 1.0 &(unit (read-at table (Plucked.x s) (over [t size] (max (+ from (* (cast Float64 t) by)) 0.0)))) 0))))
+          (let [y (amplifier (Filter.resampled &chord OVER 1) @(Instrument.drive i) @(Instrument.scoop i))] (damp &(Filter.resampled &y 1 (/ (* 44100 OVER) hz)) hz)))))
+  ; The notes of the chord, each tuned and struck a moment after the one
+  ; below it, together through the amplifier.
+  (sig amplified-note (Fn [(Ref Instrument) Int (Ref (Array Byte))] (Array Float64)))
+  (defn amplified-note [i midi soundfont]
+    (let [hz @(Instrument.hz i) size (samples-in @(Instrument.longest i) 44100) table (sinc-table 44100) strings (the (Array Plucked) [])]
+      (do (foreach [step (Instrument.chord i)]
+            (let [played (- (+ midi @step) @(Instrument.take i)) x (Filter.run &(Filter.high 1 15.0 SR) (play i played (+ @(Instrument.longest i) 0.5) soundfont))
+                  start (max (- (cast Float64 (onset &x)) 44.1) 0.0) y (read-at &table &x (over [k size] (+ start (cast Float64 k))))
+                  cents @(Tuning.cents &(tuning &(tuned-part &y 44100 false 0.03) 44100 played KAM))]
+              ; To its own note, and from there up to the one it stands for.
+              (set! strings (Array.push-back strings (Plucked.init x start (- (* 100.0 (cast Float64 @(Instrument.take i))) cents))))))
+          ; A string is sharp while it is loud, and the amplifier keeps its quiet end
+          ; as loud as its start: what comes out is flatter than what went in.
+          (let [y (amplified i &table &strings 0.0) flat @(Tuning.cents &(tuning &(tuned-part &y hz false 0.03) hz (+ midi @(Instrument.period i)) KAM))]
+            (do (say "  " (Instrument.id i) " " midi ": strings retuned " (String.join &(Array.map &strings (fn [s] (signed @(Plucked.cents s)))) ", ")
+                     " cents, and " (signed (- 0.0 flat)) " after the amplifier")
+                (amplified i &table &strings (- 0.0 flat)))))))
+
+  ; --- synthesis: building blocks ----------------------------------------------
+
+  ; A sound of so many seconds at four times the rate: what the body gives for each moment t.
+  (defmacro wave [names body] `(over [i (round (* %(nth names 1) FAST))] (let [%(nth names 0) (/ (cast Float64 i) FAST)] %body)))
+  ; Every sample x of such a sound becomes what the body gives for it, at its moment t.
+  (defmacro along [names body] `(each [x# i %(nth names 2)] (let [%(nth names 0) x# %(nth names 1) (/ (cast Float64 i) FAST)] %body)))
+  ; The same with a second sound of that length, whose sample is y.
+  (defmacro both [names body]
+    `(let [other %(nth names 4)] (each [x# i %(nth names 3)] (let [%(nth names 0) x# %(nth names 1) @(Array.nth &other i) %(nth names 2) (/ (cast Float64 i) FAST)] %body))))
+
+  ; White up to 22 kHz at about unit level.
+  (sig noise (Fn [(Ref Noise.State) Float64] (Array Float64)))
+  (defn noise [rng seconds]
+    (let [n (round (* seconds FAST))] (Array.slice &(Filter.resampled &(over [_ (+ (/ n OVER) 1)] (Noise.normal! rng)) OVER 1) 0 n)))
+  ; A sine that falls to `end` Hz, by two drops: how many Hz above it, and the time constant.
+  (sig glide (Fn [Float64 Float64 Float64 Float64 Float64 Float64] (Array Float64)))
+  (defn glide [seconds high fall high2 fall2 end]
+    (each [f _ (running (wave [t seconds] (+ end (+ (* high (exp (/ (- 0.0 t) fall))) (* high2 (exp (/ (- 0.0 t) fall2)))))))] (sin (/ (* tau f) FAST))))
+  (sig dying (Fn [Float64 Float64] Float64))
+  (defn dying [t ring] (exp (/ (- 0.0 t) ring)))
+  (sig rise (Fn [Float64 Float64] Float64))
+  (defn rise [t seconds] (clamp (/ t seconds) 0.0 1.0))
+  ; Open, then shut within `seconds` from `closes` on.
+  (sig gate (Fn [Float64 Float64 Float64] Float64))
+  (defn gate [t closes seconds] (+ 0.5 (* 0.5 (cos (* pi (clamp (/ (- t closes) seconds) 0.0 1.0))))))
+  (sig tone (Fn [Float64 Float64] Float64))
+  (defn tone [f t] (sin (product 2.0 pi f t)))
+
+  ; Noise in a band that moves: centre(p) in Hz and octaves(p) wide, p from 0
+  ; to 1. At the plain rate; nothing here distorts afterwards.
+  (sig swept (Fn [(Ref Noise.State) Float64 (Ref (Fn [Float64] Float64)) (Ref (Fn [Float64] Float64))] (Array Float64)))
+  (defn swept [rng seconds centre octaves]
+    (let [count (round (* seconds SR)) size 2048 raw (over [_ (+ count size)] (Noise.normal! rng)) high (over [k 1025] (log2 (max (Fourier.frequency k size SR) 1.0)))
+          y (Fourier.reshaped &raw size (/ size 4)
+              &(let [high &high]
+                 (fn [piece by]
+                   (let [p (clamp (/ (/ (cast Float64 (* piece 512)) SR) seconds) 0.0 1.0) at (log2 (centre p)) wide (/ (octaves p) 2.0) sum 0.0]
+                     (do (for [k 0 1025] (let [d (/ (- @(Array.nth high k) at) wide) g (exp (* -0.5 (* d d)))] (do (set! sum (+ sum (* g g))) (Array.aset! by k g))))
+                         (let [all (sqrt sum)] (for [k 0 1025] (Array.aset! by k (/ @(Array.nth by k) all)))))))))]
+      (unit (Array.slice &y 0 count))))
+
+  (sig sign (Fn [Float64] Float64))
+  (defn sign [x] (cond (> x 0.0) 1.0 (< x 0.0) -1.0 0.0))
+  ; Six square waves that share no harmonics, multiplied in pairs: a cymbal
+  ; from a machine.
+  (sig metal (Fn [Float64 Float64] Float64))
+  (defn metal [base t]
+    (let [square (fn [r] (sign (sin (+ (product 2.0 pi base r t) r))))]
+      (sum (* (square 1.0) (square 2.546)) (* (square 1.483) (square 2.631)) (* (square 1.801) (square 3.897)))))
+
+  ; --- synthesis: the instruments ----------------------------------------------
+  ; Each gives its samples, at four times the rate unless it says else, for a rng and the frequency of its note.
+
+  (deftype Kick [body (Array Float64) click (Array Float64)])
+  ; The body and the click of both kicks. The body falls to `note` Hz and
+  ; rings there, so that is the pitch of the kick.
+  (sig kick (Fn [(Ref Noise.State) Float64 Float64] Kick))
+  (defn kick [rng seconds note]
+    (Kick.init (along [x t (glide seconds (* 3.0 note) 0.030 (* 9.3 note) 0.0035 note)] (* x (* (rise t 0.0006) (exp (/ (- 0.0 (max (- t 0.07) 0.0)) 0.13)))))
+               (unit (along [x t (band (noise rng seconds) 1800.0 9000.0 2)] (+ (* x (dying t 0.0022)) (product 0.9 (tone 2300.0 t) (dying t 0.0015)))))))
+
+  (sig stamp (Fn [(Ref Noise.State) Float64] (Array Float64)))
+  (defn stamp [rng note]
+    ; Part of the click goes round the saturation, which would swallow it.
+    (let [k (kick rng 0.45 note)] (both [b c _ @(Kick.body &k) @(Kick.click &k)] (+ (tanh (+ (* 2.2 b) (* 0.9 c))) (* 0.55 c)))))
+
+  (sig stamp-hard (Fn [(Ref Noise.State) Float64] (Array Float64)))
+  (defn stamp-hard [rng note]
+    (let [k (kick rng 0.5 note) body (Kick.body &k) click (Kick.click &k)
+          ; The grit: noise and a buzz an octave and a fifth over the note, both opened by the body.
+          grit (both [x b t (band (noise rng 0.5) 250.0 3200.0 2) @body] (product x (+ 0.35 (* 0.65 (abs b))) (dying t 0.09)))
+          buzz (along [b t @body] (* (sin (+ (* 6.0 b) (* 1.2 (sin (product 2.0 pi 3.0 note t))))) (dying t 0.14)))
+          mid (unit (both [g z _ grit (band buzz 200.0 4000.0 2)] (+ g (* 1.2 z))))
+          x (band (each [b i @body] (clamp (sum (* 5.0 b) (* 1.6 @(Array.nth click i)) @(Array.nth &mid i)) -1.0 1.0)) 0.0 9000.0 2) rest (tanh 0.15)
+          ; The body alone fills the clipper, so the mid is laid over it once more.
+          y (each [v i x] (tanh (sum (* 1.8 v) (* 1.1 @(Array.nth &mid i)) (* 0.8 @(Array.nth click i)) 0.15)))]
+      ; Clipping flattened the decay too; this gives the kick back its end.
+      (along [v t y] (* (- v rest) (exp (/ (- 0.0 (max (- t 0.22) 0.0)) 0.075))))))
+
+  (sig klap (Fn [(Ref Noise.State) Float64] (Array Float64)))
+  (defn klap [rng note]
+    ; The skin rings at the note and at its octave.
+    (let [s 0.35 body (both [a b t (glide s 120.0 0.012 0.0 1.0 note) (glide s 150.0 0.008 0.0 1.0 (* 2.0 note))] (+ (* a (dying t 0.055)) (product 0.5 b (dying t 0.035))))
+          hiss (band (noise rng s) 700.0 7500.0 2) far (band (noise rng s) 500.0 5200.0 2)
+          room (along [x t far] (product x (rise t 0.012) (dying t 0.30) (gate t 0.20 0.05)))
+          loud (both [b h t body hiss] (+ (product 0.9 b (rise t 0.0004)) (* 0.75 (* h (dying t 0.018)))))]
+      (both [x r t loud room] (* (tanh (* 1.9 (+ x (* 0.30 r)))) (gate t 0.24 0.10)))))
+
+  (sig tik (Fn [(Ref Noise.State)] (Array Float64)))
+  (defn tik [rng]
+    (let [s 0.06 x (band (along [n t (noise rng s)] (+ (* 0.6 (metal 1310.0 t)) (* 0.8 n))) 6500.0 0.0 4)]
+      (both [x n t x (band (noise rng s) 2800.0 6000.0 2)] (tanh (* 1.4 (+ (* x (dying t 0.011)) (product 0.5 n (dying t 0.0018))))))))
+
+  (sig sis (Fn [(Ref Noise.State)] (Array Float64)))
+  (defn sis [rng]
+    (let [s 0.4 hiss (band (noise rng s) 3800.0 15000.0 2) puff (band (noise rng s) 20.0 90.0 2) steam (both [x p _ hiss puff] (* x (+ 1.0 (product 0.35 p 12.0))))
+          ring (band (wave [t s] (metal 1130.0 t)) 6000.0 0.0 4)]
+      (both [x r t steam ring] (tanh (product 1.2 (+ x (* 0.35 r)) (rise t 0.002) (+ (* 0.55 (dying t 0.03)) (* 0.45 (dying t 0.13))))))))
+
+  (sig ketel (Fn [(Ref Noise.State) Float64] (Array Float64)))
+  (defn ketel [rng note]
+    (let [s 1.1 x (wave [_ s] 0.0) i 0]
+      (do (each-row [ratio size] [[1.0 0.7] [1.58 1.0] [2.24 0.85] [2.92 0.95] [3.46 0.6] [4.38 0.7] [5.17 0.5] [6.29 0.45] [7.84 0.4] [9.51 0.3] [11.73 0.25] [14.2 0.2]]
+            (let [ring (/ 0.34 (+ 1.0 (* 0.32 (cast Float64 i))))]
+              (do ; A dented boiler: every mode is two, a little apart, and they beat.
+                  (for [side 0 2]
+                    (let [freq (product note ratio (+ 1.0 (* (if (= side 0) -1.0 1.0) (Noise.between! rng 0.0008 0.0035)))) phase (Noise.between! rng 0.0 tau)]
+                      (set! x (along [v t x] (+ v (product 0.5 size (sin (+ (product 2.0 pi freq t) phase)) (dying t ring)))))))
+                  (set! i (+ i 1)))))
+          (let [hammer (along [h t (band (noise rng s) 900.0 8000.0 2)] (* h (dying t 0.004))) thud (along [v t (glide s 90.0 0.01 0.0 1.0 (/ note 2.0))] (* v (dying t 0.05)))
+                loud (both [v h t x hammer] (+ (product 0.35 v (rise t 0.0004)) (* 0.55 h)))]
+            (both [v d _ loud thud] (tanh (* 1.5 (+ v (* 0.5 d)))))))))
+
+  (sig zuiger (Fn [(Ref Noise.State) Float64] (Array Float64)))
+  (defn zuiger [rng note]
+    (let [s 0.3 low (band (noise rng s) 350.0 1500.0 2) high (band (noise rng s) 1500.0 6500.0 2)
+          chuff (both [l h t low high] (product (+ (* l (dying t 0.075)) (* 0.8 (* h (dying t 0.035)))) (rise t 0.009) (+ 0.8 (* 0.2 (sin (* (/ (product 2.0 pi note) 2.0) t))))))
+          thump (along [v t (glide s 70.0 0.012 0.0 1.0 note)] (product v (rise t 0.001) (dying t 0.075)))]
+      (both [a b t thump chuff] (* (tanh (* 1.5 (+ (* 0.9 a) (* 0.85 b)))) (gate t 0.2 0.1)))))
+
+  (sig dreun (Fn [(Ref Noise.State) Float64] (Array Float64)))
+  (defn dreun [rng note]
+    ; It falls to the note, and a second voice to the octave over it.
+    (let [s 2.5 sub (both [a b t (glide s 85.0 0.10 160.0 0.012 note) (glide s 110.0 0.10 0.0 1.0 (* 2.0 note))] (+ (product a (rise t 0.0008) (dying t 0.75)) (product 0.35 b (dying t 0.35))))
+          burst (along [x t (band (noise rng s) 60.0 9000.0 2)] (* x (dying t 0.055))) smoke (along [x t (band (noise rng s) 70.0 900.0 2)] (product x (rise t 0.02) (dying t 0.42)))
+          rumble (along [x t (band (noise rng s) 28.0 140.0 2)] (product x (rise t 0.05) (dying t 0.8)))
+          one (both [a b _ sub burst] (+ a (* 0.8 b))) two (both [a b _ one smoke] (+ a (* 0.65 b)))]
+      (both [a b t two rumble] (* (tanh (* 1.8 (+ a (* 1.6 b)))) (gate t 1.7 0.8)))))
+
+  ; Short enough for sixteenths (a longer one becomes one long hum under
+  ; them), and it has reached its note before it is gone: the body falls fast,
+  ; and a hard beater is heard through the guitars.
+  (sig bastrom (Fn [(Ref Noise.State) Float64] (Array Float64)))
+  (defn bastrom [rng note]
+    (let [s 0.2 body (along [x t (glide s (* 1.2 note) 0.008 (* 5.0 note) 0.002 note)] (* x (* (rise t 0.0005) (exp (/ (- 0.0 (max (- t 0.02) 0.0)) 0.04)))))
+          click (unit (along [x t (band (noise rng s) 2500.0 9000.0 2)] (+ (* x (dying t 0.004)) (product 0.8 (tone 3600.0 t) (dying t 0.0025)))))]
+      (both [b c _ body click] (+ (tanh (* 1.8 b)) (* 0.8 c)))))
+
+  ; At the plain rate.
+  (sig ruis-op (Fn [(Ref Noise.State)] (Array Float64)))
+  (defn ruis-op [rng]
+    (let [seconds (* 2.0 BAR) wide (swept rng seconds &(fn [q] (* 260.0 (pow 30.0 q))) &(fn [q] (- 1.9 (* 0.6 q)))) whistle (swept rng seconds &(fn [q] (* 330.0 (pow 20.0 q))) &(fn [_] 0.16))]
+      (each [x i wide]
+        ; Eight, then sixteen, then thirty-two beats of the pump to the bar.
+        (let [p (/ (cast Float64 i) (* seconds SR)) beat (product p 2.0 (cond (< p 0.5) 8.0 (< p 0.75) 16.0 32.0))
+              pump (- 1.0 (product 0.45 (exp (* -3.5 (- beat (floor beat)))) (rise p 0.25))) loud (pow 10.0 (/ (+ -30.0 (* 30.0 (pow p 1.25))) 20.0))]
+          (product (tanh (* 1.6 (+ (* 0.8 x) (* 0.6 @(Array.nth &whistle i))))) loud pump)))))
+  (sig ruis-neer (Fn [(Ref Noise.State)] (Array Float64)))
+  (defn ruis-neer [rng]
+    (let [seconds BAR wide (swept rng seconds &(fn [q] (* 7800.0 (pow 0.022 (pow q 0.7)))) &(fn [q] (+ 1.7 (* 0.5 q))))
+          whistle (swept rng seconds &(fn [q] (* 5200.0 (pow 0.03 (pow q 0.7)))) &(fn [_] 0.18))]
+      (each [x i wide]
+        (let [p (/ (cast Float64 i) (* seconds SR))]
+          (product (tanh (* 1.6 (+ (* 0.8 x) (* 0.6 @(Array.nth &whistle i))))) (rise p 0.001) (exp (* -4.2 p)) (- 1.0 (pow p 4.0)))))))
+
+  ; How many more or fewer periods than the note each of the seven saws makes in
+  ; one loop. They sum to zero, so the pile as a whole is in tune.
+  (sig saw-spread (Fn [Int] (Array Int)))
+  (defn saw-spread [midi] (cond (= midi 36) [-3 -2 -1 0 1 2 3] (= midi 48) [-5 -3 -2 0 1 4 5] [-10 -6 -3 0 2 7 10]))
+  ; Seven saws written straight into the spectrum of one loop: a whole number
+  ; of periods is a whole bin, and nothing exists above the last one. At the rate of the instrument.
+  (sig zaagstapel (Fn [(Ref Noise.State) (Ref Instrument) Int] (Array Float64)))
+  (defn zaagstapel [rng i midi]
+    (let [note (pitch-of midi) periods (round (* note @(Instrument.shortest i))) count (round (/ (cast Float64 (* periods @(Instrument.hz i))) note)) wide (cast Float64 count)
+          spectrum (zeros (* 2 (+ (/ count 2) 1))) from 0]
+      (do (foreach [spread &(saw-spread midi)]
+            (let [own (+ periods @spread) phase (Noise.between! rng 0.0 tau)]
+              (for [k 1 (+ (cast Int (/ (* 0.47 wide) (cast Float64 own))) 1)]
+                (let [n (cast Float64 k) at (* own k) size (* (/ (if (= @spread 0) 1.0 0.8) n) (sqrt (cos (/ (product 0.5 pi n (cast Float64 own)) (* 0.48 wide))))) turn (- (* phase n) (/ pi 2.0))]
+                  (do (Array.aset! &spectrum (* 2 at) (+ @(Array.nth &spectrum (* 2 at)) (* size (cos turn))))
+                      (Array.aset! &spectrum (+ (* 2 at) 1) (+ @(Array.nth &spectrum (+ (* 2 at) 1)) (* size (sin turn)))))))))
+          ; Turn the loop until it begins at a rising zero.
+          (let [x (Fourier.back &spectrum count) at (fn [k] @(Array.nth &x (mod k count)))]
+            (do (while (not (and (< (at from) 0.0) (>= (at (+ from 1)) 0.0))) (set! from (+ from 1)))
+                (over [k count] (at (+ (+ from 1) k))))))))
+
+  (sig synthesise (Fn [(Ref Instrument) Int] (Array Float64)))
+  (defn synthesise [i midi]
+    (let [id (Instrument.id i) rng (Noise.of (Sound.check &(str id "_" (Int.with-zeros midi 3)))) note (pitch-of midi) is (fn [name] (String.is id name)) slow (is-noise i)]
+      (if (is-lus i) (zaagstapel &rng i midi)
+        (let [x (cond (is "stamp") (stamp &rng note) (is "stamp_hard") (stamp-hard &rng note) (is "klap") (klap &rng note) (is "tik") (tik &rng) (is "sis") (sis &rng)
+                      (is "ketel") (ketel &rng note) (is "zuiger") (zuiger &rng note) (is "dreun") (dreun &rng note) (is "bastrom") (bastrom &rng note)
+                      (is "ruis_op") (ruis-op &rng) (is "ruis_neer") (ruis-neer &rng) (do (die "nothing makes " id) []))
+              y (Filter.run &(Filter.high 1 18.0 (if slow SR FAST)) x)]
+          (if slow y (Filter.resampled &y 1 OVER))))))
+
+  ; --- finishing ---------------------------------------------------------------
+
+  ; Level, ends and 16 bits.
+  (sig finish (Fn [(Ref Instrument) (Array Float64)] (Array Int)))
+  (defn finish [i xs]
+    (let [hz @(Instrument.hz i)
+          x (if (is-lus i) (let [m (mean &xs) y (each [x _ xs] (- x m)) loud (rms &y)] (scaled y (/ (gain LUS-RMS-DB) loud)))
+              (let [first (samples-in 0.0003 hz) last (samples-in (fade-out i) hz) n (Array.length &xs) end (line last 0.0 pi)
+                    y (each [x k xs] (let [j (- k (- n last))]
+                        (* (* x (if (< k first) (/ (cast Float64 k) (cast Float64 first)) 1.0)) (if (< j 0) 1.0 (+ 0.5 (* 0.5 (cos @(Array.nth &end j)))))))) most (peak &y)]
+                (scaled y (/ (gain SLAG-PEAK-DB) most))))]
+      (do (when (>= (peak &x) 1.0) (die (Instrument.id i) " would clip")) (whole &x))))
+
+  (deftype Note [who Int midi Int])
+  (sig played-by (Fn [(Ref (Array Instrument)) (Ref Note)] (Ref Instrument)))
+  (defn played-by [table note] (Array.nth table @(Note.who note)))
+  (sig path-of (Fn [(Ptr Byte) (Ref Instrument) Int] (Array Byte)))
+  (defn path-of [folder i midi] (str folder "/" (Instrument.id i) "_" (Int.with-zeros midi 3) ".wav"))
+  (sig make (Fn [(Ref Instrument) Int (Ref (Array Byte))] Unit))
+  (defn make [i midi soundfont]
+    (let [x (cond (= @(Instrument.source i) SYNTHESE) (synthesise i midi)
+                  (> (Array.length (Instrument.chord i)) 0) (amplified-note i midi soundfont)
+                  (is-lus i) (held-note i midi soundfont)
+                  (struck-note i midi soundfont))]
+      (write-text &(path-of (masters) i midi) &(Wav.of-whole &(finish i x) @(Instrument.hz i) 1 16))))
+
+  ; --- pressing ----------------------------------------------------------------
+
+  (sig master (Fn [(Ref Instrument) Int (Ref Wav.Sound)] Pressing.Master))
+  (defn master [i midi sound]
+    (Pressing.master (Wav.Sound.data sound) @(Wav.Sound.hz sound) (cond (is-lus i) Pers.LOOP (is-noise i) Pers.NOISE 0)
+                     (if (= @(Instrument.pitch i) UNPITCHED) 0.0 (pitch-of (+ midi @(Instrument.period i))))))
+  ; The sample through Ogg Vorbis at quality 2.
+  (sig vorbis (Fn [(Ref (Array Byte)) Int] (Array Float64)))
+  (defn vorbis [path length]
+    (let [folder (new-folder) ogg (str &folder "/a.ogg") raw (str &folder "/a.raw")]
+      (do (must ffmpeg -nostdin -loglevel error -i [path] -c:a libvorbis -q:a 2 -f "ogg" &ogg)
+          (must ffmpeg -nostdin -loglevel error -i &ogg -f f32le &raw)
+          (let [x (Wav.floats &(read-text &raw))] (do (remove &folder) (over [i length] (if (< i (Array.length &x)) @(Array.nth &x i) 0.0)))))))
+  ; How finely this sample has to be pressed, in dB.
+  (sig seek (Fn [(Ref Instrument) Int] Float64))
+  (defn seek [i midi]
+    (let [path (path-of (masters) i midi) sound (read-wav &path) x (Wav.Sound.data &sound) must (must-be) may (may-be)
+          other (Pressing.compare x &(vorbis &path (Array.length x)) @(Wav.Sound.hz &sound) (is-lus i))]
+      (Pressing.find-finer &[(master i midi &sound)] &(each [v k other] (min (max v @(Array.nth &may k)) @(Array.nth &must k))))))
+  ; Presses the masters of an instrument into its bank, and unpacks that for the checks.
+  (sig press (Fn [(Ref Instrument) (Ref (Array Float64))] Unit))
+  (defn press [i finer]
+    (let [bank (Pressing.press &(Array.map (Instrument.roots i) (fn [midi] (master i @midi &(read-wav &(path-of (masters) i @midi))))) finer) sounds (Pressing.unpack (Pressing.Bank.bytes &bank))]
+      (do (when (/= (Array.length &sounds) (Array.length (Instrument.roots i))) (die "the bank of " (Instrument.id i) " does not unpack"))
+          (write-text [(monsters) "/" (Instrument.id i) ".klk"] (Pressing.Bank.bytes &bank))
+          (for [k 0 (Array.length &sounds)]
+            (let [s (Array.nth &sounds k)]
+              (write-text &(path-of (unpacked) i @(Array.nth (Instrument.roots i) k)) &(Wav.of-whole (Pressing.Sound.samples s) @(Pressing.Sound.hz s) 1 16)))))))
+
+  ; --- measuring ---------------------------------------------------------------
+
+  ; How much the wrap stands out from the rest of the loop, four ways. About 1
+  ; or less: it does not. Everything is measured round the loop.
+  ;
+  ; phase   how much the wave changes from the period before the wrap to the one
+  ;         after it: a cut in the wrong place shows even where the wave is
+  ;         full of edges itself, as a saw is
+  ; kink    the bend of the wave at the wrap, against the sharpest elsewhere
+  ; colour  the change of the spectrum in the frame on the wrap, against its
+  ;         neighbours just before and after, compared with the same elsewhere
+  ; level   the step in loudness across the wrap, compared with elsewhere
+  (sig seam (Fn [(Ref (Array Float64)) Int Int] (Array Float64)))
+  (defn seam [x hz midi]
+    (let [n (Array.length x) rate (cast Float64 hz) at (fn [i] @(Array.nth x (mod (+ i (* 4 n)) n)))]
+      [(let [period (/ rate (pitch-of midi)) turned (Fourier.spectrum x n) width (round period) w (cast Float64 width) loud (rms x)]
+         (do (for [k 0 (/ (Array.length &turned) 2)]
+               (let [a (* (* tau (/ (cast Float64 k) (cast Float64 n))) period) c (cos a) s (sin a) re @(Array.nth &turned (* 2 k)) im @(Array.nth &turned (+ (* 2 k) 1))]
+                 (do (Array.aset! &turned (* 2 k) (- (* re c) (* im s))) (Array.aset! &turned (+ (* 2 k) 1) (+ (* re s) (* im c))))))
+             (let [changed (each [v i (Fourier.back &turned n)] (let [d (- v @(Array.nth x i))] (* d d)))
+                   sums (running (over [i (+ (+ n width) 1)] (if (= i 0) 0.0 @(Array.nth &changed (mod (+ (- i 1) (- n width)) n)))))
+                   far (over [i n] (/ (sqrt (/ (- @(Array.nth &sums (+ i width)) @(Array.nth &sums i)) w)) loud))]
+               (/ @(Array.nth &far 0) (max (percentile &(Array.slice &far (* 2 width) (- n (* 2 width))) 99.0) 0.02)))))
+       (let [bend (over [i n] (abs (+ (- (at (+ i 1)) (* 2.0 (at i))) (at (- i 1)))))]
+         (/ (max @(Array.nth &bend 0) @(Array.nth &bend (- n 1))) (+ (percentile &(Array.slice &bend 1 (- n 1)) 99.9) (/ 2.0 32768.0))))
+       (let [size (bit-shift-left 1 (round (log2 (* 0.025 rate)))) hop (/ size 8) frames (/ (+ (- n (/ hop 2)) (- hop 1)) hop) fade (hill size) edges (the (Array Int) []) bands (the (Array Float64) [])]
+         (do (for [k 0 17]                                               ; from 2 to half of size, in equal steps of pitch
+               (let [from (log10 2.0) step (/ (- (log10 (cast Float64 (/ size 2))) from) 16.0) e (cond (= k 0) 2 (= k 16) (/ size 2) (cast Int (pow 10.0 (+ from (* (cast Float64 k) step)))))]
+                 (when (or (= k 0) (/= e @(Array.nth &edges (- (Array.length &edges) 1)))) (set! edges (Array.push-back edges e)))))
+             (let [count (- (Array.length &edges) 1)]
+               (do (for [f 0 frames]
+                     (let [power (Fourier.power &(Fourier.spectrum &(over [i size] (* (at (- (+ (* f hop) i) (/ size 2))) @(Array.nth &fade i))) size))]
+                       (for [b 0 count]
+                         (let [sum 0.0]
+                           (do (for [k @(Array.nth &edges b) (if (= b (- count 1)) (Array.length &power) @(Array.nth &edges (+ b 1)))] (set! sum (+ sum @(Array.nth &power k))))
+                               (set! bands (Array.push-back bands (* 10.0 (log10 (+ sum (* (cast Float64 size) 1e-9)))))))))))
+                   (let [band-at (fn [f b] @(Array.nth &bands (+ (* (mod (+ f (* 8 frames)) frames) count) b)))
+                         change (over [f frames]
+                                  (let [sum 0.0]
+                                    (do (for [b 0 count] (let [d (max (- (band-at f b) (/ (+ (band-at (- f 8) b) (band-at (+ f 8) b)) 2.0)) 0.0)] (set! sum (+ sum (* d d)))))
+                                        (sqrt (/ sum (cast Float64 count))))))
+                         away (the (Array Float64) [])]
+                     (do (for [f 0 frames] (when (> (Int.min (* f hop) (- n (* f hop))) size) (set! away (Array.push-back away @(Array.nth &change f)))))
+                         (/ @(Array.nth &change 0) (max (percentile &away 99.0) 0.5))))))))
+       (let [size (bit-shift-left 1 (round (log2 (* 0.025 rate)))) hop (/ size 8) width (samples-in 0.05 hz)
+             sums (running (over [i (+ (* 3 n) 1)] (if (= i 0) 0.0 (let [v @(Array.nth x (mod (- i 1) n))] (* v v))))) sum-at (fn [i] @(Array.nth &sums i))
+             step (over [f (/ (+ (- n (/ hop 2)) (- hop 1)) hop)]
+                    (let [a (+ n (* f hop))] (abs (* 10.0 (log10 (/ (+ (- (sum-at (+ a width)) (sum-at a)) 1e-9) (+ (- (sum-at a) (sum-at (- a width))) 1e-9)))))))]
+         (/ @(Array.nth &step 0) (max (percentile &(Array.slice &step 1 (Array.length &step)) 99.0) 0.5)))]))
+
+  ; Everything the checks look at. `seam` has nothing in it for a slag.
+  (deftype Measured [who Int name (Array Byte) hz Int seconds Float64 peak Float64 rms Float64 cent Float64 seam (Array Float64) silence Float64 faults (Array Byte)])
+  ; Read from the unpacked sample.
+  (sig measure (Fn [(Ref (Array Instrument)) (Ref Note) (Ref (Array Byte))] Measured))
+  (defn measure [table note path]
+    (let [i (Array.nth table @(Note.who note)) midi @(Note.midi note) sound (read-wav path) x (Wav.Sound.data &sound) hz @(Wav.Sound.hz &sound) pitch @(Instrument.pitch i) faults (the (Array (Array Byte)) [])
+          m (Measured.init @(Note.who note) (Path.name path) hz (/ (cast Float64 (Array.length x)) (cast Float64 hz)) (decibels (peak x)) (decibels (rms x)) 0.0 [] 0.0 [])]
+      (do (when (or (/= @(Wav.Sound.bits &sound) 16) (/= @(Wav.Sound.channels &sound) 1)) (set! faults (Array.push-back faults (str "not 16-bit mono"))))
+          (when (> (abs (- (/ (cast Float64 hz) (cast Float64 @(Instrument.hz i))) 1.0)) (if (is-lus i) MAX-RATE-OFF 0.0)) (set! faults (Array.push-back faults (str "rate"))))
+          (when (> (abs (mean x)) 0.001) (set! faults (Array.push-back faults (str "dc"))))
+          (when (/= pitch UNPITCHED)
+            (let [t (tuning &(tuned-part x hz (is-lus i) @(Instrument.settled i)) hz (+ midi @(Instrument.period i)) pitch) own @(Tuning.own &t)]
+              (do (Measured.set-cent! &m @(Tuning.cents &t))
+                  (when (> (abs @(Tuning.cents &t)) @(Instrument.cents i)) (set! faults (Array.push-back faults (str "tuning"))))
+                  (when (and (= pitch KAM) (< own 0.7)) (set! faults (Array.push-back faults (str "not this note"))))
+                  (when (and (> own 0.9) (> @(Tuning.half &t) (- own 0.005))) (set! faults (Array.push-back faults (str "octave too high")))))))
+          (if (is-lus i)
+            (let [s (seam x hz midi)]
+              (do (when (> @(Array.nth &s (top &s)) MAX-SEAM) (set! faults (Array.push-back faults (str "seam"))))
+                  (when (or (> (abs (- @(Measured.rms &m) LUS-RMS-DB)) 0.1) (> @(Measured.peak &m) -1.0)) (set! faults (Array.push-back faults (str "level"))))
+                  (set! m (Measured.set-seam m s))))
+            ; Pressing keeps the loudness, not the height of one sample: the peak of the
+            ; master is at its level, that of the unpacked one only has to fit.
+            (let [late (* (/ (cast Float64 (onset x)) (cast Float64 hz)) 1000.0) made (read-wav &(path-of (masters) i midi)) y (Wav.Sound.data &made)]
+              (do (Measured.set-silence! &m late)
+                  (when (> late MAX-SILENCE-MS) (set! faults (Array.push-back faults (str "late"))))
+                  (when (or (> (abs (- (decibels (peak y)) SLAG-PEAK-DB)) 0.1) (or (> (abs (- @(Measured.rms &m) (decibels (rms y)))) 0.1) (> @(Measured.peak &m) -0.01)))
+                    (set! faults (Array.push-back faults (str "level"))))
+                  (when (> (abs @(Array.nth x (- (Array.length x) 1))) 0.001) (set! faults (Array.push-back faults (str "end")))))))
+          (Measured.set-faults m (String.join &faults ", ")))))
+
+  ; As a text for a file, and back, as another process measures it.
+  (sig kept (Fn [(Ref Measured)] (Array Byte)))
+  (defn kept [m]
+    (let [out (str @(Measured.who m) "\n" (Measured.name m) "\n" @(Measured.hz m) "\n" @(Measured.seconds m) "\n" @(Measured.peak m) "\n" @(Measured.rms m) "\n" @(Measured.cent m) "\n"
+                   @(Measured.silence m) "\n" (Measured.faults m))]
+      (do (foreach [s (Measured.seam m)] (add! out "\n" @s)) out)))
+  (sig unkept (Fn [(Ref (Array Byte))] Measured))
+  (defn unkept [text]
+    (let [w (String.split text \newline) at (let [w &w] (fn [i] (Maybe.or (Float64.parse (Array.nth w i)) 0.0)))]
+      (Measured.init (cast Int (at 0)) @(Array.nth &w 1) (cast Int (at 2)) (at 3) (at 4) (at 5) (at 6) (over [k (- (Array.length &w) 9)] (at (+ 9 k))) (at 7) @(Array.nth &w 8))))
+
+  (sig in-tune (Fn [(Ref (Array Instrument)) (Ref Measured)] Bool))
+  (defn in-tune [table m] (/= @(Instrument.pitch (Array.nth table @(Measured.who m))) UNPITCHED))
+  (sig line-of (Fn [(Ref (Array Instrument)) (Ref Measured)] (Array Byte)))
+  (defn line-of [table m]
+    (let [s (Measured.seam m) part (fn [k] (Float64.to-string @(Array.nth s k) 2))]
+      (str (String.pad @(Measured.name m) 21) " " (fixed @(Measured.seconds m) 3 6) " s " (String.pad-left (str @(Measured.hz m)) 5) " Hz  peak " (fixed @(Measured.peak m) 1 5) " rms "
+           (fixed @(Measured.rms m) 1 5) " dBFS  " (if (in-tune table m) (str "cent " (String.pad-left (signed @(Measured.cent m)) 5) "  ") (str "unpitched   "))
+           (if (> (Array.length s) 0) (str "seam phase " (part 0) " kink " (part 1) " colour " (part 2) " level " (part 3)) (str "silence " (Float64.to-string @(Measured.silence m) 2) " ms"))
+           (if (String.is (Measured.faults m) "") (str "") (str "   FAIL: " (Measured.faults m))))))
+  ; Says which of the samples that count has the highest value.
+  (sig say-top (Fn [(Ref (Array Measured)) (Ptr Byte) (Fn [(Ref Measured)] Bool) (Fn [(Ref Measured)] Float64) (Fn [Float64] (Array Byte))] Unit))
+  (defn say-top [all label counts value show]
+    (let [best -1 most 0.0]
+      (do (for [k 0 (Array.length all)]
+            (let [m (Array.nth all k)] (when (counts m) (let [v (value m)] (when (or (< best 0) (> v most)) (do (set! best k) (set! most v)))))))
+          (when (>= best 0) (say "  worst " (String.pad (str label) 8) " " (Measured.name (Array.nth all best)) " " (show most))))))
+  (sig say-worst (Fn [(Ref (Array Instrument)) (Ref (Array Measured))] Unit))
+  (defn say-worst [table all]
+    (let [loops (fn [m] (> (Array.length (Measured.seam m)) 0)) shots (fn [m] (= (Array.length (Measured.seam m)) 0)) loud (fn [x] (str (Float64.to-string x 1) " dBFS"))]
+      (do (say-top all "tuning" (fn [m] (in-tune table m)) (fn [m] (abs @(Measured.cent m))) (fn [x] (str (Float64.to-string x 1) " cents")))
+          (say-top all "seam" @&loops (fn [m] @(Array.nth (Measured.seam m) (top (Measured.seam m)))) (fn [x] (str (Float64.to-string x 2) " (limit " MAX-SEAM ")")))
+          (say-top all "lus rms" @&loops (fn [m] (abs (- @(Measured.rms m) LUS-RMS-DB))) (fn [x] (str (Float64.to-string x 3) " dB off")))
+          (say-top all "lus peak" loops (fn [m] @(Measured.peak m)) @&loud)
+          (say-top all "slag peak" @&shots (fn [m] @(Measured.peak m)) loud)
+          (say-top all "silence" shots (fn [m] @(Measured.silence m)) (fn [x] (str (Float64.to-string x 2) " ms"))))))
+
+  ; --- the list for the game ---------------------------------------------------
+
+  (sig read-list (Fn [] Json.Value))
+  (defn read-list [] (if (is-file [(monsters) "/klanken.json"]) (Maybe.or (Json.read &(read-text [(monsters) "/klanken.json"])) (Json.object)) (Json.object)))
+  ; As a text on one line, with a space after each : and comma.
+  (sig spaced (Fn [(Ref Json.Value)] (Array Byte)))
+  (defn spaced [v]
+    (match-ref v
+      (Json.Value.Object names all) (str "{" (String.join &(Array.map &(Array.range 0 (Array.length all)) (fn [k] (str (Json.quote (Array.nth names @k)) ": " (spaced (Array.nth all @k))))) ", ") "}")
+      (Json.Value.List all) (str "[" (String.join &(Array.map all (fn [x] (spaced x))) ", ") "]")
+      _ (Json.write v)))
+  ; klanken.json, in the order of the table, a line for each sample. Instruments
+  ; that were not made this time keep their entry. `fijner` is how finely the sample
+  ; is pressed; --pers uses it again.
+  (sig write-list (Fn [(Ref (Array Instrument)) (Ref (Array Bool)) (Ref (Array Measured)) (Ref (Array Float64))] Unit))
+  (defn write-list [table chosen measured finer]
+    (let [old (read-list) lines (the (Array (Array Byte)) []) next 0]
+      (do (for [who 0 (Array.length table)]
+            (let [i (Array.nth table who) source @(Instrument.source i) entry (Json.part &old (Instrument.id i))]
+              (do (when @(Array.nth chosen who)
+                    (let [samples (the (Array Json.Value) [])]
+                      (do (foreach [midi (Instrument.roots i)]
+                            (let [m (Array.nth measured next)]
+                              (do (set! samples (Array.push-back samples
+                                    (Json.object "midi" (Json.number @midi) "hz" (Json.number @(Measured.hz m)) "seconden" (Json.number (rounded @(Measured.seconds m) 4))
+                                                 "piek_db" (Json.number (rounded @(Measured.peak m) 1)) "rms_db" (Json.number (rounded @(Measured.rms m) 1))
+                                                 "cent" (if (in-tune table m) (Json.number (+ (rounded @(Measured.cent m) 1) 0.0)) (Json.Value.Null)) "fijner" (Json.number @(Array.nth finer next)))))
+                                  (set! next (+ next 1)))))
+                          (set! entry (Json.object "soort" (Json.string (if (is-lus i) "lus" "slag"))
+                            "bron" (cond (= source SYNTHESE) (Json.string "synthese")
+                                         (> (Array.length (Instrument.keys i)) 0) (Json.string "FluidR3_GM drum kit " source " (" (Instrument.says i) ")")
+                                         (Json.string "FluidR3_GM program " source " (" (Instrument.says i) ")"
+                                                      (if (> (Array.length (Instrument.chord i)) 0) ", as a chord through the amplifier of tools/maak_klanken.slarp" "")))
+                            "bank" (Json.string (Instrument.id i) ".klk") "monsters" (Json.list samples))))))
+                  (unless (Json.is-null &entry)
+                    (let [head (the (Array (Array Byte)) []) names (Json.names &entry) values (Json.items &entry)]
+                      (do (for [k 0 (Array.length &names)]
+                            (unless (String.is (Array.nth &names k) "monsters") (set! head (Array.push-back head (str (Json.quote (Array.nth &names k)) ": " (spaced (Array.nth &values k)))))))
+                          (set! lines (Array.push-back lines (str (Json.quote (Instrument.id i)) ": {" (String.join &head ", ") ", \"monsters\": [\n\t"
+                            (String.join &(Array.map &(Json.items &(Json.of &entry "monsters")) (fn [x] (spaced x))) ",\n\t") "]}")))))))))
+          (write-text [(monsters) "/klanken.json"] &(str "{\n" (String.join &lines ",\n") "\n}\n")))))
+
+  ; --- many at once --------------------------------------------------------------
+
+  ; What (f i) gives for each i up to n, worked out on all processors.
+  (sig all-at-once (Fn [Int (Fn [Int] (Array Byte))] (Array (Array Byte))))
+  (defn all-at-once [n f] (Script.texts-apart n (Script.processors) f))
+
+  ; --- proof that the checks can fail ------------------------------------------
+
+  (deftype Break [how (Array Byte) note Note])
+  ; Breaks one file in a scratch folder and measures it.
+  (sig broken (Fn [(Ref (Array Instrument)) (Ref Break) (Ref (Array Byte))] Measured))
+  (defn broken [table job folder]
+    (let [how (Break.how job) note (Break.note job) i (Array.nth table @(Note.who note)) midi @(Note.midi note) path (path-of (unpacked) i midi) sound (read-wav &path) hz @(Wav.Sound.hz &sound)
+          x (each [v _ @(Wav.Sound.data &sound)] (* v 32768.0)) n (cast Float64 (Array.length &x)) rng (Noise.of (Sound.check &(str how (Path.name &path))))
+          target (str folder "/" (Path.stem &path) "_" how ".wav")
+          data (if (String.starts how "cut")
+                 ; Anywhere, except that a cut can by luck fall on a whole period, which is
+                 ; then no fault: stay at least a fifth of a period away from that.
+                 (let [period (/ (cast Float64 hz) (pitch-of midi)) turns (cast Float64 (round (/ (* (Noise.between! &rng 0.4 0.9) n) period))) more (Noise.between! &rng 0.2 0.8)]
+                   (Array.slice &x 0 (cast Int (* (+ turns more) period))))
+                 (let [step (power-of-2 (/ -30.0 1200.0))]
+                   (over [k (up (/ (- n 1.0) step))]
+                     (let [at (* (cast Float64 k) step) a (down at) v @(Array.nth &x a) next (if (< (+ a 1) (Array.length &x)) @(Array.nth &x (+ a 1)) v)] (+ (* (- next v) (- at (cast Float64 a))) v)))))]
+      (do (write-text &target &(Wav.of-whole &(Array.map &data (fn [v] (round @v))) hz 1 16)) (measure table note &target))))
+  ; Cuts every lus short at three random points and tunes every pitched file 30
+  ; cents flat; all of it has to be caught.
+  (sig prove (Fn [(Ref (Array Instrument)) (Ref (Array Note))] Bool))
+  (defn prove [table notes]
+    (let [folder (temp-folder) jobs (the (Array Break) []) complete true]
+      (do (foreach [note notes]
+            (let [i (Array.nth table @(Note.who note))]
+              (do (when (is-lus i) (for [n 0 3] (set! jobs (Array.push-back jobs (Break.init (str "cut" n) @note)))))
+                  (when (/= @(Instrument.pitch i) UNPITCHED) (set! jobs (Array.push-back jobs (Break.init (str "flat30") @note)))))))
+          (let [results (all-at-once (Array.length &jobs) (let [jobs &jobs folder &folder] (fn [i] (kept &(broken table (Array.nth jobs i) folder)))))]
+            (each-row [label kind fault] [["cut" "a lus cut at a random point, out of phase" "seam"] ["flat" "a file tuned 30 cents flat" "tuning"]]
+              (let [count 0 caught 0 lines (the (Array (Array Byte)) [])]
+                (do (for [k 0 (Array.length &jobs)]
+                      (when (String.starts (Break.how (Array.nth &jobs k)) label)
+                        (let [m (unkept (Array.nth &results k)) good (String.has (Measured.faults &m) fault)]
+                          (do (when (= count 0) (set! lines (Array.push-back lines (str "  " (line-of table &m)))))
+                              (set! count (+ count 1))
+                              (if good (set! caught (+ caught 1)) (do (set! complete false) (set! lines (Array.push-back lines (str "  MISSED " (line-of table &m))))))))))
+                    (when (> count 0) (do (say kind ": " caught " of " count " caught, for example") (foreach [l &lines] (say l))))))))
+          complete)))
+
+  ; --- the command -------------------------------------------------------------
+
+  (defn usage [] "usage: tools/maak_klanken.slarp [--check] [--pers] [--zoek] [--proef] [--soundfont PATH] [INSTRUMENT ... | synthese]")
+  ; Stops with exit code 2: something in the command, or on this computer, has to be another way.
+  (defmacro refuse [:rest parts] `(do (say-usage) (warn %@parts) (exit 2)))
+  (sig say-usage (Fn [] Unit))
+  (defn say-usage [] (Script.say &(str (usage) "\n") 2))
+
+  (sig main (Fn [(Ref (Array (Array Byte)))] Int))
+  (defn main [args]
+    (let [table (instruments) all &table check false only-press false search false proof false font (env "SOUNDFONT" [(soundfont-path)]) wanted (the (Array (Array Byte)) []) at 0
+          known (fn [id] (Array.any all (fn [i] (String.= (Instrument.id i) id))))]
+      (do (while (< at (Array.length args))
+            (let [a (Array.nth args at)]
+              (do (cond (String.is a "--check") (set! check true) (String.is a "--pers") (set! only-press true) (String.is a "--zoek") (set! search true) (String.is a "--proef") (set! proof true)
+                        (and (String.is a "--soundfont") (< (+ at 1) (Array.length args))) (do (set! at (+ at 1)) (set! font @(Array.nth args at)))
+                        (String.is a "--soundfont") (refuse "--soundfont needs a path behind it")
+                        (String.starts a "--soundfont=") (set! font (String.slice a 12 (Array.length a)))
+                        (or (String.is a "--help") (String.is a "-h")) (do (say (usage)) (exit 0))
+                        (String.starts a "-") (refuse "no such option: " a)
+                        (or (String.is a "synthese") (known a)) (set! wanted (Array.push-back wanted @a))
+                        (refuse "no such instrument: " a " (there are: " (String.join &(Array.map all (fn [i] @(Instrument.id i))) ", ") ")"))
+                  (set! at (+ at 1)))))
+          (let [chosen (Array.map all (let [wanted &wanted] (fn [i] (or (= (Array.length wanted) 0) (or (String.is-in (Instrument.id i) wanted)
+                          (and (= @(Instrument.source i) SYNTHESE) (String.is-in &(str "synthese") wanted)))))))
+                notes (the (Array Note) []) who (the (Array Int) [])]
+            (do (for [k 0 (Array.length all)]
+                  (when @(Array.nth &chosen k) (do (set! who (Array.push-back who k)) (foreach [midi (Instrument.roots (Array.nth all k))] (set! notes (Array.push-back notes (Note.init k @midi)))))))
+                (let [notes &notes who &who count (Array.length notes) 
+                      missing (fn [folder] (let [first (str "")] (do (for [k 0 count] (let [path (path-of folder (played-by all (Array.nth notes k)) @(Note.midi (Array.nth notes k)))] (when (and (String.is &first "") (not (is-file &path))) (set! first path)))) first)))]
+                  (if proof
+                    (let [none (missing (unpacked))] (do (unless (String.is &none "") (refuse "not made yet: " &none "; run with --pers")) (if (prove all notes) 0 1)))
+                    (do (if only-press
+                          (let [none (missing (masters))]
+                            (unless (String.is &none "")
+                              (refuse "no master " &none ". Make it with the soundfont, or fetch all: mkdir -p build/klanken && git archive 8efbaad modules/muziek/klanken/monsters "
+                                      "| tar x -C build/klanken --strip-components=4 --wildcards '*.wav'")))
+                          (when (Array.any who (fn [k] (/= @(Instrument.source (Array.nth all @k)) SYNTHESE)))
+                            (let [alone "\nWithout it only the synthesised instruments can be made: tools/maak_klanken.slarp synthese"]
+                              (do (unless (is-file &font) (refuse "no soundfont at " &font "; pass --soundfont PATH or set SOUNDFONT (FluidR3_GM.sf2)." alone))
+                                  (unless (has-program "fluidsynth") (refuse "the program fluidsynth is not installed." alone))))))
+                        (make-folder [(monsters)]) (make-folder [(unpacked)])
+                        (touch [(masters) "/.gdignore"])                   ; or Godot imports the masters, and exports them
+                        (unless only-press
+                          (do (all-at-once count (let [font &font] (fn [k] (do (make (played-by all (Array.nth notes k)) @(Note.midi (Array.nth notes k)) font) (str)))))
+                              (unless check (for [k 0 count] (say (Path.name &(path-of (masters) (played-by all (Array.nth notes k)) @(Note.midi (Array.nth notes k)))))))))
+                        (let [old (read-list) finer (zeros count) unknown (the (Array Int) [])]
+                          (do (for [k 0 count]
+                                (let [found (if search (Maybe.Nothing)
+                                              (let [answer (the (Maybe Float64) (Maybe.Nothing))]
+                                                (do (foreach [m &(Json.items &(Json.of &(Json.part &old (Instrument.id (played-by all (Array.nth notes k)))) "monsters"))]
+                                                      (when (= (Json.whole-number &(Json.of m "midi") -1) @(Note.midi (Array.nth notes k))) (set! answer (Float64.parse &(Json.said &(Json.of m "fijner"))))))
+                                                    answer)))]
+                                  (match found (Maybe.Just v) (Array.aset! &finer k v) (Maybe.Nothing) (set! unknown (Array.push-back unknown k)))))
+                              (when (> (Array.length &unknown) 0)
+                                (do (unless (has-program "ffmpeg")
+                                      (refuse "ffmpeg is needed to find how finely " (Instrument.id (played-by all (Array.nth notes @(Array.nth &unknown 0)))) " " @(Note.midi (Array.nth notes @(Array.nth &unknown 0))) " has to be pressed"))
+                                    (let [got (all-at-once (Array.length &unknown) (let [unknown &unknown] (fn [k] (let [j @(Array.nth unknown k)] (str (seek (played-by all (Array.nth notes j)) @(Note.midi (Array.nth notes j))))))))]
+                                      (for [k 0 (Array.length &unknown)] (Array.aset! &finer @(Array.nth &unknown k) (Maybe.or (Float64.parse (Array.nth &got k)) 0.0))))))
+                              (all-at-once (Array.length who)
+                                (let [finer &finer]
+                                  (fn [k]
+                                    (let [mine (the (Array Float64) [])]
+                                      (do (for [j 0 count] (when (= @(Note.who (Array.nth notes j)) @(Array.nth who k)) (set! mine (Array.push-back mine @(Array.nth finer j)))))
+                                          (press (Array.nth all @(Array.nth who k)) &mine)
+                                          (str))))))
+                              (foreach [k who] (let [id (Instrument.id (Array.nth all @k))] (say id ".klk  " (size-of [(monsters) "/" id ".klk"]) " bytes")))
+                              (let [measured (Array.map &(all-at-once count (fn [k] (kept &(measure all (Array.nth notes k) &(path-of (unpacked) (played-by all (Array.nth notes k)) @(Note.midi (Array.nth notes k))))))) (fn [s] (unkept s)))]
+                                (do ; An instrument that left the table leaves no bank behind.
+                                    (foreach [path &(files-like [(monsters) "/*.klk"])] (unless (known &(Path.stem path)) (remove path)))
+                                    (write-list all &chosen &measured &finer)
+                                    (if (not check) 0
+                                      (let [size 0 failed 0]
+                                        (do (foreach [m &measured] (do (say (line-of all m)) (unless (String.is (Measured.faults m) "") (set! failed (+ failed 1)))))
+                                            (foreach [name &(list-folder [(monsters)])]
+                                              (unless (or (String.ends name ".wav") (or (String.ends name ".import") (is-folder [(monsters) "/" name]))) (set! size (+ size (size-of [(monsters) "/" name])))))
+                                            (let [megabytes (/ (cast Float64 size) 1000000.0)]
+                                              (do (say (Array.length &measured) " files measured, " failed " failed; folder: " (Array.length &(files-like [(monsters) "/*.klk"])) " banks, " (Float64.to-string megabytes 3)
+                                                       " MB (limit " (Float64.to-string MAX-MEGABYTES 1) ")")
+                                                  (say-worst all &measured)
+                                                  (if (or (> failed 0) (> megabytes MAX-MEGABYTES)) 1 0)))))))))))))))))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv)]
+    (do (go-to [(Script.folder) "/.."])
+        (Klanken.main &args))))

@@ -5,6 +5,8 @@ extends OmniLight3D
 ## amber OmniLight3D; its energy and place in the scene are the calm it
 ## wavers around.
 
+const Clock = preload("res://core/clock.gd")
+
 ## The share of its energy the light loses when the flame ducks.
 @export_range(0.0, 1.0, 0.01) var flicker := 0.3
 ## How fast the flame moves.
@@ -35,6 +37,7 @@ var _phase := 0.0
 
 
 func _ready() -> void:
+	set_process(DisplayServer.get_name() != "headless")
 	_energy = light_energy
 	_place = position
 	# Every flame its own rhythm, the same one each time the level loads.
@@ -50,7 +53,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	var t := Time.get_ticks_msec() * 0.001 * speed + _phase
+	var t := Clock.now() * speed + _phase
 	var flame := sin(t) * 0.5 + sin(t * 2.31 + 1.7) * 0.3 + sin(t * 5.13 + 0.3) * 0.2
 	light_energy = _energy * (1.0 - flicker * (0.5 + 0.5 * flame))
 	if sway <= 0.0:

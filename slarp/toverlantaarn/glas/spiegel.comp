@@ -1,0 +1,74 @@
+#version 460
+// What wet stone, mud and water mirror. One ray for each pixel that shines; and one
+// more through the water, down to its bed.
+#include "licht.glsl"
+#include "hemel.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// A mirror shows more than a patch of the cache knows, so what it meets gets its own
+// ray to the sun and to a lamp.
+vec3 seen_in(vec3 from, vec3 dir, float wide, out float far) {
+	Hit h;
+	if (!meets(from, dir, 0.0, FAR, SOLID | HOUSING | SHOWN, h)) {
+		far = FAR;
+		return sky_shine(dir) / max(SKY.light_strength, 0.01);
+	}
+	far = h.far;
+	Spot s = spot_of(h, dir, h.far * wide + 0.004);
+	Look o = look_of(s);
+	return o.albedo * patch_light(s.place, s.flat_normal) + min(o.glow, vec3(8.0));
+}
+
+void main() {
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	if (!inside(at)) {
+		return;
+	}
+	Surface s = surface_at(at);
+	if (s.kind == NOTHING || s.kind == PAINTED) {
+		STORE(mirror_now, at, vec4(0.0));
+		return;
+	}
+	throw_dice(uvec2(at), 4u);
+	vec3 view = normalize(s.place - F.eye);
+	vec3 normal = s.normal;
+	float f0 = reflectance(s.specular);
+	vec3 from = off(s.place, s.kind == WATER ? vec3(0.0, 1.0, 0.0) : s.flat_normal);
+	// The rougher, the wider the rays spread around the mirrored one.
+	float a = s.rough * s.rough;
+	vec2 u = even_dice(uvec2(at), 6u);
+	float cosine = sqrt((1.0 - u.x * 0.95) / (1.0 + (a * a - 1.0) * u.x * 0.95));
+	float side = sqrt(max(1.0 - cosine * cosine, 0.0));
+	vec3 half_way = around(normal) * vec3(side * cos(TAU * u.y), side * sin(TAU * u.y), cosine);
+	if (dot(half_way, view) > 0.0) {
+		half_way = normal;
+	}
+	vec3 dir = reflect(view, half_way);
+	float below = dot(dir, s.flat_normal);
+	if (below < 0.01) {
+		dir = normalize(dir + s.flat_normal * (0.02 - below));
+	}
+	float share = schlick(f0, dot(half_way, -view));
+	// What is rough mirrors dimly at a slant.
+	share = mix(share, f0, s.rough * 0.6);
+	float far;
+	vec3 light = seen_in(from, dir, 0.01 + a * 0.3, far) * share;
+	if (s.kind == WATER) {
+		// Straight on into the water, bent as it goes in.
+		vec3 down = refract(view, normal, 0.75);
+		float deep;
+		vec3 bed = seen_in(s.place - vec3(0.0, 0.01, 0.0), down, 0.02, deep);
+		// The paint of the water says how clear it is; zicht.comp left its deep colour as the albedo.
+		Water m = Water_at(paint_at(uint(FETCH(glow, at).a + 0.5))).it;
+		float through = exp(-deep / m.clear_depth);
+		vec3 body = mix(m.deep, m.shallow, exp(-deep * max(-down.y, 0.1) / m.clear_depth)) * 0.15;
+		vec3 round = patch_light(s.place, vec3(0.0, 1.0, 0.0));
+		light += (1.0 - share) * mix(body * round, bed * mix(vec3(1.0), m.shallow * 1.6, 0.5), through);
+		// A thin calm line of light where the water meets the bank.
+		float column = deep * max(-down.y, 0.0);
+		float line = smoothstep(0.0, 0.025, column) * (1.0 - smoothstep(0.04, 0.11, column));
+		light += m.shore_light * line * 0.35 * round;
+	}
+	light *= min(1.0, 16.0 / max(highest(light), 0.0001));
+	STORE(mirror_now, at, vec4(light, min(far, 200.0)));
+}

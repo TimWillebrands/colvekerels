@@ -1,0 +1,33 @@
+; What more than one of the scripts of this project uses. Include it after std.slarp and script.slarp.
+(include "pattern.slarp")
+
+; The program of Godot: GODOT, or else godot in the PATH.
+(defn godot [] (env "GODOT" "godot"))
+
+; Writes the lines of a text in which this pattern fits.
+(defn say-lines [pattern text] (foreach [line &(Pattern.lines &(Pattern.of pattern) text)] (say line)))
+
+; Compiles this file as a library for Godot on this system. It does not write over the old library, as a running
+; Godot may have that open.
+(defn build-library [source target out]
+  (do (make-folder &(Path.folder out))
+      (must tools/slarp com &source --library --target &target -o [out ".new"])
+      (File.set-mode &(str out ".new") 493)
+      (move [out ".new"] out)))
+
+; Is this a name for a model: a-z, then a-z, 0-9 and _?
+(defn is-model-name [name] (Pattern.fits "^[a-z][a-z0-9_]*$" name))
+
+; Makes the image of that name in tools/installer/Dockerfile, and gives its name in docker.
+(defn image [name]
+  (let [tag (str "colvekerels-installer:" name)]
+    (do (with-input &(read-text "tools/installer/Dockerfile") (output-of docker build -q --target &(str name) -t &tag -))
+        tag)))
+; Who runs this, as docker wants it: what it makes is then yours.
+(defn me [] (str (output-of id -u) ":" (output-of id -g)))
+; Puts a library in its place in one step: a game that runs keeps the one it loaded.
+(defn place-library [built out mode]
+  (do (make-folder &(Path.folder out))
+      (copy-file built [out ".new"])
+      (File.set-mode &(str out ".new") mode)
+      (move [out ".new"] out)))

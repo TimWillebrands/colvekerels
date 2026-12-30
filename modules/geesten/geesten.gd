@@ -341,8 +341,8 @@ func _host_spawn(kind: String, lane: int, distance: float, hp_scale: float, more
 	if arrival.is_empty():
 		return -1
 	return _set.spawn({
-		"k": kind, "l": lane, "d": arrival[0], "o": randf_range(-arrival[1], arrival[1]),
-		"hp": arrival[2], "mhp": arrival[2], "s": randf() * TAU,
+		"k": kind, "l": lane, "d": arrival[0], "o": ctx.chance.randf_range(-arrival[1], arrival[1]),
+		"hp": arrival[2], "mhp": arrival[2], "s": ctx.chance.randf() * TAU,
 	}.merged(more, true))
 
 

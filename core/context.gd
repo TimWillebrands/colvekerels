@@ -10,6 +10,11 @@ var net: Net
 var bus: Bus
 ## What is solid and what moves; core/natuur.gd.
 var physics: Natuur
+## The chance of the game: every number a rule draws comes from here, and
+## nothing else does. What only looks or sounds different draws from Godot's
+## own randf(): how much of that there is depends on the machine (a sound that
+## still plays, a cloud that is not drawn) and may never change the game.
+var chance := RandomNumberGenerator.new()
 var args: Dictionary = {}
 var headless: bool = false
 ## The scene file of the ruleset this match was made from.

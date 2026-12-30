@@ -362,7 +362,7 @@ func _host_on_strike(sender: int, data: Variant) -> void:
 
 	var strays: bool = launch["strays"] > 0.0
 	var going: PackedFloat64Array = _core.leave(sender, kind, launch["ball"], launch["from"], launch["velocity"],
-			randf() if strays else 0.0, randf() if strays else 0.0)
+			ctx.chance.randf() if strays else 0.0, ctx.chance.randf() if strays else 0.0)
 	for row in range(0, going.size(), LEAVE_WIDTH):
 		var ball := int(going[row])
 		var velocity := Vector3(going[row + 4], going[row + 5], going[row + 6])

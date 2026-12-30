@@ -1,5 +1,5 @@
 extends "res://core/module.gd"
-## End-to-end check, run headless by tests/smoke.sh. It is an ordinary module,
+## End-to-end check, run headless by tests/smoke.slarp. It is an ordinary module,
 ## added with --with=smoke:res://tests/smoke_module.gd, and it only uses the
 ## seam: services, bus events and net events.
 ##

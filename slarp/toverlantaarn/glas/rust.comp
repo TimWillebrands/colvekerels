@@ -1,0 +1,84 @@
+#version 460
+// Lets the frames together draw the edges: each looks through another part of its
+// pixels, and this keeps the average, at the size of the window. So the picture may be
+// drawn smaller than it is shown.
+#include "gemeen.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+vec3 to_ycc(vec3 c) { return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * (c.r - c.b), -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
+vec3 from_ycc(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
+// A bright spark counts for less, or its edges would crawl.
+vec3 tame(vec3 c) { return c / (1.0 + highest(c)); }
+vec3 wild(vec3 c) { return c / max(1.0 - highest(c), 0.001); }
+
+vec4 past(vec2 uv) {
+	// Catmull and Rom in five smooth samples: it does not blur as it moves.
+	vec2 size = vec2(F.size_out);
+	vec2 at = uv * size;
+	vec2 middle = floor(at - 0.5) + 0.5;
+	vec2 f = at - middle;
+	vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+	vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+	vec2 w12 = w1 + w2;
+	vec2 p0 = (middle - 1.0) / size, p3 = (middle + 2.0) / size, p12 = (middle + w2 / w12) / size;
+	vec4 c = SAMPLE(steady_before, vec2(p12.x, p0.y)) * w12.x * w0.y + SAMPLE(steady_before, vec2(p0.x, p12.y)) * w0.x * w12.y
+			+ SAMPLE(steady_before, p12) * w12.x * w12.y + SAMPLE(steady_before, vec2(p3.x, p12.y)) * w3.x * w12.y
+			+ SAMPLE(steady_before, vec2(p12.x, p3.y)) * w12.x * w3.y;
+	return max(c / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), vec4(0.0));
+}
+
+void main() {
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(at, ivec2(F.size_out)))) {
+		return;
+	}
+	vec2 uv = (vec2(at) + 0.5) / vec2(F.size_out);
+	// The drawn pixels around this place, and how close the ray of each went by.
+	vec2 drawn_at = uv * vec2(F.size) - F.jitter;
+	ivec2 middle = ivec2(floor(drawn_at));
+	vec3 now = vec3(0.0), mean = vec3(0.0), square = vec3(0.0);
+	float weight = 0.0, nearest = 1e9, best = 0.0, restless = 0.0;
+	ivec2 front = middle;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			ivec2 there = clamp(middle + ivec2(x, y), ivec2(0), ivec2(F.size) - 1);
+			vec4 seen = FETCH(whole, there);
+			vec3 c = to_ycc(tame(seen.rgb));
+			vec2 d = vec2(there) + 0.5 - drawn_at;
+			float w = exp(-2.3 * dot(d, d));
+			now += c * w;
+			weight += w;
+			best = max(best, w);
+			restless = max(restless, seen.a * w);
+			mean += c;
+			square += c * c;
+			float far = FETCH(far, there).x;
+			far = far == 0.0 ? 1e8 : far;
+			if (far < nearest) {
+				nearest = far;
+				front = there;
+			}
+		}
+	}
+	now /= weight;
+	mean /= 9.0;
+	vec3 spread = sqrt(max(square / 9.0 - mean * mean, vec3(0.0)));
+	vec2 back = uv + FETCH(motion, front).xy;
+	vec3 out_ = now;
+	if (F.fresh_out == 0u && all(greaterThan(back, vec2(0.0))) && all(lessThan(back, vec2(1.0)))) {
+		vec3 was = to_ycc(tame(past(back).rgb));
+		vec3 low = mean - spread * 1.25, high = mean + spread * 1.25;
+		vec3 half_ = max((high - low) * 0.5, vec3(0.0005)), centre = (high + low) * 0.5;
+		vec3 off = was - centre;
+		vec3 far_out = abs(off / half_);
+		float most = max(far_out.x, max(far_out.y, far_out.z));
+		if (most > 1.0) {
+			was = centre + off / most;
+		}
+		float speed = length((back - uv) * vec2(F.size_out));
+		float share = mix(0.055, 0.14, clamp(speed / 12.0, 0.0, 1.0)) * mix(0.5, 1.0, best);
+		// Sparks and smoke do not say how they move, so the past counts for less there.
+		out_ = mix(was, now, max(share, restless * 0.7));
+	}
+	STORE(steady, at, vec4(wild(from_ycc(out_)), 1.0));
+}

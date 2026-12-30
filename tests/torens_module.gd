@@ -9,7 +9,7 @@ extends "res://core/module.gd"
 ## the firing check runs against it. Stand-in "treasury" and "progress" come
 ## and go during the run. Prints TORENS PASS or TORENS FAIL and exits 0 or 1.
 ##
-## Network (tests/torens_net.sh): --torens-net=host|client|late. The host
+## Network (tests/torens_net.slarp): --torens-net=host|client|late. The host
 ## and a client each build a tower; every peer reports the towers it sees
 ## and the host compares them.
 

@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## Travel over the network: a host, a client that is there from the start and
-## one that joins late. Run by tests/reis_net.sh.
+## one that joins late. Run by tests/reis_net.slarp.
 ##
 ## The host starts on ruleset A with a level of its own (--level) and goes
 ## A -> B, straight on from B -> A before the client can have loaded B, waits

@@ -15,7 +15,7 @@ toward the cheese market. During a wave G calls the next one early, which pays.
 
 - In oefenspel, after picking a class, press `G`.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
 Preconditions:
 

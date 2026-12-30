@@ -7,7 +7,7 @@ extends "res://core/module.gd"
 ##     --with=test:res://tests/geesten_module.gd
 ##
 ## Prints GEESTEN PASS or GEESTEN FAIL and exits 0 or 1.
-## Networked (tests/geesten_net.sh): --geesten=host waits for two reports and
+## Networked (tests/geesten_net.slarp): --geesten=host waits for two reports and
 ## compares; --geesten=client and --geesten=late report what they see. Then
 ## the host drops three struck balls among the spirits and both must have
 ## seen the same three mob.impact events.

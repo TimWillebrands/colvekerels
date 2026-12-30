@@ -5,7 +5,7 @@ extends "res://core/module.gd"
 ##       --level=res://tests/bestorming_baan.tscn --with=... --with=foto:res://tests/scherm_foto.gd \
 ##       --foto-map=/tmp/foto
 ##
-## tests/scherm_foto.sh starts it with everything it needs. It is no test: it
+## tests/scherm_foto.slarp starts it with everything it needs. It is no test: it
 ## judges nothing. The campaign on the map is veldtochten/wiron.tres, told by
 ## a stand-in, for no level of it needs to be loaded for this.
 

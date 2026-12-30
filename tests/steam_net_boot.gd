@@ -1,9 +1,10 @@
 extends SceneTree
-## One peer of tests/steam_net.sh. Everything of the game is real except Steam
+## One peer of tests/steam_net.slarp. Everything of the game is real except Steam
 ## itself: its answers, and its connections, which are ENet over loopback.
 
 const Boot = preload("res://core/boot.gd")
 const Args = preload("res://core/args.gd")
+const Lockstep = preload("res://core/net/lockstep.gd")
 const Fake = preload("res://tests/steam_nep.gd")
 const LOBBY := 109775240000000001
 const FRIEND := 76561190000000002
@@ -12,6 +13,7 @@ const STRANGER := 76561190000000003
 class Loopback extends "res://core/net/steam_transport.gd":
 	var port := 0
 	var guest := 0
+	var turns: Lockstep
 
 	func host(_port: int, most: int) -> MultiplayerPeer:
 		var peer := ENetMultiplayerPeer.new()
@@ -19,7 +21,7 @@ class Loopback extends "res://core/net/steam_transport.gd":
 
 	func join(address: String, _port: int) -> MultiplayerPeer:
 		var peer := ENetMultiplayerPeer.new()
-		return peer if address.to_int() == Fake.ME and peer.create_client("127.0.0.1", port) == OK else null
+		return turns.hold(peer) if address.to_int() == Fake.ME and peer.create_client("127.0.0.1", port) == OK else null
 
 	func _steam_id_of(_session: MultiplayerPeer, _peer_id: int) -> int:
 		return guest
@@ -38,11 +40,19 @@ func _initialize() -> void:
 func _run() -> void:
 	var args := Args.parse(OS.get_cmdline_user_args())
 	_role = args["rol"]
+	# In turns from the first frame on, so that nobody waits for the wall clock.
+	var turns := Lockstep.new()
+	root.add_child(turns)
+	if not (turns.host(int(args["port"]), "vriend,vreemde") if _role == "waard" else turns.join("127.0.0.1", int(args["port"]), _role)):
+		_verdict(false, "the peers found each other")
+		quit(1)
+		return
 	_boot = Boot.new()
 	root.add_child(_boot)
 	_boot._room.steam = _steam
 	_way = Loopback.new(_boot._room)
 	_way.port = int(args["port"])
+	_way.turns = turns
 	_boot.steam_way = func(_room: Node) -> RefCounted: return _way
 	match _role:
 		"waard": await _host()

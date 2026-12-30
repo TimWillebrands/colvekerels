@@ -1,5 +1,5 @@
 extends "res://core/module.gd"
-## Two peers watch each other's figure move. Run by tests/figuur_net.sh.
+## Two peers watch each other's figure move. Run by tests/figuur_net.slarp.
 ##
 ## Each peer drives its own kolver through the same round, again and again:
 ## run, jump, wind up, strike. Meanwhile it watches the other peer's kolver

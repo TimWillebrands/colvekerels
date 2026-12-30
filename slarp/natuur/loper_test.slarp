@@ -9,7 +9,7 @@
   `(let [p (Natuur.make 0) state (Pointer.get p 0) %w &state]
      (do (assert (if (Native.is-darwin) (opens %w "addons/slarp/bin/macos/libjoltc.dylib")
                    (or (opens %w "addons/slarp/bin/linux/libjoltc.so") (opens %w "addons/slarp/bin/linux/libjoltc.arm64.so")))
-                 "no Jolt: run tools/bouw_jolt.sh")
+                 "no Jolt: run tools/bouw_jolt.slarp")
          (block %w 0.0 -1.0 0.0  20.0 1.0 20.0  0.0)
          (let [answer %body] (do (Pointer.set! p 0 state) (Natuur.free p) answer)))))
 ; A box with its middle here, half as big as this, turned about z.

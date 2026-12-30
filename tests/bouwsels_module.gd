@@ -21,7 +21,7 @@ extends "res://core/module.gd"
 ## two build modes leaving each other. Prints BOUWSELS PASS or BOUWSELS FAIL and exits
 ## 0 or 1.
 ##
-## Network (tests/bouwsels_net.sh): --bouwsels-net=host|client|late. The host
+## Network (tests/bouwsels_net.slarp): --bouwsels-net=host|client|late. The host
 ## builds a row, a stack and a stretched deck; a client builds a deck (and three
 ## the host must refuse); every peer reports the pieces it sees and the host
 ## compares them.

@@ -191,8 +191,8 @@ or from a shell:
 godot --headless --import                    # once after cloning
 godot --path . -- --solo                     # straight into the korpshuis
 godot --path . -- --solo --ruleset=stroe     # straight into a chapter
-tests/alles.sh                               # every test
-tools/maak_installer.sh                      # the installers
+tests/alles.slarp                               # every test
+tools/maak_installer.slarp                      # the installers
 ```
 
 | Read | For |

@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## Host, client and late joiner agree on classes, levels, web nodes, mods and
-## team nodes. Run by tests/aanwas_net.sh, with the ambachten and aanwas
+## team nodes. Run by tests/aanwas_net.slarp, with the ambachten and aanwas
 ## modules.
 ##
 ## Host:   --aanwas-net=host    picks Mepper and takes a node of the web; on

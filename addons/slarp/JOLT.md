@@ -1,6 +1,6 @@
 # Jolt Physics and JoltC
 
-`libjoltc` and `joltc.dll` in `bin/` are these two, built by `tools/bouw_jolt.sh`.
+`libjoltc` and `joltc.dll` in `bin/` are these two, built by `tools/bouw_jolt.slarp`.
 
 ## JoltC, commit add2fad
 

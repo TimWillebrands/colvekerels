@@ -29,7 +29,7 @@ no screen is open.
 - Press `K` anywhere, table or not, also while a wave runs. Not while the build wheel is open
   and not over the end screen.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
 Preconditions:
 
@@ -51,9 +51,9 @@ Proven scenario: `scenarios/hoed_kiezen.txt`.
 ## Gotchas
 
 - Runs are solo, so no hat is ever taken by another player. `rack-taken` and `rack-none` are
-  checked with stand-ins in `tests/scherm_nep.gd` (`tests/alles.sh scherm`).
+  checked with stand-ins in `tests/scherm_nep.gd` (`tests/alles.slarp scherm`).
 - The doll of a player who took no node has no eyes or mouth: a screenshot cannot show another face there, only
   the `face` key can. `tests/scherm_echt.gd` photographs the rack with a grown doll.
-- `drive.sh` runs without a file for the hat (`--hoeden-bestand=geen`), so a run starts with the
+- `drive.slarp` runs without a file for the hat (`--hoeden-bestand=geen`), so a run starts with the
   first hat of the module's list.
 - While the rack is open the HUD is hidden; what it would have said stands on the strip.

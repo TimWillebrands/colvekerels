@@ -1,0 +1,624 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Makes every sound of modules/effecten from nothing but numbers.
+;
+;   tools/maak_geluid.slarp            # writes modules/effecten/geluid/*.wav
+;   tools/maak_geluid.slarp --check    # also prints a measurement of each file
+;   tools/maak_geluid.slarp klik duit  # only these
+;
+; This script is the source of the sounds; the .wav files are made from it and
+; are never edited by hand. Every sound is deterministic: each one seeds its own
+; random generator from its name, so running the script again gives the same
+; bytes.
+;
+; The palette follows the design: wood, bells and wind, never arcade bleeps, and
+; no melodies: those are the music's. Files are 16-bit mono at 44.1 kHz, peak
+; at -1 dBFS, high-passed against DC, faded in and out so they never click. How
+; loud each plays in the game is set in the effect table, not here.
+;
+; The order of the draws of `rng` is part of a sound: swap two and it changes.
+(include "std.slarp")
+(include "script.slarp")
+(include "sound.slarp")
+(include "random.slarp")
+(register fmod (Fn [Float64 Float64] Float64))
+
+(defmodule Geluid
+  (use Maths) (use Sound)
+  (def SR 44100.0)
+  (def FOR-EVER 1000000000.0)
+
+  ; --- building blocks ---------------------------------------------------------
+
+  (defn count [seconds] (round (* seconds SR)))
+  ; A sound of so many seconds: what the body gives for each moment t.
+  (defmacro wave [names body] `(over [i (count %(nth names 1))] (let [%(nth names 0) (/ (cast Float64 i) SR)] %body)))
+  ; x times what the body gives at each moment t of it.
+  (defmacro fade [names body] `(each [x i %(nth names 1)] (* x (let [%(nth names 0) (/ (cast Float64 i) SR)] %body))))
+  ; How far a tone has turned at each moment t, if the body is its frequency there.
+  (defmacro phase [names body] `(each [x _ (running (wave %names %body))] (/ (* tau x) SR)))
+  (defn sines [turns] (each [x _ turns] (sin x)))
+  ; A tone of f Hz at t, and that dying away with time constant `ring`.
+  (sig tone (Fn [Float64 Float64] Float64))
+  (defn tone [f t] (sin (product 2.0 pi f t)))
+  (sig dying (Fn [Float64 Float64] Float64))
+  (defn dying [t ring] (exp (/ (- 0.0 t) ring)))
+  ; From 0 up and back in d seconds, as half a sine.
+  (sig arch (Fn [Float64 Float64] Float64))
+  (defn arch [t d] (sin (/ (* pi t) d)))
+  (sig squared (Fn [Float64] Float64))
+  (defn squared [x] (* x x))
+
+  ; Fades the last moments of a sound to zero, so cutting it off never clicks.
+  (defn taper [xs seconds]
+    (let [size (Array.length &xs) n (Int.min (count seconds) (/ size 3)) end (line n 0.0 pi)]
+      (if (< n 2) xs (each [x i xs] (let [k (- i (- size n))] (if (< k 0) x (* x (+ 0.5 (* 0.5 (cos @(Array.nth &end k)))))))))))
+  ; Adds a sound to another at a time in seconds, that grows if it has to.
+  (defn place [into gain xs at] (mixed into gain &(taper xs 0.025) (count at)))
+  ; A short linear rise, then an exponential fall with time constant ring.
+  (defn shaped [xs attack ring]
+    (let [n (Int.max (count attack) 1) rise (line n 0.0 1.0) ring (max ring 0.0001)]
+      (each [x i xs] (* x (* (dying (/ (cast Float64 i) SR) ring) (if (< i n) @(Array.nth &rise i) 1.0))))))
+
+  (defn low [xs f] (Filter.run &(Filter.low 2 f SR) xs))
+  (defn low4 [xs f] (Filter.run &(Filter.low 4 f SR) xs))
+  (defn high [xs f] (Filter.run &(Filter.high 2 f SR) xs))
+  (defn band [xs from to] (Filter.run &(Filter.between 2 from to SR) xs))
+  (defn sawtooth [turns] (each [x _ turns] (- (/ (fmod x tau) pi) 1.0)))
+  (defn noise [rng seconds] (over [_ (count seconds)] (Noise.normal! rng)))
+
+  ; Noise through a band whose centre moves: centre gives Hz for a time.
+  (defn swept [rng seconds centre octaves]
+    (let [xs (noise rng seconds) place-of (over [k 513] (log2 (max (Fourier.frequency k 1024 SR) 1.0)))]
+      (Fourier.reshaped &xs 1024 512
+        &(fn [piece by]
+           (let [by (the (Ref (Array Float64)) by) middle (log2 (max (centre (/ (cast Float64 (* piece 512)) SR)) 20.0))]
+             (for [k 0 513] (Array.aset! by k (exp (* -0.5 (squared (/ (- @(Array.nth &place-of k) middle) (/ octaves 2.0)))))))))))) 
+
+  ; A small wooden room: convolution with decaying, darkened noise.
+  (defn room [xs rng seconds part tone]
+    (let [n (count seconds) early (count 0.004) echo (low (each [x i (over [_ n] (Noise.normal! rng))] (* x (exp (/ (/ (cast Float64 (- 0 i)) SR) (/ seconds 5.0))))) tone) sum 0.0]
+      (do (for [i 0 early] (Array.aset! &echo i 0.0))
+          (foreach [x &echo] (set! sum (+ sum (* @x @x))))
+          (let [wet (Fourier.convolved &xs &(scaled echo (/ 1.0 (+ (sqrt sum) 0.000000001))))]
+            (mixed (mixed (scaled xs (- 1.0 part)) (* part 3.0) &wet 0) 0.0 &[0.0] (Array.length &wet))))))
+  ; A sine that glides from one pitch to the other, quickly at first.
+  (defn sweep [from to seconds curve]
+    (sines (phase [t seconds] (+ to (* (- from to) (exp (/ (* (- 0.0 t) curve) seconds)))))))
+
+  ; --- instruments -------------------------------------------------------------
+
+  ; A tuned carillon bell: hum, prime, minor-third tierce, quint, nominal and up.
+  ; Each has its ratio to the strike note, its loudness, and how long it rings relative to the hum.
+  (defn partials []
+    [[0.5 0.55 1.0] [1.0 0.8 0.7] [1.19 0.45 0.55] [1.5 0.25 0.45] [2.0 0.55 0.35] [2.51 0.18 0.22] [2.99 0.14 0.16] [4.07 0.08 0.1] [5.3 0.05 0.06]])
+  (defn bell [freq seconds rng bright]
+    (let [out (zeros (count seconds))]
+      (do (foreach [row &(partials)]
+            (let [ratio @(Array.nth row 0) f (* freq ratio)]
+              (when (<= f (* SR 0.45))
+                (let [amp (* @(Array.nth row 1) (if (> ratio 2.2) bright 1.0)) beat (+ 1.0 (* 0.004 (Noise.between! rng -1.0 1.0)))
+                      ring (* (* seconds @(Array.nth row 2)) 0.45) from (Noise.between! rng 0.0 6.28)]
+                  (set! out (each [x i out] (let [t (/ (cast Float64 i) SR) turn (product 2.0 pi f)]
+                    (+ x (* (* amp (+ (sin (+ (* turn t) from)) (* 0.3 (sin (* (* turn beat) t))))) (dying t ring))))))))))
+          (let [strike (shaped (band (noise rng 0.012) 2500.0 7000.0) 0.0005 0.003)]
+            (taper (shaped (mixed out (* 0.4 bright) &strike 0) 0.002 FOR-EVER) (* seconds 0.3))))))
+
+  ; A struck piece of timber: a few inharmonic modes that die fast, plus a click whose brightness follows how hard it was hit.
+  (defn wood [freq seconds rng hard]
+    (let [out (zeros (count seconds)) ratios [1.0 2.57 4.9 7.6] louds [1.0 0.5 0.28 0.12]]
+      (do (for [k 0 4]
+            (let [f (* (* freq @(Array.nth &ratios k)) (+ 1.0 (* 0.01 (Noise.between! rng -1.0 1.0)))) loud @(Array.nth &louds k)
+                  ring (* (/ (+ 0.05 (* 0.04 (- 1.0 hard))) (+ 1.0 (* (cast Float64 k) 0.8))) (pow (/ 220.0 freq) 0.3))]
+              (when (<= f (* SR 0.45))
+                (set! out (each [x i out] (let [t (/ (cast Float64 i) SR)] (+ x (* (* loud (tone f t)) (dying t ring)))))))))
+          (let [click (band (shaped (noise rng 0.006) 0.0003 0.0015) (+ 800.0 (* 1500.0 hard)) (+ 3000.0 (* 5000.0 hard)))]
+            (shaped (mixed out (+ 0.4 (* 0.8 hard)) &click 0) 0.0008 FOR-EVER)))))
+
+  ; A small brass coin or plate.
+  (defn metal [freq seconds rng]
+    (let [out (zeros (count seconds))]
+      (do (foreach [row &[[1.0 1.0 0.18] [2.32 0.55 0.12] [4.25 0.3 0.07] [6.63 0.15 0.05]]]
+            (let [f (* freq @(Array.nth row 0)) loud @(Array.nth row 1) ring (/ (* @(Array.nth row 2) seconds) 0.35)]
+              (when (<= f (* SR 0.45))
+                (let [from (Noise.between! rng 0.0 6.28)]
+                  (set! out (each [x i out] (let [t (/ (cast Float64 i) SR)] (+ x (* (* loud (sin (+ (product 2.0 pi f t) from))) (dying t ring))))))))))
+          (let [tick (shaped (band (noise rng 0.004) 4000.0 12000.0) 0.0002 0.001)]
+            (taper (shaped (mixed out 0.5 &tick 0) 0.0005 FOR-EVER) (* seconds 0.3))))))
+
+  ; A plucked string (Karplus-Strong): the crossbow.
+  (defn pluck [freq seconds rng damping]
+    (let [period (cast Int (/ SR freq)) string (over [_ period] (Noise.between! rng -1.0 1.0))]
+      (over [i (count seconds)]
+        (let [j (mod i period) x @(Array.nth &string j)]
+          (do (Array.aset! &string j (* (* damping 0.5) (+ x @(Array.nth &string (mod (+ j 1) period))))) x)))))
+
+  ; --- the sounds --------------------------------------------------------------
+
+  ; A club meeting a clay ball gently: a round wooden tock.
+  (defn slag_zacht [rng]
+    (let [x (wood 380.0 0.25 rng 0.3)]
+      (room (mixed x 0.5 &(shaped (low (noise rng 0.25) 400.0) 0.001 0.02) 0) rng 0.25 0.12 4000.0)))
+  ; A full drive: a sharp crack, a heavier body and the ball tearing away.
+  (defn slag_hard [rng]
+    (let [x (mixed (wood 520.0 0.35 rng 0.95) 0.8 &(shaped (sweep 160.0 70.0 0.35 6.0) 0.001 0.04) 0)]
+      (room (place x 0.35 (shaped (swept rng 0.3 (fn [t] (- 2500.0 (* 3000.0 t))) 1.2) 0.03 0.08) 0.02) rng 0.3 0.14 4000.0)))
+  ; Clay through a spirit: a soft thwump and a breath of cold air.
+  (defn bal_raak [rng]
+    (let [x (mixed (shaped (sweep 150.0 65.0 0.22 6.0) 0.001 0.05) 0.6 &(shaped (low (noise rng 0.22) 700.0) 0.0005 0.015) 0)]
+      (room (place x 0.25 (shaped (swept rng 0.3 (fn [t] (+ 1800.0 (* 4000.0 t))) 1.0) 0.02 0.08) 0.015) rng 0.2 0.1 4000.0)))
+  ; A spirit comes apart: a small bubble pop, an airy puff, a faint shimmer.
+  (defn geest_weg [rng]
+    (let [x (scaled (shaped (sweep 500.0 1300.0 0.08 -3.0) 0.001 0.025) 0.7)
+          y (place x 0.5 (shaped (swept rng 0.4 (fn [t] (+ 700.0 (* 6000.0 t))) 1.2) 0.005 0.09) 0.0)
+          shimmer (wave [t 0.7] (* (+ (tone 1568.0 t) (* 0.6 (sin (+ (product 2.0 pi 2349.0 t) 1.0)))) (dying t 0.18)))]
+      (room (place y 0.12 (shaped shimmer 0.02 FOR-EVER) 0.03) rng 0.3 0.15 4000.0)))
+  ; The bogeyman deflates: a deep bloop, a long sigh of air, a thud.
+  (defn bullebak_weg [rng]
+    (let [x (mixed (scaled (shaped (sweep 110.0 320.0 0.35 -2.0) 0.003 0.12) 0.9) 0.7 &(shaped (sweep 90.0 40.0 0.35 6.0) 0.001 0.1) 0)
+          y (place x 0.7 (shaped (swept rng 1.6 (fn [t] (+ (* 2200.0 (exp (* (- 0.0 t) 1.6))) 250.0)) 1.3) 0.05 0.45) 0.05)
+          shimmer (wave [t 1.4] (* (sum (tone 784.0 t) (* 0.5 (sin (+ (product 2.0 pi 1175.0 t) 1.0))) (* 0.25 (sin (+ (product 2.0 pi 1568.0 t) 2.0)))) (dying t 0.4)))]
+      (room (place y 0.1 (shaped shimmer 0.05 FOR-EVER) 0.15) rng 0.5 0.2 4000.0)))
+  ; The crossbow: a trigger click, a dull twang, a dart hissing off.
+  (defn pijl [rng]
+    (let [x (scaled (wood 1400.0 0.03 rng 0.8) 0.4) string (shaped (low (pluck 165.0 0.3 rng 0.985) 2500.0) 0.001 0.07)
+          y (place x 1.0 string 0.008)]
+      (room (place y 0.3 (shaped (swept rng 0.18 (fn [t] (- 3000.0 (* 8000.0 t))) 1.0) 0.01 0.05) 0.01) rng 0.2 0.1 4000.0)))
+  ; The windmill's gust: a swell of air with a creak of timber in it.
+  (defn windvlaag [rng]
+    (let [d 1.5 x (swept rng d (fn [t] (+ 300.0 (* 700.0 (pow (sin (* pi (clamp (/ t 1.5) 0.0 1.0))) 1.5)))) 1.3)
+          air (fade [t x] (pow (sin (* pi (clamp (/ t d) 0.0 1.0))) 1.6))
+          saw (sawtooth (wave [t 0.35] (* (* tau (+ 85.0 (* 10.0 (tone 3.0 t)))) t)))
+          creak (band (each [v _ saw] (* v (+ 0.5 (* 0.5 (pow (Noise.between! rng 0.0 1.0) 4.0))))) 400.0 1400.0)]
+      (place air 0.15 (fade [t creak] (arch t 0.35)) 0.1)))
+  ; An icicle let go: a quick high whoosh and a glassy ring.
+  (defn ijspegel_schot [rng]
+    (let [x (scaled (shaped (swept rng 0.35 (fn [t] (+ 900.0 (* 8000.0 t))) 1.0) 0.01 0.08) 0.6)
+          glass (wave [t 0.6] (sum (* (tone 3136.0 t) (dying t 0.18)) (* (* (sin (+ (product 2.0 pi 4410.0 t) 1.0)) 0.6) (dying t 0.12))
+                                   (* (* (sin (+ (product 2.0 pi 5920.0 t) 2.0)) 0.4) (dying t 0.08))))]
+      (room (place x 0.22 (shaped glass 0.003 FOR-EVER) 0.0) rng 0.3 0.15 4000.0)))
+  ; Ice on a spirit: a crack and a scatter of tiny crystal pings.
+  (defn ijs_raak [rng]
+    (let [x (place (scaled (shaped (high (noise rng 0.03) 2000.0) 0.0003 0.006) 0.8) 0.4 (shaped (sweep 220.0 90.0 0.12 6.0) 0.001 0.03) 0.0)]
+      (do (for [_ 0 14]
+            (let [f (Noise.between! rng 2600.0 7500.0) d (Noise.between! rng 0.06 0.25)
+                  ping (shaped (wave [t d] (* (tone f t) (dying t (/ d 4.0)))) 0.0005 FOR-EVER) loud (Noise.between! rng 0.05 0.18)]
+              (set! x (place x loud ping (Noise.between! rng 0.0 0.09)))))
+          (room x rng 0.3 0.18 4000.0))))
+  ; A tower set down: two mallet knocks on timber and a settle of dust.
+  (defn toren_bouw [rng]
+    (let [x (place (wood 190.0 0.3 rng 0.7) 0.8 (wood 215.0 0.3 rng 0.6) 0.14)]
+      (room (place x 0.3 (shaped (low (noise rng 0.5) 600.0) 0.03 0.12) 0.18) rng 0.35 0.18 4000.0)))
+  ; A tower ready for work: two strikes of a little hand bell.
+  (defn toren_klaar [rng] (place (bell 1318.5 1.1 rng 0.8) 0.7 (bell 1318.5 1.1 rng 0.8) 0.16))
+  ; A tower sold: a wooden knock and coins falling into a purse.
+  (defn toren_verkocht [rng]
+    (let [x (scaled (wood 240.0 0.25 rng 0.5) 0.6) at 0.08]
+      (do (foreach [f &[2600.0 2300.0 2450.0]]
+            (let [coin (metal @f 0.25 rng)] (do (set! x (place x 0.5 coin (+ at (Noise.between! rng 0.0 0.01)))) (set! at (+ at 0.07)))))
+          (room x rng 0.3 0.12 4000.0))))
+  ; One coin picked up: a bright clink.
+  (defn duit [rng] (place (metal 2350.0 0.35 rng) 0.35 (metal 3520.0 0.2 rng) 0.035))
+  ; The blast: a deep boom with a hiss of steam after it.
+  (defn knal [rng]
+    (let [x (mixed (shaped (sweep 75.0 32.0 0.8 4.0) 0.002 0.22) 0.9 &(shaped (low4 (noise rng 0.8) 500.0) 0.001 0.09) 0)
+          y (mixed x 0.4 &(band (noise rng 0.01) 1000.0 5000.0) 0)
+          steam (shaped (band (noise rng 1.0) 3000.0 9000.0) 0.04 0.3)]
+      (room (place y 0.1 steam 0.06) rng 0.5 0.2 2500.0)))
+  ; A struck ball into the bog: air drawn in for as long as the spirits are pulled, then a deep wet thump and a slap of mud.
+  (defn inslag [rng]
+    (let [pull (line (count 0.3) 0.05 1.0)
+          x (each [v i (swept rng 0.3 (fn [t] (+ 250.0 (* 2600.0 (squared (/ t 0.3))))) 0.8)] (* (* 0.45 v) (squared @(Array.nth &pull i))))
+          thump (mixed (shaped (sweep 105.0 38.0 0.6 5.0) 0.002 0.15) 0.7 &(shaped (low4 (noise rng 0.6) 350.0) 0.001 0.06) 0)
+          mud (shaped (band (noise rng 0.45) 600.0 2800.0) 0.008 0.1)]
+      (room (place (place x 1.0 thump 0.3) 0.3 mud 0.31) rng 0.4 0.15 3000.0)))
+  ; Hands on the zipline: the trolley's iron clanks onto the rope and its wheel starts to hum along it.
+  (defn tokkel_grijp [rng]
+    (let [x (place (scaled (metal 1150.0 0.3 rng) 0.8) 0.5 (wood 320.0 0.15 rng 0.8) 0.0)
+          hum (shaped (swept rng 0.55 (fn [t] (+ 420.0 (* 900.0 (/ t 0.55)))) 0.5) 0.06 0.2)]
+      (room (place x 0.35 hum 0.03) rng 0.3 0.12 4000.0)))
+  ; Letting go of the zipline: the rope twangs back and the trolley ticks.
+  (defn tokkel_los [rng] (room (place (scaled (pluck 146.8 0.6 rng 0.993) 0.7) 0.4 (wood 900.0 0.06 rng 0.7) 0.01) rng 0.3 0.12 4000.0))
+  ; A launcher fires: a thump of the board and the spring's boing under it.
+  (defn springplank [rng]
+    (let [boing (shaped (sines (phase [t 0.55] (+ 95.0 (* (* 140.0 (- 1.0 (dying t 0.06))) (+ 1.0 (* (* 0.12 (tone 11.0 t)) (dying t 0.2))))))) 0.004 0.16)
+          x (place (scaled (wood 150.0 0.25 rng 0.9) 0.9) 0.7 boing 0.01)]
+      (room (place x 0.25 (shaped (low (noise rng 0.3) 900.0) 0.002 0.04) 0.0) rng 0.35 0.15 4000.0)))
+  ; A small dry tick of a wooden button.
+  (defn klik [rng] (scaled (wood 1700.0 0.05 rng 0.6) 0.8))
+  ; A page turned open, ending on a light tick.
+  (defn open [rng]
+    (let [d 0.2 paper (fade [t (band (noise rng d) 1800.0 7000.0)] (* (+ 0.6 (* 0.4 (squared (tone 31.0 t)))) (squared (arch t d))))]
+      (place (scaled paper 0.4) 0.5 (wood 1250.0 0.06 rng 0.5) 0.15)))
+  ; A page laid down, ending on a lower tick.
+  (defn dicht [rng]
+    (let [d 0.13 paper (fade [t (band (noise rng d) 1200.0 5000.0)] (squared (arch t d)))]
+      (place (scaled paper 0.35) 0.6 (wood 820.0 0.07 rng 0.45) 0.09)))
+  ; Not allowed: two dull knocks on a table.
+  (defn fout [rng] (place (low (wood 150.0 0.18 rng 0.3) 1500.0) 0.8 (low (wood 140.0 0.18 rng 0.3) 1500.0) 0.11))
+
+  ; White noise that is filtered in the spectrum of the whole loop repeats with that loop.
+  (defn band-of-loop [rng n from to]
+    (let [s (Fourier.spectrum &(over [_ n] (Noise.normal! rng)) n)]
+      (Fourier.back &(Fourier.scaled s &(over [k (+ (/ n 2) 1)]
+        (let [f (Fourier.frequency k n SR) off (squared (/ (- f (/ (+ from to) 2.0)) (/ (- to from) 2.0)))]
+          (/ (/ 1.0 (+ 1.0 (* off off))) (sqrt (/ (max f 20.0) 100.0)))))) n)))
+  ; A slow wave from 0 to 1, that goes so many times round in the loop.
+  (sig swell (Fn [Float64 Float64 Float64] Float64))
+  (defn swell [cycles from t] (+ 0.5 (* 0.5 (sin (+ (/ (product 2.0 pi cycles t) 24.0) from)))))
+  ; A seamless 24 s loop: wind over the polder, a few birds and one distant bell. Everything is built circularly, so the end runs
+  ; into the start without a seam.
+  (defn sfeer [rng]
+    (let [n (count 24.0) lows (band-of-loop rng n 80.0 500.0) mids (band-of-loop rng n 400.0 1500.0) highs (band-of-loop rng n 1800.0 5000.0)
+          a (spread &lows) b (spread &mids) c (spread &highs)
+          x (each [v i lows]
+              (let [t (/ (cast Float64 i) SR) third (swell 4.0 0.7 t)]
+                (* 0.25 (sum (* (/ v a) (+ 0.5 (* (* 0.5 (swell 2.0 0.3 t)) (swell 5.0 1.1 t))))
+                             (* (/ (* 0.4 @(Array.nth &mids i)) b) (squared (swell 3.0 2.0 t)))
+                             (* (/ (* 0.08 @(Array.nth &highs i)) c) (* (squared third) third))))))
+          round! (fn [xs ys gain at] (let [n (Array.length xs) from (count at)]
+                   (for [i 0 (Array.length ys)] (let [k (mod (+ from i) n)] (Array.aset! xs k (+ @(Array.nth xs k) (* gain @(Array.nth ys i))))))))]
+      (do (foreach [bird &[[3.1 3800.0] [3.35 4200.0] [9.7 3300.0] [17.2 4600.0] [17.4 4100.0] [17.55 4400.0]]]
+            (let [d 0.09 f @(Array.nth bird 1) chirp (fade [t (sines (phase [t d] (+ f (* 900.0 (sin (/ (* tau t) d))))))] (squared (arch t d)))]
+              (round! &x &chirp 0.05 @(Array.nth bird 0))))
+          (round! &x &(low (bell (* 392.0 (pow 2.0 (/ -5.0 12.0))) 4.0 rng 0.4) 1800.0) 0.12 13.0)
+          ; High-pass circularly too: run the filter over two loops and keep the second.
+          (Array.slice &(high (Array.append @&x &x) 40.0) n (* 2 n)))))
+
+  ; Feeding a tower. One body for each stof, always the same hopper around it: the iron-bound box on the side of a tower, when
+  ; something drops in.
+  (defn hopper [rng hard]
+    (let [x (place (wood 135.0 0.3 rng hard) 0.45 (wood 118.0 0.2 rng 0.4) 0.085)] (place x 0.22 (wood 142.0 0.15 rng 0.3) 0.15)))
+  ; An iron ball in the hopper: a clonk that rings.
+  (defn voer_ijzer [rng]
+    (let [x (place (hopper rng 0.8) 0.75 (metal 410.0 0.7 rng) 0.0)] (room (place x 0.3 (metal 388.0 0.4 rng) 0.085) rng 0.3 0.14 4000.0)))
+  ; A sod of peat: a thud with crumbs after it, nothing that rings.
+  (defn voer_turf [rng]
+    (let [x (place (low (hopper rng 0.3) 900.0) 0.9 (shaped (sweep 120.0 62.0 0.2 6.0) 0.001 0.05) 0.0)]
+      (do (for [_ 0 7]
+            (let [crumb (shaped (band (noise rng 0.03) 500.0 1900.0) 0.001 0.007) loud (Noise.between! rng 0.1 0.3)]
+              (set! x (place x loud crumb (Noise.between! rng 0.05 0.22)))))
+          (room x rng 0.25 0.12 2000.0))))
+  ; Amber: light, and it chimes against the iron like a glass bead.
+  (defn voer_barnsteen [rng]
+    (let [x (scaled (hopper rng 0.6) 0.7) from 0.0]
+      (do (foreach [row &[[1174.7 1.0 0.16] [1761.0 0.5 0.11] [2960.0 0.25 0.06]]]
+            (let [f @(Array.nth row 0) loud @(Array.nth row 1) ring @(Array.nth row 2)]
+              (do (set! x (place x (* 0.42 loud) (shaped (wave [t 0.6] (* (sin (+ (product 2.0 pi f t) from)) (dying t ring))) 0.001 FOR-EVER) 0.004))
+                  (set! x (place x (* 0.2 loud) (shaped (wave [t 0.6] (* (tone f t) (dying t ring))) 0.001 FOR-EVER) 0.09))
+                  (set! from (+ from 1.0)))))
+          (room x rng 0.3 0.16 4000.0))))
+  ; From far away: the iron band of the hopper sings, twice, the second higher.
+  (defn verre [rng] (room (place (bell 587.3 0.9 rng 0.7) 0.9 (bell 880.0 1.1 rng 0.7) 0.11) rng 0.3 0.12 4000.0))
+  ; From very far: a cannonball into a gate. The whole tower shakes.
+  (defn kanjer_klap [rng]
+    (let [x (place (place (shaped (sweep 120.0 40.0 0.7 5.0) 0.001 0.16) 0.9 (wood 92.0 0.4 rng 1.0) 0.0) 0.45 (metal 233.0 0.35 rng) 0.0)]
+      (do (for [_ 0 12]
+            (let [f (Noise.between! rng 300.0 900.0) chip (wood f 0.06 rng 0.6) loud (Noise.between! rng 0.04 0.14)]
+              (set! x (place x loud chip (pow (Noise.between! rng 0.08 0.5) 1.3)))))
+          (room x rng 0.5 0.2 3000.0))))
+  ; And the church bell it might as well have hit.
+  (defn kanjer_klok [rng]
+    (let [x (bell 196.0 3.2 rng 1.3)] (room (place x 0.5 (shaped (low (noise rng 0.05) 900.0) 0.0005 0.01) 0.0) rng 0.6 0.16 4000.0)))
+  ; A hammer falls on nothing, and the timber groans for food.
+  (defn honger [rng]
+    (let [x (place (scaled (wood 620.0 0.06 rng 0.7) 0.8) 0.5 (wood 210.0 0.12 rng 0.2) 0.05) d 0.75
+          groan (band (sawtooth (phase [t d] (+ (- 92.0 (/ (* 26.0 t) d)) (* 3.0 (tone 5.3 t))))) 180.0 720.0)]
+      (room (place x 0.55 (fade [t groan] (pow (arch t d) 1.5)) 0.13) rng 0.3 0.15 2500.0)))
+  ; A tower put to sleep: three sighing notes down, and its breath goes out.
+  (defn slaap [rng]
+    (let [x (zeros (count 1.4)) d 0.7 at 0.0]
+      (do (foreach [f &[523.3 440.0 311.1]]
+            (let [f @f sigh (wave [t d] (* (+ (sin (* (product 2.0 pi f t) (- 1.0 (/ (* 0.02 t) d)))) (* 0.25 (sin (product 4.0 pi f t)))) (squared (arch t d))))]
+              (do (set! x (place x 0.4 sigh at)) (set! at (+ at 0.24)))))
+          (let [breath (swept rng 1.3 (fn [t] (+ (* 1300.0 (exp (* -1.5 t))) 160.0)) 1.1)]
+            (room (place x 0.8 (fade [t breath] (squared (arch t 1.3))) 0.1) rng 0.5 0.25 2600.0)))))
+
+  ; The new towers.
+
+  ; The basket flares: a whoomp of flame and a few snaps.
+  (defn vuurbaak [rng]
+    (let [x (place (shaped (swept rng 0.75 (fn [t] (+ 190.0 (* 520.0 (exp (* -5.0 t))))) 1.5) 0.05 0.17) 0.5 (shaped (sweep 85.0 48.0 0.35 6.0) 0.02 0.09) 0.0)]
+      (do (for [_ 0 6]
+            (let [snap (shaped (band (noise rng 0.012) 1800.0 6500.0) 0.0003 0.002) loud (Noise.between! rng 0.15 0.4)]
+              (set! x (place x loud snap (Noise.between! rng 0.04 0.5)))))
+          x)))
+  ; A blunderbuss: a flat bark, and the scrap iron rattles out after it.
+  (defn donderbus [rng]
+    (let [x (mixed (shaped (low4 (noise rng 0.4) 1500.0) 0.0005 0.045) 0.9 &(shaped (sweep 150.0 48.0 0.4 6.0) 0.001 0.07) 0)]
+      (do (for [_ 0 9]
+            (let [loud (Noise.between! rng 0.04 0.1) f (Noise.between! rng 900.0 2600.0) scrap (metal f 0.08 rng)]
+              (set! x (place x loud scrap (Noise.between! rng 0.01 0.13)))))
+          (room x rng 0.45 0.22 3000.0))))
+  ; A trebuchet lets go: the beam groans, the sling whips over, the frame lands.
+  (defn blijde [rng]
+    (let [groan (band (sawtooth (phase [t 0.4] (+ 60.0 (/ (* 70.0 t) 0.4)))) 220.0 1100.0)
+          x (place (zeros (count 0.4)) 0.5 (fade [t groan] (pow (/ t 0.4) 1.5)) 0.0)
+          whip (swept rng 0.45 (fn [t] (+ 350.0 (* 2600.0 (sin (* pi (clamp (/ t 0.45) 0.0 1.0)))))) 1.0)
+          y (place x 0.7 (fade [t whip] (squared (arch t 0.45))) 0.2) z (place y 1.0 (wood 84.0 0.4 rng 0.6) 0.42)]
+      (room (place z 0.35 (wood 97.0 0.3 rng 0.4) 0.6) rng 0.4 0.18 4000.0)))
+  ; Its stone comes down: earth, a crack, and rubble that settles.
+  (defn steen_raak [rng]
+    (let [x (mixed (shaped (sweep 110.0 36.0 0.6 5.0) 0.001 0.13) 0.8 &(shaped (low4 (noise rng 0.6) 700.0) 0.001 0.05) 0)]
+      (do (for [_ 0 10]
+            (let [loud (Noise.between! rng 0.06 0.2) f (Noise.between! rng 240.0 620.0) rubble (wood f 0.07 rng 0.7)]
+              (set! x (place x loud rubble (+ 0.05 (pow (Noise.between! rng 0.0 0.4) 1.2))))))
+          (room x rng 0.35 0.16 2500.0))))
+  ; Electric snapping: short bright ticks, thick at first, then thin.
+  (defn crackle [rng seconds snaps]
+    (let [x (zeros (count seconds))]
+      (do (for [_ 0 snaps]
+            (let [d (Noise.between! rng 0.003 0.012) tick (shaped (band (noise rng d) 1500.0 9000.0) 0.0002 (/ d 3.0)) loud (Noise.between! rng 0.2 1.0)]
+              (set! x (place x loud tick (* (- seconds 0.03) (pow (Noise.between! rng 0.0 1.0) 2.5))))))
+          x)))
+  ; Lightning close by: a tearing crack and a short roll of thunder.
+  (defn weerlicht [rng]
+    (let [x (place (scaled (crackle rng 0.28 46) 0.9) 0.8 (shaped (high (noise rng 0.05) 1200.0) 0.0003 0.01) 0.0)
+          roll (shaped (low4 (noise rng 0.9) 210.0) 0.02 0.22)]
+      (room (place x 2.2 roll 0.03) rng 0.5 0.2 4000.0)))
+  ; Lightning that jumps from one spirit to the next: only the snap.
+  (defn vonk_over [rng]
+    (let [x (scaled (crackle rng 0.13 20) 0.8) buzz (high (sawtooth (wave [t 0.13] (product 2.0 pi 116.0 t))) 900.0)]
+      (place x 0.35 (fade [t buzz] (dying t 0.035)) 0.0)))
+
+  ; The supply.
+
+  ; A vein gives a ball: earth lets go with a plop, and it rolls to a stop.
+  (defn ader [rng]
+    (let [x (place (scaled (shaped (sweep 170.0 330.0 0.09 -2.0) 0.002 0.035) 0.9) 0.5 (shaped (low (noise rng 0.14) 900.0) 0.004 0.03) 0.0)]
+      (do (foreach [at &[0.13 0.2 0.25]] (set! x (place x 0.22 (low (wood 260.0 0.06 rng 0.2) 1200.0) @at))) x)))
+  ; The mill takes a ball in its cup.
+  (defn molen_vangt [rng] (place (scaled (low (wood 300.0 0.12 rng 0.15) 1300.0) 0.7) 0.3 (wood 455.0 0.05 rng 0.3) 0.045))
+  ; A mill strikes. Soft wood on a note, for there may be ten of them: the three notes are a fifth and an octave of each other and
+  ; never quarrel.
+  (defn mill-stroke [rng freq]
+    (let [x (low (wood freq 0.18 rng 0.35) 2600.0)
+          y (place x 0.4 (shaped (wave [t 0.3] (* (tone freq t) (dying t 0.06))) 0.002 FOR-EVER) 0.0)]
+      (place y 0.12 (shaped (swept rng 0.16 (fn [_] 900.0) 1.0) 0.02 0.04) 0.01)))
+  (defn molen_slaat_1 [rng] (mill-stroke rng 196.0))
+  (defn molen_slaat_2 [rng] (mill-stroke rng 293.7))
+  (defn molen_slaat_3 [rng] (mill-stroke rng 392.0))
+
+  ; The attack.
+
+  ; A nest comes down: it bursts, what lived in it screams away upward, and the timber falls for a second and a half.
+  (defn nest_breekt [rng]
+    (let [d 1.3 x (mixed (shaped (sweep 95.0 28.0 d 5.0) 0.001 0.34) 0.9 &(shaped (low4 (noise rng d) 900.0) 0.001 0.1) 0)
+          flight (phase [t d] (* (* 330.0 (pow 2.0 (/ (* 1.6 t) d))) (+ 1.0 (* 0.03 (tone 9.0 t)))))
+          voices (each [p _ flight] (sum (sin p) (sin (+ (* 1.189 p) 1.0)) (sin (+ (* 1.498 p) 2.0))))
+          y (place x 0.16 (fade [t voices] (squared (arch t d))) 0.12)
+          z (place y 0.45 (fade [t (swept rng d (fn [t] (+ 500.0 (* 2600.0 t))) 1.2)] (squared (arch t d))) 0.1)]
+      (do (for [_ 0 26]
+            (let [f (Noise.between! rng 90.0 420.0) beam (wood f 0.18 rng (Noise.between! rng 0.4 0.9)) loud (Noise.between! rng 0.08 0.35)]
+              (set! z (place z loud beam (+ 0.08 (* 1.5 (pow (Noise.between! rng 0.0 1.0) 1.4)))))))
+          (room z rng 0.7 0.24 3200.0))))
+  ; Something of ours is gone: a flame pinched out, and a hollow step down.
+  (defn verlies [rng]
+    (let [x (scaled (shaped (band (noise rng 0.22) 2500.0 7500.0) 0.004 0.05) 0.5)
+          step (fn [f] (shaped (wave [t 0.55] (* (+ (tone f t) (* (* 0.35 (sin (product 2.0 pi 2.76 f t))) (dying t 0.05))) (dying t 0.14))) 0.002 FOR-EVER))]
+      (room (place (place x 0.7 (step 174.6) 0.03) 0.7 (step 130.8) 0.2) rng 0.4 0.2 2200.0)))
+
+  ; The warnings. Each has a shape of its own, for the player acts on the sound alone: the howl rises and falls, the stare stands
+  ; still and shivers, the stamp and the anchor grow until they hit, the call is a horn blown twice.
+
+  ; A throat: a buzzing tone through the bands that make a vowel. `turns` is its phase, `highest` its highest pitch, and `tones`
+  ; has the centre and the loudness of each band.
+  (defn voice [turns highest tones]
+    (let [buzz (sawtooth turns) out (scaled (low @&buzz (* highest 1.6)) 0.4)]
+      (do (foreach [row tones]
+            (let [centre @(Array.nth row 0)] (set! out (mixed out @(Array.nth row 1) &(band @&buzz (* centre 0.8) (* centre 1.25)) 0))))
+          out)))
+  ; The weerwolf, a second before it leaps: up, held, and off the end.
+  (defn huil [rng]
+    (let [d 1.0 pitch (wave [t d] (* (- (+ 300.0 (* 330.0 (pow (clamp (/ t 0.28) 0.0 1.0) 0.6))) (* 190.0 (pow (clamp (/ (- t 0.7) 0.3) 0.0 1.0) 1.5)))
+                                      (+ 1.0 (* (* 0.012 (tone 6.0 t)) (clamp (/ t 0.4) 0.0 1.0)))))
+          highest @(Array.nth &pitch (top &pitch)) turns (each [x _ (running pitch)] (/ (* tau x) SR))
+          throat (mixed (voice @&turns highest &[[650.0 0.9] [1150.0 0.4]]) 0.6 &(sines turns) 0)
+          shape (fn [t] (* (clamp (/ t 0.06) 0.0 1.0) (clamp (/ (- 1.0 t) 0.18) 0.0 1.0)))
+          x (fade [t throat] (shape t))]
+      (room (mixed x 0.06 &(fade [t (swept rng d (fn [_] 1500.0) 1.0)] (shape t)) 0) rng 0.7 0.25 3000.0)))
+  ; The mare stares for as long as this lasts: two glasses that do not agree.
+  (defn staar [rng]
+    (let [d 2.4 x (zeros (count d))]
+      (do (foreach [row &[[1318.5 0.6] [1329.0 0.6] [1975.0 0.35] [1990.5 0.35] [2637.0 0.12]]]
+            (let [f @(Array.nth row 0)] (set! x (mixed x @(Array.nth row 1) &(wave [t d] (sin (* (product 2.0 pi f t) (+ 1.0 (/ (* 0.012 t) d))))) 0))))
+          (let [y (fade [t x] (product (+ 0.55 (* 0.45 (sin (* (* tau (+ 5.0 (/ (* 4.0 t) d))) t)))) (clamp (/ t 0.15) 0.0 1.0)
+                                       (+ 0.45 (/ (* 0.55 t) d)) (clamp (/ (- d t) 0.08) 0.0 1.0)))]
+            (mixed y 0.05 &(fade [t (band (noise rng d) 3000.0 7000.0)] (/ t d)) 0)))))
+  ; Its thread snaps before it was done.
+  (defn draad_knapt [rng]
+    (let [x (scaled (shaped (high (noise rng 0.02) 2500.0) 0.0003 0.004) 0.8)
+          fall (fade [t (sines (phase [t 0.35] (* 1650.0 (dying t 0.2))))] (dying t 0.08))]
+      (room (place x 0.4 fall 0.0) rng 0.25 0.15 4000.0)))
+  ; The bullebak rears up, for 1.1 seconds: a growl that climbs and swells.
+  (defn stamp_op [rng]
+    (let [d 1.1 highest (+ 52.0 (* 75.0 (pow (/ (/ (cast Float64 (- (count 1.1) 1)) SR) d) 1.6)))
+          growl (voice (phase [t d] (+ 52.0 (* 75.0 (pow (/ t d) 1.6)))) highest &[[280.0 0.8] [620.0 0.4]])
+          x (fade [t growl] (product (+ 0.6 (* 0.4 (tone 23.0 t))) (+ 0.25 (* 0.75 (pow (/ t d) 1.5))) (clamp (/ t 0.05) 0.0 1.0)))]
+      (taper (mixed x 0.35 &(fade [t (swept rng d (fn [t] (+ 200.0 (* 900.0 (squared (/ t 1.1))))) 1.0)] (squared (/ t d))) 0) 0.05)))
+  ; And its foot comes down.
+  (defn stamp_neer [rng]
+    (let [x (mixed (shaped (sweep 92.0 30.0 0.7 5.0) 0.001 0.18) 0.8 &(shaped (low4 (noise rng 0.7) 420.0) 0.001 0.07) 0)]
+      (room (place x 0.3 (shaped (band (noise rng 0.4) 400.0 2200.0) 0.01 0.09) 0.03) rng 0.45 0.18 2200.0)))
+  ; The Schipper swings his anchor: chain, round and round, ever faster.
+  (defn anker_op [rng]
+    (let [d 1.1 x (zeros (count d)) at 0.0 gap 0.2]
+      (do (while (< at (- d 0.05))
+            (do (for [i 0 3]
+                  (let [f (Noise.between! rng 620.0 980.0) link (metal f 0.09 rng)]
+                    (set! x (place x (+ 0.25 (/ (* 0.5 at) d)) link (min (+ at (* 0.014 (cast Float64 i))) (- d 0.09))))))
+                (let [turn (swept rng 0.2 (fn [t] (+ 420.0 (* 500.0 (sin (* pi (clamp (/ t 0.2) 0.0 1.0)))))) 0.9)]
+                  (set! x (place x (+ 0.3 (/ (* 0.7 at) d)) (fade [t turn] (squared (arch t 0.2))) at)))
+                (set! at (+ at gap))
+                (set! gap (max (* gap 0.82) 0.07))))
+          x)))
+  ; The anchor sweeps by.
+  (defn anker_neer [rng]
+    (let [x (place (scaled (metal 150.0 1.1 rng) 0.9) 0.9 (shaped (sweep 100.0 38.0 0.5 6.0) 0.001 0.11) 0.0)]
+      (room (place x 0.5 (shaped (swept rng 0.4 (fn [t] (- 1500.0 (* 2800.0 t))) 1.1) 0.02 0.1) 0.0) rng 0.5 0.2 4000.0)))
+  ; He calls his crew by name, and it is a horn in the mist: short, then long.
+  (defn roep [rng]
+    (let [x (zeros (count 1.9))]
+      (do (foreach [blow &[[0.0 0.4] [0.52 1.3]]]
+            (let [d @(Array.nth blow 1)]
+              (foreach [f &[110.0 164.8]]
+                (let [f @f pitch (fn [t] (* f (- 1.0 (* 0.05 (dying t 0.05))))) last (pitch (/ (cast Float64 (- (count d) 1)) SR))
+                      horn (low (voice (phase [t d] (pitch t)) last &[[420.0 0.7] [760.0 0.3]]) 1500.0)]
+                  (set! x (place x 0.5 (fade [t horn] (* (clamp (/ t 0.07) 0.0 1.0) (clamp (/ (- d t) 0.2) 0.0 1.0))) @(Array.nth blow 0)))))))
+          (room x rng 0.9 0.3 1600.0))))
+  ; The Schipper enters another phase: a ship's bell, cracked, and planks that give.
+  (defn schipper_kentert [rng]
+    (let [x (place (scaled (bell 277.2 1.6 rng 1.2) 0.8) 0.5 (bell 290.0 1.4 rng 1.0) 0.02)
+          strain (band (sawtooth (phase [t 0.8] (+ 44.0 (* 60.0 t)))) 200.0 900.0)]
+      (room (place x 0.6 (fade [t strain] (arch t 0.8)) 0.1) rng 0.6 0.24 2600.0)))
+  ; The leap itself: a snarl that goes by.
+  (defn sprong [rng]
+    (let [d 0.5 x (voice (phase [t d] (- 210.0 (/ (* 120.0 t) d))) 210.0 &[[700.0 0.6] [1500.0 0.4]])
+          snarl (fade [t x] (* (+ 0.55 (* 0.45 (tone 38.0 t))) (pow (arch t d) 0.8)))]
+      (mixed snarl 0.6 &(fade [t (swept rng d (fn [t] (+ 700.0 (* 2400.0 t))) 1.1)] (squared (arch t d))) 0)))
+  ; Broken off by a good stroke: a knock, a yelp, and it is over.
+  (defn verijdeld [rng]
+    (let [x (scaled (wood 440.0 0.12 rng 0.9) 0.8)
+          yelp (sines (phase [t 0.28] (- (+ 520.0 (* 500.0 (squared (sin (* pi (clamp (/ t 0.28) 0.0 1.0)))))) (/ (* 260.0 t) 0.28))))]
+      (room (place x 0.6 (fade [t yelp] (pow (arch t 0.28) 1.5)) 0.03) rng 0.3 0.15 4000.0)))
+  ; Struck silly: a blow on the skull and a head that hums and turns.
+  (defn suf [rng]
+    (let [x (scaled (wood 170.0 0.2 rng 0.5) 0.9)
+          hum (wave [t 1.0] (* (+ (sin (+ (product 2.0 pi 554.0 t) (* 1.6 (sin (product 2.0 pi 3.1 t)))))
+                                  (sin (+ (product 2.0 pi 740.0 t) (* 1.6 (sin (+ (product 2.0 pi 3.1 t) 1.0)))))) (dying t 0.3)))]
+      (room (place x 0.28 (shaped hum 0.03 FOR-EVER) 0.04) rng 0.3 0.18 4000.0)))
+
+  ; Thieves and shields.
+
+  ; An aardman grabs a ball: two quick scrapes and a mean little chuckle.
+  (defn graai [rng]
+    (let [x (zeros (count 0.55)) pitch 235.0]
+      (do (foreach [at &[0.0 0.09]] (set! x (place x 0.6 (fade [t (band (noise rng 0.07) 900.0 3200.0)] (arch t 0.07)) @at)))
+          (foreach [at &[0.2 0.31 0.42]]
+            (let [laugh (voice (phase [_ 0.075] pitch) pitch &[[820.0 0.8] [1500.0 0.4]])]
+              (do (set! x (place x 0.7 (fade [t laugh] (pow (arch t 0.075) 1.2)) @at)) (set! pitch (- pitch 22.0)))))
+          (room x rng 0.25 0.14 4000.0))))
+  ; It drops what it stole: a ball on the ground, twice.
+  (defn laat_vallen [rng] (place (scaled (low (wood 205.0 0.15 rng 0.4) 1800.0) 0.9) 0.4 (low (wood 215.0 0.12 rng 0.3) 1800.0) 0.17))
+  ; It got away with it: the chuckle, going down a hole.
+  (defn meegenomen [rng]
+    (let [x (zeros (count 0.8))]
+      (do (for [i 0 5]
+            (let [k (cast Float64 i) pitch (* 220.0 (pow 0.86 k)) laugh (voice (phase [_ 0.08] pitch) pitch &[[(* 700.0 (pow 0.88 k)) 0.8]])]
+              (set! x (place x (* 0.7 (pow 0.75 k)) (fade [t laugh] (pow (arch t 0.08) 1.2)) (* 0.13 k)))))
+          (room x rng 0.6 0.35 1800.0))))
+  ; A ball on a drowned man's shield: wet planks, dull.
+  (defn schild [rng]
+    (let [x (mixed (low (wood 255.0 0.2 rng 0.7) 1900.0) 0.5 &(shaped (low (noise rng 0.2) 650.0) 0.0005 0.02) 0)] (place x 0.16 (metal 740.0 0.12 rng) 0.004)))
+
+  ; What a player puts on the ball.
+
+  ; A spirit catches fire: a hiss and a lick of flame.
+  (defn vlam [rng]
+    (let [x (scaled (shaped (band (noise rng 0.4) 2200.0 8000.0) 0.008 0.07) 0.6)]
+      (place x 0.9 (shaped (swept rng 0.4 (fn [t] (+ 300.0 (* 900.0 t))) 1.2) 0.05 0.1) 0.0)))
+  ; The Wilde Jacht: a spirit bursts and takes others along.
+  (defn jacht [rng]
+    (let [x (mixed (scaled (shaped (sweep 135.0 50.0 0.4 6.0) 0.001 0.09) 0.9) 0.8 &(shaped (low (noise rng 0.4) 1400.0) 0.0005 0.04) 0)]
+      (room (place x 0.3 (shaped (swept rng 0.35 (fn [t] (+ 1500.0 (* 3500.0 t))) 1.0) 0.02 0.09) 0.02) rng 0.3 0.16 4000.0)))
+  ; The ball turns to the next one: a bright knock that sings off.
+  (defn ketting [rng]
+    (let [x (scaled (wood 690.0 0.1 rng 0.9) 0.7)]
+      (place x 0.4 (shaped (fade [t (sines (phase [t 0.35] (- 1250.0 (* 700.0 t))))] (dying t 0.07)) 0.002 FOR-EVER) 0.0)))
+
+  ; Getting about.
+
+  ; The pole goes in the ground, bends, and swings somebody up.
+  (defn polsstok [rng]
+    (let [x (scaled (low (wood 150.0 0.18 rng 0.6) 2000.0) 0.9) bend (band (sawtooth (phase [t 0.3] (+ 70.0 (* 160.0 t)))) 300.0 1200.0)
+          y (place x 0.4 (fade [t bend] (squared (arch t 0.3))) 0.04)]
+      (place y 0.5 (fade [t (swept rng 0.4 (fn [t] (+ 450.0 (* 2600.0 t))) 1.1)] (squared (arch t 0.4))) 0.12)))
+  ; Feet on a ball that is already going: a slap of soles and a rush of air.
+  (defn balrit [rng]
+    (let [x (place (scaled (wood 330.0 0.12 rng 0.6) 0.7) 0.4 (wood 350.0 0.1 rng 0.5) 0.07)]
+      (place x 0.8 (shaped (swept rng 0.7 (fn [t] (+ 500.0 (* 1900.0 (sqrt t)))) 1.1) 0.1 0.2) 0.04)))
+  ; A friend struck on their way: a club on a stout behind, and up they go.
+  (defn meeslag [rng]
+    (let [x (place (scaled (wood 210.0 0.2 rng 0.6) 0.9) 0.7 (shaped (low (noise rng 0.1) 1100.0) 0.0005 0.02) 0.0)]
+      (room (place x 0.8 (shaped (swept rng 0.8 (fn [t] (+ 380.0 (* 2300.0 t))) 1.0) 0.06 0.24) 0.03) rng 0.3 0.12 4000.0)))
+  ; A jump off nothing: one puff.
+  (defn luchtsprong [rng] (shaped (swept rng 0.28 (fn [t] (- 1500.0 (* 3600.0 t))) 1.1) 0.012 0.06))
+  ; The clock of a race begins: tick, tock.
+  (defn startklok [rng] (place (scaled (wood 980.0 0.05 rng 0.7) 0.8) 0.9 (wood 740.0 0.06 rng 0.6) 0.13))
+  ; A point of the race passed: one stroke of a hand bell.
+  (defn doorgang [rng] (bell 784.0 0.8 rng 0.7))
+  ; The end of a race: the hand bell again, three times and gladly.
+  (defn eindklok [rng] (let [x (place (bell 1046.5 1.0 rng 0.8) 1.0 (bell 1318.5 1.0 rng 0.8) 0.13)] (place x 1.0 (bell 1568.0 1.4 rng 0.8) 0.26)))
+  ; The bell at the top of the house. It was cast cheaply.
+  (defn korpsklok [rng] (room (place (bell 330.0 2.4 rng 1.2) 0.35 (bell 337.0 2.0 rng 1.0) 0.0) rng 0.5 0.14 4000.0))
+
+  (deftype Sort [name (Array Byte) make (Fn [(Ref Noise.State)] (Array Float64))])
+  (defndynamic rows [names] (if (empty? names) '() (cons `(Sort.init (str %(str (car names))) (fn [rng] (%(car names) rng))) (rows (cdr names)))))
+  (defmacro table [:rest names] `[%@(rows names)])
+  (sig sounds (Fn [] (Array Sort)))
+  (defn sounds []
+    (table slag_zacht slag_hard bal_raak geest_weg bullebak_weg pijl windvlaag
+           ijspegel_schot ijs_raak toren_bouw toren_klaar toren_verkocht duit
+           knal inslag tokkel_grijp tokkel_los springplank klik open dicht fout sfeer
+           voer_ijzer voer_turf voer_barnsteen verre kanjer_klap kanjer_klok honger
+           slaap vuurbaak donderbus blijde steen_raak weerlicht vonk_over ader
+           molen_vangt molen_slaat_1 molen_slaat_2 molen_slaat_3 nest_breekt verlies
+           huil staar draad_knapt stamp_op stamp_neer anker_op anker_neer roep
+           schipper_kentert sprong verijdeld suf graai laat_vallen meegenomen schild
+           vlam jacht ketting polsstok balrit meeslag luchtsprong startklok doorgang
+           eindklok korpsklok))
+  (defn is-loop [name] (String.is name "sfeer"))
+
+  ; --- finishing and checking --------------------------------------------------
+
+  (defn to-peak [xs] (let [most (peak &xs)] (each [x _ xs] (* (/ x most) (gain -1.0)))))
+  (defn finish [name xs]
+    (if (is-loop name) (let [m (mean &xs)] (to-peak (each [x _ xs] (- x m))))
+      (let [x (Filter.both-ways &(Filter.high 2 30.0 SR) &xs) edge (* (peak &x) (pow 10.0 (/ -70.0 20.0))) last (- (Array.length &x) 1)]
+        (do (while (<= (abs @(Array.nth &x last)) edge) (set! last (- last 1)))      ; the tail, once it has fallen 70 dB below the peak
+            (let [n (+ last 1) in (line (count 0.0015) 0.0 1.0) out (line (Int.min (count 0.03) (/ n 4)) 1.0 0.0) far (- n (Array.length &out))
+                  y (each [v i (Array.slice &x 0 n)] (* (* v (if (< i (Array.length &in)) @(Array.nth &in i) 1.0)) (if (>= i far) (squared @(Array.nth &out (- i far))) 1.0)))
+                  over (hill n) by (/ (mean &y) (mean &over))]
+              (to-peak (mixed y (- 0.0 by) &over 0)))))))
+
+  ; A number with so many decimals, at least so wide.
+  (defn fixed [x decimals wide] (String.pad-left (Float64.to-string x decimals) wide))
+  ; With one digit and a power of ten, as 2e-05.
+  (defn short [x]
+    (if (= x 0.0) (str "0e+00")
+      (let [e (down (log10 (abs x))) digit (round (/ (abs x) (pow 10.0 (cast Float64 e))))]
+        (do (when (= digit 10) (do (set! digit 1) (set! e (+ e 1))))
+            (str (if (< x 0.0) "-" "") digit "e" (if (< e 0) "-" "+") (Int.with-zeros (Int.abs e) 2))))))
+  (defn measured [name path]
+    (match (Wav.of &(read-text path))
+      (Maybe.Nothing) (str name " is no sound")
+      (Maybe.Just file)
+        (let [x (Wav.Sound.data &file) n (Array.length x) hz (cast Float64 @(Wav.Sound.hz &file)) clipped 0 over (hill n)
+              power (Fourier.power &(Fourier.spectrum &(times @x &over) n)) spec (each [p _ @&power] (sqrt p)) energy (running power)
+              all @(Array.nth &energy (- (Array.length &energy) 1)) at (fn [i] (Fourier.frequency i n hz)) weighed 0.0
+              reached (let [energy &energy] (fn [part] (let [i 0] (do (while (< @(Array.nth energy i) (* all part)) (set! i (+ i 1))) i)))) dc (mean x)]
+          (do (foreach [v x] (when (>= (abs @v) (/ 32767.0 32768.0)) (set! clipped (+ clipped 1))))
+              (for [i 0 (Array.length &spec)] (set! weighed (+ weighed (* (at i) @(Array.nth &spec i)))))
+              (str (String.pad @name 16) " " (fixed (/ (cast Float64 n) hz) 2 5) "s peak " (fixed (* 20.0 (log10 (peak x))) 1 5) " dB rms " (fixed (* 20.0 (log10 (rms x))) 1 5)
+                   " dB dc " (if (< dc 0.0) "" "+") (short dc) " clip " clipped " centroid " (fixed (/ weighed (total &spec)) 0 5)
+                   " Hz energy 10-90% " (fixed (at (reached 0.1)) 0 4) "-" (fixed (at (reached 0.9)) 0 5) " Hz "
+                   (if (is-loop name)
+                     (str "seam " (Float64.to-string (abs (- @(Array.nth x 0) @(Array.nth x (- n 1)))) 4) " vs typical "
+                          (Float64.to-string (percentile &(Sound.over [i (- n 1)] (abs (- @(Array.nth x (+ i 1)) @(Array.nth x i)))) 50.0) 4))
+                     (str "ends " (short (abs @(Array.nth x 0))) "/" (short (abs @(Array.nth x (- n 1)))))))))))
+
+  (defn make [args]
+    (let [check (String.is-in &(str "--check") args) only (Array.filter args (fn [a] (not (String.starts a "--")))) out "modules/effecten/geluid"]
+      (do (make-folder [out])
+          (foreach [sound &(sounds)]
+            (let [name (Sort.name sound)]
+              (when (or (= (Array.length &only) 0) (String.is-in name &only))
+                (let [rng (Noise.of (Sound.check name)) x (finish name ((Sort.make sound) &rng)) path (str out "/" name ".wav")]
+                  (do (write-text &path &(Wav.of-whole &(whole &x) 44100 1 16))
+                      (if check (say (measured name &path)) (say name ".wav " (Float64.to-string (/ (cast Float64 (Array.length &x)) SR) 2) "s")))))))))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv)]
+    (do (go-to [(Script.folder) "/.."])
+        (Geluid.make &args)
+        0)))

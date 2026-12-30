@@ -2,7 +2,7 @@ extends "res://core/module.gd"
 ## Hats on a journey: a host and two clients travel from one ruleset to
 ## another, and everybody must wear in the second match what they wore in the
 ## first: the hat they were given, or the one they took. Run by
-## tests/hoeden_reis_net.sh, with the hoeden module.
+## tests/hoeden_reis_net.slarp, with the hoeden module.
 ##
 ##   --hoeden-reis=host|a|b    b takes the bloempot in the first match; the
 ##                             host travels and gives the verdict: HOEDEN

@@ -9,7 +9,7 @@ extends "res://core/module.gd"
 ##     --with=test:res://tests/streken_module.gd
 ##
 ## Prints STREKEN PASS or STREKEN FAIL and exits 0 or 1.
-## Networked (tests/geesten_streken_net.sh): --streken=host has a weerwolf leap
+## Networked (tests/geesten_streken_net.slarp): --streken=host has a weerwolf leap
 ## at a client and an aardman steal a ball; --streken=client and --streken=late
 ## report what they saw of it.
 

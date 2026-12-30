@@ -31,7 +31,7 @@ its face.
   level has one) spends it: click a glowing node.
 - Press `K` to see the doll from the front.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
 Preconditions:
 
@@ -47,7 +47,7 @@ taken in the book with real clicks).
   `until stroke_charge >= 0.3 5`, `mouse left up`, `wait 1.5`, `until stroke_cooldown == 0 6`.
   `until level >= 2 20`: `doll_taken` stays 0, `doll_parts` stays as it was, and
   `02_niveau_zonder_knoop` shows the same blank.
-- **Dress.** `drive.sh pop_gekleed`: at level 15 a blank; `tap TAB`, `point web vaste_hand`,
+- **Dress.** `drive.slarp pop_gekleed`: at level 15 a blank; `tap TAB`, `point web vaste_hand`,
   `click left` and `doll_taken` is 1; on along the web to Stoommoker and `doll_parts` has `Ketel`.
   `03_ketel_achter` shows it in play, `04_rek` from the front.
 - **Another face.** `point control AnderGezicht`, `click left`: `face` changes and the doll has
@@ -64,7 +64,7 @@ taken in the book with real clicks).
   chest.
 - The numbers above are those of `modules/kolvers/figuren/pop.tscn` (`appears_at`, `painted_at`,
   `own_shape_at`), the dress is `shows` on the nodes of `modules/aanwas/groeiweb.tres`.
-  `tests/alles.sh pop` checks a doll against both; `figuren/pop_proef.tscn` shows every class with
+  `tests/alles.slarp pop` checks a doll against both; `figuren/pop_proef.tscn` shows every class with
   each big node.
 - Which hat and face other players' dolls show is checked over the network by
-  `tests/alles.sh hoeden_net hoeden_reis_net`, not by a solo run.
+  `tests/alles.slarp hoeden_net hoeden_reis_net`, not by a solo run.

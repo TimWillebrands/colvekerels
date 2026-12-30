@@ -11,7 +11,7 @@ extends Node
 ##   --with=NAME:PATH       add a module (script or scene) on this peer; repeatable
 ##   --quit-after=SECONDS   exit with code 2 after a while (for tests)
 ##   --seed=N               the same random numbers every run (for tests)
-##   --beeld=NAME           the picture setting: laag, midden or hoog
+##   --beeld=NAME           the picture setting: laag, midden, hoog or lantaarn
 ##   --steam=uit            leave Steam alone
 ##   --versie=TEXT          say this is that version of the game (for tests)
 ##   --lockstep=...         play a session in turns; see core/net/lockstep.gd
@@ -74,6 +74,7 @@ var _match: Match
 ## The match that starts as soon as the one before it is gone, or null.
 var _next: Match
 ## Handed to every match of the session; see core/context.gd.
+var _chance := RandomNumberGenerator.new()
 var _session: Dictionary = {}
 var _first_match := true
 ## A module asked to go back to the menu; see leave() in core/context.gd.
@@ -100,6 +101,7 @@ func _ready() -> void:
 	headless = DisplayServer.get_name() == "headless"
 	if args.has("seed"):
 		seed(int(str(args["seed"])))
+		_chance.seed = int(str(args["seed"]))
 
 	if args.has("lockstep"):
 		_lockstep = Lockstep.new()
@@ -119,8 +121,7 @@ func _ready() -> void:
 	_room.failed.connect(_on_room_failed)
 	# Leaving a session closes its connections, which Steam may be busy with here.
 	_room.invited.connect(_enter_room, CONNECT_DEFERRED)
-	if _lockstep != null:
-		net.transport.keep_every_packet = true
+	_direct.turns = _lockstep
 
 	if not headless:
 		var pad := Pad.new()
@@ -277,7 +278,6 @@ func _join(target: String) -> void:
 		if not _lockstep.join(address, port, str(args["lockstep"])):
 			_fail("Geen beurt gekregen van de waard op %s:%d." % [address, port])
 			return
-		net.transport.roster_place = _lockstep.roster_place
 	if not net.join_session(address, port):
 		_fail("Kan %s:%d niet bereiken." % [address, port])
 		return
@@ -360,6 +360,7 @@ func _start_next() -> void:
 	var ctx := Context.new()
 	ctx.net = net
 	ctx.bus = Bus.new()
+	ctx.chance = _chance
 	ctx.args = args.duplicate()
 	if not _first_match:
 		for key: String in FIRST_MATCH_ARGS:
@@ -374,7 +375,11 @@ func _start_next() -> void:
 	net.begin_match()
 	_match = _next
 	_next = null
-	_match.attach(ctx, Args.list(args, "with"))
+	if not _match.attach(ctx, Args.list(args, "with")):
+		# Only a test or a tool adds modules. Without them it would run on for
+		# minutes and prove nothing.
+		get_tree().quit(3)
+		return
 	add_child(_match)
 	if not _match.start():
 		_fail("Regelstel '%s' heeft geen stelsels." % path)

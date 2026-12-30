@@ -39,6 +39,10 @@ var _began := 0
 var _sound_began := 0.0
 
 
+func _module_setup() -> void:
+	ctx.service(&"music").set(&"recorded", true)
+
+
 func _module_start() -> void:
 	_music = ctx.service(&"music")
 	var path := str(ctx.args.get("babbel-opname", ""))

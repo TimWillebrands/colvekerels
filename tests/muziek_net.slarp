@@ -1,0 +1,51 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; Host + client + late joiner with the real music engine, in two sessions
+; side by side: one whose host hears the music and one whose host is silent
+; (--muziek=uit) and only conducts. The host's match goes from a lull into a
+; hard third wave that only the host hears of. Passes when every bar a guest
+; played is the bar the host played: the same phrase, tempo and parts. A bar
+; that came too late over the network is a guess, and counted apart.
+;
+; Nobody hears a headless peer, so its music runs on the clock of the game
+; (modules/muziek/orkest.gd) and the peers can play in lockstep.
+;
+;   GODOT=/path/to/godot tests/muziek_net.slarp
+(include "std.slarp")
+(include "net.slarp")
+(include "table.slarp")
+
+(defn peers [host-hears]
+  (let [with (arguments --with=muziek:res://modules/muziek/muziek.tscn --with=test:res://tests/muziek_net_module.gd)]
+    [(host "client@120,late@480" --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn %@&with --muziek-net=27 [host-hears])
+     (join "client" %@&with --muziek-zonder-beeld --muziek-net=22)
+     (join "late" %@&with --muziek-zonder-beeld --muziek-net=12)]))
+
+; The bars that a peer played, each once.
+(defn bars [log]
+  (let [all (Table.new)] (do (foreach [bar &(Pattern.lines &(Pattern.of "^MNET") log)] (set! all (Table.set all bar true))) all)))
+
+; Is what this session says right?
+(defn judge [what net peers codes]
+  (let [ok true played (bars &(Net.log-of net &(str "host"))) acts (Table.new)]
+    (do (for [i 0 (Array.length peers)]
+          (let [name (Peer.name (Array.nth peers i)) lines (Pattern.lines &(Pattern.of "^MUZIEK-NET|ERROR|WARNING|at: ") &(Net.log-of net name)) code (Array.nth codes i)]
+            (do (for [k 0 (Int.min 10 (Array.length &lines))] (say (Array.nth &lines k)))
+                (unless (= @code 0) (do (say "[muziek_net] " what ": " name " exit " code) (set! ok false))))))
+        (foreach [name &[(str "client") (str "late")]]
+          (let [log (Net.log-of net name) mine (bars &log) guessed (Array.length &(Pattern.lines &(Pattern.of "^GUESSED") &log)) all (Table.size &mine)
+                same (Array.length &(let [played &played] (Array.filter (Table.names &mine) (fn [bar] (Table.has played bar)))))]
+            (do (say "[muziek_net] " what ", " name ": " same " bars as the host, " (- all same) " other, " guessed " guessed")
+                (unless (and (>= same 3) (and (> same guessed) (= same all))) (set! ok false)))))
+        (foreach [bar (Table.names &(bars &(Net.log-of net &(str "client"))))]
+          (set! acts (Table.set acts (Array.nth &(String.split bar \space) 3) true)))
+        (when (< (Table.size &acts) 2) (do (say "[muziek_net] " what ": the client never saw an act change") (set! ok false)))
+        (say "[muziek_net] " what ": logs in " (Net.logs net))
+        ok)))
+
+(defn main [argc argv]
+  (let [first (Net.begin argc argv) hears (Net.session "hears") silent (Net.session "silent")
+        with (peers "--muziek-zonder-beeld") without (peers "--muziek=uit")
+        a (Net.start-all &hears &with) b (Net.start-all &silent &without) a-codes (Net.wait-all &a) b-codes (Net.wait-all &b)
+        a-ok (judge "host hears it" &hears &with &a-codes) b-ok (judge "host is silent" &silent &without &b-codes)]
+    (if (and a-ok b-ok) 0 1)))

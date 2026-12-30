@@ -36,7 +36,7 @@ class NepOrkest extends "res://modules/muziek/orkest.gd":
 	var running := false
 	var now := 0
 
-	func open(_bus: StringName, _volume_db: float, _lookahead: float) -> bool:
+	func open(_bus: StringName, _volume_db: float, _lookahead: float, _unheard := false) -> bool:
 		return true
 
 	func is_open() -> bool:

@@ -101,8 +101,16 @@ extends "res://core/module.gd"
 ## the driver of the next match takes up where this one was. An `until` that
 ## was waiting then waits on there; any other step that was cut off is over.
 ##
+## With --drive-tekent=foto (drive.slarp gives it with its fixed step) nothing is
+## drawn until a shot is near, then now and then to let smoke, fog and light
+## grow as they would, and as often as it takes for the shot itself. The game
+## in between takes only the time it needs to compute, many times less than it
+## lasts. --drive-tekent=alles draws and shows every frame.
+##
 ## Prints "[drive] ready" when the match has started, "[drive] PASS" or
 ## "[drive] FAIL ..." at the end.
+
+signal _before_draw
 
 const Clock = preload("res://core/clock.gd")
 const Pad = preload("res://core/pad.gd")
@@ -119,6 +127,11 @@ const PAD := {
 	"DUP": JOY_BUTTON_DPAD_UP, "DDOWN": JOY_BUTTON_DPAD_DOWN,
 	"DLEFT": JOY_BUTTON_DPAD_LEFT, "DRIGHT": JOY_BUTTON_DPAD_RIGHT,
 }
+## The particles take a step once in this many seconds, which is the step they have themselves.
+const PUFF_STEP := 1.0 / 30.0
+## A shot is drawn this many times over: the fog, the bounced light and the shadows of one picture
+## are made of several.
+const DRAW_SHOT := 32
 ## `walkto` stops this many metres from its target, or nearer.
 const WALK_GOAL := 0.3
 ## `walkto` has arrived when something stops the kolver within this many metres of the target.
@@ -149,6 +162,11 @@ var _states := {}
 var _failures: Array[String] = []
 var _pointer: Variant = null  # window pixels; null is the window centre
 var _strokes := 0  # strokes the local player has swung since the run began
+var _skips := false  # draws only for the shots
+var _clouds := {}  # instance id of every GPUParticles3D -> true
+var _puffed_at := 0.0  # the time of the game at which the particles took their last step
+var _saving := {}  # path of a picture -> the thread that writes it
+var _moved_frame := -1  # the last frame in which all nodes have moved
 
 # WAPENS: direct hits of struck balls, impacts and refused strokes since the run began
 var _denied := 0
@@ -184,7 +202,7 @@ func _module_start() -> void:
 		get_tree().quit(4)
 		return
 	if ctx.headless:
-		push_error("[drive] needs a window (run under xvfb-run, not --headless)")
+		push_error("[drive] needs a window (run it with drive.slarp, not --headless)")
 		get_tree().quit(4)
 		return
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -199,6 +217,14 @@ func _module_start() -> void:
 		return
 	var lines := file.get_as_text().split("\n")
 	var first := 0
+	_skips = str(ctx.args.get("drive-tekent", "")) == "foto"
+	RenderingServer.render_loop_enabled = not _skips
+	RenderingServer.viewport_set_active(get_window().get_viewport_rid(), not _skips)
+	if _skips:
+		get_tree().node_added.connect(_know_cloud)
+		for cloud in get_tree().root.find_children("*", "GPUParticles3D", true, false):
+			_know_cloud(cloud)
+	process_priority = 20000  # after all that moves, and so after the camera
 	if before.is_empty():
 		_note("ready: scenario %s, out %s" % [scenario, _out])
 		print("[drive] ready")
@@ -217,6 +243,49 @@ func _module_start() -> void:
 		if line == "":
 			continue
 		await _step(line)
+
+
+func _process(_delta: float) -> void:
+	var now := Clock.now()
+	if _skips and now - _puffed_at >= PUFF_STEP - 0.001:
+		_puff(now - _puffed_at)
+		_puffed_at = now
+	_moved_frame = Engine.get_process_frames()
+
+
+func _know_cloud(node: Node) -> void:
+	if node is GPUParticles3D:
+		_clouds[node.get_instance_id()] = true
+
+
+## Lets smoke, sparks and mist go on for `seconds` without a picture.
+func _puff(seconds: float) -> void:
+	for id: int in _clouds.keys():
+		var cloud := instance_from_id(id) as GPUParticles3D
+		if cloud == null:
+			_clouds.erase(id)
+		elif cloud.is_visible_in_tree():
+			RenderingServer.particles_request_process(cloud.get_base())
+	RenderingServer.force_draw(false, seconds)
+
+
+## Waits for the place in this frame where Godot would draw it, so a shot takes no time: nodes,
+## then timers and tweens, then what was put off until they were done.
+func _until_draw() -> void:
+	if _moved_frame != Engine.get_process_frames():
+		await get_tree().create_timer(0.0).timeout
+	_before_draw.emit.call_deferred()
+	await _before_draw
+
+
+## Draws the window for a shot. The rest of the time it sleeps: Godot keeps drawing while anything
+## waits to be loaded, render loop or not.
+func _draw_window() -> void:
+	var window := get_window().get_viewport_rid()
+	RenderingServer.viewport_set_active(window, true)
+	for i in DRAW_SHOT:
+		RenderingServer.force_draw(false, 0.0)
+	RenderingServer.viewport_set_active(window, false)
 
 
 func _step(line: String) -> void:
@@ -303,10 +372,19 @@ func _step(line: String) -> void:
 		"surf":
 			await _surf(w[1], float(w[2]) if w.size() > 2 else 10.0)
 		"shot":
-			await RenderingServer.frame_post_draw
+			if _skips:
+				await _until_draw()
+				_draw_window()
+			else:
+				await RenderingServer.frame_post_draw
 			var path := _out.path_join(w[1] + ".png")
-			var error := get_viewport().get_texture().get_image().save_png(path)
-			_note("  saved %s: %s" % [path, error_string(error)])
+			var picture := get_viewport().get_texture().get_image()
+			# Packing a picture takes as long as playing seven seconds.
+			var saving := Thread.new()
+			# A lambda keeps the picture; picture.save_png.bind() would not.
+			saving.start(func() -> Error: return picture.save_png(path))
+			_saving[path] = saving
+			_note("  saved " + path)
 		"state":
 			var state := _snapshot()
 			_states[w[1]] = state
@@ -328,6 +406,7 @@ func _step(line: String) -> void:
 				_failures.append("until %s never held" % " ".join(w.slice(1)))
 				_note("  FAIL never held")
 		"quit":
+			_wait_for_pictures()
 			var passed := _failures.is_empty()
 			_note("PASS" if passed else "FAIL " + "; ".join(_failures))
 			print("[drive] PASS" if passed else "[drive] FAIL " + "; ".join(_failures))
@@ -336,6 +415,18 @@ func _step(line: String) -> void:
 		_:
 			_failures.append("unknown step '%s'" % line)
 			_note("  unknown step")
+
+
+func _exit_tree() -> void:
+	_wait_for_pictures()
+
+
+func _wait_for_pictures() -> void:
+	for path: String in _saving:
+		var error: Error = (_saving[path] as Thread).wait_to_finish()
+		if error != OK:
+			_failures.append("%s: %s" % [path, error_string(error)])
+	_saving.clear()
 
 
 func _key(name: String, pressed: bool) -> void:
@@ -520,7 +611,7 @@ func _surf(key: String, seconds: float) -> void:
 	var yaw := float(kolver.brain.yaw)
 	while Clock.now() < limit:
 		await get_tree().physics_frame
-		var ramp := kolver.floor_type == kolver.FloorType.RAMP
+		var ramp: bool = kolver.floor_type == kolver.FloorType.RAMP
 		off = 0 if ramp else off + 1
 		if on_ticks > 0 and off > Engine.physics_ticks_per_second / 4:
 			break
@@ -878,7 +969,7 @@ func _holds(got: Variant, op: String, word: String) -> bool:
 
 
 func _note(text: String) -> void:
-	var line := "[%7.2f] %s" % [Time.get_ticks_msec() / 1000.0, text]
+	var line := "[%7.2f] %s" % [Clock.now(), text]
 	if _log != null:
 		_log.store_line(line)
 		_log.flush()

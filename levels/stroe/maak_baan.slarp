@@ -1,0 +1,217 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; Wrote the first levels/stroe.tscn and rulesets/stroe.tscn. Running this again
+; OVERWRITES every edit made to the scenes in the editor. Kept as a record of the
+; layout and for a full re-layout only:
+;
+;     GODOT=godot levels/stroe/maak_baan.slarp
+;
+; Stroe, seen from above (x to the east, z to the south, 132 x 120 m):
+;
+;                  peat          lane 1: plank way (from wave 3)
+;    lane 0 ___   donk            |
+;    (first)   \_farm_           /  eel nets
+;               dike \    THE TERP: church, Have, barn
+;        bog         |       /      \      the Hoeve
+;                    \_dike_/        \____/
+;                   farm     lane 2: the south road (from wave 4)
+;
+; The bog holds whoever steps in it; terps, dikes and planks are firm. The dikes
+; are the roads, so a tower stands on a donk beside them or on the church's terp.
+(include "std.slarp")
+(include "script.slarp")
+(include "../duinen/bouwkist.slarp")
+(use Kist)
+
+; What two hills that meet do: (meets 1) the highest counts, 2 this one makes it level.
+(defn firm [] (props firm true firm_from 0.12))
+(defn veen [] (props grass (col "#5c5f35") grass_shade (col "#3a4028") grass_light (col "#86804a") hay (col "#9a8148") hay_amount 0.55 wear_width 1.4
+    dam_under_roads false))
+; A label and how strong they are; then a kind, how many, the seconds between two, the seconds before the first, and the lane.
+(defn golven [] (waves
+  ["Geritsel op de dijk" 1.4
+   ["nekker" 9 1.6 0.0 0] ["nekker" 6 1.2 20.0 0]]
+  ["Lichtjes boven het veen" 1.9
+   ["nekker" 10 1.3 0.0 0] ["dwaallicht" 7 1.8 10.0 0] ["aardman" 3 5.0 26.0 0]]
+  ["Ook over de planken" 2.4
+   ["nekker" 9 1.4 0.0 0] ["dwaallicht" 8 1.5 12.0 1] ["nekker" 9 1.2 24.0 1] ["weerwolf" 2 6.0 38.0 1]]
+  ["Een onverwacht grote groep" 3.0
+   ["aardman" 5 3.5 0.0 0] ["nekker" 12 1.0 8.0 2] ["dwaallicht" 8 1.4 20.0 1] ["weerwolf" 4 4.0 32.0 2] ["witwief" 1 1.0 40.0 0]]
+  ["Van drie kanten" 3.8
+   ["nekker" 12 1.0 0.0 1] ["weerwolf" 5 3.0 8.0 0] ["mare" 4 3.5 18.0 2] ["witwief" 2 8.0 24.0 1] ["aardman" 6 3.0 34.0 2]
+   ["dwaallicht" 10 1.2 44.0 0]]
+  ["De bullebak van Stroe" 4.6
+   ["nekker" 14 0.9 0.0 2] ["dwaallicht" 10 1.1 8.0 1] ["aardman" 7 2.6 16.0 0] ["witwief" 2 6.0 22.0 2] ["mare" 5 3.0 30.0 1]
+   ["bullebak" 1 1.0 36.0 0] ["weerwolf" 6 2.4 48.0 2]]))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv) k (Kist.new "Stroe" "stroe" 1041)]
+    (do (scene-node k "." "Licht" "res://sfeer/veennacht.tscn")
+
+        ; ---------------------------------------------------------------- the land
+        (group k "." "Land")
+        ; The bog itself lies just under the water, with humps that stick out.
+        (heuvel k "Land" "Veen" 0 0 200 -0.34 meets 0 top 190.0)
+        (node k "Land" "Golving" "Path3D" transform (xform 0.0 0.0 0.0 0.0) meets 0 radius "200.0" height 0.36 wave 9.0 piece "golving")
+        (heuvel k "Land" "KerkterpVoet" 9 0 29 1.3 meets 1 top 20.0 rounding 0.6 also (firm))
+        (heuvel k "Land" "Kerkterp" 9 0 24.5 3.6 meets 1 top 16.5 rounding 0.35 also (firm))
+        ; lane, its line, and the height of its dike
+        (dijk k "Land" "WesterDijk" (way [-66 1.5 -20] [-61 1.6 -22] [-45 1.9 -27] [-31 2.2 -16] [-34 2.2 6] [-22 2.0 23] [-3 1.7 27] [9 1.6 19])
+            crest 5.6 angle_left 32.0 angle_right 32.0 ends 3.0 rounding 0.25 also (firm))
+        (dijk k "Land" "Plankendam" (way [28 0.5 -61] [27 0.5 -56] [23 0.5 -43] [35 0.6 -31] [44 0.8 -15] [39 1.2 5] [27 1.4 13]) crest 5.0
+            angle_left 24.0 angle_right 24.0 ends 3.0 rounding 0.3 also (firm))
+        (dijk k "Land" "Zuiderweg" (way [-27 0.9 60] [-22 0.9 56] [-5 1.1 47] [16 1.3 50] [36 1.4 45] [43 1.3 30] [33 1.3 17] [21 1.4 14]) crest 5.4
+            angle_left 28.0 angle_right 28.0 ends 3.0 rounding 0.3 also (firm))
+        ; Donken: humps of firm ground beside the dikes, for farms and towers.
+        (each-row [name x z r h]
+          [["Westdonk" -46 -9 12.5 1.7] ["Zuiddonk" -15 38 12.0 1.5] ["Noorddonk" 48 -36 10.5 1.5] ["Oostdonk" 52 26 12.0 1.7] ["Veendonk" -19 -33 12.5 1.4]
+           ["Middendonk" -17 4 9.5 1.5] ["Roggedonk" 9 -39 9.5 1.4] ["Pestdonk" 24 34 9.0 1.5] ["Achterdonk" -46 34 8.0 1.4]]
+          (heuvel k "Land" name x z r h meets 1 top (* r 0.62) rounding 0.35 also (firm)))
+        ; Low dams that join the donken: the quick way round, off the spirits' road.
+        (each-row [name pts h]
+          [["VeenPad" (way [-29 -25] [-19 -33] [-5 -33] [3 -24]) 0.6] ["MiddenPad" (way [-32 2] [-17 4] [-8 3]) 0.8]
+           ["RoggePad" (way [9 -26] [9 -39] [24 -42]) 0.6] ["AchterPad" (way [-32 13] [-46 34] [-24 43]) 0.5]
+           ["PestPad" (way [20 25] [24 34] [26 46]) 0.8] ["WestPad" (way [-46 -24] [-46 -9] [-35 -3]) 0.9]
+           ["OostPad" (way [44 -8] [54 8] [52 26]) 0.6]]
+          (dijk k "Land" name (at-height h &pts) crest 2.6 angle_left 30.0 angle_right 30.0 ends 2.0 rounding 0.3 also (firm)))
+        (group k "." "Wegen")
+        (pad k "Wegen" "WegDijk" (way [-61 -22] [-45 -27] [-31 -16] [-34 6] [-22 23] [-3 27] [9 19] [10 10]) 0 width 3.4)
+        (pad k "Wegen" "WegPlanken" (way [27 -56] [23 -43] [35 -31] [44 -15] [39 5] [27 13] [17 13] [10 10]) 1 width 3.0)
+        (pad k "Wegen" "WegZuid" (way [-22 56] [-5 47] [16 50] [36 45] [43 30] [33 17] [21 14] [10 10]) 2 width 3.4)
+
+        (group k "." "Grond")
+        (each-row [name pts width]
+          [["Zwarte" (way [-60 8] [-50 14] [-58 24]) 8] ["Kerkpoel" (way [-20 -14] [-10 -15]) 7] ["Palingpoel" (way [27 -27] [28 -20]) 7]
+           ["Doodpoel" (way [59 -14] [62 2]) 7] ["Zuidpoel" (way [3 38] [10 40]) 5] ["Wierpoel" (way [-36 50] [-42 54]) 7]
+           ["Noordpoel" (way [-8 -50] [-30 -52]) 7] ["Oostpoel" (way [58 46] [50 54]) 6]]
+          (sloot k "Grond" name pts width 1.1 2.5))
+        (node k "Grond" "Veld" "StaticBody3D" size "Vector2i(140, 128)" boggy true also (veen) piece "veld")
+        (node k "Grond" "Verte" "StaticBody3D" transform (xform 0.0 -0.16 0.0 0.0) size "Vector2i(400, 400)" cell 2.0 wear_width 0.0
+            hole (v2 132.0 120.0) solid false also (veen) piece "veld")
+        (node k "Grond" "Water" "Node3D" transform (xform 0.0 -0.2 0.0 0.0) size (v2 400.0 400.0) deep (col "#0d1a1c") shallow (col "#1c3231")
+            light (col "#6f949a") wave_height 0.02 flow (v2 0.04 0.02) piece "water")
+        (measure k)
+        (group k "Grond" "Rand")
+        (walls k "Grond/Rand" 65 59)
+
+        ; ---------------------------------------------------------------- the church's terp
+        (group k "." "Dorp")
+        (prop k "Dorp" "kerk_stroe" 8 -5.5 0 y -0.06 name "Kerk" clear none foot 5)
+        (resource k "res://modellen/dorpeling.glb") (marker k "Dorp" "Have" "have" 9.6 7.4 lives 25 one (quoted "dorpeling")
+            many (quoted "dorpelingen") taken (loaded k "res://modellen/dorpeling.glb") taken_scale 0.7)
+        (node k "Dorp/Have" "Stukken" "Node3D")
+        ; 25 villagers in two blocks, nobody quite in line.
+        (let [places (the (Array (Array Float64)) [])]
+          (do (for [n 0 25]
+                (let [left (< n 15) i (if left n (- n 15)) column (cast Float64 (mod i 5)) row (cast Float64 (/ i 5))
+                      x (+ (+ (if left 3.6 12.4) (* column (if left 1.0 0.95))) (between k -0.2 0.2)) z (+ (+ 3.0 (* row 0.95)) (between k -0.2 0.2))]
+                  (set! places (Array.push-back places [x z]))))
+              (for [n 0 25]
+                (let [x @(Array.nth (Array.nth &places n) 0) z @(Array.nth (Array.nth &places n) 1)]
+                  (prop k "Dorp/Have/Stukken" "dorpeling" (- x 9.6) (- z 7.4) (between k -35 35) solid false at (- (height &k x z) (height &k 9.6 7.4))
+                        name (str "Dorpeling" (+ n 1)) scale (Random.pick! (Kist.Scene.dice &k) &[0.72 0.92 1.0 1.0 1.06]) clear none)))))
+        (marker k "Dorp" "Bouwverbod" "bouwverbod" 9.6 6.4 radius 8.0)
+        (ban k 9.6 4 9)
+        (ban k 8 -5.5 10)
+        (marker k "Dorp" "Gildetafel" "gildetafel" 20.4 4.2 yaw -70 kind "StaticBody3D" reach 4.5)
+        (marker k "Dorp" "TafelVrij" "bouwverbod" 20.4 4.2 radius 3.6)
+        (ban k 20.4 4.2 4)
+        (group k "Dorp" "Start")
+        (each-row [n x z]
+          [[1 0.6 5.5] [2 0.6 8.5] [3 3 10.6] [4 17.4 5.8] [5 18.4 8.2] [6 15.6 8.4]]
+          (marker k "Dorp/Start" (str "Startplek" n) "startplek" x z y 0.3 yaw 180))
+        (prop k "Dorp" "boerderij_schuur" -5.6 -7 62 y -0.08 name "Schuur" foot 3)
+        (words k "Dorp" "SchuurBord" "Verboden toegang.\nGebonden geesten." -2.4 -5.2 2.6 letters 36 pixel 0.004 seen_from 9.0)
+        (prop k "Dorp" "wegwijzer" 13.4 13.6 200 name "Wegwijzer" clear 0.2)
+        (words k "Dorp" "Wegen" "Westerdijk\nPlankenpad\nZuiderweg" 13.4 13.6 2.6 letters 40 pixel 0.004 seen_from 14.0)
+        (prop k "Dorp" "put" -2.6 1.8 0 y -0.04 name "Put")
+        (prop k "Dorp" "kar" 22 -6 40 name "Kar" foot 1)
+        (prop k "Dorp" "heg" 24.6 0.4 90 name "Heg" foot 0.6)
+        (each-row [x z a]
+          [[18.8 -11.5 20] [0.5 -13.8 -30]]
+          (prop k "Dorp" "knotwilg" x z a foot 0.4))
+        (each-row [x z s]
+          [[20.6 -8.6 1] [17.6 -13.8 0.8] [-1.4 -13.2 0.9]]
+          (prop k "Dorp" "ton" x z (between k 0 360) y -0.03 scale s))
+
+        ; ---------------------------------------------------------------- farms and what people do here
+        (group k "." "Hoeven")
+        (prop k "Hoeven" "boerderij_lang" -48.5 -8.5 84 y -0.1 name "Westhoeve" foot 4)
+        (prop k "Hoeven" "boerderij_lang" -16.5 41 176 y -0.1 name "Zuidhoeve" foot 4)
+        (prop k "Hoeven" "boerderij_schuur" 54.5 27 -78 y -0.1 name "Oosthoeve" foot 3)
+        (prop k "Hoeven" "boerderij_schuur" 51 -38.5 -40 y -0.1 name "Noordhoeve" foot 3)
+        (each-row [x z a]
+          [[-41.5 -3 30] [-10 34.5 200] [47.5 20.5 120] [12 -36 70] [-14 6.6 160]]
+          (prop k "Hoeven" "koe" x z a foot 0.4))
+        (each-row [x z a]
+          [[30.5 -16.5 20] [22.5 -30.5 -70] [45.5 -29.5 40] [15.8 38 100] [-24.6 -12.4 60]]
+          (prop k "Hoeven" "fuikenrek" x z a y -0.05 foot 0.8))
+        (each-row [x z a]
+          [[-41 -13.4 0] [-19.6 33 90] [46 31 30]]
+          (prop k "Hoeven" "kar" x z a foot 1))
+        (each-row [x z]
+          [[-40.6 -11] [-41.6 -11.6] [-9.6 40.6] [47 32.8] [43.6 -36.4]]
+          (prop k "Hoeven" "ton" x z 0 y -0.03))
+        (each-row [x z y]
+          [[6.6 -42 0.0] [7.6 -41.6 0.0] [7 -41.8 0.8] [26.6 36.4 0.0] [-48 36 0.0]]
+          (prop k "Hoeven" "kist" x z 14 y (- y 0.03)))
+        (words k "Hoeven" "Pest" "Geheel onbeschadigd\ndoor de overstroming" 24 30.4 1.6 letters 30 pixel 0.004 seen_from 8.0)
+
+        (group k "." "Aders")
+        (each-row [name x z stof model yaw ox oz every ready]
+          [["TurfVeendonk" -19.0 -31.0 "turf" "turfbank" 0 0.0 -3.0 4.0 5] ["IJzerRogge" 10.0 -41.5 "ijzer" "ijzerbank" 180 0.4 -2.4 5.0 4]
+           ["IJzerAchter" -46.0 32.4 "ijzer" "ijzerbank" 0 0.6 2.6 5.0 4] ["TurfPest" 23.0 36.4 "turf" "turfbank" 0 -0.4 2.6 5.0 4]
+           ["BarnsteenNoord" 46.6 -39.0 "barnsteen" "barnsteenbult" 0 0.4 -2.6 5.0 4]
+           ["BarnsteenMidden" -20.0 6.0 "barnsteen" "barnsteenbult" -60 -2.4 0.6 6.0 4]]
+          (do (marker k "Aders" name "ader" x z stof (quoted stof) every_seconds every ready_max ready)
+            (prop k "Aders" model (+ x ox) (+ z oz) yaw y -0.1 name (str name "Bank") foot 0.8)
+            (marker k "Aders" (str name "Vrij") "bouwverbod" x z radius 2.0)
+            (ban k x z 3)))
+
+        ; ---------------------------------------------------------------- planks, posts, reed
+        (group k "." "Planken")
+        (rij k "Wegen/WegPlanken" "Knuppelpad" "knuppelplank" 0.98 to_metres 54.0 stray_turn 2.0 gaps 0.03 lift 0.03 firm true)
+        (rij k "Land/RoggePad" "Knuppels" "knuppelplank" 0.98 from_metres 11.0 stray_turn 3.0 gaps 0.06 lift 0.02 size "Vector3(0.7, 1, 1)")
+        (rij k "Land/VeenPad" "Knuppels" "knuppelplank" 0.98 stray_turn 3.0 gaps 0.08 lift 0.02 size "Vector3(0.7, 1, 1)")
+        (land-group k "." "Bomen")
+        (scatter k "Bomen" ["dode_boom"] (way [-56 -10] [-38 20] [-25 -22] [-8 -24] [-28 34] [4 34] [31 -48] [56 -24] [61 12] [33 28] [-6 55] [45 53]
+            [-55 44] [-52 -44] [-34 -40] [14 -51] [-24 -4] [52 8] [39 -47] [34 -6] [-59 -34] [62 36]) clear 1.6)
+        (scatter k "Bomen" ["knotwilg"] (way [-38 -28] [-26 12] [-40 3] [-14 29] [24 44] [44 38] [-22 46] [56 20] [-50 -17] [31 8.6]) clear 1.4)
+        (group k "." "Strooisel")
+        (each-row [n x z r count]
+          [[1 -54 14 14 420] [2 -16 -15 12 330] [3 27 -23 11 300] [4 58 -6 12 320] [5 6 39 9 230] [6 -38 51 13 300] [7 -18 -51 16 340]
+           [8 54 50 12 260] [9 -28 -2 9 130] [10 -6 14 9 130] [11 40 -2 10 90]]
+          (strew k "Strooisel" (str "Riet" n) "riet" x z r count (+ 9 n) 0.8 1.45 water_margin -1.6 sink 0.08 to_height 0.32 road_margin 1.6))
+        (each-row [n x z r count]
+          [[1 9 0 27 620] [2 -46 -9 16 300] [3 -15 38 16 300] [4 48 -34 15 260] [5 50 27 16 280] [6 -19 -32 16 280] [7 -30 6 18 330] [8 24 34 15 260]
+           [9 9 -39 13 230] [10 30 48 18 260] [11 -44 32 14 200]]
+          (strew k "Strooisel" (str "Gras" n) "graspol" x z r count (+ 39 n) 0.7 1.35))
+        (group k "." "Lantaarns")
+        ; Few throw shadows: the church's own lights and these.
+        (each-row [x z]
+          [[18.6 10.8] [5.6 10.2] [15.4 1.4] [-0.4 20.2] [-37.2 -1.4] [-32.6 -25.0] [41.0 13.4]]
+          (prop k "Lantaarns" "lantaarn" x z (to-lane &k x z) y -0.04 clear 0.2))
+
+        ; ---------------------------------------------------------------- the clue: wet feet, and a coat
+        (group k "." "Spoor")
+        (curve k (str "Voeten_curve") (way [-11.5 -17.5] [-14 -23] [-19 -27.4] [-23.6 -28.4]) 1)
+        (node k "Spoor" "Voeten" "Path3D" curve (curve-of "Voeten"))
+        (rij k "Spoor/Voeten" "Voetstappen" "voetstap" 0.8 aside 0.0 lift 0.03 stray 0.06 stray_turn 8.0)
+        (prop k "Spoor" "natte_jas" -24.4 -29 30 y 0 name "NatteJas")
+        (words k "Spoor" "JasBord" "Merk van de Volksplanting,\nEirland. Nog nat." -24.4 -29 2.6 letters 32 pixel 0.004 seen_from 6.0)
+        (prop k "Spoor" "drijfhout" -26 -30.5 60 foot 0.6)
+
+        ; ---------------------------------------------------------------- nobody looks here
+        (group k "." "Geheim")
+        ; Behind the peat bank a saint of one ell high, who has a cow for a parish.
+        (heuvel k "Geheim" "Hobbel" -10.4 -39.2 3.4 0.9 meets 1 top 1.8 rounding 0.3 also (firm))
+        (prop k "Geheim" "standbeeld" -10.4 -39.2 160 name "HeiligeStroeier" scale 0.3 clear none at 0.88)
+        (prop k "Geheim" "koe" -9.6 -38.300000000000004 215 solid false name "Gemeente" scale 0.32 clear none at 0.86)
+        (words k "Geheim" "Preek" "Heilige Stroeier,\npatroon van één koe." -10.4 -39.2 2.0 letters 30 pixel 0.004 seen_from 6.0)
+
+        (save k)
+
+        (Rules.write "stroe" "Stroe"
+          "The second chapter of Wiron, a defence: 25 villagers on the church's terp of Stroe, in the bog. Six waves; the first two come over the west dike, from the third on also over the plank way, from the fourth also over the south road."
+          "windeken" &(golven))
+        0)))

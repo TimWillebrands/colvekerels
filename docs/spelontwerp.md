@@ -84,7 +84,7 @@ so branches meet again.
 
 ## The web (the player's tree)
 
-`groeiweb.tres`, written by `maak_web.py`. Five places to start, in a ring:
+`groeiweb.tres`, written by `maak_web.slarp`. Five places to start, in a ring:
 
 | Start | id | For | Coat | Keystones at the edge |
 | --- | --- | --- | --- | --- |
@@ -100,7 +100,7 @@ its start. The web is five rings with links between them, not five spikes:
 there are no dead ends, every way out crosses somebody else's, and from one
 keystone the next is at most 5 points along the edge. Going deep comes first,
 going wide is what a long campaign is for. Every node shows on the doll of
-whoever takes it. `modules/aanwas/maak_web.py` lays it out.
+whoever takes it. `modules/aanwas/maak_web.slarp` lays it out.
 
 ## Getting about
 

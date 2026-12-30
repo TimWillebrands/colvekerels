@@ -1,0 +1,93 @@
+; Included by the network tests. It starts the peers of one session, each its
+; own headless process, in lockstep at a fixed 60 frames per second (see
+; core/net/lockstep.gd). Nothing waits for the wall clock, so a test takes
+; the time its frames take to compute, and it plays the same way every run.
+;
+;   (include "std.slarp")
+;   (include "net.slarp")
+;
+;   (defn main [argc argv]
+;     (let [net (Net.begin argc argv)
+;           peers [(host "client@120,late@client" --ruleset=speelgoed --quit-after=60)
+;                  (join "client" --quit-after=50)
+;                  (join "late" --quit-after=40)]]
+;       (Net.test &net &peers "^\\[smoke\\]")))
+;
+; (host ROSTER ARGS) is the host; ROSTER says who joins and when, as
+; --lockstep takes it. (join NAME ARGS) is the client with that name on
+; the roster. ARGS are written as in a command. They all start at once; the
+; roster does the waiting. Each peer writes a log, NAME.log. `Net.test` shows
+; the log lines that fit the pattern and gives 0 when every peer exited 0. A
+; test with its own verdict calls `Net.play`, which gives the exit codes in the
+; order of the peers, and looks at the logs with `Net.log-of`.
+;
+; A campaign (modules/veldtocht) brings nobody back to the hub and keeps no
+; file, unless ARGS say otherwise: the last argument of a name counts.
+;
+; In the environment, PORT picks the port; by default it is one that no other
+; test holds, so tests can run side by side. LOGS picks the folder of the logs.
+; NET_LIMIT is the seconds a peer may take on the wall clock.
+(include "script.slarp")
+(include "../tools/gedeeld.slarp")
+(include "thuis.slarp")
+
+(deftype Peer [name (Array Byte) args (Array (Array Byte))])
+(defmacro host [roster :rest args] `(Peer.init (str "host") (arguments ["--lockstep=" %roster] %@args)))
+(defmacro join [name :rest args] `(Peer.init (str %name) (arguments ["--lockstep=" %name] %@args)))
+
+(defmodule Net
+  (private free-port)
+  (deftype Session [port Int logs (Array Byte)])
+
+  ; A port that no other test holds. It is free again once this script has ended.
+  (defn free-port []
+    (let [port (+ 20000 (mod (now) 12000)) held -1]
+      (do (while (< held 0)
+            (do (set! port (+ 20000 (mod (+ port 1) 12000)))
+                (set! held (Script.lock &(str (env "TMPDIR" "/tmp") "/colvekerels-poort-" port) false))))
+          port)))
+
+  ; What a test does first. A test with more than one session calls `session` for the others.
+  (defn begin [argc argv] (let [_ (Script.begin argc argv)] (do (go-to [(Script.folder) "/.."]) (at-home) (session ""))))
+  ; Another session, with a port of its own, and its logs in this folder in that of the test.
+  (defn session [folder]
+    (let [given (env "LOGS") all (if (String.is &given "") (new-folder) given) logs (if (cstr= folder "") all (str &all "/" folder))]
+      (do (make-folder &logs)
+          (Session.init (if (cstr= folder "") (Maybe.or (String.to-int &(env "PORT")) (free-port)) (free-port)) logs))))
+
+  (defn port [net] @(Session.port net))
+  (defn logs [net] @(Session.logs net))
+
+  ; Starts them all.
+  (defn start-all [net peers]
+    (let [pids []]
+      (do (for [i 0 (Array.length peers)]
+            (let [peer (Array.nth peers i) name (Peer.name peer) port (Session.port net)
+                  to (if (String.is name "host") (arguments --host ["--port=" port]) (arguments ["--join=127.0.0.1:" port]))]
+              (with-output [(Session.logs net) "/" name ".log"]
+                (with-timeout (Maybe.or (String.to-int &(env "NET_LIMIT")) 120)
+                  (set! pids (Array.push-back pids
+                    (start [(godot)] --headless --fixed-fps 60 --path . -- ["--seed=" (+ i 1)] --veldtocht-terug=0 --veldtocht-bestand=geen --hoeden-bestand=geen
+                           %@&to %@(Peer.args peer))))))))
+          pids)))
+  ; Waits for them. Their exit codes.
+  (defn wait-all [pids] (Array.map pids (fn [pid] (cmd-wait @pid))))
+  (defn play [net peers] (wait-all &(start-all net peers)))
+
+  (defn log-of [net name] (read-text [(Session.logs net) "/" name ".log"]))
+
+  (defn finish [net peers codes pattern]
+    (let [lines (Pattern.of-text &(str pattern "|^\\[boot\\]|ERROR|WARNING|Parse Error|at: ")) said (str)]
+      (do (for [i 0 (Array.length peers)]
+            (let [name (Peer.name (Array.nth peers i)) found (Pattern.lines &lines &(log-of net name))]
+              (do (say "--- " name)
+                  (for [k 0 (Int.min 40 (Array.length &found))] (say (Array.nth &found k)))
+                  (add! said " " name "=" (Array.nth codes i)))))
+          (say "--- exit codes:" &said " (logs in " (Session.logs net) ")")
+          (if (Array.all codes (fn [code] (= @code 0))) 0 1))))
+  ; All of it, for most tests.
+  (defn test [net peers pattern] (finish net peers &(play net peers) pattern)))
+
+; Removes a file that a peer kept in user://, before the body and after it.
+(defn forget [file] (foreach [path &(files-like ["tests/thuis/godot/app_userdata/*/" file])] (remove path)))
+(defmacro forgetting [file body] `(do (forget %file) (let [code %body] (do (forget %file) code))))

@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## Shows the level in another hour, to judge an hour before a level uses it.
-## Added like any module; tools/toon_sfeer.sh does this for UUR=NAME:
+## Added like any module; tools/toon_sfeer.slarp does this for UUR=NAME:
 ##
 ##   --with=uur:res://tests/uur_module.gd --uur=nacht    sfeer/nacht.tscn
 ##   --lens=uit                                          the bare picture

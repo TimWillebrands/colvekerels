@@ -1,0 +1,29 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../../tools/slarp" "$0" "$@"
+; Read-only: is this machine and checkout ready to drive torengolf?
+;   .claude/skills/verify-torengolf/doctor.slarp
+(include "std.slarp")
+(include "script.slarp")
+(include "../../../tools/gedeeld.slarp")
+
+(def bad 0)
+(defn tell [ok good wrong] (if ok (say "ok    " good) (do (say "FAIL  " wrong) (set! bad 1))))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv) program (godot)]
+    (do (go-to [(Script.folder) "/../../.."])
+        (if (has-program [&program])
+          (let [version (output-of [&program] --version)]
+            (tell (String.starts &version "4.8") &(str "godot " &version " (" &program ")") &(str "godot is '" &version "', project needs 4.8 (" &program ")")))
+          (tell false &(str) &(str "no godot at " &program "; set GODOT=/path/to/godot")))
+        (if (String.is &(Script.system) "macos")
+          (tell (has-program "clang") &(str "clang, for the virtual screen") &(str "clang missing (xcode-select --install)"))
+          (tell (has-program "Xvfb") &(str "Xvfb") &(str "Xvfb missing (install xorg-server-xvfb)")))
+        (if (is-file ".godot/global_script_class_cache.cfg") (say "ok    project imported") (say "warn  project not imported yet; drive.slarp imports it on first run"))
+        (let [changed (output-of git status --porcelain)]
+          (say "ok    checkout " (output-of git rev-parse --short HEAD) " on " (output-of git branch --show-current) ", " (Array.length &(String.lines &changed)) " changed files"))
+        (let [going false]
+          (do (foreach [file &(files-like ".verify/*/pid")]
+                (when (= (quietly (run kill -0 (String.trim &(read-text file)))) 0) (do (say "warn  run still going: " (Path.folder file)) (set! going true))))
+              (unless going (say "ok    no verification runs left running"))))
+        bad)))

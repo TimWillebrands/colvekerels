@@ -1,0 +1,67 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Publishes a Crocotile model to the game: takes the newest revision of
+; art/NAME-NN.crocotile, checks it and writes modellen/NAME.glb.
+;
+;   tools/publish_model.slarp NAME [ACT ...]
+;
+; A model that moves gets its Theatre acts baked in, one animation per act,
+; named after the act. Without ACT that is every act of the model; name acts
+; to bake only those. Godot loops an animation whose act name ends in "-loop"
+; and drops that ending from the name.
+; BUDGET=N sets the most triangles allowed (default 5000).
+; FPS=N sets the samples per second of the baked acts (default 30).
+(include "std.slarp")
+(include "script.slarp")
+(include "json.slarp")
+(include "gedeeld.slarp")
+
+; What Crocbrain says to this request, in a folder of its own, because it never overwrites a file.
+(defn ask [work what request]
+  (let [said (with-input &(Json.write request) (Command.capture (sh crocbrain --workspace &(str work) --call &(str what))))]
+    (if (/= @(Capture.code &said) 0) (do (die "crocbrain cannot do " what) (Json.Value.Null))
+      (Maybe.or (Json.read (Capture.text &said)) (Json.Value.Null)))))
+
+; The newest revision: the highest number, not the last in the alphabet.
+(defn newest [name]
+  (let [best (str) highest -1 form (Pattern.of "^art/[a-z0-9_]+-([0-9]+)\\.crocotile$")]
+    (do (foreach [file &(files-like ["art/" name "-*.crocotile"])]
+          (match (Pattern.find &form file 0)
+            (Maybe.Just f) (let [n (Maybe.or (String.to-int &(Pattern.text &f file 1)) 0)] (when (> n highest) (do (set! highest n) (set! best @file))))
+            (Maybe.Nothing) ()))
+        best)))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) name (Script.argument &args 0 "")]
+    (if (not (is-model-name &name)) (do (warn "usage: tools/publish_model.slarp NAME [ACT ...]   (NAME: a-z, 0-9, _)") 2)
+      (let [source (do (go-to [(Script.folder) "/.."]) (newest &name)) asked (Array.slice &args 1 (Array.length &args)) work (temp-folder)
+            from (Json.string "model.crocotile") budget (env "BUDGET" "5000") fps (env "FPS" "30")]
+        (do (when (String.is &source "") (die "no art/" &name "-NN.crocotile"))
+            (copy-file &source [&work "/model.crocotile"])
+            (let [check (ask &work "scene_check" &(Json.object "source" @&from "triangle_budget" (Json.number &budget)))
+                  warnings (Json.of &check "warnings") names (Json.names &warnings)]
+              (do (say &source ": " (Json.said &(Json.of &check "placed_triangles")) " triangles")
+                  (foreach [name &names] (say "  warning: " name " " (Json.said &(Json.of &warnings name))))
+                  (unless (Json.is-null &(Json.of &warnings "over_budget_by")) (die "over the triangle budget; simplify it or raise BUDGET"))))
+            ; The acts to bake: the ones asked for, or all the model has.
+            (let [known (Array.map &(Json.items &(Json.of &(ask &work "animation_inspect" &(Json.object "source" @&from)) "acts"))
+                                   (fn [act] (Json.said &(Json.of act "name"))))
+                  acts (if (= (Array.length &asked) 0) @&known @&asked)
+                  ; Lit, so the model takes the light of the level like every other piece.
+                  request (Json.object "source" @&from "output" (Json.string "model.glb") "unlit" (Json.Value.Bool false) "fps" (Json.number &fps))]
+              (do (foreach [act &asked]
+                    (unless (String.is-in act &known)
+                      (die "no act '" act "'; the model has: " (if (= (Array.length &known) 0) (str "none") (String.join &known ", ")))))
+                  (if (= (Array.length &acts) 0) (do (ask &work "asset_export" &request) ())
+                    ; One export holds one act, so every act gets a file of its own.
+                    (let [parts (the (Array (Array Byte)) [])]
+                      (do (for [i 0 (Array.length &acts)]
+                            (let [part (str "act" i ".glb")]
+                              (do (ask &work "asset_export" &(Json.with (Json.with @&request "output" (Json.string &part)) "act" (Json.string (Array.nth &acts i))))
+                                  (set! parts (Array.push-back parts (str &work "/" &part))))))
+                          (must tools/voeg_acts_samen.slarp [&work "/model.glb"] %@&parts)
+                          (say "  acts: " (String.join &acts " ")))))))
+            (make-folder "modellen")
+            (copy-file [&work "/model.glb"] ["modellen/" &name ".glb"])
+            (say "-> modellen/" &name ".glb")
+            0)))))

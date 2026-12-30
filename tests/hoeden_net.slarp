@@ -1,0 +1,23 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; Host, client and a later joiner agree on hats and faces, each sees the
+; others' dolls wear them, and a player's choice comes back from its file.
+; See tests/hoeden_net_module.gd. The client plays with a new file; the late
+; joiner comes at the tick the client leaves, with that same file.
+;
+;   GODOT=/path/to/godot tests/hoeden_net.slarp
+(include "std.slarp")
+(include "net.slarp")
+
+(defn main [argc argv]
+  (let [net (Net.begin argc argv)
+        common (arguments --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn
+                          --with=ambachten:res://modules/ambachten/ambachten.tscn --with=aanwas:res://modules/aanwas/aanwas.tscn
+                          --with=hoeden:res://modules/hoeden/hoeden.tscn --with=hoedennet:res://tests/hoeden_net_module.gd)
+        file (str "hoeden-net-toets-" (Net.port &net) ".json")]
+    (forgetting &file
+      (Net.test &net
+        &[(host "client@120,late@client" %@&common --hoeden-net=host --quit-after=80)
+          (join "client" %@&common --hoeden-net=client ["--hoeden-bestand=user://" &file] --quit-after=60)
+          (join "late" %@&common --hoeden-net=late ["--hoeden-bestand=user://" &file] --quit-after=40)]
+        "^\\[hoedennet\\]|^HOEDEN"))))

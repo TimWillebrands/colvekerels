@@ -1,0 +1,21 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; Spirits over the network: a headless host spawns a mixed wave, hurts and
+; pushes some, a client watches from the start and another joins late. Passes
+; when both clients see the same spirits as the host, in about the same place,
+; with the same health, and the same impacts of struck balls dropped among
+; them afterwards.
+;
+;   GODOT=/path/to/godot tests/geesten_net.slarp
+(include "std.slarp")
+(include "net.slarp")
+
+(defn main [argc argv]
+  (let [net (Net.begin argc argv)
+        common (arguments --ruleset=res://tests/oefenkaal.tscn --with=geesten:res://modules/geesten/geesten.tscn
+                          --with=test:res://tests/geesten_module.gd)]
+    (Net.test &net
+      &[(host "client@120,late@480" --level=res://tests/oefenbaan.tscn %@&common --geesten=host --quit-after=60)
+        (join "client" %@&common --geesten=client --quit-after=50)
+        (join "late" %@&common --geesten=late --quit-after=40)]
+      "^\\[geesten\\]|^GEESTEN")))

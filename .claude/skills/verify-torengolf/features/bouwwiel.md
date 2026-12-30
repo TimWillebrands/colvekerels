@@ -44,7 +44,7 @@ ghost, see bouwsels.md.)
 - Or steer to a group and press the number on the card. The wheel opens on the group of the kind
   taken last, so for the same kind again `Q` and its number are enough.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
 Preconditions:
 

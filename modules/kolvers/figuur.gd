@@ -1,6 +1,6 @@
 extends Node3D
 ## A kolver's figure that moves: a model with baked clips (art/, published
-## with tools/publish_model.sh) and an AnimationTree that mixes them. It is
+## with tools/publish_model.slarp) and an AnimationTree that mixes them. It is
 ## the root of the scenes in figuren/, each an inherited scene of one .glb;
 ## open one in the editor to see the clips and tune the mix.
 ##

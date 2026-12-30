@@ -1,0 +1,253 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Checks the rules of docs/design.md that a program can check.
+;
+;   tools/keur_stijl.slarp
+;
+; Prints one line per failure and exits 1 if there is any. It reads the files
+; only; it does not start Godot. The rest of the look is checked by eye with
+; tools/toon_sfeer.slarp.
+;
+; What it checks (the rule of docs/design.md in brackets):
+;
+;   blokjes  no model is built of voxels: at most `crumbs` axis-aligned faces a
+;            pixel wide and a few pixels long, the stairs that a cut-out pushed
+;            into thickness or a curve of little boxes leaves (2)
+;   uur      a level instances exactly one hour from sfeer/ and brings no sky or
+;            sun of its own; no other scene does either (5)
+;   licht    every lamp is barnsteen or zeevonk (4)
+;   letters  font files live in sfeer/papier/letters/ and nothing loads a font
+;            from anywhere else; a sign in a scene is cut out, so that the lens
+;            does not blur it against the sky, unless it shows through what
+;            stands before it (no_depth_test): then it is not, or its outline
+;            is drawn over its letters (7)
+;   palet    sfeer/palet.gd and the palette tables of docs/design.md agree
+;   model    every model has its Crocotile source and is imported with the
+;            model material (CLAUDE.md)
+(include "std.slarp")
+(include "script.slarp")
+(include "json.slarp")
+(include "maths.slarp")
+(include "pattern.slarp")
+(include "table.slarp")
+
+; Folders that are not the game: caches, other checkouts, evidence.
+(defn skipped [] [".godot" ".claude" ".verify" ".git" "addons" "build"])
+
+; Scenes that may bring their own sky and sun: they are not levels, they show
+; one thing on a bare stage.
+(defn own-light []
+  ["sfeer/uur_basis.tscn"                  ; the nodes of every hour
+   "tests/"
+   "modules/kolvers/figuren/pop_proef.tscn"])
+
+; A lamp whose colour a script sets, so its scene holds none.
+(defn scripted-lamps []
+  ["modules/ballen/gloed.tscn"])           ; the ball's glow: gloed.gd, glow_from/glow_to
+
+; Degrees of hue a lamp may have. Barnsteen runs from candle to warm white,
+; zeevonk is one cold cyan.
+(defn is-lamp-hue [hue] (or (and (>= hue 18.0) (<= hue 52.0)) (and (>= hue 160.0) (<= hue 195.0))))
+
+; One atlas pixel in metres, and the longest a stair face is: a face that is
+; a pixel wide but longer than this is the edge of a board, not a stair.
+(def pixel 0.0625)
+(def crumb 0.2)
+; Stair faces (triangles) a model may have: a rivet, a latch, a real step.
+(def crumbs 40)
+; Models that keep their stairs until they are made again, with the count
+; they may not pass. Take a model out of this list when you remake it.
+(defn old-blocks []
+  (Table.set (Table.new)
+    &(str "kolver_hardrijder") 116))       ; the box doll from before kolver_pop. Nothing shows it any more
+
+(defn hour-script [] "res://sfeer/uur.gd")
+(defn font-home [] "sfeer/papier/letters/")
+(defn model-import [] "res://sfeer/model_import.gd")
+
+(def failures 0)
+(defn wrong [check where what] (do (set! failures (+ failures 1)) (say (String.pad (str check) 8) " " where ": " what)))
+
+(defn starts-with-one [text all] (let [text @text] (Array.any all (fn [part] (String.starts &text @part)))))
+; The files of the game that end in one of these.
+(defn files [ends]
+  (let [ends @ends all (Folder.files &(str ".") &(fn [folder] (Array.any &(skipped) (let [folder @folder] (fn [name] (String.is &folder [@name]))))))]
+    (Array.filter &all (fn [f] (let [f @f] (Array.any &ends (fn [end] (String.ends &f [@end]))))))))
+
+; The [sections] of a .tscn or .tres, each with its properties.
+(defn blocks [text]
+  (let [out [] at 0 mark (str "\n[") next (String.find text &mark 0)]
+    (do (while (>= next 0)
+          (do (set! out (Array.push-back out (String.slice text at next))) (set! at (+ next 1)) (set! next (String.find text &mark at))))
+        (Array.push-back out (String.slice text at (Array.length text))))))
+(defn head-of [block] (let [end (String.find block &(str "\n") 0)] (if (< end 0) @block (String.slice block 0 end))))
+; The sections of a scene that are a node of one of these types.
+(defn nodes [text types]
+  (let [kind (Pattern.of-text &(str "type=\"(" types ")\""))]
+    (Array.filter &(blocks text) (fn [block] (and (String.starts block "[node ") (Pattern.is-in &kind &(head-of block)))))))
+(defn name-of [block] (Pattern.first "name=\"([^\"]+)\"" &(head-of block) 1))
+
+; The numbers of one accessor of a .glb, one after another.
+(defn numbers [doc blob index]
+  (let [accessors (Json.items &(Json.of doc "accessors")) accessor (Array.nth &accessors index) views (Json.items &(Json.of doc "bufferViews"))
+        view (Array.nth &views (Json.whole-number &(Json.of accessor "bufferView") 0)) kind (Json.whole-number &(Json.of accessor "componentType") 0)
+        wide (if (String.is &(Json.said &(Json.of accessor "type")) "VEC3") 3 1) size (cond (= kind 5121) 1 (= kind 5123) 2 4)
+        first (+ (Json.whole-number &(Json.of view "byteOffset") 0) (Json.whole-number &(Json.of accessor "byteOffset") 0))
+        step (Json.whole-number &(Json.of view "byteStride") (* size wide)) out (the (Array Float64) [])]
+    (do (for [n 0 (Json.whole-number &(Json.of accessor "count") 0)]
+          (for [k 0 wide]
+            (let [at (+ (+ first (* n step)) (* k size))]
+              (set! out (Array.push-back out
+                (cond (= kind 5126) (cast Float64 (Float32.of-bits (Bits.get blob at)))
+                      (= kind 5125) (cast Float64 (Bits.get blob at))
+                      (= kind 5123) (cast Float64 (+ (cast Int @(Array.nth blob at)) (* 256 (cast Int @(Array.nth blob (+ at 1))))))
+                      (cast Float64 @(Array.nth blob at))))))))
+        out)))
+
+; Does this triangle lie square to an axis, a pixel wide and a few long? Its corners are at a, b and c in `points`.
+(defn is-stair [points a b c]
+  (let [p (fn [corner axis] @(Array.nth points (+ (* 3 corner) axis)))
+        ux (- (p b 0) (p a 0)) uy (- (p b 1) (p a 1)) uz (- (p b 2) (p a 2)) vx (- (p c 0) (p a 0)) vy (- (p c 1) (p a 1)) vz (- (p c 2) (p a 2))
+        nx (Maths.abs (- (* uy vz) (* uz vy))) ny (Maths.abs (- (* uz vx) (* ux vz))) nz (Maths.abs (- (* ux vy) (* uy vx)))
+        length (Maths.sqrt (+ (+ (* nx nx) (* ny ny)) (* nz nz)))
+        axis (cond (and (>= nx ny) (>= nx nz)) 0 (>= ny nz) 1 2) most (cond (= axis 0) nx (= axis 1) ny nz)
+        span (fn [k] (- (Maths.max (p a k) (Maths.max (p b k) (p c k))) (Maths.min (p a k) (Maths.min (p b k) (p c k)))))
+        one (span (if (= axis 0) 1 0)) other (span (if (= axis 2) 1 2))]
+    (and (>= length 1e-9) (and (>= (/ most length) 0.999) (and (<= (Maths.min one other) (* pixel 1.02)) (<= (Maths.max one other) crumb))))))
+
+(defn stair-faces [path]
+  (let [data (read-text path) doc (Json.Value.Null) blob (the (Array Byte) []) at 12 found 0]
+    (do (while (< at (Array.length &data))
+          (let [size (Bits.get &data at) kind (Bits.get &data (+ at 4)) chunk (String.slice &data (+ at 8) (+ (+ at 8) size))]
+            (do (cond (= kind 0x4E4F534A) (set! doc (Maybe.or (Json.read &chunk) (Json.Value.Null)))
+                      (= kind 0x004E4942) (set! blob chunk)
+                      ())
+                (set! at (+ (+ at 8) size)))))
+        (foreach [mesh &(Json.items &(Json.of &doc "meshes"))]
+          (foreach [part &(Json.items &(Json.of mesh "primitives"))]
+            (when (= (Json.whole-number &(Json.of part "mode") 4) 4)
+              (let [points (numbers &doc &blob (Json.whole-number &(Json.of &(Json.of part "attributes") "POSITION") 0)) indices (Json.of part "indices")
+                    order (if (Json.is-null &indices) (Array.map &(Array.range 0 (/ (Array.length &points) 3)) (fn [n] (cast Float64 @n)))
+                              (numbers &doc &blob (Json.whole-number &indices 0)))
+                    row &order corner (fn [n] (cast Int @(Array.nth row n))) first 0 end (Array.length row)]
+                (while (<= (+ first 3) end)
+                  (do (when (is-stair &points (corner first) (corner (+ first 1)) (corner (+ first 2))) (set! found (+ found 1)))
+                      (set! first (+ first 3))))))))
+        found)))
+
+(defn check-blocks []
+  (let [old (old-blocks)]
+    (foreach [path &(files-like "modellen/*.glb")]
+      (let [name (Path.stem path) known (Table.get &old &name) allowed (Maybe.or @&known crumbs) found (stair-faces path)]
+        (cond (> found allowed)
+                (wrong "blokjes" path &(str found " stair faces a pixel wide (at most " allowed "): turn what is round "
+                                            "(lathe), slant what slopes (quad, a turned board), and use no sprite_relief"))
+              (and (Table.has &old &name) (<= found crumbs))
+                (wrong "blokjes" &(str "tools/keur_stijl.slarp") &(str &name " has no stairs any more (" found "); take it out of old-blocks"))
+              ())))))
+
+; res:// paths of the scenes whose root runs sfeer/uur.gd.
+(defn hour-scenes []
+  (let [script (Pattern.of-text &(str "\\[ext_resource type=\"Script\"[^\\]]*path=\"" (Pattern.quoted &(str (hour-script))) "\"[^\\]]*id=\"([^\"]+)\""))
+        hours (the (Array (Array Byte)) [])]
+    (do (foreach [path &(files-like "sfeer/*.tscn")]
+          (let [text (read-text path)]
+            (match (Pattern.find &script &text 0)
+              (Maybe.Just f)
+                (let [mine (str "script = ExtResource(\"" (Pattern.text &f &text 1) "\")")
+                      root (Array.first &(Array.filter &(blocks &text) (fn [block] (and (String.starts block "[node ") (not (String.has &(head-of block) "parent="))))))]
+                  (when (String.has &(Maybe.or root (str)) &mine) (set! hours (Array.push-back hours (str "res://" path)))))
+              (Maybe.Nothing) ())))
+        hours)))
+
+(defn check-hours []
+  (let [hours (hour-scenes) scene (Pattern.of "\\[ext_resource type=\"PackedScene\"[^\\]]*path=\"([^\"]+)\"[^\\]]*id=\"([^\"]+)\"")
+        names (String.join &(Array.sort &(Array.map &hours (fn [h] (String.slice h 6 (Array.length h)))) (fn [a b] (String.< a b))) ", ")]
+    (do (when (= (Array.length &hours) 0) (wrong "uur" &(str "sfeer/") &(str "no scene runs " (hour-script))))
+        (foreach [where &(files &["tscn"])]
+          (let [text (read-text where)]
+            (do (unless (starts-with-one where &(own-light))
+                  (foreach [block &(nodes &text "WorldEnvironment|DirectionalLight3D")]
+                    (wrong "uur" where &(str "has its own " (Pattern.first "type=\"([^\"]+)\"" &(head-of block) 1) "; instance an hour from sfeer/ instead"))))
+                (when (String.starts where "levels/")
+                  (let [ids (Array.filter &(Pattern.all &scene &text) (let [hours @&hours text @&text] (fn [f] (String.is-in &(Pattern.text f &text 1) &hours))))
+                        marks (Array.map &ids (let [text @&text] (fn [f] (str "instance=ExtResource(\"" (Pattern.text f &text 2) "\")"))))
+                        used (Array.length &(Array.filter &(blocks &text)
+                               (fn [block] (let [head (head-of block)] (and (String.starts &head "[node ") (Array.any &marks (fn [mark] (String.has &head mark))))))))]
+                    (when (/= used 1) (wrong "uur" where &(str "instances " used " hours; a level has exactly one (" &names ")")))))))))))
+
+(defn check-lamps []
+  (foreach [where &(files &["tscn"])]
+    (unless (String.starts where "tests/")
+      (foreach [block &(nodes &(read-text where) "OmniLight3D|SpotLight3D")]
+        (let [lamp (name-of block) colour (Pattern.first "light_color = Color\\(([^)]+)\\)" block 1)]
+          (if (String.is &colour "") (unless (starts-with-one where &(scripted-lamps)) (wrong "licht" where &(str "lamp " &lamp " is white; make it barnsteen or zeevonk (sfeer/palet.gd)")))
+            (let [parts (Array.map &(String.split &colour \,) (fn [part] (Maybe.or (String.to-float &(String.trim part)) 0.0)))
+                  r @(Array.nth &parts 0) g @(Array.nth &parts 1) b @(Array.nth &parts 2) most (Maths.max r (Maths.max g b)) wide (- most (Maths.min r (Maths.min g b)))
+                  saturation (if (= wide 0.0) 0.0 (/ wide most))
+                  hue (cond (= wide 0.0) 0.0 (= r most) (Maths.wrap (* 60.0 (/ (- g b) wide)) 360.0) (= g most) (+ 120.0 (* 60.0 (/ (- b r) wide))) (+ 240.0 (* 60.0 (/ (- r g) wide))))]
+              (when (or (not (is-lamp-hue hue)) (< saturation 0.1))
+                (wrong "licht" where &(str "lamp " &lamp " has hue " (Float64.to-string hue 0) " and saturation " (Float64.to-string saturation 2)
+                                           "; a lamp is barnsteen or zeevonk (sfeer/palet.gd)"))))))))))
+
+(defn check-fonts []
+  (let [font (Pattern.of "\\[ext_resource type=\"(FontFile|FontVariation|SystemFont)\"[^\\]]*path=\"res://([^\"]+)\"")]
+    (do (foreach [where &(files &["ttf" "otf" "woff" "woff2"])]
+          (unless (String.starts where [(font-home)]) (wrong "letters" where &(str "a font outside " (font-home)))))
+        (foreach [where &(files &["tscn" "tres"])]
+          (let [text (read-text where)]
+            (do (foreach [f &(Pattern.all &font &text)]
+                  (let [other (Pattern.text f &text 2)]
+                    (unless (String.starts &other [(font-home)]) (wrong "letters" where &(str "loads the font " &other "; fonts come from " (font-home))))))
+                (when (and (not (String.starts where [(font-home)])) (Pattern.fits "\\[sub_resource type=\"(SystemFont|FontFile)\"" &text))
+                  (wrong "letters" where &(str "makes its own font; take one from the theme (sfeer/papier/thema.tres)")))
+                (unless (String.starts where "tests/")
+                  (foreach [block &(nodes &text "Label3D")]
+                    (let [sign (name-of block) cut-out (String.has block "alpha_cut = 1")]
+                      (if (String.has block "no_depth_test = true")
+                        (when cut-out (wrong "letters" where &(str "sign " &sign " shows through what stands before it and is cut out: "
+                                                                   "its outline is drawn over its letters; leave Alpha Cut off")))
+                        (unless cut-out (wrong "letters" where &(str "sign " &sign " is not cut out; set Alpha Cut to Discard (alpha_cut = 1), "
+                                                                     "or the far blur of the lens smears it"))))))))))))) 
+
+(defn check-palette []
+  (let [document (read-text "docs/design.md") from (String.find &document &(str "## Palette") 0)
+        rest (String.slice &document (+ from 10) (Array.length &document)) end (String.find &rest &(str "\n## ") 0)
+        section (if (< end 0) @&rest (String.slice &rest 0 end)) code (read-text "sfeer/palet.gd") hexed (Pattern.of "^`#([0-9a-fA-F]{6})`$")
+        constant (Pattern.of "^const (\\w+) := Color\\(\"#?([0-9a-fA-F]{6})\"\\)") written (Table.new) coded (Table.new)]
+    (do (foreach [line &(String.lines &section)]
+          (let [cells (Array.map &(String.split line \|) (fn [cell] (String.trim cell)))]
+            (for [at 1 (Array.length &cells)]
+              (match (Pattern.find &hexed (Array.nth &cells at) 0)
+                (Maybe.Just f) (let [tone (Array.nth &cells (- at 1))]
+                  (unless (String.is tone "")
+                    (set! written (Table.set written &(String.replace &(String.upper tone) &(str " ") &(str "_")) (String.lower &(Pattern.text &f (Array.nth &cells at) 1))))))
+                (Maybe.Nothing) ()))))
+        (foreach [f &(Pattern.all &constant &code)]
+          (set! coded (Table.set coded &(Pattern.text f &code 1) (String.lower &(Pattern.text f &code 2)))))
+        (let [tones @(Table.names &written)]
+          (do (foreach [tone (Table.names &coded)] (unless (Table.has &written tone) (set! tones (Array.push-back tones @tone))))
+              (foreach [tone &(Array.sort &tones (fn [a b] (String.< a b)))]
+                (cond (not (Table.has &coded tone)) (wrong "palet" &(str "sfeer/palet.gd") &(str tone " is in docs/design.md but not here"))
+                      (not (Table.has &written tone)) (wrong "palet" &(str "docs/design.md") &(str tone " is in sfeer/palet.gd but not in the palette tables"))
+                      (let [here (Maybe.or (Table.get &coded tone) (str)) there (Maybe.or (Table.get &written tone) (str))]
+                        (unless (String.= &here &there)
+                          (wrong "palet" &(str "sfeer/palet.gd") &(str tone " is #" &here " here and #" &there " in docs/design.md")))))))))))
+
+(defn check-models []
+  (let [by-default (String.has &(read-text "project.godot") &(str "\"import_script/path\": \"" (model-import) "\""))]
+    (foreach [path &(files-like "modellen/*.glb")]
+      (let [stem (Path.stem path) settings (str path ".import")]
+        (do (when (= (Array.length &(files-like ["art/" &stem "-[0-9][0-9].crocotile"])) 0)
+              (wrong "model" path &(str "no source art/" &stem "-NN.crocotile; models are made in Crocotile and published")))
+            (when (is-file &settings)                  ; else it is not imported yet, and gets the project's default
+              (let [chosen (Pattern.first "import_script/path=\"([^\"]*)\"" &(read-text &settings) 1)]
+                (unless (or (String.is &chosen [(model-import)]) (and (String.is &chosen "") by-default))
+                  (wrong "model" &settings &(str "is imported with '" &chosen "', not " (model-import)))))))))))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv)]
+    (do (go-to [(Script.folder) "/.."])
+        (check-blocks) (check-hours) (check-lamps) (check-fonts) (check-palette) (check-models)
+        (say "--- " failures " failure" (if (= failures 1) "" "s"))
+        (if (= failures 0) 0 1))))

@@ -1,0 +1,764 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; Writes levels/korpshuis.tscn: the house of the Grafelijk Korps. The house is
+; measured here, in metres (Y up, +X east to the Almere, +Z south to the great
+; door), because its walls, stairs and roofs have to meet to the centimetre.
+; Once somebody edits the scene in the editor, stop running this: it writes the
+; scene anew.
+;
+;     levels/korpshuis/maak_baan.slarp --overwrite
+(include "std.slarp")
+(include "script.slarp")
+(include "../duinen/bouwkist.slarp")
+(use Kist)
+
+(def G -0.15)      ; the yard lies a doorstep below the floors
+(def X0 -36.0)
+(def X1 50.0)
+(def Z0 -32.0)
+(def Z1 34.0)
+(def TOP 14.0)     ; of the walls of the hall
+(def AT 48.0)      ; of the Oude Toren
+(def BT 35.0)      ; of the Scheve Toren
+(def SURF 53.0)    ; degrees: steep enough to surf (docs: glijbaan)
+(defn rise [] (Maths.tan (Maths.radians SURF)))
+(defn ridge-top [] (+ (+ TOP 0.3) (* 9.5 (rise))))      ; of the roof of the hall
+; Holes in floors, x0 x1 z0 z1: down to the well tunnel, the well, the pit, and the gully to vault over.
+(defn stair [] [1.5 8.5 17.1 19.3])
+(defn well [] [16.2 18.0 17.1 19.3])
+(defn pit [] [-18.0 -15.0 2.0 12.0])
+(defn gully [] [-13.5 -7.5 26.5 33.6])
+
+; ---------------------------------------------------------------- nodes
+; The path of the newest node with this name.
+(sig newest (Fn [(Ref Scene) (Ref (Array Byte)) (Ref (Array Byte))] (Array Byte)))
+(defn newest [k parent name]
+  (let [n (Maybe.or (Table.get (Scene.used k) &(str parent "/" name)) 1)] (if (> n 1) (str parent "/" name n) (str parent "/" name))))
+; Adds a node; a second one of a name gets a number.
+(sig add (Fn [(Array Byte) (Array Byte) Kind (Ptr Byte) (Array (Array Byte)) Scene] Scene))
+(defn add [parent name kind piece props k0]
+  (let [k k0 key (str &parent "/" &name) n (+ 1 (Maybe.or (Table.get (Scene.used &k) &key) 0)) used (replace! (Scene.used &k) (Table.new))]
+    (add-node parent (if (> n 1) (str &name n) name) kind piece props (Scene.set-used k (Table.set used &key n)))))
+(defmacro numbered [k parent name kind :rest more]
+  `(set! %k (add (str %parent) (str %name) (of-kind %kind) %(value-named 'piece more "") (props %@(values-not-named more '(piece))) %k)))
+(defmacro scene-with [k parent name path :rest more] `(set! %k (add (str %parent) (str %name) (of-scene %path) "" (props %@more) %k)))
+
+; ---------------------------------------------------------------- masonry
+; How thick it is, what it is painted with, and its holes: x, y, wide, high from their low corner.
+(deftype Wall [thick Float64 front (Ptr Byte) back (Ptr Byte) edge (Ptr Byte) gable Float64
+               doors (Array (Array Float64)) arches (Array (Array Float64)) windows (Array (Array Float64))])
+(defndynamic wall-of [more thick front back edge]
+  `(Wall.init %(kist-real thick) %front %back %edge %(kist-real (value-named 'gable more 0)) %(value-named 'doors more '(way)) %(value-named 'arches more '(way)) %(value-named 'windows more '(way))))
+(defndynamic wall-rest [more] `(props %@(values-not-named more '(t out inside front back paint under edge gable doors arches windows holes steep))))
+
+(defn rects [all] (str "Array[Rect2]([" (String.join &(Array.map all (fn [r] (str "Rect2(" (nums r) ")"))) ", ") "])"))
+(sig add-muur (Fn [(Array Byte) (Ptr Byte) (Array Byte) Float64 Float64 Wall (Array (Array Byte)) Scene] Scene))
+(defn add-muur [parent name at wide high wall more k]
+  (let [own (props transform &at size (v3 wide high @(Wall.thick &wall)))]
+    (do (unless (= @(Wall.gable &wall) 0.0) (set! own (put own (str "gable") (num @(Wall.gable &wall)))))
+        (each-row [key holes] [["doors" (Wall.doors &wall)] ["arches" (Wall.arches &wall)] ["windows" (Wall.windows &wall)]]
+          (when (> (Array.length holes) 0) (set! own (put own (str key) (rects holes)))))
+        (each-row [key paint usual] [["front" @(Wall.front &wall) "baksteen"] ["back" @(Wall.back &wall) "baksteen"] ["edge" @(Wall.edge &wall) "natuursteen"]]
+          (unless (cstr= paint usual) (set! own (put own (str key) (quoted paint)))))
+        (add parent (str name) (of-kind "StaticBody3D") "muur" (joined own more) k))))
+(defmacro muur [k parent name at wide high :rest more]
+  `(set! %k (add-muur (str %parent) %name %at %(kist-real wide) %(kist-real high)
+                      %(wall-of more (value-named 't more 1) (value-named 'front more "baksteen") (value-named 'back more "baksteen") (value-named 'edge more "natuursteen")) %(wall-rest more) %k)))
+
+; Holes along a line in the world, as they lie in a wall with this middle and
+; foot. A wall that looks the other way counts from its other end.
+(defn local [holes middle foot along]
+  (Array.map holes
+    (fn [h] (let [at @(Array.nth h 0) wide @(Array.nth h 2)] [(if along (- at middle) (- (- middle at) wide)) (- @(Array.nth h 1) foot) wide @(Array.nth h 3)]))))
+(sig with-local (Fn [Wall Float64 Float64 Bool] Wall))
+(defn with-local [wall middle foot along]
+  (let [doors (local (Wall.doors &wall) middle foot along) arches (local (Wall.arches &wall) middle foot along) windows (local (Wall.windows &wall) middle foot along)]
+    (Wall.set-windows (Wall.set-arches (Wall.set-doors wall doors) arches) windows)))
+; A wall along X; its outside looks to +Z (face 1) or -Z. Its holes are in the world.
+(sig add-wall-x (Fn [(Array Byte) (Ptr Byte) Float64 Float64 Float64 Float64 Float64 Float64 Wall (Array (Array Byte)) Scene] Scene))
+(defn add-wall-x [parent name x0 x1 y0 y1 z face wall more k]
+  (let [middle (/ (+ x0 x1) 2.0)]
+    (add-muur parent name (xform middle y0 z (if (> face 0.0) 0.0 180.0)) (- x1 x0) (- y1 y0) (with-local wall middle y0 (> face 0.0)) more k)))
+; A wall along Z; its outside looks to +X (face 1) or -X. Its holes begin with their z.
+(sig add-wall-z (Fn [(Array Byte) (Ptr Byte) Float64 Float64 Float64 Float64 Float64 Float64 Wall (Array (Array Byte)) Scene] Scene))
+(defn add-wall-z [parent name z0 z1 y0 y1 x face wall more k]
+  (let [middle (/ (+ z0 z1) 2.0)]
+    (add-muur parent name (xform x y0 middle (if (> face 0.0) 90.0 -90.0)) (- z1 z0) (- y1 y0) (with-local wall middle y0 (< face 0.0)) more k)))
+(defndynamic kist-wall [add k parent name a b y0 y1 at face more]
+  `(set! %k (%add (str %parent) %name %(kist-real a) %(kist-real b) %(kist-real y0) %(kist-real y1) %(kist-real at) %(kist-real face)
+                  %(wall-of more (value-named 't more 1) (value-named 'out more "baksteen") (value-named 'inside more "pleister") (value-named 'edge more "natuursteen")) %(wall-rest more) %k)))
+(defmacro wall-x [k parent name x0 x1 y0 y1 z face :rest more] (kist-wall 'add-wall-x k parent name x0 x1 y0 y1 z face more))
+(defmacro wall-z [k parent name z0 z1 y0 y1 x face :rest more] (kist-wall 'add-wall-z k parent name z0 z1 y0 y1 x face more))
+
+; A floor whose top is at `top`. Also `under`, the paint below, and `holes`.
+(sig add-floor (Fn [(Array Byte) (Ptr Byte) Float64 Float64 Float64 Float64 Float64 (Array (Array Float64)) Wall (Array (Array Byte)) Scene] Scene))
+(defn add-floor [parent name x0 x1 z0 z1 top holes wall more k]
+  (let [middle (/ (+ x0 x1) 2.0) thick @(Wall.thick &wall)
+        doors (Array.map &holes (fn [h] [(- @(Array.nth h 0) middle) (- z1 @(Array.nth h 3)) (- @(Array.nth h 1) @(Array.nth h 0)) (- @(Array.nth h 3) @(Array.nth h 2))]))]
+    (add-muur parent name (xform-of middle (- top (/ thick 2.0)) z1 0.0 1.0 -90.0 0.0) (- x1 x0) (- z1 z0) (Wall.set-doors wall doors) more k)))
+(defmacro floor [k parent name x0 x1 z0 z1 top :rest more]
+  `(set! %k (add-floor (str %parent) %name %(kist-real x0) %(kist-real x1) %(kist-real z0) %(kist-real z1) %(kist-real top) %(value-named 'holes more '(way))
+                       %(wall-of more (value-named 't more 0.4) (value-named 'paint more "planken") (value-named 'under more (value-named 'paint more "planken")) (value-named 'edge more "balk")) %(wall-rest more) %k)))
+; A side of a roof from its foot, the way `yaw` says it looks.
+(defmacro slope [k parent name x y z yaw wide long :rest more]
+  `(set! %k (add-muur (str %parent) %name (xform-of %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real yaw) 1.0 (- %(kist-real (value-named 'steep more 'SURF)) 90.0) 0.0)
+                      %(kist-real wide) %(kist-real long)
+                      %(wall-of more (value-named 't more 0.4) (value-named 'paint more "leien") (value-named 'back more "planken") "balk") %(wall-rest more) %k)))
+; Up to the north, west, south or east.
+(defmacro stairs [k parent name x y z to rise run :rest more]
+  `(let [yaw (cond (cstr= %to "n") 0.0 (cstr= %to "w") 90.0 (cstr= %to "s") 180.0 -90.0)]
+     (numbered %k %parent %name "StaticBody3D" transform (xform %(kist-real x) %(kist-real y) %(kist-real z) yaw) width (num %(kist-real (value-named 'wide more 2)))
+               rise (num %(kist-real rise)) run (num %(kist-real run)) tread (quoted %(value-named 'tread more "planken")) side (quoted %(value-named 'side more "balk")) piece "steektrap")))
+
+; ---------------------------------------------------------------- things
+; "korps_vat" as "Vat".
+(defn titled [model] (let [s (Pattern.swap "^korps_" &(str model) "")] (do (Array.aset! &s 0 (Byte.upper @(Array.nth &s 0))) s)))
+(sig add-model (Fn [(Array Byte) (Ptr Byte) (Array Byte) Bool (Ptr Byte) (Array (Array Byte)) Scene] Scene))
+(defn add-model [parent model at solid piece more k0]
+  (let [k (with-res "PackedScene" (model-path model) k0) own (props transform &at model (res-of &k &(model-path model)))]
+    (add parent (titled model) (of-kind "StaticBody3D") piece (joined (if solid own (put own (str "solid") (str "false"))) more) k)))
+(defmacro model [k parent model x y z yaw :rest more]
+  `(set! %k (add-model (str %parent) %model
+                       (xform-of %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real yaw) %(kist-real (value-named 'scale more 1)) %(kist-real (value-named 'pitch more 0)) %(kist-real (value-named 'roll more 0)))
+                       %(value-named 'solid more true) %(value-named 'piece more "model") (props %@(values-not-named more '(scale pitch roll solid piece))) %k)))
+; A body with one plain shape: to fill what nobody can get into.
+(sig add-shape (Fn [(Array Byte) (Ptr Byte) (Ptr Byte) (Array Byte) (Array Byte) Scene] Scene))
+(defn add-shape [parent name kind size at k0]
+  (let [k (add @&parent (str name) (of-kind "StaticBody3D") "" (props transform &at) k0) key (str name (Array.length (Scene.subs &k)))]
+    (add (newest &k &parent &(str name)) (str "Vorm") (of-kind "CollisionShape3D") "" (props shape (str "SubResource(\"" &key "\")")) (add-sub kind @&key size k))))
+; Around these rings, x y z and how wide, eight points each.
+(defn hull [rings]
+  (let [points (the (Array Float64) [])]
+    (do (foreach [r rings]
+          (for [i 0 8]
+            (let [a (/ (* (cast Float64 i) Maths.tau) 8.0) wide @(Array.nth r 3)]
+              (set! points (Array.append points &[(+ @(Array.nth r 0) (* (Maths.sin a) wide)) @(Array.nth r 1) (+ @(Array.nth r 2) (* (Maths.cos a) wide))])))))
+        (str "points = PackedVector3Array(" (nums &points) ")"))))
+; One generation's storey: four walls and a floor on top, set as crooked as they
+; left it. `windows`: how many in each side (south, east, north, west).
+(sig add-stage (Fn [(Ptr Byte) (Ptr Byte) (Array Byte) Float64 Float64 Float64 (Ptr Byte) (Ptr Byte) (Array Int) Scene] Scene))
+(defn add-stage [parent name at wide deep high paint edge windows k0]
+  (let [k (add (str parent) (str name) (of-kind "Node3D") "" (props transform &at) k0) top (newest &k &(str parent) &(str name))]
+    (do (for [i 0 4]
+          (let [w (if (= (mod i 2) 0) wide deep) d (if (= (mod i 2) 0) deep wide) turn (* 90.0 (cast Float64 i)) s (Maths.sin (Maths.radians turn)) c (Maths.cos (Maths.radians turn))
+                count @(Array.nth &windows i)
+                holes (Array.map &(Array.range 0 count) (fn [n] [(- (+ (/ (- 0.0 w) 2.0) (/ (* w (cast Float64 (+ @n 1))) (cast Float64 (+ count 1)))) 0.6) (* high 0.3) 1.2 (* high 0.45)]))]
+            (muur k &top "Zijde" (xform (/ (* s (- d 0.5)) 2.0) 0.0 (/ (* c (- d 0.5)) 2.0) turn) w high
+                  t 0.5 front paint back "planken" edge edge windows holes solid false occludes false)))
+        (set! k (add-shape @&top "Vulling" "BoxShape3D" (str "size = " (v3 wide high deep)) (xform 0.0 (/ high 2.0) 0.0 0.0) k))
+        (floor k &top "Deksel" (- (/ (- 0.0 wide) 2.0) 0.3) (+ (/ wide 2.0) 0.3) (- (/ (- 0.0 deep) 2.0) 0.3) (+ (/ deep 2.0) 0.3) (+ high 0.3)
+               t 0.35 paint "lood" under "planken" edge "natuursteen" occludes false)
+        k)))
+(defmacro stage [k parent name x y z wide deep high yaw pitch roll paint edge windows]
+  `(set! %k (add-stage %parent %name (xform-of %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real yaw) 1.0 %(kist-real pitch) %(kist-real roll))
+                       %(kist-real wide) %(kist-real deep) %(kist-real high) %paint %edge %windows %k)))
+; A roof on its own, going down along its ridge from x y z: surf either side.
+(defmacro ridge [k parent name x y z long pitch]
+  `(do (numbered %k %parent %name "Node3D" transform (xform-of %x %y %z 0.0 1.0 %pitch 0.0))
+       (let [top (newest &%k &(str %parent) &(str %name))]
+         (each-row [side] [[-1.0] [1.0]]
+           (slope %k &top "Vlak" (* side 3.4) (* -3.4 (rise)) (/ %long 2.0) (* 90.0 side) %long (+ (/ 3.4 (Maths.cos (Maths.radians SURF))) 0.08) t 0.25 occludes false)))))
+(defmacro works [k parent kind x y z :rest more]
+  `(numbered %k %parent &(titled %kind) "Marker3D" transform (xform %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real (value-named 'yaw more 0)))
+             kind (quoted %kind) fixed true %@(values-not-named more '(yaw)) piece "bouwwerk"))
+; A launcher on a floor at y, with a crate under it for its long legs.
+(defmacro launcher [k parent x y z]
+  `(let [x %(kist-real x) y %(kist-real y) z %(kist-real z)]
+     (do (floor %k %parent "Kist" (- x 1.05) (+ x 1.05) (- z 1.05) (+ z 1.05) (- y 0.02) t 1.75 occludes false)
+         (works %k %parent "springplank" x y z))))
+; Also `shadow true`, and `far`: how far off it goes out.
+(sig add-fire (Fn [(Array Byte) Float64 Float64 Float64 Float64 Float64 Bool Scene] Scene))
+(defn add-fire [parent x y z energy reach shadow k0]
+  (let [k (with-res "Script" (str "res://sfeer/vuurlicht.gd") k0)
+        own (props transform (xform x y z 0.0) light_color (col "#ffb84a") light_energy (num energy) light_volumetric_fog_energy 2.0 light_size 0.12
+                   distance_fade_enabled true distance_fade_begin 45 distance_fade_length 15.0 omni_range (num reach) omni_attenuation 1.3
+                   script (loaded k "res://sfeer/vuurlicht.gd"))]
+    (add parent (str "Vuur") (of-kind "OmniLight3D") ""
+         (if shadow (joined own (props shadow_enabled true shadow_bias 0.06 shadow_blur 1.6 distance_fade_shadow 38.0)) own) k)))
+(defmacro fire [k parent x y z energy reach :rest more]
+  `(set! %k (add-fire (str %parent) %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real energy) %(kist-real reach) %(value-named 'shadow more false) %k)))
+(defmacro chandelier [k parent x y z scale energy reach :rest more]
+  `(let [x %(kist-real x) y %(kist-real y) z %(kist-real z) size %(kist-real scale)]
+     (do (model %k %parent "korps_luchter" x y z (+ (* x 7.0) (* z 3.0)) solid false scale size)
+         (fire %k %parent x (+ (+ y (* 0.75 size)) 0.3) z %energy %reach %@more))))
+(defmacro lantern [k parent x y z yaw]
+  `(scene-with %k %parent "Lantaarn" "res://sfeer/lantaarn.tscn" transform (xform %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real yaw))))
+(defmacro sign [k x y z yaw title words]
+  `(do (resource %k &(model-path "korps_bordje"))
+       (numbered %k "Bordjes" "Lesbord" "StaticBody3D" transform (xform %(kist-real x) %(kist-real y) %(kist-real z) %(kist-real yaw))
+                 model (loaded %k &(model-path "korps_bordje")) solid false title (quoted %title) text (quoted %words) piece "lesbord")))
+(defmacro point [k name x y z order route radius height]
+  `(numbered %k "Parcours" %name "Marker3D" transform (xform %(kist-real x) %(kist-real y) %(kist-real z) 0.0) order %order route (quoted %route)
+             radius (num %(kist-real radius)) height (num %(kist-real height)) piece "kiempunt"))
+; A side of the roof of the hall.
+(defmacro roof [k name side z0 z1 foot]
+  `(slope %k "Hal" %name (* %(kist-real side) %(kist-real foot)) (+ (+ TOP 0.3) (* (- 9.5 %(kist-real foot)) (rise))) (/ (+ %(kist-real z0) %(kist-real z1)) 2.0)
+          (* 90.0 %(kist-real side)) (- %(kist-real z1) %(kist-real z0)) (+ (/ %(kist-real foot) (Maths.cos (Maths.radians SURF))) 0.12)))
+; Something on that roof, x metres from its ridge. A dormer looks out, a chimney stands a little askew.
+(defmacro on-roof [k model side x z scale :rest more]
+  `(let [side %(kist-real side) x %(kist-real x)]
+     (model %k "Aanbouw" %model (* side x) (- (+ (+ TOP 0.4) (* (- 9.5 x) (rise))) %(kist-real (value-named 'sunk more 0))) %z
+            (if (cstr= %model "korps_dakkapel") (* 90.0 side) (* side 12.0)) scale %scale roll %(value-named 'roll more 0))))
+
+; ---------------------------------------------------------------- the level
+(defn sky [k0]
+  (let [k k0]
+    (do (scene-with k "." "Licht" "res://sfeer/nacht.tscn" sun_direction 72.0 sun_height 31.0 haze_colour "Color(0.03, 0.05, 0.1, 1)" haze_begin 14.0
+            haze_end 230.0 ground_mist 0.05 ground_mist_height -4.5 ambient 1.05 mist 0.004)
+        (numbered k "." "Doorzicht" "Node" piece "doorzicht")
+        (numbered k "." "Samen" "Node" piece "samen")
+        k)))
+; Ground.
+(defn ground [k0]
+  (let [k k0]
+    (do (group k "." "Grond")
+        (floor k "Grond" "Erf" X0 X1 Z0 Z1 G t 0.5 paint "kasseien" under "natuursteen" edge "natuursteen" holes [(stair) (well) (pit) (gully)]
+            warp 0.0 occludes false)
+        (wall-x k "Grond" "MuurNoord" X0 X1 -7 4.5 (- Z0 0.4) -1 t 0.8 inside "baksteen")
+        (wall-x k "Grond" "MuurZuid" X0 X1 -7 4.5 (+ Z1 0.4) 1 t 0.8 inside "baksteen")
+        (wall-z k "Grond" "MuurWest" Z0 Z1 -7 4.5 (- X0 0.4) -1 t 0.8 inside "baksteen")
+        (wall-z k "Grond" "Borstwering" Z0 Z1 -0.6 0.75 (+ X1 0.3) 1 t 0.6 out "natuursteen" inside "natuursteen" occludes false)
+        (slope k "Grond" "Dijk" (+ X1 5.2) -7 1 90 (+ (- Z1 Z0) 40.0) 8.4 t 0.6 paint "kasseien" back "kasseien" steep 55 occludes false)
+        (numbered k "Grond" "Polder" "StaticBody3D" transform (xform -90.0 -7.0 1.0 0.0) size "Vector2i(290, 300)" cell 2.0 piece "veld")
+        (numbered k "Grond" "Almere" "Node3D" transform (xform 652.0 -4.2 0.0 0.0) size "Vector2(1200, 1600)" deep (col "#0c1826")
+            shallow (col "#16293a") light (col "#4f7f96") clear_depth 0.8 piece "water")
+        ; Nobody leaves over the walls.
+        (each-row [name x z wide deep]
+          [["RandNoord" 7 (- Z0 0.5) 90 1] ["RandZuid" 7 (+ Z1 0.5) 90 1] ["RandWest" (- X0 0.5) 1 1 70] ["RandOost" (+ X1 0.5) 1 1 70]]
+          (do (numbered k "Grond" name "StaticBody3D" transform (xform (cast Float64 x) 44.0 (cast Float64 z) 0.0))
+              (set! k (add-sub "BoxShape3D" (str name) (str "size = " (v3 (cast Float64 wide) 100.0 (cast Float64 deep))) k))
+              (numbered k (str "Grond/" name) "Vorm" "CollisionShape3D" shape (str "SubResource(\"" name "\")"))))
+        ; Medemblik and its willows, down behind the wall.
+        (group k "." "Verte")
+        (each-row [x z yaw s]
+          [[-62.0 -30.0 80.0 "huis_scheef"] [-70.0 -16.0 95.0 "huis_klein"] [-58.0 2.0 60.0 "huis_trapgevel"] [-74.0 14.0 110.0 "huis_scheef"]
+           [-64.0 30.0 120.0 "huis_klein"] [-92.0 -4.0 90.0 "waag"] [-40.0 62.0 170.0 "huis_trapgevel"] [-14.0 70.0 190.0 "huis_klein"]
+           [18.0 66.0 200.0 "huis_scheef"] [-20.0 -64.0 10.0 "huis_scheef"] [22.0 -70.0 -10.0 "huis_klein"]]
+          (do (resource k &(str "res://sfeer/" s ".tscn"))
+              (numbered k "Verte" "Huis" "StaticBody3D" transform (xform x -7.0 z yaw) model (loaded k &(str "res://sfeer/" s ".tscn"))
+                  solid false piece "model")))
+        (for [i 0 26]
+          (let [n (cast Float64 i) a (+ (+ 1.75 (* (/ (* n 2.6) 25.0) 1.06)) (* (Maths.sin (* n 7.7)) 0.05))
+              r (+ 74.0 (* (Maths.sin (* n 3.1)) 22.0))]
+            (model k "Verte" (if (= (mod i 3) 0) "boom" "knotwilg") (+ -4.0 (* (* r (Maths.cos a)) 1.1)) -7
+                (* (* r (Maths.sin a)) (if (= (mod i 2) 0) -1.0 1.0)) (* n 77.0)
+                   solid false scale (+ 1.2 (* 0.3 (Maths.sin n))))))
+        (numbered k "Grond" "Wad" "Node3D" transform (xform -440.0 -7.5 0.0 0.0) size "Vector2(1000, 1600)" deep (col "#0c1826")
+            shallow (col "#16293a") light (col "#2a4454") clear_depth 0.3 piece "water")
+        (group k "." "Haven")
+        (model k "Haven" "korps_schip" 78 -5 14 24 solid false)
+        (model k "Haven" "korps_schip" 104 -5.2 -30 -40 solid false scale 1.2)
+        (model k "Haven" "korps_schip" 70 -7.2 -22 100 solid false pitch 9 roll 24)
+        (model k "Haven" "korps_schip" 122 -5 48 70 solid false scale 1.3)
+        (floor k "Haven" "Steiger" 50.6 64 -6 -3.4 -2.6 t 0.25 occludes false)
+        (each-row [x] [[54.0] [58.0] [62.0]]
+          (each-row [z] [[-6.1] [-3.3]]
+            (wall-x k "Haven" "Paal" (- x 0.15) (+ x 0.15) -7 -1.8 z 1 t 0.3 out "balk" inside "balk" edge "balk" occludes false)))
+        k)))
+; Hall.
+(defn hall [k0]
+  (let [k k0]
+    (do (group k "." "Hal")
+        (floor k "Hal" "Vloer" -10 10 -21 21 0 t 0.15 paint "plavuizen" under "natuursteen" edge "natuursteen" holes [(stair)] warp 0.0
+            occludes false)
+        (wall-x k "Hal" "Noordgevel" -9 9 -0.3 TOP -20.5 -1 gable (- (- (- (ridge-top) TOP) 0.4) (* 0.5 (rise))))
+        (wall-x k "Hal" "Zuidgevel" -10 10 -0.3 TOP 20.5 1 doors (way [-2.55 0 5.1 6.6]) gable (- (* 10.0 (rise)) 0.4) damp true)
+        (wall-z k "Hal" "Westmuur" -9 20 -0.3 TOP -9.5 -1 arches (way [5 0 4 4.4]) windows (way [-6 6.4 2.2 5.4] [14.2 6.4 2.2 5.4]))
+        (wall-z k "Hal" "Oostmuur" -11 20 -0.3 TOP 9.5 1 arches (way [-9.9 0 2.6 4] [9.2 0 2.6 4] [16.2 10 2 3.7])
+            windows (way [-6.2 3.2 2.4 6.2] [5.4 3.2 2.4 6.2] [13.4 3.2 2.4 6.2]) damp true)
+        (roof k "DakWest" -1 -9 21.4 10.6)
+        (roof k "DakWestAchter" -1 -21.4 -9 9)
+        (roof k "DakOost" 1 -11 21.4 10.6)
+        (roof k "DakOostAchter" 1 -21.4 -11 9)
+        (each-row [z] [[-9] [-3] [3] [9] [14.8]]
+          (model k "Hal" "korps_spant" 0 TOP z 0 solid false))
+
+        (floor k "Hal" "Galerij" -9 -6 -9 20 5 t 0.4)
+        (each-row [z] [[-8.6] [-2.6] [3.4] [10.2]]
+          (model k "Hal" "korps_pijler" -6.7 0 z 0))
+        ; The kerels' way up to the gallery.
+        ; The kerels' way up to the gallery.
+        (each-row [high z] [[1.0 -8.6] [1.8 -5.6] [2.6 -2.6] [3.4000000000000004 0.4] [4.2 3.4]]
+          (wall-x k "Hal" "Stomp" -5.35 -3.85 -0.1 high z 1 t 1.5 out "natuursteen" inside "natuursteen" occludes false))
+        (launcher k "Hal" -7.5 5 13.6)
+        ; The short way: up to the west side of the loft.
+        (launcher k "Hal" -7.5 5 -7.4)
+        (floor k "Hal" "Trekbalk" -5 10 16.3 18.1 10 t 0.5 paint "planken" under "balk")
+        ; Whoever comes too fast meets the wall and lands.
+        (floor k "Hal" "Vang" -9 -5 16.3 20 10 t 0.5 paint "planken" under "balk")
+
+        ; The vault nobody finished.
+        (group k "Hal" "Zolder")
+        (floor k "Hal/Zolder" "Oost" 3.5 9.6 -20 -12 10 t 0.5)
+        (floor k "Hal/Zolder" "Midden" -1.5 1.3 -19 -13 10 t 0.5)
+        (floor k "Hal/Zolder" "West" -9.6 -3.8 -20 -12 10 t 0.5)
+        (each-row [z] [[-12.5] [-19.4]]
+          (each-row [x] [[-4.5] [4.5]]
+            (model k "Hal/Zolder" "korps_rib" x 3.1 z 0 solid false)))
+        (model k "Hal/Zolder" "korps_pijler" 0 0 -12.5 0)
+        (model k "Hal/Zolder" "korps_pijler" 0 0 -19.3 0)
+        (slope k "Hal/Zolder" "Glijgoot" 5.6 0 (+ -12.0 (/ 10.0 (rise))) 0 2.6 (/ 10.0 (Maths.sin (Maths.radians SURF))) t 0.3 paint "planken"
+            occludes false)
+        (each-row [x] [[4.2] [7.0]]
+          (slope k "Hal/Zolder" "Wang" x 0.2 (+ -12.0 (/ 10.0 (rise))) 0 0.16 (/ 10.0 (Maths.sin (Maths.radians SURF))) t 0.9 paint "balk"
+              back "balk" occludes false))
+
+        (group k "Hal" "Inboedel")
+        (model k "Hal/Inboedel" "korps_haard" 8.1 0 0.6 -90)
+        (each-row [z] [[-5.6] [-1.6] [2.4]]
+          (model k "Hal/Inboedel" "korps_langetafel" -0.9 0 z 90))
+        (model k "Hal/Inboedel" "korps_vat" -0.9 0 5.6 180 piece "praatvat" remarks
+            "PackedStringArray(\"Raak. Het vat betaalt.\", \"De tafel is vrij. Volgende.\", \"Genoteerd: een kerel met gevoel.\", \"Dit vat had familie.\")")
+        (each-row [z] [[6.6]]
+          (model k "Hal/Inboedel" "korps_tafel" 1.6 0 z 78))
+        (model k "Hal/Inboedel" "korps_bar" -6.9 0 15.6 90)
+        (each-row [z yaw voice] [[12.3 92 "buurvrouw"] [18.9 88 "oudste"]]
+          (model k "Hal/Inboedel" "korps_vat" -7.9 0 z yaw piece "praatvat" voice (str "&\"" voice "\"")))
+        (each-row [x z] [[-3.6 19.3] [-2.8 19.1] [8.3 -3.4] [8.2 8.6]]
+          (model k "Hal/Inboedel" "ton" x 0 z (* x 40.0)))
+        (model k "Hal/Inboedel" "korps_boot" 2.6 9.2 6.5 6 solid false pitch 3 roll 5)
+        (each-row [x] [[-6.2] [0.0] [6.2]]
+          (model k "Hal/Inboedel" "korps_banier" x (- 21.0 (* (Maths.abs x) 0.6)) -19.9 0 solid false scale 1.25))
+        (each-row [x] [[-5.6] [5.6]]
+          (model k "Hal/Inboedel" "korps_banier" x 10.6 19.9 180 solid false scale 1.15))
+        (model k "Hal/Inboedel" "korps_banier" 8.9 9.2 12.55 -90 solid false)
+        (model k "Hal/Inboedel" "korps_banier" 8.9 9.2 4.45 -90 solid false scale 0.8)
+        (each-row [portrait y z]
+          [["korps_portret_een" 7.0 -7.6] ["korps_portret_drie" 7.5 -2.6] ["korps_portret_twee" 7.0 -0.4] ["korps_portret_een" 7.5 1.8]
+              ["korps_portret_drie" 7.0 4.0]
+           ["korps_portret_twee" 7.5 6.2] ["korps_portret_een" 7.0 8.4] ["korps_portret_drie" 7.5 10.6] ["korps_portret_twee" 7.0 12.6]]
+          (model k "Hal/Inboedel" portrait -8.93 y z 90 solid false scale 1.25))
+        (model k "Hal/Inboedel" "korps_portret_een" -8.93 1.7 3.4 90 solid false scale 1.1)
+        (model k "Hal/Inboedel" "korps_portret_twee" -8.93 1.7 10 90 solid false scale 1.1)
+        (each-row [x y s] [[-2.6 7.6 1.3] [0 7.9 1.8] [2.6 7.6 1.3]]
+          (model k "Hal/Inboedel" "korps_trofee" x y 19.93 180 solid false scale s))
+        (model k "Hal/Inboedel" "korps_kapstok" -5.2 0 -19.95 0 solid false)
+        (model k "Hal/Inboedel" "korps_spiegel" -8.2 0 -19.3 20 solid false)
+        (model k "Hal/Inboedel" "korps_spiegel" -2.2 0 -19.4 -14 solid false)
+        (chandelier k "Hal/Inboedel" 0 8.4 -5 1.0 11 20 shadow true)
+        (chandelier k "Hal/Inboedel" 0 8.4 12.6 1.0 8 17 shadow true)
+        (fire k "Hal/Inboedel" 6.9 1.5 0.6 9 17 shadow true)
+        (fire k "Hal/Inboedel" -6.4 2.6 15.6 2.6 7)
+        (chandelier k "Hal/Inboedel" 1.6 16.2 -15.8 0.8 6 16)
+        (fire k "Hal/Inboedel" 0 4.6 -16.5 8 13)
+        (chandelier k "Hal/Inboedel" 0 5.4 -16.5 0.5 0.01 1)
+
+        (numbered k "Hal" "Kaarttafel" "StaticBody3D" transform (xform 0.0 0.0 13.0 180.0) sign_height 2.2 sign_pixel 0.006 piece "kaarttafel")
+        (numbered k "Hal" "Gildetafel" "StaticBody3D" transform (xform 5.6 0.0 13.6 215.0) piece "gildetafel")
+        (resource k &(model-path "kroniek"))
+        (numbered k "Hal" "Tijdenbord" "StaticBody3D" transform (xform -8.75 0.0 -10.8 90.0) model (loaded k &(model-path "kroniek"))
+            piece "tijdenbord")
+        (resource k &(model-path "tochtpoort"))
+        (numbered k "Hal" "Poort" "StaticBody3D" transform (xform 0.0 0.0 20.4 180.0) model (loaded k &(model-path "tochtpoort"))
+            chapter (quoted "duinen") piece "tochtpoort")
+        (group k "Hal" "Portaal")
+        (wall-z k "Hal/Portaal" "West" 21 25 -0.3 7 -3.5 -1)
+        (wall-z k "Hal/Portaal" "Oost" 21 25 -0.3 7 3.5 1)
+        (wall-x k "Hal/Portaal" "Zuid" -4 4 -0.3 7 25.5 1)
+        (floor k "Hal/Portaal" "Dak" -4.3 4.3 21 26.3 7.4 t 0.4 paint "leien" under "planken")
+        k)))
+; Voorhuis.
+(defn voorhuis [k0]
+  (let [k k0]
+    (do (group k "." "Voorhuis")
+        (floor k "Voorhuis" "Vloer" -26 -10 1 13 0 t 0.15 paint "plavuizen" under "natuursteen" edge "natuursteen" holes [(pit)] warp 0.0
+            occludes false)
+        (wall-x k "Voorhuis" "Noord" -26 -10 -0.3 5.5 1.5 -1 windows (way [-22.6 1.6 1.6 3]) damp true)
+        (wall-x k "Voorhuis" "Zuid" -26 -10 -0.3 5.5 12.5 1 windows (way [-22.6 1.6 1.6 3] [-13.6 1.6 1.6 3]) damp true)
+        (wall-z k "Voorhuis" "West" 2 12 -0.3 5.5 -25.5 -1 windows (way [6 1.8 2 3.4]) gable (* 5.0 (rise)) damp true)
+        (each-row [side] [[-1.0] [1.0]]
+          (slope k "Voorhuis" "Dak" -17.9 (- 5.8 (* 0.7 (rise))) (+ 7.0 (* side 6.2)) (if (> side 0.0) 0 180) 16.6
+              (+ (/ 6.2 (Maths.cos (Maths.radians SURF))) 0.1)))
+        (floor k "Voorhuis" "Kuil" -18.3 -14.7 1.8 12.2 -1.2 t 0.3 paint "natuursteen")
+        (each-row [x face] [[-18.15 -1] [-14.85 1]]
+          (wall-z k "Voorhuis" "Kuilwand" 1.8 12.2 -1.3 -0.02 x face t 0.3 out "natuursteen" inside "natuursteen" occludes false))
+        (each-row [z face] [[1.85 -1] [12.15 1]]
+          (wall-x k "Voorhuis" "Kuilwand" -18.3 -14.7 -1.3 -0.02 z face t 0.3 out "natuursteen" inside "natuursteen" occludes false))
+        (stairs k "Voorhuis" "KuilTrap" -18 -1.2 2.8 "e" 1.2 3 wide 1.4 tread "natuursteen" side "natuursteen")
+        (wall-z k "Voorhuis" "Drempel" 4.2 9.8 0 0.95 -12.6 1 t 0.9 out "natuursteen" inside "natuursteen" occludes false)
+        (each-row [x z] [[-24.2 11.2] [-23.4 11.4] [-24.3 2.9]]
+          (model k "Voorhuis" "ton" x 0 z (* z 50.0)))
+        (model k "Voorhuis" "korps_banier" -24.95 5.0 4.2 90 solid false scale 0.8)
+        (model k "Voorhuis" "korps_banier" -24.95 5.0 9.8 90 solid false scale 0.8)
+        (chandelier k "Voorhuis" -21 4.4 7 0.7 9.0 14 shadow true)
+        (fire k "Voorhuis" -12.6 4.2 7 5 10)
+        (group k "Voorhuis" "Startplekken")
+        (each-row [x] [[-22.2] [-24.0]]
+          (each-row [z] [[4.4] [7.0] [9.6]]
+            (numbered k "Voorhuis/Startplekken" "Startplek" "Marker3D" transform (xform x 0.05 z -90.0) piece "startplek")))
+        k)))
+; Oude Toren (west).
+(defn old-tower [k0]
+  (let [k k0 y 10.0]
+    (do (group k "." "OudeToren")
+        (wall-x k "OudeToren" "Noord" -21 -9 -0.3 AT -20.5 -1 inside "natuursteen" arches (way [-18.6 43 2.6 4] [-14.2 43 2.6 4])
+            windows (way [-15.8 17 1.6 3.4] [-15.8 34 1.6 3.4]))
+        (wall-x k "OudeToren" "Zuid" -21 -9 -0.3 AT -9.5 1 inside "natuursteen" arches (way [-18.6 43 2.6 4] [-14.2 43 2.6 4])
+            windows (way [-15.8 5.8 1.6 3.4] [-15.8 21 1.6 3.4]))
+        (wall-z k "OudeToren" "West" -20 -10 -0.3 AT -20.5 -1 inside "natuursteen" arches
+            (way [-19.9 22.5 1.8 3.8] [-18.4 43 2.6 4] [-14.2 43 2.6 4]) windows (way [-15.8 9 1.6 3.4]))
+        (wall-z k "OudeToren" "Oost" -20 -10 -0.3 AT -9.5 1 inside "natuursteen" arches
+            (way [-16.2 0 3 4.4] [-19.9 10 1.8 3.8] [-19.9 30 1.8 3.8] [-19.9 42 1.8 3.6] [-14.4 43 2.6 4]))
+        (floor k "OudeToren" "Vloer" -21 -9 -21 -9 0.004 t 0.15 paint "natuursteen" warp 0.0 occludes false)
+        ; Twelve flights, round the four walls: where each begins and which way it goes, and the corner of its landing.
+        (for [round 0 3]
+          (each-row [flight way x z left back]
+            [[0 "w" -12 -19 -12.0 -20.0] [1 "s" -19 -18 -20.0 -20.0] [2 "e" -18 -11 -20.0 -12.0] [3 "n" -11 -12 -12.0 -12.0]]
+            (let [rise (if (< (+ (* 4 round) flight) 8) 2.5 3.0)]
+              (do (floor k "OudeToren" "Bordes" left (+ left 2.0) back (+ back 2.0) y t 0.35)
+                  (stairs k "OudeToren" "Trap" x y z way rise 6)
+                  (set! y (+ y rise))))))
+        (floor k "OudeToren" "Bordes" -12 -10 -20 -18 y t 0.35)
+        ; Over the shaft, two flights at a time.
+        (each-row [yy] [[10] [20] [30]]
+          (launcher k "OudeToren" -13.1 yy -17.0))
+        (floor k "OudeToren" "Richel" -17.5 -12.5 -11.8 -10 5 t 0.5 paint "natuursteen")
+        (floor k "OudeToren" "Klokvloer" -20 -12 -20 -18 y t 0.35)
+        (floor k "OudeToren" "Klokvloer" -20 -18 -18 -12 y t 0.35)
+        (floor k "OudeToren" "Klokvloer" -20 -10 -12 -10 y t 0.35)
+        (floor k "OudeToren" "Klokbalk" -20 -10 -15.25 -14.75 (+ y 4.6) t 0.5 paint "balk" occludes false)
+        (floor k "OudeToren" "Kroon" -21.5 -8.5 -21.5 -8.5 (+ AT 0.4) t 0.5 paint "lood" under "natuursteen" edge "natuursteen" occludes false)
+        (stage k "OudeToren" "Drom" -14.6 (+ AT 0.3) -15.4 8.6 8.6 6.5 13 1 4 "natuursteen" "natuursteen" [1 2 1 1])
+        (stage k "OudeToren" "Zoldering" -15.1 (+ AT 6.9) -15.3 10.2 9.6 5 -7 -2 -3 "pleister" "balk" [3 2 2 3])
+        (model k "OudeToren" "korps_spits" -14.9 (+ AT 12.0) -15.2 25 solid false scale 1.3 roll -2)
+        (each-row [rings]
+          [[(way [0 0 0 6.76] [0.13 0.78 0 5.9] [0.65 4.7 0.13 3.9])] [(way [0.65 4.7 0.13 3.9] [1.6 10.6 0.4 2.7] [0.13 22.6 -0.4 0.65]
+              [-0.4 26.3 -0.5 0.1])]]
+          (set! k (add-shape (str "OudeToren") "SpitsVorm" "ConvexPolygonShape3D" (hull &rings)
+              (xform-of -14.9 (+ AT 12.0) -15.2 25.0 1.0 0.0 -2.0) k)))
+        (model k "OudeToren" "korps_traptoren" -21.3 27 -8.8 200 scale 1.25 roll 2)
+        (model k "OudeToren" "korps_erker" -15.2 36.2 -9 0)
+        (model k "OudeToren" "korps_erker" -21 31.6 -14.6 -90)
+        (each-row [x yy z yaw] [[-21 12 -12.4 -90] [-21 18.6 -12.8 -90] [-12.2 33 -21 180] [-17.4 15.5 -21 180] [-11.4 28.4 -9 0]]
+          (model k "OudeToren" "korps_heimelijk" x yy z yaw))
+        (each-row [yy x z] [[3.6 -18.5 -18.5] [14 -17.4 -17.4] [25 -12.8 -12.8] [37 -17.4 -12.8]]
+          (chandelier k "OudeToren" x yy z 0.5 8 14))
+        (chandelier k "OudeToren" -17.6 (+ y 3.2) -17.6 0.6 7 15)
+        (each-row [z] [[-18.2] [-11.8]]
+          (model k "OudeToren" "korps_steunbeer" -21 G z -90))
+        (model k "OudeToren" "korps_steunbeer" -15 G -21 180)
+        k)))
+; Scheve Toren (east).
+(defn crooked-tower [k0]
+  (let [k k0]
+    (do (group k "." "ScheveToren")
+        (wall-x k "ScheveToren" "Noord" 9 19 -0.3 BT -20.5 -1 inside "natuursteen" windows (way [13.2 5 1.6 3.4] [13.2 21 1.6 3.4]))
+        (wall-x k "ScheveToren" "Zuid" 9 19 -0.3 BT -11.5 1 inside "natuursteen" arches (way [14.3 10 2 3.8]) windows (way [12.2 16.4 1.6 3.4]))
+        (wall-z k "ScheveToren" "West" -20 -12 -0.3 BT 9.5 -1 inside "natuursteen" arches (way [-17.2 0 2.4 3.8] [-19.6 10 2 3.8] [-14.3 30 2 3.8]))
+        (wall-z k "ScheveToren" "Oost" -20 -12 -0.3 BT 18.5 1 inside "natuursteen" arches (way [-15.6 30 2.2 3.8])
+            windows (way [-16.8 4 1.6 3.4] [-16.8 16 1.6 3.4]))
+        (floor k "ScheveToren" "Vloer" 9 19 -21 -11 0.004 t 0.15 paint "natuursteen" warp 0.0 occludes false)
+        (numbered k "ScheveToren" "Wenteltrap" "StaticBody3D" transform (xform 14.0 0.0 -16.0 0.0) radius 3.95 post 1.75 height 10.0 turns 1.0
+            post_over 0.0 piece "wenteltrap")
+        (floor k "ScheveToren" "Tien" 10 18 -20 -12 10 t 0.35 holes (way [10 14 -16 -12]) occludes false)
+        ; The kerels hop up along the walls: ledges, each 0.87 m higher.
+        (for [n 1 23]
+          (let [place (Array.nth &(way [17.2 -12.8] [17.2 -16] [17.2 -19.2] [14 -19.2] [10.8 -19.2] [10.8 -16] [10.8 -12.8] [14 -12.8])
+              (mod (- n 1) 8))
+                x @(Array.nth place 0) z @(Array.nth place 1)]
+            (floor k "ScheveToren" "Richel" (- x 0.8) (+ x 0.8) (- z 0.8) (+ z 0.8) (+ 10.0 (/ (* (cast Float64 n) 20.0) 23.0))
+                   t 0.4 paint (if (= (mod n 5) 0) "natuursteen" "planken") occludes false)))
+        (floor k "ScheveToren" "Dertig" 10 18 -14.7 -12 30 t 0.35)
+        (floor k "ScheveToren" "Balkon" 18 20.2 -16 -13 30 t 0.35)
+        (each-row [z] [[-15.6] [-13.4]]
+          (muur k "ScheveToren" "Schoor" (xform-of 18.9 27.4 z 90.0 1.0 40.0 0.0) 0.25 3.2 front "balk" back "balk" edge "balk" t 0.25
+              occludes false))
+        (floor k "ScheveToren" "Paalkist" 19.4 20.2 -15.55 -14.85 31 t 1 paint "planken" under "planken" occludes false)
+        (works k "ScheveToren" "tokkelbaan" 19.8 31 -15.2 far (v3 23.2 -31.15 0.0))
+        (floor k "ScheveToren" "Kroon" 8.6 19.4 -21.4 -10.6 (+ BT 0.4) t 0.5 paint "lood" under "natuursteen" edge "natuursteen" occludes false)
+        (stage k "ScheveToren" "Derde" 14.4 (+ BT 0.2) -16.2 7.8 7.8 9 -10 1 -7 "baksteen" "natuursteen" [1 2 1 1])
+        (stage k "ScheveToren" "Vierde" 15.9 (+ BT 9.3) -16.1 8.6 7.2 5.2 9 -2 5 "pleister" "balk" [2 2 2 2])
+        (model k "ScheveToren" "korps_kraan" 14.4 (+ BT 14.7) -17 -24 roll 1)
+        (model k "ScheveToren" "korps_stelling" 16.6 (+ BT 14.6) -14.3 12 scale 0.8 roll -1.5)
+        (model k "ScheveToren" "korps_stelling" 14.6 (+ BT 0.4) -11.7 0 roll 1)
+        (model k "ScheveToren" "korps_traptoren" 19.3 17.5 -21.2 60 roll -3)
+        (model k "ScheveToren" "korps_erker" 14.2 23.4 -11 0)
+        (each-row [x yy z yaw] [[19 24.4 -18.4 90] [11.6 14 -21 180] [16.6 27.6 -21 180]]
+          (model k "ScheveToren" "korps_heimelijk" x yy z yaw))
+        (each-row [yy x z] [[12.6 12 -14] [22.4 12 -14] [32.4 12 -17.5]]
+          (chandelier k "ScheveToren" x yy z 0.5 5.5 12))
+        (fire k "ScheveToren" 11 2.6 -13 5 9)
+        (fire k "ScheveToren" 17 3.6 -13.4 6 9)
+        (fire k "ScheveToren" 17 7.4 -18.6 6 9)
+        (fire k "ScheveToren" 11 9.2 -19 4 8)
+        (model k "ScheveToren" "korps_steunbeer" 14 G -21 180)
+        (model k "ScheveToren" "korps_steunbeer" 19 G -16 90)
+        k)))
+; Crooked bridge.
+(defn bridge [k0]
+  (let [k k0]
+    (do (group k "." "KrommeBrug")
+        ; Each deck runs from p to q.
+        ; Each deck runs from one of these points to the next; three of them stand on a strut.
+        (let [sag (way [9.3 30.0 -13.2] [6.4 29.55 -13.6] [3.2 29.2 -15.0] [0 29.05 -16.2] [-3.2 29.2 -16.8] [-6.4 29.55 -18.2] [-9.3 30.0 -19.0])]
+          (for [i 0 6]
+            (let [p (Array.nth &sag i) q (Array.nth &sag (+ i 1)) x @(Array.nth p 0) y @(Array.nth p 1) z @(Array.nth p 2)
+                  dx (- @(Array.nth q 0) x) dy (- @(Array.nth q 1) y) dz (- @(Array.nth q 2) z) flat (Maths.hypot dx dz)
+                  yaw (Maths.degrees (Maths.atan2 (- 0.0 dx) (- 0.0 dz))) pitch (Maths.degrees (Maths.atan2 dy flat))]
+              (do (muur k "KrommeBrug" "Dek" (xform-of x (- y 0.12) z yaw 1.0 (- pitch 90.0) 0.0) 1.9 (+ (Maths.hypot flat dy) 0.25)
+                        t 0.24 front "planken" back "planken" edge "balk" occludes false)
+                  (when (= (mod i 2) 1)
+                    (wall-x k "KrommeBrug" "Stut" (- x 0.15) (+ x 0.15) (+ (- 26.0 (* (Maths.abs x) (rise))) 0.6) (- y 0.2) z 1
+                            t 0.3 out "balk" inside "balk" edge "balk" occludes false))))))
+        k)))
+; Goot.
+(defn gutter [k0]
+  (let [k k0]
+    (do (group k "." "Goot")
+        (floor k "Goot" "Loop" 10 12.6 -8 18.6 10 t 0.4 paint "lood" under "natuursteen" edge "natuursteen")
+        (floor k "Goot" "Bordes" 10 17.4 -11 -8 10 t 0.4 paint "lood" under "natuursteen" edge "natuursteen")
+        (each-row [z] [[-6.85] [3.6] [12.75] [18.2]]
+          (wall-x k "Goot" "Luchtboog" 10 12.6 -0.3 9.62 z 1 t 0.8 out "natuursteen" inside "natuursteen" arches (way [10.45 G 1.4 3])
+              occludes false damp true))
+        (wall-x k "Goot" "Luchtboog" 16.4 17.4 -0.3 9.62 -8.5 1 t 0.9 out "natuursteen" inside "natuursteen" occludes false damp true)
+        k)))
+; What five generations added on.
+(defn additions [k0]
+  (let [k k0]
+    (do (group k "." "Aanbouw")
+        (each-row [x z size] [[6.6 18.2 1.2] [6.9 12.4 1.35] [6.4 6.6 1.1] [3.4 15.2 1.0]]
+          (on-roof k "korps_dakkapel" 1 x z size))
+        (each-row [x z size] [[6.3 15.8 1.3] [3.2 -4.6 1.1]]
+          (on-roof k "korps_dakkapel" -1 x z size))
+        (on-roof k "korps_schoorsteen" 1 7.4 0.6 1.7 roll -2 sunk 1.4)
+        (on-roof k "korps_schoorsteen" -1 4.6 9.4 1.5 roll 4 sunk 1.2)
+        (on-roof k "korps_schoorsteen" -1 2.2 11.6 1.2 roll -5 sunk 1.0)
+        (on-roof k "korps_schoorsteen" 1 1.8 19.4 1.1 roll 3 sunk 1.0)
+        (model k "Aanbouw" "korps_schoorsteen" -23.4 10.4 6.4 30 scale 1.4 roll 5)
+        ; Rides on the ridge.
+        (model k "Aanbouw" "korps_traptoren" 0.1 (+ (ridge-top) 0.2) 3.2 20 scale 0.62 roll -7)
+        (model k "Aanbouw" "korps_traptoren" 10.6 11.2 21.3 40 scale 0.95 roll -4)
+        ; Holds nothing.
+        (model k "Aanbouw" "korps_luchtboog" 21.6 G 12 -90)
+        (model k "Aanbouw" "korps_luchtboog" -24.6 G 17.6 150 scale 0.8 roll 3)
+        ; The chapel stands on one buttress. Porch at 9.6 m; ledges a pole apart.
+        (group k "." "Kapel")
+        (each-row [y0 y1 half] [[-0.3 4.4 1.7] [4.4 7.4 1.4]]
+          (do (each-row [z face] [[(- (+ 20.2 half) 0.3) 1] [(+ (- 20.2 half) 0.3) -1]]
+                (wall-x k "Kapel" "Beer" (- -14.6 half) (+ -14.6 half) y0 y1 z face t 0.6 out "natuursteen" inside "natuursteen" occludes false))
+              (each-row [x face] [[(- (+ -14.6 half) 0.3) 1] [(+ (- -14.6 half) 0.3) -1]]
+                (wall-z k "Kapel" "Beer" (+ (- 20.2 half) 0.6) (- (+ 20.2 half) 0.6) y0 y1 x face t 0.6 out "natuursteen" inside "natuursteen"
+                    occludes false))
+              (set! k (add-shape (str "Kapel") "Vulling" "BoxShape3D" (str "size = " (v3 (- (* half 2.0) 0.2) (- y1 y0) (- (* half 2.0) 0.2)))
+                  (xform -14.6 (/ (+ y0 y1) 2.0) 20.2 0.0) k))))
+        (each-row [h y1] [[2.0 4.7] [2.1 7.8] [2.7 8.5] [3.2 9.2]]
+          (floor k "Kapel" "Kraag" (- -14.6 h) (+ -14.6 h) (- 20.2 h) (+ 20.2 h) y1 t (if (< h 2.05) 0.5 0.75) paint "natuursteen" occludes false))
+        (floor k "Kapel" "Vloer" -18.6 -10.1 16.4 24.2 9.6 t 0.4 paint "plavuizen" under "natuursteen" edge "natuursteen" occludes false)
+        (numbered k "Kapel" "Huisje" "Node3D" transform (xform-of -14.8 9.6 20.4 9.0 1.0 0.0 2.0))
+        (each-row [z face] [[2.4 1] [-2.4 -1]]
+          (wall-x k "Kapel/Huisje" "Lang" -2.9 2.9 0 4.2 z face t 0.4 out "natuursteen" inside "pleister"
+              windows (way [-1.9 1.3 1.1 2.2] [0.8 1.3 1.1 2.2]) occludes false))
+        (each-row [x face] [[2.7 1] [-2.7 -1]]
+          (wall-z k "Kapel/Huisje" "Kort" -2.2 2.2 0 4.2 x face t 0.4 out "natuursteen" inside "pleister" arches (way [-0.95 0 1.9 3.8]) gable 3.6
+              occludes false))
+        (each-row [side] [[-1.0] [1.0]]
+          (slope k "Kapel/Huisje" "Dak" 0 4.0 (* side 2.75) (if (> side 0.0) 0 180) 6.6 5.0 t 0.25 steep 59 occludes false))
+        (model k "Aanbouw" "korps_traptoren" -14.8 15.0 20.4 0 scale 0.42 roll 6)
+        (model k "Kapel" "korps_trofee" -14.6 11.6 18.35 9 solid false scale 0.9)
+        (fire k "Kapel" -14.8 12.2 20.4 6 10)
+        (floor k "Kapel" "Trede" -20.4 -17.2 24.2 26.6 6.5 t 0.45 paint "natuursteen" occludes false)
+        (each-row [x] [[-19.9] [-17.7]]
+          (wall-x k "Kapel" "Poot" (- x 0.2) (+ x 0.2) G 6.1 25.4 1 t 0.4 out "balk" inside "balk" edge "balk" occludes false))
+        k)))
+; The pole: gully and wall.
+(defn pole [k0]
+  (let [k k0]
+    (do (group k "." "Stokbaan")
+        (floor k "Stokbaan" "Bodem" -13.9 -7.1 26.1 34 -2.5 t 0.4 paint "natuursteen")
+        (each-row [x face] [[-13.7 1] [-7.3 -1]]
+          (wall-z k "Stokbaan" "Wand" 26.3 33.8 -2.7 (- G 0.01) x face t 0.4 out "natuursteen" inside "natuursteen" occludes false))
+        (each-row [z face] [[26.3 1] [33.8 -1]]
+          (wall-x k "Stokbaan" "Wand" -13.9 -7.1 -2.7 (- G 0.01) z face t 0.4 out "natuursteen" inside "natuursteen" occludes false))
+        (stairs k "Stokbaan" "Trap" -13.5 -2.5 32.9 "e" 2.34 5.6 wide 1.3 tread "natuursteen" side "natuursteen")
+        (wall-z k "Stokbaan" "Muur" 26.6 33.9 G 3.2 -19 1 t 1.4 out "baksteen" inside "baksteen")
+        k)))
+; The long surf, west side.
+(defn long-surf [k0]
+  (let [k k0]
+    (do (group k "." "Pannengang")
+        (floor k "Pannengang" "Loopplank" -34 -20.9 -20.4 -17.4 22.5 t 0.4)
+        (each-row [x z] [[-33.6 -20] [-33.6 -17.8] [-27.0 -20] [-27.0 -17.8]]
+          (wall-x k "Pannengang" "Paal" (- x 0.2) (+ x 0.2) G 22.1 z 1 t 0.4 out "balk" inside "balk" edge "balk" occludes false))
+        (numbered k "Pannengang" "Geul" "Node3D" transform (xform-of -31.0 21.0 -17.2 0.0 1.0 18.0 0.0))
+        (each-row [side] [[-1.0] [1.0]]
+          (slope k "Pannengang/Geul" "Vlak" (* side 0.05) 0 5 (* -90.0 side) 10 3.6 t 0.25 paint "leien" occludes false))
+        (each-row [x yy z long pitch] [[-32.5 18.3 -5.6 11.0 17.0] [-29.0 13.0 7.4 11.0 17.0]]
+          (do (ridge k "Pannengang" "Dakje" x yy z long pitch)
+              (each-row [part] [[0.18] [0.85]]
+                (let [d (* long part)]
+                  (wall-x k "Pannengang" "Pijler" (- x 0.5) (+ x 0.5) G (- (- yy (* d (Maths.sin (Maths.radians pitch)))) 0.8)
+                      (+ z (* d (Maths.cos (Maths.radians pitch)))) 1
+                          t 1 out "natuursteen" inside "natuursteen" occludes false)))))
+        (each-row [x yy z] [[-29.4 13.0 5.6] [-31.4 8.4 19.6]]
+          (fire k "Pannengang" x (+ yy 2.2) z 12 18))
+        ; On the plank, by the start.
+        (each-row [x yaw] [[-33.6 20] [-28.2 -20]]
+          (lantern k "Pannengang" x 22.5 -17.9 yaw))
+        (each-row [x z yaw wide long] [[-35.0 21.8 112 9 8.5] [-31.6 29.2 146 9.4 8.5]]
+          (slope k "Pannengang" "Kom" x (- G 0.1) z yaw wide long t 0.4 paint "leien" steep 52 occludes false))
+        k)))
+; Well, tunnel.
+(defn tunnel [k0]
+  (let [k k0]
+    (do (group k "." "Put")
+        (floor k "Put" "Bodem" 1.4 18.4 16.7 19.7 -5 t 0.4 paint "natuursteen")
+        (wall-x k "Put" "Noord" 1.4 18.4 -5.2 -0.16 16.9 -1 t 0.4 out "natuursteen" inside "natuursteen")
+        (wall-x k "Put" "Zuid" 1.4 18.4 -5.2 -0.16 19.5 1 t 0.4 out "natuursteen" inside "natuursteen")
+        (wall-z k "Put" "Oost" 17.1 19.3 -5.2 -0.16 18.2 1 t 0.4 out "natuursteen" inside "natuursteen")
+        (floor k "Put" "Gewelf" 8.5 16.2 17.1 19.3 -2.2 t 0.4 paint "natuursteen")
+        (wall-z k "Put" "Lip" 17.1 19.3 -2.4 -0.16 16.0 1 t 0.4 out "natuursteen" inside "natuursteen" occludes false)
+        (wall-z k "Put" "Lip" 17.1 19.3 -2.4 -0.16 8.7 -1 t 0.4 out "natuursteen" inside "natuursteen" occludes false)
+        (stairs k "Put" "Trap" 8.5 -5 18.2 "w" 5 7 wide 2.2 tread "natuursteen" side "natuursteen")
+        (for [i 0 5]
+          (works k "Put" "ladder" 17.3 (+ -5.0 (cast Float64 i)) 17.4))
+        (each-row [x z sx sz] [[17.1 16.9 2.6 0.4] [17.1 19.5 2.6 0.4] [16.0 18.2 0.4 2.2] [18.2 18.2 0.4 2.2]]
+          (wall-x k "Put" "Rand" (- x (/ sx 2.0)) (+ x (/ sx 2.0)) (- G 0.1) 0.7 z 1 t sz out "natuursteen" inside "natuursteen" occludes false))
+        (each-row [z] [[16.9] [19.5]]
+          (wall-x k "Put" "Stijl" 17.0 17.2 0.7 3.0 z 1 t 0.2 out "balk" inside "balk" edge "balk" occludes false))
+        (each-row [side] [[-1.0] [1.0]]
+          (slope k "Put" "Kap" (+ 17.1 (* side 1.4)) 2.7 18.2 (* 90.0 side) 3.4 1.9 t 0.12 steep 43 occludes false))
+        (fire k "Put" 13 -3.4 18.2 4 8)
+        (fire k "Put" 5 -2.6 18.2 4 8)
+        (each-row [x] [[12.6] [6.4]]
+          (do (model k "Put" "ton" x -5 17.6 (* x 50.0))
+              (model k "Put" "korps_trofee" (+ x 0.5) -3.9 17.12 0 solid false scale 0.8)))
+        k)))
+; Yard.
+(defn yard [k0]
+  (let [k k0]
+    (do (group k "." "Erf")
+        (model k "Erf" "korps_hooi" 14.8 G -2 0)
+        (model k "Erf" "korps_hooi" 26 G 2.2 80 scale 0.8)
+        (each-row [x z yaw] [[14.6 8.2 90] [24 -8 0] [30 10.4 180] [40.5 -24 -90] [33 27 0] [-30 -6 90] [-6 29 0] [41 5 200]]
+          (lantern k "Erf" x G z yaw))
+        (each-row [x z] [[25.5 -11] [26.4 -10.6] [26.0 -9.6] [13.5 21.5] [14.4 22] [48.4 31] [47.4 31.6]]
+          (model k "Erf" "ton" x G z (* x 31.0)))
+        (each-row [x z yaw] [[27 -11.6 20] [12.2 23 50] [46 32 10]]
+          (model k "Erf" "kist" x G z yaw))
+        (model k "Erf" "kar" 25.5 G 21.5 200)
+        (model k "Erf" "vaandel" 13.2 G 12.6 90)
+        (model k "Erf" "vaandel" 13.2 G -9.2 90)
+        (each-row [x] [[-6.5] [6.5]]
+          (model k "Erf" "korps_steunbeer" x G 21 0))
+        (each-row [x] [[-5] [4]]
+          (model k "Erf" "korps_steunbeer" x G -21 180))
+        (works k "Erf" "springplank" 21.5 G -5)
+        ; The launcher throws you onto this scaffold, the next one onto the gutter.
+        (floor k "Erf" "Bok" 17.4 23 -1.2 5 5.2 t 0.35)
+        (wall-x k "Erf" "Vangplank" 17.4 23 5 6.6 5.1 1 t 0.2 out "planken" inside "planken" edge "balk" occludes false)
+        (each-row [x] [[17.7] [22.7]]
+          (each-row [z] [[-0.9] [4.6]]
+            (wall-x k "Erf" "Poot" (- x 0.16) (+ x 0.16) G 4.9 z 1 t 0.32 out "balk" inside "balk" edge "balk" occludes false)))
+        (launcher k "Erf" 18.7 5.2 2.4)
+        (group k "Erf" "Surfbaan")
+        (stairs k "Erf/Surfbaan" "Trap" 30 G -9 "n" 10 18 wide 2)
+        (floor k "Erf/Surfbaan" "Aanloop" 28.9 37.5 -30.5 -27 (+ 10.0 G) t 0.4)
+        (each-row [x] [[29.4] [37.0]]
+          (wall-x k "Erf/Surfbaan" "Poot" (- x 0.25) (+ x 0.25) G 9.5 -30 1 t 0.5 out "balk" inside "balk" edge "balk" occludes false))
+        (numbered k "Erf/Surfbaan" "Helling" "Node3D" transform (xform-of 35.0 10.0 -27.0 0.0 1.0 16.0 0.0))
+        (each-row [side] [[-1.0] [1.0]]
+          (do (slope k "Erf/Surfbaan/Helling" "Geul" (* side 0.05) -3.3 4.8 (* -90.0 side) 9.6 4.1 t 0.25 paint "planken" occludes false)
+              (slope k "Erf/Surfbaan/Helling" "Nok" (* side 2.4) (- -3.4 (* 2.4 (rise))) 17 (* 90.0 side) 12.6
+                  (+ (/ 2.4 (Maths.cos (Maths.radians SURF))) 0.1) t 0.25 paint "leien" occludes false)))
+        (model k "Erf/Surfbaan" "korps_hooi" 35 G 1.4 40)
+        (group k "Erf" "Hopbaan")
+        (for [i 0 7]
+          (wall-x k "Erf/Hopbaan" "Blok" 44.9 47.1 (- G 0.1) (+ 0.55 (* (cast Float64 (mod i 3)) 0.12)) (+ -27.5 (* (cast Float64 i) 4.7)) 1 t 2.0
+              out "natuursteen" inside "natuursteen" occludes false))
+        k)))
+; Range.
+(defn shooting-range [k0]
+  (let [k k0]
+    (do (group k "Erf" "Schietbaan")
+        (curve k (str "Schietbaan_curve") (way [40 G 31] [40 G 9]) 0)
+        (numbered k "Erf/Schietbaan" "Pad" "Path3D" curve "SubResource(\"Schietbaan_curve\")" width 8.0 piece "pad")
+        (each-row [name kind x z hp]
+          [["TaaieNekker" "nekker" 38.0 17.0 50.0] ["Dwaallicht" "dwaallicht" 42.0 17.0 1.0] ["Nekker" "nekker" 40.0 21.0 1.0]
+           ["Bullebak" "bullebak" 38.0 26.0 1.0] ["Nekker" "nekker" 42.0 25.0 1.0]]
+          (numbered k "Erf/Schietbaan" name "Marker3D" transform (xform x G z 0.0) kind (quoted kind) hp_scale (num hp)
+              board (if (> hp 1.0) "true" "false") board_offset (v3 0.0 2.8 0.0) piece "oefenpop"))
+        (numbered k "Erf/Schietbaan" "Bron" "Marker3D" transform (xform 40.0 G 30.5 0.0) kind (quoted "nekker") interval 4.0 piece "geestenbron")
+        (numbered k "Erf/Schietbaan" "Kegels" "Marker3D" transform (xform 28.0 G 27.0 0.0) files 5 per_file 3 piece "kegelveld")
+
+        (group k "Erf" "Voerhoek")
+        (each-row [name stof bank x z ox oz yaw]
+          [["IJzer" "ijzer" "ijzerbank" 29.6 14.6 -1.2 -2.2 10] ["Turf" "turf" "turfbank" 32.2 24.6 -2.6 1.6 60]]
+          (do (numbered k "Erf/Voerhoek" name "Marker3D" transform (xform x G z 0.0) stof (quoted stof) piece "ader")
+              (model k "Erf/Voerhoek" bank (+ x ox) (- G 0.1) (+ z oz) yaw)
+              (numbered k "Erf/Voerhoek" (str name "Vrij") "Marker3D" transform (xform x 0.0 z 0.0) radius 1.8 piece "bouwverbod")))
+        (resource k &(model-path "korps_klok"))
+        (numbered k "Erf" "Etensbel" "StaticBody3D" transform (xform-of 13.7 8.6 15.6 90.0 0.62 0.0 0.0) model (loaded k &(model-path "korps_klok"))
+            solid false piece "etensbel")
+        (wall-x k "Erf" "Belbalk" 12.4 14.6 8.55 8.8 15.6 1 t 0.25 out "balk" inside "balk" edge "balk" occludes false)
+        (numbered k "KrommeBrug" "Kegels" "Marker3D" transform (xform 2.2 29.2 -15.4 69.5) files 2 per_file 2 file_spacing 0.7 pin_spacing 1.2
+            stagger false piece "kegelveld")
+        (each-row [x z yaw] [[-23 25 0] [24 -20 0]]
+          (lantern k "Erf" x G z yaw))
+        k)))
+; The race.
+(defn race [k0]
+  (let [k k0]
+    (do (fire k "Hal" -6.6 3.6 -11 4 6)
+        (group k "." "Parcours")
+        (point k "Start" 0 0 -16 0 "" 3.2 3.5)
+        (point k "FoetEen" 11.5 10 -18.6 1 "foet" 2.2 3)
+        (point k "FoetTwee" -19 15 -11 2 "foet" 1.8 3)
+        (point k "KerelEen" -7.5 5 -3 1 "kerel" 2.4 3)
+        (point k "KerelTwee" -7.5 10 -14.5 2 "kerel" 2.0 4)
+        (point k "OudsteEen" -15 6.5 -15 1 "oudste" 3.0 7)
+        (point k "OudsteTwee" -15 17 -15 2 "oudste" 3.0 8)
+        (point k "Boven" -11 30 -19 3 "" 2.2 3)
+        (point k "OudsteDrie" -15 29 -15 3 "oudste" 3.0 8)
+        (numbered k "Parcours" "Klok" "Marker3D" transform (xform -15.0 42.0 -15.0 0.0) order 4 radius 4.3 height 4.5 hangs_at 4.5 piece "korpsklok")
+        (each-row [x z r] [[-4.0 -2.0 26.0]]
+          (numbered k "." "Bouwverbod" "Marker3D" transform (xform x 0.0 z 0.0) radius (num r) piece "bouwverbod"))
+        k)))
+; Signs.
+(defn signs [k0]
+  (let [k k0]
+    (do (group k "." "Bordjes")
+        (sign k -20 0 9.9 -78 "Springen" "Spatie is springen. Val je in de kuil, neem dan de trap.")
+        (sign k -10.9 0 10.4 -70 "Rennen" "Houd Shift vast.")
+        (sign k -3.4 0 -11.2 0 "De klim" "De tijd loopt vanaf hier. Boven hangt een klok: raak hem aan en de tijd stopt.")
+        (sign k 8.2 0 -13.2 -60 "Foet" "Trap op, twee sprongen, trap op. De makkelijkste weg.")
+        (sign k -3.2 0 -9.4 14 "Kerel" "Spring zodra je landt, dan houd je vaart. Stompen, galerij, springplank, zolder.")
+        (sign k -10.6 0 -12.2 65 "Oudste" "E voor de polsstok, dan drie keer de rechtermuisknop, onder je voeten gericht.")
+        (sign k 33.2 G -7.2 0 "Surfen" "Leun tegen de helling: laat W los en houd de zijtoets naar het dak toe vast.")
+        (sign k 43.2 G -30 0 "Hoppen" "Druk op Spatie bij elke landing om vaart te houden.")
+        (sign k 19.4 G -6.4 0 "Springplank" "Ga erop staan.")
+        (sign k 36 G 8 180 "Schietbaan" "Houd de linkermuisknop vast, richt en laat los. G laat geesten komen, H stuurt ze weg.")
+        (sign k 14.9 G 20.6 0 "De put" "Hier viel in 1031 een feut in. Er loopt een gang naar de bar.")
+        (sign k -1.0 0 -18.6 0 "Hoeden" "K opent de kapstok.")
+        (sign k 16.9 30 -12.7 200 "Tokkelbaan" "Spring naar het touw. Met Spatie spring je er weer af.")
+        (sign k -5.6 G 27.2 90 "Polsstok" "E zet de stok neer. Neem een aanloop voor de greppel. Bij de muur kan het ook vanuit stand.")
+        (sign k 33.4 G 13.4 150 "Voeren" "Bouw een pijltoren (Q) en sla er ijzer in. Van meer dan dertig meter ver telt een bal dubbel.")
+        (sign k -21.6 22.5 -20.0 90 "Pannengang" "Leun eerst tegen het linkerdak, dan tegen het rechter. Spring beneden met de polsstok over de muur.")
+        (sign k 2.6 0 10.6 180 "De kaart" "Hier kies je de veldtocht.")
+        k)))
+
+(defn make-level []
+  (let [k (Kist.new "Korpshuis" "korpshuis" 1)]
+    (do (set! k (sky k))
+        (set! k (ground k))
+        (set! k (hall k))
+        (set! k (voorhuis k))
+        (set! k (old-tower k))
+        (set! k (crooked-tower k))
+        (set! k (bridge k))
+        (set! k (gutter k))
+        (set! k (additions k))
+        (set! k (pole k))
+        (set! k (long-surf k))
+        (set! k (tunnel k))
+        (set! k (yard k))
+        (set! k (shooting-range k))
+        (set! k (race k))
+        (set! k (signs k))
+        (write-text [(root) "/levels/korpshuis.tscn"] &(scene-text &k))
+        (say "levels/korpshuis.tscn: " (Array.length (Scene.nodes &k)) " nodes"))))
+
+(defn main [argc argv]
+  (let [asked (String.join &(Script.begin argc argv) " ")]
+    (do (if (String.is &asked "--overwrite") (make-level)
+          (die "this overwrites the edits in levels/korpshuis.tscn; add --overwrite if you mean it"))
+        0)))

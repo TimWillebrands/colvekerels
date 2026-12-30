@@ -72,7 +72,7 @@ func _run() -> void:
 					_brain.yaw = 0.0
 					_brain.pitch = pitch
 					me.velocity = Vector3.ZERO
-					me.teleport(Transform3D(Basis.IDENTITY, BASE + Vector3(randf_range(-200, 200), 0.05, 250)))
+					me.teleport(Transform3D(Basis.IDENTITY, BASE + Vector3(ctx.chance.randf_range(-200, 200), 0.05, 250)))
 					await _ticks(15)
 					while float(stroke.cooldown()["left"]) > 0.0:
 						await _ticks(1)

@@ -1,0 +1,545 @@
+; The stage: everything there is to draw. The meshes and what rays go through, the
+; paints, the things, the lamps and the hour, kept here and on the graphics card.
+;
+; The shell says all of it in one form, `ask!`: what it wants, some numbers and some
+; blocks of memory. So a level can be written down as it is told (`write-down!`) and
+; told again without Godot (`tell-again`), which is how kijk.slarp works.
+(include "../basis.slarp")
+(include "gpu.slarp")
+(include "blokken.slarp")
+
+(defmodule Toneel
+  (use Basis)
+  (private int octa unit16 byte-of paint! picture things look drop lamps fill! wipe!
+           note! write take-range! place! spot! spot-in keep! face! bog! stirs! forget! new-dress! new-things!)
+  (register fopen (Fn [(Ptr Byte) (Ptr Byte)] (Ptr Byte)))
+  (register fwrite (Fn [(Ptr Byte) Int Int (Ptr Byte)] Int))
+  (register fread (Fn [(Ptr Byte) Int Int (Ptr Byte)] Int))
+  (register fclose (Fn [(Ptr Byte)] Int32))
+
+  ; --- lists that shaders read ------------------------------------------------
+
+  ; Rows of `stride` bytes, here and on the card. `send!` copies them when they changed.
+  (deftype Rows [here Int count Int room Int stride Int fresh Bool card Gpu.Buffer])
+  (defn rows [stride room]
+    (let [p (buffer Byte (* stride room))] (do (Vk.memset p 0i32 (* stride room)) (Rows.init (Pointer.address p) 0 room stride true (Gpu.nothing)))))
+  (sig row (Fn [(Ref Rows) Int] Int))
+  (defn row [r i] (+ @(Rows.here r) (* i @(Rows.stride r))))
+  ; Makes it `count` rows long. New rows are zero.
+  (sig room! (Fn [(Ref Rows) Int] Unit))
+  (defn room! [r count]
+    (do (when (> count @(Rows.room r))
+          (let [room (* 2 count) stride @(Rows.stride r) p (buffer Byte (* stride room)) old (Pointer.at Byte @(Rows.here r))]
+            (do (Vk.memset p 0i32 (* stride room))
+                (Gpu.memcpy p old (* stride @(Rows.count r)))
+                (release old)
+                (Rows.set-here! r (Pointer.address p)) (Rows.set-room! r room))))
+        (Rows.set-count! r count) (Rows.set-fresh! r true)))
+  (sig send! (Fn [Int (Ref Rows)] Int))
+  (defn send! [c r]
+    (let [size (Int.max 16 (* @(Rows.stride r) @(Rows.count r)))]
+      (do (when (< @(Gpu.Buffer.size (Rows.card r)) size)
+            (do (Gpu.idle!) (Gpu.free! @(Rows.card r)) (Rows.set-card! r (Gpu.buffer! (* 2 size) Gpu.ON-CARD)) (Rows.set-fresh! r true)))
+          (when @(Rows.fresh r)
+            (let [at (Gpu.take! size)]
+              (do (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring at)) (Pointer.at Byte @(Rows.here r)) (* @(Rows.stride r) @(Rows.count r)))
+                  (Gpu.copy! c at (Rows.card r) 0 size)
+                  (Rows.set-fresh! r false))))
+          @(Gpu.Buffer.address (Rows.card r)))))
+
+  ; Some things with one mesh and one look, that the shell knows by one number. Rays of
+  ; `mask` meet them. `turn` is how they face the eye:
+  (deftype Group [first Int count Int mask Int turn Int dress Int parts Int])
+  (def AS-IT-STANDS 0) (def TO-THE-EYE 1) (def UPRIGHT 2) (def AS-LARGE 3)   ; to the eye, and as large from anywhere
+  (list-of Groups Group)
+  (deftype Chunk [buffer Gpu.Buffer used Int])
+  (list-of Chunks Chunk)
+  (deftype Range [first Int count Int])
+  ; Memory of a chunk that a mesh gave back.
+  (deftype Gap [chunk Int at Int size Int])
+  (list-of Gaps Gap)
+  (list-of Ranges Range)
+  ; A part of a mesh: where its corners are on the card, which surface of the mesh it
+  ; belongs to, and whether rays may pass through holes in its paint.
+  (deftype Part [places Int corners Int indices Int corner-count Int triangles Int surface Int flags Int a Gap b Gap c Gap])
+  (list-of Parts Part)
+  (deftype Mesh [structure Int address Int first Int parts Int gap Gap])
+  (list-of Meshes Mesh)
+
+  (deftype Stage [parts Rows paints Rows things Rows lamps Rows marks Rows
+                  mesh-parts (Ptr Parts.List) meshes (Ptr Meshes.List) groups (Ptr Groups.List) idle-groups (Ptr Numbers.List)
+                  homes Rows turners (Ptr Numbers.List)     ; how what turns to the eye was told to stand
+                  bogs Rows stirs Rows
+                  ranges (Ptr Ranges.List) dresses (Ptr Ranges.List) moved (Ptr Ranges.List) gaps (Ptr Gaps.List) idle-meshes (Ptr Numbers.List)
+                  chunks (Ptr Chunks.List) pictures (Ptr Numbers.List)
+                  pending Int                       ; the first part that has no mesh yet
+                  hour Int sky Int                  ; addresses of their blocks
+                  blown Gpu.Buffer                  ; the marks and the things as the wind has them
+                  paper Int])                       ; the file that `write-down!` opened
+
+  (sig make (Fn [] Stage))
+  (defn make []
+    (let [blank (fn [size] (let [p (buffer Byte size)] (do (Vk.memset p 0i32 size) (Pointer.address p))))]
+      (Stage.init (rows Blokken.Part.size 1024) (rows Blokken.PAINT-ROOM 256) (rows Blokken.Thing.size 4096) (rows Blokken.Lamp.size 64) (rows Blokken.Mark.size 4096)
+        (Parts.make 1024) (Meshes.make 512) (Groups.make 4096) (Numbers.make 64)
+        (rows 48 4096) (Numbers.make 64) (rows Blokken.Bog.size 4) (rows Blokken.Stir.size 16) (Ranges.make 64) (Ranges.make 64) (Ranges.make 64) (Gaps.make 64) (Numbers.make 64)
+        (Chunks.make 16) (Numbers.make 256)
+        0 (blank Blokken.Hour.size) (blank Blokken.Sky.size)
+        (Gpu.nothing) 0)))
+
+  ; --- memory for meshes ------------------------------------------------------
+
+  ; Meshes lie in large chunks. A mesh that is forgotten leaves gaps, and the next one
+  ; that fits takes them.
+  (def CHUNK 67108864)
+  (def STEP 256)
+  (deftype Spot [buffer Gpu.Buffer at Int gap Gap])
+  (sig spot-in (Fn [(Ref Stage) Gap] Spot))
+  (defn spot-in [s gap] (let [c (Chunks.at @(Stage.chunks s) @(Gap.chunk &gap))] (Spot.init @(Chunk.buffer &c) @(Gap.at &gap) gap)))
+  (sig spot! (Fn [(Ref Stage) Int] Spot))
+  (defn spot! [s bytes]
+    (let [size (* STEP (/ (+ bytes (- STEP 1)) STEP)) chunks @(Stage.chunks s) n (Chunks.length chunks) gaps @(Stage.gaps s) found -1]
+      (do (for [i 0 (Gaps.length gaps)]
+            (let [g (Gaps.at gaps i)] (when (and (< found 0) (>= @(Gap.size &g) size)) (set! found i))))
+          (if (>= found 0)
+            (let [g (Gaps.at gaps found) last (- (Gaps.length gaps) 1)]
+              (do (if (> @(Gap.size &g) size)
+                    (Gaps.put! gaps found (Gap.init @(Gap.chunk &g) (+ @(Gap.at &g) size) (- @(Gap.size &g) size)))
+                    (do (Gaps.put! gaps found (Gaps.at gaps last)) (Gaps.resize! gaps last)))
+                  (spot-in s (Gap.init @(Gap.chunk &g) @(Gap.at &g) size))))
+            (let [last (if (= n 0) (Chunk.init (Gpu.nothing) 0) (Chunks.at chunks (- n 1))) at @(Chunk.used &last)]
+              (if (<= (+ at size) @(Gpu.Buffer.size (Chunk.buffer &last)))
+                (do (Chunks.put! chunks (- n 1) (Chunk.init @(Chunk.buffer &last) (+ at size)))
+                    (spot-in s (Gap.init (- n 1) at size)))
+                (do (Chunks.push! chunks (Chunk.init (Gpu.buffer! (Int.max CHUNK size) Gpu.ON-CARD) size))
+                    (spot-in s (Gap.init n 0 size)))))))))
+  (sig keep! (Fn [(Ref Stage) (Ptr Byte) Int] Gap))
+  (defn keep! [s bytes size]
+    (let [spot (spot! s size)]
+      (do (Gpu.load! (Spot.buffer &spot) @(Spot.at &spot) bytes size) @(Spot.gap &spot))))
+  (sig address (Fn [(Ref Stage) Gap] Int))
+  (defn address [s gap] (let [spot (spot-in s gap)] (+ @(Gpu.Buffer.address (Spot.buffer &spot)) @(Spot.at &spot))))
+
+  ; --- what the shell asks ----------------------------------------------------
+
+  (def PICTURE 1) (def PAINT 2) (def REPAINT 3) (def PART 4) (def MESH 5) (def THINGS 6) (def PLACE 7) (def LOOK 8)
+  (def DROP 9) (def LAMPS 10) (def HOUR 11) (def SKY 12) (def DRAW 13) (def WIPE 14) (def BOG 15) (def STIRS 16)
+  (def SPARKS 17) (def SPARK 18)        ; vonken.slarp does these
+  (def FORGET 19)
+
+  (sig int (Fn [(Ref (Array Int)) Int] Int))
+  (defn int [xs i] @(Array.nth xs i))
+  ; Block i of memory: its address and its size, or 0 and 0.
+  (sig blob-at (Fn [(Ref (Array Int)) Int] Int))
+  (defn blob-at [xs i] (if (< (* 2 i) (Array.length xs)) @(Array.nth xs (* 2 i)) 0))
+  (sig blob-size (Fn [(Ref (Array Int)) Int] Int))
+  (defn blob-size [xs i] (if (< (* 2 i) (Array.length xs)) @(Array.nth xs (+ 1 (* 2 i))) 0))
+  (sig squared (Fn [Float64] Float64))
+  (defn squared [x] (* x x))
+  (sig real (Fn [Int Int] Float64))
+  (defn real [at i] (cast Float64 (Pointer.get (Pointer.at Float32 at) i)))
+
+  ; A paint is its head and then the block of its kind, which is all floats.
+  (sig paint! (Fn [(Ref Stage) Int (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn paint! [s n ints blobs]
+    (let [at (row (Stage.paints s) n)]
+      (do (assert (<= (+ 16 (blob-size blobs 0)) Blokken.PAINT-ROOM) "toverlantaarn: a paint is too large")
+          (assert (and (>= n 0) (< n @(Rows.count (Stage.paints s)))) "toverlantaarn: no such paint")
+          (Blokken.Head.put! at kind (int ints 0)) (Blokken.Head.put! at first (int ints 1))
+          (Blokken.Head.put! at second (int ints 2)) (Blokken.Head.put! at third (int ints 3))
+          (Gpu.memcpy (Pointer.at Byte (+ at 16)) (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0))
+          (Rows.set-fresh! (Stage.paints s) true)
+          n)))
+
+  (sig new-paint! (Fn [(Ref Stage) (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn new-paint! [s ints blobs] (let [n @(Rows.count (Stage.paints s))] (do (room! (Stage.paints s) (+ n 1)) (paint! s n ints blobs))))
+
+  ; ints: width, height, whether it holds colour (sRGB) or numbers
+  (sig picture (Fn [(Ref Stage) (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn picture [s ints blobs]
+    (let [w (int ints 0) h (int ints 1) mips 1]
+      (do (while (> (bit-shift-right (Int.max w h) mips) 0) (set! mips (+ mips 1)))
+          (let [n (Gpu.picture! w h 1 mips (if (= (int ints 2) 1) Vk.FORMAT_R8G8B8A8_SRGB Vk.FORMAT_R8G8B8A8_UNORM) Gpu.PAINT)]
+            (do (Gpu.load-picture! n (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0))
+                (Numbers.push! @(Stage.pictures s) (cast Float64 n))
+                n)))))
+
+  ; A direction in 32 bits: the octahedron folded flat.
+  (sig octa (Fn [Float64 Float64 Float64] Int))
+  (defn octa [x y z]
+    (let [size (Basis.max 0.000001 (sum (Basis.abs x) (Basis.abs y) (Basis.abs z))) a (/ x size) b (/ y size)
+          fold (fn [p q] (* (- 1.0 (Basis.abs q)) (if (< p 0.0) -1.0 1.0)))
+          u (if (< z 0.0) (fold a b) a) v (if (< z 0.0) (fold b a) b)
+          snorm (fn [t] (bit-and (Basis.rounded (* 32767.0 (Basis.clamp t -1.0 1.0))) 65535))]
+      (+ (snorm u) (* 65536 (snorm v)))))
+  (sig unit16 (Fn [Float64] Int))
+  (defn unit16 [x] (Basis.rounded (* 65535.0 (Basis.clamp x 0.0 1.0))))
+  (sig byte-of (Fn [Float64] Int))
+  (defn byte-of [x] (Basis.rounded (* 255.0 (Basis.clamp x 0.0 1.0))))
+
+  (def HOLES 1)                         ; a part with holes: rays have to look at its paint
+
+  ; Whether a triangle has a hole: one of the pixels that it takes from the picture, w by
+  ; h of four bytes each, lets light through. `three` is where its three corners stand.
+  (sig pierced (Fn [Int Int Int Int Int] Bool))
+  (defn pierced [pixels w h uv three]
+    (let [from (Pointer.at Byte pixels) least [1000000.0 1000000.0] most [-1000000.0 -1000000.0] i 0 found false]
+      (do (for [k 0 3]
+            (let [corner (cast Int (Pointer.get (Pointer.at Int32 three) k))]
+              (for [side 0 2]
+                (let [x (* (real uv (+ side (* 2 corner))) (cast Float64 (if (= side 0) w h)))]
+                  (do (Array.aset! &least side (Basis.min x @(Array.nth &least side)))
+                      (Array.aset! &most side (Basis.max x @(Array.nth &most side))))))))
+          (let [first (fn [x] (cast Int (Basis.floor (+ x 0.01)))) left (first @(Array.nth &least 0)) top (first @(Array.nth &least 1))
+                past (fn [x] (+ 1 (cast Int (Basis.floor (- x 0.01)))))
+                wide (Int.min w (Int.max 1 (- (past @(Array.nth &most 0)) left))) tall (Int.min h (Int.max 1 (- (past @(Array.nth &most 1)) top)))]
+            (while (and (not found) (< i (* wide tall)))
+              (let [x (mod (+ (mod (+ left (mod i wide)) w) w) w) y (mod (+ (mod (+ top (/ i wide)) h) h) h)]
+                (do (when (< (cast Int (Pointer.get from (+ 3 (* 4 (+ x (* w y)))))) 250) (set! found true))
+                    (set! i (+ i 1))))))
+          found)))
+  ; Puts the triangles without a hole before those with one, into `to`. Gives how many
+  ; are without.
+  (sig sorted! (Fn [(Ptr Byte) Int Int (Fn [Int] Bool)] Int))
+  (defn sorted! [to from triangles holed]
+    (let [front 0 back triangles]
+      (do (for [i 0 triangles]
+            (let [three (+ from (* 12 i)) place (if (holed three) (do (set! back (- back 1)) back) (do (set! front (+ front 1)) (- front 1)))]
+              (do (Gpu.memcpy (Pointer.add to (* 12 place)) (Pointer.at Byte three) 12) ())))
+          front)))
+
+  ; ints: flags, and for a surface with holes how wide and high its picture is. blocks:
+  ; places, normals, uv, extra uv, colours, atlas rectangles, indices, and the pixels of
+  ; that picture. All but the places and the indices may be missing. A model has one
+  ; picture for all of it, and only a few of its triangles show a hole; those become a
+  ; part of their own, because a ray goes through the rest much quicker.
+  (sig part! (Fn [(Ref Stage) (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn part! [s ints blobs]
+    (let [corners (/ (blob-size blobs 0) 12) triangles (/ (blob-size blobs 6) 12) stride Blokken.Corner.size
+          made (buffer Byte (+ 16 (* corners stride)))
+          normals (blob-at blobs 1) uv (blob-at blobs 2) extra (blob-at blobs 3) tints (blob-at blobs 4) rects (blob-at blobs 5)]
+      (do (for [i 0 corners]
+            (let [at (+ (Pointer.address made) (* i stride))]
+              (do (Blokken.Corner.put! at normal (if (= normals 0) (octa 0.0 1.0 0.0)
+                                                   (octa (real normals (* 3 i)) (real normals (+ 1 (* 3 i))) (real normals (+ 2 (* 3 i))))))
+                  (if (= uv 0) (Blokken.Corner.put! at uv 0.0 0.0) (Blokken.Corner.put! at uv (real uv (* 2 i)) (real uv (+ 1 (* 2 i)))))
+                  (if (= extra 0) (Blokken.Corner.put! at extra 1.0 0.5) (Blokken.Corner.put! at extra (real extra (* 2 i)) (real extra (+ 1 (* 2 i)))))
+                  (if (= rects 0)
+                    (do (Blokken.Corner.put! at rect_low 0) (Blokken.Corner.put! at rect_high 0))
+                    (do (Blokken.Corner.put! at rect_low (+ (unit16 (real rects (* 4 i))) (* 65536 (unit16 (real rects (+ 1 (* 4 i)))))))
+                        (Blokken.Corner.put! at rect_high (+ (unit16 (real rects (+ 2 (* 4 i)))) (* 65536 (unit16 (real rects (+ 3 (* 4 i)))))))))
+                  (Blokken.Corner.put! at tint
+                    (if (= tints 0) 4294967295
+                      (let [n (fn [k] (byte-of (real tints (+ k (* 4 i)))))]
+                        (+ (+ (n 0) (* 256 (n 1))) (* 65536 (+ (n 2) (* 256 (n 3)))))))))))
+          (let [order (buffer Byte (+ 16 (blob-size blobs 6))) pixels (blob-at blobs 7) holes (/= (bit-and (int ints 0) HOLES) 0)
+                solid (cond (not holes) (sorted! order (blob-at blobs 6) triangles (fn [three] false))
+                            (or (= pixels 0) (= uv 0)) (sorted! order (blob-at blobs 6) triangles (fn [three] true))
+                            (sorted! order (blob-at blobs 6) triangles (fn [three] (pierced pixels (int ints 1) (int ints 2) uv three))))
+                a (keep! s (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0)) b (keep! s made (* corners stride))
+                c (keep! s order (blob-size blobs 6)) none (Gap.init 0 0 0) parts @(Stage.mesh-parts s) last (Parts.length parts)
+                surface (if (= last @(Stage.pending s)) 0 (let [p (Parts.at parts (- last 1))] (+ 1 @(Part.surface &p))))]
+            (do (when (> solid 0)
+                  (Parts.push! parts (Part.init (address s a) (address s b) (address s c) corners solid surface 0 a b c)))
+                (when (< solid triangles)
+                  (Parts.push! parts (if (= solid 0)
+                                       (Part.init (address s a) (address s b) (address s c) corners triangles surface HOLES a b c)
+                                       (Part.init (address s a) (address s b) (+ (address s c) (* 12 solid)) corners (- triangles solid) surface HOLES none none none))))
+                (release order)))
+          (release made)
+          (- (Parts.length @(Stage.mesh-parts s)) 1))))
+
+  ; The parts since the last mesh become one: a tree of boxes that the card finds
+  ; triangles with.
+  (sig mesh (Fn [(Ref Stage)] Int))
+  (defn mesh [s]
+    (let [parts @(Stage.mesh-parts s) first @(Stage.pending s) count (- (Parts.length parts) first) shapes (Gpu.Shapes.make (Int.max 1 count))]
+      (do (assert (> count 0) "toverlantaarn: a mesh without parts")
+          (for [i 0 count]
+            (let [p (Parts.at parts (+ first i))]
+              (Gpu.Shapes.push! shapes (Gpu.Shape.init @(Part.places &p) @(Part.corner-count &p) @(Part.indices &p) @(Part.triangles &p)
+                                         (/= (bit-and @(Part.flags &p) HOLES) 0)))))
+          (let [spot (spot! s (Gpu.tree-room shapes)) tree (Gpu.tree! shapes (Spot.buffer &spot) @(Spot.at &spot))
+                made (Mesh.init @(Gpu.Tree.structure &tree) @(Gpu.Tree.address &tree) first count @(Spot.gap &spot))
+                idle @(Stage.idle-meshes s) last (- (Numbers.length idle) 1)]
+            (do (Gpu.Shapes.free shapes)
+                (Stage.set-pending! s (Parts.length parts))
+                (if (>= last 0)
+                  (let [n (cast Int (Numbers.at idle last))] (do (Numbers.resize! idle last) (Meshes.put! @(Stage.meshes s) n made) n))
+                  (do (Meshes.push! @(Stage.meshes s) made) (- (Meshes.length @(Stage.meshes s)) 1))))))))
+  ; Gives back the memory of a mesh that no thing has any more, and its number.
+  (sig forget! (Fn [(Ref Stage) Int] Int))
+  (defn forget! [s n]
+    (let [m (Meshes.at @(Stage.meshes s) n) gaps @(Stage.gaps s)]
+      (do (when (/= @(Mesh.structure &m) 0)
+            (do (Gpu.finish!)
+                (Gpu.drop-tree! @(Mesh.structure &m))
+                (when (> @(Gap.size (Mesh.gap &m)) 0) (Gaps.push! gaps @(Mesh.gap &m)))
+                (for [i 0 @(Mesh.parts &m)]
+                  (let [p (Parts.at @(Stage.mesh-parts s) (+ @(Mesh.first &m) i))]
+                    (when (> @(Gap.size (Part.a &p)) 0)
+                      (do (Gaps.push! gaps @(Part.a &p)) (Gaps.push! gaps @(Part.b &p)) (Gaps.push! gaps @(Part.c &p))))))
+                (Meshes.put! @(Stage.meshes s) n (Mesh.init 0 0 0 0 (Gap.init 0 0 0)))
+                (Numbers.push! @(Stage.idle-meshes s) (cast Float64 n))))
+          0)))
+
+  ; --- things -----------------------------------------------------------------
+
+  ; `count` rows that are free: of what was dropped, just as many, or -1.
+  (sig take-range! (Fn [(Ptr Ranges.List) Int] Int))
+  (defn take-range! [free count]
+    (let [i 0 n (Ranges.length free) found -1]
+      (do (while (and (< i n) (< found 0))
+            (let [r (Ranges.at free i)]
+              (do (when (= @(Range.count &r) count)
+                    (do (set! found @(Range.first &r)) (Ranges.put! free i (Ranges.at free (- n 1))) (Ranges.resize! free (- n 1))))
+                  (set! i (+ i 1)))))
+          found)))
+  (sig new-things! (Fn [(Ref Stage) Int] Int))
+  (defn new-things! [s count]
+    (let [found (take-range! @(Stage.ranges s) count) first @(Rows.count (Stage.things s))]
+      (if (>= found 0)
+        found
+        (do (room! (Stage.things s) (+ first count)) (room! (Stage.marks s) (+ first count)) (room! (Stage.homes s) (+ first count)) first))))
+  (sig new-dress! (Fn [(Ref Stage) Int] Int))
+  (defn new-dress! [s parts]
+    (let [found (take-range! @(Stage.dresses s) parts) first @(Rows.count (Stage.parts s))]
+      (if (>= found 0) found (do (room! (Stage.parts s) (+ first parts)) first))))
+
+  ; Where a thing stands, as Godot keeps it for a MultiMesh: three rows of an axis of
+  ; each of x, y and z and the place. `jump`: it was never anywhere else.
+  (sig stand! (Fn [(Ref Stage) Int Int Bool] Unit))
+  (defn stand! [s i from jump]
+    (let [thing (Pointer.at Float32 (row (Stage.things s) i)) mark (Pointer.at Float32 (row (Stage.marks s) i)) at (Pointer.at Float32 from)]
+      (do (Gpu.memcpy (Pointer.at Byte (Pointer.address mark)) (Pointer.at Byte from) 48)
+          (for [r 0 3] (for [c 0 4] (Pointer.set! thing (+ r (* 3 c)) (Pointer.get at (+ c (* 4 r))))))
+          (when jump (for [k 0 12] (Pointer.set! thing (+ 12 k) (Pointer.get thing k)))))))
+  ; Whether rays meet thing i: its mask, or 0.
+  (sig show! (Fn [(Ref Stage) Int Int] Unit))
+  (defn show! [s i mask] (Pointer.set! (Pointer.at UInt32 (row (Stage.marks s) i)) 12 (cast UInt32 (+ i (* 16777216 mask)))))
+  ; Rows a after rows b, into `to`.
+  (sig joined! (Fn [Int Int Int] Unit))
+  (defn joined! [to a b]
+    (for [r 0 3]
+      (for [c 0 4]
+        (let [v (fn [k] (* (real a (+ k (* 4 r))) (real b (+ c (* 4 k)))))]
+          (Pointer.set! (Pointer.at Float32 to) (+ c (* 4 r))
+            (cast Float32 (sum (v 0) (v 1) (v 2) (if (= c 3) (real a (+ 3 (* 4 r))) 0.0))))))))
+  ; Puts the things of a group where the rows of `from` say, and hides those that get no
+  ; row. `within` is where the rows themselves stand, or 0; `tints` a colour for each, or 0.
+  (sig place! (Fn [(Ref Stage) (Ref Group) Int Int Int Int Bool] Unit))
+  (defn place! [s g from size within tints jump]
+    (let [count (Int.min @(Group.count g) (/ size 48)) turned (/= @(Group.turn g) AS-IT-STANDS) both [0 0 0 0 0 0]
+          at (Pointer.address (Array.unsafe-raw &both))]
+      (do (for [i 0 @(Group.count g)]
+            (let [n (+ @(Group.first g) i)]
+              (do (show! s n (if (< i count) @(Group.mask g) 0))
+                  (when (< i count)
+                    (let [row-at (+ from (* 48 i)) stands (if (= within 0) row-at (do (joined! at within row-at) at))]
+                      (do (if turned (do (Gpu.memcpy (Pointer.at Byte (row (Stage.homes s) n)) (Pointer.at Byte stands) 48) ()) (stand! s n stands jump))
+                          (when (/= tints 0)
+                            (do (Gpu.memcpy (Pointer.at Byte (+ (row (Stage.things s) n) (Blokken.Thing.offset tint))) (Pointer.at Byte (+ tints (* 16 i))) 16) ()))))))))
+          (unless (or jump turned) (Ranges.push! @(Stage.moved s) (Range.init @(Group.first g) count)))
+          (Rows.set-fresh! (Stage.things s) true) (Rows.set-fresh! (Stage.marks s) true))))
+
+  ; Turns what faces the eye. `camera` is 12 floats: the eye, and its way to the right,
+  ; up and ahead.
+  (sig face! (Fn [(Ref Stage) (Ref Group) Int] Unit))
+  (defn face! [s g camera]
+    (let [turned [0 0 0 0 0 0] to (Pointer.at Float32 (Pointer.address (Array.unsafe-raw &turned)))]
+      (for [i 0 @(Group.count g)]
+        (let [n (+ @(Group.first g) i) home (row (Stage.homes s) n) h (fn [k] (real home k)) v (fn [k] (real camera k))
+              long (fn [c] (sqrt (sum (squared (real home c)) (squared (real home (+ 4 c))) (squared (real home (+ 8 c))))))
+              away (sum (* (v 9) (- (h 3) (v 0))) (* (v 10) (- (h 7) (v 1))) (* (v 11) (- (h 11) (v 2))))
+              size (if (= @(Group.turn g) AS-LARGE) (Basis.max away 0.01) 1.0) upright (= @(Group.turn g) UPRIGHT)
+              flat (Basis.max 0.0001 (sqrt (+ (squared (v 3)) (squared (v 5)))))
+              ; the axes: to the right, up, and back to the eye
+              axis (fn [c k] (if upright
+                               (cond (= c 0) (if (= k 1) 0.0 (/ (real camera (+ 3 k)) flat)) (= c 1) (if (= k 1) 1.0 0.0)
+                                     (= k 0) (/ (- 0.0 (real camera 5)) flat) (= k 1) 0.0 (/ (real camera 3) flat))
+                               (cond (= c 0) (real camera (+ 3 k)) (= c 1) (real camera (+ 6 k)) (- 0.0 (real camera (+ 9 k))))))]
+          (do (for [k 0 3]
+                (do (for [c 0 3] (Pointer.set! to (+ c (* 4 k)) (cast Float32 (sum (* size (* (axis c k) (long c)))))))
+                    (Pointer.set! to (+ 3 (* 4 k)) (cast Float32 (h (+ 3 (* 4 k)))))))
+              (let [thing (row (Stage.things s) n)] (Gpu.memcpy (Pointer.at Byte (+ thing 48)) (Pointer.at Byte thing) 48))
+              (stand! s n (Pointer.address to) false))))))
+  (sig face-eye! (Fn [(Ref Stage) Int] Unit))
+  (defn face-eye! [s camera]
+    (let [turners @(Stage.turners s)]
+      (do (for [i 0 (Numbers.length turners)] (let [g (Groups.at @(Stage.groups s) (cast Int (Numbers.at turners i)))] (face! s &g camera)))
+          (when (> (Numbers.length turners) 0) (do (Rows.set-fresh! (Stage.things s) true) (Rows.set-fresh! (Stage.marks s) true))))))
+
+  ; ints: mesh, how many, mask, how they turn to the eye. blocks: a paint (int32) for each
+  ; surface of the mesh; then as PLACE has them: a row for where each stands, maybe where those
+  ; rows stand together, and maybe a tint (four floats) for each.
+  (sig gathered (Fn [(Ref Stage) (Ref (Array Int)) (Ref (Array Int))] Group))
+  (defn gathered [s ints blobs]
+    (let [m (int ints 0) mesh (Meshes.at @(Stage.meshes s) m) count (int ints 1) parts @(Mesh.parts &mesh)
+          first (new-things! s count) paints (Pointer.at Int32 (blob-at blobs 0)) dress (new-dress! s parts)
+          group (Group.init first count (int ints 2) (int ints 3) dress parts)]
+      (do ; a mesh in these paints: its parts once more, so that a hit finds its paint at once
+          (Rows.set-fresh! (Stage.parts s) true)
+          (for [i 0 parts]
+            (let [p (Parts.at @(Stage.mesh-parts s) (+ @(Mesh.first &mesh) i)) at (row (Stage.parts s) (+ dress i))]
+              (do (Blokken.Part.put! at places @(Part.places &p)) (Blokken.Part.put! at corners @(Part.corners &p))
+                  (Blokken.Part.put! at indices @(Part.indices &p)) (Blokken.Part.put! at paint (cast Int (Pointer.get paints @(Part.surface &p))))
+                  (Blokken.Part.put! at flags @(Part.flags &p)))))
+          (for [i 0 count]
+            (let [at (row (Stage.things s) (+ first i)) mark (row (Stage.marks s) (+ first i))]
+              (do (Blokken.Thing.put! at first_part dress) (Blokken.Thing.put! at flags 0)
+                  (Blokken.Thing.put! at seed (cast Float64 i)) (Blokken.Thing.put! at variation 0.0)
+                  (Blokken.Thing.put! at tint 1.0 1.0 1.0 1.0)
+                  (Pointer.set! (Pointer.at UInt32 mark) 13 (cast UInt32 16777216))        ; seen from both sides
+                  (Pointer.set! (Pointer.at Int mark) 7 @(Mesh.address &mesh)))))
+          (place! s &group (blob-at blobs 1) (blob-size blobs 1) (blob-at blobs 2) (blob-at blobs 3) true)
+          group)))
+  ; Gives a group a number.
+  (sig things (Fn [(Ref Stage) (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn things [s ints blobs]
+    (let [group (gathered s ints blobs) idle @(Stage.idle-groups s) groups @(Stage.groups s) turn @(Group.turn &group)
+          n (if (> (Numbers.length idle) 0)
+              (let [n (cast Int (Numbers.at idle (- (Numbers.length idle) 1)))]
+                (do (Numbers.resize! idle (- (Numbers.length idle) 1)) (Groups.put! groups n group) n))
+              (do (Groups.push! groups group) (- (Groups.length groups) 1)))]
+      (do (when (/= turn AS-IT-STANDS) (Numbers.push! @(Stage.turners s) (cast Float64 n))) n)))
+
+  ; ints: group. blocks: a tint (four floats) for all, and their variation behind it
+  (sig look (Fn [(Ref Stage) (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn look [s ints blobs]
+    (let [g (Groups.at @(Stage.groups s) (int ints 0)) from (blob-at blobs 0)]
+      (do (for [i 0 @(Group.count &g)]
+            (let [at (row (Stage.things s) (+ @(Group.first &g) i))]
+              (do (Blokken.Thing.put! at tint (real from 0) (real from 1) (real from 2) (real from 3))
+                  (Blokken.Thing.put! at variation (real from 4)))))
+          (Rows.set-fresh! (Stage.things s) true)
+          0)))
+  ; Its things get mask 0, so no ray sees them, and wait for others.
+  (sig scatter! (Fn [(Ref Stage) (Ref Group)] Unit))
+  (defn scatter! [s g]
+    (when (> @(Group.count g) 0)
+      (do (for [i 0 @(Group.count g)] (Vk.memset (Pointer.at Byte (row (Stage.marks s) (+ @(Group.first g) i))) 0i32 Blokken.Mark.size))
+          (Ranges.push! @(Stage.ranges s) (Range.init @(Group.first g) @(Group.count g)))
+          (Ranges.push! @(Stage.dresses s) (Range.init @(Group.dress g) @(Group.parts g)))
+          (Rows.set-fresh! (Stage.marks s) true))))
+  (sig drop (Fn [(Ref Stage) Int] Int))
+  (defn drop [s n]
+    (let [g (Groups.at @(Stage.groups s) n)]
+      (do (when (> @(Group.count &g) 0)
+            (do (scatter! s &g)
+                (when (/= @(Group.turn &g) AS-IT-STANDS)
+                  (let [turners @(Stage.turners s) last (- (Numbers.length turners) 1)]
+                    (for [i 0 (+ last 1)]
+                      (when (and (< i (Numbers.length turners)) (= (cast Int (Numbers.at turners i)) n))
+                        (do (Numbers.put! turners i (Numbers.at turners last)) (Numbers.resize! turners last))))))
+                (Groups.put! @(Stage.groups s) n (Group.init 0 0 0 0 0 0))
+                (Numbers.push! @(Stage.idle-groups s) (cast Float64 n))))
+          0)))
+
+  (sig fill! (Fn [Int Int (Ref (Array Int))] Int))
+  (defn fill! [to room blobs]
+    (do (assert (= room (blob-size blobs 0)) "toverlantaarn: a block of another size")
+        (Gpu.memcpy (Pointer.at Byte to) (Pointer.at Byte (blob-at blobs 0)) room)
+        0))
+  (sig lamps (Fn [(Ref Stage) (Ref (Array Int))] Int))
+  (defn lamps [s blobs]
+    (let [count (/ (blob-size blobs 0) Blokken.Lamp.size)]
+      (do (room! (Stage.lamps s) count)
+          (Gpu.memcpy (Pointer.at Byte @(Rows.here (Stage.lamps s))) (Pointer.at Byte (blob-at blobs 0)) (* count Blokken.Lamp.size))
+          count)))
+
+  ; ints: which bog. blocks: its block. One that is not there yet comes behind the rest.
+  (sig bog! (Fn [(Ref Stage) Int (Ref (Array Int))] Int))
+  (defn bog! [s n blobs]
+    (do (when (>= n @(Rows.count (Stage.bogs s))) (room! (Stage.bogs s) (+ n 1)))
+        (Rows.set-fresh! (Stage.bogs s) true)
+        (fill! (row (Stage.bogs s) n) Blokken.Bog.size blobs)))
+  (sig stirs! (Fn [(Ref Stage) (Ref (Array Int))] Int))
+  (defn stirs! [s blobs]
+    (do (room! (Stage.stirs s) (/ (blob-size blobs 0) Blokken.Stir.size))
+        (Gpu.memcpy (Pointer.at Byte @(Rows.here (Stage.stirs s))) (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0))
+        0))
+
+  ; Forgets the whole level.
+  (sig wipe! (Fn [(Ref Stage)] Int))
+  (defn wipe! [s]
+    (do (Gpu.idle!)
+        (for [i 0 (Meshes.length @(Stage.meshes s))]
+          (let [m (Meshes.at @(Stage.meshes s) i)] (when (/= @(Mesh.structure &m) 0) (Gpu.drop-tree! @(Mesh.structure &m)))))
+        (for [i 0 (Chunks.length @(Stage.chunks s))] (let [c (Chunks.at @(Stage.chunks s) i)] (Gpu.free! @(Chunk.buffer &c))))
+        (for [i 0 (Numbers.length @(Stage.pictures s))] (Gpu.drop-picture! (cast Int (Numbers.at @(Stage.pictures s) i))))
+        (Meshes.clear! @(Stage.meshes s)) (Chunks.clear! @(Stage.chunks s)) (Numbers.clear! @(Stage.pictures s)) (Ranges.clear! @(Stage.dresses s)) (Gaps.clear! @(Stage.gaps s)) (Numbers.clear! @(Stage.idle-meshes s))
+        (Parts.clear! @(Stage.mesh-parts s)) (Groups.clear! @(Stage.groups s)) (Numbers.clear! @(Stage.idle-groups s))
+        (Ranges.clear! @(Stage.ranges s)) (Ranges.clear! @(Stage.moved s)) (Numbers.clear! @(Stage.turners s))
+        (room! (Stage.homes s) 0) (room! (Stage.bogs s) 0) (room! (Stage.stirs s) 0)
+        (room! (Stage.parts s) 0) (room! (Stage.paints s) 0) (room! (Stage.things s) 0) (room! (Stage.lamps s) 0) (room! (Stage.marks s) 0)
+        (Stage.set-pending! s 0)
+        0))
+
+  ; Does what the shell asks, and writes it down when somebody wants that. DRAW, SPARKS
+  ; and SPARK are for the lantern itself.
+  (sig ask! (Fn [(Ref Stage) Int (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn ask! [s what ints blobs]
+    (do (when (/= @(Stage.paper s) 0) (note! (Pointer.at Byte @(Stage.paper s)) what ints blobs))
+        (cond (= what PICTURE) (picture s ints blobs)
+              (= what PAINT) (new-paint! s ints blobs)
+              (= what REPAINT) (let [rest [(int ints 1) (int ints 2) (int ints 3) (int ints 4)]] (paint! s (int ints 0) &rest blobs))
+              (= what PART) (part! s ints blobs)
+              (= what MESH) (mesh s)
+              (= what THINGS) (things s ints blobs)
+              (= what PLACE) (let [g (Groups.at @(Stage.groups s) (int ints 0))]
+                               (do (place! s &g (blob-at blobs 0) (blob-size blobs 0) (blob-at blobs 1) (blob-at blobs 2) (= (int ints 1) 1)) 0))
+              (= what LOOK) (look s ints blobs)
+              (= what DROP) (drop s (int ints 0))
+              (= what LAMPS) (lamps s blobs)
+              (= what HOUR) (fill! @(Stage.hour s) Blokken.Hour.size blobs)
+              (= what SKY) (fill! @(Stage.sky s) Blokken.Sky.size blobs)
+              (= what BOG) (bog! s (int ints 0) blobs)
+              (= what STIRS) (stirs! s blobs)
+              (= what FORGET) (forget! s (int ints 0))
+              (= what WIPE) (wipe! s)
+              0)))
+
+  ; --- the world that rays go through -----------------------------------------
+
+  ; Room on the card for the marks and behind them the things as they stand in the wind:
+  ; its address. wind.comp fills it from what was told.
+  (sig blown! (Fn [(Ref Stage)] Int))
+  (defn blown! [s]
+    (let [count @(Rows.count (Stage.marks s)) size (+ (Gpu.marks-room count) (* count Blokken.Thing.size))]
+      (do (when (< @(Gpu.Buffer.size (Stage.blown s)) size)
+            (do (Gpu.idle!) (Gpu.free! @(Stage.blown s)) (Stage.set-blown! s (Gpu.buffer! (* 2 size) Gpu.ON-CARD))))
+          @(Gpu.Buffer.address (Stage.blown s)))))
+
+  ; After a frame: where things were is where they are, unless they move again.
+  (sig settle! (Fn [(Ref Stage)] Unit))
+  (defn settle! [s]
+    (let [moved @(Stage.moved s)]
+      (when (> (Ranges.length moved) 0)
+        (do (for [i 0 (Ranges.length moved)]
+              (let [r (Ranges.at moved i)]
+                (for [k 0 @(Range.count &r)]
+                  (let [at (row (Stage.things s) (+ @(Range.first &r) k))]
+                    (when (< (+ @(Range.first &r) k) @(Rows.count (Stage.things s))) (Gpu.memcpy (Pointer.at Byte (+ at 48)) (Pointer.at Byte at) 48))))))
+            (Ranges.clear! moved)
+            (Rows.set-fresh! (Stage.things s) true)))))
+
+  ; --- a level on paper --------------------------------------------------------
+
+  ; What was asked, how many numbers and blocks, the numbers, and for each block its size
+  ; and its bytes, filled up to 8.
+  (sig write (Fn [(Ptr Byte) Int] Unit))
+  (defn write [file n] (let [cell [n]] (do (fwrite (Pointer.at Byte (Gpu.raw cell)) 8 1 file) ())))
+  (sig note! (Fn [(Ptr Byte) Int (Ref (Array Int)) (Ref (Array Int))] Unit))
+  (defn note! [file what ints blobs]
+    (do (write file what) (write file (Array.length ints)) (write file (/ (Array.length blobs) 2))
+        (foreach [i ints] (write file @i))
+        (for [i 0 (/ (Array.length blobs) 2)]
+          (let [size (blob-size blobs i)]
+            (do (write file size)
+                (fwrite (Pointer.at Byte (blob-at blobs i)) 1 size file)
+                (for [k 0 (mod (- 8 (mod size 8)) 8)] (let [none [0u8]] (fwrite (Array.unsafe-raw &none) 1 1 file))))))))
+  (sig write-down! (Fn [(Ref Stage) (Ptr Byte)] Bool))
+  (defn write-down! [s path]
+    (let [file (fopen path "wb")] (do (Stage.set-paper! s (Pointer.address file)) (not (Pointer.null? file)))))
+  (sig stop-writing! (Fn [(Ref Stage)] Unit))
+  (defn stop-writing! [s] (when (/= @(Stage.paper s) 0) (do (fclose (Pointer.at Byte @(Stage.paper s))) (Stage.set-paper! s 0)))))

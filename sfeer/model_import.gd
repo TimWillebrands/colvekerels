@@ -8,5 +8,5 @@ const Materiaal := preload("res://sfeer/model_materiaal.gd")
 
 
 func _post_import(scene: Node) -> Object:
-	Materiaal.dress(scene)
+	Materiaal.dress(scene, get_source_file().get_file().get_basename())
 	return scene

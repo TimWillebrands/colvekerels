@@ -222,6 +222,10 @@ func _blocked(at: Vector3, radius: float, floor_ := NAN) -> bool:
 func _solid(at: Vector3, from := NAN, skip: Node3D = null) -> float:
 	var top: float = _field.ground_at(at) + 0.6 if is_nan(from) else from
 	var hit := ctx.physics.ray(Vector3(at.x, top, at.z), Vector3(at.x, -20.0, at.z))
+	if hit.is_empty():
+		# Right on the seam of two triangles a ray can slip through the ground.
+		at += Vector3(0.002, 0.0, 0.001)
+		hit = ctx.physics.ray(Vector3(at.x, top, at.z), Vector3(at.x, -20.0, at.z))
 	while not hit.is_empty() and hit["collider"] == skip:
 		hit = ctx.physics.ray(hit["position"] + Vector3.DOWN * 0.01, Vector3(at.x, -20.0, at.z))
 	return hit["position"].y if not hit.is_empty() else -INF

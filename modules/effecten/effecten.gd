@@ -607,10 +607,13 @@ func _lay_trail(emitter: GPUParticles3D, from: Vector3, to: Vector3) -> void:
 	if emitter == null:
 		return
 	var count := clampi(ceili(from.distance_to(to) / maxf(trail_spacing, 0.02)), 1, 12)
+	var places := PackedVector3Array()
 	for i in count:
 		var at := from.lerp(to, float(i + 1) / count)
+		places.append(at)
 		emitter.emit_particle(Transform3D(Basis.IDENTITY, at), Vector3.ZERO, Color.WHITE, Color.WHITE,
 				GPUParticles3D.EMIT_FLAG_POSITION)
+	get_tree().call_group(&"toverlantaarn", &"lay", emitter, places)
 
 
 func _take_trail(ball_id: int) -> int:

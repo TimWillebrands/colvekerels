@@ -34,7 +34,7 @@ taken yet one take is enough.
 - Press `1` to `6`, or click a coloured start.
 - Between waves, press `C`; in a level with a guild table, at the table.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
 Preconditions:
 
@@ -62,5 +62,5 @@ on a spirit; it passed on 2026-12-28.
   toast and the book stays shut.
 - Choose mode frees the mouse. Any step that needs a captured mouse fails silently until a class
   is chosen or the book is closed.
-- Two drive.sh runs started in the same second can share an X display and kill each other
+- Two drive.slarp runs started in the same second can share an X display and kill each other
   ("X connection to :99 broken"). Start them a few seconds apart.

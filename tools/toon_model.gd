@@ -1,6 +1,6 @@
 extends SceneTree
 ## Photographs one model the way the game lights it, to check it by eye:
-## at night, under the moon and beside one fire. Run through tools/toon_model.sh.
+## at night, under the moon and beside one fire. Run through tools/toon_model.slarp.
 ##
 ## The model is read straight from the .glb, so it need not be imported yet,
 ## and dressed in the game's material (sfeer/model_materiaal.gd).

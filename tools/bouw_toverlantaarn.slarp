@@ -1,0 +1,24 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Builds the library of the lantern, the renderer in slarp/toverlantaarn/, and its
+; shaders. Run it after a change there and commit addons/toverlantaarn/bin/.
+;
+;   tools/bouw_toverlantaarn.slarp
+;   tools/bouw_toverlantaarn.slarp --hier    # only for this computer, which is quicker
+;
+; tools/haal_glas.slarp gets what the shaders need.
+(include "std.slarp")
+(include "script.slarp")
+(include "gedeeld.slarp")
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) here (String.is-in &(str "--hier") &args) system (Script.system)
+        build (fn [target name] (build-library "slarp/toverlantaarn/lantaarn_godot.slarp" target &(str "addons/toverlantaarn/bin/" name)))]
+    (do (go-to [(Script.folder) "/.."])
+        (must tools/bouw_glas.slarp --zo-nodig)
+        (when (or (not here) (String.starts &system "linux")) (build "linux-x64" "linux/libtoverlantaarn.so"))
+        (when (or (not here) (String.starts &system "macos")) (build "macos-universal" "macos/libtoverlantaarn.dylib"))
+        (unless here
+          (do (build "linux" "linux/libtoverlantaarn.arm64.so") (build "windows-x64" "windows/toverlantaarn.dll")))
+        (say "bouw_toverlantaarn: done")
+        0)))

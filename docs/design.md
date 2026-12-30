@@ -9,8 +9,8 @@ fraternity, loud and unafraid. The spirits are what the bog gives back.**
 
 Read this before you make or change anything a player can see: a model, a
 shader, a light, an effect, a screen, a picture. The rules are short on
-purpose. `tools/keur_stijl.py` checks the ones a program can check, and
-`tools/toon_sfeer.sh` photographs the levels so you can check the rest by eye.
+purpose. `tools/keur_stijl.slarp` checks the ones a program can check, and
+`tools/toon_sfeer.slarp` photographs the levels so you can check the rest by eye.
 The pictures in `docs/stijl/` are photographs of the game as it should look:
 the korpshuis (`korpshuis`, `zaal`), the levels of the campaign (`duinen`,
 `stroe`, `wiron`), the crew (`kerels`) and
@@ -27,7 +27,7 @@ holds references.
 2. **Rond is rond, scheef is scheef.** Shapes are low-poly, never voxels. A
    wheel is a ring of twelve sides, a trunk tapers, a roof sags, a post leans.
    Nothing is a stair of little cubes unless it is a stair, and nothing that
-   people or weather made stands perfectly square. `tools/keur_stijl.py`
+   people or weather made stands perfectly square. `tools/keur_stijl.slarp`
    counts the pixel-wide stair faces of every model and fails above a few.
 3. **Hout, steen, ijzer, en wat rot.** Weathered timber, brick and stone,
    forged iron, thatch and slate; and on all of it damp, moss and soot.
@@ -118,7 +118,7 @@ other values, and a row in the table below.
 
 | Uur | Scene | Sky | Sun | Mist | Where |
 | --- | --- | --- | --- | --- | --- |
-| Zeeochtend | `sfeer/zeeochtend.tscn` | Clear blue, thin sea cloud | Low and golden, long warm shadows, colours at their fullest | Almost none; a breath of haze over the sea | De duinen van Kinhem |
+| Zeeochtend | `sfeer/zeeochtend.tscn` | Clear blue, thin sea cloud, whose shade drifts over the land | Low and golden, long blue shadows, colours at their fullest | None; blue air in the distance, and sand that blows | De duinen van Kinhem |
 | Veennacht | `sfeer/veennacht.tscn` | Night, low cloud | None; a veiled moon | Ground fog on the dike, clear above head height | Stroe |
 | Stormnacht | `sfeer/stormnacht.tscn` | Black, with torn cloud driven past a full moon | None; the moon over the sea, bright and hard | Thin, so that ships show on the horizon; spray blows by | Wiron, the start menu |
 | Klare nacht | `sfeer/nacht.tscn` | Night blue, torn cloud, a cold moon | None; the moon, blue and hard | Dense and blue; lamps make islands | The korpshuis |
@@ -156,6 +156,8 @@ Low-poly is made by its light, so light is where the frame time goes.
   the islands of light in a level.
 - What happens gives light: a struck ball, a burst, a tower's shot, a spirit.
   A spirit carries its own zeevonk into the dark and onto the walls it passes.
+- By day there is no fire to make islands, so the sun and the clouds do it; see
+  *Daylight* below.
 - The hour does the rest: bounce light (SDFGI), contact shade (SSAO and
   SSIL), lamps mirrored in wet ground (SSR), mist that takes the colour of
   the lamps in it (volumetric fog), a glow on what is bright. The mist lies
@@ -163,6 +165,32 @@ Low-poly is made by its light, so light is where the frame time goes.
   what is far fades into the haze on the horizon. `tests/rendertijd_module.gd`
   measures what a frame costs and what each of these adds. Do not bake light into an atlas; paint the surface, not its
   shadow.
+
+### Daylight
+
+At night the dark does the composing. By day everything is lit, and a scene has to
+hold together without mist or lamps. More effects do not help; these do:
+
+- **Temperature instead of brightness.** The sun is pale and warm, and its shade is
+  lit by the sky and is blue. Shade is never the same paint, only darker: raise
+  `ambient` and give `ambient_colour` a real blue until shade on bare sand reads as
+  cool. What the sand throws back (`bounce`) warms the foot of things.
+- **Spots of sun.** The shade of clouds drifts over the land (`cloud_shade`,
+  `cloud_size` on the hour), so there is always one dune in the light and one out of
+  it. Trees, eaves and cliffs do the same nearby: put them where the eye should go.
+- **Never noon.** The sun stands at 25 to 40 degrees, so that a lit side and a shaded
+  side meet in a clear edge and shadows draw on the ground.
+- **Calm faces, small deep darks.** Sand and grass stay quiet; the shadow lies on them.
+  The black is under a bush, in a tent, between crates, and makes the sun brighter.
+- **Leaves against the light.** Towards the sun, grass and crowns glow where it shines
+  through them, brightest along the rim, and the trunks stay dark. A path that leads
+  into the sun shows this best.
+- **Air, not fog.** What is far off turns towards the blue of the shade (`haze_colour`),
+  and still shows its shapes.
+- **One wind.** The grass, the trees, the clouds and the sand all move with the wind of
+  the hour (`wind`, `gusts`), and nothing moves for its own sake. Sand blows over the
+  ground in ribbons and smokes off the crests, and lies in the same sun and the same
+  shade as what it blows over.
 
 ### What it may cost
 
@@ -174,10 +202,16 @@ the picture tools use it. *Midden* must look the same at a glance. *Laag* may
 lose the mist and the bounce light, never the islands of light.
 `--beeld=laag` after `--` picks one for a single run.
 
+A fourth setting, *Toverlantaarn*, draws the world with our own renderer
+([The lantern](maken.md#the-lantern)). There every fire throws a shadow, light really
+comes round corners, wet ground mirrors what is out of view, and the mist on the bog
+is a volume that stands between things. It need not match *Hoog*; it must hold to
+this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.slarp`.
+
 ## Models
 
 - Models are made in Crocotile (`CLAUDE.md` has the steps). The atlas is 16
-  pixels per metre and stays small. `tools/croc.py` writes Crocbrain's
+  pixels per metre and stays small. `tools/croc.slarp` writes Crocbrain's
   operations from a short script and keeps the rules below for you.
 - **Shape first, and no voxels** (rule 2). Round things are turned
   (`lathe`): 8 sides for a post or a hub, 10 to 12 for a wheel or a
@@ -190,7 +224,7 @@ lose the mist and the bounce light, never the islands of light.
 - A model is read by its outline: at 30 m it must read by outline alone, and
   that outline should not be a box.
 - **Texels are square and one size**: a face of W by H metres takes W x 16 by
-  H x 16 pixels of a tile (`brush` and `board` in `tools/croc.py` do this). A
+  H x 16 pixels of a tile (`brush` and `board` in `tools/croc.slarp` do this). A
   whole tile squeezed onto a thin face shows as stretched paint. The game keeps
   to this too: a deck made to measure in a match is sawn, not pulled
   (`modules/bouwsels/maatwerk.gd`).
@@ -211,11 +245,11 @@ lose the mist and the bounce light, never the islands of light.
 - A texel of exactly `#ffb84a` glows amber and wavers. Use it for panes and
   lamp glass.
 - Paint body parts that the game tints (the doll) almost white.
-- Look at a model with `tools/toon_model.sh NAME` (at night, by one fire, as
-  the game lights it) and `LICHT=werk tools/toon_model.sh NAME` (a grey
+- Look at a model with `tools/toon_model.slarp NAME` (at night, by one fire, as
+  the game lights it) and `LICHT=werk tools/toon_model.slarp NAME` (a grey
   workshop light, to judge the shape). After changing
-  `sfeer/model_materiaal.gd` run `tools/herimporteer_modellen.sh`; after
-  changing how models look, `tools/maak_plaatjes.sh` renders the pictures of
+  `sfeer/model_materiaal.gd` run `tools/herimporteer_modellen.slarp`; after
+  changing how models look, `tools/maak_plaatjes.slarp` renders the pictures of
   the interface again.
 
 ## Ground, water, mist
@@ -266,7 +300,7 @@ The interface is drawn over the lens, never behind it.
 ## The interface
 
 - Parchment panels, ink text, lakrood for the one thing that matters. The
-  paper is old and sallow (`SHEET` in `sfeer/papier/beelden/maak_beelden.py`):
+  paper is old and sallow (`sheet` in `sfeer/papier/beelden/maak_beelden.slarp`):
   a pale sheet would outshine every lamp in a dark town.
 - `IM Fell English` for text, its small caps for labels, `UnifrakturMaguntia`
   for one title per screen and nothing else.
@@ -279,7 +313,7 @@ The interface is drawn over the lens, never behind it.
 
 ## Generated pictures
 
-`tools/verzin_plaatje.sh` makes a picture from a prompt on this machine. Use
+`tools/verzin_plaatje.slarp` makes a picture from a prompt on this machine. Use
 it for flat things: an illustration on paper, a sky or grain texture
 (`--circular` makes it tile), a style frame for this document. Do not use it
 for a model's atlas or in place of a model.
@@ -304,10 +338,10 @@ rule above is thrown away, not repaired.
 
 ## Before you say it is done
 
-1. `tools/keur_stijl.py` prints no failure.
-2. `tools/toon_sfeer.sh` has photographed the levels, and you have opened the
+1. `tools/keur_stijl.slarp` prints no failure.
+2. `tools/toon_sfeer.slarp` has photographed the levels, and you have opened the
    sheet and compared it with `docs/stijl/`. For an hour no level uses yet:
-   `UUR=nacht tools/toon_sfeer.sh /tmp/nacht`.
+   `UUR=nacht tools/toon_sfeer.slarp /tmp/nacht`.
 3. What you added can be changed in the editor: a colour, a strength, a place
    is an exported property or a shader parameter, not a number in code.
 4. A new colour comes from the palette. If the palette lacks it, add the tone

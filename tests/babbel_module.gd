@@ -55,14 +55,12 @@ func _check(ok: bool, what: String) -> void:
 		_problems.append(what)
 
 
-## Lets the talk go on until `done`, at most so many seconds on the wall and
-## on the clock of the game.
+## Lets the talk go on until `done`, at most so many seconds.
 func _while(running: Callable, seconds := 20.0) -> bool:
-	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
 	var frames := int(seconds * 60.0)
 	while running.call():
 		frames -= 1
-		if frames < 0 and Time.get_ticks_msec() > until:
+		if frames < 0:
 			return false
 		await get_tree().process_frame
 	return true

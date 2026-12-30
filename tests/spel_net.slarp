@@ -1,0 +1,55 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; A whole match over the network: a headless host on which a bot
+; plays (tests/speel_module.gd), a client that joins at once and picks the
+; other class, and a client that joins late. Passes when nobody has script
+; errors and, at the same ticks of the host, all three see the same wave,
+; phase, lives, coins, towers, spirits and classes.
+;
+;   GODOT=/path/to/godot tests/spel_net.slarp
+(include "std.slarp")
+(include "net.slarp")
+(include "table.slarp")
+
+; What a peer saw: the first look at each second.
+(defn looks [log]
+  (let [seen (Table.new)]
+    (do (foreach [look &(Pattern.all &(Pattern.of "^KIJK t=(\\d+) (.*)$") log)]
+          (let [at (Pattern.text look log 1)] (unless (Table.has &seen &at) (set! seen (Table.set seen &at (Pattern.text look log 2))))))
+        seen)))
+
+(defn main [argc argv]
+  (let [net (Net.begin argc argv) look (str "--with=kijk:res://tests/kijk_module.gd")
+        peers [(host "client@180,late@2880" --ruleset=res://tests/oefenspel.tscn --with=speel:res://tests/speel_module.gd
+                     --speel-tempo=1 --speel-ritme=3 --speel-rapen=4 &look --quit-after=100)
+               (join "client" &look --kijk-ambacht=bouwkundige --quit-after=92)
+               (join "late" &look --quit-after=45)]
+        _ (Net.play &net &peers) failed 0 same 0 different 0 wrong (Pattern.of "SCRIPT ERROR|Parse Error")]
+    (do (foreach [peer &peers]
+          (let [name (Peer.name peer) log (Net.log-of &net name) lines (String.lines &log) errors (Array.length &(Pattern.lines &wrong &log))
+                count (Array.length &(Pattern.all &(Pattern.of "^KIJK") &log)) shown 0]
+            (do (say "--- " name ": " errors " script errors, " count " looks")
+                (for [i 0 (Array.length &lines)] ; each error with a line in front of it and four behind it
+                  (let [near false]
+                    (do (for [k (Int.max 0 (- i 4)) (Int.min (Array.length &lines) (+ i 2))] (when (Pattern.is-in &wrong (Array.nth &lines k)) (set! near true)))
+                        (when (and near (< shown 20)) (do (say (Array.nth &lines i)) (set! shown (+ shown 1)))))))
+                (unless (and (= errors 0) (> count 2)) (set! failed 1)))))
+        ; Compare what was seen at the same second of the host. In lockstep a client
+        ; looks with exactly what the host had at that tick, so every look must agree.
+        (let [wanted (looks &(Net.log-of &net &(str "host")))]
+          (foreach [name &[(str "client") (str "late")]]
+            (let [seen (looks &(Net.log-of &net name))]
+              (foreach [at (Table.names &wanted)]
+                (match (Table.get &seen at)
+                  (Maybe.Nothing) ()
+                  (Maybe.Just got)
+                  (let [want (Maybe.or (Table.get &wanted at) (str))]
+                    (if (String.= &got &want) (set! same (+ same 1))
+                      (do (set! different (+ different 1)) (say "    t=" at " host: " &want) (say "    t=" at " " name ": " &got)))))))))
+        (say "--- same host second, same view: " same "; different: " different)
+        (foreach [peer &peers]
+          (let [lines (Pattern.lines &(Pattern.of "^KIJK") &(Net.log-of &net (Peer.name peer))) n (Array.length &lines)]
+            (for [i (Int.max 0 (- n 2)) n] (say (Array.nth &lines i)))))
+        (unless (and (>= same 6) (= different 0)) (set! failed 1))
+        (say "SPEL NET " (if (= failed 0) "PASS" "FAIL") " (logs in " (Net.logs &net) ")")
+        failed)))

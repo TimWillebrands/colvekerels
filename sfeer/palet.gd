@@ -6,7 +6,7 @@ extends RefCounted
 ##   light.light_color = Palet.BARNSTEEN
 ##
 ## An exported colour that starts as one of these keeps it as its default, so
-## a level can still change it in the inspector. tools/keur_stijl.py fails
+## a level can still change it in the inspector. tools/keur_stijl.slarp fails
 ## when this file and the tables differ; change both together.
 
 # Veenbruin

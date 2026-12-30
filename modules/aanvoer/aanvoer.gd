@@ -363,7 +363,7 @@ func _act(events: PackedFloat64Array) -> void:
 func _give(vein: int, balls: Object) -> void:
 	if not is_instance_valid(_veins[vein]):
 		return
-	var at: Vector3 = _core.drop_at(vein, randf(), randf_range(0.0, 1.0))
+	var at: Vector3 = _core.drop_at(vein, ctx.chance.randf(), ctx.chance.randf())
 	var hit := ctx.physics.ray(at + Vector3.UP * 2.0, at + Vector3.DOWN * 4.0)
 	if not hit.is_empty():
 		at = hit["position"]

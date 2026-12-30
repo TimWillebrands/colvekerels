@@ -6,9 +6,6 @@ extends "res://core/module.gd"
 ##     --ruleset=muziekkamer --muziek-zonder-beeld \
 ##     --with=test:res://tests/muziekkamer_module.gd
 ##
-## The music runs on the clock of the sound card, not on that of the game, so
-## the test holds the game back to about the pace of the wall clock.
-##
 ##   --muziekkamer-stil    the same room without anything to play on (leave
 ##                         out --muziek-zonder-beeld): it must say so, and
 ##                         the babble side must write along all the same
@@ -19,11 +16,11 @@ extends "res://core/module.gd"
 ##
 ## Prints MUZIEKKAMER PASS or MUZIEKKAMER FAIL: why, and exits 0 or 1.
 
+const Clock = preload("res://core/clock.gd")
 const Dirigent = preload("res://modules/muziek/dirigent.gd")
 const Naspeler = preload("res://modules/muziekkamer/naspeler.gd")
 const Noteer = preload("res://modules/muziekkamer/noteer.gd")
 const TRACK := &"kamerproef"
-const FRAME_USEC := 16000
 const EVENTS: Array[StringName] = [&"waves.phase", &"waves.lost", &"waves.cleared", &"mob.spawned",
 		&"mob.died", &"mob.leaked", &"match.reset", &"progress.levelup", &"tower.built", &"treasury.picked"]
 
@@ -33,7 +30,6 @@ var _heard: Dictionary = {}   # event -> Array of what it carried
 var _problems := PackedStringArray()
 var _left := 0
 var _leave: Callable
-var _paced := true
 
 
 func _module_setup() -> void:
@@ -54,7 +50,6 @@ func _module_setup() -> void:
 func _module_start() -> void:
 	_music = ctx.service(&"music")
 	if ctx.args.has("muziekkamer-shots"):
-		_paced = false
 		await _shots(str(ctx.args["muziekkamer-shots"]))
 	elif ctx.args.has("muziekkamer-stil"):
 		await _silent()
@@ -63,11 +58,6 @@ func _module_start() -> void:
 	else:
 		await _play_room()
 	_finish()
-
-
-func _process(_delta: float) -> void:
-	if _paced:
-		OS.delay_usec(FRAME_USEC)
 
 
 # --- the checks --------------------------------------------------------------
@@ -661,16 +651,14 @@ func _frames(count: int) -> void:
 
 
 func _seconds(count: float) -> void:
-	var until := Time.get_ticks_msec() + int(count * 1000.0)
-	while Time.get_ticks_msec() < until:
-		await get_tree().process_frame
+	await get_tree().create_timer(count).timeout
 
 
-## Waits for it on the wall clock. False when it did not come in time.
+## Waits for it. False when it did not come in time.
 func _until(holds: Callable, seconds: float) -> bool:
-	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	var until := Clock.now() + seconds
 	while not holds.call():
-		if Time.get_ticks_msec() > until:
+		if Clock.now() > until:
 			return false
 		await get_tree().process_frame
 	return true

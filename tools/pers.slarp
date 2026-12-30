@@ -1,0 +1,504 @@
+; Presses the instrument samples of the music: a few percent of the .wav files.
+; A library for tools/maak_klanken.slarp.
+;
+; slarp/pers/pers.slarp unpacks the same bytes in the game. What both sides know
+; (the tables, the bands of a block, how large the next number will be) stands
+; there, and this file uses it from there. Whoever changes the format changes
+; both, and VERSION there.
+;
+; One bank (.klk) holds the samples of one instrument, low to high:
+;
+;   bytes 0-3   "KLK" and VERSION
+;   bytes 4-7   the check over everything after it (see `Pers.check-of`)
+;   byte  8     how many samples
+;   11 a sample rate (2), length N (3), samples to leave off the end (1), kind (1),
+;               gain (1; g is 1 + (g - 128) / 1024), coefficients from one harmonic to the next in a block of 65536 (2),
+;               stride of a loop (1); lowest byte first
+;   the rest    one stream of an adaptive binary range coder over all samples
+;
+; A loop (kind 1) is a Fourier series over its whole length, so it has no seam. A
+; struck sound (kind 0) is an MDCT whose blocks run from 128 to 65536 samples,
+; chosen for each stretch. In both, a band of coefficients is silent or has a step,
+; in quarters of an octave; the numbers are coded with odds that depend on one
+; thing: how large the neighbours already known are (`Pers.level`). Kind 2 is noise:
+; only the steps are kept, and seeded noise is played at that level, which fades
+; out over the last 128 samples.
+;
+; The coder is all whole numbers, so every system reads the same. What is audible
+; decides the steps: a model of masking after ITU-R BS.1387 (`mask-of`, `compare`).
+(include "std.slarp")
+(include "../slarp/pers/pers.slarp")
+(include "sound.slarp")
+
+(defmodule Pressing
+  (use Pers)
+  (use Basis)
+  (def FULL 32768.0)
+
+  ; What the coder has to know of a sample. The coefficients of all blocks lie behind each other, and so do their wanted steps:
+  ; one for each of the 40 bands of `Pers`.
+  (deftype Sample [hz Int length Int trim Int kind Int per16 Int stride Int sizes (Array Int) numbers (Array Float64) want (Array Float64) energy Float64])
+  (deftype Bank [bytes (Array Byte) sounds (Array (Array Int))])
+
+  ; --- the coder, that writes what Pers reads ----------------------------------
+
+  ; What a bit costs whose chance is i/4096.
+  (sig prices (Fn [] (Array Float64)))
+  (defn prices [] (Sound.over [i 4097] (if (= i 0) 13.0 (- 0.0 (Maths.log2 (/ (cast Float64 i) 4096.0))))))
+
+  ; Writes y. p is the chance of a 1, in 65536ths.
+  (sig bit-out! (Fn [(Ref Press) Int Int] Unit))
+  (defn bit-out! [s p y]
+    (let [c @(Press.coder s) low (Pointer.get c 0) high (Pointer.get c 1) at (Pointer.get c 2) r (- high low)
+          mid (+ low (+ (* (bit-shift-right r 16) p) (bit-shift-right (* (bit-and r 65535) p) 16)))]
+      (do (if (= y 1) (set! high mid) (set! low (+ mid 1)))
+          (while (= (bit-and (bit-xor low high) 0xFF000000) 0)
+            (do (Pointer.set! @(Press.bytes s) at (cast Byte (bit-shift-right high 24)))
+                (set! at (+ at 1))
+                (set! low (bit-and (bit-shift-left low 8) MASK))
+                (set! high (bit-or (bit-and (bit-shift-left high 8) MASK) 255))))
+          (Pointer.set! c 0 low) (Pointer.set! c 1 high) (Pointer.set! c 2 at))))
+  ; Writes y with odds that learn as they go: quickly at first.
+  (sig learned-out! (Fn [(Ref Press) (Ref Odds) Int Int Int] Unit))
+  (defn learned-out! [s o i y most]
+    (let [chance @(Odds.chance o) seen @(Odds.seen o) p (Pointer.get chance i) n (Pointer.get seen i)
+          q (+ p (bit-shift-right (* (- (bit-shift-left y 16) p) (Pointer.get @(Press.rate s) n)) 16))]
+      (do (bit-out! s p y)
+          (Pointer.set! chance i (if (< q 48) 48 (if (> q 65488) 65488 q)))
+          (when (< n most) (Pointer.set! seen i (+ n 1))))))
+
+  ; How many bits a number has, and what it costs with the odds from `at` on.
+  (sig bits-in (Fn [Int] Int))
+  (defn bits-in [a] (let [e 0] (do (while (/= (bit-shift-right a e) 0) (set! e (+ e 1))) e)))
+  (sig price (Fn [Int (Ptr Int) Int (Ptr Float64)] Float64))
+  (defn price [a odds at bits]
+    (let [e (bits-in a) c 0.0]
+      (do (for [u 0 e] (set! c (+ c (Pointer.get bits (bit-shift-right (Pointer.get odds (+ at u)) 4)))))
+          (+ (+ c (Pointer.get bits (bit-shift-right (- 65536 (Pointer.get odds (+ at e))) 4))) (cast Float64 e)))))
+
+  ; Picks the numbers of a band into q: near the wave x, but not where a bit buys nothing. False: the band is better left silent.
+  (sig choose! (Fn [(Ref Press) (Ptr Float64) (Ptr Int) Int Int Int Int Int Int Float64 (Ptr Float64)] Bool))
+  (defn choose! [s x q lo hi step case per stride worth bits]
+    (let [amp @(Press.amp s) unit (Pointer.get @(Press.step s) step) fixed (Pointer.get @(Press.fixed s) step) odds @(Odds.chance (Press.numbers s))
+          cost 0.0 silent 0.0 some false]
+      (do (for [k lo hi]
+            (let [v (/ (Maths.abs (Pointer.get x k)) unit) at (* (+ (* case LEVELS) (level s k case per stride step)) CLASSES)
+                  best (+ (* v v) (* worth (Pointer.get bits (bit-shift-right (- 65536 (Pointer.get odds at)) 4)))) pick 0 a (cast Int (+ v 0.5)) c a]
+              (do (set! silent (+ silent (* v v)))
+                  (while (and (> c 0) (>= c (- a 1)))
+                    (let [off (- v (cast Float64 c)) j (+ (* off off) (* worth (price c odds at bits)))]
+                      (do (when (< j best) (do (set! best j) (set! pick c))) (set! c (- c 1)))))
+                  (set! cost (+ cost best))
+                  (Pointer.set! amp k (* pick fixed))
+                  (Pointer.set! q k (if (>= (Pointer.get x k) 0.0) pick (- 0 pick)))
+                  (when (> pick 0) (set! some true)))))
+          (if (and some (> silent (+ cost (* 1.5 worth)))) true
+            (do (for [k lo hi] (do (Pointer.set! q k 0) (Pointer.set! amp k 0))) false)))))
+
+  ; The numbers of a band: how many bits each has, then those bits and its sign. They also go into the wave, as the reader has them.
+  (sig numbers-out! (Fn [(Ref Press) (Ptr Float64) (Ptr Int) Int Int Int Int Int Int] Unit))
+  (defn numbers-out! [s wave q lo hi step case per stride]
+    (let [amp @(Press.amp s) unit (Pointer.get @(Press.step s) step) fixed (Pointer.get @(Press.fixed s) step) odds (Press.numbers s) fine (Press.fine s)]
+      (for [k lo hi]
+        (let [at (* (+ (* case LEVELS) (level s k case per stride step)) CLASSES) v (Pointer.get q k) a (Int.abs v) n (bits-in a) e 0 m 1]
+          (do (while (and (< e (- CLASSES 1)) (> n e)) (do (learned-out! s odds (+ at e) 1 LEARN) (set! e (+ e 1))))
+              (when (< e (- CLASSES 1)) (learned-out! s odds (+ at e) 0 LEARN))
+              (when (> e 0)
+                (do (for [b 1 e]
+                      (let [y (bit-and (bit-shift-right a (- (- e 1) b)) 1)]
+                        (do (if (< m 4) (learned-out! s fine (+ (* e 4) m) y LEARN) (bit-out! s HALF y))
+                            (set! m (+ (* 2 m) y)))))
+                    (bit-out! s HALF (if (< v 0) 1 0))))
+              (Pointer.set! amp k (* a fixed))
+              (Pointer.set! wave k (* (cast Float64 v) unit)))))))
+
+  (sig difference-out! (Fn [(Ref Press) Int Int] Unit))
+  (defn difference-out! [s at v]
+    (let [odds (Press.steps s)]
+      (if (= v 0) (learned-out! s odds at 0 LEARN-FAST)
+        (let [n 1 far (Int.abs v)]
+          (do (learned-out! s odds at 1 LEARN-FAST)
+              (learned-out! s odds (+ at 1) (if (< v 0) 1 0) LEARN-FAST)
+              (while (< n far) (do (learned-out! s odds (+ (+ at 1) (Int.min n 12)) 1 LEARN-FAST) (set! n (+ n 1))))
+              (when (< n STEPS) (learned-out! s odds (+ (+ at 1) (Int.min n 12)) 0 LEARN-FAST)))))))
+
+  ; One block of x: every band is silent, or has a step near the wanted one and its numbers.
+  (sig block-out! (Fn [(Ref Press) (Ptr Float64) (Ptr Float64) (Ptr Float64) (Ptr Int) Int Int Int Int Bool Bool Float64 Float64 (Ptr Float64)] Unit))
+  (defn block-out! [s wave x want q size case per stride start noise worth slack bits]
+    (let [n (spans! s size @(Press.hz s)) was @(Press.was s) silent @(Press.silent s) off 0 last 2 row 0]
+      (for [b 0 n]
+        (let [lo (Pointer.get @(Press.lo s) b) hi (Pointer.get @(Press.hi s) b) o (Pointer.get @(Press.own s) b)
+              before (Pointer.get was o) guess (within (+ before off)) wish (Pointer.get want o)
+              step (if (> (Maths.abs (- wish (cast Float64 guess))) slack) (within (Maths.down (+ wish 0.5))) guess)
+              quiet (and (not noise) (not (choose! s x q lo hi step case per stride worth bits)))]
+          (do (unless noise
+                (do (learned-out! s (Press.silences s) (+ (* (+ (* last 3) (Pointer.get silent o)) BANDS) b) (if quiet 1 0) LEARN-FAST)
+                    (set! last (if quiet 1 0))))
+              (if quiet
+                (do (for [k lo hi] (Pointer.set! wave k 0.0))
+                    (while (<= row o) (do (Pointer.set! silent row 1) (set! row (+ row 1)))))
+                (do (difference-out! s (* (+ (if start 3 0) (Int.min (Int.abs off) 2)) 16) (- step guess))
+                    (set! off (- step before))
+                    (if noise (noise! s wave lo hi (Pointer.get @(Press.step s) step)) (numbers-out! s wave q lo hi step case per stride))
+                    (while (<= row o) (do (Pointer.set! silent row 0) (Pointer.set! was row step) (set! row (+ row 1)))))))))))
+
+  ; The sizes of the blocks: every stretch of 65536 is halved, and halved again. Gives how many of `sizes` are written.
+  (sig cut-out! (Fn [(Ref Press) Int Int Int (Ref (Array Int)) Int] Int))
+  (defn cut-out! [s at e length sizes done]
+    (if (>= at length) done
+      (let [size (bit-shift-left 1 e) smaller (> e SMALLEST)]
+        (do (when (and smaller (<= (+ at size) length))
+              (do (set! smaller (< @(Array.nth sizes done) size))
+                  (learned-out! s (Press.cuts s) (+ (* e 2) (if (and (> done 0) (>= @(Array.nth sizes (- done 1)) size)) 1 0)) (if smaller 1 0) LEARN-CUT)))
+            (if smaller (cut-out! s (+ at (/ size 2)) (- e 1) length sizes (cut-out! s at (- e 1) length sizes done)) (+ done 1))))))
+
+  ; Codes one sample. Its wave stays in the wave of s, as the reader will hear it but for the gain.
+  (sig sample-out! (Fn [(Ref Press) (Ref Sample) Float64 Float64 (Ptr Float64)] Unit))
+  (defn sample-out! [s m worth slack bits]
+    (let [length @(Sample.length m) loop (= @(Sample.kind m) LOOP) noise (= @(Sample.kind m) NOISE) stride @(Sample.stride m) sizes (Sample.sizes m)
+          wave @(Press.wave s) x (Array.unsafe-raw (Sample.numbers m)) want (Array.unsafe-raw (Sample.want m)) q (ints length 0) from 0 done 0
+          case (if loop (if (> stride 0) 4 5) 0) count (Array.length sizes)]
+      (do (Press.set-hz! s @(Sample.hz m)) (Press.set-seed! s 1)
+          (unless loop (let [a 0] (while (< a length) (do (set! done (cut-out! s a LARGEST length sizes done)) (set! a (+ a BLOCK))))))
+          (for [b 0 BANDS] (do (Pointer.set! @(Press.was s) b (Pointer.get @(Press.first s) b)) (Pointer.set! @(Press.silent s) b 2)))
+          (for [k 0 (+ BLOCK 4)] (Pointer.set! @(Press.pre s) k 0))
+          (for [t 0 count]
+            (let [size @(Array.nth sizes t)]
+              (do (block-out! s (Pointer.add wave from) (Pointer.add x from) (Pointer.add want (* t BANDS)) q size case
+                              (bit-shift-right (+ (* @(Sample.per16 m) size) 32768) 16) stride (= t 0) noise worth slack bits)
+                  (when (= t 0) (for [r 0 BANDS] (Pointer.set! @(Press.first s) r (Pointer.get @(Press.was s) r))))
+                  (when (< (+ t 1) count) (set! case (carry! s size @(Array.nth sizes (+ t 1)))))
+                  (if loop (unwind! s wave length) (unblock! s (Pointer.add wave from) size))
+                  (set! from (+ from size)))))
+          (set! from 0)
+          (for [t 1 count]
+            (let [one @(Array.nth sizes (- t 1)) two @(Array.nth sizes t)] (do (set! from (+ from one)) (unlap! s (Pointer.add wave from) (/ (Int.min one two) 2)))))
+          (when noise (for [k 0 128] (let [t (+ (- length 128) k)] (Pointer.set! wave t (* (Pointer.get wave t) (/ (cast Float64 (- 127 k)) 128.0))))))
+          (release q))))
+  ; n samples of that wave with this gain, 16 bits.
+  (sig heard (Fn [(Ref Press) Int Int] (Array Int)))
+  (defn heard [s n gain]
+    (let [wave @(Press.wave s) by (+ 1.0 (/ (cast Float64 (- gain 128)) 1024.0)) out (the (Array Int) [])]
+      (do (for [i 0 n] (set! out (Array.push-back out (Maths.down (Maths.clamp (+ (* by (Pointer.get wave i)) 0.5) -32768.0 32767.0))))) out)))
+
+  (sig little-end (Fn [(Array Byte) Int Int] (Array Byte)))
+  (defn little-end [xs v n] (let [out xs] (do (for [i 0 n] (set! out (Array.push-back out (cast Byte (bit-and (bit-shift-right v (* 8 i)) 255))))) out)))
+
+  (defmacro with-press [s body]
+    `(let [p (Pers.create) state (Pointer.get p 0) %s &state answer %body] (do (Pointer.set! p 0 state) (Pers.destroy p) answer)))
+
+  ; The bank of these samples, and how each will sound.
+  (sig pack (Fn [(Ref (Array Sample)) Float64 Float64] Bank))
+  (defn pack [samples worth slack]
+    (with-press s
+      (let [all 0 room BLOCK heads (little-end [] (Array.length samples) 1) sounds (the (Array (Array Int)) []) c @(Press.coder s) bits (prices)]
+        (do (foreach [m samples] (do (set! all (+ all @(Sample.length m))) (set! room (Int.max room @(Sample.length m)))))
+            (let [wide (+ room 8)]                                       ; as Pers.open! makes room
+              (do (release @(Press.bytes s)) (Press.set-bytes! s (buffer Byte (+ (* 4 all) 1024)))
+                  (release @(Press.amp s)) (Press.set-amp! s (ints wide 0)) (release @(Press.pre s)) (Press.set-pre! s (ints wide 0))
+                  (release @(Press.mem s)) (Press.set-mem! s (ints wide 0)) (release @(Press.old s)) (Press.set-old! s (ints wide 0))
+                  (release @(Press.wave s)) (Press.set-wave! s (floats wide)) (release @(Press.work s)) (Press.set-work! s (floats (* 2 wide)))))
+            (for [b 0 BANDS] (Pointer.set! @(Press.first s) b 24))
+            (Pointer.set! c 0 0) (Pointer.set! c 1 MASK) (Pointer.set! c 2 0)
+            (foreach [m samples]
+              (do (sample-out! s m worth slack (Array.unsafe-raw &bits))
+                  ; What the coding took off its loudness, but not beyond full scale.
+                  (let [n (- @(Sample.length m) @(Sample.trim m)) x (Array.map &(heard s n 128) (fn [v] (cast Float64 @v))) loud (Sound.rms &x)
+                        by (Maths.min (Maths.sqrt (/ @(Sample.energy m) (* loud loud))) (/ 32700.0 (Sound.peak &x)))
+                        gain (+ 128 (Int.max -128 (Int.min 127 (Maths.round (* (- by 1.0) 1024.0)))))]
+                    (do (set! sounds (Array.push-back sounds (heard s n gain)))
+                        (set! heads (little-end (little-end (little-end (little-end heads @(Sample.hz m) 2) @(Sample.length m) 3) @(Sample.trim m) 1) @(Sample.kind m) 1))
+                        (set! heads (little-end (little-end (little-end heads gain 1) @(Sample.per16 m) 2) @(Sample.stride m) 1))))))
+            (let [low (Pointer.get c 0) rest (Array.append-raw heads @(Press.bytes s) (Pointer.get c 2))]
+              (do (set! rest (little-end rest (+ (bit-shift-right low 24) (if (/= (bit-and low 0xFFFFFF) 0) 1 0)) 1))
+                  (Bank.init (Array.append (little-end (little-end (str "KLK") VERSION 1) (check-of (Array.unsafe-raw &rest) 0 (Array.length &rest)) 4) &rest) sounds)))))))
+
+  ; Rate and sound of every sample in a bank, as the game unpacks it. Nothing if it is no bank, or a broken one.
+  (deftype Sound [hz Int samples (Array Int)])
+  (sig unpack (Fn [(Ref (Array Byte))] (Array Sound)))
+  (defn unpack [bytes]
+    (with-press s
+      (let [out (the (Array Sound) [])]
+        (do (for [_ 0 (Pers.open! s (Array.unsafe-raw bytes) (Array.length bytes))]
+              (let [l (Pers.next! s) d (Bytes.data l)
+                    xs (Array.map &(Array.range 0 (/ (Bytes.length l) 2)) (fn [i]
+                         (let [v (+ (cast Int (Pointer.get d (* 2 @i))) (* 256 (cast Int (Pointer.get d (+ (* 2 @i) 1)))))] (if (>= v 32768) (- v 65536) v))))]
+                (set! out (Array.push-back out (Sound.init (Pers.rate-now s) xs)))))
+            out))))
+
+  ; --- wave to coefficients ------------------------------------------------------
+
+  ; Laps two blocks over each other: turns each pair of samples that lie as far before x as after it.
+  (sig lap! (Fn [(Ref Press) (Ptr Float64) Int] Unit))
+  (defn lap! [s x half]
+    (when (> half 0)
+      (let [t (kept s 2 half)]
+        (for [i 0 half]
+          (let [big (Pointer.get t (* 2 i)) small (Pointer.get t (+ (* 2 i) 1)) a (Pointer.get x (- -1 i)) c (Pointer.get x i)]
+            (do (Pointer.set! x (- -1 i) (- (* big a) (* small c))) (Pointer.set! x i (+ (* big c) (* small a)))))))))
+  (sig lapped (Fn [(Ref Press) (Ref (Array Float64)) (Ref (Array Int))] (Array Float64)))
+  (defn lapped [s xs sizes]
+    (let [out @xs p (Array.unsafe-raw &out) at 0]
+      (do (for [t 1 (Array.length sizes)]
+            (let [one @(Array.nth sizes (- t 1))] (do (set! at (+ at one)) (lap! s (Pointer.add p at) (/ (Int.min one @(Array.nth sizes t)) 2)))))
+          (set! at 0)
+          (foreach [size sizes] (do (Fourier.cosines! (Pointer.add p at) @size) (set! at (+ at @size))))
+          out)))
+  ; The Fourier series of a loop of even length: the mean, a cosine and a sine for each frequency, and the last cosine.
+  (sig series (Fn [(Ref (Array Float64))] (Array Float64)))
+  (defn series [xs]
+    (let [n (Array.length xs) by (Maths.sqrt (/ 2.0 (cast Float64 n))) f (Fourier.spectrum xs n) root (Maths.sqrt 2.0)]
+      (Sound.over [i n] (cond (= i 0) (/ (* @(Array.nth &f 0) by) root) (= i (- n 1)) (/ (* @(Array.nth &f n) by) root) (* @(Array.nth &f (+ i 1)) by)))))
+
+  ; The length nearest to n that is twice a product of 2, 3 and 5, for the transform.
+  (sig even-length (Fn [Int] Int))
+  (defn even-length [n]
+    (let [d 0 good (fn [m] (and (= (mod m 2) 0) (fits? m))) found 0]
+      (do (while (= found 0) (do (cond (good (+ n d)) (set! found (+ n d)) (good (- n d)) (set! found (- n d)) ()) (set! d (+ d 1)))) found)))
+  ; The same loop in n samples.
+  (sig relength (Fn [(Ref (Array Float64)) Int] (Array Float64)))
+  (defn relength [xs n]
+    (let [f (Fourier.spectrum xs (Array.length xs)) m (Int.min (Array.length &f) (* 2 (+ (/ n 2) 1)))]
+      (Sound.scaled (Fourier.back &(Array.slice &f 0 m) n) (/ (cast Float64 n) (cast Float64 (Array.length xs))))))
+
+  ; --- what is audible ------------------------------------------------------------
+
+  (sig bark (Fn [Float64] Float64))
+  (defn bark [hz] (* 7.0 (Maths.asinh (/ hz 650.0))))
+  ; How loud a full sine is taken to play, in dB.
+  (def FULL-SCALE 92.0)
+
+  ; The bands of the ear for spectra of n samples: BS.1387's pattern of excitation and the noise it hides.
+  ; Band b has the frequencies from low to high, with their part in it at the same place in `part`: `bins` for each band.
+  (deftype Ear [n Int count Int bins Int width Float64 centre (Array Float64) low (Array Int) high (Array Int) part (Array Float64)
+                open (Array Float64) own (Array Float64) hidden (Array Float64) window (Array Float64) scale Float64])
+  (sig ear-of (Fn [Int Int Float64] Ear))
+  (defn ear-of [hz n width]
+    (let [from (bark 80.0) to (bark (Maths.min 18000.0 (/ (cast Float64 hz) 2.0))) count (Maths.up (/ (- to from) width)) bins (+ (/ n 2) 1)
+          z (Sound.over [i (+ count 1)] (if (= i count) to (+ from (* width (cast Float64 i))))) at (fn [x] (* 650.0 (Maths.sinh (/ x 7.0))))
+          centre (let [z &z at &at] (Sound.over [i count] (* 650.0 (Maths.sinh (/ (/ (+ @(Array.nth z (+ i 1)) @(Array.nth z i)) 2.0) 7.0)))))
+          df (/ (cast Float64 hz) (cast Float64 n)) half (/ df 2.0) part (Sound.zeros (* count bins)) low (the (Array Int) []) high (the (Array Int) [])]
+      (do (for [b 0 count]
+            (let [a (at @(Array.nth &z b)) c (at @(Array.nth &z (+ b 1))) first bins last 0]
+              (do (for [k 0 bins]
+                    (let [f (Fourier.frequency k n (cast Float64 hz)) p (- (Maths.min c (+ f half)) (Maths.max a (- f half)))]
+                      (when (> p 0.0) (do (Array.aset! &part (+ (* b bins) k) (/ p df)) (set! first (Int.min first k)) (set! last (+ k 1))))))
+                  (set! low (Array.push-back low first)) (set! high (Array.push-back high last)))))
+          (let [open (Sound.each [hz _ @&centre]
+                       (let [k (/ hz 1000.0) off (- k 3.3)]
+                         (Maths.pow 10.0 (/ (- (+ (* (* -0.6 3.64) (Maths.pow k -0.8)) (* 6.5 (Maths.exp (* -0.6 (* off off))))) (* 0.001 (Maths.pow k 3.6))) 10.0))))
+                own (Sound.each [hz _ @&centre] (Maths.pow 10.0 (* (* 0.4 0.364) (Maths.pow (/ hz 1000.0) -0.8))))
+                hidden (Sound.over [i count] (let [at (* width (cast Float64 i))] (Maths.pow 10.0 (/ (if (<= at 12.0) 3.0 (* 0.25 at)) 10.0))))
+                hill (Sound.hill (+ n 1)) by (Maths.sqrt (/ 8.0 3.0)) wide (cast Float64 n)]
+            (Ear.init n count bins width centre low high part open own hidden (Sound.over [i n] (* @(Array.nth &hill i) by)) (/ (Maths.pow 10.0 (/ FULL-SCALE 10.0)) (/ (* wide wide) 4.0)))))))
+
+  ; Many rows of numbers that are as long, behind each other.
+  (deftype Rows [wide Int xs (Array Float64)])
+  (sig row-count (Fn [(Ref Rows)] Int))
+  (defn row-count [r] (/ (Array.length (Rows.xs r)) @(Rows.wide r)))
+  (sig cell (Fn [(Ref Rows) Int Int] Float64))
+  (defn cell [r i k] @(Array.nth (Rows.xs r) (+ (* i @(Rows.wide r)) k)))
+
+  ; The spectra of x in pieces of the ear's n, `hop` apart, the first one around the first sample.
+  (sig spectra (Fn [(Ref Ear) (Ref (Array Float64)) Int Bool] Rows))
+  (defn spectra [ear x hop loop]
+    (let [n @(Ear.n ear) size (Array.length x) out (the (Array Float64) []) at 0 window (Ear.window ear)]
+      (do (while (< at size)
+            (let [piece (Sound.over [i n]
+                          (let [j (- (+ at i) (/ n 2)) k (if loop (mod (+ (mod j size) size) size) j)]
+                            (if (and (>= k 0) (< k size)) (* @(Array.nth x k) @(Array.nth window i)) 0.0)))]
+              (do (set! out (Array.append out &(Fourier.spectrum &piece n))) (set! at (+ at hop)))))
+          (Rows.init (+ n 2) out))))
+  (sig power (Fn [(Ref Ear) (Ref Rows)] Rows))
+  (defn power [ear spectra]
+    (let [count @(Ear.count ear) bins @(Ear.bins ear) part (Array.unsafe-raw (Ear.part ear)) out (the (Array Float64) [])]
+      (do (for [i 0 (row-count spectra)]
+            (let [s (Pointer.add (Array.unsafe-raw (Rows.xs spectra)) (* i @(Rows.wide spectra)))]
+              (for [b 0 count]
+                (let [sum 0.0 p (Pointer.add part (* b bins))]
+                  (do (for [k @(Array.nth (Ear.low ear) b) @(Array.nth (Ear.high ear) b)]
+                        (let [re (Pointer.get s (* 2 k)) im (Pointer.get s (+ (* 2 k) 1))] (set! sum (+ sum (* (Pointer.get p k) (+ (* re re) (* im im)))))))
+                      (set! out (Array.push-back out (* (* sum @(Ear.scale ear)) @(Array.nth (Ear.open ear) b)))))))))
+          (Rows.init count out))))
+  ; What each band excites, itself and its neighbours: steeply below, and the louder the flatter above.
+  (sig excite (Fn [(Ref Ear) (Ref Rows)] Rows))
+  (defn excite [ear power]
+    (let [n @(Ear.count ear) out (Sound.zeros (* n (row-count power))) o (Array.unsafe-raw &out) width @(Ear.width ear) down (Maths.pow 10.0 (* -2.7 width))
+          down4 (Maths.pow down 0.4)]
+      (do (for [i 0 (row-count power)]
+            (let [row (Pointer.add o (* i n))]
+              (do (for [j 0 n]
+                    (let [e (+ (cell power i j) @(Array.nth (Ear.own ear) j)) loud (* 10.0 (Maths.log10 e))
+                          up (Maths.pow 10.0 (/ (* (Maths.min (+ (- -24.0 (/ 230.0 @(Array.nth (Ear.centre ear) j))) (* 0.2 loud)) -1.0) width) 10.0))
+                          all 0.0 t 1.0]
+                      (do (for [_ j n] (do (set! all (+ all t)) (set! t (* t up))))
+                          (set! t down)
+                          (for [_ 0 j] (do (set! all (+ all t)) (set! t (* t down))))
+                          (let [up4 (Maths.pow up 0.4) from (Maths.pow (/ e all) 0.4)] ; a power of a product is the product of the powers
+                            (do (set! t from)
+                                (for [k j n] (do (Pointer.set! row k (+ (Pointer.get row k) t)) (set! t (* t up4))))
+                                (set! t (* from down4))
+                                (for [k 1 (+ j 1)] (do (Pointer.set! row (- j k) (+ (Pointer.get row (- j k)) t)) (set! t (* t down4)))))))))
+                  (for [k 0 n] (Pointer.set! row k (Maths.pow (Pointer.get row k) 2.5))))))
+          (Rows.init n out))))
+
+  ; Each number becomes the mean of the `wide` around it, with zeros past the ends. As many as there were, but at least `wide`.
+  (sig smoothed (Fn [(Ref (Array Float64)) Int] (Array Float64)))
+  (defn smoothed [xs wide]
+    (let [n (Array.length xs) from (/ (- (Int.min n wide) 1) 2)]
+      (Sound.over [i (Int.max n wide)]
+        (let [sum 0.0 last (+ i from)] (do (for [k (Int.max 0 (+ (- last wide) 1)) (Int.min n (+ last 1))] (set! sum (+ sum @(Array.nth xs k)))) (/ sum (cast Float64 wide)))))))
+
+  (defn long-frame [hz] (if (> hz 40000) 2048 1024))
+  (defn short-frame [hz] (if (> hz 40000) 512 256))
+
+  ; b against its original a (-1..1). nmr: the noise against what the ear would still miss, in dB (0 is the edge), the mean over the
+  ; frames, and the worst frame; the same in short frames, for what smears in time; and how far the loudness of the bands is off,
+  ; in dB: the mean and the 99th percentile. In that order.
+  (sig compare (Fn [(Ref (Array Float64)) (Ref (Array Float64)) Int Bool] (Array Float64)))
+  (defn compare [a b hz loop]
+    (let [out (the (Array Float64) []) off (the (Array Float64) [])]
+      (do (for [k 0 2]
+            (let [n (if (= k 0) (long-frame hz) (short-frame hz)) ear (ear-of hz n (if (= k 0) 0.25 0.5)) count @(Ear.count &ear)
+                  fa (spectra &ear a (/ n 2) loop) fb (spectra &ear b (/ n 2) loop)
+                  gone (Rows.init (+ n 2) (Sound.each [x i @(Rows.xs &fa)] (- x @(Array.nth (Rows.xs &fb) i))))
+                  pa (power &ear &fa) pb (power &ear &fb) noise (power &ear &gone)
+                  loud (Sound.over [i (row-count &pa)] (let [sum 0.0] (do (for [j 0 count] (set! sum (+ sum (cell &pa i j)))) (* 10.0 (Maths.log10 (+ sum 0.000000001))))))
+                  most @(Array.nth &loud (Sound.top &loud)) kept (Array.filter &(Array.range 0 (row-count &pa)) (let [loud &loud] (fn [i] (let [x @(Array.nth loud @i)] (and (> x (- most 70.0)) (> x 20.0))))))
+                  only (fn [r] (let [out (the (Array Float64) []) r (the (Ref Rows) r)] (do (foreach [i &kept] (for [j 0 count] (set! out (Array.push-back out (cell r @i j))))) (Rows.init count out))))
+                  ea (excite &ear &(only &pa)) eb (excite &ear &(only &pb)) nmr (only &noise)
+                  ratio (Sound.over [i (row-count &ea)]
+                          (let [sum 0.0] (do (for [j 0 count] (set! sum (+ sum (/ (* (cell &nmr i j) @(Array.nth (Ear.hidden &ear) j)) (cell &ea i j))))) (/ sum (cast Float64 count)))))]
+              (do (set! out (Array.push-back out (* 10.0 (Maths.log10 (+ (Sound.mean &ratio) 0.000000001)))))
+                  (set! out (Array.push-back out (* 10.0 (Maths.log10 (+ (Sound.peak &ratio) 0.000000001)))))
+                  (when (= k 0)
+                    (for [j 0 count]
+                      (let [column (fn [r] (let [r (the (Ref Rows) r)] (smoothed &(Sound.over [i (row-count r)] (cell r i j)) 4))) x (column &ea) y (column &eb)]
+                        (for [i 0 (Array.length &x)] (set! off (Array.push-back off (Maths.abs (* 10.0 (Maths.log10 (/ @(Array.nth &x i) @(Array.nth &y i)))))))))))))) 
+          (Array.push-back (Array.push-back out (Sound.mean &off)) (Sound.percentile &off 99.0)))))
+
+  ; What a unit of noise in each band would cost, at any stretch of a sample: the sums up to every `hop` samples, for each band.
+  (deftype Mask [hop Int centre (Array Float64) usual (Array Float64) sums Rows])
+  (sig costs (Fn [(Ref Ear) (Ref (Array Float64)) Bool] Rows))
+  (defn costs [ear x loop]
+    (let [n @(Ear.n ear) count @(Ear.count ear) bins @(Ear.bins ear) made (excite ear &(power ear &(spectra ear x (/ n 4) loop)))
+          unit (Sound.over [b count] (let [sum 0.0] (do (for [k 0 bins] (set! sum (+ sum @(Array.nth (Ear.part ear) (+ (* b bins) k)))))
+                 (* (* (* (* @(Ear.scale ear) @(Array.nth (Ear.open ear) b)) sum) (cast Float64 n)) @(Array.nth (Ear.hidden ear) b)))))]
+      (Rows.init count (Sound.each [e i (replace! (Rows.xs &made) [])] (/ @(Array.nth &unit (mod i count)) e)))))
+  (sig mask-of (Fn [(Ref (Array Float64)) Int Bool] Mask))
+  (defn mask-of [x hz loop]
+    (let [long (ear-of hz (long-frame hz) 0.25) short (ear-of hz (short-frame hz) 0.5) far (costs &long x loop) near (costs &short x loop)
+          count @(Ear.count &long) centre @(Ear.centre &long) twice (/ (long-frame hz) (short-frame hz))
+          rows (Int.min (* twice (row-count &far)) (row-count &near)) usual (Sound.zeros count) all (the (Array Float64) [])]
+      (do (for [i 0 rows]
+            (let [logs (Sound.over [j @(Ear.count &short)] (Maths.log (cell &near i j)))]
+              (for [j 0 count] (set! all (Array.push-back all (+ (cell &far (/ i twice) j) (* 0.3 (Maths.exp (Sound.at-line @(Array.nth &centre j) (Ear.centre &short) &logs)))))))))
+          ; Squared before it is averaged: a short stretch that hides little counts for more.
+          (for [i 0 (Array.length &all)] (let [j (mod i count)] (Array.aset! &usual j (+ @(Array.nth &usual j) (Maths.log @(Array.nth &all i))))))
+          (for [j 0 count] (Array.aset! &usual j (Maths.exp (/ @(Array.nth &usual j) (cast Float64 rows)))))
+          (let [sums (Sound.zeros count)]
+            (do (for [i 0 (Array.length &all)]
+                  (let [c (/ @(Array.nth &all i) @(Array.nth &usual (mod i count)))] (set! sums (let [next (+ @(Array.nth &sums i) (* c c))] (Array.push-back sums next)))))
+                (Mask.init (/ (short-frame hz) 4) centre usual (Rows.init count sums)))))))
+  ; The cost in this stretch at n frequencies, each made by `at` and higher than the one before.
+  (defmacro cost-at [mask at size names hz]
+    `(let [m %mask rows (row-count (Mask.sums m)) last (- rows 1) hop @(Mask.hop m) i (Int.min (/ %at hop) (- last 1))
+           j (Int.min (Int.max (+ (/ (- (+ (+ %at %size) hop) 1) hop) 1) (+ i 1)) last) centre (Mask.centre m) most (- (Array.length centre) 1)
+           mean (Sound.over [b (+ most 1)] (Maths.log (* (Maths.sqrt (/ (Maths.max (- (cell (Mask.sums m) j b) (cell (Mask.sums m) i b)) 1e-30) (cast Float64 (- j i)))) @(Array.nth (Mask.usual m) b))))
+           b 0]
+       (Sound.over [k %(nth names 1)]
+         (let [x (let [%(nth names 0) k] %hz)]
+           (do (while (and (< b (- most 1)) (<= @(Array.nth centre (+ b 1)) x)) (set! b (+ b 1)))
+               (Maths.exp (cond (<= x @(Array.nth centre 0)) @(Array.nth &mean 0) (>= x @(Array.nth centre most)) @(Array.nth &mean most)
+                                (let [c @(Array.nth centre b) y @(Array.nth &mean b)] (+ (* (/ (- @(Array.nth &mean (+ b 1)) y) (- @(Array.nth centre (+ b 1)) c)) (- x c)) y)))))))))
+
+  ; --- pressing -------------------------------------------------------------------
+
+  (def LAMBDA 0.02)
+  (def WORTH 0.07)
+  (def SLACK 0.8)
+  ; Finer than the ear asks, in quarter octaves: the lowest band, which carries the mean and the peak of a drum, and the first block,
+  ; which has the silence before the attack in it.
+  (def DEEP 6.0)
+  (def START 8.0)
+
+  ; What it costs to code these samples as one block, by a rough count.
+  (sig block-cost (Fn [(Ref Press) (Ref (Array Float64)) Int (Ref Mask) Float64 Int Int] Float64))
+  (defn block-cost [s x hz mask strength at size]
+    (let [length (Array.length x) reach (fn [v] (if (= v 0) 0 (let [p 1] (do (while (<= (* 2 p) v) (set! p (* 2 p))) p))))
+          left (reach (Int.min (/ size 2) at)) right (reach (Int.min (/ size 2) (- (- length at) size)))
+          y (Array.slice x (- at left) (+ (+ at size) right)) p (Pointer.add (Array.unsafe-raw &y) left) sum 0.0]
+      (do (lap! s p left) (lap! s (Pointer.add p size) right) (Fourier.cosines! p size)
+          (let [wide (cast Float64 size) weight (cost-at mask at size [k size] (/ (/ (* (+ (cast Float64 k) 0.5) (cast Float64 hz)) 2.0) wide))]
+            (for [k 0 size] (let [c (Pointer.get p k)] (set! sum (+ sum (Maths.log2 (+ 1.0 (/ (* (* (* 4.0 c) c) @(Array.nth &weight k)) strength))))))))
+          (+ (* 0.5 sum) 25.0))))
+  ; Halves every stretch of 65536 as long as that takes fewer bits.
+  (deftype Cut [cost Float64 sizes (Array Int)])
+  (sig best-cut (Fn [(Ref Press) (Ref (Array Float64)) Int (Ref Mask) Float64 Int Int] Cut))
+  (defn best-cut [s x hz mask strength at e]
+    (let [size (bit-shift-left 1 e) length (Array.length x)]
+      (if (>= at length) (Cut.init 0.0 [])
+        (let [fits (<= (+ at size) length) whole (if fits (block-cost s x hz mask strength at size) 0.0)]
+          (if (= e SMALLEST) (Cut.init whole [size])
+            (let [one (best-cut s x hz mask strength at (- e 1)) two (best-cut s x hz mask strength (+ at (/ size 2)) (- e 1)) both (+ @(Cut.cost &one) @(Cut.cost &two))]
+              (if (and fits (<= whole both)) (Cut.init whole [size]) (Cut.init both (Array.append @(Cut.sizes &one) (Cut.sizes &two))))))))))
+
+  ; A recorded loop often goes round a shorter one a few times; then only every so manieth frequency of it sounds. That many, or 0.
+  (sig repeats (Fn [(Ref (Array Float64))] Int))
+  (defn repeats [x]
+    (let [f (Fourier.power &(Fourier.spectrum &(Sound.scaled @x FULL) (Array.length x))) a (Sound.each [p _ f] (Maths.log (+ (Maths.sqrt p) (* 0.5 FULL)))) usual (smoothed &a 201)
+          level (Sound.each [v i @&a] (- v @(Array.nth &usual i))) n (* 2 (Array.length &level)) power (Fourier.power &(Fourier.spectrum &level n))
+          c (Fourier.back &(Sound.over [i (+ n 2)] (if (= (mod i 2) 0) @(Array.nth &power (/ i 2)) 0.0)) n) at (fn [i] @(Array.nth &c i)) best 0 most 0.0]
+      (do (for [j 2 65]
+            (when (and (and (> (at j) (at (- j 1))) (>= (at j) (at (+ j 1)))) (> (at j) (* 0.35 (at 0))))
+              (let [worth (- (at j) (* (* 0.0005 (cast Float64 j)) (at 0)))] (when (or (= best 0) (> worth most)) (do (set! best j) (set! most worth))))))
+          best)))
+
+  ; A sample to press: its wave (-1..1) as it goes in the bank, its rate there, and what is known of it. `size` and `energy` are those of the wave it came from.
+  (deftype Master [x (Array Float64) hz Int kind Int pitch Float64 size Int energy Float64 mask Mask])
+  (sig master (Fn [(Ref (Array Float64)) Int Int Float64] Master))
+  (defn master [x hz kind pitch]
+    (let [n (Array.length x) loop (= kind LOOP) y (if loop (relength x (even-length n)) (Array.append @x &(Sound.zeros (mod (- 128 (mod n 128)) 128))))
+          rate (if loop (Maths.round (/ (* (cast Float64 hz) (cast Float64 (Array.length &y))) (cast Float64 n))) hz) loud (* FULL (Sound.rms x)) mask (mask-of &y rate loop)]
+      (Master.init y rate kind pitch n (* loud loud) mask)))
+  ; What the coder has to know, with steps that are `finer` dB finer than usual.
+  (sig sample-of (Fn [(Ref Press) (Ref Master) Float64] Sample))
+  (defn sample-of [s m finer]
+    (let [x (Master.x m) hz @(Master.hz m) kind @(Master.kind m) loop (= kind LOOP) noise (= kind NOISE) length (Array.length x) mask (Master.mask m)
+          strength (* LAMBDA (Maths.pow 10.0 (/ (- 0.0 finer) 10.0))) sizes (the (Array Int) []) at 0 want (the (Array Float64) [])]
+      (do (cond loop (set! sizes [length])
+                noise (do (for [_ 0 (/ length 1024)] (set! sizes (Array.push-back sizes 1024)))
+                          (foreach [e &[512 256 128]] (when (/= (bit-and (mod length 1024) @e) 0) (set! sizes (Array.push-back sizes @e)))))
+                (while (< at length) (do (set! sizes (Array.append sizes (Cut.sizes &(best-cut s x hz mask strength at LARGEST)))) (set! at (+ at BLOCK)))))
+          (set! at 0)
+          (let [numbers (Sound.scaled (if loop (series x) (lapped s x &sizes)) FULL) edges @(Press.edges s)]
+            (do (foreach [size &sizes]
+                  (let [count (spans! s @size hz) wish (Sound.zeros BANDS)]
+                    (do (if noise
+                          (for [b 0 count]
+                            (let [lo (Pointer.get @(Press.lo s) b) hi (Pointer.get @(Press.hi s) b) loud (Sound.rms &(Array.slice &numbers (+ at lo) (+ at hi)))]
+                              (Array.aset! &wish (Pointer.get @(Press.own s) b) (Maths.max (* 2.0 (Maths.log2 (+ (* loud loud) 0.001))) 0.0))))
+                          (let [cost (cost-at mask at @size [b BANDS] (/ (cast Float64 (+ (Pointer.get edges b) (if (= b (- BANDS 1)) 22050 (Pointer.get edges (+ b 1))))) 2.0))
+                                deep (Pointer.get @(Press.own s) 0) first (and (= at 0) (not loop))]
+                            (for [b 0 BANDS]
+                              (Array.aset! &wish b (- (- (* 4.0 (Maths.log2 (* FULL (Maths.sqrt (/ (* 12.0 strength) @(Array.nth &cost b)))))) (if (<= b deep) DEEP 0.0)) (if first START 0.0))))))
+                        (set! want (Array.append want &wish)) (set! at (+ at @size)))))
+                (Sample.init hz length (if loop 0 (- length @(Master.size m))) kind (Maths.round (/ (* @(Master.pitch m) 131072.0) (cast Float64 hz))) (if loop (repeats x) 0)
+                             sizes numbers want @(Master.energy m)))))))
+
+  ; Presses these into a bank, each so much finer than usual.
+  (sig press (Fn [(Ref (Array Master)) (Ref (Array Float64))] Bank))
+  (defn press [masters finer]
+    (let [samples (with-press s (Array.map &(Array.range 0 (Array.length masters)) (fn [i] (sample-of s (Array.nth masters @i) @(Array.nth finer @i)))))]
+      (pack &samples WORTH SLACK)))
+  ; The coarsest steps at which a sample, pressed alone, stays within the limits: how much finer than usual those are, in dB.
+  (sig find-finer (Fn [(Ref (Array Master)) (Ref (Array Float64))] Float64))
+  (defn find-finer [alone limits]
+    (let [m (Array.nth alone 0) low -9.0 high 15.0]
+      (if (= @(Master.kind m) NOISE) 0.0
+        (do (while (> (- high low) 0.4)
+              (let [middle (/ (+ low high) 2.0) bank (press alone &[middle]) sound (Array.map (Array.nth (Bank.sounds &bank) 0) (fn [v] (/ (cast Float64 @v) FULL)))
+                    got (compare &(Array.slice (Master.x m) 0 (Array.length &sound)) &sound @(Master.hz m) (= @(Master.kind m) LOOP)) good true]
+                (do (for [k 0 (Array.length limits)] (when (> @(Array.nth &got k) @(Array.nth limits k)) (set! good false)))
+                    (if good (set! high middle) (set! low middle)))))
+            (Maths.rounded high 1))))))

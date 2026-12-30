@@ -1,0 +1,69 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Builds a library of the music engine (addons/barelymusician) from its
+; source, with our patch, and puts it in the addon.
+;
+;   tools/bouw_barelymusician.slarp            # the Linux library, on this machine
+;   tools/bouw_barelymusician.slarp windows    # the Windows library, in docker
+;   tools/bouw_barelymusician.slarp macos      # universal library, on a Mac
+;   BARELY_WORK=/some/dir tools/bouw_barelymusician.slarp   # keep the work there
+;
+; The v0.8.5 libraries crash on exit on Linux after playback and on macOS
+; even during import. See tools/barelymusician/afsluiten.patch.
+;
+; Linux needs git, cmake, ninja and a C++20 compiler. Windows needs git and
+; docker: the compiler (MinGW-w64) comes from the pinned image in
+; tools/installer/Dockerfile. It downloads the engine and godot-cpp from
+; GitHub. Takes a few minutes.
+(include "std.slarp")
+(include "script.slarp")
+(include "gedeeld.slarp")
+
+(defn tag [] "v0.8.5")
+(defn commit [] "0f8c7ffce1dc777f869117910ad7fb0eaddd0531")
+(defn patch [] "tools/barelymusician/afsluiten.patch")
+
+(defn fetch [source]
+  (do (must git clone --depth 1 --branch (tag) https://github.com/anokta/barelymusician.git [source])
+      (let [found (output-of git -C [source] rev-parse HEAD)]
+        (unless (String.is &found (commit)) (die (tag) " is now " &found ", expected " (commit))))
+      (must git -C [source] apply &(whole-path (patch)))))
+
+; Configures and builds in build-SYSTEM. `folder` is the folder of the work as the compiler sees it, and run-in what to run it with.
+(defn build [folder system run-in options]
+  (let [to (str folder "/build-" system)]
+    (do (must env %@run-in cmake -S [folder "/src"] -B &to -DCMAKE_BUILD_TYPE=Release
+              -DENABLE_GODOT=ON -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF -DENABLE_BENCHMARKS=OFF
+              -DENABLE_UNITY=OFF -DENABLE_VST=OFF -DENABLE_WEB=OFF -DENABLE_DAISY=OFF %@options)
+        (must env %@run-in cmake --build &to --target barelymusiciangodot))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) system (Script.argument &args 0 "linux") kept (env "BARELY_WORK")
+        work (if (String.is &kept "") (temp-folder) (do (make-folder &kept) (whole-path &kept)))
+        mac (String.is &system "macos") windows (String.is &system "windows")
+        out (str "addons/barelymusician/bin/" &system "/" (cond mac "libbarelymusiciangodot.dylib" windows "barelymusiciangodot.dll" "libbarelymusiciangodot.so"))]
+    (if (not (or mac (or windows (String.is &system "linux")))) (do (warn "usage: tools/bouw_barelymusician.slarp [linux|macos|windows]") 2)
+      (do (go-to [(Script.folder) "/.."])
+          (foreach [program &(String.words &(str (cond mac "git cmake make codesign lipo" windows "git docker" "git cmake ninja strip")))]
+            (unless (has-program [program]) (die "missing: " program)))
+          (unless (is-folder [&work "/src/.git"]) (fetch &(str &work "/src")))
+          (cond mac (with-env ["CMAKE_BUILD_PARALLEL_LEVEL" (env "CMAKE_BUILD_PARALLEL_LEVEL" [(Script.processors)])]
+                      (build &work &system &(arguments) &(arguments -G "Unix Makefiles" "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64")))
+                ; Everything the compiler brings goes into the library (-static), so the game needs no other dll. No time of building
+                ; in it, and always the same folder name, so the same source gives the same file.
+                windows (build &(str "/werk") &system
+                          &(arguments docker run --rm -u (me) -e HOME=/tmp -v [&work ":/werk"] (image "mingw"))
+                          &(arguments -G Ninja -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64
+                                      -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-posix -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix
+                                      -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres "-DCMAKE_SHARED_LINKER_FLAGS=-static -s -Wl,--no-insert-timestamp"))
+                (build &work &system &(arguments) &(arguments -G Ninja)))
+          (let [ending (Path.name &out)
+                built (if mac (str &work "/src/platforms/godot/project/addons/barelymusician/bin/macos/" &ending)
+                        (Maybe.or (Array.first &(Array.filter &(files-in [&work "/build-" &system]) (fn [f] (String.ends f [&ending])))) (str)))]
+            (do (unless (is-file &built) (die "the build made no library"))
+                (when mac (do (must lipo &built -verify_arch arm64 x86_64) (must codesign --verify --all-architectures &built)))
+                (when (String.is &system "linux") (must strip --strip-unneeded &built))
+                (place-library &built &out 420)
+                (say "installed " &out " (" (size-of &out) " bytes) from " (tag) " with " (Path.name &(str (patch))))
+                (if (String.is &kept "") () (say "work kept in " &work))))
+          0))))
