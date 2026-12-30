@@ -85,6 +85,19 @@ it says *Laag*. On a fast graphics card, *Hoog* looks best.
 To begin the campaign, walk to the map table in the great hall. The map opens
 by itself: pick a difficulty and press **Vertrek**.
 
+## Make your own levels
+
+**Editor** on the start menu opens the levels, prefabs and music of the game. Change something and press
+*Play* to try it; `F8` goes back. Friends can come in with an invitation: press the coloured initials at
+the top right.
+
+What you make is saved in a folder of your own, and the campaign plays your version of a level from then
+on. Throw the folder `wereld` away to have the levels of the game again:
+
+- **Windows:** `%APPDATA%\Godot\app_userdata\Colvekerels\wereld`
+- **Linux:** `~/.local/share/godot/app_userdata/Colvekerels/wereld`
+- **macOS:** `~/Library/Application Support/Godot/app_userdata/Colvekerels/wereld`
+
 ## Keys
 
 | Key | What it does |

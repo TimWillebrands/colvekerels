@@ -46,6 +46,7 @@ const Agentdeur = preload("res://modules/werkplaats/agentdeur.gd")
 const Agentwerk = preload("res://modules/werkplaats/agent_werk.gd")
 const Agentgesprek = preload("res://modules/werkplaats/agentgesprek.gd")
 const Bericht = preload("res://modules/werkplaats/agent_bericht.gd")
+const Wereldboek = preload("res://modules/werkplaats/wereldboek.gd")
 
 ## Where the words come from that name something outside the document: folder and ending.
 ## The document knows its own: levels, tracks, prefabs.
@@ -83,7 +84,8 @@ const DISK := "file"
 ## Packets of at most this many bytes, as Steam takes no larger one than 512 KiB.
 const PIECE := 200000
 
-## The folder with the document. `--wereld=PATH` is another one.
+## The folder with the document. `--wereld=PATH` is another one. An installed game cannot write in this
+## one, and has a copy in the folder of the person (wereldboek.gd).
 @export_dir var folder := "res://wereld"
 ## Off: nothing is written to disk.
 @export var saves := true
@@ -125,11 +127,14 @@ var _leaving := 0.0      # seconds in which a second Esc leaves
 
 
 func _module_setup() -> void:
-	folder = str(ctx.args.get("wereld", folder))
 	agent_program = str(ctx.args.get("agent", agent_program))
 	if ctx.args.has("wereld-vast"):
 		saves = false
 	_ours = ctx.net.is_host()
+	if ctx.args.has("wereld"):
+		folder = str(ctx.args["wereld"])
+	elif _ours and folder == Wereldboek.SHIPPED:
+		folder = Wereldboek.folder(saves)
 	ctx.provide(&"workshop", self)
 	ctx.net.on_event(&"workshop.ask", _rx_ask)
 	ctx.net.on_event(&"workshop.name", _rx_name)

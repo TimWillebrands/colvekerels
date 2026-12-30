@@ -349,8 +349,11 @@ friend with an invitation. A session of the editor is another sort of room than 
 in the invitation that it is the editor, and who joins a match never comes in it. Everybody in it may
 do everything.
 
-A game that was installed cannot write in its own `wereld/`, so it has no Editor on its menu. It can go
-to a friend with an invitation, or open the folder that `--wereld=FOLDER` names.
+A game that was installed cannot write in its own `wereld/`. The first time that somebody opens the
+editor there, it copies all of it to `user://wereld`, the folder of that person, and from then on the
+editor saves there and matches are played from there (`modules/werkplaats/wereldboek.gd`). An update of
+the game brings new files, and leaves those that the person changed, made or took away. A level that
+cannot be read any more is that of the game again. Take the folder `wereld` away to begin anew.
 
 A press on the coloured initials at the top right shows who is here. Who has the session open can also
 invite a friend there (it puts the invitation on the clipboard) and put one out; the old invitation

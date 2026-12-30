@@ -601,9 +601,7 @@ func _show_menu(status: String) -> void:
 		_menu.quit_requested.connect(get_tree().quit)
 		_menu.set_port(_host_port())
 		_menu.offer_friends(_room.steam != null)
-		# An installed game has its document in the pack and cannot write there. It can join an editor.
-		_menu.offer_editor(ClassDB.class_exists(EDITOR_LIBRARY) and DirAccess.dir_exists_absolute(str(args.get("wereld", EDITOR_DOCUMENT)))
-				and (args.has("wereld") or not OS.has_feature("template")))
+		_menu.offer_editor(ClassDB.class_exists(EDITOR_LIBRARY) and DirAccess.dir_exists_absolute(str(args.get("wereld", EDITOR_DOCUMENT))))
 		# From here on an invite can come in.
 		_start_steam()
 	_menu.visible = true
