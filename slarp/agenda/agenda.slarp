@@ -1,0 +1,174 @@
+; The lesson of a first match, as points on an agenda. The head of
+; modules/agenda/agenda.gd explains the rules of the game.
+;
+; A point is a number: its place in the list. The host says what happened with
+; `happened!` and `dropping!`, and once a tick calls `step!` with what `looks-for`
+; asked. After each of these deeds, and after `begin!`, `skip!` and `close!`, it
+; takes events with `next!` until there is none, and does each before it asks for
+; the next one: a point pays while it is still on, and what its end brings about
+; counts for the point after it. An event is three numbers: see `tell!`.
+;
+; Every peer, the host too, hears STATE from the host and passes it to `receive!`:
+; that is what the players see.
+(include "../basis.slarp")
+
+(defmodule Agenda
+  (use Basis)
+  (private NO DONE PAID DROPPED item there? asked? done? tell!)
+
+  ; Properties of modules/agenda/agendapunt.gd. A point with an event is done by
+  ; that alone, then comes a node in the web, and then a place.
+  (defrow Point by_event count ahead web_node speed coins dropped_count)
+  ; How often its event happened, and the one that drops it.
+  (deftype Item [point Point seen Int drops Int])
+  (list-of Items Item)
+
+  (deftype Lesson [
+    items (Ptr Items.List) pause-seconds Float64
+    at Int                            ; the point that is on; past the last one it is closed
+    have Int                          ; what the peers were told of its count, -1 before that
+    ; host
+    pause Float64
+    ending Int                        ; how the point that is on ends: NO, or what `next!` has to do
+    due Bool                          ; the peers must be told
+    events (Ptr Numbers.List)])       ; what a call gives back; the next call overwrites it
+
+  (defmacro of [l f] `@(%(Symbol.concat 'Lesson. f) %l))
+  (defmacro of! [l f x] `(%(Symbol.concat 'Lesson.set- f '!) %l %x))
+  (defmacro has [p f] `@(%(Symbol.concat 'Point. f) (Item.point %p)))
+
+  (def NO 0) (def DONE 1) (def PAID 2) (def DROPPED 3)
+
+  (sig create (Fn [] (Ptr Lesson)))
+  (defn create []
+    (let [p (buffer Lesson 1)]
+      (do (Pointer.set! p 0 (Lesson.init (Items.make 16) 0.0 0 -1 0.0 NO false (Numbers.make 3))) p)))
+  (sig destroy (Fn [(Ptr Lesson)] Unit))
+  (defn destroy [p]
+    (let [lesson (Pointer.get p 0) l &lesson]
+      (do (Items.free (of l items)) (Numbers.free (of l events)) (release p))))
+
+  ; --- the numbers of the editor ---------------------------------------------
+
+  (sig point-names (Fn [(Ref Lesson)] (Ptr Byte)))
+  (defn point-names [l] (Point.names))
+  ; All points in order, and the pause after one that was done. What was counted
+  ; stays.
+  (sig set-points! (Fn [(Ref Lesson) (Ptr Float64) Int Float64] Bool))
+  (defn set-points! [l rows count pause]
+    (let [width (Point.field-count) n (/ count width) old (Items.length (of l items))]
+      (if (/= (mod count width) 0)
+        false
+        (do (of! l pause-seconds pause)
+            (Items.resize! (of l items) n)
+            (for [i 0 n]
+              (let [point (Point.read (Pointer.add rows (* i width)))]
+                (Items.put! (of l items) i
+                  (if (< i old) (let [was (item l i)] (Item.init point @(Item.seen &was) @(Item.drops &was))) (Item.init point 0 0)))))
+            true))))
+
+  ; --- events ----------------------------------------------------------------
+
+  (sig tell! (Fn [(Ref Lesson) Int Int Int] Unit))
+  (defn tell! [l what a b]
+    (do (Numbers.push! (of l events) (cast Float64 what)) (Numbers.push! (of l events) (cast Float64 a))
+        (Numbers.push! (of l events) (cast Float64 b))))
+  (def PAY 0)          ; coins .                for the team
+  (def OVER 1)         ; point passed           it is over; passed 1: skipped or dropped
+  (def STATE 2)        ; point count            tell every peer that this one is on, and how far it is
+
+  ; --- the host --------------------------------------------------------------
+
+  (sig item (Fn [(Ref Lesson) Int] Item))
+  (defn item [l i] (Items.at (of l items) i))
+  (sig there? (Fn [(Ref Lesson) Int] Bool))
+  (defn there? [l i] (and (>= i 0) (< i (Items.length (of l items)))))
+
+  ; The first point is on, and nothing has happened yet.
+  (sig begin! (Fn [(Ref Lesson)] Unit))
+  (defn begin! [l]
+    (do (for [i 0 (Items.length (of l items))]
+          (let [p (item l i)] (Items.put! (of l items) i (Item.init @(Item.point &p) 0 0))))
+        (of! l at 0) (of! l pause 0.0) (of! l ending NO) (of! l due true)))
+  ; The event of this point happened. Before its turn that counts only for a point
+  ; that is `ahead`.
+  (sig happened! (Fn [(Ref Lesson) Int] Unit))
+  (defn happened! [l i]
+    (when (there? l i)
+      (let [p (item l i)]
+        (when (or (/= (has &p ahead) 0.0) (= i (of l at)))
+          (Items.put! (of l items) i (Item.init @(Item.point &p) (+ @(Item.seen &p) 1) @(Item.drops &p)))))))
+  ; The event that drops this point happened. That counts before its turn too.
+  (sig dropping! (Fn [(Ref Lesson) Int] Unit))
+  (defn dropping! [l i]
+    (when (there? l i)
+      (let [p (item l i)]
+        (Items.put! (of l items) i (Item.init @(Item.point &p) @(Item.seen &p) (+ @(Item.drops &p) 1))))))
+
+  ; What `step!` has to know now.
+  (def NOTHING 0)
+  (def GROWTH 1)       ; whether somebody took a node of the web
+  (def PLACE 2)        ; who is at the place of the point
+  (sig looks-for (Fn [(Ref Lesson)] Int))
+  (defn looks-for [l]
+    (if (or (not (open? l)) (> (of l pause) 0.0))
+      NOTHING
+      (let [p (item l (of l at))] (cond (/= (has &p by_event) 0.0) NOTHING (/= (has &p web_node) 0.0) GROWTH PLACE))))
+  (sig done? (Fn [(Ref Item) Float64] Bool))
+  (defn done? [p found]
+    (cond (/= (has p by_event) 0.0) (>= @(Item.seen p) (cast Int (has p count)))
+          (/= (has p web_node) 0.0) (>= found 0.0)
+          (and (>= found 0.0) (>= found (has p speed)))))
+  ; `found` answers `looks-for`: -1 for nobody, else the speed of the fastest who is
+  ; at the place, and 0 or more for growth.
+  (sig step! (Fn [(Ref Lesson) Float64 Float64] Unit))
+  (defn step! [l dt found]
+    (cond (not (open? l)) ()
+          (> (of l pause) 0.0) (of! l pause (- (of l pause) dt))
+          (let [p (item l (of l at)) drops @(Item.drops &p)]
+            (cond (done? &p found) (of! l ending DONE)
+                  (and (> drops 0) (>= drops (cast Int (has &p dropped_count)))) (of! l ending DROPPED)
+                  (and (/= (has &p by_event) 0.0) (/= @(Item.seen &p) (of l have))) (of! l due true)
+                  ()))))
+
+  ; A player asks something about point i. Is that the one that is on? Two who
+  ; press at once mean the same point.
+  (sig asked? (Fn [(Ref Lesson) Int] Bool))
+  (defn asked? [l i] (and (open? l) (= i (of l at))))
+  (sig skip! (Fn [(Ref Lesson) Int] Unit))
+  (defn skip! [l i] (when (asked? l i) (of! l ending DROPPED)))
+  ; The whole agenda is over.
+  (sig close! (Fn [(Ref Lesson) Int] Unit))
+  (defn close! [l i] (when (asked? l i) (do (of! l at (Items.length (of l items))) (of! l due true))))
+
+  ; The next event, or nothing. Only a point that was done pays, and is followed by
+  ; the pause in which the players read its last words.
+  (sig next! (Fn [(Ref Lesson)] (Ptr Numbers.List)))
+  (defn next! [l]
+    (let [i (of l at) ending (of l ending) coins (if (= ending DONE) (let [p (item l i)] (cast Int (has &p coins))) 0)]
+      (do (Numbers.clear! (of l events))
+          (cond (> coins 0) (do (of! l ending PAID) (tell! l PAY coins 0))
+                (/= ending NO) (let [passed (= ending DROPPED)]
+                                 (do (of! l at (+ i 1)) (of! l pause (if passed 0.0 (of l pause-seconds)))
+                                     (of! l ending NO) (of! l due true)
+                                     (tell! l OVER i (if passed 1 0))))
+                (of l due) (do (of! l due false) (tell! l STATE i (if (open? l) (let [p (item l i)] @(Item.seen &p)) 0)))
+                ())
+          (of l events))))
+
+  ; --- every peer: what the host said ----------------------------------------
+
+  (sig receive! (Fn [(Ref Lesson) Int Int] Unit))
+  (defn receive! [l at have] (do (of! l at (Int.max 0 (Int.min at (Items.length (of l items))))) (of! l have have)))
+
+  ; --- questions -------------------------------------------------------------
+
+  ; Is there a point on?
+  (sig open? (Fn [(Ref Lesson)] Bool))
+  (defn open? [l] (there? l (of l at)))
+  (sig at-now (Fn [(Ref Lesson)] Int))
+  (defn at-now [l] (of l at))
+  ; How often its event happened, as far as the peers were told. It can be more than
+  ; the point asks.
+  (sig have-now (Fn [(Ref Lesson)] Int))
+  (defn have-now [l] (Int.max (of l have) 0)))

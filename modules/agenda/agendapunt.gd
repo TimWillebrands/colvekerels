@@ -44,3 +44,8 @@ extends Resource
 @export var dropped_by := ""
 @export var dropped_with: Dictionary = {}
 @export_range(1, 200) var dropped_count := 1
+
+## For the core, which knows no text: an event is what makes it done.
+var by_event: bool:
+	get:
+		return event != ""

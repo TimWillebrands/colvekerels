@@ -1,0 +1,141 @@
+; tools/bouw_slarp.sh runs these before every build. They play the part of the
+; shell: they do the events one by one and tell every STATE to `receive!`.
+(include "../basis.slarp")
+(include "agenda.slarp")
+
+(use Basis)
+
+(defmacro raw [row] `(Array.unsafe-raw &%row))
+; Runs the body with l, a new lesson of five points, and a pause of 1 second:
+;   0  an event, 2 times, that also counts ahead; pays 10; 2 of another drop it
+;   1  an event, 2 times, only when it is its turn; pays 5
+;   2  somebody at a place, with 6 metres a second
+;   3  a node of the web
+;   4  somebody at a place; dropped by 1
+(defmacro in-lesson [l body]
+  `(let [p (Agenda.create) lesson (Pointer.get p 0) %l &lesson]
+     (let [answer (do (points! %l 5) (Agenda.begin! %l) (acts %l) %body)]
+       (do (Pointer.set! p 0 lesson) (Agenda.destroy p) answer))))
+
+; The first n points, in the order of `Point`.
+(sig points! (Fn [(Ref Agenda.Lesson) Int] Bool))
+(defn points! [l n]
+  (let [rows [1.0 2.0 1.0 0.0 0.0 10.0 2.0
+              1.0 2.0 0.0 0.0 0.0 5.0 1.0
+              0.0 1.0 1.0 0.0 6.0 0.0 1.0
+              0.0 1.0 1.0 1.0 9.0 0.0 1.0
+              0.0 1.0 1.0 0.0 0.0 0.0 1.0]]
+    (Agenda.set-points! l (raw rows) (* 7 n) 1.0)))
+
+; --- the shell ---------------------------------------------------------------
+
+; Does what the core says. Gives a digit for each event, the first one in front: 1
+; PAY, 2 OVER and done, 3 OVER and passed, 4 STATE.
+(sig acts (Fn [(Ref Agenda.Lesson)] Int))
+(defn acts [l]
+  (let [told 0 more true]
+    (do (while more
+          (let [e (Agenda.next! l)]
+            (if (= (Numbers.length e) 0)
+              (set! more false)
+              (let [what (cast Int (Numbers.at e 0)) a (cast Int (Numbers.at e 1)) b (cast Int (Numbers.at e 2))]
+                (do (when (= what Agenda.STATE) (Agenda.receive! l a b))
+                    (set! told (+ (* 10 told) (cond (= what Agenda.PAY) 1 (= what Agenda.STATE) 4 (= b 0) 2 3))))))))
+        told)))
+(sig tick (Fn [(Ref Agenda.Lesson) Float64] Int))
+(defn tick [l found] (do (Agenda.step! l 0.5 found) (acts l)))
+(sig on? (Fn [(Ref Agenda.Lesson) Int Int] Bool))
+(defn on? [l at have] (and (= (Agenda.at-now l) at) (= (Agenda.have-now l) have)))
+; Point i is on, and nothing has happened for it.
+(sig go! (Fn [(Ref Agenda.Lesson) Int] Unit))
+(defn go! [l i] (while (< (Agenda.at-now l) i) (do (Agenda.skip! l (Agenda.at-now l)) (acts l) ())))
+
+; --- counting ------------------------------------------------------------------
+
+(defn test-a-point-counts-pays-and-makes-room []
+  (in-lesson l
+    (do (Agenda.happened! l 0)
+        (all (= (tick l -1.0) 4) (on? l 0 1) (= (tick l -1.0) 0)
+             (do (Agenda.happened! l 0) (= (tick l -1.0) 124)) (on? l 1 0)))))
+
+(defn test-after-a-point-that-was-done-there-is-a-pause []
+  (in-lesson l
+    (do (Agenda.happened! l 0) (Agenda.happened! l 0) (tick l -1.0)
+        (Agenda.happened! l 1) (Agenda.happened! l 1)              ; these count, but are judged after it
+        (all (= (tick l -1.0) 0) (= (tick l -1.0) 0) (= (tick l -1.0) 124) (on? l 2 0)))))
+
+(defn test-only-a-point-that-is-ahead-counts-before-its-turn []
+  (in-lesson l
+    (do (Agenda.happened! l 1) (Agenda.happened! l 1) (go! l 1)
+        (all (on? l 1 0) (= (tick l -1.0) 0)
+             (do (Agenda.begin! l) (Agenda.happened! l 0) (= (acts l) 4)) (on? l 0 1)))))
+
+; While point 0 pays it is still on, so this does not count for point 1.
+(defn test-a-point-pays-while-it-is-on []
+  (in-lesson l
+    (do (Agenda.happened! l 0) (Agenda.happened! l 0) (Agenda.step! l 0.5 -1.0)
+        (all (= (Numbers.at (Agenda.next! l) 1) 10.0) (= (Agenda.at-now l) 0)
+             (do (Agenda.happened! l 1) (= (acts l) 24)) (on? l 1 0)))))
+
+; What the end of a point brings about counts for the next, and is told with it.
+(defn test-the-end-of-a-point-counts-for-the-next []
+  (in-lesson l
+    (do (Agenda.skip! l 0) (Agenda.next! l) (Agenda.happened! l 1) (and (= (acts l) 4) (on? l 1 1)))))
+
+; --- dropped, a place, growth ----------------------------------------------------
+
+(defn test-a-dropped-point-pays-nothing-and-has-no-pause []
+  (in-lesson l
+    (do (Agenda.dropping! l 0) (Agenda.happened! l 1)
+        (all (= (tick l -1.0) 0) (do (Agenda.dropping! l 0) (= (tick l -1.0) 34)) (on? l 1 0)
+             (do (Agenda.happened! l 1) (= (tick l -1.0) 4))))))
+
+(defn test-done-goes-before-dropped []
+  (in-lesson l
+    (do (Agenda.dropping! l 0) (Agenda.dropping! l 0) (Agenda.happened! l 0) (Agenda.happened! l 0) (= (tick l -1.0) 124))))
+
+(defn test-a-point-is-dropped-by-what-happened-before-its-turn []
+  (in-lesson l (do (Agenda.dropping! l 4) (go! l 4) (= (tick l -1.0) 34))))
+
+(defn test-a-place-asks-for-enough-speed []
+  (in-lesson l
+    (do (go! l 2)
+        (all (= (Agenda.looks-for l) Agenda.PLACE) (= (tick l -1.0) 0) (= (tick l 5.9) 0) (= (tick l 6.0) 24)
+             (= (Agenda.looks-for l) Agenda.NOTHING)))))                  ; in the pause
+
+(defn test-a-place-without-a-speed-is-enough []
+  (in-lesson l (do (go! l 4) (and (= (tick l -1.0) 0) (= (tick l 0.0) 24)))))
+
+(defn test-growth-asks-for-no-speed []
+  (in-lesson l
+    (do (go! l 3) (all (= (Agenda.looks-for l) Agenda.GROWTH) (= (tick l -1.0) 0) (= (tick l 0.0) 24)))))
+
+; --- the players, and the end ------------------------------------------------------
+
+(defn test-two-that-press-at-once-skip-one-point []
+  (in-lesson l
+    (do (Agenda.skip! l 0)
+        (all (= (acts l) 34) (do (Agenda.skip! l 0) (= (acts l) 0)) (do (Agenda.close! l 0) (= (acts l) 0)) (on? l 1 0)))))
+
+(defn test-a-closed-agenda-stays-closed-until-it-begins []
+  (in-lesson l
+    (do (Agenda.happened! l 0) (Agenda.close! l 0)
+        (all (= (acts l) 4) (not (Agenda.open? l)) (on? l 5 0) (= (Agenda.looks-for l) Agenda.NOTHING)
+             (do (Agenda.skip! l 5) (Agenda.happened! l 5) (= (tick l 9.0) 0))
+             (do (Agenda.begin! l) (= (acts l) 4)) (Agenda.open? l) (on? l 0 0)))))
+
+(defn test-the-last-point-closes-the-agenda []
+  (in-lesson l (do (go! l 4) (all (= (tick l 0.0) 24) (not (Agenda.open? l)) (on? l 5 0)))))
+
+; --- the door -----------------------------------------------------------------------
+
+(defn test-new-numbers-keep-what-was-counted []
+  (in-lesson l
+    (do (Agenda.happened! l 0)
+        (let [odd [1.0 2.0]]
+          (all (not (Agenda.set-points! l (raw odd) 2 1.0)) (points! l 5) (= (tick l -1.0) 4) (on? l 0 1))))))
+
+(defn test-a-client-stands-where-the-host-says []
+  (in-lesson l
+    (do (Agenda.receive! l 3 1)
+        (all (on? l 3 1) (do (Agenda.receive! l 9 0) (not (Agenda.open? l))) (do (Agenda.receive! l -1 0) (on? l 0 0))))))
