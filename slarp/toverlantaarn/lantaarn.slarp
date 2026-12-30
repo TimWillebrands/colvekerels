@@ -8,7 +8,7 @@
 
 (defmodule Lantaarn
   (use Basis)
-  (private real pictures! aim! halton pictures-out! drop-all! program-of pass! over! blank programs program-count draw! passes!)
+  (private real pictures! aim! halton pictures-out! drop-all! program-of pass! pass-counted! over! blank programs program-count draw! passes!)
 
   ; `frame` is the address of the frame's block as it is being filled in: `draw!` copies
   ; it for the card. What is remembered from one frame to the next is remembered there.
@@ -27,7 +27,9 @@
   (def CELLS-WIDE 48)
   (def CELLS-HIGH 16)
   (def SONDE 16)                        ; pixels from one probe to the next
+  (def EXTRA 64)                        ; where the cache's head counts the extra probes, for their rays and for folding them
   (def SKY 256)
+  (def EXACT 32)                        ; added to `look`: see glas/ijk.comp
   (def MIST-WIDE 160) (def MIST-HIGH 90) (def MIST-DEEP 96)
 
   (defn blank [size] (let [p (buffer Byte size)] (do (Vk.memset p 0i32 size) (Pointer.address p))))
@@ -76,10 +78,11 @@
           (once-more! l own memory memory_before w h 1 half)
           (put-picture! l own shade_a w h 1 half Gpu.DRAWN)
           (put-picture! l own shade_b w h 1 half Gpu.DRAWN)
-          (put-picture! l own probes (* pw 8) (* ph 8) 1 half Gpu.DRAWN)
-          (put-picture! l own probes_swept (* pw 8) (* ph 8) 1 half Gpu.DRAWN)
-          (put-picture! l own probe_spots pw ph 1 Vk.FORMAT_R32G32B32A32_SFLOAT Gpu.DRAWN)
-          (put-picture! l own probe_light (* pw 4) ph 1 half Gpu.DRAWN)
+          ; the probes, and as much room again for the extra ones: see glas/sonde.glsl
+          (put-picture! l own probes (* pw 8) (* ph 16) 1 half Gpu.DRAWN)
+          (put-picture! l own probe_spots pw (* ph 2) 1 Vk.FORMAT_R32G32B32A32_SFLOAT Gpu.DRAWN)
+          (put-picture! l own probe_light (* pw 4) (* ph 2) 1 half Gpu.DRAWN)
+          (put-picture! l own probe_more pw ph 1 Vk.FORMAT_R32_SFLOAT Gpu.DRAWN)
           (once-more! l own bounce bounce_before w h 1 half)
           (put-picture! l own mirror_now w h 1 half Gpu.DRAWN)
           (once-more! l own mirror mirror_before w h 1 half)
@@ -182,6 +185,10 @@
   (sig pass! (Fn [Int (Ptr Byte) (Ref Gpu.Told) Int Int Int] Unit))
   (defn pass! [c name told x y z]
     (do (Gpu.run! c (program-of name) told x y z) (Gpu.barrier! c) (Gpu.mark! c name)))
+  ; As many groups as the card wrote down at this place in a buffer.
+  (sig pass-counted! (Fn [Int (Ptr Byte) (Ref Gpu.Told) (Ref Gpu.Buffer) Int] Unit))
+  (defn pass-counted! [c name told counts at]
+    (do (Gpu.run-counted! c (program-of name) told counts at) (Gpu.barrier! c) (Gpu.mark! c name)))
   ; Over a picture of w by h, in groups of 8 by 8.
   (sig over! (Fn [Int (Ptr Byte) (Ref Gpu.Told) Int Int] Unit))
   (defn over! [c name told w h] (pass! c name told (/ (+ w 7) 8) (/ (+ h 7) 8) 1))
@@ -236,10 +243,12 @@
                 (let [at (Gpu.take! Blokken.Frame.size)]
                   (do (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring at)) (Pointer.at Byte f) Blokken.Frame.size)
                       (Gpu.no-marks! c (Toneel.Stage.blown s))
-                      ; the cache of light: none to do yet, by one row of groups
+                      ; the cache of light and the extra probes: none to do yet, by one row of groups
                       (let [none (Gpu.take! 16)]
                         (do (for [i 0 4] (Pointer.set! (Pointer.at UInt32 (+ Gpu.ring none)) i (if (or (= i 1) (= i 2)) 1u32 0u32)))
-                            (Gpu.copy! c none (Lantern.cache l) 0 16)))
+                            (Gpu.copy! c none (Lantern.cache l) 0 16)
+                            (Gpu.copy! c none (Lantern.cache l) EXTRA 16)
+                            (Gpu.copy! c none (Lantern.cache l) (+ EXTRA 16) 16)))
                       (Gpu.barrier! c)
                       (let [told (Gpu.Told.init (+ Gpu.ring-address at) 0 0 0 0 0 0 0)]
                         (pass! c "wind" &told (/ (+ @(Toneel.Rows.count (Toneel.Stage.marks s)) 63) 64) 1 1))
@@ -257,23 +266,26 @@
   (sig passes! (Fn [(Ref Lantern) Int Int] Unit))
   (defn passes! [l c at]
     (let [w @(Lantern.wide l) h @(Lantern.high l) wide @(Lantern.wide-out l) high @(Lantern.high-out l)
-          told (Gpu.Told.init at 0 0 0 0 0 0 0) with (fn [a b step] (Gpu.Told.init at a b step 0 0 0 0))
+          told (Gpu.Told.init at 0 0 0 0 0 0 0) more (Gpu.Told.init at 1 0 0 0 0 0 0) with (fn [a b step] (Gpu.Told.init at a b step 0 0 0 0))
           pw (/ (+ w (- SONDE 1)) SONDE) ph (/ (+ h (- SONDE 1)) SONDE)]
       (do ; what is there
           (over! c "zicht" &told w h)
           (over! c "hemel" &told SKY SKY)
           (pass! c "lampen" &told (/ (* CELLS-WIDE (* CELLS-HIGH CELLS-WIDE)) 64) 1 1)
           (pass! c "ruimen" &told (/ CACHE 64) 1 1)
-          (Gpu.run-counted! c (program-of "kaats") &told (Lantern.cache l) 0) (Gpu.barrier! c) (Gpu.mark! c "kaats")
+          (pass-counted! c "kaats" &told (Lantern.cache l) 0)
           ; straight light and its shadows
           (over! c "licht" &told w h)
           (over! c "tijd" &told w h)
           (let [a (with (named l shade) (named l shade_a) 1) b (with (named l shade_a) (named l shade_b) 2) d (with (named l shade_b) (named l shade) 4)]
             (do (over! c "zeef" &a w h) (over! c "zeef" &b w h) (over! c "zeef" &d w h)))
           ; light that comes round
+          (over! c "sonde_bij" &told pw ph)
           (pass! c "sonde" &told pw ph 1)
+          (pass-counted! c "sonde" &more (Lantern.cache l) EXTRA)
           (over! c "sonde_zeef" &told pw ph)
-          (over! c "zacht" &told w h)
+          (pass-counted! c "sonde_zeef" &more (Lantern.cache l) (+ EXTRA 16))
+          (over! c (if (>= (named l look) EXACT) "ijk" "zacht") &told w h)
           (over! c "spiegel" &told w h)
           (over! c "spiegel_tijd" &told w h)
           ; mist, and all of it together

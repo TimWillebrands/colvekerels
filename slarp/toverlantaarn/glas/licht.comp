@@ -6,8 +6,6 @@
 #include "licht.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 
-// How far something may be and still darken a corner, in metres.
-const float HOLLOW = 0.7;
 // Leaves hang loose: light from behind has this many metres of them for nothing.
 const float LOOSE = 0.6;
 // Metres of leaves that leave a third of the sun.
@@ -120,17 +118,7 @@ void main() {
 			sun = sun_through_leaves(off(s.place, -s.flat_normal), uint(FETCH(glow, at).a + 0.5), disc);
 		}
 	}
-	// How open it is here: under eaves and between cobbles less of the round light comes.
-	float open = 1.0;
-	{
-		rayQueryEXT q;
-		rayQueryInitializeEXT(q, world, gl_RayFlagsOpaqueEXT, SOLID | HOUSING, from, 0.0, in_cosine(s.flat_normal, even_dice(uvec2(at), 4u)), HOLLOW);
-		rayQueryProceedEXT(q);
-		if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
-			open = sqrt(rayQueryGetIntersectionTEXT(q, true) / HOLLOW);
-		}
-	}
 	STORE(fire_diffuse, at, vec4(diffuse, 0.0));
-	STORE(fire_glint, at, vec4(shine, open));
+	STORE(fire_glint, at, vec4(shine, 0.0));
 	STORE(shade_now, at, vec4(ratio, sun));
 }

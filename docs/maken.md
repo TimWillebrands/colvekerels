@@ -1384,11 +1384,16 @@ lights that may throw a shadow: every lamp does. The passes are in
 1. `zicht` finds what the eye sees; `licht` puts the lamps and the moon on it, with two
    shadow rays a pixel; `tijd` and `zeef` smooth the shadows and leave the light alone,
    so fire flickers at once.
-2. Light that comes round: `sonde` lays a probe on every 16 pixels and sends rays out of
-   it. What they meet is looked up in a cache of lit patches of the world (`kaats`),
-   which is lit from itself again, so light bounces on without end. A patch is lit where
-   it was last asked for, so one that lies half under a bank gets the light of the half
-   in view.
+2. Light that comes round: `sonde_bij` lays a probe on every 16 pixels, and up to 8 more in a
+   tile where those lie on other surfaces than what is seen between them: leaves, a railing,
+   the frame of a painting. `sonde` sends 64 rays out of each. What they meet is looked up in
+   a cache of lit patches of the world (`kaats`), which is lit from itself again, so light
+   bounces on without end. A patch is lit where it was last asked for, so one that lies half
+   under a bank gets the light of the half in view. `sonde_zeef` sums each probe up in a few
+   numbers and `zacht` gives every pixel its share of them. That also sends one short ray, for
+   what is too close to be known by a probe: the kerb, the foot of a pin. What the ray finds
+   takes the place of what the probe thought to come from there; `contact_shade` of the hour
+   says how much of that counts.
 3. `spiegel` traces what wet stone and water mirror.
 4. `mist` fills a grid of boxes in front of the eye with the mist of the hour and of the
    bog, and with the sand that blows off the dunes, lit by the sun or the moon, the lamps
@@ -1449,6 +1454,32 @@ change to a shader visible in seconds. `tests/lantaarn_meet_module.gd` prints wh
 picture costs, pass by pass. On a Mac the card only times passes that it does one after the
 other, so the first call of `spent` slows it a little; `kijk` with `parts` 0 gives the whole
 without that.
+
+**Is the light right?** `glas/ijk.comp` works out the light that comes round without probes
+or cache: 16 paths a pixel, each of up to 12 bounces, for as many frames as you ask. That is
+far too slow for the game, but it is what `zacht` should come close to. `kijk` with `exact` draws it and
+prints how far off the lantern is, so a change can be judged by a number:
+
+```sh
+kijk PACK LEVEL out.ppm 0 64 1600 900 8 1600 900 1 96      # draw the right light too, 96 frames of it
+kijk PACK LEVEL out.ppm 0 64 1600 900 8 1600 900 1 -1      # measure against what is there already
+kijk PACK LEVEL out.ppm 0 64 1600 900 8 1600 900 1 -1 40   # the same, with the eye moving 40 mm a frame
+```
+
+Look 8 is that light alone; 0 is the finished picture. The numbers are the same every time you
+run it, the times are not: compare those in turns, the old one and the new one, a few times
+over. The root of the mean square over eight shots of four levels, in steps of 1/255:
+
+| | One frame | One frame, eye moving | Average of 16 frames |
+| --- | --- | --- | --- |
+| One probe a tile, contact shade as a grey factor | 8.0 | 7.5 | 6.2 |
+| As it is now | 4.4 | 4.6 | 4.4 |
+
+Most of what is left is at the edges of leaves and grass, and where a flame stands close to a
+wall. Three things made the difference, in this order: a pixel at an edge looks for its past
+among its neighbours before it begins anew; more probes where one does not do; and a probe
+keeps the sum for its own normal beside its four numbers a colour, which made sand under a
+blue sky too red.
 
 A window that is covered is not drawn on a Mac, and then the lantern rests too. The modules
 that take pictures draw by hand (`RenderingServer.force_draw`), so they work all the same.

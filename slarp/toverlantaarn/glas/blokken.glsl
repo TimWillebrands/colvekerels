@@ -375,7 +375,7 @@ struct Frame {
 	uint shade_a;
 	uint shade_b;
 	uint probes;
-	uint probes_swept;
+	uint probe_more;
 	uint probe_spots;
 	uint probe_light;
 	uint bounce;

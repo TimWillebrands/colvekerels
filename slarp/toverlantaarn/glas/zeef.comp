@@ -16,10 +16,11 @@ void main() {
 		return;
 	}
 	vec3 normal = from_octa(FETCH(normals, at).zw);
+	// How bright the shadows were on average, the same of its square, and over how many frames.
 	vec4 memory = FETCH(memory, at);
 	// Where little is known yet, a wide smear is better than noise.
-	float spread = memory.w < 4.0 ? 1.0 : sqrt(max(memory.z - memory.y * memory.y, 0.0));
-	if (memory.w >= 8.0 && spread < 0.01) {
+	float spread = memory.z < 4.0 ? 1.0 : sqrt(max(memory.y - memory.x * memory.x, 0.0));
+	if (memory.z >= 8.0 && spread < 0.01) {
 		// It has been still for a while: there is no noise to take out.
 		imageStore(drawn[told.b], at, here);
 		return;

@@ -5,8 +5,30 @@
 #include "sonde.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 
-// What falls on a surface with normal n, as an average over what it sees.
-float falls(vec4 c, vec3 n) { return max(0.282095 * c.x + 0.325735 * dot(c.yzw, n), 0.0); }
+// How far something may be and still be too close for the probes to know, in metres.
+const float NEAR = 0.7;
+
+// What the probes say: four numbers for each colour, from which follows what falls on a
+// surface with normal n, as an average over what it sees. And which of them says most.
+struct Round { vec4 red, green, blue; ivec2 best; float most; };
+vec3 falls(Round r, vec3 n) { vec4 c = vec4(0.282095, 0.325735 * n); return max(vec3(dot(r.red, c), dot(r.green, c), dot(r.blue, c)), 0.0); }
+
+// Adds what a probe says about a surface, when it lies on it.
+void ask(ivec2 probe, float share, Surface s, inout Round round_, inout float weight) {
+	float w = share * fits(FETCH(probe_spots, probe), s.place, s.flat_normal, s.far);
+	if (w > 0.0001) {
+		ivec2 row = probe * ivec2(4, 1);
+		vec3 right = FETCH(probe_light, row + ivec2(3, 0)).rgb * w;
+		round_.red += FETCH(probe_light, row) * right.r;
+		round_.green += FETCH(probe_light, row + ivec2(1, 0)) * right.g;
+		round_.blue += FETCH(probe_light, row + ivec2(2, 0)) * right.b;
+		weight += w;
+		if (w > round_.most) {
+			round_.most = w;
+			round_.best = probe;
+		}
+	}
+}
 
 void main() {
 	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
@@ -18,54 +40,67 @@ void main() {
 		STORE(bounce, at, vec4(0.0));
 		return;
 	}
-	ivec2 probes = textureSize(pictures[F.probe_spots], 0);
+	ivec2 probes = ordinary_probes();
 	// A little of chance in where a pixel looks hides the squares of the tiles.
-	vec2 p = (vec2(at) + 0.5 + (even_dice(uvec2(at), 5u) - 0.5) * float(TILE) * 0.8 - vec2(probe_pixel(ivec2(0))) - 0.5) / float(TILE);
+	vec2 looks = vec2(at) + 0.5 + (even_dice(uvec2(at), 5u) - 0.5) * float(TILE) * 0.8;
+	vec2 p = (looks - vec2(probe_pixel(ivec2(0))) - 0.5) / float(TILE);
 	ivec2 low = ivec2(floor(p));
-	vec2 f = fract(p);
-	float slack = 1.0 / (0.008 * s.far + 0.03);
-	vec3 light = vec3(0.0);
+	Round round_ = Round(vec4(0.0), vec4(0.0), vec4(0.0), ivec2(0), 0.0);
 	float weight = 0.0;
 	for (int i = 0; i < 4; i++) {
-		ivec2 o = ivec2(i & 1, i >> 1);
-		ivec2 probe = clamp(low + o, ivec2(0), probes - 1);
-		vec4 spot = FETCH(probe_spots, probe);
-		if (spot.w == 0.0) {
-			continue;
-		}
-		float w = ((o.x == 1 ? f.x : 1.0 - f.x) + 0.01) * ((o.y == 1 ? f.y : 1.0 - f.y) + 0.01);
-		w *= exp(-abs(dot(spot.xyz - s.place, s.flat_normal)) * slack);
-		w *= pow(max(dot(from_octa(floatBitsToUint(spot.w)), s.flat_normal), 0.0), 8.0) + 0.0001;
-		ivec2 row = probe * ivec2(4, 1);
-		vec3 n = s.normal;
-		light += vec3(falls(FETCH(probe_light, row), n), falls(FETCH(probe_light, row + ivec2(1, 0)), n), falls(FETCH(probe_light, row + ivec2(2, 0)), n)) * w;
-		weight += w;
+		ivec2 corner = ivec2(i & 1, i >> 1), probe = clamp(low + corner, ivec2(0), probes - 1);
+		ask(probe, share_of(corner, fract(p)), s, round_, weight);
+	}
+	// The extra ones of the tile.
+	int more = int(FETCH(probe_more, at / TILE).x);
+	for (int i = 0; i < (more & 15); i++) {
+		ivec2 probe = extra_probe((more >> 4) + i);
+		vec2 seen = on_screen(FETCH(probe_spots, probe).xyz) * vec2(F.size);
+		ask(probe, share_of_extra(vec2(at) + 0.5 - seen), s, round_, weight);
 	}
 	throw_dice(uvec2(at), 3u);
-	// No probe lies on this surface: a railing, a blade of grass. Its patch knows, roughly.
-	float trust = smoothstep(0.0, 0.03, weight);
-	light = weight > 0.0 ? light / weight : vec3(0.0);
+	float trust = smoothstep(0.0, 0.05, weight), far;
+	vec3 from = off(s.place, s.flat_normal), light = vec3(0.0);
+	if (trust > 0.0) {
+		round_.red /= weight;
+		round_.green /= weight;
+		round_.blue /= weight;
+		light = falls(round_, s.normal);
+		// Between two probes there may be things that neither knows: a kerb, a foot, the wall
+		// that this lies against. One short ray finds them, and what they send here takes the
+		// place of what the probe thought to come from there, unless that saw something near too.
+		// A flame is so bright that one ray in a hundred that meets it would show as a spark, and
+		// the probes know flames; so nothing counts for much more than all of the light here.
+		vec3 dir = in_cosine(s.flat_normal, even_dice(uvec2(at), 4u));
+		Hit h;
+		if (meets(from, dir, 0.0, NEAR, SOLID | HOUSING, h)) {
+			vec4 thought = FETCH(probes, round_.best * RAYS + probe_texel(dir, kept_normal(FETCH(probe_spots, round_.best).w)));
+			if (thought.a > NEAR) {
+				vec3 sent = min(light_of(h, dir, 0.1), max(light, vec3(0.05)) * 3.0);
+				light += (sent - thought.rgb) * clamp(HOUR.contact_shade * 0.35, 0.0, 1.0);
+			}
+		}
+	}
+	// No probe lies on this surface. One ray to anywhere knows, roughly.
 	if (trust < 1.0) {
-		vec3 rough = vec3(0.0);
-		float far;
-		rough = light_along(off(s.place, s.flat_normal), in_cosine(s.normal, dice2()), 0.15, false, far);
-		light = mix(min(rough, vec3(4.0)), light, trust);
+		light = mix(min(light_along(from, in_cosine(s.normal, dice2()), 0.15, false, far), vec3(4.0)), light, trust);
 	}
 
 	vec2 uv = (vec2(at) + 0.5) / vec2(F.size);
 	vec2 back = uv + FETCH(motion, at).xy;
 	vec4 was = vec4(0.0);
 	float known = 0.0;
-	if (F.fresh == 0u && all(greaterThan(back, vec2(0.0))) && all(lessThan(back, vec2(1.0)))) {
+	bool in_view = F.fresh == 0u && all(greaterThan(back, vec2(0.0))) && all(lessThan(back, vec2(1.0)));
+	// How far this place was from the eye then.
+	float expected = dot(s.place - F.eye_before, F.ahead_before);
+	if (in_view) {
 		vec2 q = back * vec2(F.size) - 0.5;
 		ivec2 first = ivec2(floor(q));
 		vec2 g = fract(q);
-		float expected = dot(s.place - F.eye_before, F.ahead_before);
 		for (int i = 0; i < 4; i++) {
 			ivec2 o = ivec2(i & 1, i >> 1);
 			ivec2 there = first + o;
-			if (!inside(there) || abs(FETCH(far_before, there).x - expected) > 0.02 * expected + 0.03
-					|| dot(from_octa(FETCH(normals_before, there).zw), s.flat_normal) < 0.8) {
+			if (!same_before(there, expected, s.flat_normal)) {
 				continue;
 			}
 			float w = (o.x == 1 ? g.x : 1.0 - g.x) * (o.y == 1 ? g.y : 1.0 - g.y);
@@ -73,9 +108,23 @@ void main() {
 			known += w;
 		}
 	}
+	// At the edge of a thing the four around it may all lie on something else. One a bit further
+	// off, on the same surface, knows more than one ray.
+	if (in_view && known <= 0.05) {
+		was = vec4(0.0);
+		known = 0.0;
+		ivec2 middle = ivec2(floor(back * vec2(F.size)));
+		for (int i = 0; i < 9; i++) {
+			ivec2 there = middle + ivec2(i % 3 - 1, i / 3 - 1);
+			if (same_before(there, expected, s.flat_normal)) {
+				was += FETCH(bounce_before, there);
+				known += 1.0;
+			}
+		}
+	}
 	float count = known > 0.05 ? min(was.a / known + 1.0, 20.0) : 1.0;
 	if (count > 1.0) {
 		light = mix(was.rgb / known, light, 1.0 / count);
 	}
-	STORE(bounce, at, vec4(light, count));
+	STORE(bounce, at, vec4(max(light, vec3(0.0)), count));
 }

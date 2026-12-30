@@ -40,7 +40,8 @@ void main() {
 	ivec2 from = ivec2(uv * vec2(F.size));
 	Hour hour = HOUR;
 	vec3 c;
-	if (F.look == 0u) {
+	uint look = F.look & 31u;
+	if (look == 0u) {
 		c = FETCH(steady, at).rgb;
 		vec2 small = uv * vec2(max(ivec2(F.size_out) >> 1, ivec2(1)));
 		vec3 glow = textureLod(sampler2D(pictures[F.glow_small], samplers[SMOOTH]), small / vec2(textureSize(pictures[F.glow_small], 0)), 0.0).rgb;
@@ -59,7 +60,7 @@ void main() {
 	} else {
 		// For whoever works on the lantern: one part of the light by itself.
 		Surface s = surface_at(from);
-		switch (F.look) {
+		switch (look) {
 			case 1u: c = s.albedo * (0.5 + 0.5 * dot(s.normal, normalize(vec3(0.4, 0.8, 0.3)))) + s.glow; break;
 			case 2u: c = s.normal * 0.5 + 0.5; break;
 			case 3u: c = vec3(s.rough); break;
@@ -69,7 +70,7 @@ void main() {
 			case 7u: c = FETCH(shade, from).aaa; break;
 			case 8u: c = FETCH(bounce, from).rgb * hour.bounce; break;
 			case 9u: c = FETCH(mirror, from).rgb; break;
-			case 10u: c = FETCH(memory, from).xxx; break;
+			case 10u: c = vec3(FETCH(memory, from).z / 24.0); break;
 			case 11u: c = FETCH(probes, from * ivec2(F.size) / ivec2(F.size)).rgb; break;
 			case 12u: c = abs(FETCH(motion, from).xyy) * 40.0; break;
 			case 13u: c = FETCH(whole, from).rgb; break;

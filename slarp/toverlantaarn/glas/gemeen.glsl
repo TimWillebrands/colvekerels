@@ -28,6 +28,9 @@ const int NEAREST = 0, SMOOTH = 1, SMOOTH_AROUND = 2, NEAREST_AROUND = 3;
 #define SAMPLE(name, uv) textureLod(sampler2D(pictures[F.name], samplers[SMOOTH]), uv, 0.0)
 #define STORE(name, at, value) imageStore(drawn[F.name], ivec2(at), value)
 
+// Added to `look`: the round light comes from ijk.comp, which is slow and right.
+const uint EXACT = 32u;
+
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
 const float FAR = 1000.0;
@@ -159,6 +162,11 @@ Surface surface_at(ivec2 at) {
 	return s;
 }
 bool inside(ivec2 at) { return all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, ivec2(F.size))); }
+// Whether a pixel of the frame before showed the same surface. `expected` is how far off that was then.
+bool same_before(ivec2 there, float expected, vec3 flat_normal) {
+	return inside(there) && abs(FETCH(far_before, there).x - expected) <= 0.02 * expected + 0.03
+			&& dot(from_octa(FETCH(normals_before, there).zw), flat_normal) >= 0.8;
+}
 
 // --- shine -------------------------------------------------------------------
 

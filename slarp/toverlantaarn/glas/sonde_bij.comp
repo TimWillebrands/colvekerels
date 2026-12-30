@@ -1,0 +1,72 @@
+#version 460
+// Lays the probes: one in every tile, and more where that one and its neighbours lie on
+// other surfaces than what is seen between them, such as a railing, leaves or the frame of
+// a painting. An invocation is a tile. It looks at 4 places in it and then at 12 between
+// those, and lays a probe wherever none so far fits.
+#include "gemeen.glsl"
+#include "sonde.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+vec4 spot_at(ivec2 at) {
+	float far = FETCH(far, at).x;
+	return far == 0.0 ? vec4(0.0) : vec4(F.eye + way((vec2(at) + 0.5 + F.jitter) / vec2(F.size)) * far, normal_kept(from_octa(FETCH(normals, at).zw)));
+}
+
+void main() {
+	ivec2 tile = ivec2(gl_GlobalInvocationID.xy), tiles = ordinary_probes();
+	if (any(greaterThanEqual(tile, tiles))) {
+		return;
+	}
+	vec4 around_[9];
+	for (int i = 0; i < 9; i++) {
+		around_[i] = spot_at(probe_pixel(clamp(tile + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), tiles - 1)));
+	}
+	STORE(probe_spots, tile, around_[4]);
+
+	vec4 extra[MORE];
+	ivec2 pixel[MORE];
+	int n = 0;
+	const int STEP = TILE / 4;
+	ivec2 chance = ivec2(fract(vec2(0.5) + float(F.number & 255u) * vec2(0.7548776662, 0.5698402909)) * float(STEP));
+	for (int i = 0; i < 16 && n < MORE; i++) {
+		// The 4 places first: 0 2 8 10 of the 16, and then the others.
+		int k = i < 4 ? (i & 1) * 2 + (i >> 1) * 8 : i - 4 < 4 ? (i - 4) * 2 + 1 : i - 4 < 8 ? 4 + (i - 8) : 8 + (i - 12);
+		ivec2 at = tile * TILE + ivec2(k & 3, k >> 2) * STEP + chance;
+		if (!inside(at)) {
+			continue;
+		}
+		vec4 here = spot_at(at);
+		if (here.w == 0.0) {
+			continue;
+		}
+		vec3 normal = kept_normal(here.w);
+		float far = FETCH(far, at).x;
+		vec2 p = vec2(at - probe_pixel(ivec2(0))) / float(TILE);
+		ivec2 low = ivec2(floor(p));
+		float weight = 0.0;
+		for (int c = 0; c < 4; c++) {
+			ivec2 corner = ivec2(c & 1, c >> 1), from = clamp(low + corner - tile, ivec2(-1), ivec2(1)) + 1;
+			weight += share_of(corner, fract(p)) * fits(around_[from.x + 3 * from.y], here.xyz, normal, far);
+		}
+		for (int e = 0; e < n; e++) {
+			weight += share_of_extra(vec2(at - pixel[e])) * fits(extra[e], here.xyz, normal, far);
+		}
+		if (weight < ENOUGH) {
+			extra[n] = here;
+			pixel[n] = at;
+			n++;
+		}
+	}
+	int first = 0;
+	if (n > 0) {
+		Extras extras = EXTRAS;
+		first = int(atomicAdd(extras.count, uint(n)));
+		n = clamp(room_for_more() - first, 0, n);
+		atomicMax(extras.x, uint(first + n));
+		atomicMax(extras.groups, uint(first + n + 63) / 64u);
+		for (int e = 0; e < n; e++) {
+			STORE(probe_spots, extra_probe(first + e), extra[e]);
+		}
+	}
+	STORE(probe_more, tile, vec4(float(first * 16 + n)));
+}

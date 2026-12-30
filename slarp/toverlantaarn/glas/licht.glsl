@@ -104,7 +104,9 @@ layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Todo { uint 
 
 float patch_size(vec3 place) { return 0.22 * exp2(floor(max(log2(max(distance(place, F.eye), 0.1) / 7.0), 0.0))); }
 
-int patch_at(vec3 place, vec3 normal) {
+// The patch that a place lies in, or -1. When nobody asked for it before, `met` makes it: only
+// for a place that a ray met, for beside it there may be a wall, or nothing at all.
+int patch_at(vec3 place, vec3 normal, bool met) {
 	float size = patch_size(place);
 	vec3 a = abs(normal);
 	uint face = a.x > a.y && a.x > a.z ? 0u : (a.y > a.z ? 1u : 2u);
@@ -118,6 +120,9 @@ int patch_at(vec3 place, vec3 normal) {
 		uint slot = (h + i) & (F.cache_size - 1u);
 		uint there = keys.at[slot];
 		if (there == 0u) {
+			if (!met) {
+				return -1;
+			}
 			there = atomicCompSwap(keys.at[slot], 0u, key);
 			if (there == 0u) {
 				Patches(F.cache_spots).at[slot] = Patch(place, packSnorm2x16(octa(normal)));
@@ -129,7 +134,7 @@ int patch_at(vec3 place, vec3 normal) {
 			Keys(F.cache_used).at[slot] = F.number;
 			// Half of a patch may lie in the dark under a bank. So it moves now and then to where
 			// it is asked for, and comes to know the light of all of it that is in view.
-			if (dice() < 0.02) {
+			if (met && dice() < 0.02) {
 				Patches(F.cache_spots).at[slot] = Patch(place, packSnorm2x16(octa(normal)));
 			}
 			return int(slot);
@@ -141,7 +146,10 @@ int patch_at(vec3 place, vec3 normal) {
 vec3 patch_light(vec3 place, vec3 normal) {
 	mat3 plane = around(normal);
 	vec2 u = (dice2() - 0.5) * patch_size(place);
-	int slot = patch_at(place + plane[0] * u.x + plane[1] * u.y, normal);
+	int slot = patch_at(place + plane[0] * u.x + plane[1] * u.y, normal, false);
+	if (slot < 0) {
+		slot = patch_at(place, normal, true);
+	}
 	return slot < 0 ? vec3(0.0) : Lights(F.cache_light).at[slot].rgb;
 }
 
@@ -149,6 +157,12 @@ vec3 patch_light(vec3 place, vec3 normal) {
 // most have a lamp beside them that does the lighting.
 const float GLOW_SHARE = 0.4;
 
+// What the thing that a ray met sends back along it.
+vec3 light_of(Hit h, vec3 dir, float wide) {
+	Spot s = spot_of(h, dir, h.far * wide + 0.01);
+	Look o = look_of(s);
+	return o.albedo * patch_light(s.place, s.flat_normal) + min(o.glow * GLOW_SHARE, vec3(4.0));
+}
 // What comes back along a ray. `far` is where it met something. `wide` is how much of
 // the world the ray stands for, as an angle. Mist (`in_air`) takes the sky as the eye
 // sees it: an hour may make it stronger for what stands on the ground.
@@ -159,7 +173,5 @@ vec3 light_along(vec3 from, vec3 dir, float wide, bool in_air, out float far) {
 		return in_air ? sky_shine(dir) / max(Skys(F.sky).at[0].light_strength, 0.01) : sky_light(dir);
 	}
 	far = h.far;
-	Spot s = spot_of(h, dir, h.far * wide + 0.01);
-	Look o = look_of(s);
-	return o.albedo * patch_light(s.place, s.flat_normal) + min(o.glow * GLOW_SHARE, vec3(4.0));
+	return light_of(h, dir, wide);
 }
