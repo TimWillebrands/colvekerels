@@ -2,11 +2,11 @@
 ; are drawn out, with the sockets of the scenes in modules/bouwsels and a ground
 ; that is worked out here.
 (include "../basis.slarp")
-(include "maat.slarp")
+(include "maatwerk.slarp")
 (include "vraag.slarp")
 (include "passen.slarp")
 
-(use Basis Maat)
+(use Basis Maatwerk)
 
 (defn near? [a b] (< (abs (- a b)) 0.001))
 (sig at? (Fn [(Ref Vec) Float64 Float64 Float64] Bool))

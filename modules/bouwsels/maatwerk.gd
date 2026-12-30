@@ -1,6 +1,6 @@
 extends RefCounted
 ## Cuts the model of a stretched piece to measure (`rek`,
-## slarp/bouwsels/maat.slarp), as a carpenter would: no part is pulled long
+## slarp/bouwsels/maatwerk.slarp), as a carpenter would: no part is pulled long
 ## or squeezed, so the paint keeps its 64 texels to the metre
 ## (docs/design.md, rule 1) and a post stays as thick as it was. The model is
 ## still the one from Crocotile: this only saws it and moves its parts.
@@ -306,7 +306,7 @@ static func _stand(parts: Dictionary, length: float, along: float) -> void:
 ## Where a kept part goes: moved along the line to where it stands now and
 ## aside and up with the piece there, its shape kept but for the slope its
 ## top takes, and for lying along the cut there when the far end is cut off
-## askew (`side` and `skew`, maat.slarp warp). `per` is 1 / the piece's length along
+## askew (`side` and `skew`, maatwerk.slarp warp). `per` is 1 / the piece's length along
 ## the line now.
 static func _kept(part: Dictionary, p_a: Vector3, u: Vector3, d: Vector3, per: float, side: Vector3, skew: Vector3) -> Transform3D:
 	if part["left_off"]:

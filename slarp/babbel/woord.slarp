@@ -1,0 +1,355 @@
+; One word as syllables: where they lie, their vowel, the consonants around it
+; and how heavy they weigh. The rules are those of Dutch; other Latin words get
+; through them well enough for a voice without words.
+;
+; `begin!` a word, `add!` its characters, `split!` it. The answer is in `parts`.
+(include "../basis.slarp")
+(include "letters.slarp")
+
+(defmodule Woord
+  (use Basis Letters)
+  (private find? letter mark-of vowel-letter? vowel-at? is2 is3 group nuclei! onset-size edges!
+           class-of onset-of coda-of kind-of-vowel only? spelled! chant! quiet! tail? tail-weak? prefix? heavy lijk? weights!)
+
+  ; Vowels. Each has a column in the tables below.
+  (def AA 0) (def A 1) (def EE 2) (def E 3) (def OO 4) (def O 5) (def UU 6) (def U 7) (def IE 8) (def I 9) (def OE 10)
+  (def EU 11) (def SCHWA 12) (def IJ 13) (def UI 14) (def OU 15) (def AAI 16) (def OOI 17) (def OEI 18) (def EEUW 19)
+  (def IEUW 20) (def HUM 21)
+  (sig from-table (Fn [(Ptr Byte) Int] Float64))
+  (defn from-table [table v] (/ (cast Float64 (- (letter-in table v) 48)) 9.0))
+  ; How open the mouth is and how bright the vowel, at its start and at its end.
+  (defn open-of [v] (from-table "9745451413043667950410" v))
+  (defn front-of [v] (from-table "5387127598054752510894" v))
+  (defn to-open-of [v] (from-table "9745451413043111111110" v))
+  (defn to-front-of [v] (from-table "5387127598054970999004" v))
+  ; How long it lasts beside the others.
+  (defn length-of [v] (+ 0.55 (* 0.6 (from-table "7474746454573888998986" v))))
+
+  ; Consonants
+  (def NONE 0) (def HARD 1) (def SOFT 2) (def HISS 3) (def GUTTURAL 4) (def NASAL 5) (def LIQUID 6) (def BREATH 7)
+  ; Stress
+  (def DULL 0) (def PLAIN 1) (def STRESSED 2) (def SHOUTED 3)
+  ; What a syllable is: of a word, of a laugh, a sigh, or a murmur (Hmm, Brrr).
+  (def WORD 0) (def LAUGH 1) (def SIGH 2) (def MURMUR 3)
+
+  ; `at`: its first character. `extra`: letters that stretch it, as in Neeeee.
+  (deftype Part [at Int vowel Int onset Int coda Int consonants Int stress Int extra Int kind Int])
+  (list-of Parts Part)
+
+  ; A letter as it was written; `extra` is how often it was repeated beyond what
+  ; spelling allows, and those repeats are left out.
+  (deftype Letter [is Int at Int extra Int trema Bool acute Bool grave Bool spare Bool])
+  (list-of Spelling Letter)
+
+  (deftype Word [
+    letters (Ptr Spelling.List) capitals Int run Int
+    from (Ptr Ints.List) to (Ptr Ints.List) vowels (Ptr Ints.List)   ; its vowels: letters [from, to)
+    starts (Ptr Ints.List)                                            ; the first letter of each syllable
+    parts (Ptr Parts.List)
+    ; what kind of word it is, for the sentence it stands in
+    main Int small Bool asks Bool joins Bool])
+  (defmacro of [w f] `@(%(Symbol.concat 'Word. f) %w))
+  (defmacro of! [w f x] `(%(Symbol.concat 'Word.set- f '!) %w %x))
+
+  (defn make []
+    (Word.init (Spelling.make 64) 0 0 (Ints.make 32) (Ints.make 32) (Ints.make 32) (Ints.make 32) (Parts.make 32) 0 false false false))
+  (sig free (Fn [(Ref Word)] Unit))
+  (defn free [w]
+    (do (Spelling.free (of w letters)) (Ints.free (of w from)) (Ints.free (of w to)) (Ints.free (of w vowels))
+        (Ints.free (of w starts)) (Parts.free (of w parts))))
+
+  (sig begin! (Fn [(Ref Word)] Unit))
+  (defn begin! [w] (do (Spelling.clear! (of w letters)) (of! w capitals 0) (of! w run 0)))
+  (defn size [w] (Spelling.length (of w letters)))
+  (sig letter (Fn [(Ref Word) Int] Int))
+  (defn letter [w i] (if (any (< i 0) (>= i (size w))) 0 (let [l (Spelling.at (of w letters) i)] @(Letter.is &l))))
+
+  ; A character of the word: a Latin letter, an apostrophe, or the accent of the
+  ; letter before it. `at` is its place in the text.
+  (sig add! (Fn [(Ref Word) Int Int] Unit))
+  (defn add! [w code at]
+    (let [l (of w letters) n (size w) is (if (= code APOSTROPHE) code (base code))]
+      (cond (= is 0)
+              (when (> n 0)
+                (let [last (Spelling.at l (- n 1))]
+                  (do (when (trema? code) (Letter.set-trema! &last true))
+                      (when (acute? code) (Letter.set-acute! &last true))
+                      (when (grave? code) (Letter.set-grave! &last true))
+                      (Spelling.put! l (- n 1) last))))
+            (do (when (capital? code) (of! w capitals (+ (of w capitals) 1)))
+                (of! w run (if (all (= (letter w (- n 1)) is) (not (trema? code))) (+ (of w run) 1) 1))
+                (if (< (of w run) 3)
+                  (Spelling.push! l (Letter.init is at 0 (trema? code) (acute? code) (grave? code) false))
+                  ; aa, ee, oo and uu stay double, except as the end of ie, oe, au, ou and eu
+                  (let [before (letter w (- n 3))
+                        double (all (has "aeou" is) (not (all (= is 101) (has "io" before))) (not (all (= is 117) (has "aoe" before))))]
+                    (do (when (and (= (of w run) 3) (not double)) (Spelling.resize! l (- n 1)))
+                        (let [i (- (size w) 1) last (Spelling.at l i)]
+                          (do (Letter.set-extra! &last (+ 1 @(Letter.extra &last)))
+                              (when double (Letter.set-spare! &last true))
+                              (Spelling.put! l i last))))))))))
+
+  ; Is the word in a list like " de het een "? Gives the byte after it there, a
+  ; space or a digit, and 0 when it is not. Letters that only stretch it may miss.
+  (sig find? (Fn [(Ref Word) (Ptr Byte) Int Int] Int))
+  (defn find? [w list first end]
+    (let [p 1 found 0]
+      (do (while (and (= found 0) (/= (letter-in list p) 0))
+            (let [q p j first going true]
+              (do (while going
+                    (let [c (letter-in list q)
+                          same (and (< j end) (= c (letter w j)))
+                          spare (and (< j end) (let [l (Spelling.at (of w letters) j)] @(Letter.spare &l)))]
+                      (cond same (do (set! j (+ j 1)) (set! q (+ q 1)))
+                            spare (set! j (+ j 1))
+                            (do (set! going false)
+                                (when (all (= j end) (< c 58) (/= c APOSTROPHE)) (set! found c))))))
+                  (while (not (any (= (letter-in list q) 32) (= (letter-in list q) 0))) (set! q (+ q 1)))
+                  (set! p (if (= (letter-in list q) 0) q (+ q 1))))))
+          found)))
+  (defn listed? [w list] (/= (find? w list 0 (size w)) 0))
+  (defn piece? [w list first end] (/= (find? w list first end) 0))
+
+  ; --- words that are known --------------------------------------------------
+
+  ; Words without weight, in Dutch and a few neighbours.
+  (defn small-words []
+    " de het een en of in op aan van voor te ten ter tot met bij uit om als dan dat die dit er je jij we wij ze zij ik hij hem me mij mijn m'n z'n d'r zijn haar hun ons u uw is was ben bent had heb heeft kan kun zal wil moet mag maar want dus nog wel al ook naar door zo nu eens men 't 'n 's 'k the a an and or to at on are were be been it its he she they you i my your his her for with this as by from but so if do does did has have will can un la le les el los las der das ist und du il des et y que ")
+  ; Longer ones: they get no accent, but their syllables are heard.
+  (defn light-words []
+    " over onder tegen tussen zonder hebben worden deze omdat terwijl zodat waren hadden kunnen zullen willen moeten mogen onze jullie hoewel wordt werd zou zouden toen daar hier waar niet toch even weer alle alles iets jou jouw geen meer heel zelf nou gaat gaan doen doet komt zegt zei ")
+  (defn question-words []
+    " wie wat waar wanneer waarom hoe welk welke hoeveel waarheen waarmee waarvoor waartoe waarop hoezo who what where when why how which whose ")
+  ; A long line may take a breath before these.
+  (defn joining-words []
+    " en maar want omdat dat die of terwijl als toen zodat om voordat totdat hoewel but because and that which or when ")
+  (defn sigh-words [] " zucht pf ach och oef poeh pfoe tja sigh phew bah hehe ")
+  ; Which syllable has the stress, from 0, where the rules below would miss it.
+  (defn known-stress []
+    " natuurlijk1 hallo1 misschien1 vandaag1 vannacht1 vanavond1 vanmorgen1 vanmiddag1 alleen1 meteen1 ineens1 opeens1 allemaal2 iedereen2 vooral1 voorbij1 vooruit1 helaas1 hoera1 hoezo1 waarom1 wanneer1 omdat1 zodat1 terwijl1 tevreden1 terug1 tegelijk2 tevoren1 opnieuw1 hotel1 model1 kapel1 rebel1 vertel1 herstel1 bevel1 gezel1 kanon1 bureau1 cadeau1 niveau1 kapot1 failliet1 piraat1 soldaat1 prinses1 godin1 boerin1 vriendin1 kolonel2 generaal2 admiraal2 akkoord1 excuus1 verdorie1 potverdorie2 godverdomme1 jawel1 welnee1 jazeker1 inderdaad2 bovendien2 allebei2 voordat1 nadat1 totdat1 sindsdien1 voortaan1 vandaan1 waarheen1 tomaat1 banaan1 pardon1 kabouter1 konijn1 idee1 orkest1 concert1 kantoor1 natuur1 cultuur1 figuur1 avontuur2 muziek1 gordijn1 melodie2 harmonie2 energie2 fantasie2 economie3 proberen1 controleren2 waarderen1 reageren2 noteren1 studeren1 regeren1 organiseren3 herinner1 herinneren1 herinnering1 bezig0 beide0 betere0 beteren0 gele0 ontbijt0 overal2 olifant0 iemand0 niemand0 overkant0 fazant1 gebruiken1 bewegen1 bekeken1 hello1 today1 tonight1 about1 again1 verder0 vergadering1 kaptein1 kapitein2 genoeg1 bestuur1 matroos1 citroen1 pastoor1 marmelade2 chocolade2 patat1 poezie2 ")
+
+  ; --- vowels ----------------------------------------------------------------
+
+  (defn mark-of [w i] (if (any (< i 0) (>= i (size w))) (Letter.init 0 0 0 false false false false) (Spelling.at (of w letters) i)))
+  (sig vowel-letter? (Fn [Int] Bool))
+  (defn vowel-letter? [c] (and (/= c 0) (has "aeiou" c)))
+  (sig vowel-at? (Fn [(Ref Word) Int] Bool))
+  (defn vowel-at? [w i]
+    (let [c (letter w i) before (letter w (- i 1)) after (letter w (+ i 1))]
+      (cond (= c 121) (not (and (vowel-letter? after) (or (= i 0) (vowel-letter? before))))      ; yes, royaal; but baby
+            (and (= c 117) (= before 113)) false                                                  ; qu
+            (vowel-letter? c))))
+  (defn is2 [w i a b]
+    (and (= (letter w i) (cast Int a)) (and (= (letter w (+ i 1)) (cast Int b)) (let [l (mark-of w (+ i 1))] (not @(Letter.trema &l))))))
+  (defn is3 [w i a b c] (and (is2 w i a b) (is2 w (+ i 1) b c)))
+  ; The pair or three letters that begin here as a vowel, 100 for each letter of
+  ; it and then its number; 100 and -1 for a single letter.
+  (sig group (Fn [(Ref Word) Int] Int))
+  (defn group [w i]
+    (cond (is3 w i \a \a \i) (+ 300 AAI) (is3 w i \o \o \i) (+ 300 OOI) (is3 w i \o \e \i) (+ 300 OEI)
+          (is3 w i \e \e \u) (+ 300 EEUW) (is3 w i \i \e \u) (+ 300 IEUW) (is3 w i \e \a \u) (+ 300 OO)
+          (is2 w i \a \a) (+ 200 AA) (is2 w i \e \e) (+ 200 EE) (is2 w i \o \o) (+ 200 OO) (is2 w i \u \u) (+ 200 UU)
+          (is2 w i \i \e) (+ 200 IE) (is2 w i \o \e) (+ 200 OE) (is2 w i \e \u) (+ 200 EU) (is2 w i \u \i) (+ 200 UI)
+          (is2 w i \i \j) (+ 200 IJ) (is2 w i \e \i) (+ 200 IJ) (is2 w i \a \i) (+ 200 IJ) (is2 w i \o \u) (+ 200 OU)
+          (is2 w i \a \u) (+ 200 OU) (is2 w i \a \e) (+ 200 AA) (is2 w i \o \i) (+ 200 OOI)
+          (and (is2 w i \a \y) (vowel-at? w (+ i 1))) (+ 200 AAI) (and (is2 w i \e \y) (vowel-at? w (+ i 1))) (+ 200 IJ)
+          (and (is2 w i \o \y) (vowel-at? w (+ i 1))) (+ 200 OOI)
+          99))
+  (sig nuclei! (Fn [(Ref Word)] Unit))
+  (defn nuclei! [w]
+    (let [i 0]
+      (do (Ints.clear! (of w from)) (Ints.clear! (of w to)) (Ints.clear! (of w vowels))
+          (while (< i (size w))
+            (if (not (vowel-at? w i))
+              (set! i (+ i 1))
+              (let [g (group w i) letters (if (= g 99) 1 (/ g 100))]
+                (do (Ints.push! (of w from) i) (Ints.push! (of w to) (+ i letters))
+                    (Ints.push! (of w vowels) (if (= g 99) -1 (mod g 100)))
+                    (set! i (+ i letters)))))))))
+  (defn count-of [w] (Ints.length (of w from)))
+  (defn from-of [w k] (Ints.at (of w from) k))
+  (defn to-of [w k] (Ints.at (of w to) k))
+  (defn vowel-of [w k] (Ints.at (of w vowels) k))
+
+  ; --- syllables -------------------------------------------------------------
+
+  ; How many of the consonants [first, end) begin the next syllable: as many as
+  ; can begin a word.
+  (sig onset-size (Fn [(Ref Word) Int Int] Int))
+  (defn onset-size [w first end]
+    (let [n (- end first)]
+      (cond (<= n 1) n
+            (and (>= n 4) (piece? w " schr " (- end 4) end)) 4
+            (and (>= n 3) (piece? w " sch str spr spl scr chr " (- end 3) end)) 3
+            (piece? w " bl br ch cl cr dr dw fl fr gl gr kl kn kr kw ph pl pr sc sj sl sm sn sp st sw th tj tr tw vl vr wr zw qu " (- end 2) end) 2
+            1)))
+  (sig edges! (Fn [(Ref Word)] Unit))
+  (defn edges! [w]
+    (do (Ints.clear! (of w starts)) (Ints.push! (of w starts) 0)
+        (for [k 1 (count-of w)]
+          (let [end (from-of w k) size (onset-size w (to-of w (- k 1)) end)]
+            (Ints.push! (of w starts)
+              (if (all (= k 1) (= (- end size) 2) (piece? w " ontr ontw heri " 0 4)) 3 (- end size)))))    ; ont-roerd, her-inner
+        (Ints.push! (of w starts) (size w))))
+  (defn start-of [w k] (Ints.at (of w starts) k))
+
+  (sig class-of (Fn [Int Int] Int))
+  (defn class-of [c after]
+    (cond (= c 0) NONE
+          (= c 99) (cond (= after 104) GUTTURAL (any (= after 101) (= after 105) (= after 121)) HISS HARD)
+          (and (= c 115) (= after 106)) HISS (and (= c 112) (= after 104)) HISS
+          (has "ptkq" c) HARD (has "bd" c) SOFT (has "szfvx" c) HISS (= c 103) GUTTURAL
+          (has "mn" c) NASAL (has "lrwjy" c) LIQUID (= c 104) BREATH NONE))
+  (sig onset-of (Fn [(Ref Word) Int] Int))
+  (defn onset-of [w k]
+    (let [i (start-of w k)]
+      (cond (>= i (from-of w k)) NONE
+            (= (letter w i) APOSTROPHE) (class-of (letter w (+ i 1)) 0)
+            (all (> k 0) (= (letter w i) 103) (= (letter w (- i 1)) 110)) NONE      ; zingen: the ng is one sound
+            (class-of (letter w i) (letter w (+ i 1))))))
+  ; A final b or d is a hard one in Dutch.
+  (sig coda-of (Fn [(Ref Word) Int] Int))
+  (defn coda-of [w k]
+    (let [i (- (start-of w (+ k 1)) 1) c (letter w i) before (letter w (- i 1))]
+      (cond (< i (to-of w k)) NONE
+            (and (= c 103) (= before 110)) NASAL
+            (and (= c 104) (= before 99)) GUTTURAL
+            (has "bd" c) HARD
+            (class-of c 0))))
+  ; A single vowel is long at the end of a syllable, and short before a consonant.
+  (sig kind-of-vowel (Fn [(Ref Word) Int] Int))
+  (defn kind-of-vowel [w k]
+    (let [v (vowel-of w k) c (letter w (from-of w k)) end (to-of w k)
+          long (and (= end (start-of w (+ k 1))) (not (is2 w end \c \h)))]
+      (cond (>= v 0) v
+            (= c 97) (if long AA A) (= c 101) (if long EE E) (= c 111) (if long OO O) (= c 117) (if long UU U)
+            (if long IE I))))
+
+  ; --- weight ----------------------------------------------------------------
+
+  (defn tail? [w k list] (piece? w list (to-of w k) (start-of w (+ k 1))))
+  (defn bare? [w k] (= (to-of w k) (start-of w (+ k 1))))
+  ; Does syllable k have the e of "lopen", if it is not the first full one?
+  (sig tail-weak? (Fn [(Ref Word) Int] Bool))
+  (defn tail-weak? [w k]
+    (let [l (mark-of w (from-of w k))]
+      (all (= (vowel-of w k) -1) (= @(Letter.is &l) 101) (not (and @(Letter.trema &l) (bare? w k))) (not @(Letter.acute &l)) (not @(Letter.grave &l))
+           (or (bare? w k)
+               (if (= k (- (count-of w) 1)) (tail? w k " n r l m s d nd rd ns rs ls st ") (tail? w k " n r l m "))))))
+  (defn prefix-letters? [w k] (piece? w " be ge ver her er ont " (start-of w k) (start-of w (+ k 1))))
+  ; Is syllable k a prefix without stress? "gedaan" and "begin", but not "geven"
+  ; and "beter": there what follows has no weight of its own.
+  (sig prefix? (Fn [(Ref Word) Int] Bool))
+  (defn prefix? [w k]
+    (let [n (count-of w) next (+ k 1)]
+      (all (< next n)
+           (prefix-letters? w k)
+           (not (all (= next (- n 1)) (tail-weak? w next) (<= (- (from-of w next) (start-of w next)) 1)
+                     (not (tail? w next " d nd rd st ")))))))
+  ; Which syllable has the stress.
+  (sig heavy (Fn [(Ref Word) Int] Int))
+  (defn heavy [w first]
+    (let [n (count-of w) last (- n 1) known (find? w (known-stress) 0 (size w)) end (size w)
+          accent -1 eer -1
+          tail (fn [letters list] (and (> (- end letters) 0) (piece? w list (- end letters) end)))]
+      (do (for [k 0 n]
+            (let [l (mark-of w (from-of w k))]
+              (do (when @(Letter.acute &l) (set! accent k))
+                  (when (all (> k first) (= (vowel-of w k) EE) (= (letter w (to-of w k)) 114)) (set! eer k)))))
+          (cond (>= accent 0) accent
+                (> known 47) (Int.min (- known 48) last)
+                (>= eer 0) eer                                                 ; genotuleerd, probeerde
+                (<= last first) first
+                (or (tail 4 " isch isme ") (tail 5 " ische ")) (Int.max first (- last (if (tail 5 " ische ") 2 1)))
+                (tail 4 " teit ") last
+                (any (tail 3 " aal eel ief iek ant ent ist eur eus oon oen air ") (and (tail 2 " ij ") (bare? w last))) last
+                (or (tail 2 " ie ") (tail 3 " ies ")) (Int.max first (- last 1))   ; vakantie, politie
+                first))))
+  ; The ij of "vrolijk", but not that of "gelijk".
+  (sig lijk? (Fn [(Ref Word) Int] Bool))
+  (defn lijk? [w k]
+    (all (> k 0) (= (vowel-of w k) IJ) (= (letter w (start-of w k)) 108) (= (letter w (to-of w k)) 107)
+         (not (listed? w " gelijk ongelijk tegelijk vergelijk gelijke vergelijken belijk "))
+         (>= k (- (count-of w) 2))))
+  (sig weights! (Fn [(Ref Word) Bool] Unit))
+  (defn weights! [w loud]
+    (let [n (count-of w) first 0]
+      (do (while (prefix? w first) (set! first (+ first 1)))
+          (let [small (listed? w (small-words)) light (listed? w (light-words)) main (heavy w first)
+                l (mark-of w (from-of w main)) acute @(Letter.acute &l)
+                ; "één" is a number, and says no more than that
+                one (and (listed? w " een ") (or acute (let [l (mark-of w 1)] @(Letter.acute &l))))
+                told (or loud (all acute (not one) (or small (= n 1))))
+                ; IK is one capital too few to be sure, but TV and NEE are not
+                shout (or told (all (> (of w capitals) 1) (= (of w capitals) (size w)) (not (listed? w " ok "))))]
+            (do (of! w main main)
+                (of! w small (all (or small light) (not shout) (not one)))
+                (for [k 0 n]
+                  (let [weak (any (all (/= k main) (> k first) (tail-weak? w k)) (all (< k main) (prefix-letters? w k)) (lijk? w k)
+                                  (all small (not shout) (not one) (= n 1) (tail-weak? w k)))
+                        vowel (cond (or weak (all small (not one) (listed? w " een er the a het an "))) (if shout (kind-of-vowel w k) SCHWA)
+                                    (kind-of-vowel w k))
+                        i (start-of w k) at (let [l (mark-of w i)] @(Letter.at &l)) extra 0
+                        stress (cond weak DULL (/= k main) (if small DULL PLAIN) shout SHOUTED one STRESSED small DULL light PLAIN STRESSED)]
+                    (do (for [j i (start-of w (+ k 1))] (let [l (mark-of w j)] (set! extra (+ extra @(Letter.extra &l)))))
+                        (Parts.push! (of w parts)
+                          (Part.init at vowel (onset-of w k) (coda-of w k)
+                                     (- (- (start-of w (+ k 1)) i) (- (to-of w k) (from-of w k))) stress extra WORD))))))))))
+
+  ; --- what is not quite a word ----------------------------------------------
+
+  ; Is every letter one of these?
+  (sig only? (Fn [(Ref Word) (Ptr Byte)] Bool))
+  (defn only? [w letters]
+    (let [yes true] (do (for [i 0 (size w)] (when (not (has letters (letter w i))) (set! yes false))) yes)))
+  ; haha, hihihi, bwahaha: an h and a vowel at least twice.
+  (sig laugh? (Fn [(Ref Word)] Bool))
+  (defn laugh? [w]
+    (let [found false]
+      (do (when (only? w "haeiouwbm")
+            (for [i 0 (- (size w) 3)]
+              (when (all (= (letter w i) 104) (= (letter w (+ i 2)) 104) (vowel-letter? (letter w (+ i 1))) (= (letter w (+ i 1)) (letter w (+ i 3))))
+                (set! found true))))
+          found)))
+  (sig chant! (Fn [(Ref Word)] Unit))
+  (defn chant! [w]
+    (for [k 0 (count-of w)]
+      (let [l (mark-of w (start-of w k)) v (kind-of-vowel w k)]
+        (Parts.push! (of w parts) (Part.init @(Letter.at &l) v BREATH NONE 1 (if (= k 0) STRESSED PLAIN) 0 LAUGH)))))
+  ; One sound for the whole word: Hmm, Brrr, sst, pff, 't.
+  (sig quiet! (Fn [(Ref Word) Int] Unit))
+  (defn quiet! [w kind]
+    (let [n (size w) l (mark-of w 0) extra 0 last (letter w (- n 1)) dull (has "'" (letter w 0))]
+      (do (for [i 0 n] (let [l (mark-of w i)] (set! extra (+ extra @(Letter.extra &l)))))
+          (Parts.push! (of w parts)
+            (Part.init @(Letter.at &l) (if (= kind WORD) SCHWA (if (and (= kind SIGH) (> (count-of w) 0)) (kind-of-vowel w 0) HUM))
+                       (if (= kind SIGH) BREATH (class-of (letter w (if dull 1 0)) 0)) (class-of last 0) (Int.min n 3)
+                       (if (= kind WORD) DULL STRESSED) extra kind)))))
+  ; Letter by letter: tv, km. A long heap of consonants goes three at a time.
+  (sig spelled! (Fn [(Ref Word)] Unit))
+  (defn spelled! [w]
+    (let [n (size w) step (if (<= n 4) 1 3) i 0]
+      (while (< i n)
+        (let [l (mark-of w i) c (letter w i) last (>= (+ i step) n)]
+          (do (when (/= c APOSTROPHE)
+                (Parts.push! (of w parts)
+                  (Part.init @(Letter.at &l) (cond (= step 3) SCHWA (has "bcdgptvw" c) EE (has "hk" c) AA E)
+                             (if (has "flmnrs" c) NONE (class-of c 0)) (if (has "flmnrs" c) (class-of c 0) NONE) 1
+                             (if last STRESSED PLAIN) @(Letter.extra &l) WORD)))
+              (set! i (+ i step)))))))
+
+  ; Fills `parts`. `loud`: the text puts stars around this word.
+  (sig split! (Fn [(Ref Word) Bool] Unit))
+  (defn split! [w loud]
+    (let [n (size w) grave (let [l (mark-of w 1)] @(Letter.grave &l))]
+      (do (Parts.clear! (of w parts))
+          (nuclei! w) (edges! w)
+          (of! w main 0) (of! w small false) (of! w asks (listed? w (question-words))) (of! w joins (listed? w (joining-words)))
+          (cond (= n 0) ()
+                (listed? w (sigh-words)) (if (all (laugh? w) (not grave)) (chant! w) (quiet! w SIGH))
+                (laugh? w) (chant! w)
+                (> (count-of w) 0) (weights! w loud)
+                (and (> n 1) (has "'" (letter w 0))) (do (of! w small true) (quiet! w WORD))
+                (and (> n 1) (has "'" (letter w 1))) (do (of! w small true) (quiet! w WORD))
+                (any (listed? w " hm hmpf m sst st s pst psst br gr tsk ts z sh ssh hmm mm brr grr pf pff shh tss zz ") (> (of w run) 2)) (quiet! w MURMUR)
+                (do (spelled! w) (of! w main (- (Parts.length (of w parts)) 1))))))))

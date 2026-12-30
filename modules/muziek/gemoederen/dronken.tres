@@ -1,0 +1,72 @@
+[gd_resource type="Resource" script_class="Gemoed" format=3]
+
+[ext_resource type="Script" path="res://modules/muziek/steek.gd" id="1_ltplt"]
+[ext_resource type="Script" path="res://modules/muziek/gemoed.gd" id="2_uak03"]
+
+[sub_resource type="Resource" id="Resource_kak52"]
+script = ExtResource("1_ltplt")
+id = &"opent"
+instrument = &"fagot"
+kind = 1
+pattern = "[~ 1'] [3' 1'] ~ ~"
+octave = 2
+
+[sub_resource type="Resource" id="Resource_cjxxt"]
+script = ExtResource("1_ltplt")
+id = &"vraagt"
+instrument = &"fagot"
+pattern = "1 #1 2 #4"
+octave = 2
+velocity = 0.87
+
+[sub_resource type="Resource" id="Resource_360cf"]
+script = ExtResource("1_ltplt")
+id = &"roept"
+instrument = &"fagot"
+kind = 1
+pattern = "1' 4' ~ 1'"
+octave = 2
+velocity = 0.91
+
+[sub_resource type="Resource" id="Resource_i75w8"]
+script = ExtResource("1_ltplt")
+id = &"stelt"
+instrument = &"fagot"
+pattern = "5 #4 4 1"
+octave = 2
+
+[sub_resource type="Resource" id="Resource_qn8xx"]
+script = ExtResource("1_ltplt")
+id = &"lacht"
+instrument = &"fagot"
+pattern = "[5' ~ 3'] [4' ~ 1'] ~ ~"
+octave = 3
+velocity = 0.84
+
+[sub_resource type="Resource" id="Resource_168nj"]
+script = ExtResource("1_ltplt")
+id = &"zucht"
+instrument = &"fagot"
+pattern = "5 #4 4 3"
+octave = 2
+velocity = 0.77
+
+[resource]
+script = ExtResource("2_uak03")
+id = &"dronken"
+label = "Dronken"
+note = "Het vat is leger dan de spreker."
+words = PackedStringArray("hik", "dronken", "nog eentje", "proosten", "kroeg", "wijn", "jenever", "slok", "zatladder")
+pitch = -0.5
+range = 1.7
+fall = 3.5
+jump = 2.0
+jitter = 3.0
+speed = 0.82
+loud = 1.05
+pause = 1.35
+legato = 0.95
+shake = 0.3
+bright = -0.2
+rough = 0.15
+gestures = Array[ExtResource("1_ltplt")]([SubResource("Resource_kak52"), SubResource("Resource_cjxxt"), SubResource("Resource_360cf"), SubResource("Resource_i75w8"), SubResource("Resource_qn8xx"), SubResource("Resource_168nj")])

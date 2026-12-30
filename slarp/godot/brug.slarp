@@ -27,7 +27,7 @@
 ; gdextension_interface.h and extension_api.json of Godot 4.8
 ; (godot --dump-gdextension-interface, --dump-extension-api).
 (defmodule Brug
-  (private BOOL INT FLOAT STRING VECTOR3 STRING-NAME BYTES FLOATS
+  (private BOOL INT FLOAT STRING VECTOR3 STRING-NAME BYTES FLOATS SMALL-INT type-of
            lookup token kind-of inside wrap sizes resizes reads writes
            api name! drop-as! empty-as! put32!
            wrong? count? value fits? small? right? length first-of axis
@@ -39,7 +39,10 @@
   ; Variant types
   (def BOOL 1) (def INT 2) (def FLOAT 3) (def STRING 4) (def VECTOR3 9) (def STRING-NAME 21)
   (def BYTES 29) (def FLOATS 33)
-  (def INT32 34)                 ; not one of Godot: an INT that fits in an Int32
+  ; In the code of a method: 1 to 3 as above, and these.
+  (def SMALL-INT 7)              ; an INT that fits in an Int32
+  (sig type-of (Fn [Int] Int))
+  (defn type-of [kind] (cond (= kind 4) VECTOR3 (= kind 5) FLOATS (= kind 6) BYTES kind))
 
   (def lookup 0)                 ; the address of Godot's get_proc_address
   (def token 0)                  ; Godot's pointer for this library
@@ -102,13 +105,13 @@
   (sig right? (Fn [(Ptr Byte) (Ptr Int) Int Int (Ptr Byte) (Ptr Int32)] Bool))
   (defn right? [data args count code result error]
     (let [wanted 0 rest code i 0 right true]
-      (do (while (> rest 0) (do (set! wanted (+ wanted 1)) (set! rest (/ rest 64))))
+      (do (while (> rest 0) (do (set! wanted (+ wanted 1)) (set! rest (/ rest 8))))
           (set! right (count? count wanted error))
           (set! rest code)
           (while (and right (< i wanted))
-            (let [type (mod rest 64)]
-              (do (set! right (if (= type INT32) (small? args i error) (fits? args i type error)))
-                  (set! rest (/ rest 64))
+            (let [kind (mod rest 8)]
+              (do (set! right (if (= kind SMALL-INT) (small? args i error) (fits? args i (type-of kind) error)))
+                  (set! rest (/ rest 8))
                   (set! i (+ i 1)))))
           right)))
   ; The size of a packed array at an address.
@@ -266,11 +269,15 @@
     (cond (= type 'Floats) 33 (= type 'Int) 2 (= type 'Float64) 3 (= type 'Unit) 0 (= type 'Bool) 1 (= type 'Vector3) 9
           (= type 'Text) 4 (= type 'Bytes) 29 (= type 'Int32) 2
           (macro-error "a method takes and gives Bool, Int, Int32, Float64, Vector3, Floats and Bytes, and gives Text")))
-  ; The types it takes in one number, six bits each, the first one lowest.
+  ; The types it takes in one number, three bits each, the first one lowest.
   (defndynamic code [types]
-    (cond (empty? types) 0
-          (> (length types) 10) (macro-error "a method takes ten arguments at most")
-          (+ (if (= (car types) 'Int32) 34 (kind (car types))) (* 64 (code (cdr types))))))
+    (if (empty? types)
+      0
+      (if (> (length types) 20)
+        (macro-error "a method takes twenty arguments at most")
+        (let [type (car types)]
+          (+ (cond (= type 'Int32) 7 (= type 'Vector3) 4 (= type 'Floats) 5 (= type 'Bytes) 6 (= type 'Text) (macro-error "a method cannot take Text") (kind type))
+             (* 8 (code (cdr types))))))))
   (defndynamic passed [types i]
     (cond (empty? types) '()
           (= (car types) 'Floats) (cons `(floats args %i) (cons `(floats-long args %i) (passed (cdr types) (+ i 1))))

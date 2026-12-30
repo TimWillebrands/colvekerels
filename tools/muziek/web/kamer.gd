@@ -11,7 +11,8 @@ func _initialize() -> void:
 		for part in s.parts:
 			track.parts.append({"label": part.label, "voice": part.instrument, "acts": part.acts})
 		for voice in s.instruments:
-			var sound := {"label": voice.label, "roots": voice.roots, "mode": voice.sample_mode}
+			var sound := {"label": voice.label, "roots": voice.roots, "mode": voice.sample_mode,
+				"bank": voice.bank.get_file().get_basename()}
 			for field in ["attack", "decay", "sustain", "release", "gain", "pan", "cutoff",
 					"reverb", "delay", "osc_shape", "osc_mix", "tune", "voices"]:
 				sound[field] = voice.get(field)

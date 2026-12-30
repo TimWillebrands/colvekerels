@@ -1,6 +1,6 @@
 ; Building: where a piece goes for an aim, and whether it may stand there. The
 ; head of modules/bouwsels/bouwsels.gd explains it for a player, passen.slarp how
-; pieces join, maat.slarp how one is made to measure, plaats.slarp the reasons why
+; pieces join, maatwerk.slarp how one is made to measure, plaats.slarp the reasons why
 ; not.
 ;
 ; The shell tells the numbers of the editor, the kinds of piece, and every socket
@@ -9,13 +9,13 @@
 ; gives a question about the world, which `answer!` answers, until it gives
 ; Vraag.DONE with the numbers of Outcome.
 (include "../basis.slarp")
-(include "maat.slarp")
+(include "maatwerk.slarp")
 (include "vraag.slarp")
 (include "passen.slarp")
 (include "plaats.slarp")
 
 (defmodule Bouwsels
-  (use Basis Maat)
+  (use Basis Maatwerk)
 
   ; Exports of modules/bouwsels/bouwsels.gd with the same names.
   (defrow Rules

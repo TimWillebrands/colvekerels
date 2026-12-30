@@ -1,13 +1,12 @@
 [gd_resource type="Resource" script_class="Klank" format=3]
 
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/klap_052.wav" id="1_cy4sk"]
-[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="2_as5q2"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="1_1ffu0"]
 
 [resource]
-script = ExtResource("2_as5q2")
+script = ExtResource("1_1ffu0")
 id = &"klap"
 label = "Klap"
-samples = Array[AudioStreamWAV]([ExtResource("1_cy4sk")])
+bank = "res://modules/muziek/klanken/monsters/klap.klk"
 roots = PackedInt32Array(52)
 sample_mode = 2
 attack = 0.0

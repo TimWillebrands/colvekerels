@@ -18,7 +18,7 @@ extends StaticBody3D
 ##
 ## A kind with Stretching limits may be placed a little longer, shorter,
 ## shifted or sloped to close a gap that almost fits (`rek`,
-## slarp/bouwsels/maat.slarp): the
+## slarp/bouwsels/maatwerk.slarp): the
 ## module calls stretch() on the placed piece and on the ghost. Its model is
 ## then cut to measure (maatwerk.gd), not pulled: planks keep their width and
 ## their paint, posts their thickness.

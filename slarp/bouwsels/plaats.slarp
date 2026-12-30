@@ -1,10 +1,10 @@
 ; Where a piece may stand, as far as that is geometry: over a road, and how far
 ; from its builder. And the reasons why not.
 (include "../basis.slarp")
-(include "maat.slarp")
+(include "maatwerk.slarp")
 
 (defmodule Plaats
-  (use Basis Maat)
+  (use Basis Maatwerk)
 
   ; Why not, mostly in the order in which it is looked at: REASONS in bouwsels.gd.
   (def FINE 0) (def UNKNOWN 1) (def STIFF 2) (def LOCKED 3) (def POOR 4) (def FULL 5) (def FAR 6) (def ROAD 7) (def LOW 8)

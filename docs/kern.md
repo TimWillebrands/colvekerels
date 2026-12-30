@@ -58,7 +58,7 @@ decision belongs in the core.
 A part has one state that the shell owns: `Wereld` (the spirits), `Golven` (a
 defence), `Bestorming` (an attack), `Land` (the ground), `Aanvoer` (the supply),
 `Town` (the towers), `Natuur.World` (what is solid and what rolls), `Sessie` (the
-music). It has four kinds of functions:
+music), `Spreker.Speaker` (who babbles). It has four kinds of functions:
 
 | | | A director | Ground |
 | --- | --- | --- | --- |
@@ -192,7 +192,8 @@ Area3D or a RigidBody3D of Godot does nothing in the game: ask `ctx.physics`.
 
 ## What is in it, and what comes next
 
-In the core: the music's conductor, the spirits and their tricks, both match
+In the core: the music's conductor, the unpacking of its instruments, the babble (a
+text as syllables with a melody), the spirits and their tricks, both match
 directors, the ground of a level, the supply, the towers, the pieces that players
 build, the strokes, the physics with the balls, how a kolver moves and what carries
 it, growth, the purse and the race.

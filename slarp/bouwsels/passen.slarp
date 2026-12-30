@@ -7,14 +7,14 @@
 ;
 ; A kind that stretches closes a gap that almost fits: once one of its sockets is
 ; mated, the one on its far side may reach a free socket a little off where it
-; lands (`Rek`, maat.slarp). A kind that is drawn out gets the same Rek from the
+; lands (`Rek`, maatwerk.slarp). A kind that is drawn out gets the same Rek from the
 ; player's hand.
 (include "../basis.slarp")
-(include "maat.slarp")
+(include "maatwerk.slarp")
 (include "vraag.slarp")
 
 (defmodule Passen
-  (use Basis Maat)
+  (use Basis Maatwerk)
 
   ; Metres: sockets this close are in one place.
   (def SAME 0.05)

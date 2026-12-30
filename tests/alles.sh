@@ -13,9 +13,10 @@
 # The tests run side by side, ALLES_JOBS at a time (default: one per core).
 # Each runs at a fixed 60 frames per second with a fixed seed, so it does not
 # wait for the wall clock and plays the same way every time, however busy the
-# machine is. tests/tweemaal.sh checks that. Two tests are the exception:
-# muziekkamer and muziek_net play real music, which runs on the clock of the
-# sound card, so they take the seconds they take and are not the same twice.
+# machine is. tests/tweemaal.sh checks that. Three tests are the exception:
+# muziekkamer, muziek_net and babbel_klank play real music, which runs on the
+# clock of the sound card, so they take the seconds they take and are not the
+# same twice.
 # effecten has the music playing too, but looks only at what the game's own
 # clock decides.
 #
@@ -57,6 +58,8 @@ SPEELGOED="--ruleset=speelgoed --level=res://tests/smoke_baan.tscn"
 
 TESTS=(
 	"muziekkamer|$SOLO --ruleset=muziekkamer --muziek-zonder-beeld --with=test:res://tests/muziekkamer_module.gd"
+	"muziekkamer_stil|$SOLO --ruleset=muziekkamer --muziekkamer-stil --with=test:res://tests/muziekkamer_module.gd"
+	"muziekkamer_zonder|$SOLO $KAAL --muziekkamer-zonder --with=muziekkamer:res://modules/muziekkamer/muziekkamer.tscn --with=test:res://tests/muziekkamer_module.gd"
 	"muziek_net|tests/muziek_net.sh"
 	"wiron_spel|$SOLO --ruleset=wiron --with=wiron:res://tests/wiron_module.gd"
 	"korpshuis_terug|$SOLO --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd --korpshuis-alleen=terug"
@@ -67,6 +70,8 @@ TESTS=(
 	"korpshuis|$SOLO --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd --korpshuis-zonder=terug"
 	"surf|$SOLO $SPEELGOED --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=surf:res://tests/surf_module.gd"
 	"muziek|$SOLO $KAAL --with=muziek:res://modules/muziek/muziek.tscn --with=test:res://tests/muziek_module.gd"
+	"babbel_klank|$SOLO $KAAL --with=muziek:res://modules/muziek/muziek.tscn --muziek-zonder-beeld --with=test:res://tests/babbel_module.gd"
+	"babbel|$SOLO $KAAL --with=muziek:res://modules/muziek/muziek.tscn --with=test:res://tests/babbel_module.gd"
 	"smoke|tests/smoke.sh"
 	"start|$SOLO --ruleset=proefbaan --with=test:res://tests/start_module.gd"
 	"loop|$SOLO $SPEELGOED --with=loop:res://tests/loop_module.gd"
@@ -96,6 +101,7 @@ TESTS=(
 	"wiron|$SOLO --ruleset=res://tests/oefenkaal.tscn --level=res://levels/wiron.tscn --with=geesten:res://modules/geesten/geesten.tscn --with=torens:res://modules/torens/torens.tscn --with=wiron:res://tests/wiron_module.gd"
 	"pop|$SOLO $KAAL --with=ambachten:res://modules/ambachten/ambachten.tscn --with=aanwas:res://modules/aanwas/aanwas.tscn --with=hoeden:res://modules/hoeden/hoeden.tscn --with=test:res://tests/pop_module.gd"
 	"aanwas_boog|$SOLO $KAAL --with=test:res://tests/aanwas_boog_module.gd"
+	"pers|$SOLO $KAAL --with=test:res://tests/pers_module.gd"
 	"effecten|$SOLO $KAAL --with=effecten:res://modules/effecten/effecten.tscn --with=muziek:res://modules/muziek/muziek.tscn --muziek-zonder-beeld --with=test:res://tests/effecten_module.gd"
 	"bouwsels|$SOLO $KAAL --with=torens:res://modules/torens/torens.tscn --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/bouwsels_module.gd"
 	"ritten|$SOLO $KAAL --with=bouwsels:res://modules/bouwsels/bouwsels.tscn --with=test:res://tests/ritten_module.gd"
