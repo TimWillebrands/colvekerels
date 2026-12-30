@@ -1049,7 +1049,7 @@ func _sung_melody() -> void:
 	piece.parts[0].singer = load("res://modules/muziek/stemmen/smid.tres")
 	var phrase := piece.acts[0].phrases[0]
 	phrase.lyrics[&"melodie"] = PackedStringArray(["Dag Jan, dag Piet!", "Dag Jan"])
-	piece.sung_room_db = -6.0
+	piece.acts[0].sung_room_db = -6.0
 	var band := NepOrkest.new()
 	var conductor := Dirigent.new()
 	conductor.sing = get_parent().get_node(^"muziek/Babbel").sing
