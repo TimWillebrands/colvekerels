@@ -1,0 +1,31 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "parcours.slarp")
+
+; The race to the bell, used by modules/parcours/parcours.gd.
+(Brug.class SlarpRace Parcours.Race Parcours.create Parcours.destroy
+  (rule_names Parcours.rule-names [] Text)
+  (set_rules Parcours.set-rules! [Floats] Bool)
+  (spot_names Parcours.spot-names [] Text)
+  (set_course Parcours.set-course! [Floats Floats] Bool)
+  (open Parcours.open! [] Unit)
+  (step Parcours.step! [Float64] Unit)
+  ; the host; `watch` and `stop_all` give events
+  (watch Parcours.watch! [Floats] Floats)
+  (stop_all Parcours.stop-all! [] Floats)
+  (claim Parcours.claim! [Int Float64 Int] Bool)
+  (left Parcours.left! [Int] Bool)
+  ; every peer: what the host said
+  (started Parcours.started! [Int] Unit)
+  (passed Parcours.passed! [Int Int Float64] Unit)
+  (finished Parcours.finished! [Int Float64 Float64 Int] Bool)
+  (stopped Parcours.stopped! [Int] Unit)
+  (set_times Parcours.set-times! [Floats] Bool)
+  ; questions
+  (there Parcours.there? [] Bool)
+  (steps Parcours.steps [] Int)
+  (now Parcours.now [] Float64)
+  (running_count Parcours.running-count [] Int)
+  (running Parcours.running [Int] Floats)
+  (best_of Parcours.best-of [Int] Float64)
+  (standings Parcours.standings [] Floats))

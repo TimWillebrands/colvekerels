@@ -1,0 +1,36 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "veldtocht.slarp")
+
+; The campaign, used by modules/veldtocht/veldtocht.gd and veldtocht_verhaal.gd.
+(Brug.class SlarpCampaign Veldtocht.Campaign Veldtocht.create Veldtocht.destroy
+  (rule_names Veldtocht.rule-names [] Text)
+  (set_rules Veldtocht.set-rules! [Floats] Bool)
+  (set_chapters Veldtocht.set-chapters! [Floats Floats] Bool)
+  (gate_names Veldtocht.gate-names [] Text)
+  (set_gates Veldtocht.set-gates! [Floats] Bool)
+  (open Veldtocht.open! [] Unit)
+  ; the host; `watch`, `ask`, `cancel`, `reset` and `go_on` give events
+  (struck Veldtocht.struck! [Int] Unit)
+  (watch Veldtocht.watch! [Float64 Floats Floats] Floats)
+  (ask Veldtocht.ask! [Int Int] Floats)
+  (cancel Veldtocht.cancel! [] Floats)
+  (reset Veldtocht.reset! [] Floats)
+  (record Veldtocht.record [Int Int Int] Floats)
+  (go_on Veldtocht.go-on! [] Floats)
+  (set_off Veldtocht.set-off! [Int] Floats)
+  (choose Veldtocht.choose [Int] Floats)
+  ; every peer
+  (step Veldtocht.step! [Float64] Unit)
+  (over Veldtocht.over! [Int] Bool)
+  (receive_countdown Veldtocht.receive-countdown! [Floats] Bool)
+  (receive_run Veldtocht.receive-run! [Floats] Bool)
+  (receive_won Veldtocht.receive-won! [Floats] Bool)
+  ; questions
+  (state_of Veldtocht.state-of [Int] Int)
+  (fault_of Veldtocht.fault-of [Int] Floats)
+  (waits_for Veldtocht.waits-for [Int] Floats)
+  (ending Veldtocht.ending [] Int)
+  (countdown Veldtocht.countdown [] Floats)
+  (run Veldtocht.run [] Floats)
+  (won Veldtocht.won [] Floats))

@@ -63,6 +63,8 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"ambachten:all", _on_all)
 	ctx.bus.on(&"waves.phase", _on_waves_phase)
 	ctx.bus.on(&"kolver.spawned", _on_kolver_spawned)
+	ctx.net.on_joined(_host_on_joined)
+	ctx.net.on_left(_host_on_left)
 	ctx.provide(&"classes", self)
 
 
@@ -73,17 +75,8 @@ func _module_start() -> void:
 		request_class(kept)
 	if not ctx.net.is_host():
 		return
-	ctx.net.peer_joined.connect(_host_on_joined)
-	ctx.net.peer_left.connect(_host_on_left)
 	for peer_id in ctx.net.ready_peers():
 		_host_maybe_default(peer_id)
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
-	if ctx.net.peer_left.is_connected(_host_on_left):
-		ctx.net.peer_left.disconnect(_host_on_left)
 
 
 # --- service ---------------------------------------------------------------
@@ -134,10 +127,7 @@ func _host_on_ask(sender: int, data: Variant) -> void:
 
 func _host_assign(peer_id: int, kind: String) -> void:
 	var soort := _find(kind)
-	var mods := ctx.service(&"mods")
-	if mods != null and mods.has_method("set_source"):
-		var granted: Dictionary = soort.mods.duplicate() if soort != null else {}
-		mods.set_source(peer_id, &"ambacht", granted)
+	ctx.grant(peer_id, &"ambacht", soort.mods.duplicate() if soort != null else {})
 	ctx.net.broadcast(&"ambachten:set", [peer_id, kind])
 
 
@@ -160,9 +150,7 @@ func _host_on_joined(peer_id: int) -> void:
 func _host_on_left(peer_id: int) -> void:
 	if not _classes.has(peer_id):
 		return
-	var mods := ctx.service(&"mods")
-	if mods != null and mods.has_method("set_source"):
-		mods.set_source(peer_id, &"ambacht", {})
+	ctx.grant(peer_id, &"ambacht", {})
 	ctx.net.broadcast(&"ambachten:set", [peer_id, ""])
 
 

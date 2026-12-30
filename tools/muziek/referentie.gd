@@ -7,9 +7,9 @@ const Patroon = preload("res://modules/muziek/patroon.gd")
 class Capture extends "res://modules/muziek/dirigent.gd":
 	var scheduled := []
 
-	func _schedule(instrument: StringName, midi: int, on: int, ticks: float, velocity: float) -> void:
+	func _schedule(instrument: StringName, midi: int, on: float, ticks: float, velocity: float, pitch: float) -> void:
 		if midi >= 0 and midi <= 127 and velocity > 0.0:
-			scheduled.append([instrument, midi, on - _bar_tick, maxi(roundi(ticks), 1), velocity])
+			scheduled.append([instrument, midi, on - _bar_tick, maxi(roundi(ticks), 1), velocity, pitch])
 
 
 func _initialize() -> void:
@@ -33,9 +33,8 @@ func _initialize() -> void:
 
 
 func _straight(piece: Stuk) -> void:
+	piece.human = 0.0
 	for p in piece.parts:
-		p.wander = 0.0
-		p.loose = 0.0
 		for text in p.patterns:
 			for node: Array in Patroon.bars(text):
 				_always(node)

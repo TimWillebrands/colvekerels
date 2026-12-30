@@ -13,6 +13,7 @@ const Harmonie = preload("res://modules/muziek/harmonie.gd")
 const Maatblad = preload("res://modules/muziekkamer/maatblad.gd")
 const Noteer = preload("res://modules/muziekkamer/noteer.gd")
 const Palet = preload("res://sfeer/palet.gd")
+const Veer = preload("res://modules/muziekkamer/veer.gd")
 
 const CLEFS := ["\uE050", "\uE05C", "\uE062", "\uE069"]
 const CLEF_STEPS := [2, 4, 6, 4]
@@ -408,27 +409,4 @@ func _draw_light() -> void:
 
 ## A goose quill, its tip on the melody.
 func _draw_pen() -> void:
-	var tip := _quill + Vector2(3.0, -2.0)
-	var along := Vector2(0.62, -0.78)
-	var across := Vector2(-along.y, along.x)
-	var spine := func(t: float) -> Vector2: return tip + along * 118.0 * t + across * 13.0 * t * t
-	var vane := PackedVector2Array()
-	var back := PackedVector2Array()
-	for i in 13:
-		var t := 0.3 + 0.7 * i / 12.0
-		var out := sin((t - 0.3) / 0.7 * PI * 0.92 + 0.12)
-		vane.append(spine.call(t) - across * 11.0 * out)
-		back.append(spine.call(t) + across * 6.0 * out)
-	back.reverse()
-	vane.append_array(back)
-	_pen.draw_colored_polygon(vane, Palet.PERKAMENT)
-	vane.append(vane[0])
-	_pen.draw_polyline(vane, second_ink, 1.3, true)
-	var shaft := PackedVector2Array()
-	for i in 9:
-		shaft.append(spine.call(i / 8.0))
-	_pen.draw_polyline(shaft, second_ink, 2.2, true)
-	for i in 5:
-		var t := 0.42 + i * 0.11
-		_pen.draw_line(spine.call(t), spine.call(t + 0.09) - across * 8.0, Color(second_ink, 0.45), 1.0, true)
-	_pen.draw_circle(tip, 1.8, ink, true, -1.0, true)
+	Veer.draw(_pen, _quill, ink, second_ink)

@@ -1,6 +1,8 @@
-Every .wav here and `klanken.json` is made by `tools/maak_klanken.py`; change that script, never these files.
-From FluidR3_GM (Frank Wen, MIT licence, see `FluidR3-COPYING.txt`), rendered notes, cut, retuned and looped: strijkers, tremolo, cello, viool, contrabas, fluit, hobo, fagot, hoorn, koor, orgel, klokkenspel, speeldoos, klavecimbel, harp, pizzicato, buisklokken, pauken, luit, cister, blokfluit, sologitaar, basgitaar, and from its drum kits snaartrom, tom, hihat, hihat_open, bekken, china, ride, tamboerijn.
+Every `.klk` here (an instrument's samples, pressed) and `klanken.json` is made by `tools/maak_klanken.py`; change that script, never these files. `tools/pers.py` presses them and tells what is in one; the game unpacks them with `slarp/pers/pers.slarp`. `godot --headless --path . -s tools/pak_klanken_uit.gd -- DIR` makes ordinary `.wav` files of them.
+From FluidR3_GM (Frank Wen, MIT licence, see `FluidR3-COPYING.txt`), rendered notes, cut, retuned, looped and pressed: strijkers, tremolo, cello, viool, contrabas, fluit, hobo, fagot, hoorn, koor, orgel, klokkenspel, speeldoos, klavecimbel, harp, pizzicato, buisklokken, pauken, luit, cister, blokfluit, sologitaar, basgitaar, and from its drum kits snaartrom, tom, hihat, hihat_open, bekken, china, ride, tamboerijn.
 From FluidR3_GM too, but as chords of its clean and its palm-muted guitar played through the amplifier that the script writes out: scheurgitaar_links, scheurgitaar_rechts, hakgitaar_links, hakgitaar_rechts.
 Synthesised by the script, no recording in them: stamp, stamp_hard, klap, tik, sis, ketel, zuiger, dreun, bastrom, ruis_op, ruis_neer, zaagstapel.
-Make them again with `python3 tools/maak_klanken.py --check --soundfont PATH/FluidR3_GM.sf2` (needs numpy, scipy and the program `fluidsynth`).
-`klanken.json` gives the source, root notes, levels and tuning error of every file.
+Make them again with `python3 tools/maak_klanken.py --check --soundfont PATH/FluidR3_GM.sf2` (needs numpy, scipy and the program `fluidsynth`; numba makes it many times faster). That leaves the masters, 17.5 MB of 16-bit `.wav`, in `build/klanken/`, outside git.
+Without the soundfont: the masters of today are in git up to commit 8efbaad. Put them in `build/klanken/` and press them with `--pers`:
+`mkdir -p build/klanken && git archive 8efbaad modules/muziek/klanken/monsters | tar -x --strip-components=4 -C build/klanken --wildcards '*.wav'`
+`klanken.json` gives the bank of every instrument, and the source, root note, level and tuning error of every sample.

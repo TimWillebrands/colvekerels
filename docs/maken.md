@@ -2,7 +2,8 @@
 
 For who wants to change the game or add to it. Most changes need no code: see
 [Where to change what](#where-to-change-what). Read
-[The seam](#the-seam) before you write a module,
+[The seam](#the-seam) before you write a module, [kern.md](kern.md) before you
+write or change a rule of the game,
 [design.md](design.md) before you change anything a player sees,
 [spelontwerp.md](spelontwerp.md) for the rules of the game and
 [wereld.md](wereld.md) for its story. [Not there yet](#not-there-yet) lists
@@ -10,9 +11,9 @@ what is missing.
 
 ## Run from source
 
-You need Godot 4.8, without export templates. The repository includes SUCC,
-barelymusician and the native Slarp conductor; the two music extensions load
-automatically. After a fresh clone, run
+You need Godot 4.8, without export templates. The repository includes
+barelymusician and the part of the game that is written in Slarp, as built
+libraries; they load automatically. After a fresh clone, run
 `tools/haal_steam.sh` once: it fetches Valve's Steam library, which is not in the
 repository. Without it the game runs, but Godot logs an error and the Steam
 button is not there. Then open the project in the editor once, or run
@@ -107,17 +108,20 @@ For a match:
 | What a wave pays, the pause between waves, more players | The same | `wave_bonus_*`, `eb_seconds`, `count_per_extra_player`, `hp_per_extra_player`. |
 | A kind of spirit: hp, speed, reward, how many lives it takes, gait | `modules/geesten/soorten/*.tres` | Its properties. |
 | A spirit's look, glow and hit shape | `modules/geesten/geest_*.tscn` | The model, `Raak/Vorm`, `glow`, `eye_glow`. |
+| The rules for how a spirit walks, is hit, burns or is thrown back | `slarp/geesten/` | Code. See [The Slarp core](#the-slarp-core). |
 | What a ball does to a spirit | any ruleset in `rulesets/`, node `geesten` | `damage_per_smak`, `pass_cost` (how many it goes through), the knock-back, `push_share`. Under Impact, what a Boogslag does where it explodes, at its first touch: `suck_radius`, `suck_metres` and `suck_seconds` (the pull), `impact_radius`, `impact_share` and `impact_edge` (the damage). What each stroke makes of these is on the stroke itself (`modules/slag/slag.tscn`). |
 | A tower: cost, damage, rate, reach, what it eats, chill, splash, gust | `modules/torens/*.tscn` | The root's properties. |
+| The rules for how a tower is built, eats, aims and shoots, and for the supply | `slarp/torens/`, `slarp/aanvoer/` | Code. See [The Slarp core](#the-slarp-core). |
 | Where a tower may stand, the refund | any ruleset in `rulesets/`, node `torens` | `reach`, `road_margin`, `tower_gap`, `max_slope_deg`, `overlap_margin` (how far its `Vorm` shrinks before the check, so a deck may lie flush against it), `sell_refund`. |
 | A piece to build with: cost, name, lock, look, shape | `modules/bouwsels/vlonder.tscn`, `glijbaan.tscn`, `glijbaan_afdaling.tscn`, `glijbaan_bocht.tscn`, `glijbaan_aanloop.tscn`, `tokkelbaan.tscn`, `springplank.tscn`, `trap.tscn`, `ladder.tscn` | The root's properties (a zipline's `min_length`, `max_length` and rope too), the model, the collision shapes. |
 | How finely the mouse wheel turns a piece on open ground | The same scenes | `turn_step` on the root, in degrees (15 on the glijbanen, 90 elsewhere: quarter turns only). |
 | How near an end of a long piece on open ground must be to a free end to join it | The same scenes | The root's Joining group: `pull`, in metres (1.5 on the glijbanen, 0 elsewhere: only what you aim at is joined), and `pull_angle`, how far the two ends may face off, in degrees. |
 | How a zipline ride feels: catching, hanging, sliding, letting go, the hook | `modules/bouwsels/tokkelbaan.tscn` | The root's Grabbing, Hanging, Sliding and Hook groups (`grab_below`, `grab_reach`, `hang`, `slide_gravity`, `drag`, `release_hop`, `hook_speed`, ...). |
-| How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` area is where it fires. |
+| How hard and how often a launcher throws, its kick | `modules/bouwsels/springplank.tscn` | `launch_speed`, `relaunch_seconds`, `kick_squash`, `kick_seconds`; the `Veer` box is where the feet must come for it to fire. |
 | How a ladder climbs: taking hold, speeds, the step over the top, letting go | `modules/bouwsels/ladder.tscn` | The root's Climb, Over the top and Letting go groups (`climb_speed`, `descend_speed`, `grab_speed`, `hold_distance`, `over_height`, `release_away`, `regrab_seconds`, ...); the `Klim` area is where a kolver takes hold. |
 | How pieces join, and where towers and scenery offer a join | The piece scenes; the tower scenes (`Rand*` on each side of `Vorm`); the house scenes in `sfeer/` (`Deur`) | Move or turn the sockets (`Marker3D` nodes with `aansluiting.gd`; +Z points out) and set their `kind`, `fits`, `twists` and `width`. Any node in the scene tree with such a socket under it offers a join, so a socket in another scene or under any node of a level works the same way. |
 | How far a piece stretches to close a gap that almost fits (a row of decks built toward a tower off the grid) | The piece scenes; any ruleset in `rulesets/`, node `bouwsels` | The root's Stretching group: `stretch_shorter`, `stretch_longer` (along the line between two opposite sockets), `stretch_aside`, `stretch_rise` (how far the far end may move), in metres; all zero means the kind does not stretch (the vlonder: 1.75, 1, 0.4, 0.4, so from a plank a quarter metre long to a deck of 3 m). `stretch_cut_share`: the model of a stretched piece is cut to measure (`maatwerk.gd`), and a part of it that runs along at least this share of that line (planks, a beam under them) is sawn shorter or goes on with the same planks again, so its paint keeps its scale; a shorter part (a post, a beam across) keeps its size and moves along. On the module, `stretch_angle`: how far the socket it reaches may face off, in degrees. |
+| The rules for how pieces join, stretch and may stand | `slarp/bouwsels/` | Code. See [The Slarp core](#the-slarp-core). |
 | How a glijbaan is drawn out: how short and long, how far it bends, rises and slopes, what a metre costs | `modules/bouwsels/glijbaan.tscn` | The root's Drawing out group: `drawn` (two clicks: its beginning and its end), `draw_step` and `lift_step` (metres its length and the height of its far end go in), `draw_bend` (degrees it may head off from the edge it begins on; its far face turns twice as far, and where two such pieces meet the line kinks by what both head off: 7.5, so 15 at most, like the bocht) and `draw_bend_step`, `cost_by_length` (the share of `cost` that goes with its length). Its range comes from the Stretching group: `stretch_shorter` 6 and `stretch_longer` 8 from the 8 m it is made (2 to 16 m), `stretch_rise` 4, `stretch_slope` 30 (degrees, so a short one does not stand on end). A kind that bends leans to reach a socket, as far as `draw_bend` or the module's `stretch_angle`; its `stretch_aside` then does not count. |
 | Which pieces, the grid, reach, how high a piece must cross a road, the refund | any ruleset in `rulesets/`, node `bouwsels` | `pieces` (in the order the build menu lists them within a group), `snap_radius`, `grid`, `road_clearance` (metres between the road and the lowest solid part of a piece over it; 3 lets every spirit pass, 100 forbids building over roads), `reach`, `overlap_margin`, `max_pieces`, `refund`. |
 | The build wheel's groups and their order, how it steers | `modules/bouwmenu/bouwmenu.tscn` | `wheel_groups` (id, label, picture; the first is on top, then clockwise), `rest_group`, and under Wheel `steer_pixels` (mouse pixels from the middle to the cards), `dead_zone` (the seal, where a twitch chooses nothing), `kinds_from`, `kind_step_deg`, `kind_step_max_deg`, `tap_seconds` (a shorter press puts away what is in hand). A tower or piece joins a group through the `category` on its own scene. The key is the action `bouwmenu_wiel`: `Q` unless the Input Map has it. |
@@ -154,7 +158,9 @@ For a match:
 | Which track a match plays, and how loud | The `muziek` node in `rulesets/*.tscn` | `track` (the id of one in `tracks`), `volume_db`, `ceiling_db`, `autoplay`. |
 | How the music follows the match | `modules/muziek/muziek.tscn` | How far: `flood_share`, `progress_curve`, `leave_every`. How hard: `spirits_full`, `spirit_weight`, `loss_weight` (lives lost), `leak_kick`, `rise_seconds`, `fall_seconds`, `memory_seconds`, `memory_share`. Between the waves: `rest_rise_seconds`, `rest_fall_seconds`, `flood_bend` (how far the tempo may bend to land a wave on its bar), `after_match`. `stings`: which bus event sets off which stinger; `rest_stings`: the same, heard only in a lull. With others: `cushion`. |
 | A track: its acts, phrases, parts, endings | `modules/muziek/stukken/*.tres` | See "The music". |
-| An instrument of the music | `modules/muziek/klanken/*.tres` | Its samples and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
+| An instrument of the music | `modules/muziek/klanken/*.tres` | Its bank, or samples of your own, and their notes, the oscillator, envelope, filter and dirt, and in Mix `gain`, `pan`, `reverb`, `delay`, `pump`, `voices`. |
+| A voice, or a mood, of the talking orchestra | `modules/muziek/stemmen/*.tres`, `modules/muziek/gemoederen/*.tres` | See "The orchestra talks". A new one also goes in the list of the node `Babbel` in `modules/muziek/muziek.tscn`. |
+| How loud talk is, how far the music gives way, how far one hears it | `modules/muziek/muziek.tscn`, node `Babbel` | `loudness`, `stand_out_db`, `give_way_db`, `give_way_loud_db`, `at_once`, `near_metres`, `far_metres`, `gesture_loudness`, `gesture_rest`. |
 | The music room: its made-up matches, its words and layout | `modules/muziekkamer/wedstrijden/*.tres`, `modules/muziekkamer/muziekkamer.tscn` | A match: `seconds`, `waves`, `won`, and the curves `spirits` and `leaks` over its length. |
 | The score in the music room | `modules/muziekkamer/muziekkamer.tscn`, node `%Partituur` | `staves` (each a `Notenbalk`: its name, clef, ink, `instruments`, and where drums stand), the sizes, the ink, `unsteady` and the blots, the words. The signs are the font Veennoten: a part of Bravura under the OFL, see `sfeer/papier/letters/OFL-Veennoten.txt`. |
 
@@ -170,16 +176,19 @@ may need a restart to show.
 
 ### Movement
 
-Kolvers move with [SUCC](https://bearlikelion.github.io/SUCC/) 0.2.0 (MIT), a
-Quake and Source style controller: bunnyhopping, air strafing, surfing on steep
-slopes, stairs and crouch-jumping. `kolver.gd` extends it and feeds it from the
-brain and our own network streams.
+Kolvers move like in Quake and Source: bunnyhopping, air strafing, surfing on
+steep slopes, stairs and crouch-jumping. The core does it
+(`slarp/kolver/kolver.slarp`), after
+[SUCC](https://bearlikelion.github.io/SUCC/) 0.2.0 (MIT, its licence is beside
+it): each tick `kolver.gd` tells it how the kolver stands and what the brain
+wants, and gets back how it stands then. The body is an upright cylinder, as wide
+and high as the config says. `blik.gd` smooths what is seen of steps and crouches,
+and `kijker.gd` is the camera.
 
-`kolver_loop.tres` is our tuning. To try another feel, put a preset from
-`addons/SUCC/resources/` (Quake, Half-Life, Quake 2, Half-Life 2, SurfsUp) in
-the `config` property of `kolver.tscn`. The presets put the camera at 2 m; set
-`third_person_distance` for more. The mouse settings in a config do nothing
-here; use `mouse_sensitivity` on the `kolvers` module.
+`kolver_loop.tres` is our tuning. To try another feel, put one from
+`modules/kolvers/lopen/` (Quake, Half-Life, Quake 2, Half-Life 2, SurfsUp) in the
+`config` property of `kolver.tscn`. The mouse is not in it: use
+`mouse_sensitivity` on the `kolvers` module.
 
 `max_air_speed` is 0.762, as in the Quake and Source presets. It caps how
 fast strafing in the air adds speed, and so how fast holding strafe climbs a
@@ -200,9 +209,9 @@ Each tick the local kolver looks at what is under its feet. In the bog:
 - a landing from the air keeps `bog_landing_keep` of its horizontal speed;
 - a blast still throws it out.
 
-`kolver.gd` derives its config in one place, from the base tuning, the bonuses
+The core works out run speed and jump height from the config, the bonuses
 (`loop.snelheid`, `loop.sprong`, `loop.dras`) and the ground. It scales
-`stop_speed` with the bog too: below it Quake friction takes a fixed bite each
+`stop_speed` with the bog too: below it friction takes a fixed bite each
 tick, and a slow run could not win that back. A deck's top is 0.5 m up and
 `step_height` in `kolver_loop.tres` is 0.55, so a kolver walks onto a deck from
 the square and wades back onto one out of the bog; a stacked deck (1 m more)
@@ -221,24 +230,19 @@ veils twist, part and light up there and close behind it.
 
 **Built pieces move a kolver** through the `kolvers` service: a launcher
 calls `launch_local(change, cancel_fall)`, a zipline hands the kolver to a
-carrier with `carry_local`. While carried, SUCC rests, the kolver goes where
+carrier with `carry_local`. While carried, the kolver goes where
 the carrier says and stops at anything solid, and other peers see it in the
 air.
 The bouwsels module decides when: a kolver in the air catches a rope on its
 way up from as far as `grab_below` under it, otherwise only when its hands
-pass the rope, and `modules/bouwsels/rit.gd` carries it. A launcher fires
-when the local kolver is in its `Veer` area, once per `relaunch_seconds`. A
+pass the rope, and the core carries it (`slarp/kolver/ritten.slarp`). A launcher fires
+when the feet of the local kolver are in its `Veer` box, once per `relaunch_seconds`. A
 kolver in a ladder's `Klim` area takes hold when it walks toward the ladder
 (at least `grab_speed`, slow enough for the bog) or is in the air looking at
-it, and `modules/bouwsels/klim.gd` carries it along the ladders hung in one
-column, with no gravity. A ladder has no solid collision, so its `Klim` area
-lies on the WORLD layer for X to find it. A trap is only a sloped slab under
-its steps (26.6 degrees, a walkable floor for SUCC), so it needs no code.
-
-Do not edit `addons/SUCC/`, so it can be replaced by a newer release. Its demo
-folder is left out. `kolver.gd` overrides three of its internals and, while
-carried, clears its floor contact and keeps its view blending, each marked
-with the reason; run the movement tests after an update.
+it, and the core carries it along the ladders hung in one
+column, with no gravity. A ladder is not solid; X finds it where the
+look meets its `Klim` box. A trap is only a sloped slab under
+its steps (26.6 degrees, a floor it can walk on), so it needs no code.
 
 ### Building a level
 
@@ -269,6 +273,7 @@ Create Node dialog:
 | `Tochtpoort` | A gate to a chapter, or back to the hub when `chapter` is empty. Its +Z is the side you come from. |
 | `Kaarttafel` | The map table: standing at it opens the map. |
 | `Lesbord`, `Kiempunt`, `Korpsklok` | A sign, a point of the race, and the bell at its end. |
+| `Prater`, `Praatvat` | One who talks, with the orchestra for a voice; and a barrel with one inside, for a ball to hit. See "The orchestra talks". |
 | `Muur`, `Metsel`, `Wenteltrap`, `Steektrap` | Walls with openings and stairs, for a house to climb in. |
 | `Schip` | A ship that lies far out and sails in along its line for the first wave of its `lane`, or for the wave in `opens_wave`. |
 | `Steiger`, `Keienweg` | A jetty or bridge on posts, drawn as a line, that can carry a `Pad`; and cobbles along a road over hills. |
@@ -280,8 +285,13 @@ Create Node dialog:
 
 The box pieces build themselves from their properties, for blocking out.
 Anything else Godot offers can go in a level too:
-lights, a WorldEnvironment, CSG, your own scenes. Things on physics layer
-`world` are solid for kolvers and balls.
+lights, a WorldEnvironment, CSG, your own scenes. Solid for kolvers and balls is
+every StaticBody3D on physics layer `world`, with its CollisionShape3Ds. The
+collision of a CSG shape or a GridMap does not count: the physics are not
+Godot's (see [The physics](#the-physics)).
+
+A ball that comes within `reach` metres of `ear()` strikes what is in group
+`balbel`, such as `Etensbel` and `Praatvat`: every peer calls its `strike()`.
 
 A new kind of piece is a `@tool` script in `bouwdoos/` that builds itself with
 `bouwdoos/kit.gd`; `blok.gd` is the shortest example. A new kind of marker is
@@ -594,6 +604,30 @@ are each player's own: they answer what that player sees. A host without
 sound (`--muziek=uit`, headless) conducts all the same, on a clock alone, so
 its guests hear music.
 
+**Who plays it.** Nobody strikes a note on the beat to the millisecond, and an
+orchestra that does sounds uncanny. So every instrument has a player, who drifts
+a little off the beat, hears it and comes back, within a beat and over whole
+phrases at once, each by themselves. Whoever hurries also plays louder; the
+first beat of a bar is a little firmer; a phrase swells and lies down; the tones
+of a chord do not fall quite together. The tempo gives too, and takes its time
+over the last bar of a phrase. The machine does none of that: a kick, a piston or
+a saw bass is dead on the beat, and as `madness` rises it drills whoever plays
+along with it. The more machine, the straighter the orchestra.
+
+| To change | In | Is |
+| --- | --- | --- |
+| A player | `Klank`, group Player | `loose` (how far off the beat, typically; 0 is a machine), `behind` (below 0 it comes in early, as a choir must to be on time), `touch` (how much the hand does to the loudness; nothing on an organ) and `cents` (how far off the pitch). The table `PLAYERS` in `tools/schrijf_klanken.gd` writes them. |
+| One part of a player | `Partij`, group Feel | `loose` and `wander` on top of the player's own, and `roll`, a chord from low to high. |
+| A whole track | `Stuk`, group Players | `human` (0 every note as it is written, 2 twice as loose) and `breath`, how far the tempo gives. |
+| All music, while it plays | `human` on `modules/muziek/muziek.tscn` | Over what the tracks say. In the music room it is the slider Speelhand. |
+
+A player strays 7 to 12 ms, a band player 3 to 5. A new instrument has 0: it is a
+machine until you say who plays it. The rule is `slarp/muziek/speler.slarp`. A
+deviation belongs to a player and a place in the music, so all peers hear the
+same performance, to the fraction of a tick. The players sound 45 ms behind the
+clock, or nobody could come in early at a bar line. The score in the music room
+shows the notes as written.
+
 Lines and patterns are written in one notation (`modules/muziek/patroon.gd`):
 
 ```
@@ -664,7 +698,8 @@ a track in one of the two. Add the `.tres` to `tracks` in
 
 Then listen. The music room (`Muziekkamer` in the menu, or
 `--ruleset=muziekkamer`) plays a track with nothing around it. By hand, the
-sliders Voortgang, Druk and Rust are the three numbers; otherwise one of
+sliders Voortgang, Druk and Rust are the three numbers (Speelhand is how human
+the players are, all the time); otherwise one of
 three made-up matches (calm, wrong in the middle, lost) sends the bus events
 of a real one, at up to four times the speed, with the clock of its ebbs. It
 shows the act (with `eb` behind it in a lull and `opmaat` in a run-up),
@@ -695,7 +730,7 @@ godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
 records a track to a WAV, with beside it a `.json` that says what played in
 every bar. `--muziek-plan=0.1:0.2:8,0.5:0.9:8` is the walk it takes: progress,
 pressure and bars per step (a fourth number is the rest); without it, every
-act calm, half and hard. `--muziek-getij=3:22:20` records a told match
+act calm, half and hard. `--muziek-speelhand=0` records it as it is written. `--muziek-getij=3:22:20` records a told match
 instead: three waves, floods of 22 seconds and ebbs of 20 with their clock,
 so the cadences, the lulls and the run-ups are in it, and the `.json` says
 when each flood began. Its `seconds` (of sound) beside `wall` (of the clock
@@ -710,18 +745,47 @@ strings to a course. The heavy guitars are whole power chords of its clean
 guitar, played through an amplifier that the script writes out (a chord only
 growls when its notes distort together), twice, for left and right; the toms
 are each tuned to the note they ring at and played as notes of the chord, so
-a fill is in tune. `tools/maak_klanken.py` makes the
-samples again (it needs `fluidsynth` and the soundfont; `--check` measures
-their tuning and loops) and `tools/schrijf_klanken.gd` the instruments from
-them. The engine reads a sample only as 16-bit PCM, mono: the script writes
-the `.import` that keeps Godot from compressing them.
+a fill is in tune. `tools/maak_klanken.py` makes the samples again (it needs `fluidsynth` and the
+soundfont; `--check` measures their tuning, loops and levels) and
+`tools/schrijf_klanken.gd` the instruments from them.
 
-Godot loads the native Slarp conductor from `addons/slarp-music/`.
-The browser music room compiles the same Slarp sources to WebAssembly.
+The samples are pressed: 172 of them in 47 banks, `klanken/monsters/*.klk`,
+0.69 MB instead of 17.5. `maak_klanken.py` leaves the masters, ordinary 16-bit
+`.wav` files, in `build/klanken/`, outside git, and `tools/pers.py` presses
+those. `--pers` presses them again without the soundfont; `HERKOMST.md` tells
+how to get them out of git. `--zoek` looks again how finely each sample has to
+be pressed: until its noise lies as far under what the ear would still catch
+(a model of masking after ITU-R BS.1387) as that of Ogg Vorbis at quality 2.
+The answer is `fijner` in `klanken.json`, in dB.
+
+The core unpacks them (`slarp/pers/pers.slarp`, `SlarpPress`), to the same bits
+as `tools/pers.py` does. The orchestra does it when a track starts, for the
+instruments of that track, on all cores: 40 to 70 ms on a machine with 20 of
+them, 130 ms with four, 300 ms with one. It keeps them until the next track,
+which only unpacks what is new. Those of the voices and their gestures it
+unpacks beside the game, after the track, and keeps for as long as it is there. A bank that is missing or broken gives a warning
+and a silent instrument.
+
+**A sample of your own.** Drop a mono `.wav`, imported with Compress Mode PCM,
+in `samples` of an instrument and its note in `roots`. It plays instead of the
+bank. For ordinary files of what is in the banks:
+
+```sh
+godot --headless --path . -s tools/pak_klanken_uit.gd -- /tmp/klanken luit harp
+```
+
+Whoever changes the format changes `tools/pers.py`, `slarp/pers/pers.slarp` and
+the VERSION in both, and makes the bank in `slarp/pers/pers_test.slarp` again.
+The export takes the banks along by `include_filter="*.klk"` in
+`export_presets.cfg`: a new preset needs that too.
+
+The conductor's rules are Slarp, in `slarp/muziek/`; see
+[The Slarp core](#the-slarp-core). The browser music room compiles the same
+sources to WebAssembly.
 Each performance owns its own state. The conductor chooses phrases and active
 parts, tracks the wave clock and computes note timing and velocity. Godot
 reads the track resources, queues notes, draws the score and sends the
-host's bar decisions to the guests. The desktop libraries are included.
+host's bar decisions to the guests.
 See [tools/muziek](../tools/muziek/README.md) to rebuild it and compare both players.
 
 The engine is barelymusician 0.8.5 (MIT), in `addons/barelymusician/`;
@@ -732,6 +796,95 @@ libraries include a patch for a crash when Godot closes. To rebuild on a
 Mac with the Xcode Command Line Tools and CMake, run
 `tools/bouw_barelymusician.sh macos`. Without the addon the game runs, silent.
 
+### The orchestra talks
+
+A text can be said by an instrument. The core makes syllables of it (see "How a text becomes yapping"); `babbel.gd` plays them,
+in the key and on the beat of the music, and the orchestra answers at the ends of sentences while the music gives way.
+
+**In a level**: put a `Prater` (`bouwdoos/prater.gd`) anywhere, or under a model. Give it `lines`, a `voice`, a `mood` (empty: the
+words decide) and `when` it speaks: `NADERT` (a kolver comes within `near`), `GERAAKT` (a ball hits it) or `GEROEPEN` (only
+`speak()`). Its caption appears as it is said. A `Praatvat` is a barrel with one inside; it has the same `voice` and `mood`.
+
+**From a module**: `ctx.service(&"music")` has
+
+| Call | Does |
+| --- | --- |
+| `say(text, stem, {"mood", "from", "seed"}) -> Praat` | Says it. `from` is the Node3D it comes from. `Praat` tells how far it is: `heard()` (characters), `mouth()` (0..1), and the signals `syllable`, `gesture`, `ended`. |
+| `hush(praat)` | Cuts it short; without an argument everybody. |
+| `stems()`, `moods()` | What there is: `id`, `label`, `note`. |
+
+Two talkers sound at once (`at_once`). One more takes the voice of the farthest, or of the oldest when they are as far; the loser
+goes on in silence. A talker that says something new interrupts itself. Without sound all of it runs on, silently.
+
+**A voice** (`Stem`) is an instrument (`klank`) behind a mouth of two hollows. `pitch`, `range` and `speed` make the character;
+`melody` near 1 sings in the key of the music (`voorzanger`), `beat` near 1 raps on it (`ratelaar`). An instrument with few
+overtones needs `reed` or `push`, or its vowels sound alike.
+
+**A mood** (`Gemoed`) bends a voice and has the `words` that call it up. Its `gestures` are stingers (`Steek`) whose `id` is a
+place in the text: `opent`, `stelt`, `vraagt`, `roept`, `zweeft`, `rust`, `lacht`, `zucht`.
+
+`tests/babbel_opname_module.gd` records lines to a `.wav`, with every syllable in a `.json` beside it, to listen and to measure:
+
+```sh
+godot --headless --path . -- --solo --ruleset=res://tests/oefenkaal.tscn \
+  --level=res://tests/oefenbaan.tscn --muziek-zonder-beeld \
+  --with=muziek:res://modules/muziek/muziek.tscn \
+  --with=opname:res://tests/babbel_opname_module.gd \
+  --babbel-opname=/tmp/stemmen.wav --babbel-lijst=stemmen
+```
+
+#### How a text becomes yapping
+
+`slarp/babbel/` decides what one hears of a text: which syllables, when, how high and how loud, and where the orchestra may
+comment. It knows no instrument. `SlarpBabble` takes a voice, moods, the beat and the chord of the moment, and gives rows:
+a syllable is a glide over three pitches with a mouth that opens and closes.
+
+| File | Decides |
+| --- | --- |
+| `letters.slarp` | UTF-8, and which letter or sign a character is |
+| `woord.slarp` | Syllables, vowels, stress. Dutch first: `known-stress` lists the words the rules get wrong |
+| `tekst.slarp` | Sentences and phrases, tags, *stars*, brackets, quotes, lists |
+| `spreker.slarp` | The voice and the moods, and which mood a sentence has |
+| `maat.slarp` | Time: stresses, breath, the beat |
+| `wijs.slarp` | Melody: accents, six shapes of a sentence, its end, the tune of the voice, the tones of the music |
+
+Does it stress a word wrongly, then add the word and the number of its syllable (from 0) to `known-stress`, and a line to
+`woord_test.slarp`. `babbel_test.slarp` says what one must hear: a question ends high, a list climbs, a sad line is not slow anger.
+
+The `words` of a mood are its cues: a word, a few words, a beginning (`schurk*`), a word with its sign (`brand!`), or a sign
+alone (`!` `!!` `?` `?!` `...`, and `haha` for whoever laughs). One after "niet" or "geen" does not count. Choose words that
+mean one thing: "weg" is also a road, so the angry one has `ga weg`.
+The first mood is the ordinary one. A text can also name a mood: `{boos}Wat moet dat?{} Nou goed.`
+
+#### The workbench
+
+**The babble side.** The button `Babbel` in the music room turns the sheet to
+its third side, the workbench of the babble engine. Type a text, choose who
+says it and in what mood, and press `Zeg` (or Ctrl+Enter); `Zwijg` breaks it
+off. Choosing a voice or a mood says the text at once, as choosing an
+instrument plays it. `Voorbeelden` are ready texts: resources (`babbelzin.gd`)
+in `lines` of `babbelblad.tscn`. Taking one replaces what was typed; Ctrl+Z
+brings that back. With `Met z'n tweeën` every line of the text is a turn, of the
+first and the second voice by turns; `1.` and `2.` say which of the two the
+lists set. `Eronder` plays a track under it, the same one the front then
+shows, or nothing. Turning to another side hushes whoever talks; the music
+plays on. Without sound the pen still writes along; without the module `muziek` the
+button is off.
+
+The pen (`babbelpapier.gd`, a line of it `babbelregel.gd`) writes down what the
+service tells through `Praat`. Each line has, from top to bottom: the gestures
+of the orchestra as red notes, and the name of a mood that begins there; the
+melody, a stroke for each syllable, heavier with stress, trembling where the
+voice does; the consonants and the vowels; and the text, dark as far as it is
+heard. The consonants are a thick tick for p t k, a thin one for b d, hatching
+for s z f v, a zigzag for g ch, an arch for m n ng, a slant for l r w j and three
+dots for h. A vowel is a round as open and as wide as the mouth. The thick
+rule is the middle of the first thing that voice said, the thin ones lie a fifth
+above and below, so two moods of one voice can be laid under each other. Time
+runs to the right (`second_wide`), but never faster than the letters have
+room. The sheet keeps `most_lines` lines. Sizes and inks are exported on the
+node `Papier`.
+
 ## Layout
 
 ```
@@ -741,16 +894,21 @@ core/        the kernel: small, and meant to stay small
   module.gd    base class of every module
   context.gd   what a module is handed: net, bus, services
   bus.gd       local events between modules
+  kern.gd      the door to the core in slarp/
+  beurten.gd   how often a player may do a thing that has to rest
+  natuur.gd    the physics of a match, ctx.physics
+  loper.gd     what stands on legs in it
   net/         session, named events, state streams, replicated sets,
 			   host-simulated bodies mirrored on clients
   shell/       the menu, its theme and the view behind it
-addons/SUCC/ the movement controller, unmodified
-addons/slarp-music/  the native Slarp conductor
+addons/slarp/  the library built from slarp/, and Jolt Physics
 addons/godotsteam/  the bridge to Steam, with its binaries
 addons/barelymusician/  the engine the music plays on, with its binaries
 bouwdoos/    the building kit: pieces and markers for levels
 levels/      level scenes
 art/         Crocotile sources, numbered revisions
+slarp/       the core, rules written in Slarp, a folder per part; kern.md
+			 has the table
 docs/        this manual, the art direction, the rules, the world, ideas
 modellen/    models the game loads, made from art/ by tools/
 veldtochten/ campaigns: a story, its chapters and the hub
@@ -774,7 +932,8 @@ modules/     gameplay: every folder can be deleted or replaced
   hoeden/      the silly hats players are told apart by, and their faces
   schatkist/   the team's purse and the coins on the road
   geesten/     the spirits: kinds, walking the road, being hit
-  golven/      the waves of a defence, winning and losing
+  golven/      the waves of a defence, winning and losing; regie.gd is what
+			   both directors do
   kunsten/     the arts of the kolver: pole vault, riding a ball, and more
   parcours/    the race to the bell in the korpshuis
   proef/       the meters and boards of the test range
@@ -783,8 +942,9 @@ modules/     gameplay: every folder can be deleted or replaced
   bouwsels/    pieces to build out with: decks, ramps, ziplines, launchers, stairs, ladders
   bouwmenu/    choosing what to build: the groups and the build wheel
   effecten/    what you see and hear when something happens
-  muziek/      the music, written while it plays; stukken/ are the tracks,
-			   klanken/ the instruments and their samples
+  muziek/      the music, written while it plays, and the orchestra that
+			   talks; stukken/ are the tracks, klanken/ the instruments and
+			   their samples, stemmen/ the voices, gemoederen/ the moods
   muziekkamer/ the music room: a sheet to play with the music, off the menu
   scherm/      the screens
   veldtocht/   the campaign: chapters, the countdown, progress, the story
@@ -894,6 +1054,14 @@ ctx.bus.on(&"world.blast", handler)            # local events
 ctx.bus.emit(&"stroke.struck", {...})
 ctx.provide(&"balls", self)                    # offer a service
 ctx.service(&"balls")                          # use one; may be null
+ctx.markers(&"pad")                            # the nodes of a group in the level
+ctx.feet(peer)                                 # where this player stands, or null
+ctx.everybody()                                # everyone, as rows for the core: peer, x, y, z
+ctx.coins(); ctx.pay(cost)                     # the purse; pay is false when there is too little
+ctx.earn(amount, reason, at)                   # the host puts something in it
+ctx.unlocked("windmolen")                      # may the team use it
+ctx.bonus(peer, &"loop.sprong")                # what someone's bonuses add up to
+ctx.grant(peer, &"ambacht", {"loop.sprong": 0.2})  # the host gives them
 
 ctx.travel("stroe")                            # the host takes everyone to another ruleset
 ctx.leave()                                    # this peer goes back to the start menu
@@ -904,14 +1072,36 @@ ctx.net.on_event(&"slag:strike", handler)      # handler(sender_id, data)
 ctx.net.send_to_host(&"slag:strike", data)     # any peer asks the host
 ctx.net.on_host_event(&"slag:struck", handler) # only the host tells this: a client who sends it is not heard
 ctx.net.broadcast(&"slag:struck", data)        # the host tells everyone
+ctx.net.on_joined(handler)                     # the host: handler(peer) for who has loaded the match
+ctx.net.on_left(handler)                       # and for who leaves it
 ctx.net.stream_down(name, hz, encode, decode)  # host to clients, unreliable
 ctx.net.stream_up(name, hz, encode, decode)    # client to host, unreliable
 ctx.net.create_set(name, on_spawn, on_despawn) # host-owned things on all peers
 ```
 
 `core/net/synced_bodies.gd` wraps a set and a stream for the common case of
-rigid bodies that the host simulates and clients see: give it one factory
-that instantiates a scene. On clients the same scene is frozen and moved.
+things that fall and roll, which the host simulates and clients see: give it one
+factory that instantiates a scene. Its root is a RigidBody3D, whose mass, shapes
+and damping count; every peer only moves it.
+
+### The physics
+
+Godot's own physics is off in the game (`3d/physics_engine` in `project.godot` is
+`Dummy`) and on in the editor, where it finds what you click. So in the game a
+RayCast3D, an Area3D and `direct_space_state` find nothing, and a RigidBody3D does
+not fall by itself. `ctx.physics` (`core/natuur.gd`) does this work:
+
+```gdscript
+ctx.physics.ray(from, to)                      # {position, normal, collider}, or {}
+ctx.physics.rays(ways, layers)                 # many at once, as rows of numbers
+ctx.physics.sweep(radius, from, motion)        # how far a ball can go: 0 to 1
+ctx.physics.overlaps(shape, at, layers)        # the nodes this shape would be in
+ctx.physics.flight(from, velocity, radius, damp, far, seconds)  # the path of a ball
+```
+
+`Layers.WORLD` is what is solid, `Layers.KOLVER` the kolver of this peer. Bodies that
+come and go are followed. After you move a solid body or switch its shape, call
+`Kit.switch(shape, on)` (`bouwdoos/kit.gd`), or the core does not know.
 
 `ctx.travel(ruleset)` ends the match and starts one with another ruleset (a
 name from `rulesets/` or a path) for the whole session. Only the host can; it
@@ -930,7 +1120,7 @@ Modules set up and start in the order they have in the ruleset scene.
 | --- | --- | --- |
 | `arena` | arena | `spawn_point(index)`, `markers(group)`, `open(path)` |
 | `kolvers` | kolvers | `local_kolver()`, `position_of(peer)`, `eye_of(peer)`, `local_aim()`, `launch_local(change, cancel_fall)`, `carry_local(carrier)`, `release_local(carrier)`, `carried_local()`, `on_bog_local()`, `set_local_brain(brain)`, `kolver_count()`, `peer_ids()`, `set_look(peer, scene)`, `set_traits(peer, traits)` (level, face, hat: what a doll shows), `mirror_local(on)` (the local figure faces its own camera), `gesture(peer, name)`, `set_local_zoom(times)`, `local_zoom()` |
-| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`, `deflect_ball(id, velocity)` (a spirit turns it; the stroke goes on), `ball_in_play(id)`, `ball_flown(id)` and `ball_rolled(id)` (metres since the stroke), `ball_speed(id)` (m/s, as this peer saw it), `set_heat(id, heat)`, `ball_heat(id)`. A struck ball is live until it first touches something solid. |
+| `balls` | ballen | `spawn_ball(pos, vel, kind, spin)`, `strike_ball(id, vel, spin)`, `nearest_ball(pos, radius)`, `ball_position(id)`, `ball_velocity(id)`, `ball_mass(id)`, `remove_ball(id)`, `ball_ids()`, `ball_count()`, `deflect_ball(id, velocity)` (a spirit turns it; the stroke goes on), `ball_in_play(id)`, `ball_flown(id)` and `ball_rolled(id)` (metres since the stroke), `ball_speed(id)` (m/s, as this peer saw it), `set_heat(id, heat)`, `ball_heat(id)`. A struck ball is live until it first touches something solid. |
 | `pins` | kegels | `pin_count()`, `standing_count()`, `request_reset()` |
 | `stroke` | slag | `kinds()`, `kind_ids()`, `current_kind()`, `current_label()`, `select(id)`, `cooldown()`, `charge()`, `cancel()`, `request_strike(kind, power)` (false while it recovers), `predict(kind, power)`, `boost(ball)` (on the host: what the stroke makes of that ball's hit now) |
 | `blast` | knal | `request_blast()`, `charges()` |
@@ -972,11 +1162,11 @@ contract: its service, bus events, net names and the bonuses it reads.
 | `hats` | hoeden | `kinds()` (each with who wears it), `hat_of(peer)`, `face_of(peer)`, `request_hat(id)`, `request_face(face)` |
 | `treasury` | schatkist | `coins()`, `add(amount)`, `spend(amount)`, `drop(pos, amount)`, `pickups()` |
 | `mobs` | geesten | `spawn(kind, lane, hp_scale)`, `ids()`, `position_of(id)`, `progress_of(id)`, `in_range(center, radius)`, `damage(...)`, `push(...)`, `pull(center, radius, metres, by)`, `slow(...)` |
-| `waves` | golven | `phase()`, `wave()`, `preview()`, `lives()`, `lives_max()`, `targets()`, `request_next()`, `request_restart()` |
+| `waves` | golven or bestorming | `phase()`, `wave()`, `preview()`, `lives()`, `lives_max()`, `targets()`, `request_next()`, `request_restart()` |
 | `towers` | torens | `kinds()`, `can_place(kind, pos, yaw)`, `snap(kind, aim)`, `request_build(kind, pos, yaw)`, `request_sell(id)`, `info(id)` |
 | `structures` | bouwsels | `kinds()`, `select(kind)`, `snap(kind, aim)` (with the `rek` a stretched piece gets), `begin(kind, aim)` and `draw(kind, from, aim, lift)` (a drawn kind: where it begins, and drawn out from there), `placing()` (what the ghost shows now), `hand_keys()`, `join(own, aim)`, `can_place(kind, xf, xf2, rek)`, `request_build(kind, xf, xf2, rek)`, `request_remove(id)`, `info(id)`, `line(id)`, `riding()`, `hint()` |
 | `campaign` | veldtocht | `in_hub()`, `current()`, `chapters()` (each with its state, that in words and the best result), `story()`, `countdown()` (`{}` when nobody is leaving), `run()`, `request_run()`, `request_start(chapter)`, `request_return()`, `difficulties()`, `request_difficulty(id)`, `hardness()`, `request_cancel()` |
-| `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the rest, whether it is a lull or a run-up, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `set_rest(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)`, and for drawing the music `set_score(on)`, `score()` (the notes of the bar that plays), `heard()` (bars since the start) |
+| `music` | muziek | `available()`, `track_list()`, `play(id)`, `stop()`, `finish(won)`, `sting(id)`, `state()` (act, phrase, bar, beat, tempo, chord, both axes, the rest, whether it is a lull or a run-up, the parts), `set_manual(on)`, `set_progress(0..1)`, `set_pressure(0..1)`, `set_rest(0..1)`, `instruments()`, `audition(id, midi)`, `mute_part(index, muted)`, and for drawing the music `set_score(on)`, `score()` (the notes of the bar that plays), `heard()` (bars since the start). For talk, see "The orchestra talks": `say(text, stem, options)`, `hush(praat)`, `stems()`, `moods()` |
 | `buildmenu` | bouwmenu | `groups()` (each with its kinds, their keys, price and lock), `state()` (build wheel open, the group it opens on, what is pointed at, what letting go does), `pick(id)` (`""` puts away), `pick_slot(slot)` (only while it is open), `selected()`, `wheel_open()`, `open_wheel()`, `steer(delta)`, `close_wheel()`, `release_wheel()`, `wheel_key()`, `key_of(id)` |
 
 The modules meet on the bus: `mob.spawned`, `mob.hit`,
@@ -1017,8 +1207,8 @@ that measure, not pulled (`maatwerk.gd`): planks keep their width and their
 paint, posts their thickness. A drawn kind (the glijbaan) carries a `rek` too,
 for its length, the height of its far end and its bend: `turn` in a `rek`
 turns the face at the far end, so a piece that heads off lies flush at both
-ends (`passen.gd`, `warp()`: its sockets, its hull and its model take the same
-shape, the model sawn askew), and the host holds it to `bent_within()`.
+ends (`warp` in `slarp/bouwsels/maatwerk.slarp`: its sockets, its hull and its model take the same
+shape, the model sawn askew), and the host holds it to `bent-within?` there.
 
 The two build modes, towers and pieces, leave each other on the bus: picking
 one sends `towers.mode` or `structures.mode` with a kind, and the other steps
@@ -1031,6 +1221,72 @@ towers or structures the build wheel shows what is left.
 `world.blast` shows the pattern for anything that touches several systems:
 knal owns no bodies. It announces the blast, and each module moves what it has
 authority over: kolvers launches the local kolver, ballen pushes the balls.
+
+## The Slarp core
+
+The rules of the game move to Slarp, one system at a time. [kern.md](kern.md) has
+the principles: what belongs in the core, how it talks to Godot and what a new
+feature may touch. It also has [the table](kern.md#what-is-in-it) of all parts.
+
+- Most folders in `slarp/` hold the rules of the module or modules of that name.
+  They take and give numbers and use nothing of Godot, so they also compile to
+  WebAssembly.
+- `deur.slarp` in such a folder is the exception: the class and the methods that
+  GDScript can call, such as `SlarpMobs` and `SlarpLand`.
+- `slarp/natuur/` is the physics and `slarp/ballen/` the balls in it. They call
+  Jolt Physics, a library in C++ of its own.
+- `slarp/basis.slarp` has the vectors, lists and rows of numbers that they share.
+- `slarp/godot/brug.slarp` is the bridge: a GDExtension written in Slarp. Its
+  head lists the types that a method can take and give.
+- `slarp/spel.slarp` is the root of the library: a line for each part.
+- `core/kern.gd` is the other side of the door: it makes such a class and fills
+  its rows of numbers.
+
+A module still owns its system. `modules/geesten/geesten.gd` has the exported
+numbers, the service, the bus, the network and the bodies. It gives the core its
+numbers, the roads and the positions of the balls, calls `step` once a tick and
+passes the events on. Other modules only see the service "mobs".
+
+To add a number to tune, export it in the script and add the same name to its
+`defrow` in `slarp/`, and a value at that place in the `*_test.slarp`. A script that
+has such numbers asks the core for their names (`rule_names()`). To add an event,
+number it at `tell!` in the core and add it at the same place in `Event` in the
+module.
+
+The numbers of a trick are exports of its child in `modules/streken/streken.tscn`;
+its rule is the file of the same name in `slarp/streken/`. For a new trick, write
+that file, add its include and name in `streken.slarp`, and give it a script and a
+child with its numbers.
+
+A new reason why a piece may not stand gets a number in
+`slarp/bouwsels/plaats.slarp`, and its Dutch text at the same place in `REASONS` of
+`modules/bouwsels/bouwsels.gd`. A new export of a kind of piece that a rule needs
+goes in the row `Make`.
+
+A `Kiempunt` or a `Korpsklok` only holds numbers. Who passes it is judged in
+`slarp/parcours/`; the module reads the markers every tick, so you can move them
+while the game runs.
+
+After a change in `slarp/`:
+
+```sh
+tools/bouw_slarp.sh --toets   # only the *_test.slarp: a fraction of a second
+tests/alles.sh golven         # builds the core if it changed, then this test
+tests/alles.sh                # the same, then every test
+tools/bouw_slarp.sh           # only the build
+```
+
+The build makes the libraries for macOS, Linux (x86-64 and ARM64) and Windows
+x86-64 in `addons/slarp/bin/`. Commit them with the sources, so that nobody needs
+Slarp to play or to work in the editor. Restart the editor to see a new build. It
+runs on a Mac with Apple silicon and on Linux, and both make the same libraries. The
+first run fetches the compiler at the commit named in
+`tools/haal_slarp.sh` and builds it in `build/`. After you change that commit, run
+all tests.
+
+Jolt Physics lies beside them (`libjoltc.*`, `joltc.dll`), for the same systems.
+`tools/bouw_jolt.sh` builds it at the version that this Slarp knows; it stops when
+the two differ. That is only needed after another Slarp commit.
 
 ## Network model
 
@@ -1072,12 +1328,11 @@ would have to change for anything competitive.
 
 ## Tests
 
-On macOS the test runner needs Bash 5, GNU find, GNU coreutils and flock.
-With Homebrew, run these commands before the tests in the same shell.
+On macOS the test runner needs Bash 5, GNU find, GNU coreutils and flock. It finds
+those of Homebrew by itself:
 
 ```sh
 brew install bash findutils coreutils flock
-export PATH="$(brew --prefix findutils)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$PATH"
 ```
 
 ```sh
@@ -1086,10 +1341,12 @@ GODOT=/path/to/godot tests/alles.sh loop smoke  # only the tests named
 GODOT=/path/to/godot tests/tweemaal.sh          # twice, and compare the logs
 ```
 
-`tests/alles.sh` runs every test and prints one line per test. The suite
-takes a few minutes, though no test waits for the wall clock (but
-`muziekkamer` and `muziek_net`, which play real music). The two that play a
-whole level, `wiron_spel` and `korpshuis`, take the longest:
+`tests/alles.sh` builds the Slarp core if it changed, lets Godot import what is
+new, runs every test and prints a line as each one ends. The suite takes under a
+minute on a machine with nothing else to do, one test a second or so. The longest
+tests start first. No test waits for the wall clock, but for `muziekkamer`,
+`muziek_net` and `babbel_klank`: they play real music of about half a minute, and the suite cannot be
+faster than they are.
 
 - Every test runs with `--fixed-fps 60`. Godot then steps the game one tick
   per frame, as fast as the machine computes it. So the game must time
@@ -1166,7 +1423,8 @@ expectations follow the scenes' numbers, so tuning does not break them.
   roads.
 - `agenda_module.gd`: the lesson of the first level, point by point.
 - `korpshuis_module.gd`: a scripted kolver takes every way up to the bell and
-  gets away from every place it can stand on.
+  gets away from every place it can stand on. That last part is long and runs
+  beside the rest, as `korpshuis_terug`.
 
 Over the network:
 
@@ -1236,18 +1494,31 @@ orchestra that only writes down what it is told:
   a flood and in a lull. `effecten_module.gd` checks that the effects then stay
   silent.
 
-`--muziek-verslag=FILE` writes what it counted. Three more run the real engine:
+`--muziek-verslag=FILE` writes what it counted.
+
+`tests/pers_module.gd` unpacks every bank of the instruments, tries broken ones
+and prints how long the instruments of each track take.
+
+`tests/babbel_module.gd` checks the talking orchestra: a line that is said to its
+end, cut short, or whose speaker is freed; more talkers than fit; the same seed
+twice; the pieces in a level; a match that ends in the middle of a sentence.
+`tests/alles.sh` runs it twice. `babbel` has only the game's clock;
+`babbel_klank` has the real engine, and there the music must strike the same
+bars with and without a talker.
+
+More tests run the real engine:
 
 - `tests/muziekkamer_module.gd` presses the buttons of the music room while it
   plays, so it takes the seconds it takes (about 25). `--muziekkamer-stil`
-  tries the room with nothing to play on, and in a window
-  `--muziekkamer-shots=DIR` takes pictures.
+  tries the room with nothing to play on, `--muziekkamer-zonder` without the
+  module `muziek`, and in a window `--muziekkamer-shots=DIR` takes pictures.
 - `tests/muziek_net.sh` lets a host, a client and a late joiner play and
   compares the bars they played, once with a host that hears the music and once
   with a silent one. It takes about 27 seconds. On a very busy machine it can
   fail, because bars then arrive late; run it alone to be sure.
-- `tests/muziek_opname_module.gd` is not a test: it records a track (see "The
-  music").
+- `tests/muziek_opname_module.gd` and `tests/babbel_opname_module.gd` are not
+  tests: they record a track (see "The music") and talk (see "The orchestra
+  talks").
 
 None of them can hear. How a track sounds is judged in the music room.
 
@@ -1276,6 +1547,8 @@ the file.
   has now) and Stroe in 10 minutes, mostly by a small margin. Wiron and teams
   of more than one were not measured.
 - The sounds are synthesised.
+- The voices of the orchestra were set by measuring (pitch, loudness, how far the
+  vowels differ), not by ear. English words are read by the Dutch rules.
 - The tracks and sounds were written and measured (levels, timing, which parts
   play when), hardly listened to. The music room is the place to judge them.
 - A wave lands on its bar when the ebb is ten bars or longer. In a shorter ebb

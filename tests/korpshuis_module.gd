@@ -25,8 +25,8 @@ extends "res://core/module.gd"
 ##   --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd
 ##   --korpshuis-alleen=NAME   one part: spullen, foet, kerel, ronde, pannen, oudste, erf,
 ##                             kapel, voer, spel, vallen, terug, vat
+##   --korpshuis-zonder=NAME   all parts but this one
 
-const Layers = preload("res://core/layers.gd")
 
 ## x, y, z of the feet at each turn. "s": jump on the way there; "r": run at
 ## full speed, for a launcher.
@@ -79,7 +79,6 @@ var _problems: PackedStringArray = []
 var _brain := RouteBrain.new()
 var _body: Node3D
 var _arena: Object
-var _space: PhysicsDirectSpaceState3D
 var _finished: Array = []
 var _steps: Array = []
 var _bells := 0
@@ -99,13 +98,13 @@ func _module_start() -> void:
 func _run() -> void:
 	await _ticks(30)
 	_arena = ctx.service(&"arena")
-	_space = get_viewport().world_3d.direct_space_state
 	var kolvers := ctx.service(&"kolvers")
 	kolvers.set_local_brain(_brain)
 	_body = kolvers.local_kolver()
 	var only := str(ctx.args.get("korpshuis-alleen", ""))
+	var without := str(ctx.args.get("korpshuis-zonder", ""))
 	for part: Array in [["spullen", _check_things], ["foet", _check_foet], ["kerel", _check_kerel], ["ronde", _check_ronde], ["pannen", _check_surf], ["oudste", _check_oudste], ["erf", _check_yard], ["kapel", _check_chapel], ["voer", _check_feeding], ["spel", _check_games], ["vallen", _check_falls], ["terug", _check_way_back], ["vat", _check_barrel]]:
-		if only == "" or only == part[0]:
+		if (only == "" or only == part[0]) and without != part[0]:
 			await (part[1] as Callable).call()
 			print("[korpshuis] %s done, %d problems" % [part[0], _problems.size()])
 	for problem in _problems:
@@ -445,17 +444,19 @@ func _check_way_back() -> void:
 
 
 ## Does a kolver put here get down, or away, by walking off in some direction?
+## Out of a chimney, where only this test puts it, it takes two jumps.
 func _walks_off(place: Vector3) -> bool:
 	for turn in 8:
 		_put(place + Vector3.UP * 0.15)
 		_brain.yaw = turn * TAU / 8.0
 		_brain.move = Vector2(0.0, 1.0)
-		for tick in 75:
+		for tick in 150:
 			_brain.jump = tick % 30 > 20
 			await get_tree().physics_frame
+			if Vector2(_body.global_position.x - place.x, _body.global_position.z - place.z).length() > 4.0:
+				_brain.jump = false
+				return true
 		_brain.jump = false
-		if Vector2(_body.global_position.x - place.x, _body.global_position.z - place.z).length() > 4.0:
-			return true
 	return false
 
 
@@ -468,18 +469,15 @@ func _passes(from: Vector2i, from_y: float, to: Vector2i, to_y: float) -> bool:
 	var start := Vector3(from.x + 0.5, high, from.y + 0.5)
 	if from_y < high - 0.2 and not _fits(start):
 		return false
-	var query := _capsule(start)
-	query.motion = Vector3(to.x - from.x, 0.0, to.y - from.y)
-	if _space.cast_motion(query)[0] < 0.999:
-		# A slope: go over it a little higher.
-		query = _capsule(start + Vector3.UP * 0.45)
-		query.motion = Vector3(to.x - from.x, 0.0, to.y - from.y)
-		if _space.cast_motion(query)[0] < 0.999:
-			return false
+	var over := Vector3(to.x - from.x, 0.0, to.y - from.y)
+	# On a slope: go over it a little higher.
+	if not _gets_over(start, over) and not _gets_over(start + Vector3.UP * 0.45, over):
+		return false
 	# Down on the other side, past whatever is there.
-	query = _capsule(Vector3(to.x + 0.5, high, to.y + 0.5))
-	query.motion = Vector3.DOWN * (high - to_y - 0.12)
-	return query.motion.is_zero_approx() or _space.cast_motion(query)[0] > 0.98
+	var there := Vector3(to.x + 0.5, high, to.y + 0.5)
+	var here := _in_the_way(there)
+	var down := high - to_y - 0.14
+	return _in_the_way(there + Vector3.DOWN * down, down).all(func(body: Node3D) -> bool: return here.has(body))
 
 
 func _check_barrel() -> void:
@@ -632,23 +630,29 @@ func _put(place: Vector3) -> void:
 	_body.velocity = Vector3.ZERO
 
 
-func _capsule(feet: Vector3) -> PhysicsShapeQueryParameters3D:
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.33
-	shape.height = 1.7
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.transform.origin = feet + Vector3.UP * 0.87
-	query.collision_mask = Layers.WORLD
-	return query
-
-
 func _fits(feet: Vector3) -> bool:
-	return _space.intersect_shape(_capsule(feet), 1).is_empty()
+	return _in_the_way(feet).is_empty()
+
+
+## What a kolver would be in that stood here, or came here from so far above.
+func _in_the_way(feet: Vector3, above := 0.0) -> Array[Node3D]:
+	var body := CapsuleShape3D.new()
+	body.radius = 0.33
+	body.height = 1.7 + maxf(above, 0.0)
+	return ctx.physics.overlaps(body, Transform3D(Basis.IDENTITY, feet + Vector3.UP * (0.02 + body.height * 0.5)))
+
+
+## Can a kolver go this way, of a metre or so, past all but what it is in already?
+func _gets_over(feet: Vector3, motion: Vector3) -> bool:
+	var here := _in_the_way(feet)
+	for step in range(1, 5):
+		if _in_the_way(feet + motion * step / 4.0).any(func(body: Node3D) -> bool: return not here.has(body)):
+			return false
+	return true
 
 
 func _hit(from: Vector3, deep: float) -> Dictionary:
-	return _space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * deep, Layers.WORLD))
+	return ctx.physics.ray(from, from + Vector3.DOWN * deep)
 
 
 func _ground(from: Vector3, deep: float) -> float:

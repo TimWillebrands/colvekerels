@@ -8,22 +8,28 @@ extends StaticBody3D
 ##   Vorm    CollisionShape3D: the simple shape kolvers and balls bump into
 ##   Basis   Node3D: the part that stands still (the model, or stand-ins)
 ##   and a moving part at its pivot (Kop or Wieken), used by the behaviour.
-##   Rand*  sockets (modules/bouwsels/aansluiting.gd) of kind "rand" on the
+##   Rand*  sockets (bouwdoos/aansluiting.gd) of kind "rand" on the
 ##           faces of Vorm at deck height, so a deck lies flush against a side.
 ##           A built tower offers them, also while in the scaffold.
 ##   Honger  optional Node3D: shown only while the tower is empty, or asleep
 ##
 ## A tower eats: `stof` says what, `shots_per_ball` how far a ball of it goes.
-## Without food it stops: its fire goes out and its head droops. The torens
-## module counts (feed(), spend()); a scene without a stof never hungers, and
-## in a ruleset without the service "supply" none does.
+## Without food it stops: its fire goes out and its head droops. A scene without
+## a stof never hungers, and in a ruleset without the service "supply" none does.
 ##
 ## The torens module instantiates the scene for a built tower, for the ghost
 ## shown while placing, and once as a template to read the numbers from.
-## Bonuses from "mods" are applied by the module (see stat()), never here.
+##
+## These scripts hold the numbers and draw. What a tower does, and when, is in
+## the core (slarp/torens/): the module tells it the numbers and calls
+## draw() and the play functions below with what it answers.
 
 const Layers = preload("res://core/layers.gd")
-const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Aansluiting = preload("res://bouwdoos/aansluiting.gd")
+const Schim = preload("res://sfeer/schim.gd")
+
+## What a tower does. The numbers are the core's: see toren.slarp.
+enum Craft { NOTHING, SHOOTS, GUSTS, BURNS }
 
 @export_group("Kind")
 ## What code and other players' games call this kind. Keep it short and stable.
@@ -91,26 +97,21 @@ const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
 var tower_id := -1
 ## The peer who built it: their bouw.toren_* bonuses apply.
 var builder := 0
-var is_ready := false
-var build_total := 0.0
-var build_left := 0.0
-## Host: what this tower has done, for info().
-var kills := 0
-var damage_done := 0.0
-## The torens module, which knows about mods, mobs and the network.
+## The torens module.
 var torens: Node
 var is_ghost := false
-## Shots left in it. Not used when it eats nothing.
-var food := 0.0
-## Seconds it still sleeps: a mare rode it.
-var asleep_left := 0.0
-## Seconds it still burns brighter after a far ball.
-var glow_left := 0.0
+## Shots left in it. The core keeps them.
+var food: float:
+	get:
+		return torens.food_of(tower_id) if torens != null else 0.0
+	set(shots):
+		torens.set_food(tower_id, shots)
 
 var _fires: Dictionary = {}  # Light3D -> true: the fires that go out
 var _droop := 0.0
 var _visual_rest: Dictionary = {}  # Node3D -> its resting position
 var _scaffold: Node3D
+var _built := false
 
 
 ## The module calls this before adding a built tower to the tree.
@@ -118,16 +119,22 @@ func setup(module: Node, id_in_set: int, data: Dictionary) -> void:
 	torens = module
 	tower_id = id_in_set
 	builder = int(data.get("by", 0))
-	build_total = maxf(float(data.get("total", build_seconds)), 0.01)
-	build_left = clampf(float(data.get("left", build_total)), 0.0, build_total)
-	is_ready = bool(data.get("ready", false))
-	kills = int(data.get("kills", 0))
-	damage_done = float(data.get("damage", 0.0))
-	food = float(data.get("load", shots_per_ball * balls_at_start * float(torens.food_at_start)))
-	asleep_left = float(data.get("sleep", 0.0))
+	_built = bool(data.get("ready", false))
 	collision_layer = Layers.WORLD
 	collision_mask = 0
 	set_meta(&"tower_id", tower_id)
+
+
+## Where its head turns and where shots leave, for the core.
+func measures() -> Dictionary:
+	var head := get_node_or_null(^"Kop") as Node3D
+	var muzzle := get_node_or_null(^"Kop/Loop") as Node3D
+	var pivot := head.position if head != null else Vector3.ZERO
+	var mouth := muzzle.position if muzzle != null else Vector3.ZERO
+	return {
+		"head": head != null, "pivot_x": pivot.x, "pivot_y": pivot.y, "pivot_z": pivot.z,
+		"muzzle": muzzle != null, "muzzle_x": mouth.x, "muzzle_y": mouth.y, "muzzle_z": mouth.z,
+	}
 
 
 func _ready() -> void:
@@ -136,15 +143,16 @@ func _ready() -> void:
 	for child in get_children():
 		if child is Node3D and not (child is CollisionShape3D or child is Aansluiting):
 			_visual_rest[child] = (child as Node3D).position
-	if not torens.ctx.headless:
-		_find_fires(self)
-	if not is_ready and not torens.ctx.headless:
+	if headless():
+		return
+	_find_fires(self)
+	if not _built:
 		var scene: PackedScene = torens.scaffold_scene
 		if scene != null:
 			_scaffold = scene.instantiate() as Node3D
 			add_child(_scaffold)
 			_scaffold.scale = Vector3(footprint_radius / 1.1, height / 3.6, footprint_radius / 1.1)
-	_show_build()
+		_show_build(0.0)
 
 
 ## The sockets on this kind's sides, in tower space (see aansluiting.gd).
@@ -159,76 +167,19 @@ func make_ghost(material: Material) -> void:
 	collision_mask = 0
 	process_mode = Node.PROCESS_MODE_DISABLED
 	Aansluiting.strip(self)
-	for child in get_children():
-		if child is CollisionShape3D:
-			(child as CollisionShape3D).disabled = true
-	_tint(self, material)
+	Schim.dress(self, material)
 
 
-func _tint(node: Node, material: Material) -> void:
-	if node is Light3D:
-		# A tower that is not built yet has no fire.
-		(node as Light3D).visible = false
-	if node is GeometryInstance3D:
-		var geometry := node as GeometryInstance3D
-		geometry.material_override = material
-		geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for child in node.get_children():
-		_tint(child, material)
-
-
-func _physics_process(delta: float) -> void:
-	if is_ghost or torens == null:
+## Every physics tick, unless headless. `built` is 0 when the scaffold goes up
+## and 1 when it works, `up` whether it is awake, `heading` the way its head
+## looks and `wound` how far it is wound up for what comes (0 to 1; -1: nothing).
+func draw(built: float, up: bool, heading: float, wound: float, delta: float) -> void:
+	if not _built:
+		_show_build(built)
 		return
-	if not is_ready:
-		build_left = maxf(build_left - delta, 0.0)
-		_show_build()
-		if build_left <= 0.0 and torens.ctx.net.is_host():
-			torens.host_tower_built(self)
-		return
-	asleep_left = maxf(asleep_left - delta, 0.0)
-	glow_left = maxf(glow_left - delta, 0.0)
-	var up := awake()
 	_show_awake(up, delta)
 	if up:
-		_work(delta)
-	else:
-		_rest(delta)
-
-
-## Does it work now? Not while it sleeps, nor when it is empty.
-func awake() -> bool:
-	return asleep_left <= 0.0 and (not is_empty() or need_share() > 0.0)
-
-
-## It should have eaten, and has nothing left.
-func is_empty() -> bool:
-	return eats() and food < 1.0
-
-
-## Does it need food here? Only when somebody can bring it.
-func eats() -> bool:
-	return stof != "" and torens != null and torens.has_supply()
-
-
-## The most it can hold, in shots.
-func load_max() -> float:
-	return shots_per_ball * balls_max * maxf(1.0 + torens.team_bonus(&"toren.lading"), 0.1) if torens != null else 0.0
-
-
-## The share of its speed at which it works on when empty (toren.nood).
-func need_share() -> float:
-	return clampf(torens.owner_bonus(builder, &"toren.nood"), 0.0, 1.0) if torens != null else 0.0
-
-
-## How fast it works for what it ate: 1, more while it glows, less when empty.
-func pace() -> float:
-	var out := 1.0
-	if is_empty():
-		out = need_share()
-	if glow_left > 0.0:
-		out *= 1.0 + torens.glow_haste
-	return out
+		_work(heading, wound, delta)
 
 
 func _find_fires(node: Node) -> void:
@@ -240,8 +191,6 @@ func _find_fires(node: Node) -> void:
 
 ## The fire goes out and the head sinks when it stops, and back.
 func _show_awake(up: bool, delta: float) -> void:
-	if headless():
-		return
 	for fire: Light3D in _fires:
 		if is_instance_valid(fire) and fire.visible != up:
 			fire.visible = up
@@ -256,15 +205,12 @@ func _show_awake(up: bool, delta: float) -> void:
 
 ## The host says it is finished; on every peer.
 func finish() -> void:
-	if is_ready:
-		return
-	is_ready = true
-	build_left = 0.0
-	_show_build()
+	_built = true
+	_show_build(1.0)
 	if _scaffold != null:
 		_scaffold.queue_free()
 		_scaffold = null
-	if not torens.ctx.headless:
+	if not headless():
 		# A little settle, so finishing is seen.
 		var tween := create_tween()
 		for node: Node3D in _visual_rest:
@@ -277,90 +223,44 @@ func finish() -> void:
 	_on_finished()
 
 
-## 0 when the scaffold goes up, 1 when it works.
-func build_progress() -> float:
-	if is_ready:
-		return 1.0
-	return clampf(1.0 - build_left / build_total, 0.0, 0.99)
-
-
 ## While building, the tower rises out of the ground inside its scaffold.
-func _show_build() -> void:
-	if torens == null or torens.ctx.headless:
+func _show_build(built: float) -> void:
+	if headless():
 		return
-	var sunk := (1.0 - build_progress()) * height
-	if is_ready:
-		sunk = 0.0
+	var sunk := (1.0 - built) * height
 	for node: Node3D in _visual_rest:
 		if is_instance_valid(node) and node != _scaffold:
 			var rest: Vector3 = _visual_rest[node]
 			node.position = rest + Vector3.DOWN * sunk
 
 
-# --- for behaviours ----------------------------------------------------------
-
-## A number with this tower's bonuses: "schade", "bereik", "tempo" or "kracht".
-func stat(key: String, base: float) -> float:
-	if torens == null:
-		return base
-	return torens.boosted(self, key, base)
-
-
-func reach() -> float:
-	return stat("bereik", attack_range)
-
-
-## The middle of the footprint on the ground, in the world.
-func ground_point() -> Vector3:
-	return global_position
-
-
-func mobs() -> Object:
-	return torens.mobs_service() if torens != null else null
-
-
-func is_host() -> bool:
-	return torens != null and torens.ctx.net.is_host()
-
-
 func headless() -> bool:
 	return torens == null or torens.ctx.headless
 
 
-## Turns `pivot` around its Y axis toward a point, at most `speed` rad/s.
-## The pivot's front is +Z, like the models. Returns how far off it still is.
-func turn_toward(pivot: Node3D, target: Vector3, speed: float, delta: float) -> float:
-	var parent_space := (pivot.get_parent() as Node3D).global_transform
-	var local := parent_space.affine_inverse() * target - pivot.position
-	if Vector2(local.x, local.z).length_squared() < 0.0001:
-		return 0.0
-	var wanted := atan2(local.x, local.z)
-	var off := wrapf(wanted - pivot.rotation.y, -PI, PI)
-	var step := clampf(off, -speed * delta, speed * delta)
-	pivot.rotation.y += step
-	return absf(off - step)
-
-
 # --- overridden by behaviours ------------------------------------------------
 
-## Every physics tick once built, on every peer. Aim and animate everywhere;
-## decide to act only on the host (torens.host_act).
-func _work(_delta: float) -> void:
+## What it does: the core then reads the exports that belong to it.
+func craft() -> Craft:
+	return Craft.NOTHING
+
+
+## Every physics tick that it is awake, unless headless.
+func _work(_heading: float, _wound: float, _delta: float) -> void:
 	pass
 
 
-## On every peer: the host decided to act on `target` (a spirit id, or -1),
-## seen last at `target_pos`; the effect lands after `delay` seconds.
-func play_act(_target: int, _target_pos: Vector3, _delay: float) -> void:
+## The host decided that it acts, `delay` seconds from now.
+func play_act(_delay: float) -> void:
+	pass
+
+
+## It acts: a shot leaves, a gust blows as far as `reach`, a fire flares.
+func play_effect(_reach: float) -> void:
 	pass
 
 
 func _on_finished() -> void:
-	pass
-
-
-## Every physics tick while it sleeps or is empty, on every peer.
-func _rest(_delta: float) -> void:
 	pass
 
 

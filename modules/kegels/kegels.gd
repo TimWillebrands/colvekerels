@@ -28,7 +28,7 @@ func _module_setup() -> void:
 	_sync = SyncedBodies.new()
 	_sync.name = "Sync"
 	add_child(_sync)
-	_sync.configure(ctx.net, self, &"kegels", _make, send_hz, true)
+	_sync.configure(ctx, self, &"kegels", _make, send_hz, true)
 	ctx.net.on_event(&"kegels:reset", _host_on_reset)
 	ctx.bus.on(&"arena.loaded", _on_arena_loaded)
 	ctx.provide(&"pins", self)
@@ -70,11 +70,7 @@ func _host_on_reset(_sender: int, _data: Variant) -> void:
 
 func _stand_up() -> void:
 	_sync.despawn_all()
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return
-	var fields: Array = arena.markers(FIELD_GROUP)
-	for field: Node in fields:
+	for field in ctx.markers(FIELD_GROUP):
 		if not field.has_method("positions"):
 			continue
 		var spots: Array = field.positions()

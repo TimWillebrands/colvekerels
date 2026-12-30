@@ -23,6 +23,10 @@ extends "res://core/module.gd"
 ## also takes what nobody needs now. Balls on their way are counted, so not
 ## every mill feeds the same tower. A mill's ball counts once, however far.
 ##
+## The rules are in the core: slarp/aanvoer/ (`_core`). This script tells it the
+## numbers of the editor, the towers and where the balls are, asks the physics
+## whether a flight is clear, and does what its events say.
+##
 ## Uses services "arena" (markers "ader"), "balls" (ball_ids, ball_kind,
 ## ball_position, ball_velocity, ball_in_play, spawn_ball, remove_ball),
 ## "towers" (ids, info, feed), "kolvers" (kolver_count, peer_ids, position_of)
@@ -49,12 +53,15 @@ extends "res://core/module.gd"
 ## a ball, and where), "mob.died", "tower.*", "structure.*" and "match.reset".
 ## Net: events "aanvoer:ball", "aanvoer:caught", "aanvoer:struck".
 
-const Layers = preload("res://core/layers.gd")
-const Worp = preload("res://modules/aanvoer/worp.gd")
 
 const RAAK := &"raak"
 const VERRE := &"verre"
 const KANJER := &"kanjer"
+## In the order of the core.
+const CALLS: Array[StringName] = [RAAK, VERRE, KANJER]
+## What the core tells: one of these and twelve numbers.
+enum Event { TOWERS, GIVE, TAKE, WHO, FEED, SHARE, ROUND, QUICK, SLOW, CAUGHT, LOOK, STRIKE, SOUL }
+const EVENT_WIDTH := 13
 
 ## Everything towers can eat.
 @export var stoffen_lijst: Array[Stof] = []
@@ -107,66 +114,25 @@ const KANJER := &"kanjer"
 ## Metres in which ziel.voer looks for a hungry tower.
 @export_range(0.0, 200.0, 1.0) var soul_metres := 45.0
 
-## Seconds between two looks at which towers there are.
-const REFRESH := 0.25
-## Seconds a way between two mills is trusted before it is looked at again.
-const TRUST := 6.0
-## Balls that lie still are looked at once in so many ticks.
-const STILL_TICKS := 12
+## What slows a ball in the air, and what pulls it down.
+var damp := 0.12 + float(ProjectSettings.get_setting("physics/3d/default_linear_damp", 0.1))
+var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 
-
-## A place where a ball can go: a tower that eats, or a mill.
-class Mouth:
-	var id := -1
-	var stof := ""
-	var role := ""
-	var by := 0
-	var pos := Vector3.ZERO
-	var radius := 2.0
-	var top := 5.0
-	var height := 3.0
-	var food := 0.0
-	var food_max := 0.0
-	var per_ball := 1.0
-	var reach := 0.0
-	var seconds := 1.0
-	var hold := 0
-	var tee := 2.0
-	var haste := 0.0
-	var at_work := true
-
-
-## A vein of the level and when it gives again.
-class Vein:
-	var marker: Node3D
-	var clock := 0.0
-	var fresh := true
-	var balls: Array[int] = []  # host: what it gave and nobody has struck
-
-
-var _by_id: Dictionary = {}        # stof id -> Stof
-var _veins: Array[Vein] = []
-
-# host
-var _mouths: Dictionary = {}       # tower id -> Mouth
-var _due := 0.0                    # until the next refresh
-var _now := 0.0
-var _tick := 0
-var _struck: Dictionary = {}       # ball -> {by, from, mill, to, until}
-var _held: Dictionary = {}         # mill -> Array of stof ids
-var _ready_at: Dictionary = {}     # mill -> when it may strike again
-var _coming: Dictionary = {}       # tower -> Array of times at which a ball is lost
-var _ways: Dictionary = {}         # Vector2i(from, to) -> {seconds, until}
-var _rounds: Dictionary = {}       # peer -> when their speed ends
+var _core := Kern.make(&"SlarpSupply")
+var _stoffen: Array[String] = [""]     # the core knows a stof by its index
+var _numbers: Dictionary[String, int] = {}   # that index, for the stoffen of this module
+var _roles := Kern.names(_core.role_names())
+var _veins: Array[Node3D] = []         # the markers, in the order of the core
+var _busy := false                     # host: a tick of the core is running
 
 # every peer
-var _shown_held: Dictionary = {}   # mill -> int
+var _shown_held: Dictionary = {}       # mill -> int
 
 
 func _module_setup() -> void:
 	for stof in stoffen_lijst:
-		if stof != null:
-			_by_id[stof.id] = stof
+		if stof != null and stof.id != "":
+			_numbers[stof.id] = _number(stof.id)
 	ctx.net.on_event(&"aanvoer:ball", func(_sender: int, data: Variant) -> void:
 		ctx.bus.emit(&"supply.ball", data as Dictionary))
 	ctx.net.on_event(&"aanvoer:caught", _on_caught)
@@ -194,30 +160,33 @@ func stoffen() -> Array[Dictionary]:
 
 
 func stof_of(ball: int) -> String:
-	var balls := ctx.service(&"balls")
-	if balls == null or not balls.has_method("ball_kind"):
-		return ""
-	var kind := str(balls.ball_kind(ball))
-	return kind if _by_id.has(kind) else ""
+	var balls := _balls()
+	var kind := str(balls.ball_kind(ball)) if balls != null else ""
+	return kind if _numbers.has(kind) else ""
 
 
 func veins() -> Array[Dictionary]:
+	var balls := _balls()
+	if ctx.net.is_host() and balls != null and not _busy:
+		_see_balls(balls)
 	var out: Array[Dictionary] = []
-	for vein in _veins:
-		if is_instance_valid(vein.marker):
+	for index in _veins.size():
+		if is_instance_valid(_veins[index]):
+			var marker := _veins[index]
+			if ctx.net.is_host():
+				_act(_core.look_over(index))
 			out.append({
-				"stof": str(vein.marker.get("stof")), "pos": vein.marker.global_position,
-				"ready": _lying(vein), "ready_max": int(vein.marker.get("ready_max")),
+				"stof": str(marker.get("stof")), "pos": marker.global_position,
+				"ready": _core.ready(index), "ready_max": int(marker.get("ready_max")),
 			})
 	return out
 
 
 func demand() -> Dictionary:
 	var out := {}
-	for id: int in _mouths:
-		var mouth: Mouth = _mouths[id]
-		if mouth.stof != "":
-			out[mouth.stof] = float(out.get(mouth.stof, 0.0)) + maxf(mouth.food_max - _expected(mouth), 0.0) / mouth.per_ball
+	var pairs: PackedFloat64Array = _core.demand()
+	for at in range(0, pairs.size(), 2):
+		out[_stoffen[int(pairs[at])]] = pairs[at + 1]
 	return out
 
 
@@ -230,15 +199,11 @@ func routes(pos: Vector3, height: float, metres: float) -> Array[Dictionary]:
 	var towers := ctx.service(&"towers")
 	if towers == null:
 		return out
-	for id: int in towers.ids():
-		var info: Dictionary = towers.info(id)
-		if str(info.get("stof", "")) == "" and str(info.get("role", "")) in ["", "gat"]:
-			continue
-		var there: Vector3 = info["pos"]
-		if _flat(there - pos).length() > metres:
-			continue
-		var target := there + Vector3.UP * _aim_height(float(info.get("height", 3.0)), str(info.get("role", "")))
-		out.append({"id": id, "pos": there, "clear": _flight(pos, height, target, -1, id) > 0.0})
+	_tell_numbers()
+	var flights: PackedFloat64Array = _core.survey(pos, height, metres, _tower_rows(towers))
+	for at in range(0, flights.size(), EVENT_WIDTH):
+		var id := int(flights[at + 2])
+		out.append({"id": id, "pos": towers.info(id)["pos"], "clear": _clear_flight(flights, at) > 0.0})
 	return out
 
 
@@ -246,506 +211,215 @@ func debug_text() -> String:
 	var full := 0
 	for id: int in _shown_held:
 		full += int(_shown_held[id])
-	return "aanvoer: %d veins, %d mouths, %d held" % [_veins.size(), _mouths.size(), full]
+	return "aanvoer: %d veins, %d mouths, %d held" % [_veins.size(), _core.mouths(), full]
 
 
-# --- host: every tick --------------------------------------------------------
+# --- input for the core ------------------------------------------------------
+
+func _tell_numbers() -> void:
+	_core.set_rules(Kern.row(self, _core.rule_names()))
+	var kolvers := ctx.service(&"kolvers")
+	var players := int(kolvers.kolver_count()) if kolvers != null and kolvers.has_method("kolver_count") else 1
+	_core.set_team(players, ctx.bonus(0, &"molen.drijf") > 0.0, ctx.bonus(0, &"molen.boog") > 0.0)
+
+
+func _find_veins() -> void:
+	_veins.clear()
+	_core.forget_veins()
+	for marker in ctx.markers(&"ader"):
+		if marker is Node3D and _numbers.has(str(marker.get("stof"))):
+			_veins.append(marker)
+	_tell_veins()
+
+
+## Told when the core asks for the towers, four times a second.
+func _tell_veins() -> void:
+	for index in _veins.size():
+		var there := is_instance_valid(_veins[index])
+		var marker := _veins[index] if there else null
+		var at := marker.global_position if there else Vector3.ZERO
+		_core.set_vein(index, Kern.row({
+			"x": at.x, "y": at.y, "z": at.z, "there": there,
+			"stof": _numbers.get(str(marker.get("stof")), 0) if there else 0,
+			"every_seconds": marker.get("every_seconds") if there else 0.0,
+			"ready_max": marker.get("ready_max") if there else 0,
+			"spread": marker.get("spread") if there else 0.0,
+			"ready_at_start": marker.get("ready_at_start") if there else 0,
+		}, _core.vein_names()))
+
+
+## Every ball of a stof as it is now, in the nine numbers of `see-balls!`.
+func _see_balls(balls: Object) -> void:
+	var rows := PackedFloat64Array()
+	for ball: int in balls.ball_ids():
+		var stof: int = _numbers.get(balls.ball_kind(ball), 0)
+		if stof == 0:
+			continue
+		var at: Variant = balls.ball_position(ball)
+		if not (at is Vector3):
+			continue
+		var place: Vector3 = at
+		var velocity: Vector3 = balls.ball_velocity(ball)
+		rows.append_array([ball, stof, place.x, place.y, place.z, velocity.x, velocity.y, velocity.z,
+				1.0 if balls.ball_in_play(ball) else 0.0])
+	_core.see_balls(rows)
+
+
+func _tower_rows(towers: Object) -> PackedFloat64Array:
+	var rows := PackedFloat64Array()
+	for id: int in towers.ids():
+		var info: Dictionary = towers.info(id)
+		var pos: Vector3 = info["pos"]
+		var by := int(info.get("by", 0))
+		var relay: Dictionary = info.get("relay", {})
+		rows.append_array(Kern.row({
+			"id": id, "x": pos.x, "y": pos.y, "z": pos.z, "by": by,
+			"stof": _number(str(info.get("stof", ""))), "role": _roles.find(str(info.get("role", ""))),
+			"ready": bool(info.get("ready", false)), "awake": bool(info.get("awake", true)),
+			"height": info.get("height", 3.0), "mouth": info.get("mouth", 2.5), "mouth_top": info.get("mouth_top", 5.0),
+			"load": info.get("load", 0.0), "load_max": info.get("load_max", 0.0),
+			"shots_per_ball": info.get("shots_per_ball", 1),
+			"range": relay.get("range", 0.0), "seconds": relay.get("seconds", 1.0), "hold": relay.get("hold", 0),
+			"tee": relay.get("height", 2.0), "haste": relay.get("haste", 0.0),
+			"bereik": ctx.bonus(by, &"molen.bereik"), "tempo": ctx.bonus(by, &"molen.tempo"),
+		}, _core.tower_names()))
+	return rows
+
+
+## The core's number for a stof; a tower may eat one that is not in the list.
+func _number(stof: String) -> int:
+	if not _stoffen.has(stof):
+		_stoffen.append(stof)
+	return _stoffen.find(stof)
+
+
+# --- host --------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
 	if ctx == null or not ctx.net.is_host():
 		return
-	_now += delta
-	_tick += 1
-	_due -= delta
-	if _due <= 0.0:
-		_due = REFRESH
-		_refresh_mouths()
-		_end_rounds()
-	_run_veins(delta)
-	_sweep(delta)
-	_run_mills()
-
-
-func _refresh_mouths() -> void:
-	var towers := ctx.service(&"towers")
-	var seen: Dictionary = {}
-	if towers != null:
-		for id: int in towers.ids():
-			var info: Dictionary = towers.info(id)
-			var stof := str(info.get("stof", ""))
-			var role := str(info.get("role", ""))
-			if not bool(info.get("ready", false)) or (stof == "" and role == ""):
-				continue
-			var mouth: Mouth = _mouths.get(id)
-			if mouth == null:
-				mouth = Mouth.new()
-				mouth.id = id
-				_mouths[id] = mouth
-			seen[id] = true
-			var relay: Dictionary = info.get("relay", {})
-			mouth.stof = stof
-			mouth.role = role
-			mouth.by = int(info.get("by", 0))
-			mouth.pos = info["pos"]
-			mouth.radius = float(info.get("mouth", 2.5))
-			mouth.top = float(info.get("mouth_top", 5.0))
-			mouth.height = float(info.get("height", 3.0))
-			mouth.food = float(info.get("load", 0.0))
-			mouth.food_max = float(info.get("load_max", 0.0))
-			mouth.per_ball = maxf(float(info.get("shots_per_ball", 1)), 1.0)
-			mouth.reach = float(relay.get("range", 0.0)) * maxf(1.0 + _mod(mouth.by, &"molen.bereik"), 0.1)
-			mouth.seconds = float(relay.get("seconds", 1.0)) / maxf(1.0 + _mod(mouth.by, &"molen.tempo"), 0.1)
-			mouth.hold = int(relay.get("hold", 0))
-			mouth.tee = float(relay.get("height", 2.0))
-			mouth.haste = float(relay.get("haste", 0.0))
-			mouth.at_work = bool(info.get("awake", true))
-	for id: int in _mouths.keys():
-		if not seen.has(id):
-			_mouths.erase(id)
-			_held.erase(id)
-			_ready_at.erase(id)
-			_coming.erase(id)
-
-
-# --- host: veins --------------------------------------------------------------
-
-func _find_veins() -> void:
-	_veins.clear()
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return
-	for marker: Node in arena.markers(&"ader"):
-		if marker is Node3D and _by_id.has(str(marker.get("stof"))):
-			var vein := Vein.new()
-			vein.marker = marker
-			_veins.append(vein)
-
-
-func _run_veins(delta: float) -> void:
-	var balls := ctx.service(&"balls")
-	if balls == null or not balls.has_method("ball_kind"):
-		return
-	for vein in _veins:
-		if not is_instance_valid(vein.marker):
-			continue
-		if vein.fresh:
-			vein.fresh = false
-			for index in mini(int(vein.marker.get("ready_at_start")), int(vein.marker.get("ready_max"))):
-				_give(vein, balls)
-			continue
-		vein.clock += delta * _haste_of(vein.marker)
-		var every := maxf(float(vein.marker.get("every_seconds")), 0.1)
-		if vein.clock < every:
-			continue
-		if _lying(vein) >= int(vein.marker.get("ready_max")):
-			vein.clock = every  # the next comes as soon as one is taken
-			continue
-		vein.clock -= every
-		_give(vein, balls)
-
-
-func _haste_of(marker: Node3D) -> float:
-	var players := 1
-	var kolvers := ctx.service(&"kolvers")
-	if kolvers != null and kolvers.has_method("kolver_count"):
-		players = maxi(int(kolvers.kolver_count()), 1)
-	var more := 0.0
-	for id: int in _mouths:
-		var mouth: Mouth = _mouths[id]
-		if mouth.role == "gat" and _flat(mouth.pos - marker.global_position).length() <= mouth.reach:
-			more += mouth.haste
-	return (1.0 + haste_per_extra_player * float(players - 1)) * (1.0 + minf(more, haste_max))
-
-
-## Balls a vein gave that still lie ready beside it. What strayed too far goes.
-func _lying(vein: Vein) -> int:
-	var balls := ctx.service(&"balls")
+	var balls := _balls()
 	if balls == null:
-		return 0
-	var middle := vein.marker.global_position
-	var far := maxf(stray_metres, float(vein.marker.get("spread")) + 1.0)
-	var kept: Array[int] = []
-	for ball in vein.balls:
-		var at: Variant = balls.ball_position(ball)
-		if not (at is Vector3) or _struck.has(ball):
-			continue
-		if _flat((at as Vector3) - middle).length() > far:
-			balls.remove_ball(ball)
-			continue
-		kept.append(ball)
-	vein.balls = kept
-	return kept.size()
+		return
+	_tell_numbers()
+	_see_balls(balls)
+	_busy = true
+	_core.tick(delta)
+	var events: PackedFloat64Array = _core.next()
+	while not events.is_empty():
+		_act(events)
+		events = _core.next()
+	_busy = false
 
 
-func _give(vein: Vein, balls: Object) -> void:
-	var marker := vein.marker
-	var angle := randf() * TAU
-	var out := Vector3(sin(angle), 0.0, cos(angle)) * float(marker.get("spread")) * sqrt(randf_range(0.1, 1.0))
-	var at := marker.global_position + out
-	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 2.0, at + Vector3.DOWN * 4.0, Layers.WORLD)
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+## Does what the core says, in order, and answers what it asks.
+func _act(events: PackedFloat64Array) -> void:
+	var balls := _balls()
+	var towers := ctx.service(&"towers")
+	for at in range(0, events.size(), EVENT_WIDTH):
+		var a := int(events[at + 1])
+		var b := int(events[at + 2])
+		var c := events[at + 3]
+		var by := int(events[at + 4])
+		match int(events[at]) as Event:
+			Event.TOWERS:
+				_tell_veins()
+				_core.set_towers(_tower_rows(towers) if towers != null else PackedFloat64Array())
+			Event.GIVE:
+				_give(a, balls)
+			Event.TAKE:
+				balls.remove_ball(a)
+			Event.WHO:
+				_core.set_bonus(ctx.bonuses(a, _core.bonus_names()))
+			Event.FEED:
+				var fed := towers != null and bool(towers.feed(a, _stoffen[b], c, by, events[at + 5], CALLS[int(events[at + 6])]))
+				_act(_core.fed(fed, float(towers.info(a).get("load", 0.0)) if fed else 0.0))
+			Event.SHARE:
+				towers.feed(a, _stoffen[b], c, by)
+			Event.ROUND:
+				_act(_core.round(ctx.everybody()))
+			Event.QUICK:
+				ctx.grant(a, &"aanvoer.rondje", {"loop.snelheid": events[at + 2]})
+			Event.SLOW:
+				ctx.grant(a, &"aanvoer.rondje", {})
+			Event.CAUGHT:
+				ctx.net.broadcast(&"aanvoer:caught", {"id": a, "stof": _stoffen[b], "held": int(c)})
+			Event.LOOK:
+				_core.looked(a, b, _clear_flight(events, at))
+			Event.STRIKE:
+				var from := Kern.vector(events, at + 4)
+				var ball := int(balls.spawn_ball(from, Kern.vector(events, at + 7), _stoffen[b]))
+				if ball >= 0:
+					_core.sent(ball)
+					ctx.net.broadcast(&"aanvoer:struck", {
+						"id": a, "ball": ball, "stof": _stoffen[b], "from": from, "to": Kern.vector(events, at + 10), "held": int(c),
+					})
+			Event.SOUL:
+				if towers != null and towers.feed(a, _stoffen[b], c, by):
+					_core.filled(a, events[at + 5])
+
+
+## A vein gives a ball: it drops on the ground near the marker.
+func _give(vein: int, balls: Object) -> void:
+	if not is_instance_valid(_veins[vein]):
+		return
+	var at: Vector3 = _core.drop_at(vein, randf(), randf_range(0.0, 1.0))
+	var hit := ctx.physics.ray(at + Vector3.UP * 2.0, at + Vector3.DOWN * 4.0)
 	if not hit.is_empty():
 		at = hit["position"]
 	at += Vector3.UP * 0.4
-	var stof := str(marker.get("stof"))
+	var stof := str(_veins[vein].get("stof"))
 	var ball := int(balls.spawn_ball(at, Vector3.ZERO, stof))
 	if ball >= 0:
-		vein.balls.append(ball)
+		_core.gave(vein, ball)
+		_see_balls(balls)  # it is there now, and an old one may have gone
 		ctx.net.broadcast(&"aanvoer:ball", {"ball": ball, "stof": stof, "pos": at})
 
-
-# --- host: a ball reaches a mouth ----------------------------------------------
 
 func _host_on_struck(data: Dictionary) -> void:
 	if not ctx.net.is_host():
 		return
 	var ball := int(data.get("ball", -1))
-	var balls := ctx.service(&"balls")
-	if balls == null or stof_of(ball) == "":
-		return
-	var at: Variant = balls.ball_position(ball)
+	var at: Variant = _balls().ball_position(ball) if stof_of(ball) != "" else null
 	if at is Vector3:
-		_struck[ball] = {"by": int(data.get("peer", 0)), "from": at, "mill": -1, "to": -1, "until": 0.0}
-
-
-func _sweep(delta: float) -> void:
-	var balls := ctx.service(&"balls")
-	if balls == null or not balls.has_method("ball_kind"):
-		return
-	var here: Dictionary = {}
-	for ball: int in balls.ball_ids():
-		var stof := stof_of(ball)
-		if stof == "":
-			continue
-		here[ball] = true
-		if _mouths.is_empty() or (not balls.ball_in_play(ball) and (ball + _tick) % STILL_TICKS != 0):
-			continue
-		var at: Variant = balls.ball_position(ball)
-		var velocity: Variant = balls.ball_velocity(ball)
-		if not (at is Vector3):
-			continue
-		var next: Vector3 = at
-		if velocity is Vector3:
-			next += (velocity as Vector3) * delta * look_ahead
-		_offer(balls, ball, stof, at, next, balls.ball_in_play(ball))
-	for ball: int in _struck.keys():
-		if not here.has(ball):
-			_struck.erase(ball)
-
-
-## The first mouth between `from` and `to` that takes this ball gets it.
-func _offer(balls: Object, ball: int, stof: String, from: Vector3, to: Vector3, moving: bool) -> void:
-	var known: Dictionary = _struck.get(ball, {})
-	var own := int(known.get("mill", -1))
-	var bound := int(known.get("to", -1))
-	if bound >= 0 and float(known.get("until", 0.0)) < _now:
-		bound = -1  # it missed: whoever is near may have it
-		own = -1
-	for id: int in _mouths:
-		var mouth: Mouth = _mouths[id]
-		var wider := lying_reach if not moving and mouth.role != "" else 0.0
-		if id == own or not _passes(mouth, from, to, wider):
-			continue
-		if mouth.stof == stof:
-			if _eat(mouth, stof, known):
-				_struck.erase(ball)
-				balls.remove_ball(ball)
-				return
-		elif mouth.role == "molen" or mouth.role == "schuur":
-			if bound >= 0 and bound != id:
-				continue
-			var store: Array = _held.get_or_add(id, [])
-			if store.size() >= mouth.hold:
-				continue
-			store.append(stof)
-			_struck.erase(ball)
-			balls.remove_ball(ball)
-			ctx.net.broadcast(&"aanvoer:caught", {"id": id, "stof": stof, "held": store.size()})
-			return
-
-
-## Does the way from `from` to `to` come through this mouth, an upright
-## cylinder around the tower?
-func _passes(mouth: Mouth, from: Vector3, to: Vector3, wider: float) -> bool:
-	var a := _flat(from - mouth.pos)
-	var way := _flat(to - from)
-	var part := 0.0
-	if way.length_squared() > 0.0001:
-		part = clampf(-a.dot(way) / way.length_squared(), 0.0, 1.0)
-	if (a + way * part).length() > mouth.radius + wider:
-		return false
-	var y := lerpf(from.y, to.y, part) - mouth.pos.y
-	return y > -0.6 and y < mouth.top
-
-
-func _eat(mouth: Mouth, stof: String, known: Dictionary) -> bool:
-	var towers := ctx.service(&"towers")
-	if towers == null:
-		return false
-	var by := int(known.get("by", 0))
-	var struck := by > 0 and int(known.get("mill", -1)) < 0
-	var metres := 0.0
-	var call := RAAK
-	var worth := 1.0
-	if struck:
-		metres = _flat(mouth.pos - (known["from"] as Vector3)).length() * (1.0 + _mod(by, &"voer.ver"))
-		if metres >= kanjer_metres:
-			call = KANJER
-			worth = kanjer_worth
-		elif metres >= far_metres:
-			call = VERRE
-			worth = far_worth
-		worth *= maxf(1.0 + _mod(by, &"voer.waarde"), 0.1)
-	if not towers.feed(mouth.id, stof, worth, by, metres, call):
-		return false
-	mouth.food = float(towers.info(mouth.id).get("load", mouth.food))
-	_arrived(mouth.id)
-	if struck:
-		_share(towers, mouth, worth * _mod(by, &"voer.delen"), by)
-		_round(mouth.pos, _mod(by, &"voer.rondje"))
-	return true
-
-
-func _share(towers: Object, fed: Mouth, worth: float, by: int) -> void:
-	if worth <= 0.0:
-		return
-	for id: int in _mouths:
-		var mouth: Mouth = _mouths[id]
-		if id != fed.id and mouth.stof != "" and _flat(mouth.pos - fed.pos).length() <= share_metres:
-			towers.feed(id, mouth.stof, worth, by)
-
-
-## A round for everyone: kolvers near the tower run faster for a while.
-func _round(at: Vector3, bonus: float) -> void:
-	var mods := ctx.service(&"mods")
-	var kolvers := ctx.service(&"kolvers")
-	if bonus <= 0.0 or mods == null or kolvers == null or not kolvers.has_method("peer_ids"):
-		return
-	for peer: int in kolvers.peer_ids():
-		var feet: Variant = kolvers.position_of(peer)
-		if feet is Vector3 and (feet as Vector3).distance_to(at) <= round_metres:
-			if not _rounds.has(peer):
-				mods.set_source(peer, &"aanvoer.rondje", {"loop.snelheid": bonus})
-			_rounds[peer] = _now + round_seconds
-
-
-func _end_rounds() -> void:
-	var mods := ctx.service(&"mods")
-	for peer: int in _rounds.keys():
-		if float(_rounds[peer]) <= _now:
-			_rounds.erase(peer)
-			if mods != null:
-				mods.set_source(peer, &"aanvoer.rondje", {})
+		_core.struck(ball, int(data.get("peer", 0)), at)
 
 
 ## ziel.voer: a spirit beaten with the ball feeds the nearest hungry tower.
 func _host_on_died(data: Dictionary) -> void:
-	if not ctx.net.is_host() or str(data.get("source", "")).begins_with("toren."):
-		return
 	var by := int(data.get("by", 0))
-	var shots := _mod(by, &"ziel.voer") if by > 0 else 0.0
-	var towers := ctx.service(&"towers")
 	var at: Variant = data.get("pos")
-	if shots <= 0.0 or towers == null or not (at is Vector3):
-		return
-	var best: Mouth = null
-	var best_way := soul_metres
-	for id: int in _mouths:
-		var mouth: Mouth = _mouths[id]
-		if mouth.stof == "" or mouth.food + shots > mouth.food_max:
-			continue
-		var way := _flat(mouth.pos - (at as Vector3)).length()
-		if way < best_way:
-			best_way = way
-			best = mouth
-	if best != null and towers.feed(best.id, best.stof, shots / best.per_ball, by):
-		best.food += shots
+	if ctx.net.is_host() and by > 0 and at is Vector3:
+		_act(_core.soul(at, ctx.bonus(by, &"ziel.voer"), by, str(data.get("source", "")).begins_with("toren.")))
 
 
-# --- host: mills ---------------------------------------------------------------
+# --- the physics: is a flight clear? -----------------------------------------
 
-func _run_mills() -> void:
-	for id: int in _held:
-		var store: Array = _held[id]
-		if store.is_empty() or float(_ready_at.get(id, 0.0)) > _now:
-			continue
-		var mill: Mouth = _mouths.get(id)
-		if mill == null or not mill.at_work:
-			continue
-		var sent := false
-		for index in store.size():
-			var stof := str(store[index])
-			if store.find(stof) != index:
-				continue  # the same stof has no better way than the first one
-			var way := _route(mill, stof)
-			if way.is_empty():
-				continue
-			store.remove_at(index)
-			_relay(mill, stof, way, store.size())
-			sent = true
-			break
-		# Without work it looks again soon, not every tick.
-		_ready_at[id] = _now + (mill.seconds if sent else 0.4)
-
-
-## Where a mill sends a ball of this stof: {to: Mouth, seconds, final} or {}.
-## Looks from mill to mill, nearest first, and takes the tower that is emptiest
-## for the fewest strokes.
-func _route(mill: Mouth, stof: String) -> Dictionary:
-	var best := {}
-	var best_score := INF
-	var first: Dictionary = {mill.id: {}}  # mill -> the first step towards it
-	var line: Array[Mouth] = [mill]
-	var depth: Dictionary = {mill.id: 0}
-	while not line.is_empty():
-		var at: Mouth = line.pop_front()
-		for id: int in _mouths:
-			var mouth: Mouth = _mouths[id]
-			if id == at.id or _flat(mouth.pos - at.pos).length() > at.reach:
-				continue
-			var eats := mouth.stof == stof
-			var passes := mouth.role == "molen" and not first.has(id) and (_held.get(id, []) as Array).size() < mouth.hold
-			if not eats and not passes:
-				continue
-			var expected := _expected(mouth)
-			if eats and expected + mouth.per_ball * 0.5 > mouth.food_max:
-				continue
-			var seconds := _way(at, mouth)
-			if seconds <= 0.0:
-				continue
-			var step: Dictionary = first[at.id] if at.id != mill.id else {"to": mouth, "seconds": seconds}
-			if eats:
-				var score := expected / maxf(mouth.food_max, 1.0) + hop_price * float(depth[at.id])
-				if score < best_score:
-					best_score = score
-					best = {"to": step["to"], "seconds": step["seconds"], "final": id}
-			else:
-				first[id] = step
-				depth[id] = int(depth[at.id]) + 1
-				line.append(mouth)
-	if best.is_empty() and mill.role == "molen":
-		return _surplus(mill)
-	return best
-
-
-## Nobody is hungry: the nearest barn with room takes it.
-func _surplus(mill: Mouth) -> Dictionary:
-	var best := {}
-	var best_way := mill.reach
-	for id: int in _mouths:
-		var mouth: Mouth = _mouths[id]
-		if mouth.role != "schuur" or (_held.get(id, []) as Array).size() + (_coming.get(id, []) as Array).size() >= mouth.hold:
-			continue
-		var way := _flat(mouth.pos - mill.pos).length()
-		if way > best_way:
-			continue
-		var seconds := _way(mill, mouth)
-		if seconds > 0.0:
-			best_way = way
-			best = {"to": mouth, "seconds": seconds, "final": id}
-	return best
-
-
-func _relay(mill: Mouth, stof: String, way: Dictionary, left: int) -> void:
-	var balls := ctx.service(&"balls")
-	var to: Mouth = way["to"]
-	var target := to.pos + Vector3.UP * _aim_height(to.height, to.role)
-	var from := _tee(mill.pos, mill.tee, target)
-	var seconds: float = way["seconds"]
-	var velocity := Worp.velocity(from, target, seconds, _damp(), _gravity())
-	var ball := int(balls.spawn_ball(from, velocity, stof))
-	if ball < 0:
-		return
-	_struck[ball] = {"by": mill.by, "from": from, "mill": mill.id, "to": to.id, "until": _now + seconds + 0.6}
-	(_coming.get_or_add(int(way["final"]), []) as Array).append(_now + seconds + 3.0)
-	ctx.net.broadcast(&"aanvoer:struck", {
-		"id": mill.id, "ball": ball, "stof": stof, "from": from, "to": to.pos, "held": left,
-	})
-
-
-## What a tower will hold when everything under way has come, in shots.
-func _expected(mouth: Mouth) -> float:
-	var coming: Array = _coming.get(mouth.id, [])
-	while not coming.is_empty() and float(coming[0]) < _now:
-		coming.pop_front()
-	return mouth.food + mouth.per_ball * coming.size()
-
-
-func _arrived(id: int) -> void:
-	var coming: Array = _coming.get(id, [])
-	if not coming.is_empty():
-		coming.pop_front()
-
-
-## Seconds a ball flies from one to the other, or -1 when something is in the
-## way. Remembered for a while; anything built or sold forgets it.
-func _way(from: Mouth, to: Mouth) -> float:
-	var key := Vector2i(from.id, to.id)
-	var known: Dictionary = _ways.get(key, {})
-	if not known.is_empty() and float(known["until"]) > _now:
-		return known["seconds"]
-	var target := to.pos + Vector3.UP * _aim_height(to.height, to.role)
-	var seconds := _flight(from.pos, from.tee, target, from.id, to.id)
-	_ways[key] = {"seconds": seconds, "until": _now + TRUST}
-	return seconds
-
-
-func _flight(foot: Vector3, tee: float, target: Vector3, own: int, goal: int) -> float:
-	var from := _tee(foot, tee, target)
-	var metres := _flat(target - from).length()
-	var speed := relay_speed
-	var lift := relay_lift
-	if _mod(0, &"molen.drijf") > 0.0:
-		speed = drijf_speed
-		lift = drijf_lift
-	elif _mod(0, &"molen.boog") > 0.0:
-		speed = boog_speed
-		lift = boog_lift
-	var seconds := lift + metres / speed
-	for attempt in 2:
-		if _clear(from, target, seconds, own, goal):
+## Seconds of the first flight of a LOOK that nothing is in the way of, or -1.
+func _clear_flight(events: PackedFloat64Array, at: int) -> float:
+	var from := Kern.vector(events, at + 7)
+	var to := Kern.vector(events, at + 10)
+	for seconds: float in [events[at + 3], events[at + 4]]:
+		if _clear(_core.path(from, to, seconds), int(events[at + 1]), int(events[at + 2])):
 			return seconds
-		seconds += second_try
 	return -1.0
 
 
-## Looks along the path in short straight pieces.
-func _clear(from: Vector3, target: Vector3, seconds: float, own: int, goal: int) -> bool:
-	const PIECES := 14
-	var space := get_world_3d().direct_space_state
-	var damp := _damp()
-	var gravity := _gravity()
-	var velocity := Worp.velocity(from, target, seconds, damp, gravity)
-	var at := from
-	for index in PIECES:
-		var next := Worp.point(from, velocity, seconds * float(index + 1) / PIECES, damp, gravity)
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, next, Layers.WORLD))
-		if not hit.is_empty():
-			var body: Object = hit["collider"]
-			var tower := int(body.get_meta(&"tower_id", -1)) if body != null else -1
-			if tower < 0 or (tower != own and tower != goal):
-				return false
-			if tower == goal:
-				return true
-		at = next
+## Looks along a path in short straight pieces, past the towers at its ends.
+func _clear(path: PackedFloat64Array, own: int, goal: int) -> bool:
+	var ways := PackedFloat64Array()
+	for at in range(3, path.size(), 3):
+		ways.append_array(path.slice(at - 3, at + 3))
+	var hits := ctx.physics.rays(ways)
+	for at in range(0, hits.size(), 7):
+		if hits[at] < 0.0:
+			continue
+		var tower := int(ctx.physics.body_of(int(hits[at])).get_meta(&"tower_id", -1))
+		if tower < 0 or (tower != own and tower != goal):
+			return false
+		if tower == goal:
+			return true
 	return true
-
-
-func _tee(foot: Vector3, height: float, target: Vector3) -> Vector3:
-	var out := _flat(target - foot).normalized() * tee_out
-	return foot + Vector3(out.x, height, out.y)
-
-
-func _aim_height(height: float, role: String) -> float:
-	return minf(height * 0.5, 1.2) if role != "" else minf(height * 0.6, 2.4)
-
-
-func _damp() -> float:
-	return 0.12 + float(ProjectSettings.get_setting("physics/3d/default_linear_damp", 0.1))
-
-
-func _gravity() -> float:
-	return float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 
 
 # --- every peer ----------------------------------------------------------------
@@ -767,42 +441,25 @@ func _on_arena_loaded(_data: Dictionary) -> void:
 
 
 func _on_world_changed(_data: Dictionary) -> void:
-	_ways.clear()
-	_due = 0.0
+	_core.changed()
 
 
 func _on_reset(_data: Dictionary) -> void:
-	_mouths.clear()
-	_held.clear()
-	_ready_at.clear()
-	_coming.clear()
-	_ways.clear()
-	_struck.clear()
 	_shown_held.clear()
-	var mods := ctx.service(&"mods")
-	if ctx.net.is_host():
-		for peer: int in _rounds:
-			if mods != null:
-				mods.set_source(peer, &"aanvoer.rondje", {})
-		var balls := ctx.service(&"balls")
-		if balls != null:
-			for ball: int in balls.ball_ids():
-				if stof_of(ball) != "":
-					balls.remove_ball(ball)
-	_rounds.clear()
-	for vein in _veins:
-		vein.clock = 0.0
-		vein.fresh = true
+	var over: PackedFloat64Array = _core.reset()
+	if not ctx.net.is_host():
+		return
+	_act(over)
+	var balls := _balls()
+	if balls != null:
+		for ball: int in balls.ball_ids():
+			if stof_of(ball) != "":
+				balls.remove_ball(ball)
 
 
 # --- helpers -------------------------------------------------------------------
 
-func _mod(owner_id: int, key: StringName) -> float:
-	var mods := ctx.service(&"mods")
-	if mods == null or not mods.has_method("total"):
-		return 0.0
-	return float(mods.total(owner_id, key))
-
-
-func _flat(v: Vector3) -> Vector2:
-	return Vector2(v.x, v.z)
+## Null when there are no balls that can be of a stof.
+func _balls() -> Object:
+	var balls := ctx.service(&"balls")
+	return balls if balls != null and balls.has_method("ball_kind") else null

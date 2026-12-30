@@ -1,0 +1,287 @@
+; The race up the house: the clock of every kolver over the points of a level.
+; The head of modules/parcours/parcours.gd explains the rules of the game.
+;
+; Every peer lets time go by with `step!`. The host then calls `watch!` with where
+; the kolvers are. That gives events, in order, five numbers each: see `tell!`.
+; The shell sends them to every peer, and there, on the host too, it calls
+; `started!`, `passed!`, `finished!` or `stopped!`: that is what the players see,
+; and what the best times come from.
+;
+; A route is a number of the shell's. 0 is no route.
+(include "../basis.slarp")
+
+(defmodule Parcours
+  (use Basis)
+  (private nothing inside? touches-bell? covered forget! put-time! main-route pass-route! stop! finish! watch-one! tell!)
+
+  ; Exports of parcours.gd.
+  (defrow Rules strict give_up_seconds fastest_believed)
+  ; Where one passes: a point of the course or a bell. Exports of
+  ; bouwdoos/kiempunt.gd, and its place.
+  (defrow Spot order route x y z radius height)
+
+  (deftype Run [peer Int since Float64 order Int])
+  (deftype Time [peer Int seconds Float64 route Int])
+  (deftype Passed [peer Int route Int count Int])
+  (list-of Spots Spot) (list-of Runs Run) (list-of Times Time) (list-of Passes Passed) (list-of Ids Int)
+
+  (deftype Race [
+    rules Rules now Float64           ; seconds since the match began, on this peer
+    course (Ptr Spots.List) bells (Ptr Spots.List) first Int last Int
+    ; host
+    runs (Ptr Runs.List) passes (Ptr Passes.List)                   ; points passed in a run, for each route
+    ready (Ptr Ids.List)              ; who stand in the start
+    ringing (Ptr Ids.List)            ; who touch the bell
+    ; every peer, as told by the host. An order here counts from the start.
+    shown (Ptr Runs.List) best (Ptr Times.List)
+    ; what a call gives back; the next call overwrites it
+    events (Ptr Numbers.List) numbers (Ptr Numbers.List)])
+
+  (defmacro of [r f] `@(%(Symbol.concat 'Race. f) %r))
+  (defmacro of! [r f x] `(%(Symbol.concat 'Race.set- f '!) %r %x))
+  (defmacro rule [r f] `@(%(Symbol.concat 'Rules. f) (Race.rules %r)))
+
+  (def nothing (static Float64 8))
+  (sig create (Fn [] (Ptr Race)))
+  (defn create []
+    (let [p (buffer Race 1)]
+      (do (Pointer.set! p 0 (Race.init (Rules.read nothing) 0.0 (Spots.make 16) (Spots.make 2) 0 0
+            (Runs.make 8) (Passes.make 16) (Ids.make 8) (Ids.make 8) (Runs.make 8) (Times.make 8) (Numbers.make 64) (Numbers.make 32)))
+          p)))
+  (sig destroy (Fn [(Ptr Race)] Unit))
+  (defn destroy [p]
+    (let [race (Pointer.get p 0) r &race]
+      (do (Spots.free (of r course)) (Spots.free (of r bells)) (Runs.free (of r runs)) (Passes.free (of r passes))
+          (Ids.free (of r ready)) (Ids.free (of r ringing)) (Runs.free (of r shown)) (Times.free (of r best))
+          (Numbers.free (of r events)) (Numbers.free (of r numbers)) (release p))))
+
+  ; --- the numbers of the editor ---------------------------------------------
+
+  (sig rule-names (Fn [(Ref Race)] (Ptr Byte)))
+  (defn rule-names [r] (Rules.names))
+  (sig set-rules! (Fn [(Ref Race) (Ptr Float64) Int] Bool))
+  (defn set-rules! [r row count]
+    (if (= count (Rules.field-count)) (do (of! r rules (Rules.read row)) true) false))
+  (sig spot-names (Fn [(Ref Race)] (Ptr Byte)))
+  (defn spot-names [r] (Spot.names))
+  ; The points of the level and its bells. A course needs two points.
+  (sig set-course! (Fn [(Ref Race) (Ptr Float64) Int (Ptr Float64) Int] Bool))
+  (defn set-course! [r points count bells bells-count]
+    (let [width (Spot.field-count) l (of r course)]
+      (if (or (/= (mod count width) 0) (/= (mod bells-count width) 0))
+        false
+        (do (Spots.clear! l) (Spots.clear! (of r bells))
+            (when (>= count (* 2 width))
+              (for [i 0 (/ count width)]
+                (let [s (Spot.read (Pointer.add points (* i width))) order (cast Int @(Spot.order &s))]
+                  (do (Spots.push! l s)
+                      (of! r first (if (= i 0) order (Int.min (of r first) order)))
+                      (of! r last (if (= i 0) order (Int.max (of r last) order)))))))
+            (for [i 0 (/ bells-count width)] (Spots.push! (of r bells) (Spot.read (Pointer.add bells (* i width)))))
+            true))))
+  ; Another level: nobody runs any more. The best times stay.
+  (sig open! (Fn [(Ref Race)] Unit))
+  (defn open! [r]
+    (do (Runs.clear! (of r runs)) (Passes.clear! (of r passes)) (Ids.clear! (of r ready)) (Runs.clear! (of r shown))))
+  (sig step! (Fn [(Ref Race) Float64] Unit))
+  (defn step! [r dt] (of! r now (+ (of r now) dt)))
+
+  ; --- events ----------------------------------------------------------------
+
+  (sig tell! (Fn [(Ref Race) Int Int Float64 Float64 Int] Unit))
+  (defn tell! [r what peer a b c]
+    (let [l (of r events)]
+      (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 peer)) (Numbers.push! l a) (Numbers.push! l b)
+          (Numbers.push! l (cast Float64 c)))))
+  (def BELL 0)         ; peer . . .             somebody touched it, racing or not
+  (def START 1)        ; peer . . .
+  (def POINT 2)        ; peer order seconds .
+  (def FINISH 3)       ; peer seconds best route
+  (def OFF 4)          ; peer . . .             the clock stopped without a finish
+
+  ; --- the host --------------------------------------------------------------
+
+  ; Do feet at `at` pass here? A little below it counts too.
+  (sig inside? (Fn [(Ref Spot) (Ref Vec)] Bool))
+  (defn inside? [s at]
+    (let [middle (vec @(Spot.x s) @(Spot.y s) @(Spot.z s)) up (- @(Vec.y at) @(Spot.y s))]
+      (all (<= (flat-far at &middle) @(Spot.radius s)) (>= up -0.6) (<= up @(Spot.height s)))))
+  (sig touches-bell? (Fn [(Ref Race) (Ref Vec)] Bool))
+  (defn touches-bell? [r at]
+    (let [yes false]
+      (do (for [i 0 (Spots.length (of r bells))] (let [s (Spots.at (of r bells) i)] (when (inside? &s at) (set! yes true))))
+          yes)))
+  ; The point of this order that somebody passes, or -1.
+  (sig covered (Fn [(Ref Race) Int (Ref Vec)] Int))
+  (defn covered [r order at]
+    (let [l (of r course) found -1 i 0]
+      (do (while (and (< found 0) (< i (Spots.length l)))
+            (let [s (Spots.at l i)]
+              (do (when (and (= (cast Int @(Spot.order &s)) order) (inside? &s at)) (set! found i)) (set! i (+ i 1)))))
+          found)))
+
+  (sig forget! (Fn [(Ptr Ids.List) Int] Bool))
+  (defn forget! [l peer] (let [at (Ids.find l peer)] (if (< at 0) false (do (Ids.cut! l at) true))))
+  (sig pass-route! (Fn [(Ref Race) Int Int] Unit))
+  (defn pass-route! [r peer route]
+    (let [l (of r passes) at -1]
+      (do (for [i 0 (Passes.length l)]
+            (let [p (Passes.at l i)] (when (and (= @(Passed.peer &p) peer) (= @(Passed.route &p) route)) (set! at i))))
+          (cond (= route 0) ()
+                (< at 0) (Passes.push! l (Passed.init peer route 1))
+                (let [p (Passes.at l at)] (Passes.put! l at (Passed.init peer route (+ @(Passed.count &p) 1))))))))
+  ; The route most of the passed points lie on; of two with as many, the first.
+  (sig main-route (Fn [(Ref Race) Int] Int))
+  (defn main-route [r peer]
+    (let [l (of r passes) route 0 most 0]
+      (do (for [i 0 (Passes.length l)]
+            (let [p (Passes.at l i)]
+              (when (and (= @(Passed.peer &p) peer) (> @(Passed.count &p) most))
+                (do (set! route @(Passed.route &p)) (set! most @(Passed.count &p))))))
+          route)))
+  ; The run of this peer is over. Was there one?
+  (sig stop! (Fn [(Ref Race) Int] Bool))
+  (defn stop! [r peer]
+    (let [at (Runs.find (of r runs) peer) l (of r passes) i 0]
+      (if (< at 0)
+        false
+        (do (Runs.cut! (of r runs) at)
+            (while (< i (Passes.length l))
+              (let [p (Passes.at l i)] (if (= @(Passed.peer &p) peer) (Passes.cut! l i) (set! i (+ i 1)))))
+            true))))
+  (sig finish! (Fn [(Ref Race) Int Float64] Unit))
+  (defn finish! [r peer seconds]
+    (let [before (best-of r peer) route (main-route r peer)]
+      (do (stop! r peer)
+          (tell! r FINISH peer seconds (if (= before 0.0) seconds (min before seconds)) route))))
+  (sig watch-one! (Fn [(Ref Race) Int (Ref Vec)] Unit))
+  (defn watch-one! [r peer at]
+    (do (let [touches (touches-bell? r at) rang (>= (Ids.find (of r ringing) peer) 0)]
+          (cond (and touches (not rang)) (do (Ids.push! (of r ringing) peer) (tell! r BELL peer 0.0 0.0 0))
+                (and rang (not touches)) (do (forget! (of r ringing) peer) ())
+                ()))
+        (if (>= (covered r (of r first) at) 0)
+          ; In the start. The clock is put back, and runs once they leave.
+          (do (when (< (Ids.find (of r ready) peer) 0) (Ids.push! (of r ready) peer))
+              (when (stop! r peer) (tell! r OFF peer 0.0 0.0 0)))
+          (do (when (forget! (of r ready) peer)
+                (do (Runs.push! (of r runs) (Run.init peer (of r now) (of r first))) (tell! r START peer 0.0 0.0 0)))
+              (let [i (Runs.find (of r runs) peer)]
+                (when (>= i 0)
+                  (let [run (Runs.at (of r runs) i) seconds (- (of r now) @(Run.since &run))]
+                    (if (> seconds (rule r give_up_seconds))
+                      (do (stop! r peer) (tell! r OFF peer 0.0 0.0 0))
+                      ; The furthest point they pass and had not yet. Strict: only the next.
+                      (let [order (if (/= (rule r strict) 0.0) (+ @(Run.order &run) 1) (of r last)) found -1]
+                        (do (while (and (< found 0) (> order @(Run.order &run)))
+                              (do (set! found (covered r order at)) (when (< found 0) (set! order (- order 1)))))
+                            (when (>= found 0)
+                              (let [s (Spots.at (of r course) found)]
+                                (do (Runs.put! (of r runs) i (Run.init peer @(Run.since &run) order))
+                                    (pass-route! r peer (cast Int @(Spot.route &s)))
+                                    (tell! r POINT peer (cast Float64 (- order (of r first))) seconds 0)
+                                    (when (= order (of r last)) (finish! r peer seconds)))))))))))))
+        ()))
+  ; Where the kolvers are now: a peer, x, y and z of each.
+  (sig watch! (Fn [(Ref Race) (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn watch! [r rows count]
+    (do (Numbers.clear! (of r events))
+        (when (and (= (mod count 4) 0) (there? r))
+          (for [i 0 (/ count 4)]
+            (let [row (Pointer.add rows (* 4 i))]
+              (watch-one! r (cast Int (Pointer.get row 0)) &(vec (Pointer.get row 1) (Pointer.get row 2) (Pointer.get row 3))))))
+        (of r events)))
+  ; All clocks stop.
+  (sig stop-all! (Fn [(Ref Race)] (Ptr Numbers.List)))
+  (defn stop-all! [r]
+    (do (Numbers.clear! (of r events))
+        (for [i 0 (Runs.length (of r runs))] (tell! r OFF (Runs.id-at (of r runs) i) 0.0 0.0 0))
+        (Runs.clear! (of r runs)) (Passes.clear! (of r passes))
+        (of r events)))
+  ; A player says what their best was before. Is it news, and to be believed?
+  (sig claim! (Fn [(Ref Race) Int Float64 Int] Bool))
+  (defn claim! [r peer seconds route]
+    (let [at (Times.find (of r best) peer)]
+      (if (or (not (>= seconds (rule r fastest_believed))) (and (>= at 0) (<= (best-of r peer) seconds)))
+        false
+        (do (put-time! r peer seconds route) true))))
+  ; Somebody left, and takes their time along. Did they have one?
+  (sig left! (Fn [(Ref Race) Int] Bool))
+  (defn left! [r peer]
+    (let [at (Times.find (of r best) peer)]
+      (do (stop! r peer) (stopped! r peer) (forget! (of r ready) peer) (forget! (of r ringing) peer)
+          (if (< at 0) false (do (Times.cut! (of r best) at) true)))))
+
+  ; --- every peer: what the host said ----------------------------------------
+
+  (sig stopped! (Fn [(Ref Race) Int] Unit))
+  (defn stopped! [r peer] (let [at (Runs.find (of r shown) peer)] (when (>= at 0) (Runs.cut! (of r shown) at))))
+  (sig started! (Fn [(Ref Race) Int] Unit))
+  (defn started! [r peer] (do (stopped! r peer) (Runs.push! (of r shown) (Run.init peer (of r now) 0))))
+  ; The host's clock is the clock.
+  (sig passed! (Fn [(Ref Race) Int Int Float64] Unit))
+  (defn passed! [r peer order seconds]
+    (let [at (Runs.find (of r shown) peer)]
+      (when (>= at 0) (Runs.put! (of r shown) at (Run.init peer (- (of r now) seconds) order)))))
+  ; A new time comes last, so of two that are as fast the first one stays above.
+  (sig put-time! (Fn [(Ref Race) Int Float64 Int] Unit))
+  (defn put-time! [r peer seconds route]
+    (let [l (of r best) at (Times.find l peer) time (Time.init peer seconds route)]
+      (if (and (>= at 0) (= (best-of r peer) seconds))
+        (Times.put! l at time)
+        (do (when (>= at 0) (Times.cut! l at)) (Times.push! l time)))))
+  ; `best` is their best, this run counted. Is it this run?
+  (sig finished! (Fn [(Ref Race) Int Float64 Float64 Int] Bool))
+  (defn finished! [r peer seconds best route]
+    (do (stopped! r peer)
+        (if (<= seconds best) (do (put-time! r peer best route) true) false)))
+  ; The best times of everybody: a peer, seconds and a route of each.
+  (sig set-times! (Fn [(Ref Race) (Ptr Float64) Int] Bool))
+  (defn set-times! [r rows count]
+    (if (/= (mod count 3) 0)
+      false
+      (do (Times.clear! (of r best))
+          (for [i 0 (/ count 3)]
+            (let [row (Pointer.add rows (* 3 i))]
+              (put-time! r (cast Int (Pointer.get row 0)) (Pointer.get row 1) (cast Int (Pointer.get row 2)))))
+          true)))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig there? (Fn [(Ref Race)] Bool))
+  (defn there? [r] (> (Spots.length (of r course)) 0))
+  ; How many steps the course has, the start not counted.
+  (sig steps (Fn [(Ref Race)] Int))
+  (defn steps [r] (if (there? r) (- (of r last) (of r first)) 0))
+  (sig now (Fn [(Ref Race)] Float64))
+  (defn now [r] (of r now))
+  ; How many clocks run.
+  (sig running-count (Fn [(Ref Race)] Int))
+  (defn running-count [r] (Runs.length (of r shown)))
+  ; The order and the seconds of a run, or nothing when they do not race.
+  (sig running (Fn [(Ref Race) Int] (Ptr Numbers.List)))
+  (defn running [r peer]
+    (let [l (of r numbers) at (Runs.find (of r shown) peer)]
+      (do (Numbers.clear! l)
+          (when (>= at 0)
+            (let [run (Runs.at (of r shown) at)]
+              (do (Numbers.push! l (cast Float64 @(Run.order &run))) (Numbers.push! l (- (of r now) @(Run.since &run))))))
+          l)))
+  ; Their best time, or 0.
+  (sig best-of (Fn [(Ref Race) Int] Float64))
+  (defn best-of [r peer]
+    (let [at (Times.find (of r best) peer)] (if (< at 0) 0.0 (let [t (Times.at (of r best) at)] @(Time.seconds &t)))))
+  ; Every best time as in `set-times!`, the fastest first; of two that are as fast
+  ; the one who was that fast first.
+  (sig standings (Fn [(Ref Race)] (Ptr Numbers.List)))
+  (defn standings [r]
+    (let [l (of r numbers) times (of r best)]
+      (do (Numbers.clear! l)
+          (for [i 0 (Times.length times)]
+            (let [t (Times.at times i) k (Numbers.length l)]
+              (do (Numbers.resize! l (+ k 3))
+                  (while (and (> k 0) (> (Numbers.at l (- k 2)) @(Time.seconds &t)))
+                    (do (for [n 0 3] (Numbers.put! l (+ k n) (Numbers.at l (+ (- k 3) n)))) (set! k (- k 3))))
+                  (Numbers.put! l k (cast Float64 @(Time.peer &t))) (Numbers.put! l (+ k 1) @(Time.seconds &t))
+                  (Numbers.put! l (+ k 2) (cast Float64 @(Time.route &t))))))
+          l))))

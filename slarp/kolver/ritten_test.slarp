@@ -1,0 +1,105 @@
+; Run from the root of the project, as natuur_test.slarp.
+(include "ritten.slarp")
+(use Basis Natuur)
+
+(sig opens (Fn [(Ref (Natuur.World Int)) (Ptr Byte)] Bool))
+(defn opens [w path] (Natuur.open! w path 64 9.8 0.1 0.1))
+; A world with a floor of 200 by 200 metres with its top at 0.
+(defmacro on-floor [w body]
+  `(let [p (Natuur.make 0) state (Pointer.get p 0) %w &state]
+     (do (assert (if (Native.is-darwin) (opens %w "addons/slarp/bin/macos/libjoltc.dylib")
+                   (or (opens %w "addons/slarp/bin/linux/libjoltc.so") (opens %w "addons/slarp/bin/linux/libjoltc.arm64.so")))
+                 "no Jolt: run tools/bouw_jolt.sh")
+         (floor %w)
+         (let [answer %body] (do (Pointer.set! p 0 state) (Natuur.free p) answer)))))
+(sig floor (Fn [(Ref (Natuur.World Int))] Int))
+(defn floor [w]
+  (let [shape [0.0 0.0 0.0  0.0 0.0 0.0 1.0  1.0 1.0 1.0  100.0 1.0 100.0] place [0.0 -1.0 0.0  0.0 0.0 0.0 1.0  1.0 0.0]]
+    (do (Natuur.shape! w BOX (Array.unsafe-raw &shape) 13 (Pointer.null) 0) (Natuur.body! w 0 (Array.unsafe-raw &place) 9))))
+
+(sig near? (Fn [Float64 Float64] Bool))
+(defn near? [a b] (< (abs (- a b)) 0.02))
+(def TICK 0.016666666666666666)
+
+; A ride of some ticks, each with the kolver where the last one took it.
+(deftype Trip [at Vec velocity Vec done Bool ticks Int])
+(defmacro trip [w ride how numbers count x y z ahead jump ticks]
+  `(let [row (Numbers.make 32) at (vec %x %y %z) velocity (origin) done false n 0]
+     (do ; Behind the row of a climb are the ladders in it.
+         (let [first %ride] (for [i 0 (if (= %count 9) (Ritten.Climb.field-count) (Numbers.length first))] (Numbers.push! row (Numbers.at first i))))
+         (while (all (not done) (< n %ticks))
+           (let [rider [@(Vec.x &at) @(Vec.y &at) @(Vec.z &at) 0.0 %ahead (if (> n 5) %jump 0.0) 0.0 0.0 TICK]
+                 out (%how %w %numbers %count (Numbers.data row) (Numbers.length row) (Array.unsafe-raw &rider) 9)]
+             (do (set! at (vec (Numbers.at out 0) (Numbers.at out 1) (Numbers.at out 2)))
+                 (set! velocity (vec (Numbers.at out 3) (Numbers.at out 4) (Numbers.at out 5)))
+                 (set! done (> (Numbers.at out 6) 0.0))
+                 (Numbers.clear! row)
+                 (for [i 7 (Numbers.length out)] (Numbers.push! row (Numbers.at out i)))
+                 (set! n (+ n 1)))))
+         (Numbers.free row)
+         (Trip.init at velocity done n))))
+
+; Down a rope from 10 to 6 metres high over 20 metres, along -Z.
+(defn test-rope []
+  (on-floor w
+    (let [line [2.5 0.55 10.0 18.0 0.15 4.0 14.0 0.6] raw (Array.unsafe-raw &line)
+          slides (trip w (Ritten.catch-rope w raw 8  0.0 10.0 0.0  0.0 6.0 -20.0  0.3 7.0 -2.0  0.0 0.0 0.0  0.0)
+                       Ritten.on-rope raw 8  0.3 7.0 -2.0  0.0 0.0  600)
+          hooked (trip w (Ritten.catch-rope w raw 8  0.0 10.0 0.0  0.0 6.0 -20.0  0.3 4.0 -15.0  0.0 0.0 0.0  7.0)
+                       Ritten.on-rope raw 8  0.3 4.0 -15.0  -1.0 0.0  600)
+          jumps (trip w (Ritten.catch-rope w raw 8  0.0 10.0 0.0  0.0 6.0 -20.0  0.3 7.0 -2.0  0.0 0.0 0.0  0.0)
+                      Ritten.on-rope raw 8  0.3 7.0 -2.0  0.0 1.0  600)]
+      (all @(Trip.done &slides) (near? @(Vec.x (Trip.at &slides)) 0.55) (near? @(Vec.z (Trip.at &slides)) -19.41)
+           (near? @(Vec.y (Trip.at &slides)) 3.62) (< @(Vec.z (Trip.velocity &slides)) -8.0)
+           ; the hook pulls it uphill, back to a
+           @(Trip.done &hooked) (near? @(Vec.z (Trip.at &hooked)) -0.59) (> @(Vec.z (Trip.velocity &hooked)) 6.0)
+           @(Trip.done &jumps) (= @(Trip.ticks &jumps) 7) (> @(Vec.y (Trip.velocity &jumps)) 3.0)))))
+
+; Of two ropes the nearest beside it, when it can reach that.
+(defn test-rope-near []
+  (on-floor w
+    (let [ropes [0.0 5.0 0.0  0.0 5.0 -20.0  0.6 0.9 2.8 4.0 1.0   1.0 4.0 0.0  1.0 4.0 -20.0  0.6 0.9 2.8 4.0 1.0]
+          near (fn [x y z rising] (Ritten.rope-near w x y z rising (Array.unsafe-raw &ropes) 22))]
+      (all (= (near 0.2 3.0 -5.0 -1.0) 0) (= (near 0.8 3.0 -5.0 -1.0) 1) (= (near 0.2 1.5 -5.0 -1.0) -1)
+           (= (near 0.2 1.5 -5.0 1.0) 0) (= (near 0.2 3.0 -0.3 1.0) -1) (= (near 3.0 3.0 -5.0 1.0) -1)))))
+
+; Two ladders above each other are one climb, a third beside them is not in it. At
+; the top it steps over onto the deck.
+(defn test-ladder []
+  (on-floor w
+    (let [rungs [2.5 3.0 0.45 3.0 0.9 0.1 0.5 3.0 3.0] raw (Array.unsafe-raw &rungs)
+          ladders [0.0 1.0 0.0 0.0 0.0 1.0  5.0 0.0 0.0 0.0 0.0 1.0  0.0 0.0 0.0 0.0 0.0 1.0] all-of (Array.unsafe-raw &ladders)
+          column (Numbers.length (Ritten.take-ladder w raw 9 all-of 18 2 1.0))
+          up (trip w (Ritten.take-ladder w raw 9 all-of 18 2 1.0) Ritten.on-ladder raw 9  0.1 0.0 0.5  1.0 0.0  600)
+          down (trip w (Ritten.take-ladder w raw 9 all-of 18 0 1.0) Ritten.on-ladder raw 9  0.0 1.5 0.45  -1.0 0.0  600)
+          jumps (trip w (Ritten.take-ladder w raw 9 all-of 18 2 1.0) Ritten.on-ladder raw 9  0.0 0.5 0.45  0.0 1.0  600)]
+      (all (= column 11) @(Trip.done &up) (near? @(Vec.y (Trip.at &up)) 2.1) (< @(Vec.z (Trip.at &up)) -0.49) (near? @(Vec.x (Trip.at &up)) 0.0)
+           @(Trip.done &down) (< @(Vec.y (Trip.at &down)) -0.8)
+           (= @(Trip.ticks &jumps) 7) (= @(Vec.z (Trip.velocity &jumps)) 3.0) (= @(Vec.y (Trip.velocity &jumps)) 3.0)))))
+
+(defn test-grips []
+  (on-floor w
+    (all (Ritten.grips? w 0.0 0.0 -0.3  0.0 0.0 0.0  0.0 0.0 1.0  true  0.0 0.0 -1.0  0.2)
+         (Ritten.grips? w 0.0 0.0 0.0  0.0 0.0 -7.0  0.0 0.0 1.0  true  0.0 0.0 -1.0  0.2)
+         (Ritten.grips? w 0.0 -1.0 0.5  0.0 0.0 7.0  0.0 -0.9 -0.1  false  0.0 0.0 -1.0  0.2)
+         (not (Ritten.grips? w 0.0 0.0 0.0  0.0 0.0 0.0  0.0 0.0 -1.0  true  0.0 0.0 -1.0  0.2)))))
+
+; A ball rolls on at its height and slows down, till it is too slow to ride or time
+; is up; a jump goes off with its speed.
+(defn test-ball []
+  (on-floor w
+    (let [barrel [18.0 0.16 65.0 0.34 4.5 7.0 7.0] raw (Array.unsafe-raw &barrel)
+          rolls (trip w (Ritten.mount-ball w 0.0 1.0 -40.0 11.0 26.0) Ritten.on-ball raw 7  0.0 0.5 80.0  0.0 0.0  300)
+          stops (trip w (Ritten.mount-ball w 0.0 0.0 -3.0 6.0 26.0) Ritten.on-ball raw 7  0.0 0.5 80.0  0.0 0.0  600)
+          jumps (trip w (Ritten.mount-ball w 0.0 0.0 -12.0 11.0 26.0) Ritten.on-ball raw 7  0.0 0.34 80.0  0.0 1.0  600)]
+      (all (not @(Trip.done &rolls)) (near? @(Vec.y (Trip.at &rolls)) 0.34) (< @(Vec.z (Trip.velocity &rolls)) -10.0)
+           @(Trip.done &stops) (< @(Trip.ticks &stops) 300) (near? @(Vec.z (Trip.velocity &stops)) -4.5)
+           @(Trip.done &jumps) (near? @(Vec.y (Trip.velocity &jumps)) 7.0) (< @(Vec.z (Trip.velocity &jumps)) -11.0)))))
+
+; The ball under a rider goes as fast as they do, and catches up when it lags, but
+; never by more than 20 m/s.
+(defn test-keep-under []
+  (on-floor w
+    (let [close (Ritten.keep-under w 1.0 0.34 0.0  9.0 0.0 0.0  0.5 0.17 0.0  0.34) x (Pointer.get close 0) y (Pointer.get close 1)
+          far (Ritten.keep-under w 0.0 0.17 0.0  0.0 0.0 5.0  0.0 0.0 -50.0  0.34)]
+      (all (near? x 14.0) (near? y 0.0) (near? (Pointer.get far 2) 25.0)))))

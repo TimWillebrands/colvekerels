@@ -15,7 +15,10 @@ mkdirSync(cache + "/bank", {recursive: true})
 run(process.env.GODOT || "godot", ["--headless", "--path", ".", "--log-file", cache + "/room.log",
   "--script", src + "kamer.gd", "--", cache + "/room.json", ...tracks], {stdio:"inherit"})
 const room = JSON.parse(text(cache + "/room.json"))
-const catalog = JSON.parse(text(samples + "klanken.json"))
+// The samples as ordinary sound files, unpacked from their banks by the game itself.
+writeFileSync(cache + "/.gdignore", "")
+run(process.env.GODOT || "godot", ["--headless", "--path", ".", "--log-file", cache + "/unpack.log",
+  "--script", "tools/pak_klanken_uit.gd", "--", cache + "/unpacked"], {stdio:"inherit"})
 const bank = {}
 for (const [voice, spec] of Object.entries(room.instruments)) {
   const roots = spec.roots
@@ -23,10 +26,10 @@ for (const [voice, spec] of Object.entries(room.instruments)) {
   // Space recordings at roughly one octave. Preserve both ends of a wide range.
   spec.roots = roots.filter((root,i) => roots.length <= 3 || i % 2 === 0 || i === roots.length - 1)
   for (const root of spec.roots) {
-    const name = catalog[voice].monsters.find(s => s.midi === root).bestand
+    const name = spec.bank + "_" + String(root).padStart(3, "0") + ".wav"
     const path = cache + "/bank/" + name + ".mp3"
-    if (!existsSync(path) || statSync(path).mtimeMs < statSync(samples + name).mtimeMs)
-      run("ffmpeg", ["-y", "-loglevel", "error", "-i", samples + name, "-map_metadata", "-1",
+    if (!existsSync(path) || statSync(path).mtimeMs < statSync(samples + spec.bank + ".klk").mtimeMs)
+      run("ffmpeg", ["-y", "-loglevel", "error", "-i", cache + "/unpacked/" + name, "-map_metadata", "-1",
         "-ar", "24000", "-ac", "1", "-codec:a", "libmp3lame", "-b:a", "48k", path])
     bank[voice + root] = read(path).toString("base64")
   }

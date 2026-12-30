@@ -7,6 +7,10 @@ extends "res://core/module.gd"
 ## Coins near each other merge into one bigger coin, so a busy road does not
 ## turn into a carpet of them.
 ##
+## The rules are in the core: slarp/schatkist/ (`_core`). This script tells it
+## the numbers of the editor and where the kolvers are, looks for the ground, and
+## does what its events say.
+##
 ## Uses services "kolvers" (position_of, peer_ids) and "mods" (loop.raap:
 ## pickup radius). Without them nobody picks anything up; the sweep still pays.
 ##
@@ -24,8 +28,11 @@ extends "res://core/module.gd"
 ##   "schatkist:grow", "schatkist:dropped", "schatkist:picked" (host to all).
 ##   A late joiner gets the purse when it has loaded and the coins with the set.
 
-const Layers = preload("res://core/layers.gd")
 const ReplicatedSet = preload("res://core/net/replicated_set.gd")
+
+## What the core tells: one of these, three whole numbers and a place.
+enum Event { LAY, GROWN, TAKEN, GONE, PICKED, SWEPT, RESET }
+const EVENT_WIDTH := 7
 
 ## Duiten in the purse when a match begins.
 @export var start_coins := 150
@@ -56,7 +63,7 @@ const ReplicatedSet = preload("res://core/net/replicated_set.gd")
 ## Seconds a picked-up coin takes to fly to whoever took it.
 @export var fly_seconds := 0.3
 
-var _coins := 0
+var _core := Kern.make(&"SlarpPurse")
 var _set: ReplicatedSet
 var _visuals: Dictionary = {}  # pickup id -> Node3D
 var _flying: Dictionary = {}   # pickup id -> peer who took it (0: swept)
@@ -72,187 +79,151 @@ func _module_setup() -> void:
 	ctx.bus.on(&"mob.died", _host_on_died)
 	ctx.bus.on(&"waves.cleared", _host_on_cleared)
 	ctx.bus.on(&"match.reset", _host_on_reset)
+	ctx.net.on_joined(_host_on_joined)
 	ctx.provide(&"treasury", self)
-	_coins = start_coins
+	_core.set_coins(start_coins)
 
 
 func _module_start() -> void:
-	if not ctx.net.is_host():
-		return
-	ctx.net.peer_joined.connect(_host_on_joined)
-	ctx.net.broadcast(&"schatkist:coins", [_coins, 0, ""])
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
+	if ctx.net.is_host():
+		ctx.net.broadcast(&"schatkist:coins", [coins(), 0, ""])
 
 
 # --- service ---------------------------------------------------------------
 
 func coins() -> int:
-	return _coins
+	return _core.coins()
 
 
 func add(amount: int, reason: StringName = &"", _pos: Variant = null) -> void:
-	if not ctx.net.is_host() or amount == 0:
-		return
-	_set_coins(maxi(_coins + amount, 0), reason)
+	if ctx.net.is_host() and amount != 0:
+		_send_coins(_core.add(amount), reason)
 
 
 func spend(amount: int) -> bool:
-	if not ctx.net.is_host() or amount < 0 or amount > _coins:
+	if not ctx.net.is_host() or not _core.spend(amount):
 		return false
 	if amount > 0:
-		_set_coins(_coins - amount, &"uitgave")
+		_send_coins(-amount, &"uitgave")
 	return true
 
 
 func drop(pos: Vector3, amount: int) -> void:
-	if not ctx.net.is_host() or amount <= 0:
-		return
-	var at := _ground(pos)
-	var join := _nearest(at, merge_radius)
-	if join < 0 and _set.items.size() >= max_pickups:
-		join = _nearest(at, INF)
-	if join >= 0:
-		var grown := int(_set.items[join]["amount"]) + amount
-		ctx.net.broadcast(&"schatkist:grow", [join, grown])
-		ctx.net.broadcast(&"schatkist:dropped", {"id": join, "pos": _set.items[join]["pos"], "amount": amount})
-		return
-	var id := _set.spawn({"pos": at, "amount": amount})
-	ctx.net.broadcast(&"schatkist:dropped", {"id": id, "pos": at, "amount": amount})
+	if ctx.net.is_host():
+		_tell_rules()
+		_act(_core.drop(_ground(pos), amount))
 
 
 func pickup_count() -> int:
-	return _set.items.size()
+	return _core.lying_count()
 
 
 func pickups() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for id: int in _set.items:
-		var data: Dictionary = _set.items[id]
-		out.append({"id": id, "pos": data["pos"], "amount": data["amount"]})
+	var rows: PackedFloat64Array = _core.lying()
+	for at in range(0, rows.size(), 5):
+		out.append({"id": int(rows[at]), "pos": Kern.vector(rows, at + 2), "amount": int(rows[at + 1])})
 	return out
 
 
 func debug_text() -> String:
 	var lying := 0
-	for id: int in _set.items:
-		lying += int(_set.items[id]["amount"])
-	return "schatkist: %d duiten, %d on the ground in %d coin(s)" % [_coins, lying, _set.items.size()]
+	for pickup in pickups():
+		lying += int(pickup["amount"])
+	return "schatkist: %d duiten, %d on the ground in %d coin(s)" % [coins(), lying, pickup_count()]
 
 
 # --- host ------------------------------------------------------------------
 
-func _set_coins(value: int, reason: StringName) -> void:
-	ctx.net.broadcast(&"schatkist:coins", [value, value - _coins, String(reason)])
+func _tell_rules() -> void:
+	_core.set_rules(Kern.row(self, _core.rule_names()))
+
+
+## Does what the core says, in order.
+func _act(events: PackedFloat64Array) -> void:
+	for at in range(0, events.size(), EVENT_WIDTH):
+		var a := int(events[at + 1])
+		var b := int(events[at + 2])
+		var c := int(events[at + 3])
+		var pos := Kern.vector(events, at + 4)
+		match int(events[at]) as Event:
+			Event.LAY:
+				var id := _set.spawn({"pos": pos, "amount": b})
+				ctx.net.broadcast(&"schatkist:dropped", {"id": id, "pos": pos, "amount": b})
+			Event.GROWN:
+				ctx.net.broadcast(&"schatkist:grow", [a, c])
+				ctx.net.broadcast(&"schatkist:dropped", {"id": a, "pos": pos, "amount": b})
+			Event.TAKEN:
+				ctx.net.broadcast(&"schatkist:picked", {"id": a, "pos": pos, "amount": b, "peer": c})
+				_set.despawn(a)
+			Event.GONE:
+				_set.despawn(a)
+			Event.PICKED:
+				add(b, &"raap")
+			Event.SWEPT:
+				add(b, &"veeg")
+			Event.RESET:
+				_send_coins(b, &"reset")
+
+
+func _send_coins(delta: int, reason: StringName) -> void:
+	ctx.net.broadcast(&"schatkist:coins", [coins(), delta, String(reason)])
 
 
 func _host_on_joined(peer_id: int) -> void:
-	ctx.net.send_to(peer_id, &"schatkist:coins", [_coins, 0, ""])
+	ctx.net.send_to(peer_id, &"schatkist:coins", [coins(), 0, ""])
 
 
 func _host_on_died(data: Dictionary) -> void:
-	if not ctx.net.is_host():
-		return
-	var reward := int(data.get("reward", 0))
 	var at: Variant = data.get("pos")
-	if reward > 0 and at is Vector3:
-		drop(at, reward)
+	if at is Vector3:
+		drop(at, int(data.get("reward", 0)))
 
 
 func _host_on_cleared(_data: Dictionary) -> void:
-	if not ctx.net.is_host() or _set.items.is_empty():
-		return
-	var total := 0
-	for id: int in _set.items.keys():
-		var data: Dictionary = _set.items[id]
-		var worth := int(data["amount"])
-		var paid := maxi(roundi(float(worth) * sweep_rate), 1) if sweep_rate > 0.0 else 0
-		total += paid
-		ctx.net.broadcast(&"schatkist:picked", {"id": id, "pos": data["pos"], "amount": paid, "peer": 0})
-		_set.despawn(id)
-	add(total, &"veeg")
+	if ctx.net.is_host():
+		_tell_rules()
+		_act(_core.sweep())
 
 
 func _host_on_reset(_data: Dictionary) -> void:
-	if not ctx.net.is_host():
-		return
-	for id: int in _set.items.keys():
-		_set.despawn(id)
-	_set_coins(start_coins, &"reset")
+	if ctx.net.is_host():
+		_tell_rules()
+		_act(_core.reset())
 
 
 func _physics_process(_delta: float) -> void:
-	if ctx == null or not ctx.net.is_host() or _set.items.is_empty():
+	if ctx == null or not ctx.net.is_host() or pickup_count() == 0:
 		return
-	var kolvers := ctx.service(&"kolvers")
-	if kolvers == null or not kolvers.has_method("position_of"):
-		return
-	var peers: Array = kolvers.peer_ids() if kolvers.has_method("peer_ids") else ctx.net.ready_peers()
-	var mods := ctx.service(&"mods")
-	for peer_id: int in peers:
-		var found: Variant = kolvers.position_of(peer_id)
-		if not (found is Vector3):
-			continue
-		var feet: Vector3 = found
-		var reach := pickup_radius
-		if mods != null and mods.has_method("total"):
-			reach *= 1.0 + clampf(float(mods.total(peer_id, &"loop.raap")), -0.9, max_raap_bonus)
-		for id: int in _set.items.keys():
-			var at: Vector3 = _set.items[id]["pos"]
-			var flat := Vector2(at.x - feet.x, at.z - feet.z).length()
-			if flat <= reach and absf(at.y - feet.y) <= pickup_height:
-				_host_collect(id, peer_id)
-
-
-func _host_collect(id: int, peer_id: int) -> void:
-	var data: Dictionary = _set.items[id]
-	var amount := int(data["amount"])
-	ctx.net.broadcast(&"schatkist:picked", {"id": id, "pos": data["pos"], "amount": amount, "peer": peer_id})
-	_set.despawn(id)
-	add(amount, &"raap")
+	_tell_rules()
+	_act(_core.gather(ctx.everybody(&"loop.raap")))
 
 
 func _ground(pos: Vector3) -> Vector3:
-	var space := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.5, pos + Vector3.DOWN * 30.0, Layers.WORLD)
-	var hit := space.intersect_ray(query)
+	var hit := ctx.physics.ray(pos + Vector3.UP * 0.5, pos + Vector3.DOWN * 30.0)
 	if hit.is_empty():
 		return pos
 	return (hit["position"] as Vector3) + Vector3.UP * hover
 
 
-func _nearest(at: Vector3, within: float) -> int:
-	var best := -1
-	var best_distance := within
-	for id: int in _set.items:
-		var distance := at.distance_to(_set.items[id]["pos"])
-		if distance <= best_distance:
-			best = id
-			best_distance = distance
-	return best
-
-
-func _refresh(_id: int, data: Dictionary) -> Dictionary:
-	return data
+## For who comes later: a coin as it is now.
+func _refresh(id: int, data: Dictionary) -> Dictionary:
+	return {"pos": data["pos"], "amount": _core.worth_of(id)}
 
 
 # --- every peer ------------------------------------------------------------
 
 func _on_coins(_sender: int, payload: Variant) -> void:
 	var values: Array = payload
-	_coins = values[0]
-	ctx.bus.emit(&"treasury.changed", {"coins": _coins, "delta": int(values[1]), "reason": StringName(str(values[2]))})
+	_core.set_coins(values[0])
+	ctx.bus.emit(&"treasury.changed", {"coins": coins(), "delta": int(values[1]), "reason": StringName(str(values[2]))})
 
 
 func _on_grow(_sender: int, payload: Variant) -> void:
 	var id: int = payload[0]
 	var amount: int = payload[1]
-	if not _set.items.has(id):
+	if not _core.grow(id, amount):
 		return
-	_set.items[id]["amount"] = amount
 	var coin := _visuals.get(id) as Node3D
 	if coin != null:
 		var tween := coin.create_tween()
@@ -272,6 +243,7 @@ func _on_picked(_sender: int, payload: Variant) -> void:
 
 
 func _on_spawn(id: int, data: Dictionary) -> void:
+	_core.lay(id, data["pos"], data["amount"])
 	if ctx.headless or coin_scene == null:
 		return
 	var coin := coin_scene.instantiate() as Node3D
@@ -294,6 +266,7 @@ func _on_spawn(id: int, data: Dictionary) -> void:
 
 
 func _on_despawn(id: int) -> void:
+	_core.lift(id)
 	var peer_id: int = _flying.get(id, -1)
 	_flying.erase(id)
 	var coin := _visuals.get(id) as Node3D
@@ -305,11 +278,9 @@ func _on_despawn(id: int) -> void:
 		return
 	coin.set_meta(&"landed", false)
 	var target := coin.position + Vector3.UP * 3.0
-	var kolvers := ctx.service(&"kolvers")
-	if peer_id > 0 and kolvers != null and kolvers.has_method("position_of"):
-		var found: Variant = kolvers.position_of(peer_id)
-		if found is Vector3:
-			target = (found as Vector3) + Vector3.UP * 1.1
+	var feet: Variant = ctx.feet(peer_id)
+	if feet is Vector3:
+		target = feet + Vector3.UP * 1.1
 	var tween := coin.create_tween().set_parallel(true)
 	tween.tween_property(coin, "position", target, fly_seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_property(coin, "scale", Vector3.ONE * 0.15, fly_seconds).set_ease(Tween.EASE_IN)

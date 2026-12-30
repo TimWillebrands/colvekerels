@@ -1,0 +1,349 @@
+; The strokes of a match: who may strike and when, the wind-up of the player at
+; this peer, how the balls of a stroke leave, and what they have grown to. The
+; head of modules/slag/slag.gd explains the rules of the game, soort.slarp has
+; those of one kind of stroke.
+;
+; A kind goes by its place in the row of `set-kinds!`, a player by the peer. The
+; clock is one for all: `tick!`, once per physics tick on every peer.
+;
+; A stroke goes in two steps, because a ball that lies in reach is played. The
+; answer of `launch` says where to feel for one. The host then calls `turn!` and,
+; with the ball it found, `leave`, which gives every ball that goes. The arc of a
+; wind-up takes the same `launch`.
+(include "../basis.slarp")
+(include "soort.slarp")
+
+(defmodule Slag
+  (use Basis Soort)
+  (private nothing of of! MOST bit answer kind? player change-player now-dazed goes-on? choice?)
+
+  ; `had`: the kinds this player has the bonus for, one bit each. The host counts
+  ; from `due`, when their next stroke may come; `dazed` is until when.
+  (deftype Player [id Int bonus Bonus had Int due Float64 dazed Float64])
+  ; The stroke a ball is still in. `growth`: the metres that count for its heat;
+  ; `rolled` how far it had rolled at the last tick; `share` of the damage it does.
+  (deftype Shot [ball Int kind Int growth Float64 rolled Float64 share Float64])
+  (list-of Kinds Kind) (list-of Players Player) (list-of Shots Shot)
+
+  (deftype Club [
+    me Int rules Rules
+    kinds (Ptr Kinds.List) players (Ptr Players.List) shots (Ptr Shots.List)
+    now Float64
+    ; the player at this peer: the kind in hand, the kinds that a bonus brought,
+    ; when the next stroke may begin and how long that wait is in all
+    hand Int granted Int ready Float64 wait Float64
+    winding Bool charge Float64
+    ; what a call gives back; the next call overwrites it
+    numbers (Ptr Numbers.List)])
+
+  (defmacro of [w f] `@(%(Symbol.concat 'Club. f) %w))
+  (defmacro of! [w f x] `(%(Symbol.concat 'Club.set- f '!) %w %x))
+  ; More kinds than this do not fit in the bits of `had`.
+  (def MOST 62)
+
+  (def nothing (static Float64 32))
+  (sig create (Fn [] (Ptr Club)))
+  (defn create []
+    (let [p (buffer Club 1)]
+      (do (Pointer.set! p 0 (Club.init 0 (Rules.read nothing) (Kinds.make 8) (Players.make 8) (Shots.make 32)
+                                       0.0 0 0 0.0 0.0 false 0.0 (Numbers.make 64)))
+          p)))
+  (sig destroy (Fn [(Ptr Club)] Unit))
+  (defn destroy [p]
+    (let [club (Pointer.get p 0) w &club]
+      (do (Kinds.free (of w kinds)) (Players.free (of w players)) (Shots.free (of w shots))
+          (Numbers.free (of w numbers)) (release p))))
+
+  ; What the body adds to `numbers` is what the call gives back.
+  (defmacro answer [w :rest body] `(do (Numbers.clear! (of %w numbers)) %@body (of %w numbers)))
+
+  ; --- the numbers of the editor, and bonuses --------------------------------
+
+  (sig rule-names (Fn [(Ref Club)] (Ptr Byte)))
+  (defn rule-names [w] (Rules.names))
+  ; `me` is the player at this peer.
+  (sig set-rules! (Fn [(Ref Club) Int (Ptr Float64) Int] Bool))
+  (defn set-rules! [w me row count]
+    (if (= count (Rules.field-count)) (do (of! w me me) (of! w rules (Rules.read row)) true) false))
+  (sig kind-names (Fn [(Ref Club)] (Ptr Byte)))
+  (defn kind-names [w] (Kind.names))
+  ; Every kind of stroke, one after the other, in the order they cycle.
+  (sig set-kinds! (Fn [(Ref Club) (Ptr Float64) Int] Bool))
+  (defn set-kinds! [w row count]
+    (let [wide (Kind.field-count) many (/ count wide) i 0]
+      (if (or (/= count (* many wide)) (> many MOST))
+        false
+        (do (Kinds.clear! (of w kinds))
+            (for [k 0 many] (Kinds.push! (of w kinds) (Kind.read (Pointer.add row (* k wide)))))
+            (while (< i (Shots.length (of w shots)))
+              (let [s (Shots.at (of w shots) i)] (if (>= @(Shot.kind &s) many) (Shots.cut! (of w shots) i) (set! i (+ i 1)))))
+            true))))
+  (sig kind? (Fn [(Ref Club) Int] Bool))
+  (defn kind? [w kind] (and (>= kind 0) (< kind (Kinds.length (of w kinds)))))
+
+  (sig player (Fn [(Ref Club) Int] Player))
+  (defn player [w peer]
+    (let [l (of w players) at (Players.find l peer)]
+      (if (< at 0) (Player.init peer (Bonus.read nothing) 0 0.0 0.0) (Players.at l at))))
+  ; Runs the body with p, a copy of this player, and stores p again.
+  (defmacro change-player [p w peer :rest body]
+    `(let [%p (player %w %peer) at (Players.find (of %w players) %peer)]
+       (do %@body (if (< at 0) (Players.push! (of %w players) %p) (Players.put! (of %w players) at %p)))))
+  (sig bit (Fn [Int] Int))
+  (defn bit [kind] (bit-shift-left 1 kind))
+
+  (sig bonus-names (Fn [(Ref Club)] (Ptr Byte)))
+  (defn bonus-names [w] (Bonus.names))
+  ; The bonuses of a player, and for each kind how much they have of the bonus it
+  ; needs; that of a kind that needs none does not matter.
+  (sig set-player! (Fn [(Ref Club) Int (Ptr Float64) Int (Ptr Float64) Int] Bool))
+  (defn set-player! [w peer row count needed kinds]
+    (if (or (/= count (Bonus.field-count)) (/= kinds (Kinds.length (of w kinds))))
+      false
+      (let [had 0]
+        (do (for [k 0 kinds] (when (> (Pointer.get needed k) 0.0) (set! had (bit-or had (bit k)))))
+            (change-player p w peer (Player.set-bonus! &p (Bonus.read row)) (Player.set-had! &p had))
+            true))))
+  ; May this player strike with this kind at all?
+  (sig has? (Fn [(Ref Club) Int Int] Bool))
+  (defn has? [w peer kind]
+    (and (kind? w kind)
+         (let [k (Kinds.at (of w kinds) kind) p (player w peer)]
+           (or (= (of-kind &k earned) 0.0) (/= (bit-and @(Player.had &p) (bit kind)) 0)))))
+  ; Seconds that the club of this player rests after a stroke of this kind.
+  (sig rest-of (Fn [(Ref Club) Int Int] Float64))
+  (defn rest-of [w peer kind]
+    (if (kind? w kind) (let [k (Kinds.at (of w kinds) kind) p (player w peer)] (rest &k (Player.bonus &p))) 0.0))
+
+  ; --- time ------------------------------------------------------------------
+
+  ; True when the automatic stroke in hand strikes again. `held` is false when the
+  ; player has no hold of the club: such a stroke then ends, because nobody may
+  ; hear the button come up.
+  (sig tick! (Fn [(Ref Club) Float64 Bool] Bool))
+  (defn tick! [w dt held]
+    (do (of! w now (+ (of w now) dt))
+        (cond (not (and (of w winding) (goes-on? w))) false
+              (not held) (do (cancel! w) false)
+              (>= (of w now) (of w ready)))))
+  ; Is the kind in hand an automatic one?
+  (sig goes-on? (Fn [(Ref Club)] Bool))
+  (defn goes-on? [w]
+    (let [hand (in-hand w)] (and (>= hand 0) (let [k (Kinds.at (of w kinds) hand)] (automatic? &k)))))
+  (sig now-dazed (Fn [(Ref Club) Int] Float64))
+  (defn now-dazed [w peer] (let [p (player w peer)] (max (- @(Player.dazed &p) (of w now)) 0.0)))
+  ; This player sees stars for so long, or for as long as they did already. The one
+  ; at this peer loses the stroke they wind up.
+  (sig daze! (Fn [(Ref Club) Int Float64] Unit))
+  (defn daze! [w peer seconds]
+    (do (change-player p w peer (Player.set-dazed! &p (max @(Player.dazed &p) (+ (of w now) seconds))))
+        (when (= peer (of w me)) (cancel! w))))
+
+  ; --- the host: whose turn it is --------------------------------------------
+
+  ; 0 when this player strikes now. Otherwise the seconds that they must wait: they
+  ; are dazed, or their club still rests. The next turn is counted from when this
+  ; one was due, so a player who is always early gains nothing by it.
+  (sig turn! (Fn [(Ref Club) Int Int] Float64))
+  (defn turn! [w peer kind]
+    (let [dazed (now-dazed w peer) p (player w peer) due @(Player.due &p) now (of w now)]
+      (cond (> dazed 0.0) dazed
+            (< now (- due (of-rules (Club.rules w) early_seconds))) (- due now)
+            (do (change-player p w peer (Player.set-due! &p (+ (max now due) (rest-of w peer kind))))
+                0.0))))
+
+  ; --- the player at this peer -----------------------------------------------
+
+  ; Seconds before the club has rested, and before a stroke may begin: a dazed
+  ; player waits for that too. `rest-all` is that rest from its beginning.
+  (sig rest-left (Fn [(Ref Club)] Float64))
+  (defn rest-left [w] (max (- (of w ready) (of w now)) 0.0))
+  (sig rest-all (Fn [(Ref Club)] Float64))
+  (defn rest-all [w] (of w wait))
+  (sig barred (Fn [(Ref Club)] Float64))
+  (defn barred [w] (max (rest-left w) (now-dazed w (of w me))))
+
+  ; They begin to wind up. False when it is too soon.
+  (sig begin! (Fn [(Ref Club)] Bool))
+  (defn begin! [w]
+    (if (> (barred w) 0.0) false (do (of! w winding true) (of! w charge 0.0) true)))
+  ; Time goes by for the wind-up: 0 when there is none, 1 when it is full.
+  (sig wind! (Fn [(Ref Club) Float64] Float64))
+  (defn wind! [w dt]
+    (do (when (of w winding)
+          (let [p (player w (of w me))]
+            (of! w charge (if (goes-on? w) 1.0 (min (+ (of w charge) (/ dt (windup (Club.rules w) (Player.bonus &p)))) 1.0)))))
+        (of w charge)))
+  (sig charge-now (Fn [(Ref Club)] Float64))
+  (defn charge-now [w] (of w charge))
+  ; They put the stroke down.
+  (sig cancel! (Fn [(Ref Club)] Unit))
+  (defn cancel! [w] (do (of! w winding false) (of! w charge 0.0)))
+  ; They let go: the power to strike with, or 0 for no stroke. An automatic one
+  ; struck as it went.
+  (sig let-go! (Fn [(Ref Club)] Float64))
+  (defn let-go! [w]
+    (let [hand (in-hand w) power (if (any (not (of w winding)) (< hand 0) (goes-on? w)) 0.0
+                                   (let [k (Kinds.at (of w kinds) hand)] (power &k (of w charge))))]
+      (do (cancel! w) power)))
+  ; They ask the host for a stroke, and their club begins to rest. False when it is
+  ; too soon.
+  (sig swing! (Fn [(Ref Club) Int] Bool))
+  (defn swing! [w kind]
+    (if (> (barred w) 0.0)
+      false
+      (do (of! w wait (rest-of w (of w me) kind)) (of! w ready (+ (of w now) (of w wait))) true)))
+  ; The host did not take that stroke: it says how long the club really rests.
+  (sig refused! (Fn [(Ref Club) Float64] Unit))
+  (defn refused! [w left] (of! w ready (+ (of w now) left)))
+
+  ; --- the kind in hand ------------------------------------------------------
+
+  (sig choice? (Fn [(Ref Club) Int] Bool))
+  (defn choice? [w kind]
+    (and (kind? w kind)
+         (let [k (Kinds.at (of w kinds) kind)] (or (= (of-kind &k earned) 0.0) (/= (bit-and (of w granted) (bit kind)) 0)))))
+  ; The kinds that the player at this peer can choose from.
+  (sig choices (Fn [(Ref Club)] (Ptr Numbers.List)))
+  (defn choices [w]
+    (answer w (for [k 0 (Kinds.length (of w kinds))] (when (choice? w k) (Numbers.push! (of w numbers) (cast Float64 k))))))
+  ; The kind in hand, or the first one when that is gone; -1 when there is none.
+  (sig in-hand (Fn [(Ref Club)] Int))
+  (defn in-hand [w]
+    (let [n (Kinds.length (of w kinds)) k 0]
+      (if (choice? w (of w hand))
+        (of w hand)
+        (do (while (and (< k n) (not (choice? w k))) (set! k (+ k 1)))
+            (if (< k n) k -1)))))
+  ; They take up this kind. False when they do not have it. A wind-up ends when it
+  ; goes from an automatic stroke to another or back: no full one for free.
+  (sig choose! (Fn [(Ref Club) Int] Bool))
+  (defn choose! [w kind]
+    (if (not (choice? w kind))
+      false
+      (let [went-on (goes-on? w)]
+        (do (of! w hand kind)
+            (when (/= (if went-on 1 0) (if (goes-on? w) 1 0)) (cancel! w))
+            true))))
+  ; They take up the next kind that they have, or with -1 the one before.
+  (sig cycle! (Fn [(Ref Club) Int] Bool))
+  (defn cycle! [w step]
+    (let [n (Kinds.length (of w kinds)) kind (in-hand w)]
+      (if (< kind 0)
+        false
+        (do (set! kind (mod (sum kind step n) n))
+            (while (not (choice? w kind)) (set! kind (mod (sum kind step n) n)))
+            (choose! w kind)))))
+  ; The bonuses of the player at this peer changed. A kind that came with it is
+  ; taken up; when the one in hand went, the first is. True when another is in hand.
+  (sig regrant! (Fn [(Ref Club)] Bool))
+  (defn regrant! [w]
+    (let [held (in-hand w) before (of w granted) now 0 gained -1]
+      (do (for [k 0 (Kinds.length (of w kinds))]
+            (let [kind (Kinds.at (of w kinds) k)]
+              (when (and (/= (of-kind &kind earned) 0.0) (has? w (of w me) k))
+                (do (set! now (bit-or now (bit k)))
+                    (when (= (bit-and before (bit k)) 0) (set! gained k))))))
+          (if (= now before)
+            false
+            (do (cancel! w)
+                (of! w granted now)
+                (of! w hand (if (>= gained 0) gained held))
+                (of! w hand (in-hand w))
+                (/= (of w hand) held))))))
+
+  ; --- how a stroke leaves ---------------------------------------------------
+
+  ; Only its names are used. `power` and `pitch` as they count. When `plays` is 1
+  ; the nearest ball around `feel` is struck, and one from the tee when there is
+  ; none. When `strays` is 1 `leave` wants its two chances.
+  (defrow Launch power pitch strays plays feel_x feel_y feel_z tee_x tee_y tee_z vx vy vz)
+  (sig launch-names (Fn [(Ref Club)] (Ptr Byte)))
+  (defn launch-names [w] (Launch.names))
+  ; A stroke with this wind-up by someone with their feet here. Nothing for a kind
+  ; that is not there.
+  (sig launch (Fn [(Ref Club) Int Int Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn launch [w peer kind wound x y z yaw pitch]
+    (answer w
+      (when (kind? w kind)
+        (let [k (Kinds.at (of w kinds) kind) p (player w peer) b (Player.bonus &p) l (of w numbers)
+              power (power &k wound) pitch (level-pitch pitch) feet (vec x y z)
+              velocity (velocity (Club.rules w) &k b power yaw pitch)]
+          (do (Numbers.push! l power) (Numbers.push! l pitch)
+              (Numbers.push! l (if (> (spread &k b &velocity) 0.0) 1.0 0.0))
+              (Numbers.push! l (if (= (of-kind &k own_ball) 0.0) 1.0 0.0))
+              (say-vec! l &(feel &feet yaw))
+              (say-vec! l &(tee (Club.rules w) &feet yaw))
+              (say-vec! l &velocity))))))
+
+  ; The balls that go when `ball` is struck, or a new one from the tee when that is
+  ; -1: eight numbers each. The ball or -1, from where, its velocity, and the share
+  ; of the damage it does. Beside a new ball go the extra ones of slag.drieling,
+  ; right and left by turns. `round` and `out` are the two chances of a ball that
+  ; strays: which way beside the aim, and how far.
+  (sig leave (Fn [(Ref Club) Int Int Int Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
+  (defn leave [w peer kind ball x y z vx vy vz round out]
+    (answer w
+      (when (kind? w kind)
+        (let [k (Kinds.at (of w kinds) kind) p (player w peer) b (Player.bonus &p) l (of w numbers) r (Club.rules w)
+              from (vec x y z) aim (vec vx vy vz) velocity (strayed &aim (spread &k b &aim) round out)
+              side (heading &(cross &velocity &(vec 0.0 1.0 0.0)))
+              extra (if (< ball 0) (Int.max (rounded (of-bonus b slag_drieling)) 0) 0)]
+          (do (Numbers.push! l (cast Float64 ball)) (say-vec! l &from) (say-vec! l &velocity) (Numbers.push! l 1.0)
+              (for [i 0 extra]
+                (let [step (* (cast Float64 (+ (/ i 2) 1)) (if (= (mod i 2) 0) 1.0 -1.0))
+                      apart (times &side (* (of-rules r extra_apart) step))]
+                  (do (Numbers.push! l -1.0)
+                      (say-vec! l &(plus &from &apart))
+                      (say-vec! l &(yawed &velocity (radians (- 0.0 (* (of-rules r extra_spread) step)))))
+                      (Numbers.push! l (of-rules r extra_share))))))))))
+
+  ; --- the balls that were struck, on every peer -----------------------------
+
+  ; This ball is struck with this kind. With one that is not there it is in
+  ; nobody's stroke.
+  (sig struck! (Fn [(Ref Club) Int Int Float64] Unit))
+  (defn struck! [w ball kind share]
+    (let [l (of w shots) at (Shots.find l ball) shot (Shot.init ball kind 0.0 0.0 share)]
+      (cond (not (kind? w kind)) (when (>= at 0) (Shots.cut! l at))
+            (< at 0) (Shots.push! l shot)
+            (Shots.put! l at shot))))
+  ; Every ball in a stroke grows with the way it rolled this tick, or cools when it
+  ; is slow. The row has three numbers for each ball in play: the ball, metres
+  ; rolled and speed. A ball that is not in it came to rest: its stroke is over.
+  ; Gives two numbers for each ball that is or was in a stroke: the ball, its heat.
+  (def ROLLING 3)
+  (sig grow! (Fn [(Ref Club) (Ptr Float64) Int Float64] (Ptr Numbers.List)))
+  (defn grow! [w row count dt]
+    (let [l (of w shots) i 0 told (of w numbers) many (/ count ROLLING)]
+      (answer w
+        (while (and (= count (* many ROLLING)) (< i (Shots.length l)))
+          (let [s (Shots.at l i) at 0 kind (Kinds.at (of w kinds) @(Shot.kind &s))]
+            (do (Numbers.push! told (cast Float64 @(Shot.ball &s)))
+                (while (and (< at many) (/= (cast Int (Pointer.get row (* at ROLLING))) @(Shot.ball &s))) (set! at (+ at 1)))
+                (if (= at many)
+                  (do (Shots.cut! l i) (Numbers.push! told 0.0))
+                  (let [rolled (Pointer.get row (+ (* at ROLLING) 1)) speed (Pointer.get row (+ (* at ROLLING) 2))
+                        way (max (- rolled @(Shot.rolled &s)) 0.0) growth (grown &kind @(Shot.growth &s) way speed dt)]
+                    (do (Shot.set-rolled! &s rolled) (Shot.set-growth! &s growth)
+                        (Shots.put! l i s)
+                        (Numbers.push! told (heat &kind growth))
+                        (set! i (+ i 1)))))))))))
+
+  ; What its stroke makes of a ball: the kind, or -1 when it is in nobody's, and
+  ; factors on the damage of a direct hit, on the toughness of a spirit, on the
+  ; bounce, and on the damage of the impact. Only its names are used.
+  (defrow Boost kind damage pass rebound impact flown rolled heat)
+  (sig boost-names (Fn [(Ref Club)] (Ptr Byte)))
+  (defn boost-names [w] (Boost.names))
+  (sig boost (Fn [(Ref Club) Int Bool Float64 Float64] (Ptr Numbers.List)))
+  (defn boost [w ball playing flown rolled]
+    (let [at (Shots.find (of w shots) ball) l (of w numbers) say (fn [x] (Numbers.push! l x))]
+      (answer w
+        (if (or (not playing) (< at 0))
+          (do (say -1.0) (say 1.0) (say 1.0) (say 1.0) (for [i 0 4] (say 0.0)))
+          (let [s (Shots.at (of w shots) at) k (Kinds.at (of w kinds) @(Shot.kind &s)) growth @(Shot.growth &s) share @(Shot.share &s)]
+            (do (say (cast Float64 @(Shot.kind &s)))
+                (say (* (damage &k flown growth) share)) (say (resistance &k growth))
+                (say (of-kind &k rebound)) (say (* (of-kind &k impact) share))
+                (say flown) (say rolled) (say (heat &k growth)))))))))

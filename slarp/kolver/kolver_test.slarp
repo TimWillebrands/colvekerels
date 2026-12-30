@@ -1,0 +1,134 @@
+; Run from the root of the project, as natuur_test.slarp.
+(include "kolver.slarp")
+(use Basis Natuur)
+
+(sig opens (Fn [(Ref (Natuur.World Int)) (Ptr Byte)] Bool))
+(defn opens [w path] (Natuur.open! w path 64 9.8 0.1 0.1))
+; A world with a floor of 80 by 80 metres with its top at 0.
+(defmacro on-floor [w body]
+  `(let [p (Natuur.make 0) state (Pointer.get p 0) %w &state]
+     (do (assert (if (Native.is-darwin) (opens %w "addons/slarp/bin/macos/libjoltc.dylib")
+                   (or (opens %w "addons/slarp/bin/linux/libjoltc.so") (opens %w "addons/slarp/bin/linux/libjoltc.arm64.so")))
+                 "no Jolt: run tools/bouw_jolt.sh")
+         (block %w 0.0 -1.0 0.0  40.0 1.0 40.0)
+         (let [answer %body] (do (Pointer.set! p 0 state) (Natuur.free p) answer)))))
+; A box with its middle here, half as big as this.
+(sig block (Fn [(Ref (Natuur.World Int)) Float64 Float64 Float64 Float64 Float64 Float64] Int))
+(defn block [w x y z a b c]
+  (let [shape [0.0 0.0 0.0  0.0 0.0 0.0 1.0  1.0 1.0 1.0  a b c] place [x y z  0.0 0.0 0.0 1.0  1.0 0.0]]
+    (do (Natuur.shape! w BOX (Array.unsafe-raw &shape) 13 (Pointer.null) 0) (Natuur.body! w 0 (Array.unsafe-raw &place) 9))))
+
+(sig near? (Fn [Float64 Float64 Float64] Bool))
+(defn near? [a b slack] (< (abs (- a b)) slack))
+
+; The numbers of the game, with this many jumps in the air.
+(sig numbers (Fn [Float64] Kolver.Rules))
+(defn numbers [air-jumps]
+  (Kolver.Rules.init 18.0 1.174 1.0 10.0 6.0 2.0 7.0 12.0 0.762  40.0 0.0 0.4 1.4 1.8 0.9 0.7 0.55
+                     1.0 1.0 0.7853981633974483 0.8726646259971648  0.0 0.0 air-jumps 0.6  0.0 0.4 0.0 0.15))
+(sig still (Fn [Float64 Float64 Float64] Kolver.State))
+(defn still [x y z] (Kolver.State.init x y z 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0))
+; Runs along +X, or stays where it is.
+(sig wish (Fn [Bool Bool Bool] Kolver.Wish))
+(defn wish [runs jumps crouches]
+  (Kolver.Wish.init (if runs 1.0 0.0) 0.0 (if jumps 1.0 0.0) (if crouches 1.0 0.0) 0.0 0.0  0.0 0.0 0.0  0.016666666666666666))
+
+; What a list of the core begins with, as a state, and what is told behind it.
+(sig state-in (Fn [(Ptr Numbers.List)] Kolver.State))
+(defn state-in [out] (Kolver.State.read (Numbers.data out)))
+(sig told-in (Fn [(Ptr Numbers.List)] Kolver.Told))
+(defn told-in [out] (Kolver.Told.read (Pointer.add (Numbers.data out) (Kolver.State.field-count))))
+
+(sig tick (Fn [(Ref (Natuur.World Int)) (Ref Kolver.Rules) (Ref Kolver.State) (Ref Kolver.Wish)] (Ptr Numbers.List)))
+(defn tick [w rules state wish]
+  (let [a (Numbers.make 32) b (Numbers.make 32) c (Numbers.make 16)]
+    (do (Kolver.Rules.tell! a rules) (Kolver.State.tell! b state) (Kolver.Wish.tell! c wish)
+        (let [out (Kolver.walk w (Numbers.data a) (Numbers.length a) (Numbers.data b) (Numbers.length b) (Numbers.data c) (Numbers.length c))]
+          (do (Numbers.free a) (Numbers.free b) (Numbers.free c) out)))))
+; So many ticks with the same wish.
+(sig ticks (Fn [(Ref (Natuur.World Int)) (Ref Kolver.Rules) Kolver.State (Ref Kolver.Wish) Int] Kolver.State))
+(defn ticks [w rules from wish n]
+  (let [me from] (do (for [i 0 n] (set! me (state-in (tick w rules &me wish)))) me)))
+(defmacro of [state name] `@(%(Symbol.concat 'Kolver.State. name) &%state))
+
+; It falls, lands, and runs up to its speed.
+(defn test-runs []
+  (on-floor w
+    (let [rules (numbers 0.0) down (ticks w &rules (still 0.0 0.5 0.0) &(wish false false false) 30)
+          runs (ticks w &rules down &(wish true false false) 60)]
+      (all (= (of down floor_type) 1.0) (near? (of down y) 0.0 0.01) (near? (of runs vx) 7.0 0.01) (near? (of runs y) 0.0 0.01)))))
+
+; A jump gets as high as the rules say.
+(defn test-jumps []
+  (on-floor w
+    (let [rules (numbers 0.0) me (ticks w &rules (still 0.0 0.01 0.0) &(wish false false false) 10) top 0.0]
+      (do (for [i 0 40]
+            (do (set! me (ticks w &rules me &(wish false (= i 0) false) 1)) (set! top (max top (of me y)))))
+          (near? top 1.174 0.02)))))
+
+; It runs up a stair of three steps, keeps its speed, and runs down again on its feet.
+(defn test-stair []
+  (on-floor w
+    (do (block w 6.0 0.15 0.0  2.0 0.15 3.0) (block w 6.0 0.45 0.0  1.4 0.15 3.0) (block w 6.0 0.75 0.0  0.8 0.15 3.0)
+        (let [rules (numbers 0.0) me (ticks w &rules (still 0.0 0.01 0.0) &(wish true false false) 30) top 0.0 slowest 99.0 stands true]
+          (do (for [i 0 60]
+                (do (set! me (ticks w &rules me &(wish true false false) 1))
+                    (set! top (max top (of me y))) (set! slowest (min slowest (of me vx)))
+                    (set! stands (and stands (= (of me floor_type) 1.0)))))
+              (all (near? top 0.9 0.01) (near? slowest 7.0 0.05) stands (near? (of me y) 0.0 0.01) (> (of me x) 8.5)))))))
+
+; Against a wall higher than a step it stands still.
+(defn test-wall []
+  (on-floor w
+    (do (block w 3.0 1.0 0.0  0.5 1.0 3.0)
+        (let [rules (numbers 0.0) me (ticks w &rules (still 0.0 0.01 0.0) &(wish true false false) 60)]
+          (and (near? (of me x) 2.15 0.01) (near? (of me y) 0.0 0.01))))))
+
+; One new press in the air is one jump there; a key held down is none.
+(defn test-jumps-in-the-air []
+  (on-floor w
+    (let [rules (numbers 1.0) up (still 0.0 20.0 0.0) press (wish false true false) free (wish false false false)]
+      (do (Kolver.State.set-jumps! &up 1.0)
+          (let [first (tick w &rules &up &press) told (told-in first) one (state-in first) held (ticks w &rules one &press 1)
+                loose (ticks w &rules held &free 1) again (tick w &rules &loose &press) more (told-in again)]
+            (all (= @(Kolver.Told.air_jumped &told) 1.0) (> (of one vy) 6.0) (= (of one jumps) 0.0)
+                 (< (of held vy) (of one vy)) (= @(Kolver.Told.air_jumped &more) 0.0)))))))
+
+; A crouch in the air pulls up the feet. Under something low it does not stand up.
+(defn test-crouches []
+  (on-floor w
+    (do (block w 0.0 1.6 0.0  1.0 0.3 1.0)
+        (let [rules (numbers 0.0) in-air (still 10.0 5.0 0.0) pulled (tick w &rules &in-air &(wish false false true)) told (told-in pulled)
+              low (still 0.0 0.001 0.0)]
+          (do (Kolver.State.set-crouched! &low 1.0)
+              (let [under (ticks w &rules low &(wish false false false) 10)
+                    out (ticks w &rules under &(wish true false false) 120)]
+                (all (near? @(Kolver.Told.lifted &told) 0.9 0.0001) (= (of under crouched) 1.0) (= (of out crouched) 0.0) (> (of out x) 1.35))))))))
+
+; The bog keeps a share of the run-up of who lands in it, slows the run, and lets
+; go of nobody who jumps.
+(defn test-bog []
+  (on-floor w
+    (let [rules (numbers 0.0) falls (still 0.0 0.05 0.0) a (Numbers.make 32) b (Numbers.make 32)]
+      (do (Kolver.State.set-vx! &falls 6.0) (Kolver.State.set-vy! &falls -4.0)
+          (let [lands (state-in (tick w &rules &falls &(wish false false false)))]
+            (do (Kolver.Rules.tell! a &rules) (Kolver.State.tell! b &lands)
+                (let [wades (state-in (Kolver.wade w (Numbers.data a) (Numbers.length a) (Numbers.data b) (Numbers.length b) true))
+                      jumps (ticks w &rules wades &(wish true true false) 60)]
+                  (do (Numbers.free a) (Numbers.free b)
+                      (all (= (of lands landed) 1.0) (near? (of wades vx) (* 0.15 (of lands vx)) 0.0001) (= (of wades bog) 1.0)
+                           (near? (of jumps y) 0.0 0.01) (near? (of jumps vx) 2.8 0.01))))))))))
+
+; A ride brings it where it goes, and stops at a wall.
+(defn test-led []
+  (on-floor w
+    (do (block w 3.0 1.0 0.0  0.5 1.0 3.0)
+        (let [rules (numbers 2.0) from (still 0.0 1.0 0.0) a (Numbers.make 32) b (Numbers.make 32) c (Numbers.make 8)
+              led (fn [x] (do (Numbers.clear! c)
+                              (Kolver.Lead.tell! c &(Kolver.Lead.init x 1.0 0.0  5.0 0.0 1.0 0.0))
+                              (Kolver.led w (Numbers.data a) (Numbers.length a) (Numbers.data b) (Numbers.length b) (Numbers.data c) (Numbers.length c))))]
+          (do (Kolver.Rules.tell! a &rules) (Kolver.State.tell! b &from)
+              (let [there (state-in (led 1.0)) out (led 4.0) stops (state-in out) told (told-in out)]
+                (do (Numbers.free a) (Numbers.free b) (Numbers.free c)
+                    (all (= (of there x) 1.0) (= (of there vx) 5.0) (= (of there jumps) 2.0)
+                         (near? (of stops x) 2.15 0.01) (= @(Kolver.Told.blocked &told) 1.0) (near? (of stops vx) 0.0 0.001) (near? (of stops vz) 1.0 0.001)))))))))

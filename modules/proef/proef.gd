@@ -110,18 +110,9 @@ func _module_setup() -> void:
 	ctx.bus.on(&"mob.hit", _on_hit)
 	ctx.bus.on(&"mob.died", _host_on_died)
 	ctx.bus.on(&"match.reset", func(_data: Dictionary) -> void: _host_stand_again())
+	ctx.net.on_joined(_host_on_joined)
 	ctx.provide(&"range", self)
 	_screen.visible = show_meter and not ctx.headless
-
-
-func _module_start() -> void:
-	if ctx.net.is_host():
-		ctx.net.peer_joined.connect(_host_on_joined)
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
 
 
 # --- service ---------------------------------------------------------------
@@ -298,16 +289,13 @@ func _read_level() -> void:
 	_posts.clear()
 	_sources.clear()
 	_by_mob.clear()
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return
-	for node: Variant in arena.markers(POST_GROUP):
+	for node in ctx.markers(POST_GROUP):
 		if node is Node3D:
 			_posts.append({
 				"node": node, "mob": -1, "due": 0.0, "last": 0.0, "peak": 0.0, "total": 0.0,
 				"hits": 0, "window": [], "label": null,
 			})
-	for node: Variant in arena.markers(SOURCE_GROUP):
+	for node in ctx.markers(SOURCE_GROUP):
 		if node is Node3D:
 			_sources.append({"node": node, "on": node.get(&"runs_at_start") == true, "next": 0.0})
 	_announce_sources()
@@ -316,13 +304,10 @@ func _read_level() -> void:
 ## The road nearest to a point, and where on it the point lies: {lane, d, o}
 ## (metres along it, metres right of its middle), or {} without a road.
 func _road_of(point: Vector3) -> Dictionary:
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return {}
 	var best: Node = null
 	var best_gap := INF
-	for pad: Variant in arena.markers(PAD_GROUP):
-		if pad is Node and pad.has_method("distance_to") and pad.has_method("nearest_offset"):
+	for pad in ctx.markers(PAD_GROUP):
+		if pad.has_method("distance_to") and pad.has_method("nearest_offset"):
 			var gap := float(pad.distance_to(point))
 			if gap < best_gap:
 				best_gap = gap

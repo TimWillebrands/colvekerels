@@ -2,11 +2,11 @@
 class_name Praatvat
 extends Model
 ## A barrel of the korps that takes a stroke personally: hit it with a ball
-## and it bucks, sprays beer and passes a remark. Looks only, and every peer
-## sees it for itself. Its tap faces +Z.
+## and it bucks, sprays beer and passes a remark, with a voice of the orchestra
+## (a Prater inside it) and a belly that moves with the words. Looks and sound
+## only, and every peer sees it for itself. Its tap faces +Z. modules/ballen
+## looks for it by its group.
 
-const Opschrift = preload("res://sfeer/papier/opschrift.gd")
-const Layers = preload("res://core/layers.gd")
 const Metsel = preload("res://bouwdoos/metsel.gd")
 
 ## What it says, one after the other.
@@ -18,23 +18,37 @@ const Metsel = preload("res://bouwdoos/metsel.gd")
 	"Het vat vraagt het woord.",
 	"Ledigen geschiedt met de mond.",
 ]
-@export_range(0.5, 10.0, 0.1) var remark_seconds := 2.8
+## Whose voice it has: an id from modules/muziek/stemmen.
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, Prater.VOICES) var voice: StringName = &"vat"
+## An id from modules/muziek/gemoederen. Empty: the words of a remark decide.
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, Prater.MOODS) var mood: StringName = &""
+## How far it swells when its mouth is wide open.
+@export_range(0.0, 0.5, 0.01) var swell := 0.1
 ## Seconds before it lets itself be struck again.
 @export_range(0.1, 10.0, 0.1) var rest_seconds := 0.7
+## Metres around the middle of the barrel where a ball counts as a hit.
+@export_range(0.2, 5.0, 0.1) var reach := 1.3
 @export var sound: AudioStream = preload("res://levels/korpshuis/vat.wav")
 @export var beer := Color("ffb84a")
 
-var _line: Label3D
+var _prater: Prater
 var _spray: CPUParticles3D
-var _voice: AudioStreamPlayer3D
+var _knock: AudioStreamPlayer3D
 var _buck: Tween
+var _squash := Vector3.ONE   # of the buck; the mouth comes on top
 var _said := 0
 var _rest_until := 0
 
 
 func _init() -> void:
+	add_to_group(&"balbel")
 	if model == null:
 		model = load("res://modellen/korps_vat.glb")
+
+
+## Where a ball strikes it.
+func ear() -> Vector3:
+	return global_transform * Vector3(0.0, 0.9, 0.0)
 
 
 ## Struck: also for tests.
@@ -42,27 +56,37 @@ func strike() -> void:
 	if Time.get_ticks_msec() < _rest_until or remarks.is_empty():
 		return
 	_rest_until = Time.get_ticks_msec() + roundi(rest_seconds * 1000.0)
-	_line.text = remarks[_said % remarks.size()]
+	_prater.voice = voice
+	_prater.mood = mood
+	_prater.speak(remarks[_said % remarks.size()])
 	_said += 1
-	_line.visible = true
 	_spray.restart()
-	if _voice.stream != null and Metsel.seen():
-		_voice.pitch_scale = randf_range(0.85, 1.15)
-		_voice.play()
+	if _knock.stream != null and Metsel.seen():
+		_knock.pitch_scale = randf_range(0.85, 1.15)
+		_knock.play()
 	if _buck != null:
 		_buck.kill()
 	var body := _visual()
 	_buck = create_tween()
 	_buck.tween_property(body, "rotation:z", 0.16 if _said % 2 == 0 else -0.16, 0.07)
-	_buck.parallel().tween_property(body, "scale", Vector3(1.12, 0.86, 1.05), 0.07)
+	_buck.parallel().tween_property(self, "_squash", Vector3(1.12, 0.86, 1.05), 0.07)
 	_buck.tween_property(body, "rotation:z", 0.0, 0.9).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	_buck.parallel().tween_property(body, "scale", Vector3.ONE, 0.9).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	_buck.tween_interval(maxf(remark_seconds - 1.0, 0.0))
-	_buck.tween_callback(_line.hide)
+	_buck.parallel().tween_property(self, "_squash", Vector3.ONE, 0.9).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	set_process(true)
 
 
 func remark() -> String:
-	return _line.text if _line != null and _line.visible else ""
+	return _prater.remark() if _prater != null else ""
+
+
+func _process(_delta: float) -> void:
+	var body := _visual()
+	if body == null:
+		return
+	var open := _prater.mouth() * swell
+	body.scale = _squash * Vector3(1.0 - open * 0.4, 1.0 + open, 1.0 - open * 0.4)
+	if not _prater.is_talking() and (_buck == null or not _buck.is_running()):
+		set_process(false)
 
 
 func _visual() -> Node3D:
@@ -71,26 +95,14 @@ func _visual() -> Node3D:
 
 func _rebuild() -> void:
 	super()
+	set_process(false)
 	if not is_inside_tree() or model == null:
 		return
-	var ear := Area3D.new()
-	ear.collision_layer = 0
-	ear.collision_mask = Layers.BODY
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(2.0, 2.3, 2.3)
-	shape.shape = box
-	shape.position = Vector3.UP * 1.1
-	ear.add_child(shape)
-	if not Engine.is_editor_hint():
-		ear.body_entered.connect(func(_body: Node3D) -> void: strike())
-	_line = Label3D.new()
-	_line.font_size = 44
-	Opschrift.dress(_line)
-	_line.pixel_size = 0.006
-	_line.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	_line.position = Vector3(0.0, 2.5, 0.6)
-	_line.visible = false
+	_prater = Prater.new()
+	_prater.when = Prater.Wanneer.GEROEPEN
+	_prater.lines = PackedStringArray()
+	_prater.position = Vector3(0.0, 0.9, 0.0)
+	_prater.caption_at = Vector3(0.0, 1.5, 0.6)
 	_spray = CPUParticles3D.new()
 	_spray.emitting = false
 	_spray.one_shot = true
@@ -112,8 +124,8 @@ func _rebuild() -> void:
 	wet.emission_energy_multiplier = 0.5
 	drop.material = wet
 	_spray.mesh = drop
-	_voice = AudioStreamPlayer3D.new()
-	_voice.stream = sound
-	for part: Node in [ear, _line, _spray, _voice]:
+	_knock = AudioStreamPlayer3D.new()
+	_knock.stream = sound
+	for part: Node in [_prater, _spray, _knock]:
 		part.set_meta(Kit.MARK, true)
 		add_child(part, false, Node.INTERNAL_MODE_BACK)

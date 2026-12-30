@@ -3,10 +3,6 @@ extends RefCounted
 ## exporter. A repeated phrase in the order keeps its id and round counter.
 enum Rol { SPEL, BRUG, RUST, CADENS, OPMAAT, SLOT, VERLOREN }
 
-static func available() -> bool:
-	return ClassDB.class_exists(&"SlarpMusic")
-
-
 var acts: Array[Array] = []
 var layers: Array[Array] = []
 var phrases: Array[Array] = []
@@ -18,11 +14,18 @@ var error := ""
 
 
 func _init(piece: Stuk) -> void:
+	var players := {}
+	var nobody := Klank.new()
+	for klank in piece.instruments:
+		if klank != null:
+			players[klank.id] = klank
 	for p in piece.parts:
 		if p == null:
 			error = "empty part"
 			return
-		layers.append([p.axis, p.from, p.to, p.enter_every, p.fade, p.velocity, p.velocity_rise, p.loose, p.wander])
+		var player: Klank = players.get(p.instrument, nobody)
+		layers.append([p.axis, p.from, p.to, p.enter_every, p.fade, p.velocity, p.velocity_rise,
+				p.loose + player.loose, p.wander + player.touch, player.behind, player.cents])
 	for a in piece.acts:
 		if a == null:
 			error = "empty act"
@@ -98,18 +101,18 @@ func find_phrase(act: int, role: int, name: StringName) -> int:
 func start(progress: float, seed_value: int, interval: int, linger: bool) -> Object:
 	if error != "":
 		return null
-	if not available():
-		error = "missing native Slarp music extension"
+	var player := Kern.make(&"SlarpMusic")
+	if player == null:
+		error = "no music in the core"
 		return null
-	var player: Object = ClassDB.instantiate(&"SlarpMusic")
-	var tables := {"music_act": acts, "music_layer": layers, "music_phrase": phrases, "music_bind": bindings}
+	var tables := {"act": acts, "layer": layers, "phrase": phrases, "bind": bindings}
 	for method: String in tables:
 		var rows: Array = tables[method]
 		for i in rows.size():
 			if not player.callv(method, rows[i]):
 				error = "%s rejected row %d" % [method, i]
 				return null
-	if not player.music_play(progress, seed_value, interval, linger):
+	if not player.play(progress, seed_value, interval, linger):
 		error = "invalid start or act without a playable phrase"
 		return null
 	return player

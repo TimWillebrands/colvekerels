@@ -148,15 +148,18 @@ func _win_the_first() -> void:
 	_check(_best("een") == {"lives": 20, "max": 20, "many": "levens"}, "the result: %s" % _best("een"))
 	var run: Dictionary = campaign.run()
 	_check(run["active"] and run["chapter"] == 1 and run["of"] == 5, "a run is on: %s" % run)
-	campaign.campaign.in_one_go = true
-	_check(campaign._next_chapter() == "twee", "a campaign in one go would lead on: '%s'" % campaign._next_chapter())
-	campaign.campaign.in_one_go = false
-	_check(campaign._next_chapter() == "", "this one leads home")
 	campaign.request_cancel()
 	_check(not campaign.countdown().is_empty(), "nobody calls that off")
 	waves.request_restart()
 	await _wait(1.5)
 	_check(campaign.countdown().is_empty() and campaign.story()["kind"] == "intro", "playing again does")
+	campaign.campaign.in_one_go = true
+	waves.request_next()
+	await _wait(0.6)
+	_check(campaign.countdown().get("to", "") == "twee", "a campaign in one go leads on: %s" % campaign.countdown())
+	campaign.campaign.in_one_go = false
+	waves.request_restart()
+	await _wait(1.5)
 	_mobs.steals = 3
 	waves.request_next()
 	await _wait(0.6)

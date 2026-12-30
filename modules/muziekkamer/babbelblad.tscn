@@ -1,0 +1,311 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/muziekkamer/babbelblad.gd" id="1_blad"]
+[ext_resource type="Script" path="res://modules/muziekkamer/babbelpapier.gd" id="2_papier"]
+[ext_resource type="Script" path="res://modules/muziekkamer/babbelzin.gd" id="3_zin"]
+[ext_resource type="Shader" path="res://modules/muziekkamer/inkt.gdshader" id="4_inkt"]
+[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/perkament.png" id="5_perkament"]
+
+[sub_resource type="Resource" id="Zin_groet"]
+script = ExtResource("3_zin")
+label = "Goedenavond"
+text = "Goedenavond, kerels! Wie heeft mijn klomp gezien? Hij stond hier, naast het vat... {boos} en nu is hij weg!"
+
+[sub_resource type="Resource" id="Zin_vraag"]
+script = ExtResource("3_zin")
+label = "Vraag"
+text = "Zeg, ligt daar nou *mijn* bal in de sloot?"
+
+[sub_resource type="Resource" id="Zin_roep"]
+script = ExtResource("3_zin")
+label = "Roep"
+text = "VLOED! Iedereen naar de brug! Nu!"
+
+[sub_resource type="Resource" id="Zin_zucht"]
+script = ExtResource("3_zin")
+label = "Zucht"
+text = "Ach... weer een bal in het veen... het is ook altijd hetzelfde."
+
+[sub_resource type="Resource" id="Zin_lach"]
+script = ExtResource("3_zin")
+label = "Lach"
+text = "Hahaha! Recht in zijn eigen bierpul! Hihi, nog een keer!"
+
+[sub_resource type="Resource" id="Zin_rijtje"]
+script = ExtResource("3_zin")
+label = "Rijtje"
+text = "Drie kluiten turf, twee haringen, een roestige ketel en een halve kaas: meer is er niet."
+
+[sub_resource type="Resource" id="Zin_omslag"]
+script = ExtResource("3_zin")
+label = "Omslag"
+text = "Wat een mooie avond is het toch. {boos} Wie heeft er aan mijn kolf gezeten? {} Nou ja, proost."
+
+[sub_resource type="Resource" id="Zin_tweespraak"]
+script = ExtResource("3_zin")
+label = "Tweespraak"
+text = "Heb jij de sleutel van het korpshuis?
+Ik? Nee. Die had jij toch?
+O nee... dan ligt hij in het veen!
+Hahaha! Ga jij maar eerst."
+together = true
+
+[sub_resource type="ShaderMaterial" id="Inkt"]
+shader = ExtResource("4_inkt")
+
+[sub_resource type="StyleBoxTexture" id="Papier"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 14.0
+content_margin_bottom = 12.0
+texture = ExtResource("5_perkament")
+texture_margin_left = 24.0
+texture_margin_top = 24.0
+texture_margin_right = 24.0
+texture_margin_bottom = 24.0
+
+[sub_resource type="Gradient" id="Schijnsel_verloop"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="Schijnsel"]
+gradient = SubResource("Schijnsel_verloop")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="Babbelblad" type="HBoxContainer"]
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+script = ExtResource("1_blad")
+lines = Array[ExtResource("3_zin")]([SubResource("Zin_groet"), SubResource("Zin_vraag"), SubResource("Zin_roep"), SubResource("Zin_zucht"), SubResource("Zin_lach"), SubResource("Zin_rijtje"), SubResource("Zin_omslag"), SubResource("Zin_tweespraak")])
+
+[node name="Links" type="VBoxContainer" parent="."]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Tekstvak" type="PanelContainer" parent="Links"]
+layout_mode = 2
+theme_type_variation = &"Vak"
+
+[node name="Lijst" type="VBoxContainer" parent="Links/Tekstvak"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Kop" type="Label" parent="Links/Tekstvak/Lijst"]
+layout_mode = 2
+theme_type_variation = &"Kop"
+text = "Tekst"
+
+[node name="Tekst" type="TextEdit" parent="Links/Tekstvak/Lijst"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 160)
+layout_mode = 2
+context_menu_enabled = false
+wrap_mode = 1
+tab_input_mode = false
+caret_blink = true
+focus_neighbor_bottom = NodePath("../Knoppen/Zeg")
+
+[node name="Hint" type="Label" parent="Links/Tekstvak/Lijst"]
+custom_minimum_size = Vector2(0, 28)
+vertical_alignment = 1
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Cursief"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Knoppen" type="HBoxContainer" parent="Links/Tekstvak/Lijst"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Zeg" type="Button" parent="Links/Tekstvak/Lijst/Knoppen"]
+alignment = 0
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.7
+text = "Zeg"
+
+[node name="Zwijg" type="Button" parent="Links/Tekstvak/Lijst/Knoppen"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Zwijg"
+
+[node name="Zinnen" type="PanelContainer" parent="Links"]
+layout_mode = 2
+theme_type_variation = &"Vak"
+
+[node name="Lijst" type="VBoxContainer" parent="Links/Zinnen"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Kop" type="Label" parent="Links/Zinnen/Lijst"]
+layout_mode = 2
+theme_type_variation = &"Kop"
+text = "Voorbeelden"
+
+[node name="Regels" type="HFlowContainer" parent="Links/Zinnen/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="Spreker" type="PanelContainer" parent="Links"]
+layout_mode = 2
+theme_type_variation = &"Vak"
+size_flags_vertical = 3
+
+[node name="Lijst" type="VBoxContainer" parent="Links/Spreker"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Kopregel" type="HBoxContainer" parent="Links/Spreker/Lijst"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Kop" type="Label" parent="Links/Spreker/Lijst/Kopregel"]
+layout_mode = 2
+theme_type_variation = &"Kop"
+text = "Stem"
+size_flags_horizontal = 3
+
+[node name="Alleen" type="Button" parent="Links/Spreker/Lijst/Kopregel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 40)
+layout_mode = 2
+theme_type_variation = &"Keuze"
+toggle_mode = true
+button_pressed = true
+text = "Alleen"
+
+[node name="Samen" type="Button" parent="Links/Spreker/Lijst/Kopregel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(190, 40)
+layout_mode = 2
+theme_type_variation = &"Keuze"
+toggle_mode = true
+text = "Met z'n tweeën"
+
+[node name="Sprekers" type="HBoxContainer" parent="Links/Spreker/Lijst"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Eerste" type="Button" parent="Links/Spreker/Lijst/Sprekers"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_type_variation = &"Keuze"
+toggle_mode = true
+size_flags_horizontal = 3
+button_pressed = true
+clip_text = true
+text = "1."
+
+[node name="Tweede" type="Button" parent="Links/Spreker/Lijst/Sprekers"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_type_variation = &"Keuze"
+toggle_mode = true
+size_flags_horizontal = 3
+clip_text = true
+text = "2."
+
+[node name="Rol" type="ScrollContainer" parent="Links/Spreker/Lijst"]
+size_flags_vertical = 3
+layout_mode = 2
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="Lijst" type="VBoxContainer" parent="Links/Spreker/Lijst/Rol"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Stemmen" type="HFlowContainer" parent="Links/Spreker/Lijst/Rol/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="KopStemming" type="Label" parent="Links/Spreker/Lijst/Rol/Lijst"]
+layout_mode = 2
+theme_type_variation = &"Kop"
+text = "Stemming"
+
+[node name="Gemoederen" type="HFlowContainer" parent="Links/Spreker/Lijst/Rol/Lijst"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="Rechts" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Blad" type="PanelContainer" parent="Rechts"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("Papier")
+
+[node name="Papier" type="ScrollContainer" parent="Rechts/Blad"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 2
+draw_focus_border = true
+horizontal_scroll_mode = 0
+script = ExtResource("2_papier")
+halo = SubResource("Schijnsel")
+
+[node name="Geschreven" type="VBoxContainer" parent="Rechts/Blad/Papier"]
+unique_name_in_owner = true
+material = SubResource("Inkt")
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="Uitleg" type="Label" parent="Rechts/Blad"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"Cursief"
+horizontal_alignment = 1
+text = "Wat gezegd wordt, komt hier te staan:
+een haal voor elke lettergreep, dikker met de klemtoon,
+daaronder de medeklinkers en de mond, en in rood het orkest."
+
+[node name="Veer" type="Control" parent="Rechts/Blad"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Muziekvak" type="PanelContainer" parent="Rechts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Vak"
+
+[node name="Rij" type="HBoxContainer" parent="Rechts/Muziekvak"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Kop" type="Label" parent="Rechts/Muziekvak/Rij"]
+layout_mode = 2
+theme_type_variation = &"Kop"
+text = "Eronder"
+
+[node name="Eronder" type="HFlowContainer" parent="Rechts/Muziekvak/Rij"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 6

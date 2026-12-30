@@ -10,12 +10,12 @@ extends Path3D
 ## stands and everybody surfs. Height divided by the width of the slope is the
 ## tangent: 1 is 45 degrees, 1.2 is 50.
 ##
-## For whoever adds a shape:
-##   shape_at(point) -> Vector2   x: its height there in metres, y: how much of
-##                                it counts, 0 to 1. `point` is in the world,
-##                                seen from above.
-##   bounds() -> Rect2            outside it shape_at() counts for nothing
-##   changed_shape                sent when it should be read again
+## How high each shape is at a place is in the core: slarp/land/vorm.slarp. A new
+## shape gets a kind and a row of numbers there. Here it is a script with an
+## export for each of those numbers, `_kind()` and, if it needs one, `_line()`.
+##
+##   numbers()       everything the core has to know of it, for the `Veld`
+##   changed_shape   sent when it should be read again
 ##
 ## A `firm` shape is in group "vaste_grond": on a boggy field it is an island.
 
@@ -25,6 +25,9 @@ signal ground_changed
 
 const GROUP := &"landvorm"
 const FIRM_GROUP := &"vaste_grond"
+
+## The kinds of the core, in its order.
+enum Kind { HILL, DIKE, ROLL }
 
 ## How the shape meets what lies there already.
 enum Meets {
@@ -63,6 +66,11 @@ enum Meets {
 ## It is firm where at least this share of it stands.
 @export_range(0.0, 1.0, 0.01) var firm_from := 0.25
 
+var _form := Kern.make(&"SlarpForm")
+## Where the node was when the core last heard its numbers.
+var _told_at := Transform3D()
+var _told := false
+
 
 func _enter_tree() -> void:
 	add_to_group(GROUP)
@@ -76,35 +84,41 @@ func _notification(what: int) -> void:
 		_changed()
 
 
-func shape_at(_point: Vector3) -> Vector2:
-	return Vector2.ZERO
+func _kind() -> Kind:
+	return Kind.HILL
 
 
-func bounds() -> Rect2:
-	return Rect2()
+## The line it follows in the world, in even steps. Empty for a shape without.
+func _line() -> PackedVector3Array:
+	return PackedVector3Array()
+
+
+## The arguments of `lay` of SlarpLand and `shape` of SlarpForm.
+func numbers() -> Array:
+	var back := global_basis.inverse()
+	var place := {
+		"x": global_position.x, "y": global_position.y, "z": global_position.z,
+		"xx": back.x.x, "xz": back.z.x, "zx": back.x.z, "zz": back.z.z,
+		"meets": meets, "sand": sand, "worn": worn,
+	}
+	var line := _line()
+	var step := curve.get_baked_length() / (line.size() - 1) if line.size() > 1 else 0.0
+	return [_kind(), Kern.row(place, _form.place_names()),
+			Kern.row(self, _form.form_names(_kind())), line.to_byte_array(), step]
 
 
 ## True when it is firm and the point lies on it, seen from above.
 func covers(point: Vector3, _slack: float = 0.0) -> bool:
-	return firm and bounds().has_point(Vector2(point.x, point.z)) and shape_at(point).y >= firm_from
-
-
-## The ground `height` with this shape laid over it.
-func lay(height: float, shape: Vector2) -> float:
-	match meets:
-		Meets.ADD:
-			return height + shape.x * shape.y
-		Meets.HIGHEST:
-			return maxf(height, global_position.y + shape.x * shape.y)
-	return lerpf(height, global_position.y + shape.x, shape.y)
-
-
-## A slope from 0 at its foot to 1 at its top: straight, or rounded off.
-static func slope(t: float, rounding: float) -> float:
-	t = clampf(t, 0.0, 1.0)
-	return lerpf(t, t * t * (3.0 - 2.0 * t), rounding)
+	if not firm:
+		return false
+	if not _told or _told_at != global_transform:
+		_form.callv(&"shape", numbers())
+		_told_at = global_transform
+		_told = true
+	return _form.stands(point, firm_from)
 
 
 func _changed() -> void:
+	_told = false
 	if is_inside_tree():
 		changed_shape.emit()

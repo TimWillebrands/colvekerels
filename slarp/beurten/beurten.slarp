@@ -1,0 +1,97 @@
+; How often somebody may do a thing that has to rest, such as a blast or a vault: so
+; many at once, and after that one more every so many seconds. core/beurten.gd is the
+; shell; each thing has a count of its own.
+;
+; The host counts for everybody and decides. A player counts for themselves, to show
+; it, and hears with `follow!` what the host made of it. Who is not known yet has all
+; of them.
+(include "../basis.slarp")
+
+(defmodule Beurten
+  (use Basis)
+  (private of of! most-of gain-of known put-back! row-of)
+
+  ; Who there is, how many more they may have at once than others, and how much
+  ; sooner one comes back: at 0.5 one and a half times as soon.
+  (defrow Bonus peer extra sooner)
+  (deftype Count [peer Int extra Float64 sooner Float64 left Float64])
+  (list-of Counts Count)
+  (deftype Turns [most Float64 seconds Float64 counts (Ptr Counts.List)])
+
+  (defmacro of [w f] `@(%(Symbol.concat 'Turns. f) %w))
+  (defmacro of! [w f x] `(%(Symbol.concat 'Turns.set- f '!) %w %x))
+
+  (sig create (Fn [] (Ptr Turns)))
+  (defn create [] (let [p (buffer Turns 1)] (do (Pointer.set! p 0 (Turns.init 1.0 1.0 (Counts.make 8))) p)))
+  (sig destroy (Fn [(Ptr Turns)] Unit))
+  (defn destroy [p] (let [turns (Pointer.get p 0)] (do (Counts.free @(Turns.counts &turns)) (release p))))
+
+  ; How many at once, and the seconds before one is back, for who has no bonus.
+  (sig set-rules! (Fn [(Ref Turns) Int Float64] Unit))
+  (defn set-rules! [w most seconds] (do (of! w most (cast Float64 most)) (of! w seconds (max seconds 0.1))))
+
+  (sig most-of (Fn [(Ref Turns) (Ref Count)] Float64))
+  (defn most-of [w c] (max (cast Float64 (rounded (+ (of w most) @(Count.extra c)))) 1.0))
+  ; How many come back in a second. However bad a bonus is, it takes no more than four
+  ; times as long.
+  (sig gain-of (Fn [(Ref Turns) (Ref Count)] Float64))
+  (defn gain-of [w c] (/ (max (+ 1.0 @(Count.sooner c)) 0.25) (of w seconds)))
+
+  (sig known (Fn [(Ref Turns) Int] Count))
+  (defn known [w peer]
+    (let [at (Counts.find (of w counts) peer)]
+      (if (>= at 0) (Counts.at (of w counts) at)
+        (let [new (Count.init peer 0.0 0.0 0.0)] (do (Count.set-left! &new (most-of w &new)) new)))))
+  (sig put-back! (Fn [(Ref Turns) (Ref Count)] Unit))
+  (defn put-back! [w c]
+    (let [at (Counts.find (of w counts) @(Count.peer c))]
+      (if (>= at 0) (Counts.put! (of w counts) at @c) (Counts.push! (of w counts) @c))))
+
+  ; Which row speaks of this peer, or -1.
+  (sig row-of (Fn [(Ptr Float64) Int Int] Int))
+  (defn row-of [rows many peer]
+    (let [found -1]
+      (do (for [i 0 many] (when (= peer (cast Int (Pointer.get rows (* i (Bonus.field-count))))) (set! found i))) found)))
+
+  ; Time goes by for everybody in these rows; who is not in them has left.
+  (sig tick! (Fn [(Ref Turns) (Ptr Float64) Int Float64] Bool))
+  (defn tick! [w rows count dt]
+    (let [size (Bonus.field-count) many (/ count size) counts (of w counts) i 0]
+      (if (/= (* many size) count) false
+        (do (while (< i (Counts.length counts))
+              (if (< (row-of rows many (Counts.id-at counts i)) 0) (Counts.cut! counts i) (set! i (+ i 1))))
+            (for [k 0 many]
+              (let [row (Bonus.read (Pointer.add rows (* k size))) peer (cast Int @(Bonus.peer &row))
+                    new (< (Counts.find counts peer) 0) c (known w peer)]
+                (do (Count.set-extra! &c @(Bonus.extra &row))
+                    (Count.set-sooner! &c @(Bonus.sooner &row))
+                    (Count.set-left! &c (if new (most-of w &c) (min (+ @(Count.left &c) (* dt (gain-of w &c))) (most-of w &c))))
+                    (put-back! w &c))))
+            true))))
+
+  ; Takes one, and gives what is left; -1, and nothing taken, when there is none. The
+  ; host lets it come `early` seconds too soon, because the way to it takes longer one
+  ; time than another. The next one then rests that much longer.
+  (sig spend! (Fn [(Ref Turns) Int Float64] Float64))
+  (defn spend! [w peer early]
+    (let [c (known w peer) left @(Count.left &c)]
+      (if (< (+ left (* early (gain-of w &c))) 1.0) -1.0
+        (do (Count.set-left! &c (- left 1.0)) (put-back! w &c) (max (- left 1.0) 0.0)))))
+  ; What the host says that this player has left.
+  (sig follow! (Fn [(Ref Turns) Int Float64] Unit))
+  (defn follow! [w peer left] (let [c (known w peer)] (do (Count.set-left! &c left) (put-back! w &c))))
+  ; Everybody has all of them again.
+  (sig refill! (Fn [(Ref Turns)] Unit))
+  (defn refill! [w] (Counts.clear! (of w counts)))
+
+  ; --- questions -------------------------------------------------------------
+
+  (sig left (Fn [(Ref Turns) Int] Float64))
+  (defn left [w peer] (let [c (known w peer)] (max @(Count.left &c) 0.0)))
+  (sig most (Fn [(Ref Turns) Int] Int))
+  (defn most [w peer] (let [c (known w peer)] (cast Int (most-of w &c))))
+  ; Seconds until there is one, and the seconds that one takes.
+  (sig wait (Fn [(Ref Turns) Int] Float64))
+  (defn wait [w peer] (let [c (known w peer)] (max (/ (- 1.0 @(Count.left &c)) (gain-of w &c)) 0.0)))
+  (sig rest (Fn [(Ref Turns) Int] Float64))
+  (defn rest [w peer] (let [c (known w peer)] (/ 1.0 (gain-of w &c)))))

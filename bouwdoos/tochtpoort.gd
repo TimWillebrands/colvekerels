@@ -8,8 +8,9 @@ extends Model
 ## Type the id of a chapter in `chapter`; the list offers the ones of the
 ## campaigns in veldtochten/. Leave it empty for the gate that leads back to
 ## the hub. A gate knows no module: whoever runs the campaign finds it with
-## arena.markers("tochtpoort"), asks crossed() and covers(), and says what is
-## on the sign and whether the doors stand open. Until then they are shut.
+## arena.markers("tochtpoort"), reads its numbers, and says what is on the sign
+## and whether the doors stand open. Until then they are shut. The rules of its
+## doorway are in slarp/veldtocht/.
 ##
 ## The model may have a node "Deuren": the doors, solid and in sight while the
 ## gate is shut.
@@ -104,23 +105,6 @@ func _ready() -> void:
 	_show_preview()
 
 
-## Whether something that went from `from` to `to`, in the world, went through
-## the doorway.
-func crossed(from: Vector3, to: Vector3) -> bool:
-	var a := to_local(from)
-	var b := to_local(to)
-	if (a.z < 0.0) == (b.z < 0.0):
-		return false
-	var at := a.lerp(b, a.z / (a.z - b.z))
-	return absf(at.x) <= doorway.x * 0.5 and at.y >= 0.0 and at.y <= doorway.y
-
-
-## Whether a point in the world lies in the doorway, or on its doorstep.
-func covers(point: Vector3) -> bool:
-	var at := to_local(point)
-	return absf(at.x) <= doorway.x * 0.5 and absf(at.z) <= doorstep and at.y >= -0.5 and at.y <= doorway.y
-
-
 ## Writes the sign and sets the doors. `state`: &"open" and &"won" stand open;
 ## &"locked" (waits for another chapter) and &"closed" (cannot be used) are shut.
 func show_sign(title: String, line: String, state: StringName) -> void:
@@ -138,8 +122,8 @@ func show_sign(title: String, line: String, state: StringName) -> void:
 	_light.visible = opened
 	if _doors != null:
 		_doors.visible = not opened
-	if _door_shape != null:
-		_door_shape.set_deferred(&"disabled", opened)
+	if _door_shape != null and _door_shape.disabled != opened:
+		Kit.switch.call_deferred(_door_shape, not opened)
 
 
 func is_open() -> bool:

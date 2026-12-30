@@ -65,22 +65,14 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"hoeden:ask", _host_on_ask)
 	ctx.net.on_host_event(&"hoeden:set", _on_set)
 	ctx.net.on_host_event(&"hoeden:all", _on_all)
+	ctx.net.on_joined(_host_on_joined)
+	ctx.net.on_left(_host_on_left)
 	ctx.provide(&"hats", self)
 
 
 func _module_start() -> void:
-	if ctx.net.is_host():
-		ctx.net.peer_joined.connect(_host_on_joined)
-		ctx.net.peer_left.connect(_host_on_left)
 	_choice = _recall()
 	_ask(str(ctx.session.get(WORN_KEY, _choice.get("hat", ""))), int(_choice.get("face", 0)))
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
-	if ctx.net.peer_left.is_connected(_host_on_left):
-		ctx.net.peer_left.disconnect(_host_on_left)
 
 
 # --- service ---------------------------------------------------------------

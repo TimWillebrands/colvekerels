@@ -1,0 +1,101 @@
+; The leap of the weerwolf. The head of modules/streken/sprong.gd explains it.
+(include "streek.slarp")
+
+(defmodule Sprong
+  (use Basis Streek)
+  (private LURKS LEAPS RESTS RETURNS SIGHT LANDING FOLLOW look! aimed! leave! land!)
+
+  (defrow Numbers
+    reach too_near rise warn_seconds lock_seconds air_seconds height hit_radius throw_away throw_up daze_seconds
+    rest_seconds home_speed every_seconds first_seconds foil_share)
+  (def LURKS 1) (def LEAPS 2) (def RESTS 3) (def RETURNS 4)
+  (def SIGHT 1) (def LANDING 2) (def FOLLOW 3)
+
+  (sig fresh! (Fn [(Ref Mind) (Ref Numbers)] Unit))
+  (defn fresh! [m n] (its! m left @(Numbers.first_seconds n)))
+
+  (sig step! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn step! [s m n]
+    (let [over (passes! s m) doing (its m doing)]
+      (do (when (/= doing WALKS) (pace! s m 0.0))
+          (cond (= doing WALKS)
+                  (when over
+                    (do (its! m left 0.2)
+                        (near! s (Mind.home m) @(Numbers.reach n) @(Numbers.rise n))
+                        (look! s m n)))
+                (= doing LURKS)
+                  (if (its m locked)
+                    (when over (leave! s m n))
+                    ; the place it means to land follows its victim, as far as it can leap
+                    (do (near! s (Mind.home m) (+ @(Numbers.reach n) 3.0) (+ @(Numbers.rise n) 1.5))
+                        (let [i (Kolvers.find (of s near) (its m target))]
+                          (if (< i 0)
+                            (aimed! s m n)
+                            (let [k (Kolvers.at (of s near) i)] (ask-ground! s FOLLOW (Kolver.pos &k) 2.0 6.0))))))
+                (= doing LEAPS)
+                  (let [part (clamp (- 1.0 (/ (its m left) (max @(Numbers.air_seconds n) 0.05))) 0.0 1.0)
+                        up (* (* @(Numbers.height n) 4.0) (* part (- 1.0 part)))
+                        at (raised &(blend (Mind.from m) (Mind.to m) part) up)]
+                    (do (stray! s m &(minus &at (Mind.home m)))
+                        (when over (land! s m n))))
+                (= doing RESTS)
+                  (when over (do (act! s m 0) (its! m doing RETURNS)))
+                (when (step-home! s m @(Numbers.home_speed n)) (go! m WALKS @(Numbers.every_seconds n)))))))
+
+  ; Goes on along `near` to the first it may leap at, and asks whether it sees
+  ; them.
+  (sig look! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn look! [s m n]
+    (let [l (of s near) i (of s pick)]
+      (do (while (and (< i (Kolvers.length l))
+                      (let [k (Kolvers.at l i)] (or (< @(Kolver.far &k) @(Numbers.too_near n)) (spared? s @(Kolver.peer &k)))))
+            (set! i (+ i 1)))
+          (of! s pick i)
+          (when (< i (Kolvers.length l))
+            (let [k (Kolvers.at l i) head (raised (Kolver.pos &k) 1.0)] (ask-way! s SIGHT (Mind.pos m) &head &head))))))
+  (sig heard! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn heard! [s m n]
+    (cond (= (of s why) FOLLOW) (do (its! m to (of s spot)) (aimed! s m n))
+          (and (= (of s why) SIGHT) (not (of s clear))) (do (of! s pick (+ (of s pick) 1)) (look! s m n))
+          (let [k (Kolvers.at (of s near) (of s pick)) warn @(Numbers.warn_seconds n)]
+            (if (= (of s why) SIGHT)
+              (ask-ground! s LANDING (Kolver.pos &k) 2.0 6.0)
+              (do (its! m target @(Kolver.peer &k)) (its! m to (of s spot)) (its! m locked false)
+                  (go! m LURKS warn)
+                  (act! s m Act.loer)
+                  (say! s m Word.howl (Mind.to m) warn (cast Float64 (its m target))))))))
+
+  (sig aimed! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn aimed! [s m n]
+    (do (face! s m (Mind.to m))
+        (when (<= (its m left) @(Numbers.lock_seconds n))
+          (do (its! m locked true)
+              (say! s m Word.aim (Mind.to m) (+ @(Numbers.lock_seconds n) @(Numbers.air_seconds n)) 0.0)))
+        (when (over? m) (leave! s m n))))
+  (sig leave! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn leave! [s m n]
+    (do (its! m from (stands-at m))
+        (act! s m Act.sprong)
+        (go! m LEAPS @(Numbers.air_seconds n))
+        (say! s m Word.leap (Mind.to m) @(Numbers.air_seconds n) 0.0)))
+  (sig land! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn land! [s m n]
+    (let [away (heading &(flat &(minus (Mind.to m) (Mind.from m)))) hit 0.0]
+      (do (near! s (Mind.to m) @(Numbers.hit_radius n) 1.6)
+          (for [i 0 (Kolvers.length (of s near))]
+            (let [k (Kolvers.at (of s near) i)]
+              (when (throw! s m @(Kolver.peer &k) &(thrown &away @(Numbers.throw_away n) @(Numbers.throw_up n)) @(Numbers.daze_seconds n))
+                (set! hit (+ hit 1.0)))))
+          (act! s m Act.loer)
+          (go! m RESTS @(Numbers.rest_seconds n))
+          (say! s m Word.land (Mind.to m) hit 0.0))))
+
+  ; A ball that hurts it enough while it crouches breaks it off.
+  (sig hit! (Fn [(Ref Scene) (Ref Mind) Float64 (Ref Numbers)] Unit))
+  (defn hit! [s m amount n]
+    (when (and (= (its m doing) LURKS) (>= amount (* (its m max-hp) @(Numbers.foil_share n))))
+      (do (act! s m 0) (look-ahead! s m)
+          (its! m doing RETURNS)
+          (say! s m Word.foiled &(origin) 0.0 0.0))))
+  (sig gone! (Fn [(Ref Scene) (Ref Mind) (Ref Vec) Bool (Ref Numbers)] Unit))
+  (defn gone! [s m at beaten n] ()))

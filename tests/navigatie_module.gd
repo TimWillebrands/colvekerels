@@ -27,7 +27,6 @@ extends "res://core/module.gd"
 ## Prints NAVIGATIE PASS or NAVIGATIE FAIL and exits 0 or 1.
 
 const Kolver = preload("res://modules/kolvers/kolver.gd")
-const Layers = preload("res://core/layers.gd")
 const Ladder = preload("res://modules/bouwsels/ladder.gd")
 
 const BASE := Vector3(0.0, 450.0, 0.0)
@@ -152,10 +151,7 @@ func _ladders() -> void:
 	if bottom < 0:
 		return
 	var eye := BASE + lower_at + Vector3(0.2, 1.6, 4.0)
-	var look := PhysicsRayQueryParameters3D.create(eye, BASE + lower_at + Vector3(0, 0.6, 0.3), Layers.WORLD)
-	look.collide_with_areas = true
-	var seen: Dictionary = get_world_3d().direct_space_state.intersect_ray(look)
-	var seen_id: Variant = (seen["collider"] as Object).get_meta(&"structure_id", -1) if not seen.is_empty() else null
+	var seen_id: int = _structures.looked_at(eye, BASE + lower_at + Vector3(0, 0.6, 0.3))
 	_expect("a look at a ladder finds it, to remove it", seen_id == bottom, seen_id)
 
 	# Wade out of the bog into the ladder and climb to the deck.

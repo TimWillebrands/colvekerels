@@ -1,7 +1,7 @@
 extends "res://modules/bouwsels/bouwstuk.gd"
-## A launcher: a deck with a sprung board. The kolver that comes into the `Veer`
-## area is thrown up; the bouwsels module does the throwing and calls kick()
-## on every peer so the board visibly gives. Change the numbers in
+## A launcher: a deck with a sprung board. The kolver that comes with its feet
+## into the `Veer` box is thrown up; the bouwsels module does the throwing and
+## calls kick() on every peer so the board visibly gives. Change the numbers in
 ## springplank.tscn.
 
 @export_group("Launch")
@@ -19,6 +19,16 @@ extends "res://modules/bouwsels/bouwstuk.gd"
 @export_range(0.05, 1.5, 0.01) var kick_seconds := 0.35
 
 var _kick: Tween
+
+
+## Are these feet in `Veer`? Not the whole body: that touches the board before it
+## has stepped on it, and thrown up there it would run into the edge.
+func throws(feet: Vector3) -> bool:
+	var part := get_node_or_null(^"Veer/Vorm") as CollisionShape3D
+	if part == null or not part.shape is BoxShape3D:
+		return false
+	var size := (part.shape as BoxShape3D).size
+	return AABB(size * -0.5, size).has_point(part.global_transform.affine_inverse() * feet)
 
 
 ## The board gives and springs back. Looks only.

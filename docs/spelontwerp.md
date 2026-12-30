@@ -155,13 +155,13 @@ The header of each module is the full contract. This is what is new.
 | `Slaper` | `slaper` | `lane`, `distance`, `kind`, `rows`, `spots()`: spirits asleep on a road, like skittles |
 | `Agendaplek` | `agendaplek` | `id`, `covers(point)`: a place the agenda speaks of |
 | `Kaarttafel` | `kaarttafel` | `covers(point)`: the map screen opens there |
-| `Kiempunt` | `kiempunt` | a checkpoint of the tower race: `order`, `covers(point)` |
+| `Kiempunt` | `kiempunt` | a checkpoint of the tower race: `order`, `route`, `radius`, `height` |
 
 ### Services
 
 | Service | Module | New |
 | --- | --- | --- |
-| `waves` | golven or bestorming | `lives()`, `lives_max()`, `lives_words()` -> {one, many, icon}, `kind()` -> `&"verdediging"` or `&"bestorming"`, `targets()` -> [{label, hp, hp_max, pos, down, heart, open, asleep}] |
+| `waves` | golven or bestorming | `lives()`, `lives_max()`, `lives_words()` -> {one, many, icon}, `kind()` -> `&"verdediging"` or `&"bestorming"`, `targets()` -> [{label, id, hp, hp_max, pos, down, heart, open, asleep}] |
 | `towers` | torens | `feed(id, stof, shots, by, metres)` (host) -> taken, `hungry()`, `sleep(id, seconds)` (host), `info()` adds `stof`, `load`, `load_max`, `asleep` |
 | `supply` | aanvoer | `stoffen()` -> [{id, label, colour, icon}], `veins()`, `stof_of(ball)` |
 | `balls` | ballen | `ball_kind(id)` |

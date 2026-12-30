@@ -48,7 +48,7 @@ function failure(e) {
 
 function paintSlider(el) {
   const pct=el.value+"%"
-  el.parentNode.style.setProperty("--pct",pct)
+  el.parentNode.style.setProperty("--pct",100*el.value/(el.max||100)+"%")
   const out=el.closest("label")?.querySelector("output")
   if (out) out.value=pct
 }
@@ -114,6 +114,7 @@ async function changeTrack() {
   track=room.tracks[id]
   scoreData=data
   player=next
+  player?.feel($("feel").valueAsNumber/100)
   muted.clear()
   $("voice").replaceChildren(...data.voices.map(id=>new Option(room.instruments[id].label,id)))
   selectVoice()
@@ -219,6 +220,11 @@ function manual() {
   setText("replay","Kies een wedstrijd om de drie schuiven automatisch te laten bewegen.")
 }
 $("manual").onclick=manual
+paintSlider($("feel"))
+$("feel").oninput=()=>{
+  paintSlider($("feel"))
+  player?.feel($("feel").valueAsNumber/100)
+}
 for(const el of sliders) {
   paintSlider(el)
   el.oninput=()=>{

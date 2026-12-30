@@ -1,0 +1,78 @@
+; A vault with a pole (modules/kunsten/): where the pole is planted, which way that
+; goes and how high, and what it still does for a kolver whom a wall stops.
+(include "../natuur/natuur.slarp")
+
+(defmodule Polsstok
+  (use Basis Natuur)
+  (private WAIST ROOM better way-of foot-of)
+
+  ; The numbers of a pole, from kunsten.gd.
+  (defrow Pole vault_height vault_forward speed_to_height vault_highest vault_in_bog plant_ahead plant_below aim_below push_seconds)
+  ; Who vaults: its feet, its velocity, where its player pushes and looks, its bonus
+  ; for the pole, whether it stands in the bog, and how fast it falls.
+  (defrow Vaulter x y z vx vy vz wish_x wish_z yaw bonus bog gravity)
+  ; Where the pole stands, which way the vault goes, level, how much velocity it gives,
+  ; and how fast it goes that way then.
+  (defrow Vault foot_x foot_y foot_z way_x way_z push_x push_y push_z speed)
+
+  (sig pole-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn pole-names [w] (Pole.names))
+  (sig vaulter-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn vaulter-names [w] (Vaulter.names))
+  (sig vault-names (Fn [(Ref (World a))] (Ptr Byte)))
+  (defn vault-names [w] (Vault.names))
+
+  ; How much better than most somebody with this bonus is, however bad it is.
+  (defn better [bonus] (max (+ 1.0 bonus) 0.25))
+
+  (def WAIST 1.0)
+  (def ROOM 0.15)                     ; between a wall and the pole before it
+
+  ; On with a run, else where the player pushes, else where they look.
+  (sig way-of (Fn [(Ref Pole) (Ref Vaulter)] Vec))
+  (defn way-of [pole who]
+    (let [run (vec @(Vaulter.vx who) 0.0 @(Vaulter.vz who)) wish (vec @(Vaulter.wish_x who) 0.0 @(Vaulter.wish_z who))]
+      (cond (>= (magnitude &run) @(Pole.aim_below pole)) (heading &run)
+            (> (magnitude &wish) 0.1) (heading &wish)
+            (looking @(Vaulter.yaw who)))))
+
+  ; Where the pole finds ground: ahead, or before a wall that is nearer than that. At
+  ; the edge of a roof there is nothing ahead, and then right below.
+  (sig foot-of (Fn [(Ref (World a)) (Ref Pole) (Ref Vec) (Ref Vec)] Struck))
+  (defn foot-of [w pole feet way]
+    (let [waist (raised feet WAIST) ahead @(Pole.plant_ahead pole) wall (Natuur.look w &waist &(plus &waist &(times way ahead)) WORLD)
+          down (fn [far] (let [top (plus &waist &(times way far))] (Natuur.look w &top &(raised &top (- 0.0 (+ WAIST @(Pole.plant_below pole)))) WORLD)))
+          found (down (if @(Struck.hit &wall) (max (- (magnitude &(minus (Struck.at &wall) &waist)) ROOM) 0.0) ahead))]
+      (if @(Struck.hit &found) found (down 0.0))))
+
+  ; The vault from here, or nothing when the pole finds no ground. A share of the
+  ; energy of a run is added as height, and the run itself is kept.
+  (sig vault (Fn [(Ref (World a)) (Ptr Float64) Int (Ptr Float64) Int] (Ptr Numbers.List)))
+  (defn vault [w pole pole-count who who-count]
+    (let [out @(World.out w)]
+      (do (Numbers.clear! out)
+          (when (and (= pole-count (Pole.field-count)) (= who-count (Vaulter.field-count)))
+            (let [pole (Pole.read pole) who (Vaulter.read who) way (way-of &pole &who)
+                  foot (foot-of w &pole &(vec @(Vaulter.x &who) @(Vaulter.y &who) @(Vaulter.z &who)) &way)
+                  v (vec @(Vaulter.vx &who) @(Vaulter.vy &who) @(Vaulter.vz &who)) run (vec @(Vec.x &v) (max @(Vec.y &v) 0.0) @(Vec.z &v))
+                  gravity (max @(Vaulter.gravity &who) 1.0) better (better @(Vaulter.bonus &who))
+                  own (* (* @(Pole.vault_height &pole) better) (if (/= @(Vaulter.bog &who) 0.0) @(Pole.vault_in_bog &pole) 1.0))
+                  high (min (+ own (* (/ (dot &run &run) (* 2.0 gravity)) @(Pole.speed_to_height &pole))) @(Pole.vault_highest &pole))
+                  speed (max (magnitude &(flat &v)) (* @(Pole.vault_forward &pole) (sqrt better)))
+                  push (minus &(raised &(times &way speed) (sqrt (* (* 2.0 gravity) high))) &v)]
+              (when @(Struck.hit &foot)
+                (Vault.tell! out &(Vault.init @(Vec.x (Struck.at &foot)) @(Vec.y (Struck.at &foot)) @(Vec.z (Struck.at &foot)) @(Vec.x &way) @(Vec.z &way)
+                                              @(Vec.x &push) @(Vec.y &push) @(Vec.z &push) speed)))))
+          out)))
+
+  ; A wall can take the run of a kolver on the way up. Then the pole gives it back over
+  ; the edge: how much velocity that is, `since` seconds after a vault this way that
+  ; went so fast; or -1 when the pole is done. Who pushes the other way it lets go.
+  (sig vault-on (Fn [(Ref (World a)) (Ptr Float64) Int Float64 Float64 Float64 Float64 Float64 Float64 Float64
+                     Float64 Float64 Float64 Float64 Bool] Float64))
+  (defn vault-on [w pole pole-count way-x way-y way-z speed vx vy vz wx wy wz since standing]
+    (if (/= pole-count (Pole.field-count)) -1.0
+      (let [pole (Pole.read pole) way (vec way-x way-y way-z) v (vec vx vy vz)]
+        (cond (any (> since @(Pole.push_seconds &pole)) (< (dot &(vec wx wy wz) &way) -0.1) (and standing (> since 0.1))) -1.0
+              (and (< (magnitude &(flat &v)) (* speed 0.5)) (> since 0.05)) (- speed (dot &v &way))
+              0.0)))))

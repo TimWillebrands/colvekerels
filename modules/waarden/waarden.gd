@@ -28,17 +28,8 @@ var _granted: Dictionary = {}  # owner -> {source -> {key -> float}}
 func _module_setup() -> void:
 	ctx.net.on_event(&"waarden:set", _on_set)
 	ctx.net.on_event(&"waarden:all", _on_all)
+	ctx.net.on_joined(_host_on_joined)
 	ctx.provide(&"mods", self)
-
-
-func _module_start() -> void:
-	if ctx.net.is_host():
-		ctx.net.peer_joined.connect(_host_on_joined)
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
 
 
 # --- service ---------------------------------------------------------------

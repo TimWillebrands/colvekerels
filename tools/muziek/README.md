@@ -38,51 +38,50 @@ of the Colvekerels scores. Keep the two license files with the bundle.
   leaves the bar unconsumed.
 - The result gives zero-based act and index, phrase name, tempo in BPM,
   beats, active part indices, axes, controls and notes. A note carries
-  `{voice, midi, tick, duration, velocity}`. Both times are in ticks at 96 per
-  beat, relative to this bar for the onset. A duration can cross a bar line.
-  Release the previous attack when the same voice and pitch retrigger.
-  Cancel its old release. At one tick, process releases before attacks.
+  `{voice, midi, pitch, written, tick, duration, velocity}`. Times are in
+  ticks at 96 per beat, relative to this bar. `midi` and `written` are what
+  the page says: draw those, and match a release to its attack by `midi`.
+  `pitch` and `tick` are what the player makes of it: play those. Both can
+  lie between two whole numbers, and `tick` can be below zero, up to 45
+  milliseconds before the bar line. So open a bar that long before it
+  begins. A duration can cross a bar line. Release the previous attack when
+  the same voice and pitch retrigger. Cancel its old release. At one tick,
+  process releases before attacks.
 - Each bar gives the current set of controls. Release controls that dropped
   out and apply the remaining values in order. A blank instrument is a
   global effect. Convert delay in beats to seconds at the current tempo.
 - `sting(id)` queues one response per id for the next beat. Call
   `beat(i)` at every beat starting at zero, after opening its bar.
   It returns extra notes relative to the same bar. Unknown ids return false.
+- `feel(amount)` sets how human the players are from the next bar: 0 plays every
+  note as written, 1 as the score means it, 2 twice as loose.
 - `mute(partIndex, true)` silences that part on subsequent bars.
   `finish(won)` requests an ending. A null bar means playback has ended.
   `stop()` interrupts the player. The host must cancel scheduled audio on
   stop or restart.
-- Identical inputs replay deterministically. Probability, timing jitter and
-  velocity variation use the same Slarp draws in Godot and JavaScript.
+- Identical inputs replay deterministically. Probability and what the players do
+  to time, loudness and pitch come from the same Slarp in Godot and JavaScript.
   This JavaScript player handles one performance. Timing audio samples and distributing a
   multiplayer score remain host responsibilities.
 
 ## Rebuild in Colvekerels
 
-Godot loads the native GDExtension in `addons/slarp-music/`. The repository
-includes libraries for macOS (Apple Silicon and Intel), Linux and Windows
-(x86-64). Run `godot --headless --import` after cloning. Playing the game
-requires no compiler, Node or browser runtime.
-
-Both players use [slarp/](slarp/), adapted from the Slarp adaptive-music
-module. Rebuild the desktop libraries after changing the Slarp source, which
-includes the [bridge to Godot](slarp/bridge.slarp). That needs nothing but
-Slarp, on any computer that it runs on, and makes the libraries for all three
-systems. Run these commands from the repository root.
+Godot and the browser use the same source, [slarp/muziek/](../../slarp/muziek),
+adapted from the Slarp adaptive-music module. Godot loads it from
+`addons/slarp/`; see [The Slarp core](../../docs/maken.md#the-slarp-core). After a
+change, run from the repository root:
 
 ```sh
-export SLARP=../worktrees/slarp-x64/slarp  # or the path to your compiler
-tools/muziek/native/build.sh
+tools/bouw_slarp.sh
 godot --headless --import
 tools/muziek/build.sh
 ```
 
-The numbers and layouts in the bridge are those of the header that
-`godot --dump-gdextension-interface` writes. The bridge owns a Slarp session
-per RefCounted player. Godot submits a bar's candidate notes together. A
-rejected row discards the batch before the conductor queues any of its notes.
+Each player owns a Slarp session. Godot submits a bar's candidate notes
+together. A rejected row discards the batch before the conductor queues any
+of its notes.
 
-The last command needs Node and a Wasm-capable Slarp compiler. It writes
+The last command needs Node. It writes
 the browser module to `build/muziek/music.wasm`, exports all five scores
 and compares both players. See [web/README.md](web/README.md) to build the room.
 
@@ -99,8 +98,8 @@ stingers. Godot evaluates those live.
 `modules/muziek/speelplan.gd` converts a Stuk into the tables used by both
 hosts. A rejected table leaves the orchestra stopped. The game keeps the
 live player in `dirigent.gd`. A guest supplies the host's bar, round,
-tempo and axes to `music_follow` and then restores the active parts with
-`music_follow_layer`. The host bar number seeds the random draws. Guest
+tempo and axes to `follow` and then restores the active parts with
+`follow_layer`. (In the browser every name starts with `music_`.) The host bar number seeds the random draws. Guest
 clock correction changes only the playback speed. An interrupted or
 failed performance drops its instance. Restarting creates a new one.
 

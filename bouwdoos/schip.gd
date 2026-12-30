@@ -16,6 +16,7 @@ extends Path3D
 ##
 ## In group "schip". A module or test asks at_berth() and way_done().
 
+const Kit = preload("res://bouwdoos/kit.gd")
 const GROUP := &"schip"
 const MARK := &"bouwsel"
 
@@ -132,7 +133,7 @@ func _sail(delta: float) -> void:
 	_way = move_toward(_way, goal, pace)
 	var ashore := at_berth()
 	if _shape != null and _shape.disabled == ashore:
-		_shape.disabled = not ashore
+		Kit.switch(_shape, ashore)
 
 
 func _goal(waves: Object) -> float:

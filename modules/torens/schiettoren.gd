@@ -2,7 +2,8 @@ extends "res://modules/torens/toren.gd"
 ## A tower that turns its head to the spirit furthest along the road in reach
 ## and shoots at it: the pijltoren (fast darts) and the ijspegeltoren (a slow,
 ## heavy, chilling icicle), the donderbus (short and wide), the blijde (far and
-## heavy, and helpless up close) and the weerlicht (lightning that jumps).
+## heavy, and helpless up close) and the weerlicht (lightning that jumps). How it
+## chooses, aims and shoots is in slarp/torens/torens.slarp.
 ##
 ## Nodes, besides Vorm and Basis:
 ##   Kop          the head, at its pivot; turns around Y, its front is +Z
@@ -70,126 +71,36 @@ extends "res://modules/torens/toren.gd"
 ## Seconds before a new dart or icicle shows in the head.
 @export_range(0.0, 10.0, 0.05) var reload_show_seconds := 0.3
 
-var _cooldown := 0.0
-var _target := -1
-var _forced_target := -1
-var _forced_left := 0.0
-var _pending: Array[Dictionary] = []  # {left, target, pos}
-var _charge_left := 0.0
 var _reload_left := 0.0
 
 @onready var _head: Node3D = get_node_or_null(^"Kop")
-@onready var _muzzle: Node3D = get_node_or_null(^"Kop/Loop")
 @onready var _loaded: Node3D = get_node_or_null(^"Kop/Lading")
-var _loaded_rest := Vector3.ZERO
-var _head_rest := Vector3.ZERO
+@onready var _loaded_rest: Vector3 = _loaded.position if _loaded != null else Vector3.ZERO
+@onready var _head_rest: Vector3 = _head.position if _head != null else Vector3.ZERO
 
 
-func _on_finished() -> void:
-	_cooldown = 0.3
-	if _head != null:
-		_head_rest = _head.position
-	if _loaded != null:
-		_loaded_rest = _loaded.position
+func craft() -> Craft:
+	return Craft.SHOOTS
 
 
-func _work(delta: float) -> void:
-	_animate(delta)
-	_advance_pending(delta)
-	var service := mobs()
-	if service == null:
-		return
-	var center := ground_point()
-	var radius := reach()
-
-	if _forced_left > 0.0:
-		_forced_left -= delta
-		_target = _forced_target
-	elif min_range > 0.0 and service.has_method("in_range"):
-		_target = _first_beyond(service, center, radius)
-	elif service.has_method("first_in_range"):
-		_target = int(service.first_in_range(center, radius))
-	else:
-		_target = -1
-
-	var off := PI
-	if _target >= 0 and _head != null:
-		var seen: Variant = service.position_of(_target)
-		if seen is Vector3:
-			off = turn_toward(_head, seen, turn_speed, delta)
-	elif _target >= 0:
-		off = 0.0
-
-	if not is_host():
-		return
-	# The cooldown may run a tick below zero, and the next one is added on
-	# top, so the average rate is exact without bursts after a quiet spell.
-	_cooldown = maxf(_cooldown - delta * stat("tempo", 1.0), -delta)
-	if _cooldown > 0.0 or _target < 0 or not _pending.is_empty():
-		return
-	if off > deg_to_rad(aim_tolerance_deg):
-		return
-	_cooldown += 1.0 / maxf(rate, 0.01)
-	torens.host_act(self, _target, charge_seconds)
-
-
-## The spirit furthest along its road that is not too near, or -1.
-func _first_beyond(service: Object, center: Vector3, radius: float) -> int:
-	var best := -1
-	var best_way := -1.0
-	for id: int in service.in_range(center, radius):
-		var at: Variant = service.position_of(id)
-		if not (at is Vector3) or Vector2((at as Vector3).x - center.x, (at as Vector3).z - center.z).length() < min_range:
-			continue
-		var way := float(service.progress_of(id))
-		if way > best_way:
-			best_way = way
-			best = id
-	return best
-
-
-func play_act(target: int, target_pos: Vector3, delay: float) -> void:
-	_forced_target = target
-	_forced_left = delay + 0.2
-	_pending.append({"left": delay, "target": target, "pos": target_pos})
-	_charge_left = delay
-
-
-func _advance_pending(delta: float) -> void:
-	var index := 0
-	while index < _pending.size():
-		var item := _pending[index]
-		item["left"] = float(item["left"]) - delta
-		if float(item["left"]) <= 0.0:
-			_pending.remove_at(index)
-			_release(int(item["target"]), item["pos"])
-		else:
-			index += 1
-
-
-func _release(target: int, fallback: Vector3) -> void:
-	var from := _muzzle.global_position if _muzzle != null else global_position + Vector3.UP * height
-	torens.launch_shot(self, target, from, fallback)
+## A shot leaves: the head kicks back and is empty for a while.
+func play_effect(_reach: float) -> void:
 	if headless():
 		return
 	_reload_left = reload_show_seconds
 	if _loaded != null:
 		_loaded.visible = false
 	if _head != null and recoil > 0.0:
-		var back := _head.basis.z * -recoil
-		_head.position = _head_rest + back
+		_head.position = _head_rest + _head.basis.z * -recoil
 
 
-## Charge pull-back, recoil settling and the next shot growing back in the head.
-## Without a Lading node the whole head leans back while it charges.
-func _animate(delta: float) -> void:
-	if headless():
-		return
-	var pulled := 0.0
-	if _charge_left > 0.0 and charge_seconds > 0.0:
-		_charge_left -= delta
-		pulled = 1.0 - clampf(_charge_left / charge_seconds, 0.0, 1.0)
+## The head where the core aims it, the charge pull-back, recoil settling and the
+## next shot growing back in the head. Without a Lading node the whole head
+## leans back while it charges.
+func _work(heading: float, wound: float, delta: float) -> void:
+	var pulled := maxf(wound, 0.0)
 	if _head != null:
+		_head.rotation.y = heading
 		var rest := _head_rest
 		if _loaded == null:
 			rest += _head.basis.z * -0.25 * pulled
@@ -207,29 +118,3 @@ func _animate(delta: float) -> void:
 		_loaded.scale = Vector3.ONE * (1.0 + 0.15 * pulled)
 	else:
 		_loaded.position = _loaded.position.lerp(_loaded_rest, 1.0 - exp(-12.0 * delta))
-
-
-## Host, at launch: what the shot will do when it lands. The module applies
-## it, even when this tower is sold while the shot is in the air.
-func shot_numbers() -> Dictionary:
-	var factor := 1.0
-	if chill_factor < 1.0:
-		var depth := (1.0 - chill_factor) * maxf(1.0 + torens.kind_bonus(self, "kracht"), 0.0)
-		factor = clampf(1.0 - depth, 0.05, 1.0)
-	# The old oath (toren.eed): every tower a bit of everything.
-	var oath: float = torens.team_bonus(&"toren.eed")
-	if oath > 0.0:
-		factor = minf(factor, clampf(1.0 - oath, 0.05, 1.0))
-	return {
-		"damage": stat("schade", damage),
-		"chill": factor,
-		"chill_seconds": maxf(chill_seconds, 1.0) if oath > 0.0 else chill_seconds,
-		"splash": maxf(splash_radius, 1.3) if oath > 0.0 else splash_radius,
-		"splash_share": splash_share,
-	}
-
-
-## Every peer: how far the hit jumps on, for the module.
-func jump_numbers() -> Dictionary:
-	var more := roundi(torens.kind_bonus(self, "kracht")) if jumps > 0 else 0
-	return {"jumps": jumps + more, "range": jump_range, "share": jump_share, "color": jump_color}

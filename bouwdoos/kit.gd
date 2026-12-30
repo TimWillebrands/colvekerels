@@ -61,3 +61,13 @@ static func solid(piece: CollisionObject3D, center: Vector3, size: Vector3, enab
 	collider.disabled = not enabled
 	collider.set_meta(MARK, true)
 	piece.add_child(collider, false, Node.INTERNAL_MODE_BACK)
+
+
+## Makes a shape of a body in the tree solid, or not. It goes out and comes back,
+## for that is what core/natuur.gd looks at.
+static func switch(collider: CollisionShape3D, on: bool) -> void:
+	collider.disabled = not on
+	var body := collider.get_parent()
+	if body != null:
+		body.remove_child(collider)
+		body.add_child(collider, false, Node.INTERNAL_MODE_BACK)

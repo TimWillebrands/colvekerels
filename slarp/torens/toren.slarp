@@ -1,0 +1,149 @@
+; One tower: its numbers, the bonuses on them, how it builds, eats and turns its
+; head. The rules that need no other tower and no spirit; the rest is in
+; torens.slarp, and where one may stand in bouwplaats.slarp.
+(include "../basis.slarp")
+
+(defmodule Toren
+  (use Basis)
+
+  ; Exports of modules/torens/torens.gd with the same names.
+  (defrow Rules
+    reach reach_slack road_margin tower_gap max_slope_deg max_step max_ground_height sell_refund sell_reach
+    glow_haste room_for food_at_start)
+  ; Exports of modules/torens/toren.gd: what every tower has.
+  (defrow Body footprint_radius height attack_range shots_per_ball balls_max balls_at_start catch_margin catch_above)
+  ; What it does, by the script on its scene, with the exports of that script.
+  (def NOTHING 0) (def SHOOTS 1) (def GUSTS 2) (def BURNS 3)
+  (defrow Shoot                       ; schiettoren.gd
+    damage rate charge_seconds turn_speed aim_tolerance_deg min_range jumps jump_range jump_share
+    chill_factor chill_seconds splash_radius splash_share projectile_speed arc_height)
+  (defrow Gust interval push_metres damage windup_seconds gust_slow_factor gust_slow_seconds)    ; windmolen.gd
+  (defrow Burn interval burn_dps burn_seconds)                                                   ; vuurbaak.gd
+  (deftype Craft Idle (Shooter [Shoot]) (Mill [Gust]) (Beacon [Burn]))
+
+  ; Bonuses: keys of service "mods", the first _ for the dot. Of the whole team,
+  ; of one player, and of one kind, whose keys begin with toren.<kind>.
+  (defrow Team toren_schade toren_bereik toren_tempo toren_lading toren_rantsoen toren_honger toren_eed)
+  (defrow Player
+    bouw_toren_schade bouw_toren_bereik bouw_toren_tempo bouw_korting bouw_tempo
+    toren_meesterstuk toren_nood toren_vang voer_gloei)
+  (defrow Kind schade bereik tempo kracht)
+
+  ; A new tower. `left` of `total` seconds of building are to come. A `load`
+  ; below 0 is a tower that was never fed. `head` and `muzzle` are 1 when it has
+  ; them: the head's pivot in the tower, and where shots leave in the head.
+  (defrow Birth
+    id kind by x y z yaw stof total left ready kills damage load sleep
+    head pivot_x pivot_y pivot_z muzzle muzzle_x muzzle_y muzzle_z)
+
+  (deftype Tower [
+    id Int kind Int by Int
+    pos Vec yaw Float64
+    body Body craft Craft
+    stof Int                          ; what it eats; 0 is nothing
+    newest Bool                       ; the last one that its builder built
+    head Bool pivot Vec muzzles Bool muzzle Vec
+    built Bool total Float64 left Float64
+    kills Int damage Float64
+    food Float64 asleep Float64 glow Float64
+    cooldown Float64
+    heading Float64                   ; of the head, from the tower's own front
+    ; for a moment after the host said it shoots, it looks at that one
+    marked Int marked-left Float64
+    winding Float64])                 ; until its gust; 0 when none is coming
+
+  ; Fields of a tower: (its t food), (its! t food 3.0).
+  (defmacro its [t f] `@(%(Symbol.concat 'Tower. f) %t))
+  (defmacro its! [t f x] `(%(Symbol.concat 'Tower.set- f '!) %t %x))
+  (defmacro body [t f] `@(%(Symbol.concat 'Body. f) (Tower.body %t)))
+
+  (sig craft-names (Fn [Int] (Ptr Byte)))
+  (defn craft-names [what]
+    (cond (= what SHOOTS) (Shoot.names) (= what GUSTS) (Gust.names) (= what BURNS) (Burn.names) "()"))
+  (sig craft-width (Fn [Int] Int))
+  (defn craft-width [what]
+    (cond (= what NOTHING) 0 (= what SHOOTS) (Shoot.field-count) (= what GUSTS) (Gust.field-count)
+          (= what BURNS) (Burn.field-count) -1))
+  (sig craft-of (Fn [Int (Ptr Float64)] Craft))
+  (defn craft-of [what row]
+    (cond (= what SHOOTS) (Craft.Shooter (Shoot.read row)) (= what GUSTS) (Craft.Mill (Gust.read row))
+          (= what BURNS) (Craft.Beacon (Burn.read row)) (Craft.Idle)))
+  (sig work-of (Fn [(Ref Tower)] Int))
+  (defn work-of [t]
+    (match-ref (Tower.craft t) (Craft.Idle) NOTHING (Craft.Shooter _) SHOOTS (Craft.Mill _) GUSTS (Craft.Beacon _) BURNS))
+  ; Seconds before a new tower acts for the first time.
+  (sig first-wait (Fn [Int] Float64))
+  (defn first-wait [what] (cond (= what SHOOTS) 0.3 (= what NOTHING) 0.0 0.5))
+
+  (sig born (Fn [(Ref Birth) (Ref Body) Int (Ptr Float64) Float64] Tower))
+  (defn born [b size what row food-at-start]
+    (let [total (max @(Birth.total b) 0.01)
+          food (if (< @(Birth.load b) 0.0)
+                 (* (* @(Body.shots_per_ball size) @(Body.balls_at_start size)) food-at-start)
+                 @(Birth.load b))]
+      (Tower.init
+        (cast Int @(Birth.id b)) (cast Int @(Birth.kind b)) (cast Int @(Birth.by b))
+        (vec @(Birth.x b) @(Birth.y b) @(Birth.z b)) @(Birth.yaw b)
+        @size (craft-of what row) (cast Int @(Birth.stof b)) true
+        (/= @(Birth.head b) 0.0) (vec @(Birth.pivot_x b) @(Birth.pivot_y b) @(Birth.pivot_z b))
+        (/= @(Birth.muzzle b) 0.0) (vec @(Birth.muzzle_x b) @(Birth.muzzle_y b) @(Birth.muzzle_z b))
+        (/= @(Birth.ready b) 0.0) total (clamp @(Birth.left b) 0.0 total)
+        (cast Int @(Birth.kills b)) @(Birth.damage b)
+        food @(Birth.sleep b) 0.0
+        (first-wait what) 0.0 -1 0.0 0.0)))
+
+  ; --- bonuses ---------------------------------------------------------------
+
+  ; A number with a bonus on it. However bad the bonus, a tenth of it is left.
+  (sig more (Fn [Float64 Float64] Float64))
+  (defn more [base bonus] (* base (max (+ 1.0 bonus) 0.1)))
+
+  ; --- building, eating, sleeping --------------------------------------------
+
+  ; 0 when the scaffold goes up, 1 when it works.
+  (sig progress (Fn [(Ref Tower)] Float64))
+  (defn progress [t] (if (its t built) 1.0 (clamp (- 1.0 (/ (its t left) (its t total))) 0.0 0.99)))
+  ; `supply`: can anybody bring food here? Without that nobody hungers.
+  (sig eats? (Fn [(Ref Tower) Bool] Bool))
+  (defn eats? [t supply] (and supply (> (its t stof) 0)))
+  (sig empty? (Fn [(Ref Tower) Bool] Bool))
+  (defn empty? [t supply] (and (eats? t supply) (< (its t food) 1.0)))
+  ; The share of its speed at which it works on when empty.
+  (sig need (Fn [(Ref Player)] Float64))
+  (defn need [p] (clamp @(Player.toren_nood p) 0.0 1.0))
+  (sig awake? (Fn [(Ref Tower) Bool (Ref Player)] Bool))
+  (defn awake? [t supply p] (and (<= (its t asleep) 0.0) (or (not (empty? t supply)) (> (need p) 0.0))))
+  ; How fast it works for what it ate: 1, more while it glows, less when empty.
+  (sig pace (Fn [(Ref Tower) Bool (Ref Player) Float64] Float64))
+  (defn pace [t supply p glow-haste]
+    (* (if (empty? t supply) (need p) 1.0) (if (> (its t glow) 0.0) (+ 1.0 glow-haste) 1.0)))
+  ; The most it can hold, in shots.
+  (sig room (Fn [(Ref Tower) (Ref Team)] Float64))
+  (defn room [t team] (more (* (body t shots_per_ball) (body t balls_max)) @(Team.toren_lading team)))
+  ; Metres from its middle in which it catches a ball.
+  (sig mouth (Fn [(Ref Tower) (Ref Player)] Float64))
+  (defn mouth [t p] (+ (body t footprint_radius) (* (body t catch_margin) (+ 1.0 @(Player.toren_vang p)))))
+
+  ; --- its head --------------------------------------------------------------
+
+  ; An angle between -PI and PI.
+  (sig wrapped (Fn [Float64] Float64))
+  (defn wrapped [angle] (- angle (* TAU (floor (/ (+ angle (/ TAU 2.0)) TAU)))))
+  ; Turns the head toward a point. Gives how far off it still is, in radians.
+  (sig aim! (Fn [(Ref Tower) (Ref Vec) Float64] Float64))
+  (defn aim! [t at step]
+    (let [way (minus at (Tower.pos t)) near (yawed &way (- 0.0 (its t yaw))) local (minus &near (Tower.pivot t))
+          x @(Vec.x &local) z @(Vec.z &local)]
+      (if (< (+ (* x x) (* z z)) 0.0001)
+        0.0
+        (let [off (wrapped (- (atan2 x z) (its t heading))) turn (clamp off (- 0.0 step) step)]
+          (do (its! t heading (wrapped (+ (its t heading) turn))) (abs (- off turn)))))))
+  ; Where its shots leave.
+  (sig mouth-of-fire (Fn [(Ref Tower)] Vec))
+  (defn mouth-of-fire [t]
+    (if (its t muzzles)
+      (let [in-head (yawed (Tower.muzzle t) (its t heading)) in-tower (plus &in-head (Tower.pivot t))]
+        (plus (Tower.pos t) &(yawed &in-tower (its t yaw))))
+      (top-of t)))
+  (sig top-of (Fn [(Ref Tower)] Vec))
+  (defn top-of [t] (raised (Tower.pos t) (body t height))))

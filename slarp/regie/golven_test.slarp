@@ -1,0 +1,158 @@
+; tools/bouw_slarp.sh runs these before every build. The last ones play a whole
+; match, waves and spirits together, as the modules of the game join them.
+(include "../basis.slarp")
+(include "golven.slarp")
+(include "toets.slarp")
+(include "../geesten/oefenveld.slarp")
+
+(use Basis Toets)
+
+; Waves of 3 and of 2 + 1 spirits. An ebb of 10 seconds, 25 + 5 a wave, 2 for a second.
+(sig set-up (Fn [(Ref (Regie.Match Golven.Defence))] Bool))
+(defn set-up [m]
+  (let [rules [1.0 2.0 0.5 0.2 3.0] pace [10.0 25.0 5.0]
+        one [0.0 3.0 1.0 0.0 0.0] two [0.0 2.0 1.0 0.0 0.0  1.0 1.0 1.0 0.5 0.0]]
+    (all (Regie.set-rules! m (Array.unsafe-raw &rules) 5) (Golven.set-pace! m (Array.unsafe-raw &pace) 3)
+         (Regie.add-wave! m 1.0 (Array.unsafe-raw &one) 5) (Regie.add-wave! m 1.5 (Array.unsafe-raw &two) 10)
+         (Regie.set-lives! m 5))))
+(defmacro in-match [m body] `(in-state %m Golven.create Golven.destroy %body))
+
+; Lets a wave come and beats every spirit at once. Gives how many came.
+(sig beat-wave (Fn [(Ref (Regie.Match Golven.Defence))] Int))
+(defn beat-wave [m]
+  (let [came 0]
+    (do (while (= (Regie.phase-now m) Regie.FLOOD)
+          (when (>= (told (Golven.step! m 0.1) Regie.SPAWN) 0.0)
+            (do (set! came (+ came 1)) (Golven.born! m came) (Golven.died! m came) ())))
+        came)))
+
+(defn test-a-wrong-row-is-refused []
+  (in-match m
+    (let [row [1.0 2.0 3.0]]
+      (all (not (Regie.set-rules! m (Array.unsafe-raw &row) 3)) (not (Regie.add-wave! m 1.0 (Array.unsafe-raw &row) 3))
+           (= (Numbers.length (Golven.next! m)) 0) (= (Regie.phase-now m) Regie.WAITS)))))
+
+(defn test-a-match-from-start-to-end []
+  (in-match m
+    (do (set-up m)
+        (Golven.step! m 60.0)                                                ; nothing begins by itself
+        (let [waited (= (Regie.phase-now m) Regie.WAITS) paid (told (Golven.next! m) Regie.PAY)
+              next (Numbers.at (Golven.preview m) 3) first (beat-wave m)
+              ebb (all (= (Regie.phase-now m) Regie.EBB) (= (Golven.wave-now m) 2) (near? (Regie.seconds-left m) 10.0))]
+          (do (Golven.step! m 4.0)
+              (let [events (Golven.next! m) early (told events Regie.PAY) called (told-nth events Regie.PAY 2) second (beat-wave m)
+                    won (= (Regie.phase-now m) Regie.WON) again (Numbers.length (Golven.preview m)) no-more (Numbers.length (Golven.next! m))]
+                (do (Golven.restart! m 5)
+                    ; the second wave has two kinds, the first one
+                    (all waited (near? paid -1.0) (near? next 1.0) (= first 3) ebb (near? early 12.0) (near? called 1.0) (= second 3)
+                         won (= again 2) (= no-more 0) (= (Golven.wave-now m) 1) (= (Regie.phase-now m) Regie.WAITS)))))))))
+
+(defn test-the-clock-sends-the-next-wave []
+  (in-match m
+    (do (set-up m) (Golven.next! m) (beat-wave m)
+        (Golven.step! m 9.9)
+        (let [before (Regie.phase-now m)]
+          (do (Golven.step! m 0.2) (all (= before Regie.EBB) (= (Regie.phase-now m) Regie.FLOOD)))))))
+
+; Half as many again for each player more, never for more than three; and 0.2
+; tougher. The files run side by side.
+(defn test-more-players-bring-more []
+  (in-match m
+    (do (set-up m)
+        (Regie.set-players! m 9 2.0)
+        (let [shown (Golven.preview m) six (Numbers.at shown 1)]
+          (do (Golven.next! m)
+              (let [events (Golven.step! m 0.0)]
+                (all (near? six 6.0) (= (Regie.to-come m) 5) (near? (told events Regie.SPAWN) 0.0)
+                     (near? (Numbers.at events 3) 2.8))))))))
+
+(defn test-lives-run-out []
+  (in-match m
+    (do (set-up m) (Golven.next! m)
+        (Golven.step! m 5.0)
+        (for [id 1 4] (Golven.born! m id))
+        (let [none (Numbers.length (Golven.leaked! m 4 0)) first (told (Golven.leaked! m 1 3) Regie.LIFE-LOST)
+              events (Golven.leaked! m 2 9) more (told events Regie.LIFE-LOST) gone (told-nth events Regie.LIFE-LOST 3)]
+          (all (= none 0) (near? first 2.0) (near? more 0.0) (near? gone 2.0) (= (Regie.phase-now m) Regie.LOST) (= (Regie.to-come m) 0)
+               (= (Numbers.length (Golven.leaked! m 3 1)) 0)
+               (near? (told (Golven.restart! m 7) Regie.RESET) 0.0) (= (Regie.phase-now m) Regie.WAITS)
+               (= (Regie.lives-left m) 7) (= (Numbers.length (Golven.restart! m 9)) 0))))))
+
+; Only the wave in which something was lost is not flawless.
+(defn test-a-lost-life-stains-its-wave []
+  (in-match m
+    (do (set-up m) (Golven.next! m)
+        (Golven.step! m 5.0) (Golven.born! m 1) (Golven.leaked! m 1 1)
+        (let [events (Golven.step! m 0.1) first (told-nth events Regie.CLEARED 3) paid (told events Regie.PAY)]
+          (do (Golven.next! m) (Golven.step! m 5.0)
+              (let [events (Golven.step! m 0.1)]
+                (all (near? first 0.0) (near? paid 30.0) (near? (told-nth events Regie.CLEARED 3) 1.0)
+                     (near? (told events Regie.PAY) 35.0))))))))
+
+; Two of three are gone without a word. The wave waits for the last.
+(defn test-a-wave-forgets-who-is-not-there []
+  (in-match m
+    (do (set-up m) (Golven.next! m) (Golven.step! m 5.0)
+        (for [id 1 4] (Golven.born! m id))
+        (let [there [2.0 9.0] waits (do (Golven.keep! m (Array.unsafe-raw &there) 2) (Golven.step! m 0.1) (Regie.phase-now m))]
+          (do (Golven.died! m 2) (Golven.step! m 0.1)
+              (all (= waits Regie.FLOOD) (= (Regie.phase-now m) Regie.EBB)))))))
+
+(defn test-a-client-follows []
+  (in-match host
+    (in-match client
+      (do (set-up host) (Golven.next! host) (beat-wave host)
+          (let [state (Golven.state-of host)] (Golven.receive! client (Numbers.data state) (Numbers.length state)))
+          (Regie.wait! client 3.0)
+          (all (= (Regie.phase-now client) Regie.EBB) (= (Golven.wave-now client) 2) (= (Regie.lives-left client) 5)
+               (near? (Regie.seconds-left client) 7.0))))))
+
+; --- waves and spirits together ----------------------------------------------
+
+; A match of 60 ticks a second on a straight road of 40 metres: each wave walks
+; it at 2 metres a second, and a tower halfway hits the first spirit in its reach
+; for `bite` four times a second. Gives the match as it ended.
+(deftype Played [phase Int lives Int seconds Float64 came Int])
+(sig play (Fn [Float64] Played))
+(defn play [bite]
+  (let [p (Golven.create) match (Pointer.get p 0) m &match q (Wereld.create) world (Pointer.get q 0) w &world
+        road [0.0 0.0 0.0  0.0 0.0 20.0  0.0 0.0 40.0]
+        ticks 0 came 0 dt (/ 1.0 60.0) deaths (Numbers.make 8)
+        ; what became of the spirits, for the waves
+        pass-on (fn [events]
+                  (do (Numbers.clear! deaths)
+                      (for [i 0 (/ (Numbers.length events) 12)]
+                        (let [what (cast Int (Numbers.at events (* 12 i)))]
+                          (when (or (= what Wereld.DIED) (= what Wereld.LEAKED))
+                            (do (Numbers.push! deaths (cast Float64 what)) (Numbers.push! deaths (Numbers.at events (+ 1 (* 12 i))))))))
+                      (for [i 0 (/ (Numbers.length deaths) 2)]
+                        (let [id (cast Int (Numbers.at deaths (+ 1 (* 2 i))))]
+                          (do (Wereld.remove! w id)
+                              (if (= (Numbers.at deaths (* 2 i)) (cast Float64 Wereld.LEAKED)) (Golven.leaked! m id 1) (Golven.died! m id)) ())))))]
+    (do (set-up m)
+        (Oefenveld.fill! w 2)
+        (Wereld.add-road! w 0 4.0 40.0 false (Array.unsafe-raw &road) 9)
+        (Golven.next! m)
+        (while (all (/= (Regie.phase-now m) Regie.WON) (/= (Regie.phase-now m) Regie.LOST) (< ticks 36000))
+          (do (let [events (Golven.step! m dt)]
+                (for [i 0 (/ (Numbers.length events) 4)]
+                  (when (= (Numbers.at events (* 4 i)) (cast Float64 Regie.SPAWN))
+                    (let [hp (* 100.0 (Numbers.at events (+ 3 (* 4 i)))) id (+ came 1)
+                          row [(cast Float64 id) (Numbers.at events (+ 1 (* 4 i))) 0.0 0.0 0.0 hp hp 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.5 0.9 0.0 1.8]]
+                      (do (set! came id) (Wereld.add! w (Array.unsafe-raw &row) (Array.length &row)) (Golven.born! m id))))))
+              (pass-on (Wereld.step! w dt))
+              (when (= (mod ticks 15) 0)
+                (let [target (Wereld.first-in-range w 0.0 0.0 20.0 6.0)]
+                  (when (>= target 0) (pass-on (Wereld.damage! w target bite 0 0 true false 0.0 0.0 20.0)))))
+              (set! ticks (+ ticks 1))))
+        (let [end (Played.init (Regie.phase-now m) (Regie.lives-left m) (* dt (cast Float64 ticks)) came)]
+          (do (Numbers.free deaths)
+              (Pointer.set! p 0 match) (Golven.destroy p) (Pointer.set! q 0 world) (Wereld.destroy q)
+              end)))))
+
+(defn test-a-strong-tower-wins-the-match []
+  (let [end (play 60.0)]
+    (all (= @(Played.phase &end) Regie.WON) (= @(Played.lives &end) 5) (= @(Played.came &end) 6) (< @(Played.seconds &end) 60.0))))
+; Without a tower three get through in the first wave and two in the second.
+(defn test-no-tower-loses-the-match []
+  (let [end (play 0.0)] (all (= @(Played.phase &end) Regie.LOST) (= @(Played.lives &end) 0))))

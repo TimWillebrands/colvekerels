@@ -33,8 +33,7 @@ if [ -z "${PORT:-}" ]; then
 	done
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
-# The settings for test runs: tests/thuis/godot/app_userdata/*/override.cfg.
-export XDG_DATA_HOME="$PWD/tests/thuis"
+. tests/thuis.sh
 LOGS="${LOGS:-$(mktemp -d)}"
 mkdir -p "$LOGS"
 NAMES=()

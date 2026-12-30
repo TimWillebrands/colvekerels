@@ -520,7 +520,7 @@ func _surf(key: String, seconds: float) -> void:
 	var yaw := float(kolver.brain.yaw)
 	while Clock.now() < limit:
 		await get_tree().physics_frame
-		var ramp := int(kolver.floor_type) == SUCC.FloorType.RAMP
+		var ramp := kolver.floor_type == kolver.FloorType.RAMP
 		off = 0 if ramp else off + 1
 		if on_ticks > 0 and off > Engine.physics_ticks_per_second / 4:
 			break
@@ -588,8 +588,7 @@ func _below_ridge(feet: Vector3, uphill: Vector3) -> float:
 
 ## The height of the world under `at`, NAN for nothing within 4 m.
 func _face_height(at: Vector3) -> float:
-	var hit := get_world_3d().direct_space_state.intersect_ray(
-		PhysicsRayQueryParameters3D.create(at + Vector3.UP * 4.0, at + Vector3.DOWN * 4.0, 1))
+	var hit := ctx.physics.ray(at + Vector3.UP * 4.0, at + Vector3.DOWN * 4.0)
 	return (hit["position"] as Vector3).y if not hit.is_empty() else NAN
 
 
@@ -819,8 +818,7 @@ func _snapshot() -> Dictionary:
 			s["view_yaw"] = snappedf(aim["yaw"], 0.001)
 			s["view_pitch"] = snappedf(aim["pitch"], 0.001)
 			var from: Vector3 = aim["origin"]
-			var hit := get_world_3d().direct_space_state.intersect_ray(
-				PhysicsRayQueryParameters3D.create(from, from + (aim["dir"] as Vector3) * 80.0, 1))
+			var hit := ctx.physics.ray(from, from + (aim["dir"] as Vector3) * 80.0)
 			if not hit.is_empty():
 				var at: Vector3 = hit["position"]
 				s["aim_hit"] = "%.2f,%.2f,%.2f" % [at.x, at.y, at.z]

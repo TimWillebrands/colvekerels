@@ -7,17 +7,17 @@ Its sources and license notices are under **Over dit stuk & bronnen**.
 ## Build from the repository root
 
 1. Run `tools/muziek/build.sh` to make and verify all five scores and the
-   Slarp WebAssembly module. See [the player instructions](../README.md)
-   for the compiler and worktree locations. Skip this step if
-   `build/muziek` already contains the current verified bundle.
+   Slarp WebAssembly module. See [the player instructions](../README.md).
+   Skip this step if `build/muziek` already contains the current verified bundle.
 2. Run `node tools/muziek/web/build.mjs` with Godot and FFmpeg on PATH.
    The build uses Node built-ins. Godot reads the instrument settings,
    labels and match curves from this project. FFmpeg encodes a selection
-   of the original samples as mono MP3 at 24 kHz. The files under
+   of the samples, unpacked from their banks, as mono MP3 at 24 kHz. The files under
    `build/muziek-checks/bank` cache these conversions.
 3. Open the resulting HTML and press **Speel**. Change **Druk**, **Rust**
    and **Voortgang** while listening. The conductor reads them on the
-   next bar line. Phrase and act changes follow the score's own timing.
+   next bar line. **Speelhand** goes from a machine (0) to players twice as
+   loose as the track means them. Phrase and act changes follow the score's own timing.
    Check the other tracks, pause and resume, and stop to return to
    the opening preview. On **Klavier**, use the letter keys or tap the piano.
    **Partijen** mutes individual layers. **Gebeurtenissen** triggers a

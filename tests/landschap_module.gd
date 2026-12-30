@@ -10,7 +10,6 @@ extends "res://core/module.gd"
 ##   --level=res://tests/landschap_baan.tscn --with=geesten:res://modules/geesten/geesten.tscn
 ##   --with=torens:res://modules/torens/torens.tscn --with=test:res://tests/landschap_module.gd
 
-const Layers = preload("res://core/layers.gd")
 
 class ScriptedBrain extends RefCounted:
 	var yaw := 0.0
@@ -25,6 +24,8 @@ class ScriptedBrain extends RefCounted:
 
 	func sample() -> Dictionary:
 		return {"move": move, "jump": jump, "crouch": crouch, "sprint": sprint}
+
+const Kolver = preload("res://modules/kolvers/kolver.gd")
 
 var _brain := ScriptedBrain.new()
 var _problems: PackedStringArray = []
@@ -171,10 +172,10 @@ func _check_kolver() -> void:
 	var last_z := -30.0
 	for tick in 600:
 		await _ticks(1)
-		if tick > 30 and me.floor_type != SUCC.FloorType.RAMP and me.global_position.y < _solid(me.global_position) + 0.3:
+		if tick > 30 and me.floor_type != Kolver.FloorType.RAMP and me.global_position.y < _solid(me.global_position) + 0.3:
 			break
 		last_z = me.global_position.z
-		if me.floor_type == SUCC.FloorType.RAMP:
+		if me.floor_type == Kolver.FloorType.RAMP:
 			ticks += 1
 			fastest = maxf(fastest, me.velocity.length())
 		_brain.yaw = atan2(-me.velocity.x, -me.velocity.z)
@@ -195,8 +196,7 @@ func _put(me: Object, at: Vector3) -> void:
 
 ## The height of the ground that collides.
 func _solid(at: Vector3) -> float:
-	var query := PhysicsRayQueryParameters3D.create(Vector3(at.x, 40.0, at.z), Vector3(at.x, -20.0, at.z), Layers.WORLD)
-	var hit: Dictionary = get_viewport().world_3d.direct_space_state.intersect_ray(query)
+	var hit := ctx.physics.ray(Vector3(at.x, 40.0, at.z), Vector3(at.x, -20.0, at.z))
 	return hit["position"].y if not hit.is_empty() else -INF
 
 

@@ -9,7 +9,7 @@ extends Marker3D
 ## A `Plein` offers the same row along each of its edges by itself.
 ##
 ## In group "aanleg": a module asks sockets() for the spots in the world, as
-## sockets [{kind, fits, xf, twists, base}] (see modules/bouwsels/passen.gd).
+## sockets [{kind, fits, xf, twists, base}] (see slarp/bouwsels/passen.slarp).
 ## A spot is a socket of kind "top" pointing up; a piece's "voet" fits it.
 
 const GROUP := &"aanleg"

@@ -7,6 +7,10 @@ extends Resource
 
 const MATCH_SCRIPT := "res://core/match.gd"
 const MODULE_SCENE := "res://modules/veldtocht/veldtocht.tscn"
+const Woorden = preload("res://core/woorden.gd")
+
+## Why a chapter cannot be played, in the order of slarp/veldtocht/.
+enum Fault { NONE, UNKNOWN, TWICE, ASTRAY, CIRCLE, NO_RULESET }
 
 ## A short name nobody sees; the save file is called after it.
 @export var id := ""
@@ -66,20 +70,50 @@ func chapter_in(ruleset: String) -> Hoofdstuk:
 	return null
 
 
+## Tells the core which chapters there are and what they wait for. `names` gives
+## the ids their numbers.
+func tell(core: RefCounted, names: Woorden) -> void:
+	var rows := PackedFloat64Array()
+	var needs := PackedFloat64Array()
+	for place in chapters.size():
+		var entry := chapters[place]
+		if entry == null:
+			rows.append_array([-1, 0])
+			continue
+		rows.append_array([names.number(entry.id), 1 if _files_fault(entry) == "" else 0])
+		for needed in entry.requires:
+			needs.append_array([place, names.number(needed)])
+	core.set_chapters(rows, needs)
+
+
 ## Why this chapter cannot be played, for whoever makes the campaign, or ""
 ## when it can. A chapter that only waits for another one has no fault.
 func fault_of(chapter_id: String) -> String:
+	var core := Kern.make(&"SlarpCampaign")
+	var names := Woorden.new()
+	tell(core, names)
+	return fault_in(core, names, chapter_id)
+
+
+## The same, from a core that knows the chapters already.
+func fault_in(core: RefCounted, names: Woorden, chapter_id: String) -> String:
+	var found: PackedFloat64Array = core.fault_of(names.known(chapter_id))
 	var entry := chapter(chapter_id)
-	if entry == null:
-		return "there is no chapter '%s' in the campaign '%s'" % [chapter_id, id]
-	var named := chapters.filter(func(other: Hoofdstuk) -> bool: return other != null and other.id == chapter_id)
-	if named.size() > 1:
-		return "%d chapters are called '%s'" % [named.size(), chapter_id]
-	for needed in entry.requires:
-		if chapter(needed) == null:
-			return "it requires a chapter '%s', which does not exist" % needed
-	if _waits_for(chapter_id, chapter_id, {}):
-		return "it requires itself, by way of %s" % ", ".join(entry.requires)
+	match int(found[0]) as Fault:
+		Fault.UNKNOWN:
+			return "there is no chapter '%s' in the campaign '%s'" % [chapter_id, id]
+		Fault.TWICE:
+			return "%d chapters are called '%s'" % [int(found[1]), chapter_id]
+		Fault.ASTRAY:
+			return "it requires a chapter '%s', which does not exist" % names.text(int(found[1]))
+		Fault.CIRCLE:
+			return "it requires itself, by way of %s" % ", ".join(entry.requires)
+		Fault.NO_RULESET:
+			return _files_fault(entry)
+	return ""
+
+
+func _files_fault(entry: Hoofdstuk) -> String:
 	var fault := _ruleset_fault(entry.ruleset)
 	if fault != "":
 		return fault
@@ -117,17 +151,3 @@ func _files_of(path: String) -> PackedStringArray:
 		# "uid://...::type::path", or just the path.
 		files.append(entry.get_slice("::", entry.get_slice_count("::") - 1))
 	return files
-
-
-## Whether `from` can only open after `target` is won.
-func _waits_for(from: String, target: String, seen: Dictionary) -> bool:
-	if seen.has(from):
-		return false
-	seen[from] = true
-	var entry := chapter(from)
-	if entry == null:
-		return false
-	for needed in entry.requires:
-		if needed == target or _waits_for(needed, target, seen):
-			return true
-	return false

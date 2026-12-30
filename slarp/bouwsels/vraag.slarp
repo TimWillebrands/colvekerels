@@ -1,0 +1,93 @@
+; What the core must know of the world while it looks for a place: does a line
+; meet something, which roads are near, what is solid there. It never calls out.
+; It works out its answer from the start; at the first thing it does not know it
+; notes a question, and what comes after that is thrown away. The shell answers,
+; and the core works it out again with all answers so far. So a rule reads as if
+; it could look, and nobody has to remember where it was.
+(include "../basis.slarp")
+(include "maatwerk.slarp")
+
+(defmodule Vraag
+  (use Basis Maatwerk)
+
+  ; The first number of what `next!` of bouwsels.slarp gives. Beside each is
+  ; what follows it, and what the answer holds.
+  (def DONE 0)         ; the names of Bouwsels.Outcome
+  (def RAY 1)          ; from (3) to (3)                 -> Met: what it meets first
+  (def ROADS 2)        ; x z radius                      -> of each straight run of a road that comes that near:
+                       ;                                    half its width, from (3), to (3)
+  (def BANNED 3)       ; points (3 each)                 -> 1 when one lies where no piece may stand
+  (def SOLID 4)        ; kind rek (7) xf (12) owners     -> 1 or 0 for each of Solid: what is where the shrunk shapes of
+                       ;                                    that piece would be, without what belongs to the owners
+  (defrow Met hit x y z piece)
+  (defrow Solid thing somebody self)
+  (def RUN-WIDTH 7)
+
+  ; Each answer is kept behind its length.
+  (deftype Log [answers (Ptr Numbers.List) at Int open Bool question (Ptr Numbers.List)])
+  (defn make [] (Log.init (Numbers.make 128) 0 false (Numbers.make 64)))
+  (sig free (Fn [(Ref Log)] Unit))
+  (defn free [q] (do (Numbers.free @(Log.answers q)) (Numbers.free @(Log.question q))))
+  ; Forgets the answers: something else is asked now.
+  (sig forget! (Fn [(Ref Log)] Unit))
+  (defn forget! [q] (do (Numbers.clear! @(Log.answers q)) (rewind! q)))
+  ; Before the rules run again.
+  (sig rewind! (Fn [(Ref Log)] Unit))
+  (defn rewind! [q] (do (Log.set-at! q 0) (Log.set-open! q false) (Numbers.clear! @(Log.question q))))
+  (sig fits? (Fn [Int Int] Bool))
+  (defn fits? [what count]
+    (cond (= what RAY) (= count (Met.field-count)) (= what ROADS) (= (mod count RUN-WIDTH) 0)
+          (= what BANNED) (= count 1) (= what SOLID) (= count (Solid.field-count)) false))
+  ; False when nothing was asked, or the row does not fit the question.
+  (sig answer! (Fn [(Ref Log) (Ptr Float64) Int] Bool))
+  (defn answer! [q row count]
+    (let [l @(Log.answers q)]
+      (if (not (and @(Log.open q) (fits? (cast Int (Numbers.at @(Log.question q) 0)) count)))
+        false
+        (do (Numbers.push! l (cast Float64 count))
+            (for [i 0 count] (Numbers.push! l (Pointer.get row i)))
+            (rewind! q)
+            true))))
+
+  ; Where the next answer begins, or -1 when it is not there yet. Only the first
+  ; that is missing is asked: `first` is true for that one.
+  (deftype Heard [at Int first Bool])
+  (sig hear! (Fn [(Ref Log)] Heard))
+  (defn hear! [q]
+    (let [at @(Log.at q) l @(Log.answers q)]
+      (cond @(Log.open q) (Heard.init -1 false)
+            (>= at (Numbers.length l)) (do (Log.set-open! q true) (Heard.init -1 true))
+            (do (Log.set-at! q (sum at 1 (cast Int (Numbers.at l at)))) (Heard.init (+ at 1) false)))))
+  ; Runs `found` with `at`, where the answer begins, or notes the question that
+  ; `put` pushes on `l`, and gives `other`.
+  (defmacro asking [q what l put at found other]
+    `(let [heard (hear! %q) %at @(Heard.at &heard)]
+       (if (>= %at 0)
+         %found
+         (do (when @(Heard.first &heard) (let [%l @(Log.question %q)] (do (Numbers.push! %l (cast Float64 %what)) %put)))
+             %other))))
+  (sig row (Fn [(Ref Log) Int] (Ptr Float64)))
+  (defn row [q at] (Pointer.add (Numbers.data @(Log.answers q)) at))
+
+  (sig ray! (Fn [(Ref Log) (Ref Vec) (Ref Vec)] Met))
+  (defn ray! [q from to]
+    (asking q RAY l (do (say-vec! l from) (say-vec! l to)) at (Met.read (row q at)) (Met.init 0.0 0.0 0.0 0.0 0.0)))
+  (sig met? (Fn [(Ref Met)] Bool))
+  (defn met? [m] (/= @(Met.hit m) 0.0))
+  (defn met-at [m] (vec @(Met.x m) @(Met.y m) @(Met.z m)))
+
+  ; The height of the ground under x, z, looked for from 3 metres above `near` to
+  ; 12 below it. Pieces are no ground: the look goes on through them, as a ray
+  ; meets only fronts. It looks at a whole millimetre: a level is built in round
+  ; numbers, and a ray a hair beside the seam of two of its triangles meets neither.
+  (def NO-GROUND -1000000000.0)
+  (defn ground? [y] (> y NO-GROUND))
+  (sig ground! (Fn [(Ref Log) Float64 Float64 Float64] Float64))
+  (defn ground! [q x z near]
+    (let [a (snapped x 0.001) b (snapped z 0.001) from (+ near 3.0) y NO-GROUND looks true]
+      (do (while looks
+            (let [m (ray! q &(vec a from b) &(vec a (- near 12.0) b))]
+              (cond (not (met? &m)) (set! looks false)
+                    (= @(Met.piece &m) 0.0) (do (set! y @(Met.y &m)) (set! looks false))
+                    (set! from (- @(Met.y &m) 0.001)))))
+          y))))

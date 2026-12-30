@@ -1,10 +1,13 @@
 extends Node
-## One trick of a kind of spirit. A child of the streken module, which calls it:
-## host_* on the host, hear() and draw() on every peer.
+## One trick of a kind of spirit: a child of the streken module. When it goes off
+## and what it does is a rule in the core, a file in slarp/streken/. The script
+## of a trick holds the numbers of that rule as exports, tells them to the core,
+## and lets every peer hear and see the trick.
 ##
-## `mind` holds what the host remembers of each spirit that has this trick, a
-## Dictionary per spirit; mind_of() makes one the first time (from fresh()) and
-## a spirit that is gone is forgotten.
+## A new trick: write its rule beside slarp/streken/sprong.slarp, name it in
+## `tricks` in streken.slarp, and give a script that extends this one the exports
+## that the rule names, rule(), told() and hear(). Then add a child to
+## streken.tscn.
 
 const Streken = preload("res://modules/streken/streken.gd")
 
@@ -12,89 +15,54 @@ const Streken = preload("res://modules/streken/streken.gd")
 @export var id: StringName = &""
 
 var streken: Streken
-var mind: Dictionary = {}  # spirit id -> Dictionary
+var _rule := 0                      # its rule in the core, from 1
+var _names: PackedStringArray = []  # the numbers that rule asks for
 
 
-## Host, every physics tick: the living spirits that have this trick.
-func host_tick(spirits: Array[int], delta: float) -> void:
-	for spirit: int in mind.keys():
-		if not spirits.has(spirit):
-			mind.erase(spirit)
-	var mobs := streken.mobs()
-	for spirit in spirits:
-		host_step(spirit, mind_of(spirit), mobs, delta)
+## The name of its rule in the core.
+func rule() -> String:
+	push_error("[streken] %s names no rule of the core" % name)
+	return ""
 
 
-## Host, every physics tick, for each of them.
-func host_step(_spirit: int, _mine: Dictionary, _mobs: Object, _delta: float) -> void:
-	pass
+## Host, before the first tick and now and then: tells the core the numbers of
+## trick `index`.
+func tell_numbers(core: RefCounted, index: int) -> void:
+	if _rule == 0:
+		_rule = Kern.names(core.trick_names()).find(rule()) + 1
+		_names = Kern.names(core.number_names(_rule))
+	var row := PackedFloat64Array()
+	for key in _names:
+		row.append(number(key))
+	core.set_trick(index, _rule, row)
 
 
-## Host: one of them was hurt.
-func host_hit(_spirit: int, _amount: float, _source: StringName) -> void:
-	pass
+## The number for the core of the export with this name.
+func number(key: String) -> float:
+	return float(get(key))
 
 
-## Host: one of them was beaten, or reached the end of its road.
-func host_gone(_spirit: int, _at: Vector3, _beaten: bool) -> void:
-	pass
+## Host: what every peer gets to hear with this word of the core, besides the
+## spirit's id, kind and place: its own names for a place and two numbers.
+func told(_what: StringName, _place: Vector3, _a: float, _b: float) -> Dictionary:
+	return {}
 
 
-## Every peer: what the host told with tell().
+## Every peer: what the host told.
 func hear(_what: StringName, _data: Dictionary) -> void:
 	pass
 
 
-## Every peer that shows a picture, every frame.
+## Every peer that shows a picture, every frame: the living spirits that have
+## this trick.
 func draw(_spirits: Array[int], _delta: float) -> void:
 	pass
 
 
-## What a spirit starts with.
-func fresh() -> Dictionary:
-	return {}
-
-
+## Every peer: a new match.
 func forget_all() -> void:
-	mind.clear()
-
-
-func mind_of(spirit: int) -> Dictionary:
-	if not mind.has(spirit):
-		mind[spirit] = fresh()
-	return mind[spirit]
-
-
-## Host: say it to every peer, with the spirit's id, kind and place added.
-func tell(what: StringName, spirit: int, more: Dictionary = {}) -> void:
-	var mobs := streken.mobs()
-	var data := {"id": spirit, "kind": mobs.kind_of(spirit), "pos": mobs.position_of(spirit)}
-	data.merge(more, true)
-	streken.tell(self, what, data)
+	pass
 
 
 func emit(event: StringName, data: Dictionary) -> void:
 	streken.ctx.bus.emit(event, data)
-
-
-## Host: one step back to its road over the ground, at `speed`. True when there.
-func step_home(spirit: int, mobs: Object, speed: float, delta: float) -> bool:
-	var off: Vector3 = mobs.stray_of(spirit)
-	var flat := Vector3(off.x, 0.0, off.z)
-	var way := speed * delta
-	if flat.length() <= way:
-		mobs.stray(spirit, Vector3.ZERO)
-		mobs.face(spirit, null)
-		return true
-	step_to(spirit, mobs, mobs.road_position_of(spirit), speed, delta)
-	return false
-
-
-## Host: one step over the ground toward a point, at `speed`.
-func step_to(spirit: int, mobs: Object, to: Vector3, speed: float, delta: float) -> void:
-	var home: Vector3 = mobs.road_position_of(spirit)
-	var at: Vector3 = home + mobs.stray_of(spirit)
-	var next := Vector3(at.x, 0.0, at.z).move_toward(Vector3(to.x, 0.0, to.z), speed * delta)
-	next.y = at.y
-	mobs.face(spirit, to)
-	mobs.stray(spirit, streken.ground_at(next, 1.2, 4.0) - home)

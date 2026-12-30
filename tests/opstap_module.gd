@@ -8,6 +8,7 @@ extends "res://core/module.gd"
 ##
 ## Prints OPSTAP PASS or OPSTAP FAIL and exits 0 or 1.
 
+const Kolver = preload("res://modules/kolvers/kolver.gd")
 const Vlonder = preload("res://modules/bouwsels/vlonder.tscn")
 
 const BASE := Vector3(0.0, 400.0, 0.0)
@@ -63,7 +64,7 @@ class ArenaStandIn extends RefCounted:
 var _brain := ScriptedBrain.new()
 var _arena := ArenaStandIn.new()
 var _kolvers: Object
-var _me: CharacterBody3D
+var _me: Kolver
 var _failed := false
 
 
@@ -129,7 +130,7 @@ func _reaches(from: Vector3, deck: Vector3, jump: bool, ticks: int) -> bool:
 	for tick in ticks:
 		await _ticks(1)
 		var at := _me.global_position - BASE
-		on = _me.is_on_floor() and absf(at.y - top) < 0.1 and absf(at.x - deck.x) < 1.0 and absf(at.z - deck.z) < 1.0
+		on = _me.on_floor() and absf(at.y - top) < 0.1 and absf(at.x - deck.x) < 1.0 and absf(at.z - deck.z) < 1.0
 		if on:
 			break
 	_brain.move = Vector2.ZERO

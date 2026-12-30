@@ -136,11 +136,11 @@ func _asleep() -> int:
 
 
 func _nest(index: int) -> int:
-	return int((_waves.get("_nests") as Array)[index].mob)
+	return _waves.targets()[index]["id"]
 
 
 func _is_nest(id: int) -> bool:
-	return (_waves.get("_nests") as Array).any(func(nest: Object) -> bool: return int(nest.get("mob")) == id)
+	return _waves.targets().any(func(nest: Dictionary) -> bool: return nest["id"] == id)
 
 
 func _say(what: String) -> void:

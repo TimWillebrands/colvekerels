@@ -87,16 +87,16 @@ class Orchestra {
     if (this.silent) return
     const c = this.ctx, id = note.voice
     const s = {...room.instruments[id], ...(!manual && this.settings[id])}
-    const root = closest(s.roots, note.midi)
+    const root = closest(s.roots, note.midi), pitch = note.pitch ?? note.midi
     const buffer = this.buffers.get(id + root)
     const src = buffer?.duration ? c.createBufferSource() : c.createOscillator()
     if (src.playbackRate) {
       src.buffer = buffer
-      src.playbackRate.value = 2 ** ((note.midi-root)/12 + s.tune)
+      src.playbackRate.value = 2 ** ((pitch-root)/12 + s.tune)
       src.loop = s.mode === 1
       if (s.mode === 2) length = buffer.duration / src.playbackRate.value
     } else {
-      src.frequency.value = 440 * 2 ** ((note.midi-69)/12 + s.tune)
+      src.frequency.value = 440 * 2 ** ((pitch-69)/12 + s.tune)
       src.type = s.roots.length ? (s.mode===1?"triangle":"sine") :
         ["sine","triangle","square","sawtooth"][Math.round(s.osc_shape*3)]
     }
@@ -194,7 +194,8 @@ function schedule() {
     nextBeat = now+.04
     beatIndex = 0
   }
-  if (nextBeat > now+.11) return
+  // A player may come in 45 milliseconds before the bar line.
+  if (nextBeat > now+.16) return
   if (!beatIndex) {
     if (replay) updateMatch(nextBeat)
     const bar = player.bar(cue())

@@ -20,6 +20,7 @@ extends "res://core/module.gd"
 ## line and a launcher; host and client each ride and bounce once; each must
 ## have seen the other's grab, release and launch on its bus.
 
+const Kolver = preload("res://modules/kolvers/kolver.gd")
 const Tokkelbaan = preload("res://modules/bouwsels/tokkelbaan.gd")
 const Springplank = preload("res://modules/bouwsels/springplank.gd")
 
@@ -46,7 +47,7 @@ var _brain := Brain.new()
 var _structures: Object
 var _kolvers: Object
 var _mods: Object
-var _me: CharacterBody3D
+var _me: Kolver
 var _line: Tokkelbaan
 var _plank: Springplank
 var _gravity := 18.0

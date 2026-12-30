@@ -49,6 +49,12 @@ const Patroon = preload("res://modules/muziek/patroon.gd")
 const TICKS := Orkest.TICKS
 const Speelplan = preload("res://modules/muziek/speelplan.gd")
 const Rol = Speelplan.Rol
+## The players sound this many seconds behind the clock: the notes of a bar are
+## written when it begins, and one of them may come before its bar, but never
+## earlier than this (REACH in slarp/muziek/music.slarp).
+const BEHIND := 0.045
+## One player does not strike one note twice within this many seconds.
+const TWICE := 0.025
 const ACCENT := 1.3
 const GHOST := 0.55
 ## How far a follower bends its tempo to stay with the one it follows.
@@ -91,6 +97,9 @@ var follows := false
 ## How long a sheet should lie ready before its bar begins: what the network
 ## may be late without a gap in the music.
 var cushion := 0.08
+
+## How human the players are, over what the track says of them (Stuk.human).
+var human := 1.0
 
 ## Keep the notes of the bar that plays, for whoever draws them (written()).
 var note_down := false
@@ -138,8 +147,9 @@ var _part_level := PackedFloat32Array()
 var _muted: Dictionary = {}    # index of a part -> true
 
 # notes on their way
-var _events: Dictionary = {}    # tick -> Array of [on, voice, midi, velocity, serial]
-var _ringing: Dictionary = {}   # voice * 256 + midi -> serial
+var _behind := 0.0              # BEHIND, or 0 when nobody in this track is human
+var _events: Dictionary = {}    # tick -> Array of [on, voice, midi, velocity, serial, pitch, share of a tick]
+var _ringing: Dictionary = {}   # voice * 256 + midi -> [serial, pitch, tick it was struck]
 var _written: Array[Array] = []
 var _serial := 0
 var _voice_ids: Array[StringName] = []
@@ -173,6 +183,10 @@ func start(stuk: Stuk, orkest: Orkest) -> void:
 		push_warning("[muziek] %s: %s" % [stuk.id, _plan.error])
 		return
 	_stuk = stuk
+	_behind = 0.0
+	for layer: Array in _plan.layers:
+		if layer[7] > 0.0 or layer[9] != 0.0:
+			_behind = BEHIND
 	_orkest = orkest
 	_orkest.set_instruments(stuk.instruments)
 	_voice_ids.clear()
@@ -243,7 +257,7 @@ func stop() -> void:
 func finish(won: bool) -> void:
 	if not _composing or _finishing or _lingering or _stuk == null:
 		return
-	_player.music_finish(won)
+	_player.finish(won)
 
 
 ## Silences one part of the track, by its place in the track's list, until
@@ -319,8 +333,35 @@ func written() -> Array[Array]:
 func place(ago: float = 0.0) -> float:
 	if not _playing or _bars == 0:
 		return -1.0
-	var ticks := float(_tick - _bar_tick) - ago * _tempo / 60.0 * TICKS
+	var ticks := float(_tick - _bar_tick) - (ago + _behind) * _tempo / 60.0 * TICKS
 	return maxf(_bars - 1 + minf(ticks / _bar_ticks, 1.0), 0.0)
+
+
+## What sounds at this moment, for whoever joins in: {"key" (pitch class),
+## "scale", "chord" (see harmonie.gd), "beat" (seconds), "to_beat" (seconds to
+## the next one)}. Empty when nothing plays.
+func harmony() -> Dictionary:
+	if not _playing or _zin == null:
+		return {}
+	var tick := 60.0 / (maxf(_tempo, 1.0) * TICKS)
+	var into := _tick - _bar_tick - _behind / tick
+	return {"key": _key, "scale": _scale, "chord": _chord_at(into / maxf(_bar_ticks, 1.0)),
+			"beat": tick * TICKS, "to_beat": tick * (TICKS - fposmod(into, TICKS))}
+
+
+## The notes of a stinger that is played by itself, outside the bars of a
+## track: [begin and end as shares of its bar, midi, loudness].
+static func lay(steek: Steek, round: int, key: int, scale: Array, chord: Dictionary) -> Array[Array]:
+	var out: Array[Array] = []
+	for event: Array in Patroon.events(steek.pattern, 0, round):
+		var word := _read_word(str(event[2]))
+		if word.is_empty():
+			continue
+		var span := (float(event[1]) - float(event[0])) * steek.length * (0.5 if word.short else 1.0)
+		for midi: int in _notes(steek.kind, word, chord, steek.octave, steek.note, steek.chord_notes, key, scale):
+			if midi >= 0 and midi <= 127:
+				out.append([float(event[0]), float(event[0]) + span, midi, word.loud * steek.velocity])
+	return out
 
 
 ## Where the music is, for whoever shows it.
@@ -381,9 +422,12 @@ static func problems(stuk: Stuk) -> PackedStringArray:
 			out.append("two instruments are called '%s'" % klank.id)
 		else:
 			known[klank.id] = true
-			if klank.roots.size() != klank.samples.size():
+			if klank.samples.is_empty() and klank.bank != "":
+				if not FileAccess.file_exists(klank.bank):
+					out.append("instrument '%s' plays a bank that is not there: %s" % [klank.id, klank.bank])
+			elif klank.roots.size() != klank.samples.size():
 				out.append("instrument '%s' has %d samples and %d roots" % [klank.id, klank.samples.size(), klank.roots.size()])
-			if klank.samples.is_empty() and klank.osc_mix <= 0.0:
+			if not klank.sampled() and klank.osc_mix <= 0.0:
 				out.append("instrument '%s' has no samples and no oscillator" % klank.id)
 	if stuk.acts.is_empty():
 		out.append("no acts")
@@ -543,29 +587,38 @@ func _play(due: Array) -> void:
 	for event: Array in due:
 		if not event[0]:
 			var key := int(event[1]) * 256 + int(event[2])
-			if _ringing.get(key) == event[4]:
+			var ringing: Array = _ringing.get(key, [-1])
+			if ringing[0] == event[4]:
 				_ringing.erase(key)
-				_orkest.note_off(_voice_ids[event[1]], float(event[2]))
+				_orkest.note_off(_voice_ids[event[1]], ringing[1])
 	for event: Array in due:
 		if event[0]:
 			var key := int(event[1]) * 256 + int(event[2])
 			if _ringing.has(key):
-				_orkest.note_off(_voice_ids[event[1]], float(event[2]))
-			_ringing[key] = event[4]
-			_orkest.note_on(_voice_ids[event[1]], float(event[2]), float(event[3]))
+				var ringing: Array = _ringing[key]
+				if _behind > 0.0 and _tick - int(ringing[2]) <= _ticks_in(TWICE):
+					# Two parts of one player meet on a note: it is struck once
+					# and lasts as long as the later of the two.
+					ringing[0] = event[4]
+					continue
+				_orkest.note_off(_voice_ids[event[1]], ringing[1])
+			_ringing[key] = [event[4], event[5], _tick]
+			_orkest.note_on(_voice_ids[event[1]], event[5], event[3], event[6])
 
 
-## A note of `ticks` long from `on`; never in the past.
-func _schedule(instrument: StringName, midi: int, on: int, ticks: float, velocity: float) -> void:
+## A note of `ticks` long from `on`, which may lie between two ticks; never in
+## the past. `pitch` is `midi` as its player hits it.
+func _schedule(instrument: StringName, midi: int, on: float, ticks: float, velocity: float, pitch: float) -> void:
 	var voice := _voice_ids.find(instrument)
 	if voice == -1 or midi < 0 or midi > 127 or velocity <= 0.0:
 		return
-	on = maxi(on, _tick)
-	var off := on + maxi(int(round(ticks)), 1)
+	on = maxf(on + _behind * _tempo / 60.0 * TICKS, _tick)
+	var at := floori(on)
+	var off := at + maxi(int(round(ticks)), 1)
 	_serial += 1
-	if not _events.has(on):
-		_events[on] = []
-	(_events[on] as Array).append([true, voice, midi, velocity, _serial])
+	if not _events.has(at):
+		_events[at] = []
+	(_events[at] as Array).append([true, voice, midi, velocity, _serial, pitch, on - at])
 	if not _events.has(off):
 		_events[off] = []
 	(_events[off] as Array).append([false, voice, midi, 0.0, _serial])
@@ -576,15 +629,17 @@ func _schedule(instrument: StringName, midi: int, on: int, ticks: float, velocit
 func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 	var last_act := _act
 	var refresh_parts := _zin == null or _finishing
+	if not _player.settings(maxi(1, leave_every), linger, flood_bend, minf(_stuk.human * human, 4.0), _stuk.breath):
+		_failed("invalid settings")
+		return
 	if follows:
 		if not _read_sheet(led_by, tick):
 			_failed("rejected sheet")
 			return
 	else:
-		if not _player.music_settings(maxi(1, leave_every), linger, flood_bend):
-			_failed("invalid settings")
-			return
-		var id: Variant = _player.music_bar(progress, pressure, rest, flood_in, flood_progress)
+		# The flood falls on the bar as it is heard.
+		var until := flood_in if flood_in < 0.0 else maxf(flood_in - _behind, 0.0)
+		var id: Variant = _player.bar(progress, pressure, rest, until, flood_progress)
 		if id == null or id < -1 or id >= _plan.zinnen.size():
 			_failed("invalid cue or bar")
 			return
@@ -595,20 +650,20 @@ func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 		_zin = _plan.zinnen[id]
 		_role = _plan.roles[id]
 		_act = _plan.owners[id]
-		_bar = _player.music_index()
-		_round = _player.music_round()
-		_tempo = _player.music_tempo()
+		_bar = _player.index()
+		_round = _player.round()
+		_tempo = _player.tempo()
 		_finishing = _role == Rol.SLOT
-		_lingering = _player.music_lingering()
-		_lead_in = _player.music_run_up()
-		_to_flood = _player.music_left()
-		_rate = _player.music_rate()
+		_lingering = _player.lingering()
+		_lead_in = _player.run_up()
+		_to_flood = _player.left()
+		_rate = _player.rate()
 		for i in _axes.size():
-			_axes[i] = _player.music_axis(i)
+			_axes[i] = _player.axis(i)
 		_part_on.fill(false)
 		var next := 0
 		while next < _part_on.size():
-			var active: Variant = _player.music_next_active(next)
+			var active: Variant = _player.next_active(next)
 			if active == -1:
 				break
 			if active == null or active < next or active >= _part_on.size():
@@ -634,7 +689,7 @@ func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
 		if not _part_on[i] or _muted.has(i):
 			_part_level[i] = 0.0
 			continue
-		_part_level[i] = _player.music_level(i)
+		_part_level[i] = _player.level(i)
 		candidates.append_array(_part_steps(i, _stuk.parts[i]))
 	if not _write_notes(candidates):
 		_failed("invalid note in bar")
@@ -714,11 +769,11 @@ func _read_sheet(sheet_in: Dictionary, tick: int) -> bool:
 	# The notes are written in the tempo of the sheet and played a little
 	# faster when it lay waiting too long, slower when it came just in time.
 	_tempo = sheet_in["tempo"]
-	if not _player.music_follow(_act, id, _bar, _round, _bars + 1, _tempo,
+	if not _player.follow(_act, id, _bar, _round, _bars + 1, _tempo,
 			_axes[0], _axes[1], _axes[2], _axes[3]):
 		return false
 	for i: int in sheet_in["parts"]:
-		if not _player.music_follow_layer(i):
+		if not _player.follow_layer(i):
 			return false
 	var beats: int = _stuk.acts[_act].beats
 	var seconds_a_tick := 60.0 / (maxf(_tempo, 1.0) * TICKS)
@@ -789,22 +844,22 @@ func _part_steps(index: int, part: Partij) -> Array[Step]:
 func _write_notes(candidates: Array[Step]) -> bool:
 	if candidates.is_empty():
 		return true
-	var rows: Array[PackedFloat64Array] = []
+	var rows := PackedFloat64Array()
 	for step in candidates:
-		rows.append(step.args)
-	var pairs: Variant = _player.callv(&"notes", rows)
-	if not pairs is PackedFloat64Array or pairs.size() != candidates.size() * 2:
+		rows.append_array(step.args)
+	# As it is played: tick, length, pitch and velocity of each.
+	var played: PackedFloat64Array = _player.notes(rows)
+	if played.size() != candidates.size() * 4:
 		return false
 	for i in candidates.size():
-		var velocity: float = pairs[2 * i + 1]
+		var velocity: float = played[4 * i + 3]
 		if velocity == 0.0:
 			continue
 		var step := candidates[i]
 		var instrument := _voice_ids[step.voice]
-		var on := _bar_tick + int(pairs[2 * i])
 		if note_down:
 			_written.append([step.begin, step.end, instrument, step.midi, velocity, false])
-		_schedule(instrument, step.midi, on, step.duration, velocity)
+		_schedule(instrument, step.midi, _bar_tick + played[4 * i], played[4 * i + 1], velocity, played[4 * i + 2])
 	return true
 
 
@@ -867,7 +922,7 @@ func steps(part: Resource, index: int, events: Array, offset := 0.0) -> Array[St
 		var begin := float(event[0])
 		var span := float(event[1]) - begin
 		var chord := {} if part.kind == Partij.Soort.SLAG else _chord_at(offset + begin)
-		var notes := _notes(part.kind, word, chord, part.octave, pitch, part.chord_notes)
+		var notes := _notes(part.kind, word, chord, part.octave, pitch, part.chord_notes, _key, _scale)
 		var first := true
 		for i in notes.size():
 			var midi := int(notes[i]) + (int(part.transpose) if part is Partij else 0)
@@ -890,7 +945,8 @@ func steps(part: Resource, index: int, events: Array, offset := 0.0) -> Array[St
 	return result
 
 
-func _notes(kind: Partij.Soort, word: Dictionary, chord: Dictionary, octave: int, note: int, chord_notes: int) -> Array:
+static func _notes(kind: Partij.Soort, word: Dictionary, chord: Dictionary, octave: int, note: int, chord_notes: int,
+		key: int, scale: Array) -> Array:
 	var number := int(word["number"])
 	var high := octave + int(word["octave"])
 	var alter := int(word["alter"])
@@ -909,7 +965,7 @@ func _notes(kind: Partij.Soort, word: Dictionary, chord: Dictionary, octave: int
 			return [Harmonie.chord_tone(chord, maxi(number, 1), high) + alter]
 	if word["root"]:
 		return [Harmonie.chord_root(chord, high) + alter]
-	return [Harmonie.degree(_key, _scale, number if number != 0 else 1, high, alter)]
+	return [Harmonie.degree(key, scale, number if number != 0 else 1, high, alter)]
 
 
 ## The chord that sounds at a moment of the bar (0..1).
@@ -996,7 +1052,7 @@ func _on_beat(tick: int) -> void:
 					var loud := step.accent * steek.velocity
 					if note_down:
 						_written.append([step.begin, step.end, steek.instrument, step.midi, loud, true])
-					_schedule(steek.instrument, step.midi, tick + step.tick, step.duration, loud)
+					_schedule(steek.instrument, step.midi, tick + step.tick, step.duration, loud, step.midi)
 	_stings.clear()
 
 

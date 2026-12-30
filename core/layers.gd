@@ -1,7 +1,5 @@
 extends RefCounted
-## Physics layers shared by every module. Part of the seam: change with care.
+## The layers that `ctx.physics` knows. Part of the seam: change with care.
 
-const WORLD := 1   # static course geometry
-const KOLVER := 2  # player bodies
-const BODY := 4    # loose rigid bodies: balls, pins
-const MOB := 8     # enemies: areas that balls and shots are tested against
+const WORLD := 1   # what is solid: every StaticBody3D on this layer
+const KOLVER := 2  # whoever walks

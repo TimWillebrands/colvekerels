@@ -1,0 +1,71 @@
+; How a player differs from the page. Nobody strikes a note on the beat to the
+; millisecond, and nobody misses it at random either: a player drifts a little,
+; hears it and comes back, within a beat and over whole phrases at once, and no
+; two players drift together. So the deviation is a wander, equally strong at
+; every pace from a quarter of a bar to eight bars, with a little of each
+; moment's own on top. Dice for every note by itself sound like a nervous
+; player; no deviation at all sounds like none.
+;
+; The same place in the music gives the same deviation, whoever asks and
+; whatever came before. Host, late guest and browser hear one performance.
+(defmodule Speler
+  ; `number` counts the bars since the start. `feel` scales all of it: 1 as it is
+  ; meant, 0 the page. `breath` is the share by which the tempo gives.
+  (deftype Hand [seed Int number Int feel Float64 breath Float64])
+
+  (private mixed unit)
+  (defn unit [x] (if (< x 0.0) 0.0 (if (> x 1.0) 1.0 x)))
+  (defn mixed [n]
+    (let [a (* (bit-xor n (bit-and (bit-shift-right n 30) 0x3FFFFFFFF)) -4658895280553007687i64)]
+      (* (bit-xor a (bit-and (bit-shift-right a 27) 0x1FFFFFFFFF)) -7723592293110705685i64)))
+  ; A number from 0 to 1 that belongs to these three and always will.
+  (sig share (Fn [Int Int Int] Float64))
+  (defn share [who kind at]
+    (let [n (mixed (+ (mixed (+ (* who 1024) kind)) at))]
+      (/ (cast Float64 (bit-and (bit-shift-right n 31) 0x3FFFFFFF)) 1073741824.0)))
+  ; Where the dice of a bar begin, so the bars after each other do not look alike.
+  (sig dice (Fn [Int Int] Int))
+  (defn dice [seed number] (bit-and (bit-shift-right (mixed (+ (mixed seed) number)) 31) 0xFFFFFFFF))
+
+  ; Where the wander `kind` of a player stands, `at` counted in bars. Its spread
+  ; is 1 and it never gets past 5. The six paces turn at moments of their own, or
+  ; every bar line would be the least steady place.
+  (sig wander (Fn [Int Int Float64] Float64))
+  (defn wander [who kind at]
+    (let [total 0.0 pace 0.125]
+      (do (for [k 0 6]
+            (let [stream (+ (* 8 kind) k) x (+ (* at pace) (share who stream -1)) i (cast Int x) t (- x (cast Float64 i))
+                  from (share who stream i) to (share who stream (+ i 1))]
+              (do (set! total (+ total (- (* 2.0 (+ from (* (- to from) (* (* t t) (- 3.0 (* 2.0 t)))))) 1.0)))
+                  (set! pace (* pace 2.0)))))
+          (* 0.82 total))))
+
+  ; How firmly a place in the bar is struck: the first beat most, then the
+  ; middle one, then the others, and what lies between the beats least. Not by
+  ; much: a lull is all first beats and a flood all notes between, and the flood
+  ; must stay the louder.
+  (sig metre (Fn [Int Int] Float64))
+  (defn metre [tick beats]
+    (cond (= tick 0) 0.5
+          (= (* 2 tick) (* 96 beats)) 0.2
+          (= (mod tick 96) 0) 0.1
+          (= (mod tick 48) 0) -0.1
+          -0.3))
+
+  ; A phrase swells to its middle and lies down at its end; `at` is how far it
+  ; is, 0 to 1. A phrase of one bar has no room for that, one of eight has all.
+  (sig swell (Fn [Float64 Int] Float64))
+  (defn swell [at bars]
+    (* (unit (/ (cast Float64 (- bars 1)) 7.0)) (- (* 6.0 (* at (- 1.0 at))) 1.0)))
+
+  ; By how much the players take a bar faster or slower together. They press on
+  ; a little through a phrase and take their time over its last bar; at the end
+  ; of a match that was won they broaden all the way. `wild` is how much of the
+  ; machine has got in: it does not breathe.
+  (sig breathe (Fn [(Ref Hand) Int Int Float64 Bool] Float64))
+  (defn breathe [h bar bars wild closing]
+    (let [last (= (+ bar 1) bars) done (/ (cast Float64 (+ bar 1)) (cast Float64 bars))
+          own (* 0.3 (wander (* 256 @(Hand.seed h)) 6 (cast Float64 @(Hand.number h))))
+          lean (cond closing (* -3.0 (* done done)) (< bars 4) 0.0 last -1.0 (> bar 0) 0.3 0.0)]
+      (+ 1.0 (* (* @(Hand.breath h) @(Hand.feel h))
+                (if closing lean (* (- 1.0 (unit wild)) (+ own lean))))))))

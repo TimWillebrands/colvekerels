@@ -31,3 +31,21 @@ static func dress(label: Label3D, style := TEXT) -> void:
 	# its letters lie over their outline by render_priority, which the engine
 	# follows for blended text only. Cut out, the outline is drawn over them.
 	label.alpha_cut = Label3D.ALPHA_CUT_DISABLED if label.no_depth_test else Label3D.ALPHA_CUT_DISCARD
+
+
+## A new label under `parent` for what is placed or looked at: always as large, always
+## turned to the camera, and seen through what stands before it. Set its global_position.
+static func floating(parent: Node) -> Label3D:
+	var label := Label3D.new()
+	label.top_level = true
+	label.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.fixed_size = true
+	label.pixel_size = 0.0009
+	label.font_size = 36
+	dress(label)
+	label.render_priority = 2
+	label.outline_render_priority = 1
+	parent.add_child(label)
+	return label
