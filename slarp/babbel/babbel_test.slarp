@@ -15,7 +15,7 @@
      (let [answer %body] (do (Pointer.set! p 0 speaker) (Spreker.destroy p) answer))))
 (sig voice! (Fn [(Ref Spreker.Speaker) Float64 Float64 Float64 Float64] Bool))
 (defn voice! [s pitch melody beat lilt]
-  (let [row [pitch 7.0 5.5 melody beat lilt 0.3]] (Spreker.set-voice! s (Array.unsafe-raw &row) 7)))
+  (let [row [pitch 7.0 5.5 melody beat lilt 0.3 0.0]] (Spreker.set-voice! s (Array.unsafe-raw &row) 8)))
 (sig mood! (Fn [(Ref Spreker.Speaker) (Ref (Array Float64)) (Ptr Byte)] Bool))
 (defn mood! [s numbers words] (Spreker.add-mood! s (Array.unsafe-raw numbers) (Array.length numbers) words (size-of words)))
 ; pitch range speed loud fall jump jitter shake legato pause bright rough
@@ -49,9 +49,9 @@
 
 (defn test-a-wrong-row-is-refused []
   (in-voice s
-    (let [nan (/ 0.0 0.0) row [55.0 7.0 5.5 0.0 0.0 0.0 0.0] tones [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 2.0] numbers (Array.unsafe-raw &row)]
-      (all (Spreker.set-voice! s numbers 7) (not (Spreker.set-voice! s numbers 6))
-           (do (Pointer.set! numbers 2 nan) (not (Spreker.set-voice! s numbers 7)))
+    (let [nan (/ 0.0 0.0) row [55.0 7.0 5.5 0.0 0.0 0.0 0.0 0.0] tones [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 2.0] numbers (Array.unsafe-raw &row)]
+      (all (Spreker.set-voice! s numbers 8) (not (Spreker.set-voice! s numbers 7))
+           (do (Pointer.set! numbers 2 nan) (not (Spreker.set-voice! s numbers 8)))
            (not (mood! s &[0.0 1.0] "kort")) (not (mood! s &[0.0 nan 1.0 1.0 2.0 1.0 0.4 0.0 0.6 1.0 0.0 0.0] "nan"))
            (not (Spreker.tune! s nan 0.0 numbers 0)) (not (Spreker.tune! s 0.5 0.0 (Array.unsafe-raw &tones) 12)) (not (Spreker.tune! s 0.5 0.0 numbers 5))
            (Spreker.tune! s 0.5 0.0 numbers 0) (say! s "Het vat." 0 1)))))
@@ -96,10 +96,13 @@
                         (Pointer.set! raw i (cast Byte (cond (= round 0) r (= round 1) (letter-in "aeo.nr,!?*{}() \n" (mod r 16)) (= round 2) 42 (+ 97 (mod r 26))))))))
                 (when (Babbel.speak! s raw n -1 round) (when (not (sound? s)) (set! good false)))))
           (release raw) good))))
+(sig shows? (Fn [(Ref Spreker.Speaker) (Ptr Byte)] Bool))
+(defn shows? [s text]
+  (let [same (= (Bytes.length (Babbel.shown s)) (size-of text))]
+    (do (when same (for [i 0 (size-of text)] (when (/= (cast Int (Bytes.at (Babbel.shown s) i)) (letter-in text i)) (set! same false)))) same)))
 (defn test-the-text-is-shown-without-its-tags []
   (in-voice s
-    (let [bare "Zeg twee keer {ja} ü" same (all (teach! s) (say! s "{boos}Zeg *twee* {}keer {ja} ü" -1 1) (= (Bytes.length (Babbel.shown s)) (size-of bare)))]
-      (do (for [i 0 (size-of bare)] (when (/= (cast Int (Bytes.at (Babbel.shown s) i)) (letter-in bare i)) (set! same false))) same))))
+    (all (teach! s) (say! s "{boos}Zeg *twee* {}keer {ja} ü" -1 1) (shows? s "Zeg twee keer {ja} ü"))))
 
 (sig keep (Fn [(Ref Spreker.Speaker)] (Ptr Numbers.List)))
 (defn keep [s] (let [l (Babbel.syllables s) own (Numbers.make 64)] (do (for [i 0 (Numbers.length l)] (Numbers.push! own (Numbers.at l i))) own)))
@@ -344,3 +347,32 @@
          (= (cell s 1 LEAD) (row Spraak.N Spraak.J 0)) (= (cell s 1 FIRST) 4.0) (= (cell s 2 FIRST) 8.0) (= (cell s 2 LAST) 11.0)
          ; a mood still is one, and a bar with nothing on a side is only a sign
          (say! s "{boos}dag {|x}" -1 1) (= (cell s 0 MOOD) 2.0))))
+; Gibberish keeps the time, the melody and the kind of each sound.
+(sig slur! (Fn [(Ref Spreker.Speaker) Float64] Bool))
+(defn slur! [s slur] (let [row [55.0 7.0 5.5 0.0 0.0 0.0 0.3 slur]] (Spreker.set-voice! s (Array.unsafe-raw &row) 8)))
+; How many syllables of a text have another value in a column than without slur.
+(sig changed (Fn [(Ref Spreker.Speaker) (Ptr Byte) Float64 Int] Int))
+(defn changed [s text slur column]
+  (let [plain (Numbers.make 64) n 0]
+    (do (slur! s 0.0) (say! s text -1 1) (for [i 0 (count s)] (Numbers.push! plain (cell s i column)))
+        (slur! s slur) (say! s text -1 1) (for [i 0 (count s)] (when (/= (cell s i column) (Numbers.at plain i)) (set! n (+ n 1))))
+        (Numbers.free plain)
+        n)))
+(defn test-gibberish-keeps-the-tune []
+  (in-voice s
+    (let [text "~Straks kan de molenaar het vat niet dragen.~"]
+      (all (teach! s) (not (slur! s 1.5))
+           (> (changed s text 1.0 LEAD) 7) (> (changed s text 1.0 TAIL) 3) (> (changed s text 1.0 6) 7)
+           (= (changed s "Straks kan de molenaar het vat niet dragen." 1.0 LEAD) 0)
+           (= (changed s text 1.0 AT) 0) (= (changed s text 1.0 MIDDLE) 0) (= (changed s text 1.0 LOUD) 0) (= (changed s text 1.0 ONSET) 0)
+           ; a little slur changes a little
+           (< (changed s text 0.3 LEAD) (changed s text 0.7 LEAD)) (<= (changed s text 0.7 LEAD) (changed s text 1.0 LEAD))))))
+(defn test-gibberish-is-a-language []
+  (in-voice s
+    (all (teach! s) (slur! s 1.0) (say! s "~bakken, bakken,~ bakken" -1 1) (shows? s "bakken, bakken, bakken")
+         (= (cell s 0 LEAD) (cell s 2 LEAD)) (= (cell s 1 TAIL) (cell s 3 TAIL)) (= (cell s 0 6) (cell s 2 6))
+         (/= (cell s 0 LEAD) (row Spraak.B 0 0))
+         ; outside the tildes it is still a word
+         (= (cell s 4 LEAD) (row Spraak.B 0 0)))))
+(defn test-a-tilde-alone-is-a-sign []
+  (in-voice s (all (teach! s) (slur! s 1.0) (say! s "Bakken ~ of 3 ~4?" -1 1) (shows? s "Bakken ~ of 3 ~4?") (= (cell s 0 LEAD) (row Spraak.B 0 0)))))

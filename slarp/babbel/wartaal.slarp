@@ -1,0 +1,60 @@
+; Gibberish: a language that sounds like the one that was written, and is none. A
+; consonant becomes another of its kind (p, t and k; s, f and sh), so the bite and
+; the beat of a word stay; a vowel moves to another place in the mouth; the end of a
+; syllable may fall off.
+;
+; `slur` says how much of that happens. What a syllable becomes follows from its
+; letters alone: a word that comes back is the same nonsense again, two who sing it
+; together say the same, and a little more slur changes a little more.
+(include "../basis.slarp")
+(include "letters.slarp")
+(include "spraak.slarp")
+
+(defmodule Wartaal
+  (use Basis Letters)
+  (private kin)
+
+  ; A number for the letters [first, last) of a syllable.
+  (sig seed-of (Fn [(Ptr Ints.List) Int Int] Int))
+  (defn seed-of [codes first last]
+    (let [h 7919] (do (for [i first last] (let [l (base (Ints.at codes i))] (when (/= l 0) (set! h (+ (* h 131) l))))) h)))
+  ; Throw k of the dice of a syllable: 0 to 1.
+  (sig throw (Fn [Int Int] Float64))
+  (defn throw [seed k]
+    (let [mixed (* (+ (* seed 31) (+ k 1)) 6364136223846793005i64) again (* (+ mixed (bit-shift-right mixed 29)) 1442695040888963407i64)]
+      (/ (cast Float64 (bit-and (bit-shift-right again 33) 0x3FFFFFFF)) 1073741824.0)))
+
+  ; Another sound of the same kind; x, from 0 to 1, says which.
+  (sig kin (Fn [Int Float64] Int))
+  (defn kin [sound x]
+    (let [of (fn [a b] (if (< x 0.5) a b))]
+      (cond (= sound Spraak.P) (of Spraak.K Spraak.T) (= sound Spraak.T) (of Spraak.P Spraak.K) (= sound Spraak.K) (of Spraak.T Spraak.P)
+            (= sound Spraak.B) (of Spraak.D Spraak.G) (= sound Spraak.D) (of Spraak.G Spraak.B) (= sound Spraak.G) (of Spraak.B Spraak.D)
+            (= sound Spraak.F) (of Spraak.S Spraak.SH) (= sound Spraak.S) (of Spraak.SH Spraak.F) (= sound Spraak.SH) (of Spraak.F Spraak.S)
+            (= sound Spraak.X) (of Spraak.SH Spraak.F) (= sound Spraak.TH) (of Spraak.SH Spraak.F)
+            (= sound Spraak.V) (of Spraak.Z Spraak.DH) (= sound Spraak.Z) (of Spraak.V Spraak.DH) (= sound Spraak.DH) (of Spraak.V Spraak.Z)
+            (= sound Spraak.M) Spraak.N (= sound Spraak.N) Spraak.M (= sound Spraak.NG) (of Spraak.M Spraak.N)
+            (= sound Spraak.L) (of Spraak.R Spraak.W) (= sound Spraak.R) (of Spraak.W Spraak.L) (= sound Spraak.W) (of Spraak.L Spraak.J)
+            (= sound Spraak.J) (of Spraak.W Spraak.L) (= sound Spraak.H) (of Spraak.J Spraak.W)
+            sound)))
+
+  ; A row of sounds (see spraak.slarp), before the vowel or with `late` after it.
+  (sig sounds (Fn [Int Int Float64 Bool] Int))
+  (defn sounds [row seed slur late]
+    (let [left row out 0 k (if late 20 0)]
+      (do (while (> left 0)
+            (let [sound (mod left 32) x (throw seed (+ k 1))]
+              (do (set! left (/ left 32))
+                  (cond (>= (throw seed k) slur) (set! out (Spraak.push out sound))
+                        (and late (< x 0.3)) ()
+                        (set! out (Spraak.push out (kin sound (throw seed (+ k 2))))))
+                  (set! k (+ k 3)))))
+          out)))
+
+  ; How far the vowel moves: `way` 0 opens or closes the mouth, 1 goes to the front
+  ; or the back of it. Never a little: that would only be an accent.
+  (sig bend (Fn [Int Float64 Int] Float64))
+  (defn bend [seed slur way]
+    (if (>= (throw seed 40) slur)
+      0.0
+      (let [x (- (* 2.0 (throw seed (+ 41 way))) 1.0)] (if (< x 0.0) (- (* 0.3 x) 0.2) (+ (* 0.3 x) 0.2))))))

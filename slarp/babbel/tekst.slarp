@@ -1,5 +1,5 @@
 ; A text as a page: sentences of phrases of syllables, and what the writing says
-; about how to say them: signs, brackets, quotes, capitals, stars and tags. No
+; about how to say them: signs, brackets, quotes, capitals, stars, tildes and tags. No
 ; pitch and no time yet: babbel.slarp gives those.
 (include "../basis.slarp")
 (include "letters.slarp")
@@ -8,7 +8,7 @@
 (defmodule Tekst
   (use Basis Letters)
   (private find-tag find-code take-code! take-said! take-codes! hash-of said-before? last-item? syllable! number! phrase-open! phrase-close!
-           sentence-close! word! short-for? signs! letters-of? short-start? digit-vowel hum! cover! apart! closing-star)
+           sentence-close! word! short-for? signs! letters-of? short-start? digit-vowel hum! cover! apart! fence? closing-fence)
 
   ; How a phrase ends. The first five are how a sentence ends.
   (def SPLIT 0) (def STATES 1) (def ASKS 2) (def EXCLAIMS 3) (def TRAILS 4) (def SWOOPS 5)
@@ -17,9 +17,10 @@
   ; A syllable. `first` and `last`: its characters in the shown text. `word`
   ; numbers the words; `head` and `tail`: the first and the last of its word.
   ; `given`: the word was said before. `weight`: how strong its accent is.
+  ; `slurred`: it stands between tildes, so it may become gibberish.
   (deftype Syl [
     first Int last Int vowel Int onset Int coda Int consonants Int stress Int extra Int kind Int
-    word Int head Bool tail Bool given Bool asks Bool phrase Int
+    word Int head Bool tail Bool given Bool asks Bool slurred Bool phrase Int
     at Float64 seconds Float64 from Float64 middle Float64 to Float64 loud Float64 shake Float64 weight Float64])
   ; Syllables [first, last). `aside`: in brackets.
   (deftype Phrase [first Int last Int ends Int aside Bool quoted Bool joins Bool])
@@ -34,7 +35,7 @@
     codes (Ptr Ints.List)             ; what is said
     places (Ptr Ints.List)            ; for each of those, which character of `shown` it stands for
     count Int                         ; the characters of `shown`
-    stars (Ptr Ints.List)             ; 1 for a character between stars
+    fences (Ptr Ints.List)            ; what a character stands between: STARRED, SLURRED, their sum or 0
     tags (Ptr Ints.List)              ; the mood that a tag before it gave
     raw (Ptr Ints.List) shown (Ptr Bytes.List)
     syls (Ptr Syls.List) phrases (Ptr Phrases.List) sentences (Ptr Sentences.List)
@@ -50,14 +51,14 @@
       (Syls.make 128) (Phrases.make 32) (Sentences.make 16) (Ints.make 64) (Woord.make) 0 false false false false true))
   (sig free (Fn [(Ref Page)] Unit))
   (defn free [p]
-    (do (Ints.free (of p codes)) (Ints.free (of p places)) (Ints.free (of p stars)) (Ints.free (of p tags)) (Ints.free (of p raw)) (Bytes.free (of p shown))
+    (do (Ints.free (of p codes)) (Ints.free (of p places)) (Ints.free (of p fences)) (Ints.free (of p tags)) (Ints.free (of p raw)) (Bytes.free (of p shown))
         (Syls.free (of p syls)) (Phrases.free (of p phrases)) (Sentences.free (of p sentences)) (Ints.free (of p said))
         (Woord.free (Page.word p))))
 
   (sig code (Fn [(Ptr Ints.List) Int] Int))
   (defn code [codes i] (if (any (< i 0) (>= i (Ints.length codes))) 0 (Ints.at codes i)))
 
-  ; --- tags and stars --------------------------------------------------------
+  ; --- tags, stars and tildes -------------------------------------------------
 
   ; The names of the moods, for the tags: `names` has them after each other, each
   ; ending in a 0. Gives the number of the one in codes [first, end), or -1.
@@ -75,35 +76,37 @@
   ; A letter without accent or capital, anything else as it is.
   (sig plain-code (Fn [Int] Int))
   (defn plain-code [c] (let [l (base c)] (if (= l 0) c l)))
-  (def STAR 42)
-  ; Where the stars that close those before `from` begin, or -1.
-  (sig closing-star (Fn [(Ptr Ints.List) Int] Int))
-  (defn closing-star [raw from]
+  (def STAR 42) (def TILDE 126)
+  (def STARRED 1) (def SLURRED 2)
+  (defn fence? [c] (or (= c STAR) (= c TILDE)))
+  ; Where the stars or the tildes c that close those before `from` begin, or -1.
+  (sig closing-fence (Fn [(Ptr Ints.List) Int Int] Int))
+  (defn closing-fence [raw from c]
     (let [i from end (Int.min (Ints.length raw) (+ from 200)) found -1 going (not (space? (code raw from)))]
       (do (while (and going (< i end))
-            (let [c (Ints.at raw i)]
-              (cond (= c 10) (set! going false)
-                    (= c STAR) (do (set! going false) (when (all (> i from) (not (space? (Ints.at raw (- i 1))))) (set! found i)))
+            (let [here (Ints.at raw i)]
+              (cond (= here 10) (set! going false)
+                    (= here c) (do (set! going false) (when (all (> i from) (not (space? (Ints.at raw (- i 1))))) (set! found i)))
                     (set! i (+ i 1)))))
           found)))
   ; The first c in raw [from, end), or -1.
   (sig find-code (Fn [(Ptr Ints.List) Int Int Int] Int))
   (defn find-code [raw from end c]
     (let [i from] (do (while (and (< i end) (/= (Ints.at raw i) c)) (set! i (+ i 1))) (if (< i end) i -1))))
-  (defn take-code! [p c place starred tag]
-    (do (Ints.push! (of p codes) c) (Ints.push! (of p places) place) (Ints.push! (of p stars) (if starred 1 0)) (Ints.push! (of p tags) tag)))
+  (defn take-code! [p c place within tag]
+    (do (Ints.push! (of p codes) c) (Ints.push! (of p places) place) (Ints.push! (of p fences) within) (Ints.push! (of p tags) tag)))
   (def BAR 124)
   ; {new|njoe}: shows what stands before the bar, raw [first, bar), and says what
   ; stands behind it, up to `end`. The letters that are said point at those shown.
-  (defn take-said! [p first bar end starred tag]
+  (defn take-said! [p first bar end within tag]
     (let [raw (of p raw) from (of p count) n (- bar first) m (- (- end bar) 1)]
       (do (for [i first bar] (encode! (of p shown) (Ints.at raw i)))
-          (for [i 0 m] (take-code! p (Ints.at raw (sum bar 1 i)) (+ from (/ (* i n) m)) starred tag))
+          (for [i 0 m] (take-code! p (Ints.at raw (sum bar 1 i)) (+ from (/ (* i n) m)) within tag))
           (of! p count (+ from n)))))
-  ; From `raw` to `codes`, `stars` and `tags`. A byte order mark is no letter.
+  ; From `raw` to `codes`, `fences` and `tags`. A byte order mark is no letter.
   (sig take-codes! (Fn [(Ref Page) (Ptr Ints.List)] Unit))
   (defn take-codes! [p names]
-    (let [raw (of p raw) i 0 n (Ints.length raw) starred false tag NO-TAG]
+    (let [raw (of p raw) i 0 n (Ints.length raw) within 0 tag NO-TAG]
       (while (< i n)
         (let [c (Ints.at raw i) next (+ i 1) shown (/= c 0xFEFF)]
           (do (when (= c 123)                                                    ; {
@@ -112,18 +115,18 @@
                       (when (= (code raw end) 125)
                         (let [mood (if (= end next) NO-TAG (find-tag raw next end names)) bar (find-code raw next end BAR)]
                           (if (all (> bar next) (< (+ bar 1) end))
-                          (do (take-said! p next bar end starred tag) (set! shown false) (set! next (+ end 1)))
+                          (do (take-said! p next bar end within tag) (set! shown false) (set! next (+ end 1)))
                           (when (or (>= mood 0) (= end next)) (do (set! tag mood) (set! shown false) (set! next (+ end 1))))))))))
-              (when (= c STAR)
-                (let [after next]
-                  (do (while (= (code raw after) STAR) (set! after (+ after 1)))
-                      (cond starred (do (set! starred false) (set! shown false) (set! next after))
-                            (all (or (= i 0) (not (said? (Ints.at raw (- i 1))))) (>= (closing-star raw after) 0))
-                              (do (set! starred true) (set! shown false) (set! next after))
-                            (set! next after)))))                                 ; stars that open nothing are signs
+              (when (fence? c)
+                (let [after next one (if (= c STAR) STARRED SLURRED)]
+                  (do (while (= (code raw after) c) (set! after (+ after 1)))
+                      (cond (/= (bit-and within one) 0) (do (set! within (- within one)) (set! shown false) (set! next after))
+                            (all (or (= i 0) (not (said? (Ints.at raw (- i 1))))) (>= (closing-fence raw after c) 0))
+                              (do (set! within (+ within one)) (set! shown false) (set! next after))
+                            (set! next after)))))                                 ; those that open nothing are signs
               (when shown
-                (for [j i (if (= c STAR) next (+ i 1))]
-                  (do (take-code! p c (of p count) starred tag) (of! p count (+ (of p count) 1))
+                (for [j i (if (fence? c) next (+ i 1))]
+                  (do (take-code! p c (of p count) within tag) (of! p count (+ (of p count) 1))
                       (encode! (of p shown) c))))
               (set! i next))))))
 
@@ -164,7 +167,7 @@
       (Syls.push! (of p syls)
         (Syl.init at at @(Woord.Part.vowel part) @(Woord.Part.onset part) @(Woord.Part.coda part) @(Woord.Part.consonants part)
                   @(Woord.Part.stress part) @(Woord.Part.extra part) @(Woord.Part.kind part)
-                  word head tail given asks (- (Phrases.length (of p phrases)) 1)
+                  word head tail given asks (/= (bit-and (Ints.at (of p fences) at) SLURRED) 0) (- (Phrases.length (of p phrases)) 1)
                   0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0))))
 
   ; Has this word been said among the last forty with weight?
@@ -190,7 +193,7 @@
   ; The Latin word in codes [first, end).
   (sig word! (Fn [(Ref Page) Int Int] Unit))
   (defn word! [p first end]
-    (let [codes (of p codes) w (Page.word p) starred (= (Ints.at (of p stars) first) 1)]
+    (let [codes (of p codes) w (Page.word p) starred (/= (bit-and (Ints.at (of p fences) first) STARRED) 0)]
       (do (Woord.begin! w)
           (for [i first end]
             (let [c (Ints.at codes i)] (Woord.add! w (if (= (sign c) APOSTROPHE) APOSTROPHE c) i)))
@@ -282,7 +285,7 @@
   ; Reads a text of n bytes; `names` as for `find-tag`. `false`: nothing to say.
   (sig read! (Fn [(Ref Page) (Ptr Byte) Int (Ptr Ints.List)] Bool))
   (defn read! [p text n names]
-    (do (Ints.clear! (of p codes)) (Ints.clear! (of p places)) (of! p count 0) (Ints.clear! (of p stars)) (Ints.clear! (of p tags)) (Ints.clear! (of p raw))
+    (do (Ints.clear! (of p codes)) (Ints.clear! (of p places)) (of! p count 0) (Ints.clear! (of p fences)) (Ints.clear! (of p tags)) (Ints.clear! (of p raw))
         (Bytes.clear! (of p shown)) (Syls.clear! (of p syls)) (Phrases.clear! (of p phrases)) (Sentences.clear! (of p sentences))
         (Ints.clear! (of p said))
         (of! p words 0) (of! p in-phrase false) (of! p in-sentence false) (of! p aside false) (of! p quoted false) (of! p opens true)

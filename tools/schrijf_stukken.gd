@@ -1819,25 +1819,28 @@ func _bij_druk(zin: Zin, from: float, to: float) -> Zin:
 
 
 ## The words of the song, spelled so that a Dutch mouth says them in English.
-const GEBABBEL := "{babble, babble, bitch, bitch|bäbbel bäbbel bitsj bitsj}, {rebel, rebel, party, party|rebbel rebbel partie partie}"
-const GEWELD := "{Sex, sex, sex, and don't forget the violence|seks seks seks end doont forget dhe vaajelens}"
-const BLABLA := "{Blah, blah, blah, got your lovey-dovey sad-and-lonely|bla bla bla gat joer lavvie davvie sed end loonlie}"
-const LEUS := "{Stick your stupid slogan in, everybody sing along|stik joer stoepit slookun in evrie baddie sing elong}"
-const ALLES := "{Everything has been said before|evrie thing hes bin sed biffor}"
-const NIETS := "{There's nothing left to say anymore|dhers nathing left toe see ennie mor}"
-const NAAM := "{When it's all the same you can ask for it by name|wen its ol dhe seem joe ken esk for it bai neem}"
-const KLAAR := "{Are you motherfuckers ready for the new shit?|ar joe madher fakkers reddie for dhe njoe sjit}"
-const STA_OP := "{Stand up and admit|stend up end edmit}"
-const MORGEN := "{tomorrow's never coming|toe marroos nevver kamming}"
-const DIT_IS := "{This is the new shit|dhis is dhe njoe sjit}"
-const SNAPPEN := "{Do we get it?|doe wie get it}"
-const WILLEN := "{Do we want it?|doe wie want it}"
-const WIE := "{Now it's you know who|nou its joe noo hoe}"
-const WAT := "{I got the you know what|ai gat dhe joe noo wat}"
-const WAAR := "{I stick it you know where|ai stik it joe noo weer}"
-const WAAROM := "{You know why, you don't care|joe noo wai joe doont keer}"
-const VERMAAK_1 := "{So let us|soo let us}"
-const VERMAAK_2 := "{entertain you|enter teen joe}"
+## Between tildes the voices make gibberish of them, as much as their `slur` says:
+## the listener should hear a language and no sentences, until the two words the
+## whole Ring has been working toward.
+const GEBABBEL := "~{babble, babble, bitch, bitch|bäbbel bäbbel bitsj bitsj}, {rebel, rebel, party, party|rebbel rebbel partie partie}~"
+const GEWELD := "~{Sex, sex, sex, and don't forget the violence|seks seks seks end doont forget dhe vaajelens}~"
+const BLABLA := "~{Blah, blah, blah, got your lovey-dovey sad-and-lonely|bla bla bla gat joer lavvie davvie sed end loonlie}~"
+const LEUS := "~{Stick your stupid slogan in, everybody sing along|stik joer stoepit slookun in evrie baddie sing elong}~"
+const ALLES := "~{Everything has been said before|evrie thing hes bin sed biffor}~"
+const NIETS := "~{There's nothing left to say anymore|dhers nathing left toe see ennie mor}~"
+const NAAM := "~{When it's all the same you can ask for it by name|wen its ol dhe seem joe ken esk for it bai neem}~"
+const KLAAR := "~{Are you motherfuckers ready for the|ar joe madher fakkers reddie for dhe}~ {new shit?|njoe sjit}"
+const STA_OP := "~{Stand up and admit|stend up end edmit}~"
+const MORGEN := "~{tomorrow's never coming|toe marroos nevver kamming}~"
+const DIT_IS := "~{This is the|dhis is dhe}~ {new shit|njoe sjit}"
+const SNAPPEN := "~{Do we get it?|doe wie get it}~"
+const WILLEN := "~{Do we want it?|doe wie want it}~"
+const WIE := "~{Now it's you know who|nou its joe noo hoe}~"
+const WAT := "~{I got the you know what|ai gat dhe joe noo wat}~"
+const WAAR := "~{I stick it you know where|ai stik it joe noo weer}~"
+const WAAROM := "~{You know why, you don't care|joe noo wai joe doont keer}~"
+const VERMAAK_1 := "~{So let us|soo let us}~"
+const VERMAAK_2 := "~{entertain you|enter teen joe}~"
 
 
 func _ijzeren_ring() -> Stuk:
@@ -2286,7 +2289,7 @@ func _ring_schemering() -> Bedrijf:
 			"rit": "~ | [1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 1 3 _] 5 _ 3 | ~ | [1 _ _ 5- 1 _] 3 _ 1 | [5 _ _ 3 5 _] 1+ _ 5 | [6 _ _ 3 6 _] 1+ _ 3+ | #7 _ _ 2+",
 		}, {
 			"smid": ["{spottend}" + GEBABBEL, "", "", "{brul}" + LEUS, "", "", "", ""],
-			"mannen": ["{boos}{party, party|partie partie}", "", "", "", "{boos}{party, party|partie partie}", "", "", ""],
+			"mannen": ["{boos}~{party, party|partie partie}~", "", "", "", "{boos}~{party, party|partie partie}~", "", "", ""],
 		}),
 		# The pyre. She sings what the song says to the hall, and the orchestra goes on
 		# with her tune when the words are used up.
@@ -2341,7 +2344,7 @@ func _ring_schemering() -> Bedrijf:
 			"smid": "~ | [5- 5-] [5- 5-] [6- 6-] 5- | ~ | ~ | ~ | [5- 5-] [5- 5-] [6- 6-] 5- | ~ | ~",
 			"haak": haak + " | " + haak_kort + " | " + haak + " | ~",
 			"zang": "1 _ _ _ | 3 _ _ _ | 4 _ 3 _ | 1 _ _ ~ | 5 _ _ _ | 7 _ _ _ | 4 _ 2 _ | 5 _ _ ~",
-		}, {"smid": ["", "{fluister}{babble, babble, babble, blah|bäbbel bäbbel bäbbel bla}", "", "", "", "{fluister}{rebel, rebel, rebel, blah|rebbel rebbel rebbel bla}", "", ""]}),
+		}, {"smid": ["", "{fluister}~{babble, babble, babble, blah|bäbbel bäbbel bäbbel bla}~", "", "", "", "{fluister}~{rebel, rebel, rebel, blah|rebbel rebbel rebbel bla}~", "", ""]}),
 		_bij_druk(_scene("vrouw_zon", 8, "", "IV^2 | IV^2 | bVII | i | bIII | iv | iiø7 | V", {
 			"nixen": "[1+ _ 3+] 7 [1+ _ 3+] 7 | [1+ 3+ 7] [2+ 1+ 6] 1+ ~ | ~ | ~ | ~ | ~ | ~ | ~",
 			"zang": "~ | ~ | 4+ _ 2+ _ | 1+ _ _ ~ | 7 _ [_ 6] 5 | 4 _ 6 _ | 2+ _ 1+ _ | #7 _ _ ~",
@@ -2534,7 +2537,7 @@ func _ring_slot(stuk: Stuk) -> void:
 	}, {
 		"heldin": ["", "", "{blij}Weia!", "", "{blij}Waga!", "", "", "", "", ""],
 		"nixen": ["", "", "", "", "", "", "", "", "{blij}Weia! Waga! Weia!", ""],
-		"smid": ["", "", "", "", "", "", "", "", "", "{fluister}{babble, babble|bäbbel bäbbel}"],
+		"smid": ["", "", "", "", "", "", "", "", "", "{fluister}~{babble, babble|bäbbel bäbbel}~"],
 	})
 	stuk.ending_lost = _scene("verloren", 6, "", "vø7 | vø7 | i | i | bII | i5", {
 		"smid": "~ | ~ | ~ | ~ [5 _ 1+ _] [_ _ 1+ _] 5- | ~ | [~ ~ 1 1] [1 _ b2 _] 1 ~",
