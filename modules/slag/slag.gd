@@ -45,7 +45,8 @@ extends "res://core/module.gd"
 ## (takes_stroke), not a ball's.
 ##
 ## A dazed kolver ("kolver.dazed") cannot begin a stroke and loses the one it
-## winds up; the host refuses what still comes.
+## winds up; the host refuses what still comes. Whose mind leaves the kolver
+## ("kolver.mind") puts the club down as well.
 ##   slag.spreiding spread of an automatic kind: spread_deg / (1 + v)  (host)
 ##   and whatever a kind `needs`, such as slag.ratel        (local and host)
 ## Service "stroke":
@@ -64,11 +65,12 @@ extends "res://core/module.gd"
 ##   predict(kind, power) -> {points: PackedVector3Array, landing: Vector3 or
 ##     null}: where a stroke along the local aim would go now, until it first
 ##     touches something on layer WORLD (bots and tests use it too)
-##   boost(ball) -> {kind, damage, pass, rebound, impact, flown, rolled, heat}
+##   boost(ball) -> {kind, damage, pass, rebound, impact, size, flown, rolled, heat}
 ##     (host) what the stroke makes of this ball now: factors on the damage of
 ##     a direct hit, on a spirit's toughness, on the bounce and on the damage
 ##     of the impact (0: it makes none; above 0 the ball explodes at its first
-##     touch and is gone); metres flown and rolled; heat 0..3.
+##     touch and is gone); how wide that is, as a factor; metres flown and rolled;
+##     heat 0..3.
 ##     Damage, pass and heat follow its growth; rolled is every metre it rolled.
 ##     A ball in nobody's stroke has kind "" and makes no impact.
 ##
@@ -184,6 +186,9 @@ func _module_setup() -> void:
 	# From the bus, as the spirits module does, so a stroke counts whoever tells it.
 	ctx.bus.on(&"stroke.struck", _remember)
 	ctx.bus.on(&"kolver.dazed", _on_dazed)
+	ctx.bus.on(&"kolver.mind", func(data: Dictionary) -> void:
+		if data["away"]:
+			cancel())
 	ctx.bus.on(&"mods.changed", _on_mods_changed)
 	ctx.provide(&"stroke", self)
 	_tell_numbers()
@@ -297,7 +302,7 @@ func _know(peer_id: int) -> void:
 	_known[peer_id] = true
 	var needed := PackedFloat64Array()
 	for soort in _kinds:
-		needed.append(ctx.bonus(peer_id, StringName(soort.needs)) if soort.needs != "" else 0.0)
+		needed.append(ctx.bonus(peer_id, StringName(soort.needs)) if soort.needs != "" and soort.by_hand else 0.0)
 	_core.set_player(peer_id, ctx.bonuses(peer_id, _core.bonus_names()), needed)
 
 

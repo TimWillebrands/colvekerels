@@ -55,6 +55,9 @@ then has exactly four H2 sections, in this order:
 - [Strike, change stroke, blast](./slag-en-knal.md): wind-up strike, the cooldown, the three strokes, keys 1 to 3, R and the mouse wheel, blast-jump. Proven: `scenarios/slag_en_knal.txt`, `slag_herstel.txt`, `slag_drijven.txt`, `slag_rollen.txt`, `slag_afkoelen.txt`, `slag_boog.txt` (test bench).
 - [The mist on the bog](./veennevel.md): a glowing sheet of mist on the bog, none on the square, that parts and closes round a wading kolver. Proven: `scenarios/veennevel.txt` (screenshots).
 - [The campaign](./veldtocht.md): the korpshuis, the map table, the chapters, the end tally that leads on. Proven: `scenarios/veldtocht_begin.txt`, `scenarios/duinen_agenda.txt`, `scenarios/veldtocht_einde.txt`.
-- [The book](./boek.md): it lies on the guild table where a level has one, else Tab opens it anywhere: the growth web and the guild tree, where points are spent. Proven: `scenarios/gildetafel.txt`, `scenarios/boek.txt`.
+- [The book](./boek.md): it lies on the guild table where a level has one, else Tab opens it anywhere: the growth web and the guild tree, where points are spent. Proven: `scenarios/gildetafel.txt`, `scenarios/boek.txt`, `scenarios/gilde_verbond.txt`.
 - [The hat rack](./kapstok.md): K opens it anywhere: take a free hat by number, click or Enter, another face, the kolver faces the player meanwhile. Proven: `scenarios/hoed_kiezen.txt`.
 - [The doll that takes shape](./pop.md): a kolver's doll starts as a blank and gains face, paint and dress with the nodes its player takes on the web; the hat rack shows it from the front. Proven: `scenarios/pop_groeit.txt`, `scenarios/pop_gekleed.txt` (with a stand-in for the experience).
+- [The mind that leaves at the top of a lob](./uittreding.md): Uittreding on the web, the view from above, the bolts, the way home, the rest. Proven: `scenarios/uittreding.txt`.
+- [The plane on a sling](./vlieger.md): build it, launch it with a struck ball of turf, fly, fire hail, crash. Proven: `scenarios/vlieger.txt`.
+- [Friendly fire](./stoot.md): impacts and towers push a kolver. Proven: `scenarios/stoot.txt`; a friend's ball only in `tests/stoot_net.slarp`.

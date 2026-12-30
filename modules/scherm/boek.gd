@@ -7,6 +7,9 @@ extends Control
 ## spend. It reads the progress service while open and asks it to spend points
 ## when a node is clicked.
 ##
+## A guild node that needs several others (`needs`) shows how many of them are
+## there, "1/2", and its text names the ones that are missing.
+##
 ## The guild's nodes stand at their `pos`, in units of `tree_column` and
 ## `tree_row`. When none has one, they are laid out from `requires`: roots side
 ## by side, each node under the one it needs.
@@ -332,6 +335,7 @@ func _show_web(me: int, kind: String, points: int, choosing: bool) -> void:
 		legend.append(["start", "Jouw begin", Dienst.colour(mine.get("color"), unknown_class_colour)])
 		legend.append_array([["held", "Genomen"], ["open", "Beschikbaar"] if points > 0 else ["next", "1 punt nodig"], ["closed", "Buiten bereik"]])
 	_web.set(&"legend", legend)
+	_web.set(&"headings", Dienst.ask(ctx, &"progress", &"web_words", [], []))
 	_web.set(&"walk_open_only", choosing)
 	_web.call(&"show_nodes", entries)
 
@@ -460,14 +464,14 @@ func _show_tree() -> void:
 		_tree_states[id] = state
 		var unlocks := str(node.get("unlocks", ""))
 		var icon: Texture2D = Plaatje.find(null, [unlocks]) if unlocks != "" else null
-		var reachable: bool = needs.is_empty() or needs.any(func(other: String) -> bool: return bool(by_id[other].get("bought", false)))
+		var lacks := int(node.get("lacks", 0))
 		var note := "Gekocht"
 		if state == "open":
 			note = "Kopen  ·  %s" % Dienst.count(cost, "gildepunt", "gildepunten")
 		elif state == "shut":
 			note = "Vervallen  ·  het gilde koos %s" % _chosen_of(str(node.get("keuze", "")), by_id)
-		elif not bought and not reachable:
-			note = "Vereist %s" % _any_of(needs, by_id)
+		elif not bought and lacks > 0:
+			note = _missing(node, needs, by_id)
 		elif not bought:
 			note = "%s nodig  ·  %d beschikbaar" % [Dienst.count(cost, "gildepunt", "gildepunten"), team]
 		var at: Vector2 = (node.get("pos", Vector2.ZERO) as Vector2) * Vector2(tree_column, tree_row) if placed \
@@ -480,6 +484,7 @@ func _show_tree() -> void:
 			"id": id, "label": str(node.get("label", id)), "description": str(node.get("description", "")),
 			"pos": at, "links": needs, "choice": str(node.get("keuze", "")),
 			"state": state, "size": "groot" if unlocks != "" else "klein", "cost": cost,
+			"tally": "%d/%d" % [int(node["needs"]) - lacks, node["needs"]] if lacks > 0 and int(node.get("needs", 1)) > 1 else "",
 			"icon": icon, "glyph": unlocks.substr(0, 1).to_upper() if unlocks != "" and icon == null else "",
 			"name_always": true, "note": note,
 		})
@@ -493,7 +498,7 @@ func _show_tree() -> void:
 	_tree.call(&"show_nodes", entries)
 
 
-## The nodes of which one must be bought before this one.
+## The nodes that lead to this one.
 func _needs(node: Dictionary, by_id: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	for other: Variant in [node.get("requires", "")] + Array(node.get("requires_any", [])):
@@ -502,13 +507,28 @@ func _needs(node: Dictionary, by_id: Dictionary) -> Array[String]:
 	return out
 
 
-func _any_of(ids: Array[String], by_id: Dictionary) -> String:
+## What has to be bought before this node opens. Nodes that exclude each other
+## count as one way: "Stokersgilde en (Weerhaken of Snelle pezen)".
+func _missing(node: Dictionary, needs: Array[String], by_id: Dictionary) -> String:
+	var lacks := int(node["lacks"])
+	var ways := {}  # a choice, or the id of a node without one -> the labels still to be had
+	for id in needs:
+		var other: Dictionary = by_id[id]
+		if not bool(other.get("bought", false)) and not bool(other.get("closed", false)):
+			var choice := str(other.get("keuze", ""))
+			var way := "keuze " + choice if choice != "" else id
+			ways[way] = ways.get(way, []) + [str(other.get("label", id))]
+	var all := ways.size() <= lacks
 	var words: Array[String] = []
-	for id in ids:
-		words.append(str(by_id[id].get("label", id)))
+	for labels: Array in ways.values():
+		var either := " of ".join(labels)
+		words.append("(%s)" % either if labels.size() > 1 and all and ways.size() > 1 else either)
+	var told := "%d van %d nodig" % [node["needs"], needs.size()] if int(node.get("needs", 1)) > 1 else ""
+	if all:
+		return ("%s  ·  Nog %s" % [told, " en ".join(words)]) if told != "" else "Vereist %s" % " en ".join(words)
 	if words.size() > 3:
-		return "een knoop hierboven"
-	return " of ".join(words)
+		return told if told != "" else "Vereist een van de knopen hierboven"
+	return ("%s  ·  Nog %s" % [told, " of ".join(words)]) if told != "" else "Vereist %s" % " of ".join(words)
 
 
 ## The label of the node that was bought of this choice.

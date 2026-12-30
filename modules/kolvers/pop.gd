@@ -128,6 +128,8 @@ const COAT := "jas"
 	"mars": PackedStringArray(["Mars"]),
 	"gereedschap": PackedStringArray(["Gereedschap"]),
 	"kantelen": PackedStringArray(["KanteelL", "KanteelR"]),
+	"weerhaan": PackedStringArray(["Weerhaan"]),
+	"stormglas": PackedStringArray(["Stormglas"]),
 }
 @export_subgroup("More parts")
 ## A model whose nodes are parts the doll's own model lacks: tools, and what
@@ -148,6 +150,7 @@ const COAT := "jas"
 	"Zielenkooi": "Romp", "ZevenmijlsL": "LaarsL", "ZevenmijlsR": "LaarsR",
 	"Zeiljas": "Romp", "Tonrug": "Romp", "Kanonloop": "Romp", "Vangnet": "Romp",
 	"Mars": "Romp", "Gereedschap": "Romp", "KanteelL": "Romp", "KanteelR": "Romp",
+	"Weerhaan": "Romp", "Stormglas": "Romp",
 }
 @export_subgroup("")
 ## The limbs a node can lend an accent: a name -> the parts it makes thicker

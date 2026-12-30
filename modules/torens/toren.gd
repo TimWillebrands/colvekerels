@@ -76,8 +76,9 @@ enum Craft { NOTHING, SHOOTS, GUSTS, BURNS }
 @export_group("Part in the supply")
 ## What it is to the aanvoer module. "molen": strikes balls on. "schuur": the
 ## same, but takes in what nobody needs now. "gat": makes the nearest vein
-## faster. Empty: only a mouth.
-@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "molen,schuur,gat") var role := ""
+## faster. Empty: only a mouth. "vlieger" is for the vlieger module: a ball of turf
+## against it throws up its plane.
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "molen,schuur,gat,vlieger") var role := ""
 ## Metres it strikes a ball, before molen.bereik. For a gat: how far from a
 ## vein it may stand.
 @export_range(0.0, 150.0, 1.0) var relay_range := 34.0
@@ -93,6 +94,11 @@ enum Craft { NOTHING, SHOOTS, GUSTS, BURNS }
 @export_group("Reach")
 ## Metres from its middle, seen from above, in which it notices spirits.
 @export_range(1.0, 60.0, 0.5) var attack_range := 11.0
+
+@export_group("Kolvers in the way")
+## Metres per second it gives a kolver right beside where its shot bursts, or, for
+## one that blows, right beside itself; less further off (modules/stoot). 0: none.
+@export_range(0.0, 30.0, 0.1) var shove := 0.0
 
 var tower_id := -1
 ## The peer who built it: their bouw.toren_* bonuses apply.
@@ -261,6 +267,16 @@ func play_effect(_reach: float) -> void:
 
 
 func _on_finished() -> void:
+	pass
+
+
+## Where a plane lies on it, in the world, its nose along +Z; null for none.
+func berth() -> Variant:
+	return null
+
+
+## On every peer: whether its plane lies there.
+func show_plane(_here: bool) -> void:
 	pass
 
 

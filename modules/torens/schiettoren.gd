@@ -60,6 +60,9 @@ extends "res://modules/torens/toren.gd"
 @export_range(1.0, 200.0, 0.5) var projectile_speed := 40.0
 ## How high it arcs above the straight line, in metres, at the middle of its flight.
 @export_range(0.0, 10.0, 0.05) var arc_height := 0.2
+## What it weighs in kilos: a kolver in its way is pushed by it (modules/stoot), and
+## it flies on. 0: it goes by, as light does.
+@export_range(0.0, 200.0, 0.1) var shot_mass := 0.0
 ## Size of the puff where it hits, in metres. 0 for none.
 @export_range(0.0, 5.0, 0.05) var impact_size := 0.4
 ## Colour of that puff.

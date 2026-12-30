@@ -52,7 +52,7 @@
 (defn bench [] (arguments --ruleset=res://tests/toetsbank.tscn))
 (defn module [name] (str "--with=" name ":res://modules/" name "/" name ".tscn"))
 
-(defn tests []
+(defn game-tests []
   [(solo "wiron_spel" --ruleset=wiron --with=wiron:res://tests/wiron_module.gd)
    (net "spel_net")
    (solo "korpshuis" --ruleset=korpshuis --with=test:res://tests/korpshuis_module.gd --korpshuis-zonder=terug)
@@ -96,6 +96,12 @@
    (solo "aanvoer" --ruleset=res://tests/oefenkaal.tscn --level=res://tests/aanvoer_baan.tscn (module "torens") (module "aanvoer")
          --with=test:res://tests/aanvoer_module.gd)
    (solo "kunsten" %@&(bare) (module "kunsten") --with=test:res://tests/kunsten_module.gd)
+   (solo "stoot" %@&(bare) (module "torens") (module "geesten") (module "stoot") --with=test:res://tests/stoot_module.gd)
+   (net "stoot_net")
+   (solo "uittreding" %@&(bare) (module "geesten") (module "uittreding") --with=test:res://tests/uittreding_module.gd)
+   (net "uittreding_net")
+   (solo "vlieger" %@&(bare) (module "torens") (module "geesten") (module "vlieger") --with=test:res://tests/vlieger_module.gd)
+   (net "vlieger_net")
    (solo "landschap" --ruleset=res://tests/oefenkaal.tscn --level=res://tests/landschap_baan.tscn (module "geesten") (module "torens")
          --with=test:res://tests/landschap_module.gd)
    (solo "pop" %@&(bare) (module "ambachten") (module "aanwas") (module "hoeden") --with=test:res://tests/pop_module.gd)
@@ -133,9 +139,10 @@
    (solo "ambachten" %@&(bare) (module "ambachten") --with=test:res://tests/ambachten_module.gd)
    (program "steam_kamer" [(godot)] --headless --path . --script res://tests/steam_kamer.gd)
    (program "steam_editor" [(godot)] --headless --path . --script res://tests/steam_editor.gd)
-   (program "naden" tools/keur_naden.slarp)
-   ; The workshop: docs/werkplaats.md.
-   (net "sessie_net")
+   (program "naden" tools/keur_naden.slarp)])
+; The workshop: docs/werkplaats.md.
+(defn workshop-tests []
+  [(net "sessie_net")
    (net "proef_net")
    (program "ingang" [(godot)] --headless --path . --script res://tests/ingang.gd)
    (net "ingang_net")
@@ -150,6 +157,8 @@
    (program "wereld_soorten" [(godot)] --headless --path . --script res://tests/wereld_soorten.gd)
    (program "wereld_eigen" [(godot)] --headless --path . --script res://tests/wereld_eigen.gd)
    (program "wereld_scenes" [(godot)] --headless --path . --script res://tests/wereld_scenes.gd)])
+; A list of its own for each, for one function cannot hold them all.
+(defn tests [] (Array.append (game-tests) &(workshop-tests)))
 
 ; What an import depends on: the Godot that does it, the assets with their size and time, and which scenes, scripts and classes
 ; there are. Godot reads what is in a scene or a script when it runs, so a change in one needs no import.

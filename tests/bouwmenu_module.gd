@@ -387,7 +387,13 @@ func _dazed(menu: Object) -> void:
 	for tick in 40:
 		await get_tree().physics_frame
 	_check("until it is over", 1.0 if menu.pick("pijltoren") else 0.0, 1.0, 0.0)
-	menu.pick("")
+	ctx.bus.emit(&"kolver.mind", {"away": true})
+	await _frame()
+	_check("a mind that leaves puts it away", 1.0 if menu.selected() == "" and not menu.wheel_open() else 0.0, 1.0, 0.0)
+	_check("and the wheel stays shut", 1.0 if menu.open_wheel() else 0.0, 0.0, 0.0)
+	ctx.bus.emit(&"kolver.mind", {"away": false})
+	_check("until it is back", 1.0 if menu.open_wheel() else 0.0, 1.0, 0.0)
+	menu.close_wheel(false)
 	await _frame()
 
 

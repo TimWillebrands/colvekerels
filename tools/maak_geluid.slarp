@@ -1,6 +1,7 @@
 #!/bin/sh
 ":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
-; Makes every sound of modules/effecten from nothing but numbers.
+; Makes every sound of modules/effecten from nothing but numbers, and the motor of the
+; plane in modules/vlieger.
 ;
 ;   tools/maak_geluid.slarp            # writes modules/effecten/geluid/*.wav
 ;   tools/maak_geluid.slarp --check    # also prints a measurement of each file
@@ -552,6 +553,41 @@
   ; The bell at the top of the house. It was cast cheaply.
   (defn korpsklok [rng] (room (place (bell 330.0 2.4 rng 1.2) 0.35 (bell 337.0 2.0 rng 1.0) 0.0) rng 0.5 0.14 4000.0))
 
+  ; The mind out of the body, the plane, and being pushed.
+
+  ; The mind goes up out of the body: a breath drawn in, and a glass bell far above it.
+  (defn uittreding [rng]
+    (let [x (fade [t (swept rng 0.9 (fn [t] (+ 300.0 (* 2600.0 (squared (/ t 0.9))))) 0.9)] (* 0.8 (squared (arch t 0.9))))
+          y (place x 0.35 (bell 1174.7 1.6 rng 0.4) 0.42)]
+      (room (place y 0.2 (bell 880.0 1.4 rng 0.3) 0.5) rng 0.6 0.25 4500.0)))
+  ; A small bolt leaves: a spit of steam and a short falling whistle.
+  (defn schicht [rng]
+    (let [x (scaled (shaped (band (noise rng 0.16) 1800.0 7000.0) 0.001 0.03) 0.5)]
+      (place x 0.8 (shaped (sweep 1500.0 320.0 0.22 5.0) 0.002 0.06) 0.0)))
+  ; A handful of shot out of a small barrel: a dry crack with a little chest under it.
+  (defn hagel [rng]
+    (let [x (mixed (scaled (shaped (band (noise rng 0.18) 700.0 6000.0) 0.0004 0.022) 0.9) 0.9 &(shaped (sweep 210.0 70.0 0.16 6.0) 0.0008 0.04) 0)]
+      (room (place x 0.2 (metal 940.0 0.12 rng) 0.004) rng 0.25 0.12 4000.0)))
+  ; The sling lets go: rope off the pawl, the arm against its beam, and the air behind the plane.
+  (defn slinger [rng]
+    (let [x (place (zeros (count 0.5)) 0.9 (low (pluck 74.0 0.5 rng 0.985) 1800.0) 0.0)
+          y (place x 1.0 (wood 96.0 0.35 rng 0.7) 0.07)
+          z (place y 0.7 (shaped (swept rng 0.8 (fn [t] (+ 400.0 (* 1900.0 t))) 1.0) 0.08 0.25) 0.08)]
+      (room (place z 0.4 (wood 131.0 0.2 rng 0.5) 0.16) rng 0.4 0.16 4000.0)))
+  ; Something heavy against a body in a thick coat, and the breath that leaves it.
+  (defn stoot [rng]
+    (let [x (mixed (scaled (shaped (sweep 150.0 58.0 0.28 6.0) 0.001 0.07) 0.9) 0.7 &(shaped (low (noise rng 0.14) 900.0) 0.0006 0.03) 0)]
+      (place x 0.35 (shaped (band (noise rng 0.22) 500.0 1700.0) 0.02 0.06) 0.05)))
+  ; The motor of the plane, a seamless loop of two seconds: a peat boiler that puffs thirteen times a second and a wooden screw.
+  ; Every part goes round a whole number of times in the loop.
+  (defn vlieger_ronk [rng]
+    (let [n (count 2.0) air (band-of-loop rng n 500.0 3200.0) loud (spread &air)
+          turn (fn [cycles t] (sin (/ (product tau cycles t) 2.0)))]
+      (each [v i air]
+        (let [t (/ (cast Float64 i) SR) puff (squared (+ 0.5 (* 0.5 (turn 26.0 t)))) blade (+ 0.5 (* 0.5 (turn 104.0 t)))]
+          (sum (* 0.3 (turn 104.0 t)) (* 0.2 (turn 208.0 t)) (* 0.09 (turn 312.0 t)) (* 0.12 (turn 52.0 t))
+               (* (* 0.16 (/ v loud)) (+ (* 0.6 puff) (* 0.4 (squared blade)))))))))
+
   (deftype Sort [name (Array Byte) make (Fn [(Ref Noise.State)] (Array Float64))])
   (defndynamic rows [names] (if (empty? names) '() (cons `(Sort.init (str %(str (car names))) (fn [rng] (%(car names) rng))) (rows (cdr names)))))
   (defmacro table [:rest names] `[%@(rows names)])
@@ -566,8 +602,10 @@
            huil staar draad_knapt stamp_op stamp_neer anker_op anker_neer roep
            schipper_kentert sprong verijdeld suf graai laat_vallen meegenomen schild
            vlam jacht ketting polsstok balrit meeslag luchtsprong startklok doorgang
-           eindklok korpsklok))
-  (defn is-loop [name] (String.is name "sfeer"))
+           eindklok korpsklok uittreding schicht hagel slinger stoot vlieger_ronk))
+  (defn is-loop [name] (or (String.is name "sfeer") (String.is name "vlieger_ronk")))
+  ; A sound that a thing makes all the time lies beside that thing: a module loads nothing of another.
+  (defn folder-of [name] (if (String.is name "vlieger_ronk") (str "modules/vlieger") (str "modules/effecten/geluid")))
 
   ; --- finishing and checking --------------------------------------------------
 
@@ -608,13 +646,13 @@
                      (str "ends " (short (abs @(Array.nth x 0))) "/" (short (abs @(Array.nth x (- n 1)))))))))))
 
   (defn make [args]
-    (let [check (String.is-in &(str "--check") args) only (Array.filter args (fn [a] (not (String.starts a "--")))) out "modules/effecten/geluid"]
-      (do (make-folder [out])
-          (foreach [sound &(sounds)]
+    (let [check (String.is-in &(str "--check") args) only (Array.filter args (fn [a] (not (String.starts a "--"))))]
+      (do (foreach [sound &(sounds)]
             (let [name (Sort.name sound)]
               (when (or (= (Array.length &only) 0) (String.is-in name &only))
-                (let [rng (Noise.of (Sound.check name)) x (finish name ((Sort.make sound) &rng)) path (str out "/" name ".wav")]
-                  (do (write-text &path &(Wav.of-whole &(whole &x) 44100 1 16))
+                (let [rng (Noise.of (Sound.check name)) x (finish name ((Sort.make sound) &rng)) out (folder-of name) path (str &out "/" name ".wav")]
+                  (do (make-folder [&out])
+                      (write-text &path &(Wav.of-whole &(whole &x) 44100 1 16))
                       (if check (say (measured name &path)) (say name ".wav " (Float64.to-string (/ (cast Float64 (Array.length &x)) SR) 2) "s")))))))))))
 
 (defn main [argc argv]

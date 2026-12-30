@@ -11,14 +11,13 @@ tap R
 wait 0.2
 state start
 expect start stroke == boog
-expect start balls == 0
 mouse left down
 until stroke_charge >= 0.1 5
 shot 01_leeg_boog
 mouse left up
 wait 0.5
 state leeg_vlucht
-expect leeg_vlucht balls == 1
+expect leeg_vlucht balls > start.balls
 expect leeg_vlucht impacts == 0
 until impacts > 0 6
 wait 0.03
@@ -32,7 +31,7 @@ shot 05_leeg_na
 wait 1.5
 state leeg
 expect leeg impacts == 1
-expect leeg balls == 0
+expect leeg balls == start.balls    # what lies there is the peat of the vein by the tower lane
 expect leeg direct_hits == 0
 expect leeg range_damage == 0
 until stroke_cooldown == 0 6
@@ -51,6 +50,6 @@ shot 09_plof
 wait 1
 state geploft
 expect geploft impacts == 2
-expect geploft balls == 0
+expect geploft balls == start.balls
 expect geploft range_damage > 0
 quit

@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://modules/scherm/hand.tscn" id="8_hand"]
 [ext_resource type="Script" path="res://modules/scherm/tekens.gd" id="9_tekens"]
 [ext_resource type="PackedScene" path="res://modules/scherm/agendablad.tscn" id="10_agenda"]
+[ext_resource type="PackedScene" path="res://modules/scherm/geestblad.tscn" id="11_geest"]
 [ext_resource type="Script" path="res://sfeer/papier/toets.gd" id="t_toets"]
 [ext_resource type="Script" path="res://sfeer/papier/toetsregel.gd" id="t_regel"]
 
@@ -382,6 +383,22 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_top = -24.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="Geestblad" parent="." instance=ExtResource("11_geest")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -24.0
+offset_right = 220.0
 offset_bottom = -24.0
 grow_horizontal = 2
 grow_vertical = 0

@@ -1,0 +1,70 @@
+# Proefbaan: the Vlieger, a plane on a sling. It is built from the build wheel beside the peat
+# of the tower lane, a turf ball is rolled into its firebox, and the mind flies along: the mouse
+# steers, the left button fires hail until there is none left, and the plane is flown into the
+# spirits. After that the kolver stands where they stood, and the sling winds back.
+# args: --ruleset=proefbaan
+wait 3
+click left
+wait 0.5
+tap G                       # the spirits come: they walk while the sling is built
+walkto 4 -2.5                # round the feast table
+walkto 20 -2.5
+walkto 36 7 30
+face 36 -10
+down Q                      # the build wheel: up is Torens, its key 8 the Vlieger
+look 0 -150
+wait 0.4
+shot 01_bouwwiel
+tap 8
+up Q
+aim 36 0 -3.4
+wait 0.5
+state hand
+expect hand tower_selected == vlieger
+shot 02_schim
+click left
+wait 5
+state gebouwd
+expect gebouwd towers == 1
+expect gebouwd mind == ""
+walkto 36 4.4               # behind the peat vein
+face 36 -5
+wait 24                     # the kaasdieven have come round the bend by now
+shot 03_turf                # a turf ball lies in front, and the sling behind it
+state voor
+tap 3                       # the rolslag
+wait 0.3
+mouse left down
+until stroke_charge >= 0.5 5
+mouse left up
+until mind == Vlieger 6
+wait 0.15
+shot 04_weg
+wait 0.45
+state vlucht
+expect vlucht mind_panel == true
+expect vlucht mind_shots == 26
+expect vlucht plane_speed > 12
+expect vlucht plane_y > 1.5
+shot 05_vlucht
+look -90 95                 # left and down: along the far leg of the lane, x 30 (`aim` counts
+wait 0.2                    # from the kolver's own eyes, so it is of no use up here)
+mouse left down
+wait 0.5
+shot 06_hagel
+state hagel
+expect hagel mind_shots < 26
+until plane_crashes == 1 14 # it bores itself into the lane
+mouse left up
+wait 0.1
+shot 07_klap
+until mind == "" 4
+wait 1.2
+state terug
+expect terug plane_crashes == 1
+expect terug plane_damage > 100
+expect terug mind_panel == false
+expect terug sling_wait > 5
+expect terug strokes == 1
+shot 08_terug
+quit

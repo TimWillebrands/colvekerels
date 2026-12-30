@@ -5,6 +5,8 @@ extends Resource
 ## inspector afterwards.
 
 @export var nodes: Array[Webknoop] = []
+## Names of parts of the web, and where on it they stand.
+@export var words: Dictionary[String, Vector2] = {}
 
 
 ## What a kolver's figure is told (`set_traits` of the kolvers module) of a

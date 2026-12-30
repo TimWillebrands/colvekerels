@@ -216,7 +216,10 @@ so that `sample` on a Mac shows where the time goes.
 Slarp compiles the core as one piece, and its tables are full at 500,000 nodes:
 "input too large, a compiler table is full". A macro is copied out at every use,
 so a long body in `list-of`, `defrow` or `Brug.class` counts for every list, row
-and class. Keep the work in a function and let the macro only call it.
+and class. Keep the work in a function and let the macro only call it. What a macro
+works out on the way counts too, and each call copies all of its arguments: let a
+`defndynamic` go through a list, not a macro that calls itself. (That and shorter
+comparisons in `Brug.class` took the core from 507,000 to 486,000 nodes.)
 
 The bindings of Jolt that come with Slarp took 60,000 of them, for functions that
 nobody here calls. `tools/snoei_jolt.slarp` writes `build/jolt.slarp` with only what
@@ -261,9 +264,12 @@ the script that makes it.
 | `regie/` | The match directors | `SlarpWaves`, `SlarpSiege` | `modules/golven/`, `modules/bestorming/` |
 | `schatkist/` | The purse and the coins | `SlarpPurse` | `modules/schatkist/` |
 | `slag/` | The strokes | `SlarpStroke` | `modules/slag/` |
+| `stoot/` | Friendly fire: what a ball, a shot or a burst does to a kolver | `SlarpBumps` | `modules/stoot/` |
 | `streken/` | The tricks of the spirits | `SlarpTricks` | `modules/streken/` |
 | `torens/` | The towers | `SlarpTowers` | `modules/torens/` |
+| `uittreding/` | The mind that leaves at the top of a lob: when, how long, how many bolts | `SlarpMinds` | `modules/uittreding/` |
 | `veldtocht/` | The campaign: what is open, the run, the journeys | `SlarpCampaign` | `modules/veldtocht/` |
+| `vlieger/` | The plane: how it flies, its hail, what a crash is worth | `SlarpPlanes` | `modules/vlieger/` |
 
 `SlarpBalls`, `SlarpWalk`, `SlarpRides` and `SlarpArts` are not classes of their own
 for Godot: `Brug.also` puts their methods on `SlarpPhysics`, because they work in the

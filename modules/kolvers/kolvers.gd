@@ -7,9 +7,19 @@ extends "res://core/module.gd"
 ##   position_of(peer_id) -> Vector3 or null   (newest known, on any peer)
 ##   eye_of(peer_id) -> Vector3 or null
 ##   local_aim() -> {origin, dir, yaw, pitch} or {}
-##   launch_local(velocity_change, cancel_fall := false)
+##   launch_local(velocity_change, cancel_fall := false, reel := 0.0)
 ##                                             cancel_fall: a downward speed
-##                                             is zeroed first
+##                                             is zeroed first; reel: seconds
+##                                             on the ground without footing
+##   send_mind(mind) -> bool                   the local player looks through
+##                                             `mind` from now on and steers
+##                                             that, see below; false without a
+##                                             kolver, in a ride or with a mind
+##                                             that is away already
+##   call_mind_back(mind)                      and back in the kolver
+##   mind_away() -> bool
+##   mind_board() -> Dictionary                what the screen shows of it, or {}:
+##                                             board() of the mind
 ##   set_local_brain(brain)                    (bots and tests)
 ##   kolver_count() -> int
 ##   peer_ids() -> Array[int]                  peers that have a kolver
@@ -49,6 +59,8 @@ extends "res://core/module.gd"
 ##   crouched_of(peer_id) -> bool              newest known, on any peer
 ##   aim_of(peer_id) -> {yaw, pitch} or {}     newest known, on any peer
 ##   velocity_of(peer_id) -> Vector3           newest known, on any peer
+##   size_of(peer_id) -> Vector2               how wide and how high they are now,
+##                                             on any peer
 ##   dazed_left(peer_id) -> float              seconds a kolver is still dazed
 ##   part_of(peer_id, name) -> Node3D or null  this peer only: a node of that
 ##                                             kolver's figure, to hold on to
@@ -61,7 +73,17 @@ extends "res://core/module.gd"
 ## pitch}. The kolver moves to `pos`, stopping at solid things (that also
 ## ends the ride), takes `vel`, and on `done` moves by itself again with
 ## `vel`. A carried kolver streams as in the air.
-## Bus: emits "kolver.spawned" {peer, local} and, for the local kolver only,
+## A mind is any object with gaze() -> Transform3D, asked every frame: where the
+## camera is and what it looks at (-Z ahead); look(turn), which gets what the mouse
+## and the stick turn, in radians; and, when it wants to know that the body called
+## it back (a daze, a new match), recalled(). While it is away the kolver kneels
+## and nobody steers it, and what a kolver does with its hands (`hands`) is not for
+## other modules: the mind asks Input for its keys itself. The right mouse button
+## (geest_terug) lets go of it: let_go() of the mind, or without that the body calls
+## it back. board() of a mind says what the screen shows: {title, keys (a line as
+## sfeer/papier/toetsregel.gd reads it), shots, shots_total, left, total (seconds)}.
+## Bus: emits "kolver.spawned" {peer, local}, "kolver.mind" {away} when the local
+## player's mind left or came back, and, for the local kolver only,
 ## "kolver.airjumped" {peer, pos}; reacts to "kolver.dazed" {peer, seconds,
 ## by} (every peer: the figure sways that long), to "world.blast", to
 ## "arena.loaded" and to "mods.changed": the local kolver's run speed and jump
@@ -149,6 +171,24 @@ const BOG_GROUP := &"drassig"
 		for peer_id: int in _kolvers:
 			(_kolvers[peer_id] as Kolver).bog_sink = value
 @export_group("")
+@export_group("Pushed off balance")
+## Share of its hold on the ground left to a kolver that was pushed: friction and
+## steering both. Lower slides further.
+@export_range(0.0, 1.0, 0.01) var reel_grip := 0.15:
+	set(value):
+		reel_grip = value
+		_retune_local()
+@export_group("Mind elsewhere")
+## Seconds the view takes to a mind that leaves the kolver, and back.
+@export_range(0.0, 3.0, 0.05) var mind_seconds := 0.35
+## What a kolver does with its hands. While the mind is away these keys do not
+## reach the other modules.
+@export var hands: Array[StringName] = [
+	&"slag_strike", &"slag_cycle", &"knal_blast", &"kunsten_polsstok", &"bouwmenu_wiel",
+	&"torens_plaats", &"torens_terug", &"torens_verkoop",
+	&"bouwsels_plaats", &"bouwsels_terug", &"bouwsels_draai", &"bouwsels_weg",
+]
+@export_group("")
 ## Position updates per second. Read once, when the match starts.
 @export var send_hz := 30.0
 ## Bus events that make a kolver's figure do something once:
@@ -194,6 +234,8 @@ func _module_setup() -> void:
 	InputUtil.ensure_stick(&"look_up", JOY_AXIS_RIGHT_Y, -1.0)
 	InputUtil.ensure_stick(&"look_down", JOY_AXIS_RIGHT_Y, 1.0)
 	# Also on the shoulder, so the thumb can stay on the stick that looks.
+	InputUtil.ensure_mouse(&"geest_terug", MOUSE_BUTTON_RIGHT)
+	InputUtil.ensure_pad(&"geest_terug", Pad.TRIGGER_LEFT)
 	InputUtil.ensure_pad(&"jump", JOY_BUTTON_A, JOY_BUTTON_LEFT_SHOULDER)
 	InputUtil.ensure_pad(&"crouch", JOY_BUTTON_B)
 	InputUtil.ensure_pad(&"sprint", JOY_BUTTON_LEFT_STICK)
@@ -205,6 +247,7 @@ func _module_setup() -> void:
 	ctx.bus.on(&"mods.changed", _on_mods_changed)
 	ctx.bus.on(&"stroke.windup", _on_windup)
 	ctx.bus.on(&"kolver.dazed", _on_dazed)
+	ctx.bus.on(&"match.reset", func(_data: Dictionary) -> void: _recall())
 	for event: String in gestures:
 		var how := gestures[event]
 		if how.size() >= 2:
@@ -255,10 +298,51 @@ func local_aim() -> Dictionary:
 	return kolver.aim()
 
 
-func launch_local(velocity_change: Vector3, cancel_fall: bool = false) -> void:
+func launch_local(velocity_change: Vector3, cancel_fall: bool = false, reel: float = 0.0) -> void:
 	var kolver := local_kolver()
 	if kolver != null:
-		kolver.launch(velocity_change, cancel_fall)
+		kolver.launch(velocity_change, cancel_fall, reel)
+
+
+func send_mind(mind: Object) -> bool:
+	var kolver := local_kolver()
+	if kolver == null or kolver.mind != null or kolver.carrier != null or dazed_left(kolver.peer_id) > 0.0 \
+			or mind == null or not mind.has_method(&"gaze") or not mind.has_method(&"look"):
+		return false
+	kolver.mind_seconds = mind_seconds
+	kolver.mind = mind
+	ctx.bus.emit(&"kolver.mind", {"away": true})
+	return true
+
+
+func call_mind_back(mind: Object) -> void:
+	var kolver := local_kolver()
+	if kolver != null and kolver.mind != null and kolver.mind == mind:
+		kolver.mind = null
+		ctx.bus.emit(&"kolver.mind", {"away": false})
+
+
+func mind_away() -> bool:
+	var kolver := local_kolver()
+	return kolver != null and kolver.mind != null
+
+
+func mind_board() -> Dictionary:
+	var kolver := local_kolver()
+	if kolver == null or not is_instance_valid(kolver.mind) or not kolver.mind.has_method(&"board"):
+		return {}
+	return kolver.mind.call(&"board")
+
+
+## The body calls its mind back, and tells it so.
+func _recall() -> void:
+	var kolver := local_kolver()
+	var mind := kolver.mind if kolver != null else null
+	if mind == null:
+		return
+	call_mind_back(mind)
+	if mind.has_method(&"recalled"):
+		mind.call(&"recalled")
 
 
 func carry_local(carrier: Object) -> bool:
@@ -322,6 +406,13 @@ func velocity_of(peer_id: int) -> Vector3:
 	if kolver == null:
 		return Vector3.ZERO
 	return kolver.velocity if kolver.is_local else kolver.net_state.get("vel", Vector3.ZERO)
+
+
+func size_of(peer_id: int) -> Vector2:
+	var kolver := _kolvers.get(peer_id) as Kolver
+	if kolver == null:
+		return Vector2.ZERO
+	return Vector2(kolver.config.width, kolver.center_height() * 2.0)
 
 
 func dazed_left(peer_id: int) -> float:
@@ -576,6 +667,8 @@ func _on_dazed(data: Dictionary) -> void:
 	var kolver := _kolvers.get(peer_id) as Kolver
 	if kolver != null:
 		kolver.show_dazed(dazed_left(peer_id) > 0.0)
+		if kolver.is_local and dazed_left(peer_id) > 0.0:
+			_recall()
 
 
 ## Every dazed kolver is a little less so.
@@ -591,6 +684,8 @@ func _come_round(delta: float) -> void:
 
 
 func _on_gesture_event(data: Dictionary, peer_key: String, gesture_name: StringName) -> void:
+	if data.get("by_mind", false):
+		return  # the body has no part in it
 	gesture(int(data.get(peer_key, 0)), gesture_name)
 
 
@@ -613,6 +708,7 @@ func _retune_local() -> void:
 	tuning.bog_jump = bog_jump
 	tuning.bog_landing_keep = bog_landing_keep
 	tuning.air_jump_floor = air_jump_floor
+	tuning.reel_grip = reel_grip
 	var me := ctx.net.local_id()
 	tuning.air_jumps = maxi(roundi(ctx.bonus(me, &"loop.luchtsprong")), 0)
 	tuning.speed_bonus = ctx.bonus(me, &"loop.snelheid")
@@ -641,6 +737,30 @@ func _stir_bogs() -> void:
 			bog.call(&"stir", wading)
 
 
+## While the mind is away no other module hears what the hands would do. A key that
+## is let go is heard, so nothing stays held.
+func _input(event: InputEvent) -> void:
+	if ctx == null or not mind_away() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if event.is_action_pressed(&"geest_terug"):
+		var mind := local_kolver().mind
+		if mind.has_method(&"let_go"):
+			mind.call(&"let_go")
+		else:
+			_recall()
+		get_viewport().set_input_as_handled()
+		return
+	for action in hands:
+		if InputMap.has_action(action) and event.is_action_pressed(action, true):
+			get_viewport().set_input_as_handled()
+			return
+
+
+## Who gets what the mouse and the stick turn.
+func _looker(kolver: Kolver) -> Object:
+	return kolver.mind if kolver.mind != null else kolver.brain
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if ctx == null or ctx.headless:
 		return
@@ -654,13 +774,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Screen pixels, not the stretched canvas's: the same turn at every window size.
-		kolver.brain.look(event.screen_relative * mouse_sensitivity / kolver.zoom())
+		_looker(kolver).call(&"look", event.screen_relative * mouse_sensitivity / kolver.zoom())
 
 
 ## The right stick turns the view, unless it steers the build wheel.
 func _look_with_stick(delta: float) -> void:
 	var kolver := local_kolver()
-	if kolver == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not kolver.brain.has_method(&"look"):
+	if kolver == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not _looker(kolver).has_method(&"look"):
 		return
 	var stick := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down", pad_dead_zone)
 	if stick == Vector2.ZERO:
@@ -671,4 +791,4 @@ func _look_with_stick(delta: float) -> void:
 	stick *= pow(stick.length(), pad_curve - 1.0)
 	if pad_invert_y:
 		stick.y = -stick.y
-	kolver.brain.look(stick * Vector2(deg_to_rad(pad_turn_speed), deg_to_rad(pad_tilt_speed)) * delta / kolver.zoom())
+	_looker(kolver).call(&"look", stick * Vector2(deg_to_rad(pad_turn_speed), deg_to_rad(pad_tilt_speed)) * delta / kolver.zoom())

@@ -4,6 +4,41 @@
 [ext_resource type="Resource" path="res://modules/aanwas/groeiweb.tres" id="2_web"]
 [ext_resource type="Script" path="res://modules/aanwas/gildeknoop.gd" id="4_knoop"]
 
+[sub_resource type="Resource" id="Knoop_weerhaken"]
+resource_name = "Weerhaken"
+script = ExtResource("4_knoop")
+id = "weerhaken"
+label = "Weerhaken"
+description = "Pijltorens doen 40% meer schade."
+cost = 1
+requires_any = PackedStringArray()
+keuze = "pijlen"
+keten = "geschut"
+position = Vector2(0, 1)
+unlocks = ""
+unlocks_more = PackedStringArray()
+mods = {
+"toren.pijltoren.schade": 0.4
+}
+
+[sub_resource type="Resource" id="Knoop_snelle_pezen"]
+resource_name = "Snelle pezen"
+script = ExtResource("4_knoop")
+id = "snelle_pezen"
+label = "Snelle pezen"
+description = "Pijltorens schieten 25% sneller en 15% verder."
+cost = 1
+requires_any = PackedStringArray()
+keuze = "pijlen"
+keten = "geschut"
+position = Vector2(1, 1)
+unlocks = ""
+unlocks_more = PackedStringArray()
+mods = {
+"toren.pijltoren.tempo": 0.25,
+"toren.pijltoren.bereik": 0.15
+}
+
 [sub_resource type="Resource" id="Knoop_windmolen"]
 resource_name = "Molenaarsgilde"
 script = ExtResource("4_knoop")
@@ -12,9 +47,9 @@ label = "Molenaarsgilde"
 description = "Windmolen vrijspelen  ·  Eet turf, blaast geesten terug"
 cost = 1
 requires_any = PackedStringArray()
-keuze = "geest"
+keuze = ""
 keten = "geschut"
-position = Vector2(0, 0)
+position = Vector2(2.5, 1)
 unlocks = "windmolen"
 unlocks_more = PackedStringArray()
 mods = {}
@@ -27,9 +62,9 @@ label = "IJsmeestersgilde"
 description = "IJspegeltoren vrijspelen  ·  Eet barnsteen, raakt zwaar en verkleumt"
 cost = 1
 requires_any = PackedStringArray()
-keuze = "geest"
+keuze = ""
 keten = "geschut"
-position = Vector2(2, 0)
+position = Vector2(4.5, 1)
 unlocks = "ijspegeltoren"
 unlocks_more = PackedStringArray()
 mods = {}
@@ -42,9 +77,9 @@ label = "Stokersgilde"
 description = "Vuurbaak vrijspelen  ·  Eet turf, verbrandt alles wat dichtbij komt"
 cost = 1
 requires_any = PackedStringArray()
-keuze = "geest"
+keuze = ""
 keten = "geschut"
-position = Vector2(4, 0)
+position = Vector2(6.5, 1)
 unlocks = "vuurbaak"
 unlocks_more = PackedStringArray()
 mods = {}
@@ -59,7 +94,7 @@ cost = 1
 requires_any = PackedStringArray("windmolen")
 keuze = "wieken"
 keten = "geschut"
-position = Vector2(-0.5, 1)
+position = Vector2(2, 0)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -76,7 +111,7 @@ cost = 1
 requires_any = PackedStringArray("windmolen")
 keuze = "wieken"
 keten = "geschut"
-position = Vector2(0.5, 1)
+position = Vector2(3, 0)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -94,7 +129,7 @@ cost = 1
 requires_any = PackedStringArray("ijspegeltoren")
 keuze = "pegels"
 keten = "geschut"
-position = Vector2(1.5, 1)
+position = Vector2(4, 0)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -111,7 +146,7 @@ cost = 1
 requires_any = PackedStringArray("ijspegeltoren")
 keuze = "pegels"
 keten = "geschut"
-position = Vector2(2.5, 1)
+position = Vector2(5, 0)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -128,7 +163,7 @@ cost = 1
 requires_any = PackedStringArray("vuurbaak")
 keuze = "vuur"
 keten = "geschut"
-position = Vector2(3.5, 1)
+position = Vector2(6, 0)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -145,28 +180,13 @@ cost = 1
 requires_any = PackedStringArray("vuurbaak")
 keuze = "vuur"
 keten = "geschut"
-position = Vector2(4.5, 1)
+position = Vector2(7, 0)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
 "toren.vuurbaak.bereik": 0.2,
 "toren.pijltoren.schade": 0.3
 }
-
-[sub_resource type="Resource" id="Knoop_donderbus"]
-resource_name = "Busmeestersgilde"
-script = ExtResource("4_knoop")
-id = "donderbus"
-label = "Busmeestersgilde"
-description = "Donderbus vrijspelen  ·  Eet ijzer, schiet kort en breed"
-cost = 2
-requires_any = PackedStringArray("stormwieken", "brede_wieken", "strenge_vorst", "zware_pegels", "loopvuur", "smidse")
-keuze = "zwaar"
-keten = "geschut"
-position = Vector2(1, 2)
-unlocks = "donderbus"
-unlocks_more = PackedStringArray()
-mods = {}
 
 [sub_resource type="Resource" id="Knoop_blijde"]
 resource_name = "Blijdenbouwers"
@@ -175,47 +195,47 @@ id = "blijde"
 label = "Blijdenbouwers"
 description = "Blijde vrijspelen  ·  Eet ijzer, gooit ver en zwaar, kan niet dichtbij"
 cost = 2
-requires_any = PackedStringArray("stormwieken", "brede_wieken", "strenge_vorst", "zware_pegels", "loopvuur", "smidse")
+requires_any = PackedStringArray("windmolen", "weerhaken", "snelle_pezen")
+needs = 2
 keuze = "zwaar"
 keten = "geschut"
-position = Vector2(3, 2)
+position = Vector2(0, 2)
 unlocks = "blijde"
 unlocks_more = PackedStringArray()
 mods = {}
 
-[sub_resource type="Resource" id="Knoop_dubbele_binding"]
-resource_name = "Dubbele binding"
+[sub_resource type="Resource" id="Knoop_donderbus"]
+resource_name = "Busmeestersgilde"
 script = ExtResource("4_knoop")
-id = "dubbele_binding"
-label = "Dubbele binding"
-description = "In elke toren past twee keer zoveel voer."
-cost = 1
-requires_any = PackedStringArray("donderbus", "blijde")
-keuze = "meester"
+id = "donderbus"
+label = "Busmeestersgilde"
+description = "Donderbus vrijspelen  ·  Eet ijzer, schiet kort en breed"
+cost = 2
+requires_any = PackedStringArray("vuurbaak", "weerhaken", "snelle_pezen")
+needs = 2
+keuze = "zwaar"
 keten = "geschut"
-position = Vector2(1, 3)
-unlocks = ""
+position = Vector2(1.4, 2)
+unlocks = "donderbus"
 unlocks_more = PackedStringArray()
-mods = {
-"toren.lading": 1.0
-}
+mods = {}
 
-[sub_resource type="Resource" id="Knoop_razernij"]
-resource_name = "Razernij"
+[sub_resource type="Resource" id="Knoop_ijzel"]
+resource_name = "IJzel"
 script = ExtResource("4_knoop")
-id = "razernij"
-label = "Razernij"
-description = "Alle torens werken 40% sneller en eten 25% meer per schot."
-cost = 1
-requires_any = PackedStringArray("donderbus", "blijde")
-keuze = "meester"
+id = "ijzel"
+label = "IJzel"
+description = "Elk schot van een toren spat uiteen en maakt een geest 1 seconde lang 20% trager."
+cost = 2
+requires_any = PackedStringArray("ijspegeltoren", "weerhaken", "snelle_pezen")
+needs = 2
+keuze = ""
 keten = "geschut"
-position = Vector2(3, 3)
+position = Vector2(2.7, 2)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
-"toren.tempo": 0.4,
-"toren.honger": 0.25
+"toren.eed": 0.2
 }
 
 [sub_resource type="Resource" id="Knoop_weerlicht"]
@@ -225,30 +245,123 @@ id = "weerlicht"
 label = "Het Weerlicht"
 description = "Weerlicht vrijspelen  ·  Eet barnsteen, bliksem die overspringt"
 cost = 3
-requires_any = PackedStringArray("dubbele_binding", "razernij")
-keuze = "kroon"
+requires_any = PackedStringArray("windmolen", "ijspegeltoren")
+needs = 2
+keuze = ""
 keten = "geschut"
-position = Vector2(1, 4)
+position = Vector2(3.95, 2)
 unlocks = "weerlicht"
 unlocks_more = PackedStringArray()
 mods = {}
+
+[sub_resource type="Resource" id="Knoop_vlieger"]
+resource_name = "Vliegergilde"
+script = ExtResource("4_knoop")
+id = "vlieger"
+label = "Vliegergilde"
+description = "Vlieger vrijspelen  ·  Een vliegtuigje op een katapult. Je vliegt het zelf."
+cost = 2
+requires_any = PackedStringArray("windmolen", "vuurbaak")
+needs = 2
+keuze = ""
+keten = "geschut"
+position = Vector2(5.3, 2)
+unlocks = "vlieger"
+unlocks_more = PackedStringArray()
+mods = {}
+
+[sub_resource type="Resource" id="Knoop_stoom"]
+resource_name = "Stoomgilde"
+script = ExtResource("4_knoop")
+id = "stoom"
+label = "Stoomgilde"
+description = "Na een verre raak werkt een toren 6 seconden lang 50% sneller, wie de bal ook sloeg."
+cost = 2
+requires_any = PackedStringArray("ijspegeltoren", "vuurbaak")
+needs = 2
+keuze = ""
+keten = "geschut"
+position = Vector2(6.6, 2)
+unlocks = ""
+unlocks_more = PackedStringArray()
+mods = {
+"voer.gloei": 6.0
+}
+
+[sub_resource type="Resource" id="Knoop_dubbele_binding"]
+resource_name = "Dubbele binding"
+script = ExtResource("4_knoop")
+id = "dubbele_binding"
+label = "Dubbele binding"
+description = "In elke toren past twee keer zoveel voer."
+cost = 2
+requires_any = PackedStringArray("blijde", "weerlicht", "vlieger")
+needs = 2
+keuze = "leer"
+keten = "geschut"
+position = Vector2(1.45, 3)
+unlocks = ""
+unlocks_more = PackedStringArray()
+mods = {
+"toren.lading": 1.0
+}
 
 [sub_resource type="Resource" id="Knoop_oude_eed"]
 resource_name = "De Oude Eed"
 script = ExtResource("4_knoop")
 id = "oude_eed"
 label = "De Oude Eed"
-description = "Elke toren doet 25% meer schade, spat uiteen en verkleumt wat hij raakt."
-cost = 3
-requires_any = PackedStringArray("dubbele_binding", "razernij")
-keuze = "kroon"
+description = "Een lege toren werkt door op halve snelheid."
+cost = 2
+requires_any = PackedStringArray("ijzel", "weerlicht", "stoom")
+needs = 2
+keuze = "leer"
 keten = "geschut"
-position = Vector2(3, 4)
+position = Vector2(3.45, 3)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
-"toren.schade": 0.25,
-"toren.eed": 0.2
+"toren.nood": 0.5
+}
+
+[sub_resource type="Resource" id="Knoop_razernij"]
+resource_name = "Razernij"
+script = ExtResource("4_knoop")
+id = "razernij"
+label = "Razernij"
+description = "Alle torens werken 40% sneller en eten 25% meer per schot."
+cost = 2
+requires_any = PackedStringArray("donderbus", "vlieger", "stoom")
+needs = 2
+keuze = "leer"
+keten = "geschut"
+position = Vector2(5.45, 3)
+unlocks = ""
+unlocks_more = PackedStringArray()
+mods = {
+"toren.tempo": 0.4,
+"toren.honger": 0.25
+}
+
+[sub_resource type="Resource" id="Knoop_groot_verbond"]
+resource_name = "Het Grote Verbond"
+script = ExtResource("4_knoop")
+id = "groot_verbond"
+label = "Het Grote Verbond"
+description = "De geesten gaan mee in jullie ballen: ze branden, verkleumen en laten bliksem overspringen. Torens doen 25% meer schade."
+cost = 3
+requires_any = PackedStringArray("blijde", "donderbus", "ijzel", "weerlicht", "vlieger", "stoom")
+needs = 3
+keuze = ""
+keten = "geschut"
+position = Vector2(3.45, 4)
+unlocks = ""
+unlocks_more = PackedStringArray()
+mods = {
+"bal.vuur": 0.3,
+"bal.vorst": 0.15,
+"bal.barn": 1.0,
+"toren.schade": 0.25
 }
 
 [sub_resource type="Resource" id="Knoop_drijfmolen"]
@@ -261,7 +374,7 @@ cost = 1
 requires_any = PackedStringArray()
 keuze = "molen"
 keten = "aanvoer"
-position = Vector2(6, 0)
+position = Vector2(8.5, 0)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -279,7 +392,7 @@ cost = 1
 requires_any = PackedStringArray()
 keuze = "molen"
 keten = "aanvoer"
-position = Vector2(8, 0)
+position = Vector2(10, 0)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -297,7 +410,7 @@ cost = 1
 requires_any = PackedStringArray("drijfmolen", "boogmolen")
 keuze = ""
 keten = "aanvoer"
-position = Vector2(7, 1)
+position = Vector2(9.25, 1)
 unlocks = "aardmansgat"
 unlocks_more = PackedStringArray()
 mods = {}
@@ -310,9 +423,9 @@ label = "Pakhuismeesters"
 description = "Voorraadschuur vrijspelen  ·  Bewaart ballen tot iemand honger heeft"
 cost = 1
 requires_any = PackedStringArray("aardmansgat")
-keuze = "voorraad"
+keuze = ""
 keten = "aanvoer"
-position = Vector2(6, 2)
+position = Vector2(8.5, 2)
 unlocks = "voorraadschuur"
 unlocks_more = PackedStringArray()
 mods = {}
@@ -325,9 +438,9 @@ label = "Groot rantsoen"
 description = "Een bal geeft elke toren de helft meer schoten."
 cost = 1
 requires_any = PackedStringArray("aardmansgat")
-keuze = "voorraad"
+keuze = ""
 keten = "aanvoer"
-position = Vector2(8, 2)
+position = Vector2(10, 2)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -344,7 +457,7 @@ cost = 2
 requires_any = PackedStringArray("voorraadschuur", "groot_rantsoen")
 keuze = ""
 keten = "aanvoer"
-position = Vector2(7, 3)
+position = Vector2(9.25, 3)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -359,9 +472,9 @@ label = "Touwslagersgilde"
 description = "Tokkelbaan vrijspelen  ·  Glijd tussen twee palen"
 cost = 1
 requires_any = PackedStringArray()
-keuze = "weg"
+keuze = ""
 keten = "wegen"
-position = Vector2(10, 0)
+position = Vector2(11.5, 0)
 unlocks = "tokkelbaan"
 unlocks_more = PackedStringArray()
 mods = {}
@@ -374,9 +487,9 @@ label = "Kermisgilde"
 description = "Springplank vrijspelen  ·  Verder en hoger springen"
 cost = 1
 requires_any = PackedStringArray()
-keuze = "weg"
+keuze = ""
 keten = "wegen"
-position = Vector2(11, 0)
+position = Vector2(12.7, 0)
 unlocks = "springplank"
 unlocks_more = PackedStringArray()
 mods = {}
@@ -389,9 +502,9 @@ label = "Glijbaangilde"
 description = "Glijbanen vrijspelen  ·  Snelheid, voor wie hem kan houden"
 cost = 1
 requires_any = PackedStringArray()
-keuze = "weg"
+keuze = ""
 keten = "wegen"
-position = Vector2(12, 0)
+position = Vector2(13.9, 0)
 unlocks = ""
 unlocks_more = PackedStringArray("glijbaan", "glijbaan_aanloop", "glijbaan_afdaling", "glijbaan_bocht")
 mods = {}
@@ -406,7 +519,7 @@ cost = 1
 requires_any = PackedStringArray("tokkelbaan")
 keuze = ""
 keten = "wegen"
-position = Vector2(10, 1)
+position = Vector2(11.5, 1)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -423,7 +536,7 @@ cost = 1
 requires_any = PackedStringArray("springplank")
 keuze = ""
 keten = "wegen"
-position = Vector2(11, 1)
+position = Vector2(12.7, 1)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -440,7 +553,7 @@ cost = 1
 requires_any = PackedStringArray("glijbanen")
 keuze = ""
 keten = "wegen"
-position = Vector2(12, 1)
+position = Vector2(13.9, 1)
 unlocks = ""
 unlocks_more = PackedStringArray()
 mods = {
@@ -448,24 +561,28 @@ mods = {
 "loop.sprong": 0.1
 }
 
-[sub_resource type="Resource" id="Knoop_open_gilde"]
-resource_name = "Open gilde"
+[sub_resource type="Resource" id="Knoop_waaghalzen"]
+resource_name = "Waaghalzen"
 script = ExtResource("4_knoop")
-id = "open_gilde"
-label = "Open gilde"
-description = "Tokkelbaan, springplank en glijbanen zijn alle vrij."
+id = "waaghalzen"
+label = "Waaghalzen"
+description = "Iedereen kan in de lucht nog een keer springen. Bouwsels kosten 25% minder."
 cost = 2
 requires_any = PackedStringArray("tokkelhaak", "veerkracht", "boenwas")
+needs = 2
 keuze = ""
 keten = "wegen"
-position = Vector2(11, 2)
+position = Vector2(12.7, 2)
 unlocks = ""
-unlocks_more = PackedStringArray("tokkelbaan", "springplank", "glijbaan", "glijbaan_aanloop", "glijbaan_afdaling", "glijbaan_bocht")
-mods = {}
+unlocks_more = PackedStringArray()
+mods = {
+"loop.luchtsprong": 1.0,
+"bouwsel.korting": 0.25
+}
 
 [node name="aanwas" type="Node3D"]
 script = ExtResource("1_mod")
 web = ExtResource("2_web")
-gildeknopen = Array[ExtResource("4_knoop")]([SubResource("Knoop_windmolen"), SubResource("Knoop_ijspegeltoren"), SubResource("Knoop_vuurbaak"), SubResource("Knoop_stormwieken"), SubResource("Knoop_brede_wieken"), SubResource("Knoop_strenge_vorst"), SubResource("Knoop_zware_pegels"), SubResource("Knoop_loopvuur"), SubResource("Knoop_smidse"), SubResource("Knoop_donderbus"), SubResource("Knoop_blijde"), SubResource("Knoop_dubbele_binding"), SubResource("Knoop_razernij"), SubResource("Knoop_weerlicht"), SubResource("Knoop_oude_eed"), SubResource("Knoop_drijfmolen"), SubResource("Knoop_boogmolen"), SubResource("Knoop_aardmansgat"), SubResource("Knoop_voorraadschuur"), SubResource("Knoop_groot_rantsoen"), SubResource("Knoop_trekvaart"), SubResource("Knoop_tokkelbaan"), SubResource("Knoop_springplank"), SubResource("Knoop_glijbanen"), SubResource("Knoop_tokkelhaak"), SubResource("Knoop_veerkracht"), SubResource("Knoop_boenwas"), SubResource("Knoop_open_gilde")])
+gildeknopen = Array[ExtResource("4_knoop")]([SubResource("Knoop_weerhaken"), SubResource("Knoop_snelle_pezen"), SubResource("Knoop_windmolen"), SubResource("Knoop_ijspegeltoren"), SubResource("Knoop_vuurbaak"), SubResource("Knoop_stormwieken"), SubResource("Knoop_brede_wieken"), SubResource("Knoop_strenge_vorst"), SubResource("Knoop_zware_pegels"), SubResource("Knoop_loopvuur"), SubResource("Knoop_smidse"), SubResource("Knoop_blijde"), SubResource("Knoop_donderbus"), SubResource("Knoop_ijzel"), SubResource("Knoop_weerlicht"), SubResource("Knoop_vlieger"), SubResource("Knoop_stoom"), SubResource("Knoop_dubbele_binding"), SubResource("Knoop_oude_eed"), SubResource("Knoop_razernij"), SubResource("Knoop_groot_verbond"), SubResource("Knoop_drijfmolen"), SubResource("Knoop_boogmolen"), SubResource("Knoop_aardmansgat"), SubResource("Knoop_voorraadschuur"), SubResource("Knoop_groot_rantsoen"), SubResource("Knoop_trekvaart"), SubResource("Knoop_tokkelbaan"), SubResource("Knoop_springplank"), SubResource("Knoop_glijbanen"), SubResource("Knoop_tokkelhaak"), SubResource("Knoop_veerkracht"), SubResource("Knoop_boenwas"), SubResource("Knoop_waaghalzen")])
 start_team_points = 1
 team_points_flawless = 0

@@ -48,12 +48,15 @@ extends "res://core/module.gd"
 ##       links: Array[String], size, start_for, taken, available}]; links: each
 ##       link once, on one of its two ends; size "klein", "groot" or "start";
 ##       available: that peer could take it right now
+##   web_words() -> Array          names of parts of the web: [[pos, text], ...]
 ##   request_web_node(id)          any peer, for itself
 ##   team_points() -> int
 ##   team_nodes() -> Array[Dictionary]  [{id, label, description, cost, requires,
-##       requires_any, keuze, keten, pos: Vector2, bought, available, closed,
-##       unlocks, unlocks_more}]; available: can be bought right now; closed:
-##       another node of the same keuze was bought
+##       requires_any, needs, lacks, keuze, keten, pos: Vector2, bought, available,
+##       closed, unlocks, unlocks_more}]; needs: how many of requires and
+##       requires_any must be bought; lacks: how many of those are still to come;
+##       available: can be bought right now; closed: another node of the same
+##       keuze was bought
 ##   request_team_node(id),  unlocked(id) -> bool
 ## Bus: emits "progress.xp" {peer, amount, pos}, "progress.levelup" {peer,
 ## level}, "progress.changed" {peer} (0 = the team), "progress.unlocked"
@@ -89,7 +92,8 @@ enum Head { PEER, XP, SPENT, GAINED, PLACED, X, Y, Z, MANY, WIDTH }
 ## The web every player grows on. Made by maak_web.slarp; edit it in the
 ## inspector.
 @export var web: Web
-## The team's guild tree. The book lays it out from `requires`.
+## The team's guild tree. The book draws every node at its `position`, or lays
+## them out from `requires` when none has one.
 @export var gildeknopen: Array[Knoop] = []
 
 @export_group("Levels")
@@ -208,6 +212,14 @@ func web_nodes(peer_id: int) -> Array[Dictionary]:
 	return out
 
 
+func web_words() -> Array:
+	var out: Array = []
+	if web != null:
+		for text in web.words:
+			out.append([web.words[text], text])
+	return out
+
+
 func request_web_node(id: String) -> void:
 	ctx.net.send_to_host(&"aanwas:web", id)
 
@@ -223,11 +235,11 @@ func team_nodes() -> Array[Dictionary]:
 	_tell_guild()
 	var now: PackedFloat64Array = _core.guild()
 	for knoop in _guild_list():
-		var at := out.size() * 3
+		var at := out.size() * 4
 		out.append({
 			"id": knoop.id, "label": knoop.label, "description": knoop.description,
 			"cost": knoop.cost, "requires": knoop.requires, "requires_any": Array(knoop.requires_any),
-			"keuze": knoop.keuze, "keten": knoop.keten, "pos": knoop.position,
+			"needs": knoop.needs, "lacks": int(now[at + 3]), "keuze": knoop.keuze, "keten": knoop.keten, "pos": knoop.position,
 			"bought": now[at] > 0.0, "available": now[at + 1] > 0.0, "closed": now[at + 2] > 0.0,
 			"unlocks": knoop.unlocks, "unlocks_more": Array(knoop.unlocks_more),
 		})
@@ -274,7 +286,7 @@ func _tell_guild() -> void:
 	var unlocks := PackedFloat64Array()
 	for knoop in _guild_list():
 		var number := _words.number(knoop.id)
-		nodes.append_array([number, knoop.cost, _words.number(knoop.keuze)])
+		nodes.append_array([number, knoop.cost, _words.number(knoop.keuze), knoop.needs])
 		for other in _with(knoop.requires, knoop.requires_any):
 			ways.append_array([number, _words.number(other)])
 		for thing in _with(knoop.unlocks, knoop.unlocks_more):
@@ -590,9 +602,13 @@ func _find_node(id: String) -> Knoop:
 	return null
 
 
-## `one`, unless it is empty, and `more`.
+## `one`, unless it is empty, and `more`; none of them twice.
 func _with(one: String, more: PackedStringArray) -> PackedStringArray:
-	return more if one == "" else PackedStringArray([one]) + more
+	var out := PackedStringArray()
+	for id in PackedStringArray([one]) + more:
+		if id != "" and not out.has(id):
+			out.append(id)
+	return out
 
 
 func _by_tower(data: Dictionary) -> bool:

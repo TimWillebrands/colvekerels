@@ -7,7 +7,8 @@ extends "res://core/module.gd"
 ##
 ## One web, six starts, one for every class. Every node is reached from every
 ## start; each class but the Ratelaar, a guest between two others, has three masters at 10 to 12 points, and no other class
-## comes to them sooner. It is a web, not a bundle of spokes: no dead ends, any
+## comes to them sooner. De Hoge Boog, a section between two classes, has one more master, and its
+## big node (Uittreding) is near to both. It is a web, not a bundle of spokes: no dead ends, any
 ## one link may go and all still hangs together, and who holds one master has
 ## the next one near. Every key is read by some module or stands in docs/spelontwerp.md,
 ## where it is promised. Every node shows on the doll, no two big ones the
@@ -18,6 +19,8 @@ extends "res://core/module.gd"
 const CLASSES := "res://modules/ambachten/ambachten.tscn"
 const DESIGN := "res://docs/spelontwerp.md"
 const SEED := 20
+## Nodes of the section between two classes: the fewest and the most points to them for the nearest two.
+const SECTION := {"uittreding": [5, 8], "oog_van_de_storm": [10, 12]}
 ## Random sets of nodes given to the doll of every class.
 const DOLLS := 12
 ## Nothing may hang over the middle of the head: metres around it, and above
@@ -61,7 +64,7 @@ func _shape() -> void:
 		if knoop.size == "start":
 			starts[knoop.start_for] = knoop.id
 	_expect("every node has its own id", ids.size() == _web.nodes.size(), ids.size())
-	_expect("about 150 nodes, 15 of them masters", absi(ids.size() - 150) <= 10 and count["meester"] == 15 and count["groot"] == 15, count)
+	_expect("about 160 nodes, 16 of them masters", absi(ids.size() - 160) <= 10 and count["meester"] == 16 and count["groot"] == 16, count)
 	var without := _kinds.filter(func(kind: Resource) -> bool: return not starts.has(kind.get("id")))
 	_expect("a start for each of six classes", _kinds.size() == 6 and starts.size() == 6 and without.is_empty(), starts)
 	var loose: Array[String] = []
@@ -144,6 +147,13 @@ func _masters() -> void:
 		for id in near:
 			taken[id] = true
 	_expect("and they are all different", taken.size() == 15, taken.size())
+	for id: String in SECTION:
+		var ways := {}
+		for kind: Resource in _kinds:
+			ways[kind.get("id")] = _web.route(kind.get("id"), id).size()
+		var near: Array = ways.values()
+		near.sort()
+		_expect("%s lies between two classes" % id, near[1] >= SECTION[id][0] and near[1] <= SECTION[id][1] and near[-1] >= near[0] + 3, ways)
 	var seen := {}
 	for master: String in taken:
 		var knoop: Webknoop = _web.nodes.filter(func(n: Webknoop) -> bool: return n.id == master)[0]
@@ -176,7 +186,7 @@ func _core_keys() -> Array[String]:
 	var towers := Kern.make(&"SlarpTowers")
 	for told: String in [towers.team_names(), towers.player_names(),
 			Kern.make(&"SlarpSupply").bonus_names(), Kern.make(&"SlarpMobs").bonus_names(),
-			Kern.make(&"SlarpStroke").bonus_names()]:
+			Kern.make(&"SlarpStroke").bonus_names(), Kern.make(&"SlarpMinds").bonus_names()]:
 		for key in Kern.names(told):
 			keys.append(".".join(key.split("_", true, 1)))
 	for key in Kern.names(towers.kind_names()):
@@ -213,7 +223,7 @@ func _looks() -> void:
 		if knoop.size == "groot" or knoop.size == "meester":
 			big[str(knoop.shows.keys().filter(func(dress: String) -> bool: return float(knoop.shows[dress]) >= 1.0))] = true
 	_expect("every node has a look", bare.is_empty(), bare)
-	_expect("no two big nodes or masters show the same", big.size() == 30, big.size())
+	_expect("no two big nodes or masters show the same", big.size() == 32, big.size())
 	for kind: Resource in _kinds:
 		var wrong: Array[String] = []
 		for turn in DOLLS:

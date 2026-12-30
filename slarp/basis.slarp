@@ -18,9 +18,12 @@
   (register memmove (Fn [(Ptr Byte) (Ptr Byte) Int] (Ptr Byte)))   ; the same, and they may overlap
   (def TAU 6.283185307179586)
 
-  (defmacro sum [x :rest more] (if (empty? more) x `(+ %x (sum %@more))))
-  (defmacro all [x :rest more] (if (empty? more) x `(and %x (all %@more))))
-  (defmacro any [x :rest more] (if (empty? more) x `(or %x (any %@more))))
+  ; In one go: a macro that calls itself copies all that is left at every step, and
+  ; that took a tenth of the room that the compiler has.
+  (defndynamic chain [how xs] (if (empty? (cdr xs)) (car xs) (list how (car xs) (chain how (cdr xs)))))
+  (defmacro sum [:rest xs] (chain '+ xs))
+  (defmacro all [:rest xs] (chain 'and xs))
+  (defmacro any [:rest xs] (chain 'or xs))
 
   (sig min (Fn [Float64 Float64] Float64))
   (defn min [a b] (if (< a b) a b))

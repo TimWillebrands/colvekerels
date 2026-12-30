@@ -12,7 +12,7 @@
 (defmodule Kolver
   (use Basis Natuur)
   (private SKIN FLAT AHEAD FACE SLACK VOID TOP BOTTOM Pace Going on? with-y pace-of going done frame-of
-           try holds? snapped! leap jump-in-air! crouch! fits? slow! speed-up! speed-up-in-air! jump! hurry! limit!
+           try holds? snapped! leap jump-in-air! crouch! fits? grip slow! speed-up! speed-up-in-air! jump! hurry! limit!
            top-of climb! step-up! step-up-in-air! step-up-again! set-on! step-down! clip! settle! move! sort!)
 
   ; What it is on: nothing, a floor that holds it, or a slope it slides off.
@@ -24,16 +24,19 @@
     gravity jump_height bhop_buffered_jump acceleration friction stop_speed max_speed air_acceleration max_air_speed
     max_velocity enforce_max_velocity crouch_speed_modifier sprint_speed_modifier stand_height crouch_height width step_height
     enable_bhop enable_surf ramp_angle_threshold max_floor_angle
-    speed_bonus jump_bonus air_jumps air_jump_floor bog_bonus bog_speed bog_jump bog_landing_keep)
+    speed_bonus jump_bonus air_jumps air_jump_floor bog_bonus bog_speed bog_jump bog_landing_keep reel_grip)
   ; Where its feet are and how fast it goes. `floor_type` is what it is on, and n
   ; which way that faces: up in the air. `floor` is 1 when its feet touch something
   ; level enough to stand on, `stood` when they did after its last move. `raise` is
   ; how far a crouch in the air lifted the feet; `skip` that it just stepped onto a
   ; slope, where it looks for no step; `held` that the jump key was down; `jumps`
-  ; how many it has left in the air; `landed` that this tick brought it down.
-  (defrow State x y z vx vy vz floor_type floor nx ny nz crouched raise stood skip held jumps bog landed)
-  ; What the player wants, by `yaw` in radians, and what pushes the kolver.
-  (defrow Wish aside ahead jump crouch sprint yaw push_x push_y push_z dt)
+  ; how many it has left in the air; `landed` that this tick brought it down; `reel`
+  ; for how many seconds on the ground it still has not got its footing back.
+  (defrow State x y z vx vy vz floor_type floor nx ny nz crouched raise stood skip held jumps bog landed reel)
+  ; What the player wants, by `yaw` in radians, and what pushes the kolver. Who is
+  ; pushed off balance reels for that many seconds: its feet have only `reel_grip` of
+  ; their hold on the ground, so that it slides on and hardly steers.
+  (defrow Wish aside ahead jump crouch sprint yaw push_x push_y push_z reel dt)
   ; Where a ride takes it, and how fast it goes there.
   (defrow Lead x y z vx vy vz jump)
   ; Where it wants to go, as fast as it wants to; how far a step lifted it, how far
@@ -162,9 +165,12 @@
 
   ; --- speed -----------------------------------------------------------------
 
+  ; The share of its hold on the ground that its feet have now.
+  (sig grip (Fn [(Ref Going)] Float64))
+  (defn grip [go] (if (on? (mine go reel)) (clamp (rule go reel_grip) 0.0 1.0) 1.0))
   (sig slow! (Fn [(Ref Going) Float64] Unit))
   (defn slow! [go dt]
-    (let [v @(foot go velocity) speed (magnitude &(flat &v)) bite (* (* (max speed @(Pace.stop (Going.pace go))) (rule go friction)) dt)]
+    (let [v @(foot go velocity) speed (magnitude &(flat &v)) bite (* (* (* (max speed @(Pace.stop (Going.pace go))) (rule go friction)) (grip go)) dt)]
       (when (> speed 0.0)
         (foot! go velocity (with-y &(times &v (/ (max (- speed bite) 0.0) speed)) @(Vec.y &v))))))
 
@@ -198,7 +204,7 @@
           (let [speed (magnitude wish)]
             (do (foot! go velocity (flat (foot go velocity)))
                 (slow! go dt)
-                (speed-up! go &(heading wish) (* (* (rule go acceleration) speed) dt) speed)))))
+                (speed-up! go &(heading wish) (* (* (* (rule go acceleration) (grip go)) speed) dt) speed)))))
 
   ; No faster than this along any axis.
   (sig limit! (Fn [(Ref Going)] Unit))
@@ -363,9 +369,11 @@
             (jump-in-air! w go pressed)
             (foot! go velocity (plus (foot go velocity) &push))
             (when (> @(Vec.y &push) 0.0) (mine! go floor_type 0.0))
+            (mine! go reel (max (mine go reel) @(Wish.reel &wish)))
             (unless (on go FLOOR) (foot! go velocity (raised (foot go velocity) (- 0.0 (* (rule go gravity) dt)))))
             (crouch! w go (on? @(Wish.crouch &wish)))
             (hurry! go &wanted jumps dt)
+            (when standing (mine! go reel (max (- (mine go reel) dt) 0.0)))
             (limit! go)
             (move! w go dt)
             (sort! go)

@@ -47,20 +47,24 @@ extends "res://core/module.gd"
 ##   ids() -> Array[int], count() -> int
 ##   info(id) -> {id, kind, label, pos, by, ready, kills, damage, stof, load, load_max,
 ##                shots_per_ball, asleep, awake, height, mouth: metres from its middle in
-##                which it catches a ball, mouth_top: metres above its foot, role, relay:
+##                which it catches a ball, mouth_top: metres above its foot, role, berth:
+##                Transform3D or null (where a plane lies on it, its nose along +Z), relay:
 ##                {range, seconds, hold, height, haste}}
 ##   feed(id, stof, balls, by, metres = 0.0, call = &"raak") -> bool   (host) that many
 ##                balls' worth of food; false when it does not eat that or is full
 ##   hungry() -> Array[int]        ready towers that are empty now
 ##   sleep(id, seconds)            (host) it does nothing for so long
+##   shots() -> Array[Dictionary]  [{id, kind, pos, mass}]: what is in the air, on any peer
 ## Bus, every peer: emits "tower.built" {id, kind, pos, by} (scaffold up),
 ##   "tower.ready" {id, kind, pos, by}, "tower.sold" {id, kind, pos, refund, by},
 ##   "tower.fired" {id, kind, pos, target}, "tower.fed" {id, kind, stof, by,
 ##   shots, metres, call, pos}, "tower.hungry" {id, kind, pos, stof} when one
-##   runs empty and "tower.slept" {id, kind, pos, seconds}. Local only: "tower.denied"
+##   runs empty, "tower.slept" {id, kind, pos, seconds} and "tower.shoved" {kind, pos,
+##   radius, speed}: it blew or burst there, and kolvers feel it. Local only: "tower.denied"
 ##   {kind, reason}, "towers.mode" {kind}. Reacts to "match.reset" (the host
 ##   removes every tower; no refund). Leaves build mode on "structures.mode"
-##   with a kind, and on "relay.struck" and "relay.caught" it shows the mill.
+##   with a kind, on "relay.struck" and "relay.caught" it shows the mill, and on
+##   "plane.out" and "plane.ready" {tower} whether a plane lies on a sling.
 ## Mods read per tower, owner = its builder: bouw.korting, bouw.tempo,
 ##   bouw.toren_schade, bouw.toren_bereik, bouw.toren_tempo, toren.schade/
 ##   .bereik/.tempo, toren.<kind>.schade/.bereik/.tempo/.kracht, toren.nood and
@@ -92,6 +96,8 @@ enum Event { LOOK, READY, ACT, HUNGRY, LEFT, GUSTED, FLARED, HURT, CHILLED, PUSH
 const EVENT_WIDTH := 10
 ## Numbers per tower from `_core.view`: id, built, awake, heading, wound up.
 const VIEW_WIDTH := 5
+## Numbers per shot from `_core.flights`: id, where it is, and the kind of its tower.
+const FLIGHT_WIDTH := 5
 ## Why a tower may not stand somewhere, in the order of the core
 ## (bouwplaats.slarp).
 const REASONS: Array[String] = [
@@ -212,6 +218,8 @@ func _module_setup() -> void:
 	ctx.net.on_event(&"torens:slept", _on_slept)
 	ctx.bus.on(&"relay.struck", func(data: Dictionary) -> void: _on_relay(data, true))
 	ctx.bus.on(&"relay.caught", func(data: Dictionary) -> void: _on_relay(data, false))
+	ctx.bus.on(&"plane.out", func(data: Dictionary) -> void: _on_plane(data, false))
+	ctx.bus.on(&"plane.ready", func(data: Dictionary) -> void: _on_plane(data, true))
 	ctx.bus.on(&"match.reset", _on_reset)
 	ctx.bus.on(&"mods.changed", func(_data: Dictionary) -> void: _known.clear())
 	ctx.bus.on(&"structures.mode", func(data: Dictionary) -> void:
@@ -332,7 +340,7 @@ func info(id: int) -> Dictionary:
 		"stof": tower.stof, "load": state["load"], "load_max": state["load_max"],
 		"shots_per_ball": tower.shots_per_ball, "asleep": state["asleep"], "awake": state["awake"] > 0.0,
 		"height": tower.height, "mouth": state["mouth"], "mouth_top": state["mouth_top"],
-		"role": tower.role,
+		"role": tower.role, "berth": tower.berth(),
 		"relay": {
 			"range": tower.relay_range, "seconds": tower.relay_seconds, "hold": tower.hold,
 			"height": tower.relay_height, "haste": tower.vein_haste,
@@ -353,6 +361,18 @@ func feed(id: int, stof: String, balls: float, by: int, metres := 0.0, call: Str
 		"metres": metres, "call": String(call), "glow": goes_in[2], "pos": tower.global_position,
 	})
 	return true
+
+
+func shots() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var flights: PackedFloat64Array = _core.flights()
+	for at in range(0, flights.size(), FLIGHT_WIDTH):
+		var kind: String = _order[int(flights[at + 4])]
+		found.append({
+			"id": int(flights[at]), "kind": kind, "pos": Vector3(flights[at + 1], flights[at + 2], flights[at + 3]),
+			"mass": float(_protos[kind].get(&"shot_mass")),
+		})
+	return found
 
 
 func hungry() -> Array[int]:
@@ -514,6 +534,8 @@ func _do(events: PackedFloat64Array) -> bool:
 				_launch(b, _towers.get(a), Vector3(x, y, z), pos)
 			Event.GUSTED:
 				_play(a, pos, x)
+				if _towers.has(a):
+					_shove(_towers[a], pos, x)
 			Event.FLARED:
 				_play(a, pos, 0.0)
 			Event.HURT:
@@ -529,6 +551,8 @@ func _do(events: PackedFloat64Array) -> bool:
 					_flash(Vector3(x, y, z), pos, _shots[a]["jump_color"])
 			Event.LANDED:
 				_end_shot(a, pos)
+				var struck: TorenBasis = _protos[_order[b]]
+				_shove(struck, pos, float(struck.get(&"splash_radius")))
 	return false
 
 
@@ -540,6 +564,12 @@ func _hurt(spirit: int, by: int, kind: int, amount: float, tower: int, from: Var
 	var before: float = mobs.hp_of(spirit)
 	mobs.damage(spirit, amount, by, StringName("toren." + _order[kind]), from)
 	_core.dealt(tower, amount, before, mobs.hp_of(spirit))
+
+
+## Every peer: what bursts or blows here throws who stands there.
+func _shove(tower: TorenBasis, pos: Vector3, radius: float) -> void:
+	if tower.shove > 0.0 and radius > 0.0:
+		ctx.bus.emit(&"tower.shoved", {"kind": tower.id, "pos": pos, "radius": radius, "speed": tower.shove})
 
 
 func _order_mobs(what: StringName, values: Array) -> void:
@@ -564,7 +594,7 @@ func _draw(delta: float) -> void:
 		if tower != null:
 			tower.draw(rows[at + 1], rows[at + 2] > 0.0, rows[at + 3], rows[at + 4], delta)
 	var flights: PackedFloat64Array = _core.flights()
-	for at in range(0, flights.size(), 4):
+	for at in range(0, flights.size(), FLIGHT_WIDTH):
 		var shot: Dictionary = _shots.get(int(flights[at]), {})
 		var node: Node3D = shot.get("node")
 		if node != null:
@@ -889,6 +919,12 @@ func _on_relay(data: Dictionary, struck: bool) -> void:
 	var tower: TorenBasis = _towers.get(int(data.get("id", -1)))
 	if tower != null:
 		tower.show_relay(data.get("to", tower.global_position), int(data.get("held", 0)), struck)
+
+
+func _on_plane(data: Dictionary, here: bool) -> void:
+	var tower: TorenBasis = _towers.get(int(data.get("tower", -1)))
+	if tower != null:
+		tower.show_plane(here)
 
 
 func _on_sold(_sender: int, data: Variant) -> void:

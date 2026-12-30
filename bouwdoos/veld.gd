@@ -381,6 +381,13 @@ func ground_at(point: Vector3) -> float:
 	return global_position.y + _land.height_at(local.x, local.z)
 
 
+## Whether this field has ground under or over a place: within its size and not in its
+## hole.
+func has_ground(point: Vector3) -> bool:
+	var local := (global_transform.affine_inverse() * point).abs()
+	return local.x <= size.x * 0.5 and local.z <= size.y * 0.5 and (local.x > hole.x * 0.5 or local.z > hole.y * 0.5)
+
+
 func _is_drawn(path: Path3D) -> bool:
 	return path.curve != null and path.curve.point_count > 1
 

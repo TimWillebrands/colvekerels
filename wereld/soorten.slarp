@@ -1296,6 +1296,9 @@
   (number bog_jump  default 0.0  from 0.0  to 1.0  step 0.01  help "Share of jump height left in the bog. At 0 the jump key does nothing there. Above 0, holding jump hops through the bog at about 0.8 m/s whatever `bog_speed` is, because the air gives speed the bog does not.")
   (number bog_landing_keep  default 0.15  from 0.0  to 1.0  step 0.01  help "Share of horizontal speed kept when a kolver lands in the bog from the air.")
   (number bog_sink  default 0.22  from 0.0  to 0.6  step 0.01  unit "m"  help "Metres a kolver's figure sinks into the bog, on every peer's screen: how you see that someone is stuck. Looks only.")
+  (number reel_grip  default 0.15  from 0.0  to 1.0  step 0.01  help "Share of its hold on the ground left to a kolver that was pushed: friction and steering both. Lower slides further.")
+  (number mind_seconds  default 0.35  from 0.0  to 3.0  step 0.05  unit "s"  help "Seconds the view takes to a mind that leaves the kolver, and back.")
+  (list hands  of text  default ["slag_strike" "slag_cycle" "knal_blast" "kunsten_polsstok" "bouwmenu_wiel" "torens_plaats" "torens_terug" "torens_verkoop" "bouwsels_plaats" "bouwsels_terug" "bouwsels_draai" "bouwsels_weg"]  help "What a kolver does with its hands. While the mind is away these keys do not reach the other modules.")
   (number send_hz  default 30.0  help "Position updates per second. Read once, when the match starts.")
   (list gestures  of row  default [["stroke.swung" ["peer" "slag"]] ["stroke.struck" ["peer" "slag"]] ["tower.built" ["by" "bouw"]] ["arts.launched" ["by" "slag"]]]  help "Bus events that make a kolver's figure do something once: event -> [the key in the event that holds the peer, the gesture]. Read once, when the match starts.")
   (number air_jump_floor  default 0.6  from 0.0  to 3.0  step 0.05  help "A press of the jump key this close above the ground, falling, waits for the landing instead of spending a jump in the air (\"loop.luchtsprong\")."))
@@ -1475,6 +1478,21 @@
   (number denied_seconds  default 0.35  unit "s"))
   ; not in the document, it stays in Godot: soorten
 
+(kind stoot  group module  shell "res://modules/stoot/stoot.tscn"
+  help "Friendly fire. What flies against a kolver pushes them: the ball of a friend, the dart or the stone of a tower, the impact of a stroke, a gust of the windmill. Nobody is hurt by it. It costs you your footing, and sometimes the edge you stood on; it can also bring you somewhere."
+  (number kolver_mass  default 62.0  from 1.0  to 500.0  step 1.0  help "What a kolver weighs, in kilos, with all he carries. A ball of iron weighs 6.")
+  (number bounce  default 0.35  from 0.0  to 1.0  step 0.05  help "0: ball and kolver go on together; 1: they lose nothing and part as fast as they met.")
+  (number lift  default 0.35  from 0.0  to 1.0  step 0.01  help "The share of a push that is added upward. Without any the ground stops who stands on it at once.")
+  (number least_speed  default 7.0  from 0.0  to 40.0  step 0.5  help "What comes at somebody slower than this, in m/s, does nothing.")
+  (number most_speed  default 16.0  from 1.0  to 40.0  step 0.5  help "No push gives more speed than this, in m/s.")
+  (number own_seconds  default 0.45  from 0.0  to 3.0  step 0.05  unit "s"  help "Seconds after a stroke in which that ball goes past who struck it.")
+  (number again_seconds  default 0.3  from 0.0  to 3.0  step 0.05  unit "s"  help "Seconds before the same thing can push the same kolver again.")
+  (number reel_per_speed  default 0.12  from 0.0  to 1.0  step 0.01  unit "s"  help "Seconds without footing for each m/s of a push, and the most of it.")
+  (number reel_most  default 1.1  from 0.0  to 5.0  step 0.05)
+  (number burst_speed  default 8.0  from 0.0  to 40.0  step 0.5  help "The speed in m/s it gives to a kolver in its middle, when the ball came with `burst_smak` (mass times speed) and the impact is `burst_radius` metres wide.")
+  (number burst_smak  default 100.0  from 1.0  to 1000.0  step 1.0)
+  (number burst_radius  default 3.5  from 0.5  to 20.0  step 0.1))
+
 (kind streken  group module  shell "res://modules/streken/streken.tscn"
   help "The tricks of the spirits: what makes each kind a problem of its own. The host decides; every peer sees it."
   (number mercy_seconds  default 2.5  from 0.0  to 20.0  step 0.1  unit "s"  help "After a throw a kolver cannot be thrown again for this long, on top of the daze: one pack cannot keep a player down.")
@@ -1502,6 +1520,28 @@
   (list select_color  of number  default [1 0.7216 0.2902]  unit "colour"  help "The ring around the tower you look at."))
   ; not in the document, it stays in Godot: tower_scenes, scaffold_scene
 
+(kind uittreding  group module  shell "res://modules/uittreding/uittreding.tscn"
+  help "Uittreding: at the top of a Boogslag the mind of who struck it leaves the body, hangs there for `hover_seconds` and looks down on the map. Every click throws a bolt down that bursts where it lands, up to `bolts` of them. Then, or when the player lets go (right mouse button), it is back in the body, which knelt all that time and could be pushed about."
+  (text stroke  default "boog"  help "The stroke that takes a mind along.")
+  (number least_height  default 6.0  from 0.0  to 60.0  step 0.5  unit "m"  help "Metres the ball has to rise above where it lay.")
+  (number rest_seconds  default 12.0  from 0.0  to 120.0  step 0.5  unit "s"  help "Seconds before a mind that threw a bolt can leave again.")
+  (number hover_seconds  default 3.6  from 0.5  to 30.0  step 0.1  unit "s"  help "Seconds it stays out there.")
+  (number after_seconds  default 0.7  from 0.0  to 5.0  step 0.05  unit "s"  help "Seconds it stays to look where its last bolt landed.")
+  (number bolts  default 8  from 0  to 60  step 1)
+  (number bolt_pause  default 0.19  from 0.02  to 3.0  step 0.01  unit "s"  help "Seconds between two of them, while the button is held.")
+  (number bolt_speed  default 52.0  from 5.0  to 200.0  step 1.0)
+  (number highest_deg  default -12.0  from -80.0  to 80.0  step 1.0  help "A bolt never goes higher than this, nor does the mind look higher, in degrees.")
+  (text bolt_ball  default "schicht"  help "The ball that it is, by its name in the balls module, and the stroke that says what it is worth.")
+  (text bolt_kind  default "schicht")
+  (number first_look_deg  default -72.0  from -89.0  to 0.0  step 1.0  help "Where the mind looks when it gets there, in degrees.")
+  (number view_above  default 0.5  from 0.0  to 3.0  step 0.05  unit "m"  help "Metres the view hangs over the place where the bolts begin, so they come from below it.")
+  (number bob  default 0.08  from 0.0  to 1.0  step 0.01  unit "m"  help "Metres it bobs up and down.")
+  (text title  default "Uittreding")
+  (text keys  default "{LMB} Schicht  ·  {RMB} Terug in je lijf")
+  (number early_seconds  default 0.12  from 0.0  to 1.0  step 0.01  unit "s"  help "How much too soon a bolt may reach the host, and how long after the end.")
+  (number late_seconds  default 0.5  from 0.0  to 3.0  step 0.05  unit "s"))
+  ; not in the document, it stays in Godot: wisp
+
 (kind veldtocht  group module  shell "res://modules/veldtocht/veldtocht.tscn"
   help "The campaign: which chapters there are, which are open, and the journeys between the hub and them. The campaign itself is a resource (`campaign`, a Veldtocht with its Hoofdstukken), edited in the inspector. The same module stands in the hub's ruleset and in every chapter's; it knows where it is from the ruleset it runs in."
   (ref campaign  to campaign  default wiron  help "The campaign this ruleset belongs to: a file from veldtochten/.")
@@ -1520,13 +1560,56 @@
   (text countdown_line  default "Vertrek over %d")
   (text blocked_line  default "De weg is versperd. Niemand vertrekt."))
 
+(kind vlieger  group module  shell "res://modules/vlieger/vlieger.tscn"
+  help "A plane you fly yourself. A tower with role \"vlieger\" is a sling with a plane on it. When a ball of turf that a player struck rolls against it, that player's mind goes to the plane, the sling throws it up, and they fly: the mouse says where to, the button shoots hail, and whatever it runs into, spirit or wall, it bursts there. Letting go (right mouse button) bursts it where it is. The body stays behind on its knees. Then the sling winds back for `rewind_seconds`."
+  (number cruise_speed  default 21.0  from 1.0  to 100.0  step 0.5  help "The speed its screw keeps up, and the slowest and fastest it flies, in m/s.")
+  (number least_speed  default 12.0  from 1.0  to 100.0  step 0.5)
+  (number most_speed  default 42.0  from 1.0  to 150.0  step 0.5)
+  (number launch_speed  default 28.0  from 1.0  to 100.0  step 0.5  help "The speed the sling gives it.")
+  (number turn_deg  default 115.0  from 10.0  to 720.0  step 5.0  help "The most degrees a second that it turns, and how eagerly it does that when it is nearly there.")
+  (number settle  default 4.5  from 0.5  to 20.0  step 0.1)
+  (number dive_gain  default 14.0  from 0.0  to 40.0  step 0.5  help "What a dive straight down adds to its speed each second, in m/s, and what part of the way back to its cruising speed it goes in a second.")
+  (number trim  default 0.55  from 0.0  to 5.0  step 0.05)
+  (number bank_deg  default 55.0  from 0.0  to 90.0  step 1.0  help "How far it banks in a turn, and the steepest it climbs or dives, in degrees.")
+  (number steepest_deg  default 80.0  from 10.0  to 89.0  step 1.0)
+  (text fuel  default "turf")
+  (number fuel_seconds  default 14.0  from 1.0  to 120.0  step 0.5  unit "s"  help "Seconds that one ball of it lasts.")
+  (number droop_deg  default 32.0  from 0.0  to 80.0  step 1.0  help "How far the nose hangs down without it, in degrees.")
+  (number leash  default 170.0  from 20.0  to 1000.0  step 5.0  unit "m"  help "Metres from its sling where the fuel does not reach any more.")
+  (number hold_seconds  default 0.6  from 0.0  to 3.0  step 0.05  unit "s"  help "Seconds the plane still lies there while the mind of its pilot comes.")
+  (number rewind_seconds  default 22.0  from 0.0  to 300.0  step 1.0  unit "s")
+  (number pellets  default 26  from 0  to 200  step 1)
+  (number pellet_pause  default 0.12  from 0.02  to 2.0  step 0.01  unit "s"  help "Seconds between two, while the button is held.")
+  (number pellet_speed  default 85.0  from 10.0  to 300.0  step 1.0)
+  (number aim_deg  default 12.0  from 0.0  to 60.0  step 0.5  help "The pipe hardly turns: no pellet goes more degrees than this beside the nose.")
+  (text pellet_ball  default "hagel"  help "The ball that it is, by its name in the balls module, and the stroke that says what it is worth.")
+  (text pellet_kind  default "hagel")
+  (list muzzle  of number  default [1 0.2]  help "Where it leaves, in metres ahead of and above the middle of the plane.")
+  (number meet_at  default 45.0  from 5.0  to 200.0  step 1.0  unit "m"  help "Metres ahead where hail crosses the middle of the view.")
+  (number crash_damage  default 170.0  from 0.0  to 2000.0  step 5.0  help "Damage in the middle at cruising speed, and how far it reaches.")
+  (number crash_radius  default 5.5  from 0.5  to 30.0  step 0.1)
+  (number crash_least  default 0.6  from 0.0  to 3.0  step 0.05  help "The share of that for a slow and for a fast one.")
+  (number crash_most  default 1.6  from 0.0  to 3.0  step 0.05)
+  (number touch  default 1.3  from 0.1  to 5.0  step 0.05  help "How near the plane has to come to a spirit, and how thick it is for a wall.")
+  (number girth  default 0.35  from 0.05  to 2.0  step 0.05)
+  (number view_back  default 5.0  unit "m"  help "Metres that the view hangs behind and above the plane.")
+  (number view_above  default 1.5)
+  (number after_seconds  default 1.0  from 0.0  to 5.0  step 0.05  unit "s"  help "Seconds it stays to see the crash.")
+  (text title  default "Vlieger")
+  (text keys  default "{LMB} Hagel  ·  {RMB} Laat hem barsten")
+  (number send_hz  default 20.0)
+  (number early_seconds  default 0.1  from 0.0  to 1.0  step 0.01  unit "s"  help "How much too soon a pellet may reach the host.")
+  (number reach_slack  default 20.0  from 1.0  to 100.0  step 1.0  unit "m"  help "Metres a pilot may be from where the host last heard of the plane.")
+  (number lost_seconds  default 45.0  from 5.0  to 300.0  step 1.0  unit "s"  help "A plane that nobody hears of for so long is gone."))
+  ; not in the document, it stays in Godot: plane_scene
+
 (kind waarden  group module  shell "res://modules/waarden/waarden.tscn"
   help "Values that change how other modules behave: a class strikes harder, a path makes a kolver faster, a team gift makes towers reach further. Whoever grants such a thing writes it here and whoever is affected reads it here, so neither has to know the other.")
 
 ; ------------------------------------------------------------ names
 
 (kind namen  group namen  help "No thing: the words that a ref may be, by what it is `to`."
-  (choice model of [aardmansgat aardmansgat_gast barnsteenbult blijde blijde_arm blijde_kop blijde_steen bloemen boerderij_lang boerderij_schuur boom bottotem brug brugbok brugdek den den_krom dode_boom donderbus donderbus_kop dorpeling drijfhout duindoorn duit duizel feesttafel fontein fuikenrek geest_aardman geest_bullebak geest_drenkeling geest_dwaallicht geest_kaasdief geest_mare geest_nekker geest_nest geest_schipper geest_weerwolf geest_witwief geestenpoort gildetafel glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht graspol havendam heg hek helm hoed_bloempot hoed_kaasbol hoed_kachelpijp hoed_klomp hoed_molen hoed_puntmuts hoed_steelpan hoed_theepot huis_klein huis_scheef huis_trapgevel ijspegel ijspegeltoren ijspegeltoren_kop ijzerbank jassenhoop kaas kaasberrie kademuur kamptent kampvuur kar kegel kerk_stroe kerk_wiron kist knotwilg knuppelplank koe koepel koggeschip kolfmolen kolfmolen_kolf kolfmolen_kop kolver_bouwkundige kolver_delen kolver_hardrijder kolver_mepper kolver_pop korps_banier korps_bar korps_boot korps_bordje korps_dakkapel korps_erker korps_haard korps_heimelijk korps_hooi korps_kaarttafel korps_kapstok korps_klok korps_kraan korps_langetafel korps_luchtboog korps_luchter korps_pijler korps_portret_drie korps_portret_een korps_portret_twee korps_rib korps_schip korps_schoorsteen korps_spant korps_spiegel korps_spits korps_stelling korps_steunbeer korps_tafel korps_traptoren korps_trofee korps_vat korps_verf korpswagen kroniek ladder lantaarn marktkraam muurtoren naambord natte_jas pakhuis parkbank parkbrug pijl pijltoren pijltoren_kop polsstok put riet scheepswrak schipperslamp slinger springplank stadshuis_hout stadshuis_laag stadshuis_steen stadslicht stadsmuur stadspoort stadsvlam standbeeld steiger steigerdek struik tochtpoort tokkelpaal ton trap turfbank vaandel vlonder voetstap voorraadschuur vuurbaak waag waterpoort weerlicht weerlicht_kop wegwijzer windmolen windmolen_wieken])
+  (choice model of [aardmansgat aardmansgat_gast barnsteenbult blijde blijde_arm blijde_kop blijde_steen bloemen boerderij_lang boerderij_schuur boom bottotem brug brugbok brugdek den den_krom dode_boom donderbus donderbus_kop dorpeling drijfhout duindoorn duit duizel feesttafel fontein fuikenrek geest_aardman geest_bullebak geest_drenkeling geest_dwaallicht geest_kaasdief geest_mare geest_nekker geest_nest geest_schipper geest_weerwolf geest_witwief geestenpoort gildetafel glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht graspol havendam heg hek helm hoed_bloempot hoed_kaasbol hoed_kachelpijp hoed_klomp hoed_molen hoed_puntmuts hoed_steelpan hoed_theepot huis_klein huis_scheef huis_trapgevel ijspegel ijspegeltoren ijspegeltoren_kop ijzerbank jassenhoop kaas kaasberrie kademuur kamptent kampvuur kar kegel kerk_stroe kerk_wiron kist knotwilg knuppelplank koe koepel koggeschip kolfmolen kolfmolen_kolf kolfmolen_kop kolver_bouwkundige kolver_delen kolver_hardrijder kolver_mepper kolver_pop korps_banier korps_bar korps_boot korps_bordje korps_dakkapel korps_erker korps_haard korps_heimelijk korps_hooi korps_kaarttafel korps_kapstok korps_klok korps_kraan korps_langetafel korps_luchtboog korps_luchter korps_pijler korps_portret_drie korps_portret_een korps_portret_twee korps_rib korps_schip korps_schoorsteen korps_spant korps_spiegel korps_spits korps_stelling korps_steunbeer korps_tafel korps_traptoren korps_trofee korps_vat korps_verf korpswagen kroniek ladder lantaarn marktkraam muurtoren naambord natte_jas pakhuis parkbank parkbrug pijl pijltoren pijltoren_kop polsstok put riet scheepswrak schipperslamp slinger slingerbok springplank stadshuis_hout stadshuis_laag stadshuis_steen stadslicht stadsmuur stadspoort stadsvlam standbeeld steiger steigerdek struik tochtpoort tokkelpaal ton trap turfbank vaandel vlieger vlieger_schroef vlonder voetstap voorraadschuur vuurbaak waag waterpoort weerlicht weerlicht_kop wegwijzer windmolen windmolen_wieken])
   (choice letter of [Graat-Bold Graat-Regular IMFellEnglish-Italic IMFellEnglish-Regular IMFellEnglishSC-Regular UnifrakturMaguntia-Book Veennoten opschrift opschrift_kop])
   (choice kaart of [gouwen])
   (choice campaign of [wiron])
@@ -1534,7 +1617,7 @@
   (choice stem of [buurvrouw dwaallicht foet heldin mannen nixen notulist oudste ratelaar smid vat voorzanger voorzitter zoemer])
   (choice gemoed of [bang blij boos brul droef dronken duister fluister geheimzinnig gewoon grom plechtig prevel schreeuw spottend voluit])
   (choice geest of [aardman bullebak drenkeling dwaallicht kaasdief mare nekker nest schipper weerwolf witwief])
-  (choice bouwsel of [aardmansgat blijde donderbus glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht ijspegel ijspegeltoren kolfmolen ladder pijl pijltoren schroot springplank steen steiger tokkelbaan trap vlonder voorraadschuur vuurbaak weerlicht windmolen]))
+  (choice bouwsel of [aardmansgat blijde donderbus glijbaan glijbaan_aanloop glijbaan_afdaling glijbaan_bocht ijspegel ijspegeltoren kolfmolen ladder pijl pijltoren schroot springplank steen steiger tokkelbaan trap vlieger vlonder voorraadschuur vuurbaak weerlicht windmolen]))
 
 ; ------------------------------------------------------------ by hand
 
