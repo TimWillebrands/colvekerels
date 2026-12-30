@@ -426,10 +426,7 @@ func _process(delta: float) -> void:
 ## Tells the talking pieces of the level whom to talk through.
 func _go_round() -> void:
 	var music := get_parent()
-	var arena: Object = _ctx.service(&"arena")
-	if arena == null or not arena.has_method(&"markers"):
-		return
-	var pieces: Array = arena.call(&"markers", PRATER_GROUP)
+	var pieces: Array = _ctx.markers(PRATER_GROUP)
 	if pieces.is_empty():
 		return
 	var places: Array[Vector3] = music.call(&"places")

@@ -14,7 +14,7 @@ extends Marker3D
 ##
 ## Moving or turning a socket in the editor changes how pieces join.
 
-const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Aansluiting = preload("res://bouwdoos/aansluiting.gd")
 const GROUP := &"aansluiting"
 
 ## What this socket is, such as "rand" (an edge), "top" or "voet" (a foot).

@@ -8,7 +8,7 @@ extends StaticBody3D
 ##   Vorm    CollisionShape3D: the simple shape kolvers and balls bump into
 ##   Basis   Node3D: the part that stands still (the model, or stand-ins)
 ##   and a moving part at its pivot (Kop or Wieken), used by the behaviour.
-##   Rand*  sockets (modules/bouwsels/aansluiting.gd) of kind "rand" on the
+##   Rand*  sockets (bouwdoos/aansluiting.gd) of kind "rand" on the
 ##           faces of Vorm at deck height, so a deck lies flush against a side.
 ##           A built tower offers them, also while in the scaffold.
 ##   Honger  optional Node3D: shown only while the tower is empty, or asleep
@@ -25,7 +25,7 @@ extends StaticBody3D
 ## draw() and the play functions below with what it answers.
 
 const Layers = preload("res://core/layers.gd")
-const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Aansluiting = preload("res://bouwdoos/aansluiting.gd")
 const Schim = preload("res://sfeer/schim.gd")
 
 ## What a tower does. The numbers are the core's: see toren.slarp.

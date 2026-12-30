@@ -140,7 +140,10 @@ line to each list that exists to be added to:
 - the table [below](#what-is-in-it).
 
 Does it need more than that, then a seam is missing. Make the seam first, in a
-change of its own, and then the feature. The seams there are:
+change of its own, and then the feature. `tools/keur_naden.py` checks what a program
+can check of this: that no module loads a file of another, that nothing below the
+modules loads one, that no two parts of the core need each other. It is the test
+`naden`. The few exceptions stand in it, each with its reason. The seams there are:
 
 | A feature wants to | It uses | It does not |
 | --- | --- | --- |
@@ -148,6 +151,9 @@ change of its own, and then the feature. The seams there are:
 | know what stands in the level | `ctx.markers` with the name of a group | look up "arena" |
 | tell a late player how things are | `ctx.net.on_joined`; it ends with the match | connect a signal |
 | give or read a bonus | `ctx.grant`, `ctx.bonus` and `ctx.bonuses`, with a key of its own such as `loop.sprong` | add a field to `waarden`, or look up "mods" itself |
+| know where players stand | `ctx.feet`, or `ctx.everybody` for rows to give the core | look up "kolvers" and read positions one by one |
+| let something cost, pay or stay locked | `ctx.coins`, `ctx.pay`, `ctx.earn` and `ctx.unlocked` | look up "treasury" or "progress" itself |
+| show what is being placed | `sfeer/schim.gd` for the see-through look, `Opschrift.floating` for its label | make its own ghost material |
 | let something rest between two uses | `core/beurten.gd`: so many at once, one back every so many seconds, with a bonus for each | count seconds itself |
 | do something with what is solid or rolls | `Brug.also` in its own door: more methods on `SlarpPhysics`, over the same world | add a method to the door of `natuur` |
 | share a rule with another part | a part below both, as `Regie` | include its neighbour |
@@ -184,7 +190,9 @@ Test a thing at the lowest place where it can go wrong. Lower is faster:
 | `tests/alles.sh` | under a minute | The game: physics, network, levels, music |
 
 The tests in `slarp/regie/` play a whole defence and a whole attack, with spirits,
-without Godot. When a rule spans two parts, test it like that.
+without Godot. When a rule spans two parts, test it like that. A row of numbers that
+more than one test needs stands in one file next to the part, such as
+`slarp/geesten/oefenveld.slarp`: a new number then goes in there and nowhere else.
 
 ## Speed
 

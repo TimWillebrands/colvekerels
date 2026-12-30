@@ -76,7 +76,7 @@ extends "res://core/module.gd"
 ##   (torens_plaats, torens_terug), which it swallows so no stroke or blast
 ##   goes off. Choosing a kind is the build menu's.
 
-const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Aansluiting = preload("res://bouwdoos/aansluiting.gd")
 const InputUtil = preload("res://core/input_util.gd")
 const Pad = preload("res://core/pad.gd")
 const Layers = preload("res://core/layers.gd")

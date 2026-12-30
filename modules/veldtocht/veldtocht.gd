@@ -155,7 +155,7 @@ func _module_setup() -> void:
 
 func _module_start() -> void:
 	if ctx.net.is_host():
-		ctx.net.peer_joined.connect(_host_on_joined)
+		ctx.net.on_joined(_host_on_joined)
 	_refresh_signs()
 	var told := "%s/%s" % [campaign.id, ctx.ruleset]
 	var mine := _session()
@@ -163,11 +163,6 @@ func _module_start() -> void:
 	if not story().is_empty() and not (in_hub() and mine.get("told", "") == told):
 		mine["told"] = told if in_hub() else mine.get("told", "")
 		ctx.bus.emit(&"campaign.story", story())
-
-
-func _module_teardown() -> void:
-	if ctx.net.peer_joined.is_connected(_host_on_joined):
-		ctx.net.peer_joined.disconnect(_host_on_joined)
 
 
 # --- service ---------------------------------------------------------------
@@ -561,8 +556,8 @@ func _on_reset(_data: Dictionary) -> void:
 
 
 func _on_arena_loaded(_data: Dictionary) -> void:
-	_gates = _markers(GATES)
-	_boards = _markers(BOARDS)
+	_gates = ctx.markers(GATES)
+	_boards = ctx.markers(BOARDS)
 	_ball_was.clear()
 	_stood.clear()
 	if ctx.net.is_host():
@@ -645,14 +640,6 @@ func _title_of(id: String) -> String:
 
 func _lower_first(text: String) -> String:
 	return text.left(1).to_lower() + text.substr(1)
-
-
-func _markers(group: StringName) -> Array[Node]:
-	var found: Array[Node] = []
-	var arena := ctx.service(&"arena")
-	if arena != null and arena.has_method(&"markers"):
-		found.assign(arena.markers(group))
-	return found
 
 
 ## This campaign's part of what the peer remembers between matches.

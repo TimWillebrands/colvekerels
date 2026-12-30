@@ -1055,6 +1055,11 @@ ctx.bus.emit(&"stroke.struck", {...})
 ctx.provide(&"balls", self)                    # offer a service
 ctx.service(&"balls")                          # use one; may be null
 ctx.markers(&"pad")                            # the nodes of a group in the level
+ctx.feet(peer)                                 # where this player stands, or null
+ctx.everybody()                                # everyone, as rows for the core: peer, x, y, z
+ctx.coins(); ctx.pay(cost)                     # the purse; pay is false when there is too little
+ctx.earn(amount, reason, at)                   # the host puts something in it
+ctx.unlocked("windmolen")                      # may the team use it
 ctx.bonus(peer, &"loop.sprong")                # what someone's bonuses add up to
 ctx.grant(peer, &"ambacht", {"loop.sprong": 0.2})  # the host gives them
 

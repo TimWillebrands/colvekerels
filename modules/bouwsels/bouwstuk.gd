@@ -29,7 +29,7 @@ extends StaticBody3D
 ## its length (`cost_by_length`).
 
 const Layers = preload("res://core/layers.gd")
-const Aansluiting = preload("res://modules/bouwsels/aansluiting.gd")
+const Aansluiting = preload("res://bouwdoos/aansluiting.gd")
 const Schim = preload("res://sfeer/schim.gd")
 const Maatwerk = preload("res://modules/bouwsels/maatwerk.gd")
 const Rij = preload("res://modules/bouwsels/rij.gd")

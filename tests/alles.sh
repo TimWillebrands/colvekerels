@@ -128,6 +128,7 @@ TESTS=(
 	"steam_kamer|$GODOT --headless --path . --script res://tests/steam_kamer.gd"
 	"veldtocht_net|tests/veldtocht_net.sh"
 	"veldtocht|$SOLO --ruleset=res://tests/veldtocht_hub.tscn --with=test:res://tests/veldtocht_module.gd --veldtocht-terug=1 --veldtocht-bestand=user://veldtocht-toets.json"
+	"naden|python3 tools/keur_naden.py"
 )
 
 if [ "${1:-}" = "--lijst" ]; then
