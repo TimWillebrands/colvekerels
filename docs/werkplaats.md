@@ -139,6 +139,7 @@ Every answer has `"ok"`, `"rev"` (the number of the last change), and `"why"` wh
 | `{"do":"change","on":REV,"note":N,"why":"...","ops":[...]}` | `set`: its number, `ids`: of what it made |
 | `{"do":"undo"}`, `{"do":"undo","set":N}`, `{"do":"undo","note":N}` | `set`: undo is a change too |
 | `{"do":"redo"}` | `set`: puts back what you took back last. Refused, like undo, when somebody changed the same since, and when you changed something else after your undo |
+| `{"do":"undone","sets":[N,...]}` | `undone`: which of these changes are taken back now, by whoever did it |
 | `{"do":"since","rev":R}` | `sets`: number, who, note, why, and `touched`: the ids and files of what is new or other, and `gone` |
 | `{"do":"notes","state":S}` | `notes` |
 | `{"do":"note","at":A,"text":"...","strokes":[[x,y,z,r],...],"bars":[from,to],"parts":[...],"key":K}` | `note`: its number |
@@ -197,8 +198,8 @@ A tool, not a page of the game: calm, and no more on it than you need at that mo
   and is no larger than what is in it, so what you make stays in the middle.
 - **At the top left** where you are (Campaigns / Wiron / Stroe) and the sign of the tree; **at the top
   right** who is there, Undo, the signs that show or hide a pane, and Play. **Left** the tree with a search
-  field and the plus of Add: Home, Campaigns, Library, Tracks. **Right** one pane with two tabs, Inspector
-  and Notes. **Below** one bar with the tools for the world, or what plays the track. The timeline is only
+  field and the plus of Add: Home, Campaigns, Library, Tracks. **Right** one pane with three tabs, Inspector,
+  Notes and Agent. **Below** one bar with the tools for the world, or what plays the track. The timeline is only
   for a file with waves, and hidden until you ask for it.
 - **What is not needed is not there.** Groups of numbers that are all at their default are folded. A
   field to write in appears when you ask for it. Help, reset and keys show on hover. A refusal is one
@@ -210,8 +211,8 @@ A tool, not a page of the game: calm, and no more on it than you need at that mo
 - **Bright colours are for few things.** Koi is where you change something: the field you are in, and
   a dot at each number that is not its default. Gold is what you hold, and the keys. Lily is what does
   something: Play, Add. Sky is a word from a list. All the rest is water.
-- **Keys**: Ctrl or Cmd with B, R and J for the tree, the right pane and the timeline, with F to search
-  and with Z to undo.
+- **Keys**: Ctrl or Cmd with B, R and J for the tree, the right pane and the timeline, with F to search,
+  with L to ask the agent and with Z to undo.
   Those that make things are below. In the world W, E and R move, turn and scale, F frames what is chosen, G drops it
   on the ground, and with the right button held you fly.
 - **An area for a note**: Add note, then Paint area, and drag over the ground. The stroke goes with the
@@ -308,6 +309,39 @@ door: the agents that are in go out, and the four tools above do not work. It is
 begins and is not kept. It does not guard the folder: who may write the files can still do that
 without the game, and that is not live.
 
+## An agent beside you
+
+The third tab at the right is a conversation with an agent. You ask, it works in the open document with
+the tools above, and you see each change where it lands. Notes stay the way to leave work at a place;
+this is for work that you want to talk about while it is done.
+
+- **It is your own Claude Code**, with your own account: the game starts the `claude` that is on this
+  computer and knows no key or password. So it is there for who has the session open, in the project of
+  the game (an exported game does not have the tools), and not on Windows yet. If something is
+  missing, the pane says what.
+- **It can do what the tools can, and no more.** It has no terminal and no files, does not read the
+  settings, skills or servers that you have for other work, and cannot wait for notes. The switch
+  "Agents may join" holds for it too, and ends its program.
+- **It works in your game or not at all.** Its server gets the `document` of the door that it belongs
+  to. When that game is gone, or a second game opened the same folder, its requests are refused: on
+  the files, or in the other game, the same number is another change, and Undo would take back the wrong
+  one. In the second case, switch "Agents may join" off and on to have the door again.
+- **It knows what you have open and chosen**, and which of its changes were taken back: that goes along
+  with each question, so "make this higher" works. The question itself is shown as you typed it.
+- **What it did is one small line each**, in the words of its change, with **Undo** beside it. That is
+  the undo of the document: when somebody else takes it back, or puts it back, the line follows. A
+  refusal says why under the pointer.
+- **Ask agent** on an open note gives it that note. It never takes one by itself.
+- **Stop** ends its program at once. A line that had no answer yet then says that it may have happened,
+  for nobody knows. The next question goes on in the same conversation; **New chat** begins another.
+- Nothing is asked again by itself. After an error there is **Try again**, and you press it.
+
+The conversation belongs to the session and not to the screen: it goes on while a match runs, and is
+gone when the game ends. The document is what is kept.
+
+The exports `agent_model` and `agent_program` of the workshop (`modules/werkplaats/werkplaats.gd`)
+choose another model or another path to the program; `--agent=PATH` does the last from the command line.
+
 ## Who may come in
 
 The editor is on the start menu of the game. There you open your own (`wereld/`), or go to that of a
@@ -331,6 +365,7 @@ stops working then.
 | `{"wish":"middle","box":[x,y,w,h]}`, when it is another | `set_middle(Rect2)` of the world and the sheet |
 | `{"wish":"invite"}`, `{"wish":"out","peer":7}` | the room: an invitation on the clipboard, or that friend goes out |
 | `{"wish":"agents","on":false}` | `let_agents(on)` of the workshop, which opens or shuts the live door |
+| `{"wish":"say","text":"...","about":"..."}`, `{"wish":"halt"}`, `{"wish":"new_chat"}` | `ask_agent(words, about)` of the workshop, and its `conversation()` |
 
 | From the middle | Goes to |
 | --- | --- |
@@ -339,10 +374,15 @@ stops working then.
 | `painted(stroke)` of the world, `area_wanted(bars, parts)` of the sheet | `screen.about({"strokes":...})`, `screen.about({"bars":...,"parts":...})`: begins a note about it |
 | `menu_wanted(ids, at)` of either | `screen.menu(ids, at)`: the menu of the right button |
 | `refused(why)` | `screen.say(why, true)` |
+| `workshop.talk` on the bus: there is something new in the conversation | `screen.talk(rows)` |
 
-`screen.people(who, invites, agents)` says who is here: a row of `{"name", "colour", "tag", "peer", "out"}`,
-whether this person may invite, and `agents()` of the workshop: 1 they may join, 0 they may not, -1
-there is no switch here.
+`screen.people(who, invites, agents, lacks)` says who is here: a row of `{"name", "colour", "tag", "peer", "out"}`,
+whether this person may invite, `agents()` of the workshop: 1 they may join, 0 they may not, -1
+there is no switch here, and `agent_lacks()`: why there is no agent to ask on this computer, or "".
+
+`modules/werkplaats/agentgesprek.gd` starts the program of the agent, passes lines on and stops it.
+What the lines mean is in `slarp/werkplaats/scherm/gesprek.slarp`, a class of its own because it has to
+outlive the screen.
 
 `core/ui/drawer.gd` draws what a core lays out, so the sheet looks like the panels.
 `world.pictures` (`modules/werkplaats/wereld_plaatje.gd`) makes the small pictures for the list of Add. What
@@ -355,7 +395,7 @@ is framed stands in the middle of the part that the panels leave free, so the ca
 | Folder | Holds | Library, class |
 | --- | --- | --- |
 | `slarp/werkplaats/` | The document: reading, changing, undoing, notes, the requests | `addons/werkplaats/`, `SlarpWorkshop` |
-| `slarp/werkplaats/scherm/` | The screen: panels, fields, tree, time line. Input in, a list to draw and requests out | the same, `SlarpWorkshopScreen` |
+| `slarp/werkplaats/scherm/` | The screen: panels, fields, tree, time line. Input in, a list to draw and requests out. The conversation with an agent | a second library beside it, `SlarpWorkshopScreen` and `SlarpWorkshopTalk` |
 | `slarp/werkplaats/muziek/` | The music sheet: the same way as the screen | a third library beside those two, `SlarpWorkshopSheet` |
 | `slarp/notatie/` | The notation of music: reading, changing a bar, the notes that it gives | in the sheet; later the core too |
 | `modules/werkplaats/` | The shell: nodes of the document, handles in the world, drawing the list, the network | |
@@ -367,4 +407,5 @@ the core does not know, and the tables of the compiler are per library. It does 
 and the core does not include it. The rules of `docs/kern.md` hold: numbers and bytes in and out, it
 never calls out, the same calls give the same answers, one door per part (`deur.slarp`), and each part
 has its `*_test.slarp`. The panels and the world together are played with real mouse and keys, in a
-window, by `tests/werkbank_heel.slarp`.
+window, by `tests/werkbank_heel.slarp`. `tests/werkbank_agent.slarp` does that for the conversation, with
+a stand-in for the agent; `tests/werkbank_agent.slarp DIR echt` asks the real one, on your account.

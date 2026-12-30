@@ -109,6 +109,11 @@
 (defn test-redo-of-others []
   (let [d (world)]
     (all (does! d (radius "20")) (is-ok (ask! d "tim" "{'do':'undo'}")) (says! d "claude" "{'do':'redo'}" "nothing to do again") (is-ok (ask! d "claude" &(str "{'do':'change','ops':[" (radius "40") "]}"))) (refuses! d "{'do':'redo'}" "was changed since by claude, in change 3") (has-radius &d "40"))))
+; An undo, a redo, and an undo of that redo: what counts is what stands now.
+(defn test-undone []
+  (let [d (world) asks "{'do':'undone','sets':[1,2,0,99,-3,'x']}"]
+    (all (does! d (radius "20")) (does! d (radius "21")) (says! d "claude" asks "'undone':[]") (is-ok (ask! d "tim" "{'do':'undo'}")) (says! d "claude" asks "'undone':[2]")
+      (is-ok (ask! d "tim" "{'do':'redo'}")) (says! d "claude" asks "'undone':[]") (is-ok (ask! d "tim" "{'do':'undo','set':4}")) (says! d "claude" asks "'undone':[2]") (says! d "tim" "{'do':'undone'}" "'undone':[]"))))
 ; Takes back a redo by its number: then the first undo stands again.
 (defn test-undo-of-redo []
   (let [d (world)]

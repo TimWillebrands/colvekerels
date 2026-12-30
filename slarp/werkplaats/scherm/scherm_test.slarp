@@ -615,6 +615,94 @@
 (defn test-noise-about-nothing []
   (let [s (ready)] (Array.all &["" "{" "{\"bars\":7}" "{\"strokes\":{}}" "[]" "7"] (fn [w] (let [b (t @w)] (not (about! &s (Array.unsafe-raw &b) (Array.length &b))))))))
 
+; --- the agent ------------------------------------------------------------------------
+
+(sig talks! (Fn [(Ref Screen) (Ref (Array Byte))] Bool))
+(defn talks! [s w] (talk! s (Array.unsafe-raw w) (Array.length w)))
+(sig joined! (Fn [(Ref Screen) (Ptr Byte)] Unit))
+(defn joined! [s w] (do (people! s w (cstr-length w)) (of! s side AGENT) (of! s dirty true)))
+; The tab of the agent is open, and there is one to ask.
+(defn with-agent [] (let [s (ready)] (do (joined! &s "{\"people\":[],\"agents\":1}") (wishes &s) s)))
+(sig row (Fn [Int (Ptr Byte) (Ptr Byte) (Ptr Byte) Int Int Int] (Array Byte)))
+(defn row [sort tool at words steps state set] (str "{\"sort\":" sort ",\"tool\":" (quoted &(t tool)) ",\"at\":" (quoted &(t at)) ",\"text\":" (quoted &(t words)) ",\"why\":\"too high\",\"steps\":" steps ",\"state\":" state ",\"set\":" set "}"))
+(sig conversation (Fn [Bool (Ref (Array (Array Byte)))] (Array Byte)))
+(defn conversation [working rows] (str "{\"working\":" working ",\"rows\":[" (String.join rows ",") "]}"))
+(defn some-talk [working] (conversation working &[(row 0 "" "" "Maak de heuvel hoger" 1 1 0) (row 2 "look" "\"veldtochten/wiron/stroe:place/Land/Westdonk\"" "" 3 1 0) (row 2 "change" "" "Raised the hill" 1 1 7) (row 1 "" "" "It is 4 m now." 1 1 0)]))
+
+(defn test-a-guest-has-no-agent [] (let [s (ready)] (do (joined! &s "{\"people\":[],\"agents\":-1}") (and (shows &s "Only the person who opened this") (not (shows &s "Send"))))))
+(defn test-agents-may-not-join-until-you-say-so []
+  (let [s (ready)] (do (joined! &s "{\"people\":[],\"agents\":0}") (wishes &s) (let [says (shows &s "Agents may not join this session.")] (do (click! &s AGENTS 0 0) (and says (same (wishes &s) "{\"wish\":\"agents\",\"on\":true}\n")))))))
+(defn test-a-computer-without-an-agent [] (let [s (ready)] (do (joined! &s "{\"people\":[],\"agents\":1,\"lacks\":\"Claude Code is not here.\"}") (and (shows &s "Claude Code is not here.") (not (shows &s "Send"))))))
+(defn test-a-question-goes-with-what-is-chosen []
+  (let [s (with-agent)]
+    (do (of! &s side INSPECTOR) (pick! &s "Westdonk") (wishes &s) (key! &s L 2) (typed! &s "Hoger") (key! &s ENTER 1) (typed! &s "\"graag\"") (key! &s ENTER 0)
+        (and (same (wishes &s) "{\"wish\":\"say\",\"text\":\"Hoger\\n\\\"graag\\\"\",\"about\":\"Open in the editor: level \\\"veldtochten/wiron/stroe\\\". Selected: heuvel \\\"veldtochten/wiron/stroe:place.1/Land/Westdonk\\\".\"}\n")
+             (= (Array.length &(Agent.written &s)) 0)))))
+(defn test-the-button-sends-too [] (let [s (with-agent)] (do (click! &s ASKING 0 0) (typed! &s "Hoger") (click! &s SEND 0 0) (String.has &(wishes &s) "\"text\":\"Hoger\""))))
+(defn test-nothing-is-no-question [] (let [s (with-agent)] (do (click! &s ASKING 0 0) (typed! &s "  ") (key! &s ENTER 0) (and (same (wishes &s) "") (shows &s "Write something first.")))))
+; What was typed while it works is still there after.
+(defn test-one-question-at-a-time []
+  (let [s (with-agent)]
+    (do (talks! &s &(some-talk true)) (click! &s ASKING 0 0) (typed! &s "En nu lager") (key! &s ENTER 0)
+        (let [none (same (wishes &s) "")] (do (click! &s HALT 0 0) (Basis.all none (same (wishes &s) "{\"wish\":\"halt\"}\n") (shows &s "Working") (same (Agent.written &s) "En nu lager")))))))
+(defn test-what-it-did-in-words []
+  (let [s (with-agent)] (do (talks! &s &(some-talk false)) (Array.all &["Maak de heuvel hoger" "Looked at Westdonk · 3 steps" "Raised the hill" "Undo" "It is 4 m now." "Send" "New chat"] (fn [w] (shows &s @w))))))
+(defn test-a-place-by-its-number []
+  (let [s (with-agent)] (do (talks! &s &(conversation false &[(row 2 "look" "34" "" 1 1 0) (row 2 "picture" "123456" "" 1 1 0)])) (and (shows &s "Looked at Westdonk") (shows &s "Took a picture of something")))))
+(defn test-a-tool-that-nobody-knows [] (let [s (with-agent)] (do (talks! &s &(conversation false &[(row 2 "paint_it" "" "" 1 1 0)])) (shows &s "Paint it"))))
+(defn test-why-it-was-refused []
+  (let [s (with-agent)]
+    (do (talks! &s &(conversation false &[(row 2 "change" "" "Raised the hill" 1 2 0)]))
+        (let [q (spot &s DEED 0 0)] (do (point! &s (+ @(Sheet.Spot.x &q) 9.0) (+ @(Sheet.Spot.y &q) 9.0)) (settle! &s) (and (shows &s "Raised the hill · refused") (shows &s "too high")))))))
+; Only that change; and what counts is what the document says of it, whoever took it back.
+(defn test-undo-one-change []
+  (let [s (with-agent)]
+    (do (talks! &s &(some-talk false)) (serve! &s) (click! &s TAKE-BACK 7 0)
+        (let [asked (serve! &s)]
+          (do (Workshop.ask-undone! &s) (told! &s (number-asked &s) &(t "{\"ok\":true,\"rev\":214,\"undone\":[7]}"))
+              (Basis.all (same asked "{\"do\":\"undo\",\"set\":7}\n") (shows &s "Undone") (String.has &(Agent.about-now &s) "Taken back since, of what you changed: set 7.") (= @(Sheet.Spot.h &(spot &s TAKE-BACK 7 0)) 0.0)))))))
+; A new chat knows nothing of what an older one did.
+(defn test-a-new-chat-has-no-past []
+  (let [s (with-agent)]
+    (do (talks! &s &(some-talk false)) (serve! &s) (Workshop.ask-undone! &s) (told! &s (number-asked &s) &(t "{\"ok\":true,\"rev\":214,\"undone\":[7]}"))
+        (talks! &s &(conversation false &[(row 0 "" "" "Hoger" 1 1 0)])) (not (String.has &(Agent.about-now &s) "Taken back")))))
+; The keys were on the Undo of a change that is not shown any more, or on a button that is gone.
+(defn test-the-keys-do-nothing-to-what-is-gone []
+  (let [s (with-agent)]
+    (do (talks! &s &(some-talk false)) (serve! &s) (of! &s focus TAKE-BACK) (of! &s focus-a 7)
+        (talks! &s &(conversation false &[(row 2 "change" "" "Dug a ditch" 1 1 9)])) (serve! &s) (key! &s ENTER 0)
+        (let [none (not (String.has &(serve! &s) "\"do\":\"undo\""))]
+          (do (talks! &s &(some-talk true)) (of! &s focus HALT) (of! &s focus-a 0) (joined! &s "{\"people\":[],\"agents\":0}") (wishes &s) (key! &s ENTER 0) (and none (same (wishes &s) "")))))))
+(defn test-news-asks-what-is-taken-back []
+  (let [s (with-agent) w (t "{\"ok\":true,\"rev\":215,\"sets\":[{\"set\":215,\"touched\":{\"files\":[\"veldtochten/wiron/stroe\"]}}]}")]
+    (do (talks! &s &(some-talk false)) (serve! &s) (news-of! &s (Array.unsafe-raw &w) (Array.length &w)) (String.has &(serve! &s) "{\"do\":\"undone\",\"sets\":[7]}"))))
+(defn test-a-note-goes-to-the-agent []
+  (let [s (with-agent)]
+    (do (of! &s side NOTES) (click! &s NOTE 0 0) (settle! &s) (let [n @(Read.Note.number (Array.nth (Screen.notes &s) 0))] (do (wishes &s) (click! &s ASK-AGENT 0 0) (and (= (of &s side) AGENT) (String.has &(wishes &s) (Array.unsafe-raw &(str "\"text\":\"Do note " n ".\"" (Array.repeat 1 0u8))))))))))
+(defn test-try-again []
+  (let [s (with-agent)] (do (talks! &s &(conversation false &[(row 0 "" "" "Hoger" 1 1 0) (row 4 "" "" "It broke off." 1 1 0)])) (click! &s AGAIN 0 0) (String.has &(wishes &s) "\"text\":\"Hoger\""))))
+(defn test-a-new-chat [] (let [s (with-agent)] (do (talks! &s &(some-talk false)) (click! &s NEW-CHAT 0 0) (same (wishes &s) "{\"wish\":\"new_chat\"}\n"))))
+(defn test-escape-keeps-the-question [] (let [s (with-agent)] (do (key! &s L 2) (typed! &s "Hoger") (key! &s ESCAPE 0) (and (= (of &s focus) NOTHING) (same @(Screen.question &s) "Hoger")))))
+; At the end it stays at the end. Who reads back is left there.
+(sig long-talk (Fn [Int] (Array Byte)))
+(defn long-talk [n] (conversation false &(Array.map &(Array.range 0 n) (fn [i] (row 1 "" "" "Een regel die lang genoeg is om op meer dan een regel te staan in dit paneel." 1 1 0)))))
+(defn test-the-end-stays-in-sight []
+  (let [s (with-agent)]
+    (do (talks! &s &(long-talk 40)) (fresh! &s)
+        (let [end (Page.most &s AGENT)]
+          (do (talks! &s &(long-talk 41)) (fresh! &s)
+              (let [stays (Basis.all (> end 0.0) (> (Page.most &s AGENT) end) (= (at-area &s scroll AGENT) (Page.most &s AGENT))) q (spot &s ASKING 0 0)]
+                (do (wheel! &s (+ @(Sheet.Spot.x &q) 9.0) 400.0 -4.0) (let [at (at-area &s scroll AGENT)] (do (talks! &s &(long-talk 45)) (fresh! &s) (and stays (= at (at-area &s scroll AGENT))))))))))))
+(defn test-a-long-question-keeps-its-buttons []
+  (let [s (with-agent)]
+    (do (click! &s ASKING 0 0) (for [i 0 60] (typed! &s "nog een regel van deze lange vraag aan de agent\n")) (fresh! &s)
+        (let [q (spot &s SEND 0 0)] (and (> @(Sheet.Spot.h &q) 20.0) (< (+ @(Sheet.Spot.y &q) @(Sheet.Spot.h &q)) 900.0))))))
+(defn test-tab-goes-through-the-agent [] (let [s (with-agent)] (do (talks! &s &(some-talk false)) (of! &s focus SIDE-TAB) (of! &s focus-a AGENT) (tab! &s 1) (let [first (of &s focus)] (do (tab! &s 1) (and (= first TAKE-BACK) (= (of &s focus) ASKING)))))))
+(defn test-noise-is-no-conversation []
+  (let [s (with-agent) c &s]
+    (and (Array.all &["" "{" "[]" "7"] (fn [w] (let [b (t @w)] (not (talks! c &b)))))
+         (do (talks! c &(t "{\"rows\":[7,{},{\"sort\":99,\"text\":5},{\"sort\":2,\"at\":\"[\",\"state\":-4}],\"working\":3}")) (fresh! c) true))))
+
 ; --- many things -----------------------------------------------------------
 
 ; 1,500 things in the open file, all unfolded. How long that takes: tests/werkplaats_scherm.gd.

@@ -48,7 +48,7 @@ func _init() -> void:
 		"TAB": [KEY_TAB, KEY_BACKTAB], "ENTER": [KEY_ENTER, KEY_KP_ENTER], "ESCAPE": [KEY_ESCAPE], "BACKSPACE": [KEY_BACKSPACE],
 		"DELETE": [KEY_DELETE], "PAGE_UP": [KEY_PAGEUP], "PAGE_DOWN": [KEY_PAGEDOWN], "SPACE": [KEY_SPACE],
 		"A": [KEY_A], "C": [KEY_C], "V": [KEY_V], "X": [KEY_X], "Z": [KEY_Z], "F": [KEY_F],
-		"B": [KEY_B], "J": [KEY_J], "R": [KEY_R], "D": [KEY_D], "G": [KEY_G]}
+		"B": [KEY_B], "J": [KEY_J], "R": [KEY_R], "D": [KEY_D], "G": [KEY_G], "L": [KEY_L]}
 	var keys := Kern.names(core.key_names())
 	for i in keys.size():
 		for code: int in codes[keys[i]]:
@@ -82,9 +82,14 @@ func news(text: String) -> bool:
 
 ## Who is here: [{"name": "Tim", "colour": "one", "tag": "You", "peer": 1, "out": false}, ...];
 ## with `out` this person can put them out. `agents`: 1 when agents may come in, 0 when they
-## may not, -1 when that is not for this person to say.
-func people(who: Array, invites := false, agents := -1) -> void:
-	core.people(JSON.stringify({"people": who, "invites": invites, "agents": agents}).to_utf8_buffer())
+## may not, -1 when that is not for this person to say. `lacks`: why there is no agent to ask, or "".
+func people(who: Array, invites := false, agents := -1, lacks := "") -> void:
+	core.people(JSON.stringify({"people": who, "invites": invites, "agents": agents, "lacks": lacks}).to_utf8_buffer())
+
+
+## The conversation with the agent, as SlarpWorkshopTalk gives it.
+func talk(rows: PackedByteArray) -> void:
+	core.talk(rows)
 
 
 ## These things are chosen in the middle, the last one last; [] for none.

@@ -1,7 +1,8 @@
-; The bars on top, the two tabs on the right, the message, the list to choose from, and the
+; The bars on top, the tabs on the right, the message, the list to choose from, and the
 ; help that comes up under the pointer.
 (include "boom.slarp")
 (include "notities.slarp")
+(include "agent.slarp")
 (include "inspecteur.slarp")
 (include "tijdlijn.slarp")
 (include "lijst.slarp")
@@ -95,17 +96,18 @@
             (when invites (do (button! s INVITE 0 0 left (+ at PAD) BUTTON-HIGH "Invite a friend" PLAIN) ()))
             (done! s)))))
 
-  ; The two tabs on the right, side by side in one track. Gives how high they are.
+  ; The tabs on the right, side by side in one track. Gives how high they are.
   (sig tabs! (Fn [(Ref Screen) Float64 Float64 Float64] Float64))
   (defn tabs! [s x y w]
-    (let [p (sheet s) left (+ x PAD) top (+ y PAD) each (* 0.5 (- w (* 2.0 PAD))) h BUTTON-HIGH r (* 0.5 BUTTON-HIGH) from (if (= (Screen.of s side) NOTES) (+ left each) left)]
-      (do (track! s SIDE-TAB left top (* 2.0 each) h from (+ from each))
-          (for [i 0 2]
-            (let [which (if (= i 0) INSPECTOR NOTES) on (= (Screen.of s side) which) at (+ left (* each (cast Float64 i))) font (if on Letters.BOLD Letters.TEXT) word (text (if (= i 0) "Inspector" "Notes"))
-                  many (if (= i 0) 0 (Notes.waiting s)) count (text many) used (width p font SIZE &word) more (if (> many 0) (+ 6.0 (width p Letters.TEXT SMALL &count)) 0.0) begin (+ at (* 0.5 (- each (+ used more))))]
+    (let [p (sheet s) left (+ x PAD) top (+ y PAD) each (/ (- w (* 2.0 PAD)) 3.0) h BUTTON-HIGH r (* 0.5 BUTTON-HIGH) from (+ left (* each (cond (= (Screen.of s side) NOTES) 1.0 (= (Screen.of s side) AGENT) 2.0 0.0)))]
+      (do (track! s SIDE-TAB left top (* 3.0 each) h from (+ from each))
+          (for [i 0 3]
+            (let [which (cond (= i 0) INSPECTOR (= i 1) NOTES AGENT) on (= (Screen.of s side) which) at (+ left (* each (cast Float64 i))) font (if on Letters.BOLD Letters.TEXT) word (text (cond (= i 0) "Inspector" (= i 1) "Notes" "Agent"))
+                  many (if (= i 1) (Notes.waiting s) 0) count (text many) used (width p font SIZE &word) more (if (> many 0) (+ 6.0 (width p Letters.TEXT SMALL &count)) 0.0) begin (+ at (* 0.5 (- each (+ used more))))]
               (do (unless on (glow! s SIDE-TAB which 0 (+ at 3.0) (+ top 3.0) (- each 6.0) (- h 6.0) (- r 3.0)))
                   (say! p begin top h font SIZE (if on Colour.INK Colour.SOFT) &word)
                   (when (> many 0) (say! p (+ begin (+ used 6.0)) top h Letters.TEXT SMALL Colour.GOLD &count))
+                  (when (and (= i 2) (Screen.of s working)) (dot! p (+ begin (+ used 6.0)) (+ top 13.0) 6.0 Colour.GOLD))
                   (spot! p SIDE-TAB which 0 at top each h true)
                   (ring! s SIDE-TAB which 0 at top each h r))))
           BAR-HIGH)))
@@ -182,14 +184,19 @@
             (= what ADD) (text "Add something")
             (= what MODE) (text (cond (= a 0) "Move what is selected" (= a 1) "Rotate what is selected" "Scale what is selected"))
             (= what GRID) (text "The step that things move and turn by")
-            (= what FOLD-PANEL) (text (if (at-area s shut a) "Show " "Hide ") (cond (= a TREE) "the tree" (= a TIMELINE) "the timeline" "the inspector and notes"))
+            (= what FOLD-PANEL) (text (if (at-area s shut a) "Show " "Hide ") (cond (= a TREE) "the tree" (= a TIMELINE) "the timeline" "the inspector, notes and agent"))
             (= what TRY) (text "Play this level with everyone here. F8 comes back.")
+            (= what DEED) (Agent.help-of s a)
+            (and (= what SIDE-TAB) (= a AGENT)) (text "Ask an agent to change things here")
+            (= what TAKE-BACK) (text "Undo only this change")
+            (= what SEND) (text "Enter sends, Shift+Enter starts a new line.")
+            (= what ASK-AGENT) (text "The agent takes this note and does what it says.")
             (= what STICK) (text "Enter adds the note, Shift+Enter starts a new line.")
             [])))
   ; The key that does the same, "" for none.
   (sig help-key (Fn [(Ref Screen)] (Ptr Byte)))
   (defn help-key [s]
-    (let [what (Screen.of s hot) a (Screen.of s hot-a)] (cond (= what UNDO) "Z" (/= what FOLD-PANEL) "" (= a TREE) "B" (= a TIMELINE) "J" "R")))
+    (let [what (Screen.of s hot) a (Screen.of s hot-a)] (cond (= what UNDO) "Z" (and (= what SIDE-TAB) (= a AGENT)) "L" (/= what FOLD-PANEL) "" (= a TREE) "B" (= a TIMELINE) "J" "R")))
   (sig help! (Fn [(Ref Screen)] Unit))
   (defn help! [s]
     (when (or (and (Screen.of s told) (= (Screen.of s grab) NOTHING)) (and (Screen.of s moved) (Timeline.drags? (Screen.of s grab))))

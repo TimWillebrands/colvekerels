@@ -7,14 +7,14 @@
 (defmodule Screen
   (use Basis Read)
 
-  ; What scrolls or folds: the tree, the two tabs on the right, the time line, and the
-  ; list to choose from.
-  (def TREE 0) (def INSPECTOR 1) (def NOTES 2) (def TIMELINE 3) (def MENU 4) (def AREAS 5)
+  ; What scrolls or folds: the tree, the tabs on the right (AGENT is the third), the time line,
+  ; and the list to choose from.
+  (def TREE 0) (def INSPECTOR 1) (def NOTES 2) (def TIMELINE 3) (def MENU 4) (def AGENT 5) (def AREAS 6)
 
   ; What a spot is. `a` and `b` say which one.
   (def NOTHING 0)
   (def PANEL 1)          ; a panel with nothing special here
-  (def FOLD-PANEL 2)     ; shows or hides pane a; INSPECTOR is the one on the right, with both its tabs
+  (def FOLD-PANEL 2)     ; shows or hides pane a; INSPECTOR is the one on the right, with all its tabs
   (def ROW 3)            ; row a of the tree
   (def FOLD-ROW 4)       ; its triangle
   (def SEARCH 5)         ; the search field
@@ -39,7 +39,7 @@
   (def KIND 27)          ; the kind of the chosen thing
   (def SECTION 28)       ; the head of section a: see `section-key`
   (def FOLD-LIST 29)     ; the list in field a
-  (def SIDE-TAB 30)      ; INSPECTOR or NOTES, on the right
+  (def SIDE-TAB 30)      ; INSPECTOR, NOTES or AGENT, on the right
   (def ADD-NOTE 31)      ; begin a new note
   (def CANCEL 32)        ; and leave it
   (def CLEAR 33)         ; the search field empty again
@@ -53,6 +53,12 @@
   (def INVITE 41) (def AGENTS 42)                   ; a friend may come in; agents may, or not
   (def GROUP-END 43)     ; the end of group a on the time line, to pull at
   (def ADD-WAVE 44) (def ADD-GROUP 45)
+  (def ASKING 46)        ; what somebody writes to the agent
+  (def SEND 47) (def HALT 48) (def NEW-CHAT 49)     ; ask it, stop the agent, and begin anew
+  (def DEED 50)          ; line a of what it did
+  (def TAKE-BACK 51)     ; undo change a, a number and not a line: lines come and go
+  (def AGAIN 52)         ; ask the last question again
+  (def ASK-AGENT 53)     ; the agent has to do note a
 
   ; What a request was for.
   (def ASK-FILES 0) (def ASK-KINDS 1) (def ASK-NOTES 2) (def ASK-OPEN 3) (def ASK-TRACK 4) (def ASK-SINCE 5)
@@ -61,6 +67,7 @@
   ; name. FILE opens the file it is about. TEXT is what goes to the clipboard, MOVED where the
   ; open file went.
   (def ASK-MADE 10) (def ASK-MADE-NAMED 11) (def ASK-FILE 12) (def ASK-TEXT 13) (def ASK-MOVED 14)
+  (def ASK-UNDONE 15)    ; which changes of the agent are taken back
 
   ; `menu` is the field that shows its list, or one of these.
   (def MENU-ACTS 1000000) (def MENU-ADD 1000001) (def MENU-NAME 1000002) (def MENU-PEOPLE 1000003)
@@ -78,6 +85,12 @@
   ; A value that somebody gave and that the document does not show yet. `number` is its
   ; request, 0 as long as it is not sent; `rev` the revision that has it, -1 when unknown.
   (deftype Hope [number Int id Int key (Array Byte) value (Array Byte) rev Int])
+
+  ; A line of the conversation with the agent, as gesprek.slarp tells it: what it is, and how it
+  ; goes with something that it did.
+  (def MINE 0) (def DEED-LINE 2) (def SIGN 3) (def WRONG 4)
+  (def BUSY 0) (def REFUSED 2) (def UNSURE 3)
+  (deftype Said [sort Int text (Array Byte) tool (Array Byte) at (Array Byte) why (Array Byte) steps Int state Int set Int])
 
   (deftype Screen [
     sheet Sheet.Sheet scale Float64 wide Float64 high Float64 now Float64 dirty Bool
@@ -119,6 +132,8 @@
     menu-w Float64 menu-h Float64                                ; what the list hangs on, from `menu-x menu-y`; 0 for only that place
     invites Bool agents Int                                      ; can this person invite; may agents come in: 1 or 0, -1 when that is not for this person
     line (Array Float64)                                         ; the time line as it was drawn: its left, the top of its rows, units a second, how high a row is
+    talk (Array Said) working Bool undone (Array Int)            ; the conversation, does the agent work now, and which of its changes are taken back
+    question (Array Byte) lacks (Array Byte)                     ; what is written for the next one; why there is no agent, "" when there is
     springs (Array Spring) moving Bool])                         ; what is on its way: see slarp/ui/motion.slarp
   (defmacro of [s f] `@(%(Symbol.concat 'Screen. f) %s))
   (defmacro of! [s f x] `(%(Symbol.concat 'Screen.set- f '!) %s %x))
@@ -133,7 +148,7 @@
     (Screen.init (Sheet.Sheet.init (Pointer.null) (Pointer.null) [] [] 1.0 0.0 0.0 1.0) 1.0 1600.0 900.0 0.0 true  -1.0 -1.0  NOTHING 0 0 0.0 false
       NOTHING 0 0 0.0 0.0 false  -9.0 0.0 0.0  NOTHING 0 0 false  [] 0.0  0.0 0.0 0.0 0.0  18.0  [] [] [] [] []  0 [] [] (Pointer.null) [] [] 0.0  0 -1  [] false 0.0  [] [] [] [] []  [] [] []  [] []  [] []  [] 0.0
       -1 [] []  [] 0 0  [] true 0 false [] []  false INSPECTOR false  -1 true [] [] []  -1 0 []
-      [] -1  [] [] 0.0 0.0  0 [] []  [] 0 false  [] false false  0 0.5 15.0 []  -1 -1 -1 0  [] []  0.0 0.0  false -1  []  [] false))
+      [] -1  [] [] 0.0 0.0  0 [] []  [] 0 false  [] false false  0 0.5 15.0 []  -1 -1 -1 0  [] []  0.0 0.0  false -1  []  [] false [] [] []  [] false))
   (sig fresh (Fn [] Screen))
   (defn fresh []
     (let [s (Screen.set-post (Screen.set-sheet (blank) (Sheet.make)) (Bytes.make 1024))]

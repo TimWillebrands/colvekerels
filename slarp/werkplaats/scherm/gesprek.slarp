@@ -1,0 +1,157 @@
+; A conversation with an agent, kept from what its own program tells ("An agent beside you" in
+; docs/werkplaats.md). Each line of `claude --output-format stream-json` is one piece of JSON. They
+; come from outside: what is no JSON, or of a sort that is not known here, is passed over. It is not
+; part of the screen, for it goes on while everybody is in a match and there is no screen.
+(include "lees.slarp")
+
+(defmodule Talk
+  (use Basis Read)
+  ; What a line is: of the person, of the agent, something that it did, a word about the
+  ; conversation itself, or what went wrong.
+  (def MINE 0) (def SAID 1) (def DEED 2) (def SIGN 3) (def WRONG 4)
+  ; How it goes with what it did. UNSURE: the agent was stopped before the answer came.
+  (def BUSY 0) (def DONE 1) (def REFUSED 2) (def UNSURE 3)
+
+  ; `call` is the number that the program gave it, `tool` the name of the tool, `at` the place that it
+  ; was about as JSON, `why` a refusal, `steps` how many looks in a row this stands for, `set` the
+  ; number of the change that it made, or 0.
+  (deftype Line [sort Int text (Array Byte) call (Array Byte) tool (Array Byte) at (Array Byte) why (Array Byte) steps Int state Int set Int])
+  ; `session`: by which name the program takes up this conversation again.
+  (deftype Talk [lines (Array Line) working Bool session (Array Byte) post (Ptr Bytes.List)])
+  (def MOST-LINES 300)
+  (def MOST-TEXT 16000)
+
+  (sig blank (Fn [] Talk))
+  (defn blank [] (Talk.init [] false [] (Pointer.null)))
+  (sig fresh (Fn [] Talk))
+  (defn fresh [] (Talk.set-post (blank) (Bytes.make 1024)))
+  (sig create (Fn [] (Ptr Talk)))
+  (defn create [] (Keep.out (fresh)))
+  (sig destroy (Fn [(Ptr Talk)] Unit))
+  (defn destroy [p] (let [old (Keep.back p (blank))] (Bytes.free @(Talk.post &old))))
+  (defmacro text [:rest parts] `(String.of %@parts))
+
+  ; The oldest line goes when there are too many, but never the last question: Try again needs it.
+  (sig add! (Fn [(Ref Talk) Line] Unit))
+  (defn add! [k line]
+    (do (Keep.add! (Talk.lines k) line)
+        (let [lines (Talk.lines k) n (Array.length lines) mine (fn [l] (= @(Line.sort l) MINE))]
+          (when (> n MOST-LINES)
+            (Keep.store! (Talk.lines k)
+              (if (and (mine (Array.nth lines 0)) (not (Array.any &(Array.slice lines 1 n) mine)))
+                (Array.append (Array.slice lines 0 1) &(Array.slice lines 2 n))
+                (Array.slice lines 1 n)))))))
+  (sig words! (Fn [(Ref Talk) Int (Ref (Array Byte))] Unit))
+  (defn words! [k sort words]
+    (let [clean (String.trim &(Letters.clean words true MOST-TEXT))]
+      (when (> (Array.length &clean) 0) (add! k (Line.init sort clean [] [] [] [] 1 DONE 0)))))
+  ; The last line, when it is of this sort: its place, else -1.
+  (sig last-of (Fn [(Ref Talk) Int] Int))
+  (defn last-of [k sort] (let [i (- (Array.length (Talk.lines k)) 1)] (if (and (>= i 0) (= @(Line.sort (Array.nth (Talk.lines k) i)) sort)) i -1)))
+  (sig wrong! (Fn [(Ref Talk) (Ref (Array Byte))] Unit))
+  (defn wrong! [k words] (when (< (last-of k WRONG) 0) (words! k WRONG words)))      ; it often says the same twice
+  ; What has no answer yet gets none any more.
+  (sig unsure! (Fn [(Ref Talk)] Unit))
+  (defn unsure! [k] (foreach [l (Talk.lines k)] (when (= @(Line.state l) BUSY) (Line.set-state! l UNSURE))))
+
+  ; --- what the program tells ------------------------------------------------
+
+  ; It begins, or goes on with the next question.
+  (sig begins! (Fn [(Ref Talk) (Ref (Array Byte)) Int] Bool))
+  (defn begins! [k t root]
+    (if (not (String.is &(said t root "subtype") "init")) false
+      (do (Keep.store! (Talk.session k) (said t root "session_id"))
+          (Read.each-item q t (Json.field t root "mcp_servers")
+            (when (String.is &(said t q "status") "failed") (wrong! k &(text "The tools of the editor did not start, so this agent cannot do anything here."))))
+          true)))
+  (sig only-looks? (Fn [(Ref (Array Byte))] Bool))
+  (defn only-looks? [tool] (Array.any &["look" "kinds" "text" "notes" "see" "state" "picture"] (fn [w] (String.is tool @w))))
+  ; Looks in a row are one line: the last of them, and how many.
+  (sig deed! (Fn [(Ref Talk) (Ref (Array Byte)) Int] Unit))
+  (defn deed! [k t q]
+    (let [whole (said t q "name") tool (Letters.clean &(String.slice &whole (if (String.at &whole 0 &(text "mcp__")) (+ (String.find &whole &(text "__") 5) 2) 0) (Array.length &whole)) false 60)
+          input (Json.field t q "input") at (raw t (Json.field t input (if (String.is &tool "reply") "note" "at"))) about (said t input (if (String.is &tool "kinds") "kind" "why"))
+          i (last-of k DEED) more (all (>= i 0) (only-looks? &tool) (let [l (Array.nth (Talk.lines k) i)] (and (only-looks? (Line.tool l)) (/= @(Line.state l) REFUSED))))
+          steps (if more (+ 1 @(Line.steps (Array.nth (Talk.lines k) i))) 1)]
+      (do (when more (Keep.store! (Talk.lines k) (Array.slice (Talk.lines k) 0 i)))
+          (add! k (Line.init DEED (String.trim &(Letters.clean &about false 600)) (said t q "id") tool (if (> (Array.length &at) 400) (text "") at) [] steps BUSY 0)))))
+  ; What it says or does. Its answer to a call that failed has an `error`.
+  (sig tells! (Fn [(Ref Talk) (Ref (Array Byte)) Int] Bool))
+  (defn tells! [k t root]
+    (let [error (said t root "error") any-new false]
+      (if (>= (Json.field t root "parent_tool_use_id") 0) false
+        (do (Read.each-item q t (Json.field t (Json.field t root "message") "content")
+              (let [type (said t q "type")]
+                (cond (String.is &type "tool_use") (do (deed! k t q) (set! any-new true))
+                      (not (String.is &type "text")) ()
+                      (do (cond (String.is &error "authentication_failed") (wrong! k &(text "Claude Code is not signed in. Open a terminal, run claude, and sign in there."))
+                                (> (Array.length &error) 0) (wrong! k &(said t q "text"))
+                                (words! k SAID &(said t q "text")))
+                          (set! any-new true)))))
+            any-new))))
+  ; What a tool gave: its words, all pieces of text behind each other.
+  (sig given (Fn [(Ref (Array Byte)) Int] (Array Byte)))
+  (defn given [t at]
+    (if (= (Json.at t at) 34u8) (Json.text t at)
+      (let [out (the (Array Byte) [])] (do (Read.each-item q t at (when (String.is &(said t q "type") "text") (set! out (String.append out &(said t q "text"))))) out))))
+  (sig answers! (Fn [(Ref Talk) (Ref (Array Byte)) Int] Bool))
+  (defn answers! [k t root]
+    (let [any-new false]
+      (do (Read.each-item q t (Json.field t (Json.field t root "message") "content")
+            (let [id (said t q "tool_use_id")]
+              (when (> (Array.length &id) 0)
+                (foreach [l (Talk.lines k)]
+                  (when (and (= @(Line.state l) BUSY) (String.= (Line.call l) &id))
+                    (let [words (given t (Json.field t q "content")) root2 (if (Read.whole? &words) (Json.begin &words 0) -1) why (said &words root2 "why")]
+                      (do (set! any-new true)
+                          (if (Json.is-true t (Json.field t q "is_error"))
+                            (do (Line.set-state! l REFUSED) (Keep.store! (Line.why l) (Letters.clean (if (> (Array.length &why) 0) &why &words) false 600)))
+                            (do (Line.set-state! l DONE)
+                                (when (String.is (Line.tool l) "change") (Line.set-set! l (Int.max 0 (Read.whole &words (Json.field &words root2 "set") 0)))))))))))))
+          any-new)))
+  ; The question is answered, or it went wrong.
+  (sig over! (Fn [(Ref Talk) (Ref (Array Byte)) Int] Bool))
+  (defn over! [k t root]
+    (do (when (Json.is-true t (Json.field t root "is_error"))
+          (let [first (Read.first-in t (Json.field t root "errors")) result (said t root "result") words (if (> (Array.length &result) 0) result (Json.text t first))]
+            (if (String.has &words "No conversation found")
+              (do (Keep.store! (Talk.session k) []) (wrong! k &(text "This conversation cannot go on, because Claude Code does not have it any more. Try again begins a new one.")))
+              (wrong! k &(if (> (Array.length &words) 0) words (text "The agent stopped, and did not say why."))))))
+        (unsure! k) (Talk.set-working! k false) true))
+  ; One line of the program. True when there is something else to show.
+  (sig heard! (Fn [(Ref Talk) (Ptr Byte) Int] Bool))
+  (defn heard! [k bytes n]
+    (let [t (Array.append-raw (the (Array Byte) []) bytes n) root (Json.begin &t 0) type (if (Read.whole? &t) (said &t root "type") (text ""))]
+      (cond (String.is &type "assistant") (tells! k &t root)
+            (String.is &type "user") (answers! k &t root)
+            (String.is &type "result") (over! k &t root)
+            (String.is &type "system") (begins! k &t root)
+            false)))
+
+  ; --- what happens on this side ---------------------------------------------
+
+  (sig asked! (Fn [(Ref Talk) (Ptr Byte) Int] Unit))
+  (defn asked! [k bytes n] (do (words! k MINE &(Array.append-raw (the (Array Byte) []) bytes n)) (Talk.set-working! k true)))
+  ; The program is gone; `bad` when nobody asked for that.
+  (sig ended! (Fn [(Ref Talk) (Ptr Byte) Int Bool] Unit))
+  (defn ended! [k bytes n bad]
+    (let [words (Array.append-raw (the (Array Byte) []) bytes n)]
+      (do (unsure! k) (Talk.set-working! k false) (if bad (wrong! k &words) (words! k SIGN &words)))))
+  (sig clear! (Fn [(Ref Talk)] Unit))
+  (defn clear! [k] (do (Keep.store! (Talk.lines k) []) (Keep.store! (Talk.session k) []) (Talk.set-working! k false)))
+  (sig working (Fn [(Ref Talk)] Bool))
+  (defn working [k] @(Talk.working k))
+
+  (sig told (Fn [(Ref Talk) (Array Byte)] (Ptr Bytes.List)))
+  (defn told [k words] (let [l @(Talk.post k)] (do (Bytes.clear! l) (foreach [c &words] (Bytes.push! l @c)) l)))
+  (sig session (Fn [(Ref Talk)] (Ptr Bytes.List)))
+  (defn session [k] (told k @(Talk.session k)))
+  ; All of it for the screen: see `talk!` there.
+  (sig json (Fn [(Ref Talk)] (Array Byte)))
+  (defn json [k]
+    (let [rows (Array.map (Talk.lines k)
+                 (fn [l] (text "{\"sort\":" @(Line.sort l) ",\"text\":" (Json.quote (Line.text l)) ",\"tool\":" (Json.quote (Line.tool l)) ",\"at\":" (Json.quote (Line.at l)) ",\"why\":" (Json.quote (Line.why l))
+                               ",\"steps\":" @(Line.steps l) ",\"state\":" @(Line.state l) ",\"set\":" @(Line.set l) "}")))]
+      (text "{\"working\":" @(Talk.working k) ",\"rows\":[" (String.join &rows ",") "]}")))
+  (sig rows (Fn [(Ref Talk)] (Ptr Bytes.List)))
+  (defn rows [k] (told k (json k))))

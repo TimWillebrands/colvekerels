@@ -245,6 +245,12 @@
         (is-it "undo") (take-undo d who j)
         (is-it "redo") (redo d who)
         (is-it "since") (let [after (number-of j "rev")] (if (< after 0) (no d (str "say since when: rev")) (let [sets (since-json &d after)] (yes d (str ",\"sets\":" &sets)))))
+        ; Which of these changes are taken back now, by whoever and in whatever way.
+        (is-it "undone")
+        (let [list (Json.items &(part-of j "sets")) n (rev &d) out (the (Array (Array Byte)) [])]
+          (do (foreach [q &list]
+                (let [k (Json.whole-number q 0)] (when (all (> k 0) (<= k n) (> @(Set.undone (Array.nth (Doc.sets &d) (- k 1))) 0)) (set! out (Array.push-back out (str k))))))
+              (yes d (str ",\"undone\":" (listed &out)))))
         (is-it "notes")
         (let [state (text-of j "state")] (if (and (has j "state") (not (Notities.is-state &state))) (no d (str "the state of a note is open, taken, done or closed")) (let [all (Notities.all-json &d &state)] (yes d (str ",\"notes\":" &all)))))
         (is-it "note") (let [n (Notities.next-number &d)] (ended (Notities.add (clear d) who j) who n &(str "") NOTE (the (Array Int) [])))

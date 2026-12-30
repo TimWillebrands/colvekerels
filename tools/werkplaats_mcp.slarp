@@ -6,6 +6,9 @@
 ;   claude mcp add werkplaats -- tools/werkplaats_mcp.slarp            # the folder wereld/ beside tools/
 ;   claude mcp add werkplaats -- tools/werkplaats_mcp.slarp FOLDER     # another one
 ;
+; The agent beside a person in the game gets a second argument: the `document` of that game's door. It
+; works in that game or not at all, as the person undoes its changes by their number there.
+;
 ; When the game has this folder open in its editor, every request goes to that game and is done
 ; there, live (modules/werkplaats/agentdeur.gd). Without a game it works on the files: the
 ; document of slarp/werkplaats/ is in this program too. It reads the files again before each
@@ -229,8 +232,9 @@
 ; ------------------------------------------------------------ the tools
 
 ; `line` is the connection to the game with this `key`, or -1. `seen` is which document the last
-; look was at: the one in a game, or the files. Each counts its revisions and ids for itself.
-(deftype Agent [room Room who (Array Byte) text (Array Byte) line Int key (Array Byte) seen (Array Byte)])
+; look was at: the one in a game, or the files. Each counts its revisions and ids for itself. `only`:
+; the one document that it may work in, or "" for whatever is there.
+(deftype Agent [room Room who (Array Byte) text (Array Byte) line Int key (Array Byte) seen (Array Byte) only (Array Byte)])
 (deftype Done (Done [Agent Bool (Array Byte)]))
 
 ; An object with one value.
@@ -246,6 +250,13 @@
 (sig leans (Fn [(Ref Json.Value) (Ptr Byte)] Bool))
 (defn leans [input do]
   (or (is-one-of do &["change" "undo" "redo" "since"]) (match-ref &(Json.part input &(str "at")) (Json.Value.Number _) true _ false)))
+
+; The game to work in now, or none.
+(sig gate-of (Fn [(Ref Agent)] (Maybe Gate)))
+(defn gate-of [a]
+  (match (Live.gate (Room.root (Agent.room a)))
+    (Maybe.Just gate) (if (or (= (Array.length (Agent.only a)) 0) (String.= (Agent.only a) (Gate.document &gate))) (Maybe.Just gate) (the (Maybe Gate) (Maybe.Nothing)))
+    (Maybe.Nothing) (the (Maybe Gate) (Maybe.Nothing))))
 
 (sig hang-up (Fn [Agent] Agent))
 (defn hang-up [a0] (let [a a0 fd @(Agent.line &a)] (do (when (>= fd 0) (os-close fd)) (Agent.set-line! &a -1) a)))
@@ -281,9 +292,10 @@
         moved (fn [a place] (Lezer.all (leans input do) (> (Array.length (Agent.seen a)) 0) (not (String.= (Agent.seen a) place))))
         other "The game started or stopped since you looked, and it counts revisions and ids for itself. Nothing was done: look again first."]
     (do (while (= (Array.length &out) 0)
-          (match (if gone (the (Maybe Gate) (Maybe.Nothing)) (Live.gate (Room.root (Agent.room &a))))
+          (match (if gone (the (Maybe Gate) (Maybe.Nothing)) (gate-of &a))
             (Maybe.Nothing)
-            (cond (cstr= do "wait_note") (set! out @&none)
+            (cond (> (Array.length (Agent.only &a)) 0) (set! out (no "The editor that you work in cannot be reached: it closed, or another game opened the same folder. Nothing was done. In the second case the person can switch `Agents may join` off and on."))
+                  (cstr= do "wait_note") (set! out @&none)
                   (needs-game do) (set! out (no "This needs the game: open the editor of Colvekerels on this folder, and ask again."))
                   (moved &a &(str "files")) (set! out (no other))
                   (match (on-files a &request)
@@ -318,7 +330,7 @@
         (let [good (says-yes &out)] (Done.Done a good out)))))
 (sig ask (Fn [Agent (Ref Json.Value) (Ptr Byte)] Done))
 (defn ask [a input do] (ask-for a input do 60))
-(defn in-game [a] (match (Live.gate (Room.root (Agent.room a))) (Maybe.Just _) true (Maybe.Nothing) false))
+(defn in-game [a] (match (gate-of a) (Maybe.Just _) true (Maybe.Nothing) false))
 
 ; The first line of the help is enough to choose from.
 (defn short-kinds [answer]
@@ -428,7 +440,7 @@
   (let [args (Script.begin argc argv) asked (Script.argument &args 0 "") root (whole-path (if (= (Array.length &asked) 0) (str (Script.folder) "/../wereld") asked)) going true]
     (do (unless (and (> (Array.length &root) 1) (is-folder &root)) (die "there is no folder to work in"))
         (Unix.outlive-others!)
-        (let [a (Agent.init (Door.open-room root) (str "agent") (str "") -1 (str "") (str ""))]
+        (let [a (Agent.init (Door.open-room root) (str "agent") (str "") -1 (str "") (str "") (Script.argument &args 1 ""))]
           (while going
             (let [end (String.find (Agent.text &a) &(str "\n") 0)]
               (if (< end 0)

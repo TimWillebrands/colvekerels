@@ -71,6 +71,8 @@ func _run() -> void:
 	_check("the switch lets agents in again", told["agents"] == 1)
 	_check("and they are in the game", (await _use("look", {"at": HILL})).get("where") == "game")
 
+	await _in_one_game()
+
 	# A person leaves a note while the agent waits.
 	var number := _send("tools/call", {"name": "wait_note", "arguments": {"seconds": 40}})
 	await create_timer(1.0).timeout
@@ -147,6 +149,32 @@ func _wait_at_the_door() -> void:
 
 
 ## What needs a game: see, picture, play, state, stop, and F8.
+## The agent beside a person works in their game or not at all: not on the files, and not in another
+## game that opened the same folder, for there the same number is another change.
+func _in_one_game() -> void:
+	var file := _place.path_join(".werkplaats/deur.json")
+	var door := FileAccess.get_file_as_string(file)
+	var free := _server
+	_server = OS.execute_with_pipe(ProjectSettings.globalize_path("res://tools/werkplaats_mcp.slarp"),
+			[_place.path_join("wereld"), JSON.parse_string(door)["document"]], false)
+	await _call_raw("initialize", {"protocolVersion": "2025-06-18", "clientInfo": {"name": "beside", "version": "1"}})
+	var seen := await _use("look", {"at": HILL})
+	_check("the agent beside you is in your game", seen.get("where") == "game")
+	for other: String in [door.replace(JSON.parse_string(door)["document"], "another"), ""]:
+		if other == "":
+			DirAccess.remove_absolute(file)
+		else:
+			FileAccess.open(file, FileAccess.WRITE).store_string(other)
+		var done := await _use("change", {"on": seen["rev"], "ops": [_to("height", 8.5)]})
+		_check("and in no other, nor on the files: %s" % _why(done), not done.get("ok") and _why(done).contains("cannot be reached") and not _on_disk("height 8.5"))
+		_check("nor does it look there", not (await _use("look", {})).get("ok"))
+	FileAccess.open(file, FileAccess.WRITE).store_string(door)
+	_check("it is back when its game is", (await _use("change", {"on": (await _use("look", {"at": HILL}))["rev"], "ops": [_to("height", 2.75)]})).get("ok") and _on_disk("height 2.75"))
+	await _use("undo", {})
+	OS.kill(_server["pid"])
+	_server = free
+
+
 func _look_and_play() -> void:
 	await _person({"do": "open", "path": STROE})
 	await _person({"do": "choose", "at": HILL})

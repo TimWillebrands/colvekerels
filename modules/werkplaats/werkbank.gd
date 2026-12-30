@@ -39,6 +39,7 @@ func _module_setup() -> void:
 	ctx.bus.on(&"workshop.opened", _on_opened)
 	ctx.bus.on(&"workshop.changed", _on_changed)
 	ctx.bus.on(&"workshop.people", _on_people)
+	ctx.bus.on(&"workshop.talk", _on_talk)
 
 
 func _module_start() -> void:
@@ -106,6 +107,7 @@ func _on_opened(_data: Dictionary) -> void:
 	screen.offer(_workshop.names())
 	open_file(str(ctx.session.get(OPEN, ctx.args.get("bestand", first_file))))
 	_on_people({})
+	_on_talk({})
 
 
 func _carry(number: int, request: String) -> void:
@@ -132,7 +134,12 @@ func _on_people(_data: Dictionary) -> void:
 		var agent: bool = person.get("agent", false)
 		here.append({"name": person["name"], "colour": COLOURS[here.size() % COLOURS.size()], "peer": person["peer"],
 				"tag": "You" if me else "Agent" if agent else "", "out": ctx.net.is_host() and not me and not agent})
-	screen.people(here, _workshop.can_invite(), _workshop.agents())
+	screen.people(here, _workshop.can_invite(), _workshop.agents(), _workshop.agent_lacks())
+
+
+func _on_talk(_data: Dictionary) -> void:
+	if screen != null and _workshop.conversation() != null:
+		screen.talk(_workshop.conversation().rows())
 
 
 ## One stroke is one area: the hand is free again after it.
@@ -168,6 +175,12 @@ func _on_wish(what: Dictionary) -> void:
 			_workshop.invite(func(words: String, good: bool) -> void: screen.say(words, not good))
 		"agents":
 			_workshop.let_agents(what["on"])
+		"say":
+			_workshop.ask_agent(what["text"], what["about"])
+		"halt":
+			_workshop.conversation().halt()
+		"new_chat":
+			_workshop.conversation().new_chat()
 		"out":
 			_workshop.put_out(int(what["peer"]))
 		"try":

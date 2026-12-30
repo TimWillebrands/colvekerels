@@ -27,6 +27,10 @@ extends "res://core/module.gd"
 ##   agents() -> int                    1: agents may come in, 0: they may not, -1: that is not for
 ##                                      this peer to say
 ##   let_agents(on)                     host: opens or shuts the door for them
+##   conversation() -> Agentgesprek     with the agent beside this person, or null when agents cannot
+##                                      come in here
+##   agent_lacks() -> String            why this computer has no agent to ask, or ""
+##   ask_agent(words, about)            asks it; `about` says what is open and chosen
 ##   put_out(peer)                      host: this one leaves, and the old invitation is
 ##                                      worth nothing any more
 ##   leave()                            this person goes to the start menu; for a host that
@@ -35,9 +39,12 @@ extends "res://core/module.gd"
 ##   "workshop.opened" {}                the document is there
 ##   "workshop.changed" {"rev"}          somebody changed something; ask "since"
 ##   "workshop.people" {}                somebody came or went
+## Bus, only here:
+##   "workshop.talk" {}                  there is something new in the conversation
 
 const Agentdeur = preload("res://modules/werkplaats/agentdeur.gd")
 const Agentwerk = preload("res://modules/werkplaats/agent_werk.gd")
+const Agentgesprek = preload("res://modules/werkplaats/agentgesprek.gd")
 const Bericht = preload("res://modules/werkplaats/agent_bericht.gd")
 
 ## Where the words come from that name something outside the document: folder and ending.
@@ -56,9 +63,10 @@ const KEPT := "werkplaats"
 const TRIED := "werkplaats_proef"
 const HERE := "werkplaats"
 const THERE := "werkplaats_proef"
-## More of what `ctx.session` keeps: the door for agents, who came to this match or back
+## More of what `ctx.session` keeps: the door for agents, the conversation with one of them, who came to this match or back
 ## from it, who was here, and where this person looked.
 const DOOR := "werkplaats_deur"
+const TALK := "werkplaats_gesprek"
 const WENT := "werkplaats_ging"
 const AGENTS_IN := "werkplaats_agenten"
 const WHO_WAS := "werkplaats_wie"
@@ -67,7 +75,7 @@ const VIEW := "werkplaats_blik"
 const LEAVE_SECONDS := 3.0
 
 ## The requests that only look. Everything else goes to the host.
-const LOOKS: PackedStringArray = ["look", "text", "made", "kinds", "uses", "since", "notes"]
+const LOOKS: PackedStringArray = ["look", "text", "made", "kinds", "uses", "since", "undone", "notes"]
 ## A file that was saved this short ago may be saved again without its time showing it.
 const FRESH_SECONDS := 2
 ## Who did what came from the disk. Nobody can be called that.
@@ -83,6 +91,13 @@ const PIECE := 200000
 @export_range(0.1, 10.0, 0.1, "suffix:s") var watch_seconds := 0.5
 ## On: agents on this computer can come in, over a door that only this user can open.
 @export var agents_may_enter := true
+
+## The model that the agent beside you uses, by its name for `claude --model`. Empty: what this
+## person has set for themselves.
+@export var agent_model := ""
+## Another program for that agent, which takes and gives the same as `claude`. Empty: that one,
+## where it is. `--agent=PATH` does the same.
+@export_global_file var agent_program := ""
 
 ## On: this is the match that somebody tries, and F8 goes back.
 @export var trying := false
@@ -103,6 +118,7 @@ var _names := {}         # peer -> name
 var _agents: Array = []  # the names of the agents that are in
 var _document := ""      # the same for as long as ids and revisions go on
 var _door: Agentdeur
+var _talk: Agentgesprek
 var _work: Agentwerk
 var _note: Bericht
 var _leaving := 0.0      # seconds in which a second Esc leaves
@@ -110,6 +126,7 @@ var _leaving := 0.0      # seconds in which a second Esc leaves
 
 func _module_setup() -> void:
 	folder = str(ctx.args.get("wereld", folder))
+	agent_program = str(ctx.args.get("agent", agent_program))
 	if ctx.args.has("wereld-vast"):
 		saves = false
 	_ours = ctx.net.is_host()
@@ -149,6 +166,9 @@ func _module_teardown() -> void:
 		_door.ask = Callable()
 		_door.guests_changed.disconnect(_on_agents)
 		_door = null   # the session keeps it
+	if _talk != null:
+		_talk.changed.disconnect(_on_talk)
+		_talk = null   # and this
 	_keep_view()
 	if _ours and _core != null:
 		_save()
@@ -176,6 +196,8 @@ func _process(delta: float) -> void:
 	_leaving -= delta
 	if _door != null:
 		_door.serve()
+	if _talk != null:
+		_talk.serve()
 	if _core == null or not _ours:
 		return
 	_watched += delta
@@ -269,6 +291,9 @@ func let_agents(on: bool) -> void:
 	if on:
 		_let_agents_in()
 	elif _door != null:
+		_talk.halt("Stopped, because agents may not join any more.")
+		_talk.changed.disconnect(_on_talk)
+		_talk = null
 		_door.guests_changed.disconnect(_on_agents)
 		_door.shut()
 		_door = null
@@ -277,6 +302,19 @@ func let_agents(on: bool) -> void:
 		_work = null
 		_agents = []
 		_tell_names()
+
+
+func conversation() -> Agentgesprek:
+	return _talk
+
+
+func agent_lacks() -> String:
+	return Agentgesprek.lacks(agent_program)
+
+
+func ask_agent(words: String, about: String) -> void:
+	if _talk != null:
+		_talk.say(words, about, folder, _document, agent_program, agent_model)
 
 
 func put_out(peer: int) -> void:
@@ -373,6 +411,13 @@ func _let_agents_in() -> void:
 	_door.ask = _work.ask
 	_door.guests_changed.connect(_on_agents)
 	_on_agents()
+	_talk = ctx.session.get_or_add(TALK, Agentgesprek.new())
+	_talk.changed.connect(_on_talk)
+	_on_talk()
+
+
+func _on_talk() -> void:
+	ctx.bus.emit(&"workshop.talk", {})
 
 
 func _on_agents() -> void:
