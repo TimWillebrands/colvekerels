@@ -263,11 +263,7 @@ func _anchor(effect: Uitwerking, data: Dictionary) -> Variant:
 
 
 func _kolver_position(peer: Variant) -> Variant:
-	var kolvers := ctx.service(&"kolvers")
-	if kolvers == null or not kolvers.has_method(&"position_of") or not (peer is int or peer is float):
-		return null
-	var at: Variant = kolvers.position_of(int(peer))
-	return at if at is Vector3 else null
+	return ctx.feet(int(peer)) if peer is int or peer is float else null
 
 
 func _near_camera(at: Vector3, reach: float) -> bool:
@@ -651,9 +647,7 @@ func _emitter_of(trail: Node3D) -> GPUParticles3D:
 # --- bus ---------------------------------------------------------------------
 
 func _on_arena_loaded(_data: Dictionary) -> void:
-	var arena := ctx.service(&"arena")
-	if arena != null and arena.has_method(&"markers"):
-		_pads = arena.markers(&"pad")
+	_pads = ctx.markers(&"pad")
 
 
 func _on_match_reset(_data: Dictionary) -> void:

@@ -28,6 +28,8 @@ extends "res://core/module.gd"
 ##   --muziek-geesten=A,B,C spirits out in each flood of that match (default
 ##                          3 in the first, 22 in the last); from 12 up one
 ##                          gets through halfway
+##   --muziek-speelhand=A   how human the players are, 0 (every note as it is
+##                          written) to 2, over what the track says (default 1)
 ##   --muziek-na=S          seconds to record after the ending (default 4);
 ##                          the music plays on after a match, so make it long
 ##                          to hear that
@@ -44,6 +46,10 @@ var _started := 0
 var _bars: Array = []
 var _events: Array = []
 var _step_bars := 0
+
+
+func _module_setup() -> void:
+	ctx.service(&"music").set(&"recorded", true)
 
 
 func _module_start() -> void:
@@ -67,6 +73,7 @@ func _module_start() -> void:
 		_finish("--muziek-getij is waves:flood seconds:ebb seconds, not '%s'" % ctx.args["muziek-getij"])
 		return
 	_music.call(&"stop")
+	_music.set(&"human", float(ctx.args.get("muziek-speelhand", 1.0)))
 	_bus = AudioServer.get_bus_index((_music as Node).get(&"bus"))
 	if _bus == -1:
 		_finish("the music has no audio bus")

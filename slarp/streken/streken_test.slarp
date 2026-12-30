@@ -1,0 +1,416 @@
+; tools/bouw_slarp.sh runs these before every build. tests/streken_module.gd
+; covers the tricks in the game.
+(include "../basis.slarp")
+(include "streken.slarp")
+
+(use Basis)
+
+(defn near? [a b] (< (abs (- a b)) 0.001))
+(defmacro row-of [f h row] `(%f %h (Array.unsafe-raw &%row) (Array.length &%row)))
+
+; --- a small world: the ground is at 0, and spirit 1 walks at 0, 0 -----------
+
+(def wall false)           ; something is in every way that is not straight down
+(def stray-x 0.0) (def stray-y 0.0) (def stray-z 0.0)      ; of spirit 1
+(def health 100.0)         ; of spirit 1, of 100
+(def way 20.0)             ; metres along the road, of both spirits
+(def second -1)            ; the kind of spirit 2, which walks at the same place, or -1
+(def crew 0)               ; how many of kind 6 there are, 5 metres away
+(def ball false) (def ball-x 0.0) (def ball-y 0.0) (def ball-speed 0.0) (def ball-stof 2.0)     ; ball 5
+(def towers false) (def asleep 0.0) (def ready 1.0)        ; tower 8 at 4 metres and 9 at 6; asleep, ready: tower 8
+(def FEET (static Float64 12))                             ; the kolvers: peer, x, y, z
+(def kolvers 0)
+
+(sig put-kolver (Fn [Int Float64 Float64 Float64] Unit))
+(defn put-kolver [peer x y z]
+  (let [at -1]
+    (do (for [i 0 kolvers] (when (= (Pointer.get FEET (* 4 i)) (cast Float64 peer)) (set! at i)))
+        (when (< at 0) (do (set! at kolvers) (set! kolvers (+ kolvers 1))))
+        (Pointer.set! FEET (* 4 at) (cast Float64 peer)) (Pointer.set! FEET (+ 1 (* 4 at)) x)
+        (Pointer.set! FEET (+ 2 (* 4 at)) y) (Pointer.set! FEET (+ 3 (* 4 at)) z))))
+(defn clean []
+  (do (set! wall false) (set! stray-x 0.0) (set! stray-y 0.0) (set! stray-z 0.0) (set! health 100.0) (set! second -1) (set! crew 0)
+      (set! ball false) (set! ball-x 3.0) (set! ball-y 0.0) (set! ball-speed 0.0) (set! ball-stof 2.0) (set! towers false) (set! asleep 0.0) (set! ready 1.0)
+      (set! way 20.0) (set! kolvers 0)))
+
+; The kinds of spirits are the tricks, 0 to 5, and 6 has none.
+(def SPRONG 0) (def BUIT 1) (def SLUIER 2) (def STAAR 3) (def STAMP 4) (def SCHIPPER 5) (def CREW 6)
+(sig set-up (Fn [(Ref Streken.Haunt)] Bool))
+(defn set-up [h]
+  (let [rules [2.5]
+        sprong [13.0 2.0 2.2 1.0 0.35 0.55 2.6 1.8 9.0 6.5 1.5 0.8 6.0 7.0 1.5 0.2]
+        buit [6.0 1.5 5.0 0.45 0.35 1.2 1.0 0.3 4.0]
+        sluier [6.5 0.5 1.0 0.8]
+        staar [14.0 2.4 9.0 3.0 0.35 0.15 2.6]
+        stamp [4.5 5.5 1.1 0.6 10.0 7.0 1.3 6.0 1.0 0.7 20.0]
+        schipper [7.5 8.0 1.3 0.45 13.0 8.0 1.3 8.0 1.0 0.7 21.0  6.0 24.0 3.0 14.0 2.2 0.25 6.0]
+        begins [0.66 0.33] crews [5.0 7.0] paces [1.0 1.2 1.45] pauses [1.0 0.75 0.55]
+        add (fn [i row count] (Streken.set-trick! h i (+ i 1) row count))]
+    (do (Streken.set-phases! h SCHIPPER (Array.unsafe-raw &begins) 2 (Array.unsafe-raw &crews) 2 (Array.unsafe-raw &paces) 3
+                             (Array.unsafe-raw &pauses) 3)
+        (for [i 0 7] (Streken.set-kind! h i (if (= i CREW) -1 i) 50.0))
+        (all (row-of Streken.set-rules! h rules)
+             (add 0 (Array.unsafe-raw &sprong) (Array.length &sprong)) (add 1 (Array.unsafe-raw &buit) (Array.length &buit))
+             (add 2 (Array.unsafe-raw &sluier) (Array.length &sluier)) (add 3 (Array.unsafe-raw &staar) (Array.length &staar))
+             (add 4 (Array.unsafe-raw &stamp) (Array.length &stamp)) (add 5 (Array.unsafe-raw &schipper) (Array.length &schipper))))))
+
+; The tricks for the length of a test, and a list for what they tell.
+(defmacro in-haunt [h log body]
+  `(let [p (Streken.create) haunt (Pointer.get p 0) %h &haunt %log (Numbers.make 256)]
+     (do (clean) (set-up %h)
+         (let [ok %body] (do (Pointer.set! p 0 haunt) (Streken.destroy p) (Numbers.free %log) ok)))))
+
+(sig thing (Fn [(Ptr Numbers.List) Float64 Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+(defn thing [l id kind x y speed ready asleep]
+  (foreach [n &[id kind x y 0.0 speed ready asleep]] (Numbers.push! l @n)))
+(sig answer (Fn [(Ref Streken.Haunt) Int Int] Unit))
+(defn answer [h what only]
+  (let [l (Numbers.make 64)]
+    (do (cond (= what Streek.BALLS) (when ball (thing l 5.0 ball-stof ball-x ball-y ball-speed 0.0 0.0))
+              (= what Streek.TOWERS)
+                (when towers
+                  (do (when (/= only 9) (thing l 8.0 0.0 4.0 0.0 0.0 ready asleep))
+                      (when (/= only 8) (thing l 9.0 0.0 6.0 0.0 0.0 1.0 0.0))))
+              (do (thing l 1.0 0.0 0.0 0.0 0.0 0.0 0.0) (thing l 3.0 0.0 6.4 0.0 0.0 0.0 0.0) (thing l 4.0 0.0 6.6 0.0 0.0 0.0 0.0)
+                  (for [i 0 crew] (thing l (cast Float64 (+ 10 i)) 6.0 50.0 0.0 0.0 0.0 0.0))))
+        (Streken.there! h (Numbers.data l) (Numbers.length l))
+        (Numbers.free l))))
+(sig ray (Fn [(Ref Streken.Haunt) (Ptr Float64)] Unit))
+(defn ray [h e]
+  (let [x (Pointer.get e 4) z (Pointer.get e 6) down (and (= x (Pointer.get e 7)) (= z (Pointer.get e 9)))
+        ; a kolver high in the air has no ground so near
+        hits (if down (and (>= (Pointer.get e 5) 0.0) (<= (Pointer.get e 8) 0.0)) wall)
+        row [(if hits 1.0 -1.0) x 0.0 z]]
+    (do (row-of Streken.met! h row) ())))
+
+(sig keep (Fn [(Ptr Numbers.List) (Ptr Numbers.List)] Unit))
+(defn keep [log told] (for [i 0 (Numbers.length told)] (Numbers.push! log (Numbers.at told i))))
+; A tick of a tenth of a second for spirit 1 of this kind. Adds what the core
+; tells to `log`.
+(sig tick (Fn [(Ref Streken.Haunt) (Ptr Numbers.List) Int] Unit))
+(defn tick [h log kind]
+  (let [rows (Numbers.make 32) events (Numbers.make 64) busy true
+        seen (fn [id kind] (foreach [n &[(cast Float64 id) (cast Float64 kind) stray-x (+ stray-y 0.9) stray-z  0.0 0.0 0.0
+                                         stray-x stray-y stray-z  health 100.0 2.0 way]] (Numbers.push! rows @n)))]
+    (do (seen 1 kind)
+        (when (>= second 0) (seen 2 second))
+        (Streken.see-spirits! h (Numbers.data rows) (Numbers.length rows))
+        (Streken.see-kolvers! h FEET (* 4 kolvers))
+        (Streken.tick! h 0.1)
+        (while busy
+          (do (Numbers.clear! events)
+              (keep events (Streken.next! h))
+              (keep log events)
+              (set! busy (> (Numbers.length events) 0))
+              (for [n 0 (/ (Numbers.length events) 10)]
+                (let [e (Pointer.add (Numbers.data events) (* 10 n)) what (cast Int (Pointer.get e 0)) a (cast Int (Pointer.get e 1))]
+                  (cond (= what Streek.WHICH) (answer h a (cast Int (Pointer.get e 2)))
+                        (= what Streek.RAY) (ray h e)
+                        (= what Streek.TAKE) (set! ball false)
+                        (and (= what Streek.STRAY) (= a 1))
+                          (do (set! stray-x (Pointer.get e 4)) (set! stray-y (Pointer.get e 5)) (set! stray-z (Pointer.get e 6)))
+                        ())))))
+        (Numbers.free rows) (Numbers.free events))))
+(sig ticks (Fn [(Ref Streken.Haunt) (Ptr Numbers.List) Int Int] Unit))
+(defn ticks [h log kind count] (for [i 0 count] (tick h log kind)))
+
+; Where the last event of this kind is in the log, or -1; and how many there are.
+; For a TELL also of this word, else 0.
+(sig last-of (Fn [(Ptr Numbers.List) Int Int] Int))
+(defn last-of [log what word]
+  (let [at -1]
+    (do (for [i 0 (/ (Numbers.length log) 10)]
+          (when (and (= (Numbers.at log (* 10 i)) (cast Float64 what)) (or (= word 0) (= (Numbers.at log (+ 3 (* 10 i))) (cast Float64 word))))
+            (set! at (* 10 i))))
+        at)))
+(sig count-of (Fn [(Ptr Numbers.List) Int Int] Int))
+(defn count-of [log what word]
+  (let [count 0]
+    (do (for [i 0 (/ (Numbers.length log) 10)]
+          (when (and (= (Numbers.at log (* 10 i)) (cast Float64 what)) (or (= word 0) (= (Numbers.at log (+ 3 (* 10 i))) (cast Float64 word))))
+            (set! count (+ count 1))))
+        count)))
+; Number n, from 1, of the last such event, or -99.
+(sig told (Fn [(Ptr Numbers.List) Int Int Int] Float64))
+(defn told [log what word n] (let [at (last-of log what word)] (if (< at 0) -99.0 (Numbers.at log (+ at n)))))
+(defmacro said [log word] `(count-of %log Streek.TELL %word))
+(defmacro word [log w n] `(told %log Streek.TELL %w %n))
+
+; --- the door ----------------------------------------------------------------
+
+(defn test-a-wrong-row-is-refused []
+  (in-haunt h log
+    (let [row [1.0 2.0 3.0]]
+      (all (not (row-of Streken.set-rules! h row)) (not (Streken.set-trick! h 0 1 (Array.unsafe-raw &row) 3))
+           (not (Streken.set-trick! h 0 99 (Array.unsafe-raw &row) 3)) (not (Streken.set-kind! h 9 0 1.0))
+           (not (row-of Streken.see-spirits! h row)) (not (row-of Streken.see-kolvers! h row)) (not (row-of Streken.there! h row))
+           (not (row-of Streken.met! h row))))))
+
+; First the tricks in their order, then the spirits of each: spirit 2, the bullebak,
+; comes after spirit 1 although both stamp and swing at once.
+(defn test-every-trick-has-its-turn []
+  (in-haunt h log
+    (do (set! second STAMP) (put-kolver 7 3.0 0.0 0.0)
+        (ticks h log SCHIPPER 11)
+        (all (= (said log Streek.Word.raised) 2) (near? (word log Streek.Word.raised 1) 1.0)
+             (near? (told log Streek.ACT 0 2) 21.0)))))
+
+; --- the leap ----------------------------------------------------------------
+
+(defn test-it-howls-aims-leaps-and-lands []
+  (in-haunt h log
+    (do (put-kolver 7 6.0 0.0 0.0)
+        (ticks h log SPRONG 14)
+        (let [early (said log Streek.Word.howl)]
+          (do (ticks h log SPRONG 2)
+              (let [howled (all (= early 0) (= (said log Streek.Word.howl) 1) (near? (word log Streek.Word.howl 4) 6.0)
+                                (near? (word log Streek.Word.howl 7) 1.0) (near? (word log Streek.Word.howl 8) 7.0)
+                                (near? (told log Streek.ACT 0 2) 1.0))]
+                (do (ticks h log SPRONG 7)
+                    (let [aimed (all (= (said log Streek.Word.aim) 1) (near? (word log Streek.Word.aim 7) 0.9) (= (said log Streek.Word.leap) 0))]
+                      (do (ticks h log SPRONG 5)
+                          (let [flies (all (= (said log Streek.Word.leap) 1) (> stray-y 1.0) (> stray-x 0.5))]
+                            (do (ticks h log SPRONG 5)
+                                (all howled aimed flies (near? stray-x 6.0) (near? stray-y 0.0) (near? (word log Streek.Word.land 7) 1.0)
+                                     ; peer, kind, velocity, seconds
+                                     (near? (told log Streek.THROW 0 1) 7.0) (near? (told log Streek.THROW 0 2) 0.0)
+                                     (near? (told log Streek.THROW 0 4) 9.0) (near? (told log Streek.THROW 0 5) 6.5)
+                                     (near? (told log Streek.THROW 0 7) 1.5)))))))))))))
+; It rests 0.8 seconds, runs 6 metres back at 6 metres a second, and leaps no
+; sooner than 7 seconds later.
+(defn test-it-runs-back-to-its-road []
+  (in-haunt h log
+    (do (put-kolver 7 6.0 0.0 0.0)
+        (ticks h log SPRONG 40)
+        (let [resting stray-x]
+          (do (ticks h log SPRONG 7)
+              (let [half stray-x]
+                (do (ticks h log SPRONG 8)
+                    (let [back (near? stray-x 0.0)]
+                      (do (ticks h log SPRONG 60)
+                          (let [once (said log Streek.Word.howl)]
+                            (do (ticks h log SPRONG 12)
+                                (all (near? resting 6.0) (< half 5.5) (> half 0.5) back (= once 1)
+                                     (= (said log Streek.Word.howl) 2)))))))))))))
+(defn test-whom-it-does-not-leap-at []
+  (in-haunt h log
+    (do (put-kolver 7 1.5 0.0 0.0) (put-kolver 8 6.0 2.5 0.0) (put-kolver 9 13.5 0.0 0.0)
+        (ticks h log SPRONG 30)
+        (let [none (said log Streek.Word.howl)]
+          (do (set! wall true) (put-kolver 9 12.0 0.0 0.0)
+              (ticks h log SPRONG 5)
+              (let [unseen (said log Streek.Word.howl)]
+                (do (set! wall false)
+                    (ticks h log SPRONG 5)
+                    (all (= none 0) (= unseen 0) (= (said log Streek.Word.howl) 1) (near? (word log Streek.Word.howl 8) 9.0)))))))))
+(defn test-it-leaps-at-the-nearest []
+  (in-haunt h log
+    (do (put-kolver 7 9.0 0.0 0.0) (put-kolver 8 6.0 0.0 0.0) (put-kolver 9 0.0 0.0 8.0)
+        (ticks h log SPRONG 16)
+        (near? (word log Streek.Word.howl 8) 8.0))))
+; The place follows its victim until 0.35 seconds before it leaves.
+(defn test-who-moves-in-time-is-not-there []
+  (in-haunt h log
+    (do (put-kolver 7 6.0 0.0 0.0)
+        (ticks h log SPRONG 18)
+        (put-kolver 7 6.0 0.0 3.0)
+        (ticks h log SPRONG 6)
+        (put-kolver 7 6.0 0.0 -3.0)
+        (ticks h log SPRONG 9)
+        (all (near? (word log Streek.Word.land 6) 3.0) (near? (word log Streek.Word.land 7) 0.0) (= (count-of log Streek.THROW 0) 0)))))
+(defn test-a-ball-breaks-off-a-leap []
+  (in-haunt h log
+    (do (put-kolver 7 6.0 0.0 0.0)
+        (keep log (Streken.hit! h 1 50.0 50.0 true))
+        (ticks h log SPRONG 18)
+        (keep log (Streken.hit! h 1 19.0 81.0 true))                 ; too soft
+        (keep log (Streken.hit! h 1 50.0 50.0 false))                ; a tower
+        (keep log (Streken.hit! h 1 50.0 0.0 true))                  ; beaten
+        (let [none (said log Streek.Word.foiled)]
+          (do (keep log (Streken.hit! h 1 20.0 80.0 true))
+              (ticks h log SPRONG 20)
+              (all (= none 0) (= (said log Streek.Word.foiled) 1) (= (said log Streek.Word.leap) 0) (near? (told log Streek.ACT 0 2) 0.0)))))))
+
+; --- the theft ---------------------------------------------------------------
+
+(defn test-it-steals-a-ball-and-carries-it-off []
+  (in-haunt h log
+    (do (set! ball true)
+        (ticks h log BUIT 5)
+        (let [runs (and (> stray-x 0.4) (= (count-of log Streek.TAKE 0) 0))]
+          (do (ticks h log BUIT 5)
+              (let [has (all (= (count-of log Streek.TAKE 0) 1) (near? (told log Streek.TAKE 0 1) 5.0) (near? (told log Streek.CARRY 0 2) 2.0)
+                             (near? (word log Streek.Word.stole 7) 2.0) (near? stray-x 3.0))]
+                (do (ticks h log BUIT 14)
+                    (let [on (all (near? stray-x 0.0) (near? (told log Streek.PACE 0 7) 1.2) (near? (told log Streek.ACT 0 2) 4.0))]
+                      (do (keep log (Streken.gone! h 1 8.0 1.0 9.0 true))
+                          (all runs has on (near? (told log Streek.DROP 0 2) 2.0) (near? (told log Streek.DROP 0 5) 1.2)
+                               (near? (word log Streek.Word.dropped 4) 8.0) (near? (word log Streek.Word.dropped 7) 2.0)
+                               (= (Numbers.length (Streken.gone! h 1 8.0 1.0 9.0 true)) 0)))))))))))
+(defn test-at-the-end-of-its-road-the-ball-is-lost []
+  (in-haunt h log
+    (do (set! ball true)
+        (ticks h log BUIT 30)
+        (keep log (Streken.gone! h 1 8.0 1.0 9.0 false))
+        (and (= (count-of log Streek.DROP 0) 0) (= (said log Streek.Word.lost) 1)))))
+; Not one that rolls, that nobody carries, that is too far or too high, or that it
+; does not see.
+(defn test-which-ball-it-leaves []
+  (in-haunt h log
+    (let [goes (fn [] (do (ticks h log BUIT 5) (> (count-of log Streek.FACE 0) 0)))
+          rolls (do (set! ball true) (set! ball-speed 1.1) (goes)) clay (do (set! ball-speed 0.0) (set! ball-stof 0.0) (goes))
+          far (do (set! ball-stof 1.0) (set! ball-x 6.1) (goes)) high (do (set! ball-x 5.9) (set! ball-y 1.6) (goes))
+          hidden (do (set! ball-y 1.4) (set! wall true) (goes))]
+      (do (set! wall false)
+          (all (not rolls) (not clay) (not far) (not high) (not hidden) (goes))))))
+(defn test-it-gives-up-after-a-while []
+  (in-haunt h log
+    (do (set! ball true)
+        (ticks h log BUIT 5)
+        (set! ball-x 100.0)                                         ; 4 seconds at 5 metres a second
+        (ticks h log BUIT 41)
+        (let [furthest stray-x] (do (ticks h log BUIT 5) (and (> furthest 15.0) (< stray-x (- furthest 1.0))))))))
+; Two never run to the same ball. One that rolls away meanwhile is let go.
+(defn test-a-ball-has-one-thief []
+  (in-haunt h log
+    (do (set! ball true) (set! second BUIT)
+        (ticks h log BUIT 6)
+        (let [one (near? (told log Streek.FACE 0 1) 1.0)]
+          (do (set! ball-speed 5.0)
+              (ticks h log BUIT 8)
+              (all one (near? stray-x 0.0) (= (count-of log Streek.TAKE 0) 0)))))))
+
+; --- the veil ----------------------------------------------------------------
+
+(defn test-a-veil-covers-who-is-near []
+  (in-haunt h log
+    (do (ticks h log SLUIER 3)
+        (let [both (all (= (count-of log Streek.WARD 0) 2) (near? (told log Streek.WARD 0 1) 3.0) (near? (told log Streek.WARD 0 7) 0.5)
+                        (near? (told log Streek.WARD 0 8) 0.8))
+              others [6.5 0.5 0.0 0.8]]
+          (do (Streken.set-trick! h SLUIER (+ SLUIER 1) (Array.unsafe-raw &others) 4)
+              (ticks h log SLUIER 2)                                ; a quarter of a second after the first
+              (and both (= (count-of log Streek.WARD 0) 3)))))))
+
+; --- the stare ---------------------------------------------------------------
+
+(defn test-she-stares-a-tower-to-sleep []
+  (in-haunt h log
+    (do (set! towers true)
+        (ticks h log STAAR 6)
+        (let [gazes (all (near? (word log Streek.Word.gaze 8) 8.0) (near? (word log Streek.Word.gaze 5) 2.6) (near? (word log Streek.Word.gaze 7) 2.4))]
+          (do (ticks h log STAAR 22)
+              (let [awake (count-of log Streek.SLEEP 0) slow (told log Streek.PACE 0 7)]
+                (do (ticks h log STAAR 3)
+                    (set! asleep 9.0)
+                    (let [sleeps (all (= (count-of log Streek.SLEEP 0) 1) (near? (told log Streek.SLEEP 0 1) 8.0) (near? (told log Streek.SLEEP 0 7) 9.0)
+                                      (near? (word log Streek.Word.end 7) 1.0))]
+                      (do (ticks h log STAAR 35)
+                          (all gazes (= awake 0) (near? slow 0.35) sleeps (= (said log Streek.Word.gaze) 2) (near? (word log Streek.Word.gaze 8) 9.0)))))))))))
+(defn test-two-mares-stare-at-two-towers []
+  (in-haunt h log
+    (do (set! towers true) (set! second STAAR)
+        (ticks h log STAAR 6)
+        (all (= (said log Streek.Word.gaze) 2) (near? (word log Streek.Word.gaze 1) 2.0) (near? (word log Streek.Word.gaze 8) 9.0)))))
+(defn test-a-tower-that-is-not-ready-is-left-alone []
+  (in-haunt h log (do (set! towers true) (set! ready 0.0) (ticks h log STAAR 6) (near? (word log Streek.Word.gaze 8) 9.0))))
+; 1.5 metres past her reach the thread breaks.
+(defn test-a-stare-reaches-so-far []
+  (in-haunt h log
+    (do (set! towers true)
+        (ticks h log STAAR 8)
+        (set! stray-x -11.4)
+        (ticks h log STAAR 1)
+        (let [holds (said log Streek.Word.end)] (do (set! stray-x -11.6) (ticks h log STAAR 1) (and (= holds 0) (= (said log Streek.Word.end) 1)))))))
+(defn test-what-breaks-a-stare []
+  (in-haunt h log
+    (do (set! towers true)
+        (ticks h log STAAR 8)
+        (keep log (Streken.hit! h 1 14.0 86.0 true))
+        (let [none (said log Streek.Word.end)]
+          (do (keep log (Streken.hit! h 1 15.0 85.0 true))
+              (let [broken (all (= (said log Streek.Word.foiled) 1) (near? (word log Streek.Word.end 7) 0.0))]
+                (do (ticks h log STAAR 32)
+                    (set! towers false)                              ; sold
+                    (ticks h log STAAR 2)
+                    (all (= none 0) broken (= (said log Streek.Word.gaze) 2) (= (said log Streek.Word.end) 2) (= (count-of log Streek.SLEEP 0) 0)))))))))
+
+; --- the stamp ---------------------------------------------------------------
+
+(defn test-a-stamp-throws-who-stands-near []
+  (in-haunt h log
+    (do (put-kolver 7 0.0 0.0 -4.0) (put-kolver 8 5.0 0.7 0.0) (put-kolver 9 5.6 0.0 0.0)
+        (ticks h log STAMP 11)
+        (let [raised (all (= (said log Streek.Word.raised) 1) (near? (word log Streek.Word.raised 7) 5.5) (near? (word log Streek.Word.raised 8) 1.1)
+                          (near? (told log Streek.ACT 0 2) 20.0) (= (count-of log Streek.THROW 0) 0))]
+          (do (ticks h log STAMP 12)
+              (all raised (= (said log Streek.Word.stamped) 1) (= (count-of log Streek.THROW 0) 1)
+                   (near? (told log Streek.THROW 0 1) 7.0) (near? (told log Streek.THROW 0 6) -10.0) (near? (told log Streek.THROW 0 5) 7.0)))))))
+; Dazed for 1.3 seconds and spared 2.5 more.
+(defn test-who-was-thrown-is-spared []
+  (in-haunt h log
+    (do (put-kolver 7 3.0 0.0 0.0)
+        (ticks h log STAMP 24)
+        (set! second STAMP)
+        (ticks h log STAMP 24)
+        (let [spared (and (= (said log Streek.Word.stamped) 2) (= (count-of log Streek.THROW 0) 1))]
+          (do (ticks h log STAMP 65)
+              (all spared (= (said log Streek.Word.stamped) 3) (= (count-of log Streek.THROW 0) 2)))))))
+(defn test-nobody-leaps-at-who-is-spared []
+  (in-haunt h log
+    (do (put-kolver 7 3.0 0.0 0.0)
+        (ticks h log STAMP 24)
+        (set! second SPRONG)
+        (ticks h log STAMP 30)
+        (let [none (said log Streek.Word.howl)] (do (ticks h log STAMP 12) (and (= none 0) (= (said log Streek.Word.howl) 1)))))))
+
+; --- the schipper ------------------------------------------------------------
+
+(defn test-the-schipper-goes-in-phases []
+  (in-haunt h log
+    (do (ticks h log SCHIPPER 5)
+        (let [first (and (= (said log Streek.Word.phase) 0) (near? (told log Streek.PACE 0 7) 1.0))]
+          (do (set! health 66.0)
+              (ticks h log SCHIPPER 3)
+              (let [second-one (all (near? (word log Streek.Word.phase 7) 2.0) (near? (word log Streek.Word.phase 8) 3.0) (near? (word log Streek.Word.calls 7) 5.0)
+                                    (near? (told log Streek.PACE 0 7) 0.0) (near? (told log Streek.WARD 0 7) 0.25) (= (count-of log Streek.SPAWN 0) 0))]
+                (do (set! crew 2)
+                    (ticks h log SCHIPPER 23)
+                    ; from 6 metres before him to 3 behind; he is twice as tough as his kind
+                    (all first second-one (= (count-of log Streek.SPAWN 0) 5) (near? (told log Streek.SPAWN 0 1) 6.0) (near? (told log Streek.SPAWN 0 2) 2.0)
+                         (near? (told log Streek.SPAWN 0 7) 2.0) (near? (told log Streek.SPAWN 0 8) 17.0) (near? (told log Streek.PACE 0 7) 1.2)))))))))
+; One hit past two marks: straight to the last. He calls no more than 14 alive,
+; and again after 24 seconds.
+(defn test-past-two-marks-at-once []
+  (in-haunt h log
+    (do (set! health 20.0) (set! crew 10)
+        (ticks h log SCHIPPER 30)
+        (let [last-one (all (= (said log Streek.Word.phase) 1) (near? (word log Streek.Word.phase 7) 3.0) (near? (word log Streek.Word.calls 7) 7.0)
+                            (= (count-of log Streek.SPAWN 0) 4))]
+          (do (set! crew 14)
+              (ticks h log SCHIPPER 225)
+              (let [quiet (said log Streek.Word.calls)]
+                (do (ticks h log SCHIPPER 40)
+                    (all last-one (= quiet 1) (= (said log Streek.Word.calls) 2) (near? (word log Streek.Word.calls 7) 3.0) (= (count-of log Streek.SPAWN 0) 4)))))))))
+(defn test-his-crew-stays-on-the-road []
+  (in-haunt h log (do (set! way 1.0) (set! health 50.0) (ticks h log SCHIPPER 30) (near? (told log Streek.SPAWN 0 8) 0.0))))
+; In the last phase he swings again after 0.55 of 8 seconds.
+(defn test-he-swings-sooner-in-a-later-phase []
+  (in-haunt h log
+    (do (put-kolver 7 3.0 0.0 0.0) (set! health 20.0)
+        (ticks h log SCHIPPER 57)
+        (let [once (said log Streek.Word.raised)]
+          (do (ticks h log SCHIPPER 45)
+              (all (= once 1) (= (said log Streek.Word.raised) 2)))))))
+
+; --- forgetting --------------------------------------------------------------
+
+(defn test-a-new-match-forgets []
+  (in-haunt h log
+    (do (put-kolver 7 3.0 0.0 0.0)
+        (ticks h log STAMP 24)
+        (let [thrown (count-of log Streek.THROW 0)]
+          (do (Streken.reset! h)
+              (let [over (Numbers.length (Streken.next! h))]
+                (do (ticks h log STAMP 24)                          ; from the start again, and nobody is spared
+                    (all (= thrown 1) (= over 0) (= (said log Streek.Word.stamped) 2) (= (count-of log Streek.THROW 0) 2)))))))))

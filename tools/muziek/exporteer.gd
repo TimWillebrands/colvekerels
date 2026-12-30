@@ -42,6 +42,8 @@ func compile_score(piece: Stuk) -> bool:
 	d._stuk = piece
 	score.id = piece.id
 	score.seed = piece.seed
+	score.human = piece.human
+	score.breath = piece.breath
 	for voice in piece.instruments:
 		score.voices.append(voice.id)
 		d._voice_ids.append(voice.id)

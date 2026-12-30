@@ -1,15 +1,12 @@
 [gd_resource type="Resource" script_class="Klank" format=3]
 
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/zaagstapel_036.wav" id="1_gt406"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/zaagstapel_048.wav" id="2_nacx1"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/zaagstapel_060.wav" id="3_fvu82"]
-[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="4_mrjja"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="1_s7mvg"]
 
 [resource]
-script = ExtResource("4_mrjja")
+script = ExtResource("1_s7mvg")
 id = &"zaagstapel"
 label = "Zaagstapel"
-samples = Array[AudioStreamWAV]([ExtResource("1_gt406"), ExtResource("2_nacx1"), ExtResource("3_fvu82")])
+bank = "res://modules/muziek/klanken/monsters/zaagstapel.klk"
 roots = PackedInt32Array(36, 48, 60)
 attack = 0.005
 release = 0.1

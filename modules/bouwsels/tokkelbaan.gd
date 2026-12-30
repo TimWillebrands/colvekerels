@@ -1,7 +1,6 @@
 extends "res://modules/bouwsels/bouwstuk.gd"
 ## A zipline: two poles and a rope (see bouwstuk.gd). Its numbers say how a
-## ride on it feels; rit.gd rides it and the bouwsels module decides when a
-## kolver grabs it. Change them in tokkelbaan.tscn.
+## ride on it feels. The core has the rules of that (slarp/kolver/ritten.slarp). Change them in tokkelbaan.tscn.
 
 @export_group("Grabbing")
 ## How far beside the rope (seen from above) a kolver still catches it, in metres.

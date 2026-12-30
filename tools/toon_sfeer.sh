@@ -19,7 +19,7 @@
 # A new level gets a line in LEVELS: its ruleset, the shots that show it well,
 # and which module knows those shots: baan (tests/baan_shot_module.gd) or, for a
 # level with hills, landschap (tests/landschap_shot_module.gd).
-# GODOT is the Godot binary (default: godot). Needs xvfb-run and ImageMagick.
+# GODOT is the Godot binary (default: godot). Needs Xvfb and ImageMagick.
 set -euo pipefail
 
 OUT="$(realpath -m "${1:-/tmp/sfeer}")"
@@ -53,7 +53,7 @@ for entry in "${LEVELS[@]}"; do
 	fi
 	mkdir -p "$OUT/$level"
 	# One run after another: two virtual displays at once can take each other's number.
-	timeout 180 xvfb-run -a -s "-screen 0 1600x900x24" "${GODOT:-godot}" --path . --resolution 1600x900 -- \
+	timeout 180 tools/met_scherm.sh 1600x900 "${GODOT:-godot}" --path . --resolution 1600x900 -- \
 		--solo "--beeld=${BEELD:-hoog}" "--ruleset=$level" --veldtocht-bestand=geen --hoeden-bestand=geen \
 		"${photo[@]}" \
 		"${EXTRA[@]}" >"$OUT/$level/godot.log" 2>&1 || true

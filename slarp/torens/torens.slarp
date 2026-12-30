@@ -157,6 +157,12 @@
     (if (or (< kind 0) (>= kind (Kinds.length (of w kinds)))) base (more base (bonus w peer kind bereik))))
   (sig refund (Fn [(Ref Town) Int] Int))
   (defn refund [w paid] (rounded (* (cast Float64 paid) (rule w sell_refund))))
+  ; May a player with the feet here sell this tower? The host sees a `late` one a
+  ; moment ago, so it may be further.
+  (sig may-sell? (Fn [(Ref Town) Int Float64 Float64 Float64 Bool] Bool))
+  (defn may-sell? [w id x y z late]
+    (ask-id t w id false
+      (<= (flat-far (Tower.pos &t) &(vec x y z)) (+ (rule w sell_reach) (if late (rule w reach_slack) 0.0)))))
 
   ; --- where a tower may stand -----------------------------------------------
 
@@ -168,7 +174,7 @@
     (let [yes false]
       (do (for [i 0 (Towers.length (of w towers))]
             (let [t (Towers.at (of w towers) i) gap (sum radius (body &t footprint_radius) (rule w tower_gap))]
-              (when (< (sqrt (flat-distance-squared (Tower.pos &t) at)) gap) (set! yes true))))
+              (when (< (flat-far (Tower.pos &t) at) gap) (set! yes true))))
           yes)))
   ; Why a tower may not stand here, as far as one can tell without looking at the
   ; ground: a number of Bouwplaats. -1 for a wrong row.
@@ -244,15 +250,11 @@
 
   ; --- events ----------------------------------------------------------------
 
-  (sig say-vec! (Fn [(Ptr Numbers.List) (Ref Vec)] Unit))
-  (defn say-vec! [l v] (do (Numbers.push! l @(Vec.x v)) (Numbers.push! l @(Vec.y v)) (Numbers.push! l @(Vec.z v))))
   ; One event: what, three whole numbers, a place (3) and three more. Beside each
   ; kind is what it fills in, in that order; a dot is unused.
   (sig tell! (Fn [(Ref Town) Int Int Int Int (Ref Vec) Float64 Float64 Float64] Unit))
   (defn tell! [w what a b c pos x y z]
-    (let [l (of w events)]
-      (do (Numbers.push! l (cast Float64 what)) (Numbers.push! l (cast Float64 a)) (Numbers.push! l (cast Float64 b))
-          (Numbers.push! l (cast Float64 c)) (say-vec! l pos) (Numbers.push! l x) (Numbers.push! l y) (Numbers.push! l z))))
+    (say-event! (of w events) what a b c pos x y z))
   (def LOOK 0)         ; . . .                                   call `go-on!`
   (def READY 1)        ; tower . .                               host: its scaffold time is over
   (def ACT 2)          ; tower spirit kills spirit-pos delay damage food      host: every peer must hear it

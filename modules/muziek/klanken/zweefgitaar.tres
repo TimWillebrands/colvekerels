@@ -1,20 +1,12 @@
 [gd_resource type="Resource" script_class="Klank" format=3]
 
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_050.wav" id="1_c6mfj"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_055.wav" id="2_fdyko"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_060.wav" id="3_nxgq8"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_065.wav" id="4_v3pkk"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_070.wav" id="5_gaxkp"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_075.wav" id="6_vvm53"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_080.wav" id="7_v833y"]
-[ext_resource type="AudioStream" path="res://modules/muziek/klanken/monsters/sologitaar_085.wav" id="8_dunc3"]
-[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="9_i7c7v"]
+[ext_resource type="Script" path="res://modules/muziek/klank.gd" id="1_en11u"]
 
 [resource]
-script = ExtResource("9_i7c7v")
+script = ExtResource("1_en11u")
 id = &"zweefgitaar"
 label = "Zweefgitaar"
-samples = Array[AudioStreamWAV]([ExtResource("1_c6mfj"), ExtResource("2_fdyko"), ExtResource("3_nxgq8"), ExtResource("4_v3pkk"), ExtResource("5_gaxkp"), ExtResource("6_vvm53"), ExtResource("7_v833y"), ExtResource("8_dunc3")])
+bank = "res://modules/muziek/klanken/monsters/sologitaar.klk"
 roots = PackedInt32Array(50, 55, 60, 65, 70, 75, 80, 85)
 sample_mode = 0
 attack = 0.45
@@ -22,6 +14,10 @@ release = 0.8
 cutoff = 0.62
 resonance = 0.1
 tone = -0.3
+loose = 10.0
+behind = -30.0
+touch = 0.02
+cents = 4.0
 gain = 0.6
 pan = 0.25
 reverb = 1.1

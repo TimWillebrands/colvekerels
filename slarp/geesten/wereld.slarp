@@ -169,6 +169,21 @@
 
   ; --- coming and going ------------------------------------------------------
 
+  ; Host: how a new spirit of a kind comes on a road when it is asked for at `d`
+  ; metres: its place along it, how far it may be from the middle, and its health.
+  ; Empty when there is no such road or kind, or no room for one more. It stays short
+  ; of the end, for that is where a spirit leaves with a cheese.
+  (sig arrival (Fn [(Ref World) Int Int Float64 Float64] (Ptr Numbers.List)))
+  (defn arrival [w kind lane d scale]
+    (let [l (of w numbers) at (road-of w lane)]
+      (do (Numbers.clear! l)
+          (when (all (>= at 0) (>= kind 0) (< kind (Kinds.length (of w kinds)))
+                     (< (cast Float64 (Spirits.length (of w spirits))) @(Rules.max_spirits (World.rules w))))
+            (let [k (Kinds.at (of w kinds) kind) r (Roads.at (of w roads) at)]
+              (do (Numbers.push! l (clamp d 0.0 (max (- @(Road.length &r) 0.5) 0.0)))
+                  (Numbers.push! l (* (* @(Road.width &r) 0.5) @(Kind.spread &k)))
+                  (Numbers.push! l (max (* @(Kind.hp &k) scale) 1.0)))))
+          l)))
   (sig birth-names (Fn [(Ref World)] (Ptr Byte)))
   (defn birth-names [w] (Birth.names))
   ; False for an unknown kind or an id that is there already.

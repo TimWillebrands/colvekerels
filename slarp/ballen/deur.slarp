@@ -1,0 +1,27 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "ballen.slarp")
+(include "../natuur/deur.slarp")
+
+; What strokes, blasts and time do to the balls, used by modules/ballen/ballen.gd.
+; `ball` and `tick` give events.
+(Brug.also SlarpBalls SlarpPhysics (Solid-world)
+  (rule_names Ballen.rule-names [] Text)
+  (set_rules Ballen.set-rules! [Floats] Bool)
+  (kind_names Ballen.kind-names [] Text)
+  (ball Ballen.add! [Int Int Floats Vector3] Floats)
+  (forget Ballen.forget! [Int] Unit)
+  (struck Ballen.struck! [Int] Unit)
+  (strike Ballen.strike! [Int Vector3 Float64] Unit)
+  (deflect Ballen.deflect! [Int Vector3] Unit)
+  (blast Ballen.blast! [Vector3 Float64 Float64] Unit)
+  (tick Ballen.tick! [Float64] Floats)
+  (follow Ballen.follow! [Floats Float64] Unit)
+  (nearest Ballen.nearest [Vector3 Float64] Int)
+  (came_near Ballen.came-near? [Vector3 Float64] Bool)
+  (playing Ballen.playing? [Int] Bool)
+  (in_play Ballen.in-play [] Floats)
+  (flown Ballen.flown-by [Int] Float64)
+  (rolled Ballen.rolled-by [Int] Float64)
+  (speed Ballen.speed-of [Int] Float64)
+  (velocity Ballen.velocity-of [Int] Vector3))

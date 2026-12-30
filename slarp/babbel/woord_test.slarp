@@ -1,0 +1,58 @@
+; How words fall apart, and where their stress lies.
+(include "../basis.slarp")
+(include "woord.slarp")
+
+(use Basis Letters)
+
+(sig size-of (Fn [(Ptr Byte)] Int))
+(defn size-of [text] (let [n 0] (do (while (/= (letter-in text n) 0) (set! n (+ n 1))) n)))
+; Reads the word at `at` in a table, up to the = after it; gives where that is.
+(sig read-word! (Fn [(Ref Woord.Word) (Ptr Byte) Int] Int))
+(defn read-word! [w table at]
+  (let [end at codes (Ints.make 32)]
+    (do (while (/= (letter-in table end) 61) (set! end (+ end 1)))
+        (decode! codes (Pointer.add table at) (- end at))
+        (Woord.begin! w)
+        (for [i 0 (Ints.length codes)] (Woord.add! w (Ints.at codes i) i))
+        (Woord.split! w false)
+        (Ints.free codes)
+        end)))
+
+; Each line: a word, and how it is said. A - between syllables, capitals for the
+; stressed one, a . before a dull one.
+(sig table-holds (Fn [(Ptr Byte)] Bool))
+(defn table-holds [table]
+  (let [word (Woord.make) w &word at 0 good true said (Bytes.make 64) wanted (Bytes.make 64)]
+    (do (while (/= (letter-in table at) 0)
+          (let [start at]
+            (do (set! at (+ 1 (read-word! w table at)))
+                (Bytes.clear! said)
+                (let [parts @(Woord.Word.parts w) n (Woord.Parts.length parts)]
+                  (for [k 0 n]
+                    (let [p (Woord.Parts.at parts k) stress @(Woord.Part.stress &p) letters @(Woord.Word.letters w)
+                          end (if (= k (- n 1)) 1000 (let [q (Woord.Parts.at parts (+ k 1))] @(Woord.Part.at &q)))]
+                      (do (when (> k 0) (Bytes.push! said \-))
+                          (when (= stress 0) (Bytes.push! said \.))
+                          (for [i 0 (Woord.size w)]
+                            (let [l (Woord.Spelling.at letters i) place @(Woord.Letter.at &l) c @(Woord.Letter.is &l)]
+                              (when (all (>= place @(Woord.Part.at &p)) (< place end))
+                                (Bytes.push! said (cast Byte (if (and (>= stress 2) (>= c 97)) (- c 32) c))))))))))
+                (let [same true n (Bytes.length said)]
+                  (do (for [i 0 n] (when (/= (cast Int (Bytes.at said i)) (letter-in table (+ at i))) (set! same false)))
+                      (when (/= (letter-in table (+ at n)) 10) (set! same false))
+                      (when (not same)
+                        (do (set! good false)
+                            (while (/= (letter-in table start) 10) (do (Bytes.push! wanted (Pointer.get table start)) (set! start (+ start 1))))
+                            (Bytes.push! wanted (cast Byte 0)) (print (Bytes.data wanted)) (Bytes.clear! wanted) (print "  but got ") (Bytes.push! said (cast Byte 0)) (println (Bytes.data said))))))
+                (while (/= (letter-in table at) 10) (set! at (+ at 1)))
+                (set! at (+ at 1)))))
+        (Woord.free w) (Bytes.free said) (Bytes.free wanted) good)))
+
+(defn test-dutch-words-fall-apart-as-they-are-said []
+  (table-holds "vogel=VO-.gel\nlopen=LO-.pen\nde=.de\nbakken=BAK-.ken\nlachen=LA-.chen\nzingen=ZIN-.gen\nschreeuwen=SCHREEU-.wen\nnieuw=NIEUW\nmooie=MOOI-.e\nzeeën=ZEE-.en\ngeïnd=.ge-IND\nmaaien=MAAI-.en\nvrouwen=VROU-.wen\nkoeien=KOEI-.en\nkwaliteit=kwa-li-TEIT\nmaximaal=ma-xi-MAAL\nroyaal=ro-YAAL\nbaby=BA-by\npoëzie=po-e-ZIE\nherfst=HERFST\nangstschreeuw=ANGST-schreeuw\nstraat=STRAAT\nborstel=BOR-.stel\nbier=BIER\nlekker=LEK-.ker\nsluis=SLUIS\npolder=POL-.der\nkorpshuis=KORPS-huis\ngemeentehuis=.ge-MEEN-.te-huis\nwaterschap=WA-.ter-schap\nburgemeester=BUR-.ge-mee-.ster\n"))
+(defn test-prefixes-leave-the-stress-to-the-word []
+  (table-holds "begin=.be-GIN\ngedaan=.ge-DAAN\ngeven=GE-.ven\nbeter=BE-.ter\ngegeven=.ge-GE-.ven\nvergeten=.ver-GE-.ten\nverder=VER-.der\nvertel=.ver-TEL\nbekend=.be-KEND\nergens=ER-.gens\nontroerd=.ont-ROERD\nherinner=.her-IN-.ner\naangenaam=AAN-.ge-naam\nbezopen=.be-ZO-.pen\n"))
+(defn test-endings-draw-the-stress []
+  (table-holds "genotuleerd=.ge-no-tu-LEERD\nvakantie=va-KAN-tie\nmuziek=mu-ZIEK\nbakkerij=bak-.ke-RIJ\nstudent=stu-DENT\nfantastisch=fan-TA-stisch\npersoon=per-SOON\nherstel=.her-STEL\nontwerp=.ont-WERP\nnatuurlijk=na-TUUR-.lijk\nvrolijk=VRO-.lijk\ngelijk=.ge-LIJK\ndagelijks=DA-.ge-.lijks\nhallo=hal-LO\nkolvekerels=KOL-.ve-.ke-.rels\nvergadering=.ver-GA-.de-ring\ncafé=ca-FE\n"))
+(defn test-a-murmur-is-one-sound-and-letters-are-spelled []
+  (table-holds "Hm=HM\nHmm=HMM\nmm=MM\nBrr=BRR\ngrr=GRR\npff=PFF\nShh=SHH\nTss=TSS\ntv=t-V\nBBC=b-b-C\nkm=k-M\n"))

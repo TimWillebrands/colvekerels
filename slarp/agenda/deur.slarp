@@ -1,0 +1,23 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "agenda.slarp")
+
+; The lesson of a first match, used by modules/agenda/agenda.gd.
+(Brug.class SlarpLesson Agenda.Lesson Agenda.create Agenda.destroy
+  (point_names Agenda.point-names [] Text)
+  (set_points Agenda.set-points! [Floats Float64] Bool)
+  ; the host; after a deed `next` gives one event at a time
+  (begin Agenda.begin! [] Unit)
+  (happened Agenda.happened! [Int] Unit)
+  (dropping Agenda.dropping! [Int] Unit)
+  (looks_for Agenda.looks-for [] Int)
+  (step Agenda.step! [Float64 Float64] Unit)
+  (skip Agenda.skip! [Int] Unit)
+  (close Agenda.close! [Int] Unit)
+  (next Agenda.next! [] Floats)
+  ; every peer: what the host said
+  (receive Agenda.receive! [Int Int] Unit)
+  ; questions
+  (is_open Agenda.open? [] Bool)
+  (at Agenda.at-now [] Int)
+  (have Agenda.have-now [] Int))

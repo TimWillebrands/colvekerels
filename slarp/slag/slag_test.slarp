@@ -1,0 +1,320 @@
+; tools/bouw_slarp.sh runs these before every build. They play the part of the
+; shell: they tell the numbers, let time go by and say where the balls are.
+(include "../basis.slarp")
+(include "slag.slarp")
+
+(use Basis Soort)
+
+(defn near? [a b] (< (abs (- a b)) 0.000001))
+(defmacro raw [row] `(Array.unsafe-raw &%row))
+; Number n of what a call gave.
+(defmacro nth-of [l n] `(Numbers.at %l %n))
+
+; The kinds of these tests, by their place. A drive that flies: 3 seconds of rest,
+; from 10 to 50 m/s. One that rolls: hot after 8, 17 and 28 metres. An automatic
+; one that needs a bonus, strays and has its own ball. One more that needs a bonus.
+(def DRIVE 0) (def ROLL 1) (def RATTLE 2) (def GIFT 3)
+(def TICK 0.1)
+
+(sig set-up (Fn [(Ref Slag.Club)] Unit))
+(defn set-up [w]
+  (let [rules [0.2 1.0 0.98 0.9 0.3 0.6 6.0 0.4]
+        kinds [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0  1.5 6.0 0.1 0.0 40.0 3.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0
+               2.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 6.0 24.0     0.5 1.0 1.0 2.0 40.0 1.0  8.0 17.0 28.0 4.0 0.1 4.0 14.0
+               0.2 1.0 1.0 1.0 3.0 0.0 1.0 -40.0 20.0 40.0  0.7 6.0 0.6 0.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0
+               1.0 1.0 0.0 0.0 0.0 45.0 0.0 0.0 10.0 10.0   1.0 1.0 1.0 0.0 40.0 1.0  0.0 0.0 0.0 1.0 1.0 0.0 14.0]]
+    (do (assert (Slag.set-rules! w 1 (raw rules) 8) "the rules fit")
+        (assert (Slag.set-kinds! w (raw kinds) 92) "the kinds fit"))))
+; Runs the body with w, a new club. This peer is player 1.
+(defmacro in-club [w body]
+  `(let [p (Slag.create) club (Pointer.get p 0) %w &club]
+     (let [answer (do (set-up %w) %body)] (do (Pointer.set! p 0 club) (Slag.destroy p) answer))))
+
+; The bonuses of a player: kracht vol opwinden herstel drieling spreiding, and
+; whether they have what the last two kinds need.
+(sig gets! (Fn [(Ref Slag.Club) Int Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Unit))
+(defn gets! [w peer kracht vol opwinden herstel drieling spreiding rattle gift]
+  (let [row [kracht vol opwinden herstel drieling spreiding] needed [0.0 0.0 rattle gift]]
+    (assert (Slag.set-player! w peer (raw row) 6 (raw needed) 4) "the bonuses fit")))
+(sig wait! (Fn [(Ref Slag.Club) Int] Unit))
+(defn wait! [w ticks] (for [i 0 ticks] (do (Slag.tick! w TICK true) ())))
+
+; --- the door ----------------------------------------------------------------
+
+(defn test-a-wrong-row-is-refused []
+  (in-club w
+    (let [short [1.0 2.0]]
+      (do (Slag.struck! w 5 ROLL 1.0)
+          (all (not (Slag.set-rules! w 1 (raw short) 2)) (not (Slag.set-kinds! w (raw short) 2))
+               (not (Slag.set-player! w 1 (raw short) 2 (raw short) 2))
+               (= (Numbers.length (Slag.grow! w (raw short) 2 TICK)) 0)
+               (= (Numbers.length (Slag.launch w 1 9 1.0 0.0 0.0 0.0 0.0 0.0)) 0)
+               (= (Numbers.length (Slag.leave w 1 -1 -1 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0)) 0)
+               (not (Slag.has? w 1 -1)) (not (Slag.choose! w 9)) (= (Slag.rest-of w 1 9) 0.0))))))
+
+; With fewer kinds than before, the shots of those that went are over.
+(defn test-fewer-kinds []
+  (in-club w
+    (let [drive [3.0 0.0 0.0 0.0 0.0 10.0 0.5 -5.0 10.0 50.0 1.5 6.0 0.1 0.0 40.0 3.0 0.0 0.0 0.0 1.0 1.0 0.0 14.0]]
+      (do (Slag.struck! w 5 ROLL 1.0) (Slag.struck! w 6 DRIVE 1.0) (Slag.choose! w ROLL)
+          (Slag.set-kinds! w (raw drive) 23)
+          (all (= (nth-of (Slag.boost w 5 true 0.0 0.0) 0) -1.0) (= (nth-of (Slag.boost w 6 true 0.0 0.0) 0) 0.0) (= (Slag.in-hand w) DRIVE))))))
+
+; --- how a stroke leaves -----------------------------------------------------
+
+; Of a stroke by player 1 from the origin, number n of what `launch` gives.
+(sig told (Fn [(Ref Slag.Club) Int Float64 Float64 Float64 Int] Float64))
+(defn told [w kind wound yaw pitch n] (nth-of (Slag.launch w 1 kind wound 0.0 0.0 0.0 yaw pitch) n))
+(def POWER 0) (def PITCH 1) (def STRAYS 2) (def PLAYS 3) (def FEEL 4) (def TEE 7) (def VX 10) (def VY 11) (def VZ 12)
+(sig pace (Fn [(Ref Slag.Club) Int Float64] Float64))
+(defn pace [w kind wound]
+  (magnitude &(vec (told w kind wound 0.3 0.0 VX) (told w kind wound 0.3 0.0 VY) (told w kind wound 0.3 0.0 VZ))))
+
+(defn test-speed-follows-the-power []
+  (in-club w
+    (all (near? (pace w DRIVE 0.5) 30.0) (near? (pace w DRIVE 1.0) 50.0) (near? (pace w DRIVE 7.0) 50.0)
+         (near? (pace w DRIVE 0.0) 12.0) (near? (told w DRIVE -1.0 0.0 0.0 POWER) 0.05)
+         (near? (pace w RATTLE 0.1) 40.0) (= (told w RATTLE 0.1 0.0 0.0 POWER) 1.0))))
+
+(defn test-bonuses-on-the-speed []
+  (in-club w
+    (do (gets! w 1 0.2 0.3 0.0 0.0 0.0 0.0 0.0 0.0)
+        (assert (near? (pace w DRIVE 0.5) 36.0) "kracht")
+        (assert (near? (pace w DRIVE 0.98) (* 49.2 1.5)) "vol, from full_power")
+        (assert (near? (pace w DRIVE 0.97) (* 48.8 1.2)) "and not under it")
+        (assert (near? (pace w RATTLE 1.0) 48.0) "never for an automatic kind")
+        (gets! w 1 -4.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+        (assert (near? (pace w DRIVE 0.5) 15.0) "at least half")
+        (gets! w 1 9.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+        (near? (pace w DRIVE 0.5) 90.0))))
+
+(sig loft-of (Fn [(Ref Slag.Club) Int Float64] Float64))
+(defn loft-of [w kind pitch] (atan2 (told w kind 0.5 0.0 pitch VY) (- 0.0 (told w kind 0.5 0.0 pitch VZ))))
+(defn test-the-pitch-trims-the-loft []
+  (in-club w
+    (all (near? (loft-of w DRIVE 0.0) (radians 10.0)) (near? (loft-of w DRIVE 0.4) (+ (radians 10.0) 0.2))
+         (near? (loft-of w DRIVE -1.0) (radians -5.0)) (near? (loft-of w ROLL 1.0) 0.0)
+         (near? (loft-of w RATTLE 9.0) 1.4) (near? (told w DRIVE 0.5 0.0 9.0 PITCH) 1.45) (near? (told w DRIVE 0.5 0.0 -9.0 PITCH) -1.45))))
+
+; At yaw a quarter to the left the player looks along -X.
+(defn test-the-tee-and-the-reach []
+  (in-club w
+    (let [quarter (/ TAU 4.0)]
+      (all (near? (told w DRIVE 0.5 0.0 0.0 (+ TEE 1)) 0.3) (near? (told w DRIVE 0.5 0.0 0.0 (+ TEE 2)) -0.9)
+           (near? (told w DRIVE 0.5 quarter 0.0 TEE) -0.9) (near? (told w DRIVE 0.5 quarter 0.0 FEEL) -0.6)
+           (near? (told w DRIVE 0.5 quarter 0.0 (+ FEEL 1)) 0.3) (near? (told w DRIVE 0.5 quarter 0.0 VZ) 0.0)
+           (= (told w DRIVE 0.5 0.0 0.0 PLAYS) 1.0) (= (told w RATTLE 0.5 0.0 0.0 PLAYS) 0.0)
+           (= (told w DRIVE 0.5 0.0 0.0 STRAYS) 0.0) (= (told w RATTLE 0.5 0.0 0.0 STRAYS) 1.0)))))
+
+; Number n of ball i that goes, struck at 20 m/s to the north from the origin.
+(sig goes (Fn [(Ref Slag.Club) Int Int Float64 Float64 Int Int] Float64))
+(defn goes [w kind ball round out i n]
+  (nth-of (Slag.leave w 1 kind ball 0.0 1.0 0.0 0.0 0.0 -20.0 round out) (+ (* 8 i) n)))
+(sig balls (Fn [(Ref Slag.Club) Int] Int))
+(defn balls [w ball] (/ (Numbers.length (Slag.leave w 1 DRIVE ball 0.0 1.0 0.0 0.0 0.0 -20.0 0.5 0.5)) 8))
+
+(defn test-balls-beside-a-new-one []
+  (in-club w
+    (do (assert (= (balls w -1) 1) "one ball")
+        (gets! w 1 0.0 0.0 0.0 0.0 2.5 0.0 0.0 0.0)
+        (assert (and (= (balls w -1) 4) (= (balls w 7) 1)) "three beside a new one, none beside one that lay there")
+        (assert (all (= (goes w DRIVE 7 0.0 0.0 0 0) 7.0) (= (goes w DRIVE -1 0.0 0.0 0 7) 1.0) (= (goes w DRIVE -1 0.0 0.0 2 0) -1.0)
+                     (= (goes w DRIVE -1 0.0 0.0 1 7) 0.6)) "which, and what they do")
+        (assert (all (near? (goes w DRIVE -1 0.0 0.0 1 1) 0.4) (near? (goes w DRIVE -1 0.0 0.0 2 1) -0.4)
+                     (near? (goes w DRIVE -1 0.0 0.0 3 1) 0.8) (near? (goes w DRIVE -1 0.0 0.0 1 2) 1.0)) "right and left by turns")
+        (let [way (fn [i] (atan2 (goes w DRIVE -1 0.0 0.0 i 4) (- 0.0 (goes w DRIVE -1 0.0 0.0 i 6))))]
+          (assert (all (near? (way 1) (radians 6.0)) (near? (way 2) (radians -6.0)) (near? (way 3) (radians 12.0))) "and apart"))
+        (gets! w 1 0.0 0.0 0.0 0.0 -3.0 0.0 0.0 0.0)
+        (= (balls w -1) 1))))
+
+(sig strays (Fn [(Ref Slag.Club) Float64 Float64] Float64))
+(defn strays [w out round]
+  (atan2 (sqrt (+ (* (goes w RATTLE -1 round out 0 4) (goes w RATTLE -1 round out 0 4)) (* (goes w RATTLE -1 round out 0 5) (goes w RATTLE -1 round out 0 5))))
+         (- 0.0 (goes w RATTLE -1 round out 0 6))))
+(defn test-a-ball-strays-in-a-cone []
+  (in-club w
+    (do (assert (all (near? (strays w 0.0 0.3) 0.0) (near? (strays w 1.0 0.3) (radians 3.0)) (near? (strays w 0.5 0.9) (radians 1.5))) "as far as its chance")
+        (assert (and (> (goes w RATTLE -1 0.0 1.0 0 5) 1.0) (< (goes w RATTLE -1 0.5 1.0 0 5) -1.0)) "up first, then round")
+        (assert (near? (goes w DRIVE -1 0.5 1.0 0 6) -20.0) "a drive goes straight")
+        (gets! w 1 0.0 0.0 0.0 0.0 0.0 1.0 1.0 0.0)
+        (assert (near? (strays w 1.0 0.3) (radians 1.5)) "slag.spreiding narrows it")
+        (gets! w 1 0.0 0.0 0.0 0.0 0.0 -5.0 1.0 0.0)
+        (near? (strays w 1.0 0.3) (radians 12.0)))))
+
+; --- the host ----------------------------------------------------------------
+
+(defn test-a-turn-comes-after-the-rest []
+  (in-club w
+    (do (assert (= (Slag.turn! w 7 DRIVE) 0.0) "the first")
+        (wait! w 10)
+        (assert (near? (Slag.turn! w 7 ROLL) 2.0) "whatever the kind, the rest of the last one")
+        (assert (= (Slag.turn! w 8 ROLL) 0.0) "each has a club of their own")
+        (wait! w 17)
+        (assert (near? (Slag.turn! w 7 ROLL) 0.3) "too early")
+        (wait! w 2)
+        (assert (= (Slag.turn! w 7 ROLL) 0.0) "a little early is fine")
+        ; Its two seconds count from the 3.0 it was due, not from the 2.9 it came.
+        (near? (Slag.turn! w 7 ROLL) 2.1))))
+
+(defn test-always-early-gains-nothing []
+  (in-club w
+    (let [struck 0]
+      (do (for [i 0 1000] (do (Slag.tick! w 0.02 true) (when (= (Slag.turn! w 7 ROLL) 0.0) (set! struck (+ struck 1)))))
+          (and (>= struck 10) (<= struck 11))))))
+
+(defn test-a-bonus-shortens-the-rest []
+  (in-club w
+    (do (gets! w 7 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0)
+        (assert (all (near? (Slag.rest-of w 7 DRIVE) 1.5) (near? (Slag.rest-of w 1 DRIVE) 3.0)) "only of who has it")
+        (gets! w 7 0.0 0.0 0.0 -9.0 0.0 0.0 0.0 0.0)
+        (near? (Slag.rest-of w 7 DRIVE) 12.0))))
+
+(defn test-a-dazed-player-waits []
+  (in-club w
+    (do (Slag.daze! w 7 1.0) (Slag.daze! w 7 0.5)
+        (assert (near? (Slag.turn! w 7 DRIVE) 1.0) "the longest counts")
+        (wait! w 6)
+        (assert (near? (Slag.turn! w 7 DRIVE) 0.4) "it passes")
+        (wait! w 5)
+        (and (= (Slag.turn! w 7 DRIVE) 0.0) (near? (Slag.turn! w 7 DRIVE) 3.0)))))
+
+(defn test-a-kind-that-is-earned []
+  (in-club w
+    (do (assert (all (Slag.has? w 7 DRIVE) (not (Slag.has? w 7 RATTLE)) (not (Slag.has? w 7 GIFT))) "without a bonus")
+        (gets! w 7 0.0 0.0 0.0 0.0 0.0 0.0 0.5 -1.0)
+        (all (Slag.has? w 7 RATTLE) (not (Slag.has? w 7 GIFT)) (not (Slag.has? w 8 RATTLE)) (Slag.has? w 7 ROLL)))))
+
+; --- the player at this peer -------------------------------------------------
+
+(defn test-wind-up-and-let-go []
+  (in-club w
+    (do (assert (and (= (Slag.wind! w 0.5) 0.0) (= (Slag.let-go! w) 0.0)) "nothing without a button")
+        (assert (Slag.begin! w) "it begins")
+        (assert (and (near? (Slag.wind! w 0.3) 0.3) (near? (Slag.wind! w 0.3) 0.6)) "it grows")
+        (assert (and (near? (Slag.let-go! w) 0.6) (= (Slag.charge-now w) 0.0)) "and is let go once")
+        (assert (= (Slag.let-go! w) 0.0) "not twice")
+        (Slag.begin! w)
+        (assert (near? (Slag.let-go! w) 0.05) "a tap")
+        (Slag.begin! w)
+        (assert (= (Slag.wind! w 9.0) 1.0) "never past full")
+        (gets! w 1 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0)
+        (Slag.begin! w)
+        (assert (near? (Slag.wind! w 0.3) 0.6) "slag.opwinden")
+        (Slag.cancel! w)
+        (= (Slag.let-go! w) 0.0))))
+
+(defn test-the-club-rests []
+  (in-club w
+    (do (assert (Slag.swing! w DRIVE) "a stroke")
+        (wait! w 10)
+        (assert (all (near? (Slag.rest-left w) 2.0) (near? (Slag.rest-all w) 3.0) (not (Slag.swing! w ROLL)) (not (Slag.begin! w))) "then a rest")
+        (assert (near? (Slag.rest-all w) 3.0) "a refused stroke changes nothing")
+        (Slag.refused! w 0.5)
+        (assert (near? (Slag.barred w) 0.5) "the host knows better")
+        (Slag.refused! w -1.0)
+        (Slag.begin! w))))
+
+(defn test-stars-end-a-wind-up []
+  (in-club w
+    (do (Slag.begin! w) (Slag.wind! w 0.3)
+        (Slag.daze! w 7 1.0)
+        (assert (near? (Slag.charge-now w) 0.3) "another player's do not")
+        (Slag.daze! w 1 1.0)
+        (all (= (Slag.charge-now w) 0.0) (not (Slag.begin! w)) (not (Slag.swing! w ROLL)) (near? (Slag.barred w) 1.0) (= (Slag.rest-left w) 0.0)))))
+
+(defn test-an-automatic-stroke-goes-on []
+  (in-club w
+    (do (gets! w 1 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0)
+        (Slag.regrant! w)
+        (assert (not (Slag.tick! w TICK true)) "not without the button")
+        (Slag.begin! w)
+        (assert (= (Slag.wind! w 0.001) 1.0) "at once in full")
+        (let [struck 0]
+          (do (for [i 0 100] (when (Slag.tick! w 0.02 true) (do (Slag.swing! w RATTLE) (set! struck (+ struck 1)))))
+              (assert (and (>= struck 9) (<= struck 11)) "once every rest")))
+        (assert (= (Slag.let-go! w) 0.0) "letting go strikes no more")
+        (wait! w 5)
+        (assert (Slag.begin! w) "it has rested")
+        (assert (not (Slag.tick! w TICK false)) "not when the club is out of hand")
+        (assert (not (Slag.tick! w TICK true)) "nor after it")
+        (Slag.choose! w DRIVE) (Slag.begin! w)
+        (not (Slag.tick! w TICK true)))))
+
+(defn test-which-kind-is-in-hand []
+  (in-club w
+    (do (assert (all (= (Slag.in-hand w) DRIVE) (= (Numbers.length (Slag.choices w)) 2) (not (Slag.choose! w RATTLE))) "two for all")
+        (assert (and (Slag.cycle! w 1) (= (Slag.in-hand w) ROLL)) "the next")
+        (assert (and (Slag.cycle! w 1) (= (Slag.in-hand w) DRIVE)) "round, past what they have not")
+        (assert (and (Slag.cycle! w -1) (= (Slag.in-hand w) ROLL)) "and back")
+        (gets! w 1 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+        (assert (not (Slag.regrant! w)) "nothing came")
+        (Slag.begin! w) (Slag.wind! w 0.5)
+        (gets! w 1 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0)
+        (assert (= (Numbers.length (Slag.choices w)) 2) "not before it is told")
+        (assert (all (Slag.regrant! w) (= (Slag.in-hand w) RATTLE) (= (Slag.charge-now w) 0.0) (= (Numbers.length (Slag.choices w)) 3)) "it is taken up")
+        (gets! w 1 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+        (assert (and (Slag.regrant! w) (= (Slag.in-hand w) DRIVE)) "and gone, the first is")
+        (gets! w 1 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0)
+        (Slag.regrant! w) (Slag.choose! w ROLL)
+        (gets! w 1 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+        (and (not (Slag.regrant! w)) (= (Slag.in-hand w) ROLL)))))
+
+(defn test-no-full-wind-up-for-free []
+  (in-club w
+    (do (gets! w 1 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0)
+        (Slag.regrant! w) (Slag.begin! w) (Slag.wind! w 0.1)
+        (Slag.choose! w DRIVE)
+        (assert (= (Slag.let-go! w) 0.0) "out of an automatic one")
+        (Slag.begin! w) (Slag.wind! w 0.4) (Slag.choose! w ROLL)
+        (assert (near? (Slag.charge-now w) 0.4) "between two others it stays")
+        (Slag.choose! w RATTLE)
+        (= (Slag.charge-now w) 0.0))))
+
+; --- growth ------------------------------------------------------------------
+
+; Ball 5 has rolled so far and goes this fast; its heat.
+(sig rolls! (Fn [(Ref Slag.Club) Float64 Float64] Float64))
+(defn rolls! [w rolled speed]
+  (let [row [4.0 1.0 1.0 5.0 rolled speed]] (nth-of (Slag.grow! w (raw row) 6 TICK) 1)))
+(sig worth (Fn [(Ref Slag.Club) Int Float64 Int] Float64))
+(defn worth [w ball flown n] (nth-of (Slag.boost w ball true flown 0.0) n))
+(def KIND 0) (def DAMAGE 1) (def PASS 2) (def REBOUND 3) (def IMPACT 4) (def HEAT 7)
+
+(defn test-a-rolling-ball-grows []
+  (in-club w
+    (do (Slag.struck! w 5 ROLL 1.0)
+        (assert (all (near? (rolls! w 4.0 9.0) 0.5) (near? (rolls! w 8.0 9.0) 1.0) (near? (rolls! w 12.5 9.0) 1.5)
+                     (near? (rolls! w 22.5 9.0) 2.5) (near? (rolls! w 28.0 9.0) 3.0) (near? (rolls! w 90.0 9.0) 3.0)) "three stages")
+        (assert (all (near? (worth w 5 0.0 DAMAGE) 2.0) (near? (worth w 5 0.0 PASS) 0.1) (near? (worth w 5 0.0 HEAT) 3.0)) "what it is worth")
+        ; 14 metres a second: from 28, however far it rolled, to 26.6.
+        (assert (near? (rolls! w 90.3 3.9) (+ 2.0 (/ 9.6 11.0))) "a slow one cools")
+        (for [i 0 20] (do (rolls! w 91.0 1.0) ()))
+        (assert (= (worth w 5 0.0 HEAT) 0.0) "until it is cold")
+        (assert (near? (rolls! w 95.0 4.0) 0.5) "and grows again when it is fast")
+        (Slag.struck! w 5 ROLL 1.0)
+        (assert (= (worth w 5 0.0 HEAT) 0.0) "a new stroke begins anew")
+        (near? (rolls! w 4.0 9.0) 0.5))))
+
+(defn test-a-ball-that-flew-far []
+  (in-club w
+    (do (Slag.struck! w 5 DRIVE 0.6)
+        (assert (all (near? (worth w 5 0.0 DAMAGE) 0.9) (near? (worth w 5 20.0 DAMAGE) 1.8) (near? (worth w 5 99.0 DAMAGE) 2.7)) "its share, and its way")
+        (assert (all (near? (worth w 5 0.0 PASS) 6.0) (near? (worth w 5 0.0 REBOUND) 0.1) (= (rolls! w 50.0 9.0) 0.0)) "it does not heat up")
+        (Slag.struck! w 5 ROLL 0.6)
+        (near? (worth w 5 0.0 IMPACT) 1.2))))
+
+(defn test-when-a-shot-ends []
+  (in-club w
+    (let [plain (fn [ball playing] (let [l (Slag.boost w ball playing 9.0 9.0)]
+                  (all (= (nth-of l 0) -1.0) (= (nth-of l 1) 1.0) (= (nth-of l 2) 1.0) (= (nth-of l 3) 1.0) (= (nth-of l 4) 0.0)
+                       (= (nth-of l 5) 0.0) (= (nth-of l 6) 0.0) (= (nth-of l 7) 0.0))))
+          none [0.0]]
+      (do (assert (plain 5 true) "a ball that nobody struck")
+          (Slag.struck! w 5 ROLL 1.0) (Slag.struck! w 6 ROLL 1.0)
+          (rolls! w 20.0 9.0)
+          (assert (and (plain 5 false) (not (plain 5 true))) "only while it is in play")
+          (assert (plain 6 true) "at rest it is over")
+          (let [last (Slag.grow! w (raw none) 0 TICK)] (assert (all (= (Numbers.length last) 2) (= (nth-of last 0) 5.0) (= (nth-of last 1) 0.0)) "and it is cold"))
+          (assert (= (Numbers.length (Slag.grow! w (raw none) 0 TICK)) 0) "told once")
+          (Slag.struck! w 5 ROLL 1.0) (Slag.struck! w 5 -1 1.0)
+          (plain 5 true)))))

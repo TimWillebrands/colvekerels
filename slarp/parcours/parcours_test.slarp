@@ -1,0 +1,245 @@
+; tools/bouw_slarp.sh runs these before every build. They play the part of the
+; shell: they say where the kolvers are and apply what the core tells.
+(include "../basis.slarp")
+(include "parcours.slarp")
+
+(use Basis)
+
+(defn near? [a b] (< (abs (- a b)) 0.000001))
+(defmacro raw [row] `(Array.unsafe-raw &%row))
+; Runs the body with r, a race over the course below.
+(defmacro in-race [r body]
+  `(let [p (Parcours.create) race (Pointer.get p 0) %r &race]
+     (let [answer (do (rules! %r 0.0) (course! %r) %body)]
+       (do (Pointer.set! p 0 race) (Parcours.destroy p) answer))))
+
+; A clock stops after 60 seconds, and nobody is faster than 2.
+(sig rules! (Fn [(Ref Parcours.Race) Float64] Unit))
+(defn rules! [r strict] (let [row [strict 60.0 2.0]] (do (Parcours.set-rules! r (raw row) 3) ())))
+; Points of 1 metre wide each way and 2 high, 10 metres apart, on x. The orders
+; are 5 to 8. The one at 10 lies on route 1, those at 20 and 25 on route 2, and
+; the last on none. The bell hangs at 30, inside the last point.
+(sig course! (Fn [(Ref Parcours.Race)] Unit))
+(defn course! [r]
+  (let [points [6.0 1.0 10.0 0.0 0.0 1.0 2.0
+                5.0 0.0 0.0 0.0 0.0 1.0 2.0
+                7.0 2.0 20.0 0.0 0.0 1.0 2.0
+                8.0 0.0 30.0 0.0 0.0 1.0 2.0
+                6.0 2.0 25.0 0.0 0.0 1.0 2.0]
+        bells [0.0 0.0 30.0 0.0 0.0 0.5 2.0]]
+    (do (Parcours.set-course! r (raw points) 35 (raw bells) 7) ())))
+
+; --- the shell ---------------------------------------------------------------
+
+; Applies these events as every peer does, and gives them back.
+(sig applied! (Fn [(Ref Parcours.Race) (Ptr Numbers.List)] (Ptr Numbers.List)))
+(defn applied! [r events]
+  (do (for [i 0 (/ (Numbers.length events) 5)]
+        (let [what (cast Int (Numbers.at events (* 5 i))) peer (cast Int (Numbers.at events (+ 1 (* 5 i))))
+              a (Numbers.at events (+ 2 (* 5 i))) b (Numbers.at events (+ 3 (* 5 i))) c (cast Int (Numbers.at events (+ 4 (* 5 i))))]
+          (cond (= what Parcours.START) (Parcours.started! r peer)
+                (= what Parcours.POINT) (Parcours.passed! r peer (cast Int a) b)
+                (= what Parcours.FINISH) (do (Parcours.finished! r peer a b c) ())
+                (= what Parcours.OFF) (Parcours.stopped! r peer)
+                ())))
+      events))
+; A second later this kolver is at x and height y.
+(sig at! (Fn [(Ref Parcours.Race) Int Float64 Float64] (Ptr Numbers.List)))
+(defn at! [r peer x y]
+  (let [row [(cast Float64 peer) x y 0.0]]
+    (do (Parcours.step! r 1.0) (applied! r (Parcours.watch! r (raw row) 4)))))
+(sig go! (Fn [(Ref Parcours.Race) Int Float64] (Ptr Numbers.List)))
+(defn go! [r peer x] (at! r peer x 0.0))
+; Out of the start and to the bell in this many seconds, over nothing between.
+(sig run! (Fn [(Ref Parcours.Race) Int Float64] Unit))
+(defn run! [r peer seconds]
+  (do (go! r peer 0.0) (go! r peer 3.0) (Parcours.step! r (- seconds 1.0)) (go! r peer 30.0) (go! r peer 3.0) ()))
+
+; Does this row hold exactly these numbers?
+(sig row? (Fn [(Ptr Numbers.List) (Ref (Array Float64))] Bool))
+(defn row? [l wanted]
+  (let [same (= (Numbers.length l) (Array.length wanted))]
+    (do (when same (for [i 0 (Array.length wanted)] (when (not (near? (Numbers.at l i) @(Array.nth wanted i))) (set! same false))))
+        same)))
+(sig quiet? (Fn [(Ptr Numbers.List)] Bool))
+(defn quiet? [l] (= (Numbers.length l) 0))
+
+; --- the course ----------------------------------------------------------------
+
+(defn test-steps-do-not-count-the-start []
+  (in-race r (all (Parcours.there? r) (= (Parcours.steps r) 3))))
+
+(defn test-one-point-is-no-course []
+  (in-race r
+    (let [one [5.0 0.0 0.0 0.0 0.0 1.0 2.0] bell [0.0 0.0 30.0 0.0 0.0 0.5 2.0]]
+      (all (Parcours.set-course! r (raw one) 7 (raw bell) 7) (not (Parcours.there? r)) (= (Parcours.steps r) 0)
+           (quiet? (go! r 1 0.0)) (quiet? (go! r 1 5.0)) (quiet? (go! r 1 30.0))))))
+
+(defn test-a-wrong-row-is-refused []
+  (in-race r
+    (let [row [1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0]]
+      (all (not (Parcours.set-rules! r (raw row) 4)) (not (Parcours.set-course! r (raw row) 8 (raw row) 0))
+           (not (Parcours.set-course! r (raw row) 0 (raw row) 8)) (not (Parcours.set-times! r (raw row) 4))
+           (let [at-the-bell [1.0 30.0 0.0 0.0 0.0]] (quiet? (Parcours.watch! r (raw at-the-bell) 5))) (= (Parcours.steps r) 3)))))
+
+; --- the clock -----------------------------------------------------------------
+
+(defn test-the-clock-runs-from-leaving-the-start []
+  (in-race r
+    (all (quiet? (go! r 1 0.0)) (quiet? (go! r 1 1.0)) (quiet? (Parcours.running r 1))
+         (row? (go! r 1 1.1) &[1.0 1.0 0.0 0.0 0.0]) (quiet? (go! r 1 5.0))
+         (row? (Parcours.running r 1) &[0.0 1.0]) (= (Parcours.running-count r) 1) (quiet? (Parcours.running r 2)))))
+
+(defn test-nobody-starts-without-the-start []
+  (in-race r (all (quiet? (go! r 1 5.0)) (quiet? (go! r 1 10.0)) (quiet? (go! r 1 20.0)))))
+
+(defn test-the-start-puts-the-clock-back []
+  (in-race r
+    (do (go! r 1 0.0) (go! r 1 5.0)
+        (all (row? (go! r 1 0.0) &[4.0 1.0 0.0 0.0 0.0]) (quiet? (go! r 1 0.0)) (= (Parcours.running-count r) 0)
+             (row? (go! r 1 5.0) &[1.0 1.0 0.0 0.0 0.0]) (row? (Parcours.running r 1) &[0.0 0.0])))))
+
+(defn test-the-height-of-a-point []
+  (in-race r
+    (do (go! r 1 0.0) (go! r 1 5.0)
+        (all (quiet? (at! r 1 10.0 2.1)) (quiet? (at! r 1 10.0 -0.7)) (row? (at! r 1 10.0 -0.6) &[2.0 1.0 1.0 3.0 0.0])
+             (row? (at! r 1 20.0 2.0) &[2.0 1.0 2.0 4.0 0.0])))))
+
+(defn test-a-point-counts-once-and-never-back []
+  (in-race r
+    (do (go! r 1 0.0) (go! r 1 5.0)
+        (all (row? (go! r 1 25.0) &[2.0 1.0 1.0 1.0 0.0]) (quiet? (go! r 1 25.0)) (quiet? (go! r 1 10.0))
+             (row? (go! r 1 20.0) &[2.0 1.0 2.0 4.0 0.0]) (quiet? (go! r 1 10.0))
+             (row? (Parcours.running r 1) &[2.0 5.0])))))
+
+(defn test-a-clever-kerel-may-skip []
+  (in-race r (do (go! r 1 0.0) (go! r 1 5.0) (row? (go! r 1 20.0) &[2.0 1.0 2.0 1.0 0.0]))))
+
+(defn test-strict-takes-every-step-in-turn []
+  (in-race r
+    (do (rules! r 1.0) (go! r 1 0.0) (go! r 1 5.0)
+        (all (quiet? (go! r 1 20.0)) (row? (go! r 1 10.0) &[2.0 1.0 1.0 2.0 0.0]) (row? (go! r 1 20.0) &[2.0 1.0 2.0 3.0 0.0])))))
+
+(defn test-the-clock-gives-up []
+  (in-race r
+    (do (go! r 1 0.0) (go! r 1 5.0) (Parcours.step! r 59.0)
+        (all (quiet? (go! r 1 5.0)) (row? (go! r 1 20.0) &[4.0 1.0 0.0 0.0 0.0]) (quiet? (go! r 1 20.0))))))
+
+(defn test-the-hosts-clock-is-the-clock []
+  (in-race r
+    (do (Parcours.step! r 5.0) (Parcours.started! r 1) (Parcours.step! r 2.0) (Parcours.passed! r 1 2 1.5) (Parcours.passed! r 2 1 1.0)
+        (all (row? (Parcours.running r 1) &[2.0 1.5]) (= (Parcours.running-count r) 1) (near? (Parcours.now r) 7.0)
+             (do (Parcours.started! r 1) (= (Parcours.running-count r) 1)) (row? (Parcours.running r 1) &[0.0 0.0])))))
+
+; --- the bell ------------------------------------------------------------------
+
+(defn test-the-bell-rings-once-a-touch []
+  (in-race r
+    (all (row? (go! r 1 30.0) &[0.0 1.0 0.0 0.0 0.0]) (quiet? (go! r 1 30.5)) (quiet? (go! r 1 30.6))
+         (row? (go! r 1 30.0) &[0.0 1.0 0.0 0.0 0.0]))))
+
+(defn test-the-finish []
+  (in-race r
+    (do (go! r 1 0.0) (go! r 1 5.0) (go! r 1 5.0)
+        (all (row? (go! r 1 30.0) &[0.0 1.0 0.0 0.0 0.0  2.0 1.0 3.0 2.0 0.0  3.0 1.0 2.0 2.0 0.0])
+             (= (Parcours.running-count r) 0) (near? (Parcours.best-of r 1) 2.0) (quiet? (go! r 1 30.0))))))
+
+; --- the route -----------------------------------------------------------------
+
+; Which route does a run over these two places tell?
+(sig route-over (Fn [Float64 Float64] Float64))
+(defn route-over [a b]
+  (in-race r
+    (do (go! r 2 0.0) (go! r 2 5.0) (go! r 2 10.0)     ; somebody else, on route 1
+        (go! r 1 0.0) (go! r 1 5.0) (go! r 1 a) (go! r 1 b)
+        (let [events (go! r 1 30.0)] (Numbers.at events 14)))))
+(defn test-the-main-route []
+  (all (near? (route-over 25.0 20.0) 2.0) (near? (route-over 5.0 10.0) 1.0) (near? (route-over 5.0 5.0) 0.0)
+       (near? (route-over 10.0 20.0) 1.0)))            ; as many on both: the first
+
+(defn test-most-points-make-the-route []
+  (in-race r
+    (let [points [1.0 0.0 0.0 0.0 0.0 1.0 2.0  2.0 1.0 10.0 0.0 0.0 1.0 2.0  3.0 2.0 20.0 0.0 0.0 1.0 2.0
+                  4.0 2.0 30.0 0.0 0.0 1.0 2.0  5.0 0.0 40.0 0.0 0.0 1.0 2.0]]
+      (do (Parcours.set-course! r (raw points) 35 (raw points) 0)
+          (go! r 1 0.0) (go! r 1 5.0) (go! r 1 10.0) (go! r 1 20.0) (go! r 1 30.0)
+          (let [first-run (Numbers.at (go! r 1 40.0) 9)]
+            ; and a new run begins without the points of the last
+            (do (go! r 1 0.0) (go! r 1 5.0)
+                (all (near? first-run 2.0) (near? (Numbers.at (go! r 1 40.0) 9) 0.0))))))))
+
+(defn test-points-without-a-route-do-not-count-for-it []
+  (in-race r
+    (let [points [1.0 0.0 0.0 0.0 0.0 1.0 2.0  2.0 0.0 10.0 0.0 0.0 1.0 2.0  3.0 1.0 20.0 0.0 0.0 1.0 2.0
+                  4.0 0.0 30.0 0.0 0.0 1.0 2.0]]
+      (do (Parcours.set-course! r (raw points) 28 (raw points) 0)
+          (go! r 1 0.0) (go! r 1 5.0) (go! r 1 10.0) (go! r 1 20.0) (near? (Numbers.at (go! r 1 30.0) 9) 1.0)))))
+
+(defn test-each-has-a-route-of-their-own []
+  (in-race r
+    (do (go! r 2 0.0) (go! r 2 5.0) (go! r 2 10.0) (go! r 1 0.0) (go! r 1 5.0) (go! r 1 10.0)
+        (near? (Numbers.at (go! r 2 30.0) 14) 1.0))))
+
+; --- the best times --------------------------------------------------------------
+
+(defn test-only-a-faster-run-is-a-best []
+  (in-race r
+    (do (run! r 1 5.0) (run! r 1 8.0)
+        (let [slower (near? (Parcours.best-of r 1) 5.0)]
+          (do (run! r 1 4.0)
+              (all slower (near? (Parcours.best-of r 1) 4.0) (not (Parcours.finished! r 1 6.0 4.0 2))
+                   (Parcours.finished! r 1 4.0 4.0 2) (row? (Parcours.standings r) &[1.0 4.0 2.0])))))))
+
+(defn test-the-finish-tells-the-best-so-far []
+  (in-race r
+    (do (run! r 1 5.0) (go! r 1 0.0) (go! r 1 5.0) (Parcours.step! r 6.0)
+        (let [events (go! r 1 30.0)] (all (near? (Numbers.at events 12) 7.0) (near? (Numbers.at events 13) 5.0))))))
+
+(defn test-the-fastest-stands-first []
+  (in-race r
+    (do (run! r 1 9.0) (run! r 2 5.0) (run! r 3 7.0)
+        (row? (Parcours.standings r) &[2.0 5.0 0.0 3.0 7.0 0.0 1.0 9.0 0.0]))))
+
+; Whoever was so fast first stands above, also for somebody who came later and
+; got the standings.
+(defn test-as-fast-is-below []
+  (in-race r
+    (do (run! r 4 9.0) (run! r 1 5.0) (run! r 4 5.0)
+        (let [mine (row? (Parcours.standings r) &[1.0 5.0 0.0 4.0 5.0 0.0])]
+          (do (run! r 1 5.0) (all mine (row? (Parcours.standings r) &[1.0 5.0 0.0 4.0 5.0 0.0])))))))
+
+(defn test-a-kept-time []
+  (in-race r
+    (all (not (Parcours.claim! r 1 1.9 1)) (Parcours.claim! r 1 2.0 1) (not (Parcours.claim! r 1 2.0 2)) (not (Parcours.claim! r 1 3.0 2))
+         (Parcours.claim! r 2 6.0 2) (Parcours.claim! r 2 5.0 1) (not (Parcours.claim! r 3 (/ 0.0 0.0) 1))
+         (row? (Parcours.standings r) &[1.0 2.0 1.0 2.0 5.0 1.0]))))
+
+(defn test-the-told-times-replace-all []
+  (in-race r
+    (let [told [2.0 6.0 1.0 3.0 4.0 2.0]]
+      (do (run! r 1 5.0)
+          (all (Parcours.set-times! r (raw told) 6) (row? (Parcours.standings r) &[3.0 4.0 2.0 2.0 6.0 1.0])
+               (= (Parcours.best-of r 1) 0.0))))))
+
+; --- leaving and stopping ----------------------------------------------------------
+
+(defn test-who-leaves-takes-their-time-along []
+  (in-race r
+    (do (run! r 1 5.0) (go! r 1 0.0) (go! r 1 5.0) (go! r 2 0.0) (go! r 3 30.0)
+        (all (Parcours.left! r 1) (not (Parcours.left! r 1)) (= (Parcours.best-of r 1) 0.0) (= (Parcours.running-count r) 0)
+             (quiet? (go! r 1 10.0)) (not (Parcours.left! r 2)) (quiet? (go! r 2 5.0))
+             (not (Parcours.left! r 3)) (row? (go! r 3 30.0) &[0.0 3.0 0.0 0.0 0.0])))))
+
+(defn test-a-reset-stops-the-clocks []
+  (in-race r
+    (do (run! r 3 5.0) (go! r 1 0.0) (go! r 1 5.0) (go! r 1 10.0) (go! r 2 0.0) (go! r 2 5.0)
+        (all (row? (applied! r (Parcours.stop-all! r)) &[4.0 1.0 0.0 0.0 0.0 4.0 2.0 0.0 0.0 0.0]) (= (Parcours.running-count r) 0)
+             (quiet? (go! r 1 20.0)) (quiet? (Parcours.stop-all! r)) (near? (Parcours.best-of r 3) 5.0)
+             ; the points passed before do not count for the next run
+             (do (go! r 1 0.0) (go! r 1 5.0) (near? (Numbers.at (go! r 1 30.0) 14) 0.0))))))
+
+(defn test-another-level []
+  (in-race r
+    (do (run! r 3 5.0) (go! r 1 0.0) (go! r 1 5.0) (go! r 1 10.0) (go! r 2 0.0) (Parcours.open! r)
+        (all (= (Parcours.running-count r) 0) (quiet? (go! r 1 20.0)) (quiet? (go! r 2 5.0)) (near? (Parcours.best-of r 3) 5.0)
+             (do (go! r 1 0.0) (go! r 1 5.0) (near? (Numbers.at (go! r 1 30.0) 14) 0.0))))))

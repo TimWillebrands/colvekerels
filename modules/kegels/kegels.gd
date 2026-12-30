@@ -70,11 +70,7 @@ func _host_on_reset(_sender: int, _data: Variant) -> void:
 
 func _stand_up() -> void:
 	_sync.despawn_all()
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return
-	var fields: Array = arena.markers(FIELD_GROUP)
-	for field: Node in fields:
+	for field in ctx.markers(FIELD_GROUP):
 		if not field.has_method("positions"):
 			continue
 		var spots: Array = field.positions()

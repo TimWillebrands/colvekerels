@@ -6,9 +6,9 @@ extends Marker3D
 ## highest `order` is the finish. In between, points with the same `order` are
 ## the same step on different routes: whichever a kolver passes counts.
 ##
-## Its origin is on the floor. Modules find it with arena.markers("kiempunt"),
-## read `order` and `route` and ask covers(point). In the editor it shows as a
-## pale drum with its order and route above it.
+## Its origin is on the floor. Modules find it with arena.markers("kiempunt") and
+## read its numbers. The core judges who passes (slarp/parcours/). In the editor
+## it shows as a pale drum with its order and route above it.
 
 const Opschrift = preload("res://sfeer/papier/opschrift.gd")
 
@@ -44,12 +44,6 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	_refresh()
-
-
-## Does somebody whose feet are at `point`, in the world, pass here?
-func covers(point: Vector3) -> bool:
-	var offset := point - global_position
-	return Vector2(offset.x, offset.z).length() <= radius and offset.y >= -0.6 and offset.y <= height
 
 
 func _refresh() -> void:

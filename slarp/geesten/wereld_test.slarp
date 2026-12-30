@@ -1,7 +1,7 @@
 ; tools/bouw_slarp.sh runs these before every build. The tests in tests/ cover
 ; the spirits in the game.
 (include "../basis.slarp")
-(include "wereld.slarp")
+(include "oefenveld.slarp")
 
 (use Basis Geest)
 
@@ -14,12 +14,7 @@
     (Wereld.add-road! w 0 4.0 40.0 false (Array.unsafe-raw &row) 9)))
 (sig set-up (Fn [(Ref Wereld.World)] Bool))
 (defn set-up [w]
-  (let [rules [0.3 4.0 1.0 0.45 0.012 0.004 0.3 0.16  3.5 0.6 0.3 6.0 3.0 0.3
-               4.0 0.5 2.5 6.0 0.5 8.0 14.0 24.0  3.5 4.0 0.12 4.0 0.22 0.4 1.0 9.8]
-        kind [2.0 60.0 0.0 1.0 140.0 40.0 4.0  0.0 0.0 0.35 0.0 0.0]]
-    (all (Wereld.set-rules! w (Array.unsafe-raw &rules) (Array.length &rules))
-         (Wereld.set-kind! w 0 (Array.unsafe-raw &kind) (Array.length &kind))
-         (lay-road w))))
+  (all (Oefenveld.fill! w 1) (lay-road w)))
 (sig put (Fn [(Ref Wereld.World) Int Float64] Bool))
 (defn put [w id d]
   (let [row [(cast Float64 id) 0.0 0.0 d 0.5 100.0 100.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.5 0.9 0.0 1.8]]
@@ -34,6 +29,18 @@
   (in-world w
     (let [row [1.0 2.0]]
       (all (not (Wereld.set-rules! w (Array.unsafe-raw &row) 2)) (not (put w 1 0.0)) (set-up w) (put w 1 0.0) (not (put w 1 3.0))))))
+
+; Half of a road of 4 metres is for its feet, and there is room for a hundred.
+(defn test-how-a-spirit-arrives []
+  (in-world w
+    (let [none (Numbers.length (Wereld.arrival w 0 0 0.0 1.0))]
+      (do (set-up w)
+          (put w 1 0.0)
+          (let [row (Wereld.arrival w 0 0 99.0 2.0) far (Numbers.at row 0) aside (Numbers.at row 1) health (Numbers.at row 2)]
+            (let [weak (Numbers.at (Wereld.arrival w 0 0 -3.0 0.0) 2) strange (Numbers.length (Wereld.arrival w 1 0 0.0 1.0))]
+              (do (for [i 2 101] (put w i 0.0))
+                  (all (= none 0) (near? far 39.5) (near? aside 1.0) (near? health 60.0) (near? weak 1.0) (= strange 0)
+                       (= (Numbers.length (Wereld.arrival w 0 0 0.0 1.0)) 0)))))))))
 
 (defn test-it-walks-its-road []
   (in-world w

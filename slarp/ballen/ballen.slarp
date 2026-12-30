@@ -165,12 +165,9 @@
   (defn blast! [w x y z radius speed]
     (let [from (vec x y z)]
       (for [i 0 (Balls.length (balls-of w))]
-        (let [b (Balls.at (balls-of w) i) away (minus (Ball.at &b) &from) far (magnitude &away)]
-          (when (and (<= far radius) (>= (its &b mover) 0))
-            (let [way (if (> far 0.01) (times &away (/ 1.0 far)) (vec 0.0 1.0 0.0))
-                  now (Natuur.velocity-of w (its &b mover))
-                  thrown (times &way (* (* speed (rule w blast_gain)) (- 1.0 (/ far radius))))]
-              (Natuur.send! w (its &b mover) &(plus &now &thrown))))))))
+        (let [b (Balls.at (balls-of w) i) thrown (Natuur.blown (Ball.at &b) &from radius (* speed (rule w blast_gain)) 0.0)]
+          (when (and (> (magnitude &thrown) 0.0) (>= (its &b mover) 0))
+            (let [now (Natuur.velocity-of w (its &b mover))] (Natuur.send! w (its &b mover) &(plus &now &thrown))))))))
 
   ; --- a tick ----------------------------------------------------------------
 
@@ -253,11 +250,21 @@
   (defn rolled-by [w id] (ask-ball b w id 0.0 (if (its &b playing) (its &b rolled) 0.0)))
   (sig speed-of (Fn [(Ref (Natuur.World Field)) Int] Float64))
   (defn speed-of [w id] (ask-ball b w id 0.0 (if (its &b playing) (its &b speed) 0.0)))
+  ; Every ball in play, three numbers each: id, metres rolled and speed.
+  (sig in-play (Fn [(Ref (Natuur.World Field))] (Ptr Numbers.List)))
+  (defn in-play [w]
+    (let [l (numbers-of w)]
+      (do (Numbers.clear! l)
+          (for [i 0 (Balls.length (balls-of w))]
+            (let [b (Balls.at (balls-of w) i)]
+              (when (its &b playing)
+                (do (Numbers.push! l (cast Float64 (its &b id))) (Numbers.push! l (its &b rolled)) (Numbers.push! l (its &b speed))))))
+          l)))
   ; Of a ball with a mover; nothing for any other.
   (sig velocity-of (Fn [(Ref (Natuur.World Field)) Int] (Ptr Float64)))
   (defn velocity-of [w id]
     (ask-ball b w id (Pointer.at Float64 0)
       (if (< (its &b mover) 0) (Pointer.at Float64 0)
         (let [v (Natuur.velocity-of w (its &b mover)) l (numbers-of w)]
-          (do (Numbers.clear! l) (Numbers.push! l @(Vec.x &v)) (Numbers.push! l @(Vec.y &v)) (Numbers.push! l @(Vec.z &v))
+          (do (Numbers.clear! l) (say-vec! l &v)
               (Numbers.data l)))))))

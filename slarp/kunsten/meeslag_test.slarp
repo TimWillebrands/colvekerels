@@ -1,0 +1,26 @@
+(include "meeslag.slarp")
+(use Basis Natuur)
+
+(sig near? (Fn [Float64 Float64] Bool))
+(defn near? [a b] (< (abs (- a b)) 0.0001))
+(deftype Sent [peer Int velocity Vec])
+; Who goes when somebody at 1,0,0 looks along -Z and strikes, and how; peer 0: nobody.
+; Friend 2 crouches 2 metres ahead, 3 nearer but behind, 4 ahead and out of reach.
+(sig send (Fn [Float64 Float64 Float64 Float64 Float64] Sent))
+(defn send [reach loft pitch power bonus]
+  (let [p (Natuur.make 0) world (Pointer.get p 0) swing [reach 9.0 19.0 loft 0.5  1.0 0.0 0.0  0.0 pitch power bonus]
+        friends [4.0 1.0 0.0 -2.5  2.0 1.0 0.0 -2.0  3.0 1.0 0.0 1.0]
+        out (Meeslag.send &world (Array.unsafe-raw &swing) 12 (Array.unsafe-raw &friends) 12)
+        sent (if (= (Numbers.length out) 0) (Sent.init 0 (origin))
+               (Sent.init (cast Int (Numbers.at out 0)) (vec (Numbers.at out 1) (Numbers.at out 2) (Numbers.at out 3))))]
+    (do (Natuur.free p) sent)))
+(defmacro of [sent axis] `@(%(Symbol.concat 'Vec. axis) (Sent.velocity &%sent)))
+
+(defn test-the-nearest-in-front []
+  (let [near (send 2.2 30.0 0.0 0.0 0.0) far (send 2.6 30.0 0.0 0.0 0.0) none (send 1.5 30.0 0.0 0.0 0.0)]
+    (all (= @(Sent.peer &near) 2) (= @(Sent.peer &far) 2) (= @(Sent.peer &none) 0))))
+
+(defn test-how-hard-and-steep []
+  (let [weak (send 2.2 30.0 0.0 0.0 0.0) full (send 2.2 30.0 0.0 7.0 0.5) up (send 2.2 60.0 1.5 1.0 0.0) down (send 2.2 14.0 -1.5 1.0 0.0)]
+    (all (near? (of weak x) 0.0) (near? (of weak y) 4.5) (near? (of weak z) (* -9.0 (cos (radians 30.0))))
+         (near? (of full y) (* 28.5 0.5)) (near? (of up y) (* 19.0 (sin (radians 80.0)))) (near? (of down y) (* 19.0 (sin (radians 5.0)))))))

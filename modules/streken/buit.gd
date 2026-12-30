@@ -28,100 +28,15 @@ extends "res://modules/streken/streek.gd"
 @export var patience := 4.0
 
 
-func fresh() -> Dictionary:
-	return {"doing": &"", "left": look_seconds, "ball": -1, "stof": "", "kind": ""}
+func rule() -> String:
+	return "Buit"
 
 
-func host_step(spirit: int, mine: Dictionary, mobs: Object, delta: float) -> void:
-	var balls := streken.ctx.service(&"balls")
-	var home: Variant = mobs.road_position_of(spirit)
-	if home == null or balls == null or not balls.has_method("ball_kind"):
-		return
-	mine["left"] = float(mine["left"]) - delta
-	var over := float(mine["left"]) <= 0.0
-	match mine["doing"]:
-		&"":
-			if over:
-				mine["left"] = look_seconds
-				var ball := _find(balls, home, mobs)
-				if ball >= 0:
-					mine["ball"] = ball
-					mine["doing"] = &"heen"
-					mine["left"] = patience
-		&"heen":
-			mobs.pace(spirit, 0.0, 0.2)
-			var found: Variant = balls.ball_position(mine["ball"])
-			if found == null or over or not _still(balls, mine["ball"]):
-				mine["doing"] = &"terug"
-				return
-			var at: Vector3 = (home as Vector3) + mobs.stray_of(spirit)
-			if Vector2(at.x - found.x, at.z - found.z).length() > grab_reach:
-				step_to(spirit, mobs, found, run_speed, delta)
-				return
-			mine["stof"] = str(balls.ball_kind(mine["ball"]))
-			mine["kind"] = mobs.kind_of(spirit)
-			balls.remove_ball(mine["ball"])
-			mobs.carry(spirit, mine["stof"])
-			mobs.act(spirit, &"grijp")
-			mine["doing"] = &"grijp"
-			mine["left"] = grab_seconds
-			tell(&"stole", spirit, {"stof": mine["stof"]})
-		&"grijp":
-			mobs.pace(spirit, 0.0, 0.2)
-			if over:
-				mobs.act(spirit, &"draag")
-				mine["doing"] = &"terug"
-		&"terug":
-			mobs.pace(spirit, 0.0, 0.2)
-			if step_home(spirit, mobs, run_speed, delta):
-				mine["ball"] = -1
-				mine["left"] = look_seconds
-				mine["doing"] = &"" if mine["stof"] == "" else &"weg"
-		&"weg":
-			mobs.pace(spirit, loot_pace, 0.2)
-
-
-func _find(balls: Object, at: Vector3, mobs: Object) -> int:
-	var best := -1
-	var best_far := reach
-	for ball: int in balls.ball_ids():
-		var pos: Vector3 = balls.ball_position(ball)
-		var far := Vector2(pos.x - at.x, pos.z - at.z).length()
-		if far >= best_far or absf(pos.y - at.y) > rise or _claimed(ball):
-			continue
-		if not mobs.STOFFEN.has(str(balls.ball_kind(ball))) or str(balls.ball_kind(ball)) == "" or not _still(balls, ball):
-			continue
-		if not streken.clear_between(at + Vector3.UP * 0.5, pos + Vector3.UP * 0.3):
-			continue
-		best = ball
-		best_far = far
-	return best
-
-
-func _claimed(ball: int) -> bool:
-	for mine: Dictionary in mind.values():
-		if mine["ball"] == ball:
-			return true
-	return false
-
-
-func _still(balls: Object, ball: int) -> bool:
-	var velocity: Variant = balls.ball_velocity(ball)
-	return velocity is Vector3 and (velocity as Vector3).length() <= still_speed
-
-
-func host_gone(spirit: int, at: Vector3, beaten: bool) -> void:
-	var mine: Dictionary = mind.get(spirit, {})
-	var stof := str(mine.get("stof", ""))
-	mind.erase(spirit)
-	if stof == "":
-		return
-	var data := {"id": spirit, "kind": mine["kind"], "pos": at, "stof": stof}
-	if beaten:
-		var balls := streken.ctx.service(&"balls")
-		if balls != null:
-			balls.spawn_ball(at + Vector3.UP * 0.2, Vector3.ZERO, stof)
-	streken.tell(self, &"dropped" if beaten else &"lost", data)
+func told(what: StringName, place: Vector3, a: float, _b: float) -> Dictionary:
+	var data := {"stof": streken.mobs().STOFFEN[int(a)]}
+	if what != &"stole":
+		data["pos"] = place
+	return data
 
 
 func hear(what: StringName, data: Dictionary) -> void:

@@ -1,0 +1,245 @@
+; The tricks of the spirits. The heads of the scripts in modules/streken/ explain
+; the rules of the game, streek.slarp has what all tricks share, and each trick
+; has a file here.
+;
+; Only the host lets time go by. Each tick it tells the numbers of the tricks,
+; the spirits that have one (`see-spirits!`) and the kolvers (`see-kolvers!`),
+; begins the tick (`tick!`) and calls `next!` until that gives nothing. `next!`
+; gives events, in order, ten numbers each: see `tell!` in streek.slarp. The last
+; of them can be a question. The host answers it before it calls `next!` again,
+; and the trick goes on where it was. No answer means no.
+;
+; A new trick is a file like the others, with its name in `tricks` and its
+; include here, and a child of the module with its numbers. The file has:
+;   Numbers   the exports of its script, with the same names
+;   fresh!    what a new spirit begins with
+;   step!     one tick of a spirit
+;   heard!    the answer to the question it asked
+;   hit!      a ball hurt it
+;   gone!     it was beaten, or reached the end of its road
+(include "streek.slarp")
+(include "sprong.slarp")
+(include "buit.slarp")
+(include "sluier.slarp")
+(include "staar.slarp")
+(include "stamp.slarp")
+(include "schipper.slarp")
+
+(defmodule Streken
+  (use Basis Streek)
+  (private craft-cases rule-cases by-craft by-rule scene craft change done? run! see!)
+
+  (defndynamic tricks [] '(Sprong Buit Sluier Staar Stamp Schipper))
+
+  ; A rule is a place in `tricks`, from 1. A trick is a rule with the numbers of a
+  ; child of the module.
+  (defndynamic variants [names]
+    (if (empty? names) '() (cons `(%(car names) [%(Symbol.concat (car names) '.Numbers)]) (variants (cdr names)))))
+  (defmacro make-craft [] `(deftype Craft %@(variants (tricks))))
+  (make-craft)
+  (defmacro make-names [] `(defn rule-text [] %(str (tricks))))
+  (make-names)
+  ; Calls function f of the file of this trick with these arguments and its numbers.
+  (defndynamic craft-cases [names f args]
+    (if (empty? names) '()
+      (append `((%(Symbol.concat 'Craft. (car names)) numbers) (%(Symbol.concat (car names) '. f) %@args numbers))
+              (craft-cases (cdr names) f args))))
+  (defmacro by-craft [c f :rest args] `(match-ref %c %@(craft-cases (tricks) f args)))
+  ; Function f of the Numbers of rule i, or `other` when there is no such rule.
+  (defndynamic rule-cases [names i n f]
+    (if (empty? names) '()
+      (append `((= %i %n) (%(Symbol.concat (car names) '.Numbers. f))) (rule-cases (cdr names) i (+ n 1) f))))
+  (defmacro by-rule [i f other] `(cond %@(rule-cases (tricks) i 1 f) %other))
+  (defndynamic read-cases [names i n row]
+    (if (= (length names) 1)
+      `((%(Symbol.concat 'Craft. (car names)) (%(Symbol.concat (car names) '.Numbers.read) %row)))
+      (append `((= %i %n) (%(Symbol.concat 'Craft. (car names)) (%(Symbol.concat (car names) '.Numbers.read) %row)))
+              (read-cases (cdr names) i (+ n 1) row))))
+  (defmacro craft-from [i row] `(cond %@(read-cases (tricks) i 1 row)))
+
+  (list-of Crafts Craft)
+  ; Where the tick is: the trick whose turn it is, and the mind it is at. The tick
+  ; is over past the last trick.
+  (deftype Haunt [scene Scene crafts (Ptr Crafts.List) turn Int at Int])
+  (defmacro scene [h] `(Haunt.scene %h))
+  (defmacro craft [h i] `(Crafts.at @(Haunt.crafts %h) %i))
+  (sig done? (Fn [(Ref Haunt)] Bool))
+  (defn done? [h] (>= @(Haunt.turn h) (Crafts.length @(Haunt.crafts h))))
+  ; Runs the body with m, a copy of mind i, and stores m again.
+  (defmacro change [m s i :rest body]
+    `(let [%m (Minds.at (of %s minds) %i)] (do %@body (Minds.put! (of %s minds) %i %m))))
+
+  (sig create (Fn [] (Ptr Haunt)))
+  (defn create [] (let [p (buffer Haunt 1)] (do (Pointer.set! p 0 (Haunt.init (empty-scene) (Crafts.make 8) 0 0)) p)))
+  (sig destroy (Fn [(Ptr Haunt)] Unit))
+  (defn destroy [p]
+    (let [haunt (Pointer.get p 0)] (do (free-scene (scene &haunt)) (Crafts.free @(Haunt.crafts &haunt)) (release p))))
+
+  ; --- what the host tells ---------------------------------------------------
+
+  (sig rule-names (Fn [(Ref Haunt)] (Ptr Byte)))
+  (defn rule-names [h] (Rules.names))
+  (sig set-rules! (Fn [(Ref Haunt) (Ptr Float64) Int] Bool))
+  (defn set-rules! [h row count]
+    (if (= count (Rules.field-count)) (do (of! (scene h) rules (Rules.read row)) true) false))
+  (sig act-names (Fn [(Ref Haunt)] (Ptr Byte)))
+  (defn act-names [h] (Act.names))
+  (sig word-names (Fn [(Ref Haunt)] (Ptr Byte)))
+  (defn word-names [h] (Word.names))
+
+  (sig trick-names (Fn [(Ref Haunt)] (Ptr Byte)))
+  (defn trick-names [h] (rule-text))
+  (sig number-names (Fn [(Ref Haunt) Int] (Ptr Byte)))
+  (defn number-names [h rule] (by-rule rule names "()"))
+  ; Replaces the numbers of trick i, or adds it when i is the number of tricks.
+  ; Tricks have their turn in this order.
+  (sig set-trick! (Fn [(Ref Haunt) Int Int (Ptr Float64) Int] Bool))
+  (defn set-trick! [h i rule row count]
+    (let [l @(Haunt.crafts h) n (Crafts.length l)]
+      (cond (any (/= count (by-rule rule field-count -1)) (< i 0) (> i n)) false
+            (= i n) (do (Crafts.push! l (craft-from rule row)) true)
+            (do (Crafts.put! l i (craft-from rule row)) true))))
+  ; The phases of trick i. begins: the share of his health at which each but the
+  ; first begins. crews: how many come then; the last number counts on, and none
+  ; is 0. paces, pauses: factors in each phase; the last counts on, and none is 1.
+  (sig set-phases! (Fn [(Ref Haunt) Int (Ptr Float64) Int (Ptr Float64) Int (Ptr Float64) Int (Ptr Float64) Int] Unit))
+  (defn set-phases! [h i begins n crews crew-count paces pace-count pauses pause-count]
+    (let [l (of (scene h) phases) k 0
+          held (fn [row count at none] (if (= count 0) none (Pointer.get row (Int.min at (- count 1)))))]
+      (do (while (< k (Phases.length l))
+            (let [p (Phases.at l k)] (if (= @(Phase.trick &p) i) (Phases.cut! l k) (set! k (+ k 1)))))
+          (for [p 0 (+ n 1)]
+            (Phases.push! l
+              (Phase.init i (if (= p 0) 1.0 (Pointer.get begins (- p 1))) (if (= p 0) 0 (cast Int (held crews crew-count (- p 1) 0.0)))
+                          (held paces pace-count p 1.0) (held pauses pause-count p 1.0)))))))
+  ; Replaces kind i of the spirits, or adds it when i is the number of kinds.
+  ; trick: the number of its trick, or -1. hp: the health of one at scale 1.
+  (sig set-kind! (Fn [(Ref Haunt) Int Int Float64] Bool))
+  (defn set-kind! [h i trick hp]
+    (let [l (of (scene h) kinds) n (Kinds.length l) kind (Kind.init trick hp)]
+      (cond (or (< i 0) (> i n)) false
+            (= i n) (do (Kinds.push! l kind) true)
+            (do (Kinds.put! l i kind) true))))
+
+  ; Every living spirit whose kind has a trick: for each the numbers of `Seen`, in
+  ; that order. One that is not in it is forgotten.
+  (sig see-spirits! (Fn [(Ref Haunt) (Ptr Float64) Int] Bool))
+  (defn see-spirits! [h rows count]
+    (let [s (scene h) l (of s minds) width (Seen.field-count) k 0]
+      (if (/= (mod count width) 0)
+        false
+        (do (for [i 0 (Minds.length l)] (change m s i (its! &m here false)))
+            (for [n 0 (/ count width)] (let [row (Seen.read (Pointer.add rows (* n width)))] (see! h &row)))
+            (while (< k (Minds.length l)) (let [m (Minds.at l k)] (if (its &m here) (set! k (+ k 1)) (Minds.cut! l k))))
+            true))))
+  (sig see! (Fn [(Ref Haunt) (Ref Seen)] Unit))
+  (defn see! [h row]
+    (let [s (scene h) l (of s minds) id (cast Int @(Seen.id row)) kind (cast Int @(Seen.kind row)) i (Minds.find l id)
+          trick (if (or (< kind 0) (>= kind (Kinds.length (of s kinds)))) -1 (let [k (Kinds.at (of s kinds) kind)] @(Kind.trick &k)))]
+      (do (when (all (< i 0) (>= trick 0) (< trick (Crafts.length @(Haunt.crafts h))))
+            (let [m (Mind.init id trick kind (origin) (origin) (origin) 0.0 0.0 0 0.0 true
+                               WALKS 0.0 -1 (origin) (origin) false 0  0 0.0 0.0 0)
+                  c (craft h trick)]
+              (do (by-craft &c fresh! &m) (set! i (Minds.length l)) (Minds.push! l m))))
+          (when (>= i 0)
+            (change m s i
+              (its! &m here true) (its! &m hp @(Seen.hp row)) (its! &m max-hp @(Seen.max_hp row))
+              (its! &m pos (vec @(Seen.x row) @(Seen.y row) @(Seen.z row)))
+              (its! &m home (vec @(Seen.home_x row) @(Seen.home_y row) @(Seen.home_z row)))
+              (its! &m stray (vec @(Seen.stray_x row) @(Seen.stray_y row) @(Seen.stray_z row)))
+              (its! &m lane (cast Int @(Seen.lane row))) (its! &m way @(Seen.way row)))))))
+  ; Peer, x, y and z of the feet of every kolver.
+  (sig see-kolvers! (Fn [(Ref Haunt) (Ptr Float64) Int] Bool))
+  (defn see-kolvers! [h rows count]
+    (let [l (of (scene h) kolvers)]
+      (if (/= (mod count 4) 0)
+        false
+        (do (Kolvers.clear! l)
+            (for [n 0 (/ count 4)]
+              (let [row (Pointer.add rows (* 4 n))]
+                (Kolvers.push! l (Kolver.init (cast Int (Pointer.get row 0)) (vec (Pointer.get row 1) (Pointer.get row 2) (Pointer.get row 3)) 0.0))))
+            true))))
+
+  ; --- host: one tick --------------------------------------------------------
+
+  (sig tick! (Fn [(Ref Haunt) Float64] Unit))
+  (defn tick! [h dt]
+    (let [s (scene h)]
+      (do (of! s dt dt) (of! s clock (+ (of s clock) dt)) (of! s asking false)
+          (Haunt.set-turn! h 0) (Haunt.set-at! h 0))))
+  ; What the host has to do now, until its answer is needed. Nothing: the tick is
+  ; over.
+  (sig next! (Fn [(Ref Haunt)] (Ptr Numbers.List)))
+  (defn next! [h]
+    (let [s (scene h)]
+      (do (Numbers.clear! (of s events))
+          (when (of s asking) (do (of! s asking false) (run! h true)))
+          (while (not (or (done? h) (of s asking)))
+            (if (< @(Haunt.at h) (Minds.length (of s minds)))
+              (run! h false)
+              (do (Haunt.set-turn! h (+ @(Haunt.turn h) 1)) (Haunt.set-at! h 0))))
+          (of s events))))
+  ; Lets the spirit the tick is at do its trick, or go on after an answer. Then it
+  ; is the turn of the next, unless this one asks.
+  (sig run! (Fn [(Ref Haunt) Bool] Unit))
+  (defn run! [h answered]
+    (let [s (scene h) i @(Haunt.at h) m (Minds.at (of s minds) i)]
+      (do (when (and (its &m here) (= (its &m trick) @(Haunt.turn h)))
+            (let [c (craft h (its &m trick))]
+              (do (cond (not answered) (by-craft &c step! s &m)
+                        (= (of s why) STEPS) (stepped! s &m)
+                        (by-craft &c heard! s &m))
+                  (Minds.put! (of s minds) i m))))
+          (unless (of s asking) (Haunt.set-at! h (+ i 1))))))
+
+  ; --- the answers to a question ---------------------------------------------
+
+  ; What the RAY met first: the number of a body, or below 0 for nothing, and the
+  ; place. It can hold more after that.
+  (sig met! (Fn [(Ref Haunt) (Ptr Float64) Int] Bool))
+  (defn met! [h row count]
+    (let [s (scene h) clear (or (< count 4) (< (Pointer.get row 0) 0.0))]
+      (if (< count 4)
+        false
+        (do (of! s clear clear)
+            (unless clear (of! s spot (vec (Pointer.get row 1) (Pointer.get row 2) (Pointer.get row 3))))
+            true))))
+  ; What there is of what the WHICH asks for: for each the numbers of `Thing`, in
+  ; that order.
+  (sig there! (Fn [(Ref Haunt) (Ptr Float64) Int] Bool))
+  (defn there! [h rows count]
+    (let [width (Thing.field-count) l (of (scene h) things)]
+      (if (/= (mod count width) 0)
+        false
+        (do (Things.clear! l)
+            (for [n 0 (/ count width)] (Things.push! l (Thing.read (Pointer.add rows (* n width)))))
+            true))))
+
+  ; --- what happens to a spirit ----------------------------------------------
+
+  ; It was hurt, and has `hp` left. Only a ball can break off a trick.
+  (sig hit! (Fn [(Ref Haunt) Int Float64 Float64 Bool] (Ptr Numbers.List)))
+  (defn hit! [h id amount hp ball]
+    (let [s (scene h) i (Minds.find (of s minds) id)]
+      (do (Numbers.clear! (of s events))
+          (when (all ball (> hp 0.0) (>= i 0))
+            (change m s i (let [c (craft h (its &m trick))] (by-craft &c hit! s &m amount))))
+          (of s events))))
+  ; It was beaten here, or reached the end of its road.
+  (sig gone! (Fn [(Ref Haunt) Int Float64 Float64 Float64 Bool] (Ptr Numbers.List)))
+  (defn gone! [h id x y z beaten]
+    (let [s (scene h) i (Minds.find (of s minds) id)]
+      (do (Numbers.clear! (of s events))
+          (when (>= i 0)
+            (change m s i
+              (when (its &m here)
+                (let [c (craft h (its &m trick))] (by-craft &c gone! s &m &(vec x y z) beaten)))
+              (its! &m here false)))
+          (of s events))))
+  ; A new match: nobody remembers anything, and nobody is spared.
+  (sig reset! (Fn [(Ref Haunt)] Unit))
+  (defn reset! [h]
+    (let [s (scene h)]
+      (do (Minds.clear! (of s minds)) (Mercies.clear! (of s spared))
+          (of! s asking false)
+          (Haunt.set-turn! h (Crafts.length @(Haunt.crafts h)))))))

@@ -1,0 +1,42 @@
+; The door of this part: what GDScript can call. See slarp/godot/brug.slarp.
+(include "../godot/brug.slarp")
+(include "aanwas.slarp")
+
+; Experience, the web and the guild, used by modules/aanwas/aanwas.gd.
+(Brug.class SlarpGrowth Aanwas.Growth Aanwas.create Aanwas.destroy
+  (rule_names Aanwas.rule-names [] Text)
+  (set_rules Aanwas.set-rules! [Floats] Bool)
+  (set_web Aanwas.set-web! [Floats Floats] Bool)
+  (set_guild Aanwas.set-guild! [Floats Floats Floats] Bool)
+  ; the host; these give records or a team, for every peer to receive
+  (earn Aanwas.earn! [Int Int Float64 Bool Vector3] Unit)
+  (step Aanwas.step! [Float64] Floats)
+  (cleared Aanwas.cleared! [Bool Floats] Floats)
+  (take Aanwas.take [Int Int] Floats)
+  (settle Aanwas.settle [Int Int Bool] Floats)
+  (buy Aanwas.buy [Int] Floats)
+  (left Aanwas.left! [Int] Bool)
+  (forget_gains Aanwas.forget-gains! [] Unit)
+  (afresh Aanwas.afresh [Floats] Floats)
+  ; the levels of a run
+  (arrive Aanwas.arrive! [Floats Floats] Bool)
+  (advance Aanwas.advance! [Int Int Floats] Unit)
+  (arrived Aanwas.arrived? [] Bool)
+  (restored Aanwas.restored [Floats] Floats)
+  (restored_team Aanwas.restored-team [] Floats)
+  ; every peer; `receive` and `receive_all` give events
+  (receive Aanwas.receive! [Int Floats] Floats)
+  (receive_team Aanwas.receive-team! [Floats] Bool)
+  (receive_all Aanwas.receive-all! [Floats Floats] Floats)
+  ; questions
+  (level Aanwas.level-of [Int] Int)
+  (progress Aanwas.progress-of [Int] Float64)
+  (points Aanwas.points-of [Int] Int)
+  (xp Aanwas.xp-of [Int] Float64)
+  (team_points Aanwas.team-points [] Int)
+  (records Aanwas.records [Bool] Floats)
+  (team Aanwas.team [] Floats)
+  (held Aanwas.held [Int] Floats)
+  (web Aanwas.web-of [Int] Floats)
+  (guild Aanwas.guild-now [] Floats)
+  (unlocked Aanwas.unlocked? [Int] Bool))

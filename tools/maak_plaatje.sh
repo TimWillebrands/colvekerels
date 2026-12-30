@@ -18,7 +18,7 @@
 # SIZE, YAW and PITCH change the picture (default 256, 35, 24). ZOOM brings
 # it nearer (default 1) and LOOK says at which share of the height it looks
 # (default 0.5): ZOOM=2 LOOK=0.75 is the top half.
-# GODOT is the Godot binary (default: godot). Needs xvfb-run.
+# GODOT is the Godot binary (default: godot). Needs Xvfb.
 set -euo pipefail
 
 NAME="${1:-}"
@@ -33,7 +33,7 @@ for part in "${@:-$NAME}"; do
 	PARTS+=("--part=$part")
 done
 mkdir -p modellen/plaatjes
-xvfb-run -a -s "-screen 0 640x480x24" "${GODOT:-godot}" --path . --resolution 320x240 \
+tools/met_scherm.sh 640x480 "${GODOT:-godot}" --path . --resolution 320x240 \
 	--script res://tools/maak_plaatje.gd -- "--out=res://modellen/plaatjes/$NAME.png" \
 	"--size=${SIZE:-256}" "--yaw=${YAW:-35}" "--pitch=${PITCH:-24}" \
 	"--nodes=${NODES:-}" "--face=${FACE:-1}" "--zoom=${ZOOM:-1}" "--look=${LOOK:-0.5}" "${PARTS[@]}" 2>&1 \

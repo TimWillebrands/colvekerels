@@ -735,7 +735,7 @@ func _ride(line: float, ridge: Dictionary, stack := SURF_STACK) -> Dictionary:
 		var s: float = where["along"]
 		var depth: float = float(where["height"]) - at.y
 		var speed := _me.velocity.length()
-		var riding := _me.floor_type == SUCC.FloorType.RAMP
+		var riding := _me.floor_type == Kolver.FloorType.RAMP
 		var started: bool = ride["entry"] >= 0.0
 		if riding and not started:
 			ride["entry"] = speed
@@ -744,7 +744,7 @@ func _ride(line: float, ridge: Dictionary, stack := SURF_STACK) -> Dictionary:
 			ride["touch"] = s
 			touch_depth = depth
 			started = true
-		if started and _me.floor_type != SUCC.FloorType.FLOOR:
+		if started and _me.floor_type != Kolver.FloorType.FLOOR:
 			var aim := lerpf(touch_depth, RIDGE_HEIGHT - 0.6, clampf((s - touch_s) / maxf(total - touch_s, 1.0), 0.0, 1.0))
 			_brain.move = Vector2(1, 0) if depth - aim - 0.25 * _me.velocity.y > 0.0 else Vector2.ZERO
 			if Vector2(_me.velocity.x, _me.velocity.z).length() > 1.0:

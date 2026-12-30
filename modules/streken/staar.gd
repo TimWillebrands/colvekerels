@@ -24,84 +24,17 @@ extends "res://modules/streken/streek.gd"
 var _threads: Dictionary = {}  # every peer: spirit id -> {node, to, left}
 
 
-func fresh() -> Dictionary:
-	return {"tower": -1, "left": 0.5, "at": Vector3.ZERO}
+func rule() -> String:
+	return "Staar"
 
 
-func host_step(spirit: int, mine: Dictionary, mobs: Object, delta: float) -> void:
-	var towers := streken.ctx.service(&"towers")
-	var at: Variant = mobs.position_of(spirit)
-	if towers == null or not towers.has_method("sleep") or at == null:
-		return
-	mine["left"] = float(mine["left"]) - delta
-	if int(mine["tower"]) < 0:
-		if float(mine["left"]) <= 0.0:
-			mine["left"] = 0.3
-			_look_for(spirit, mine, mobs, towers, at)
-		return
-	mobs.pace(spirit, stare_pace, 0.2)
-	mobs.face(spirit, mine["at"])
-	var tower: Dictionary = towers.info(mine["tower"])
-	if tower.is_empty() or _far(at, mine["at"]) > reach + 1.5:
-		_stop(spirit, mine, mobs, false)
-	elif float(mine["left"]) <= 0.0:
-		towers.sleep(mine["tower"], sleep_seconds)
-		_stop(spirit, mine, mobs, true)
-
-
-func _look_for(spirit: int, mine: Dictionary, mobs: Object, towers: Object, at: Vector3) -> void:
-	var best := -1
-	var best_far := reach
-	for tower: int in towers.ids():
-		var known: Dictionary = towers.info(tower)
-		if known.is_empty() or not known.get("ready", true) or _asleep(known) or _stared_at(tower):
-			continue
-		var far := _far(at, known["pos"])
-		if far < best_far:
-			best_far = far
-			best = tower
-			mine["at"] = known["pos"]
-	if best < 0:
-		return
-	mine["tower"] = best
-	mine["left"] = stare_seconds
-	mobs.act(spirit, &"staar")
-	tell(&"gaze", spirit, {"tower": best, "to": (mine["at"] as Vector3) + Vector3.UP * tower_height, "seconds": stare_seconds})
-
-
-## `asleep` is a flag or the seconds left.
-func _asleep(tower: Dictionary) -> bool:
-	var found: Variant = tower.get("asleep", false)
-	return found if found is bool else float(found) > 0.0
-
-
-func _stared_at(tower: int) -> bool:
-	for mine: Dictionary in mind.values():
-		if mine["tower"] == tower:
-			return true
-	return false
-
-
-func _far(a: Vector3, b: Vector3) -> float:
-	return Vector2(a.x - b.x, a.z - b.z).length()
-
-
-func _stop(spirit: int, mine: Dictionary, mobs: Object, done: bool) -> void:
-	mine["tower"] = -1
-	mine["left"] = rest_seconds
-	mobs.act(spirit, &"")
-	mobs.face(spirit, null)
-	tell(&"end", spirit, {"done": done})
-
-
-func host_hit(spirit: int, amount: float, source: StringName) -> void:
-	var mine := mind_of(spirit)
-	var mobs := streken.mobs()
-	if int(mine["tower"]) < 0 or source != &"bal" or mobs == null or mobs.hp_of(spirit) <= 0.0:
-		return
-	if amount >= mobs.max_hp_of(spirit) * foil_share:
-		_stop(spirit, mine, mobs, false)
-		tell(&"foiled", spirit)
+func told(what: StringName, place: Vector3, a: float, b: float) -> Dictionary:
+	match what:
+		&"gaze":
+			return {"tower": int(b), "to": place, "seconds": a}
+		&"end":
+			return {"done": a > 0.0}
+	return {}
 
 
 func hear(what: StringName, data: Dictionary) -> void:
@@ -119,7 +52,6 @@ func hear(what: StringName, data: Dictionary) -> void:
 
 
 func forget_all() -> void:
-	super.forget_all()
 	for spirit: int in _threads.keys():
 		_drop(spirit)
 

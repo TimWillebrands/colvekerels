@@ -12,9 +12,15 @@ extends Node
 ## process at once: the host waits for the whole roster before its first
 ## tick, and a client that is not due yet waits before it connects.
 ##
-## Each tick of the host, every client that is due runs one whole frame, in
-## roster order, and then the host runs its own. The turns are passed over
-## TCP on the session's port number.
+## Only the network is played in turns; the peers compute their frames at the
+## same time. Once a frame, where Godot would poll the network, every client
+## that is due sends what it has (core/net/held_peer.gd keeps it until then)
+## and takes in what the host has sent, in roster order. When all of them have
+## read that, the host does its own poll. So a peer hears the same packets in
+## the same frame, in the same order, every run. The turns are passed over TCP
+## on the session's port number.
+
+const HeldPeer = preload("res://core/net/held_peer.gd")
 
 enum State { WAITING, PLAYING, GONE }
 
@@ -32,7 +38,9 @@ const MOST_CLIENTS := 16
 ## Client: its place on the host's roster, from 0, once join() has returned.
 var roster_place := -1
 
-var _turn := PackedByteArray([1])
+var _token := PackedByteArray([1])
+## Client: the host waits until this peer has sent what it wants to send.
+var _has_turn := false
 var _tick := 0
 var _roster: Array[RosterEntry] = []
 var _server: TCPServer
@@ -74,6 +82,7 @@ func host(port: int, roster: String) -> bool:
 				peer.stream = stream
 				stream.put_u8(place)
 				missing -= 1
+	_play_in_turns()
 	return true
 
 
@@ -105,18 +114,59 @@ func join(address: String, port: int, peer_name: String) -> bool:
 	_host_stream.set_no_delay(true)
 	_host_stream.put_utf8_string(peer_name)
 	roster_place = _host_stream.get_u8()
-	return _host_gave_turn()
+	_play_in_turns()
+	_take_turn()
+	return _has_turn
 
 
-func _physics_process(_delta: float) -> void:
-	if _host_stream != null:
-		if _host_stream.put_data(_turn) != OK or not _host_gave_turn():
-			_play_on_without_host()
-		return
+## Client: a connection that sends in this peer's turn only.
+func hold(session: MultiplayerPeer) -> MultiplayerPeer:
+	return HeldPeer.new(session, _in_turn)
+
+
+## Not for a handler of net.gd: those run while this peer reads, and its turn
+## is over then.
+func _in_turn(act: Callable) -> void:
+	_take_turn()
+	act.call()
+	_pass_turn()
+	_tell_host()
+
+
+func _play_in_turns() -> void:
+	# The first to hear of a frame, at the very place where Godot polls.
+	get_tree().multiplayer_poll = false
+	get_tree().process_frame.connect(_poll)
+
+
+## The host has no turn of its own: it goes on when the clients are done.
+func _poll() -> void:
+	if _server != null:
+		_let_clients_poll()
+	_take_turn()
+	var held := multiplayer.multiplayer_peer as HeldPeer
+	if held != null:
+		held.exchange()
+	_pass_turn()
+	# Reading may load a whole level. The other clients need not wait for
+	# that, but the host may not send before it is done.
+	multiplayer.poll()
+	_tell_host()
+
+
+func _let_clients_poll() -> void:
+	var playing: Array[RosterEntry] = []
 	for peer in _roster:
 		if peer.state == State.WAITING and _is_due(peer):
 			peer.state = State.PLAYING
-		if peer.state == State.PLAYING and not _client_took_turn(peer.stream):
+		if peer.state != State.PLAYING:
+			continue
+		if peer.stream.put_data(_token) == OK and _heard_from(peer.stream):
+			playing.append(peer)
+		else:
+			peer.state = State.GONE
+	for peer in playing:
+		if not _heard_from(peer.stream):
 			peer.state = State.GONE
 	_tick += 1
 
@@ -130,15 +180,22 @@ func _is_due(peer: RosterEntry) -> bool:
 	return false
 
 
-func _client_took_turn(stream: StreamPeerTCP) -> bool:
-	var still_connected: bool = stream.put_data(_turn) == OK and stream.get_data(1)[0] == OK
-	return still_connected
+func _take_turn() -> void:
+	if _host_stream != null and not _has_turn:
+		_has_turn = _heard_from(_host_stream)
+		if not _has_turn:
+			_host_stream = null  # it has gone, and nobody takes turns any more
 
 
-func _host_gave_turn() -> bool:
-	var still_connected: bool = _host_stream.get_data(1)[0] == OK
-	return still_connected
+func _pass_turn() -> void:
+	_has_turn = false
+	_tell_host()
 
 
-func _play_on_without_host() -> void:
-	_host_stream = null
+func _tell_host() -> void:
+	if _host_stream != null and _host_stream.put_data(_token) != OK:
+		_host_stream = null
+
+
+func _heard_from(stream: StreamPeerTCP) -> bool:
+	return stream.get_data(1)[0] == OK

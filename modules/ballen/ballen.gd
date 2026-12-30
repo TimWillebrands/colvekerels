@@ -27,6 +27,8 @@ extends "res://core/module.gd"
 ##   ball_rolled(id) -> float     metres over the ground since its last stroke
 ##   ball_speed(id) -> float      m/s, as this peer saw it move; 0 when it is
 ##                                not in play
+##   balls_in_play() -> PackedFloat64Array   every ball in play, three numbers
+##                                each: id, metres rolled and m/s
 ##   set_heat(id, heat)           looks, on this peer only: 0 cold, 1 coloured,
 ##                                2 glowing, 3 blazing; the ball's node `Gloed`
 ##                                says how that looks
@@ -141,6 +143,10 @@ func ball_speed(id: int) -> float:
 	return _core.speed(id)
 
 
+func balls_in_play() -> PackedFloat64Array:
+	return _core.in_play()
+
+
 func set_heat(id: int, heat: float) -> void:
 	var look := _look_of(id)
 	if look != null:
@@ -242,8 +248,7 @@ func _on_ticked(events: PackedFloat64Array) -> void:
 
 ## Strikes each bell of the level that a ball has come to.
 func _ring_bells() -> void:
-	var arena := ctx.service(&"arena")
-	for bell: Node in arena.markers(BELL_GROUP) if arena != null else []:
+	for bell in ctx.markers(BELL_GROUP):
 		if _core.came_near(bell.ear(), bell.reach):
 			bell.strike()
 

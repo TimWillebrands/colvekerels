@@ -2,15 +2,23 @@
 """Makes the instrument samples of the adaptive music: modules/muziek/klanken/monsters.
 
     python3 tools/maak_klanken.py                   make everything
-    python3 tools/maak_klanken.py --check           make, measure every file, exit 1 on a failure
+    python3 tools/maak_klanken.py --check           make, unpack and measure every sample, exit 1 on a failure
+    python3 tools/maak_klanken.py --pers            make no .wav, press those in build/klanken again
+    python3 tools/maak_klanken.py --pers --zoek     and look again how finely each has to be pressed
     python3 tools/maak_klanken.py strijkers stamp   only these instruments
     python3 tools/maak_klanken.py synthese          only the ones that need no soundfont
-    python3 tools/maak_klanken.py --proef           break the files on purpose, in a temporary
+    python3 tools/maak_klanken.py --proef           break the samples on purpose, in a temporary
                                                     folder, and see that the checks catch it
     --soundfont PATH    default $SOUNDFONT, else /usr/share/soundfonts/FluidR3_GM.sf2
 
-This script is the source of the samples; the .wav files are made from it and
-are never edited by hand. The table INSTRUMENTEN is what a person edits. Most
+This script is the source of the samples. It works in two steps. The masters are
+.wav files in build/klanken, outside the game. Then tools/pers.py presses those of
+one instrument into one bank, monsters/ID.klk, which the game unpacks itself
+(slarp/pers/). Without the soundfont the masters cannot be made again, but they
+can be fetched and pressed: git archive 8efbaad modules/muziek/klanken/monsters
+has them all.
+
+The table INSTRUMENTEN is what a person edits. Most
 of the instruments are notes of FluidR3_GM played by the `fluidsynth` program,
 cut and looped here; the rest is synthesised from nothing but numbers, each
 seeded from its name, so running the script again gives the same bytes. Three
@@ -19,10 +27,10 @@ strings for one (`course`), a lead guitar its vibrato, and the heavy guitars
 are whole chords played through an amplifier that is written out below
 (`amp`), because a chord only growls when its notes distort together.
 
-Two kinds of file, because the engine plays them in two ways:
+Two kinds of sample, because the engine plays them in two ways:
 
-lus     The engine loops the whole file, from the last sample straight to the
-        first. Only steady tone, no attack, every one at -20 dBFS RMS.
+lus     The engine loops the whole sample, from its end straight to its
+        beginning. Only steady tone, no attack, every one at -20 dBFS RMS.
 slag    Played once from the first sample: the attack and the decay of the
         instrument itself, peak at -3 dBFS.
 """
@@ -37,7 +45,6 @@ for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import argparse
 import json
-import re
 import shutil
 import struct
 import subprocess
@@ -53,7 +60,10 @@ import numpy as np
 from scipy import fft, signal
 from scipy.io import wavfile
 
+import pers
+
 OUT = Path(__file__).resolve().parent.parent / "modules" / "muziek" / "klanken" / "monsters"
+MASTERS = OUT.parents[3] / "build" / "klanken"
 SOUNDFONT = "/usr/share/soundfonts/FluidR3_GM.sf2"
 SR = 44100
 LUS_RMS_DB = -20.0
@@ -176,7 +186,18 @@ FADE_OUT = {"ruis_op": 0.003}
 MAX_SEAM = 1.5
 MAX_SILENCE_MS = 2.0
 ONSET_DB = -46.0  # relative to the peak: below this counts as silence
-MAX_MEGABYTES = 18.0
+MAX_MEGABYTES = 1.0
+MAX_RATE_OFF = 0.02  # a loop may be pressed a little longer or shorter, at a rate that makes up for it
+
+# Pressed as noise: only how loud each band is, moment by moment. For what is made
+# of nothing but noise, where another throw of the dice is the same sound.
+NOISES = {"ruis_op", "ruis_neer"}
+
+# How fine a sample is pressed: no worse than Ogg Vorbis at quality 2 would make it by
+# the measures of tools/pers.py, but never coarser than MUST and never finer than MAY
+# because of Vorbis alone.
+MUST = {"nmr": -20.0, "worst": -13.0, "nmr_short": -13.0, "worst_short": -5.0, "off": 0.6, "off_99": 3.0}
+MAY = {"nmr": -99.0, "worst": -14.0, "nmr_short": -99.0, "worst_short": -6.0, "off": 0.4, "off_99": 2.0}
 
 
 def db(value: float) -> float:
@@ -780,7 +801,46 @@ def make(job: tuple[str, int, str]) -> tuple[str, int]:
 
 
 def path_of(instrument: Instrument, midi: int) -> Path:
-	return OUT / ("%s_%03d.wav" % (instrument.id, midi))
+	return MASTERS / ("%s_%03d.wav" % (instrument.id, midi))
+
+
+def unpacked_path(instrument: Instrument, midi: int) -> Path:
+	return MASTERS / "uitgepakt" / ("%s_%03d.wav" % (instrument.id, midi))
+
+
+# --- pressing ----------------------------------------------------------------
+
+
+def master(instrument: Instrument, midi: int, finer: float) -> pers.Master:
+	hz, data = wavfile.read(path_of(instrument, midi))
+	kind = (pers.LOOP if instrument.kind == "lus" else 0) | (pers.NOISE if instrument.id in NOISES else 0)
+	return pers.Master(data / 32768.0, hz, kind, pitch_of(midi + instrument.period) if instrument.pitch else 0.0, finer)
+
+
+def vorbis(path: Path, length: int) -> np.ndarray:
+	"""The sample through Ogg Vorbis at quality 2."""
+	ogg = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-c:a", "libvorbis", "-q:a", "2", "-f", "ogg", "-"], capture_output=True, check=True)
+	back = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "-", "-f", "f32le", "-"], input=ogg.stdout, capture_output=True, check=True)
+	x = np.frombuffer(back.stdout, np.float32).astype(float)[:length]
+	return np.pad(x, (0, length - len(x)))
+
+
+def seek(job: tuple[str, int]) -> float:
+	"""How finely this sample has to be pressed, in dB."""
+	instrument = BY_ID[job[0]]
+	m = master(instrument, job[1], 0.0)
+	other = pers.compare(m.x, vorbis(path_of(instrument, job[1]), len(m.x)), m.hz, instrument.kind == "lus")
+	return pers.find_finer(m, {k: min(max(v, MAY[k]), MUST[k]) for k, v in other.items()})
+
+
+def press(job: tuple[str, tuple[float, ...]]) -> tuple[str, int]:
+	"""Presses the masters of an instrument into its bank, and unpacks that for the checks."""
+	instrument = BY_ID[job[0]]
+	bank, _ = pers.press([master(instrument, midi, finer) for midi, finer in zip(instrument.roots, job[1])])
+	(OUT / (instrument.id + ".klk")).write_bytes(bank)
+	for midi, (hz, sound) in zip(instrument.roots, pers.unpack(bank)):
+		wavfile.write(unpacked_path(instrument, midi), hz, sound)
+	return instrument.id, len(bank)
 
 
 # --- measuring ---------------------------------------------------------------
@@ -831,14 +891,14 @@ def seam(x: np.ndarray, hz: int, midi: int) -> tuple[float, float, float, float]
 
 
 def measure(instrument: Instrument, midi: int, path: Path) -> dict:
-	"""Everything the checks look at, read back from the file itself."""
+	"""Everything the checks look at, read from the unpacked sample."""
 	hz, data = wavfile.read(path)
 	x = data.astype(float) / 32768.0
 	m = {"path": path, "hz": hz, "seconds": len(x) / hz, "peak": db(np.max(np.abs(x))), "rms": db(rms(x)), "cent": None, "faults": []}
 	faults = m["faults"]
 	if data.dtype != np.int16 or data.ndim != 1:
 		faults.append("not 16-bit mono")
-	if hz != instrument.hz:
+	if abs(hz / instrument.hz - 1) > (MAX_RATE_OFF if instrument.kind == "lus" else 0):
 		faults.append("rate")
 	if abs(np.mean(x)) > 1e-3:
 		faults.append("dc")
@@ -860,7 +920,10 @@ def measure(instrument: Instrument, midi: int, path: Path) -> dict:
 		m["silence"] = onset(x) / hz * 1000
 		if m["silence"] > MAX_SILENCE_MS:
 			faults.append("late")
-		if abs(m["peak"] - SLAG_PEAK_DB) > 0.1:
+		# Pressing keeps the loudness, not the height of one sample: the peak of the
+		# master is at its level, that of the unpacked one only has to fit.
+		_, made = wavfile.read(path_of(instrument, midi))
+		if abs(db(np.max(np.abs(made)) / 32768) - SLAG_PEAK_DB) > 0.1 or abs(m["rms"] - db(rms(made / 32768.0))) > 0.1 or m["peak"] > -0.01:
 			faults.append("level")
 		if abs(x[-1]) > 1e-3:
 			faults.append("end")
@@ -894,7 +957,7 @@ def worst(measured: list[dict]) -> str:
 		lines.append(top("lus rms", loops, lambda m: abs(m["rms"] - LUS_RMS_DB), "%.3f dB off"))
 		lines.append(top("lus peak", loops, lambda m: m["peak"], "%.1f dBFS"))
 	if shots := [m for m in measured if "silence" in m]:
-		lines.append(top("slag peak", shots, lambda m: abs(m["peak"] - SLAG_PEAK_DB), "%.3f dB off"))
+		lines.append(top("slag peak", shots, lambda m: m["peak"], "%.1f dBFS"))
 		lines.append(top("silence", shots, lambda m: m["silence"], "%.2f ms"))
 	return "\n".join(lines)
 
@@ -902,11 +965,16 @@ def worst(measured: list[dict]) -> str:
 # --- the list for the game ---------------------------------------------------
 
 
-def write_list(measured: list[dict], chosen: list[Instrument]) -> None:
-	"""klanken.json, in the order of the table. Instruments that were not made
-	this time keep their entry."""
+def read_list() -> dict:
 	path = OUT / "klanken.json"
-	old = json.loads(path.read_text()) if path.exists() else {}
+	return json.loads(path.read_text()) if path.exists() else {}
+
+
+def write_list(measured: list[dict], finer: dict[tuple[str, int], float], chosen: list[Instrument]) -> None:
+	"""klanken.json, in the order of the table, a line for each sample. Instruments
+	that were not made this time keep their entry. `fijner` is how finely the sample
+	is pressed; --pers uses it again."""
+	old = read_list()
 	by_name = {m["path"].name: m for m in measured}
 	new = {}
 	for instrument in INSTRUMENTEN:
@@ -918,9 +986,9 @@ def write_list(measured: list[dict], chosen: list[Instrument]) -> None:
 		for midi in instrument.roots:
 			m = by_name[path_of(instrument, midi).name]
 			samples.append({
-				"midi": midi, "bestand": m["path"].name, "hz": m["hz"], "seconden": round(m["seconds"], 4),
+				"midi": midi, "hz": m["hz"], "seconden": round(m["seconds"], 4),
 				"piek_db": round(m["peak"], 1), "rms_db": round(m["rms"], 1),
-				"cent": None if m["cent"] is None else round(m["cent"], 1) + 0.0})
+				"cent": None if m["cent"] is None else round(m["cent"], 1) + 0.0, "fijner": finer[instrument.id, midi]})
 		source = "synthese"
 		if instrument.keys:
 			source = "FluidR3_GM drum kit %d (%s)" % (instrument.source, instrument.name)
@@ -928,8 +996,12 @@ def write_list(measured: list[dict], chosen: list[Instrument]) -> None:
 			source = "FluidR3_GM program %d (%s)" % (instrument.source, instrument.name)
 			if instrument.amp:
 				source += ", as a chord through the amplifier of tools/maak_klanken.py"
-		new[instrument.id] = {"soort": instrument.kind, "bron": source, "monsters": samples}
-	path.write_text(json.dumps(new, indent="\t") + "\n")
+		new[instrument.id] = {"soort": instrument.kind, "bron": source, "bank": instrument.id + ".klk", "monsters": samples}
+	lines = []
+	for id_, entry in new.items():
+		head = json.dumps({k: v for k, v in entry.items() if k != "monsters"})[:-1]
+		lines.append('"%s": %s, "monsters": [\n\t%s]}' % (id_, head, ",\n\t".join(map(json.dumps, entry["monsters"]))))
+	(OUT / "klanken.json").write_text("{\n" + ",\n".join(lines) + "\n}\n")
 
 
 # --- proof that the checks can fail ------------------------------------------
@@ -963,7 +1035,7 @@ def prove(chosen: list[Instrument], pool: ProcessPoolExecutor) -> bool:
 		jobs = []
 		for instrument in chosen:
 			for midi in instrument.roots:
-				copy = shutil.copy(path_of(instrument, midi), folder)
+				copy = shutil.copy(unpacked_path(instrument, midi), folder)
 				if instrument.kind == "lus":
 					jobs += [("cut%d" % n, midi, copy) for n in range(3)]
 				if instrument.pitch:
@@ -983,46 +1055,15 @@ def prove(chosen: list[Instrument], pool: ProcessPoolExecutor) -> bool:
 	return complete
 
 
-# --- how Godot imports them ---------------------------------------------------
-
-# Godot's own default for a .wav is a lossy format (QOA). The engine reads
-# these samples itself and loops them end to start, so they must stay as they
-# are: 16 bits PCM, not trimmed, not normalised.
-IMPORT_PARAMS = {
-	"force/8_bit": "false", "force/mono": "false", "force/max_rate": "false",
-	"edit/trim": "false", "edit/normalize": "false", "edit/loop_mode": "0",
-	"compress/mode": "0",
-}
-
-
-def import_settings() -> int:
-	"""Writes or corrects the .import file beside every .wav; returns how many changed.
-	Godot fills in the rest (uid, paths) the next time it imports."""
-	changed = 0
-	for path in sorted(OUT.glob("*.wav")):
-		beside = path.with_name(path.name + ".import")
-		if not beside.exists():
-			params = "".join("%s=%s\n" % item for item in IMPORT_PARAMS.items())
-			beside.write_text('[remap]\n\nimporter="wav"\ntype="AudioStreamWAV"\n\n[params]\n\n' + params)
-			changed += 1
-			continue
-		text = beside.read_text()
-		fixed = text
-		for key, value in IMPORT_PARAMS.items():
-			fixed = re.sub(r"^%s=.*$" % re.escape(key), "%s=%s" % (key, value), fixed, flags=re.M)
-		if fixed != text:
-			beside.write_text(fixed)
-			changed += 1
-	return changed
-
-
 # --- the command -------------------------------------------------------------
 
 
 def main() -> int:
 	parser = argparse.ArgumentParser(description="Makes the instrument samples of the adaptive music.")
 	parser.add_argument("instruments", nargs="*", help="ids from the table, or 'synthese'; default all")
-	parser.add_argument("--check", action="store_true", help="measure every file made; exit 1 on a failure")
+	parser.add_argument("--check", action="store_true", help="measure every sample as it unpacks; exit 1 on a failure")
+	parser.add_argument("--pers", action="store_true", help="make no masters; press those in build/klanken again")
+	parser.add_argument("--zoek", action="store_true", help="look again how finely each sample has to be pressed (needs ffmpeg)")
 	parser.add_argument("--proef", action="store_true", help="make nothing; prove that the checks catch broken files")
 	parser.add_argument("--soundfont", default=os.environ.get("SOUNDFONT") or SOUNDFONT)
 	args = parser.parse_args()
@@ -1032,15 +1073,20 @@ def main() -> int:
 		parser.error("no such instrument: %s (there are: %s)" % (", ".join(unknown), ", ".join(BY_ID)))
 	chosen = [i for i in INSTRUMENTEN if not args.instruments or i.id in args.instruments
 		or ("synthese" in args.instruments and i.source == "synthese")]
-	files = [(i.id, m, str(path_of(i, m))) for i in chosen for m in i.roots]
+	notes = [(i.id, m) for i in chosen for m in i.roots]
+	files = [(i, m, str(unpacked_path(BY_ID[i], m))) for i, m in notes]
 
 	if args.proef:
 		if missing := [f for _, _, f in files if not Path(f).exists()]:
-			parser.error("not made yet: %s" % missing[0])
+			parser.error("not made yet: %s; run with --pers" % missing[0])
 		with ProcessPoolExecutor() as pool:
 			return 0 if prove(chosen, pool) else 1
 
-	if any(i.source != "synthese" for i in chosen):
+	if args.pers:
+		if missing := [p for i, m in notes if not (p := path_of(BY_ID[i], m)).exists()]:
+			parser.error("no master %s. Make it with the soundfont, or fetch all: mkdir -p build/klanken && git archive 8efbaad modules/muziek/klanken/monsters "
+				"| tar x -C build/klanken --strip-components=4 --wildcards '*.wav'" % missing[0])
+	elif any(i.source != "synthese" for i in chosen):
 		alone = "\nWithout it only the synthesised instruments can be made: python3 tools/maak_klanken.py synthese"
 		if not Path(args.soundfont).is_file():
 			parser.error("no soundfont at %s; pass --soundfont PATH or set SOUNDFONT (FluidR3_GM.sf2).%s" % (args.soundfont, alone))
@@ -1048,31 +1094,35 @@ def main() -> int:
 			parser.error("the program fluidsynth is not installed.%s" % alone)
 
 	OUT.mkdir(parents=True, exist_ok=True)
+	(MASTERS / "uitgepakt").mkdir(parents=True, exist_ok=True)
+	(MASTERS / ".gdignore").touch()  # or Godot imports the masters, and exports them
 	with ProcessPoolExecutor() as pool:
-		for id_, midi in pool.map(make, [(i, m, args.soundfont) for i, m, _ in files]):
-			if not args.check:
-				print("%s_%03d.wav" % (id_, midi))
+		if not args.pers:
+			for id_, midi in pool.map(make, [(i, m, args.soundfont) for i, m in notes]):
+				if not args.check:
+					print("%s_%03d.wav" % (id_, midi))
+		known = {(i, m["midi"]): m["fijner"] for i, entry in read_list().items() for m in entry["monsters"] if "fijner" in m}
+		unknown = notes if args.zoek else [n for n in notes if n not in known]
+		if unknown and not shutil.which("ffmpeg"):
+			parser.error("ffmpeg is needed to find how finely %s %d has to be pressed" % unknown[0])
+		known.update(zip(unknown, pool.map(seek, unknown)))
+		for id_, size in pool.map(press, [(i.id, tuple(known[i.id, m] for m in i.roots)) for i in chosen]):
+			print("%s.klk  %d bytes" % (id_, size))
 		measured = list(pool.map(measure_job, files))
-	# A root that left the table leaves no file behind.
-	wanted = {Path(f).name for _, _, f in files}
-	for path in OUT.glob("*.wav"):
-		match = re.fullmatch(r"(.+)_\d{3}\.wav", path.name)
-		if match and BY_ID.get(match[1]) in chosen and path.name not in wanted:
+	# An instrument that left the table leaves no bank behind.
+	for path in OUT.glob("*.klk"):
+		if path.stem not in BY_ID:
 			path.unlink()
-			path.with_name(path.name + ".import").unlink(missing_ok=True)
-	write_list(measured, chosen)
-	changed = import_settings()
-	if changed:
-		print("%d .import files set to plain PCM; let Godot import again: godot --headless --path . --import" % changed)
+	write_list(measured, known, chosen)
 	if not args.check:
 		return 0
 
 	for m in measured:
 		print(line(m))
-	every = list(OUT.glob("*.wav"))
-	size = sum(p.stat().st_size for p in OUT.iterdir() if p.is_file() and p.suffix != ".import") / 1e6
+	every = list(OUT.glob("*.klk"))
+	size = sum(p.stat().st_size for p in OUT.iterdir() if p.is_file() and p.suffix not in (".wav", ".import")) / 1e6
 	failed = [m for m in measured if m["faults"]]
-	print("%d files measured, %d failed; folder: %d wav files, %.2f MB (limit %.0f)" % (len(measured), len(failed), len(every), size, MAX_MEGABYTES))
+	print("%d files measured, %d failed; folder: %d banks, %.3f MB (limit %.1f)" % (len(measured), len(failed), len(every), size, MAX_MEGABYTES))
 	print(worst(measured))
 	return 1 if failed or size > MAX_MEGABYTES else 0
 

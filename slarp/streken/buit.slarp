@@ -1,0 +1,78 @@
+; The theft of the aardman. The head of modules/streken/buit.gd explains it.
+(include "streek.slarp")
+
+(defmodule Buit
+  (use Basis Streek)
+  (private GOES GRABS RETURNS LOOTS LOOK SIGHT BALL look! reached!)
+
+  (defrow Numbers reach rise run_speed grab_reach grab_seconds loot_pace still_speed look_seconds patience)
+  (def GOES 1) (def GRABS 2) (def RETURNS 3) (def LOOTS 4)
+  (def LOOK 1) (def SIGHT 2) (def BALL 3)
+
+  (sig fresh! (Fn [(Ref Mind) (Ref Numbers)] Unit))
+  (defn fresh! [m n] (its! m left @(Numbers.look_seconds n)))
+
+  (sig step! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn step! [s m n]
+    (let [over (passes! s m) doing (its m doing)]
+      (cond (= doing WALKS)
+              (when over (do (its! m left @(Numbers.look_seconds n)) (ask-which! s LOOK BALLS -1)))
+            (= doing LOOTS)
+              (pace! s m @(Numbers.loot_pace n))
+            (do (pace! s m 0.0)
+                (cond (= doing GOES)
+                        (if over (its! m doing RETURNS) (ask-which! s BALL BALLS (its m target)))
+                      (= doing GRABS)
+                        (when over (do (act! s m Act.draag) (its! m doing RETURNS)))
+                      (when (step-home! s m @(Numbers.run_speed n))
+                        (do (its! m target -1)
+                            (go! m (if (= (its m stof) 0) WALKS LOOTS) @(Numbers.look_seconds n)))))))))
+
+  (sig heard! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn heard! [s m n]
+    (cond (= (of s why) BALL) (reached! s m n)
+          (= (of s why) LOOK) (do (of! s pick 0) (of! s best -1) (of! s best-far @(Numbers.reach n)) (look! s m n))
+          (do (when (of s clear)
+                (let [t (Things.at (of s things) (of s pick)) at (place-of &t)]
+                  (do (of! s best (cast Int @(Thing.id &t))) (of! s best-far (flat-far &at (Mind.home m))))))
+              (of! s pick (+ (of s pick) 1))
+              (look! s m n))))
+  ; Goes on along the balls to one that is nearer than the best so far, and asks
+  ; whether it sees that one. After the last it goes to the best.
+  (sig look! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn look! [s m n]
+    (let [l (of s things) home (Mind.home m) i (of s pick) found false]
+      (do (while (and (not found) (< i (Things.length l)))
+            (let [t (Things.at l i) at (place-of &t)]
+              (if (any (>= (flat-far &at home) (of s best-far)) (> (abs (- @(Thing.y &t) @(Vec.y home))) @(Numbers.rise n))
+                       (<= @(Thing.kind &t) 0.0) (> @(Thing.speed &t) @(Numbers.still_speed n))
+                       (claimed? s m (cast Int @(Thing.id &t))))
+                (set! i (+ i 1))
+                (do (set! found true) (ask-way! s SIGHT &(raised home 0.5) &(raised &at 0.3) &at)))))
+          (of! s pick i)
+          (when (and (not found) (>= (of s best) 0))
+            (do (its! m target (of s best)) (go! m GOES @(Numbers.patience n)))))))
+  ; It runs on to its ball, or is there and takes it. A ball that is gone or
+  ; rolls is let go.
+  (sig reached! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn reached! [s m n]
+    (if (= (Things.length (of s things)) 0)
+      (its! m doing RETURNS)
+      (let [t (Things.at (of s things) 0) at (place-of &t) stof (cast Int @(Thing.kind &t))]
+        (cond (> @(Thing.speed &t) @(Numbers.still_speed n)) (its! m doing RETURNS)
+              (> (flat-far &(stands-at m) &at) @(Numbers.grab_reach n)) (step-to! s m &at @(Numbers.run_speed n))
+              (do (its! m stof stof)
+                  (tell! s TAKE (its m target) 0 0 &(origin) 0.0 0.0 0.0)
+                  (tell! s CARRY (its m id) stof 0 &(origin) 0.0 0.0 0.0)
+                  (act! s m Act.grijp)
+                  (go! m GRABS @(Numbers.grab_seconds n))
+                  (say! s m Word.stole &(origin) (cast Float64 stof) 0.0))))))
+
+  (sig hit! (Fn [(Ref Scene) (Ref Mind) Float64 (Ref Numbers)] Unit))
+  (defn hit! [s m amount n] ())
+  ; Beaten, it drops what it stole. At the end of its road it takes that along.
+  (sig gone! (Fn [(Ref Scene) (Ref Mind) (Ref Vec) Bool (Ref Numbers)] Unit))
+  (defn gone! [s m at beaten n]
+    (when (/= (its m stof) 0)
+      (do (when beaten (tell! s DROP 0 (its m stof) 0 &(raised at 0.2) 0.0 0.0 0.0))
+          (say! s m (if beaten Word.dropped Word.lost) at (cast Float64 (its m stof)) 0.0)))))

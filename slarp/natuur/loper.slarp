@@ -1,18 +1,18 @@
 ; How something on legs moves through what is solid: an upright cylinder, whose
 ; place is the middle of its feet. It is pushed, slides along what it meets, and
 ; is set back on the floor. Nothing is kept here: who asks tells where it is and
-; how fast, and gets the answer.
+; how fast, and gets the answer. slarp/kolver/ decides where it wants to go.
 ;
 ; It does what Godot's CharacterBody3D did on Jolt, for the run of a kolver was
-; tuned on that: `push` is its move_and_collide, `slide` its move_and_slide, and
-; `snap` its apply_floor_snap, for a body that stops on slopes, slides along
+; tuned on that: `push` is its move_and_collide, `slide!` its move_and_slide, and
+; `snap!` its apply_floor_snap, for a body that stops on slopes, slides along
 ; ceilings, and has floors that stand still.
 (include "natuur.slarp")
 
 (defmodule Loper
   (use Basis Natuur)
-  (private Push Feet Free MARGIN STEEPER SMALL FLOOR WALL CEILING tiny? flat off side-of freed stop-at opposing! against? pushed! kept-straight
-           take! set-down! answer on-feet)
+  (private Push Free STEEPER SMALL FLOOR WALL CEILING tiny? side-of freed stop-at opposing! against? pushed! kept-straight
+           take! set-down! level-of)
 
   ; How much room it keeps to what is solid.
   (def MARGIN 0.001)
@@ -21,32 +21,27 @@
   (def SMALL 0.00001)
   (def FLOOR 1) (def WALL 2) (def CEILING 4)
 
-  ; For `push`: the feet, where to, and the size.
-  (defrow Shove x y z dx dy dz radius height)
-  ; For `slide` and `snap`: the feet, the velocity, the size, 1 when it stood on
-  ; the floor, how steep a floor may be, in radians, how far below its feet it
-  ; looks for the floor, and the seconds that go by.
-  (defrow Stride x y z vx vy vz radius height floor steep snap dt)
+  ; Its size, how steep a floor may be, in radians, and how far below its feet it
+  ; looks for the floor.
+  (deftype Frame [radius Float64 height Float64 steep Float64 snap Float64])
+  ; Where it stands and how fast it goes; whether it is on the floor, against a wall
+  ; and under a ceiling; and which way that floor and that wall face.
+  (deftype Feet [at Vec velocity Vec floor Bool wall Bool ceiling Bool ground Vec beside Vec])
+  ; What a push met: the way it went and what is left of it; and when it `hit`
+  ; something, where that is and which way it faces.
+  (deftype Met [hit Bool way Vec rest Vec at Vec side Vec])
 
   ; `hit` when something stops it; `way` that it goes and `rest` that it does not;
   ; of the way, the share where it is free still and that where it touches. `hits`
   ; of the world then holds what it touches, the deepest first, as seen from `from`.
   (deftype Push [hit Bool way Vec rest Vec free Float64 touch Float64 from Vec])
   (deftype Free [way Vec touched Bool stuck Bool])
-  (deftype Feet [at Vec velocity Vec floor Bool wall Bool ceiling Bool ground Vec beside Vec])
 
-  (sig shove-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn shove-names [w] (Shove.names))
-  (sig stride-names (Fn [(Ref (World a))] (Ptr Byte)))
-  (defn stride-names [w] (Stride.names))
+  (sig standing (Fn [(Ref Vec) (Ref Vec)] Feet))
+  (defn standing [at velocity] (Feet.init @at @velocity false false false (origin) (origin)))
 
   (sig tiny? (Fn [(Ref Vec)] Bool))
   (defn tiny? [v] (all (< (abs @(Vec.x v)) SMALL) (< (abs @(Vec.y v)) SMALL) (< (abs @(Vec.z v)) SMALL)))
-  (sig flat (Fn [(Ref Vec)] Vec))
-  (defn flat [v] (vec @(Vec.x v) 0.0 @(Vec.z v)))
-  ; What is left of v along a side.
-  (sig off (Fn [(Ref Vec) (Ref Vec)] Vec))
-  (defn off [v side] (minus v &(times side (dot v side))))
   ; Which way the side that was hit faces.
   (sig side-of (Fn [(Ref Hit)] Vec))
   (defn side-of [hit] (times (Hit.way hit) -1.0))
@@ -138,26 +133,17 @@
       (if (or (> deep (+ MARGIN slack)) (>= (magnitude &(minus (Push.way push) &along)) (+ MARGIN slack))) @push
         (Push.init @(Push.hit push) along (minus way &along) @(Push.free push) @(Push.touch push) @(Push.from push)))))
 
-  ; One push from here. Fourteen numbers: 1 when something stops it, the way it
-  ; goes, the way that is left, the place of the hit, the way its side faces, and
-  ; the body. `straight` leaves out what it is moved aside to be free.
-  (sig push (Fn [(Ref (World a)) (Ptr Float64) Int Bool] (Ptr Numbers.List)))
-  (defn push [w numbers count straight]
-    (let [out @(World.out w) say (fn [v] (do (Numbers.push! out @(Vec.x v)) (Numbers.push! out @(Vec.y v)) (Numbers.push! out @(Vec.z v))))]
-      (do (Numbers.clear! out)
-          (when (= count (Shove.field-count))
-            (let [row (Shove.read numbers) half (/ @(Shove.height &row) 2.0) shape (Natuur.cylinder @(Shove.radius &row) half)
-                  way (vec @(Shove.dx &row) @(Shove.dy &row) @(Shove.dz &row))
-                  found (pushed! w shape &(vec @(Shove.x &row) (+ @(Shove.y &row) half) @(Shove.z &row)) &way false 1)
-                  went (if straight (kept-straight w &found &way) found)]
-              (do (Numbers.push! out (if @(Push.hit &went) 1.0 0.0))
-                  (say (Push.way &went)) (say (Push.rest &went))
-                  (if @(Push.hit &went)
-                    (let [hit (Hits.at @(World.hits w) 0)]
-                      (do (say &(plus (Push.from &went) (Hit.at &hit))) (say &(side-of &hit)) (Numbers.push! out (cast Float64 @(Hit.body &hit)))))
-                    (do (say &(origin)) (say &(origin)) (Numbers.push! out -1.0)))
-                  (Jolt.Shape.Destroy shape))))
-          out)))
+  ; One push from here. `straight` leaves out what it is moved aside to be free.
+  (sig push (Fn [(Ref (World a)) (Ref Frame) (Ref Vec) (Ref Vec) Bool] Met))
+  (defn push [w frame at way straight]
+    (let [half (/ @(Frame.height frame) 2.0) shape (Natuur.cylinder @(Frame.radius frame) half)
+          found (pushed! w shape &(raised at half) way false 1)
+          went (if straight (kept-straight w &found way) found)]
+      (do (Jolt.Shape.Destroy shape)
+          (if @(Push.hit &went)
+            (let [hit (Hits.at @(World.hits w) 0)]
+              (Met.init true @(Push.way &went) @(Push.rest &went) (plus (Push.from &went) (Hit.at &hit)) (side-of &hit)))
+            (Met.init false @(Push.way &went) (origin) (origin) (origin))))))
 
   ; --- floor, wall and ceiling -----------------------------------------------
 
@@ -200,74 +186,64 @@
           (when (> (magnitude (Push.way &push)) MARGIN)
             (Feet.set-at! feet (raised (Feet.at feet) @(Vec.y (Push.way &push)))))))))
 
-  ; Ten numbers: the feet, the velocity, 1 on the floor, and which way that faces;
-  ; and what `slide` put behind them.
-  (sig answer (Fn [(Ref (World a)) (Ref Feet) Float64] (Ptr Numbers.List)))
-  (defn answer [w feet half]
-    (let [out @(World.out w) put (fn [i v] (do (Numbers.put! out i @(Vec.x v)) (Numbers.put! out (+ i 1) @(Vec.y v)) (Numbers.put! out (+ i 2) @(Vec.z v))))]
-      (do (put 0 &(raised (Feet.at feet) (- 0.0 half))) (put 3 (Feet.velocity feet))
-          (Numbers.put! out 6 (if @(Feet.floor feet) 1.0 0.0)) (put 7 (Feet.ground feet))
-          out)))
-  (sig on-feet (Fn [(Ref Stride)] Feet))
-  (defn on-feet [row]
-    (Feet.init (vec @(Stride.x row) (+ @(Stride.y row) (/ @(Stride.height row) 2.0)) @(Stride.z row))
-               (vec @(Stride.vx row) @(Stride.vy row) @(Stride.vz row)) false false false (origin) (origin)))
+  (sig level-of (Fn [(Ref Frame)] Float64))
+  (defn level-of [frame] (cos (+ @(Frame.steep frame) STEEPER)))
 
   ; Sets it on the floor, if that is near enough below.
-  (sig snap (Fn [(Ref (World a)) (Ptr Float64) Int] (Ptr Numbers.List)))
-  (defn snap [w numbers count]
-    (if (/= count (Stride.field-count)) (do (Numbers.clear! @(World.out w)) @(World.out w))
-      (let [row (Stride.read numbers) half (/ @(Stride.height &row) 2.0) shape (Natuur.cylinder @(Stride.radius &row) half) feet (on-feet &row)]
-        (do (Numbers.fill! @(World.out w) 10 0.0)
-            (set-down! w shape &feet (cos (+ @(Stride.steep &row) STEEPER)) @(Stride.snap &row))
-            (Jolt.Shape.Destroy shape)
-            (answer w &feet half)))))
+  (sig snap! (Fn [(Ref (World a)) (Ref Frame) (Ref Feet)] Unit))
+  (defn snap! [w frame feet]
+    (let [half (/ @(Frame.height frame) 2.0) shape (Natuur.cylinder @(Frame.radius frame) half)]
+      (do (Feet.set-at! feet (raised (Feet.at feet) half))
+          (set-down! w shape feet (level-of frame) @(Frame.snap frame))
+          (Feet.set-at! feet (raised (Feet.at feet) (- 0.0 half)))
+          (Jolt.Shape.Destroy shape))))
 
   ; Goes as fast as it does for `dt` seconds, and slides along what is in the way.
-  ; The answer has three numbers more for each time that something stopped it:
-  ; which way the side that it hit faces.
-  (sig slide (Fn [(Ref (World a)) (Ptr Float64) Int] (Ptr Numbers.List)))
-  (defn slide [w numbers count]
-    (if (/= count (Stride.field-count)) (do (Numbers.clear! @(World.out w)) @(World.out w))
-      (let [row (Stride.read numbers) half (/ @(Stride.height &row) 2.0) shape (Natuur.cylinder @(Stride.radius &row) half)
-            level (cos (+ @(Stride.steep &row) STEEPER)) out @(World.out w) feet (on-feet &row)
-            stood (/= @(Stride.floor &row) 0.0) rises (> @(Vec.y (Feet.velocity &feet)) 0.0)
-            way (times (Feet.velocity &feet) @(Stride.dt &row)) meant (flat &way) sliding false turns 6]
-        (do (Numbers.fill! out 10 0.0)
-            (while (> turns 0)
-              (let [found (pushed! w shape (Feet.at &feet) &way true 6)
-                    push (if sliding found (kept-straight w &found &way))]
-                (do (set! turns (- turns 1))
-                    (Feet.set-at! &feet (plus (Feet.at &feet) (Push.way &push)))
-                    (if (not @(Push.hit &push)) (set! turns 0)
-                      (let [first (Hits.at @(World.hits w) 0) side (side-of &first) kind (take! w &feet level true)
-                            velocity @(Feet.velocity &feet) rest @(Push.rest &push)
-                            against (and (= (bit-and kind WALL) WALL) (<= (dot &meant (Feet.beside &feet)) 0.0))]
-                        (do (Numbers.push! out @(Vec.x &side)) (Numbers.push! out @(Vec.y &side)) (Numbers.push! out @(Vec.z &side))
-                            (cond
-                              ; Straight down on the floor: it stands, also on a slope.
-                              (and @(Feet.floor &feet) (< (magnitude &(raised &(heading &velocity) 1.0)) 0.01))
-                                (do (when (<= (magnitude (Push.way &push)) (+ MARGIN SMALL))
-                                      (Feet.set-at! &feet (minus (Feet.at &feet) (Push.way &push))))
-                                    (Feet.set-velocity! &feet (origin))
-                                    (set! way (origin)))
-                              (tiny? &rest) (set! way (origin))
-                              ; Nearly straight into a wall, within 15 degrees: it stops there.
-                              (all stood against (> (- 0.0 (dot &(heading &(flat (Feet.beside &feet))) &(heading &meant))) 0.9659258262890683))
-                                (do (set! way (vec 0.0 @(Vec.y &way) 0.0))
-                                    (Feet.set-velocity! &feet (vec 0.0 @(Vec.y &velocity) 0.0)))
-                              ; On the floor the first try goes on as it went.
-                              (not (or sliding (not @(Feet.floor &feet)))) (set! way rest)
-                              (let [along (off &rest &side)]
-                                (do ; Over a slope it keeps its heading.
-                                    (when (all @(Feet.floor &feet) (not @(Feet.wall &feet)) (not (tiny? &meant)))
-                                      (set! along (times &(heading &(cross &(cross &(vec 0.0 1.0 0.0) &rest) (Feet.ground &feet))) (magnitude &along))))
-                                    (set! way (if (> (dot &along &velocity) 0.0) along (origin)))
-                                    (when (= (bit-and kind CEILING) CEILING)
-                                      (Feet.set-velocity! &feet (if rises (off &velocity &side) (vec 0.0 @(Vec.y &velocity) 0.0)))))))
-                            (when (tiny? &way) (set! turns 0)))))
-                    (set! sliding true))))
-            (when (and stood (not rises)) (set-down! w shape &feet level @(Stride.snap &row)))
-            (when (and @(Feet.floor &feet) (not rises)) (Feet.set-velocity! &feet (flat (Feet.velocity &feet))))
-            (Jolt.Shape.Destroy shape)
-            (answer w &feet half))))))
+  ; Puts in `sides`, for each time that something stopped it, which way the side
+  ; that it hit faces.
+  (sig slide! (Fn [(Ref (World a)) (Ref Frame) (Ref Feet) Float64 (Ptr Corners.List)] Unit))
+  (defn slide! [w frame feet dt sides]
+    (let [half (/ @(Frame.height frame) 2.0) shape (Natuur.cylinder @(Frame.radius frame) half) level (level-of frame)
+          stood @(Feet.floor feet) rises (> @(Vec.y (Feet.velocity feet)) 0.0)
+          way (times (Feet.velocity feet) dt) meant (flat &way) sliding false turns 6]
+      (do (Corners.clear! sides)
+          (Feet.set-at! feet (raised (Feet.at feet) half))
+          (Feet.set-floor! feet false) (Feet.set-wall! feet false) (Feet.set-ceiling! feet false)
+          (Feet.set-ground! feet (origin)) (Feet.set-beside! feet (origin))
+          (while (> turns 0)
+            (let [found (pushed! w shape (Feet.at feet) &way true 6)
+                  push (if sliding found (kept-straight w &found &way))]
+              (do (set! turns (- turns 1))
+                  (Feet.set-at! feet (plus (Feet.at feet) (Push.way &push)))
+                  (if (not @(Push.hit &push)) (set! turns 0)
+                    (let [first (Hits.at @(World.hits w) 0) side (side-of &first) kind (take! w feet level true)
+                          velocity @(Feet.velocity feet) rest @(Push.rest &push)
+                          against (and (= (bit-and kind WALL) WALL) (<= (dot &meant (Feet.beside feet)) 0.0))]
+                      (do (Corners.push! sides side)
+                          (cond
+                            ; Straight down on the floor: it stands, also on a slope.
+                            (and @(Feet.floor feet) (< (magnitude &(raised &(heading &velocity) 1.0)) 0.01))
+                              (do (when (<= (magnitude (Push.way &push)) (+ MARGIN SMALL))
+                                    (Feet.set-at! feet (minus (Feet.at feet) (Push.way &push))))
+                                  (Feet.set-velocity! feet (origin))
+                                  (set! way (origin)))
+                            (tiny? &rest) (set! way (origin))
+                            ; Nearly straight into a wall, within 15 degrees: it stops there.
+                            (all stood against (> (- 0.0 (dot &(heading &(flat (Feet.beside feet))) &(heading &meant))) 0.9659258262890683))
+                              (do (set! way (vec 0.0 @(Vec.y &way) 0.0))
+                                  (Feet.set-velocity! feet (vec 0.0 @(Vec.y &velocity) 0.0)))
+                            ; On the floor the first try goes on as it went.
+                            (not (or sliding (not @(Feet.floor feet)))) (set! way rest)
+                            (let [along (off &rest &side)]
+                              (do ; Over a slope it keeps its heading.
+                                  (when (all @(Feet.floor feet) (not @(Feet.wall feet)) (not (tiny? &meant)))
+                                    (set! along (times &(heading &(cross &(cross &(vec 0.0 1.0 0.0) &rest) (Feet.ground feet))) (magnitude &along))))
+                                  (set! way (if (> (dot &along &velocity) 0.0) along (origin)))
+                                  (when (= (bit-and kind CEILING) CEILING)
+                                    (Feet.set-velocity! feet (if rises (off &velocity &side) (vec 0.0 @(Vec.y &velocity) 0.0)))))))
+                          (when (tiny? &way) (set! turns 0)))))
+                  (set! sliding true))))
+          (when (and stood (not rises)) (set-down! w shape feet level @(Frame.snap frame)))
+          (when (and @(Feet.floor feet) (not rises)) (Feet.set-velocity! feet (flat (Feet.velocity feet))))
+          (Feet.set-at! feet (raised (Feet.at feet) (- 0.0 half)))
+          (Jolt.Shape.Destroy shape)))))

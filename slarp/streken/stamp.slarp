@@ -1,0 +1,53 @@
+; The stamp of the bullebak. The head of modules/streken/stamp.gd explains it.
+; The schipper swings his anchor with the same rules.
+(include "streek.slarp")
+
+(defmodule Stamp
+  (use Basis Streek)
+  (private REARS RESTS UNDER bring-down!)
+
+  (defrow Numbers trigger radius warn_seconds clear_height throw_away throw_up daze_seconds every_seconds first_seconds rest_seconds act)
+  (def REARS 1) (def RESTS 2)
+  (def UNDER 1)
+
+  (sig fresh! (Fn [(Ref Mind) (Ref Numbers)] Unit))
+  (defn fresh! [m n] (its! m left @(Numbers.first_seconds n)))
+
+  (sig step! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn step! [s m n]
+    (let [over (passes! s m) doing (its m doing)]
+      (do (when (/= doing WALKS) (pace! s m 0.0))
+          (cond (not over) ()
+                (= doing WALKS)
+                  (do (its! m left 0.15)
+                      (near! s (Mind.home m) @(Numbers.trigger n) 2.0)
+                      (when (> (Kolvers.length (of s near)) 0)
+                        (do (go! m REARS @(Numbers.warn_seconds n))
+                            (act! s m (cast Int @(Numbers.act n)))
+                            (say! s m Word.raised (Mind.home m) @(Numbers.radius n) @(Numbers.warn_seconds n)))))
+                (= doing REARS)
+                  (do (near! s (Mind.home m) @(Numbers.radius n) 2.0) (bring-down! s m n))
+                (do (act! s m 0) (go! m WALKS @(Numbers.every_seconds n)))))))
+  ; Asks for the ground under the next kolver in `near`. After the last the stamp
+  ; is over.
+  (sig bring-down! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn bring-down! [s m n]
+    (if (< (of s pick) (Kolvers.length (of s near)))
+      (let [k (Kolvers.at (of s near) (of s pick))] (ask-ground! s UNDER (Kolver.pos &k) 0.3 4.0))
+      (do (say! s m Word.stamped (Mind.home m) @(Numbers.radius n) 0.0)
+          (go! m RESTS @(Numbers.rest_seconds n)))))
+  ; Over it is over the ground they are on, not over its feet: a slope is no way
+  ; out.
+  (sig heard! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn heard! [s m n]
+    (let [k (Kolvers.at (of s near) (of s pick)) at (Kolver.pos &k)]
+      (do (unless (> (- @(Vec.y at) @(Vec.y (Scene.spot s))) @(Numbers.clear_height n))
+            (let [off (flat &(minus at (Mind.home m))) away (if (> (magnitude &off) 0.05) (heading &off) (vec 0.0 0.0 1.0))]
+              (throw! s m @(Kolver.peer &k) &(thrown &away @(Numbers.throw_away n) @(Numbers.throw_up n)) @(Numbers.daze_seconds n))))
+          (of! s pick (+ (of s pick) 1))
+          (bring-down! s m n))))
+
+  (sig hit! (Fn [(Ref Scene) (Ref Mind) Float64 (Ref Numbers)] Unit))
+  (defn hit! [s m amount n] ())
+  (sig gone! (Fn [(Ref Scene) (Ref Mind) (Ref Vec) Bool (Ref Numbers)] Unit))
+  (defn gone! [s m at beaten n] ()))

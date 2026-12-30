@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # Runs the tests twice and compares the logs. A test that plays the same way
-# every time writes the same log twice, except for the port and the ids of
-# the clients, which differ per run and are taken out first. Prints SAME or
-# DIFFERS per test. Exits 0 when every test passed twice and wrote the same.
-#
-# muziek_net has to pass twice but is not compared: it plays real music on the
-# wall clock and logs the bars it got to.
+# every time writes the same log twice, except for the port, the ids of the
+# clients and what it measured on the wall clock (12 ms), which differ per run
+# and are taken out first. Prints SAME or DIFFERS per test. Exits 0 when every
+# test passed twice and wrote the same.
 #
 #   GODOT=/path/to/godot tests/tweemaal.sh             # everything
 #   GODOT=/path/to/godot tests/tweemaal.sh smoke loop   # only the tests named
@@ -25,7 +23,7 @@ normalise() {
 	find "$out" -name '*.exit' -delete
 	rm -f "$out/import.log"
 	find "$out" -name '*.log' -exec env DIR="$dir" perl -pi -e \
-		's#\Q$ENV{DIR}\E#LOGS#g; s/port \d+/port P/g; s/127\.0\.0\.1:\d+/127.0.0.1:P/g' {} +
+		's#\Q$ENV{DIR}\E#LOGS#g; s/port \d+/port P/g; s/turned away peer \d+/turned away peer ID/g; s#/tmp/tmp\.\w+#TMP#g; s/\d+(\.\d+)? ms\b/N ms/g; s/127\.0\.0\.1:\d+/127.0.0.1:P/g' {} +
 	for log in "$out"/*/*.log; do
 		[ -e "$log" ] || continue
 		id="$(sed -n -E 's/.*started as client, id ([0-9]+).*/\1/p' "$log" | head -1)"
@@ -47,9 +45,7 @@ done
 same=0
 differs=0
 while read -r _ name _; do
-	if [ "$name" = muziek_net ]; then
-		echo "SKIPPED $name  (runs on the wall clock)"
-	elif diff -r "$LOGS/n1/$name.log" "$LOGS/n2/$name.log" >"$LOGS/$name.diff" \
+	if diff -r "$LOGS/n1/$name.log" "$LOGS/n2/$name.log" >"$LOGS/$name.diff" \
 		&& { [ ! -d "$LOGS/n1/$name" ] || diff -r "$LOGS/n1/$name" "$LOGS/n2/$name" >>"$LOGS/$name.diff"; }; then
 		same=$((same + 1))
 		echo "SAME    $name"

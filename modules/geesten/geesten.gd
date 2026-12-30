@@ -324,34 +324,26 @@ func kind_of(id: int) -> String:
 
 
 func spawn(kind: String, lane: int = 0, hp_scale: float = 1.0, distance: float = 0.0) -> int:
-	if not ctx.net.is_host() or _geesten.size() >= max_spirits:
-		return -1
-	var soort: Soort = _by_id.get(kind)
-	var pad := _pad(lane)
-	if soort == null or soort.scene == null or pad == null:
-		return -1
-	var half: float = pad.width * 0.5 * soort.spread
-	var health := maxf(soort.hp * hp_scale, 1.0)
-	return _set.spawn({
-		"k": kind, "l": lane, "d": clampf(distance, 0.0, maxf(pad.length() - 0.5, 0.0)), "o": randf_range(-half, half),
-		"hp": health, "mhp": health, "s": randf() * TAU,
-	})
+	return _host_spawn(kind, lane, distance, hp_scale, {})
 
 
 func stand(kind: String, lane: int, distance: float, offset: float = 0.0, hp_scale: float = 1.0) -> int:
-	if not ctx.net.is_host() or _geesten.size() >= max_spirits:
-		return -1
+	return _host_spawn(kind, lane, distance, hp_scale, {"o": offset, "post": true})
+
+
+## `more` goes over what the core says of a spirit that arrives.
+func _host_spawn(kind: String, lane: int, distance: float, hp_scale: float, more: Dictionary) -> int:
 	var soort: Soort = _by_id.get(kind)
-	var pad := _pad(lane)
-	if soort == null or soort.scene == null or pad == null:
+	if not ctx.net.is_host() or soort == null or soort.scene == null:
 		return -1
-	var health := maxf(soort.hp * hp_scale, 1.0)
-	# Short of the road's end: the end is where a spirit leaves with a cheese.
-	var at := clampf(distance, 0.0, maxf(pad.length() - 0.5, 0.0))
+	_keep_roads()
+	var arrival: PackedFloat64Array = _core.arrival(_kinds.find(soort), lane, distance, hp_scale)
+	if arrival.is_empty():
+		return -1
 	return _set.spawn({
-		"k": kind, "l": lane, "d": at, "o": offset, "hp": health, "mhp": health,
-		"s": randf() * TAU, "post": true,
-	})
+		"k": kind, "l": lane, "d": arrival[0], "o": ctx.chance.randf_range(-arrival[1], arrival[1]),
+		"hp": arrival[2], "mhp": arrival[2], "s": ctx.chance.randf() * TAU,
+	}.merged(more, true))
 
 
 func ids() -> Array[int]:
@@ -519,13 +511,7 @@ func _is_tower(source: StringName) -> bool:
 
 ## Host: gives the core the current bonuses of this player.
 func _know(peer: int) -> void:
-	var mods := ctx.service(&"mods")
-	if mods == null or not mods.has_method("total"):
-		return
-	var row := PackedFloat64Array()
-	for key in Kern.names(_core.bonus_names()):
-		row.append(float(mods.total(peer, StringName(key.replace("_", ".")))))
-	_core.set_bonus(peer, row)
+	_core.set_bonus(peer, ctx.bonuses(peer, _core.bonus_names()))
 
 
 ## Lets a change in the inspector work while the game runs. One kind a tick, so
@@ -856,10 +842,7 @@ func _announce_end(geest: Geest, how: int, by: int, source: StringName, pos: Vec
 
 ## What a spirit that got through carries off, as the level's Have tells; or null.
 func _prize() -> Node3D:
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return null
-	for have: Variant in arena.markers(&"have"):
+	for have in ctx.markers(&"have"):
 		if have is Have and (have as Have).taken != null:
 			var prize := (have as Have).taken.instantiate() as Node3D
 			if prize != null:
@@ -899,10 +882,7 @@ func _find_pads() -> void:
 			pad.curve_changed.disconnect(_on_pad_moved)
 	_pads.clear()
 	_pads_moved = true
-	var arena := ctx.service(&"arena")
-	if arena == null or not arena.has_method("markers"):
-		return
-	for node: Variant in arena.markers(&"pad"):
+	for node in ctx.markers(&"pad"):
 		if node is Pad:
 			_pads.append(node)
 	_pads.sort_custom(func(a: Pad, b: Pad) -> bool: return a.lane < b.lane)

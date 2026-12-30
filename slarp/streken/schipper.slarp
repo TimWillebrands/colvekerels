@@ -1,0 +1,93 @@
+; The Schipper, a boss in phases. The head of modules/streken/schipper.gd
+; explains him. Between his calls he is a bullebak: stamp.slarp.
+(include "streek.slarp")
+(include "stamp.slarp")
+
+(defmodule Schipper
+  (use Basis Streek)
+  (private CREW anchor phase-of phase-count call! crew-up!)
+
+  ; The numbers of the stamp, and his own. crew: the kind that comes.
+  (defrow Numbers
+    trigger radius warn_seconds clear_height throw_away throw_up daze_seconds every_seconds first_seconds rest_seconds act
+    crew call_every call_count crew_most call_seconds call_ward crew_spread)
+  (def CREW 9)         ; `why`, apart from those of the stamp
+
+  ; His stamp, with `pause` times the seconds between two.
+  (sig anchor (Fn [(Ref Numbers) Float64] Stamp.Numbers))
+  (defn anchor [n pause]
+    (Stamp.Numbers.init @(Numbers.trigger n) @(Numbers.radius n) @(Numbers.warn_seconds n) @(Numbers.clear_height n)
+                        @(Numbers.throw_away n) @(Numbers.throw_up n) @(Numbers.daze_seconds n) (* @(Numbers.every_seconds n) pause)
+                        @(Numbers.first_seconds n) @(Numbers.rest_seconds n) @(Numbers.act n)))
+
+  ; Phase i of this trick, from 0. Before the first call of `set-phases!` there is
+  ; one, in which nothing changes.
+  (sig phase-of (Fn [(Ref Scene) (Ref Mind) Int] Phase))
+  (defn phase-of [s m i]
+    (let [found (Phase.init -1 0.0 0 1.0 1.0) k 0]
+      (do (for [n 0 (Phases.length (of s phases))]
+            (let [p (Phases.at (of s phases) n)]
+              (when (= @(Phase.trick &p) (its m trick)) (do (when (= k i) (set! found p)) (set! k (+ k 1))))))
+          found)))
+  (sig phase-count (Fn [(Ref Scene) (Ref Mind)] Int))
+  (defn phase-count [s m]
+    (let [k 0]
+      (do (for [n 0 (Phases.length (of s phases))]
+            (let [p (Phases.at (of s phases) n)] (when (= @(Phase.trick &p) (its m trick)) (set! k (+ k 1)))))
+          k)))
+
+  (sig fresh! (Fn [(Ref Mind) (Ref Numbers)] Unit))
+  (defn fresh! [m n] (do (its! m left @(Numbers.first_seconds n)) (its! m next-call @(Numbers.call_every n))))
+
+  (sig step! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn step! [s m n]
+    (if (> (its m calling) 0.0)
+      (do (pace! s m 0.0)
+          (ward! s (its m id) @(Numbers.call_ward n) MOMENT)
+          (its! m calling (- (its m calling) (of s dt)))
+          (when (<= (its m calling) 0.0) (do (act! s m 0) (ask-which! s CREW SPIRITS -1))))
+      (let [share (/ (its m hp) (max (its m max-hp) 0.01)) before (its m phase) now before count (phase-count s m)
+            is (phase-of s m before) called false]
+        (do (pace! s m @(Phase.pace &is))
+            (when (= (its m doing) WALKS)
+              (do ; a great hit may take him past two marks: he goes to the last at once
+                  (while (and (< (+ now 1) count) (let [next (phase-of s m (+ now 1))] (<= share @(Phase.at &next))))
+                    (set! now (+ now 1)))
+                  (cond (/= now before)
+                          (let [next (phase-of s m now)]
+                            (do (its! m phase now)
+                                (say! s m Word.phase &(origin) (cast Float64 (+ now 1)) (cast Float64 count))
+                                (call! s m n @(Phase.crew &next))
+                                (set! called true)))
+                        (and (> now 0) (> @(Numbers.call_every n) 0.0))
+                          (do (its! m next-call (- (its m next-call) (of s dt)))
+                              (when (<= (its m next-call) 0.0)
+                                (do (call! s m n (cast Int @(Numbers.call_count n))) (set! called true))))
+                        ())))
+            (unless called (Stamp.step! s m &(anchor n @(Phase.pause &is))))))))
+  (sig heard! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn heard! [s m n] (if (= (of s why) CREW) (crew-up! s m n) (Stamp.heard! s m &(anchor n 1.0))))
+
+  (sig call! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers) Int] Unit))
+  (defn call! [s m n count]
+    (do (its! m calling (max @(Numbers.call_seconds n) 0.05))
+        (its! m next-call @(Numbers.call_every n))
+        (its! m count count)
+        (act! s m Act.roep)
+        (say! s m Word.calls &(origin) (cast Float64 count) 0.0)))
+  ; They come up around him on his road, as tough against their own kind as he is.
+  (sig crew-up! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn crew-up! [s m n]
+    (let [alive 0 kind (Kinds.at (of s kinds) (its m kind)) scale (/ (its m max-hp) (max @(Kind.hp &kind) 1.0))
+          spread @(Numbers.crew_spread n)]
+      (do (for [i 0 (Things.length (of s things))]
+            (let [t (Things.at (of s things) i)] (when (= @(Thing.kind &t) @(Numbers.crew n)) (set! alive (+ alive 1)))))
+          (let [count (Int.min (its m count) (- (cast Int @(Numbers.crew_most n)) alive))]
+            (for [i 0 count]
+              (let [along (mix spread (* spread -0.5) (/ (cast Float64 i) (max (cast Float64 (- count 1)) 1.0)))]
+                (tell! s SPAWN (cast Int @(Numbers.crew n)) (its m lane) 0 &(origin) scale (max (+ (its m way) along) 0.0) 0.0)))))))
+
+  (sig hit! (Fn [(Ref Scene) (Ref Mind) Float64 (Ref Numbers)] Unit))
+  (defn hit! [s m amount n] ())
+  (sig gone! (Fn [(Ref Scene) (Ref Mind) (Ref Vec) Bool (Ref Numbers)] Unit))
+  (defn gone! [s m at beaten n] ()))

@@ -11,6 +11,23 @@ extends SceneTree
 ## the inspector: put a change that must stay in the table too.
 
 const DIR := "res://modules/muziek/klanken/"
+## Who plays them (Klank, group Player): how far off the beat in milliseconds, how
+## far behind it (what speaks slowly comes in early), how much the hand does to the
+## loudness (nothing on an organ or a harpsichord), and how far off the pitch in
+## cents. What is not listed is the machine, and exact. The music box is a
+## mechanism too, but its pins were set by hand.
+const PLAYERS := {
+	"strijkers": [11, -25, 0.03, 4], "tremolo": [10, -6, 0.02, 4], "cello": [11, -8, 0.03, 5], "viool": [11, -8, 0.04, 5],
+	"contrabas": [9, -2, 0.02, 4], "fluit": [10, -5, 0.03, 5], "hobo": [10, -4, 0.03, 4], "fagot": [10, -2, 0.03, 4],
+	"hoorn": [11, -12, 0.03, 5], "blokfluit": [9, -4, 0.01, 6], "koor": [12, -30, 0.02, 6], "orgel": [6, 0, 0, 0],
+	"klavecimbel": [8, 0, 0, 0], "speeldoos": [4, 0, 0, 0], "klokkenspel": [9, 0, 0.02, 0], "buisklokken": [9, 0, 0.02, 0],
+	"harp": [9, 0, 0.04, 2], "pizzicato": [9, 0, 0.03, 4], "luit": [9, 0, 0.04, 3], "cister": [8, 0, 0.03, 3],
+	"scheurgitaar_links": [5, 0, 0.01, 3], "scheurgitaar_rechts": [5, 0, 0.01, 3], "hakgitaar_links": [4, 0, 0.02, 2], "hakgitaar_rechts": [4, 0, 0.02, 2],
+	"sologitaar": [8, 3, 0.02, 4], "galmgitaar": [9, 0, 0.02, 3], "zweefgitaar": [10, -30, 0.02, 4], "basgitaar": [5, 3, 0.02, 2],
+	"pauken": [7, 0, 0.02, 3], "bastrom": [3, 0, 0.01, 4], "snaartrom": [4, 3, 0.02, 8], "tom": [5, 0, 0.02, 6],
+	"hihat": [4, 0, 0.03, 10], "hihat_open": [4, 0, 0.02, 8], "bekken": [5, 0, 0.02, 5], "china": [5, 0, 0.02, 5],
+	"ride": [4, 0, 0.03, 6], "tamboerijn": [7, 0, 0.03, 10],
+}
 const HOUD := 0
 const LUS := 1
 const EENS := 2
@@ -99,17 +116,14 @@ func _init() -> void:
 			klank.sample_mode = int(row[1])
 			var samples: Array = list[row[3] if row.size() > 3 else id]["monsters"]
 			samples.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["midi"]) < int(b["midi"]))
-			var streams: Array[AudioStreamWAV] = []
 			var roots := PackedInt32Array()
 			for sample: Dictionary in samples:
-				var stream: AudioStreamWAV = load(DIR + "monsters/" + str(sample["bestand"]))
-				if stream == null or stream.stereo or stream.format != AudioStreamWAV.FORMAT_16_BITS:
-					printerr("BAD SAMPLE ", sample["bestand"], " ", stream)
-					quit(1)
-					return
-				streams.append(stream)
 				roots.append(int(sample["midi"]))
-			klank.samples = streams
+			klank.bank = DIR + "monsters/" + str(list[row[3] if row.size() > 3 else id]["bank"])
+			if not FileAccess.file_exists(klank.bank):
+				printerr("NO BANK ", klank.bank)
+				quit(1)
+				return
 			klank.roots = roots
 		var props: Dictionary = row[2]
 		for key: String in props:
@@ -118,6 +132,11 @@ func _init() -> void:
 				quit(1)
 				return
 			klank.set(key, props[key])
+		if PLAYERS.has(id):
+			klank.loose = PLAYERS[id][0]
+			klank.behind = PLAYERS[id][1]
+			klank.touch = PLAYERS[id][2]
+			klank.cents = PLAYERS[id][3]
 		var err := ResourceSaver.save(klank, DIR + id + ".tres")
 		if err != OK:
 			printerr("SAVE FAILED ", id, " ", err)

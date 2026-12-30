@@ -1,0 +1,24 @@
+; The veil of the wit wief. The head of modules/streken/sluier.gd explains it.
+(include "streek.slarp")
+
+(defmodule Sluier
+  (use Basis Streek)
+  (private EVERY)
+
+  (defrow Numbers reach factor veils_herself linger_seconds)
+  (def EVERY 0.25)     ; seconds between two looks at who is near her
+
+  (sig fresh! (Fn [(Ref Mind) (Ref Numbers)] Unit))
+  (defn fresh! [m n] (its! m left 0.0))
+  (sig step! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn step! [s m n] (when (passes! s m) (do (its! m left EVERY) (ask-which! s 1 SPIRITS -1))))
+  (sig heard! (Fn [(Ref Scene) (Ref Mind) (Ref Numbers)] Unit))
+  (defn heard! [s m n]
+    (for [i 0 (Things.length (of s things))]
+      (let [t (Things.at (of s things) i) id (cast Int @(Thing.id &t))]
+        (when (and (<= (flat-far &(place-of &t) (Mind.pos m)) @(Numbers.reach n)) (or (/= id (its m id)) (/= @(Numbers.veils_herself n) 0.0)))
+          (ward! s id @(Numbers.factor n) @(Numbers.linger_seconds n))))))
+  (sig hit! (Fn [(Ref Scene) (Ref Mind) Float64 (Ref Numbers)] Unit))
+  (defn hit! [s m amount n] ())
+  (sig gone! (Fn [(Ref Scene) (Ref Mind) (Ref Vec) Bool (Ref Numbers)] Unit))
+  (defn gone! [s m at beaten n] ()))

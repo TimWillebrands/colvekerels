@@ -15,11 +15,12 @@
     damage_per_smak min_hit_speed pass_cost bounce knock_per_smak stagger_per_smak hit_cooldown ball_radius
     impact_radius impact_share impact_edge suck_radius suck_metres suck_seconds
     burn_seconds burn_every frost_seconds arc_reach arc_share arc_most chain_reach chain_speed
-    hunt_reach hunt_depth hunt_seconds hunts_per_tick slide_seconds push_share post_rest_seconds gravity)
+    hunt_reach hunt_depth hunt_seconds hunts_per_tick slide_seconds push_share post_rest_seconds gravity
+    max_spirits)
   ; Rules for one kind: exports of modules/geesten/geest_soort.gd.
   (defrow Kind
     speed toughness push_resistance front_share front_arc_deg front_over_deg front_toughness
-    hover_height sway sway_speed erratic surge)
+    hover_height sway sway_speed erratic surge hp spread)
   ; A new spirit. `act` and `burden` are indices in ACTS and STOFFEN of the
   ; module. `middle`, `bottom` and `top` are metres above the body's origin.
   (defrow Birth

@@ -10,6 +10,7 @@ extends "res://core/module.gd"
 ## `tolerance` metres of where the struck ball first touches the floor.
 ## Prints BOOG PASS or BOOG FAIL and exits 0 or 1.
 
+const Kolver = preload("res://modules/kolvers/kolver.gd")
 const Layers = preload("res://core/layers.gd")
 
 const BASE := Vector3(0.0, 300.0, 0.0)
@@ -59,7 +60,7 @@ func _run() -> void:
 	kolvers.set_local_brain(_brain)
 	while kolvers.local_kolver() == null:
 		await get_tree().physics_frame
-	var me: SUCC = kolvers.local_kolver()
+	var me: Kolver = kolvers.local_kolver()
 	var id := ctx.net.local_id()
 
 	for mepper: bool in [false, true]:
@@ -71,7 +72,7 @@ func _run() -> void:
 					_brain.yaw = 0.0
 					_brain.pitch = pitch
 					me.velocity = Vector3.ZERO
-					me.teleport(Transform3D(Basis.IDENTITY, BASE + Vector3(randf_range(-200, 200), 0.05, 250)))
+					me.teleport(Transform3D(Basis.IDENTITY, BASE + Vector3(ctx.chance.randf_range(-200, 200), 0.05, 250)))
 					await _ticks(15)
 					while float(stroke.cooldown()["left"]) > 0.0:
 						await _ticks(1)

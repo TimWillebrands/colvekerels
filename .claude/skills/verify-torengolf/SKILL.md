@@ -8,7 +8,7 @@ description: Drive the real Torengolf game (Godot 4.8) the way a player does, wi
 Torengolf is a co-op golf and tower-defence game in Godot 4.8. A player touches
 it through a 3D window: WASD, mouse look, left mouse to strike or build, Q for
 the build wheel to choose what to build, G, X, Tab, C. This skill starts the game solo in a virtual X display
-(`xvfb-run`) and plays a **scenario** through `Input.parse_input_event`, the
+(`tools/met_scherm.sh`) and plays a **scenario** through `Input.parse_input_event`, the
 same input path a keyboard and mouse take. Every action and its result go into
 an evidence folder.
 
@@ -18,7 +18,7 @@ Everything lives in `.claude/skills/verify-torengolf/`:
 | --- | --- |
 | `doctor.sh` | Read-only readiness check. Run it first and whenever something looks off. |
 | `drive.sh SCENARIO [GAME_ARG ...]` | Launches one isolated run, plays the scenario, writes evidence, exits with the verdict. |
-| `alles.sh [SCENARIO ...]` | Drives every scenario (or the ones named) side by side, `VERIFY_JOBS` at a time (default 4), and prints PASS or FAIL per scenario. About four minutes for all of them. |
+| `alles.sh [SCENARIO ...]` | Drives every scenario (or the ones named) side by side, `VERIFY_JOBS` at a time (default: as many as fit in the free video memory, six at most), and prints PASS or FAIL per scenario. A minute and a quarter for all of them. |
 | `cleanup.sh` | Stops runs that drive.sh started (and only those). Keeps evidence. |
 | `drive_module.gd` | The driver, added to the match with `--with`. Its header lists every scenario step. |
 | `scenarios/*.txt` | Proven scenarios. Copy one to start a new one. |
@@ -34,7 +34,7 @@ Paths below are from the repo root, `/home/tim/torengolf`.
 
 Every line must say `ok` (a `warn` about import is fine; drive.sh imports).
 It checks: the Godot binary exists and is 4.8 (default: `godot` on PATH,
-override with `GODOT=`), `xvfb-run` exists, the
+override with `GODOT=`), `Xvfb` exists, the
 project has been imported (`.godot/global_script_class_cache.cfg`), which
 commit and how many changed files you are on, and that no earlier run is
 still alive. Exit 0 means drive.
@@ -45,8 +45,11 @@ There is no long-lived instance. Each `drive.sh` call is one launch, one
 scenario and one teardown. A run plays at a fixed 60 frames per second with
 a fixed seed, on the game's own clock, so it plays the same way every time,
 however busy the machine is: runs may go side by side, and one passing run
-is proof. Game time passes slower than the wall clock, because drawing a
-frame takes longer than the 1/60 s it stands for. `VERIFY_REALTIME=1` plays
+is proof. Nobody looks at the window but the shots, so only those are drawn,
+and in between the game takes just the time it needs to compute: a scenario of
+a minute is over in five to ten seconds. The game does not notice: with
+`--drive-tekent=alles` every frame is drawn, the log is the same and the
+pictures differ no more than their grain. `VERIFY_REALTIME=1` plays
 on the wall clock instead, as on a player's machine, and then waits until it
 runs alone; use it for what depends on the real frame rate.
 
@@ -64,8 +67,8 @@ every scenario in `scenarios/` runs with its name alone.
 What it runs (also saved as `command` in the evidence folder):
 
 ```
-xvfb-run -a -s "-screen 0 1600x900x24" $GODOT --path . --resolution 1600x900 -- \
-  --solo --with=drive:res://.claude/skills/verify-torengolf/drive_module.gd \
+tools/met_scherm.sh 1600x900 $GODOT --fixed-fps 60 --audio-driver Dummy --path . --resolution 1600x900 -- \
+  --solo --seed=1 --drive-tekent=foto --with=drive:res://.claude/skills/verify-torengolf/drive_module.gd \
   --drive=<scenario> --drive-out=<evidence dir> --quit-after=120 [GAME_ARG ...]
 ```
 
@@ -77,18 +80,19 @@ xvfb-run -a -s "-screen 0 1600x900x24" $GODOT --path . --resolution 1600x900 -- 
   and every module is set up. The first scenario step should still be
   `wait 3`: the level, the HUD and (in oefenspel) the book in choose mode need a
   moment to appear.
-- If `[drive] ready` does not show within 60 s (a script parse error, a
-  missing module), drive.sh stops the run and exits 143 or 137. Look for
-  `SCRIPT ERROR` in `godot.log`.
-- `VERIFY_TIMEOUT=SECONDS` changes the overall limit (default 120). Reaching
-  it exits 2 with no verdict.
+- When the driver or another module does not load (a parse error, a missing
+  file) the run ends at once with exit 3. Look for `SCRIPT ERROR` in
+  `godot.log`.
+- `VERIFY_TIMEOUT=SECONDS` changes the limit in game time (default 120).
+  Reaching it exits 2 with no verdict. `VERIFY_LIMIT` (default 600) is the
+  limit on the wall clock; reaching that exits 124.
 - `VERIFY_SIZE=1280x720` changes the size of the window and the virtual
   screen (default 1600x900).
 - Do not use `--headless`: the gameplay modules ignore input without a
   window, and the driver refuses to run.
 
 Exit codes: `0` every `expect` held, `1` an `expect` failed (the line
-`[drive] FAIL ...` names each one), `2` timed out, anything else is a crash.
+`[drive] FAIL ...` names each one), `2` timed out, `3` a module did not load, anything else is a crash.
 
 Teardown is automatic: the scenario's `quit` step ends Godot, and Xvfb goes
 with it. drive.sh puts each run in its own process group (`pgid` in the

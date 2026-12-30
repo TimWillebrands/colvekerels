@@ -3,7 +3,7 @@
 (include "../basis.slarp")
 (include "bestorming.slarp")
 (include "toets.slarp")
-(include "../geesten/wereld.slarp")
+(include "../geesten/oefenveld.slarp")
 
 (use Basis Toets)
 
@@ -157,9 +157,6 @@
 (sig play (Fn [Float64] Played))
 (defn play [bite]
   (let [p (Bestorming.create) match (Pointer.get p 0) m &match q (Wereld.create) world (Pointer.get q 0) w &world
-        rules [0.3 4.0 1.0 0.45 0.012 0.004 0.3 0.16  3.5 0.6 0.3 6.0 3.0 0.3
-               4.0 0.5 2.5 6.0 0.5 8.0 14.0 24.0  3.5 4.0 0.12 4.0 0.22 0.4 1.0 9.8]
-        kind [2.0 60.0 0.0 1.0 140.0 40.0 4.0  0.0 0.0 0.35 0.0 0.0]
         ticks 0 guarded false dt (/ 1.0 60.0) todo (Numbers.make 8)
         born-so-far (Numbers.make 256)                              ; does it stand? for each; an id is a place in it
         born (fn [kind lane at hp stands]
@@ -189,9 +186,7 @@
                           (do (Wereld.remove! w id)
                               (and-so (if (= (Numbers.at fates (* 2 i)) (cast Float64 Wereld.LEAKED)) (Bestorming.leaked! m id 1) (Bestorming.died! m id))))))))]
     (do (set-up m)
-        (Wereld.set-rules! w (Array.unsafe-raw &rules) (Array.length &rules))
-        (Wereld.set-kind! w 0 (Array.unsafe-raw &kind) (Array.length &kind))
-        (Wereld.set-kind! w 1 (Array.unsafe-raw &kind) (Array.length &kind))
+        (Oefenveld.fill! w 2)
         (for [lane 0 4]
           (let [x (* 20.0 (cast Float64 lane)) road [x 0.0 0.0  x 0.0 20.0  x 0.0 40.0]]
             (Wereld.add-road! w lane 4.0 40.0 false (Array.unsafe-raw &road) 9)))

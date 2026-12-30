@@ -21,9 +21,9 @@ func _module_start() -> void:
 	var stroke := ctx.service(&"stroke")
 	if stroke == null or not ctx.args.has("boog-kind"):
 		return
-	var kinds: Array = stroke.kind_ids()
-	stroke.set("_kind_index", maxi(kinds.find(str(ctx.args["boog-kind"])), 0))
-	stroke.set("_charge", float(str(ctx.args.get("boog-charge", 0.7))))
+	stroke.select(str(ctx.args["boog-kind"]))
 	# Hold the wind-up without a mouse: the charge stays where it was put.
+	var club: RefCounted = stroke.get("_core")
+	club.begin()
+	club.wind(float(str(ctx.args.get("boog-charge", 0.7))) * float(stroke.get("windup_seconds")))
 	stroke.set("windup_seconds", 1000000.0)
-	stroke.set("_charging", true)

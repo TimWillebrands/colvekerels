@@ -17,7 +17,7 @@ const LICENCES := {
 	"Slarp.txt": "res://slarp/LICENSE",
 	"Jolt.txt": "res://addons/slarp/JOLT.md",
 	"GodotSteam.txt": "res://addons/godotsteam/LICENSE.md",
-	"SUCC.txt": "res://addons/SUCC/LICENSE",
+	"SUCC.txt": "res://slarp/kolver/SUCC-LICENSE",
 	"barelymusician.txt": "res://addons/barelymusician/LICENSE.md",
 	"FluidR3 (instrumenten).txt": "res://modules/muziek/klanken/monsters/FluidR3-COPYING.txt",
 	"IM Fell (letter).txt": "res://sfeer/papier/letters/OFL-IMFell.txt",

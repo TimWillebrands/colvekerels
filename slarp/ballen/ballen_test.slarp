@@ -130,6 +130,17 @@
           (all (near? (Ballen.rolled-by w 3) 3.0) (= (Ballen.flown-by w 3) 0.0) (near? (Ballen.speed-of w 3) 30.0)
                (= (Pointer.address (Ballen.velocity-of w 3)) 0) (= (Numbers.length (Ballen.tick! w TICK)) 0))))))
 
+; The row of the balls in play says what the questions about one ball say.
+(defn test-in-play []
+  (on-floor w
+    (let [last (row)]
+      (do (ball w 1 -10.0 0.16 0.0 0.0) (ball w 2 -10.0 3.0 0.0 0.0) (ball w 3 0.0 0.16 0.0 0.0)
+          (Ballen.strike! w 3 8.0 0.0 0.0 1.0) (Ballen.strike! w 1 5.0 0.0 0.0 1.0)
+          (run w 20 0 &last)
+          (let [l (Ballen.in-play w)]
+            (all (= (Numbers.length l) 6) (= (Numbers.at l 0) 1.0) (= (Numbers.at l 3) 3.0) (> (Numbers.at l 4) 1.0)
+                 (= (Numbers.at l 4) (Ballen.rolled-by w 3)) (= (Numbers.at l 5) (Ballen.speed-of w 3))))))))
+
 ; It comes near once, also when it stays there.
 (defn test-came-near []
   (on-floor w

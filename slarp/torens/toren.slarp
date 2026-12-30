@@ -8,7 +8,7 @@
 
   ; Exports of modules/torens/torens.gd with the same names.
   (defrow Rules
-    reach reach_slack road_margin tower_gap max_slope_deg max_step max_ground_height sell_refund
+    reach reach_slack road_margin tower_gap max_slope_deg max_step max_ground_height sell_refund sell_reach
     glow_haste room_for food_at_start)
   ; Exports of modules/torens/toren.gd: what every tower has.
   (defrow Body footprint_radius height attack_range shots_per_ball balls_max balls_at_start catch_margin catch_above)
@@ -126,18 +126,13 @@
 
   ; --- its head --------------------------------------------------------------
 
-  ; Turned around Y, like a node with this rotation.y.
-  (sig turned (Fn [(Ref Vec) Float64] Vec))
-  (defn turned [v angle]
-    (let [c (cos angle) s (sin angle) x @(Vec.x v) z @(Vec.z v)]
-      (vec (+ (* c x) (* s z)) @(Vec.y v) (- (* c z) (* s x)))))
   ; An angle between -PI and PI.
   (sig wrapped (Fn [Float64] Float64))
   (defn wrapped [angle] (- angle (* TAU (floor (/ (+ angle (/ TAU 2.0)) TAU)))))
   ; Turns the head toward a point. Gives how far off it still is, in radians.
   (sig aim! (Fn [(Ref Tower) (Ref Vec) Float64] Float64))
   (defn aim! [t at step]
-    (let [way (minus at (Tower.pos t)) near (turned &way (- 0.0 (its t yaw))) local (minus &near (Tower.pivot t))
+    (let [way (minus at (Tower.pos t)) near (yawed &way (- 0.0 (its t yaw))) local (minus &near (Tower.pivot t))
           x @(Vec.x &local) z @(Vec.z &local)]
       (if (< (+ (* x x) (* z z)) 0.0001)
         0.0
@@ -147,8 +142,8 @@
   (sig mouth-of-fire (Fn [(Ref Tower)] Vec))
   (defn mouth-of-fire [t]
     (if (its t muzzles)
-      (let [in-head (turned (Tower.muzzle t) (its t heading)) in-tower (plus &in-head (Tower.pivot t))]
-        (plus (Tower.pos t) &(turned &in-tower (its t yaw))))
+      (let [in-head (yawed (Tower.muzzle t) (its t heading)) in-tower (plus &in-head (Tower.pivot t))]
+        (plus (Tower.pos t) &(yawed &in-tower (its t yaw))))
       (top-of t)))
   (sig top-of (Fn [(Ref Tower)] Vec))
   (defn top-of [t] (raised (Tower.pos t) (body t height))))

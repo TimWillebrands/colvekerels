@@ -17,8 +17,8 @@
 ; Four kinds without bonuses, one for each craft: kind and craft have one number.
 (sig set-up (Fn [(Ref Torens.Town)] Unit))
 (defn set-up [w]
-  (let [rules [6.0 1.0 0.3 0.3 20.0 0.4 1.0 0.7 0.25 0.5 1.0] kind [0.0 0.0 0.0 0.0]]
-    (do (Torens.set-rules! w true (raw rules) 11)
+  (let [rules [6.0 1.0 0.3 0.3 20.0 0.4 1.0 0.7 9.0 0.25 0.5 1.0] kind [0.0 0.0 0.0 0.0]]
+    (do (Torens.set-rules! w true (raw rules) 12)
         (for [i 0 4] (do (Torens.set-kind! w i (raw kind) 4) ())))))
 
 ; Tower `id` of player 1 at x, 0, 0. It holds 10 shots of 15, reaches 10 metres
@@ -142,8 +142,8 @@
 
 (defn test-without-supply-nobody-eats []
   (in-town w log
-    (let [one [7.0 5.0 1.0 0.0 1.0] rules [6.0 1.0 0.3 0.3 20.0 0.4 1.0 0.7 0.25 0.5 1.0]]
-      (do (Torens.set-rules! w false (raw rules) 11)
+    (let [one [7.0 5.0 1.0 0.0 1.0] rules [6.0 1.0 0.3 0.3 20.0 0.4 1.0 0.7 9.0 0.25 0.5 1.0]]
+      (do (Torens.set-rules! w false (raw rules) 12)
           (shooter! w 1 0.0 100.0 0.0 1.0 0.0 0.0)
           (run! w log 50 true (raw one) 5)
           (all (> (count-of log Torens.ACT) 1) (= (count-of log Torens.HUNGRY) 0) (= (Numbers.length (Torens.feed w 1 1 1.0 1 false)) 0))))))
@@ -319,6 +319,15 @@
              (= (may w 2.0 1.0 50.0 6.0 0.0 1.3 1.0 1.0) Bouwplaats.BANNED)     ; on a roof the road is no matter
              (= (may w 2.0 1.0 50.0 6.0 0.0 1.4 1.1 0.0) Bouwplaats.CROWDED)
              (= (may w 2.4 1.0 50.0 6.0 0.0 1.4 1.1 0.0) Bouwplaats.FINE)))))
+
+; Its height is no matter, and a guest may be a metre further.
+(defn test-who-may-sell []
+  (in-town w log
+    (do (plain! w 1 0.0)
+        (all (Torens.may-sell? w 1 9.0 5.0 0.0 false)
+             (not (Torens.may-sell? w 1 9.5 0.0 0.0 false))
+             (Torens.may-sell? w 1 9.5 0.0 0.0 true)
+             (not (Torens.may-sell? w 2 0.0 0.0 0.0 true))))))
 
 ; The ground: feeler 2 meets something else than the rest.
 (sig lies (Fn [(Ref Torens.Town) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] Int))

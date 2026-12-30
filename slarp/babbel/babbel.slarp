@@ -1,0 +1,69 @@
+; A text as yapping: which syllables, when, how high and how loud, and where the
+; orchestra may comment. The shell gives a voice, moods, the beat and the chord of
+; the moment, and turns the rows of `syllables` and `gestures` into sound.
+;
+; The same calls give the same babble: chance comes from the seed and the text.
+; letters.slarp reads UTF-8, woord.slarp cuts words and tekst.slarp makes sentences.
+; spreker.slarp gives them a mood, maat.slarp their time and wijs.slarp their melody.
+(include "../basis.slarp")
+(include "tekst.slarp")
+(include "spreker.slarp")
+(include "maat.slarp")
+(include "wijs.slarp")
+
+(defmodule Babbel
+  (use Basis Letters Spreker)
+  (private gesture! answer!)
+
+  (sig gesture! (Fn [(Ref Speaker) Float64 Int Float64 Int Float64] Unit))
+  (defn gesture! [s at kind weight mood pitch]
+    (let [l (of s gestures)]
+      (do (Numbers.push! l at) (Numbers.push! l (cast Float64 kind)) (Numbers.push! l (clamp weight 0.0 1.0)) (Numbers.push! l (cast Float64 mood))
+          (Numbers.push! l pitch))))
+  (sig answer! (Fn [(Ref Speaker)] Unit))
+  (defn answer! [s]
+    (let [l (syls-of s) rows (of s rows)]
+      (for [k 0 (Tekst.Sentences.length (sentences-of s))]
+        (let [z (Tekst.Sentences.at (sentences-of s) k) m (sentence &z mood)]
+          (for [j (sentence &z first) (sentence &z last)]
+            (let [p (Tekst.Phrases.at (phrases-of s) j) ends (phrase &p ends) n (cast Float64 (- (phrase &p last) (phrase &p first)))]
+              (do (for [i (phrase &p first) (phrase &p last)]
+                    (let [y (Tekst.Syls.at l i) v (syl &y vowel) put (fn [x] (Numbers.push! rows x)) count (fn [n] (Numbers.push! rows (cast Float64 n)))]
+                      (do (when (= i 0) (gesture! s (syl &y at) OPENS 0.5 m (syl &y middle)))
+                          (when (all (= (syl &y kind) Woord.LAUGH) (or (= i 0) (let [x (Tekst.Syls.at l (- i 1))] (/= (syl &x kind) Woord.LAUGH)))) (gesture! s (syl &y at) LAUGHS 0.7 m (syl &y middle)))
+                          (when (= (syl &y kind) Woord.SIGH) (gesture! s (syl &y at) SIGHS 0.6 m (syl &y middle)))
+                          (put (syl &y at)) (put (syl &y seconds)) (put (syl &y from)) (put (syl &y middle)) (put (syl &y to)) (put (syl &y loud))
+                          (put (Woord.open-of v)) (put (Woord.to-open-of v)) (put (Woord.front-of v)) (put (Woord.to-front-of v))
+                          (count (syl &y onset)) (count (syl &y coda)) (count (syl &y stress)) (put (syl &y shake)) (count m)
+                          (count (syl &y first)) (count (syl &y last))
+                          (of! s length (+ (syl &y at) (syl &y seconds))))))
+                  (when (/= ends Tekst.BREATH)
+                    (let [y (Tekst.Syls.at l (- (phrase &p last) 1)) size (min 0.35 (* 0.02 n))]
+                      (gesture! s (of s length)
+                        (cond (> ends Tekst.SWOOPS) PAUSES (= ends Tekst.SWOOPS) ASKS (= ends Tekst.SPLIT) PAUSES ends)
+                        (if (or (> ends Tekst.SWOOPS) (= ends Tekst.SPLIT)) (+ 0.12 size) (sum 0.4 size (* 0.1 (cast Float64 (- (sentence &z force) 1)))))
+                        m (syl &y to)))))))))))
+
+  ; More than this is no speech any more.
+  (def MOST-BYTES 262144)
+  ; `false`: nothing to say.
+  (sig speak! (Fn [(Ref Speaker) (Ptr Byte) Int Int Int] Bool))
+  (defn speak! [s text n asked seed]
+    (do (Numbers.clear! (of s rows)) (Numbers.clear! (of s gestures)) (of! s length 0.0)
+        (if (any (> n MOST-BYTES) (not (Tekst.read! (Speaker.page s) text (if (> n MOST-BYTES) 0 n) (of s names))))
+          false
+          (let [codes @(Tekst.Page.codes (Speaker.page s)) h (+ 7919 (* seed 0x9E3779B1))]
+            (do (for [i 0 (Ints.length codes)] (set! h (+ (* h 131) (Ints.at codes i))))
+                (of! s dice h) (chance! s) (chance! s)
+                (moods! s (if (< asked (Moods.length (of s moods))) asked -1))
+                (Wijs.motif! s) (Wijs.accents! s) (Maat.time! s) (Wijs.sing! s) (answer! s)
+                true)))))
+
+  (sig syllables (Fn [(Ref Speaker)] (Ptr Numbers.List)))
+  (defn syllables [s] (of s rows))
+  (sig gestures (Fn [(Ref Speaker)] (Ptr Numbers.List)))
+  (defn gestures [s] (of s gestures))
+  (sig length (Fn [(Ref Speaker)] Float64))
+  (defn length [s] (of s length))
+  (sig shown (Fn [(Ref Speaker)] (Ptr Bytes.List)))
+  (defn shown [s] @(Tekst.Page.shown (Speaker.page s))))

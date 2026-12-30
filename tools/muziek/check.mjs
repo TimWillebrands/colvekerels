@@ -18,6 +18,7 @@ for (const id of ["gildehof", "zomeravond", "windeken", "dwaallicht", "springtij
   const b = await createPlayer(module, score)
   assert.throws(() => a.bar({...cue, pressure: NaN}), RangeError)
   assert.throws(() => a.bar({...cue, progress: 1.01}), RangeError)
+  assert.throws(() => a.feel(NaN), RangeError)
   const first = a.bar(cue)
   assert.deepEqual(first, b.bar(cue))
   assert.ok(first.notes.length)
@@ -44,7 +45,7 @@ for (const id of ["gildehof", "zomeravond", "windeken", "dwaallicht", "springtij
   for (const {cue} of oracle) assert.deepEqual(a.bar(cue), b.bar(cue))
 
   const straight = structuredClone(score)
-  for (const layer of straight.layers) { layer[7] = 0; layer[8] = 0 }
+  straight.human = 0
   for (const page of straight.pages.flat(2)) for (const row of page.notes) row[7] = 1
   await compare(id, score, oracle, "live")
   await compare(id, straight, JSON.parse(readFileSync(join(process.argv[3], id + ".straight.json"))), "straight")
@@ -64,14 +65,17 @@ async function compare(id, score, oracle, mode) {
     assert.ok(p.sting(expected.sting))
     const response = p.beat(expected.beat)
     const answer = expected.answer.sort((a,b) => a[2] - b[2])
-    assert.deepEqual(response.map(n => [n.voice, n.midi, n.tick, n.duration, n.velocity]), answer, at + " sting")
+    assert.deepEqual(response.map(n => [n.voice, n.midi, n.tick, n.duration, n.velocity, n.midi]), answer, at + " sting")
     responses += response.length
     const sorted = expected.notes.sort((a,b) => a[2] - b[2])
     assert.equal(actual.notes.length, sorted.length, at + " notes")
-    for (const [j, [voice, midi, tick, duration, velocity]] of sorted.entries()) {
+    for (const [j, [voice, midi, tick, duration, velocity, pitch]] of sorted.entries()) {
       const n = actual.notes[j]
-      assert.deepEqual([n.voice, n.midi, n.tick, n.duration], [voice,midi,tick,duration], at + " note " + j)
-      assert.ok(Math.abs(n.velocity - velocity) < 1e-6, at + " velocity " + j)
+      assert.deepEqual([n.voice, n.midi, n.duration], [voice,midi,duration], at + " note " + j)
+      for (const [field, value] of Object.entries({tick, velocity, pitch}))
+        assert.ok(Math.abs(n[field] - value) < 1e-6, at + " " + field + " " + j)
+      // Only a rolled chord is off its place then, and never before it.
+      if (mode === "straight") assert.ok(n.tick >= n.written && n.pitch === n.midi, at + " exact " + j)
       count++
     }
   }

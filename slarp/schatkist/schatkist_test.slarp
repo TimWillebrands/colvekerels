@@ -1,0 +1,136 @@
+; tools/bouw_slarp.sh runs these before every build. They play the part of the
+; shell: they lay the coins and put in the purse what the core says.
+(include "../basis.slarp")
+(include "schatkist.slarp")
+
+(use Basis)
+
+(defn near? [a b] (< (abs (- a b)) 0.000001))
+(defmacro raw [row] `(Array.unsafe-raw &%row))
+; Runs the body with w, a new purse of 100 coins.
+(defmacro in-purse [w body]
+  `(let [p (Schatkist.create) purse (Pointer.get p 0) %w &purse]
+     (let [answer (do (rules! %w 0.5) (Schatkist.set-coins! %w 100) %body)]
+       (do (Pointer.set! p 0 purse) (Schatkist.destroy p) answer))))
+
+; A kolver reaches 2 metres, at most 3 times as far, and 1 metre up and down.
+; Coins within 1.5 metres join, and there are never more than 3.
+(sig rules! (Fn [(Ref Schatkist.Purse) Float64] Unit))
+(defn rules! [w sweep-rate]
+  (let [rules [100.0 2.0 2.0 1.0 sweep-rate 1.5 3.0]] (do (Schatkist.set-rules! w (raw rules) 7) ())))
+
+; --- the shell ---------------------------------------------------------------
+
+; Drops a coin of this worth at x; when it has to be laid it becomes coin `id`.
+; Gives what the core told first, or -1.
+(sig drop! (Fn [(Ref Schatkist.Purse) Int Float64 Int] Int))
+(defn drop! [w id x amount]
+  (let [events (Schatkist.drop! w x 0.0 0.0 amount)]
+    (if (= (Numbers.length events) 0)
+      -1
+      (let [what (cast Int (Numbers.at events 0))]
+        (do (when (= what Schatkist.LAY) (Schatkist.lay! w id (Numbers.at events 4) (Numbers.at events 5) (Numbers.at events 6) amount))
+            what)))))
+; Puts in the purse what these events pay, and gives them back.
+(sig paid! (Fn [(Ref Schatkist.Purse) (Ptr Numbers.List)] (Ptr Numbers.List)))
+(defn paid! [w events]
+  (do (for [i 0 (/ (Numbers.length events) 7)]
+        (let [what (cast Int (Numbers.at events (* 7 i)))]
+          (when (or (= what Schatkist.PICKED) (= what Schatkist.SWEPT)) (do (Schatkist.add! w (cast Int (Numbers.at events (+ 2 (* 7 i))))) ()))))
+      events))
+; One kolver at x and height y.
+(sig walk! (Fn [(Ref Schatkist.Purse) Float64 Float64 Float64] (Ptr Numbers.List)))
+(defn walk! [w x y raap] (let [row [1.0 x y 0.0 raap]] (paid! w (Schatkist.gather! w (raw row) 5))))
+(sig picks? (Fn [(Ref Schatkist.Purse) Float64 Float64 Float64] Bool))
+(defn picks? [w x y raap] (> (Numbers.length (walk! w x y raap)) 0))
+
+; Does this row hold exactly these numbers?
+(sig row? (Fn [(Ptr Numbers.List) (Ref (Array Float64))] Bool))
+(defn row? [l wanted]
+  (let [same (= (Numbers.length l) (Array.length wanted))]
+    (do (when same (for [i 0 (Array.length wanted)] (when (not (near? (Numbers.at l i) @(Array.nth wanted i))) (set! same false))))
+        same)))
+
+; --- the purse -----------------------------------------------------------------
+
+(defn test-the-purse-never-goes-below-nothing []
+  (in-purse w
+    (all (= (Schatkist.add! w 20) 20) (not (Schatkist.spend! w 121)) (not (Schatkist.spend! w -1)) (Schatkist.spend! w 0)
+         (= (Schatkist.coins-now w) 120) (Schatkist.spend! w 120) (= (Schatkist.coins-now w) 0)
+         (= (Schatkist.add! w 5) 5) (= (Schatkist.add! w -8) -5) (= (Schatkist.coins-now w) 0))))
+
+; --- coins on the ground -------------------------------------------------------
+
+(defn test-a-near-coin-grows []
+  (in-purse w
+    (all (= (drop! w 1 0.0 5) Schatkist.LAY) (= (drop! w 2 1.6 4) Schatkist.LAY)
+         (row? (Schatkist.drop! w 1.0 0.0 0.0 3) &[1.0 2.0 3.0 7.0 1.6 0.0 0.0])    ; the nearest of the two
+         (= (drop! w 3 3.1 1) Schatkist.GROWN) (= (Schatkist.worth-of w 1) 5) (= (Schatkist.worth-of w 2) 8)
+         (= (drop! w 3 0.2 1) Schatkist.GROWN) (= (Schatkist.worth-of w 1) 6) (= (Schatkist.lying-count w) 2))))
+
+(defn test-of-two-as-near-the-last-grows []
+  (in-purse w (do (drop! w 1 0.0 5) (drop! w 2 2.0 5) (drop! w 3 1.0 1) (= (Schatkist.worth-of w 2) 6))))
+
+(defn test-too-many-coins-join-however-far []
+  (in-purse w
+    (do (drop! w 1 0.0 1) (drop! w 2 10.0 1) (drop! w 3 20.0 1)
+        (all (= (drop! w 4 90.0 1) Schatkist.GROWN) (= (Schatkist.worth-of w 3) 2) (= (Schatkist.lying-count w) 3)))))
+
+(defn test-nothing-is-no-coin [] (in-purse w (and (= (drop! w 1 0.0 0) -1) (= (drop! w 1 0.0 -4) -1))))
+
+(defn test-how-far-one-picks-up []
+  (in-purse w
+    (do (drop! w 1 0.0 5)
+        (all (not (picks? w 2.01 0.0 0.0)) (not (picks? w 0.0 1.01 0.0)) (not (picks? w 0.0 -1.01 0.0)) (picks? w 2.0 1.0 0.0)
+             (= (Schatkist.coins-now w) 105) (= (Schatkist.lying-count w) 0)))))
+
+(defn test-the-bonus-reaches-further []
+  (in-purse w
+    (do (drop! w 1 0.0 5)
+        (all (not (picks? w 3.01 0.0 0.5)) (not (picks? w 6.01 0.0 9.0)) (not (picks? w 0.21 0.0 -5.0)) (picks? w 6.0 0.0 9.0)
+             (= (drop! w 2 0.0 5) Schatkist.LAY) (picks? w 0.19 0.0 -5.0)))))
+
+(defn test-each-coin-is-picked-up-once []
+  (in-purse w
+    (do (drop! w 1 0.0 5) (drop! w 2 2.0 7) (drop! w 3 50.0 1)
+        (let [rows [4.0 1.0 0.0 0.0 0.0  5.0 1.0 0.0 0.0 0.0]]
+          (all (row? (paid! w (Schatkist.gather! w (raw rows) 10))
+                     &[2.0 1.0 5.0 4.0 0.0 0.0 0.0  4.0 0.0 5.0 0.0 0.0 0.0 0.0
+                       2.0 2.0 7.0 4.0 2.0 0.0 0.0  4.0 0.0 7.0 0.0 0.0 0.0 0.0])
+               (= (Schatkist.coins-now w) 112) (= (Schatkist.lying-count w) 1))))))
+
+(defn test-the-sweep-pays-a-part []
+  (in-purse w
+    (do (drop! w 1 0.0 5) (drop! w 2 9.0 1)
+        (rules! w 0.3)
+        (all (row? (paid! w (Schatkist.sweep! w))
+                   &[2.0 1.0 2.0 0.0 0.0 0.0 0.0  2.0 2.0 1.0 0.0 9.0 0.0 0.0  5.0 0.0 3.0 0.0 0.0 0.0 0.0])
+             (= (Schatkist.coins-now w) 103) (= (Numbers.length (Schatkist.sweep! w)) 0)))))
+
+(defn test-a-sweep-may-pay-nothing []
+  (in-purse w
+    (do (drop! w 1 0.0 5) (rules! w 0.0)
+        (all (row? (Schatkist.sweep! w) &[2.0 1.0 0.0 0.0 0.0 0.0 0.0]) (= (Schatkist.lying-count w) 0)))))
+
+(defn test-starting-over []
+  (in-purse w
+    (do (drop! w 1 0.0 5) (Schatkist.spend! w 30)
+        (all (row? (Schatkist.reset! w) &[3.0 1.0 0.0 0.0 0.0 0.0 0.0  6.0 0.0 30.0 0.0 0.0 0.0 0.0])
+             (= (Schatkist.coins-now w) 100) (= (Schatkist.lying-count w) 0)))))
+
+; --- a client, and wrong rows ----------------------------------------------------
+
+(defn test-a-client-follows []
+  (in-purse w
+    (do (Schatkist.set-coins! w 7) (Schatkist.lay! w 4 1.0 2.0 3.0 5)
+        (all (= (Schatkist.coins-now w) 7) (Schatkist.grow! w 4 9) (not (Schatkist.grow! w 5 9))
+             (row? (Schatkist.lying-now w) &[4.0 9.0 1.0 2.0 3.0])
+             (do (Schatkist.lift! w 5) (= (Schatkist.lying-count w) 1)) (do (Schatkist.lift! w 4) (= (Schatkist.lying-count w) 0))
+             (= (Schatkist.worth-of w 4) 0)))))
+
+(defn test-wrong-rows-change-nothing []
+  (in-purse w
+    (let [row [1.0 0.0 0.0 0.0]]
+      (do (drop! w 1 0.0 5)
+          (all (not (Schatkist.set-rules! w (raw row) 4)) (= (Numbers.length (Schatkist.gather! w (raw row) 4)) 0)
+               (= (Schatkist.lying-count w) 1))))))

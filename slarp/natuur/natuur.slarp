@@ -16,7 +16,7 @@
 ; A part that has rules for what moves, as ballen.slarp for the balls, keeps its
 ; own state in `own`.
 (include "../basis.slarp")
-(include "../../build/slarp/jolt/jolt.slarp")
+(include "../../build/jolt.slarp")
 
 (defmodule Natuur
   (use Basis)
@@ -252,11 +252,15 @@
           shape (Jolt.as Jolt.Shape (Jolt.CylinderShapeSettings.CreateShape settings))]
       (do (Jolt.ShapeSettings.Destroy (Jolt.as Jolt.ShapeSettings settings)) shape)))
 
+  ; A box of half these sides.
+  (sig box (Fn [Float64 Float64 Float64] (Ptr Jolt.Shape)))
+  (defn box [x y z] (Jolt.as Jolt.Shape (Jolt.BoxShape.Create &(point x y z) (rounding (min x (min y z))))))
+
   (sig made (Fn [Int (Ref Shape) (Ptr Byte) Int] (Ptr Jolt.Shape)))
   (defn made [kind row bytes size]
     (let [a @(Shape.a row) b @(Shape.b row) c @(Shape.c row) n (/ size 12)
           floats (Pointer.at Float32 (Pointer.address bytes))]
-      (cond (= kind BOX) (Jolt.as Jolt.Shape (Jolt.BoxShape.Create &(point a b c) (rounding (min a (min b c)))))
+      (cond (= kind BOX) (box a b c)
             (= kind SPHERE) (Jolt.as Jolt.Shape (Jolt.SphereShape.Create (small a)))
             (= kind CAPSULE) (Jolt.as Jolt.Shape (Jolt.CapsuleShape.Create (small b) (small a)))
             (= kind CYLINDER) (cylinder a b)
@@ -390,6 +394,16 @@
   (defn velocity-of [w body]
     (let [v (Jolt.BodyInterface.GetLinearVelocity (of w bodies) (cast UInt32 body))]
       (vec (wide @(Jolt.Vec3.x &v)) (wide @(Jolt.Vec3.y &v)) (wide @(Jolt.Vec3.z &v)))))
+  ; What a blast at `from` gives to something at `at`: away from it with `speed`, and
+  ; less further away, to the share `edge` of that at `radius`; beyond that nothing.
+  (sig blown (Fn [(Ref Vec) (Ref Vec) Float64 Float64 Float64] Vec))
+  (defn blown [at from radius speed edge]
+    (let [away (minus at from) far (magnitude &away) way (if (> far 0.01) (times &away (/ 1.0 far)) (vec 0.0 1.0 0.0))]
+      (if (> far radius) (origin) (times &way (* speed (mix edge 1.0 (- 1.0 (/ far radius))))))))
+  (sig blow (Fn [(Ref (World a)) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Float64)))
+  (defn blow [w ax ay az fx fy fz radius speed edge]
+    (let [out (of w out)]
+      (do (Numbers.clear! out) (say-vec! out &(blown &(vec ax ay az) &(vec fx fy fz) radius speed edge)) (Numbers.data out))))
   (sig awake? (Fn [(Ref (World a)) Int] Bool))
   (defn awake? [w body] (Jolt.BodyInterface.IsActive (of w bodies) (cast UInt32 body)))
 
@@ -474,26 +488,31 @@
             Jolt.CollisionCollectorType.ClosestHit (Pointer.of seen) (Pointer.at Byte (Pointer.address (of w hit)))
             (Pointer.null) (of w filter) (Pointer.null) (Pointer.null)))))
 
-  ; What a ray meets first: puts the number of the body, the place, and the side
-  ; of it that was hit in `out`; or -1 and zeros. True when it meets something.
-  (sig ray! (Fn [(Ref (World a)) (Ref Vec) (Ref Vec) Int (Ptr Numbers.List)] Bool))
-  (defn ray! [w from to bits out]
-    (if (blocked? w from to bits)
+  ; What a ray meets first: whether it does, the number of that body, or -1, the
+  ; place, and which way the side that was hit faces.
+  (deftype Struck [hit Bool body Int at Vec side Vec])
+  (sig look (Fn [(Ref (World a)) (Ref Vec) (Ref Vec) Int] Struck))
+  (defn look [w from to bits]
+    (if (not (blocked? w from to bits)) (Struck.init false -1 (origin) (origin))
       (let [hit (Pointer.get (of w hit) 0) body @(Jolt.RayCastResult.bodyID &hit)
-            place (blend from to (wide @(Jolt.RayCastResult.fraction &hit))) at (near-to &place)
+            place (blend from to (wide @(Jolt.RayCastResult.fraction &hit)))
             locks (Jolt.PhysicsSystem.GetBodyLockInterfaceNoLock (of w system))
             lock (Jolt.BodyLockInterface.LockRead locks body)
-            side-at (fn [p] (Jolt.Body.GetWorldSpaceSurfaceNormal @(Jolt.BodyLockRead.body &lock) @(Jolt.RayCastResult.subShapeID2 &hit) p))
-            side (side-at &at) faces (far &side)]
+            side-at (fn [p] (far &(Jolt.Body.GetWorldSpaceSurfaceNormal @(Jolt.BodyLockRead.body &lock) @(Jolt.RayCastResult.subShapeID2 &hit) &(near-to p))))
+            side (side-at &place)]
         (do ; On the edge of a box Jolt takes any of its sides. One along the ray
             ; cannot be what it hit: a little further in is the right one.
-            (when (< (abs (dot &faces &(heading &(minus to from)))) 0.0001)
-              (set! side (side-at &(near-to &(minus &place &(times &faces 0.001))))))
+            (when (< (abs (dot &side &(heading &(minus to from)))) 0.0001)
+              (set! side (side-at &(minus &place &(times &side 0.001)))))
             (Jolt.BodyLockInterface.UnlockRead locks &lock)
-            (Numbers.push! out (handle body)) (give! out &at) (give! out &side)
-            true))
-      (do (Numbers.push! out -1.0) (give! out &(Jolt.Vec3.zero)) (give! out &(Jolt.Vec3.zero))
-          false)))
+            (Struck.init true (cast Int body) place side)))))
+  ; The same as seven numbers behind `out`. True when it meets something.
+  (sig ray! (Fn [(Ref (World a)) (Ref Vec) (Ref Vec) Int (Ptr Numbers.List)] Bool))
+  (defn ray! [w from to bits out]
+    (let [met (look w from to bits)]
+      (do (Numbers.push! out (cast Float64 @(Struck.body &met)))
+          (give! out &(near-to (Struck.at &met))) (give! out &(near-to (Struck.side &met)))
+          @(Struck.hit &met))))
 
   ; From and to, six numbers for each ray, and the bits of what counts. Seven
   ; numbers for each, as `ray!` gives them.
@@ -631,23 +650,22 @@
   (sig flight (Fn [(Ref (World a)) Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Ptr Numbers.List)))
   (defn flight [w x y z vx vy vz radius damp far long dt]
     (let [out (of w out) one (of w one) at (vec x y z) v (vec vx vy vz) way 0.0 time 0.0 flies true
-          keeps (max 0.0 (- 1.0 (* (+ (of w linear) damp) dt)))
-          say (fn [p] (do (Numbers.push! out @(Vec.x p)) (Numbers.push! out @(Vec.y p)) (Numbers.push! out @(Vec.z p))))]
+          keeps (max 0.0 (- 1.0 (* (+ (of w linear) damp) dt)))]
       (do (Numbers.clear! out)
           (for [i 0 7] (Numbers.push! out (if (= i 0) -1.0 0.0)))
-          (say &at)
+          (say-vec! out &at)
           (while (all flies (< way far) (< time long))
             (do (set! v (raised &(times &v keeps) (- 0.0 (* (of w gravity) dt))))
                 (let [next (plus &at &(times &v dt))]
                   (do (Numbers.clear! one)
                       (if (ray! w &(raised &at (- 0.0 radius)) &(raised &next (- 0.0 radius)) WORLD one)
                         (do (for [i 0 7] (Numbers.put! out i (Numbers.at one i)))
-                            (say &(vec (Numbers.at one 1) (+ (Numbers.at one 2) radius) (Numbers.at one 3)))
+                            (say-vec! out &(vec (Numbers.at one 1) (+ (Numbers.at one 2) radius) (Numbers.at one 3)))
                             (set! flies false))
                         (do (set! way (+ way (sqrt (distance-squared &at &next))))
                             (set! time (+ time dt))
                             (set! at next)
-                            (say &at)))))))
+                            (say-vec! out &at)))))))
           out)))
 
   ; --- a world ---------------------------------------------------------------

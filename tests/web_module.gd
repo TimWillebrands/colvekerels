@@ -175,7 +175,8 @@ func _core_keys() -> Array[String]:
 	var keys: Array[String] = []
 	var towers := Kern.make(&"SlarpTowers")
 	for told: String in [towers.team_names(), towers.player_names(),
-			Kern.make(&"SlarpSupply").bonus_names(), Kern.make(&"SlarpMobs").bonus_names()]:
+			Kern.make(&"SlarpSupply").bonus_names(), Kern.make(&"SlarpMobs").bonus_names(),
+			Kern.make(&"SlarpStroke").bonus_names()]:
 		for key in Kern.names(told):
 			keys.append(".".join(key.split("_", true, 1)))
 	for key in Kern.names(towers.kind_names()):

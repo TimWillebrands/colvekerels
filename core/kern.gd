@@ -30,3 +30,19 @@ static func row(from: Variant, told: String) -> PackedFloat64Array:
 	for key in names(told):
 		numbers.append(float(from[key]))
 	return numbers
+
+
+## Three numbers of a row, from `at`, as a place or a direction.
+static func vector(given: PackedFloat64Array, at: int) -> Vector3:
+	return Vector3(given[at], given[at + 1], given[at + 2])
+
+
+## The other way round: what the core gave, by the names it has for that. They begin
+## at number `from` of the row. {} when it gave nothing.
+static func read(told: String, given: PackedFloat64Array, from: int = 0) -> Dictionary:
+	var values := {}
+	if given.is_empty():
+		return values
+	for key in names(told):
+		values[key] = given[from + values.size()]
+	return values

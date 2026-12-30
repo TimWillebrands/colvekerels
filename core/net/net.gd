@@ -47,6 +47,8 @@ var _host_tells: Dictionary = {}  # StringName -> true: an event only the host s
 var _down: Dictionary = {}    # StringName -> stream record, host to clients
 var _up: Dictionary = {}      # StringName -> stream record, client to host
 var _sets: Dictionary = {}    # StringName -> ReplicatedSet
+var _joined: Array[Callable] = []  # host: handlers for who has loaded this match
+var _left: Array[Callable] = []    # and for who leaves
 var _ready_peers: Array[int] = [HOST_ID]
 var _phase := Phase.CLOSED
 ## The host's count of the matches of this session; 0 before the first.
@@ -138,6 +140,8 @@ func end_match() -> void:
 	_down.clear()
 	_up.clear()
 	_sets.clear()
+	_joined.clear()
+	_left.clear()
 
 
 ## True for the host and also when playing offline.
@@ -187,6 +191,17 @@ func on_event(event_name: StringName, handler: Callable) -> void:
 func on_host_event(event_name: StringName, handler: Callable) -> void:
 	_events[event_name] = handler
 	_host_tells[event_name] = true
+
+
+## Host: `handler(peer_id)` for everyone who has loaded this match from now on, right
+## after they got the state of every set: tell them what else there is to know.
+func on_joined(handler: Callable) -> void:
+	_joined.append(handler)
+
+
+## Host: `handler(peer_id)` for everyone in this match who leaves it.
+func on_left(handler: Callable) -> void:
+	_left.append(handler)
 
 
 func off_event(event_name: StringName) -> void:
@@ -330,6 +345,8 @@ func _dispatch(event_name: StringName, sender: int, data: Variant) -> void:
 			for set_name: StringName in _sets:
 				var replicated: ReplicatedSet = _sets[set_name]
 				replicated.replay_to(sender)
+			for handler in _joined:
+				handler.call(sender)
 			peer_joined.emit(sender)
 		return
 	var handler: Callable = _events.get(event_name, Callable())
@@ -419,6 +436,8 @@ func _welcome(peer_id: int) -> void:
 func _on_peer_disconnected(peer_id: int) -> void:
 	if is_host() and _ready_peers.has(peer_id):
 		_ready_peers.erase(peer_id)
+		for handler in _left:
+			handler.call(peer_id)
 		peer_left.emit(peer_id)
 
 

@@ -28,8 +28,9 @@ Version 2. Copyright (c) 2026 Tim Willebrands
 5. This licence covers only what was made for Colvekerels. The following keep
    their own licences, and the works do not apply to them:
 
-   - the addons `SUCC`, `barelymusician` and `godotsteam` (with Valve's Steam
-     library), in `addons/`;
+   - the addons `barelymusician` and `godotsteam` (with Valve's Steam library),
+     in `addons/`;
+   - what `slarp/kolver/` takes over from SUCC: see `SUCC-LICENSE` there;
    - the FluidR3 instrument samples, in `modules/muziek/klanken/monsters/`;
    - the fonts, in `sfeer/papier/letters/`;
    - the Godot Engine and its icon.

@@ -38,22 +38,29 @@ of the Colvekerels scores. Keep the two license files with the bundle.
   leaves the bar unconsumed.
 - The result gives zero-based act and index, phrase name, tempo in BPM,
   beats, active part indices, axes, controls and notes. A note carries
-  `{voice, midi, tick, duration, velocity}`. Both times are in ticks at 96 per
-  beat, relative to this bar for the onset. A duration can cross a bar line.
-  Release the previous attack when the same voice and pitch retrigger.
-  Cancel its old release. At one tick, process releases before attacks.
+  `{voice, midi, pitch, written, tick, duration, velocity}`. Times are in
+  ticks at 96 per beat, relative to this bar. `midi` and `written` are what
+  the page says: draw those, and match a release to its attack by `midi`.
+  `pitch` and `tick` are what the player makes of it: play those. Both can
+  lie between two whole numbers, and `tick` can be below zero, up to 45
+  milliseconds before the bar line. So open a bar that long before it
+  begins. A duration can cross a bar line. Release the previous attack when
+  the same voice and pitch retrigger. Cancel its old release. At one tick,
+  process releases before attacks.
 - Each bar gives the current set of controls. Release controls that dropped
   out and apply the remaining values in order. A blank instrument is a
   global effect. Convert delay in beats to seconds at the current tempo.
 - `sting(id)` queues one response per id for the next beat. Call
   `beat(i)` at every beat starting at zero, after opening its bar.
   It returns extra notes relative to the same bar. Unknown ids return false.
+- `feel(amount)` sets how human the players are from the next bar: 0 plays every
+  note as written, 1 as the score means it, 2 twice as loose.
 - `mute(partIndex, true)` silences that part on subsequent bars.
   `finish(won)` requests an ending. A null bar means playback has ended.
   `stop()` interrupts the player. The host must cancel scheduled audio on
   stop or restart.
-- Identical inputs replay deterministically. Probability, timing jitter and
-  velocity variation use the same Slarp draws in Godot and JavaScript.
+- Identical inputs replay deterministically. Probability and what the players do
+  to time, loudness and pitch come from the same Slarp in Godot and JavaScript.
   This JavaScript player handles one performance. Timing audio samples and distributing a
   multiplayer score remain host responsibilities.
 

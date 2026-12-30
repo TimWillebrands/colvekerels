@@ -13,7 +13,7 @@ if [[ -x "$GODOT" ]]; then
 else
 	fail "no godot at $GODOT; set GODOT=/path/to/godot"
 fi
-command -v xvfb-run >/dev/null && ok "xvfb-run" || fail "xvfb-run missing (install xorg-server-xvfb)"
+command -v Xvfb >/dev/null && ok "Xvfb" || fail "Xvfb missing (install xorg-server-xvfb)"
 [[ -f "$REPO/.godot/global_script_class_cache.cfg" ]] && ok "project imported" \
 	|| echo "warn  project not imported yet; drive.sh imports it on first run"
 ok "checkout $(git -C "$REPO" rev-parse --short HEAD) on $(git -C "$REPO" branch --show-current), $(git -C "$REPO" status --porcelain | wc -l) changed files"

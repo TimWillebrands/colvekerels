@@ -1,0 +1,71 @@
+; Where a piece may stand, as far as that is geometry: over a road, and how far
+; from its builder. And the reasons why not.
+(include "../basis.slarp")
+(include "maatwerk.slarp")
+
+(defmodule Plaats
+  (use Basis Maatwerk)
+
+  ; Why not, mostly in the order in which it is looked at: REASONS in bouwsels.gd.
+  (def FINE 0) (def UNKNOWN 1) (def STIFF 2) (def LOCKED 3) (def POOR 4) (def FULL 5) (def FAR 6) (def ROAD 7) (def LOW 8)
+  (def BANNED 9) (def SOMETHING 10) (def SELF 11) (def SOMEBODY 12) (def SHORT 13) (def LONG 14) (def BLOCKED 15) (def ONE-END 16)
+  (def NOWHERE 17)     ; no ground
+  (def SUNK 18)        ; it begins on a socket so low that it stands in the ground
+  (def FIXED 19) (def CARRIES 20)    ; for one that somebody wants to remove
+
+  ; What stands lower than this above a road, in metres, stands on it; what is
+  ; higher hangs too low over it.
+  (def ON-ROAD 1.0)
+
+  ; The part of a convex hull below the plane through `foot` that has this normal,
+  ; seen from above: the corners of a convex shape in order, or nothing.
+  (sig below (Fn [(Ref (Array Vec)) (Ref Vec) (Ref Vec)] (Array Vec)))
+  (defn below [hull normal foot]
+    (let [n (Array.length hull) under [] over (fn [p] (dot normal &(minus p foot)))]
+      (do (for [i 0 n]
+            (let [a (Array.nth hull i) high (over a)]
+              (do (when (< high 0.0) (set! under (Array.push-back under (flat a))))
+                  (for [k (+ i 1) n]
+                    (let [b (Array.nth hull k) other (over b)]
+                      (when (/= (if (< high 0.0) 1 0) (if (< other 0.0) 1 0))
+                        (let [cut (blend a b (/ high (- high other)))] (set! under (Array.push-back under (flat &cut))))))))))
+          (outline under))))
+  ; Twice the area of the triangle a b c, seen from above; its sign is the way round.
+  (sig bend-of (Fn [(Ref Vec) (Ref Vec) (Ref Vec)] Float64))
+  (defn bend-of [a b c]
+    (- (* (- @(Vec.x b) @(Vec.x a)) (- @(Vec.z c) @(Vec.z a))) (* (- @(Vec.z b) @(Vec.z a)) (- @(Vec.x c) @(Vec.x a)))))
+  ; The convex shape around level points.
+  (sig outline (Fn [(Array Vec)] (Array Vec)))
+  (defn outline [points]
+    (if (< (Array.length &points) 3)
+      points
+      (let [sorted (Array.sort &points (fn [a b] (if (= @(Vec.x a) @(Vec.x b)) (< @(Vec.z a) @(Vec.z b)) (< @(Vec.x a) @(Vec.x b)))))
+            n (Array.length &sorted) out (Array.push-back @&sorted (origin)) m 0 least 2]
+        (do ; along one side, and back along the other, to the first again
+            (for [step 0 (- (* 2 n) 1)]
+              (let [p @(Array.nth &sorted (if (< step n) step (- (* 2 (- n 1)) step)))]
+                (do (when (= step n) (set! least (+ m 1)))
+                    (while (and (>= m least) (<= (bend-of (Array.nth &out (- m 2)) (Array.nth &out (- m 1)) &p) 0.0)) (set! m (- m 1)))
+                    (Array.aset! &out m p)
+                    (set! m (+ m 1)))))
+            (Array.append-raw [] (Array.unsafe-raw &out) (- m 1))))))
+  ; Metres between a convex shape and the line a-b, all level; 0 when they touch.
+  (sig apart (Fn [(Ref (Array Vec)) (Ref Vec) (Ref Vec)] Float64))
+  (defn apart [shape a b]
+    (let [n (Array.length shape) best 1000000000000.0 inside (> n 2)]
+      (do (for [i 0 n]
+            (let [p (Array.nth shape i) next (Array.nth shape (mod (+ i 1) n))]
+              (do (set! best (min best (segments-distance-squared p next a b)))
+                  (when (< (bend-of p next a) 0.0) (set! inside false)))))
+          (if inside 0.0 (sqrt best)))))
+
+  ; Is a part of this convex hull over the road, seen from above, and lower than
+  ; `clearance` above it? Only what lies under that height is measured, so a piece
+  ; whose corners all lie beside the road or high above it is judged by what is
+  ; between them. The run goes from a to b, and is level across.
+  (sig over? (Fn [(Ref (Array Vec)) (Ref Vec) (Ref Vec) Float64 Float64] Bool))
+  (defn over? [hull a b half clearance]
+    (let [along (flat &(minus b a)) rise (times &along (/ (- @(Vec.y b) @(Vec.y a)) (max (dot &along &along) 0.000001)))
+          normal (heading &(vec (- 0.0 @(Vec.x &rise)) 1.0 (- 0.0 @(Vec.z &rise)))) foot (raised a (- clearance 0.01))
+          low (below hull &normal &foot)]
+      (<= (apart &low &(flat a) &(flat b)) half))))

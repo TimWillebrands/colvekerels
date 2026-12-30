@@ -25,55 +25,21 @@ extends "res://modules/streken/streek.gd"
 @export var act: StringName = &"stamp"
 
 
-func fresh() -> Dictionary:
-	return {"doing": &"", "left": first_seconds}
+func rule() -> String:
+	return "Stamp"
 
 
-func host_step(spirit: int, mine: Dictionary, mobs: Object, delta: float) -> void:
-	var home: Variant = mobs.road_position_of(spirit)
-	if home == null:
-		return
-	mine["left"] = float(mine["left"]) - delta
-	var over := float(mine["left"]) <= 0.0
-	match mine["doing"]:
-		&"":
-			if over:
-				mine["left"] = 0.15
-				if not streken.kolvers_near(home, trigger, 2.0).is_empty():
-					mine["doing"] = &"op"
-					mine["left"] = warn_seconds
-					mobs.act(spirit, act)
-					tell(&"raised", spirit, {"pos": home, "radius": radius, "seconds": warn_seconds})
-		&"op":
-			mobs.pace(spirit, 0.0, 0.2)
-			if over:
-				_bring_down(spirit, mobs, home)
-				mine["doing"] = &"neer"
-				mine["left"] = rest_seconds
-		&"neer":
-			mobs.pace(spirit, 0.0, 0.2)
-			if over:
-				mobs.act(spirit, &"")
-				mine["doing"] = &""
-				mine["left"] = pause_of(spirit, mobs)
+func number(key: String) -> float:
+	return streken.act_number(act) if key == "act" else super(key)
 
 
-## Seconds until the next one.
-func pause_of(_spirit: int, _mobs: Object) -> float:
-	return every_seconds
-
-
-func _bring_down(spirit: int, mobs: Object, at: Vector3) -> void:
-	for near in streken.kolvers_near(at, radius, 2.0):
-		var pos: Vector3 = near["pos"]
-		# Over it is over the ground they are on, not over its feet: a slope
-		# is no way out.
-		if pos.y - streken.ground_at(pos, 0.3, 4.0).y > clear_height:
-			continue
-		var away := Vector3(pos.x - at.x, 0.0, pos.z - at.z)
-		away = away.normalized() if away.length() > 0.05 else Vector3.BACK
-		streken.throw_kolver(near["peer"], away * throw_away + Vector3.UP * throw_up, daze_seconds, mobs.kind_of(spirit))
-	tell(&"stamped", spirit, {"pos": at, "radius": radius})
+func told(what: StringName, place: Vector3, a: float, b: float) -> Dictionary:
+	match what:
+		&"raised":
+			return {"pos": place, "radius": a, "seconds": b}
+		&"stamped":
+			return {"pos": place, "radius": a}
+	return {}
 
 
 func hear(what: StringName, data: Dictionary) -> void:

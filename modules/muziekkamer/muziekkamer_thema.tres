@@ -3,6 +3,7 @@
 [ext_resource type="Texture2D" path="res://sfeer/papier/beelden/perkament_rand.png" id="t_rand"]
 [ext_resource type="Texture2D" path="res://sfeer/papier/beelden/knop.png" id="t_knop"]
 [ext_resource type="Texture2D" path="res://sfeer/papier/beelden/vak.png" id="t_vak"]
+[ext_resource type="Texture2D" path="res://sfeer/papier/beelden/perkament.png" id="t_perkament"]
 
 [sub_resource type="StyleBoxTexture" id="blad"]
 content_margin_left = 34.0
@@ -65,6 +66,18 @@ texture_margin_top = 16.0
 texture_margin_right = 16.0
 texture_margin_bottom = 16.0
 
+[sub_resource type="StyleBoxTexture" id="keuze_onder"]
+content_margin_left = 14.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+texture = ExtResource("t_knop")
+texture_margin_left = 16.0
+texture_margin_top = 16.0
+texture_margin_right = 16.0
+texture_margin_bottom = 16.0
+modulate_color = Color(1, 0.93, 0.78, 1)
+
 [sub_resource type="StyleBoxTexture" id="keuze_uit"]
 content_margin_left = 14.0
 content_margin_top = 4.0
@@ -123,6 +136,17 @@ corner_radius_top_right = 5
 corner_radius_bottom_right = 5
 corner_radius_bottom_left = 5
 
+[sub_resource type="StyleBoxTexture" id="schrijfvel"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+texture = ExtResource("t_perkament")
+texture_margin_left = 24.0
+texture_margin_top = 24.0
+texture_margin_right = 24.0
+texture_margin_bottom = 24.0
+
 [resource]
 Blad/styles/panel = SubResource("blad")
 Button/font_sizes/font_size = 25
@@ -142,6 +166,8 @@ Keuze/styles/disabled = SubResource("keuze_uit")
 Keuze/styles/normal = SubResource("keuze")
 Keuze/styles/pressed = SubResource("keuze_gekozen")
 Keuze/styles/hover_pressed = SubResource("keuze_gekozen")
+KeuzeKlein/base_type = &"Keuze"
+KeuzeKlein/styles/hover = SubResource("keuze_onder")
 Kop/font_sizes/font_size = 28
 Label/font_sizes/font_size = 23
 Regel/base_type = &"Button"
@@ -151,6 +177,17 @@ Regel/styles/hover = SubResource("regel_onder")
 Regel/styles/hover_pressed = SubResource("regel_onder")
 Regel/styles/normal = SubResource("regel")
 Regel/styles/pressed = SubResource("regel")
+ScrollContainer/styles/focus = SubResource("gericht")
+TextEdit/colors/background_color = Color(0, 0, 0, 0)
+TextEdit/colors/caret_color = Color(0.62, 0.149, 0.125, 1)
+TextEdit/colors/font_color = Color(0.169, 0.129, 0.094, 1)
+TextEdit/colors/font_selected_color = Color(0.169, 0.129, 0.094, 1)
+TextEdit/colors/selection_color = Color(0.788, 0.635, 0.306, 0.55)
+TextEdit/constants/caret_width = 2
+TextEdit/font_sizes/font_size = 24
+TextEdit/styles/focus = SubResource("gericht")
+TextEdit/styles/normal = SubResource("schrijfvel")
+TextEdit/styles/read_only = SubResource("schrijfvel")
 Titel/font_sizes/font_size = 66
 VScrollBar/styles/grabber = SubResource("rol")
 VScrollBar/styles/grabber_highlight = SubResource("rol")

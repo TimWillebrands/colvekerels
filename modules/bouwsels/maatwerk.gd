@@ -1,9 +1,9 @@
 extends RefCounted
-## Cuts the model of a stretched piece to measure (passen.gd, `rek`), as a
-## carpenter would: no part is pulled long or squeezed, so the paint keeps
-## its 64 texels to the metre (docs/design.md, rule 1) and a post stays as
-## thick as it was. The model is still the one from Crocotile: this only
-## saws it and moves its parts.
+## Cuts the model of a stretched piece to measure (`rek`,
+## slarp/bouwsels/maatwerk.slarp), as a carpenter would: no part is pulled long
+## or squeezed, so the paint keeps its 64 texels to the metre
+## (docs/design.md, rule 1) and a post stays as thick as it was. The model is
+## still the one from Crocotile: this only saws it and moves its parts.
 ##
 ## The mesh falls apart into parts: triangles that share a corner. Seen along
 ## the line from socket a to socket b:
@@ -18,13 +18,13 @@ extends RefCounted
 ##     the stretch, stay inside the piece, and where a short piece has no
 ##     room for those of both ends, those of the far end are left off and
 ##     the others stand in the middle. On a slope their tops slope along.
-## A piece whose far end is cut off askew (a rek with a `turn`, passen.gd
-## warp()) is sawn askew there: a plank that lies aside runs on further or
-## stops sooner, its paint as it was, and what is kept lies along the cut
-## where it stands.
-## Pure functions of meshes and numbers: no nodes.
+## A piece whose far end is cut off askew (a rek with a `turn`) is sawn askew
+## there: a plank that lies aside runs on further or stops sooner, its paint
+## as it was, and what is kept lies along the cut where it stands.
+## Pure functions of meshes and numbers: no nodes. Where the stretch takes a point
+## of the piece is the core's to say (SlarpMeasure).
 
-const Passen = preload("res://modules/bouwsels/passen.gd")
+const Rij = preload("res://modules/bouwsels/rij.gd")
 
 ## Metres: corners this close are one corner, and a face this close to the
 ## end of its part is that end.
@@ -38,20 +38,22 @@ const CUSTOM := [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mes
 
 
 ## `mesh` cut to the stretch that moves socket b (at p_b) by d while socket a
-## (at p_a) stays, and turns the face at the far end by `turn` radians; all
-## three places in piece space, and `to_piece` takes the mesh there. Null
+## (at p_a) stays, as `measure` (SlarpMeasure) was set out for it; the
+## places are in piece space, and `to_piece` takes the mesh there. Null
 ## when the mesh cannot be taken apart (no triangles, a skin, blend shapes):
 ## the caller then stretches it whole.
-static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vector3, d: Vector3, share: float, turn := 0.0) -> ArrayMesh:
+static func cut(mesh: ArrayMesh, to_piece: Transform3D, measure: RefCounted, p_a: Vector3, p_b: Vector3, d: Vector3, share: float) -> ArrayMesh:
 	var line := p_b - p_a
 	var length := line.length()
 	if mesh == null or length < 0.001 or mesh.get_blend_shape_count() > 0:
 		return null
 	var u := line / length
-	var by := Passen.stretch(p_a, p_b, d)
-	var shape := Passen.warp(p_a, p_b, d, turn)
-	var side: Vector3 = shape["side"]
-	var narrows: float = shape["narrows"]
+	# How the piece is shaped: `by`, and askew for what lies toward `side`.
+	var shape: PackedFloat64Array = measure.shape()
+	var by := Rij.place(shape)
+	var side := Kern.vector(shape, 12)
+	var skew := Kern.vector(shape, 15)
+	var narrows := shape[18]
 	# How much longer the piece is along the line, and how much longer the
 	# line itself has become now that it also leans: the paint runs along it,
 	# `paint` times the length of a part.
@@ -95,6 +97,7 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vecto
 		var to := PackedInt32Array()
 		var mix := PackedFloat32Array()
 		var stands := PackedVector3Array()
+		var at_rest := PackedInt32Array()  # which of `stands` the stretch must still take along
 		var turned := PackedInt32Array()
 		var turns: Array[Basis] = []
 		for part: Dictionary in parts.values():
@@ -106,7 +109,7 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vecto
 				var laid := Basis(Vector3.RIGHT + u * (u.x * less), Vector3.UP + u * (u.y * less), Vector3.BACK + u * (u.z * less))
 				turns.append(back.basis * by.basis * laid * to_piece.basis)
 			else:
-				part["xf"] = _kept(part, p_a, u, d, 1.0 / (length * along), shape)
+				part["xf"] = _kept(part, p_a, u, d, 1.0 / (length * along), side, skew)
 				turns.append(back.basis * (part["xf"] as Transform3D).basis * to_piece.basis)
 
 		for first in range(0, corners.size() - 2, 3):
@@ -117,7 +120,7 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vecto
 				if part["left_off"]:
 					continue
 				for corner: int in three:
-					_add(from, to, mix, stands, turned, corner, corner, 0.0, back * ((part["xf"] as Transform3D) * places[corner]), part["turn"])
+					_add(from, to, mix, stands, turned, corner, corner, 0.0, (part["xf"] as Transform3D) * places[corner], part["turn"])
 				continue
 			var start: float = part["from"]
 			var span: float = part["span"]
@@ -127,7 +130,8 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vecto
 			if high <= SAME or low >= span - SAME:
 				# An end of the part: it stays that end.
 				for corner: int in three:
-					_add(from, to, mix, stands, turned, corner, corner, 0.0, back * Passen.warped(shape, places[corner]), part["turn"])
+					at_rest.append(stands.size())
+					_add(from, to, mix, stands, turned, corner, corner, 0.0, places[corner], part["turn"])
 				continue
 			var fit := [fits[three[0]], fits[three[1]], fits[three[2]]]
 			var copy := 0
@@ -146,9 +150,18 @@ static func cut(mesh: ArrayMesh, to_piece: Transform3D, p_a: Vector3, p_b: Vecto
 						var at := lerpf(run[corner[0]], run[corner[1]], corner[2])
 						# The paint at `at` metres along the part, in copy
 						# `copy`, lies where the stretch takes this point.
-						var place := Passen.warped(shape, rest + u * ((at + copy * span) / lerpf(fit[corner[0]], fit[corner[1]], corner[2]) - at))
-						_add(from, to, mix, stands, turned, a, b, corner[2], back * place, part["turn"])
+						var place := rest + u * ((at + copy * span) / lerpf(fit[corner[0]], fit[corner[1]], corner[2]) - at)
+						at_rest.append(stands.size())
+						_add(from, to, mix, stands, turned, a, b, corner[2], place, part["turn"])
 				copy += 1
+
+		var bent := PackedVector3Array()
+		for at in at_rest:
+			bent.append(stands[at])
+		bent = Rij.points(measure.points(Rij.of_points(bent)))
+		for at in at_rest.size():
+			stands[at_rest[at]] = bent[at]
+		stands = back * stands
 
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -293,9 +306,9 @@ static func _stand(parts: Dictionary, length: float, along: float) -> void:
 ## Where a kept part goes: moved along the line to where it stands now and
 ## aside and up with the piece there, its shape kept but for the slope its
 ## top takes, and for lying along the cut there when the far end is cut off
-## askew (`shape`, passen.gd warp()). `per` is 1 / the piece's length along
+## askew (`side` and `skew`, maatwerk.slarp warp). `per` is 1 / the piece's length along
 ## the line now.
-static func _kept(part: Dictionary, p_a: Vector3, u: Vector3, d: Vector3, per: float, shape: Dictionary) -> Transform3D:
+static func _kept(part: Dictionary, p_a: Vector3, u: Vector3, d: Vector3, per: float, side: Vector3, skew: Vector3) -> Transform3D:
 	if part["left_off"]:
 		return Transform3D.IDENTITY
 	var middle: float = part["middle"]
@@ -310,8 +323,7 @@ static func _kept(part: Dictionary, p_a: Vector3, u: Vector3, d: Vector3, per: f
 	# an end stands flush with that end.
 	var half: float = part["half"]
 	var edge := stands - half if stands * per < 0.5 else stands + half
-	var slides: Vector3 = (shape["skew"] as Vector3) * clampf(edge * per, 0.0, 1.0)
-	var side: Vector3 = shape["side"]
+	var slides: Vector3 = skew * clampf(edge * per, 0.0, 1.0)
 	basis = Basis(basis.x - slides * side.x, basis.y - slides * side.y, basis.z - slides * side.z)
 	return Transform3D(basis, origin + slides * p_a.dot(side))
 

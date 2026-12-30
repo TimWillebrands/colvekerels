@@ -85,9 +85,11 @@ enum Tij {
 @export_range(1, 16) var enter_every := 1
 
 @export_group("Feel")
-## Notes come up to this many milliseconds early or late.
-@export_range(0.0, 60.0, 0.5, "suffix:ms") var loose := 0.0
+## So much looser than its player is anyway (Klank.loose), in milliseconds.
+@export_range(0.0, 30.0, 0.5, "suffix:ms") var loose := 0.0
 ## Notes struck together come this many milliseconds after each other, low to high.
 @export_range(0.0, 80.0, 0.5, "suffix:ms") var roll := 0.0
-## How much a note's loudness may wander.
+## How much a note's loudness wanders, as a share of it, on top of its player's
+## touch (Klank.touch). A player leans on the first beat with it, and lets a
+## phrase swell and lie down; a machine (Klank.loose 0) only throws dice.
 @export_range(0.0, 0.5, 0.01) var wander := 0.06
