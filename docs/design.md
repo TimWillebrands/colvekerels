@@ -300,7 +300,7 @@ The interface is drawn over the lens, never behind it.
 ## The interface
 
 - Parchment panels, ink text, lakrood for the one thing that matters. The
-  paper is old and sallow (`SHEET` in `sfeer/papier/beelden/maak_beelden.py`):
+  paper is old and sallow (`sheet` in `sfeer/papier/beelden/maak_beelden.slarp`):
   a pale sheet would outshine every lamp in a dark town.
 - `IM Fell English` for text, its small caps for labels, `UnifrakturMaguntia`
   for one title per screen and nothing else.

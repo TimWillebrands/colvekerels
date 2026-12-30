@@ -21,7 +21,7 @@ const GROUP := &"kaarttafel"
 
 @export_group("Map")
 ## The drawing on the table: docs/wereld/gouwen.jpg, aged by
-## levels/korpshuis/maak_kaart.py.
+## levels/korpshuis/maak_kaart.slarp.
 @export var map: Texture2D = preload("res://levels/korpshuis/kaart.png"):
 	set(value):
 		map = value

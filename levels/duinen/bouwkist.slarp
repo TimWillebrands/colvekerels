@@ -1,0 +1,412 @@
+; What levels/duinen/maak_baan.slarp, levels/stroe/maak_baan.slarp and
+; levels/wiron/maak_baan.slarp share: it writes a level scene node by node, and
+; sets things on the hills.
+;
+;   (let [k (Kist.new "Duinen" "duinen" 1038)]
+;     (do ... the land first: heuvel, dijk, pad, sloot, node
+;         (measure k)            ; Godot makes the land once and tells its heights
+;         ... then everything that stands on it: prop, strew, marker
+;         (save k)))
+;
+; k is the variable with the scene; each of these changes it. A place is x and z,
+; whole or not, and points are (way [x z] [x height z] ...). Behind those stands a
+; name and a value: what the piece takes itself, and else a property of the node,
+; written as it is. `also` adds an array of those that you made with (props ...).
+;
+; `measure` needs the Godot of the project: GODOT (default "godot").
+(include "std.slarp")
+(include "script.slarp")
+(include "json.slarp")
+(include "pattern.slarp")
+(include "random.slarp")
+(include "table.slarp")
+(include "../../tools/gedeeld.slarp")
+
+; ---------------------------------------------------------------- how it is written
+
+(defndynamic kist-put [made more]
+  (cond (empty? more) made
+        (or (empty? (cdr more)) (not (symbol? (car more)))) (macro-error "behind the places come names, each with a value")
+        (= (car more) 'also) (kist-put `(Kist.joined %made %(car (cdr more))) (cdr (cdr more)))
+        (kist-put `(Kist.put %made (str %(str (car more))) (str %(car (cdr more)))) (cdr (cdr more)))))
+(defmacro props [:rest more] (kist-put '(the (Array (Array Byte)) []) more))
+(defndynamic kist-real [x] `(cast Float64 %x))
+(defndynamic kist-point [p] `[%@(kist-reals p)])
+(defndynamic kist-reals [all] (if (empty? all) '() (cons (kist-real (car all)) (kist-reals (cdr all)))))
+(defndynamic kist-points [all] (if (empty? all) '() (cons (kist-point (car all)) (kist-points (cdr all)))))
+(defmacro way [:rest points] `(the (Array (Array Float64)) [%@(kist-points points)]))
+; A height that may be left out.
+(defndynamic kist-maybe [x] (if (= x 'none) '(the (Maybe Float64) (Maybe.Nothing)) `(Maybe.Just %(kist-real x))))
+
+(defmacro node [k parent name kind :rest more]
+  `(set! %k (Kist.add-node (str %parent) (str %name) (Kist.of-kind %kind) %(option 'piece more "") %(kist-put '(the (Array (Array Byte)) []) (other-options more '(piece))) %k)))
+; A scene of the project as a node.
+(defmacro scene-node [k parent name path] `(set! %k (Kist.add-node (str %parent) (str %name) (Kist.of-scene %path) "" (the (Array (Array Byte)) []) %k)))
+; A folder. The land-folder is an OpGrond, with a button that puts its children back on the land.
+(defmacro group [k parent name] `(set! %k (Kist.add-node (str %parent) (str %name) (Kist.of-kind "Node3D") "" (the (Array (Array Byte)) []) %k)))
+(defmacro land-group [k parent name] `(set! %k (Kist.add-node (str %parent) (str %name) (Kist.of-kind "Node3D") "op_grond" (the (Array (Array Byte)) []) %k)))
+; Makes a scene or a model of the project known, and `loaded` names it for a property.
+(defmacro resource [k path] `(set! %k (Kist.with-res "PackedScene" (str %path) %k)))
+(defmacro loaded [k path] `(Kist.res-of &%k &(str %path)))
+(defmacro curve [k id points bend] `(set! %k (Kist.add-curve %id &%points %(kist-real bend) %k)))
+
+(defmacro heuvel [k parent name x z radius height :rest more]
+  `(node %k %parent %name "Path3D" transform (Kist.xform %(kist-real x) %(kist-real (option 'y more 0)) %(kist-real z) %(kist-real (option 'yaw more 0)))
+         radius (Kist.num %(kist-real radius)) height (Kist.num %(kist-real height)) %@(other-options more '(y yaw)) piece "heuvel"))
+(defmacro dijk [k parent name points :rest more]
+  `(do (curve %k (str %name "_curve") %points 1)
+       (node %k %parent %name "Path3D" curve (Kist.curve-of %name) height "0.0" %@more piece "dijk")))
+; A road for the spirits along these points, `width` metres wide.
+(defmacro pad [k parent name points lane :rest more]
+  `(let [points %points width %(kist-real (option 'width more 3.2))]
+     (do (curve %k (str %name "_curve") @&points 1)
+         (node %k %parent %name "Path3D" curve (Kist.curve-of %name) width (Kist.num width) lane %lane %@(other-options more '(width)) piece "pad")
+         (set! %k (Kist.add-lane (Kist.line &points 1.0) width %k)))))
+(defmacro sloot [k parent name points width depth bank :rest more]
+  `(let [points %points width %(kist-real width) bank %(kist-real bank)]
+     (do (curve %k (str %name "_curve") @&points 1)
+         (node %k %parent %name "Path3D" curve (Kist.curve-of %name) width (Kist.num width) depth (Kist.num %(kist-real depth)) bank (Kist.num bank) %@more piece "sloot")
+         (set! %k (Kist.add-water (Kist.line &points 1.0) (+ (/ width 2.0) bank) %k)))))
+(defmacro measure [k] `(set! %k (Kist.measured %k)))
+
+; A Model piece, `y` metres above the ground (the lowest ground within `foot`).
+; `clear`: metres its middle must stay off a road, or none. `at`: a fixed height
+; instead. Also `name`, `scale`, `solid false`, and `tip-x` and `tip-z` in degrees.
+(defmacro prop [k parent model x z yaw :rest more]
+  `(set! %k (Kist.add-prop (str %parent) (str %model) (str %(option 'name more "")) %(kist-real x) %(kist-real z) %(kist-real yaw)
+                           (Kist.Stand.init %(kist-real (option 'y more 0)) %(kist-maybe (option 'at more 'none)) %(kist-real (option 'foot more 0)) %(kist-maybe (option 'clear more 0.4))
+                                            %(kist-real (option 'scale more 1)) %(kist-real (option 'tip-x more 0)) %(kist-real (option 'tip-z more 0)) %(option 'solid more true))
+                           %(kist-put '(the (Array (Array Byte)) []) (other-options more '(name y at foot clear scale tip-x tip-z solid))) %k)))
+; `count` of a model over the ground, by the game itself.
+(defmacro strew [k parent name model x z radius count seed smallest largest :rest more]
+  `(do (resource %k &(Kist.model-path %model))
+       (node %k %parent %name "Node3D" transform (Kist.xform %(kist-real x) 0.0 %(kist-real z) 0.0) model (loaded %k &(Kist.model-path %model)) count %count
+             radius (Kist.num %(kist-real radius)) random_seed %seed scale_min %smallest scale_max %largest %@more piece "begroeiing")))
+; A row of a model along the line that it lies in.
+(defmacro rij [k parent name model spacing :rest more]
+  `(do (resource %k &(Kist.model-path %model))
+       (node %k %parent %name "Node3D" model (loaded %k &(Kist.model-path %model)) spacing (Kist.num %(kist-real spacing)) %@more piece "rij")))
+; A marker on the ground, `y` metres above it. Also `yaw` and `kind`.
+(defmacro marker [k parent name piece x z :rest more]
+  `(let [at (Kist.xform %(kist-real x) (+ (Kist.height &%k %(kist-real x) %(kist-real z)) %(kist-real (option 'y more 0))) %(kist-real z) %(kist-real (option 'yaw more 0)))]
+     (node %k %parent %name %(option 'kind more "Marker3D") transform &at %@(other-options more '(y yaw kind)) piece %piece)))
+; A sign that you read when you come close.
+(defmacro words [k parent name text x z y :rest more]
+  `(let [at (Kist.xform %(kist-real x) (+ (Kist.height &%k %(kist-real x) %(kist-real z)) %(kist-real y)) %(kist-real z) 0.0)]
+     (node %k %parent %name "Node3D" transform &at text (Kist.text %text) %@more piece "bordje")))
+; One of these models on every spot that is free: off roads, water and what stands
+; there. Also `clear`, `steepest`, `foot` and `solid`.
+(defmacro scatter [k parent models spots :rest more]
+  `(set! %k (Kist.scattered %parent &%models &%spots %(kist-real (option 'clear more 1.2)) %(kist-real (option 'steepest more 40)) %(kist-real (option 'foot more 0.3)) %(option 'solid more true) %k)))
+; Nothing is scattered this near.
+(defmacro ban [k x z radius] `(set! %k (Kist.add-ban %(kist-real x) %(kist-real z) %(kist-real radius) %k)))
+; A random number from a to b, from the dice of the scene.
+(defmacro between [k a b] `(Random.between! (Kist.Scene.dice &%k) %(kist-real a) %(kist-real b)))
+(defmacro walls [k parent half-x half-z] `(set! %k (Kist.walled %parent %(kist-real half-x) %(kist-real half-z) %k)))
+(defmacro save [k] `(Kist.write &%k))
+
+(defmodule Kist
+  (deftype Line [points (Array (Array Float64)) reach Float64])       ; the middle of a road or a ditch, and how far it reaches
+  (deftype Ground [heights (Array Float64) x Float64 y Float64 z Float64 cell Float64 nx Int nz Int])
+  (deftype Resource [kind (Array Byte) path (Array Byte)])
+  (deftype Scene [name (Array Byte) dice Random.State resources (Array Resource) subs (Array (Array Byte)) nodes (Array (Array Byte)) used (Table.Table Int)
+                  problems (Array (Array Byte)) lanes (Array Line) waters (Array Line) bans (Array (Array Float64)) stood (Array (Array Float64)) ground Ground])
+  ; How a prop stands.
+  (deftype Stand [y Float64 at (Maybe Float64) foot Float64 clear (Maybe Float64) scale Float64 tip-x Float64 tip-z Float64 solid Bool])
+  (deftype Kind (Type [(Array Byte)]) (Instance [(Array Byte)]))
+  (defn of-kind [kind] (Kind.Type (str kind)))
+  (defn of-scene [path] (Kind.Instance (str path)))
+
+  ; ------------------------------------------------------------- text
+  (sig num (Fn [Float64] (Array Byte)))
+  (defn num [x] (let [s (Pattern.swap "\\.?0+$" &(Float64.to-string x 4) "")] (if (or (String.is &s "-0") (String.is &s "")) (str "0") s)))
+  (defn nums [all] (String.join &(Array.map all (fn [x] (num @x))) ", "))
+  (defn v2 [x y] (str "Vector2(" (num x) ", " (num y) ")"))
+  (defn v3 [x y z] (str "Vector3(" (num x) ", " (num y) ", " (num z) ")"))
+  ; "#5c5f35"
+  (defn col [hex] (let [h (str hex)] (str "Color(" (nums &(Array.map &[1 3 5] (let [h @&h] (fn [i] (/ (cast Float64 @(Array.nth &(Bits.of-hex &h @i 1) 0)) 255.0))))) ", 1)")))
+  (defn quoted [s] (str "\"" s "\""))
+  (defn text [s] (Json.quote &(str s)))
+
+  ; Two matrices of 3 by 3, row by row, as one.
+  (defn times [a b]
+    (Array.map &(Array.range 0 9)
+      (fn [at] (let [row (* 3 (/ @at 3)) column (mod @at 3) of (fn [n] (* @(Array.nth a (+ row n)) @(Array.nth b (+ (* 3 n) column))))] (+ (+ (of 0) (of 1)) (of 2))))))
+  ; Turned `yaw` degrees around Y after leaning `tip-x` and `tip-z` degrees around X and Z.
+  (sig xform-of (Fn [Float64 Float64 Float64 Float64 Float64 Float64 Float64] (Array Byte)))
+  (defn xform-of [x y z yaw scale tip-x tip-z]
+    (let [cy (Maths.cos (Maths.radians yaw)) sy (Maths.sin (Maths.radians yaw)) cx (Maths.cos (Maths.radians tip-x)) sx (Maths.sin (Maths.radians tip-x))
+          cz (Maths.cos (Maths.radians tip-z)) sz (Maths.sin (Maths.radians tip-z))
+          m (times &(times &[cy 0.0 sy 0.0 1.0 0.0 (- 0.0 sy) 0.0 cy] &[1.0 0.0 0.0 0.0 cx (- 0.0 sx) 0.0 sx cx]) &[cz (- 0.0 sz) 0.0 sz cz 0.0 0.0 0.0 1.0])]
+      (str "Transform3D(" (nums &(Array.append (Array.map &m (fn [v] (* @v scale))) &[x y z])) ")")))
+  (defn xform [x y z yaw] (xform-of x y z yaw 1.0 0.0 0.0))
+
+  ; ------------------------------------------------------------- the scene
+  ; With this property in place of the one with that name, or behind the others.
+  (sig put (Fn [(Array (Array Byte)) (Array Byte) (Array Byte)] (Array (Array Byte))))
+  (defn put [made name value]
+    (let [at -1 all made]
+      (do (for [i 0 (Array.length &all)] (when (and (= (mod i 2) 0) (String.= (Array.nth &all i) &name)) (set! at i)))
+          (if (< at 0) (Array.push-back (Array.push-back all name) value) (Array.aset all (+ at 1) value)))))
+  (sig joined (Fn [(Array (Array Byte)) (Array (Array Byte))] (Array (Array Byte))))
+  (defn joined [a b]
+    (let [all a] (do (for [i 0 (/ (Array.length &b) 2)] (set! all (put all @(Array.nth &b (* 2 i)) @(Array.nth &b (+ (* 2 i) 1))))) all)))
+
+  (sig new (Fn [(Ptr Byte) (Ptr Byte) Int] Scene))
+  (defn new [root name seed]
+    (add-node (str) (str root) (of-kind "Node3D") "baan" (props ruleset (quoted name))
+      (Scene.init (str name) (Random.of seed) [] [] [] (Table.new) [] [] [] [] [] (Ground.init [] 0.0 0.0 0.0 1.0 0 0))))
+
+  ; "3_heuvel" for the third thing that the scene loads.
+  (defn id-of [i path] (str (+ i 1) "_" (Pattern.swap "\\..*$" &(Path.name path) "")))
+  (sig place-of (Fn [(Ref Scene) (Ref (Array Byte))] Int))
+  (defn place-of [k path] (let [at -1 all (Scene.resources k)] (do (for [i 0 (Array.length all)] (when (String.= (Resource.path (Array.nth all i)) path) (set! at i))) at)))
+  (sig res-of (Fn [(Ref Scene) (Ref (Array Byte))] (Array Byte)))
+  (defn res-of [k path] (str "ExtResource(\"" (id-of (place-of k path) path) "\")"))
+  (sig with-res (Fn [(Ptr Byte) (Array Byte) Scene] Scene))
+  (defn with-res [kind path k]
+    (if (>= (place-of &k &path) 0) k
+      (let [all k list (replace! (Scene.resources &all) [])] (Scene.set-resources all (Array.push-back list (Resource.init (str kind) path))))))
+  (defn model-path [model] (str "res://modellen/" model ".glb"))
+
+  (sig add-sub (Fn [(Ptr Byte) (Array Byte) (Array Byte) Scene] Scene))
+  (defn add-sub [kind id body k]
+    (let [all k list (replace! (Scene.subs &all) [])]
+      (Scene.set-subs all (Array.push-back list (str "[sub_resource type=\"" kind "\" id=\"" &id "\"]\n" &body "\n")))))
+
+  ; A node with this script of bouwdoos/ on it, or "", and these properties.
+  (sig add-node (Fn [(Array Byte) (Array Byte) Kind (Ptr Byte) (Array (Array Byte)) Scene] Scene))
+  (defn add-node [parent name kind piece props k]
+    (let [all (match-ref &kind
+                (Kind.Instance path) (with-res "PackedScene" @path k)
+                (Kind.Type _) k)
+          with (if (cstr= piece "") all (with-res "Script" (str "res://bouwdoos/" piece ".gd") all))
+          above &parent out (str "[node name=\"" &name "\"")]
+      (do (match-ref &kind
+            (Kind.Instance path) (add! out " parent=\"" above "\" instance=" (res-of &with path))
+            (Kind.Type type) (do (add! out " type=\"" type "\"") (unless (String.is above "") (add! out " parent=\"" above "\""))))
+          (add! out "]\n")
+          (unless (cstr= piece "") (add! out "script = " (res-of &with &(str "res://bouwdoos/" piece ".gd")) "\n"))
+          (for [i 0 (/ (Array.length &props) 2)] (add! out (Array.nth &props (* 2 i)) " = " (Array.nth &props (+ (* 2 i) 1)) "\n"))
+          (let [list (replace! (Scene.nodes &with) [])] (Scene.set-nodes with (Array.push-back list out))))))
+
+  (defn whole-point [p] (if (= (Array.length p) 2) [@(Array.nth p 0) 0.0 @(Array.nth p 1)] @p))
+  ; Points of x and z, all at this height.
+  (defn at-height [height points] (Array.map points (fn [p] [@(Array.nth p 0) height @(Array.nth p 1)])))
+  ; The handles of each of these points, for a smooth line through them: in x y z, out x y z.
+  (sig handles (Fn [(Ref (Array (Array Float64))) Float64] (Array (Array Float64))))
+  (defn handles [points bend]
+    (let [all (Array.map points (fn [p] (whole-point p))) last (- (Array.length &all) 1) out []]
+      (do (for [i 0 (+ last 1)]
+            (let [p (Array.nth &all i) a (Array.nth &all (Int.max (- i 1) 0)) b (Array.nth &all (Int.min (+ i 1) last))
+                  way (Array.map &[0 1 2] (fn [n] (- @(Array.nth b @n) @(Array.nth a @n)))) long (apart &way &[0.0 0.0 0.0]) size (if (= long 0.0) 1.0 long)
+                  back (* (/ (apart a p) 3.0) bend) on (* (/ (apart p b) 3.0) bend)]
+              (set! out (Array.push-back out (Array.append (Array.map &way (fn [v] (* (/ (- 0.0 @v) size) back))) &(Array.map &way (fn [v] (* (/ @v size) on))))))))
+          out)))
+  (defn apart [a b]
+    (let [sum 0.0] (do (for [n 0 (Array.length a)] (let [d (- @(Array.nth a n) @(Array.nth b n))] (set! sum (+ sum (* d d))))) (Maths.sqrt sum))))
+  (sig add-curve (Fn [(Array Byte) (Ref (Array (Array Float64))) Float64 Scene] Scene))
+  (defn add-curve [id points bend k]
+    (let [data [] all (handles points bend)]
+      (do (for [i 0 (Array.length points)]
+            (set! data (Array.append (Array.append data (Array.nth &all i)) &(whole-point (Array.nth points i)))))
+          (add-sub "Curve3D" id (str "_data = {\n\"points\": PackedVector3Array(" (nums &data) "),\n\"tilts\": PackedFloat32Array("
+                                     (String.join &(Array.map points (fn [_] (str "0"))) ", ") ")\n}\npoint_count = " (Array.length points)) k))))
+  (defn curve-of [name] (str "SubResource(\"" name "_curve\")"))
+  ; That line in short pieces, as x and z.
+  (sig line (Fn [(Ref (Array (Array Float64))) Float64] (Array (Array Float64))))
+  (defn line [points bend]
+    (let [all (handles points bend) out []]
+      (do (for [i 0 (- (Array.length points) 1)]
+            (let [p0 (whole-point (Array.nth points i)) p1 (whole-point (Array.nth points (+ i 1))) h0 (Array.nth &all i) h1 (Array.nth &all (+ i 1))]
+              (for [step 0 24]
+                (let [t (/ (cast Float64 step) 24.0) u (- 1.0 t) wa (* (* u u) u) wb (* (* (* 3.0 u) u) t) wc (* (* (* 3.0 u) t) t) wd (* (* t t) t)
+                      from &p0 to &p1
+                      spot (Array.map &[0 2] (fn [n] (let [a @(Array.nth from @n) b @(Array.nth to @n)]
+                             (+ (+ (+ (* wa a) (* wb (+ a @(Array.nth h0 (+ @n 3))))) (* wc (+ b @(Array.nth h1 @n)))) (* wd b)))))]
+                  (set! out (Array.push-back out spot))))))
+          (let [end (whole-point (Array.nth points (- (Array.length points) 1)))] (Array.push-back out [@(Array.nth &end 0) @(Array.nth &end 2)])))))
+
+  (sig add-lane (Fn [(Array (Array Float64)) Float64 Scene] Scene))
+  (defn add-lane [points width k] (let [all k list (replace! (Scene.lanes &all) [])] (Scene.set-lanes all (Array.push-back list (Line.init points (/ width 2.0))))))
+  (sig add-water (Fn [(Array (Array Float64)) Float64 Scene] Scene))
+  (defn add-water [points reach k] (let [all k list (replace! (Scene.waters &all) [])] (Scene.set-waters all (Array.push-back list (Line.init points reach)))))
+  (sig add-ban (Fn [Float64 Float64 Float64 Scene] Scene))
+  (defn add-ban [x z radius k] (let [all k list (replace! (Scene.bans &all) [])] (Scene.set-bans all (Array.push-back list [x z radius]))))
+  (sig add-stood (Fn [Float64 Float64 Scene] Scene))
+  (defn add-stood [x z k] (let [all k list (replace! (Scene.stood &all) [])] (Scene.set-stood all (Array.push-back list [x z]))))
+  (sig add-problem (Fn [(Array Byte) Scene] Scene))
+  (defn add-problem [what k] (let [all k list (replace! (Scene.problems &all) [])] (Scene.set-problems all (Array.push-back list what))))
+
+  ; ------------------------------------------------------------- the land
+  (sig measured (Fn [Scene] Scene))
+  (defn measured [k]
+    (let [work (temp-folder) land (str &work "/land.tscn") told (str &work "/land.json")]
+      (do (write-text &land &(scene-text &k))
+          (let [c (Command.capture-all (sh (godot) --headless --path (root) --script res://levels/duinen/meet_grond.gd -- &land &told))]
+            (unless (is-file &told) (die "Godot did not measure the land:\n" (Capture.text &c))))
+          (let [g (Maybe.or (Json.read &(read-text &told)) (Json.Value.Null)) all &g at (fn [name] (real &(Json.of all [name])))]
+            (Scene.set-ground k (Ground.init (Array.map &(Json.items &(Json.of &g "heights")) (fn [h] (real h))) (at "x") (at "y") (at "z") (at "cell")
+                                             (cast Int (at "nx")) (cast Int (at "nz"))))))))
+  (defn real [v] (Maybe.or (String.to-float &(Json.said v)) 0.0))
+  ; The folder of the project.
+  (defn root [] (whole-path [(Script.folder) "/../.."]))
+
+  (sig height (Fn [(Ref Scene) Float64 Float64] Float64))
+  (defn height [k x z]
+    (let [g (Scene.ground k) nx @(Ground.nx g) nz @(Ground.nz g)
+          u (Maths.min (Maths.max (/ (- x @(Ground.x g)) @(Ground.cell g)) 0.0) (- (cast Float64 nx) 1.001))
+          v (Maths.min (Maths.max (/ (- z @(Ground.z g)) @(Ground.cell g)) 0.0) (- (cast Float64 nz) 1.001))
+          i (cast Int u) j (cast Int v) iu (cast Float64 i) jv (cast Float64 j) h (fn [a b] @(Array.nth (Ground.heights g) (+ (* b nx) a)))
+          top (+ (* (h i j) (+ (- 1.0 u) iu)) (* (h (+ i 1) j) (- u iu)))
+          low (+ (* (h i (+ j 1)) (+ (- 1.0 u) iu)) (* (h (+ i 1) (+ j 1)) (- u iu)))]
+      (+ (+ @(Ground.y g) (* top (+ (- 1.0 v) jv))) (* low (- v jv)))))
+  ; The lowest ground within `foot`.
+  (sig lowest (Fn [(Ref Scene) Float64 Float64 Float64] Float64))
+  (defn lowest [k x z foot]
+    (let [least (height k x z)]
+      (do (unless (= foot 0.0)
+            (for [n 0 8]
+              (let [a (/ (* Maths.tau (cast Float64 n)) 8.0)] (set! least (Maths.min least (height k (+ x (* (Maths.cos a) foot)) (+ z (* (Maths.sin a) foot))))))))
+          least)))
+  (sig slope (Fn [(Ref Scene) Float64 Float64] Float64))
+  (defn slope [k x z]
+    (Maths.degrees (Maths.atan (Maths.hypot (- (height k (+ x 0.5) z) (height k (- x 0.5) z)) (- (height k x (+ z 0.5)) (height k x (- z 0.5)))))))
+
+  ; ------------------------------------------------------------- distances
+  ; How far this is off the nearest of these lines, or 99 if there is none.
+  (sig off (Fn [(Ref (Array Line)) Float64 Float64] Float64))
+  (defn off [lines x z]
+    (let [least 99.0 first true]
+      (do (foreach [l lines]
+            (let [near 1e9]
+              (do (foreach [q (Line.points l)] (set! near (Maths.min near (Maths.hypot (- @(Array.nth q 0) x) (- @(Array.nth q 1) z)))))
+                  (let [d (- near @(Line.reach l))] (when (or first (< d least)) (do (set! least d) (set! first false)))))))
+          least)))
+  (defn off-lane [k x z] (off (Scene.lanes k) x z))
+  (defn off-water [k x z] (off (Scene.waters k) x z))
+  ; The way to the nearest road, in degrees.
+  (sig to-lane (Fn [(Ref Scene) Float64 Float64] Float64))
+  (defn to-lane [k x z]
+    (let [near 1e9 yaw 0.0]
+      (do (foreach [l (Scene.lanes k)]
+            (foreach [q (Line.points l)]
+              (let [dx (- @(Array.nth q 0) x) dz (- @(Array.nth q 1) z) d (Maths.hypot dx dz)]
+                (when (< d near) (do (set! near d) (set! yaw (Maths.degrees (Maths.atan2 dx dz))))))))
+          yaw)))
+
+  ; ------------------------------------------------------------- what stands on it
+  ; "koe_groot" as "KoeGroot".
+  (defn capitals [s]
+    (String.join &(Array.map &(String.split s \_) (fn [part] (let [p @part] (do (when (> (Array.length &p) 0) (Array.aset! &p 0 (Byte.upper @(Array.nth &p 0)))) p)))) ""))
+  (sig add-prop (Fn [(Array Byte) (Array Byte) (Array Byte) Float64 Float64 Float64 Stand (Array (Array Byte)) Scene] Scene))
+  (defn add-prop [parent model given x z yaw stand more k0]
+    (let [k k0 times (+ 1 (Maybe.or (Table.get (Scene.used &k) &model) 0)) name (if (String.is &given "") (str (capitals &model) times) @&given)
+          used (replace! (Scene.used &k) (Table.new)) path (str "res://sfeer/" &model ".tscn")
+          y (match @(Stand.at &stand) (Maybe.Just at) at (Maybe.Nothing) (+ (lowest &k x z @(Stand.foot &stand)) @(Stand.y &stand)))]
+      (do (set! k (Scene.set-used k (Table.set used &model times)))
+          (match @(Stand.clear &stand)
+            (Maybe.Just clear) (when (< (off-lane &k x z) clear)
+                                 (set! k (add-problem (str &name " stands on a road (" (Float64.to-string x 1) ", " (Float64.to-string z 1) ")") k)))
+            (Maybe.Nothing) ())
+          (unless (is-file [(root) "/sfeer/" &model ".tscn"]) (set! path (str "res://modellen/" &model ".glb")))
+          (set! k (with-res "PackedScene" @&path k))
+          (let [own (props transform (xform-of x y z yaw @(Stand.scale &stand) @(Stand.tip-x &stand) @(Stand.tip-z &stand)) model (res-of &k &path))
+                all (joined (if @(Stand.solid &stand) own (put own (str "solid") (str "false"))) more)]
+            (add-stood x z (add-node parent name (of-kind "StaticBody3D") "model" all k))))))
+
+  ; One of these models on every one of these spots that is free.
+  (sig scattered (Fn [(Ptr Byte) (Ref (Array (Ptr Byte))) (Ref (Array (Array Float64))) Float64 Float64 Float64 Bool Scene] Scene))
+  (defn scattered [parent models spots clear steepest foot solid k0]
+    (let [k k0]
+      (do (foreach [spot spots]
+            (let [x @(Array.nth spot 0) z @(Array.nth spot 1)
+                  near (fn [all least] (Array.any all (fn [b] (< (Maths.hypot (- x @(Array.nth b 0)) (- z @(Array.nth b 1))) (if (= (Array.length b) 3) (+ @(Array.nth b 2) 0.8) least)))))]
+              (unless (or (or (< (off-lane &k x z) clear) (or (< (off-water &k x z) 0.3) (> (slope &k x z) steepest)))
+                          (or (near (Scene.bans &k) 0.0) (near (Scene.stood &k) 2.2)))
+                (let [pick (if (= (Array.length models) 1) @(Array.nth models 0) (Random.pick! (Scene.dice &k) models))
+                      yaw (Random.between! (Scene.dice &k) 0.0 360.0) scale (Random.between! (Scene.dice &k) 0.85 1.2)]
+                  (set! k (add-prop (str parent) (str pick) (str) x z yaw (Stand.init 0.0 (Maybe.Nothing) foot (Maybe.Just clear) scale 0.0 0.0 solid) [] k))))))
+          k)))
+  ; So many places in a round field.
+  (sig spots (Fn [(Ref Scene) Float64 Float64 Float64 Float64 Int] (Array (Array Float64))))
+  (defn spots [k x z wide deep count]
+    (Array.map &(Array.range 0 count)
+      (fn [_] (let [a (Random.between! (Scene.dice k) 0.0 Maths.tau) r (Maths.sqrt (Random.next! (Scene.dice k)))]
+                [(+ x (* (* (Maths.cos a) r) wide)) (+ z (* (* (Maths.sin a) r) deep))]))))
+
+  ; ------------------------------------------------------------- the end
+  ; Unseen walls round the level, tall enough for a blast jump.
+  (sig walled (Fn [(Ptr Byte) Float64 Float64 Scene] Scene))
+  (defn walled [parent hx hz k0]
+    (let [k k0]
+      (do (each-row [name x z wide deep] [["Noord" 0.0 (- 0.0 hz) (* hx 2.0) 1.0] ["Zuid" 0.0 hz (* hx 2.0) 1.0] ["West" (- 0.0 hx) 0.0 1.0 (* hz 2.0)] ["Oost" hx 0.0 1.0 (* hz 2.0)]]
+            (do (node k parent name "StaticBody3D" transform (xform x 35.0 z 0.0))
+                (set! k (add-sub "BoxShape3D" (str "Wand_" name) (str "size = Vector3(" (num wide) ", 80, " (num deep) ")") k))
+                (node k (str parent "/" name) "Vorm" "CollisionShape3D" shape (str "SubResource(\"Wand_" name "\")"))))
+          k)))
+
+  (sig scene-text (Fn [(Ref Scene)] (Array Byte)))
+  (defn scene-text [k]
+    (let [out (str "[gd_scene format=3]\n\n") all (Scene.resources k)]
+      (do (for [i 0 (Array.length all)]
+            (let [r (Array.nth all i)] (add! out "[ext_resource type=\"" (Resource.kind r) "\" path=\"" (Resource.path r) "\" id=\"" (id-of i (Resource.path r)) "\"]\n")))
+          (add! out "\n" (String.join &(Array.append @(Scene.subs k) (Scene.nodes k)) "\n"))
+          out)))
+  (sig write (Fn [(Ref Scene)] Unit))
+  (defn write [k]
+    (let [out (str (root) "/levels/" (Scene.name k) ".tscn") problems (Scene.problems k)]
+      (do (when (> (Array.length problems) 0) (die "not written:\n  " (String.join problems "\n  ")))
+          (write-text &out &(scene-text k))
+          (say "written " &out ": " (Array.length (Scene.nodes k)) " nodes, lanes " (String.join &(Array.map (Scene.lanes k) (fn [l] (Float64.to-string (long (Line.points l)) 0))) ", ") " m"))))
+  ; How long a line is.
+  (defn long [points] (let [sum 0.0] (do (for [i 1 (Array.length points)] (set! sum (+ sum (apart (Array.nth points (- i 1)) (Array.nth points i))))) sum))))
+
+; ------------------------------------------------------------------ the rules
+; A group of spirits: a kind, how many, seconds between two, seconds before the first, and its lane.
+(deftype Group [kind (Ptr Byte) count Int interval Float64 delay Float64 lane Int])
+(deftype Wave [label (Ptr Byte) strength Float64 groups (Array Group)])
+
+; (waves ["Geritsel" 1.4 ["nekker" 9 1.6 0.0 0] ...] ...): a label, a strength, and the groups.
+(defndynamic wave-groups [all] (if (empty? all) '() (cons `(Group.init %@(car all)) (wave-groups (cdr all)))))
+(defndynamic wave-rows [all] (if (empty? all) '() (cons `(Wave.init %(nth (car all) 0) %(nth (car all) 1) [%@(wave-groups (cdr (cdr (car all))))]) (wave-rows (cdr all)))))
+(defmacro waves [:rest rows] `[%@(wave-rows rows)])
+
+(defmodule Rules
+  ; The waves as resources of a ruleset, and the names of those.
+  (sig waves-of (Fn [(Ref (Array Wave))] (Array (Array Byte))))
+  (defn waves-of [waves]
+    (let [made []]
+      (do (for [n 0 (Array.length waves)]
+            (let [wave (Array.nth waves n) groups (Wave.groups wave) ids []]
+              (do (for [g 0 (Array.length groups)]
+                    (let [group (Array.nth groups g) id (str "Groep_" (+ n 1) "_" (+ g 1))]
+                      (do (set! ids (Array.push-back ids (str "SubResource(\"" &id "\")")))
+                          (set! made (Array.push-back made
+                            (str "[sub_resource type=\"Resource\" id=\"" &id "\"]\nscript = ExtResource(\"21_groep\")\nkind = \"" @(Group.kind group) "\"\ncount = " @(Group.count group)
+                                 "\ninterval = " @(Group.interval group) "\ndelay = " @(Group.delay group) "\nlane = " @(Group.lane group) "\n"))))))
+                  (set! made (Array.push-back made
+                    (str "[sub_resource type=\"Resource\" id=\"Golf_" (+ n 1) "\"]\nscript = ExtResource(\"20_golf\")\nlabel = " (Kist.text @(Wave.label wave))
+                         "\ngroups = Array[ExtResource(\"21_groep\")]([" (String.join &ids ", ") "])\nhp_scale = " @(Wave.strength wave) "\n"))))))
+          made)))
+  (defn names-of [waves] (String.join &(Array.map &(Array.range 1 (+ (Array.length waves) 1)) (fn [n] (str "SubResource(\"Golf_" n "\")"))) ", "))
+
+  ; rulesets/NAME.tscn, after rulesets/stroe.tscn: the same modules, this level,
+  ; these waves. Without waves it has no wave director.
+  (sig write (Fn [(Ptr Byte) (Ptr Byte) (Ptr Byte) (Ptr Byte) (Ref (Array Wave))] Unit))
+  (defn write [name root description track waves]
+    (let [text (read-text [(Kist.root) "/rulesets/stroe.tscn"]) first (find &text "[node name=" 0)
+          head (String.replace &(String.slice &text 0 (find &text "[sub_resource " 0)) &(str "res://levels/stroe.tscn") &(str "res://levels/" name ".tscn"))
+          named (cut &(String.slice &text first (Array.length &text)) "name=\"Stroe\"" "name=\"Stroe\"" &(str "name=\"" root "\""))
+          said (cut &named "description = \"" "\"\n" &(str "description = " (Kist.text description) "\n"))
+          nodes (Pattern.replace &(Pattern.of "track = &\"\\w+\"") &said (fn [_] (str "track = &\"" track "\"")))
+          from (find &nodes "[node name=\"golven\"" 0) to (find &nodes "[node name=\"torens\"" 0) made (waves-of waves) with (> (Array.length waves) 0)
+          golven (if with (str "[node name=\"golven\" parent=\".\" instance=ExtResource(\"13_golven\")]\nwave_bonus_base = 50\neb_seconds = 45.0\nwaves = Array[ExtResource(\"20_golf\")](["
+                               (names-of waves) "])\n\n") (str))
+          top (if with head (String.join &(Array.filter &(String.split &head \newline) (fn [l] (not (String.has l "/golven/")))) "\n"))]
+      (write-text [(Kist.root) "/rulesets/" @&(str name) ".tscn"]
+        &(str &top (String.join &made "\n") (if with "\n" "") (String.slice &nodes 0 from) &golven (String.slice &nodes to (Array.length &nodes))))))
+  (defn find [s mark from] (let [at (String.find s &(str mark) from)] (do (when (< at 0) (die "no " mark " in the ruleset")) at)))
+  ; s with this in place of what goes from the first `begin` up to and with the `end` that follows.
+  (defn cut [s begin end with]
+    (let [from (find s begin 0) to (+ (find s end from) (cstr-length end))] (str (String.slice s 0 from) with (String.slice s to (Array.length s))))))

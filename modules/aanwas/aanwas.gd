@@ -86,7 +86,7 @@ const EVENT_WIDTH := 3
 ## A record in a row of the core: these numbers, and then as many nodes as MANY says.
 enum Head { PEER, XP, SPENT, GAINED, PLACED, X, Y, Z, MANY, WIDTH }
 
-## The web every player grows on. Made by maak_web.py; edit it in the
+## The web every player grows on. Made by maak_web.slarp; edit it in the
 ## inspector.
 @export var web: Web
 ## The team's guild tree. The book lays it out from `requires`.

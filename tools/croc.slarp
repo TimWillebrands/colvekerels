@@ -56,19 +56,9 @@
 (defndynamic croc-row [form] (if (array? form) `[%@(croc-floats form)] form))
 (defndynamic croc-rows [all] (if (empty? all) '() (cons (croc-row (car all)) (croc-rows (cdr all)))))
 (defndynamic croc-points [form] (if (array? form) `[%@(croc-rows form)] form))
-; What belongs to a name in what stands behind an operation, or `other`.
-(defndynamic croc-option [name more other]
-  (cond (empty? more) other
-        (empty? (cdr more)) (macro-error "a name stands without a value")
-        (= name (car more)) (car (cdr more))
-        (croc-option name (cdr (cdr more)) other)))
 ; `form` with everything in `more` that is not in `known`, for Crocbrain itself.
-(defndynamic croc-in [name known] (cond (empty? known) false (= name (car known)) true (croc-in name (cdr known))))
-(defndynamic croc-rest [form more known]
-  (cond (empty? more) form
-        (empty? (cdr more)) (macro-error "a name stands without a value")
-        (croc-in (car more) known) (croc-rest form (cdr (cdr more)) known)
-        (croc-rest `(Json.with %form %(str (car more)) %(car (cdr more))) (cdr (cdr more)) known)))
+(defndynamic croc-with [form more] (if (empty? more) form (croc-with `(Json.with %form %(str (car more)) %(car (cdr more))) (cdr (cdr more)))))
+(defndynamic croc-rest [form more known] (croc-with form (other-options more known)))
 (defndynamic croc-names [all] (if (empty? all) '() (cons `(str %(car all)) (croc-names (cdr all)))))
 ; Lines and boxes: a colour, and then x and y of both ends.
 (defndynamic croc-strokes [shape all]
@@ -123,7 +113,7 @@
   (defmacro paint [s cell fill :rest more]
     `(set! %s (Croc.add %s "paint"
        (Croc.with-strokes %(croc-rest `(Json.object "cell" (Croc.whole-numbers &%(croc-row cell)) "fill" (Json.string %fill)) more '(lines boxes strokes))
-         (the (Array Json.Value) [%@(croc-strokes "line" (croc-option 'lines more '())) %@(croc-strokes "box" (croc-option 'boxes more '())) %@(croc-option 'strokes more '())])))))
+         (the (Array Json.Value) [%@(croc-strokes "line" (option 'lines more '())) %@(croc-strokes "box" (option 'boxes more '())) %@(option 'strokes more '())])))))
   (sig with-strokes (Fn [Json.Value (Array Json.Value)] Json.Value))
   (defn with-strokes [o all] (if (= (Array.length &all) 0) o (Json.with o "strokes" (Json.list all))))
 
@@ -132,8 +122,8 @@
   (defmacro place [s prefab name at :rest more]
     `(set! %s (Croc.add %s "place"
        %(croc-rest `(Croc.in-parent (Json.object "prefab" (Json.string %prefab) "name" (Json.string %name)
-                                 "pose" (Json.object "position" (Croc.numbers &%(croc-row at)) "rotation" (Croc.numbers &%(croc-row (croc-option 'rotation more '[0 0 0])))
-                                                     "scale" (Croc.numbers &%(croc-row (croc-option 'scale more '[1 1 1]))))) %(croc-option 'parent more ""))
+                                 "pose" (Json.object "position" (Croc.numbers &%(croc-row at)) "rotation" (Croc.numbers &%(croc-row (option 'rotation more '[0 0 0])))
+                                                     "scale" (Croc.numbers &%(croc-row (option 'scale more '[1 1 1]))))) %(option 'parent more ""))
                    more '(rotation scale parent)))))
 
   ; A box of `size` metres around `at`, turned `rot` degrees. `tile` dresses its
@@ -142,9 +132,9 @@
   ; more tiles.
   (defmacro board [s at size tile :rest more]
     `(set! %s (Croc.add %s "box"
-       %(croc-rest `(Croc.box &%(croc-row at) &%(croc-row size) &%(croc-row (croc-option 'rot more '[0 0 0])) &%(croc-row tile)
-                              &%(croc-row (croc-option 'ends more tile)) &%(croc-row (croc-option 'top more tile))
-                              (the (Array (Array Byte)) [%@(croc-names (croc-option 'omit more '()))]) %(croc-option 'prefab more ""))
+       %(croc-rest `(Croc.box &%(croc-row at) &%(croc-row size) &%(croc-row (option 'rot more '[0 0 0])) &%(croc-row tile)
+                              &%(croc-row (option 'ends more tile)) &%(croc-row (option 'top more tile))
+                              (the (Array (Array Byte)) [%@(croc-names (option 'omit more '()))]) %(option 'prefab more ""))
                    more '(rot ends top omit prefab)))))
   (sig box (Fn [(Ref (Array Float64)) (Ref (Array Float64)) (Ref (Array Float64)) (Ref (Array Float64)) (Ref (Array Float64)) (Ref (Array Float64)) (Array (Array Byte)) (Ptr Byte)] Json.Value))
   (defn box [at size rot tile ends top omit prefab]
@@ -162,7 +152,7 @@
   ; (0.012 closes an end). `bands` gives each ring of faces its own brush, from
   ; the bottom up; without it every face shows `tile` at the right size.
   (defmacro lathe [s at profile sides tile :rest more]
-    `(set! %s (Croc.add %s "lathe" %(croc-rest `(Croc.turned &%(croc-row at) &%(croc-points profile) %sides &%(croc-row tile) (the (Array Json.Value) %(croc-option 'bands more '[])) %(croc-option 'prefab more ""))
+    `(set! %s (Croc.add %s "lathe" %(croc-rest `(Croc.turned &%(croc-row at) &%(croc-points profile) %sides &%(croc-row tile) (the (Array Json.Value) %(option 'bands more '[])) %(option 'prefab more ""))
                                       more '(bands prefab)))))
   (sig turned (Fn [(Ref (Array Float64)) (Ref (Array (Array Float64))) Int (Ref (Array Float64)) (Array Json.Value) (Ptr Byte)] Json.Value))
   (defn turned [at profile sides tile bands prefab]
@@ -179,7 +169,7 @@
   (defmacro quad [s corners tile :rest more]
     `(set! %s (Croc.add %s "quad"
        %(croc-rest `(Croc.in-prefab (Json.object "points" (Croc.points &%(croc-points corners))
-                                                 "brush" (Croc.brush %tile %(croc-option 'width more 1) %(croc-option 'height more 1))) %(croc-option 'prefab more ""))
+                                                 "brush" (Croc.brush %tile %(option 'width more 1) %(option 'height more 1))) %(option 'prefab more ""))
                    more '(width height prefab)))))
 
   ; ------------------------------------------------------------ Crocbrain

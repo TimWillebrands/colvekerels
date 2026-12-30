@@ -65,7 +65,7 @@ Almost everything is a scene or a property. Code is for behaviour.
 | To change | Open | And edit |
 | --- | --- | --- |
 | The test range: dummies, spirit sources, pieces that stand from the start | `levels/proefbaan.tscn` | `Oefenpop` is a spirit that stands still and comes back (kind, health, board). `Geestenbron` sends walkers down its lane while G is on. `Bouwwerk` is a build piece placed in the level. Add them from `bouwdoos/`. |
-| The korpshuis: rooms, the climb, the yard, the signs | `levels/korpshuis.tscn` | Move and add pieces. `Lesbord` is a sign that teaches one thing (`title`, `text`), `Kiempunt` a point of the race (`order`, `route`), `Korpsklok` the bell that stops the clock, `Kaarttafel` opens the map. `levels/korpshuis/maak_baan.py` wrote the first version; running it again overwrites edits. |
+| The korpshuis: rooms, the climb, the yard, the signs | `levels/korpshuis.tscn` | Move and add pieces. `Lesbord` is a sign that teaches one thing (`title`, `text`), `Kiempunt` a point of the race (`order`, `route`), `Korpsklok` the bell that stops the clock, `Kaarttafel` opens the map. `levels/korpshuis/maak_baan.slarp` wrote the first version; running it again overwrites edits. |
 | The race to the bell | `modules/parcours/parcours.tscn`, the `Kiempunt` markers | Its exported numbers and words. Times are kept in `user://parcours.json`. |
 | The test range's purse, points, boards and meter | `rulesets/proefbaan.tscn` | Nodes `schatkist`, `aanwas` and `proef`. |
 | A campaign: its story, its chapters, their order, the difficulties | `veldtochten/wiron.tres` | `prologue`, `hub`, `in_one_go`, `peilen`, `chapters`; each chapter's `ruleset`, `requires`, `advance_points`, `map_at` and texts. See "A campaign". |
@@ -88,7 +88,7 @@ Almost everything is a scene or a property. Code is for behaviour.
 | The HUD, the wind-up bar | `modules/hud/hud.tscn`, `modules/slag/slag.tscn` | The `Scherm` layer and its controls. |
 | The start menu: its words and layout | `core/shell/menu.tscn` | The controls. `{poort}` in the host button’s tooltip becomes the port. On the root, `no_address_text` and the styles of the status note. |
 | The paper look of everything a player reads: fonts, colours, buttons, sheets | `sfeer/papier/thema.tres` | The one theme, used by the menu, the screens and the debug lines. Its `Opschrift` styles are for text in the world (`sfeer/papier/opschrift.gd` gives them to a `Label3D`). |
-| The pictures of the paper look: parchment, ribbon, bars, icons | `sfeer/papier/beelden/maak_beelden.py` | The colours and amounts at the top; run it to draw the pictures again. |
+| The pictures of the paper look: parchment, ribbon, bars, icons | `sfeer/papier/beelden/maak_beelden.slarp` | The colours and amounts at the top; run it to draw the pictures again. |
 | What only the start menu has: larger letters, wider margins, the focus ring, the address field | `core/shell/menu_thema.tres` | A small theme on the menu's `Kolom` and `Voet`. What it does not name comes from `sfeer/papier/thema.tres` on the menu's root. |
 | The note about inviting friends in a Steam game | `core/shell/uitnodiging.tscn` | `open_text`, `code_text`, `note_seconds`, and the place of `Briefje`. |
 | Which game Steam takes us for | Project Settings, `steam/initialization/app_data/app_id` | 480 is Valve's test app. |
@@ -132,10 +132,10 @@ For a match:
 | How a figure moves: stride, blends, hip turn, lean, wind-up | `modules/kolvers/figuren/pop.tscn`; the scenes of the classes inherit it | The root's properties, and the `Beweging` tree: which clip plays when. All share `figuur_boom.tres`. |
 | The movements themselves, and the doll's parts | `art/kolver_pop-NN.crocotile` | The Theatre acts and the prefabs, then publish again. See "A figure that moves". |
 | What makes a kolver swing or hammer | any ruleset in `rulesets/`, node `kolvers` | `gestures`: a bus event, the key that holds the peer, the gesture. |
-| The growth web: nodes, bonuses, what they show on the doll, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `shows` (a name of `trimmings` or `accents` on `pop.tscn` and an amount), `links`, `position`, `size` and `start_for`. `maak_web.py` beside it lays out a new web from its tables (and overwrites edits). |
+| The growth web: nodes, bonuses, what they show on the doll, links, where they stand | `modules/aanwas/groeiweb.tres` | Each node's `mods`, `shows` (a name of `trimmings` or `accents` on `pop.tscn` and an amount), `links`, `position`, `size` and `start_for`. `maak_web.slarp` beside it lays out a new web from its tables (and overwrites edits). |
 | The guild's tree, experience and points | `modules/aanwas/aanwas.tscn` | `gildeknopen` (each with `requires`, `cost`, `unlocks`, `mods`); experience and points under Levels, Experience and Team. |
 | The purse: starting coins, picking up, the sweep | any ruleset in `rulesets/`, node `schatkist` | `start_coins`, `pickup_radius`, `sweep_rate`. |
-| A level | `levels/*.tscn` | Draw each `Pad`, move houses and trees, the `Have`, `Ader` and `Bouwverbod` markers. The scene is the source: `levels/NAME/maak_baan.py` only wrote its first version, and overwrites what was added since. |
+| A level | `levels/*.tscn` | Draw each `Pad`, move houses and trees, the `Have`, `Ader` and `Bouwverbod` markers. The scene is the source: `levels/NAME/maak_baan.slarp` only wrote its first version, and overwrites what was added since. |
 | What the team must keep | The `Have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` (what a spirit is seen to carry off). Its child `Stukken` holds one node for every life. |
 | What the team may spend before the first wave | any ruleset in `rulesets/` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
 | The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.slarp` checks its rules, `tools/toon_sfeer.slarp` photographs the levels. |
@@ -350,7 +350,7 @@ beside a 1.8 m post, to check its size and colours. `tools/maak_plaatje.slarp
 NAME` renders its picture for the screens into `modellen/plaatjes/`;
 `tools/maak_plaatjes.slarp` holds how each picture was made and renders them all
 again.
-`tools/maak_geluid.py` makes the sounds in `modules/effecten/geluid/`.
+`tools/maak_geluid.slarp` makes the sounds in `modules/effecten/geluid/`.
 `tools/verzin_plaatje.slarp OUT.png "PROMPT"` makes a picture from a prompt with a
 local image model, for textures and the interface. It adds no style of its own.
 
@@ -455,7 +455,7 @@ ground or not, the look up or down and the wind-up travel with its state.
 - Another trimming a node can give: add the part to the model, publish it
   (`BUDGET=6000 tools/publish_model.slarp kolver_pop`; no doll shows every part
   at once), name it in `trimmings` of `pop.tscn` and put that name in the
-  `shows` of a node, in `groeiweb.tres` or in the tables of `maak_web.py`.
+  `shows` of a node, in `groeiweb.tres` or in the tables of `maak_web.slarp`.
 - A figure that is no doll: make its model with the same joints and acts and
   publish it. Make a New Inherited Scene of the `.glb`, put `figuur.gd` on
   its root and add an `AnimationTree` named `Beweging` with `figuur_boom.tres`
@@ -748,21 +748,21 @@ strings to a course. The heavy guitars are whole power chords of its clean
 guitar, played through an amplifier that the script writes out (a chord only
 growls when its notes distort together), twice, for left and right; the toms
 are each tuned to the note they ring at and played as notes of the chord, so
-a fill is in tune. `tools/maak_klanken.py` makes the samples again (it needs `fluidsynth` and the
+a fill is in tune. `tools/maak_klanken.slarp` makes the samples again (it needs `fluidsynth` and the
 soundfont; `--check` measures their tuning, loops and levels) and
 `tools/schrijf_klanken.gd` the instruments from them.
 
 The samples are pressed: 172 of them in 47 banks, `klanken/monsters/*.klk`,
-0.69 MB instead of 17.5. `maak_klanken.py` leaves the masters, ordinary 16-bit
-`.wav` files, in `build/klanken/`, outside git, and `tools/pers.py` presses
+0.69 MB instead of 17.5. `maak_klanken.slarp` leaves the masters, ordinary 16-bit
+`.wav` files, in `build/klanken/`, outside git, and `tools/pers.slarp` presses
 those. `--pers` presses them again without the soundfont; `HERKOMST.md` tells
 how to get them out of git. `--zoek` looks again how finely each sample has to
 be pressed: until its noise lies as far under what the ear would still catch
 (a model of masking after ITU-R BS.1387) as that of Ogg Vorbis at quality 2.
 The answer is `fijner` in `klanken.json`, in dB.
 
-The core unpacks them (`slarp/pers/pers.slarp`, `SlarpPress`), to the same bits
-as `tools/pers.py` does. The orchestra does it when a track starts, for the
+The core unpacks them (`slarp/pers/pers.slarp`, `SlarpPress`), and `--check`
+measures them with that same code. The orchestra does it when a track starts, for the
 instruments of that track, on all cores: 40 to 70 ms on a machine with 20 of
 them, 130 ms with four, 300 ms with one. It keeps them until the next track,
 which only unpacks what is new. Those of the voices and their gestures it
@@ -777,8 +777,8 @@ bank. For ordinary files of what is in the banks:
 godot --headless --path . -s tools/pak_klanken_uit.gd -- /tmp/klanken luit harp
 ```
 
-Whoever changes the format changes `tools/pers.py`, `slarp/pers/pers.slarp` and
-the VERSION in both, and makes the bank in `slarp/pers/pers_test.slarp` again.
+Whoever changes the format changes `tools/pers.slarp`, `slarp/pers/pers.slarp` and
+the VERSION there, and makes the bank in `slarp/pers/pers_test.slarp` again.
 The export takes the banks along by `include_filter="*.klk"` in
 `export_presets.cfg`: a new preset needs that too.
 

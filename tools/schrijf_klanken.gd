@@ -1,6 +1,6 @@
 extends SceneTree
 ## Writes the instruments of the music, modules/muziek/klanken/ID.tres, from
-## the list of samples that tools/maak_klanken.py made (monsters/klanken.json)
+## the list of samples that tools/maak_klanken.slarp made (monsters/klanken.json)
 ## and the table below. Run it after the samples changed, or to add one:
 ##
 ##   godot --headless --path . -s tools/schrijf_klanken.gd                # all

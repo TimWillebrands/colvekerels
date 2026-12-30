@@ -38,7 +38,7 @@ enum Menging {
 @export var label := ""
 
 @export_group("Samples")
-## The pressed samples it plays, a bank of tools/maak_klanken.py. Without a bank
+## The pressed samples it plays, a bank of tools/maak_klanken.slarp. Without a bank
 ## and without `samples` the instrument is its oscillator alone.
 @export_file("*.klk") var bank := ""
 ## Samples of your own, which it plays instead of the bank: mono .wav files,

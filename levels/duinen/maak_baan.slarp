@@ -1,0 +1,230 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; Wrote the first levels/duinen.tscn. Running this again OVERWRITES every edit
+; made to the scene in the editor. Kept as a record
+; of the layout and for a full re-layout only:
+;
+;     GODOT=godot levels/duinen/maak_baan.slarp
+;
+; De Duinen van Kinhem, seen from above (x to the east, z to the south, 144 x 124 m):
+;
+;   sea  | nest 3 \   the high dunes      nest 1      pine wood
+;        |         \  (ridge, surf on its  \          (Uitkijkduin)
+;   beach|  camp    \  south side)          \____
+;        |  WRECK ----\_____________________ ____\====  THE WAGON
+;        |  (heart)     middle ridge             /
+;   amber|        \____ (surf on its south) ____/  iron
+;        |  nest 2 ____/  wet valley, peat
+;
+; An attack: three roads run from the nests to the wagon and join late. Each nest
+; can be reached along its road, slow and in sight, and from a ridge: climb the
+; gentle side, surf the steep one. The heart lies in a bowl round the wreck.
+;
+; It is where players learn the game, on a bright morning. The places the agenda
+; speaks of are the Agendaplek markers; six nekkers sleep on the road (Slaper).
+(include "std.slarp")
+(include "script.slarp")
+(include "bouwkist.slarp")
+(use Kist)
+
+(defn duin [] (props grass (col "#6f7a45") grass_shade (col "#4b5733") grass_light (col "#97955a") hay (col "#b89a58") hay_amount 0.6 wear_width 1.8
+    sand_green 0.45 dam_under_roads false))
+
+; What two hills that meet do: (meets 0) one comes on top of the other, 1 the highest counts, 2 this one makes it level.
+
+; A sharp dune: a slope to surf on is 51 degrees, one to climb 27. Going west the left-hand side of a line is its south side.
+(defmacro ridge [k name points left right :rest more]
+  `(dijk %k "Land" %name %points angle_left %left angle_right %right crest %(option 'crest more 1.4) ends %(option 'ends more 5.0)
+         rounding %(option 'rounding more 0.0) sand %(option 'sand more 1.0)))
+(defmacro nest [k name x z lane label strength :rest more]
+  `(marker %k "Nesten" %name "nestplek" %x %z lane %lane distance 3.0 label (quoted %label) hp_scale %strength %@more))
+(defmacro camp [k model places] `(each-row [x z yaw] %places (prop %k "Nesten" %model x z yaw y -0.08 foot 0.6 clear 0.2)))
+(defmacro ader [k name x z stof model yaw off-x off-z every ready]
+  `(do (marker %k "Aders" %name "ader" %x %z stof (quoted %stof) every_seconds %every ready_max %ready)
+       (prop %k "Aders" %model (+ (cast Float64 %x) (cast Float64 %off-x)) (+ (cast Float64 %z) (cast Float64 %off-z)) %yaw name (str %name "Bank") y -0.12 foot 1.0)))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv) k (Kist.new "Duinen" "duinen" 1038)]
+    (do (scene-node k "." "Licht" "res://sfeer/zeeochtend.tscn")
+
+        ; ---------------------------------------------------------------- the land
+        (group k "." "Land")
+        (node k "Land" "Golving" "Path3D" transform (xform 0.0 0.0 0.0 0.0) meets 0 radius "200.0" height 1.3 wave 24.0 sand 0.0 piece "golving")
+        ; The wet valley: a long shallow hollow, with pools.
+        (heuvel k "Land" "Vallei" 2 42 40 -1.15 yaw 4 meets 0 roundness 0.42 top 14.0 rounding 1.0)
+        ; The sand comes from the west and lies thick on everything up to the wood.
+        (heuvel k "Land" "Zandvlakte" -46 -4 62 0.8 yaw 90 meets 0 roundness 0.8 top 24.0 sand 1.0)
+        (ridge k "Hoofdkam" (way [16 9.0 -20] [0 10.0 -27] [-18 8.6 -34] [-36 6.4 -45] [-52 3.6 -52]) 51.0 27.0)
+        (ridge k "Uitkijkkam" (way [47 6.5 -46] [36 9.5 -51] [22 7.8 -55] [6 5.0 -56]) 51.0 27.0)
+        (ridge k "Middenkam" (way [25 5.6 11.5] [12 8.4 14.5] [-4 7.2 19] [-22 4.8 24]) 51.0 27.0)
+        (ridge k "Kampkam" (way [-10 7.6 -16] [-20 7.4 -13] [-34 5.0 -17]) 51.0 27.0 ends 4.0)
+        (ridge k "Zuidkam" (way [34 5.0 53] [12 8.0 56] [-14 6.5 57] [-34 4.0 52]) 27.0 51.0)
+        ; The bowl of the camp: outer dunes toward the sea.
+        (ridge k "Zeereep" (way [-52 3.6 -29] [-55 5.2 -20] [-56 3.4 -13]) 32.0 30.0 crest 2.5 rounding 0.4)
+        (ridge k "ZeereepZuid" (way [-56 3.2 15] [-53 5.0 22] [-46 3.4 26]) 32.0 30.0 crest 2.5 rounding 0.4)
+        ; Rises that close the view: the wood's edge and the dunes beyond.
+        (ridge k "Bosrand" (way [74 7.0 -62] [75 5.0 -20] [75 5.0 24] [72 8.0 62]) 22.0 30.0 crest 6.0 rounding 1.0 sand 0.1)
+        (each-row [n x z r h]
+          [[1 -30.0 -84 36 15] [2 30.0 -92 44 13] [3 90.0 -70 40 15] [4 -20.0 92 46 14] [5 50.0 90 42 12] [6 118.0 10 48 15] [7 112.0 66 38 12]
+           [8 -74.0 -92 30 9] [9 -70.0 86 30 8]]
+          (heuvel k "Land" (str "Verte" n) x z r h sand (if (< x 60.0) 1.0 0.15)))
+        ; Level places: the wagon's clearing, the camp's floor, and flats for towers.
+        (heuvel k "Land" "Wagenplaats" 57 6 17 0.9 meets 2 top 11.0 worn 0.5)
+        (heuvel k "Land" "Kampvloer" -36 3 17 1.2 meets 2 top 11.5 sand 0.9 worn 0.35)
+        ; Broad heads on three ridges: room for a tower, or a mill that passes balls on.
+        (each-row [name x z r h]
+          [["KopHoofdkam" 15 -21 11.0 8.4] ["KopUitkijk" 40 -49 11.0 8.6] ["KopMidden" -20 24 9.0 5.4]]
+          (heuvel k "Land" name x z r h meets 1 top 4.0 rounding 0.0 sand 1.0))
+        (each-row [n x z h]
+          [[1 49.0 -6.5 0.9] [2 36.0 -14 1.6] [3 23.0 -8.5 1.2] [4 41.0 21 1.4] [5 24.0 22 1.0] [6 19.0 -39.5 1.6] [7 4.0 -12 2.2] [8 -8.0 4 2.0]
+           [9 4.0 28 0.2] [10 -24.0 -24 2.4] [11 -34.0 30 1.0] [12 -14.0 9 1.8]]
+          (heuvel k "Land" (str "Plat" n) x z 7.5 h meets 2 top 4.0 sand (if (> x 20.0) 0.0 0.6)))
+
+        (group k "." "Wegen")
+        (pad k "Wegen" "WegNoord" (way [6 -44] [17 -46] [28 -37] [34 -24] [40 -9] [47 1.5] [54 4.5]) 0)
+        (pad k "Wegen" "WegVallei" (way [-16 41] [-4 37] [12 36] [26 30] [36 16] [41 6] [47 1.5] [54 4.5]) 1)
+        (pad k "Wegen" "WegStrand" (way [-46 -36] [-44 -26] [-30 -24] [-16 -22] [-4 -14] [8 -7] [24 1] [38 0.5] [47 1.5] [54 4.5]) 2)
+        (pad k "Wegen" "WegKamp" (way [-36 4] [-27 7] [-18 1] [-8 -2] [6 0] [15 -0.4] [24 1] [32 1.2] [38 0.5] [47 1.5] [54 4.5]) 3)
+
+        (group k "." "Grond")
+        (sloot k "Grond" "Zee" (way [-79 -90] [-80 0] [-79 90]) 24 3.4 14)
+        (sloot k "Grond" "PoelOost" (way [10 45] [17 43]) 5 0.7 2.5)
+        (sloot k "Grond" "PoelMidden" (way [-3 45.5] [2 44]) 4 0.7 2.5)
+        (sloot k "Grond" "PoelWest" (way [-22 48] [-17 47]) 3 0.6 2)
+        (node k "Grond" "Veld" "StaticBody3D" size "Vector2i(152, 132)" also (duin) piece "veld")
+        (node k "Grond" "Verte" "StaticBody3D" transform (xform 0.0 -0.5 0.0 0.0) size "Vector2i(480, 480)" cell 2.0 wear_width 0.0
+            hole (v2 144.0 124.0) solid false also (duin) piece "veld")
+        (node k "Grond" "Water" "Node3D" transform (xform 0.0 -0.75 0.0 0.0) size (v2 480.0 480.0) deep (col "#1f4d66") shallow (col "#4f8f96")
+            light (col "#f2ead2") wave_height 0.07 flow (v2 0.35 0.05) piece "water")
+        (measure k)
+        (group k "Grond" "Rand")
+        (walls k "Grond/Rand" 71 61)
+
+        ; ---------------------------------------------------------------- the wagon
+        (group k "." "Wagen")
+        (prop k "Wagen" "korpswagen" 57.5 6.5 200 name "Korpswagen" clear none)
+        (resource k "res://modellen/ton.glb") (marker k "Wagen" "Have" "have" 56 4.6 lives 20 one (quoted "vat") many (quoted "vaten")
+            taken (loaded k "res://modellen/ton.glb") taken_scale 0.62)
+        (node k "Wagen/Have" "Stukken" "Node3D")
+        ; Ten barrels on the wagon, that stands turned by 200 degrees, and ten beside it: seven on the ground and three on top.
+        (let [places (the (Array (Array Float64)) []) c (Maths.cos (Maths.radians 200.0)) s (Maths.sin (Maths.radians 200.0)) base (height &k 57.5 6.5)]
+          (do (foreach [a &[-1.6 -1.1 -0.6 -0.1 0.4]]
+                (foreach [b &[0.35 -0.2]]
+                  (set! places (Array.push-back places [(+ (+ 57.5 (* c @a)) (* s @b)) (+ base 0.98) (+ (- 6.5 (* s @a)) (* c @b))]))))
+              (for [i 0 10]
+                (let [x (+ (+ 53.4 (* (cast Float64 (mod i 4)) 0.52)) (* (cast Float64 (/ i 4)) 0.26)) z (+ 8.2 (* (cast Float64 (mod i 2)) 0.12)) low (height &k 54.0 8.0)]
+                  (set! places (Array.push-back places (if (< i 7) [x low z] [(- x 1.56) (+ low 0.62) z])))))
+              (for [n 0 (Array.length &places)]
+                (let [place (Array.nth &places n)]
+                  (prop k "Wagen/Have/Stukken" "ton" (- @(Array.nth place 0) 56.0) (- @(Array.nth place 2) 4.6) (between k 0 360) solid false
+                        at (- @(Array.nth place 1) (height &k 56.0 4.6)) name (str "Vat" (+ n 1)) scale 0.62 clear none)))))
+        (ban k 55 5 9.5)
+        (marker k "Wagen" "Bouwverbod" "bouwverbod" 55 5 radius 9.0)
+        (marker k "Wagen" "Gildetafel" "gildetafel" 60.5 -2.6 yaw -60 kind "StaticBody3D" reach 4.5)
+        (marker k "Wagen" "TafelVrij" "bouwverbod" 60.5 -2.6 radius 4.0)
+        (ban k 60.5 -2.6 4.5)
+        (group k "Wagen" "Start")
+        (each-row [n x z]
+          [[1 48.5 8] [2 47.6 10.5] [3 49.8 11.6] [4 51 13.8] [5 46.5 13] [6 53 15.2]]
+          (marker k "Wagen/Start" (str "Startplek" n) "startplek" x z y 0.3 yaw 90))
+        (each-row [x z y]
+          [[63.4 12 0.0] [64.3 11.2 0.0] [63.8 11.6 0.8] [49.4 -3.6 0.0]]
+          (prop k "Wagen" "kist" x z (between k -20 20) y (- y 0.03)))
+        (prop k "Wagen" "kar" 65 1 70 y -0.02 name "Kar" foot 1)
+        (prop k "Wagen" "vaandel" 59.6 11.8 215 y -0.05 name "Vaandel")
+        (prop k "Wagen" "wegwijzer" 44.2 7.6 250 name "Wegwijzer")
+        (words k "Wagen" "NaarHetStrand" "Naar het strand\nNaar de vallei" 44.2 7.6 2.6 letters 40 pixel 0.004 seen_from 14.0)
+
+        ; ---------------------------------------------------------------- nests, camp, veins
+        (group k "." "Nesten")
+        (nest k "NestNoord" 8.8 -44.7 0 "Het nest in het bos" 0.7)
+        (nest k "NestVallei" -13.2 40.1 1 "Het nest in de vallei" 1.0)
+        (nest k "NestStrand" -45.6 -33 2 "Het nest aan het strand" 1.3)
+        (nest k "Hart" -33.3 5.2 3 "Het hart van het kamp" 2.2 heart true)
+        (camp k "kamptent"
+          [[3.4 -41.2 -30] [-20.4 38.4 20] [-51 -36.5 10] [-41.5 -38.5 120] [-43.6 9.2 40] [-30.4 -4.6 -70]
+           [-44.4 -2.4 5] [-29.6 13.4 110]])
+        (camp k "bottotem"
+          [[9.6 -40.8 200] [2.4 -47.4 100] [-17.6 44.8 60] [-10 43.4 210] [-49.8 -31.2 90] [-41 -33 250]
+           [-29 1.4 60] [-31.6 9.4 150] [-39.5 13.6 200]])
+        (prop k "Nesten" "scheepswrak" -39.5 2.2 66 y -0.55 name "Scheepswrak" clear none foot 2.5)
+        (words k "Nesten" "Naambord" "Goede Verwachting\nMedemblik" -36.2 -4.8 2.9 letters 32 pixel 0.005 seen_from 9.0)
+        ; Six nekkers asleep on the last stretch, in a triangle: the first stroke.
+        (marker k "Nesten" "Kegels" "slaper" 32 1.2 lane 3 distance 71.0 rows 3)
+        ; What the agenda speaks of.
+        (group k "." "Agenda")
+        (each-row [id_ x z radius]
+          [["weg" 32 1.2 5.0] ["toren" 49 -6.5 4.0] ["ader" 47.5 16.5 5.0] ["tafel" 60.5 -2.6 4.0] ["uitkijk" 40 -49 6.0] ["vallei" -13.2 40.1 6.0]]
+          (marker k "Agenda" (capitals &(str id_)) "agendaplek" x z id (quoted id_) radius radius))
+        (group k "." "Aders")
+        (ader k "IJzerWagen" 47.5 16.5 "ijzer" "ijzerbank" 200 1.6 1.9 4.0 5)
+        (ader k "IJzerBos" 42.6 -30.5 "ijzer" "ijzerbank" -100 2.4 -0.6 5.0 4)
+        (ader k "TurfVallei" 21 36.6 "turf" "turfbank" 185 0.4 2.6 4.5 4)
+        (ader k "TurfWest" -7.5 31.4 "turf" "turfbank" 10 -0.2 -2.7 5.0 4)
+        (ader k "BarnsteenStrand" -47.5 36 "barnsteen" "barnsteenbult" 90 -2.8 0.2 5.0 4)
+        (ader k "BarnsteenVloed" -57.5 -20.5 "barnsteen" "barnsteenbult" 70 -2.7 0.0 6.0 4)
+        (each-row [n x z]
+          [[1 47.5 16.5] [2 42.6 -30.5] [3 21 36.6] [4 -7.5 31.4] [5 -47.5 36] [6 -57.5 -20.5]]
+          (do (ban k x z 3.2)
+            (marker k "Aders" (str "AderVrij" n) "bouwverbod" x z radius 2.2)))
+        (ban k 49 -6.5 5.0)
+        (ban k 36 -14 5.0)
+        (ban k 23 -8.5 5.0)
+        (ban k 41 21 5.0)
+        (ban k 24 22 5.0)
+        (ban k 19 -39.5 5.0)
+        (ban k 4 -12 5.0)
+        (ban k -8 4 5.0)
+        (ban k 4 28 5.0)
+        (ban k -24 -24 5.0)
+        (ban k -34 30 5.0)
+        (ban k -14 9 5.0)
+        (ban k 15 -21 5)
+        (ban k 40 -49 5)
+        (ban k -20 24 5)
+        (ban k -36 3 13)
+        (ban k 8 -44 6)
+        (ban k -14 41 6)
+        (ban k -46 -34 6)
+
+        ; ---------------------------------------------------------------- wood, marram, wrack
+        (land-group k "." "Bos")
+        (scatter k "Bos" ["den" "den" "den_krom"] (spots &k 50.0 -28.0 20.0 20.0 80) clear 2.2)
+        (scatter k "Bos" ["den" "den" "den" "den_krom"] (spots &k 56.0 34.0 15.0 20.0 56) clear 2.2)
+        (scatter k "Bos" ["den" "den_krom"] (spots &k 66.0 4.0 5.0 20.0 16) clear 2.2)
+        (scatter k "Bos" ["den_krom" "den"] (spots &k 24.0 -28.0 13.0 9.0 14) clear 2.4)
+        (scatter k "Bos" ["den_krom"] (way [30 38] [12 50] [-26 34] [-2 6] [14 -32] [-12 -8] [-40 24] [28 13]) clear 2.0)
+        (scatter k "Bos" ["drijfhout"] (way [-56 30] [-60 12] [-61 -8] [-58 -38] [-50 46] [-62 40] [-56 1] [-44 44]) clear 0.8 foot 0.8)
+        (scatter k "Bos" ["duindoorn"] (Array.append (spots &k 0.0 -4.0 36.0 20.0 60) &(spots &k -34.0 34.0 16.0 12.0 22)) clear 1.2 steepest 24 solid false)
+        (group k "." "Strooisel")
+        (each-row [n x z r count]
+          [[1 4 -28 24 620.0] [2 -24 -36 22 520.0] [3 30 -52 20 380.0] [4 8 14 24 520.0] [5 -14 22 18 330.0] [6 -50 -4 20 520.0] [7 8 56 26 420.0]
+           [8 -24 54 18 260.0] [9 -36 26 16 240.0] [10 -16 -10 16 300.0]]
+          (strew k "Strooisel" (str "Helm" n) "helm" x z r (cast Int (* (cast Float64 count) 1.4)) (+ 9 n) 0.7 1.35 steepest 40.0 road_margin 0.9))
+        (each-row [n x z r count]
+          [[1 50 -26 24 520] [2 56 30 22 420] [3 24 28 20 460] [4 -4 40 22 520] [5 30 -8 18 330]]
+          (strew k "Strooisel" (str "Gras" n) "graspol" x z r count (+ 39 n) 0.8 1.5))
+        (each-row [n x z r count]
+          [[1 48 -34 20 46] [2 57 36 17 40] [3 30 -30 14 22]]
+          (strew k "Strooisel" (str "Ondergroei" n) "struik" x z r count (+ 59 n) 0.7 1.5 throws_shadow true))
+        (each-row [n x z r count]
+          [[1 13.5 44 8 150] [2 -0.5 44.8 6.5 110] [3 -19.5 47.5 6 90]]
+          (strew k "Strooisel" (str "Riet" n) "riet" x z r count (+ 69 n) 0.8 1.35 water_margin -1.0 sink 0.1 to_height -0.35))
+        (group k "." "Lantaarns")
+        (each-row [x z]
+          [[62.8 13.8] [27.6 -33.6]]
+          (prop k "Lantaarns" "lantaarn" x z (to-lane &k x z) y -0.04))
+
+        ; ---------------------------------------------------------------- nobody looks here
+        (group k "." "Geheim")
+        ; On the seaward side of the southern dunes three hats hold a meeting.
+        (prop k "Geheim" "kaas" -52 53.5 0 y -0.02 name "DeVoorzitter" scale 1.2)
+        (each-row [n hat]
+          [[1 "puntmuts"] [2 "kaasbol"] [3 "theepot"] [4 "bloempot"]]
+          (let [a (+ (/ (* (cast Float64 (- n 1)) Maths.tau) 4.0) 0.4) x (+ -52.0 (* (Maths.cos a) 1.25)) z (+ 53.5 (* (Maths.sin a) 1.25))]
+            (do (prop k "Geheim" "ton" x z 0 name (str "Zetel" n) y -0.03 scale 0.5)
+                (prop k "Geheim" (str "hoed_" hat) x z (- 0.0 (Maths.degrees a)) name (str "Lid" n) y 0.47 scale 1.1 solid false))))
+        (words k "Geheim" "Notulen" "Vergadering.\nNiet storen." -52 53.5 1.7 letters 36 pixel 0.004 seen_from 7.0)
+
+        (save k)
+        0)))

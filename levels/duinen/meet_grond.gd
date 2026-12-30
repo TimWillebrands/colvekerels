@@ -1,5 +1,5 @@
 extends SceneTree
-## Tells a maak_baan.py how high the ground lies: opens a level, lets its `Veld`
+## Tells a maak_baan.slarp how high the ground lies: opens a level, lets its `Veld`
 ## make the land and writes the heights of the solid field to a file.
 ##
 ##   godot --headless --path . --script res://levels/duinen/meet_grond.gd -- LEVEL.tscn OUT.json

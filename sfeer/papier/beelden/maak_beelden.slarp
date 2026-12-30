@@ -1,0 +1,411 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../../tools/slarp" "$0" "$@"
+; Draws the pictures of the paper look: parchment, ribbon, bars, little icons.
+;
+;   sfeer/papier/beelden/maak_beelden.slarp             # all of them, from any folder
+;   sfeer/papier/beelden/maak_beelden.slarp wiel.png    # only the ones you name
+;
+; It writes the PNGs next to itself. Godot imports them; ../thema.tres uses them.
+;
+; The colours are the palette of docs/design.md. Paper is one mix of perkament
+; and sepia everywhere, so a blotch or a fibre can only be a little darker or
+; lighter, never another colour. The theme stretches the middle of a sheet up to
+; ten times (nine-patch), so all that lies there is soft and slow: a detail of
+; one pixel would show as a block. Ink is drawn `scale` times too large and
+; shrunk, which gives it smooth edges.
+(include "std.slarp")
+(include "script.slarp")
+(include "picture.slarp")
+(include "random.slarp")
+
+(def scale 4)
+
+(defn ink [] [43 33 24])
+(defn sepia [] [90 61 40])
+(defn parchment [] [244 236 214])
+(defn wax [] [158 38 32])
+(defn wax-light [] [190 74 60])
+(defn wax-shade [] [116 28 24])
+(defn timber [] [107 74 47])
+(defn timber-light [] [154 123 90])
+(defn gold [] [242 194 48])
+(defn gold-light [] [255 224 122])
+(defn amber [] [255 184 74])
+(defn copper [] [190 120 60])
+(defn copper-light [] [226 170 96])
+(defn iron [] [74 74 82])
+(defn iron-light [] [141 138 128])
+(defn peat [] [92 62 40])
+(defn peat-light [] [134 96 62])
+(defn bone [] [226 214 184])
+; This colour, see-through: 0 is nothing and 255 is solid.
+(defn thin [colour solid] (Array.push-back colour solid))
+
+; How much sepia is in the paper: a sheet, a framed sheet, a box pressed into it.
+; Old paper, read by firelight: a pale sheet would be the brightest thing in a
+; dark town and outshine every lamp.
+(def sheet 0.3)
+(def sheet-light 0.22)
+(def sheet-dark 0.42)
+
+; --- The pen: a sheet `scale` times too large. All points are x and y in turn, and a box is two of them.
+
+(defn pen [w h] (Picture.new (* w scale) (* h scale) &[0 0 0 0]))
+(defn shrunk [d] (Picture.scaled d (/ @(Picture.width d) scale) (/ @(Picture.height d) scale) Picture.lanczos))
+(defn at [points] (Array.map points (fn [v] (cast Float64 @v))))
+; A whole coordinate is the middle of a pixel.
+(defn large [points] (Array.map points (fn [v] (* (+ @v 0.5) (cast Float64 scale)))))
+; Back to where it began, and on to the second point, so that the first corner is as round as the others.
+(defn closed [points] (Array.append @points &(Array.slice points 0 4)))
+
+(defn fill! [d points colour] (Picture.polygon! d &(large points) colour))
+(defn line! [d points colour width] (Picture.line! d &(large points) colour (* width scale)))
+(defn curve! [d points colour width] (Picture.curve! d &(large points) colour (* width scale)))
+(defn round! [d box colour] (Picture.ellipse! d &(large &(at box)) colour))
+(defn ring! [d box colour width] (Picture.ring! d &(large &(at box)) colour (* width scale)))
+(defn arc! [d box from to colour width] (Picture.arc! d &(large &(at box)) from to colour (* width scale)))
+(defn block! [d box colour] (Picture.rectangle! d &(large &(at box)) colour))
+(defn board! [d box radius colour] (Picture.rounded! d &(large &(at box)) (* radius (cast Float64 scale)) colour))
+(defn board-edge! [d box radius colour width] (Picture.rounded-frame! d &(large &(at box)) (* radius (cast Float64 scale)) colour (* width scale)))
+
+; --- Fields: a number for each pixel, row by row.
+
+; The place of each pixel put into a function.
+(defn field [w h f]
+  (let [all (the (Array Float64) [])]
+    (do (for [y 0 h] (for [x 0 w] (set! all (Array.push-back all (f x y))))) all)))
+
+; How much each pixel of a row of n counts for the one that lies so far on, for a bell curve `sigma` wide in a row that goes around.
+(defn bell [n sigma]
+  (let [size (cast Float64 n) wide (* Maths.pi sigma)]
+    (Array.map &(Array.range 0 n)
+      (fn [away]
+        (let [sum 0.0]
+          (do (for [k 0 n]
+                (let [f (/ (cast Float64 (if (< (* 2 k) n) k (- k n))) size)]
+                  (set! sum (+ sum (* (Maths.exp (* -2.0 (* (* wide wide) (* f f)))) (Maths.cos (/ (* Maths.tau (cast Float64 (mod (* k @away) n))) size)))))))
+              (/ sum size)))))))
+; Each row smooth, and rows for columns.
+(defn smooth-turned [all w h sigma]
+  (let [much (bell w sigma) out (Array.map all (fn [_] 0.0))]
+    (do (for [y 0 h]
+          (let [row (Array.slice all (* y w) (* (+ y 1) w)) twice (Array.append @&row &row)]
+            (for [x 0 w]
+              (let [sum 0.0]
+                (do (for [k 0 w] (set! sum (+ sum (* @(Array.nth &twice (+ x k)) @(Array.nth &much k)))))
+                    (Array.aset! &out (+ (* x h) y) sum))))))
+        out)))
+; Out of focus, and it wraps around, so a field without edges stays so.
+(defn smooth [all w h sigma] (smooth-turned &(smooth-turned all w h sigma) h w sigma))
+
+; Slow blotches around 0, mostly within -1..1.
+(defn mottle [w h sigma seed]
+  (let [noise (Noise.of seed) all (smooth &(field w h (let [n &noise] (fn [_ _] (Noise.normal! n)))) w h sigma) n (cast Float64 (* w h))
+        mean (/ (Array.reduce &all 0.0 (fn [a b] (+ a @b))) n)
+        spread (Maths.sqrt (/ (Array.reduce &all 0.0 (fn [a b] (+ a (* (- @b mean) (- @b mean))))) n))]
+    (Array.map &all (fn [v] (Maths.clamp (/ (- @v mean) (* spread 2.0)) -1.0 1.0)))))
+
+; Soft strands in the pulp, 0..1.
+(defn fibres [w h seed]
+  (let [strands (Picture.new (* w scale) (* h scale) &[0]) d (Random.of seed) s (cast Float64 scale)]
+    (do (for [_ 0 (/ (* w h) 420)]
+          (let [x (Random.between! &d 0.0 (cast Float64 w)) y (Random.between! &d 0.0 (cast Float64 h)) a (Random.between! &d -0.6 0.6) long (Random.between! &d 5.0 14.0)]
+            (Picture.line! &strands &[(* x s) (* y s) (* (+ x (* (Maths.cos a) long)) s) (* (+ y (* (Maths.sin a) long)) s)]
+                           &[(cast Int (* 255.0 (Random.between! &d 0.4 1.0)))] scale)))
+        (let [small (Picture.scaled &strands w h Picture.box)]
+          (smooth &(Array.map (Picture.bytes &small) (fn [v] (/ (cast Float64 @v) 255.0))) w h 1.3)))))
+
+; From colour a to colour b, at each pixel as far as the field says.
+(defn between [a b w h amounts]
+  (Picture.made w h 3
+    (fn [i] (let [t (Maths.clamp @(Array.nth amounts (/ i 3)) 0.0 1.0) part (fn [colour] (cast Float64 @(Array.nth colour (mod i 3))))]
+              (Maths.round (+ (* (part a) (- 1.0 t)) (* (part b) t)))))))
+(defn ease [t] (* (* t t) (- 3.0 (* 2.0 t))))
+
+; Parchment: slow blotches, faint fibres, and a little darker where `edge` goes from 0 to 1.
+(defn paper [w h much blotches spots strands edge]
+  (between &(parchment) &(sepia) w h
+    &(field w h (fn [x y] (let [i (+ (* y w) x)]
+                            (+ (+ (+ (+ much @(Array.nth blotches i)) @(Array.nth spots i)) (* 0.09 (ease (edge x y)))) (* 0.05 @(Array.nth strands i))))))))
+(defn times [all much] (Array.map all (fn [v] (* @v much))))
+; A square sheet of it, darker towards its edges.
+(defn square-paper [w h much seed]
+  (paper w h much &(times &(mottle w h 13.0 seed) 0.045) &(times &(mottle w h 6.0 (+ seed 1)) 0.018) &(fibres w h (+ seed 2))
+    (fn [x y] (- 1.0 (Maths.clamp (/ (cast Float64 (Int.min (Int.min x (- (- w 1) x)) (Int.min y (- (- h 1) y)))) 18.0) 0.0 1.0)))))
+
+; Cuts a sheet to an outline and lays it on the drawing.
+(defn fill-with! [d sheet outline]
+  (let [cut (Picture.new @(Picture.width d) @(Picture.height d) &[0 0 0 0])]
+    (do (fill! &cut outline &[255 255 255 255])
+        (Picture.lay! d &(Picture.with-solid &(Picture.scaled &(Picture.in-bands sheet 4) @(Picture.width d) @(Picture.height d) Picture.cubic) &(Picture.band &cut 3))))))
+
+; --- Sheets
+
+; A closed polygon roughly along a rectangle, a little hand-drawn.
+(defn wobbly [w h inset amp seed]
+  (let [d (Random.of seed) out (the (Array Float64) []) x1 (- (- w 1) inset) y1 (- (- h 1) inset) step 6
+        off (fn [d v] (+ (cast Float64 v) (Random.between! d (- 0.0 amp) amp))) add (fn [all x y] (Array.push-back (Array.push-back all x) y))]
+    (do (let [x inset] (while (< x x1) (do (set! out (add out (cast Float64 x) (off &d inset))) (set! x (+ x step)))))
+        (let [y inset] (while (< y y1) (do (set! out (add out (off &d x1) (cast Float64 y))) (set! y (+ y step)))))
+        (let [x x1] (while (> x inset) (do (set! out (add out (cast Float64 x) (off &d y1))) (set! x (- x step)))))
+        (let [y y1] (while (> y inset) (do (set! out (add out (off &d inset) (cast Float64 y))) (set! y (- y step)))))
+        out)))
+
+; A parchment sheet with a wobbly ink border.
+(defn framed [w h much seed border inset amp hatch double]
+  (let [d (pen w h) edge (wobbly w h inset amp seed)]
+    (do (fill-with! &d &(square-paper w h much seed) &edge)
+        (when hatch
+          ; short diagonal strokes just inside the border, like a woodcut's cut edge
+          (let [cuts (pen w h) r (Random.of (+ seed 9)) colour (thin (ink) 130) low (cast Float64 (- (- h inset) 3)) right (cast Float64 (- (- w inset) 3)) x (+ inset 4) y x]
+            (do (while (< x (- (- w inset) 4))
+                  (let [long (Random.between! &r 2.0 5.0) x0 (cast Float64 x)]
+                    (do (line! &cuts &[x0 low (- x0 long) (- low long)] &colour 1) (set! x (+ x 3)))))
+                (while (< y (- (- h inset) 4))
+                  (let [long (Random.between! &r 2.0 5.0) y0 (cast Float64 y)]
+                    (do (line! &cuts &[right y0 (- right long) (+ y0 long)] &colour 1) (set! y (+ y 3)))))
+                (Picture.lay! &d &cuts))))
+        (curve! &d &(closed &edge) &(ink) border)
+        (when double
+          (let [line (pen w h)]
+            (do (curve! &line &(closed &(wobbly w h (+ (+ inset border) 3) (* amp 0.6) (+ seed 3))) &(thin (ink) 200) 1)
+                (Picture.lay! &d &line))))
+        (shrunk &d))))
+
+(defn ribbon []
+  (let [w 256 h 72 d (pen w h) body (at &[0 8 255 8 237 36 255 64 0 64 18 36]) folds (pen w h)
+        ; The theme repeats what lies between the two ends (40 px each): blotches
+        ; that go around in that width show no seam.
+        around (- w (* 2 40)) blotches (mottle around h 9.0 41)
+        amounts (field w h (let [b &blotches] (fn [x y] (+ 0.3 (* 0.3 @(Array.nth b (+ (* y around) (mod (+ (- x 40) around) around))))))))]
+    (do (fill-with! &d &(between &(wax) &(wax-shade) w h &amounts) &body)
+        ; a fold line and a light sheen along the top
+        (line! &folds &(at &[24 14 232 14]) &(thin (wax-light) 160) 2)
+        (line! &folds &(at &[24 58 232 58]) &(thin (wax-shade) 200) 2)
+        (Picture.lay! &d &folds)
+        (curve! &d &(closed &body) &(ink) 3)
+        (shrunk &d))))
+
+(defn empty-bar []
+  (let [d (pen 48 18)]
+    (do (board! &d &[0 0 47 17] 4.0 &[58 44 32 235]) (board-edge! &d &[0 0 47 17] 4.0 &(ink) 2)
+        (line! &d &(at &[3 3 44 3]) &[30 22 16 200] 1)
+        (shrunk &d))))
+(defn full-bar [colour light]
+  (let [d (pen 48 18) cuts (pen 48 18) dark (thin (Array.map &colour (fn [c] (cast Int (* (cast Float64 @c) 0.86)))) 150) x -18]
+    (do (board! &d &[2 2 45 15] 3.0 &colour)
+        (line! &d &(at &[4 4 43 4]) &light 2)
+        (while (< x 48) (do (line! &cuts &(at &[x 15 (+ x 6) 3]) &dark 1) (set! x (+ x 5))))
+        ; the strokes stay inside the bar
+        (Picture.lay! &d &(Picture.with-solid &cuts &(Picture.times &(Picture.band &cuts 3) &(Picture.band &d 3))))
+        (shrunk &d))))
+
+; --- Icons
+
+; What the korps brings along and calls army supplies.
+(defn icon-barrel []
+  (let [d (pen 64 64) side (at &[16 8 48 8 54 20 56 32 54 44 48 56 16 56 10 44 8 32 10 20])]
+    (do (fill! &d &side &(timber))
+        (fill! &d &(at &[16 8 26 8 22 32 26 56 16 56 10 44 8 32 10 20]) &(timber-light))
+        (curve! &d &(at &[26 9 22 32 26 55]) &(ink) 1)
+        (curve! &d &(at &[38 9 42 32 38 55]) &(ink) 1)
+        (foreach [y &[15 49]]
+          (do (line! &d &(at &[12 @y 52 @y]) &(ink) 7) (line! &d &(at &[12 @y 52 @y]) &(iron-light) 3)))
+        (curve! &d &(closed &side) &(ink) 3)
+        (round! &d &[27 27 37 37] &(amber)) (ring! &d &[27 27 37 37] &(ink) 2)
+        (shrunk &d))))
+
+(defn icon-lantern []
+  (let [d (pen 64 64) roof (at &[32 6 48 19 16 19])]
+    (do (arc! &d &[24 2 40 18] 180.0 360.0 &(ink) 3)
+        (fill! &d &roof &(iron)) (Picture.outline! &d &(large &roof) &(ink))
+        (block! &d &[18 19 46 51] &(amber)) (Picture.frame! &d &(large &(at &[18 19 46 51])) &(ink) (* 3 scale))
+        (fill! &d &(at &[32 24 39 38 36 46 28 46 25 38]) &(gold-light))
+        (line! &d &(at &[32 20 32 26]) &(ink) 2)
+        (line! &d &(at &[18 35 46 35]) &(ink) 2)
+        (board! &d &[13 50 51 58] 2.0 &(iron)) (board-edge! &d &[13 50 51 58] 2.0 &(ink) 3)
+        (shrunk &d))))
+
+; A head in a hood, seen from the front.
+(defn icon-villager []
+  (let [d (pen 64 64) coat (at &[8 60 12 44 24 38 40 38 52 44 56 60]) hood (at &[32 3 47 13 50 32 44 45 20 45 14 32 17 13])]
+    (do (fill! &d &coat &[96 84 66]) (Picture.outline! &d &(large &coat) &(ink))
+        (curve! &d &coat &(ink) 3)
+        (fill! &d &hood &(wax-shade))
+        (curve! &d &(closed &hood) &(ink) 3)
+        (round! &d &[21 15 43 43] &[222 176 136]) (ring! &d &[21 15 43 43] &(ink) 2)
+        (line! &d &(at &[26 28 28 28]) &(ink) 3)
+        (line! &d &(at &[36 28 38 28]) &(ink) 3)
+        (line! &d &(at &[29 37 35 37]) &(ink) 2)
+        (shrunk &d))))
+
+; A nest of spirits, for the count of what still stands.
+(defn icon-skull []
+  (let [d (pen 64 64)]
+    (do (board! &d &[20 38 44 56] 4.0 &(bone)) (board-edge! &d &[20 38 44 56] 4.0 &(ink) 3)
+        (round! &d &[9 6 55 46] &(bone)) (ring! &d &[9 6 55 46] &(ink) 3)
+        (block! &d &[23 38 41 44] &(bone))
+        (round! &d &[16 21 29 35] &(ink))
+        (round! &d &[35 21 48 35] &(ink))
+        (fill! &d &(at &[32 33 36 41 28 41]) &(ink))
+        (line! &d &(at &[28 46 28 54]) &(ink) 2)
+        (line! &d &(at &[36 46 36 54]) &(ink) 2)
+        (shrunk &d))))
+
+; The pen of the korps's notulist: where the point of the agenda is.
+(defn icon-quill []
+  (let [d (pen 64 64) vane (at &[54 5 58 14 52 30 38 44 24 50 20 46 24 32 36 16])]
+    (do (fill! &d &vane &(bone))
+        (curve! &d &(closed &vane) &(ink) 3)
+        (curve! &d &(at &[54 6 30 38 10 60]) &(ink) 3)
+        (line! &d &(at &[44 20 52 24]) &(ink) 2)
+        (line! &d &(at &[38 28 46 33]) &(ink) 2)
+        (line! &d &(at &[32 36 37 42]) &(ink) 2)
+        (shrunk &d))))
+
+; Over a tower whose spirit has been sung to sleep.
+(defn icon-moon []
+  (let [d (pen 64 64) edge (the (Array Float64) []) a 50
+        add (fn [all middle radius a] (let [r (Maths.radians (cast Float64 a))]
+                                        (Array.push-back (Array.push-back all (+ middle (* (Maths.cos r) radius))) (+ 32.0 (* (Maths.sin r) radius)))))]
+    (do (while (< a 311) (do (set! edge (add edge 34.0 25.0 a)) (set! a (+ a 10))))
+        (set! a 300)
+        (while (> a 59) (do (set! edge (add edge 44.0 19.0 a)) (set! a (- a 10))))
+        (fill! &d &edge &[200 212 226])
+        (curve! &d &(closed &edge) &(ink) 3)
+        (shrunk &d))))
+
+; What towers eat: a rough iron ball, a cut turf, a lump of amber.
+(defn icon-iron []
+  (let [d (pen 64 64)]
+    (do (round! &d &[8 8 56 56] &(iron)) (ring! &d &[8 8 56 56] &(ink) 3)
+        (arc! &d &[15 14 45 44] 180.0 280.0 &(iron-light) 5)
+        (foreach [box &[[35 37 43 45] [25 44 29 48] [41 24 47 30] [22 31 26 35]]] (round! &d box &(ink)))
+        (shrunk &d))))
+(defn icon-turf []
+  (let [d (pen 64 64)]
+    (do (fill! &d &(at &[6 28 38 14 58 24 26 40]) &(peat-light))
+        (fill! &d &(at &[6 28 26 40 26 56 6 44]) &(peat))
+        (fill! &d &(at &[26 40 58 24 58 40 26 56]) &[70 46 30])
+        (curve! &d &(closed &(at &[6 28 38 14 58 24 58 40 26 56 6 44])) &(ink) 3)
+        (curve! &d &(at &[6 28 26 40 58 24]) &(ink) 2)
+        (line! &d &(at &[26 40 26 56]) &(ink) 2)
+        (foreach [spot &[[14 38] [18 46] [34 46] [44 38] [50 34]]]
+          (let [x @(Array.nth spot 0) y @(Array.nth spot 1)] (line! &d &(at &[x y (+ x 5) (- y 2)]) &(peat-light) 2)))
+        (shrunk &d))))
+(defn icon-amber []
+  (let [d (pen 64 64) lump (at &[30 5 46 12 57 28 52 46 36 58 18 54 7 38 12 18])]
+    (do (fill! &d &lump &[214 128 36])
+        (fill! &d &(at &[30 5 46 12 38 26 22 24 12 18]) &(gold-light))
+        (fill! &d &(at &[38 26 46 12 57 28 52 46 40 42]) &(amber))
+        (curve! &d &(at &[12 18 22 24 38 26 46 12]) &[150 84 24] 2)
+        (curve! &d &(at &[38 26 40 42 52 46]) &[150 84 24] 2)
+        (curve! &d &(at &[22 24 18 40 36 58]) &[150 84 24] 2)
+        (line! &d &(at &[27 34 31 40]) &(ink) 3)
+        (line! &d &(at &[27 40 31 34]) &(ink) 2)
+        (curve! &d &(closed &lump) &(ink) 3)
+        (shrunk &d))))
+
+(defn icon-coin []
+  (let [d (pen 64 64)]
+    (do (round! &d &[10 12 56 58] &[140 84 40]) (ring! &d &[10 12 56 58] &(ink) 3)
+        (round! &d &[6 6 52 52] &(copper)) (ring! &d &[6 6 52 52] &(ink) 3)
+        (ring! &d &[13 13 45 45] &[120 70 34] 2)
+        (arc! &d &[15 15 43 43] 200.0 290.0 &(copper-light) 3)
+        ; a little "D" stamped in the middle (duit)
+        (line! &d &(at &[24 20 24 38]) &(ink) 3)
+        (arc! &d &[16 20 36 38] -90.0 90.0 &(ink) 3)
+        (shrunk &d))))
+
+(defn icon-lock []
+  (let [d (pen 64 64)]
+    (do (arc! &d &[18 6 46 38] 180.0 360.0 &(ink) 7)
+        (arc! &d &[18 6 46 38] 180.0 360.0 &(iron) 3)
+        (line! &d &(at &[18 22 18 30]) &(ink) 7)
+        (line! &d &(at &[46 22 46 30]) &(ink) 7)
+        (board! &d &[10 28 54 58] 5.0 &(timber)) (board-edge! &d &[10 28 54 58] 5.0 &(ink) 3)
+        (line! &d &(at &[14 34 50 34]) &(timber-light) 2)
+        (round! &d &[28 38 36 46] &(ink))
+        (fill! &d &(at &[30 44 34 44 35 52 29 52]) &(ink))
+        (shrunk &d))))
+
+; Points around a middle: for each of n, how far it lies from there, and from which angle on.
+(defn around [n x y first far]
+  (let [out (the (Array Float64) [])]
+    (do (for [i 0 n]
+          (let [a (+ first (/ (* (cast Float64 i) Maths.tau) (cast Float64 n))) r (far i)]
+            (set! out (Array.push-back (Array.push-back out (+ x (* (Maths.cos a) r))) (+ y (* (Maths.sin a) r))))))
+        out)))
+
+(defn icon-star []
+  (let [d (pen 64 64) points (around 10 32.0 33.0 (/ Maths.pi -2.0) (fn [i] (if (= (mod i 2) 0) 28.0 12.0)))]
+    (do (fill! &d &points &(amber)) (curve! &d &(closed &points) &(ink) 3) (shrunk &d))))
+
+; A round wax seal: the emblem behind a letter when a picture is missing.
+(defn seal []
+  (let [d (pen 128 128) r (Random.of 7) points (around 36 64.0 64.0 0.0 (let [r &r] (fn [_] (+ 58.0 (Random.between! r -3.0 3.0)))))]
+    ; drawn in light grey so modulate tints it with the class or tower colour
+    (do (fill! &d &points &[230 230 230])
+        (curve! &d &(closed &points) &(ink) 4)
+        (ring! &d &[20 20 108 108] &[150 150 150] 3)
+        (arc! &d &[26 26 102 102] 200.0 300.0 &[250 250 250] 4)
+        (shrunk &d))))
+
+; A wobbly circle: both x and y are a little off.
+(defn wobbly-ring [d middle radius amp]
+  (let [out (the (Array Float64) [])]
+    (do (for [i 0 120]
+          (let [a (/ (* (cast Float64 i) Maths.tau) 120.0) x (+ middle (* (Maths.cos a) (+ radius (Random.between! d (- 0.0 amp) amp))))
+                y (+ middle (* (Maths.sin a) (+ radius (Random.between! d (- 0.0 amp) amp))))]
+            (set! out (Array.push-back (Array.push-back out x) y))))
+        out)))
+
+; The round sheet of the build wheel: parchment with an inked, wobbly rim.
+(defn wheel []
+  (let [s 384 middle (/ (cast Float64 (- s 1)) 2.0) r (Random.of 21) d (pen s s) cuts (pen s s) rim (wobbly-ring &r middle 182.0 1.1)
+        ; darker toward the rim, as the square sheets are toward their edges
+        disc (paper s s sheet &(times &(mottle s s 26.0 21) 0.045) &(times &(mottle s s 10.0 22) 0.02) &(fibres s s 23)
+                (fn [x y] (Maths.clamp (/ (- (Maths.hypot (- (cast Float64 x) middle) (- (cast Float64 y) middle)) 154.0) 26.0) 0.0 1.0)))]
+    (do (fill-with! &d &disc &rim)
+        ; woodcut hatching just inside the lower right of the rim
+        (for [i 0 150]
+          (let [a (Maths.radians (cast Float64 (- i 35))) x (+ middle (* (Maths.cos a) 176.0)) y (+ middle (* (Maths.sin a) 176.0)) long (Random.between! &r 3.0 7.0)]
+            (line! &cuts &[x y (- x long) (- y long)] &(thin (ink) 130) 1)))
+        (curve! &cuts &(closed &(wobbly-ring &r middle 172.0 0.7)) &(thin (ink) 200) 1)
+        (Picture.lay! &d &cuts)
+        (curve! &d &(closed &rim) &(ink) 4)
+        (shrunk &d))))
+
+; Draws this picture and writes it, unless others were asked for.
+(defn make [asked name draw]
+  (when (or (= (Array.length asked) 0) (Array.any asked (fn [one] (String.is one name))))
+    (do (write-text name &(Picture.png &(draw))) (say "wrote " name))))
+
+(defn main [argc argv]
+  (let [asked (Script.begin argc argv) a &asked]
+    (do (go-to (Script.folder))
+        (make a "perkament.png" (fn [] (framed 128 128 sheet 11 3 4 0.8 true false)))
+        (make a "perkament_rand.png" (fn [] (framed 128 128 sheet-light 12 4 5 0.8 true true)))
+        (make a "knop.png" (fn [] (framed 96 96 sheet 13 3 3 0.8 false false)))
+        (make a "vak.png" (fn [] (framed 96 96 sheet-dark 14 2 3 0.8 false false)))
+        (make a "toets.png" (fn [] (framed 64 64 sheet-light 15 2 2 0.5 false false)))
+        (make a "lint.png" ribbon)
+        (make a "balk_bak.png" empty-bar)
+        (make a "balk_vul.png" (fn [] (full-bar (amber) [255 224 160])))
+        (make a "balk_vul_goud.png" (fn [] (full-bar (gold) (gold-light))))
+        (make a "balk_vul_ijs.png" (fn [] (full-bar [143 208 234] [230 247 252])))
+        (make a "vat.png" icon-barrel)
+        (make a "lantaarn.png" icon-lantern)
+        (make a "dorpeling.png" icon-villager)
+        (make a "schedel.png" icon-skull)
+        (make a "slaap.png" icon-moon)
+        (make a "veer.png" icon-quill)
+        (make a "stof_ijzer.png" icon-iron)
+        (make a "stof_turf.png" icon-turf)
+        (make a "stof_barnsteen.png" icon-amber)
+        (make a "duit.png" icon-coin)
+        (make a "slot.png" icon-lock)
+        (make a "ster.png" icon-star)
+        (make a "zegel.png" seal)
+        (make a "wiel.png" wheel)
+        0)))
