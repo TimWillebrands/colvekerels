@@ -259,6 +259,38 @@ func say(text: String, id: StringName = &"", options: Dictionary = {}) -> Praat:
 	return praat
 
 
+## A singer belongs to a score part. It uses the music clock and leaves the
+## dialogue mouths, gesture queue and ducking envelope to the speakers.
+func sing(mouth: Mond, voice: Stem, text: String, notes: Array[Dirigent.SungNote]) -> void:
+	var line := Praat.new()
+	line.voice = voice
+	if voice.klank == null or not _divide(line, text, {}) or line.rows.is_empty():
+		return
+	if line.rows.size() != notes.size():
+		push_warning("[babbel] Cannot sing '%s' (%d syllables, %d notes)" % [text, line.rows.size(), notes.size()])
+		return
+	for i in notes.size():
+		var note := notes[i]
+		var row := line.rows[i]
+		var span := note.seconds
+		if i + 1 < notes.size():
+			span = minf(span, notes[i + 1].at - note.at)
+		if span <= 0.0:
+			return
+		row["at"] = note.at
+		row["seconds"] = span
+		var old := float(row["middle"])
+		row["from"] = note.pitch + clampf((float(row["from"]) - old) * 0.55, -3.0, 3.0)
+		row["middle"] = note.pitch
+		row["to"] = note.pitch + clampf((float(row["to"]) - old) * 0.65, -4.0, 3.0)
+		row["loud"] = clampf((0.22 + 0.78 * float(row["loud"])) * note.velocity, 0.0, 1.0)
+		if note.velocity > 1.05:
+			row["stress"] = 3.0
+			row["to"] = note.pitch - minf(3.5, 9.0 * span)
+	line.seconds = notes[-1].at + notes[-1].seconds
+	mouth.take(line, _known)
+
+
 func hush(praat: Praat = null) -> void:
 	for beurt: Beurt in _beurten.duplicate():
 		if praat == null or beurt.praat == praat:

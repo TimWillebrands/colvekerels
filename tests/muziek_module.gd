@@ -121,6 +121,8 @@ func _module_start() -> void:
 	_together()
 	_drums_in_key()
 	_tracks()
+	_sung_melody()
+	_singers()
 	await _module_on_a_headless_peer()
 	_answers()
 	_attack()
@@ -1036,6 +1038,63 @@ func _summary(played: Dictionary) -> Dictionary:
 		acts[act]["per_bar"] = float(acts[act]["notes"]) / maxf(float(acts[act]["bars"]), 1.0)
 		acts[act]["loud_per_bar"] = float(acts[act]["loudness"]) / maxf(float(acts[act]["bars"]), 1.0)
 	return acts
+
+
+func _sung_melody() -> void:
+	var piece := _small_track()
+	piece.parts[0].singer = load("res://modules/muziek/stemmen/smid.tres")
+	var phrase := piece.acts[0].phrases[0]
+	phrase.lyrics[&"melodie"] = PackedStringArray(["Dag Jan, dag Piet!", "Dag Jan"])
+	var band := NepOrkest.new()
+	var conductor := Dirigent.new()
+	conductor.sing = get_parent().get_node(^"muziek/Babbel").sing
+	conductor.start(piece, band)
+	band.advance(4 * TICKS)
+	_same(_ons(band, &"a"), [], "the instrument doubled a sung melody")
+	# Two syllables cannot fit on the second bar's single note.
+	band.advance(4 * TICKS)
+	_same(_ons(band, &"a").size(), 1, "the instrument did not cover a mismatched lyric")
+	_check(conductor.state()["lyrics"].is_empty(), "the rejected line left a caption")
+	conductor.stop()
+	band.free()
+
+
+## Walk every bar at score speed. The room test covers the controls on the audio clock.
+func _singers() -> void:
+	var piece := load("res://modules/muziek/stukken/ijzeren_ring.tres") as Stuk
+	var babbel := get_parent().get_node(^"muziek/Babbel")
+	for a in piece.acts.size():
+		var act := piece.acts[a]
+		var band := NepOrkest.new()
+		var conductor := Dirigent.new()
+		conductor.progress = (a + 0.5) / piece.acts.size()
+		conductor.pressure = 1.0
+		conductor.sing = babbel.sing
+		conductor.start(piece, band)
+		var bar_ticks := act.beats * Dirigent.TICKS
+		var lines := 0
+		for id in act.order:
+			var phrase: Zin = act.phrases[act.phrases.find_custom(func(z: Zin) -> bool: return z.id == id)]
+			for bar in phrase.bars:
+				band.advance(1)
+				var now := conductor.state()
+				_same(now["phrase"], phrase.id, "Ring phrase")
+				var words: PackedStringArray = now["lyrics"]
+				var count := 0
+				for line in phrase.lyrics:
+					var text := phrase.lyrics[line][bar]
+					if not text.is_empty():
+						count += 1
+						_check(words.has(text.substr(text.find("}") + 1)), "%s bar %d lost %s" % [id, bar + 1, line])
+				_same(words.size(), count, "%s bar %d captions" % [id, bar + 1])
+				lines += words.size()
+				band.advance(bar_ticks - 1)
+		_check((lines > 0) == (a > 0), "unexpected singing in act %d" % (a + 1))
+		conductor.rest = 1.0
+		band.advance(bar_ticks + 1)
+		_check(conductor.state()["resting"] and conductor.state()["lyrics"].is_empty(), "a singer crossed into the lull")
+		conductor.stop()
+		band.free()
 
 
 func _tracks() -> void:

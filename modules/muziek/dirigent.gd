@@ -42,6 +42,7 @@ extends RefCounted
 ## is late all the same it plays on from the newest sheet it has, the next bar
 ## of that phrase with the same parts, and is right again at the next bar.
 
+const Mond = preload("res://modules/muziek/mond.gd")
 const Harmonie = preload("res://modules/muziek/harmonie.gd")
 const Orkest = preload("res://modules/muziek/orkest.gd")
 const Patroon = preload("res://modules/muziek/patroon.gd")
@@ -103,6 +104,11 @@ var human := 1.0
 
 ## Keep the notes of the bar that plays, for whoever draws them (written()).
 var note_down := false
+
+## Babbel.sing(mouth, voice, words, notes) gives a part its own mouth on
+## peers with sound. Hosts without audio can conduct the same score.
+var sing: Callable
+var _singers: Dictionary[int, Mond] = {}
 
 var _stuk: Stuk
 var _orkest: Orkest
@@ -237,6 +243,7 @@ func start(stuk: Stuk, orkest: Orkest) -> void:
 
 ## Stops at once.
 func stop() -> void:
+	_close_singers()
 	_player = null
 	_plan = null
 	_patterns.clear()
@@ -265,6 +272,8 @@ func finish(won: bool) -> void:
 func mute_part(index: int, muted: bool) -> void:
 	if muted:
 		_muted[index] = true
+		if _singers.has(index):
+			_singers[index].stop()
 	else:
 		_muted.erase(index)
 
@@ -373,7 +382,7 @@ func state() -> Dictionary:
 		"pressure": pressure, "progress": progress, "ending": _finishing, "bar_count": _bars,
 		"rest": 0.0, "resting": false, "run_up": false, "lingering": _lingering, "to_flood": _to_flood,
 		"clock_rate": _rate, "guessed": _guessed,
-		"parts": [],
+		"parts": [], "lyrics": PackedStringArray(),
 	}
 	if _stuk == null:
 		return out
@@ -383,6 +392,11 @@ func state() -> Dictionary:
 	out["act"] = _act + 1
 	out["acts"] = _stuk.acts.size()
 	out["act_label"] = act.label
+	var lyrics: PackedStringArray = out["lyrics"]
+	for index in _singers:
+		var line := _singers[index].praat
+		if line != null and not lyrics.has(line.text):
+			lyrics.append(line.text)
 	out["phrase"] = _zin.id if _zin != null else &""
 	out["bar"] = _bar + 1
 	out["bars"] = _zin.bars if _zin != null else 0
@@ -488,6 +502,9 @@ static func problems(stuk: Stuk) -> PackedStringArray:
 				var wrong := Harmonie.problem_in(str(event[2]))
 				if wrong != "":
 					out.append("%s: %s" % [where, wrong])
+		for line in zin.lyrics:
+			if not zin.lines.has(line) or zin.lyrics[line].size() != zin.bars:
+				out.append("%s needs a melody and one lyric entry per bar for '%s'" % [where, line])
 		for line: StringName in zin.lines:
 			lines[line] = true
 			_check_pattern(out, "%s, line '%s'" % [where, line], zin.lines[line])
@@ -497,6 +514,8 @@ static func problems(stuk: Stuk) -> PackedStringArray:
 			out.append("part %d is empty" % (i + 1))
 			continue
 		var where := "part '%s'" % part.label
+		if part.singer != null and (part.line == &"" or part.singer.klank == null):
+			out.append("%s needs a melody and a voice with an instrument" % where)
 		if not known.has(part.instrument):
 			out.append("%s plays '%s', which is no instrument of the track" % [where, part.instrument])
 		if part.line != &"" and not lines.has(part.line):
@@ -568,6 +587,8 @@ func _on_tick(index: int) -> void:
 			var next := _next_sheet(index)
 			if not next.is_empty():
 				_begin_bar(index, next)
+	if not _singers.is_empty():
+		_step_singers((index - _bar_tick) * 60.0 / (_tempo * TICKS))
 	if _composing and index < _next_bar_tick and (index - _bar_tick) % TICKS == 0:
 		_on_beat(index)
 	var due: Variant = _events.get(index)
@@ -575,6 +596,7 @@ func _on_tick(index: int) -> void:
 		_events.erase(index)
 		_play(due)
 	if not _composing and _playing and _events.is_empty():
+		_close_singers()
 		_playing = false
 		_orkest.ticked.disconnect(_on_tick)
 		_orkest.stop()
@@ -627,6 +649,8 @@ func _schedule(instrument: StringName, midi: int, on: float, ticks: float, veloc
 # --- the form ----------------------------------------------------------------
 
 func _begin_bar(tick: int, led_by: Dictionary = {}) -> void:
+	for mouth in _singers.values():
+		mouth.stop()
 	var last_act := _act
 	var refresh_parts := _zin == null or _finishing
 	if not _player.settings(maxi(1, leave_every), linger, flood_bend, minf(_stuk.human * human, 4.0), _stuk.breath):
@@ -851,6 +875,8 @@ func _write_notes(candidates: Array[Step]) -> bool:
 	var played: PackedFloat64Array = _player.notes(rows)
 	if played.size() != candidates.size() * 4:
 		return false
+	if sing.is_valid() and not _zin.lyrics.is_empty():
+		_sing(candidates, played)
 	for i in candidates.size():
 		var velocity: float = played[4 * i + 3]
 		if velocity == 0.0:
@@ -859,8 +885,67 @@ func _write_notes(candidates: Array[Step]) -> bool:
 		var instrument := _voice_ids[step.voice]
 		if note_down:
 			_written.append([step.begin, step.end, instrument, step.midi, velocity, false])
+		if _singers.has(step.part) and _singers[step.part].praat != null:
+			continue
 		_schedule(instrument, step.midi, _bar_tick + played[4 * i], played[4 * i + 1], velocity, played[4 * i + 2])
 	return true
+
+
+class SungNote:
+	var at: float
+	var seconds: float
+	var pitch: float
+	var velocity: float
+
+
+## The score and the singers use the same Slarp performance, including its
+## timing and accents. Only replace a part once the whole bar fits.
+func _sing(steps_in_bar: Array[Step], played: PackedFloat64Array) -> void:
+	var tick := 60.0 / (_tempo * TICKS)
+	var i := 0
+	while i < steps_in_bar.size():
+		var index := steps_in_bar[i].part
+		var part := _stuk.parts[index]
+		var first := i
+		while i < steps_in_bar.size() and steps_in_bar[i].part == index:
+			i += 1
+		if part.singer == null or not _zin.lyrics.has(part.line):
+			continue
+		var lyrics := _zin.lyrics[part.line]
+		if _bar >= lyrics.size() or lyrics[_bar].is_empty():
+			continue
+		var notes: Array[SungNote] = []
+		for j in range(first, i):
+			var note := SungNote.new()
+			note.at = maxf(0.0, _behind + played[4 * j] * tick)
+			note.seconds = played[4 * j + 1] * tick
+			note.pitch = played[4 * j + 2]
+			note.velocity = played[4 * j + 3]
+			if note.velocity > 0.0:
+				notes.append(note)
+		if notes.is_empty():
+			continue
+		if not _singers.has(index):
+			_singers[index] = Mond.new(_orkest, "zang%d" % index)
+		sing.call(_singers[index], part.singer, lyrics[_bar], notes)
+
+
+func _step_singers(at: float) -> void:
+	for index in _singers:
+		var mouth := _singers[index]
+		if mouth.praat == null:
+			continue
+		if at >= mouth.praat.seconds:
+			mouth.stop()
+		else:
+			mouth.near = _orkest.accompaniment_level()
+			mouth.step(at)
+
+
+func _close_singers() -> void:
+	for mouth in _singers.values():
+		mouth.close()
+	_singers.clear()
 
 
 ## The note nearest to `note` that bears the name of this act's key: where a
@@ -873,6 +958,7 @@ func _key_note(note: int) -> int:
 ## The same musical attack has two spans. The score shows the whole
 ## written interval, even when the instrument releases the note early.
 class Step:
+	var part: int
 	var begin: float
 	var end: float
 	var voice: int
@@ -929,6 +1015,7 @@ func steps(part: Resource, index: int, events: Array, offset := 0.0) -> Array[St
 			if midi < 0 or midi > 127:
 				continue
 			var step := Step.new()
+			step.part = index
 			step.begin = offset + begin
 			step.end = step.begin + span
 			step.voice = voice

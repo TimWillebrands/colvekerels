@@ -61,6 +61,7 @@ extends "res://core/module.gd"
 ##   answers(event, data) -> bool     the music sets off a stinger for this bus
 ##                                    event now, so nothing else need sound
 ##   state() -> Dictionary            where the music is; see dirigent.gd, plus
+##                                    "lyrics" (sung lines on this peer),
 ##                                    "available", "manual" and "inputs"
 ##                                    {kind, phase, wave, of, alive,
 ##                                    lost_share, kick, near, fight, pace,
@@ -127,7 +128,7 @@ signal bar_started(state: Dictionary)
 @export var tracks: Array[Stuk] = []
 ## The id of the one this ruleset plays. Empty: the first. The inspector offers
 ## the ids there are; any other id in `tracks` may be typed.
-@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "zomeravond,dwaallicht,windeken,gildehof,springtij") var track: StringName = &""
+@export_custom(PROPERTY_HINT_ENUM_SUGGESTION, "zomeravond,dwaallicht,windeken,gildehof,springtij,ijzeren_ring") var track: StringName = &""
 ## Begin when the match does. Off: wait for play().
 @export var autoplay := true
 
@@ -346,6 +347,8 @@ func _module_start() -> void:
 func _let_talk() -> void:
 	if _babbel != null:
 		_babbel.open(ctx, _orkest, _dirigent, _audible)
+		if _audible:
+			_dirigent.sing = _babbel.sing
 
 
 ## The bus the music plays on, with its limiter.
