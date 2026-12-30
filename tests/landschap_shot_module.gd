@@ -70,6 +70,8 @@ func _module_start() -> void:
 	if not ctx.args.has("foto-hud"):
 		for layer in get_tree().root.find_children("*", "CanvasLayer", true, false):
 			(layer as CanvasLayer).visible = false
+	# Drawn by hand: a window that is covered, as on a desktop in use, is never drawn by itself.
+	RenderingServer.render_loop_enabled = false
 	var camera := Camera3D.new()
 	camera.far = 900.0
 	add_child(camera)
@@ -79,7 +81,8 @@ func _module_start() -> void:
 		camera.look_at_from_position(_above_ground(shot[0]), _above_ground(shot[1]))
 		camera.make_current()
 		for i in 30:
-			await RenderingServer.frame_post_draw
+			await get_tree().process_frame
+			RenderingServer.force_draw(false)
 		var path := "%s/%s.png" % [folder, shot_name]
 		var error := get_viewport().get_texture().get_image().save_png(path)
 		print("[foto] %s: %s, %d fps, %d draw calls, %dk triangles" % [path, error_string(error), Engine.get_frames_per_second(),

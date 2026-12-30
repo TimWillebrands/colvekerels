@@ -39,6 +39,8 @@ func _module_start() -> void:
 	if not ctx.args.has("baan-hud"):
 		for layer in get_tree().root.find_children("*", "CanvasLayer", true, false):
 			(layer as CanvasLayer).visible = false
+	# Drawn by hand: a window that is covered, as on a desktop in use, is never drawn by itself.
+	RenderingServer.render_loop_enabled = false
 	var camera := Camera3D.new()
 	camera.far = 600.0
 	add_child(camera)
@@ -50,7 +52,8 @@ func _module_start() -> void:
 		camera.look_at_from_position(shot[0], shot[1], Vector3.UP if absf((shot[1] - shot[0]).normalized().y) < 0.99 else Vector3.FORWARD)
 		camera.make_current()
 		for i in 8:
-			await RenderingServer.frame_post_draw
+			await get_tree().process_frame
+			RenderingServer.force_draw(false)
 		var path := "%s/%s.png" % [folder, shot_name]
 		var error := get_viewport().get_texture().get_image().save_png(path)
 		print("[baanfoto] %s: %s" % [path, error_string(error)])
