@@ -1143,9 +1143,22 @@ or `--beeld=lantaarn` after `--`). Godot keeps the editor, the window, the HUD a
 everything else. It is made for this game only: it knows our kinds of paint, our hours
 and our mist, and nothing more general.
 
-It needs Linux and a card that traces rays (Vulkan ray query). Elsewhere the setting
-falls back to Godot's own picture, and the log says why
-(`[toverlantaarn] off: ...`).
+It needs Linux or Windows, a card that traces rays (Vulkan ray query), and a Godot that
+draws with Vulkan, as it does on both here. Elsewhere the setting falls back to Godot's
+own picture, and the log says why (`[toverlantaarn] off: ...`).
+
+The lantern and Godot each have their own Vulkan device on the same card, and one piece
+of memory in common: the finished picture. It is handed over by a file descriptor on
+Linux and by a handle on Windows; `Gpu.shares` says which. Godot copies it into a
+texture of its own every frame. On Windows Godot does not ask its device for the
+extension that this needs. Drivers may still do it, so the first time the shell compares
+what Godot finds with what the lantern drew, and turns the lantern off when that differs.
+
+- **Tried on Windows under wine only**, and on NVIDIA only. On Windows the log is
+  `%APPDATA%\Godot\app_userdata\Colvekerels\logs\godot.log`.
+- **A program without a window hangs in wine 11** at its first call to Vulkan, before any
+  of our code. So `kijk.slarp` built with `--target windows-x64` needs a call to
+  `GetDesktopWindow` in front to run there.
 
 ### How it draws
 

@@ -8,6 +8,7 @@
 (Brug.class SlarpLantern Lantaarn.Lantern Deur.create Deur.destroy
   (open Deur.open [Bytes Bytes] Bool)
   (lend Deur.lend [Int] Int)
+  (same Deur.same [Bytes] Bool)
   (finish Deur.finish [] Unit)
   (why Deur.why [] Text)
   (fields Deur.fields [Int] Text)

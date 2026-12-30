@@ -6,7 +6,8 @@ extends Node
 ##
 ## `sfeer/beeld/beeld.gd` adds this node when the chosen Beeldstand has `lantern`
 ## on. `can()` says whether it works on this computer; where it does not, Godot
-## goes on drawing.
+## goes on drawing. Whether Godot can take the picture shows only when there is one;
+## see `_borrow`.
 
 const Mirror = preload("res://sfeer/toverlantaarn/nabootsing.gd")
 const GROUP := &"toverlantaarn"
@@ -15,6 +16,8 @@ const GLASS := "res://addons/toverlantaarn/bin/toverlantaarn.glas"
 ## One for as long as the game runs: it holds the graphics card.
 static var _lantern: RefCounted
 static var _tried := false
+## Whether Godot was seen to find the lantern's picture in what it borrowed.
+static var _proven := false
 
 ## The share of the window's pixels that is drawn; see Beeldstand.
 var sharpness := 1.0
@@ -29,6 +32,8 @@ var drawing := 0.0
 var _mirror: Mirror
 var _sheet: TextureRect
 var _picture := Texture2DRD.new()
+## The lantern's picture as Godot has it, and Godot's own copy, which is what it shows.
+var _lent := RID()
 var _shown := RID()
 var _size := Vector2i.ZERO
 var _time := 0.0
@@ -41,8 +46,7 @@ static func can() -> bool:
 	_tried = true
 	if DisplayServer.get_name() == "headless" or not ClassDB.class_exists(&"SlarpLantern"):
 		return false
-	var godot := RenderingServer.get_rendering_device()
-	if godot == null:
+	if RenderingServer.get_current_rendering_driver_name() != "vulkan":
 		print("[toverlantaarn] off: Godot does not draw with Vulkan here")
 		return false
 	var lantern: RefCounted = ClassDB.instantiate(&"SlarpLantern")
@@ -112,26 +116,57 @@ func _process(delta: float) -> void:
 	if size != _size:
 		_size = size
 		_borrow()
+	if _shown.is_valid():
+		_copy()
 
 
 ## Makes the lantern's picture a texture of Godot. Both have their own device on the
-## same card, and this is the one piece of memory they share.
+## same card, and this is the one piece of memory they share. Godot does not ask its
+## device for what this needs on Windows, so the first time we look whether it worked.
 func _borrow() -> void:
 	var godot := RenderingServer.get_rendering_device()
 	var image: int = _lantern.lend(godot.get_driver_resource(RenderingDevice.DRIVER_RESOURCE_LOGICAL_DEVICE, RID(), 0))
-	if image == 0:
-		push_error("[toverlantaarn] Godot cannot take the picture on this card")
+	if image != 0:
+		_lent = godot.texture_create_from_extension(RenderingDevice.TEXTURE_TYPE_2D, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM,
+				RenderingDevice.TEXTURE_SAMPLES_1, RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT, image, _size.x, _size.y, 1, 1, 1)
+		var format := RDTextureFormat.new()
+		format.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
+		format.add_shareable_format(RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM)
+		format.add_shareable_format(RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB)
+		format.width = _size.x
+		format.height = _size.y
+		format.usage_bits = (RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
+				| RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT)
+		_shown = godot.texture_create(format, RDTextureView.new())
+		if not _proven:
+			_copy()
+			_proven = _lantern.same(godot.texture_get_data(_shown, 0))
+	if image == 0 or not _proven:
+		print("[toverlantaarn] off: Godot cannot take the picture on this card")
+		_let_go()
+		_lantern = null   # so `can()` is false from now on, and this node goes
+		get_tree().call_group(&"beeld", &"lay")
 		return
-	_shown = godot.texture_create_from_extension(RenderingDevice.TEXTURE_TYPE_2D, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM,
-			RenderingDevice.TEXTURE_SAMPLES_1, RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT, image, _size.x, _size.y, 1, 1, 1)
 	_picture.texture_rd_rid = _shown
 
 
+## Godot cannot show the lent picture itself: it makes a view of it that Vulkan does not
+## allow, and reading its pixels stops the card (4.8). The copy costs too little to
+## find back in the time of a frame.
+func _copy() -> void:
+	RenderingServer.get_rendering_device().texture_copy(_lent, _shown, Vector3.ZERO, Vector3.ZERO, Vector3(_size.x, _size.y, 1), 0, 0, 0, 0)
+
+
+## The lantern takes the picture back at the next `lend`, and not here: Godot may still
+## have to send the copy of this frame to the card.
 func _let_go() -> void:
 	_picture.texture_rd_rid = RID()
-	if _shown.is_valid():
-		RenderingServer.get_rendering_device().free_rid(_shown)
+	if _lent.is_valid():
+		var godot := RenderingServer.get_rendering_device()
+		godot.free_rid(_shown)
+		godot.free_rid(_lent)
 		_shown = RID()
+		_lent = RID()
 
 
 ## Milliseconds on the card, by the name of what took them.

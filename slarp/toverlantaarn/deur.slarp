@@ -19,9 +19,12 @@
   ; handed over. False when it cannot; `why` then says what is missing.
   (sig open (Fn [(Ref Lantaarn.Lantern) (Ptr Byte) Int (Ptr Byte) Int] Bool))
   (defn open [l glass size card count] (Lantaarn.open! l glass size (if (= count 0) "" card)))
-  ; The picture as an image (VkImage) on the device of Godot, or 0.
+  ; The picture as an image (VkImage) on the device of Godot, or 0. The one from before
+  ; is taken back. `same`: whether these are its pixels.
   (sig lend (Fn [(Ref Lantaarn.Lantern) Int] Int))
   (defn lend [l device] (Lantaarn.lend! l device))
+  (sig same (Fn [(Ref Lantaarn.Lantern) (Ptr Byte) Int] Bool))
+  (defn same [l pixels size] (Lantaarn.same? l pixels size))
   ; Waits until the last picture that was asked for is there.
   (sig finish (Fn [(Ref Lantaarn.Lantern)] Unit))
   (defn finish [l] (Gpu.finish!))

@@ -22,7 +22,7 @@ CreateDevice GetDeviceProcAddr"""
 DEVICE = """DestroyDevice GetDeviceQueue DeviceWaitIdle QueueSubmit2
 CreateBuffer DestroyBuffer GetBufferMemoryRequirements BindBufferMemory GetBufferDeviceAddress
 CreateImage DestroyImage GetImageMemoryRequirements BindImageMemory CreateImageView DestroyImageView CreateSampler DestroySampler
-AllocateMemory FreeMemory MapMemory GetMemoryFdKHR
+AllocateMemory FreeMemory MapMemory GetMemoryFdKHR GetMemoryWin32HandleKHR
 CreateDescriptorSetLayout DestroyDescriptorSetLayout CreateDescriptorPool DestroyDescriptorPool AllocateDescriptorSets UpdateDescriptorSets
 CreatePipelineLayout DestroyPipelineLayout CreateShaderModule DestroyShaderModule CreateComputePipelines CreateGraphicsPipelines DestroyPipeline
 CreateCommandPool DestroyCommandPool AllocateCommandBuffers ResetCommandPool BeginCommandBuffer EndCommandBuffer
@@ -40,7 +40,8 @@ PhysicalDeviceProperties2 PhysicalDeviceFeatures2 PhysicalDeviceVulkan11Features
 PhysicalDeviceAccelerationStructureFeaturesKHR PhysicalDeviceRayQueryFeaturesKHR PhysicalDeviceAccelerationStructurePropertiesKHR
 PhysicalDeviceMemoryProperties QueueFamilyProperties
 BufferCreateInfo MemoryRequirements MemoryAllocateInfo MemoryAllocateFlagsInfo MemoryDedicatedAllocateInfo BufferDeviceAddressInfo
-ExportMemoryAllocateInfo ImportMemoryFdInfoKHR MemoryGetFdInfoKHR ExternalMemoryImageCreateInfo
+ExportMemoryAllocateInfo ImportMemoryFdInfoKHR MemoryGetFdInfoKHR ImportMemoryWin32HandleInfoKHR MemoryGetWin32HandleInfoKHR
+ExternalMemoryImageCreateInfo
 ImageCreateInfo ImageViewCreateInfo SamplerCreateInfo
 DescriptorSetLayoutCreateInfo DescriptorSetLayoutBinding DescriptorSetLayoutBindingFlagsCreateInfo DescriptorPoolCreateInfo DescriptorPoolSize
 DescriptorSetAllocateInfo WriteDescriptorSet DescriptorImageInfo WriteDescriptorSetAccelerationStructureKHR
@@ -68,7 +69,8 @@ IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT IMAGE_ASPECT_COLOR_BIT IMAGE_ASPECT_DEP
 MEMORY_PROPERTY_DEVICE_LOCAL_BIT MEMORY_PROPERTY_HOST_VISIBLE_BIT MEMORY_PROPERTY_HOST_COHERENT_BIT MEMORY_PROPERTY_HOST_CACHED_BIT
 QUEUE_GRAPHICS_BIT QUEUE_COMPUTE_BIT SHADER_STAGE_ALL SHADER_STAGE_VERTEX_BIT SHADER_STAGE_FRAGMENT_BIT SHADER_STAGE_COMPUTE_BIT
 DESCRIPTOR_TYPE_SAMPLED_IMAGE DESCRIPTOR_TYPE_STORAGE_IMAGE DESCRIPTOR_TYPE_SAMPLER DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
-PHYSICAL_DEVICE_TYPE_DISCRETE_GPU PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT"""
+PHYSICAL_DEVICE_TYPE_DISCRETE_GPU PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT
+EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT"""
 
 registry = ET.parse(sys.argv[1]).getroot()
 
@@ -130,6 +132,7 @@ BASE = {
     "uint8_t": ("u8", 1), "char": ("u8", 1), "uint32_t": ("u32", 4), "int32_t": ("i32", 4), "int": ("i32", 4),
     "float": ("f32", 4), "uint64_t": ("i64", 8), "size_t": ("i64", 8), "VkBool32": ("u32", 4), "VkFlags": ("u32", 4),
     "VkFlags64": ("i64", 8), "VkDeviceSize": ("i64", 8), "VkDeviceAddress": ("i64", 8), "int64_t": ("i64", 8),
+    "HANDLE": ("i64", 8), "LPCWSTR": ("i64", 8),
 }
 
 

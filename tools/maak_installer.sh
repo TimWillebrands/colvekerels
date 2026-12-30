@@ -178,7 +178,7 @@ MADE=()
 
 make_windows() {
 	local game="$BUILD/windows" setup="$BUILD/Colvekerels-$VERSION-setup.exe" nsis=(makensis)
-	export_game Windows windows Colvekerels.exe barelymusiciangodot.dll colvekerels.dll joltc.dll \
+	export_game Windows windows Colvekerels.exe barelymusiciangodot.dll colvekerels.dll joltc.dll toverlantaarn.dll \
 		libgodotsteam.windows.template_release.x86_64.dll steam_api64.dll
 	# What the uninstaller takes away: every file, then every folder, deepest first.
 	(
@@ -199,7 +199,7 @@ make_windows() {
 
 make_arch() {
 	local file game="$BUILD/linux" work="$BUILD/arch" package="$BUILD/colvekerels-$VERSION-1-x86_64.pkg.tar.zst"
-	export_game Linux linux Colvekerels.x86_64 libbarelymusiciangodot.so libcolvekerels.so libjoltc.so \
+	export_game Linux linux Colvekerels.x86_64 libbarelymusiciangodot.so libcolvekerels.so libjoltc.so libtoverlantaarn.so \
 		libgodotsteam.linux.template_release.x86_64.so libsteam_api.so
 	for file in "$game"/licenties/*; do
 		tr -d '\r' <"$file" >"$work.txt"
