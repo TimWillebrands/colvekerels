@@ -1,0 +1,73 @@
+#version 460
+// Places the screen probes: one in every tile, and adaptive ones where that probe and its
+// neighbours lie on other surfaces than what is visible between them, such as a railing,
+// leaves or the frame of a painting. An invocation is a tile. It tests 4 positions in it
+// and then the 12 between those, and places a probe wherever the probes so far do not cover
+// the surface.
+#include "common.glsl"
+#include "probes.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+vec4 probe_at(ivec2 candidate_pixel) {
+	float depth = FETCH(depth, candidate_pixel).x;
+	return depth == 0.0 ? vec4(0.0) : vec4(F.camera_pos + view_ray((vec2(candidate_pixel) + 0.5 + F.jitter) / vec2(F.render_size)) * depth, pack_normal(octa_decode(FETCH(normals, candidate_pixel).zw)));
+}
+
+void main() {
+	ivec2 tile = ivec2(gl_GlobalInvocationID.xy), tiles = uniform_probes();
+	if (any(greaterThanEqual(tile, tiles))) {
+		return;
+	}
+	vec4 neighbours[9];
+	for (int i = 0; i < 9; i++) {
+		neighbours[i] = probe_at(probe_pixel(clamp(tile + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), tiles - 1)));
+	}
+	STORE(probe_positions, tile, neighbours[4]);
+
+	vec4 adaptive[MAX_ADAPTIVE];
+	ivec2 adaptive_pixel[MAX_ADAPTIVE];
+	int n = 0;
+	const int STEP = PROBE_TILE / 4;
+	ivec2 offset = ivec2(fract(vec2(0.5) + float(F.frame_index & 255u) * vec2(0.7548776662, 0.5698402909)) * float(STEP));
+	for (int i = 0; i < 16 && n < MAX_ADAPTIVE; i++) {
+		// First the 4 of the coarse grid, 0 2 8 10 of the 16, and then the others.
+		int k = i < 4 ? (i & 1) * 2 + (i >> 1) * 8 : i - 4 < 4 ? (i - 4) * 2 + 1 : i - 4 < 8 ? 4 + (i - 8) : 8 + (i - 12);
+		ivec2 candidate_pixel = tile * PROBE_TILE + ivec2(k & 3, k >> 2) * STEP + offset;
+		if (!in_bounds(candidate_pixel)) {
+			continue;
+		}
+		vec4 candidate = probe_at(candidate_pixel);
+		if (candidate.w == 0.0) {
+			continue;
+		}
+		vec3 normal = unpack_normal(candidate.w);
+		float depth = FETCH(depth, candidate_pixel).x;
+		vec2 p = vec2(candidate_pixel - probe_pixel(ivec2(0))) / float(PROBE_TILE);
+		ivec2 low = ivec2(floor(p));
+		float weight = 0.0;
+		for (int c = 0; c < 4; c++) {
+			ivec2 corner = ivec2(c & 1, c >> 1), from = clamp(low + corner - tile, ivec2(-1), ivec2(1)) + 1;
+			weight += bilinear_weight(corner, fract(p)) * probe_weight(neighbours[from.x + 3 * from.y], candidate.xyz, normal, depth);
+		}
+		for (int e = 0; e < n; e++) {
+			weight += adaptive_weight(vec2(candidate_pixel - adaptive_pixel[e])) * probe_weight(adaptive[e], candidate.xyz, normal, depth);
+		}
+		if (weight < MIN_WEIGHT) {
+			adaptive[n] = candidate;
+			adaptive_pixel[n] = candidate_pixel;
+			n++;
+		}
+	}
+	int first = 0;
+	if (n > 0) {
+		AdaptiveArgs args = ADAPTIVE_ARGS;
+		first = int(atomicAdd(args.count, uint(n)));
+		n = clamp(adaptive_capacity() - first, 0, n);
+		atomicMax(args.x, uint(first + n));
+		atomicMax(args.groups_x, uint(first + n + 63) / 64u);
+		for (int e = 0; e < n; e++) {
+			STORE(probe_positions, adaptive_probe(first + e), adaptive[e]);
+		}
+	}
+	STORE(adaptive_probe_ranges, tile, vec4(float(first * 16 + n)));
+}

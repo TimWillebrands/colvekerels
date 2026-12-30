@@ -43,11 +43,11 @@ extends Resource
 ## The world is never drawn in more lines than this, so a 4K screen does not
 ## cost four times as much as an ordinary one.
 @export_range(480, 4320, 10) var most_lines := 2160
-## Milliseconds a picture of the lantern may take on the video card. When it takes more, the
-## world is drawn in fewer lines, and in more again when there is time left. 0 leaves the lines
-## to `sharpness` and `most_lines`, which are the most it takes either way.
+## Dynamic resolution of the lantern: the GPU milliseconds that a frame may take. When it takes
+## more, the world is rendered in fewer lines, and in more again when there is time left. 0 turns
+## that off. `sharpness` and `most_lines` are the maximum either way.
 @export_range(0.0, 50.0, 0.5) var most_time := 0.0
-## The lantern goes no lower than this many lines for that.
+## The minimum number of lines of the dynamic resolution.
 @export_range(360, 2160, 8) var least_lines := 720
 ## Metres from the camera to which the sun or moon throws shadows.
 @export_range(20.0, 300.0, 5.0) var sun_shadow_distance := 140.0

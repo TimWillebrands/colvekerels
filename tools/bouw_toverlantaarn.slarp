@@ -6,7 +6,7 @@
 ;   tools/bouw_toverlantaarn.slarp
 ;   tools/bouw_toverlantaarn.slarp --hier    # only for this computer, which is quicker
 ;
-; tools/haal_glas.slarp gets what the shaders need.
+; tools/haal_shadertools.slarp gets what the shaders need.
 (include "std.slarp")
 (include "script.slarp")
 (include "gedeeld.slarp")
@@ -15,7 +15,7 @@
   (let [args (Script.begin argc argv) here (String.is-in &(str "--hier") &args) system (Script.system)
         build (fn [target name] (build-library "slarp/toverlantaarn/lantaarn_godot.slarp" target &(str "addons/toverlantaarn/bin/" name)))]
     (do (go-to [(Script.folder) "/.."])
-        (must tools/bouw_glas.slarp --zo-nodig)
+        (must tools/bouw_shaders.slarp --zo-nodig)
         (when (or (not here) (String.starts &system "linux")) (build "linux-x64" "linux/libtoverlantaarn.so"))
         (when (or (not here) (String.starts &system "macos")) (build "macos-universal" "macos/libtoverlantaarn.dylib"))
         (unless here

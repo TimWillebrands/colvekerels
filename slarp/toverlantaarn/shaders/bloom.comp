@@ -1,0 +1,47 @@
+#version 460
+// Bloom: the picture is downsampled step by step, and added together again on the way back
+// up. All mips lie below each other in one texture. pc.a is the mip to write, where 1 is
+// half size, and pc.b is 1 on the way back up.
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// The size of a mip, and the row that it begins at.
+ivec2 mip_size(int mip) { return max(ivec2(F.output_size) >> mip, ivec2(1)); }
+int mip_row(int mip) { int row = 0; for (int i = 1; i < mip; i++) { row += mip_size(i).y + 2; } return row; }
+vec3 sample_mip(int mip, vec2 uv) {
+	vec2 size = vec2(mip_size(mip));
+	vec2 p = clamp(uv * size, vec2(0.5), size - 0.5) + vec2(0.0, float(mip_row(mip)));
+	return textureLod(sampler2D(textures[F.bloom], samplers[LINEAR_CLAMP]), p / vec2(textureSize(textures[F.bloom], 0)), 0.0).rgb;
+}
+vec3 bright_pass(vec2 uv) {
+	vec3 c = SAMPLE(taa_output, uv).rgb;
+	// What is over 0.8, and 2.5% of everything.
+	float peak = max_component(c);
+	return min(c * (max(peak - 0.8, 0.0) / max(peak, 0.0001) + 0.025), vec3(24.0));
+}
+
+void main() {
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	int mip = pc.a;
+	ivec2 size = mip_size(mip);
+	if (any(greaterThanEqual(pixel, size))) {
+		return;
+	}
+	vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
+	vec2 texel = 1.0 / vec2(size);
+	vec3 c;
+	if (pc.b == 0) {
+		c = vec3(0.0);
+		for (int i = 0; i < 4; i++) {
+			vec2 p = uv + (vec2(i & 1, i >> 1) - 0.5) * texel;
+			c += (mip == 1 ? bright_pass(p) : sample_mip(mip - 1, p)) * 0.25;
+		}
+	} else {
+		c = sample_mip(mip + 1, uv) * 4.0;
+		for (int i = 0; i < 4; i++) {
+			c += sample_mip(mip + 1, uv + vec2(i & 1, i >> 1) * texel * 2.0 - texel) * 2.0;
+		}
+		c = imageLoad(images[F.bloom], pixel + ivec2(0, mip_row(mip))).rgb + c / 12.0 * 0.85;
+	}
+	imageStore(images[F.bloom], pixel + ivec2(0, mip_row(mip)), vec4(c, 1.0));
+}

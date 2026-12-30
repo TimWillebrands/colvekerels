@@ -1,0 +1,133 @@
+#version 460
+// The indirect light of every pixel: from the screen probes around it that lie on the same
+// surface, and from what the pixel had in the previous frame.
+#include "lighting.glsl"
+#include "probes.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// Length of the contact ray in metres. The probes may miss geometry that is nearer than
+// this.
+const float CONTACT_DISTANCE = 0.7;
+
+// The sum of the probes around a pixel: spherical harmonics for each colour, which give the
+// irradiance for a normal n as an average of the radiance. And the probe with the most
+// weight.
+struct ProbeGather { vec4 red, green, blue; ivec2 best_probe; float best_weight; };
+vec3 irradiance(ProbeGather r, vec3 n) { vec4 c = vec4(0.282095, 0.325735 * n); return max(vec3(dot(r.red, c), dot(r.green, c), dot(r.blue, c)), 0.0); }
+
+// Adds a probe, by how well it represents the surface.
+void add_probe(ivec2 probe, float screen_weight, Surface s, inout ProbeGather gathered, inout float weight) {
+	float w = screen_weight * probe_weight(FETCH(probe_positions, probe), s.position, s.geometric_normal, s.depth);
+	if (w > 0.0001) {
+		ivec2 row = probe * ivec2(4, 1);
+		vec3 correction = FETCH(probe_irradiance, row + ivec2(3, 0)).rgb * w;
+		gathered.red += FETCH(probe_irradiance, row) * correction.r;
+		gathered.green += FETCH(probe_irradiance, row + ivec2(1, 0)) * correction.g;
+		gathered.blue += FETCH(probe_irradiance, row + ivec2(2, 0)) * correction.b;
+		weight += w;
+		if (w > gathered.best_weight) {
+			gathered.best_weight = w;
+			gathered.best_probe = probe;
+		}
+	}
+}
+
+void main() {
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	if (!in_bounds(pixel)) {
+		return;
+	}
+	Surface s = load_surface(pixel);
+	if (s.kind == SURFACE_SKY) {
+		STORE(indirect, pixel, vec4(0.0));
+		return;
+	}
+	ivec2 probes = uniform_probes();
+	// Jitters the lookup, which hides the grid of the tiles.
+	vec2 jittered = vec2(pixel) + 0.5 + (blue_noise(uvec2(pixel), 5u) - 0.5) * float(PROBE_TILE) * 0.8;
+	vec2 p = (jittered - vec2(probe_pixel(ivec2(0))) - 0.5) / float(PROBE_TILE);
+	ivec2 low = ivec2(floor(p));
+	ProbeGather gathered = ProbeGather(vec4(0.0), vec4(0.0), vec4(0.0), ivec2(0), 0.0);
+	float weight = 0.0;
+	for (int i = 0; i < 4; i++) {
+		ivec2 corner = ivec2(i & 1, i >> 1), probe = clamp(low + corner, ivec2(0), probes - 1);
+		add_probe(probe, bilinear_weight(corner, fract(p)), s, gathered, weight);
+	}
+	// The adaptive probes of the tile.
+	int adaptive_range = int(FETCH(adaptive_probe_ranges, pixel / PROBE_TILE).x);
+	for (int i = 0; i < (adaptive_range & 15); i++) {
+		ivec2 probe = adaptive_probe((adaptive_range >> 4) + i);
+		vec2 seen = world_to_uv(FETCH(probe_positions, probe).xyz) * vec2(F.render_size);
+		add_probe(probe, adaptive_weight(vec2(pixel) + 0.5 - seen), s, gathered, weight);
+	}
+	seed_rng(uvec2(pixel), 3u);
+	float confidence = smoothstep(0.0, 0.05, weight), dist;
+	vec3 from = offset_origin(s.position, s.geometric_normal), light = vec3(0.0);
+	if (confidence > 0.0) {
+		gathered.red /= weight;
+		gathered.green /= weight;
+		gathered.blue /= weight;
+		light = irradiance(gathered, s.normal);
+		// Between the probes there may be geometry that none of them knows: a kerb, a foot, the
+		// wall that this lies against. One short ray finds it, and the radiance of that hit
+		// replaces what the probe has for the same direction, unless the probe hit something near
+		// too. A flame is so bright that the one ray in a hundred that hits it would be a
+		// firefly, and the probes include flames already; so clamp the sample to a few times the
+		// irradiance here.
+		vec3 dir = sample_cosine_hemisphere(s.geometric_normal, blue_noise(uvec2(pixel), 4u));
+		Hit h;
+		if (trace_closest(from, dir, 0.0, CONTACT_DISTANCE, MASK_SOLID | MASK_HOUSING, h)) {
+			vec4 probe_sample = FETCH(probe_radiance, gathered.best_probe * PROBE_RESOLUTION + probe_texel(dir, unpack_normal(FETCH(probe_positions, gathered.best_probe).w)));
+			if (probe_sample.a > CONTACT_DISTANCE) {
+				vec3 radiance = min(hit_radiance(h, dir, 0.1), max(light, vec3(0.05)) * 3.0);
+				light += (radiance - probe_sample.rgb) * clamp(HOUR.contact_shade * 0.35, 0.0, 1.0);
+			}
+		}
+	}
+	// No probe covers this surface. One cosine-weighted ray gives a rough answer.
+	if (confidence < 1.0) {
+		light = mix(min(trace_radiance(from, sample_cosine_hemisphere(s.normal, rand2()), 0.15, false, dist), vec3(4.0)), light, confidence);
+	}
+
+	vec2 uv = (vec2(pixel) + 0.5) / vec2(F.render_size);
+	vec2 prev_uv = uv + FETCH(motion_vectors, pixel).xy;
+	vec4 history = vec4(0.0);
+	float history_weight = 0.0;
+	bool in_view = F.reset_history == 0u && all(greaterThan(prev_uv, vec2(0.0))) && all(lessThan(prev_uv, vec2(1.0)));
+	// The view depth that this position had in the previous frame.
+	float expected = dot(s.position - F.prev_camera_pos, F.prev_camera_forward);
+	if (in_view) {
+		vec2 q = prev_uv * vec2(F.render_size) - 0.5;
+		ivec2 first = ivec2(floor(q));
+		vec2 g = fract(q);
+		for (int i = 0; i < 4; i++) {
+			ivec2 o = ivec2(i & 1, i >> 1);
+			ivec2 tap = first + o;
+			if (!history_matches(tap, expected, s.geometric_normal)) {
+				continue;
+			}
+			float w = (o.x == 1 ? g.x : 1.0 - g.x) * (o.y == 1 ? g.y : 1.0 - g.y);
+			history += FETCH(prev_indirect, tap) * w;
+			history_weight += w;
+		}
+	}
+	// At a silhouette all four bilinear taps may lie on another surface. A tap a bit further
+	// off that does lie on this one is better than starting over from one ray.
+	if (in_view && history_weight <= 0.05) {
+		history = vec4(0.0);
+		history_weight = 0.0;
+		ivec2 middle = ivec2(floor(prev_uv * vec2(F.render_size)));
+		for (int i = 0; i < 9; i++) {
+			ivec2 tap = middle + ivec2(i % 3 - 1, i / 3 - 1);
+			if (history_matches(tap, expected, s.geometric_normal)) {
+				history += FETCH(prev_indirect, tap);
+				history_weight += 1.0;
+			}
+		}
+	}
+	float count = history_weight > 0.05 ? min(history.a / history_weight + 1.0, 20.0) : 1.0;
+	if (count > 1.0) {
+		light = mix(history.rgb / history_weight, light, 1.0 / count);
+	}
+	STORE(indirect, pixel, vec4(max(light, vec3(0.0)), count));
+}

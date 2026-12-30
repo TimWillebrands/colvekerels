@@ -1,0 +1,59 @@
+#version 460
+// The first pass, before the TLAS is built: copies the instances as the shell gave them,
+// and bends the limp ones in the wind. A plant leans from its foot, more the higher up, and
+// trembles; a gust goes over a field of them as a wave.
+#include "materials.glsl"
+layout(local_size_x = 64) in;
+layout(buffer_reference, scalar, buffer_reference_align = 4) writeonly buffer InstanceOutput { Instance at[]; };
+#ifdef METAL
+// Metal reads the instance count from a buffer, so instances with mask 0 are left out.
+layout(buffer_reference, scalar, buffer_reference_align = 8) buffer MetalInstanceOutput { uint count, a, b, c; MetalInstance at[]; };
+#else
+layout(buffer_reference, scalar, buffer_reference_align = 8) writeonly buffer VulkanInstanceOutput { VulkanInstance at[]; };
+#endif
+
+// Metres sideways for each metre up.
+vec2 wind_bend(vec3 foot, float sway, float time) {
+	float strength = wind_at(foot.xz, time) / 10.0;
+	// What is limp is small, and trembles fast; a tree rocks.
+	float frequency = mix(1.6, 8.0, smoothstep(0.02, 0.2, sway)), phase = cell_hash(floor(foot.xz * 7.0)) * TAU;
+	vec2 w = wind_direction();
+	float along = strength * (1.0 + 0.3 * sin(time * frequency + phase)), across = strength * 0.25 * sin(time * frequency * 0.73 + phase * 3.0);
+	return sway * (w * along + vec2(-w.y, w.x) * across);
+}
+// It leans over, and so does not reach as high.
+mat4x3 apply_bend(mat4x3 t, vec2 b) {
+	for (int i = 0; i < 3; i++) {
+		t[i] = vec3(t[i].x + b.x * t[i].y, t[i].y * (1.0 - 0.4 * dot(b, b)), t[i].z + b.y * t[i].y);
+	}
+	return t;
+}
+
+void main() {
+	uint n = gl_GlobalInvocationID.x;
+	if (n >= F.instance_count) {
+		return;
+	}
+	Instance instance = InstanceBuffer(F.instances_in).at[n];
+	VulkanInstance tlas_instance = VulkanInstanceBuffer(F.tlas_instances_in).at[n];
+	if (tlas_instance.index_and_mask >> 24u != 0u) {
+		uint64_t at = material_address(GeometryBuffer(F.geometries).at[instance.first_geometry].material);
+		float sway = ModelMaterialRef(at).header.kind == MODEL ? ModelMaterialRef(at).params.sway : 0.0;
+		if (sway > 0.0 && HOUR.wind > 0.0) {
+			instance.transform = apply_bend(instance.transform, wind_bend(instance.transform[3], sway, F.time));
+			instance.prev_transform = apply_bend(instance.prev_transform, wind_bend(instance.prev_transform[3], sway, F.time - F.delta_time));
+			tlas_instance.row0 = vec4(instance.transform[0].x, instance.transform[1].x, instance.transform[2].x, instance.transform[3].x);
+			tlas_instance.row1 = vec4(instance.transform[0].y, instance.transform[1].y, instance.transform[2].y, instance.transform[3].y);
+			tlas_instance.row2 = vec4(instance.transform[0].z, instance.transform[1].z, instance.transform[2].z, instance.transform[3].z);
+		}
+	}
+	InstanceOutput(F.instances).at[n] = instance;
+#ifdef METAL
+	if (tlas_instance.index_and_mask >> 24u != 0u) {
+		MetalInstanceOutput tlas_out = MetalInstanceOutput(F.tlas_instances);
+		tlas_out.at[atomicAdd(tlas_out.count, 1u)] = MetalInstance(transpose(mat3x4(tlas_instance.row0, tlas_instance.row1, tlas_instance.row2)), tlas_instance.flags >> 24u, tlas_instance.index_and_mask >> 24u, 0u, tlas_instance.index_and_mask & 0xffffffu, tlas_instance.blas);
+	}
+#else
+	VulkanInstanceOutput(F.tlas_instances).at[n] = tlas_instance;
+#endif
+}

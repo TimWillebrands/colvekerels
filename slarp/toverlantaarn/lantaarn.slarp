@@ -1,131 +1,136 @@
-; The lantern: draws the stage, frame by frame. The order of its passes is `draw!`;
-; what each of them does is at the head of its shader in glas/.
+; The lantern: renders the scene, frame by frame. `draw!` sets up a frame and
+; `record-passes!` has its passes in order; what each pass does is at the head of its shader
+; in shaders/.
 (include "../basis.slarp")
 (include "gpu.slarp")
-(include "blokken.slarp")
-(include "toneel.slarp")
-(include "vonken.slarp")
+(include "blocks.slarp")
+(include "scene.slarp")
+(include "particles.slarp")
 
 (defmodule Lantaarn
   (use Basis)
-  (private real pictures! aim! halton pictures-out! drop-all! program-of pass! pass-counted! over! blank programs program-count draw! passes!)
+  (private real create-render-textures! set-camera! halton create-output-textures! destroy-textures! pipeline-for pass! pass-indirect! screen-pass! zeroed pipelines pipeline-count draw! record-passes!)
 
-  ; `frame` is the address of the frame's block as it is being filled in: `draw!` copies
-  ; it for the card. What is remembered from one frame to the next is remembered there.
-  (deftype Lantern [stage Toneel.Stage swarm Vonken.Swarm frame Int
-                    wide Int high Int wide-out Int high-out Int
-                    drawn Int                   ; frames so far
-                    since Int                   ; frames since the picture last began anew
-                    since-out Int               ; the same for what does not depend on the size it is drawn at
-                    cache Gpu.Buffer cells Gpu.Buffer
-                    own (Ptr Numbers.List)      ; the pictures of the size it is drawn at
-                    own-out (Ptr Numbers.List)  ; the others
-                    guest Gpu.Guest guest-device Int])  ; the picture that came out, on Godot's device
+  ; `constants` is the address of the frame constants as they are filled in: `draw!` copies
+  ; them to the ring buffer. What carries over from one frame to the next stays there.
+  (deftype Lantern [scene Scene.State particles Particles.System constants Int
+                    render-width Int render-height Int output-width Int output-height Int
+                    frame-index Int                   ; frames rendered so far
+                    history-frames Int                   ; frames since the history was last reset
+                    output-history-frames Int               ; the same for what does not depend on the render size
+                    irradiance-cache Gpu.Buffer light-grid Gpu.Buffer
+                    render-textures (Ptr Numbers.List)      ; the textures at the render size
+                    output-textures (Ptr Numbers.List)  ; the textures at the output size, the fog and the sky map
+                    exported Gpu.ExternalImage external-device Int])  ; the final image on Godot's device
 
-  (def CACHE 524288)                    ; places that the cache of light has room for: a power of two
-  ; The grid of the lamps around the eye, in cells of 4 metres; also in glas/licht.glsl.
-  (def CELLS-WIDE 48)
-  (def CELLS-HIGH 16)
-  (def SONDE 16)                        ; pixels from one probe to the next
-  (def EXTRA 64)                        ; where the cache's head counts the extra probes, for their rays and for folding them
-  (def SKY 256)
-  (def EXACT 32)                        ; added to `look`: see glas/ijk.comp
-  (def MIST-WIDE 160) (def MIST-HIGH 90) (def MIST-DEEP 96)
+  (def CACHE-SIZE 524288)                    ; cells in the irradiance cache: a power of two
+  ; The light grid around the camera, in cells of 4 metres; also in shaders/lighting.glsl.
+  (def LIGHT-GRID-WIDTH 48)
+  (def LIGHT-GRID-HEIGHT 16)
+  (def PROBE-TILE 16)                        ; pixels per screen probe, along each axis
+  (def ADAPTIVE-ARGS 64)                        ; the offset in the header of the cache of the indirect arguments for the adaptive probes: first for tracing, then for filtering
+  (def SKY-MAP-SIZE 256)
+  (def REFERENCE-VIEW 32)                        ; added to `debug_view`: see shaders/reference.comp
+  (def FOG-WIDTH 160) (def FOG-HEIGHT 90) (def FOG-DEPTH 96)
 
-  (defn blank [size] (let [p (buffer Byte size)] (do (Vk.memset p 0i32 size) (Pointer.address p))))
+  (defn zeroed [size] (let [p (buffer Byte size)] (do (Vk.memset p 0i32 size) (Pointer.address p))))
   (sig real (Fn [Int Int] Float64))
   (defn real [at i] (cast Float64 (Pointer.get (Pointer.at Float32 at) i)))
 
   (sig make (Fn [] Lantern))
   (defn make []
-    (Lantern.init (Toneel.make) (Vonken.make) (blank Blokken.Frame.size) 0 0 0 0 0 0 0 (Gpu.nothing) (Gpu.nothing) (Numbers.make 64) (Numbers.make 64) (Gpu.Guest.init 0 0) 0))
+    (Lantern.init (Scene.make) (Particles.make) (zeroed Blocks.FrameConstants.size) 0 0 0 0 0 0 0 (Gpu.nothing) (Gpu.nothing) (Numbers.make 64) (Numbers.make 64) (Gpu.ExternalImage.init 0 0) 0))
 
-  ; --- pictures ---------------------------------------------------------------
+  ; --- textures ---------------------------------------------------------------
 
-  ; What a field of the frame's block says, and a new picture under its name.
-  (defmacro named [l field] `(Gpu.number (+ @(Lantern.frame %l) (Blokken.Frame.offset %field))))
-  (defmacro put-picture! [l own field w h d format use]
-    `(let [n (Gpu.picture! %w %h %d 1 %format %use)]
-       (do (Blokken.Frame.put! @(Lantern.frame %l) %field n) (Numbers.push! %own (cast Float64 n)))))
-  (defmacro swap! [l a b]
-    `(let [x (named %l %a) y (named %l %b)]
-       (do (Blokken.Frame.put! @(Lantern.frame %l) %a y) (Blokken.Frame.put! @(Lantern.frame %l) %b x))))
-  ; Two that take turns: this frame's, and the one before it.
-  (defmacro once-more! [l own a b w h d format]
-    `(do (put-picture! %l %own %a %w %h %d %format Gpu.DRAWN) (put-picture! %l %own %b %w %h %d %format Gpu.DRAWN)))
-  (sig drop-all! (Fn [(Ptr Numbers.List)] Unit))
-  (defn drop-all! [own]
-    (do (for [i 0 (Numbers.length own)] (Gpu.drop-picture! (cast Int (Numbers.at own i)))) (Numbers.clear! own)))
+  ; Reads a field of the frame constants, and creates a texture under its name.
+  (defmacro frame-field [l field] `(Gpu.number (+ @(Lantern.constants %l) (Blocks.FrameConstants.offset %field))))
+  (defmacro new-texture! [l textures field w h d format use]
+    `(let [n (Gpu.create-texture! %w %h %d 1 %format %use)]
+       (do (Blocks.FrameConstants.put! @(Lantern.constants %l) %field n) (Numbers.push! %textures (cast Float64 n)))))
+  (defmacro swap-history! [l a b]
+    `(let [x (frame-field %l %a) y (frame-field %l %b)]
+       (do (Blocks.FrameConstants.put! @(Lantern.constants %l) %a y) (Blocks.FrameConstants.put! @(Lantern.constants %l) %b x))))
+  ; A history pair: the texture of this frame and the one of the previous frame, which
+  ; `swap-history!` exchanges.
+  (defmacro new-history-pair! [l textures a b w h d format]
+    `(do (new-texture! %l %textures %a %w %h %d %format Gpu.STORAGE) (new-texture! %l %textures %b %w %h %d %format Gpu.STORAGE)))
+  (sig destroy-textures! (Fn [(Ptr Numbers.List)] Unit))
+  (defn destroy-textures! [textures]
+    (do (for [i 0 (Numbers.length textures)] (Gpu.destroy-texture! (cast Int (Numbers.at textures i)))) (Numbers.clear! textures)))
 
-  ; What the drawing takes: w by h.
-  (sig pictures! (Fn [(Ref Lantern) Int Int] Unit))
-  (defn pictures! [l w h]
-    (let [frame @(Lantern.frame l) own @(Lantern.own l)
-          pw (/ (+ w (- SONDE 1)) SONDE) ph (/ (+ h (- SONDE 1)) SONDE)
+  ; Creates the textures at the render size.
+  (sig create-render-textures! (Fn [(Ref Lantern) Int Int] Unit))
+  (defn create-render-textures! [l w h]
+    (let [frame @(Lantern.constants l) textures @(Lantern.render-textures l)
+          pw (/ (+ w (- PROBE-TILE 1)) PROBE-TILE) ph (/ (+ h (- PROBE-TILE 1)) PROBE-TILE)
           half Vk.FORMAT_R16G16B16A16_SFLOAT]
-      (do (Gpu.idle!)
-          (drop-all! own)
-          (put-picture! l own albedo w h 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.DRAWN)
-          (put-picture! l own stuff w h 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.DRAWN)
-          (put-picture! l own glow w h 1 half Gpu.DRAWN)
-          (put-picture! l own motion w h 1 Vk.FORMAT_R16G16_SFLOAT Gpu.DRAWN)
-          (once-more! l own normals normals_before w h 1 Vk.FORMAT_R16G16B16A16_SNORM)
-          (once-more! l own far far_before w h 1 Vk.FORMAT_R32_SFLOAT)
-          (put-picture! l own fire_diffuse w h 1 half Gpu.DRAWN)
-          (put-picture! l own fire_glint w h 1 half Gpu.DRAWN)
-          (put-picture! l own shade_now w h 1 half Gpu.DRAWN)
-          (once-more! l own shade shade_before w h 1 half)
-          (once-more! l own memory memory_before w h 1 half)
-          (put-picture! l own shade_a w h 1 half Gpu.DRAWN)
-          (put-picture! l own shade_b w h 1 half Gpu.DRAWN)
-          ; the probes, and as much room again for the extra ones: see glas/sonde.glsl
-          (put-picture! l own probes (* pw 8) (* ph 16) 1 half Gpu.DRAWN)
-          (put-picture! l own probe_spots pw (* ph 2) 1 Vk.FORMAT_R32G32B32A32_SFLOAT Gpu.DRAWN)
-          (put-picture! l own probe_light (* pw 4) (* ph 2) 1 half Gpu.DRAWN)
-          (put-picture! l own probe_more pw ph 1 Vk.FORMAT_R32_SFLOAT Gpu.DRAWN)
-          (once-more! l own bounce bounce_before w h 1 half)
-          (put-picture! l own mirror_now w h 1 half Gpu.DRAWN)
-          (once-more! l own mirror mirror_before w h 1 half)
-          (put-picture! l own whole w h 1 half Gpu.DRAWN)
-          (Blokken.Frame.put! frame size w h)
-          (Blokken.Frame.put! frame probe_size SONDE)
-          (Lantern.set-wide! l w) (Lantern.set-high! l h)
-          (Lantern.set-since! l 0)
-          (Gpu.settle!))))
-  ; What the showing takes, wide by high, with the mist and the sky, which have a size of
-  ; their own. While these stay, the drawing may change its size and hardly anybody sees it:
-  ; `steady` remembers the picture.
-  (sig pictures-out! (Fn [(Ref Lantern) Int Int] Unit))
-  (defn pictures-out! [l wide high]
-    (let [frame @(Lantern.frame l) own @(Lantern.own-out l) half Vk.FORMAT_R16G16B16A16_SFLOAT]
-      (do (Gpu.idle!)
-          (drop-all! own)
-          (once-more! l own steady steady_before wide high 1 half)
-          (put-picture! l own glow_small (/ (+ wide 1) 2) (+ high 16) 1 half Gpu.DRAWN)
-          (put-picture! l own shown wide high 1 Vk.FORMAT_R8G8B8A8_UNORM (if (/= Gpu.shares 0) Gpu.SHARED Gpu.DRAWN))
-          (once-more! l own mist_now mist_before MIST-WIDE MIST-HIGH MIST-DEEP half)
-          (once-more! l own mist_round mist_round_before (/ MIST-WIDE 2) (/ MIST-HIGH 2) (/ MIST-DEEP 2) half)
-          (put-picture! l own mist_sum MIST-WIDE MIST-HIGH MIST-DEEP half Gpu.DRAWN)
-          (put-picture! l own sky_map SKY SKY 1 half Gpu.DRAWN)
-          (Blokken.Frame.put! frame size_out wide high)
-          (Lantern.set-wide-out! l wide) (Lantern.set-high-out! l high)
-          (Lantern.set-since-out! l 0)
-          (Gpu.settle!))))
+      (do (Gpu.wait-idle!)
+          (destroy-textures! textures)
+          (new-texture! l textures albedo w h 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.STORAGE)
+          (new-texture! l textures material_params w h 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.STORAGE)
+          (new-texture! l textures emission w h 1 half Gpu.STORAGE)
+          (new-texture! l textures motion_vectors w h 1 Vk.FORMAT_R16G16_SFLOAT Gpu.STORAGE)
+          (new-history-pair! l textures normals prev_normals w h 1 Vk.FORMAT_R16G16B16A16_SNORM)
+          (new-history-pair! l textures depth prev_depth w h 1 Vk.FORMAT_R32_SFLOAT)
+          (new-texture! l textures direct_diffuse w h 1 half Gpu.STORAGE)
+          (new-texture! l textures direct_specular w h 1 half Gpu.STORAGE)
+          (new-texture! l textures shadow_raw w h 1 half Gpu.STORAGE)
+          (new-history-pair! l textures shadow prev_shadow w h 1 half)
+          (new-history-pair! l textures shadow_moments prev_shadow_moments w h 1 half)
+          (new-texture! l textures shadow_temp_a w h 1 half Gpu.STORAGE)
+          (new-texture! l textures shadow_temp_b w h 1 half Gpu.STORAGE)
+          ; the uniform probes, and as much space again for the adaptive ones: see
+          ; shaders/probes.glsl
+          (new-texture! l textures probe_radiance (* pw 8) (* ph 16) 1 half Gpu.STORAGE)
+          (new-texture! l textures probe_positions pw (* ph 2) 1 Vk.FORMAT_R32G32B32A32_SFLOAT Gpu.STORAGE)
+          (new-texture! l textures probe_irradiance (* pw 4) (* ph 2) 1 half Gpu.STORAGE)
+          (new-texture! l textures adaptive_probe_ranges pw ph 1 Vk.FORMAT_R32_SFLOAT Gpu.STORAGE)
+          (new-history-pair! l textures indirect prev_indirect w h 1 half)
+          (new-texture! l textures reflection_raw w h 1 half Gpu.STORAGE)
+          (new-history-pair! l textures reflection prev_reflection w h 1 half)
+          (new-texture! l textures scene_colour w h 1 half Gpu.STORAGE)
+          (Blocks.FrameConstants.put! frame render_size w h)
+          (Blocks.FrameConstants.put! frame probe_tile_size PROBE-TILE)
+          (Lantern.set-render-width! l w) (Lantern.set-render-height! l h)
+          (Lantern.set-history-frames! l 0)
+          (Gpu.flush-immediate!))))
+  ; Creates the textures at the output size, with the fog and the sky map, which have a size
+  ; of their own. While these stay, the render size may change and hardly anybody sees it:
+  ; `taa_history` keeps the accumulated image.
+  (sig create-output-textures! (Fn [(Ref Lantern) Int Int] Unit))
+  (defn create-output-textures! [l output-width output-height]
+    (let [frame @(Lantern.constants l) textures @(Lantern.output-textures l) half Vk.FORMAT_R16G16B16A16_SFLOAT]
+      (do (Gpu.wait-idle!)
+          (destroy-textures! textures)
+          (new-history-pair! l textures taa_output taa_history output-width output-height 1 half)
+          (new-texture! l textures bloom (/ (+ output-width 1) 2) (+ output-height 16) 1 half Gpu.STORAGE)
+          (new-texture! l textures final_image output-width output-height 1 Vk.FORMAT_R8G8B8A8_UNORM (if (/= Gpu.external-memory-type 0) Gpu.SHARED Gpu.STORAGE))
+          (new-history-pair! l textures fog_scattering prev_fog_scattering FOG-WIDTH FOG-HEIGHT FOG-DEPTH half)
+          (new-history-pair! l textures fog_indirect prev_fog_indirect (/ FOG-WIDTH 2) (/ FOG-HEIGHT 2) (/ FOG-DEPTH 2) half)
+          (new-texture! l textures fog_integrated FOG-WIDTH FOG-HEIGHT FOG-DEPTH half Gpu.STORAGE)
+          (new-texture! l textures sky_map SKY-MAP-SIZE SKY-MAP-SIZE 1 half Gpu.STORAGE)
+          (Blocks.FrameConstants.put! frame output_size output-width output-height)
+          (Lantern.set-output-width! l output-width) (Lantern.set-output-height! l output-height)
+          (Lantern.set-output-history-frames! l 0)
+          (Gpu.flush-immediate!))))
 
   ; --- opening ----------------------------------------------------------------
 
   (sig open! (Fn [(Ref Lantern) (Ptr Byte) Int (Ptr Byte)] Bool))
-  (defn open! [l glass size card]
-    (if (not (and (Gpu.open! card) (Gpu.glass! glass size)))
+  (defn open! [l shaders size gpu-name]
+    (if (not (and (Gpu.open! gpu-name) (Gpu.load-shader-pack! shaders size)))
       false
-      (let [data (Gpu.glass-data "ruis") n (Gpu.picture! 128 128 1 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.PAINT)]
-        (do (Gpu.load-picture! n (Pointer.at Byte data) 65536)
-            (Blokken.Frame.put! @(Lantern.frame l) noise n)
-            ; the cache: a key, when it was last used, its light and its place; then a count and a list
-            (Lantern.set-cache! l (Gpu.buffer! (+ 256 (* CACHE 48)) Gpu.ON-CARD))
-            (Lantern.set-cells! l (Gpu.buffer! (* 128 (* CELLS-WIDE (* CELLS-HIGH CELLS-WIDE))) Gpu.ON-CARD))
-            (Gpu.blank! (Lantern.cache l))
-            (Vonken.begin! (Lantern.stage l) (Lantern.swarm l))
+      (let [data (Gpu.shader-data "blue_noise") n (Gpu.create-texture! 128 128 1 1 Vk.FORMAT_R8G8B8A8_UNORM Gpu.SAMPLED)]
+        (do (Gpu.upload-texture! n (Pointer.at Byte data) 65536)
+            (Blocks.FrameConstants.put! @(Lantern.constants l) blue_noise n)
+            ; the cache: a header with indirect arguments, and for each cell a key, the
+            ; frame it was last used, its irradiance and its sample point; then the update
+            ; list
+            (Lantern.set-irradiance-cache! l (Gpu.create-buffer! (+ 256 (* CACHE-SIZE 48)) Gpu.GPU-ONLY))
+            (Lantern.set-light-grid! l (Gpu.create-buffer! (* 128 (* LIGHT-GRID-WIDTH (* LIGHT-GRID-HEIGHT LIGHT-GRID-WIDTH))) Gpu.GPU-ONLY))
+            (Gpu.clear-buffer! (Lantern.irradiance-cache l))
+            (Particles.reset! (Lantern.scene l) (Lantern.particles l))
             true))))
 
   ; --- a frame ----------------------------------------------------------------
@@ -136,192 +141,195 @@
       (do (while (> n 0) (do (set! share (/ share (cast Float64 base))) (set! total (+ total (* share (cast Float64 (mod n base))))) (set! n (/ n base))))
           total)))
 
-  ; The camera: 15 floats, the eye, the way to the right, up and ahead, the angle it
-  ; sees from bottom to top in degrees, the time and the time since the last frame.
-  (sig aim! (Fn [(Ref Lantern) Int] Unit))
-  (defn aim! [l from]
-    (let [f @(Lantern.frame l) n @(Lantern.drawn l) tall (Basis.tan (Basis.radians (* 0.5 (real from 12))))
-          across (* tall (/ (cast Float64 @(Lantern.wide l)) (cast Float64 @(Lantern.high l))))
+  ; Sets the camera from 15 floats: its position, its right, up and forward axes, the
+  ; vertical field of view in degrees, the time and the time since the last frame.
+  (sig set-camera! (Fn [(Ref Lantern) Int] Unit))
+  (defn set-camera! [l from]
+    (let [constants @(Lantern.constants l) n @(Lantern.frame-index l) tan-half-fov (Basis.tan (Basis.radians (* 0.5 (real from 12))))
+          tan-half-width (* tan-half-fov (/ (cast Float64 @(Lantern.render-width l)) (cast Float64 @(Lantern.render-height l))))
           v (fn [i] (Vec.init (real from i) (real from (+ i 1)) (real from (+ i 2))))
-          eye (v 0) right (v 3) up (v 6) ahead (v 9) r (times &right across) u (times &up tall)
-          before (fn [to at size] (do (Gpu.memcpy (Pointer.at Byte (+ f to)) (Pointer.at Byte (+ f at)) size) ()))]
-      (do (before (Blokken.Frame.offset clip_before) (Blokken.Frame.offset clip) 64)
-          (before (Blokken.Frame.offset eye_before) (Blokken.Frame.offset eye) 48)
-          (before (Blokken.Frame.offset jitter_before) (Blokken.Frame.offset jitter) 8)
-          (Blokken.Frame.put! f eye @(Vec.x &eye) @(Vec.y &eye) @(Vec.z &eye))
-          (Blokken.Frame.put! f right @(Vec.x &r) @(Vec.y &r) @(Vec.z &r))
-          (Blokken.Frame.put! f up @(Vec.x &u) @(Vec.y &u) @(Vec.z &u))
-          (Blokken.Frame.put! f ahead @(Vec.x &ahead) @(Vec.y &ahead) @(Vec.z &ahead))
-          ; to the screen: across, up, nothing, and how far along the view
-          (let [cr (/ 1.0 across) cu (/ 1.0 tall)]
-            (Blokken.Frame.put! f clip
-              (* cr @(Vec.x &right)) (* cu @(Vec.x &up)) 0.0 @(Vec.x &ahead)
-              (* cr @(Vec.y &right)) (* cu @(Vec.y &up)) 0.0 @(Vec.y &ahead)
-              (* cr @(Vec.z &right)) (* cu @(Vec.z &up)) 0.0 @(Vec.z &ahead)
-              (- 0.0 (* cr (dot &right &eye))) (- 0.0 (* cu (dot &up &eye))) 0.0 (- 0.0 (dot &ahead &eye))))
-          (Blokken.Frame.put! f pixel (/ (* 2.0 tall) (cast Float64 @(Lantern.high l))))
-          (Blokken.Frame.put! f time (real from 13)) (Blokken.Frame.put! f step (real from 14))
-          (let [turn (+ 1 (mod n 32))] (Blokken.Frame.put! f jitter (- (halton turn 2) 0.5) (- (halton turn 3) 0.5)))
-          (when (= @(Lantern.since-out l) 0)
-            (do (before (Blokken.Frame.offset clip_before) (Blokken.Frame.offset clip) 64)
-                (before (Blokken.Frame.offset eye_before) (Blokken.Frame.offset eye) 48)))
+          position (v 0) right (v 3) up (v 6) forward (v 9) r (times &right tan-half-width) u (times &up tan-half-fov)
+          keep-previous (fn [to at size] (do (Gpu.memcpy (Pointer.at Byte (+ constants to)) (Pointer.at Byte (+ constants at)) size) ()))]
+      (do (keep-previous (Blocks.FrameConstants.offset prev_view_proj) (Blocks.FrameConstants.offset view_proj) 64)
+          (keep-previous (Blocks.FrameConstants.offset prev_camera_pos) (Blocks.FrameConstants.offset camera_pos) 48)
+          (keep-previous (Blocks.FrameConstants.offset prev_jitter) (Blocks.FrameConstants.offset jitter) 8)
+          (Blocks.FrameConstants.put! constants camera_pos @(Vec.x &position) @(Vec.y &position) @(Vec.z &position))
+          (Blocks.FrameConstants.put! constants camera_right @(Vec.x &r) @(Vec.y &r) @(Vec.z &r))
+          (Blocks.FrameConstants.put! constants camera_up @(Vec.x &u) @(Vec.y &u) @(Vec.z &u))
+          (Blocks.FrameConstants.put! constants camera_forward @(Vec.x &forward) @(Vec.y &forward) @(Vec.z &forward))
+          ; the view-projection matrix: x and y, no depth, and the view depth as w
+          (let [cr (/ 1.0 tan-half-width) cu (/ 1.0 tan-half-fov)]
+            (Blocks.FrameConstants.put! constants view_proj
+              (* cr @(Vec.x &right)) (* cu @(Vec.x &up)) 0.0 @(Vec.x &forward)
+              (* cr @(Vec.y &right)) (* cu @(Vec.y &up)) 0.0 @(Vec.y &forward)
+              (* cr @(Vec.z &right)) (* cu @(Vec.z &up)) 0.0 @(Vec.z &forward)
+              (- 0.0 (* cr (dot &right &position))) (- 0.0 (* cu (dot &up &position))) 0.0 (- 0.0 (dot &forward &position))))
+          (Blocks.FrameConstants.put! constants pixel_angle (/ (* 2.0 tan-half-fov) (cast Float64 @(Lantern.render-height l))))
+          (Blocks.FrameConstants.put! constants time (real from 13)) (Blocks.FrameConstants.put! constants delta_time (real from 14))
+          (let [sample (+ 1 (mod n 32))] (Blocks.FrameConstants.put! constants jitter (- (halton sample 2) 0.5) (- (halton sample 3) 0.5)))
+          (when (= @(Lantern.output-history-frames l) 0)
+            (do (keep-previous (Blocks.FrameConstants.offset prev_view_proj) (Blocks.FrameConstants.offset view_proj) 64)
+                (keep-previous (Blocks.FrameConstants.offset prev_camera_pos) (Blocks.FrameConstants.offset camera_pos) 48)))
           (let [cell 4.0 corner (fn [x cells] (* cell (- (Basis.floor (/ x cell)) (/ cells 2.0))))]
-            (Blokken.Frame.put! f cell_corner (corner @(Vec.x &eye) (cast Float64 CELLS-WIDE)) (corner @(Vec.y &eye) (cast Float64 CELLS-HIGH)) (corner @(Vec.z &eye) (cast Float64 CELLS-WIDE))))
-          (let [hour @(Toneel.Stage.hour (Lantern.stage l)) at (fn [o] (real (+ hour o) 0))
-                height (Basis.radians (at (Blokken.Hour.offset sun_height))) side (Basis.radians (at (Blokken.Hour.offset sun_direction)))]
-            (Blokken.Frame.put! f to_sun (* (cos height) (sin side)) (sin height) (* (cos height) (cos side)))))))
+            (Blocks.FrameConstants.put! constants light_grid_origin (corner @(Vec.x &position) (cast Float64 LIGHT-GRID-WIDTH)) (corner @(Vec.y &position) (cast Float64 LIGHT-GRID-HEIGHT)) (corner @(Vec.z &position) (cast Float64 LIGHT-GRID-WIDTH))))
+          (let [hour @(Scene.State.hour (Lantern.scene l)) at (fn [o] (real (+ hour o) 0))
+                height (Basis.radians (at (Blocks.Hour.offset sun_height))) side (Basis.radians (at (Blocks.Hour.offset sun_direction)))]
+            (Blocks.FrameConstants.put! constants sun_dir (* (cos height) (sin side)) (sin height) (* (cos height) (cos side)))))))
 
-  ; Runs the program of this name over x by y by z groups, waits for it, and writes
-  ; down how long it took. A program is made when it is first used, and stays.
-  (def programs (static Int 128)) (def program-count 0)
-  (sig program-of (Fn [(Ptr Byte)] Int))
-  (defn program-of [name]
+  ; Dispatches a pass over x by y by z workgroups, with a barrier and a timestamp behind it.
+  ; A pipeline is created when it is first used, and kept.
+  (def pipelines (static Int 128)) (def pipeline-count 0)
+  (sig pipeline-for (Fn [(Ptr Byte)] Int))
+  (defn pipeline-for [name]
     (let [i 0]
-      (do (while (and (< i program-count) (/= (Pointer.get programs (* 2 i)) (Pointer.address name))) (set! i (+ i 1)))
-          (when (= i program-count)
-            (do (Pointer.set! programs (* 2 i) (Pointer.address name)) (Pointer.set! programs (+ 1 (* 2 i)) (Gpu.program! name))
-                (set! program-count (+ i 1))))
-          (Pointer.get programs (+ 1 (* 2 i))))))
-  (sig pass! (Fn [Int (Ptr Byte) (Ref Gpu.Told) Int Int Int] Unit))
-  (defn pass! [c name told x y z]
-    (do (Gpu.run! c (program-of name) told x y z) (Gpu.barrier! c) (Gpu.mark! c name)))
-  ; As many groups as the card wrote down at this place in a buffer.
-  (sig pass-counted! (Fn [Int (Ptr Byte) (Ref Gpu.Told) (Ref Gpu.Buffer) Int] Unit))
-  (defn pass-counted! [c name told counts at]
-    (do (Gpu.run-counted! c (program-of name) told counts at) (Gpu.barrier! c) (Gpu.mark! c name)))
-  ; Over a picture of w by h, in groups of 8 by 8.
-  (sig over! (Fn [Int (Ptr Byte) (Ref Gpu.Told) Int Int] Unit))
-  (defn over! [c name told w h] (pass! c name told (/ (+ w 7) 8) (/ (+ h 7) 8) 1))
+      (do (while (and (< i pipeline-count) (/= (Pointer.get pipelines (* 2 i)) (Pointer.address name))) (set! i (+ i 1)))
+          (when (= i pipeline-count)
+            (do (Pointer.set! pipelines (* 2 i) (Pointer.address name)) (Pointer.set! pipelines (+ 1 (* 2 i)) (Gpu.create-pipeline! name))
+                (set! pipeline-count (+ i 1))))
+          (Pointer.get pipelines (+ 1 (* 2 i))))))
+  (sig pass! (Fn [Int (Ptr Byte) (Ref Gpu.PushConstants) Int Int Int] Unit))
+  (defn pass! [c name push x y z]
+    (do (Gpu.dispatch! c (pipeline-for name) push x y z) (Gpu.barrier! c) (Gpu.write-timestamp! c name)))
+  ; The same with the workgroup counts from a buffer (indirect dispatch).
+  (sig pass-indirect! (Fn [Int (Ptr Byte) (Ref Gpu.PushConstants) (Ref Gpu.Buffer) Int] Unit))
+  (defn pass-indirect! [c name push args at]
+    (do (Gpu.dispatch-indirect! c (pipeline-for name) push args at) (Gpu.barrier! c) (Gpu.write-timestamp! c name)))
+  ; The same over a texture of w by h, in workgroups of 8 by 8.
+  (sig screen-pass! (Fn [Int (Ptr Byte) (Ref Gpu.PushConstants) Int Int] Unit))
+  (defn screen-pass! [c name push w h] (pass! c name push (/ (+ w 7) 8) (/ (+ h 7) 8) 1))
 
-  ; ints: the size to draw at, the size to show, and what to look at instead of the
-  ; picture (for whoever works on the lantern). Gives the number of the picture.
+  ; ints: the render size, the output size and the debug view (for whoever works on the
+  ; lantern). Gives the index of the final image.
   (sig draw! (Fn [(Ref Lantern) (Ref (Array Int)) (Ref (Array Int))] Int))
   (defn draw! [l ints blobs]
-    (let [w @(Array.nth ints 0) h @(Array.nth ints 1) wide @(Array.nth ints 2) high @(Array.nth ints 3)
-          f @(Lantern.frame l) s (Lantern.stage l)]
-      (do (when (not (and (= wide @(Lantern.wide-out l)) (= high @(Lantern.high-out l)))) (pictures-out! l wide high))
-          (when (not (and (= w @(Lantern.wide l)) (= h @(Lantern.high l)))) (pictures! l w h))
-          (swap! l normals normals_before) (swap! l far far_before) (swap! l shade shade_before) (swap! l memory memory_before)
-          (swap! l bounce bounce_before) (swap! l mirror mirror_before) (swap! l mist_now mist_before)
-          (swap! l mist_round mist_round_before) (swap! l steady steady_before)
-          (aim! l @(Array.nth blobs 0))
-          (let [c (Gpu.begin!) cache @(Gpu.Buffer.address (Lantern.cache l)) hour (Gpu.take! (+ Blokken.Hour.size 16)) sky (Gpu.take! Blokken.Sky.size)]
+    (let [w @(Array.nth ints 0) h @(Array.nth ints 1) output-width @(Array.nth ints 2) output-height @(Array.nth ints 3)
+          constants @(Lantern.constants l) s (Lantern.scene l)]
+      (do (when (not (and (= output-width @(Lantern.output-width l)) (= output-height @(Lantern.output-height l)))) (create-output-textures! l output-width output-height))
+          (when (not (and (= w @(Lantern.render-width l)) (= h @(Lantern.render-height l)))) (create-render-textures! l w h))
+          (swap-history! l normals prev_normals) (swap-history! l depth prev_depth) (swap-history! l shadow prev_shadow) (swap-history! l shadow_moments prev_shadow_moments)
+          (swap-history! l indirect prev_indirect) (swap-history! l reflection prev_reflection) (swap-history! l fog_scattering prev_fog_scattering)
+          (swap-history! l fog_indirect prev_fog_indirect) (swap-history! l taa_output taa_history)
+          (set-camera! l @(Array.nth blobs 0))
+          (let [c (Gpu.begin-frame!) cache @(Gpu.Buffer.address (Lantern.irradiance-cache l)) hour (Gpu.ring-allocate! (+ Blocks.Hour.size 16)) sky (Gpu.ring-allocate! Blocks.Sky.size)]
             (do (let [camera @(Array.nth blobs 0)]
-                  (do (Toneel.face-eye! s camera)
-                      (Vonken.step! s (Lantern.swarm l) (real camera 14) camera)
-                      (Vonken.drift! s (Lantern.swarm l) (real camera 13) camera)))
-                (let [blown (Toneel.blown! s) count @(Toneel.Rows.count (Toneel.Stage.marks s))]
-                  (do (Blokken.Frame.put! f marks_told (Toneel.send! c (Toneel.Stage.marks s)))
-                      (Blokken.Frame.put! f things_told (Toneel.send! c (Toneel.Stage.things s)))
-                      (Blokken.Frame.put! f marks blown)
-                      (Blokken.Frame.put! f things (+ blown (Gpu.marks-room count)))
-                      (Blokken.Frame.put! f thing_count count)))
-                (Blokken.Frame.put! f parts (Toneel.send! c (Toneel.Stage.parts s)))
-                (Blokken.Frame.put! f paints (Toneel.send! c (Toneel.Stage.paints s)))
-                (Blokken.Frame.put! f lamps (Toneel.send! c (Toneel.Stage.lamps s)))
-                (Blokken.Frame.put! f bogs (Toneel.send! c (Toneel.Stage.bogs s)))
-                (Blokken.Frame.put! f stirs (Toneel.send! c (Toneel.Stage.stirs s)))
-                (Blokken.Frame.put! f bog_count @(Toneel.Rows.count (Toneel.Stage.bogs s)))
-                (Blokken.Frame.put! f stir_count @(Toneel.Rows.count (Toneel.Stage.stirs s)))
-                (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring hour)) (Pointer.at Byte @(Toneel.Stage.hour s)) Blokken.Hour.size)
-                (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring sky)) (Pointer.at Byte @(Toneel.Stage.sky s)) Blokken.Sky.size)
-                (Blokken.Frame.put! f hour (+ Gpu.ring-address hour)) (Blokken.Frame.put! f sky (+ Gpu.ring-address sky))
-                (Blokken.Frame.put! f cells @(Gpu.Buffer.address (Lantern.cells l)))
-                (Blokken.Frame.put! f cache_list cache)
-                (Blokken.Frame.put! f cache_keys (+ cache 256))
-                (Blokken.Frame.put! f cache_used (+ cache (+ 256 (* CACHE 4))))
-                (Blokken.Frame.put! f cache_light (+ cache (+ 256 (* CACHE 8))))
-                (Blokken.Frame.put! f cache_spots (+ cache (+ 256 (* CACHE 24))))
-                (Blokken.Frame.put! f cache_todo (+ cache (+ 256 (* CACHE 40))))
-                (Blokken.Frame.put! f cache_size CACHE)
-                (Blokken.Frame.put! f lamp_count @(Toneel.Rows.count (Toneel.Stage.lamps s)))
-                (Blokken.Frame.put! f number @(Lantern.drawn l))
-                (Blokken.Frame.put! f fresh (if (= @(Lantern.since l) 0) 1 0))
-                (Blokken.Frame.put! f fresh_out (if (= @(Lantern.since-out l) 0) 1 0))
-                (Blokken.Frame.put! f look @(Array.nth ints 4))
-                (Blokken.Frame.put! f mist_far 90.0)
-                (let [at (Gpu.take! Blokken.Frame.size)]
-                  (do (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring at)) (Pointer.at Byte f) Blokken.Frame.size)
-                      (Gpu.no-marks! c (Toneel.Stage.blown s))
-                      ; the cache of light and the extra probes: none to do yet, by one row of groups
-                      (let [none (Gpu.take! 16)]
+                  (do (Scene.update-billboards! s camera)
+                      (Particles.update! s (Lantern.particles l) (real camera 14) camera)
+                      (Particles.update-motes! s (Lantern.particles l) (real camera 13) camera)))
+                (let [wind-instances (Scene.wind-instances! s) count @(Scene.GpuArray.count (Scene.State.tlas-instances s))]
+                  (do (Blocks.FrameConstants.put! constants tlas_instances_in (Scene.upload! c (Scene.State.tlas-instances s)))
+                      (Blocks.FrameConstants.put! constants instances_in (Scene.upload! c (Scene.State.instances s)))
+                      (Blocks.FrameConstants.put! constants tlas_instances wind-instances)
+                      (Blocks.FrameConstants.put! constants instances (+ wind-instances (Gpu.tlas-instances-size count)))
+                      (Blocks.FrameConstants.put! constants instance_count count)))
+                (Blocks.FrameConstants.put! constants geometries (Scene.upload! c (Scene.State.geometries s)))
+                (Blocks.FrameConstants.put! constants materials (Scene.upload! c (Scene.State.materials s)))
+                (Blocks.FrameConstants.put! constants lights (Scene.upload! c (Scene.State.lights s)))
+                (Blocks.FrameConstants.put! constants bogs (Scene.upload! c (Scene.State.bogs s)))
+                (Blocks.FrameConstants.put! constants wakes (Scene.upload! c (Scene.State.wakes s)))
+                (Blocks.FrameConstants.put! constants bog_count @(Scene.GpuArray.count (Scene.State.bogs s)))
+                (Blocks.FrameConstants.put! constants wake_count @(Scene.GpuArray.count (Scene.State.wakes s)))
+                (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring hour)) (Pointer.at Byte @(Scene.State.hour s)) Blocks.Hour.size)
+                (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring sky)) (Pointer.at Byte @(Scene.State.sky s)) Blocks.Sky.size)
+                (Blocks.FrameConstants.put! constants hour (+ Gpu.ring-address hour)) (Blocks.FrameConstants.put! constants sky (+ Gpu.ring-address sky))
+                (Blocks.FrameConstants.put! constants light_grid @(Gpu.Buffer.address (Lantern.light-grid l)))
+                (Blocks.FrameConstants.put! constants cache_args cache)
+                (Blocks.FrameConstants.put! constants cache_keys (+ cache 256))
+                (Blocks.FrameConstants.put! constants cache_last_used (+ cache (+ 256 (* CACHE-SIZE 4))))
+                (Blocks.FrameConstants.put! constants cache_irradiance (+ cache (+ 256 (* CACHE-SIZE 8))))
+                (Blocks.FrameConstants.put! constants cache_points (+ cache (+ 256 (* CACHE-SIZE 24))))
+                (Blocks.FrameConstants.put! constants cache_update_list (+ cache (+ 256 (* CACHE-SIZE 40))))
+                (Blocks.FrameConstants.put! constants cache_size CACHE-SIZE)
+                (Blocks.FrameConstants.put! constants light_count @(Scene.GpuArray.count (Scene.State.lights s)))
+                (Blocks.FrameConstants.put! constants frame_index @(Lantern.frame-index l))
+                (Blocks.FrameConstants.put! constants reset_history (if (= @(Lantern.history-frames l) 0) 1 0))
+                (Blocks.FrameConstants.put! constants reset_output_history (if (= @(Lantern.output-history-frames l) 0) 1 0))
+                (Blocks.FrameConstants.put! constants debug_view @(Array.nth ints 4))
+                (Blocks.FrameConstants.put! constants fog_far 90.0)
+                (let [at (Gpu.ring-allocate! Blocks.FrameConstants.size)]
+                  (do (Gpu.memcpy (Pointer.at Byte (+ Gpu.ring at)) (Pointer.at Byte constants) Blocks.FrameConstants.size)
+                      (Gpu.reset-tlas-instances! c (Scene.State.wind-instances s))
+                      ; the indirect arguments of the cache and the adaptive probes: zero
+                      ; groups to begin with, by 1 by 1
+                      (let [none (Gpu.ring-allocate! 16)]
                         (do (for [i 0 4] (Pointer.set! (Pointer.at UInt32 (+ Gpu.ring none)) i (if (or (= i 1) (= i 2)) 1u32 0u32)))
-                            (Gpu.copy! c none (Lantern.cache l) 0 16)
-                            (Gpu.copy! c none (Lantern.cache l) EXTRA 16)
-                            (Gpu.copy! c none (Lantern.cache l) (+ EXTRA 16) 16)))
+                            (Gpu.copy-from-ring! c none (Lantern.irradiance-cache l) 0 16)
+                            (Gpu.copy-from-ring! c none (Lantern.irradiance-cache l) ADAPTIVE-ARGS 16)
+                            (Gpu.copy-from-ring! c none (Lantern.irradiance-cache l) (+ ADAPTIVE-ARGS 16) 16)))
                       (Gpu.barrier! c)
-                      (let [told (Gpu.Told.init (+ Gpu.ring-address at) 0 0 0 0 0 0 0)]
-                        (pass! c "wind" &told (/ (+ @(Toneel.Rows.count (Toneel.Stage.marks s)) 63) 64) 1 1))
-                      (Gpu.world! c (Toneel.Stage.blown s) @(Toneel.Rows.count (Toneel.Stage.marks s)))
+                      (let [push (Gpu.PushConstants.init (+ Gpu.ring-address at) 0 0 0 0 0 0 0)]
+                        (pass! c "wind" &push (/ (+ @(Scene.GpuArray.count (Scene.State.tlas-instances s)) 63) 64) 1 1))
+                      (Gpu.build-tlas! c (Scene.State.wind-instances s) @(Scene.GpuArray.count (Scene.State.tlas-instances s)))
                       (Gpu.barrier! c)
-                      (Gpu.mark! c "wereld")
-                      (passes! l c (+ Gpu.ring-address at))))
-                (Gpu.end!)
-                (Toneel.settle! s)
-                (Lantern.set-drawn! l (+ @(Lantern.drawn l) 1)) (Lantern.set-since! l (+ @(Lantern.since l) 1))
-                (Lantern.set-since-out! l (+ @(Lantern.since-out l) 1))
-                (named l shown))))))
+                      (Gpu.write-timestamp! c "tlas")
+                      (record-passes! l c (+ Gpu.ring-address at))))
+                (Gpu.end-frame!)
+                (Scene.end-frame! s)
+                (Lantern.set-frame-index! l (+ @(Lantern.frame-index l) 1)) (Lantern.set-history-frames! l (+ @(Lantern.history-frames l) 1))
+                (Lantern.set-output-history-frames! l (+ @(Lantern.output-history-frames l) 1))
+                (frame-field l final_image))))))
 
-  ; The passes of a frame, in their order.
-  (sig passes! (Fn [(Ref Lantern) Int Int] Unit))
-  (defn passes! [l c at]
-    (let [w @(Lantern.wide l) h @(Lantern.high l) wide @(Lantern.wide-out l) high @(Lantern.high-out l)
-          told (Gpu.Told.init at 0 0 0 0 0 0 0) more (Gpu.Told.init at 1 0 0 0 0 0 0) with (fn [a b step] (Gpu.Told.init at a b step 0 0 0 0))
-          pw (/ (+ w (- SONDE 1)) SONDE) ph (/ (+ h (- SONDE 1)) SONDE)]
-      (do ; what is there
-          (over! c "zicht" &told w h)
-          (over! c "hemel" &told SKY SKY)
-          (pass! c "lampen" &told (/ (* CELLS-WIDE (* CELLS-HIGH CELLS-WIDE)) 64) 1 1)
-          (pass! c "ruimen" &told (/ CACHE 64) 1 1)
-          (pass-counted! c "kaats" &told (Lantern.cache l) 0)
-          ; straight light and its shadows
-          (over! c "licht" &told w h)
-          (over! c "tijd" &told w h)
-          (let [a (with (named l shade) (named l shade_a) 1) b (with (named l shade_a) (named l shade_b) 2) d (with (named l shade_b) (named l shade) 4)]
-            (do (over! c "zeef" &a w h) (over! c "zeef" &b w h) (over! c "zeef" &d w h)))
-          ; light that comes round
-          (over! c "sonde_bij" &told pw ph)
-          (pass! c "sonde" &told pw ph 1)
-          (pass-counted! c "sonde" &more (Lantern.cache l) EXTRA)
-          (over! c "sonde_zeef" &told pw ph)
-          (pass-counted! c "sonde_zeef" &more (Lantern.cache l) (+ EXTRA 16))
-          (over! c (if (>= (named l look) EXACT) "ijk" "zacht") &told w h)
-          (over! c "spiegel" &told w h)
-          (over! c "spiegel_tijd" &told w h)
-          ; mist, and all of it together
-          (pass! c "mist_rond" &told (/ MIST-WIDE 8) (/ (+ MIST-HIGH 7) 8) (/ MIST-DEEP 8))
-          (pass! c "mist" &told (/ MIST-WIDE 4) (/ (+ MIST-HIGH 3) 4) (/ MIST-DEEP 4))
-          (over! c "mist_som" &told MIST-WIDE MIST-HIGH)
-          (over! c "samen" &told w h)
-          (over! c "sluier" &told w h)
-          (over! c "rust" &told wide high)
-          (for [i 1 7] (let [t (with i 0 0)] (over! c "gloed" &t (bit-shift-right wide i) (bit-shift-right high i))))
-          (for [k 1 6] (let [i (- 6 k) t (with i 1 0)] (over! c "gloed" &t (bit-shift-right wide i) (bit-shift-right high i))))
-          (over! c "beeld" &told wide high))))
+  ; Records the passes of a frame, in order.
+  (sig record-passes! (Fn [(Ref Lantern) Int Int] Unit))
+  (defn record-passes! [l c at]
+    (let [w @(Lantern.render-width l) h @(Lantern.render-height l) output-width @(Lantern.output-width l) output-height @(Lantern.output-height l)
+          push (Gpu.PushConstants.init at 0 0 0 0 0 0 0) adaptive (Gpu.PushConstants.init at 1 0 0 0 0 0 0) with (fn [a b step] (Gpu.PushConstants.init at a b step 0 0 0 0))
+          pw (/ (+ w (- PROBE-TILE 1)) PROBE-TILE) ph (/ (+ h (- PROBE-TILE 1)) PROBE-TILE)]
+      (do ; primary visibility, the sky, the lights and the irradiance cache
+          (screen-pass! c "gbuffer" &push w h)
+          (screen-pass! c "sky" &push SKY-MAP-SIZE SKY-MAP-SIZE)
+          (pass! c "light_grid" &push (/ (* LIGHT-GRID-WIDTH (* LIGHT-GRID-HEIGHT LIGHT-GRID-WIDTH)) 64) 1 1)
+          (pass! c "cache_evict" &push (/ CACHE-SIZE 64) 1 1)
+          (pass-indirect! c "cache_update" &push (Lantern.irradiance-cache l) 0)
+          ; direct light and shadows
+          (screen-pass! c "direct_light" &push w h)
+          (screen-pass! c "shadow_temporal" &push w h)
+          (let [a (with (frame-field l shadow) (frame-field l shadow_temp_a) 1) b (with (frame-field l shadow_temp_a) (frame-field l shadow_temp_b) 2) d (with (frame-field l shadow_temp_b) (frame-field l shadow) 4)]
+            (do (screen-pass! c "shadow_filter" &a w h) (screen-pass! c "shadow_filter" &b w h) (screen-pass! c "shadow_filter" &d w h)))
+          ; indirect light and reflections
+          (screen-pass! c "probe_place" &push pw ph)
+          (pass! c "probe_trace" &push pw ph 1)
+          (pass-indirect! c "probe_trace" &adaptive (Lantern.irradiance-cache l) ADAPTIVE-ARGS)
+          (screen-pass! c "probe_filter" &push pw ph)
+          (pass-indirect! c "probe_filter" &adaptive (Lantern.irradiance-cache l) (+ ADAPTIVE-ARGS 16))
+          (screen-pass! c (if (>= (frame-field l debug_view) REFERENCE-VIEW) "reference" "final_gather") &push w h)
+          (screen-pass! c "reflection" &push w h)
+          (screen-pass! c "reflection_denoise" &push w h)
+          ; fog, compositing and post-processing
+          (pass! c "fog_indirect" &push (/ FOG-WIDTH 8) (/ (+ FOG-HEIGHT 7) 8) (/ FOG-DEPTH 8))
+          (pass! c "fog_scatter" &push (/ FOG-WIDTH 4) (/ (+ FOG-HEIGHT 3) 4) (/ FOG-DEPTH 4))
+          (screen-pass! c "fog_integrate" &push FOG-WIDTH FOG-HEIGHT)
+          (screen-pass! c "composite" &push w h)
+          (screen-pass! c "transparent" &push w h)
+          (screen-pass! c "taa" &push output-width output-height)
+          (for [i 1 7] (let [t (with i 0 0)] (screen-pass! c "bloom" &t (bit-shift-right output-width i) (bit-shift-right output-height i))))
+          (for [k 1 6] (let [i (- 6 k) t (with i 1 0)] (screen-pass! c "bloom" &t (bit-shift-right output-width i) (bit-shift-right output-height i))))
+          (screen-pass! c "tonemap" &push output-width output-height))))
 
-  ; The picture that comes out, on another device: see `Gpu.lend!`. Ask again after the
-  ; size changed; the one from before is given back then, so nobody may use it any more.
-  (sig lend! (Fn [(Ref Lantern) Int Int] Int))
-  (defn lend! [l device line]
-    (do (Gpu.give-back! @(Lantern.guest l) @(Lantern.guest-device l))
-        (Lantern.set-guest-device! l device)
-        (Lantern.set-guest! l (if (/= Gpu.shares 0) (Gpu.lend! (named l shown) device line) (Gpu.Guest.init 0 0)))
-        @(Gpu.Guest.image (Lantern.guest l))))
-  ; Whether these are the pixels of the picture. Asked with what the other device finds in
-  ; the one it was lent: a driver may take the memory and still show something else.
-  (sig same? (Fn [(Ref Lantern) (Ptr Byte) Int] Bool))
-  (defn same? [l pixels size]
-    (let [own (Bytes.make 0)]
-      (do (Gpu.read-picture (named l shown) own)
-          (let [same (and (= size (Bytes.length own)) (= (Gpu.memcmp (Bytes.data own) pixels size) 0i32))]
-            (do (Bytes.free own) same)))))
+  ; Exports the final image to another device: see `Gpu.export-texture!`. Call it again
+  ; after the output size changed. That releases the previous export, so nobody may use it
+  ; any more.
+  (sig export-texture! (Fn [(Ref Lantern) Int Int] Int))
+  (defn export-texture! [l device external-queue]
+    (do (Gpu.release-export! @(Lantern.exported l) @(Lantern.external-device l))
+        (Lantern.set-external-device! l device)
+        (Lantern.set-exported! l (if (/= Gpu.external-memory-type 0) (Gpu.export-texture! (frame-field l final_image) device external-queue) (Gpu.ExternalImage.init 0 0)))
+        @(Gpu.ExternalImage.image (Lantern.exported l))))
+  ; Whether these are the pixels of the final image. The shell calls it with what the other
+  ; device reads from the exported texture: a driver may import the memory and still show
+  ; something else.
+  (sig texture-matches? (Fn [(Ref Lantern) (Ptr Byte) Int] Bool))
+  (defn texture-matches? [l pixels size]
+    (let [textures (Bytes.make 0)]
+      (do (Gpu.read-texture (frame-field l final_image) textures)
+          (let [same (and (= size (Bytes.length textures)) (= (Gpu.memcmp (Bytes.data textures) pixels size) 0i32))]
+            (do (Bytes.free textures) same)))))
 
-  ; What the shell asks: the lantern does DRAW and the sparks, and the stage the rest.
-  (sig ask! (Fn [(Ref Lantern) Int (Ref (Array Int)) (Ref (Array Int))] Int))
-  (defn ask! [l what ints blobs]
-    (let [s (Lantern.stage l) done (Toneel.ask! s what ints blobs)]
-      (cond (= what Toneel.DRAW) (draw! l ints blobs)
-            (= what Toneel.SPARKS) (Vonken.emitter! s (Lantern.swarm l) ints blobs)
-            (= what Toneel.SPARK) (Vonken.tell! s (Lantern.swarm l) ints blobs)
-            (= what Toneel.WIPE) (do (Lantern.set-since! l 0) (Lantern.set-since-out! l 0) (Vonken.begin! s (Lantern.swarm l)) done)
+  ; Runs a command of the shell: DRAW and the emitters here, the rest in the scene.
+  (sig command! (Fn [(Ref Lantern) Int (Ref (Array Int)) (Ref (Array Int))] Int))
+  (defn command! [l what ints blobs]
+    (let [s (Lantern.scene l) done (Scene.command! s what ints blobs)]
+      (cond (= what Scene.DRAW) (draw! l ints blobs)
+            (= what Scene.EMITTER) (Particles.add-emitter! s (Lantern.particles l) ints blobs)
+            (= what Scene.EMITTER-COMMAND) (Particles.emitter-command! s (Lantern.particles l) ints blobs)
+            (= what Scene.CLEAR) (do (Lantern.set-history-frames! l 0) (Lantern.set-output-history-frames! l 0) (Particles.reset! s (Lantern.particles l)) done)
             done))))

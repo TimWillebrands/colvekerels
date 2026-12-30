@@ -1,0 +1,458 @@
+; The Metal backend of gpu.slarp, which documents each call.
+;
+; A Mac has unified memory. So what Vulkan uploads through a staging buffer is written in
+; place here.
+;
+; Metal tracks hazards only for resources that are bound one by one, and the shaders reach
+; almost everything through an address. So we track them ourselves:
+;   - One residency set holds all allocations, and every command buffer uses it.
+;   - Commands go in encoders of one kind: compute, blit or acceleration structure. Each waits
+;     for the fence that the encoder before it updated.
+;   - Within a compute encoder `barrier!` is a memory barrier.
+; Metal does track the SHARED texture, because Godot copies it on the same queue.
+(include "../basis.slarp")
+(include "objc.slarp")
+(include "vk.slarp")
+(include "gpu.slarp")
+
+(defmodule Metal
+  (use Basis Gpu)
+  (private samplers command-buffers encoders encoder-kinds autorelease-pools submitted frame-times rings-at buffers-at size-args size-args-used
+           mtl-size buffer-containing encoder! end-encoder! timed-encoder begin-commands! submit! wait-commands! fail add-resident! remove-resident! build-sizes blas-descriptor pixel-format)
+
+  (def device 0) (def queue 0) (def fence 0)
+  (def external-queue? false)                 ; whether we submit to the queue of Godot
+  (def residency-set 0) (def residency-dirty? false)  ; the residency set, and whether it has changes to commit
+  (def texture-table 0) (def texture-table-mapped 0)      ; the texture table: a buffer of resource ids that shaders index
+  (def samplers (static Int 4))
+  (def shared-texture 0)                         ; the SHARED texture
+
+  ; --- helpers ---------------------------------------------------------------
+
+  ; Three Ints for one call, as MTLSize and MTLOrigin are laid out.
+  (def size-args (static Int 192)) (def size-args-used 0)
+  (sig mtl-size (Fn [Int Int Int] Int))
+  (defn mtl-size [a b c]
+    (let [at (Pointer.add size-args size-args-used)]
+      (do (set! size-args-used (mod (+ size-args-used 3) 192))
+          (Pointer.set! at 0 a) (Pointer.set! at 1 b) (Pointer.set! at 2 c)
+          (Pointer.address at))))
+  ; Reports a fatal error. There is nothing left to draw with then.
+  (sig fail (Fn [(Ptr Byte) Int] Unit))
+  (defn fail [what error]
+    (do (eprint "toverlantaarn: ") (eprint what) (eprint ": ")
+        (when (/= error 0) (eprint (Pointer.at Byte (Objc.say (Objc.say error "localizedDescription") "UTF8String"))))
+        (eprint "\n") (panic "toverlantaarn: a Metal call failed")))
+
+  ; --- memory ----------------------------------------------------------------
+
+  (sig add-resident! (Fn [Int] Unit))
+  (defn add-resident! [memory] (do (Objc.say residency-set "addAllocation:" memory) (set! residency-dirty? true)))
+  (sig remove-resident! (Fn [Int] Unit))
+  (defn remove-resident! [memory] (do (Objc.say residency-set "removeAllocation:" memory) (set! residency-dirty? true) (Objc.let-go! memory)))
+
+  (list-of Buffers Buffer)
+  (def buffers-at 0)
+  (sig create-buffer! (Fn [Int Int] Buffer))
+  (defn create-buffer! [size location]
+    ; 256: MTLResourceHazardTrackingModeUntracked
+    (let [capacity (Int.max size 16) handle (Objc.say device "newBufferWithLength:options:" capacity 256)]
+      (do (when (= handle 0) (fail "out of memory for a buffer" 0))
+          (add-resident! handle)
+          (let [b (Buffer.init handle 0 (Objc.say handle "gpuAddress") (Objc.say handle "contents") capacity)]
+            (do (Buffers.push! (Pointer.at Buffers.List buffers-at) b) b)))))
+  (sig destroy-buffer! (Fn [Buffer] Unit))
+  (defn destroy-buffer! [b]
+    (when (/= @(Buffer.handle &b) 0)
+      (let [all (Pointer.at Buffers.List buffers-at) i (Buffers.find all @(Buffer.handle &b))]
+        (do (Buffers.cut! all i) (remove-resident! @(Buffer.handle &b))))))
+  ; The buffer that contains an address.
+  (sig buffer-containing (Fn [Int] Buffer))
+  (defn buffer-containing [address]
+    (let [all (Pointer.at Buffers.List buffers-at) found (nothing)]
+      (do (for [i 0 (Buffers.length all)]
+            (let [b (Buffers.at all i) from @(Buffer.address &b)]
+              (when (and (>= address from) (< address (+ from @(Buffer.size &b)))) (set! found b))))
+          (assert (/= @(Buffer.handle &found) 0) "toverlantaarn: an address in no buffer")
+          found)))
+  (sig upload-buffer! (Fn [(Ref Buffer) Int (Ptr Byte) Int] Unit))
+  (defn upload-buffer! [to offset bytes size] (when (> size 0) (do (Gpu.memcpy (Pointer.at Byte (+ @(Buffer.mapped to) offset)) bytes size) ())))
+  (sig clear-buffer! (Fn [(Ref Buffer)] Unit))
+  (defn clear-buffer! [b] (do (Vk.memset (Pointer.at Byte @(Buffer.mapped b)) 0i32 @(Buffer.size b)) ()))
+
+  ; --- textures --------------------------------------------------------------
+
+  (sig pixel-format (Fn [Int] Int))
+  (defn pixel-format [format]
+    (cond (= format Vk.FORMAT_R8G8B8A8_UNORM) 70 (= format Vk.FORMAT_R8G8B8A8_SRGB) 71
+          (= format Vk.FORMAT_R16G16_SFLOAT) 65 (= format Vk.FORMAT_R32_SFLOAT) 55
+          (= format Vk.FORMAT_R16G16B16A16_SNORM) 112 (= format Vk.FORMAT_R16G16B16A16_SFLOAT) 115
+          (= format Vk.FORMAT_R32G32B32A32_SFLOAT) 125
+          (do (fail "a texture format that metal.slarp does not know" 0) 0)))
+  ; It is not cleared: a pass that reads a history texture checks `reset_history` or
+  ; `reset_output_history` first.
+  (sig create-texture! (Fn [Int Int Int Int Int Int] Int))
+  (defn create-texture! [width height depth mips format use]
+    (let [descriptor (Objc.new "MTLTextureDescriptor")]
+      (do (Objc.say descriptor "setTextureType:" (if (> depth 1) 7 2))
+          (Objc.say descriptor "setPixelFormat:" (pixel-format format))
+          (Objc.say descriptor "setWidth:" width) (Objc.say descriptor "setHeight:" height) (Objc.say descriptor "setDepth:" depth)
+          (Objc.say descriptor "setMipmapLevelCount:" mips)
+          (Objc.say descriptor "setStorageMode:" 2)                    ; private: GPU-only
+          (Objc.say descriptor "setHazardTrackingMode:" (if (= use SHARED) 2 1))
+          (Objc.say descriptor "setUsage:" (if (= use SAMPLED) 1 3))     ; shader read, and shader write
+          (let [handle (Objc.say device "newTextureWithDescriptor:" descriptor)
+                n (register-texture! (Texture.init handle 0 0 width height depth mips format 0))]
+            (do (Objc.let-go! descriptor)
+                (when (= handle 0) (fail "out of memory for a texture" 0))
+                (add-resident! handle)
+                (when (= use SHARED) (set! shared-texture handle))
+                (Pointer.set! (Pointer.at Int texture-table-mapped) n (Objc.say handle "gpuResourceID"))
+                n)))))
+  (sig destroy-texture! (Fn [Int] Unit))
+  (defn destroy-texture! [n]
+    (let [handle @(Texture.handle &(Textures.at (textures) n))]
+      (when (/= handle 0)
+        (do (when (= handle shared-texture) (set! shared-texture 0)) (remove-resident! handle) (unregister-texture! n)))))
+  (sig upload-texture! (Fn [Int (Ptr Byte) Int] Unit))
+  (defn upload-texture! [n bytes size]
+    (let [p (Textures.at (textures) n) w @(Texture.width &p) h @(Texture.height &p) d @(Texture.depth &p) handle @(Texture.handle &p)
+          staging (create-buffer! size UPLOAD) row (/ size (* h d))]
+      (do (upload-buffer! &staging 0 bytes size)
+          (let [e (encoder! (immediate-commands!) BLIT)]
+            (do (Objc.say e "copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:"
+                  @(Buffer.handle &staging) 0 row (* row h) (mtl-size w h d) handle 0 0 (mtl-size 0 0 0))
+                (when (> @(Texture.mips &p) 1) (do (Objc.say e "generateMipmapsForTexture:" handle) ()))))
+          (flush-immediate!)
+          (destroy-buffer! staging))))
+  (sig read-texture (Fn [Int (Ptr Bytes.List)] Unit))
+  (defn read-texture [n out]
+    (let [p (Textures.at (textures) n) w @(Texture.width &p) h @(Texture.height &p) size (* 4 (* w h)) readback (create-buffer! size READBACK)]
+      (do (wait-idle!)
+          (Objc.say (encoder! (immediate-commands!) BLIT) "copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:"
+            @(Texture.handle &p) 0 0 (mtl-size 0 0 0) (mtl-size w h 1) @(Buffer.handle &readback) 0 (* 4 w) size)
+          (flush-immediate!)
+          (Bytes.resize! out size)
+          (Gpu.memcpy (Bytes.data out) (Pointer.at Byte @(Buffer.mapped &readback)) size)
+          (destroy-buffer! readback))))
+
+  ; Godot renders with the same device, so it can use the texture itself. From then on we
+  ; submit to its queue, before its own commands. So the GPU keeps them in order, and the
+  ; CPU never waits for a frame.
+  (sig export-texture! (Fn [Int Int Int] ExternalImage))
+  (defn export-texture! [n external-device external-queue]
+    (if (or (/= external-device device) (= external-queue 0))
+      (ExternalImage.init 0 0)
+      (do (when (/= external-queue queue)
+            (do (wait-idle!) (Objc.let-go! queue) (set! queue (Objc.keep! external-queue)) (set! external-queue? true)))
+          (ExternalImage.init @(Texture.handle &(Textures.at (textures) n)) 0))))
+  (sig release-export! (Fn [ExternalImage Int] Unit))
+  (defn release-export! [g external-device] ())
+  (sig wait-export! (Fn [] Unit))
+  (defn wait-export! [] (unless external-queue? (wait-frame!)))
+
+  ; --- pipelines -------------------------------------------------------------
+
+  ; An entry in the pack is the workgroup size, three Ints and one of padding, and then
+  ; Metal source. macOS compiles that, and caches the result for the next time. A pipeline
+  ; here is the address of four Ints: the pipeline state and the workgroup size.
+  (sig create-pipeline! (Fn [(Ptr Byte)] Int))
+  (defn create-pipeline! [name]
+    (let [pool (Objc.pool!) source (shader-data name) size (shader-size name) error [0] out (buffer Int 4)
+          text (Objc.say (Objc.say (Objc.class "NSString") "alloc") "initWithBytes:length:encoding:" (+ source 32) (- size 32) 4)
+          options (Objc.new "MTLCompileOptions")]
+      (do (Objc.say options "setLanguageVersion:" 196609)             ; 3.1, of macOS 14
+          (let [library (Objc.say device "newLibraryWithSource:options:error:" text options (raw error))]
+            (do (when (= library 0) (fail name @(Array.nth &error 0)))
+                (let [function (Objc.say library "newFunctionWithName:" (Objc.text "main0"))
+                      pipeline (Objc.say device "newComputePipelineStateWithFunction:error:" function (raw error))]
+                  (do (when (= pipeline 0) (fail name @(Array.nth &error 0)))
+                      (Pointer.set! out 0 pipeline)
+                      (for [i 0 3] (Pointer.set! out (+ i 1) (Pointer.get (Pointer.at Int source) i)))
+                      (Objc.let-go! function) (Objc.let-go! library)))))
+          (Objc.let-go! text) (Objc.let-go! options) (Objc.drain! pool)
+          (Pointer.address out))))
+
+  ; --- commands --------------------------------------------------------------
+
+  ; A command buffer is a number from 1: the frame slots, and then the immediate one.
+  (def command-buffers (static Int 3)) (def submitted (static Int 3)) (def autorelease-pools (static Int 3)) (def frame-times (static Float64 3))
+  (def encoders (static Int 3)) (def encoder-kinds (static Int 3))     ; the open encoder, and its kind:
+  (def COMPUTE 1) (def BLIT 2) (def ACCELERATION 3)
+
+  (sig begin-commands! (Fn [Int] Unit))
+  (defn begin-commands! [c]
+    (let [i (- c 1)]
+      (do (Pointer.set! autorelease-pools i (Objc.pool!))
+          (Pointer.set! command-buffers i (Objc.keep! (Objc.say queue "commandBuffer")))
+          (Pointer.set! submitted i 0)
+          (Objc.say (Pointer.get command-buffers i) "useResidencySet:" residency-set)
+          ())))
+  (sig submit! (Fn [Int] Unit))
+  (defn submit! [c]
+    (let [i (- c 1)]
+      (do (end-encoder! c)
+          (when residency-dirty? (do (Objc.say residency-set "commit") (set! residency-dirty? false)))
+          (Objc.say (Pointer.get command-buffers i) "commit")
+          (Pointer.set! submitted i 1)
+          (Objc.drain! (Pointer.get autorelease-pools i)))))
+  ; Waits for the command buffer, if it was submitted.
+  (sig wait-commands! (Fn [Int] Unit))
+  (defn wait-commands! [c]
+    (let [i (- c 1) command-buffer (Pointer.get command-buffers i)]
+      (when (= (Pointer.get submitted i) 1)
+        (do (Objc.say command-buffer "waitUntilCompleted")
+            (let [error (Objc.say command-buffer "error")] (when (/= error 0) (fail "a frame" error)))
+            (Pointer.set! frame-times i (* 1000.0 (- (Objc.say-real command-buffer "GPUEndTime") (Objc.say-real command-buffer "GPUStartTime"))))
+            (Objc.let-go! command-buffer) (Pointer.set! command-buffers i 0) (Pointer.set! submitted i 0)))))
+
+  ; The encoder of this kind to record a command in: the open one, or else a new one.
+  (sig encoder! (Fn [Int Int] Int))
+  (defn encoder! [c kind]
+    (let [i (- c 1)]
+      (do (when (/= (Pointer.get encoder-kinds i) kind)
+            (do (end-encoder! c)
+                (let [to (Pointer.get command-buffers i)
+                      e (cond (and time-passes (< i FRAMES-IN-FLIGHT)) (timed-encoder to kind)
+                              (= kind COMPUTE) (Objc.say to "computeCommandEncoderWithDispatchType:" 1)
+                              (= kind BLIT) (Objc.say to "blitCommandEncoder")
+                              (Objc.say to "accelerationStructureCommandEncoder"))]
+                  (do (Objc.say e "waitForFence:" fence)
+                      (when (= kind COMPUTE)
+                        (do (for [k 0 2] (do (Objc.say e "setBuffer:offset:atIndex:" texture-table 0 k) ()))
+                            (for [k 0 4] (do (Objc.say e "setSamplerState:atIndex:" (Pointer.get samplers k) (+ 2 k)) ()))
+                            (when (/= tlas 0) (do (Objc.say e "setAccelerationStructure:atBufferIndex:" tlas 3) ()))
+                            (when (/= shared-texture 0) (do (Objc.say e "useResource:usage:" shared-texture 2) ()))))
+                      (Pointer.set! encoders i e) (Pointer.set! encoder-kinds i kind)))))
+          (Pointer.get encoders i))))
+  (sig end-encoder! (Fn [Int] Unit))
+  (defn end-encoder! [c]
+    (let [i (- c 1) e (Pointer.get encoders i)]
+      (when (/= (Pointer.get encoder-kinds i) 0)
+        (do (Objc.say e "updateFence:" fence) (Objc.say e "endEncoding") (Pointer.set! encoder-kinds i 0)))))
+
+  (def IMMEDIATE 3) (def immediate-open? false)
+  (sig immediate-commands! (Fn [] Int))
+  (defn immediate-commands! [] (do (unless immediate-open? (do (begin-commands! IMMEDIATE) (set! immediate-open? true))) IMMEDIATE))
+  (sig flush-immediate! (Fn [] Unit))
+  (defn flush-immediate! [] (when immediate-open? (do (set! immediate-open? false) (submit! IMMEDIATE) (wait-commands! IMMEDIATE))))
+  (sig wait-idle! (Fn [] Unit))
+  (defn wait-idle! [] (do (flush-immediate!) (for [i 0 FRAMES-IN-FLIGHT] (wait-commands! (+ i 1)))))
+
+  (sig barrier! (Fn [Int] Unit))
+  (defn barrier! [c]
+    (if (= (Pointer.get encoder-kinds (- c 1)) COMPUTE)
+      (do (Objc.say (Pointer.get encoders (- c 1)) "memoryBarrierWithScope:" 3) ())     ; buffers and textures
+      (end-encoder! c)))
+
+  ; --- a frame ---------------------------------------------------------------
+
+  (def rings-at 0)
+  (sig begin-frame! (Fn [] Int))
+  (defn begin-frame! []
+    (do (flush-immediate!)
+        (set! frame-slot (mod frame-count FRAMES-IN-FLIGHT))
+        (let [c (+ frame-slot 1) ring-buffer (Pointer.get (Pointer.at Buffer rings-at) frame-slot)]
+          (do (wait-commands! c)
+              (resolve-timestamps!)
+              (set! ring @(Buffer.mapped &ring-buffer)) (set! ring-address @(Buffer.address &ring-buffer)) (set! ring-used 0)
+              (begin-commands! c)
+              (write-timestamp! c "begin")
+              c))))
+  (sig end-frame! (Fn [] Unit))
+  (defn end-frame! [] (do (flush-immediate!) (submit! (+ frame-slot 1)) (set! frame-count (+ frame-count 1))))
+  (sig wait-frame! (Fn [] Unit))
+  (defn wait-frame! [] (wait-commands! (+ frame-slot 1)))
+
+  (sig copy-from-ring! (Fn [Int Int (Ref Buffer) Int Int] Unit))
+  (defn copy-from-ring! [c offset to dst-offset size]
+    (when (> size 0)
+      (do (Objc.say (encoder! c BLIT) "copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:"
+            @(Buffer.handle &(Pointer.get (Pointer.at Buffer rings-at) frame-slot)) offset @(Buffer.handle to) dst-offset size)
+          ())))
+  (def push-data (static Int 8))
+  (sig bind-pipeline! (Fn [Int Int (Ref PushConstants)] Unit))
+  (defn bind-pipeline! [e pipeline push]
+    (let [data (Pointer.address push-data)]
+      (do (write-push-constants! data push)
+          (Objc.say e "setComputePipelineState:" (Pointer.get (Pointer.at Int pipeline) 0))
+          (Objc.say e "setBytes:length:atIndex:" data PUSH-SIZE 4)
+          ())))
+  (sig dispatch! (Fn [Int Int (Ref PushConstants) Int Int Int] Unit))
+  (defn dispatch! [c pipeline push x y z]
+    (let [e (encoder! c COMPUTE)]
+      (do (bind-pipeline! e pipeline push) (Objc.say e "dispatchThreadgroups:threadsPerThreadgroup:" (mtl-size x y z) (+ pipeline 8)) ())))
+  (sig dispatch-indirect! (Fn [Int Int (Ref PushConstants) (Ref Buffer) Int] Unit))
+  (defn dispatch-indirect! [c pipeline push args at]
+    (let [e (encoder! c COMPUTE)]
+      (do (bind-pipeline! e pipeline push)
+          (Objc.say e "dispatchThreadgroupsWithIndirectBuffer:indirectBufferOffset:threadsPerThreadgroup:" @(Buffer.handle args) at (+ pipeline 8))
+          ())))
+
+  ; --- timestamps ------------------------------------------------------------
+
+  ; The GPU can only sample its counters where an encoder begins and ends. So while
+  ; `time-passes` is on, every timestamp ends the encoder.
+  (def sample-buffers (static Int 2))           ; the MTLCounterSampleBuffer of each frame slot
+  (def encoder-counts (static Int 2))        ; how many encoders the frame has had
+  (def timestamp-samples (static Int 128))           ; the sample that belongs to a timestamp
+  (def MAX-SAMPLES 512)
+  (sig timed-encoder (Fn [Int Int] Int))
+  (defn timed-encoder [to kind]
+    (let [k (* 2 (Pointer.get encoder-counts frame-slot))
+          descriptor (Objc.say (cond (= kind COMPUTE) (Objc.class "MTLComputePassDescriptor") (= kind BLIT) (Objc.class "MTLBlitPassDescriptor")
+                                (Objc.class "MTLAccelerationStructurePassDescriptor"))
+                          (cond (= kind COMPUTE) "computePassDescriptor" (= kind BLIT) "blitPassDescriptor" "accelerationStructurePassDescriptor"))
+          attachment (Objc.say (Objc.say descriptor "sampleBufferAttachments") "objectAtIndexedSubscript:" 0)]
+      (do (assert (< k MAX-SAMPLES) "toverlantaarn: too many encoders to time")
+          (when (= kind COMPUTE) (do (Objc.say descriptor "setDispatchType:" 1) ()))
+          (Objc.say attachment "setSampleBuffer:" (Pointer.get sample-buffers frame-slot))
+          (Objc.say attachment "setStartOfEncoderSampleIndex:" k) (Objc.say attachment "setEndOfEncoderSampleIndex:" (+ k 1))
+          (Pointer.set! encoder-counts frame-slot (+ 1 (Pointer.get encoder-counts frame-slot)))
+          (Objc.say to (cond (= kind COMPUTE) "computeCommandEncoderWithDescriptor:" (= kind BLIT) "blitCommandEncoderWithDescriptor:"
+                             "accelerationStructureCommandEncoderWithDescriptor:") descriptor))))
+  (sig write-timestamp! (Fn [Int (Ptr Byte)] Unit))
+  (defn write-timestamp! [c name]
+    (when (and time-passes (< written-timestamps MAX-TIMESTAMPS))
+      (let [i (+ (* frame-slot MAX-TIMESTAMPS) written-timestamps)]
+        (do (end-encoder! c)
+            (Pointer.set! timestamp-samples i (Int.max 0 (- (* 2 (Pointer.get encoder-counts frame-slot)) 1)))
+            (Pointer.set! pending-labels i (Pointer.address name))
+            (set! written-timestamps (+ written-timestamps 1))))))
+  ; Reads back the timestamps of the frame in this slot, and resets it for the next.
+  (sig resolve-timestamps! (Fn [] Unit))
+  (defn resolve-timestamps! []
+    (let [base (* frame-slot MAX-TIMESTAMPS) encoder-count (Pointer.get encoder-counts frame-slot)]
+      (do (if (and time-passes (> encoder-count 0))
+            (let [pool (Objc.pool!) data (Objc.say (Pointer.get sample-buffers frame-slot) "resolveCounterRange:" 0 (* 2 encoder-count)) n 0]
+              (do (when (/= data 0)
+                    (let [ticks (Pointer.at Int (Objc.say data "bytes"))]
+                      (do (while (and (< n MAX-TIMESTAMPS) (/= (Pointer.get pending-labels (+ base n)) 0))
+                            (do (Pointer.set! timestamps n (/ (cast Float64 (- (Pointer.get ticks (Pointer.get timestamp-samples (+ base n))) (Pointer.get ticks 0))) 1000000.0))
+                                (Pointer.set! timestamp-labels n (Pointer.get pending-labels (+ base n)))
+                                (set! n (+ n 1))))
+                          (set! timestamp-count n))))
+                  (Objc.drain! pool)))
+            (do (Pointer.set! timestamps 0 0.0) (Pointer.set! timestamps 1 (Pointer.get frame-times frame-slot))
+                (Pointer.set! timestamp-labels 0 (Pointer.address "begin")) (Pointer.set! timestamp-labels 1 (Pointer.address "frame"))
+                (set! timestamp-count (if (< frame-count FRAMES-IN-FLIGHT) 0 2))))
+          (Pointer.set! encoder-counts frame-slot 0) (set! written-timestamps 0)
+          (for [i 0 MAX-TIMESTAMPS] (Pointer.set! pending-labels (+ base i) 0)))))
+
+  ; --- acceleration structures -----------------------------------------------
+
+  (def scratch-at 0)
+  (def tlas 0) (def tlas-capacity 0) (def tlas-descriptor 0)
+  ; The sizes from MTLAccelerationStructureSizes: the structure, the scratch buffer for a
+  ; build, and the one for a refit.
+  (def build-sizes (static Int 3))
+  (sig blas-descriptor (Fn [(Ptr Geometries.List)] Int))
+  (defn blas-descriptor [geometries]
+    (let [all (Objc.say (Objc.class "NSMutableArray") "array") descriptor (Objc.say (Objc.class "MTLPrimitiveAccelerationStructureDescriptor") "descriptor")]
+      (do (for [i 0 (Geometries.length geometries)]
+            (let [s (Geometries.at geometries i) g (Objc.say (Objc.class "MTLAccelerationStructureTriangleGeometryDescriptor") "descriptor")
+                  positions @(Geometry.positions &s) indices @(Geometry.indices &s) a (buffer-containing positions) b (buffer-containing indices)]
+              (do (Objc.say g "setVertexBuffer:" @(Buffer.handle &a)) (Objc.say g "setVertexBufferOffset:" (- positions @(Buffer.address &a)))
+                  (Objc.say g "setVertexFormat:" 30) (Objc.say g "setVertexStride:" 12)              ; MTLAttributeFormatFloat3
+                  (Objc.say g "setIndexBuffer:" @(Buffer.handle &b)) (Objc.say g "setIndexBufferOffset:" (- indices @(Buffer.address &b)))
+                  (Objc.say g "setIndexType:" 1) (Objc.say g "setTriangleCount:" @(Geometry.triangle-count &s))
+                  (Objc.say g "setOpaque:" (if @(Geometry.alpha-tested &s) 0 1)) (Objc.say g "setAllowDuplicateIntersectionFunctionInvocation:" 0)
+                  (Objc.say all "addObject:" g)
+                  ())))
+          (Objc.say descriptor "setGeometryDescriptors:" all)
+          descriptor)))
+  ; The scratch buffer, grown to the size in `build-sizes`.
+  (sig scratch-buffer! (Fn [] Int))
+  (defn scratch-buffer! []
+    (let [now (Pointer.get (Pointer.at Buffer scratch-at) 0) size (Pointer.get build-sizes 1)]
+      (do (when (< @(Buffer.size &now) size)
+            (do (wait-idle!) (destroy-buffer! now) (Pointer.set! (Pointer.at Buffer scratch-at) 0 (create-buffer! (Int.max 16777216 (* 2 size)) GPU-ONLY))))
+          @(Buffer.handle &(Pointer.get (Pointer.at Buffer scratch-at) 0)))))
+  (sig new-structure! (Fn [Int] Int))
+  (defn new-structure! [size]
+    (let [structure (Objc.say device "newAccelerationStructureWithSize:" size)]
+      (do (when (= structure 0) (fail "out of memory for an acceleration structure" 0)) (add-resident! structure) structure)))
+
+  ; Metal allocates the memory of a BLAS itself, so it takes none of the caller's buffer.
+  (sig blas-size (Fn [(Ptr Geometries.List)] Int))
+  (defn blas-size [geometries] 0)
+  (sig build-blas! (Fn [(Ptr Geometries.List) (Ref Buffer) Int] Blas))
+  (defn build-blas! [geometries buffer offset]
+    (let [pool (do (flush-immediate!) (Objc.pool!)) descriptor (blas-descriptor geometries)]
+      (do (Objc.ask-struct! device "accelerationStructureSizesWithDescriptor:" descriptor (Pointer.address build-sizes))
+          (let [scratch (scratch-buffer!) structure (new-structure! (Pointer.get build-sizes 0))]
+            (do (Objc.say (encoder! (immediate-commands!) ACCELERATION) "buildAccelerationStructure:descriptor:scratchBuffer:scratchBufferOffset:" structure descriptor scratch 0)
+                (flush-immediate!)
+                (Objc.drain! pool)
+                (Blas.init structure (Objc.say structure "gpuResourceID")))))))
+  (sig destroy-blas! (Fn [Int] Unit))
+  (defn destroy-blas! [structure] (remove-resident! structure))
+
+  ; The instance count in 16 bytes, and then a MetalInstance for each: see wind.comp.
+  (sig tlas-instances-size (Fn [Int] Int))
+  (defn tlas-instances-size [count] (* 16 (/ (+ 31 (* count Blocks.MetalInstance.size)) 16)))
+  (sig reset-tlas-instances! (Fn [Int (Ref Buffer)] Unit))
+  (defn reset-tlas-instances! [c instances]
+    (let [at (ring-allocate! 16)] (do (Vk.memset (Pointer.at Byte (+ ring at)) 0i32 16) (copy-from-ring! c at instances 0 16))))
+  (sig build-tlas! (Fn [Int (Ref Buffer) Int] Unit))
+  (defn build-tlas! [c instances count]
+    (do (when (or (= tlas 0) (> count tlas-capacity))
+          (do (wait-idle!)
+              (when (/= tlas 0) (remove-resident! tlas))
+              (when (= tlas-descriptor 0) (set! tlas-descriptor (Objc.new "MTLIndirectInstanceAccelerationStructureDescriptor")))
+              (set! tlas-capacity (Int.max 4096 (* 2 count)))
+              (Objc.say tlas-descriptor "setMaxInstanceCount:" tlas-capacity)
+              (Objc.say tlas-descriptor "setInstanceDescriptorType:" 3)         ; MTLAccelerationStructureInstanceDescriptorTypeIndirect
+              (Objc.say tlas-descriptor "setInstanceDescriptorStride:" Blocks.MetalInstance.size)
+              (Objc.say tlas-descriptor "setInstanceDescriptorBufferOffset:" 16)
+              (Objc.say tlas-descriptor "setInstanceDescriptorBuffer:" @(Buffer.handle instances))
+              (Objc.say tlas-descriptor "setInstanceCountBuffer:" @(Buffer.handle instances))
+              (Objc.ask-struct! device "accelerationStructureSizesWithDescriptor:" tlas-descriptor (Pointer.address build-sizes))
+              (scratch-buffer!)
+              (set! tlas (new-structure! (Pointer.get build-sizes 0)))))
+        (Objc.say tlas-descriptor "setInstanceDescriptorBuffer:" @(Buffer.handle instances))
+        (Objc.say tlas-descriptor "setInstanceCountBuffer:" @(Buffer.handle instances))
+        (Objc.say (encoder! c ACCELERATION) "buildAccelerationStructure:descriptor:scratchBuffer:scratchBufferOffset:"
+          tlas tlas-descriptor @(Buffer.handle &(Pointer.get (Pointer.at Buffer scratch-at) 0)) 0)
+        ()))
+
+  ; --- opening ---------------------------------------------------------------
+
+  (sig here? (Fn [] Bool))
+  (defn here? [] (Objc.here?))
+  (sig open! (Fn [] Bool))
+  (defn open! []
+    (let [pool (Objc.pool!) create-device (Objc.function "/System/Library/Frameworks/Metal.framework/Metal" "MTLCreateSystemDefaultDevice")
+          gpu (if (= create-device 0) 0 (Pointer.call (Fn [] Int) (Pointer.at Byte create-device)))
+          supported (cond (= gpu 0) (say! "this Mac has no Metal")
+                     (not (Objc.says? gpu "supportsFamily:" 1009)) (say! "this Mac does not trace rays in hardware; that takes an M3 or newer")
+                     (not (Objc.knows? gpu "newResidencySetWithDescriptor:error:")) (say! "it takes macOS 15 or newer")
+                     true)]
+      (do (when supported
+            (let [error [0] descriptor (Objc.new "MTLResidencySetDescriptor") options (Objc.new "MTLCounterSampleBufferDescriptor") sets (Objc.say gpu "counterSets")
+                  rings (buffer Buffer FRAMES-IN-FLIGHT)]
+              (do (set! device gpu)
+                  (set! queue (Objc.say device "newCommandQueue")) (set! fence (Objc.say device "newFence"))
+                  (set! residency-set (Objc.say device "newResidencySetWithDescriptor:error:" descriptor (raw error)))
+                  (set! buffers-at (Pointer.address (Buffers.make 64)))
+                  (for [i 0 FRAMES-IN-FLIGHT] (Pointer.set! rings i (create-buffer! RING-SIZE UPLOAD)))
+                  (set! rings-at (Pointer.address rings))
+                  (set! scratch-at (Pointer.address (buffer Buffer 1))) (Pointer.set! (Pointer.at Buffer scratch-at) 0 (nothing))
+                  (let [t (create-buffer! (* 8 MAX-TEXTURES) UPLOAD)] (do (set! texture-table @(Buffer.handle &t)) (set! texture-table-mapped @(Buffer.mapped &t))))
+                  ; 0 nearest, 1 linear, 2 linear and repeating, 3 nearest and repeating
+                  (for [i 0 4]
+                    (let [s (Objc.new "MTLSamplerDescriptor") smooth (if (or (= i 0) (= i 3)) 0 1) wrap (if (< i 2) 0 2)]
+                      (do (Objc.say s "setMinFilter:" smooth) (Objc.say s "setMagFilter:" smooth) (Objc.say s "setMipFilter:" (+ smooth 1))
+                          (Objc.say s "setSAddressMode:" wrap) (Objc.say s "setTAddressMode:" wrap) (Objc.say s "setRAddressMode:" wrap)
+                          (Pointer.set! samplers i (Objc.say device "newSamplerStateWithDescriptor:" s))
+                          (Objc.let-go! s))))
+                  ; the timestamp counters, out of all counter sets of the GPU
+                  (for [i 0 (Objc.say sets "count")]
+                    (let [set (Objc.say sets "objectAtIndex:" i)]
+                      (when (Objc.says? (Objc.say set "name") "isEqualToString:" (Objc.text "timestamp")) (do (Objc.say options "setCounterSet:" set) ()))))
+                  (Objc.say options "setStorageMode:" 0) (Objc.say options "setSampleCount:" MAX-SAMPLES)
+                  (for [i 0 FRAMES-IN-FLIGHT] (Pointer.set! sample-buffers i (Objc.say device "newCounterSampleBufferWithDescriptor:error:" options (raw error))))
+                  (set! external-memory-type 1)
+                  (Objc.let-go! descriptor) (Objc.let-go! options))))
+          (Objc.drain! pool)
+          supported))))

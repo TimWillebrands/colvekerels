@@ -1,0 +1,74 @@
+#version 460
+// A path tracer for the indirect light, as a reference: every pixel traces its own paths,
+// without probes, cache or neighbours, and accumulates for as long as the picture stands
+// still. Far too slow for the game. It takes the place of final_gather.comp, so that
+// replay.slarp can measure the error of that pass.
+#include "lighting.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+const int PATHS = 16;
+const int BOUNCES = 12;
+
+// Direct light on a diffuse surface: the sun, and one light by importance sampling.
+vec3 direct_light(vec3 position, vec3 from, vec3 normal) {
+	vec3 light = vec3(0.0);
+	float n_dot_l = dot(normal, F.sun_dir);
+	if (n_dot_l > 0.0 && HOUR.sun_energy > 0.0 && sun_visible(from, rand2())) {
+		light += sun_light(position) * n_dot_l;
+	}
+	PointLight l;
+	float weight;
+	if (sample_light(from, normal, false, rand(), l, weight) && light_visible(from, l, rand2())) {
+		vec3 to = l.position - from;
+		float dist = length(to);
+		light += l.colour * attenuation(dist, l) * max(dot(normal, to / dist), 0.0) * weight;
+	}
+	return light;
+}
+
+vec3 trace_path(vec3 from, vec3 dir) {
+	vec3 light = vec3(0.0), throughput = vec3(1.0);
+	for (int i = 0; i < BOUNCES; i++) {
+		Hit h;
+		if (!trace_closest(from, dir, 0.0, RAY_MAX, MASK_SOLID | MASK_HOUSING, h)) {
+			return light + throughput * sky_ambient(dir);
+		}
+		HitSurface s = load_hit(h, dir, h.t * 0.02 + 0.01);
+		MaterialSample o = evaluate_material(s);
+		light += throughput * min(o.emission * EMISSION_SCALE, vec3(4.0));
+		throughput *= o.albedo;
+		from = offset_origin(s.position, s.geometric_normal);
+		light += throughput * direct_light(s.position, from, s.geometric_normal);
+		// Russian roulette: a path with little throughput may end here, and the ones that go on
+		// are weighted up for it.
+		float survival = min(max_component(throughput) * 2.0, 1.0);
+		if (rand() >= survival) {
+			return light;
+		}
+		throughput /= survival;
+		dir = sample_cosine_hemisphere(s.geometric_normal, rand2());
+	}
+	return light;
+}
+
+void main() {
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	if (!in_bounds(pixel)) {
+		return;
+	}
+	Surface s = load_surface(pixel);
+	if (s.kind == SURFACE_SKY) {
+		STORE(indirect, pixel, vec4(0.0));
+		return;
+	}
+	seed_rng(uvec2(pixel), 9u);
+	vec3 from = offset_origin(s.position, s.geometric_normal), light = vec3(0.0);
+	for (int i = 0; i < PATHS; i++) {
+		vec3 dir = sample_cosine_hemisphere(s.normal, rand2());
+		if (dot(dir, s.geometric_normal) > 0.0) {
+			light += trace_path(from, dir) / float(PATHS);
+		}
+	}
+	vec4 history = F.reset_history == 0u ? FETCH(prev_indirect, pixel) : vec4(0.0);
+	STORE(indirect, pixel, vec4(mix(history.rgb, light, 1.0 / (history.a + 1.0)), history.a + 1.0));
+}
