@@ -1,0 +1,81 @@
+; Tests of the throat: lines of one or two syllables, and what comes out.
+(include "../basis.slarp")
+(include "keel.slarp")
+
+(use Basis)
+
+(def RATE 24000)
+; pitch hollow ring mouth reed air push vibrato consonants crowd spread inhale
+(defn plain [] [48.0 1.0 0.76 0.8 0.7 0.3 0.2 0.0 0.7 1.0 0.5 0.0])
+(sig dressed (Fn [Float64] (Ptr Keel.Throat)))
+(defn dressed [crowd]
+  (let [p (Keel.create) t (Pointer.get p 0) v (plain)]
+    (do (Array.aset! &v 9 crowd) (let [ok (Keel.dress! &t (Array.unsafe-raw &v) 12)] ()) (Pointer.set! p 0 t) p)))
+; at seconds from middle to loud vowel lead tail stress shake bright rough legato breath scream
+(sig note (Fn [Float64 Float64 Float64 Float64 Int Float64 Float64 Float64] (Array Float64)))
+(defn note [at pitch loud vowel lead rough breath scream]
+  [at 0.4 pitch pitch pitch loud vowel (cast Float64 lead) 0.0 1.0 0.0 0.0 rough 0.4 breath scream])
+; How loud the line is on average between two seconds after its first vowel, which
+; stands at 0; its sound begins 0.3 before that.
+(sig level (Fn [(Ptr Keel.Throat) Float64 Float64] Float64))
+(defn level [p from to]
+  (let [t (Pointer.get p 0) a (rounded (* (+ from 0.3) (cast Float64 RATE))) b (rounded (* (+ to 0.3) (cast Float64 RATE)))
+        l (Keel.cut! &t false a b 0 0) raw (Pointer.at Int16 (Pointer.address (Bytes.data l))) n (- b a) total 0.0]
+    (do (for [i 0 n] (let [x (/ (cast Float64 (Pointer.get raw i)) 32768.0)] (set! total (+ total (* x x)))))
+        (Pointer.set! p 0 t)
+        (sqrt (/ total (cast Float64 n))))))
+(sig sung (Fn [(Ptr Keel.Throat) (Ref (Array Float64)) Int] Int))
+(defn sung [p rows seed]
+  (let [t (Pointer.get p 0) n (Keel.begin! &t (Array.unsafe-raw rows) (Array.length rows) RATE -0.3 seed)]
+    (do (let [done (Keel.sing! &t n)] ()) (Pointer.set! p 0 t) n)))
+(sig heard (Fn [Float64 Float64 Float64 Int Float64 Float64 Float64 Float64 Float64] Float64))
+(defn heard [pitch loud vowel lead rough breath scream from to]
+  (let [p (dressed 1.0) row (note 0.0 pitch loud vowel lead rough breath scream)]
+    (do (let [n (sung p &row 1)] ()) (let [x (level p from to)] (do (Keel.destroy p) x)))))
+
+(sig test-a-throat-refuses-nonsense (Fn [] Bool))
+(defn test-a-throat-refuses-nonsense []
+  (let [p (Keel.create) t (Pointer.get p 0) v (plain) row (note 0.0 48.0 0.8 0.0 0 0.0 0.0 0.0) numbers (Array.unsafe-raw &v) good
+          (all (Keel.dress! &t numbers 12) (not (Keel.dress! &t numbers 11))
+               (do (Pointer.set! numbers 9 9.0) (not (Keel.dress! &t numbers 12)))                              ; nine singers
+               (do (Pointer.set! numbers 9 1.0) (Pointer.set! numbers 2 (/ 0.0 0.0)) (not (Keel.dress! &t numbers 12)))
+               (= 0 (Keel.begin! &t (Array.unsafe-raw &row) 15 RATE 0.0 1)) (= 0 (Keel.begin! &t (Array.unsafe-raw &row) 0 RATE 0.0 1))
+               (= 0 (Keel.begin! &t (Array.unsafe-raw &row) 16 100 0.0 1))
+               (do (Array.aset! &row 1 0.0) (= 0 (Keel.begin! &t (Array.unsafe-raw &row) 16 RATE 0.0 1)))
+               (= 0 (Bytes.length (Keel.cut! &t false 0 100 0 0))))]
+    (do (Pointer.set! p 0 t) (Keel.destroy p) good)))
+
+(sig test-the-vowel-is-on-the-beat-and-its-consonant-before (Fn [] Bool))
+(defn test-the-vowel-is-on-the-beat-and-its-consonant-before []
+  (all (< (heard 48.0 0.9 0.0 0 0.0 0.0 0.0 -0.3 -0.02) 0.001) (> (heard 48.0 0.9 0.0 0 0.0 0.0 0.0 0.05 0.3) 0.05)
+       (> (heard 48.0 0.9 0.0 Spraak.S 0.0 0.0 0.0 -0.1 -0.02) 0.01)
+       ; a t is shut before it bursts
+       (< (heard 48.0 0.9 0.0 Spraak.T 0.0 0.0 0.0 -0.08 -0.05) 0.002) (> (heard 48.0 0.9 0.0 Spraak.T 0.0 0.0 0.0 -0.03 -0.005) 0.01)))
+
+(sig test-a-whisper-is-soft-and-a-scream-is-loud (Fn [] Bool))
+(defn test-a-whisper-is-soft-and-a-scream-is-loud []
+  (let [soft (heard 57.0 0.3 0.0 0 0.0 0.0 0.0 0.05 0.35) loud (heard 57.0 0.9 0.0 0 0.0 0.0 0.0 0.05 0.35)
+        whisper (heard 57.0 0.9 0.0 0 0.0 1.0 0.0 0.05 0.35) scream (heard 69.0 0.9 0.0 0 0.4 0.0 1.0 0.05 0.35)]
+    (all (> loud (* 1.4 soft)) (> whisper 0.005) (< whisper loud) (> scream loud) (< scream 0.6))))
+
+(sig test-parts-make-the-same-sound-as-the-whole (Fn [] Bool))
+(defn test-parts-make-the-same-sound-as-the-whole []
+  (let [p (dressed 3.0) q (dressed 3.0) row (note 0.0 50.0 0.8 3.0 Spraak.R 0.6 0.2 0.3)
+        n (sung p &row 5) t (Pointer.get q 0) m (Keel.begin! &t (Array.unsafe-raw &row) 16 RATE -0.3 5) at 0 same true wide false]
+    (do
+      (while (< at m) (set! at (Keel.sing! &t (+ at 1777))))
+      (let [s (Pointer.get p 0) a (Keel.cut! &s false 0 n 0 0) b (Keel.cut! &t false 0 m 0 0)]
+        (do (for [i 0 (* 2 n)] (when (/= (Pointer.get (Bytes.data a) i) (Pointer.get (Bytes.data b) i)) (set! same false)))
+            (let [c (Keel.cut! &t true 0 m 0 0)]
+              (for [i 0 (* 2 n)] (when (/= (Pointer.get (Bytes.data a) i) (Pointer.get (Bytes.data c) i)) (set! wide true))))
+            (Pointer.set! p 0 s)))
+      (Pointer.set! q 0 t) (Keel.destroy p) (Keel.destroy q)
+      (all (> n 0) (= n m) same wide))))
+
+(sig test-a-cut-fades (Fn [] Bool))
+(defn test-a-cut-fades []
+  (let [p (dressed 1.0) row (note 0.0 48.0 0.9 0.0 0 0.0 0.0 0.0) n (sung p &row 1) t (Pointer.get p 0)
+        l (Keel.cut! &t false 9000 12000 200 200) raw (Pointer.at Int16 (Pointer.address (Bytes.data l)))
+        good (all (> n 12000) (= 6000 (Bytes.length l)) (= 0 (cast Int (Pointer.get raw 0)))
+                  (= 0 (Bytes.length (Keel.cut! &t false 500 400 0 0))))]
+    (do (Pointer.set! p 0 t) (Keel.destroy p) good)))

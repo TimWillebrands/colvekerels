@@ -124,11 +124,12 @@ func _mistakes() -> void:
 	_music.hush()
 
 
-## Capture the notes and instrument settings sent to the mixer, even without audio.
+## Capture the sounds and settings sent to the mixer, even without audio.
 class Score extends "res://modules/muziek/orkest.gd":
 	var parts: Dictionary[StringName, Klank] = {}
+	var given: Dictionary[StringName, AudioStreamWAV] = {}
 	var held: Dictionary[StringName, float] = {}
-	var strikes := 0
+	var strikes: Array[StringName] = []
 	var overlap := false
 
 	func hire(guest: StringName, klank: Klank) -> bool:
@@ -137,18 +138,34 @@ class Score extends "res://modules/muziek/orkest.gd":
 
 	func dismiss(guest: StringName) -> void:
 		parts.erase(guest)
+		held.erase(guest)
 
 	func set_guest(guest: StringName, property: StringName, value: Variant) -> void:
 		parts[guest].set(property, value)
 
+	func give_guest(guest: StringName, sound: AudioStreamWAV) -> void:
+		overlap = overlap or held.has(guest)
+		given[guest] = sound
+
 	func note_on(id: StringName, midi: float, _velocity: float, _late := 0.0) -> void:
 		overlap = overlap or held.has(id)
 		held[id] = midi
-		strikes += 1
+		strikes.append(id)
 
 	func note_off(id: StringName, midi: float) -> void:
 		if held.get(id) == midi:
 			held.erase(id)
+
+
+## Steps a mouth through [from, to) as the clock does, and waits for its worker.
+func _speak(mouth: Mond, from: float, to: float) -> void:
+	var at := from
+	while at < to:
+		for regel in mouth._at_work:
+			WorkerThreadPool.wait_for_task_completion(regel.task)
+		mouth._at_work.clear()
+		mouth.step(at)
+		at += Dirigent.Orkest.TALK_STEP
 
 
 func _articulation() -> void:
@@ -157,37 +174,60 @@ func _articulation() -> void:
 	var line: Praat = _music.say("Sa.", &"notulist")
 	_music.hush()
 	line.voice = line.voice.duplicate()
-	line.voice.consonants = 0.0
-	var source := line.voice.klank
-	for mix: float in [0.0, 0.5, 1.0]:
-		line.voice.mouth = mix
-		mouth.take(line, _babbel.moods)
-		score.strikes = 0
-		mouth.step(0.0)
-		_check(score.strikes == 0, "the pluck starts on the s instead of the vowel")
-		mouth.step(0.1)
-		mouth.step(0.12)
-		var bare := false
-		var shaped := false
-		for id in score.held:
-			var part := score.parts[id]
-			if part.gain > 0.0:
-				if part.bank == source.bank and part.cutoff == source.cutoff and part.osc_mix == source.osc_mix and part.distortion == source.distortion:
-					bare = true
-				else:
-					shaped = true
-		_check(bare == (mix < 1.0) and shaped == (mix > 0.0), "instrument and vowel at mouth %.1f: %s, %s" % [mix, bare, shaped])
-		_check(score.strikes == score.held.size(), "one vowel triggered a second pluck")
-	# Interrupt a held note with the same voice an octave higher.
-	line.rows[0]["middle"] += 12.0
-	mouth.take(line, _babbel.moods)
-	mouth.step(0.1)
-	_check(not score.overlap and not score.held.is_empty(), "expected only the new note after interruption")
+	line.voice.knock = 0.0
+	mouth.take(line, _babbel.moods, -0.2)
+	_speak(mouth, -0.3, -0.21)
+	_check(score.strikes.is_empty(), "it sounds before its line begins")
+	_speak(mouth, -0.2, 0.05)
+	_check(score.strikes.size() == 1 and score.held.size() == 1, "one voice makes %d sounds" % score.strikes.size())
+	var sound: AudioStreamWAV = score.given.values()[0]
+	_check(sound.data.size() > 2 * sound.mix_rate * 0.2, "a sound of %d bytes" % sound.data.size())
+	# The s hisses before the vowel, and the vowel begins on its moment.
+	var rate := sound.mix_rate
+	var hiss := _loudness(sound, int(0.10 * rate), int(0.19 * rate))
+	var vowel := _loudness(sound, int(0.22 * rate), int(0.30 * rate))
+	_check(hiss > 0.001 and vowel > hiss, "an s of %.4f and a vowel of %.4f" % [hiss, vowel])
+	# A new line lets the old one sound until it has something of its own.
+	var next: Praat = _music.say("Aa.", &"notulist")
+	_music.hush()
+	next.voice = line.voice
+	mouth.take(next, _babbel.moods, 0.0)
+	_check(score.held.size() == 1, "a next line cuts the last one off")
+	_speak(mouth, 0.0, 0.1)
+	_check(not score.overlap and score.held.size() == 1 and score.strikes.size() == 2, "expected only the new line")
+	# A crowd stands left and right.
+	next.voice = line.voice.duplicate()
+	next.voice.crowd = 3
+	mouth.take(next, _babbel.moods, 0.0)
+	_speak(mouth, 0.0, 0.1)
+	var sides := score.held.keys().map(func(id: StringName) -> float: return score.parts[id].pan)
+	_check(sides == [-1.0, 1.0], "a crowd stands at %s" % [sides])
+	# Who is left to die away is heard again after that.
+	_speak(mouth, 0.1, 5.0)
+	mouth.leave()
+	for again in 3:
+		mouth.take(next, _babbel.moods, 0.0)
+		_speak(mouth, 0.0, 5.0)
+	_check(not score.overlap, "a note was struck that was still held")
+	mouth.take(next, _babbel.moods, 0.0)
+	_speak(mouth, 0.0, 0.1)
 	mouth.stop()
-	_check(score.held.is_empty(), "stop left a note playing")
+	_check(not score.overlap and score.held.values().size() <= 2, "stop left a sound playing: %s" % [score.held])
+	line.voice.knock = 1.0
+	mouth.take(line, _babbel.moods, 0.0)
+	_speak(mouth, 0.0, 0.1)
+	_check(score.strikes.any(func(id: StringName) -> bool: return id.contains("hand")), "no drum strikes along with an s")
 	mouth.close()
 	_check(score.parts.is_empty(), "close left instruments in the orchestra")
 	score.free()
+
+
+func _loudness(sound: AudioStreamWAV, from: int, to: int) -> float:
+	var total := 0.0
+	for i in range(from, to):
+		var x := sound.data.decode_s16(2 * i) / 32768.0
+		total += x * x
+	return sqrt(total / (to - from))
 
 
 ## A text comes out whole, letter after letter, with a mouth that moves.

@@ -1,0 +1,398 @@
+; The throat of the talking orchestra: turns syllables into sound, sample by sample.
+;
+;   vocal folds or an instrument -> five resonances of a mouth -> drive
+;   breath and consonants, noise -> a band of their own       ->
+;
+; An instrument can be the reed of the mouth, beside or instead of the folds: then
+; it is the bassoon that says "aa". What an emotion does is done where a body does
+; it. Who is loud closes the folds faster, so the sound gets brighter and not only
+; louder. Who growls lets the false folds swing along at a half or a third of the
+; pitch. Who screams pushes breath and folds through a tight, open throat. Who
+; whispers has no pitch at all. The ratios were set against a recording: see "How a
+; voice was measured" in docs/maken.md.
+;
+; `dress!` gives a voice, `reed!` its instrument, `begin!` a line, `sing!` makes the
+; next part of it and `cut!` gives that as 16-bit sound. The vowel of a syllable
+; begins at its `at`; its consonants come before that.
+(include "../basis.slarp")
+(include "spraak.slarp")
+
+(defmodule Keel
+  (use Basis)
+  (private vowel-hertz vowel-later sound-of place! long-of last-of plan! part! roll! resonate! tune-to! pitch-to-hertz squash)
+
+  ; stem.gd tells what they mean, and gemoed.gd those of the mood in Note.
+  (defrow Voice pitch hollow ring mouth reed air push vibrato consonants crowd spread inhale)
+  (defrow Note at seconds from middle to loud vowel lead tail stress shake bright rough legato breath scream)
+  (list-of Notes Note)
+
+  (def MOST-SINGERS 8) (def BLOCK 32) (def SLOTS 96)
+  ; What a stretch of the line is: a consonant by its number in Spraak, or
+  (def SILENT 0) (def VOWEL 40) (def INHALE 41)
+  (deftype Stretch [from Float64 to Float64 sound Int note Int])
+  (list-of Plan Stretch)
+
+  (deftype Throat [
+    voice Voice rate Float64
+    reed (Ptr Bytes.List) reed-step Float64 reed-loops Bool reed-gain Float64    ; 16-bit samples; the step at MIDI 0
+    notes (Ptr Notes.List) plan (Ptr Plan.List)
+    began Float64 length Int done Int          ; seconds of the first sample; samples of the whole line; those made
+    left (Ptr Numbers.List) right (Ptr Numbers.List)
+    singers (Ptr Float64) dice (Ptr Int) heads (Ptr Int)
+    out (Ptr Bytes.List)])
+  (defmacro of [s f] `@(%(Symbol.concat 'Throat. f) %s))
+  (defmacro of! [s f x] `(%(Symbol.concat 'Throat.set- f '!) %s %x))
+  (defmacro voice [s f] `@(%(Symbol.concat 'Voice. f) (Throat.voice %s)))
+  (defmacro note [n f] `@(%(Symbol.concat 'Note. f) &%n))
+  (defmacro span [q f] `@(%(Symbol.concat 'Stretch. f) &%q))
+
+  (sig create (Fn [] (Ptr Throat)))
+  (defn create []
+    (let [p (buffer Throat 1)]
+      (do (Pointer.set! p 0
+            (Throat.init (Voice.init 48.0 1.0 0.76 0.7 0.6 0.2 0.2 0.2 0.6 1.0 0.5 0.4) 44100.0
+              (Bytes.make 16) 0.0 false 0.0 (Notes.make 32) (Plan.make 128) 0.0 0 0 (Numbers.make 1024) (Numbers.make 1024)
+              (buffer Float64 (* SLOTS MOST-SINGERS)) (buffer Int MOST-SINGERS) (buffer Int MOST-SINGERS) (Bytes.make 1024)))
+          p)))
+  (sig destroy (Fn [(Ptr Throat)] Unit))
+  (defn destroy [p]
+    (let [t (Pointer.get p 0) s &t]
+      (do (Bytes.free (of s reed)) (Notes.free (of s notes)) (Plan.free (of s plan)) (Numbers.free (of s left)) (Numbers.free (of s right))
+          (release (of s singers)) (release (of s dice)) (release (of s heads)) (Bytes.free (of s out)) (release p))))
+
+  (sig voice-names (Fn [(Ref Throat)] (Ptr Byte)))
+  (defn voice-names [s] (Voice.names))
+  (sig note-names (Fn [(Ref Throat)] (Ptr Byte)))
+  (defn note-names [s] (Note.names))
+
+  (sig between (Fn [Float64 Float64 Float64] Bool))
+  (defn between [x low high] (and (>= x low) (<= x high)))
+  (sig dress! (Fn [(Ref Throat) (Ptr Float64) Int] Bool))
+  (defn dress! [s row count]
+    (if (/= count (Voice.field-count)) false
+      (let [v (Voice.read row) unit? (fn [x] (between x 0.0 1.0))]
+        (if (all (between @(Voice.pitch &v) 12.0 115.0) (between @(Voice.hollow &v) 0.4 2.5) (unit? @(Voice.ring &v)) (unit? @(Voice.mouth &v))
+                 (unit? @(Voice.reed &v)) (unit? @(Voice.air &v)) (unit? @(Voice.push &v)) (between @(Voice.vibrato &v) 0.0 2.0)
+                 (unit? @(Voice.consonants &v)) (between @(Voice.crowd &v) 1.0 (cast Float64 MOST-SINGERS)) (unit? @(Voice.spread &v)) (unit? @(Voice.inhale &v)))
+          (do (of! s voice v) true) false))))
+  ; The instrument: 16-bit samples, their rate, the note they sound at. Without
+  ; samples only the folds sound.
+  (sig reed! (Fn [(Ref Throat) (Ptr Byte) Int Int Float64 Bool] Unit))
+  (defn reed! [s bytes n rate root loops]
+    (let [l (of s reed) total 0.0 count (/ n 2) raw (Pointer.at Int16 (Pointer.address bytes))]
+      (do (Bytes.resize! l (* 2 count)) (memcpy (Bytes.data l) bytes (* 2 count))
+          (for [i 0 count] (let [x (/ (cast Float64 (Pointer.get raw i)) 32768.0)] (set! total (+ total (* x x)))))
+          (of! s reed-loops loops) (of! s reed-step (/ (cast Float64 rate) (exp (* root 0.05776226504666211))))
+          ; every instrument as loud as the folds
+          (of! s reed-gain (if (= count 0) 0.0 (/ 0.2 (max 0.01 (sqrt (/ total (cast Float64 count))))))))))
+
+  ; --- the mouth -------------------------------------------------------------
+
+  ; The first three resonances in Hz of each vowel of Woord, at its begin and at
+  ; its end; the fourth and fifth stay where they are.
+  (sig vowel-hertz (Fn [Int Int] Float64))
+  (defn vowel-hertz [v i]
+    (let [;    aa a ee e oo o uu u ie i oe eu schwa ij ui ou aai ooi oei eeuw ieuw hum ae
+          t [790.0 1300.0 2550.0  680.0 1060.0 2600.0  400.0 2050.0 2600.0  570.0 1750.0 2500.0  450.0 850.0 2450.0  540.0 870.0 2600.0
+             300.0 1730.0 2200.0  440.0 1450.0 2350.0  285.0 2250.0 2950.0  390.0 1950.0 2600.0  310.0 780.0 2300.0  430.0 1500.0 2300.0
+             490.0 1420.0 2450.0  590.0 1650.0 2450.0  600.0 1420.0 2350.0  640.0 1050.0 2500.0  790.0 1300.0 2550.0  450.0 850.0 2450.0
+             310.0 780.0 2300.0  400.0 2050.0 2600.0  285.0 2250.0 2950.0  260.0 1050.0 2200.0  720.0 1680.0 2480.0]]
+      @(Array.nth &t (+ (* 3 (Int.max 0 (Int.min 22 v))) i))))
+  (sig vowel-later (Fn [Int Int] Float64))
+  (defn vowel-later [v i]
+    (let [ie [290.0 2200.0 2900.0] oe [320.0 780.0 2300.0] uu [310.0 1700.0 2200.0] ee [310.0 2200.0 2750.0]]
+      (cond (= v 2) @(Array.nth &ee i) (= v 4) @(Array.nth &oe i) (any (= v 13) (= v 16) (= v 17) (= v 18)) @(Array.nth &ie i)
+            (any (= v 11) (= v 14)) @(Array.nth &uu i) (any (= v 15) (= v 19) (= v 20)) @(Array.nth &oe i)
+            (vowel-hertz v i))))
+  ; Of a consonant: seconds; F1 F2 F3; how much folds, breath and hiss; the hiss in
+  ; Hz and how wide it is (1 broad, 0 a whistle).
+  (def SECONDS 0) (def F1 1) (def FOLDS 4) (def BREATH 5) (def HISS 6) (def BAND 7) (def WIDE 8) (def WIDTH 9)
+  (sig sound-of (Fn [Int Int] Float64))
+  (defn sound-of [sound what]
+    (let [t [0.0   500.0 1400.0 2450.0  0.0 0.0 0.0  4000.0 1.0
+             0.090 320.0 750.0 2200.0   0.0 0.65 0.95 1000.0 0.8     ; p
+             0.085 320.0 1800.0 2750.0  0.0 0.4 1.25 4800.0 0.55     ; t
+             0.095 320.0 1900.0 2300.0  0.0 0.55 1.3 2000.0 0.4      ; k
+             0.075 200.0 900.0 2150.0   0.10 0.1 1.30 1100.0 0.9     ; b
+             0.065 220.0 1750.0 2700.0  0.16 0.05 0.85 3900.0 0.6    ; d
+             0.075 220.0 2000.0 2250.0  0.16 0.05 0.85 2000.0 0.45   ; g
+             0.095 330.0 950.0 2300.0   0.0 0.12 0.42 5200.0 1.0     ; f
+             0.115 330.0 1700.0 2600.0  0.0 0.03 0.85 6900.0 0.33    ; s
+             0.130 330.0 1900.0 2500.0  0.0 0.08 1.15 3100.0 0.40    ; sj
+             0.100 420.0 1200.0 2350.0  0.0 0.30 0.85 1650.0 0.40    ; ch
+             0.065 320.0 950.0 2300.0   0.45 0.03 0.22 5200.0 1.0    ; v
+             0.080 320.0 1700.0 2600.0  0.42 0.0 0.48 6600.0 0.35    ; z
+             0.070 0.0 0.0 0.0          0.08 0.95 0.0 3000.0 1.0     ; h
+             0.075 260.0 1000.0 2200.0  0.55 0.0 0.0  3000.0 1.0     ; m
+             0.070 270.0 1550.0 2500.0  0.55 0.0 0.0  3000.0 1.0     ; n
+             0.080 270.0 1950.0 2300.0  0.55 0.0 0.0  3000.0 1.0     ; ng
+             0.065 350.0 1050.0 2700.0  0.70 0.0 0.0  3000.0 1.0     ; l
+             0.080 460.0 1280.0 1900.0  0.75 0.06 0.0 3000.0 1.0     ; r
+             0.065 310.0 720.0 2250.0   0.60 0.0 0.03 900.0 1.0      ; w
+             0.060 270.0 2250.0 3000.0  0.65 0.0 0.0  3000.0 1.0     ; j
+             0.090 330.0 1450.0 2550.0  0.0 0.08 0.30 6000.0 1.0     ; th
+             0.060 320.0 1500.0 2550.0  0.55 0.0 0.14 6000.0 1.0]]   ; dh
+      @(Array.nth &t (+ (* WIDTH (if (or (< sound 0) (> sound 22)) 0 sound)) what))))
+
+  ; --- when what sounds ------------------------------------------------------
+
+  (sig place! (Fn [(Ref Throat) Int Float64 Float64 Int] Unit))
+  (defn place! [s row from to note]        ; the sounds of a row, side by side from `from` to `to`
+    (let [left row total 0.0 at from]
+      (do (while (> left 0) (do (set! total (+ total (sound-of (mod left 32) SECONDS))) (set! left (/ left 32))))
+          (set! left row)
+          (while (and (> left 0) (> total 0.0))
+            (let [sound (mod left 32) long (* (- to from) (/ (sound-of sound SECONDS) total))]
+              (do (Plan.push! (of s plan) (Stretch.init at (+ at long) sound note))
+                  (set! at (+ at long)) (set! left (/ left 32))))))))
+  (sig long-of (Fn [Int] Float64))
+  (defn long-of [row] (let [left row total 0.0] (do (while (> left 0) (do (set! total (+ total (sound-of (mod left 32) SECONDS))) (set! left (/ left 32)))) total)))
+  (sig last-of (Fn [Int] Int))
+  (defn last-of [row] (let [left row last 0] (do (while (> left 0) (do (set! last (mod left 32)) (set! left (/ left 32)))) last)))
+
+  ; The gap in which two syllables run into each other without a rest.
+  (def JOINED 0.07)
+  (sig plan! (Fn [(Ref Throat)] Unit))
+  (defn plan! [s]
+    (let [l (of s notes) n (Notes.length l) free (of s began)]          ; `free`: where the last vowel must have let go
+      (do (Plan.clear! (of s plan))
+          (for [i 0 n]
+            (let [a (Notes.at l i) begin (note a at) end (+ begin (note a seconds)) lead (cast Int (note a lead)) tail (cast Int (note a tail))
+                  joined (and (> i 0) (let [b (Notes.at l (- i 1))] (< (- begin (+ (note b at) (note b seconds))) JOINED)))
+                  before (if (= i 0) 0 (let [b (Notes.at l (- i 1))] (cast Int (note b tail))))
+                  ; "bab-bel" has one b
+                  same (all joined (> before 0) (= (last-of before) (mod lead 32)))
+                  lead (if same (/ lead 32) lead)
+                  late (if joined (long-of before) 0.0) room (- begin free) want (+ late (long-of lead))
+                  scale (if (> want room) (/ (max room 0.0) want) 1.0) from (- begin (* want scale))]
+              (do (when (> i 0)
+                    (let [b (Notes.at l (- i 1)) stop (+ (note b at) (note b seconds))]
+                      (if joined
+                        (do (Plan.push! (of s plan) (Stretch.init (note b at) from VOWEL (- i 1)))
+                            (place! s before from (+ from (* late scale)) (- i 1)))
+                        (let [span (min (long-of before) (* 0.45 (note b seconds))) shut (- stop (* 0.55 span))
+                              rest (- from (+ shut span))]
+                          (do (Plan.push! (of s plan) (Stretch.init (note b at) shut VOWEL (- i 1)))
+                              (place! s before shut (min from (+ shut span)) (- i 1))
+                              (when (all (> rest 0.16) (> (voice s inhale) 0.0))
+                                (Plan.push! (of s plan) (Stretch.init (- from (min 0.32 (* rest 0.8))) from INHALE i))))))))
+                  (when (all (= i 0) (> (- from free) 0.12) (> (voice s inhale) 0.0))
+                    (Plan.push! (of s plan) (Stretch.init (max free (- from 0.32)) from INHALE 0)))
+                  (place! s lead (+ from (* late scale)) begin i)
+                  (set! free (+ begin (* 0.42 (min (note a seconds) 0.6)))))))
+          (when (> n 0)
+            (let [b (Notes.at l (- n 1)) stop (+ (note b at) (note b seconds)) row (cast Int (note b tail)) span (min (long-of row) (* 0.45 (note b seconds)))]
+              (do (Plan.push! (of s plan) (Stretch.init (note b at) (- stop (* 0.55 span)) VOWEL (- n 1)))
+                  (place! s row (- stop (* 0.55 span)) (+ stop (* 0.45 span)) (- n 1))))))))
+
+  ; Seconds that a line still rings after its last syllable.
+  (def AFTER 0.25)
+  ; A line: rows of Note, in order; `began` is where its sound begins, at or before
+  ; the first vowel, on the same clock. Gives how many samples it will be, 0 when
+  ; there is something wrong with it.
+  (sig begin! (Fn [(Ref Throat) (Ptr Float64) Int Int Float64 Int] Int))
+  (defn begin! [s rows count rate began seed]
+    (let [width (Note.field-count) n (/ count width) good (all (> n 0) (= (mod count width) 0) (between (cast Float64 rate) 8000.0 200000.0) (between began -1000.0 100000.0)) last began]
+      (do (Notes.clear! (of s notes)) (Plan.clear! (of s plan)) (of! s length 0) (of! s done 0)
+          (when good
+            (for [i 0 n]
+              (let [a (Note.read (Pointer.add rows (* i width)))]
+                (do (for [k 0 width] (when (not (between (Pointer.get rows (+ (* i width) k)) -100000.0 67108864.0)) (set! good false)))
+                    (if (all good (>= (note a at) last) (between (note a seconds) 0.005 60.0) (between (note a middle) 0.0 127.0) (between (note a loud) 0.0 4.0)
+                             (>= (note a lead) 0.0) (>= (note a tail) 0.0))
+                      (do (Notes.push! (of s notes) a) (set! last (+ (note a at) 0.001)))
+                      (set! good false))))))
+          (if (not good) 0
+            (let [a (Notes.at (of s notes) (- n 1)) samples (rounded (* (- (sum (note a at) (note a seconds) AFTER) began) (cast Float64 rate)))]
+              (if (> samples 9600000) 0
+                (do (of! s rate (cast Float64 rate)) (of! s began began) (of! s length samples)
+                    (plan! s)
+                    (Numbers.fill! (of s left) samples 0.0) (Numbers.fill! (of s right) samples 0.0)
+                    (for [i 0 (* SLOTS MOST-SINGERS)] (Pointer.set! (of s singers) i 0.0))
+                    (for [i 0 MOST-SINGERS] (do (Pointer.set! (of s dice) i (+ (* (+ seed 1) 0x9E3779B1) (* i 7919))) (Pointer.set! (of s heads) i 0)))
+                    samples)))))))
+
+  ; --- a singer --------------------------------------------------------------
+
+  ; From -1 to 1. `d` is a variable.
+  (defmacro roll! [d]
+    `(do (set! %d (+ (* %d 6364136223846793005i64) 1442695040888963407i64))
+         (- (/ (cast Float64 (bit-and (bit-shift-right %d 33) 0x3FFFFFFF)) 536870912.0) 1.0)))
+  ; A resonance of a tube, as Klatt has it: as loud as it came in far below it.
+  ; a b c are its numbers, y z what came out before.
+  (defmacro resonate! [x a b c y z] `(let [out (sum (* %a %x) (* %b %y) (* %c %z))] (do (set! %z %y) (set! %y out) out)))
+  (defmacro tune-to! [hertz wide rate a b c]
+    `(let [r (exp (- 0.0 (/ (* 3.141592653589793 %wide) %rate)))]
+       (do (set! %c (- 0.0 (* r r))) (set! %b (sum r r 0.0)) (set! %b (* %b (cos (/ (* TAU %hertz) %rate)))) (set! %a (- (- 1.0 %b) %c)))))
+  (sig pitch-to-hertz (Fn [Float64] Float64))
+  (defn pitch-to-hertz [midi] (* 8.175798915643707 (exp (* midi 0.05776226504666211))))
+  (sig squash (Fn [Float64] Float64))      ; like tanh, and quicker
+  (defn squash [x] (if (> x 3.0) 1.0 (if (< x -3.0) -1.0 (/ (* x (+ 27.0 (* x x))) (+ 27.0 (* 9.0 (* x x)))))))
+
+  ; Makes samples [first, last) of singer k and adds them to what is there.
+  (sig part! (Fn [(Ref Throat) Int Int Int] Unit))
+  (defn part! [s k first last]
+    (let [m (Pointer.add (of s singers) (* k SLOTS)) rate (of s rate) dice (Pointer.get (of s dice) k) head (Pointer.get (of s heads) k)
+          plan (of s plan) notes (of s notes) crowd (rounded (voice s crowd)) many (> crowd 1)
+          ; who sings along is a little late, a little off and has a head of its own
+          odd (if many (- (* 2.0 (/ (cast Float64 (mod (+ (* k 5) 3) 8)) 7.0)) 1.0) 0.0) lag (* (abs odd) (* 0.028 (voice s spread)))
+          astray (* odd (* 0.22 (voice s spread))) head-size (* (voice s hollow) (- 1.0 (* 0.09 (* odd (voice s spread)))))
+          side (if many (* (if (= (mod k 2) 0) -1.0 1.0) (* 0.9 (voice s spread))) 0.0)
+          part (/ 1.0 (sqrt (cast Float64 crowd))) gain-left (* part (- 1.0 (max 0.0 side))) gain-right (* part (+ 1.0 (min 0.0 side)))
+          left (Numbers.data (of s left)) right (Numbers.data (of s right))
+          reed (Pointer.at Int16 (Pointer.address (Bytes.data (of s reed)))) reed-count (/ (Bytes.length (of s reed)) 2)
+          mouth (voice s mouth) folds-share (if (= reed-count 0) 1.0 (voice s reed)) air (voice s air) push (voice s push)
+          narrow (- 1.75 (* 1.3 (voice s ring)))
+          get (fn [i] (Pointer.get m i))
+          phase (get 0) sub (get 1) midi (get 2) f1 (get 3) f2 (get 4) f3 (get 5) folds (get 6) breath (get 7) hiss (get 8) band (get 9) wide (get 10)
+          tilt (get 11) y1 (get 12) z1 (get 13) y2 (get 14) z2 (get 15) y3 (get 16) z3 (get 17) y4 (get 18) z4 (get 19) y5 (get 20) z5 (get 21)
+          hy (get 22) hz (get 23) iy (get 24) wind (get 25) gape (get 26) reed-at (get 27) period (get 28) wobble (get 29) growl (get 30) grit (get 31)
+          py (get 34) pz (get 35) before (get 36) out-low (get 37) struck (get 38) drift (get 39) dry (get 40) lift (get 42) r-low (get 43) spin (get 44)
+          i first]
+      (do
+        (while (< i last)
+          (let [end (Int.min last (+ i BLOCK)) steps (cast Float64 BLOCK) now (- (+ (of s began) (/ (cast Float64 i) rate)) lag)]
+            (do
+              (while (and (< (+ head 1) (Plan.length plan)) (let [q (Plan.at plan (+ head 1))] (<= (span q from) now))) (set! head (+ head 1)))
+              (let [q (Plan.at plan head) sounding (and (>= now (span q from)) (< now (span q to))) sound (if sounding (span q sound) SILENT)
+                    n (Notes.at notes (span q note)) into (- now (span q from)) long (max 0.001 (- (span q to) (span q from))) share (clamp (/ into long) 0.0 1.0)
+                    loud (note n loud) scream (note n scream) whisper (note n breath) rough (note n rough) bright (note n bright) legato (note n legato)
+                    shout (if (>= (note n stress) 3.0) 1.0 0.0)
+                    effort (clamp (sum (* 0.62 loud) (* 0.3 scream) (* 0.12 shout) (* 0.22 bright) (* -0.25 whisper)) 0.0 1.25)
+                    v (cast Int (note n vowel))
+                    ; --- the pitch: a glide over the whole syllable
+                    along (clamp (/ (- now (note n at)) (max 0.02 (note n seconds))) 0.0 1.0)
+                    line (if (< along 0.5) (mix (note n from) (note n middle) (smooth 0.0 0.5 along)) (mix (note n middle) (note n to) (smooth 0.5 1.0 along)))
+                    held (- now (note n at)) swing (* (voice s vibrato) (smooth 0.18 0.55 held))
+                    tremble (* (note n shake) (sin (+ (* now (* TAU 6.2)) (* 0.5 (sin (* now 10.7))))))
+                    goal (sum line astray (* swing (sin (+ (* now (* TAU 5.4)) (* odd 2.0)))) (* 0.85 tremble))
+                    ; --- what the mouth does
+                    vowel? (= sound VOWEL) stop? (and (>= sound Spraak.P) (<= sound Spraak.G)) open? (or (= sound Spraak.H) (= sound INHALE))
+                    turn (smooth 0.3 0.85 along)
+                    aim (fn [which] (if (any vowel? open? (= sound SILENT)) (mix (vowel-hertz v which) (vowel-later v which) turn)
+                                      ; a consonant is said around the vowel it stands by
+                                      (mix (sound-of sound (+ F1 which)) (vowel-hertz v which) 0.22)))
+                    shape (cond vowel? (* (mix 1.0 (- 1.0 (* 0.72 (- 1.0 legato))) (smooth 0.35 1.0 share))
+                                          (* (mix 1.0 (smooth 0.0 0.05 (- (span q to) now)) (if (= (cast Int (note n tail)) 0) (- 1.0 (* 0.6 legato)) 0.0))
+                                             (- 1.0 (* 0.21 (- (note n shake) tremble)))))
+                                1.0)
+                    ; p t k let go early and blow; b d g let go just before the vowel
+                    soft? (and (>= sound Spraak.B) (<= sound Spraak.G)) shut (if soft? 0.8 0.55)
+                    burst (cond (not stop?) 1.0 (< share shut) 0.0 (let [rest (/ (- 1.0 share) (- 1.0 shut))] (* (if soft? 1.6 1.25) (* rest (sqrt rest)))))
+                    voiced (cond vowel? shape (= sound SILENT) 0.0 (= sound INHALE) 0.0 (* (if (and soft? (>= share shut)) 0.6 1.0) (sound-of sound FOLDS)))
+                    ; how far the mouth is open: what a cry leaves of a consonant
+                    wide-open (cond vowel? 1.0 stop? 0.08 (and (>= sound Spraak.M) (<= sound Spraak.J)) 0.42 0.6)
+                    breathy (cond vowel? 0.0 (= sound SILENT) 0.0 (= sound INHALE) (* 0.32 (* (voice s inhale) (sin (* 3.14159 (* share share))))) (* burst (sound-of sound BREATH)))
+                    hissing (cond (any vowel? open? (= sound SILENT)) 0.0 (* burst (sound-of sound HISS)))
+                    level (* (+ 0.12 (* 0.88 loud)) (+ 1.0 (* 0.35 shout)))
+                    ; the tongue flaps in an r, the throat in a ch
+                    flap (cond (= sound Spraak.R) (- 1.0 (* 0.75 (smooth 0.1 0.6 (sin (* now (* TAU 27.0)))))) (= sound Spraak.X) (- 1.0 (* 0.6 (smooth 0.0 0.7 (sin (* now (* TAU 31.0)))))) 1.0)
+                    want-folds (* (* voiced flap) (* level (- 1.0 (* 0.97 whisper))))
+                    want-breath (* level (sum (* voiced (sum (* whisper 1.9) (* air (- 1.0 (* 0.6 (min 1.0 loud)))) (* scream 1.4) (* rough (* 1.3 air)))) (* breathy (+ 0.55 (* 0.45 effort)))))
+                    want-hiss (* (* hissing flap) (* (voice s consonants) (sum 0.35 (* 0.65 level) (* 0.25 whisper))))
+                    ; how fast each goes there: a mouth takes its time, a lip that opens does not
+                    quick (- 1.0 (exp (- 0.0 (/ steps (* rate (if (or vowel? open?) (if (< into 0.03) 0.008 0.016) 0.010))))))
+                    gate (- 1.0 (exp (- 0.0 (/ steps (* rate (cond stop? 0.0025 (= sound SILENT) 0.012 (and vowel? (< into 0.02)) 0.0035 0.006))))))
+                    slide (if (< folds 0.02) 1.0 (- 1.0 (exp (- 0.0 (/ steps (* rate (mix 0.008 0.034 legato)))))))
+                    wild (- 1.0 (exp (- 0.0 (/ steps (* rate 0.03)))))]
+                (do
+                  (set! drift (+ (* drift 0.985) (* 0.03 (roll! dice))))
+                  (set! midi (+ midi (* slide (- goal midi))))
+                  (set! f1 (+ f1 (* (if (= f1 0.0) 1.0 quick) (- (* (aim 0) (sum 1.0 (* 0.10 effort) (* 0.16 scream) (* 0.14 rough) (* 0.08 whisper))) f1))))
+                  (set! f2 (+ f2 (* (if (= f2 0.0) 1.0 quick) (- (* (aim 1) (sum 1.0 (* 0.05 bright) (* 0.03 scream) (* 0.05 rough))) f2))))
+                  (set! f3 (+ f3 (* (if (= f3 0.0) 1.0 quick) (- (aim 2) f3))))
+                  (set! folds (+ folds (* gate (- want-folds folds)))) (set! breath (+ breath (* gate (- want-breath breath)))) (set! hiss (+ hiss (* gate (- want-hiss hiss))))
+                  (when (> hissing 0.0) (do (set! band (sound-of sound BAND)) (set! wide (sound-of sound WIDE))
+                                            (when (= sound Spraak.K) (set! band (max 1100.0 (* 0.95 (vowel-hertz v 1)))))))
+                  (set! growl (+ growl (* wild (- (clamp (+ rough (* 0.45 scream)) 0.0 1.0) growl)))) (set! grit (+ grit (* wild (- scream grit))))
+                  (set! lift (+ lift (* wild (- effort lift)))) (set! gape (+ gape (* gate (- (mix 1.0 wide-open (max grit growl)) gape))))
+                  (when (all vowel? (/= struck (+ 1.0 (cast Float64 (span q note))))) (do (set! struck (+ 1.0 (cast Float64 (span q note)))) (when (not (of s reed-loops)) (set! reed-at 0.0))))
+                  (let [hertz (min (* 0.2 rate) (pitch-to-hertz (sum midi (* 0.12 drift) (* 0.5 (* growl wobble)))))
+                        a1 0.0 b1 0.0 c1 0.0 a2 0.0 b2 0.0 c2 0.0 a3 0.0 b3 0.0 c3 0.0 a4 0.0 b4 0.0 c4 0.0 a5 0.0 b5 0.0 c5 0.0 ah 0.0 bh 0.0 ch 0.0 ap 0.0 bp 0.0 cp 0.0
+                        loose (sum narrow (* 0.9 whisper) (* 0.5 grit)) nose (if (and (>= sound Spraak.M) (<= sound Spraak.NG)) 1.8 1.0)
+                        hz1 (* head-size f1) top (* 0.45 rate)
+                        ; the quotient of a period in which the folds are open, and how fast they shut
+                        open (clamp (- 0.72 (* 0.3 lift)) 0.36 0.8) dull (exp (- 0.0 (/ (* TAU (* 420.0 (exp (* 2.9 (max 0.0 (+ lift (* 0.25 bright))))))) rate)))
+                        step (/ hertz rate) reed-step (/ (* (of s reed-step) (exp (* (sum midi (* 0.12 drift) (* 0.8 (* growl wobble))) 0.05776226504666211))) rate)
+                        edge (clamp (sum 0.12 (* 0.34 lift) (* 0.28 grit) (* 0.55 growl)) 0.0 0.9) presence (sum (* 0.25 lift) (* 1.2 grit) (* growl (+ 0.9 (* 0.6 push)))) hot (sum 1.0 (* 2.0 push) (* 1.8 grit) (* 1.8 growl))
+                        calm (/ (mix 0.55 1.0 (max grit (* 0.8 growl))) (sum 1.0 (* 0.45 (* 2.0 push)) (* 0.55 grit) (* 0.45 growl)))]
+                    (do
+                      (tune-to! (min top (max hz1 (* 1.04 hertz))) (* (+ 55.0 (* 0.06 hz1)) (* loose nose)) rate a1 b1 c1)
+                      (tune-to! (min top (* head-size f2)) (* (+ 60.0 (* 0.03 f2)) (* loose nose)) rate a2 b2 c2)
+                      (tune-to! (min top (* head-size f3)) (* 140.0 loose) rate a3 b3 c3)
+                      (tune-to! (min top (* head-size (- 3500.0 (* 250.0 lift)))) (* 210.0 loose) rate a4 b4 c4)
+                      (tune-to! (min top (* head-size 4600.0)) (* 320.0 loose) rate a5 b5 c5)
+                      (tune-to! (min top band) (* band (+ 0.12 (* 1.3 (* wide wide)))) rate ah bh ch)
+                      (tune-to! (min top 2700.0) 1500.0 rate ap bp cp)
+                      (while (< i end)
+                        (let [pulse 0.0 noise (roll! dice) puff 0.0 tone 0.0]
+                          (do
+                            ; the folds: open slowly, shut at once
+                            (set! wind (+ (* 0.62 wind) (* 0.38 noise)))
+                            (set! phase (+ phase (* step (+ 1.0 (* 0.006 (* wobble (+ 1.0 (* 16.0 growl))))))))
+                            (when (>= phase 1.0)
+                              (do (set! phase (- phase 1.0)) (set! wobble (roll! dice)) (set! spin (if (> spin 0.5) 0.0 1.0))
+                                  (set! period (- 1.0 (* growl (+ (* 0.45 spin) (* 0.24 (+ 1.0 (roll! dice)))))))))
+                            (let [x (/ phase open)]
+                              (do (when (< x 1.0) (do (set! pulse (* (* x (- 2.0 (* 3.0 x))) 1.35)) (set! puff (* (* x x) (* 6.75 (- 1.0 x))))))
+                                  ; the corner where they shut, rounded so that it does not fold back
+                                  (let [d (/ (- phase open) step)]
+                                    (cond (and (< d 0.0) (> d -1.0)) (set! pulse (+ pulse (* 0.675 (* (+ d 1.0) (+ d 1.0)))))
+                                          (and (>= d 0.0) (< d 1.0)) (set! pulse (- pulse (* 0.675 (* (- 1.0 d) (- 1.0 d))))) ()))))
+                            ; the false folds, at a third of the pitch
+                            (set! sub (+ sub (* step 0.3333333))) (when (>= sub 1.0) (set! sub (- sub 1.0)))
+                            (let [flutter (- 1.0 (* growl (* 0.55 (- 1.0 (* 4.0 (* sub (- 1.0 sub)))))))]
+                              (set! tone (* pulse (* period flutter))))
+                            (set! tilt (+ (* dull tilt) (* (- 1.0 dull) tone)))
+                            ; the instrument, as high as the folds
+                            (when (> reed-count 1)
+                              (let [at (cast Int reed-at) next (if (< (+ at 1) reed-count) (+ at 1) 0) f (- reed-at (cast Float64 at))
+                                    x (if (< at reed-count) (* (of s reed-gain) (/ (mix (cast Float64 (Pointer.get reed at)) (cast Float64 (Pointer.get reed next)) f) 32768.0)) 0.0)]
+                                (do (set! dry (* x (* (mix 1.0 period 0.8) folds)))
+                                    (set! reed-at (+ reed-at reed-step))
+                                    (when (>= reed-at (cast Float64 reed-count)) (set! reed-at (if (of s reed-loops) (- reed-at (cast Float64 reed-count)) (cast Float64 reed-count)))))))
+                            (let [sharp (- dry (* 0.82 r-low)) mixed (+ (* folds-share (* 1.9 (* tilt folds))) (* (- 1.0 folds-share) (* 2.0 sharp)))
+                                  air-in (* wind (* breath (+ 0.35 (* 0.65 puff))))
+                                  x (+ mixed (* 0.52 air-in))
+                                  r1 (resonate! x a1 b1 c1 y1 z1) r2 (resonate! r1 a2 b2 c2 y2 z2) r3 (resonate! r2 a3 b3 c3 y3 z3)
+                                  r4 (resonate! r3 a4 b4 c4 y4 z4) r5 (resonate! r4 a5 b5 c5 y5 z5)
+                                  hissed (resonate! (* noise hiss) ah bh ch hy hz)
+                                  bare (+ r5 (* 0.22 mixed)) keen (- bare (* 0.93 before))
+                                  sizzle (- hissed (* 0.75 iy)) whole (+ (* (- 1.0 edge) bare) (* edge (* 3.4 keen)))
+                                  face (resonate! whole ap bp cp py pz)]
+                              (do (set! r-low dry) (set! iy hissed) (set! before bare)
+                                  (let [said (* calm (squash (* hot (+ whole (* presence (- face (* 0.4 whole)))))))
+                                        y (sum (* mouth (* said gape)) (* (- 1.0 mouth) (* 0.55 dry)) (* 1.1 (* sizzle (+ 0.25 (* 0.5 wide)))))]
+                                    ; no thump under 60 Hz
+                                    (do (set! out-low (+ out-low (* 0.008 (- y out-low))))
+                                        (let [z (- y out-low)]
+                                          (do (Pointer.set! left i (+ (Pointer.get left i) (* gain-left z)))
+                                              (Pointer.set! right i (+ (Pointer.get right i) (* gain-right z)))))))))
+                            (set! i (+ i 1))))))))))))
+        (let [put (fn [i x] (Pointer.set! m i x))]
+          (do (put 0 phase) (put 1 sub) (put 2 midi) (put 3 f1) (put 4 f2) (put 5 f3) (put 6 folds) (put 7 breath) (put 8 hiss) (put 9 band) (put 10 wide)
+              (put 11 tilt) (put 12 y1) (put 13 z1) (put 14 y2) (put 15 z2) (put 16 y3) (put 17 z3) (put 18 y4) (put 19 z4) (put 20 y5) (put 21 z5)
+              (put 22 hy) (put 23 hz) (put 24 iy) (put 25 wind) (put 26 gape) (put 27 reed-at) (put 28 period) (put 29 wobble) (put 30 growl) (put 31 grit)
+              (put 34 py) (put 35 pz) (put 36 before) (put 37 out-low) (put 38 struck) (put 39 drift) (put 40 dry) (put 42 lift) (put 43 r-low) (put 44 spin)))
+        (Pointer.set! (of s dice) k dice) (Pointer.set! (of s heads) k head))))
+
+  ; Makes the line up to this sample. Gives how far it is.
+  (sig sing! (Fn [(Ref Throat) Int] Int))
+  (defn sing! [s until]
+    (let [first (of s done) ; in whole blocks, so that it sounds the same in however many parts it is made
+        last (if (< until (of s length)) (- until (mod until BLOCK)) (of s length))]
+      (do (when (> last first)
+            (do (for [k 0 (rounded (voice s crowd))] (part! s k first last))
+                (of! s done last)))
+          (of s done))))
+  ; Samples [from, to) as 16-bit sound, those of the left or those of the right. The
+  ; first `fade` come up and the last `fade` go down, for who lays parts over each other.
+  (sig cut! (Fn [(Ref Throat) Bool Int Int Int Int] (Ptr Bytes.List)))
+  (defn cut! [s to-right from to rise fall]
+    (let [out (of s out) first (Int.max 0 from) last (Int.min to (of s done)) n (Int.max 0 (- last first)) data (Numbers.data (if to-right (of s right) (of s left)))]
+      (do (Bytes.resize! out (* 2 n))
+          (let [raw (Pointer.at Int16 (Pointer.address (Bytes.data out)))]
+            (for [i 0 n]
+              (let [up (if (< i rise) (/ (cast Float64 i) (cast Float64 rise)) 1.0) left (- n i) down (if (< left fall) (/ (cast Float64 left) (cast Float64 fall)) 1.0)]
+                (Pointer.set! raw i (cast Int16 (rounded (* 32000.0 (squash (* (* up down) (Pointer.get data (+ first i)))))))))))
+          out))))

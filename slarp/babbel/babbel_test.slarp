@@ -5,7 +5,7 @@
 (use Basis Letters)
 
 (def AT 0) (def SECONDS 1) (def FROM 2) (def MIDDLE 3) (def TO 4) (def LOUD 5) (def ONSET 10) (def STRESS 12) (def SHAKE 13) (def MOOD 14)
-(def FIRST 15) (def LAST 16) (def WIDTH 17)
+(def FIRST 15) (def LAST 16) (def VOWEL 17) (def LEAD 18) (def TAIL 19) (def WIDTH 20)
 
 (sig size-of (Fn [(Ptr Byte)] Int))
 (defn size-of [text] (let [n 0] (do (while (/= (letter-in text n) 0) (set! n (+ n 1))) n)))
@@ -60,14 +60,15 @@
     (all (teach! s) (not (say! s "" -1 1)) (= (count s) 0) (not (say! s "  \n " -1 1)) (not (say! s "{boos} {}" -1 1)) (= (Numbers.length (Babbel.gestures s)) 0)
          (= (Babbel.length s) 0.0) (say! s "?!" -1 1) (= (count s) 1))))
 
-; Rows ascend without overlap, cover the shown text and hold only sound numbers.
+; Rows ascend without overlap, cover the shown text and hold only sound numbers. (Of
+; {a|said otherwise} there may be more syllables than letters.)
 (sig sound? (Fn [(Ref Spreker.Speaker)] Bool))
 (defn sound? [s]
   (let [good true n (count s) end 0.0 place 0.0 l (Babbel.syllables s) shown (Ints.make 64)]
     (do (decode! shown (Bytes.data (Babbel.shown s)) (Bytes.length (Babbel.shown s)))
-        (for [i 0 (Numbers.length l)] (when (not (< (abs (Numbers.at l i)) 100000.0)) (set! good false)))
+        (for [i 0 (Numbers.length l)] (when (not (< (abs (Numbers.at l i)) 67108864.0)) (set! good false)))
         (for [i 0 n]
-          (do (when (not (all (>= (cell s i AT) (- end 0.000001)) (> (cell s i SECONDS) 0.0) (= (cell s i FIRST) place) (> (cell s i LAST) place)
+          (do (when (not (all (>= (cell s i AT) (- end 0.000001)) (> (cell s i SECONDS) 0.0) (= (cell s i FIRST) place) (>= (cell s i LAST) place)
                               (>= (cell s i LOUD) 0.0) (<= (cell s i LOUD) 1.0) (< (cell s i MIDDLE) 116.0) (> (cell s i MIDDLE) 11.0)))
                 (set! good false))
               (set! end (+ (cell s i AT) (cell s i SECONDS))) (set! place (cell s i LAST))))
@@ -305,6 +306,10 @@
 (defn test-without-moods-there-is-an-ordinary-one [] (in-voice s (all (= (mood-at s "Hoera!" -1) -1) (= (mood-at s "Hoera!" 7) -1))))
 (sig spread (Fn [(Ref Spreker.Speaker)] Float64))
 (defn spread [s] (let [m (whole s MIDDLE) t 0.0] (do (for [i 0 (count s)] (set! t (+ t (abs (- (cell s i MIDDLE) m))))) (/ t (cast Float64 (count s))))))
+(defn test-a-mood-without-words-comes-only-when-asked []
+  (in-voice s
+    (all (teach! s) (mood! s &[5.0 1.5 1.0 2.0 3.0 4.0 0.5 0.0 0.5 0.7 0.5 1.0] "schreeuw")
+         (say! s "GA NU WEG!" -1 1) (= (cell s 0 MOOD) (cast Float64 BOOS)) (say! s "{schreeuw}ga nu weg" -1 1) (= (cell s 0 MOOD) 5.0))))
 (defn test-sad-is-not-slow-anger []
   (in-voice s
     (let [text "Het vat van de molenaar is leeg." filled (fn [s] (/ (* (whole s SECONDS) (cast Float64 (count s))) (Babbel.length s)))]
@@ -317,3 +322,25 @@
                (< (over-seeds s text BOOS (whole s SHAKE)) (- (over-seeds s text DROEVIG (whole s SHAKE)) 0.2))          ; tremble
                ; an angry stress drops far, a sad one hangs
                (> (over-seeds s text BOOS (- (cell s 1 FROM) (cell s 1 TO))) (* 2.0 (over-seeds s text DROEVIG (- (cell s 1 FROM) (cell s 1 TO))))))))))
+
+; --- sounds --------------------------------------------------------------------
+
+; The row of the sounds a, b and c.
+(sig row (Fn [Int Int Int] Float64))
+(defn row [a b c] (cast Float64 (+ a (* 32 (+ b (* 32 c))))))
+(defn test-a-syllable-tells-its-sounds []
+  (in-voice s
+    (all (teach! s) (say! s "straks kan het babbelen" -1 1)
+         (= (cell s 0 LEAD) (row Spraak.S Spraak.T Spraak.R)) (= (cell s 0 TAIL) (row Spraak.K Spraak.S 0))
+         (= (cell s 1 LEAD) (row Spraak.K 0 0)) (= (cell s 1 TAIL) (row Spraak.N 0 0))
+         (= (cell s 3 LEAD) (row Spraak.B 0 0)) (= (cell s 3 TAIL) (row Spraak.P 0 0))
+         (say! s "schip, lang, bank, extra" -1 1)
+         (= (cell s 0 LEAD) (row Spraak.S Spraak.X 0)) (= (cell s 1 TAIL) (row Spraak.NG 0 0)) (= (cell s 2 TAIL) (row Spraak.NG Spraak.K 0)))))
+; A word can be shown in one spelling and said in another.
+(defn test-a-word-said-otherwise []
+  (in-voice s
+    (all (teach! s) (say! s "the {new|njoe} day" -1 1) (= (count s) 3)
+         (= (Bytes.length (Babbel.shown s)) 11)
+         (= (cell s 1 LEAD) (row Spraak.N Spraak.J 0)) (= (cell s 1 FIRST) 4.0) (= (cell s 2 FIRST) 8.0) (= (cell s 2 LAST) 11.0)
+         ; a mood still is one, and a bar with nothing on a side is only a sign
+         (say! s "{boos}dag {|x}" -1 1) (= (cell s 0 MOOD) 2.0))))

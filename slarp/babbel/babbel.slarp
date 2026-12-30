@@ -10,16 +10,26 @@
 (include "spreker.slarp")
 (include "maat.slarp")
 (include "wijs.slarp")
+(include "spraak.slarp")
 
 (defmodule Babbel
   (use Basis Letters Spreker)
-  (private gesture! answer!)
+  (private gesture! sounds-of answer!)
 
   (sig gesture! (Fn [(Ref Speaker) Float64 Int Float64 Int Float64] Unit))
   (defn gesture! [s at kind weight mood pitch]
     (let [l (of s gestures)]
       (do (Numbers.push! l at) (Numbers.push! l (cast Float64 kind)) (Numbers.push! l (clamp weight 0.0 1.0)) (Numbers.push! l (cast Float64 mood))
           (Numbers.push! l pitch))))
+  ; What is heard before the vowel, or after it. A digit, a sigh or a letter by
+  ; itself has only the class of its consonant.
+  (sig sounds-of (Fn [(Ref Speaker) (Ref Tekst.Syl) Bool] Int))
+  (defn sounds-of [s y late]
+    (let [codes @(Tekst.Page.codes (Speaker.page s)) row (Spraak.sounds codes (syl y first) (syl y last) late) class (if late (syl y coda) (syl y onset))
+          vowel (let [any-vowel false] (do (for [i (syl y first) (syl y last)] (when (has "aeiouy" (base (Ints.at codes i))) (set! any-vowel true))) any-vowel))]
+      (if (or vowel (= (syl y kind) Woord.LAUGH)) row
+        (cond (= class Woord.HARD) Spraak.T (= class Woord.SOFT) Spraak.D (= class Woord.HISS) Spraak.S (= class Woord.GUTTURAL) Spraak.X
+              (= class Woord.NASAL) Spraak.M (= class Woord.LIQUID) Spraak.R (= class Woord.BREATH) Spraak.H 0))))
   (sig answer! (Fn [(Ref Speaker)] Unit))
   (defn answer! [s]
     (let [l (syls-of s) rows (of s rows)]
@@ -35,7 +45,8 @@
                           (put (syl &y at)) (put (syl &y seconds)) (put (syl &y from)) (put (syl &y middle)) (put (syl &y to)) (put (syl &y loud))
                           (put (Woord.open-of v)) (put (Woord.to-open-of v)) (put (Woord.front-of v)) (put (Woord.to-front-of v))
                           (count (syl &y onset)) (count (syl &y coda)) (count (syl &y stress)) (put (syl &y shake)) (count m)
-                          (count (syl &y first)) (count (syl &y last))
+                          (count (Tekst.shown-at (Speaker.page s) (syl &y first))) (count (Tekst.shown-at (Speaker.page s) (syl &y last)))
+                          (count v) (count (sounds-of s &y false)) (count (sounds-of s &y true))
                           (of! s length (+ (syl &y at) (syl &y seconds))))))
                   (when (/= ends Tekst.BREATH)
                     (let [y (Tekst.Syls.at l (- (phrase &p last) 1)) size (min 0.35 (* 0.02 n))]

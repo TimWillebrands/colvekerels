@@ -1,0 +1,68 @@
+; The sounds of a syllable, read from its letters: what the lips, the tongue and
+; the throat do before its vowel (`lead`) and after it (`tail`). keel.slarp makes
+; them. The rules are those of Dutch, with a few spellings Dutch does not have, for
+; who writes a line in another language: gh as in "goal", th and dh, sh.
+;
+; A row of sounds is one number: 32 to the power of its place, times the sound.
+(include "../basis.slarp")
+(include "letters.slarp")
+
+(defmodule Spraak
+  (use Basis Letters)
+  (private at next-sound push vowel?)
+
+  (def P 1) (def T 2) (def K 3) (def B 4) (def D 5) (def G 6) (def F 7) (def S 8) (def SH 9) (def X 10) (def V 11) (def Z 12)
+  (def H 13) (def M 14) (def N 15) (def NG 16) (def L 17) (def R 18) (def W 19) (def J 20) (def TH 21) (def DH 22)
+  (def KS 30)                     ; the letter x: two sounds
+
+  (sig at (Fn [(Ptr Ints.List) Int Int] Int))
+  (defn at [codes i end] (if (< i end) (base (Ints.at codes i)) 0))
+  (defn vowel? [c] (and (/= c 0) (has "aeiou" c)))
+  ; The sound that begins at i, times 8, and how many letters it takes. `late`:
+  ; behind the vowel.
+  (sig next-sound (Fn [(Ptr Ints.List) Int Int Bool] Int))
+  (defn next-sound [codes i end late]
+    (let [a (at codes i end) b (at codes (+ i 1) end) c (at codes (+ i 2) end) is (fn [sound letters] (+ (* sound 8) letters))]
+      (cond (= a 115) (cond (any (= b 106) (= b 104)) (is SH 2)                                  ; sj sh
+                            (all (= b 99) (= c 104) (or late (= (at codes (+ i 3) end) 114))) (is S 3)   ; mensch, schrik
+                            (is S 1))
+            (= a 116) (if (= b 104) (is TH 2) (is T 1))
+            (= a 100) (if (= b 104) (is DH 2) (is (if late T D) 1))
+            (= a 98) (is (if late P B) 1)
+            (= a 99) (cond (= b 104) (is X 2) (= b 107) (is K 2) (any (= b 101) (= b 105) (= b 121)) (is S 1) (is K 1))
+            (= a 103) (if (= b 104) (is G 2) (is X 1))
+            (= a 110) (cond (= b 103) (is NG 2) (= b 107) (is NG 1) (is N 1))
+            (= a 112) (if (= b 104) (is F 2) (is P 1))
+            (= a 107) (is K 1) (= a 113) (is K 1)
+            (= a 102) (is F 1) (= a 118) (is (if late F V) 1) (= a 122) (is (if late S Z) 1)
+            (= a 120) (is KS 1)
+            (= a 104) (is (if late 0 H) 1)
+            (= a 109) (is M 1) (= a 108) (is L 1) (= a 114) (is R 1)
+            (= a 119) (cond late (is 0 1) (= b 114) (is V 1) (is W 1))
+            (any (= a 106) (= a 121)) (is (if late 0 J) 1)
+            (is 0 1))))
+
+  (sig push (Fn [Int Int] Int))
+  (defn push [row sound]
+    (let [n 1 last 0 left row]
+      (do (while (> left 0) (do (set! last (mod left 32)) (set! left (/ left 32)) (set! n (* n 32))))
+          (if (any (= sound 0) (= sound last) (> n 1048576)) row (+ row (* n sound))))))
+
+  ; The letters [first, end) of one syllable, and what stands between words. Gives
+  ; the row before the vowel, or with `late` the one after it.
+  (sig sounds (Fn [(Ptr Ints.List) Int Int Bool] Int))
+  (defn sounds [codes first end late]
+    (let [i first row 0
+          letter? (fn [i] (/= (at codes i end) 0))
+          open? (fn [i] (let [c (at codes i end)]
+                  (or (and (vowel? c) (not (all (= c 117) (> i first) (= (at codes (- i 1) end) 113))))
+                      (all (= c 121) (not (vowel? (at codes (+ i 1) end)))))))]
+      (do (while (and (< i end) (not (letter? i))) (set! i (+ i 1)))
+          (when late
+            (do (while (and (letter? i) (not (open? i))) (set! i (+ i 1)))
+                (while (and (letter? i) (or (open? i) (all (= (at codes i end) 106) (= (at codes (- i 1) end) 105)))) (set! i (+ i 1)))))
+          (while (and (letter? i) (not (open? i)))
+            (let [found (if (all (= (at codes i end) 117)) (+ (* W 8) 1) (next-sound codes i end late)) sound (/ found 8)]
+              (do (if (= sound KS) (set! row (push (push row K) S)) (set! row (push row sound)))
+                  (set! i (+ i (mod found 8))))))
+          row))))

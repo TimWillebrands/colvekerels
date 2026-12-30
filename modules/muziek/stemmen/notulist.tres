@@ -1,10 +1,7 @@
 [gd_resource type="Resource" script_class="Stem" format=3]
 
-[ext_resource type="Resource" path="res://modules/muziek/klanken/tik.tres" id="1_pgfd4"]
-[ext_resource type="Resource" path="res://modules/muziek/klanken/sis.tres" id="2_ajy2m"]
 [ext_resource type="Resource" path="res://modules/muziek/klanken/klavecimbel.tres" id="3_vxsoj"]
 [ext_resource type="Script" path="res://modules/muziek/stem.gd" id="4_3djg1"]
-[ext_resource type="Resource" path="res://modules/muziek/klanken/bastrom.tres" id="5_1qarm"]
 
 [resource]
 script = ExtResource("4_3djg1")
@@ -13,10 +10,8 @@ label = "De notulist"
 note = "Legt vast wat er gezegd had moeten worden. Klavecimbel."
 klank = ExtResource("3_vxsoj")
 gain = 0.74
-attack = 0.003
-release = 0.06
 push = 0.18
-mouth = 0.36
+mouth = 0.55
 hollow = 1.1
 ring = 0.74
 pitch = 52.0
@@ -26,3 +21,4 @@ melody = 0.5
 lilt = 0.3
 drawl = 0.15
 consonants = 0.35
+reed = 0.2
