@@ -1766,7 +1766,7 @@ const RITMES := {
 const STILTES := {
 	"verzaking": [3, 4], "wehe": [5, 6], "vloek": [3, 4], "regenboog": [5, 6], "intocht": [5, 6],
 	"hojotoho": [3, 4], "walse": [5, 6], "speer": [5, 6], "vuur": [4, 4], "draak": [8, 8], "ontwaken": [5, 6],
-	"wraak": [5, 6],
+	"onthulling": [5, 8], "wraak": [5, 6],
 }
 
 
@@ -1891,7 +1891,7 @@ func _ring_rijngoud() -> Bedrijf:
 			"zang": "[2+ _ 1+] [6 _ 5] [4 1 4] [5 _ 4] | [6 4 6] [1+ _ 6] [2+ 1+ 6] [4+ _ 1+] | [6 4 1] [1+ 6 4] 2+ 1+ | 1 _ [5 _ 1+] _ | [2+ _ 1+] [6 _ 5] [4 1 4] [5 _ 4] | [6 4 6] [1+ _ 6] [2+ 1+ 6] [4+ _ 1+] | [6 4 1] [1+ 6 4] 2+ 1+ | 1 _ _ ~",
 		}, {
 			"nixen": ["", "", "", "", "Weia! Waga! Woge, du Welle", "walle zur Wiege! Wagala weia!", "Wallala weiala weia!", ""],
-			"smid": ["", "", "", "", "", "", "", "{grom}Weia! Waga! Waga! Bah!"],
+			"smid": ["", "", "", "", "", "", "", "{duister}Weia! Waga! Waga! Bah!"],
 		}),
 		_scene("rijngoud", 8, "stamp", "I6 | I6 | V9 _ I _ | V9 _ I _ | I6 | I6 | V9 _ I _ | ii7 _ V7 _", {
 			"nixen": "~ | ~ | 6 _ 5 _ | 6 _ 5 _ | ~ | ~ | 2+ _ 1+ _ | 4+ _ 2+ _",
@@ -1920,8 +1920,8 @@ func _ring_rijngoud() -> Bedrijf:
 			"smid": "~ | ~ | ~ | ~ | [1 1 1] [b3 _ 1] ~ ~ | ~ ~ [1 _ 1] [1 ~ ~] | [1 _ 1] 4 ~ ~ | ~",
 			"mannen": "~ | [5- ~ ~] [5 ~ ~] ~ ~ | ~ | [5- ~ ~] [5 ~ ~] ~ ~ | ~ | ~ | ~ | [5- ~ ~] [5 ~ ~] [5- ~ ~] 5",
 		}, {
-			"smid": ["", "", "", "", "{grom}Nibelungen all'!", "{grom}Neigt euch nun", "{schreeuw}Alberich!", ""],
-			"mannen": ["", "{boos}Ho! Hei!", "", "{boos}Ho! Hei!", "", "", "", "{boos}Ho! Hei! Ho! Hei!"],
+			"smid": ["", "", "", "", "{duister}Nibelungen all'!", "{duister}Neigt euch nun", "{duister}Alberich!", ""],
+			"mannen": ["", "{voluit}Ho! Hei!", "", "{voluit}Ho! Hei!", "", "", "", "{voluit}Ho! Hei! Ho! Hei!"],
 		}),
 		# "Wehe!" is the hook of the song. Here they meet for the first time.
 		_scene("wehe", 8, "nibel", "i | i | bVI | i | i | i | bVI _ iv _ | V7", {
@@ -1930,7 +1930,7 @@ func _ring_rijngoud() -> Bedrijf:
 			"nixen": "b6 _ 5 _ | ~ | b6 _ 5 _ | ~ | b6 _ 5 _ | ~ | b3+ _ 2+ _ | ~",
 			"zang": "~ | b6 _ 5 _ | ~ | b6 _ 5 _ | ~ | b6 _ 5 _ | b3+ _ 2+ _ | 7 _ _ _",
 		}, {
-			"nixen": ["{bang}Wehe!", "", "{bang}Wehe!", "", "{bang}Wehe!", "", "{schreeuw}Wehe!", ""],
+			"nixen": ["{bang}Wehe!", "", "{bang}Wehe!", "", "{bang}Wehe!", "", "{bang}Wehe!", ""],
 		}),
 		# The curse stands on a fifth that shakes. The chord is Wagner's.
 		_scene("vloek", 8, "sleep", "vø7 | vø7 | iv^2 | V7 | vø7 | vø7 | bII | V7", {
@@ -1938,7 +1938,7 @@ func _ring_rijngoud() -> Bedrijf:
 			"zang": "5- _ b7- b2 | 4 _ b6- _ | ~ [~ ~ 1] 4 _ | 5 [_ _ 4] b3 5- | 5- _ b7- _ | b2 _ _ [_ _ b2] | 4 _ b6 _ | [b2+ _ 7] [b6 _ 5] [4 _ 2] 7-",
 			"haak": "~ | ~ | ~ | ~ | ~ [~ ~ 5] [b6 ~ 5] ~ | ~ [~ ~ 5] [b6 ~ 5] ~ | ~ [~ ~ 5] [b6 ~ 5] ~ | [5 5 5] [b6 b6 b6] [5 5 5] [b6 b6 b6]",
 		}, {
-			"smid": ["{grom}Wie durch Fluch", "{grom}er mir geriet", "{boos}verflucht", "{schreeuw}sei dieser Ring!", "", "", "", ""],
+			"smid": ["{duister}Wie durch Fluch", "{duister}er mir geriet", "{duister}verflucht", "{duister}sei dieser Ring!", "", "", "", ""],
 		}),
 		# Donner swings his hammer to clear the sky, and a hall full shouts with him.
 		_scene("donder", 8, "stamp", "I | iii | I | V | II | II | bVII | V7", {
@@ -1946,7 +1946,7 @@ func _ring_rijngoud() -> Bedrijf:
 			"zang": "~ | 3 [_ _ 1] 5- _ | ~ | [7- _ 2] [5 _ 7] 2+ _ | ~ | #4 [_ _ 2] 6- _ | ~ | [5- _ 7-] [2 _ 4] [5 _ 7] [2+ _ 4+]",
 			"haak": "~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] ~ | ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] ~ | ~ | ~ | ~ | [5 ~ 5] [5 ~ 5] [b6 ~ 5] [b6 ~ 4]",
 		}, {
-			"mannen": ["{schreeuw}Heda! Heda! Hedo!", "", "{schreeuw}zu mir, du Gedüft!", "", "{schreeuw}Heda! Heda! Hedo!", "", "{schreeuw}ihr Dünste, zu mir!", ""],
+			"mannen": ["{voluit}Heda! Heda! Hedo!", "", "{voluit}zu mir, du Gedüft!", "", "{voluit}Heda! Heda! Hedo!", "", "{voluit}ihr Dünste, zu mir!", ""],
 		}),
 		# The bridge of the rainbow, and the sword that nobody has made yet.
 		_scene("regenboog", 8, "stamp", "I | I | IV^2 | I | I _ vi _ | IV | bVI _ bVII _ | V7", {
@@ -1968,7 +1968,7 @@ func _ring_rijngoud() -> Bedrijf:
 		"tempo_rise": 6.0, "tempo_build": 4.0, "build_from": 0.55,
 		"force_low": 0.56, "force_high": 0.94, "madness_low": 0.2, "madness_high": 0.62, "madness_build": 0.12,
 		# The orchestra is the star here: a voice is one of its colours.
-		"sung_db": -5.5})
+		"sung_db": -4.0})
 	# E flat, G flat, B, and the last chord of the act is already the fifth of the next.
 	act.bridge = _scene("daling", 4, "nibel", "i | bIII | bVI | bIII7", {
 		"zang": "1+ _ _ [_ _ 5] | b3+ _ _ [_ _ b7] | b6 _ b3+ _ | b7 _ [b3+ _ b5+] [b7+ _ b7+]",
@@ -2018,27 +2018,30 @@ func _ring_walkure() -> Bedrijf:
 		}),
 		_scene("rit", 8, "galop", "i | i | bIII | bIII | bIII | bIII | v | V", {
 			"zang": "[1 _ _ 5- 1 _] 3 1 | [3 _ _ 1 3 _] 5 3 | [5 _ _ 3 5 _] 7 7- | [3 _ _ 7- 3 _] 5 _ | [3 _ _ 7- 3 _] 5 3 | [5 _ _ 3 5 _] 7 5 | [7 _ _ 5 7 _] 2+ 2 | [5 _ _ 2 5 _] #7 _",
+			"rit": "[1 _ _ 5- 1 _] 3 1 | [3 _ _ 1 3 _] 5 3 | [5 _ _ 3 5 _] 7 7- | [3 _ _ 7- 3 _] 5 _ | [3 _ _ 7- 3 _] 5 3 | [5 _ _ 3 5 _] 7 5 | [7 _ _ 5 7 _] 2+ 2 | [5 _ _ 2 5 _] #7 _",
 		}),
 		# A scream that starts on a chord that will not close.
 		_scene("hojotoho", 8, "galop", "bVI+ | bVI+ | I | I | bVII+ | bVII+ | V | V7", {
 			"heldin": "[6- _ _ 1 #3 _] 6 ~ | [6- _ _ 1 #3 _] 6 ~ | [5 _ _ 5 ~ ~] 5+ _ | ~ | [7- _ _ #2 4 _] 7 ~ | [7- _ _ #2 4 _] 7 ~ | [5 _ _ 5 ~ ~] 5+ _ | ~",
 			"zang": "~ ~ [6- _ _ 1 #3 _] | 6 _ [6- _ _ 1 #3 _] | 5 _ _ | [5+ #4+ 4+ #3+ 3+ 2+] [#1+ 1+ #7 7 #6 6] 5 | ~ ~ [7- _ _ #2 4 _] | 7 _ [7- _ _ #2 4 _] | 5 _ _ | [5+ #4+ 4+ #3+ 3+ 2+] [#1+ 1+ #7 7 #6 6] 5",
+			"rit": "~ ~ [6- _ _ 1 #3 _] | 6 _ [6- _ _ 1 #3 _] | 5 _ _ | [5+ #4+ 4+ #3+ 3+ 2+] [#1+ 1+ #7 7 #6 6] 5 | ~ ~ [7- _ _ #2 4 _] | 7 _ [7- _ _ #2 4 _] | 5 _ _ | [5+ #4+ 4+ #3+ 3+ 2+] [#1+ 1+ #7 7 #6 6] 5",
 		}, {
-			"heldin": ["{blij}Hojotoho!", "{blij}Hojotoho!", "{schreeuw}Heiaha!", "", "{blij}Hojotoho!", "{blij}Hojotoho!", "{schreeuw}Heiaha!", ""],
+			"heldin": ["{blij}Hojotoho!", "{blij}Hojotoho!", "{voluit}Heiaha!", "", "{blij}Hojotoho!", "{blij}Hojotoho!", "{voluit}Heiaha!", ""],
 		}),
 		_scene("rit_majeur", 8, "galop", "I | I | iii | I | iv _ i | iv _ i | iv _ bII | V7", {
 			"zaal": "x _ _",
 			"zang": "[1 _ _ 5- 1 _] #3 1 | [#3 _ _ 1 #3 _] 5 #3 | [5 _ _ #3 5 _] #7 5 | [#3 _ _ 1 #3 _] 5 _ | [6- _ _ 4- 6- _] 1 _ | [6 _ _ 4 6 _] 1+ _ | [6 _ _ 4 6 _] b2+ _ | 5 _ #7 _",
+			"rit": "[1 _ _ 5- 1 _] #3 1 | [#3 _ _ 1 #3 _] 5 #3 | [5 _ _ #3 5 _] #7 5 | [#3 _ _ 1 #3 _] 5 _ | [6- _ _ 4- 6- _] 1 _ | [6 _ _ 4 6 _] 1+ _ | [6 _ _ 4 6 _] b2+ _ | 5 _ #7 _",
 			"mannen": "~ | ~ | ~ | ~ ~ [5- _ _ 5- 5- _] | 5 ~ ~ | ~ ~ [5- _ _ 5- 5- _] | 5 ~ ~ | ~",
 		}, {
-			"mannen": ["", "", "", "{schreeuw}Hojoto", "{schreeuw}ho!", "{schreeuw}Hojoto", "{schreeuw}ho!", ""],
+			"mannen": ["", "", "", "{voluit}Hojoto", "{voluit}ho!", "{voluit}Hojoto", "{voluit}ho!", ""],
 		}),
 		# Siegmund calls his father. Two notes, an octave, as long as a breath lasts.
 		_scene("walse", 8, "galop", "i | i | bVI | bVI | bIII | bIII | V | V7", {
 			"smid": "5 _ [_ _ 5-] | ~ | 6 _ [_ _ 6-] | ~ | [~ ~ 3] [3 _ 4] 5 | ~ | 5 _ 5- | 1+ _ 1",
 			"zang": "~ | 1 _ _ | ~ | 6- _ _ | 3+ _ [3 _ 5] | [7 _ 3+] 5+ _ | 5+ _ _ | #7 _ _",
 		}, {
-			"smid": ["{schreeuw}Wälse!", "", "{schreeuw}Wälse!", "", "{boos}Wo ist dein Schwert?", "", "{schreeuw}Nothung!", "{schreeuw}Nothung!"],
+			"smid": ["{voluit}Wälse!", "", "{voluit}Wälse!", "", "{duister}Wo ist dein Schwert?", "", "{voluit}Nothung!", "{voluit}Nothung!"],
 		}),
 		# The spear that holds the world: a scale that only goes down.
 		_scene("speer", 8, "hamer", "i | bVI | iv | V | i | bVI | bII | V7", {
@@ -2046,21 +2049,23 @@ func _ring_walkure() -> Bedrijf:
 			"zang": "[1+ _ 7] [6 _ 5] [4 _ 3] | [2 _ 1] 6- _ | [4+ _ 3+] [2+ _ 1+] [7 _ 6] | 5 _ _ | ~ | ~ | ~ | 5 _ #7",
 			"smid": "~ | ~ | ~ | ~ | [~ ~ 5] 1+ 1 | ~ | [~ ~ 5] b2+ b2 | ~",
 		}, {
-			"smid": ["", "", "", "", "{droef}Das Ende!", "", "{schreeuw}Das Ende!", ""],
+			"smid": ["", "", "", "", "{droef}Das Ende!", "", "{brul}Das Ende!", ""],
 		}),
-		# Loge's fire, and in it the first of the words that are to come.
+		# Loge's fire, and in it somebody who has the beat of the words and not yet the words.
 		_scene("vuur", 8, "hamer", "bIII | bIII | bVI | bVI | bVII | i | iv | V7", {
 			"zang": "3 1+ [7 _ 5] | 3 1+ [7 _ 5] | 6 4+ [3+ _ 1+] | 6 4+ [3+ _ 1+] | 7 5+ [4+ _ 2+] | 1+ 6+ [5+ _ 3+] | 4 2+ [1+ _ 6] | 5 #3+ [2+ _ #7]",
 			"golf": "[5 4 5 6 5 4] [5 4 5 6 5 4] [5 4 5 6 5 4] | [6 5 6 7 6 5] [6 5 6 7 6 5] [6 5 6 7 6 5]",
+			"haak": "~ | ~ | ~ | ~ | ~ | ~ ~ [5 ~ 5] | ~ | [5 ~ 5] [5 ~ 5] [6 ~ 4]",
 			"smid": "~ | ~ | ~ | [5- ~ 5-] [5- ~ 5-] [6- ~ 5-] | ~ | ~ | ~ | [5- ~ 5-] [5- ~ 5-] [6- ~ 5-]",
 		}, {
-			"smid": ["", "", "", "{fluister}{babble, babble, bitch, bitch|bäbbel bäbbel bitsj bitsj}", "", "", "", "{fluister}{rebel, rebel, party|rebbel rebbel partie}"],
+			"smid": ["", "", "", "{fluister}Ba ba, ba ba, bi, bi", "", "", "", "{fluister}Re re, re re, pa, pa"],
 		}),
 		_scene("smeden", 8, "hamer", "bIII+ | bIII+ | V7 | i | bVI _ v | iv _ bIII | iiø7 | V7", {
 			"smid": "3 _ [_ _ 3-] | 3 _ [_ _ 3-] | 2 [_ _ 3] 2 | 1 _ ~ | [~ ~ 1] [3 _ 1] [3 _ 1] | 4 [_ _ 3] ~ | ~ | ~",
 			"zang": "3+ _ [_ _ 3] | 3+ _ [_ _ 3] | 2+ [_ _ 3+] 2+ | 1+ _ 7 | [3 _ 5] [4 _ 3] [2 _ 4] | [3 _ 2] [1 _ 3] [2 _ 1] | [2 _ 4] [6 _ 1+] 2+ | #7 _ _",
+			"haak": "~ | ~ | ~ | ~ ~ [5 ~ 5] | [5 ~ 5] [6 ~ 5] [6 ~ 4] | ~ | ~ ~ [5 ~ 5] | [5 ~ 5] [6 ~ 5] [6 ~ 4]",
 		}, {
-			"smid": ["{schreeuw}Nothung!", "{schreeuw}Nothung!", "{boos}Neidliches", "{schreeuw}Schwert!", "{boos}Was musstest du zer", "{boos}springen?", "", ""],
+			"smid": ["{voluit}Nothung!", "{voluit}Nothung!", "{boos}Neidliches", "{brul}Schwert!", "{boos}Was musstest du zer", "{boos}springen?", "", ""],
 		}),
 		_scene("hoho", 8, "hamer", "i | i | bVI | V | i | i | iv _ bII | V7", {
 			"mannen": "[1 _ 5] [1 _ 5] ~ | [1 _ 1+] _ ~ | ~ | ~ | [1 _ 5] [1 _ 5] ~ | [1 _ 1+] _ ~ | [1 _ 4] [1 _ 4] [b2 _ 4] | 5 _ ~",
@@ -2068,7 +2073,7 @@ func _ring_walkure() -> Bedrijf:
 			"zang": "~ | ~ ~ [5 6 7] | 1+ _ _ | #7 _ 5 | ~ | ~ ~ [5 6 7] | 1+ _ b2+ | #7 _ _",
 			"haak": "~ ~ [5 ~ 5] | [5 ~ 5] [6 ~ 5] [6 ~ 4] | ~ | ~ | ~ ~ [5 ~ 5] | [5 ~ 5] [6 ~ 5] [6 ~ 4] | ~ | [5 5 5] [6 6 6] [#7 #7 #7]",
 		}, {
-			"mannen": ["{boos}Hoho! Hoho!", "{boos}Hohei!", "", "", "{boos}Hoho! Hoho!", "{boos}Hohei!", "{schreeuw}Hoho! Hoho! Hahei!", "{schreeuw}Ho!"],
+			"mannen": ["{boos}Hoho! Hoho!", "{boos}Hohei!", "", "", "{boos}Hoho! Hoho!", "{boos}Hohei!", "{voluit}Hoho! Hoho! Hahei!", "{voluit}Ho!"],
 			"smid": ["", "", "{boos}Schmiede, mein Hammer", "{boos}ein hartes Schwert!", "", "", "", ""],
 		}),
 		# The dragon sleeps on a tritone. The bridge of the song wakes on it.
@@ -2077,17 +2082,19 @@ func _ring_walkure() -> Bedrijf:
 			"zang": "~ | b5- _ 1- | ~ | b5- _ 1- | ~ | b5- _ 1- | b2 _ _ | 5- _ #7-",
 			"smid": "[1- _ 1-] [1 _ 1-] b2- | ~ | [b2- _ b2-] [b2 _ 1-] ~ | ~ | ~ | ~ | ~ | [5- ~ 5-] [6- ~ 5-] [6- 5- 4-]",
 		}, {
-			"smid": ["{grom}Ich lieg' und besitz'", "", "{grom}lasst mich schlafen!", "", "", "", "", "{fluister}{babble, babble, babble, blah|bäbbel bäbbel bäbbel bla}"],
+			"smid": ["{duister}Ich lieg' und besitz'", "", "{duister}lasst mich schlafen!", "", "", "", "", "{fluister}Ba ba, ba ba, ba ba, ba"],
 		}),
 		_scene("hoornroep", 8, "galop", "bIII | bVII | bIII | bVII | iv | bVII | bVI | V", {
 			"zang": "[3 7 _] [5 3 4] [5 6 5] | [4 7 _] _ ~ | [3 7 _] [5 3 4] [5 6 5] | [4 7 6] [5 6 5] [4 5 3] | [4 1+ _] [6 4 5] [6 7 6] | [5 7 _] _ [7 1+ 2+] | [3+ _ 1+] [6 _ 1+] 3+ | #7 _ 5",
 			"vogel": "~ | ~ [7 5 7] [3+ _ 5+] | ~ | ~ | ~ | ~ [2+ 7 2+] [5+ _ 7+] | [6+ 5+ 3+] [1+ 3+ 5+] 6+ | 5+ _ ~",
+			"haak": "~ | ~ | ~ | ~ ~ [5 ~ 5] | [5 ~ 5] [6 ~ 5] [6 ~ 4] | ~ | ~ | [5 5 5] [6 6 6] [#7 #7 #7]",
 		}),
 		_scene("wala", 8, "galop", "i | bII | bVI | iv | i | bII | vi° | V7", {
 			"smid": "5 _ [_ _ 5] | 1+ _ [_ _ 5] | ~ | [~ ~ 1] 5 _ | ~ | ~ | ~ | ~",
 			"zang": "~ ~ [1 _ 2] | 3 [_ _ 4] 5 | 6 _ [_ _ 3] | 4 _ _ | 1 _ [1 _ 2] | b2 [_ _ 3] 4 | #6 _ [_ _ 1+] | #7 _ 5",
+			"haak": "~ | ~ | ~ | ~ | [5 ~ 5] [5 ~ 5] [6 ~ 4] | ~ | ~ ~ [5 ~ 5] | [5 ~ 5] [6 ~ 5] [6 ~ 4]",
 		}, {
-			"smid": ["{schreeuw}Wache,", "{schreeuw}Wala!", "", "{schreeuw}Erwach!", "", "", "", ""],
+			"smid": ["{voluit}Wache,", "{voluit}Wala!", "", "{brul}Erwach!", "", "", "", ""],
 		}),
 		# Two chords, and somebody opens their eyes.
 		_scene("ontwaken", 8, "hamer", "i | bVI | i | bvii | i | bVI | bIII | bVII7", {
@@ -2095,6 +2102,7 @@ func _ring_walkure() -> Bedrijf:
 			"heldin": "~ | 1+ [_ _ 1+] [3+ _ 1+] | ~ | 7 [_ _ 7] 2+ | ~ | [1+ _ 1+] [3+ 1+ 3+] 6+ | ~ | ~",
 			"zang": "5 _ _ | ~ | 5 _ _ | ~ | 5 _ _ | ~ | 5 _ [_ _ 7] | 2+ _ 4+",
 			"golf": "[1 2 3] [4 5 6] [7 8 9] | [9 8 7] [6 5 4] [3 2 1]",
+			"haak": "~ ~ [5 ~ 5] | ~ | [5 ~ 5] [5 ~ 5] [6 ~ 4] | ~ | [5 ~ 5] [5 ~ 5] [6 ~ 4] | ~ | [5 ~ 5] [5 ~ 5] [6 ~ 5] | [6 ~ 4] ~ ~",
 		}, {
 			"heldin": ["", "{plechtig}Heil dir, Sonne!", "", "{plechtig}Heil dir, Licht!", "", "{blij}Heil dir, leuchtender Tag!", "", ""],
 		}),
@@ -2102,20 +2110,43 @@ func _ring_walkure() -> Bedrijf:
 			"zaal": "x _ _",
 			"heldin": "[3+ _ 4+] 3+ [7 _ 5] | [1+ _ 2+] 1+ 6 | [5+ _ 6+] 5+ [3+ _ 7] | [2+ _ 4+] 3+ 2+ | ~ | ~ | ~ | ~",
 			"zang": "3 _ _ | 6 _ _ | 7 _ _ | 7 _ 5 | 4 _ [6 _ 1+] | 2+ _ [4+ _ 2+] | 3+ _ 1+ | #7 _ _",
+			"haak": "~ | ~ | ~ | ~ | ~ ~ [5 ~ 5] | [5 ~ 5] [6 ~ 5] [6 ~ 4] | [5 ~ 5] [5 ~ 5] [6 ~ 5] | [5 5 5] [6 6 6] [#7 #7 #7]",
 		}, {
-			"heldin": ["{blij}Leuchtende Liebe", "{blij}lachender Tod!", "{schreeuw}Leuchtende Liebe", "{schreeuw}lachender Tod!", "", "", "", ""],
+			"heldin": ["{blij}Leuchtende Liebe", "{blij}lachender Tod!", "{brul}Leuchtende Liebe", "{brul}lachender Tod!", "", "", "", ""],
+		}),
+		# They ride once more, and what fills the gaps of their tune is the song.
+		_scene("rit_ijzer", 8, "galop", "i | i | bIII | bIII | bVI | iv | bII | V7", {
+			"zang": "[1 _ _ 5- 1 _] 3 1 | [3 _ _ 1 3 _] 5 3 | [5 _ _ 3 5 _] 7 5 | [3 _ _ 7- 3 _] 5 _ | [6 _ _ 3 6 _] 1+ 6 | [4 _ _ 1 4 _] 6 4 | [4 _ _ b2 4 _] 6 4 | 5 _ #7",
+			"rit": "[1 _ _ 5- 1 _] 3 1 | [3 _ _ 1 3 _] 5 3 | [5 _ _ 3 5 _] 7 5 | [3 _ _ 7- 3 _] 5 _ | [6 _ _ 3 6 _] 1+ 6 | [4 _ _ 1 4 _] 6 4 | [4 _ _ b2 4 _] 6 4 | 5 _ #7",
+			"haak": "~ [5 ~ 5] [6 ~ 5] | ~ [5 ~ 5] [6 ~ 4] | ~ [5 ~ 5] [6 ~ 5] | [5 ~ 5] [5 ~ 5] [6 ~ 4] | ~ [5 ~ 5] [6 ~ 5] | ~ [5 ~ 5] [6 ~ 4] | ~ [5 ~ 5] [6 ~ 5] | [5 5 5] [6 6 6] [#7 #7 #7]",
+			"heldin": "~ | ~ | ~ | [3 _ _ 5 7 _] 3+ ~ | ~ | ~ | ~ | [5 _ _ #7 2+ _] 5+ ~",
+		}, {
+			"heldin": ["", "", "", "{blij}Hojotoho!", "", "", "", "{voluit}Hojotoho!"],
 		}),
 	]
-	var act := _act("De Walkure en Siegfried", "B", "mineur", 91, 3, scenes, [], {
+	# The Valkyries come back after the fire that was lit round one of them, and close
+	# the act. A short act does not get past the forge, so the first time is before it.
+	var order := ["storm", "rit", "hojotoho", "rit_majeur", "walse", "speer", "vuur", "rit_ijzer", "smeden", "hoho",
+		"draak", "hoornroep", "wala", "ontwaken", "lachende_dood", "rit_ijzer"]
+	var act := _act("De Walkure en Siegfried", "B", "mineur", 91, 3, scenes, order, {
 		"tempo_rise": 7.0, "tempo_build": -2.0, "build_from": 0.55,
 		"force_low": 0.56, "force_high": 0.96, "madness_low": 0.34, "madness_high": 0.84, "madness_build": 0.12,
 		"sung_db": 2.0, "sung_room_db": -4.0})
-	# The chords of the awakening are those of the Norns, half a tone away; the
-	# last of them is the fifth of D.
-	act.bridge = _scene("schemer", 4, "sleep", "i | bVI | iv | bVII7", {
-		"zang": "5 _ _ | 6 _ [_ _ 1+] | 1+ _ 6 | 7 _ [2+ _ 4+]",
-		"smid": "~ | ~ | ~ | [5- ~ 5-] [5- ~ 5-] [6- 5- 4-]",
-	}, {"smid": ["", "", "", "{prevel}{babble, babble, bitch, bitch, bitch|bäbbel bäbbel bitsj bitsj bitsj}"]})
+	# The song walks in and says nothing yet. Its hook has four beats and the opera
+	# three, so it goes its own way over the bar lines: a music box, then the celli.
+	# The Valkyries call from further off than before, and each time from nearer.
+	# The last chord is the fifth of D.
+	act.bridge = _scene("schemer", 8, "", "i | bVI | i | bVI | iv | bII | bVII | bVII7", {
+		"zang": "5 _ _ | 6 _ _ | ~ ~ [1 _ _ 5- 1 _] | 3 _ _ | [4 _ _ 1 4 _] 6 4 | b2 _ _ | [7- _ _ 4- 7- _] 2 7- | [2 _ _ 7- 2 _] 4 7",
+		"rit": "~ | ~ | ~ | ~ | ~ | ~ | [7- _ _ 4- 7- _] 2 7- | [2 _ _ 7- 2 _] 4 7",
+		"haak_doos": "~ | ~ [5 5 5 5] [6 ~ ~ 5] | [~ ~ 6 ~] [4 ~ 6 ~] [5 5 5 5] | [6 ~ ~ 5] [~ ~ 6 ~] [4 ~ ~ ~] | [5 5 5 5] [6 ~ ~ 5] [~ ~ 6 ~] | [4 ~ 6 ~] [5 5 5 5] [6 ~ ~ 5] | [~ ~ 6 ~] [4 ~ 6 ~] [5 5 5 5] | [6 ~ ~ 5] [~ ~ 6 ~] [4 ~ ~ ~]",
+		"haak_laag": "~ | ~ | ~ | ~ | [5 5 5 5] [6 ~ ~ 5] [~ ~ 6 ~] | [4 ~ 6 ~] [5 5 5 5] [6 ~ ~ 5] | [~ ~ 6 ~] [4 ~ 6 ~] [5 5 5 5] | [6 ~ ~ 5] [~ ~ 6 ~] [4 ~ ~ ~]",
+		"dek": "x _ _",
+		"bodem": "r _ _",
+		"donder": "~ | ~ | ~ | ~ ~ [~ o o] | x ~ ~ | x ~ [~ o o] | x ~ [o o o] | [o o o o] [x x x x] [X X X X]",
+		"trap": "~ | ~ | ~ | ~ | x ~ ~ | x ~ ~ | x ~ x | X [X ~ x ~] [X x X x]",
+		"slag": "~ | ~ | ~ | ~ | ~ | ~ | ~ ~ [~ ~ o o] | ~ [o o o o] [x x x X]",
+	})
 	_lull(act, [
 		_bij_druk(_scene("noodlot", 8, "", "i | VII7 | VII7 | VII7 | ii | bII7 | V7 | V7", {
 			"zang": "5- _ [_ _ #4-] | #6- _ _ | ~ | ~ | #6- _ [_ _ 6-] | #7- _ _ | ~ | ~ ~ 5-",
@@ -2136,7 +2167,7 @@ func _ring_walkure() -> Bedrijf:
 		}, {
 			"oudste": ["", "{droef}Leb wohl, du kühnes", "{droef}herrliches Kind!", "{droef}Leb wohl!", "", "", "", ""],
 		}),
-	], _zin("sintels", 2, "bVI _ iv | i"), _zin("oploop", 2, "iv _ bII | V7"))
+	], _zin("sintels", 2, "bVI _ iv | i"), _zin("oploop", 2, "iv _ bII | V7", {"rit": "[4 _ _ 1 4 _] 6 4 | [5 _ _ 2 5 _] #7 _"}))
 	return act
 
 
@@ -2158,10 +2189,30 @@ func _ring_schemering() -> Bedrijf:
 	var verse := {
 		"smid": " | ".join([babbel, geweld, "~", "~", luid[2], luid[3], "~", "~"]),
 		"haak": " | ".join(["~", "~", "~", "~ ~ ~ [4 ~ 6 ~]", haak, haak_kort, "~", haak]),
+		# Where the brass answers, the strings run under it.
+		"golf": "~ | ~ | [4 3 2 3] [4 3 2 3] [5 4 3 4] [5 4 3 4] | [4 5 6 5] [4 5 6 5] [6 5 4 5] [6 5 4 3] | ~ | ~ | [6 5 4 3] [6 5 4 3] [5 4 3 2] [5 4 3 2] | [4 5 6 5] [4 5 6 5] [6 5 4 5] [6 5 4 3]",
 		"zang": "~ | ~ | 5- _ 7- b2 | 4 _ [_ _ _ 3] #7- | 6- _ 5- _ | 6- _ 5- _ | [1+ 7 6 5] [4 3 2 1] 6- _ | [2+ 1+ #7 6] [5 4 3 2] #7- _",
 	}
-	var verse_words := {"smid": ["{spottend}" + GEBABBEL, "{boos}" + GEWELD, "", "", "{dronken}" + BLABLA, "{schreeuw}" + LEUS, "", ""]}
+	var verse_words := {"smid": ["{spottend}" + GEBABBEL, "{boos}" + GEWELD, "", "", "{dronken}" + BLABLA, "{boos}" + LEUS, "", ""]}
 	var scenes := [
+		# The wave lands on the Valkyries, and the song is under them: the octaves of its
+		# chorus in the horns, its hook in the guitar. Then everybody is gone but the
+		# music box, and somebody whispers. These are the first words of the song, and
+		# after a whole opera they are true. A call and a roll, and he says it out loud.
+		_scene("onthulling", 8, "refrein", "i | bIII | bVI | V | i | i | i | V7", {
+			"sprong": sprong + " | 3 ~ ~ 3+ ~ ~ 3 ~ ~ 3+ ~ ~ 3 ~ 3+ ~ | 6- ~ ~ 6 ~ ~ 6- ~ ~ 6 ~ ~ 6- ~ 6 ~ | 5- ~ ~ 5 ~ ~ 5- ~ ~ 5 ~ ~ 5- ~ #7- ~ | ~ | ~ | ~ | ~",
+			"haak": "~ | " + haak + " | ~ | " + haak_kort + " | ~ | ~ | ~ | ~",
+			"hart": "~ | ~ | ~ | ~ | ~ | x ~ ~ ~ | x ~ [~ x] ~ | x ~ x [x x]",
+			"haak_doos": "~ | ~ | ~ | ~ | " + haak + " | " + haak + " | " + haak_kort + " | ~",
+			"zang": "[1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 7- 3 _] 5 _ 3 | [6 _ _ 3 6 _] 1+ _ 6 | [5 _ _ 2 5 _] #7 _ _ | ~ | ~ | ~ | [5- _ _ 2- 5- _] #7- _ 2",
+			"rit": "[1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 7- 3 _] 5 _ 3 | [6 _ _ 3 6 _] 1+ _ 6 | [5 _ _ 2 5 _] #7 _ _ | ~ | ~ | ~ | [5- _ _ 2- 5- _] #7- _ 2",
+			"golf": "[4 3 2 3] [4 3 2 3] [5 4 3 4] [5 4 3 4] | [4 5 6 5] [4 5 6 5] [6 5 4 5] [6 5 4 3] | [4 3 2 3] [4 3 2 3] [5 4 3 4] [5 4 3 4] | [4 5 6 5] [4 5 6 5] [6 5 4 5] [6 5 4 3] | ~ | ~ | ~ | ~",
+			"zaal": "~ | ~ | x _ _ _ | x _ _ _ | ~ | ~ | ~ | ~",
+			"gitaar": "r! ~ ~ ~ | r! ~ ~ r | r! ~ ~ r! ~ ~ r! ~ ~ r! ~ ~ r! ~ r r | r! ~ ~ r! ~ ~ r! ~ r! r r r r! r r r | ~ | ~ | ~ | ~",
+			"muur": "~ | ~ | r _ _ _ | r _ r r | ~ | ~ | ~ | ~",
+			"donder": "X ~ x ~ | x ~ x ~ | X ~ x ~ | X ~ x [x x x x] | X ~ ~ ~ | x ~ ~ ~ | x ~ ~ ~ | ~ ~ [o o o o] [x x x X]",
+			"smid": "~ | ~ | ~ | ~ | ~ [1 1] [7- 1] b2 1 7- 1 ~ | ~ [1 1] [7- 1] [b2 1] 7- b2 1 ~ | " + babbel + " | ~",
+		}, {"smid": ["", "", "", "", "{fluister}" + ALLES, "{fluister}" + NIETS, "{fluister}" + GEBABBEL, ""]}),
 		_scene("couplet", 8, "couplet", "i | i | vø7 | V7 | i | i | bVI | V", verse, verse_words),
 		# Everything has been said before. The last bar is the run at the wall.
 		_scene("alles", 4, "adem", "i | bIII | bVII | i", {
@@ -2173,7 +2224,7 @@ func _ring_schemering() -> Bedrijf:
 			"slag": "~ | ~ | ~ ~ [o o o o] [x x x x] | ~ ~ ~ [X X X X]",
 			"gitaar": "r! ~ ~ ~ | r! ~ ~ ~ | r! ~ r! ~ | r! ~ ~ ~",
 			"muur": "r _ _ _ | r _ _ _ | r _ r _ | r ~ ~ ~",
-		}, {"smid": ["{prevel}" + ALLES, "{prevel}" + NIETS, "{boos}" + NAAM, "{schreeuw}" + KLAAR]}),
+		}, {"smid": ["{spottend}" + ALLES, "{boos}" + NIETS, "{boos}" + NAAM, "{schreeuw}" + KLAAR]}),
 		_scene("refrein", 8, "refrein", "i | bIII | bVII | i | i | bIII | bVII | i _ _ bVII", _refrein_lijnen(sprong), _refrein_woorden()),
 		# The same chorus when the orchestra has it: the Valkyries ride over the
 		# riff, and the hall shouts no more than the two lines that say it all.
@@ -2181,7 +2232,8 @@ func _ring_schemering() -> Bedrijf:
 			"sprong": _refrein_lijnen(sprong)["sprong"],
 			"mannen": "~ | ~ | ~ | 5 5 4 6 5 _ ~ ~ | ~ | ~ | ~ | 5 5 4 6 5 _ ~ ~",
 			"zang": "[1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 7- 3 _] 5 _ 3 | [4 _ _ 2 4 _] 7 _ 4 | [5 _ _ 3 5 _] 1+ _ _ | [1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 7- 3 _] 5 _ 3 | [4 _ _ 2 4 _] 7 _ 2+ | 1+ _ _ 2+",
-		}, {"mannen": ["", "", "", "{schreeuw}" + DIT_IS, "", "", "", "{schreeuw}" + STA_OP]}),
+			"rit": "[1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 7- 3 _] 5 _ 3 | [4 _ _ 2 4 _] 7 _ 4 | [5 _ _ 3 5 _] 1+ _ _ | [1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 7- 3 _] 5 _ 3 | [4 _ _ 2 4 _] 7 _ 2+ | 1+ _ _ 2+",
+		}, {"mannen": ["", "", "", "{brul}" + DIT_IS, "", "", "", "{brul}" + STA_OP]}),
 		# Hagen calls the men to arms with the hook of the song in his mouth.
 		_scene("hoiho", 8, "sleep", "i | i° | i | i° | i | i° | bII | V7", {
 			"mannen": "1 [b2 _ _ _] _ ~ | ~ | [1 ~ b2 _] _ [1 1] ~ | ~ | ~ | ~ | ~ | ~ ~ [b2 ~ ~ ~] 1",
@@ -2189,8 +2241,8 @@ func _ring_schemering() -> Bedrijf:
 			"ijzer": "1 ~ 1 1 ~ 1 b2 ~ 1 ~ ~ ~ ~ ~ ~ ~ | 1 ~ 1 1 ~ 1 b2 ~ b5 ~ ~ ~ 4 ~ ~ ~ | 1 ~ 1 1 ~ 1 b2 ~ 1 ~ ~ ~ ~ ~ ~ ~ | 1 ~ 1 1 ~ 1 b2 ~ b5 ~ ~ ~ 4 ~ ~ ~ | 1 ~ 1 1 ~ 1 b2 ~ 1 ~ ~ ~ ~ ~ ~ ~ | 1 ~ 1 1 ~ 1 b2 ~ b5 ~ ~ ~ 4 ~ ~ ~ | b2 ~ b2 b2 ~ b2 1 ~ b2 ~ ~ ~ ~ ~ ~ ~ | 5- ~ ~ ~ 5- ~ ~ ~ 5- ~ 5- ~ 5- 5- 5- 5-",
 			"zang": "~ | 1 _ b5- _ | ~ | 1 _ b5- _ | ~ | 1 _ b5- _ | b2 _ _ _ | 5 _ #7 _",
 		}, {
-			"mannen": ["{schreeuw}Hoiho!", "", "{schreeuw}Hoihohoho!", "", "", "", "", "{schreeuw}Hoiho!"],
-			"smid": ["", "", "", "", "{schreeuw}Ihr Gibichsmannen, macht auf!", "", "{schreeuw}Waffen! Waffen!", "{schreeuw}Gute Wehr!"],
+			"mannen": ["{brul}Hoiho!", "", "{brul}Hoihohoho!", "", "", "", "", "{brul}Hoiho!"],
+			"smid": ["", "", "", "", "{brul}Ihr Gibichsmannen, macht auf!", "", "{brul}Waffen! Waffen!", "{brul}Gute Wehr!"],
 		}),
 		# Three who swear, each a step above the last.
 		_scene("wraak", 8, "refrein", "bVI _ V _ | i | bII _ V _ | iv | bVI _ iv _ | V | i _ bVI _ | iv _ V7 _", {
@@ -2199,8 +2251,8 @@ func _ring_schemering() -> Bedrijf:
 			"zang": "6 _ 5 _ | 3 _ _ _ | 4 _ 5 _ | 6 _ _ _ | 1+ _ 6 _ | 5 _ #7 _ | [1+ 7 6 5] [4 3 2 1] 6- _ | [4 3 2 1] [7- 6- 5- 4-] 5- _",
 			"gitaar": "r! ~ ~ r r ~ r! ~ r! ~ ~ r r ~ r! ~",
 		}, {
-			"smid": ["{boos}So soll es sein!", "{schreeuw}Siegfried falle!", "", "", "{schreeuw}So soll es sein!", "{schreeuw}Siegfried falle!", "", ""],
-			"heldin": ["", "", "{boos}So soll es sein!", "{schreeuw}Siegfried falle!", "{schreeuw}So soll es sein!", "{schreeuw}Siegfried falle!", "", ""],
+			"smid": ["{boos}So soll es sein!", "{brul}Siegfried falle!", "", "", "{brul}So soll es sein!", "{brul}Siegfried falle!", "", ""],
+			"heldin": ["", "", "{boos}So soll es sein!", "{brul}Siegfried falle!", "{brul}So soll es sein!", "{brul}Siegfried falle!", "", ""],
 		}),
 		# D, E flat, D, and Hagen's fifth that is not one. He has said it after four
 		# bars; what is left is the dragon.
@@ -2208,7 +2260,7 @@ func _ring_schemering() -> Bedrijf:
 			"smid": "[1 1] [b2 b2] 3 _ ~ ~ ~ ~ | [1 1] [7- b2] b2 1 ~ ~ ~ ~ | [1+ 1+] [7 b2+] b2+ 1+ ~ ~ ~ ~ | [1+ 1+] b2+ ~ [5+ 5+] 5+ _ ~ | ~ | ~ | ~ | ~",
 			"ijzer": "1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ ~ ~ | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ ~ ~ | b2 b2 ~ b2 b2 ~ b2 b2 ~ ~ 3 ~ b2 ~ ~ ~ | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ ~ ~ | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ ~ ~ | 1 1 ~ 1 1 ~ 1 1 ~ ~ b2 ~ 1 ~ ~ ~ | b2 b2 ~ b2 b2 ~ b2 b2 ~ ~ 3 ~ b2 ~ ~ ~ | 5- 5- ~ 5- 5- ~ 5- 5- 5- ~ 5- ~ 5- 5- 5- 5-",
 			"zang": "~ ~ b5 _ | ~ ~ 3 _ | ~ ~ b5 _ | ~ ~ b5 3 | 1 _ b5- _ | 1 _ b5 3 | b2+ _ 7 _ | 5 _ #7 _",
-		}, {"smid": ["{grom}" + WIE, "{grom}" + WAT, "{boos}" + WAAR, "{schreeuw}" + WAAROM, "", "", "", ""]}),
+		}, {"smid": ["{duister}" + WIE, "{duister}" + WAT, "{boos}" + WAAR, "{brul}" + WAAROM, "", "", "", ""]}),
 		# They carry Siegfried out. For four bars the machine keeps its mouth shut.
 		_scene("dodenmars", 8, "mars", "i | i | i | i | iv | bVI | iiø7 | V7", {
 			"zaal": "~ | ~ | ~ | ~ | x _ _ _ | x _ _ _ | x _ _ _ | x _ x _",
@@ -2231,8 +2283,9 @@ func _ring_schemering() -> Bedrijf:
 			"haak": " | ".join([haak, "~", "~", haak_kort, haak, "~", "~", haak]),
 			"mannen": "~ ~ ~ ~ ~ ~ [5 5] [6 5] | ~ | ~ | ~ | ~ ~ ~ ~ ~ ~ [5 5] [6 5] | ~ | ~ | ~",
 			"zang": "6 _ 5 _ | [1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 1 3 _] 5 _ 3 | b2+ _ 1+ _ | [1 _ _ 5- 1 _] 3 _ 1 | [5 _ _ 3 5 _] 1+ _ 5 | [6 _ _ 3 6 _] 1+ _ 3+ | #7 _ _ 2+",
+			"rit": "~ | [1 _ _ 5- 1 _] 3 _ 1 | [3 _ _ 1 3 _] 5 _ 3 | ~ | [1 _ _ 5- 1 _] 3 _ 1 | [5 _ _ 3 5 _] 1+ _ 5 | [6 _ _ 3 6 _] 1+ _ 3+ | #7 _ _ 2+",
 		}, {
-			"smid": ["{spottend}" + GEBABBEL, "", "", "{schreeuw}" + LEUS, "", "", "", ""],
+			"smid": ["{spottend}" + GEBABBEL, "", "", "{brul}" + LEUS, "", "", "", ""],
 			"mannen": ["{boos}{party, party|partie partie}", "", "", "", "{boos}{party, party|partie partie}", "", "", ""],
 		}),
 		# The pyre. She sings what the song says to the hall, and the orchestra goes on
@@ -2253,7 +2306,7 @@ func _ring_schemering() -> Bedrijf:
 			"zang": "4 _ _ _ | #6 _ _ _ | 4 _ 5 _ | 1+ _ 5 #3 | [2+ _ 1+] [#6 _ 5] [4 1 4] [5 _ 4] | [#6 4 #6] [1+ _ #6] [2+ 1+ #6] [4+ _ 1+] | [#6 4 1] [1+ #6 4] 2+ 1+ | #7 _ _ _",
 		}, {
 			"nixen": ["Weia! Waga! Woge, du Welle", "walle zur Wiege! Wagala weia!", "Wallala weiala weia!", "", "", "", "", ""],
-			"smid": ["{spottend}" + GEBABBEL, "", "", "", "", "", "", "{schreeuw}Zurück vom Ring!"],
+			"smid": ["{spottend}" + GEBABBEL, "", "", "", "", "", "", "{brul}Zurück vom Ring!"],
 		}),
 		# The melody that ends the opera, on the chorus of the song.
 		_scene("verlossing", 8, "refrein", "IV | I | IV | I | ii7 | IV | bVI _ bVII _ | I _ V _", {
@@ -2262,10 +2315,10 @@ func _ring_schemering() -> Bedrijf:
 			"mannen": "~ | ~ | ~ | ~ | ~ | 5 5 4 #6 5 _ ~ ~ | ~ | ~",
 		}, {
 			"heldin": ["", "", "", "{blij}Weia!", "", "", "{blij}Waga!", ""],
-			"mannen": ["", "", "", "", "", "{schreeuw}" + STA_OP, "", ""],
+			"mannen": ["", "", "", "", "", "{brul}" + STA_OP, "", ""],
 		}),
 	]
-	var order := ["couplet", "alles", "refrein", "hoiho", "wraak", "refrein_koper", "brug", "dodenmars", "zwaardlicht",
+	var order := ["onthulling", "couplet", "alles", "refrein", "hoiho", "wraak", "refrein_koper", "brug", "dodenmars", "zwaardlicht",
 		"couplet_vol", "alles", "refrein", "brandstapel", "vloedgolf", "verlossing", "refrein_koper"]
 	var act := _act("Godenschemering", "D", "mineur", 87, 4, scenes, order, {
 		"tempo_rise": 4.0, "tempo_build": 3.0, "build_from": 0.5,
@@ -2282,7 +2335,7 @@ func _ring_schemering() -> Bedrijf:
 			"smid": "~ | ~ [1 1] 1 b5 | ~ [1 ~] ~ ~ | ~ | ~ | ~ | ~ | ~",
 			"zang": "~ [1- 1-] [~ 1-] [~ 1-] | ~ | ~ [1- 1-] [~ 1-] [~ 1-] | b2- _ 1- _ | ~ [1- 1-] [~ 1-] [~ 1-] | 1 _ b5- _ | 4- _ 2- _ | 5- _ _ ~",
 			"haak": "~ | ~ | ~ | ~ | " + haak + " | ~ | " + haak_kort + " | ~",
-		}, {"smid": ["", "{grom}Hier sitz' ich zur", "{grom}Wacht", "", "", "", "", ""]}), 0.4, 1.0),
+		}, {"smid": ["", "{duister}Hier sitz' ich zur", "{duister}Wacht", "", "", "", "", ""]}), 0.4, 1.0),
 		# What is left of the words when nobody shouts them.
 		_scene("gefluister", 8, "", "i | bIII | bVII | i | i | bIII | bVII | V", {
 			"smid": "~ | [5- 5-] [5- 5-] [6- 6-] 5- | ~ | ~ | ~ | [5- 5-] [5- 5-] [6- 6-] 5- | ~ | ~",
@@ -2294,7 +2347,7 @@ func _ring_schemering() -> Bedrijf:
 			"zang": "~ | ~ | 4+ _ 2+ _ | 1+ _ _ ~ | 7 _ [_ 6] 5 | 4 _ 6 _ | 2+ _ 1+ _ | #7 _ _ ~",
 			"golf": "[1 2 3] [4 5 6] [5 4 3] [2 3 4]",
 		}, {"nixen": ["{droef}Weialala, leia", "{droef}Wallala leialala", "", "", "", "", "", ""]}), 0.0, 0.5),
-	], _zin("as", 2, "bVI _ iv _ | i"), _zin("oproep", 2, "iv _ bII _ | V7"))
+	], _zin("as", 2, "bVI _ iv _ | i"), _zin("oproep", 2, "iv _ bII _ | V7", {"rit": "[4 _ _ 1 4 _] 6 _ 4 | [5 _ _ 2 5 _] #7 _ _"}))
 	return act
 
 
@@ -2306,14 +2359,15 @@ func _refrein_lijnen(sprong: String) -> Dictionary:
 		# of the gods, the river of the first act upside down.
 		"sprong": sprong + " | 3 ~ ~ 3+ ~ ~ 3 ~ ~ 3+ ~ ~ 3 ~ 3+ ~ | 7- ~ ~ 7 ~ ~ 7- ~ ~ 7 ~ ~ 1 ~ 1+ ~ | " + sprong + " | " + sprong + " | 3 ~ ~ 3+ ~ ~ 3 ~ ~ 3+ ~ ~ 3 ~ 3+ ~ | 7- ~ ~ 7 ~ ~ 7- ~ ~ 7 ~ ~ 1 ~ 1+ ~ | 1 ~ ~ 1+ ~ ~ 1 ~ ~ 1+ ~ ~ 7- ~ 7 ~",
 		# In the bars he leaves open, the call of the Valkyries.
+		"rit": "~ | ~ | [4 _ _ 2 4 _] 7 _ 4 | [5 _ _ 3 5 _] 1+ _ 5 | ~ | ~ | ~ | [5 _ _ 3 5 _] 1+ _ 2+",
 		"zang": "1+ _ _ [_ 7] | 5 _ 3 _ | [4 _ _ 2 4 _] 7 _ 4 | [5 _ _ 3 5 _] 1+ _ 5 | 1+ _ _ [_ 7] | 5 _ 3 _ | 4 _ 2+ _ | [5 _ _ 3 5 _] 1+ _ 2+",
 	}
 
 
 func _refrein_woorden() -> Dictionary:
 	return {
-		"smid": ["{schreeuw}" + STA_OP, "{schreeuw}" + MORGEN, "", "", "{boos}" + SNAPPEN, "{boos}" + WILLEN, "{schreeuw}" + DIT_IS, ""],
-		"mannen": ["{schreeuw}" + STA_OP, "", "", "", "{schreeuw}No!", "{schreeuw}{Yeah!|jèh}", "{schreeuw}" + DIT_IS, ""],
+		"smid": ["{brul}" + STA_OP, "{brul}" + MORGEN, "", "", "{boos}" + SNAPPEN, "{boos}" + WILLEN, "{brul}" + DIT_IS, ""],
+		"mannen": ["{brul}" + STA_OP, "", "", "", "{brul}No!", "{brul}{Yeah!|jèh}", "{brul}" + DIT_IS, ""],
 	}
 
 
@@ -2342,11 +2396,11 @@ func _ring_partijen() -> Array:
 			# --- the forge ---
 			_part(naam + "aambeeld", "ketel", SLAG, &"aambeeld", {"acts": act, "velocity": 0.5, "velocity_rise": 0.2}),
 			_part(naam + "zuiger", "zuiger", SLAG, &"aambeeld", {"acts": act, "axis": WAAN, "from": [0.48, 0.52, 0.72][i], "fade": 0.12, "velocity": 0.42, "velocity_rise": 0.16}),
-			_part(naam + "laars", "stamp_hard", SLAG, &"trap", {"acts": act, "axis": WAAN, "from": 0.14, "fade": 0.16, "velocity": [0.62, 0.7, 0.7][i], "velocity_rise": 0.24}),
+			_part(naam + "laars", "stamp_hard", SLAG, &"trap", {"acts": act, "axis": WAAN, "from": 0.14, "fade": 0.16, "velocity": [0.58, 0.7, 0.7][i], "velocity_rise": 0.24}),
 			_part(naam + "snaartrom", "snaartrom", SLAG, &"slag", {"acts": act, "axis": WAAN, "from": 0.24, "fade": 0.16, "velocity": [0.6, 0.7, 0.7][i], "velocity_rise": 0.28}),
 			_part(naam + "handen", "klap", SLAG, &"slag", {"acts": act, "axis": WAAN, "from": [0.42, 0.48, 0.7][i], "fade": 0.14, "velocity": 0.55, "velocity_rise": 0.22}),
-			_part(naam + "hoed", "hihat", SLAG, &"hoed", {"acts": act, "axis": WAAN, "from": [0.54, 0.3, 0.3][i], "fade": 0.14, "to": 0.86 if i == 2 else 1.0, "velocity": 0.72, "velocity_rise": 0.2}),
-			_part(naam + "dubbele trap", "bastrom", SLAG, &"dubbel", {"acts": act, "axis": WAAN, "from": [0.62, 0.7, 0.86][i], "fade": 0.1, "velocity": 0.42, "velocity_rise": 0.2}),
+			_part(naam + "hoed", "hihat", SLAG, &"hoed", {"acts": act, "axis": WAAN, "from": [0.54, 0.3, 0.3][i], "fade": 0.14, "to": 0.86 if i == 2 else 1.0, "velocity": [0.56, 0.72, 0.72][i], "velocity_rise": 0.2}),
+			_part(naam + "dubbele trap", "bastrom", SLAG, &"dubbel", {"acts": act, "axis": WAAN, "from": [0.62, 0.7, 0.86][i], "fade": 0.1, "velocity": [0.34, 0.42, 0.42][i], "velocity_rise": 0.2}),
 			_part(naam + "china", "china", SLAG, "X ~ ~ | ~ | ~ | ~ ~ x" if drie else "X ~ ~ ~ | ~ | ~ ~ x ~ | ~ ~ ~ x", {"acts": act, "axis": WAAN, "from": [0.58, 0.6, 0.74][i], "fade": 0.14, "velocity": 0.7, "velocity_rise": 0.2}),
 			_part(naam + "onderstroom", "sub", AKK, "r _ _" if drie else "r _ r _", {"acts": act, "octave": 1, "axis": WAAN, "from": [0.5, 0.52, 0.7][i], "fade": 0.18, "velocity": 0.26, "velocity_rise": 0.12}),
 			_part(naam + "basgitaar", "basgitaar", AKK, &"grond", {"acts": act, "octave": 1, "axis": WAAN, "from": 0.18, "fade": 0.16, "velocity": [0.6, 0.66, 0.66][i], "velocity_rise": 0.22, "length": 0.86}),
@@ -2384,6 +2438,17 @@ func _ring_partijen() -> Array:
 		_part("I koper, laag", "hoorn", VLAK, &"koper", {"acts": [1], "octave": 3, "chord_notes": 3, "axis": KRACHT, "from": 0.45, "fade": 0.12, "velocity": 0.68, "velocity_rise": 0.2}),
 		_part("II vogel", "fluit", TOON, &"vogel", {"acts": [2], "octave": 4, "velocity": 0.72, "velocity_rise": 0.1}),
 		_part("III klok", "buisklokken", TOON, &"klok", {"acts": [3], "octave": 4, "velocity": 0.7, "length": 3.0}),
+	])
+	# The Ride has brass of its own, on top of what sings every tune.
+	parts.append_array([
+		_part("rit, bazuinen", "fagot", TOON, &"rit", {"acts": [2, 3], "octave": 3, "velocity": 0.84, "velocity_rise": 0.16}),
+		_part("rit, hoorns", "hoorn", TOON, &"rit", {"acts": [2, 3], "octave": 3, "velocity": 0.7, "velocity_rise": 0.2}),
+		_part("rit, strijkers", "strijkers", TOON, &"rit", {"acts": [2, 3], "octave": 4, "velocity": 0.62, "velocity_rise": 0.24}),
+		_part("rit, violen", "viool", TOON, &"rit", {"acts": [2, 3], "octave": 5, "velocity": 0.56, "velocity_rise": 0.24}),
+		# Where the song comes in on tiptoe.
+		_part("haak, speeldoos", "speeldoos", TOON, &"haak_doos", {"acts": [2, 3], "octave": 5, "velocity": 0.66}),
+		_part("III hart", "dreun", SLAG, &"hart", {"acts": [3], "velocity": 0.7}),
+		_part("haak, celli", "cello", TOON, &"haak_laag", {"acts": [2], "octave": 3, "velocity": 0.74, "velocity_rise": 0.16, "length": 0.8}),
 	])
 	_keep_to_flood(parts)
 
@@ -2441,7 +2506,10 @@ func _ring_partijen() -> Array:
 		_part("uitloop, laars", "stamp_hard", SLAG, "X ~ X ~ | X ~ ~ ~", {"phrases": dicht, "axis": WAAN, "from": 0.2, "fade": 0.1, "velocity": 0.8}),
 		_part("uitloop, bekken", "bekken", SLAG, "x ~ ~ ~ | X ~ ~ ~", {"phrases": dicht, "velocity": 0.6}),
 		_part("uitloop, harp", "harp", AKK, "~ | ~ [1 2 3] [4 5 6] 7", {"phrases": dicht, "octave": 3, "velocity": 0.5, "length": 2.0}),
-		_part("aanloop, hoorns", "hoorn", AKK, "1 _ _ [1 1] | 1 [1 1] 2 3", {"phrases": open, "octave": 3, "velocity": 0.74, "velocity_rise": 0.15}),
+		# From the second act on every wave rides in on the Valkyries.
+		_part("aanloop, rit", "hoorn", TOON, &"rit", {"phrases": open.slice(1), "octave": 3, "velocity": 0.86, "velocity_rise": 0.14}),
+		_part("aanloop, rit laag", "fagot", TOON, &"rit", {"phrases": open.slice(1), "octave": 3, "velocity": 0.8, "velocity_rise": 0.14}),
+		_part("aanloop, hoorns", "hoorn", AKK, "1 _ _ [1 1] | 1 [1 1] 2 3", {"phrases": open.slice(0, 1), "octave": 3, "velocity": 0.74, "velocity_rise": 0.15}),
 		_part("aanloop, strijkers", "tremolo", VLAK, "x _ x _ | x x x x", {"phrases": open, "octave": 4, "chord_notes": 4, "velocity": 0.52, "velocity_rise": 0.2, "length": 1.0}),
 		_part("aanloop, bodem", "contrabas", AKK, "r _ r _ | r r r r", {"phrases": open, "octave": 1, "velocity": 0.66}),
 		_part("aanloop, pauken", "pauken", SLAG, "x ~ [o o] [o o] | [o o o o] [x x x x] [x x x x] [X X X X]", {"phrases": open, "note": 38, "follow_key": true, "velocity": 0.66}),
@@ -2537,6 +2605,9 @@ func _ring_knoppen() -> Array:
 		_ctl("stamp_hard", "gain", WAAN, 0.2, 0.7, 0.76, 0.86, [1]),
 		_ctl("snaartrom", "gain", WAAN, 0.2, 0.7, 0.76, 0.86, [1]),
 		_ctl("basgitaar", "gain", WAAN, 0.2, 0.7, 0.62, 0.72, [1]),
+		# The second act is the brass's: that is where they ride.
+		_ctl("hoorn", "gain", WAAN, 0.4, 1.0, 0.94, 1.0, [2], 1.0, VLOED),
+		_ctl("fagot", "gain", WAAN, 0.4, 1.0, 0.94, 1.0, [2], 1.0, VLOED),
 		# In the last it has to be heard over all of that, or this is only a song.
 		_ctl("strijkers", "gain", WAAN, 0.4, 1.0, 0.88, 0.96, [3], 1.0, VLOED),
 		_ctl("hoorn", "gain", WAAN, 0.4, 1.0, 0.9, 1.0, [3], 1.0, VLOED),

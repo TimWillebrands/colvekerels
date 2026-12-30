@@ -839,7 +839,9 @@ in key like the `voorzanger`, or `beat` near 1 to rap in time like the `ratelaar
 nobody hears a pitch. `scream` forces it through a tight throat: louder, brighter, and too rough to be polite.
 Its `gestures` are stingers (`Steek`) whose `id` is a place in the text: `opent`, `stelt`, `vraagt`, `roept`, `zweeft`,
 `rust`, `lacht`, `zucht`. A mood without `words` only comes when a text or a talker names it: `{fluister}`, `{prevel}`,
-`{grom}` and `{schreeuw}` are such ones.
+`{grom}` and `{schreeuw}` are such ones, and so are the moods made for singers: `{duister}` (low and covered), `{voluit}`
+(full-chested, no scream) and `{brul}` (a scream with a chest under it). What makes a voice shrill is `scream`: even the 0.3
+of `{grom}` puts almost half of the smith’s sound between 2 and 4.5 kHz.
 
 **Another language.** Babbel reads letters as a Dutch reader does. Write `{what the caption shows|what the mouth reads}`
 where that goes wrong: `{Stand up and admit|stend up end edmit}`.
@@ -876,10 +878,11 @@ is where to change it; the text above it says how the two hang together.
 | | Act I, *Rheingold* | Act II, *Walküre*, *Siegfried* | Act III, *Götterdämmerung* |
 | --- | --- | --- | --- |
 | Key and metre | E♭ major, twelve-eight | B minor, nine-eight | D minor, four |
-| In the flood | 11 scenes, 88 bars | 14 scenes, 112 bars | 16 scenes, 120 bars |
+| In the flood | 11 scenes, 88 bars | 16 scenes, 128 bars | 17 scenes, 128 bars |
 | In the lull | 4 scenes | 4 scenes | 4 scenes |
 | Who has the tune | the orchestra; the voices only colour it | both | the smith says it once, the orchestra answers |
-| Who sings | the nixen without words, Alberich after them, Donner | the Valkyries, Siegfried at the forge; the first whispered “babble” | the smith has the words, the hall shouts back, the nixen return |
+| Who sings | the nixen without words, Alberich low and dark after them, Donner | the Valkyries, Siegfried at the forge; a whisper that has the beat of “babble” and not yet the word | the smith has the words, the hall shouts back, the nixen return |
+| How sharp the voices are | nobody screams: `{duister}`, `{voluit}` | five bars of `{brul}` | `{brul}`, and one `{schreeuw}` before the chorus |
 
 After a lull the opera goes on where it was, so each scene is heard before one comes back.
 A scene names a rhythm of `RITMES`, which writes the lines of the drums, the guitars and the bass, and of the bed
@@ -887,6 +890,18 @@ under them: `dek` (strings), `zaal` (choir) and `bodem` (basses). What a scene w
 guitars) goes before that. Leave the bed out of a verse: the chorus is only big when what comes before it is not.
 `STILTES` names the bars in which a scene holds its breath: the band falls silent, the opera stands alone, and a roll
 brings everything back. Keep those away from the first bars of a scene, because a wave begins there.
+
+The song comes in by degrees. Its hook is a music box in the first act. In the second it turns up under more and more
+scenes, and the bridge (`schemer`) has it nearly alone: four beats against the opera’s three, first the music box and then
+the celli. `onthulling` opens the last act with the Ride over the riff of the chorus, drops everything and has the smith
+whisper the first line of the song. Nobody sings a word of it before that. A bridge or an opening with the words in it
+makes the change sound like another track.
+
+The Ride of the Valkyries holds the acts together. A scene that has it writes it twice, as `zang` and as `rit`: the second
+line is for brass and strings of its own (the parts `rit, …`). It opens the second act, comes back after the fire and at the
+end with the hook in its gaps (`rit_ijzer`), calls every wave from the second act on (`oploop`, `oproep`) and carries the
+last act (`onthulling`, `refrein`, `refrein_koper`, `couplet_vol`). Together with the rest of the orchestra it stands 3 to 4 dB
+under the machine in the second act.
 
 The last act does not sing the whole song. Each line of it is heard, and then the brass gets the bars that are left: the
 curse and the spear in the verse, the Valkyries in the chorus. `refrein_koper` is the chorus as the orchestra has it. The
@@ -897,8 +912,7 @@ record it (`tests/muziek_opname_module.gd`) and look at the peaks: they should s
 
 The notes of the opera come from the piano score in the
 [Wagner Ring Dataset](https://zenodo.org/records/7672157) by Weiß, Arifi-Müller, Krause, Zalkow, Klauk, Kleinertz and
-Müller (CC BY 3.0), moved to the key of the act and thinned out. The opera itself is in the public domain. The song is not:
-its riffs and its words need a licence before a game with this track is given to others.
+Müller (CC BY 3.0), moved to the key of the act and thinned out.
 
 #### How a voice was measured
 
