@@ -6,22 +6,31 @@
 #   .claude/skills/verify-torengolf/alles.sh                  # every scenario
 #   .claude/skills/verify-torengolf/alles.sh boek bouwwiel     # only these
 #
-# VERIFY_JOBS runs that many at a time (default 4: drawing is what a run
-# spends its time on, and more than a few slow each other down). Each run is
-# drive.sh at its fixed step, so the verdicts do not depend on how many run
-# together. GODOT and VERIFY_SIZE are passed on.
+# VERIFY_JOBS runs that many at a time. A run takes over a gigabyte of video
+# memory, so without it there run as many as fit beside what the desktop holds
+# and a little more, six at most: then the video card has its hands full. Each
+# run is drive.sh at its fixed step, so the verdicts do not depend on how many
+# run together. GODOT and VERIFY_SIZE are passed on.
 set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-JOBS="${VERIFY_JOBS:-4}"
+fitting() {
+	local free
+	free="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -1)"
+	[[ "$free" =~ ^[0-9]+$ ]] || { echo 4; return; }
+	local jobs=$(( (free - 2000) / 1300 ))
+	echo $(( jobs < 1 ? 1 : jobs > 6 ? 6 : jobs ))
+}
+JOBS="${VERIFY_JOBS:-$(fitting)}"
 LOGS="$(mktemp -d)"
 if [[ $# -gt 0 ]]; then
 	NAMES=("$@")
 else
 	NAMES=()
-	for file in "$HERE"/scenarios/*.txt; do
+	# The longest first, so that none runs on by itself at the end.
+	while read -r _ file; do
 		NAMES+=("$(basename "$file" .txt)")
-	done
+	done < <(cd "$HERE/scenarios" && wc -l -- *.txt | grep '\.txt$' | sort -rn)
 fi
 
 one() {

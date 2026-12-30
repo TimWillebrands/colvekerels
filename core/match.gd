@@ -25,7 +25,8 @@ func _ready() -> void:
 
 ## Before entering the tree: hand every module its context. `extras` are
 ## modules to add on this peer, as "name:res://module.gd" or "name:res://module.tscn".
-func attach(context: Context, extras: Array = []) -> void:
+## Returns false when one of the extra modules cannot be had.
+func attach(context: Context, extras: Array = []) -> bool:
 	# The debugger can dispatch input while a module is still registering
 	# its actions. Keep the whole match idle until every module is set up.
 	_play_mode = process_mode
@@ -36,13 +37,15 @@ func attach(context: Context, extras: Array = []) -> void:
 	ctx.physics.is_host = ctx.net.is_host()
 	add_child(ctx.physics)
 	move_child(ctx.physics, 0)
+	var complete := true
 	for extra: Variant in extras:
-		_add_extra(str(extra))
+		complete = _add_extra(str(extra)) and complete
 	for child in get_children():
 		if child is GameModule:
 			var module: GameModule = child
 			module.ctx = ctx
 			modules.append(module)
+	return complete
 
 
 ## After entering the tree. Returns false when there is nothing to run.
@@ -67,11 +70,12 @@ func stop() -> void:
 	queue_free()
 
 
-func _add_extra(text: String) -> void:
+## False when what was asked for is not there or does not compile.
+func _add_extra(text: String) -> bool:
 	var split := text.find(":")
 	if split <= 0:
 		push_error("[match] --with expects name:path, got '%s'" % text)
-		return
+		return false
 	var path := text.substr(split + 1)
 	var loaded: Resource = load(path)
 	var made: Variant = null
@@ -83,7 +87,8 @@ func _add_extra(text: String) -> void:
 		push_error("[match] '%s' is not a module" % path)
 		if made is Node:
 			(made as Node).free()
-		return
+		return false
 	var module: GameModule = made
 	module.name = text.substr(0, split)
 	add_child(module)
+	return true

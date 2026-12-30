@@ -9,8 +9,9 @@
 # Writes evidence to .verify/<scenario>-<timestamp>/ in the repo (kept by cleanup):
 #   log.txt (every step and check), godot.log, *.png, *.json, exit_code, command
 # Exit: 0 PASS, 1 a check failed, 2 timed out (VERIFY_TIMEOUT, default 120 s of
-#       game time),
-#       143/137 driver never got ready (see godot.log for SCRIPT ERROR), other = crash.
+#       game time), 3 the driver or another module does not load (see godot.log
+#       for SCRIPT ERROR), 124 not done after VERIFY_LIMIT (default 600) seconds
+#       on the wall clock, other = crash.
 # A scenario may name game arguments of its own on lines "# args: ARG ...", such
 # as a stand-in module to add; they come before the ones on the command line.
 # When neither names a --ruleset, it plays tests/oefenspel.tscn, not the hub the game itself
@@ -23,10 +24,8 @@
 # own clock and with the settings of the tests (tests/thuis): it plays the same
 # way every time, however busy the machine is. So runs may go side by side
 # (alles.sh beside this file runs every scenario that way) and one run is
-# proof. Drawing a frame takes longer than the 1/60 s it stands for, so game
-# time passes slower than the wall clock.
-# VERIFY_READY (default 60) is how many seconds the game gets to start; give
-# it more on a machine that is busy with something else.
+# proof. It draws only for the shots, so a minute of game time takes a few
+# seconds; --drive-tekent=alles draws every frame.
 # VERIFY_REALTIME=1 plays on the wall clock, as on a player's machine. Such a
 # run depends on how busy the machine is, so it waits until it runs alone.
 set -uo pipefail
@@ -60,8 +59,8 @@ RULESET=(--ruleset=res://tests/oefenspel.tscn)
 for arg in "${OWN[@]}" "$@"; do
 	[[ "$arg" == --ruleset=* ]] && RULESET=()
 done
-STEP=(--fixed-fps 60)
-SEED=(--seed=1)
+STEP=(--fixed-fps 60 --audio-driver Dummy)
+SEED=(--seed=1 --drive-tekent=foto)
 if [[ "${VERIFY_REALTIME:-0}" == 1 ]]; then
 	STEP=()
 	SEED=()
@@ -81,39 +80,14 @@ git -C "$REPO" status --porcelain >> "$OUT/revision" 2>/dev/null
 exec 9>"${TMPDIR:-/tmp}/torengolf-drive.lock"
 if [[ "${VERIFY_REALTIME:-0}" == 1 ]]; then flock 9; else flock -s 9; fi
 
-# A virtual screen of its own. xvfb-run -a lets two runs that start together
-# pick the same number, and then they fight over the mouse ("NO GRAB").
-DISPLAY_NR=""
-for nr in $(seq 60 98); do
-	exec 8>"${TMPDIR:-/tmp}/torengolf-display-$nr.lock"
-	if flock -n 8 && [[ ! -e "/tmp/.X$nr-lock" ]]; then
-		DISPLAY_NR=$nr
-		break
-	fi
-done
-if [[ -z "$DISPLAY_NR" ]]; then
-	echo "[drive.sh] no free virtual screen between :60 and :98" >&2
-	exit 69
-fi
-XVFB=(xvfb-run -n "$DISPLAY_NR" -s "-screen 0 ${SIZE}x24")
-printf '%q ' "${XVFB[@]}" "${CMD[@]}" > "$OUT/command"
+RUN=(timeout -k 5 "${VERIFY_LIMIT:-600}" "$REPO/tools/met_scherm.sh" "$SIZE" "${CMD[@]}")
+printf '%q ' "${RUN[@]}" > "$OUT/command"
 echo >> "$OUT/command"
 
-# Own process group, so cleanup.sh can stop exactly this run (xvfb-run, Xvfb, Godot).
-setsid "${XVFB[@]}" "${CMD[@]}" > "$OUT/godot.log" 2>&1 &
+# Own process group, so cleanup.sh can stop exactly this run (Xvfb and Godot).
+setsid "${RUN[@]}" > "$OUT/godot.log" 2>&1 &
 PG=$!
 echo $PG > "$OUT/pgid"
-READY="${VERIFY_READY:-60}"
-# A driver that never starts (parse error, missing class) would otherwise sit until the timeout.
-for _ in $(seq "$READY"); do
-	grep -q '^\[drive\] ready' "$OUT/godot.log" 2>/dev/null && break
-	kill -0 $PG 2>/dev/null || break
-	sleep 1
-done
-if ! grep -q '^\[drive\] ready' "$OUT/godot.log" && kill -0 $PG 2>/dev/null; then
-	echo "[drive.sh] driver never became ready in $READY s; stopping" >&2
-	kill -TERM -- "-$PG" 2>/dev/null; sleep 1; kill -KILL -- "-$PG" 2>/dev/null
-fi
 wait $PG
 CODE=$?
 echo "$CODE" > "$OUT/exit_code"

@@ -377,7 +377,11 @@ func _start_next() -> void:
 	net.begin_match()
 	_match = _next
 	_next = null
-	_match.attach(ctx, Args.list(args, "with"))
+	if not _match.attach(ctx, Args.list(args, "with")):
+		# Only a test or a tool adds modules. Without them it would run on for
+		# minutes and prove nothing.
+		get_tree().quit(3)
+		return
 	add_child(_match)
 	if not _match.start():
 		_fail("Regelstel '%s' heeft geen stelsels." % path)
