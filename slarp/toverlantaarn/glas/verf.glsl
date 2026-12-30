@@ -442,8 +442,6 @@ bool open_at(Spot s) {
 		Verf m = Verf_at(at).it;
 		vec2 size = vec2(textureSize(pictures[nonuniformEXT(head.first)], 0));
 		hole = in_tile(head.first, s.uv, tile_of(s, m.tiles), 0.0, size).a * m.albedo_color.a * s.tint.a < m.alpha_scissor;
-	} else if (head.kind == KEIEN) {
-		keien(s, Keien_at(at).it, hole);
 	} else if (head.kind == VLAK && head.first > 0u) {
 		Vlak m = Vlak_at(at).it;
 		hole = textureLod(nonuniformEXT(sampler2D(pictures[head.first], samplers[NEAREST_AROUND])), s.uv, 0.0).a * m.albedo_color.a

@@ -85,6 +85,7 @@
           (put-picture! l glow_small (/ (+ wide 1) 2) (+ high 16) 1 half Gpu.DRAWN)
           (put-picture! l shown wide high 1 Vk.FORMAT_R8G8B8A8_UNORM (if Gpu.shares Gpu.SHARED Gpu.DRAWN))
           (once-more! l mist_now mist_before MIST-WIDE MIST-HIGH MIST-DEEP half)
+          (once-more! l mist_round mist_round_before (/ MIST-WIDE 2) (/ MIST-HIGH 2) (/ MIST-DEEP 2) half)
           (put-picture! l mist_sum MIST-WIDE MIST-HIGH MIST-DEEP half Gpu.DRAWN)
           (put-picture! l sky_map SKY SKY 1 half Gpu.DRAWN)
           (Blokken.Frame.put! frame size w h) (Blokken.Frame.put! frame size_out wide high)
@@ -180,7 +181,8 @@
       (do (when (not (all (= w @(Lantern.wide l)) (= h @(Lantern.high l)) (= wide @(Lantern.wide-out l)) (= high @(Lantern.high-out l))))
             (pictures! l w h wide high))
           (swap! l normals normals_before) (swap! l far far_before) (swap! l shade shade_before) (swap! l memory memory_before)
-          (swap! l bounce bounce_before) (swap! l mirror mirror_before) (swap! l mist_now mist_before) (swap! l steady steady_before)
+          (swap! l bounce bounce_before) (swap! l mirror mirror_before) (swap! l mist_now mist_before)
+          (swap! l mist_round mist_round_before) (swap! l steady steady_before)
           (aim! l @(Array.nth blobs 0))
           (let [c (Gpu.begin!) cache @(Gpu.Buffer.address (Lantern.cache l)) hour (Gpu.take! (+ Blokken.Hour.size 16)) sky (Gpu.take! Blokken.Sky.size)]
             (do (let [camera @(Array.nth blobs 0)]
@@ -258,6 +260,7 @@
           (over! c "spiegel" &told w h)
           (over! c "spiegel_tijd" &told w h)
           ; mist, and all of it together
+          (pass! c "mist_rond" &told (/ MIST-WIDE 8) (/ (+ MIST-HIGH 7) 8) (/ MIST-DEEP 8))
           (pass! c "mist" &told (/ MIST-WIDE 4) (/ (+ MIST-HIGH 3) 4) (/ MIST-DEEP 4))
           (over! c "mist_som" &told MIST-WIDE MIST-HIGH)
           (over! c "samen" &told w h)

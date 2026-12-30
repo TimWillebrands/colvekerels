@@ -19,6 +19,11 @@ void main() {
 	vec4 memory = FETCH(memory, at);
 	// Where little is known yet, a wide smear is better than noise.
 	float spread = memory.w < 4.0 ? 1.0 : sqrt(max(memory.z - memory.y * memory.y, 0.0));
+	if (memory.w >= 8.0 && spread < 0.01) {
+		// It has been still for a while: there is no noise to take out.
+		imageStore(drawn[told.b], at, here);
+		return;
+	}
 	float strict = 1.0 / (spread * 1.6 + 0.03);
 	vec3 place = way((vec2(at) + 0.5) / vec2(F.size)) * far;
 	float slack = 1.0 / (0.004 * far * float(told.c) + 0.006);
@@ -26,7 +31,8 @@ void main() {
 	float weight = 1.0;
 	for (int y = -2; y <= 2; y++) {
 		for (int x = -2; x <= 2; x++) {
-			if (x == 0 && y == 0) {
+			// Every other one of the 25 will do: the next step fills in what this one left out.
+			if (((x + y) & 1) != 0 || (x == 0 && y == 0)) {
 				continue;
 			}
 			ivec2 there = at + ivec2(x, y) * told.c;

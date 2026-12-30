@@ -127,6 +127,11 @@ int patch_at(vec3 place, vec3 normal) {
 		}
 		if (there == key) {
 			Keys(F.cache_used).at[slot] = F.number;
+			// Half of a patch may lie in the dark under a bank. So it moves now and then to where
+			// it is asked for, and comes to know the light of all of it that is in view.
+			if (dice() < 0.02) {
+				Patches(F.cache_spots).at[slot] = Patch(place, packSnorm2x16(octa(normal)));
+			}
 			return int(slot);
 		}
 	}

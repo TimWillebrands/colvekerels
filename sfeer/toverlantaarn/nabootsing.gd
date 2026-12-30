@@ -229,9 +229,10 @@ func burst(emitter: GPUParticles3D) -> void:
 
 func ask(what: int, numbers := PackedFloat64Array(), blocks: Array[PackedByteArray] = []) -> int:
 	var b := blocks.duplicate()
-	while b.size() < 7:
+	assert(b.size() <= 8)
+	while b.size() < 8:
 		b.append(NONE)
-	return lantern.ask(what, numbers, b[0], b[1], b[2], b[3], b[4], b[5], b[6])
+	return lantern.ask(what, numbers, b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7])
 
 
 # --- things -------------------------------------------------------------------
@@ -435,7 +436,7 @@ func _show_letters(thing: Thing) -> void:
 		var places: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		if places.is_empty() or letters is not RID:
 			continue
-		_part(arrays, 0)
+		_part(arrays, null)
 		var behind: bool = node is Label3D and arrays[Mesh.ARRAY_COLOR] != null and (arrays[Mesh.ARRAY_COLOR][0] as Color).is_equal_approx(outline)
 		var number := _letters_paint(_picture_of(letters, node), float(node.get("render_priority")) - (0.5 if behind else 0.0), not solid)
 		paints.append(number)
@@ -494,7 +495,7 @@ func _mesh(mesh: Mesh, user: Thing) -> int:
 		var shape := Shape.new()
 		var parts := 0
 		for i in mesh.get_surface_count():
-			if _part(mesh.surface_get_arrays(i), HOLES if _has_holes(mesh.surface_get_material(i)) else 0):
+			if _part(mesh.surface_get_arrays(i), mesh.surface_get_material(i)):
 				parts += 1
 		if parts > 0 and parts == mesh.get_surface_count():
 			shape.number = ask(MESH)
@@ -511,7 +512,7 @@ func _mesh_changed(mesh: Mesh) -> void:
 	(_meshes[mesh] as Shape).stale = true
 
 
-func _part(arrays: Array, flags: int) -> bool:
+func _part(arrays: Array, material: Material) -> bool:
 	var places: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var order := PackedInt32Array()
 	if arrays[Mesh.ARRAY_INDEX] != null:
@@ -526,8 +527,9 @@ func _part(arrays: Array, flags: int) -> bool:
 	var rects := NONE
 	if arrays[Mesh.ARRAY_CUSTOM0] is PackedFloat32Array:
 		rects = (arrays[Mesh.ARRAY_CUSTOM0] as PackedFloat32Array).to_byte_array()
-	ask(PART, [flags], [places.to_byte_array(), _bytes(arrays[Mesh.ARRAY_NORMAL]), _bytes(arrays[Mesh.ARRAY_TEX_UV]),
-			_bytes(arrays[Mesh.ARRAY_TEX_UV2]), tints, rects, order.to_byte_array()])
+	var holes := _holes_of(material)
+	ask(PART, holes.slice(0, 3), [places.to_byte_array(), _bytes(arrays[Mesh.ARRAY_NORMAL]), _bytes(arrays[Mesh.ARRAY_TEX_UV]),
+			_bytes(arrays[Mesh.ARRAY_TEX_UV2]), tints, rects, order.to_byte_array(), holes[3]])
 	return true
 
 
@@ -564,23 +566,31 @@ func is_veil(material: Material) -> bool:
 	return kind == STAR or kind == STREAK
 
 
-func _has_holes(material: Material) -> bool:
+var _with_holes := {}	# Texture2D -> what _holes_of says of it
+
+
+## What PART wants to know of the holes in a paint: HOLES or 0, and of the picture that
+## holds them how wide and high it is and its pixels. Cobbles make their holes without.
+func _holes_of(material: Material) -> Array:
 	var kind := kind_of(material)
+	var picture: Texture2D
 	if kind == 3:
-		return true
+		return [HOLES, 0, 0, NONE]
 	if kind == 0:
-		var picture := (material as ShaderMaterial).get_shader_parameter(&"albedo_texture") as Texture2D
-		return picture != null and _picture_has_holes(picture)
-	if kind == PLAIN and material != null:
-		var plain := material as BaseMaterial3D
-		return plain.albedo_texture != null and plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
-	return false
-
-
-var _with_holes := {}
-func _picture_has_holes(picture: Texture2D) -> bool:
+		picture = (material as ShaderMaterial).get_shader_parameter(&"albedo_texture") as Texture2D
+	elif kind == PLAIN and material != null and (material as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		picture = (material as BaseMaterial3D).albedo_texture
+	if picture == null:
+		return [0, 0, 0, NONE]
 	if not _with_holes.has(picture):
-		_with_holes[picture] = _image(picture).detect_alpha() != Image.ALPHA_NONE
+		var image := _image(picture)
+		if image.detect_alpha() == Image.ALPHA_NONE:
+			_with_holes[picture] = [0, 0, 0, NONE]
+		else:
+			image = image.duplicate() as Image
+			image.clear_mipmaps()
+			image.convert(Image.FORMAT_RGBA8)
+			_with_holes[picture] = [HOLES, image.get_width(), image.get_height(), image.get_data()]
 	return _with_holes[picture]
 
 

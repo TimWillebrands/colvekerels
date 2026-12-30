@@ -37,10 +37,10 @@
           (= what 10) (Blokken.Sky.fields) (= what 11) (Blokken.Hour.fields) ""))
 
   (sig ask (Fn [(Ref Lantaarn.Lantern) Int (Ptr Float64) Int (Ptr Byte) Int (Ptr Byte) Int (Ptr Byte) Int (Ptr Byte) Int
-                (Ptr Byte) Int (Ptr Byte) Int (Ptr Byte) Int] Int))
-  (defn ask [l what numbers count a an b bn c cn d dn e en f fn_ g gn]
+                (Ptr Byte) Int (Ptr Byte) Int (Ptr Byte) Int (Ptr Byte) Int] Int))
+  (defn ask [l what numbers count a an b bn c cn d dn e en f fn_ g gn h hn]
     (let [ints (the (Array Int) []) at Gpu.address
-          blobs [(at a) an (at b) bn (at c) cn (at d) dn (at e) en (at f) fn_ (at g) gn]]
+          blobs [(at a) an (at b) bn (at c) cn (at d) dn (at e) en (at f) fn_ (at g) gn (at h) hn]]
       (do (for [i 0 count] (set! ints (Array.push-back ints (cast Int (Pointer.get numbers i)))))
           (Lantaarn.ask! l what &ints &blobs))))
 

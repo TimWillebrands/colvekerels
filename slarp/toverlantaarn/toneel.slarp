@@ -59,9 +59,9 @@
   (deftype Gap [chunk Int at Int size Int])
   (list-of Gaps Gap)
   (list-of Ranges Range)
-  ; A part of a mesh: where its corners are on the card, and whether rays may pass
-  ; through holes in its paint.
-  (deftype Part [places Int corners Int indices Int corner-count Int triangles Int flags Int a Gap b Gap c Gap])
+  ; A part of a mesh: where its corners are on the card, which surface of the mesh it
+  ; belongs to, and whether rays may pass through holes in its paint.
+  (deftype Part [places Int corners Int indices Int corner-count Int triangles Int surface Int flags Int a Gap b Gap c Gap])
   (list-of Parts Part)
   (deftype Mesh [structure Int address Int first Int parts Int gap Gap])
   (list-of Meshes Mesh)
@@ -178,9 +178,42 @@
   (sig byte-of (Fn [Float64] Int))
   (defn byte-of [x] (Basis.rounded (* 255.0 (Basis.clamp x 0.0 1.0))))
 
-  ; ints: flags. blocks: places, normals, uv, extra uv, colours, atlas rectangles, indices.
-  ; All but the places and the indices may be missing.
   (def HOLES 1)                         ; a part with holes: rays have to look at its paint
+
+  ; Whether a triangle has a hole: one of the pixels that it takes from the picture, w by
+  ; h of four bytes each, lets light through. `three` is where its three corners stand.
+  (sig pierced (Fn [Int Int Int Int Int] Bool))
+  (defn pierced [pixels w h uv three]
+    (let [from (Pointer.at Byte pixels) least [1000000.0 1000000.0] most [-1000000.0 -1000000.0] i 0 found false]
+      (do (for [k 0 3]
+            (let [corner (cast Int (Pointer.get (Pointer.at Int32 three) k))]
+              (for [side 0 2]
+                (let [x (* (real uv (+ side (* 2 corner))) (cast Float64 (if (= side 0) w h)))]
+                  (do (Array.aset! &least side (Basis.min x @(Array.nth &least side)))
+                      (Array.aset! &most side (Basis.max x @(Array.nth &most side))))))))
+          (let [first (fn [x] (cast Int (Basis.floor (+ x 0.01)))) left (first @(Array.nth &least 0)) top (first @(Array.nth &least 1))
+                past (fn [x] (+ 1 (cast Int (Basis.floor (- x 0.01)))))
+                wide (Int.min w (Int.max 1 (- (past @(Array.nth &most 0)) left))) tall (Int.min h (Int.max 1 (- (past @(Array.nth &most 1)) top)))]
+            (while (and (not found) (< i (* wide tall)))
+              (let [x (mod (+ (mod (+ left (mod i wide)) w) w) w) y (mod (+ (mod (+ top (/ i wide)) h) h) h)]
+                (do (when (< (cast Int (Pointer.get from (+ 3 (* 4 (+ x (* w y)))))) 250) (set! found true))
+                    (set! i (+ i 1))))))
+          found)))
+  ; Puts the triangles without a hole before those with one, into `to`. Gives how many
+  ; are without.
+  (sig sorted! (Fn [(Ptr Byte) Int Int (Fn [Int] Bool)] Int))
+  (defn sorted! [to from triangles holed]
+    (let [front 0 back triangles]
+      (do (for [i 0 triangles]
+            (let [three (+ from (* 12 i)) place (if (holed three) (do (set! back (- back 1)) back) (do (set! front (+ front 1)) (- front 1)))]
+              (do (Gpu.memcpy (Pointer.add to (* 12 place)) (Pointer.at Byte three) 12) ())))
+          front)))
+
+  ; ints: flags, and for a surface with holes how wide and high its picture is. blocks:
+  ; places, normals, uv, extra uv, colours, atlas rectangles, indices, and the pixels of
+  ; that picture. All but the places and the indices may be missing. A model has one
+  ; picture for all of it, and only a few of its triangles show a hole; those become a
+  ; part of their own, because a ray goes through the rest much quicker.
   (sig part! (Fn [(Ref Stage) (Ref (Array Int)) (Ref (Array Int))] Int))
   (defn part! [s ints blobs]
     (let [corners (/ (blob-size blobs 0) 12) triangles (/ (blob-size blobs 6) 12) stride Blokken.Corner.size
@@ -200,9 +233,20 @@
                     (if (= tints 0) 4294967295
                       (let [n (fn [k] (byte-of (real tints (+ k (* 4 i)))))]
                         (+ (+ (n 0) (* 256 (n 1))) (* 65536 (+ (n 2) (* 256 (n 3)))))))))))
-          (let [a (keep! s (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0)) b (keep! s made (* corners stride))
-                c (keep! s (Pointer.at Byte (blob-at blobs 6)) (blob-size blobs 6))]
-            (Parts.push! @(Stage.mesh-parts s) (Part.init (address s a) (address s b) (address s c) corners triangles (int ints 0) a b c)))
+          (let [order (buffer Byte (+ 16 (blob-size blobs 6))) pixels (blob-at blobs 7) holes (/= (bit-and (int ints 0) HOLES) 0)
+                solid (cond (not holes) (sorted! order (blob-at blobs 6) triangles (fn [three] false))
+                            (or (= pixels 0) (= uv 0)) (sorted! order (blob-at blobs 6) triangles (fn [three] true))
+                            (sorted! order (blob-at blobs 6) triangles (fn [three] (pierced pixels (int ints 1) (int ints 2) uv three))))
+                a (keep! s (Pointer.at Byte (blob-at blobs 0)) (blob-size blobs 0)) b (keep! s made (* corners stride))
+                c (keep! s order (blob-size blobs 6)) none (Gap.init 0 0 0) parts @(Stage.mesh-parts s) last (Parts.length parts)
+                surface (if (= last @(Stage.pending s)) 0 (let [p (Parts.at parts (- last 1))] (+ 1 @(Part.surface &p))))]
+            (do (when (> solid 0)
+                  (Parts.push! parts (Part.init (address s a) (address s b) (address s c) corners solid surface 0 a b c)))
+                (when (< solid triangles)
+                  (Parts.push! parts (if (= solid 0)
+                                       (Part.init (address s a) (address s b) (address s c) corners triangles surface HOLES a b c)
+                                       (Part.init (address s a) (address s b) (+ (address s c) (* 12 solid)) corners (- triangles solid) surface HOLES none none none))))
+                (release order)))
           (release made)
           (- (Parts.length @(Stage.mesh-parts s)) 1))))
 
@@ -262,7 +306,8 @@
                 (Gaps.push! gaps @(Mesh.gap &m))
                 (for [i 0 @(Mesh.parts &m)]
                   (let [p (Parts.at @(Stage.mesh-parts s) (+ @(Mesh.first &m) i))]
-                    (do (Gaps.push! gaps @(Part.a &p)) (Gaps.push! gaps @(Part.b &p)) (Gaps.push! gaps @(Part.c &p)))))
+                    (when (> @(Gap.size (Part.a &p)) 0)
+                      (do (Gaps.push! gaps @(Part.a &p)) (Gaps.push! gaps @(Part.b &p)) (Gaps.push! gaps @(Part.c &p))))))
                 (Meshes.put! @(Stage.meshes s) n (Mesh.init 0 0 0 0 (Gap.init 0 0 0)))
                 (Numbers.push! @(Stage.idle-meshes s) (cast Float64 n))))
           0)))
@@ -354,7 +399,7 @@
           (when (> (Numbers.length turners) 0) (do (Rows.set-fresh! (Stage.things s) true) (Rows.set-fresh! (Stage.marks s) true))))))
 
   ; ints: mesh, how many, mask, how they turn to the eye. blocks: a paint (int32) for each
-  ; part of the mesh; then as PLACE has them: a row for where each stands, maybe where those
+  ; surface of the mesh; then as PLACE has them: a row for where each stands, maybe where those
   ; rows stand together, and maybe a tint (four floats) for each.
   (sig gathered (Fn [(Ref Stage) (Ref (Array Int)) (Ref (Array Int))] Group))
   (defn gathered [s ints blobs]
@@ -366,7 +411,7 @@
           (for [i 0 parts]
             (let [p (Parts.at @(Stage.mesh-parts s) (+ @(Mesh.first &mesh) i)) at (row (Stage.parts s) (+ dress i))]
               (do (Blokken.Part.put! at places @(Part.places &p)) (Blokken.Part.put! at corners @(Part.corners &p))
-                  (Blokken.Part.put! at indices @(Part.indices &p)) (Blokken.Part.put! at paint (cast Int (Pointer.get paints i)))
+                  (Blokken.Part.put! at indices @(Part.indices &p)) (Blokken.Part.put! at paint (cast Int (Pointer.get paints @(Part.surface &p))))
                   (Blokken.Part.put! at flags @(Part.flags &p)))))
           (for [i 0 count]
             (let [at (row (Stage.things s) (+ first i)) mark (row (Stage.marks s) (+ first i))]

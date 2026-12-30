@@ -1,7 +1,7 @@
 #version 460
 // The mist in the air: for every box of a grid in front of the eye how thick it is
-// there and what light it throws towards us. The sun, one lamp and one ray to
-// anywhere light it, each with its shadow, and the frames together make it smooth.
+// there and what light it throws towards us. The sun and one lamp light it, each with its
+// shadow, and what comes from all round (mist_rond.comp); the frames make it smooth.
 #include "licht.glsl"
 #include "mist.glsl"
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
@@ -143,15 +143,11 @@ void main() {
 		float off = length(to);
 		light += min(l.colour * falloff(max(off, 0.35), l) * l.mist * weight * towards(dot(dir, to / off), hour.mist_forward * 0.6) * THROWN, vec3(12.0));
 	}
-	vec2 u = dice2();
-	float z = 1.0 - 2.0 * u.x, r = sqrt(max(1.0 - z * z, 0.0)), away;
-	light += min(light_along(place, vec3(r * cos(TAU * u.y), r * sin(TAU * u.y), z), 0.25, true, away), vec3(3.0)) * hour.bounce * 0.2;
+	light += textureLod(sampler3D(volumes[F.mist_round], samplers[SMOOTH]), spot, 0.0).rgb * hour.bounce * 0.2;
 	vec4 now = vec4(light * colour * thick + bog_shine * bog, thick);
 
-	vec3 middle = F.eye + way((vec2(at.xy) + 0.5) / size.xy) * mist_far_at((float(at.z) + 0.5) / size.z);
-	float then = dot(middle - F.eye_before, F.ahead_before);
-	vec3 back = vec3(on_screen_before(middle), mist_slice_at(then));
-	if (F.fresh == 0u && then > 0.0 && all(greaterThan(back, vec3(0.0))) && all(lessThan(back, vec3(1.0)))) {
+	vec3 back;
+	if (box_before(at, size, back)) {
 		vec4 was = textureLod(sampler3D(volumes[F.mist_before], samplers[SMOOTH]), back, 0.0);
 		now = mix(was, now, 0.06);
 	}

@@ -24,7 +24,7 @@
   `(let [stage (Toneel.make) crowd (Vonken.make) %s &stage %swarm &crowd ramp (buffer Float32 128) sizes (buffer Float32 32)
          stands [1f32 0f32 0f32 2f32 0f32 1f32 0f32 0f32 0f32 0f32 1f32 0f32] paints [3i32]]
      (do (Toneel.Meshes.push! @(Toneel.Stage.meshes %s) (Toneel.Mesh.init 0 77 0 1 (Toneel.Gap.init 0 0 0)))
-         (Toneel.Parts.push! @(Toneel.Stage.mesh-parts %s) (Toneel.Part.init 0 0 0 4 2 0 (Toneel.Gap.init 0 0 0) (Toneel.Gap.init 0 0 0) (Toneel.Gap.init 0 0 0)))
+         (Toneel.Parts.push! @(Toneel.Stage.mesh-parts %s) (Toneel.Part.init 0 0 0 4 2 0 0 (Toneel.Gap.init 0 0 0) (Toneel.Gap.init 0 0 0) (Toneel.Gap.init 0 0 0)))
          (for [i 0 32] (do (Pointer.set! sizes i 1f32) (for [k 0 4] (Pointer.set! ramp (+ k (* 4 i)) (if (or (= k 0) (= k 3)) 1f32 0f32)))))
          (let [ints [0 4 16 Vonken.FACING] blobs [(at-of &paints) 4 (block %once %burst) Blokken.Vonk.size (Pointer.address ramp) 512 (Pointer.address sizes) 128]
                where [(at-of &stands) 48] n (Vonken.emitter! %s %swarm &ints &blobs) stand [n Vonken.STAND]]

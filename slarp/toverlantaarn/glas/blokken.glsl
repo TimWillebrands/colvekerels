@@ -375,6 +375,8 @@ struct Frame {
 	uint mist_now;
 	uint mist_before;
 	uint mist_sum;
+	uint mist_round;
+	uint mist_round_before;
 	uint noise;
 	uint sky_map;
 	uint whole;

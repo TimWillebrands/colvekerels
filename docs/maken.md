@@ -1159,11 +1159,14 @@ lights that may throw a shadow: every lamp does. The passes are in
    so fire flickers at once.
 2. Light that comes round: `sonde` lays a probe on every 16 pixels and sends rays out of
    it. What they meet is looked up in a cache of lit patches of the world (`kaats`),
-   which is lit from itself again, so light bounces on without end.
+   which is lit from itself again, so light bounces on without end. A patch is lit where
+   it was last asked for, so one that lies half under a bank gets the light of the half
+   in view.
 3. `spiegel` traces what wet stone and water mirror.
 4. `mist` fills a grid of boxes in front of the eye with the mist of the hour and of the
    bog, and with the sand that blows off the dunes, lit by the sun or the moon, the lamps
-   and the light that comes round.
+   and the light that comes round. That last light is smooth, so it has a coarser grid of
+   its own (`mist_rond`).
 5. `samen` puts it together, `sluier` lays smoke, sparks and letters over it, and
    `rust`, `gloed` and `beeld` finish it: smooth edges, glow, film, grade and lens.
 
@@ -1190,6 +1193,10 @@ Shadows* (2018) for smoothing only the shadows; the mist in boxes after Wronski'
 The lantern does not know a material by itself: a new shader has to be written in
 `glas/verf.glsl` too and listed in `KINDS` in `nabootsing.gd`. What it does not know it
 leaves out. `tests/lantaarn_schrijf_module.gd` prints those as `not shown`.
+
+Holes in paint are dear: at each one a ray has to stop and look at the picture. So when a
+mesh is told, `part!` in `toneel.slarp` sets the triangles that have a hole apart from
+those that have none, and a tile without a transparent pixel costs nothing extra.
 
 ### Working on it
 

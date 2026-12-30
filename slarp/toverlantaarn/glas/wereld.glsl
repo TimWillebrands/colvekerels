@@ -63,6 +63,28 @@ Spot spot_of(Hit h, vec3 dir, float wide) {
 	return s;
 }
 
+// Whether a ray goes through a hole in the paint here. Among reeds and leaves it asks this
+// many times over, so only cobbles, which make their own holes, get the whole spot.
+bool through_hole(Hit h, vec3 dir) {
+	Thing thing = Things(F.things).at[h.thing];
+	Part part = Parts(F.parts).at[thing.first_part + h.part];
+	Spot s;
+	if (Verf_at(paint_at(part.paint)).head.kind == KEIEN) {
+		bool hole;
+		s = spot_of(h, dir, h.far * F.pixel);
+		keien(s, Keien_at(paint_at(part.paint)).it, hole);
+		return hole;
+	}
+	uvec3 k = Indices(part.indices).at[h.triangle];
+	Corners corners = Corners(part.corners);
+	vec3 w = vec3(1.0 - h.at.x - h.at.y, h.at);
+	s.uv = corners.at[k.x].uv * w.x + corners.at[k.y].uv * w.y + corners.at[k.z].uv * w.z;
+	s.rect = vec4(unpackUnorm2x16(corners.at[k.x].rect_low), unpackUnorm2x16(corners.at[k.x].rect_high));
+	s.tint = vec4(dot(w, vec3(unpackUnorm4x8(corners.at[k.x].tint).a, unpackUnorm4x8(corners.at[k.y].tint).a, unpackUnorm4x8(corners.at[k.z].tint).a)) * thing.tint.a);
+	s.paint = part.paint;
+	return open_at(s);
+}
+
 // The nearest thing along a ray, holes in paint left out.
 bool meets(vec3 from, vec3 dir, float near, float far, uint mask, out Hit h) {
 	rayQueryEXT q;
@@ -70,7 +92,7 @@ bool meets(vec3 from, vec3 dir, float near, float far, uint mask, out Hit h) {
 	while (rayQueryProceedEXT(q)) {
 		Hit c = Hit(rayQueryGetIntersectionInstanceCustomIndexEXT(q, false), rayQueryGetIntersectionGeometryIndexEXT(q, false),
 				rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false), rayQueryGetIntersectionTEXT(q, false));
-		if (!open_at(spot_of(c, dir, c.far * F.pixel))) {
+		if (!through_hole(c, dir)) {
 			rayQueryConfirmIntersectionEXT(q);
 		}
 	}
