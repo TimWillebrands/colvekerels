@@ -227,6 +227,7 @@ the script that makes it.
 | --- | --- | --- | --- |
 | `aanvoer/` | The supply: veins, mills, feeding | `SlarpSupply` | `modules/aanvoer/` |
 | `aanwas/` | Growth: experience, choices, the guild | `SlarpGrowth` | `modules/aanwas/` |
+| `agenda/` | The lesson of a first match, point by point | `SlarpLesson` | `modules/agenda/` |
 | `babbel/` | How a text is said: syllables with a melody | `SlarpBabble` | `modules/muziek/babbel.gd` |
 | `ballen/` | The balls that roll in the physics | `SlarpBalls` | `core/natuur.gd`, `modules/ballen/` |
 | `bouwsels/` | The pieces to build with: join, stretch, may it stand | `SlarpPieces`, `SlarpMeasure` | `modules/bouwsels/` |
@@ -252,6 +253,6 @@ same world. So the shell calls them all on `ctx.physics.core`.
 parts use.
 
 Still in GDScript, among others: the rest of the arts (`kunsten`), the blast, the six
-classes, the bonuses by name (`waarden`), the skittles, the lesson and the campaign.
+classes, the bonuses by name (`waarden`), the skittles and the campaign.
 The hand that aims and turns stays in the shell; so do the camera, the screens and
 the sounds.
