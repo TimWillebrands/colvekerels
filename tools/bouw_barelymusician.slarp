@@ -48,7 +48,8 @@
             (unless (has-program [program]) (die "missing: " program)))
           (unless (is-folder [&work "/src/.git"]) (fetch &(str &work "/src")))
           (cond mac (with-env ["CMAKE_BUILD_PARALLEL_LEVEL" (env "CMAKE_BUILD_PARALLEL_LEVEL" [(Script.processors)])]
-                      (build &work &system &(arguments) &(arguments -G "Unix Makefiles" "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64")))
+                      ; 11.0, as the rest of the game: without it the library asks for the macOS of who builds it.
+                      (build &work &system &(arguments) &(arguments -G "Unix Makefiles" "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0)))
                 ; Everything the compiler brings goes into the library (-static), so the game needs no other dll. No time of building
                 ; in it, and always the same folder name, so the same source gives the same file.
                 windows (build &(str "/werk") &system

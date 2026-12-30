@@ -51,8 +51,8 @@ itself speaks Dutch.
 ## Get the game
 
 **[Download the latest version](https://github.com/TimWillebrands/colvekerels/releases/latest)**
-and take the file for your computer. You need a graphics card that supports
-Vulkan.
+and take the file for your computer. On Windows and Linux you need a graphics
+card that supports Vulkan.
 
 - **Windows 10 or later:** the file that ends in `setup.exe`. The program is
   not signed, so Windows warns about an unknown publisher: choose "More info",
@@ -60,6 +60,10 @@ Vulkan.
   breaks on your PC, [tell us](https://github.com/TimWillebrands/colvekerels/issues).
 - **Arch Linux:** the file that ends in `.pkg.tar.zst`. Install it with
   `sudo pacman -U FILE`.
+- **macOS 13 or later:** the file that ends in `.dmg`. Open it and drag
+  Colvekerels to Applications. Apple does not know us, so your Mac stops the
+  game the first time: close the message, open System Settings, go to Privacy &
+  Security, and choose "Open Anyway" at the bottom.
 
 Choose **Alleen spelen** to play alone. To play together, everyone needs the
 same version.

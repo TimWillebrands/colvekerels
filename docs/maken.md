@@ -1086,23 +1086,25 @@ tools/       publishing models, pictures and sounds; checking the look;
 ## The installers
 
 ```sh
-tools/maak_installer.slarp            # both
+tools/maak_installer.slarp            # all of them; the one for macOS only on a Mac
 tools/maak_installer.slarp windows    # build/Colvekerels-VERSION-setup.exe
 tools/maak_installer.slarp arch       # build/colvekerels-VERSION-1-x86_64.pkg.tar.zst
+tools/maak_installer.slarp macos      # build/Colvekerels-VERSION.dmg
 ```
 
 One command, from a clean clone. It needs Godot 4.8 (the official build),
-`curl`, `unzip` and docker (for Windows alone, `makensis` 3 does too).
+`curl`, `unzip` and docker (for Windows alone, `makensis` 3 does too). The one
+for macOS needs a Mac instead of docker.
 
 The first time it downloads Godot's export templates (1.3 GB), checks them
-against the published SHA512 sums and keeps the two it needs (180 MB) in
+against the published SHA512 sums and keeps those it needs in
 `~/.cache/colvekerels-installer`. Your own Godot settings and templates stay as
 they are.
 
 - **Version**: `config/version` in `project.godot`. The game, the setup
   program, the package and the file names all take it from there; raise it for
   a release.
-- **What goes in**: the presets `Windows` and `Linux` in `export_presets.cfg` take every
+- **What goes in**: the presets `Windows`, `Linux` and `macOS` in `export_presets.cfg` take every
   resource except `tests/`, `tools/`, `art/`, `mood/` and `docs/`. A file that
   is no Godot resource (a `.txt`, say) stays out unless `include_filter` names it.
 - **Licences**: `tools/installer/bijlagen.gd` lists whose work is in the game
@@ -1142,6 +1144,26 @@ colvekerels` takes it away. Progress, hat and settings are in
 game runs from source, and stay. The recipe is `tools/installer/arch/PKGBUILD`.
 It needs an up to date Arch: the music library asks for glibc 2.43. The
 package is not signed, and a host opens UDP port 24565 in the firewall by hand.
+
+### macOS
+
+A disk image: open it and drag the game to Applications. It runs on Apple
+silicon and on Intel, from macOS 13, which Godot 4.8 asks for. Progress, hat and
+settings are in
+`~/Library/Application Support/Godot/app_userdata/Colvekerels`, the same place
+as when the game runs from source. A newer version replaces the app and leaves
+them alone.
+
+- **Signed without a certificate** (ad hoc), because an Apple chip runs nothing
+  unsigned. macOS does not know who made it, so it stops the game the first
+  time. The player opens System Settings, Privacy & Security, and chooses "Open
+  Anyway"; `tools/installer/macos/Lees mij.txt` on the image says so. Only a
+  paid Apple developer account takes that step away.
+- **Tried on Apple silicon with macOS 26 only.** `tools/bouw_jolt.slarp` and
+  `tools/bouw_barelymusician.slarp` name an older macOS to build for. Without
+  that a library asks for the macOS of who built it.
+- **Libraries** are in `Contents/Frameworks` of the app, and not beside the
+  program as on the other systems. `core/natuur.gd` looks for Jolt there.
 
 ## The seam
 

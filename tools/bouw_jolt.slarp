@@ -75,7 +75,8 @@
           (foreach [system &systems]
             (cond (String.is system "macos")
                   (let [built (str &work "/bouw-macos/lib/libjoltc.dylib")]
-                    (do (build &work system "" &(arguments "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"))
+                    ; 11.0, as the rest of the game: without it the library asks for the macOS of who builds it.
+                    (do (build &work system "" &(arguments "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0))
                         (must lipo &built -verify_arch arm64 x86_64)
                         (place &built "macos/libjoltc.dylib")))
                   (String.is system "linux")
