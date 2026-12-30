@@ -51,3 +51,11 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var madness_build := 0.0
 ## From which point of the act (0 its start, 1 its end) the build begins.
 @export_range(0.0, 1.0, 0.01) var build_from := 0.6
+
+@export_group("Singers")
+## How far a voice of the score stands above the same voice when it talks. Below
+## 0 it is one more instrument of the orchestra.
+@export_range(-12.0, 6.0, 0.5, "suffix:dB") var sung_db := 0.0
+## How far the instruments with a tone step back while somebody sings. The drums
+## stay where they are, so a chorus keeps its blow.
+@export_range(-12.0, 0.0, 0.5, "suffix:dB") var sung_room_db := 0.0

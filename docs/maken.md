@@ -859,10 +859,10 @@ Read the current lines from `music.state()["lyrics"]`.
 A track in which somebody sings sounds 0.14 seconds behind its clock (`BEHIND_SUNG` in `dirigent.gd`).
 A consonant comes before its beat, and that is the room for it.
 
-Two numbers of the track (`Stuk`, group Singers) keep the words above the band. `sung_db` lifts the voices. `sung_room_db`
-says how far the instruments with a tone step back while somebody sings; drums (a `Klank` that plays its sample once)
-stay where they are, so a chorus keeps its blow. Without them the voices of De IJzeren Ring stood 8 to 15 dB under the
-band; with 4 and −5 they stand 0 to 5 under it, as in the recording of the song.
+Two numbers of an act (`Bedrijf`, group Singers) say who is the star. `sung_db` lifts the voices, or below 0 makes them one
+more colour of the orchestra. `sung_room_db` says how far the instruments with a tone step back while somebody sings; drums
+(a `Klank` that plays its sample once) stay where they are, so a chorus keeps its blow. In the first act of De IJzeren Ring
+the voices stand 5 to 10 dB under the band. In the last they stand 0 to 8 under it, and 0 to 5 in the recording of the song.
 
 #### De IJzeren Ring
 
@@ -875,6 +875,7 @@ is where to change it; the text above it says how the two hang together.
 | Key and metre | E♭ major, twelve-eight | B minor, nine-eight | D minor, four |
 | In the flood | 11 scenes, 88 bars | 14 scenes, 112 bars | 16 scenes, 120 bars |
 | In the lull | 4 scenes | 4 scenes | 4 scenes |
+| Who has the tune | the orchestra; the voices only colour it | both | the smith says it once, the orchestra answers |
 | Who sings | the nixen without words, Alberich after them, Donner | the Valkyries, Siegfried at the forge; the first whispered “babble” | the smith has the words, the hall shouts back, the nixen return |
 
 After a lull the opera goes on where it was, so each scene is heard before one comes back.
@@ -883,6 +884,10 @@ under them: `dek` (strings), `zaal` (choir) and `bodem` (basses). What a scene w
 guitars) goes before that. Leave the bed out of a verse: the chorus is only big when what comes before it is not.
 `STILTES` names the bars in which a scene holds its breath: the band falls silent, the opera stands alone, and a roll
 brings everything back. Keep those away from the first bars of a scene, because a wave begins there.
+
+The last act does not sing the whole song. Each line of it is heard, and then the brass gets the bars that are left: the
+curse and the spear in the verse, the Valkyries in the chorus. `refrein_koper` is the chorus as the orchestra has it. The
+orchestra stands about 5 dB under the machine there; at 8 dB under it, what is left is a cover of the song.
 
 The track turns the engine’s compressor off (`comp_mix`), which made a verse as loud as a chorus. When you add a scene,
 record it (`tests/muziek_opname_module.gd`) and look at the peaks: they should stay just under the ceiling of the limiter.

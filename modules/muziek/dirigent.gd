@@ -57,7 +57,7 @@ const BEHIND := 0.045
 ## In a track that is sung they sound later: the consonants of a syllable come
 ## before its beat, and the words of a bar are known only when it begins.
 const BEHIND_SUNG := 0.14
-## Seconds in which the band makes room for a voice (Stuk.sung_room_db), and in
+## Seconds in which the band makes room for a voice (Bedrijf.sung_room_db), and in
 ## which it is back.
 const ROOM_SECONDS := 0.08
 const ROOM_BACK_SECONDS := 0.45
@@ -984,14 +984,15 @@ func _words_of(part: Partij, bar: int) -> String:
 
 
 func _step_singers(at: float) -> void:
+	var act: Bedrijf = _stuk.acts[_act]
 	var heard := false
 	for index in _singers:
 		var mouth := _singers[index]
 		if mouth.praat != null:
-			mouth.near = _orkest.accompaniment_level() * db_to_linear(_stuk.sung_db)
+			mouth.near = _orkest.accompaniment_level() * db_to_linear(act.sung_db)
 			mouth.step(at)
 			heard = heard or mouth.is_heard(at)
-	var least := db_to_linear(_stuk.sung_room_db)
+	var least := db_to_linear(act.sung_room_db)
 	var step := (1.0 - least) * 60.0 / (_bent_tempo * TICKS)
 	_room = move_toward(_room, least if heard else 1.0, step / (ROOM_SECONDS if heard else ROOM_BACK_SECONDS))
 	_orkest.make_room(_room)
