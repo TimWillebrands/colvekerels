@@ -1,0 +1,42 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../../tools/slarp" "$0" "$@"
+; Drives every scenario in scenarios/ (or only the ones named), side by side,
+; and prints one line per scenario: PASS or FAIL, the seconds it took and
+; where its evidence is. Exits 0 when all passed.
+;
+;   .claude/skills/verify-torengolf/alles.slarp                  # every scenario
+;   .claude/skills/verify-torengolf/alles.slarp boek bouwwiel     # only these
+;
+; VERIFY_JOBS runs that many at a time. A run takes over a gigabyte of video
+; memory, so without it there run as many as fit beside what the desktop holds
+; and a little more, six at most: then the video card has its hands full. Each
+; run is drive.slarp at its fixed step, so the verdicts do not depend on how many
+; run together. GODOT and VERIFY_SIZE are passed on.
+(include "std.slarp")
+(include "script.slarp")
+(include "pattern.slarp")
+
+(defn fitting []
+  (let [free (if (has-program "nvidia-smi") @(Capture.text &(quietly (Command.capture (sh nvidia-smi "--query-gpu=memory.free" --format=csv,noheader,nounits)))) (str))]
+    (match (String.to-int &(Pattern.first "^\\d+$" &free 0)) (Maybe.Just n) (Int.max 1 (Int.min 6 (/ (- n 2000) 1300))) (Maybe.Nothing) 4)))
+
+; The longest first, so that none runs on by itself at the end.
+(defn scenarios [folder]
+  (let [length (fn [file] (Array.length &(String.lines &(read-text file))))]
+    (Array.map &(Array.sort &(files-like [folder "/*.txt"]) (fn [a b] (> (length a) (length b)))) (fn [file] (Path.stem file)))))
+
+(defn seconds [since] (/ (- (now) since) 1000000))
+
+(defn drive [here name]
+  (let [begun (now) ran (Command.capture-all (sh [here "/drive.slarp"] [name])) code @(Capture.code &ran) said (Capture.text &ran)]
+    (do (say (if (= code 0) "PASS " "FAIL ") (String.pad @name 24) " " (String.pad-left (str (seconds begun)) 4) "s  exit " code "   " (Pattern.first "^evidence: (.*)$" said 1))
+        (when (/= code 0)
+          (foreach [line &(Pattern.lines &(Pattern.of "^\\[drive\\] FAIL") said)] (say (String.slice line 0 (Int.min 400 (Array.length line))))))
+        (if (= code 0) 0 1))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) here (str (Script.folder)) names (if (= (Array.length &args) 0) (scenarios &(str &here "/scenarios")) args) n (Array.length &names)
+        begun (now) codes (Script.each-apart n (Maybe.or (String.to-int &(env "VERIFY_JOBS")) (fitting)) (fn [i] (drive &here (Array.nth &names i))))
+        passed (Array.length &(Array.filter &codes (fn [code] (= @code 0))))]
+    (do (say "--- " passed " of " n " passed in " (seconds begun) " s")
+        (if (= passed n) 0 1))))

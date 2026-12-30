@@ -1,5 +1,5 @@
 extends SceneTree
-## One peer of tests/steam_net.sh. Everything of the game is real except Steam
+## One peer of tests/steam_net.slarp. Everything of the game is real except Steam
 ## itself: its answers, and its connections, which are ENet over loopback.
 
 const Boot = preload("res://core/boot.gd")

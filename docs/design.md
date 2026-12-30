@@ -10,7 +10,7 @@ fraternity, loud and unafraid. The spirits are what the bog gives back.**
 Read this before you make or change anything a player can see: a model, a
 shader, a light, an effect, a screen, a picture. The rules are short on
 purpose. `tools/keur_stijl.py` checks the ones a program can check, and
-`tools/toon_sfeer.sh` photographs the levels so you can check the rest by eye.
+`tools/toon_sfeer.slarp` photographs the levels so you can check the rest by eye.
 The pictures in `docs/stijl/` are photographs of the game as it should look:
 the korpshuis (`korpshuis`, `zaal`), the levels of the campaign (`duinen`,
 `stroe`, `wiron`), the crew (`kerels`) and
@@ -206,7 +206,7 @@ A fourth setting, *Toverlantaarn*, draws the world with our own renderer
 ([The lantern](maken.md#the-lantern)). There every fire throws a shadow, light really
 comes round corners, wet ground mirrors what is out of view, and the mist on the bog
 is a volume that stands between things. It need not match *Hoog*; it must hold to
-this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.sh`.
+this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.slarp`.
 
 ## Models
 
@@ -245,11 +245,11 @@ this document. Judge it with `BEELD=lantaarn tools/toon_sfeer.sh`.
 - A texel of exactly `#ffb84a` glows amber and wavers. Use it for panes and
   lamp glass.
 - Paint body parts that the game tints (the doll) almost white.
-- Look at a model with `tools/toon_model.sh NAME` (at night, by one fire, as
-  the game lights it) and `LICHT=werk tools/toon_model.sh NAME` (a grey
+- Look at a model with `tools/toon_model.slarp NAME` (at night, by one fire, as
+  the game lights it) and `LICHT=werk tools/toon_model.slarp NAME` (a grey
   workshop light, to judge the shape). After changing
-  `sfeer/model_materiaal.gd` run `tools/herimporteer_modellen.sh`; after
-  changing how models look, `tools/maak_plaatjes.sh` renders the pictures of
+  `sfeer/model_materiaal.gd` run `tools/herimporteer_modellen.slarp`; after
+  changing how models look, `tools/maak_plaatjes.slarp` renders the pictures of
   the interface again.
 
 ## Ground, water, mist
@@ -313,7 +313,7 @@ The interface is drawn over the lens, never behind it.
 
 ## Generated pictures
 
-`tools/verzin_plaatje.sh` makes a picture from a prompt on this machine. Use
+`tools/verzin_plaatje.slarp` makes a picture from a prompt on this machine. Use
 it for flat things: an illustration on paper, a sky or grain texture
 (`--circular` makes it tile), a style frame for this document. Do not use it
 for a model's atlas or in place of a model.
@@ -339,9 +339,9 @@ rule above is thrown away, not repaired.
 ## Before you say it is done
 
 1. `tools/keur_stijl.py` prints no failure.
-2. `tools/toon_sfeer.sh` has photographed the levels, and you have opened the
+2. `tools/toon_sfeer.slarp` has photographed the levels, and you have opened the
    sheet and compared it with `docs/stijl/`. For an hour no level uses yet:
-   `UUR=nacht tools/toon_sfeer.sh /tmp/nacht`.
+   `UUR=nacht tools/toon_sfeer.slarp /tmp/nacht`.
 3. What you added can be changed in the editor: a colour, a strength, a place
    is an exported property or a shader parameter, not a number in code.
 4. A new colour comes from the palette. If the palette lacks it, add the tone

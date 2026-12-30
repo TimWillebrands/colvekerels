@@ -1,11 +1,11 @@
 # The programs that make Windows files, pinned: a dated Debian image and the
 # Debian archive of that same day, so every machine gets the same versions.
 #
-#   nsis    makes the setup program (tools/maak_installer.sh)
+#   nsis    makes the setup program (tools/maak_installer.slarp)
 #   mingw   builds the music engine and Jolt for Windows
-#           (tools/bouw_barelymusician.sh windows, tools/bouw_jolt.sh windows)
-#   linux   builds Jolt for Linux on both processors (tools/bouw_jolt.sh)
-#   arch    makes the Arch Linux package (tools/maak_installer.sh); nothing is
+#           (tools/bouw_barelymusician.slarp windows, tools/bouw_jolt.slarp windows)
+#   linux   builds Jolt for Linux on both processors (tools/bouw_jolt.slarp)
+#   arch    makes the Arch Linux package (tools/maak_installer.slarp); nothing is
 #           added to that image, so its pin is all it needs
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS basis
 RUN sed -i \

@@ -1,0 +1,17 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; The arts of getting about between two peers: a client vaults, rides a ball
+; and is sent flying by the host. See tests/kunsten_net_module.gd.
+;
+;   GODOT=/path/to/godot tests/kunsten_net.slarp
+(include "std.slarp")
+(include "net.slarp")
+
+(defn main [argc argv]
+  (let [net (Net.begin argc argv)
+        common (arguments --ruleset=res://tests/oefenkaal.tscn --level=res://tests/oefenbaan.tscn
+                          --with=kunsten:res://modules/kunsten/kunsten.tscn --with=test:res://tests/kunsten_net_module.gd)]
+    (Net.test &net
+      &[(host "client@30" %@&common --kunsten-net=host --quit-after=60)
+        (join "client" %@&common --kunsten-net=client --quit-after=60)]
+      "^\\[kunstennet\\]|^KUNSTEN")))

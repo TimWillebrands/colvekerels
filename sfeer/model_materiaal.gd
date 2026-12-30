@@ -21,7 +21,7 @@ extends RefCounted
 ## The same atlas always gives the same paint: the grain comes from the
 ## tile's place in the atlas, not from chance.
 ##
-## After changing this file run tools/herimporteer_modellen.sh: Godot does not
+## After changing this file run tools/herimporteer_modellen.slarp: Godot does not
 ## import a model again because its import script changed.
 
 const SHADER := preload("res://sfeer/model.gdshader")

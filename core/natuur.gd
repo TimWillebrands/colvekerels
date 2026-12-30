@@ -50,7 +50,7 @@ func _init() -> void:
 	process_physics_priority = 1000
 	if not core.open(_library() + PackedByteArray([0]), _setting("gravity", 9.8),
 			_setting("linear_damp", 0.1), _setting("angular_damp", 0.1)):
-		push_error("[natuur] Jolt does not load; tools/bouw_jolt.sh makes it")
+		push_error("[natuur] Jolt does not load; tools/bouw_jolt.slarp makes it")
 
 
 func _enter_tree() -> void:

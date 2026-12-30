@@ -22,16 +22,16 @@ next chapter; after a loss or the last chapter it brings everyone back to the ko
   the round hole in the wall to the hall; the map table is at its south end.
 - Win or lose a chapter for the end tally.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
-Preconditions: `drive.sh` starts in oefenspel and gives `--veldtocht-terug=0` and
+Preconditions: `drive.slarp` starts in oefenspel and gives `--veldtocht-terug=0` and
 `--veldtocht-bestand=geen` (nobody brought back, nothing saved). A campaign scenario sets
 `--ruleset=korpshuis` or `--veldtocht-terug=1` on its `# args:` line; the last one counts.
 
-- The way in: `drive.sh veldtocht_begin` walks from the front house to the map table, presses
+- The way in: `drive.slarp veldtocht_begin` walks from the front house to the map table, presses
   "Vertrek" and arrives in the dunes (VT1, VT2, VT3).
-- The first chapter: `drive.sh duinen_agenda` plays the first points of the agenda (VT7).
-- The end of a chapter: `drive.sh veldtocht_einde` wins Stroe with one spirit
+- The first chapter: `drive.slarp duinen_agenda` plays the first points of the agenda (VT7).
+- The end of a chapter: `drive.slarp veldtocht_einde` wins Stroe with one spirit
   (`tests/veldtocht_kort.gd` shortens the waves), looks at the end tally and arrives in Wiron
   (VT3, VT4).
 - Snapshot keys: `ruleset`, `campaign_at` (`hub` or the chapter), `campaign_to`,

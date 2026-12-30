@@ -5,7 +5,7 @@
 
 Prints one line per failure and exits 1 if there is any. It reads the files
 only; it does not start Godot. The rest of the look is checked by eye with
-tools/toon_sfeer.sh.
+tools/toon_sfeer.slarp.
 
 What it checks (the rule of docs/design.md in brackets):
 

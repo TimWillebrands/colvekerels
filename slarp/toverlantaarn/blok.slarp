@@ -8,7 +8,7 @@
 ;   (Lamp.offset colour)                 where it lies, in bytes
 ;   (Lamp.fields)                        "((vec3 place) (float reach) ...)"
 ;
-; tools/bouw_glas.py makes glas/blokken.glsl of what `fields` says, so a shader has
+; tools/bouw_glas.slarp makes glas/blokken.glsl of what `fields` says, so a shader has
 ; the same block under the same names. Fields lie close together, without gaps
 ; (scalar layout): put a uint64_t where its offset is a multiple of 8.
 (include "../basis.slarp")

@@ -1,0 +1,48 @@
+#!/bin/sh
+# Slarp for this project: runs the compiler with these words. Every script here is written in Slarp and begins with a line
+# that calls this, so this is the one file that cannot be.
+#
+#   tools/slarp tools/keur_stijl.slarp     # the same as tools/keur_stijl.slarp
+#   tools/slarp test slarp/slag/slag_test.slarp
+#   SLARP=../slarp/slarp tools/slarp ...   # with that compiler instead
+#
+# When the compiler is not there, this fetches it and builds it in build/. Slarp changes often, so COMMIT pins one version;
+# build/slarp points to its folder. For a newer Slarp: change COMMIT, then run tools/bouw_slarp.slarp and all tests.
+# Needs git, and macOS with Apple silicon or Linux.
+set -eu
+
+COMMIT=5f58e41a7f4652a5a76b440fd6e8f9dc28292c64
+SOURCE="https://github.com/TimWillebrands/slarp.git"
+
+build="$(cd "$(dirname "$0")/.." && pwd)/build"
+if [ -n "${SLARP:-}" ]; then
+	own="$(command -v "$SLARP")" || { echo "slarp: no compiler at SLARP=$SLARP" >&2; exit 1; }
+	target="$(cd "$(dirname "$own")" && pwd)"
+	[ -f "$target/std/script.slarp" ] || { echo "slarp: no std/script.slarp beside $own" >&2; exit 1; }
+	mkdir -p "$build"
+else
+	target="slarp-$COMMIT"
+	if [ ! -x "$build/$target/slarp" ]; then
+		case "$(uname -s)-$(uname -m)" in
+			Darwin-arm64) first=slarp-macos ;;
+			Linux-x86_64) first=slarp-linux-x64 ;;
+			Linux-aarch64) first=slarp-linux ;;
+			*) echo "slarp: Slarp does not run on $(uname -s) $(uname -m)" >&2; exit 1 ;;
+		esac
+		mkdir -p "$build"
+		work="$(mktemp -d "$build/slarp.XXXXXX")"
+		trap 'rm -rf "$work"' EXIT
+		{
+			git -C "$work" init -q
+			git -C "$work" fetch -q --depth 1 "$SOURCE" "$COMMIT"
+			git -C "$work" checkout -q FETCH_HEAD
+			(cd "$work" && cp "bootstrap/$first" slarp && ./nob.slarp)
+		} >&2
+		touch "$work/.gdignore"   # its fonts and pictures are not the game's
+		rm -rf "${build:?}/$target"
+		mv "$work" "$build/$target"
+		trap - EXIT
+	fi
+fi
+[ "$(readlink "$build/slarp" || true)" = "$target" ] || ln -sfn "$target" "$build/slarp"
+exec "$build/slarp/slarp" "$@"

@@ -14,7 +14,7 @@ extends "res://core/module.gd"
 ## one jump in the air and no more. Balrijden: only with the node and crouched,
 ## the ball under the feet, steering, the jump off with its speed. A daze: no
 ## stroke, no ride, seen on the doll, over in time. "slag.drieling": the balls
-## beside. The meeslag needs two players: tests/kunsten_net.sh.
+## beside. The meeslag needs two players: tests/kunsten_net.slarp.
 ## Prints KUNSTEN PASS or KUNSTEN FAIL and exits 0 or 1.
 
 const Layers = preload("res://core/layers.gd")

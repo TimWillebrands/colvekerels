@@ -72,9 +72,9 @@ adapted from the Slarp adaptive-music module. Godot loads it from
 change, run from the repository root:
 
 ```sh
-tools/bouw_slarp.sh
+tools/bouw_slarp.slarp
 godot --headless --import
-tools/muziek/build.sh
+tools/muziek/build.slarp
 ```
 
 Each player owns a Slarp session. Godot submits a bar's candidate notes

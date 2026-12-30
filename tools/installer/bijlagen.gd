@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes what goes with the game in the installer, for tools/maak_installer.sh:
+## Makes what goes with the game in the installer, for tools/maak_installer.slarp:
 ##
 ##   godot --headless --path . --script res://tools/installer/bijlagen.gd -- DIR
 ##

@@ -1,0 +1,18 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; The first level between peers: the agenda, the sleepers, nests that sleep,
+; feeding a tower, and somebody who comes in halfway. See
+; tests/duinen_net_module.gd.
+;
+;   GODOT=/path/to/godot tests/duinen_net.slarp
+(include "std.slarp")
+(include "net.slarp")
+
+(defn main [argc argv]
+  (let [net (Net.begin argc argv)
+        common (arguments --ruleset=duinen --with=test:res://tests/duinen_net_module.gd --quit-after=90)]
+    (Net.test &net
+      &[(host "client@30,late@1500" %@&common --duinen-net=host)
+        (join "client" %@&common --duinen-net=client)
+        (join "late" %@&common --duinen-net=late)]
+      "^\\[duinennet\\]|^DUINEN NET")))

@@ -1,0 +1,40 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Renders the picture of a model for the interface, with a transparent
+; background, into modellen/plaatjes/NAME.png:
+;
+;   tools/maak_plaatje.slarp NAME [PART ...]
+;
+; Without parts the picture is of modellen/NAME.glb. A PART is
+; MODEL[@X,Y,Z[,TURN]]: a model moved to X,Y,Z (and turned TURN degrees around
+; Z), for things made of more than one model:
+;
+;   tools/maak_plaatje.slarp windmolen windmolen windmolen_wieken@0,4.2,1.35,20
+;
+; A MODEL that ends in .tscn is that scene. A kolver's doll is told NODES, the
+; nodes of the growth web its player took (default none), and FACE (default 1):
+;
+;   NODES=vaste_hand,losse_pols,volle_zwaai FACE=3 tools/maak_plaatje.slarp kolver_mepper res://modules/kolvers/figuren/mepper.tscn
+;
+; SIZE, YAW and PITCH change the picture (default 256, 35, 24). ZOOM brings
+; it nearer (default 1) and LOOK says at which share of the height it looks
+; (default 0.5): ZOOM=2 LOOK=0.75 is the top half.
+; GODOT is the Godot binary (default: godot). It draws on a virtual screen
+; (tools/met_scherm.slarp).
+(include "std.slarp")
+(include "script.slarp")
+(include "gedeeld.slarp")
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) name (Script.argument &args 0 "") more (Array.slice &args 1 (Array.length &args))]
+    (if (not (is-model-name &name)) (do (warn "usage: tools/maak_plaatje.slarp NAME [MODEL[@X,Y,Z[,TURN]] ...]") 2)
+      (let [out (str "modellen/plaatjes/" &name ".png")
+            parts (Array.map &(if (= (Array.length &more) 0) [@&name] more) (fn [part] (str "--part=" part)))]
+        (do (go-to [(Script.folder) "/.."])
+            (make-folder "modellen/plaatjes")
+            (say-lines "^\\[plaatje\\]|ERROR"
+              (Capture.text &(Command.capture-all
+                (sh tools/met_scherm.slarp "640x480" (godot) --path . --resolution "320x240" --script "res://tools/maak_plaatje.gd" --
+                    ["--out=res://" &out] ["--size=" (env "SIZE" "256")] ["--yaw=" (env "YAW" "35")] ["--pitch=" (env "PITCH" "24")]
+                    ["--nodes=" (env "NODES")] ["--face=" (env "FACE" "1")] ["--zoom=" (env "ZOOM" "1")] ["--look=" (env "LOOK" "0.5")] %@&parts))))
+            (if (is-file &out) 0 1))))))

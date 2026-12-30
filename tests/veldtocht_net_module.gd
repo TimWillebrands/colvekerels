@@ -1,5 +1,5 @@
 extends "res://core/module.gd"
-## The campaign over the network, run by tests/veldtocht_net.sh: a client
+## The campaign over the network, run by tests/veldtocht_net.slarp: a client
 ## chooses a class and asks for a chapter, a third peer joins while the
 ## countdown runs, the host wins the chapter and everyone is brought back.
 ## Every peer writes down what it sees of the campaign at the same moments;

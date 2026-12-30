@@ -1,0 +1,20 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../../tools/slarp" "$0" "$@"
+; Stops verification runs started by drive.slarp, and only those (their numbers
+; from .verify/*/pid). Evidence in .verify/ stays.
+;   .claude/skills/verify-torengolf/cleanup.slarp
+(include "std.slarp")
+(include "script.slarp")
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv)]
+    (do (go-to [(Script.folder) "/../../.."])
+        (foreach [file &(files-like ".verify/*/pid")]
+          (let [pid (String.trim &(read-text file))]
+            (do (when (= (quietly (run kill &pid)) 0) ; it stops its screen and Godot, and then itself
+                  (do (for [_ 0 80] (when (= (quietly (run kill -0 &pid)) 0) (sleep 100)))
+                      (quietly (run kill -KILL &pid))
+                      (say "stopped run " (Path.folder file))))
+                (remove file))))
+        (say "evidence kept in " (Folder.here) "/.verify/")
+        0)))

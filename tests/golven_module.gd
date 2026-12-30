@@ -12,7 +12,7 @@ extends "res://core/module.gd"
 ##
 ##   --golven-real          use the real mobs service (modules/geesten) instead
 ##                          of the stand-in; spirits are killed through it
-##   --golven-net=host|client|late   one side of tests/golven_net.sh
+##   --golven-net=host|client|late   one side of tests/golven_net.slarp
 
 ## A mobs service that needs no level: every spirit lives a scripted while,
 ## then dies or leaks, and the bus hears about it like from the real one.

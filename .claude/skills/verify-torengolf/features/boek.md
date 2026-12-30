@@ -43,7 +43,7 @@ and why it can or cannot be taken.
 - In a level with a guild table, walk up to it; or press `Tab` there.
 - In a level without one, after picking a class, press `Tab`.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
 Preconditions:
 

@@ -1,0 +1,110 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Writes build/jolt.slarp: of the bindings of Jolt only what slarp/ uses.
+;
+;   tools/snoei_jolt.slarp
+;
+; The bindings in Slarp know all of Jolt, 1351 functions, and take an eighth of the
+; room that the compiler has (see "The room of the compiler" in docs/kern.md). The
+; core uses some tens of them. tools/bouw_slarp.slarp runs this every time, so a new
+; Jolt.Something in slarp/ is there at the next build.
+(include "std.slarp")
+(include "script.slarp")
+(include "pattern.slarp")
+(include "table.slarp")
+
+(defn token [] (Pattern.of "\"(?:\\\\.|[^\"\\\\])*\"|\\\\.|;[^\\n]*|[()\\[\\]]|[^\\s()\\[\\]\";]+"))
+
+; What a form is, the name that it defines, and its text.
+(deftype Form [kind (Array Byte) name (Array Byte) text (Array Byte)])
+(defn form-of [text]
+  (match (Pattern.find &(Pattern.of "\\((\\S+)\\s+\\(?([^\\s()]+)") &text 0)
+    (Maybe.Just f) (Form.init (Pattern.text &f &text 1) (Pattern.text &f &text 2) text)
+    (Maybe.Nothing) (do (die "this is no definition: " &text) (Form.init (str) (str) (str)))))
+
+; The forms of a text that are in no other form.
+(defn forms [text]
+  (let [out [] depth 0 start 0]
+    (do (foreach [f &(Pattern.all &(token) text)]
+          (let [c @(Array.nth text (Pattern.start f 0)) one (= (- (Pattern.end f 0) (Pattern.start f 0)) 1)]
+            (cond (and one (or (= c \() (= c \[)))
+                  (do (when (= depth 0) (set! start (Pattern.start f 0))) (set! depth (+ depth 1)))
+                  (and one (or (= c \)) (= c \])))
+                  (do (set! depth (- depth 1)) (when (= depth 0) (set! out (Array.push-back out (String.slice text start (Pattern.end f 0))))))
+                  ())))
+        out)))
+
+; The names in a text: not what is in a string or a comment, and no \a.
+(defn words [text]
+  (let [out [] name (Pattern.of "[A-Za-z_][\\w.?!-]*")]
+    (do (foreach [f &(Pattern.all &(token) text)]
+          (let [found (Pattern.text f text 0) c @(Array.nth &found 0)]
+            (unless (String.is-in &[c] &[(str "\"") (str ";") (str "\\") (str "(") (str "[") (str ")") (str "]")])
+              (foreach [n &(Pattern.all &name &found)] (set! out (Array.push-back out (Pattern.text n &found 0)))))))
+        out)))
+
+; The definition that a word means, or -1: Jolt.Vec3.x is of Vec3.
+(defn meant [names word]
+  (let [name (if (String.starts word "Jolt.") (String.slice word 5 (Array.length word)) @word)]
+    (do (while (and (not (Table.has names &name)) (>= (String.last &name \.) 0)) (set! name (String.slice &name 0 (String.last &name \.))))
+        (Table.find names &name))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) everything [] names (Table.new)]
+    (do (go-to [(Script.folder) "/.."])
+        (foreach [file &["jolt.slarp" "jolt-values.slarp"]]
+          (foreach [form &(forms &(read-text ["build/slarp/jolt/" file]))]
+            (when (String.starts form "(defmodule Jolt")
+              (foreach [inner &(forms &(String.slice form (+ (String.find form &(str "Jolt") 0) 4) (- (Array.length form) 1)))]
+                (set! everything (Array.push-back everything (form-of @inner)))))))
+        ; a name -> the numbers of the forms that define it
+        (for [i 0 (Array.length &everything)]
+          (let [form (Array.nth &everything i)]
+            (unless (String.is (Form.kind form) "private")
+              (let [before (Maybe.or (Table.get &names (Form.name form)) [])]
+                (set! names (Table.set names (Form.name form) (Array.push-back before i)))))))
+        (let [kept (Array.map (Table.names &names) (fn [_] false)) todo [(Table.find &names &(str "load"))] at 0]
+          (do (foreach [path &(files-in "slarp")]
+                (when (String.ends path ".slarp")
+                  (foreach [word &(words &(read-text path))]
+                    (when (String.starts word "Jolt.")
+                      (let [i (meant &names word)]
+                        (do (when (< i 0) (die path ": Jolt has no " word)) (set! todo (Array.push-back todo i))))))))
+              (while (< at (Array.length &todo))
+                (let [i @(Array.nth &todo at)]
+                  (do (set! at (+ at 1))
+                      (unless @(Array.nth &kept i)
+                        (do (Array.aset! &kept i true)
+                            (foreach [number (Table.at &names i)]
+                              (let [form (Array.nth &everything @number)]
+                                (do (foreach [word &(words (Form.text form))]
+                                      (let [k (meant &names word)] (when (>= k 0) (set! todo (Array.push-back todo k)))))
+                                    (when (String.is (Form.kind form) "deftype")
+                                      (foreach [own &["init" "zero"]]
+                                        (let [k (Table.find &names &(str (Form.name form) "." own))]
+                                          (when (>= k 0) (set! todo (Array.push-back todo k))))))))))))))
+              ; The library is asked for these functions only, so their numbers change.
+              (let [slots (Table.new) out (str "; Made by tools/snoei_jolt.slarp from jolt/jolt.slarp of Slarp.\n(include \"slarp/modules/native.slarp\")\n(defmodule Jolt")
+                    place (Pattern.of "\\(at \\d+ \"(\\w+)\"\\)") bodies []]
+                (do (foreach [form &everything]
+                      (let [i (Table.find &names (Form.name form)) text (str) from 0]
+                        (when (or (String.is (Form.kind form) "private") (and (>= i 0) @(Array.nth &kept i)))
+                          (do (foreach [f &(Pattern.all &place (Form.text form))]
+                                (let [name (Pattern.text f (Form.text form) 1)]
+                                  (do (unless (Table.has &slots &name) (set! slots (Table.set slots &name 0)))
+                                      (add! text &(String.slice (Form.text form) from (Pattern.start f 0)) "(at " (Table.find &slots &name) " \"" &name "\")")
+                                      (set! from (Pattern.end f 0)))))
+                              (add! text &(String.slice (Form.text form) from (Array.length (Form.text form))))
+                              (set! bodies (Array.push-back bodies (Form.set-text @form text)))))))
+                    (foreach [form &bodies]
+                      (cond (String.is (Form.kind form) "private")
+                            (let [all (String.words &(String.slice (Form.text form) 1 (- (Array.length (Form.text form)) 1)))
+                                  those (Array.filter &all (let [names @&names kept @&kept] (fn [n] (let [i (Table.find &names n)] (and (>= i 0) @(Array.nth &kept i))))))]
+                              (when (> (Array.length &those) 0) (add! out "\n  (private " &(String.join &those " ") ")")))
+                            (String.is (Form.name form) "symbols") (add! out "\n  (def symbols (static Int " (Table.size &slots) "))")
+                            (String.is (Form.name form) "load")
+                            (add! out "\n  " &(Pattern.replace &(Pattern.of "\"\\n[^\"]*\"") (Form.text form)
+                                                (let [text (str "\"\n" (String.join (Table.names &slots) " ") "\"")] (fn [_] @&text))))
+                            (add! out "\n  " (Form.text form))))
+                    (write-text "build/jolt.slarp" &(str &out ")\n"))
+                    0)))))))

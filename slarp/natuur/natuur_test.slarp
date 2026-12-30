@@ -1,5 +1,5 @@
-; tools/bouw_slarp.sh runs these before every build. They load the Jolt that
-; tools/bouw_jolt.sh made, so run them from the root of the project.
+; tools/bouw_slarp.slarp runs these before every build. They load the Jolt that
+; tools/bouw_jolt.slarp made, so run them from the root of the project.
 (include "natuur.slarp")
 (use Basis Natuur)
 
@@ -12,7 +12,7 @@
   `(let [p (Natuur.make 0) state (Pointer.get p 0) %w &state]
      (do (assert (if (Native.is-darwin) (opens %w "addons/slarp/bin/macos/libjoltc.dylib")
                    (or (opens %w "addons/slarp/bin/linux/libjoltc.so") (opens %w "addons/slarp/bin/linux/libjoltc.arm64.so")))
-                 "no Jolt: run tools/bouw_jolt.sh")
+                 "no Jolt: run tools/bouw_jolt.slarp")
          (let [answer %body] (do (Pointer.set! p 0 state) (Natuur.free p) answer)))))
 
 ; A shape of these three sizes in the middle of its body, and points.

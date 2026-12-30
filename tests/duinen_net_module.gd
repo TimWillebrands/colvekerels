@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## The first level played by a host and a client, and a third who comes in
-## halfway. Run by tests/duinen_net.sh. Everybody must see the same agenda, the
+## halfway. Run by tests/duinen_net.slarp. Everybody must see the same agenda, the
 ## same sleeping spirits and nests, and the same food in a tower; a client can
 ## pass over a point, knock on the nest, build, and strike the ball that feeds.
 ## Prints DUINEN NET PASS or DUINEN NET FAIL and exits 0 or 1.

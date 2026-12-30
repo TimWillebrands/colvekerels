@@ -35,10 +35,10 @@ shader, a light, an effect, a screen, a picture. Its short form:
   campaign stays tame.
 
 Before you say a visual change is done: `tools/keur_stijl.py` prints no
-failure, and you have opened the sheet of `tools/toon_sfeer.sh` and compared
+failure, and you have opened the sheet of `tools/toon_sfeer.slarp` and compared
 it with `docs/stijl/`. After changing `sfeer/model_materiaal.gd` run
-`tools/herimporteer_modellen.sh`; after changing how models look,
-`tools/maak_plaatjes.sh`.
+`tools/herimporteer_modellen.slarp`; after changing how models look,
+`tools/maak_plaatjes.slarp`.
 
 ## 3D models: Crocotile first
 
@@ -71,8 +71,8 @@ The steps for a Crocotile model:
    run `scene_check`. `tools/croc.py` scripts a build (boards, turned parts,
    brushes with square texels) and makes a sheet of four views. Do not use
    `sprite_relief`: it cuts a picture into pixel stairs.
-4. Run `tools/publish_model.sh name [act]`. It writes `modellen/name.glb`.
-   Never edit that file; publish again. `tools/toon_model.sh name out.png`
+4. Run `tools/publish_model.slarp name [act]`. It writes `modellen/name.glb`.
+   Never edit that file; publish again. `tools/toon_model.slarp name out.png`
    shows it as the game does, by moon and fire; `LICHT=werk` gives a plain
    light to judge its shape.
 5. In a level, add a `Model` piece and pick the `.glb`. In a module, instance

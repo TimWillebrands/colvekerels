@@ -14,7 +14,7 @@ what is missing.
 You need Godot 4.8, without export templates. The repository includes
 barelymusician and the part of the game that is written in Slarp, as built
 libraries; they load automatically. After a fresh clone, run
-`tools/haal_steam.sh` once: it fetches Valve's Steam library, which is not in the
+`tools/haal_steam.slarp` once: it fetches Valve's Steam library, which is not in the
 repository. Without it the game runs, but Godot logs an error and the Steam
 button is not there. Then open the project in the editor once, or run
 `godot --headless --import`, so Godot knows its classes.
@@ -138,7 +138,7 @@ For a match:
 | A level | `levels/*.tscn` | Draw each `Pad`, move houses and trees, the `Have`, `Ader` and `Bouwverbod` markers. The scene is the source: `levels/NAME/maak_baan.py` only wrote its first version, and overwrites what was added since. |
 | What the team must keep | The `Have` in the level | `lives`, `one` and `many` (the words), `icon`, `taken` (what a spirit is seen to carry off). Its child `Stukken` holds one node for every life. |
 | What the team may spend before the first wave | any ruleset in `rulesets/` | `start_points` and `start_team_points` on `aanwas`, `start_coins` on `schatkist`. |
-| The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.py` checks its rules, `tools/toon_sfeer.sh` photographs the levels. |
+| The art direction: the rules, the palette, the hours | `docs/design.md` | Read it before changing anything a player sees. `tools/keur_stijl.py` checks its rules, `tools/toon_sfeer.slarp` photographs the levels. |
 | The look of a level: sky, sun or moon, mist, colour grade, lens, what drifts in the air | The hour the level instances as `Licht`: a scene in `sfeer/` such as `zeeochtend.tscn`, `veennacht.tscn` or `stormnacht.tscn` | The root's groups Sky, Sun, Weather, Mist, Grade, Light (`bounce`, `contact_shade`), Lens and Zweefsel; they work live in the editor. Change the scene for every level of that hour, or the `Licht` node in one level for that level only. |
 | What the picture may cost: the settings behind the button Beeld | `sfeer/beeld/laag.tres`, `midden.tres`, `hoog.tres`, `lantaarn.tres` | How many fires throw shadows (`shadows`, `moving_shadows`), bounce light, mist, mirroring, `sharpness` and `most_lines` (the pixels the world is drawn in). `--beeld=hoog` after `--` picks one for one run. `lantern` lets [the lantern](#the-lantern) draw. |
 | What every hour shares: shadows, bounce light, how the glow spreads | `sfeer/uur_basis.tscn` | `Lucht` (the Environment), `Zon`, `Grondnevel`. The hour lays its own values over these. |
@@ -147,13 +147,13 @@ For a match:
 | How the cobbles are painted | A `Straat` or `Plein` in the level | The stone tones, `stone_warm`, `joint`, `dome`, `damp`, `puddles` (they mirror the lamps), `moss`, `moss_amount`. |
 | A lantern's pool of light, the glow and the mist of the spirit gate | `sfeer/lantaarn.tscn`, `sfeer/geestenpoort.tscn` | The `Licht` node. `Nevel` is the mist. |
 | The weather: the wind and its gusts, the shade of the clouds, blowing sand | The hour the level instances as `Licht` | The root's group Weather: `wind_direction`, `wind`, `gusts`, `cloud_shade`, `cloud_size`, `sand`, `sand_colour`. How much land lies in shade follows from the sky's `cloud_cover`. Only the lantern shows it. |
-| How far a plant bends in that wind | `SWAY` in `sfeer/model_materiaal.gd` | Metres sideways for each metre up at 10 m/s, by the name of the model. Then `tools/herimporteer_modellen.sh`. |
-| How much light shines through its leaves | `THIN` in the same file | 0 to 1, by the name of the model: 1 is as bright from behind as from the front. Brown paint is wood and stays dark. Then `tools/herimporteer_modellen.sh`. Only the lantern shows it. |
+| How far a plant bends in that wind | `SWAY` in `sfeer/model_materiaal.gd` | Metres sideways for each metre up at 10 m/s, by the name of the model. Then `tools/herimporteer_modellen.slarp`. |
+| How much light shines through its leaves | `THIN` in the same file | 0 to 1, by the name of the model: 1 is as bright from behind as from the front. Brown paint is wood and stays dark. Then `tools/herimporteer_modellen.slarp`. Only the lantern shows it. |
 | How a flame wavers and how its shadows move | Any light with `sfeer/vuurlicht.gd` (the lantern, the kolver's own `Lantaarn` in `modules/kolvers/kolver.tscn`) | `flicker`, `speed`, `sway`, `sway_within`; `housing` names the model that holds the flame, which then throws no shadow in fire light. |
 | The flash of light of a hit, a blast or a spirit that appears | `modules/effecten/vonken/*.tscn` | The `Lichtflits` node: its colour, energy and range; `flash_seconds` on the root. |
 | The warm light from the windows of a house | `sfeer/huis_klein.tscn`, `huis_scheef.tscn`, `huis_trapgevel.tscn`, `waag.tscn` | The lights under `Ramen`. |
 | How the models are painted: how deep the paint's relief is, how dark and wet, how lamps glow | `sfeer/model.gdshader` | The defaults of the groups surface (`relief`, `cavity`, `roughness`, `wet`), grade (`value`, `saturation`), paint (`foot_shade`, `damp_stain`, `facet_variation`) and lamp (`lamp_glow`, `lamp_flicker`). Every model follows. |
-| How a model's flat atlas becomes weathered paint | `sfeer/model_materiaal.gd` | The constants at its top: `SCALE` (texels per atlas pixel), `WANDER`, `BLOTCH`, `STREAK`, `SPECK`, `STEEPNESS`. Run `tools/herimporteer_modellen.sh` after a change. |
+| How a model's flat atlas becomes weathered paint | `sfeer/model_materiaal.gd` | The constants at its top: `SCALE` (texels per atlas pixel), `WANDER`, `BLOTCH`, `STREAK`, `SPECK`, `STEEPNESS`. Run `tools/herimporteer_modellen.slarp` after a change. |
 | How much one placed model differs in tone from the next | A `Model` or `Strooisel` in the level | `variation`. |
 | The water | The `Water` piece in the level | Its colours, `clear_depth`, `facet_size`, `wave_height` and `flow`. |
 | The screens: play, book (where a class is chosen too), end | `modules/scherm/*.tscn`, `sfeer/papier/thema.tres` | The controls; fonts and colours in the theme. The book's maps are `webkaart.tscn`: node sizes, zoom limits and the colours of held, open and closed nodes. |
@@ -340,18 +340,18 @@ its MCP server.
 
 1. Save the model as `art/NAME-01.crocotile`; each later version gets the next
    number. One unit is one metre, and the origin is on the ground.
-2. Run `tools/publish_model.sh NAME`. It checks the newest revision and writes
+2. Run `tools/publish_model.slarp NAME`. It checks the newest revision and writes
    `modellen/NAME.glb`, with every Theatre act of the model baked in as an
    animation of that name. Name acts after `NAME` to bake only those.
 3. Put a `Model` piece in a level and pick the `.glb`.
 
-`tools/toon_model.sh NAME` photographs a published model in the game's light
-beside a 1.8 m post, to check its size and colours. `tools/maak_plaatje.sh
+`tools/toon_model.slarp NAME` photographs a published model in the game's light
+beside a 1.8 m post, to check its size and colours. `tools/maak_plaatje.slarp
 NAME` renders its picture for the screens into `modellen/plaatjes/`;
-`tools/maak_plaatjes.sh` holds how each picture was made and renders them all
+`tools/maak_plaatjes.slarp` holds how each picture was made and renders them all
 again.
 `tools/maak_geluid.py` makes the sounds in `modules/effecten/geluid/`.
-`tools/verzin_plaatje.sh OUT.png "PROMPT"` makes a picture from a prompt with a
+`tools/verzin_plaatje.slarp OUT.png "PROMPT"` makes a picture from a prompt with a
 local image model, for textures and the interface. It adds no style of its own.
 
 ### The look
@@ -391,7 +391,7 @@ ground and the cobbles are painted by their shaders on the same grid of
 texels (`sfeer/korrel.gdshaderinc`), without a texture. `project.godot` names
 the import script under `[importer_defaults]`, so a new `.glb` gets it too.
 Godot does not import a model again because that script changed: run
-`tools/herimporteer_modellen.sh` after changing `model_materiaal.gd`, and
+`tools/herimporteer_modellen.slarp` after changing `model_materiaal.gd`, and
 after pulling such a change. Shapes are low-poly and never voxels: round
 things are turned (`lathe`), and `tools/keur_stijl.py` counts the stair faces
 of every model.
@@ -417,9 +417,9 @@ It mirrors the scene by marching the reflected ray across the screen, and
 falls back to the sky where the ray finds nothing.
 
 `tools/keur_stijl.py` checks what a program can check of the art direction.
-`tools/toon_sfeer.sh` photographs the levels into one sheet;
-`UUR=nacht tools/toon_sfeer.sh` shows them in another hour.
-`tools/toon_model.sh NAME` photographs one model by moon and fire, and
+`tools/toon_sfeer.slarp` photographs the levels into one sheet;
+`UUR=nacht tools/toon_sfeer.slarp` shows them in another hour.
+`tools/toon_model.slarp NAME` photographs one model by moon and fire, and
 `LICHT=werk` in a plain light. `tests/rendertijd_module.gd` measures what a
 frame of a level costs to draw and what each part of the light adds; its
 header says how to run it and how far to trust it on a virtual screen.
@@ -453,7 +453,7 @@ ground or not, the look up or down and the wind-up travel with its state.
   carries it, and list it in `appears_at` of `pop.tscn` with 0, so that no
   other class shows it. Give the class an arm in the web.
 - Another trimming a node can give: add the part to the model, publish it
-  (`BUDGET=6000 tools/publish_model.sh kolver_pop`; no doll shows every part
+  (`BUDGET=6000 tools/publish_model.slarp kolver_pop`; no doll shows every part
   at once), name it in `trimmings` of `pop.tscn` and put that name in the
   `shows` of a node, in `groeiweb.tres` or in the tables of `maak_web.py`.
 - A figure that is no doll: make its model with the same joints and acts and
@@ -508,13 +508,13 @@ Another hat:
 1. Model `art/hoed_NAME-01.crocotile`. Its origin is the middle of the head
    at the hat line; the head there is 0.12 m in radius (0.13 with hair) and
    ends 0.075 m higher. The front faces +Z.
-2. `tools/publish_model.sh hoed_NAME`, then `tools/maak_plaatje.sh hoed_NAME`
+2. `tools/publish_model.slarp hoed_NAME`, then `tools/maak_plaatje.slarp hoed_NAME`
    for its picture.
 3. Copy a `.tres` in `modules/hoeden/`, set `id`, `label`, `model` and
    `icon`, and add it to `hoeden` in `hoeden.tscn`.
 
 A class's picture is a doll whose player took the class's whole arm of the
-web: `tools/maak_plaatjes.sh` names the nodes (`NODES`).
+web: `tools/maak_plaatjes.slarp` names the nodes (`NODES`).
 
 Publishing and the MCP server need Crocbrain once per machine:
 
@@ -797,7 +797,7 @@ clock: notes land on the sample they were written for, also while the tempo
 moves. Only `modules/muziek/orkest.gd` talks to it. The Linux and macOS
 libraries include a patch for a crash when Godot closes. To rebuild on a
 Mac with the Xcode Command Line Tools and CMake, run
-`tools/bouw_barelymusician.sh macos`. Without the addon the game runs, silent.
+`tools/bouw_barelymusician.slarp macos`. Without the addon the game runs, silent.
 
 ### The orchestra talks
 
@@ -961,14 +961,13 @@ tools/       publishing models, pictures and sounds; checking the look;
 ## The installers
 
 ```sh
-tools/maak_installer.sh            # both
-tools/maak_installer.sh windows    # build/Colvekerels-VERSION-setup.exe
-tools/maak_installer.sh arch       # build/colvekerels-VERSION-1-x86_64.pkg.tar.zst
+tools/maak_installer.slarp            # both
+tools/maak_installer.slarp windows    # build/Colvekerels-VERSION-setup.exe
+tools/maak_installer.slarp arch       # build/colvekerels-VERSION-1-x86_64.pkg.tar.zst
 ```
 
 One command, from a clean clone. It needs Godot 4.8 (the official build),
-`curl`, `unzip` and docker (for Windows alone, `makensis` 3 does too). On a Mac
-it also needs GNU find and coreutils first on `PATH`, as for the tests.
+`curl`, `unzip` and docker (for Windows alone, `makensis` 3 does too).
 
 The first time it downloads Godot's export templates (1.3 GB), checks them
 against the published SHA512 sums and keeps the two it needs (180 MB) in
@@ -1274,10 +1273,10 @@ while the game runs.
 After a change in `slarp/`:
 
 ```sh
-tools/bouw_slarp.sh --toets   # only the *_test.slarp: a fraction of a second
-tests/alles.sh golven         # builds the core if it changed, then this test
-tests/alles.sh                # the same, then every test
-tools/bouw_slarp.sh           # only the build
+tools/bouw_slarp.slarp --toets   # only the *_test.slarp: a fraction of a second
+tests/alles.slarp golven         # builds the core if it changed, then this test
+tests/alles.slarp                # the same, then every test
+tools/bouw_slarp.slarp           # only the build
 ```
 
 The build makes the libraries for macOS, Linux (x86-64 and ARM64) and Windows
@@ -1285,11 +1284,11 @@ x86-64 in `addons/slarp/bin/`. Commit them with the sources, so that nobody need
 Slarp to play or to work in the editor. Restart the editor to see a new build. It
 runs on a Mac with Apple silicon and on Linux, and both make the same libraries. The
 first run fetches the compiler at the commit named in
-`tools/haal_slarp.sh` and builds it in `build/`. After you change that commit, run
+`tools/slarp` and builds it in `build/`. After you change that commit, run
 all tests.
 
 Jolt Physics lies beside them (`libjoltc.*`, `joltc.dll`), for the same systems.
-`tools/bouw_jolt.sh` builds it at the version that this Slarp knows; it stops when
+`tools/bouw_jolt.slarp` builds it at the version that this Slarp knows; it stops when
 the two differ. That is only needed after another Slarp commit.
 
 ## The lantern
@@ -1387,8 +1386,8 @@ Shadows* (2018) for smoothing only the shadows; the mist in boxes after Wronski'
 - `toneel.slarp` holds the world on the card, `vonken.slarp` moves the particles,
   `lantaarn.slarp` runs the passes.
 - `blokken.slarp` lists every block of numbers that the shaders read, once.
-  `tools/bouw_glas.py` writes `glas/blokken.glsl` from it.
-- `tools/bouw_glas.py` makes two packs of the shaders: `toverlantaarn.glas` for Vulkan, and
+  `tools/bouw_glas.slarp` writes `glas/blokken.glsl` from it.
+- `tools/bouw_glas.slarp` makes two packs of the shaders: `toverlantaarn.glas` for Vulkan, and
   `toverlantaarn.metaal`, which is the same GLSL turned into the language of Metal. macOS
   compiles that the first time the game runs (some seconds), and remembers it. `METAL` is
   defined for the second; only `wind.comp` needs it.
@@ -1407,12 +1406,12 @@ those that have none, and a tile without a transparent pixel costs nothing extra
 ### Working on it
 
 ```sh
-tools/bouw_toverlantaarn.sh --hier     # shaders and library for this computer
-tools/bouw_toverlantaarn.sh            # for every system; commit addons/toverlantaarn/bin/
-BEELD=lantaarn tools/toon_sfeer.sh     # the sheet of all levels, drawn by the lantern
+tools/bouw_toverlantaarn.slarp --hier     # shaders and library for this computer
+tools/bouw_toverlantaarn.slarp            # for every system; commit addons/toverlantaarn/bin/
+BEELD=lantaarn tools/toon_sfeer.slarp     # the sheet of all levels, drawn by the lantern
 ```
 
-Needs `glslc` (package shaderc) and `spirv-cross`; `tools/haal_glas.sh` builds them in
+Needs `glslc` (package shaderc) and `spirv-cross`; `tools/haal_glas.slarp` builds them in
 `build/` when they are not there, for which it takes `cmake`. Everything the shell says goes through one door
 (`ask`), so it can be written down: `tests/lantaarn_schrijf_module.gd` keeps a level in a
 file, and `slarp/toverlantaarn/kijk.slarp` draws it again without Godot, which makes a
@@ -1464,27 +1463,25 @@ would have to change for anything competitive.
 
 ## Tests
 
-On macOS the test runner needs Bash 5, GNU find, GNU coreutils and flock. It finds
-those of Homebrew by itself:
+The tests, and nearly all other scripts here, are Slarp scripts. They start like any
+program, on Linux and on a Mac, and need nothing but Godot: the first one you run
+fetches the compiler and builds it (`tools/slarp`). What they share is in
+`tools/gedeeld.slarp`, and `tests/net.slarp` for the peers of a network test.
 
-```sh
-brew install bash findutils coreutils flock
-```
-
-What draws (`tools/toon_sfeer.sh`, `tools/toon_model.sh`, `tools/maak_plaatjes.sh`,
+What draws (`tools/toon_sfeer.slarp`, `tools/toon_model.slarp`, `tools/maak_plaatjes.slarp`,
 the scenarios of `.claude/skills/verify-torengolf/`) does so on a virtual screen,
-which `tools/met_scherm.sh` makes: Xvfb on Linux. A Mac has none, so there a small
+which `tools/met_scherm.slarp` makes: Xvfb on Linux. A Mac has none, so there a small
 library (`tools/met_scherm.m`) is loaded into Godot. It keeps the window off the
 screen, leaves the focus and the mouse alone, and lets Godot draw all the same. You
 can go on working while it runs. `clang` builds it the first time.
 
 ```sh
-GODOT=/path/to/godot tests/alles.sh             # every test, side by side
-GODOT=/path/to/godot tests/alles.sh loop smoke  # only the tests named
-GODOT=/path/to/godot tests/tweemaal.sh          # twice, and compare the logs
+GODOT=/path/to/godot tests/alles.slarp             # every test, side by side
+GODOT=/path/to/godot tests/alles.slarp loop smoke  # only the tests named
+GODOT=/path/to/godot tests/tweemaal.slarp          # twice, and compare the logs
 ```
 
-`tests/alles.sh` builds the Slarp core if it changed, lets Godot import what is
+`tests/alles.slarp` builds the Slarp core if it changed, lets Godot import what is
 new, runs every test and prints a line as each one ends. The suite takes about 25
 seconds on a machine with 20 threads and nothing else to do. The longest tests
 start first. No test waits for the wall clock.
@@ -1496,7 +1493,7 @@ start first. No test waits for the wall clock.
   chance comes from `ctx.chance`; what only looks or sounds different uses
   `randf()`, so a sound more or less never changes a match.
 - The peers of a network test compute their frames at the same time, but take
-  turns to use the network, so they stay on the same tick. `tests/net.sh` starts
+  turns to use the network, so they stay on the same tick. `tests/net.slarp` starts
   them with `--lockstep`; `core/net/lockstep.gd` says how the turns go.
 - Nobody hears a headless peer, so its orchestra does not wait for the sound card:
   it makes the sound of a frame every frame (`modules/muziek/orkest.gd`), some forty
@@ -1506,12 +1503,12 @@ start first. No test waits for the wall clock.
   scripts make `tests/thuis` the home of `user://`.
 
 A test therefore plays the same way every time, however busy the machine
-is. `tests/tweemaal.sh` checks that: it runs the tests twice and compares
+is. `tests/tweemaal.slarp` checks that: it runs the tests twice and compares
 the logs. Leave `--fixed-fps 60` off a command below to watch the same test
 play in real time.
 
 ```sh
-GODOT=/path/to/godot tests/smoke.sh
+GODOT=/path/to/godot tests/smoke.slarp
 ```
 
 Starts a headless host, a client that walks, bowls a ball into the pins,
@@ -1574,20 +1571,20 @@ expectations follow the scenes' numbers, so tuning does not break them.
 
 Over the network:
 
-- `geesten_net.sh`, `golven_net.sh`, `torens_net.sh`, `bouwsels_net.sh` and
-  `aanwas_net.sh` run a host, a client and a late joiner for one module each.
-- `ritten_net.sh` has a host and a client that each must see the other's grab,
+- `geesten_net.slarp`, `golven_net.slarp`, `torens_net.slarp`, `bouwsels_net.slarp` and
+  `aanwas_net.slarp` run a host, a client and a late joiner for one module each.
+- `ritten_net.slarp` has a host and a client that each must see the other's grab,
   release and launch.
-- `hoeden_net.sh` has a host, a client and one that joins when the client has
+- `hoeden_net.slarp` has a host, a client and one that joins when the client has
   left, with the client's file: no two wear the same hat, every doll shows its
   player's hat, face and growth on every peer, a hat that is worn is refused,
   and a choice comes back from the file.
-- `hoeden_reis_net.sh` takes three players on a journey and checks that
+- `hoeden_reis_net.slarp` takes three players on a journey and checks that
   everybody still wears the same.
 
 ```sh
 godot --headless --fixed-fps 60 --path . -- --solo --ruleset=res://tests/oefenspel.tscn --level=res://tests/oefenbaan.tscn --with=figuur:res://tests/figuur_module.gd
-GODOT=/path/to/godot tests/figuur_net.sh
+GODOT=/path/to/godot tests/figuur_net.slarp
 ```
 
 The first checks that the classes' figures have their clips and follow the
@@ -1597,7 +1594,7 @@ see the other's figure do it. `tests/figuur_shot.gd` saves a picture of every
 movement, to check by eye.
 
 ```sh
-GODOT=/path/to/godot tests/spel_net.sh
+GODOT=/path/to/godot tests/spel_net.slarp
 ```
 
 A whole match over the network: a bot plays on a headless host, one
@@ -1605,12 +1602,12 @@ client joins and picks the other class, one joins late. It passes when all
 three see the same wave, lives, coins, towers and classes at the same
 moments.
 
-`tests/reis_net.sh` takes a host, a client and a late joiner through several
+`tests/reis_net.slarp` takes a host, a client and a late joiner through several
 journeys and checks that no packet of one match reaches another.
 `tests/veldtocht_module.gd` plays a small campaign alone: shut gates, a ball
 through a gate, calling a journey off, winning, losing, the save file.
-`tests/veldtocht_net.sh` does it with three peers, which must see the same
-campaign at the same moments. `tests/alles.sh` runs all three.
+`tests/veldtocht_net.slarp` does it with three peers, which must see the same
+campaign at the same moments. `tests/alles.slarp` runs all three.
 
 `tests/muziek_module.gd` checks the music without a sound card, on an
 orchestra that only writes down what it is told:
@@ -1648,7 +1645,7 @@ and prints how long the instruments of each track take.
 `tests/babbel_module.gd` checks the talking orchestra: a line that is said to its
 end, cut short, or whose speaker is freed; more talkers than fit; the same seed
 twice; the pieces in a level; a match that ends in the middle of a sentence.
-`tests/alles.sh` runs it twice. `babbel` has only the game's clock;
+`tests/alles.slarp` runs it twice. `babbel` has only the game's clock;
 `babbel_klank` has the real engine, and there the music must strike the same
 bars with and without a talker.
 
@@ -1658,7 +1655,7 @@ More tests run the real engine:
   plays, so it takes the seconds it takes (about 25). `--muziekkamer-stil`
   tries the room with nothing to play on, `--muziekkamer-zonder` without the
   module `muziek`, and in a window `--muziekkamer-shots=DIR` takes pictures.
-- `tests/muziek_net.sh` lets a host, a client and a late joiner play and
+- `tests/muziek_net.slarp` lets a host, a client and a late joiner play and
   compares the bars they played, once with a host that hears the music and once
   with a silent one. It takes about 27 seconds. On a very busy machine it can
   fail, because bars then arrive late; run it alone to be sure.
@@ -1683,7 +1680,7 @@ the file.
 ## Not there yet
 
 - Playing through Steam was tested with a stand-in for Steam
-  (`tests/steam_kamer.gd`, `tests/steam_net.sh`), not yet between two accounts.
+  (`tests/steam_kamer.gd`, `tests/steam_net.slarp`), not yet between two accounts.
 - An invite works while the game is open. Starting the game from an invite
   (`+connect_lobby`) needs an app id of our own; with 480 Steam starts Spacewar.
 - Inviting has a key (`I`) but no controller button.
@@ -1701,7 +1698,7 @@ the file.
   the tempo cannot bend enough and the wave comes up to a third of a bar off.
 - The Windows music library is the upstream release without the shutdown
   patch. Under wine it closes cleanly. Should it crash on a real
-  Windows, `tools/bouw_barelymusician.sh windows` builds a patched one.
+  Windows, `tools/bouw_barelymusician.slarp windows` builds a patched one.
 - The figures' movements were judged from pictures, not from playing. The
   box figure of the speelgoed ruleset does not move its limbs.
 - A zipline rider keeps the figure's in-the-air pose; there is no hanging

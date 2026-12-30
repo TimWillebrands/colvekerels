@@ -28,11 +28,11 @@ blast that pushes balls and, aimed at the feet, launches the kolver upward.
   left mouse.
 - In oefenspel the same keys work once a class is chosen.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
 Preconditions:
 
-- A speelgoed run: `drive.sh slag_en_knal` (its `# args:` line says `--ruleset=speelgoed`).
+- A speelgoed run: `drive.slarp slag_en_knal` (its `# args:` line says `--ruleset=speelgoed`).
 - Proven scenarios: `scenarios/slag_en_knal.txt`, and `slag_herstel.txt`, `slag_drijven.txt`,
   `slag_rollen.txt`, `slag_afkoelen.txt` and `slag_boog.txt` for the strokes.
 
@@ -41,14 +41,14 @@ Preconditions:
   `wait 2`, `state struck`, `shot 02_struck`. `struck.balls` is above 0.
 - **Change stroke.** `tap R`, `wait 0.3`, `state cycled`: `cycled.stroke` differs from
   `start.stroke` (`drijf` to `boog`).
-- **Cooldown.** `drive.sh slag_herstel`: `stroke_cooldown` is above 0 after a strike,
+- **Cooldown.** `drive.slarp slag_herstel`: `stroke_cooldown` is above 0 after a strike,
   `strokes_denied` goes up on a second click, also after choosing another stroke.
-- **Drive.** `drive.sh slag_drijven`: `view_zoom` goes to 2.5 while winding up; `last_hit` is
+- **Drive.** `drive.slarp slag_drijven`: `view_zoom` goes to 2.5 while winding up; `last_hit` is
   higher from 25 m (`last_hit_flown`) than from 7 m, and `impacts` stays 0.
-- **Roll.** `drive.sh slag_rollen`: `ball_heat` climbs through 1, 2 and 3; look at the pictures.
-- **Cool.** `drive.sh slag_afkoelen`: `ball_heat` falls from 3 to 0 while `ball_rolled` still goes
+- **Roll.** `drive.slarp slag_rollen`: `ball_heat` climbs through 1, 2 and 3; look at the pictures.
+- **Cool.** `drive.slarp slag_afkoelen`: `ball_heat` falls from 3 to 0 while `ball_rolled` still goes
   up; `01_heet` to `04_koud` show the ball blazing, with its last sparks, dark red and pale.
-- **Arc.** `drive.sh slag_boog`: a lob onto empty ground, then one among the kaasdieven. Each adds
+- **Arc.** `drive.slarp slag_boog`: a lob onto empty ground, then one among the kaasdieven. Each adds
   one to `impacts` and leaves `balls` at 0; only the second raises `range_damage`. The shots show
   the blast at the landing with the ring closing in (`02`, `07`), and the burst that ends the pull
   0.3 s later (`04`, `09`).

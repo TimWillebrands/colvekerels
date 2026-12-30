@@ -8,7 +8,7 @@ description: Drive the real Torengolf game (Godot 4.8) the way a player does, wi
 Torengolf is a co-op golf and tower-defence game in Godot 4.8. A player touches
 it through a 3D window: WASD, mouse look, left mouse to strike or build, Q for
 the build wheel to choose what to build, G, X, Tab, C. This skill starts the game solo on a virtual screen
-(`tools/met_scherm.sh`: Xvfb, and on a Mac a window that never comes on the screen) and plays a **scenario** through `Input.parse_input_event`, the
+(`tools/met_scherm.slarp`: Xvfb, and on a Mac a window that never comes on the screen) and plays a **scenario** through `Input.parse_input_event`, the
 same input path a keyboard and mouse take. Every action and its result go into
 an evidence folder.
 
@@ -16,10 +16,10 @@ Everything lives in `.claude/skills/verify-torengolf/`:
 
 | File | What it is |
 | --- | --- |
-| `doctor.sh` | Read-only readiness check. Run it first and whenever something looks off. |
-| `drive.sh SCENARIO [GAME_ARG ...]` | Launches one isolated run, plays the scenario, writes evidence, exits with the verdict. |
-| `alles.sh [SCENARIO ...]` | Drives every scenario (or the ones named) side by side, `VERIFY_JOBS` at a time (default: as many as fit in the free video memory, six at most), and prints PASS or FAIL per scenario. A minute and a quarter for all of them. |
-| `cleanup.sh` | Stops runs that drive.sh started (and only those). Keeps evidence. |
+| `doctor.slarp` | Read-only readiness check. Run it first and whenever something looks off. |
+| `drive.slarp SCENARIO [GAME_ARG ...]` | Launches one isolated run, plays the scenario, writes evidence, exits with the verdict. |
+| `alles.slarp [SCENARIO ...]` | Drives every scenario (or the ones named) side by side, `VERIFY_JOBS` at a time (default: as many as fit in the free video memory, six at most), and prints PASS or FAIL per scenario. A minute and a quarter for all of them. |
+| `cleanup.slarp` | Stops runs that drive.slarp started (and only those). Keeps evidence. |
 | `drive_module.gd` | The driver, added to the match with `--with`. Its header lists every scenario step. |
 | `scenarios/*.txt` | Proven scenarios. Copy one to start a new one. |
 | `features/` | The feature map: what to verify and how. Read `features/README.md` before driving. |
@@ -29,20 +29,20 @@ Paths below are from the repo root, `/home/tim/torengolf`.
 ## Doctor
 
 ```sh
-.claude/skills/verify-torengolf/doctor.sh
+.claude/skills/verify-torengolf/doctor.slarp
 ```
 
-Every line must say `ok` (a `warn` about import is fine; drive.sh imports).
+Every line must say `ok` (a `warn` about import is fine; drive.slarp imports).
 It checks: the Godot binary exists and is 4.8 (default: `godot` on PATH,
 override with `GODOT=`), what the virtual screen needs exists (`Xvfb`, or on
-a Mac `clang`, Bash 5, `timeout` and `flock`), the
+a Mac `clang`), the
 project has been imported (`.godot/global_script_class_cache.cfg`), which
 commit and how many changed files you are on, and that no earlier run is
 still alive. Exit 0 means drive.
 
 ## Launch
 
-There is no long-lived instance. Each `drive.sh` call is one launch, one
+There is no long-lived instance. Each `drive.slarp` call is one launch, one
 scenario and one teardown. A run plays at a fixed 60 frames per second with
 a fixed seed, on the game's own clock, so it plays the same way every time,
 however busy the machine is: runs may go side by side, and one passing run
@@ -55,20 +55,20 @@ on the wall clock instead, as on a player's machine, and then waits until it
 runs alone; use it for what depends on the real frame rate.
 
 ```sh
-.claude/skills/verify-torengolf/drive.sh toren_bouwen                       # oefenspel (drive.sh's default; the game starts in korpshuis)
-.claude/skills/verify-torengolf/drive.sh slag_en_knal                       # the toy ruleset, from its "# args:" line
-.claude/skills/verify-torengolf/drive.sh my_check --level=proefbaan         # any game argument passes through
+.claude/skills/verify-torengolf/drive.slarp toren_bouwen                       # oefenspel (drive.slarp's default; the game starts in korpshuis)
+.claude/skills/verify-torengolf/drive.slarp slag_en_knal                       # the toy ruleset, from its "# args:" line
+.claude/skills/verify-torengolf/drive.slarp my_check --level=proefbaan         # any game argument passes through
 ```
 
 A scenario can carry its own game arguments on lines that start with
 `# args: ` (for example `# args: --ruleset=speelgoed`, or a stand-in module
-with `--with=`); drive.sh puts them before the ones on its command line, so
+with `--with=`); drive.slarp puts them before the ones on its command line, so
 every scenario in `scenarios/` runs with its name alone.
 
 What it runs (also saved as `command` in the evidence folder):
 
 ```
-tools/met_scherm.sh 1600x900 $GODOT --fixed-fps 60 --audio-driver Dummy --path . --resolution 1600x900 -- \
+tools/met_scherm.slarp 1600x900 $GODOT --fixed-fps 60 --audio-driver Dummy --path . --resolution 1600x900 -- \
   --solo --seed=1 --drive-tekent=foto --with=drive:res://.claude/skills/verify-torengolf/drive_module.gd \
   --drive=<scenario> --drive-out=<evidence dir> --quit-after=120 [GAME_ARG ...]
 ```
@@ -86,7 +86,7 @@ tools/met_scherm.sh 1600x900 $GODOT --fixed-fps 60 --audio-driver Dummy --path .
   `godot.log`.
 - `VERIFY_TIMEOUT=SECONDS` changes the limit in game time (default 120).
   Reaching it exits 2 with no verdict. `VERIFY_LIMIT` (default 600) is the
-  limit on the wall clock; reaching that exits 124.
+  limit on the wall clock; reaching that exits 142.
 - `VERIFY_SIZE=1280x720` changes the size of the window and the virtual
   screen (default 1600x900).
 - Do not use `--headless`: the gameplay modules ignore input without a
@@ -96,8 +96,8 @@ Exit codes: `0` every `expect` held, `1` an `expect` failed (the line
 `[drive] FAIL ...` names each one), `2` timed out, `3` a module did not load, anything else is a crash.
 
 Teardown is automatic: the scenario's `quit` step ends Godot, and the virtual screen
-goes with it. drive.sh puts each run in its own process group (`pgid` in the
-evidence folder while it runs) so `cleanup.sh` can stop a stuck one.
+goes with it. drive.slarp notes the process of each run (`pid` in the
+evidence folder while it runs) so `cleanup.slarp` can stop a stuck one.
 
 ## Drive
 
@@ -185,18 +185,18 @@ Proof standards:
   screenshots that show the change. Open the PNGs yourself before claiming
   what they show.
 - Multiplayer (host plus clients) is not driven by this skill. For that, the
-  repo's own `tests/spel_net.sh` and `tests/*_net.sh` run bots across
-  real network sessions (`GODOT=<binary> tests/spel_net.sh`); say they
+  repo's own `tests/spel_net.slarp` and `tests/*_net.slarp` run bots across
+  real network sessions (`GODOT=<binary> tests/spel_net.slarp`); say they
   are bot runs, not player runs.
 
 ## Cleanup
 
 ```sh
-.claude/skills/verify-torengolf/cleanup.sh
+.claude/skills/verify-torengolf/cleanup.slarp
 ```
 
-This stops any run whose `pgid` file is still in `.verify/` (a run you
-interrupted or that hung), by its process group only. It never kills by name,
+This stops any run whose `pid` file is still in `.verify/` (a run you
+interrupted or that hung), with all that it started. It never kills by name,
 so the user's own editor or game keeps running. It removes nothing else: the
 evidence stays in `.verify/`. To clear old evidence, the user can delete
 `.verify/` themselves. Run cleanup after every failed or interrupted
@@ -211,4 +211,4 @@ attempt.
    game to react, then `state`, `shot` and `expect`.
 3. Run it, open the screenshots, fix, and repeat until `[drive] PASS`.
 4. Keep scenarios that prove a lasting feature in `scenarios/`. Put one-off
-   checks in your scratch directory and pass their full path to drive.sh.
+   checks in your scratch directory and pass their full path to drive.slarp.

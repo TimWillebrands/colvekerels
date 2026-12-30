@@ -1,0 +1,61 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; Runs the tests twice and compares the logs. A test that plays the same way
+; every time writes the same log twice, except for the port, the ids of the
+; clients and what it measured on the wall clock (12 ms), which differ per run
+; and are taken out first. Prints SAME or DIFFERS per test. Exits 0 when every
+; test passed twice and wrote the same.
+;
+;   GODOT=/path/to/godot tests/tweemaal.slarp             # everything
+;   GODOT=/path/to/godot tests/tweemaal.slarp smoke loop   # only the tests named
+;
+; The logs stay in TWEEMAAL_LOGS (default: a new temporary folder): 1/ and 2/
+; as the runs wrote them, n1/ and n2/ as they were compared.
+(include "std.slarp")
+(include "script.slarp")
+(include "pattern.slarp")
+
+; Copies the logs of a run to n1/ or n2/, without what differs per run.
+(defn normalise [logs turn]
+  (let [from (str logs "/" turn) to (str logs "/n" turn) id (Pattern.of "started as client, id (\\d+)")]
+    (do (remove &to) (copy-folder &from &to) (remove [&to "/import.log"]) (remove [&to "/slarp.log"])
+        (foreach [log &(files-in &to)]
+          (let [text (String.replace &(read-text log) &from &(str "LOGS"))]
+            (do (foreach [rule &[["port \\d+" "port P"] ["colvekerels-poort-\\d+" "colvekerels-poort-P"] ["turned away peer \\d+" "turned away peer ID"] ["\\d+(\\.\\d+)? ms\\b" "N ms"]
+                                 ["127\\.0\\.0\\.1:\\d+" "127.0.0.1:P"] ["-net-toets-\\d+" "-net-toets-P"]]]
+                  (set! text (Pattern.swap @(Array.nth rule 0) &text @(Array.nth rule 1))))
+                (write-text log &text))))
+        ; The id of a client is in its own log, and then in all logs of that test.
+        (foreach [log &(files-in &to)]
+          (match (Pattern.find &id &(read-text log) 0)
+            (Maybe.Nothing) ()
+            (Maybe.Just found)
+            (let [number (Pattern.of-text &(str "\\b" (Pattern.text &found &(read-text log) 1) "\\b")) peer (str "<" (Path.stem log) ">") folder (Path.folder log)]
+              (unless (String.= &folder &to)
+                (foreach [other &(Array.append (files-in &folder) &(files-like [&folder ".log"]))]
+                  (write-text other &(Pattern.replace &number &(read-text other) (let [peer &peer] (fn [_] @peer))))))))))))
+
+; What differs between two files, or the names of files that only one of them has.
+(defn difference [a b] @(Capture.text &(Command.capture-all (sh diff -r [a] [b]))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) given (env "TWEEMAAL_LOGS") logs (if (String.is &given "") (new-folder) (do (make-folder &given) (whole-path &given)))
+        failed false same 0 different 0]
+    (do (go-to [(Script.folder) "/.."])
+        (for [turn 1 3]
+          (let [said (str &logs "/" turn ".txt")
+                code (with-env ["ALLES_LOGS" [&logs "/" turn]] (with-output &said (run tests/alles.slarp %@&args))) lines (String.lines &(read-text &said))]
+            (do (when (/= code 0) (set! failed true))
+                (say (Maybe.or (Array.last &lines) (str)))
+                (foreach [line &lines] (when (String.starts line "FAIL") (say line)))
+                (normalise &logs turn))))
+        (foreach [name &(Pattern.each "^(?:PASS|FAIL) (\\S+)" &(read-text [&logs "/1.txt"]) 1)]
+          (let [found (difference &(str &logs "/n1/" name ".log") &(str &logs "/n2/" name ".log")) out (str &logs "/" name ".diff")]
+            (do (when (is-folder [&logs "/n1/" name]) (add! found (difference &(str &logs "/n1/" name) &(str &logs "/n2/" name))))
+                (write-text &out &found)
+                (if (String.is &found "") (do (set! same (+ same 1)) (say "SAME    " name))
+                  (let [lines (String.lines &found)]
+                    (do (set! different (+ different 1)) (say "DIFFERS " name "  (see " &out ")")
+                        (for [i 0 (Int.min 6 (Array.length &lines))] (say (Array.nth &lines i)))))))))
+        (say "--- " same " of " (+ same different) " wrote the same logs twice (logs in " &logs ")")
+        (if (and (not failed) (and (= different 0) (> same 0))) 0 1))))

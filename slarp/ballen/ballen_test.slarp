@@ -19,7 +19,7 @@
   `(let [p (Ballen.create) state (Pointer.get p 0) %w &state]
      (do (assert (if (Native.is-darwin) (opens %w "addons/slarp/bin/macos/libjoltc.dylib")
                    (or (opens %w "addons/slarp/bin/linux/libjoltc.so") (opens %w "addons/slarp/bin/linux/libjoltc.arm64.so")))
-                 "no Jolt: run tools/bouw_jolt.sh")
+                 "no Jolt: run tools/bouw_jolt.slarp")
          (floor %w)
          (let [answer %body] (do (Pointer.set! p 0 state) (Ballen.destroy p) answer)))))
 

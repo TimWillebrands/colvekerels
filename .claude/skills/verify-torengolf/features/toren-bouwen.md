@@ -31,7 +31,7 @@ the tower in the crosshair and gives part of the cost back.
   `bouwsels.md`, `uitbouwen.txt`).
 - Look at a built tower and press `X`.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
 Preconditions:
 

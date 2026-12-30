@@ -16,7 +16,7 @@ extends "res://core/module.gd"
 ## go through the real "mods" service. Prints RITTEN PASS or RITTEN FAIL and
 ## exits 0 or 1.
 ##
-## Network (tests/ritten_net.sh): --ritten-net=host|client. The host builds a
+## Network (tests/ritten_net.slarp): --ritten-net=host|client. The host builds a
 ## line and a launcher; host and client each ride and bounce once; each must
 ## have seen the other's grab, release and launch on its bus.
 

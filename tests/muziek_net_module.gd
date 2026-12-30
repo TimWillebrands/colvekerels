@@ -1,7 +1,7 @@
 extends "res://core/module.gd"
 ## Every player hears the same music, tried on real peers with the real
 ## engine: each writes down the bars its conductor began. See
-## tests/muziek_net.sh, which compares them. The match of the host goes on
+## tests/muziek_net.slarp, which compares them. The match of the host goes on
 ## over its own bus only, so what a guest plays can only come from the host.
 ##
 ##   --muziek-net=SECONDS   how long this peer listens

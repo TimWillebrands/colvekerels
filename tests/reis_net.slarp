@@ -1,0 +1,20 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; Travel: a headless host, a client and a late joiner go from one ruleset to
+; another and back, twice, once so fast that the client is still loading the
+; match before. Passes when all three end in the same match with the same
+; kolvers and nobody ever heard a packet of another match. See
+; tests/reis_module.gd.
+;
+;   GODOT=/path/to/godot tests/reis_net.slarp
+(include "std.slarp")
+(include "net.slarp")
+
+(defn main [argc argv]
+  (let [net (Net.begin argc argv)
+        with (str "--with=reis:res://tests/reis_module.gd")]
+    (Net.test &net
+      &[(host "client@60,late@420" --ruleset=res://tests/reis_a.tscn --level=res://tests/oefenbaan.tscn &with --reis=host --quit-after=60)
+        (join "client" &with --reis=client --quit-after=55)
+        (join "late" &with --reis=late --quit-after=50)]
+      "^\\[reis\\]|^REIS")))

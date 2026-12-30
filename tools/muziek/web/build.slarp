@@ -1,0 +1,69 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../slarp" "$0" "$@"
+; Makes the music room for a browser: one page with everything in it,
+; build/muziekkamer/index.html. Run it after tools/muziek/build.slarp. It needs
+; Godot, gzip, and ffmpeg for the samples.
+(include "std.slarp")
+(include "script.slarp")
+(include "json.slarp")
+(include "../../gedeeld.slarp")
+
+(defn source [] "tools/muziek/web/")
+(defn bundle [] "build/muziek/")
+(defn samples [] "modules/muziek/klanken/monsters/")
+(defn fonts [] "sfeer/papier/letters/")
+(defn tracks [] ["zomeravond" "windeken" "dwaallicht" "springtij" "gildehof"])
+
+(defn as-text [bytes] (Bits.base64 bytes))
+(defn pack [text]
+  (let [made (with-input text (Command.capture (sh gzip -9 -n)))]
+    (do (when (/= @(Capture.code &made) 0) (die "gzip failed")) (as-text (Capture.text &made)))))
+
+(defn run-godot [cache log script args]
+  (must [(godot)] --headless --path . --log-file [cache "/" log ".log"] --script [script] -- %@args))
+
+; Space the recordings at roughly one octave, and keep both ends of a wide range.
+(defn spread [roots]
+  (let [n (Array.length roots) kept (the (Array Json.Value) [])]
+    (do (for [i 0 n] (when (or (<= n 3) (or (= (mod i 2) 0) (= i (- n 1)))) (set! kept (Array.push-back kept @(Array.nth roots i)))))
+        kept)))
+
+; That recording as an mp3, made again if its bank is newer.
+(defn recording [cache bank root]
+  (let [name (str bank "_" (Int.with-zeros root 3) ".wav") path (str cache "/bank/" &name ".mp3")]
+    (do (when (< (time-of &path) (time-of [(samples) bank ".klk"]))
+          (must ffmpeg -y -loglevel error -i [cache "/unpacked/" &name] -map_metadata -1 -ar 24000 -ac 1 -codec:a libmp3lame -b:a "48k" &path))
+        (Json.string &(as-text &(read-text &path))))))
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv) out (str "build/muziekkamer") cache (str (do (go-to [(Script.folder) "/../../.."]) (Folder.here)) "/build/muziek-checks")
+        names (Array.map &(tracks) (fn [t] (str @t)))]
+    (do (make-folder &out) (make-folder [&cache "/bank"])
+        (run-godot &cache "room" &(str (source) "kamer.gd") &(arguments [&cache "/room.json"] %@&names))
+        ; The samples as ordinary sound files, unpacked from their banks by the game itself.
+        (touch [&cache "/.gdignore"])
+        (run-godot &cache "unpack" &(str "tools/pak_klanken_uit.gd") &(arguments [&cache "/unpacked"]))
+        (let [room (Maybe.or (Json.read &(read-text [&cache "/room.json"])) (Json.Value.Null)) voices (Json.of &room "instruments") ids (Json.names &voices) bank (Json.object) scores (Json.object)]
+          (do (foreach [id &ids]
+                (let [spec (Json.of &voices id) roots (spread &(Json.items &(Json.of &spec "roots"))) file (Json.said &(Json.of &spec "bank"))]
+                  (when (> (Array.length &roots) 0)
+                    (do (set! voices (Json.with voices id (Json.with spec "roots" (Json.list @&roots))))
+                        (foreach [root &roots]
+                          (let [n (Json.whole-number root 0)] (set! bank (Json.with bank [id n] (recording &cache &file n)))))))))
+              (set! room (Json.with room "instruments" voices))
+              (foreach [id &names] (set! scores (Json.with scores id (Json.string &(pack &(read-text [(bundle) id ".json"]))))))
+              (let [licenses [(str "LICENSE.md") (str (bundle) "Slarp-LICENSE") (str (samples) "FluidR3-COPYING.txt")
+                              (str (fonts) "OFL-IMFell.txt") (str (fonts) "OFL-UnifrakturMaguntia.txt") (str (fonts) "OFL-Veennoten.txt")]
+                    data (Json.object "room" (Json.string &(pack &(Json.write &room))) "bank" @&bank "wasm" (Json.string &(as-text &(read-text [(bundle) "music.wasm"])))
+                           "licenses" (Json.string &(pack &(String.join &(Array.map &licenses (fn [path] (read-text path))) "\n\n"))) "scores" scores)
+                    css (read-text [(source) "room.css"])]
+                (do (foreach [font &[["Fell" "IMFellEnglish-Regular.ttf"] ["Fraktur" "UnifrakturMaguntia-Book.ttf"] ["Notes" "Veennoten.otf"]]]
+                      (let [file (str (Array.nth font 1)) kind (Path.ending &file)]
+                        (add! css "\n@font-face{font-family:" (Array.nth font 0) ";src:url(data:font/" (String.slice &kind 1 (Array.length &kind))
+                                  ";base64," (as-text &(read-text [(fonts) &file])) ")}")))
+                    (let [js (String.join &[(read-text [(bundle) "player.mjs"]) (read-text [(source) "sound.js"]) (read-text [(source) "score.js"]) (read-text [(source) "room.js"])] "\n")
+                          html (String.replace &(String.replace &(read-text [(source) "room.html"]) &(str "/*style*/") &css)
+                                               &(str "/*bundle*/") &(str "const assets=" (Json.write &data) "\n" &js))]
+                      (do (write-text [&out "/index.html"] &html)
+                          (say (Array.length &(Json.names &bank)) " samples, " (Array.length &html) " bytes in " &out "/index.html")))))))
+        0)))

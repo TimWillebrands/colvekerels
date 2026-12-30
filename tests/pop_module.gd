@@ -22,7 +22,7 @@ extends "res://core/module.gd"
 ## The same face makes the same doll and another face another. Nothing of it
 ## raises an engine error.
 ## match.reset makes it a blank again, hat on.
-## tests/hoeden_net.sh checks hats between players and the file that keeps a
+## tests/hoeden_net.slarp checks hats between players and the file that keeps a
 ## player's choice.
 ## Prints POP PASS or POP FAIL and exits 0 or 1.
 

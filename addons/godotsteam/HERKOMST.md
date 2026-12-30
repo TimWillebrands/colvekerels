@@ -11,10 +11,10 @@ The bridge to Steam: lobbies, invites and connections over Valve's relays.
 - Only `core/net/steam_room.gd` and `core/net/steam_transport.gd` talk to it.
 
 Valve's three files are not in git: its agreement lets us ship them with the
-game and does not mention a public repository. `tools/haal_steam.sh` fetches
+game and does not mention a public repository. `tools/haal_steam.slarp` fetches
 them from the release above.
 
 The libraries are unchanged. Left out: Android, ARM and 32-bit, and the editor
 plugin, which only looks for updates. The paths in `godotsteam.gdextension` are
 ours. To update, unpack a newer release over `bin/` and change
-this file and `tools/haal_steam.sh`.
+this file and `tools/haal_steam.slarp`.

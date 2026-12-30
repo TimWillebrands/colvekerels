@@ -1,0 +1,16 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../tools/slarp" "$0" "$@"
+; Photographs the screens (tests/scherm_foto.gd) into a folder:
+;   tests/scherm_foto.slarp [folder]
+(include "std.slarp")
+(include "script.slarp")
+(include "../tools/gedeeld.slarp")
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) out (Path.joined &(Folder.here) &(Script.argument &args 0 "/tmp/foto"))
+        modules (Array.map &(arguments waarden ambachten aanwas schatkist torens aanvoer geesten bestorming bouwmenu)
+                           (fn [name] (str "--with=" name ":res://modules/" name "/" name ".tscn")))]
+    (do (go-to [(Script.folder) "/.."])
+        (run tools/met_scherm.slarp "1920x1080" [(godot)] --audio-driver Dummy --path . --resolution "1920x1080" -- --solo
+             --ruleset=res://tests/oefenkaal.tscn ["--level=" (env "LEVEL" "res://tests/bestorming_baan.tscn")] %@&modules
+             --with=foto:res://tests/scherm_foto.gd --with=scherm:res://modules/scherm/scherm.tscn ["--foto-map=" &out] --quit-after=90))))

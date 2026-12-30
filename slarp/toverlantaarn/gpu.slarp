@@ -75,13 +75,13 @@
 
   ; --- programs --------------------------------------------------------------
 
-  ; The shaders, as tools/bouw_glas.py packs them: how many there are, then for each
+  ; The shaders, as tools/bouw_glas.slarp packs them: how many there are, then for each
   ; 32 bytes of name, where it is and how long; 48 bytes together.
   (def glass 0)
   (sig glass! (Fn [(Ptr Byte) Int] Bool))
   (defn glass! [bytes count]
     (if (< count 16)
-      (say! "there are no shaders; run tools/bouw_glas.py")
+      (say! "there are no shaders; run tools/bouw_glas.slarp")
       (let [kept (buffer Byte count)] (do (memcpy kept bytes count) (set! glass (Pointer.address kept)) true))))
   ; The address of what has this name in the pack, and its size.
   (sig glass-row (Fn [(Ptr Byte)] Int))
@@ -89,7 +89,7 @@
     (let [count (Pointer.get (Pointer.at Int glass) 0) i 0 at (+ glass 16)]
       (do (while (and (< i count) (or (/= (cstr-length (Pointer.at Byte at)) (cstr-length name)) (Pointer.null? (strstr (Pointer.at Byte at) name))))
             (do (set! i (+ i 1)) (set! at (+ at 48))))
-          (assert (< i count) "toverlantaarn: a shader is missing; run tools/bouw_glas.py")
+          (assert (< i count) "toverlantaarn: a shader is missing; run tools/bouw_glas.slarp")
           at)))
   (sig glass-data (Fn [(Ptr Byte)] Int))
   (defn glass-data [name] (+ glass (Pointer.get (Pointer.at Int (glass-row name)) 4)))

@@ -1,0 +1,13 @@
+; Included by tests/alles.slarp, tests/net.slarp and the drive.slarp of the skill
+; verify-torengolf, after script.slarp.
+
+; Makes tests/thuis the home of user://, so Godot reads the settings for test runs
+; (tests/thuis/godot/app_userdata/*/override.cfg) and leaves the player's own files
+; alone. Works in the root of the project.
+(defn at-home []
+  (let [home (str (Folder.here) "/tests/thuis")]
+    (do (set-env "XDG_DATA_HOME" [&home])
+        (when (String.is &(Script.system) "macos") ; there Godot looks in ~/Library/Application Support/Godot instead
+          (do (set-env "HOME" [&home])
+              (make-folder [&home "/Library/Application Support"])
+              (link-to "../../godot" [&home "/Library/Application Support/Godot"]))))))

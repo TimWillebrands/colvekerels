@@ -138,11 +138,11 @@ line to each list that exists to be added to:
 
 - `slarp/spel.slarp`: the include of a new part, and the names of its classes;
 - a ruleset in `rulesets/`: the module;
-- `tests/alles.sh`: the test;
+- `tests/alles.slarp`: the test;
 - the table [below](#what-is-in-it).
 
 Does it need more than that, then a seam is missing. Make the seam first, in a
-change of its own, and then the feature. `tools/keur_naden.py` checks what a program
+change of its own, and then the feature. `tools/keur_naden.slarp` checks what a program
 can check of this: that no module loads a file of another, that nothing below the
 modules loads one, that no two parts of the core need each other. It is the test
 `naden`. The few exceptions stand in it, each with its reason. The seams there are:
@@ -163,7 +163,7 @@ modules loads one, that no two parts of the core need each other. It is the test
 
 The libraries in `addons/slarp/bin/` are one piece, so two branches that both
 change the core always conflict there. Take either side, merge the sources, and run
-`tools/bouw_slarp.sh`; `tests/alles.sh` does it by itself, because the stamp
+`tools/bouw_slarp.slarp`; `tests/alles.slarp` does it by itself, because the stamp
 `gebouwd_van` no longer fits.
 
 ## Moving a system into the core
@@ -187,9 +187,9 @@ Test a thing at the lowest place where it can go wrong. Lower is faster:
 | Where | Takes about | Tests |
 | --- | --- | --- |
 | `slarp check FILE` | 0.05 s | Does it compile |
-| `tools/bouw_slarp.sh --toets` | 0.5 s | The rules, up to a whole match with spirits |
-| `tests/alles.sh NAME` | 1 s | One module in Godot: does the shell tell and do the right things |
-| `tests/alles.sh` | under a minute | The game: physics, network, levels, music |
+| `tools/bouw_slarp.slarp --toets` | 0.5 s | The rules, up to a whole match with spirits |
+| `tests/alles.slarp NAME` | 1 s | One module in Godot: does the shell tell and do the right things |
+| `tests/alles.slarp` | under a minute | The game: physics, network, levels, music |
 
 The tests in `slarp/regie/` play a whole defence and a whole attack, with spirits,
 without Godot. When a rule spans two parts, test it like that. A row of numbers that
@@ -219,8 +219,8 @@ so a long body in `list-of`, `defrow` or `Brug.class` counts for every list, row
 and class. Keep the work in a function and let the macro only call it.
 
 The bindings of Jolt that come with Slarp took 60,000 of them, for functions that
-nobody here calls. `tools/snoei_jolt.py` writes `build/jolt.slarp` with only what
-`slarp/` uses, each time that `tools/haal_slarp.sh` runs. A new `Jolt.Something`
+nobody here calls. `tools/snoei_jolt.slarp` writes `build/jolt.slarp` with only what
+`slarp/` uses, each time that `tools/slarp` runs. A new `Jolt.Something`
 needs nothing but the next build.
 
 ## The physics

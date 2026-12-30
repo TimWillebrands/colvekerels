@@ -1,0 +1,80 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../../tools/slarp" "$0" "$@"
+; Drives torengolf with a scenario through real input, in a virtual display.
+;
+;   .claude/skills/verify-torengolf/drive.slarp SCENARIO [GAME_ARG ...]
+;
+; SCENARIO   a file in scenarios/ (name or path); steps are documented in drive_module.gd
+; GAME_ARG   extra game arguments, e.g. --ruleset=speelgoed --level=proefbaan
+;
+; Writes evidence to .verify/<scenario>-<timestamp>/ in the repo (kept by cleanup):
+;   log.txt (every step and check), godot.log, *.png, *.json, exit_code, command
+; Exit: 0 PASS, 1 a check failed, 2 timed out (VERIFY_TIMEOUT, default 120 s of
+;       game time), 3 the driver or another module does not load (see godot.log
+;       for SCRIPT ERROR), 142 not done after VERIFY_LIMIT (default 600) seconds
+;       on the wall clock, other = crash.
+; A scenario may name game arguments of its own on lines "# args: ARG ...", such
+; as a stand-in module to add; they come before the ones on the command line.
+; When neither names a --ruleset, it plays tests/oefenspel.tscn, not the hub the game itself
+; starts in. The campaign keeps no save file and brings nobody back to the hub after
+; a win, unless they say otherwise (--veldtocht-terug=1): the last one counts.
+; GODOT overrides the binary. VERIFY_SIZE (default 1600x900) is the size of the
+; window and of the virtual screen. The game runs solo: no port, no shared data.
+;
+; A run plays at a fixed 60 frames per second with a fixed seed, on the game's
+; own clock and with the settings of the tests (tests/thuis): it plays the same
+; way every time, however busy the machine is. So runs may go side by side
+; (alles.slarp beside this file runs every scenario that way) and one run is
+; proof. It draws only for the shots, so a minute of game time takes a few
+; seconds; --drive-tekent=alles draws every frame.
+; VERIFY_REALTIME=1 plays on the wall clock, as on a player's machine. Such a
+; run depends on how busy the machine is, so it waits until it runs alone.
+(include "std.slarp")
+(include "script.slarp")
+(include "../../../tools/gedeeld.slarp")
+(include "../../../tests/thuis.slarp")
+
+(defn show-lines [pattern text most]
+  (let [found (Pattern.lines &(Pattern.of pattern) text)]
+    (do (for [i 0 (Int.min most (Array.length &found))] (say (Array.nth &found i))) (> (Array.length &found) 0))))
+
+; The first run in a checkout: git must not see the evidence, and Godot must know the project.
+(defn prepare [repo out]
+  (let [exclude (output-of git rev-parse --path-format=absolute --git-path info/exclude) ignored (if (is-file &exclude) (read-text &exclude) (str))]
+    (do (unless (String.is-in &(str "/.verify/") &(String.lines &ignored))
+          (do (make-folder &(Path.folder &exclude)) (write-text &exclude &(str &ignored "/.verify/\n"))))
+        (unless (is-file ".godot/global_script_class_cache.cfg")
+          (do (warn "first run: importing the project")
+              (with-output [out "/import.log"] (run [(godot)] --headless --path [repo] --import)))))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) here (str (Script.folder)) wanted (Script.argument &args 0 "") more (Array.slice &args 1 (Int.max 1 (Array.length &args)))
+        size (env "VERIFY_SIZE" "1600x900") own-clock (not (String.is &(env "VERIFY_REALTIME") "1"))]
+    (if (String.is &wanted "")
+      (do (warn "usage: drive.slarp SCENARIO [GAME_ARG ...]; scenarios: " (String.join &(list-folder [&here "/scenarios"]) " ")) 64)
+      (let [scenario (if (is-file &wanted) (whole-path &wanted) (str &here "/scenarios/" (if (String.ends &wanted ".txt") (Path.stem &wanted) @&wanted) ".txt"))
+            repo (do (go-to [&here "/../../.."]) (Folder.here)) out (str &repo "/.verify/" (Path.stem &scenario) "-" (output-of date "+%Y%m%d-%H%M%S"))
+            own (if (is-file &scenario) (String.words &(String.join &(Pattern.each "^# args: (.*)$" &(read-text &scenario) 1) " ")) (arguments))
+            game (Array.append own &more)
+            ruleset (if (Array.any &game (fn [arg] (String.starts arg "--ruleset="))) (arguments) (arguments --ruleset=res://tests/oefenspel.tscn))
+            command (arguments tools/met_scherm.slarp &size [(godot)] %@&(if own-clock (arguments --fixed-fps 60 --audio-driver Dummy) (arguments)) --path [&repo] --resolution &size --
+                      --solo %@&(if own-clock (arguments --seed=1 --drive-tekent=foto) (arguments)) --with=drive:res://.claude/skills/verify-torengolf/drive_module.gd
+                      ["--drive=" &scenario] ["--drive-out=" &out] ["--quit-after=" (env "VERIFY_TIMEOUT" "120")]
+                      --veldtocht-terug=0 --veldtocht-bestand=geen --hoeden-bestand=geen %@&ruleset %@&game)]
+        (do (unless (is-file &scenario) (die "no scenario " &scenario))
+            (make-folder &out)
+            (prepare &repo &out)
+            (write-text [&out "/revision"] &(str (output-of git rev-parse --short HEAD) "\n" (output-of git status --porcelain) "\n"))
+            (write-text [&out "/command"] &(str (String.join &(Array.map &command (fn [word] (str "'" (String.replace word &(str "'") &(str "'\\''")) "'"))) " ") "\n"))
+            (when own-clock (at-home))
+            ; Runs at a fixed step share the machine; a run on the wall clock waits for them and they wait for it.
+            (let [slot (str (env "TMPDIR" "/tmp") "/torengolf-drive.lock")] (if own-clock (Script.share &slot) (Script.lock &slot true)))
+            ; The number of the program, so that cleanup.slarp can stop exactly this run: it takes its screen and Godot with it.
+            (let [pid (with-output [&out "/godot.log"] (with-timeout (Maybe.or (String.to-int &(env "VERIFY_LIMIT")) 600) (start %@&command)))
+                  code (do (write-text [&out "/pid"] &(str pid "\n")) (cmd-wait pid)) log (read-text [&out "/godot.log"])]
+              (do (write-text [&out "/exit_code"] &(str code "\n"))
+                  (remove [&out "/pid"])
+                  (unless (show-lines "^\\[drive\\] (PASS|FAIL)" &log 1000) (say "[drive] no verdict, exit " code "; see " &out "/godot.log"))
+                  (show-lines "SCRIPT ERROR|ERROR:" &log 5)
+                  (say "evidence: " &out)
+                  code)))))))

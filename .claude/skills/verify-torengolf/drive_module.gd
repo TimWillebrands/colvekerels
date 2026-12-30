@@ -101,7 +101,7 @@ extends "res://core/module.gd"
 ## the driver of the next match takes up where this one was. An `until` that
 ## was waiting then waits on there; any other step that was cut off is over.
 ##
-## With --drive-tekent=foto (drive.sh gives it with its fixed step) nothing is
+## With --drive-tekent=foto (drive.slarp gives it with its fixed step) nothing is
 ## drawn until a shot is near, then now and then to let smoke, fog and light
 ## grow as they would, and as often as it takes for the shot itself. The game
 ## in between takes only the time it needs to compute, many times less than it
@@ -202,7 +202,7 @@ func _module_start() -> void:
 		get_tree().quit(4)
 		return
 	if ctx.headless:
-		push_error("[drive] needs a window (run it with drive.sh, not --headless)")
+		push_error("[drive] needs a window (run it with drive.slarp, not --headless)")
 		get_tree().quit(4)
 		return
 	DirAccess.make_dir_recursive_absolute(_out)

@@ -1,0 +1,30 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Makes a picture from a prompt with MOSS-Image, on this machine.
+;
+;   tools/verzin_plaatje.slarp OUT.png "PROMPT" [sd-cli options ...]
+;
+; Options you add win over the ones below. Useful: --seed N, -W N -H N
+; (multiples of 16), --circular (tiles on both axes).
+; It adds no style of its own: no palette, scaling or transparency.
+; SD_CLI and SD_MODELS point to the program and the models.
+(include "std.slarp")
+(include "script.slarp")
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv)]
+    (if (< (Array.length &args) 2) (do (warn "usage: tools/verzin_plaatje.slarp OUT.png \"PROMPT\" [sd-cli options ...]") 2)
+      (let [out (Array.nth &args 0) prompt (Array.nth &args 1) options (Array.slice &args 2 (Array.length &args)) home (env "HOME")
+            program (env "SD_CLI" [&home "/stable-diffusion.cpp/build/bin/sd-cli"]) models (env "SD_MODELS" [&home "/sd-models"])
+            libraries (env "LD_LIBRARY_PATH")]
+        (do (when (is-there out) (die out " exists; pick another name"))
+            (make-folder &(Path.folder out))
+            ; The turbo LoRA needs 8 steps and cfg 1.
+            (with-env ["LD_LIBRARY_PATH" [(Path.folder &program) (if (String.is &libraries "") "" ":") &libraries]]
+              (must &program --diffusion-model [&models "/diffusion_models/moss_sft_q4_k.gguf"] --llm [&models "/text_encoders/qwen3.5-9b-q4_k_m.gguf"]
+                    --vae [&models "/vae/flux2-vae.safetensors"] --tokenizer [&models "/tokenizers/qwen3.5.json"] --lora-model-dir [&models "/loras"]
+                    --steps 8 --cfg-scale 1 --sampling-method euler -W 1024 -H 1024 --offload-to-cpu
+                    -p [prompt "<lora:moss_turbo8:1.0>"] -o [out] %@&options))
+            (unless (> (size-of out) 0) (die "no picture made"))
+            (say "-> " out)
+            0)))))

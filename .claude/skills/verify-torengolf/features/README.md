@@ -1,15 +1,15 @@
 # Torengolf verification map
 
 This folder is the maintained list of what a player can do in Torengolf and
-how to prove each thing with `drive.sh`. Read this index before driving, then
+how to prove each thing with `drive.slarp`. Read this index before driving, then
 use the matching feature file as the recipe.
 
 ## Baseline preconditions
 
-- `.claude/skills/verify-torengolf/doctor.sh` prints only `ok` lines (or the import `warn`).
-- Every run is started by `drive.sh` in solo mode, in its own virtual display. Never drive the
+- `.claude/skills/verify-torengolf/doctor.slarp` prints only `ok` lines (or the import `warn`).
+- Every run is started by `drive.slarp` in solo mode, in its own virtual display. Never drive the
   user's own editor or game window.
-- `drive.sh` starts in `oefenspel` on `tests/oefenmarkt.tscn`, with the campaign's way back
+- `drive.slarp` starts in `oefenspel` on `tests/oefenmarkt.tscn`, with the campaign's way back
   switched off. The game itself starts in `korpshuis`, the hub of the campaign. The toy ruleset needs
   `--ruleset=speelgoed` (level `proefbaan`).
 - An oefenspel run starts at wave 1 in phase `wacht`, 150 coins, 2 points, 1 guild point, 20 lives, no class, the book
@@ -41,7 +41,7 @@ then has exactly four H2 sections, in this order:
 
 1. `Sub-features`: short IDs, one line each.
 2. `How to get to it (user POV)`: every way a player gets there.
-3. `Driving it with drive.sh`: begins with `Preconditions:`, then labelled steps that pair the
+3. `Driving it with drive.slarp`: begins with `Preconditions:`, then labelled steps that pair the
    player action with the scenario lines and what to observe.
 4. `Gotchas`: traps that waste a run or make it prove nothing.
 

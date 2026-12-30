@@ -1,0 +1,84 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Joins exports of one model into a single .glb that holds every animation.
+;
+;   tools/voeg_acts_samen.slarp OUTPUT.glb FIRST.glb [NEXT.glb ...]
+;
+; Crocbrain bakes one Theatre act per export. All the files must come from the
+; same model, so they share their nodes; OUTPUT is FIRST with the animations of
+; the others added. tools/publish_model.slarp calls this.
+(include "std.slarp")
+(include "script.slarp")
+(include "json.slarp")
+
+(def json-chunk 0x4E4F534A)
+(def bin-chunk 0x004E4942)
+
+; What a .glb has: a text of JSON, and bytes.
+(deftype Model [doc Json.Value blob (Array Byte)])
+
+(defn read-glb [path]
+  (let [data (read-text path) doc (Json.Value.Null) blob (the (Array Byte) []) at 12]
+    (do (unless (and (String.starts &data "glTF") (= (Bits.get &data 4) 2)) (die path ": not a glTF 2 binary"))
+        (while (< at (Array.length &data))
+          (let [size (Bits.get &data at) kind (Bits.get &data (+ at 4)) chunk (String.slice &data (+ at 8) (+ (+ at 8) size))]
+            (do (cond (= kind json-chunk) (set! doc (Maybe.or (Json.read &chunk) (Json.Value.Null)))
+                      (= kind bin-chunk) (set! blob chunk)
+                      ())
+                (set! at (+ (+ at 8) size)))))
+        (when (Json.is-null &doc) (die path ": no JSON chunk"))
+        (Model.init doc blob))))
+
+; Filled up to a multiple of 4.
+(defn filled [bytes with] (let [all bytes] (do (while (/= (mod (Array.length &all) 4) 0) (set! all (Array.push-back all with))) all)))
+
+(defn write-glb [path doc blob]
+  (let [text (filled (Json.write doc) \space) bytes (filled @blob 0u8) out (str "glTF")]
+    (do (set! out (Bits.add (Bits.add out 4 2) 4 (+ 28 (+ (Array.length &text) (Array.length &bytes)))))
+        (set! out (String.append (Bits.add (Bits.add out 4 (Array.length &text)) 4 json-chunk) &text))
+        (set! out (String.append (Bits.add (Bits.add out 4 (Array.length &bytes)) 4 bin-chunk) &bytes))
+        (write-text path &out))))
+
+(defn node-names [doc] (Array.map &(Json.items &(Json.of doc "nodes")) (fn [node] (Json.said &(Json.of node "name")))))
+; doc with this behind what is in the list by that name.
+(defn added [doc name value]
+  (let [all (Json.items &(Json.of &doc name))] (Json.with doc name (Json.list (Array.push-back all value)))))
+
+; The first with the animations of the other, and with the numbers and bytes that those need.
+(defn with-animations [first other path]
+  (let [doc @(Model.doc first) blob @(Model.blob first) from (Model.doc other)
+        accessors (Json.items &(Json.of from "accessors")) views (Json.items &(Json.of from "bufferViews"))
+        moved (Array.map &accessors (fn [_] -1))] ; an accessor of the other -> the one here
+    (do (unless (String.= &(str &(node-names &doc)) &(str &(node-names from)))
+          (die path ": its nodes differ from the first file; not the same model"))
+        (foreach [animation &(Json.items &(Json.of from "animations"))]
+          (let [samplers (the (Array Json.Value) []) name (Json.of animation "name")]
+            (do (foreach [sampler &(Json.items &(Json.of animation "samplers"))]
+                  (let [mine @sampler]
+                    (do (foreach [end &["input" "output"]]
+                          (let [k (Json.whole-number &(Json.of sampler end) 0)]
+                            (do (when (< @(Array.nth &moved k) 0)
+                                  (let [entry @(Array.nth &accessors k) view @(Array.nth &views (Json.whole-number &(Json.of &entry "bufferView") 0))
+                                        start (Json.whole-number &(Json.of &view "byteOffset") 0) size (Json.whole-number &(Json.of &view "byteLength") 0)
+                                        place (Array.length &(Json.items &(Json.of &doc "accessors")))]
+                                    (do (set! blob (filled blob 0u8))
+                                        (set! view (Json.with (Json.with view "byteOffset" (Json.number (Array.length &blob))) "buffer" (Json.number 0)))
+                                        (set! blob (String.append blob &(String.slice (Model.blob other) start (+ start size))))
+                                        (set! entry (Json.with entry "bufferView" (Json.number (Array.length &(Json.items &(Json.of &doc "bufferViews"))))))
+                                        (set! doc (added (added doc "bufferViews" view) "accessors" entry))
+                                        (Array.aset! &moved k place))))
+                                (set! mine (Json.with mine end (Json.number @(Array.nth &moved k)))))))
+                        (set! samplers (Array.push-back samplers mine)))))
+                (set! doc (added doc "animations"
+                            (Json.object "name" (if (Json.is-null &name) (Json.string "") name) "channels" (Json.of animation "channels") "samplers" (Json.list samplers)))))))
+        (Model.init doc blob))))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv)]
+    (if (< (Array.length &args) 2) (do (warn "usage: tools/voeg_acts_samen.slarp OUTPUT.glb FIRST.glb [NEXT.glb ...]") 1)
+      (let [model (read-glb (Array.nth &args 1))]
+        (do (for [i 2 (Array.length &args)] (set! model (with-animations &model &(read-glb (Array.nth &args i)) (Array.nth &args i))))
+            (let [blob (filled @(Model.blob &model) 0u8) buffers (Json.items &(Json.of (Model.doc &model) "buffers"))
+                  first (Json.with @(Array.nth &buffers 0) "byteLength" (Json.number (Array.length &blob)))]
+              (write-glb (Array.nth &args 0) &(Json.with @(Model.doc &model) "buffers" (Json.list (Array.aset buffers 0 first))) &blob))
+            0)))))

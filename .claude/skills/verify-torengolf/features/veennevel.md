@@ -23,7 +23,7 @@ up, and close again behind it.
 - In oefenspel, after picking a class, look west from the square's west edge.
 - Build decks over the brook and walk to the far end; step off into the bog.
 
-## Driving it with drive.sh
+## Driving it with drive.slarp
 
 Preconditions:
 

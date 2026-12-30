@@ -1,0 +1,24 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../slarp" "$0" "$@"
+; Makes the music for the web in build/muziek: the player, the stukken and what
+; they need, and checks that it sounds as the game does. See README.md.
+(include "std.slarp")
+(include "script.slarp")
+(include "../gedeeld.slarp")
+
+(defn main [argc argv]
+  (let [_ (Script.begin argc argv) root (do (go-to [(Script.folder) "/../.."]) (Folder.here))
+        out (str &root "/build/muziek") checks (str &root "/build/muziek-checks")]
+    (do (make-folder &out) (make-folder &checks)
+        (must tools/slarp com slarp/muziek/sessie.slarp -o [&out "/music.wasm"] --target wasm)
+        (File.set-mode &(str &out "/music.wasm") 420)
+        (foreach [file &["player.mjs" "README.md"]] (copy-file ["tools/muziek/" @file] [&out "/" @file]))
+        (copy-file "LICENSE.md" [&out "/Colvekerels-LICENSE.md"])
+        (copy-file "slarp/LICENSE" [&out "/Slarp-LICENSE"])
+        (foreach [id &["gildehof" "zomeravond" "windeken" "dwaallicht" "springtij"]]
+          (must [(godot)] --headless --path . --log-file [&checks "/" @id ".log"] --script tools/muziek/exporteer.gd -- [@id] [&out "/" @id ".json"]))
+        (foreach [mode &["live" "straight"]]
+          (must [(godot)] --headless --path . --log-file [&checks "/" @mode ".log"] --script tools/muziek/referentie.gd -- &checks [@mode]))
+        (must node tools/muziek/check.mjs &out &checks)
+        (say "Verified " &out)
+        0)))

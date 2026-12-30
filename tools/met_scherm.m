@@ -1,4 +1,4 @@
-// The virtual screen of tools/met_scherm.sh on a Mac, which has no Xvfb. This library is
+// The virtual screen of tools/met_scherm.slarp on a Mac, which has no Xvfb. This library is
 // loaded into the program that has to stay out of sight. The program thinks that it has a
 // window on a screen, but the window is never put there: whoever works at this Mac sees
 // nothing, keeps the focus and keeps the mouse.
@@ -96,7 +96,7 @@ __attribute__((constructor)) static void begin(void) {
 	replace(window, @selector(makeMainWindow), (IMP)nothing);
 	replace(window, @selector(toggleFullScreen:), (IMP)nothing_with);
 
-	// What this program starts is on its own again, and tools/met_scherm.sh may go on.
+	// What this program starts is on its own again, and tools/met_scherm.slarp may go on.
 	unsetenv("DYLD_INSERT_LIBRARIES");
 	const char *ready = getenv("MET_SCHERM_KLAAR");
 	if (ready) {

@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## Host and client play the arts of getting about with each other. Run by
-## tests/kunsten_net.sh. On a floor of its own above the level:
+## tests/kunsten_net.slarp. On a floor of its own above the level:
 ##
 ## The client vaults: its own kolver flies within two ticks, without waiting
 ## for the host; the host hears of the pole, sees it fly as high and agrees

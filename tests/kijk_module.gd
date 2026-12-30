@@ -1,6 +1,6 @@
 extends "res://core/module.gd"
 ## Prints what this peer sees of a match every few seconds, to compare a host
-## with its clients by eye or with a script (tests/spel_net.sh):
+## with its clients by eye or with a script (tests/spel_net.slarp):
 ##
 ##   --with=kijk:res://tests/kijk_module.gd [--kijk-elke=5] [--kijk-ambacht=bouwkundige]
 ##

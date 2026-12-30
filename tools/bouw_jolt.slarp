@@ -1,0 +1,89 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Builds Jolt Physics with the C functions that the core calls (JoltC), for
+; macOS, Linux and Windows, and puts it in addons/slarp/bin/ beside the core.
+; Run it when a commit below changes, and commit the libraries.
+;
+;   tools/bouw_jolt.slarp                   # all of them
+;   tools/bouw_jolt.slarp macos linux       # only these
+;   JOLT_WORK=/some/dir tools/bouw_jolt.slarp   # keep the work there
+;
+; The commits are those of jolt/build.slarp in the Slarp of tools/slarp:
+; jolt/jolt.slarp there knows only that version.
+;
+; macOS needs git, cmake and a Mac. Linux and Windows need git and docker; the
+; compilers come from the pinned images in tools/installer/Dockerfile.
+(include "std.slarp")
+(include "script.slarp")
+(include "gedeeld.slarp")
+
+(defn joltc [] "add2fadd57f06468c1a5f70d0833ad6cf669a95d")
+(defn jolt [] "cf16769bb0ede9c45d57d06068ff0689e9702f5c")
+
+(defn fetch [address commit folder]
+  (let [there (quietly (Command.capture (sh git -C [folder] rev-parse HEAD)))]
+    (unless (String.is &(String.trim (Capture.text &there)) commit)
+      (do (remove folder)
+          (must git init -q [folder])
+          (must git -C [folder] fetch -q --depth 1 [address] [commit])
+          (must git -C [folder] checkout -q FETCH_HEAD)))))
+
+; Deterministic: the same numbers on every processor. An x86-64 of ten years ago may have no AVX, and Godot does not ask for it
+; either. The last three options are for hair on the graphics card.
+(defn options []
+  (arguments -DCMAKE_BUILD_TYPE=Distribution -DJPH_BUILD_SHARED=ON -DJPH_SAMPLES=OFF -DJPH_TESTS=OFF -DCROSS_PLATFORM_DETERMINISTIC=ON
+             -DUSE_AVX=OFF -DUSE_AVX2=OFF -DUSE_LZCNT=OFF -DUSE_TZCNT=OFF -DUSE_F16C=OFF -DUSE_FMADD=OFF
+             -DJPH_USE_DX12=OFF -DJPH_USE_VK=OFF -DJPH_USE_MTL=OFF))
+
+; Builds bouw-SYSTEM in the folder `work`, with the compiler of an image of docker, or with "" that of this computer.
+(defn build [work system in more]
+  (let [run-in (if (cstr= in "") (arguments)
+                 (arguments docker run --rm -u (me) -e HOME=/tmp -v [work ":/werk"] (image in)))
+        dir (if (cstr= in "") @work (str "/werk"))]
+    (do (must env %@&run-in cmake -S [&dir "/joltc"] -B [&dir "/bouw-" system] %@&(options) %@more)
+        (must env %@&run-in cmake --build [&dir "/bouw-" system] --parallel 8))))
+
+(defn place [built out]
+  (let [to (str "addons/slarp/bin/" out)]
+    (do (place-library built &to 493)
+        (say "bouw_jolt: " out ", " (size-of &to) " bytes"))))
+
+(defn for-linux [processor]
+  (arguments -G Ninja -DCMAKE_SYSTEM_NAME=Linux ["-DCMAKE_SYSTEM_PROCESSOR=" processor]
+             ["-DCMAKE_C_COMPILER=" processor "-linux-gnu-gcc"] ["-DCMAKE_CXX_COMPILER=" processor "-linux-gnu-g++"]
+             "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc -s"))
+
+; joltc.h marks what it offers in the way of Linux, which this compiler does not heed: then the linker offers all of Jolt, and
+; stumbles.
+(defn for-windows []
+  (arguments -G Ninja -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64
+             -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-posix -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix
+             -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres "-DCMAKE_CXX_FLAGS=-Dvisibility\\(x\\)=dllexport"
+             "-DCMAKE_SHARED_LINKER_FLAGS=-static -s -Wl,--no-insert-timestamp"))
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) all (String.words &(str "macos linux linux-arm64 windows")) systems (if (= (Array.length &args) 0) @&all @&args)
+        kept (env "JOLT_WORK") work (if (String.is &kept "") (temp-folder) (do (make-folder &kept) (whole-path &kept)))]
+    (if (not (Array.all &systems (fn [system] (String.is-in system &all))))
+      (do (warn "usage: tools/bouw_jolt.slarp [macos] [linux] [linux-arm64] [windows]") 2)
+      (do (go-to [(Script.folder) "/.."])
+          (let [used (read-text "build/slarp/jolt/build.slarp")]
+            (foreach [commit &[(joltc) (jolt)]]
+              (unless (String.has &used @commit) (die "jolt/build.slarp of this Slarp does not use " @commit))))
+          (fetch "https://github.com/amerkoleci/joltc.git" (joltc) &(str &work "/joltc"))
+          (fetch "https://github.com/jrouwe/JoltPhysics.git" (jolt) &(str &work "/JoltPhysics"))
+          (foreach [system &systems]
+            (cond (String.is system "macos")
+                  (let [built (str &work "/bouw-macos/lib/libjoltc.dylib")]
+                    (do (build &work system "" &(arguments "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"))
+                        (must lipo &built -verify_arch arm64 x86_64)
+                        (place &built "macos/libjoltc.dylib")))
+                  (String.is system "linux")
+                  (do (build &work system "linux" &(for-linux "x86_64")) (place &(str &work "/bouw-linux/lib/libjoltc.so") "linux/libjoltc.so"))
+                  (String.is system "linux-arm64")
+                  (do (build &work system "linux" &(for-linux "aarch64")) (place &(str &work "/bouw-linux-arm64/lib/libjoltc.so") "linux/libjoltc.arm64.so"))
+                  (do (build &work system "mingw" &(for-windows))
+                      (match (Array.first &(Array.filter &(files-in [&work "/bouw-windows"]) (fn [f] (String.ends f "joltc.dll"))))
+                        (Maybe.Just built) (place &built "windows/joltc.dll")
+                        (Maybe.Nothing) (die "the build made no joltc.dll")))))
+          0))))

@@ -1,0 +1,66 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/slarp" "$0" "$@"
+; Photographs the levels as the game shows them, to judge the look by eye
+; against docs/stijl/ (docs/design.md, "Before you say it is done"):
+;
+;   tools/toon_sfeer.slarp [OUT_DIR]        # default /tmp/sfeer
+;
+; It writes OUT_DIR/LEVEL/SHOT.png and one sheet of all of them,
+; OUT_DIR/sfeer.jpg. Open the sheet, and the pictures for detail.
+;
+;   UUR=nacht tools/toon_sfeer.slarp /tmp/nacht   every level in sfeer/nacht.tscn,
+;                                                 to judge an hour before a level
+;                                                 uses it
+;   LENS=uit tools/toon_sfeer.slarp               the bare picture, without the lens
+;
+;   ALLEEN=duinen tools/toon_sfeer.slarp          only this ruleset
+;   BEELD=lantaarn tools/toon_sfeer.slarp         drawn by the lantern, our own renderer
+;                                                 (default hoog; sfeer/beeld/beeld.gd)
+;
+; GODOT is the Godot binary (default: godot). It draws on a virtual screen
+; (tools/met_scherm.slarp), so nothing comes on yours.
+(include "std.slarp")
+(include "script.slarp")
+(include "gedeeld.slarp")
+
+; A new level gets a line here: its ruleset, the shots that show it well, and which module knows those shots: baan
+; (tests/baan_shot_module.gd) or, for a level with hills, landschap (tests/landschap_shot_module.gd).
+(defn levels []
+  [["korpshuis" "zaal,erf,huis" "baan"]
+   ["proefbaan" "hof" "baan"]
+   ["duinen" "wagen,bos,kamp,vallei" "landschap"]
+   ["stroe" "kerk,dijk,hoeve" "landschap"]
+   ["wiron" "steiger,kerkplein,straat,daken" "landschap"]])
+
+(defn main [argc argv]
+  (let [args (Script.begin argc argv) out (Path.joined &(Folder.here) &(Script.argument &args 0 "/tmp/sfeer")) hour (env "UUR") lens (env "LENS") only (env "ALLEEN")
+        extra (the (Array (Array Byte)) []) pictures (the (Array (Array Byte)) []) failed 0 wrong (Pattern.of "SHADER ERROR|SCRIPT ERROR|Parse Error")]
+    (do (make-folder &out)
+        (go-to [(Script.folder) "/.."])
+        (unless (and (String.is &hour "") (String.is &lens "")) (set! extra (Array.push-back extra (str "--with=uur:res://tests/uur_module.gd"))))
+        (unless (String.is &hour "") (set! extra (Array.push-back extra (str "--uur=" &hour))))
+        (unless (String.is &lens "") (set! extra (Array.push-back extra (str "--lens=" &lens))))
+        (foreach [entry &(levels)]
+          (let [level (str (Array.nth entry 0)) shots (str (Array.nth entry 1)) to (str &out "/" &level) log (str &to "/godot.log")
+                photo (if (cstr= @(Array.nth entry 2) "landschap")
+                        [(str "--with=foto:res://tests/landschap_shot_module.gd") (str "--foto-dir=" &to) (str "--foto-shots=" &shots)]
+                        [(str "--with=baanfoto:res://tests/baan_shot_module.gd") (str "--baan-dir=" &to) (str "--baan-shots=" &shots)])]
+            (when (or (String.is &only "") (String.= &only &level))
+              (do (make-folder &to)
+                  (with-output &log
+                    (with-timeout 180
+                      (run tools/met_scherm.slarp "1600x900" (godot) --audio-driver Dummy --path . --resolution "1600x900" --
+                           --solo ["--beeld=" (env "BEELD" "hoog")] ["--ruleset=" &level] --veldtocht-bestand=geen --hoeden-bestand=geen %@&photo %@&extra)))
+                  (let [lines (Pattern.lines &wrong &(read-text &log))]
+                    (for [i 0 (Int.min 5 (Array.length &lines))] (do (say (Array.nth &lines i)) (set! failed 1))))
+                  (foreach [shot &(String.split &shots \,)]
+                    (let [picture (str &to "/" shot ".png")]
+                      (if (is-file &picture) (do (say "-> " &picture) (set! pictures (Array.push-back pictures picture)))
+                        (do (warn "missing: " &picture " (see " &log ")") (set! failed 1)))))))))
+        (when (> (Array.length &pictures) 0)
+          (let [log (str &out "/sfeer.log")
+                code (with-output &log (run (godot) --headless --path . --script "res://tools/plak_blad.gd" -- ["--out=" &out "/sfeer.jpg"] --columns=2 "--size=800x450" %@&pictures))]
+            (do (when (/= code 0)
+                  (do (all-to-stderr (say-lines "\\[blad\\]" &(read-text &log))) (die "no sheet, see " &log)))
+                (say "-> " &out "/sfeer.jpg   compare with docs/stijl/"))))
+        failed)))

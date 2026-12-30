@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders a picture of one or more models for the interface: transparent
 ## background, the game's warm light, seen at three quarters. Run through
-## tools/maak_plaatje.sh.
+## tools/maak_plaatje.slarp.
 ##
 ##   --out=PATH                     the PNG to write
 ##   --part=NAME[@X,Y,Z[,TURN]]     modellen/NAME.glb, moved to X,Y,Z and turned TURN
