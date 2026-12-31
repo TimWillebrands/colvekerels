@@ -164,4 +164,6 @@
   (uitwerking "boven"  event "race.finished"  anchor speler  anchor_key "peer"  offset [0 0.2 0]  scene kanjer  size 0.7  max_alive 2  sounds [eindklok]  volume_db -6.0
      pitch_spread 0.0  carries 2.0  max_voices 2)
   (uitwerking "korpsklok"  event "race.bell"  anchor speler  anchor_key "peer"  sounds [korpsklok]  volume_db -4.0  pitch_spread 0.0  carries 4.0  min_seconds 0.5
-     max_voices 2))
+     max_voices 2)
+  (uitwerking "kolver geduwd"  event "kolver.pushed"  range_key "speed"  range_min 1.0  strength_key "speed"  strength_reference 5.0  strength_min 0.4  strength_max 2.0  sounds [stoot]
+     volume_db -5.0  volume_by_strength_db 4.0  min_seconds 0.08))

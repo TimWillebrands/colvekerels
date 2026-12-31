@@ -8,8 +8,9 @@
 ;   (Torens.feed! id stof 1.0 peer 34.0 call)         host: gives it balls to eat; false when it takes none
 ;   (Torens.sleep! id 4.0)                            host: puts it to sleep
 ;   (Torens.of-body body)                             which tower is this body of, or -1
+;   (Torens.shot-count)  (Torens.shots)               the shots in the air: FLIGHT-WIDTH numbers for each, as slarp/torens/rijen.slarp has them
 ;
-; TowerBuilt, TowerReady, TowerFired, TowerFed, TowerHungry, TowerSlept and TowerSold tell what happens to one. Without the supply in a match
+; TowerBuilt, TowerReady, TowerFired, TowerFed, TowerHungry, TowerSlept and TowerSold tell what happens to one, and TowerShoved where one bursts or blows. Without the supply in a match
 ; (aanvoer.slarp) nobody hungers. All bonuses that count here are in slarp/torens/rijen.slarp: Team, Player and Kind.
 (include "kolvers.slarp")
 (include "geesten.slarp")
@@ -28,7 +29,7 @@
 
 (defmodule Torens
   (use Basis)
-  (private town core tuning tell-rules! team-keys player-keys kinds-keys kind-keys known all-known towers all-towers seen look-around! act! play! hurt! watch! bans all-bans roofs all-roofs roads all-roads edge-of-road road-height
+  (private town core tuning tell-rules! team-keys player-keys kinds-keys kind-keys known all-known towers all-towers seen look-around! act! play! shove! hurt! watch! bans all-bans roofs all-roofs roads all-roads edge-of-road road-height
            ban-edge on-roof? feel! in-the-way! last-id take-away! stand-in feel paints)
 
   ; --- its numbers -----------------------------------------------------------
@@ -145,6 +146,12 @@
   (sig flying (Fn [] Int))
   (defn flying [] (if (= town 0) 0 (SlarpTowers.flying (core))))
 
+  ; Good until the next question, while there are any.
+  (sig shot-count (Fn [] Int))
+  (defn shot-count [] (flying))
+  (sig shots (Fn [] (Ptr Numbers.List)))
+  (defn shots [] (SlarpTowers.flights (core)))
+
   ; On every computer: a tower stands there from now on.
   (sig stands! (Fn [(Ref TowerStands)] Unit))
   (defn stands! [told]
@@ -212,16 +219,21 @@
                     (= what ACT) (TowerActs.tell! a b to x c y z)
                     (= what HUNGRY) (when (here? a) (TowerHungry.tell! a (kind-of a) (pos a) (food a)))
                     (= what LEFT) (do (play! a &to 0.0) (when (here? a) (Torenbeeld.launch! b (kind-at a) &(vec x y z) &to)))
-                    (= what GUSTED) (play! a &to x)
+                    (= what GUSTED) (do (play! a &to x) (shove! (kind-at a) &to x))
                     (= what FLARED) (play! a &to 0.0)
                     (= what HURT) (hurt! a b c x (cast Int y) (> z 0.0) &to)
                     (= what CHILLED) (Geesten.slow! a x y)
                     (= what PUSHED) (Geesten.push! a x)
                     (= what BURNED) (let [k (Torensoort.at c)] (Geesten.burn! a x y b @(Torensoort.Kind.source &k)))
                     (= what JUMPED) (Torenbeeld.jump! a &(vec x y z) &to)
-                    (= what LANDED) (Torenbeeld.land! a &to)
+                    (= what LANDED) (do (Torenbeeld.land! a &to) (let [k (Torensoort.at b)] (shove! b &to @(Torensoort.Shove.splash_radius (Torensoort.Kind.shove &k)))))
                     ())))
           waits)))
+  ; On every computer: what bursts or blows here throws who stands there.
+  (sig shove! (Fn [Int (Ref Vec) Float64] Unit))
+  (defn shove! [kind at radius]
+    (when (and (>= kind 0) (> radius 0.0))
+      (let [k (Torensoort.at kind) speed @(Torensoort.Shove.shove (Torensoort.Kind.shove &k))] (when (> speed 0.0) (TowerShoved.say! @(Torensoort.Kind.id &k) @at radius speed)))))
   ; Host: damage from a tower; the rules count what became of it.
   (sig hurt! (Fn [Int Int Int Float64 Int Bool (Ref Vec)] Unit))
   (defn hurt! [spirit by kind amount tower aimed from]

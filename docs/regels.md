@@ -16,7 +16,7 @@ in it, such as `slag.kracht`, is a bonus: a class, a node of the web or a node o
 - A match goes in ticks, sixty a second. First the hands: whoever wants a key press gets it in turn, and who uses
   it uses it up. The build menu and the hand that builds come before the blast and the stroke.
 - Then the parts go on, always in the same order: kolvers, strokes, blast, arts, spirits, tricks, waves, agenda,
-  campaign, race, towers, supply. The balls move last.
+  campaign, race, towers, supply, pushes. The balls move last.
 - A level names the parts that play in it. Without a part its rules are not there: no `aanvoer` and no tower is
   ever hungry, no `aanwas` and nothing is locked.
 - A bonus belongs to a player or to the team. What counts for a player is the sum of both. The source that gave it
@@ -358,6 +358,31 @@ It pushes away from its middle, less towards `radius`: kolvers (`kolvers blast_g
 blast_gain`). A fall is not lost first, so a blast late in a fall lifts less. It does nothing to spirits, towers
 or pins.
 
+## Friendly fire
+
+What flies against a kolver pushes them. Nobody is hurt: it costs the footing, and sometimes the edge one stood
+on. The numbers are of the kind `stoot`; a level without that part has no pushes.
+
+| What | How hard | `source` |
+| --- | --- | --- |
+| a ball | as two bodies that bump: by the weight of the ball and `kolver_mass`, and by how fast they close in | `bal` |
+| the shot of a tower | the same, by its `shot_mass`; 0 goes by, as light does | `toren.` and the kind |
+| where a shot bursts (`splash_radius`), or a windmolen blows (its reach) | `shove` right beside it, less further off, nothing at the edge | `toren.` and the kind |
+| the impact of a stroke | `burst_speed`, by the smak of the ball (`burst_smak`) and the size of the impact (`burst_radius`), to one and a half times each; less further off | `inslag` |
+
+- The push goes along the line between the two. What comes low lifts, what grazes turns one aside, and who runs
+  along with a ball hardly feels it. At least `lift` of it goes up as well, or the ground would stop it at once.
+  No push is over `most_speed`.
+- The ball loses what the kolver gets, and bounces off (`bounce`). A shot of a tower goes on to its spirit.
+- What is slower than `least_speed` does nothing, so one can walk up to a ball, or over it.
+- A ball goes past who struck it for `own_seconds`. After that it knows no friends, also not when it comes back.
+- The same ball or shot does not push the same kolver again for `again_seconds`.
+- **Without footing.** A push takes `reel_per_speed` seconds of footing for each m/s, at most `reel_most`. They
+  count only on the ground. Until they are over friction and steering have `kolvers reel_grip` of their hold.
+- Who rides or climbs feels nothing, and does not get it later either.
+- The host decides for the balls, for it moves them. Shots, bursts and gusts every computer sees by itself, and
+  it pushes only its own kolver.
+
 ## The purse
 
 One purse for the whole team. Only the host adds and takes. Who asks for what the purse cannot pay is refused; it
@@ -387,9 +412,15 @@ back. Without a class there is no web.
 Another class gives all points back and begins at its own start. The xp stays.
 
 **The guild** gets points at the start, for each wave, and more for a wave that cost no life. Any player may spend
-them, for all. A node can be bought when there are points enough, when **one** of its ways is bought (all of
-`requires` and `requires_any` together; a node without any is open), and when no other node of the same `keuze`
-was bought. A guild node is for good.
+them, for all. A node can be bought when:
+
+- there are points enough for its `cost`;
+- `needs` of the nodes that lead to it are bought. `requires` and `requires_any` together say which those are, each
+  counted once. `needs` is 1 unless the node says more; a node that nothing leads to is open. A fusion needs 2;
+- no other node of the same `keuze` was bought. Of a choice only one ever counts, so a node that needs more than
+  its choices leave would never open.
+
+A guild node is for good. The book shows how far a fusion is ("1/2") and what is still missing.
 
 A kind that no node unlocks is open from the start.
 

@@ -1,0 +1,47 @@
+; What the book tells of the guild and the web, without a screen: `slarp test slarp/scherm/groeiboek_test.slarp`
+(include "../partij/stil.slarp")
+(include "groeiboek.slarp")
+
+(use Basis)
+; Its private parts, which the page calls.
+(defmodule Groeiboek
+  (sig told-guild! (Fn [] Unit))
+  (defn told-guild! [] (tell-guild!))
+  (sig told-web! (Fn [] Unit))
+  (defn told-web! [] (tell-web!))
+  (sig told-note (Fn [Int] (Array Byte)))
+  (defn told-note [id] (guild-note id)))
+(defmodule Webkaart
+  (sig told-headings (Fn [] (Ptr Headings.List)))
+  (defn told-headings [] (headings)))
+(defn word [name] (Woord.of name))
+(defn says! [node text] (let [found (Groeiboek.told-note (word node)) right (String.is &found text)] (do (unless right (do (String.print &found) (println ""))) (assert right "the line under a node of the guild"))))
+(defn node-of [name] (Webkaart.Nodes.at (Webkaart.nodes) (Webkaart.Nodes.find (Webkaart.nodes) (word name))))
+(defn tally? [node text] (let [n (node-of node)] (String.is &(Woord.text @(Webkaart.Node.tally &n)) text)))
+(defn buys! [node] (do (Aanwas.request-team-node! (word node)) (assert (Aanwas.bought? (word node)) "it is bought") (Groeiboek.told-guild!)))
+
+(defn test-what-a-node-of-the-guild-waits-for []
+  (do (assert (Stil.play! "duinen") "the level is there")
+      (for [i 0 14] (WavesCleared.tell! (+ i 1) 14 false))
+      (Groeiboek.told-guild!)
+      (says! "windmolen" "Kopen  ·  1 gildepunt")
+      (says! "stormwieken" "Vereist Molenaarsgilde")
+      (says! "blijde" "2 van 3 nodig  ·  Nog Molenaarsgilde en (Weerhaken of Snelle pezen)")
+      (says! "oude_eed" "2 van 3 nodig  ·  Nog IJzel of Het Weerlicht of Stoomgilde")
+      (assert (all (tally? "blijde" "0/2") (tally? "windmolen" "") (tally? "stormwieken" "")) "how far along a fusion is")
+      (buys! "weerhaken")
+      (says! "blijde" "2 van 3 nodig  ·  Nog Molenaarsgilde") (assert (tally? "blijde" "1/2") "one of two")
+      (says! "snelle_pezen" "Vervallen  ·  het gilde koos Weerhaken")
+      (buys! "windmolen")
+      (says! "blijde" "Kopen  ·  2 gildepunten") (assert (tally? "blijde" "") "and then none is said")
+      (Stil.stop!)
+      true))
+
+(defn test-the-map-of-the-web []
+  (do (assert (Stil.play! "duinen") "the level is there")
+      (Groeiboek.told-web!)
+      (assert (= (Webkaart.Headings.length (Webkaart.told-headings)) 1) "the name of its section is on it")
+      (let [h (Webkaart.Headings.at (Webkaart.told-headings) 0)] (assert (String.is &(Woord.text @(Webkaart.Heading.text &h)) "De Hoge Boog") "as the document has it"))
+      (assert (= (Webkaart.Nodes.length (Webkaart.nodes)) (Aanwas.web-count)) "with every node")
+      (Stil.stop!)
+      true))

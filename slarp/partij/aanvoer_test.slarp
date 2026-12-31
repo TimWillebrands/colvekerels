@@ -12,9 +12,9 @@
   (do (begin!) (Aanvoer.vein! "ijzer" &(world 45.0 0.0 -45.0) 1.0 4 3) (Aanvoer.vein! "turf" &(world 45.0 0.0 20.0) 1.0 2 2)))
 (defn over! [] (Stil.stop!))
 (defn near? [a b] (< (abs (- a b)) 0.01))
-; How many balls of a stof there are.
-(sig lying (Fn [(Ptr Byte)] Int))
-(defn lying [stof] (let [n 0] (do (for [i 0 (Vallend.count)] (let [b (Vallend.body i)] (when (= @(Vallend.Body.kind &b) (Woord.of stof)) (set! n (+ n 1))))) n)))
+; How many balls of a stof lie around there: the level has a vein of its own.
+(sig lying (Fn [(Ptr Byte) (Ref Vec)] Int))
+(defn lying [stof at] (let [n 0] (do (for [i 0 (Vallend.count)] (let [b (Vallend.body i)] (when (and (= @(Vallend.Body.kind &b) (Woord.of stof)) (< (flat-far (Vallend.Body.place &b) at) 6.0)) (set! n (+ n 1))))) n)))
 (sig awake? (Fn [Int] Bool))
 (defn awake? [id] (let [s (Torens.state id)] (> @(Torens.State.awake &s) 0.0)))
 ; Lets time go by until a tower holds so much, for at most so many seconds; and gives what it holds then.
@@ -35,11 +35,11 @@
 (defn test-the-veins []
   (do (begin-with-veins!)
       (Stil.run! 1.0)
-      (assert (>= (lying "ijzer") 3) "the iron vein starts with balls")
+      (assert (>= (lying "ijzer" &(world 45.0 0.0 -45.0)) 3) "the iron vein starts with balls")
       (Stil.run! 3.5)
-      (assert (= (lying "ijzer") 4) "and stops when there are enough")
-      (assert (= (lying "turf") 2) "the one of peat has two")
-      (assert (= (Aanvoer.ready 0) 4) "it knows how many lie there")
+      (assert (= (lying "ijzer" &(world 45.0 0.0 -45.0)) 4) "and stops when there are enough")
+      (assert (= (lying "turf" &(world 45.0 0.0 20.0)) 2) "the one of peat has two")
+      (assert (= (Aanvoer.ready (- (Aanvoer.vein-count) 2)) 4) "it knows how many lie there")
       (over!) true))
 
 (defn test-a-tower-eats []
@@ -114,5 +114,5 @@
       (put! "pijltoren" &(world 0.0 0.0 0.0)) (Stil.run! 5.0)
       (MatchReset.tell!) (Stil.run! 0.6)
       (assert (= (Torens.count) 0) "no towers")
-      (assert (= (lying "ijzer") 3) "and the veins are new")
+      (assert (= (lying "ijzer" &(world 45.0 0.0 -45.0)) 3) "and the veins are new")
       (over!) true))

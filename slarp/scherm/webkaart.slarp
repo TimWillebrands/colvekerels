@@ -4,19 +4,20 @@
 ; every picture, and asks which one was picked.
 ;
 ;   (Webkaart.open! first)                          a map comes into view: all of it, with the keys at this node, or 0
-;   (Webkaart.begin!)  (Webkaart.node! &n)  (Webkaart.link! a b)  (Webkaart.heading! x y word)  (Webkaart.legend! state word &tint)
+;   (Webkaart.begin!)  (Webkaart.node! &n)  (Webkaart.link! a b)  (Webkaart.heading! x y word 0.5)  (Webkaart.legend! state word &tint)
 ;   (Webkaart.hands!)                               what the player did to it; then `picked` is the node that they took, or 0
 ;   (Webkaart.pointed)                              the node under the pointer, else the one that the keys are at, else 0; `note!` is a line about it
 ;   (Webkaart.box!)                                 its box in the page
 ;
-; Between nodes with the same word for `choice` stands "of", for only one of them can be had.
+; Between nodes with the same word for `choice` stands "of", for only one of them can be had. The links that a node was told with
+; first (`link!`) are lit while it is pointed at, so that what leads to it can be followed through a busy tree; with `lit-both` all that it has.
 (include "vel.slarp")
 (include "../gastheer/handen.slarp")
 
 (defmodule Webkaart
   (use Basis)
   (private nodes-at links-at headings-at headings legends-at legends names-at names zoom pan-x pan-y box-w box-h hovered focused pressed press-x press-y last-x last-y dragging moved note
-           at-x at-y scale radius node-at zoom-at! walk! first-node keep-in-view! fit! dark far-of fill-of edge-of say-middle! star paint! links! choices! halos! node-shape! label! room-for name! legend-box! tip! KEY AGE)
+           at-x at-y scale radius node-at zoom-at! walk! first-node keep-in-view! fit! dark far-of fill-of edge-of say-middle! star paint! links! lit-links! choices! halos! node-shape! badge! label! room-for name! legend-box! tip! KEY AGE)
   (def KEY 7201) (def AGE 7202)
 
   ; --- what is on it ---------------------------------------------------------
@@ -24,12 +25,13 @@
   (def HELD 0) (def OPEN 1) (def NEXT 2) (def CLOSED 3) (def SHUT 4)       ; NEXT is beside what is held but cannot be paid for now, and SHUT cannot be had any more
   (def SMALL 0) (def BIG 1) (def MASTER 2) (def START 3)
   ; All texts are words, or 0: `caption` is the name under it, `glyph` a letter in it when there is no `picture`. `tint` is the colour of a start,
-  ; `cost` stands in a badge, `always` shows the name of a small one however far away it is, and a `quiet` one has no box with its text.
-  (deftype Node [id Int x Float64 y Float64 state Int size Int tint Teken.Ink label Int about Int caption Int glyph Int picture Int cost Int always Bool quiet Bool choice Int])
+  ; `cost` stands in a badge, `tally` ("1/2": how far along it is) in another one while it is closed, `always` shows the name of a small one however far away it is, and a `quiet` one has no box with its text.
+  (deftype Node [id Int x Float64 y Float64 state Int size Int tint Teken.Ink label Int about Int caption Int glyph Int picture Int cost Int always Bool quiet Bool choice Int tally Int])
   (list-of Nodes Node)
   (deftype Link [a Int b Int])
   (list-of Links Link)
-  (deftype Heading [text Int x Float64 y Float64])
+  ; `before` is how much of its words stands left of x: 0.5 has the middle there.
+  (deftype Heading [text Int x Float64 y Float64 before Float64])
   (list-of Headings Heading)
   (deftype Legend [state Int text Int tint Teken.Ink])
   (list-of Legends Legend)
@@ -53,8 +55,8 @@
   ; A line between two nodes that were told, by their ids; without one of them there is none.
   (sig link! (Fn [Int Int] Unit))
   (defn link! [a b] (let [i (Nodes.find (nodes) a) k (Nodes.find (nodes) b)] (when (and (>= i 0) (>= k 0)) (Links.push! (links) (Link.init i k)))))
-  (sig heading! (Fn [Float64 Float64 Int] Unit))
-  (defn heading! [x y text] (Headings.push! (headings) (Heading.init text x y)))
+  (sig heading! (Fn [Float64 Float64 Int Float64] Unit))
+  (defn heading! [x y text before] (Headings.push! (headings) (Heading.init text x y before)))
   ; What a look means. The state START is the look of a start, of this colour.
   (sig legend! (Fn [Int Int (Ref Teken.Ink)] Unit))
   (defn legend! [state text tint] (Legends.push! (legends) (Legend.init state text @tint)))
@@ -69,9 +71,11 @@
   (def MARGIN 64.0)                 ; free pixels around the nodes when all of it is in view
   (def SMALL-NAMES-FROM 1.15)       ; the zoom from which small nodes show their names
   (def SLOP 6.0)                    ; so far the pointer may go before a press is a drag
-  (def INK 0x2b2118) (def GOLD 0xedad3d) (def PALE 0xfaf2db) (def RING 0xcc7314) (def GREY 0x998f80) (def BROWN 0x5a3d28) (def STRIKE 0x9e261f)
+  (def INK 0x2b2118) (def GOLD 0xedad3d) (def PALE 0xfaf2db) (def RING 0xcc7314) (def GREY 0x998f80) (def BROWN 0x5a3d28) (def STRIKE 0x9e261f) (def LIT 0xb85c0d)
   ; The arrows walk only between what can be taken now.
   (def open-only false)
+  ; Links go both ways, so all of the node that is pointed at are lit.
+  (def lit-both false)
 
   ; --- where it is -----------------------------------------------------------
 
@@ -177,9 +181,10 @@
     (let [l (nodes)]
       (do (set! box-w w) (set! box-h h) (unless moved (fit!))
           (Teken.save!) (Teken.clip! x y w h) (Teken.move! x y)
-          (halos!) (links!) (choices!)
+          (halos!) (links!) (lit-links!) (choices!)
           (for [i 0 (Headings.length (headings))]
-            (let [n (Headings.at (headings) i)] (say-middle! (Papier.capitals) 28 (+ pan-x (* zoom @(Heading.x &n))) (+ pan-y (* zoom @(Heading.y &n))) &(Woord.text @(Heading.text &n)) &(Teken.ink INK 0.8))))
+            (let [n (Headings.at (headings) i) s (Regel.style (Papier.capitals) 28) text (Woord.text @(Heading.text &n)) left (- (+ pan-x (* zoom @(Heading.x &n))) (* @(Heading.before &n) (Teken.wide &s &text)))]
+              (do (Teken.text! &s left (+ pan-y (* zoom @(Heading.y &n))) &text &(Teken.ink INK 0.8)) ())))
           (for [i 0 (Nodes.length l)] (node-shape! &(Nodes.at l i)))
           ; The most telling names first: one that finds no room stays away until the player comes nearer or points at it.
           (Names.clear! (names))
@@ -201,6 +206,13 @@
     (for [i 0 (Links.length (links))]
       (let [l (Links.at (links) i) a (Nodes.at (nodes) @(Link.a &l)) b (Nodes.at (nodes) @(Link.b &l)) s @(Node.state &a) t @(Node.state &b) near (fn [s t] (and (= s HELD) (or (= t OPEN) (= t NEXT)))) line! (fn [thick ink] (Teken.line! (at-x &a) (at-y &a) (at-x &b) (at-y &b) (* thick (scale)) &ink))]
         (cond (and (= s HELD) (= t HELD)) (line! 5.0 (Teken.ink 0x73471a 0.95)) (or (near s t) (near t s)) (line! 3.0 (Teken.ink 0x8c5c29 0.75)) (line! 2.0 (Teken.ink BROWN 0.22))))))
+  (sig lit-links! (Fn [] Unit))
+  (defn lit-links! []
+    (let [at (Nodes.find (nodes) (pointed))]
+      (when (>= at 0)
+        (for [i 0 (Links.length (links))]
+          (let [l (Links.at (links) i)]
+            (when (or (= @(Link.a &l) at) (and lit-both (= @(Link.b &l) at))) (let [a (Nodes.at (nodes) @(Link.a &l)) b (Nodes.at (nodes) @(Link.b &l))] (Teken.line! (at-x &a) (at-y &a) (at-x &b) (at-y &b) (* 4.0 (scale)) &(Teken.ink LIT 0.95)))))))))
   ; From each node to the next one to the right that is of the same choice.
   (sig choices! (Fn [] Unit))
   (defn choices! []
@@ -218,11 +230,15 @@
   (sig star (Fn [Float64 Float64 Float64] (Array Float64)))
   (defn star [x y r]
     (Array.map &(Array.range 0 32) (fn [i] (let [k (/ @i 2) angle (* (/ TAU 16.0) (cast Float64 k)) far (if (= (mod k 2) 0) r (* 0.74 r))] (if (= (mod @i 2) 0) (+ x (* far (sin angle))) (- y (* far (cos angle))))))))
+  ; A round one with a few letters in it, `share` of its radius high.
+  (sig badge! (Fn [Float64 Float64 Float64 (Ref (Array Byte)) Float64 (Ref Teken.Ink)] Unit))
+  (defn badge! [x y r text share fill]
+    (let [high (cast Int (* share r))] (do (Teken.circle! x y r fill) (say-middle! (Papier.capitals) high x (+ y (* 0.36 (cast Float64 high))) text &(Teken.ink PALE 1.0)))))
   (sig node-shape! (Fn [(Ref Node)] Unit))
   (defn node-shape! [n]
     (let [x (at-x n) y (at-y n) r (radius n) s (scale) state @(Node.state n) size @(Node.size n) tint (Node.tint n) start (= size START) full (or (= state HELD) (= state OPEN)) off (or (= state CLOSED) (= state SHUT))
           fill (cond (not start) (fill-of state) full @tint (Teken.faint tint 0.35)) edge (cond (not start) (edge-of state) full (dark tint 0.45 1.0) (dark tint 0.2 0.85)) inner (Teken.faint &edge 0.6)
-          thick (* s (cond start 3.5 (= state HELD) 2.5 (= state OPEN) 3.0 2.0)) picture @(Node.picture n) cost @(Node.cost n) arm (* 0.82 r)]
+          thick (* s (cond start 3.5 (= state HELD) 2.5 (= state OPEN) 3.0 2.0)) picture @(Node.picture n) cost @(Node.cost n) arm (* 0.82 r) corner (* 0.75 r) far (max 10.0 (* 11.0 s))]
       (do (if (= size MASTER)
             (let [points (star x y r)] (do (Teken.filled! &points &fill) (Teken.chain! &points true thick &edge) (Teken.ring! x y (* 0.42 r) (* 1.5 s) &inner)))
             (do (Teken.circle! x y r &fill) (Teken.ring! x y r thick &edge)))
@@ -232,8 +248,11 @@
                 ())
           (when (= state SHUT) (Teken.line! (- x arm) (- y arm) (+ x arm) (+ y arm) (* 4.0 s) &(Teken.ink STRIKE 0.75)))
           (when (all (> cost 0) (/= state HELD) (/= state SHUT))
-            (let [far (max 10.0 (* 11.0 s)) bx (+ x (* 0.75 r)) by (- y (* 0.75 r)) high (cast Int (* 1.3 far))]
-              (do (Teken.circle! bx by far &(if (= state OPEN) (Teken.ink INK 1.0) (Teken.ink BROWN 0.45))) (say-middle! (Papier.capitals) high bx (+ by (* 0.36 (cast Float64 high))) &(str cost) &(Teken.ink PALE 1.0)))))
+            (badge! (+ x corner) (- y corner) far &(str cost) 1.3 &(if (= state OPEN) (Teken.ink INK 1.0) (Teken.ink BROWN 0.45))))
+          (when (and (= state CLOSED) (/= @(Node.tally n) 0))
+            (let [text (Woord.text @(Node.tally n)) wide (* 1.3 far)]
+              ; beside the badge of the cost, however small the node is
+              (badge! (+ x (min (- 0.0 corner) (- corner (sum far wide 1.0)))) (- y corner) wide &text 1.05 &(if (String.starts &text &(str "0")) (Teken.ink BROWN 0.85) (Teken.ink LIT 0.95)))))
           (when (or (= @(Node.id n) hovered) (= @(Node.id n) focused)) (Teken.ring! x y (+ r (* 7.0 s)) 2.0 &(Teken.ink INK 1.0))))))
 
   ; --- the names -------------------------------------------------------------

@@ -24,7 +24,8 @@
                   (when (= @(Aanwas.Webnode.size n) (word "start")) (set! starts (+ starts 1)))
                   (let [text (Woord.text @(Aanwas.Webnode.description n)) label (Woord.text @(Aanwas.Webnode.label n))] (when (or (< (Array.length &text) 15) (= (Array.length &label) 0)) (set! sound false)))))
             (assert (and sound (>= (Array.length &web) 40)) "about fifty nodes, each described")
-            (assert (and (>= groot 3) (> starts 2)) "a few large ones, and a start for each class")))
+            (assert (and (= groot 16) (= starts 6)) "sixteen large ones, and a start for each class")
+            (let [words (Aanwas.web-words) one (Aanwas.Words.at words 0)] (assert (all (= (Aanwas.Words.length words) 1) (= @(Aanwas.Webword.text &one) (Woord.from &(str "De Hoge Boog"))) (near? @(Aanwas.Webword.x &one) 642.0) (near? @(Aanwas.Webword.y &one) -502.0)) "and a section has its name"))))
       ; every link leads to a node, and all hang together
       (let [links (Aanwas.links) nodes (Aanwas.web-nodes ME) web &nodes known (fn [id] (Array.any web (fn [n] (= @(Aanwas.Webnode.id n) id)))) sound true]
         (do (for [i 0 (Aanwas.Pairs.length links)] (let [p (Aanwas.Pairs.at links i)] (unless (and (known @(Aanwas.Pair.node &p)) (known @(Aanwas.Pair.other &p))) (set! sound false))))
@@ -63,6 +64,43 @@
       (Stil.stop!)
       true))
 
+; The number of a word in a list, from 1; 0 when it is not there.
+(sig place-in (Fn [(Ref (Array Int)) Int] Int))
+(defn place-in [l word] (let [n 0] (do (for [i 0 (Array.length l)] (when (= @(Array.nth l i) word) (set! n (+ i 1)))) n)))
+; The way that the choices go is a number, with a digit of three for each choice: which node of it is kept. None has more than three. `rows` has
+; four numbers for each node, the third its choice.
+(sig kept? (Fn [(Ref (Array Float64)) Int Int] Bool))
+(defn kept? [rows route i]
+  (let [choice-of (fn [k] (cast Int @(Array.nth rows (+ 2 (* 4 k))))) choice (choice-of i) place 0 part route]
+    (do (for [k 0 i] (when (= (choice-of k) choice) (set! place (+ place 1))))
+        (for [c 1 choice] (set! part (/ part 3)))
+        (or (= choice 0) (= (mod part 3) place)))))
+; How many guild nodes no team could ever buy, however many points it had: those that name a node that is not there, or need more than the choices
+; leave them. The node `at` asks for `more` than it does. The rules buy, for every way the choices can go, all they can.
+(sig out-of-reach (Fn [Int Int] Int))
+(defn out-of-reach [at more]
+  (let [nodes (Aanwas.team-nodes) many (Array.length &nodes) ways (Aanwas.ways) core (SlarpGrowth.create) rows (the (Array Float64) []) pairs (the (Array Float64) []) none [0.0] routes 1
+        ids (Array.map &nodes (fn [n] @(Aanwas.Guildnode.id n))) choices (the (Array Int) []) reached (Array.map &nodes (fn [n] false))]
+    (do (foreach [n &nodes]
+          (let [choice @(Aanwas.Guildnode.choice n) id @(Aanwas.Guildnode.id n)]
+            (do (when (and (/= choice Woord.NONE) (= (place-in &choices choice) 0)) (do (set! choices (Array.push-back choices choice)) (set! routes (* routes 3))))
+                (foreach [x &[(place-in &ids id) @(Aanwas.Guildnode.cost n) (place-in &choices choice) (+ @(Aanwas.Guildnode.needs n) (if (= id at) more 0))]] (set! rows (Array.push-back rows (cast Float64 @x)))))))
+        (for [i 0 (Aanwas.Pairs.length ways)] (let [w (Aanwas.Pairs.at ways i)] (foreach [id &[@(Aanwas.Pair.node &w) @(Aanwas.Pair.other &w)]] (set! pairs (Array.push-back pairs (cast Float64 (place-in &ids @id)))))))
+        (SlarpGrowth.set_guild core (Array.unsafe-raw &rows) (Array.length &rows) (Array.unsafe-raw &pairs) (Array.length &pairs) (Array.unsafe-raw &none) 0)
+        (for [route 0 routes]
+          (let [team [1000.0 0.0] before 0]
+            (while (/= before (Array.length &team))
+              (do (set! before (Array.length &team))
+                  (for [i 0 many]
+                    (when (kept? &rows route i)
+                      (do (SlarpGrowth.receive_team core (Array.unsafe-raw &team) (Array.length &team))
+                          (let [now (Nummers.kept (SlarpGrowth.buy core (+ i 1)))] (when (> (Array.length &now) 0) (do (set! team now) (Array.aset! &reached i true)))))))))))
+        (SlarpGrowth.destroy core)
+        (Array.length &(Array.filter &reached (fn [yes] (not @yes)))))))
+(defn places-apart? []
+  (let [nodes (Aanwas.team-nodes) many (Array.length &nodes) yes true]
+    (do (for [i 0 many] (for [k 0 i] (let [a (Array.nth &nodes i) b (Array.nth &nodes k)] (when (and (= @(Aanwas.Guildnode.x a) @(Aanwas.Guildnode.x b)) (= @(Aanwas.Guildnode.y a) @(Aanwas.Guildnode.y b))) (set! yes false))))) yes)))
+
 (defn test-the-guild []
   (do (assert (Stil.play! "duinen") "the level is there")
       (is! "mepper")
@@ -72,13 +110,36 @@
       (assert (not (buys! "stormwieken")) "not without points")
       (for [i 0 9] (WavesCleared.tell! (+ i 1) 9 (= i 0)))
       (assert (= (Aanwas.team-points) 9) "a point a wave")
-      (let [g (guild-node "ijspegeltoren")] (assert (all @(Aanwas.Guildnode.closed &g) (not (buys! "ijspegeltoren")) (= (Aanwas.team-points) 9)) "of a choice only one"))
+      (let [ice (guild-node "ijspegeltoren") fire (guild-node "vuurbaak")] (assert (and @(Aanwas.Guildnode.available &ice) @(Aanwas.Guildnode.available &fire)) "no spirit shuts out another"))
       (assert (buys! "stormwieken") "now it can")
       (assert (and (near? (total "toren.windmolen.kracht") 0.5) (near? (Waarden.total 0 (word "toren.windmolen.kracht")) 0.5)) "for everybody, and for the team")
-      (assert (all (buys! "blijde") (= (Aanwas.team-points) 6)) "two points for a large one")
+      (let [g (guild-node "brede_wieken")] (assert (all @(Aanwas.Guildnode.closed &g) (not (buys! "brede_wieken")) (= (Aanwas.team-points) 8)) "of a choice only one"))
+      ; a fusion wants both its spirits
+      (let [g (guild-node "blijde")] (assert (all (= @(Aanwas.Guildnode.needs &g) 2) (= @(Aanwas.Guildnode.lacks &g) 1) (not (buys! "blijde")) (not (Aanwas.unlocked? (word "blijde"))) (= (Aanwas.team-points) 8)) "the blijde lacks one of its two"))
+      (assert (buys! "weerhaken") "the arrow is the other one")
+      (let [g (guild-node "blijde")] (assert (and @(Aanwas.Guildnode.available &g) (= @(Aanwas.Guildnode.lacks &g) 0)) "with that it opens"))
+      (assert (all (buys! "blijde") (Aanwas.unlocked? (word "blijde")) (= (Aanwas.team-points) 5)) "for two points")
+      (let [g (guild-node "donderbus")] (assert @(Aanwas.Guildnode.closed &g) "the heavy guilds are rivals"))
       (Aanwas.request-team-node! (word "blijde"))
-      (assert (= (Aanwas.team-points) 6) "never twice")
-      (assert (all (not (Aanwas.unlocked? (word "glijbaan"))) (buys! "glijbanen") (Aanwas.unlocked? (word "glijbaan")) (Aanwas.unlocked? (word "glijbaan_bocht"))) "one node opens every slide")
+      (assert (= (Aanwas.team-points) 5) "never twice")
+      ; pieces go the same way, several at once too
+      (assert (not (any (Aanwas.unlocked? (word "tokkelbaan")) (Aanwas.unlocked? (word "springplank")) (Aanwas.unlocked? (word "glijbaan")))) "the ways are locked")
+      (assert (all (Aanwas.unlocked? (word "vlonder")) (buys! "glijbanen") (Aanwas.unlocked? (word "glijbaan")) (Aanwas.unlocked? (word "glijbaan_bocht"))) "one node opens every slide")
+      (assert (all (buys! "tokkelbaan") (Aanwas.unlocked? (word "tokkelbaan")) (= (Aanwas.team-points) 3)) "beside another way")
+      (assert (buys! "boenwas") "a second one of the ways")
+      (let [g (guild-node "waaghalzen")] (assert (= @(Aanwas.Guildnode.lacks &g) 1) "waaghalzen lacks one more"))
+      (assert (buys! "tokkelhaak") "and that is there")
+      (WavesCleared.tell! 1 9 false)
+      (assert (and (buys! "waaghalzen") (near? (total "loop.luchtsprong") 1.0)) "who combines two ways jumps in the air")
+      (Stil.stop!)
+      true))
+
+(defn test-the-tree-of-the-guild []
+  (do (assert (Stil.play! "duinen") "the level is there")
+      (assert (= (Array.length &(Aanwas.team-nodes)) 34) "all nodes")
+      (assert (places-apart?) "each has a place of its own")
+      (assert (= (out-of-reach 0 0) 0) "every node can be reached")
+      (assert (= (out-of-reach (word "blijde") 1) 1) "one that asks more than its choices leave is found")
       (Stil.stop!)
       true))
 

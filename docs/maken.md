@@ -119,7 +119,7 @@ There are three places for a number:
 | Pole vault, riding a ball, helping a friend up | `rules`, `kunsten` | The keys that begin with `vault`, `ride` and `friend` |
 | Uittreding: leaving the body | `rules`, `uittreding` | `least_height`, `hover_seconds`, `bolts`. A bolt is the stroke `schicht` |
 | The Vlieger: flight, fuel, hail, crash, view | `rules`, `vlieger` | `cruise_speed`, `fuel_seconds`, `pellets`, `crash_damage`. A pellet is the stroke `hagel` |
-| Friendly fire: how hard a ball, an impact or a tower pushes a kolver | `rules`, `stoot` | `bounce`, `lift`, `most_speed`, `burst_speed`. Take `stoot` out of the rules and nobody is pushed in that level |
+| Friendly fire: how hard a ball, an impact or a tower pushes a kolver | `rules`, `stoot` | `bounce`, `lift`, `most_speed`, `burst_speed`. What a tower does to a kolver: `shot_mass` and `shove` in `torens`. Take `stoot` out of the rules and nobody is pushed in that level |
 | A class: bonuses, text, stroke, colour | `waarden/ambachten` | `mods`, `look` (a doll of `waarden/figuren`), `stroke`, `color` |
 | A doll, its trimmings and movements | `waarden/figuren` | See [A figure that moves](#a-figure-that-moves) |
 | The hats | `waarden/hoeden` | See [The doll and its hat](#the-doll-and-its-hat) |

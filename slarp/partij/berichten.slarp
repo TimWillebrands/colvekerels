@@ -28,10 +28,14 @@
   (here BallLanded [ball Int at Basis.Vec speed Basis.Vec mass Float64] Geesten.landed!)
   ; A kolver sways and sees double for so long.
   (host KolverDazed [peer Int seconds Float64 by Int] Kolvers.dazed! Slag.dazed! Kunsten.dazed! Bouwmenu.dazed!)
+  ; A ball struck by `by` hit this player, there: this velocity it adds to theirs, and so many seconds it takes their footing (stoot.slarp).
+  (host KolverHit [peer Int by Int push Basis.Vec reel Float64 pos Basis.Vec] Stoot.hit!)
+  ; Something pushed a kolver: a ball, for everybody, or a shot, an impact or a gust, on their own computer only. `speed` is the length of `push`.
+  (here KolverPushed [peer Int by Int source Int speed Float64 pos Basis.Vec push Basis.Vec] Stoot.pushed!)
   ; A player asks for a stroke of this kind, wound up so far, from 0 to 1, along where they look.
   (ask StrikeAsked [kind Int power Float64 yaw Float64 pitch Float64] Slag.asked!)
   ; A ball goes off with a stroke: once for every ball. One that goes beside the first does only `share` of the damage.
-  (host StrokeStruck [peer Int ball Int kind Int power Float64 share Float64] Slag.struck! Kunsten.struck! Kolvers.struck! Geesten.struck! Aanvoer.struck! Veldtocht.struck!)
+  (host StrokeStruck [peer Int ball Int kind Int power Float64 share Float64] Slag.struck! Kunsten.struck! Kolvers.struck! Geesten.struck! Aanvoer.struck! Veldtocht.struck! Stoot.struck!)
   ; To one player: the host did not take their stroke, and their club rests for so long yet.
   (host StrokeRefused [left Float64] Slag.refused!)
   ; What the player at this computer does with the club: winds up, from 0 to 1; asks for a stroke; tries too soon; takes up another kind.
@@ -88,7 +92,7 @@
   (host MobBlocked [id Int kind Int pos Basis.Vec by Int amount Float64] Geesten.mob-blocked!)
   ; A struck ball hit it, just before its MobHit; and a ball burst there, whether it hit anybody or not.
   (host MobStruck [id Int pos Basis.Vec by Int stroke Int amount Float64 flown Float64 rolled Float64 heat Float64] Geesten.mob-struck!)
-  (host MobImpact [pos Basis.Vec radius Float64 by Int smak Float64] Agenda.mob-impact!)
+  (host MobImpact [pos Basis.Vec radius Float64 by Int smak Float64] Agenda.mob-impact! Stoot.impact!)
   ; Lightning jumped to it; one that died burst; and a ball turns to the next one, with so many turns left.
   (host MobArc [id Int from Basis.Vec pos Basis.Vec by Int amount Float64])
   (host MobBurst [pos Basis.Vec radius Float64 by Int amount Float64])
@@ -182,6 +186,8 @@
   ; it does it: every computer says that for itself.
   (host TowerActs [id Int spirit Int pos Basis.Vec delay Float64 kills Int damage Float64 food Float64] Torens.acts!)
   (here TowerFired [id Int kind Int pos Basis.Vec target Basis.Vec])
+  ; A shot of one burst there, or it blew: a kolver right beside that gets this speed, less further off.
+  (here TowerShoved [kind Int pos Basis.Vec radius Float64 speed Float64] Stoot.shoved!)
   ; Its scaffold goes.
   (host TowerReady [id Int kind Int pos Basis.Vec by Int] Torens.tower-ready! Aanvoer.tower-ready! Agenda.tower-ready!)
   ; It holds so many shots now, and glows for so long; so a player fed it; it is out of food; and it sleeps.

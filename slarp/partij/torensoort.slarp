@@ -19,11 +19,13 @@
                idle_spin gust_spin spin_settle streaks burst_seconds flare settle drawn_back follow_through draw_seconds bob_metres bob_speed)
   ; What it is to the supply.
   (defrow Relay relay_range relay_seconds hold vein_haste relay_height)
+  ; What a kolver feels of it (stoot.slarp): the weight of its shot, and how it pushes who is near where that bursts, or where it blows.
+  (defrow Shove shot_mass shove splash_radius)
   ; `craft` is what it does to spirits, one of Toren, and `work` the numbers of that. `box` is whether what is solid of it is a box of this `size`;
   ; else it is a cylinder, with its radius and its height in `size`. `pivot` is where its head turns and `mouth` where shots leave in the head.
   ; `source` is the word that a spirit hears of what hurt it: toren.pijltoren. `sockets` are as Bouwsoort takes them.
   (deftype Kind [id Int label Int description Int category Int icon Int from-start Bool cost Int seconds Float64 stof Int role Int
-                 body Toren.Body craft Int work (Ptr Numbers.List) relay Relay moves Int look Look
+                 body Toren.Body craft Int work (Ptr Numbers.List) relay Relay moves Int look Look shove Shove
                  box Bool middle Ruimte.Place size Vec head Bool pivot Vec muzzle Bool mouth Vec
                  shot Int impact Vec jump Vec wind Vec wind-solid Float64 source Int sockets (Ptr Numbers.List)])
   (list-of Kinds Kind)
@@ -54,14 +56,14 @@
   (sig keep! (Fn [(Ref Boek.Book) Int Int] Unit))
   (defn keep! [b thing moves]
     (let [word (fn [key] (Woord.from &(Boek.word b thing key))) name (Boek.name b thing) craft (craft-of moves)
-          size (Boek.plain-row b thing (Toren.Body.names)) own (Toren.Body.read (Array.unsafe-raw &size)) looks (Boek.plain-row b thing (Look.names)) relays (Boek.plain-row b thing (Relay.names))
+          size (Boek.plain-row b thing (Toren.Body.names)) own (Toren.Body.read (Array.unsafe-raw &size)) looks (Boek.plain-row b thing (Look.names)) relays (Boek.plain-row b thing (Relay.names)) shoves (Boek.plain-row b thing (Shove.names))
           form (Boek.named b thing "Vorm") head (Boek.named b thing "Kop") mouth (if (< head 0) -1 (Boek.named b head "Loop")) wind (Boek.numbers b thing "wind_color")
           round (or (< form 0) (Boek.has b form "radius")) high (if (< form 0) @(Toren.Body.height &own) (Boek.real b form "height"))]
       (Kinds.push! (all-kinds)
         (Kind.init (Woord.from &name) (word "label") (word "description") (word "category") (word "icon") (Boek.yes b thing "unlocked_from_start") (Boek.int b thing "cost") (Boek.real b thing "build_seconds")
                    (word "stof") (role-of &(Boek.word b thing "role"))
                    own craft (cond (= craft Toren.SHOOTS) (row-of b thing (Toren.Shoot.names)) (= craft Toren.GUSTS) (row-of b thing (Toren.Gust.names)) (= craft Toren.BURNS) (row-of b thing (Toren.Burn.names)) (Numbers.make 1))
-                   (Relay.read (Array.unsafe-raw &relays)) moves (Look.read (Array.unsafe-raw &looks))
+                   (Relay.read (Array.unsafe-raw &relays)) moves (Look.read (Array.unsafe-raw &looks)) (Shove.read (Array.unsafe-raw &shoves))
                    (not round) (if (< form 0) (Ruimte.at 0.0 (* 0.5 high) 0.0) (Boek.place b form))
                    (if round (vec (if (< form 0) @(Toren.Body.footprint_radius &own) (Boek.real b form "radius")) high 0.0) (Boek.vec b form "size"))
                    (>= head 0) (if (< head 0) (origin) (Boek.vec b head "at")) (>= mouth 0) (if (< mouth 0) (origin) (Boek.vec b mouth "at"))

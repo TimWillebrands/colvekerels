@@ -1,0 +1,36 @@
+#!/bin/sh
+":" ; exec "$(dirname "$0")/../../tools/slarp" "$0" "$@"
+; The host drives a ball into the back of a guest, on a floor above the level. The guest flies off, on its own computer, which moves it; both hear
+; who did it; and a moment later the host has the guest where the guest says it is. The ball does not go on as if nobody stood there.
+(include "../samen.slarp")
+(use Basis)
+
+(def HIGH 300.0)
+(defn one [peer] (Kolvers.at (Int.max 0 (Kolvers.of peer))))
+(defn feet [peer] (let [k (one peer)] (Kolvers.feet &k)))
+(defn once? [] (and (= Stoot.pushes 1) (let [p (Stoot.last-push)] (all (= @(KolverPushed.peer &p) 2) (= @(KolverPushed.by &p) 1) (= @(KolverPushed.source &p) (Woord.of "bal"))))))
+
+(defn play [i]
+  (do (if (= i 0) (host! "proefbaan") (join!))
+      (until 20.0 "in a match" (playing?)) (until 20.0 "two players" (= (players) 2))
+      (Lichaam.box! &(Ruimte.at 0.0 (- HIGH 0.5) 0.0) &(vec 300.0 1.0 300.0)) (Lichaam.stand! &(Ruimte.here))
+      (Stil.stand! 0.0 (+ HIGH 0.05) (if (= i 0) 0.0 -8.0)) (Stil.look! 0.0 0.0)
+      (meet "both stand there") (run! 1.0) (meet "at rest")
+      (check "nobody was pushed yet" (= Stoot.pushes 0))
+      (when (= i 0) (Slag.request-strike! (Woord.of "drijf") 1.0))
+      (until 5.0 "the guest is pushed" (> Stoot.pushes 0))
+      (check "once, by the ball of the host" (once?))
+      (when (= i 1) (do (run! 0.034) (let [k (one 2) v (Kolvers.velocity &k)] (do (say "it goes " @(Vec.z &v) " m/s") (check "it flies the way of the ball" (< @(Vec.z &v) -2.0))))))
+      (run! 2.5)
+      (let [at (feet 2)]
+        (do (when (= i 1) (do (show! "ligt" 0 @(Vec.x &at)) (show! "ligt" 1 @(Vec.y &at)) (show! "ligt" 2 @(Vec.z &at))))
+            (check "more than a metre on" (< @(Vec.z &at) -9.0))))
+      (meet "it lies") (run! 0.4)
+      (when (= i 0)
+        (let [at (feet 2) lies (vec (shown "ligt" 0) (shown "ligt" 1) (shown "ligt" 2)) far (sqrt (distance-squared &at &lies))]
+          (do (say "the guest lies at " @(Vec.z &lies) ", " far " m from where the host has it")
+              (check "the host has it there too" (< far 0.1))
+              (for [b 0 (Vallend.count)] (let [body (Vallend.body b) id @(Vallend.Body.id &body)] (when (and (Ballen.ball? id) (let [p (Vallend.at id)] (> @(Vec.y &p) (- HIGH 5.0)))) (let [p (Vallend.at id)] (do (say "the ball is at " @(Vec.z &p)) (check "the ball lost its way on them" (> @(Vec.z &p) -40.0))))))))))
+      (check "and still once" (once?))
+      (meet "the end")))
+(defn main [argc argv] (Samen.go argc argv &[(str "waard") (str "gast")] play))

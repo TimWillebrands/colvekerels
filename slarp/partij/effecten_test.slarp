@@ -41,3 +41,10 @@
             (let [slow (Effecten.trailing)]
               (do (Ballen.make! Woord.NONE &(Basis.plus &spot &(Basis.vec 3.0 0.0 0.0)) &(Basis.vec 0.0 30.0 0.0) 0.0) (Stil.run! 0.2)
                   (let [fast (Effecten.trailing)] (do (Stil.run! 4.0) (let [later (Effecten.trailing)] (do (Stil.stop!) (Basis.all (= slow 0) (= fast 1) (= later 0))))))))))))
+; A push that a kolver feels thuds, and one that is hardly there does not.
+(defn test-push []
+  (do (Toets.play!)
+      (let [push! (fn [speed] (KolverPushed.say! 1 0 (Woord.of "bal") speed (Toets.spot) (Basis.vec speed 0.0 0.0))) before (Effecten.heard)]
+        (do (push! 0.5)
+            (let [soft (Effecten.heard)]
+              (do (push! 5.0) (let [hard (Effecten.heard)] (do (Stil.stop!) (Basis.all (= soft before) (= hard (+ before 1)))))))))))

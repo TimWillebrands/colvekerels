@@ -16,8 +16,7 @@
 ; A new folder in build/ with the sources in bron/.
 (defn fetched [address version]
   (let [work (temp-folder "build")]
-    (do (touch [&work "/.gdignore"])
-        (must git -c advice.detachedHead=false clone -q --depth 1 -b [version] [address] [&work "/bron"])
+    (do (must git -c advice.detachedHead=false clone -q --depth 1 -b [version] [address] [&work "/bron"])
         work)))
 
 ; Makes a program of those, and puts it in this folder.
@@ -34,7 +33,6 @@
   (let [_ (Script.begin argc argv) root (do (go-to [(Script.folder) "/.."]) (Folder.here)) into (str &root "/build/glas-" (shaderc) "-" (cross))
         own (fn [program] (match (Script.find-program &(str program)) (Maybe.Just path) path (Maybe.Nothing) (str)))]
     (do (make-folder &into)
-        (touch [&into "/.gdignore"])
         ; What the builds say is not the answer of this script.
         (all-to-stderr
           (do (unless (is-program [&into "/glslc"])

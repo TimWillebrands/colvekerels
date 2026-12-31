@@ -11,7 +11,7 @@
 # Needs git, and macOS with Apple silicon or Linux.
 set -eu
 
-COMMIT=5196914c363044fb504a0221d8c1826517b1e848
+COMMIT=7e01d151b7e7981c63ecb63132d1c6d4d55d47ea
 SOURCE="https://github.com/TimWillebrands/slarp.git"
 
 build="$(cd "$(dirname "$0")/.." && pwd)/build"
@@ -38,7 +38,6 @@ else
 			git -C "$work" checkout -q FETCH_HEAD
 			(cd "$work" && cp "bootstrap/$first" slarp && ./nob.slarp)
 		} >&2
-		touch "$work/.gdignore"   # its fonts and pictures are not the game's
 		rm -rf "${build:?}/$target"
 		mv "$work" "$build/$target"
 		trap - EXIT

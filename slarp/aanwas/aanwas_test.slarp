@@ -207,7 +207,7 @@
       (do (wave! g true) (wave! g true)
           (Aanwas.set-guild! g (raw guild) 16 (raw ways) 6 (raw none) 0)
           (all (buy! g 15) (buy! g 16) (not (buy! g 18)) (buy! g 17) (buy! g 18))))))
-; More than a choice leaves over never opens: tests/aanwas_module.gd keeps such a
+; More than a choice leaves over never opens: slarp/partij/aanwas_test.slarp keeps such a
 ; node out of the tree of the game.
 (defn test-what-a-choice-closes-stays-shut []
   (in-growth g (do (fusion! g 3.0) (all (buy! g 15) (buy! g 16) (not (buy! g 17)) (not (buy! g 18)) (near? (lacking g) 1.0)))))

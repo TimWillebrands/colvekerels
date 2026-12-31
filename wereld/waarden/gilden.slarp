@@ -1,59 +1,72 @@
 ; What the team can unlock together.
 (prefab waarden_gilden
-  (gildeknoop "windmolen"  label "Molenaarsgilde"  description "Windmolen vrijspelen  ·  Eet turf, blaast geesten terug"  keuze "geest"  keten "geschut"
+  (gildeknoop "weerhaken"  label "Weerhaken"  description "Pijltorens doen 40% meer schade."  keuze "pijlen"  keten "geschut"  position [0 1]
+     mods [["toren.pijltoren.schade" 0.4]])
+  (gildeknoop "snelle_pezen"  label "Snelle pezen"  description "Pijltorens schieten 25% sneller en 15% verder."  keuze "pijlen"  keten "geschut"
+     position [1 1]  mods [["toren.pijltoren.tempo" 0.25] ["toren.pijltoren.bereik" 0.15]])
+  (gildeknoop "windmolen"  label "Molenaarsgilde"  description "Windmolen vrijspelen  ·  Eet turf, blaast geesten terug"  keten "geschut"  position [2.5 1]
      unlocks "windmolen")
-  (gildeknoop "ijspegeltoren"  label "IJsmeestersgilde"  description "IJspegeltoren vrijspelen  ·  Eet barnsteen, raakt zwaar en verkleumt"  keuze "geest"  keten "geschut"
-     position [2 0]  unlocks "ijspegeltoren")
-  (gildeknoop "vuurbaak"  label "Stokersgilde"  description "Vuurbaak vrijspelen  ·  Eet turf, verbrandt alles wat dichtbij komt"  keuze "geest"  keten "geschut"
-     position [4 0]  unlocks "vuurbaak")
-  (gildeknoop "stormwieken"  label "Stormwieken"  description "Windmolens blazen geesten 50% verder terug."  requires_any ["windmolen"]  keuze "wieken"  keten "geschut"
-     position [-0.5 1]  mods [["toren.windmolen.kracht" 0.5]])
-  (gildeknoop "brede_wieken"  label "Brede wieken"  description "Windmolens reiken 25% verder en draaien 30% sneller."  requires_any ["windmolen"]  keuze "wieken"
-     keten "geschut"  position [0.5 1]  mods [["toren.windmolen.bereik" 0.25] ["toren.windmolen.tempo" 0.3]])
+  (gildeknoop "ijspegeltoren"  label "IJsmeestersgilde"  description "IJspegeltoren vrijspelen  ·  Eet barnsteen, raakt zwaar en verkleumt"  keten "geschut"
+     position [4.5 1]  unlocks "ijspegeltoren")
+  (gildeknoop "vuurbaak"  label "Stokersgilde"  description "Vuurbaak vrijspelen  ·  Eet turf, verbrandt alles wat dichtbij komt"  keten "geschut"
+     position [6.5 1]  unlocks "vuurbaak")
+  (gildeknoop "stormwieken"  label "Stormwieken"  description "Windmolens blazen geesten 50% verder terug."  requires_any ["windmolen"]  keuze "wieken"
+     keten "geschut"  position [2 0]  mods [["toren.windmolen.kracht" 0.5]])
+  (gildeknoop "brede_wieken"  label "Brede wieken"  description "Windmolens reiken 25% verder en draaien 30% sneller."  requires_any ["windmolen"]
+     keuze "wieken"  keten "geschut"  position [3 0]  mods [["toren.windmolen.bereik" 0.25] ["toren.windmolen.tempo" 0.3]])
   (gildeknoop "strenge_vorst"  label "Strenge vorst"  description "IJspegels laten geesten anderhalf keer zo erg verkleumen."  requires_any ["ijspegeltoren"]
-     keuze "pegels"  keten "geschut"  position [1.5 1]  mods [["toren.ijspegeltoren.kracht" 0.5]])
-  (gildeknoop "zware_pegels"  label "Zware pegels"  description "IJspegeltorens doen 45% meer schade."  requires_any ["ijspegeltoren"]  keuze "pegels"  keten "geschut"
-     position [2.5 1]  mods [["toren.ijspegeltoren.schade" 0.45]])
-  (gildeknoop "loopvuur"  label "Loopvuur"  description "Wie bij een vuurbaak vlam vat, brandt 80% langer door."  requires_any ["vuurbaak"]  keuze "vuur"  keten "geschut"
-     position [3.5 1]  mods [["toren.vuurbaak.kracht" 0.8]])
+     keuze "pegels"  keten "geschut"  position [4 0]  mods [["toren.ijspegeltoren.kracht" 0.5]])
+  (gildeknoop "zware_pegels"  label "Zware pegels"  description "IJspegeltorens doen 45% meer schade."  requires_any ["ijspegeltoren"]  keuze "pegels"
+     keten "geschut"  position [5 0]  mods [["toren.ijspegeltoren.schade" 0.45]])
+  (gildeknoop "loopvuur"  label "Loopvuur"  description "Wie bij een vuurbaak vlam vat, brandt 80% langer door."  requires_any ["vuurbaak"]  keuze "vuur"
+     keten "geschut"  position [6 0]  mods [["toren.vuurbaak.kracht" 0.8]])
   (gildeknoop "smidse"  label "Smidse"  description "Vuurbaken reiken 20% verder. Pijltorens doen 30% meer schade."  requires_any ["vuurbaak"]  keuze "vuur"
-     keten "geschut"  position [4.5 1]  mods [["toren.vuurbaak.bereik" 0.2] ["toren.pijltoren.schade" 0.3]])
-  (gildeknoop "donderbus"  label "Busmeestersgilde"  description "Donderbus vrijspelen  ·  Eet ijzer, schiet kort en breed"  cost 2
-     requires_any ["stormwieken" "brede_wieken" "strenge_vorst" "zware_pegels" "loopvuur" "smidse"]  keuze "zwaar"  keten "geschut"  position [1 2]  unlocks "donderbus")
+     keten "geschut"  position [7 0]  mods [["toren.vuurbaak.bereik" 0.2] ["toren.pijltoren.schade" 0.3]])
   (gildeknoop "blijde"  label "Blijdenbouwers"  description "Blijde vrijspelen  ·  Eet ijzer, gooit ver en zwaar, kan niet dichtbij"  cost 2
-     requires_any ["stormwieken" "brede_wieken" "strenge_vorst" "zware_pegels" "loopvuur" "smidse"]  keuze "zwaar"  keten "geschut"  position [3 2]  unlocks "blijde")
-  (gildeknoop "dubbele_binding"  label "Dubbele binding"  description "In elke toren past twee keer zoveel voer."  requires_any ["donderbus" "blijde"]  keuze "meester"
-     keten "geschut"  position [1 3]  mods [["toren.lading" 1]])
-  (gildeknoop "razernij"  label "Razernij"  description "Alle torens werken 40% sneller en eten 25% meer per schot."  requires_any ["donderbus" "blijde"]  keuze "meester"
-     keten "geschut"  position [3 3]  mods [["toren.tempo" 0.4] ["toren.honger" 0.25]])
+     requires_any ["windmolen" "weerhaken" "snelle_pezen"]  needs 2  keuze "zwaar"  keten "geschut"  position [0 2]  unlocks "blijde")
+  (gildeknoop "donderbus"  label "Busmeestersgilde"  description "Donderbus vrijspelen  ·  Eet ijzer, schiet kort en breed"  cost 2
+     requires_any ["vuurbaak" "weerhaken" "snelle_pezen"]  needs 2  keuze "zwaar"  keten "geschut"  position [1.4 2]  unlocks "donderbus")
+  (gildeknoop "ijzel"  label "IJzel"  description "Elk schot van een toren spat uiteen en maakt een geest 1 seconde lang 20% trager."  cost 2
+     requires_any ["ijspegeltoren" "weerhaken" "snelle_pezen"]  needs 2  keten "geschut"  position [2.7 2]  mods [["toren.eed" 0.2]])
   (gildeknoop "weerlicht"  label "Het Weerlicht"  description "Weerlicht vrijspelen  ·  Eet barnsteen, bliksem die overspringt"  cost 3
-     requires_any ["dubbele_binding" "razernij"]  keuze "kroon"  keten "geschut"  position [1 4]  unlocks "weerlicht")
-  (gildeknoop "oude_eed"  label "De Oude Eed"  description "Elke toren doet 25% meer schade, spat uiteen en verkleumt wat hij raakt."  cost 3
-     requires_any ["dubbele_binding" "razernij"]  keuze "kroon"  keten "geschut"  position [3 4]  mods [["toren.schade" 0.25] ["toren.eed" 0.2]])
-  (gildeknoop "drijfmolen"  label "Drijfmolen"  description "Kolfmolens slaan vlak en hard, dwars door de vijand."  keuze "molen"  keten "aanvoer"  position [6 0]
-     mods [["molen.drijf" 1] ["molen.bereik" 0.15]])
-  (gildeknoop "boogmolen"  label "Boogmolen"  description "Kolfmolens slaan hoog, over alles heen, en 40% verder."  keuze "molen"  keten "aanvoer"  position [8 0]
-     mods [["molen.boog" 1] ["molen.bereik" 0.4]])
+     requires_any ["windmolen" "ijspegeltoren"]  needs 2  keten "geschut"  position [3.95 2]  unlocks "weerlicht")
+  (gildeknoop "vlieger"  label "Vliegergilde"  description "Vlieger vrijspelen  ·  Een vliegtuigje op een katapult. Je vliegt het zelf."  cost 2
+     requires_any ["windmolen" "vuurbaak"]  needs 2  keten "geschut"  position [5.3 2]  unlocks "vlieger")
+  (gildeknoop "stoom"  label "Stoomgilde"  description "Na een verre raak werkt een toren 6 seconden lang 50% sneller, wie de bal ook sloeg."  cost 2
+     requires_any ["ijspegeltoren" "vuurbaak"]  needs 2  keten "geschut"  position [6.6 2]  mods [["voer.gloei" 6]])
+  (gildeknoop "dubbele_binding"  label "Dubbele binding"  description "In elke toren past twee keer zoveel voer."  cost 2
+     requires_any ["blijde" "weerlicht" "vlieger"]  needs 2  keuze "leer"  keten "geschut"  position [1.45 3]  mods [["toren.lading" 1]])
+  (gildeknoop "oude_eed"  label "De Oude Eed"  description "Een lege toren werkt door op halve snelheid."  cost 2  requires_any ["ijzel" "weerlicht" "stoom"]
+     needs 2  keuze "leer"  keten "geschut"  position [3.45 3]  mods [["toren.nood" 0.5]])
+  (gildeknoop "razernij"  label "Razernij"  description "Alle torens werken 40% sneller en eten 25% meer per schot."  cost 2
+     requires_any ["donderbus" "vlieger" "stoom"]  needs 2  keuze "leer"  keten "geschut"  position [5.45 3]  mods [["toren.tempo" 0.4] ["toren.honger" 0.25]])
+  (gildeknoop "groot_verbond"  label "Het Grote Verbond"
+     description "De geesten gaan mee in jullie ballen: ze branden, verkleumen en laten bliksem overspringen. Torens doen 25% meer schade."  cost 3
+     requires_any ["blijde" "donderbus" "ijzel" "weerlicht" "vlieger" "stoom"]  needs 3  keten "geschut"  position [3.45 4]
+     mods [["bal.vuur" 0.3] ["bal.vorst" 0.15] ["bal.barn" 1] ["toren.schade" 0.25]])
+  (gildeknoop "drijfmolen"  label "Drijfmolen"  description "Kolfmolens slaan vlak en hard, dwars door de vijand."  keuze "molen"  keten "aanvoer"
+     position [8.5 0]  mods [["molen.drijf" 1] ["molen.bereik" 0.15]])
+  (gildeknoop "boogmolen"  label "Boogmolen"  description "Kolfmolens slaan hoog, over alles heen, en 40% verder."  keuze "molen"  keten "aanvoer"
+     position [10 0]  mods [["molen.boog" 1] ["molen.bereik" 0.4]])
   (gildeknoop "aardmansgat"  label "Delversgilde"  description "Aardmansgat vrijspelen  ·  Een ader ernaast geeft twee keer zo snel"
-     requires_any ["drijfmolen" "boogmolen"]  keten "aanvoer"  position [7 1]  unlocks "aardmansgat")
-  (gildeknoop "voorraadschuur"  label "Pakhuismeesters"  description "Voorraadschuur vrijspelen  ·  Bewaart ballen tot iemand honger heeft"  requires_any ["aardmansgat"]
-     keuze "voorraad"  keten "aanvoer"  position [6 2]  unlocks "voorraadschuur")
-  (gildeknoop "groot_rantsoen"  label "Groot rantsoen"  description "Een bal geeft elke toren de helft meer schoten."  requires_any ["aardmansgat"]  keuze "voorraad"
-     keten "aanvoer"  position [8 2]  mods [["toren.rantsoen" 0.5]])
-  (gildeknoop "trekvaart"  label "Trekvaart"  description "Kolfmolens en schuren slaan twee keer zo snel."  cost 2  requires_any ["voorraadschuur" "groot_rantsoen"]
-     keten "aanvoer"  position [7 3]  mods [["molen.tempo" 1]])
-  (gildeknoop "tokkelbaan"  label "Touwslagersgilde"  description "Tokkelbaan vrijspelen  ·  Glijd tussen twee palen"  keuze "weg"  keten "wegen"  position [10 0]
+     requires_any ["drijfmolen" "boogmolen"]  keten "aanvoer"  position [9.25 1]  unlocks "aardmansgat")
+  (gildeknoop "voorraadschuur"  label "Pakhuismeesters"  description "Voorraadschuur vrijspelen  ·  Bewaart ballen tot iemand honger heeft"
+     requires_any ["aardmansgat"]  keten "aanvoer"  position [8.5 2]  unlocks "voorraadschuur")
+  (gildeknoop "groot_rantsoen"  label "Groot rantsoen"  description "Een bal geeft elke toren de helft meer schoten."  requires_any ["aardmansgat"]
+     keten "aanvoer"  position [10 2]  mods [["toren.rantsoen" 0.5]])
+  (gildeknoop "trekvaart"  label "Trekvaart"  description "Kolfmolens en schuren slaan twee keer zo snel."  cost 2
+     requires_any ["voorraadschuur" "groot_rantsoen"]  keten "aanvoer"  position [9.25 3]  mods [["molen.tempo" 1]])
+  (gildeknoop "tokkelbaan"  label "Touwslagersgilde"  description "Tokkelbaan vrijspelen  ·  Glijd tussen twee palen"  keten "wegen"  position [11.5 0]
      unlocks "tokkelbaan")
-  (gildeknoop "springplank"  label "Kermisgilde"  description "Springplank vrijspelen  ·  Verder en hoger springen"  keuze "weg"  keten "wegen"  position [11 0]
+  (gildeknoop "springplank"  label "Kermisgilde"  description "Springplank vrijspelen  ·  Verder en hoger springen"  keten "wegen"  position [12.7 0]
      unlocks "springplank")
-  (gildeknoop "glijbanen"  label "Glijbaangilde"  description "Glijbanen vrijspelen  ·  Snelheid, voor wie hem kan houden"  keuze "weg"  keten "wegen"  position [12 0]
+  (gildeknoop "glijbanen"  label "Glijbaangilde"  description "Glijbanen vrijspelen  ·  Snelheid, voor wie hem kan houden"  keten "wegen"  position [13.9 0]
      unlocks_more ["glijbaan" "glijbaan_aanloop" "glijbaan_afdaling" "glijbaan_bocht"])
-  (gildeknoop "tokkelhaak"  label "Stoomhaak"  description "Automatisch tokkelen, ook bergop."  requires_any ["tokkelbaan"]  keten "wegen"  position [10 1]
+  (gildeknoop "tokkelhaak"  label "Stoomhaak"  description "Automatisch tokkelen, ook bergop."  requires_any ["tokkelbaan"]  keten "wegen"  position [11.5 1]
      mods [["tokkel.haak" 1]])
-  (gildeknoop "veerkracht"  label "Veerkracht"  description "Springplanken gooien iedereen 25% harder weg."  requires_any ["springplank"]  keten "wegen"  position [11 1]
-     mods [["springplank.kracht" 0.25]])
-  (gildeknoop "boenwas"  label "Boenwas"  description "Iedereen loopt 8% sneller en springt 10% hoger."  requires_any ["glijbanen"]  keten "wegen"  position [12 1]
-     mods [["loop.snelheid" 0.08] ["loop.sprong" 0.1]])
-  (gildeknoop "open_gilde"  label "Open gilde"  description "Tokkelbaan, springplank en glijbanen zijn alle vrij."  cost 2
-     requires_any ["tokkelhaak" "veerkracht" "boenwas"]  keten "wegen"  position [11 2]
-     unlocks_more ["tokkelbaan" "springplank" "glijbaan" "glijbaan_aanloop" "glijbaan_afdaling" "glijbaan_bocht"]))
+  (gildeknoop "veerkracht"  label "Veerkracht"  description "Springplanken gooien iedereen 25% harder weg."  requires_any ["springplank"]  keten "wegen"
+     position [12.7 1]  mods [["springplank.kracht" 0.25]])
+  (gildeknoop "boenwas"  label "Boenwas"  description "Iedereen loopt 8% sneller en springt 10% hoger."  requires_any ["glijbanen"]  keten "wegen"
+     position [13.9 1]  mods [["loop.snelheid" 0.08] ["loop.sprong" 0.1]])
+  (gildeknoop "waaghalzen"  label "Waaghalzen"  description "Iedereen kan in de lucht nog een keer springen. Bouwsels kosten 25% minder."  cost 2
+     requires_any ["tokkelhaak" "veerkracht" "boenwas"]  needs 2  keten "wegen"  position [12.7 2]  mods [["loop.luchtsprong" 1] ["bouwsel.korting" 0.25]]))

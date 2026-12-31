@@ -66,9 +66,9 @@
   ; --- who is there ----------------------------------------------------------
 
   ; `state` is how it stands, for the rules. `wish` is where the player wants to go: level, and as long as the speed they want. `push` is
-  ; velocity from outside, for the next tick. `squash` and `sunk` are how high the body is drawn, and how far down. `carried` is the number
+  ; velocity from outside, for the next tick, and `reel` the seconds on the ground that it takes their footing. `squash` and `sunk` are how high the body is drawn, and how far down. `carried` is the number
   ; of the ride that has it in its hands, or 0.
-  (deftype One [peer Int own Bool state Kolver.State yaw Float64 pitch Float64 wish Vec push Vec spawn Vec windup Float64 standing Bool wading Bool dazed Float64 carried Int
+  (deftype One [peer Int own Bool state Kolver.State yaw Float64 pitch Float64 wish Vec push Vec reel Float64 spawn Vec windup Float64 standing Bool wading Bool dazed Float64 carried Int
                 view Blik.View root Int rig Int body Int doll Int squash Float64 sunk Float64 mirrored Bool facing Float64
                 track (Ptr Spoor.Samples.List) drawn Vec drawn-yaw Float64])
   (list-of Ones One)
@@ -155,7 +155,7 @@
           state (Kolver.State.init @(Vec.x spot) @(Vec.y spot) @(Vec.z spot) 0.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)]
       (do (Blik.follow! &view spot)
           (when is-own (Kijker.begin!))
-          (Ones.push! (all-of-them) (One.init peer is-own state yaw -0.15 (origin) (origin) @spot 0.0 true false 0.0 0 view root rig body (Pop.make! (let [n (Knowns.at (all-known) (known-of peer))] @(Known.look &n)) (Toneel.find root (Woord.of "Figuur"))) 1.0 0.0 false 0.0 (Spoor.make) @spot yaw))
+          (Ones.push! (all-of-them) (One.init peer is-own state yaw -0.15 (origin) (origin) 0.0 @spot 0.0 true false 0.0 0 view root rig body (Pop.make! (let [n (Knowns.at (all-known) (known-of peer))] @(Known.look &n)) (Toneel.find root (Woord.of "Figuur"))) 1.0 0.0 false 0.0 (Spoor.make) @spot yaw))
           (tell-doll! peer)
           (- (count) 1))))
   (sig go! (Fn [Int] Unit))
@@ -171,7 +171,7 @@
 
   ; Puts it somewhere else at once.
   (sig teleport! (Fn [(Ref One) (Ref Vec)] Unit))
-  (defn teleport! [k to] (let [s (One.state k)] (do (Kolver.State.set-x! s @(Vec.x to)) (Kolver.State.set-y! s @(Vec.y to)) (Kolver.State.set-z! s @(Vec.z to)) (One.set-push! k (origin)))))
+  (defn teleport! [k to] (let [s (One.state k)] (do (Kolver.State.set-x! s @(Vec.x to)) (Kolver.State.set-y! s @(Vec.y to)) (Kolver.State.set-z! s @(Vec.z to)) (One.set-push! k (origin)) (One.set-reel! k 0.0))))
   ; Velocity from outside for ours, such as of a blast. With `stop-fall` a fall is stopped first, so that it is thrown as high however fast it came down.
   (sig launch! (Fn [(Ref Vec) Bool] Unit))
   (defn launch! [change stop-fall]
@@ -181,6 +181,10 @@
           (do (when (and stop-fall (< @(Kolver.State.vy s) 0.0)) (Kolver.State.set-vy! s 0.0))
               (One.set-push! &k (plus (One.push &k) change))
               (put! i k))))))
+  ; The same from something that bumps into ours: it loses its footing for `reel` seconds on the ground, and slides on. Who is carried feels
+  ; nothing of a launch or a shove, also not later.
+  (sig shove! (Fn [(Ref Vec) Float64] Unit))
+  (defn shove! [change reel] (let [i (ours-at)] (when (>= i 0) (let [k (at i)] (do (One.set-reel! &k (max reel @(One.reel &k))) (put! i k) (launch! change false))))))
 
   ; --- what happens to it ----------------------------------------------------
 
@@ -237,7 +241,7 @@
       (if (= (Numbers.length row) 0) (eprint "kolvers: the rules refuse a tick\n")
         (let [told (told-in row)]
           (do (take! k row)
-              (One.set-push! k (origin))
+              (One.set-push! k (origin)) (One.set-reel! k 0.0)
               (One.set-wish! k (vec @(Kolver.Told.wish_x &told) 0.0 @(Kolver.Told.wish_z &told)))
               (when (> @(Kolver.Told.air_jumped &told) 0.0) (KolverAirjumped.say! @(One.peer k) (feet k)))
               (let [soft (soft? k &told)]
@@ -291,7 +295,7 @@
               (let [row (SlarpWalk.led (Lichaam.world) r rule-many (Lichaam.row (One.state k)) (Kolver.State.field-count) (Lichaam.row &lead) (Kolver.Lead.field-count))]
                 (when (> (Numbers.length row) 0)
                   (let [went (told-in row)]
-                    (do (take! k row) (One.set-push! k (origin))
+                    (do (take! k row) (One.set-push! k (origin)) (One.set-reel! k 0.0)
                         (when (or over (> @(Kolver.Told.blocked &went) 0.0)) (One.set-carried! k 0))
                         (after! k &went))))))))))
 
@@ -300,7 +304,7 @@
   (defn wish-of [k]
     (let [way (Handen.walk) free (and Handen.active (not Handen.caught)) on (fn [a] (if (and (not free) (Handen.held? a)) 1.0 0.0)) p (One.push k)]
       (Kolver.Wish.init (if free 0.0 @(Handen.Way.x &way)) (if free 0.0 @(Handen.Way.y &way)) (on Handen.JUMP) (on Handen.CROUCH) (if (Handen.sprints? &way) 1.0 0.0)
-                        @(One.yaw k) @(Vec.x p) @(Vec.y p) @(Vec.z p) 0.0 Klok.STEP)))
+                        @(One.yaw k) @(Vec.x p) @(Vec.y p) @(Vec.z p) @(One.reel k) Klok.STEP)))
   (sig tick! (Fn [] Unit))
   (defn tick! []
     (let [i (ours-at)]

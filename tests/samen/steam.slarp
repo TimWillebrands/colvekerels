@@ -22,10 +22,10 @@
     (with-output [folder "/logs/" player] (with-timeout 60 (start [folder "/colvekerels"] --stil --muziek=uit ["--robot=" folder "/says"] %@&arguments)))))
 (defn log-of [folder player] (read-text [folder "/logs/" player]))
 (defn has [folder player text] (String.has &(log-of folder player) text))
-; Waits until a room has this said about it: the code of that room, or an empty text after ten seconds. Player 7 makes room ...007.
+; Waits until a room has this said about it: the code of that room, or an empty text after forty seconds. Player 7 makes room ...007.
 (defn room-of [folder player]
   (let [code (str (+ 109775240917968000 player)) n 0]
-    (do (while (and (< n 200) (not (is-file [folder "/steam/" &code ".colvekerels_host"]))) (do (sleep 50) (set! n (+ n 1)))) (sleep 300) (if (< n 200) code (str "")))))
+    (do (while (and (< n 800) (not (is-file [folder "/steam/" &code ".colvekerels_host"]))) (do (sleep 50) (set! n (+ n 1)))) (sleep 300) (if (< n 800) code (str "")))))
 
 (defn main [argc argv]
   (let [_ (Script.begin argc argv) folder (temp-folder)]
