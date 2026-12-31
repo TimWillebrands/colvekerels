@@ -5,7 +5,7 @@
 
 (defmodule Handen
   (use Basis)
-  (private count held went notches seen-frame seen-tick axes pull! stick used-at pulled-left pulled-right key! second)
+  (private back count held went notches seen-frame seen-tick axes pull! stick used-at pulled-left pulled-right key! second)
 
   ; --- the actions -----------------------------------------------------------
 
@@ -123,7 +123,7 @@
             (= kind Sdl.LOST-FOCUS) (let-go!)
             ())))
   (sig end-frame! (Fn [] Unit))
-  (defn end-frame! [] (for [a 0 count] (Pointer.set! seen-frame a (Pointer.get went a))))
+  (defn end-frame! [] (do (set! back false) (for [a 0 count] (Pointer.set! seen-frame a (Pointer.get went a)))))
   (sig begin-tick! (Fn [] Unit))
   (defn begin-tick! [] (set! in-tick true))
   (sig end-tick! (Fn [] Unit))
@@ -132,4 +132,13 @@
   ; The mouse is in the hands of the game: hidden, and it only tells how far it moved.
   (def caught false)
   (sig catch! (Fn [Bool] Unit))
-  (defn catch! [yes] (when (/= caught yes) (do (set! caught yes) (Sdl.catch-mouse! Venster.window yes)))))
+  (defn catch! [yes] (when (/= caught yes) (do (set! caught yes) (Sdl.catch-mouse! Venster.window yes))))
+
+  ; While the player plays on, something such as the wheel of the builder can borrow the hands: then the mouse and the keys work that, and the
+  ; player does not turn, strike or open anything else. Who borrows them says so here, and nobody else has to know who that is.
+  (def lent false)
+  (def back false)                             ; they came back in this frame, whose movement of the mouse was still for who had them
+  (sig lend! (Fn [Bool] Unit))
+  (defn lend! [yes] (do (when (and lent (not yes)) (set! back true)) (set! lent yes)))
+  (sig turns? (Fn [] Bool))
+  (defn turns? [] (all caught (not lent) (not back))))

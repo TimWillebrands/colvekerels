@@ -247,7 +247,7 @@
               (do (set! gripped false) (let [power (SlarpStroke.let_go (state))] (when (> power 0.0) (do (request-strike! (current-kind) power) ())))))
             (when (or (Handen.pressed? Handen.KIND) (Handen.pressed? Handen.ROLL-DOWN)) (cycle 1))
             (when (or (Handen.pressed? Handen.KIND-BEFORE) (Handen.pressed? Handen.ROLL-UP)) (cycle -1))
-            (unless (Bouwmenu.wheel-open?)
+            (unless Handen.lent
               (for [i 0 (Int.min 9 (count))] (when (Handen.pressed? (+ Handen.DIGIT i)) (do (Handen.use-up! (+ Handen.DIGIT i)) (select! (choice i)) ()))))))))
   (sig tick! (Fn [] Unit))
   (defn tick! []

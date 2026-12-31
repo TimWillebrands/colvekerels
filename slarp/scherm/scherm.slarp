@@ -114,7 +114,7 @@
   (defn can-choose? [] (all Groeiboek.there (> (Ambachten.count) 0) (> (Aanwas.web-count) 0)))
   ; Nothing is taken up, no stroke is wound up, and the build wheel is shut.
   (sig free-hands? (Fn [] Bool))
-  (defn free-hands? [] (all (= (Bouwmenu.selected) Woord.NONE) (<= (Slag.charge) 0.0) (not (Bouwmenu.wheel-open?))))
+  (defn free-hands? [] (all (= (Bouwmenu.selected) Woord.NONE) (<= (Slag.charge) 0.0) (not Handen.lent)))
 
   ; --- the keys --------------------------------------------------------------
 
@@ -159,13 +159,13 @@
         ; Not before the player stands in the world, so that who comes in late sees the book over the game.
         (when (all picks (not asked-for-craft) (>= (Kolvers.ours-at) 0) (can-choose?))
           (do (set! asked-for-craft true) (when (all (= (Ambachten.class-of Net.me) Woord.NONE) (= open NONE) (Ambachten.can-change?)) (open! BOOK))))
-        (when (all (not told-of-rack) (= open NONE) (not (Bouwmenu.wheel-open?)) (>= (Kolvers.ours-at) 0) (Kapstok.there?))
+        (when (all (not told-of-rack) (= open NONE) (not Handen.lent) (>= (Kolvers.ours-at) 0) (Kapstok.there?))
           (do (set! told-of-rack true) (say-long! &(Woord.text rack-text) false rack-seconds)))))
   (sig frame! (Fn [] Unit))
   (defn frame! []
     (unless Lamp.quiet
       ; The open build wheel has every key.
-      (do (unless (Bouwmenu.wheel-open?) (keys!))
+      (do (unless Handen.lent (keys!))
           (watch!)
           (if (= open NONE) (do (Speelbeeld.page!) (Meters.page!) (Meldingen.page!) (Bouwwiel.page!))
             (do (Vel.free!) (Vel.cover!) (cond (= open BOOK) (Groeiboek.page!) (= open RACK) (Kapstok.page!) (= open MAP) (Kaartscherm.page!) (Einde.page!))))

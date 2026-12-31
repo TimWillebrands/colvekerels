@@ -49,7 +49,7 @@
   (defn step! []
     (do (turn!)
         (set! Klok.frame Klok.STEP)
-        (Stil.tick!) (Klok.begin-frame!) (Sessie.frame!) (Handen.end-frame!)
+        (Stil.tick!) (Stil.frame!)
         (Pointer.set! (board) self turns)))
   (sig bit-of (Fn [Int] Int))
   (defn bit-of [i] (bit-shift-left 1 i))

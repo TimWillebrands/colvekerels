@@ -134,7 +134,7 @@
   (sig wave-board! (Fn [] Unit))
   (defn wave-board! []
     (let [phase (Golven.phase) is (fn [word] (= phase (Woord.of word))) waits (is "wacht") calm (is "eb") attack (Golven.attack?) wave (Golven.wave) count (Golven.wave-count) left (rounded (ceil (Golven.seconds-left)))]
-      (unless (any (= phase Woord.NONE) (Golven.over?) (Bouwmenu.wheel-open?))
+      (unless (any (= phase Woord.NONE) (Golven.over?) Handen.lent)
         (do (set! ebb-total (if calm (max ebb-total (Golven.seconds-left)) 0.0))
             (stack! (do (at! MIDDLE START) (room! 0.0 16.0 0.0 0.0)
               (column! (do (paper! Papier.PERKAMENT) (least! 480.0 0.0) (gap! 2.0)
@@ -239,7 +239,7 @@
 
   (sig page! (Fn [] Unit))
   (defn page! []
-    (let [wheel (Bouwmenu.wheel-open?)]
+    (let [wheel Handen.lent]
       (do (set! clock (+ clock Klok.frame)) (set! message-left (- message-left Klok.frame))
           (Hand.look!)
           (Tekens.page!) (purse!) (rain!) (wave-board!) (player-board!)

@@ -163,10 +163,7 @@
     (do (when (= rope-matters 0) (set! rope-matters (Pointer.address (Dyes.make 2))))
         (let [l (Pointer.at Dyes.List rope-matters) byte (fn [i] (rounded (* 255.0 @(Array.nth colour i)))) key (if (< (Array.length colour) 3) 0x5a4632 (sum (* 65536 (byte 0)) (* 256 (byte 1)) (byte 2))) i (Dyes.find l key)]
           (if (>= i 0) (let [d (Dyes.at l i)] @(Dyed.number &d))
-            (let [block (Stof.blank)]
-              (do (Blocks.StandardMaterial.put! block albedo_color (Stof.red key) (Stof.green key) (Stof.blue key) 1.0) (Blocks.StandardMaterial.put! block roughness 1.0) (Blocks.StandardMaterial.put! block metallic_specular 0.5)
-                  (Blocks.StandardMaterial.put! block alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! block two_sided 1.0) (Blocks.StandardMaterial.put! block smooth_ 1.0)
-                  (let [number (Stof.add! Stof.PLAIN 0 0 0 block Blocks.StandardMaterial.size)] (do (Dyes.push! l (Dyed.init key number)) number))))))))
+            (let [number (Stof.dull key)] (do (Dyes.push! l (Dyed.init key number)) number))))))
   (sig keep-kind! (Fn [(Ptr Byte) (Ref Boek.Book) Int Int] Unit))
   (defn keep-kind! [core b thing what]
     (let [row (fn [names] (Boek.plain-row b thing names)) make (row (Bouwsels.Make.names)) extra (row (Extra.names)) rungs (row (Ritten.Rungs.names)) rope (row (Ritten.Line.names)) word (fn [key] (Woord.from &(Boek.word b thing key)))

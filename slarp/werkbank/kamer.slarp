@@ -234,7 +234,7 @@
 
   (sig tell-ear! (Fn [Int Int (Ref (Array Byte))] Unit))
   (defn tell-ear! [kind word answer]
-    (cond (= kind PANEL) (Panelen.answer! word answer) (= kind SHEET) (Blad.answer! word answer) (= kind WORLD) (Wereld.answered! word answer) (= kind DOOR) (Agentdeur.answer! word answer)
+    (cond (= kind PANEL) (Panelen.answer! word answer) (= kind SHEET) (Muziekvel.answer! word answer) (= kind WORLD) (Wereld.answered! word answer) (= kind DOOR) (Agentdeur.answer! word answer)
           (= kind PLAYS) (when (> (Array.length answer) 0) (Panelen.say! answer true)) (= kind DOOR-PLAYS) (Agentwerk.played! word answer) (= kind KEEPS) (put! kept-answer answer) ()))
   (sig waits! (Fn [Int Int] Int))
   (defn waits! [kind word] (do (Askeds.push! (asked) (Asked.init next-ask kind word)) (set! next-ask (+ next-ask 1)) (- next-ask 1)))

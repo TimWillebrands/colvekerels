@@ -410,7 +410,7 @@
   (defn look-stick! []
     (let [s (Handen.look-stick (my pad_dead_zone)) x @(Handen.Way.x &s) y @(Handen.Way.y &s) long (sqrt (+ (* x x) (* y y)))]
       ; With the build wheel open that stick chooses in the wheel.
-      (when (all Handen.caught (> long 0.0) (not (Bouwmenu.wheel-open?)))
+      (when (all Handen.caught (> long 0.0) (not Handen.lent))
         (let [more (* (/ Klok.frame Kijker.zoom) (Stof.pow long (- (my pad_curve) 1.0)))]
           (turn! (* (* x more) (radians (my pad_turn_speed))) (* (* (if (> (my pad_invert_y) 0.0) y (- 0.0 y)) more) (radians (my pad_tilt_speed))))))))
 
@@ -442,7 +442,7 @@
       (when (>= i 0) (let [k (at i) light (Toneel.find @(One.body &k) (Woord.of "Spiegellicht"))] (do (One.set-mirrored! &k on) (when (>= light 0) (Toneel.show! light on)) (put! i k))))))
   (sig frame! (Fn [] Unit))
   (defn frame! []
-    (do (when (and Handen.caught (not (Bouwmenu.has-mouse?))) (let [turn (/ (my mouse_sensitivity) Kijker.zoom)] (turn! (* Venster.dense (* Venster.turned-x turn)) (* Venster.dense (* Venster.turned-y turn)))))
+    (do (when (Handen.turns?) (let [turn (/ (my mouse_sensitivity) Kijker.zoom)] (turn! (* Venster.dense (* Venster.turned-x turn)) (* Venster.dense (* Venster.turned-y turn)))))
         (look-stick!)
         (for [i 0 (count)]
           (let [k (at i) l (Pointer.get loop 0)]

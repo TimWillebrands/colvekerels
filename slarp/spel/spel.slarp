@@ -91,7 +91,7 @@
   (defn point! []
     (cond Vel.free (when (or Handen.caught (not lent)) (do (set! lent true) (Handen.catch! false)))
           lent (do (set! lent false) (Handen.catch! true))
-          (do (when (all (Handen.pressed? Handen.OUT) (not Handen.active) (not (Bouwmenu.wheel-open?))) (Handen.catch! false))
+          (do (when (all (Handen.pressed? Handen.OUT) (not Handen.active) (not Handen.lent)) (Handen.catch! false))
               (when (and (not Handen.caught) (or (Handen.pressed? Handen.STRIKE) (Handen.pressed? Handen.OTHER))) (do (Handen.catch! true) (Handen.use-up! Handen.STRIKE) (Handen.use-up! Handen.OTHER))))))
   (sig picture! (Fn [(Ptr Byte)] Unit))
   (defn picture! [path] (let [pixels (Bytes.make 16)] (do (Lamp.read drawn pixels) (Opname.write-ppm path pixels Venster.wide Venster.high) (Bytes.free pixels))))
@@ -124,12 +124,8 @@
   (defn frame! [now seconds]
     (let [many (Klok.pass! seconds)]
       (do (hear! now)
-          (for [i 0 many] (do (Klok.begin-tick!) (Handen.begin-tick!) (Huis.tick!) (Handen.end-tick!)))
-          (Klok.begin-frame!)
-          (Vel.begin! Venster.wide Venster.high Klok.frame)
-          (Huis.frame!)
-          (Vel.end!)
-          (Handen.end-frame!)
+          (for [i 0 many] (Klok.in-tick! (fn [] (Huis.tick!))))
+          (Klok.in-frame! (fn [] (do (Vel.begin! Venster.wide Venster.high Klok.frame) (Huis.frame!) (Vel.end!))))
           (if (and (not Lamp.quiet) (and (> Venster.wide 16) (> Venster.high 16))) (draw!) (Sdl.rest! (cond (not Lamp.quiet) 50000000 (and steady (not Net.online)) 0 5000000)))
           (when Robot.says (say!))
           (when (and Robot.moves (>= (Kolvers.ours-at) 0))

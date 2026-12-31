@@ -25,7 +25,7 @@
 
 (defmodule Bouwmenu
   (use Basis)
-  (private own my named all-named rest group-list kind-list offered all-offered warned all-warned made-tick made-share collect! add! warn! fan! open by-key pointer-x pointer-y shown hover-group hover steered opened-at stick-out closing home
+  (private own my named all-named rest group-list kind-list offered all-offered warned all-warned made-tick made-share collect! add! warn! fan! open by-key pointer-x pointer-y shown hover-group hover steered opened-at stick-out home
            close! retarget! tap? steer-by-stick! angle-between around dazed? keep-group! KEYS)
 
   (defrow Tuning steer_pixels dead_zone kinds_from kind_step_deg kind_step_max_deg tap_seconds stick_from)
@@ -69,7 +69,7 @@
                   ())))))
   (sig end! (Fn [] Unit))
   (defn end! []
-    (do (Groups.clear! (all-named)) (set! open false) (set! by-key false) (set! closing false) (set! pointer-x 0.0) (set! pointer-y 0.0) (set! shown Woord.NONE) (set! hover-group Woord.NONE) (set! hover Woord.NONE) (set! home Woord.NONE)
+    (do (Groups.clear! (all-named)) (set! open false) (Handen.lend! false) (set! by-key false) (set! pointer-x 0.0) (set! pointer-y 0.0) (set! shown Woord.NONE) (set! hover-group Woord.NONE) (set! hover Woord.NONE) (set! home Woord.NONE)
         (set! made-tick -1)))
 
   ; Asks both parts what they have and sorts it, once a tick or a frame.
@@ -172,20 +172,17 @@
   ; --- the wheel -------------------------------------------------------------
 
   ; `by-key`: it was opened by its key, so it goes when that is let go or the mouse is free. The pointer is 1 long at the ring of kinds, with x to the right and y down.
-  ; `steered`: it left the middle, or a number key was used. `closing`: it closed in this frame, whose movement of the mouse was still for the wheel.
-  (def open false) (def by-key false) (def steered false) (def closing false) (def stick-out false)
+  ; `steered`: it left the middle, or a number key was used.
+  (def open false) (def by-key false) (def steered false) (def stick-out false)
   (def pointer-x 0.0) (def pointer-y 0.0)
   (def shown 0) (def hover-group 0) (def hover 0)
   (def opened-at 0.0)
   (sig wheel-open? (Fn [] Bool))
   (defn wheel-open? [] open)
-  ; Whether the mouse works the wheel in this frame, and so does not turn the player.
-  (sig has-mouse? (Fn [] Bool))
-  (defn has-mouse? [] (or open closing))
   (sig open-wheel! (Fn [] Bool))
   (defn open-wheel! []
     (if (any open (dazed?) (Kolvers.mind-away?) (= (Groups.length (groups)) 0)) false
-      (do (set! open true) (set! by-key false) (set! steered false) (set! stick-out false) (set! pointer-x 0.0) (set! pointer-y 0.0) (set! shown (home-group)) (set! hover-group Woord.NONE) (set! hover Woord.NONE) (set! opened-at (Klok.now))
+      (do (set! open true) (Handen.lend! true) (set! by-key false) (set! steered false) (set! stick-out false) (set! pointer-x 0.0) (set! pointer-y 0.0) (set! shown (home-group)) (set! hover-group Woord.NONE) (set! hover Woord.NONE) (set! opened-at (Klok.now))
           (Slag.cancel!)
           (BuildmenuOpened.say! shown)
           true)))
@@ -211,7 +208,7 @@
   (sig close! (Fn [Int Bool] Int))
   (defn close! [target tap]
     (if (not open) Woord.NONE
-      (do (set! open false) (set! by-key false) (set! closing true) (set! pointer-x 0.0) (set! pointer-y 0.0) (set! hover-group Woord.NONE) (set! hover Woord.NONE)
+      (do (set! open false) (Handen.lend! false) (set! by-key false) (set! pointer-x 0.0) (set! pointer-y 0.0) (set! hover-group Woord.NONE) (set! hover Woord.NONE)
           (let [picked (if (and (/= target Woord.NONE) (pick! target)) target Woord.NONE)] (do (BuildmenuClosed.say! picked tap) picked)))))
   ; What a number key does: 0 is the key 1. It takes that kind of the group that the open wheel shows.
   (sig pick-slot! (Fn [Int] Bool))
@@ -269,4 +266,4 @@
                 ; every other press is of the wheel too, but the keys that walk
                 (for [a Handen.STRIKE (+ Handen.ROLL-DOWN 1)] (Handen.use-up! a))))))
   (sig frame! (Fn [] Unit))
-  (defn frame! [] (do (when (and open by-key) (if Handen.active (steer-by-stick!) (steer-by-mouse!))) (set! closing false))))
+  (defn frame! [] (when (and open by-key) (if Handen.active (steer-by-stick!) (steer-by-mouse!)))))

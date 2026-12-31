@@ -8,51 +8,59 @@
 ; Prints one line per failure and exits 1 if there is any. It reads the files
 ; only; it starts nothing.
 ;
-; What it checks, in every file that is not a test:
+; What it checks:
 ;
-;   lagen     a folder includes only what lies below it, as the table `below` says:
-;             the match knows the stage, and the stage knows nothing of the match
-;   kern      the rules of the core include no door and nothing of the host, the
-;             stage, the match or the screens; who is outside comes in by the door
-;             of a part, or by its rows (rijen.slarp); and no two parts need each
-;             other
+;   lagen     a folder includes and calls only what lies below it, as the table
+;             `below` says: the match knows the stage, and the stage knows
+;             nothing of the match
+;   kern      the rules of the core, and their tests, know nothing of the host,
+;             the stage, the match or the screens; who is outside comes in by the
+;             door of a part, or by its rows (rijen.slarp); and no two parts need
+;             each other
 ;   deuren    every part of the core is in slarp/deuren.slarp and slarp/delen.slarp
+;   namen     a program has one module of a name. Two files that write in the same
+;             one lie in the same folder, or one has the rows of the other
 ;   vreemd    a library of others is known in one place: SDL, Steam, Jolt, the
 ;             mixer, and Vulkan and Metal
 ;   programma nothing includes a file that is a program
+;
+; A call is `Module.name`. The game is one program, so such a name is found
+; without an include, and a check of the includes alone would miss it.
 ;
 ; An exception stands in a list below, with its reason.
 (include "std.slarp")
 (include "script.slarp")
 (include "pattern.slarp")
+(include "table.slarp")
 
 ; Where the code lies.
 (defn code [] "slarp")
 
-; What lies below a folder: a folder, or one file of it. DEUR is a door of the core, or the rows of a part. slarp/basis.slarp lies below all.
+; What lies below a folder, in the order from the bottom to the top. DEUR is a door of the core, or the rows of a part; a name with .slarp is one
+; file. slarp/basis.slarp and what else lies in slarp/ itself lies below all.
 (defn below []
-  [["ui"]                                      ; the toolkit
-   ["toverlantaarn"]                           ; the lantern
-   ["geluid" "gastheer/sdl.slarp"]             ; the sound
-   ["teken" "ui" "toverlantaarn" "toneel/lamp.slarp" "toneel/stof.slarp"]
-   ["toneel" "teken" "toverlantaarn" "gastheer/sdl.slarp" "gastheer/lui.slarp" "werkplaats/deur.slarp" "DEUR"]
-   ["kapel" "toneel/boek.slarp" "toneel/woord.slarp" "geluid" "gastheer/sdl.slarp" "notatie" "muziek/speler.slarp" "DEUR"]    ; the orchestra
-   ["partij" "toneel" "teken" "geluid" "kapel" "gastheer/sdl.slarp" "gastheer/lui.slarp" "gastheer/udp.slarp" "gastheer/steam.slarp" "gastheer/versie.slarp" "gastheer/handen.slarp" "DEUR"]
-   ["scherm" "partij" "toneel" "teken" "ui" "kapel" "notatie" "gastheer/venster.slarp" "gastheer/handen.slarp" "gastheer/keuzes.slarp" "gastheer/steam.slarp"]
-   ["werkbank" "partij" "scherm" "kapel" "toneel" "teken" "ui" "gastheer/sdl.slarp" "gastheer/lui.slarp" "gastheer/venster.slarp" "gastheer/schijf.slarp" "gastheer/programma.slarp" "gastheer/tcp.slarp" "gastheer/udp.slarp"
-      "werkplaats/scherm/deur.slarp" "werkplaats/muziek/deur.slarp" "werkplaats/greep/deur.slarp" "DEUR"]
-   ["gastheer" "toneel/lamp.slarp" "deuren.slarp"]    ; what is no program there; a program may include everything
-   ["werkplaats" "ui" "notatie" "muziek"]])           ; the workshop is a library of its own, with the rules of the music in it
+  [["ui"]                                                         ; the toolkit
+   ["toverlantaarn"]                                              ; the lantern, a library
+   ["werkplaats" "ui" "notatie" "muziek"]                         ; the workshop, a library, with the rules of the music in it
+   ["teken" "ui" "toverlantaarn"]                                 ; what draws: the lantern for the rest of the game, materials, letters, lines
+   ["gastheer" "teken"]                                           ; the platform: window, hands, sound card, files, network, Steam
+   ["geluid" "gastheer"]                                          ; the sound, a library
+   ["boek" "gastheer" "teken" "werkplaats/deur.slarp" "DEUR"]     ; the documents of wereld/, words and places
+   ["toneel" "boek" "gastheer" "teken" "ui" "toverlantaarn" "DEUR"]    ; the stage
+   ["kapel" "boek" "geluid" "gastheer" "notatie" "muziek/speler.slarp" "DEUR"]    ; the orchestra
+   ["partij" "toneel" "kapel" "boek" "geluid" "gastheer" "teken" "ui" "DEUR"]     ; the match
+   ["scherm" "partij" "toneel" "kapel" "boek" "gastheer" "teken" "ui" "notatie"]  ; the screens
+   ["werkbank" "scherm" "partij" "toneel" "kapel" "boek" "gastheer" "teken" "ui" "DEUR"
+      "werkplaats/scherm/deur.slarp" "werkplaats/muziek/deur.slarp" "werkplaats/greep/deur.slarp"]    ; the editor
+   ["spel" "EVERYTHING"]])                                        ; the programs: the game itself, and those that make its pictures
 ; Parts of the core that have no door: only other parts use them.
 (defn without-door [] ["notatie"])
-; Who, what it includes, and why it may.
-(defn may-include []
-  [["slarp/partij/partij.slarp" "scherm/scherm.slarp" "it lists the parts of a match in the order of a tick, and the screens are one of them"]
-   ["slarp/partij/partij.slarp" "scherm/muziekkamer.slarp" "and so is the music room"]
-   ["slarp/partij/partij.slarp" "werkbank/wereldboek.slarp" "it reads a level that is being edited from the editor instead of from disk"]
-   ["slarp/partij/sessie.slarp" "scherm/decor.slarp" "it puts the scenery behind the menu away before a match lays its own hour"]
-   ["slarp/spel/huis.slarp" "werkbank/werkbank.slarp" "it opens the editor as it opens a match"]
-   ["slarp/spel/galerij.slarp" "ui/gallery.slarp" "it is the root of a library, with the pages of the toolkit"]])
+; Modules of Slarp itself that something here has a type of the same name as.
+(defn of-slarp [] ["Table" "Picture"])
+; Who, what it includes or calls, and why it may.
+(defn may-know []
+  [["slarp/partij/partij.slarp" "scherm" "it lists the parts of a match in the order of a tick, and the screens are among them"]
+   ["slarp/partij/berichten.slarp" "scherm" "it lists who hears a message, and the screens do"]])
 ; What a library of others is called in code, where that may be, and its name.
 (defn strangers []
   [["\\bSDL_[A-Za-z]" "slarp/gastheer/" "SDL"]
@@ -76,38 +84,117 @@
 ; The folders that this list includes a file of, that ends so.
 (defn listed [list ending] (let [text (read-text [(code) list])] (Array.map &(Pattern.all &(Pattern.of-text &(str "\\n\\(include \"([a-z]+)" ending)) &text) (fn [f] (Pattern.text f &text 1)))))
 
-; One include: in which file and line, and what it includes.
+; The tests of the core: they know as little as the core.
+(defn core-tests [parts] (Array.filter &(files-in [(code)]) (fn [path] (and (String.ends path "_test.slarp") (String.is-in &(folder-of path) parts)))))
+
+; One include, or one call: in which file and line, and which file has it.
 (deftype Use [path (Array Byte) line Int target (Array Byte)])
-; Every include of a file of slarp/ in another.
-(defn uses []
+; Every include of a file of slarp/ in one of these.
+(defn uses [paths]
   (let [include (Pattern.of "^\\s*\\(include \"([^\"]+)\"\\)") out (the (Array Use) [])]
-    (do (foreach [path &(files)]
+    (do (foreach [path paths]
           (let [lines (String.lines &(read-text path))]
             (for [i 0 (Array.length &lines)]
               (match (Pattern.find &include (Array.nth &lines i) 0)
                 (Maybe.Nothing) ()
-                (Maybe.Just f) (let [target (Path.joined &(Path.folder path) &(Pattern.text &f (Array.nth &lines i) 1))] (when (String.starts &target "slarp/") (set! out (Array.push-back out (Use.init @path (+ i 1) target)))))))))
+                (Maybe.Just f) (let [target (Path.joined &(Path.folder path) &(Pattern.text &f (Array.nth &lines i) 1))] (when (and (String.starts &target "slarp/") (is-file &target)) (set! out (Array.push-back out (Use.init @path (+ i 1) target)))))))))
         out)))
 (defn runs-itself [path] (String.has &(read-text path) "\n(defn main ["))
 (defn is-door [path] (or (String.ends path "/deur.slarp") (String.ends path "rijen.slarp")))
 
+; Whether this file of slarp/ may know that one: both lie in the same folder, or it lies below, or an exception says so.
+(defn may [path target parts]
+  (let [rows (below) from (folder-of path) to (folder-of target) short (String.slice target (+ 1 (Array.length &(str (code)))) (Array.length target))
+        in-row (let [to &to short &short] (fn [row] (Array.any row (fn [one] (or (String.is to @one) (String.is short @one))))))]
+    (cond (or (String.= &from &to) (or (String.is &from "") (String.is &to ""))) true
+          (String.is-in &from parts) (or (String.is-in &to parts) (String.ends path "/deur.slarp"))
+          (Array.any &(may-know) (let [short &short to &to] (fn [row] (and (String.is path @(Array.nth row 0)) (or (String.is short @(Array.nth row 1)) (String.is to @(Array.nth row 1))))))) true
+          (let [mine &from row (Array.first &(Array.filter &rows (fn [row] (String.is mine @(Array.nth row 0)))))]
+            (match row
+              (Maybe.Nothing) false
+              (Maybe.Just row) (or (in-row &row) (or (Array.any &row (fn [one] (cstr= @one "EVERYTHING"))) (and (Array.any &row (fn [one] (cstr= @one "DEUR"))) (and (String.is-in &to parts) (is-door target))))))))))
+; Why not.
+(defn why-not [path target parts]
+  (cond (String.is-in &(folder-of path) parts) (str ": the core knows nothing of who calls it")
+        (String.is-in &(folder-of target) parts) (str ": come in by the door of that part, or by its rows")
+        (str ": that does not lie below " (folder-of path) "/")))
+
+(defn check-table [paths parts]
+  (foreach [path paths]
+    (let [from (folder-of path) mine &from]
+      (unless (or (String.is mine "") (or (String.is-in mine parts) (Array.any &(below) (fn [row] (String.is mine @(Array.nth row 0))))))
+        (wrong path 1 &(str @&from "/ is not in the table of tools/keur_naden.slarp"))))))
 (defn check-layers [uses parts]
-  (let [rows (below) known &rows]
-    (foreach [u uses]
-      (let [path (Use.path u) target (Use.target u) from (folder-of path) to (folder-of target) short (String.slice target (+ 1 (Array.length &(str (code)))) (Array.length target)) name &short goal &to]
-        (cond (or (String.= &from &to) (or (String.is &from "") (or (String.is &short "brug.slarp") (String.is &short "basis.slarp")))) ()
-              (Array.any &(may-include) (fn [row] (and (String.is path @(Array.nth row 0)) (String.is name @(Array.nth row 1))))) ()
-              (runs-itself target) (wrong path @(Use.line u) &(str "includes the program " target))
-              (String.is-in &from parts)
-                (unless (or (String.is-in &to parts) (String.ends path "/deur.slarp")) (wrong path @(Use.line u) &(str "a rule knows " target ": the core knows nothing of who calls it")))
-              (and (String.is &from "gastheer") (runs-itself path)) ()
-              (let [mine &from]
-                (match (Array.first &(Array.filter known (fn [row] (String.is mine @(Array.nth row 0)))))
-                  (Maybe.Nothing) (wrong path @(Use.line u) &(str (folder-of path) "/ is not in the table of tools/keur_naden.slarp"))
-                  (Maybe.Just row)
-                    (unless (or (Array.any &row (fn [one] (or (String.is goal @one) (String.is name @one)))) (and (Array.any &row (fn [one] (cstr= @one "DEUR"))) (and (String.is-in &to parts) (is-door target))))
-                      (wrong path @(Use.line u) &(str "includes " target
-                        (if (and (String.is-in &to parts) (Array.any &row (fn [one] (cstr= @one "DEUR")))) (str ": come in by the door of that part, or by its rows") (str ": that does not lie below " (folder-of path) "/"))))))))))))
+  (foreach [u uses]
+    (let [path (Use.path u) target (Use.target u)]
+      (cond (runs-itself target) (wrong path @(Use.line u) &(str "includes the program " target))
+            (not (may path target parts)) (wrong path @(Use.line u) &(str "includes " target (why-not path target parts)))
+            ()))))
+
+; --- calls: Module.name ----------------------------------------------------
+
+(defn is-letter [c] (or (and (>= c \a) (<= c \z)) (and (>= c \A) (<= c \Z))))
+(defn is-capital [c] (and (>= c \A) (<= c \Z)))
+(defn is-digit [c] (and (>= c \0) (<= c \9)))
+; What can stand in a name, besides letters and digits.
+(defn is-sign [c] (Array.any &[\- \? \! \* \+ \/ \< \> \= \_] (fn [one] (= @one c))))
+; Where a word ends that begins there: at a dot, a bracket, a space.
+(defn word-end [line from]
+  (let [i from n (Array.length line)] (do (while (and (< i n) (let [c @(Array.nth line i)] (or (is-letter c) (or (is-digit c) (is-sign c))))) (set! i (+ i 1))) i)))
+; A line without the comment behind it and without what stands between quotes.
+(defn plain [line]
+  (let [out (str) quoted false i 0 n (Array.length line)]
+    (do (while (< i n)
+          (let [c @(Array.nth line i)]
+            (do (cond (= c \\) (do (set! out (Array.push-back out \space)) (set! i (+ i 1)))
+                  (= c \") (set! quoted (not quoted))
+                  quoted ()
+                  (= c \;) (set! i n)
+                  (set! out (Array.push-back out c)))
+                (set! i (+ i 1)))))
+        out)))
+; Which files make a module of this name, or a type: the numbers of the files.
+(defn homes [paths pattern]
+  (let [out (the (Table.Table (Array Int)) (Table.new)) name (Pattern.of pattern)]
+    (do (for [i 0 (Array.length paths)]
+          (foreach [f &(Pattern.all &name &(read-text (Array.nth paths i)))]
+            (let [word (Pattern.text f &(read-text (Array.nth paths i)) 2) old (Maybe.or (Table.get &out &word) (the (Array Int) []))]
+              (unless (Array.any &old (fn [one] (= @one i))) (set! out (Table.set out &word (Array.push-back old i)))))))
+        out)))
+(defn check-calls [paths homes parts]
+  (foreach [path paths]
+    (let [lines (String.lines &(read-text path)) told (the (Array (Array Byte)) [])]
+      (for [i 0 (Array.length &lines)]
+        (let [line (plain (Array.nth &lines i)) at 0 n (Array.length &line)]
+          (while (< at n)
+            (let [c @(Array.nth &line at) end (word-end &line at)]
+              (cond (= end at) (set! at (+ at 1))
+                    (not (and (is-capital c) (and (< end n) (and (= @(Array.nth &line end) \.) (or (= at 0) (/= @(Array.nth &line (- at 1)) \.)))))) (set! at end)
+                    (let [word (String.slice &line at end) stop (word-end &line (+ end 1)) call (String.slice &line at stop) found (Maybe.or (Table.get homes &word) (the (Array Int) []))]
+                      (do (set! at stop)
+                          (unless (or (or (= (Array.length &found) 0) (String.is-in &word &(Array.map &(of-slarp) (fn [one] (str @one))))) (or (String.is-in &call &told) (Array.any &found (fn [k] (may path (Array.nth paths @k) parts)))))
+                            (let [target (Array.nth paths @(Array.nth &found 0))]
+                              (do (wrong path (+ i 1) &(str "calls " &call " of " target (why-not path target parts)))
+                                  (set! told (Array.push-back told call)))))))))))))))
+
+; Two files of one program that write in a module of the same name: the second adds to the first, and nobody says so.
+(defn reached [uses path seen]
+  (if (String.is-in path &seen) seen
+    (let [out (Array.push-back seen @path)] (do (foreach [u uses] (when (String.= (Use.path u) path) (set! out (reached uses (Use.target u) out)))) out))))
+(defn is-rows [path] (String.ends path "rijen.slarp"))
+(defn check-names [paths uses homes]
+  (let [roots (Array.filter paths (fn [path] (not (Array.any uses (fn [u] (String.= (Use.target u) path)))))) told (the (Array (Array Byte)) [])]
+    (foreach [root &roots]
+      (let [inside (reached uses root (the (Array (Array Byte)) []))]
+        (foreach [name (Table.names homes)]
+          (unless (String.is-in name &told)
+            (let [there (Array.filter &(Maybe.or (Table.get homes name) (the (Array Int) [])) (let [inside &inside] (fn [k] (and (String.is-in (Array.nth paths @k) inside) (not (is-rows (Array.nth paths @k)))))))]
+              (when (> (Array.length &there) 1)
+                (let [first (Array.nth paths @(Array.nth &there 0))]
+                  (foreach [k &there]
+                    (unless (or (String.is-in name &told) (String.= &(folder-of (Array.nth paths @k)) &(folder-of first)))
+                      (do (set! told (Array.push-back told @name))
+                          (wrong (Array.nth paths @k) 1 &(str "a module " name " is in " first " too, and " root " has both"))))))))))))))
 
 (defn check-doors [uses parts]
   (let [bare (listed "/delen.slarp" "/[a-z_]+\\.slarp") doors (listed "/deuren.slarp" "/deur\\.slarp") hosts (below)]
@@ -163,7 +250,10 @@
 (defn main [argc argv]
   (let [_ (Script.begin argc argv)]
     (do (go-to [(Script.folder) "/.."])
-        (let [uses (uses) parts (parts)] (do (check-layers &uses &parts) (check-core &uses &parts) (check-doors &uses &parts)))
+        (let [parts (parts) paths (files) test-uses (uses &(core-tests &parts)) uses (uses &paths)
+              modules (homes &paths "(^|\\n)\\(defmodule ([A-Za-z0-9]+)") words (homes &paths "\\((defmodule|deftype|defrow|list-of|named|here|host|ask) \\(?([A-Z][A-Za-z0-9]*)")]
+          (do (check-table &paths &parts) (check-layers &uses &parts) (check-layers &test-uses &parts) (check-core &uses &parts) (check-doors &uses &parts)
+              (check-calls &paths &words &parts) (check-names &paths &uses &modules)))
         (check-strangers)
         (say "--- " failures " failure" (if (= failures 1) "" "s"))
         (if (= failures 0) 0 1))))

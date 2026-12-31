@@ -8,6 +8,7 @@
 ;
 ; Run a test from the folder of the project. The libraries that it needs are in build/dev/.
 (include "huis.slarp")
+(include "../partij/stil.slarp")
 (include "../werkbank/proefmap.slarp")
 
 (defmodule Proefbank
@@ -15,13 +16,12 @@
   (def at 0)                         ; the folder of the test; the document is in wereld/ there
   (sig ready! (Fn [] Unit))
   (defn ready! []
-    (do (Lamp.hush!) (Exec.from! "build/dev/") (Lichaam.from! (Native.choose "build/dev/libjoltc.dylib" "build/dev/libjoltc.so" "build/dev/joltc.dll")) (set! Handen.caught true)
-        (Sdl.load!) (set! at (Proefmap.new!)) (Proefmap.copy! &(str "wereld") &(str (Teksten.of at) "/wereld")) (Kamer.call-me! &(str "Tess"))
+    (do (Stil.ready!) (Sdl.load!) (set! at (Proefmap.new!)) (Proefmap.copy! &(str "wereld") &(str (Teksten.of at) "/wereld")) (Kamer.call-me! &(str "Tess"))
         (set! Werkbank.folder (Teksten.keep! &(str (Teksten.of at) "/wereld")))))
   (sig open! (Fn [] Unit))
   (defn open! [] (do (ready!) (Huis.edit! &(str "abc") 0) (pass! 0.1)))
   (sig step! (Fn [] Unit))
-  (defn step! [] (do (Klok.begin-tick!) (Handen.begin-tick!) (Huis.tick!) (Handen.end-tick!) (Klok.begin-frame!) (Huis.frame!) (Handen.end-frame!)))
+  (defn step! [] (do (Klok.in-tick! (fn [] (Huis.tick!))) (Klok.in-frame! (fn [] (Huis.frame!)))))
   (sig pass! (Fn [Float64] Unit))
   (defn pass! [seconds] (do (set! Klok.frame Klok.STEP) (for [i 0 (rounded (* 60.0 seconds))] (step!))))
   (sig until! (Fn [Float64 (Fn [] Bool)] Bool))
