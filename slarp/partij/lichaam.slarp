@@ -9,6 +9,7 @@
 (include "../natuur/deur.slarp")
 (include "../toneel/vast.slarp")
 (include "../toneel/grond.slarp")
+(include "../klacht.slarp")
 
 (defmodule Lichaam
   (use Basis)
@@ -99,7 +100,7 @@
           heights (SlarpLand.height_map @(Grond.Field.land f) wide deep step) even (Ruimte.sized &(Ruimte.here) &(vec step step step))]
       (do (shape! Natuur.HEIGHTS &even (cast Float64 wide) (cast Float64 deep) 0.0 (Bytes.data heights) (Bytes.length heights))
           (let [body (stand! &here)]
-            (if (< body 0) (eprint "lichaam: the physics refuses a field\n") (when (Boek.yes b (Baan.thing i) "boggy") (Boggy.push! (bogs) body)))))))
+            (if (< body 0) (Klacht.tell! "lichaam" "the physics refuses a field") (when (Boek.yes b (Baan.thing i) "boggy") (Boggy.push! (bogs) body)))))))
   ; The shapes of a `lichaam`: each is a body of its own.
   (sig forms! (Fn [(Ref Boek.Book)] Unit))
   (defn forms! [b]
@@ -113,7 +114,7 @@
   (defn level! [b]
     (do (for [i 0 (Grond.Fields.length (Grond.all-fields))] (let [f (Grond.Fields.at (Grond.all-fields) i)] (when @(Grond.Field.solid &f) (field! b &f))))
         (forms! b)
-        (when (> (Vast.count) 0) (do (triangles! &(Ruimte.here) (Vast.all)) (when (< (stand! &(Ruimte.here)) 0) (eprint "lichaam: the physics refuses the walls\n"))))))
+        (when (> (Vast.count) 0) (do (triangles! &(Ruimte.here) (Vast.all)) (when (< (stand! &(Ruimte.here)) 0) (Klacht.tell! "lichaam" "the physics refuses the walls"))))))
 
   ; --- questions -------------------------------------------------------------
 

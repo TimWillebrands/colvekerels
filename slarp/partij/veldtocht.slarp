@@ -28,6 +28,7 @@
 (include "../veldtocht/rijen.slarp")
 (include "../veldtocht/deur.slarp")
 (include "berichten.slarp")
+(include "../klacht.slarp")
 
 (defmodule Veldtocht
   (use Basis)
@@ -154,7 +155,7 @@
   ; Once a session: the same campaign comes along to every match.
   (sig warn! (Fn [] Unit))
   (defn warn! []
-    (let [say (fn [text] (let [line (Array.push-back (str "veldtocht: " @&text "\n") 0u8)] (eprint (Array.unsafe-raw &line))))]
+    (let [say (fn [text] (Klacht.tell! "veldtocht" &text))]
       (do (unless warned
             (for [i 0 (Chapters.length (all-chapters))]
               (let [c (Chapters.at (all-chapters) i) fault (rounded (Numbers.at (SlarpCampaign.fault_of (core) (Nummers.of @(Chapter.id &c))) 0))]

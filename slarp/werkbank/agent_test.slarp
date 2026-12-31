@@ -43,10 +43,10 @@
       (let [agent (knock!) none (says! agent &(key) "{\"do\":\"stop\"}") where (says! agent &(key) "{\"do\":\"play\"}") no (says! agent &(key) "{\"do\":\"play\",\"at\":\"stukken/windeken\"}") yes (says! agent &(key) "{\"do\":\"play\",\"at\":\"thuis/proefbaan\"}")]
         (do (pass! 1.0)
             (let [state (says! agent &(key) "{\"do\":\"state\"}") see (says! agent &(key) "{\"do\":\"see\"}") picture (says! agent &(key) "{\"do\":\"picture\"}") stop (says! agent &(key) "{\"do\":\"stop\"}")]
-              (do (pass! 0.5)
+              (do (pass! 0.5) (Klacht.tell! "proef" "a thing is missing")
                   (let [after (says! agent &(key) "{\"do\":\"state\"}")]
                     (all (String.has &none "No match is running.") (String.has &where "Say which level: at.") (not (ok? &no)) (ok? &yes) (String.has &state "\"playing\":true") (String.has &see "\"playing\":true,\"file\":\"thuis/proefbaan\"") (not (ok? &picture)) (ok? &stop)
-                         (String.has &after "\"playing\":false") (String.has &after "\"last\":{\"file\":\"thuis/proefbaan\"")))))))))
+                         (String.has &after "\"playing\":false") (String.has &after "\"last\":{\"file\":\"thuis/proefbaan\"") (String.has &after "\"proef: a thing is missing\"")))))))))
 (defn test-an-agent-waits-for-a-note []
   (do (open!)
       (let [agent (knock!) none (says! agent &(key) "{\"do\":\"wait_note\",\"seconds\":0.1}")

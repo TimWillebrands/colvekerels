@@ -26,6 +26,7 @@
 (include "kijker.slarp")
 (include "nieuws.slarp")
 (include "berichten.slarp")
+(include "../klacht.slarp")
 
 (defmodule Muziek
   (use Basis)
@@ -82,7 +83,7 @@
     (foreach [pair &(Boek.pairs b thing name)]
       (let [parts (String.split (Array.nth pair 0) \:) event (Array.nth &parts 0) message (Nieuws.wants! event) sting (Woord.from (Array.nth pair 1)) word (if (> (Array.length &parts) 1) (Woord.from (Array.nth &parts 1)) 0)
             add (fn [key] (Answers.push! (all-answers) (Answer.init message key word sting lull)))]
-        (if (< message 0) (let [line (Array.push-back (str "muziek: there is no message " event "\n") 0u8)] (eprint (Array.unsafe-raw &line)))
+        (if (< message 0) (Klacht.tell! "muziek" "there is no message " event)
           (cond (= word 0) (add 0) (= word (Woord.of "flawless")) (add 3) (do (add 1) (add 2)))))))
 
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
@@ -92,13 +93,13 @@
           (set! mobs-here (and (>= all-rules 0) (>= (Boek.part b all-rules "geesten") 0)))
           (set! autoplay (Boek.yes b thing "autoplay")) (set! Dirigent.linger (Boek.yes b thing "after_match"))
           (know-tracks! shelf)
-          (when (and (/= asked 0) (not (known? asked))) (eprint "muziek: there is no such track, so the match keeps its own\n"))
+          (when (and (/= asked 0) (not (known? asked))) (Klacht.tell! "muziek" "there is no such track, so the match keeps its own"))
           (set! track-of-match (cond (and (/= asked 0) (known? asked)) asked (> (Array.length &name) 0) (Woord.from &name) (> (Tracks.length (all-tracks)) 0) (Tracks.id-at (all-tracks) 0) 0))
           (set! begun false) (set! manual false)
           (set! live (or hears (and Net.host Net.online)))
           (when live
             (do (setup-answers! b thing "stings" false) (setup-answers! b thing "rest_stings" true)
-                (unless (Kapel.load! shelf (if autoplay track-of-match 0)) (when autoplay (eprint "muziek: there is no such track\n"))))))))
+                (unless (Kapel.load! shelf (if autoplay track-of-match 0)) (when autoplay (Klacht.tell! "muziek" "there is no such track"))))))))
 
   ; --- the match -------------------------------------------------------------
 
@@ -264,7 +265,7 @@
       (when begun
         (do (when (/= Muziekstuk.id track)
               (let [shelf (Boek.open &(str "wereld/"))] (do (Dirigent.stop!) (set! there (and (known? track) (Kapel.load! &shelf track))) (Boek.close! &shelf))))
-            (if (not there) (eprint "muziek: there is no such track\n")
+            (if (not there) (Klacht.tell! "muziek" "there is no such track")
               (do (Kapel.lead!)
                   (set! Dirigent.follows (and (not Net.host) (not manual)))
                   (go-by!)

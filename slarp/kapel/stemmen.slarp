@@ -9,6 +9,7 @@
 (include "../notatie/toon.slarp")
 (include "../babbel/deur.slarp")
 (include "klanken.slarp")
+(include "../klacht.slarp")
 
 (defmodule Stemmen
   (use Basis)
@@ -57,7 +58,7 @@
   ; --- reading ---------------------------------------------------------------
 
   (sig warn (Fn [(Ref (Array Byte))] Unit))
-  (defn warn [text] (let [line (Array.push-back (str "babbel: " text "\n") 0u8)] (eprint (Array.unsafe-raw &line))))
+  (defn warn [text] (Klacht.tell! "babbel" text))
   (sig kept (Fn [(Ref (Array Byte))] (Ptr Byte)))
   (defn kept [text] (let [n (Array.length text) p (buffer Byte (+ n 1))] (do (for [i 0 n] (Pointer.set! p i @(Array.nth text i))) (Pointer.set! p n 0u8) p)))
   (sig row-of! (Fn [(Ref Boek.Book) Int (Ptr Byte) Int] (Ptr Float64)))

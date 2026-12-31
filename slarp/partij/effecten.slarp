@@ -15,6 +15,7 @@
 (include "ballen.slarp")
 (include "torens.slarp")
 (include "muziek.slarp")
+(include "../klacht.slarp")
 
 (defmodule Effecten
   (use Basis)
@@ -63,9 +64,9 @@
   (defn setup-one! [b one]
     (let [event (Boek.word b one "event") message (Nieuws.wants! &event) key (fn [name] (let [w (Boek.word b one name)] (Woord.from &w))) from (Counts.length (all-sounds)) names (Boek.words b one "sounds") said (Boek.word b one "text")
           scene (key "scene") row (Boek.plain-row b one (Reken.names)) bus (Boek.word b one "bus")]
-      (if (< message 0) (let [line (Array.push-back (str "effecten: there is no message " &event "\n") 0u8)] (eprint (Array.unsafe-raw &line)))
+      (if (< message 0) (Klacht.tell! "effecten" "there is no message " &event)
         (do (foreach [name &names] (Counts.push! (all-sounds) (Luid.sound! name)))
-            (when (and (/= scene Woord.NONE) (not (Vonk.known? scene))) (eprint "effecten: a scene is not among the vonken\n"))
+            (when (and (/= scene Woord.NONE) (not (Vonk.known? scene))) (Klacht.tell! "effecten" "a scene is not among the vonken"))
             (Reactions.push! (all-reactions)
               (Reaction.init (Reactions.length (all-reactions)) message (Woord.from &(Boek.name b one)) (key "filter_key") (keep-words! &(Boek.words b one "filter_values")) (Boek.yes b one "filter_negate") (keep-words! &(Boek.words b one "filter_except"))
                              (key "range_key") (if (Boek.has b one "range_min") (Boek.real b one "range_min") -1.0e300) (if (Boek.has b one "range_max") (Boek.real b one "range_max") 1.0e300)

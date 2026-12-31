@@ -13,6 +13,7 @@
 (include "../toneel/zaag.slarp")
 (include "../toneel/eigen.slarp")
 (include "stuk.slarp")
+(include "../klacht.slarp")
 
 (defmodule Bouwsoort
   (use Basis Maatwerk)
@@ -166,7 +167,9 @@
             (let [number (Stof.dull key)] (do (Dyes.push! l (Dyed.init key number)) number))))))
   (sig keep-kind! (Fn [(Ptr Byte) (Ref Boek.Book) Int Int] Unit))
   (defn keep-kind! [core b thing what]
-    (let [row (fn [names] (Boek.plain-row b thing names)) make (row (Bouwsels.Make.names)) extra (row (Extra.names)) rungs (row (Ritten.Rungs.names)) rope (row (Ritten.Line.names)) word (fn [key] (Woord.from &(Boek.word b thing key)))
+    (let [make (Boek.plain-row b thing (Bouwsels.Make.names)) extra (Boek.loose-row b thing (Extra.names))
+          rungs (if (= what LADDER) (Boek.plain-row b thing (Ritten.Rungs.names)) (Boek.loose-row b thing (Ritten.Rungs.names))) rope (if (= what ROPE) (Boek.plain-row b thing (Ritten.Line.names)) (Boek.loose-row b thing (Ritten.Line.names)))
+          word (fn [key] (Woord.from &(Boek.word b thing key)))
           line (Boek.numbers b thing "line_point") number (count) model -1 model-place (Ruimte.here) area (Ruimte.here) area-size (origin)]
       (do (Boek.each b thing part
             (cond (Boek.is b part "vorm") (keep-form! b part number)
@@ -176,14 +179,15 @@
           (let [k (Kind.init (Woord.from &(Boek.name b thing)) (word "label") (word "description") (word "category") (word "icon") (Boek.yes b thing "unlocked_from_start") what
                              (Bouwsels.Make.read (Array.unsafe-raw &make)) (Extra.read (Array.unsafe-raw &extra)) (Ritten.Rungs.read (Array.unsafe-raw &rungs)) (Ritten.Line.read (Array.unsafe-raw &rope))
                              (if (< (Array.length &line) 3) (vec 0.0 3.8 0.0) (vec-from (Array.unsafe-raw &line))) model model-place area area-size (sockets-of b thing) (rope-matter &(Boek.numbers b thing "rope_color")))]
-            (do (unless (tell! core &k number) (eprint "bouwsoort: the rules refuse a kind of piece\n")) (Kinds.push! (all-kinds) k))))))
+            (do (unless (tell! core &k number) (Klacht.tell! "bouwsoort" "the rules refuse a kind of piece")) (Kinds.push! (all-kinds) k))))))
   (sig load! (Fn [(Ptr Byte) (Ref Boek.Shelf) (Ref Boek.Book)] Unit))
   (defn load! [core shelf lamps]
     (do (forget!)
         (Stuk.load! shelf &(str "waarden/bouwsels") lamps)
         (let [book (Boek.take shelf &(str "waarden/bouwsels")) b &book]
           (Boek.each b (Boek.root b) thing
-            (let [what (cond (Boek.is b thing "bouwstuk") PLAIN (Boek.is b thing "tokkelbaan") ROPE (Boek.is b thing "springplank") SPRING (Boek.is b thing "ladder") LADDER -1)] (when (>= what 0) (keep-kind! core b thing what)))))))
+            (let [what (cond (Boek.is b thing "bouwstuk") PLAIN (Boek.is b thing "tokkelbaan") ROPE (Boek.is b thing "springplank") SPRING (Boek.is b thing "ladder") LADDER -1)]
+              (if (>= what 0) (keep-kind! core b thing what) (unless (Boek.is b thing "map") (Klacht.tell! "bouwsels" "nobody knows what a " &(Boek.kind b thing) " does, so there is no " &(Boek.name b thing)))))))))
   (sig forget! (Fn [] Unit))
   (defn forget! []
     (do (for [i 0 (count)] (let [k (at i)] (Numbers.free @(Kind.sockets &k)))) (Kinds.clear! (all-kinds))

@@ -1,0 +1,28 @@
+; What went wrong while the game could go on: a file that is not there, a number that the rules refuse. It goes to stderr, and the last ones are
+; kept for who asks, such as an agent in the editor (slarp/werkbank/agentwerk.slarp).
+;
+;   (Klacht.tell! "pop" "there is no model " &name)     who says it, and the parts of a text as `str` takes them
+;   (Klacht.all)                                       the ones since `forget!`, the oldest first
+(include "basis.slarp")
+
+(defmodule Klacht
+  (use Basis)
+  (private kept count)
+  (def MOST 40)
+  (def kept (static Int 40))         ; texts; a new one takes the place of the oldest
+  (def count 0)
+  (defmacro tell! [who :rest what] `(Klacht.keep! &(str %who ": " %@what)))
+  ; What comes again and again, as in every tick, is kept once.
+  (sig keep! (Fn [(Ref (Array Byte))] Unit))
+  (defn keep! [line]
+    (let [text (Array.push-back @line 0u8) last (if (= count 0) 0 (Pointer.get kept (mod (- count 1) MOST)))]
+      (do (eprint (Array.unsafe-raw &text)) (eprint "\n")
+          (unless (and (/= last 0) (String.is line (Pointer.at Byte last)))
+            (let [n (Array.length &text) own (buffer Byte n) at (mod count MOST)]
+              (do (for [i 0 n] (Pointer.set! own i @(Array.nth &text i)))
+                  (when (>= count MOST) (release (Pointer.at Byte (Pointer.get kept at))))
+                  (Pointer.set! kept at (Pointer.address own)) (set! count (+ count 1))))))))
+  (sig all (Fn [] (Array (Array Byte))))
+  (defn all [] (Array.map &(Array.range (Int.max 0 (- count MOST)) count) (fn [i] (String.from-cstr (Pointer.at Byte (Pointer.get kept (mod @i MOST)))))))
+  (sig forget! (Fn [] Unit))
+  (defn forget! [] (do (for [i 0 (Int.min count MOST)] (release (Pointer.at Byte (Pointer.get kept i)))) (set! count 0))))

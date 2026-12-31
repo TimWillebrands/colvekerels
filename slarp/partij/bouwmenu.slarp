@@ -22,6 +22,7 @@
 (include "aanwas.slarp")
 (include "slag.slarp")
 (include "berichten.slarp")
+(include "../klacht.slarp")
 
 (defmodule Bouwmenu
   (use Basis)
@@ -100,7 +101,7 @@
   (defn warn! [o]
     (let [known false l (all-warned)]
       (do (for [i 0 (Words.length l)] (when (= (Words.at l i) @(Aanbod.Offer.id o)) (set! known true)))
-          (unless known (do (Words.push! l @(Aanbod.Offer.id o)) (let [text (Array.push-back (str "bouwmenu: no group of the wheel is called '" (Woord.text @(Aanbod.Offer.category o)) "', which '" (Woord.text @(Aanbod.Offer.id o)) "' asks for\n") 0u8)] (eprint (Array.unsafe-raw &text))))))))
+          (unless known (do (Words.push! l @(Aanbod.Offer.id o)) (Klacht.tell! "bouwmenu" "no group of the wheel is called '" &(Woord.text @(Aanbod.Offer.category o)) "', which '" &(Woord.text @(Aanbod.Offer.id o)) "' asks for"))))))
   ; Gives every group its part of the wheel, and every kind its place on the ring.
   (sig fan! (Fn [] Unit))
   (defn fan! []

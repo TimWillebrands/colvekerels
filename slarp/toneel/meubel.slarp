@@ -7,6 +7,7 @@
 ;   (Meubel.at-table? &book i &feet)  whether somebody whose feet are at this point stands at a table
 (include "vuur.slarp")
 (include "vast.slarp")
+(include "../klacht.slarp")
 
 (defmodule Meubel
   (use Basis)
@@ -31,10 +32,10 @@
   (sig matter-of-map (Fn [] Stof.Matter))
   (defn matter-of-map []
     (match (read-file "sfeer/kaarten/korpshuis.png")
-      (Maybe.Nothing) (do (eprint "meubel: there is no map for the table\n") (Stof.Matter.init 0 0 0 0 false))
+      (Maybe.Nothing) (do (Klacht.tell! "meubel" "there is no map for the table") (Stof.Matter.init 0 0 0 0 false))
       (Maybe.Just bytes)
         (match (Picture.read &bytes)
-          (Maybe.Nothing) (do (eprint "meubel: the map for the table is no picture\n") (Stof.Matter.init 0 0 0 0 false))
+          (Maybe.Nothing) (do (Klacht.tell! "meubel" "the map for the table is no picture") (Stof.Matter.init 0 0 0 0 false))
           (Maybe.Just found)
             (let [picture (Picture.in-bands &found 4) wide @(Picture.width &picture) high @(Picture.height &picture) size (* 4 (* wide high)) texels (buffer Byte size) block (Stof.blank)]
               ; the lantern looks at the texels for the torn edge, so they stay

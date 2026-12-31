@@ -20,6 +20,7 @@
 (include "berichten.slarp")
 (include "bouwhand.slarp")
 (include "bouwrit.slarp")
+(include "../klacht.slarp")
 
 (defmodule Bouwsels
   (use Basis Maatwerk)
@@ -46,7 +47,7 @@
           paint! (fn [i key] (let [n (Boek.numbers b thing key)] (Pointer.set! paints i (if (< (Array.length &n) 3) (vec 1.0 1.0 1.0) (vec-from (Array.unsafe-raw &n))))))]
       (do (end!)
           (set! yard (Pointer.address (SlarpPieces.create)))
-          (unless (SlarpPieces.set_rules (core) (Array.unsafe-raw &rules) (Array.length &rules)) (eprint "bouwsels: the rules refuse their numbers\n"))
+          (unless (SlarpPieces.set_rules (core) (Array.unsafe-raw &rules) (Array.length &rules)) (Klacht.tell! "bouwsels" "the rules refuse their numbers"))
           (set! margin @(Rules.overlap_margin &read))
           (Pointer.set! feel 0 (Feel.read (Array.unsafe-raw &look)))
           (paint! GOOD "ok_color") (paint! BAD "bad_color") (paint! SOCKET "socket_color")
@@ -136,9 +137,9 @@
             (when (Boek.yes b (Baan.thing i) "forbids_pieces") (let [p (Baan.place i)] (Bans.push! (all-bans) (Ban.init @(Ruimte.Place.at &p) (Boek.real b (Baan.thing i) "radius"))))))
           (Baan.each b "bouwwerk" i
             (let [kind (Bouwsoort.which (Woord.from &(Boek.word b (Baan.thing i) "kind"))) place (Ruimte.straight &(Baan.place i)) far (Boek.vec b (Baan.thing i) "far")]
-              (if (< kind 0) (eprint "bouwsels: a level asks for a piece that nobody knows\n")
+              (if (< kind 0) (Klacht.tell! "bouwsels" "a level asks for a piece that nobody knows")
                 (let [k (Bouwsoort.at kind) two (Bouwsoort.two-ends? &k)]
-                  (if (and two (< (magnitude &far) 0.00001)) (eprint "bouwsels: a level has a zipline without a far end\n")
+                  (if (and two (< (magnitude &far) 0.00001)) (Klacht.tell! "bouwsels" "a level has a zipline without a far end")
                     (Wants.push! (all-wanted) (Want.init @(Bouwsoort.Kind.id &k) place two (Ruimte.straight &(Ruimte.within &(Baan.place i) &(Ruimte.moved &(Ruimte.here) &far))) (Boek.yes b (Baan.thing i) "fixed"))))))))
           (let [owners (Numbers.make 64) places (Plek.sockets b owners) top (cast Float64 (Bouwsoort.socket-kind &(str "top"))) fits (cast Float64 (bit-shift-left 1 (Bouwsoort.socket-kind &(str "voet"))))]
             (do (for [n 0 (Menigte.Spots.length places)]
@@ -211,7 +212,7 @@
                 (do (Bouwsoort.say-sockets! out own (Piece.at &p) (Piece.at &p) @(Piece.id &p))
                     (when @(Piece.two &p) (Bouwsoort.say-sockets! out own (Piece.far &p) (Piece.at &p) @(Piece.id &p)))
                     (Numbers.free own))))
-            (unless (SlarpPieces.set_sockets (core) (Numbers.data out) (Numbers.length out)) (eprint "bouwsels: the rules refuse the sockets\n"))
+            (unless (SlarpPieces.set_sockets (core) (Numbers.data out) (Numbers.length out)) (Klacht.tell! "bouwsels" "the rules refuse the sockets"))
             (spots-changed!)))))
   (sig socket-count (Fn [] Int))
   (defn socket-count [] (do (gather!) (/ (Numbers.length (all-sockets)) Passen.WORLD-WIDTH)))
@@ -316,7 +317,7 @@
                   (for [i 0 (Numbers.length row)] (Numbers.push! asked (Numbers.at row i)))
                   (cond (= (Numbers.length asked) 0) (set! over true)
                         (= (Numbers.at asked 0) (cast Float64 Vraag.DONE)) (do (set! over true) (when (> (Numbers.length asked) (Outcome.field-count)) (set! found (Outcome.read (Pointer.add (Numbers.data asked) 1)))))
-                        (do (answer! asked out peer) (unless (SlarpPieces.answer (core) (Numbers.data out) (Numbers.length out)) (do (eprint "bouwsels: the rules refuse an answer\n") (set! over true))))))))
+                        (do (answer! asked out peer) (unless (SlarpPieces.answer (core) (Numbers.data out) (Numbers.length out)) (do (Klacht.tell! "bouwsels" "the rules refuse an answer") (set! over true))))))))
           (Numbers.free asked) (Numbers.free out)
           found)))
 

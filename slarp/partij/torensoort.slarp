@@ -57,7 +57,7 @@
   (sig keep! (Fn [(Ref Boek.Book) Int Int] Unit))
   (defn keep! [b thing moves]
     (let [word (fn [key] (Woord.from &(Boek.word b thing key))) name (Boek.name b thing) craft (craft-of moves)
-          size (Boek.plain-row b thing (Toren.Body.names)) own (Toren.Body.read (Array.unsafe-raw &size)) looks (Boek.plain-row b thing (Look.names)) relays (Boek.plain-row b thing (Relay.names)) shoves (Boek.plain-row b thing (Shove.names))
+          size (Boek.plain-row b thing (Toren.Body.names)) own (Toren.Body.read (Array.unsafe-raw &size)) looks (Boek.loose-row b thing (Look.names)) relays (Boek.loose-row b thing (Relay.names)) shoves (Boek.loose-row b thing (Shove.names))
           form (Boek.named b thing "Vorm") under (Boek.named b thing "Basis") plane (if (= moves SLING) (Boek.named b under "Toestel") -1) head (Boek.named b thing "Kop") mouth (if (< head 0) -1 (Boek.named b head "Loop")) wind (Boek.numbers b thing "wind_color")
           round (or (< form 0) (Boek.has b form "radius")) high (if (< form 0) @(Toren.Body.height &own) (Boek.real b form "height"))]
       (Kinds.push! (all-kinds)
@@ -77,7 +77,7 @@
         (let [book (Boek.take shelf &(str "waarden/torens")) b &book]
           (Boek.each b (Boek.root b) thing
             (let [moves (cond (Boek.is b thing "schiettoren") BOW (Boek.is b thing "blijde") CATAPULT (Boek.is b thing "windmolen") SAILS (Boek.is b thing "vuurbaak") BASKET (Boek.is b thing "kolfmolen") CLUB (Boek.is b thing "aardmansgat") GUEST (Boek.is b thing "slingerbok") SLING -1)]
-              (when (>= moves 0) (keep! b thing moves)))))))
+              (if (>= moves 0) (keep! b thing moves) (unless (Boek.is b thing "map") (Klacht.tell! "torens" "nobody knows how a " &(Boek.kind b thing) " works, so there is no " &(Boek.name b thing)))))))))
   (sig forget! (Fn [] Unit))
   (defn forget! [] (do (for [i 0 (count)] (let [k (at i)] (do (Numbers.free @(Kind.work &k)) (Numbers.free @(Kind.sockets &k))))) (Kinds.clear! (all-kinds))))
 

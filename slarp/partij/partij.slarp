@@ -39,6 +39,7 @@
 (include "../scherm/muziekkamer.slarp")
 (include "berichten.slarp")
 (include "../boek/wereldboek.slarp")
+(include "../klacht.slarp")
 
 ; The order is that of a tick. Vallend is what falls and rolls, for the balls and the pins; the balls let time go by, after all others.
 ; Bouwsels and Bouwmenu come last, so that they have the hands before a stroke or a blast.
@@ -100,7 +101,7 @@
       (if (< (Boek.root &level) 0) (do (Wereldboek.close! &shelf) false)
         (do (Net.begin-match!) (Net.name-match! name)
             (Klok.begin!)
-            (unless (Lichaam.open!) (eprint "partij: the physics does not load: is libjoltc beside the program?\n"))
+            (unless (Lichaam.open!) (Klacht.tell! "partij" "the physics does not load: is libjoltc beside the program?"))
             ; First what comes later in the match, then the level itself.
             (Delen.setup! &shelf &level &lamps)
             (set! peopled (>= (Boek.part &level (Boek.part &level (Boek.root &level) "rules") "kolvers") 0))

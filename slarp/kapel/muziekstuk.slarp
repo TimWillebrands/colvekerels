@@ -16,6 +16,7 @@
 (include "../muziek/deur.slarp")
 (include "klanken.slarp")
 (include "orkest.slarp")
+(include "../klacht.slarp")
 
 (defmodule Muziekstuk
   (use Basis)
@@ -91,7 +92,7 @@
           (Pointer.set! other-lists 31 (if sung 1 0)) (set! sung sings))))
 
   (sig warn (Fn [(Ref (Array Byte))] Unit))
-  (defn warn [text] (let [line (Array.push-back (str "muziek: " (Woord.text id) ": " text "\n") 0u8)] (eprint (Array.unsafe-raw &line))))
+  (defn warn [text] (Klacht.tell! "muziek" &(Woord.text id) ": " text))
 
   ; --- texts -----------------------------------------------------------------
 

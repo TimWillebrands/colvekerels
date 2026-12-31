@@ -31,6 +31,7 @@
 (include "waarden.slarp")
 (include "bouwmenu.slarp")
 (include "slag.slarp")
+(include "../klacht.slarp")
 
 (defmodule Kolvers
   (use Basis)
@@ -51,10 +52,10 @@
   (defmacro ours [name] `(let [r (Pointer.get rules 0)] @(%(Symbol.concat 'Kolver.Rules. name) &r)))
   (sig copy! (Fn [(Ptr Float64) (Ref (Array Float64))] Unit))
   (defn copy! [to from] (for [i 0 (Array.length from)] (Pointer.set! to i @(Array.nth from i))))
-  ; Those of the module, how a kolver runs (wereld/waarden/loop.slarp), its doll and its camera.
+  ; Those of the module, how a kolver runs (wereld/waarden/loop.slarp; `tune!` puts in what is of the module or of a bonus), its doll and its camera.
   (sig setup! (Fn [(Ref Boek.Shelf) (Ref Boek.Book) Int (Ref Boek.Book)] Unit))
   (defn setup! [shelf b thing lamps]
-    (let [document (Boek.take shelf &(str "waarden/loop")) loops &document which (Boek.first-part loops (Boek.root loops)) r (Boek.plain-row loops which (Kolver.Rules.names)) v (Boek.plain-row loops which (Blik.Loop.names)) o (Boek.plain-row b thing (Tuning.names))]
+    (let [document (Boek.take shelf &(str "waarden/loop")) loops &document which (Boek.first-part loops (Boek.root loops)) r (Boek.loose-row loops which (Kolver.Rules.names)) v (Boek.plain-row loops which (Blik.Loop.names)) o (Boek.plain-row b thing (Tuning.names))]
       (do (copy! (Pointer.at Float64 (Pointer.address rules)) &r) (copy! (Pointer.at Float64 (Pointer.address loop)) &v) (copy! (Pointer.at Float64 (Pointer.address own)) &o)
           (tune! 0.0 0.0 0.0 0.0)
           (Pop.load! &(Boek.take shelf &(str "waarden/figuren")))
@@ -281,7 +282,7 @@
   (defn walk! [k wish]
     (let [r (Pointer.at Float64 (Pointer.address rules)) many (Kolver.Rules.field-count)
           row (SlarpWalk.walk (Lichaam.world) r many (Lichaam.row (One.state k)) (Kolver.State.field-count) (Lichaam.row wish) (Kolver.Wish.field-count))]
-      (if (= (Numbers.length row) 0) (eprint "kolvers: the rules refuse a tick\n")
+      (if (= (Numbers.length row) 0) (Klacht.tell! "kolvers" "the rules refuse a tick")
         (let [told (told-in row)]
           (do (take! k row)
               (One.set-push! k (origin)) (One.set-reel! k 0.0)

@@ -271,7 +271,7 @@ door for this computer only), and its changes are live and one for the undo of e
 | `picture` | a picture of the open file, from a place that the agent says: around a thing (`at`), from above, or from `eye` to `look`; also of the painted area of a note. No panels, no handles |
 | `see` | what the person has open and chosen, and where they look |
 | `play`, `stop` | the match from a level, for everybody, and back |
-| `state` | of a match that runs: wave, lives, what came through, and how long a frame takes; afterwards how the last one went |
+| `state` | of a match that runs: wave, lives, what came through, and how long a frame takes; afterwards how the last one went. `errors`: what went wrong in the game since that match began |
 
 What the server promises, so that an agent does not go wrong by guessing:
 

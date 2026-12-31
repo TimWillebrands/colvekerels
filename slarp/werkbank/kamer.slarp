@@ -19,6 +19,7 @@
 (include "teksten.slarp")
 (include "../boek/wereldboek.slarp")
 (include "../partij/sessie.slarp")
+(include "../klacht.slarp")
 
 (defmodule Kamer
   (use Basis)
@@ -194,7 +195,7 @@
   (sig page (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn page [path] (let [l (SlarpWorkshop.text_of (Pointer.at Byte desk) (Array.unsafe-raw path) (Array.length path))] (Array.append-raw (the (Array Byte) []) (Bytes.data l) (Bytes.length l))))
   (sig complain (Fn [(Ref (Array Byte))] Unit))
-  (defn complain [text] (do (eprint "werkbank: ") (String.eprint text) (eprint "\n")))
+  (defn complain [text] (Klacht.tell! "werkbank" text))
   (sig deed (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn deed [request] (Json.text request (Json.field request 0 "do")))
   ; The requests that only look. Everything else goes to the host.

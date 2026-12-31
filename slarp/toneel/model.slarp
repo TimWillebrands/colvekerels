@@ -6,6 +6,7 @@
 (include "../boek/ruimte.slarp")
 (include "verf.slarp")
 (include "maas.slarp")
+(include "../klacht.slarp")
 
 (defmodule Model
   (use Basis)
@@ -230,7 +231,7 @@
   (defn none-of [n] (let [xs (the (Array Int) [])] (do (for [i 0 n] (set! xs (Array.push-back xs 0))) xs)))
 
   (sig bad (Fn [(Ref (Array Byte)) (Ptr Byte)] Int))
-  (defn bad [name why] (let [text (str "model: " name)] (do (set! text (Array.push-back text 0u8)) (eprint (Array.unsafe-raw &text)) (eprint why) (eprint "\n") -1)))
+  (defn bad [name why] (do (Klacht.tell! "model" name why) -1))
   ; Reads the file, and gives the number of the model, or -1 with a line that says what is wrong.
   (sig read! (Fn [(Ref (Array Byte))] Int))
   (defn read! [name]

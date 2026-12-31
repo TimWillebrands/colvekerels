@@ -22,6 +22,7 @@
 (include "torenbeeld.slarp")
 (include "berichten.slarp")
 (include "torens.slarp")
+(include "../klacht.slarp")
 
 (defmodule Aanvoer
   (use Basis)
@@ -149,7 +150,7 @@
                                   (Torensoort.relay &k relay_range) (Torensoort.relay &k relay_seconds) (Torensoort.relay &k hold) (Torensoort.relay &k relay_height) (Torensoort.relay &k vein_haste)
                                   (Waarden.total by (Woord.of "molen.bereik")) (Waarden.total by (Woord.of "molen.tempo")))]
               (say-row! rows (Lichaam.row &row) (Tower.field-count))))
-          (unless (SlarpSupply.set_towers (core) (Numbers.data rows) (Numbers.length rows)) (eprint "aanvoer: the rules refuse the towers\n"))
+          (unless (SlarpSupply.set_towers (core) (Numbers.data rows) (Numbers.length rows)) (Klacht.tell! "aanvoer" "the rules refuse the towers"))
           (Numbers.free rows))))
 
   ; --- the host --------------------------------------------------------------

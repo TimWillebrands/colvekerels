@@ -4,6 +4,7 @@
 (include "picture.slarp")
 (include "lamp.slarp")
 (include "../toverlantaarn/vormen.slarp")
+(include "../klacht.slarp")
 
 (defmodule Plaat
   (use Basis)
@@ -53,10 +54,10 @@
       (do (for [i 0 (Prints.length l)] (let [p (Prints.at l i)] (when (= @(Print.name &p) mine) (set! found i))))
           (if (>= found 0) (let [p (Prints.at l found)] (if (= @(Print.wide &p) 0) -1 found))
             (match (read-file path)
-              (Maybe.Nothing) (do (eprint "plaat: there is no ") (eprint path) (eprint "\n") (Prints.push! l (Print.init -1 0 0 mine)) -1)
+              (Maybe.Nothing) (do (Klacht.tell! "plaat" "there is no " path) (Prints.push! l (Print.init -1 0 0 mine)) -1)
               (Maybe.Just bytes)
                 (match (Picture.read &bytes)
-                  (Maybe.Nothing) (do (eprint "plaat: this is no picture: ") (eprint path) (eprint "\n") (Prints.push! l (Print.init -1 0 0 mine)) -1)
+                  (Maybe.Nothing) (do (Klacht.tell! "plaat" "this is no picture: " path) (Prints.push! l (Print.init -1 0 0 mine)) -1)
                   (Maybe.Just read)
                     (let [picture (Picture.in-bands &read 4) w @(Picture.width &picture) h @(Picture.height &picture) size (* 4 (* w h)) texels (buffer Byte size)]
                       (do (memcpy texels (Array.unsafe-raw (Picture.bytes &picture)) size)
