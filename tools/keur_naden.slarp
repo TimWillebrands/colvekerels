@@ -22,6 +22,8 @@
 ;             one lie in the same folder, or one has the rows of the other
 ;   regels    what a level can name under `rules` (the kinds of `group module`) is
 ;             a part of the match, and the other way round
+;   sleutels  a key that the editor shows is read by some code: its name is a word
+;             in the code
 ;   vreemd    a library of others is known in one place: SDL, Steam, Jolt, the
 ;             mixer, and Vulkan and Metal
 ;   programma nothing includes a file that is a program
@@ -216,6 +218,22 @@
     (do (foreach [name &said] (unless (String.is-in name &has) (wrong &(str kinds) 1 &(str "no part of the match reads the kind " name ": a level that names it gets nothing"))))
         (foreach [name &has] (unless (String.is-in name &said) (wrong &(str match) 1 &(str "the part " name " has no kind in " kinds ": no level can name it")))))))
 
+; A key that no code has the name of does nothing, however well it reads in the editor.
+(defn check-keys []
+  (let [kinds "wereld/soorten.slarp" lines (String.lines &(read-text kinds)) word (Pattern.of "[A-Za-z0-9_]+") kind (str)
+        words (fn [text] (Array.map &(Pattern.all &word text) (fn [f] (Pattern.text f text 0))))
+        known (Array.reduce &(files) (Table.new) (fn [all path] (Array.reduce &(words &(read-text path)) all (fn [all w] (Table.set all w true)))))
+        head (Pattern.of "^\\(kind ([a-z_]+)") key (Pattern.of "^  \\((number|text|word|list|switch|choice|ref) ([a-z0-9_]+)")]
+    (for [i 0 (Array.length &lines)]
+      (let [line (Array.nth &lines i)]
+        (do (match (Pattern.find &head line 0) (Maybe.Just f) (set! kind (Pattern.text &f line 1)) (Maybe.Nothing) ())
+            (match (Pattern.find &key line 0)
+              (Maybe.Just f) (let [name (Pattern.text &f line 2)]
+                               ; the bog fills its block with all that begins so (Boek.fill-as!), and `namen` holds the names that keys choose from
+                               (unless (or (Table.has &known &name) (or (String.starts &name "mist_") (String.= &kind &(str "namen"))))
+                                 (wrong &(str kinds) (+ i 1) &(str "no code reads the key " &name " of " &kind))))
+              (Maybe.Nothing) ()))))))
+
 (defn check-strangers []
   (let [rows (strangers) patterns (Array.map &rows (fn [row] (Pattern.of @(Array.nth row 0))))]
     (foreach [path &(files)]
@@ -265,6 +283,7 @@
           (do (check-table &paths &parts) (check-layers &uses &parts) (check-layers &test-uses &parts) (check-core &uses &parts) (check-doors &uses &parts)
               (check-calls &paths &words &parts) (check-names &paths &uses &modules)))
         (check-rules)
+        (check-keys)
         (check-strangers)
         (say "--- " failures " failure" (if (= failures 1) "" "s"))
         (if (= failures 0) 0 1))))

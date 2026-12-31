@@ -378,8 +378,7 @@
   (number heave  default 0.22  from 0.0  to 3.0  step 0.05  unit "m"  help "Metres it rises and falls, and degrees it rolls, on the swell.")
   (number roll  default 4.0  from 0.0  to 30.0  step 0.5)
   (ref lamp  to model  help "A light it carries, such as the skipper's. Empty: it sails without one.")
-  (list lamp_at  of number  default [0 3.2 -6.2]  help "Where, in metres of the model.")
-  (number show_at  default 1.0  from 0.0  to 1.0  step 0.01  help "In the editor: where on its way it is shown."))
+  (list lamp_at  of number  default [0 3.2 -6.2]  help "Where, in metres of the model."))
 
 (kind steektrap  group bouw  placed true
   help "A straight flight of stairs. Its origin is the middle of its lowest edge; it climbs `rise` metres over `run` metres toward -Z. The steps are looks: it collides as one smooth slope, so a kolver keeps their speed on it."
@@ -422,8 +421,6 @@
 (kind samen  group bouw
   help "Put one in a level built of `Muur`, `Steektrap` and `Wenteltrap`: when the game starts it joins the masonry that stands together into one mesh, so a house of hundreds of slabs costs the renderer a few dozen draws. Small models are no longer drawn from far away; the smallest throw no shadow. Looks only; collisions stay, and nothing happens in the editor. Do not move the slabs after that."
   (number cell  default 10.0  from 4.0  to 100.0  step 1.0  unit "m"  help "Masonry within a cube of this many metres becomes one mesh. Smaller is more draws, but a lamp draws only the cubes its light reaches for its shadows.")
-  (number models_seen_to  default 28.0  from 0.0  to 200.0  step 1.0  help "A model is drawn up to this many times its own size away. 0: always.")
-  (number models_large  default 6.0  from 0.5  to 50.0  step 0.5  unit "m"  help "Models larger than this are drawn at any distance.")
   (number shadow_from  default 1.6  from 0.0  to 10.0  step 0.1  unit "m"  help "Models smaller than this throw no shadow."))
 
 
@@ -468,8 +465,7 @@
   help "A build piece that stands in the level from the start: a deck, a ramp, a launcher, stairs, a zipline. The building module stands the piece of this `kind` here when the level loads. Players join their own pieces to it and may remove it, unless it is `fixed`. The marker's origin is the piece's: the middle of its footprint, on the ground or on what it stands on, its front facing +Z. A deck on a deck stands 1 m higher; a zipline pole on a deck 0.5 m."
   (ref kind  to bouwsel  default vlonder  help "The kind of piece, by its id in the building module: \"vlonder\", \"trap\", \"ladder\", \"springplank\", \"tokkelbaan\", \"glijbaan\", \"glijbaan_afdaling\", \"glijbaan_bocht\" or \"glijbaan_aanloop\".")
   (list far  of number  default [0 0 0]  help "Where the second end stands, from this one, for a piece with two ends. Zero for a piece with one.")
-  (switch fixed  default false  help "Part of the level: no player can take it down with X.")
-  (ref editor_model  to model  help "What the editor shows here when no model in modellen/ has this kind's name (a zipline shows its pole: tokkelpaal.glb). Looks only."))
+  (switch fixed  default false  help "Part of the level: no player can take it down with X."))
 
 (kind geestenbron  group merk  placed true
   help "A source of spirits for a training ground: while it runs, a spirit of `kind` sets out every `interval` seconds, with no wave or match around it. It feeds the road (`Pad`) nearest to it, from that road's start; put it there, so the level shows where they come from. Several sources may feed one road."
@@ -630,7 +626,6 @@
   (number swell  default 0.1  from 0.0  to 0.5  step 0.01  help "How far it swells when its mouth is wide open.")
   (number rest_seconds  default 0.7  from 0.1  to 10.0  step 0.1  unit "s"  help "Seconds before it lets itself be struck again.")
   (number reach  default 1.3  from 0.2  to 5.0  step 0.1  unit "m"  help "Metres around the middle of the barrel where a ball counts as a hit.")
-  (list beer  of number  default [1 0.7216 0.2902]  unit "colour")
   (ref model  to model  default korps_vat)
   (switch solid  default true  help "Off: balls and kolvers pass through it.")
   (number variation  default 0.08  from 0.0  to 0.3  step 0.01  help "How far its paint may differ from the next copy of the same model, and drift across its own faces."))
@@ -1497,7 +1492,6 @@
   (number audition_note  default 60  from 0  to 127  step 1  help "The note an instrument plays when it is chosen and does not say where it is at home (60 is middle C). A kick says so: it is tried as a kick.")
   (number audition_velocity  default 0.8  from 0.05  to 1.0  step 0.05)
   (number audition_seconds  default 1.0  from 0.05  to 10.0  step 0.05  unit "s")
-  (text no_module_text  default "Geen muziek in dit spel.")
   (text no_sound_text  default "Muziek staat uit of kon niet laden.")
   (text no_tracks_text  default "Geen muziekstukken beschikbaar.")
   (text silent_text  default "Stil")
@@ -1778,7 +1772,6 @@
   (list leg_thickness  of number  default [0.88 1.18])
   (number moustache_share  default 0.45  from 0.0  to 1.0  step 0.01  help "The share of dolls that grow a moustache.")
   (number hat_line  default 0.285  from 0.0  to 0.5  step 0.005  help "How far up the model's head a hat sits, in metres on the model's head.")
-  (list starts_as  of row  default []  help "What a doll that stands somewhere as scenery shows, in these words: {\"taken\": 12, \"face\": 3, \"shows\": {\"sjaal\": 1.0}, \"hat\": a model}.")
   (number run_speed  default 7.0  help "The speed at which the running clip plays at its own pace, in m/s.")
   (number sneak_speed  default 2.8  help "The speed at which the sneaking clip plays at its own pace, in m/s.")
   (number min_tempo  default 0.7  help "Slowest and fastest the stride may play, as a factor.")
@@ -2701,11 +2694,7 @@
   (list drift  of number  default [0.012 0.002]  help "How far the clouds go in a second, in the measure of `cloud_place`."))
 
 (kind gebied  group waarden  placed true
-  help "Air that notices what is in it. Its shapes are the parts of it."
-  (number collision_layer  default 1  step 1)
-  (number collision_mask  default 1  step 1  help "What it notices.")
-  (switch monitoring  default true)
-  (switch monitorable  default true))
+  help "Air that notices what is in it. Its shapes are the parts of it.")
 
 (kind voorwerp  group waarden
   help "Something loose that rolls and falls: a ball, a pin."
@@ -2713,8 +2702,6 @@
   (number linear_damp  default 0.0  from 0.0  step 0.001  help "The share of its speed that it loses in a second.")
   (number angular_damp  default 0.0  from 0.0  step 0.001  help "The same for how fast it turns.")
   (switch continuous_cd  default false  help "On: so fast that its whole way is looked at, not only where it is.")
-  (number collision_layer  default 1  step 1)
-  (number collision_mask  default 1  step 1)
   (number life_seconds  prop "metadata/life_seconds"  default 0.0  unit "s"  help "Seconds until it goes by itself. 0: it stays.")
   (switch loose  prop "metadata/loose"  default false  help "On: nobody owns it and no stroke waits for it."))
 
@@ -2734,7 +2721,6 @@
   help "A sound at a place."
   (ref stream  to geluid)
   (number volume_db  default 0.0  from -80.0  step 1  unit "dB")
-  (number pitch_scale  default 1.0  from 0.01  step 0.01)
   (number unit_size  default 10.0  from 0.1  step 0.01  unit "m"  help "Metres at which it is at its own volume.")
   (number max_distance  default 0.0  from 0.0  step 0.01  unit "m"  help "Metres after which nobody hears it. 0: it has no end."))
 
@@ -2775,14 +2761,10 @@
   (choice transparency  of [disabled alpha alpha_scissor alpha_hash depth_pre_pass]  default disabled)
   (choice blend_mode  of [mix add subtract multiply premultiplied_alpha]  default mix)
   (choice cull_mode  of [back front disabled]  default back)
-  (choice depth_draw_mode  of [opaque_only always never]  default opaque_only)
   (choice shading_mode  of [unshaded per_pixel per_vertex]  default per_pixel)
   (switch vertex_color_use_as_albedo  default false  help "On: the colour of the particle colours it.")
-  (switch disable_fog  default false)
-  (switch disable_receive_shadows  default false)
   (switch no_depth_test  default false  help "On: it shows through what stands before it.")
   (choice billboard_mode  of [disabled enabled y_billboard particle_billboard]  default disabled  help "How it turns to whoever looks.")
-  (switch billboard_keep_scale  default false)
   (switch proximity_fade_enabled  default false  help "On: it fades where it comes near something solid.")
   (number proximity_fade_distance  default 1.0  from 0.01  to 4096.0  step 0.01  unit "m"))
 
@@ -2806,9 +2788,7 @@
 
 (kind kromme  group waarden
   help "A line that says a number for each point from 0 to 1."
-  (list points  of row  default []  help "A row for each point: where it is, its value, and how steep the line is before and after it.")
-  (number min_value  default 0.0  step 0.01)
-  (number max_value  default 1.0  step 0.01))
+  (list points  of row  default []  help "A row for each point: where it is, its value, and how steep the line is before and after it."))
 
 (kind deeltjes  group waarden  placed true
   help "Particles. The part `process_material` says what they do, `draw_pass_1` what each one looks like."
@@ -2816,9 +2796,7 @@
   (number lifetime  default 1.0  from 0.01  step 0.01  unit "s")
   (switch one_shot  default false  help "On: one burst.")
   (number explosiveness  default 0.0  from 0.0  to 1.0  step 0.01  help "1: all at once, 0: spread over the lifetime.")
-  (number randomness  default 0.0  from 0.0  to 1.0  step 0.01)
   (switch local_coords  default false  help "On: they move along with their place.")
-  (list visibility_aabb  of number  help "The box they stay in: a corner x y z and a size x y z.")
   (choice cast_shadow  of [off on double_sided shadows_only]  default on))
 
 (kind gedrag  group waarden
@@ -2830,7 +2808,6 @@
   (number emission_ring_height  default 1.0  from 0.0  step 0.01)
   (number emission_ring_radius  default 1.0  from 0.0  step 0.01)
   (number emission_ring_inner_radius  default 0.0  from 0.0  step 0.01)
-  (number emission_ring_cone_angle  default 90.0  from 0.0  to 90.0  step 0.01)
   (switch particle_flag_align_y  default false  help "On: the Y of a particle lies along its way.")
   (number angle_min  default 0.0  step 0.1)
   (number angle_max  default 0.0  step 0.1)
@@ -2841,8 +2818,6 @@
   (number initial_velocity_max  default 0.0  step 0.01)
   (number angular_velocity_min  default 0.0  step 0.01)
   (number angular_velocity_max  default 0.0  step 0.01)
-  (number orbit_velocity_min  default 0.0  step 0.001)
-  (number orbit_velocity_max  default 0.0  step 0.001)
   (list gravity  of number  default [0 -9.8 0])
   (number radial_accel_min  default 0.0  step 0.01)
   (number radial_accel_max  default 0.0  step 0.01)
@@ -2852,9 +2827,7 @@
   (number scale_max  default 1.0  from 0.0  step 0.01)
   (switch turbulence_enabled  default false)
   (number turbulence_noise_strength  default 1.0  from 0.0  to 20.0  step 0.01)
-  (number turbulence_noise_scale  default 9.0  from 0.0  step 0.001)
-  (number turbulence_influence_min  default 0.1  from 0.0  to 1.0  step 0.001)
-  (number turbulence_influence_max  default 0.1  from 0.0  to 1.0  step 0.001))
+  (number turbulence_noise_scale  default 9.0  from 0.0  step 0.001))
 
 (kind beweging  group waarden
   help "A movement of the figure, by the name it has in the model."
@@ -2951,12 +2924,6 @@
   (number omni_range                  default 5.0    from 0.1  to 60.0   step 0.1    unit "m")
   (number omni_attenuation            default 1.3    from 0.0  to 8.0    step 0.01)
   (switch shadow_enabled              default false  help "Few lights throw shadows.")
-  (number shadow_bias                 default 0.1    from 0.0  to 1.0    step 0.01)
-  (number shadow_blur                 default 1.0    from 0.0  to 4.0    step 0.1)
-  (switch distance_fade_enabled       default true)
-  (number distance_fade_begin         default 45.0   from 0.0  to 400.0  step 1.0    unit "m")
-  (number distance_fade_shadow        default 50.0   from 0.0  to 400.0  step 1.0    unit "m")
-  (number distance_fade_length        default 15.0   from 0.0  to 400.0  step 1.0    unit "m")
   (switch visible                     default true   help "Off: something lights it later.")
   (switch housed                      default false  help "What it hangs on holds the flame, as a lantern does, and throws no shadow in the light of a fire."))
 
