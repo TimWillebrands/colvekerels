@@ -55,14 +55,32 @@
   (sig is-sort (Fn [(Ref (Array Byte))] Bool))
   (defn is-sort [s] (any (String.is s "number") (String.is s "switch") (String.is s "choice") (String.is s "text") (String.is s "ref") (String.is s "list")))
 
-  (sig field-of (Fn [(Ref Sheet) Int] Field))
-  (defn field-of [sheet i]
-    (Field.init (kind-of sheet i) (name-of sheet i) (match (value-of sheet i "default") (Maybe.Just v) [v] (Maybe.Nothing) (the (Array Value) []))
-      (real-of sheet i "from" -1e300) (real-of sheet i "to" 1e300) (word-of sheet i "to") (words-of sheet i "of")))
+  ; A kind can be `like` one that stands above it in the file: then it has the keys of that one too, and says only what differs. So a key has a
+  ; row of lines: its own, and behind it those of the kinds that this one is like. What a line does not say, the next one does.
+  (sig rows-of (Fn [(Ref Sheet) Int] (Array (Array Int))))
+  (defn rows-of [sheet i]
+    (let [like (word-of sheet i "like") up -1]
+      (do (when (> (Array.length &like) 0) (foreach [k &(parts sheet -1)] (when (and (< @k i) (String.= &(name-of sheet @k) &like)) (set! up @k))))
+          (let [out (if (< up 0) (the (Array (Array Int)) []) (rows-of sheet up))]
+            (do (foreach [p &(parts sheet i)]
+                  (let [name (name-of sheet @p) at -1]
+                    (do (for [n 0 (Array.length &out)] (when (String.= &(name-of sheet @(Array.nth (Array.nth &out n) 0)) &name) (set! at n)))
+                        (if (< at 0) (set! out (Array.push-back out [@p])) (let [longer (Array.append [@p] (Array.nth &out at))] (set! out (Array.aset out at longer)))))))
+                out)))))
+  ; The first line of such a row that says this of the key, or the first of all.
+  (sig line-with (Fn [(Ref Sheet) (Ref (Array Int)) (Ptr Byte)] Int))
+  (defn line-with [sheet row name]
+    (let [found -1] (do (foreach [p row] (when (and (< found 0) (>= (find-key sheet @p &(str name)) 0)) (set! found @p))) (if (< found 0) @(Array.nth row 0) found))))
+
+  (sig field-of (Fn [(Ref Sheet) (Ref (Array Int))] Field))
+  (defn field-of [sheet row]
+    (let [on (fn [name] (line-with sheet row name)) i @(Array.nth row 0)]
+      (Field.init (kind-of sheet i) (name-of sheet i) (match (value-of sheet (on "default") "default") (Maybe.Just v) [v] (Maybe.Nothing) (the (Array Value) []))
+        (real-of sheet (on "from") "from" -1e300) (real-of sheet (on "to") "to" 1e300) (word-of sheet (on "to") "to") (words-of sheet (on "of") "of"))))
   (sig kind-from (Fn [(Ref Sheet) Int] Kind))
   (defn kind-from [sheet i]
     (Kind.init (name-of sheet i) (str "") (word-of sheet i "group") (String.is &(word-of sheet i "line") "true") (words-of sheet i "in")
-      (Array.map &(parts sheet i) (fn [p] (field-of sheet @p)))))
+      (Array.map &(rows-of sheet i) (fn [row] (field-of sheet row)))))
   ; The named number k of a definition, as a field: its default says what it takes.
   (sig field-from (Fn [(Ref Sheet) Int] Field))
   (defn field-from [sheet k]

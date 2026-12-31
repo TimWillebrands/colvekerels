@@ -104,6 +104,16 @@ First the keys, then the things in it. `;` begins a comment, to the end of the l
 an entry of `waarden/` is. `in [...]` says in which kinds or groups a kind may stand; without it, anywhere. A `ref` may be the name of any thing of that
 kind or a word of the list with that name in the kind `namen`: models, letters, sounds.
 
+`like K` gives a kind the keys of `K` too, a kind that stands above it in the file. It then says only what differs: a key with another default, or keys
+that `K` does not have. What a line does not say of a key (`from`, `to`, `step`, `unit`, `help`) comes from the line of `K`. So every hour is `like nacht`
+and every tower `like bouwbaar`, and a key that all of them need is one line:
+
+```clojure
+(kind ochtend  group uur  like nacht
+  (number ambient  default 1.0)
+  (list sun_colour  default [0.92 0.88 0.8]))
+```
+
 A file whose name begins with `soorten` is a list of kinds too, such as `stukken/soorten_stukken`. A new kind only shows something when the code reads it: see
 [Building a level](maken.md#building-a-level) for a piece, and [How to make a new module](maken.md#how-to-make-a-new-module).
 
