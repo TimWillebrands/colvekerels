@@ -1,0 +1,76 @@
+; Lays what a model uses of its atlas close together. An atlas of Crocotile is mostly empty, and the paint of it is sixteen times as large
+; as the atlas (verf.slarp): only the tiles that show go to the graphics card.
+;
+; A face may lie over several tiles, and those must stay together. So what moves is a block of tiles: all faces that touch the same tiles are
+; in one block. Without the lantern and without a model, so it has a test (inpakken_test.slarp).
+(include "../basis.slarp")
+
+(defmodule Inpakken
+  (use Basis)
+  (private wide high overlaps? joined taken? take! try! Try)
+  ; Tiles of an atlas: from `left` and `top`, up to but not with `right` and `bottom`.
+  (deftype Block [left Int top Int right Int bottom Int])
+  (list-of Blocks Block)
+  ; Where the tiles lie now: `across` by `down`, and for each tile of the atlas, row by row, its new place, as column + row * across. A tile
+  ; that no block has is at -1.
+  (deftype Layout [across Int down Int places (Array Int)])
+
+  (sig wide (Fn [(Ref Block)] Int))
+  (defn wide [b] (- @(Block.right b) @(Block.left b)))
+  (sig high (Fn [(Ref Block)] Int))
+  (defn high [b] (- @(Block.bottom b) @(Block.top b)))
+  (sig overlaps? (Fn [(Ref Block) (Ref Block)] Bool))
+  (defn overlaps? [a b]
+    (all (< @(Block.left a) @(Block.right b)) (< @(Block.left b) @(Block.right a)) (< @(Block.top a) @(Block.bottom b)) (< @(Block.top b) @(Block.bottom a))))
+  (sig joined (Fn [(Ref Block) (Ref Block)] Block))
+  (defn joined [a b]
+    (Block.init (Int.min @(Block.left a) @(Block.left b)) (Int.min @(Block.top a) @(Block.top b)) (Int.max @(Block.right a) @(Block.right b)) (Int.max @(Block.bottom a) @(Block.bottom b))))
+  ; Adds the tiles of a face to the blocks. No two of them overlap, before and after.
+  (sig add! (Fn [(Ptr Blocks.List) (Ref Block)] Unit))
+  (defn add! [blocks face]
+    (let [new @face i 0]
+      (do (while (< i (Blocks.length blocks))
+            (let [old (Blocks.at blocks i)]
+              ; the block that they make together may touch one that was passed
+              (if (overlaps? &old &new) (do (set! new (joined &old &new)) (Blocks.cut! blocks i) (set! i 0)) (set! i (+ i 1)))))
+          (Blocks.push! blocks new))))
+
+  ; Whether this block, with its corner here, meets a tile that has something already.
+  (sig taken? (Fn [(Ref (Array Bool)) Int Int Int (Ref Block)] Bool))
+  (defn taken? [room across x y b]
+    (let [met false] (do (for [v y (+ y (high b))] (for [u x (+ x (wide b))] (when @(Array.nth room (+ u (* v across))) (set! met true)))) met)))
+  (sig take! (Fn [(Ref (Array Bool)) Int Int Int (Ref Block)] Unit))
+  (defn take! [room across x y b]
+    (for [v y (+ y (high b))] (for [u x (+ x (wide b))] (Array.aset! room (+ u (* v across)) true))))
+  ; Each block, the highest first, in the first room there is for it from the top. `corners` gets column + row * across of each, and it gives how many rows that takes.
+  (deftype Try [across Int down Int corners (Array Int)])
+  (sig try! (Fn [(Ref (Array Block)) Int Int] Try))
+  (defn try! [blocks across most]
+    (let [room (Array.repeat (* across most) false) corners (the (Array Int) []) down 0]
+      (do (foreach [b blocks]
+            (let [found -1]
+              (do (for [y 0 (+ 1 (- most (high b)))]
+                    (for [x 0 (+ 1 (- across (wide b)))]
+                      (when (and (< found 0) (not (taken? &room across x y b))) (do (set! found (+ x (* y across))) (take! &room across x y b) (set! down (Int.max down (+ y (high b))))))))
+                  (set! corners (Array.push-back corners found)))))
+          (Try.init across down corners))))
+
+  ; The blocks of an atlas of `columns` by `rows` tiles in as few tiles as this finds, nearest to a square.
+  (sig pack (Fn [(Ptr Blocks.List) Int Int] Layout))
+  (defn pack [blocks columns rows]
+    (let [all-of-them (Array.map &(Array.range 0 (Blocks.length blocks)) (fn [i] (Blocks.at blocks @i)))
+          order (Array.sort &all-of-them (fn [a b] (if (= (high a) (high b)) (> (wide a) (wide b)) (> (high a) (high b)))))
+          widest 1 most 0 places (Array.repeat (* columns rows) -1)]
+      (do (foreach [b &order] (do (set! widest (Int.max widest (wide b))) (set! most (+ most (high b)))))
+          (let [best (try! &order widest most) cost (fn [t] (+ (* 64 (* @(Try.across t) @(Try.down t))) (Int.max @(Try.across t) @(Try.down t))))]
+            (do (for [across (+ widest 1) (+ 1 (Int.max widest (Int.min columns most)))]
+                  (let [one (try! &order across most)] (when (< (cost &one) (cost &best)) (set! best one))))
+                (for [i 0 (Array.length &order)]
+                  (let [b (Array.nth &order i) corner @(Array.nth (Try.corners &best) i) across @(Try.across &best)]
+                    (for [y 0 (high b)] (for [x 0 (wide b)]
+                      (Array.aset! &places (+ (+ @(Block.left b) x) (* columns (+ @(Block.top b) y))) (+ (+ corner x) (* across y)))))))
+                (Layout.init @(Try.across &best) (Int.max 1 @(Try.down &best)) places))))))
+
+  ; Every tile where it was.
+  (sig as-is (Fn [Int Int] Layout))
+  (defn as-is [columns rows] (Layout.init columns rows (Array.range 0 (* columns rows)))))

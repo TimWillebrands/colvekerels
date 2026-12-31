@@ -1,0 +1,31 @@
+; What a model shows of its atlas, close together: every tile that shows has a place of its own, and what belongs together stays together.
+(include "inpakken.slarp")
+(use Basis)
+
+(defn blocks-of [faces]
+  (let [l (Inpakken.Blocks.make 4)] (do (foreach [f faces] (let [n (fn [i] @(Array.nth f i))] (Inpakken.add! l &(Inpakken.Block.init (n 0) (n 1) (n 2) (n 3))))) l)))
+(defn place-of [layout column row columns] @(Array.nth (Inpakken.Layout.places layout) (+ column (* row columns))))
+
+(defn test-faces-that-touch-one-tile-are-one-block []
+  ; the third lies over the first two, and what they make together over the fourth
+  (let [l (blocks-of &[[0 0 1 1] [2 2 3 3] [0 0 3 1] [2 0 3 3] [5 5 6 6]]) big (Inpakken.Blocks.at l 0) small (Inpakken.Blocks.at l 1)]
+    (all (= (Inpakken.Blocks.length l) 2) (= @(Inpakken.Block.right &small) 6) (= @(Inpakken.Block.left &big) 0) (= @(Inpakken.Block.bottom &big) 3))))
+
+(defn test-no-two-tiles-in-one-place []
+  (let [l (blocks-of &[[0 0 1 1] [3 0 4 1] [6 0 8 2] [0 4 3 5] [5 5 6 8] [7 7 8 8]]) layout (Inpakken.pack l 8 8) across @(Inpakken.Layout.across &layout) down @(Inpakken.Layout.down &layout)
+        seen (Array.repeat (* across down) false) fine true many 0]
+    (do (foreach [p (Inpakken.Layout.places &layout)]
+          (when (>= @p 0) (do (set! many (+ many 1)) (if (or (>= @p (* across down)) @(Array.nth &seen @p)) (set! fine false) (Array.aset! &seen @p true)))))
+        ; 13 tiles: no more than one row or column of holes
+        (all fine (= many 13) (<= (* across down) 16)))))
+
+(defn test-a-block-stays-whole []
+  (let [layout (Inpakken.pack (blocks-of &[[6 0 8 2] [0 4 3 5] [1 1 2 2]]) 8 8) across @(Inpakken.Layout.across &layout) at (fn [x y] (place-of &layout x y 8))]
+    (all (= (at 7 0) (+ (at 6 0) 1)) (= (at 6 1) (+ (at 6 0) across)) (= (at 7 1) (+ (at 6 0) (+ across 1))) (= (at 2 4) (+ (at 0 4) 2)) (= (at 5 5) -1))))
+
+(defn test-a-full-atlas-stays-as-it-is []
+  (let [layout (Inpakken.pack (blocks-of &[[0 0 8 8]]) 8 8) same true]
+    (do (for [i 0 64] (when (/= @(Array.nth (Inpakken.Layout.places &layout) i) i) (set! same false))) (all same (= @(Inpakken.Layout.across &layout) 8) (= @(Inpakken.Layout.down &layout) 8)))))
+
+(defn test-a-model-without-faces []
+  (let [layout (Inpakken.pack (blocks-of &(the (Array (Array Int)) [])) 8 8)] (all (= @(Inpakken.Layout.across &layout) 1) (= @(Inpakken.Layout.down &layout) 1))))

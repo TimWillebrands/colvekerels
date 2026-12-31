@@ -3,13 +3,16 @@
 ;
 ;   - every tile that the model uses becomes SCALE times as fine. A stair of pixels becomes a slant, the edge of a cut-out becomes round,
 ;     an edge between tones wanders a little as a brush does, and grain, streaks and blotches are painted in;
-;   - the relief of that paint: which way each texel leans, so that lamps rake over planks and mortar, and how deep it lies;
-;   - a picture of the lamps: white where the atlas has the lamp colour.
+;   - the relief of that paint: which way each texel leans, so that lamps rake over planks and mortar, and how deep it lies. Its alpha is a
+;     picture of the lamps: full where the atlas has the lamp colour.
+;
+; Only tiles that show are painted, and they lie close together (inpakken.slarp): an atlas is mostly empty.
 ;
 ; No tile needs another, so all processors paint, each a tile of its own (Lanes).
 (include "../basis.slarp")
 (include "threads.slarp")
 (include "kans.slarp")
+(include "inpakken.slarp")
 
 (defmodule Verf
   (use Basis)
@@ -111,8 +114,8 @@
   (defn is-lamp [key]
     (all (>= key 0) (<= (Int.abs (- (/ key 65536) LAMP-RED)) LAMP-NEAR) (<= (Int.abs (- (mod (/ key 256) 256) LAMP-GREEN)) LAMP-NEAR) (<= (Int.abs (- (mod key 256) LAMP-BLUE)) LAMP-NEAR)))
 
-  ; The three pictures of an atlas, each SCALE times as wide and high, with four bytes for a texel.
-  (deftype Paint [wide Int high Int colour (Ptr Byte) relief (Ptr Byte) lamps (Ptr Byte) cut Bool])
+  ; The two pictures of an atlas, so many texels wide and high, with four bytes for a texel. `cut`: it has a hole in it.
+  (deftype Paint [wide Int high Int colour (Ptr Byte) relief (Ptr Byte) cut Bool])
 
   (sig light-of (Fn [Float64 Float64 Float64] Float64))
   (defn light-of [red green blue] (/ (sum (* red 0.299) (* green 0.587) (* blue 0.114)) 255.0))
@@ -122,23 +125,23 @@
   (defn ints [] (buffer Int32 TEXELS))
   (sig reals (Fn [] (Ptr Float32)))
   (defn reals [] (buffer Float32 TEXELS))
-  ; So many texels of one grey: a number of 32 bits for each, with the alpha on top. A multiple of 4.
+  ; So many texels of one number of 32 bits, with the alpha on top. A multiple of 4.
   (sig blank! (Fn [(Ptr Byte) Int UInt32] Unit))
-  (defn blank! [to texels grey]
-    (let [four (UInt32x4.splat grey) p (Pointer.at UInt32x4 (Pointer.address to))] (for [i 0 (/ texels 4)] (Pointer.set! p i four))))
-  (def NOTHING 0u32) (def LEVEL 4286611584u32) (def DARK 4278190080u32)      ; no colour at all, relief that leans nowhere, and no lamp
-  ; The three pictures of one tile.
-  (deftype Tile [colour (Array Byte) relief (Array Byte) lamps (Array Byte) cut Bool])
+  (defn blank! [to texels colour]
+    (let [four (UInt32x4.splat colour) p (Pointer.at UInt32x4 (Pointer.address to))] (for [i 0 (/ texels 4)] (Pointer.set! p i four))))
+  (def NOTHING 0u32) (def LEVEL 8421504u32)  ; no colour at all, and relief that leans nowhere, without a lamp
+  ; The two pictures of one tile.
+  (deftype Tile [colour (Array Byte) relief (Array Byte) cut Bool])
   ; One that nobody painted yet.
   (sig bare-tile (Fn [] Tile))
   (defn bare-tile []
-    (let [of (fn [grey] (let [all (Array.repeat (* 4 TEXELS) 0u8)] (do (blank! (Array.unsafe-raw &all) TEXELS grey) all)))] (Tile.init (of NOTHING) (of LEVEL) (of DARK) true)))
+    (let [of (fn [colour] (let [all (Array.repeat (* 4 TEXELS) 0u8)] (do (blank! (Array.unsafe-raw &all) TEXELS colour) all)))] (Tile.init (of NOTHING) (of LEVEL) true)))
 
   ; Paints the tile in this column and row of the atlas, which is `width` pixels wide, on a copy of `bare`.
   (sig paint-tile (Fn [(Ref Tile) (Ref (Array Byte)) Int Int Int] Tile))
   (defn paint-tile [bare atlas width column row]
     (let [keys (ints) other (ints) light (reals)
-          colours @(Tile.colour bare) leanings @(Tile.relief bare) glows @(Tile.lamps bare)
+          colours @(Tile.colour bare) leanings @(Tile.relief bare)
           sum-red 0.0 sum-green 0.0 sum-blue 0.0 solid 0]
       (do ; the tile as one number for each pixel, so that pixels of one colour are equal; -1 is a cut-out
           (for [y 0 TILE]
@@ -168,7 +171,7 @@
                   (let [die (Kans.seeded (+ 77 (Kans.hash2 column row))) wander-x (reals) wander-y (reals) blotch (reals) warmth (reals) streak (reals) fine (reals) depth (reals)
                         ; lines that run across give long streaks across
                         streaks-x (cond (> down (* across 1.3)) 3 (> across (* down 1.3)) 28 8) streaks-y (cond (> down (* across 1.3)) 28 (> across (* down 1.3)) 3 8)
-                        colour (Array.unsafe-raw &colours) relief (Array.unsafe-raw &leanings) lamps (Array.unsafe-raw &glows) last (- SIZE 1)]
+                        colour (Array.unsafe-raw &colours) relief (Array.unsafe-raw &leanings) last (- SIZE 1)]
                     (do (field! wander-x &die 6 6) (field! wander-y &die 6 6) (field! blotch &die 3 3) (field! warmth &die 2 2) (field! streak &die streaks-x streaks-y)
                         (field! fine &die (/ SIZE 2) (/ SIZE 2))
                         (for [y 0 SIZE]
@@ -183,7 +186,7 @@
                                           (real! depth at mean-light))
                                     (is-lamp key)
                                       (do (byte! colour out (red-of key)) (byte! colour (+ out 1) (green-of key)) (byte! colour (+ out 2) (blue-of key)) (byte! colour (+ out 3) 255.0)
-                                          (for [k 0 3] (byte! lamps (+ out k) 255.0))
+                                          (byte! relief (+ out 3) 255.0)
                                           (real! depth at mean-light))
                                     (let [speck (- (* 2.0 (Kans.part! &die)) 1.0) red (red-of key) green (green-of key) blue (blue-of key) warm (* (real warmth at) WARMTH)
                                           tone (sum 1.0 (* (real blotch at) BLOTCH) (* (real streak at) STREAK) (* (+ (* (real fine at) 0.6) (* speck 0.4)) SPECK))]
@@ -200,25 +203,24 @@
                                   (byte! relief (+ out 2) (+ 127.5 (* (* (- (real blotch at) (real warmth at)) 3.0) 127.5)))))))
                         (foreach [p &[wander-x wander-y blotch warmth streak fine depth]] (release @p)))))))
           (release keys) (release other) (release light)
-          (Tile.init colours leanings glows (< solid (* TILE TILE))))))
+          (Tile.init colours leanings (< solid (* TILE TILE))))))
 
   ; Puts the picture of a tile in one of the whole atlas, `wide` texels across, with its corner at `at`.
   (sig lay! (Fn [(Ptr Byte) Int Int (Ref (Array Byte))] Unit))
   (defn lay! [to wide at tile]
     (for [y 0 SIZE] (do (memcpy (Pointer.add to (* 4 (+ at (* y wide)))) (Pointer.add (Array.unsafe-raw tile) (* 4 (* y SIZE))) (* 4 SIZE)) ())))
 
-  ; Paints an atlas of four bytes for a pixel. `is-used` says of a column and a row whether the model shows that tile: an atlas is mostly empty.
-  (sig paint (Fn [(Ref (Array Byte)) Int Int (Fn [Int Int] Bool)] Paint))
-  (defn paint [atlas width height is-used]
-    (let [wide (* width SCALE) high (* height SCALE) n (* wide high) columns (/ width TILE) used []
-          room (fn [grey] (let [p (buffer Byte (* 4 n))] (do (blank! p n grey) p)))
-          to (Paint.init wide high (room NOTHING) (room LEVEL) (room DARK) false)]
-      (do (for [row 0 (/ height TILE)]
-            (for [column 0 columns]
-              (if (is-used column row) (set! used (Array.push-back used (+ column (* row columns)))) (Paint.set-cut! &to true))))
+  ; Paints an atlas of four bytes for a pixel, with each tile where `layout` has it. `is-used` says of a column and a row whether the model
+  ; shows that tile. What a tile looks like depends on its place in the atlas, and not on where it lies in the paint.
+  (sig paint (Fn [(Ref (Array Byte)) Int Int (Fn [Int Int] Bool) (Ref Inpakken.Layout)] Paint))
+  (defn paint [atlas width height is-used layout]
+    (let [across @(Inpakken.Layout.across layout) wide (* across SIZE) high (* @(Inpakken.Layout.down layout) SIZE) n (* wide high) columns (/ width TILE) used []
+          room (fn [colour] (let [p (buffer Byte (* 4 n))] (do (blank! p n colour) p)))
+          to (Paint.init wide high (room NOTHING) (room LEVEL) false)]
+      (do (for [t 0 (* columns (/ height TILE))] (when (is-used (mod t columns) (/ t columns)) (set! used (Array.push-back used t))))
           (let [bare (bare-tile) tiles (let [bare &bare] (Lanes.map &used (fn [t] (paint-tile bare atlas width (mod @t columns) (/ @t columns)))))]
             (for [i 0 (Array.length &tiles)]
-              (let [tile (Array.nth &tiles i) t @(Array.nth &used i) at (* SIZE (+ (mod t columns) (* wide (/ t columns))))]
-                (do (lay! @(Paint.colour &to) wide at (Tile.colour tile)) (lay! @(Paint.relief &to) wide at (Tile.relief tile)) (lay! @(Paint.lamps &to) wide at (Tile.lamps tile))
+              (let [tile (Array.nth &tiles i) place @(Array.nth (Inpakken.Layout.places layout) @(Array.nth &used i)) at (* SIZE (+ (mod place across) (* wide (/ place across))))]
+                (do (lay! @(Paint.colour &to) wide at (Tile.colour tile)) (lay! @(Paint.relief &to) wide at (Tile.relief tile))
                     (when @(Tile.cut tile) (Paint.set-cut! &to true))))))
           to))))

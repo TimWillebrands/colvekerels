@@ -176,13 +176,14 @@
           albedo (worn-paint colour s m (smoothstep 0f32 1f32 (* (.x (.extra s)) (+ 0.8f32 ragged))))
 
           slope (product (- (* (.xy relief) 2f32) 1f32) (.relief m) (- 1f32 (smoothstep (- max-level 3f32) (- max-level 1f32) level)))
-          longest (max (Vec3.dot (.grad-u s) (.grad-u s)) (Vec3.dot (.grad-v s) (.grad-v s)))
+          ; both in texels, as a paint need not be as wide as it is high
+          along-u (* (.grad-u s) (.x size)) along-v (* (.grad-v s) (.y size)) longest (max (Vec3.dot along-u along-u) (Vec3.dot along-v along-v))
           normal (if (> longest 0f32)
-                   (Vec3.normalize (+ (.normal s) (* (+ (* (.grad-u s) (.x slope)) (* (.grad-v s) (.y slope))) (inverse-sqrt longest))))
+                   (Vec3.normalize (+ (.normal s) (* (+ (* along-u (.x slope)) (* along-v (.y slope))) (inverse-sqrt longest))))
                    (.normal s))
           up (smoothstep 0.35f32 0.95f32 (.y (.flat s)))
-          roughness (clamp (+ (- (.roughness m) (product (.wet m) up (+ 0.25f32 (* 0.5f32 (.w relief))))) (* 0.3f32 (- 0.5f32 (.z relief)))) 0.05f32 1f32)
-          specular (.specular m) lamp (.x (look-tile (.texture2 h) uv rect level size)) waver (waver-of f s m)
+          roughness (clamp (+ (- (.roughness m) (product (.wet m) up 0.75f32)) (* 0.3f32 (- 0.5f32 (.z relief)))) 0.05f32 1f32)
+          specular (.specular m) lamp (.w relief) waver (waver-of f s m)
           emission (product (.lamp_color m) lamp (.lamp_glow m) waver) leaf 0f32]
       (do (when (> (.variation s) 0f32)
             (let [at (/ (.position s) (.brush_size m)) drift (- (+ (* 0.65f32 (space-noise at)) (* 0.35f32 (space-noise (+ (* at 2.3f32) 11f32)))) 0.5f32)]
@@ -458,12 +459,12 @@
   (sig model-shine (Fn [(Ptr Frame) Spot (Ptr MaterialHeader)] Shine))
   (defn model-shine [f s h]
     (let [m (params ModelMaterial h) uv (.uv s) size (size-of (.texture0 h)) per-tile (/ size (.tiles m)) rect (tile-rect uv (.rect s) (.tiles m))
-          level (clamp (level-at s size) 0f32 (log2 (min (.x per-tile) (.y per-tile)))) hollow (.z (look-tile (.texture1 h) uv rect level size))
+          level (clamp (level-at s size) 0f32 (log2 (min (.x per-tile) (.y per-tile)))) relief (look-tile (.texture1 h) uv rect level size) hollow (.z relief)
           colour (* (.xyz (look-tile (.texture0 h) uv rect level size)) (+ 1f32 (product (- hollow 0.5f32) 2f32 (.cavity m))))
           albedo (worn-paint colour s m (smoothstep 0f32 1f32 (* (.x (.extra s)) (+ 0.925f32 (* hollow 0.3f32))))) emission (Vec3.splat 0f32)]
       (do (when (> (.variation s) 0f32) (set! albedo (toned albedo s)))
           (when (> (.lamp_glow m) 0f32)
-            (let [lamp (.x (look-tile (.texture2 h) uv rect level size)) waver (waver-of f s m) room (.room m)]
+            (let [lamp (.w relief) waver (waver-of f s m) room (.room m)]
               (do (set! emission (product (.lamp_color m) lamp (.lamp_glow m) waver))
                   (when (> room 0f32)
                     ; The mean of `room-light` over a pane and all directions: how much light, and how much of it has the colour of what is

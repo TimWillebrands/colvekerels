@@ -41,7 +41,7 @@
               (do (Basis.memcpy texels (Array.unsafe-raw (Picture.bytes &picture)) size)
                   (Blocks.StandardMaterial.put! block albedo_color 1.0 1.0 1.0 1.0) (Blocks.StandardMaterial.put! block roughness 0.95) (Blocks.StandardMaterial.put! block metallic_specular 0.2)
                   (Blocks.StandardMaterial.put! block alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! block smooth_ 1.0)
-                  (Stof.Matter.init (Stof.add! Stof.PLAIN (Stof.picture! texels wide high true) 0 0 block Blocks.StandardMaterial.size) (Pointer.address texels) wide high false))))))
+                  (Stof.Matter.init (Stof.add! Stof.PLAIN (Stof.picture! texels wide high true) 0 block Blocks.StandardMaterial.size) (Pointer.address texels) wide high false))))))
   (sig map! (Fn [(Ref Boek.Book) Int] Unit))
   (defn map! [b i]
     (let [thing (Baan.thing i) matter (matter-of-map) size (Boek.numbers b thing "map_size") wide @(Array.nth &size 0) deep @(Array.nth &size 1) m (Maas.make) p (Maas.part! m matter)]

@@ -10,7 +10,7 @@
 
 (defmodule Model
   (use Basis)
-  (private bare count-list none-of known bad add-node! read! put-look! looks all-looks same-bytes? number-of rows index! row keep-text float-at accessor vec-at facet bounds! send-node! add-motion! quaternion skins all-skins keep-skin!)
+  (private bare count-list none-of known bad add-node! read! put-look! first-tile past-tile looks all-looks same-bytes? number-of rows index! row keep-text float-at accessor vec-at facet bounds! send-node! add-motion! quaternion skins all-skins keep-skin!)
 
   ; `name` is a text that ends in a 0. `up` is the node it hangs on, or -1. `mesh` is its number in the lantern, or -1; its points are
   ; those from `first` on, three for each triangle.
@@ -22,9 +22,10 @@
   (list-of Tracks Track)
   (deftype Motion [name (Ptr Byte) seconds Float64 loops Bool first Int count Int])
   (list-of Motions Motion)
-  ; `normals` and `uvs` belong to the points, and its atlas is `across` by `down` tiles.
+  ; `normals` and `uvs` belong to the points, and its atlas is `across` by `down` tiles. The paint holds fewer: `laid-across` by `laid-down`,
+  ; and `laid` says of each tile of the atlas which one of the paint it is (inpakken.slarp). It is null without a paint.
   (deftype Shape [name (Ptr Byte) nodes (Ptr Nodes.List) motions (Ptr Motions.List) tracks (Ptr Tracks.List) numbers (Ptr Maas.Reals.List) points (Ptr Maas.Reals.List)
-                  normals (Ptr Maas.Reals.List) uvs (Ptr Maas.Reals.List) across Float64 down Float64 matter Stof.Matter low Vec high Vec])
+                  normals (Ptr Maas.Reals.List) uvs (Ptr Maas.Reals.List) across Float64 down Float64 laid (Ptr Int32) laid-across Int laid-down Int matter Stof.Matter low Vec high Vec])
   (list-of Shapes Shape)
   (def known 0)
   (sig shapes (Fn [] (Ptr Shapes.List)))
@@ -56,7 +57,7 @@
                       (put-look! &(String.from-cstr @(Shape.name &shape)) now)
                       (unless (same-bytes? (Pointer.at Byte now) block Blocks.MATERIAL-SIZE)
                         (do (memcpy block (Pointer.at Byte now) Blocks.MATERIAL-SIZE)
-                            (Lamp.send! Lamp.UPDATE-MATERIAL &[@(Stof.Matter.number (Shape.matter &shape)) Stof.MODEL @(Skin.colour &s) @(Skin.relief &s) @(Skin.lamps &s)] &[now Blocks.ModelMaterial.size]) ()))
+                            (Lamp.send! Lamp.UPDATE-MATERIAL &[@(Stof.Matter.number (Shape.matter &shape)) Stof.MODEL @(Skin.colour &s) @(Skin.relief &s)] &[now Blocks.ModelMaterial.size]) ()))
                       (release (Pointer.at Byte now)))))))))
   (sig same-bytes? (Fn [(Ptr Byte) (Ptr Byte) Int] Bool))
   (defn same-bytes? [a b size] (let [same true] (do (for [i 0 size] (when (/= (Pointer.get a i) (Pointer.get b i)) (set! same false))) same)))
@@ -165,6 +166,21 @@
       (/ (cast Float64 (mod (Kans.hash4 (n @(Vec.x normal)) (n @(Vec.y normal)) (n @(Vec.z normal)) (rounded (* far 16.0))) 1024)) 1023.0)))
   ; Metres over which the damp at the foot of a model fades.
   (def FOOT 1.8)
+  ; Where the paint of a model has the tile in this column and row of the atlas: the left top corner of it, with the paint 1 wide and 1 high,
+  ; and how wide and high a tile is.
+  (deftype Laid [x Float64 y Float64 wide Float64 high Float64])
+  (sig laid-at (Fn [(Ref Shape) Int Int] Laid))
+  (defn laid-at [shape column row]
+    (let [columns (rounded @(Shape.across shape)) rows (rounded @(Shape.down shape)) laid @(Shape.laid shape)]
+      (if (or (Pointer.null? laid) (or (or (< column 0) (< row 0)) (or (>= column columns) (>= row rows))))
+        (Laid.init (/ (cast Float64 column) @(Shape.across shape)) (/ (cast Float64 row) @(Shape.down shape)) (/ 1.0 @(Shape.across shape)) (/ 1.0 @(Shape.down shape)))
+        (let [place (Int.max 0 (cast Int (Pointer.get laid (+ column (* row columns))))) wide (/ 1.0 (cast Float64 @(Shape.laid-across shape))) high (/ 1.0 (cast Float64 @(Shape.laid-down shape)))]
+          (Laid.init (* wide (cast Float64 (mod place @(Shape.laid-across shape)))) (* high (cast Float64 (/ place @(Shape.laid-across shape)))) wide high)))))
+  ; The first whole tile that three places lie in, and the last one but one, on an axis with n tiles.
+  (sig first-tile (Fn [Float64 Float64 Float64 Float64] Float64))
+  (defn first-tile [a b c n] (floor (+ 0.01 (* n (min a (min b c))))))
+  (sig past-tile (Fn [Float64 Float64 Float64 Float64] Float64))
+  (defn past-tile [a b c n] (ceil (- (* n (max a (max b c))) 0.01)))
   ; What a node shows, as a mesh in the making, in the place of that node: for the lantern, and for who makes another one of it, such as
   ; zaag.slarp. Who asks for it frees it.
   (sig mesh-of (Fn [(Ref Shape) Int] (Ptr Maas.Parts.List)))
@@ -172,31 +188,32 @@
     (let [normals @(Shape.normals shape) uvs @(Shape.uvs shape) across @(Shape.across shape) down @(Shape.down shape) node (Nodes.at @(Shape.nodes shape) i) place (place-of @(Shape.nodes shape) i) m (Maas.make) p (Maas.part! m @(Shape.matter shape)) foot (max 0.01 (min FOOT (- @(Vec.y (Shape.high shape)) @(Vec.y (Shape.low shape)))))]
       (do (for [k 0 (/ @(Node.count &node) 3)]
             (let [first (+ @(Node.first &node) (* 3 k)) u (fn [c] (cast Float64 (Maas.Reals.at uvs (* 2 (+ first c))))) v (fn [c] (cast Float64 (Maas.Reals.at uvs (+ 1 (* 2 (+ first c))))))
-                  ; the whole tiles that the face lies in
-                  low (fn [a b c n] (/ (floor (+ 0.01 (* n (min a (min b c))))) n)) high (fn [a b c n] (/ (ceil (- (* n (max a (max b c))) 0.01)) n))
+                  ; the whole tiles that the face lies in, and where the paint has the first of them
+                  left (first-tile (u 0) (u 1) (u 2) across) top (first-tile (v 0) (v 1) (v 2) down) laid (laid-at shape (cast Int left) (cast Int top)) wide @(Laid.wide &laid) high @(Laid.high &laid)
+                  right (+ @(Laid.x &laid) (* wide (- (past-tile (u 0) (u 1) (u 2) across) left))) bottom (+ @(Laid.y &laid) (* high (- (past-tile (v 0) (v 1) (v 2) down) top)))
                   a (Ruimte.spot &place &(point shape first)) b (Ruimte.spot &place &(point shape (+ first 1))) c (Ruimte.spot &place &(point shape (+ first 2)))
                   normal (heading &(cross &(minus &b &a) &(minus &c &a))) tone (facet &normal (dot &normal &a))]
               (for [corner 0 3]
                 (let [at (+ first corner) here (point shape at) height (/ (- @(Vec.y &(Ruimte.spot &place &here)) @(Vec.y (Shape.low shape))) foot)
                       n (fn [k] (cast Float64 (Maas.Reals.at normals (+ k (* 3 at)))))]
-                  (do (Maas.say3! @(Maas.Part.points &p) &here) (Maas.say3! @(Maas.Part.normals &p) &(vec (n 0) (n 1) (n 2))) (Maas.say2! @(Maas.Part.uv &p) (u corner) (v corner))
+                  (do (Maas.say3! @(Maas.Part.points &p) &here) (Maas.say3! @(Maas.Part.normals &p) &(vec (n 0) (n 1) (n 2))) (Maas.say2! @(Maas.Part.uv &p) (+ @(Laid.x &laid) (* wide (- (* across (u corner)) left))) (+ @(Laid.y &laid) (* high (- (* down (v corner)) top))))
                       (Maas.say2! @(Maas.Part.extra &p) (clamp height 0.0 1.0) tone)
-                      (Maas.say4! @(Maas.Part.rects &p) (low (u 0) (u 1) (u 2) across) (low (v 0) (v 1) (v 2) down) (high (u 0) (u 1) (u 2) across) (high (v 0) (v 1) (v 2) down)))))))
+                      (Maas.say4! @(Maas.Part.rects &p) @(Laid.x &laid) @(Laid.y &laid) right bottom))))))
           m)))
   (sig send-node! (Fn [(Ref Shape) Int] Int))
   (defn send-node! [shape i]
     (if Lamp.quiet (Lamp.send! Lamp.MESH &(the (Array Int) []) &(the (Array Int) []))
       (let [m (mesh-of shape i) number (Maas.send! m)] (do (Maas.free! m) number))))
 
-  ; What the paint of a model was made of, for `lit!`: its three pictures, and a copy of its block.
-  (deftype Skin [model Int colour Int relief Int lamps Int block Int])
+  ; What the paint of a model was made of, for `lit!`: its two pictures, and a copy of its block.
+  (deftype Skin [model Int colour Int relief Int block Int])
   (list-of Skins Skin)
   (def skins 0)
   (sig all-skins (Fn [] (Ptr Skins.List)))
   (defn all-skins [] (do (when (= skins 0) (set! skins (Pointer.address (Skins.make 64)))) (Pointer.at Skins.List skins)))
-  (sig keep-skin! (Fn [Int Int Int Int] Unit))
-  (defn keep-skin! [a b c block]
-    (let [own (Stof.blank)] (do (memcpy (Pointer.at Byte own) (Pointer.at Byte block) Blocks.MATERIAL-SIZE) (Skins.push! (all-skins) (Skin.init (Shapes.length (shapes)) a b c own)))))
+  (sig keep-skin! (Fn [Int Int Int] Unit))
+  (defn keep-skin! [a b block]
+    (let [own (Stof.blank)] (do (memcpy (Pointer.at Byte own) (Pointer.at Byte block) Blocks.MATERIAL-SIZE) (Skins.push! (all-skins) (Skin.init (Shapes.length (shapes)) a b own)))))
   ; A material for a body of this model that gives light by itself, as a spirit does: `glow` for the grey of it, and `eyes` for its cyan
   ; parts. The number of the paint that it has when nothing of it was kept.
   (sig lit! (Fn [Int Float64 Float64] Int))
@@ -206,7 +223,7 @@
         (let [s (Skins.at (all-skins) i) m (Stof.blank)]
           (do (memcpy (Pointer.at Byte m) (Pointer.at Byte @(Skin.block &s)) Blocks.MATERIAL-SIZE)
               (Blocks.ModelMaterial.put! m spirit_glow glow) (Blocks.ModelMaterial.put! m spirit_eye_glow eyes)
-              (Stof.add! Stof.MODEL @(Skin.colour &s) @(Skin.relief &s) @(Skin.lamps &s) m Blocks.ModelMaterial.size))))))
+              (Stof.add! Stof.MODEL @(Skin.colour &s) @(Skin.relief &s) m Blocks.ModelMaterial.size))))))
   ; The same model with the panes of its windows dark: its own paint when nothing of it was kept.
   (sig dark! (Fn [Int] Int))
   (defn dark! [model]
@@ -215,27 +232,32 @@
         (let [s (Skins.at (all-skins) i) m (Stof.blank)]
           (do (memcpy (Pointer.at Byte m) (Pointer.at Byte @(Skin.block &s)) Blocks.MATERIAL-SIZE)
               (Blocks.ModelMaterial.put! m lamp_glow 0.02)
-              (Stof.add! Stof.MODEL @(Skin.colour &s) @(Skin.relief &s) @(Skin.lamps &s) m Blocks.ModelMaterial.size))))))
+              (Stof.add! Stof.MODEL @(Skin.colour &s) @(Skin.relief &s) m Blocks.ModelMaterial.size))))))
 
-  ; Paints the atlas and makes the material. The texels of a paint with holes stay: the lantern looks at them for each mesh.
+  ; Paints the tiles that show and makes the material. The texels of a paint with holes stay: the lantern looks at them for each mesh.
   (sig dress! (Fn [(Ref Shape) (Ref Picture) (Ptr Maas.Reals.List) Int] Unit))
   (defn dress! [shape atlas uvs block]
-    (if Lamp.quiet (do (Shape.set-matter! shape (Stof.Matter.init 0 0 0 0 false)) (release (Pointer.at Byte block))) (let [columns (/ @(Picture.width atlas) Verf.TILE) rows (/ @(Picture.height atlas) Verf.TILE) used (buffer Bool (* columns rows)) across (cast Float64 columns) down (cast Float64 rows)]
-      (do (for [i 0 (* columns rows)] (Pointer.set! used i false))
-          (for [k 0 (/ (Maas.Reals.length uvs) 6)]
-            (let [n (fn [c] (cast Float64 (Maas.Reals.at uvs (+ c (* 6 k))))) low (fn [a b c n] (cast Int (floor (+ 0.01 (* n (min a (min b c))))))) high (fn [a b c n] (cast Int (ceil (- (* n (max a (max b c))) 0.01))))
-                  left (low (n 0) (n 2) (n 4) across) top (low (n 1) (n 3) (n 5) down)]
-              (for [y top (Int.max (high (n 1) (n 3) (n 5) down) (+ top 1))]
-                (for [x left (Int.max (high (n 0) (n 2) (n 4) across) (+ left 1))]
-                  (when (all (>= x 0) (>= y 0) (< x columns) (< y rows)) (Pointer.set! used (+ x (* y columns)) true))))))
-          (let [paint (Verf.paint (Picture.bytes atlas) (* columns Verf.TILE) (* rows Verf.TILE) (fn [x y] (Pointer.get used (+ x (* y columns)))))
-                wide @(Verf.Paint.wide &paint) high @(Verf.Paint.high &paint) cut @(Verf.Paint.cut &paint)
-                a (Stof.picture! @(Verf.Paint.colour &paint) wide high true) b (Stof.picture! @(Verf.Paint.relief &paint) wide high false) c (Stof.picture! @(Verf.Paint.lamps &paint) wide high false)]
-            (do (Blocks.ModelMaterial.put! block tiles across down)
-                (keep-skin! a b c block)
-                (release @(Verf.Paint.relief &paint)) (release @(Verf.Paint.lamps &paint))
-                (Shape.set-matter! shape (Stof.Matter.init (Stof.add! Stof.MODEL a b c block Blocks.ModelMaterial.size) (if cut (Pointer.address @(Verf.Paint.colour &paint)) 0) wide high false))))
-          (release used)))))
+    (if Lamp.quiet (do (Shape.set-matter! shape (Stof.Matter.init 0 0 0 0 false)) (release (Pointer.at Byte block)))
+      (let [columns (/ @(Picture.width atlas) Verf.TILE) rows (/ @(Picture.height atlas) Verf.TILE) used (Array.repeat (* columns rows) false) across (cast Float64 columns) down (cast Float64 rows)
+            blocks (Inpakken.Blocks.make 16) inside true]
+        (do (for [k 0 (/ (Maas.Reals.length uvs) 6)]
+              (let [n (fn [c] (cast Float64 (Maas.Reals.at uvs (+ c (* 6 k))))) low (fn [a b c n] (cast Int (first-tile a b c n))) high (fn [a b c n] (cast Int (past-tile a b c n)))
+                    left (low (n 0) (n 2) (n 4) across) top (low (n 1) (n 3) (n 5) down) right (Int.max (high (n 0) (n 2) (n 4) across) (+ left 1)) bottom (Int.max (high (n 1) (n 3) (n 5) down) (+ top 1))]
+                (if (any (< left 0) (< top 0) (> right columns) (> bottom rows)) (set! inside false)
+                  (do (Inpakken.add! blocks &(Inpakken.Block.init left top right bottom))
+                      (for [y top bottom] (for [x left right] (Array.aset! &used (+ x (* y columns)) true)))))))
+            ; a face that goes past the edge of its atlas has no whole tiles to move
+            (let [layout (if inside (Inpakken.pack blocks columns rows) (Inpakken.as-is columns rows)) laid (buffer Int32 (* columns rows))
+                  paint (let [used &used] (Verf.paint (Picture.bytes atlas) (* columns Verf.TILE) (* rows Verf.TILE) (fn [x y] @(Array.nth used (+ x (* y columns)))) &layout))
+                  wide @(Verf.Paint.wide &paint) high @(Verf.Paint.high &paint) cut @(Verf.Paint.cut &paint) colour @(Verf.Paint.colour &paint)
+                  a (Stof.picture! colour wide high true) b (Stof.picture! @(Verf.Paint.relief &paint) wide high false)]
+              (do (for [i 0 (* columns rows)] (Pointer.set! laid i (cast Int32 @(Array.nth (Inpakken.Layout.places &layout) i))))
+                  (Shape.set-laid! shape laid) (Shape.set-laid-across! shape @(Inpakken.Layout.across &layout)) (Shape.set-laid-down! shape @(Inpakken.Layout.down &layout))
+                  (Blocks.ModelMaterial.put! block tiles (cast Float64 @(Inpakken.Layout.across &layout)) (cast Float64 @(Inpakken.Layout.down &layout)))
+                  (keep-skin! a b block)
+                  (release @(Verf.Paint.relief &paint)) (unless cut (release colour))
+                  (Shape.set-matter! shape (Stof.Matter.init (Stof.add! Stof.MODEL a b block Blocks.ModelMaterial.size) (if cut (Pointer.address colour) 0) wide high false))))
+            (Inpakken.Blocks.free blocks)))))
 
   (sig count-list (Fn [(Ref (Array Byte)) Int] Int))
   (defn count-list [t list] (let [n 0 k (Json.first t list)] (do (while (>= k 0) (do (set! n (+ n 1)) (set! k (Json.next t k)))) n)))
@@ -256,7 +278,7 @@
               (let [long (cell 12) t (String.slice &bytes 20 (+ 20 long)) bin (+ (Pointer.address (Array.unsafe-raw &bytes)) (+ 28 long))
                     image (number-of &t (Json.field &t 0 "images") 0) view (number-of &t (Json.field &t 0 "bufferViews") (Json.int &t (Json.field &t image "bufferView") 0))
                     from (+ (+ 28 long) (Json.int &t (Json.field &t view "byteOffset") 0)) atlas (Picture.read &(String.slice &bytes from (+ from (Json.int &t (Json.field &t view "byteLength") 0))))
-                    shape (Shape.init (keep-text @name) (Nodes.make 1) (Motions.make 0) (Tracks.make 0) (Maas.Reals.make 0) (Maas.Reals.make 3000) (Maas.Reals.make 3000) (Maas.Reals.make 2000) 1.0 1.0 (Stof.Matter.init 0 0 0 0 false) (origin) (origin))
+                    shape (Shape.init (keep-text @name) (Nodes.make 1) (Motions.make 0) (Tracks.make 0) (Maas.Reals.make 0) (Maas.Reals.make 3000) (Maas.Reals.make 3000) (Maas.Reals.make 2000) 1.0 1.0 (Pointer.null) 0 0 (Stof.Matter.init 0 0 0 0 false) (origin) (origin))
                     normals @(Shape.normals &shape) uvs @(Shape.uvs &shape) places (none-of (count-list &t (Json.field &t 0 "nodes")))
                     roots (Json.first &t (Json.field &t (Json.first &t (Json.field &t 0 "scenes")) "nodes")) k (Json.first &t (Json.field &t 0 "animations")) block (Stof.model)]
                 (match atlas
@@ -268,8 +290,8 @@
                           (while (>= k 0) (do (add-motion! &t bin &shape k &places) (set! k (Json.next &t k))))
                           (bounds! &shape)
                           (put-look! name block)
-                          (if bare (release (Pointer.at Byte block)) (dress! &shape &picture uvs block))
                           (Shape.set-across! &shape (cast Float64 (/ @(Picture.width &picture) Verf.TILE))) (Shape.set-down! &shape (cast Float64 (/ @(Picture.height &picture) Verf.TILE)))
+                          (if bare (release (Pointer.at Byte block)) (dress! &shape &picture uvs block))
                           (let [nodes @(Shape.nodes &shape)]
                             (for [i 0 (Nodes.length nodes)]
                               (let [node (Nodes.at nodes i)]
@@ -282,7 +304,7 @@
   (sig bare! (Fn [(Ref (Array Byte))] Shape))
   (defn bare! [name]
     (do (set! bare true)
-        (let [n (read! name)] (do (set! bare false) (if (< n 0) (Shape.init (keep-text @name) (Nodes.make 0) (Motions.make 0) (Tracks.make 0) (Maas.Reals.make 0) (Maas.Reals.make 0) (Maas.Reals.make 0) (Maas.Reals.make 0) 1.0 1.0 (Stof.Matter.init 0 0 0 0 false) (origin) (origin))
+        (let [n (read! name)] (do (set! bare false) (if (< n 0) (Shape.init (keep-text @name) (Nodes.make 0) (Motions.make 0) (Tracks.make 0) (Maas.Reals.make 0) (Maas.Reals.make 0) (Maas.Reals.make 0) (Maas.Reals.make 0) 1.0 1.0 (Pointer.null) 0 0 (Stof.Matter.init 0 0 0 0 false) (origin) (origin))
                                                                 (let [shape (at n)] (do (Shapes.cut! (shapes) n) shape)))))))
   (sig free-bare! (Fn [(Ref Shape)] Unit))
   (defn free-bare! [s]

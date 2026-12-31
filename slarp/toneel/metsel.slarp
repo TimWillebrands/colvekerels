@@ -13,17 +13,19 @@
 
 (defmodule Metsel
   (use Basis)
-  (private tiles wave lay! corner! cells cell keep! floor-to hang! middle-of)
+  (private board tiles laid wave lay! corner! cells cell keep! floor-to hang! middle-of)
   ; Metres over which the damp at a foot fades, as in model.slarp.
   (def FOOT 1.8)
   (def DRY 1.0e300)
   ; `space` is where the piece stands in the world, and `back` the way out of it. `warp` is how far, in metres, the wave bends a panel at
   ; most, and `damp` the height in the world where the damp begins, or DRY.
   (deftype Work [space Ruimte.Place back Ruimte.Place warp Float64 damp Float64 panels Int mesh (Ptr Maas.Parts.List) part Maas.Part])
+  ; The model whose paint it takes, or -1.
+  (def board -1)
   (sig begin (Fn [(Ref Ruimte.Place)] Work))
   (defn begin [space]
     ; without the picture of the board: no tile of a paint has a hole in it, and the lantern looks for holes in every texel of a triangle
-    (let [board (Model.named &(str "korps_verf")) mesh (Maas.make) matter (Stof.Matter.init (if (< board 0) 0 (let [shape (Model.at board)] @(Stof.Matter.number (Model.Shape.matter &shape)))) 0 0 0 false)]
+    (let [found (do (set! board (Model.named &(str "korps_verf"))) board) mesh (Maas.make) matter (Stof.Matter.init (if (< found 0) 0 (let [shape (Model.at found)] @(Stof.Matter.number (Model.Shape.matter &shape)))) 0 0 0 false)]
       (Work.init @space (Ruimte.back space) 0.06 DRY 0 mesh (Maas.part! mesh matter))))
 
   ; Where each paint is on the board: the tiles that take turns, each as column + 8 * row.
@@ -31,6 +33,11 @@
   (defn tiles [paint]
     (cond (String.is paint "natuursteen") [3 4 5] (String.is paint "pleister") [24 25 26 27 8 24 25 26 8 27 26 9] (String.is paint "planken") [10 11] (String.is paint "balk") [12]
           (String.is paint "leien") [13 14] (String.is paint "plavuizen") [16 17] (String.is paint "kasseien") [18 19] (String.is paint "lood") [20] (String.is paint "stro") [21] [0 1 2]))
+  ; Where the paint of the board has a tile.
+  (sig laid (Fn [Int] Model.Laid))
+  (defn laid [tile]
+    (if (< board 0) (Model.Laid.init (/ (cast Float64 (mod tile 8)) 8.0) (/ (cast Float64 (/ tile 8)) 8.0) 0.125 0.125)
+      (let [shape (Model.at board)] (Model.laid-at &shape (mod tile 8) (/ tile 8)))))
   ; The slow wave that everything is bent by, each axis -1 to 1.
   (sig wave (Fn [(Ref Vec)] Vec))
   (defn wave [at]
@@ -41,11 +48,11 @@
   ; One corner of a panel, `x` and `y` in its plane, in the tile whose left low corner is at `left`, `low`.
   (sig corner! (Fn [(Ref Work) (Ref Ruimte.Place) (Ref Vec) Float64 Float64 Float64 Float64 Int Float64] Unit))
   (defn corner! [w plane normal x y left low tile tone]
-    (let [at (Ruimte.spot plane &(vec x y 0.0)) world (Ruimte.spot (Work.space w) &at) p (Work.part w) column (cast Float64 (mod tile 8)) row (cast Float64 (/ tile 8)) warp @(Work.warp w) damp @(Work.damp w)]
+    (let [at (Ruimte.spot plane &(vec x y 0.0)) world (Ruimte.spot (Work.space w) &at) p (Work.part w) at-board (laid tile) wide @(Model.Laid.wide &at-board) high @(Model.Laid.high &at-board) column @(Model.Laid.x &at-board) row @(Model.Laid.y &at-board) warp @(Work.warp w) damp @(Work.damp w)]
       (do (Maas.say3! @(Maas.Part.points p) &(if (> warp 0.0) (plus &at &(Ruimte.way (Work.back w) &(times &(wave &world) warp))) at)) (Maas.say3! @(Maas.Part.normals p) normal)
-          (Maas.say2! @(Maas.Part.uv p) (/ (+ column (clamp (- x left) 0.0 1.0)) 8.0) (/ (+ row (- 1.0 (clamp (- y low) 0.0 1.0))) 8.0))
+          (Maas.say2! @(Maas.Part.uv p) (+ column (* wide (clamp (- x left) 0.0 1.0))) (+ row (* high (- 1.0 (clamp (- y low) 0.0 1.0)))))
           (Maas.say2! @(Maas.Part.extra p) (if (= damp DRY) 1.0 (clamp (/ (- @(Vec.y &world) damp) FOOT) 0.0 1.0)) tone)
-          (Maas.say4! @(Maas.Part.rects p) (/ column 8.0) (/ row 8.0) (/ (+ column 1.0) 8.0) (/ (+ row 1.0) 8.0)))))
+          (Maas.say4! @(Maas.Part.rects p) column row (+ column wide) (+ row high)))))
   ; A shape that lies in one tile. Its front runs with the clock.
   (sig lay! (Fn [(Ref Work) (Ref Ruimte.Place) (Ref Vec) (Ref (Array Float64)) Float64 Float64 Int Float64] Unit))
   (defn lay! [w plane normal shape left low tile tone]

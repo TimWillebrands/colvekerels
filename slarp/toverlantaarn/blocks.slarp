@@ -32,8 +32,8 @@
   ; Every material begins with this header: its kind and its textures. The block of its kind
   ; follows. A material takes MATERIAL-SIZE bytes.
   (def MATERIAL-SIZE 256)
-  (defblock MaterialHeader (uint kind) (uint texture0) (uint texture1) (uint texture2))
-  ; A model. Its textures are the albedo, the relief and the lamps.
+  (defblock MaterialHeader (uint kind) (uint texture0) (uint texture1) (uint unused))
+  ; A model. Its textures are the albedo with its holes, and the relief with the lamps in its alpha.
   (defblock ModelMaterial (vec2 tiles) (vec4 albedo_color) (float alpha_scissor) (float relief) (float cavity) (float roughness) (float specular)
     (float wet) (float value) (float saturation) (float foot_shade) (vec3 damp_colour) (float damp_stain) (float facet_variation)
     (float brush_size) (vec3 lamp_color) (float lamp_glow) (float lamp_flicker) (vec3 spirit_light) (float spirit_glow) (float spirit_eye_glow) (float sway) (float thin) (float room))

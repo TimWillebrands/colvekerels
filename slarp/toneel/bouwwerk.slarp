@@ -16,7 +16,7 @@
     (let [block (Stof.blank)]
       (do (Blocks.StandardMaterial.put! block albedo_color (Stof.light 0.3529) (Stof.light 0.2745) (Stof.light 0.1961) 1.0) (Blocks.StandardMaterial.put! block roughness 1.0)
           (Blocks.StandardMaterial.put! block metallic_specular 0.5) (Blocks.StandardMaterial.put! block alpha_scissor_threshold 0.5) (Blocks.StandardMaterial.put! block two_sided 1.0) (Blocks.StandardMaterial.put! block smooth_ 1.0)
-          (Stof.Matter.init (Stof.add! Stof.PLAIN 0 0 0 block Blocks.StandardMaterial.size) 0 0 0 false))))
+          (Stof.Matter.init (Stof.add! Stof.PLAIN 0 0 block Blocks.StandardMaterial.size) 0 0 0 false))))
   (sig rope! (Fn [Int (Ref Vec)] Unit))
   (defn rope! [node far]
     (let [a (vec 0.0 TOP 0.0) z (plus &a far) way (minus &z &a) long (magnitude &way) along (heading &way) across (cross &along &(vec 0.0 1.0 0.0)) side (if (< (dot &across &across) 0.0001) (vec 1.0 0.0 0.0) (heading &across)) up (heading &(cross &side &along))
