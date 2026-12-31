@@ -85,7 +85,8 @@ If the game runs slowly, click **Beeld** in the corner of the start menu until
 it says *Laag*. On a fast graphics card, *Hoog* looks best.
 
 To begin the campaign, walk to the map table in the great hall. The map opens
-by itself: pick a difficulty and press **Vertrek**.
+by itself: pick a difficulty and press **Vertrek**. **Kies een veld** in the start
+menu goes straight into a level, alone or with friends.
 
 ## Make your own levels
 
@@ -93,12 +94,23 @@ by itself: pick a difficulty and press **Vertrek**.
 *Play* to try it; `F8` goes back. Friends can come in with an invitation: press the coloured initials at
 the top right.
 
-What you make is saved in a folder of your own, and the campaign plays your version of a level from then
-on. Throw the folder `wereld` away to have the levels of the game again:
+What you make is saved in a folder of your own, `wereld`. It has only what is yours: a level of the game that
+you changed, or one that you made. Take a file away to have that of the game again:
 
 - **Windows:** `%APPDATA%\Colvekerels\wereld`
 - **Linux:** `~/.local/share/Colvekerels/wereld`
 - **macOS:** `~/Library/Application Support/Colvekerels/wereld`
+
+A campaign that you or a friend made is a folder with text files. Put it in `wereld/veldtochten/` there and
+open the map table, or **Kies een veld** in the start menu: it stands beside the others, without starting the
+game again. What you made has a quill and the words *zelf gemaakt*. Who plays with you needs nothing: they get
+it from you. [A level of your own](docs/maken.md#a-level-of-your-own) shows how one is written.
+
+An agent such as Claude Code can make levels too, look at them and try them. Click **Agents** in the corner of
+the start menu off and on again, and paste what is on your clipboard then in a terminal. It can also open
+what it made in your game, and never ends a match that you began. Leave **Agents** on *uit* when you do not
+want that. This does not work on Windows yet.
+[Agents in the game](docs/werkplaats.md#agents-in-the-game) says more.
 
 What you made with version 0.5.1 or before comes along the first time that you
 start a newer one.

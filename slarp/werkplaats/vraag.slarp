@@ -1,6 +1,7 @@
 ; The requests: one JSON object in, one out. See "Requests" in docs/werkplaats.md. The same
 ; requests in the same order give the same document, ids and answers.
 (include "notities.slarp")
+(include "velden.slarp")
 
 (defmodule Vraag
   (use Lezer Document Wijzigen Maken)
@@ -251,6 +252,8 @@
         (is-it "uses")
         (let [name (text-of j "of") places (Array.map &(uses &d &(str "") &name) (let [r &d] (fn [u] (str "{\"id\":" (id-at r (Use.spot u)) ",\"at\":" (Json.quote &(address r (Use.spot u))) (if (= (Array.length (Use.key u)) 0) (str "") (str ",\"key\":" (Json.quote (Use.key u)))) "}"))))]
           (if (= (Array.length &name) 0) (no d (str "say of what: of")) (yes d (str ",\"places\":" (listed &places)))))
+        ; What can be played.
+        (is-it "levels") (let [paths (fn [name] (Array.map &(Json.items &(part-of j name)) (fn [p] (Json.said p)))) all (Velden.listed &d &(paths "own") &(paths "changed"))] (yes d all))
         (is-it "change") (change d who j)
         (is-it "undo") (take-undo d who j)
         (is-it "redo") (redo d who)

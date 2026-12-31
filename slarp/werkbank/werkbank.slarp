@@ -5,7 +5,8 @@
 ;   (Werkbank.hear!)                      what just happened (Sdl); true when it is not for the game
 ;   (Werkbank.tick!)  (Werkbank.frame! seconds)    in every tick after Sessie.tick!, and in every picture between Vel.begin! and Vel.end!
 ;   (Werkbank.close!)                     before the session is left. When the session ended by itself, `tick!` does it
-;   first-file, saves, folder, with-agents        what the command line asked, before it opens
+;   first-file, saves, folder        what the command line asked, before it opens
+;   (Werkbank.door! seconds)              in every picture of the game: the door for agents while no editor is open, and the line at the bottom
 ;
 ; It goes on while everybody is in a match to try a level: then only F8, the line at the bottom and the agents are there. Without a screen
 ; there is the document and the door for agents.
@@ -20,11 +21,10 @@
 (defmodule Werkbank
   (use Basis)
   (use Teksten)
-  (private seen went note note-left leaving was-editing world-open middle types invite-port note! talk-now! let-agents! stand! leave-keys! kept-file kept-brings LEAVE)
-  ; What the command line asked: the file that is open at first, the folder of the document, whether it is saved, and whether agents may come.
-  (def first-file 0) (def folder 0) (def saves true) (def with-agents true)
+  (private seen went note note-left leaving was-editing world-open middle types invite-port note! talk-now! let-agents! stand! leave-keys! kept-file kept-brings LEAVE outside-open)
+  ; What the command line asked: the file that is open at first, the folder of the document, and whether it is saved.
+  (def first-file 0) (def folder 0) (def saves true)
   (def open-path 0)                  ; the file that is open, a text
-  (def agents-on true)
   (def telling false)                ; the panels tell the middle something: what it says back is no news to them
   (def seen 0)                       ; up to which change this person has the news
   (def went 0)                       ; who took everybody to a match or back just now
@@ -46,13 +46,17 @@
   (defn begin-all! []
     (do ; a try keeps nothing of the campaign, and brings nobody to the next chapter
         (set! kept-file Veldtocht.file) (set! kept-brings Veldtocht.brings-back) (set! Veldtocht.file (Net.keep! &(str "geen"))) (set! Veldtocht.brings-back false)
-        (set! was-editing false) (set! world-open false) (set! leaving 0.0) (set! went 0) (set! agents-on true) (put! open-path &(str ""))
+        (set! was-editing false) (set! world-open false) (set! leaving 0.0) (set! went 0) (Agentdeur.shut!) (set! outside-open false) (put! open-path &(str ""))
         (unless Lamp.quiet (do (Panelen.begin!) (Muziekvel.begin!)))))
   ; `invited` is the port at which others can come in already, or 0.
   (sig open! (Fn [Int] Unit))
   (defn open! [invited]
     (do (close!) (begin-all!) (set! invite-port invited) (set! Kamer.saves saves)
-        (Kamer.open! &(let [asked (of folder)] (cond (= (Array.length &asked) 0) (Wereldboek.folder true) (String.ends &asked "/") asked (str &asked "/"))))
+        ; What this person changes goes in their own folder, when there is one.
+        (let [asked (of folder) game (Wereldboek.base) own (Wereldboek.own) none (str "")]
+          (cond (> (Array.length &asked) 0) (Kamer.open! &none &(if (String.ends &asked "/") @&asked (str &asked "/")))
+                (> (Array.length &own) 0) (do (Schijf.make-folder! &own) (Kamer.open! &game &own))
+                (Kamer.open! &none &game)))
         (when (= (agents) 1) (let-in!))))
   (sig expect! (Fn [] Unit))
   (defn expect! [] (do (close!) (begin-all!) (Kamer.expect!)))
@@ -140,21 +144,32 @@
 
   ; --- the agents ------------------------------------------------------------
 
-  ; 1: they may come in; 0: they may not; -1: that is not for this person to say.
+  ; 1: they may come in; 0: they may not; -1: that is not for this person to say. The switch is that of the whole game (agentdeur.slarp).
   (sig agents (Fn [] Int))
-  (defn agents [] (cond (any (not Kamer.ours) (not with-agents)) -1 agents-on 1 0))
+  (defn agents [] (cond (any (not Kamer.ours) (= Agentdeur.said 0)) -1 (Agentdeur.may?) 1 0))
   (sig let-in! (Fn [] Unit))
   (defn let-in! [] (when (Kamer.is-open?) (Agentdeur.open! &(of Kamer.folder) &(of Kamer.document))))
   (sig let-agents! (Fn [Bool] Unit))
   (defn let-agents! [on]
     (when (and (>= (agents) 0) (/= (if on 1 0) (agents)))
-      (do (set! agents-on on)
+      (do (Agentdeur.let! on)
           (if on (let-in!) (do (Gesprek.halt! &(str "Stopped, because agents may not join any more.")) (Agentdeur.shut!) (Agentwerk.forget!)))
           (Kamer.agents! &(the (Array (Array Byte)) [])))))
+  ; Without an editor: in the start menu, and in a match of the game. A game that nobody plays, as in a test, has no door there unless it was told to.
+  (def with-door false) (def outside-open false)
+  (sig door! (Fn [Float64] Unit))
+  (defn door! [seconds]
+    (unless (here?)
+      (let [may (all with-door (Agentdeur.may?))]
+        (do (cond (= may outside-open) ()
+                  may (let [at (Wereldboek.writes)] (do (set! outside-open true) (Schijf.make-folder! &at) (Agentdeur.open! &at &(str ""))))
+                  (do (set! outside-open false) (Agentdeur.shut!) (Agentwerk.forget!) (Kamer.agents! &(the (Array (Array Byte)) []))))
+            (when may (do (Agentdeur.serve! (= Sessie.next 0)) (Agentwerk.step! seconds)))
+            (pass-note! seconds)))))
   (sig talk-now! (Fn [] Unit))
   (defn talk-now! [] (when (and (Panelen.there?) (= (agents) 1)) (Panelen.talk! &(Gesprek.rows))))
 
-  ; --- one line for a person, in the editor and in the match that is tried ----
+  ; --- one line for a person, in the editor and in the match that is tried, and about an agent everywhere ----
 
   (sig say! (Fn [(Ref (Array Byte)) Float64] Unit))
   (defn say! [text seconds] (do (put! note text) (set! note-left seconds)))
@@ -164,6 +179,17 @@
     (let [text (of note) s (Rijen.style 1 20) wide (+ 40.0 (Teken.wide &s &text)) high (+ 24.0 (Regel.high &s)) left (Basis.floor (+ x (* 0.5 (- w wide)))) top (Basis.floor (- (+ y h) (+ (* Vel.unit (if (editing?) 90.0 150.0)) high))) ink (Rijen.colour 6 1.0)]
       (do (Teken.round! left top wide high (min 24.0 (* 0.5 high)) &(Rijen.colour 2 0.92)) (Teken.text! &s (+ left 20.0) (sum top (* 0.5 high) 7.0) &text &ink) ())))
   (export note! "werkbank_note")
+  (sig pass-note! (Fn [Float64] Unit))
+  (defn pass-note! [seconds]
+    (when (/= note 0)
+      (do (set! note-left (- note-left seconds))
+          (let [text (of note)]
+            (cond (= (Array.length &text) 0) ()
+                  (<= note-left 0.0) (put! note &(str ""))
+                  (here?) (Vel.paint! 0.0 0.0 (Pointer.of note!) 0)
+                  Lamp.quiet ()
+                  ; outside the editor it is on paper, as all that the game says
+                  (Vel.column! (do (Vel.paper! Papier.PERKAMENT) (Vel.at! Vel.MIDDLE Vel.START) (Vel.room! 20.0 12.0 26.0 16.0) (Vel.shift! 0.0 60.0) (Vel.say! Papier.TEKST &text) (Vel.letters! 24))))))))
 
   ; --- the hands -------------------------------------------------------------
 
@@ -216,6 +242,4 @@
                 (unless Lamp.quiet (do (Muziekvel.draw!) (Panelen.draw!)))))
           (let [now (and (editing?) (or (Panelen.typing?) (Muziekvel.typing?)))] (when (/= now types) (do (set! types now) (when (/= Venster.window 0) (Sdl.type! Venster.window now)))))
           (Invoer.begin!)
-          (when (/= note 0)
-            (do (set! note-left (- note-left seconds))
-                (when (let [t (of note)] (> (Array.length &t) 0)) (if (<= note-left 0.0) (put! note &(str "")) (Vel.paint! 0.0 0.0 (Pointer.of note!) 0)))))))))
+          (pass-note! seconds)))))

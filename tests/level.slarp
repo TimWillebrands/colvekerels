@@ -4,19 +4,24 @@
 ; screen or sound.
 ;
 ;   tests/level.slarp stroe
+;   tests/level.slarp veldtochten/NAME/LEVEL --eigen      one of this person, in the folder that the game keeps for them; --eigen=FOLDER is another such folder
 (include "std.slarp")
 (include "script.slarp")
+(include "../tools/gedeeld.slarp")
 
-(defn has-players [level] (Array.any &(files-in "wereld") (fn [path] (and (String.= &(Path.name path) &(str level ".slarp")) (String.has &(read-text path) "(kolvers")))))
+; `level` is a path in there, or the last word of one.
+(defn has-players [folder level] (let [end (str "/" level ".slarp") asked &end] (Array.any &(files-in folder) (fn [path] (and (String.ends path asked) (String.has &(read-text path) "(kolvers"))))))
 
 (defn main [argc argv]
-  (let [args (Script.begin argc argv) level (Script.argument &args 0 "") place (temp-folder)]
+  (let [args (Script.begin argc argv) level (Script.argument &args 0 "") own (Script.argument &args 1 "") place (temp-folder) map (str &place "/map")]
     (do (go-to [(Script.folder) "/.."])
-        (when (String.is &level "") (die "usage: tests/level.slarp LEVEL"))
+        (when (String.is &level "") (die "usage: tests/level.slarp LEVEL [--eigen[=FOLDER]]"))
+        ; a copy, so that a test writes nothing of the player
+        (when (String.starts &own "--eigen") (do (make-folder &map) (copy-folder (if (String.starts &own "--eigen=") (String.slice &own 8 (Array.length &own)) (own-folder)) [&map "/wereld"])))
         (write-text [&place "/robot"] &(str "1.0 say\n2.0 quit\n"))
         (let [told (Command.capture-all (sh build/dev/colvekerels --solo ["--ruleset=" &level] --stil --vast --seed=1 --steam=uit --zonder-geluid --veldtocht-bestand=geen --parcours-bestand=geen
-                                             ["--robot=" &place "/robot"] --quit-after=60)) text (String.trim (Capture.text &told)) lines (String.lines &text)
+                                             ["--robot=" &place "/robot"] --quit-after=60 %@&(if (String.is &own "") (arguments) (arguments ["--map=" &map])))) text (String.trim (Capture.text &told)) lines (String.lines &text)
               wrong (Array.filter &lines (fn [line] (Array.any &["there is no" "does not" "cannot" "no such" "unknown" "missing"] (fn [bad] (String.has line [@bad])))))]
           (do (String.print &text) (say)
-              (if (and (= @(Capture.code &told) 0) (and (= (Array.any &lines (fn [line] (String.starts line "match "))) (has-players &level)) (= (Array.length &wrong) 0))) 0
+              (if (and (= @(Capture.code &told) 0) (and (= (Array.any &lines (fn [line] (String.starts line "match "))) (or (has-players &(str "wereld") &level) (and (is-folder &map) (has-players &map &level)))) (= (Array.length &wrong) 0))) 0
                 (do (warn "level: exit " @(Capture.code &told) ", " (Array.length &wrong) " complaints") 1)))))))

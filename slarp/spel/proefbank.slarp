@@ -1,6 +1,7 @@
 ; The editor without a screen, for tests: the whole shell of the game with the document in a new folder of its own, which begins as a copy of wereld/.
 ;
 ;   (Proefbank.open!)                             opens the editor on that folder
+;   (Proefbank.open-own!)                         opens it on an empty folder over wereld/
 ;   (Proefbank.pass! 0.5)                         lets so many seconds go by, 60 ticks each, as fast as it can
 ;   (Proefbank.until! 5.0 (fn [] ...))            the same in real time, until that is true; false when it never was
 ;   (Proefbank.change! "[{\"op\":...}]")          a change by this person, and its answer
@@ -20,6 +21,11 @@
         (set! Werkbank.folder (Teksten.keep! &(str (Teksten.of at) "/wereld")))))
   (sig open! (Fn [] Unit))
   (defn open! [] (do (ready!) (Huis.edit! &(str "abc") 0) (pass! 0.1)))
+  ; The same as in a game that was installed: the folder of the test is that of the person, empty at first, over the documents of the game.
+  (sig open-own! (Fn [] Unit))
+  (defn open-own! []
+    (do (Stil.ready!) (Sdl.load!) (set! at (Proefmap.new!)) (Kamer.call-me! &(str "Tess")) (Bewaard.keep-in! &(str (Teksten.of at) "/")) (set! Wereldboek.with-own true)
+        (Huis.edit! &(str "abc") 0) (pass! 0.1)))
   (sig step! (Fn [] Unit))
   (defn step! [] (do (Klok.in-tick! (fn [] (Huis.tick!))) (Klok.in-frame! (fn [] (Huis.frame!)))))
   (sig pass! (Fn [Float64] Unit))

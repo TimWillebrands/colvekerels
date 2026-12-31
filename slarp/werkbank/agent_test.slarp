@@ -57,6 +57,41 @@
                   (set! got (Array.append-raw got room (Int.max 0 (Tcp.read! agent room 65536))))
                   (all (String.is &none "{\"ok\":true,\"notes\":[]}\n") silent (String.has &got "Hier een heuvel"))))))))
 
+; --- without an editor ------------------------------------------------------
+
+; The start menu of an installed game, with one level that this person made: its folder is that of the test.
+(sig menu! (Fn [Bool] Unit))
+(defn menu! [lets-in]
+  (do (Stil.ready!) (Sdl.load!) (set! Proefbank.at (Proefmap.new!)) (Bewaard.keep-in! &(str (Teksten.of Proefbank.at) "/")) (set! Wereldboek.with-own true) (set! Werkbank.with-door true) (set! Agentdeur.said -1) (Agentdeur.let! lets-in)
+      (Bewaard.write! &(file "losse/kuil") &(str "(level kuil (story title \"De kuil\") (rules (kolvers)) (place (startplek at [0 1 0])))"))
+      (Bewaard.write! &(file "losse/leeg") &(str "(campaign leeg)"))
+      (pass! 0.1)))
+(defn test-an-agent-goes-into-a-level-from-the-menu []
+  (do (menu! true)
+      (let [t (told) agent (knock!) levels (says! agent &(key) "{\"do\":\"levels\"}") menu (says! agent &(key) "{\"do\":\"state\"}") look (says! agent &(key) "{\"do\":\"look\"}") none (says! agent &(key) "{\"do\":\"play\",\"at\":\"nergens\"}") idle (says! agent &(key) "{\"do\":\"stop\"}")
+            plays (says! agent &(key) "{\"do\":\"play\",\"at\":\"losse/kuil\"}")]
+        (do (pass! 0.5)
+            (let [state (says! agent &(key) "{\"do\":\"state\"}") other (says! agent &(key) "{\"do\":\"play\",\"at\":\"stroe\"}")]
+              (do (pass! 0.5)
+                  (let [there (says! agent &(key) "{\"do\":\"state\"}") stop (says! agent &(key) "{\"do\":\"stop\"}") after (says! agent &(key) "{\"do\":\"state\"}")]
+                    (all (String.has &t "\"document\":\"\"") (String.has &t &(Array.unsafe-raw &(Array.push-back (Schijf.whole &(str (Teksten.of Proefbank.at) "/wereld")) 0u8))) (String.has &levels "\"at\":\"losse/kuil\",\"called\":\"kuil\",\"source\":\"own\"") (String.has &menu "\"in\":\"menu\",\"playing\":false")
+                         (String.has &look "No editor is open") (String.has &none "There is no level nergens") (String.has &idle "No match is running") (ok? &plays)
+                         (String.has &state "\"in\":\"match\",\"playing\":true,\"begun_by\":\"Klaas\"") (String.has &state "\"file\":\"kuil\"") (ok? &other) (String.has &there "\"campaign\":\"wiron\"") (ok? &stop) (String.has &after "\"in\":\"menu\"")))))))))
+(defn test-an-agent-does-not-end-what-a-person-began []
+  (do (menu! true) (Huis.play! &(str "kuil") &(str "") 0) (pass! 0.2)
+      (let [agent (knock!) state (says! agent &(key) "{\"do\":\"state\"}") play (says! agent &(key) "{\"do\":\"play\",\"at\":\"stroe\"}") stop (says! agent &(key) "{\"do\":\"stop\"}")]
+        (all (String.has &state "\"begun_by\":\"the person\"") (String.has &play "does not end what a person began") (String.has &stop "only they end it") Sessie.running (String.= &(Net.text-of Net.match-name) &(str "kuil"))))))
+; One switch, for the menu and for the editor.
+(defn test-nobody-comes-in-until-the-person-says-so []
+  (do (menu! false)
+      (let [shut (= (Array.length &(told)) 0)]
+        (do (Agentdeur.let! true) (pass! 0.1)
+            (let [open (> (Array.length &(told)) 0) agent (knock!) hello (says-ok? agent "{\"do\":\"hello\"}")]
+              (do (Huis.edit! &(str "abc") 0) (pass! 0.1)
+                  (let [in-editor (says! (knock!) &(key) "{\"do\":\"look\"}")]
+                    (do (Werkbank.wish! &(str "{\"wish\":\"agents\",\"on\":false}") &(str "agents")) (Huis.leave!) (pass! 0.1)
+                        (all shut open hello (ok? &in-editor) (not (Agentdeur.may?)) (= (Array.length &(told)) 0))))))))))
+
 ; --- the conversation --------------------------------------------------------
 
 (sig talks! (Fn [] Unit))

@@ -1,10 +1,16 @@
-; What an agent can ask of a game that runs, next to the requests of the document (docs/werkplaats.md, "Agents in the game"): picture, see, play, stop,
-; state, and wait_note. Everything else goes to the document as it came. An answer is one object of JSON with "ok", and "why" when that is false.
+; What an agent can ask of a game that runs, next to the requests of the document (docs/werkplaats.md, "Agents in the game"): levels, picture, see, play,
+; stop, state, and wait_note. Everything else goes to the document as it came. An answer is one object of JSON with "ok", and "why" when that is false.
+;
+; Without an editor, in the start menu and in a match of the game, an agent goes the same ways as the player: into a level as from the menu, and back
+; to it. Agentwerk only says what it wishes (`asks`), and the house does it (slarp/spel/huis.slarp). An agent never ends what a person began.
 ;
 ;   (Agentwerk.ask! &request &who guest)      the answer goes to Agentdeur.answer! with that guest, now or later
+;   Agentwerk.asks                            NOTHING, PLAY or STOP, for the house; it says (Agentwerk.done! &why) when it did that
+;   Agentwerk.shows                           the path where a picture of what is on the screen has to come, a text, or 0; (Agentwerk.shown!) when it is there
 ;   (Agentwerk.changed!)                      the document changed: who waits for a note may have one
 ;   (Agentwerk.step! seconds)                 in every picture; (Agentwerk.left!) when a match to try something is over
 (include "agentdeur.slarp")
+(include "../boek/wereldboek.slarp")
 (include "wereld.slarp")
 (include "../partij/golven.slarp")
 (include "../partij/geesten.slarp")
@@ -12,7 +18,7 @@
 (defmodule Agentwerk
   (use Basis)
   (use Teksten)
-  (private yes! no! errors waiting waiting-at frames frame-count frame-text through through-at last seconds match-state played-path picture! see! state! open-first row look chosen-now base64 lives-before)
+  (private yes! no! errors waiting waiting-at frames frame-count frame-text through through-at last seconds match-state played-path picture! see! state! open-first row look chosen-now base64 lives-before counted level-in find-level play! stop! outside screen! given? shows-to)
   ; Who waits for a note, and until when.
   (deftype Waits [guest Int until Int])
   (list-of Waiting Waits)
@@ -25,6 +31,15 @@
   (list-of Through Lost)
   (held through through-at Through)
   (def lives-before -1)
+  (def counted 0)                    ; the match that these are of
+  ; What an agent wishes of the house: a level by what its match is called, and the campaign that it is of.
+  (def NOTHING 0) (def PLAY 1) (def STOP 2)
+  (def asks 0) (def asked-level 0) (def asked-campaign 0) (def asked-by 0) (def asked-guest 0)
+  (def began 0)                      ; the agent that began the match of now, a text; or 0 when that was the player
+  (def shows 0) (def shows-to 0) (def shows-wide 1600)
+  ; A match runs, of the game or to try a level.
+  (sig matching? (Fn [] Bool))
+  (defn matching? [] (and Sessie.running (not Sessie.editing)))
   (sig yes! (Fn [Int (Ref (Array Byte))] Unit))
   (defn yes! [guest more] (Agentdeur.answer! guest &(str "{\"ok\":true" more "}")))
   (sig no! (Fn [Int (Ref (Array Byte))] Unit))
@@ -33,9 +48,14 @@
   (sig ask! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int] Unit))
   (defn ask! [request who guest]
     (let [what (Json.text request (Json.field request 0 "do")) is (fn [name] (String.is &what name))]
-      (cond (is "picture") (picture! request guest)
-            (is "see") (see! guest)
+      (cond (is "levels") (Agentdeur.answer! guest &(Wereldboek.playable))
+            (is "picture") (if (all (not Lamp.quiet) (or (not (Kamer.is-open?)) (Kamer.trying?)) (not (given? request "at")) (not (given? request "note")) (not (given? request "eye")) (not (given? request "look"))) (screen! request guest) (picture! request guest))
+            (and (is "see") (Kamer.is-open?)) (see! guest)
+            (and (or (is "state") (is "see")) (not (Kamer.is-open?))) (outside guest)
             (is "state") (state! guest)
+            (and (is "play") (not (Kamer.is-open?))) (play! request who guest)
+            (and (is "stop") (not (Kamer.is-open?))) (stop! guest)
+            (and (is "play") (given? request "campaign")) (no! guest &(str "In the editor a level is tried by itself: leave campaign out."))
             (is "play")
               (let [asked (Json.text request (Json.field request 0 "at")) path (if (= (Array.length &asked) 0) (if Lamp.quiet (str "") (Kamer.path)) asked)]
                 (if (= (Array.length &path) 0) (no! guest &(str "Say which level: at.")) (do (put! played-path &path) (Kamer.play! &path who Kamer.DOOR-PLAYS guest))))
@@ -43,7 +63,67 @@
             (is "wait_note")
               (do (Waiting.push! (waiting) (Waits.init guest (+ (Sdl.now) (rounded (* 1000000000.0 (clamp (if (< (Json.field request 0 "seconds") 0) 50.0 (Teksten.real request 0 "seconds")) 0.0 3600.0)))))) (changed!))
             (Kamer.is-open?) (Kamer.request! request who Kamer.DOOR guest)
-            (no! guest &(str "The game has no document open.")))))
+            (no! guest &(str "No editor is open in the game, so it has no document.")))))
+  (sig given? (Fn [(Ref (Array Byte)) (Ptr Byte)] Bool))
+  (defn given? [request name] (let [i (Json.field request 0 name)] (and (>= i 0) (not (String.is &(String.slice request i (Json.skip request i)) "null")))))
+
+  ; --- without an editor -----------------------------------------------------
+
+  ; The first of these levels that is asked for, by its path, by what its match is called or by its name: its place in the text, or -1.
+  (sig level-in (Fn [(Ref (Array Byte)) Int (Ref (Array Byte))] Int))
+  (defn level-in [t from asked]
+    (let [l from out -1] (do (while (and (>= l 0) (< out 0)) (do (when (Array.any &["at" "called" "name"] (fn [key] (String.= &(Json.text t (Json.field t l @key)) asked))) (set! out l)) (set! l (Json.next t l)))) out)))
+  ; Its place, and the campaign that it is played in: the one that is asked for, or the first that has it. A level that is in none has nothing there.
+  (deftype Found [at Int campaign (Array Byte)])
+  (sig find-level (Fn [(Ref (Array Byte)) (Ref (Array Byte)) (Ref (Array Byte))] Found))
+  (defn find-level [t asked campaign]
+    (let [one (Json.first t (Json.field t 0 "campaigns")) out -1 of-it (str "")]
+      (do (while (and (>= one 0) (< out 0))
+            (let [name (Json.text t (Json.field t one "name"))]
+              (do (when (or (= (Array.length campaign) 0) (String.= &name campaign))
+                    (let [hub (Json.field t one "hub") l (level-in t (Json.first t (Json.field t one "levels")) asked) is-hub (Array.any &["at" "called"] (fn [key] (String.= &(Json.text t (Json.field t hub @key)) asked)))]
+                      (do (set! out (if (and (< l 0) is-hub) hub l)) (when (>= out 0) (set! of-it name)))))
+                  (set! one (Json.next t one)))))
+          (when (and (< out 0) (= (Array.length campaign) 0)) (set! out (level-in t (Json.first t (Json.field t 0 "levels")) asked)))
+          (Found.init out of-it))))
+  (sig play! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int] Unit))
+  (defn play! [request who guest]
+    (let [asked (Json.text request (Json.field request 0 "at")) campaign (Json.text request (Json.field request 0 "campaign"))]
+      (cond (= (Array.length &asked) 0) (no! guest &(str "Say which level: at. The levels that there are come with `levels`."))
+            (/= asks NOTHING) (no! guest &(str "Another agent asks for something just now. Ask again."))
+            (and Net.online (not Net.host)) (no! guest &(str "The person plays in the game of somebody else, and an agent does not take them out of it."))
+            (and (or Sessie.running Net.online) (= began 0)) (no! guest &(str "The person is playing, and an agent does not end what a person began. Ask them, or try the level where nobody sees it (`hidden`)."))
+            (let [t (Wereldboek.playable) found (find-level &t &asked &campaign) l @(Found.at &found)]
+              (cond (< l 0) (no! guest &(str "There is no level " &asked (if (= (Array.length &campaign) 0) (str "") (str " in the campaign " &campaign)) " to play. What there is comes with `levels`."))
+                    (not (Json.is-true &t (Json.field &t l "ready"))) (no! guest &(str "It cannot be played: " (Json.text &t (Json.field &t l "why")) "."))
+                    (do (put! played-path &(Json.text &t (Json.field &t l "at"))) (put! asked-level &(Json.text &t (Json.field &t l "called"))) (put! asked-campaign (Found.campaign &found)) (put! asked-by who) (set! asked-guest guest) (set! asks PLAY)))))))
+  (sig stop! (Fn [Int] Unit))
+  (defn stop! [guest]
+    (cond (not (matching?)) (no! guest &(str "No match is running."))
+          (= began 0) (no! guest &(str "The person began this match, so only they end it."))
+          (/= asks NOTHING) (no! guest &(str "Another agent asks for something just now. Ask again."))
+          (do (set! asked-guest guest) (set! asks STOP))))
+  ; The house did what was asked, or `why` not.
+  (sig done! (Fn [(Ref (Array Byte))] Unit))
+  (defn done! [why] (let [what asks] (do (set! asks NOTHING) (cond (> (Array.length why) 0) (no! asked-guest why) (= what PLAY) (yes! asked-guest &(str ",\"file\":" (Json.quote &(of played-path)))) (yes! asked-guest &(str ""))))))
+  (sig outside (Fn [Int] Unit))
+  (defn outside [guest]
+    (let [before (of last) campaign (let [a (Veldtocht.about)] (Woord.text @(Veldtocht.About.id &a)))]
+      (yes! guest &(if (matching?) (str ",\"in\":\"match\",\"playing\":true,\"begun_by\":" (if (= began 0) (str "\"the person\"") (Json.quote &(of began))) ",\"with_others\":" (if Net.online "true" "false")
+                                       (if (> (Veldtocht.chapter-count) 0) (str ",\"campaign\":" (Json.quote &campaign)) (str "")) "," (match-state) (errors))
+                     (str ",\"in\":\"menu\",\"playing\":false" (if (= (Array.length &before) 0) (str "") (str ",\"last\":{" &before "}")) (errors))))))
+  ; What is on the screen, as the person sees it. It comes after the next picture is drawn.
+  (sig screen! (Fn [(Ref (Array Byte)) Int] Unit))
+  (defn screen! [request guest]
+    (if (/= shows 0) (no! guest &(str "Another agent has a picture made just now. Ask again."))
+      (do (set! shows-wide (if (given? request "width") (Int.max 64 (Int.min 1600 (rounded (Teksten.real request 0 "width")))) 1600)) (set! shows-to guest) (put! shows &(str (Agentdeur.folder &(Wereldboek.writes)) "/scherm." (Schijf.pid) ".png")))))
+  (sig shown! (Fn [] Unit))
+  (defn shown! []
+    (let [path (of shows)]
+      (do (match (Schijf.read &path)
+            (Maybe.Just png) (yes! shows-to &(str ",\"in\":\"" (if (matching?) "match" "menu") "\"" (if (matching?) (str ",\"file\":" (Json.quote &(Net.text-of Net.match-name))) (str "")) ",\"png\":\"" (base64 &png) "\""))
+            (Maybe.Nothing) (no! shows-to &(str "The picture could not be written.")))
+          (Schijf.remove! &path) (drop! shows) (set! shows 0))))
   ; Everybody goes to the match, or `why` not.
   (sig played! (Fn [Int (Ref (Array Byte))] Unit))
   (defn played! [guest why] (if (= (Array.length why) 0) (yes! guest &(str ",\"file\":" (Json.quote &(of played-path)))) (no! guest why)))
@@ -61,7 +141,8 @@
           (while (< i (Waiting.length (waiting)))
             (let [w (Waiting.at (waiting) i) in (Agentdeur.in? @(Waits.guest &w))]
               (if (and in (> @(Waits.until &w) now)) (set! i (+ i 1)) (do (Waiting.cut! (waiting) i) (when in (yes! @(Waits.guest &w) &(str ",\"notes\":[]")))))))
-          (when (Kamer.trying?)
+          (when (/= counted Net.match-no) (do (set! counted Net.match-no) (set! seconds 0.0) (set! lives-before -1) (Through.clear! (through))))
+          (when (matching?)
             (let [lives (if (Golven.here?) (Golven.lives) -1) wave (Golven.wave) l (through) at (Through.find l wave)]
               (do (set! seconds (+ seconds time))
                   (when (and (>= lives 0) (< lives lives-before))
@@ -143,11 +224,12 @@
   ; Why there can be no picture of what this asks for, or an empty text.
   (sig why-no-picture (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn why-no-picture [request]
-    (let [open (Kamer.path) note (Json.field request 0 "note") at (Json.field request 0 "at") given (fn [i] (and (>= i 0) (not (String.is &(String.slice request i (Json.skip request i)) "null"))))]
+    (let [open (Kamer.path) at (Json.field request 0 "at")]
       (cond Lamp.quiet (str "This game has no window, so it cannot make a picture.")
-            (Kamer.trying?) (str "A match is running, and a picture is of the file in the editor. Say stop first, or ask for the state.")
+            (not (Kamer.is-open?)) (str "No editor is open in the game, so there is only what is on the screen: ask without at, note, eye and look.")
+            (Kamer.trying?) (str "A match is running, so there is only what is on the screen: ask without at, note, eye and look, or say stop first.")
             (= (Array.length &open) 0) (str "No file is open in the game.")
-            (given note)
+            (given? request "note")
               (let [notes (Kamer.ask! &(str "{\"do\":\"notes\"}")) one (Json.first &notes (Json.field &notes 0 "notes")) number (Teksten.whole request 0 "note")]
                 (do (while (and (>= one 0) (/= (Teksten.whole &notes one "note") number)) (set! one (Json.next &notes one)))
                     (let [place (Json.text &notes (Json.field &notes one "at"))]
@@ -155,14 +237,18 @@
                             (not (String.= &(file-in &place) &open)) (open-first &(file-in &place) &open)
                             (< (Json.first &notes (Json.field &notes one "strokes")) 0) (str "That note has no painted area. Ask for a picture at " &place ".")
                             (str "")))))
-            (given at)
+            (given? request "at")
               (let [answer (look &(String.slice request at (Json.skip request at))) thing (Json.field &answer 0 "thing") file (file-in &(Json.text &answer (Json.field &answer thing "at")))]
-                (cond (< thing 0) (str "There is no such thing: at.") (not (String.= &file &open)) (open-first &file &open) (str "")))
+                (cond (< thing 0) (str "There is no such thing: at.")
+                      ; Nobody has a file open in a game that an agent has for itself.
+                      (and (not (String.= &file &open)) (/= Agentdeur.apart 0)) (do (Werkbank.wish! &(str "{\"wish\":\"open\",\"path\":" (Json.quote &file) "}") &(str "open")) (str ""))
+                      (not (String.= &file &open)) (open-first &file &open) (str "")))
+            (/= Agentdeur.apart 0) (str "Say of what: at.")
             (String.starts &open "stukken/") (str &open " is nothing that stands in the world, such as a track: there is nothing to see. Read its text.")
             (str ""))))
   (sig picture! (Fn [(Ref (Array Byte)) Int] Unit))
   (defn picture! [request guest]
-    (let [why (why-no-picture request)]
+    (let [why (do (Kamer.outside!) (why-no-picture request))]
       (if (> (Array.length &why) 0) (no! guest &why)
         (let [path (str (Agentdeur.folder &(of Kamer.folder)) "/plaat." (Schijf.pid) ".png") said (Wereld.picture! request &path) more (String.starts &said "{")]
           (if (and (not more) (> (Array.length &said) 0)) (no! guest &said)

@@ -26,6 +26,28 @@
 (defn test-uses [] (let [d (world)] (says! d "tim" "{'do':'uses','of':'windeken'}" "'at':'veldtochten/wiron/stroe:rules/muziek','key':'track'}]")))
 (defn test-uses-kind [] (let [d (world)] (says! d "tim" "{'do':'uses','of':'yard'}" "'at':'kist/hamlet:yard.1'},")))
 
+; What can be played: a campaign with its chapters, and what is in none. What a person made comes behind what the game has, also with the same name.
+(defn campaigns [d0]
+  (let [d d0]
+    (do (foreach [page &[["veldtochten/eiland/veldtocht" "(campaign eiland  title 'Het eiland'  hub huis  hub_name 'Thuis' (hoofdstuk 'een'  level terp) (hoofdstuk 'twee'  level kwijt) (hoofdstuk 'drie'  level stal))"]
+                         ["veldtochten/eiland/terp" "(level terp (story  title 'De terp'  place 'In zee') (rules (kolvers) (veldtocht  campaign eiland)))"]
+                         ["mijn/terp" "(level terp (rules (kolvers)))"] ["mijn/kaal" "(level kaal)"]
+                         ["thuis/huis" "(level huis (rules (kolvers) (veldtocht)))"] ["thuis/stal" "(level stal (rules (kolvers) (veldtocht  campaign wiron)))"]]]
+          (set! d (loaded d @(Array.nth page 0) &(quotes @(Array.nth page 1)))))
+        d)))
+(defn test-levels []
+  (let [d (campaigns (world))]
+    (all (says! d "tim" "{'do':'levels'}" "'campaigns':[{'name':'eiland','title':'Het eiland','at':'veldtochten/eiland/veldtocht','source':'game','hub':{'name':'Thuis','title':'Thuis','place':'','at':'thuis/huis','called':'huis','source':'game','ready':true},'levels':[{'name':'een','title':'De terp','place':'In zee','at':'veldtochten/eiland/terp','called':'veldtochten/eiland/terp','source':'game','ready':true},")
+         (says! d "tim" "{'do':'levels'}" "{'name':'twee','title':'twee','place':'','at':'','called':'','source':'game','ready':false,'why':'its level is not there'}")
+         (says! d "tim" "{'do':'levels'}" "'ready':false,'why':'thuis/stal belongs to the campaign wiron: put (veldtocht campaign eiland) in its rules'}]}]")
+         (says! d "tim" "{'do':'levels'}" "'levels':[{'name':'terp','title':'terp','place':'','at':'mijn/terp','called':'terp','source':'game','ready':true}]"))))
+(defn test-levels-of-a-person []
+  (let [d (campaigns (world))]
+    (all (says! d "tim" "{'do':'levels','own':['mijn/terp']}" "'at':'mijn/terp','called':'mijn/terp','source':'own'")
+         (says! d "tim" "{'do':'levels','own':['mijn/terp']}" "'at':'veldtochten/eiland/terp','called':'terp'")
+         (says! d "tim" "{'do':'levels','changed':['veldtochten/eiland/terp']}" "'at':'veldtochten/eiland/veldtocht','source':'changed'")
+         (says! d "tim" "{'do':'levels','own':['veldtochten/eiland/veldtocht']}" "'at':'veldtochten/eiland/veldtocht','source':'own'"))))
+
 ; A prefab in a prefab, with a number passed on twice, and a place that is a number.
 (defn test-made []
   (let [d (world) text (ask! d "tim" "{'do':'made','at':'veldtochten/wiron/stroe:place/Buurt'}")]

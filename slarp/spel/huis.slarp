@@ -1,6 +1,7 @@
 ; The way in and out of the game: the start menu, the session that the player chose there, and back to the menu when that is over.
 ;
 ;   (Huis.solo! &name)  (Huis.host! &name port)  (Huis.join! &"10.0.0.4:24565")      a session at once, without the menu
+;   (Huis.play! &level &campaign how)      straight into a level, as from the menu: `how` is one of Veldkeuze
 ;   (Huis.menu! &text)                 the menu, with a line about what went wrong, or an empty text
 ;   (Huis.edit! &key port)            the editor (slarp/werkbank/), for others too when there is a port
 ;   (Huis.leave!)                      at the end of the program
@@ -18,10 +19,11 @@
 
 (defmodule Huis
   (use Basis)
-  (private reason fail! ask! shows? shown ruleset wanted enter! entered! steam! EITHER invite! invite-over-steam! told-key tell-key!)
+  (private reason fail! ask! agent! agents! shown ruleset awaited wanted enter! entered! steam! EITHER invite! invite-over-steam! told-key tell-key!)
   (def DEFAULT-PORT 24565)
   (def quits false) (def code 0)
   (def ruleset 0)                    ; the match that a session begins with, a text
+  (def awaited 0)                    ; the one that begins when Steam has a room, a text
   ; What the menu says for the reasons that a session gives (net.slarp).
   (sig reason (Fn [(Ref (Array Byte))] (Array Byte)))
   (defn reason [why]
@@ -39,6 +41,7 @@
           (String.is why "put out") (str "De waard heeft je weggestuurd.")
           @why))
   (def shown false)
+  (def can-serve true)               ; the program for agents is there, looked up when the menu comes
   ; Whether the menu is there: nothing is played, and nothing is about to be.
   (sig shows? (Fn [] Bool))
   (defn shows? [] (not (any Sessie.running (/= Sessie.next 0) (and Net.online (not Net.joining)))))
@@ -50,7 +53,7 @@
   (defn fail! [text] (do (leave!) (menu! text)))
   ; Out of what is played, and out of the editor: that saves first.
   (sig leave! (Fn [] Unit))
-  (defn leave! [] (do (Werkbank.close!) (Sessie.leave!) (Steam.leave!)))
+  (defn leave! [] (do (when (Agentwerk.matching?) (Agentwerk.left!)) (set! Agentwerk.began 0) (Werkbank.close!) (Sessie.leave!) (Steam.leave!)))
   (sig name! (Fn [(Ref (Array Byte))] Unit))
   (defn name! [name] (set! ruleset (Net.keep! name)))
   (sig solo! (Fn [(Ref (Array Byte))] Unit))
@@ -61,6 +64,11 @@
         (cond (Sessie.host! name port) ()
               Net.online (fail! &(str "Regelstel '" name "' ontbreekt of is geen regelstel."))
               (fail! &(str "Kan poort " port " niet openen.")))))
+  ; Straight into a level, by what its match is called. `campaign` is the name of the one that it is played in, or nothing for that of the level itself.
+  (sig play! (Fn [(Ref (Array Byte)) (Ref (Array Byte)) Int] Unit))
+  (defn play! [level campaign how]
+    (do (set! Veldtocht.straight (if (= (Array.length campaign) 0) 0 (Woord.from campaign)))
+        (cond (= how Veldkeuze.HOST) (host! level Menu.port) (= how Veldkeuze.FRIENDS) (friends! level) (solo! level))))
   (sig join! (Fn [(Ref (Array Byte))] Unit))
   (defn join! [address]
     (let [prefix (str "editor:") editor (String.starts address &prefix) room (Steam.of-code &(if editor (String.slice address (Array.length &prefix) (Array.length address)) @address))]
@@ -79,7 +87,7 @@
   (defn steam! [] (and (not without-steam) (Steam.start!)))
   (sig friends! (Fn [(Ref (Array Byte))] Unit))
   (defn friends! [name]
-    (do (leave!) (name! name)
+    (do (leave!) (set! awaited (Net.keep! name))
         (if (steam!) (do (Steam.open! 6 false) (Menu.tell! &(str "Steam opent je spel...") false)) (fail! &(str "Steam draait niet. Start Steam, en probeer het nog eens.")))))
   ; An invitation may also come in the middle of a match: taking it is leaving.
   (sig enter! (Fn [Int Int] Unit))
@@ -104,7 +112,7 @@
           (cond (and Sessie.editing (= Steam.what Steam.OPENED)) (if (Net.host! Draad.STEAM 5) (invite-over-steam!) (Werkbank.invite-by-port!))
                 (and Sessie.editing (= Steam.what Steam.FAILED)) (Werkbank.invite-by-port!)
                 (= Steam.what Steam.OPENED)
-                  (let [name (Net.text-of ruleset)]
+                  (let [name (Net.text-of awaited)]
                     (if (Sessie.host! &name Draad.STEAM) (Uitnodiging.begin! true) (fail! &(str "Regelstel '" &name "' ontbreekt of is geen regelstel."))))
                 (= Steam.what Steam.ENTERED) (do (Uitnodiging.begin! false) (entered!))
                 (= Steam.what Steam.FAILED) (fail! &(reason &(String.from-cstr (Pointer.at Byte Steam.why))))
@@ -140,9 +148,38 @@
   (sig ask! (Fn [] Unit))
   (defn ask! []
     (let [name (Net.text-of ruleset) what Menu.asks]
-      (cond (= what Menu.SOLO) (solo! &name) (= what Menu.FRIENDS) (friends! &name) (= what Menu.HOST) (host! &name Menu.port) (= what Menu.JOIN) (join! &(Menu.address)) (= what Menu.MUSIC) (solo! &(str "muziekkamer")) (= what Menu.EDITOR) (edit! &(str "") 0) (= what Menu.QUIT) (set! quits true) ())))
+      (cond (= what Menu.NOTHING) ()
+            (= what Menu.AGENTS) (agents!)
+            (= what Menu.LEVEL) (play! &(Net.text-of Veldkeuze.level) &(Net.text-of Veldkeuze.campaign) Veldkeuze.how)
+            (do (set! Veldtocht.straight Veldtocht.NOT-STRAIGHT)
+                (cond (= what Menu.SOLO) (solo! &name) (= what Menu.FRIENDS) (friends! &name) (= what Menu.HOST) (host! &name Menu.port) (= what Menu.JOIN) (join! &(Menu.address)) (= what Menu.MUSIC) (solo! &(str "muziekkamer")) (= what Menu.EDITOR) (edit! &(str "") 0) (= what Menu.QUIT) (set! quits true) ())))))
+  ; What an agent asked for while no editor is open: a level, on the way of the start menu, or back to that menu.
+  (sig agent! (Fn [] Unit))
+  (defn agent! []
+    (cond (= Agentwerk.asks Agentwerk.PLAY)
+            (let [by (Net.text-of Agentwerk.asked-by)]
+              (do (play! &(Net.text-of Agentwerk.asked-level) &(Net.text-of Agentwerk.asked-campaign) Veldkeuze.ALONE)
+                  (if Sessie.running (do (set! Agentwerk.began (Net.keep! &by)) (Werkbank.say! &(str &by " heeft dit veld voor je geopend.") 8.0) (Agentwerk.done! &(str "")))
+                    (Agentwerk.done! &(str "The match did not begin. The file has a mistake that only shows when it is played: ask for the state.")))))
+          (= Agentwerk.asks Agentwerk.STOP) (do (leave!) (menu! &(str "")) (Agentwerk.done! &(str "")))
+          ()))
+  ; The player turned the switch for agents. What they type to give Claude Code its tools is too long to read from a sheet. A game that nobody plays
+  ; leaves the clipboard of this computer alone.
+  (sig agents! (Fn [] Unit))
+  (defn agents! []
+    (do (Agentdeur.let! (not (Agentdeur.may?)))
+        (when (and (Agentdeur.may?) Werkbank.with-door)
+          (let [at (Gesprek.server) line (Array.push-back (str "claude mcp add colvekerels -- " (if (String.has &at " ") (str "'" &at "'") at)) 0u8)] (Sdl.copy! (Array.unsafe-raw &line))))
+        (Menu.tell! &(if (Agentdeur.may?) (str "Agents op deze computer mogen nu velden openen en bekijken. De opdracht voor Claude Code staat op je klembord: plak hem in een terminal.") (str "Agents mogen niet meer meedoen.")) false)))
   (sig frame! (Fn [] Unit))
   (defn frame! []
+    (do (when (shows?) (set! Menu.agents (cond (or (= Agentdeur.said 0) (not can-serve)) -1 (Agentdeur.may?) 1 0)))
+        (page!) (Werkbank.door! Klok.frame) (agent!)
+        ; An agent has a game of its own only as long as it is there.
+        (when (and (/= Agentdeur.apart 0) (> (Agentdeur.alone) ALONE)) (set! quits true))))
+  (def ALONE 120.0)
+  (sig page! (Fn [] Unit))
+  (defn page! []
     (cond Lamp.quiet (do (unless (any (not (shows?)) Net.joining (Steam.busy?)) (set! quits true)) (Sessie.frame!) (Werkbank.frame! Klok.frame))
-          (shows?) (do (unless shown (do (set! shown true) (when (and (Steam.open?) (not Net.joining)) (Steam.leave!)) (set! Menu.with-friends (and (not without-steam) (Steam.there?))) (Menu.begin!) (steam!) ())) (Decor.begin!) (Decor.frame!) (Menu.frame!) (ask!))
+          (shows?) (do (unless shown (do (set! shown true) (set! can-serve (Gesprek.has-server?)) (when (and (Steam.open?) (not Net.joining)) (Steam.leave!)) (set! Menu.with-friends (and (not without-steam) (Steam.there?))) (Menu.begin!) (steam!) ())) (Decor.begin!) (Decor.frame!) (Menu.frame!) (ask!))
           (do (when shown (do (set! shown false) (Decor.end!) (Menu.tell! &(the (Array Byte) []) false))) (Sessie.frame!) (Uitnodiging.frame!) (Werkbank.frame! Klok.frame)))))

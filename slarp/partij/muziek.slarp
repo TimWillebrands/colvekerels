@@ -70,8 +70,9 @@
     (when (= (Tracks.length (all-tracks)) 0)
       (let [name (str "waarden/muziek") book (Boek.take shelf &name) b &book list (Boek.named b (Boek.root b) "tracks")]
         (when (>= list 0) (Boek.each b list one (Tracks.push! (all-tracks) (Track.init (Woord.from &(Boek.name b one)) 0 0)))))))
+  ; That of the match is known, also when somebody made it and it stands in no list.
   (sig known? (Fn [Int] Bool))
-  (defn known? [track] (>= (Tracks.find (all-tracks) track) 0))
+  (defn known? [track] (or (and (= track track-of-match) (/= track 0)) (>= (Tracks.find (all-tracks) track) 0)))
   ; A line of `stings`: when this message comes, with this word in it (`key` says where: 1 the phase, 2 the call, 3 when it is flawless), it sounds.
   (deftype Answer [message Int key Int word Int sting Int lull Bool])
   (list-of Answers Answer)

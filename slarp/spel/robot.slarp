@@ -13,7 +13,8 @@
 ;   mouse 400 300         puts the pointer there, in units of the window; so does `point 400 300`
 ;   point web smidsvuur   puts the pointer on a node of the book that lies open, `point gilde vuurbaak` on one of the guild; `point gezicht` on
 ;                         the other face of the hat rack, `point hoed theepot` on a hat, `point vertrek` on the button of the map, `point einde opnieuw`
-;                         on one of the end of the match: opnieuw, verder, huis or blijven
+;                         on one of the end of the match: opnieuw, verder, huis or blijven. In the start menu: `point menu velden` on the button for
+;                         the levels, or `point menu agents` on the switch for agents, and there `point veld stroe` on a level, `point spelen hosten` on alleen, vrienden or hosten
 ;   keys 10.0.0.4         types these letters
 ;   pad lb                a button of a controller by its name: a b x y lb rb lt rt l3 r3 back start dup ddown dleft dright; or `pad lb down` and `up`
 ;   stick left 0 -1       puts a stick there and leaves it; + is right and down
@@ -145,6 +146,9 @@
                    (String.is &what "gezicht") (middle Kapstok.FACE)
                    (String.is &what "hoed") (let [n -1] (do (for [i 0 (Hoeden.count)] (when (= (Hoeden.kind i) id) (set! n i))) (if (< n 0) (origin) (middle (+ Kapstok.CARD n)))))
                    (String.is &what "vertrek") (middle Kaartscherm.GO)
+                   (String.is &what "menu") (middle (cond (String.is &name "velden") Menu.LEVEL-KEY (String.is &name "agents") Menu.AGENTS-KEY Menu.SOLO-KEY))
+                   (String.is &what "veld") (middle (Veldkeuze.key-of &name))
+                   (String.is &what "spelen") (middle (+ Veldkeuze.HOW-KEY (cond (String.is &name "hosten") Veldkeuze.HOST (String.is &name "vrienden") Veldkeuze.FRIENDS Veldkeuze.ALONE)))
                    (String.is &what "einde") (middle (cond (String.is &name "verder") Einde.ONWARD (String.is &name "huis") Einde.HOME (String.is &name "blijven") Einde.STAY Einde.AGAIN))
                    (vec (* Venster.dense (number words 1 0.0)) (* Venster.dense (number words 2 0.0)) 0.0))]
       (do (when (= frames 0)

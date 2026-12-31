@@ -40,7 +40,7 @@
   (sig start! (Fn [(Ref (Array Byte))] Bool))
   (defn start! [name]
     (do (set! editing (and (= Net.room Net.EDITOR) (String.is name "werkplaats")))
-        (if editing (do (Net.begin-match!) (Net.name-match! name) (set! Net.match-level 0) (Klok.begin!) (Net.ready!) (set! running true)) (do (Klacht.forget!) (set! running (Partij.begin! name))))
+        (if editing (do (Net.begin-match!) (Net.name-match! name) (set! Net.match-level 0) (set! Net.match-pack 0) (Klok.begin!) (Net.ready!) (set! running true)) (do (Klacht.forget!) (set! running (Partij.begin! name))))
         running))
   (sig end-match! (Fn [] Unit))
   (defn end-match! [] (do (Lamp.rest!) (if editing (Net.end-match!) (Partij.end!)) (set! editing false) (set! running false)))
@@ -49,7 +49,7 @@
   (sig go! (Fn [] Unit))
   (defn go! [] (set! leaving true))
   (sig leave! (Fn [] Unit))
-  (defn leave! [] (do (when running (end-match!)) (set! next 0) (set! leaving false) (Delen.forget!) (Net.leave!)))
+  (defn leave! [] (do (when running (end-match!)) (set! next 0) (set! leaving false) (Delen.forget!) (Net.leave!) (Wereldboek.play-with! false 0)))
 
   (sig tick! (Fn [] Unit))
   (defn tick! []
