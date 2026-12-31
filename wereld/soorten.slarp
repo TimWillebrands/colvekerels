@@ -2535,7 +2535,7 @@
 (kind klank  group waarden  named true
   help "One instrument of the music: its samples and how a voice of it sounds. Every number here can be changed while the game runs: the orchestra reads them again at every bar."
   (text label  default ""  help "What the music room shows.")
-  (text bank  default ""  help "The pressed samples it plays, a bank of tools/maak_klanken.slarp. Without a bank and without `samples` the instrument is its oscillator alone.")
+  (text bank  default ""  help "The pressed samples it plays, a bank of tools/maak_klanken.slarp. Without a bank the instrument is its oscillator alone.")
   (list roots  of number  help "The MIDI note each sample sounds at, in the same order (60 is middle C).")
   (choice sample_mode  of [aangehouden lus eenmaal]  default lus)
   (number osc_mix  default 0.0  from 0.0  to 1.0  step 0.01  help "0: only the samples. 1: only the oscillator.")

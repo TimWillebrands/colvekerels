@@ -6,7 +6,7 @@
   (text note  default ""  help "What it is meant to be; the music room shows it.")
   (number seed  default 1  step 1  help "The same seed plays the same notes for the same game.")
   (list instruments  default []  of ref  to instrument)
-  (number human  default 1.0  from 0.0  to 2.0  step 0.05  help "How human its players are: 1 as their instruments say (Klank, group Player), 0 every note exactly as written, 2 twice as loose. Can be moved while it plays.")
+  (number human  default 1.0  from 0.0  to 2.0  step 0.05  help "How human its players are: 1 as their instruments say (`loose`, `behind` and `touch` of a klank), 0 every note exactly as written, 2 twice as loose. Can be moved while it plays.")
   (number breath  default 0.02  from 0.0  to 0.05  step 0.001  help "How far the tempo breathes, as a share of it: a phrase presses on a little and takes its time over the last bar, and a won match ends broadly. Not where the machine has taken over, and not while a clock runs to a flood."))
 
 (kind act  group track  named true  in [track]
@@ -39,16 +39,16 @@
 (kind part  group track  named true  in [track]
   help "A part of a track: one instrument, what it plays and when it joins in."
   (text label  default ""  help "Its name, for a part that shares it with another part.")
-  (ref instrument  to instrument  help "The id of the instrument (a Klank of the track).")
+  (ref instrument  to instrument  help "The instrument: a klank of waarden/klanken.")
   (ref singer  to stem  help "Sing bars with lyrics through Babbel. The instrument plays the other bars and covers the melody if the words do not fit the notes.")
   (choice kind  default toonladder  of [toonladder akkoord vlak slag])
   (ref line  to line  help "The line of the phrase this part plays. Empty, or a phrase without that line: its own patterns.")
   (list patterns  default []  of text  help "Its own patterns, the calmest first.")
   (list thresholds  default []  of number  help "Where on the axis each next pattern takes over: one number fewer than there are patterns.")
-  (number octave  default 4  from 0  to 8  step 1  help "The octave degree 1 or chord tone 1 lies in (4 holds middle C); for VLAK the octave the chord gathers round.")
-  (number note  default 60  from 0  to 127  step 1  help "SLAG: the MIDI note a hit plays.")
-  (switch follow_key  default false  help "SLAG, for a drum that has a pitch (a kick, a boom, a kettle): the hit moves to the nearest note that bears the name of the act's key, at most half an octave from `note`. So the drum is in tune in every act. Give `note` the note the drum's sample sounds at.")
-  (number chord_notes  default 3  from 1  to 8  step 1  help "VLAK: notes in the chord.")
+  (number octave  default 4  from 0  to 8  step 1  help "The octave degree 1 or chord tone 1 lies in (4 holds middle C); for a vlak the octave the chord gathers round.")
+  (number note  default 60  from 0  to 127  step 1  help "For a slag: the MIDI note a hit plays.")
+  (switch follow_key  default false  help "For a slag of a drum that has a pitch (a kick, a boom, a kettle): the hit moves to the nearest note that bears the name of the act's key, at most half an octave from `note`. So the drum is in tune in every act. Give `note` the note the drum's sample sounds at.")
+  (number chord_notes  default 3  from 1  to 8  step 1  help "For a vlak: notes in the chord.")
   (number transpose  default 0  from -36  to 36  step 1  help "Semitones up or down.")
   (number velocity  default 0.7  from 0.0  to 1.0  step 0.01)
   (number velocity_rise  default 0.0  from -1.0  to 1.0  step 0.01  help "Added at the top of the window below.")
@@ -61,14 +61,14 @@
   (number to  default 1.0  from 0.0  to 1.0  step 0.01)
   (number fade  default 0.0  from 0.0  to 1.0  step 0.01  help "It comes in softly over this stretch above `from` (and goes out over as much below `to`, when that is under 1). 0: at once at full strength.")
   (number enter_every  default 1  from 1  to 16  step 1  help "It only comes in or drops out at a bar of the phrase that divides by this.")
-  (number loose  default 0.0  from 0.0  to 30.0  step 0.5  unit "ms"  help "So much looser than its player is anyway (Klank.loose), in milliseconds.")
+  (number loose  default 0.0  from 0.0  to 30.0  step 0.5  unit "ms"  help "So much looser than its player is anyway (`loose` of the klank), in milliseconds.")
   (number roll  default 0.0  from 0.0  to 80.0  step 0.5  unit "ms"  help "Notes struck together come this many milliseconds after each other, low to high.")
-  (number wander  default 0.06  from 0.0  to 0.5  step 0.01  help "How much a note's loudness wanders, as a share of it, on top of its player's touch (Klank.touch). A player leans on the first beat with it, and lets a phrase swell and lie down; a machine (Klank.loose 0) only throws dice."))
+  (number wander  default 0.06  from 0.0  to 0.5  step 0.01  help "How much a note's loudness wanders, as a share of it, on top of its player's touch (`touch` of the klank). A player leans on the first beat with it, and lets a phrase swell and lie down; a machine (Klank.loose 0) only throws dice."))
 
 (kind control  group track  in [track]
   help "Ties one number of the sound to how the game goes: the filter of the bass opens with the madness, the strings distort, the reverb dries up. Read again at every beat."
   (ref instrument  to instrument  help "The id of the instrument. Empty: the engine itself.")
-  (text parameter  default ""  help "A property of Klank (cutoff, distortion, crush_depth, gain, ...) or, for the engine: reverb_mix, reverb_room_size, reverb_damping, delay_mix, delay_beats, delay_feedback, delay_ping_pong, sidechain_mix, sidechain_ratio, sidechain_threshold, sidechain_attack, sidechain_release, comp_mix, comp_ratio, comp_threshold, gain.")
+  (text parameter  default ""  help "A key of a klank (cutoff, distortion, crush_depth, gain, ...) or, for the engine: reverb_mix, reverb_room_size, reverb_damping, delay_mix, delay_beats, delay_feedback, delay_ping_pong, sidechain_mix, sidechain_ratio, sidechain_threshold, sidechain_attack, sidechain_release, comp_mix, comp_ratio, comp_threshold, gain.")
   (choice axis  default waan  of [kracht waan druk rust])
   (number from  default 0.0  from 0.0  to 1.0  step 0.01  help "The stretch of the axis over which the number moves.")
   (number to  default 1.0  from 0.0  to 1.0  step 0.01)
@@ -86,7 +86,7 @@
   (text pattern  default ""  help "One bar; docs/maken.md has the words.")
   (number octave  default 4  from 0  to 8  step 1)
   (number note  default 60  from 0  to 127  step 1)
-  (switch follow_key  default false  help "SLAG, for a drum that has a pitch: see docs/maken.md.")
+  (switch follow_key  default false  help "For a slag of a drum that has a pitch: see docs/maken.md.")
   (number chord_notes  default 3  from 1  to 8  step 1)
   (number velocity  default 0.8  from 0.0  to 1.0  step 0.01)
   (number length  default 0.95  from 0.02  to 8.0  step 0.01))
